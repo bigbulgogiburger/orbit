@@ -24,7 +24,7 @@ export function fieldsFor(c: Connection, spec?: TemplateSpec): SecretField[] {
 }
 export async function vaultReady(app: App): Promise<void> {
   try { if ((await app.vault.status()).ok) return; } catch { /* fixed error only */ }
-  throw new OrbitError("HOLD", "시크릿 저장소 준비 안 됨 → 막힘");
+  throw new OrbitError("HOLD", "시크릿 저장소 준비 안 됨 → 막힘", { next: "secrets" });
 }
 const queues = new WeakMap<App, Map<string, Promise<unknown>>>();
 export async function withSourceSecrets<T>(app: App, id: string, action: () => Promise<T>): Promise<T> {
@@ -59,9 +59,9 @@ export async function loadCredentials(app: App, s: Source, spec?: TemplateSpec):
     for (const field of [...expected, ...optional]) {
       let value: string | null;
       try { value = await app.vault.get(secretRef(s.id, field)); }
-      catch { throw new OrbitError("HOLD", "시크릿 저장소 준비 안 됨 - 인증을 읽지 못했어요"); }
+      catch { throw new OrbitError("HOLD", "시크릿 저장소 준비 안 됨 - 인증을 읽지 못했어요", { next: "secrets" }); }
       if (!value && optional.includes(field)) continue;
-      if (!value) throw new OrbitError("HOLD", `시크릿 저장소에 필요한 인증이 없어요 - ${field} 가 비어 있어요`);
+      if (!value) throw new OrbitError("HOLD", `시크릿 저장소에 필요한 인증이 없어요 - ${field} 가 비어 있어요`, { next: "secrets" });
       validateSecret(field, value);
       fields[field] = value;
     }

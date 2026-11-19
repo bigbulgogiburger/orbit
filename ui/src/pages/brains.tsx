@@ -4,11 +4,11 @@ import { useState } from "react";
 import { BrainCircuit, Pencil, Plus, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, ListGroup, ListRow, Field, fieldAria, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, ListGroup, ListRow, Field, fieldAria, SELECT_CLASS, StateBadge, Tone, When, Why } from "@/components/common";
 import { whyNot } from "@/lib/permissions";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
-import { OWNER_ONLY_REASON, PROBE_NOT_YET, WINDOWS_SANDBOX_HINT, WINDOWS_SANDBOX_OPTIONS, PROBE_STATE, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, readBrains, readProbe, savedProbe, showWindowsSandbox, storedProfile } from "@/lib/brains";
+import { OWNER_ONLY_REASON, PROBE_NOT_YET, WINDOWS_SANDBOX_HINT, WINDOWS_SANDBOX_OPTIONS, PROBE_STATE, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, readBrains, readOnlyOnRow, readProbe, savedProbe, showWindowsSandbox, storedProfile } from "@/lib/brains";
 import { useDir } from "@/hooks/use-directory";
 import { brainDeleteConfirm } from "@/lib/confirm";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
@@ -37,7 +37,7 @@ function ReadOnlyBadge({ s }: { s: ReadOnlyStatus | null }) {
   return <Tone tone={s.verdict === "failed" ? "bad" : "warn"}><span aria-hidden="true">{s.verdict === "failed" ? "✕" : "?"}</span> {s.verdict === "failed" ? "읽기 전용 실패 - 쓰기가 됐어요" : "읽기 전용 증명 못 함"}</Tone>;
 }
 
-const READONLY_PROBE_OWNER = "읽기 전용 확인은 전체 관리자만 할 수 있어요 - 관리자에게 부탁해 주세요";
+const READONLY_PROBE_OWNER = "읽기 전용 확인은 전체 owner 만 할 수 있어요 - owner 에게 부탁해 주세요";
 
 function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChange: () => void }) {
   const ask = brainDeleteConfirm(b, useDir().agents);
@@ -83,7 +83,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
       <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<BrainCircuit className="size-4" />} title={<>{b.name}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={b.name}
         meta={`${kindText} · ${key?.text ?? auth.text}`}
         onClick={() => setExpanded((v) => !v)}
-        badges={<>{unsupported ? <Tone tone="warn">▲ 지원 종료</Tone> : <span data-testid="brain-saved-probe">{probe ? <StateBadge k={probe.status} /> : savedState ? <Tone tone={savedState.tone}>{savedState.sym} {savedState.text}</Tone> : <Tone tone="muted">{PROBE_NOT_YET}</Tone>}</span>}{plain && <Tone tone={plain === "allowed" ? "warn" : "bad"}>{plain === "allowed" ? "▲ 평문 http 허용" : "■ 평문 http 막힘"}</Tone>}{b.kind === "codex" && b.windowsSandbox === "unelevated" && <Tone tone="warn">▲ 격리 약함</Tone>}</>}
+        badges={<>{readOnlyOnRow(ro) && <ReadOnlyBadge s={ro ?? null} />}{unsupported ? <Tone tone="warn">▲ 지원 종료</Tone> : <span data-testid="brain-saved-probe">{probe ? <StateBadge k={probe.status} /> : savedState ? <Tone tone={savedState.tone}>{savedState.sym} {savedState.text}</Tone> : <Tone tone="muted">{PROBE_NOT_YET}</Tone>}</span>}{plain && <Tone tone={plain === "allowed" ? "warn" : "bad"}>{plain === "allowed" ? "▲ 평문 http 허용" : "■ 평문 http 막힘"}</Tone>}{b.kind === "codex" && b.windowsSandbox === "unelevated" && <Tone tone="warn">▲ 격리 약함</Tone>}</>}
         time={saved?.at ? <When iso={saved.at} /> : undefined}
         action={<ActionButton size="sm" variant="outline" disabled={unsupported || probeWhy !== null} disabledReason={unsupported ? "지원하지 않는 종류예요 - 새 모델을 연결해 주세요" : probeWhy} onAct={() => post<unknown>(`/api/brains/${enc(b.name)}/probe`, {})} after={(r) => { setProbe(readProbe(r)); setExpanded(true); }}><Stethoscope /> 연결 확인</ActionButton>} />
       {probe?.status === "fail" && probe.checks[0] && <p role="status" className="px-3 pb-2 text-xs break-words text-bad">{probe.checks[0].message}</p>}
@@ -94,7 +94,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
       {b.kind === "codex" && showWindowsSandbox(platform) && (
         <div className="space-y-2">
           <Field label="Windows 샌드박스" htmlFor={`windows-sandbox-${b.name}`} help={WINDOWS_SANDBOX_HINT}>
-          <select {...fieldAria(`windows-sandbox-${b.name}`, { help: true })} className="h-9 w-full rounded-lg border border-input bg-background px-2 text-sm" value={windowsSandbox} onChange={(e) => setWindowsSandbox(e.target.value === "unelevated" ? "unelevated" : "user")}>
+          <select {...fieldAria(`windows-sandbox-${b.name}`, { help: true })} className={`w-full ${SELECT_CLASS}`} value={windowsSandbox} onChange={(e) => setWindowsSandbox(e.target.value === "unelevated" ? "unelevated" : "user")}>
             {WINDOWS_SANDBOX_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
           </select>
           </Field>
@@ -105,7 +105,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
       <div className="flex flex-wrap gap-1.5 text-xs">
         <Tone tone={auth.tone} title={auth.text}><span aria-hidden="true">{auth.sym}</span> {auth.text}</Tone>
         {key && <Tone tone={key.tone}><span aria-hidden="true">{key.sym}</span> {key.text}</Tone>}
-        <Tone tone={b.permission === "read-only" ? "ok" : "warn"}><span aria-hidden="true">{b.permission === "read-only" ? "●" : "▲"}</span> {b.permission === "read-only" ? "코드를 읽을 수 있어요" : "작업용 폴더의 코드를 고칠 수 있어요"}</Tone>
+        <Tone tone={b.permission === "read-only" ? "ok" : "warn"}><span aria-hidden="true">{b.permission === "read-only" ? "●" : "▲"}</span> {b.permission === "read-only" ? "코드를 읽기만 해요" : "작업용 폴더의 코드를 고칠 수 있어요"}</Tone>
         {b.model && <Tone tone="muted" className="max-w-full" title={b.model}><span className="min-w-0 truncate">모델 {b.model}</span></Tone>}
         {b.kind === "codex" && b.windowsSandbox === "unelevated" && <Tone tone="warn"><span aria-hidden="true">▲</span> 격리 약함(관리자 설정 없는 codex Windows 샌드박스)</Tone>}
         <Tone tone="muted" className="tnum">

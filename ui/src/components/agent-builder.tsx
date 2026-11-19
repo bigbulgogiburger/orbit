@@ -6,7 +6,8 @@ import { MessageCircleQuestion, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, FormActions, Notice, Prose, StaleOrLoading } from "@/components/common";
+import { ActionButton, CodeHint, Field, FormActions, Notice, Prose, StaleOrLoading, fieldAria } from "@/components/common";
+import { ROLE } from "@/lib/labels";
 import { ClarifyChat } from "@/components/clarify-chat";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -21,15 +22,29 @@ import type { DetectedBrain } from "@/lib/types";
 
 type TurnReply = { session: unknown; result: TurnResult };
 
+/** 초안 카드의 칸 이름 — 양식과 같은 말(ORB-363 J2). 서버 slotLabels 보다 먼저 쓴다(서버가 instructions 를 원어로 줄 때가 있었다). */
+const DRAFT_LABEL: Readonly<Record<string, string>> = { name: "이름", title: "직함", role: "역할", instructions: "지침" };
+
 /** 두뇌 화면으로 가는 단추 — 두뇌 0개일 때 입구 줄 맨 앞(ORB-320 10). */
 function BrainLinkButton() {
   return (
-    <Button asChild size="sm" className="rounded-full">
+    <Button asChild size="sm">
       <a href="#/brains" onClick={() => closeCreate()}>
         {BRAIN_LINK}
       </a>
     </Button>
   );
+}
+
+/**
+ * 설명 탭 프로젝트 칸의 처음 값. 정해 준 프로젝트가 있으면 그것.
+ * 없으면: 전체 owner 가 아니면 첫 프로젝트(빈 값 '없음'을 고를 수 없다), 고를 수 있는 프로젝트가 꼭 하나면 그것(양식 탭 agentFields 와 같은 기본),
+ * 여럿이면 '없음' - 말없이 첫째로 잡지 않는다(ORB-272). 이어받는 대화는 그 대화의 프로젝트(없으면 전사) 그대로라 미리 고르지 않는다.
+ */
+export function initialBuilderProject(preset: string, owner: boolean, projectIds: readonly string[], resuming: boolean): string {
+  if (preset) return preset;
+  if (!owner) return projectIds[0] ?? "";
+  return projectIds.length === 1 && !resuming ? projectIds[0]! : "";
 }
 
 export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { projectId: string; resumeClarifyId?: string | undefined; onDraft: (s: ClarifySession) => void }) {
@@ -42,11 +57,12 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
   const manageable = new Set(usePermit().projectsFor("manage"));
   const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const projects = dir.projects.filter((p) => manageable.has(p.id));
-  const [projectId, setProjectId] = useState(preset || (owner ? "" : (projects[0]?.id ?? "")));
+  const [projectId, setProjectId] = useState(initialBuilderProject(preset, owner, projects.map((p) => p.id), Boolean(resumeClarifyId)));
   const [text, setText] = useState("");
   const [session, setSession] = useState<ClarifySession | null>(null);
   const [detected, setDetected] = useState<DetectedBrain[] | null>(null);
   const picked = pickBrain(brain, usable);
+  const pickedBrain = usable.find((b) => b.name === picked);
   const resume = useApi<unknown>(resumeClarifyId && session === null ? `/api/clarify/${enc(resumeClarifyId)}` : null);
   const [resumeError, setResumeError] = useState<string | null>(null);
   // 입력이나 대화가 있으면 창을 닫기 전에 묻는다(ORB-251). 이 칸이 사라지면 묻지 않는다.
@@ -87,21 +103,31 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
           onDraftNow={session.status === "open" ? async () => void take(await post<TurnReply>(`/api/clarify/${enc(session.id)}/draft`, {})) : undefined}
         />
         {session.status === "drafted" && session.draft && (
-          <div className="space-y-4 rounded-2xl border border-primary/20 bg-primary/5 p-4 sm:p-5" data-testid="agent-draft">
+          <div className="space-y-4 rounded-lg border border-border p-4" data-testid="agent-draft">
             <div className="space-y-1">
               <h3 className="text-base font-semibold">에이전트 초안</h3>
-              <p className="text-sm text-muted-foreground">「이 초안으로 양식 채우기」를 눌러 확인하고 고친 뒤 저장해 주세요.</p>
+              <p className="text-[13px] leading-[18px] text-muted-foreground">「이 초안으로 양식 채우기」를 눌러 확인하고 고친 뒤 저장해 주세요.</p>
             </div>
             <dl className="grid min-w-0 gap-3 text-sm">
               {Object.entries({ name: session.draft.name, title: session.draft.title, role: session.draft.role, instructions: session.draft.instructions }).map(([key, value]) => (
                 <div key={key} className="min-w-0 space-y-1">
-                  <dt className="text-xs font-medium text-muted-foreground">{session.slotLabels[key] ?? key}</dt>
-                  <dd className="[overflow-wrap:anywhere]"><Prose text={String(value ?? "")} /></dd>
+                  {/* 칸 이름은 양식과 같은 말(ORB-363 J2 — 'instructions' 가 그대로 보였다) */}
+                  <dt className="text-xs font-medium text-muted-foreground">{DRAFT_LABEL[key] ?? session.slotLabels[key] ?? key}</dt>
+                  <dd className="[overflow-wrap:anywhere]">
+                    {key === "role" && typeof value === "string" && Object.hasOwn(ROLE, value) ? (
+                      <span className="flex flex-wrap items-baseline gap-x-1.5">
+                        {ROLE[value]}
+                        <CodeHint code={value} title="역할 원값" />
+                      </span>
+                    ) : (
+                      <Prose text={String(value ?? "")} />
+                    )}
+                  </dd>
                 </div>
               ))}
             </dl>
-            {session.draft.missing.length > 0 && <Notice tone="warn">확인 필요: {session.draft.missing.map((k) => session.slotLabels[k] ?? k).join(", ")}</Notice>}
-            <Button type="button" className="rounded-full" onClick={() => onDraft(session)}>
+            {session.draft.missing.length > 0 && <Notice tone="warn">확인 필요: {session.draft.missing.map((k) => DRAFT_LABEL[k] ?? session.slotLabels[k] ?? k).join(", ")}</Notice>}
+            <Button type="button" onClick={() => onDraft(session)}>
               이 초안으로 양식 채우기
             </Button>
           </div>
@@ -109,7 +135,7 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
       </div>
     );
 
-  if (list.data === undefined && list.error === null) return <StaleOrLoading><div className="shimmer h-24 rounded-2xl" aria-busy="true" /></StaleOrLoading>;
+  if (list.data === undefined && list.error === null) return <StaleOrLoading><div className="shimmer h-24 rounded-lg" aria-busy="true" /></StaleOrLoading>;
 
   if (usable.length === 0) {
     const taken = brainNames(list.data, list.error !== null);
@@ -129,7 +155,6 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
             <ActionButton
               size="sm"
               variant="outline"
-              className="rounded-full"
               onAct={async () => {
                 const r = readDetected(await get<unknown>("/api/brains/detect"));
                 if (r === null) throw new Error("이 PC 에서 찾지 못했어요 - 다시 시도해 주세요");
@@ -142,7 +167,6 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
               <ActionButton
                 size="sm"
                 variant="outline"
-                className="rounded-full"
                 onAct={async () => {
                   // #196 R1·R2: 누르는 순간 목록을 다시 읽고, createOnly 로 만든다 — 같은 이름이면 서버가 409 로 거절하고 기존 두뇌는 그대로.
                   const fresh = await get<unknown>("/api/brains").catch(() => null);
@@ -164,7 +188,7 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
                 이걸로 연결
               </ActionButton>
             )}
-            <Button type="button" size="sm" variant="ghost" className="rounded-full" onClick={() => openCreate("brain")}>
+            <Button type="button" size="sm" variant="ghost" onClick={() => openCreate("brain")}>
               API 키로 모델 만들기
             </Button>
           </div>
@@ -188,26 +212,20 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
       onSubmit={(e) => e.preventDefault()}
     >
       {/* 두뇌 칸 글(종류·로그인·모델)이 길어 반 칸이면 잘린다 — 두 칸을 위아래로(ORB-248) */}
+      {/* 칸은 Field: 이름은 위, 도움말은 아래(ORB-363 H4). 고르는 줄에는 모델 이름만 — 종류·로그인·모델은 칸 아래 한 줄(잘리던 것, J2 Minor) */}
       <div className="grid gap-3">
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor="builder-brain" className="text-[13px] font-medium">
-            대화할 모델
-          </label>
-          <NativeSelect id="builder-brain" value={picked} onChange={(e) => setBrain(e.target.value)} className="w-full">
+        <Field label="대화할 모델" htmlFor="builder-brain" required help={<>{pickedBrain && <>{clarifyBrainText(pickedBrain, brainKindText, (x) => authChip(x).text)} · </>}도구를 끄고 대화만 해요. 에이전트가 일할 모델은 저장할 때 따로 골라요.</>}>
+          <NativeSelect {...fieldAria("builder-brain", { help: true, required: true })} value={picked} onChange={(e) => setBrain(e.target.value)} className="w-full">
             {usable.map((b) => (
               <NativeSelectOption key={b.name} value={b.name}>
-                {clarifyBrainText(b, brainKindText, (x) => authChip(x).text)}
+                {b.name}
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          <p className="text-xs text-muted-foreground">도구를 끄고 대화만 해요. 에이전트가 일할 모델은 저장할 때 따로 골라요.</p>
-          {clarifyBrainNote(usable.find((b) => b.name === picked)) && <p className="text-xs text-muted-foreground">{clarifyBrainNote(usable.find((b) => b.name === picked))}</p>}
-        </div>
-        <div className="flex min-w-0 flex-col gap-1.5">
-          <label htmlFor="builder-project" className="text-[13px] font-medium">
-            프로젝트
-          </label>
-          <NativeSelect id="builder-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full">
+        </Field>
+        {clarifyBrainNote(pickedBrain) && <p className="-mt-1.5 text-xs text-muted-foreground">{clarifyBrainNote(pickedBrain)}</p>}
+        <Field label="프로젝트" htmlFor="builder-project">
+          <NativeSelect {...fieldAria("builder-project")} value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full">
             {owner && <NativeSelectOption value="">없음(전사)</NativeSelectOption>}
             {projects.map((p) => (
               <NativeSelectOption key={p.id} value={p.id}>
@@ -215,19 +233,15 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
               </NativeSelectOption>
             ))}
           </NativeSelect>
-        </div>
+        </Field>
       </div>
-      <div className="flex flex-col gap-1.5">
-        <label htmlFor="builder-text" className="text-[13px] font-medium">
-          어떤 에이전트가 필요한가요?
-        </label>
-        <Textarea id="builder-text" rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="예: 가게 주문 문의를 정리하고, 환불은 직접 하지 않고, 하루에 한 번 요약해 주는 에이전트" />
-        <p className="text-xs text-muted-foreground">필요한 것만 되물어요(최대 20번). 비밀번호·토큰은 적지 마세요 - 적어도 가려서 저장해요.</p>
-      </div>
+      <Field label="어떤 에이전트가 필요한가요?" htmlFor="builder-text" required help="필요한 것만 되물어요(최대 20번). 비밀번호·토큰은 적지 마세요 - 적어도 가려서 저장해요.">
+        <Textarea {...fieldAria("builder-text", { help: true, required: true })} rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="예: 가게 주문 문의를 정리하고, 환불은 직접 하지 않고, 하루에 한 번 요약해 주는 에이전트" />
+      </Field>
       {/* '양식으로 직접'은 창 위 탭에 이미 있다 — 여기서 또 보이지 않는다(ORB-248) */}
       {/* 꺼진 이유는 단추 아래 오른쪽 — 같은 창 「양식으로 직접」 탭과 같은 FormActions(ORB-325 7) */}
       <FormActions>
-        <ActionButton className="rounded-full px-5" disabled={text.trim() === "" || picked === ""} disabledReason={text.trim() === "" ? "어떤 에이전트가 필요한지 적으면 시작할 수 있어요" : "대화할 모델을 골라 주세요"} onAct={async () => { clearChatReturn(); return take(await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text })); }}>
+        <ActionButton className="px-5" disabled={text.trim() === "" || picked === ""} disabledReason={text.trim() === "" ? "어떤 에이전트가 필요한지 적으면 시작할 수 있어요" : "대화할 모델을 골라 주세요"} onAct={async () => { clearChatReturn(); return take(await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text })); }}>
           <MessageCircleQuestion aria-hidden="true" />
           대화 시작
         </ActionButton>

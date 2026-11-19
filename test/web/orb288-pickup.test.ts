@@ -67,7 +67,9 @@ test("ORB-288 D-21 - the work item's 담당 칸 names who picked it and what it 
   assert.equal(pickedBy([card("open", 3)]), null, "에이전트 id 가 없는 카드로 집음을 지어내지 않는다");
   const w = ui("pages/work.tsx");
   assert.match(w, /\["담당", <AssigneeCell w=\{w\} picked=\{d\.data \? pickedBy\(d\.data\.startCards, d\.data\.queue\) : null\} \/>\]/);
-  assert.match(w, /<span className="text-muted-foreground">· 맡은 에이전트:<\/span>/);
+  // 이 칩은 착수 카드를 낸 쪽(pickerOfCard - 담당이 직속의 이슈를 가져오면 담당)이다. 일할 쪽(이슈의 담당)이 아니므로 '맡은'이라고 부르지 않는다(리뷰 3차)
+  assert.match(w, /<span className="text-muted-foreground">· 가져온 에이전트:<\/span>/);
+  assert.doesNotMatch(w, /맡은 에이전트:/, "카드를 낸 쪽을 맡은 에이전트라고 부른다");
 });
 
 test("ORB-288 S72·S62 - wake lines: a pickup that raised a start card says so with a way to it; a held pickup is ◇ 보류 with a Korean reason, never ✓ 끝 or '다른 결과'", () => {

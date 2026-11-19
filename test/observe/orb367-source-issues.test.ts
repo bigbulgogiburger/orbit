@@ -1,0 +1,179 @@
+// ORB-367 모니터링: 에러에서 이슈까지 가는 길 - 서버 쪽(사람에게 보이는 제목 · 읽기 결과 수 · 못 읽음의 다음 길 · 소스가 만든 열린 이슈).
+import assert from "node:assert/strict";
+import test, { after } from "node:test";
+import { createBudget } from "../../src/budget/budget.ts";
+import { run } from "../../src/core/db.ts";
+import { createAgent } from "../../src/org/agents.ts";
+import { addPerson, createProject } from "../../src/org/projects.ts";
+import { listWork } from "../../src/org/work.ts";
+import { addSource, confirmHost, getSource, injectTool, openIssuesBySource, readSource, scanHost, type Connection } from "../../src/observe/index.ts";
+import { errorsIn, normalize, titleText } from "../../src/observe/group.ts";
+import { createMemoryVault } from "../../src/vault/index.ts";
+import "../../src/web/routes.ts";
+import { call, cleanup, client, login, memApp, serve } from "../web/helpers.ts";
+
+after(cleanup);
+
+type Fail = { exitCode?: number | "unknown"; timedOut?: boolean };
+/** 가짜 ssh 하나로 읽는 세계 - raw 는 tail 로그 본문, fail 이면 ssh 가 그 모양으로 실패한다. */
+async function world() {
+  const app = memApp({ vault: createMemoryVault() });
+  const owner = addPerson(app, { name: "주인" }, "test");
+  createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+  const state: { raw: string; fail: Fail | null } = { raw: "", fail: null };
+  injectTool(app, async (cli) => {
+    if (cli !== "ssh-keyscan" && state.fail) {
+      return { started: true, exitCode: state.fail.exitCode ?? 0, stdout: "", stderr: "", bytes: Buffer.alloc(0), timedOut: state.fail.timedOut === true, truncated: false };
+    }
+    const stdout = cli === "ssh-keyscan" ? "example.internal ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n" : state.raw;
+    return { started: true, exitCode: 0, stdout, stderr: "", bytes: Buffer.from(stdout), timedOut: false, truncated: false };
+  });
+  const connection: Connection = { kind: "ssh", target: { host: "example.internal", port: 22, user: "operator", auth: { kind: "agent" } }, log: { kind: "tail", path: "/var/log/app.log", lines: 100 } };
+  let made = 0;
+  const source = async (name: string, confirm = true) => {
+    const project = createProject(app, { name: `${name} 프로젝트` }, "test");
+    const agent = createAgent(app, { name: `ops-${++made}`, role: "ops", projectId: project.id }, "test");
+    const s = await addSource(app, { name, projectId: project.id, agentId: agent.id, connection, metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } }, owner.id);
+    if (confirm) {
+      await scanHost(app, s.id, owner.id);
+      confirmHost(app, s.id, getSource(app, s.id).pendingHost!.fingerprint, owner.id);
+    }
+    return s;
+  };
+  return { app, owner, state, source };
+}
+
+test("ORB-367 제목: 맨 앞 시각은 빼고 나머지 자리표시는 … - 묶음 지문(normalize)은 그대로", async () => {
+  assert.equal(titleText("<time> ERROR OrderService failed to charge card: gateway timeout orderId=<n>"),
+    "ERROR OrderService failed to charge card: gateway timeout orderId=…");
+  assert.equal(titleText("[<time>] WARN from <ip> id=<id> h=<hex> took <n>"), "WARN from … id=… h=… took …");
+  assert.equal(titleText("ERROR at <time> retry"), "ERROR at … retry");
+  // 화면용 <U+…> 표시(보이지 않는 글자)는 자리표시가 아니다 - 그대로.
+  assert.equal(titleText("ERROR <U+200B> x"), "ERROR <U+200B> x");
+  // normalize 는 그대로다(묶는 규칙이 바뀌면 안 된다).
+  assert.equal(normalize("2026-11-19T01:02:03Z ERROR orderId=12345 took 15ms"), "<time> ERROR orderId=<n> took <n>");
+
+  const w = await world();
+  const s = await w.source("주문");
+  w.state.raw = "2026-11-19T01:02:03Z ERROR OrderService failed to charge card: gateway timeout orderId=12345\n" +
+    "2026-11-19T01:02:09Z ERROR OrderService failed to charge card: gateway timeout orderId=67890\n";
+  const read = await readSource(w.app, s.id);
+  assert.equal(read.status, "ok", read.problem ?? "");
+  const items = listWork(w.app);
+  assert.equal(items.length, 1, "숫자·시각만 다른 두 줄은 같은 지문 - 이슈 하나");
+  assert.equal(items[0]!.title, "모니터링: ERROR OrderService failed to charge card: gateway timeout orderId=…");
+  assert.doesNotMatch(items[0]!.title, /<(?:time|id|ip|hex|n)>/);
+  // 지문은 옛 규칙 그대로 - 같은 줄의 지문을 errorsIn 으로 다시 내도 같은 값이다.
+  const [piece] = await errorsIn("2026-11-19T01:02:03Z ERROR OrderService failed to charge card: gateway timeout orderId=1", getSource(w.app, s.id));
+  assert.equal(items[0]!.externalRef, `observe:${piece!.fingerprint}`);
+});
+
+test("ORB-367 지금 읽기 결과 수: 새로 만든 이슈 · 횟수를 더한 이슈 · 새 에러 없음 - 실패한 회차에는 수가 없다", async () => {
+  const w = await world();
+  const s = await w.source("결제");
+  w.state.raw = "ERROR pay gateway down 1\nERROR stock sync failed 2\n";
+  const first = await readSource(w.app, s.id);
+  assert.deepEqual(first.readResult, { created: 2, updated: 0, more: false });
+  w.state.raw += "ERROR pay gateway down 3\nERROR pay gateway down 4\n";
+  const second = await readSource(w.app, s.id);
+  assert.deepEqual(second.readResult, { created: 0, updated: 1, more: false }, "같은 이슈에 두 번 더해도 이슈 수는 하나");
+  const third = await readSource(w.app, s.id);
+  assert.deepEqual(third.readResult, { created: 0, updated: 0, more: false });
+  // 확인(probe)은 에러를 모으지 않는다 - 수를 말하지 않는다.
+  assert.equal((await readSource(w.app, s.id, true)).readResult, undefined);
+  // 못 읽은 회차는 수가 없다(0 으로 말하지 않는다).
+  w.state.fail = { exitCode: 255 };
+  const failed = await readSource(w.app, s.id);
+  assert.equal(failed.status, "unreadable");
+  assert.equal(failed.readResult, undefined);
+});
+
+test("ORB-367 못 읽음의 다음 길: 던진 곳이 아는 사실로만 - 시간 상한은 다시, 255 는 연결, 서버 거절은 설정, 지문 전은 지문", async () => {
+  const w = await world();
+  const s = await w.source("다음 길");
+  w.state.fail = { timedOut: true };
+  assert.equal((await readSource(w.app, s.id)).problemNext, "retry");
+  w.state.fail = { exitCode: 255 };
+  assert.equal((await readSource(w.app, s.id)).problemNext, "connection");
+  w.state.fail = { exitCode: 1 };
+  const refused = await readSource(w.app, s.id);
+  assert.equal(refused.problemNext, "settings");
+  assert.match(refused.problem ?? "", /^못 읽음 - 연결·권한·명령·출력 상한을 확인하세요/, "저장되는 이유 글은 그대로");
+  // 다시 읽어 풀리면 다음 길도 지운다.
+  w.state.fail = null; w.state.raw = "";
+  const ok = await readSource(w.app, s.id);
+  assert.equal(ok.status, "ok");
+  assert.equal(ok.problemNext, null);
+  const unconfirmed = await w.source("지문 전", false);
+  assert.equal((await readSource(w.app, unconfirmed.id)).problemNext, "host");
+});
+
+test("ORB-367 O1-1 SSH 가 아닌 소스(CloudWatch)의 실패에는 연결 설정 길을 붙이지 않는다 - 0 아닌 종료는 글 그대로 + 다시 읽기, 시간 상한만 retry", async () => {
+  const w = await world();
+  const project = createProject(w.app, { name: "클라우드 프로젝트" }, "test");
+  const agent = createAgent(w.app, { name: "ops-cloud", role: "ops", projectId: project.id }, "test");
+  const s = await addSource(w.app, { name: "CloudWatch", projectId: project.id, agentId: agent.id, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "default" } } }, w.owner.id);
+  for (const exitCode of [255, 254, 1]) {
+    w.state.fail = { exitCode };
+    const r = await readSource(w.app, s.id);
+    assert.equal(r.status, "unreadable", r.problem ?? "");
+    assert.equal(r.problemNext, null, `aws 종료 ${exitCode} 에 SSH 연결 설정 길(connection·settings)을 붙였다`);
+    assert.equal(r.problem, `못 읽음 - 연결·권한·명령·출력 상한을 확인하세요 (종료 코드 ${exitCode})`, "저장되는 이유 글은 그대로");
+  }
+  w.state.fail = { timedOut: true };
+  assert.equal((await readSource(w.app, s.id)).problemNext, "retry", "다시 하면 풀릴 수 있는 실패는 CLI 와 상관없이 retry");
+});
+
+test("ORB-367 소스 목록: 이 소스가 만든 열린 이슈 수와 가장 최근 한 건 - 다른 프로젝트 것은 세지 않고, 손상 행은 모름(null)", async () => {
+  const w = await world();
+  const a = await w.source("가 소스");
+  const b = await w.source("나 소스");
+  w.state.raw = "ERROR first failure 1\n";
+  await readSource(w.app, a.id);
+  w.state.raw = "ERROR first failure 1\nERROR second failure 2\n";
+  await readSource(w.app, a.id);
+  const ws = await serve(w.app);
+  const api = client(ws, await login(w.app, ws, w.owner.id));
+  type Listed = { sources: { id: string; issues: { open: number; latest: { id: string; title: string } | null } | null }[] };
+  const list = async () => ((await api.get("/api/observe/sources")).json as Listed).sources;
+  let sources = await list();
+  const issuesA = sources.find((x) => x.id === a.id)!.issues!;
+  assert.equal(issuesA.open, 2);
+  assert.equal(issuesA.latest!.title, "모니터링: ERROR second failure …");
+  assert.deepEqual(Object.keys(issuesA).sort(), ["latest", "open"], "허용한 필드만(#360)");
+  assert.deepEqual(Object.keys(issuesA.latest!).sort(), ["id", "title"]);
+  assert.deepEqual(sources.find((x) => x.id === b.id)!.issues, { open: 0, latest: null }, "다른 프로젝트의 이슈는 세지 않는다");
+
+  // 끝낸 이슈는 열린 수에서 빠진다.
+  run(w.app.db, "UPDATE work_items SET status = 'done' WHERE id = ?", issuesA.latest!.id);
+  assert.equal((await list()).find((x) => x.id === a.id)!.issues!.open, 1);
+
+  // 다른 프로젝트로 옮겨진 이슈(프로젝트가 다른 행)는 세지 않는다.
+  const other = listWork(w.app).find((x) => x.status !== "done")!;
+  run(w.app.db, "UPDATE work_items SET project_id = ? WHERE id = ?", b.projectId, other.id);
+  assert.equal((await list()).find((x) => x.id === a.id)!.issues!.open, 0);
+  run(w.app.db, "UPDATE work_items SET project_id = ? WHERE id = ?", a.projectId, other.id);
+
+  // 손상 행 하나 - 그 프로젝트의 수는 모름(null), 목록·다른 프로젝트는 그대로.
+  run(w.app.db, "UPDATE observe_incidents SET data = '{broken' WHERE work_item_id = ?", other.id);
+  assert.equal(openIssuesBySource(w.app, a.projectId), null);
+  sources = await list();
+  assert.equal(sources.find((x) => x.id === a.id)!.issues, null);
+  assert.deepEqual(sources.find((x) => x.id === b.id)!.issues, { open: 0, latest: null });
+
+  // 로그인하지 않은 사람에게는 목록이 없다.
+  assert.equal((await call(ws.port, "/api/observe/sources")).status, 401);
+});
+
+test("ORB-367 지금 읽기 API 응답에 읽기 결과 수가 실린다", async () => {
+  const w = await world();
+  const s = await w.source("응답");
+  const ws = await serve(w.app);
+  const api = client(ws, await login(w.app, ws, w.owner.id));
+  w.state.raw = "ERROR api broken 1\n";
+  const r = await api.post(`/api/observe/sources/${s.id}/connect`, { read: true });
+  assert.equal(r.status, 200, r.text);
+  assert.deepEqual((r.json as { readResult: unknown }).readResult, { created: 1, updated: 0, more: false });
+  const probe = await api.post(`/api/observe/sources/${s.id}/connect`, {});
+  assert.equal((probe.json as { readResult?: unknown }).readResult, undefined, "연결 시험(probe)은 수를 말하지 않는다");
+});

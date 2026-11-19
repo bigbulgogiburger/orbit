@@ -6,6 +6,8 @@ import { transformSync } from "esbuild";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import * as empty from "../../ui/src/lib/empty.ts";
+import * as route from "../../ui/src/lib/route.ts";
 
 type Node = { type: any; props: Record<string, any>; children: unknown[] };
 const ready = (data: unknown) => ({ data, loading: false, error: null, refreshing: false, reload() {} });
@@ -20,8 +22,8 @@ function render(feed: Record<string, unknown>, notes: Record<string, unknown> = 
     "@/hooks/use-route": { useQueryState: () => ["run", () => {}] },
     "@/hooks/use-api": { useApi: (p: string) => p.startsWith("/api/runs?") ? feed : p.startsWith("/api/notifications") ? notes : ready({ channels: [] }) },
     "@/lib/store": { useStore: () => null },
-    "@/lib/setup": { showFirstSetup: () => false },
-    "@/lib/empty": { quietLead: () => "소식이 없어요" },
+    "@/lib/setup": { showFirstSetup: () => false, setupDone: () => false },
+    "@/lib/empty": empty, "@/lib/route": route,
     "@/lib/note-page": { NOTE_PAGE: 50, notesQuery: () => "/api/notifications", canLoadMoreNotes: () => false },
     "@/lib/feed-motion": { feedMotion: () => [], repeatsAuthor: () => false },
     "@/lib/format": { greeting: () => "안녕하세요" },
@@ -42,8 +44,9 @@ function render(feed: Record<string, unknown>, notes: Record<string, unknown> = 
 
 test("ORB-347 feed state shows loading while the run request is pending", () => {
   const nodes = render({ ...ready(undefined), loading: true });
-  assert.ok(nodes.some(n => n.props["aria-busy"] === true));
-  assert.equal(nodes.some(n => n.type === "EmptyState"), false);
+  // 읽는 중은 줄 모양 자리 표시(ListSkeleton) — "없어요"·빈 묶음이 아니다(ORB-363)
+  assert.ok(nodes.some(n => n.type === "ListSkeleton"));
+  assert.equal(nodes.some(n => n.type === "EmptyState" || (n.type === "ListGroup" && n.props.empty !== undefined)), false);
 });
 
 test("ORB-347 feed state shows a retry for failed runs without claiming an empty feed", () => {
@@ -53,7 +56,7 @@ test("ORB-347 feed state shows a retry for failed runs without claiming an empty
   assert.ok(error);
   error.props.onClick();
   assert.equal(retries, 1);
-  assert.equal(nodes.some(n => n.type === "EmptyState"), false);
+  assert.equal(nodes.some(n => n.type === "EmptyState" || (n.type === "ListGroup" && n.props["aria-label"] === "에이전트 소식")), false);
 });
 
 test("ORB-347 feed state handles notification failures and stale run failures explicitly", () => {
@@ -65,17 +68,18 @@ test("ORB-347 feed state handles notification failures and stale run failures ex
 
 test("ORB-347 feed state is empty only after successful empty responses", () => {
   const nodes = render(ready({ runs: [] }));
-  assert.ok(nodes.some(n => n.type === "EmptyState" && n.props.title === "이 칸은 비어 있어요"));
-  assert.equal(nodes.some(n => n.type === "ErrorState" || n.props["aria-busy"] === true), false);
+  // 소식 칸의 빈 상태는 그림 없는 한 줄(큰 빈 상태는 화면에 하나, ORB-363) — 읽기를 마친 뒤에만
+  assert.ok(nodes.some(n => n.type === "ListGroup" && n.props.empty === "이 칸은 비어 있어요."));
+  assert.equal(nodes.some(n => n.type === "ErrorState" || n.type === "ListSkeleton"), false);
 });
 
 test("ORB-347 feed state keeps loaded rows while refreshing and waits for pending notifications", () => {
   const row = { id: "loaded", kind: "manual", agentId: null, projectId: null, refs: {}, status: "succeeded", summary: "완료", error: null, startedAt: "2026-11-18T00:00:00Z", endedAt: "2026-11-18T00:00:00Z" };
   const nodes = render({ ...ready({ runs: [row] }), refreshing: true });
   assert.ok(nodes.some(n => n.type?.name === "FeedCard" && n.props.item.key === "r-loaded"));
-  assert.equal(nodes.some(n => n.props["aria-busy"] === true || n.type === "EmptyState"), false);
+  assert.equal(nodes.some(n => n.type === "ListSkeleton" || n.type === "EmptyState"), false);
   const pending = render(ready({ runs: [] }), { ...ready(undefined), loading: true });
-  assert.ok(pending.some(n => n.props["aria-busy"] === true));
+  assert.ok(pending.some(n => n.type === "ListSkeleton"));
 });
 
 test("partial feed error keeps received cards and retries only the failed request", () => {

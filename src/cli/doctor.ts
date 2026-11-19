@@ -30,7 +30,8 @@ import { EXIT, type Io, oneLine, parseArgs } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 export type Level = "ok" | "warn" | "fail" | "info";
-export type DoctorItem = { section: string; name: string; level: Level; detail: string };
+/** unknown: 상태를 확인하지 못한 항목(모름은 통과가 아니다) — 요약이 따로 센다. JSON 에는 그런 항목에만 붙는다. */
+export type DoctorItem = { section: string; name: string; level: Level; detail: string; unknown?: true };
 /** Orbit 이 바깥으로 보내는 곳 하나 — 무엇이(what) 어디로(to) 언제(when). 사람이 켠 것만 생긴다. */
 export type Egress = { what: string; to: string; when: string };
 export type DoctorReport = { version: string; items: DoctorItem[]; egress: Egress[]; telemetry: "none" };
@@ -71,8 +72,8 @@ function runtimeDeps(): number | null {
 export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEnv): Promise<DoctorReport> {
   const items: DoctorItem[] = [];
   const egress: Egress[] = [];
-  const add = (section: string, name: string, level: Level, detail: string): void => {
-    items.push({ section, name, level, detail });
+  const add = (section: string, name: string, level: Level, detail: string, unknown = false): void => {
+    items.push({ section, name, level, detail, ...(unknown ? { unknown: true as const } : {}) });
   };
   // 실행 파일 찾기·--version 은 검사 자식과 같은 허용 목록 환경으로(토큰을 넘기지 않는다).
   const cenv = childEnv(env);
@@ -103,7 +104,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   const paths = orbitTrustPaths(trust, home);
   add("모델", "Codex 저장소 신뢰", "info", paths === null
     ? "사용자 Codex trust 항목을 확인하지 못했다(설정 읽기 실패 또는 크기 상한 초과) - 자동 수정하지 않는다"
-    : `알아본 표 기준, Orbit 시험·위임 저장소로 보이는 trusted 항목 ${paths.length}개(경로 이름으로 추정, Orbit이 만들었다는 증거는 아님). ${paths.join(" · ")} · ${trust.file}에서 사용자가 검토한다. 자동 삭제하지 않는다`);
+    : `알아본 표 기준, Orbit 시험·위임 저장소로 보이는 trusted 항목 ${paths.length}개(경로 이름으로 추정, Orbit이 만들었다는 증거는 아님). ${paths.join(" · ")} · ${trust.file}에서 사용자가 검토한다. 자동 삭제하지 않는다`, paths === null);
   for (const b of listBrains(app)) {
     if (b.unsupported) continue;
     if (b.kind === "codex" && b.windowsSandbox === "unelevated") add("모델", `${b.name} Windows 샌드박스`, "warn", CODEX_WEAK_ISOLATION);
@@ -141,7 +142,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   for (const l of listLocations(app)) {
     if (l.kind === "local") continue;
     const t = last[l.kind];
-    add("실행 환경", l.name, t === null ? "info" : t.ok ? "ok" : "warn", `${l.kind} · ${t === null ? "아직 헬스 체크 안 함(orbit exec doctor)" : t.ok ? `마지막 헬스 체크 사용 가능 (${t.version ?? "?"})` : `마지막 헬스 체크 사용 불가 - ${t.reason ?? ""}`}`);
+    add("실행 환경", l.name, t === null ? "info" : t.ok ? "ok" : "warn", `${l.kind} · ${t === null ? "아직 헬스 체크 안 함(orbit exec doctor)" : t.ok ? `마지막 헬스 체크 사용 가능 (${t.version ?? "?"})` : `마지막 헬스 체크 사용 불가 - ${t.reason ?? ""}`}`, t === null);
     if (l.kind === "ssh") egress.push({ what: `ssh 실행 환경 ${l.name}`, to: `${l.config.host}${l.config.port === null ? "" : `:${l.config.port}`}`, when: "이 장소를 고른 모델이 돌 때" });
     if (l.kind === "docker") {
       // docker run 은 이미지가 이 PC 에 없으면 레지스트리에서 받는다(컨테이너의 --network none 과 상관없다) — 폐쇄망이면 docker load 로 미리 넣어 둔다.
@@ -212,14 +213,14 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     if (cli.state === "missing") add("모니터링 CLI", s.name, "warn", `${cli.cli} 을 이 PC 에서 찾지 못했다 - 설치 안내 ${cli.installUrl}${login} (Orbit 은 설치·실행하지 않는다)`);
     else if (cli.loginNeeded) add("모니터링 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · 마지막 읽기·시험이 로그인 실패 - ${cli.loginCommand}`);
     else if (cli.keysRejected) add("모니터링 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · ${cli.message}`);
-    else if (cli.state === "unknown") add("모니터링 CLI", s.name, "info", `${cli.cli} · ${cli.message}`);
+    else if (cli.state === "unknown") add("모니터링 CLI", s.name, "info", `${cli.cli} · ${cli.message}`, true);
     else add("모니터링 CLI", s.name, "ok", `${cli.cli} 찾음 (${cli.path}) - 실행해 보지는 않았다`);
   }
   for (const target of deployTargets(app)) {
     const present = await deployPresence(app, target.id);
     const state = (v: boolean | null) => v === null ? "확인 불가" : v ? "있음" : "없음";
     const to = new URL(target.endpoint).origin;
-    add("배포", target.name, target.enabled ? "info" : "warn", `Jenkins · ${target.transport.kind} · ${to} · token ref deploy/${target.id}/token ${state(present.token)} · username ref ${state(present.username)} · ${target.enabled ? "설정 확인됨" : "설정 확인 필요"} · 실측 대기`);
+    add("배포", target.name, target.enabled ? "info" : "warn", `Jenkins · ${target.transport.kind} · ${to} · token ref deploy/${target.id}/token ${state(present.token)} · username ref ${state(present.username)} · ${target.enabled ? "설정 확인됨" : "설정 확인 필요"} · 실측 대기`, target.enabled && (present.token === null || present.username === null));
     egress.push({ what: `Jenkins 배포 ${target.name}`, to, when: "대상 확인·카드 발급은 GET, 적용된 사람 카드의 실행 요청은 많아야 한 번. 상태는 GET 조회" });
   }
   const vault = await app.vault.status();
@@ -272,8 +273,13 @@ export function doctorText(r: DoctorReport): string {
   }
   const failed = items.filter((i) => i.level === "fail");
   const warnings = items.filter((i) => i.level === "warn").length;
-  const summary = failed.length === 0 ? `준비됐어요 - 막힌 것 0 · 확인할 것 ${warnings}`
-    : `막힌 것이 ${failed.length}개 있어요: ${failed.map((i) => oneLine(`${i.name} - ${detailText(i)}`)).join(" · ")} · 확인할 것 ${warnings}`;
+  // 모름은 통과가 아니다 — 확인하지 못한 항목이 있으면 '준비됐어요'라고 하지 않는다.
+  const unknown = items.filter((i) => i.unknown === true);
+  const unknownCount = `확인 못 한 것 ${unknown.length}${unknown.length === 0 ? "" : `(${unknown.map((i) => oneLine(i.name, 60)).join(" · ")})`}`;
+  const summary = failed.length > 0
+    ? `막힌 것이 ${failed.length}개 있어요: ${failed.map((i) => oneLine(`${i.name} - ${detailText(i)}`)).join(" · ")} · 확인할 것 ${warnings} · ${unknownCount}`
+    : unknown.length > 0 ? `아직 확인하지 못한 것이 있어요 - 막힌 것 0 · 확인할 것 ${warnings} · ${unknownCount}`
+      : `준비됐어요 - 막힌 것 0 · 확인할 것 ${warnings} · ${unknownCount}`;
   const out: string[] = [`Orbit ${r.version} 진단`, summary];
   let section = "";
   for (const i of items) {

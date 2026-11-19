@@ -146,7 +146,7 @@ test("ORB-329 22 옛 탭의 만들기 창: 뼈대만 끝없이 남지 않고 '�
   assert.match(common, /export function StaleOrLoading\(\{ children \}: \{ children: ReactNode \}\) \{\n\s*const changed = useStore\(sessionChangeStore\) !== null;/);
   assert.match(common, /if \(changed\) return <p role="status"[^\n]*새로 고침해야 보여요<\/b> - \{STALE_TAB_HINT\}<\/p>;/);
   assert.match(read("ui/src/components/create-dialogs.tsx"), /<StaleOrLoading>\s*<div className="space-y-3 py-2" aria-busy="true">/);
-  assert.match(read("ui/src/components/agent-builder.tsx"), /<StaleOrLoading><div className="shimmer h-24 rounded-2xl" aria-busy="true" \/><\/StaleOrLoading>/);
+  assert.match(read("ui/src/components/agent-builder.tsx"), /<StaleOrLoading><div className="shimmer h-24 rounded-lg" aria-busy="true" \/><\/StaleOrLoading>/);
 });
 
 // ── 이슈 댓글(UAT46 사람별·여정·마지막 레인) 덧붙임 3건 ──

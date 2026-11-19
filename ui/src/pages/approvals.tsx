@@ -1,11 +1,14 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Clock, Lightbulb } from "lucide-react";
-import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, ListGroup, ListRow, NextUp, Notice, Prose, StatusStrip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, ListGroup, ListRow, NextUp, Notice, StatusStrip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { Button } from "@/components/ui/button";
+import { focusSection } from "@/lib/focus-section";
 import { localizeTimes } from "@/lib/format";
 
-import { ApplyRow } from "@/components/card-answers";
-import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectParts, approvalOptions, bodyHashParts, cardBodyView, effectText } from "@/lib/card-text";
+import { ANSWER_BUTTON, ApplyRow, answerOptions } from "@/components/card-answers";
+import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectParts, bodyHashParts, cardBodyView, channelLabel } from "@/lib/card-text";
+import { Markdown } from "@/components/markdown";
 import { DEPLOY_REQUEST_CONFIRM } from "@/lib/confirm";
 import { cardBadge } from "@/lib/skills";
 import { Mascot } from "@/components/mascot";
@@ -74,8 +77,8 @@ export function ApprovalsPage() {
     <div className="space-y-7">
       <PageHeader title="승인 카드" description="에이전트가 올린 결정에 답하고 적용해요." />
       <Why why="답은 접수예요. 적용해야 효력이 생겨요" />
-      {mergeCards !== undefined && mergeCards > 0 && <p className="text-sm text-muted-foreground">
-        merge 결정 {mergeCards}건은 저장소 화면에서 답해요. <a href="#/?feed=decide" className="font-medium text-primary hover:underline">홈의 결정 보기</a>
+      {(mergeCards === undefined || mergeCards > 0) && <p className="text-sm text-muted-foreground">
+        merge 결정{mergeCards === undefined ? "은" : ` ${mergeCards}건은`} 저장소 화면에서 답해요. <a href="#/?feed=decide" className="font-medium text-primary hover:underline">홈의 결정 보기</a>
       </p>}
       {open.data.approvals.length === 0 && <EmptyState title="열린 카드가 없어요" hint="에이전트가 사람의 결정이 필요한 일을 찾으면 여기에 카드를 올려요." />}
       <ListGroup title="접수됨 · 적용 대기" count={waiting.length}>{waiting.map((a) => <OpenCard key={a.id} a={a} />)}</ListGroup>
@@ -196,7 +199,7 @@ export function ApprovalPage({ id }: { id: string }) {
         }
       />
       {a.kind === "deploy" && a.status === "applied" && a.answer === "approve" ? <DeployApproval a={a} /> :
-        <StatusStrip tone={state.tone} label={state.text} icon={<span aria-hidden="true">{state.sym}</span>} action={applyAction} code={endedView?.code}>
+        <StatusStrip tone={state.tone} label={state.text} icon={<span aria-hidden="true">{state.sym}</span>} action={applyAction ?? (isOpen && a.canAnswer === true ? <Button size="sm" variant="outline" className="lg:hidden" onClick={() => focusSection("answer-card")}>답하기</Button> : undefined)} code={endedView?.code}>
           {a.status === "open" ? "답을 기다려요." : a.status === "answered" ? `'${chosenLabel(a)}'${josa(chosenLabel(a), '을', '를')} 접수했어요. 적용해야 효력이 생겨요.` : a.status === "applied" ? (appliedLineText(a, ran === null) || "접수한 답을 적용했어요.") : "이 카드는 끝났어요. " + (endedView?.text ?? "")}
         </StatusStrip>}
       {applyWhy && applyTarget !== null && <Why why={applyWhy} />}
@@ -213,7 +216,7 @@ export function ApprovalPage({ id }: { id: string }) {
               ))}
             </p>
           )}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
         <section className="min-w-0 space-y-4" aria-label="결정">
           {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
           <h2 className="text-base font-semibold">무엇을 정하나요</h2>
@@ -237,21 +240,16 @@ export function ApprovalPage({ id }: { id: string }) {
 
         </section>
         <aside className="min-w-0 space-y-7 lg:sticky lg:top-4">
-          {isOpen && <section aria-label="답하기" className="space-y-3">
+          {isOpen && <section id="answer-card" tabIndex={-1} aria-label="답하기" className="space-y-3">
             <h2 className="text-base font-semibold">답하기</h2>
             <p className="text-xs text-muted-foreground">
-              답할 수 있는 사람: {answererText(a.answerBy, a.projectId)} <CodeHint code={a.answerBy} />
+              답할 수 있는 사람: {answererText(a.answerBy, a.projectId)}
               {a.canAnswer !== true && " - 이 카드에는 답할 수 없어요. 답이 필요하면 그분께 부탁해 주세요."}
             </p>
-            <div className="divide-y divide-border">
-              {approvalOptions(a.options).map((o) => <div key={o.answer} className="min-w-0 space-y-2 py-3 first:pt-0">
-                <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 break-words text-sm font-medium">{o.label}</span>
-                  {a.recommend === o.answer && <Tone tone="muted"><Lightbulb className="size-3" aria-hidden="true" />추천</Tone>}
-                </div>
-                <p className="text-xs text-pretty text-muted-foreground">{effectText(o.effect)}</p>
+            {answerOptions(a.options, a.recommend, (o) => (
                   <ActionButton
                     variant={o.answer === "reject" ? "destructive" : "outline"}
-                    className="h-auto min-h-8 w-full whitespace-normal break-words px-3 py-2"
+                    className={ANSWER_BUTTON}
                     disabled={a.canAnswer !== true || a.blockedAnswers?.[o.answer] !== undefined}
                     title={a.canAnswer !== true ? "이 카드에 답할 권한이 없어요" : a.blockedAnswers?.[o.answer]}
                     disabledReason={a.canAnswer !== true ? null : a.blockedAnswers?.[o.answer]}
@@ -280,8 +278,7 @@ export function ApprovalPage({ id }: { id: string }) {
                   >
                     {o.label}
                   </ActionButton>
-              </div>)}
-            </div>
+            ))}
           </section>}
         <Section title="기록">
           <KV
@@ -295,7 +292,7 @@ export function ApprovalPage({ id }: { id: string }) {
               ["버전", <span className="tnum">v{a.version}</span>],
               a.answer !== null ? ["답한 이", a.answeredByName ?? "확인 못 함"] : null,
               a.answer !== null ? ["답한 신원", a.identityVerified === true ? "확인함" : "확인 못 함"] : null,
-              a.answer !== null ? ["접수 경로", a.channel === "web" ? "웹 화면" : a.channel === "cli" ? "터미널" : "확인 못 함"] : null,
+              a.answer !== null ? ["접수 경로", channelLabel(a.channel) ?? <span className="flex flex-wrap items-center gap-2">확인 못 함<CodeHint code={a.channel} /></span>] : null,
               a.answeredAt ? ["답한 때", <When iso={a.answeredAt} />] : null,
               a.appliedAt ? ["적용한 때", <When iso={a.appliedAt} />] : null,
             ]}
@@ -309,7 +306,10 @@ export function ApprovalPage({ id }: { id: string }) {
 import { DeployApproval } from "@/components/deploy";
 import { josa, ro } from "@/lib/plain";
 
-/** 표시 전용: 원문·payload·viewHash에는 쓰지 않는다. */
+/**
+ * 표시 전용: 원문·payload·viewHash에는 쓰지 않는다. 본문은 Markdown(머리글·목록·굵게·인라인 코드·머리말 접기, ORB-263·ORB-325)으로 그린다.
+ * 배포 카드의 알려진 다섯 줄만 표로 떼어 해시를 칩으로 보이고, 나머지 본문의 해시는 글 그대로다(Markdown 안에는 칩을 끼우지 않는다).
+ */
 function CardBody({ a }: { a: Approval }) {
   const body = localizeTimes(a.body);
   const view = a.kind === "deploy" ? cardBodyView(body) : { rows: [], rest: body };
@@ -318,9 +318,7 @@ function CardBody({ a }: { a: Approval }) {
     : <Fragment key={i}>{part.text}</Fragment>);
   return <div className="space-y-4 text-sm">
     {view.rows.length > 0 && <KV rows={view.rows.map(([key, value]) => [key, hashText(value)])} />}
-    {bodyHashParts(view.rest).some((part) => part.id)
-      ? <div className="whitespace-pre-wrap break-words leading-relaxed">{hashText(view.rest)}</div>
-      : <Prose text={view.rest} />}
+    <Markdown text={view.rest} />
   </div>;
 }
 

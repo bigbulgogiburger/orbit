@@ -22,7 +22,8 @@ test("ORB-295 Z-23·S55 소스 지우기 확인창은 다른 되돌릴 수 없�
   assert.match(btn, /confirm=\{observeSourceDeleteConfirm\(s\.name\)\.body\}/);
   assert.match(btn, /confirmLabel=\{observeSourceDeleteConfirm\(s\.name\)\.label\}/);
   assert.doesNotMatch(obs, /소스 제거|confirm="소스 연결과 시크릿 저장소 인증을 지워요/, "옛 '확인해 주세요·계속' 확인창이 남았다");
-  assert.match(obs, /<Button className="rounded-full" onClick=\{\(\) => \{ onNotice\(""\); close\(true\); \}\}><Plus \/> 소스 추가<\/Button>/, "「소스 추가」만 아이콘이 없다");
+  // 2026-11 디자인 기준(ORB-367): 조작 부품에 알약(rounded-full)을 붙이지 않는다 - 아이콘을 가진 「소스 추가」라는 뜻은 그대로
+  assert.match(obs, /<Button onClick=\{\(\) => \{ onNotice\(""\); close\(true\); \}\}><Plus \/> 소스 추가<\/Button>/, "「소스 추가」만 아이콘이 없다");
 });
 
 test("ORB-295 J-36·S17 머리: 주 단추 크기는 PageHeader 한 곳에서 32px, 제목과 단추를 나란히 두는 것은 넓은 화면부터", () => {
@@ -30,7 +31,8 @@ test("ORB-295 J-36·S17 머리: 주 단추 크기는 PageHeader 한 곳에서 32
   const head = c.slice(c.indexOf("export function PageHeader"), c.indexOf("export function Section"));
   // ORB-325 1: 같은 묶음에 폭 상한·이유 줄 자리가 더해졌다 — 단추 32px 맞춤은 그대로
   assert.match(head, /\{actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:max-w-\[min\(36rem,60%\)\] \*:data-\[slot=button\]:h-8 \*:data-\[slot=button\]:gap-1 [^"]*">\{actions\}<\/div>\}/);
-  assert.match(head, /<header className="relative flex flex-col gap-4 pb-5 lg:flex-row lg:items-end lg:justify-between">/);
+  // 머리는 아래 여백을 갖지 않는다 - 머리와 본문 사이는 화면 틀의 구역 간격 하나(겹치면 48px 로 벌어졌다)
+  assert.match(head, /<header className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">/);
   assert.doesNotMatch(head, /sm:flex-row/, "768 에서 거르기 상자가 부제를 누른다");
   assert.match(ui("components/ui/button.tsx"), /data-slot="button"/, "머리 크기 맞춤이 기대는 표지가 없다");
 });
@@ -83,8 +85,10 @@ test("ORB-295 Z-15 위임 후보 줄: 검사 결과는 한국어, 해시는 고�
   assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 b2b7fbf3eaaa · 검사 WEIRD_X · 결정 카드 v1", error: null }).text, "후보 b2b7fbf3eaaa · 검사 WEIRD_X · 결정 카드 v1", "모르는 상태를 추측해 바꿨다");
   assert.equal(runLine({ kind: "delegate", status: "failed", outcome: "x", summary: "후보 b2b7fbf3eaaa · 검사 PASS", error: "boom" }).hash, undefined, "실패 줄을 후보 줄로 바꿨다");
   const runs = ui("pages/runs.tsx");
-  assert.match(runs, /<IdChip id=\{line\.hash \?\? r\.id\}/);
-  assert.match(runs, /line\.hash \? text\.replace\(line\.hash, ""\)/);
+  // O3b-3: run id 칩은 모든 줄에 그대로(다른 화면의 run id 와 대조), 해시는 글 안의 고정폭 표지로 따로 - Z-15 본래 모양
+  assert.match(runs, /<IdChip id=\{r\.id\}/);
+  assert.doesNotMatch(runs, /<IdChip id=\{line\.hash/, "run id 칩 자리에 커밋 해시");
+  assert.match(runs, /line\.hash \? summary\.split\(line\.hash\)\.flatMap\(\(part, i\) => \(i === 0 \? \[part\] : \[<code key=\{i\} className="font-mono text-xs">\{line\.hash\}<\/code>, part\]\)\) : summary/);
 });
 
 test("ORB-295 S19·H-21·S01·S28 안내 문장은 비례 글꼴, 다크에서 흰 스크롤 띠 없음", () => {

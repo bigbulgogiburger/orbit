@@ -129,7 +129,7 @@ export function AppSidebar() {
       <SidebarHeader className="pt-3">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" asChild className="hover:bg-transparent active:bg-transparent">
+            <SidebarMenuButton size="lg" asChild className="h-auto min-h-10 py-1 hover:bg-transparent active:bg-transparent">
               <a href="#/" onClick={close} aria-label="Orbit 홈">
                 <OrbitLogo size={32} />
                 <span className="flex min-w-0 flex-col leading-tight group-data-[collapsible=icon]:hidden">
@@ -198,7 +198,7 @@ export function AppSidebar() {
           </SidebarGroup>
         )}
       </SidebarContent>
-      <SidebarFooter>
+      <SidebarFooter className="border-t border-sidebar-border">
         {session && (
           <div className="flex items-center gap-2.5 p-2 group-data-[collapsible=icon]:p-0">
             {/* 다른 탭에서 로그인이 바뀌었으면 옛 이름·역할 대신 '확인 필요'(ORB-245) */}

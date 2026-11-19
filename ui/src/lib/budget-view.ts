@@ -82,3 +82,23 @@ export function keptStoppedWhy(what: "hardStop" | "delete", limit: number): stri
     ? "멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 - 한도가 0 이라 창이 끝나도 저절로 풀리지 않아요. 창이 끝난 뒤 새 승인 카드로 한도를 올려 주세요. 경고 비율은 바꿀 수 있어요"
     : "계속 멈춤으로 정한 동안은 지우지 못해요 - 한도가 0 이라 창이 끝나도 다음 위임에서 바로 다시 멈춰요. 창이 끝난 뒤 새 승인 카드로 한도를 올리고 재개한 다음 지워 주세요";
 }
+
+/**
+ * 서버가 사용량을 셀 수 없어 새 위임을 막는 상태(src/budget/budget.ts budgetView·budgetAdmission) - 가격 모름(금액)·사용량 모름(토큰)·정산 전 실행(실행 횟수 밖).
+ * 서버는 '한도에서 멈춤'이 켜진 정책만 이 상태로 막는다(꺼져 있으면 알림만).
+ */
+export const BLOCKING_UNKNOWN: readonly string[] = ["unpriced", "unknown-usage", "unsettled"];
+
+/** 이 정책 때문에 지금 새 위임이 막히는지 - 멈춤 사건·한도 닿음, 또는 '한도에서 멈춤'이 켜진 정책의 모름 상태. 머리의 '멈춘 예산' 수도 이것으로 센다. */
+export function policyBlocks(p: { state: string; hardStop: boolean; unlimited: boolean; openIncident: unknown }): boolean {
+  if (p.openIncident !== null || p.state === "hard") return true;
+  return p.hardStop && !p.unlimited && BLOCKING_UNKNOWN.includes(p.state);
+}
+
+/** 모름 때문에 막힌 정책을 펼쳤을 때 할 말 - 왜 막혔고 어떻게 풀리는지(서버 거절 문장과 같은 길). 막는 모름 상태가 아니면 null. */
+export function blockedUnknownText(state: string): string | null {
+  if (state === "unpriced") return "가격을 모르는 사용량이 이 창에 있어 새 위임이 막혀요 - 모르는 금액을 0원으로 치지 않아요. 어떤 실행인지는 아래 '비용 원장'에서 확인해 주세요. 창이 끝나면 풀려요.";
+  if (state === "unknown-usage") return "사용량을 모르는 실행이 이 창에 있어 새 위임이 막혀요 - 0으로 치지 않아요. 창이 끝나야 풀리고, 지금 돌리려면 '한도에서 멈춤'을 끄거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요.";
+  if (state === "unsettled") return "아직 정산 전인 실행이 있어 사용량을 셀 수 없어서 새 위임이 막혀요. 도는 실행이 끝나 원장에 들어가면 풀려요.";
+  return null;
+}

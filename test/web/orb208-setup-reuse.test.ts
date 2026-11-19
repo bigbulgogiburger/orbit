@@ -15,7 +15,8 @@ const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
-const loose = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
+// fieldAria 만 함수로 — 첫 세팅 예산 칸이 Field 가 됐다(ORB-363)
+const loose = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : k === "fieldAria" ? (id: string) => ({ id }) : String(k)) });
 
 /** 훅을 흉내 내는 작은 React — 상태는 렌더 순서로, useEffect 는 첫 렌더에서 한 번만 돈다. */
 function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {

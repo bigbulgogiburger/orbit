@@ -38,6 +38,9 @@ const Button = ({ children, onClick, ...rest }: Record<string, unknown>) => {
 };
 const parts = {
   Notice: element("aside"), Section: element("section"), Tone: element("span"), PageHeader: element("header"),
+  // ORB-367 공용 칸·지금 상태 줄 — 이름은 label, 상태 줄은 div 로 단순하게
+  Field: ({ label, children }: { label: unknown; children: unknown }) => React.createElement("label", {}, label, children),
+  StatusStrip: ({ label, children }: { label: unknown; children: unknown }) => React.createElement("div", { role: "status" }, label, children),
   PageSkeleton: () => React.createElement("p", {}, "불러오는 중"),
   EmptyState: ({ title, hint }: { title: string; hint: string }) => React.createElement("p", {}, title, hint),
   ErrorState: ({ error }: { error: Error }) => React.createElement("p", { role: "alert" }, error.message),

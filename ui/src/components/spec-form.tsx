@@ -10,6 +10,7 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Textarea } from "@/components/ui/textarea";
 import { Field, fieldAria } from "@/components/common";
 import { failToast } from "@/lib/store";
+import { josa } from "@/lib/plain";
 
 export type FieldSpec = {
   name: string;
@@ -43,6 +44,7 @@ export function SpecForm({
   blockWhy,
   fieldError,
   whyShownAbove = null,
+  focusFirst = false,
 }: {
   fields: FieldSpec[];
   submitLabel: string;
@@ -56,8 +58,11 @@ export function SpecForm({
   fieldError?: (err: unknown) => { field: string; text: string } | null;
   /** 양식 바로 위 안내가 이미 말한 이유 — blockWhy 가 이 글이면 단추는 끄되 아래 이유 줄을 또 쓰지 않는다(ORB-329 12). */
   whyShownAbove?: string | null;
+  /** 그려지자마자 첫 칸에 초점(만들기 창) - 자료를 읽은 뒤에 양식이 그려지면 창이 '닫기' 단추에 준 초점이 그대로 남았다. */
+  focusFirst?: boolean;
 }) {
   const uid = useId();
+  const firstField = focusFirst ? fields.find((f) => !f.advanced && f.type !== "checkbox")?.name : undefined;
   const init = () => Object.fromEntries(fields.map((f) => [f.name, f.value ?? (f.type === "checkbox" ? false : "")])) as Record<string, string | boolean>;
   const [vals, setVals] = useState<Record<string, string | boolean>>(init);
   const [busy, setBusy] = useState(false);
@@ -127,7 +132,7 @@ export function SpecForm({
           return (
             <Field key={f.name} label={f.label} htmlFor={id} required={f.required} help={f.hint} error={fieldErr?.field === f.name ? fieldErr.text : undefined} className={cn((f.wide || f.type === "textarea") && columns === 2 && "sm:col-span-2")}>
               {f.type === "select" ? (
-                <NativeSelect {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} className="w-full">
+                <NativeSelect {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })} autoFocus={f.name === firstField} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} className="w-full">
                   {(f.options ?? []).map(([v, t]) => (
                     <NativeSelectOption key={v} value={v}>
                       {t}
@@ -135,11 +140,12 @@ export function SpecForm({
                   ))}
                 </NativeSelect>
               ) : f.type === "textarea" ? (
-                <Textarea {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })} rows={3} placeholder={f.placeholder} required={f.required} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} />
+                <Textarea {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })} autoFocus={f.name === firstField} rows={3} placeholder={f.placeholder} required={f.required} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} />
               ) : (
                 // 고정폭은 값(id·주소)에만 — 한국어 자리표시 글은 비례 글꼴(#316 규칙, ORB-325 8·9)
                 <Input
                   {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })}
+                  autoFocus={f.name === firstField}
                   type={f.type === "number" ? "number" : "text"}
                   placeholder={f.placeholder}
                   required={f.required}
@@ -163,7 +169,7 @@ export function SpecForm({
           </details>
         );
       })}
-      {busy && <p role="status" className="text-xs text-muted-foreground">{submitLabel}을 진행하는 중이에요…</p>}
+      {busy && <p role="status" className="text-xs text-muted-foreground">{submitLabel}{josa(submitLabel, "을", "를")} 진행하는 중이에요…</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {footer}
         <Button type="submit" disabled={busy || why !== null} aria-describedby={whyLine !== null ? `${uid}-why` : undefined} className="rounded-md px-5">

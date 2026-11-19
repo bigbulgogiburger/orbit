@@ -90,6 +90,17 @@ export function mergedStateOf(g: MergeGate | null | undefined): MergedRecord | n
   return r !== null && r !== undefined && r.targetRef === g.targetRef ? r : null;
 }
 
+/** 방금 끝낸 merge 기억을 붙들 시간 - 그 안에 서버의 새 판정이 오지 않으면 기억을 버리고 서버가 준 값대로 그린다. */
+export const MERGED_NOW_MS = 15_000;
+
+/**
+ * 방금 끝낸 merge 기억을 계속 쓸지 - 서버가 다른 판정(지문)을 줬거나 기한이 지났으면 버린다.
+ * 화면 기억은 '새 판정을 읽는 잠깐'만 메운다. 한 번 버리면 같은 지문이 다시 와도(대상 branch 를 되돌린 경우) 되살아나지 않는다 - 판정은 늘 서버 값이다.
+ */
+export function keepMergedNow(m: { gateHash: string; until: number }, gateHash: string | undefined, now: number): boolean {
+  return now < m.until && (gateHash === undefined || gateHash === m.gateHash);
+}
+
 /** 다른 범위의 기록이나 오류 뒤 남은 데이터로 카드 머리를 바꾸지 않는다. */
 export function mergedCardState(g: MergeGate | null | undefined, card: { head: string; base: string }, error = false): MergedRecord | null {
   if (error || !g || g.head !== card.head || g.base !== card.base) return null;

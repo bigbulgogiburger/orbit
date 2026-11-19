@@ -7,6 +7,7 @@ import { CheckFailures } from "@/components/check-help";
 import { Mascot } from "@/components/mascot";
 import { ActionProgress } from "@/components/action-progress";
 import { focusSection } from "@/lib/focus-section";
+import { openDeployForm } from "@/lib/deploy-guide";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -27,7 +28,7 @@ const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 - �
 export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
 // fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
-export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, onPushReady }: { base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void }) {
+export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, onPushReady, onMerged, onPushed }: { onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게 */ onPushed?: (sha: string) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [lastResult, setLast] = useState<MergeResult | null>(null);
@@ -363,6 +364,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
             ok={(r) => `merge 했어요 - ${branchName(r.targetRef)} ← ${short(r.newOid, 10)}`}
             after={(r) => {
               setLast(r);
+              onMerged?.(r);
               refresh();
             }}
             title={canMerge(g) ? "판정 통과 - 사람이 눌러야 합쳐져요" : nothing ? nothingMergeText(branch) : MERGE_OFF_TEXT}
@@ -393,7 +395,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
         {last && pushed === null && <NextUp />}
         {(merged || last) && <p className="text-sm">다음: push 미리 보기를 읽고 원격으로 올려 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("repo-push")}>push 칸으로</Button></p>}
 
-        {canShowPush(g, last) && <PushBox key={`${base}:${merged?.newOid??last?.newOid??""}`} base={base} projectId={g.projectId} mergeSha={merged?.newOid??last?.newOid??null} onPushed={setPushed} onPushReady={onPushReady}/>}
+        {canShowPush(g, last) && <PushBox key={`${base}:${merged?.newOid??last?.newOid??""}`} base={base} projectId={g.projectId} mergeSha={merged?.newOid??last?.newOid??null} onPushed={(sha) => { setPushed(sha); onPushed?.(sha); }} onPushReady={onPushReady}/>}
 
         <div>
           <h3 className="mb-2 text-sm font-semibold">최근 merge</h3>
@@ -524,7 +526,7 @@ function PushBox({ base, projectId, mergeSha, onPushed, onPushReady }: { base: s
       )}
       {sameMerge && <NextUp />}
       {pushedSha !== null && !sameMerge && <p className="text-sm">이 push는 화면에 열린 merge와 다른 커밋이에요. 해당 merge 화면에서 다음 단계를 확인해 주세요.</p>}
-      {sameMerge && <p className="text-sm">다음: 배포 카드를 받아 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("deploy-panel")}>배포 칸으로</Button></p>}
+      {sameMerge && <p className="text-sm">다음: 배포 카드를 받아 주세요. <Button type="button" variant="link" size="sm" onClick={()=>openDeployForm()}>배포 칸으로</Button></p>}
       {sameMerge && p?.state === "up-to-date" && <p className="text-xs text-pretty text-muted-foreground">배포 카드가 커밋이 원격에 없다고 하면, 저장소 폴더의 터미널에서 <code>git fetch {p.remote}</code>로 원격 정보를 갱신한 뒤 새 배포 카드를 받아 주세요.</p>}
     </div>
   );

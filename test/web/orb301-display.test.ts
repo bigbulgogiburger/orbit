@@ -124,8 +124,8 @@ test("ORB-301 - home news title follows the run status (a stopped delegation is 
   const home = ui("pages/home.tsx");
   assert.match(home, /title: runNewsTitle\(what, r\.status\),/);
   assert.doesNotMatch(home, /실행을 마쳤어요`/);
-  // 칩이 둘이면 같은 거르기(alert)로 둘 다 눌린 모양이 됐다 — 거르기마다 칩 하나.
-  const chips = [...home.matchAll(/<SummaryPill [^\n]*active=\{filter === "(\w+)"\}/g)].map((m) => m[1]);
+  // 칩이 둘이면 같은 거르기(alert)로 둘 다 눌린 모양이 됐다 — 거르기마다 숫자 하나(ORB-363 이후 숫자는 StatFilter).
+  const chips = [...home.matchAll(/<StatFilter f="(\w+)"/g)].map((m) => m[1]);
   assert.equal(new Set(chips).size, chips.length, `같은 거르기 칩이 둘이다: ${chips.join(",")}`);
   assert.ok(chips.includes("alert"));
   const repo = ui("pages/repo.tsx");

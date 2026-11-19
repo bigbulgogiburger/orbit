@@ -62,7 +62,7 @@ function NotFound() {
         title="길을 잃었어요 - 없는 화면이에요"
         hint="주소가 바뀌었거나 지워진 대상일 수 있어요."
         action={
-          <Button asChild className="rounded-full">
+          <Button asChild>
             <a href="#/">홈으로</a>
           </Button>
         }

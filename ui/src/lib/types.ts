@@ -162,7 +162,7 @@ export type Notification = {
 
 export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";
 /** code·run: 화면이 쉬운 말로 바꿀 재료(src/web/attention.ts, ORB-255 Z-24). */
-export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> }; by?: string; /** 알림에서 온 줄 — 알림 칸과 겹침을 id 로 가른다(ORB-324) */ notificationId?: string };
+export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; /** 위임 후보의 줄 - 그 후보를 만든 에이전트(서버가 싣는다) */ agentId?: string; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> }; by?: string; /** 알림에서 온 줄 — 알림 칸과 겹침을 id 로 가른다(ORB-324) */ notificationId?: string };
 export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number; /** 지금 모두 멈춤인지(ORB-324) — 옛 서버는 보내지 않는다 */ estop?: boolean } };
 
 export type BrainAuthMode = "cli-login" | "vault-key" | "env";
@@ -184,7 +184,7 @@ export type CardView = {
   tree: string;
   policy: { source: string; fingerprint: string };
   checks: { state: string; label: string; receiptId: string | null; reasons: string[]; counts: string | null };
-  ai: { state: string; label: string; total: number; requiredOpen: number; reason: string | null; findings: { id: string; required: boolean; text: string }[] };
+  ai: { state: string; label: string; total: number; requiredOpen: number; reason: string | null; /** 옛 빌드가 저장한 카드에는 없다 */ staleReason?: string | null; findings: { id: string; required: boolean; text: string }[] };
   /** 이 변경의 지금 값과 맞는 사람 검토 기록(ORB-252) — 없으면 칸이 없다. */
   humans?: { verdict: "approve" | "reject"; reviewer: string; checkedScope: string; identityVerified: boolean; at: string }[];
   checkedScope: string[];
@@ -217,12 +217,16 @@ export type CardState = {
   latest?: number;
   invalid?: string[];
   others?: { cardId: string; version: number; state: string; answer: string | null; tree: string; head: string; base: string; at: string }[];
+  /** 이 범위가 위임 후보면 그 이슈(서버가 위임 실행에서 찾는다) - 변경 화면 머리의 이름. 아니거나 못 찾으면 null. */
+  work?: { id: string; title: string } | null;
 };
 
 export type ProjectMember = { personId: string; name: string; role: "owner" | "approver" | "viewer" };
 /** 무인 실행 안내(ORB-300) — 서버 입장 규칙 그대로. 없으면(옛 서버) 화면은 예전 한 줄로. */
 export type UnattendedView = { isolated: boolean; allowLocal: boolean; checks: { ok: boolean; reason: string }; delegate: { ok: boolean; reason: string } };
-export type ProjectDetail = { project: Project; agents: Agent[]; runs: Run[]; work: WorkItem[]; approvals: Approval[]; members: ProjectMember[]; canManageMembers: boolean; unattended?: UnattendedView };
+export type ProjectDetail = { project: Project; agents: Agent[]; runs: Run[]; work: WorkItem[]; approvals: Approval[]; members: ProjectMember[]; canManageMembers: boolean; unattended?: UnattendedView;
+  /** runs 에서 성공한 모니터링 정기 읽기를 하나라도 뺐는가 - 화면이 뺐다고 말할지 정한다. 옛 서버면 없음. */
+  runsHidObserveReads?: boolean };
 /** GET /api/brains — reviewProfiles 는 AI 리뷰 프로필 이름만(argv·env 없음), 못 읽으면 [] + reviewProfilesError. */
 export type BrainList = { brains: Brain[]; reviewProfiles?: string[]; reviewProfilesError?: boolean };
 export type DeployTarget = import("../../../src/deploy/types.ts").Target & {settingsLocked:boolean;used:boolean;

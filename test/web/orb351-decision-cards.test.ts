@@ -203,3 +203,16 @@ test("ORB-351 자동 발급 제한: viewer·카드 없음·확인 불가·접수
     assert.equal(view.requests.length, 0, JSON.stringify(c));
   }
 });
+
+test("승인 첫 줄(리뷰 3차): 수를 아직 모르면 수 없이 길만 보이고, 0건일 때만 숨긴다", () => {
+  const draw = (attention: unknown) => screen("pages/approvals.tsx", {
+    "@/hooks/use-directory": { useDir: () => ({ attention }) },
+    "@/hooks/use-api": { useApi: () => ({ data: { approvals: [] }, error: null }) },
+  }).render("ApprovalsPage");
+  const unknown = draw(undefined); // 읽는 중·못 읽음
+  assert.match(textOf(unknown), /merge 결정은 저장소 화면에서 답해요/);
+  assert.doesNotMatch(textOf(unknown), /merge 결정 \d+건/, "모르는 수를 지어 냈다");
+  assert.ok(nodes(unknown).some((n) => n.type === "a" && n.props.href === "#/?feed=decide"), "수를 모를 때 결정 탭으로 가는 길이 없다");
+  const none = draw({ items: [{ kind: "decide", href: "#/approvals/approval-1" }] });
+  assert.doesNotMatch(textOf(none), /저장소 화면에서 답해요/, "merge 결정이 0건인데 안내가 남았다");
+});

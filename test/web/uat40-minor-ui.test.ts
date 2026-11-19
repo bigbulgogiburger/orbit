@@ -7,6 +7,7 @@ import * as confirmLib from "../../ui/src/lib/confirm.ts";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
+import * as setupLib from "../../ui/src/lib/setup.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import type { Agent } from "../../src/org/agents.ts";
@@ -27,6 +28,8 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
   const part = ({ children, title, description }: any) => React.createElement("div", {}, title, description, children);
   const parts = new Proxy({
     KV: ({ rows }: any) => React.createElement("dl", {}, rows.map(([key, value]: any) => React.createElement("div", { key }, React.createElement("dt", {}, key), React.createElement("dd", {}, value)))),
+    // ORB-367 공용 칸 — 이름 · 칸 · (오류 또는 도움말) 차례로
+    Field: ({ label, help, error, children }: any) => React.createElement("div", {}, React.createElement("label", {}, label), children, error ?? help),
   } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? part });
   const dir = { ready: true, projects: [], agents: [], moodOf: () => "idle", projectOf: () => null };
   const noOp = () => {};
@@ -38,7 +41,9 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
         return [index in states ? states[index] : typeof init === "function" ? init() : init, noOp];
       } };
       if (key === "@/components/common" || key.startsWith("@/components/ui/")) return parts;
-      if (key === "@/components/spec-form") return { SpecForm: ({ fields }: any) => React.createElement("form", {}, fields.map((f: any) => React.createElement("label", { key: f.name }, f.label))) };
+      // 칸 이름과 칸 아래 도움말(hint)까지 — 체크 상자 두 개의 '담당 에이전트만' 말이 도움말에 있다(ORB-363)
+      if (key === "@/components/spec-form") return { SpecForm: ({ fields }: any) => React.createElement("form", {}, fields.map((f: any) => React.createElement("label", { key: f.name }, f.label, f.hint ? ` (${f.hint})` : null))) };
+      if (key === "@/lib/setup") return setupLib; // 순수 함수·문구 표 — 진짜를 쓴다
       if (key === "@/components/mascot") return { Mascot: () => null, paletteOf: () => ({ deep: "blue" }) };
       if (key === "@/hooks/use-directory") return { useDir: () => dir, MOOD_TEXT: { idle: "대기" } };
       if (key === "@/hooks/use-api") return { useApi: (path: string) => ({ data: data[path] ?? (path === "/api/brains" ? { brains: [] } : undefined), reload: noOp }) };
@@ -83,14 +88,28 @@ test("ORB-152 auto diagnosis choice shows provider disclosure in the source form
 
 test("ORB-160 source form step 3 keeps a space between the vault and fingerprint sentences", () => {
   const html = screen("pages/observe.tsx", "AddSource", { done() {}, vault: { ok: true } }, {}, [true, 3]);
-  assert.match(html, /저장은 막혀요\.(?:<!-- -->)? 지문은 서버 관리자와 대조한 뒤 확인하세요\./);
+  // ORB-367: 저장소가 준비됐을 때도 뜨던 일반 띠("…저장은 막혀요. 지문은…")는 지웠다(띠는 막힌 것만) - 지문 안내는 그 칸의 도움말 한 줄로.
+  // 두 문장이 붙어 보이는 일은 여전히 없어야 한다.
+  assert.match(html, /넣으면 받은 지문과 같을 때만 저장해요\. 비우면 저장한 뒤 받은 지문을 보여 드려요\./);
+  // GUARD:orb160-space 가 지키던 뜻 - 지문 대조 안내가 저장 전 3단계에 접히지 않은 글로 보인다(review2 O1-2). 접힌 「지문은 어디서 구하나요?」 안의 글은 세지 않는다.
+  const shown = html.replace(/<details[\s\S]*?<\/details>/g, "");
+  assert.match(shown, /보여 드려요\. 받은 지문은 서버 관리자가 알려 준 지문과 직접 대조해 주세요\./);
+  assert.doesNotMatch(html, /시크릿 저장소가 준비되지 않았다면 비밀 인증 저장은 막혀요/, "준비된 저장소에 막힘 띠를 보였다");
   assert.doesNotMatch(html, /막혀요\.(?:<!-- -->)?지문은/);
 });
 
-test("ORB-153 create labels both automatic options as project lead only", () => {
+test("ORB-153 create labels automatic pickup as project lead only and start as the assignee's setting", () => {
   const html = screen("components/create-dialogs.tsx", "CreateBody", { kind: "agent", preset: {} });
-  assert.match(html, /프로젝트 리드만: 이슈 자동 배정 \(시작 전 승인 요청\)/);
-  assert.match(html, /프로젝트 리드만: 승인 없이 바로 시작 \(실행 조건·예산은 그대로\)/);
+  // ORB-363 덧붙임: 말을 쉽게 바꿨다(첫째는 시작 전에 승인을 묻고, 둘째는 승인을 건너뛴다 · 실행 조건·예산은 그대로).
+  assert.match(html, /새 이슈를 스스로 가져와요 - 시작하기 전에 승인을 물어요/);
+  assert.match(html, /승인 없이 바로 시작해요 - 실행 조건과 예산은 그대로 지켜요/);
+  // 리뷰 H-1·PINT-3: 서버 사실대로 - 스스로 가져오기만 담당 에이전트만 효과가 있고(pickupProject 는 리드만),
+  // 바로 시작은 담당이 가져온 이슈를 맡은 에이전트의 설정으로 정한다(start-card 일꾼이 pickupWorker 의 autoStart 를 읽는다).
+  assert.equal(html.split("담당 에이전트만").length - 1, 1, "스스로 가져오기에만 '담당 에이전트만'이 붙어야 한다");
+  assert.match(html, /새 이슈를 스스로 가져와요[^(]*\(담당 에이전트만 효과가 있어요\.\)/);
+  assert.match(html, /그 이슈를 맡은 에이전트\(담당 자신이나 담당의 직속\)의 이 설정으로 정해요/);
+  // 바로 시작은 결정 권한(approver·owner)이 있는 사람이 Orbit 에서 만든 이슈만 - 그 밖(트래커 포함)은 승인을 묻는다(autoStartSource)
+  assert.match(html, /Orbit 에서 결정 권한이 있는 사람이 만든 이슈만 바로 시작하고, 그 밖의 이슈\(트래커에서 가져온 것 포함\)는 승인을 물어요/);
 });
 
 function agentScreen(role: string, enabled: boolean, reviewBrainKnown: boolean | null = null, reviewBrain: string | null = null) {
@@ -100,13 +119,18 @@ function agentScreen(role: string, enabled: boolean, reviewBrainKnown: boolean |
   } });
 }
 
-test("ORB-153 detail preserves switches and explains ineffective non-lead pickup and start", () => {
+test("ORB-153 detail preserves switches, explains ineffective non-lead pickup and keeps the effective non-lead start switch", () => {
+  // 서버 사실(리뷰 H-1): 스스로 가져오기는 담당만 효과가 있지만, 바로 시작은 담당이 가져온 이슈를 '맡은 에이전트'의 설정으로 정한다
+  // (pickup-scope.ts pickupWorker · start-card.ts 일꾼의 agent.autoStart). 그래서 담당이 아니어도 바로 시작은 '효과 없음'이 아니고, 끄고 켤 스위치가 있다.
   for (const role of ["builder", "qa", "reviewer", "ops"]) for (const enabled of [true, false]) {
     const html = agentScreen(role, enabled).replaceAll("&#x27;", "'");
-    assert.equal((html.match(/담당 에이전트만 쓸 수 있는 설정이에요/g) ?? []).length, 2, role);
+    assert.equal((html.match(/담당 에이전트만 쓸 수 있는 설정이에요/g) ?? []).length, 1, role);
     assert.equal((html.match(/새 이슈를 스스로 가져오지 않아요/g) ?? []).length, 1, role);
-    assert.equal((html.match(/가져온 이슈를 바로 시작하지 않아요/g) ?? []).length, 1, role);
-    assert.match(html, enabled ? /켬/ : /끔/);
+    assert.doesNotMatch(html, /가져온 이슈를 바로 시작하지 않아요/, "바로 시작이 효과 없다고 말한다");
+    assert.match(html, /그 이슈를 맡은 에이전트\(담당 자신이나 담당의 직속\)의 이 설정으로 정해요/);
+    assert.match(html, enabled ? /켬\(착수 카드 없이\)/ : /끔\(착수는 카드로\)/);
+    assert.equal((html.match(/for="agent-auto-start"/g) ?? []).length, 1, "바로 시작 스위치가 하나 있어야 한다");
+    assert.doesNotMatch(html, /for="agent-auto-pickup"/, "담당이 아닌데 스스로 가져오기 스위치가 있다");
   }
   for (const enabled of [true, false]) {
     const html = agentScreen("lead", enabled);

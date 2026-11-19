@@ -14,12 +14,11 @@ import * as runText from "../../ui/src/lib/run-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as budgetView from "../../ui/src/lib/budget-view.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
-import { WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
+import { otherActorName, WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
 import * as clarifyLib from "../../ui/src/lib/clarify.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
 import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
-import * as deployProgress from "../../ui/src/lib/deploy-progress.ts";
 
 // vm 안에서 만든 배열·객체는 다른 realm 이라 deepStrictEqual 이 프로토타입 때문에 어긋난다 — JSON 으로 풀어 비교한다.
 const eq = (actual: unknown, expected: unknown) => assert.deepStrictEqual(actual === undefined ? undefined : JSON.parse(JSON.stringify(actual)), expected);
@@ -53,7 +52,6 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
       if (name === "@/components/common" && !(name in mocks)) return new Proxy(settingsFrame, { get: (target, key) => target[String(key)] ?? String(key) });
       if (name === "@/hooks/use-directory" && !(name in mocks)) return { useDir: () => ({ agentOf: () => undefined }) };
       if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
-      if (name === "@/lib/deploy-progress") return deployProgress;
       if (name in mocks) return mocks[name];
       if (name === "@/lib/deploy-guide") return deployGuide;
       if (name === "@/lib/permissions") return permissions;
@@ -73,7 +71,9 @@ function kids(n: unknown): unknown[] {
   if (n == null || typeof n === "boolean" || typeof n !== "object") return [];
   if (Array.isArray(n)) return n.flatMap(kids);
   const node = n as Node;
-  const slots = node.type === "ListRow" ? [node.props.title, node.props.meta, node.props.badges, node.props.time, node.props.action] : [];
+  // 공용 부품 대역은 이름("ListRow")일 수도, 실제 함수(settingsFrame)일 수도 있다 - 어느 쪽이든 줄의 보이는 칸을 읽는다
+  const isRow = node.type === "ListRow" || (typeof node.type === "function" && node.type.name === "ListRow");
+  const slots = isRow ? [node.props.title, node.props.meta, node.props.badges, node.props.time, node.props.action] : [];
   return [...node.children, ...slots].flatMap((c) => (Array.isArray(c) ? c : [c]));
 }
 function walk(n: unknown, f: (x: Node) => void, deep = false): void {
@@ -347,7 +347,7 @@ function workPage(w: Record<string, unknown>) {
   return mod.WorkItemPage({ id: "w1" });
 }
 function require_labels() {
-  return { PRIORITY: { P2: { text: "높음", tone: "warn" } }, WORK: { todo: { text: "할 일" }, done: { text: "끝" }, backlog: { text: "백로그" }, blocked: { text: "막힘" }, cancelled: { text: "취소" } }, WORK_BOARD: [], WORK_KIND: { incident: "장애", task: "작업" }, workNextOf };
+  return { PRIORITY: { P2: { text: "높음", tone: "warn" } }, WORK: { todo: { text: "할 일" }, done: { text: "끝" }, backlog: { text: "백로그" }, blocked: { text: "막힘" }, cancelled: { text: "취소" } }, WORK_BOARD: [], WORK_KIND: { incident: "장애", task: "작업" }, OTHER_ACTOR: { observe: "모니터링" }, otherActorName, workNextOf };
 }
 
 test("ORB-184 incident 이슈 화면은 '끝으로' 버튼과 재오픈 안내를 보인다", async () => {
@@ -546,7 +546,7 @@ test("ORB-184 reject: 서버가 아는 리뷰 이름(reviewBrainKnown true·null
 function agentForm(role: string, preset: Record<string, string> = {}) {
   const mod = load("components/create-dialogs.tsx", "\nexport { CreateBody };", {
     "@/hooks/use-api": apiOf({ "/api/brains": { brains: [{ name: "fake", label: "가짜" }], reviewProfiles: [] } }),
-    "@/hooks/use-directory": { useDir: () => dirOf({ projects: [{ id: "p1", name: "다른 레인 프로젝트" }] }) },
+    "@/hooks/use-directory": { useDir: () => dirOf({ projects: [{ id: "p1", name: "다른 레인 프로젝트" }, { id: "p2", name: "내 프로젝트" }] }) }, // 여럿일 때의 약속(ORB-272). 꼭 하나일 때는 미리 고른다 - bm-w8-fixes.test.ts
     "@/lib/labels": { MODE: {}, ROLE: { lead: "담당", builder: "구현" }, WORK_KIND: {}, BRAIN_KIND: {} },
     "@/lib/brains": brainsLib,
     "@/lib/clarify": clarifyLib,

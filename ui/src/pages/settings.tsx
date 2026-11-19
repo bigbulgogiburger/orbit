@@ -7,6 +7,7 @@ import { PersonAvatar } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { auditActionText, auditSubjectName } from "@/lib/audit-text";
+import { PERSON_ROLE } from "@/lib/labels";
 import { openCreate, sessionStore, useStore } from "@/lib/store";
 import type { AuditEntry, Person } from "@/lib/types";
 
@@ -78,20 +79,20 @@ export function SettingsPage() {
         }
       />
       {dir.attention?.summary.estop === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
-      <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">결정 권한 안내</summary><Why why="전체 관리자는 어디서나 결정해요. 그 밖에는 프로젝트에서 관리하거나 결정할 권한이 있어야 답할 수 있어요." /></details>
+      <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">결정 권한 안내</summary><Why why="전체 owner 는 어디서나 답할 수 있어요. 프로젝트의 결정은 그 프로젝트의 owner·approver 도 답할 수 있어요. 승인 카드는 카드의 '답할 수 있는 사람'에 적힌 사람만 답해요." /></details>
       <div className="space-y-7">
-        <Section title="사람" bodyClassName="px-2 pb-3">
+        <Section title="사람">
           <ListGroup aria-label="사람">
             {people.data.people.map((p) => (
               <ListRow key={p.id} icon={<PersonAvatar name={p.name} size={20} />} title={p.name}
-                meta={p.role === "owner" ? "전체 관리자" : p.role === "approver" ? "결정할 수 있음" : p.role === "viewer" ? "보기만" : "역할 확인 못 함"}
-                badges={<>{p.id === session.person.id && <Tone tone="muted">나</Tone>}<CodeHint code={p.role} /></>}
+                meta={PERSON_ROLE[p.role] ?? "역할 확인 못 함"}
+                badges={<>{p.id === session.person.id && <Tone tone="muted">나</Tone>}{PERSON_ROLE[p.role] === undefined && <CodeHint code={p.role} />}</>}
                 time={<When iso={p.createdAt} className="text-xs" />} />
             ))}
           </ListGroup>
           {owner && <p className="mt-3 px-3 text-xs text-pretty text-muted-foreground">추가한 사람은 이 PC 터미널에서 'npx orbit open --as 이름' 으로 로그인 링크를 받아요.</p>}
         </Section>
-        <Section title="감사 기록" description="최근 80건" bodyClassName="px-2 pb-2">
+        <Section title="감사 기록" description="최근 80건">
           {audit.data.entries.length === 0 ? (
             <EmptyState compact title="아직 감사 기록이 없어요" hint="사람과 에이전트가 한 일이 여기에 남아요." />
           ) : (

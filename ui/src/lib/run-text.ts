@@ -219,6 +219,19 @@ function runLineRaw(r: R): RunLine {
  * 실행 줄 머리 글을 접어 다 보일지(ORB-325 3) — 보류·실패·중단 줄의 머리 글은 이유 문장이라 말줄임으로 자르면 안 된다
  * (360 폭에서 곁의 코드 표지에 밀려 '예' 한 글자만 남던 일감 대화 예산 보류). 성공 줄의 긴 요약은 한 줄 말줄임 그대로.
  */
+/**
+ * 끝난 AI 리뷰 실행의 표지 - 서버(src/web/gitcards.ts)는 리뷰 결과를 outcome 에 FINDINGS·NO_FINDINGS·STALE 로 남긴다.
+ * '지적 없음'은 승인이 아니라 초록 '성공'으로 그리지 않는다. 옛 기록은 요약 글로 보고, 모르는 결과는 '알 수 없음'.
+ * 리뷰가 아니거나 끝나지 않았으면 null(그때는 실행 상태 표지를 쓴다). 실행을 줄로 그리는 화면은 모두 이것을 거친다.
+ */
+const REVIEW_STATES = new Set(["FINDINGS", "NO_FINDINGS", "STALE"]);
+export function reviewBadge(r: Pick<R, "kind" | "status" | "outcome">, text: string): string | null {
+  if (r.kind !== "review" || r.status !== "succeeded") return null;
+  const outcome = (r.outcome ?? "").trim();
+  if (REVIEW_STATES.has(outcome)) return outcome;
+  return /지적 없음/.test(text) ? "NO_FINDINGS" : "UNKNOWN";
+}
+
 export const runHeadWraps = (r: Pick<R, "status">): boolean => r.status === "held" || r.status === "failed" || r.status === "cancelled";
 
 /** 막힌 실행 줄을 풀러 가는 길(ORB-314 재확인 12 — 모두 멈춤이면 하트비트, 예산이면 예산). 막힘이 아니면 없음. */

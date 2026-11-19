@@ -12,6 +12,7 @@ import { addPerson } from "../../src/org/projects.ts";
 import { modelFixture } from "../brains/orb195-helpers.ts";
 import { cleanupDirs, tmpDir } from "../brains/helpers.ts";
 import { makeApp } from "../helpers/app.ts";
+import { withoutPath } from "../helpers/env.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
 import { cleanup, client, login, serve } from "./helpers.ts";
 
@@ -40,7 +41,9 @@ function appWith(dirs: string[]) {
   mkdirSync(home, { recursive: true });
   const db = openDb(":memory:");
   opened.push(db);
-  const app = makeApp({ home, db, env: { ...childEnv(process.env), ...SECRETS, PATH: [...dirs, sys].join(delimiter) } });
+  // Windows 는 환경변수 이름의 대소문자를 가리지 않는다 - PowerShell 에서 띄운 시험은 이름이 'Path' 라, 그대로 두면 아래 PATH 와 둘 다 남고
+  // 제품은 먼저 나온 'Path'(이 PC 의 진짜 PATH)를 읽어 진짜 CLI 를 찾는다. withoutPath 가 이름이 PATH 인 것을 대소문자 상관없이 지운다.
+  const app = makeApp({ home, db, env: { ...withoutPath(childEnv(process.env)), ...SECRETS, PATH: [...dirs, sys].join(delimiter) } });
   bootstrap(app);
   return app;
 }

@@ -123,17 +123,17 @@ test("ORB-255 배포 기록: 상태 표지는 기호 + 글자, 이유는 문장 
   const d = ui("components/deploy.tsx");
   assert.equal(/const states: Record/.test(d), false);
   assert.match(d, /<StatusStrip tone=\{view\.tone\} label=\{view\.label\} icon=\{<span aria-hidden="true">\{view\.symbol\}/);
-  assert.match(d, /code=\{why\.code\}/);
+  assert.match(d, /code=\{view\.calm\?undefined:why\.code\}/);
   assert.match(d, /deployRetryable\(d\.status\)&&[^\n]*href=\{deployFormHref\(d\.projectId,d\.targetId\)\}>새 배포 카드 받기<\/a>/);
   assert.match(d, /<StateBadge k=\{t\.enabled\?"enabled":"unverified"\} table=\{TARGET_STATE\}\/>/);
   assert.match(d, /<StateBadge k="archived" table=\{TARGET_STATE\}\/>/);
-  assert.match(d, /sym=\{ok:"✓",bad:"✕",warn:"!",muted:"-"\}/, "대상 확인 체크리스트 표지에 기호가 없다");
+  assert.match(d, /sym=\{ok:"✓",bad:"✕",warn:"!",muted:"○"\}/, "대상 확인 체크리스트 표지에 기호가 없다");
 });
 
 test("ORB-255 이슈 상세의 배포 칸은 지난 배포 기록을 그리지 않는다(이슈와 이어진 기록이 없다) - 프로젝트 화면으로 가는 링크", () => {
   assert.match(ui("pages/work.tsx"), /<DeployPanel projectId=\{w\.projectId\} history=\{false\} \/>/);
   const d = ui("components/deploy.tsx");
-  assert.match(d, /readable&&history\?"\/api\/deploy\/deployments/);
+  assert.match(d, /readable===true&&history\?"\/api\/deploy\/deployments/);
   assert.match(d, /!history&&<p[^\n]*프로젝트 화면<\/a>에서 봐요/);
   assert.equal(/history=\{false\}/.test(ui("pages/repo.tsx")) || /history=\{false\}/.test(ui("pages/projects.tsx")), false);
 });
@@ -200,7 +200,7 @@ test("ORB-255·ORB-340 화면 글은 '위임' 한 낱말 - 옛 '맡기기'·한�
     }
   }
   assert.match(ui("pages/projects.tsx"), /<RunRows runs=\{d\.runs\} estop=\{permit\.estop\} \/>/, "프로젝트 상세가 'delegate' 원문을 보인다");
-  assert.match(ui("pages/heartbeat.tsx"), /c\.currentRun \? `\$\{runKindLabel\(c\.currentRun\)\} 도는 중`/);
+  assert.match(ui("pages/heartbeat.tsx"), /c\.currentRun \? `\$\{runKindLabel\(c\.currentRun\)\} 도는 중/); // 뒤에 연속 실패 수가 붙을 수 있다(리뷰 3차)
 });
 
 test("ORB-255 목록 화면 머리는 같은 모양 - 하트비트·예산·SI/SM 의 아이콘 상자를 뺐다(상세 화면의 정체 표시는 그대로)", () => {

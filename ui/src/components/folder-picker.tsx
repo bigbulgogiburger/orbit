@@ -38,7 +38,7 @@ export function FolderPicker({ value, onPick }: { value: string; onPick: (path: 
   if (!open)
     return (
       <Button
-        type="button" size="sm" variant="outline" className="w-fit rounded-full"
+        type="button" size="sm" variant="outline" className="w-fit"
         onClick={() => {
           setOpen(true);
           // 칸에 적어 둔 경로가 있으면 거기서, 없으면 홈에서 시작한다.
@@ -50,16 +50,16 @@ export function FolderPicker({ value, onPick }: { value: string; onPick: (path: 
     );
 
   return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-2xl bg-muted/40 p-3" aria-busy={busy}>
+    <div className="flex min-w-0 flex-col gap-2 rounded-lg bg-muted/40 p-3" aria-busy={busy}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="ghost" className="rounded-full" disabled={busy || !list?.parent} onClick={() => void load(list?.parent ?? null)}>
+        <Button type="button" size="sm" variant="ghost" disabled={busy || !list?.parent} onClick={() => void load(list?.parent ?? null)}>
           <ArrowUp aria-hidden="true" /> 위로
         </Button>
-        <Button type="button" size="sm" variant="ghost" className="rounded-full" disabled={busy} onClick={() => void load(null)}>
+        <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void load(null)}>
           홈
         </Button>
         {list?.roots.map((r) => (
-          <Button key={r} type="button" size="sm" variant="ghost" className="rounded-full" disabled={busy} onClick={() => void load(r)}>
+          <Button key={r} type="button" size="sm" variant="ghost" disabled={busy} onClick={() => void load(r)}>
             <HardDrive aria-hidden="true" /> {r}
           </Button>
         ))}
@@ -80,7 +80,7 @@ export function FolderPicker({ value, onPick }: { value: string; onPick: (path: 
           {/* 깊은 경로는 앞을 줄이고 끝(지금 폴더 이름)을 보인다(ORB-248) — 줄 방향만 오른쪽에서, 경로 글자는 왼→오 그대로 */}
           <code dir="rtl" className="min-w-0 flex-1 truncate text-left text-xs" title={list.path}><bdi dir="ltr">{list.path}</bdi></code>
           {list.isRepo && <Tone tone="ok">git 저장소</Tone>}
-          <Button type="button" size="sm" className="rounded-full" disabled={busy} onClick={() => pick(list.path)}>
+          <Button type="button" size="sm" disabled={busy} onClick={() => pick(list.path)}>
             이 폴더 고르기
           </Button>
         </div>
@@ -101,7 +101,7 @@ export function FolderPicker({ value, onPick }: { value: string; onPick: (path: 
                 {e.repo && <span className="sr-only">(git 저장소)</span>}
               </button>
               {e.repo && (
-                <Button type="button" size="sm" variant="outline" className="mr-2 h-7 rounded-full" disabled={busy} onClick={() => pick(e.path)}>
+                <Button type="button" size="sm" variant="outline" className="mr-2 h-7" disabled={busy} onClick={() => pick(e.path)}>
                   고르기
                 </Button>
               )}
@@ -110,7 +110,7 @@ export function FolderPicker({ value, onPick }: { value: string; onPick: (path: 
           {list.truncated && <li className="px-3 py-2 text-xs text-muted-foreground">폴더가 많아 앞의 300개만 보여요 - 경로를 직접 적어도 돼요</li>}
         </ul>
       )}
-      <Button type="button" size="sm" variant="ghost" className="w-fit rounded-full" onClick={() => setOpen(false)}>
+      <Button type="button" size="sm" variant="ghost" className="w-fit" onClick={() => setOpen(false)}>
         닫기
       </Button>
     </div>

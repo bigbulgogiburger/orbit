@@ -49,6 +49,7 @@ const ok = projectId === null ? person.role === "owner" : canManageProject(app, 
 `core.ts` 48(조직·프로젝트·두뇌·승인·저장소·git 카드) · `sism.ts` 20 · `tracker.ts` 19 · `observe.ts` 15 · `skills.ts` 10(+만들기 동작 8개 루프) · `heartbeat.ts` 7 · `budget.ts` 6 · `exec.ts` 5 · `memory.ts` 5 · `delegate.ts` 4 · `gateway.ts` 4 · `merge.ts` 6
 - 등록: 모듈이 `route(method, pattern, handler)` 를 import 시점에 부르고 `src/web/routes.ts` 에 import 한 줄. 고정 길(`/api/skills/drafts`)은 `:id` 보다 먼저 등록
 - `GET /api/runs`의 `hide=observe-read`는 모든 모니터링 정기 읽기를, `hide=observe-read-succeeded`는 성공한 정기 읽기만 제외한다. 숨김·상태 조건을 `limit` 전에 적용한다. 홈 목록은 후자를 사용해 실패·보류·진행 중 읽기와 probe·진단을 남긴다.
+- `GET /api/projects/:id`의 `runs`(최근 30건)는 성공한 모니터링 정기 읽기를 뺀다(홈과 같은 규칙). 실패·보류·도는 중인 읽기와 사람이 누른 시험·진단은 남는다. 뺀 것이 하나라도 있으면 `runsHidObserveReads: true` 를 같이 주고, 화면은 그때만 뺐다는 것과 전부 보는 법(실행 기록에서 「모니터링 정기 읽기 숨기기」 끄기)을 말한다.
 - `GET /api/agents`는 기존 agents와 함께 `runStates[id] = {running, latestStatus}`를 준다. 반환할 에이전트별로 최신 1건과 진행 중 여부를 인덱스로 찾으며 전체 runs를 스캔·정렬하지 않는다(`runs_agent_latest`, 부분 인덱스 `runs_agent_running`). 최근 목록 상한은 적용하지 않는다. 같은 시작 시각은 삽입 순서로 가른다. 실행이 없으면 false/null이다. 프로젝트 범위의 에이전트만 조회하며 읽기 권한은 기존 agents·runs와 같은 로그인 범위다.
 
 ### 무거운 읽기는 일꾼 스레드로 (`offload.ts`)

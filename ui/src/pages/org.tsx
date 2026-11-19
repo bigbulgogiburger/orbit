@@ -5,15 +5,15 @@ import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, AgentChip, CodeHint, Field, fieldAria, ListGroup, ListRow, StatusStrip, AgentEmpty, ErrorState, FormActions, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, AgentChip, CodeHint, Field, fieldAria, SELECT_CLASS, ListGroup, ListRow, StatusStrip, AgentEmpty, ErrorState, FormActions, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
 import { instructionsErrorText, isConflict, remainingChars, syncInstructions } from "@/lib/clarify";
 import { OrbitHero } from "@/components/orbit-hero";
 import { Mascot } from "@/components/mascot";
-import { runKindLabel, runLine, runSteps } from "@/lib/run-text";
-import { candidateRunHref, WORK_START_LABELS } from "@/lib/pickup";
+import { runKindLabel, runLine, runSteps, reviewBadge } from "@/lib/run-text";
+import { candidateRunHref, waitsOn, WORK_START_LABELS } from "@/lib/pickup";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS } from "@/lib/labels";
 import { AgentWorkChat } from "@/components/work-chat";
@@ -23,14 +23,17 @@ import { usePermit } from "@/hooks/use-permit";
 import { WHY_MANAGE, WHY_NO_PROJECT_MANAGE } from "@/lib/permissions";
 import { api, del, enc, post } from "@/lib/api";
 import { AGENT_NEED_BRAIN, BRAIN_LINK, NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, brainPickText, canChatWithoutTools, pickableBrains, readBrains } from "@/lib/brains";
-import { canMakeAgent } from "@/lib/setup";
+import { canMakeAgent, START_MODE } from "@/lib/setup";
 import { retireConfirm } from "@/lib/confirm";
 import { ROLE } from "@/lib/labels";
 import { bumpChange, openCreate, toast } from "@/lib/store";
-import type { Attention, Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
+import type { Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
 import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
 
 const RE_PICK_BRAIN = "모델을 다시 골라 주세요";
+/** 멈춤 사유 코드의 사람 말(리뷰 W-2) - 서버가 거는 사유는 지금 heartbeat-stuck 하나다(src/heartbeat/gates.ts STUCK_HOLD). 모르는 코드는 뜻을 지어내지 않는다. */
+const HOLD_TEXT: Record<string, string> = { "heartbeat-stuck": "같은 일이 계속 끝나지 못해 멈췄어요" };
+const holdText = (code: string): string => HOLD_TEXT[code] ?? "멈춤 사유가 걸려 있어요";
 
 function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) {
   const dir = useDir();
@@ -41,13 +44,19 @@ function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) 
   return <ListRow href={`#/agents/${enc(n.id)}`} title={n.name} icon={<Mascot look={n.look} seed={n.id} mood={mood} size={24} />}
     meta={`${n.title ? `${n.title} · ` : ""}${project?.name ?? "전사"} · 모델 ${n.brain} · ${MOOD_TEXT[mood]}${brainGone(brains, n.brain) ? ` · ${RE_PICK_BRAIN}` : ""}`}
     badges={<><Tone tone="muted">{ROLE[n.role] ?? n.role}</Tone><StateBadge k={n.holds.length > 0 ? "held" : n.status} /></>}
-    action={n.status !== "retired" ? <ActionButton size="sm" variant="ghost" disabled={why !== null} disabledReason={why} onAct={() => post(`/api/agents/${enc(n.id)}/status`, { status: n.status === "active" ? "paused" : "active" })} after={() => bumpChange()}>{n.status === "active" ? <><Pause /> 멈춤</> : <><Play /> 활동</>}</ActionButton> : undefined} />;
+    // 단추 이름에 에이전트 이름을 붙인다 - 줄마다 같은 '멈춤'·'활동'만 들리면 누구의 단추인지 모른다(리뷰 W-6)
+    action={n.status !== "retired" ? <ActionButton size="sm" variant="ghost" disabled={why !== null} disabledReason={why} onAct={() => post(`/api/agents/${enc(n.id)}/status`, { status: n.status === "active" ? "paused" : "active" })} after={() => bumpChange()}>{n.status === "active" ? <><Pause /><span className="sr-only">{n.name} </span>멈춤</> : <><Play /><span className="sr-only">{n.name} </span>활동</>}</ActionButton> : undefined} />;
 }
 
-function Tree({ nodes, brains, depth = 0 }: { nodes: OrgNode[]; brains: BrainList | undefined; depth?: number }) {
-  return <div className={cn(depth > 0 && "ml-3 border-l border-border pl-2 sm:ml-4")}>
-    {nodes.map((n) => <div key={n.id} className="min-w-0 border-b border-border last:border-b-0"><NodeCard n={n} brains={brains} />{n.reports.length > 0 && <Tree nodes={n.reports} brains={brains} depth={depth + 1} />}</div>)}
-  </div>;
+/** 조직도 한 갈래 - 에이전트 줄과 그에게 보고하는 에이전트의 중첩 목록. 보고 관계가 보조 기술에도 목록 계층으로 전해진다(리뷰 W-6). */
+function Branch({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) {
+  return <div className="min-w-0"><NodeCard n={n} brains={brains} />{n.reports.length > 0 && <Tree nodes={n.reports} boss={n.name} brains={brains} />}</div>;
+}
+
+function Tree({ nodes, boss, brains }: { nodes: OrgNode[]; boss: string; brains: BrainList | undefined }) {
+  return <ul role="list" aria-label={`${boss}에게 보고하는 에이전트`} className="ml-3 border-l border-border pl-2 sm:ml-4">
+    {nodes.map((n) => <li key={n.id} className="min-w-0 border-t border-border"><Branch n={n} brains={brains} /></li>)}
+  </ul>;
 }
 
 export function OrgPage({ presetProject }: { presetProject: string }) {
@@ -98,7 +107,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
           <AgentEmpty compact={false} why={agentWhy === null ? null : ""} hint="담당 에이전트를 만들면 프로젝트 주위를 돌며 대신 지켜봐요." />
         </div>
       ) : (
-        <ListGroup aria-label="에이전트 조직도"><Tree nodes={roots} brains={brains.data} /></ListGroup>
+        <ListGroup aria-label="에이전트 조직도">{roots.map((n) => <Branch key={n.id} n={n} brains={brains.data} />)}</ListGroup>
       )}
     </div>
   );
@@ -115,31 +124,49 @@ export function AgentPage({ id }: { id: string }) {
   const permit = usePermit();
   const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null; brainRetired?: boolean }>(`/api/agents/${enc(id)}`);
   const brainList = useApi<BrainList>("/api/brains");
-  const attentionRead = useApi<Attention>(q.data?.agent.status === "active" && !q.data.runs.some((r) => r.status === "running") ? "/api/attention" : null);
   if (q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>에이전트 상태를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "에이전트·조직도로", href: "#/org" }} /></>;
-  if (!q.data) return <><StatusStrip tone="warn" label="확인 못 함">에이전트 상태를 읽는 중이에요.</StatusStrip><PageSkeleton /></>;
+  if (!q.data) return <><StatusStrip tone="muted" label="읽는 중">에이전트 상태를 가져오고 있어요.</StatusStrip><PageSkeleton /></>;
   const { agent: a, runs } = q.data;
   const lead = a.role === "lead"; // GUARD:orb153-role
   const pickupHint = a.status === "retired" ? "은퇴해서 이 설정은 효과가 없어요" : "담당 에이전트만 쓸 수 있는 설정이에요";
   const mood = dir.moodOf(a);
   const project = dir.projectOf(a.projectId);
-  const refresh = () => { q.reload(); attentionRead.reload(); bumpChange(); };
+  const refresh = () => { q.reload(); dir.reloadAttention?.(); bumpChange(); };
   const running = runs.find((r) => r.status === "running");
   const runningWork = running?.workItemId ? dir.work.find((w) => w.id === running.workItemId) : null;
-  const waiting = dir.attention?.items.find((i) => (i.kind === "decide" || i.kind === "apply") && (i.by === `agent:${a.id}` || runs.some((r) => candidateRunHref(r, a.projectId) === i.href)));
-  const unknown = !["active", "paused", "retired"].includes(a.status) || (runs[0] && !["running", "succeeded", "failed", "cancelled", "held"].includes(runs[0].status)) || (a.status === "active" && !running && (dir.attention === undefined || !attentionRead.data || !!attentionRead.error));
-  const message = unknown ? "지금 무엇을 하는지 확인하지 못했어요."
+  const waiting = dir.attention?.items.find((i) => (i.kind === "decide" || i.kind === "apply") && waitsOn(a, i));
+  // 결정 목록을 아직 읽는 중(자료도 오류도 없음) - 읽기에 실패한 것과 다르다. 실패했을 때만 '확인 못 함'이다
+  // 결정 목록은 디렉터리가 들고 있는 것을 쓴다(서버가 바뀌었다고 알릴 때마다 다시 읽힌다) - 화면을 열 때마다 따로 다시 읽으면 몇 초짜리 계산을 기다려, 그동안 띠가 '읽는 중'이었다.
+  // 읽기에 실패했으면(받은 것이 없거나, 보던 목록은 있는데 가장 최근 읽기가 실패) 평온한 말을 하지 않는다
+  const attentionFailed = dir.attentionError != null || dir.attentionStale === true;
+  const pending = a.status === "active" && !running && !attentionFailed && dir.attention === undefined;
+  const unknown = !["active", "paused", "retired"].includes(a.status) || (runs[0] && !["running", "succeeded", "failed", "cancelled", "held"].includes(runs[0].status)) || (a.status === "active" && !running && !pending && (dir.attention === undefined || attentionFailed));
+  // 읽는 중은 '확인 못 함'(노랑)이 아니라 중립 띠다 - 멈춤 사유가 있으면 그 말이 먼저다(결정 목록과 무관)
+  const reading = pending && !unknown && a.holds.length === 0;
+  const message = reading ? "지금 상태를 가져오고 있어요." : unknown ? "지금 무엇을 하는지 확인하지 못했어요."
     : a.status === "retired" ? RETIRED_NOTE
-    : a.status === "paused" ? "멈춰 있어요. 다시 켜면 일을 맡을 수 있어요."
-    : a.holds.length > 0 ? "멈춤 조건이 있어요. 설정에서 사유와 풀 수 있는 길을 확인해 주세요."
-    : running ? `${runningWork?.title ?? "맡은 일"}을 하는 중이에요.`
+    : a.status === "paused" ? "멈춰 있어요. 다시 시작하면 일을 맡을 수 있어요."
+    // 사유는 아래 설정의 '멈춤 사유'에, 푸는 단추는 머리에(관리하는 사람만) 있다 - 실제로 있는 자리만 가리킨다(리뷰 W-2)
+    : a.holds.length > 0 ? q.data.canManageLook ? "멈춤 사유가 있어 새 일을 시작하지 않아요. 사유는 아래 설정에 있고, 위의 '멈춤 풀기'로 풀 수 있어요." : `멈춤 사유가 있어 새 일을 시작하지 않아요. 사유는 아래 설정에 있어요 - 풀려면 ${a.projectId === null ? "전체 owner" : "이 프로젝트를 관리하는 사람"}에게 부탁해 주세요.`
+    : running ? ((t: string) => `${t}${josa(t, "을", "를")} 하는 중이에요.`)(runningWork?.title ?? "맡은 일")
     : waiting ? "사람의 결정이나 적용을 기다려요."
     : runs.length === 0 ? a.projectId ? "아직 맡은 일이 없어요. 아래 대화로 일을 맡기거나, 이슈에서 이 에이전트에게 위임할 수 있어요." : "아직 맡은 일이 없어요. 이슈에서 이 에이전트에게 위임할 수 있어요."
     : runs[0]?.status === "failed" ? "마지막 실행이 실패했어요. 아래 실행 기록에서 이유를 확인해 주세요." : "쉬는 중이에요. 아래 대화로 다음 일을 위임할 수 있어요.";
-  const statusAction = unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
-    : a.status === "paused" && q.data.canManageLook ? <ActionButton size="sm" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "active" })} after={refresh}>다시 켜기</ActionButton>
+  const statusAction = reading ? undefined : unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
+    : a.status === "paused" && q.data.canManageLook ? <ActionButton size="sm" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "active" })} after={refresh}>다시 시작</ActionButton>
     : waiting ? <Button size="sm" asChild><a href={waiting.href}>기다리는 결정 보기</a></Button>
     : running ? <Button size="sm" variant="outline" asChild><a href={`#/runs?run=${enc(running.id)}`}>실행 보기</a></Button> : undefined;
+  // 머리 아래 첫 단(속성 곁칸 옆)에는 대화를 두고, 대화가 없는 에이전트(은퇴·프로젝트 없음)는 최근 실행을 둔다
+  const chat = a.projectId && a.status !== "retired" ? (
+    <Section title="대화" description="묻는 말엔 바로 답하고, 시키는 일은 되물어 이슈 초안을 만들어요. 위임은 사람이 눌러요.">
+      <AgentWorkChat key={a.id} agentId={a.id} />
+    </Section>
+  ) : null;
+  const recentRuns = (
+    <Section title="최근 실행">
+      {a.status === "retired" && runs.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">{RETIRED_RUNS_EMPTY}</p> : <AgentRunRows runs={runs} agent={a} />}
+    </Section>
+  );
   return <div className="space-y-7">
       <PageHeader
         crumbs={[{ label: "에이전트·조직도", href: "#/org" }]}
@@ -194,17 +221,16 @@ export function AgentPage({ id }: { id: string }) {
           </>
         }
       />
-      <StatusStrip tone={unknown || a.holds.length > 0 || a.status === "paused" ? "warn" : "info"} label={unknown ? "확인 못 함" : a.status === "retired" ? "은퇴" : a.status === "paused" ? "멈춤" : running ? "일하는 중" : waiting || a.holds.length > 0 ? "사람을 기다려요" : "쉬는 중"} code={a.holds[0]} action={statusAction}>{message}</StatusStrip>
+      <StatusStrip tone={reading ? "muted" : unknown || a.holds.length > 0 || a.status === "paused" ? "warn" : "info"} label={reading ? "읽는 중" : unknown ? "확인 못 함" : a.status === "retired" ? "은퇴" : a.status === "paused" ? "멈춤" : running ? "일하는 중" : waiting || a.holds.length > 0 ? "사람을 기다려요" : "쉬는 중"} code={a.holds[0]} action={statusAction}>{message}</StatusStrip>
       {a.role === "ops" && a.status !== "retired" && <Notice tone="info">서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.<Button asChild size="sm" className="ml-2"><a href="#/observe">모니터링 소스 추가</a></Button></Notice>}
-          {a.projectId && a.status !== "retired" && (
-            <Section title="대화" description="묻는 말엔 바로 답하고, 시키는 일은 되물어 이슈 초안을 만들어요. 위임은 사람이 눌러요.">
-              <AgentWorkChat key={a.id} agentId={a.id} />
-            </Section>
-          )}
-          <Section title="최근 실행" bodyClassName="px-2 pb-2">
-            {a.status === "retired" && runs.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">{RETIRED_RUNS_EMPTY}</p> : <AgentRunRows runs={runs} agent={a} />}
-          </Section>
-        <Section title="설정" variant="boxed">
+      {/* 머리 아래 첫 단: 본문 + 오른쪽 곁칸(속성). 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭 - 곁칸 옆에 두면 1280px 에서 실행 줄이 서너 줄로 접힌다. 1024px 아래에서는 속성이 첫 묶음 바로 아래로 온다 */}
+      <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
+        <div className="min-w-0 space-y-7">
+          {chat ?? recentRuns}
+        </div>
+        {/* 읽기 전용 속성은 곁칸 - 맨 아래 설정 상자에 묻혀 있었다. 바꾸는 양식만 본문의 설정에 남는다 */}
+        <aside className="min-w-0 lg:sticky lg:top-4" aria-label="에이전트 속성">
+          <Section title="속성">
           <KV
             rows={[
               [
@@ -228,13 +254,8 @@ export function AgentPage({ id }: { id: string }) {
                 </span>,
               ],
               ["깨우는 간격", a.status === "retired" ? "깨우지 않아요(은퇴)" : <span className="tnum">{span(a.heartbeatSec * 1000)}마다</span>],
-              ...(lead
-                ? [] // 리드는 아래 스위치로 본다(ORB-240)
-                : ([
-                    [WORK_START_LABELS.pickup, `${a.autoPickup ? "켬" : "끔"} · 새 이슈를 스스로 가져오지 않아요 - ${pickupHint}`],
-                    [WORK_START_LABELS.start, `${a.autoStart ? "켬" : "끔"} · 가져온 이슈를 바로 시작하지 않아요 - ${pickupHint}`],
-                  ] as [string, string][])),
-              ["멈춤 사유", a.holds.length === 0 ? "없음" : <span className="text-warn">{"멈춤 조건이 있어요"}</span>],
+              // 사유를 모두 - 사람 말 + 줄 끝 원래 코드(리뷰 W-2·TEXT-3)
+              ["멈춤 사유", a.holds.length === 0 ? "없음" : <ul className="space-y-1">{a.holds.map((r) => <li key={r} className="flex flex-wrap items-center gap-x-2"><span className="text-warn">{holdText(r)}</span><CodeHint code={r} /></li>)}</ul>],
               [
                 "바뀜",
                 <span className="flex items-center gap-1.5">
@@ -244,8 +265,17 @@ export function AgentPage({ id }: { id: string }) {
               ["에이전트 id", <IdChip id={a.id} />],
             ]}
           />
+          </Section>
+        </aside>
+      </div>
+      {chat !== null && recentRuns}
+        <Section title="설정" variant="boxed">
+          {/* 리드는 아래 스위치로 본다(ORB-240). '가져온 이슈 바로 시작'도 아래 스위치로 - 담당이 이 에이전트가 맡은 이슈를 가져오면 이 에이전트의 설정으로 시작한다(효과가 있다) */}
+          {!lead && <KV rows={[[WORK_START_LABELS.pickup, `${a.autoPickup ? "켬" : "끔"} · 새 이슈를 스스로 가져오지 않아요 - ${pickupHint}`]]} />}
           <ReportsToEditor key={`reports:${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} refresh={refresh} />
           {lead && <PickupSwitches key={`pickup:${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />}
+          {/* 담당이 아니어도 '바로 시작'은 효과가 있다(담당의 직속일 때, 담당이 이 에이전트가 맡은 이슈를 가져오면) - 만든 뒤에도 끄고 켤 수 있게 그 스위치 하나를 둔다 */}
+          {!lead && <PickupSwitches key={`start:${a.id}:${a.version}`} agent={a} startOnly canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />}
           {q.data.canManageLook && a.status !== "retired" ? (
             <InstructionsEditor key={a.id} agent={a} refresh={refresh} />
           ) : a.instructions && (
@@ -268,8 +298,8 @@ export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
     const href = candidateRunHref(r, agent.projectId);
     const title = line.hash ? line.text.replace(`후보 ${line.hash}`, "후보 준비됨") : line.text;
     return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="hover:underline">{runKindLabel(r)} · {title}</a>} wrapTitle
-      meta={<><CodeHint code={line.code} /><CodeHint code={line.hash} />{line.reason && <span className="block">{line.reason} <CodeHint code={line.reasonCode} /></span>}{runSteps(r, line, estop).map((x) => <a key={x.href} href={x.href} className="mr-2 text-primary hover:underline">{x.text}</a>)}{r.brain && <span> · 모델 {r.brain}</span>}{r.usage && <span> · 토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}<span> · 비용 {r.costUsd != null ? usd(r.costUsd) : COST_STATUS[r.costStatus] ?? "확인 못 함"}</span>{typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}{typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}</>}
-      badges={<StateBadge k={r.status} />} time={<span className="flex flex-wrap gap-2"><When iso={r.startedAt} /><IdChip id={r.id} /></span>}
+      meta={<><CodeHint code={line.code} /><CodeHint code={line.hash} />{line.reason && <span className="block">{line.reason} <CodeHint code={line.reasonCode} /></span>}{runSteps(r, line, estop).map((x) => <a key={x.href} href={x.href} className="mr-2 text-primary hover:underline">{x.text}</a>)}{r.brain && <span> · 모델 {r.brain}</span>}{r.usage && <span> · 토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}<span> · {r.costUsd != null ? `비용 ${usd(r.costUsd)}` : r.costStatus === "none" ? COST_STATUS.none : `비용 ${COST_STATUS[r.costStatus] ?? "확인 못 함"}`}</span>{typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}{typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}</>}
+      badges={<StateBadge k={reviewBadge(r, line.text) ?? r.status} />} time={<span className="flex flex-wrap gap-2"><When iso={r.startedAt} /><IdChip id={r.id} /></span>}
       action={href ? <Button asChild size="sm" variant="outline"><a href={href}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button asChild size="sm" variant="outline"><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />;
   })}</ListGroup>;
 }
@@ -279,9 +309,9 @@ function ReportsToEditor({ agent, canManage, refresh }: { agent: Agent; canManag
   const [reportsTo, setReportsTo] = useState(agent.reportsTo ?? "");
   const [conflict, setConflict] = useState(false);
   return (
-    <div className="mt-4 grid gap-2">
+    <div className="mt-4 grid max-w-md gap-2">
       <label htmlFor="agent-reports-to" className="text-[13px] font-medium">보고 대상 변경</label>
-      <select id="agent-reports-to" className="h-8 rounded-md border border-input bg-input/30 px-3 text-sm"
+      <select id="agent-reports-to" className={SELECT_CLASS}
         value={reportsTo} disabled={!canManage || conflict} onChange={e => setReportsTo(e.target.value)}>
         <option value="">없음</option>
         {dir.agents.filter(a => a.id !== agent.id && a.status !== "retired").map(a => (
@@ -305,7 +335,8 @@ function ReportsToEditor({ agent, canManage, refresh }: { agent: Agent; canManag
  * 바로 시작은 스스로 집기가 켜져 있을 때만 켤 수 있고, 스스로 집기를 끄면 바로 시작도 같이 끈다. 판(version)을 같이 보내고 저장 뒤 서버 값을 다시 읽는다.
  * 이름표(key)는 'pickup:' 으로 시작한다 — 옆 칸 두뇌 고치기와 같은 key 를 쓰면 저장(판 올림) 뒤 React 가 옛 칸을 못 지워 두 칸이 겹쳐 보였다(ORB-288).
  */
-function PickupSwitches({ agent, canManage, retired, refresh }: { agent: Agent; canManage: boolean; retired: boolean; refresh: () => void }) {
+/** startOnly: 담당이 아닌 에이전트 - 스스로 가져오지 않으므로 '바로 시작' 하나만. 담당이 이 에이전트가 맡은 이슈를 가져오면 이 설정으로 시작한다(start-card 일꾼). */
+function PickupSwitches({ agent, canManage, retired, refresh, startOnly = false }: { agent: Agent; canManage: boolean; retired: boolean; refresh: () => void; startOnly?: boolean }) {
   const [busy, setBusy] = useState(false);
   const [conflict, setConflict] = useState(false);
   const save = async (patch: { autoPickup?: boolean; autoStart?: boolean }, ok: string) => {
@@ -322,15 +353,15 @@ function PickupSwitches({ agent, canManage, retired, refresh }: { agent: Agent; 
     }
   };
   const why = retired ? "은퇴한 에이전트는 바꿀 수 없어요" : canManage ? null : "바꿀 권한이 없어요 - 이 프로젝트의 관리자나 전체 owner 가 켤 수 있어요";
-  const rows: { id: string; label: string; on: boolean; state: string; disabled: boolean; hint: string; flip: (v: boolean) => void }[] = [
+  const both: { id: string; label: string; on: boolean; state: string; disabled: boolean; hint: string; flip: (v: boolean) => void }[] = [
     {
       id: "agent-auto-pickup",
       label: WORK_START_LABELS.pickup,
       on: agent.autoPickup,
       state: agent.autoPickup ? "켬" : "끔",
       disabled: why !== null || busy,
-      hint: "켜면 하트비트마다 할 일을 스스로 집어요. 착수는 카드로 물어요.",
-      flip: (v) => void save(v ? { autoPickup: true } : { autoPickup: false, autoStart: false }, v ? "스스로 집기를 켰어요" : "스스로 집기를 껐어요"),
+      hint: "켜면 하트비트마다 '할 일' 이슈를 스스로 가져와요. 시작하기 전에 승인을 물어요.",
+      flip: (v) => void save(v ? { autoPickup: true } : { autoPickup: false, autoStart: false }, v ? `${WORK_START_LABELS.pickup}를 켰어요` : `${WORK_START_LABELS.pickup}를 껐어요`),
     },
     {
       id: "agent-auto-start",
@@ -338,10 +369,12 @@ function PickupSwitches({ agent, canManage, retired, refresh }: { agent: Agent; 
       on: agent.autoStart,
       state: agent.autoStart ? "켬(착수 카드 없이)" : "끔(착수는 카드로)",
       disabled: why !== null || busy || (!agent.autoPickup && !agent.autoStart),
-      hint: agent.autoPickup || agent.autoStart ? "켜면 집은 일을 착수 카드 없이 바로 시작해요. 무인 실행 조건·예산은 그대로예요." : "스스로 집기를 먼저 켜야 해요.",
-      flip: (v) => void save({ autoStart: v }, v ? "바로 시작을 켰어요" : "바로 시작을 껐어요"),
+      hint: agent.autoPickup || agent.autoStart ? "켜면 가져온 이슈를 승인 없이 바로 시작해요. 실행 조건과 예산은 그대로 지켜요." : `'${WORK_START_LABELS.pickup}'를 먼저 켜야 해요.`,
+      flip: (v) => void save({ autoStart: v }, v ? `${WORK_START_LABELS.start}을 켰어요` : `${WORK_START_LABELS.start}을 껐어요`),
     },
   ];
+  // 담당이 아니면 스스로 가져오기와 묶지 않는다(그 스위치는 담당만 효과) - 언제 효과가 있는지와 어떤 이슈만 바로 시작하는지는 만들기 창과 같은 글로
+  const rows = startOnly ? [{ ...both[1]!, disabled: why !== null || busy, hint: START_MODE.startHint }] : both;
   return (
     <div className="mt-4 space-y-3 border-t border-border pt-3" data-testid="pickup-switches">
       <p className="text-sm font-medium">{WORK_START_LABELS.group}</p>
@@ -433,7 +466,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
   const profiles = list.data?.reviewProfiles ?? [];
   const profilesBroken = list.data?.reviewProfilesError === true;
   const loaded = list.data !== undefined;
-  const brainOptions: [string, string][] = brains.map((b) => [b.name, b.label || b.name]); // ORB-320 2
+  const brainOptions: [string, string][] = brains.map((b) => [b.name, b.label && b.label !== b.name ? `${b.name} · ${b.label}` : b.name]); // ORB-320 2 - 이름(name)은 늘 보인다: label 은 사람이 붙이는 글이라 서로 겹칠 수 있다
   // 저장된 이름이 목록에 없으면 그 이름을 남겨 둔다(ORB-154 동작 유지) — 저장을 눌러도 그대로 보존된다.
   // 두뇌 목록이 비어 있으면(아직 하나도 안 만들었거나 제대로 못 읽은 것) 이름만 남기고 "찾지 못함" 이라 단정하지 않는다. 다시 고르라는 안내는 에이전트 줄에서 한다.
   if (loaded && !brains.some((b) => b.name === agent.brain)) brainOptions.unshift([agent.brain, brains.length > 0 ? `${agent.brain} (찾지 못함)` : agent.brain]);
@@ -442,7 +475,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
   if (loaded && agent.reviewBrain && !profiles.includes(agent.reviewBrain)) reviewOptions.push([agent.reviewBrain, reviewBrainKnown === false ? `${agent.reviewBrain} (찾지 못함)` : agent.reviewBrain]);
   const dirty = brain !== agent.brain || (!profilesBroken && review !== (agent.reviewBrain ?? ""));
   return (
-    <div className="mt-4 space-y-3 border-t border-border pt-3" data-testid="agent-brain-editor">
+    <div className="mt-4 space-y-3 border-t border-border pt-3 [&_select]:max-w-md" data-testid="agent-brain-editor">
       <h3 className="text-sm font-medium">모델 바꾸기</h3>
       {list.error ? (
         <p className="text-xs text-muted-foreground">모델 목록을 읽지 못했어요. 다시 열어 주세요.</p>
@@ -450,7 +483,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
         <p className="text-xs text-muted-foreground">모델 목록을 읽는 중이에요…</p>
       ) : (
         <>
-          <Field label="모델" htmlFor="agent-brain"><select {...fieldAria("agent-brain")} value={brain} onChange={(e) => setBrain(e.target.value)} className="block w-full min-w-0 rounded-md border bg-background p-2 text-sm">
+          <Field label="모델" htmlFor="agent-brain"><select {...fieldAria("agent-brain")} value={brain} onChange={(e) => setBrain(e.target.value)} className={`block w-full ${SELECT_CLASS}`}>
               {brainOptions.map(([v, t]) => (
                 <option key={v} value={v}>
                   {t}
@@ -462,7 +495,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
             <label htmlFor="agent-review-brain" className="text-[13px] font-medium">
               AI 리뷰 모델
             </label>
-            <select id="agent-review-brain" value={review} disabled={profilesBroken} onChange={(e) => setReview(e.target.value)} className="block w-full min-w-0 rounded-md border bg-background p-2 text-sm">
+            <select id="agent-review-brain" value={review} disabled={profilesBroken} onChange={(e) => setReview(e.target.value)} className={`block w-full ${SELECT_CLASS}`}>
               {reviewOptions.map(([v, t]) => (
                 <option key={v} value={v}>
                   {t}
@@ -559,7 +592,7 @@ function OrbLookEditor({ agent, canManage, retired, refresh }: { agent: Agent; c
       {canManage && <>
         <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-md border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
         <div className="flex flex-wrap gap-2">{LOOK_EXAMPLES.map(example => <Button key={example} variant="outline" size="sm" disabled={busy} className="h-auto max-w-full whitespace-normal text-left" onClick={() => changePrompt(example)}>{example}</Button>)}</div>
-        <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">모델 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className="block w-full min-w-0 rounded-md border bg-background p-2 text-sm"><option value="" disabled={defaultBlocked}>에이전트 모델 ({agent.brain}){defaultBlocked ? " (쓸 수 없는 종류)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canChatWithoutTools(b) ? " (쓸 수 없는 종류)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canChatWithoutTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">모델 목록을 읽지 못했어요. 에이전트 모델을 확인하거나 다시 읽어 주세요.</p>}</div>
+        <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">모델 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className={`block w-full ${SELECT_CLASS}`}><option value="" disabled={defaultBlocked}>에이전트 모델 ({agent.brain}){defaultBlocked ? " (쓸 수 없는 종류)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canChatWithoutTools(b) ? " (쓸 수 없는 종류)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canChatWithoutTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">모델 목록을 읽지 못했어요. 에이전트 모델을 확인하거나 다시 읽어 주세요.</p>}</div>
         {/* 주 단추 「두뇌에게 맡기기」는 맨 오른쪽, 꺼진 단추의 이유는 단추 줄 아래 오른쪽 한 줄 — 공통 FormActions(ORB-316 K-50 · ORB-294 S43) */}
         <FormActions><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button><Button variant="secondary" disabled={busy || !proposal} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("apply")}>적용</Button><Button disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 위임" : "모델에게 위임"}</Button>
           <Why id="orb-why" why={idleWhy} /></FormActions>

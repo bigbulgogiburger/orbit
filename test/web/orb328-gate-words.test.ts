@@ -143,7 +143,8 @@ test("ORB-328 7 다른 변경 카드: 설명은 실제 거르기(다른 base 도
 test("ORB-328 8 카드 버전 빈 칸: '없어요' 한 단어가 아니라 무엇이 없는지·받는 길, 칸은 제 높이 · id 칩은 줄마다 오른쪽", () => {
   const r = ui("pages/repo.tsx");
   assert.doesNotMatch(r, /<EmptyState compact title="없어요" \/>/);
-  assert.match(r, /title="이 변경의 결정 카드를 아직 받지 않았어요"/);
+  // 결정할 것이 없는 변경에는 '아직'이라고 하지 않는다 - '아직 받지 않았어요' + '카드를 받지 않아요'가 붙어 엇갈린 말로 읽혔다(예행 측정 J4)
+  assert.match(r, /title=\{noDecision !== null \? "결정 카드가 없어요" : "이 변경의 결정 카드를 아직 받지 않았어요"\}/);
   assert.match(r, /답하기에서 결정 카드를 받아 주세요/);
   assert.match(r, /onClick=\{\(\) => focusSection\("decision-card"\)\}/);
   assert.match(r, /data-testid="versions-to-card"/);

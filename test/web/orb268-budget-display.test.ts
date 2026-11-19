@@ -46,15 +46,17 @@ test("ORB-268 원장: '모델 줄만'은 모델 없는 모니터링 읽기 줄�
   assert.match(b, /\{HELD_LABEL\[e\.held\]\}/);
 });
 
-test("ORB-268 막대: 멈춤·경고 상태 색이면 브랜드 그라데이션을 끈다(bg-none) · 빈 트랙은 카드 바탕과 구별 · 표지 글은 한국어 먼저", () => {
+test("ORB-268 막대: 멈춤·경고 상태 색이 채움 위에 보인다(단색 채움 + bg-none) · 빈 트랙은 카드 바탕과 구별 · 표지 글은 한국어 먼저", () => {
   const b = ui("pages/budget.tsx");
   const bar = b.slice(b.indexOf("function LimitBar"), b.indexOf("function PolicyCard"));
   assert.match(bar, /"h-1 bg-muted \[&_\[data-slot=progress-indicator\]\]:bg-ok \[&_\[data-slot=progress-indicator\]\]:bg-none"/);
   assert.match(bar, /\[&_\[data-slot=progress-indicator\]\]:bg-bad \[&_\[data-slot=progress-indicator\]\]:bg-none/);
   assert.match(bar, /\[&_\[data-slot=progress-indicator\]\]:bg-warn \[&_\[data-slot=progress-indicator\]\]:bg-none/);
-  // 그라데이션은 background 단축 속성 — background-color 만 바꾸면 덮인다(이 시험의 전제)
-  assert.match(ui("index.css"), /@utility bg-brand \{\n {2}background: var\(--grad-brand\);/);
-  assert.match(ui("components/ui/progress.tsx"), /className="bg-brand /);
+  // 채움의 기본은 단색이다(공용 틀에서 그라데이션을 걷었다 - ORB-362). 상태 색(bg-ok·bg-bad·bg-warn)은 background-color 만 바꾸므로,
+  // 기본 채움이 다시 그라데이션(background 단축 속성의 이미지)이 되면 상태 색이 가려진다 - 그 길을 막는다. bg-none 은 그때를 위한 안전줄로 남긴다.
+  assert.match(ui("components/ui/progress.tsx"), /className="bg-primary /);
+  assert.match(ui("index.css"), /@utility bg-brand \{ background: var\(--primary\); \}/);
+  assert.doesNotMatch(ui("index.css"), /--grad-brand/);
   assert.match(b, /hard: \{ sym: "■", text: "멈춤", tone: "bad" \},\n {2}soft: \{ sym: "▲", text: "경고", tone: "warn" \},/);
   assert.match(b, /경고 비율 \{p\.softPct\}%/);
   assert.match(b, /경고 알림\(%\)/);
@@ -74,7 +76,9 @@ test("ORB-268 정책: 같은 범위·지표·창이면 만들기 전에 알리�
   const b = ui("pages/budget.tsx");
   assert.match(b, /disabled=\{!ready \|\| dup !== null\}/);
   assert.match(b, /onClick=\{\(\) => focusPolicy\(dup\)\}/);
-  assert.match(b, /<details id=\{`policy-\$\{p\.id\}`\}/);
+  // 정책 줄은 details 가 아니라 펼치기 단추(O3a-10) - 「그 정책 고치기」는 그 줄을 찾아 접혀 있으면 그 단추로 펼친다
+  assert.match(b, /<div id=\{`policy-\$\{p\.id\}`\}/);
+  assert.match(b, /function focusPolicy[\s\S]{0,300}button\[aria-controls="policy-\$\{id\}-detail"\]\[aria-expanded="false"\]`\)\?\.click\(\)/);
   assert.match(b, /\{canEdit && creating && <NewPolicy reload=\{q\.reload\} policies=\{o\.policies\} \/>\}/);
   const card = b.slice(b.indexOf("function PolicyCard"), b.indexOf("function NewPolicy"));
   assert.match(card, /api\("PATCH", `\/api\/budgets\/\$\{enc\(f\.id\)\}`, \{ version: f\.version, softPct: f\.softPct, \.\.\.\(f\.hardStop !== p\.hardStop \? \{ hardStop: f\.hardStop \} : \{\}\) \}\)/);

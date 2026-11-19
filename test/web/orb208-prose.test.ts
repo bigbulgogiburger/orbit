@@ -39,7 +39,35 @@ test("번호 목록은 시작 번호 보존", () => assert.equal(render("3. 셋\
 test("두 칸 중첩은 부모 li 안 목록", () => { const r = render("- 에이전트\n  - 가\n  - 나\n- 범위"); assert.equal(r.filter(x => x.type === "ul").length, 2); assert.equal(r.filter(x => x.type === "li").length, 4); });
 test("HTML은 요소가 아닌 문자", () => { const r = render("<script>alert(1)</script>"); assert.equal(r.some(x => x.type === "script"), false); assert.ok(r.some(x => x.type === "p" && text(x).includes("<script>"))); });
 test("링크·이미지는 바깥 요청 없이 문자", () => { const r = render("[링크](https://example.invalid) ![그림](https://example.invalid/a)"); assert.equal(r.some(x => x.type === "a" || x.type === "img"), false); assert.ok(text(r).includes("https://example.invalid")); });
-test("일감은 Markdown, 승인 카드는 표시 전용 본문과 Prose, 대화의 Prose 유지", () => { assert.match(ui("pages/work.tsx"), /<Markdown text=\{localizeTimes\(w\.body\)\}/); assert.match(ui("pages/approvals.tsx"), /const body = localizeTimes\(a\.body\)/); assert.match(ui("pages/approvals.tsx"), /<Prose text=\{view\.rest\}/); assert.match(ui("components/clarify-chat.tsx"), /<Prose/); assert.doesNotMatch(ui("components/markdown.tsx"), /dangerouslySetInnerHTML|innerHTML|<style/); });
+test("두 대상(일감·승인 카드 본문)만 Markdown, 대화의 Prose는 유지", () => { assert.match(ui("pages/work.tsx"), /<Markdown text=\{localizeTimes\(w\.body\)\}/); /* ORB-271: 본문의 "이름: 시각" 줄만 이 PC 시각으로 */ assert.match(ui("pages/approvals.tsx"), /const body = localizeTimes\(a\.body\)/); assert.match(ui("pages/approvals.tsx"), /<Markdown text=\{view\.rest\} \/>/); assert.doesNotMatch(ui("pages/approvals.tsx"), /<Prose text=\{view\.rest\}|whitespace-pre-wrap[^"]*">\{hashText\(view\.rest\)\}/, "승인 카드 본문이 맨 글로 돌아갔다"); assert.match(ui("components/clarify-chat.tsx"), /<Prose/); assert.doesNotMatch(ui("components/markdown.tsx"), /dangerouslySetInnerHTML|innerHTML|<style/); });
+
+// REMOVED-1·DA-3: 승인 카드 본문(권한 넓히기 카드의 '## 넓어지는 범위'·'- …'·굵게·코드)을 실제 CardBody 로 그려 서식이 기호로 남지 않는지 본다. 저장된 본문 글자는 그대로 넘긴다.
+import * as cardText from "../../ui/src/lib/card-text.ts";
+function cardBody(a: Record<string, unknown>) {
+  const md = load("components/markdown.tsx", { "@/lib/markdown": { parseMarkdown, inlineParts } }).exports;
+  const page = load("pages/approvals.tsx", { "@/components/markdown": md, "@/lib/card-text": cardText }, "\nexport { CardBody };");
+  const raw = page.render("CardBody", { a: { kind: "brain-permission", payload: {}, ...a } });
+  return { raw, all: nodes(raw) };
+}
+test("REMOVED-1 승인 카드 본문은 Markdown 으로 - 머리글·목록·굵게·인라인 코드가 기호 그대로 보이지 않는다", () => {
+  const body = "## 넓어지는 범위\n- 지금 권한: 읽기 전용\n  - 에이전트 가\n\n**바뀌지 않는 것** `merge` 는 사람이 해요";
+  const { raw, all } = cardBody({ body });
+  assert.equal(raw.children.flat().find((n: any) => n?.props?.text !== undefined)?.props.text, body, "저장된 본문 글자를 바꿨다");
+  assert.ok(all.some((n) => n.type === "h3" && text(n) === "넓어지는 범위"));
+  assert.equal(all.filter((n) => n.type === "li").length, 2);
+  assert.ok(all.some((n) => n.type === "strong") && all.some((n) => n.type === "code"));
+  assert.doesNotMatch(text(all.filter((n) => ["p", "li", "h3"].includes(n.type))), /##|\*\*|`/);
+});
+test("REMOVED-1 배포 카드는 알려진 다섯 줄만 표(해시 칩)로 떼고 나머지 본문은 Markdown", () => {
+  const sha = "a".repeat(40);
+  const body = `프로젝트: p\n대상: t\n연결 방식: HTTPS\n고정 커밋: ${sha}\n고정 tree: ${"b".repeat(40)}\n## 확인할 것\n- 머지 승인과 배포 승인은 별개예요`;
+  const { all } = cardBody({ kind: "deploy", body });
+  const kv = all.find((n) => n.type === "KV")!;
+  assert.equal(kv.props.rows.length, 5);
+  assert.ok(nodes(kv.props.rows[3][1]).some((n) => n.type === "IdChip" && n.props.id === sha));
+  assert.ok(all.some((n) => n.type === "h3" && text(n) === "확인할 것"));
+  assert.ok(all.some((n) => n.type === "li" && text(n) === "머지 승인과 배포 승인은 별개예요"));
+});
 
 // ── ORB-263 — 스킬 카드 미리보기: 굵게·머리말 원문을 그대로 내지 않는다 ──
 test("ORB-263 굵게(**)는 strong 으로, 짝 없는 별표는 글자 그대로", () => {

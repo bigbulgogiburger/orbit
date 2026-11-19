@@ -188,10 +188,12 @@ function OrbPattern({ look: { pattern, accent } }: { look: OrbLook }) {
 
 /** 사람은 이니셜 원형 아바타. */
 export function PersonAvatar({ name, size = 32, className, label }: { name: string; size?: number; className?: string; label?: string }) {
-  const text = initials(name);
+  // 작은 원(28px 아래)에는 두 글자가 들어가지 않는다 - 첫 글자만. 글이 줄바꿈돼 세로로 쪼개지지 않게 한 줄로 고정한다(목록 줄의 20px 아바타가 'O/W'로 갈라졌다)
+  const full = initials(name);
+  const text = size < 28 ? Array.from(full)[0] ?? "" : full;
   return (
     <span
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-muted font-medium text-foreground ring-2 ring-card select-none", className)}
+      className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-muted leading-none font-medium whitespace-nowrap text-foreground ring-2 ring-card select-none", className)}
       style={{ width: size, height: size, fontSize: Math.max(12, Math.round(size * (text.length > 1 ? 0.36 : 0.44))) }}
       role={label ? "img" : undefined}
       aria-label={label}

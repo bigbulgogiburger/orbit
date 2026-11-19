@@ -48,7 +48,11 @@ test("ORB-362 controls: inputs retain native attributes and a visible two pixel 
     assert.match(out, /disabled[^" ]*:opacity-50/);
     assert.doesNotMatch(out, /rounded-full|rounded-4xl|ring-ring\/50/);
   }
-  assert.match(read("checkbox"), /size-8[^"\n]*rounded-md border border-input bg-card/);
+  // 체크 상자: 보이는 상자는 18px(입력 칸 높이로 그리면 빈 입력 칸처럼 보인다), 누르는 자리는 가짜 요소로 32px 를 지킨다(18 + 7 + 7)
+  assert.match(read("checkbox"), /size-\[18px\][^"\n]*rounded-\[4px\] border border-input bg-card after:absolute after:-inset-2[ "]/);
+  // 18px 상자의 테두리(1px) 안쪽은 16px 이고 가상 요소는 그 안쪽을 기준으로 넓어진다: 16 + 8 × 2 = 32px(-7px 는 30px 였다)
+  assert.doesNotMatch(read("checkbox"), /after:-inset-\[7px\]|after:-inset-1\b|after:-inset-1\.5/);
+  assert.match(read("checkbox"), /"peer relative flex /, "가짜 요소의 기준(relative)이 없다");
   for (const f of ["input", "native-select", "textarea", "checkbox"]) assert.doesNotMatch(read(f), /aria-invalid:ring-|dark:aria-invalid:border-destructive\/50|field-label:ring-0/, f);
 });
 
@@ -81,7 +85,9 @@ test("ORB-362 controls: no old shapes or tiny text in primitive files", () => {
 });
 
 test("ORB-362 controls: command input and menu items keep visible keyboard focus", () => {
-  assert.match(read("command"), /w-full rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/);
+  // 찾기 창 입력의 초점 고리는 바깥 칸 하나가 그린다(안쪽 입력에도 그리면 테두리가 두 겹) - 키보드 초점이 보인다는 뜻은 그대로
+  assert.match(read("command"), /has-\[\[data-slot=command-input\]:focus-visible\]:border-ring has-\[\[data-slot=command-input\]:focus-visible\]:ring-2 has-\[\[data-slot=command-input\]:focus-visible\]:ring-ring/);
+  assert.match(read("command"), /data-slot="command-input"/, "바깥 칸의 고리가 기대는 표지가 없다");
   assert.doesNotMatch(read("dropdown-menu"), /outline-hidden select-none/);
   assert.match(read("dropdown-menu"), /focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset select-none/);
 });

@@ -8,7 +8,8 @@ import { FolderPicker } from "@/components/folder-picker";
 import { BrainForm } from "@/components/brain-dialog";
 import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
 import { Button } from "@/components/ui/button";
-import { NeedBox, StaleOrLoading } from "@/components/common";
+import { CodeHint, NeedBox, StaleOrLoading, WRAP_TABS } from "@/components/common";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
@@ -18,7 +19,7 @@ import { AGENT_NEED_BRAIN, AGENT_PICK_BRAIN, BRAIN_LINK, brainPickText, defaultB
 import { agentFormWhy, draftPreset } from "@/lib/clarify";
 import { workNeed } from "@/lib/empty";
 import { repoPathExample } from "@/lib/folders";
-import { attachToast } from "@/lib/setup";
+import { ROLE_DOES, ROLE_LEAD_DEFAULT_WHY, ROLE_USE, START_MODE, attachToast } from "@/lib/setup";
 import { MODE, ROLE, WORK_KIND } from "@/lib/labels";
 import { CLOSE_CHAT_CONFIRM, closeAsk, type CloseEvent } from "@/lib/confirm";
 import { bumpChange, closeCreate, createDirtyStore, createReturnTo, createStore_, sessionStore, toast, useStore, type CreateKind } from "@/lib/store";
@@ -118,7 +119,8 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         onSubmit: async (v) => {
           if (v.brain === undefined) throw new Error(AGENT_NEED_BRAIN);
           const a = await post<Agent>("/api/agents", v);
-          toast(`${a.name}${josa(a.name, "이", "가")} 합류했어요`, "ok");
+          // 어디서 만들든 같은 성공 알림(ORB-363 H3). 첫 세팅에서 연 창(stay)은 홈에 머물고, 그 밖은 지금처럼 그 에이전트로 간다.
+          toast(`에이전트 ${a.name}${josa(a.name, "을", "를")} 만들었어요`, "ok");
           // 설명해서 만든 초안이면 대화에 저장 연결만 적는다(에이전트는 바로 위 기존 API 로 이미 만들었다). 실패해도 에이전트는 그대로다.
           if (preset.clarifyId) await put(`/api/clarify/${enc(preset.clarifyId)}/saved`, { agentId: a.id }).catch(() => toast("대화에 저장 연결을 적지 못했어요 - 에이전트는 만들어졌어요", "warn"));
           if (preset.stay !== "1") go(`#/agents/${encodeURIComponent(a.id)}`);
@@ -161,20 +163,33 @@ type Directory = { projects: Project[]; agents: Agent[]; brains: BrainList["brai
 export function agentFields(preset: Record<string, string>, d: Directory, projectOpts: [string, string][] = d.projects.map((p): [string, string] => [p.id, p.name])): FieldSpec[] {
   const role = preset.role !== undefined && Object.hasOwn(ROLE, preset.role) ? preset.role : "lead";
   const brain = defaultBrainFor(role, d.brains);
+  // 담당이 아직 없는 프로젝트인가 — 칸에서 지금 고른 프로젝트로 판단한다(창을 연 순간의 preset 이 아니라, 리뷰 H-5). 기본값 '담당'은 그대로(ORB-363 H4)
+  const leadMissing = (pid: string) => pid !== "" && !d.agents.some((a) => a.projectId === pid && a.role === "lead" && a.status !== "retired");
   return [
           { name: "name", label: "이름(영어 소문자·숫자·-)", required: true, placeholder: "shop-lead", mono: true, value: preset.name ?? "" },
-          { name: "role", label: "역할", type: "select", options: Object.entries(ROLE).map(([value, label]) => [value, `${label} (${value})`]), value: role },
+          // 고르는 글은 한국어 이름 + 쓰임 한마디(ROLE_USE - 고르기 전에도 뜻이 보인다), 영어 원값은 설명 줄 끝 작은 표지 하나 — 고른 역할이 하는 일은 칸 아래 한 줄로(ORB-363 H4, J1 Major)
+          { name: "role", label: "역할", type: "select", options: Object.entries(ROLE).map(([k, name]): [string, string] => [k, ROLE_USE[k] ? `${name} - ${ROLE_USE[k]}` : name]), value: role, pick: (v) => <RoleHelp role={v} /> },
           // 프로젝트 없는 에이전트는 전체 owner 만(서버 mustManage) — 아니면 관리하는 프로젝트만(ORB-244).
-          // 두 탭(설명해서·양식) 모두 기본은 '없음' — 말없이 목록 첫 프로젝트로 잡지 않는다(ORB-272). 고르지 않으면 「만들기」가 꺼지고 이유(agentFormWhy).
-          { name: "projectId", label: "프로젝트", type: "select", options: [["", d.owner === true ? "없음(전사)" : "프로젝트를 고르세요"] as [string, string], ...projectOpts], value: preset.projectId ?? "" },
+          // 전체 owner 에게 두 탭(설명해서·양식)의 기본은 같다: 고를 수 있는 프로젝트가 꼭 하나면 그것을 미리 고르고(고를 것이 하나 - 예행 측정 J2), 여럿이면 '없음' - 말없이 목록 첫 프로젝트로 잡지 않는다(ORB-272).
+          // owner 가 아니면 '없음'이 없다: 양식은 하나면 그것·여럿이면 '프로젝트를 고르세요', 설명 탭은 관리하는 첫 프로젝트(빈 값을 고를 수 없다).
+          // 정해 준 값(프로젝트 화면에서 연 창 · 대화 초안의 프로젝트, 빈 값 포함)이 있으면 그대로. 고르지 않으면 「만들기」가 꺼지고 이유(agentFormWhy). 설명 탭은 agent-builder 의 initialBuilderProject.
+          {
+            name: "projectId", label: "프로젝트", type: "select", options: [["", d.owner === true ? "없음(전사)" : "프로젝트를 고르세요"] as [string, string], ...projectOpts], value: preset.projectId ?? (projectOpts.length === 1 ? projectOpts[0]![0] : ""),
+            pick: (v) => (leadMissing(v) ? <p className="text-xs text-pretty text-muted-foreground" data-testid="lead-missing">{ROLE_LEAD_DEFAULT_WHY}</p> : null),
+          },
           {
             name: "brain",
             label: "모델",
             type: "select",
             // 역할에 맞는 두뇌만 기본값으로(ORB-312 3) — 맞는 것이 없으면 '두뇌를 고르세요'가 보이고 상태도 빈 값(보이는 값 = 보낼 값), 「만들기」는 이유와 함께 꺼진다.
             // '고르세요'는 늘 둔다 — 창을 연 채 두뇌 목록이 다시 읽혀 기본값이 바뀌어도(양식 상태는 처음 값) 빈 상태가 칸에 그대로 보이게(Codex r1). 이름표는 ORB-320 2 의 한 꼴.
-            options: d.brains.length > 0 ? [["", "모델을 고르세요"] as [string, string], ...d.brains.map((b): [string, string] => [b.name, brainPickText(b)])] : [["", "고를 수 있는 모델이 없어요"]],
+            // 고르는 줄에는 이름만 — 종류·로그인 방식·모델은 칸 아래 한 줄(긴 글이 칸에서 잘리던 것, ORB-363 J1·J2 Minor)
+            options: d.brains.length > 0 ? [["", "모델을 고르세요"] as [string, string], ...d.brains.map((b): [string, string] => [b.name, b.name])] : [["", "고를 수 있는 모델이 없어요"]],
             value: brain,
+            pick: (v) => {
+              const b = d.brains.find((x) => x.name === v);
+              return b ? <p className="text-xs text-pretty text-muted-foreground">{brainPickText(b)}</p> : null;
+            },
           },
           {
             name: "reviewBrain",
@@ -190,10 +205,27 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
           { name: "reportsTo", label: "보고 대상", type: "select", options: [["", "없음"], ...d.agents.filter((a) => a.status !== "retired").map((a): [string, string] => [a.id, a.name])], value: role === "ops" ? d.agents.find((a) => a.projectId === preset.projectId && a.role === "lead" && a.status !== "retired")?.id ?? "" : "", advanced: role !== "ops" },
           { name: "title", label: "직함(선택)", value: preset.title ?? "" },
           { name: "heartbeatSec", label: "깨우는 간격(초)", type: "number", value: "300", advanced: true },
-          { name: "autoPickup", label: "프로젝트 리드만: 이슈 자동 배정 (시작 전 승인 요청)", type: "checkbox", value: false }, // GUARD:orb153-pickup-label
-          { name: "autoStart", label: "프로젝트 리드만: 승인 없이 바로 시작 (실행 조건·예산은 그대로)", type: "checkbox", value: false }, // GUARD:orb153-start-label
+          // 일을 시작하는 방식(담당 에이전트만) — 뜻·기본값(둘 다 꺼짐)·켜지는 조건은 그대로, 말만 쉽게(ORB-363 덧붙임). 둘째는 승인을 건너뛴다는 것을 글이 말한다.
+          // 스스로 가져오기는 담당만, 바로 시작은 담당이 가져온 이슈를 맡은 에이전트의 설정으로 정한다(리뷰 H-1 - 담당이 아니어도 효과가 있다)
+          { name: "autoPickup", label: START_MODE.pickup, hint: START_MODE.pickupHint, type: "checkbox", value: false }, // GUARD:orb153-pickup-label
+          { name: "autoStart", label: START_MODE.start, hint: START_MODE.startHint, type: "checkbox", value: false }, // GUARD:orb153-start-label
           { name: "instructions", label: "지침(선택)", type: "textarea", value: preset.instructions ?? "" },
   ];
+}
+
+/** 고른 역할이 하는 일 한 줄 + 원값 표지(ORB-363 H4). 문장은 lib/setup ROLE_DOES(서버 코드에서 확인한 동작만). 담당이 아니면 두 선택이 언제 효과가 있는지도. */
+function RoleHelp({ role }: { role: string }) {
+  const does = ROLE_DOES[role];
+  if (does === undefined) return null;
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-pretty text-muted-foreground" data-testid="role-help">
+      <span className="min-w-0 flex-[1_1_12rem]">
+        {does}
+        {role !== "lead" && <> {START_MODE.notLead}</>}
+      </span>
+      <CodeHint code={role} title="역할 원값" />
+    </p>
+  );
 }
 
 /** 에이전트 만들기 — 설명해서 만들기(되묻기 대화, ORB-197)와 양식으로 직접. 초안은 양식을 채울 뿐이고 저장은 양식의 [만들기]만. */
@@ -201,31 +233,66 @@ function AgentCreate({ preset }: { preset: Record<string, string> }) {
   const [mode, setMode] = useState<"describe" | "form">(preset.mode === "form" ? "form" : "describe");
   const [filled, setFilled] = useState<Record<string, string>>(preset);
   const permit = usePermit();
-  const blocked = useDir().ready ? createBlock("agent", preset, permit) : null;
+  const dirReady = useDir().ready;
+  const blocked = dirReady ? createBlock("agent", preset, permit) : null;
   if (blocked !== null) return <Notice tone="warn">{blocked}</Notice>;
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex gap-1 rounded-full bg-muted p-1 text-sm" role="tablist" aria-label="만드는 방법">
-        {(["describe", "form"] as const).map((m) => (
-          <Button key={m} type="button" role="tab" aria-selected={mode === m} size="sm" variant={mode === m ? "default" : "ghost"} className="flex-1 rounded-full" onClick={() => setMode(m)}>
-            {m === "describe" ? "설명해서 만들기" : "양식으로 직접"}
-          </Button>
-        ))}
-      </div>
+      {/* 만드는 방법 두 갈래 — 밑줄 탭(F 의 탭 모양, ORB-363 J2) */}
+      <Tabs value={mode} onValueChange={(v) => setMode(v === "form" ? "form" : "describe")}>
+        <TabsList aria-label="만드는 방법" className={WRAP_TABS}>
+          {(["describe", "form"] as const).map((m) => (
+            <TabsTrigger key={m} value={m}>
+              {m === "describe" ? "설명해서 만들기" : "양식으로 직접"}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </Tabs>
+      {/* 설명 탭은 프로젝트 칸의 처음 값을 그릴 때 한 번 정한다 - 목록을 받기 전에 그리면 '없음'으로 굳어 양식 탭과 달라지므로 받은 뒤에만 그린다(양식 탭과 같은 뼈대) */}
       {mode === "describe" ? (
-        <AgentBuilder
-          projectId={preset.projectId ?? ""}
-          resumeClarifyId={preset.resumeClarifyId}
-          onDraft={(s) => {
-            if (s.draft === null) return;
-            setFilled({ ...preset, ...draftPreset(s.draft), projectId: s.projectId ?? "", clarifyId: s.id });
-            setMode("form");
-          }}
-        />
+        dirReady ? (
+          <AgentBuilder
+            projectId={preset.projectId ?? ""}
+            resumeClarifyId={preset.resumeClarifyId}
+            onDraft={(s) => {
+              if (s.draft === null) return;
+              setFilled({ ...preset, ...draftPreset(s.draft), projectId: s.projectId ?? "", clarifyId: s.id });
+              setMode("form");
+            }}
+          />
+        ) : (
+          <CreateLoading />
+        )
       ) : (
         <CreateBody key={JSON.stringify(filled)} kind="agent" preset={filled} />
       )}
     </div>
+  );
+}
+
+/**
+ * 만들기 창의 '읽는 중' 뼈대 - 목록을 받기 전(양식·설명 탭 공통). 다른 탭에서 로그인이 바뀌었으면 그 사실을 말한다(StaleOrLoading).
+ * 목록(사람·에이전트·프로젝트)을 한 번도 받지 못한 채 읽기가 실패했으면 읽는 중이 아니다 - 끝없는 뼈대 대신 못 읽었다고 말하고 다시 읽게 한다.
+ */
+function CreateLoading() {
+  const dir = useDir();
+  // 못 읽음도 StaleOrLoading 안에 둔다 - 다른 탭에서 로그인이 바뀐 옛 탭이면 그 안내가 먼저다
+  if (dir.readyError)
+    return (
+      <StaleOrLoading>
+        <Notice tone="warn" action={<Button size="sm" variant="outline" onClick={() => dir.reloadDirectory?.()}>다시 읽기</Button>}>
+          사람·에이전트·프로젝트 목록을 읽지 못했어요.
+        </Notice>
+      </StaleOrLoading>
+    );
+  return (
+    <StaleOrLoading>
+      <div className="space-y-3 py-2" aria-busy="true">
+        <div className="shimmer h-8 rounded-md" />
+        <div className="shimmer h-8 rounded-md" />
+        <div className="shimmer h-8 w-1/2 rounded-md" />
+      </div>
+    </StaleOrLoading>
   );
 }
 
@@ -237,16 +304,7 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
   const brains = useApi<BrainList>(needBrains ? "/api/brains" : null);
   const goals = useApi<{ roots: Goal[] }>(needGoals ? "/api/goals" : null);
   const ready = dir.ready && (!needBrains || brains.data !== undefined) && (!needGoals || goals.data !== undefined);
-  if (!ready)
-    return (
-      <StaleOrLoading>
-        <div className="space-y-3 py-2" aria-busy="true">
-          <div className="shimmer h-9 rounded-full" />
-          <div className="shimmer h-9 rounded-full" />
-          <div className="shimmer h-9 w-1/2 rounded-full" />
-        </div>
-      </StaleOrLoading>
-    );
+  if (!ready) return <CreateLoading />;
   // 프로젝트가 없으면 칸 대신 먼저 할 일 + 「저장소 붙이기」「빈 프로젝트 만들기」 — 같은 창에서 그 만들기로 바뀐다(ORB-247)
   const need = kind === "work" ? workNeed(dir.projects) : null;
   if (need !== null) return <NeedBox need={need} />;
@@ -273,6 +331,8 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
         columns={spec.columns}
         blockWhy={spec.blockWhy}
         whyShownAbove={noBrain ? AGENT_NEED_BRAIN : null}
+        // 열리면 첫 칸에 초점 - 에이전트 창은 탭이 먼저라 뺀다(화살표로 탭을 옮기는 사람의 초점을 양식이 뺏지 않게)
+        focusFirst={kind !== "agent"}
         onSubmit={async (v) => {
           await spec.onSubmit(v);
           bumpChange();
@@ -330,23 +390,23 @@ export function CreateDialogs() {
         {intent && head && (
           <>
             <DialogHeader className="flex-row items-start gap-3 text-left">
-              <span className="flex size-10 shrink-0 items-center justify-center rounded-2xl bg-secondary text-primary">
-                <I className="size-5" aria-hidden="true" />
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
+                <I className="size-4" aria-hidden="true" />
               </span>
               <div className="min-w-0 space-y-1">
-                <DialogTitle className="text-lg">{head.title}</DialogTitle>
+                <DialogTitle className="text-base font-semibold">{head.title}</DialogTitle>
                 <DialogDescription className="text-pretty">{head.description}</DialogDescription>
               </div>
             </DialogHeader>
             <SessionBanner inline />
             {askClose && dirty && (
-              <div role="alertdialog" aria-label="대화 닫기 확인" className="space-y-2 rounded-2xl border border-warn/40 bg-warn-soft p-3 text-sm">
+              <div role="alertdialog" aria-label="대화 닫기 확인" className="space-y-2 rounded-lg bg-warn-soft p-3 text-sm">
                 <p className="font-medium text-warn">{CLOSE_CHAT_CONFIRM}</p>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" size="sm" variant="destructive" className="rounded-full" onClick={() => step("confirm")}>
+                  <Button type="button" size="sm" variant="destructive" onClick={() => step("confirm")}>
                     닫기
                   </Button>
-                  <Button type="button" size="sm" variant="outline" className="rounded-full" autoFocus onClick={() => step("keep")}>
+                  <Button type="button" size="sm" variant="outline" autoFocus onClick={() => step("keep")}>
                     계속 쓰기
                   </Button>
                 </div>

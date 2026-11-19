@@ -12,7 +12,8 @@ import { cleanup, client, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
 
-test("DR changes 두 읽기는 기존 저장소 읽기와 같은 세션 경계이고 결정 권한을 승인으로 삼지 않는다", () => {
+// 소스 연결만 본다 - 실제 401·404·403 응답은 authz.test.ts·bm-dr-changes.test.ts 가 서버를 띄워 확인한다.
+test("DR changes 두 읽기의 소스 연결: 두 GET 길이 있고, 그 프로젝트에 붙은 저장소만(repoOf)·승인된 저장소만(findApproved)·rev 모양 검사(safeRev)를 거친다", () => {
   const api = readFileSync(new URL("../../src/web/api/merge.ts", import.meta.url), "utf8");
   for (const suffix of ["changes", "changes/patch"]) assert.ok(api.includes(`route("GET", "/api/projects/:id/repos/:root/${suffix}"`));
   const reader = readFileSync(new URL("../../src/web/changes.ts", import.meta.url), "utf8");
@@ -81,12 +82,12 @@ test("ORB-244 메뉴: 만들기 항목은 어디서든 할 수 있을 때만 - a
 
 test("ORB-244 카드: 답할 사람·적용할 사람을 글로 - 관리 카드(무인 실행)는 프로젝트 owner·전체 owner", () => {
   // ORB-296 S16: 한국어 뜻을 앞에, 원래 역할은 괄호로
-  assert.equal(answererText("manage", "p1"), "이 프로젝트 관리자와 전체 관리자");
-  assert.equal(answererText("manage", null), "전체 관리자");
-  assert.equal(answererText("approve", "p1"), "이 프로젝트에서 결정할 수 있는 사람·전체 관리자");
-  assert.match(answererText("approve", "p1"), /결정할 수 있는 사람/);
-  assert.match(answererText(undefined, "p1"), /결정할 수 있는 사람/, "모르는 종류는 결정 권한으로");
-  assert.equal(applierText("brain-permission", null), "전체 관리자");
+  assert.equal(answererText("manage", "p1"), "이 프로젝트 관리자(프로젝트 owner)·전체 관리자(owner)");
+  assert.equal(answererText("manage", null), "전체 관리자(owner)");
+  assert.equal(answererText("approve", "p1"), "이 프로젝트에서 결정할 수 있는 사람(owner·approver)·전체 관리자(owner)");
+  assert.match(answererText("approve", "p1"), /approver/);
+  assert.match(answererText(undefined, "p1"), /approver/, "모르는 종류는 결정 권한으로");
+  assert.equal(applierText("brain-permission", null), "전체 관리자(owner)");
   assert.match(MEMBER_ROLE.owner!, /^프로젝트 owner/, "구성원 역할 이름이 전체 owner 로 오해되지 않게");
 });
 
@@ -139,7 +140,9 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   const builder = ui("components/agent-builder.tsx");
   assert.match(builder, /new Set\(usePermit\(\)\.projectsFor\("manage"\)\)/);
   assert.match(builder, /\{owner && <NativeSelectOption value="">없음\(전사\)<\/NativeSelectOption>\}/);
-  assert.match(builder, /useState\(preset \|\| \(owner \? "" : \(projects\[0\]\?\.id \?\? ""\)\)\)/);
+  // 칸의 처음 값: 전체 owner 가 아니면 관리하는 첫 프로젝트(빈 값 '없음'은 owner 만) - 규칙은 initialBuilderProject 한 곳(값 시험은 bm-w8-fixes.test.ts)
+  assert.match(builder, /useState\(initialBuilderProject\(preset, owner, projects\.map\(\(p\) => p\.id\), Boolean\(resumeClarifyId\)\)\)/);
+  assert.match(builder, /if \(!owner\) return projectIds\[0\] \?\? "";/);
 });
 
 registerApprovalKind("orb244-manage", { label: "관리 카드", answerBy: "manage", apply: () => null });

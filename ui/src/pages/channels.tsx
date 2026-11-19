@@ -1,8 +1,9 @@
 // 창구 — 알림을 메신저(Telegram·Slack)·webhook 으로도 보낸다. 웹(이 화면)은 늘 켜져 있고, 여기 창구는 켜고 끄는 부품이다(기본 꺼짐).
 // 메신저로는 알림과 "보류"만 — 승인·거절은 이 웹에서만. 비밀은 값이 아니라 환경변수 이름으로만 적고, 화면에는 있음·없음만 보인다.
-// 창구는 이 PC 전체 설정이라 바꾸는 일은 전체 관리자만 한다(다른 사람은 보기만).
+// 창구는 이 PC 전체 설정이라 바꾸는 일은 전체 owner 만 한다(다른 사람은 보기만).
 // 이 PC 밖 평문 http 주소는 '평문 http 허용'을 켠 창구만 보낸다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘(보내지 않음)"을 늘 보인다.
 import { useState } from "react";
+import { ro } from "@/lib/plain";
 import { BellRing, ChevronDown, ChevronRight, FlaskConical, Hash, KeyRound, LockOpen, Plus, Power, Send, Trash2, UserPlus, Webhook, X } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -64,6 +65,17 @@ const TELEGRAM_API = "https://api.telegram.org";
 
 function channelHost(raw: string): string {
   try { return new URL(raw).host; } catch { return "확인 못 함"; }
+}
+
+/** 줄에 올릴 문제 표지 하나 - 펼치지 않아도 "보내면 실패하는" 채널을 알아보게. 비밀 없음 > 버튼 받기 오류 > 마지막 배송 > 시험 발송 순. */
+function channelProblem(ch: ChannelView): { tone: "bad" | "warn"; text: string; title?: string } | null {
+  if (ch.secretEnv !== null && !ch.secretPresent) return { tone: "bad", text: "✕ 비밀 값 없음", title: "데몬 환경에 이 이름의 값이 없어요 - 지금 보내면 실패해요" };
+  if (ch.kind === "telegram" && ch.enabled && ch.pollError) return { tone: "bad", text: "✕ 버튼 받기 오류", title: ch.pollError };
+  const bad = (status: string | null | undefined, what: string) => {
+    const m = status ? DELIVERY[status] : undefined;
+    return m && (m.tone === "bad" || m.tone === "warn") ? { tone: m.tone, text: `${m.sym} ${what} ${m.text}` } : null;
+  };
+  return bad(ch.last?.status, "마지막 배송") ?? (ch.testAt ? bad(ch.testStatus, "시험 발송") : null);
 }
 
 const patch = <T,>(path: string, body: unknown) => api<T>("PATCH", path, body);
@@ -192,7 +204,7 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
       )}
       {owner && (
         <div className="flex flex-wrap items-center gap-2">
-          <Field label="메신저 사용자 번호" htmlFor={`allow-user-${ch.id}`}><Input {...fieldAria(`allow-user-${ch.id}`)} value={uid} onChange={(e) => setUid(e.target.value.trim())} inputMode="numeric" placeholder="사용자 id(숫자)" aria-label="메신저 사용자 id(숫자)" className="h-8 w-full max-w-44 font-mono text-[13px]" /></Field>
+          <Field label="메신저 사용자 번호" htmlFor={`allow-user-${ch.id}`}><Input {...fieldAria(`allow-user-${ch.id}`)} value={uid} onChange={(e) => setUid(e.target.value.trim())} inputMode="numeric" placeholder="사용자 id(숫자)" className="h-8 w-full max-w-44 font-mono text-[13px]" /></Field>
           <Field label="Orbit 사람" htmlFor={`allow-person-${ch.id}`}><NativeSelect {...fieldAria(`allow-person-${ch.id}`)} value={target} onChange={(e) => setPid(e.target.value)} aria-label="Orbit 사람" className="h-8 min-w-0">
             {people.map((p) => (
               <NativeSelectOption key={p.id} value={p.id}>
@@ -327,16 +339,17 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
   const I = K.icon;
   const t = ch.today;
   const full = t.nonUrgentSent >= t.cap;
+  const problem = channelProblem(ch);
   return (
     <div className="min-w-0">
       <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<I className="size-4" />} title={<>{ch.name}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={ch.name} meta={`${K.label} · 오늘 ${t.nonUrgentSent}/${t.cap}`}
         onClick={() => setExpanded((v) => !v)}
-        badges={<>{ch.plainHttp === "blocked" && <Tone tone="bad">■ 평문 전송 막힘</Tone>}{ch.plainHttp === "allowed" && <Tone tone="warn">▲ 평문 전송 허용</Tone>}</>}
-        action={<ActionButton size="sm" variant="outline" title={`${ch.name} 알림 ${ch.enabled ? "끄기" : "켜기"}`} disabled={!owner} disabledReason={owner ? null : "전체 관리자만 알림 채널을 바꿀 수 있어요"}
+        badges={<>{problem && <Tone tone={problem.tone} title={problem.title}>{problem.text}</Tone>}{ch.plainHttp === "blocked" && <Tone tone="bad">■ 평문 전송 막힘</Tone>}{ch.plainHttp === "allowed" && <Tone tone="warn">▲ 평문 전송 허용</Tone>}<Tone tone={ch.enabled ? "ok" : "muted"}><span aria-hidden="true">{ch.enabled ? "●" : "○"}</span> {ch.enabled ? "켜짐" : "꺼짐"}</Tone></>}
+        action={<ActionButton size="sm" variant="outline" title={`${ch.name} 알림 ${ch.enabled ? "끄기" : "켜기"}`} disabled={!owner} disabledReason={owner ? null : "전체 owner 만 알림 채널을 바꿀 수 있어요"}
           onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { enabled: !ch.enabled })}
           confirmTitle={ch.enabled ? undefined : "알림 채널을 켤까요?"}
-          confirm={ch.enabled ? undefined : `알림의 제목·본문이 ${K.label} 로 나가요. 승인·거절은 이 웹에서만 해요.`}
-          confirmLabel="켜기" ok={ch.enabled ? "알림 채널을 껐어요" : "알림 채널을 켰어요"} after={onChange}><Power />{ch.enabled ? "켜짐" : "꺼짐"}</ActionButton>} />
+          confirm={ch.enabled ? undefined : `알림의 제목·본문이 ${K.label}${ro(K.label)} 나가요(비밀 모양 값은 가려서). 승인·거절은 이 웹에서만 해요.`}
+          confirmLabel="켜기" ok={ch.enabled ? "알림 채널을 껐어요" : "알림 채널을 켰어요"} after={onChange}><Power /><span className="sr-only">{ch.name} 알림 </span>{ch.enabled ? "끄기" : "켜기"}</ActionButton>} />
       <div hidden={!expanded} className="space-y-3 border-t border-border p-3">
       <div className="flex flex-wrap gap-1.5 text-xs">
         {ch.secretEnv === null ? (
@@ -478,7 +491,7 @@ export function ChannelsPage() {
       <details className="text-[13px] text-muted-foreground"><summary className="min-h-6 cursor-pointer">알림 채널 사용 안내</summary><p>메신저로는 알림과 보류만 해요. 승인·거절은 이 웹에서 해요. 비밀 값 대신 환경변수 이름만 적어요.</p></details>
       {!owner && (
         <Notice tone="muted" icon={<span aria-hidden="true">·</span>}>
-          알림 채널은 이 PC 전체 설정이라 전체 관리자만 바꿀 수 있어요. 여기서는 보기만 해요.
+          알림 채널은 이 PC 전체 설정이라 전체 owner 만 바꿀 수 있어요. 여기서는 보기만 해요.
         </Notice>
       )}
       {owner && adding && (
@@ -493,7 +506,7 @@ export function ChannelsPage() {
         <div>
           <EmptyState
             title="아직 알림 채널이 없어요 - 알림은 웹으로만 와요"
-            hint={owner ? "Telegram·Slack·webhook 을 추가하면 휴대폰에서도 알림을 받을 수 있어요." : "Telegram·Slack·webhook 알림 채널은 이 PC 의 전체 관리자가 추가해요."}
+            hint={owner ? "Telegram·Slack·webhook 을 추가하면 휴대폰에서도 알림을 받을 수 있어요." : "Telegram·Slack·webhook 알림 채널은 이 PC 의 전체 owner 가 추가해요."}
           />
         </div>
       ) : (

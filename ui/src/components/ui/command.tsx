@@ -75,11 +75,12 @@ function CommandInput({
 }: React.ComponentProps<typeof CommandPrimitive.Input>) {
   return (
     <div data-slot="command-input-wrapper" className="p-1 pb-0">
-      <InputGroup className="h-8 bg-card">
+      {/* 초점 고리는 바깥 칸 하나만 - 안쪽 입력에도 고리를 그리면 테두리가 두 겹으로 보인다 */}
+      <InputGroup className="h-8 bg-card has-[[data-slot=command-input]:focus-visible]:border-ring has-[[data-slot=command-input]:focus-visible]:ring-2 has-[[data-slot=command-input]:focus-visible]:ring-ring">
         <CommandPrimitive.Input
           data-slot="command-input"
           className={cn(
-            "w-full rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:cursor-not-allowed disabled:opacity-50",
+            "w-full rounded-md text-sm outline-none disabled:cursor-not-allowed disabled:opacity-50",
             className
           )}
           {...props}

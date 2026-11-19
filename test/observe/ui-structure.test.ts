@@ -18,9 +18,12 @@ test("R1-6 observation UI is separate and its conditions fit readable lines", ()
 test("ORB-182-ui readable badge carries a symbol and the note explains the one-time run", () => {
   const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
   // 표지는 원천 표지 표(ui/src/lib/observe.ts SOURCE_STATE)에서 기호+글자로 온다(ORB-259) — 확인(probe)만 한 원천은 '연결 확인됨'.
-  assert.match(ui, /<StateBadge k=\{sourceState\(s\)\} table=\{SOURCE_STATE\} \/>/);
+  // ORB-367: 읽는 중·쉬는 중을 먼저 말하고 나머지는 SOURCE_STATE 그대로(sourceBadge → sourceState)
+  assert.match(ui, /<StateBadge k=\{sourceBadge\(s, busy\)\} table=\{SOURCE_BADGE\} \/>/);
   const lib = readFileSync(new URL("../../ui/src/lib/observe.ts", import.meta.url), "utf8");
   assert.match(lib, /ok: \{ sym: "✓", text: "읽었어요", tone: "ok" \}/);
+  assert.match(lib, /SOURCE_BADGE: Record<string, StateMeta> = \{\s*\.\.\.SOURCE_STATE,/);
+  assert.match(lib, /return sourceState\(s\);/);
   assert.match(ui, /적용 뒤 카드의 '한 번 실행' 을 눌러야 실행돼요/);
 });
 
@@ -70,9 +73,11 @@ test("ORB-270 받은 지문이 확인된 지문과 같으면 다시 확인을 �
   assert.equal(sameFingerprint({ pendingHost: { fingerprint: fp }, hostKey: null }), false);
   assert.equal(sameFingerprint({ pendingHost: null, hostKey: { fingerprint: fp } }), false);
   const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
-  assert.match(ui, /\{s\.pendingHost && sameFingerprint\(s\) && \(\s*<Notice tone="ok">/);
+  // ORB-367: 같으면 띠가 아니라 한 줄 상태(띠는 막힌 것만) · 다를 때만 확인 단추가 든 띠
+  assert.match(ui, /\{s\.pendingHost && sameFingerprint\(s\) && \(\s*<p className=\{LINE\}>/);
   assert.match(ui, /받은 지문이 확인된 지문과 같아요/);
-  assert.match(ui, /\{s\.pendingHost && !sameFingerprint\(s\) && \(\s*<Notice tone="warn">/, "저장 단추는 다를 때만");
+  assert.match(ui, /const hostBand = !!s\.pendingHost && !sameFingerprint\(s\);/);
+  assert.match(ui, /\{hostBand && \(\s*<Notice tone="warn">/, "저장 단추는 다를 때만");
 });
 test("ORB-270 칸 이름이 있는 저장 거절은 그 단계·칸으로 - 해요체, 모르는 칸은 맨 아래 그대로", () => {
   const msg = (f: string) => `모니터링 설정 또는 명령의 모양이 허용 목록과 맞지 않아요 - 「${f}」 칸을 확인하세요`;
@@ -82,8 +87,9 @@ test("ORB-270 칸 이름이 있는 저장 거절은 그 단계·칸으로 - 해�
   assert.equal(fieldProblem(msg("모르는 칸")), null);
   assert.equal(fieldProblem("모니터링 설정 또는 명령의 모양이 허용 목록과 맞지 않아요"), null);
   const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
-  assert.match(ui, /if \(problem\) \{ setFieldError\(problem\); setStep\(problem\.step\); \} else setError\(message\);/);
-  assert.match(ui, /\{fieldError\?\.key === key && \(\s*<p role="alert"/);
+  assert.match(ui, /if \(problem\) \{ showErrors\(\{ \[problem\.key\]: problem\.text \}\); setStep\(problem\.step\); \} else setError\(message\);/);
+  // ORB-367: 칸 아래 오류는 공용 Field 의 error(role="alert") 로 그 칸에 묶인다
+  assert.match(ui, /<Field label=\{label\} htmlFor=\{fid\(key\)\} required=\{required\.has\(key\)\}\s*help=\{help\} error=\{fieldError\[key\]\}>/);
 });
 test("ORB-270 액션 템플릿 목록은 고를 때 보인 이름 · 저장 단추가 꺼진 이유 · 저장 뒤 칸 비움+알림", () => {
   assert.equal(actionLine({ name: "UAT-restart", kind: "systemctl-restart", target: "orbit-e2e-app" }), "UAT-restart: 서비스 재시작 · orbit-e2e-app");

@@ -2,10 +2,15 @@
 // 서버는 거절·막힘을 "<코드>: <이유>" 로 남긴다. 화면에는 이유만 보이고 코드는 작은 보조 표지로, 코드로 다음 길을 고른다.
 import { localizeDayStarts } from "./format.ts";
 
-/** diff 는 자료다. 방향·폭·제어 문자는 사람이 실제 순서를 읽을 수 있게 표시한다. */
+/**
+ * diff 는 자료다. 방향·폭·제어 문자는 사람이 실제 순서를 읽을 수 있게 표시한다.
+ * 여러 줄(diff 본문)에서는 줄바꿈·탭은 그대로, 줄 끝 CR(CRLF 파일)은 그리지 않는다. 줄 가운데 CR·줄 구분 문자(U+2028·U+2029)는 표시한다 -
+ * <pre> 안에서 줄바꿈처럼 보여 가짜 +/- 줄을 흉내 내지 않게. 한 줄(경로)은 탭·줄바꿈까지 모두 표시한다.
+ * 보이지 않는 글자는 코드 포인트 이스케이프 없이(ui-bundle 금지 규칙) 유니코드 속성으로 고른다 - 기본 무시 글자(DI)는 소프트 하이픈·채움 문자·변형 선택자를 모두 담는다.
+ */
 export function visibleDiffText(text: string, multiline = true): string {
-  return text.replace(/[\p{Cc}\p{Cf}\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u3164\ufe00-\ufe0f\uffa0]/gu, c =>
-    multiline && c === "\n" ? c : `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`);
+  return (multiline ? text.replace(/\r(?=\n|$)/g, "") : text).replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/gu, c =>
+    multiline && (c === "\n" || c === "\t") ? c : `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`);
 }
 
 /** 앞의 코드 접두 — 대문자 코드(ESTOP·BUDGET_HARD) 또는 밑줄 든 소문자 코드(no_isolated_executor). */

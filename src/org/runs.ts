@@ -202,6 +202,14 @@ export function endRun(app: App, id: string, e: RunEnd): boolean {
   return changed === 1;
 }
 
+/** 모니터링 정기 읽기를 고르는 조건(SQL) - listRuns 의 거르기와 hasSuccessfulObserveReads 가 같은 조건을 쓴다. */
+const OBSERVE_READ_SQL = "kind = 'manual' AND json_valid(refs) AND json_extract(refs, '$.observe') = 1 AND json_extract(refs, '$.operation') = 'read'";
+/** 이 프로젝트에 성공한 모니터링 정기 읽기가 하나라도 있나 - 프로젝트 상세가 '최근 실행'에서 그것을 뺐다고 말할지 정한다(hideSuccessfulObserveReads 가 빼는 바로 그 줄). */
+export function hasSuccessfulObserveReads(app: App, projectId: string): boolean {
+  ensureRuns(app);
+  return one(app.db, `SELECT 1 FROM runs WHERE project_id = ? AND COALESCE(status = 'succeeded' AND ${OBSERVE_READ_SQL}, 0) LIMIT 1`, projectId) !== undefined;
+}
+
 /** refRoot: refs.root(카드를 낸 저장소)가 이 값인 run(refs JSON 이 깨진 행은 고르지 않는다). */
 // statuses·hideObserveReads(ORB-297 S71): 실행 기록 화면의 거르기. 홈은 hideSuccessfulObserveReads로 성공한 정기 읽기만 숨긴다.
 export function listRuns(app: App, f: { projectId?: string; agentId?: string; workItemId?: string; status?: RunStatus; statuses?: readonly RunStatus[]; kind?: RunKind; refRoot?: string; hideObserveReads?: boolean; hideSuccessfulObserveReads?: boolean; limit?: number } = {}): Run[] {
@@ -216,7 +224,7 @@ export function listRuns(app: App, f: { projectId?: string; agentId?: string; wo
   if (f.statuses !== undefined && f.statuses.length > 0) (where.push(`status IN (${f.statuses.map(() => "?").join(", ")})`), args.push(...f.statuses));
   // 관측 정기 읽기 = manual + refs.observe + operation read(observe/index.ts). 시험 읽기(probe)·서버 행동은 사람이 누른 일이라 남긴다.
   // 키가 없으면 json_extract 가 NULL 이라 NOT(…) 전체가 NULL 이 되어 배포·되묻기 같은 다른 manual 줄까지 빠진다 — COALESCE 로 거짓에 묶는다(Codex r1).
-  if (f.hideObserveReads === true || f.hideSuccessfulObserveReads === true) where.push(`NOT COALESCE(${f.hideObserveReads === true ? "" : "status = 'succeeded' AND "}kind = 'manual' AND json_valid(refs) AND json_extract(refs, '$.observe') = 1 AND json_extract(refs, '$.operation') = 'read', 0)`);
+  if (f.hideObserveReads === true || f.hideSuccessfulObserveReads === true) where.push(`NOT COALESCE(${f.hideObserveReads === true ? "" : "status = 'succeeded' AND "}${OBSERVE_READ_SQL}, 0)`);
   if (f.refRoot !== undefined) (where.push("(CASE WHEN json_valid(refs) THEN json_extract(refs, '$.root') END) = ?"), args.push(f.refRoot));
   const limit = Math.min(Math.max(f.limit ?? 100, 1), 1000);
   return all<Record<string, unknown>>(app.db, `SELECT * FROM runs ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY started_at DESC LIMIT ?`, ...args, limit).map(toRun);

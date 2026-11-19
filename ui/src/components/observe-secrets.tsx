@@ -58,6 +58,7 @@ function SecretEditor({ sourceId, field, present, ready, reload }: {
         </Tone>
         {!editing && (
           <Button type="button" variant="ghost" size="sm" disabled={!ready}
+            aria-label={`${labels[field]} ${present !== false ? "바꾸기" : "넣기"}`}
             onClick={() => { setError(""); setSaved(false); setEditing(true); }}>
             {present !== false ? "바꾸기" : "넣기"}
           </Button>

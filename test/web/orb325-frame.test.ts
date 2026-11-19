@@ -44,13 +44,15 @@ test("ORB-325 1·10 머리 바로 아래 이유 줄(p)은 단추들 아래 오�
   formActionsAround(ui("pages/heartbeat.tsx"), "<CalendarClock /> 점검 추가");
 });
 
-test("ORB-325 2 홈 요약 칩 부제: 좁은 폭(두 칸 격자)에서는 띄어쓰기에서 접어 칩 테두리 안에 - nowrap 넘침 없음", () => {
+test("ORB-325 2 홈 요약 숫자: 좁은 폭(세 칸 격자)에서도 칸 테두리 안에 - 이름은 짧게, 칸은 글 길이만큼 넓어지지 않는다", () => {
+  // ORB-363: 요약 칩(SummaryPill)이 숫자(Stat) 셋으로 바뀌었다. 뜻은 같다 - 좁은 폭에서 이름·덧붙임이 칸 밖으로 넘치지 않는다.
   const h = ui("pages/home.tsx");
-  const pill = h.slice(h.indexOf("function SummaryPill"), h.indexOf("const FILTERS"));
-  assert.match(pill, /<span className="text-\[11px\] break-keep text-muted-foreground sm:whitespace-nowrap">\{label\}<\/span>/);
-  assert.doesNotMatch(pill, /"text-\[11px\] whitespace-nowrap/, "좁은 폭에서도 nowrap - '막힘·미확인 항목 15 · 알림 55' 가 칩 밖으로");
-  assert.match(pill, /"flex min-w-0 items-center gap-2\.5 rounded-2xl/, "칩(격자 칸)이 글 길이만큼 넓어진다");
-  assert.match(pill, /<span className="flex min-w-0 flex-col leading-tight">/);
+  const stat = h.slice(h.indexOf("function StatFilter"), h.indexOf("/** 모니터링이 만든 이슈"));
+  assert.match(stat, /<div onClickCapture=\{go\} className=\{cn\("min-w-0 rounded-lg sm:w-44"/, "칸(격자 칸)이 글 길이만큼 넓어진다");
+  assert.match(h, /<div className="-mt-3 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="기다리는 일 요약">/);
+  assert.doesNotMatch(h, /label=\{`[^`]*\$\{/, "숫자 이름에 수를 이어 붙인 긴 글('막힘·미확인 항목 15 · 알림 55')이 남았다");
+  // 덧붙임(hint)은 Stat 이 한 줄 말줄임 + title 로 그린다(공용 부품)
+  assert.match(ui("components/common.tsx"), /<span className="min-w-0 truncate text-xs text-subtle-foreground" title=\{typeof hint === "string" \? hint : undefined\}>\{hint\}<\/span>/);
 });
 
 test("ORB-325 3 실행 기록 보류·실패 줄: 이유 문장은 말줄임으로 자르지 않고 접어서 다 보인다(곁의 코드 표지에 밀려 9px 가 되지 않게)", () => {

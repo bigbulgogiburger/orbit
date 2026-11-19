@@ -96,12 +96,25 @@ export function wakeWho(w: { source: string; work: string; trigger: string; targ
   return { source: WAKE_SOURCE[w.source] ?? w.source, work: WAKE_WORK[w.work] ?? w.work };
 }
 
-/** 만들기 창과 상세에서 같이 쓰는 시작 방식의 이름. */
-export const WORK_START_LABELS = { group: "일을 시작하는 방식", pickup: "새 이슈 스스로 가져오기", start: "가져온 이슈 바로 시작" } as const;
+// 시작 방식의 이름은 잎 모듈(labels.ts)에 있다 - 만들기 창(lib/setup.ts)도 같은 것을 쓴다. 여기서는 다시 내보내기만 한다.
+export { WORK_START_LABELS } from "./labels.ts";
 
 /** 서버가 준 저장소와 후보 범위가 모두 있을 때만 변경 화면으로 간다. */
 export function candidateRunHref(run: { projectId?: string | null; refs?: Record<string, unknown> }, projectId = run.projectId): string | null {
   const { repoRoot, commit, base } = run.refs ?? {};
   if (!projectId || typeof repoRoot !== "string" || repoRoot === "" || typeof commit !== "string" || typeof base !== "string") return null;
   return candidateCardHref(`#/projects/${encodeURIComponent(projectId)}/repos/${encodeURIComponent(repoRoot)}`, commit, base);
+}
+
+/**
+ * 이 결정·적용 대기 줄이 이 에이전트를 기다리게 하는가.
+ * - 그 카드를 낸 에이전트(by), 그 후보(위임 결과)를 만든 에이전트(agentId - 서버가 후보 줄에 싣는다).
+ * - 담당(lead)은 사람·Orbit·에이전트가 낸 것이 아닌 그 프로젝트의 결정 - 낸 이가 없거나(저장소 merge 결정) 하트비트·터미널이 낸 것.
+ *   홈 피드(authorFor)가 그런 줄의 '묻는 이'를 담당으로 그리는 것과 같은 규칙이다. 사람·Orbit·다른 에이전트가 낸 카드는 그쪽이 묻는 것이라 담당이 기다리는 일이 아니다.
+ * 실행 목록에는 기대지 않는다 - 최근 N건 창이라, 다른 실행이 쌓이면 같은 자료인데 기분이 뒤집혔다.
+ */
+export function waitsOn(a: { id: string; role: string; projectId: string | null }, i: { by?: string | null; agentId?: string | null; projectId: string | null }): boolean {
+  if (i.by === `agent:${a.id}` || i.agentId === a.id) return true;
+  const asker = !i.by ? null : i.by.startsWith("person:") || i.by.startsWith("agent:") || i.by === "system" ? i.by : null;
+  return a.role === "lead" && a.projectId !== null && i.projectId === a.projectId && asker === null;
 }

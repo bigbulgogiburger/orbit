@@ -4,7 +4,6 @@
 import { deployErrorText } from "./deploy-text.ts";
 import { deployFormHref } from "./deploy-guide.ts";
 import { hideCodes, isCode } from "./run-text.ts";
-export { approveLast as approvalOptions } from "./approvals.ts";
 
 /** 저장된 본문과 지문은 그대로 두고, 긴 해시가 차지할 표시 자리만 나눈다. */
 export function bodyHashParts(text: string): SubjectPart[] {
@@ -162,6 +161,10 @@ export function kindLabel(kind: string, payload: Record<string, unknown> | null 
 }
 
 /** 적용된 카드의 본문은 카드를 낸 때의 상황이다 — 지금 상태로 읽지 않게 한 줄. */
+/** 답을 받은 길(서버 Channel: web·cli·messenger). 표에 없는 값은 null - 화면이 '확인 못 함' + 줄 끝 원값 표지로 보인다(아는 길을 모른다고 하지 않는다). */
+const CHANNEL = new Map([["web", "웹 화면"], ["cli", "터미널"], ["messenger", "메신저(알림 채널)"]]);
+export const channelLabel = (channel: string | null | undefined): string | null => CHANNEL.get(channel ?? "") ?? null;
+
 export const APPLIED_BODY_NOTE = "아래 본문은 카드를 낸 때의 상황이에요 - 적용한 결과는 위에 있어요.";
 
 /**

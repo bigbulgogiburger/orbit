@@ -97,7 +97,8 @@ test("ORB-208-budget 예산 칸 안내 - 값이 있는데 정수 모양이 아�
   for (const bad of ["-1", "1.5", "abc", "1e3", "1234567890"]) assert.equal(setup.budgetLimitInvalid(bad), true, bad);
   for (const ok of ["", "  ", "0", "30", " 7 "]) assert.equal(setup.budgetLimitInvalid(ok), false, JSON.stringify(ok));
   assert.equal(setup.BUDGET_LIMIT_HINT, "0 이상의 정수를 적어 주세요");
-  assert.match(ui("components/first-setup.tsx"), /\{budgetLimitInvalid\(limit\) && <p className="text-xs text-warn">\{BUDGET_LIMIT_HINT\}<\/p>\}/);
+  // ORB-363: 안내는 예산 칸(Field) 바로 아래 오류 줄 — 같은 조건(값이 있는데 정수 모양이 아닐 때만)
+  assert.match(ui("components/first-setup.tsx"), /error=\{budgetLimitInvalid\(limit\) \? BUDGET_LIMIT_HINT : null\}/);
 });
 
 // ── 6 지원 끝난 두뇌 ──

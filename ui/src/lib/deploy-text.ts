@@ -6,6 +6,8 @@ export type DeployStep = { label: string; state: "done" | "current" | "failed" |
 /** 서버가 확인한 단계만 표시한다. 현재 단계를 모르면 앞 단계도 통과로 추정하지 않는다. */
 export function deploymentView(d: Pick<Deployment, "status" | "reason" | "appVerification">): {
   label: string; symbol: string; tone: ToneName; text: string | null; current: number | null; moving: boolean; steps: DeployStep[];
+  /** 문의할 원인이 없는 상태(요청 준비·도는 중 · 빌드 성공에 앱 확인이 됐거나 설정이 없거나 기다리는 중) - 화면은 원인 코드를 붙이지 않는다. */
+  calm: boolean;
 } {
   const app = appVerificationText(d.appVerification, d.status);
   const skipped = app === "앱 검증 미설정" || app === "not_configured";
@@ -28,10 +30,11 @@ export function deploymentView(d: Pick<Deployment, "status" | "reason" | "appVer
     label: d.status === "succeeded" ? verified ? "빌드 성공 · 앱 자료 확인" : skipped ? "빌드 성공 · 앱은 확인 안 함" : appPending ? "빌드 성공 · 앱 확인 대기" : "빌드 성공 · 앱 확인 못 함" : meta?.text ?? "확인 못 함",
     tone: d.status === "succeeded" ? verified ? "ok" : appPending ? "info" : "warn" : meta?.tone ?? "warn",
     text: d.status === "succeeded" ? verified ? "빌드와 앱 자료의 커밋이 같은지 확인했어요."
-      : skipped ? "빌드는 성공했어요. 이 대상은 앱 확인을 설정하지 않아 Orbit 은 앱이 떴는지 확인하지 않았어요."
+      : skipped ? "빌드는 성공했어요. 이 대상은 앱 확인을 설정하지 않아 Orbit 은 앱이 떴는지 확인하지 않았어요. 더 기다릴 것은 없어요."
       : appPending ? "빌드는 성공했어요. 앱 확인 자료를 기다리고 있어요."
       : "빌드는 성공했어요. 앱 자료를 확인하지 못했어요 - Jenkins 빌드 기록의 앱 확인 파일을 확인해 주세요." : null,
     current, moving: d.status === "queued" || d.status === "running" || (d.status === "succeeded" && appPending), steps,
+    calm: d.status === "reserved" || d.status === "queued" || d.status === "running" || (d.status === "succeeded" && (verified || skipped || appPending)),
   };
 }
 // 배포 오류 코드 → 화면 문장. 서버는 코드 문자열을 그대로 두고(기록·판정에 쓴다), 화면이 여기서 번역한다.

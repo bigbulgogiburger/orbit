@@ -18,6 +18,8 @@ const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n"
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 const loose = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
+/** 공용 부품은 이름(글)로 남기되, 칸에 펼치는 fieldAria 만 함수로(ORB-363 — 예산 칸이 Field 가 됐다). */
+const common = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : k === "fieldAria" ? (id: string) => ({ id }) : String(k)) });
 
 /** 훅을 흉내 내는 작은 React — 상태는 렌더 순서로, useEffect 는 첫 렌더에서 한 번만 돈다. */
 function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
@@ -104,6 +106,7 @@ function setupView(o: Opts = {}) {
       },
     },
     "@/lib/store": { useStore: () => ({ person: { role: o.role ?? "owner" } }), sessionStore: {}, bumpChange() {}, openCreate: (...a: unknown[]) => created.push(a) },
+    "@/components/common": common,
   });
   const render = () => { mod.rewind(); const t = mod.exports.FirstSetup({}) as Node; mod.done(); return t; };
   const operating = () => { mod.rewind(); return mod.exports.OperatingSetup({}) as Node; };
@@ -156,10 +159,13 @@ test("ORB-196-ui-budget: 그리기만으로는 요청 0건 - 칸에 30 이 채�
   const v = setupView();
   const t = v.render();
   assert.equal(v.posts.length, 0, "그리기만 했는데 변경 요청이 나갔다");
-  const input = nodes(t).find((n) => n.type === "Input" && n.props["aria-label"] === "하루 모델 실행 한도");
+  // 이름은 위 칸 이름(Field label) 하나 - 칸에 다른 글의 aria-label 을 또 주지 않는다(리뷰 3차 뒤 델타: 보이는 이름과 낭독 이름이 갈렸다)
+  const input = nodes(t).find((n) => n.type === "Input" && n.props.id === "setup-budget-limit");
   assert.ok(input, "예산 한도 칸이 없다");
   assert.equal(input.props.value, "30");
-  assert.match(text(t), /하루\(UTC 기준\) 모델 실행/);
+  assert.equal(input.props["aria-label"], undefined, "보이는 칸 이름과 다른 aria-label 이 또 붙었다");
+  // 칸 이름은 칸 위 Field 이름(ORB-363 H4) — 글로 남는지만 본다
+  assert.ok(nodes(t).some((n) => n.type === "Field" && /하루\(UTC 기준\) 모델 실행/.test(String(n.props.label))), "예산 칸 이름이 없다");
   const [decide] = byText(t, "ActionButton", /^정하기$/);
   assert.ok(decide);
   assert.equal(decide.props.disabled, false);
@@ -234,7 +240,7 @@ test("ORB-196-ui-steps: 저장소 붙이기는 홈에 머물고(stay), 에이전
   const [agentOn] = byText(t2, "Button", /에이전트 만들기/);
   assert.equal(agentOn!.props.disabled, false, "연결 확인 전이어도 고를 모델이 있으면 막다른 길이 아니다");
   agentOn!.props.onClick();
-  assert.deepEqual(plain(v.created), [["agent", { projectId: "p-repo" }]], "에이전트는 stay 없이 - 만든 뒤 에이전트 화면으로");
+  assert.deepEqual(plain(v.created), [["agent", { projectId: "p-repo", stay: "1" }]], "에이전트도 홈에 머문다(stay) - 만든 뒤 홈에 '첫 세팅이 끝났어요'와 다음 할 일(ORB-363 J1)");
   assert.equal(byText(t2, "Button", /저장소 붙이기/).length, 0, "저장소가 있으면 붙이기 버튼이 없다");
 });
 
@@ -251,7 +257,8 @@ test("ORB-196-ui-owner: owner 가 아니면 진행 상태와 이유만 - 바꾸�
 
 test("ORB-196-ui-home: 홈은 showFirstSetup 일 때만 첫 세팅을 그린다(서버 상태·플래그 없음)", () => {
   const s = ui("pages/home.tsx");
-  assert.match(s, /\{showFirstSetup\(dir\) && <FirstSetup \/>\}/);
+  assert.match(s, /const first = showFirstSetup\(dir\);/);
+  assert.match(s, /\{first && <FirstSetup \/>\}/);
   assert.equal(setup.showFirstSetup({ ready: true, agents: [{ id: "a" }] }), false);
   const fs = ui("components/first-setup.tsx");
   assert.ok(!/localStorage|sessionStorage/.test(fs), "끝냈다 표시를 브라우저에 저장하지 않는다");

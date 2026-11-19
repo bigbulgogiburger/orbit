@@ -19,6 +19,8 @@ import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 
 /** 고른 장소가 지금과 같아 꺼진 「바꾸기」의 이유(ORB-316 J-31 — 예전엔 마우스를 올려야 보였다). */
 export const EXEC_SAME_WHY = "지금 장소와 같아요 - 다른 장소를 고르면 바꿀 수 있어요";
+/** 자동 실행이 열리는 조건(ORB-330 ①②) - 머리 설명을 한 줄로 줄이면서 접힌 안내로 옮겼다. 사실은 그대로 둔다. */
+export const EXEC_AUTO_NOTE = "docker 에 둔 프로젝트는 사람 없는 자동 검사가 열려요. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요(무인 로컬 실행 허용 카드가 있으면 이 PC 에서도 열려요). 격리는 종류로 정하고, 사람이 고르는 칸이 아니에요.";
 
 type Kind = "local" | "docker" | "ssh";
 type Location = {
@@ -37,7 +39,7 @@ type ToolDoctor = { tool: "docker" | "ssh"; ok: boolean; version: string | null;
 type ProjectRow = { id: string; name: string; execLocation: string; kind: Kind | null; isolated: boolean; known: boolean };
 type Overview = { locations: Location[]; doctor: { docker: ToolDoctor | null; ssh: ToolDoctor | null }; projects: ProjectRow[] };
 type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[]; suggestContext?: string | null; detail?: string | null; at?: string };
-const KIND_TEXT: Record<Kind, string> = { local: "이 PC", docker: "컨테이너", ssh: "원격" };
+const KIND_TEXT: Record<Kind, string> = { local: "이 PC", docker: "컨테이너(docker)", ssh: "원격(ssh)" };
 const KIND_ICON: Record<Kind, typeof Laptop> = { local: Laptop, docker: Container, ssh: Server };
 
 const bridged = (l: Location | undefined): boolean => l?.kind === "docker" && l.config.brainNetwork === "bridge";
@@ -126,11 +128,11 @@ const locationVerdict = (kind: Kind, ok: boolean): string =>
 
 function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null }) {
   return (
-    <li className="flex flex-col gap-1.5 rounded-lg bg-muted/50 px-3.5 py-3">
+    <li className="flex min-w-0 flex-col gap-1.5 px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <b className="text-sm">{tool} 프로그램</b>
         {/* 프로그램이 이 PC 에 있는지만 — 원격·엔진에 닿는지는 아래 장소 검진(ORB-249 감사 J-32: 'ssh ✓ 사용 가능'과 원격 실패가 함께 보여 헷갈렸다) */}
-        {d === null ? <Tone tone="muted">- 아직 헬스 체크 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} text={toolVerdict(d)} />}
+        {d === null ? <Tone tone="muted"><span aria-hidden="true">○</span> 아직 헬스 체크 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} text={toolVerdict(d)} />}
         {d && <When iso={d.at} className="ml-auto text-xs" />}
       </div>
       {d?.version && <p className="truncate font-mono text-xs text-muted-foreground" title={d.version}>{d.version}</p>}
@@ -150,15 +152,20 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
     <div className="min-w-0">
       <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<I className="size-4" />} title={<>{l.name}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={l.name} meta={`${KIND_TEXT[l.kind]} · 쓰는 프로젝트 ${l.usedBy.length}개`}
         onClick={() => setExpanded((v) => !v)}
-        badges={<><Isolation kind={l.kind} isolated={l.isolated} />{doc ? <StateBadge k={doc.ok ? "pass" : "fail"} text={locationVerdict(l.kind, doc.ok)} /> : <Tone tone="muted">- 확인 전</Tone>}{bridged(l) && <BridgeBadge />}</>}
+        badges={<><Isolation kind={l.kind} isolated={l.isolated} />{doc ? <StateBadge k={doc.ok ? "pass" : "fail"} text={locationVerdict(l.kind, doc.ok)} /> : <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone>}{bridged(l) && <BridgeBadge />}</>}
         action={owner && !l.builtin ? <ActionButton size="sm" variant="outline" onAct={() => post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {})} after={setDoc}><Stethoscope /> 헬스 체크</ActionButton> : undefined} />
+      {/* 헬스 체크 실패의 이유와 고치는 길은 펼치지 않아도 줄 바로 아래에(저장된 실패도 같다) */}
+      {doc && !doc.ok && (doc.reason || (owner && doc.suggestContext)) && (
+        <div className="space-y-2 px-3 pb-2 text-sm">
+          {doc.reason && <p role="status" className="break-words text-bad">{doc.reason}</p>}
+          {doc && !doc.ok && owner && doc.suggestContext && <SuggestContext l={l} context={doc.suggestContext} onDone={setDoc} />}
+        </div>
+      )}
       <div hidden={!expanded} className="space-y-3 border-t border-border p-3 text-sm">
         <p className="break-words">{summary(l)}</p>
         <IdChip id={l.id} />
         {doc?.at && <When iso={doc.at} />}
-        {doc && !doc.ok && doc.reason && <p className="break-words text-bad">{doc.reason}</p>}
         {doc && !doc.ok && <DoctorDetail text={doc.detail} />}
-        {doc && !doc.ok && owner && doc.suggestContext && <SuggestContext l={l} context={doc.suggestContext} onDone={setDoc} />}
         {doc && (doc.warnings ?? []).map((w) => <p key={w} className="break-words text-warn">주의: {w}</p>)}
         {owner && !l.builtin && <ActionButton size="sm" variant="ghost" className="text-bad" onAct={() => del(`/api/exec-locations/${enc(l.id)}`)} confirmTitle={delAsk.title} confirm={delAsk.body} confirmLabel={delAsk.label} blocked={delAsk.blocked} danger ok="지웠어요" after={onChange}><Trash2 /> 지우기</ActionButton>}
       </div>
@@ -175,7 +182,7 @@ function ProjectLocation({ p, locations, manageWhy, quiet, onChange }: { p: Proj
     target === undefined
       ? ""
       : target.isolated
-        ? `검사가 컨테이너(네트워크 없음) 안에서 돌고, 사람 없는 자동 검사(하트비트)가 열려요. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요.${bridged(target) ? " 이 장소를 고른 모델은 네트워크에 나가요." : ""}`
+        ? `검사가 컨테이너(네트워크 없음) 안에서 돌고, 사람 없는 자동 검사(하트비트)가 열려요. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요.${bridged(target) ? " 이 장소를 고른 모델은 네트워크에 나가요(bridge)." : ""}`
         : target.kind === "ssh"
           ? "검사는 이 PC 에서 돌아요(격리 아님 - 자동 실행은 열리지 않아요). 모델의 실행 환경을 이 장소로 고르면 그 모델은 원격에서 돌아요."
           : "이 PC 에서 돌아요 - 격리가 아니라 자동 실행은 열리지 않아요(무인 로컬 실행 카드가 없으면).";
@@ -185,7 +192,7 @@ function ProjectLocation({ p, locations, manageWhy, quiet, onChange }: { p: Proj
       badges={<>{p.known ? <Isolation kind={p.kind} isolated={p.isolated} /> : <Tone tone="bad">? 모르는 장소 · 격리 아님</Tone>}{bridged(current) && <BridgeBadge />}</>}
       action={
       <FormActions className="min-w-0 max-w-full gap-1.5">
-        <Field label="바꿀 장소" htmlFor={`project-location-${p.id}`}><NativeSelect {...fieldAria(`project-location-${p.id}`)} size="sm" value={pick} disabled={manageWhy !== null} onChange={(e) => setPick(e.target.value)} aria-label={`실행 환경 - ${p.name}`} className="min-w-0 max-w-full">
+        <Field label="바꿀 장소" htmlFor={`project-location-${p.id}`} className="[&>label]:sr-only"><NativeSelect {...fieldAria(`project-location-${p.id}`)} size="sm" value={pick} disabled={manageWhy !== null} onChange={(e) => setPick(e.target.value)} aria-label={`실행 환경 - ${p.name}`} className="min-w-0 max-w-full">
           {!p.known && <NativeSelectOption value={p.execLocation}>{p.execLocation} (모름)</NativeSelectOption>}
           {locations.map((l) => (
             <NativeSelectOption key={l.id} value={l.name}>
@@ -227,8 +234,8 @@ function AddLocation({ onDone }: { onDone: () => void }) {
   return (
     <Tabs defaultValue="docker" className="gap-4">
       <TabsList className={WRAP_TABS}>
-        <TabsTrigger value="docker">컨테이너 · 격리</TabsTrigger>
-        <TabsTrigger value="ssh">원격 · 격리 아님</TabsTrigger>
+        <TabsTrigger value="docker">docker · 격리</TabsTrigger>
+        <TabsTrigger value="ssh">ssh · 원격 모델</TabsTrigger>
       </TabsList>
       <TabsContent value="docker" className="space-y-3">
         <SpecForm
@@ -242,11 +249,11 @@ function AddLocation({ onDone }: { onDone: () => void }) {
               type: "select",
               options: [
                 ["none", "없음(기본)"],
-                ["bridge", "허용 - 모델이 바깥에 나감"],
+                ["bridge", "bridge - 모델이 바깥에 나감"],
               ],
-              hint: "검사는 늘 네트워크 없음",
+              hint: "검사는 늘 네트워크 없음. claude·codex 같은 클라우드 모델은 bridge 여야 모델 API 에 닿아요.",
             },
-            { name: "context", label: "컨테이너 엔진", placeholder: "비우면 이 PC 기본 엔진", mono: true, hint: "Colima·Docker Desktop 등 다른 이 PC 엔진" },
+            { name: "context", label: "docker context", placeholder: "비우면 default(이 PC)", mono: true, hint: "Colima·Docker Desktop 등 다른 이 PC 엔진" },
           ]}
           onSubmit={async (v) => create({ kind: "docker", name: v.name, config: { image: v.image, brainNetwork: v.brainNetwork, context: v.context } }, String(v.name))}
         />
@@ -298,20 +305,22 @@ export function ExecPage() {
           ) : undefined
         }
       />
-      <ListGroup title="장소" count={locations.length} aria-label="실행 장소">
+      <ListGroup title="장소" count={locations.length} aria-label="실행 환경의 장소">
         {locations.map((l) => <LocationRow key={l.id + JSON.stringify(l.config)} l={l} owner={owner} onChange={refresh} />)}
       </ListGroup>
       <Section title="도구 헬스 체크" description="프로그램 설치 여부와 장소 연결 결과는 서로 달라요.">
-        <ul className="space-y-2"><ToolCard tool="docker" d={doctor.docker} /><ToolCard tool="ssh" d={doctor.ssh} /></ul>
+        {/* 위 '장소' 목록과 같은 모양(테두리 상자 하나 + 선으로 나눈 줄) - 회색 상자 두 개에 상태색 글을 올리지 않는다 */}
+        <ul className="surface divide-y divide-border overflow-hidden"><ToolCard tool="docker" d={doctor.docker} /><ToolCard tool="ssh" d={doctor.ssh} /></ul>
       </Section>
       <Section title="프로젝트별 실행 환경">
         <Why why={sharedWhy} />
+        <details className="mb-3 text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">자동 실행이 열리는 조건</summary><Why why={EXEC_AUTO_NOTE} /></details>
         {projects.length > 0 && <p className="mb-3 text-xs text-muted-foreground">{locations.length < 2 ? "고를 다른 실행 환경이 없어요 - 먼저 실행 환경을 만들어 주세요" : EXEC_SAME_WHY}</p>}
         {projects.length === 0 ? <EmptyState title="프로젝트가 아직 없어요" hint="저장소를 붙이면 실행 환경을 고를 수 있어요." action={<NeedButtons actions={NEED_PROJECT.actions} />} /> :
           <ListGroup aria-label="프로젝트별 실행 환경">{projects.map((p, i) => <ProjectLocation key={`${p.id}:${p.execLocation}`} p={p} locations={locations} manageWhy={manageWhys[i]!} quiet={sharedWhy !== null} onChange={refresh} />)}</ListGroup>}
       </Section>
       {owner && adding && <Section variant="boxed" title="새 장소" id="new-location"><AddLocation onDone={() => { setAdding(false); refresh(); }} /></Section>}
-      {!owner && <Why why="실행 환경은 이 PC 전체 설정이라 전체 관리자만 만들고 지워요." />}
+      {!owner && <Why why="실행 환경은 이 PC 전체 설정이라 전체 owner 만 만들고 지워요." />}
     </div>
   );
 }

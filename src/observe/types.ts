@@ -38,6 +38,8 @@ export type Source = {
   metricState?: MetricState;
   /** 마지막 읽기 실패의 구조화된 CLI 문제(ORB-144) — 옛 행은 없음(= null). connection 밖이라 카드·틀 해시와 무관. */
   problemCode?: import("./cli-guide.ts").CliProblemCode | null;
+  /** 마지막 못 읽음의 다음 길(ORB-367) — 던진 곳이 아는 사실로만 정한다. 옛 행·모르는 실패는 없음(= null). */
+  problemNext?: ProblemNext | null;
   /**
    * CLI 안내의 근거(ORB-144) — CLI 가 실제로 돈 실행만 남긴다(실행 전에 멈춘 실패·원인 모를 실패는 바꾸지 않음).
    * lastAuth = 인증 결과가 드러난 마지막 실행(원천 공통 — 버전이 달라도 같은 로그인·금고 키를 쓴다).
@@ -46,6 +48,15 @@ export type Source = {
   lastAuth?: import("./cli-guide.ts").CliRun | null;
   programRuns?: Record<string, import("./cli-guide.ts").CliRun>;
 };
+/**
+ * 못 읽음의 다음 길(ORB-367). retry = 다시 하면 풀릴 수 있음(시간 상한·임시 폴더·끝을 확인 못 함) ·
+ * connection = 연결 또는 인증에서 끊김(ssh 종료 255 — 어느 쪽인지 서버도 모른다) · host = 서버 지문 확인 필요 ·
+ * secrets = 시크릿 저장소의 인증 · settings = 연결 설정(경로·sudo·서비스 이름·키 파일 권한) 고치기.
+ */
+export const PROBLEM_NEXT = ["retry", "connection", "host", "secrets", "settings"] as const;
+export type ProblemNext = (typeof PROBLEM_NEXT)[number];
+/** 읽기 한 번의 결과 수(ORB-367) — 서로 다른 이슈 수. 같은 회차에 만들고 더한 이슈는 created 에만. more = 아직 남은 범위가 있음(밀린 로그·다음 쪽). */
+export type ReadResult = { created: number; updated: number; more: boolean };
 export type MetricName = "cpu" | "memory" | "disk";
 export type MetricConfig = { enabled: boolean; cpuPercent: number; memoryPercent: number; diskPercent: number; durationMinutes: number };
 export type MetricSample = Record<MetricName, number>;

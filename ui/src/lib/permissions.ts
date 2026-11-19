@@ -80,10 +80,10 @@ export function canCreate(what: CreateWhat, person: PermPerson | null | undefine
 
 /** 승인 카드에 답할 수 있는 사람(서버 canAnswerApproval·mayManage 와 같은 뜻) — 카드에 늘 보인다. 종류를 모르면 결정 권한으로 읽는다. */
 // 역할 이름은 한국어 뜻을 앞에, 원래 역할(owner·approver)은 괄호로 — 설정 화면 역할표(labels PERSON_ROLE·MEMBER_ROLE)와 같은 말(ORB-296 S16)
-const WHOLE_OWNER = "전체 관리자";
-const DECIDERS = "결정할 수 있는 사람";
+const WHOLE_OWNER = "전체 관리자(owner)";
+const DECIDERS = "결정할 수 있는 사람(owner·approver)";
 export function answererText(answerBy: "approve" | "manage" | undefined, projectId: string | null): string {
-  if (answerBy === "manage") return projectId === null ? WHOLE_OWNER : `이 프로젝트 관리자와 ${WHOLE_OWNER}`;
+  if (answerBy === "manage") return projectId === null ? WHOLE_OWNER : `이 프로젝트 관리자(프로젝트 owner)·${WHOLE_OWNER}`;
   return projectId === null ? DECIDERS : `이 프로젝트에서 ${DECIDERS}·${WHOLE_OWNER}`;
 }
 

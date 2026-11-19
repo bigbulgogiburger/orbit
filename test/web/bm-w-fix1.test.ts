@@ -1,0 +1,363 @@
+// 리뷰 고침 fix1-FC - 이슈·프로젝트·에이전트 화면(W-1~W-9, TEXT-3).
+// W-1 은 진짜 공용 ListGroup·ListRow(common.tsx 의 ORB-362 구간)와 진짜 React 로 이슈 목록을 그린다 - 모의 ListGroup 이 접힌 묶음이 사라지는 것을 가렸다.
+// 나머지는 React 없이 화면 함수를 vm 에서 불러 나온 모양(type·props·children)을 본다.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { runInNewContext } from "node:vm";
+import test from "node:test";
+import { transformSync } from "esbuild";
+import * as labels from "../../ui/src/lib/labels.ts";
+import * as goalWork from "../../ui/src/lib/goal-work.ts";
+import * as emptyLib from "../../ui/src/lib/empty.ts";
+import * as workTitle from "../../ui/src/lib/work-title.ts";
+
+const req = createRequire(new URL("../../ui/package.json", import.meta.url));
+const React = req("react");
+const { renderToStaticMarkup } = req("react-dom/server");
+const h = React.createElement;
+const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
+
+/** common.tsx 의 ORB-362 구간(ListGroup·ListRow·StatusStrip …)을 그대로 - 바깥 부품만 대역(bm-frame-parts 와 같은 방식). */
+function realParts(): Record<string, any> {
+  const source = ui("components/common.tsx");
+  const start = source.indexOf("// ── 목록 줄·지금 상태 줄·칸·숫자 (ORB-362)");
+  assert.ok(start > 0, "공용 부품 구간 표시가 없다");
+  const { code } = transformSync(
+    `
+import { Children, isValidElement } from 'react';
+const cn = (...a) => a.flat(9).filter((x) => typeof x === 'string' && x !== '').join(' ');
+const Tone = ({ tone, children, className }) => <span data-tone={tone} className={className}>{children}</span>;
+const CodeHint = ({ code }) => (code ? <span data-code="">{code}</span> : null);
+const Shimmer = ({ className }) => <div data-shimmer="" className={className} />;
+const useDir = () => ({ attention: undefined });
+${source.slice(start)}
+`,
+    { loader: "tsx", format: "cjs", jsx: "automatic" },
+  );
+  const mod = { exports: {} as Record<string, any> };
+  const sandbox: Record<string, unknown> = { module: mod, exports: mod.exports, require: (name: string) => req(name) };
+  sandbox.globalThis = sandbox;
+  runInNewContext(code, sandbox);
+  return mod.exports;
+}
+
+/** 이름만 있는 대역 부품 - 자식만 그린다. */
+const stub = (name: string) => {
+  const C = (p: { children?: unknown }) => h(`x-${name.toLowerCase()}`, null, p.children as never);
+  return C;
+};
+const stubs = (base: Record<string, unknown> = {}) => new Proxy(base, { get: (t, k) => (k === "__esModule" ? false : Reflect.get(t, k) ?? stub(String(k))) });
+
+const ITEMS = [
+  { id: "w-todo", title: "할 일 하나", status: "todo" },
+  { id: "w-done", title: "끝난 일", status: "done" },
+  { id: "w-done2", title: "끝난 일 둘", status: "done" },
+  { id: "w-cxl", title: "취소한 일", status: "cancelled" },
+].map((w) => ({ ...w, projectId: "p1", priority: "P3", kind: "task", source: "local", externalRef: null, labels: [], assigneeAgentId: null, updatedAt: "2026-11-15T00:00:00Z", goalId: null }));
+
+/** 이슈 목록(WorkPage)을 진짜 React·진짜 ListGroup 으로 그린 HTML. */
+function workListHtml(props: Record<string, unknown>): string {
+  const parts = realParts();
+  const common = stubs({
+    ListGroup: parts.ListGroup,
+    ListRow: parts.ListRow,
+    StateBadge: (p: { k: string; text?: string }) => h("span", null, p.text ?? labels.WORK[p.k]?.text ?? p.k),
+  });
+  const mod = { exports: {} as Record<string, any> };
+  const { code } = transformSync(ui("pages/work.tsx"), { loader: "tsx", format: "cjs", jsx: "automatic" });
+  runInNewContext(code, {
+    module: mod,
+    exports: mod.exports,
+    require(name: string) {
+      if (name === "react" || name === "react/jsx-runtime") return req(name);
+      if (name === "@/components/common") return common;
+      if (name === "@/components/ui/button") return { Button: (p: Record<string, any>) => h("button", { type: "button", "aria-expanded": p["aria-expanded"], "aria-label": p["aria-label"] }, p.children) };
+      if (name === "@/lib/labels") return labels;
+      if (name === "@/lib/goal-work") return goalWork;
+      if (name === "@/lib/empty") return emptyLib;
+      if (name === "@/lib/work-title") return workTitle;
+      if (name === "@/lib/api") return { enc: encodeURIComponent, api() {}, post() {} };
+      if (name === "cn") return { cn: (...a: unknown[]) => a.filter((x) => typeof x === "string").join(" ") };
+      if (name === "@/components/create-dialogs") return { flatGoals: () => [] };
+      if (name === "@/hooks/use-api") {
+        return {
+          useNow: () => 0,
+          useApi: (p: string) => ({ data: p.startsWith("/api/work") ? { items: ITEMS.filter((w) => !props.status || w.status === props.status) } : { roots: [] }, error: null, reload() {} }),
+        };
+      }
+      if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [{ id: "p1", name: "프로젝트" }], projectOf: () => ({ name: "프로젝트" }), agentOf: () => undefined }) };
+      return stubs();
+    },
+  });
+  return renderToStaticMarkup(h(mod.exports.WorkPage, { projectId: "", ...props }));
+}
+
+test("W-1 이슈 목록의 접힌 완료·취소 묶음은 머리·개수·펼치기 단추가 남고 줄만 숨는다(진짜 ListGroup)", () => {
+  const html = workListHtml({});
+  // 펼친 묶음(할 일)의 줄은 보인다
+  assert.match(html, /href="#\/work\/w-todo"/);
+  // 접힌 묶음 - 줄은 없고 머리와 펼치기 단추(aria-expanded=false)는 남는다
+  assert.doesNotMatch(html, /#\/work\/w-done|#\/work\/w-cxl/, "접힌 묶음의 줄이 보인다");
+  assert.match(html, /<button[^>]*aria-expanded="false"[^>]*aria-label="완료 펼치기"/, "접힌 완료 묶음의 펼치기 단추가 사라졌다");
+  assert.match(html, /<button[^>]*aria-expanded="false"[^>]*aria-label="취소 펼치기"/, "접힌 취소 묶음의 펼치기 단추가 사라졌다");
+  assert.match(html, /<span>완료<\/span><\/span><span class="tnum[^"]*">2<\/span>/, "접힌 완료 묶음의 머리·개수가 없다");
+  assert.match(html, /<span>취소<\/span><\/span><span class="tnum[^"]*">1<\/span>/, "접힌 취소 묶음의 머리·개수가 없다");
+  // 펼친 묶음의 단추는 접기다
+  assert.match(html, /<button[^>]*aria-expanded="true"[^>]*aria-label="할 일 접기"/);
+});
+
+test("W-1 상태로 거르면 그 묶음은 접지 않고 줄을 보인다(진짜 ListGroup)", () => {
+  const html = workListHtml({ status: "cancelled" });
+  assert.match(html, /href="#\/work\/w-cxl"/);
+  assert.match(html, /<button[^>]*aria-expanded="true"[^>]*aria-label="취소 접기"/);
+});
+
+// ── React 없이 화면 함수를 그리는 하네스(bm-w-hierarchy 와 같은 방식) ──
+import * as format from "../../ui/src/lib/format.ts";
+import * as plain from "../../ui/src/lib/plain.ts";
+import * as decision from "../../ui/src/lib/decision.ts";
+import * as pickup from "../../ui/src/lib/pickup.ts";
+import * as setup from "../../ui/src/lib/setup.ts";
+import * as brains from "../../ui/src/lib/brains.ts";
+import * as confirm from "../../ui/src/lib/confirm.ts";
+import * as clarify from "../../ui/src/lib/clarify.ts";
+import { fieldParts } from "../helpers/field-parts.ts";
+
+type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
+const jsx = (type: unknown, props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children });
+const names = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
+const nodes = (n: unknown): Node[] => (Array.isArray(n) ? n.flatMap(nodes) : n && typeof n === "object" && "children" in n ? [n as Node, ...nodes((n as Node).children)] : []);
+const text = (n: unknown): string => (Array.isArray(n) ? n.map(text).join("") : n && typeof n === "object" && "children" in n ? text((n as Node).children) : typeof n === "string" || typeof n === "number" ? String(n) : "");
+const fnNamed = (all: Node[], name: string): Node[] => all.filter((n) => typeof n.type === "function" && (n.type as { name: string }).name === name);
+/** 지역 함수 부품까지 펼친다(조직도 갈래처럼 화면 파일 안 부품의 모양을 볼 때). */
+const expand = (n: unknown): unknown => {
+  if (Array.isArray(n)) return n.map(expand);
+  if (!n || typeof n !== "object" || !("children" in n)) return n;
+  const v = n as Node;
+  if (typeof v.type === "function") return expand((v.type as (p: unknown) => unknown)({ ...v.props, children: v.children }));
+  return { ...v, children: v.children.map(expand) };
+};
+function screen(file: string, extra: Record<string, unknown> = {}) {
+  const slots: any[] = [];
+  const effects: (() => void)[] = [];
+  let cursor = 0;
+  const mod = { exports: {} as Record<string, any> };
+  runInNewContext(transformSync(ui(file), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module: mod, exports: mod.exports, jsx, Fragment: "Fragment", location: { hash: String(extra.hash ?? "") },
+    require(n: string) {
+      if (n in extra) return extra[n];
+      if (n === "react") return { useState: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof v === "function" ? v() : v; return [slots[i], (next: unknown) => { slots[i] = typeof next === "function" ? next(slots[i]) : next; }]; }, useEffect: (f: () => void) => { effects.push(f); }, useRef: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = { current: v }; return slots[i]; }, useId: () => "field" };
+      if (n === "@/components/common") return fieldParts;
+      if (n === "@/lib/clarify") return clarify;
+      if (n === "@/lib/labels") return labels;
+      if (n === "@/lib/format") return format;
+      if (n === "@/lib/plain") return plain;
+      if (n === "@/lib/decision") return decision;
+      if (n === "@/lib/pickup") return pickup;
+      if (n === "@/lib/work-title") return workTitle;
+      if (n === "@/lib/setup") return setup;
+      if (n === "@/lib/brains") return brains;
+      if (n === "@/lib/confirm") return confirm;
+      if (n === "@/lib/store") return { bumpChange() {}, openCreate() {}, toast() {}, useStore: () => null, chatReturnStore: {}, clearChatReturn() {} };
+      if (n === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}), api: async () => ({}) };
+      if (n === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null, estop: {} }) };
+      if (n === "@/hooks/use-directory") return { MOOD_TEXT: { idle: "쉬는 중" }, useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, moodOf: () => "idle", work: [], agents: [], ready: true }) };
+      if (n === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
+      return names;
+    },
+  });
+  return (name: string, props: Record<string, unknown>) => {
+    cursor = 0;
+    const tree = mod.exports[name](props) as Node;
+    for (const f of effects.splice(0)) f();
+    return tree;
+  };
+}
+
+const work = { id: "w", title: "일", projectId: "p", projectName: "프로젝트", status: "blocked", priority: "P1", version: 2, kind: "task", source: "local", createdBy: "system", assigneeAgentId: "agent", body: "본문", goalId: null };
+const run = (fields: Record<string, unknown>) => ({ id: "run", status: "failed", outcome: null, refs: {}, startedAt: "", error: null, ...fields });
+function workPage(w: Record<string, unknown>, runs: unknown[]) {
+  return screen("pages/work.tsx", {
+    "@/hooks/use-api": { useNow: () => 0, useApi: (path: string) => ({ data: path.endsWith("/runs") ? { runs, startCards: [], queue: [] } : path.startsWith("/api/clarify") ? { sessions: [] } : { ...work, ...w }, error: null, reload() {} }) },
+  });
+}
+const stripOf = (tree: unknown): Node => nodes(tree).find((n) => n.type === "StatusStrip")!;
+
+test("W-3 막힘의 이유는 최근 실행이 보류·실패일 때만 그 실행에서 - 후보를 만든 실행이면 원인을 지어내지 않는다", () => {
+  const candidate = run({ status: "succeeded", outcome: "candidate" });
+  const strip = stripOf(workPage({ status: "blocked" }, [candidate])("WorkItemPage", { id: "w" }));
+  assert.match(text(strip), /막혔어요 - 이유를 확인하지 못했어요/);
+  assert.doesNotMatch(text(strip), /후보 준비됨|결정 카드에서 정해요/);
+  assert.equal(strip.props.code, null);
+  // 실제로 보류된 실행이면 그 이유·코드를 쓴다
+  const held = stripOf(workPage({ status: "blocked" }, [run({ status: "held", outcome: "admission:no_isolated_executor" })])("WorkItemPage", { id: "w" }));
+  assert.match(text(held), /막혔어요 - 사전 검사에서 막혔어요/);
+  assert.equal(held.props.code, "no_isolated_executor");
+});
+
+test("W-3 할 일인데 지난 위임이 보류됐으면 그 사실과 이유를, 위임이 없으면 아직 시작 전이라고 말한다", () => {
+  const held = stripOf(workPage({ status: "todo" }, [run({ status: "held", outcome: "admission:BUDGET_UNSET" })])("WorkItemPage", { id: "w" }));
+  assert.match(text(held), /지난 위임이 보류됐어요 - 예산이 정해지지 않아 막혔어요/);
+  assert.equal(held.props.code, "BUDGET_UNSET");
+  const fresh = stripOf(workPage({ status: "todo" }, [])("WorkItemPage", { id: "w" }));
+  assert.match(text(fresh), /아직 아무도 시작하지 않았어요/);
+  assert.equal(fresh.props.code, null);
+  // 할 일 + 최근 실행이 후보(성공)면 보류라고 말하지 않는다
+  const done = stripOf(workPage({ status: "todo" }, [run({ status: "succeeded", outcome: "candidate" })])("WorkItemPage", { id: "w" }));
+  assert.doesNotMatch(text(done), /보류|실패/);
+});
+
+test("W-3 검토 중인데 후보 범위를 모르면 검토 중 문장과 위임 기록 길 - '할 일로 옮기지 않았어요'로 떨어지지 않는다", () => {
+  const strip = stripOf(workPage({ status: "in_review" }, [run({ status: "succeeded", outcome: "candidate" })])("WorkItemPage", { id: "w" }));
+  assert.match(text(strip), /검토 중이에요/);
+  assert.doesNotMatch(text(strip), /할 일로 옮기지 않았어요/);
+  assert.equal(text(strip.props.action), "위임 기록 보기");
+  // 백로그는 그대로
+  assert.match(text(stripOf(workPage({ status: "backlog" }, [])("WorkItemPage", { id: "w" }))), /아직 할 일로 옮기지 않았어요/);
+});
+
+test("W-4 상태 줄의 작은 위임 단추로 맡겨 보류되면 곁칸 위임 칸이 같은 보류 이유로 '지금 정하기' 안내를 그린다", () => {
+  const render = workPage({ status: "todo" }, []);
+  const first = nodes(render("WorkItemPage", { id: "w" }));
+  const small = stripOf(first).props.action as Node;
+  assert.equal(small.props.compact, true);
+  // 작은 단추의 위임 결과(보류)를 화면이 받는다
+  const action = nodes((small.type as (p: unknown) => unknown)(small.props)).find((n) => n.type === "ActionButton")!;
+  action.props.after({ status: "held", hold: "BUDGET_UNSET: 예산이 없어요" });
+  const again = nodes(render("WorkItemPage", { id: "w" }));
+  const boxes = [stripOf(again).props.action as Node, ...fnNamed(again, "DelegateBox")]; // 작은 단추는 상태 줄 action 속성 안
+  assert.equal(boxes.length, 2);
+  for (const b of boxes) assert.equal(b.props.lastHold, "BUDGET_UNSET: 예산이 없어요");
+  const side = boxes.find((b) => b.props.compact !== true)!;
+  const inside = nodes((side.type as (p: unknown) => unknown)(side.props));
+  assert.equal(fnNamed(inside, "BudgetUnsetNote").length, 1, "곁칸에 예산 보류 안내가 없다");
+  // 다른 이슈로 옮기면 남기지 않는다
+  const other = screen("pages/work.tsx", { "@/hooks/use-api": { useNow: () => 0, useApi: (p: string) => ({ data: p.endsWith("/runs") ? { runs: [], startCards: [], queue: [] } : { ...work, status: "todo", id: "w2" }, error: null, reload() {} }) } });
+  assert.equal(fnNamed(nodes(other("WorkItemPage", { id: "w2" })), "DelegateBox")[0]!.props.lastHold, null);
+});
+
+test("W-5 진행 중인 정리 대화가 있으면(ExistingWorkChat onActive) Grilling 접힘이 열리고, 사람이 접으면 그 값을 따른다", () => {
+  const render = workPage({ status: "todo" }, []);
+  const fold = (tree: unknown) => nodes(tree).find((n) => n.type === "details" && nodes(n).some((c) => c.type === "ExistingWorkChat"))!;
+  const first = fold(render("WorkItemPage", { id: "w" }));
+  assert.equal(first.props.open, false);
+  nodes(first).find((c) => c.type === "ExistingWorkChat")!.props.onActive();
+  const opened = fold(render("WorkItemPage", { id: "w" }));
+  assert.equal(opened.props.open, true);
+  opened.props.onToggle({ currentTarget: { open: false } });
+  const closed = fold(render("WorkItemPage", { id: "w" }));
+  assert.equal(closed.props.open, false);
+  nodes(closed).find((c) => c.type === "ExistingWorkChat")!.props.onActive();
+  assert.equal(fold(render("WorkItemPage", { id: "w" })).props.open, false, "사람이 접은 것을 다시 열었다");
+});
+
+test("W-5 ExistingWorkChat 은 열린 정리 대화가 있거나 예산에서 이 이슈로 돌아왔을 때만 onActive 를 부른다", () => {
+  const session = (status: string) => ({ id: "clr-1", purpose: "work", projectId: "p", agentId: "a", status, busy: null, asked: 0, maxAsk: 20, missing: [], slotLabels: {}, chat: [], workItemId: "w", refinement: { version: 1, title: "요청", body: "원문", kind: "task", priority: "P2" } });
+  const chatWith = (sessions: unknown[], back: unknown) => {
+    let called = 0;
+    screen("components/work-chat.tsx", {
+      hash: "#/work/w",
+      "@/lib/store": { useStore: () => back, chatReturnStore: {}, clearChatReturn() {}, bumpChange() {}, openCreate() {}, toast() {} },
+      "@/hooks/use-api": { useApi: () => ({ data: { canChat: true, sessions }, error: null, reload() {} }) },
+      "@/hooks/use-directory": { useDir: () => ({ agents: [], leadOf: () => undefined }) },
+    })("ExistingWorkChat", { work: { id: "w", projectId: "p", assigneeAgentId: null, source: "local", status: "todo" }, onSaved() {}, onActive: () => called++ });
+    return called;
+  };
+  assert.equal(chatWith([session("open")], null), 1);
+  assert.equal(chatWith([session("drafted")], null), 1);
+  assert.equal(chatWith([session("saved")], null), 0);
+  assert.equal(chatWith([], { returning: true, purpose: "work", href: "#/work/w" }), 1);
+  assert.equal(chatWith([], { returning: true, purpose: "work", href: "#/work/other" }), 0);
+});
+
+const agent = { id: "agent", name: "새 에이전트", role: "developer", projectId: "p", status: "active", holds: ["custom-x", "heartbeat-stuck"], autoPickup: false, autoStart: false, brain: "model", heartbeatSec: 60, version: 1, updatedAt: "" };
+function agentPage(canManageLook: boolean, a: Record<string, unknown> = agent) {
+  return screen("pages/org.tsx", { "@/hooks/use-api": { useApi: () => ({ data: { agent: a, runs: [], canManageLook }, error: null, reload() {} }) } })("AgentPage", { id: "agent" });
+}
+
+test("W-2·TEXT-3 에이전트 설정의 멈춤 사유는 모두 - 사람 말 + 줄 끝 원래 코드, 모르는 코드는 뜻을 지어내지 않는다", () => {
+  const all = nodes(agentPage(false));
+  const holdRow = (ns: typeof all) => ns.filter((n) => n.type === "KV").flatMap((n) => n.props.rows as unknown[]).find((r) => Array.isArray(r) && r[0] === "멈춤 사유") as [string, unknown];
+  const row = holdRow(all);
+  const cell = nodes(row[1]);
+  assert.deepEqual(cell.filter((n) => n.type === "CodeHint").map((n) => n.props.code), ["custom-x", "heartbeat-stuck"]);
+  assert.match(text(row[1]), /같은 일이 계속 끝나지 못해 멈췄어요/);
+  assert.match(text(row[1]), /멈춤 사유가 걸려 있어요/);
+  assert.doesNotMatch(text(row[1]), /heartbeat-stuck|custom-x/, "원래 코드가 문장 속에 들어갔다");
+  const none = holdRow(nodes(agentPage(false, { ...agent, holds: [] })));
+  assert.equal(none[1], "없음");
+});
+
+test("W-2 멈춤 상태 문장은 사유가 있는 설정과 실제로 푸는 길을 가리킨다 - 권한이 없으면 누구에게 부탁하는지", () => {
+  const viewer = text(nodes(agentPage(false)).find((n) => n.type === "StatusStrip"));
+  assert.match(viewer, /사유는 아래 설정에 있어요/);
+  assert.match(viewer, /이 프로젝트를 관리하는 사람에게 부탁해 주세요/);
+  assert.doesNotMatch(viewer, /멈춤 풀기/, "권한 없는 사람에게 없는 단추를 가리킨다");
+  const managerTree = agentPage(true);
+  const manager = text(nodes(managerTree).find((n) => n.type === "StatusStrip"));
+  assert.match(manager, /사유는 아래 설정에 있고, 위의 '멈춤 풀기'로 풀 수 있어요/);
+  // 가리킨 단추가 실제로 머리에 있다
+  const header = nodes(managerTree).find((n) => n.type === "PageHeader")!;
+  assert.equal(nodes(header.props.actions).filter((n) => n.type === "ActionButton" && /멈춤 풀기/.test(text(n))).length, 2);
+  // 전사 에이전트는 전체 owner 에게
+  assert.match(text(nodes(agentPage(false, { ...agent, projectId: null })).find((n) => n.type === "StatusStrip")), /전체 owner에게 부탁해 주세요/);
+});
+
+test("W-6 조직도의 보고 관계는 중첩 목록으로 전해지고 줄 끝 단추 이름에 에이전트 이름이 있다", () => {
+  const roots = [{ id: "lead", name: "리드", role: "lead", status: "active", holds: [], projectId: "p", brain: "model", reports: [{ id: "dev", name: "개발", role: "developer", status: "paused", holds: [], projectId: "p", brain: "model", reports: [] }] }];
+  const tree = expand(screen("pages/org.tsx", {
+    "@/hooks/use-permit": { usePermit: () => ({ whyCreate: () => null, why: () => null }) },
+    "@/hooks/use-api": { useApi: (path: string) => ({ data: path === "/api/org" ? { roots } : { brains: [] }, error: null }) },
+  })("OrgPage", { presetProject: "" }));
+  const all = nodes(tree);
+  const group = all.find((n) => n.type === "ListGroup")!;
+  // ListGroup 의 줄(li 하나)은 뿌리 하나씩, 보고하는 에이전트는 그 안의 중첩 목록
+  const sub = nodes(group).find((n) => n.type === "ul" && n.props.role === "list")!;
+  assert.ok(sub, "보고 관계 중첩 목록이 없다");
+  assert.equal(sub.props["aria-label"], "리드에게 보고하는 에이전트");
+  const items = sub.children.flat().filter((c) => (c as Node)?.type === "li") as Node[];
+  assert.equal(items.length, 1);
+  assert.equal(nodes(items[0]).find((n) => n.type === "ListRow")?.props.title, "개발");
+  // 줄 끝 단추 이름 = 에이전트 이름 + 행동
+  const actions = all.filter((n) => n.type === "ListRow").map((n) => n.props.action as Node); // 줄 끝 단추는 ListRow action 속성 안
+  assert.deepEqual(actions.map((b) => [b.type, text(b)]), [["ActionButton", "리드 멈춤"], ["ActionButton", "개발 활동"]]);
+  assert.ok(nodes(actions[0]).some((n) => n.type === "span" && n.props.className === "sr-only" && text(n) === "리드 "), "이름은 화면 낭독기에만 더한다");
+});
+
+const project = { id: "p", name: "프로젝트", mode: "sm", repos: [{ rootCommit: "root", name: "shop-api", path: "/x" }], watchBranches: ["release"], execLocation: "local", allowUnattendedLocal: false };
+function projectPage(decideWhy: string | null) {
+  return nodes(screen("pages/projects.tsx", {
+    "@/components/deploy": { DeployPanel: "DeployPanel", openDeployForm() {} },
+    "@/hooks/use-permit": { usePermit: () => ({ why: (k: string) => (k === "decide" ? decideWhy : null), estop: {} }) },
+    "@/hooks/use-api": { useApi: (p: string) => ({ data: p.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+  })("ProjectPage", { id: "p" }));
+}
+
+test("W-7 프로젝트 상세의 빈 이슈 안내는 머리의 이슈 단추가 있을 때만 그 단추를 가리킨다", () => {
+  const issues = (all: Node[]) => all.find((n) => n.type === "Section" && n.props.title === "이슈")!;
+  const viewer = projectPage("결정 권한이 없어요");
+  assert.equal(text(nodes(issues(viewer)).find((n) => n.type === "ListGroup")!.props.empty), "열린 이슈가 없어요.");
+  assert.equal(nodes(viewer.find((n) => n.type === "PageHeader")!.props.actions).some((n) => n.type === "Button" && /이슈/.test(text(n))), false);
+  const owner = projectPage(null);
+  assert.match(text(nodes(issues(owner)).find((n) => n.type === "ListGroup")!.props.empty), /머리의 이슈 단추로 새 일을 만들 수 있어요/);
+  assert.equal(nodes(owner.find((n) => n.type === "PageHeader")!.props.actions).some((n) => n.type === "Button" && /이슈/.test(text(n))), true);
+});
+
+test("W-9 저장소 줄 링크 글은 확인되지 않은 branch 이름 없이 '변경 보기'", () => {
+  const link = projectPage(null).find((n) => n.type === "a" && n.props.href === "#/projects/p/repos/root")!;
+  assert.ok(link);
+  assert.match(text(link), /변경 보기/);
+  assert.doesNotMatch(text(link), /release|branch 의/);
+});
+
+test("W-8 양식 진행 문구의 조사는 josa 로 - '추가를'·'장소 저장을'·'만들기(꺼짐)을'", () => {
+  const form = ui("components/spec-form.tsx");
+  assert.match(form, /\{submitLabel\}\{josa\(submitLabel, "을", "를"\)\} 진행하는 중이에요…/);
+  assert.doesNotMatch(form, /\{submitLabel\}을/);
+  const line = (label: string) => `${label}${plain.josa(label, "을", "를")} 진행하는 중이에요…`;
+  assert.equal(line("추가"), "추가를 진행하는 중이에요…");
+  assert.equal(line("요청 받기"), "요청 받기를 진행하는 중이에요…");
+  assert.equal(line("장소 저장"), "장소 저장을 진행하는 중이에요…");
+  assert.equal(line("만들기(꺼짐)"), "만들기(꺼짐)을 진행하는 중이에요…");
+});

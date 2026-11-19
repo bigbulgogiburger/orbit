@@ -416,19 +416,24 @@ test("ORB-187-role: 저장소 답·적용·카드 받기는 viewer 에게 비활
   const s = ui("pages/repo.tsx");
   assert.match(s, /const why = decideWhy\(session\?\.person \?\? null, proj\.data\?\.members\);/);
   assert.match(s, /disabled=\{!canAnswer \|\| why !== null\}\n\s+title=\{why \?\? undefined\}/);
-  assert.equal((s.match(/<ActionButton[^]*?disabled=\{why !== null\}/g) ?? []).length, 3, "검사·AI 리뷰·적용은 결정 권한으로 차단");
+  // 단추마다 그 정의(const xButton = … 첫 </ActionButton>) 안에서 따로 본다 - 한 단추의 차단이 빠지면 다음 단추까지 이어 붙어 개수가 맞는 일이 없게.
+  const element = (name: string) => { const at = s.indexOf(`const ${name} = `); assert.ok(at >= 0, name); return s.slice(at, s.indexOf("</ActionButton>", at)); };
+  for (const name of ["checkButton", "reviewButton", "applyButton"]) assert.ok(element(name).includes("disabled={why !== null}"), `${name} 가 결정 권한으로 차단되지 않는다`);
   assert.match(s, /activateGate\("merge"\)\} disabled=\{why !== null\}/, "상태 줄 merge 도 같은 권한");
   assert.match(s, /activateGate\("push"\)\} disabled=\{why !== null\}/, "상태 줄 push 도 같은 권한");
   assert.equal(s.split("disabled={why !== null || renewing}").length - 1, 1, "카드 받기는 권한 없음·자동 발급 중 모두 차단");
-  assert.ok(s.split("<Why why={why}").length - 1 >= 2, "머리 검사·리뷰와 곁칸 답 구역 각각에 권한 이유가 없다");
+  assert.ok(s.split("<Why why={why}").length - 1 >= 3, "머리 검사·리뷰, 적용 단추 곁, 답 선택지 곁 각각에 권한 이유가 없다");
+  assert.match(s, /\{applyButton\(\)\}\{applyTarget !== null && <Why why=\{why\} \/>\}<\/ApplyRow>/, "적용 단추 곁(접수됨·적용 대기)에 보이는 이유가 없다");
 });
 test("ORB-187-role: 배포 읽기는 owner·구성원일 때만 부른다(403 콘솔 오류 없음)", () => {
   const s = ui("components/deploy.tsx");
   assert.match(s, /useApi<\{members:ProjectMember\[\]\}>\(!owner&&projectId\?"\/api\/projects\/"\+enc\(projectId\):null\)/);
-  assert.match(s, /readable\?"\/api\/deploy\/targets\?projectId="\+enc\(projectId\):null/);
+  assert.match(s, /readable===true\?"\/api\/deploy\/targets\?projectId="\+enc\(projectId\):null/);
   // ORB-255: 일감 상세는 기록을 아예 읽지 않는다(history=false) — 읽을 때도 readable 이 먼저
-  assert.match(s, /readable&&history\?"\/api\/deploy\/deployments\?projectId="\+enc\(projectId\):null/);
-  assert.match(s, /readable&&a\.projectId\?"\/api\/deploy\/deployments/);
+  assert.match(s, /readable===true&&history\?"\/api\/deploy\/deployments\?projectId="\+enc\(projectId\):null/);
+  assert.match(s, /readable===true&&a\.projectId\?"\/api\/deploy\/deployments/);
+  // 읽을 수 있는지 모르는 동안(구성원 목록을 읽는 중)에도 부르지 않는다 - 참·거짓만 보는 옛 꼴이 남아 있지 않다
+  assert.doesNotMatch(s, /\(readable\?"\/api|\(readable&&/);
 });
 test("ORB-187-role: 트래커를 뗄 때 하위 읽기를 먼저 내린다", () => {
   const s = ui("pages/trackers.tsx");
@@ -477,9 +482,12 @@ test("ORB-187-look: 모델 배지·예산 칩에 기호가 있다", () => {
   assert.match(b, /<span aria-hidden="true">\{auth\.sym\}<\/span> \{auth\.text\}/);
   assert.match(b, /<span aria-hidden="true">\{key\.sym\}<\/span> \{key\.text\}/);
   const m = ui("pages/budget.tsx");
-  assert.match(m, /unpriced: \{ sym: "\?", text: "확인 못 한 비용 있음", tone: "warn" \}/);
-  for (const text of ["가격 모름", "사용량 모름", "정산 전 실행"]) assert.ok(m.includes(text));
-  assert.match(m, /badges=\{<StateBadge k=\{hard \|\| p\.state === "hard" \? "hard" : unknown \? "unpriced" : p\.state\}/);
+  // 정책 칩: 가격 모름·사용량 모름·정산 전 실행·구독이 각각 기호(aria-hidden)와 그 건수로 그려진다(기준선 단언의 뜻 - 그린 결과는 bm-o3-render)
+  for (const text of ["가격 모름", "사용량 모름", "정산 전 실행", "구독"]) assert.match(m, new RegExp(`aria-hidden="true">[^<]+</span> ${text} \\{p\\.`), text);
+  // 서버가 막는 모름 상태의 표지는 '막힘'·bad 그대로 - 노랑 '확인 못 한 비용 있음'으로 덮지 않는다(TESTS2-2)
+  for (const k of ["unpriced", "\"unknown-usage\"", "unsettled"]) assert.match(m, new RegExp(`\\n {2}${k}: \\{ sym: "[^"]+", text: "[^"]+ - 막힘", tone: "bad" \\},`), k);
+  assert.match(m, /badges=\{<><StateBadge k=\{badge\} table=\{POLICY_BADGE\} \/>/);
+  assert.doesNotMatch(m, /unpriced: \{ sym: "\?", text: "확인 못 한 비용 있음"/, "막는 상태 표지를 경고로 덮어쓴다");
   assert.match(m, /\{COST_SYM\[e\.status\] \?\? "\?"\}/);
 });
 

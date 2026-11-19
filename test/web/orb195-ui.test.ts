@@ -689,7 +689,7 @@ test("ORB-195-UI reject: owner 가 아니면 저장이 막히고 요청도 안 �
   assert.equal(submit.props.disabled, true);
   await f.submit();
   assert.equal(f.calls.length, 0);
-  assert.match(text(f.render()), /전체 관리자만/);
+  assert.match(text(f.render()), /전체 owner 만/);
 });
 
 test("ORB-195-UI 고치기: 종류·이름은 못 바꾸고 키 칸은 비어 있으며 저장된 키 상태와 지우기가 보인다", async () => {
@@ -877,11 +877,15 @@ test("ORB-195-UI 에이전트 만들기: 기본값은 역할에 맞는(쓰기 �
   const opts = JSON.parse(JSON.stringify(field.options)) as [string, string][];
   assert.deepEqual(opts[0], ["", "모델을 고르세요"]);
   assert.deepEqual(opts.slice(1).map((o) => o[0]), ["ro", "mine", "two"]);
-  // ORB-320 2: 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴 — 이름을 두 번 쓰지 않는다
+  // ORB-320 2: 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴 — 이름을 두 번 쓰지 않는다.
+  // ORB-363: 고르는 줄에는 이름만(긴 글이 칸에서 잘렸다), 그 한 꼴은 칸 아래 도움말 한 줄(pick)로 옮겼다.
+  const pick = (field as unknown as { pick: (v: string) => unknown }).pick;
   for (const [n, l] of opts.slice(1)) {
-    assert.ok(l.startsWith(`${n} · `), l);
-    assert.doesNotMatch(l, / - /, l);
-    assert.equal(l.split(n).length - 1, 1, `이름을 두 번 썼다: ${l}`);
+    assert.equal(l, n, "고르는 줄에 이름 말고 긴 글이 있다");
+    const help = text(pick(n));
+    assert.ok(help.startsWith(`${n} · `), help);
+    assert.doesNotMatch(help, / - /, help);
+    assert.equal(help.split(n).length - 1, 1, `이름을 두 번 썼다: ${help}`);
   }
   assert.doesNotMatch(text(tree), /먼저 모델을 연결해 주세요/);
   const none = agentFormOf({ brains: [{ name: "ro", label: "읽기만", permission: "read-only", lastProbe: ok }, { name: "two", label: "둘" }] }).field;

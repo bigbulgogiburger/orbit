@@ -27,6 +27,6 @@ test("승인 안내의 경로는 셸에서 한 인자로 읽히며 다른 오류
   const path = "/repo with space/'literal-$(value)`";
   const text = repoRefusalText("거절됨(NOT_APPROVED): 저장소 승인이 철회됐다", path);
   assert.match(text, /저장소 승인이 철회됐어요/);
-  assert.ok(text.endsWith(process.platform === "win32" ? "orbit repo add '/repo with space/''literal-$(value)`'" : "orbit repo add '/repo with space/'\\''literal-$(value)`'"));
+  assert.ok(text.endsWith(process.platform === "win32" ? "다음: 이 저장소를 믿고 실행하려면 PowerShell에서 orbit repo add '/repo with space/''literal-$(value)`'" : "다음: 이 저장소를 믿고 실행하려면 orbit repo add '/repo with space/'\\''literal-$(value)`'"));
   assert.equal(repoRefusalText("거절됨(NOT_INTERACTIVE): 사람이 직접 답해 주세요", path), "거절됨(NOT_INTERACTIVE): 사람이 직접 답해 주세요");
 });

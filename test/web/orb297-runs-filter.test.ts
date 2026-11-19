@@ -21,7 +21,7 @@ function world() {
     endRun(app, id, { status, outcome: status === "held" ? "BUDGET_HARD" : "completed" });
     return id;
   };
-  return { app, owner, add };
+  return { app, owner, add, project: p };
 }
 
 test("ORB-297 S71 서버 거르기 - 모니터링 정기 읽기 숨기기(시험 읽기·서버 행동은 남김) · 실패·보류만", () => {
@@ -81,6 +81,61 @@ test("ORB-347 home filter hides only successful reads and keeps failures, holds,
   assert.deepEqual((failed.json as { runs: { status: string }[] }).runs.map(r => r.status), ["failed"]);
 });
 
+test("프로젝트 상세의 최근 실행: 성공한 모니터링 정기 읽기는 빼고 준다(홈과 같은 규칙) - 실패·보류·도는 중인 읽기와 사람이 누른 시험·진단, 다른 실행은 남는다", async () => {
+  const w = world();
+  const refs = { observe: true, operation: "read" };
+  // 정기 읽기 40건이 먼저 쌓인 뒤의 위임 하나 - 빼지 않으면 최근 30건이 전부 읽기라 위임이 밀려난다
+  const delegate = w.add("delegate", "failed");
+  for (let i = 0; i < 40; i++) w.add("manual", "succeeded", refs);
+  const keep = [
+    delegate,
+    w.add("manual", "failed", refs), w.add("manual", "held", refs),
+    w.add("manual", "succeeded", { observe: true, operation: "probe" }),
+    w.add("manual", "succeeded", { observe: true, operation: "diagnosis" }),
+    w.add("manual", "succeeded", {}),
+    startRun(w.app, { kind: "manual", projectId: w.project.id, refs }).id,
+  ];
+  const ws = await serve(w.app);
+  const c = client(ws, await login(w.app, ws, w.owner.id));
+  const result = await c.get(`/api/projects/${w.project.id}`);
+  assert.equal(result.status, 200, result.text);
+  const runs = (result.json as { runs: { id: string; status: string; refs: Record<string, unknown> }[] }).runs;
+  assert.deepEqual(runs.map((r) => r.id).sort(), [...keep].sort());
+  assert.equal(runs.some((r) => r.status === "succeeded" && r.refs.observe === true && r.refs.operation === "read"), false, "성공한 정기 읽기가 남았다");
+  // 실행 기록 화면의 전체 보기에는 그대로 있다(지운 것이 아니라 이 목록에서만 뺀다)
+  const all = await c.get(`/api/runs?limit=100&projectId=${w.project.id}`);
+  assert.equal((all.json as { runs: unknown[] }).runs.length, keep.length + 40);
+  assert.equal((result.json as { runsHidObserveReads?: boolean }).runsHidObserveReads, true, "뺀 것이 있는데 알리지 않는다");
+  // 화면: 서버가 뺀 것이 있다고 할 때만 뺐다는 것과 전부 보는 법을 말한다(역할로 짐작하지 않는다 - 정기 읽기는 운영이 아닌 에이전트로도 돈다)
+  const page = read("ui/src/pages/projects.tsx").replace(/\r\n/g, "\n");
+  assert.match(page, /<Section title="최근 실행" description=\{d\.runsHidObserveReads \? <>성공한 모니터링 정기 읽기는 빼고 보여요\. <a href="#\/runs" className="underline">실행 기록<\/a>에서 「모니터링 정기 읽기 숨기기」를 끄면 모두 볼 수 있어요\.<\/> : undefined\}><RunRows runs=\{d\.runs\}/);
+  // 안내가 가리키는 거르기 이름이 실행 기록 화면에 그대로 있다
+  assert.match(read("ui/src/pages/runs.tsx"), />모니터링 정기 읽기 숨기기<\/FilterChip>/);
+  assert.match(read("src/web/api/core.ts"), /runsHidObserveReads: hasSuccessfulObserveReads\(app, p\.id\),/);
+  assert.match(read("src/web/api/core.ts"), /runs: listRuns\(app, \{ projectId: p\.id, hideSuccessfulObserveReads: true, limit: 30 \}\)/);
+});
+
+test("프로젝트 상세: 뺀 정기 읽기가 없으면 뺐다고 말하지 않는다(runsHidObserveReads) - 실패한 읽기·사람이 누른 시험만 있는 프로젝트, 다른 프로젝트의 읽기", async () => {
+  const w = world();
+  w.add("delegate", "succeeded");
+  w.add("manual", "failed", { observe: true, operation: "read" });
+  w.add("manual", "succeeded", { observe: true, operation: "probe" });
+  // 다른 프로젝트의 성공한 정기 읽기는 이 프로젝트의 답을 바꾸지 않는다
+  const other = createProject(w.app, { name: "다른 프로젝트" }, "test");
+  endRun(w.app, startRun(w.app, { kind: "manual", projectId: other.id, refs: { observe: true, operation: "read" } }).id, { status: "succeeded", outcome: "completed" });
+  const ws = await serve(w.app);
+  const c = client(ws, await login(w.app, ws, w.owner.id));
+  type Detail = { runs: unknown[]; runsHidObserveReads?: boolean };
+  const before = (await c.get(`/api/projects/${w.project.id}`)).json as Detail;
+  assert.equal(before.runsHidObserveReads, false, "뺀 것이 없는데 뺐다고 말한다");
+  assert.equal(before.runs.length, 3);
+  assert.equal(((await c.get(`/api/projects/${other.id}`)).json as Detail).runsHidObserveReads, true);
+  w.add("manual", "succeeded", { observe: true, operation: "read" });
+  const after = (await c.get(`/api/projects/${w.project.id}`)).json as Detail;
+  assert.equal(after.runsHidObserveReads, true);
+  assert.equal(after.runs.length, 3, "성공한 정기 읽기가 목록에 남았다");
+});
+
 test("ORB-297 S71 화면 - 기본은 모니터링 정기 읽기 숨김, 실패·보류만 알약, 더 보기는 100건씩(상한 1000)", () => {
   assert.equal(runsQuery(DEFAULT_RUN_FILTER), "/api/runs?limit=100&hide=observe-read");
   assert.equal(runsQuery({ ...DEFAULT_RUN_FILTER, problemsOnly: true, hideObserveReads: false, limit: 200 }), "/api/runs?limit=200&status=failed%2Cheld");
@@ -98,5 +153,5 @@ test("ORB-297 S09 배포 대상 규칙 칸을 고치면 그 칸의 JSON 오류�
   const src = read("ui/src/components/deploy.tsx");
   assert.match(src, /onChange=\{e=>\{setRules\(e\.target\.value\);if\(error===RULES_JSON_ERROR\)setError\(""\);\}\}/);
   assert.match(src, /setError\(e instanceof SyntaxError\?RULES_JSON_ERROR:/);
-  assert.match(src, /fieldAria\(id\+"rules",\{help:true,error:error===RULES_JSON_ERROR\?error:fields\[id\+"rules"\]\}\)/);
+  assert.match(src, /fieldAria\(id\+"rules",\{help:true,error:error===RULES_JSON_ERROR\?error:fields\.get\(id\+"rules"\)\}\)/);
 });

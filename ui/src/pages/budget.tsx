@@ -1,9 +1,9 @@
 // 예산 — 한도별 사용(막대·soft 선·상태 기호), 미설정 경고와 "무제한으로 두기", 사건과 카드로 가는 길, 비용 원장(보고·추정·가격 모름·구독 구분).
 // 창(하루·한 달)은 UTC 로 자른다. 정책 없는 범위의 위임은 막힌다(예산 미설정 ≠ 통과). 한도 0 은 0 이다.
 import { useMemo, useState } from "react";
-import { Gauge, Infinity as InfinityIcon, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Gauge, Infinity as InfinityIcon, Plus, Trash2 } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, AgentChip, EmptyState, ErrorState, Field, fieldAria, FormActions, IdChip, ListGroup, ListRow, CodeHint, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, AgentChip, EmptyState, ErrorState, Field, fieldAria, FormActions, IdChip, ListGroup, ListRow, CodeHint, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -14,7 +14,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { api, del, enc, post } from "@/lib/api";
-import { HELD_LABEL, LIMIT_UNIT, keptStoppedWhy, limitChangeText, limitForInput, limitToServer, policyEditWhy, policyProjectId, samePolicy } from "@/lib/budget-view";
+import { BLOCKING_UNKNOWN, HELD_LABEL, LIMIT_UNIT, blockedUnknownText, keptStoppedWhy, limitChangeText, limitForInput, limitToServer, policyBlocks, policyEditWhy, policyProjectId, samePolicy } from "@/lib/budget-view";
 import { localizeDayStarts, num, usd, utcWindowNote } from "@/lib/format";
 import { COST_STATUS, type StateMeta, type ToneName } from "@/lib/labels";
 import { BUDGET_DUP_WHY, firstWhy } from "@/lib/form-why";
@@ -71,9 +71,16 @@ const POLICY_STATE: Record<string, StateMeta> = {
   soft: { sym: "▲", text: "경고", tone: "warn" },
   hard: { sym: "■", text: "한도 - 위임 멈춤", tone: "bad" },
   over: { sym: "▲", text: "한도 넘음(알림만)", tone: "warn" },
+  // 서버가 새 위임을 막는 모름 상태(BLOCKING_UNKNOWN) - 셋 다 '막힘'·bad. 왜·어떻게 풀리는지는 펼친 안내(blockedUnknownText)에.
   unpriced: { sym: "?", text: "가격 모름 - 막힘", tone: "bad" },
-  "unknown-usage": { sym: "?", text: "사용량 모름 - 창 끝까지 못 셈", tone: "bad" },
-  unsettled: { sym: "◇", text: "정산 전 실행 - 막힘", tone: "warn" },
+  "unknown-usage": { sym: "?", text: "사용량 모름 - 막힘", tone: "bad" },
+  unsettled: { sym: "◇", text: "정산 전 실행 - 막힘", tone: "bad" },
+};
+/** 정책 줄 표지 - 서버 상태 표에 더해: 표에 없는 상태(모름)와, '한도에서 멈춤'이 꺼져 막지는 않는 모름 상태. */
+const POLICY_BADGE: Record<string, StateMeta> = {
+  ...POLICY_STATE,
+  "state-unknown": { sym: "?", text: "상태 확인 못 함", tone: "warn" },
+  "unknown-notice": { sym: "?", text: "확인 못 한 비용 있음 - 알림만", tone: "warn" },
 };
 const COST_SYM: Record<string, string> = { reported: "✓", estimated: "≈", unpriced: "?", subscription: "↻", none: "-" };
 const COST_TONE: Record<string, ToneName> = { reported: "ok", estimated: "info", unpriced: "warn", subscription: "brand", none: "muted" };
@@ -126,22 +133,52 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
   const settingsChanged = softPct.trim() !== String(p.softPct) || hardStop !== p.hardStop;
   const changed = (f: { id: string; version: number }) => f.version !== p.version;
   const hard = p.openIncident !== null;
-  const unknown = p.unpriced > 0 || p.unknownUsage > 0 || p.unsettledRuns > 0 || ["unpriced", "unknown-usage", "unsettled"].includes(p.state) || !Object.hasOwn(POLICY_STATE, p.state);
+  const [open, setOpen] = useState(false);
+  const known = Object.hasOwn(POLICY_STATE, p.state);
+  // 사용량을 셀 수 없는 것은 서버 상태가 모름이거나 표에 없는 값일 때만 - 지표와 상관없는 모름 건수(예: 실행 횟수 정책의 도는 실행)로 사용량·막대를 숨기지 않는다.
+  const unknown = !known || BLOCKING_UNKNOWN.includes(p.state);
+  const blocks = policyBlocks(p);
+  // 막는 모름 상태는 서버 표지('… - 막힘', bad) 그대로. '한도에서 멈춤'이 꺼져 막지 않으면 '확인 못 한 비용 있음'(warn).
+  const badge = hard || p.state === "hard" ? "hard" : !known ? "state-unknown" : BLOCKING_UNKNOWN.includes(p.state) && !blocks ? "unknown-notice" : p.state;
+  // 서버 상태가 모름이 아닌데 모르는 비용 건수만 있으면 정보 표지를 덧붙인다 - 서버 상태 표지(한도 넘음·경고·무제한)는 가리지 않는다.
+  const costUnknown = !unknown && (p.unpriced > 0 || p.unknownUsage > 0);
+  const blockedWhy = blocks && !hard && p.state !== "hard" ? blockedUnknownText(p.state) : null;
+  const name = p.scope === "global" ? "모든 프로젝트" : p.scopeName;
+  const detailId = `policy-${p.id}-detail`;
   // "계속 멈춤" 으로 적용된 뒤에는 카드가 이미 끝났으므로 카드로 가라고 하지 않고 서버가 준 문장만 보인다(R10).
   const keptNote = p.openIncident?.keptStoppedNote ?? null; // 창 끝 시각은 이 PC 시각 한 꼴로 그린다(ORB-314 재확인 4)
+  // 줄은 누르지 않는 줄, 카드 링크와 펼치기 단추는 줄 밖 형제(summary 안에 링크·단추를 겹쳐 넣지 않는다 - sism 요청 줄과 같은 꼴)
   return (
-    <details id={`policy-${p.id}`} className="min-w-0">
-      <summary className="min-h-10 cursor-pointer list-none">
-        <ListRow title={p.scope === "global" ? "모든 프로젝트" : p.scopeName}
-          meta={<span className="tnum">{METRIC[p.metric]} · {WINDOW[p.window]} · {unknown ? "확인 못 함" : fmt(p.metric, p.used)} / {p.unlimited ? "무제한" : fmt(p.metric, p.limit)}</span>}
-          badges={<StateBadge k={hard || p.state === "hard" ? "hard" : unknown ? "unpriced" : p.state} table={{ ...POLICY_STATE, unpriced: { sym: "?", text: "확인 못 한 비용 있음", tone: "warn" } }} />}
-          action={p.openIncident?.approvalId && !keptNote ? <Button size="sm" variant="outline" asChild><a href={`#/approvals/${enc(p.openIncident.approvalId)}`}>카드로 가기</a></Button> : undefined} />
+    <div id={`policy-${p.id}`} className="min-w-0">
+        <ListRow title={p.scope === "global" ? "모든 프로젝트" : p.scopeName} wrapTitle
+          meta={<span className="tnum">{SCOPE[p.scope]} · {METRIC[p.metric]} · {WINDOW[p.window]} · {unknown ? "확인 못 함" : fmt(p.metric, p.used)} / {p.unlimited ? "무제한" : fmt(p.metric, p.limit)}</span>}
+          badges={<><StateBadge k={badge} table={POLICY_BADGE} />{/* 좁은 화면에서는 「카드로 가기」 단추 안의 표지를 숨기므로 같은 사실을 여기 둔다 - 줄이면서 사실을 빼지 않는다 */}{p.openIncident?.approvalId && !keptNote && p.openIncident.approvalStatus && <StateBadge k={p.openIncident.approvalStatus} className="sm:hidden" />}{costUnknown && <Tone tone="warn"><span aria-hidden="true">?</span> 확인 못 한 비용 있음</Tone>}</>}
+          action={
+            <span className="flex items-center gap-1">
+              {p.openIncident?.approvalId && !keptNote && <Button size="sm" variant="outline" asChild><a href={`#/approvals/${enc(p.openIncident.approvalId)}`}>카드로 가기 {p.openIncident.approvalStatus && <StateBadge k={p.openIncident.approvalStatus} className="hidden min-h-6 sm:inline-flex" />}</a></Button>}
+              <Button size="icon-sm" variant="ghost" aria-expanded={open} aria-controls={detailId} aria-label={`${name} ${METRIC[p.metric]} ${WINDOW[p.window]} 예산 자세히`} onClick={() => setOpen((v) => !v)}>
+                <ChevronDown className={cn("size-4 transition-transform", !open && "-rotate-90")} aria-hidden="true" />
+              </Button>
+            </span>
+          } />
         {!p.unlimited && !unknown && <div className="px-3 pb-1"><LimitBar p={p} /></div>}
-      </summary>
-      <div className="space-y-3 border-t border-border p-3">
-      <p className="text-xs text-muted-foreground">경고 비율 {p.softPct}% · 창 끝 <When iso={p.windowEnd} /> · 남음 {p.remaining === null || unknown ? "확인 못 함" : fmt(p.metric, p.remaining)}</p>
-      {unknown && <Notice tone="warn">가격 모름 {p.unpriced}건 · 사용량 모름 {p.unknownUsage}건 · 정산 전 실행 {p.unsettledRuns}건 - 모르는 비용을 0으로 치지 않아요.</Notice>}
-      {p.subscription > 0 && <p className="text-xs">구독 {p.subscription}건은 금액 합계와 따로예요.</p>}
+      <div id={detailId} hidden={!open} className="space-y-3 border-t border-border p-3">
+      {p.unlimited ? (
+        <p className="text-xs text-muted-foreground">무제한 - 이번 창 사용 {unknown ? "확인 못 함" : fmt(p.metric, p.used)} · 창 끝 <When iso={p.windowEnd} /></p>
+      ) : (
+        <p className="text-xs text-muted-foreground">경고 비율 {p.softPct}% · 창 끝 <When iso={p.windowEnd} /> · 남음 {p.remaining === null || unknown ? "확인 못 함" : fmt(p.metric, p.remaining)}</p>
+      )}
+      {(p.unpriced > 0 || p.unknownUsage > 0 || p.unsettledRuns > 0 || p.subscription > 0) && (
+        <div className="flex flex-wrap gap-1.5 text-xs">
+          {p.unpriced > 0 && <Tone tone="warn"><span aria-hidden="true">?</span> 가격 모름 {p.unpriced}건</Tone>}
+          {p.unknownUsage > 0 && <Tone tone="warn"><span aria-hidden="true">?</span> 사용량 모름 {p.unknownUsage}건</Tone>}
+          {p.unsettledRuns > 0 && <Tone tone="info"><span aria-hidden="true">◇</span> 정산 전 실행 {p.unsettledRuns}건</Tone>}
+          {p.subscription > 0 && <Tone tone="brand"><span aria-hidden="true">↻</span> 구독 {p.subscription}건(금액 합계와 따로)</Tone>}
+        </div>
+      )}
+      {blockedWhy !== null && <Notice tone="bad">{blockedWhy}</Notice>}
+      {!known && <Notice tone="warn">이 정책의 상태를 읽지 못했어요 - 사용량을 0이나 여유로 보지 않아요.</Notice>}
+      {costUnknown && <p className="text-xs text-muted-foreground">모르는 비용은 0으로 치지 않아요.</p>}
       {hard && <Notice tone="bad">{keptNote ? localizeDayStarts(keptNote) : "한도에 닿아 새 위임이 멈췄어요. 카드에 답하고 적용해야 다시 시작해요."}</Notice>}
       <IdChip id={p.id} />
       {editWhy !== null && <Why why={editWhy} className="mt-auto border-t border-border/60 pt-3" />}
@@ -175,7 +212,7 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
           {!p.unlimited && (
             <div className="flex w-full flex-wrap items-center gap-2">
               <Field label="경고 비율(%)" htmlFor={`warning-${p.id}`}>
-                <Input {...fieldAria(`warning-${p.id}`)} type="number" min={1} max={100} value={softPct} onChange={(e) => setSoftPct(e.target.value)} aria-label="경고 알림 비율(%)" className="h-8 w-20" />
+                <Input {...fieldAria(`warning-${p.id}`)} type="number" min={1} max={100} value={softPct} onChange={(e) => setSoftPct(e.target.value)} className="h-8 w-20" />
               </Field>
               <label className={cn("flex items-center gap-1.5 text-xs", hard && "opacity-60")}>
                 <Checkbox checked={hardStop} disabled={hard} onCheckedChange={(c) => setHardStop(c === true)} />
@@ -226,20 +263,20 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
         </div>
       )}
       </div>
-    </details>
+    </div>
   );
 }
 
 type Draft = { scope: Scope; scopeId: string; metric: Metric; window: Win; limit: string; unlimited: boolean; softPct: string; hardStop: boolean };
 const EMPTY: Draft = { scope: "global", scopeId: "", metric: "runs", window: "day", limit: "", unlimited: false, softPct: "80", hardStop: true };
 
-/** 정책 카드로 옮겨 그 카드의 첫 칸에 초점. */
+/** 정책 줄로 옮겨 접혀 있으면 펼치고(그 줄의 펼치기 단추) 첫 칸에 초점. */
 function focusPolicy(id: string): void {
   const el = document.getElementById(`policy-${id}`);
   if (!el) return;
-  el.setAttribute("open", "");
+  el.querySelector<HTMLButtonElement>(`button[aria-controls="policy-${id}-detail"][aria-expanded="false"]`)?.click();
   el.scrollIntoView({ behavior: "smooth", block: "center" });
-  el.querySelector<HTMLElement>("input:not([disabled])")?.focus({ preventScroll: true });
+  requestAnimationFrame(() => el.querySelector<HTMLElement>("input:not([disabled])")?.focus({ preventScroll: true }));
 }
 
 function NewPolicy({ reload, policies }: { reload: () => void; policies: readonly Policy[] }) {
@@ -436,7 +473,7 @@ function Ledger() {
           <SumLine s={totals} />
         </div>
       }
-      bodyClassName="px-2 pb-2"
+     
     >
       {events.length === 0 ? (
         any.error ? <ErrorState error={any.error} onRetry={any.reload} /> : brainOnly && !any.data ? <Shimmer className="h-10" /> : any.data?.events.length ? <EmptyState compact title="조건에 맞는 것이 없어요" action={<Button size="sm" variant="outline" onClick={() => setBrainOnly(false)}>거르기 풀기</Button>} /> : <EmptyState compact title="아직 쓴 게 없어요" hint="모델을 부른 실행이 끝나면 여기에 한 줄씩 남아요." />
@@ -452,7 +489,7 @@ function Ledger() {
 }
 
 export function BudgetPage() {
-  const [creating, setCreating] = useState(false);
+  const [picked, setCreating] = useState(false);
   const session = useStore(sessionStore);
   const back = useStore(chatReturnStore);
   const q = useApi<Overview>("/api/budget");
@@ -463,7 +500,10 @@ export function BudgetPage() {
   const o = q.data;
   const canEdit = session !== null && session.person.role !== "viewer";
   const owner = session?.person.role === "owner";
-  const stopped = o.policies.filter((p) => p.state === "hard").length;
+  // 서버가 지금 새 위임을 막는 정책을 센다 - 한도 닿음뿐 아니라 가격·사용량 모름·정산 전 실행으로 막힌 것도
+  const stopped = o.policies.filter(policyBlocks).length;
+  // 정책이 하나도 없으면 만들기 양식을 처음부터 열어 둔다 - 빈 상태의 '아래에서 한도를 정하거나'가 사실이 되게
+  const creating = picked || o.policies.length === 0;
   return (
     <div className="space-y-7">
       <PageHeader
@@ -474,7 +514,7 @@ export function BudgetPage() {
             if (href === location.hash) restoreAgentChat(href);
             else if (href) go(href);
           }}>대화로 돌아가기</Button>}
-          {canEdit && <Button size="sm" variant={creating ? "outline" : "default"} className="rounded-md" onClick={() => setCreating((v) => !v)}><Plus /> 정책 만들기</Button>}
+          {canEdit && <Button size="sm" variant={creating ? "outline" : "default"} className="rounded-md" onClick={() => { setCreating((v) => !v); requestAnimationFrame(() => jumpToForm("new-policy")); }}><Plus /> 정책 만들기</Button>}
         </>}
         description="모델 사용 한도를 정하고 지금까지 쓴 양을 봐요."
         meta={
@@ -505,15 +545,16 @@ export function BudgetPage() {
       {canEdit && creating && <NewPolicy reload={q.reload} policies={o.policies} />}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         {/* 해요체 쉬운 말(ORB-312 2) + 관측 읽기도 멈춘다(ORB-314) — 두 고침을 함께 */}
-        <Section title="사건" description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요. 멈춤은 카드를 적용하거나 다음 창으로 넘어가야 풀려요." bodyClassName="px-2 pb-2">
+        {/* 사건 줄은 두 줄 줄(위: 무엇의 사건, 아래: 지금 상태 · 언제) - 반 폭 칸에서 표지·시각·카드 링크가 세 군데로 흩어졌다 */}
+        <Section title="사건" description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요. 멈춤은 카드를 적용하거나 다음 창으로 넘어가야 풀려요.">
           {o.incidents.length === 0 ? (
             <EmptyState compact title="조용해요" hint="한도에 가까워지면 여기에 남아요." />
           ) : (
-            <ListGroup aria-label="예산 사건">{o.incidents.map((i) => <ListRow key={i.id} wrapTitle
+            <ListGroup aria-label="예산 사건">{o.incidents.map((i) => <ListRow key={i.id} wrapTitle twoLine
               title={`${i.scopeName}${i.metric ? ` · ${METRIC[i.metric]}` : ""}`}
-              meta={i.resolvedAt ? RESOLUTION[i.resolution ?? ""] ?? "풀림" : "열림"}
-              badges={<><StateBadge k={i.level} table={INCIDENT_STATE} /><CodeHint code={i.level} /></>}
-              time={<When iso={i.openedAt} />} action={i.approvalId ? <Button size="sm" variant="ghost" asChild><a href={`#/approvals/${enc(i.approvalId)}`}>카드 {i.approvalStatus && <StateBadge k={i.approvalStatus} className="min-h-6" />}</a></Button> : undefined} />)}</ListGroup>
+              meta={<>{i.resolvedAt ? `${INCIDENT_STATE[i.level]?.text ?? "사건"} → ${RESOLUTION[i.resolution ?? ""] ?? "풀림"}` : "열림"} · <When iso={i.resolvedAt ?? i.openedAt} /></>}
+              badges={i.resolvedAt ? <Tone tone="muted"><span aria-hidden="true">✓</span> 풀림</Tone> : <><StateBadge k={i.level} table={INCIDENT_STATE} />{i.level === "hard" && <CodeHint code="BUDGET_HARD" />}</>}
+              action={i.approvalId ? <Button size="sm" variant="ghost" asChild><a href={`#/approvals/${enc(i.approvalId)}`}>카드 {i.approvalStatus && <StateBadge k={i.approvalStatus} className="min-h-6" />}</a></Button> : undefined} />)}</ListGroup>
           )}
         </Section>
         <Section title="이번 달 합계" description="모델별 · 프로젝트별" action={<SumLine s={o.totals.month} />}>
@@ -528,7 +569,7 @@ export function BudgetPage() {
               </ListGroup>
               <ListGroup>
                 {o.totals.byProject.map((b) => (
-                  <ListRow key={b.key ?? "-"} href={b.key ? `#/projects/${enc(b.key)}` : undefined} title={b.name ?? "프로젝트 없음"} meta={<SumLine s={b} />} />
+                  <ListRow key={b.key ?? "-"} href={b.key ? `#/projects/${enc(b.key)}` : undefined} title={b.key ? (b.name ?? "이름 확인 못 함") : "프로젝트 없음"} meta={<SumLine s={b} />} badges={b.key && b.name === null ? <CodeHint code={b.key} title="프로젝트 id" /> : undefined} />
                 ))}
               </ListGroup>
             </div>

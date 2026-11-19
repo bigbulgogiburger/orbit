@@ -72,14 +72,14 @@ test("ORB-300 Z-05 reject: 리드 직속이 아닌 담당(손자·다른 리드 
   assert.equal(listApprovals(w.app, { kind: "delegate-start", status: ["open"] }).length, 0);
   const s = pickupStatus(w.app, getWork(w.app, item.id));
   assert.equal(s?.by, null);
-  assert.match(s?.why ?? "", /직속이 아니라 스스로 집지 않아요/);
+  assert.match(s?.why ?? "", /배정된 에이전트가 담당 .+ 의 직속이 아니에요/);
 });
 
 test("ORB-300 pickupStatus: 집기가 꺼진 리드는 이유를 말하고, 할 일이 아니면(진행 중 등) 아무 말도 하지 않는다", () => {
   const w = world({ agent: { brain: "fake" } });
   const item = createWork(w.app, { projectId: w.project.id, title: "할 일" }, "test");
   const s = pickupStatus(w.app, getWork(w.app, item.id));
-  assert.deepEqual(s, { by: null, why: `리드 ${getAgent(w.app, w.lead.id).name} 의 스스로 집기가 꺼져 있어요` });
+  assert.deepEqual(s, { by: null, why: `담당 ${getAgent(w.app, w.lead.id).name} 의 '새 이슈 스스로 가져오기'가 꺼져 있어요` });
   assert.equal(pickupStatus(w.app, { ...getWork(w.app, item.id), status: "in_progress", checkoutRunId: "run-x" }), null, "진행 중 이슈에 집기 이유를 말했다");
   assert.equal(pickupStatus(w.app, { ...getWork(w.app, item.id), status: "done" }), null);
 });

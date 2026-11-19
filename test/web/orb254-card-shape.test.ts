@@ -25,13 +25,18 @@ const OPTS = [
   { answer: "hold", label: "보류", effect: "h" },
 ];
 
-test("ORB-254 공통 답 선택지: 승인이 마지막(거절·보류·승인), 추천 칸만 테두리·'추천' 표지 - 단추는 카드가 넘긴 것 그대로", () => {
+test("ORB-254 공통 답 선택지: 승인이 마지막(거절·보류·승인), 추천한 답의 줄에만 '추천' 표지 - 단추는 카드가 넘긴 것 그대로", () => {
   const { answerOptions } = cardAnswers(jsx);
   const tree = answerOptions(OPTS, "hold", (o: { answer: string }) => ({ type: "BTN", props: { answer: o.answer }, children: [] }));
   const btns = nodes(tree).filter((n) => n.type === "BTN").map((n) => n.props.answer);
   assert.deepEqual(btns, ["reject", "hold", "approve"], "승인이 마지막이 아니다");
   const tags = nodes(tree).filter((n) => n.type === "Tone" && text(n) === "추천");
   assert.equal(tags.length, 1);
+  // 표지는 추천한 답(보류)의 줄 안에 있다 - 다른 답 줄에는 없다
+  const rows = nodes(tree).filter((n) => typeof n.props.key === "string");
+  assert.deepEqual(rows.filter((r) => nodes(r).some((n) => n.type === "Tone" && text(n) === "추천")).map((r) => r.props.key), ["hold"]);
+  // 줄마다 답 이름 · 적용하면 일어나는 일 · 단추 하나
+  for (const r of rows) assert.equal(nodes(r).filter((n) => n.type === "BTN").length, 1);
   // 두 선택지여도 승인이 오른쪽(마지막)
   assert.deepEqual(nodes(answerOptions(OPTS.slice(0, 2), null, (o: { answer: string }) => ({ type: "BTN", props: { answer: o.answer }, children: [] }))).filter((n) => n.type === "BTN").map((n) => n.props.answer), ["reject", "approve"]);
 });
@@ -46,26 +51,38 @@ test("ORB-254 두 카드가 같은 부품을 같은 자리에 쓴다 - 적용 �
     assert.match(head, /<ApplyRow>/, `${label} 카드의 적용 줄이 맨 위에 없다`);
   };
   top(repo, "결정 카드");
-  assert.match(appr, /<StatusStrip[^]*?action=\{applyAction\}/);
+  assert.match(appr, /<StatusStrip[^]*?action=\{applyAction \?\? /);
   assert.match(appr, /const applyAction = applyTarget !== null \? \(\s*<ApplyRow>/);
   assert.match(src("ui/src/components/card-answers.tsx"), /<div className="flex flex-wrap items-start justify-end gap-2" data-testid="apply-row">/);
   // 추천: 같은 부품
   assert.match(repo, /recommendVisible\(st\) && <ListRow/);
   assert.match(repo, /reasonText\(v\.recommend\.reason\)/);
-  assert.match(appr, /a\.recommend === o\.answer && <Tone/);
+  assert.match(src("ui/src/components/card-answers.tsx"), /recommend === o\.answer && <Tone/);
   assert.doesNotMatch(appr, /<b>추천: <\/b>/, "승인 카드에 옛 '추천: 보류' 맨 글이 남았다");
   // 답: 같은 부품(각자 grid·approveLast 를 따로 쓰지 않는다)
-  assert.match(repo, /v\.options\.filter\(o => o\.answer !== "approve"\)\.concat\(v\.options\.filter\(o => o\.answer === "approve"\)\)/);
-  assert.match(repo, /effectText\(o\.effect\)/);
+  assert.match(repo, /answerOptions\(v\.options, v\.recommend\.answer, answerButton\)/);
+  assert.match(src("ui/src/components/card-answers.tsx"), /effectText\(o\.effect\)/);
   assert.match(repo, /variant=\{o.answer === "reject" \? "destructive" : "outline"\}/);
-  assert.match(appr, /approvalOptions\(a\.options\)\.map/);
+  assert.match(appr, /answerOptions\(a\.options, a\.recommend, \(o\) => \(/);
   for (const s of [repo, appr]) {
     assert.doesNotMatch(s, /approveLast\(/, "공통 부품을 거치지 않고 순서를 따로 정한다");
     assert.doesNotMatch(s, /sm:grid-cols-3/, "옛 3열 grid 가 남았다");
+    assert.doesNotMatch(s, /\.filter\([^)]*answer !== "approve"|approvalOptions/, "화면이 답 순서를 따로 정한다");
+    assert.match(s, /className=\{ANSWER_BUTTON\}/, "답 단추 모양을 화면마다 따로 적는다");
   }
-  // 승인 카드: 긴 본문 앞에 답 단추(ORB-208)는 그대로
+  // 승인 카드: 긴 본문에 답 단추가 묻히지 않는다(ORB-208) - 넓으면 붙어 다니는 곁칸, 좁으면 상태 줄의 [답하기] 바로 가기
   assert.ok(appr.indexOf("<CardBody a={a}") < appr.indexOf('aria-label="답하기"'));
   assert.match(appr, /lg:sticky lg:top-4/);
+  assert.match(appr, /isOpen && a\.canAnswer === true \? <Button size="sm" variant="outline" className="lg:hidden" onClick=\{\(\) => focusSection\("answer-card"\)\}>답하기<\/Button>/);
+  assert.match(appr, /<section id="answer-card" tabIndex=\{-1\} aria-label="답하기"/);
+  // 결정 화면도 같은 방식
+  // 언제 뜨는지(canAnswer || canIssue)와 canIssue 의 뜻까지 고정한다 - 조건을 옛 모양으로 되돌리면 '받으러 가기' 갈래가 죽은 코드가 된다(델타 리뷰 TESTS-2)
+  assert.match(repo, /action=\{settling \? undefined : statusAction \?\? \(canAnswer \|\| canIssue \? <Button size="sm" variant="outline" className="lg:hidden" onClick=\{\(\) => focusSection\("decision-card"\)\}>\{canAnswer \? "답하기" : latest === undefined \? "결정 카드 받으러 가기" : "새 카드 받으러 가기"\}<\/Button> : undefined\)\}/);
+  assert.match(repo, /const canIssue = noDecision === null && needIssue\(st\) && st\.kind !== "open" && st\.kind !== "view-changed";/);
+  // 뛰어가는 단추의 이름은 도착하는 곳의 단추 이름과 같은 말이다(처음이면 '결정 카드 받기', 옛 카드가 있으면 '새 카드 받기')
+  assert.match(repo, /\{latest === undefined \? "결정 카드 받기" : "새 카드 받기"\}/); // 카드를 받기 전에는 도착하는 곳의 이름으로
+  // 곁칸 폭은 두 화면이 같다
+  for (const s of [repo, appr]) assert.match(s, /lg:grid-cols-\[minmax\(0,1fr\)_280px\]/);
 });
 
 test("ORB-254 카드 안 말투 해요체 - 서버 결정 카드 선택지 효과·추천 이유는 화면에서 바꿔 보이고, 모르는 글은 그대로", () => {

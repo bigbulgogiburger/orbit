@@ -8,7 +8,16 @@ const patterns: [string, RegExp][] = [
   ["old-frame", /\b(?:rounded-(?:2xl|3xl|4xl)|text-brand|bg-brand|shadow-soft|shadow-lift|backdrop-blur(?:-[\w.\[\]-]+)?|font-(?:bold|extrabold|black))\b|(?<![\w-])(?:aurora|lift|page-in)(?![\w-])/g],
   ["direct-color", /#[0-9a-f]{3,8}\b|rgba?\(|\b(?:text|bg|border|ring|from|via|to|fill|stroke|shadow)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})(?:\/\d+)?\b/gi],
   ["gradient", /\bbg-(?:linear|gradient)-[\w-]+/g],
+  // 구역(Section) 본문에 안쪽 여백을 주지 않는다 - 구역이 테두리 상자였던 때의 px-2 pb-2 가 남으면 그 안의 목록만 제목·다른 목록보다 안쪽으로 들어간다.
+  // 테두리 상자(variant="boxed")의 안쪽 여백은 부품이 준다.
+  ["section-inset", /\bbodyClassName="(?:[^"]*\s)?(?:[a-z]+:)?p[xytblr]?-[^"]*"/g],
 ];
+
+// 색을 가져도 되는 것: 오브(마스코트·궤도 그림)와 제품 표지(로고) - DESIGN-SPEC "색을 가진 것은 오브와 상태뿐".
+const COLORED = ["components/mascot.tsx", "components/orbit-hero.tsx", "components/brand.tsx"];
+// 큰 빈 상태가 여럿인 화면 가운데, 서로 배타적인 갈래(삼항·이른 반환)라 한 번에 하나만 그려짐을 통합 때 확인한 것 - 개수를 고정한다.
+// 개수가 달라지면(새 빈 상태가 늘면) 다시 걸린다 - 그때 다시 확인하고 이 표를 고친다.
+const REVIEWED_EMPTY: Record<string, number> = { "pages/home.tsx": 2, "pages/work.tsx": 3 };
 
 function scan(source: string, file: string): Problem[] {
   // CSS palette and quiet compatibility definitions are covered by bm-frame-tokens.
@@ -19,7 +28,7 @@ function scan(source: string, file: string): Problem[] {
   const largeEmpty: number[] = [];
   const line = (at: number) => code.slice(0, at).split("\n").length;
   for (const [rule, pattern] of patterns) {
-    if ((rule === "direct-color" || rule === "gradient") && ["components/mascot.tsx", "components/orbit-hero.tsx"].includes(file)) continue;
+    if ((rule === "direct-color" || rule === "gradient") && COLORED.includes(file)) continue;
     for (const m of code.matchAll(pattern)) problems.push({ file, line: line(m.index), rule, value: m[0] });
   }
   for (const m of code.matchAll(/<EmptyState\b([\s\S]*?)\/>/g)) {
@@ -27,7 +36,7 @@ function scan(source: string, file: string): Problem[] {
     if (!definitelyCompact) largeEmpty.push(line(m.index));
   }
   // A conservative source candidate: alternate render paths still need screen-lane review.
-  if (file.startsWith("pages/") && largeEmpty.length > 1) problems.push({ file, line: largeEmpty[0]!, rule: "multiple-large-empty-candidate", value: largeEmpty.join(",") });
+  if (file.startsWith("pages/") && largeEmpty.length > 1 && REVIEWED_EMPTY[file] !== largeEmpty.length) problems.push({ file, line: largeEmpty[0]!, rule: "multiple-large-empty-candidate", value: largeEmpty.join(",") });
   return problems;
 }
 
@@ -60,4 +69,7 @@ test("ORB-362 frame pins: scanner rejects tiny text, old shapes, colors, gradien
   assert.deepEqual(scan(broken, "pages/fixture.tsx").map(p => p.rule).sort(), ["direct-color", "gradient", "multiple-large-empty-candidate", "old-frame", "tiny-text"]);
   assert.deepEqual(scan('<><EmptyState compact/><EmptyState compact={true}/><ListRow title="a"/></>', "pages/fixture.tsx"), []);
   assert.equal(scan('// text-[11px] rounded-4xl\nconst x = "#/work";', "fixture.ts").length, 0, "Comments and route hashes are not color or class values.");
+  assert.deepEqual(scan('<Section title="a" bodyClassName="px-2 pb-2"><ListGroup /></Section>', "pages/fixture.tsx").map(p => p.rule), ["section-inset"]);
+  assert.deepEqual(scan('<Section title="a" bodyClassName="space-y-3 sm:px-5"><ListGroup /></Section>', "pages/fixture.tsx").map(p => p.rule), ["section-inset"]);
+  assert.deepEqual(scan('<Section title="a" bodyClassName="space-y-3"><ListGroup /></Section>', "pages/fixture.tsx"), [], "Spacing between children is not an inset.");
 });

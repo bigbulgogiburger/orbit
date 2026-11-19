@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ActionButton, EmptyState, ErrorState, Notice, PageHeader, PageSkeleton, Section, Tone } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, Field, Notice, PageHeader, PageSkeleton, Section, StatusStrip, Tone } from "@/components/common";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
@@ -11,7 +11,7 @@ import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
 import { absTime, localStamp } from "@/lib/format";
 import { WHY_OWNER } from "@/lib/permissions";
-import { templateRuleName } from "@/lib/observe";
+import { templateRuleName, templateStage } from "@/lib/observe";
 import type { Approval, Brain } from "@/lib/types";
 import type { Source } from "@/pages/observe";
 
@@ -206,13 +206,16 @@ function DraftLauncher({ sourceId, isOwner }: { sourceId: string; isOwner: boole
   const listed = pickableBrains(brains.data);
   const usable = listed.filter(canChatWithoutTools);
   const chosen = pickBrain(brain, usable);
+  const id = useId();
   return <Section title="명령 템플릿 만들기" description="AI 는 질문하거나 읽기 템플릿을 제안해요. 명령을 실행하거나 자격에 접근하지 않아요.">
     <div className="space-y-3">
       {brains.error && <ErrorState error={brains.error} onRetry={brains.reload} />}
-      <NativeSelect aria-label="템플릿 제안 모델" disabled={!isOwner || brains.loading || usable.length === 0} value={chosen} onChange={(e) => setBrain(e.target.value)}>
-        <NativeSelectOption value="">모델을 고르세요</NativeSelectOption>
-        {listed.map((b) => <NativeSelectOption key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label} · {b.name}{!canChatWithoutTools(b) ? " · 쓸 수 없는 종류" : ""}</NativeSelectOption>)}
-      </NativeSelect>
+      <Field label="템플릿 제안 모델" htmlFor={id}>
+        <NativeSelect id={id} aria-label="템플릿 제안 모델" className="w-full" disabled={!isOwner || brains.loading || usable.length === 0} value={chosen} onChange={(e) => setBrain(e.target.value)}>
+          <NativeSelectOption value="">모델을 고르세요</NativeSelectOption>
+          {listed.map((b) => <NativeSelectOption key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label} · {b.name}{!canChatWithoutTools(b) ? " · 쓸 수 없는 종류" : ""}</NativeSelectOption>)}
+        </NativeSelect>
+      </Field>
       {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}
       <ActionButton disabled={!isOwner || !chosen} disabledReason={isOwner ? "대화할 모델을 골라 주세요" : null} onAct={() => post<Draft>(`/api/observe/sources/${enc(sourceId)}/template-drafts`, { brain: chosen })} after={(d) => { bumpChange(); go(`#/observe?source=${enc(sourceId)}&draft=${enc(d.id)}`); }}>새 만들기 대화</ActionButton>
       {!isOwner && <p className="text-sm text-muted-foreground">새 대화·카드 발급·켜기·끄기는 전체 owner 만 할 수 있어요.</p>}
@@ -223,6 +226,7 @@ function DraftLauncher({ sourceId, isOwner }: { sourceId: string; isOwner: boole
 function DraftWorkspace({ sourceId, draftId, isOwner, refresh }: { sourceId: string; draftId: string; isOwner: boolean; refresh: () => void }) {
   const q = useApi<Draft>(`/api/observe/template-drafts/${enc(draftId)}`);
   const [message, setMessage] = useState("");
+  const inputId = useId();
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const d = q.data;
@@ -234,15 +238,17 @@ function DraftWorkspace({ sourceId, draftId, isOwner, refresh }: { sourceId: str
     <Section title="만들기 대화" description={`${d.brain} · 질문에 답하며 읽을 리소스와 시간·필터 칸을 정하세요.`}>
       <div className="space-y-3" aria-label="명령 템플릿 만들기 대화" aria-live="polite">
         {d.chat.length === 0 && <p className="text-sm text-muted-foreground">클라우드와 읽을 리소스, CLI 설치 경로를 알려 주세요. 비밀 값은 보내지 마세요.</p>}
-        {d.chat.map((m, i) => <article key={i} className={`min-w-0 rounded-xl border p-3 ${m.question ? "border-primary bg-primary/10" : m.role === "human" ? "ml-4" : "mr-4 bg-muted"}`} aria-label={m.question ? "AI 질문" : undefined}>
-          <b className="text-xs">{m.role === "human" ? "사람" : m.question ? "AI 가 물어요" : "AI"}{m.rejected ? " · 답 거절" : ""}</b>
+        {d.chat.map((m, i) => <article key={i} className={`min-w-0 rounded-lg border p-3 ${m.question ? "border-primary bg-primary/10" : m.role === "human" ? "ml-4" : "mr-4 bg-muted"}`} aria-label={m.question ? "AI 질문" : undefined}>
+          <span className="text-xs font-medium">{m.role === "human" ? "사람" : m.question ? "AI 가 물어요" : "AI"}{m.rejected ? " · 답 거절" : ""}</span>
           <p className="mt-1 whitespace-pre-wrap break-words text-sm">{m.text}</p>
           {m.runId && <a href={`#/runs?run=${enc(m.runId)}`} className="mt-2 block break-all text-xs text-primary hover:underline">실행 기록 {m.runId}</a>}
         </article>)}
         {d.busy && <p role="status">답을 만들고 있어요.</p>}
       </div>
       <div className="mt-4 space-y-2">
-        <Textarea aria-label="명령 템플릿 대화 입력" placeholder="읽을 리소스와 CLI 설치 경로 등을 적어 주세요. 키·토큰·로그 본문은 넣지 마세요." maxLength={8000} disabled={disabled} value={message} onChange={(e) => setMessage(e.target.value)} />
+        <Field label="보낼 말" htmlFor={inputId} help="키·토큰·로그 본문은 넣지 마세요.">
+          <Textarea id={inputId} aria-describedby={`${inputId}-help`} placeholder="읽을 리소스와 CLI 설치 경로 등을 적어 주세요." maxLength={8000} disabled={disabled} value={message} onChange={(e) => setMessage(e.target.value)} />
+        </Field>
         <ActionButton size="sm" disabled={disabled || !message.trim()} disabledReason={firstWhy(lockWhy, "보낼 말을 적어 주세요")} freeze={() => message} onAct={(text) => post<Draft>(`/api/observe/template-drafts/${enc(d.id)}/chat`, { message: text })}
           ok={(reply) => reply.chat.at(-1)?.rejected ? { text: reply.chat.at(-1)!.text, tone: "warn" } : "답을 받았어요"} after={() => { setMessage(""); reload(); }}>보내기</ActionButton>
       </div>
@@ -271,12 +277,15 @@ export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; d
   if (!sources.data || !q.data) return <PageSkeleton />;
   const skipped = !!sources.data.skipped && <Notice tone="warn">설정을 읽지 못한 소스 {sources.data.skipped}개는 목록에서 건너뛰었어요.</Notice>;
   const source = sources.data.sources.find((s) => s.id === sourceId);
-  if (!source || source.connection.kind !== "cli-template") return <div className="space-y-6">{skipped}<EmptyState title="명령 템플릿 소스를 찾지 못했어요" action={<a href="#/observe">모니터링 소스 목록</a>} /></div>;
+  if (!source || source.connection.kind !== "cli-template") return <div className="space-y-6">{skipped}<EmptyState title="명령 템플릿 소스를 찾지 못했어요" hint="지워졌거나 명령 템플릿 소스가 아니에요. 모니터링 소스 목록에서 다시 골라 주세요." action={<Button asChild variant="outline"><a href="#/observe">모니터링으로 돌아가기</a></Button>} /></div>;
   const guides = q.data.cliGuides ?? sources.data.cliGuides;
+  const stage = templateStage(q.data.templates);
   return <div className="space-y-6">
     <PageHeader title={`${source.name} · ${CLOUD_NAMES[source.connection.cloud ?? ""] ?? "클라우드"} 읽기 명령 템플릿`} description="대화 → 제안 → 카드 적용 → 시험 읽기 → 켜기" actions={<a href="#/observe" className="text-sm text-primary hover:underline">모니터링 소스 목록</a>} />
+    {/* 지금 단계와 다음 할 일(ORB-367 O1-4) — 단추는 아래 각 단계 자리에 그대로 둔다(건너뛰기 단추 없음) */}
+    <StatusStrip tone={stage.tone} label={stage.label}>{stage.text}</StatusStrip>
     {skipped}
-    <Notice>사람이 카드를 적용하기 전에는 실행하지 않아요. 시험을 통과한 뒤 사람이 켜야 정기적으로 읽어요.</Notice>
+    <p className="text-[13px] leading-[18px] text-muted-foreground">사람이 카드를 적용하기 전에는 실행하지 않아요. 시험을 통과한 뒤 사람이 켜야 정기적으로 읽어요.</p>
     <ReadOnlyCloudHelp guides={guides} platform={session?.platform} />
     {draftId && <DraftWorkspace key={draftId} sourceId={sourceId} draftId={draftId} isOwner={isOwner} refresh={refresh} />}
     <DraftLauncher sourceId={sourceId} isOwner={isOwner} />

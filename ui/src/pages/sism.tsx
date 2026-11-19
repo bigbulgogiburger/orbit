@@ -1,14 +1,14 @@
 // SI/SM — 고객사 운영 묶음. 하위 탭(주소 #/sism?tab=…): 요청(SLA 기한·임박·위반) · 고객사(계약·SLA·프로젝트 잇기) · SLA 정책 · 공수(확정 카드) · 보고서(미리보기·내려받기).
 // 규칙: 서버 글은 React 텍스트로만 · 지우기는 확인창 · 공수 합계는 확정 기록만(미확정은 추정으로 따로) · 시각은 UTC 기준이라고 적는다.
-import { useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { keepDefaultProject } from "@/lib/project-pick";
-import { CalendarClock, Download, FileText, Handshake, Link2, Plus, Receipt, ShieldCheck, Siren, Timer, Trash2, Wrench } from "lucide-react";
+import { CalendarClock, ChevronDown, Download, FileText, Handshake, Link2, Plus, Receipt, ShieldCheck, Siren, Timer, Trash2, Wrench } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, ListGroup, ListRow, ListSkeleton, Field, fieldAria, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, ListGroup, ListRow, ListSkeleton, Field, fieldAria, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { SpecForm, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -184,7 +184,7 @@ export function SismPage({ tab }: { tab: string }) {
       <PageHeader
         title="SI/SM"
         description="고객 요청을 받고 SLA 기한과 공수를 관리해요."
-        actions={t !== "report" && (owner || t === "requests" || t === "time") ? <Button onClick={() => { setAdding(true); requestAnimationFrame(() => document.getElementById(`sism-add-${t}`)?.querySelector<HTMLElement>("input, select, textarea")?.focus()); }}><Plus />{t === "requests" ? "요청 받기" : t === "customers" ? "고객사 추가" : t === "sla" ? "정책 추가" : "공수 입력"}</Button> : undefined}
+        actions={t !== "report" && (owner || t === "requests" || t === "time") ? <Button onClick={() => { setAdding(true); requestAnimationFrame(() => jumpToForm(`sism-add-${t}`)); }}><Plus />{t === "requests" ? "요청 받기" : t === "customers" ? "고객사 추가" : t === "sla" ? "정책 추가" : "공수 입력"}</Button> : undefined}
       />
       <nav aria-label="SI/SM 화면" className="flex max-w-full flex-wrap border-b border-border">
           {TABS.map((x) => {
@@ -280,14 +280,14 @@ function RequestsTab({ adding, onDone }: { adding: boolean; onDone: () => void }
             <Button size="sm" variant={all ? "secondary" : "ghost"} className="rounded-md" aria-pressed={all} onClick={() => setAll(true)}>전체</Button>
           </div>
         }
-        bodyClassName="px-2 pb-2"
+       
       >
         {q.error ? (
           <ErrorState error={q.error} onRetry={q.reload} />
         ) : !q.data ? (
           <ListSkeleton rows={4} />
         ) : q.data.requests.length === 0 ? (
-          <EmptyState compact title="열린 요청이 없어요 - 고객사가 평온해요" hint={projectOpts.length === 0 ? "먼저 프로젝트를 만들면 장애·변경·문의를 받아 기한을 지켜봐요." : "장애·변경·문의를 받으면 여기서 기한을 지켜봐요. 요청은 「요청 받기」 칸에 적어요."} />
+          <EmptyState compact title="열린 요청이 없어요 - 고객사가 평온해요" hint={projectOpts.length === 0 ? "먼저 프로젝트를 만들면 장애·변경·문의를 받아 기한을 지켜봐요." : "장애·변경·문의를 받으면 여기서 기한을 지켜봐요. 요청은 위의 「요청 받기」를 눌러 적어요."} />
         ) : (
           <ListGroup>
             {q.data.requests.map((r) => (
@@ -308,28 +308,41 @@ function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "cust
     { label: "응답", state: r.respond, deadline: r.respondBy, at: r.respondedAt },
     { label: "해결", state: r.resolve, deadline: r.resolveBy, at: r.resolvedAt },
   ];
-  const rank: Record<SlaState, number> = { breach: 0, warn: 1, ok: 2, missed: 3, met: 4, none: 5, closed: 6 };
+  // 줄에는 더 급한 기한 하나 - 이미 어긴 기한(늦음)이 아직 여유 있는 기한보다 먼저 보인다
+  const rank: Record<SlaState, number> = { breach: 0, warn: 1, missed: 2, ok: 3, met: 4, none: 5, closed: 6 };
   const urgent = [...deadlines].sort((a, b) => rank[a.state] - rank[b.state] || (Date.parse(a.deadline ?? "") || Infinity) - (Date.parse(b.deadline ?? "") || Infinity))[0]!;
   const sla = SLA[urgent.state];
+  const noSla = noSlaWhy(r);
+  const [open, setOpen] = useState(false);
+  const detailId = useId();
+  // 줄은 이슈로 가는 링크 하나, 펼치기는 링크 밖 형제 단추(aria-expanded) - summary 안에 링크·단추를 겹쳐 넣지 않는다.
+  // 표지는 셋까지: 우선순위 · 기한(SLA 가 없으면 'SLA 없음') · 상태(계약 기간 밖이면 그 경고가 상태 자리를 쓰고 상태는 펼친 칸에)
   return (
-    <details className="min-w-0">
-      <summary className="min-h-6 cursor-pointer list-none focus-visible:ring-2 focus-visible:ring-ring">
-        <ListRow
-          title={<a href={`#/work/${enc(r.workItemId)}`} className="inline-flex min-h-6 items-center hover:underline" title={r.title}>{r.title}</a>}
-          meta={full ? r.customerName ?? "고객사 없음" : WORK_KIND[r.kind] ?? r.kind}
-          badges={<><PriorityChip p={r.priority} /><Tone tone={sla.tone}>{sla.sym} {urgent.label} {sla.text}{urgent.deadline && !["none", "closed", "met", "missed"].includes(urgent.state) && <When iso={urgent.deadline} />}</Tone><StateBadge k={r.status} table={WORK} /></>}
-          action={full && r.respondedAt === null && !closed ? <ActionButton size="sm" variant="outline"
-            confirmTitle="첫 응답을 기록할까요?" confirm={`'${r.title}' 에 지금 시각을 첫 응답으로 남겨요. 첫 응답은 되돌릴 수 없고 SLA 응답 판정에 쓰여요.`} confirmLabel="응답함"
-            onAct={() => post<{ already: boolean }>(`/api/work/${enc(r.workItemId)}/respond`, {})} ok={(x) => x.already ? "이미 응답한 요청이에요" : "첫 응답을 기록했어요"} after={refresh}>응답함</ActionButton> : undefined}
-        />
-      </summary>
-      <div className="space-y-2 border-t border-border p-3 text-xs">
+    <div className="min-w-0">
+      <ListRow
+        href={`#/work/${enc(r.workItemId)}`}
+        title={r.title}
+        meta={full ? r.customerName ?? "고객사 없음" : WORK_KIND[r.kind] ?? r.kind}
+        badges={<><PriorityChip p={r.priority} />{noSla ? <Tone tone="warn" title={noSla.replace(/ -$/, "")}>▲ SLA 없음</Tone> : <Tone tone={sla.tone}>{sla.sym} {urgent.label} {sla.text}{urgent.deadline && !["none", "closed", "met", "missed"].includes(urgent.state) && <When iso={urgent.deadline} />}</Tone>}{r.contractNote ? <Tone tone="warn" title={`계약 기간 밖: ${r.contractNote}`}>▲ 계약 기간 밖</Tone> : <StateBadge k={r.status} table={WORK} />}</>}
+        action={
+          <span className="flex items-center gap-1">
+            {full && r.respondedAt === null && !closed && <ActionButton size="sm" variant="outline"
+              confirmTitle="첫 응답을 기록할까요?" confirm={`'${r.title}' 에 지금 시각을 첫 응답으로 남겨요. 첫 응답은 되돌릴 수 없고 SLA 응답 판정에 쓰여요.`} confirmLabel="응답함"
+              onAct={() => post<{ already: boolean }>(`/api/work/${enc(r.workItemId)}/respond`, {})} ok={(x) => x.already ? "이미 응답한 요청이에요" : "첫 응답을 기록했어요"} after={refresh}>응답함</ActionButton>}
+            <Button size="icon-sm" variant="ghost" aria-expanded={open} aria-controls={detailId} aria-label={`${r.title} 기한 자세히`} onClick={() => setOpen((v) => !v)}>
+              <ChevronDown className={cn("size-4 transition-transform", !open && "-rotate-90")} aria-hidden="true" />
+            </Button>
+          </span>
+        }
+      />
+      <div id={detailId} hidden={!open} className="space-y-2 border-t border-border p-3 text-xs">
         {deadlines.map((d) => <div key={d.label} className="flex flex-wrap items-center gap-2"><span>{d.label}</span><SlaBadge state={d.state} deadline={d.deadline} at={d.at} /></div>)}
+        {r.contractNote && <div className="flex flex-wrap items-center gap-2"><span>상태</span><StateBadge k={r.status} table={WORK} /></div>}
         {full && <p className="break-words">{r.projectName}{r.reporter ? ` · 요청한 사람 ${r.reporter}` : ""}</p>}
         {noSlaWhy(r) && <p>{noSlaWhy(r)} <a href={`#/sism?tab=customers${r.projectId ? `&project=${enc(r.projectId)}` : ""}`} className="inline-flex min-h-6 items-center text-primary hover:underline">{r.customerName === null ? "고객사 연결" : "고객사 SLA 정책 정하기"}</a></p>}
         {r.contractNote && <p className="text-warn">계약 기간 밖: {r.contractNote}</p>}
       </div>
-    </details>
+    </div>
   );
 }
 
@@ -348,9 +361,9 @@ function CustomersTab({ adding, onDone }: { adding: boolean; onDone: () => void 
   const policyOpts: [string, string][] = ps.data.policies.map((p): [string, string] => [p.id, p.name]);
   return (
     <div className="space-y-7">
-      <Section title="고객사" description="계약 기간 밖에 받은 요청은 받되 경고해요(날짜는 UTC 기준)." bodyClassName="px-2 pb-2">
+      <Section title="고객사" description="계약 기간 밖에 받은 요청은 받되 경고해요(날짜는 UTC 기준).">
         {customers.length === 0 ? (
-          <EmptyState compact title="고객사가 아직 없어요" hint={owner ? "「고객사 추가」 칸에서 고객사를 추가하고 SLA 정책을 연결해 주세요." : "고객사는 이 PC 의 전체 관리자가 추가해요."} />
+          <EmptyState compact title="고객사가 아직 없어요" hint={owner ? "위의 「고객사 추가」를 눌러 고객사를 추가하고 SLA 정책을 연결해 주세요." : "고객사는 이 PC 의 전체 owner 가 추가해요."} />
         ) : (
           <ListGroup>
             {customers.map((c) => (
@@ -430,7 +443,7 @@ function CustomersTab({ adding, onDone }: { adding: boolean; onDone: () => void 
             )}
           </Section>
         ) : (
-          <Why why={owner ? null : "고객사·SLA 정책은 전체 관리자만 추가하고 고쳐요."} />
+          <Why why={owner ? null : "고객사·SLA 정책은 전체 owner 만 추가하고 고쳐요."} />
         )}
       </div>
     </div>
@@ -448,7 +461,7 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
   // 할 일이 없으면 주 단추를 끈다(ORB-265) — 끊을 고객사가 없는데 「끊기」, 이미 이은 고객사에 「잇기」
   const linkWhy = firstWhy([project === undefined, "프로젝트를 골라 주세요"], [cid === "" && !project?.customerId, "해제할 고객사가 없어요 - 연결할 고객사를 골라 주세요"], [cid !== "" && cid === project?.customerId, "이미 이 고객사에 연결되어 있어요"]);
   return (
-    <Section title="프로젝트 연결" description="프로젝트를 고객사에 연결하면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 관리자만 바꿔요.">
+    <Section title="프로젝트 연결" description="프로젝트를 고객사에 연결하면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 owner 만 바꿔요.">
       {projects.length === 0 ? (
         <ProjectNeed />
       ) : (
@@ -510,7 +523,7 @@ function SlaTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
   });
   return (
     <div className="space-y-7">
-      <Section title="SLA 정책" description="우선순위마다 응답·해결 시한이에요. 정책을 바꿔도 이미 받은 요청의 기한은 그대로예요." bodyClassName="px-2 pb-2">
+      <Section title="SLA 정책" description="우선순위마다 응답·해결 시한이에요. 정책을 바꿔도 이미 받은 요청의 기한은 그대로예요.">
         {policies.length === 0 ? (
           <EmptyState compact title="SLA 정책이 없어요" hint="정책이 없으면 요청에 기한이 붙지 않아요." />
         ) : (
@@ -565,7 +578,7 @@ function SlaTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
             fields={[
               { name: "name", label: "이름", required: true, wide: true },
               ...fields,
-              { name: "businessHours", label: "업무 시간으로만 세기(월~금)", type: "checkbox", value: false },
+              { name: "businessHours", label: "업무 시간으로만 세기(월~금)", type: "checkbox", value: false, hint: "주말과 업무 시간 밖은 세지 않아요. 공휴일은 따로 빼지 않아요." },
               { name: "bizStartHour", label: "업무 시작(시)", type: "number", value: "9" },
               { name: "bizEndHour", label: "업무 끝(시)", type: "number", value: "18" },
               {
@@ -596,7 +609,7 @@ function SlaTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
           />
         </Section>
       ) : (
-        <Why why={owner ? null : "SLA 정책은 전체 관리자만 추가하고 고쳐요."} />
+        <Why why={owner ? null : "SLA 정책은 전체 owner 만 추가하고 고쳐요."} />
       )}
     </div>
   );
@@ -662,7 +675,7 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
             <Kpi label="정정 대기" icon={<Wrench className="size-3.5" />} value={`${s.pendingCorrections}건`} hint="확정되면 원래 기록 대신 정정 값을 세요" />
           </div>
           <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
-            <Section title={`${q.data.month} 기록`} description="확정한 기록은 고칠 수 없어요 - 바로잡을 땐 정정 기록을 새로 써요." bodyClassName="px-2 pb-2">
+            <Section title={`${q.data.month} 기록`} description="확정한 기록은 고칠 수 없어요 - 바로잡을 땐 정정 기록을 새로 써요.">
               {q.data.entries.length === 0 ? (
                 <EmptyState compact title="이 달에 적은 공수가 없어요" />
               ) : (
@@ -745,7 +758,7 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
                 )}
               </Section>}
               {s.byPerson.length > 0 && (
-                <Section title="사람별" bodyClassName="px-2 pb-2">
+                <Section title="사람별">
                   <ListGroup>
                     {s.byPerson.map((p) => (
                       <div key={p.personId} className="flex items-center gap-3 px-3 py-2 text-sm">
@@ -973,7 +986,7 @@ function ReportView({ r }: { r: Report }) {
           </ul>
         )}
       </Section>
-      <Section title="요청 목록" bodyClassName="px-2 pb-2">
+      <Section title="요청 목록">
         {r.requests.items.length === 0 ? (
           <EmptyState compact title="이 달에 받은 요청이 없어요" />
         ) : (

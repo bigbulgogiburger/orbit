@@ -3,7 +3,11 @@
 // (두뇌 키 거절 — 창 유지·키 칸 아래 이유 — 는 test/web/orb195-ui.test.ts 가 실제로 그려 본다.)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
 import test from "node:test";
+import { transformSync } from "esbuild";
 import { openDb } from "../../src/core/db.ts";
 import { makeApp } from "../../src/core/app.ts";
 import { ensureDeploy, lastVerify, recordVerify } from "../../src/deploy/store.ts";
@@ -79,8 +83,57 @@ test("ORB-273 하트비트: 무인 꺼짐 이유는 글(title 아님) + 「실�
   const h = ui("pages/heartbeat.tsx");
   assert.doesNotMatch(h, /<Tone tone=\{u\.tone\} title=\{c\.unattended\.reason\}>/, "이유가 툴팁에만");
   assert.match(h, /o\.projects\.some\(\(c\) => !c\.unattended\.isolated && !c\.unattended\.allowLocal\)[\s\S]{0,100}\{NO_UNATTENDED_TEXT\} <NoUnattendedNext projectId=\{null\} \/>/);
-  assert.match(h, /<a href="#\/exec"[^>]*>실행 환경<\/a>/);
-  assert.match(h, /href=\{`#\/projects\/\$\{enc\(projectId\)\}`\}[^>]*>무인 실행 허용 요청<\/a>/);
-  assert.match(h, /w\.skipReason === "no_isolated_executor" \? "무인 실행 꺼짐" : skip/);
+  assert.doesNotMatch(h, /"무인 실행 꺼짐" : skip/, "그려지지 않는 갈래가 남았다");
+  // 실제로 그려서 본다(실제 공용 줄 ListRow) - 소스에 링크 글자가 남아 있는지가 아니라 화면에 링크가 나오는지
+  const { ControlRow, WakeRow } = heartbeatRows();
+  const off = { id: "prj-off", name: "결제", repos: 1, watchBranches: ["main"], lead: null, unattended: { ok: false, isolated: false, allowLocal: false, reason: "" }, dockerEngine: null, currentRun: null, lastWakeAt: null, strikes: 0, cooldownUntil: null };
+  const row = draw(ControlRow, { c: off, onChanged() {} });
+  assert.match(row, /<a href="#\/exec"[^>]*>실행 환경<\/a>/);
+  assert.match(row, /<a href="#\/projects\/prj-off"[^>]*>무인 실행 허용 요청<\/a>/, "프로젝트 줄에 그 프로젝트의 무인 실행 허용 요청 길이 없다");
+  assert.doesNotMatch(draw(ControlRow, { c: { ...off, unattended: { ...off.unattended, isolated: true }, dockerEngine: true }, onChanged() {} }), /무인 실행 허용 요청/, "격리 장소가 있는데 요청 길을 보인다");
+  // 건너뛴 깨움(no_isolated_executor): 이유 글과 같은 길이 펼치지 않아도(details 밖) 보인다
+  const skipped = { id: "wk-1", agentId: null, projectId: "prj-off", source: "commit", work: "check", reason: "새 커밋", status: "skipped", coalesced: 0, runId: null, skipReason: "no_isolated_executor", outcome: null, error: null, attempt: 1, trigger: "auto", at: new Date().toISOString() };
+  const visible = draw(WakeRow, { w: skipped }).replace(/<details[\s\S]*?<\/details>/g, "");
+  assert.match(visible, /격리 실행 환경도 무인 허용 카드도 없어요/);
+  assert.match(visible, /<a href="#\/exec"[^>]*>실행 환경<\/a>/);
+  assert.match(visible, /<a href="#\/projects\/prj-off"[^>]*>무인 실행 허용 요청<\/a>/, "건너뛴 깨움에 같은 길이 없다");
   assert.match(src("heartbeat/reconcile.ts"), /body: `\$\{adm\.reason\}\\n\$\{t\.branch\} 에 새 커밋/);
 });
+
+/** 하트비트 화면의 줄 부품을 실제 공용 줄(ListRow)로 서버 렌더한다 - 네트워크·디렉터리·권한만 대역(bm-o3-render 와 같은 방식). */
+const uiReq = createRequire(new URL("../../ui/package.json", import.meta.url));
+const React = uiReq("react");
+const { renderToStaticMarkup } = uiReq("react-dom/server");
+const draw = (component: unknown, props: Record<string, unknown>): string => renderToStaticMarkup(React.createElement(component, props)).replaceAll("<!-- -->", "");
+function heartbeatRows(): Record<string, any> {
+  const el = React.createElement;
+  const tone = ({ tone, children }: any) => el("span", { "data-tone": tone }, children);
+  const hint = ({ code }: any) => (code ? el("code", null, code) : null);
+  const frame = ui("components/common.tsx");
+  const commonModule = { exports: {} as Record<string, any> };
+  runInNewContext(transformSync(`import { Children, isValidElement } from 'react';
+const cn = (...a) => a.flat(9).filter((x) => typeof x === 'string' && x !== '').join(' ');
+const Tone = globalThis.tone; const CodeHint = globalThis.hint; const Shimmer = () => null;
+${frame.slice(frame.indexOf("// ── 목록 줄·지금 상태 줄·칸·숫자 (ORB-362)"))}`, { loader: "tsx", jsx: "automatic", format: "cjs" }).code, { module: commonModule, exports: commonModule.exports, require: uiReq, tone, hint });
+  const common = new Proxy<Record<string, any>>({
+    ...commonModule.exports, Tone: tone, CodeHint: hint,
+    StateBadge: ({ k, table }: any) => el("span", { "data-state": k }, table?.[k]?.text ?? k),
+    IdChip: ({ id }: any) => el("code", null, id),
+  }, { get: (t, k) => (k in t ? t[k as string] : () => null) });
+  const button = ({ children, asChild, ...p }: any) => (asChild ? children : el("button", { "aria-label": p["aria-label"] }, children));
+  const module = { exports: {} as Record<string, any> };
+  runInNewContext(transformSync(`${ui("pages/heartbeat.tsx")}\nexport { ControlRow, WakeRow };`, { loader: "tsx", jsx: "automatic", format: "cjs" }).code, {
+    module, exports: module.exports,
+    require(id: string) {
+      if (id === "@/components/common") return common;
+      if (id.startsWith("@/components/ui/")) return new Proxy({}, { get: () => button });
+      if (id === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => undefined, agentOf: () => undefined }) };
+      if (id === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null, projectsFor: () => [] }) };
+      if (id === "@/hooks/use-api") return { useApi: () => ({ data: undefined, error: null, reload() {} }) };
+      if (id === "@/lib/store") return { sessionStore: {}, useStore: () => null, bumpChange() {} };
+      if (id.startsWith("@/lib/")) return uiReq(fileURLToPath(new URL(`../../ui/src/${id.slice(2)}.ts`, import.meta.url)));
+      return uiReq(id);
+    },
+  });
+  return module.exports;
+}

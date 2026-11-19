@@ -149,7 +149,17 @@ test("사용법: 하위 명령 없음·모르는 하위 명령·모르는 옵션
   for (const args of cases) {
     const r = await orbit(home, ...args);
     assert.equal(r.code, EXIT.usage, `${args.join(" ")} → ${r.code} ${r.err}`);
-    assert.match(r.err, /orbit up/, `${args.join(" ")} 의 사용법이 없다`);
+    // 그 명령 묶음의 사용법이 바로 보이면 된다(묶음 이름만 침·빠진 인자·틀린 값) - 다른 묶음의 사용법까지 쏟지는 않는다(ORB-370).
+    if (new RegExp(`^ {2}orbit ${args[0]}\\b`, "m").test(r.err)) {
+      assert.doesNotMatch(r.err, /^ {2}orbit card\b/m, `${args.join(" ")} 가 다른 묶음의 사용법까지 쏟는다`);
+      continue;
+    }
+    // 모르는 명령은 짧은 오류 + 도움말 길(orbit help <묶음>|all)을 보인다 — 그 길이 실제로 그 명령의 사용법을 준다.
+    const pointer = /orbit help (\S+)/.exec(r.err)?.[1];
+    assert.ok(pointer !== undefined, `${args.join(" ")} 의 사용법·도움말 안내가 없다: ${r.err}`);
+    const h = await orbit(home, "help", pointer);
+    assert.equal(h.code, EXIT.ok);
+    assert.match(h.out, new RegExp(`^ {2}orbit ${pointer === "all" ? "up" : pointer}\\b`, "m"), `${args.join(" ")} 의 도움말 길(orbit help ${pointer})에 사용법이 없다`);
   }
   assert.equal(existsSync(join(home, DAEMON_FILE)), false, "사용법 오류인데 데몬이 떴다");
 });

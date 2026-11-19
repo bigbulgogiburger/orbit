@@ -108,11 +108,14 @@ export function StateBadge({ k, table = STATE, text, className }: { k: string; t
   );
 }
 
-/** 원래 코드(ORB-255) — 본문은 한국어 문장이고, 서버 코드는 문의할 때 쓰는 작은 보조 표지로만. */
-export function CodeHint({ code, className }: { code: string | null | undefined; className?: string }) {
+/**
+ * 원래 코드(ORB-255) — 본문은 한국어 문장이고, 서버 코드는 문의할 때 쓰는 작은 보조 표지로만.
+ * 풍선말(title)의 기본은 막힘·실패의 원인 코드 안내다. 원인 코드가 아닌 원값(역할 값 등)에 쓸 때는 title 로 맞는 말을 준다.
+ */
+export function CodeHint({ code, className, title = "원인 코드 - 문의할 때 알려 주세요" }: { code: string | null | undefined; className?: string; title?: string }) {
   if (!code) return null;
   return (
-    <span title="원인 코드 - 문의할 때 알려 주세요" className={cn("max-w-full shrink-0 break-all font-mono text-xs text-subtle-foreground", className)}>
+    <span title={title} className={cn("max-w-full shrink-0 font-mono text-xs text-subtle-foreground [overflow-wrap:anywhere]", className)}>
       {code}
     </span>
   );
@@ -147,7 +150,7 @@ export function PageHeader({
 }) {
   return (
     // 제목과 주 단추를 나란히 두는 것은 넓은 화면(lg)부터 — 768 처럼 사이드바가 있는 중간 폭에서 거르기 상자들이 부제를 76px 로 누르던 것(ORB-295 S17)
-    <header className="relative flex flex-col gap-4 pb-5 lg:flex-row lg:items-end lg:justify-between">
+    <header className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
       <div className="flex min-w-0 items-start gap-4 lg:flex-1">
         {icon}
         <div className="min-w-0">
@@ -162,7 +165,7 @@ export function PageHeader({
                   ) : (
                     <span>{c.label}</span>
                   )}
-                  <span aria-hidden="true" className="opacity-50">
+                  <span aria-hidden="true" className="text-subtle-foreground">
                     /
                   </span>
                 </span>
@@ -596,7 +599,7 @@ export function ActionButton<T, F = undefined>({
           }}>
             <AlertDialogHeader>
               <AlertDialogTitle>{confirmTitle ?? "확인해 주세요"}</AlertDialogTitle>
-              <AlertDialogDescription className="text-pretty">{confirm}</AlertDialogDescription>
+              <AlertDialogDescription className="text-pretty whitespace-pre-line">{confirm}</AlertDialogDescription>
             </AlertDialogHeader>
             {stale && (
               <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
@@ -673,11 +676,21 @@ export function AgentChip({ id, size = 24, className, showMood }: { id: string |
   if (a === undefined) return <IdChip id={id} />;
   const mood = dir.moodOf(a);
   return (
-    <a href={`#/agents/${encodeURIComponent(a.id)}`} className={cn("inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline", className)}>
-      <Mascot look={a.look} seed={a.id} mood={mood} size={size} />
-      <span className="truncate" title={a.name}>{a.name}</span>
-      {showMood && <span className="text-xs font-normal text-muted-foreground">· {MOOD_TEXT[mood]}</span>}
-    </a>
+    showMood ? (
+      // 기분 글은 자리가 모자라면 이름 아래로 내려간다 - 좁은 칸에서 이름을 깎거나 기분 글을 두 줄로 쪼개지 않는다
+      <a href={`#/agents/${encodeURIComponent(a.id)}`} className={cn("inline-flex max-w-full min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 font-medium hover:underline", className)}>
+        <span className="inline-flex max-w-full min-w-0 items-center gap-1.5">
+          <Mascot look={a.look} seed={a.id} mood={mood} size={size} />
+          <span className="truncate" title={a.name}>{a.name}</span>
+        </span>
+        <span className="text-xs font-normal whitespace-nowrap text-muted-foreground">· {MOOD_TEXT[mood]}</span>
+      </a>
+    ) : (
+      <a href={`#/agents/${encodeURIComponent(a.id)}`} className={cn("inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline", className)}>
+        <Mascot look={a.look} seed={a.id} mood={mood} size={size} />
+        <span className="truncate" title={a.name}>{a.name}</span>
+      </a>
+    )
   );
 }
 
@@ -761,7 +774,8 @@ export function Notice({ tone = "info", children, icon, action }: { tone?: ToneN
   return (
     <div role="status" className={cn("flex min-w-0 flex-wrap items-start gap-2.5 rounded-lg px-3 py-3 text-[13px] leading-[18px]", TONE_CLASS[tone])}>
       {icon && <span className="mt-0.5 shrink-0">{icon}</span>}
-      <div className="min-w-0 flex-[1_1_12rem] text-pretty">{children}</div>
+      {/* 색 띠 안의 글 링크는 띠의 글색 + 밑줄 - 브랜드색 링크는 다크 경고 띠 위에서 대비가 모자랐다. 단추 모양 링크(data-slot)는 그대로 둔다 */}
+      <div className="min-w-0 flex-[1_1_12rem] text-pretty [&_a:not([data-slot])]:font-medium [&_a:not([data-slot])]:text-current [&_a:not([data-slot])]:underline [&_a:not([data-slot])]:underline-offset-2">{children}</div>
       {action && <div className="shrink-0 self-center">{action}</div>}
     </div>
   );
@@ -775,6 +789,7 @@ export function Notice({ tone = "info", children, icon, action }: { tone?: ToneN
  * 목록 묶음 — 테두리 상자 하나 안에서 줄(ListRow)이 선으로 나뉜다.
  * 머리(title·count·action)는 준 것만 그린다. 줄이 없으면 empty 한 줄, empty 도 없으면 아무것도 그리지 않는다
  * (읽는 중에는 ListSkeleton 을 쓴다 - 읽는 중에 "없어요"를 보이지 않는다).
+ * collapsed 면 머리만 그린다 - 접은 묶음이 통째로 사라지면 다시 펼 단추도 없어진다. 펼치는 단추는 action 으로 준다(aria-expanded 는 그 단추에).
  */
 export function ListGroup({
   title,
@@ -782,6 +797,8 @@ export function ListGroup({
   action,
   children,
   empty,
+  collapsed,
+  bare,
   className,
   "aria-label": ariaLabel,
 }: {
@@ -790,16 +807,19 @@ export function ListGroup({
   action?: ReactNode;
   children?: ReactNode;
   empty?: ReactNode;
+  collapsed?: boolean;
+  /** 상자(구역·펼친 칸) 안에 넣는 목록 - 테두리·바탕 없이 줄 사이 선만. 상자 안에 상자를 만들지 않는다. */
+  bare?: boolean;
   className?: string;
   "aria-label"?: string;
 }) {
   const rows = Children.toArray(children);
-  if (rows.length === 0 && empty === undefined) return null;
+  if (rows.length === 0 && empty === undefined && collapsed !== true) return null;
   const head = title !== undefined || action !== undefined;
   return (
-    <div className={cn("surface min-w-0 overflow-hidden", className)}>
+    <div className={cn(bare ? "min-w-0" : "surface min-w-0 overflow-hidden", className)}>
       {head && (
-        <div className="flex min-h-8 items-center justify-between gap-2 border-b border-border px-3 py-1">
+        <div className={cn("flex min-h-8 items-center justify-between gap-2 px-3 py-1", collapsed !== true && "border-b border-border")}>
           <div className="flex min-w-0 items-baseline gap-1.5 text-xs font-medium text-muted-foreground">
             <span className="min-w-0 truncate" title={typeof title === "string" ? title : undefined}>{title}</span>
             {count !== undefined && <span className="tnum text-subtle-foreground">{count}</span>}
@@ -807,7 +827,7 @@ export function ListGroup({
           {action !== undefined && <div className="flex shrink-0 items-center gap-1.5">{action}</div>}
         </div>
       )}
-      {rows.length > 0 ? (
+      {collapsed === true ? null : rows.length > 0 ? (
         <ul role="list" aria-label={ariaLabel ?? (typeof title === "string" ? title : undefined)} className="divide-y divide-border">
           {rows.map((row, i) => (
             <li key={isValidElement(row) && row.key !== null ? row.key : i} className="min-w-0">
@@ -825,8 +845,11 @@ export function ListGroup({
 /**
  * 목록 한 줄 — [앞 기호] [제목 · 덧붙임] [오른쪽: 표지 셋까지 · 시각] (+ 줄 끝 단추 하나).
  * href 가 있으면 줄 전체가 링크 하나다. 링크 안에 단추·링크를 또 넣지 않는다 - 줄 안 행동은 action 으로 주면 링크 바깥 형제로 그린다.
- * 좁은 화면에서는 덧붙임이 제목 아래로, 오른쪽 묶음이 다음 줄로 내려간다(가로 넘침 없음).
+ * 좁은 화면에서는 덧붙임이 제목 아래로, 오른쪽 묶음이 다음 줄로 내려간다(가로 넘침 없음). 앞 기호와 글은 한 묶음이라 기호만 혼자 한 줄에 남지 않는다.
+ * 한 줄 줄은 제목이 먼저다(긴 제목은 덧붙임을 줄인다 - 덧붙임에 바닥 폭을 주면 홈 피드처럼 좁은 칸에서 제목이 더 잘린다). 덧붙임이 칩 여러 개이거나 꼭 보여야 하면 twoLine 으로 둔다.
  * 제목은 한 줄 말줄임(전체 글은 title). 가리면 안 되는 제목은 wrapTitle 로 줄바꿈한다.
+ * wrapTitle 줄의 덧붙임은 제목 옆 자리가 14rem 보다 좁으면 제목 아래 줄로 내려가 넓게 쓴다(폭 0 으로 눌려 한 글자씩 잘리지 않게).
+ * 한 줄짜리 줄은 제목과 덧붙임을 가운데로 맞춘다(덧붙임에 오브·ID 칩이 있어도 제목이 어긋나지 않게).
  */
 export function ListRow({
   href,
@@ -860,16 +883,19 @@ export function ListRow({
   const full = titleText ?? (typeof title === "string" ? title : undefined);
   const body = (
     <>
-      {icon !== undefined && (
-        <span className={cn("flex h-5 min-w-4 shrink-0 items-center justify-center", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{icon}</span>
-      )}
-      <span className={cn("flex min-w-0 flex-[1_1_12rem] flex-col gap-x-2 gap-y-0.5", !twoLine && "sm:flex-row sm:items-baseline")}>
-        <span className={cn("min-w-0 text-sm font-medium", wrapTitle ? "text-pretty [overflow-wrap:anywhere]" : "truncate")} title={wrapTitle ? undefined : full}>
-          {title}
-        </span>
-        {meta !== undefined && (
-          <span className={cn("min-w-0 text-[13px] leading-[18px] text-muted-foreground", wrapTitle ? "[overflow-wrap:anywhere]" : "truncate", !twoLine && "sm:flex-1 sm:basis-0")} title={!wrapTitle && typeof meta === "string" ? meta : undefined}>{meta}</span>
+      {/* 앞 기호 + 글은 한 묶음 - 줄이 좁아 오른쪽 묶음이 내려가도 기호가 글과 떨어지지 않는다 */}
+      <span className="flex min-w-0 flex-[1_1_12rem] items-start gap-x-2.5">
+        {icon !== undefined && (
+          <span className={cn("flex h-5 min-w-4 shrink-0 items-center justify-center", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{icon}</span>
         )}
+        <span className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"))}>
+          <span className={cn("min-w-0 text-sm font-medium", wrapTitle ? "max-w-full text-pretty [overflow-wrap:anywhere]" : "truncate")} title={wrapTitle ? undefined : full}>
+            {title}
+          </span>
+          {meta !== undefined && (
+            <span className={cn("min-w-0 text-[13px] leading-[18px] text-muted-foreground", wrapTitle ? "[overflow-wrap:anywhere]" : "truncate", !twoLine && (wrapTitle ? "sm:flex-[1_1_14rem]" : "sm:flex-1 sm:basis-0"))} title={!wrapTitle && typeof meta === "string" ? meta : undefined}>{meta}</span>
+          )}
+        </span>
       </span>
       {(badges !== undefined || time !== undefined) && (
         <span className="ml-auto flex min-h-5 max-w-full shrink-0 flex-wrap items-center gap-2">
@@ -950,8 +976,9 @@ export function StatusStrip({
       )}
     >
       <Tone tone={tone} className={soft ? "bg-card" : undefined}>
-        {icon}
-        {label}
+        {/* 기호와 글을 따로 감싼다 - 글자끼리 붙으면 표지의 간격을 받지 못한다("◆검토 중") */}
+        {icon !== undefined && icon !== null && icon !== false && <span aria-hidden="true">{icon}</span>}
+        <span>{label}</span>
       </Tone>
       <p className="min-w-0 flex-[1_1_16rem] text-sm text-pretty">{children}</p>
       <CodeHint code={code} />
@@ -988,7 +1015,7 @@ export function Field({
     <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
       <label htmlFor={htmlFor} className="flex flex-wrap items-baseline gap-x-1.5 text-[13px] leading-[18px] font-medium">
         {label}
-        {required && <span className="text-xs font-normal text-muted-foreground">필수</span>}
+        {required && <span data-required-mark="" className="text-xs font-normal text-muted-foreground">필수</span>}
       </label>
       {children}
       {bad ? (
@@ -1003,6 +1030,9 @@ export function Field({
     </div>
   );
 }
+
+/** 공용 고르기 부품(NativeSelect)을 쓰지 않는 맨 <select> 의 모양 - 입력 칸과 같은 높이·모서리·테두리·바탕·초점 고리. 화면마다 따로 적지 않는다. */
+export const SELECT_CLASS = "h-8 min-w-0 rounded-md border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Field 안의 칸에 펼치는 속성 — id 와, 지금 보이는 도움말·오류 글을 칸에 잇는 aria 값. */
 export function fieldAria(id: string, o: { help?: unknown; error?: unknown; required?: boolean } = {}): { id: string; "aria-describedby"?: string; "aria-invalid"?: true; "aria-required"?: true } {
@@ -1023,12 +1053,14 @@ export function Stat({ label, value, hint, href, className }: { label: ReactNode
     <>
       <span className="text-xs font-medium text-muted-foreground">{label}</span>
       {value === undefined ? (
-        <span aria-busy="true" aria-label="읽는 중" className="flex h-7 items-center">
+        <span aria-busy="true" className="flex h-7 items-center">
           <Shimmer className="h-5 w-10 rounded-md" />
+          <span className="sr-only">읽는 중</span>
         </span>
       ) : value === null ? (
-        <span className="text-xl leading-7 font-semibold text-muted-foreground" title="확인하지 못했어요" aria-label="확인하지 못했어요">
-          -
+        <span className="text-xl leading-7 font-semibold text-muted-foreground" title="확인하지 못했어요">
+          <span aria-hidden="true">-</span>
+          <span className="sr-only">확인하지 못했어요</span>
         </span>
       ) : (
         <span className="tnum text-xl leading-7 font-semibold tracking-[-0.01em]">{value}</span>

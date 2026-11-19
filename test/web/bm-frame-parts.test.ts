@@ -71,6 +71,23 @@ test("ORB-362 ListRow: 제목은 한 줄 말줄임 + 전체 글 title, wrapTitle
   assert.doesNotMatch(wrap, /title="/);
 });
 
+test("ORB-362 ListRow: 제목을 줄바꿈하는 줄은 덧붙임이 폭 0 으로 눌리지 않는다 - 자리가 모자라면 아래 줄로, 한 줄짜리 줄은 가운데 맞춤", () => {
+  const wrap = html(h(ListRow, { title: "모델이 끝났다고 했지만 바뀐 파일이 없어요", meta: "frontend-dev · 모델 fake-web", wrapTitle: true }));
+  assert.match(wrap, /sm:flex-wrap/, "덧붙임이 아래 줄로 내려갈 수 없다");
+  assert.match(wrap, /sm:flex-\[1_1_14rem\]/, "덧붙임의 바닥 폭이 없다");
+  assert.doesNotMatch(wrap, /sm:basis-0/, "제목이 길면 덧붙임이 폭 0 이 된다");
+  const one = html(h(ListRow, { title: "billing-web", meta: "web-lead" }));
+  assert.match(one, /sm:items-center/);
+  assert.match(one, /sm:basis-0/);
+  assert.doesNotMatch(one, /sm:flex-wrap/);
+});
+
+test("ORB-362 StatusStrip: 기호와 글은 따로 감싸 표지의 간격을 받는다 - 기호는 보조 기술에서 감춘다", () => {
+  const out = html(h(StatusStrip, { tone: "warn", label: "검토 중", icon: "◆" }, "바뀐 내용을 보고 정해 주세요."));
+  assert.match(out, /<span aria-hidden="true">◆<\/span><span>검토 중<\/span>/);
+  assert.doesNotMatch(html(h(StatusStrip, { tone: "info", label: "결정 대기" }, "답을 기다려요.")), /aria-hidden/);
+});
+
 test("ORB-362 ListRow: 상태 색은 앞 기호에만 - 줄 한쪽 색 막대를 쓰지 않는다", () => {
   const out = html(h(ListRow, { href: "#/x", title: "막힌 이슈", icon: h("i", null, "!"), tone: "bad" }));
   assert.match(out, /<span class="[^"]*text-bad[^"]*"><i>!<\/i><\/span>/);
@@ -94,6 +111,18 @@ test("ORB-362 ListGroup: 줄이 없으면 empty 한 줄, empty 도 없으면 아
   assert.match(html(h(ListGroup, { title: "막힘", empty: "막힌 이슈가 없어요" })), /막힌 이슈가 없어요/);
   assert.doesNotMatch(html(h(ListGroup, { title: "막힘", empty: "막힌 이슈가 없어요" })), /<ul/);
   assert.equal(html(h(ListGroup, { title: "막힘" })), "");
+});
+
+test("ORB-362 ListGroup: 접은 묶음(collapsed)은 머리만 남는다 - 통째로 사라지면 다시 펼 단추가 없다", () => {
+  const folded = html(h(ListGroup, { title: "완료", count: 3, collapsed: true, action: h("button", { "aria-expanded": false }, "펼치기") }));
+  assert.match(folded, /완료/);
+  assert.match(folded, />3</);
+  assert.match(folded, /<button aria-expanded="false">펼치기<\/button>/);
+  assert.doesNotMatch(folded, /<ul/);
+  // 접혀 있어도 줄을 넘겼다면 그리지 않을 뿐 머리는 그대로다
+  const withRows = html(h(ListGroup, { title: "완료", collapsed: true }, h(ListRow, { title: "숨은 줄" })));
+  assert.match(withRows, /완료/);
+  assert.doesNotMatch(withRows, /숨은 줄/);
 });
 
 test("ORB-362 ListSkeleton: 읽는 중 표시이고 줄 수만큼 그린다", () => {
@@ -148,7 +177,9 @@ test("ORB-362 Stat: 읽는 중(undefined)·모름(null)·0 을 서로 다르게 
   assert.match(loading, /aria-busy="true"/);
   assert.doesNotMatch(loading, />0<|>-</);
   const unknown = html(h(Stat, { label: "결정", value: null }));
-  assert.match(unknown, /aria-label="확인하지 못했어요"[^>]*>-<\/span>/);
+  // 보이는 '-' 는 보조 기술에서 감추고 뜻은 글로 읽힌다(generic span 의 aria-label 은 읽히지 않는다)
+  assert.match(unknown, /<span aria-hidden="true">-<\/span><span class="sr-only">확인하지 못했어요<\/span>/);
+  assert.match(loading, /<span class="sr-only">읽는 중<\/span>/);
   assert.doesNotMatch(unknown, />0</);
   const zero = html(h(Stat, { label: "결정", value: 0, hint: "기다리는 결정이 없어요" }));
   assert.match(zero, />0<\/span>/);

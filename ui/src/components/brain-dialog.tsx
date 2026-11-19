@@ -100,6 +100,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
   const pending = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [fieldProblem, setFieldProblem] = useState<{ field: string; text: string } | null>(null);
+  // 「고급 설정」 접힘 - 그 안 칸(제한 시간)에 오류가 나면 연다(접힌 채면 오류도 초점도 보이지 않는다)
+  const [advanced, setAdvanced] = useState(false);
 
   const kind = catalog.kinds.find((k) => k.kind === kindName);
   if (kind === undefined) return <p className="text-sm text-muted-foreground">이 종류는 지금 고를 수 없어요. 창을 닫고 다시 열어 주세요.</p>;
@@ -147,7 +149,13 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
       setFieldProblem(field && found ? { field, text: found } : null);
       if (field === "key") setKeyProblem(found);
       if (field === "env") setEnvProblem(found);
-      if (field && typeof document !== "undefined") document.getElementById(`${uid}-${field}`)?.focus();
+      if (field === "timeout") setAdvanced(true);
+      if (field && typeof document !== "undefined") {
+        const el = document.getElementById(`${uid}-${field}`);
+        const fold = el?.closest("details");
+        if (fold) fold.open = true; // 다시 그리기 전에 열어야 지금 초점이 들어간다
+        el?.focus();
+      }
       return;
     }
     setFieldProblem(null);
@@ -211,7 +219,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
         <div className="grid gap-2 sm:grid-cols-2">{choices.filter((c) => c.mode !== "env").map(authCard)}</div>
         {mode === "cli-login" && <p className={HINT}>Orbit 은 로그인 화면을 만들지 않고 로그인 정보를 받지 않아요. 터미널에서 이미 로그인해 둔 것을 그대로 써요.</p>}
         {mode === "vault-key" && (
-          <Field label="API 키" htmlFor={`${uid}-key`} help="키는 이 PC 금고에 저장하고 다시 보여 주지 않아요." error={keyProblem}>
+          <Field label="API 키" htmlFor={`${uid}-key`} help="키는 이 PC 의 시크릿 저장소에만 두고, 이 모델을 돌릴 때만 꺼내요. 저장한 뒤에는 다시 보여 주지 않아요." error={keyProblem}>
             <Input {...fieldAria(`${uid}-key`, { help: true, error: keyProblem })} type="password" autoComplete="off" value={keyDraft} disabled={!vault.ok} onChange={(e) => setKeyDraft(e.target.value)} />
 
             {stored && storedKey !== null && (
@@ -248,7 +256,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
             <div className="mt-2 min-w-0 space-y-2">
               {authCard(envChoice)}
               {mode === "env" && (
-                <Field label="변수 이름" htmlFor={`${uid}-env`} help="값 대신 환경변수 이름만 적어요." error={envProblem}>
+                <Field label="변수 이름" htmlFor={`${uid}-env`} help="Orbit 을 띄운 터미널의 이 변수를 이 모델에게만 넘겨요. 값은 저장하지 않아요." error={envProblem}>
                   <Input {...fieldAria(`${uid}-env`, { help: true, error: envProblem })} value={envName} disabled={brainSaved} placeholder={keyEnv ?? undefined} spellCheck={false} onChange={(e) => { setEnvName(e.target.value); setEnvProblem(null); }} className="font-mono text-[13px]" />
 
                 </Field>
@@ -306,7 +314,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
         </fieldset>
       )}
 
-      <details className="rounded-lg bg-muted/50 px-3 py-2">
+      <details className="rounded-lg bg-muted/50 px-3 py-2" open={advanced} onToggle={(e) => setAdvanced(e.currentTarget.open)}>
         <summary className="min-h-6 cursor-pointer text-[13px] font-medium">고급 설정</summary>
         <div className="mt-2 grid min-w-0 gap-3 sm:grid-cols-2">
           <Field label="설명(선택)" htmlFor={`${uid}-label`}>

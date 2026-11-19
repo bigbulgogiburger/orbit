@@ -234,6 +234,22 @@ export function priorAnswerNote(others: readonly { answer: string | null; state:
 }
 
 /**
+ * 아직 사람의 답이나 적용을 기다리는 다른 변경의 카드(열림·접수됨) — 저장소 화면의 '결정을 기다리는 변경' 묶음.
+ * 카드 상태 비교는 화면이 아니라 여기서만 한다(화면이 효력·적용 표시를 스스로 정하지 않게 - ui-bundle 고정).
+ */
+export function waitingCards<T extends { state: string }>(others: readonly T[] | null | undefined): T[] {
+  return (others ?? []).filter((o) => o.state === "OPEN" || o.state === "ANSWERED");
+}
+
+/**
+ * 열린 카드의 상태 줄 한 문장 — 검사가 통과했고 AI 리뷰가 '지적 없음'이어도 승인이 아니다. 사람의 결정이 필요하다고 말한다.
+ * 그 밖(검사 미통과·안 돌림·AI 지적 있음·모름)에는 읽고 고르라는 말만 한다 - 모르는 상태를 통과처럼 말하지 않는다.
+ */
+export function openCardLead(checksState: string | null | undefined, aiState: string | null | undefined): string {
+  return checksState === "PASS" && aiState === "NO_FINDINGS" ? "검사는 통과했고 AI 리뷰는 지적이 없어요. 사람의 결정이 필요해요." : "파일과 검사 기록을 읽고 답을 골라 주세요.";
+}
+
+/**
  * 결정할 변경이 없는가(ORB-252) — 이미 합친 변경이거나 base 와 head 가 같은 빈 변경. 그때는 카드 받기·답·적용을 보이지 않는다.
  * 모르면(병합 기록을 못 읽음) 결정할 변경이 있다고 본다 — 단추가 남을 뿐 서버가 다시 막는다.
  */

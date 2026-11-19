@@ -17,7 +17,7 @@ import { ensureObserve, getSource, incidentFor, recordRun, saveSource } from "./
 import { cloudRead, confirmHost, scanHost, sshRead, TemplateReadError, templateRead } from "./transport.ts";
 import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
 import { enabledTemplate } from "./template-card.ts";
-import type { Source } from "./types.ts";
+import { PROBLEM_NEXT, type ProblemNext, type ReadResult, type Source } from "./types.ts";
 import { advanceMetrics, metricPiece, readMetrics } from "./metrics.ts";
 import type { MetricSample } from "./types.ts";
 
@@ -36,10 +36,16 @@ export const STOPPED_TEXT = "모두 멈춤(ESTOP) 중이에요 - 하트비트에
 const refused = (a: { code: string; reason: string }): OrbitError => new OrbitError("HOLD", `${a.code}: ${a.reason}`, { admission: a.code });
 /** 알림 제목이 이미 '…: 못 읽음' 이라 본문 앞머리 '못 읽음 — ' 는 떼고 이유만(ORB-329 7 — 홈 경보·실행 줄의 ORB-317 과 같은 꼴). 원천의 problem 원문은 그대로. */
 export const unreadableBody = (message: string): string => message.replace(/^못 읽음 [—-] /, ""); // GUARD:orb329-unreadable-body
-function unreadable(app: App, s: Source, message: string, code: CliProblemCode | null = null, ran?: { templateId: string | null; outcome: RunOutcome }, probe = false): Source {
+/** 던진 곳이 붙인 다음 길(ORB-367) — 표지가 없거나 모르는 값이면 null(화면은 글 그대로 + 다시 읽기만). */
+export function problemNextOf(e: unknown): ProblemNext | null {
+  if (e instanceof CliProblemError) return null; // CLI 안내(설치·로그인·키)는 problemCode 가 따로 말한다
+  const next = e instanceof OrbitError ? e.detail.next : undefined;
+  return (PROBLEM_NEXT as readonly unknown[]).includes(next) ? next as ProblemNext : null;
+}
+function unreadable(app: App, s: Source, message: string, code: CliProblemCode | null = null, ran?: { templateId: string | null; outcome: RunOutcome }, probe = false, next: ProblemNext | null = null): Source {
   const current = getSource(app, s.id);
   if (!probe) delete current.metricState;
-  current.status = "unreadable"; current.problem = message; current.problemCode = code;
+  current.status = "unreadable"; current.problem = message; current.problemCode = code; current.problemNext = next;
   current.catchingUp = false;
   const at = app.now().toISOString();
   if (!probe) current.lastAttemptAt = at; // 확인(probe)은 정기 읽기 일정을 밀지 않는다(ORB-259)
@@ -68,7 +74,8 @@ const intervalOf = (app: App, s: Source): number => {
   const heartbeat = getAgent(app, s.agentId).heartbeatSec;
   return Math.max(10, s.connection.kind === "ssh" && s.metrics?.enabled ? Math.min(60, heartbeat) : heartbeat) * 1000;
 };
-export async function readSource(app: App, id: string, probe = false): Promise<Source> {
+/** 읽은 뒤의 소스 — 끝까지 읽은 정기·지금 읽기(probe 아님)에만 readResult 를 붙인다. 실패·probe·이미 읽는 중에는 없다(모르는 수를 0 으로 말하지 않는다). */
+export async function readSource(app: App, id: string, probe = false): Promise<Source & { readResult?: ReadResult }> {
   const s = getSource(app, id);
   let runId: string | null = null;
   // CLI evidence for the guidance (ORB-144): which version ran, and whether the CLI already answered.
@@ -158,6 +165,11 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     default: throw new OrbitError("HOLD", "모르는 소스 종류");
     }
     const created: { workId: string; count: number; metric?: boolean }[] = [];
+    // 읽기 결과 수(ORB-367) — 줄 수가 아니라 서로 다른 이슈 수. 겹침(다른 소스가 이미 센 줄)은 세지 않는다.
+    const madeIds = new Set<string>(); const addedIds = new Set<string>();
+    const tally = (c: { incident: { workItemId: string }; created: boolean; counted: boolean }): void => {
+      if (c.created) madeIds.add(c.incident.workItemId); else if (c.counted) addedIds.add(c.incident.workItemId);
+    };
     // Finish admission/ESTOP check before retaining data from an in-flight request.
     beforeRead();
     const pending: { piece: Awaited<ReturnType<typeof errorsIn>>[number]; at: string }[] = [];
@@ -198,12 +210,16 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     // 확인(probe)은 연결만 본다 — 에러를 모으지 않으니 '마지막으로 읽은 때'·정기 읽기 일정을 바꾸지 않는다(ORB-259).
     if (probe) current.lastProbeAt = at;
     else { current.cursor = s.cursor; current.lastReadAt = at; current.lastAttemptAt = s.lastAttemptAt; }
-    current.status = "ok"; current.problem = null; current.problemCode = null;
+    current.status = "ok"; current.problem = null; current.problemCode = null; current.problemNext = null;
     if (!probe) current.catchingUp = catchingUp;
     if (s.connection.kind !== "ssh") recordRun(current, { at, templateId, outcome: "ran" });
     beforeRead();
     tx(app.db, () => {
-      for (const e of pending) { const c = collect(app, s, e.piece, e.at, credentials.values); if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count }); }
+      for (const e of pending) {
+        const c = collect(app, s, e.piece, e.at, credentials.values);
+        if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count });
+        tally(c);
+      }
       saveSource(app, current);
     });
     // Retain the logs and their cursor before attempting independent numeric reads.
@@ -226,18 +242,22 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       for (const name of metricResult?.exceeded ?? []) {
         const c = collect(app, s, metricPiece(s, name, metrics!, s.metrics!, metricAt), metricAt, credentials.values);
         if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count, metric: true });
+        tally(c);
       }
       saveSource(app, latest);
     });
     const metricProblem = "못 읽음 - 로그 수집은 완료했지만 서버 수치를 확인하지 못했어요";
     const summary = metricFailed ? "로그 읽기 완료 · 수치 읽기에 실패했어요" : catchingUp ? "밀린 로그 따라잡는 중" : metrics ? `고정 읽기 완료 · CPU ${metrics.cpu}% · 메모리 ${metrics.memory}% · 디스크 ${metrics.disk}%` : "고정 읽기 명령 완료";
     endRun(app, runId!, { status: metricFailed ? "failed" : "succeeded", outcome: metricFailed ? "unreadable" : probe ? "observe-probed" : "observed", summary, ...(metricFailed ? { error: metricProblem } : {}), usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
-    const result = metricFailed ? unreadable(app, latest, metricProblem) : latest;
+    const result = metricFailed ? unreadable(app, latest, metricProblem, null, undefined, false, "retry") : latest;
     for (const { workId, count, metric } of created) {
       notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: ${metric ? "수치 초과" : "에러"} 이슈`, body: metric ? "수치와 임계값·담당 선택 근거를 이슈에서 보세요." : "가린 로그 조각과 담당 선택 근거를 이슈에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
       if (s.autoDiagnose) await diagnose(app, workId, id, "auto");
     }
-    return result;
+    if (probe || metricFailed) return result;
+    const updated = [...addedIds].filter((w) => !madeIds.has(w)).length;
+    // more: 밀린 로그를 따라잡는 중이거나 CloudWatch 의 다음 쪽이 남았다 — 이번 범위에 없다고 "새 에러 없음"이라 말하지 않게.
+    return { ...result, readResult: { created: madeIds.size, updated, more: catchingUp || !!result.cursor.token } };
   } catch (e) {
     if (e instanceof OrbitError && e.code === "CONFLICT" && runId === null) return getSource(app, id);
     // Only fixed, trusted errors can be persisted. Never persist subprocess/vault exception text.
@@ -249,7 +269,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     if (e instanceof OrbitError && e.detail.admission === "ESTOP") {
       const current = getSource(app, id);
       if (!probe) delete current.metricState;
-      current.status = "stopped"; current.problem = STOPPED_TEXT; current.problemCode = null;
+      current.status = "stopped"; current.problem = STOPPED_TEXT; current.problemCode = null; current.problemNext = null;
       const at = app.now().toISOString();
       if (!probe) current.lastAttemptAt = at;
       // CLI 가 이미 답한 뒤 멈췄으면 그 실행이 드러낸 것(인증 등)은 남긴다(ORB-144 와 같음).
@@ -257,7 +277,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       saveSource(app, current);
       return current;
     }
-    return unreadable(app, s, message, code, outcome && s.connection.kind !== "ssh" ? { templateId, outcome } : undefined, probe);
+    return unreadable(app, s, message, code, outcome && s.connection.kind !== "ssh" ? { templateId, outcome } : undefined, probe, problemNextOf(e));
   } finally {
     if (runId !== null) run(app.db, "UPDATE observe_sources SET busy_run = NULL WHERE id = ? AND busy_run = ?", id, runId);
   }

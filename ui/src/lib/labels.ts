@@ -7,7 +7,7 @@ export const STATE: Record<string, StateMeta> = {
   FAILED: { sym: "✕", text: "실패", tone: "bad" },
   HOLD: { sym: "◇", text: "보류", tone: "warn" },
   UNVERIFIED: { sym: "?", text: "미검증", tone: "warn" },
-  NOT_RUN: { sym: "-", text: "미실행", tone: "warn" },
+  NOT_RUN: { sym: "○", text: "미실행", tone: "warn" },
   STALE: { sym: "↻", text: "오래됨", tone: "warn" },
   FINDINGS: { sym: "!", text: "지적 있음", tone: "warn" },
   NO_FINDINGS: { sym: "·", text: "지적 없음 · 승인 아님", tone: "info" },
@@ -32,7 +32,7 @@ export const STATE: Record<string, StateMeta> = {
   held: { sym: "◇", text: "보류", tone: "warn" },
   active: { sym: "●", text: "활동", tone: "ok" },
   paused: { sym: "‖", text: "멈춤", tone: "warn" },
-  retired: { sym: "-", text: "은퇴", tone: "muted" },
+  retired: { sym: "○", text: "은퇴", tone: "muted" },
   pass: { sym: "✓", text: "사용 가능", tone: "ok" },
   warn: { sym: "!", text: "주의", tone: "warn" },
   fail: { sym: "✕", text: "사용 불가", tone: "bad" },
@@ -43,7 +43,7 @@ export const ACTION_RUN: Record<string, StateMeta> = {
   running: { sym: "●", text: "실행 중", tone: "info" },
   succeeded: { sym: "✓", text: "실행함 · 성공", tone: "ok" },
   failed: { sym: "✕", text: "실행했지만 실패", tone: "bad" },
-  "not-run": { sym: "-", text: "실행 안 함", tone: "warn" },
+  "not-run": { sym: "○", text: "실행 안 함", tone: "warn" },
   unknown: { sym: "?", text: "결과 모름", tone: "warn" },
 };
 /** 서버 결과 글(`src/observe/operations.ts` outcomeOf·다시 누름)이 스스로 상태를 말하며 시작하는 말머리. */
@@ -104,6 +104,15 @@ export function workNextOf(w: { status: string; kind: string }): string[] {
   const base = WORK_NEXT[w.status] ?? [];
   return w.kind === "incident" && w.status === "todo" ? ["done", ...base] : base;
 }
+/** 사람·에이전트·터미널·Orbit 이 아닌 낸 이(서버 안의 부품)의 화면 이름 - 모르는 값은 그대로 둔다. 디렉터리(use-directory)와 이슈 상세가 같이 쓴다. */
+export const OTHER_ACTOR: Readonly<Record<string, string>> = { observe: "모니터링", heartbeat: "하트비트" };
+/** 사람·에이전트가 아닌 낸 이의 화면 이름 - 터미널(cli·cli:이름) · Orbit(system·빈 값) · 서버 부품(OTHER_ACTOR) · 모르는 값은 그대로. 디렉터리(dir.actor)와 이슈 상세가 이 한 곳을 쓴다. */
+export function otherActorName(raw: string): string {
+  if (raw.startsWith("cli:")) return `터미널 · ${raw.slice(4)}`;
+  if (raw === "cli") return "터미널";
+  if (raw === "system" || raw === "") return "Orbit";
+  return OTHER_ACTOR[raw] ?? raw;
+}
 export const WORK_KIND: Record<string, string> = { task: "작업", incident: "장애", change: "변경 요청", inquiry: "문의", routine: "정기 점검", alert: "알림" };
 export const PRIORITY: Record<string, { text: string; tone: ToneName }> = {
   P1: { text: "긴급", tone: "bad" },
@@ -135,7 +144,7 @@ export const DEPLOY_STATE: Record<string, StateMeta> = {
 export const TARGET_STATE: Record<string, StateMeta> = {
   enabled: { sym: "✓", text: "확인됨", tone: "ok" },
   unverified: { sym: "!", text: "설정 확인 필요", tone: "warn" },
-  archived: { sym: "-", text: "꺼짐", tone: "muted" },
+  archived: { sym: "○", text: "꺼짐", tone: "muted" },
 };
 export const COST_STATUS: Record<string, string> = { reported: "보고됨", estimated: "추정", unpriced: "가격 모름", subscription: "구독", none: "비용 없음" };
 export const ANSWER: Record<string, string> = { approve: "승인", reject: "거절", hold: "보류" };
@@ -187,3 +196,6 @@ export const TONE_DOT: Record<ToneName, string> = {
   muted: "bg-muted-foreground/50",
   brand: "bg-primary",
 };
+
+/** 에이전트의 '일을 시작하는 방식' 두 스위치의 이름 - 만들기 창과 에이전트 상세, 이 스위치를 가리키는 안내가 모두 이 이름을 쓴다. */
+export const WORK_START_LABELS = { group: "일을 시작하는 방식", pickup: "새 이슈 스스로 가져오기", start: "가져온 이슈 바로 시작" } as const;

@@ -64,7 +64,8 @@ test("ORB-291 사유마다 그 일로 가는 단추 - 무인 조건 없음·예�
 test("ORB-291 S07·S08·S53·S74·Z-31 작은 문구 - 사람이 누른 일·멈춤 중 다음 읽기·모델 예·착수 카드·예산 창 끝 시각", () => {
   assert.match(read("src/heartbeat/gates.ts"), /사람이 누른 일도 새로 시작하지 않아요/);
   assert.match(read("src/web/api/observe.ts"), /nextReadAt: paused \? null : nextReadAt\(app, s\), readPaused: paused/);
-  assert.match(read("ui/src/pages/observe.tsx"), /s\.readPaused === true\s+\? <> · 정기 읽기: 모두 멈춤 중이라 쉬어요<\/>/);
+  // ORB-367: 소스 요약 줄의 한 마디 — 멈춤 중이면 "다음 읽기" 대신 쉬는 까닭(곧 읽는다고 말하지 않는다)
+  assert.match(read("ui/src/pages/observe.tsx"), /s\.readPaused === true\s+\? <span className=\{LINE\}>모두 멈춤 중이라 정기 읽기를 쉬어요<\/span>/);
   assert.match(read("ui/src/pages/heartbeat.tsx"), /o\.estop\.on \? "다음 확인: 멈춤 중/);
   for (const p of ["src/approvals/kinds.ts", "ui/src/pages/observe.tsx"]) assert.doesNotMatch(read(p), /예: claude/, p);
   assert.match(read("src/delegate/start-card.ts"), /\(우선순위 \$\{work\.priority\} · \$\{KIND_TEXT\[work\.kind\] \?\? work\.kind\} · \$\{work\.version\}번째 판\)/);

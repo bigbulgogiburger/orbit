@@ -30,8 +30,11 @@ function chatReadNotice(session: ClarifySession) {
   return notice;
 }
 
-/** 기존 요청의 정리는 저장만 한다. 실행은 상세 화면의 위임 칸에서 시작한다. */
-export function ExistingWorkChat({ work, onSaved }: { work: { id: string; projectId: string; assigneeAgentId: string | null; source: string; status: string }; onSaved: () => void }) {
+/**
+ * 기존 요청의 정리는 저장만 한다. 실행은 상세 화면의 위임 칸에서 시작한다.
+ * onActive: 진행 중인 정리 대화가 있거나 예산 화면에서 이 이슈로 돌아왔을 때 한 번 부른다 - 감싼 접힘을 열게(리뷰 W-5).
+ */
+export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { titled?: boolean; work: { id: string; projectId: string; assigneeAgentId: string | null; source: string; status: string }; onSaved: () => void; onActive?: () => void }) {
   const dir = useDir();
   const permit = usePermit();
   const list = useApi<{ sessions: unknown[]; canChat: boolean }>(`/api/clarify?purpose=work&workItemId=${enc(work.id)}`);
@@ -41,6 +44,11 @@ export function ExistingWorkChat({ work, onSaved }: { work: { id: string; projec
   const sessions = (list.data?.sessions ?? []).map(readSession).filter((s): s is ClarifySession => s !== null && !!s.refinement);
   const current = sessions.find((s) => s.status === "open" || s.status === "drafted") ?? null;
   const back = useStore(chatReturnStore);
+  const returning = back?.returning === true && back.purpose === "work" && back.href === location.hash;
+  const active = current !== null || returning;
+  useEffect(() => {
+    if (active) onActive?.();
+  }, [active]); // 바뀔 때만 - 사람이 접은 뒤 다시 열지 않게(여는 값은 화면이 기억한다)
   useEffect(() => {
     if (back?.returning && back.purpose === "work" && back.href === location.hash && list.data !== undefined) clearChatReturn();
   }, [back, list.data]);
@@ -57,8 +65,10 @@ export function ExistingWorkChat({ work, onSaved }: { work: { id: string; projec
   const notice = current ? chatReadNotice(current) : null;
   const draft = current?.status === "drafted" ? workDraftOf(current.draft) : null;
   return (
-    <Section title="Grilling으로 정리" description="목표·범위·완료 기준을 다듬고 같은 이슈에 저장해요. SLA·고객사·요청자는 유지해요.">
+    <Section title={titled ? "Grilling으로 정리" : undefined} description={titled ? WORK_CHAT_NOTE : undefined}>
       <div className="space-y-3">
+        {/* 접힌 칸 안에서는 접힘 제목이 이 칸의 제목이다 - 같은 제목을 두 번 그리지 않고 설명만 남긴다 */}
+        {!titled && <p className="text-[13px] leading-[18px] text-pretty text-muted-foreground">{WORK_CHAT_NOTE}</p>}
         {list.error && <Notice tone="bad">{list.error.message}</Notice>}
         {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
         {current ? <>
@@ -120,6 +130,11 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
     </div>
   );
 }
+
+const WORK_CHAT_NOTE = "목표·범위·완료 기준을 다듬고 같은 이슈에 저장해요. SLA·고객사·요청자는 유지해요.";
+
+/** 첫 말 예시 - 누르면 칸에 채워질 뿐 보내지 않는다(모델은 사람이 보낼 때만 돈다). 무엇을 어떻게 적으면 되는지 보이려는 것. */
+export const FIRST_SAY_EXAMPLES = ["README 에 설치 방법을 추가해 줘", "로그인 실패 안내 문구를 더 쉽게 고쳐 줘", "결제 금액 계산에 테스트를 추가해 줘"];
 
 export function AgentWorkChat({ agentId }: { agentId: string }) {
   const firstId = useId();
@@ -249,6 +264,14 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
             aria-label="첫 말"
           /></Field>
           <p className="text-xs text-muted-foreground">{ENTER_HINT}</p>
+          {text === "" && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" role="group" aria-label="첫 말 예시">
+              <span>예시</span>
+              {FIRST_SAY_EXAMPLES.map((ex) => (
+                <Button key={ex} type="button" variant="outline" size="sm" className="h-auto min-h-6 rounded-md px-2 py-0.5 text-left text-xs font-normal whitespace-normal" disabled={starting} onClick={() => { setText(ex); document.getElementById(firstId)?.focus(); }}>{ex}</Button>
+              ))}
+            </div>
+          )}
           <Button type="submit" size="sm" className="self-end rounded-md" disabled={starting || text.trim() === ""}>
             {starting ? "대화 시작하는 중…" : "대화 시작"}
           </Button>

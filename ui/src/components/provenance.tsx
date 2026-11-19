@@ -45,7 +45,7 @@ export const CHANGE_STATE: Record<HostChangeLink["state"], { text: string; tone:
   merged: { text: "머지됨", tone: "ok" },
   unknown: { text: "상태 모름", tone: "muted" },
 };
-const RESULT: Record<string, { sym: string; tone: ToneName }> = { passed: { sym: "✓", tone: "ok" }, failed: { sym: "✕", tone: "bad" }, "not-run": { sym: "-", tone: "muted" }, unknown: { sym: "?", tone: "warn" } };
+const RESULT: Record<string, { sym: string; tone: ToneName }> = { passed: { sym: "✓", tone: "ok" }, failed: { sym: "✕", tone: "bad" }, "not-run": { sym: "○", tone: "muted" }, unknown: { sym: "?", tone: "warn" } };
 export const isWebUrl = (u: string | null): u is string => typeof u === "string" && /^https?:\/\//i.test(u);
 
 function Column({ icon, title, note, children }: { icon: ReactNode; title: string; note: string; children: ReactNode }) {
@@ -54,7 +54,7 @@ function Column({ icon, title, note, children }: { icon: ReactNode; title: strin
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         {icon} <span className="font-medium text-foreground">{title}</span>
       </div>
-      <div className="min-w-0 flex-1 space-y-1.5">{children}</div>
+      <div className="min-w-40 flex-1 space-y-1.5">{children}</div>
       <p className="text-xs text-pretty text-muted-foreground">{note}</p>
     </div>
   );

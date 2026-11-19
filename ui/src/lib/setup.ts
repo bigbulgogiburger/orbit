@@ -1,6 +1,7 @@
 // 첫 세팅(ORB-196) — 에이전트가 하나도 없을 때 홈에 한 번 뜨는 기본 세팅의 판정. React 없는 순수 함수라 루트 시험이 직접 부른다.
 // 서버에 "끝냈다" 표시를 두지 않는다 — 띄울지·단계가 됐는지는 지금 데이터로만 계산한다. 못 읽은 것은 "됨"으로 치지 않는다(fail-closed).
 import { brainBody, pickableBrains, readBrains, savedProbe, suggestBrainName } from "./brains.ts";
+import { WORK_START_LABELS } from "./labels.ts";
 import type { Brain, BrainProbe, DetectedBrain, Project } from "./types.ts";
 
 export type StepState = "done" | "todo" | "unknown";
@@ -64,6 +65,16 @@ export function brainStep(raw: unknown, error: boolean, probes: Readonly<Record<
   return { state: "unknown", brains };
 }
 
+/**
+ * 주의(warn) 결과가 '확인을 못 한 것'(로그인·키를 지금 확인하지 못함)인가 - 그때만 다시 확인하라고 말한다.
+ * 설정 때문에 늘 붙는 주의(평문 http 허용·시험용 모델)는 다시 눌러도 같다. 결과를 정한 확인은 서버가 맨 뒤에 붙인다.
+ */
+export function probeUnchecked(p: Pick<BrainProbe, "status" | "checks"> | null | undefined): boolean {
+  if (p?.status !== "warn") return false;
+  const last = [...p.checks].reverse().find((c) => c.level === "warn");
+  return last?.code === "CLI_LOGIN" || last?.code === "API_KEY";
+}
+
 /** ② 예산 — GET /api/budget 의 unset. 전체 정책이 있거나, 프로젝트가 있고 모두 프로젝트 정책으로 덮였으면 done. 못 읽거나 모양이 다르면 unknown. */
 export function budgetStep(raw: unknown, error: boolean, projectCount: number): StepState {
   if (error || typeof raw !== "object" || raw === null) return "unknown";
@@ -88,6 +99,91 @@ export function firstProjectId(projects: readonly Pick<Project, "id" | "repos" |
 
 /** ④ 에이전트 만들기 버튼 — 고를 두뇌가 1개 이상이면 연다(만들기 양식과 같은 규칙). 연결 상태가 나쁘면 서버가 맡기기에서 보류로 막는다. */
 export const canMakeAgent = (raw: unknown): boolean => pickableBrains(raw).length > 0;
+
+// ── 첫 세팅의 끝(ORB-363) ──
+
+/**
+ * "첫 세팅이 끝났어요" 안내를 보일까 — 에이전트가 있고(은퇴 포함, showFirstSetup 의 반대), 보관하지 않은 프로젝트가 있고,
+ * 이슈 목록을 **읽었는데** 0건일 때만. 이슈 목록을 아직 못 읽었거나 못 읽었으면(workLoaded 가 true 가 아님) 보이지 않는다 - 모름을 "이슈 0"으로 치지 않는다.
+ * 이슈가 하나라도 생기면 사라지고 홈의 빈 상태로 넘어간다. 서버·브라우저에 "끝냈다" 표시를 두지 않는다(이 파일 머리 규칙).
+ */
+export function setupDone(d: { ready: boolean; agents: readonly unknown[]; projects: readonly Pick<Project, "archived">[]; work: readonly unknown[]; workLoaded?: boolean }): boolean {
+  return d.ready && d.workLoaded === true && d.agents.length > 0 && d.projects.some((p) => !p.archived) && d.work.length === 0;
+}
+
+/**
+ * 정한 예산 한 줄(ORB-363 J1 — 예산 단계가 정한 값을 보이지 않았다). GET /api/budget 의 policies 에서 전체(global) 정책을 읽는다:
+ * 무제한이면 "무제한", 실행 횟수면 "하루 30회"·"한 달 30회". 다른 지표면 "정해져 있어요", 전체 정책 없이 프로젝트 정책만 있으면 "프로젝트마다 정해져 있어요".
+ * 모양이 다르거나 정책이 없으면 null(지어내지 않는다 - 부르는 쪽이 그냥 "정해져 있어요"를 쓴다).
+ */
+export function budgetSummary(raw: unknown): string | null {
+  if (typeof raw !== "object" || raw === null) return null;
+  const ps = (raw as { policies?: unknown }).policies;
+  if (!Array.isArray(ps)) return null;
+  const g = ps.find((p): p is Record<string, unknown> => typeof p === "object" && p !== null && (p as { scope?: unknown }).scope === "global");
+  if (g === undefined) return ps.some((p) => typeof p === "object" && p !== null && (p as { scope?: unknown }).scope === "project") ? "프로젝트마다 정해져 있어요" : null;
+  if (g.unlimited === true) return "무제한";
+  if (g.metric !== "runs" || typeof g.limit !== "number" || !Number.isInteger(g.limit) || g.limit < 0) return "정해져 있어요";
+  const win = g.window === "day" ? "하루" : g.window === "month" ? "한 달" : null;
+  return win === null ? "정해져 있어요" : `${win} ${g.limit}회`;
+}
+
+/**
+ * "첫 세팅이 끝났어요" 안내의 제목(리뷰 H-4) — 모델이 없거나 예산을 아직 안 정했으면(todo·unknown) "끝났어요"라고 하지 않고 남은 것을 말한다.
+ * 못 읽음도 남은 것으로 센다(fail-closed). 읽는 중이고 남은 것이 아직 없으면 "확인하는 중". 안내를 언제 보일지(setupDone)는 그대로다.
+ * model: 고를 수 있는 모델 수(읽는 중 undefined · 못 읽음 null). budget: budgetStep 결과(읽는 중 undefined).
+ */
+export function setupDoneTitle(s: { models: number | null | undefined; budget: StepState | undefined }): { title: string; left: ("model" | "budget")[] } {
+  const left: ("model" | "budget")[] = [];
+  if (s.models === null || s.models === 0) left.push("model");
+  if (s.budget !== undefined && s.budget !== "done") left.push("budget");
+  if (left.length > 0) return { title: `첫 세팅이 거의 끝났어요 - ${left.map((k) => (k === "model" ? "모델" : "예산")).join("·")}이 남았어요`, left };
+  if (s.models === undefined || s.budget === undefined) return { title: "첫 세팅을 확인하는 중이에요", left };
+  return { title: "첫 세팅이 끝났어요", left };
+}
+
+// ── 에이전트 만들기 창의 역할·일을 시작하는 방식(ORB-363 H4) ──
+// 문장은 서버 코드에서 확인한 동작만 쓴다(근거: src/org/agents.ts 담당은 프로젝트마다 하나·프로젝트 필수, src/delegate/delegate.ts 담당 없는 이슈의 기본 담당은 리드,
+// src/heartbeat/reconcile.ts·pickup-scope.ts 스스로 집기는 리드가(autoPickup 을 켰을 때만 · 담당은 바꾸지 않는다), src/observe/group.ts 모니터링 이슈는 리드의 직속 ops 다음 builder 에게,
+// src/delegate/start-card.ts 바로 시작은 Orbit 에서 approver·owner 가 만든 이슈만 · 리드가 집은 이슈는 그 이슈를 맡은 에이전트(pickupWorker)의 autoStart 로 정한다).
+// reviewer·qa 를 따로 다루는 서버 코드는 없다 - 지어내지 않는다.
+
+/** 고른 역할이 하는 일 한 줄 — 칸 아래 설명 줄. 표에 없는 역할은 빈 글(부르는 쪽이 그리지 않는다). */
+export const ROLE_DOES: Readonly<Record<string, string>> = {
+  lead: `'${WORK_START_LABELS.pickup}'를 켜면 '할 일' 이슈를 가져와 직접 하거나, 직속 에이전트가 맡은 이슈는 그 에이전트가 하게 해요. 프로젝트마다 하나만 둘 수 있어요.`,
+  builder: "위임받은 이슈를 맡아 코드를 고쳐요. 담당 아래에 두면 모니터링 이슈도 받아요(운영 다음 차례).",
+  reviewer: "Orbit 이 이 역할로 따로 바꾸는 동작은 없어요. 지침에 리뷰할 일을 적고, 사람이 이슈를 이 에이전트에게 위임해요.",
+  qa: "Orbit 이 이 역할로 따로 바꾸는 동작은 없어요. 지침에 확인할 일을 적고, 사람이 이슈를 이 에이전트에게 위임해요.",
+  ops: "담당 아래에 두면 서버 모니터링이 만든 에러 이슈를 먼저 받아요.",
+};
+
+/**
+ * 역할을 고르는 칸의 선택지에 이름 뒤로 붙는 쓰임 한마디('담당 - 프로젝트마다 하나인 대표') - 고르기 전에 '담당'과 '구현'을 가를 수 있게(예행 측정 J1).
+ * 좁은 화면의 고르기 상자에 들어가게 짧게. Orbit 이 역할마다 실제로 다르게 하는 일은 고른 뒤 칸 아래 설명(ROLE_DOES)이 말한다 - 여기서 일을 지어내지 않는다.
+ */
+export const ROLE_USE: Readonly<Record<string, string>> = {
+  lead: "프로젝트마다 하나인 대표",
+  builder: "이슈의 코드 고치기",
+  reviewer: "리뷰할 이슈 위임받기",
+  qa: "확인할 이슈 위임받기",
+  ops: "모니터링 에러 이슈 받기",
+};
+
+/** 지금 고른 프로젝트에 담당이 아직 없을 때 프로젝트 칸 아래 한 줄(리뷰 H-5 — 창을 연 순간의 프로젝트가 아니라 지금 고른 프로젝트로 판단한다). 역할 기본값은 '담당'. */
+export const ROLE_LEAD_DEFAULT_WHY = "이 프로젝트에 아직 담당이 없어요 - 역할을 담당으로 두면 이 에이전트가 담당이 돼요.";
+
+/**
+ * 스스로 집기·바로 시작 두 선택의 이름과 도움말(ORB-363 덧붙임 · 리뷰 H-1·PINT-3) — 기본값(둘 다 꺼짐)은 그대로. 문장은 서버 사실대로:
+ * 스스로 가져오기는 담당만 효과가 있고, 바로 시작은 담당이 가져온 이슈를 그 이슈를 맡은 에이전트의 설정으로 정한다(담당이 아니어도 효과가 있다).
+ * 바로 시작은 Orbit 에서 결정 권한(approver·owner)이 있는 사람이 만든 이슈만 - 그 밖은 승인을 묻는다. 스위치 이름은 에이전트 상세와 같은 WORK_START_LABELS.
+ */
+export const START_MODE = {
+  pickup: "새 이슈를 스스로 가져와요 - 시작하기 전에 승인을 물어요",
+  start: "승인 없이 바로 시작해요 - 실행 조건과 예산은 그대로 지켜요",
+  pickupHint: "담당 에이전트만 효과가 있어요.",
+  startHint: "담당이 가져온 이슈는 그 이슈를 맡은 에이전트(담당 자신이나 담당의 직속)의 이 설정으로 정해요. Orbit 에서 결정 권한이 있는 사람이 만든 이슈만 바로 시작하고, 그 밖의 이슈(트래커에서 가져온 것 포함)는 승인을 물어요.",
+  notLead: "스스로 가져오기는 담당만 효과가 있어요. 바로 시작은 이 에이전트가 담당의 직속일 때, 담당이 이 에이전트의 이슈를 가져오면 효과가 있어요.",
+} as const;
 
 // ── 예산 ──
 

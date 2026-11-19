@@ -1,9 +1,9 @@
 // 스킬 꾸러미 — SKILL.md + 참고 글·코드·양식. 제안 → 카드 적용 → 활성. 파일은 자료이며 실행하지 않는다.
 // 켜기는 이 화면에 없다 — 승인 카드 화면에서 답·적용한다(적용할 때 기준 판·제안 바이트를 다시 확인).
 import { DraftLauncher, DraftList } from "./skill-draft";
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { keepDefaultProject, skillScopeValue } from "@/lib/project-pick";
-import { ArrowRight, Eye, Power, Sparkles, Undo2, Wand2 } from "lucide-react";
+import { ArrowRight, ChevronDown, Eye, Power, Sparkles, Undo2, Wand2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -50,12 +50,15 @@ type SkillFile = { path: string; content: string; size: number; sha256: string; 
 
 const STATUS = SKILL_STATE;
 const TABS: SkillStatus[] = ["active", "proposed", "retired"];
-const REQUEST_TEXT: Record<Request["status"], { label: string; tone: "info" | "warn" | "ok" | "bad" }> = {
-  queued: { label: "자동 요약 대기", tone: "info" },
-  running: { label: "요약 중", tone: "info" },
-  done: { label: "제안함", tone: "ok" },
-  held: { label: "막힘", tone: "warn" },
-  failed: { label: "실패", tone: "bad" },
+/** 거르기 없이 빈 탭의 말(탭마다) */
+const EMPTY_TAB: Record<SkillStatus, string> = { active: "켜진 스킬이 없어요", proposed: "기다리는 제안이 없어요", retired: "꺼진 스킬이 없어요" };
+// 상태 표지는 색만으로 말하지 않는다 - 기호 + 글(다른 화면의 상태 표지와 같은 기호)
+const REQUEST_TEXT: Record<Request["status"], { sym: string; label: string; tone: "info" | "warn" | "ok" | "bad" }> = {
+  queued: { sym: "◌", label: "자동 요약 대기", tone: "info" },
+  running: { sym: "●", label: "요약 중", tone: "info" },
+  done: { sym: "✓", label: "제안함", tone: "ok" },
+  held: { sym: "■", label: "막힘", tone: "warn" },
+  failed: { sym: "✕", label: "실패", tone: "bad" },
 };
 const TEMPLATE = '---\nname: my-skill\ndescription: 한 줄 설명\n---\n1. 첫 단계\n2. 다음 단계\n';
 
@@ -105,10 +108,14 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
   const badge = cardBadge(s.card);
   const project = dir.projectOf(s.projectId);
   const cardExpired = s.status === "proposed" && s.card !== null && (s.card.status === "expired" || s.card.status === "superseded");
+  const detailId = useId();
+  // 줄은 ListRow 하나, 펼치기는 그 밖의 형제 단추(aria-expanded) - summary 안에 끄기·거두기·되돌리기 단추를 겹쳐 넣지 않는다(sism.tsx 와 같은 틀).
+  // 카드 표지·만료 경고·거절 안내는 접힌 줄에서도 보인다. 펼치면 본문(설명·파일)만 더 보인다.
   return (
-    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="min-h-10 cursor-pointer list-none"><ListRow icon={<Eye className="size-4" />} title={s.name} meta={<span className="inline-flex flex-wrap items-center gap-2">v{s.version} · {s.scope === "global" ? "전체" : project?.name ?? "프로젝트"} · {s.size === null ? "크기 확인 못 함" : `${(s.size / 1024).toFixed(1)}KB`} · {open ? "본문 닫기" : "본문 보기"}</span>}
-        badges={<Tone tone={st.tone}><span aria-hidden="true">{st.sym}</span>{st.label}</Tone>}
+    <div className="min-w-0">
+      <ListRow icon={<Eye className="size-4" />} title={s.name} wrapTitle meta={<span className="inline-flex flex-wrap items-center gap-2">v{s.version} · {s.scope === "global" ? "전체" : project?.name ?? "프로젝트"} · {s.size === null ? "크기 확인 못 함" : `${(s.size / 1024).toFixed(1)}KB`}</span>}
+        badges={<><Tone tone={st.tone}><span aria-hidden="true">{st.sym}</span>{st.label}</Tone>
+          {s.card && <a href={`#/approvals/${enc(s.card.id)}`} className="inline-flex min-h-6 shrink-0 items-center gap-1 text-xs whitespace-nowrap text-primary underline">{badge ? <Tone tone={badge.tone}>{badge.sym} {badge.text}</Tone> : <StateBadge k={s.card.status} />} 카드 <ArrowRight className="size-3" /></a>}</>}
         time={<When iso={s.activatedAt ?? s.at} className="text-xs" />}
         action={      <div className="flex flex-wrap items-center gap-2">
 
@@ -150,31 +157,33 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
             <Undo2 /> 되돌리기
           </ActionButton>
         )}
-      </div>} /></summary>
-      {open && <div className="flex min-w-0 flex-wrap items-center gap-2 px-3 text-xs">
-      {s.card && <a href={`#/approvals/${enc(s.card.id)}`} className="inline-flex min-h-6 items-center gap-1 text-primary underline">{badge ? <Tone tone={badge.tone}>{badge.sym} {badge.text}</Tone> : <StateBadge k={s.card.status} />} 카드 <ArrowRight className="size-3" /></a>}
+        <Button size="sm" variant="ghost" className="rounded-md" aria-expanded={open} aria-controls={detailId} onClick={() => setOpen((v) => !v)}>
+          <ChevronDown className={cn("size-4 transition-transform", !open && "-rotate-90")} aria-hidden="true" /> {open ? "본문 닫기" : "본문 보기"}
+        </Button>
+      </div>} />
       {state === "rejected" && (
-        <div className="mt-2">
+        <div className="px-3 pb-2">
           <Notice tone="warn" icon={<span aria-hidden="true">✕</span>}>{REJECTED_NOTE}</Notice>
         </div>
       )}
       {cardExpired && (
-        <div className="mt-2">
+        <div className="px-3 pb-2">
           <Notice tone="warn" icon={<span aria-hidden="true">↻</span>}>
             카드가 만료됐어요 - {s.card?.expiredReason ?? ""}. 켜려면 다시 제안하세요.
           </Notice>
         </div>
       )}
-
-      </div>}
-      {s.status === "active" && open && <DraftLauncher targetSkillId={s.id} readOnly={readOnly} isOwner={false} />}
-      {open && (
-        <div className="space-y-2 border-t border-border p-3">
-          <p className="text-sm">{s.description}</p><Actor actor={s.createdBy} size={20} />{s.sourceRunId && <IdChip id={s.sourceRunId} />}{s.revertOf && <span className="text-xs">옛 판 되돌리기</span>}
-          <SkillBody id={s.id} />
-        </div>
-      )}
-    </details>
+      {/* 본문(파일 읽기)과 고치기 대화는 펼쳤을 때만 그린다 - 줄마다 /api/skills/:id 를 읽지 않게 */}
+      <div id={detailId} hidden={!open}>
+        {s.status === "active" && open && <DraftLauncher targetSkillId={s.id} readOnly={readOnly} isOwner={false} />}
+        {open && (
+          <div className="space-y-2 border-t border-border p-3">
+            <p className="text-sm">{s.description}</p><Actor actor={s.createdBy} size={20} />{s.sourceRunId && <IdChip id={s.sourceRunId} />}{s.revertOf && <span className="text-xs">옛 판 되돌리기</span>}
+            <SkillBody id={s.id} />
+          </div>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -209,7 +218,7 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
             전체(모든 프로젝트){isOwner ? "" : " - owner 만"}
           </NativeSelectOption>
         </NativeSelect></Field>
-        <Field label="스킬 내용" htmlFor="skill-text" help="승인 카드에 답하고 적용해야 켜져요."><Textarea id="skill-text" value={text} onChange={(e) => setText(e.target.value)} rows={9} aria-label="SKILL.md" className="max-h-[28rem] min-h-44 font-mono text-xs" readOnly={readOnly} spellCheck={false} /></Field>
+        <Field label="스킬 내용" htmlFor="skill-text" help="승인 카드에 답하고 적용해야 켜져요."><Textarea id="skill-text" value={text} onChange={(e) => setText(e.target.value)} rows={9} className="max-h-[28rem] min-h-44 font-mono text-xs" readOnly={readOnly} spellCheck={false} /></Field>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className={cn("tnum text-xs", size > 24 * 1024 ? "font-semibold text-bad" : "text-muted-foreground")}>{(size / 1024).toFixed(1)} / 24KB</span>
           <ActionButton
@@ -251,10 +260,28 @@ function ReasonLine({ reason, projectId }: { reason: string; projectId: string |
 
 function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnly: boolean; onChange: () => void }) {
   const dir = useDir();
-  const reasons = [...new Set(items.map(({ request }) => request?.reason).filter((reason): reason is string => !!reason))];
+  // 같은 이유·같은 프로젝트끼리 묶는다 - 프로젝트를 같이 넘겨야 '프로젝트에서 무인 실행 허용 요청' 길이 남는다. 어느 실행의 이유인지 run id 를 붙인다(줄의 run id 와 같은 칩).
+  const reasons = new Map<string, { reason: string; projectId: string | null; runIds: string[] }>();
+  for (const { run, request } of items) {
+    if (!request?.reason) continue;
+    const key = JSON.stringify([run.projectId ?? "", request.reason]);
+    const group = reasons.get(key) ?? { reason: request.reason, projectId: run.projectId, runIds: [] };
+    group.runIds.push(run.id);
+    reasons.set(key, group);
+  }
   return (
     <Section title="위임 실행에서 스킬 만들기" description="검사를 통과한 위임이 끝나면 담당 에이전트가 요약을 자동으로 시도해요. 여기서 직접 부탁할 수도 있어요.">
-      {reasons.map((reason) => <Notice key={reason} tone="warn"><ReasonLine reason={reason} projectId={null} /></Notice>)}
+      {/* 띠끼리 맞붙지 않게 사이를 띄우고, 띠 안은 이유 한 줄 + 어느 실행인지 한 줄(문장과 프로젝트 이름이 붙어 보였다) */}
+      {reasons.size > 0 && <div className="mb-3 space-y-2">{[...reasons].map(([key, g]) => (
+        <Notice key={key} tone="warn">
+          <span className="flex min-w-0 flex-col gap-1">
+            <span className="min-w-0"><ReasonLine reason={g.reason} projectId={g.projectId} /></span>
+            <span className="inline-flex flex-wrap items-center gap-1 text-xs">
+              {g.projectId && <span>{dir.projectOf(g.projectId)?.name ?? "프로젝트"} ·</span>} 실행 {g.runIds.map((id) => <IdChip key={id} id={id} max="7rem" className="min-h-6" />)}
+            </span>
+          </span>
+        </Notice>
+      ))}</div>}
       {items.length === 0 ? (
         <EmptyState compact title="아직 요약할 위임이 없어요" hint="검사를 통과한 위임 실행이 생기면 여기에 보여요." />
       ) : (
@@ -265,7 +292,7 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
             return (
               <ListRow key={run.id} title={dir.work.find((w) => w.id === run.workItemId)?.title ?? (hideCodes(run.summary).split("\n").find((line) => line.trim() !== "" && !/^[0-9a-f]{7,64}$/.test(line.trim()))?.replace(/\b[0-9a-f]{7,64}\b/g, "").trim() || "위임에서 찾은 절차")}
                 meta={<span className="inline-flex flex-wrap items-center gap-2">{run.brain && <span>모델 {run.brain}</span>}<IdChip id={run.id} max="7rem" className="min-h-6" /></span>}
-                badges={rq && <Tone tone={rq.tone}>{rq.label}</Tone>} time={<When iso={run.endedAt ?? run.startedAt} />}
+                badges={rq && <Tone tone={rq.tone}><span aria-hidden="true">{rq.sym}</span> {rq.label}</Tone>} time={<When iso={run.endedAt ?? run.startedAt} />}
                 action={                  <ActionButton
                     size="sm"
                     variant="outline"
@@ -314,6 +341,8 @@ export function SkillsPage() {
     setProjectId("");
     setTab(TABS.find((state) => skills.some((s) => skillTabOf(s) === state)) ?? "active");
   };
+  // 거르기 없이 빈 탭에서 갈 곳 - 스킬이 있는 첫 탭(없으면 null)
+  const otherTab = (t: SkillStatus): SkillStatus | null => TABS.find((x) => x !== t && by(x).length > 0) ?? null;
   return (
     <div className="space-y-7">
       <PageHeader
@@ -347,9 +376,9 @@ export function SkillsPage() {
       <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">스킬을 쓰는 기준</summary><Why why="켜진 스킬만 모델 지시에 자료로 붙어요. Orbit은 파일을 실행하지 않아요." /></details>
       {creating && <Section variant="boxed" title="만드는 방법" id="skill-draft"><Tabs defaultValue="chat"><TabsList><TabsTrigger value="chat">대화로 만들기</TabsTrigger><TabsTrigger value="manual">직접 제안하기</TabsTrigger></TabsList><TabsContent value="chat"><DraftLauncher readOnly={readOnly} isOwner={isOwner} /></TabsContent><TabsContent value="manual"><ProposeForm readOnly={readOnly} isOwner={isOwner} onDone={refresh} /></TabsContent></Tabs></Section>}
       <div className="space-y-7">
-        <Section bodyClassName="px-2 pb-2 pt-3 sm:px-3">
+        <Section>
           <Tabs value={tab} onValueChange={setTab}>
-            <TabsList className="mx-2 mb-1">
+            <TabsList className="mb-1">
               {TABS.map((t) => (
                 <TabsTrigger key={t} value={t}>
                   {STATUS[t].label} {by(t).length > 0 && <span className="tnum ml-1 text-muted-foreground">{by(t).length}</span>}
@@ -361,12 +390,17 @@ export function SkillsPage() {
               <TabsContent key={t} value={t}>
                 {by(t).length === 0 ? (
                   projectId !== "" && all.error ? <ErrorState error={all.error} onRetry={all.reload} /> : projectId !== "" && !all.data ? <Shimmer className="h-10" /> :
-                  <EmptyState
-                    compact
-                    title={projectId !== "" || (q.data?.skills.length ?? 0) > 0 ? "조건에 맞는 것이 없어요" : "아직 스킬이 없어요"}
-                    action={projectId !== "" || (q.data?.skills.length ?? 0) > 0 ? <Button size="sm" variant="outline" onClick={clearFilters}>거르기 풀기</Button> : undefined}
-                    hint={t === "active" ? "제안하고 승인 카드를 적용하면 여기에 켜져요." : undefined}
-                  />
+                  // 프로젝트로 거른 때만 '조건에 맞는 것이 없어요 · 거르기 풀기'. 거르기가 없으면 탭에 맞는 말과, 스킬이 있는 탭 이름을 단 단추.
+                  projectId !== "" ? (
+                    <EmptyState compact title="조건에 맞는 것이 없어요" action={<Button size="sm" variant="outline" onClick={clearFilters}>거르기 풀기</Button>} />
+                  ) : (
+                    <EmptyState
+                      compact
+                      title={(q.data?.skills.length ?? 0) === 0 ? "아직 스킬이 없어요" : EMPTY_TAB[t]}
+                      action={otherTab(t) ? <Button size="sm" variant="outline" onClick={() => setTab(otherTab(t)!)}>{STATUS[otherTab(t)!].label} 탭 보기</Button> : undefined}
+                      hint={t === "active" ? "제안하고 승인 카드를 적용하면 여기에 켜져요." : undefined}
+                    />
+                  )
                 ) : (
                   <ListGroup>
                     {by(t).map((s) => (

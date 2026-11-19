@@ -30,7 +30,7 @@ export function WorkDraftCard({ draft, chat, slotLabels, onCommit, refine = fals
     }
   };
   return (
-    <div className="space-y-3 rounded-2xl border p-3" data-testid="work-draft">
+    <div className="space-y-3 rounded-lg border p-3" data-testid="work-draft">
       <p className="text-sm font-medium">{refine ? "정리 결과를 확인하고 같은 이슈에 저장해 주세요. 저장한 뒤 위임할 에이전트를 고를 수 있어요." : "이슈 초안 - 확인하고 고친 뒤 [위임]를 눌러 주세요. 담당은 이 에이전트예요."}</p>
       {notes && <Prose text={notes} className="text-xs text-muted-foreground" />}
       {draft.missing.length > 0 && <Notice tone="warn">확인 필요: {draft.missing.map((k) => slotLabels[k] ?? k).join(", ")}</Notice>}
@@ -65,7 +65,7 @@ export function WorkDraftCard({ draft, chat, slotLabels, onCommit, refine = fals
         </label>
       </div>
       <div className="flex justify-end">
-        <Button type="button" className="rounded-full" disabled={busy || form.title.trim() === ""} onClick={() => void commit()} data-testid="work-commit">
+        <Button type="button" disabled={busy || form.title.trim() === ""} onClick={() => void commit()} data-testid="work-commit">
           <Send aria-hidden="true" />
           {refine ? "같은 이슈에 저장" : "위임"}
         </Button>

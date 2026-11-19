@@ -49,7 +49,7 @@ test("ORB-320 2 모델 고르기 이름표 - '이름 · 종류 · 로그인 · �
   for (const f of ["components/create-dialogs.tsx", "pages/org.tsx"]) {
     assert.doesNotMatch(ui(f), /`\$\{b\.name\} - \$\{b\.label\}`/, f);
     if (f === "pages/org.tsx") {
-      assert.match(ui(f), /brains\.map\(\(b\) => \[b\.name, b\.label \|\| b\.name\]\)/);
+      assert.match(ui(f), /brains\.map\(\(b\) => \[b\.name, b\.label && b\.label !== b\.name \? `\$\{b\.name\} · \$\{b\.label\}` : b\.name\]\)/); // 선택지는 짧게, 그래도 이름(name)은 늘 보인다(고른 뒤 전체 꼴은 아래 한 줄)
       assert.match(ui(f), /brainPickText\(brains\.find/);
     } else assert.match(ui(f), /brainPickText\(b\)/, f);
   }

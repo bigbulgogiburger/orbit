@@ -67,12 +67,13 @@ export function daemonStatusText(info: Pick<DaemonInfo, "url" | "pid" | "started
   return `Orbit이 떠 있어요: ${info.url} (pid ${info.pid}, ${since})\n화면 열기: orbit open · 내리기: orbit down`;
 }
 
-export function daemonLoginText(link: string): string {
-  return `아래 링크를 브라우저에 붙여 넣으면 로그인돼요(한 번만, 10분 안에):\n  ${link}\n화면의 첫 세팅 안내를 따라 주세요. 내리기: orbit down`;
+/** 첫 세팅 안내는 up 에서만, 조건부로 — open·--as 는 세팅이 끝났거나 다른 사람의 링크일 수 있다. */
+export function daemonLoginText(link: string, firstRunHint = false): string {
+  return `아래 링크를 브라우저에 붙여 넣으면 로그인돼요(한 번만, 10분 안에):\n  ${link}\n${firstRunHint ? "처음이면 화면의 첫 세팅 안내를 따라 주세요. " : ""}내리기: orbit down`;
 }
 
 export function daemonUpText(url: string, link: string, mode: string, logFile?: string): string {
-  return `Orbit을 띄웠어요${mode === "" ? "" : `(${mode})`}: ${url}\n${daemonLoginText(link)}${logFile === undefined ? "" : `\n로그: ${logFile}`}`;
+  return `Orbit을 띄웠어요${mode === "" ? "" : `(${mode})`}: ${url}\n${daemonLoginText(link, true)}${logFile === undefined ? "" : `\n로그: ${logFile}`}`;
 }
 
 /**
@@ -150,7 +151,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
       return EXIT.ok;
     }
     const link = linkFor(home, io.env, already);
-    show(json, { already: true, url: already.url, login: link, pid: already.pid }, `이미 떠 있어요: ${already.url}\n${daemonLoginText(link)}`);
+    show(json, { already: true, url: already.url, login: link, pid: already.pid }, `이미 떠 있어요: ${already.url}\n${daemonLoginText(link, true)}`);
     if (p.flags.open === true) openBrowser(link, io.env);
     return EXIT.ok;
   }

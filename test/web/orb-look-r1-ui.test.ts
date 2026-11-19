@@ -32,6 +32,7 @@ const Mascot = () => <svg />;
 const Why = ({ why, id }) => (why ? <p id={id}>{why}</p> : null);
 const FormActions = ({children}) => <div>{children}</div>; // ORB-316: 오브 칸 단추 줄도 공통 FormActions
 const LOOK_EXAMPLES = [];
+const SELECT_CLASS = 'select'; // 맨 select 의 공용 모양(components/common) - 모양은 이 시험이 보는 것이 아니다
 const enc = encodeURIComponent;
 const api = () => {}, post = () => {}, del = () => {}, parseOrbLook = () => null;
 export ${source.slice(start)}

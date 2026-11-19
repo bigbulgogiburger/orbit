@@ -91,7 +91,7 @@ orbit merge push                 # 병합 뒤 원격으로 push — 미리 보�
 
 검사 규칙은 `orbit policy pin` 으로 고정한 것이 있으면 그것을, 없으면 저장소의 `.orbit/policy.json` 을 **base 커밋**에서 읽어 씁니다. 바뀐 쪽(head)의 규칙은 읽지 않습니다.
 
-모든 명령은 `orbit --help` 에 있습니다.
+모든 명령은 `orbit help all` 에 있습니다(묶음별: `orbit help <묶음>`, 예: `orbit help card`).
 
 ## 외부 트래커
 

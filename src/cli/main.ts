@@ -77,7 +77,7 @@ const START = `orbit - 내 PC에서 도는 에이전트 관제 화면이에요. 
 전체 명령: orbit help all · 묶음별: orbit help <묶음>(예: orbit help card)
 `;
 
-/** 한 명령 묶음의 사용법 — 그 묶음 줄·이어지는 들여쓴 줄·종료 코드 줄. 그런 묶음이 없으면 null. */
+/** 한 명령 묶음의 사용법 — 그 묶음 줄·이어지는 들여쓴 줄(8칸 이상 - 옵션 풀이 줄 포함)·종료 코드 줄. 그런 묶음이 없으면 null. */
 function groupUsage(group: string): string | null {
   const lines = usage().split("\n");
   const mine: string[] = [];
@@ -86,7 +86,7 @@ function groupUsage(group: string): string | null {
   let inGroup = false;
   for (const l of lines) {
     if (l.startsWith("  orbit ")) inGroup = l.startsWith(`  orbit ${head} `) || l === `  orbit ${head}`;
-    else if (!/^ {10,}\S/.test(l)) inGroup = false;
+    else if (!/^ {8,}\S/.test(l)) inGroup = false;
     if (inGroup) mine.push(l);
   }
   if (mine.length === 0) return null;
@@ -128,18 +128,19 @@ function editDistance(a: string, b: string): number {
   return row[b.length]!;
 }
 
+/** `orbit help <모르는 낱말>` — 도움말 요청이라 종료 0(기준선과 같음), 그런 묶음이 없다는 말과 묶음 목록. */
+function unknownGroupText(word: string): string {
+  const groups = [...new Set(commandNames().map((c) => c.split(" ")[0]!))].filter((g) => groupUsage(g) !== null);
+  return `"${oneLine(word, 80)}" 라는 명령 묶음은 없어요\n묶음: ${groups.join(" · ")}\n묶음별: orbit help <묶음> · 전체 명령: orbit help all\n`;
+}
+
 export async function main(argv: readonly string[], io: Io): Promise<number> {
   const [group, sub, ...rest] = argv;
   if (group === undefined || group === "help" || group === "--help" || group === "-h") {
+    // help·--help·-h 는 뒤 낱말까지 같은 결과 — all 이면 전체, 묶음이면 그 묶음, 모르는 낱말이면 묶음 목록(모두 0).
     if (sub === "all" || sub === "--all") io.out(usage());
-    else if (group === "help" && sub !== undefined) {
-      const text = groupUsage(sub);
-      if (text === null) {
-        io.err(unknownCommandText(`모르는 명령: help ${sub}`, [sub]));
-        return EXIT.usage;
-      }
-      io.out(text);
-    } else io.out(START);
+    else if (sub !== undefined) io.out(groupUsage(sub) ?? unknownGroupText(sub));
+    else io.out(START);
     return EXIT.ok;
   }
   // 버전은 홀로만 — 뒤에 무엇이 붙으면(--help 포함) 사용법 오류다.
@@ -369,7 +370,11 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
     if (e instanceof UsageError) {
       const subs = commandNames().filter((c) => c.startsWith(`${group} `)).map((c) => c.split(" ")[1]!);
       const unknown = e.message.startsWith("모르는 명령:") || (sub !== undefined && !sub.startsWith("-") && subs.length > 0 && !subs.includes(sub));
-      io.err(unknown ? unknownCommandText(`모르는 명령: ${argv.join(" ")}`, argv) : `${e.message}\n\n${usage()}`);
+      // 사용법은 그 묶음 것만 보인다 - 전체(100줄 넘음)를 쏟으면 위의 이유 한 줄이 화면 밖으로 밀린다(ORB-370). 묶음을 모르면 전체.
+      const mine = group === undefined ? null : groupUsage(group);
+      // 묶음 이름만 쳤다(orbit memory) - 모르는 명령이 아니라 '무엇을 할지'가 빠진 것이다. 그 묶음에서 할 수 있는 것을 바로 보인다.
+      if (sub === undefined && mine !== null) io.err(`${e.message.startsWith("모르는 명령:") ? `orbit ${group} 뒤에 할 일을 적어 주세요.` : e.message}\n\n${mine}`);
+      else io.err(unknown ? unknownCommandText(`모르는 명령: ${argv.join(" ")}`, argv) : `${e.message}\n\n${mine ?? usage()}`);
       return EXIT.usage;
     }
     if (e instanceof GitError || e instanceof ConfigError || e instanceof PolicyError || e instanceof Error) {

@@ -1,4 +1,5 @@
 // 읽기 훅 — 처음엔 skeleton, 서버가 "바뀌었다"를 알리면(SSE) 조용히 다시 읽는다(보던 데이터는 그대로 두고 바꿔 끼운다).
+// 같은 주소의 읽기는 화면 전체에서 나눠 쓰고, 끝나지 않은 요청 위에 새 요청을 쌓지 않는다(createReader, ORB-369).
 // React 가 폼 입력 상태를 따로 들고 있으므로, 다시 읽어도 쓰던 글은 지워지지 않는다.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, get } from "@/lib/api";
@@ -7,6 +8,79 @@ import { changeStore, sessionChangeStore, useStore } from "@/lib/store";
 /** refreshing: 보던 데이터를 둔 채 다시 읽는 중(ORB-208) — 처음 읽기(loading)와 따로. */
 export type ApiState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refreshing: boolean; reload: () => void };
 
+/** 읽기를 부른 까닭 — 처음 보이기·주소 바뀜(mount), 서버의 "바뀌었다"(signal), 사람이 누른 다시 읽기(manual). */
+export type ReadKind = "mount" | "signal" | "manual";
+
+/**
+ * 같은 주소의 GET 을 나눠 쓰고 겹쳐 쌓지 않는다(ORB-369) — 주소마다 "진행 중 1 + 다음 1".
+ * - 진행 중인 요청이 이미 그 변경 신호(epoch = 변경 번호) 뒤에 시작한 것이면 함께 기다린다(사이드바·홈이 같은 주소를 읽어도 요청 1개).
+ * - 아니면(신호가 그 뒤에 왔거나 사람이 다시 읽기를 눌렀으면) "한 번 더"만 표시해 두고, 진행 중인 것이 끝나면 딱 한 번 다시 읽는다 —
+ *   그 사이 신호가 몇 번 와도 한 번이고, 그 응답은 신호 뒤에 시작한 요청의 것이다(신호를 버리지 않는다).
+ * - 화면이 숨겨져 있을 때 온 신호는 모아 두었다가 다시 보일 때 한 번 읽는다. 처음 보이기와 사람이 누른 다시 읽기는 기다리지 않는다.
+ * 응답을 기억해 두지 않는다 — 끝나면 비운다.
+ */
+export function createReader(fetch: (path: string) => Promise<unknown>, hidden: () => boolean) {
+  type Next = { epoch: number; urgent: boolean; promise: Promise<unknown>; begin: () => void };
+  type Entry = { inflight: { epoch: number; promise: Promise<unknown> } | null; next: Next | null };
+  const entries = new Map<string, Entry>();
+  const start = (path: string, entry: Entry, epoch: number): Promise<unknown> => {
+    const promise = fetch(path);
+    entry.inflight = { epoch, promise };
+    const done = () => {
+      entry.inflight = null;
+      pump(entry);
+      if (entry.inflight === null && entry.next === null && entries.get(path) === entry) entries.delete(path);
+    };
+    promise.then(done, done);
+    return promise;
+  };
+  const pump = (entry: Entry) => {
+    const next = entry.next;
+    if (entry.inflight !== null || next === null || (hidden() && !next.urgent)) return;
+    entry.next = null;
+    next.begin();
+  };
+  return {
+    read<T>(path: string, epoch: number, kind: ReadKind): Promise<T> {
+      let entry = entries.get(path);
+      if (entry === undefined) {
+        entry = { inflight: null, next: null };
+        entries.set(path, entry);
+      }
+      if (entry.inflight !== null && kind !== "manual" && entry.inflight.epoch >= epoch) return entry.inflight.promise as Promise<T>;
+      const urgent = kind !== "signal";
+      if (entry.inflight === null && entry.next === null && (urgent || !hidden())) return start(path, entry, epoch) as Promise<T>;
+      let next = entry.next;
+      if (next === null) {
+        const e = entry;
+        let begin = () => {};
+        const promise = new Promise<unknown>((ok, bad) => {
+          begin = () => void start(path, e, n.epoch).then(ok, bad);
+        });
+        const n: Next = { epoch, urgent, promise, begin };
+        next = entry.next = n;
+      } else {
+        next.epoch = Math.max(next.epoch, epoch);
+        next.urgent ||= urgent;
+      }
+      pump(entry);
+      return next.promise as Promise<T>;
+    },
+    /** 화면이 다시 보였다 — 모아 둔 신호를 읽는다. */
+    visible() {
+      for (const entry of [...entries.values()]) pump(entry);
+    },
+  };
+}
+
+const isHidden = () => typeof document !== "undefined" && document.hidden;
+const reader = createReader((p) => get(p), isHidden);
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) reader.visible();
+  });
+}
+
 export function useApi<T>(path: string | null): ApiState<T> {
   const tick = useStore(changeStore);
   const [result, setResult] = useState<{
@@ -14,12 +88,15 @@ export function useApi<T>(path: string | null): ApiState<T> {
   }>({ path: null, data: undefined, error: null });
   const [manual, setManual] = useState(0);
   const requests = useRef<{ started: number; applied: number; settled: number } | null>(null);
+  // 지난번 읽기를 부른 값 — 이번 읽기가 신호인지 사람이 누른 것인지 가른다.
+  const last = useRef<{ tick: number; manual: number } | null>(null);
   // 이 세대(path)에서 시작한 요청 수와 끝난(성공·실패·버림) 가장 늦은 요청 번호 — 다시 읽는 중인지 보이기만 한다.
   const [inflight, setInflight] = useState<{ path: string | null; started: number; settled: number }>({ path: null, started: 0, settled: 0 });
 
   useEffect(() => {
     // 길이 바뀌거나 화면을 떠나면 그 세대의 응답은 모두 버린다(같은 길로 돌아와도).
     requests.current = { started: 0, applied: 0, settled: 0 };
+    last.current = null;
     setResult({ path, data: undefined, error: null });
     return () => { requests.current = null; };
   }, [path]);
@@ -27,6 +104,9 @@ export function useApi<T>(path: string | null): ApiState<T> {
   useEffect(() => {
     const scope = requests.current;
     if (path === null || scope === null) return;
+    const prev = last.current;
+    const kind: ReadKind = prev === null ? "mount" : manual !== prev.manual ? "manual" : tick !== prev.tick ? "signal" : "mount";
+    last.current = { tick, manual };
     const started = ++scope.started;
     setInflight({ path, started, settled: scope.settled });
     const settle = () => {
@@ -42,7 +122,7 @@ export function useApi<T>(path: string | null): ApiState<T> {
       scope.applied = started;
       return true;
     };
-    get<T>(path).then(
+    reader.read<T>(path, tick, kind).then(
       (v) => {
         settle();
         if (!apply()) return;

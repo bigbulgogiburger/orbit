@@ -163,7 +163,9 @@ test("ORB-248 감사 S028·S123: 360px 이슈 줄은 제목이 먼저(두 줄까
   const at = c.indexOf("<Input {...fieldAria(`allow-user-${ch.id}`)} value={uid}");
   const input = at < 0 ? "" : c.slice(at, c.indexOf("/>", at));
   assert.match(input, /placeholder="사용자 id\(숫자\)"/);
-  assert.match(input, /aria-label="메신저 사용자 id\(숫자\)"/, "줄인 자리글의 뜻(메신저·숫자)이 보조 이름에서 빠졌다");
+  // 줄인 자리글의 뜻(메신저·숫자)은 이제 보이는 칸 이름이 말한다 - 칸에 다른 글의 aria-label 을 또 주지 않는다(보이는 이름과 낭독 이름이 갈렸다)
+  assert.match(c, /<Field label="메신저 사용자 번호" htmlFor=\{`allow-user-\$\{ch\.id\}`\}><Input \{\.\.\.fieldAria\(`allow-user-\$\{ch\.id\}`\)\} value=\{uid\}/, "줄인 자리글의 뜻(메신저·숫자)이 칸 이름에서 빠졌다");
+  assert.doesNotMatch(input, /aria-label=/, "보이는 칸 이름과 다른 aria-label");
   assert.match(input, /\bmax-w-44\b/);
   assert.match(input, /\bw-full\b/);
 });

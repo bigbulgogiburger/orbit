@@ -80,8 +80,11 @@ test("ORB-266 양식 모양: 배포·모니터링·하트비트의 칸 이름 13
   const form = /const DEPLOY_FORM =\s*"([^"]+)"/.exec(d)?.[1] ?? "";
   assert.match(d, /<Field label="대상 이름"/); for (const cls of ["[&_select]:h-8", "[&_select]:rounded-md", "[&_select]:bg-card", "[&_button[type=submit]]:justify-self-end"]) assert.ok(form.split(" ").includes(cls), `배포 양식에 ${cls} 없음`); assert.doesNotMatch(form, /rounded-4xl|rounded-full/);
   const o = ui("pages/observe.tsx");
-  assert.match(o, /<span className="text-\[13px\] font-medium">\{label\}<\/span>/);
-  assert.match(o, /rounded-4xl border border-input " \+\s*"bg-input\/30 px-3 text-sm"/);
+  // 2026-11 디자인 기준(ORB-367): 모니터링 양식은 공용 Field(칸 이름 13px/500 은 Field 가 그린다)와 공용 NativeSelect(모양은 레인 F) -
+  // 화면이 따로 지은 알약 고르기 상자·지역 칸 이름은 남지 않는다.
+  assert.match(o, /import \{[^}]*\bField\b[^}]*\} from "@\/components\/common";/);
+  assert.match(o, /import \{ NativeSelect, NativeSelectOption \} from "@\/components\/ui\/native-select";/);
+  assert.doesNotMatch(o, /function Field\(|const selectClass|rounded-4xl|<select\b/);
   const hb = ui("pages/heartbeat.tsx");
   const rt = hb.slice(hb.indexOf('id="rt-project"') - 400, hb.indexOf("</form>", hb.indexOf('id="rt-project"')));
   assert.doesNotMatch(rt, /text-\[(?:10|11)px\]/, "양식에 12px 미만 글자");
@@ -113,8 +116,9 @@ test("ORB-266 홈 피드 오브: 움직이는 오브는 위에서 상한개까�
   assert.equal(repeatsAuthor(["a"], 0), false);
   const h = ui("pages/home.tsx");
   assert.match(h, /const motion = feedMotion\(authors\);/);
-  assert.match(h, /<FeedCard key=\{it\.key\} item=\{it\} still=\{!motion\[i\]\} repeat=\{repeatsAuthor\(authors, i\)\} \/>/);
-  assert.match(h, /className=\{cn\("shrink-0 pt-0\.5", still && "mascot-still"\)\}/);
+  // 카드가 목록 줄이 됐어도(ORB-363) 같은 규칙: 움직임 상한·이어지는 같은 에이전트는 표정 없이
+  assert.match(h, /<FeedCard key=\{it\.key\} item=\{it\} still=\{!motion\[i\]\} repeat=\{repeatsAuthor\(authors, i\)\} wrap=\{wrap\} \/>/);
+  assert.match(h, /className=\{cn\("shrink-0", still && "mascot-still"\)\}/);
   assert.match(h, /mood=\{face\}/);
   const css = ui("index.css");
   assert.match(css, /\.mascot-still \.mascot,\n\.mascot-still \.mascot \* \{\n {2}animation: none !important;/);

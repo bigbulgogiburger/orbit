@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
@@ -124,4 +125,51 @@ test("DR-3: NUL parser preserves tabs/newlines in path and rejects incomplete ou
   const raw = `:100644 100644 aaa bbb M\0${path}\0` + `1\t2\t${path}\0`;
   assert.deepEqual(parseChanges(raw).map(f => [f.path, f.added, f.deleted]), [[path, 1, 2]]);
   assert.throws(() => parseChanges(":100644 100644 aaa bbb M\0missing\0"));
+});
+
+/** h.head 의 tree 에 항목 하나를 더한(또는 바꾼) 커밋 - 이름은 바이트 그대로(Windows 파일명과 무관한 실제 Git 객체). */
+function commitEntry(dir: string, parent: string, mode: string, name: Buffer, content: string): string {
+  const blob = git(dir, ["hash-object", "-w", "--stdin"], { input: content }).trim();
+  const keep = execFileSync("git", ["ls-tree", "-z", parent], { cwd: dir }).toString("binary").split("\0").filter(e => e !== "" && !e.endsWith(`\t${name.toString("binary")}`));
+  const input = Buffer.concat([...keep.map(e => Buffer.from(`${e}\0`, "binary")), Buffer.from(`${mode} blob ${blob}\t`), name, Buffer.from("\0")]);
+  const tree = execFileSync("git", ["mktree", "-z"], { cwd: dir, input }).toString().trim();
+  return git(dir, ["commit-tree", tree, "-p", parent, "-m", "entry"], { configs: ["user.name=Test", "user.email=test@example.invalid"] }).trim();
+}
+
+test("DR-5(fix1): UTF-8 이 아닌 이름의 patch 를 git 이 못 찾으면 빈 성공이 아니라 못 읽음", async () => {
+  const h = await world();
+  const head = commitEntry(h.repo.dir, h.head, "100644", Buffer.from([0xb0, 0xa1, 0x2e, 0x74, 0x78, 0x74]), "cp949\n");
+  const query = `?base=${h.head}&head=${head}`;
+  const list = await h.own.get(h.url + query);
+  assert.equal(list.status, 200, list.text);
+  const file = (list.json as { files: { path: string }[] }).files.find(f => f.path.endsWith(".txt"));
+  assert.ok(file && file.path.includes("�"), "디코드에서 바뀐 이름이 목록에 있다");
+  const patch = await h.own.get(`${h.url}/patch${query}&path=${encodeURIComponent(file.path)}`);
+  assert.equal(patch.status, 503, `빈 patch 를 성공으로 돌려줬다: ${patch.text}`);
+  assert.match(patch.text, /이 파일의 바뀐 줄을 읽지 못했어요/, "git 실패가 아니라 diff 머리 없음 갈래에서 거절해야 한다");
+  assert.ok(!patch.text.includes(h.repo.dir), "원문 경로를 내보냈다");
+});
+
+test("DR-6(fix1): 출력 상한을 넘는 patch 는 앞부분을 잘림으로 돌려주고, 작은 변경의 전체 patch 를 못 나눠도 파일 목록은 남는다", async () => {
+  const h = await world();
+  // 16MiB 를 넘는 diff - 상한은 그대로다
+  const huge = commitEntry(h.repo.dir, h.head, "100644", Buffer.from("huge.txt"), `${"a".repeat(99)}\n`.repeat(175_000));
+  const r = await h.own.get(`${h.url}/patch?base=${h.head}&head=${huge}&path=huge.txt`);
+  assert.equal(r.status, 200, r.text);
+  const p = r.json as { text: string; truncated: boolean; binary: boolean };
+  assert.equal(p.truncated, true);
+  assert.equal(p.binary, false);
+  assert.ok(p.text.startsWith("diff --git "));
+  assert.ok(Buffer.byteLength(p.text) <= 200 * 1024);
+  // 파일 → 심볼릭 링크(typechange)는 목록 한 줄인데 patch 는 두 묶음이다 - 나누지 못해도 목록은 잃지 않는다(patch 없이, 펼치기 길로)
+  const typechange = commitEntry(h.repo.dir, h.head, "120000", Buffer.from("edit.txt"), "after\n");
+  const s = await h.own.get(`${h.url}?base=${h.head}&head=${typechange}`);
+  assert.equal(s.status, 200, s.text);
+  const data = s.json as { files: { path: string; kind: string; patch?: unknown }[]; totals: { files: number } };
+  assert.equal(data.totals.files, 1);
+  assert.equal(data.files[0]?.path, "edit.txt");
+  assert.equal(data.files[0]?.patch, undefined);
+  const one = await h.own.get(`${h.url}/patch?base=${h.head}&head=${typechange}&path=edit.txt`);
+  assert.equal(one.status, 200, one.text);
+  assert.ok((one.json as { text: string }).text.startsWith("diff --git "));
 });

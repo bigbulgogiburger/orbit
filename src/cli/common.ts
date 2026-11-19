@@ -56,8 +56,21 @@ export function repoRefusalText(message: string, repoDir: string): string {
   if (refusal[1] === "NOT_A_REPO") {
     return `${refusal[2]} (NOT_A_REPO)\n다음: git 저장소 폴더에서 orbit repo add . 후 다시 실행해 주세요. 다른 폴더에서는 --repo <경로>를 붙여 주세요`;
   }
-  const quoted = process.platform === "win32" ? `'${repoDir.replaceAll("'", "''")}'` : `'${repoDir.replaceAll("'", "'\\''")}'`;
   const reason = refusal[2]!.includes("철회") ? "저장소 승인이 철회됐어요" : "승인한 저장소가 아니에요";
-  return `${reason}: ${repoDir} (NOT_APPROVED)\n다음: 이 저장소를 믿고 실행하려면 orbit repo add ${quoted}`;
+  return `${reason}: ${repoDir} (NOT_APPROVED)\n다음: 이 저장소를 믿고 실행하려면 ${repoAddCommand(repoDir)}`;
+}
+
+/**
+ * Windows 에서 PowerShell·Git Bash·cmd 가 모두 같은 경로로 읽는 큰따옴표 꼴의 허용 목록 — 드라이브 문자 절대 경로에 글자·숫자·결합 문자·공백·`_ . ( ) \ -` 만.
+ * 큰따옴표 안에서도 셸마다 뜻이 있는 글자($ 백틱 " % ! 와 PowerShell 이 따옴표로 읽는 둥근 따옴표)와 조심할 글자(' ^ & ; = 등)는 목록 밖이다.
+ * `/` 로 시작하면 Git Bash 가 네이티브 프로그램에 넘길 때 경로를 바꾼다. `\\`(UNC 포함)는 bash 큰따옴표 안에서 `\` 하나가 되고, 끝의 `\` 는 닫는 따옴표를 먹는다(bash·Windows 인자 규칙).
+ */
+const WIN_DQ_SAFE = /^[A-Za-z]:\\[\p{L}\p{N}\p{M} _.()\\-]*$/u;
+
+/** 승인 안내에 붙일 명령(안내 글일 뿐 실행하지 않는다). 세 셸에서 같게 읽히는 꼴이 아니면 PowerShell 꼴을 쓰고 그렇다고 밝힌다. */
+export function repoAddCommand(repoDir: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform !== "win32") return `orbit repo add '${repoDir.replaceAll("'", "'\\''")}'`;
+  if (WIN_DQ_SAFE.test(repoDir) && !repoDir.includes("\\\\") && !repoDir.endsWith("\\")) return `orbit repo add "${repoDir}"`;
+  return `PowerShell에서 orbit repo add '${repoDir.replaceAll("'", "''")}'`;
 }
 

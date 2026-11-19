@@ -34,7 +34,8 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
     jsx:(type:string,props:Node["props"]|null,...children:unknown[])=>({type,props:props??{},children}),
     require(key:string) {
       if(key==="react")return react;
-      if(key==="@/components/common")return new Proxy({fieldAria},{get:(target,key)=>key==="fieldAria"?target.fieldAria:key==="__esModule"?false:String(key)});
+      // 공용 부품 갈래는 하나 - 실제 Field·ListGroup 이 그린 오류(role=alert)까지 본다(TESTS-2: 갈래가 둘이면 먼저 것만 돈다)
+      if(key==="@/components/common")return new Proxy({...settingsFrame,fieldAria},{get:(target,key)=>key==="__esModule"?false:(target as Record<string,unknown>)[String(key)]??String(key)});
       if(key==="@/lib/api")return {enc:encodeURIComponent,ApiError:class extends Error {},...api};
       if(key==="@/hooks/use-api")return {useApi:(path:string)=>queries[path]??{data:undefined,reload:()=>{}}};
       if(key==="@/hooks/use-directory")return {useDir:()=>({projectOf:()=>({repos:[{rootCommit:"root",name:"repo"}]}),personName:()=>"person"})};
@@ -42,7 +43,6 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
       const libs:Record<string,unknown>={"merge-gate":merge,decision,"deploy-guide":guide,empty,concurrent,plain,confirm,"form-why":formWhy,"deploy-text":deployText,format,"check-help":checkHelp};
       if(key.startsWith("@/lib/")&&libs[key.slice(6)])return libs[key.slice(6)];
       if(key==="cn")return {cn:()=>""};
-      if(key==="@/components/common")return new Proxy(settingsFrame,{get:(target,key)=>target[String(key)]??String(key)});
       return parts;
     },
   });

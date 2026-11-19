@@ -295,8 +295,12 @@ test("ORB-252 E-09: 새 커밋으로 옛 답이 효력을 잃었으면 카드가
   // ORB-290 S37: 관계없는 다른 가지(다른 base)의 답으로는 안내하지 않는다 · base 를 모르면 말하지 않는다.
   assert.equal(decision.priorAnswerNote([{ answer: "reject", state: "APPLIED", base: "b".repeat(40) }], B), null);
   assert.equal(decision.priorAnswerNote([{ answer: "reject", state: "APPLIED", base: B }], null), null);
-  const t = textOf(renderRepo(VIEW, { others: [{ cardId: "old", version: 1, state: "APPLIED", answer: "approve", tree: "t", head: "h".repeat(40), base: "a".repeat(40), at: "2026-11-15T00:00:00Z" }] }));
-  assert.match(flat(renderRepo(VIEW)).find(n => n.type === "StatusStrip")?.props.label ?? "", /아직 결정 카드가 없어요/);
+  // 옛 적용 답(others)이 있는 그 화면에서: 상태 줄은 '카드 없음'이고 '적용됨'처럼 보이지 않는다
+  const withOld = renderRepo(VIEW, { others: [{ cardId: "old", version: 1, state: "APPLIED", answer: "approve", tree: "t", head: "h".repeat(40), base: "a".repeat(40), at: "2026-11-15T00:00:00Z" }] });
+  const t = textOf(withOld);
+  const strip = flat(withOld).find(n => n.type === "StatusStrip");
+  assert.match(strip?.props.label ?? "", /아직 결정 카드가 없어요/);
+  assert.doesNotMatch(`${strip?.props.label} ${textOf(strip?.children)}`, /적용됨|효력 있음/);
   assert.match(t, /그 답은 이 변경에 쓰이지 않아요/);
 });
 

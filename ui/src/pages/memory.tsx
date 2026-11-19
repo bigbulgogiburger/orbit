@@ -100,7 +100,7 @@ function SearchPanel({ projectId }: { projectId: string }) {
   return (
     <Section
       title="메모리 찾기"
-      bodyClassName="space-y-3 px-3 pb-3 sm:px-5 sm:pb-5"
+      bodyClassName="space-y-3"
     >
       <form onSubmit={submit} className="flex min-w-0 gap-2" role="search">
         <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="예: 결제 실패" aria-label="찾을 낱말" className="min-w-0 flex-1" maxLength={400} />
@@ -202,7 +202,7 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
   const size = bytesOf(text);
   const over = size > max;
   return (
-    <Section variant="boxed" title="handoff 문서" description="다음 사람·모델에게 이어받을 일을 남겨요.">
+    <Section variant="boxed" title="handoff 문서" description="다음 사람·모델에게 이어받을 일을 남겨요. 고치면 새 판이 쌓이고 최신 판만 모델 지시에 붙어요.">
       <div className="space-y-3">
         <Field label="handoff 문서 대상" htmlFor="handoff-target"><NativeSelect id="handoff-target" value={workId} onChange={(e) => setWorkId(e.target.value)} aria-label="handoff 문서 대상" className="w-full">
           <NativeSelectOption value="">프로젝트 전체</NativeSelectOption>
@@ -262,10 +262,15 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
   );
 }
 
-function NotePanel({ projectId, readOnly, onSaved }: { projectId: string; readOnly: boolean; onSaved: () => void }) {
-  const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
-  const [kind, setKind] = useState<"note" | "fact">("note");
+type NoteDraft = { title: string; body: string; kind: "note" | "fact" };
+const EMPTY_NOTE: NoteDraft = { title: "", body: "", kind: "note" };
+
+/** 새 메모 칸 - 쓰던 글은 부모(MemoryPage)가 들고 있다. 칸을 닫았다 열어도 글이 남는다(남기면 비운다). */
+function NotePanel({ projectId, readOnly, draft, onDraft, onSaved }: { projectId: string; readOnly: boolean; draft: NoteDraft; onDraft: (d: NoteDraft) => void; onSaved: () => void }) {
+  const { title, body, kind } = draft;
+  const setTitle = (v: string) => onDraft({ ...draft, title: v });
+  const setBody = (v: string) => onDraft({ ...draft, body: v });
+  const setKind = (v: NoteDraft["kind"]) => onDraft({ ...draft, kind: v });
   return (
     <Section variant="boxed" title="새 메모" id="memo-new" description="사람이 아는 사실·함정을 남겨요.">
       <div className="space-y-2.5">
@@ -276,7 +281,7 @@ function NotePanel({ projectId, readOnly, onSaved }: { projectId: string; readOn
           </NativeSelect></Field>
           <Field label="제목" htmlFor="memo-title" required className="min-w-0 flex-1"><Input id="memo-title" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="메모 제목" maxLength={200} className="min-w-0" readOnly={readOnly} /></Field>
         </div>
-        <Field label="내용" htmlFor="memo-body" help="비밀 값은 저장 전에 가려요."><Textarea id="memo-body" value={body} onChange={(e) => setBody(e.target.value)} rows={3} aria-label="메모 내용" className="max-h-64" readOnly={readOnly} /></Field>
+        <Field label="내용" htmlFor="memo-body" help="토큰 모양(GitHub·GitLab·AWS 키 등)과 Orbit 환경 변수의 비밀 값만 저장 전에 가려요. 비밀번호 같은 다른 비밀은 적지 마세요."><Textarea id="memo-body" value={body} onChange={(e) => setBody(e.target.value)} rows={3} aria-label="메모 내용" className="max-h-64" readOnly={readOnly} /></Field>
         <FormActions>
           <ActionButton
             size="sm"
@@ -287,8 +292,7 @@ function NotePanel({ projectId, readOnly, onSaved }: { projectId: string; readOn
             onAct={(f) => post("/api/memory", f)}
             ok="남겼어요"
             after={() => {
-              setTitle("");
-              setBody("");
+              onDraft(EMPTY_NOTE); // 남긴 글은 비운다
               onSaved();
             }}
           >
@@ -313,6 +317,7 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
   const projectId = picked !== "" && projects.some((p) => p.id === picked) ? picked : defaultProject.current;
   const [nonce, setNonce] = useState(0);
   const [noteOpen, setNoteOpen] = useState(false);
+  const [note, setNote] = useState<NoteDraft>(EMPTY_NOTE); // 칸을 닫아도 쓰던 글은 남는다(O3b-9)
   return (
     <div className="space-y-7">
       <PageHeader
@@ -328,8 +333,8 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
-              <Button size="sm" variant={noteOpen ? "outline" : "default"} disabled={readOnly} onClick={() => setNoteOpen((v) => !v)}>
-                <NotebookPen /> 메모 남기기
+              <Button size="sm" variant={noteOpen ? "outline" : "default"} disabled={readOnly} aria-expanded={noteOpen} onClick={() => setNoteOpen((v) => !v)}>
+                <NotebookPen /> {noteOpen ? "메모 닫기" : "메모 남기기"}
               </Button>
             </>
           )
@@ -350,7 +355,7 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
         </div>
       ) : (
         <div className="space-y-7">
-          {noteOpen && <NotePanel projectId={projectId} readOnly={readOnly} onSaved={() => { setNonce((n) => n + 1); setNoteOpen(false); }} />}
+          {noteOpen && <NotePanel projectId={projectId} readOnly={readOnly} draft={note} onDraft={setNote} onSaved={() => { setNonce((n) => n + 1); setNoteOpen(false); }} />}
           <div key={`${projectId}:${nonce}`} className="min-w-0">
             <SearchPanel projectId={projectId} />
           </div>

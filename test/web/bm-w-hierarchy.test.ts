@@ -114,7 +114,19 @@ test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 
     assert.ok(all.findIndex((n) => n.type === "DeployPanel") > ix("이슈"));
     assert.ok(all.findIndex((n) => n.type === "DeployPanel") < ix("설정"));
     assert.ok(all.some((n) => n.type === "StatusStrip"));
-    if (!attention) assert.equal(all.find((n) => n.type === "StatusStrip")?.props.label, "확인 못 함");
+    // 공용 목록을 아직 못 받았으면(오류도 없음) 읽는 중이다 - 0건·없어요로 말하지 않는다. 못 읽었으면 확인 못 함이다
+    if (!attention) {
+      const strip = all.find((n) => n.type === "StatusStrip")!;
+      assert.equal(strip.props.label, "읽는 중");
+      assert.equal(strip.props.action, undefined);
+      assert.doesNotMatch(text(strip), /없어요|0건/);
+      const failed = nodes(screen("pages/projects.tsx", {
+        "@/hooks/use-directory": { useDir: () => ({ attention, attentionError: new Error("못 읽음"), moodOf: () => "idle", agentOf: () => undefined }) },
+        "@/hooks/use-api": { useApi: (path: string) => ({ data: path.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [work], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+      })("ProjectPage", { id: "p" })).find((n) => n.type === "StatusStrip")!;
+      assert.equal(failed.props.label, "확인 못 함");
+      assert.doesNotMatch(text(failed), /없어요|0건/);
+    }
     else assert.ok(all.some((n) => n.type === "ListRow" && n.props.href === attention.items[0]!.href && n.props.title === "바뀐 내용"));
   }
 });
@@ -187,16 +199,61 @@ test("W1 위임할 에이전트를 바꾸면 머리와 본문 단추가 같은 �
   const moved = nodes(render("WorkItemPage", { id: current.id }));
   assert.equal(moved.find((n) => n.type === "StatusStrip")?.props.action.props.pickedAgent, "");
 });
+test("에이전트 상태 띠: 결정 목록을 읽는 동안은 중립 띠 '읽는 중'이고(노란 '확인 못 함'이 잠깐 뜨지 않는다), 읽기에 실패했을 때만 '확인 못 함'이다", () => {
+  const a = { id: "agent", name: "담당", role: "builder", projectId: "p", status: "active", holds: [] as string[], brain: "model" };
+  const NOT_READ = Symbol("공용 목록을 아직 못 읽음");
+  // 결정 목록은 디렉터리의 것만 본다 - 이 화면이 /api/attention 을 따로 다시 읽으면(한 번에 몇 초) 그동안 띠가 '읽는 중'이었다
+  const draw = (dirList: unknown = { items: [] }, agent = a, attentionError: unknown = null, attentionStale = false) => {
+    const asked: (string | null)[] = [];
+    const render = screen("pages/org.tsx", {
+      "@/hooks/use-api": { useApi: (p: string | null) => { asked.push(p); return { data: { agent, runs: [], canManageLook: true }, error: null, reload() {} }; } },
+      "@/hooks/use-directory": { MOOD_TEXT: { idle: "쉬는 중" }, useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: dirList === NOT_READ ? undefined : dirList, attentionError, attentionStale, moodOf: () => "idle", work: [], agents: [], ready: true }) },
+    });
+    const strip = nodes(render("AgentPage", { id: "agent" })).find((n) => n.type === "StatusStrip")!;
+    assert.equal(asked.includes("/api/attention"), false, "에이전트 상세가 결정 목록을 따로 다시 읽는다");
+    return strip;
+  };
+  // 읽는 중: 공용 목록에 자료도 오류도 아직 없다 - 평온(쉬는 중)도 경고(확인 못 함)도 아니다
+  const reading = draw(NOT_READ);
+  assert.equal(reading.props.label, "읽는 중");
+  assert.equal(reading.props.tone, "muted");
+  assert.equal(reading.props.action, undefined);
+  assert.doesNotMatch(text(reading), /쉬는 중|맡은 일이 없어요|확인하지 못했어요/);
+  // 다 읽혔다: 평온한 말을 할 수 있다 - 화면을 다시 열어도 기다리지 않는다
+  assert.equal(draw().props.label, "쉬는 중");
+  // 읽기에 실패했다(받은 것 없이 실패했든, 보던 목록은 있는데 가장 최근 읽기가 실패했든): 확인 못 함 - 읽는 중이나 평온으로 숨기지 않는다
+  for (const strip of [draw(NOT_READ, a, new Error("실패")), draw({ items: [] }, a, null, true)]) {
+    assert.equal(strip.props.label, "확인 못 함");
+    assert.equal(strip.props.tone, "warn");
+    assert.doesNotMatch(text(strip), /쉬는 중|맡은 일이 없어요/);
+  }
+  // 멈춤 사유가 있으면 읽는 중이어도 그 말이 먼저다(결정 목록과 무관한 사실)
+  const held = draw(NOT_READ, { ...a, holds: ["budget:hard-stop"] });
+  // 기대 말을 못 박는다 - '확인 못 함'도 tone 이 warn 이라, 아닌 말과 색만 보면 그쪽으로 새도 통과했다(델타 리뷰 TESTS-3)
+  assert.equal(held.props.label, "사람을 기다려요");
+  assert.equal(held.props.tone, "warn");
+  assert.doesNotMatch(text(held), /확인하지 못했어요|읽는 중/);
+});
 test("W4·W6 이전 Directory 값이 남아 있어도 결정 재읽기 실패를 평온한 상태로 표시하지 않는다", () => {
   const a = { id: "agent", name: "담당", role: "builder", projectId: "p", status: "active", holds: [], brain: "model" };
   for (const [file, name] of [["pages/projects.tsx", "ProjectPage"], ["pages/org.tsx", "AgentPage"]]) {
-    const render = screen(file!, {
-      "@/hooks/use-api": { useApi: (p: string) => p === "/api/attention" ? { data: { items: [] }, error: new Error("재읽기 실패"), reload() {} } : { data: p?.startsWith("/api/deploy") ? { targets: [], canApprove: false } : { project, agent: a, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} } },
-    });
-    const strip = nodes(render(name!, { id: "p" })).find((n) => n.type === "StatusStrip")!;
+    // 보던 목록(빈 목록)은 남아 있고 가장 최근 읽기가 실패했다 - 디렉터리가 attentionStale 로 알린다(화면은 따로 다시 읽지 않는다)
+    const draw = (attentionStale: boolean) => {
+      const asked: (string | null)[] = [];
+      const render = screen(file!, {
+        "@/hooks/use-api": { useApi: (p: string | null) => { asked.push(p); return { data: p?.startsWith("/api/deploy") ? { targets: [], canApprove: false } : { project, agent: a, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }; } },
+        "@/hooks/use-directory": { MOOD_TEXT: { idle: "쉬는 중" }, useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, attentionError: null, attentionStale, moodOf: () => "idle", work: [], agents: [], ready: true }) },
+      });
+      const strip = nodes(render(name!, { id: "p" })).find((n) => n.type === "StatusStrip")!;
+      assert.equal(asked.includes("/api/attention"), false, file + ": 상세 화면이 결정 목록을 따로 다시 읽는다");
+      return strip;
+    };
+    const strip = draw(true);
     assert.equal(strip.props.label, "확인 못 함");
     assert.equal(strip.props.tone, "warn");
     assert.doesNotMatch(text(strip), /쉬는 중|기다리는 결정이 없/);
+    // 음성 대조: 같은 목록인데 재읽기가 실패하지 않았으면 '확인 못 함'이 아니다(늘 경고를 내서 통과하는 것이 아니다)
+    assert.notEqual(draw(false).props.label, "확인 못 함", file!);
   }
 });
 test("W4 배포 입구는 공개 도우미를 한 번 부르고 권한·대상이 모르면 꺼진다", () => {
@@ -236,16 +293,21 @@ test("W8 첫 말은 같은 순간 두 번 제출해도 한 번 보내고 실패 
   requests[1]!.reject(new Error("검증 끝"));
   await new Promise(setImmediate);
 });
-test("W6 카드에 작성자 표시가 없어도 자기 실행의 정확한 후보 범위면 결정을 기다린다고 말한다", () => {
-  const r = { projectId: "p", status: "succeeded", refs: { repoRoot: "r", commit: "b".repeat(40), base: "a".repeat(40) } };
-  const href = pickup.candidateRunHref(r)!;
-  const a = { id: "agent", name: "담당", role: "builder", projectId: "p", status: "active", holds: [], brain: "model" };
-  const tree = screen("pages/org.tsx", {
-    "@/hooks/use-directory": { MOOD_TEXT: { waiting: "사람을 기다려요" }, useDir: () => ({ attention: { items: [{ kind: "decide", href }] }, moodOf: () => "waiting", projectOf: () => null, work: [] }) },
-    "@/hooks/use-api": { useApi: () => ({ data: { agent: a, runs: [r], canManageLook: false }, error: null, reload() {} }) },
-  })("AgentPage", { id: "agent" });
-  const strip = nodes(tree).find((n) => n.type === "StatusStrip")!;
+test("W6 카드에 작성자 표시가 없어도 서버가 실어 준 후보 주인(agentId)이면 결정을 기다린다고 말한다 - 실행 목록에 그 후보가 없어도", () => {
+  const href = `#/projects/p/repos/r?head=${"b".repeat(40)}&base=${"a".repeat(40)}`;
+  const a = { id: "agent", name: "구현", role: "builder", projectId: "p", status: "active", holds: [], brain: "model" };
+  const draw = (items: unknown[]) => {
+    const tree = screen("pages/org.tsx", {
+      "@/hooks/use-directory": { MOOD_TEXT: { waiting: "사람을 기다려요", idle: "쉬는 중" }, useDir: () => ({ attention: { items }, moodOf: () => "idle", projectOf: () => null, work: [] }) },
+      // 실행 목록은 비어 있다 - 후보를 만든 실행이 목록 창 밖으로 밀려도 답이 같아야 한다
+      "@/hooks/use-api": { useApi: () => ({ data: { agent: a, runs: [], canManageLook: false }, error: null, reload() {} }) },
+    })("AgentPage", { id: "agent" });
+    return nodes(tree).find((n) => n.type === "StatusStrip")!;
+  };
+  const strip = draw([{ kind: "decide", href, projectId: "p", agentId: "agent" }]);
   assert.equal(strip.props.label, "사람을 기다려요");
   assert.match(text(strip), /결정이나 적용을 기다려요/);
   assert.equal(nodes(strip.props.action).find((n) => n.type === "a")?.props.href, href);
+  // 남의 후보의 결정이면 기다린다고 하지 않는다
+  assert.notEqual(draw([{ kind: "decide", href, projectId: "p", agentId: "someone-else" }]).props.label, "사람을 기다려요");
 });

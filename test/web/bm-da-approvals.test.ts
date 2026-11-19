@@ -59,7 +59,20 @@ test("DA-2 본문이 답 구역보다 먼저, 답은 고정 곁칸의 같은 급
   assert.ok(s.indexOf('<CardBody a={a}') < s.indexOf('aria-label="답하기"'));
   assert.match(s, /lg:sticky lg:top-4/);
   assert.match(s, /variant=\{o.answer === "reject" \? "destructive" : "outline"\}/);
-  assert.match(s, /h-auto[^"\n]*whitespace-normal/);
+  // 긴 답 이름은 자르지 않고 줄을 바꾼다 - 모양은 두 카드가 함께 쓰는 한 곳에
+  assert.match(s, /className=\{ANSWER_BUTTON\}/);
+  assert.match(readFileSync(new URL("../../ui/src/components/card-answers.tsx", import.meta.url), "utf8"), /ANSWER_BUTTON = "h-auto[^"\n]*whitespace-normal/);
   assert.match(s, /a.status === "applied" && <NextUp/);
   assert.doesNotMatch(s, /bg-brand|rounded-2xl|rounded-full/);
+});
+
+test("DA-4·TEXT-4 접수 경로: 메신저로 받은 답은 '메신저(알림 채널)', 표에 없는 값만 '확인 못 함' + 줄 끝 원값", () => {
+  const label = (cardText as any).channelLabel;
+  assert.equal(label("web"), "웹 화면");
+  assert.equal(label("cli"), "터미널");
+  assert.equal(label("messenger"), "메신저(알림 채널)");
+  for (const raw of ["fax", null, undefined, "toString"]) assert.equal(label(raw), null);
+  const s = source();
+  assert.match(s, /\["접수 경로", channelLabel\(a\.channel\) \?\? <span[^>]*>확인 못 함<CodeHint code=\{a\.channel\} \/><\/span>\]/);
+  assert.doesNotMatch(s, /a\.channel === "cli" \? "터미널" : "확인 못 함"/);
 });
