@@ -175,7 +175,7 @@ test("status·open·down: 떠 있지 않으면 status 1·open 2·down 0, 죽은 
   const home = tmp("orbit-cli-");
   const s = await orbit(home, "status");
   assert.equal(s.code, EXIT.notPass);
-  assert.match(s.out, /떠 있지 않다/);
+  assert.match(s.out, /떠 있지 않아요/);
   assert.deepEqual(json<{ running: boolean }>(await orbit(home, "status", "--json")), { running: false });
   const o = await orbit(home, "open", "--print");
   assert.equal(o.code, EXIT.refused);
@@ -186,7 +186,7 @@ test("status·open·down: 떠 있지 않으면 status 1·open 2·down 0, 죽은 
   assert.equal((await orbit(home, "open", "--json")).code, EXIT.refused);
   const d = await orbit(home, "down");
   assert.equal(d.code, EXIT.ok);
-  assert.match(d.out, /떠 있는 Orbit 이 없다/);
+  assert.match(d.out, /떠 있는 Orbit이 없어요/);
 });
 
 test("status·open·down: 떠 있는 데몬을 찾아 한 번 쓰는 로그인 링크를 만들고(--as 로 다른 사람), CLI 로 바꾼 것이 웹에 보이며, down 이 내린다", async () => {
@@ -197,7 +197,7 @@ test("status·open·down: 떠 있는 데몬을 찾아 한 번 쓰는 로그인 �
   assert.equal(st.code, EXIT.ok, st.err);
   const info = json<{ running: boolean; port: number; bootId: string; pid: number }>(st);
   assert.deepEqual([info.running, info.port, info.bootId, info.pid], [true, d.web.port, d.app.bootId, process.pid]);
-  assert.match((await orbit(home, "status")).out, new RegExp(`떠 있다: http://127\\.0\\.0\\.1:${d.web.port}`));
+  assert.match((await orbit(home, "status")).out, new RegExp(`떠 있어요: http://127\\.0\\.0\\.1:${d.web.port}`));
 
   const op = await orbit(home, "open", "--json");
   assert.equal(op.code, EXIT.ok, op.err);
@@ -230,7 +230,7 @@ test("status·open·down: 떠 있는 데몬을 찾아 한 번 쓰는 로그인 �
 
   const dn = await orbit(home, "down");
   assert.equal(dn.code, EXIT.ok, dn.err);
-  assert.match(dn.out, /내렸다/);
+  assert.match(dn.out, /내렸어요/);
   live.splice(live.indexOf(d), 1);
   await d.stopped;
   assert.equal(existsSync(join(home, DAEMON_FILE)), false);
@@ -264,7 +264,7 @@ test("up(앞에서): 띄우면 JSON 으로 주소·로그인 링크를 주고, �
     // 뒤에서 띄운 자식(--quiet)은 출력이 로그 파일로 간다 — 이미 떠 있어도 로그인 링크를 찍지 않는다.
     const quiet = await orbit(home, "up", "--quiet");
     assert.equal(quiet.code, EXIT.ok, quiet.err);
-    assert.match(quiet.out, /이미 떠 있다/);
+    assert.match(quiet.out, /이미 떠 있어요/);
     assert.doesNotMatch(quiet.out + quiet.err, /\/login\?t=/, "--quiet 가 로그인 링크를 찍었다");
   } finally {
     writeFileSync(join(home, STOP_FILE), "test");
@@ -312,7 +312,7 @@ test("up --detach: bin/orbit.mjs 가 뒤에서 데몬을 띄우고 돌아오며(
 
   const dn = await orbit(home, "down");
   assert.equal(dn.code, EXIT.ok, dn.err);
-  assert.match(dn.out, /내렸다/, "daemon.stop 으로 내려가지 않아 강제로 끝냈다");
+  assert.match(dn.out, /내렸어요/, "daemon.stop 으로 내려가지 않아 강제로 끝냈다");
   assert.ok(await until(() => !pidAlive(j.pid), 10_000), "down 뒤에도 데몬 프로세스가 남았다");
   assert.equal(existsSync(join(home, DAEMON_FILE)), false);
 });

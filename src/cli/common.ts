@@ -49,3 +49,15 @@ export const short = (s: string): string => s.slice(0, 12);
 // AI 가 쓴 글에 든 제어 문자·이스케이프 시퀀스가 터미널을 흔들지 못하게 한 줄로 만든다.
 export const oneLine = (s: string, max = 300): string => s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, max);
 
+/** 저장 데이터와 JSON은 그대로 두고 저장소 거절에 다음 명령을 붙여요. */
+export function repoRefusalText(message: string, repoDir: string): string {
+  const refusal = /^거절됨\((NOT_A_REPO|NOT_APPROVED)\): ([\s\S]*)$/.exec(message);
+  if (refusal === null) return message;
+  if (refusal[1] === "NOT_A_REPO") {
+    return `${refusal[2]} (NOT_A_REPO)\n다음: git 저장소 폴더에서 orbit repo add . 후 다시 실행해 주세요. 다른 폴더에서는 --repo <경로>를 붙여 주세요`;
+  }
+  const quoted = process.platform === "win32" ? `'${repoDir.replaceAll("'", "''")}'` : `'${repoDir.replaceAll("'", "'\\''")}'`;
+  const reason = refusal[2]!.includes("철회") ? "저장소 승인이 철회됐어요" : "승인한 저장소가 아니에요";
+  return `${reason}: ${repoDir} (NOT_APPROVED)\n다음: 이 저장소를 믿고 실행하려면 orbit repo add ${quoted}`;
+}
+

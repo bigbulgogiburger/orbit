@@ -58,6 +58,23 @@ const portOf = (v: string | undefined): number | undefined => {
   return n;
 };
 
+export function daemonStatusText(info: Pick<DaemonInfo, "url" | "pid" | "startedAt">, now: Date): string {
+  const started = new Date(info.startedAt);
+  const pad = (n: number): string => String(n).padStart(2, "0");
+  const today = started.getFullYear() === now.getFullYear() && started.getMonth() === now.getMonth() && started.getDate() === now.getDate();
+  const since = Number.isNaN(started.getTime()) ? "시작 시각을 확인하지 못했어요"
+    : `${today ? "오늘" : `${started.getFullYear()}년 ${started.getMonth() + 1}월 ${started.getDate()}일`} ${pad(started.getHours())}:${pad(started.getMinutes())}부터 돌아요`;
+  return `Orbit이 떠 있어요: ${info.url} (pid ${info.pid}, ${since})\n화면 열기: orbit open · 내리기: orbit down`;
+}
+
+export function daemonLoginText(link: string): string {
+  return `아래 링크를 브라우저에 붙여 넣으면 로그인돼요(한 번만, 10분 안에):\n  ${link}\n화면의 첫 세팅 안내를 따라 주세요. 내리기: orbit down`;
+}
+
+export function daemonUpText(url: string, link: string, mode: string, logFile?: string): string {
+  return `Orbit을 띄웠어요${mode === "" ? "" : `(${mode})`}: ${url}\n${daemonLoginText(link)}${logFile === undefined ? "" : `\n로그: ${logFile}`}`;
+}
+
 /**
  * 내리기 신호 판정. 같은 신호가 곧바로 한 번 더 올 수 있다 — 터미널은 무리 전체에 보내고, POSIX 껍데기(bin/orbit.mjs)는
  * 자기가 받은 신호를 자식에게 넘긴다. 첫 신호로 내리기 시작하고, 2초 안에 겹쳐 온 신호는 무시, 그 뒤에 또 오면 사람이 강제로 끄는 것.
@@ -79,7 +96,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
   if (group === "status") {
     const p = parseArgs(rest, { values: [], bools: ["json"], maxPos: 0 });
     const info = await runningDaemon(home);
-    show(p.flags.json === true, { running: info !== null, ...(info ?? {}) }, info === null ? "Orbit 이 떠 있지 않다 - orbit up" : `떠 있다: ${info.url} (pid ${info.pid}, ${info.startedAt} 부터)`);
+    show(p.flags.json === true, { running: info !== null, ...(info ?? {}) }, info === null ? "Orbit이 떠 있지 않아요 - orbit up으로 띄워 주세요" : daemonStatusText(info, io.now?.() ?? new Date()));
     return info === null ? EXIT.notPass : EXIT.ok;
   }
 
@@ -87,11 +104,11 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
     const p = parseArgs(rest, { values: ["as"], bools: ["print", "json"], maxPos: 0 });
     const info = await runningDaemon(home);
     if (info === null) {
-      io.err("Orbit 이 떠 있지 않다 - 먼저 orbit up\n");
+      io.err("Orbit이 떠 있지 않아요 - 먼저 orbit up으로 띄워 주세요\n");
       return EXIT.refused;
     }
     const link = linkFor(home, io.env, info, str(p.flags.as));
-    show(p.flags.json === true, { url: info.url, login: link }, `브라우저에서 여세요(한 번 쓰는 링크, 10분):\n  ${link}`);
+    show(p.flags.json === true, { url: info.url, login: link }, daemonLoginText(link));
     if (p.flags.print !== true && p.flags.json !== true) openBrowser(link, io.env);
     return EXIT.ok;
   }
@@ -100,13 +117,13 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
     parseArgs(rest, { values: [], bools: [], maxPos: 0 });
     const info = readDaemonFile(home);
     if (info === null || !pidAlive(info.pid)) {
-      io.out("떠 있는 Orbit 이 없다\n");
+      io.out("떠 있는 Orbit이 없어요\n다시 띄우기: orbit up\n");
       return EXIT.ok;
     }
     writeFileSync(join(home, STOP_FILE), info.bootId);
     for (let i = 0; i < 60; i++) {
       if (!existsSync(join(home, DAEMON_FILE)) || !pidAlive(info.pid)) {
-        io.out("내렸다\n");
+        io.out("Orbit을 내렸어요\n다시 띄우기: orbit up\n");
         return EXIT.ok;
       }
       await sleep(250);
@@ -116,7 +133,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
     } catch {
       /* 이미 없음 */
     }
-    io.out("제때 내려가지 않아 강제로 끝냈다\n");
+    io.out("제때 내려가지 않아 강제로 끝냈어요\n상태 확인: orbit status · 다시 띄우기: orbit up\n");
     return EXIT.ok;
   }
 
@@ -129,11 +146,11 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
   if (already !== null) {
     // 뒤에서 띄운 자식(--quiet)은 로그 파일로 나가므로 링크를 만들지도 찍지도 않는다.
     if (p.flags.quiet === true) {
-      io.out(`이미 떠 있다: ${already.url} (pid ${already.pid})\n`);
+      io.out(`이미 떠 있어요: ${already.url} (pid ${already.pid})\n화면 열기: orbit open\n`);
       return EXIT.ok;
     }
     const link = linkFor(home, io.env, already);
-    show(json, { already: true, url: already.url, login: link, pid: already.pid }, `이미 떠 있다: ${already.url}\n로그인 링크(한 번 쓰는 링크): ${link}`);
+    show(json, { already: true, url: already.url, login: link, pid: already.pid }, `이미 떠 있어요: ${already.url}\n${daemonLoginText(link)}`);
     if (p.flags.open === true) openBrowser(link, io.env);
     return EXIT.ok;
   }
@@ -143,7 +160,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
     const logFile = join(home, "logs", "daemon.log");
     const fd = openSync(logFile, "a");
     const entry = process.argv[1];
-    if (entry === undefined) throw new Error("실행 파일 위치를 모른다");
+    if (entry === undefined) throw new Error("실행 파일 위치를 확인하지 못했어요 - orbit doctor로 확인해 주세요");
     const child = spawn(process.execPath, [...process.execArgv, entry, "up", "--quiet", ...(port === undefined ? [] : ["--port", String(port)])], {
       detached: true,
       stdio: ["ignore", fd, fd],
@@ -157,21 +174,21 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
       const info = await runningDaemon(home);
       if (info !== null && info.pid === child.pid) {
         const link = linkFor(home, io.env, info);
-        show(json, { url: info.url, login: link, pid: info.pid, log: logFile }, `Orbit 이 떴다(뒤에서): ${info.url}\n로그인 링크(한 번 쓰는 링크, 10분): ${link}\n로그: ${logFile}\n내리기: orbit down`);
+        show(json, { url: info.url, login: link, pid: info.pid, log: logFile }, daemonUpText(info.url, link, "뒤에서 돌아요", logFile));
         if (p.flags.open === true) openBrowser(link, io.env);
         return EXIT.ok;
       }
       if (child.exitCode !== null) break;
     }
-    io.err(`Orbit 을 띄우지 못했다 - 로그를 보세요: ${logFile}\n`);
+    io.err(`Orbit을 띄우지 못했어요 - 로그를 확인해 주세요: ${logFile}\n준비 상태 확인: orbit doctor\n`);
     return EXIT.refused;
   }
 
   const d = await startDaemon({ home, env: io.env, port, log: (s) => io.err(`${s}\n`) });
-  if (p.flags.quiet === true) io.out(`Orbit 이 떴다: ${d.info.url} (pid ${d.info.pid})\n`);
+  if (p.flags.quiet === true) io.out(`Orbit을 띄웠어요: ${d.info.url} (pid ${d.info.pid})\n화면 열기: orbit open\n`);
   else {
     const link = loginLink(d.app, d.info, localPerson(d.app));
-    show(json, { url: d.info.url, login: link, pid: d.info.pid }, `Orbit 이 떴다: ${d.info.url}\n로그인 링크(한 번 쓰는 링크, 10분): ${link}\n끄기: Ctrl+C 또는 다른 창에서 orbit down`);
+    show(json, { url: d.info.url, login: link, pid: d.info.pid }, `${daemonUpText(d.info.url, link, "")}\n이 창에서 내리기: Ctrl+C`);
     if (p.flags.open === true) openBrowser(link, io.env);
   }
   const gate = signalGate();

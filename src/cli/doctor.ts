@@ -21,12 +21,12 @@ import { childEnv } from "../runner/secrets.ts";
 import { runArgv } from "../runner/proc.ts";
 import { cliStatusOf, listSources } from "../observe/store.ts";
 import { listProjects } from "../org/projects.ts";
-import { readConfig } from "../runner/repos.ts";
+import { normalizePath, readConfig } from "../runner/repos.ts";
 import { listTrackers } from "../tracker/tracker.ts";
 import { targets as deployTargets } from "../deploy/store.ts";
 import { presence as deployPresence } from "../deploy/credentials.ts";
 import { VERSION } from "../version.ts";
-import { EXIT, type Io, parseArgs } from "./common.ts";
+import { EXIT, type Io, oneLine, parseArgs } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 export type Level = "ok" | "warn" | "fail" | "info";
@@ -230,20 +230,73 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
 
 const MARK: Record<Level, string> = { ok: "✓", warn: "!", fail: "✕", info: "·" };
 
+/** JSON은 진단 원본 그대로 두고 터미널에 내는 문장만 다듬어요. */
+function politeText(text: string): string {
+  const words: [string, string][] = [
+    ["필요하다", "필요해요"], ["찾지 못했다", "찾지 못했어요"], ["쓰지 못했다", "쓰지 못했어요"],
+    ["쓸 수 있다", "쓸 수 있어요"], ["떠 있지 않다", "떠 있지 않아요"], ["떠 있다", "떠 있어요"],
+    ["띄운다", "띄워요"], ["확인하지 못했다", "확인하지 못했어요"], ["자동 수정하지 않는다", "자동 수정하지 않아요"],
+    ["실행해 보지는 않았다", "실행해 보지는 않았어요"], ["읽지 못했다", "읽지 못했어요"],
+    ["설치·실행하지 않는다", "설치·실행하지 않아요"], ["보내지 않는다", "보내지 않아요"],
+    ["돈다", "돌아요"], ["받는다", "받아요"], ["붙는다", "붙어요"], ["diff 만 준다", "diff 만 줘요"],
+    ["commit 을 올린다", "commit 을 올려요"], ["요청이 없다", "요청이 없어요"], ["곳(사용 통계·업데이트 확인·오류 보고)이 없다", "곳(사용 통계·업데이트 확인·오류 보고)이 없어요"],
+    ["사용하세요", "사용해 주세요"],
+  ];
+  for (const [from, to] of words) text = text.replaceAll(from, to);
+  return text;
+}
+
+function detailText(i: DoctorItem): string {
+  if (i.name === "Codex 저장소 신뢰") {
+    const count = /trusted 항목 (\d+)개/.exec(i.detail)?.[1];
+    if (count === "0") return "Codex가 믿기로 기록한 폴더 중 Orbit 작업 폴더로 보이는 것은 0개예요";
+    if (count !== undefined) {
+      const paths = i.detail.slice(i.detail.indexOf("아님). ") + "아님). ".length)
+        .replace("에서 사용자가 검토한다. 자동 삭제하지 않는다", "에서 필요 없는 신뢰 기록인지 검토해 주세요. Orbit은 자동으로 삭제하지 않아요");
+      return `Codex가 믿기로 기록한 폴더 중 Orbit 작업 폴더로 보이는 것이 ${count}개예요(경로 이름으로 추정했어요. Orbit이 만든 폴더인지는 확인하지 못했어요). ${paths}`;
+    }
+  }
+  return politeText(i.detail);
+}
+
 export function doctorText(r: DoctorReport): string {
-  const out: string[] = [`Orbit ${r.version} 진단`];
-  let section = "";
+  const items: DoctorItem[] = [];
+  const ssh = new Map<string, number>();
+  const rank: Record<Level, number> = { info: 0, ok: 1, warn: 2, fail: 3 };
   for (const i of r.items) {
+    if (i.section !== "모니터링 SSH") { items.push(i); continue; }
+    const path = normalizePath(i.name);
+    const index = ssh.get(path);
+    if (index === undefined) { ssh.set(path, items.length); items.push(i); }
+    else if (rank[i.level] > rank[items[index]!.level]) items[index] = i;
+  }
+  const failed = items.filter((i) => i.level === "fail");
+  const warnings = items.filter((i) => i.level === "warn").length;
+  const summary = failed.length === 0 ? `준비됐어요 - 막힌 것 0 · 확인할 것 ${warnings}`
+    : `막힌 것이 ${failed.length}개 있어요: ${failed.map((i) => oneLine(`${i.name} - ${detailText(i)}`)).join(" · ")} · 확인할 것 ${warnings}`;
+  const out: string[] = [`Orbit ${r.version} 진단`, summary];
+  let section = "";
+  for (const i of items) {
     if (i.section !== section) {
       section = i.section;
       out.push("", `[${section}]`);
     }
-    out.push(`  ${MARK[i.level]} ${i.name.padEnd(14)} ${i.detail}`);
+    out.push(`  ${MARK[i.level]} ${i.name.padEnd(14)} ${detailText(i)}`);
   }
   out.push("", "[바깥으로 보낼 수 있는 곳 - 사람이 켜거나 위임할 때만]");
-  if (r.egress.length === 0) out.push("  · 없음 - 이 PC 밖으로 나가는 요청이 없다");
-  for (const e of r.egress) out.push(`  · ${e.what} → ${e.to} · ${e.when}`);
-  out.push("", "[텔레메트리] 없음 - Orbit 이 스스로 보내는 곳(사용 통계·업데이트 확인·오류 보고)이 없다");
+  if (r.egress.length === 0) out.push("  · 없음 - 이 PC 밖으로 나가는 요청이 없어요");
+  for (const e of r.egress) out.push(`  · ${e.what} → ${e.to} · ${politeText(e.when)}`);
+  out.push("", "[텔레메트리] 없음 - Orbit 이 스스로 보내는 곳(사용 통계·업데이트 확인·오류 보고)이 없어요");
+  out.push("", "[다음에 할 일]");
+  if (failed.length > 0) out.push(`  ${failed.map((i) => i.name).join(" · ")} 항목을 해결한 뒤 다시 확인해 주세요: orbit doctor`);
+  if (!r.items.some((i) => i.section === "모델" && i.level === "ok" && i.name !== "Codex 저장소 신뢰")) {
+    out.push("  모델로 쓸 CLI를 설치하거나 화면의 모델에서 연결해 주세요: orbit help brain");
+  }
+  const daemon = r.items.find((i) => i.section === "설정" && i.name === "데몬");
+  const port = daemon?.detail.match(/127\.0\.0\.1:(\d+)/)?.[1];
+  out.push(port !== undefined ? `  화면을 열려면 orbit open · 화면: http://127.0.0.1:${port}`
+    : daemon?.detail.startsWith("떠 있지 않다") ? "  Orbit을 띄운 뒤 화면을 열어 주세요: orbit up → orbit open"
+      : "  데몬 상태를 확인하지 못했어요 - orbit status로 확인해 주세요");
   return `${out.join("\n")}\n`;
 }
 
