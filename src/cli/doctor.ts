@@ -26,7 +26,7 @@ import { listTrackers } from "../tracker/tracker.ts";
 import { targets as deployTargets } from "../deploy/store.ts";
 import { presence as deployPresence } from "../deploy/credentials.ts";
 import { VERSION } from "../version.ts";
-import { EXIT, type Io, parseArgs } from "./common.ts";
+import { EXIT, type Io, oneLine, parseArgs } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 export type Level = "ok" | "warn" | "fail" | "info";
@@ -273,7 +273,7 @@ export function doctorText(r: DoctorReport): string {
   const failed = items.filter((i) => i.level === "fail");
   const warnings = items.filter((i) => i.level === "warn").length;
   const summary = failed.length === 0 ? `준비됐어요 - 막힌 것 0 · 확인할 것 ${warnings}`
-    : `막힌 것이 ${failed.length}개 있어요: ${failed.map((i) => `${i.name} - ${detailText(i)}`).join(" · ")} · 확인할 것 ${warnings}`;
+    : `막힌 것이 ${failed.length}개 있어요: ${failed.map((i) => oneLine(`${i.name} - ${detailText(i)}`)).join(" · ")} · 확인할 것 ${warnings}`;
   const out: string[] = [`Orbit ${r.version} 진단`, summary];
   let section = "";
   for (const i of items) {

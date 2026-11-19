@@ -33,7 +33,7 @@ test("doctor는 제목 다음 요약과 마지막 다음 할 일을 보이고 �
 
 test("doctor는 막힘·주의 개수를 세고 실행 중이면 open과 현재 화면 주소를 안내해요", () => {
   const r = report(); r.items[1]!.detail = "떠 있다 · 127.0.0.1:5432 · pid 123";
-  r.items.push({ section: "실행 환경", name: "git", level: "fail", detail: "PATH 에서 찾지 못했다 - git 이 있어야 검사·카드가 돈다" });
+  r.items.push({ section: "실행 환경", name: "git", level: "fail", detail: "PATH 에서 찾지 못했다\n- git 이 있어야 검사·카드가 돈다" });
   r.items.push({ section: "모델", name: "codex", level: "warn", detail: "codex 을 PATH 에서 찾지 못했다" });
   let text = doctorText(r);
   assert.match(text.split("\n")[1]!, /막힌 것이 1개.*git.*확인할 것 1/);
