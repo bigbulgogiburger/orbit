@@ -63,3 +63,27 @@ test("DR-3: summary caps files at 200 and retains complete totals", async () => 
   assert.equal(data.truncated, true);
   assert.ok(Buffer.byteLength(r.text) < 256 * 1024);
 });
+
+test("DR-3b: small range includes patches in one response, large range reads literal file only and masks secrets", async () => {
+  const h = await world();
+  const small = await h.own.get(h.url + h.query);
+  assert.equal(small.status, 200, small.text);
+  const data = small.json as { files: { path: string; patch?: { text: string; binary: boolean } }[] };
+  assert.match(data.files.find(f => f.path === "edit.txt")?.patch?.text ?? "", /-before\n\+after/);
+  assert.equal(data.files.find(f => f.path === "binary.bin")?.patch?.binary, true);
+  const secret = "dr-sensitive-fixture-value-123456";
+  h.app.env.ORBIT_DR_TOKEN = secret;
+  const head = commit(h.repo.dir, { "-x": `${secret}\n`, "big.txt": "long\n".repeat(2200) });
+  const query = `?base=${h.head}&head=${head}`;
+  const before = git(h.repo.dir, ["status", "--porcelain=v1", "-z"]);
+  const patch = await h.own.get(`${h.url}/patch${query}&path=-x`);
+  assert.equal(patch.status, 200, patch.text);
+  assert.ok(!patch.text.includes(secret));
+  assert.match((patch.json as { text: string }).text, /\*\*\*/);
+  const big = await h.own.get(`${h.url}/patch${query}&path=big.txt`);
+  assert.equal(big.status, 200, big.text);
+  assert.equal((big.json as { truncated: boolean }).truncated, true);
+  assert.ok((big.json as { text: string }).text.split("\n").length <= 2000);
+  for (const path of ["missing", "*.txt", ":(top)big.txt", "../edit.txt"]) assert.equal((await h.own.get(`${h.url}/patch${query}&path=${encodeURIComponent(path)}`)).status, 404, path);
+  assert.equal(git(h.repo.dir, ["status", "--porcelain=v1", "-z"]), before);
+});

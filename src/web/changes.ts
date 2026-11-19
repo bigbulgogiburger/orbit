@@ -5,11 +5,13 @@ import { invocation } from "../runner/git.ts";
 import { runArgv } from "../runner/proc.ts";
 import { findApproved, readConfig } from "../runner/repos.ts";
 import { repoOf, safeRev } from "./gitcards.ts";
+import { outputMasker, secretValues } from "../runner/secrets.ts";
 
-export type ChangedFile = { path: string; added: number; deleted: number; kind: "added" | "deleted" | "modified"; binary: boolean };
+export type FilePatch = { text: string; binary: boolean; truncated: boolean };
+export type ChangedFile = { path: string; added: number; deleted: number; kind: "added" | "deleted" | "modified"; binary: boolean; patch?: FilePatch };
 export type Changes = { files: ChangedFile[]; totals: { files: number; added: number; deleted: number }; truncated: boolean };
 const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
-const DIFF = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames"];
+const DIFF = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--no-relative"];
 
 export function changesRange(app: App, project: string, root: string, head: unknown, base: unknown) {
   const repo = repoOf(app, project, root);
@@ -59,4 +61,48 @@ export async function readChanges(range: ReturnType<typeof changesRange>): Promi
     files.push(f);
   }
   return { files, totals: { files: all.length, added: all.reduce((n, f) => n + f.added, 0), deleted: all.reduce((n, f) => n + f.deleted, 0) }, truncated: files.length !== all.length };
+}
+
+function boundedPatch(raw: string, binary: boolean, mask: (text: string) => string): FilePatch {
+  if (binary) return { text: "", binary: true, truncated: false };
+  const masked = mask(raw);
+  const lines = masked.replace(/\n$/, "").split("\n");
+  const kept: string[] = [];
+  let bytes = 0;
+  for (const line of lines) {
+    const size = Buffer.byteLength(line) + 1;
+    if (kept.length >= 2000 || bytes + size > 200 * 1024) break;
+    kept.push(line);
+    bytes += size;
+  }
+  // 한 줄 자체가 상한보다 크더라도 앞부분은 보인다. 가린 뒤에만 자른다.
+  if (kept.length === 0 && masked !== "") kept.push(Buffer.from(masked).subarray(0, 200 * 1024).toString("utf8"));
+  return { text: kept.join("\n"), binary: false, truncated: kept.length < lines.length || Buffer.byteLength(masked) > 200 * 1024 };
+}
+
+/** 작은 변경만 전체 patch 한 번을 요약에 싣는다. 합쳐 git 두 번, HTTP 한 번. */
+export async function changesWithPatches(app: App, range: ReturnType<typeof changesRange>): Promise<Changes> {
+  const summary = await readChanges(range);
+  if (summary.truncated || summary.totals.files === 0 || summary.totals.files > 5 || summary.totals.added + summary.totals.deleted > 80) return summary;
+  const raw = await diff(range.path, [...DIFF, "--patch", "--unified=3", range.base, range.head, "--"]);
+  const sections = raw.split(/(?=^diff --git )/m).filter(s => s !== "");
+  if (sections.length !== summary.files.length) throw new OrbitError("UNAVAILABLE", "바뀐 줄을 파일별로 나누지 못했어요");
+  const mask = outputMasker(secretValues(app.env));
+  // JSON 이스케이프까지 포함한 응답 상한. 전부 싣지 못하면 큰 변경과 같은 펼치기 길로 간다.
+  let remaining = 250 * 1024 - Buffer.byteLength(JSON.stringify(summary));
+  summary.files.forEach((file, i) => {
+    const patch = boundedPatch(sections[i]!, file.binary, mask);
+    const size = Buffer.byteLength(JSON.stringify(patch));
+    if (size <= remaining) { file.patch = patch; remaining -= size; }
+  });
+  return summary;
+}
+
+export async function readFilePatch(app: App, range: ReturnType<typeof changesRange>, path: string | null): Promise<FilePatch> {
+  const all = parseChanges(await diff(range.path, [...DIFF, "--raw", "--numstat", "-z", range.base, range.head, "--"]));
+  const file = all.find(f => f.path === path);
+  if (!file) throw new OrbitError("NOT_FOUND", "이 범위에서 바뀐 파일이 아니에요");
+  if (file.binary) return { text: "", binary: true, truncated: false };
+  const raw = await diff(range.path, ["--literal-pathspecs", ...DIFF, "--patch", "--unified=3", range.base, range.head, "--", file.path]);
+  return boundedPatch(raw, false, outputMasker(secretValues(app.env)));
 }
