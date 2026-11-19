@@ -10,6 +10,8 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
 import { instructionsErrorText, isConflict, remainingChars, syncInstructions } from "@/lib/clarify";
+import { OrbitHero } from "@/components/orbit-hero";
+import { useIsNarrow } from "@/hooks/use-mobile";
 import { Mascot } from "@/components/mascot";
 import { runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { candidateRunHref, WORK_START_LABELS } from "@/lib/pickup";
@@ -33,43 +35,26 @@ const RE_PICK_BRAIN = "모델을 다시 골라 주세요";
 
 function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) {
   const dir = useDir();
+  const permit = usePermit();
   const mood = dir.moodOf(n);
   const project = dir.projectOf(n.projectId);
-  return (
-    <a href={`#/agents/${enc(n.id)}`} className="surface lift flex min-w-0 items-center gap-3 p-3 pr-4">
-      <Mascot look={n.look} seed={n.id} mood={mood} size={48} />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-2">
-          <b className="truncate" title={n.name}>{n.name}</b>
-          <Tone tone={n.role === "lead" ? "brand" : "muted"}>{ROLE[n.role] ?? n.role}</Tone>
-        </div>
-        <p className="truncate text-xs text-muted-foreground" title={`${n.title ? `${n.title} · ` : ""}${project ? project.name : "전사"} · 모델 ${n.brain}`}>
-          {n.title ? `${n.title} · ` : ""}
-          {project ? project.name : "전사"} · 모델 {n.brain}
-        </p>
-        <p className="mt-0.5 text-xs font-medium text-muted-foreground">{MOOD_TEXT[mood]}</p>
-        {brainGone(brains, n.brain) && <p className="mt-0.5 text-xs font-medium text-warn"><span aria-hidden="true">▲</span> {RE_PICK_BRAIN}</p>}
-      </div>
-      <StateBadge k={n.holds.length > 0 ? "held" : n.status} className="hidden sm:inline-flex" />
-    </a>
-  );
+  const why = permit.why("manage", n.projectId);
+  return <ListRow href={`#/agents/${enc(n.id)}`} title={n.name} icon={<Mascot look={n.look} seed={n.id} mood={mood} size={24} />}
+    meta={`${n.title ? `${n.title} · ` : ""}${project?.name ?? "전사"} · 모델 ${n.brain} · ${MOOD_TEXT[mood]}${brainGone(brains, n.brain) ? ` · ${RE_PICK_BRAIN}` : ""}`}
+    badges={<><Tone tone="muted">{ROLE[n.role] ?? n.role}</Tone><StateBadge k={n.holds.length > 0 ? "held" : n.status} /></>}
+    action={n.status !== "retired" ? <ActionButton size="sm" variant="ghost" disabled={why !== null} disabledReason={why} onAct={() => post(`/api/agents/${enc(n.id)}/status`, { status: n.status === "active" ? "paused" : "active" })} after={() => bumpChange()}>{n.status === "active" ? <><Pause /> 멈춤</> : <><Play /> 활동</>}</ActionButton> : undefined} />;
 }
 
 function Tree({ nodes, brains, depth = 0 }: { nodes: OrgNode[]; brains: BrainList | undefined; depth?: number }) {
-  return (
-    <ul className={cn("space-y-2", depth > 0 && "mt-2 ml-5 border-l-2 border-dashed border-primary/20 pl-4 sm:ml-7 sm:pl-5")}>
-      {nodes.map((n) => (
-        <li key={n.id} className="relative">
-          {depth > 0 && <span aria-hidden="true" className="absolute top-7 -left-4 h-0.5 w-3 bg-primary/20 sm:-left-5 sm:w-4" />}
-          <NodeCard n={n} brains={brains} />
-          {n.reports.length > 0 && <Tree nodes={n.reports} brains={brains} depth={depth + 1} />}
-        </li>
-      ))}
-    </ul>
-  );
+  return <div className={cn(depth > 0 && "ml-3 border-l border-border pl-2 sm:ml-4")}>
+    {nodes.map((n) => <div key={n.id} className="min-w-0 border-b border-border last:border-b-0"><NodeCard n={n} brains={brains} />{n.reports.length > 0 && <Tree nodes={n.reports} brains={brains} depth={depth + 1} />}</div>)}
+  </div>;
 }
 
 export function OrgPage({ presetProject }: { presetProject: string }) {
+  const dir = useDir();
+  const narrow = useIsNarrow();
+  const [orbitOpen, setOrbitOpen] = useState(() => !narrow);
   const q = useApi<{ roots: OrgNode[] }>("/api/org");
   const brains = useApi<BrainList>("/api/brains");
   const permit = usePermit();
@@ -86,7 +71,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
     <div className="space-y-6">
       <PageHeader
         title="에이전트·조직도"
-        description="프로젝트마다 담당(lead) 에이전트 하나가 새 변경·이슈·기한을 지켜보고, 아래 에이전트에게 위임해요."
+        description="에이전트를 만들고 누가 누구에게 보고하는지 정해요."
         actions={
           agentWhy === null ? (
             // 두뇌가 없으면 홈 첫 세팅 ④처럼 꺼 둔다(ORB-294 B-30) — 이유는 아래 빈 상태가 단추와 함께 말하고, 빈 상태가 없을 때만 여기 한 줄.
@@ -108,15 +93,14 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
           )
         }
       />
+      {roots.length > 0 && <details open={orbitOpen} onToggle={(e) => setOrbitOpen(e.currentTarget.open)} className="min-w-0"><summary className="cursor-pointer text-xs text-muted-foreground">에이전트 궤도</summary><div className="flex max-h-[200px] justify-center overflow-hidden"><OrbitHero me="나" agents={dir.agents.filter((a) => a.status !== "retired")} moodOf={dir.moodOf} size={180} /></div></details>}
       {roots.length === 0 ? (
         <div className="surface">
           {/* 만들 수 없는 이유는 머리(PageHeader)에 이미 있다 — 빈 상태에는 단추만 숨긴다(빈 이유 "" 는 그리지 않음) */}
           <AgentEmpty compact={false} why={agentWhy === null ? null : ""} hint="담당 에이전트를 만들면 프로젝트 주위를 돌며 대신 지켜봐요." />
         </div>
       ) : (
-        <div className="max-w-3xl">
-          <Tree nodes={roots} brains={brains.data} />
-        </div>
+        <ListGroup aria-label="에이전트 조직도"><Tree nodes={roots} brains={brains.data} /></ListGroup>
       )}
     </div>
   );

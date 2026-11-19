@@ -35,6 +35,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/lib/setup") return setup;
       if (n === "@/lib/brains") return brains;
       if (n === "@/lib/confirm") return confirm;
+      if (n === "@/hooks/use-mobile") return { useIsNarrow: () => true };
       if (n === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (n === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null, estop: {} }) };
       if (n === "@/hooks/use-directory") return { MOOD_TEXT: { idle: "쉬는 중" }, useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, moodOf: () => "idle", work: [], agents: [], ready: true }) };
@@ -135,4 +136,33 @@ test("W6 막 만든 에이전트는 대화와 실행이 설정·접힌 꾸미기
   assert.match(text(all.find((n) => n.type === "StatusStrip")), /아직 맡은 일이 없어요.*대화.*위임/);
   assert.ok(all.some((n) => n.type === "details" && nodes(n).some((c) => typeof c.type === "function" && c.type.name === "OrbLookEditor") && !n.props.open));
   assert.equal(titles.filter((t) => t === "설정").length, 1);
+});
+test("W7 조직도는 작은 접이식 궤도와 촘촘한 조직 줄을 남긴다", () => {
+  const tree = screen("pages/org.tsx", {
+    "@/hooks/use-permit": { usePermit: () => ({ whyCreate: () => null }) },
+    "@/hooks/use-api": { useApi: (path: string) => ({ data: path === "/api/org" ? { roots: [{ id: "agent", name: "담당", role: "lead", reports: [] }] } : { brains: [] }, error: null }) },
+  })("OrgPage", { presetProject: "" });
+  const all = nodes(tree);
+  const hero = all.find((n) => n.type === "OrbitHero")!;
+  assert.ok(hero);
+  assert.ok(hero.props.size <= 200);
+  assert.ok(all.some((n) => n.type === "details" && !n.props.open && nodes(n).includes(hero)));
+  assert.match(read("pages/org.tsx"), /<ListRow/);
+});
+test("W8 대화의 답·첫 말·양식 칸에 Field 이름과 전송 중 안내가 있다", () => {
+  const chat = read("components/clarify-chat.tsx");
+  const workChat = read("components/work-chat.tsx");
+  const form = read("components/spec-form.tsx");
+  assert.match(chat, /<Field label="답"/);
+  assert.match(workChat, /<Field label="첫 말"/);
+  assert.match(form, /<Field[\s\S]*label=\{f.label\}/);
+  assert.match(workChat, /대화 시작하는 중/);
+  assert.match(chat, /답을 기다리는 중이에요/);
+  assert.match(workChat, /바뀐 내용 보기/);
+  for (const f of [chat, workChat, form]) assert.doesNotMatch(f, /rounded-(?:2xl|3xl|4xl)/);
+});
+test("후보의 정확한 저장소·head·base가 있어야 변경 링크를 만들고 모르면 길을 지어내지 않는다", () => {
+  const r = { projectId: "p", refs: { repoRoot: "r", commit: "b".repeat(40), base: "a".repeat(40) } };
+  assert.equal(pickup.candidateRunHref(r), `#/projects/p/repos/r?head=${r.refs.commit}&base=${r.refs.base}`);
+  for (const bad of [{ ...r, projectId: null }, { ...r, refs: {} }, { ...r, refs: { ...r.refs, base: "" } }, { ...r, refs: { ...r.refs, repoRoot: "" } }]) assert.equal(pickup.candidateRunHref(bad), null);
 });
