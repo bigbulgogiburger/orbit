@@ -52,7 +52,7 @@ export function IdChip({ id, className, max = "9rem" }: { id: string | null | un
             void copy();
           }}
           className={cn(
-            "group/id inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md border border-border/80 bg-muted/60 px-1.5 font-mono text-[11px] leading-none text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground",
+            "group/id inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-sm border border-border bg-card px-1.5 font-mono text-xs leading-none text-subtle-foreground transition-colors hover:bg-muted hover:text-foreground",
             className,
           )}
           aria-label={`${id} 복사`}
@@ -90,7 +90,7 @@ export const toastTone = (t: ToneName | undefined): ToastTone => (t === "ok" || 
 
 export function Tone({ tone, children, className, title }: { tone: ToneName; children: ReactNode; className?: string; title?: string }) {
   return (
-    <span title={title} className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2.5 text-xs font-semibold whitespace-nowrap", TONE_CLASS[tone], className)}>
+    <span title={title} className={cn("inline-flex h-5 shrink-0 items-center gap-1 rounded-sm px-1.5 text-xs font-medium whitespace-nowrap", TONE_CLASS[tone], className)}>
       {children}
     </span>
   );
@@ -112,7 +112,7 @@ export function StateBadge({ k, table = STATE, text, className }: { k: string; t
 export function CodeHint({ code, className }: { code: string | null | undefined; className?: string }) {
   if (!code) return null;
   return (
-    <span title="원인 코드 - 문의할 때 알려 주세요" className={cn("shrink-0 font-mono text-[11px] text-muted-foreground", className)}>
+    <span title="원인 코드 - 문의할 때 알려 주세요" className={cn("shrink-0 font-mono text-xs text-subtle-foreground", className)}>
       {code}
     </span>
   );
@@ -147,7 +147,7 @@ export function PageHeader({
 }) {
   return (
     // 제목과 주 단추를 나란히 두는 것은 넓은 화면(lg)부터 — 768 처럼 사이드바가 있는 중간 폭에서 거르기 상자들이 부제를 76px 로 누르던 것(ORB-295 S17)
-    <header className="relative flex flex-col gap-4 pb-6 lg:flex-row lg:items-end lg:justify-between">
+    <header className="relative flex flex-col gap-4 pb-5 lg:flex-row lg:items-end lg:justify-between">
       <div className="flex min-w-0 items-start gap-4 lg:flex-1">
         {icon}
         <div className="min-w-0">
@@ -169,9 +169,9 @@ export function PageHeader({
               ))}
             </nav>
           )}
-          <h1 className="text-2xl font-bold tracking-tight text-balance break-words sm:text-[28px]">{title}</h1>
+          <h1 className="text-xl font-semibold tracking-[-0.01em] text-balance break-words">{title}</h1>
           {/* 머리 규칙(ORB-266, ui.md): 제목 → 한 줄 부제 → (있으면) 상태 칩 → 주 단추는 오른쪽 하나 */}
-          {description && <p className="mt-1.5 max-w-2xl text-sm text-pretty text-muted-foreground">{description}</p>}
+          {description && <p className="mt-1.5 max-w-[72ch] text-sm text-pretty text-muted-foreground">{description}</p>}
           {meta && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{meta}</div>}
         </div>
       </div>
@@ -229,16 +229,20 @@ export function Section({
   );
 }
 
-/** 빈 화면 — 자는 마스코트 + 귀여운 한 줄. */
+/** 빈 화면 - 새 화면에서는 다음에 할 일을 알려 주는 제목을 준다. 기본 제목은 기존 호출과 호환하기 위해 남긴다. */
 export function EmptyState({ title = "지금은 할 일이 없어요", hint, action, compact }: { title?: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean }) {
+  if (compact) return (
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 text-[13px] leading-[18px]">
+      <span className="text-pretty">{title}</span>
+      {hint && <span className="text-pretty text-muted-foreground">{hint}</span>}
+      {action && <div className="flex flex-wrap items-center gap-2">{action}</div>}
+    </div>
+  );
   return (
-    <div className={cn("flex flex-col items-center justify-center text-center", compact ? "gap-2 py-6" : "gap-3 py-12")}>
-      <div className="relative">
-        <div className="absolute inset-x-2 bottom-0 h-2 rounded-full bg-foreground/10 blur-[3px]" />
-        <Mascot seed="empty-sleeper" mood="sleeping" size={compact ? 52 : 76} />
-      </div>
-      <div className="text-sm font-semibold">{title}</div>
-      {hint && <p className="max-w-sm text-xs text-pretty text-muted-foreground">{hint}</p>}
+    <div className="flex flex-col items-center justify-center gap-3 py-8 text-center">
+      <Mascot seed="empty-sleeper" mood="sleeping" size={48} />
+      <div className="text-sm font-medium">{title}</div>
+      {hint && <p className="max-w-[72ch] text-[13px] leading-[18px] text-pretty text-muted-foreground">{hint}</p>}
       {action && <div className="mt-1 flex flex-wrap justify-center gap-2">{action}</div>}
     </div>
   );
@@ -251,11 +255,11 @@ export function NeedButtons({ actions, before, size = "sm", plus = false }: { ac
     <>
       {actions.map((a, i) =>
         a.href ? (
-          <Button key={a.label} asChild size={size} variant={i === 0 ? "default" : "outline"} className="rounded-full">
+          <Button key={a.label} asChild size={size} variant={i === 0 ? "default" : "outline"}>
             <a href={a.href} onClick={() => before?.()}>{a.label}</a>
           </Button>
         ) : (
-          <Button key={a.label} type="button" size={size} variant={i === 0 ? "default" : "outline"} className="rounded-full" onClick={() => { before?.(); if (a.create) openCreate(a.create, a.preset); if (a.focus) focusSection(a.focus); }}>
+          <Button key={a.label} type="button" size={size} variant={i === 0 ? "default" : "outline"} onClick={() => { before?.(); if (a.create) openCreate(a.create, a.preset); if (a.focus) focusSection(a.focus); }}>
             {plus && a.create && <Plus />}
             {a.label}
           </Button>
@@ -307,7 +311,7 @@ export function ProjectNeed() {
 /** 고를 것이 없어 칸 대신 보이는 "먼저 ○○ 가 필요해요 + 단추"(ORB-247). */
 export function NeedBox({ need, before }: { need: Need; before?: () => void }) {
   return (
-    <div role="status" className="flex flex-col gap-2.5 rounded-xl bg-warn-soft px-3.5 py-3 text-sm">
+    <div role="status" className="flex flex-col gap-2.5 rounded-lg bg-warn-soft px-3 py-3 text-[13px] leading-[18px]">
       <p className="text-pretty">{need.text}</p>
       <div className="flex flex-wrap gap-2">
         <NeedButtons actions={need.actions} before={before} />
@@ -321,10 +325,10 @@ export function ErrorState({ error, onRetry, back }: { error: Error; onRetry?: (
   const v = errorView(error);
   return (
     <div className="surface flex flex-col items-center gap-3 px-6 py-12 text-center">
-      <Mascot seed="oops" mood="error" size={72} />
-      <h2 className="text-base font-semibold">{v.title}</h2>
+      <Mascot seed="oops" mood="error" size={48} />
+      <h2 className="text-sm font-medium">{v.title}</h2>
       <p className="max-w-md text-sm text-muted-foreground">{v.text}</p>
-      {v.code && <span className="font-mono text-[11px] text-muted-foreground/70">{v.code}</span>}
+      <CodeHint code={v.code} />
       <div className="flex flex-wrap justify-center gap-2">
         {v.notFound && back && (
           <Button variant="outline" asChild>
@@ -347,7 +351,7 @@ export function ErrorState({ error, onRetry, back }: { error: Error; onRetry?: (
 }
 
 export function Shimmer({ className }: { className?: string }) {
-  return <div className={cn("shimmer rounded-xl", className)} aria-hidden="true" />;
+  return <div className={cn("shimmer rounded-md", className)} aria-hidden="true" />;
 }
 
 export const STALE_TAB_HINT = "다른 탭에서 로그인이 바뀌어 이 탭은 새 내용을 읽어 넣지 않아요(다른 사람 권한으로 읽은 값을 보이지 않으려고) - 위 띠의 「새로 고침」을 눌러 주세요.";
@@ -750,12 +754,12 @@ export function Labeled({ label, children, className }: { label: ReactNode; chil
 
 /** 좁은 화면에서 탭이 둥근 막대 밖으로 떨어지거나 잘리지 않게 — 막대 안에서 줄을 바꾼다(ORB-248). */
 export const WRAP_TABS =
-  "h-auto group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start rounded-2xl [&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none";
+  "h-auto group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start rounded-none [&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none";
 
 /** 알림 띠 - 한 화면에 같은 말의 띠는 하나. 행동이 있으면 action 으로 오른쪽 단추 하나. */
 export function Notice({ tone = "info", children, icon, action }: { tone?: ToneName; children: ReactNode; icon?: ReactNode; action?: ReactNode }) {
   return (
-    <div role="status" className={cn("flex items-start gap-2.5 rounded-xl px-3.5 py-3 text-sm", TONE_CLASS[tone])}>
+    <div role="status" className={cn("flex min-w-0 flex-wrap items-start gap-2.5 rounded-lg px-3 py-3 text-[13px] leading-[18px]", TONE_CLASS[tone])}>
       {icon && <span className="mt-0.5 shrink-0">{icon}</span>}
       <div className="min-w-0 flex-1 text-pretty">{children}</div>
       {action && <div className="shrink-0 self-center">{action}</div>}
@@ -868,7 +872,7 @@ export function ListRow({
         )}
       </span>
       {(badges !== undefined || time !== undefined) && (
-        <span className="ml-auto flex min-h-5 shrink-0 items-center gap-2">
+        <span className="ml-auto flex min-h-5 max-w-full shrink-0 flex-wrap items-center gap-2">
           {badges}
           {time !== undefined && <span className="tnum text-xs whitespace-nowrap text-subtle-foreground">{time}</span>}
         </span>
