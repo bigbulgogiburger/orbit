@@ -449,15 +449,15 @@ test("ORB-187-look: 라이트 배지 글자 대비가 4.5:1 이상", () => {
   assert.ok(contrast(token(b, "muted-foreground"), token(b, "muted")) >= 4.5, "muted");
   assert.ok(contrast(token(b, "secondary-foreground"), token(b, "secondary")) >= 4.5, "brand");
 });
-test("ORB-187-look: 어두운 모드 토큰은 그대로다", () => {
+test("ORB-187-look: 어두운 모드 상태색은 콘솔 팔레트로 고정한다", () => {
   const dark = /\.dark \{([\s\S]*?)\n\}/.exec(ui("index.css"))![1]!;
-  assert.match(dark, /--ok: #43dcb2;/);
-  assert.match(dark, /--warn: #ffc457;/);
-  assert.match(dark, /--bad: #ff7a93;/);
-  assert.match(dark, /--info: #6cc0ff;/);
+  assert.match(dark, /--ok: #5fd39a;/);
+  assert.match(dark, /--warn: #f0c15c;/);
+  assert.match(dark, /--bad: #ff9a92;/);
+  assert.match(dark, /--info: #8dbcff;/);
 });
-test("ORB-187-look: 본문 text-sm 은 15px", () => {
-  assert.match(ui("index.css"), /@theme inline \{\n  --text-sm: 0\.9375rem;/);
+test("ORB-187-look: 본문 text-sm 은 14px", () => {
+  assert.match(ui("index.css"), /@theme inline \{\n  --text-sm: 0\.875rem;/);
 });
 test("ORB-187-look: 이름에는 고정폭을 쓰지 않는다", () => {
   assert.doesNotMatch(ui("pages/brains.tsx"), /font-mono[^"]*"[^>]*>\{b\.name\}/);
