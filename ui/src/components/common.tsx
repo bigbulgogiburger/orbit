@@ -156,7 +156,7 @@ export function PageHeader({
               {crumbs.map((c, i) => (
                 <span key={`${c.label}-${i}`} className="inline-flex items-center gap-1">
                   {c.href ? (
-                    <a href={c.href} className="rounded hover:text-foreground hover:underline">
+                    <a href={c.href} className="inline-flex min-h-6 min-w-6 items-center rounded hover:text-foreground hover:underline">
                       {c.label}
                     </a>
                   ) : (
@@ -733,7 +733,7 @@ export function LongText({ text, className }: { text: string; className?: string
     <span className={cn("min-w-0 [overflow-wrap:anywhere]", className)}>
       <span ref={body} className={cn("block whitespace-pre-wrap", text.length > LONG_TEXT_AT && !open && "line-clamp-3")}>{text}</span>
       {long && (
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-0.5 text-xs font-medium text-primary underline-offset-2 hover:underline">
+        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="mt-0.5 inline-flex min-h-6 items-center text-xs font-medium text-primary underline-offset-2 hover:underline">
           {open ? "접기" : "전체 보기"}
         </button>
       )}

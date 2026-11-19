@@ -110,7 +110,7 @@ function NewMenu() {
       <DropdownMenuTrigger asChild>
         <Button className="h-8" aria-label="새로 만들기">
           <Plus />
-          <span className="hidden sm:inline">새로 만들기</span>
+          <span className="hidden lg:inline">새로 만들기</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">

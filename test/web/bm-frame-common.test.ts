@@ -42,11 +42,18 @@ test("ORB-362 common: full empty state keeps one still 48px orb and a next actio
 });
 
 test("ORB-362 common: header uses a 20px heading and a readable bounded subtitle", () => {
-  const out = html("PageHeader", { title: "승인 카드", description: "답하고 적용할 카드를 확인해요", actions: React.createElement("button", null, "새로 만들기") });
+  const out = html("PageHeader", { crumbs: [{ label: "홈", href: "#/" }], title: "승인 카드", description: "답하고 적용할 카드를 확인해요", actions: React.createElement("button", null, "새로 만들기") });
   assert.match(out, /<h1 class="text-xl font-semibold tracking-\[-0.01em\]/);
   assert.match(out, /max-w-\[72ch\] text-sm/);
   assert.match(out, /pb-5/);
   assert.equal((out.match(/<h1/g) ?? []).length, 1);
+  assert.match(out, /<a href="#\/" class="inline-flex min-h-6 min-w-6/);
+});
+
+test("ORB-362 common: the expand text button has a minimum 24px target", () => {
+  const out = html("LongText", { text: "긴 근거 문장 ".repeat(40) });
+  assert.match(out, /<button[^>]*min-h-6/);
+  assert.match(out, /전체 보기/);
 });
 
 test("ORB-362 common: status stays symbolic and uses 20px badges and readable code", () => {
