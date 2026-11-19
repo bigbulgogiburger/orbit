@@ -12,6 +12,8 @@ import * as workTitle from "../../ui/src/lib/work-title.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 import * as brains from "../../ui/src/lib/brains.ts";
 import * as confirm from "../../ui/src/lib/confirm.ts";
+import * as clarify from "../../ui/src/lib/clarify.ts";
+import { fieldParts } from "../helpers/field-parts.ts";
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 const jsx = (type: unknown, props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children });
@@ -27,7 +29,9 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
     module: mod, exports: mod.exports, jsx, Fragment: "Fragment",
     require(n: string) {
       if (n in extra) return extra[n];
-      if (n === "react") return { useState: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof v === "function" ? v() : v; return [slots[i], (next: unknown) => { slots[i] = typeof next === "function" ? next(slots[i]) : next; }]; }, useEffect() {}, useRef: (v: unknown) => ({ current: v }), useId: () => "field" };
+      if (n === "react") return { useState: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof v === "function" ? v() : v; return [slots[i], (next: unknown) => { slots[i] = typeof next === "function" ? next(slots[i]) : next; }]; }, useEffect() {}, useRef: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = { current: v }; return slots[i]; }, useId: () => "field" };
+      if (n === "@/components/common") return fieldParts;
+      if (n === "@/lib/clarify") return clarify;
       if (n === "@/lib/labels") return labels;
       if (n === "@/lib/format") return format;
       if (n === "@/lib/plain") return plain;
@@ -182,4 +186,66 @@ test("W1 위임할 에이전트를 바꾸면 머리와 본문 단추가 같은 �
   current = { ...current, id: "다른 이슈" };
   const moved = nodes(render("WorkItemPage", { id: current.id }));
   assert.equal(moved.find((n) => n.type === "StatusStrip")?.props.action.props.pickedAgent, "");
+});
+test("W4·W6 이전 Directory 값이 남아 있어도 결정 재읽기 실패를 평온한 상태로 표시하지 않는다", () => {
+  const a = { id: "agent", name: "담당", role: "builder", projectId: "p", status: "active", holds: [], brain: "model" };
+  for (const [file, name] of [["pages/projects.tsx", "ProjectPage"], ["pages/org.tsx", "AgentPage"]]) {
+    const render = screen(file!, {
+      "@/hooks/use-api": { useApi: (p: string) => p === "/api/attention" ? { data: { items: [] }, error: new Error("재읽기 실패"), reload() {} } : { data: p?.startsWith("/api/deploy") ? { targets: [], canApprove: false } : { project, agent: a, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} } },
+    });
+    const strip = nodes(render(name!, { id: "p" })).find((n) => n.type === "StatusStrip")!;
+    assert.equal(strip.props.label, "확인 못 함");
+    assert.equal(strip.props.tone, "warn");
+    assert.doesNotMatch(text(strip), /쉬는 중|기다리는 결정이 없/);
+  }
+});
+test("W4 배포 입구는 공개 도우미를 한 번 부르고 권한·대상이 모르면 꺼진다", () => {
+  let opened = 0;
+  for (const canApprove of [true, false, undefined]) {
+    const render = screen("pages/projects.tsx", {
+      "@/components/deploy": { DeployPanel: "DeployPanel", openDeployForm: () => opened++ },
+      "@/hooks/use-api": { useApi: (p: string) => ({ data: p.startsWith("/api/deploy") ? { targets: [{ id: "target", enabled: true }], canApprove } : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+    });
+    const header = nodes(render("ProjectPage", { id: "p" })).find((n) => n.type === "PageHeader")!;
+    const button = nodes(header.props.actions).find((n) => n.type === "Button" && text(n) === "배포")!;
+    assert.equal(button.props.disabled, canApprove !== true);
+    if (!button.props.disabled) button.props.onClick();
+  }
+  assert.equal(opened, 1);
+});
+test("W8 첫 말은 같은 순간 두 번 제출해도 한 번 보내고 실패 뒤 다시 보낼 수 있다", async () => {
+  const requests: { reject: (e: Error) => void }[] = [];
+  const render = screen("components/work-chat.tsx", {
+    "@/hooks/use-api": { useApi: () => ({ data: { sessions: [], canChat: true }, error: null, reload() {} }) },
+    "@/lib/store": { useStore: () => null, toast() {}, clearChatReturn() {} },
+    "@/lib/api": { enc: encodeURIComponent, post: () => new Promise((_resolve, reject) => requests.push({ reject })) },
+  });
+  let tree = render("AgentWorkChat", { agentId: "agent" });
+  nodes(tree).find((n) => n.type === "Textarea")!.props.onChange({ target: { value: "오류를 고쳐 주세요" } });
+  tree = render("AgentWorkChat", { agentId: "agent" });
+  const submit = nodes(tree).find((n) => n.type === "form")!.props.onSubmit;
+  submit({ preventDefault() {} }); submit({ preventDefault() {} });
+  assert.equal(requests.length, 1);
+  assert.match(text(render("AgentWorkChat", { agentId: "agent" })), /대화 시작하는 중/);
+  requests[0]!.reject(new Error("다시 시도해 주세요"));
+  await new Promise(setImmediate);
+  tree = render("AgentWorkChat", { agentId: "agent" });
+  const retry = nodes(tree).find((n) => n.type === "form")!.props.onSubmit;
+  retry({ preventDefault() {} });
+  assert.equal(requests.length, 2);
+  requests[1]!.reject(new Error("검증 끝"));
+  await new Promise(setImmediate);
+});
+test("W6 카드에 작성자 표시가 없어도 자기 실행의 정확한 후보 범위면 결정을 기다린다고 말한다", () => {
+  const r = { projectId: "p", status: "succeeded", refs: { repoRoot: "r", commit: "b".repeat(40), base: "a".repeat(40) } };
+  const href = pickup.candidateRunHref(r)!;
+  const a = { id: "agent", name: "담당", role: "builder", projectId: "p", status: "active", holds: [], brain: "model" };
+  const tree = screen("pages/org.tsx", {
+    "@/hooks/use-directory": { MOOD_TEXT: { waiting: "사람을 기다려요" }, useDir: () => ({ attention: { items: [{ kind: "decide", href }] }, moodOf: () => "waiting", projectOf: () => null, work: [] }) },
+    "@/hooks/use-api": { useApi: () => ({ data: { agent: a, runs: [r], canManageLook: false }, error: null, reload() {} }) },
+  })("AgentPage", { id: "agent" });
+  const strip = nodes(tree).find((n) => n.type === "StatusStrip")!;
+  assert.equal(strip.props.label, "사람을 기다려요");
+  assert.match(text(strip), /결정이나 적용을 기다려요/);
+  assert.equal(nodes(strip.props.action).find((n) => n.type === "a")?.props.href, href);
 });

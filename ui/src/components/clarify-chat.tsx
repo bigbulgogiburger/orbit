@@ -68,7 +68,7 @@ export function ClarifyChat({
       </div>
       <ol className="flex max-h-[45dvh] flex-col gap-2 overflow-y-auto rounded-lg bg-muted/40 p-3" aria-live="polite">
         {session.chat.map((c, i) => hidden.has(i) ? null : (
-          <li key={i} className={cn("max-w-[92%] rounded-lg px-3 py-2 text-sm", c.role === "human" ? "self-end bg-primary text-primary-foreground" : c.summary ? "self-stretch border bg-background" : "self-start bg-background", c.held && "border border-warn")}>
+          <li key={i} className={cn("max-w-[92%] rounded-lg px-3 py-2 text-sm", c.role === "human" ? "self-end bg-muted text-foreground" : c.summary ? "self-stretch border bg-background" : "self-start bg-background", c.held && "border border-warn")}>
             {c.summary && <p className="mb-1 text-xs font-medium text-muted-foreground">지금까지 정한 내용</p>}
             {c.fallback && <p className="mb-1 text-xs text-muted-foreground">Orbit 이 대신 묻는 질문</p>}
             <Prose text={c.summary ? c.text.split("\n").slice(1).join("\n") : bandText(c, estop?.now)} className="text-sm" />

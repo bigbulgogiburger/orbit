@@ -27,7 +27,7 @@ import { canMakeAgent } from "@/lib/setup";
 import { retireConfirm } from "@/lib/confirm";
 import { ROLE } from "@/lib/labels";
 import { bumpChange, openCreate, toast } from "@/lib/store";
-import type { Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
+import type { Attention, Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
 import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
 
 const RE_PICK_BRAIN = "모델을 다시 골라 주세요";
@@ -115,6 +115,7 @@ export function AgentPage({ id }: { id: string }) {
   const permit = usePermit();
   const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null; brainRetired?: boolean }>(`/api/agents/${enc(id)}`);
   const brainList = useApi<BrainList>("/api/brains");
+  const attentionRead = useApi<Attention>(q.data?.agent.status === "active" && !q.data.runs.some((r) => r.status === "running") ? "/api/attention" : null);
   if (q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>에이전트 상태를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "에이전트·조직도로", href: "#/org" }} /></>;
   if (!q.data) return <><StatusStrip tone="warn" label="확인 못 함">에이전트 상태를 읽는 중이에요.</StatusStrip><PageSkeleton /></>;
   const { agent: a, runs } = q.data;
@@ -122,11 +123,11 @@ export function AgentPage({ id }: { id: string }) {
   const pickupHint = a.status === "retired" ? "은퇴해서 이 설정은 효과가 없어요" : "담당 에이전트만 쓸 수 있는 설정이에요";
   const mood = dir.moodOf(a);
   const project = dir.projectOf(a.projectId);
-  const refresh = () => { q.reload(); bumpChange(); };
+  const refresh = () => { q.reload(); attentionRead.reload(); bumpChange(); };
   const running = runs.find((r) => r.status === "running");
   const runningWork = running?.workItemId ? dir.work.find((w) => w.id === running.workItemId) : null;
-  const waiting = dir.attention?.items.find((i) => (i.kind === "decide" || i.kind === "apply") && i.by === `agent:${a.id}`);
-  const unknown = !["active", "paused", "retired"].includes(a.status) || (runs[0] && !["running", "succeeded", "failed", "cancelled", "held"].includes(runs[0].status)) || (a.status === "active" && !running && dir.attention === undefined);
+  const waiting = dir.attention?.items.find((i) => (i.kind === "decide" || i.kind === "apply") && (i.by === `agent:${a.id}` || runs.some((r) => candidateRunHref(r, a.projectId) === i.href)));
+  const unknown = !["active", "paused", "retired"].includes(a.status) || (runs[0] && !["running", "succeeded", "failed", "cancelled", "held"].includes(runs[0].status)) || (a.status === "active" && !running && (dir.attention === undefined || !attentionRead.data || !!attentionRead.error));
   const message = unknown ? "지금 무엇을 하는지 확인하지 못했어요."
     : a.status === "retired" ? RETIRED_NOTE
     : a.status === "paused" ? "멈춰 있어요. 다시 켜면 일을 맡을 수 있어요."
@@ -449,7 +450,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
         <p className="text-xs text-muted-foreground">모델 목록을 읽는 중이에요…</p>
       ) : (
         <>
-          <Field label="모델" htmlFor="agent-brain"><select {...fieldAria("agent-brain")} value={brain} onChange={(e) => setBrain(e.target.value)} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm">
+          <Field label="모델" htmlFor="agent-brain"><select {...fieldAria("agent-brain")} value={brain} onChange={(e) => setBrain(e.target.value)} className="block w-full min-w-0 rounded-md border bg-background p-2 text-sm">
               {brainOptions.map(([v, t]) => (
                 <option key={v} value={v}>
                   {t}
@@ -461,7 +462,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
             <label htmlFor="agent-review-brain" className="text-[13px] font-medium">
               AI 리뷰 모델
             </label>
-            <select id="agent-review-brain" value={review} disabled={profilesBroken} onChange={(e) => setReview(e.target.value)} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm">
+            <select id="agent-review-brain" value={review} disabled={profilesBroken} onChange={(e) => setReview(e.target.value)} className="block w-full min-w-0 rounded-md border bg-background p-2 text-sm">
               {reviewOptions.map(([v, t]) => (
                 <option key={v} value={v}>
                   {t}
@@ -556,9 +557,9 @@ function OrbLookEditor({ agent, canManage, retired, refresh }: { agent: Agent; c
         {canManage && <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-lg bg-muted/50 p-3">{proposal ? <Mascot seed={agent.id} look={proposal} mood={dir.moodOf(agent)} size={80} label="새 오브 미리 보기" /> : <><span aria-hidden="true" data-testid="orb-empty-slot" className="flex size-20 items-center justify-center rounded-full border-2 border-dashed border-border text-2xl text-muted-foreground">?</span><span className="text-xs text-pretty text-muted-foreground">모델에게 위임하면 여기에 보여요</span></>}<span className="text-sm">새 오브</span></div>}
       </div>
       {canManage && <>
-        <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-xl border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
+        <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-md border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
         <div className="flex flex-wrap gap-2">{LOOK_EXAMPLES.map(example => <Button key={example} variant="outline" size="sm" disabled={busy} className="h-auto max-w-full whitespace-normal text-left" onClick={() => changePrompt(example)}>{example}</Button>)}</div>
-        <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">모델 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm"><option value="" disabled={defaultBlocked}>에이전트 모델 ({agent.brain}){defaultBlocked ? " (쓸 수 없는 종류)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canChatWithoutTools(b) ? " (쓸 수 없는 종류)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canChatWithoutTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">모델 목록을 읽지 못했어요. 에이전트 모델을 확인하거나 다시 읽어 주세요.</p>}</div>
+        <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">모델 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className="block w-full min-w-0 rounded-md border bg-background p-2 text-sm"><option value="" disabled={defaultBlocked}>에이전트 모델 ({agent.brain}){defaultBlocked ? " (쓸 수 없는 종류)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canChatWithoutTools(b) ? " (쓸 수 없는 종류)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canChatWithoutTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">모델 목록을 읽지 못했어요. 에이전트 모델을 확인하거나 다시 읽어 주세요.</p>}</div>
         {/* 주 단추 「두뇌에게 맡기기」는 맨 오른쪽, 꺼진 단추의 이유는 단추 줄 아래 오른쪽 한 줄 — 공통 FormActions(ORB-316 K-50 · ORB-294 S43) */}
         <FormActions><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button><Button variant="secondary" disabled={busy || !proposal} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("apply")}>적용</Button><Button disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 위임" : "모델에게 위임"}</Button>
           <Why id="orb-why" why={idleWhy} /></FormActions>

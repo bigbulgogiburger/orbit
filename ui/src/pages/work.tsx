@@ -381,7 +381,7 @@ function DelegateBox({ w, onDone, compact = false, pickedAgent, onPickAgent }: {
           <Bot /> 담당에게 위임
         </ActionButton>
   );
-  if (compact) return <div>{action}<Why why={why} /></div>;
+  if (compact) return <div>{action}</div>;
   return (
     <Section title="담당에게 위임" description="모델이 후보를 만들어요. 판정은 검사·리뷰·결정 카드로 해요.">
       <div className="space-y-3">
@@ -433,7 +433,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
     ...cards.map((x): [string, string, typeof Receipt] => ["결정 카드", x, Stamp]),
   ];
   return (
-    <li className="space-y-1.5 rounded-xl px-3 py-2.5">
+    <li className="space-y-1.5 rounded-md px-3 py-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <StateBadge k={r.status} />
         <span className="min-w-0 flex-1 break-words text-sm font-medium" title={outcomeText(r.outcome)}>
@@ -644,6 +644,7 @@ export function WorkItemPage({ id }: { id: string }) {
   const statusAction = unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
     : w.status === "blocked" ? step ? <Button asChild size="sm"><a href={step.href}>{step.text}</a></Button> : next.includes("todo") ? restore : <Button size="sm" variant="outline" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</Button>
     : w.status === "in_review" && range ? <Button asChild size="sm"><a href={range}>바뀐 내용 보고 결정하기</a></Button>
+    : w.status === "done" && range ? <Button asChild size="sm" variant="outline"><a href={range}>결과 보기</a></Button>
     : picked ? <Button asChild size="sm"><a href={picked.href}>기다리는 결정 보기</a></Button>
     : w.status === "todo" ? <DelegateBox w={w} compact pickedAgent={pickedDelegate} onPickAgent={pickDelegate} onDone={refresh} />
     : w.checkoutRunId ? <Button asChild size="sm" variant="outline"><a href={`#/runs?run=${enc(w.checkoutRunId)}`}>실행 보기</a></Button> : undefined;
@@ -680,7 +681,7 @@ export function WorkItemPage({ id }: { id: string }) {
             ["출처", <OriginCell w={w} />],
             ["만든 이", <span className="flex flex-wrap gap-2">{w.createdBy.startsWith("person:") || w.createdBy.startsWith("agent:") ? <Actor actor={w.createdBy} /> : w.createdByName}<When iso={w.createdAt} /></span>],
             w.slaResolveBy ? ["해결 기한", <Deadline iso={w.slaResolveBy} />] : null,
-            w.goalId ? ["목표", <a href={`#/goals/${enc(w.goalId)}`} className="hover:underline">목표 보기</a>] : null,
+            w.goalId ? ["목표", <span className="flex flex-wrap gap-2"><a href="#/goals" className="hover:underline">목표 목록 보기</a><IdChip id={w.goalId} /></span>] : null,
             ["고친 판", <span className="tnum">{w.version}</span>],
             ["이슈 id", <IdChip id={w.id} />],
           ]} /></Section>

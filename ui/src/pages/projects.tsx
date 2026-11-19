@@ -17,7 +17,7 @@ import { api, del, enc, post } from "@/lib/api";
 import { MEMBER_ROLE, MODE, ROLE, WORK } from "@/lib/labels";
 import { parseWatchBranches } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { Approval, Person, Project, ProjectDetail, ProjectMember, UnattendedView } from "@/lib/types";
+import type { Attention, Approval, Person, Project, ProjectDetail, ProjectMember, UnattendedView } from "@/lib/types";
 
 export function ProjectsPage() {
   const dir = useDir();
@@ -55,11 +55,11 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
   const [role, setRole] = useState<string>(m.role);
   const base = `/api/projects/${enc(projectId)}/members/${enc(m.personId)}`;
   return (
-    <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-xl px-3 py-2">
+    <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-md px-3 py-2">
       <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={m.name}>{m.name}</span>
       {canManage ? (
         <>
-          <Field label={`${m.name} 역할`} htmlFor={`member-${m.personId}`}><select {...fieldAria(`member-${m.personId}`)} aria-label={`${m.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} className="rounded-xl border bg-background p-1.5 text-sm">
+          <Field label={`${m.name} 역할`} htmlFor={`member-${m.personId}`}><select {...fieldAria(`member-${m.personId}`)} aria-label={`${m.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} className="rounded-md border bg-background p-1.5 text-sm">
             {MEMBER_ROLES.map((r) => (
               <option key={r} value={r}>
                 {r === "approver" ? "결정할 수 있음" : MEMBER_ROLE[r]}
@@ -119,14 +119,14 @@ function MembersSection({ projectId, members, canManage, reload }: { projectId: 
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/60 px-3 pt-3">
             {candidates.length === 0 && <p className="w-full text-xs text-muted-foreground">이 역할로 넣을 사람이 없어요. 전체 역할이 viewer 인 사람은 역할을 viewer 로 골라 주세요.</p>}
-            <Field label="넣을 사람" htmlFor="member-person"><select {...fieldAria("member-person")} aria-label="넣을 사람" value={chosen} onChange={(e) => setPersonId(e.target.value)} className="rounded-xl border bg-background p-1.5 text-sm">
+            <Field label="넣을 사람" htmlFor="member-person"><select {...fieldAria("member-person")} aria-label="넣을 사람" value={chosen} onChange={(e) => setPersonId(e.target.value)} className="rounded-md border bg-background p-1.5 text-sm">
               {candidates.map((x) => (
                 <option key={x.id} value={x.id}>
                   {x.name}
                 </option>
               ))}
             </select></Field>
-            <Field label="넣을 역할" htmlFor="member-role"><select {...fieldAria("member-role")} aria-label="넣을 역할" value={role} onChange={(e) => setRole(e.target.value)} className="rounded-xl border bg-background p-1.5 text-sm">
+            <Field label="넣을 역할" htmlFor="member-role"><select {...fieldAria("member-role")} aria-label="넣을 역할" value={role} onChange={(e) => setRole(e.target.value)} className="rounded-md border bg-background p-1.5 text-sm">
               {MEMBER_ROLES.map((r) => (
                 <option key={r} value={r}>
                   {r === "approver" ? "결정할 수 있음" : MEMBER_ROLE[r]}
@@ -219,7 +219,8 @@ export function ProjectPage({ id }: { id: string }) {
   const dir = useDir();
   const permit = usePermit();
   const q = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
-  const targets = useApi<{ targets: { id: string }[] }>(`/api/deploy/targets?projectId=${enc(id)}`);
+  const attentionRead = useApi<Attention>("/api/attention");
+  const targets = useApi<{ targets: { id: string; enabled: boolean; archived?: true; deleting?: true }[]; canApprove: boolean }>(`/api/deploy/targets?projectId=${enc(id)}`);
   if (q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>프로젝트를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "프로젝트 목록으로", href: "#/projects" }} /></>;
   if (!q.data) return <><StatusStrip tone="warn" label="확인 못 함">프로젝트를 읽는 중이에요.</StatusStrip><PageSkeleton /></>;
   const d = q.data;
@@ -227,12 +228,15 @@ export function ProjectPage({ id }: { id: string }) {
   const lead = d.agents.find((a) => a.role === "lead" && a.status !== "retired");
   const manageWhy = permit.why("manage", p.id);
   const decideWhy = permit.why("decide", p.id);
-  const decisions = dir.attention?.items.filter((i) => i.projectId === p.id && (i.kind === "decide" || i.kind === "apply"));
+  const decisions = attentionRead.error || !attentionRead.data ? undefined : dir.attention?.items.filter((i) => i.projectId === p.id && (i.kind === "decide" || i.kind === "apply"));
   const approvals = d.approvals.filter((a) => a.status === "open" || a.status === "answered");
   const openWork = d.work.filter((w) => w.status !== "done" && w.status !== "cancelled");
+  const deployWhy = targets.error ? "배포 대상을 확인하지 못했어요"
+    : targets.data?.canApprove !== true ? decideWhy ?? "배포 카드를 요청할 권한을 확인하지 못했어요"
+    : !targets.data.targets.some((t) => t.enabled && !t.archived && !t.deleting) ? "확인된 배포 대상이 없어요. 아래에서 대상을 켜고 확인해 주세요." : null;
   const decision = decisions?.[0];
-  const unknown = dir.attention === undefined;
-  const action = unknown ? <Button size="sm" onClick={() => { q.reload(); bumpChange(); }}>다시 읽기</Button>
+  const unknown = decisions === undefined;
+  const action = unknown ? <Button size="sm" onClick={() => { q.reload(); attentionRead.reload(); bumpChange(); }}>다시 읽기</Button>
     : decision ? <Button asChild size="sm"><a href={decision.href}>결정 보기</a></Button>
     : approvals[0] ? <Button asChild size="sm"><a href={`#/approvals/${enc(approvals[0].id)}`}>승인 카드 보기</a></Button>
     : !lead ? <Button size="sm" disabled={manageWhy !== null} onClick={() => openCreate("agent", { projectId: p.id })}>담당 에이전트 만들기</Button>
@@ -248,7 +252,7 @@ export function ProjectPage({ id }: { id: string }) {
     <div className="min-w-0 space-y-7">
       <PageHeader crumbs={[{ label: "프로젝트", href: "#/projects" }]} title={p.name}
         meta={<><Tone tone="muted">{MODE[p.mode] ?? p.mode}</Tone><span>저장소 {p.repos.length}개</span>{lead ? <AgentChip id={lead.id} size={24} /> : <span>담당 없음</span>}</>}
-        actions={<>{targets.data && targets.data.targets.length > 0 && <Button variant="outline" onClick={openDeployment}>배포</Button>}{decideWhy === null && <Button onClick={() => openCreate("work", { projectId: p.id })}><Plus /> 이슈</Button>}<Why why={decideWhy ?? manageWhy} /></>} />
+        actions={<>{targets.data && targets.data.targets.length > 0 && <Button variant="outline" disabled={deployWhy !== null} onClick={openDeployment}>배포</Button>}{decideWhy === null && <Button onClick={() => openCreate("work", { projectId: p.id })}><Plus /> 이슈</Button>}<Why why={targets.data && targets.data.targets.length > 0 ? deployWhy ?? decideWhy ?? manageWhy : decideWhy ?? manageWhy} /></>} />
       <StatusStrip tone={unknown ? "warn" : "info"} label={unknown ? "확인 못 함" : "프로젝트"} action={action}>{message}</StatusStrip>
       {(unknown || (!decision && approvals.length === 0 && (!lead || p.repos.length === 0))) && <Why why={manageWhy} />}
       {decisions === undefined ? <ListGroup title="기다리는 결정"><ListSkeleton rows={3} /></ListGroup> : decisions.length > 0 && <ListGroup title="기다리는 결정" count={decisions.length}>{decisions.map((i) => <ListRow key={i.href} href={i.href} title={i.title} wrapTitle meta={i.kind === "apply" ? "접수됨 · 적용 대기" : "결정 대기"} time={i.at ? <When iso={i.at} /> : undefined} />)}</ListGroup>}
