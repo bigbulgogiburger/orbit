@@ -31,6 +31,9 @@ ${frame.slice(frame.indexOf("// ── 목록 줄·지금 상태 줄·칸·숫�
 /** 실제 페이지 + 실제 ListGroup/ListRow를 서버 렌더한다. 네트워크와 화면 밖 부품만 대역이다. */
 function page(name: string, extras = "", data: Record<string, unknown> = {}, role = "owner"): Record<string, any> & { actions: any[] } {
   const actions: any[] = [];
+  const emptyActions: any[] = [];
+  const stateChanges: { index: number; value: unknown }[] = [];
+  let stateIndex = 0;
   const sessionStore = {};
   const primitive = ({ children, id, className, disabled, onClick, ...props }: any) => h("button", { id, className, disabled, onClick, "aria-label": props["aria-label"] }, children);
   const common = {
@@ -49,13 +52,15 @@ function page(name: string, extras = "", data: Record<string, unknown> = {}, rol
     Section: ({ title, children, action }: any) => h("section", null, h("h2", null, title), action, children),
     ActionButton: (props: any) => { actions.push(props); return primitive(props); },
     FormActions: ({ children }: any) => h("div", null, children),
-    EmptyState: ({ title, hint, action }: any) => h("div", null, title, hint, action),
+    NeedButtons: ({ actions }: any) => h("span", null, actions.map((action: any) => h("a", { key: action.label, href: action.href }, action.label))),
+    EmptyState: ({ title, hint, action }: any) => { if (action) emptyActions.push(action); return h("div", null, title, hint, action); },
     Shimmer: () => h("div", { "aria-busy": true }), PageSkeleton: () => h("div", { "aria-busy": true }),
   };
   const module = { exports: {} as Record<string, any> };
   runInNewContext(transformSync(`${ui(`pages/${name}.tsx`)}\n${extras}`, { loader: "tsx", jsx: "automatic", format: "cjs" }).code, {
     module, exports: module.exports,
     require(id: string) {
+      if (id === "react") return { ...React, useState: (initial: unknown) => { const [value] = React.useState(initial); const index = stateIndex++; return [value, (next: unknown) => stateChanges.push({ index, value: next })]; } };
       if (id === "@/components/common") return common;
       if (id === "@/hooks/use-api") return { useApi: (path: string) => ({ data: data[path], error: null, loading: false, reload: noop }) };
       if (id === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [], agents: [], work: [], agentOf: noop, projectOf: noop }) };
@@ -69,7 +74,7 @@ function page(name: string, extras = "", data: Record<string, unknown> = {}, rol
       return req(id);
     },
   });
-  return { ...module.exports, actions };
+  return { ...module.exports, actions, emptyActions, stateChanges };
 }
 const html = (component: any, props: any) => renderToStaticMarkup(h(component, props));
 const run = (patch = {}) => ({ id: "run-proof", projectId: "prj-proof", workItemId: "work-proof", agentId: null, kind: "review", brain: "연결한 모델", refs: {}, status: "succeeded", outcome: "review", summary: "AI 리뷰 성공 - 지적 없음", error: null, usage: null, costUsd: null, costStatus: "unpriced", startedAt: new Date().toISOString(), ...patch });
@@ -167,4 +172,14 @@ test("O3 하트비트 보기 전용: 점검 추가 곁에 이유가 있고 즉�
   const out = html(HeartbeatPage, {});
   assert.match(out, /「점검 추가」 - 보기만 할 수 있어요/);
   assert.ok(actions.some((a: any) => a.disabled === true && a.children.some?.((c: any) => c === " 지금 한 번 살피기")));
+});
+
+test("O3 스킬 거르기 풀기: 꺼진 스킬만 있으면 빈 켜짐 탭을 다시 고르지 않는다", () => {
+  const skill = { id: "skill-proof", name: "점검 절차", version: 1, status: "retired", scope: "global", projectId: null, description: "절차", size: 1, activatedAt: null, at: new Date().toISOString(), card: null };
+  const mod = page("skills", "", { "/api/skills": { skills: [skill], candidates: [] } });
+  html(mod.SkillsPage, {});
+  const clear = mod.emptyActions.find((action: any) => action.props.children === "거르기 풀기");
+  assert.ok(clear, "빈 탭에서 거르기를 풀 수 없다");
+  clear.props.onClick();
+  assert.ok(mod.stateChanges.some((change: any) => change.index === 1 && change.value === "retired"));
 });

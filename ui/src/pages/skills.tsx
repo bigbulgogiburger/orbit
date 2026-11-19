@@ -299,6 +299,8 @@ export function SkillsPage() {
   const [tab, setTab] = useState("active");
   const [creating, setCreating] = useState(false);
   const q = useApi<{ skills: Skill[]; candidates: Candidate[] }>(`/api/skills${projectId === "" ? "" : `?projectId=${enc(projectId)}`}`);
+  // 프로젝트로 가린 목록이 비었을 때만 전체를 확인한다. 풀기를 한 번 누르면 기록이 있는 탭으로 간다.
+  const all = useApi<{ skills: Skill[] }>(projectId !== "" && tab !== "drafts" && q.data?.skills.every((s) => skillTabOf(s) !== tab) ? "/api/skills" : null);
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const refresh = () => {
@@ -307,6 +309,11 @@ export function SkillsPage() {
   };
   // 거절된 제안은 '꺼짐' 탭으로(ORB-263) — 제안 탭에 남아 켜기 카드가 적용된 것처럼 읽히지 않게.
   const by = (st: SkillStatus) => q.data?.skills.filter((s) => skillTabOf(s) === st) ?? [];
+  const clearFilters = () => {
+    const skills = projectId !== "" ? all.data?.skills ?? [] : q.data?.skills ?? [];
+    setProjectId("");
+    setTab(TABS.find((state) => skills.some((s) => skillTabOf(s) === state)) ?? "active");
+  };
   return (
     <div className="space-y-7">
       <PageHeader
@@ -353,10 +360,11 @@ export function SkillsPage() {
             {TABS.map((t) => (
               <TabsContent key={t} value={t}>
                 {by(t).length === 0 ? (
+                  projectId !== "" && all.error ? <ErrorState error={all.error} onRetry={all.reload} /> : projectId !== "" && !all.data ? <Shimmer className="h-10" /> :
                   <EmptyState
                     compact
                     title={projectId !== "" || (q.data?.skills.length ?? 0) > 0 ? "조건에 맞는 것이 없어요" : "아직 스킬이 없어요"}
-                    action={projectId !== "" || (q.data?.skills.length ?? 0) > 0 ? <Button size="sm" variant="outline" onClick={() => { setProjectId(""); setTab("active"); }}>거르기 풀기</Button> : undefined}
+                    action={projectId !== "" || (q.data?.skills.length ?? 0) > 0 ? <Button size="sm" variant="outline" onClick={clearFilters}>거르기 풀기</Button> : undefined}
                     hint={t === "active" ? "제안하고 승인 카드를 적용하면 여기에 켜져요." : undefined}
                   />
                 ) : (
