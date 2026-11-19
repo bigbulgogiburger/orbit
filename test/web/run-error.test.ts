@@ -26,7 +26,7 @@ function render(status: string, summary: string, error: string | null, outcome: 
   function text(node: any): string {
     if (node == null || typeof node === "boolean") return "";
     if (Array.isArray(node)) return node.map(text).join("");
-    if (typeof node === "object") { nodes.push(node); return node.children.map(text).join(""); }
+    if (typeof node === "object") { nodes.push(node); return [...node.children, ...(node.type === "ListRow" ? [node.props.title, node.props.meta, node.props.badges, node.props.time, node.props.action] : [])].map(text).join(""); }
     return String(node);
   }
   return { text: text(tree), nodes };

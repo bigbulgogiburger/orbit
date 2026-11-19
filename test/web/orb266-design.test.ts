@@ -55,8 +55,13 @@ test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) - 양식�
       assert.match(head, /actions=[\s\S]*<Button[\s\S]*setAdding\(true\)/);
       assert.match(head, new RegExp(`jumpToForm\\("${id}"\\)`));
       assert.match(src, /adding && <Section variant="boxed"/);
+    } else if (["pages/budget.tsx", "pages/skills.tsx", "pages/memory.tsx"].includes(page)) {
+      assert.match(head, /actions=[\s\S]*<Button[\s\S]*set(?:Creating|NoteOpen)\(\(v\) => !v\)/, `${page}: 머리 단추가 만들기를 열지 않는다`);
+      assert.doesNotMatch(head, /variant="ghost"[\s\S]*새 스킬 만들기|variant="ghost"[\s\S]*메모 남기기/);
+    } else if (page === "pages/heartbeat.tsx") {
+      assert.match(head, /actions=[\s\S]*<Button[\s\S]*setAdding\(true\)[\s\S]*jumpToForm\("routines"\)/);
     } else {
-    assert.match(head, new RegExp(`actions=[\\s\\S]*<Button\\s+size="sm"\\s+className="rounded-full"[\\s\\S]*jumpToForm\\("${id}"\\)`), `${page}: 머리 주 단추가 양식(${id})으로 가지 않는다`);
+      assert.match(head, new RegExp(`actions=[\\s\\S]*<Button\\s+size="sm"\\s+className="rounded-full"[\\s\\S]*jumpToForm\\("${id}"\\)`), `${page}: 머리 주 단추가 양식(${id})으로 가지 않는다`);
     }
     assert.match(src, new RegExp(`<Section[^>]*\\bid="${id}"`), `${page}: 양식 칸에 id=${id} 가 없다`);
   }
@@ -79,9 +84,9 @@ test("ORB-266 양식 모양: 배포·모니터링·하트비트의 칸 이름 13
   assert.match(o, /rounded-4xl border border-input " \+\s*"bg-input\/30 px-3 text-sm"/);
   const hb = ui("pages/heartbeat.tsx");
   const rt = hb.slice(hb.indexOf('id="rt-project"') - 400, hb.indexOf("</form>", hb.indexOf('id="rt-project"')));
-  assert.doesNotMatch(rt, /text-xs text-muted-foreground|size="sm"|h-8/, "하트비트 점검 양식이 작은 칸 이름·작은 상자를 쓴다");
-  assert.equal((rt.match(/className="mb-1\.5 block text-\[13px\] font-medium"/g) ?? []).length, 4);
-  assert.match(rt, /className="rounded-full px-5"/);
+  assert.doesNotMatch(rt, /text-\[(?:10|11)px\]/, "양식에 12px 미만 글자");
+  assert.equal((rt.match(/<Field label=/g) ?? []).length, 4);
+  assert.match(rt, /className="rounded-md px-5"/);
   assert.match(ui("components/spec-form.tsx"), /<Field key=\{f\.name\} label=\{f\.label\} htmlFor=\{id\}/, "기준(SpecForm)이 바뀌었다면 이 시험의 기준도 다시 보라");
 });
 

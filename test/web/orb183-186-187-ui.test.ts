@@ -206,8 +206,8 @@ test("ORB-186-layout: 실행 환경 줄은 긴 이름이 고르기·바꾸기와
   assert.doesNotMatch(s, /min-w-\[8rem\]/);
 });
 test("ORB-186-layout: 정책 카드 머리와 최근 깨움 칩이 꺾이지 않는다", () => {
-  assert.match(ui("pages/budget.tsx"), /min-w-0 flex-\[1_1_12rem\]">\n\s+<ScopeLabel/);
-  assert.match(ui("pages/heartbeat.tsx"), /flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs text-muted-foreground">\n\s+\{w\.projectId/);
+  assert.match(ui("pages/budget.tsx"), /<ListRow title=\{p\.scope === "global"/);
+  assert.match(ui("pages/heartbeat.tsx"), /meta=\{<span className="inline-flex flex-wrap items-center gap-2">\{who\.source\}\{w\.projectId/);
 });
 test("ORB-186-layout: 승인 상세 ID 칩은 칸 폭을 넘지 않는다", () => {
   const s = ui("components/common.tsx");
@@ -477,7 +477,9 @@ test("ORB-187-look: 모델 배지·예산 칩에 기호가 있다", () => {
   assert.match(b, /<span aria-hidden="true">\{auth\.sym\}<\/span> \{auth\.text\}/);
   assert.match(b, /<span aria-hidden="true">\{key\.sym\}<\/span> \{key\.text\}/);
   const m = ui("pages/budget.tsx");
-  for (const text of ["가격 모름", "사용량 모름", "정산 전 run", "구독"]) assert.match(m, new RegExp(`aria-hidden="true">[^<]+</span> ${text} \\{p\\.`), text);
+  assert.match(m, /unpriced: \{ sym: "\?", text: "확인 못 한 비용 있음", tone: "warn" \}/);
+  for (const text of ["가격 모름", "사용량 모름", "정산 전 실행"]) assert.ok(m.includes(text));
+  assert.match(m, /badges=\{<StateBadge k=\{hard \|\| p\.state === "hard" \? "hard" : unknown \? "unpriced" : p\.state\}/);
   assert.match(m, /\{COST_SYM\[e\.status\] \?\? "\?"\}/);
 });
 

@@ -68,7 +68,7 @@ test("ORB-314 K-28 스킬 요약 부탁 - 알림·줄 이유 모두 코드 접�
   const page = ui("pages/skills.tsx");
   assert.match(page, /heldToast\(r\.reason \?\? r\.outcome, "제안하지 못했어요"\)/);
   assert.doesNotMatch(page, /제안하지 못했어요: \$\{/);
-  assert.match(page, /<ReasonLine reason=\{request\.reason\}/);
+  assert.match(page, /reasons\.map\(\(reason\) => <Notice[^>]*><ReasonLine reason=\{reason\}/);
   assert.doesNotMatch(page, /\{request\.reason\}<\/span>/);
 });
 
@@ -103,7 +103,7 @@ test("ORB-314 K-50 메모리 목록 - '결과: admission:BUDGET_HARD' 는 문장
 test("ORB-314 예산 화면 - 계속 멈춤 정책은 '창이 끝나면', soft 표지는 쉬운 말, 부제·사건 칸에 모니터링 읽기도 멈춘다", () => {
   const page = ui("pages/budget.tsx");
   assert.doesNotMatch(page, /soft 도달/);
-  assert.match(page, /soft: \{ sym: "▲", text: "경고 비율 넘음"/);
+  assert.match(page, /soft: \{ sym: "▲", text: "경고"/);
   // 계속 멈춤 이유는 keptStoppedWhy 로(ORB-330 — 한도 0 이면 창이 끝나도 안 풀린다는 말로 갈림). 한도 > 0 문장은 그대로
   assert.match(page, /disabledReason=\{keptNote \? keptStoppedWhy\("delete", p\.limit\) :/);
   assert.match(page, /keptNote \? keptStoppedWhy\("hardStop", p\.limit\) :/);

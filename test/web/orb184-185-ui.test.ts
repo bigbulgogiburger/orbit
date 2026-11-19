@@ -72,7 +72,9 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
 function kids(n: unknown): unknown[] {
   if (n == null || typeof n === "boolean" || typeof n !== "object") return [];
   if (Array.isArray(n)) return n.flatMap(kids);
-  return (n as Node).children.flatMap((c) => (Array.isArray(c) ? c : [c]));
+  const node = n as Node;
+  const slots = node.type === "ListRow" ? [node.props.title, node.props.meta, node.props.badges, node.props.time, node.props.action] : [];
+  return [...node.children, ...slots].flatMap((c) => (Array.isArray(c) ? c : [c]));
 }
 function walk(n: unknown, f: (x: Node) => void, deep = false): void {
   if (n == null || typeof n === "boolean" || typeof n !== "object") return;
@@ -90,7 +92,7 @@ function text(n: unknown, deep = false): string {
   if (typeof n === "object") {
     const node = n as Node;
     if (deep && typeof node.type === "function") return text((node.type as (p: unknown) => unknown)({ ...node.props, children: node.children }), deep);
-    return node.children.map((c) => text(c, deep)).join("");
+    return kids(node).map((c) => text(c, deep)).join("");
   }
   return String(n);
 }
@@ -451,7 +453,7 @@ test("ORB-185 reject: 계속 멈춤 문장이 없으면(접수만·열린 카드
   for (const keptStoppedNote of [null, undefined]) {
     const tree = budgetNotice(policy({ id: "i1", approvalId: "ap1", approvalStatus: "answered", openedAt: "x", keptStoppedNote }));
     const html = text(tree);
-    assert.match(html, /카드에서 한도를 올리고 재개할 수 있어요/);
+    assert.match(html, /카드에 답하고 적용해야 다시 시작해요/);
     assert.match(html, /카드로 가기/);
     assert.equal(byType(tree, "a")[0]?.props.href, "#/approvals/ap1");
   }

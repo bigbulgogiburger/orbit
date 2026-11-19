@@ -95,7 +95,7 @@ test("ORB-263 거절 적용 → '✕ 거절됨'·꺼짐 탭(옛 '제안' 줄도)
   assert.match(page, /const by = \(st: SkillStatus\) => q\.data\?\.skills\.filter\(\(s\) => skillTabOf\(s\) === st\)/);
   assert.match(page, /\{state === "rejected" && \(/); assert.match(page, /\{REJECTED_NOTE\}/);
   assert.match(page, /s\.status !== "retired" && state !== "rejected" && \(/, "거절된 옛 제안에 거두기 단추");
-  assert.match(page, /\{badge \? \(/);
+  assert.match(page, /\{badge \? <Tone tone=\{badge\.tone\}/);
 });
 // ── ORB-264 — 만들기 대화: 멈춤 표지·보낸 글 남기기·답한 질문 기록·목록 이름·닫기 확인창 ──
 test("ORB-264 멈춘 턴은 '멈춤'(옛 줄 포함), 모양 거절만 '답 거절'", () => {
@@ -126,7 +126,7 @@ test("ORB-264 답한 질문은 다음 사람 말이 고른 답 · 목록 이름 
 });
 test("ORB-264 만들기 화면 소스 - 판정을 쓰고, 닫기는 확인창, 질문 기록·실행 기록 링크, 위 막대 이름", () => {
   const src = read("ui/src/pages/skill-draft.tsx");
-  for (const piece of ["{chatTag(m)}", "{chatText(m)}", 'aria-label="답한 질문"', "AI 가 물어요: {m.question.text}", "answeredLabel(detail.chat, i)", "if (!keepMessage(r)) setMessage(\"\")", "const outcome = turnToast;", "{draftLabel(d)} · 이어서 열기", "confirmTitle={CLOSE_DRAFT.title} confirm={CLOSE_DRAFT.body}", "{busyNote(d.busy)}", "실행 기록 보기", "if (keepMessage(r)) setMessage(o.label)"]) assert.ok(src.includes(piece), piece);
+  for (const piece of ["{chatTag(m)}", "{chatText(m)}", 'aria-label="답한 질문"', "AI 가 물어요: {m.question.text}", "answeredLabel(detail.chat, i)", "if (!keepMessage(r)) setMessage(\"\")", "const outcome = turnToast;", "title={draftLabel(d)}", "confirmTitle={CLOSE_DRAFT.title} confirm={CLOSE_DRAFT.body}", "meta={d.busy ? busyNote(d.busy)", "실행 기록 보기", "if (keepMessage(r)) setMessage(o.label)"]) assert.ok(src.includes(piece), piece);
   assert.doesNotMatch(src, /\{d\.id\} · 이어서 열기/);
   assert.doesNotMatch(src, /m\.rejected \? " · 답 거절"/);
   assert.match(read("ui/src/app.tsx"), /skillDraft: "스킬 만들기"/);

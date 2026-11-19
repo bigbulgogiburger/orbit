@@ -186,9 +186,10 @@ test("ORB-316 persons 1(Major I-15) viewer 비상 정지 칸: 꺼진 이유 줄�
 test("ORB-316 persons 3 하트비트 머리: 꺼진 「점검 추가」에 이름을 붙인 이유 한 줄 - 두 단추는 한 줄, 이유는 그 아래 오른쪽", () => {
   const h = ui("pages/heartbeat.tsx");
   const head = h.slice(h.indexOf("        actions={\n"), h.indexOf("<EstopPanel"));
-  assert.match(head, /<FormActions>\n\s*<ActionButton onAct=\{\(\) => post\("\/api\/heartbeat\/tick"/);
+  assert.match(head, /<FormActions>\s*<Button/);
+  assert.match(head, /<StatusStrip[\s\S]*<ActionButton onAct=\{\(\) => post\("\/api\/heartbeat\/tick"/);
   assert.match(head, /aria-describedby=\{addRoutineWhy \? "routine-why-head" : undefined\}/);
-  assert.match(head, /<Why id="routine-why-head" why=\{addRoutineWhy !== null && !\(viewer && addRoutineWhy === VIEW_ONLY_REASON\) \? `「점검 추가」 - \$\{addRoutineWhy\}` : null\} \/>\n\s*<\/FormActions>/, "머리의 꺼진 「점검 추가」 곁에 이유가 없다");
+  assert.match(head, /<Why id="routine-why-head" why=\{addRoutineWhy !== null \? `「점검 추가」 - \$\{addRoutineWhy\}` : null\} \/>\n\s*<\/FormActions>/, "머리의 꺼진 「점검 추가」 곁에 이유가 없다");
 });
 
 test("ORB-316 persons 2(H-19) 모니터링 이슈의 꺼진 「… 카드 만들기」: 그 단추 줄 바로 아래 이유 한 줄", () => {

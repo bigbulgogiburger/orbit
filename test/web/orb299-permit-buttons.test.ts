@@ -100,11 +100,12 @@ test("ORB-299 하트비트: 깨우기는 결정 권한, 정기 점검 켜기·�
   gated(h, "/wake`", "wakeWhy", /const wakeWhy = usePermit\(\)\.why\("decide", c\.id\);/);
   gated(h, "/api/routines/${enc(r.id)}`", "routineWhy", /const routineWhy = usePermit\(\)\.why\("manage", r\.projectId\);/);
   assert.match(h, /const addRoutineWhy = dir\.ready && permit\.projectsFor\("manage"\)\.length === 0 \? permit\.why\("manage", dir\.projects\[0\]\?\.id \?\? null\) : null;/);
-  // 「점검 더하기」 두 곳(머리·빈 상태)이 같은 이유로 꺼지고 그 이유 줄을 가리킨다
-  assert.equal(h.match(/disabled=\{addRoutineWhy !== null\} aria-describedby=\{addRoutineWhy \? "routine-why" : undefined\}/g)?.length ?? 0, 1);
+  // 만들기 진입점은 머리 한 곳이고, 같은 권한 이유로 꺼지고 바로 곁 이유를 가리킨다
+  assert.equal(h.match(/disabled=\{addRoutineWhy !== null\} aria-describedby=\{addRoutineWhy \? "routine-why" : undefined\}/g)?.length ?? 0, 0);
   // 머리 단추는 바로 곁의 이유 줄(routine-why-head)을 가리킨다 — 아래 정기 점검 칸의 줄은 멀어 이유로 읽히지 않았다(ORB-316 persons 3)
   assert.match(h, /disabled=\{addRoutineWhy !== null\}\n\s*aria-describedby=\{addRoutineWhy \? "routine-why-head" : undefined\}/);
   assert.match(h, /<Why id="routine-why-head" why=\{addRoutineWhy !== null/);
   assert.match(h, /<Why id="routine-why" why=\{addRoutineWhy\}/);
-  assert.match(h, /dir\.projects\.filter\(\(p\) => manageable\.includes\(p\.id\)\)\.map/, "관리할 수 없는 프로젝트를 정기 점검 대상으로 고를 수 있다");
+  assert.match(h, /const availableProjects = dir\.projects\.filter\(\(p\) => manageable\.includes\(p\.id\)\);/);
+  assert.match(h, /availableProjects\.map/, "관리할 수 없는 프로젝트를 정기 점검 대상으로 고를 수 있다");
 });

@@ -72,7 +72,7 @@ function renderRuns(runs: unknown[]): { body: string; hints: string[] } {
       const n = node as Node;
       if (n.type === "CodeHint") { if (typeof n.props.code === "string") hints.push(n.props.code); return ""; }
       if (n.type === "IdChip" || n.type === "When" || n.type === "StateBadge") return ""; // id·시각·상태 표지는 본문이 아니다
-      return n.children.map(text).join(" ");
+      return [...n.children, ...(n.type === "ListRow" ? [n.props.title, n.props.meta, n.props.badges, n.props.time, n.props.action] : [])].map(text).join(" ");
     }
     return String(node);
   };
@@ -153,7 +153,7 @@ test("ORB-255 상태 표지: 표에 없는 키는 '?' 없이 글자만 · 지난
   assert.equal(outcomeLabel("사람이 쓴 결과"), "사람이 쓴 결과");
   assert.equal(isCode("사람이 쓴 결과"), false);
   // ORB-288: 깨우기 결과 문장은 wakeLine(lib/pickup.ts) 이 outcomeLabel 로 만들고, 원값은 CodeHint 로만
-  assert.match(ui("pages/heartbeat.tsx"), /결과: \{line\.text\}/);
+  assert.match(ui("pages/heartbeat.tsx"), /line\.text && <span>\{line\.text\}<\/span>/);
   assert.match(ui("lib/pickup.ts"), /else line\.text = outcomeLabel\(outcome\);/);
 });
 
@@ -200,7 +200,7 @@ test("ORB-255·ORB-340 화면 글은 '위임' 한 낱말 - 옛 '맡기기'·한�
     }
   }
   assert.match(ui("pages/projects.tsx"), /<RunRows runs=\{d\.runs\} estop=\{permit\.estop\} \/>/, "프로젝트 상세가 'delegate' 원문을 보인다");
-  assert.match(ui("pages/heartbeat.tsx"), /text=\{`\$\{runKindLabel\(c\.currentRun\)\} 도는 중`\}/);
+  assert.match(ui("pages/heartbeat.tsx"), /c\.currentRun \? `\$\{runKindLabel\(c\.currentRun\)\} 도는 중`/);
 });
 
 test("ORB-255 목록 화면 머리는 같은 모양 - 하트비트·예산·SI/SM 의 아이콘 상자를 뺐다(상세 화면의 정체 표시는 그대로)", () => {

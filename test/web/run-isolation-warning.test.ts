@@ -41,7 +41,9 @@ function warningText(page: "runs" | "work", refs: Record<string, unknown>) {
     if (!node || typeof node !== "object") return;
     if (Array.isArray(node)) { node.forEach(visit); return; }
     if (node.type === "Tone" && node.props.tone === "warn") warnings.push(text(node));
+    if (page === "runs" && node.type === "Notice" && node.props.tone === "warn") warnings.push(text(node.children[0]));
     node.children?.forEach(visit);
+    if (node.type === "ListRow") [node.props.title, node.props.meta, node.props.badges, node.props.time, node.props.action].forEach(visit);
   }
   visit(tree);
   return warnings;
@@ -58,6 +60,7 @@ const cases: { name: string; refs: Record<string, unknown>; expected: string[] }
 
 for (const page of ["runs", "work"] as const) for (const c of cases) {
   test(`ORB97 ${page}: ${c.name}`, () => {
-    assert.deepEqual(warningText(page, c.refs), c.expected);
+    const expected = page === "runs" && c.refs.brainIsolationWarning === c.refs.reviewIsolationWarning && c.refs.brainIsolationWarning ? [`모델·리뷰 · ${c.refs.brainIsolationWarning}`] : c.expected;
+    assert.deepEqual(warningText(page, c.refs), expected);
   });
 }

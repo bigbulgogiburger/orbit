@@ -82,7 +82,7 @@ test("ORB-312 6 스킬 제안 범위: 보이는 값과 「제안하기」가 보
   assert.equal(skillScopeValue("p2", "p1", false), "p2");
   const s = ui("pages/skills.tsx");
   assert.match(s, /const value = skillScopeValue\(target, defaultProject\.current, isOwner\);/);
-  assert.match(s, /<NativeSelect value=\{value\} onChange=/);
+  assert.match(s, /<NativeSelect id="propose-scope" value=\{value\} onChange=/);
   assert.match(s, /const scope = value === "global" \? "global" : "project";/);
   assert.match(s, /\{value === "" && \(\n\s*<NativeSelectOption value="" disabled>/, "고를 것이 없을 때 보이는 값이 상태와 다르다");
 });

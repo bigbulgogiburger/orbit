@@ -7,9 +7,10 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { permitMock } from "../helpers/permit-mock.ts";
 import * as budgetView from "../../ui/src/lib/budget-view.ts";
+import * as format from "../../ui/src/lib/format.ts";
 // 예산 화면이 권한(ORB-299)을 위해 읽는 목록·정책 범위 판단 — 진짜 순수 함수와 빈 목록
 const budgetDir = { useDir: () => ({ ready: true, projects: [], agents: [], agentOf: () => undefined, myRoles: {} }) };
-const budgetDeps = { "@/hooks/use-directory": budgetDir, "@/hooks/use-permit": permitMock({ useStore: () => person }, budgetDir), "@/lib/budget-view": budgetView };
+const budgetDeps = { "@/lib/format": format, "@/hooks/use-directory": budgetDir, "@/hooks/use-permit": permitMock({ useStore: () => person }, budgetDir), "@/lib/budget-view": budgetView };
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 type VNode = { type: any; props: Record<string, any>; children: any[] };
 const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });

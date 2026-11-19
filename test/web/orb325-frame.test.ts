@@ -61,15 +61,16 @@ test("ORB-325 3 실행 기록 보류·실패 줄: 이유 문장은 말줄임으�
   assert.equal(runHeadWraps({ status: "running" }), false);
   const r = ui("pages/runs.tsx");
   assert.match(r, /const wrap = runHeadWraps\(r\);/);
-  assert.match(r, /<div className=\{wrap \? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0\.5" : "flex min-w-0 items-center gap-2"\}>/);
+  assert.match(r, /<span className=\{wrap \? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0\.5" : "flex min-w-0 items-center gap-2"\}>/);
   assert.match(r, /<span className=\{wrap \? "min-w-0 flex-\[1_1_12rem\] break-keep text-sm text-muted-foreground \[overflow-wrap:anywhere\]" : "truncate text-sm text-muted-foreground"\} title=\{wrap \? undefined : line\.text\}>/);
   assert.doesNotMatch(r, /<span className="truncate text-sm text-muted-foreground" title=\{line\.text\}>/, "모든 줄을 말줄임 - 보류 이유가 '예' 한 글자로");
 });
 
 test("ORB-325 4·5 예산 사건 줄: 이름·지표를 말줄임으로 자르지 않는다('uat-budg…'·'전체 · 실…') - 좁으면 다음 줄로", () => {
   const b = ui("pages/budget.tsx");
-  const row = b.slice(b.indexOf("{o.incidents.map((i) => ("), b.indexOf("<When iso={i.openedAt}"));
-  assert.match(row, /<span className="min-w-0 flex-\[1_1_12rem\] break-keep text-sm font-medium \[overflow-wrap:anywhere\]">\n\s*\{i\.scopeName\}\n\s*\{i\.metric && <span className="text-muted-foreground"> · \{METRIC\[i\.metric\]\}<\/span>\}/);
+  const row = b.slice(b.indexOf('<ListGroup aria-label="예산 사건">'), b.indexOf('<Section title="이번 달 합계"'));
+  assert.match(row, /<ListRow key=\{i\.id\} wrapTitle/);
+  assert.match(row, /title=\{`\$\{i\.scopeName\}\$\{i\.metric \? ` · \$\{METRIC\[i\.metric\]\}` : ""\}`\}/);
   assert.doesNotMatch(row, /truncate/, "사건 이름 칸이 다시 말줄임");
 });
 
