@@ -15,7 +15,7 @@ import { loadResolutions, withResolutions } from "../runner/resolutions.ts";
 import { liveReviewStatusOf } from "../runner/review-status.ts";
 import { loadReceipts, loadReviews } from "../runner/store.ts";
 import { freshnessOf, sameRepo } from "../contract/freshness.ts";
-import { EXIT, type Io, UsageError, type Spec, oneLine, parseArgs, short, str } from "./common.ts";
+import { EXIT, type Io, UsageError, type Spec, oneLine, parseArgs, repoRefusalText, short, str } from "./common.ts";
 import { cardMain } from "./card.ts";
 import { cliExternalFence } from "./hostchange.ts";
 import { DAEMON_USAGE, daemonMain } from "./daemon.ts";
@@ -192,7 +192,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       const json = p.flags.json === true;
       const repoDir = resolve(io.cwd, str(p.flags.repo) ?? ".");
       const refuse = (message: string): number => {
-        io.err(`${message}\n`);
+        io.err(`${repoRefusalText(message, repoDir)}\n`);
         return EXIT.refused;
       };
 
@@ -286,7 +286,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       const json = p.flags.json === true;
       const repoDir = resolve(io.cwd, str(p.flags.repo) ?? ".");
       const refuse = (message: string): number => {
-        io.err(`${message}\n`);
+        io.err(`${repoRefusalText(message, repoDir)}\n`);
         return EXIT.refused;
       };
 
