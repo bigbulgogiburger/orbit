@@ -493,6 +493,13 @@ export function ActionButton<T, F = undefined>({
   const sessionChanged = useStore(sessionChangeStore) !== null;
   const off = disabled === true || sessionChanged;
   const [busy, setBusy] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!busy) return;
+    const started = Date.now();
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [busy]);
   const [result, setResult] = useState<{ text: string; tone: ToastTone; steps?: NextStep[] } | null>(null);
   const [asking, setAsking] = useState(false);
   const [frozen, setFrozen] = useState<{ v: F } | null>(null);
@@ -514,6 +521,7 @@ export function ActionButton<T, F = undefined>({
     if (running.current) return;
     running.current = true;
     const restore = returnFocus.current;
+    setElapsed(0);
     setBusy(true);
     setResult(null);
     onBusyChange?.(true);
@@ -563,6 +571,7 @@ export function ActionButton<T, F = undefined>({
       >
         {busy && <Loader2 className="animate-spin motion-reduce:animate-none" />}
         {busy ? busyLabel : children}
+        {busy && elapsed >= 2 && <span aria-hidden="true" className="tnum inline-block w-[5ch] shrink-0 text-right">{elapsed}초</span>}
       </Button>
       <Why id={whyId} why={why} className="basis-full" />
       {(busy || result) && <p id={`${whyId}-result`} role={result?.tone === "bad" ? "alert" : "status"} className={cn("basis-full text-xs text-pretty", result?.tone === "bad" ? "text-destructive" : "text-muted-foreground")}>
