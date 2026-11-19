@@ -245,6 +245,7 @@
 .mascot[data-mood="working"] .m-body {
   animation: m-working 2s ease-in-out infinite;
 }
+.mascot-motion-paused * { animation-play-state: paused !important; }
 
 /* ── 토스트 ── */
 @keyframes toast-in {
