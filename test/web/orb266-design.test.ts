@@ -29,7 +29,7 @@ test("ORB-266 머리: 부제가 상태 칩보다 먼저 · 승인 카드 상세�
   const head = org.slice(org.indexOf('crumbs={[{ label: "에이전트·조직도"'), org.indexOf("actions={", org.indexOf('crumbs={[{ label: "에이전트·조직도"')));
   assert.ok(head.length > 0);
   assert.doesNotMatch(head, /icon=\{/, "에이전트 상세 머리에 왼쪽 그림이 남아 제목이 밀린다");
-  assert.match(head, /meta=\{\s*<>[\s\S]{0,300}<Mascot look=\{a\.look\} seed=\{a\.id\} mood=\{mood\} size=\{32\}/, "에이전트 상세의 얼굴이 빠졌다");
+  assert.match(head, /meta=\{\s*<>[\s\S]{0,300}<Mascot look=\{a\.look\} seed=\{a\.id\} mood=\{mood\} size=\{56\}/, "에이전트 상세의 얼굴이 빠졌다");
 });
 
 test("ORB-266 위 막대 제목 = 사이드바 이름, 사이드바 아이콘은 화면마다 다르다(모니터링 ≠ 실행 기록)", () => {
@@ -76,7 +76,7 @@ test("ORB-266 양식 모양: 배포·모니터링·하트비트의 칸 이름 13
   assert.doesNotMatch(rt, /text-xs text-muted-foreground|size="sm"|h-8/, "하트비트 점검 양식이 작은 칸 이름·작은 상자를 쓴다");
   assert.equal((rt.match(/className="mb-1\.5 block text-\[13px\] font-medium"/g) ?? []).length, 4);
   assert.match(rt, /className="rounded-full px-5"/);
-  assert.match(ui("components/spec-form.tsx"), /<label htmlFor=\{id\} className="text-\[13px\] font-medium">/, "기준(SpecForm)이 바뀌었다면 이 시험의 기준도 다시 보라");
+  assert.match(ui("components/spec-form.tsx"), /<Field key=\{f\.name\} label=\{f\.label\} htmlFor=\{id\}/, "기준(SpecForm)이 바뀌었다면 이 시험의 기준도 다시 보라");
 });
 
 test("ORB-266 고정폭은 id 에만 - 실행 환경 요약 문장 줄은 보통 글꼴 · 프로젝트 카드 꼬리는 이름과 숫자가 갈라지지 않음", () => {
@@ -84,9 +84,10 @@ test("ORB-266 고정폭은 id 에만 - 실행 환경 요약 문장 줄은 보통
   assert.match(e, /<p className="truncate text-xs text-muted-foreground" title=\{summary\(l\)\}>/);
   assert.doesNotMatch(e, /font-mono[^"]*" title=\{summary\(l\)\}/);
   const p = ui("pages/projects.tsx");
-  const tail = p.slice(p.indexOf("border-t border-border/60 pt-3") - 120, p.indexOf("<When iso={p.updatedAt}"));
-  assert.match(tail, /flex flex-wrap/);
-  assert.equal((tail.match(/whitespace-nowrap/g) ?? []).length, 2, "에이전트·열린 이슈 표지가 낱말 안에서 꺾일 수 있다");
+  assert.match(p, /meta=\{`저장소 \$\{p\.repos\.length\}개 · 에이전트/);
+  assert.match(p, /명 · 열린 이슈 \$\{work\}/);
+  assert.match(p, /<ListRow key=\{p\.id\}/);
+
 });
 
 test("ORB-266 홈 피드 오브: 움직이는 오브는 위에서 상한개까지, 같은 에이전트가 이어지면 둘째부터 가만히·표정 없이", () => {

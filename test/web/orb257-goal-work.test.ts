@@ -138,6 +138,10 @@ function render(file: string, exportName: string, props: Record<string, unknown>
       if (name === "react") return { useState: (v: unknown) => [typeof v === "function" ? (v as () => unknown)() : v, () => {}] };
       if (name === "@/hooks/use-api") return { useApi: (p: string | null) => ({ data: p === null ? undefined : respond(p, responses), error: null, reload() {} }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [{ id: "p1", name: "프로젝트" }], projectOf: () => ({ name: "프로젝트" }) }) };
+      if (name === "@/components/common") return new Proxy({
+        ListRow: (p: any) => ({ type: "a", props: { href: p.href }, children: [p.icon, p.title, p.meta, p.badges, p.time] }),
+        ListGroup: (p: any) => ({ type: "section", props: {}, children: [p.title, p.children] }),
+      }, { get: (t, k) => Reflect.get(t, k) ?? (k === "__esModule" ? false : String(k)) });
       if (name === "@/lib/goal-work") return goalWorkLib;
       if (name === "@/lib/work-title") return workTitle; // ORB-295 — 진짜 모듈
       if (name === "@/lib/labels") return labels;
@@ -163,7 +167,7 @@ test("ORB-257 목표 화면(실제로 그림): 막힘 숫자 = 목표·막힘으
   const g1List = flat(tree).find((n) => n.type === "ul" && n.props["aria-label"] === "출시에 연결된 이슈");
   assert.ok(g1List, "막힘이 있는데 연결된 이슈가 펼쳐져 있지 않다");
   assert.deepEqual(hrefs(g1List).slice(0, 2), ["#/work/w-block", "#/work/w-todo"], "막힘이 맨 위가 아니다");
-  assert.match(text(g1List), /차단됨PG 계약 대기/);
+  assert.match(text(g1List), /막힘PG 계약 대기/);
   assert.equal(hrefs(g1List).includes("#/work/w-other"), false, "다른 목표의 이슈가 섞였다");
   assert.equal(hrefs(g1List).includes("#/work/w-cxl"), false, "취소된 이슈가 섞였다");
   // 막힘 없는 목표(g3)는 접혀 있다 — 단추 하나로 편다
@@ -180,8 +184,8 @@ test("ORB-257 이슈 목록(실제로 그림): 주소의 목표·상태로 걸�
   assert.match(all, /거르는 중/);
   assert.match(all, /목표 · 출시 \(하위 목표 포함\)/);
   assert.ok(hrefs(tree).includes("#/work"), "거르기 풀기 링크 없음");
-  const head = flat(tree).find((n) => n.type === "PageHeader")!; // 고르기 칸은 머리의 actions 안에 있다
-  const select = flat(head.props.actions).find((n) => n.type === "NativeSelect" && n.props["aria-label"] === "목표로 거르기");
+  // 고르기 칸은 머리 아래 한 줄에 있다.
+  const select = flat(tree).find((n) => n.type === "NativeSelect" && n.props["aria-label"] === "목표로 거르기");
   assert.equal(select?.props.value, "g1");
   // 거르기 없음 — 지금처럼 전부(상태별 묶음)
   const plain = render("pages/work.tsx", "WorkPage", { projectId: "" }, responses);
@@ -190,7 +194,7 @@ test("ORB-257 이슈 목록(실제로 그림): 주소의 목표·상태로 걸�
   assert.doesNotMatch(text(plain), /거르는 중/);
   // 맞는 일감이 없으면 거르기 풀기 안내(빈 상태가 '일감이 없어요'가 아니다)
   const none = render("pages/work.tsx", "WorkPage", { projectId: "", goalId: "g3", status: "done" }, responses);
-  assert.equal(flat(none).find((n) => n.type === "EmptyState")?.props.title, "이 조건에 맞는 이슈가 없어요");
+  assert.equal(flat(none).find((n) => n.type === "EmptyState")?.props.title, "조건에 맞는 것이 없어요");
   // 끝으로 거르면 접혀 있던 끝 묶음도 펼친다
   const done = render("pages/work.tsx", "WorkPage", { projectId: "", goalId: "g1", status: "done" }, responses);
   assert.deepEqual(hrefs(done).filter((h) => h.startsWith("#/work/")), ["#/work/w-done"]);

@@ -103,13 +103,14 @@ function agentScreen(role: string, enabled: boolean, reviewBrainKnown: boolean |
 test("ORB-153 detail preserves switches and explains ineffective non-lead pickup and start", () => {
   for (const role of ["builder", "qa", "reviewer", "ops"]) for (const enabled of [true, false]) {
     const html = agentScreen(role, enabled).replaceAll("&#x27;", "'");
-    assert.equal((html.match(/리드가 아니라 효과 없음/g) ?? []).length, 2, role);
-    assert.equal((html.match(/위임한 일은 사람이 '위임'으로 시작/g) ?? []).length, 2, role);
+    assert.equal((html.match(/담당 에이전트만 쓸 수 있는 설정이에요/g) ?? []).length, 2, role);
+    assert.equal((html.match(/새 이슈를 스스로 가져오지 않아요/g) ?? []).length, 1, role);
+    assert.equal((html.match(/가져온 이슈를 바로 시작하지 않아요/g) ?? []).length, 1, role);
     assert.match(html, enabled ? /켬/ : /끔/);
   }
   for (const enabled of [true, false]) {
     const html = agentScreen("lead", enabled);
-    assert.doesNotMatch(html, /리드가 아니라 효과 없음/);
+    assert.doesNotMatch(html, /담당 에이전트만 쓸 수 있는 설정이에요/);
     assert.match(html, enabled ? /켬\(착수 카드 없이\)/ : /끔\(착수는 카드로\)/);
   }
 });

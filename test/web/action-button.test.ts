@@ -1,3 +1,4 @@
+import { fieldParts } from "../helpers/field-parts.ts";
 // 실제 common.tsx 를 esbuild 로 실행한다. React·DOM·Radix 수명주기만 작은 대역으로 제공한다.
 // 실제 브라우저의 키보드·초점 확인은 별도 패키지 UAT 에서 수행한다.
 import assert from "node:assert/strict";
@@ -810,6 +811,7 @@ function specForm(onSubmit: (v: unknown) => Promise<void>) {
     jsx: (type: unknown, props: Record<string, any> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "react") return react;
+      if (name === "@/components/common") return fieldParts;
       if (name === "cn") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
       // ORB-292: 실패 알림은 store 의 failToast(이유 + 다음 길 단추) — 여기서는 글·색만 본다
       if (name === "@/lib/store") return { toast: (...a: unknown[]) => toasts.push(a), failToast: (e: unknown) => toasts.push([e instanceof Error ? e.message : String(e), "bad"]) };

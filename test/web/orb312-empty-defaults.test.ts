@@ -55,7 +55,7 @@ test("ORB-312 4 은퇴한 에이전트의 빈 실행 기록: '깨어나 일하�
   // ORB-320 3 이 같은 결함을 먼저 고쳐 main 에 들어갔다 — 묶을 때 그 한 길(RETIRED_NOTE)로 합쳤다. 은퇴하면 빈 기록 칸이 「하트비트로」를 권하지 않는다.
   const org = ui("pages/org.tsx");
   // ORB-329 3: 실행 칸은 그 칸의 상태만(은퇴 문장은 머리 띠에 한 번) — 그래도 「하트비트로」를 권하지 않는다
-  assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_RUNS_EMPTY\}<\/p> : <RunRows/);
+  assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_RUNS_EMPTY\}<\/p> : <AgentRunRows/);
   assert.doesNotMatch(/export const RETIRED_RUNS_EMPTY = "([^"]+)"/.exec(org)![1]!, /깨어나 일하면|하트비트/);
   const note = /export const RETIRED_NOTE = "([^"]+)"/.exec(org)![1]!;
   assert.match(note, /은퇴해서 더 일하지 않아요/);

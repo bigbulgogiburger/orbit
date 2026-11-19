@@ -97,7 +97,7 @@ test("ORB-194-B: 범위를 모르면 링크를 만들지 않는다 - 기본 변�
 test("ORB-194-B: 이슈 화면이 후보 링크 함수를 쓰고, 범위 없는 옛 링크가 남아 있지 않다", () => {
   const work = read("ui/src/pages/work.tsx");
   assert.match(work, /candidateCardHref\(`#\/projects\/\$\{enc\(w\.projectId\)\}\/repos\/\$\{enc\(root\)\}`, commit, strOf\(r\.refs\.base\)\)/);
-  assert.match(work, /label === "결정 카드" && cardHref !== null \? \(\s*<a[^\n]+href=\{cardHref\}/);
+  assert.match(work, /label === "결정 카드" && cardHref !== null \? \(\s*<span[^\n]+<a[^\n]+href=\{cardHref\}/);
   assert.doesNotMatch(work, /<a href=\{`#\/projects\/\$\{enc\(w\.projectId\)\}\/repos\/\$\{enc\(root\)\}`\}/);
 });
 

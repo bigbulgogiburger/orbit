@@ -1,11 +1,11 @@
 // 되묻기 대화 창(ORB-197) — 목적과 무관하다(#198 일감 대화도 같은 창을 쓴다). 대화 줄·질문 보기·입력·[지금 초안 만들기]만 그린다.
 // 글은 모두 Prose(글자 그대로)로 — HTML 로 넣지 않는다. 질문 수·상한·빈 칸은 서버 값을 그대로 보인다.
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Loader2, Send, Sparkles } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Notice, Prose } from "@/components/common";
+import { Field, fieldAria, Notice, Prose } from "@/components/common";
 import { type ClarifySession, ENTER_HINT, STUCK_WHY, bandSteps, bandText, budgetLink, enterAction, hiddenChatLines, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
 import { rememberChatReturn, toast } from "@/lib/store";
 import type { EstopCtx } from "@/lib/plain";
@@ -27,6 +27,7 @@ export function ClarifyChat({
   /** 모두 멈춤 맥락(ORB-324) — 부모가 usePermit().estop 을 넘긴다. 없으면 저장된 글·길 그대로. */
   estop?: EstopCtx;
 }) {
+  const answerId = useId();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   // 막힌 채로는 보내기를 끈다 — 보낼 때마다 보류 실행·경보가 쌓이지 않게(ORB-320 8). 이유를 푼 사람이 「다시 보낼게요」를 누르면 그 대화 길이에서만 켠다.
@@ -65,16 +66,16 @@ export function ClarifyChat({
         </span>
         {open && session.missing.length > 0 && <span>아직 정할 것: {missingText(session)}</span>}
       </div>
-      <ol className="flex max-h-[45dvh] flex-col gap-2 overflow-y-auto rounded-2xl bg-muted/40 p-3" aria-live="polite">
+      <ol className="flex max-h-[45dvh] flex-col gap-2 overflow-y-auto rounded-lg bg-muted/40 p-3" aria-live="polite">
         {session.chat.map((c, i) => hidden.has(i) ? null : (
-          <li key={i} className={cn("max-w-[92%] rounded-2xl px-3 py-2 text-sm", c.role === "human" ? "self-end bg-primary text-primary-foreground" : c.summary ? "self-stretch border bg-background" : "self-start bg-background", c.held && "border border-warn")}>
+          <li key={i} className={cn("max-w-[92%] rounded-lg px-3 py-2 text-sm", c.role === "human" ? "self-end bg-muted text-foreground" : c.summary ? "self-stretch border bg-background" : "self-start bg-background", c.held && "border border-warn")}>
             {c.summary && <p className="mb-1 text-xs font-medium text-muted-foreground">지금까지 정한 내용</p>}
             {c.fallback && <p className="mb-1 text-xs text-muted-foreground">Orbit 이 대신 묻는 질문</p>}
             <Prose text={c.summary ? c.text.split("\n").slice(1).join("\n") : bandText(c, estop?.now)} className="text-sm" />
             {c.question && i === pending && (
               <div className="mt-2 flex flex-col gap-1.5">
                 {c.question.options.map((o, k) => (
-                  <Button key={k} type="button" size="sm" variant={k === c.question!.recommended ? "default" : "outline"} className="h-auto justify-start whitespace-normal rounded-xl py-1.5 text-left" disabled={waiting || stuck} onClick={() => send(o.label)}>
+                  <Button key={k} type="button" size="sm" variant={k === c.question!.recommended ? "default" : "outline"} className="h-auto justify-start whitespace-normal rounded-lg py-1.5 text-left" disabled={waiting || stuck} onClick={() => send(o.label)}>
                     <span className="min-w-0">
                       <span className="font-medium">{o.label}</span>
                       {k === c.question!.recommended && <span className="ml-1.5 text-xs opacity-80">(권장)</span>}
@@ -87,7 +88,7 @@ export function ClarifyChat({
           </li>
         ))}
         {waiting && (
-          <li className="self-start rounded-2xl bg-background px-3 py-2 text-sm text-muted-foreground">
+          <li className="self-start rounded-lg bg-background px-3 py-2 text-sm text-muted-foreground">
             <Loader2 className="mr-1.5 inline size-4 animate-spin" aria-hidden="true" />
             답을 기다리는 중이에요…
           </li>
@@ -125,7 +126,7 @@ export function ClarifyChat({
             if (!stuck && text.trim() !== "") void send(text);
           }}
         >
-          <Textarea
+          <Field label="답" htmlFor={answerId}><Textarea {...fieldAria(answerId)}
             rows={2}
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -137,11 +138,11 @@ export function ClarifyChat({
             placeholder="답을 적어 주세요(비밀번호·토큰은 적지 마세요)"
             disabled={waiting}
             aria-label="답"
-          />
+          /></Field>
           {stuck ? (
             <p id="clarify-stuck-why" className="flex flex-wrap items-center gap-2 text-xs text-warn" data-testid="clarify-stuck">
               {STUCK_WHY}
-              <Button type="button" variant="outline" size="xs" className="rounded-full" onClick={() => setUnlockedAt(session.chat.length)}>
+              <Button type="button" variant="outline" size="xs" className="rounded-md" onClick={() => setUnlockedAt(session.chat.length)}>
                 다시 보낼게요
               </Button>
             </p>
@@ -150,12 +151,12 @@ export function ClarifyChat({
           )}
           <div className="flex flex-wrap justify-end gap-2">
             {onDraftNow && (
-              <Button type="button" variant="outline" size="sm" className="rounded-full" disabled={waiting || stuck} onClick={() => act(onDraftNow)}>
+              <Button type="button" variant="outline" size="sm" className="rounded-md" disabled={waiting || stuck} onClick={() => act(onDraftNow)}>
                 <Sparkles aria-hidden="true" />
                 {draftLabel}
               </Button>
             )}
-            <Button type="submit" size="sm" className="rounded-full" disabled={waiting || stuck || text.trim() === ""} aria-describedby={stuck ? "clarify-stuck-why" : undefined}>
+            <Button type="submit" size="sm" className="rounded-md" disabled={waiting || stuck || text.trim() === ""} aria-describedby={stuck ? "clarify-stuck-why" : undefined}>
               <Send aria-hidden="true" />
               보내기
             </Button>

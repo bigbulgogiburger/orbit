@@ -10,11 +10,12 @@ type Node = { type: unknown; props: Record<string, unknown>; children: unknown[]
 function load() {
   const module = { exports: {} as Record<string, any> };
   const source = readFileSync(new URL("../../ui/src/pages/work.tsx", import.meta.url), "utf8");
-  runInNewContext(transformSync(source, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx" }).code, {
-    module, exports: module.exports,
+  runInNewContext(transformSync(source, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module, exports: module.exports, Fragment: "Fragment",
     jsx(type: unknown, props: Node["props"] | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
     require(name: string) {
       if (name === "@/lib/labels") return { PRIORITY: {}, WORK: {}, WORK_BOARD: [], WORK_KIND: {}, WORK_NEXT: {} };
+      if (name === "@/hooks/use-directory") return { useDir: () => ({ agentOf: () => undefined }) };
       if (name === "react") return { useState: () => [undefined, () => {}] };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: () => {} };
       if (name === "@/lib/work-title") return workTitle; // ORB-295 — 진짜 모듈
@@ -51,7 +52,7 @@ test("목록 줄(Row)은 출처 칩을 그린다 - 들여온 이슈를 목록에
   const { Row, SourceChip } = load();
   const w = work("github", "github:o/n#3");
   const row = Row({ w, projectName: "알파" });
-  const chip = row.children.find((c: any) => c && typeof c === "object" && c.type === SourceChip);
+  const chip = row.props.badges.children.find((c: any) => c && typeof c === "object" && c.type === SourceChip);
   assert.ok(chip, "목록 줄에 출처 칩이 없다");
   assert.equal(chip.props.w, w);
 });

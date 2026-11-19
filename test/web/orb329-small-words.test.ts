@@ -34,8 +34,8 @@ test("ORB-329 3·4·5 은퇴한 에이전트: 은퇴 문장은 머리 띠 한 �
   assert.equal(runsEmpty, "실행 기록이 없어요.");
   assert.match(org, /ok=\{retiredToast\(a\.name\)/);
   assert.doesNotMatch(org, /ok=\{RETIRED_NOTE/, "알림이 띠와 같은 문장");
-  assert.equal(count(org, "{RETIRED_NOTE}"), 1, "은퇴 문장을 화면에 두 번 그린다");
-  assert.match(org, /const pickupHint = a\.status === "retired" \? " - 은퇴해서 효과 없음" : " - 리드가 아니라 효과 없음\(위임한 일은 사람이 '위임'으로 시작\)";/);
+  assert.equal(count(org, "? RETIRED_NOTE"), 1, "은퇴 문장을 화면에 두 번 그린다");
+  assert.match(org, /const pickupHint = a\.status === "retired" \? "은퇴해서 이 설정은 효과가 없어요" : "담당 에이전트만 쓸 수 있는 설정이에요";/);
 });
 
 test("ORB-329 6 명령 템플릿 시험 읽기: 단계 이유가 이미 말한 로그인·CLI 없음 문장을 상자에서 또 쓰지 않는다", () => {
@@ -102,7 +102,8 @@ test("ORB-329 15·16 알림 채널: 지우면 끝 알림, 같은 이름 거절�
   assert.equal(channelNameTaken(new Error("주소가 이상해요")), null, "다른 거절까지 칸에 붙였다");
   const f = read("ui/src/components/spec-form.tsx");
   assert.match(f, /const fe = fieldError\?\.\(err\) \?\? null;[^\n]*\n\s*if \(fe !== null\) setFieldErr\(fe\);\n\s*else failToast\(err\);/);
-  assert.match(f, /\{fieldErr\?\.field === f\.name && \(\s*<p id=\{`\$\{id\}-err`\} role="alert"/);
+  assert.match(f, /<Field[^\n]*error=\{fieldErr\?\.field === f\.name \? fieldErr\.text : undefined\}/);
+  assert.equal((f.match(/fieldAria\(id, \{ help: f\.hint, error: fieldErr\?\.field === f\.name, required: f\.required \}\)/g) ?? []).length, 3, "오류와 도움말이 입력 종류마다 연결돼야 한다");
 });
 
 test("ORB-329 17 고객사 같은 이름: 실제 배치와 엇갈리는 '아래 목록에서'를 쓰지 않는다", () => {
@@ -157,7 +158,7 @@ test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는
   assert.doesNotMatch(hint, /git 저장소를 붙이면 프로젝트가 생기고/, "할 수 없는 일(저장소 붙이기)을 안내한다");
   assert.match(projectsEmptyHint(true, true, null), /이 PC 의 git 저장소를 붙이면/);
   const p = read("ui/src/pages/projects.tsx");
-  assert.match(p, /\{projects\.length > 0 && <Why why=\{createWhy\} className="max-w-xs" \/>\}/, "프로젝트가 없는데 머리에도 이유를 쓴다");
+  assert.match(p, /\{projects\.length > 0 && <Why why=\{createWhy\} \/>\}/, "프로젝트가 없는데 머리에도 이유를 쓴다");
   assert.match(p, /hint=\{projectsEmptyHint\(canRepo, canProject, createWhy\)\}/);
   assert.equal(count(p, "<Why why={createWhy}"), 1, "빈 상태 단추 줄에도 같은 이유가 붙어 있다");
 });

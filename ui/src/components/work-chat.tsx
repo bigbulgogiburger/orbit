@@ -2,16 +2,17 @@
 // 묻는 말엔 바로 답, 시키는 말엔 되묻기(질문 n/20) → 일감 초안 → 사람이 고친 값으로 [맡기기](POST /api/clarify/:id/commit) 하나.
 // 이 창은 일감을 만들지 않는다 — 만들기·맡기기는 서버 commit 이 기존 길(createWork·beginDelegate)로 한다. 맡긴 뒤 결과는 기존 GET /api/work/:id/runs 로 그린다.
 // 입력·[맡기기]는 결정 권한이 있는 사람에게만 보이지만, 권한 검사는 서버가 한다(버튼 숨김이 검사가 아니다).
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { MessageSquarePlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, Notice, Prose, Section, StateBadge } from "@/components/common";
+import { ActionButton, Field, fieldAria, IdChip, ListSkeleton, Notice, Prose, Section, StateBadge } from "@/components/common";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ClarifyChat } from "@/components/clarify-chat";
 import { WorkDraftCard } from "@/components/work-draft-card";
 import { useApi } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
+import { candidateRunHref } from "@/lib/pickup";
 import { WORK } from "@/lib/labels";
 import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNextStep, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
 import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
@@ -21,7 +22,13 @@ import { usePermit } from "@/hooks/use-permit";
 import { useDir } from "@/hooks/use-directory";
 
 type TurnReply = { session: unknown; result: TurnResult };
-type RunsView = { runs: { id: string; status: string; outcome?: string | null }[]; startCards: { id: string; status: string; title: string }[] };
+type RunsView = { runs: { id: string; status: string; outcome?: string | null; projectId?: string | null; refs?: Record<string, unknown> }[]; startCards: { id: string; status: string; title: string }[] };
+
+function chatReadNotice(session: ClarifySession) {
+  const notice = readNotice(session);
+  if (notice && session.repo?.read === false && /^이 (?:두뇌|모델)의 읽기 전용 확인/.test(session.repo.reason ?? "")) return { ...notice, text: "이 모델은 저장소의 코드를 읽지 않고 답해요. 그대로 진행하거나 모델 화면에서 읽기 전용 확인을 돌려 코드를 읽게 할 수 있어요." };
+  return notice;
+}
 
 /** 기존 요청의 정리는 저장만 한다. 실행은 상세 화면의 위임 칸에서 시작한다. */
 export function ExistingWorkChat({ work, onSaved }: { work: { id: string; projectId: string; assigneeAgentId: string | null; source: string; status: string }; onSaved: () => void }) {
@@ -47,7 +54,7 @@ export function ExistingWorkChat({ work, onSaved }: { work: { id: string; projec
     if (n) toast(n.text, n.tone);
     refresh();
   };
-  const notice = current ? readNotice(current) : null;
+  const notice = current ? chatReadNotice(current) : null;
   const draft = current?.status === "drafted" ? workDraftOf(current.draft) : null;
   return (
     <Section title="Grilling으로 정리" description="목표·범위·완료 기준을 다듬고 같은 이슈에 저장해요. SLA·고객사·요청자는 유지해요.">
@@ -71,7 +78,7 @@ export function ExistingWorkChat({ work, onSaved }: { work: { id: string; projec
           </label>
           <ActionButton disabled={why !== null || !can} disabledReason={why} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>Grilling으로 정리</ActionButton>
         </>}
-        {sessions.map((s) => <details key={s.id} className="rounded-xl bg-muted/40 px-3 py-2">
+        {sessions.map((s) => <details key={s.id} className="rounded-lg bg-muted/40 px-3 py-2">
           <summary className="cursor-pointer text-sm">{s.status === "saved" ? "저장한 정리 대화·원문" : s === current ? "정리 전 요청" : "닫은 정리 대화·원문"}</summary>
           <p className="mt-2 text-sm font-medium">{s.refinement!.title}</p><Prose text={s.refinement!.body} />
           {s !== current && <ClarifyChat session={s} readOnly estop={permit.estop} onSend={async () => {}} />}
@@ -86,16 +93,19 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
   const q = useApi<RunsView>(`/api/work/${enc(workItemId)}/runs`);
   const cards = (q.data?.startCards ?? []).filter((c) => c.status === "open" || c.status === "answered");
   return (
-    <div className="space-y-2 rounded-2xl border p-3 text-sm" data-testid="work-result">
+    <div className="space-y-2 rounded-lg border p-3 text-sm" data-testid="work-result">
       <a href={`#/work/${enc(workItemId)}`} className="font-medium hover:underline">
         위임한 이슈 보기
       </a>
+      {q.error ? <Notice tone="warn">확인 못 함 - 실행 상태를 읽지 못했어요. <Button size="sm" variant="outline" onClick={q.reload}>다시 읽기</Button></Notice> : !q.data ? <ListSkeleton rows={3} /> : null}
       {(q.data?.runs ?? []).map((r) => (
         <p key={r.id} className="flex flex-wrap items-center gap-2">
           <StateBadge k={r.status} />
           <a href={`#/runs?run=${enc(r.id)}`} className="text-xs text-primary hover:underline">
-            실행 기록 {r.id}
+            실행 기록 보기
           </a>
+          {candidateRunHref(r) && <a href={candidateRunHref(r)!} className="text-xs text-primary hover:underline">바뀐 내용 보기</a>}
+          <IdChip id={r.id} />
         </p>
       ))}
       {cards.map((c) => (
@@ -112,6 +122,9 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
 }
 
 export function AgentWorkChat({ agentId }: { agentId: string }) {
+  const firstId = useId();
+  const startingRef = useRef(false);
+  const [starting, setStarting] = useState(false);
   const estop = usePermit().estop; // 모두 멈춤 맥락 — 지난 멈춤은 그때 일로, 풀 수 없는 사람에겐 '풀기' 길 없음(ORB-324)
   const list = useApi<{ sessions: unknown[]; canChat: boolean }>(`/api/clarify?purpose=work&agentId=${enc(agentId)}&refinement=0`);
   const [text, setText] = useState("");
@@ -145,6 +158,9 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
     refresh();
   };
   const start = async () => {
+    if (startingRef.current) return;
+    startingRef.current = true;
+    setStarting(true);
     clearChatReturn();
     setResumeId(null);
     try {
@@ -156,13 +172,16 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
       const m = e instanceof Error ? e.message : String(e);
       if (noChatBrain(m)) setNoBrain(m);
       else throw e;
+    } finally {
+      startingRef.current = false;
+      setStarting(false);
     }
   };
 
-  if (list.data === undefined && list.error === null) return <div className="shimmer h-24 rounded-2xl" aria-busy="true" />;
+  if (list.data === undefined && list.error === null) return <div className="shimmer h-24 rounded-lg" aria-busy="true" />;
   if (list.error) return <Notice tone="bad">{list.error.message}</Notice>;
 
-  const notice = current ? readNotice(current) : null;
+  const notice = current ? chatReadNotice(current) : null;
   const next = current ? readNextStep(current, agentId) : null;
   const draft = current?.status === "drafted" ? workDraftOf(current.draft) : null;
   return (
@@ -172,7 +191,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
         <Notice tone={notice.tone}>
           {notice.text}
           {/* 같은 화면 주소로 가는 링크는 아무 일도 안 한다 — 그 칸이 이 화면에 있으면 거기로 옮긴다(ORB-318 S135). 칸이 없으면(관리 권한 없음) 주소로 */}
-          {next && <> - <a href={next.href} className="font-medium underline" onClick={(e) => { if (next.focus && document.getElementById(next.focus)) { e.preventDefault(); focusSection(next.focus); } }}>{next.text}</a></>}
+          {next && <> - <a href={next.href} className="font-medium underline" onClick={(e) => { if (next.focus && document.getElementById(next.focus)) { e.preventDefault(); focusSection(next.focus); } }}>{next.href === "#/brains" ? "모델 화면으로" : next.text}</a></>}
         </Notice>
       )}
       {current ? (
@@ -203,7 +222,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
             />
           )}
           {can && (
-            <ActionButton variant="ghost" size="sm" className="self-start rounded-full" onAct={() => { clearChatReturn(); setResumeId(null); return current.status === "closed" || current.status === "saved" ? Promise.resolve({}) : post(`/api/clarify/${enc(current.id)}/close`, {}); }} after={refresh} confirmTitle="새 대화를 시작할까요?" confirm="지금 대화를 닫고 새로 시작해요. 닫은 대화는 아래 목록에 남아요." confirmLabel="닫기">
+            <ActionButton variant="ghost" size="sm" className="self-start rounded-md" onAct={() => { clearChatReturn(); setResumeId(null); return current.status === "closed" || current.status === "saved" ? Promise.resolve({}) : post(`/api/clarify/${enc(current.id)}/close`, {}); }} after={refresh} confirmTitle="새 대화를 시작할까요?" confirm="지금 대화를 닫고 새로 시작해요. 닫은 대화는 아래 목록에 남아요." confirmLabel="닫기">
               <MessageSquarePlus /> 새 대화
             </ActionButton>
           )}
@@ -215,22 +234,23 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
             e.preventDefault();
             if (text.trim() !== "") void start().catch((err: unknown) => toast(err instanceof Error ? err.message : String(err), "bad"));
           }}
+          aria-busy={starting}
         >
-          <Textarea
+          <Field label="첫 말" htmlFor={firstId}><Textarea {...fieldAria(firstId)} disabled={starting}
             rows={3}
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
-              const a = enterAction({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode, repeat: e.repeat }, text.trim() !== "");
+              const a = enterAction({ key: e.key, shiftKey: e.shiftKey, isComposing: e.nativeEvent.isComposing, keyCode: e.keyCode, repeat: e.repeat }, !starting && text.trim() !== "");
               if (a !== "pass") e.preventDefault();
               if (a === "send") void start().catch((err: unknown) => toast(err instanceof Error ? err.message : String(err), "bad"));
             }}
             placeholder="무엇을 물어보거나 위임할까요? (비밀번호·토큰은 적지 마세요)"
             aria-label="첫 말"
-          />
+          /></Field>
           <p className="text-xs text-muted-foreground">{ENTER_HINT}</p>
-          <Button type="submit" size="sm" className="self-end rounded-full" disabled={text.trim() === ""}>
-            대화 시작
+          <Button type="submit" size="sm" className="self-end rounded-md" disabled={starting || text.trim() === ""}>
+            {starting ? "대화 시작하는 중…" : "대화 시작"}
           </Button>
         </form>
       ) : (
@@ -254,7 +274,7 @@ export function AgentWorkChat({ agentId }: { agentId: string }) {
       )}
       {resultId !== null && <WorkResult key={resultId} workItemId={resultId} />}
       {past.length > 0 && (
-        <details className="rounded-2xl bg-muted/40 px-3 py-2">
+        <details className="rounded-lg bg-muted/40 px-3 py-2">
           <summary className="cursor-pointer text-sm font-medium">지난 대화 {past.length}개</summary>
           <ul className="mt-2 space-y-3">
             {past.map((s) => (

@@ -84,8 +84,8 @@ test("ORB-294 Z-26·C-11 고객사 탭 프로젝트 빈 칸은 만들기 단추,
   assert.match(need, /<Why why=\{permit\.whyCreate\("project"\)\} \/>/);
   assert.deepEqual(empty.NEED_PROJECT.actions.map((a) => a.create), ["repo", "project"]);
   const projects = ui("pages/projects.tsx");
-  const work = projects.slice(projects.indexOf('title="이슈가 없어요"'), projects.indexOf('title="이슈가 없어요"') + 200);
-  assert.match(work, /hint="이슈를 만들어 담당에게 위임하면/);
+  assert.match(projects, /<ListGroup empty=\{<span>열린 이슈가 없어요\. 머리의 이슈 단추로 새 일을 만들 수 있어요\.<\/span>\}/);
+  assert.match(projects, /openCreate\("work", \{ projectId: p\.id \}\)/);
 });
 
 test("ORB-294 B-30·S31 모델이 없으면 만들기 창 두 탭·조직도·홈이 같은 말·같은 단추", () => {
@@ -109,7 +109,7 @@ test("ORB-294 B-30·S31 모델이 없으면 만들기 창 두 탭·조직도·�
   // 조직도 머리 단추도 홈 첫 세팅 ④처럼 두뇌가 없으면 꺼진다
   const org = ui("pages/org.tsx");
   assert.match(org, /const noBrain = brains\.error === null && brains\.data !== undefined && !canMakeAgent\(brains\.data\);/);
-  assert.match(org, /<Button className="rounded-full" disabled=\{noBrain\}/);
+  assert.match(org, /<Button className="rounded-md" disabled=\{noBrain\}/);
   assert.match(org, /\{noBrain && q\.data\.roots\.length > 0 && \(/, "빈 상태가 이미 말하는데 머리에서 또 말한다");
   assert.match(ui("components/first-setup.tsx"), /disabled=\{!canMakeAgent\(brains\.data\)\}/);
 });

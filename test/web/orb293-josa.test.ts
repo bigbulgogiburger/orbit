@@ -79,7 +79,8 @@ test("ORB-293 S66 빈 칸 안내: 칸 이름에서 필수 별표를 빼고, 한 
   assert.equal(missingWhy([["호스트", ""], ["원격 저장소 경로", ""]]), "호스트·원격 저장소 경로를 모두 채워 주세요");
   assert.equal(missingWhy([["대상 이름", ""], ["Jenkins 주소", ""], ["고정 job", ""]]), "대상 이름·Jenkins 주소·고정 job을 모두 채워 주세요", "S10");
   assert.equal(fieldName(f("호스트 * \n")), "호스트", "별표 뒤 공백·줄바꿈(Codex r1)");
-  assert.match(read("ui/src/components/spec-form.tsx"), /<span className="text-bad" aria-hidden="true">\s*\{" "\}\s*\*\s*<\/span>/, "별표에 aria-hidden 이 없으면 아래 label 규칙이 안 듣는다");
+  assert.match(read("ui/src/components/spec-form.tsx"), /<Field[^\n]*label=\{f\.label\}[^\n]*required=\{f\.required\}/, "필수 이름을 공용 Field에 넘겨야 한다");
+  assert.doesNotMatch(read("ui/src/components/spec-form.tsx"), />\s*\*\s*</, "별표를 입력 이름에 직접 붙이면 안 된다");
 });
 
 /** 진짜 required-hint.ts 를 흉내 문서 위에 한 번 설치하고, 같은 폼을 여러 번 제출한다 — 브라우저처럼 칸마다 invalid 를 보내고 그 사이에 마이크로태스크를 돌린다. */

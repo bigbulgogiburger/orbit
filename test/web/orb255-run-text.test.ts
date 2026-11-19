@@ -199,7 +199,7 @@ test("ORB-255·ORB-340 화면 글은 '위임' 한 낱말 - 옛 '맡기기'·한�
       if (/[가-힣]/.test(s)) assert.equal(/delegate/.test(s), false, `${file}: ${s.slice(0, 80)}`);
     }
   }
-  assert.match(ui("pages/projects.tsx"), /● 지금 \{runKindLabel\(running\)\} 실행 중/, "프로젝트 상세가 'delegate' 원문을 보인다");
+  assert.match(ui("pages/projects.tsx"), /<RunRows runs=\{d\.runs\} estop=\{permit\.estop\} \/>/, "프로젝트 상세가 'delegate' 원문을 보인다");
   assert.match(ui("pages/heartbeat.tsx"), /text=\{`\$\{runKindLabel\(c\.currentRun\)\} 도는 중`\}/);
 });
 

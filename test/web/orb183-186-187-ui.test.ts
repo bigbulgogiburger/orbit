@@ -194,8 +194,9 @@ test("ORB-186-layout: 머지 게이트 머리는 좁은 폭에서 세로로 쌓�
 test("ORB-186-layout: 홈·프로젝트·승인 카드가 긴 이름에 늘어나지 않는다", () => {
   assert.match(ui("pages/home.tsx"), /<aside className="min-w-0 space-y-6"/);
   const p = ui("pages/projects.tsx");
-  assert.match(p, /surface lift group flex min-w-0 flex-col gap-4 p-5/);
-  assert.match(p, /surface relative min-w-0 overflow-hidden p-5 sm:p-6/);
+  assert.match(p, /<ListRow key=\{p\.id\} href=\{`#\/projects\/\$\{enc\(p\.id\)\}`\} title=\{p\.name\}/);
+  assert.match(p, /return <div className="min-w-0 space-y-7">/, "프로젝트 목록이 부모 폭을 늘리면 안 된다");
+  assert.match(p, /return \(\s*<div className="min-w-0 space-y-7">/, "프로젝트 상세가 부모 폭을 늘리면 안 된다");
   assert.match(ui("pages/approvals.tsx"), /<ListRow href=\{`#\/approvals\/\$\{enc\(a\.id\)\}`\} wrapTitle/);
 });
 test("ORB-186-layout: 실행 환경 줄은 긴 이름이 고르기·바꾸기와 겹치지 않는다", () => {

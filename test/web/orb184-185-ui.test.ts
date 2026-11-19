@@ -1,3 +1,4 @@
+import { fieldParts } from "../helpers/field-parts.ts";
 // ORB-184·ORB-185 화면 시험 — 소스를 esbuild 로 바꿔 vm 에서 돌리고, 그린 JSX 트리(ActionButton 의 props 포함)를 직접 읽는다.
 // 데이터 훅·공용 부품은 가짜이고, 화면이 거는 조건(권한·종류·상태)은 진짜 소스다.
 import assert from "node:assert/strict";
@@ -49,6 +50,8 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
     Fragment: "Fragment",
     require(name: string) {
       if (name === "react") return react;
+      if (name === "@/components/common") return fieldParts;
+      if (name === "@/hooks/use-directory" && !(name in mocks)) return { useDir: () => ({ agentOf: () => undefined }) };
       if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
       if (name === "@/lib/deploy-progress") return deployProgress;
       if (name in mocks) return mocks[name];

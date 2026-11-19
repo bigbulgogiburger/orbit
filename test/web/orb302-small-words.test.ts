@@ -22,7 +22,7 @@ test("ORB-302 1 모니터링 이슈 출처: 내부 지문 원문 대신 '모니�
   assert.deepEqual(workOriginView({ source: "github", externalRef: "owner/repo#3", labels: [] }), { text: "GitHub · owner/repo#3", raw: null });
   assert.deepEqual(workOriginView({ source: "local", externalRef: null, labels: [] }), { text: "Orbit 에서 만든 이슈", raw: null });
   const w = ui("pages/work.tsx");
-  assert.match(w, /"출처",\n\s*<OriginCell w=\{w\} \/>,/);
+  assert.match(w, /\["출처", <OriginCell w=\{w\} \/>\]/);
   assert.match(w, /<summary className="cursor-pointer">자세히<\/summary>\n\s*<code className="font-mono break-all">\{o\.raw\}<\/code>/);
   assert.doesNotMatch(w, /\{w\.externalRef \? ` · \$\{w\.externalRef\}` : ""\}/, "출처 줄이 참조 원문을 그대로 붙인다");
 });
