@@ -84,7 +84,7 @@ export const WORK: Record<string, StateMeta> = {
   todo: { sym: "◯", text: "할 일", tone: "info" },
   in_progress: { sym: "●", text: "진행 중", tone: "brand" },
   in_review: { sym: "◆", text: "검토 중", tone: "warn" },
-  blocked: { sym: "■", text: "차단됨", tone: "bad" },
+  blocked: { sym: "■", text: "막힘", tone: "bad" },
   done: { sym: "✓", text: "완료", tone: "ok" },
   cancelled: { sym: "-", text: "취소", tone: "muted" },
 };

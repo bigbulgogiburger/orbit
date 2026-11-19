@@ -138,6 +138,10 @@ function render(file: string, exportName: string, props: Record<string, unknown>
       if (name === "react") return { useState: (v: unknown) => [typeof v === "function" ? (v as () => unknown)() : v, () => {}] };
       if (name === "@/hooks/use-api") return { useApi: (p: string | null) => ({ data: p === null ? undefined : respond(p, responses), error: null, reload() {} }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [{ id: "p1", name: "프로젝트" }], projectOf: () => ({ name: "프로젝트" }) }) };
+      if (name === "@/components/common") return { ...loose,
+        ListRow: (p: any) => ({ type: "a", props: { href: p.href }, children: [p.icon, p.title, p.meta, p.badges, p.time] }),
+        ListGroup: (p: any) => ({ type: "section", props: {}, children: [p.title, p.children] }),
+      };
       if (name === "@/lib/goal-work") return goalWorkLib;
       if (name === "@/lib/work-title") return workTitle; // ORB-295 — 진짜 모듈
       if (name === "@/lib/labels") return labels;
@@ -163,7 +167,7 @@ test("ORB-257 목표 화면(실제로 그림): 막힘 숫자 = 목표·막힘으
   const g1List = flat(tree).find((n) => n.type === "ul" && n.props["aria-label"] === "출시에 연결된 이슈");
   assert.ok(g1List, "막힘이 있는데 연결된 이슈가 펼쳐져 있지 않다");
   assert.deepEqual(hrefs(g1List).slice(0, 2), ["#/work/w-block", "#/work/w-todo"], "막힘이 맨 위가 아니다");
-  assert.match(text(g1List), /차단됨PG 계약 대기/);
+  assert.match(text(g1List), /막힘PG 계약 대기/);
   assert.equal(hrefs(g1List).includes("#/work/w-other"), false, "다른 목표의 이슈가 섞였다");
   assert.equal(hrefs(g1List).includes("#/work/w-cxl"), false, "취소된 이슈가 섞였다");
   // 막힘 없는 목표(g3)는 접혀 있다 — 단추 하나로 편다
