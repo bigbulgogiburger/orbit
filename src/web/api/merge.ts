@@ -7,6 +7,11 @@ import { mergedRecordOf } from "../../merge/records.ts";
 import { repoOf, safeRev } from "../gitcards.ts";
 import { mergeGateOff } from "../offload.ts";
 import { route } from "../router.ts";
+import { changesRange, readChanges } from "../changes.ts";
+
+route("GET", "/api/projects/:id/repos/:root/changes", async ({ app, params, query }) =>
+  readChanges(changesRange(app, params.id as string, params.root as string, query.get("head"), query.get("base"))),
+);
 
 const AGENT = /^[a-z][a-z0-9_-]{0,31}$/;
 const pathOf = (app: Parameters<typeof repoOf>[0], params: Record<string, string>): string => repoOf(app, params.id as string, params.root as string).path;
