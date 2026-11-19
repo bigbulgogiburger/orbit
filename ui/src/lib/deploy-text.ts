@@ -1,4 +1,36 @@
 import { nextSteps, type NextStep } from "./plain.ts";
+import { DEPLOY_STATE, type ToneName } from "./labels.ts";
+import type { Deployment } from "./types.ts";
+
+export type DeployStep = { label: string; state: "done" | "current" | "failed" | "skipped" | "pending" };
+/** 서버가 확인한 단계만 표시한다. 현재 단계를 모르면 앞 단계도 통과로 추정하지 않는다. */
+export function deploymentView(d: Pick<Deployment, "status" | "reason" | "appVerification">): {
+  label: string; tone: ToneName; text: string | null; current: number | null; moving: boolean; steps: DeployStep[];
+} {
+  const app = appVerificationText(d.appVerification, d.status);
+  const skipped = app === "앱 검증 미설정" || app === "not_configured";
+  const verified = app === "앱 자료의 커밋 일치";
+  const terminal = d.status === "failed" || d.status === "aborted" || d.status === "held";
+  const failure = terminal ? d.reason === "JENKINS_FAILURE" || d.reason === "JENKINS_ABORTED" ? 3
+    : d.reason === "QUEUE_CANCELLED" ? 2
+    : /^(TUNNEL_|SSH_SOURCE_|JENKINS_UNREACHABLE|TRANSPORT_REJECTED)/.test(d.reason) ? 1 : null : null;
+  const current = d.status === "queued" ? 2 : d.status === "running" ? 3
+    : d.status === "succeeded" ? verified ? 5 : 4 : failure;
+  const steps: DeployStep[] = ["카드 적용", "연결", "Jenkins 대기열", "빌드", "앱 확인", "끝"].map((label, i) => ({
+    label: i === 4 && d.status === "succeeded" && skipped ? "앱 확인: 건너뜀(설정 없음)" : label,
+    state: current === null || i > current ? "pending" : i < current ? "done" : failure !== null ? "failed"
+      : d.status === "succeeded" && verified ? "done" : d.status === "succeeded" && skipped ? "skipped" : "current",
+  }));
+  const meta = DEPLOY_STATE[d.status];
+  return {
+    label: d.status === "succeeded" ? verified ? "빌드 성공 · 앱 자료 확인" : skipped ? "빌드 성공 · 앱은 확인 안 함" : "빌드 성공 · 앱 확인 못 함" : meta?.text ?? "확인 못 함",
+    tone: d.status === "succeeded" ? verified ? "ok" : "warn" : meta?.tone ?? "warn",
+    text: d.status === "succeeded" ? verified ? "빌드와 앱 자료의 커밋이 같은지 확인했어요."
+      : skipped ? "빌드는 성공했어요. 이 대상은 앱 확인을 설정하지 않아 Orbit 은 앱이 떴는지 확인하지 않았어요."
+      : "빌드는 성공했어요. 앱 자료를 확인하지 못했어요 - Jenkins 빌드 기록의 앱 확인 파일을 확인해 주세요." : null,
+    current, moving: d.status === "queued" || d.status === "running", steps,
+  };
+}
 // 배포 오류 코드 → 화면 문장. 서버는 코드 문자열을 그대로 두고(기록·판정에 쓴다), 화면이 여기서 번역한다.
 // 표에 없는 글자는 원문 그대로 보인다. 권한을 말하는 문장은 PERMISSION_DENIED_OR_TOKEN_REVOKED 하나뿐이다.
 // 예산 입장 코드 → 문장. 이 문장이 보이면 화면이 예산 화면 링크를 같이 그린다(budgetHoldText).

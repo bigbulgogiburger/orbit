@@ -1,6 +1,13 @@
 // 배포 대상(Jenkins) 처음 연결 안내와 "대상 확인" 결과 문장(ORB-221). 화면 문구는 여기 한 곳 — 서버는 조건 id·상태만 보낸다(src/deploy/jenkins.ts jobChecks).
 import type { JobCheck } from "./types.ts";
 
+export const DEPLOY_PANEL_ID = "deploy-panel";
+export const DEPLOY_FORM_ID = "deploy-card-form";
+/** 받는 양식으로 가는 주소. 이유·증거는 자동으로 채우지 않는다. */
+export function deployFormHref(projectId: string, targetId?: string): string {
+  return `#/projects/${encodeURIComponent(projectId)}?deploy=1${targetId ? `&deployTarget=${encodeURIComponent(targetId)}` : ""}`;
+}
+
 /** 처음 연결하는 사람이 job 에 갖춰야 할 것 — 화면 체크리스트. */
 export const JENKINS_NEEDS: readonly string[] = [
   "job 에 문자열 파라미터 ORBIT_DEPLOYMENT_ID 와 ORBIT_COMMIT 이 각각 하나씩 있어요(종류는 '문자열 매개변수' - 선택·텍스트 매개변수는 안 돼요).",

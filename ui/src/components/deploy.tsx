@@ -1,8 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ActionButton, CodeHint, EmptyState, ErrorState, FormActions, NeedBox, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, FormActions, NeedBox, Notice, Section, StateBadge, StatusStrip, Tone, When, Why } from "@/components/common";
 import { Plus } from "lucide-react";
-import { ActionProgress } from "@/components/action-progress";
-import { DEPLOY_STEPS, deploymentProgress } from "@/lib/deploy-progress";
 import { focusSection } from "@/lib/focus-section";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,13 +8,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, del, enc, post } from "@/lib/api";
-import { DEPLOY_PAGE, appVerificationText, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, failureHelp, transportText } from "@/lib/deploy-text";
-import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, pickTarget, targetOffConfirm } from "@/lib/deploy-guide";
+import { DEPLOY_PAGE, deploymentView, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, failureHelp, transportText } from "@/lib/deploy-text";
+import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, deployFormHref, pickTarget, targetOffConfirm } from "@/lib/deploy-guide";
+export { DEPLOY_PANEL_ID, DEPLOY_FORM_ID, deployFormHref } from "@/lib/deploy-guide";
 import { deployAddId, deployListId, deployNeed, deployOffId, deployTargetsEmpty } from "@/lib/empty";
 import { secretDeleteConfirm } from "@/lib/confirm";
 import { josa } from "@/lib/plain";
 import { lostTargetName, lostTargetText } from "@/lib/concurrent";
-import { DEPLOY_STATE, TARGET_STATE } from "@/lib/labels";
+import { TARGET_STATE } from "@/lib/labels";
 import { deployReasonLine, deployRetryable } from "@/lib/run-text";
 import { JOB_FIX_WHY, firstWhy, jobPathWhy, missingWhy } from "@/lib/form-why";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
@@ -161,21 +160,38 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,
    {stale&&(canConfigure?<Button type="button" size="sm" variant="outline" disabled={busy||blocked} onClick={()=>void reconfirm()}>이대로 다시 확인하고 카드 받기</Button>:<p className="text-muted-foreground">전체 owner 에게 설정 화면의 '대상 확인·사용'을 부탁해 주세요.</p>)}</div>}
  </form>}</details>;
 }
+/** 좁은 화면에서도 현재 단계는 한 줄과 progress 요소로 항상 보인다. */
+function DeployProgress({view}:{view:ReturnType<typeof deploymentView>}) {
+ const symbols={done:"✓",current:"●",failed:"✕",skipped:"-",pending:"○"};
+ const tones={done:"text-ok",current:"text-info",failed:"text-bad",skipped:"text-warn",pending:"text-subtle-foreground"};
+ return <div aria-label="배포 진행" className="min-w-0 space-y-2">
+  <p className="flex min-w-0 flex-wrap items-center gap-2 text-xs" role="status">
+   {view.moving&&<span aria-label="진행 중" className="size-3 animate-spin rounded-full border-2 border-current border-r-transparent"/>}
+   {view.current===null?"현재 단계 확인 못 함":`${view.current+1}/6 · ${view.steps[view.current]!.label}`}
+  </p>
+  <progress className="block h-1 w-full accent-primary" max={6} value={view.current===null?0:view.steps[5]?.state==="done"?6:view.current} aria-label="확인한 배포 단계"/>
+  <ol className="hidden min-w-0 grid-cols-6 gap-2 md:grid">{view.steps.map(step=><li key={step.label} aria-current={step.state==="current"||step.state==="failed"?"step":undefined} className={"min-w-0 break-words text-xs "+tones[step.state]}>
+   <span aria-hidden="true">{symbols[step.state]} </span>{step.label}<span className="sr-only"> · {step.state==="failed"?"실패":step.state==="done"?"확인함":step.state==="current"?"현재 단계":step.state==="skipped"?"건너뜀":"미확인"}</span>
+  </li>)}</ol>
+ </div>;
+}
+
 export function DeploymentStatus({d,reload}:{d:Deployment;reload:()=>void}) {
  const session=useStore(sessionStore),dir=useDir();
  const refresh=()=>{reload();bumpChange();};
  const why=deployReasonLine(d);
  const help=failureHelp(d.reason,d.failure?.kind);
- const progress=deploymentProgress(d);
+ const view=deploymentView(d);
  return <div className="space-y-2 rounded-lg border p-3 text-sm">
-  <ActionProgress steps={DEPLOY_STEPS} {...progress}/>
-  <div className="flex flex-wrap items-center gap-2"><StateBadge k={d.status} table={DEPLOY_STATE}/><span className="min-w-0 [overflow-wrap:anywhere]">{help?.cause??why.text}</span><CodeHint code={why.code}/></div>
+  <DeployProgress view={view}/>
+  <StatusStrip tone={view.tone} label={view.label} code={why.code}>{view.text??help?.cause??why.text}</StatusStrip>
   {help&&<p>{help.next}</p>}
+  {d.status==="succeeded"&&view.steps[4]?.state==="skipped"&&<a className="inline-block text-primary underline" href={"#/projects/"+enc(d.projectId)+"?deploy=1"}>앱 확인 설정하기</a>}
   {d.failure?.kind==="repository-access"&&d.repositoryKeysUrl&&<a className="inline-block underline" href={d.repositoryKeysUrl} target="_blank" rel="noreferrer">저장소 배포 키 설정 열기</a>}
   {d.jenkinsBuildUrl&&<a className="inline-block underline" href={d.jenkinsBuildUrl} target="_blank" rel="noreferrer">Jenkins 빌드 기록 열기</a>}
-  {deployRetryable(d.status)&&<p className="text-xs text-muted-foreground">같은 카드로는 다시 보내지 않아요. <a className="font-medium text-foreground underline" href={"#/projects/"+enc(d.projectId)}>새 배포 카드 받으러 가기</a></p>}
+  {deployRetryable(d.status)&&<p className="text-xs text-muted-foreground">같은 카드로는 다시 보내지 않아요. <a className="font-medium text-foreground underline" href={deployFormHref(d.projectId,d.targetId)}>새 배포 카드 받기</a></p>}
   {/* 고정폭은 번호에만 — 한국어 낱말(대기열·빌드·미확인)은 비례 글꼴(ORB-316 Z-21·G-31). 기록 id 는 본문에서 빼 풍선으로(ORB-317) */}
-  <p className="flex flex-wrap gap-x-2 text-xs" title={"배포 기록 "+d.id}><span className="whitespace-nowrap">대기열 {d.queueId==null?"미확인":<span className="font-mono">#{d.queueId}</span>}</span><span className="whitespace-nowrap">· 빌드 {d.buildNumber==null?"미확인":<span className="font-mono">#{d.buildNumber}</span>}</span></p>{appVerificationText(d.appVerification,d.status)&&<p>{appVerificationText(d.appVerification,d.status)}</p>}
+  <p className="flex flex-wrap gap-x-2 text-xs" title={"배포 기록 "+d.id}><span className="whitespace-nowrap">대기열 {d.queueId==null?"미확인":<span className="font-mono">#{d.queueId}</span>}</span><span className="whitespace-nowrap">· 빌드 {d.buildNumber==null?"미확인":<span className="font-mono">#{d.buildNumber}</span>}</span></p>
   {d.lockReleased?<Notice tone="warn">결과를 모른 채 사람이 잠금을 풀었어요. {dir.personName(d.lockReleased.by)} · <When iso={d.lockReleased.at}/></Notice>:d.status==="unknown"?<div className="flex flex-wrap gap-2">
    <ActionButton variant="outline" size="sm" onAct={()=>post("/api/deploy/deployments/"+enc(d.id)+"/reconcile")} after={refresh}>상태 다시 확인(GET만)</ActionButton>
    {session?.person.role==="owner"&&<ActionButton variant="destructive" size="sm" danger
