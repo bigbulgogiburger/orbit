@@ -155,7 +155,7 @@ test("ORB-248 서버: 머지 게이트의 열린 필수 지적 글도 원문 상
 test("ORB-248 감사 S028·S123: 360px 이슈 줄은 제목이 먼저(두 줄까지) · 출처 칩은 넓은 폭에서만 · Telegram 허용 목록 자리글은 칸 안에 들어간다", () => {
   const w = ui("pages/work.tsx");
   const row = w.slice(w.indexOf("export function Row"), w.indexOf("export function WorkPage"));
-  assert.match(row, /title=\{<span className="line-clamp-2 whitespace-normal \[overflow-wrap:anywhere\] sm:truncate sm:whitespace-nowrap">/, "좁은 폭에서는 두 줄, 넓은 폭에서는 말줄임으로 보여야 한다");
+  assert.match(row, /title=\{<span className="line-clamp-2 whitespace-normal \[overflow-wrap:anywhere\] sm:truncate sm:whitespace-nowrap" title=\{w\.title\}>/, "좁은 폭에서는 두 줄, 넓은 폭에서는 말줄임으로 보이고 전체 제목을 확인할 수 있어야 한다");
   assert.match(row, /titleText=\{w\.title\}/, "전체 제목이 보조 이름에서 빠졌다");
   assert.match(row, /<SourceChip w=\{w\} className="hidden max-w-40 truncate text-xs sm:inline-flex" \/>/, "좁은 폭에서 출처 칩이 제목 자리를 먹는다");
   const c = ui("pages/channels.tsx");
