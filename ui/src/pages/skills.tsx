@@ -106,8 +106,8 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
   const project = dir.projectOf(s.projectId);
   const cardExpired = s.status === "proposed" && s.card !== null && (s.card.status === "expired" || s.card.status === "superseded");
   return (
-    <div>
-      <ListRow onClick={() => setOpen((v) => !v)} icon={<Eye className="size-4" />} title={s.name} meta={<span className="inline-flex flex-wrap items-center gap-2">v{s.version} · {s.scope === "global" ? "전체" : project?.name ?? "프로젝트"} · {s.size === null ? "크기 확인 못 함" : `${(s.size / 1024).toFixed(1)}KB`} · {open ? "본문 닫기" : "본문 보기"}</span>}
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="min-h-10 cursor-pointer list-none"><ListRow icon={<Eye className="size-4" />} title={s.name} meta={<span className="inline-flex flex-wrap items-center gap-2">v{s.version} · {s.scope === "global" ? "전체" : project?.name ?? "프로젝트"} · {s.size === null ? "크기 확인 못 함" : `${(s.size / 1024).toFixed(1)}KB`} · {open ? "본문 닫기" : "본문 보기"}</span>}
         badges={<Tone tone={st.tone}><span aria-hidden="true">{st.sym}</span>{st.label}</Tone>}
         time={<When iso={s.activatedAt ?? s.at} className="text-xs" />}
         action={      <div className="flex flex-wrap items-center gap-2">
@@ -150,7 +150,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
             <Undo2 /> 되돌리기
           </ActionButton>
         )}
-      </div>} />
+      </div>} /></summary>
       {open && <div className="flex min-w-0 flex-wrap items-center gap-2 px-3 text-xs">
       {s.card && <a href={`#/approvals/${enc(s.card.id)}`} className="inline-flex min-h-6 items-center gap-1 text-primary underline">{badge ? <Tone tone={badge.tone}>{badge.sym} {badge.text}</Tone> : <StateBadge k={s.card.status} />} 카드 <ArrowRight className="size-3" /></a>}
       {state === "rejected" && (
@@ -174,7 +174,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
           <SkillBody id={s.id} />
         </div>
       )}
-    </div>
+    </details>
   );
 }
 
@@ -194,7 +194,7 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
   return (
     <Section title="직접 제안하기" description="이름·한 줄 설명 아래에 절차를 적어요.">
       <div className="space-y-2.5">
-        <NativeSelect value={value} onChange={(e) => setTarget(e.target.value)} aria-label="스킬 범위" className="w-full">
+        <Field label="범위" htmlFor="propose-scope"><NativeSelect id="propose-scope" value={value} onChange={(e) => setTarget(e.target.value)} aria-label="스킬 범위" className="w-full">
           {value === "" && (
             <NativeSelectOption value="" disabled>
               고를 수 있는 범위가 없어요
@@ -208,7 +208,7 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
           <NativeSelectOption value="global" disabled={!isOwner}>
             전체(모든 프로젝트){isOwner ? "" : " - owner 만"}
           </NativeSelectOption>
-        </NativeSelect>
+        </NativeSelect></Field>
         <Field label="스킬 내용" htmlFor="skill-text" help="승인 카드에 답하고 적용해야 켜져요."><Textarea id="skill-text" value={text} onChange={(e) => setText(e.target.value)} rows={9} aria-label="SKILL.md" className="max-h-[28rem] min-h-44 font-mono text-xs" readOnly={readOnly} spellCheck={false} /></Field>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className={cn("tnum text-xs", size > 24 * 1024 ? "font-semibold text-bad" : "text-muted-foreground")}>{(size / 1024).toFixed(1)} / 24KB</span>

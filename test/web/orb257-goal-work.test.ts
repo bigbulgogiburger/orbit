@@ -138,6 +138,7 @@ function render(file: string, exportName: string, props: Record<string, unknown>
       if (name === "@/components/common") return new Proxy({}, { get: (_, key) => {
         if (key === "ListGroup") return (p: any) => ({ type: "ul", props: { "aria-label": p["aria-label"] }, children: p.children });
         if (key === "ListRow") return (p: any) => ({ type: p.href ? "a" : "div", props: { href: p.href }, children: [p.title, p.meta, p.badges, p.action] });
+        if (key === "StateBadge") return (p: any) => ({ type: "span", props: {}, children: [p.text ?? labels.WORK[p.k]?.text ?? p.k] });
         return String(key);
       } });
       if (name === "react") return { useState: (v: unknown) => [typeof v === "function" ? (v as () => unknown)() : v, () => {}] };

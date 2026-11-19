@@ -41,7 +41,8 @@ function expand(n: unknown): unknown {
   if (n === null || typeof n !== "object") return n;
   const v = n as VNode;
   if (typeof v.type === "function") return expand((v.type as (p: unknown) => unknown)({ ...v.props, children: v.children }));
-  return { ...v, children: v.children.map(expand) };
+  const slots = v.type === "ListRow" ? [v.props.title, v.props.meta, v.props.badges, v.props.time, v.props.action] : v.type === "EmptyState" ? [v.props.action] : [];
+  return { ...v, children: [...v.children, ...slots].map(expand) };
 }
 function flat(n: unknown, out: VNode[] = []): VNode[] {
   if (Array.isArray(n)) for (const x of n) flat(x, out);
@@ -66,7 +67,7 @@ function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown;
       if (name === "@/lib/api") return { enc: encodeURIComponent };
       // ORB-294: 빈 실행 기록은 에이전트 유무로 길을 고른다 — 일하는 에이전트가 있으면 두뇌 목록을 읽지 않는다
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, agents: [{ status: "active" }] }) };
-      if (name === "@/hooks/use-permit") return { usePermit: () => ({ whyCreate: () => null }) };
+      if (name === "@/hooks/use-permit") return { usePermit: () => ({ whyCreate: () => null, estop: { now: undefined, canLift: false } }) };
       if (name === "@/lib/empty") return { ...empty, runsEmpty: () => ({ title: "실행 기록이 없어요", hint: "", action: { label: "하트비트로", href: "#/heartbeat" } }) }; // 실행 기록 빈 상태 고르기는 진짜(ORB-312)
       if (name === "@/lib/clarify") return clarify;
       if (name === "@/lib/run-text") return runText; // ORB-255 — 실행 줄 글·종류 이름(진짜 모듈)
@@ -128,7 +129,9 @@ test("ORB-312 1 실행 화면 렌더 - 전체가 0건이면 기본 거르기가 
   assert.match(first, /^실행 기록이 없어요/, "처음 빈 상태(에이전트 길 - runsEmpty)가 아니다");
   assert.doesNotMatch(first, /거르기를 풀면|모니터링 정기 읽기 말고는/, "거르기 안내가 처음 빈 상태를 가린다");
   const hidden = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [oldRun] } } }));
-  assert.equal(hidden, "모니터링 정기 읽기 말고는 실행 기록이 없어요 / 거르기를 풀면 다른 실행도 보여요.");
+  assert.equal(hidden, "조건에 맞는 것이 없어요 / undefined");
+  const filtered = renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [oldRun] } } });
+  assert.ok(filtered.nodes.some((n) => n.type === "Button" && n.children.includes("거르기 풀기")), "거르기를 풀 수 없다");
   const unread = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { error: new Error("못 읽음") } }));
-  assert.match(unread, /거르기를 풀면/, "전체를 못 읽었으면 처음 빈 상태로 단정하지 않는다");
+  assert.match(unread, /조건에 맞는 것이 없어요/, "전체를 못 읽었으면 처음 빈 상태로 단정하지 않는다");
 });

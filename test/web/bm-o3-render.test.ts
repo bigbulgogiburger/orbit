@@ -77,7 +77,7 @@ const policy = (patch = {}) => ({ id: "budget-proof", scope: "global", scopeId: 
 
 test("O3 정책 렌더: 가격·사용량·정산 모름은 0/여유/막대가 아니고 멈춤은 숨기지 않는다", () => {
   const mod = page("budget", "export { PolicyCard };");
-  for (const unknown of [{ unpriced: 1 }, { unknownUsage: 2 }, { unsettledRuns: 3 }]) {
+  for (const unknown of [{ unpriced: 1 }, { unknownUsage: 2 }, { unsettledRuns: 3 }, { state: "future-state" }]) {
     const out = html(mod.PolicyCard, { p: policy(unknown), editWhy: null, reload: noop });
     const row = out.split("</summary>")[0]!;
     assert.match(row, /확인 못 함/);
@@ -140,4 +140,21 @@ test("O3 UTC 창 안내는 실제 다음 UTC 자정을 이 PC 시간대로 계�
   const now = new Date();
   assert.match(utcWindowNote(now.toISOString()), /UTC 기준.*이 PC 시각/);
   assert.doesNotMatch(utcWindowNote("invalid"), /오전 9시/);
+});
+
+test("O3 비상 정지 렌더: 해제는 전체 관리자만, 확인창과 본 표시 묶음을 유지한다", () => {
+  const estop = { on: true, broken: true, brokenId: "broken-proof", by: null, at: new Date().toISOString(), reason: "점검", problem: "표시를 읽지 못했어요" };
+  for (const role of ["owner", "approver", "viewer"]) {
+    const mod = page("heartbeat", "", {}, role);
+    const out = html(mod.EstopPanel, { estop, onChanged: noop });
+    assert.match(out, /모두 멈춤 중/);
+    const release = mod.actions.filter((a: any) => a.confirmLabel === "다시 돌리기");
+    assert.equal(release.length, role === "owner" ? 1 : 0);
+    if (release[0]) {
+      assert.deepEqual(JSON.parse(JSON.stringify(release[0].freeze())), { at: estop.at, broken: true, brokenId: "broken-proof" });
+      assert.equal(release[0].changed(release[0].freeze()), false);
+      assert.equal(release[0].changed({ ...release[0].freeze(), brokenId: "other" }), true);
+      assert.equal(release[0].confirmTitle, "다시 돌릴까요?");
+    }
+  }
 });

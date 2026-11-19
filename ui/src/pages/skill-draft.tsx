@@ -43,13 +43,13 @@ export function DraftLauncher({ readOnly, isOwner, targetSkillId }: { readOnly: 
   const noBrain = brains.data !== undefined && usable.length === 0;
   const startWhy = firstWhy([readOnly, WHY_VIEWER], [!chosenBrain, brains.data === undefined ? "모델 목록을 읽는 중이에요" : "쓸 수 있는 모델을 골라 주세요"], [!targetSkillId && !project, "만들 범위(프로젝트)를 골라 주세요 - 프로젝트가 없으면 먼저 만들어 주세요"]);
   return <div className="space-y-2">
-    {!targetSkillId && <NativeSelect aria-label="만들기 범위" value={project} onChange={(e) => setTarget(e.target.value)}>
+    {!targetSkillId && <Field label="만들 범위" htmlFor="draft-scope"><NativeSelect id="draft-scope" aria-label="만들기 범위" value={project} onChange={(e) => setTarget(e.target.value)}>
       {dir.projects.map((p) => <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>)}
       <NativeSelectOption value="global" disabled={!isOwner}>전체 - owner 만</NativeSelectOption>
-    </NativeSelect>}
-    {!noBrain && <NativeSelect aria-label="만들기 모델" value={chosenBrain} onChange={(e) => setBrain(e.target.value)} disabled={readOnly || brains.loading || usable.length === 0}>
+    </NativeSelect></Field>}
+    {!noBrain && <Field label="만들기 모델" htmlFor={`draft-brain-${targetSkillId ?? "new"}`}><NativeSelect id={`draft-brain-${targetSkillId ?? "new"}`} aria-label="만들기 모델" value={chosenBrain} onChange={(e) => setBrain(e.target.value)} disabled={readOnly || brains.loading || usable.length === 0}>
       {usable.map((b) => <NativeSelectOption key={b.name} value={b.name}>{brainPickText(b)}{b.kind === "fake" ? " (시험용)" : ""}</NativeSelectOption>)}
-    </NativeSelect>}
+    </NativeSelect></Field>}
     {noBrain && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}
     {brains.error && <ErrorState error={brains.error} onRetry={brains.reload} />}
     <FormActions><ActionButton size="sm" className="rounded-md" disabled={startWhy !== null} disabledReason={noBrain && !readOnly ? null : startWhy /* GUARD:orb329-no-brain-once */} freeze={() => ({ brain: chosenBrain, ...(targetSkillId ? { targetSkillId } : { scope: project === "global" ? "global" : "project", projectId: project === "global" ? null : project }) })}
@@ -76,9 +76,9 @@ function EvalEditor({ cases, lockWhy, closed, onSave }: { cases: EvalCase[]; loc
   return <div className="space-y-3" aria-label="시험 문장 편집">
     {items.map((e) => <fieldset key={e.id} className="space-y-2 rounded-lg border p-3" disabled={disabled}>
       <legend>사례 {e.id}</legend>
-      <Textarea aria-label={`시험 문장 ${e.id}`} value={e.prompt} maxLength={8000} onChange={(v) => update(e.id, { prompt: v.target.value })} />
-      <Textarea aria-label={`기대 결과 ${e.id}`} value={e.expected_output ?? ""} maxLength={8000} placeholder="기대 결과(선택)" onChange={(v) => update(e.id, { expected_output: v.target.value })} />
-      <Textarea aria-label={`채점 기준 ${e.id}`} aria-describedby={`case-${e.id}-rule`} value={e.expectations.join("\n")} placeholder="예: 답에 표가 있다" onChange={(v) => update(e.id, { expectations: v.target.value.split("\n") })} />
+      <Field label="시험 문장" htmlFor={`eval-prompt-${e.id}`}><Textarea id={`eval-prompt-${e.id}`} aria-label={`시험 문장 ${e.id}`} value={e.prompt} maxLength={8000} onChange={(v) => update(e.id, { prompt: v.target.value })} /></Field>
+      <Field label="기대 결과" htmlFor={`eval-expected-${e.id}`}><Textarea id={`eval-expected-${e.id}`} aria-label={`기대 결과 ${e.id}`} value={e.expected_output ?? ""} maxLength={8000} placeholder="기대 결과(선택)" onChange={(v) => update(e.id, { expected_output: v.target.value })} /></Field>
+      <Field label="채점 기준" htmlFor={`eval-rules-${e.id}`}><Textarea id={`eval-rules-${e.id}`} aria-label={`채점 기준 ${e.id}`} aria-describedby={`case-${e.id}-rule`} value={e.expectations.join("\n")} placeholder="예: 답에 표가 있다" onChange={(v) => update(e.id, { expectations: v.target.value.split("\n") })} /></Field>
       <p id={`case-${e.id}-rule`} className={`text-xs ${e.expectations.length > MAX_EXPECTATIONS ? "font-semibold text-bad" : "text-muted-foreground"}`}>채점 기준은 줄마다 하나, 최대 {MAX_EXPECTATIONS}개 - 지금 {e.expectations.filter((x) => x.trim()).length}개</p>
       <Button variant="ghost" size="sm" onClick={() => setItems((xs) => xs.filter((v) => v.id !== e.id))}>시험 문장 지우기</Button>
     </fieldset>)}
@@ -92,9 +92,9 @@ function FeedbackEditor({ detail, lockWhy, closed, refresh }: { detail: Detail; 
   const improveWhy = firstWhy(lockWhy, [detail.iteration !== detail.draft.iteration, OLD_ITERATION_WHY]);
   const save = () => post(`/api/skills/drafts/${enc(detail.draft.id)}/feedback`, { iteration: detail.iteration, feedback });
   return <div className="space-y-3">
-    {detail.evals.map((e) => <label key={e.id} className="block space-y-1 text-sm">사례 {e.id} 의견
-      <Textarea aria-label={`사례 ${e.id} 의견`} value={feedback[String(e.id)] ?? ""} disabled={disabled} maxLength={2000} placeholder="빈 의견은 괜찮음으로 반영해요" onChange={(v) => setFeedback((prev) => ({ ...prev, [String(e.id)]: v.target.value }))} />
-    </label>)}
+    {detail.evals.map((e) => <Field key={e.id} label={`사례 ${e.id} 의견`} htmlFor={`feedback-${e.id}`}>
+      <Textarea id={`feedback-${e.id}`} aria-label={`사례 ${e.id} 의견`} value={feedback[String(e.id)] ?? ""} disabled={disabled} maxLength={2000} placeholder="빈 의견은 괜찮음으로 반영해요" onChange={(v) => setFeedback((prev) => ({ ...prev, [String(e.id)]: v.target.value }))} />
+    </Field>)}
     <ActionButton size="sm" disabled={disabled} disabledReason={draftButtonWhy(lockWhy, closed)} onAct={save} after={refresh} ok="의견을 저장했어요">의견 저장</ActionButton>
     <ActionButton size="sm" className="ml-2" disabled={improveWhy !== null} disabledReason={draftButtonWhy(improveWhy, closed)} onAct={async () => { await save(); return post<{ status: string; reason?: string }>(`/api/skills/drafts/${enc(detail.draft.id)}/improve`, {}); }} after={refresh} ok={(r) => r.status === "done" ? "의견을 반영했어요" : { text: r.reason ?? "고치지 못했어요", tone: "warn" }}>의견 반영해 고치기</ActionButton>
   </div>;

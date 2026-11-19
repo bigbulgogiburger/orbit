@@ -74,7 +74,10 @@ test("ORB-247 빈 상태 안의 단추: 알림 채널·실행 환경·하트비�
   assert.match(ui("pages/exec.tsx"), /title="프로젝트가 아직 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);
   const h = ui("pages/heartbeat.tsx");
   assert.match(h, /title="아직 지켜볼 프로젝트가 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);
-  assert.match(h, /title="정기 점검이 없어요"[^\n]*action=\{<Button[^\n]*setAdding\(true\)/);
+  assert.match(h, /title="정기 점검이 없어요"/);
+  const head = h.slice(h.indexOf("<PageHeader"), h.indexOf("<StatusStrip"));
+  assert.match(head, /onClick=\{\(\) => \{[\s\S]*setAdding\(true\)/);
+  assert.equal((h.match(/<CalendarClock \/> 점검 추가/g) ?? []).length, 1, "점검 만들기 진입점은 머리 한 곳");
   assert.match(ui("pages/sism.tsx"), /title="먼저 프로젝트가 필요해요"[\s\S]{0,300}create: "project", preset: \{ mode: "sm" \}/);
   assert.equal(/오른쪽에서 고객사를/.test(ui("pages/sism.tsx")), false, "좁은 폭에선 양식이 아래인데 '오른쪽'이라 한다");
   const p = ui("pages/projects.tsx");

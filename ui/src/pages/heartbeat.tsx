@@ -5,7 +5,6 @@ import { useState } from "react";
 import { CalendarClock, HeartPulse, OctagonPause, Play, Plus, Power, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, Field, FormActions, IdChip, ListGroup, ListRow, StatusStrip, NeedBox, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { NEED_PROJECT, routineNeed } from "@/lib/empty";
@@ -163,10 +162,8 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
           <Power className="size-4 text-muted-foreground" aria-hidden="true" /> 비상 정지
         </h2>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">누르면 이 PC 의 Orbit 이 새 자동 실행·위임(사람이 시작한 것도)·배포를 바로 멈춰요. 「다시 돌리기」를 누르면 다시 돌아요.</p>
-        <Label htmlFor="estop-reason" className="mt-3 mb-1.5 block text-xs text-muted-foreground">
-          멈추는 이유(선택)
-        </Label>
-        <Input id="estop-reason" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="예: 배포 중이라 잠깐" className="max-w-md" />
+        <Field label="멈추는 이유(선택)" htmlFor="estop-reason">
+        <Input id="estop-reason" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="예: 배포 중이라 잠깐" className="max-w-md" /></Field>
       </div>
       {/* 꺼진 이유 줄이 가로 칸(sm:flex-row)의 셋째 칸으로 붙어 설명 칸 폭을 0 으로 밀었다(ORB-316 I-15, viewer) — 단추와 이유를 한 묶음(FormActions)에 넣고 폭을 묶는다 */}
       <FormActions className="shrink-0 sm:max-w-64">

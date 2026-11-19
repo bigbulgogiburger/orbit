@@ -60,9 +60,9 @@ function ResultRow({ m }: { m: Memory }) {
   const automatic = m.kind === "run";
   const title = automatic ? localizeTimes(view.text).replace(/\brev-[a-zA-Z0-9-]+\b|\b[0-9a-f]{40,64}\b/g, "").replace(/(종류|상태|결과): /g, "").replace(/\s*\n\s*/g, " · ") : m.title;
   return (
-    <div>
-      <ListRow onClick={() => setOpen((v) => !v)} title={title || "실행 기록"} badges={<KindBadge k={m.kind} />} time={<When iso={m.at} className="text-xs" />}
-        meta={automatic && /지적 없음/.test(title) ? "승인이 아니에요" : undefined} />
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="min-h-10 cursor-pointer list-none"><ListRow title={title || "실행 기록"} badges={<KindBadge k={m.kind} />} time={<When iso={m.at} className="text-xs" />}
+        meta={automatic && /지적 없음/.test(title) ? "승인이 아니에요" : undefined} /></summary>
       {open && <div className="space-y-2 border-t border-border p-3 text-xs text-muted-foreground">
       {m.body !== "" && <div className="whitespace-pre-wrap break-words text-[13px] leading-[18px]">{localizeTimes(view.text)}</div>}
       <div className="flex flex-wrap items-center gap-2">
@@ -80,7 +80,7 @@ function ResultRow({ m }: { m: Memory }) {
         )}
       </div>
       </div>}
-    </div>
+    </details>
   );
 }
 
@@ -204,14 +204,14 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
   return (
     <Section variant="boxed" title="handoff 문서" description="다음 사람·모델에게 이어받을 일을 남겨요.">
       <div className="space-y-3">
-        <NativeSelect value={workId} onChange={(e) => setWorkId(e.target.value)} aria-label="handoff 문서 대상" className="w-full">
+        <Field label="handoff 문서 대상" htmlFor="handoff-target"><NativeSelect id="handoff-target" value={workId} onChange={(e) => setWorkId(e.target.value)} aria-label="handoff 문서 대상" className="w-full">
           <NativeSelectOption value="">프로젝트 전체</NativeSelectOption>
           {items.map((w) => (
             <NativeSelectOption key={w.id} value={w.id}>
               이슈 · {w.title}
             </NativeSelectOption>
           ))}
-        </NativeSelect>
+        </NativeSelect></Field>
         {h.error ? (
           <ErrorState error={h.error} onRetry={h.reload} />
         ) : !h.data ? (
@@ -231,7 +231,7 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
                 </button>
               </Notice>
             )}
-            <Textarea value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={"1. 지금 어디까지 했는지\n2. 다음에 할 일\n3. 조심할 것"} aria-label="handoff 문서" className="max-h-96 min-h-40 font-mono text-[13px]" readOnly={readOnly} />
+            <Field label="handoff 문서" htmlFor="handoff-text"><Textarea id="handoff-text" value={text} onChange={(e) => setText(e.target.value)} rows={8} placeholder={"1. 지금 어디까지 했는지\n2. 다음에 할 일\n3. 조심할 것"} aria-label="handoff 문서" className="max-h-96 min-h-40 font-mono text-[13px]" readOnly={readOnly} /></Field>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className={cn("tnum text-xs", over ? "font-semibold text-bad" : "text-muted-foreground")}>
                 {(size / 1024).toFixed(1)} / {(max / 1024).toFixed(0)}KB

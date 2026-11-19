@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 import { ArrowUpRight, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Actor, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, PageHeader, PageSkeleton, Section, Tone, When, Why } from "@/components/common";
+import { Actor, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, Notice, PageHeader, PageSkeleton, Section, Tone, When, Why } from "@/components/common";
 import { PersonAvatar } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
