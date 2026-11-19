@@ -145,6 +145,8 @@ test("ORB-328 8 카드 버전 빈 칸: '없어요' 한 단어가 아니라 무�
   assert.doesNotMatch(r, /<EmptyState compact title="없어요" \/>/);
   assert.match(r, /title="이 변경의 결정 카드를 아직 받지 않았어요"/);
   assert.match(r, /답하기에서 결정 카드를 받아 주세요/);
+  assert.match(r, /onClick=\{\(\) => focusSection\("decision-card"\)\}/);
+  assert.match(r, /data-testid="versions-to-card"/);
   assert.match(r, /<section id="decision-card"/);
   assert.match(r, /grid min-w-0 items-start gap-7/);
   assert.match(r, /action=\{<IdChip id=\{o\.head\} max="6rem" \/>\}/);

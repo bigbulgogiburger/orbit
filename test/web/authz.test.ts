@@ -19,6 +19,19 @@ import { call, cleanup, client, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
 
+test("DR changes 읽기는 세션이 필요하고 다른 저장소·미등록 저장소는 404", async () => {
+  const app = memApp();
+  const owner = addPerson(app, { name: "DR 주인" }, "test");
+  const project = createProject(app, { name: "DR 권한" }, "test");
+  const ws = await serve(app);
+  const own = client(ws, await login(app, ws, owner.id));
+  const base = `/api/projects/${project.id}/repos/${"a".repeat(40)}/changes`;
+  for (const path of [base, `${base}/patch`]) {
+    assert.equal((await call(ws.port, path)).status, 401);
+    assert.equal((await own.get(path)).status, 404);
+  }
+});
+
 async function world() {
   const app = memApp();
   const owner = addPerson(app, { name: "주인" }, "test");

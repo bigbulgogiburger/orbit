@@ -6,6 +6,7 @@ import { addPerson, attachRepo, createProject } from "../../src/org/projects.ts"
 import { git } from "../../src/runner/git.ts";
 import { commit, initRepo } from "../runner/helpers.ts";
 import { call, cleanup, client, login, memApp, serve } from "./helpers.ts";
+import { parseChanges } from "../../src/web/changes.ts";
 
 after(cleanup);
 
@@ -47,6 +48,8 @@ test("DR-3: session required; immutable OIDs required; unapproved repo and missi
   for (const query of ["", "?base=main&head=HEAD", `?base=${h.repo.head}&head=-x`, `?base=${h.repo.head}&head=${"f".repeat(40)}`]) {
     assert.notEqual((await h.own.get(h.url + query)).status, 200, query);
   }
+  const tree = git(h.repo.dir, ["rev-parse", `${h.head}^{tree}`]).trim();
+  assert.notEqual((await h.own.get(`${h.url}?base=${h.repo.head}&head=${tree}`)).status, 200, "tree id 는 커밋 범위가 아니다");
   writeFileSync(join(h.app.home, "config.json"), JSON.stringify({ schemaVersion: 0, repos: [] }));
   assert.equal((await h.own.get(h.url + h.query)).status, 403);
 });
@@ -86,4 +89,39 @@ test("DR-3b: small range includes patches in one response, large range reads lit
   assert.ok((big.json as { text: string }).text.split("\n").length <= 2000);
   for (const path of ["missing", "*.txt", ":(top)big.txt", "../edit.txt"]) assert.equal((await h.own.get(`${h.url}/patch${query}&path=${encodeURIComponent(path)}`)).status, 404, path);
   assert.equal(git(h.repo.dir, ["status", "--porcelain=v1", "-z"]), before);
+});
+
+test("DR-3b: wildcard/colon/dash paths are literal Git objects, deleted/new patches and byte cap", async () => {
+  const h = await world();
+  const paths = ["*.js", ":(top)x", "-x", "with\ttab"];
+  // Windows 파일명 제한과 무관한 실제 Git 객체. 작업 사본에 꺼내지 않는다.
+  const entries = paths.map((path, i) => {
+    const blob = git(h.repo.dir, ["hash-object", "-w", "--stdin"], { input: `content-${i}\n` }).trim();
+    return `100644 blob ${blob}\t${path}\0`;
+  }).join("");
+  const tree = git(h.repo.dir, ["mktree", "-z"], { input: entries }).trim();
+  const head = git(h.repo.dir, ["commit-tree", tree, "-p", h.head, "-m", "literal"], { configs: ["user.name=Test", "user.email=test@example.invalid"] }).trim();
+  const query = `?base=${h.head}&head=${head}`;
+  for (const [i, path] of paths.entries()) {
+    const r = await h.own.get(`${h.url}/patch${query}&path=${encodeURIComponent(path)}`);
+    assert.equal(r.status, 200, r.text);
+    const text = (r.json as { text: string }).text;
+    assert.ok(text.includes(`+content-${i}`), path);
+    for (let other = 0; other < paths.length; other++) if (other !== i) assert.ok(!text.includes(`content-${other}`), path);
+  }
+  const old = await h.own.get(`${h.url}/patch${query}&path=edit.txt`);
+  assert.equal(old.status, 200, old.text);
+  assert.match((old.json as { text: string }).text, /deleted file mode/);
+  const bigHead = commit(h.repo.dir, { "huge.txt": "a".repeat(250 * 1024) });
+  const big = await h.own.get(`${h.url}/patch?base=${h.head}&head=${bigHead}&path=huge.txt`);
+  assert.equal(big.status, 200, big.text);
+  assert.equal((big.json as { truncated: boolean }).truncated, true);
+  assert.ok(Buffer.byteLength((big.json as { text: string }).text) <= 200 * 1024);
+});
+
+test("DR-3: NUL parser preserves tabs/newlines in path and rejects incomplete output", () => {
+  const path = "a\tb\nc";
+  const raw = `:100644 100644 aaa bbb M\0${path}\0` + `1\t2\t${path}\0`;
+  assert.deepEqual(parseChanges(raw).map(f => [f.path, f.added, f.deleted]), [[path, 1, 2]]);
+  assert.throws(() => parseChanges(":100644 100644 aaa bbb M\0missing\0"));
 });

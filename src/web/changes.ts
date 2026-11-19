@@ -52,7 +52,7 @@ export function parseChanges(text: string): ChangedFile[] {
 }
 
 export async function readChanges(range: ReturnType<typeof changesRange>): Promise<Changes> {
-  const all = parseChanges(await diff(range.path, [...DIFF, "--raw", "--numstat", "-z", range.base, range.head, "--"]));
+  const all = parseChanges(await diff(range.path, [...DIFF, "--raw", "--numstat", "-z", `${range.base}^{commit}`, `${range.head}^{commit}`, "--"]));
   const files: ChangedFile[] = [];
   let bytes = 0;
   for (const f of all) {
@@ -84,7 +84,7 @@ function boundedPatch(raw: string, binary: boolean, mask: (text: string) => stri
 export async function changesWithPatches(app: App, range: ReturnType<typeof changesRange>): Promise<Changes> {
   const summary = await readChanges(range);
   if (summary.truncated || summary.totals.files === 0 || summary.totals.files > 5 || summary.totals.added + summary.totals.deleted > 80) return summary;
-  const raw = await diff(range.path, [...DIFF, "--patch", "--unified=3", range.base, range.head, "--"]);
+  const raw = await diff(range.path, [...DIFF, "--patch", "--unified=3", `${range.base}^{commit}`, `${range.head}^{commit}`, "--"]);
   const sections = raw.split(/(?=^diff --git )/m).filter(s => s !== "");
   if (sections.length !== summary.files.length) throw new OrbitError("UNAVAILABLE", "바뀐 줄을 파일별로 나누지 못했어요");
   const mask = outputMasker(secretValues(app.env));
@@ -99,10 +99,10 @@ export async function changesWithPatches(app: App, range: ReturnType<typeof chan
 }
 
 export async function readFilePatch(app: App, range: ReturnType<typeof changesRange>, path: string | null): Promise<FilePatch> {
-  const all = parseChanges(await diff(range.path, [...DIFF, "--raw", "--numstat", "-z", range.base, range.head, "--"]));
+  const all = parseChanges(await diff(range.path, [...DIFF, "--raw", "--numstat", "-z", `${range.base}^{commit}`, `${range.head}^{commit}`, "--"]));
   const file = all.find(f => f.path === path);
   if (!file) throw new OrbitError("NOT_FOUND", "이 범위에서 바뀐 파일이 아니에요");
   if (file.binary) return { text: "", binary: true, truncated: false };
-  const raw = await diff(range.path, ["--literal-pathspecs", ...DIFF, "--patch", "--unified=3", range.base, range.head, "--", file.path]);
+  const raw = await diff(range.path, ["--literal-pathspecs", ...DIFF, "--patch", "--unified=3", `${range.base}^{commit}`, `${range.head}^{commit}`, "--", file.path]);
   return boundedPatch(raw, false, outputMasker(secretValues(app.env)));
 }

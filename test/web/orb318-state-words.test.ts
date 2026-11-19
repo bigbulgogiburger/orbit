@@ -72,8 +72,8 @@ test("ORB-318 T059·S109 합칠 것이 없는 변경: 판정은 보류 그대로
   assert.match(m, /\{needsHuman\(g\) && !nothing && \(/, "합칠 것이 없는데 사람 검토 칸이 「검사 실행」을 권한다");
   assert.match(m, /nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/);
   const repo = read("ui/src/pages/repo.tsx");
-  assert.match(repo, /const nothingHere = c\.view \? noDecisionOf\(c\.view, mergedCardState\(gate\.data, c\.view, gate\.error !== null\) !== null\) !== null \|\| nothingToMerge\(gate\.data\) : false;/);
-  assert.match(repo, /\{!nothingHere && checkButton\(false, main === "check"\)\}\n\s*\{!nothingHere && reviewButton\(false, main === "review"\)\}/, "빈 변경 머리에 「검사 실행」·「AI 리뷰」");
+  assert.match(repo, /const nothingHere = noDecision !== null \|\| \(gate\.error === null && nothingToMerge\(gate\.data\)\);/);
+  assert.match(repo, /\{!nothingHere && checkButton\(\)\}\{!nothingHere && reviewButton\(\)\}/, "빈 변경 머리에 「검사 실행」·「AI 리뷰」");
 });
 
 test("ORB-318 T036 검사 실패 칸: '실패' 에 '증거 없음'(NO_EVIDENCE) 코드를 붙이지 않는다", () => {
