@@ -43,7 +43,7 @@ function page(name: string, extras = "", data: Record<string, unknown> = {}, rol
     IdChip: ({ id }: any) => h("code", { "data-id": true }, id),
     Actor: ({ actor }: any) => h("span", null, actor),
     AgentChip: ({ id }: any) => h("span", null, `담당 ${id}`),
-    Why: ({ why }: any) => why ? h("details", null, h("summary", null, "왜인가요?"), why) : null,
+    Why: ({ why }: any) => why ? h("p", null, why) : null,
     Notice: ({ tone, children }: any) => h("aside", { "data-tone": tone }, children),
     PageHeader: ({ title, description, actions }: any) => h("header", null, h("h1", null, title), h("p", null, description), actions),
     Section: ({ title, children, action }: any) => h("section", null, h("h2", null, title), action, children),
@@ -59,7 +59,7 @@ function page(name: string, extras = "", data: Record<string, unknown> = {}, rol
       if (id === "@/components/common") return common;
       if (id === "@/hooks/use-api") return { useApi: (path: string) => ({ data: data[path], error: null, loading: false, reload: noop }) };
       if (id === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [], agents: [], work: [], agentOf: noop, projectOf: noop }) };
-      if (id === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null, projectsFor: () => [], estop: { now: false, canLift: role === "owner" } }) };
+      if (id === "@/hooks/use-permit") return { usePermit: () => ({ why: () => role === "viewer" ? "보기만 할 수 있어요" : null, projectsFor: () => [], estop: { now: false, canLift: role === "owner" } }) };
       if (id === "@/hooks/use-route") return { go: noop, useQueryState: (_: string, initial: string) => React.useState(initial) };
       if (id === "@/lib/store") return { sessionStore, chatReturnStore: {}, useStore: (store: unknown) => store === sessionStore ? { person: { id: "person-me", role } } : null, bumpChange: noop };
       if (id === "./skill-draft") return { DraftList: () => null, DraftLauncher: () => null };
@@ -157,4 +157,14 @@ test("O3 비상 정지 렌더: 해제는 전체 관리자만, 확인창과 본 �
       assert.equal(release[0].confirmTitle, "다시 돌릴까요?");
     }
   }
+});
+
+test("O3 하트비트 보기 전용: 점검 추가 곁에 이유가 있고 즉시 확인과 함께 꺼진다", () => {
+  const { HeartbeatPage, actions } = page("heartbeat", "", {
+    "/api/heartbeat": { estop: { on: false, broken: false }, tick: { running: false, intervalSec: null, last: null, nextAt: null }, projects: [], wakes: [] },
+    "/api/routines": { routines: [] },
+  }, "viewer");
+  const out = html(HeartbeatPage, {});
+  assert.match(out, /「점검 추가」 - 보기만 할 수 있어요/);
+  assert.ok(actions.some((a: any) => a.disabled === true && a.children.some?.((c: any) => c === " 지금 한 번 살피기")));
 });

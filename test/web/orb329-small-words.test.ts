@@ -71,7 +71,7 @@ test("ORB-329 9 알림 채널 시험 발송: '모름 · 다시 안 보냄' 옆�
 
 test("ORB-329 10·11·13 스킬 만들기: 모델 0 이면 빈 고르기 칸·두 번째 이유 없이, 모델 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴", () => {
   const s = read("ui/src/pages/skill-draft.tsx");
-  assert.match(s, /\{!noBrain && <NativeSelect aria-label="만들기 모델"/);
+  assert.match(s, /\{!noBrain && <Field label="만들기 모델"[^\n]*<NativeSelect[^\n]*aria-label="만들기 모델"/);
   assert.match(s, /disabledReason=\{noBrain && !readOnly \? null : startWhy/);
   assert.doesNotMatch(s, /\{b\.label\} · \{b\.name\}/, "'codex · codex' 이름표가 남았다");
   assert.equal(count(s, "{brainPickText(b)}"), 2);
@@ -164,9 +164,8 @@ test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는
 
 test("ORB-329 덧붙임 2 하트비트 '격리 장소 · docker 엔진 확인 전' 줄에 헬스 체크하러 가는 길", () => {
   const h = read("ui/src/pages/heartbeat.tsx");
-  assert.match(h, /\{c\.unattended\.isolated && c\.dockerEngine !== true && \(\s*<span[^>]*>\s*\{owner \? \(\s*<>\s*\{ISOLATED_CHECK_TEXT\}\{" "\}\s*<a href="#\/exec"[^>]*>실행 환경에서 헬스 체크하기<\/a>\s*<\/>\s*\) : \(\s*ISOLATED_CHECK_ASK\s*\)\}/);
-  // 검진은 전체 owner 만(서버 mustOwner) — 그 밖의 사람에게는 누르라고 하지 않고 부탁하라고(Codex 델타)
-  assert.match(h, /const owner = useStore\(sessionStore\)\?\.person\.role === "owner";/);
+  assert.match(h, /o\.projects\.some\(\(c\) => c\.unattended\.isolated && c\.dockerEngine !== true\)/);
+  assert.match(h, /session\?\.person\.role === "owner" \? <>\{ISOLATED_CHECK_TEXT\} <a href="#\/exec"[^>]*>실행 환경에서 헬스 체크하기<\/a><\/> : ISOLATED_CHECK_ASK/);
   assert.match(h, /export const ISOLATED_CHECK_ASK = "[^"]*전체 owner 가 해요\. 그분께 부탁해 주세요\."/);
   assert.match(h, /export const ISOLATED_CHECK_TEXT = "실행 환경 화면에서 「헬스 체크」를 누르면 docker 엔진을 확인해요/);
 });

@@ -120,7 +120,8 @@ test("ORB-327 ⑪⑫ 표지(ESTOP)가 따로 붙는 문장에는 '모두 멈춤(
   // 표지 없이 혼자 보이는 기록용 글(되묻기 실행 error)은 원어를 둔다 — 기록·검색에서 모두 멈춤 때문임을 알아보게
   assert.match(heldRunError("ESTOP"), /ESTOP/);
   // 풀이 한 번은 남긴다
-  assert.match(ui("pages/heartbeat.tsx"), /모두 멈춤\(ESTOP\) 중/);
+  assert.match(ui("pages/heartbeat.tsx"), /모두 멈춤 중/);
+  assert.match(ui("pages/heartbeat.tsx"), /code=\{o\.estop\.on \? "ESTOP" : null\}/);
   assert.match(src("heartbeat/estop.ts"), /title: "모두 멈춤\(ESTOP\) - /);
 });
 

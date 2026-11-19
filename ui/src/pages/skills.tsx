@@ -337,7 +337,7 @@ export function SkillsPage() {
         }
       />
       {dir.attention?.summary.estop === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
-      <Why why="켜진 스킬만 모델 지시에 자료로 붙어요. Orbit은 파일을 실행하지 않아요." />
+      <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">스킬을 쓰는 기준</summary><Why why="켜진 스킬만 모델 지시에 자료로 붙어요. Orbit은 파일을 실행하지 않아요." /></details>
       {creating && <Section variant="boxed" title="만드는 방법" id="skill-draft"><Tabs defaultValue="chat"><TabsList><TabsTrigger value="chat">대화로 만들기</TabsTrigger><TabsTrigger value="manual">직접 제안하기</TabsTrigger></TabsList><TabsContent value="chat"><DraftLauncher readOnly={readOnly} isOwner={isOwner} /></TabsContent><TabsContent value="manual"><ProposeForm readOnly={readOnly} isOwner={isOwner} onDone={refresh} /></TabsContent></Tabs></Section>}
       <div className="space-y-7">
         <Section bodyClassName="px-2 pb-2 pt-3 sm:px-3">

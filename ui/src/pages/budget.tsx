@@ -489,7 +489,7 @@ export function BudgetPage() {
         }
       />
       {permit.estop.now === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
-      <Why why={utcWindowNote(o.now)} />
+      <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">예산 기간과 실행 기준</summary><Why why={`${utcWindowNote(o.now)} 모델을 부르는 일(위임·리뷰)과 모니터링 읽기는 예산 안에서만 시작해요.`} /></details>
       {o.unset.global && <UnsetBanner o={o} canEdit={owner} reload={q.reload} />}
       {o.policies.length === 0 ? (
         <div className="surface">

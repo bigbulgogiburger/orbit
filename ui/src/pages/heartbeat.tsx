@@ -1,6 +1,6 @@
 // 하트비트 — 모두 멈춤(ESTOP), 프로젝트마다 "누가 제어 중"(담당 에이전트·지금 도는 실행·마지막 깨움), 최근 깨움(wake) 표, 정기 점검.
 // 사람 없이 코드를 돌리는 일(자동 검사·위임·정책 명령)은 격리 실행 장소나 적용된 허용 카드가 있을 때만 — 건너뛴 이유를 그대로 보인다.
-import { span } from "@/lib/format";
+import { absTime, span } from "@/lib/format";
 import { useState } from "react";
 import { CalendarClock, HeartPulse, OctagonPause, Play, Plus, Power, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -203,7 +203,7 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
   return (
     <div>
       <ListRow title={<a href={`#/projects/${enc(c.id)}`} title={`${c.name} · 저장소 ${c.repos}개 · ${c.watchBranches.join(", ")}`} className="hover:underline">{c.name}</a>}
-        meta={<span className="inline-flex flex-wrap items-center gap-2">{lead ? <AgentChip id={lead.id} size={20} /> : "담당 없음"}{c.currentRun ? runKindLabel(c.currentRun) : c.strikes > 0 ? `연속 실패 ${c.strikes}${cooling ? " · 쉬는 중" : ""}` : "실행 중인 일 없음"}</span>}
+        meta={<span className="inline-flex flex-wrap items-center gap-2" title={c.cooldownUntil ? `${absTime(c.cooldownUntil)}까지 쉬어요` : undefined}>{lead ? <AgentChip id={lead.id} size={20} /> : "담당 없음"}{c.currentRun ? `${runKindLabel(c.currentRun)} 도는 중` : c.strikes > 0 ? `연속 실패 ${c.strikes}${cooling ? " · 쉬는 중" : ""}` : "실행 중인 일 없음"}</span>}
         badges={<Tone tone={u.tone}><span aria-hidden="true">{u.sym}</span>{c.unattended.isolated ? c.dockerEngine === true ? "무인 실행 켜짐 · 격리" : "격리 확인 필요" : c.unattended.allowLocal ? "무인 실행 켜짐 · 격리 아님" : "무인 실행 꺼짐"}</Tone>}
         time={<When iso={c.lastWakeAt} />} action={<>
       {lead && c.repos > 0 && (
@@ -417,11 +417,12 @@ export function HeartbeatPage() {
             >
               <CalendarClock /> 점검 추가
             </Button>
-            <Why id="routine-why-head" why={addRoutineWhy !== null && !(viewer && addRoutineWhy === VIEW_ONLY_REASON) ? `「점검 추가」 - ${addRoutineWhy}` : null} />
+            <Why id="routine-why-head" why={addRoutineWhy !== null ? `「점검 추가」 - ${addRoutineWhy}` : null} />
           </FormActions>
         }
       />
       <StatusStrip tone={o.estop.on ? "bad" : o.tick.running ? "info" : "muted"} label={o.estop.on ? "모두 멈춤" : o.tick.running ? "돌고 있음" : "쉬는 중"}
+        code={o.estop.on ? "ESTOP" : null}
         action={o.estop.on ? session?.person.role === "owner" ? (        <ActionButton
           onAct={(f: { at: string | null; broken: boolean; brokenId?: string | null }) => post("/api/heartbeat/estop", { on: false, seenAt: f.at, ...(f.broken ? { seenBroken: true, seenBrokenId: f.brokenId } : {}) })}
           freeze={() => ({ at: o.estop.at, broken: o.estop.broken, brokenId: o.estop.brokenId })}
@@ -470,7 +471,7 @@ export function HeartbeatPage() {
         }
         bodyClassName="px-2 pb-3"
       >
-        <Why why="정기 점검 일정은 UTC 기준이에요. 다음 확인 시각은 이 PC 시간대로 보여요." />
+        <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">일정 시간대 안내</summary><Why why="정기 점검 일정은 UTC 기준이에요. 다음 확인 시각은 이 PC 시간대로 보여요." /></details>
         <Why id="routine-why" why={addRoutineWhy} className="px-3 pb-2" />
         {routines.length === 0 && !adding ? (
           <EmptyState compact title="정기 점검이 없어요" hint="매주 의존성·비밀·문서를 살펴보게 해 보세요." />

@@ -53,9 +53,9 @@ test("ORB-295 K-50 칸 안 주 단추는 오른쪽 아래 한 규칙(FormActions
   const note = memo.slice(memo.indexOf("function NotePanel"));
   assert.match(note, /<FormActions>\s*<ActionButton[\s\S]*?<NotebookPen \/> 남기기\s*<\/ActionButton>\s*<\/FormActions>/);
   const sd = ui("pages/skill-draft.tsx");
-  assert.match(sd, /<FormActions><ActionButton size="sm" className="rounded-full" disabled=\{startWhy !== null\}/, "새 스킬 만들기");
-  assert.match(sd, /<FormActions>\s*<ActionButton size="sm" variant="secondary" className="rounded-full" disabled=\{!d\.busy\}[\s\S]*?멈추기<\/ActionButton>\s*<ActionButton size="sm" className="rounded-full" disabled=\{sendWhy !== null\}[\s\S]*?보내기<\/ActionButton>\s*<\/FormActions>/, "보내기가 맨 오른쪽 주 단추");
-  assert.match(sd, /<FormActions><ActionButton className="rounded-full" disabled=\{editWhy !== null\}[\s\S]*?제안하기<\/ActionButton><\/FormActions>/);
+  assert.match(sd, /<FormActions><ActionButton size="sm" className="rounded-md" disabled=\{startWhy !== null\}/, "새 스킬 만들기");
+  assert.match(sd, /<FormActions>\s*<ActionButton size="sm" variant="secondary" className="rounded-md" disabled=\{!d\.busy\}[\s\S]*?멈추기<\/ActionButton>\s*<ActionButton size="sm" className="rounded-md" disabled=\{sendWhy !== null\}[\s\S]*?보내기<\/ActionButton>\s*<\/FormActions>/, "보내기가 맨 오른쪽 주 단추");
+  assert.match(sd, /<FormActions><ActionButton className="rounded-md" disabled=\{editWhy !== null\}[\s\S]*?제안하기<\/ActionButton><\/FormActions>/);
   assert.doesNotMatch(sd, /className="ml-2" disabled=\{!d\.busy\}/);
   // ORB-316 K-50: 오브 칸도 FormActions — 주 단추 「두뇌에게 맡기기」가 맨 오른쪽, 이유 줄은 단추 줄 아래 오른쪽
   assert.match(ui("pages/org.tsx"), /<FormActions><Button variant="outline" disabled=\{busy\} onClick=\{\(\) => void act\("reset"\)\}>기본으로<\/Button><Button variant="secondary"[^\n]*?>적용<\/Button><Button disabled=\{busy \|\| !prompt\.trim\(\)[^\n]*?"모델에게 위임"\}<\/Button>\n\s*<Why id="orb-why" why=\{idleWhy\} \/><\/FormActions>/, "오브 칸 「모델에게 위임」");
@@ -83,7 +83,8 @@ test("ORB-295 Z-15 위임 후보 줄: 검사 결과는 한국어, 해시는 고�
   assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 b2b7fbf3eaaa · 검사 WEIRD_X · 결정 카드 v1", error: null }).text, "후보 b2b7fbf3eaaa · 검사 WEIRD_X · 결정 카드 v1", "모르는 상태를 추측해 바꿨다");
   assert.equal(runLine({ kind: "delegate", status: "failed", outcome: "x", summary: "후보 b2b7fbf3eaaa · 검사 PASS", error: "boom" }).hash, undefined, "실패 줄을 후보 줄로 바꿨다");
   const runs = ui("pages/runs.tsx");
-  assert.match(runs, /line\.hash \? line\.text\.split\(line\.hash\)\.flatMap\(\(part, i\) => \(i === 0 \? \[part\] : \[<code key=\{i\} className="font-mono text-\[12px\]">\{line\.hash\}<\/code>, part\]\)\) : line\.text/);
+  assert.match(runs, /<IdChip id=\{line\.hash \?\? r\.id\}/);
+  assert.match(runs, /line\.hash \? text\.replace\(line\.hash, ""\)/);
 });
 
 test("ORB-295 S19·H-21·S01·S28 안내 문장은 비례 글꼴, 다크에서 흰 스크롤 띠 없음", () => {

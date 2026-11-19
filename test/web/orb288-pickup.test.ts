@@ -102,7 +102,7 @@ test("ORB-288 S72·S62 - wake lines: a pickup that raised a start card says so w
   const hb = ui("pages/heartbeat.tsx");
   assert.match(hb, /held: \{ sym: "◇", text: "보류", tone: "warn" \}/);
   assert.match(hb, /<StateBadge k=\{line\.state\} table=\{WAKE_STATE\} \/>/);
-  assert.match(hb, /<CodeHint code=\{line\.code\} \/>/);
+  assert.match(hb, /<CodeHint code=\{line\.reasonCode \?\? line\.code \?\? w\.skipReason\} \/>/);
 });
 
 test("ORB-288 real heartbeat - auto-pickup raises a start card: the wake reads '착수 카드를 냈어요' and the card names the lead the work page will show", async () => {

@@ -158,7 +158,7 @@ function SearchPanel({ projectId }: { projectId: string }) {
           {r.results.length === 0 ? (
             <EmptyState
               compact
-              title={q !== "" || kind !== "" ? "조건에 맞는 것이 없어요" : "아직 메모리가 없어요 - 메모를 남기거나 에이전트에게 일을 맡겨 보세요"}
+              title={q !== "" || kind !== "" ? "조건에 맞는 것이 없어요" : "아직 메모리가 없어요 - 메모를 남기거나 에이전트에게 일을 위임해 보세요"}
               action={q !== "" || kind !== "" ? <Button size="sm" variant="outline" onClick={() => { setQ(""); setDraft(""); setKind(""); }}>거르기 풀기</Button> : undefined}
             />
           ) : (
@@ -336,7 +336,7 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
         }
       />
       {dir.attention?.summary.estop === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
-      <Why why="원본은 이 PC의 파일이에요. 검색 색인은 파일에서 다시 만들 수 있어요. 짧은 낱말도 찾고 큰따옴표로 묶으면 붙은 구절로 찾아요." />
+      <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">검색과 기록 기준</summary><Why why="원본은 이 PC의 파일이에요. 검색 색인은 파일에서 다시 만들 수 있어요. 짧은 낱말도 찾고 큰따옴표로 묶으면 붙은 구절로 찾아요." /></details>
       {readOnly && <Why why={WHY_VIEWER} />}
       {!dir.ready ? (
         <Shimmer className="h-64" />

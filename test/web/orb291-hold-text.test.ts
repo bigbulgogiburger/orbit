@@ -65,7 +65,7 @@ test("ORB-291 S07·S08·S53·S74·Z-31 작은 문구 - 사람이 누른 일·멈
   assert.match(read("src/heartbeat/gates.ts"), /사람이 누른 일도 새로 시작하지 않아요/);
   assert.match(read("src/web/api/observe.ts"), /nextReadAt: paused \? null : nextReadAt\(app, s\), readPaused: paused/);
   assert.match(read("ui/src/pages/observe.tsx"), /s\.readPaused === true\s+\? <> · 정기 읽기: 모두 멈춤 중이라 쉬어요<\/>/);
-  assert.match(read("ui/src/pages/heartbeat.tsx"), /o\.estop\.on \? <span>다음 틱: 멈춤 중/);
+  assert.match(read("ui/src/pages/heartbeat.tsx"), /o\.estop\.on \? "다음 확인: 멈춤 중/);
   for (const p of ["src/approvals/kinds.ts", "ui/src/pages/observe.tsx"]) assert.doesNotMatch(read(p), /예: claude/, p);
   assert.match(read("src/delegate/start-card.ts"), /\(우선순위 \$\{work\.priority\} · \$\{KIND_TEXT\[work\.kind\] \?\? work\.kind\} · \$\{work\.version\}번째 판\)/);
   // 예산 창 끝 'YYYY-MM-DD 0시(UTC)' 는 이 PC 시각으로

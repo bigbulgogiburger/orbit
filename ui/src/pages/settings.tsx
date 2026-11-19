@@ -78,7 +78,7 @@ export function SettingsPage() {
         }
       />
       {dir.attention?.summary.estop === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
-      <Why why="전체 관리자는 어디서나 결정해요. 그 밖에는 프로젝트에서 관리하거나 결정할 권한이 있어야 답할 수 있어요." />
+      <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">결정 권한 안내</summary><Why why="전체 관리자는 어디서나 결정해요. 그 밖에는 프로젝트에서 관리하거나 결정할 권한이 있어야 답할 수 있어요." /></details>
       <div className="space-y-7">
         <Section title="사람" bodyClassName="px-2 pb-3">
           <ListGroup aria-label="사람">

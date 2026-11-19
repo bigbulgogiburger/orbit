@@ -200,7 +200,7 @@ test("ORB-255·ORB-340 화면 글은 '위임' 한 낱말 - 옛 '맡기기'·한�
     }
   }
   assert.match(ui("pages/projects.tsx"), /● 지금 \{runKindLabel\(running\)\} 실행 중/, "프로젝트 상세가 'delegate' 원문을 보인다");
-  assert.match(ui("pages/heartbeat.tsx"), /text=\{`\$\{runKindLabel\(c\.currentRun\)\} 도는 중`\}/);
+  assert.match(ui("pages/heartbeat.tsx"), /c\.currentRun \? `\$\{runKindLabel\(c\.currentRun\)\} 도는 중`/);
 });
 
 test("ORB-255 목록 화면 머리는 같은 모양 - 하트비트·예산·SI/SM 의 아이콘 상자를 뺐다(상세 화면의 정체 표시는 그대로)", () => {

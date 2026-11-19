@@ -148,7 +148,7 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
         }
       />
       {estop.now === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
-      <Why why="비용은 실행이 남긴 사용량 기록에서만 읽어요. 확인 못 한 비용은 0원이 아니에요." />
+      <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">비용을 읽는 기준</summary><Why why="비용은 실행이 남긴 사용량 기록에서만 읽어요. 확인 못 한 비용은 0원이 아니에요." /></details>
       {focus.asked && <FocusedRun focus={focus} />}
       <Section
         title={`최근 ${runs.length}건`}
