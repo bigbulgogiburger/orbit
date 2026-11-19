@@ -8,7 +8,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { ApiError } from "../../ui/src/lib/api.ts";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
-import { appVerificationText, deployErrorText, failureHelp } from "../../ui/src/lib/deploy-text.ts";
+import { appVerificationText, deployErrorText, deploymentView, failureHelp } from "../../ui/src/lib/deploy-text.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as budgetView from "../../ui/src/lib/budget-view.ts";
@@ -17,6 +17,7 @@ import { WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
 import * as clarifyLib from "../../ui/src/lib/clarify.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
+import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
 import * as deployProgress from "../../ui/src/lib/deploy-progress.ts";
 
 // vm 안에서 만든 배열·객체는 다른 realm 이라 deepStrictEqual 이 프로토타입 때문에 어긋난다 — JSON 으로 풀어 비교한다.
@@ -51,6 +52,7 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
       if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
       if (name === "@/lib/deploy-progress") return deployProgress;
       if (name in mocks) return mocks[name];
+      if (name === "@/lib/deploy-guide") return deployGuide;
       if (name === "@/lib/permissions") return permissions;
       if (name === "@/hooks/use-permit") return permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]);
       if (name === "@/lib/api") return fakeApi;
@@ -495,7 +497,7 @@ test("ORB-185 배포 기록의 reason 칸도 같은 번역을 지난다", () => 
   const mod = load("components/deploy.tsx", "", {
     "@/lib/store": sessionOf("approver"),
     "@/hooks/use-directory": { useDir: () => dirOf({ personName: () => "사람" }) },
-    "@/lib/deploy-text": { appVerificationText, deployErrorText, failureHelp }, // ORB-317 옛 '실측 대기' 떼기
+    "@/lib/deploy-text": { appVerificationText, deployErrorText, deploymentView, failureHelp }, // ORB-317 옛 '실측 대기' 떼기
     "@/lib/run-text": runText, // ORB-255: 이유 문장은 run-text 의 deployReasonLine 이 deployErrorText 로 만든다(코드는 보조 표지 CodeHint 로만)
   });
   const d = (reason: string) => ({ id: "d1", status: "failed", reason, queueId: null, buildNumber: null, appVerification: "", updatedAt: "t", lockReleased: null });
@@ -510,7 +512,7 @@ test("ORB-356 publickey failure renders cause, repair and fresh-card link withou
   const mod = load("components/deploy.tsx", "", {
     "@/lib/store": sessionOf("approver"),
     "@/hooks/use-directory": { useDir: () => dirOf() },
-    "@/lib/deploy-text": { appVerificationText, deployErrorText, failureHelp },
+    "@/lib/deploy-text": { appVerificationText, deployErrorText, deploymentView, failureHelp },
     "@/lib/run-text": runText,
   });
   const d = { id: "d1", projectId: "p1", status: "failed", reason: "JENKINS_FAILURE", queueId: 7, buildNumber: 42, appVerification: "",
@@ -519,7 +521,7 @@ test("ORB-356 publickey failure renders cause, repair and fresh-card link withou
   const rendered = text(tree);
   assert.match(rendered, /Jenkins 가 저장소를 못 읽어요/);
   assert.match(rendered, /SSH 공개 키.*배포 키/);
-  assert.match(rendered, /새 배포 카드 받으러 가기/);
+  assert.match(rendered, /새 배포 카드 받기/);
   assert.equal(byType(tree, "pre").length, 0);
   const legacy = text(mod.DeploymentStatus({ d: { ...d, failure: { ...d.failure, console: "opaque-job-only-value" } }, reload: () => {} }));
   assert.doesNotMatch(legacy, /opaque-job-only-value|가린 Jenkins 콘솔/);

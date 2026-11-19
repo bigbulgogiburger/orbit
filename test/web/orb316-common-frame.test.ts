@@ -39,11 +39,11 @@ test("ORB-316 1 배포 대상 줄: 360 폭에서 낱말 가운데서 꺾지 않�
 test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대상 추가」는 머리 오른쪽 단추(저장소·에이전트 칸과 같은 템플릿)", () => {
   const d = ui("components/deploy.tsx");
   const panel = d.slice(d.indexOf("export function DeployPanel"));
-  assert.match(panel, /<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요\." action=\{addHead\}>/);
+  assert.match(panel, /<details id="deploy-panel"/); assert.match(panel, /<Section title=\{settings\?"배포 대상":"배포"\} action=\{addHead\}>/);
   assert.doesNotMatch(panel, /<p className="text-sm text-muted-foreground">사람이 적용한 카드로/, "설명이 본문 크기 문단으로 남았다");
-  assert.match(panel, /const addHead=settings&&q\.data\.canConfigure\?<Button variant="ghost" size="sm" className="rounded-full" onClick=\{\(\)=>focusSection\(deployAddId\(projectId\)\)\}><Plus\/> 배포 대상 추가<\/Button>:undefined;/);
+  assert.match(panel, /const addHead=settings&&q\.data\.canConfigure\?<Button variant="ghost" size="sm"\s+onClick=\{\(\)=>focusSection\(deployAddId\(projectId\)\)\}><Plus\/> 배포 대상 추가<\/Button>:undefined;/);
   // 머리 단추가 펼칠 양식의 id 는 그 양식(TargetEditor details)의 id 와 같다
-  assert.match(d, /<details id=\{target\?undefined:deployAddId\(projectId\)\}/);
+  assert.match(d, /<details id=\{target\?deployTargetEditorId\(target\.id\):deployAddId\(projectId\)\}/);
 });
 
 test("ORB-316 8 배포 대상 추가: job 안내는 칸 아래 한 번, 단추 아래 이유 줄은 FormActions 로 오른쪽", () => {

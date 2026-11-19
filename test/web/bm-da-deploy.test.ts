@@ -9,6 +9,7 @@ import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import { DEPLOY_REQUEST_CONFIRM } from "../../ui/src/lib/confirm.ts";
+import { fieldAria } from "../helpers/field-mock.ts";
 import { DEPLOY_FORM_ID, DEPLOY_PANEL_ID, deployFormHref, openDeployForm } from "../../ui/src/lib/deploy-guide.ts";
 
 const source = () => readFileSync(new URL("../../ui/src/components/deploy.tsx", import.meta.url), "utf8");
@@ -24,6 +25,10 @@ test("DA-3 앱 미설정은 건너뜀으로 닫고 앱을 확인하거나 끝났
   const checked = view({ appVerification: "앱 자료의 커밋 일치" });
   assert.equal(checked.steps[5].state, "done");
   assert.equal(checked.tone, "ok");
+  const pending = view({ appVerification: "앱 검증 대기" });
+  assert.match(pending.label, /대기/);
+  assert.equal(pending.steps[4].state, "current");
+  assert.equal(pending.moving, true);
 });
 
 test("DA-3 실패한 실제 단계에만 실패 표시하고 다음 단계는 비운다", () => {
@@ -75,16 +80,11 @@ function requestHarness() {
   const module = { exports: {} as Record<string, any> };
   const jsx = (type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children });
   const names = new Proxy({}, { get: (_t, key) => key === "__esModule" ? false : String(key) });
-  // 공용 Field의 aria 연결 함수 원본을 실행한다.
-  const common = readFileSync(new URL("../../ui/src/components/common.tsx", import.meta.url), "utf8");
-  const aria = { exports: {} as Record<string, any> };
-  const ariaSource = common.slice(common.indexOf("export function fieldAria"), common.indexOf("export function Stat("));
-  runInNewContext(transformSync(ariaSource, { loader: "ts", format: "cjs" }).code, { module: aria, exports: aria.exports });
   runInNewContext(transformSync(source()+"\nexport { RequestCard, TargetEditor };", { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, jsx, Fragment: "Fragment",
     require(n: string) {
       if (n === "react") return { useId: () => "request-", useRef: (v: unknown) => ({ current: v }), useEffect() {}, useState(v: any) { const k = index++; if (!(k in states)) states[k] = typeof v === "function" ? v() : v; return [states[k], (next: any) => states[k] = typeof next === "function" ? next(states[k]) : next]; } };
-      if (n === "@/components/common") return { Field: "Field", fieldAria: aria.exports.fieldAria };
+      if (n === "@/components/common") return { Field: "Field", fieldAria };
       if (n === "@/lib/deploy-guide") return guide;
       if (n === "@/lib/deploy-text") return deployText;
       if (n === "@/lib/empty") return empty;

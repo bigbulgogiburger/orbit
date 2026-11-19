@@ -91,7 +91,7 @@ test("ORB-315 8 명령 템플릿 고정 카드: 본문은 사람이 읽는 줄(J
 });
 
 test("ORB-315 2 끝난 카드: 추천 상자는 아직 답을 받는 카드에만", () => {
-  assert.match(read("ui/src/pages/approvals.tsx"), /\{a\.recommend && isOpen && \( \/\/ GUARD:orb315-recommend-open\s+<div className="mt-5">\s+<CardRecommend/);
+  const s=read("ui/src/pages/approvals.tsx"); const at=s.indexOf('{isOpen && <section aria-label="답하기"'); assert.ok(at>0); const answers=s.slice(at,s.indexOf('</section>}',at)); assert.match(answers, /a\.recommend === o\.answer && <Tone/);
 });
 
 test("ORB-315 9 명령 템플릿: Windows 진입점 안내는 Windows 데몬일 때만(세션 platform) · 만들기 대화 AI 답은 해요체 지시", () => {
@@ -149,7 +149,7 @@ test("ORB-315 재확인 T048: 승인 기록 '대상'은 원문 id 대신 이름 
   assert.equal(subjectText("agt-1", (id) => names[id]), "dev-lead");
   assert.equal(subjectText("work-zz", (id) => names[id]), "work-zz", "모르는 id 를 지어냈다");
   // ORB-326: 화면은 종류별 이름 조각(subjectParts)으로 그린다 — 원문은 여전히 풍선(title)
-  assert.match(read("ui/src/pages/approvals.tsx"), /\["대상", <SubjectLine a=\{a\} \/>\]/);
+  assert.match(read("ui/src/pages/approvals.tsx"), /\[a\.kind === "deploy" \? "배포 번호" : "결정 대상", <SubjectLine a=\{a\} \/>\]/);
   assert.match(read("ui/src/pages/approvals.tsx"), /title=\{a\.subjectKey\}>\s*\{subjectParts\(a, nameOf\)/);
 });
 

@@ -134,7 +134,7 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,
  useEffect(()=>{if(target&&target.id!==lastShown)setLastShown(target.id);},[target?.id,lastShown]);
  const project=dir.projectOf(projectId),rootCommit=repo||project?.repos[0]?.rootCommit;
  // job 설정이 바뀌었다고 막히면(ORB-232) 전체 owner 는 그 자리에서 '이대로 다시 확인'(대상 확인)하고 카드 받기를 한 번 더 한다.
- const reconfirm=async()=>{if(!target||pending.current||blocked||!formRef.current||Object.keys(validateDeployForm(formRef.current)).length>0)return;pending.current=true;setBusy(true);setError("");setStale(false);try{await post("/api/deploy/targets/"+enc(target.id)+"/verify",{version:target.version});await requestCard();reload();}catch(e){cardError(e);reload();}finally{pending.current=false;setBusy(false);}};
+ const reconfirm=async()=>{if(!target||pending.current||blocked||!formRef.current)return;const invalid=validateDeployForm(formRef.current);setFields(invalid);if(Object.keys(invalid).length)return;pending.current=true;setBusy(true);setError("");setStale(false);try{await post("/api/deploy/targets/"+enc(target.id)+"/verify",{version:target.version});await requestCard();reload();}catch(e){cardError(e);reload();}finally{pending.current=false;setBusy(false);}};
  const requestCard=async()=>{
   if(!target)return;
   const parameters=Object.fromEntries(Object.entries(target.parameters).map(([name,r])=>[name,r.kind==="fixed"?r.value:values[name]??(r.kind==="enum"?r.values[0]:"")]));
@@ -187,17 +187,20 @@ export function DeploymentStatus({d,reload}:{d:Deployment;reload:()=>void}) {
  const view=deploymentView(d);
  return <div className="space-y-2 rounded-lg border p-3 text-sm">
   <DeployProgress view={view}/>
-  <StatusStrip tone={view.tone} label={view.label} code={why.code}>{view.text??help?.cause??why.text}</StatusStrip>
+  <StatusStrip tone={view.tone} label={view.label} icon={<span aria-hidden="true">{view.symbol}</span>} code={why.code}>{view.text??help?.cause??why.text}</StatusStrip>
   {help&&<p>{help.next}</p>}
-  {d.status==="succeeded"&&view.steps[4]?.state==="skipped"&&<a className="inline-block text-primary underline" href={deploySettingsHref(d.projectId,d.targetId)}>앱 확인 설정하기</a>}
+  {d.status==="succeeded"&&view.steps[4]?.state==="skipped"&&(session?.person.role==="owner"?<a className="inline-block text-primary underline" href={deploySettingsHref(d.projectId,d.targetId)}>앱 확인 설정하기</a>:<Why why="앱 확인 설정은 전체 관리자에게 부탁해 주세요."/>)}
   {d.failure?.kind==="repository-access"&&d.repositoryKeysUrl&&<a className="inline-block underline" href={d.repositoryKeysUrl} target="_blank" rel="noreferrer">저장소 배포 키 설정 열기</a>}
-  {d.jenkinsBuildUrl&&<a className="inline-block underline" href={d.jenkinsBuildUrl} target="_blank" rel="noreferrer">Jenkins 빌드 기록 열기</a>}
-  {deployRetryable(d.status)&&<p className="text-xs text-muted-foreground">같은 카드로는 다시 보내지 않아요. <a className="font-medium text-foreground underline" href={deployFormHref(d.projectId,d.targetId)}>새 배포 카드 받기</a></p>}
+  {deployRetryable(d.status)&&<p className="text-xs text-muted-foreground">같은 카드로는 다시 보내지 않아요.</p>}
+  <div className="flex flex-wrap gap-2">
+   {deployRetryable(d.status)&&<Button asChild variant="outline" size="sm"><a href={deployFormHref(d.projectId,d.targetId)}>새 배포 카드 받기</a></Button>}
+   {d.jenkinsBuildUrl&&<Button asChild variant="outline" size="sm"><a href={d.jenkinsBuildUrl} target="_blank" rel="noreferrer">Jenkins 빌드 기록 열기</a></Button>}
+  </div>
   {/* 고정폭은 번호에만 — 한국어 낱말(대기열·빌드·미확인)은 비례 글꼴(ORB-316 Z-21·G-31). 기록 id 는 본문에서 빼 풍선으로(ORB-317) */}
   <p className="flex flex-wrap gap-x-2 text-xs" title={"배포 기록 "+d.id}><span className="whitespace-nowrap">대기열 {d.queueId==null?"미확인":<span className="font-mono">#{d.queueId}</span>}</span><span className="whitespace-nowrap">· 빌드 {d.buildNumber==null?"미확인":<span className="font-mono">#{d.buildNumber}</span>}</span></p>
   {d.lockReleased?<Notice tone="warn">잠금 해제 기록: {dir.personName(d.lockReleased.by)} · <When iso={d.lockReleased.at}/></Notice>:d.status==="unknown"?<div className="flex flex-wrap gap-2">
    <ActionButton variant="outline" size="sm" onAct={()=>post("/api/deploy/deployments/"+enc(d.id)+"/reconcile")} after={refresh}>상태 다시 확인(GET만)</ActionButton>
-   {session?.person.role==="owner"&&<ActionButton variant="destructive" size="sm" danger
+   {session?.person.role==="owner"&&<ActionButton variant="destructive" size="sm" danger className="h-auto min-h-8 max-w-full whitespace-normal"
     freeze={()=>({id:d.id,updatedAt:d.updatedAt})} changed={f=>f===null||f.id!==d.id||f.updatedAt!==d.updatedAt}
     onAct={f=>f?post("/api/deploy/deployments/"+enc(f.id)+"/release-lock",{acknowledgeUnknown:true,seenUpdatedAt:f.updatedAt}):Promise.reject(new Error("배포 상태를 다시 읽어 주세요"))}
     confirmTitle="결과 모름으로 확인하고 잠금을 풀까요?" confirm="Jenkins에 요청을 보내지 않아요. 원격 작업이 계속 실행 중일 수 있어 다음 배포와 겹칠 수 있어요. 이 기록은 결과 모름으로 남고, 누가 언제 풀었는지 기록해요."

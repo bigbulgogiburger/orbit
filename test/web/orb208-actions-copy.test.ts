@@ -5,6 +5,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as format from "../../ui/src/lib/format.ts";
+import * as skills from "../../ui/src/lib/skills.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 type VNode = { type: any; props: Record<string, any>; children: any[] };
@@ -15,7 +16,7 @@ function load(file: string, mocks: Record<string, unknown> = {}, extra = "") {
   const react = { useState(v: any) { const k = index++; if (!(k in state)) state[k] = typeof v === "function" ? v() : v; return [state[k], (x: any) => state[k] = typeof x === "function" ? x(state[k]) : x]; }, useEffect() {}, useRef: (v: unknown) => ({ current: v }), useCallback: (v: unknown) => v };
   runInNewContext(transformSync(ui(file) + extra, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Promise, Error, URLSearchParams, Fragment: "Fragment", jsx: (type: unknown, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
-    require: (n: string) => n in mocks ? mocks[n] : n === "@/lib/plain" ? plainLib : n === "@/lib/format" ? format : n === "@/lib/permissions" ? permissions : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : loose,
+    require: (n: string) => n in mocks ? mocks[n] : n === "@/lib/skills" ? skills : n === "@/lib/plain" ? plainLib : n === "@/lib/format" ? format : n === "@/lib/permissions" ? permissions : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : loose,
   });
   return { exports: module.exports, render(name: string, props: any) { index = 0; return module.exports[name](props); } };
 }
@@ -47,6 +48,14 @@ test("서버 옵션 배열은 그대로", () => { const before = JSON.stringify(
 test("긴 본문 다음 곁칸에 답 단추 한 묶음", () => { const r = page({ body: "긴 본문\n".repeat(100) }).tree; assert.equal(answers(r).length, 3); assert.ok(r.indexOf(answers(r)[0]!) > r.findIndex(n => n.type === "Prose")); });
 test("추천 보류여도 주 단추 승인 마지막", () => { const r = answers(page({ recommend: "hold" }).tree); assert.equal(text(r.at(-1)), "승인"); assert.equal(r.at(-1)!.props.variant, "outline"); });
 test("답 권한 없음·모름은 모든 답 차단", () => { for (const v of [false, undefined]) assert.ok(answers(page({ canAnswer: v }, "viewer").tree).every(n => n.props.disabled)); });
+
+test("적용한 거절·보류·모르는 답은 상태 줄도 승인 색으로 칠하지 않는다", () => {
+  for (const answer of ["reject", "hold", null]) {
+    const strip = page({ status: "applied", answer }).tree.find(n => n.type === "StatusStrip")!;
+    assert.equal(strip.props.tone, "warn");
+  }
+  assert.equal(page({ status: "applied", answer: "approve" }).tree.find(n => n.type === "StatusStrip")!.props.tone, "ok");
+});
 test("막힌 답 차단과 사람이 본 해시 유지", async () => { const r = page({ blockedAnswers: { approve: "막힘" } }); const b = answers(r.tree).at(-1)!; assert.equal(b.props.disabled, true); const seen = b.props.freeze(); assert.equal(seen.viewHash, "hash"); await b.props.onAct(seen); assert.equal(r.sent[0][1].seenViewHash, "hash"); assert.equal(b.props.changed({ ...seen, version: 2 }), true); });
 test("이미 발급한 본문은 글자를 고치지 않음", () => { const r = page(); assert.equal(r.tree.find(n => n.type === "Prose")!.props.text, r.a.body); assert.doesNotMatch(ui("lib/approvals.ts"), /replace|입니다|습니다/); });
 // ORB-255: '맡기기' 한 낱말로 — 실행 기록만 덮어쓰던 것을 공용 표(labels)로 옮겼다. 서버 kind 값(delegate)은 그대로.

@@ -122,9 +122,9 @@ test("ORB-255 배포 기록: 상태 표지는 기호 + 글자, 이유는 문장 
   assert.equal(deployRetryable("unknown"), false, "결과 모름은 다시 받으면 겹칠 수 있다 - 상태 다시 확인이 먼저");
   const d = ui("components/deploy.tsx");
   assert.equal(/const states: Record/.test(d), false);
-  assert.match(d, /<StateBadge k=\{d\.status\} table=\{DEPLOY_STATE\}\/>/);
-  assert.match(d, /<CodeHint code=\{why\.code\}\/>/);
-  assert.match(d, /deployRetryable\(d\.status\)&&[^\n]*href=\{"#\/projects\/"\+enc\(d\.projectId\)\}>새 배포 카드 받으러 가기<\/a>/);
+  assert.match(d, /<StatusStrip tone=\{view\.tone\} label=\{view\.label\} icon=\{<span aria-hidden="true">\{view\.symbol\}/);
+  assert.match(d, /code=\{why\.code\}/);
+  assert.match(d, /deployRetryable\(d\.status\)&&[^\n]*href=\{deployFormHref\(d\.projectId,d\.targetId\)\}>새 배포 카드 받기<\/a>/);
   assert.match(d, /<StateBadge k=\{t\.enabled\?"enabled":"unverified"\} table=\{TARGET_STATE\}\/>/);
   assert.match(d, /<StateBadge k="archived" table=\{TARGET_STATE\}\/>/);
   assert.match(d, /sym=\{ok:"✓",bad:"✕",warn:"!",muted:"-"\}/, "대상 확인 체크리스트 표지에 기호가 없다");
@@ -278,8 +278,8 @@ test("ORB-255 Z-24 홈 피드(실제로 그림): run 알림 제목은 종류 이
   // 빈 본문에 종류 코드(heartbeat.estop)를 대신 그리지 않는다(ORB-314 재확인 6)
   assert.match(h, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \?\? ""\)/);
   // ORB-289: 만료·대체 이유는 endedCardView(lib/card-text.ts) 가 문장으로 — 코드 원값은 작은 표지로만
-  assert.match(ui("pages/approvals.tsx"), /<b>\{endedView\.title\}<\/b> - \{endedView\.text\}/);
-  assert.match(ui("pages/approvals.tsx"), /<CodeHint code=\{endedView\.code\} \/>/);
+  assert.match(ui("pages/approvals.tsx"), /"이 카드는 끝났어요\. " \+ \(endedView\?\.text/);
+  assert.match(ui("pages/approvals.tsx"), /code=\{endedView\?\.code\}/);
 });
 
 test("ORB-255 Z-24 배포 '빌드 성공 · 앱 검증 대기'는 아직 대기 - 성공 색(초록)이 아니라 대기 색·대기 기호", () => {

@@ -14,7 +14,7 @@ import { useDir } from "@/hooks/use-directory";
 import { ApiError, enc, post } from "@/lib/api";
 import { deployNextSteps } from "@/lib/deploy-text";
 import { RUN_ID_RE } from "@/lib/route";
-import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, appliedLineText, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf } from "@/lib/decision";
+import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, appliedLineText, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf, shortLabel } from "@/lib/decision";
 import { ACTION_RUN, ANSWER, STATE, APPROVAL_KIND, VIEW_ONLY_REASON, actionResultBody, actionResultIsSentence, actionRunToast } from "@/lib/labels";
 import { answererText, applierText } from "@/lib/permissions";
 import { bumpChange, markShownFail, sessionStore, showFail, toast, useStore } from "@/lib/store";
@@ -143,6 +143,7 @@ export function ApprovalPage({ id }: { id: string }) {
   const ran = exec.data?.execution ?? null;
   const newer = ended ? (live.data?.approvals.find((x) => x.cardId === a.cardId && x.version > a.version) ?? null) : null;
   const endedView = endedCardView(a, newer);
+  const state = cardBadge(a) ?? STATE[a.status] ?? { sym: "?", text: "확인 못 함", tone: "warn" as const };
   const isOpen = a.status === "open";
   const project = dir.projectOf(a.projectId);
   // 확인창을 여는 순간의 카드(화면 해시·버전)를 얼려 그것으로만 보낸다. 열린 사이 바뀌면 막는다.
@@ -195,18 +196,12 @@ export function ApprovalPage({ id }: { id: string }) {
         }
       />
       {a.kind === "deploy" && a.status === "applied" && a.answer === "approve" ? <DeployApproval a={a} /> :
-        <StatusStrip tone={STATE[a.status]?.tone ?? "warn"} label={STATE[a.status]?.text ?? "확인 못 함"} action={applyAction} code={endedView?.code}>
+        <StatusStrip tone={state.tone} label={state.text} icon={<span aria-hidden="true">{state.sym}</span>} action={applyAction} code={endedView?.code}>
           {a.status === "open" ? "답을 기다려요." : a.status === "answered" ? `'${chosenLabel(a)}'${josa(chosenLabel(a), '을', '를')} 접수했어요. 적용해야 효력이 생겨요.` : a.status === "applied" ? (appliedLineText(a, ran === null) || "접수한 답을 적용했어요.") : "이 카드는 끝났어요. " + (endedView?.text ?? "")}
         </StatusStrip>}
       {applyWhy && applyTarget !== null && <Why why={applyWhy} />}
       {endedView?.next && <a href={endedView.next.href} className="inline-block text-sm text-primary underline">{endedView.next.text}</a>}
       {a.status === "applied" && <NextUp />}
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="min-w-0 space-y-4" aria-label="결정">
-          {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
-          <h2 className="text-base font-semibold">무엇을 정하나요</h2>
-          {a.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">{APPLIED_BODY_NOTE}</p>}
-          <CardBody a={a} />
           {/* 적용 칸 밖에 둔다 — 요청 중 카드가 만료·갱신돼 적용 칸이 사라져도 막힌 이유는 남는다(ORB-314 Codex d3) */}
           {applyFail !== null && applyFail.id === id && (
             <p ref={failLine} data-seq={applyFail.seq} role="alert" data-testid="deploy-apply-fail" className="mt-3 text-right text-sm text-bad">
@@ -218,6 +213,12 @@ export function ApprovalPage({ id }: { id: string }) {
               ))}
             </p>
           )}
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <section className="min-w-0 space-y-4" aria-label="결정">
+          {a.kind === "observe-action" && <ObserveRun a={a} exec={exec.data?.execution} failed={exec.error !== null} refresh={() => { exec.reload(); refresh(); }} />}
+          <h2 className="text-base font-semibold">무엇을 정하나요</h2>
+          {a.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">{APPLIED_BODY_NOTE}</p>}
+          <CardBody a={a} />
           {/* 명령 틀 고정 카드 — 적용 뒤 '시험 읽기'를 누를 곳으로 가는 길(ORB-315 H-26). */}
           {a.kind === "observe-template" && typeof a.payload?.sourceId === "string" && (
             <p className="mt-3 text-sm">
@@ -272,7 +273,7 @@ export function ApprovalPage({ id }: { id: string }) {
                     }}
                     confirmTitle={`'${o.label}'${ro(o.label)} 접수할까요?`}
                     confirm={receiptConfirmText(o.answer, o.effect)}
-                    confirmLabel={`${o.label}${ro(o.label)} 접수`}
+                    confirmLabel={`${shortLabel(o.label)}${ro(shortLabel(o.label))} 접수`}
                     danger={o.answer === "reject"}
                     ok={() => receiptToast(o.label)}
                     after={refresh}
@@ -292,6 +293,9 @@ export function ApprovalPage({ id }: { id: string }) {
               ["카드 묶음 번호", <IdChip id={a.cardId} />],
               ["본 화면 지문", <IdChip id={a.viewHash} max="12ch" />],
               ["버전", <span className="tnum">v{a.version}</span>],
+              a.answer !== null ? ["답한 이", a.answeredByName ?? "확인 못 함"] : null,
+              a.answer !== null ? ["답한 신원", a.identityVerified === true ? "확인함" : "확인 못 함"] : null,
+              a.answer !== null ? ["접수 경로", a.channel === "web" ? "웹 화면" : a.channel === "cli" ? "터미널" : "확인 못 함"] : null,
               a.answeredAt ? ["답한 때", <When iso={a.answeredAt} />] : null,
               a.appliedAt ? ["적용한 때", <When iso={a.appliedAt} />] : null,
             ]}

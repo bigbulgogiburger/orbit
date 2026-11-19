@@ -134,8 +134,8 @@ export function receiptConfirmText(answer: string, effect: string): string {
   if (answer === "hold") return e;
   const recheck = /다시 확인|다시 보고|다시 봐/.test(e); // GUARD:orb317-receipt-once
   // 거절은 '효력이 생겨요' 뒤에 '효과는 없어요'가 붙어 엇갈린다 — 적용해야 거절이 확정된다고만(ORB-326 9·10)
-  if (answer === "reject") return `접수만으로는 아직 확정이 아니에요 - '적용'을 눌러야 거절이 확정돼요.\n${e}`; // GUARD:orb326-reject-confirm
-  return recheck || answer !== "approve" ? `접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요.\n${e}` : `접수만으로는 효력이 없어요 - '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요.\n${e}`;
+  if (answer === "reject") return `접수만으로는 아직 확정이 아니에요 - '적용'을 눌러야 거절이 확정돼요. ${e}`; // GUARD:orb326-reject-confirm
+  return recheck || answer !== "approve" ? `접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요. ${e}` : `접수만으로는 효력이 없어요 - '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${e}`;
 }
 
 /** 선택지 효과 글(해요체). */

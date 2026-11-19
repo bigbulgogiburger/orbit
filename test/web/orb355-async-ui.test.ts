@@ -14,6 +14,7 @@ import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as deployText from "../../ui/src/lib/deploy-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
+import { fieldAria } from "../helpers/field-mock.ts";
 
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
 function screen(file: string, name: string, props: Record<string, any>, api: Record<string, any> = {}, queries: Record<string, any> = {}) {
@@ -32,6 +33,7 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
     jsx:(type:string,props:Node["props"]|null,...children:unknown[])=>({type,props:props??{},children}),
     require(key:string) {
       if(key==="react")return react;
+      if(key==="@/components/common")return new Proxy({fieldAria},{get:(target,key)=>key==="fieldAria"?target.fieldAria:key==="__esModule"?false:String(key)});
       if(key==="@/lib/api")return {enc:encodeURIComponent,ApiError:class extends Error {},...api};
       if(key==="@/hooks/use-api")return {useApi:(path:string)=>queries[path]??{data:undefined,reload:()=>{}}};
       if(key==="@/hooks/use-directory")return {useDir:()=>({projectOf:()=>({repos:[{rootCommit:"root",name:"repo"}]}),personName:()=>"person"})};
@@ -49,7 +51,7 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
 }
 function deferred<T>() { let resolve!:(value:T)=>void,reject!:(error:Error)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject}; }
 const target={id:"t",name:"target",version:1,credentialRevision:1,enabled:true,configHash:"hash",secrets:{username:true,token:true},parameters:{},transport:{kind:"https"},endpoint:"https://example.invalid",job:"job",projectId:"p"};
-const event={preventDefault(){}};
+const event={preventDefault(){},currentTarget:{querySelectorAll:()=>[]}};
 
 test("ORB-355 비밀 저장은 이중 제출을 막고 입력을 즉시 비우며 끝·실패 후 잠금을 푼다",async()=>{
   const request=deferred<unknown>(),busy:boolean[]=[],sent:unknown[]=[];
@@ -107,10 +109,12 @@ test("ORB-355 다시 확인하고 카드 받기도 필수 입력 검사를 거�
   await s.all("form")[0]!.props.onSubmit(event);
   const form=s.all("form")[0]!;
   assert.ok(form.props.ref,"다시 받기에서도 브라우저의 필수 입력 검사가 필요하다");
-  form.props.ref.current={reportValidity:()=>false};
+  let focused=false;
+  form.props.ref.current={querySelectorAll:()=>[{id:"reason",disabled:false,validity:{valid:false,valueMissing:true},focus(){focused=true;}}]};
   s.all("Button").find(n=>n.props.type==="button")!.props.onClick();
   await new Promise(r=>setImmediate(r));
   assert.equal(calls,1,"필수 입력이 비어 있는데 대상 확인을 보내면 안 된다");
+  assert.equal(focused,true,"다시 확인에서도 첫 오류 칸으로 초점을 옮긴다");
 });
 
 test("ORB-355 push 미리 읽기는 완료까지 기다리고 이중 읽기·옛 push를 막는다",async()=>{
