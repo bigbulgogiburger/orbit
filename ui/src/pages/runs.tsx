@@ -3,7 +3,7 @@
 import { Coins } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
@@ -17,6 +17,7 @@ import { runsEmpty, runsListEmpty } from "@/lib/empty";
 import { runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
+import { candidateCardHref } from "@/lib/decision";
 
 /** 실행 기록이 없을 때(ORB-294) — 에이전트가 없으면 만들러(두뇌가 없으면 두뇌 연결로), 있으면 하트비트로. 만들 권한이 없으면 단추 대신 이유. */
 function RunsEmpty() {
@@ -34,25 +35,47 @@ function RunsEmpty() {
 /** estop: 모두 멈춤 맥락(ORB-324) — 부모 화면이 usePermit().estop 을 넘긴다. 없으면 예전처럼(저장된 글·길 그대로). */
 export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAgent?: boolean; estop?: EstopCtx }) {
   if (runs.length === 0) return <RunsEmpty />;
+  const safety = new Map<string, Set<string>>();
+  for (const r of runs) for (const [role, key] of [["모델", "brainIsolationWarning"], ["리뷰", "reviewIsolationWarning"]] as const) {
+    const text = r.refs[key];
+    if (typeof text !== "string") continue;
+    if (!safety.has(text)) safety.set(text, new Set());
+    safety.get(text)!.add(role);
+  }
+  const admission = runs.some((r) => /사전 검사에서 막혔어요|입장 검사에서 막혔다/.test(r.summary));
   return (
-    <ul className="divide-y divide-border/50">
+    <div className="space-y-2">
+    {[...safety].map(([text, roles]) => <Notice key={text} tone="warn"><span>{[...roles].join("·")} · {text}</span> <a href="#/exec" className="underline">실행 환경 보기</a></Notice>)}
+    {admission && <Notice tone="warn">사전 검사에서 막혔어요 - 이슈는 할 일로 남아요. <a href="#/budget" className="underline">예산 보기</a></Notice>}
+    <ListGroup aria-label="실행 기록">
       {runs.map((r) => {
-        const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? r.costStatus);
+        const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? "확인 못 함");
         const line = runLine(r, estop?.now);
         const wrap = runHeadWraps(r);
+        const kind = runKindLabel(r);
+        const summary = line.text.startsWith(kind) ? line.text.slice(kind.length).trim() : line.text;
+        const text = /사전 검사에서 막혔어요|입장 검사에서 막혔다/.test(r.summary) ? "사전 검사에서 막힘" : summary;
+        const change = r.projectId && typeof r.refs.repoRoot === "string" && r.refs.repoRoot !== ""
+          ? candidateCardHref(`#/projects/${enc(r.projectId)}/repos/${enc(r.refs.repoRoot)}`, typeof r.refs.commit === "string" ? r.refs.commit : null, typeof r.refs.base === "string" ? r.refs.base : null) : null;
         return (
-          <li key={r.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
-            <StateBadge k={r.status} />
-            <div className="min-w-0">
+          <div key={r.id}>
+          <ListRow wrapTitle={wrap} title={<span>
               {/* 보류·실패 줄의 이유 문장은 접어서 다 보인다 — 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게(ORB-325 3) */}
-              <div className={wrap ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" : "flex min-w-0 items-center gap-2"}>
-                <span className="shrink-0 text-sm font-semibold">{runKindLabel(r)}</span>
+              <span className={wrap ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" : "flex min-w-0 items-center gap-2"}>
+                <span className="shrink-0 text-sm font-medium">{kind}</span>{" "}
                 <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={wrap ? undefined : line.text}>
                   {/* 커밋 해시는 고정폭(ORB-295 Z-15) — 글의 나머지는 비례 글꼴 */}
-                  {line.hash ? line.text.split(line.hash).flatMap((part, i) => (i === 0 ? [part] : [<code key={i} className="font-mono text-[12px]">{line.hash}</code>, part])) : line.text}
+                  {line.hash ? text.replace(line.hash, "").replace("후보  ·", "후보 ·") : text}
                 </span>
                 <CodeHint code={line.code} />
-              </div>
+              </span>
+              </span>} badges={<StateBadge k={r.kind === "review" && /지적 없음/.test(line.text) ? "pending" : r.status} text={r.kind === "review" && /지적 없음/.test(line.text) ? "지적 없음 · 승인 아님" : undefined} />} meta={<span className="inline-flex flex-wrap items-center gap-2">
+                {showAgent && r.agentId && <AgentChip id={r.agentId} size={20} className="text-xs font-medium text-foreground" />}
+                {r.brain && <span>모델 {r.brain}</span>}
+                {r.usage && <span className="tnum">토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}
+                <span className="tnum">{cost}</span><IdChip id={line.hash ?? r.id} max="6rem" className="min-h-6" />
+              </span>} time={<When iso={r.startedAt} className="text-xs" />}
+              action={change ? <Button size="sm" variant="ghost" asChild><a href={change}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button size="sm" variant="ghost" asChild><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />
               {line.reason && (
                 <p className="mt-1 whitespace-pre-wrap break-words text-sm text-destructive [overflow-wrap:anywhere]">
                   {line.reason} <CodeHint code={line.reasonCode} />
@@ -64,28 +87,11 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
                   {x.text}
                 </a>
               ))}
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
-                {showAgent && r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs font-medium text-foreground" />}
-                {r.brain && <span>모델 {r.brain}</span>}
-                {typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}
-                {typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}
-                {r.usage && (
-                  <span className="tnum">
-                    토큰 {num(r.usage.in)}/{num(r.usage.out)}
-                  </span>
-                )}
-                <span className="tnum inline-flex items-center gap-1">
-                  <Coins className="size-3" aria-hidden="true" />
-                  {cost}
-                </span>
-                <IdChip id={r.id} max="6rem" className="h-5" />
-              </div>
             </div>
-            <When iso={r.startedAt} className="text-xs" />
-          </li>
         );
       })}
-    </ul>
+    </ListGroup>
+    </div>
   );
 }
 
@@ -93,7 +99,7 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
 function FocusedRun({ focus }: { focus: RunFocus }) {
   const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const one = useApi<{ run: Run }>(focus.id === null ? null : `/api/runs/${enc(focus.id)}`);
-  if (focus.id === null || one.error) return <Notice tone="warn">그 실행을 찾지 못했어요{focus.id === null ? "" : ` (${focus.id})`}.</Notice>;
+  if (focus.id === null || one.error) return <Notice tone="warn">그 실행을 찾지 못했어요. {focus.id && <IdChip id={focus.id} />}</Notice>;
   if (!one.data) return <PageSkeleton />;
   return (
     <Section title="가리킨 실행" bodyClassName="px-2 pb-2">
@@ -105,7 +111,7 @@ function FocusedRun({ focus }: { focus: RunFocus }) {
 /** 거르기 알약 하나 — 누른 상태는 aria-pressed. */
 function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
-    <button type="button" onClick={onClick} aria-pressed={on} className={cn("rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-border transition-colors", on ? "bg-primary text-primary-foreground ring-primary" : "hover:bg-muted")}>
+    <button type="button" onClick={onClick} aria-pressed={on} className={cn("min-h-8 border-b-2 px-2.5 text-xs font-medium transition-colors", on ? "border-primary text-foreground" : "border-transparent hover:bg-muted")}>
       {children}
     </button>
   );
@@ -129,18 +135,19 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
     <div className="space-y-6">
       <PageHeader
         title="실행 기록"
-        description="에이전트가 깨어나 한 일(지켜보기·위임·정기 점검·알림)의 기록이에요. 비용은 구조 이벤트에서만 읽어요."
+        description="에이전트가 한 일과 든 비용을 봐요."
         meta={
           <>
             {running > 0 && <Tone tone="info">● 실행 중 {running}</Tone>}
             {/* 지금 거르기로 읽은 줄 안의 수 — 범위를 같이 말한다(ORB-317 D-19) */}
             {failed > 0 && <Tone tone="bad">✕ 실패 {failed} · 보이는 {runs.length}건 중</Tone>}
             <Tone tone="muted">
-              <Coins className="size-3" aria-hidden="true" /> {usd(spent)}
+              <Coins className="size-3" aria-hidden="true" /> {usd(spent)}{runs.some((r) => r.costUsd === null) && " + 확인 못 한 비용"}
             </Tone>
           </>
         }
       />
+      <Why why="비용은 실행이 남긴 사용량 기록에서만 읽어요. 확인 못 한 비용은 0원이 아니에요." />
       {focus.asked && <FocusedRun focus={focus} />}
       <Section
         title={`최근 ${runs.length}건`}
@@ -154,13 +161,13 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
         bodyClassName="px-2 pb-2"
       >
         {runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
-          <EmptyState compact title={filter.problemsOnly ? "실패·보류한 실행이 없어요" : "모니터링 정기 읽기 말고는 실행 기록이 없어요"} hint="거르기를 풀면 다른 실행도 보여요." />
+          <EmptyState compact title="조건에 맞는 것이 없어요" action={<Button size="sm" variant="outline" onClick={() => setFilter({ problemsOnly: false, hideObserveReads: false, limit: RUN_PAGE })}>거르기 풀기</Button>} />
         ) : (
           <RunRows runs={runs} estop={estop} />
         )}
         {canLoadMore(runs.length, filter) && (
           <div className="flex justify-center pt-2">
-            <Button size="sm" variant="outline" className="rounded-full" onClick={() => set({ limit: filter.limit + RUN_PAGE })}>
+            <Button size="sm" variant="outline" className="rounded-md" onClick={() => set({ limit: filter.limit + RUN_PAGE })}>
               더 보기
             </Button>
           </div>

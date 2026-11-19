@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, CodeHint, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When, jumpToForm } from "@/components/common";
+import { ActionButton, CodeHint, EmptyState, ErrorState, Field, FormActions, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When, Why } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -27,10 +27,10 @@ type SearchResult = { results: Memory[]; truncated: boolean; mode: "fts" | "like
 type Handoff = { scope: "project" | "work"; targetId: string; projectId: string; latest: Memory | null; versions: number; maxBytes: number };
 
 const KIND: Record<MemoryKind, { label: string; sym: string; tone: ToneName }> = {
-  run: { label: "Run", sym: "●", tone: "info" },
+  run: { label: "실행", sym: "●", tone: "muted" },
   failure: { label: "실패", sym: "✕", tone: "bad" },
   decision: { label: "결정", sym: "✓", tone: "ok" },
-  handoff: { label: "handoff", sym: "→", tone: "warn" },
+  handoff: { label: "인계", sym: "→", tone: "warn" },
   note: { label: "메모", sym: "✎", tone: "muted" },
   fact: { label: "사실", sym: "◆", tone: "brand" },
 };
@@ -46,7 +46,7 @@ const bytesOf = (s: string): number => new TextEncoder().encode(s).length;
 function KindBadge({ k }: { k: MemoryKind }) {
   const m = KIND[k];
   return (
-    <Tone tone={m.tone} className="h-5 px-2 text-[11px]">
+    <Tone tone={m.tone} className="h-5 px-2 text-xs">
       <span aria-hidden="true">{m.sym}</span>
       {m.label}
     </Tone>
@@ -55,41 +55,32 @@ function KindBadge({ k }: { k: MemoryKind }) {
 
 function ResultRow({ m }: { m: Memory }) {
   const [open, setOpen] = useState(false);
-  const long = m.body.length > 220 || m.body.split("\n").length > 3;
   // '결과: admission:BUDGET_HARD' 는 화면에서만 문장으로 — 코드는 작은 표지, 예산이면 「예산 보기」(ORB-314 K-50)
   const view = memoryBodyView(m.body);
+  const automatic = m.kind === "run";
+  const title = automatic ? localizeTimes(view.text).replace(/\brev-[a-zA-Z0-9-]+\b|\b[0-9a-f]{40,64}\b/g, "").replace(/(종류|상태|결과): /g, "").replace(/\s*\n\s*/g, " · ") : m.title;
   return (
-    <li className="rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
-      <div className="flex min-w-0 items-center gap-2">
-        <KindBadge k={m.kind} />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium" title={m.title}>
-          {m.title}
-        </span>
-        <When iso={m.at} className="shrink-0 text-xs" />
-      </div>
-      {m.body !== "" && (
-        <div className={cn("mt-1 text-[13px] leading-relaxed whitespace-pre-wrap break-words text-muted-foreground", !open && "line-clamp-3")}>{localizeTimes(view.text)}</div>
-      )}
-      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+    <div>
+      <ListRow onClick={() => setOpen((v) => !v)} title={title || "실행 기록"} badges={<KindBadge k={m.kind} />} time={<When iso={m.at} className="text-xs" />}
+        meta={automatic && /지적 없음/.test(title) ? "승인이 아니에요" : undefined} />
+      {open && <div className="space-y-2 border-t border-border p-3 text-xs text-muted-foreground">
+      {m.body !== "" && <div className="whitespace-pre-wrap break-words text-[13px] leading-[18px]">{localizeTimes(view.text)}</div>}
+      <div className="flex flex-wrap items-center gap-2">
         {nextSteps(view.code, m.projectId).map((x) => (
           <a key={x.href} href={x.href} className="font-medium text-primary hover:underline">
             {x.text}
           </a>
         ))}
         <CodeHint code={view.code} />
-        {m.ref && <IdChip id={m.ref} max="12rem" className="h-5" />}
+        {m.ref && <IdChip id={m.ref} max="12rem" className="min-h-6" />}
         {m.workItemId && (
           <a href={`#/work/${enc(m.workItemId)}`} className="hover:text-foreground hover:underline">
             이슈 보기
           </a>
         )}
-        {long && (
-          <button type="button" className="font-medium text-primary hover:underline" onClick={() => setOpen((v) => !v)} aria-expanded={open}>
-            {open ? "접기" : "더 보기"}
-          </button>
-        )}
       </div>
-    </li>
+      </div>}
+    </div>
   );
 }
 
@@ -114,12 +105,12 @@ function SearchPanel({ projectId }: { projectId: string }) {
     >
       <form onSubmit={submit} className="flex min-w-0 gap-2" role="search">
         <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="예: 결제 실패" aria-label="찾을 낱말" className="min-w-0 flex-1" maxLength={400} />
-        <Button type="submit" keepOnSessionChange className="shrink-0 rounded-full">
+        <Button type="submit" variant="outline" keepOnSessionChange className="shrink-0 rounded-md">
           <Search /> 찾기
         </Button>
       </form>
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="종류로 거르기">
-        <button type="button" onClick={() => setKind("")} aria-pressed={kind === ""} className={cn("rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-border transition-colors", kind === "" ? "bg-primary text-primary-foreground ring-primary" : "hover:bg-muted")}>
+        <button type="button" onClick={() => setKind("")} aria-pressed={kind === ""} className={cn("min-h-8 border-b-2 px-2.5 text-xs font-medium transition-colors", kind === "" ? "border-primary text-foreground" : "border-transparent hover:bg-muted")}>
           전부
         </button>
         {KIND_ORDER.map((k) => (
@@ -128,7 +119,7 @@ function SearchPanel({ projectId }: { projectId: string }) {
             type="button"
             onClick={() => setKind(k)}
             aria-pressed={kind === k}
-            className={cn("rounded-full px-2.5 py-1 text-xs font-medium ring-1 ring-border transition-colors", kind === k ? "bg-primary text-primary-foreground ring-primary" : "hover:bg-muted")}
+            className={cn("min-h-8 border-b-2 px-2.5 text-xs font-medium transition-colors", kind === k ? "border-primary text-foreground" : "border-transparent hover:bg-muted")}
           >
             <span aria-hidden="true">{KIND[k].sym} </span>
             {KIND[k].label}
@@ -145,7 +136,7 @@ function SearchPanel({ projectId }: { projectId: string }) {
       ) : (
         <>
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-            <Tone tone="muted" className="h-5 text-[11px]">
+            <Tone tone="muted" className="h-5 text-xs">
               {MODE_TEXT[r.mode]}
             </Tone>
             <span className="tnum">{r.results.length}건</span>
@@ -168,15 +159,15 @@ function SearchPanel({ projectId }: { projectId: string }) {
           {r.results.length === 0 ? (
             <EmptyState
               compact
-              title={q === "" ? "아직 메모리가 없어요 - 일이 끝나면 여기에 쌓여요 📚" : "못 찾았어요 - 다른 낱말로 찾아볼까요? 🔍"}
-              hint={q === "" ? "run 요약·실패 원인·적용된 결정·사람 메모가 프로젝트마다 쌓여요." : undefined}
+              title={q !== "" || kind !== "" ? "조건에 맞는 것이 없어요" : "아직 메모리가 없어요 - 메모를 남기거나 에이전트에게 일을 맡겨 보세요"}
+              action={q !== "" || kind !== "" ? <Button size="sm" variant="outline" onClick={() => { setQ(""); setDraft(""); setKind(""); }}>거르기 풀기</Button> : undefined}
             />
           ) : (
-            <ul className="divide-y divide-border/50">
+            <ListGroup aria-label="메모리">
               {r.results.map((m) => (
                 <ResultRow key={m.id} m={m} />
               ))}
-            </ul>
+            </ListGroup>
           )}
         </>
       )}
@@ -212,7 +203,7 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
   const size = bytesOf(text);
   const over = size > max;
   return (
-    <Section title="handoff 문서" description="다음 사람·모델이 이어받을 '다음 할 일' 한 장. 고치면 새 판이 쌓이고 최신 판만 모델 지시에 붙어요.">
+    <Section variant="boxed" title="handoff 문서" description="다음 사람·모델에게 이어받을 일을 남겨요.">
       <div className="space-y-3">
         <NativeSelect value={workId} onChange={(e) => setWorkId(e.target.value)} aria-label="handoff 문서 대상" className="w-full">
           <NativeSelectOption value="">프로젝트 전체</NativeSelectOption>
@@ -248,7 +239,7 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
               </span>
               <ActionButton
                 size="sm"
-                className="rounded-full"
+                className="rounded-md"
                 disabled={readOnly || over || text.trim() === "" || text === latestBody}
                 disabledReason={firstWhy([readOnly, WHY_VIEWER], overSizeWhy(size, max / 1024), [text.trim() === "", "handoff 문서를 입력해 주세요"], [text === latestBody, "최신 판과 같아요 - 고친 뒤 남길 수 있어요"])}
                 freeze={() => ({ path, body: text, baseId: base?.path === path ? base.id : latestId })}
@@ -276,20 +267,20 @@ function NotePanel({ projectId, readOnly, onSaved }: { projectId: string; readOn
   const [body, setBody] = useState("");
   const [kind, setKind] = useState<"note" | "fact">("note");
   return (
-    <Section title="메모 남기기" id="memo-new" description="사람이 아는 사실·함정을 남겨요. 비밀(토큰 모양)은 저장 전에 가려요.">
+    <Section variant="boxed" title="새 메모" id="memo-new" description="사람이 아는 사실·함정을 남겨요.">
       <div className="space-y-2.5">
         <div className="flex min-w-0 gap-2">
           <NativeSelect value={kind} onChange={(e) => setKind(e.target.value === "fact" ? "fact" : "note")} aria-label="종류" className="shrink-0">
             <NativeSelectOption value="note">메모</NativeSelectOption>
             <NativeSelectOption value="fact">사실</NativeSelectOption>
           </NativeSelect>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="제목" aria-label="메모 제목" maxLength={200} className="min-w-0 flex-1" readOnly={readOnly} />
+          <Field label="제목" htmlFor="memo-title" required className="min-w-0 flex-1"><Input id="memo-title" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="메모 제목" maxLength={200} className="min-w-0" readOnly={readOnly} /></Field>
         </div>
-        <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={3} placeholder="내용(선택)" aria-label="메모 내용" className="max-h-64" readOnly={readOnly} />
+        <Field label="내용" htmlFor="memo-body" help="비밀 값은 저장 전에 가려요."><Textarea id="memo-body" value={body} onChange={(e) => setBody(e.target.value)} rows={3} aria-label="메모 내용" className="max-h-64" readOnly={readOnly} /></Field>
         <FormActions>
           <ActionButton
             size="sm"
-            className="rounded-full"
+            className="rounded-md"
             disabled={readOnly || title.trim() === ""}
             disabledReason={readOnly ? WHY_VIEWER : "제목을 적어 주세요"}
             freeze={() => ({ projectId, title: title.trim(), body, kind })}
@@ -321,11 +312,12 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
   defaultProject.current = keepDefaultProject(defaultProject.current, projects.map((p) => p.id));
   const projectId = picked !== "" && projects.some((p) => p.id === picked) ? picked : defaultProject.current;
   const [nonce, setNonce] = useState(0);
+  const [noteOpen, setNoteOpen] = useState(false);
   return (
     <div className="space-y-6">
       <PageHeader
         title="메모리"
-        description="프로젝트마다 run 요약·실패 원인·적용된 결정·메모·handoff 문서가 쌓여요. 원본은 내 PC 의 파일이고, 검색 색인은 언제든 다시 만들 수 있어요."
+        description="프로젝트에 쌓인 실행 요약·결정·메모를 찾아봐요."
         actions={
           projects.length > 0 && (
             <>
@@ -336,13 +328,14 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
-              <Button size="sm" className="rounded-full" onClick={() => jumpToForm("memo-new")}>
+              <Button size="sm" disabled={readOnly} onClick={() => setNoteOpen((v) => !v)}>
                 <NotebookPen /> 메모 남기기
               </Button>
             </>
           )
         }
       />
+      <Why why="원본은 이 PC의 파일이에요. 검색 색인은 파일에서 다시 만들 수 있어요." />
       {!dir.ready ? (
         <Shimmer className="h-64" />
       ) : projectId === "" ? (
@@ -354,18 +347,18 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
           />
         </div>
       ) : (
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="space-y-7">
+          {noteOpen && <NotePanel projectId={projectId} readOnly={readOnly} onSaved={() => { setNonce((n) => n + 1); setNoteOpen(false); }} />}
           <div key={`${projectId}:${nonce}`} className="min-w-0">
             <SearchPanel projectId={projectId} />
           </div>
           <div className="min-w-0 space-y-6">
             <HandoffPanel key={projectId} projectId={projectId} readOnly={readOnly} />
-            <NotePanel projectId={projectId} readOnly={readOnly} onSaved={() => setNonce((n) => n + 1)} />
             <div className="flex justify-end">
               <ActionButton
                 size="sm"
                 variant="ghost"
-                className="rounded-full text-muted-foreground"
+                className="rounded-md text-muted-foreground"
                 disabled={readOnly}
                 disabledReason={WHY_VIEWER}
                 freeze={() => projectId}

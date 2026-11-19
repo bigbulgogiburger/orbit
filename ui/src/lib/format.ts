@@ -57,6 +57,14 @@ export function initials(name: string): string {
 export const usd = (n: number) => `$${n.toFixed(n >= 1 ? 2 : 4)}`;
 export const num = (n: number) => n.toLocaleString("ko-KR");
 
+/** 다음 UTC 자정을 이 PC 시간대로 알려 준다. 날짜 경계는 서버 기준을 유지한다. */
+export function utcWindowNote(now: string): string {
+  const date = new Date(now);
+  if (!Number.isFinite(date.getTime())) return "하루와 한 달은 UTC 기준이에요. 다음 시작 시각은 확인 못 했어요.";
+  const next = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate() + 1));
+  return `하루와 한 달은 UTC 기준이에요. 다음 하루는 이 PC 시각 ${localStamp(next.toISOString())}에 시작해요.`;
+}
+
 /** 기한·시각을 화면 한 꼴로(ORB-271) — 이 PC 시각, "11월 15일 (토) 오전 6:23". 못 읽으면 원문. */
 export function localStamp(iso: string): string {
   const t = new Date(iso);

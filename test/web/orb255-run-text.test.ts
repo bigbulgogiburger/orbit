@@ -72,7 +72,7 @@ function renderRuns(runs: unknown[]): { body: string; hints: string[] } {
       const n = node as Node;
       if (n.type === "CodeHint") { if (typeof n.props.code === "string") hints.push(n.props.code); return ""; }
       if (n.type === "IdChip" || n.type === "When" || n.type === "StateBadge") return ""; // id·시각·상태 표지는 본문이 아니다
-      return n.children.map(text).join(" ");
+      return [...n.children, ...(n.type === "ListRow" ? [n.props.title, n.props.meta, n.props.badges, n.props.time, n.props.action] : [])].map(text).join(" ");
     }
     return String(node);
   };

@@ -2,12 +2,11 @@
 import { useEffect, useRef } from "react";
 import { ArrowUpRight, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Actor, EmptyState, ErrorState, IdChip, PageHeader, PageSkeleton, Section, Tone, When } from "@/components/common";
+import { Actor, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, PageHeader, PageSkeleton, Section, Tone, When, Why } from "@/components/common";
 import { PersonAvatar } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { auditActionText, auditSubjectName } from "@/lib/audit-text";
-import { PERSON_ROLE } from "@/lib/labels";
 import { openCreate, sessionStore, useStore } from "@/lib/store";
 import type { AuditEntry, Person } from "@/lib/types";
 
@@ -69,63 +68,52 @@ export function SettingsPage() {
     <div className="space-y-6">
       <PageHeader
         title="사람·기록"
-        description="결정은 사람이 해요. 전체 owner 는 어디서나, 그 밖에는 프로젝트 구성원(owner·approver)만 답할 수 있어요."
+        description="함께 쓰는 사람을 관리하고 누가 무엇을 했는지 봐요."
         actions={
           owner ? (
-            <Button size="sm" className="rounded-full" onClick={() => openCreate("person")}>
+            <Button size="sm" onClick={() => openCreate("person")}>
               <UserPlus /> 사람 추가
             </Button>
           ) : undefined
         }
       />
-      <div className="grid items-start gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
+      <Why why="전체 관리자는 어디서나 결정해요. 그 밖에는 프로젝트에서 관리하거나 결정할 권한이 있어야 답할 수 있어요." />
+      <div className="space-y-7">
         <Section title="사람" bodyClassName="px-2 pb-3">
-          <ul className="space-y-1">
+          <ListGroup aria-label="사람">
             {people.data.people.map((p) => (
-              <li key={p.id} className="flex items-center gap-3 rounded-xl px-3 py-2">
-                <PersonAvatar name={p.name} size={36} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <b className="truncate text-sm" title={p.name}>{p.name}</b>
-                    {p.id === session.person.id && <Tone tone="brand">나</Tone>}
-                  </div>
-                  <p className="truncate text-xs text-muted-foreground" title={PERSON_ROLE[p.role] ?? p.role}>{PERSON_ROLE[p.role] ?? p.role}</p>
-                </div>
-                <When iso={p.createdAt} className="text-xs" />
-              </li>
+              <ListRow key={p.id} icon={<PersonAvatar name={p.name} size={20} />} title={p.name}
+                meta={p.role === "owner" ? "전체 관리자" : p.role === "approver" ? "결정할 수 있음" : p.role === "viewer" ? "보기만" : "역할 확인 못 함"}
+                badges={<>{p.id === session.person.id && <Tone tone="muted">나</Tone>}<CodeHint code={p.role} /></>}
+                time={<When iso={p.createdAt} className="text-xs" />} />
             ))}
-          </ul>
+          </ListGroup>
           {owner && <p className="mt-3 px-3 text-xs text-pretty text-muted-foreground">추가한 사람은 이 PC 터미널에서 'npx orbit open --as 이름' 으로 로그인 링크를 받아요.</p>}
         </Section>
         <Section title="감사 기록" description="최근 80건" bodyClassName="px-2 pb-2">
           {audit.data.entries.length === 0 ? (
-            <EmptyState compact title="없어요" />
+            <EmptyState compact title="아직 감사 기록이 없어요" hint="사람과 에이전트가 한 일이 여기에 남아요." />
           ) : (
-            <ul className="divide-y divide-border/50">
+            <ListGroup aria-label="감사 기록">
               {audit.data.entries.map((e) => (
-                <li key={e.id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-3 py-2.5 sm:grid-cols-[10rem_minmax(0,1fr)_auto]">
+                <ListRow key={e.id} title={<span className="inline-flex min-w-0 flex-wrap items-center gap-2">
                   <Actor actor={e.actor} size={20} className="text-sm font-medium" />
-                  <div className="col-span-2 row-start-2 flex min-w-0 flex-wrap items-center gap-2 sm:col-span-1 sm:row-start-1 sm:col-start-2">
                     <span className="text-sm">{auditActionText(e.action)}</span>
                     {name(e) && <span className="min-w-0 truncate text-sm font-medium" title={name(e)!}>{name(e)}</span>}
-                    <IdChip id={e.subject} max="11rem" />
-                    <code className="font-mono text-[11px] text-muted-foreground" title="동작 코드 - 문의할 때 알려 주세요">{e.action}</code>
-                    {subjectHref(e.subject) && (
+                    </span>} meta={name(e) ? undefined : <IdChip id={e.subject} max="8rem" />} badges={<CodeHint code={e.action} />}
+                    time={<When iso={e.at} className="text-xs" />} action={subjectHref(e.subject) ? (
                       <a
                         onClick={rememberScroll}
                         href={subjectHref(e.subject)!}
-                        className="inline-flex size-6 items-center justify-center rounded-full text-primary hover:bg-secondary"
-                        aria-label={`${e.subject} 열기`}
+                        className="inline-flex size-7 items-center justify-center rounded-md text-primary hover:bg-secondary"
+                        aria-label={`${name(e) ?? auditActionText(e.action)} 열기`}
                         title="열기"
                       >
                         <ArrowUpRight className="size-3.5" aria-hidden="true" />
                       </a>
-                    )}
-                  </div>
-                  <When iso={e.at} className="text-xs sm:col-start-3" />
-                </li>
+                    ) : undefined} />
               ))}
-            </ul>
+            </ListGroup>
           )}
         </Section>
       </div>
