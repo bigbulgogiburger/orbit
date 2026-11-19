@@ -26,7 +26,7 @@ test("전체 도움말은 기준선의 모든 글과 명령·옵션을 그대로
     const r = await help(args);
     assert.equal(r.code, 0); assert.equal(r.err, ""); assert.equal(r.out, baseline);
   }
-  const groups = [...new Set([...baseline.matchAll(/^  orbit ([a-z-]+)/gm)].map((m) => m[1]!))];
+  const groups = [...new Set([...baseline.matchAll(/^  orbit ([a-z][a-z-]*)/gm)].map((m) => m[1]!))];
   for (const group of groups) {
     const r = await help(["help", group]);
     assert.equal(r.code, 0, group); assert.equal(r.out, (await help([group, "--help"])).out);
@@ -34,4 +34,14 @@ test("전체 도움말은 기준선의 모든 글과 명령·옵션을 그대로
     assert.ok(commands.length > 0, group);
     assert.ok(commands.every((l) => l.startsWith(`  orbit ${group} `) || l === `  orbit ${group}`), group);
   }
+});
+
+test("README 첫 화면 안내는 설치부터 첫 세팅과 doctor까지 5~7줄로 이어져요", () => {
+  const readme = readFileSync(new URL("../../README.md", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  const start = readme.indexOf("## 3분 만에 첫 화면");
+  assert.ok(start > 0 && start < readme.indexOf("## 띄우기"));
+  const lines = readme.slice(start).split("\n").slice(1).join("\n").split(/\n## /)[0]!.trim().split("\n");
+  assert.ok(lines.length >= 5 && lines.length <= 7);
+  assert.match(lines.join("\n"), /npm install[\s\S]*orbit up[\s\S]*링크[\s\S]*첫 세팅[\s\S]*orbit doctor/);
+  assert.doesNotMatch(lines.join("\n"), /—/);
 });
