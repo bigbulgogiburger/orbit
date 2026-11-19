@@ -224,7 +224,7 @@ function SetupGuide() {
   return (
     <Section title="처음 사용하는 순서" description="정책을 추가하고 고객사와 프로젝트를 연결하면 요청에 SLA 기한이 붙어요.">
       <ol className="grid gap-2 sm:grid-cols-4">
-        {steps.map((s, i) => <li key={s.label}><a href={`#/sism?tab=${s.tab}`} aria-current={i === current ? "step" : undefined} className={cn("block rounded-xl border px-3 py-2 text-sm", i === current && "border-primary bg-primary/5 font-semibold text-primary")}><span aria-hidden="true">{s.done ? "✓" : i + 1}. </span>{s.label}{i === current && <span className="block text-xs">여기부터 시작해 주세요</span>}</a></li>)}
+        {steps.map((s, i) => <li key={s.label}><a href={`#/sism?tab=${s.tab}`} aria-current={i === current ? "step" : undefined} className={cn("block rounded-lg border px-3 py-2 text-sm", i === current && "border-primary bg-primary/5 font-semibold text-primary")}><span aria-hidden="true">{s.done ? "✓" : i + 1}. </span>{s.label}{i === current && <span className="block text-xs">여기부터 시작해 주세요</span>}</a></li>)}
       </ol>
     </Section>
   );
@@ -545,7 +545,7 @@ function SlaTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
                 </div>
                 <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                   {PRIOS.map((k) => (
-                    <div key={k} className="rounded-xl bg-muted/50 px-2.5 py-2 text-xs">
+                    <div key={k} className="rounded-lg bg-muted/50 px-2.5 py-2 text-xs">
                       <PriorityChip p={k} />
                       <div className="mt-1 tnum">응답 {fmtMin(p.targets[k]?.respondMin)}</div>
                       <div className="tnum text-muted-foreground">해결 {fmtMin(p.targets[k]?.resolveMin)}</div>
@@ -668,7 +668,7 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
               ) : (
                 <ListGroup>
                   {q.data.entries.map((e) => (
-                    <div key={e.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl px-3 py-2.5">
+                    <div key={e.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-lg px-3 py-2.5">
                       <span className="tnum w-24 shrink-0 font-mono text-xs text-muted-foreground">{e.date}</span>
                       <b className="tnum shrink-0 text-sm">{fmtMin(e.minutes)}</b>
                       <span className="min-w-0 truncate text-sm" title={e.personName}>{e.personName}</span>
@@ -881,7 +881,7 @@ function ReportView({ r }: { r: Report }) {
         <Section title="요청 건수">
           <div className="grid grid-cols-3 gap-2">
             {SM_KIND.map(([k, label]) => (
-              <div key={k} className="rounded-xl bg-muted/50 px-3 py-2">
+              <div key={k} className="rounded-lg bg-muted/50 px-3 py-2">
                 <div className="text-xs text-muted-foreground">{label}</div>
                 <div className="tnum text-base font-semibold">{r.requests.byKind[k] ?? 0}</div>
               </div>
@@ -898,11 +898,11 @@ function ReportView({ r }: { r: Report }) {
         </Section>
         <Section title="평균 시간">
           <div className="grid grid-cols-2 gap-2">
-            <div className="rounded-xl bg-muted/50 px-3 py-2">
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
               <div className="text-xs text-muted-foreground">평균 응답 ({r.avg.respondedCount}건)</div>
               <div className="tnum text-base font-semibold">{fmtMin(r.avg.respondMinutes)}</div>
             </div>
-            <div className="rounded-xl bg-muted/50 px-3 py-2">
+            <div className="rounded-lg bg-muted/50 px-3 py-2">
               <div className="text-xs text-muted-foreground">평균 해결 ({r.avg.resolvedCount}건)</div>
               <div className="tnum text-base font-semibold">{fmtMin(r.avg.resolveMinutes)}</div>
             </div>

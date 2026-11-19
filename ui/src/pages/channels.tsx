@@ -130,7 +130,7 @@ function AddChannel({ onDone }: { onDone: () => void }) {
               aria-checked={on}
               onClick={() => setKind(k)}
               className={cn(
-                "flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm transition-colors",
+                "flex min-w-0 items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors",
                 on ? "border-primary/60 bg-primary/5 ring-1 ring-primary/30" : "border-border hover:bg-muted/60",
               )}
             >
