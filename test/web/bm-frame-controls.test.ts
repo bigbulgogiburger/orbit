@@ -32,7 +32,7 @@ test("ORB-362 controls: every existing button variant and size remains usable", 
     assert.match(out, /focus-visible:ring-offset-2/);
     assert.doesNotMatch(out, /translate-y|ring-ring\/50/);
   }
-  for (const [size, height] of [["default", "h-8"], ["xs", "h-7"], ["sm", "h-7"], ["lg", "h-9"], ["icon", "size-8"], ["icon-xs", "size-7"], ["icon-sm", "size-7"], ["icon-lg", "size-9"]]) assert.ok(html(Button, { size, "aria-label": "열기" }).includes(height!), size);
+  for (const [size, height] of [["default", "h-8"], ["xs", "h-7"], ["sm", "h-7"], ["lg", "h-9"], ["icon", "size-8"], ["icon-xs", "size-7"], ["icon-sm", "size-7"], ["icon-lg", "size-9"]] as const) assert.ok(html(Button, { size, "aria-label": "열기" }).includes(height), size);
   assert.match(html(Button, { variant: "destructive" }), /bg-bad-soft text-bad/);
 });
 
@@ -49,6 +49,7 @@ test("ORB-362 controls: inputs retain native attributes and a visible two pixel 
     assert.doesNotMatch(out, /rounded-full|rounded-4xl|ring-ring\/50/);
   }
   assert.match(read("checkbox"), /size-8[^"\n]*rounded-md border border-input bg-card/);
+  for (const f of ["input", "native-select", "textarea", "checkbox"]) assert.doesNotMatch(read(f), /aria-invalid:ring-|dark:aria-invalid:border-destructive\/50|field-label:ring-0/, f);
 });
 
 test("ORB-362 controls: both tab variants use the selected underline", () => {
@@ -77,4 +78,10 @@ test("ORB-362 controls: no old shapes or tiny text in primitive files", () => {
   for (const name of readdirSync(new URL("../../ui/src/components/ui/", import.meta.url)).filter(n => n.endsWith(".tsx"))) {
     assert.doesNotMatch(read(name.slice(0, -4)), /rounded-(?:2xl|3xl|4xl)|text-\[(?:9|10|10\.5|11|11\.5)px\]|font-(?:bold|extrabold|black)|backdrop-blur/, name);
   }
+});
+
+test("ORB-362 controls: command input and menu items keep visible keyboard focus", () => {
+  assert.match(read("command"), /w-full rounded-md text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/);
+  assert.doesNotMatch(read("dropdown-menu"), /outline-hidden select-none/);
+  assert.match(read("dropdown-menu"), /focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset select-none/);
 });

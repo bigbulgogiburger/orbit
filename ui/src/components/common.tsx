@@ -112,7 +112,7 @@ export function StateBadge({ k, table = STATE, text, className }: { k: string; t
 export function CodeHint({ code, className }: { code: string | null | undefined; className?: string }) {
   if (!code) return null;
   return (
-    <span title="원인 코드 - 문의할 때 알려 주세요" className={cn("shrink-0 font-mono text-xs text-subtle-foreground", className)}>
+    <span title="원인 코드 - 문의할 때 알려 주세요" className={cn("max-w-full shrink-0 break-all font-mono text-xs text-subtle-foreground", className)}>
       {code}
     </span>
   );
@@ -761,7 +761,7 @@ export function Notice({ tone = "info", children, icon, action }: { tone?: ToneN
   return (
     <div role="status" className={cn("flex min-w-0 flex-wrap items-start gap-2.5 rounded-lg px-3 py-3 text-[13px] leading-[18px]", TONE_CLASS[tone])}>
       {icon && <span className="mt-0.5 shrink-0">{icon}</span>}
-      <div className="min-w-0 flex-1 text-pretty">{children}</div>
+      <div className="min-w-0 flex-[1_1_12rem] text-pretty">{children}</div>
       {action && <div className="shrink-0 self-center">{action}</div>}
     </div>
   );
