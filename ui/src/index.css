@@ -110,6 +110,7 @@
   --mint: #34c9a3;
 
   --shadow-pop: 0 4px 12px rgb(23 23 28 / 0.08), 0 16px 32px -8px rgb(23 23 28 / 0.12);
+  --primary-hover: color-mix(in oklab, var(--primary), black 12%);
   --overlay: rgb(23 23 28 / 0.4);
 }
 
