@@ -120,7 +120,7 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   // 묶음 B2: 권한 이유(why)가 없으면 ORB-253 의 판정 보류 이유 줄(merge-off)을 보인다 — 어느 쪽이든 눈에 보이는 줄
   assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!canMerge\(g\) && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "merge 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
   const brains = ui("pages/brains.tsx");
-  assert.match(brains, /disabled=\{probeWhy !== null\}/, "연결 확인");
+  assert.match(brains, /disabled=\{unsupported \|\| probeWhy !== null\}/, "연결 확인");
   assert.match(brains, /disabled=\{!owner\}\n\s+title=\{owner \? undefined : READONLY_PROBE_OWNER\}/, "읽기 전용 확인");
   const appr = ui("pages/approvals.tsx");
   assert.match(appr, /답할 수 있는 사람: \{answererText\(a\.answerBy, a\.projectId\)\}/);

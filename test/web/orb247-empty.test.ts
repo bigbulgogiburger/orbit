@@ -70,7 +70,9 @@ test("ORB-247 이슈 만들기·배포 카드 받기: 고를 것이 없으면 �
 });
 
 test("ORB-247 빈 상태 안의 단추: 알림 채널·실행 환경·하트비트·SI/SM 요청·프로젝트 상세·메모리·홈·조직도", () => {
-  assert.match(ui("pages/channels.tsx"), /action=\{owner && !adding \? <Button[^>]*onClick=\{\(\) => setAdding\(true\)\}><Plus \/> 알림 채널 추가<\/Button>/);
+  assert.match(ui("pages/channels.tsx"), /actions=[\s\S]*<Button[^]*?setAdding\(\(v\) => !v\)/);
+  assert.match(ui("pages/channels.tsx"), /title="아직 알림 채널이 없어요[^]*?hint=\{owner \?/);
+  assert.doesNotMatch(ui("pages/channels.tsx"), /action=\{owner && !adding/);
   assert.match(ui("pages/exec.tsx"), /title="프로젝트가 아직 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);
   const h = ui("pages/heartbeat.tsx");
   assert.match(h, /title="아직 지켜볼 프로젝트가 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);

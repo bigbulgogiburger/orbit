@@ -125,8 +125,8 @@ test("ORB-329 18·19 배포 기록: 10줄 뒤에 'N건 중 M건 - 더 보기'", 
 });
 
 test("ORB-329 20 연결 확인 안 한 모델: 홈 첫 세팅과 모델 화면이 같은 말", () => {
-  assert.equal(PROBE_NOT_YET, "연결 확인 필요");
-  assert.match(read("ui/src/pages/brains.tsx"), /\{!probe && !saved && <Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>\}/);
+  assert.equal(PROBE_NOT_YET, "연결 확인 전");
+  assert.match(read("ui/src/pages/brains.tsx"), /savedState \? <Tone tone=\{savedState\.tone\}>[^]*?: <Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>/);
   assert.match(read("ui/src/components/first-setup.tsx"), /<Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>/);
   assert.doesNotMatch(read("ui/src/pages/brains.tsx"), />아직 안 함</);
 });
@@ -138,7 +138,7 @@ test("ORB-329 21 환경변수 모델 거절: 변수 이름 칸 아래에, 예시
   assert.equal(envRejectText("이미 있는 이름이에요", "X", null), null, "변수 이름과 상관없는 거절까지 칸에 붙였다");
   const d = read("ui/src/components/brain-dialog.tsx");
   assert.match(d, /const onEnv = mode === "env" \? envRejectText\(text, envName, keyEnv\) : null;/);
-  assert.match(d, /aria-invalid=\{envProblem !== null \|\| undefined\}/);
+  assert.match(d, /fieldAria\(`\$\{uid\}-env`, \{ help: true, error: envProblem \}\)/);
 });
 
 test("ORB-329 22 옛 탭의 만들기 창: 뼈대만 끝없이 남지 않고 '새로 고침해야 보여요'", () => {

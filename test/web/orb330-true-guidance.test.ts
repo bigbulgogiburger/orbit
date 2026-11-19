@@ -13,9 +13,10 @@ test("ORB-330 ①② 실행 환경 머리: docker 는 자동 검사, 무인 위�
   const head = /<PageHeader\s+title="실행 환경"\s+description="([^"]+)"/.exec(page)?.[1] ?? "";
   assert.notEqual(head, "");
   assert.doesNotMatch(head, /docker 에 둔 프로젝트만/);
-  assert.match(head, /사람 없는 자동 검사가 열리고/);
-  assert.match(head, /무인 위임·진단은 모델의 실행 환경도 격리여야 열려요/);
-  assert.match(head, /무인 로컬 실행 허용 카드가 있으면 이 PC 에서도 열려요/);
+  assert.equal(head, "모델과 검사를 어디서 돌릴지 정해요.");
+  assert.match(page, /사람 없는 자동 검사\(하트비트\)가 열려요/);
+  assert.match(page, /무인 위임·진단은 모델의 실행 환경도 격리여야 열려요/);
+  assert.match(page, /무인 로컬 실행 카드가 없으면/);
   // 같은 화면 확인창·무인 허용 카드와 같은 말
   assert.match(page, /무인 위임·진단은 모델의 실행 환경도 격리여야 열려요/);
   assert.match(src("approvals/kinds.ts"), /무인 위임·진단은 모델의 실행 환경도 격리여야 열려요/);

@@ -1,6 +1,6 @@
 // 창구 — 알림을 메신저(Telegram·Slack)·webhook 으로도 보낸다. 웹(이 화면)은 늘 켜져 있고, 여기 창구는 켜고 끄는 부품이다(기본 꺼짐).
 // 메신저로는 알림과 "보류"만 — 승인·거절은 이 웹에서만. 비밀은 값이 아니라 환경변수 이름으로만 적고, 화면에는 있음·없음만 보인다.
-// 창구는 이 PC 전체 설정이라 바꾸는 일은 전체 owner 만 한다(다른 사람은 보기만).
+// 창구는 이 PC 전체 설정이라 바꾸는 일은 전체 관리자만 한다(다른 사람은 보기만).
 // 이 PC 밖 평문 http 주소는 '평문 http 허용'을 켠 창구만 보낸다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘(보내지 않음)"을 늘 보인다.
 import { useState } from "react";
 import { BellRing, ChevronDown, ChevronRight, FlaskConical, Hash, KeyRound, LockOpen, Plus, Power, Send, Trash2, UserPlus, Webhook, X } from "lucide-react";
@@ -8,7 +8,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, CodeHint, Notice, PageHeader, PageSkeleton, Section, ListGroup, ListRow, Field, fieldAria, StateBadge, Tone, When, jumpToForm } from "@/components/common";
 import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
 import { api, del, enc, post } from "@/lib/api";
@@ -54,13 +54,17 @@ const DELIVERY: Record<string, StateMeta> = {
   queued: { sym: "‖", text: "묶음 대기", tone: "muted" },
 };
 
-const KIND: Record<Kind, { label: string; hint: string; icon: typeof Send; grad: string }> = {
-  telegram: { label: "Telegram", hint: "알림 + '보류' 버튼", icon: Send, grad: "from-[#4fa6f2] to-[#7c5cff]" },
-  slack: { label: "Slack", hint: "알림만(답 받기 없음)", icon: Hash, grad: "from-[#ff9a6b] to-[#ff6fb5]" },
-  webhook: { label: "Webhook", hint: "JSON 으로 POST · 서명 선택", icon: Webhook, grad: "from-[#2fbf92] to-[#4fa6f2]" },
+const KIND: Record<Kind, { label: string; hint: string; icon: typeof Send }> = {
+  telegram: { label: "Telegram", hint: "알림 + '보류' 버튼", icon: Send },
+  slack: { label: "Slack", hint: "알림만(답 받기 없음)", icon: Hash },
+  webhook: { label: "Webhook", hint: "JSON 으로 POST · 서명 선택", icon: Webhook },
 };
 const KINDS: Kind[] = ["telegram", "slack", "webhook"];
 const TELEGRAM_API = "https://api.telegram.org";
+
+function channelHost(raw: string): string {
+  try { return new URL(raw).host; } catch { return "확인 못 함"; }
+}
 
 const patch = <T,>(path: string, body: unknown) => api<T>("PATCH", path, body);
 
@@ -74,7 +78,7 @@ const PLAIN_FIELD: FieldSpec = {
 };
 
 function fieldsFor(kind: Kind): FieldSpec[] {
-  const name: FieldSpec = { name: "name", label: "이름", required: true, placeholder: kind === "telegram" ? "내 텔레그램" : kind === "slack" ? "팀 채널" : "사내 수신기" };
+  const name: FieldSpec = { name: "name", label: "이름", required: true, hint: "꺼진 채로 만들어요. 시험 발송으로 확인한 뒤 켜세요.", placeholder: kind === "telegram" ? "내 텔레그램" : kind === "slack" ? "팀 채널" : "사내 수신기" };
   const cap: FieldSpec = { name: "dailyCap", label: "하루 비긴급 상한", type: "number", value: "20", hint: "하루(UTC) 정보·주의 알림 상한이에요. 넘치면 하루 한 번 묶어 보내요. 긴급은 상한 밖." };
   if (kind === "webhook")
     return [
@@ -112,7 +116,7 @@ function AddChannel({ onDone }: { onDone: () => void }) {
     onDone();
   };
   return (
-    <Section title="새 알림 채널" description="만들면 꺼진 채로 생겨요. 시험 발송으로 확인한 뒤 켜세요.">
+    <Section variant="boxed" title="새 알림 채널" id="add-channel">
       <div role="radiogroup" aria-label="알림 채널 종류" className="mb-4 grid gap-2 sm:grid-cols-3">
         {KINDS.map((k) => {
           const K = KIND[k];
@@ -126,11 +130,11 @@ function AddChannel({ onDone }: { onDone: () => void }) {
               aria-checked={on}
               onClick={() => setKind(k)}
               className={cn(
-                "flex min-w-0 items-center gap-2.5 rounded-xl border px-3 py-2.5 text-left text-sm transition-colors",
+                "flex min-w-0 items-center gap-2.5 rounded-lg border px-3 py-2.5 text-left text-sm transition-colors",
                 on ? "border-primary/60 bg-primary/5 ring-1 ring-primary/30" : "border-border hover:bg-muted/60",
               )}
             >
-              <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-xl bg-linear-135 text-white", K.grad)}>
+              <span className="flex size-8 shrink-0 items-center justify-center text-muted-foreground">
                 <I className="size-4" aria-hidden="true" />
               </span>
               <span className="min-w-0">
@@ -154,7 +158,7 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
   const target = pid || people[0]?.id || "";
   const addWhy = firstWhy([uid === "", "메신저 사용자 id 를 넣어 주세요"], [!/^\d{1,20}$/.test(uid), "사용자 id 는 숫자만이에요(최대 20자리) - 메신저의 숫자 id 를 넣어 주세요"], [target === "", "연결할 Orbit 사용자를 골라 주세요"]);
   return (
-    <div className="space-y-2 rounded-2xl bg-muted/50 p-3">
+    <div className="space-y-2 rounded-lg bg-muted/50 p-3">
       <div className="flex items-center gap-1.5 text-xs font-semibold">
         <UserPlus className="size-3.5" aria-hidden="true" /> 보류 버튼을 누를 수 있는 사람
       </div>
@@ -164,7 +168,7 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
         <ul className="space-y-1">
           {ch.allowList.map((e) => (
             <li key={e.telegramUserId} className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-              <code className="rounded-md bg-background px-1.5 py-0.5 font-mono text-[12px]">{e.telegramUserId}</code>
+              <code className="rounded-md bg-background px-1.5 py-0.5 font-mono text-xs">{e.telegramUserId}</code>
               <span aria-hidden="true" className="text-muted-foreground">
                 →
               </span>
@@ -173,7 +177,7 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
                 <ActionButton
                   size="icon-sm"
                   variant="ghost"
-                  className="ml-auto rounded-full"
+                  className="ml-auto rounded-md"
                   title="빼기"
                   onAct={() => save(plain.filter((x) => x.telegramUserId !== e.telegramUserId))}
                   ok="허용 목록에서 뺐어요"
@@ -188,18 +192,18 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
       )}
       {owner && (
         <div className="flex flex-wrap items-center gap-2">
-          <Input value={uid} onChange={(e) => setUid(e.target.value.trim())} inputMode="numeric" placeholder="사용자 id(숫자)" aria-label="메신저 사용자 id(숫자)" className="h-8 w-44 font-mono text-[13px]" />
-          <NativeSelect value={target} onChange={(e) => setPid(e.target.value)} aria-label="Orbit 사람" className="h-8 min-w-0">
+          <Field label="메신저 사용자 번호" htmlFor={`allow-user-${ch.id}`}><Input {...fieldAria(`allow-user-${ch.id}`)} value={uid} onChange={(e) => setUid(e.target.value.trim())} inputMode="numeric" placeholder="사용자 id(숫자)" aria-label="메신저 사용자 id(숫자)" className="h-8 w-full max-w-44 font-mono text-[13px]" /></Field>
+          <Field label="Orbit 사람" htmlFor={`allow-person-${ch.id}`}><NativeSelect {...fieldAria(`allow-person-${ch.id}`)} value={target} onChange={(e) => setPid(e.target.value)} aria-label="Orbit 사람" className="h-8 min-w-0">
             {people.map((p) => (
               <NativeSelectOption key={p.id} value={p.id}>
                 {p.name}
               </NativeSelectOption>
             ))}
-          </NativeSelect>
+          </NativeSelect></Field>
           <ActionButton
             size="sm"
-            variant="secondary"
-            className="rounded-full"
+            variant="outline"
+            className="rounded-md"
             disabled={addWhy !== null}
             disabledReason={addWhy}
             onAct={() => save([...plain.filter((x) => x.telegramUserId !== uid), { telegramUserId: uid, personId: target }])}
@@ -226,7 +230,7 @@ function DeliveryLog({ ch }: { ch: ChannelView }) {
   const test = ch.testAt && ch.testStatus ? { at: ch.testAt, status: ch.testStatus, detail: ch.testDetail } : null;
   if (deliveries.length === 0 && queued.length === 0 && test === null) return <EmptyState compact title="아직 보낸 알림이 없어요" />;
   return (
-    <ul className="divide-y divide-border/50 rounded-2xl bg-muted/40">
+    <ul className="divide-y divide-border/50 rounded-lg bg-muted/40">
       {test && (
         <li className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1 px-3 py-2 text-sm">
           <StateBadge k={test.status} table={DELIVERY} />
@@ -271,9 +275,10 @@ function CapEditor({ ch, onChange }: { ch: ChannelView; onChange: () => void }) 
   const ok = capWhy === null;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <label htmlFor={`cap-${ch.id}`} className="text-xs text-muted-foreground">하루 비긴급 상한</label>
-      <Input id={`cap-${ch.id}`} value={cap} onChange={(e) => setCap(e.target.value)} inputMode="numeric" className="h-7 w-16 text-center text-[13px] tnum" />
-      <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={!ok} disabledReason={capWhy} onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { dailyCap: n } })} ok="상한을 바꿨어요" after={onChange}>
+      <Field label="하루 비긴급 상한" htmlFor={`cap-${ch.id}`} error={badWhy}>
+      <Input {...fieldAria(`cap-${ch.id}`, { error: badWhy })} value={cap} onChange={(e) => setCap(e.target.value)} inputMode="numeric" className="h-7 w-16 text-center text-[13px] tnum" />
+      </Field>
+      <ActionButton size="sm" variant="ghost" className="rounded-md" disabled={!ok} disabledReason={capWhy} onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { dailyCap: n } })} ok="상한을 바꿨어요" after={onChange}>
         저장
       </ActionButton>
     </div>
@@ -292,14 +297,14 @@ function PlainHttpRow({ ch, owner, onChange }: { ch: ChannelView; owner: boolean
       </Tone>
       {owner &&
         (on ? (
-          <ActionButton size="xs" variant="ghost" className="rounded-full" onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { allowPlainHttp: false } })} ok="평문 http 허용을 껐어요" after={onChange}>
+          <ActionButton size="sm" variant="ghost" className="rounded-md" onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { allowPlainHttp: false } })} ok="평문 http 허용을 껐어요" after={onChange}>
             허용 끄기
           </ActionButton>
         ) : (
           <ActionButton
-            size="xs"
+            size="sm"
             variant="ghost"
-            className="rounded-full"
+            className="rounded-md"
             onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { allowPlainHttp: true } })}
             confirmTitle="평문 http 를 허용할까요?"
             confirm={`허용하면 '${ch.name}' 의 알림 내용과 토큰이 암호화 없이 나가요. 폐쇄망처럼 https 를 쓸 수 없을 때만 켜세요. 켠 사실은 감사 기록에 남아요.`}
@@ -317,29 +322,22 @@ function PlainHttpRow({ ch, owner, onChange }: { ch: ChannelView; owner: boolean
 
 function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: boolean; people: Person[]; onChange: () => void }) {
   const [open, setOpen] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const K = KIND[ch.kind];
   const I = K.icon;
   const t = ch.today;
   const full = t.nonUrgentSent >= t.cap;
   return (
-    <article className="surface flex min-w-0 flex-col gap-4 p-5">
-      <div className="flex min-w-0 items-start gap-3">
-        <span className={cn("flex size-11 shrink-0 items-center justify-center rounded-2xl bg-linear-135 text-white shadow-sm", K.grad)}>
-          <I className="size-5" aria-hidden="true" />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="truncate text-[15px] font-semibold" title={ch.name}>{ch.name}</h2>
-          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-            <span>{K.label}</span>
-            <IdChip id={ch.id} max="7rem" />
-          </div>
-        </div>
-        <Tone tone={ch.enabled ? "ok" : "muted"}>
-          <span aria-hidden="true">{ch.enabled ? "●" : "○"}</span>
-          {ch.enabled ? "켜짐" : "꺼짐"}
-        </Tone>
-      </div>
-
+    <div className="min-w-0">
+      <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<I className="size-4" />} title={<>{ch.name}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={ch.name} meta={`${K.label} · 오늘 ${t.nonUrgentSent}/${t.cap}`}
+        onClick={() => setExpanded((v) => !v)}
+        badges={<>{ch.plainHttp === "blocked" && <Tone tone="bad">■ 평문 전송 막힘</Tone>}{ch.plainHttp === "allowed" && <Tone tone="warn">▲ 평문 전송 허용</Tone>}</>}
+        action={<ActionButton size="sm" variant="outline" title={`${ch.name} 알림 ${ch.enabled ? "끄기" : "켜기"}`} disabled={!owner} disabledReason={owner ? null : "전체 관리자만 알림 채널을 바꿀 수 있어요"}
+          onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { enabled: !ch.enabled })}
+          confirmTitle={ch.enabled ? undefined : "알림 채널을 켤까요?"}
+          confirm={ch.enabled ? undefined : `알림의 제목·본문이 ${K.label} 로 나가요. 승인·거절은 이 웹에서만 해요.`}
+          confirmLabel="켜기" ok={ch.enabled ? "알림 채널을 껐어요" : "알림 채널을 켰어요"} after={onChange}><Power />{ch.enabled ? "켜짐" : "꺼짐"}</ActionButton>} />
+      <div hidden={!expanded} className="space-y-3 border-t border-border p-3">
       <div className="flex flex-wrap gap-1.5 text-xs">
         {ch.secretEnv === null ? (
           <Tone tone="muted">
@@ -360,18 +358,9 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
         {t.urgentSent > 0 && <Tone tone="bad">긴급 {t.urgentSent}</Tone>}
       </div>
 
-      {(ch.config.url || ch.config.chatId) && (
-        <p className="min-w-0 truncate text-xs text-muted-foreground" title={ch.config.url ?? ch.config.chatId}>
-          {ch.config.url ? <span className="font-mono">{ch.config.url}</span> : <>대화방 <span className="font-mono">{ch.config.chatId}</span></>}
-        </p>
-      )}
-      {/* 봇 토큰이 가는 곳 — 기본(Telegram)이 아니면 보인다(전송 대상을 미리 보이기). */}
-      {ch.kind === "telegram" && ch.config.apiBase && ch.config.apiBase !== TELEGRAM_API && (
-        <p className="min-w-0 truncate text-xs text-warn" title={ch.config.apiBase}>
-          보내는 곳(토큰 포함) <span className="font-mono">{ch.config.apiBase}</span>
-        </p>
-      )}
-
+      {ch.config.url && <p className="text-xs text-muted-foreground">받을 서버 <CodeHint code={channelHost(ch.config.url)} /></p>}
+      {ch.config.chatId && <p className="text-xs text-muted-foreground">대화방 <IdChip id={ch.config.chatId} /></p>}
+      {ch.kind === "telegram" && ch.config.apiBase && ch.config.apiBase !== TELEGRAM_API && <p className="text-xs text-warn">기본 Telegram 서버 대신 별도 서버로 토큰을 보내요. <CodeHint code={channelHost(ch.config.apiBase)} /></p>}
       <PlainHttpRow ch={ch} owner={owner} onChange={onChange} />
 
       <div className="space-y-1.5 text-sm">
@@ -407,28 +396,10 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
       <div className="mt-auto flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
         {owner && (
           <>
-            {ch.enabled ? (
-              <ActionButton size="sm" variant="secondary" className="rounded-full" onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { enabled: false })} ok="알림 채널을 껐어요" after={onChange}>
-                <Power /> 끄기
-              </ActionButton>
-            ) : (
-              <ActionButton
-                size="sm"
-                className="rounded-full"
-                onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { enabled: true })}
-                confirmTitle="알림 채널을 켤까요?"
-                confirm={`켜면 알림의 제목·본문이 ${K.label} 로 나가요(비밀 모양 값은 가려서). 메신저로는 알림과 '보류'만 - 승인·거절은 이 웹에서만 해요.`}
-                confirmLabel="켜기"
-                ok="알림 채널을 켰어요"
-                after={onChange}
-              >
-                <Power /> 켜기
-              </ActionButton>
-            )}
             <ActionButton
               size="sm"
-              variant="secondary"
-              className="rounded-full"
+              variant="outline"
+              className="rounded-md"
               onAct={() => post<SendResult>(`/api/channels/${enc(ch.id)}/test`, {})}
               after={(r) => {
                 const tone = DELIVERY[r.status]?.tone;
@@ -441,14 +412,14 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
             <CapEditor key={ch.config.dailyCap} ch={ch} onChange={onChange} />
           </>
         )}
-        <Button size="sm" variant="ghost" className="rounded-full" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        <Button size="sm" variant="ghost" className="rounded-md" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
           {open ? <ChevronDown /> : <ChevronRight />} 배송 기록
         </Button>
         {owner && (
           <ActionButton
             size="sm"
             variant="ghost"
-            className="ml-auto rounded-full text-bad hover:text-bad"
+            className="ml-auto rounded-md text-bad hover:text-bad"
             onAct={() => del(`/api/channels/${enc(ch.id)}`)}
             confirmTitle="알림 채널을 지울까요?"
             confirm={`알림 채널 '${ch.name}' 와 그 묶음 대기열·버튼 토큰을 지워요. 보낸 배송 기록은 알림에 남아요.`}
@@ -462,7 +433,8 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
         )}
       </div>
       {open && <DeliveryLog ch={ch} />}
-    </article>
+      </div>
+    </div>
   );
 }
 
@@ -491,24 +463,22 @@ export function ChannelsPage() {
   const chans = q.data.channels;
   const ps = people.data.people;
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="알림 채널"
-        description="알림을 메신저·webhook 으로도 보내요. 이 웹은 늘 켜져 있고, 여기 알림 채널은 켜고 끄는 부품이에요(기본 꺼짐)."
+        description="알림을 메신저나 webhook 으로도 받아요."
         actions={
           owner ? (
-            <Button className="rounded-full" variant={adding ? "secondary" : "default"} onClick={() => setAdding((v) => !v)}>
+            <Button className="rounded-md" variant={adding ? "outline" : "default"} onClick={() => { setAdding((v) => !v); requestAnimationFrame(() => jumpToForm("add-channel")); }}>
               {adding ? <X /> : <Plus />} {adding ? "닫기" : "알림 채널 추가"}
             </Button>
           ) : undefined
         }
       />
-      <Notice tone="info" icon={<span aria-hidden="true">◇</span>}>
-        메신저로는 <b>알림과 '보류'만</b> 해요 - 승인·거절은 본 화면이 있는 이 웹에서만. 비밀(토큰·주소)은 값이 아니라 <b>환경변수 이름</b>으로 적고, 데몬을 띄운 셸 환경에서 읽어요.
-      </Notice>
+      <details className="text-[13px] text-muted-foreground"><summary className="min-h-6 cursor-pointer">알림 채널 사용 안내</summary><p>메신저로는 알림과 보류만 해요. 승인·거절은 이 웹에서 해요. 비밀 값 대신 환경변수 이름만 적어요.</p></details>
       {!owner && (
         <Notice tone="muted" icon={<span aria-hidden="true">·</span>}>
-          알림 채널은 이 PC 전체 설정이라 owner 만 바꿀 수 있어요. 여기서는 보기만 해요.
+          알림 채널은 이 PC 전체 설정이라 전체 관리자만 바꿀 수 있어요. 여기서는 보기만 해요.
         </Notice>
       )}
       {owner && adding && (
@@ -520,19 +490,18 @@ export function ChannelsPage() {
         />
       )}
       {chans.length === 0 ? (
-        <div className="surface">
+        <div>
           <EmptyState
             title="아직 알림 채널이 없어요 - 알림은 웹으로만 와요"
-            hint={owner ? "Telegram·Slack·webhook 을 추가하면 휴대폰에서도 알림을 받을 수 있어요." : "Telegram·Slack·webhook 알림 채널은 이 PC 의 전체 owner 가 추가해요."}
-            action={owner && !adding ? <Button className="rounded-full" onClick={() => setAdding(true)}><Plus /> 알림 채널 추가</Button> : undefined}
+            hint={owner ? "Telegram·Slack·webhook 을 추가하면 휴대폰에서도 알림을 받을 수 있어요." : "Telegram·Slack·webhook 알림 채널은 이 PC 의 전체 관리자가 추가해요."}
           />
         </div>
       ) : (
-        <div className="stagger grid gap-4 lg:grid-cols-2">
+        <ListGroup aria-label="알림 채널 목록">
           {chans.map((ch) => (
             <ChannelCard key={ch.id} ch={ch} owner={owner} people={ps} onChange={refresh} />
           ))}
-        </div>
+        </ListGroup>
       )}
     </div>
   );

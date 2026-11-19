@@ -118,10 +118,10 @@ test("ORB-316 9 새 예산 정책: 꺼진 「만들기」 이유는 FormActions 
 test("ORB-316 10 실행 환경 「바꾸기」: 지금 장소와 같아 꺼지면 이유가 눈에 보이는 한 줄(단추 아래 오른쪽) - title 에만 두지 않는다", () => {
   const e = ui("pages/exec.tsx");
   assert.match(e, /export const EXEC_SAME_WHY = "지금 장소와 같아요 - 다른 장소를 고르면 바꿀 수 있어요";/);
-  assert.match(e, /pick !== p\.execLocation \? "고른 장소를 찾지 못했어요 - 목록을 새로 읽어 주세요" : EXEC_SAME_WHY\}/);
+  assert.match(e, /projects\.length > 0 && <p[^>]*>\{locations\.length < 2 \? "고를 다른 실행 환경이 없어요 - 먼저 실행 환경을 만들어 주세요" : EXEC_SAME_WHY\}/);
   assert.doesNotMatch(e, /title=\{pick === p\.execLocation \?/, "이유가 마우스 올림(title)에만 있다");
   // ORB-318 S124 로 viewer 이유가 앞에 붙었다 — 같은 disabledReason 이 FormActions 안에 있는지 본다
-  formActionsAround(e, "disabledReason={manageWhy !== null ? (quiet ? null : manageWhy) : !locations.some(");
+  formActionsAround(e, "disabledReason={manageWhy !== null ? (quiet ? null : manageWhy) : target === undefined");
 });
 
 test("ORB-316 재확인 4 머지 게이트 열린 필수 지적: 꺼진 「고쳤음」·「수용」의 이유를 목록 아래 오른쪽 한 줄로(지적마다 되풀이 없이)", () => {
@@ -145,12 +145,11 @@ test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요'
 
 test("ORB-316 재확인 6 Telegram 알림 채널 카드: 한국어 이름표('보내는 곳(토큰 포함)'·'대화방')는 비례 글꼴, 주소·id 만 고정폭", () => {
   const c = ui("pages/channels.tsx");
-  const send = /<p className="([^"]*)" title=\{ch\.config\.apiBase\}>\n\s*보내는 곳\(토큰 포함\) <span className="font-mono">\{ch\.config\.apiBase\}<\/span>/.exec(c);
-  assert.ok(send, "주소만 고정폭 span 이 아니다");
-  assert.doesNotMatch(send[1]!, /font-mono/, "이름표까지 고정폭");
-  const room = /<p className="([^"]*)" title=\{ch\.config\.url \?\? ch\.config\.chatId\}>\n\s*\{ch\.config\.url \? <span className="font-mono">\{ch\.config\.url\}<\/span> : <>대화방 <span className="font-mono">\{ch\.config\.chatId\}<\/span><\/>\}/.exec(c);
-  assert.ok(room, "'대화방' 줄 모양이 다르다");
-  assert.doesNotMatch(room[1]!, /font-mono/);
+  assert.match(c, /<p className="text-xs text-warn">기본 Telegram 서버 대신 별도 서버로 토큰을 보내요\. <CodeHint code=\{channelHost\(ch\.config\.apiBase\)\}/);
+  assert.match(c, /<p className="text-xs text-muted-foreground">대화방 <IdChip id=\{ch\.config\.chatId\}/);
+  assert.match(c, /return new URL\(raw\)\.host/);
+  assert.doesNotMatch(c, /title=\{ch\.config\.(?:url|apiBase)\}|>\{ch\.config\.(?:url|apiBase)\}</);
+
 });
 
 test("ORB-316 재확인 8 만들기 대화 닫기 확인창: '다시 열 수 없어요' - 실행 단추는 위험 색(#251 확인창 모양)", () => {

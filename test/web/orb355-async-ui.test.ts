@@ -1,3 +1,4 @@
+import { settingsFrame } from "../helpers/settings-frame.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -41,11 +42,12 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
       const libs:Record<string,unknown>={"merge-gate":merge,decision,"deploy-guide":guide,empty,concurrent,plain,confirm,"form-why":formWhy,"deploy-text":deployText,format,"check-help":checkHelp};
       if(key.startsWith("@/lib/")&&libs[key.slice(6)])return libs[key.slice(6)];
       if(key==="cn")return {cn:()=>""};
+      if(key==="@/components/common")return new Proxy(settingsFrame,{get:(target,key)=>target[String(key)]??String(key)});
       return parts;
     },
   });
   const render=()=>{slot=0;return module.exports[name](props);};
-  const nodes=(node:unknown):Node[]=>Array.isArray(node)?node.flatMap(nodes):node!==null&&typeof node==="object"&&"type" in node?[node as Node,...nodes((node as Node).children)]:[];
+  const nodes=(node:unknown):Node[]=>Array.isArray(node)?node.flatMap(nodes):node!==null&&typeof node==="object"&&"type" in node?typeof (node as Node).type==="function"&&Object.values(settingsFrame).includes((node as Node).type)?nodes(((node as Node).type as unknown as Function)({...((node as Node).props),children:(node as Node).children})):[node as Node,...nodes((node as Node).children)]:[];
   const all=(type:string)=>nodes(render()).filter(n=>n.type===type||(typeof n.type==="function"&&(n.type as Function).name===type));
   return {render,all,props};
 }

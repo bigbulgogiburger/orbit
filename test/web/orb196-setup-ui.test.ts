@@ -211,7 +211,7 @@ test("ORB-196-ui-brain: 모델이 있으면 확인 전에는 '확인 필요' - �
   const v = setupView({ brains: { brains: [{ name: "claude", kind: "claude-code", label: "claude", model: null, permission: "workspace-write", timeoutSec: 900 }] } });
   const t = v.render();
   assert.match(text(t), /모델 연결확인 필요/);
-  assert.match(text(t), /연결 확인 필요/);
+  assert.match(text(t), /연결 확인 전/);
   const [check] = byText(t, "ActionButton", /연결 확인/);
   assert.ok(check);
   await check.props.onAct();
