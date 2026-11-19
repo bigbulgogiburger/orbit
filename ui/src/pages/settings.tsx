@@ -65,7 +65,7 @@ export function SettingsPage() {
   if (!people.data || !audit.data || !session) return <PageSkeleton />;
   const owner = session.person.role === "owner";
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="사람·기록"
         description="함께 쓰는 사람을 관리하고 누가 무엇을 했는지 봐요."
@@ -77,6 +77,7 @@ export function SettingsPage() {
           ) : undefined
         }
       />
+      {dir.attention?.summary.estop === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
       <Why why="전체 관리자는 어디서나 결정해요. 그 밖에는 프로젝트에서 관리하거나 결정할 권한이 있어야 답할 수 있어요." />
       <div className="space-y-7">
         <Section title="사람" bodyClassName="px-2 pb-3">

@@ -4,9 +4,9 @@ import { useState } from "react";
 import { Check, Plus, Target } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import { ActionButton, EmptyState, ErrorState, ListGroup, ListRow, PageHeader, PageSkeleton, StateBadge } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, Notice, ListGroup, ListRow, PageHeader, PageSkeleton, StateBadge } from "@/components/common";
 import { WorkIcon } from "@/components/status-icon";
+import { useDir } from "@/hooks/use-directory";
 import { useApi } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
 import { bumpChange, openCreate } from "@/lib/store";
@@ -64,12 +64,12 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
   const [open, setOpen] = useState(g.blocked > 0);
   return (
     <div className={cn(depth > 0 && "border-l border-border pl-3")}>
-      <ListRow onClick={() => setOpen((v) => !v)} title={g.title} icon={g.status === "done" ? <Check className="size-4" /> : <Target className="size-4" />}
-        badges={<StateBadge k={st.key} text={st.text} />} meta={<span className="tnum">이슈 {g.done}/{g.total} · 막힘 {g.blocked} · {pct}%</span>}
-        action={<Button variant="ghost" size="icon-sm" aria-label={`${g.title} 아래에 목표 추가`} onClick={() => openCreate("goal", { parentId: g.id })}><Plus /></Button>} />
+      <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary className="min-h-10 cursor-pointer list-none"><ListRow title={g.title} icon={g.status === "done" ? <Check className="size-4" /> : <Target className="size-4" />}
+        badges={<StateBadge k={st.key} text={st.text} />} meta={<span className="tnum inline-flex flex-wrap items-center gap-2"><progress value={pct} max={100} aria-label={`진척 ${pct}%`} className="h-1 w-20 accent-primary" />이슈 {g.done}/{g.total} · 막힘 {g.blocked} · {pct}%</span>}
+        action={<Button variant="ghost" size="icon-sm" aria-label={`${g.title} 아래에 목표 추가`} onClick={() => openCreate("goal", { parentId: g.id })}><Plus /></Button>} /></summary>
       {open && <div className="space-y-3 border-t border-border p-3">
             {g.body && <p className="text-sm break-words">{g.body}</p>}
-            <Progress value={pct} aria-label={`진척 ${pct}%`} className="h-1" />
             <p className="tnum text-xs text-muted-foreground">
               <a href={workListHref({ goalId: g.id })} className="hover:text-foreground hover:underline" title="이 목표(하위 목표 포함)의 이슈 목록">
                 이슈 {g.done}/{g.total}
@@ -91,6 +91,7 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
           )}
             <GoalWork g={g} />
       </div>}
+      </details>
       {g.children.length > 0 && (
         <div>
           {g.children.map((c) => (
@@ -103,6 +104,7 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
 }
 
 export function GoalsPage() {
+  const dir = useDir();
   const q = useApi<{ roots: Goal[] }>("/api/goals");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
@@ -112,7 +114,7 @@ export function GoalsPage() {
     bumpChange();
   };
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="목표"
         description="큰 목표를 정하고 이슈를 이어 진척을 봐요."
@@ -122,6 +124,7 @@ export function GoalsPage() {
           </Button>
         }
       />
+      {dir.attention?.summary.estop === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
       {roots.length === 0 ? (
         <div className="surface">
           <EmptyState

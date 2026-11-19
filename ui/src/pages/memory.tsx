@@ -27,10 +27,10 @@ type SearchResult = { results: Memory[]; truncated: boolean; mode: "fts" | "like
 type Handoff = { scope: "project" | "work"; targetId: string; projectId: string; latest: Memory | null; versions: number; maxBytes: number };
 
 const KIND: Record<MemoryKind, { label: string; sym: string; tone: ToneName }> = {
-  run: { label: "실행", sym: "●", tone: "muted" },
+  run: { label: "Run", sym: "●", tone: "muted" },
   failure: { label: "실패", sym: "✕", tone: "bad" },
   decision: { label: "결정", sym: "✓", tone: "ok" },
-  handoff: { label: "인계", sym: "→", tone: "warn" },
+  handoff: { label: "handoff", sym: "→", tone: "warn" },
   note: { label: "메모", sym: "✎", tone: "muted" },
   fact: { label: "사실", sym: "◆", tone: "brand" },
 };
@@ -100,12 +100,11 @@ function SearchPanel({ projectId }: { projectId: string }) {
   return (
     <Section
       title="메모리 찾기"
-      description="낱말마다 찾아요 - 2글자(예: 결제·장애)도 돼요. 큰따옴표로 묶으면 붙은 구절로 찾아요."
       bodyClassName="space-y-3 px-3 pb-3 sm:px-5 sm:pb-5"
     >
       <form onSubmit={submit} className="flex min-w-0 gap-2" role="search">
         <Input value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="예: 결제 실패" aria-label="찾을 낱말" className="min-w-0 flex-1" maxLength={400} />
-        <Button type="submit" variant="outline" keepOnSessionChange className="shrink-0 rounded-md">
+        <Button type="submit" keepOnSessionChange variant="outline" className="shrink-0 rounded-md">
           <Search /> 찾기
         </Button>
       </form>
@@ -239,6 +238,7 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
               </span>
               <ActionButton
                 size="sm"
+                variant="outline"
                 className="rounded-md"
                 disabled={readOnly || over || text.trim() === "" || text === latestBody}
                 disabledReason={firstWhy([readOnly, WHY_VIEWER], overSizeWhy(size, max / 1024), [text.trim() === "", "handoff 문서를 입력해 주세요"], [text === latestBody, "최신 판과 같아요 - 고친 뒤 남길 수 있어요"])}
@@ -270,10 +270,10 @@ function NotePanel({ projectId, readOnly, onSaved }: { projectId: string; readOn
     <Section variant="boxed" title="새 메모" id="memo-new" description="사람이 아는 사실·함정을 남겨요.">
       <div className="space-y-2.5">
         <div className="flex min-w-0 gap-2">
-          <NativeSelect value={kind} onChange={(e) => setKind(e.target.value === "fact" ? "fact" : "note")} aria-label="종류" className="shrink-0">
+          <Field label="종류" htmlFor="memo-kind"><NativeSelect id="memo-kind" value={kind} onChange={(e) => setKind(e.target.value === "fact" ? "fact" : "note")} aria-label="종류" className="shrink-0">
             <NativeSelectOption value="note">메모</NativeSelectOption>
             <NativeSelectOption value="fact">사실</NativeSelectOption>
-          </NativeSelect>
+          </NativeSelect></Field>
           <Field label="제목" htmlFor="memo-title" required className="min-w-0 flex-1"><Input id="memo-title" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="메모 제목" maxLength={200} className="min-w-0" readOnly={readOnly} /></Field>
         </div>
         <Field label="내용" htmlFor="memo-body" help="비밀 값은 저장 전에 가려요."><Textarea id="memo-body" value={body} onChange={(e) => setBody(e.target.value)} rows={3} aria-label="메모 내용" className="max-h-64" readOnly={readOnly} /></Field>
@@ -314,7 +314,7 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
   const [nonce, setNonce] = useState(0);
   const [noteOpen, setNoteOpen] = useState(false);
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="메모리"
         description="프로젝트에 쌓인 실행 요약·결정·메모를 찾아봐요."
@@ -328,14 +328,16 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
-              <Button size="sm" disabled={readOnly} onClick={() => setNoteOpen((v) => !v)}>
+              <Button size="sm" variant={noteOpen ? "outline" : "default"} disabled={readOnly} onClick={() => setNoteOpen((v) => !v)}>
                 <NotebookPen /> 메모 남기기
               </Button>
             </>
           )
         }
       />
-      <Why why="원본은 이 PC의 파일이에요. 검색 색인은 파일에서 다시 만들 수 있어요." />
+      {dir.attention?.summary.estop === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
+      <Why why="원본은 이 PC의 파일이에요. 검색 색인은 파일에서 다시 만들 수 있어요. 짧은 낱말도 찾고 큰따옴표로 묶으면 붙은 구절로 찾아요." />
+      {readOnly && <Why why={WHY_VIEWER} />}
       {!dir.ready ? (
         <Shimmer className="h-64" />
       ) : projectId === "" ? (
@@ -352,7 +354,7 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
           <div key={`${projectId}:${nonce}`} className="min-w-0">
             <SearchPanel projectId={projectId} />
           </div>
-          <div className="min-w-0 space-y-6">
+          <div className="min-w-0 space-y-7">
             <HandoffPanel key={projectId} projectId={projectId} readOnly={readOnly} />
             <div className="flex justify-end">
               <ActionButton

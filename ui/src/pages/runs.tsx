@@ -132,7 +132,7 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
   const failed = runs.filter((r) => r.status === "failed").length;
   const spent = runs.reduce((s, r) => s + (r.costUsd ?? 0), 0);
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="실행 기록"
         description="에이전트가 한 일과 든 비용을 봐요."
@@ -147,6 +147,7 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
           </>
         }
       />
+      {estop.now === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
       <Why why="비용은 실행이 남긴 사용량 기록에서만 읽어요. 확인 못 한 비용은 0원이 아니에요." />
       {focus.asked && <FocusedRun focus={focus} />}
       <Section

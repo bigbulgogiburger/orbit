@@ -1,9 +1,9 @@
 // 예산 — 한도별 사용(막대·soft 선·상태 기호), 미설정 경고와 "무제한으로 두기", 사건과 카드로 가는 길, 비용 원장(보고·추정·가격 모름·구독 구분).
 // 창(하루·한 달)은 UTC 로 자른다. 정책 없는 범위의 위임은 막힌다(예산 미설정 ≠ 통과). 한도 0 은 0 이다.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { Gauge, Infinity as InfinityIcon, Plus, Trash2 } from "lucide-react";
 import { cn } from "cn";
-import { ActionButton, AgentChip, EmptyState, ErrorState, Field, FormActions, IdChip, ListGroup, ListRow, CodeHint, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, AgentChip, EmptyState, ErrorState, Field, fieldAria, FormActions, IdChip, ListGroup, ListRow, CodeHint, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -69,7 +69,7 @@ const RESOLUTION: Record<string, string> = { raised: "카드로 한도 올림", 
 const POLICY_STATE: Record<string, StateMeta> = {
   unlimited: { sym: "∞", text: "무제한", tone: "muted" },
   ok: { sym: "●", text: "여유", tone: "ok" },
-  soft: { sym: "▲", text: "경고 비율 넘음", tone: "warn" },
+  soft: { sym: "▲", text: "경고", tone: "warn" },
   hard: { sym: "■", text: "한도 - 위임 멈춤", tone: "bad" },
   over: { sym: "▲", text: "한도 넘음(알림만)", tone: "warn" },
   unpriced: { sym: "?", text: "가격 모름 - 막힘", tone: "bad" },
@@ -127,7 +127,7 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
   const settingsChanged = softPct.trim() !== String(p.softPct) || hardStop !== p.hardStop;
   const changed = (f: { id: string; version: number }) => f.version !== p.version;
   const hard = p.openIncident !== null;
-  const unknown = p.unpriced > 0 || p.unknownUsage > 0 || p.unsettledRuns > 0 || ["unpriced", "unknown-usage", "unsettled"].includes(p.state);
+  const unknown = p.unpriced > 0 || p.unknownUsage > 0 || p.unsettledRuns > 0 || ["unpriced", "unknown-usage", "unsettled"].includes(p.state) || !Object.hasOwn(POLICY_STATE, p.state);
   // "계속 멈춤" 으로 적용된 뒤에는 카드가 이미 끝났으므로 카드로 가라고 하지 않고 서버가 준 문장만 보인다(R10).
   const keptNote = p.openIncident?.keptStoppedNote ?? null; // 창 끝 시각은 이 PC 시각 한 꼴로 그린다(ORB-314 재확인 4)
   return (
@@ -175,10 +175,9 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
           )}
           {!p.unlimited && (
             <div className="flex w-full flex-wrap items-center gap-2">
-              <label className="flex items-center gap-1.5 text-xs font-medium">
-                경고(%)
-                <Input type="number" min={1} max={100} value={softPct} onChange={(e) => setSoftPct(e.target.value)} aria-label="경고 알림 비율(%)" className="h-8 w-20" />
-              </label>
+              <Field label="경고 비율(%)" htmlFor={`warning-${p.id}`}>
+                <Input {...fieldAria(`warning-${p.id}`)} type="number" min={1} max={100} value={softPct} onChange={(e) => setSoftPct(e.target.value)} aria-label="경고 알림 비율(%)" className="h-8 w-20" />
+              </Field>
               <label className={cn("flex items-center gap-1.5 text-xs", hard && "opacity-60")}>
                 <Checkbox checked={hardStop} disabled={hard} onCheckedChange={(c) => setHardStop(c === true)} />
                 한도에서 멈춤
@@ -250,13 +249,15 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
   // 전체 범위는 전체 owner 만(서버 mustManage) — 아니면 처음 범위를 프로젝트로, 전체는 고를 수 없게(ORB-299 I-15)
   const globalWhy = permit.why("owner");
   const start: Draft = globalWhy === null ? EMPTY : { ...EMPTY, scope: "project" };
-  const [d, setD] = useState<Draft>(start);
+  const [draft, setD] = useState<Draft>(start);
   const manageable = permit.projectsFor("manage");
   const agentProject = (id: string) => dir.agentOf(id)?.projectId;
+  // 대상은 이 사람이 정책을 둘 수 있는 것만(프로젝트 owner 의 프로젝트, 그 프로젝트의 에이전트)
+  const targets = draft.scope === "project" ? dir.projects.filter((p) => manageable.includes(p.id)).map((p) => ({ id: p.id, name: p.name })) : draft.scope === "agent" ? dir.agents.filter((a) => a.status !== "retired" && (globalWhy === null || (a.projectId !== null && manageable.includes(a.projectId)))).map((a) => ({ id: a.id, name: a.name })) : [];
+  const onlyTarget = targets.length === 1 ? targets[0]!.id : "";
+  const d = useMemo(() => draft.scope !== "global" && draft.scopeId === "" && onlyTarget !== "" ? { ...draft, scopeId: onlyTarget } : draft, [draft, onlyTarget]);
   const dup = samePolicy(policies, d);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setD((x) => ({ ...x, [k]: v }));
-  // 대상은 이 사람이 정책을 둘 수 있는 것만(프로젝트 owner 의 프로젝트, 그 프로젝트의 에이전트)
-  const targets = d.scope === "project" ? dir.projects.filter((p) => manageable.includes(p.id)).map((p) => ({ id: p.id, name: p.name })) : d.scope === "agent" ? dir.agents.filter((a) => a.status !== "retired" && (globalWhy === null || (a.projectId !== null && manageable.includes(a.projectId)))).map((a) => ({ id: a.id, name: a.name })) : [];
   const scopeWhy = d.scope !== "global" && d.scopeId === "" ? null : policyEditWhy(permit.why, policyProjectId({ scope: d.scope, scopeId: d.scopeId || null }, agentProject));
   // 꺼진 「만들기」의 이유(ORB-265)
   // 정책을 둘 수 있는 곳이 하나도 없으면(전체 owner 도, 어느 프로젝트의 owner 도 아님) '대상을 골라 주세요' 대신 권한 이유
@@ -267,20 +268,18 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
   return (
     <Section variant="boxed" title="새 예산 정책" id="new-policy" description="한도 0은 사용하지 않겠다는 뜻이에요. 막지 않으려면 무제한을 고르세요.">
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
-          범위
-          <NativeSelect value={d.scope} onChange={(e) => setD({ ...d, scope: e.target.value as Scope, scopeId: "" })} className="w-full">
+        <Field label="범위" htmlFor="new-budget-scope">
+          <NativeSelect {...fieldAria("new-budget-scope")} value={d.scope} onChange={(e) => setD({ ...d, scope: e.target.value as Scope, scopeId: "" })} className="w-full">
             {(Object.keys(SCOPE) as Scope[]).map((s) => (
               <NativeSelectOption key={s} value={s} disabled={s === "global" && globalWhy !== null}>
                 {SCOPE[s]}{s === "global" && globalWhy !== null ? " (전체 owner 만)" : ""}
               </NativeSelectOption>
             ))}
           </NativeSelect>
-        </label>
+        </Field>
         {d.scope !== "global" && (
-          <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
-            대상
-            <NativeSelect value={d.scopeId} onChange={(e) => set("scopeId", e.target.value)} className="w-full">
+          <Field label="대상" htmlFor="new-budget-target">
+            <NativeSelect {...fieldAria("new-budget-target")} value={d.scopeId} onChange={(e) => set("scopeId", e.target.value)} className="w-full">
               <NativeSelectOption value="">고르세요</NativeSelectOption>
               {targets.map((t) => (
                 <NativeSelectOption key={t.id} value={t.id}>
@@ -288,38 +287,34 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
                 </NativeSelectOption>
               ))}
             </NativeSelect>
-          </label>
+          </Field>
         )}
-        <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
-          지표
-          <NativeSelect value={d.metric} onChange={(e) => set("metric", e.target.value as Metric)} className="w-full">
+        <Field label="지표" htmlFor="new-budget-metric">
+          <NativeSelect {...fieldAria("new-budget-metric")} value={d.metric} onChange={(e) => set("metric", e.target.value as Metric)} className="w-full">
             {(Object.keys(METRIC) as Metric[]).map((m) => (
               <NativeSelectOption key={m} value={m}>
                 {METRIC[m]}
               </NativeSelectOption>
             ))}
           </NativeSelect>
-        </label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
-          기간
-          <NativeSelect value={d.window} onChange={(e) => set("window", e.target.value as Win)} className="w-full">
+        </Field>
+        <Field label="기간" htmlFor="new-budget-window">
+          <NativeSelect {...fieldAria("new-budget-window")} value={d.window} onChange={(e) => set("window", e.target.value as Win)} className="w-full">
             <NativeSelectOption value="day">하루</NativeSelectOption>
             <NativeSelectOption value="month">한 달</NativeSelectOption>
           </NativeSelect>
-        </label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
-          한도({LIMIT_UNIT[d.metric]})
-          <Input type="number" min={0} step={d.metric === "usd" ? "0.01" : d.metric === "wall_ms" ? "0.5" : "1"} value={d.limit} disabled={d.unlimited} onChange={(e) => set("limit", e.target.value)} placeholder={d.unlimited ? "무제한" : "예: 20"} />
-        </label>
-        <label className="flex min-w-0 flex-col gap-1.5 text-[13px] font-medium">
-          경고 알림(%)
-          <Input type="number" min={1} max={100} value={d.softPct} disabled={d.unlimited} onChange={(e) => set("softPct", e.target.value)} />
-        </label>
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-muted/50 px-3 py-2.5 text-sm">
+        </Field>
+        <Field label={`한도(${LIMIT_UNIT[d.metric]})`} htmlFor="new-budget-limit">
+          <Input {...fieldAria("new-budget-limit")} type="number" min={0} step={d.metric === "usd" ? "0.01" : d.metric === "wall_ms" ? "0.5" : "1"} value={d.limit} disabled={d.unlimited} onChange={(e) => set("limit", e.target.value)} placeholder={d.unlimited ? "무제한" : "예: 20"} />
+        </Field>
+        <Field label="경고 알림(%)" htmlFor="new-budget-warning">
+          <Input {...fieldAria("new-budget-warning")} type="number" min={1} max={100} value={d.softPct} disabled={d.unlimited} onChange={(e) => set("softPct", e.target.value)} />
+        </Field>
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
           <Checkbox checked={d.unlimited} onCheckedChange={(c) => set("unlimited", c === true)} className="mt-0.5" />
           <span className="text-pretty">무제한(명시적으로 막지 않음)</span>
         </label>
-        <label className="flex cursor-pointer items-start gap-2.5 rounded-xl bg-muted/50 px-3 py-2.5 text-sm">
+        <label className="flex cursor-pointer items-start gap-2.5 rounded-lg bg-muted/50 px-3 py-2.5 text-sm">
           <Checkbox checked={d.hardStop} disabled={d.unlimited} onCheckedChange={(c) => set("hardStop", c === true)} className="mt-0.5" />
           <span className="text-pretty">한도에 닿으면 새 위임을 멈춤(끄면 알림만)</span>
         </label>
@@ -373,7 +368,7 @@ function UnsetBanner({ o, canEdit, reload }: { o: Overview; canEdit: boolean; re
     <section className="surface flex flex-col items-start gap-4 border-2 border-warn/50 p-6 sm:flex-row sm:items-center" aria-labelledby="unset-h">
       <Mascot seed="budget-unset" mood="waiting" size={64} />
       <div className="min-w-0 flex-1">
-        <h2 id="unset-h" className="flex items-center gap-2 text-lg font-semibold">
+        <h2 id="unset-h" className="flex items-center gap-2 text-base font-semibold">
           <span aria-hidden="true">▲</span> 예산 미설정(위임 막힘)
         </h2>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">
@@ -470,7 +465,7 @@ export function BudgetPage() {
   const owner = session?.person.role === "owner";
   const stopped = o.policies.filter((p) => p.state === "hard").length;
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="예산"
         actions={<>
@@ -479,7 +474,7 @@ export function BudgetPage() {
             if (href === location.hash) restoreAgentChat(href);
             else if (href) go(href);
           }}>대화로 돌아가기</Button>}
-          {canEdit && <Button size="sm" className="rounded-md" onClick={() => setCreating((v) => !v)}><Plus /> 정책 만들기</Button>}
+          {canEdit && <Button size="sm" variant={creating ? "outline" : "default"} className="rounded-md" onClick={() => setCreating((v) => !v)}><Plus /> 정책 만들기</Button>}
         </>}
         description="모델 사용 한도를 정하고 지금까지 쓴 양을 봐요."
         meta={
@@ -493,6 +488,7 @@ export function BudgetPage() {
           </>
         }
       />
+      {permit.estop.now === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
       <Why why={utcWindowNote(o.now)} />
       {o.unset.global && <UnsetBanner o={o} canEdit={owner} reload={q.reload} />}
       {o.policies.length === 0 ? (

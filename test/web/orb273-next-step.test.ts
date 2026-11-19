@@ -78,9 +78,9 @@ test("ORB-273 SLA 기한 없음 줄: 이유 + 「고객사에 잇기」(고객�
 test("ORB-273 하트비트: 무인 꺼짐 이유는 글(title 아님) + 「실행 환경」·「무인 실행 허용 요청」, 건너뜀(no_isolated_executor)에도 같은 길 · 알림 본문 첫 줄이 이유", () => {
   const h = ui("pages/heartbeat.tsx");
   assert.doesNotMatch(h, /<Tone tone=\{u\.tone\} title=\{c\.unattended\.reason\}>/, "이유가 툴팁에만");
-  assert.match(h, /!c\.unattended\.isolated && !c\.unattended\.allowLocal && \([\s\S]{0,200}\{NO_UNATTENDED_TEXT\} <NoUnattendedNext projectId=\{c\.id\} \/>/);
+  assert.match(h, /o\.projects\.some\(\(c\) => !c\.unattended\.isolated && !c\.unattended\.allowLocal\)[\s\S]{0,100}\{NO_UNATTENDED_TEXT\} <NoUnattendedNext projectId=\{null\} \/>/);
   assert.match(h, /<a href="#\/exec"[^>]*>실행 환경<\/a>/);
   assert.match(h, /href=\{`#\/projects\/\$\{enc\(projectId\)\}`\}[^>]*>무인 실행 허용 요청<\/a>/);
-  assert.match(h, /w\.skipReason === "no_isolated_executor" && \([\s\S]{0,80}<NoUnattendedNext projectId=\{w\.projectId\} \/>/);
+  assert.match(h, /w\.skipReason === "no_isolated_executor" \? "무인 실행 꺼짐" : skip/);
   assert.match(src("heartbeat/reconcile.ts"), /body: `\$\{adm\.reason\}\\n\$\{t\.branch\} 에 새 커밋/);
 });

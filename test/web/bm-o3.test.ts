@@ -51,3 +51,9 @@ test("O3 실행 기록: 서버가 준 후보 범위만 연결하고 비용 원�
   assert.match(s, /바뀐 내용 보기/);
   assert.match(s, /<Why[^>]*비용/);
 });
+test("O3 모두 멈춤은 각 화면 머리에서 보인다", () => {
+  for (const page of ["budget", "memory", "skills", "settings", "goals", "runs"]) {
+    assert.match(source(page), /(?:estop\.now|summary\.estop) === true && <Notice tone="bad"/);
+  }
+  for (const page of ["heartbeat", "skill-draft"]) assert.match(source(page), /<StatusStrip[^\n]*tone=\{(?:o\.estop\.on|detail\.estop === true) \? "bad"/);
+});

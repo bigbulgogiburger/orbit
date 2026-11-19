@@ -234,5 +234,5 @@ export function SkillDraftPage({ id, iteration }: { id: string; iteration?: stri
   const q = useApi<Detail>(`/api/skills/drafts/${enc(id)}${iteration == null ? "" : `?iteration=${enc(iteration)}`}`);
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
-  return <div className="space-y-6"><PageHeader title="스킬 만들기" description="대화로 스킬 초안을 만들고 시험과 의견으로 다듬어요." actions={<a href="#/skills" className="text-sm text-primary hover:underline">스킬 목록</a>} /><DraftWorkspace key={id} detail={q.data} refresh={() => { q.reload(); bumpChange(); }} /></div>;
+  return <div className="space-y-7"><PageHeader title="스킬 만들기" description="대화로 스킬 초안을 만들고 시험과 의견으로 다듬어요." actions={<a href="#/skills" className="text-sm text-primary hover:underline">스킬 목록</a>} /><DraftWorkspace key={id} detail={q.data} refresh={() => { q.reload(); bumpChange(); }} /></div>;
 }

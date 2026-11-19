@@ -42,21 +42,21 @@ test("ORB-268 원장: '모델 줄만'은 모델 없는 모니터링 읽기 줄�
   assert.match(api, /brainOnly: query\.get\("brainOnly"\) === "1",/);
   const b = ui("pages/budget.tsx");
   assert.match(b, /useState\(true\);\n {2}const q = useApi<\{ events: CostEvent\[\]; totals: Sum \}>\(`\/api\/costs\?limit=100\$\{brainOnly \? "&brainOnly=1" : ""\}`\);/, "기본이 '모델 줄만'이 아니다");
-  assert.match(b, /description="이번 달\(UTC\) - 모델 실행과 모니터링 읽기의 기록이에요\./, "부제가 실제 줄(모니터링 읽기 포함)과 맞지 않는다");
+  assert.match(b, /description="이번 달 모델 실행과 모니터링 읽기의 기록이에요\./, "부제가 실제 줄(모니터링 읽기 포함)과 맞지 않는다");
   assert.match(b, /\{HELD_LABEL\[e\.held\]\}/);
 });
 
 test("ORB-268 막대: 멈춤·경고 상태 색이면 브랜드 그라데이션을 끈다(bg-none) · 빈 트랙은 카드 바탕과 구별 · 표지 글은 한국어 먼저", () => {
   const b = ui("pages/budget.tsx");
   const bar = b.slice(b.indexOf("function LimitBar"), b.indexOf("function PolicyCard"));
-  assert.match(bar, /"h-2\.5 bg-foreground\/10 dark:bg-foreground\/15"/);
+  assert.match(bar, /"h-1 bg-muted \[&_\[data-slot=progress-indicator\]\]:bg-ok \[&_\[data-slot=progress-indicator\]\]:bg-none"/);
   assert.match(bar, /\[&_\[data-slot=progress-indicator\]\]:bg-bad \[&_\[data-slot=progress-indicator\]\]:bg-none/);
   assert.match(bar, /\[&_\[data-slot=progress-indicator\]\]:bg-warn \[&_\[data-slot=progress-indicator\]\]:bg-none/);
   // 그라데이션은 background 단축 속성 — background-color 만 바꾸면 덮인다(이 시험의 전제)
   assert.match(ui("index.css"), /@utility bg-brand \{\n {2}background: var\(--grad-brand\);/);
   assert.match(ui("components/ui/progress.tsx"), /className="bg-brand /);
-  assert.match(b, /hard: \{ sym: "■", text: "멈춤\(hard\)", tone: "bad" \},\n {2}soft: \{ sym: "▲", text: "경고\(soft\)", tone: "warn" \},/);
-  assert.match(b, /세로선 = 경고\(soft\) \{p\.softPct\}%/);
+  assert.match(b, /hard: \{ sym: "■", text: "멈춤", tone: "bad" \},\n {2}soft: \{ sym: "▲", text: "경고", tone: "warn" \},/);
+  assert.match(b, /경고 비율 \{p\.softPct\}%/);
   assert.match(b, /경고 알림\(%\)/);
   assert.doesNotMatch(b, /soft 알림\(%\)|title=\{`soft /);
 });
@@ -74,8 +74,8 @@ test("ORB-268 정책: 같은 범위·지표·창이면 만들기 전에 알리�
   const b = ui("pages/budget.tsx");
   assert.match(b, /disabled=\{!ready \|\| dup !== null\}/);
   assert.match(b, /onClick=\{\(\) => focusPolicy\(dup\)\}/);
-  assert.match(b, /<article id=\{`policy-\$\{p\.id\}`\}/);
-  assert.match(b, /\{canEdit && <NewPolicy reload=\{q\.reload\} policies=\{o\.policies\} \/>\}/);
+  assert.match(b, /<details id=\{`policy-\$\{p\.id\}`\}/);
+  assert.match(b, /\{canEdit && creating && <NewPolicy reload=\{q\.reload\} policies=\{o\.policies\} \/>\}/);
   const card = b.slice(b.indexOf("function PolicyCard"), b.indexOf("function NewPolicy"));
   assert.match(card, /api\("PATCH", `\/api\/budgets\/\$\{enc\(f\.id\)\}`, \{ version: f\.version, softPct: f\.softPct, \.\.\.\(f\.hardStop !== p\.hardStop \? \{ hardStop: f\.hardStop \} : \{\}\) \}\)/);
   assert.match(card, /<Checkbox checked=\{hardStop\} disabled=\{hard\}/, "멈춘 동안 멈춤 여부를 바꿀 수 있게 열었다(서버가 거절한다)");
@@ -83,5 +83,5 @@ test("ORB-268 정책: 같은 범위·지표·창이면 만들기 전에 알리�
 
 test("ORB-268 하트비트: 모두 멈춤(ESTOP) 중이면 머리 표지가 '쉬는 중'이 아니라 '■ 모두 멈춤'", () => {
   const h = ui("pages/heartbeat.tsx");
-  assert.match(h, /\{o\.estop\.on \? <Tone tone="bad">■ 모두 멈춤<\/Tone> : o\.tick\.running \? <Tone tone="info">● 도는 중<\/Tone> : <Tone tone="muted">○ 쉬는 중<\/Tone>\}/);
+  assert.match(h, /<StatusStrip tone=\{o\.estop\.on \? "bad" : o\.tick\.running \? "info" : "muted"\} label=\{o\.estop\.on \? "모두 멈춤"/);
 });

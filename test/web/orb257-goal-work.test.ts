@@ -135,6 +135,11 @@ function render(file: string, exportName: string, props: Record<string, unknown>
     module, exports: module.exports, Fragment: "Fragment", localStorage: { getItem: () => "list", setItem() {} },
     jsx(type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
     require(name: string) {
+      if (name === "@/components/common") return new Proxy({}, { get: (_, key) => {
+        if (key === "ListGroup") return (p: any) => ({ type: "ul", props: { "aria-label": p["aria-label"] }, children: p.children });
+        if (key === "ListRow") return (p: any) => ({ type: p.href ? "a" : "div", props: { href: p.href }, children: [p.title, p.meta, p.badges, p.action] });
+        return String(key);
+      } });
       if (name === "react") return { useState: (v: unknown) => [typeof v === "function" ? (v as () => unknown)() : v, () => {}] };
       if (name === "@/hooks/use-api") return { useApi: (p: string | null) => ({ data: p === null ? undefined : respond(p, responses), error: null, reload() {} }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [{ id: "p1", name: "프로젝트" }], projectOf: () => ({ name: "프로젝트" }) }) };
@@ -163,12 +168,12 @@ test("ORB-257 목표 화면(실제로 그림): 막힘 숫자 = 목표·막힘으
   const g1List = flat(tree).find((n) => n.type === "ul" && n.props["aria-label"] === "출시에 연결된 이슈");
   assert.ok(g1List, "막힘이 있는데 연결된 이슈가 펼쳐져 있지 않다");
   assert.deepEqual(hrefs(g1List).slice(0, 2), ["#/work/w-block", "#/work/w-todo"], "막힘이 맨 위가 아니다");
-  assert.match(text(g1List), /차단됨PG 계약 대기/);
+  assert.match(text(g1List), /PG 계약 대기막힘/);
   assert.equal(hrefs(g1List).includes("#/work/w-other"), false, "다른 목표의 이슈가 섞였다");
   assert.equal(hrefs(g1List).includes("#/work/w-cxl"), false, "취소된 이슈가 섞였다");
   // 막힘 없는 목표(g3)는 접혀 있다 — 단추 하나로 편다
-  const toggles = flat(tree).filter((n) => n.type === "button" && "aria-expanded" in n.props);
-  assert.deepEqual(toggles.map((n) => n.props["aria-expanded"]), [true, true, false]);
+  const toggles = flat(tree).filter((n) => n.type === "details" && "open" in n.props);
+  assert.deepEqual(toggles.map((n) => n.props.open), [true, true, false]);
 });
 
 test("ORB-257 이슈 목록(실제로 그림): 주소의 목표·상태로 걸러 막힌 이슈만 · 거르는 중 표시와 풀기 · 목표 칸이 주소를 바꾼다", () => {

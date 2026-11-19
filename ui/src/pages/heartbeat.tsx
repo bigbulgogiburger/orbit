@@ -128,7 +128,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
       <section className="surface flex flex-col gap-4 bg-bad-soft/60 p-5 ring-2 ring-bad/40 sm:flex-row sm:items-center" aria-live="polite">
         <OctagonPause className="size-10 shrink-0 text-bad" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg font-semibold text-bad">모두 멈춤 중</h2>
+          <h2 className="text-base font-semibold text-bad">모두 멈춤 중</h2>
           <p className="mt-1 text-sm text-pretty">새 자동 실행(검사·위임·정기 점검)을 시작하지 않아요. 사람이 시작한 위임도 새로 시작하지 않고, 돌고 있으면 후보 검사 전에 멈춰요. 배포도 받거나 적용하지 않아요. 사람이 직접 누르는 검사·리뷰는 그대로 돼요.</p>
           {estop.broken && <p className="mt-1 text-sm text-bad">{estop.problem ?? "모두 멈춤 표시를 읽지 못해 멈춘 것으로 봐요."}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
@@ -292,7 +292,9 @@ function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
 function AddRoutine({ onChanged }: { onChanged: () => void }) {
   const dir = useDir();
   const manageable = usePermit().projectsFor("manage"); // 정기 점검은 프로젝트 owner·전체 owner 만(서버 mustManage)
-  const [projectId, setProjectId] = useState("");
+  const [pickedProject, setProjectId] = useState("");
+  const availableProjects = dir.projects.filter((p) => manageable.includes(p.id));
+  const projectId = pickedProject || (availableProjects.length === 1 ? availableProjects[0]!.id : "");
   const [kind, setKind] = useState("deps");
   const [schedule, setSchedule] = useState("0 9 * * 1");
   const [command, setCommand] = useState("");
@@ -315,7 +317,7 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
         <Field label="프로젝트" htmlFor="rt-project">
         <NativeSelect id="rt-project" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-full">
           <NativeSelectOption value="">고르세요</NativeSelectOption>
-          {dir.projects.filter((p) => manageable.includes(p.id)).map((p) => (
+          {availableProjects.map((p) => (
             <NativeSelectOption key={p.id} value={p.id}>
               {p.name}
             </NativeSelectOption>
@@ -398,7 +400,7 @@ export function HeartbeatPage() {
   const last = o.tick.last;
   const routines = rq.data.routines;
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="하트비트"
         description="에이전트가 언제 깨어나 무엇을 살폈는지 보고, 필요하면 멈춰요."
@@ -471,6 +473,7 @@ export function HeartbeatPage() {
         }
         bodyClassName="px-2 pb-3"
       >
+        <Why why="정기 점검 일정은 UTC 기준이에요. 다음 확인 시각은 이 PC 시간대로 보여요." />
         <Why id="routine-why" why={addRoutineWhy} className="px-3 pb-2" />
         {routines.length === 0 && !adding ? (
           <EmptyState compact title="정기 점검이 없어요" hint="매주 의존성·비밀·문서를 살펴보게 해 보세요." />

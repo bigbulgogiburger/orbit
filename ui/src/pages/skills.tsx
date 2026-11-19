@@ -3,7 +3,7 @@
 import { DraftLauncher, DraftList } from "./skill-draft";
 import { useRef, useState } from "react";
 import { keepDefaultProject, skillScopeValue } from "@/lib/project-pick";
-import { ArrowRight, Power, Sparkles, Undo2, Wand2 } from "lucide-react";
+import { ArrowRight, Eye, Power, Sparkles, Undo2, Wand2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -90,7 +90,7 @@ function SkillBody({ id }: { id: string }) {
         <div className="min-w-0 space-y-2" aria-label="선택한 파일 미리보기">
           {script && <Notice tone="warn">실행 코드 - Orbit 은 실행하지 않아요. 내용을 읽고 사용할지는 사람이 정해요.</Notice>}
           {file && <p className="font-mono text-xs break-all">{file.path} · {file.sha256}</p>}
-          <pre className="max-h-96 overflow-auto rounded-xl bg-muted/60 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">{file?.content ?? "(파일을 읽지 못했어요)"}</pre>
+          <pre className="max-h-96 overflow-auto rounded-lg bg-muted/60 p-3 font-mono text-xs leading-relaxed whitespace-pre-wrap break-words">{file?.content ?? "(파일을 읽지 못했어요)"}</pre>
         </div>
       </div>
     </div>
@@ -107,7 +107,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
   const cardExpired = s.status === "proposed" && s.card !== null && (s.card.status === "expired" || s.card.status === "superseded");
   return (
     <div>
-      <ListRow onClick={() => setOpen((v) => !v)} title={s.name} meta={<span className="inline-flex flex-wrap items-center gap-2">v{s.version} · {s.scope === "global" ? "전체" : project?.name ?? "프로젝트"} · {s.size === null ? "크기 확인 못 함" : `${(s.size / 1024).toFixed(1)}KB`}</span>}
+      <ListRow onClick={() => setOpen((v) => !v)} icon={<Eye className="size-4" />} title={s.name} meta={<span className="inline-flex flex-wrap items-center gap-2">v{s.version} · {s.scope === "global" ? "전체" : project?.name ?? "프로젝트"} · {s.size === null ? "크기 확인 못 함" : `${(s.size / 1024).toFixed(1)}KB`} · {open ? "본문 닫기" : "본문 보기"}</span>}
         badges={<Tone tone={st.tone}><span aria-hidden="true">{st.sym}</span>{st.label}</Tone>}
         time={<When iso={s.activatedAt ?? s.at} className="text-xs" />}
         action={      <div className="flex flex-wrap items-center gap-2">
@@ -251,8 +251,10 @@ function ReasonLine({ reason, projectId }: { reason: string; projectId: string |
 
 function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnly: boolean; onChange: () => void }) {
   const dir = useDir();
+  const reasons = [...new Set(items.map(({ request }) => request?.reason).filter((reason): reason is string => !!reason))];
   return (
     <Section title="위임 실행에서 스킬 만들기" description="검사를 통과한 위임이 끝나면 담당 에이전트가 요약을 자동으로 시도해요. 여기서 직접 부탁할 수도 있어요.">
+      {reasons.map((reason) => <Notice key={reason} tone="warn"><ReasonLine reason={reason} projectId={null} /></Notice>)}
       {items.length === 0 ? (
         <EmptyState compact title="아직 요약할 위임이 없어요" hint="검사를 통과한 위임 실행이 생기면 여기에 보여요." />
       ) : (
@@ -261,18 +263,10 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
             const rq = request === null ? null : REQUEST_TEXT[request.status];
             const busy = request?.status === "running" || request?.status === "done";
             return (
-              <div key={run.id}>
-                <ListRow title={dir.work.find((w) => w.id === run.workItemId)?.title ?? (hideCodes(run.summary).split("\n").find((line) => line.trim() !== "" && !/^[0-9a-f]{7,64}$/.test(line.trim()))?.replace(/\b[0-9a-f]{7,64}\b/g, "").trim() || "위임에서 찾은 절차")} meta={run.brain ? `모델 ${run.brain}` : undefined} time={<When iso={run.endedAt ?? run.startedAt} />} />
-                <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                  <IdChip id={run.id} max="7rem" className="min-h-6" />
-                  {run.brain && <span>모델 {run.brain}</span>}
-                  {rq && (
-                    <Tone tone={rq.tone} className="h-5 px-2 text-xs">
-                      {rq.label}
-                    </Tone>
-                  )}
-                  {request?.reason && <ReasonLine reason={request.reason} projectId={run.projectId} />}
-                  <ActionButton
+              <ListRow key={run.id} title={dir.work.find((w) => w.id === run.workItemId)?.title ?? (hideCodes(run.summary).split("\n").find((line) => line.trim() !== "" && !/^[0-9a-f]{7,64}$/.test(line.trim()))?.replace(/\b[0-9a-f]{7,64}\b/g, "").trim() || "위임에서 찾은 절차")}
+                meta={<span className="inline-flex flex-wrap items-center gap-2">{run.brain && <span>모델 {run.brain}</span>}<IdChip id={run.id} max="7rem" className="min-h-6" /></span>}
+                badges={rq && <Tone tone={rq.tone}>{rq.label}</Tone>} time={<When iso={run.endedAt ?? run.startedAt} />}
+                action={                  <ActionButton
                     size="sm"
                     variant="outline"
                     className="ml-auto rounded-md"
@@ -280,16 +274,14 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
                     disabledReason={readOnly ? WHY_VIEWER : request?.status === "running" ? "요약하는 중이에요" : "이미 제안했어요 - 카드를 확인해 주세요"}
                     freeze={() => run.id}
                     onAct={(id) => post<{ outcome: string; reason?: string }>(`/api/runs/${enc(id)}/skill-proposal`, {})}
-                    confirmTitle="이 run 에서 스킬을 제안받을까요?"
+                    confirmTitle="이 실행에서 스킬을 제안받을까요?"
                     confirm="이 위임의 기록(저장소 말고 이슈·요약·증거 id)을 모델에게 보내 '다시 쓸 만한 절차' 요약을 부탁해요. 별도 실행(스킬 요약)이라 예산 사전 검사를 거치고 비용이 따로 쌓여요(사람이 누른 일이라 비상 정지로는 막지 않아요 - 자동 요약만 멈춰요). 결과는 제안일 뿐 - 승인 카드를 적용해야 켜져요."
                     confirmLabel="요약 부탁"
                     ok={(r) => (r.outcome === "proposed" ? "스킬을 제안했어요 - 카드를 확인하세요" : heldToast(r.reason ?? r.outcome, "제안하지 못했어요"))}
                     after={onChange}
                   >
                     <Sparkles /> 스킬 제안
-                  </ActionButton>
-                </div>
-              </div>
+                  </ActionButton>} />
             );
           })}
         </ListGroup>
@@ -316,7 +308,7 @@ export function SkillsPage() {
   // 거절된 제안은 '꺼짐' 탭으로(ORB-263) — 제안 탭에 남아 켜기 카드가 적용된 것처럼 읽히지 않게.
   const by = (st: SkillStatus) => q.data?.skills.filter((s) => skillTabOf(s) === st) ?? [];
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="스킬"
         description="에이전트가 다시 쓸 절차와 자료를 만들고 켜요."
@@ -331,7 +323,7 @@ export function SkillsPage() {
               ))}
             </NativeSelect>
             {!readOnly && (
-              <Button size="sm" className="rounded-md" onClick={() => setCreating((v) => !v)}>
+              <Button size="sm" variant={creating ? "outline" : "default"} className="rounded-md" onClick={() => setCreating((v) => !v)}>
                 <Wand2 /> 새 스킬 만들기
               </Button>
             )}
@@ -344,6 +336,7 @@ export function SkillsPage() {
           </>
         }
       />
+      {dir.attention?.summary.estop === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
       <Why why="켜진 스킬만 모델 지시에 자료로 붙어요. Orbit은 파일을 실행하지 않아요." />
       {creating && <Section variant="boxed" title="만드는 방법" id="skill-draft"><Tabs defaultValue="chat"><TabsList><TabsTrigger value="chat">대화로 만들기</TabsTrigger><TabsTrigger value="manual">직접 제안하기</TabsTrigger></TabsList><TabsContent value="chat"><DraftLauncher readOnly={readOnly} isOwner={isOwner} /></TabsContent><TabsContent value="manual"><ProposeForm readOnly={readOnly} isOwner={isOwner} onDone={refresh} /></TabsContent></Tabs></Section>}
       <div className="space-y-7">
@@ -378,7 +371,7 @@ export function SkillsPage() {
             <TabsContent value="drafts"><DraftList /></TabsContent>
           </Tabs>
         </Section>
-        <div className="min-w-0 space-y-6">
+        <div className="min-w-0 space-y-7">
           <Candidates items={q.data.candidates} readOnly={readOnly} onChange={refresh} />
         </div>
       </div>
