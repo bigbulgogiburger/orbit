@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as format from "../../ui/src/lib/format.ts";
+import * as labels from "../../ui/src/lib/labels.ts";
+import * as plain from "../../ui/src/lib/plain.ts";
+import * as decision from "../../ui/src/lib/decision.ts";
+import * as pickup from "../../ui/src/lib/pickup.ts";
+import * as setup from "../../ui/src/lib/setup.ts";
+
+type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
+const jsx = (type: unknown, props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children });
+const names = new Proxy({}, { get: (_t, k) => k === "__esModule" ? false : String(k) });
+const read = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
+const nodes = (n: unknown): Node[] => Array.isArray(n) ? n.flatMap(nodes) : n && typeof n === "object" && "children" in n ? [n as Node, ...nodes((n as Node).children)] : [];
+const text = (n: unknown): string => Array.isArray(n) ? n.map(text).join("") : n && typeof n === "object" && "children" in n ? text((n as Node).children) : typeof n === "string" || typeof n === "number" ? String(n) : "";
+function screen(file: string, extra: Record<string, unknown> = {}) {
+  const mod = { exports: {} as Record<string, any> };
+  runInNewContext(transformSync(read(file), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module: mod, exports: mod.exports, jsx, Fragment: "Fragment",
+    require(n: string) {
+      if (n in extra) return extra[n];
+      if (n === "react") return { useState: (v: unknown) => [typeof v === "function" ? v() : v, () => {}], useEffect() {}, useRef: (v: unknown) => ({ current: v }), useId: () => "field" };
+      if (n === "@/lib/labels") return labels;
+      if (n === "@/lib/format") return format;
+      if (n === "@/lib/plain") return plain;
+      if (n === "@/lib/decision") return decision;
+      if (n === "@/lib/pickup") return pickup;
+      if (n === "@/lib/setup") return setup;
+      if (n === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
+      if (n === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null, estop: {} }) };
+      if (n === "@/hooks/use-directory") return { useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, moodOf: () => "idle", work: [], agents: [], ready: true }) };
+      if (n === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
+      return names;
+    },
+  });
+  return (name: string, props: Record<string, unknown>) => mod.exports[name](props) as Node;
+}
+const work = { id: "w", title: "막힌 일", projectId: "p", projectName: "프로젝트", status: "blocked", priority: "P1", version: 2, kind: "task", source: "local", createdBy: "system", assigneeAgentId: "agent", body: "본문", goalId: null };
+const runs = { runs: [{ id: "run", status: "failed", outcome: "brain:failed", refs: {}, startedAt: "", error: null }], startCards: [], queue: [] };
+function workScreen(w = work, v: unknown = runs, error: unknown = null, allowed = true) {
+  return screen("pages/work.tsx", {
+    "@/hooks/use-api": { useApi: (path: string) => ({ data: path.endsWith("/runs") ? v : w, error: path.endsWith("/runs") ? error : null, reload() {} }) },
+    "@/hooks/use-permit": { usePermit: () => ({ why: () => allowed ? null : "결정 권한이 없어요" }) },
+  })("WorkItemPage", { id: "w" });
+}
+test("W1 머리 다음 상태 줄에 막힌 이유와 직접 되돌리기가 있고 본문·기록·Grilling·배포가 남는다", () => {
+  const all = nodes(workScreen());
+  const strip = all.find((n) => n.type === "StatusStrip")!;
+  assert.ok(strip, "상태 줄이 없다");
+  assert.match(text(strip), /모델이 일을 마치지 못했어요.*할 일.*다시 위임/);
+  assert.doesNotMatch(text(strip), /failed/);
+  assert.equal(strip.props.code, "failed");
+  assert.ok(nodes(strip.props.action).some((n) => n.type === "ActionButton" && !n.props.disabled));
+  assert.ok(all.indexOf(strip) < all.findIndex((n) => n.type === "Section" && n.props.title === "내용"));
+  assert.ok(all.some((n) => n.type === "ExistingWorkChat"));
+  assert.ok(all.some((n) => n.type === "DeployPanel"));
+  assert.equal(all.filter((n) => n.type === "details").some((n) => nodes(n).some((c) => c.type === "DeployPanel")), false);
+  assert.ok(all.some((n) => n.type === "details" && nodes(n).some((c) => c.type === "ExistingWorkChat")));
+  const denied = nodes(workScreen(work, runs, null, false)).find((n) => n.type === "StatusStrip")!;
+  assert.ok(nodes(denied.props.action).some((n) => n.type === "ActionButton" && n.props.disabled));
+});
+test("W1 모르는 상태·실행 읽기 실패·읽기 전은 확인 못 함이고 후보는 정확한 범위로 바로 간다", () => {
+  for (const tree of [workScreen({ ...work, status: "future" }), workScreen(work, undefined, new Error("실패")), workScreen(work, null)]) {
+    const strip = nodes(tree).find((n) => n.type === "StatusStrip")!;
+    assert.equal(strip.props.label, "확인 못 함");
+    assert.equal(strip.props.tone, "warn");
+  }
+  const v = { ...runs, runs: [{ ...runs.runs[0], status: "succeeded", outcome: "candidate", refs: { commit: "b".repeat(40), base: "a".repeat(40), repoRoot: "root", cardIds: ["card"] } }] };
+  const strip = nodes(workScreen({ ...work, status: "in_review" }, v)).find((n) => n.type === "StatusStrip")!;
+  const a = nodes(strip.props.action).find((n) => n.type === "a")!;
+  assert.equal(a.props.href, `#/projects/p/repos/root?head=${"b".repeat(40)}&base=${"a".repeat(40)}`);
+  assert.equal(text(a), "바뀐 내용 보고 결정하기");
+});
+test("W3 blocked의 상태 이름은 기호·색을 유지한 막힘이다", () => {
+  assert.deepEqual(labels.WORK.blocked, { sym: "■", text: "막힘", tone: "bad" });
+});

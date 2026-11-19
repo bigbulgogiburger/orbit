@@ -102,10 +102,10 @@ test("ORB-351 승인 첫 줄: merge 결정·적용 대기만 세고 결정 탭�
 test("ORB-351 맡기기 기록: 결정 카드 id 자체가 그 후보 head·base로 열리는 링크다", () => {
   const view = screen("pages/work.tsx");
   const tree = view.render("DelegateRunRow", { r: { id: "run-1", status: "succeeded", outcome: null, refs: { commit: range.head, base: range.base, repoRoot: "root", cardIds: ["card-1"] } }, w: { projectId: "project" }, reload() {} });
-  const link = nodes(tree).find((n) => n.type === "a" && n.props["aria-label"] === "결정 카드 card-1 열기");
+  const link = nodes(tree).find((n) => n.type === "a" && textOf(n) === "바뀐 내용 보고 결정하기");
   assert.ok(link, "결정 카드 id 를 눌러도 카드를 열 수 없다");
   assert.equal(link.props.href, `${repoHref}?head=${range.head}&base=${range.base}`);
-  assert.match(textOf(link), /card-1/);
+  assert.ok(nodes(tree).some((n) => n.type === "IdChip" && n.props.id === "card-1"));
   assert.equal(nodes(link).some((n) => n.type === "IdChip"), false, "복사 버튼이 카드 링크 클릭을 가로챈다");
 });
 

@@ -67,7 +67,7 @@ test("ORB-288 D-21 - the work item's 담당 칸 names who picked it and what it 
   assert.equal(pickedBy([card("open", 3)]), null, "에이전트 id 가 없는 카드로 집음을 지어내지 않는다");
   const w = ui("pages/work.tsx");
   assert.match(w, /\["담당", <AssigneeCell w=\{w\} picked=\{d\.data \? pickedBy\(d\.data\.startCards, d\.data\.queue\) : null\} \/>\]/);
-  assert.match(w, /<span className="text-muted-foreground">· 집음:<\/span>/);
+  assert.match(w, /<span className="text-muted-foreground">· 맡은 에이전트:<\/span>/);
 });
 
 test("ORB-288 S72·S62 - wake lines: a pickup that raised a start card says so with a way to it; a held pickup is ◇ 보류 with a Korean reason, never ✓ 끝 or '다른 결과'", () => {
