@@ -95,7 +95,8 @@ test("ORB-258 쓴 링크 화면(실제로 그림): 로그인 안내와 같은 �
   }
   const login = textOf(screen("LoginScreen"));
   assert.equal(login.split(text.OPEN_CMD).length - 1, 1);
-  assert.ok(login.includes(text.LOGIN_BODY));
+  assert.ok(login.includes("터미널에서 로그인 링크를 받아 주세요"));
+  assert.ok(login.includes("한 번만 쓸 수 있고 10분 동안 열려요"));
 });
 
 test("ORB-258 진입점: /login 이면 주소의 링크 값을 지우고(replaceState) 쓴 링크 화면 - 세션 있으면 signedIn, 없으면(401) signedIn=false", () => {
