@@ -19,7 +19,7 @@ function mount(file: string, name: string, props: Record<string, unknown>, extra
   const module = { exports: {} as Record<string, any> };
   const state: unknown[] = [];
   let i = 0;
-  const react = { useState: (init: unknown) => { const k = i++; if (!(k in state)) state[k] = init; return [state[k], (v: unknown) => { state[k] = v; }]; } };
+  const react = { useId: () => "chat-answer", useState: (init: unknown) => { const k = i++; if (!(k in state)) state[k] = init; return [state[k], (v: unknown) => { state[k] = v; }]; } };
   const loose = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
   const src = transformSync(ui(file), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code;
   runInNewContext(src, {

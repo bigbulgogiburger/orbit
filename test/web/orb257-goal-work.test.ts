@@ -184,8 +184,8 @@ test("ORB-257 이슈 목록(실제로 그림): 주소의 목표·상태로 걸�
   assert.match(all, /거르는 중/);
   assert.match(all, /목표 · 출시 \(하위 목표 포함\)/);
   assert.ok(hrefs(tree).includes("#/work"), "거르기 풀기 링크 없음");
-  const head = flat(tree).find((n) => n.type === "PageHeader")!; // 고르기 칸은 머리의 actions 안에 있다
-  const select = flat(head.props.actions).find((n) => n.type === "NativeSelect" && n.props["aria-label"] === "목표로 거르기");
+  // 고르기 칸은 머리 아래 한 줄에 있다.
+  const select = flat(tree).find((n) => n.type === "NativeSelect" && n.props["aria-label"] === "목표로 거르기");
   assert.equal(select?.props.value, "g1");
   // 거르기 없음 — 지금처럼 전부(상태별 묶음)
   const plain = render("pages/work.tsx", "WorkPage", { projectId: "" }, responses);
