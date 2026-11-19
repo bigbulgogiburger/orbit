@@ -189,12 +189,13 @@ test("ORB-347: monitoring list filters on the server before the 500 item limit",
   assert.equal(workApiPath(workFilterOf(new URLSearchParams("monitoring=1&project=p&status=blocked"))), "/api/work?projectId=p&status=blocked&monitoring=1");
 });
 
-test("ORB-347: sidebar counts every open issue and keeps blocked issues visibly distinct", () => {
+test("ORB-347: sidebar counts every open issue and retains the blocked total in its label", () => {
   const module = { exports: {} as Record<string, any> };
   const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });
   let counts: { open: number; blocked: number; monitoring: number } | undefined;
   const mocks: Record<string, unknown> = {
     "@/lib/store": { useStore: () => null },
+    "@/hooks/use-api": { useApi: (path: string) => ({ data: path === "/api/work" ? { items: ["todo", "todo", "in_progress", "blocked", "done", "cancelled"].map(status => ({ status })), counts } : undefined, error: null }) },
     "@/hooks/use-route": { useRoute: () => ({ name: "home" }) },
     "@/components/ui/sidebar": new Proxy({ useSidebar: () => ({ isMobile: false }) }, { get: (t, k) => k in t ? t[k as keyof typeof t] : String(k) }),
     "@/hooks/use-directory": { useDir: () => ({ work: ["todo", "todo", "in_progress", "blocked", "done", "cancelled"].map(status => ({ status })), workCounts: counts, agents: [], projects: [], approvals: [], runs: [] }) },
@@ -214,7 +215,8 @@ test("ORB-347: sidebar counts every open issue and keeps blocked issues visibly 
   const badge = all.find(n => n.type === "SidebarMenuBadge" && /열린 이슈/.test(n.props["aria-label"]));
   assert.ok(badge); assert.equal(badge.children.at(-1), 4);
   assert.match(badge.props["aria-label"], /막힌 이슈 1건/);
-  assert.match(badge.props.className, /text-bad/);
+  assert.match(badge.props.className, /text-subtle-foreground/);
+  assert.doesNotMatch(badge.props.className, /text-bad/); // ORB-362: only home and approvals use a colored count.
   all.length = 0; counts = { open: 502, blocked: 7, monitoring: 4 }; walk(module.exports.AppSidebar());
   const full = all.find(n => n.type === "SidebarMenuBadge" && /열린 이슈/.test(n.props["aria-label"]));
   assert.equal(full?.children.at(-1), 502); assert.match(full?.props["aria-label"], /막힌 이슈 7건/);

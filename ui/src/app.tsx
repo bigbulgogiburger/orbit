@@ -171,18 +171,17 @@ export function App() {
             e.preventDefault();
             document.getElementById("view")?.focus();
           }}
-          className="sr-only z-[200] rounded-full bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+          className="sr-only z-[200] rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
         >
           본문으로
         </a>
         <SidebarProvider>
           <AppSidebar />
           <SidebarInset className="min-w-0 overflow-x-clip">
-            <div className="aurora" aria-hidden="true" />
             <SessionBanner />
             <Topbar title={title} />
-            <main id="view" tabIndex={-1} className="relative z-[1] mx-auto w-full max-w-[1280px] flex-1 px-4 pt-6 pb-16 outline-none sm:px-6 lg:px-8">
-              <div key={route.path + "?" + route.query.toString()} className="page-in">
+            <main id="view" tabIndex={-1} className="relative z-[1] mx-auto w-full max-w-[1280px] flex-1 px-4 pt-6 pb-16 outline-none lg:px-6">
+              <div key={route.path + "?" + route.query.toString()}>
                 <ErrorBoundary>{pageOf(route)}</ErrorBoundary>
               </div>
             </main>

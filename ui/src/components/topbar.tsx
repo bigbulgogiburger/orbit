@@ -45,12 +45,11 @@ function LivePill() {
           aria-live="polite"
           tabIndex={0}
           className={cn(
-            "inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors",
+            "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-xs font-medium whitespace-nowrap transition-colors",
             on ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn",
           )}
         >
           <span className="relative flex size-2" aria-hidden="true">
-            {on && <span className="live-ping absolute inline-flex size-full rounded-full bg-ok" />}
             <span className={cn("relative inline-flex size-2 rounded-full", on ? "bg-ok" : "bg-warn")} />
           </span>
           <span className="hidden sm:inline">{text}</span>
@@ -74,7 +73,7 @@ function ThemeMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="테마 바꾸기" className="rounded-full">
+        <Button variant="ghost" size="icon-sm" aria-label="테마 바꾸기">
           <Cur />
         </Button>
       </DropdownMenuTrigger>
@@ -109,9 +108,9 @@ function NewMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" className="rounded-full bg-brand text-white shadow-[0_6px_18px_-6px_rgb(124_92_255/0.7)] hover:opacity-95" aria-label="새로 만들기">
+        <Button className="h-8" aria-label="새로 만들기">
           <Plus />
-          <span className="hidden sm:inline">새로 만들기</span>
+          <span className="hidden lg:inline">새로 만들기</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
@@ -130,21 +129,21 @@ function NewMenu() {
 
 export function Topbar({ title }: { title: string }) {
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border/60 bg-background/70 px-3 backdrop-blur-xl sm:px-4 md:rounded-t-[inherit]">
-      <SidebarTrigger className="rounded-full" aria-label="메뉴 열고 닫기" />
+    <header className="sticky top-0 z-30 flex min-h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-3 sm:px-4 md:rounded-t-[inherit]">
+      <SidebarTrigger aria-label="메뉴 열고 닫기" />
       <div className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
-      <div className="min-w-0 flex-1 truncate text-sm font-semibold" title={title}>{title}</div>
+      <div className="min-w-0 flex-1 text-sm font-semibold md:min-w-fit md:shrink-0" title={title}>{title}</div>
       <button
         type="button"
         onClick={() => setPalette(true)}
-        className="hidden h-9 w-64 items-center gap-2 rounded-full border border-border bg-card/80 px-3.5 text-sm text-muted-foreground shadow-xs transition-colors hover:border-primary/40 hover:text-foreground md:flex lg:w-80"
+        className="hidden h-8 min-w-0 w-64 shrink items-center gap-2 overflow-hidden rounded-md border border-input bg-card px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex lg:w-80"
         aria-label="찾기와 명령 열기"
       >
-        <Search className="size-4" />
+        <Search className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-left">찾기 · 이동 · 명령</span>
-        <Kbd>{isMac ? "⌘" : "Ctrl"} K</Kbd>
+        <Kbd className="hidden xl:inline-flex">{isMac ? "⌘" : "Ctrl"} K</Kbd>
       </button>
-      <Button variant="ghost" size="icon-sm" className="rounded-full md:hidden" aria-label="찾기와 명령 열기" onClick={() => setPalette(true)}>
+      <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="찾기와 명령 열기" onClick={() => setPalette(true)}>
         <Search />
       </Button>
       <LivePill />

@@ -9,7 +9,7 @@ import { dismissToast, toastStore, useStore, type Tone } from "@/lib/store";
 import { codeParts } from "@/lib/plain";
 
 const ICON: Record<Tone, typeof Info> = { ok: CircleCheck, bad: CircleAlert, info: Info, warn: TriangleAlert };
-const COLOR: Record<Tone, string> = { ok: "text-ok", bad: "text-bad", info: "text-primary", warn: "text-warn" };
+const COLOR: Record<Tone, string> = { ok: "text-ok", bad: "text-bad", info: "text-info", warn: "text-warn" };
 
 export function Toaster() {
   const toasts = useStore(toastStore);
@@ -51,13 +51,13 @@ export function Toaster() {
                 else boxes.current.set(t.id, el);
               }}
               className={cn(
-                "pointer-events-none flex items-start gap-2.5 rounded-2xl border border-border/60 bg-popover/95 px-4 py-3 text-sm text-popover-foreground shadow-[var(--shadow-lift)] backdrop-blur-md transition-opacity duration-150 motion-reduce:transition-none",
+                "pointer-events-none flex items-start gap-2.5 rounded-xl border border-border bg-popover px-4 py-3 text-[13px] leading-[18px] text-popover-foreground shadow-(--shadow-pop) transition-opacity duration-150 motion-reduce:transition-none",
                 peek === t.id && "opacity-20",
               )}
             >
               <I className={cn("mt-0.5 size-4 shrink-0", COLOR[t.tone])} aria-hidden="true" />
               <div className="min-w-0 flex-1 text-pretty">
-                {codeParts(t.text).map((p, i) => (p.code ? <code key={i} className="rounded bg-secondary px-1 font-mono text-[12px]">{p.text}</code> : p.text))}
+                {codeParts(t.text).map((p, i) => (p.code ? <code key={i} className="rounded-sm bg-muted px-1 font-mono text-xs text-subtle-foreground">{p.text}</code> : p.text))}
                 {t.action && (
                   <button
                     type="button"
@@ -66,7 +66,7 @@ export function Toaster() {
                       t.action?.run();
                       dismissToast(t.id);
                     }}
-                    className="pointer-events-auto ml-2 rounded-full border border-border px-2.5 py-0.5 text-xs font-medium hover:bg-muted"
+                    className="pointer-events-auto ml-2 inline-flex min-h-7 items-center rounded-md border border-border px-2.5 py-0.5 text-xs font-medium hover:bg-muted"
                   >
                     {t.action.label}
                   </button>
@@ -76,7 +76,7 @@ export function Toaster() {
                 type="button"
                 data-toast-close=""
                 onClick={() => dismissToast(t.id)}
-                className="pointer-events-auto -mr-1 rounded-md p-0.5 text-muted-foreground hover:text-foreground"
+                className="pointer-events-auto -mr-1 flex size-7 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
                 aria-label="알림 닫기"
               >
                 <X className="size-3.5" />

@@ -7,8 +7,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --text-sm: 0.9375rem;
-  --text-sm--line-height: 1.4;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.45;
   --font-sans: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --font-heading: var(--font-sans);
   --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Consolas, "D2Coding", monospace;
@@ -32,6 +32,7 @@
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
   --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
   --color-muted: var(--muted);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-secondary: var(--secondary);
@@ -55,113 +56,103 @@
   --color-peach: var(--peach);
   --color-pink: var(--pink);
   --color-mint: var(--mint);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
 }
 
 :root {
-  --radius: 0.625rem;
-  --background: #fbf8f4;
-  --foreground: #1e1b33;
+  --radius: 0.5rem;
+  --background: #f8f8fa;
+  --foreground: #17171c;
   --card: #ffffff;
-  --card-foreground: #1e1b33;
+  --card-foreground: #17171c;
   --popover: #ffffff;
-  --popover-foreground: #1e1b33;
-  --primary: #7c5cff;
+  --popover-foreground: #17171c;
+  --primary: #5b3fd6;
   --primary-foreground: #ffffff;
-  --secondary: #f2eeff;
-  --secondary-foreground: #4532b8;
-  --muted: #f4f0ea;
-  --muted-foreground: #6b6780;
-  --accent: #f1ecff;
-  --accent-foreground: #3b2b9c;
-  --destructive: #e11d48;
-  --border: #ebe5dc;
-  --input: #e4ddd3;
-  --ring: #9c86ff;
+  --secondary: #f1f1f4;
+  --secondary-foreground: #17171c;
+  --muted: #f1f1f4;
+  --muted-foreground: #5c5c6b;
+  --subtle-foreground: #6b6b79;
+  --accent: #eeeafd;
+  --accent-foreground: #3b2a9c;
+  --destructive: #b81335;
+  --border: #e3e3ea;
+  --input: #8e8e9b;
+  --ring: #5b3fd6;
   --chart-1: #7c5cff;
   --chart-2: #ff6fb5;
   --chart-3: #ffb38a;
   --chart-4: #34c9a3;
   --chart-5: #38a6f5;
-  --sidebar: #f5f1ea;
-  --sidebar-foreground: #2a2740;
-  --sidebar-primary: #7c5cff;
+  --sidebar: #f1f1f5;
+  --sidebar-foreground: #2a2a33;
+  --sidebar-primary: #5b3fd6;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ebe5fb;
-  --sidebar-accent-foreground: #25195e;
-  --sidebar-border: #e8e0d4;
-  --sidebar-ring: #9c86ff;
+  --sidebar-accent: #e6e3f7;
+  --sidebar-accent-foreground: #2f2180;
+  --sidebar-border: #e3e3ea;
+  --sidebar-ring: #5b3fd6;
 
   --ok: #08755a;
-  --ok-soft: #dcf6ec;
+  --ok-soft: #e6f5ec;
   --warn: #945600;
-  --warn-soft: #fff0d3;
+  --warn-soft: #fcf1d6;
   --bad: #b81335;
-  --bad-soft: #ffe3e9;
+  --bad-soft: #fdeceb;
   --info: #1266ad;
-  --info-soft: #e0f0ff;
+  --info-soft: #e7f0fc;
   --peach: #ffb38a;
   --pink: #ff6fb5;
   --mint: #34c9a3;
 
-  --grad-brand: linear-gradient(118deg, #7c5cff 0%, #b45cff 38%, #ff6fb5 70%, #ffb38a 100%);
-  --aurora-a: rgb(124 92 255 / 0.2);
-  --aurora-b: rgb(255 160 120 / 0.22);
-  --aurora-c: rgb(52 201 163 / 0.16);
-  --shadow-soft: 0 1px 2px rgb(30 27 51 / 0.04), 0 10px 30px -14px rgb(30 27 51 / 0.16);
-  --shadow-lift: 0 2px 4px rgb(30 27 51 / 0.05), 0 18px 40px -16px rgb(60 40 160 / 0.28);
-  --surface-ring: rgb(30 27 51 / 0.07);
+  --shadow-pop: 0 4px 12px rgb(23 23 28 / 0.08), 0 16px 32px -8px rgb(23 23 28 / 0.12);
+  --primary-hover: color-mix(in oklab, var(--primary), black 12%);
+  --overlay: rgb(23 23 28 / 0.4);
 }
 
 .dark {
-  --background: #0c0e21;
-  --foreground: #ebe9fb;
-  --card: #14173a;
-  --card-foreground: #ebe9fb;
-  --popover: #171a3f;
-  --popover-foreground: #ebe9fb;
-  --primary: #9d87ff;
-  --primary-foreground: #120d33;
-  --secondary: #221e4c;
-  --secondary-foreground: #d8d0ff;
-  --muted: #1a1d40;
-  --muted-foreground: #a09dc4;
-  --accent: #252159;
-  --accent-foreground: #e6e0ff;
-  --destructive: #ff6b86;
-  --border: rgb(255 255 255 / 0.08);
-  --input: rgb(255 255 255 / 0.13);
-  --ring: #8b72ff;
-  --sidebar: #090b1b;
-  --sidebar-foreground: #dcd9f5;
-  --sidebar-primary: #9d87ff;
-  --sidebar-primary-foreground: #120d33;
-  --sidebar-accent: #1c1a45;
-  --sidebar-accent-foreground: #f0edff;
-  --sidebar-border: rgb(255 255 255 / 0.07);
-  --sidebar-ring: #8b72ff;
+  --background: #111114;
+  --foreground: #ededf0;
+  --card: #18181d;
+  --card-foreground: #ededf0;
+  --popover: #1c1c22;
+  --popover-foreground: #ededf0;
+  --primary: #8f7cff;
+  --primary-foreground: #14121f;
+  --secondary: #1f1f26;
+  --secondary-foreground: #ededf0;
+  --muted: #1f1f26;
+  --muted-foreground: #a6a6b4;
+  --subtle-foreground: #9494a3;
+  --accent: #26214a;
+  --accent-foreground: #d9d2ff;
+  --destructive: #ff7a93;
+  --border: #2b2b35;
+  --input: #777789;
+  --ring: #8f7cff;
+  --sidebar: #0c0c0f;
+  --sidebar-foreground: #dcdce3;
+  --sidebar-primary: #8f7cff;
+  --sidebar-primary-foreground: #14121f;
+  --sidebar-accent: #221d45;
+  --sidebar-accent-foreground: #e4deff;
+  --sidebar-border: #24242c;
+  --sidebar-ring: #8f7cff;
 
-  --ok: #43dcb2;
-  --ok-soft: rgb(67 220 178 / 0.14);
-  --warn: #ffc457;
-  --warn-soft: rgb(255 196 87 / 0.14);
-  --bad: #ff7a93;
-  --bad-soft: rgb(255 122 147 / 0.15);
-  --info: #6cc0ff;
-  --info-soft: rgb(108 192 255 / 0.14);
+  --ok: #5fd39a;
+  --ok-soft: #12301f;
+  --warn: #f0c15c;
+  --warn-soft: #362a0c;
+  --bad: #ff9a92;
+  --bad-soft: #3a1614;
+  --info: #8dbcff;
+  --info-soft: #13273f;
 
-  --aurora-a: rgb(124 92 255 / 0.34);
-  --aurora-b: rgb(255 111 181 / 0.2);
-  --aurora-c: rgb(52 201 163 / 0.18);
-  --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.3), 0 12px 32px -14px rgb(0 0 0 / 0.6);
-  --shadow-lift: 0 2px 6px rgb(0 0 0 / 0.35), 0 20px 44px -16px rgb(124 92 255 / 0.4);
-  --surface-ring: rgb(255 255 255 / 0.07);
+  --shadow-pop: 0 4px 12px rgb(0 0 0 / 0.4), 0 16px 32px -8px rgb(0 0 0 / 0.5);
 }
 
 @layer base {
@@ -193,10 +184,10 @@
   h1,
   h2,
   h3 {
-    letter-spacing: -0.02em;
+    letter-spacing: -0.01em;
   }
   ::selection {
-    background: rgb(124 92 255 / 0.22);
+    background: color-mix(in oklab, var(--primary) 22%, transparent);
   }
   :focus-visible {
     outline: 2px solid var(--ring);
@@ -211,81 +202,19 @@
 @utility surface {
   background: var(--card);
   color: var(--card-foreground);
-  border-radius: 18px;
-  box-shadow: var(--shadow-soft), 0 0 0 1px var(--surface-ring);
+  border: 1px solid var(--border);
+  border-radius: 8px;
 }
 
+/* Compatibility until screen lanes remove the old utility names. */
 @utility lift {
-  transition:
-    transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 180ms ease;
-  &:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-lift), 0 0 0 1px var(--surface-ring);
-  }
-  &:active {
-    transform: translateY(0) scale(0.995);
-  }
+  transition: background-color 180ms ease-out;
+  &:hover { background: var(--muted); }
 }
-
-@utility text-brand {
-  background: var(--grad-brand);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
-@utility bg-brand {
-  background: var(--grad-brand);
-}
-
-/* ── 오로라 바탕 — 본문 패널 위쪽에 은은하게 ── */
-.aurora {
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 460px;
-  pointer-events: none;
-  z-index: 0;
-  background:
-    radial-gradient(40% 60% at 12% 0%, var(--aurora-a), transparent 70%),
-    radial-gradient(36% 55% at 58% -8%, var(--aurora-b), transparent 70%),
-    radial-gradient(34% 50% at 96% 6%, var(--aurora-c), transparent 70%);
-  mask-image: linear-gradient(to bottom, #000 30%, transparent);
-  -webkit-mask-image: linear-gradient(to bottom, #000 30%, transparent);
-}
-
-/* ── 화면 전환 ── */
-@keyframes page-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
-}
-.page-in {
-  animation: page-in 260ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-.stagger > * {
-  animation: page-in 320ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-.stagger > *:nth-child(2) {
-  animation-delay: 40ms;
-}
-.stagger > *:nth-child(3) {
-  animation-delay: 80ms;
-}
-.stagger > *:nth-child(4) {
-  animation-delay: 120ms;
-}
-.stagger > *:nth-child(5) {
-  animation-delay: 160ms;
-}
-.stagger > *:nth-child(n + 6) {
-  animation-delay: 200ms;
-}
+@utility text-brand { color: var(--primary); }
+@utility bg-brand { background: var(--primary); }
+.aurora { display: none; }
+.page-in, .stagger > * { animation: none; }
 
 /* ── skeleton 반짝임 ── */
 @keyframes shimmer {
@@ -302,230 +231,21 @@
   animation: shimmer 1.4s ease-in-out infinite;
 }
 
-/* ── 실시간 점 ── */
-@keyframes live-ping {
-  0% {
-    transform: scale(1);
-    opacity: 0.7;
-  }
-  80%,
-  100% {
-    transform: scale(2.6);
-    opacity: 0;
-  }
-}
-.live-ping {
-  animation: live-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
-}
-
-/* ── 마스코트(에이전트) ── */
-.mascot {
-  overflow: visible;
-}
-.mascot .m-orbit {
-  transform-box: view-box;
-  transform-origin: 32px 34px;
-}
-.mascot .m-body,
-.mascot .m-eyes,
-.mascot .m-sweat,
-.mascot .m-zz,
-.mascot .m-glow,
-.mascot .m-lids {
+/* Only a running orb moves. Resting expressions and orbit drawings are still. */
+.live-ping, .orbit-track, .orbit-upright, .orbit-core, .twinkle { animation: none; }
+.mascot { overflow: visible; }
+.mascot .m-body {
   transform-box: fill-box;
   transform-origin: center;
 }
-@keyframes m-float {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-5%);
-  }
-}
-@keyframes m-look {
-  0%,
-  18% {
-    transform: translateX(0);
-  }
-  30%,
-  48% {
-    transform: translateX(-9%);
-  }
-  60%,
-  78% {
-    transform: translateX(9%);
-  }
-  90%,
-  100% {
-    transform: translateX(0);
-  }
-}
-@keyframes m-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes m-bounce {
-  0%,
-  100% {
-    transform: translateY(0) scale(1, 1);
-  }
-  30% {
-    transform: translateY(-12%) scale(0.96, 1.04);
-  }
-  55% {
-    transform: translateY(0) scale(1.06, 0.93);
-  }
-  70% {
-    transform: translateY(-3%) scale(0.99, 1.01);
-  }
-}
-@keyframes m-glow {
-  0%,
-  100% {
-    opacity: 0.35;
-    transform: scale(0.92);
-  }
-  50% {
-    opacity: 0.85;
-    transform: scale(1.08);
-  }
-}
-@keyframes m-drip {
-  0% {
-    transform: translateY(-10%);
-    opacity: 0;
-  }
-  25% {
-    opacity: 1;
-  }
-  80% {
-    transform: translateY(35%);
-    opacity: 1;
-  }
-  100% {
-    transform: translateY(45%);
-    opacity: 0;
-  }
-}
-@keyframes m-blink {
-  0%,
-  92%,
-  100% {
-    transform: scaleY(1);
-  }
-  95% {
-    transform: scaleY(0.12);
-  }
-}
-@keyframes m-zz {
-  0% {
-    transform: translate(0, 0) scale(0.7);
-    opacity: 0;
-  }
-  30% {
-    opacity: 1;
-  }
-  100% {
-    transform: translate(40%, -60%) scale(1.1);
-    opacity: 0;
-  }
-}
-@keyframes m-shake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  20% {
-    transform: translateX(-3%);
-  }
-  40% {
-    transform: translateX(3%);
-  }
-  60% {
-    transform: translateX(-2%);
-  }
-  80% {
-    transform: translateX(2%);
-  }
-}
-.mascot[data-mood="idle"] .m-body {
-  animation: m-float 4.2s ease-in-out infinite;
-}
-.mascot[data-mood="idle"] .m-eyes {
-  animation: m-blink 5.5s ease-in-out infinite;
-}
-.mascot[data-mood="working"] .m-eyes {
-  animation: m-look 2.6s ease-in-out infinite;
-}
-.mascot[data-mood="working"] .m-orbit {
-  animation: m-spin 2.4s linear infinite;
+@keyframes m-working {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-2px); }
 }
 .mascot[data-mood="working"] .m-body {
-  animation: m-float 2.2s ease-in-out infinite;
+  animation: m-working 2s ease-in-out infinite;
 }
-.mascot[data-mood="waiting"] .m-body {
-  animation: m-bounce 1.15s cubic-bezier(0.3, 0.7, 0.4, 1) infinite;
-}
-.mascot[data-mood="waiting"] .m-glow {
-  animation: m-glow 1.15s ease-in-out infinite;
-}
-.mascot[data-mood="error"] .m-sweat {
-  animation: m-drip 1.9s ease-in infinite;
-}
-.mascot[data-mood="error"] .m-body {
-  animation: m-shake 2.8s ease-in-out infinite;
-}
-.mascot[data-mood="sleeping"] .m-zz {
-  animation: m-zz 2.8s ease-out infinite;
-}
-.mascot[data-mood="sleeping"] .m-body {
-  animation: m-float 6s ease-in-out infinite;
-}
-
-/* ── 궤도 그림(홈 히어로) ── */
-@keyframes orbit-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes orbit-counter {
-  to {
-    transform: rotate(-360deg);
-  }
-}
-.orbit-track {
-  animation: orbit-spin var(--orbit-dur, 40s) linear infinite;
-}
-.orbit-upright {
-  animation: orbit-counter var(--orbit-dur, 40s) linear infinite;
-}
-@keyframes core-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgb(124 92 255 / 0.35), 0 10px 30px -8px rgb(124 92 255 / 0.55);
-  }
-  50% {
-    box-shadow: 0 0 0 14px rgb(124 92 255 / 0), 0 10px 30px -8px rgb(255 111 181 / 0.55);
-  }
-}
-.orbit-core {
-  animation: core-pulse 3.2s ease-in-out infinite;
-}
-@keyframes twinkle {
-  0%,
-  100% {
-    opacity: 0.25;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-.twinkle {
-  animation: twinkle 2.8s ease-in-out infinite;
-}
+.mascot-motion-paused * { animation-play-state: paused !important; }
 
 /* ── 토스트 ── */
 @keyframes toast-in {
@@ -539,7 +259,7 @@
   }
 }
 .toast-in {
-  animation: toast-in 220ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: toast-in 180ms ease-out both;
 }
 
 /* 가는 스크롤 막대 */
@@ -575,9 +295,10 @@ html[data-page-hidden="true"] *::after {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
+    animation: none !important;
+    animation-duration: 0s !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition: none !important;
     scroll-behavior: auto !important;
   }
   .mascot *,
