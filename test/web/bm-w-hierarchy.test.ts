@@ -20,12 +20,14 @@ const read = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.met
 const nodes = (n: unknown): Node[] => Array.isArray(n) ? n.flatMap(nodes) : n && typeof n === "object" && "children" in n ? [n as Node, ...nodes((n as Node).children)] : [];
 const text = (n: unknown): string => Array.isArray(n) ? n.map(text).join("") : n && typeof n === "object" && "children" in n ? text((n as Node).children) : typeof n === "string" || typeof n === "number" ? String(n) : "";
 function screen(file: string, extra: Record<string, unknown> = {}) {
+  const slots: any[] = [];
+  let cursor = 0;
   const mod = { exports: {} as Record<string, any> };
   runInNewContext(transformSync(read(file), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module: mod, exports: mod.exports, jsx, Fragment: "Fragment",
     require(n: string) {
       if (n in extra) return extra[n];
-      if (n === "react") return { useState: (v: unknown) => [typeof v === "function" ? v() : v, () => {}], useEffect() {}, useRef: (v: unknown) => ({ current: v }), useId: () => "field" };
+      if (n === "react") return { useState: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof v === "function" ? v() : v; return [slots[i], (next: unknown) => { slots[i] = typeof next === "function" ? next(slots[i]) : next; }]; }, useEffect() {}, useRef: (v: unknown) => ({ current: v }), useId: () => "field" };
       if (n === "@/lib/labels") return labels;
       if (n === "@/lib/format") return format;
       if (n === "@/lib/plain") return plain;
@@ -43,7 +45,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       return names;
     },
   });
-  return (name: string, props: Record<string, unknown>) => mod.exports[name](props) as Node;
+  return (name: string, props: Record<string, unknown>) => { cursor = 0; return mod.exports[name](props) as Node; };
 }
 const work = { id: "w", title: "막힌 일", projectId: "p", projectName: "프로젝트", status: "blocked", priority: "P1", version: 2, kind: "task", source: "local", createdBy: "system", assigneeAgentId: "agent", body: "본문", goalId: null };
 const runs = { runs: [{ id: "run", status: "failed", outcome: "brain:failed", refs: {}, startedAt: "", error: null }], startCards: [], queue: [] };
@@ -165,4 +167,19 @@ test("후보의 정확한 저장소·head·base가 있어야 변경 링크를 �
   const r = { projectId: "p", refs: { repoRoot: "r", commit: "b".repeat(40), base: "a".repeat(40) } };
   assert.equal(pickup.candidateRunHref(r), `#/projects/p/repos/r?head=${r.refs.commit}&base=${r.refs.base}`);
   for (const bad of [{ ...r, projectId: null }, { ...r, refs: {} }, { ...r, refs: { ...r.refs, base: "" } }, { ...r, refs: { ...r.refs, repoRoot: "" } }]) assert.equal(pickup.candidateRunHref(bad), null);
+});
+
+test("W1 위임할 에이전트를 바꾸면 머리와 본문 단추가 같은 선택을 쓰고 이슈 이동에는 남기지 않는다", () => {
+  let current = { ...work, status: "todo" };
+  const render = screen("pages/work.tsx", { "@/hooks/use-api": { useApi: (p: string) => ({ data: p.endsWith("/runs") ? { runs: [], startCards: [], queue: [] } : current, error: null, reload() {} }) } });
+  const first = nodes(render("WorkItemPage", { id: "w" }));
+  const box = first.find((n) => typeof n.type === "function" && n.type.name === "DelegateBox")!;
+  box.props.onPickAgent("다른 에이전트");
+  const second = nodes(render("WorkItemPage", { id: "w" }));
+  assert.equal(second.find((n) => typeof n.type === "function" && n.type.name === "DelegateBox")?.props.pickedAgent, "다른 에이전트");
+  const strip = second.find((n) => n.type === "StatusStrip")!;
+  assert.equal(strip.props.action.props.pickedAgent, "다른 에이전트");
+  current = { ...current, id: "다른 이슈" };
+  const moved = nodes(render("WorkItemPage", { id: current.id }));
+  assert.equal(moved.find((n) => n.type === "StatusStrip")?.props.action.props.pickedAgent, "");
 });

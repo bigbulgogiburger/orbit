@@ -1,3 +1,4 @@
+import { fieldParts } from "../helpers/field-parts.ts";
 // ORB-198 화면 — 에이전트 대화창·일감 초안 카드·맡기기·결과 표시. 진짜 소스를 esbuild 로 바꿔 vm 에서 그린다(React 없음) + 소스 글자 검사.
 // 막혀야 하는 것: [맡기기] 전에 요청을 보내는 것, 담당·자동 시작 같은 칸을 보내는 것, 초안 값을 사람이 고친 값 대신 보내는 것, 모델 글을 HTML 로 그리는 것.
 import assert from "node:assert/strict";
@@ -25,7 +26,7 @@ function mount(file: string, name: string, props: Record<string, unknown>, extra
   runInNewContext(src, {
     module, exports: module.exports, Promise, Error, Fragment: "Fragment",
     jsx: (type: unknown, p: VNode["props"] | null, ...children: unknown[]) => ({ type, props: p ?? {}, children }),
-    require: (n: string) => (n === "react" ? react : n === "cn" ? { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") } : n === "@/lib/clarify" ? clarify : n in extra ? extra[n] : n === "@/lib/store" ? { toast() {} } : loose),
+    require: (n: string) => (n === "react" ? react : n === "cn" ? { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") } : n === "@/components/common" ? fieldParts : n === "@/lib/clarify" ? clarify : n in extra ? extra[n] : n === "@/lib/store" ? { toast() {} } : loose),
   });
   const render = (): VNode[] => {
     i = 0;

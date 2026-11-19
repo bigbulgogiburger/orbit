@@ -107,7 +107,8 @@ test("ORB-316 6 빈 프로젝트: 에이전트 만들기 단추에도 「+」 ·
 
 test("ORB-316 7 프로젝트 이슈 목록: 상태 표지 폭이 달라도 제목은 같은 x 에서 시작(고정 폭 칸)", () => {
   const p = ui("pages/projects.tsx");
-  assert.match(p, /<span className="flex w-\[5\.5rem\] shrink-0"><StateBadge k=\{w\.status\} table=\{WORK\} \/><\/span>\n\s*<span className="min-w-0 flex-1 truncate text-sm font-medium" title=\{w\.title\}>/);
+  assert.match(p, /icon=\{<WorkIcon status=\{w\.status\} className="size-4" \/>\}/, "상태 기호는 같은 16px 폭으로 제목 앞에 온다");
+  assert.match(p, /badges=\{<StateBadge k=\{w\.status\} table=\{WORK\} \/>\}/, "상태 이름과 색을 잃으면 안 된다");
 });
 
 test("ORB-316 9 새 예산 정책: 꺼진 「만들기」 이유는 FormActions 로 단추 줄 아래 오른쪽", () => {

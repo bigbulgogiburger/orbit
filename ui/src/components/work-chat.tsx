@@ -26,7 +26,7 @@ type RunsView = { runs: { id: string; status: string; outcome?: string | null; p
 
 function chatReadNotice(session: ClarifySession) {
   const notice = readNotice(session);
-  if (notice && session.repo?.read === false && /^이 (?:두뇌|모델)의 읽기 전용 확인/.test(session.repo.reason ?? "")) return { ...notice, text: "이 모델은 저장소의 코드를 읽지 않고 답해요. 지금 그대로 진행해도 돼요. 코드를 읽게 하려면 모델 화면에서 읽기 전용 확인을 돌려 주세요." };
+  if (notice && session.repo?.read === false && /^이 (?:두뇌|모델)의 읽기 전용 확인/.test(session.repo.reason ?? "")) return { ...notice, text: "이 모델은 저장소의 코드를 읽지 않고 답해요. 그대로 진행하거나 모델 화면에서 읽기 전용 확인을 돌려 코드를 읽게 할 수 있어요." };
   return notice;
 }
 

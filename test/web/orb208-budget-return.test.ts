@@ -1,3 +1,4 @@
+import { fieldParts } from "../helpers/field-parts.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -15,10 +16,10 @@ const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String
 function load(file: string, mocks: Record<string, unknown> = {}, extra = "", globals: Record<string, unknown> = {}) {
   const module = { exports: {} as Record<string, any> };
   const state: any[] = []; let index = 0; const effects: (() => void)[] = [];
-  const react = { useState(v: any) { const k = index++; if (!(k in state)) state[k] = typeof v === "function" ? v() : v; return [state[k], (x: any) => state[k] = typeof x === "function" ? x(state[k]) : x]; }, useEffect(f: () => void) { effects.push(f); }, useRef: (v: unknown) => ({ current: v }), useCallback: (v: unknown) => v };
+  const react = { useId: () => "chat-answer", useState(v: any) { const k = index++; if (!(k in state)) state[k] = typeof v === "function" ? v() : v; return [state[k], (x: any) => state[k] = typeof x === "function" ? x(state[k]) : x]; }, useEffect(f: () => void) { effects.push(f); }, useRef: (v: unknown) => ({ current: v }), useCallback: (v: unknown) => v };
   runInNewContext(transformSync(ui(file) + extra, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Promise, Error, URLSearchParams, location: { hash: "#/budget" }, ...globals, Fragment: "Fragment", jsx: (type: unknown, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
-    require: (n: string) => n in mocks ? mocks[n] : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : n === "@/lib/confirm" ? confirmLib : loose,
+    require: (n: string) => n in mocks ? mocks[n] : n === "@/components/common" ? fieldParts : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : n === "@/lib/confirm" ? confirmLib : loose,
   });
   return { exports: module.exports, render(name: string, props: any) { index = 0; const tree = module.exports[name](props); for (const f of effects.splice(0)) f(); return tree; } };
 }

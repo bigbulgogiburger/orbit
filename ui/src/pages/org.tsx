@@ -11,7 +11,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
 import { instructionsErrorText, isConflict, remainingChars, syncInstructions } from "@/lib/clarify";
 import { OrbitHero } from "@/components/orbit-hero";
-import { useIsNarrow } from "@/hooks/use-mobile";
 import { Mascot } from "@/components/mascot";
 import { runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { candidateRunHref, WORK_START_LABELS } from "@/lib/pickup";
@@ -53,8 +52,7 @@ function Tree({ nodes, brains, depth = 0 }: { nodes: OrgNode[]; brains: BrainLis
 
 export function OrgPage({ presetProject }: { presetProject: string }) {
   const dir = useDir();
-  const narrow = useIsNarrow();
-  const [orbitOpen, setOrbitOpen] = useState(() => !narrow);
+  const [orbitOpen, setOrbitOpen] = useState(false);
   const q = useApi<{ roots: OrgNode[] }>("/api/org");
   const brains = useApi<BrainList>("/api/brains");
   const permit = usePermit();
@@ -136,7 +134,7 @@ export function AgentPage({ id }: { id: string }) {
     : running ? `${runningWork?.title ?? "맡은 일"}을 하는 중이에요.`
     : waiting ? "사람의 결정이나 적용을 기다려요."
     : runs.length === 0 ? a.projectId ? "아직 맡은 일이 없어요. 아래 대화로 일을 맡기거나, 이슈에서 이 에이전트에게 위임할 수 있어요." : "아직 맡은 일이 없어요. 이슈에서 이 에이전트에게 위임할 수 있어요."
-    : runs[0]?.status === "failed" ? "마지막 실행이 실패했어요. 아래 실행 기록에서 이유를 확인해 주세요." : "쉬는 중이에요. 아래 대화로 다음 일을 맡길 수 있어요.";
+    : runs[0]?.status === "failed" ? "마지막 실행이 실패했어요. 아래 실행 기록에서 이유를 확인해 주세요." : "쉬는 중이에요. 아래 대화로 다음 일을 위임할 수 있어요.";
   const statusAction = unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
     : a.status === "paused" && q.data.canManageLook ? <ActionButton size="sm" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "active" })} after={refresh}>다시 켜기</ActionButton>
     : waiting ? <Button size="sm" asChild><a href={waiting.href}>기다리는 결정 보기</a></Button>
@@ -232,8 +230,8 @@ export function AgentPage({ id }: { id: string }) {
               ...(lead
                 ? [] // 리드는 아래 스위치로 본다(ORB-240)
                 : ([
-                    [WORK_START_LABELS.pickup, `새 이슈를 스스로 가져오지 않아요 - ${pickupHint}`],
-                    [WORK_START_LABELS.start, `가져온 이슈를 바로 시작하지 않아요 - ${pickupHint}`],
+                    [WORK_START_LABELS.pickup, `${a.autoPickup ? "켬" : "끔"} · 새 이슈를 스스로 가져오지 않아요 - ${pickupHint}`],
+                    [WORK_START_LABELS.start, `${a.autoStart ? "켬" : "끔"} · 가져온 이슈를 바로 시작하지 않아요 - ${pickupHint}`],
                   ] as [string, string][])),
               ["멈춤 사유", a.holds.length === 0 ? "없음" : <span className="text-warn">{"멈춤 조건이 있어요"}</span>],
               [

@@ -59,7 +59,7 @@ test("ORB-240 the agent page has the two switches for leads only, PATCHes with t
   assert.match(src, /<Checkbox id=\{r\.id\}[^>]*checked=\{r\.on\} disabled=\{r\.disabled\} onCheckedChange=/);
   assert.match(src, /if \(isConflict\(e\)\) setConflict\(true\);/);
   // 리드가 아니면 지금처럼 이유 글만.
-  assert.match(src, /\[WORK_START_LABELS\.pickup, `새 이슈를 스스로 가져오지 않아요 - \$\{pickupHint\}`\]/);
+  assert.match(src, /\[WORK_START_LABELS\.pickup, `\$\{a\.autoPickup \? "켬" : "끔"\} · 새 이슈를 스스로 가져오지 않아요 - \$\{pickupHint\}`\]/);
 });
 
 test("ORB-240 Codex r1·r2 - a switch save (version bump) keeps unsaved instructions, my own save is not a conflict, someone else's change while I type is", () => {

@@ -1,3 +1,4 @@
+import { fieldParts } from "../helpers/field-parts.ts";
 // ORB-206 화면 — 되묻기 대화의 막힌 줄. 화면 lib 가 줄의 code 로 '지금 정하기'(#/budget) 링크를 정하고, 막힌 줄은 한 번만 보인다.
 // 다시 나면 빨개지는 것: 예산 미설정 막힘에 다음 길이 없는 것, 같은 글이 말풍선과 띠로 두 번 보이는 것, 코드가 있는데 일반 알림을 또 띄우는 것.
 import assert from "node:assert/strict";
@@ -38,12 +39,12 @@ function renderChat(session: unknown): VNode[] {
   const module = { exports: {} as Record<string, any> };
   const state: unknown[] = [];
   let i = 0;
-  const react = { useState: (init: unknown) => { const k = i++; if (!(k in state)) state[k] = init; return [state[k], (v: unknown) => { state[k] = v; }]; } };
+  const react = { useId: () => "chat-answer", useState: (init: unknown) => { const k = i++; if (!(k in state)) state[k] = init; return [state[k], (v: unknown) => { state[k] = v; }]; } };
   const loose = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
   runInNewContext(transformSync(ui("components/clarify-chat.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Promise, Error, Fragment: "Fragment",
     jsx: (type: unknown, props: VNode["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
-    require: (name: string) => (name === "react" ? react : name === "cn" ? { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") } : name === "@/lib/clarify" ? clarify : name === "@/lib/store" ? { toast() {} } : loose),
+    require: (name: string) => (name === "react" ? react : name === "cn" ? { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") } : name === "@/components/common" ? fieldParts : name === "@/lib/clarify" ? clarify : name === "@/lib/store" ? { toast() {} } : loose),
   });
   const out: VNode[] = [];
   const walk = (n: unknown) => {

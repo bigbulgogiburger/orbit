@@ -151,7 +151,7 @@ test("ORB-318 T070·T086 확인창·카드 문구는 실행 환경을 본다 - d
 test("ORB-318 S135 '모델을 Claude Code 로 바꾼 뒤' 링크: 같은 화면이면 모델 고르기 칸으로 옮긴다", () => {
   const n = readNextStep({ purpose: "work", repo: { read: false, reason: "이 모델은 Claude Code 가 아니에요" }, projectId: "p" } as never, "agt-1");
   assert.equal(n?.focus, AGENT_BRAIN_FIELD);
-  assert.match(read("ui/src/pages/org.tsx"), new RegExp(`<select id="${AGENT_BRAIN_FIELD}"`), "옮길 칸의 id 가 다르다");
+  assert.ok(read("ui/src/pages/org.tsx").includes(`fieldAria("${AGENT_BRAIN_FIELD}")`), "옮길 칸의 id 가 다르다");
   assert.match(read("ui/src/components/work-chat.tsx"), /onClick=\{\(e\) => \{ if \(next\.focus && document\.getElementById\(next\.focus\)\) \{ e\.preventDefault\(\); focusSection\(next\.focus\); \} \}\}/);
 });
 

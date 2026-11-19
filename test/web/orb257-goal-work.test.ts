@@ -138,10 +138,10 @@ function render(file: string, exportName: string, props: Record<string, unknown>
       if (name === "react") return { useState: (v: unknown) => [typeof v === "function" ? (v as () => unknown)() : v, () => {}] };
       if (name === "@/hooks/use-api") return { useApi: (p: string | null) => ({ data: p === null ? undefined : respond(p, responses), error: null, reload() {} }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [{ id: "p1", name: "프로젝트" }], projectOf: () => ({ name: "프로젝트" }) }) };
-      if (name === "@/components/common") return { ...loose,
+      if (name === "@/components/common") return new Proxy({
         ListRow: (p: any) => ({ type: "a", props: { href: p.href }, children: [p.icon, p.title, p.meta, p.badges, p.time] }),
         ListGroup: (p: any) => ({ type: "section", props: {}, children: [p.title, p.children] }),
-      };
+      }, { get: (t, k) => Reflect.get(t, k) ?? (k === "__esModule" ? false : String(k)) });
       if (name === "@/lib/goal-work") return goalWorkLib;
       if (name === "@/lib/work-title") return workTitle; // ORB-295 — 진짜 모듈
       if (name === "@/lib/labels") return labels;
@@ -194,7 +194,7 @@ test("ORB-257 이슈 목록(실제로 그림): 주소의 목표·상태로 걸�
   assert.doesNotMatch(text(plain), /거르는 중/);
   // 맞는 일감이 없으면 거르기 풀기 안내(빈 상태가 '일감이 없어요'가 아니다)
   const none = render("pages/work.tsx", "WorkPage", { projectId: "", goalId: "g3", status: "done" }, responses);
-  assert.equal(flat(none).find((n) => n.type === "EmptyState")?.props.title, "이 조건에 맞는 이슈가 없어요");
+  assert.equal(flat(none).find((n) => n.type === "EmptyState")?.props.title, "조건에 맞는 것이 없어요");
   // 끝으로 거르면 접혀 있던 끝 묶음도 펼친다
   const done = render("pages/work.tsx", "WorkPage", { projectId: "", goalId: "g1", status: "done" }, responses);
   assert.deepEqual(hrefs(done).filter((h) => h.startsWith("#/work/")), ["#/work/w-done"]);

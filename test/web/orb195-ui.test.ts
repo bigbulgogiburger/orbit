@@ -1077,8 +1077,8 @@ test("ORB-195-UI 에이전트 줄: 목록을 제대로 읽었을 때만 다시 �
 test("ORB-195-UI 에이전트 줄과 상세에 안내가 그려진다", () => {
   const { NodeCard } = orgOf();
   const n = { id: "1", name: "담당", role: "lead", title: null, projectId: null, brain: "gone", holds: [], status: "active", reports: [], look: null };
-  assert.match(text(NodeCard({ n, brains: { brains: [{ name: "x" }] } })), /모델을 다시 골라 주세요/);
-  assert.doesNotMatch(text(NodeCard({ n, brains: undefined })), /모델을 다시 골라 주세요/);
+  assert.match(NodeCard({ n, brains: { brains: [{ name: "x" }] } }).props.meta, /모델을 다시 골라 주세요/);
+  assert.doesNotMatch(NodeCard({ n, brains: undefined }).props.meta, /모델을 다시 골라 주세요/);
   assert.match(ui("pages/org.tsx"), /brainGone\(brainList\.data, a\.brain\) && /);
 });
 
