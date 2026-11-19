@@ -1,6 +1,6 @@
 // 화면 공통 부품 — id 칩·상대 시각·상태 뱃지·머리말·카드 칸·빈 화면·오류·skeleton·행동 버튼(확인 대화상자).
 // 규칙: 서버에서 온 글은 React 텍스트로만 넣는다(HTML 로 해석하지 않는다).
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { Check, Copy, Loader2, Plus, RotateCw } from "lucide-react";
 import {
@@ -183,6 +183,11 @@ export function PageHeader({
   );
 }
 
+/**
+ * 구역 - 기본(plain)은 테두리 없는 구역: 제목(h2) + 오른쪽 행동 + 내용. 내용이 목록이면 그 목록(ListGroup)이 상자 하나를 가진다.
+ * 양식·설정 묶음처럼 상자가 뜻을 주는 곳만 variant="boxed"(테두리 상자, 안쪽 16px). 상자 안에 상자를 넣지 않는다.
+ * className 에 surface 를 직접 준 호출은 boxed 로 본다.
+ */
 export function Section({
   title,
   description,
@@ -191,6 +196,7 @@ export function Section({
   className,
   bodyClassName,
   id,
+  variant = "plain",
 }: {
   title?: ReactNode;
   description?: ReactNode;
@@ -199,23 +205,26 @@ export function Section({
   className?: string;
   bodyClassName?: string;
   id?: string;
+  variant?: "plain" | "boxed";
 }) {
+  const boxed = variant === "boxed" || /(^|\s)surface(\s|$)/.test(className ?? "");
+  const head = Boolean(title || action);
   return (
-    <section className={cn("surface min-w-0", className)} aria-labelledby={id}>
-      {(title || action) && (
-        <div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-4 pb-3">
+    <section className={cn("min-w-0", boxed && "surface", className)} aria-labelledby={id}>
+      {head && (
+        <div className={cn("flex flex-wrap items-start justify-between gap-x-3 gap-y-2", boxed ? "px-4 pt-4 pb-3" : "pb-3")}>
           <div className="min-w-0 flex-[1_1_14rem]">
             {title && (
-              <h2 id={id} tabIndex={id ? -1 : undefined} className="text-[15px] font-semibold">
+              <h2 id={id} tabIndex={id ? -1 : undefined} className="text-base font-semibold tracking-[-0.01em]">
                 {title}
               </h2>
             )}
-            {description && <p className="mt-0.5 text-xs text-muted-foreground">{description}</p>}
+            {description && <p className="mt-0.5 text-[13px] leading-[18px] text-pretty text-muted-foreground">{description}</p>}
           </div>
           {action && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{action}</div>}
         </div>
       )}
-      <div className={cn("px-5 pb-5", !(title || action) && "pt-5", bodyClassName)}>{children}</div>
+      <div className={cn(boxed && "px-4 pb-4", boxed && !head && "pt-4", bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -734,11 +743,319 @@ export function Labeled({ label, children, className }: { label: ReactNode; chil
 export const WRAP_TABS =
   "h-auto group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start rounded-2xl [&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none";
 
-export function Notice({ tone = "info", children, icon }: { tone?: ToneName; children: ReactNode; icon?: ReactNode }) {
+/** 알림 띠 - 한 화면에 같은 말의 띠는 하나. 행동이 있으면 action 으로 오른쪽 단추 하나. */
+export function Notice({ tone = "info", children, icon, action }: { tone?: ToneName; children: ReactNode; icon?: ReactNode; action?: ReactNode }) {
   return (
     <div role="status" className={cn("flex items-start gap-2.5 rounded-xl px-3.5 py-3 text-sm", TONE_CLASS[tone])}>
       {icon && <span className="mt-0.5 shrink-0">{icon}</span>}
-      <div className="min-w-0 text-pretty">{children}</div>
+      <div className="min-w-0 flex-1 text-pretty">{children}</div>
+      {action && <div className="shrink-0 self-center">{action}</div>}
     </div>
+  );
+}
+
+// ── 목록 줄·지금 상태 줄·칸·숫자 (ORB-362) ─────────────────────────────────────
+// 화면 틀 세 가지(목록·상세·양식)가 같이 쓰는 부품. 같은 크기 카드가 줄지은 화면은 목록 줄로, 상세 화면 머리 아래에는
+// 지금 상태 줄을, 양식 칸은 이름·도움말·오류를 가진 Field 로, 숫자는 "읽는 중"과 "모름"을 0 과 다르게 그리는 Stat 으로.
+
+/**
+ * 목록 묶음 — 테두리 상자 하나 안에서 줄(ListRow)이 선으로 나뉜다.
+ * 머리(title·count·action)는 준 것만 그린다. 줄이 없으면 empty 한 줄, empty 도 없으면 아무것도 그리지 않는다
+ * (읽는 중에는 ListSkeleton 을 쓴다 - 읽는 중에 "없어요"를 보이지 않는다).
+ */
+export function ListGroup({
+  title,
+  count,
+  action,
+  children,
+  empty,
+  className,
+  "aria-label": ariaLabel,
+}: {
+  title?: ReactNode;
+  count?: number;
+  action?: ReactNode;
+  children?: ReactNode;
+  empty?: ReactNode;
+  className?: string;
+  "aria-label"?: string;
+}) {
+  const rows = Children.toArray(children);
+  if (rows.length === 0 && empty === undefined) return null;
+  const head = title !== undefined || action !== undefined;
+  return (
+    <div className={cn("surface min-w-0 overflow-hidden", className)}>
+      {head && (
+        <div className="flex min-h-8 items-center justify-between gap-2 border-b border-border px-3 py-1">
+          <div className="flex min-w-0 items-baseline gap-1.5 text-xs font-medium text-muted-foreground">
+            <span className="min-w-0 truncate" title={typeof title === "string" ? title : undefined}>{title}</span>
+            {count !== undefined && <span className="tnum text-subtle-foreground">{count}</span>}
+          </div>
+          {action !== undefined && <div className="flex shrink-0 items-center gap-1.5">{action}</div>}
+        </div>
+      )}
+      {rows.length > 0 ? (
+        <ul role="list" aria-label={ariaLabel ?? (typeof title === "string" ? title : undefined)} className="divide-y divide-border">
+          {rows.map((row, i) => (
+            <li key={isValidElement(row) && row.key !== null ? row.key : i} className="min-w-0">
+              {row}
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <div className="px-3 py-2.5 text-[13px] leading-[18px] text-pretty text-muted-foreground">{empty}</div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 목록 한 줄 — [앞 기호] [제목 · 덧붙임] [오른쪽: 표지 셋까지 · 시각] (+ 줄 끝 단추 하나).
+ * href 가 있으면 줄 전체가 링크 하나다. 링크 안에 단추·링크를 또 넣지 않는다 - 줄 안 행동은 action 으로 주면 링크 바깥 형제로 그린다.
+ * 좁은 화면에서는 덧붙임이 제목 아래로, 오른쪽 묶음이 다음 줄로 내려간다(가로 넘침 없음).
+ * 제목은 한 줄 말줄임(전체 글은 title). 가리면 안 되는 제목은 wrapTitle 로 줄바꿈한다.
+ */
+export function ListRow({
+  href,
+  onClick,
+  icon,
+  title,
+  titleText,
+  meta,
+  badges,
+  time,
+  action,
+  twoLine = false,
+  wrapTitle = false,
+  tone,
+  className,
+}: {
+  href?: string;
+  onClick?: () => void;
+  icon?: ReactNode;
+  title: ReactNode;
+  titleText?: string;
+  meta?: ReactNode;
+  badges?: ReactNode;
+  time?: ReactNode;
+  action?: ReactNode;
+  twoLine?: boolean;
+  wrapTitle?: boolean;
+  tone?: "bad" | "warn";
+  className?: string;
+}) {
+  const full = titleText ?? (typeof title === "string" ? title : undefined);
+  const body = (
+    <>
+      {icon !== undefined && (
+        <span className={cn("flex h-5 min-w-4 shrink-0 items-center justify-center", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{icon}</span>
+      )}
+      <span className={cn("flex min-w-0 flex-[1_1_12rem] flex-col gap-x-2 gap-y-0.5", !twoLine && "sm:flex-row sm:items-baseline")}>
+        <span className={cn("min-w-0 text-sm font-medium", wrapTitle ? "text-pretty [overflow-wrap:anywhere]" : "truncate")} title={wrapTitle ? undefined : full}>
+          {title}
+        </span>
+        {meta !== undefined && (
+          <span className={cn("min-w-0 text-[13px] leading-[18px] text-muted-foreground", wrapTitle ? "[overflow-wrap:anywhere]" : "truncate", !twoLine && "sm:flex-1 sm:basis-0")} title={!wrapTitle && typeof meta === "string" ? meta : undefined}>{meta}</span>
+        )}
+      </span>
+      {(badges !== undefined || time !== undefined) && (
+        <span className="ml-auto flex min-h-5 shrink-0 items-center gap-2">
+          {badges}
+          {time !== undefined && <span className="tnum text-xs whitespace-nowrap text-subtle-foreground">{time}</span>}
+        </span>
+      )}
+    </>
+  );
+  const row = cn(
+    "flex min-w-0 flex-1 flex-wrap items-start gap-x-2.5 gap-y-1 px-3",
+    twoLine ? "min-h-14 py-2" : "min-h-10 py-2.5",
+    (href !== undefined || onClick !== undefined) && "transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
+  );
+  return (
+    <div className={cn("flex min-w-0 items-center", className)}>
+      {href !== undefined ? (
+        <a href={href} onClick={onClick} className={row}>
+          {body}
+        </a>
+      ) : onClick !== undefined ? (
+        <button type="button" onClick={onClick} className={cn(row, "text-left")}>
+          {body}
+        </button>
+      ) : (
+        <div className={row}>{body}</div>
+      )}
+      {action !== undefined && <div className="flex shrink-0 items-center pr-2 pl-1">{action}</div>}
+    </div>
+  );
+}
+
+/** 목록 자리 표시 — 읽는 중에 줄 모양만 보인다(0 이나 "없어요"를 보이지 않는다). */
+export function ListSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
+  return (
+    <div className={cn("surface min-w-0 divide-y divide-border overflow-hidden", className)} aria-busy="true" aria-label="읽는 중">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex h-10 items-center gap-2.5 px-3">
+          <Shimmer className="size-4 rounded-full" />
+          <Shimmer className={cn("h-3.5 rounded-md", i % 3 === 0 ? "w-2/5" : i % 3 === 1 ? "w-3/5" : "w-1/2")} />
+          <Shimmer className="ml-auto h-3 w-12 rounded-md" />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * 지금 상태 줄 — 상세 화면 머리 바로 아래 한 줄: [상태 표지] [지금 무슨 상태이고 왜인지 한 문장] [다음 할 일 단추 하나].
+ * 할 일이 없으면 action 없이 문장만. 모르면 "확인 못 함"을 말한다(모름을 '문제 없음'으로 쓰지 않는다).
+ * 상태색은 표지에만 - 줄 바탕은 카드색이고, bad·warn 일 때만 그 옅은 바탕.
+ */
+export function StatusStrip({
+  tone,
+  label,
+  icon,
+  children,
+  action,
+  code,
+  className,
+}: {
+  tone: ToneName;
+  label: ReactNode;
+  icon?: ReactNode;
+  children: ReactNode;
+  action?: ReactNode;
+  code?: string | null;
+  className?: string;
+}) {
+  const soft = tone === "bad" || tone === "warn";
+  return (
+    <div
+      role="status"
+      className={cn(
+        "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2.5",
+        tone === "bad" ? "border-transparent bg-bad-soft" : tone === "warn" ? "border-transparent bg-warn-soft" : "border-border bg-card",
+        className,
+      )}
+    >
+      <Tone tone={tone} className={soft ? "bg-card" : undefined}>
+        {icon}
+        {label}
+      </Tone>
+      <p className="min-w-0 flex-[1_1_16rem] text-sm text-pretty">{children}</p>
+      <CodeHint code={code} />
+      {action !== undefined && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
+    </div>
+  );
+}
+
+/**
+ * 양식 칸 하나 — 이름은 칸 위, 도움말·오류는 칸 아래 한 줄. 이름은 label-for 로 칸에 묶는다(placeholder 는 이름이 아니다).
+ * 필수 칸은 이름 옆에 "필수"라고 글로 적는다(별표만 쓰지 않는다). 오류는 칸 아래에서 바로 읽힌다(role="alert").
+ * 칸 쪽에는 {...fieldAria(id, { help, error, required })} 를 펼쳐 도움말·오류를 화면 낭독기가 칸과 함께 읽게 한다.
+ */
+export function Field({
+  label,
+  htmlFor,
+  required = false,
+  help,
+  error,
+  children,
+  className,
+}: {
+  label: ReactNode;
+  htmlFor: string;
+  required?: boolean;
+  help?: ReactNode;
+  error?: ReactNode;
+  children: ReactNode;
+  className?: string;
+}) {
+  const bad = error !== undefined && error !== null && error !== false && error !== "";
+  const hint = help !== undefined && help !== null && help !== false && help !== "";
+  return (
+    <div className={cn("flex min-w-0 flex-col gap-1.5", className)}>
+      <label htmlFor={htmlFor} className="flex flex-wrap items-baseline gap-x-1.5 text-[13px] leading-[18px] font-medium">
+        {label}
+        {required && <span className="text-xs font-normal text-muted-foreground">필수</span>}
+      </label>
+      {children}
+      {bad ? (
+        <p id={`${htmlFor}-error`} role="alert" className="text-xs text-pretty text-bad">
+          {error}
+        </p>
+      ) : hint ? (
+        <p id={`${htmlFor}-help`} className="text-xs text-pretty text-muted-foreground">
+          {help}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/** Field 안의 칸에 펼치는 속성 — id 와, 지금 보이는 도움말·오류 글을 칸에 잇는 aria 값. */
+export function fieldAria(id: string, o: { help?: unknown; error?: unknown; required?: boolean } = {}): { id: string; "aria-describedby"?: string; "aria-invalid"?: true; "aria-required"?: true } {
+  const has = (v: unknown) => v !== undefined && v !== null && v !== false && v !== "";
+  return {
+    id,
+    ...(has(o.error) ? { "aria-describedby": `${id}-error`, "aria-invalid": true as const } : has(o.help) ? { "aria-describedby": `${id}-help` } : {}),
+    ...(o.required ? { "aria-required": true as const } : {}),
+  };
+}
+
+/**
+ * 숫자 하나 — value 가 undefined 면 읽는 중(자리 표시), null 이면 모름("-"), 숫자·글이면 그 값.
+ * 0 은 "읽었더니 0"일 때만 보인다. 읽는 중·모름을 0 으로 그리지 않는다.
+ */
+export function Stat({ label, value, hint, href, className }: { label: ReactNode; value: ReactNode | null | undefined; hint?: ReactNode; href?: string; className?: string }) {
+  const body = (
+    <>
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      {value === undefined ? (
+        <span aria-busy="true" aria-label="읽는 중" className="flex h-7 items-center">
+          <Shimmer className="h-5 w-10 rounded-md" />
+        </span>
+      ) : value === null ? (
+        <span className="text-xl leading-7 font-semibold text-muted-foreground" title="확인하지 못했어요" aria-label="확인하지 못했어요">
+          -
+        </span>
+      ) : (
+        <span className="tnum text-xl leading-7 font-semibold tracking-[-0.01em]">{value}</span>
+      )}
+      {hint !== undefined && <span className="min-w-0 truncate text-xs text-subtle-foreground" title={typeof hint === "string" ? hint : undefined}>{hint}</span>}
+    </>
+  );
+  const box = cn("surface flex min-w-0 flex-col gap-0.5 px-3 py-2.5", className);
+  return href !== undefined ? (
+    <a href={href} className={cn(box, "transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none")}>
+      {body}
+    </a>
+  ) : (
+    <div className={box}>{body}</div>
+  );
+}
+
+/**
+ * 다음에 기다리는 일 - 한 일을 끝낸 화면(답을 적용한 카드, merge 한 변경)에서 다음 일로 바로 가는 한 줄.
+ * 홈의 "나를 기다리는 것"과 같은 목록에서 사람이 답할 것(결정 대기 · 적용 대기) 가운데 지금 화면이 아닌 첫 항목을 고른다.
+ * 아직 읽지 못했거나 더 없으면 아무것도 그리지 않는다(없는 일을 지어내지 않고, "없어요"라고도 하지 않는다).
+ */
+export function NextUp({ current, className }: { current?: string; className?: string }) {
+  const attention = useDir().attention;
+  if (attention === undefined) return null;
+  const here = current ?? (typeof window === "undefined" ? "" : window.location.hash);
+  const waiting = attention.items.filter((i) => (i.kind === "decide" || i.kind === "apply") && i.href !== here);
+  const next = waiting[0];
+  if (next === undefined) return null;
+  return (
+    <p className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px] leading-[18px] text-muted-foreground", className)}>
+      <span className="shrink-0">다음에 기다리는 일</span>
+      <a href={next.href} className="min-w-0 font-medium text-primary underline-offset-2 [overflow-wrap:anywhere] hover:underline">
+        {next.title}
+      </a>
+      {waiting.length > 1 && (
+        <a href="#/" className="shrink-0 underline-offset-2 hover:underline">
+          외 {waiting.length - 1}건 모두 보기
+        </a>
+      )}
+    </p>
   );
 }

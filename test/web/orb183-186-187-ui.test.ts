@@ -180,7 +180,7 @@ test("ORB-183-wiring: 접수 안내는 고정 '승인' 이 아니라 고른 낱�
 
 test("ORB-186-layout: 공통 Section 머리가 줄바꿈되고 action 이 제목 폭을 빼앗지 못한다", () => {
   const s = ui("components/common.tsx");
-  assert.match(s, /className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-4 pb-3"/);
+  assert.match(s, /className=\{cn\("flex flex-wrap items-start justify-between gap-x-3 gap-y-2", boxed \? "px-4 pt-4 pb-3" : "pb-3"\)\}/); // ORB-362: 안쪽 여백은 상자일 때만
   assert.match(s, /className="min-w-0 flex-\[1_1_14rem\]"/);
   assert.match(s, /\{action && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">\{action\}<\/div>\}/);
 });
