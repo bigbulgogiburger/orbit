@@ -8,6 +8,7 @@ import * as labels from "../../ui/src/lib/labels.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as pickup from "../../ui/src/lib/pickup.ts";
+import * as workTitle from "../../ui/src/lib/work-title.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
@@ -28,6 +29,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/lib/plain") return plain;
       if (n === "@/lib/decision") return decision;
       if (n === "@/lib/pickup") return pickup;
+      if (n === "@/lib/work-title") return workTitle;
       if (n === "@/lib/setup") return setup;
       if (n === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (n === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null, estop: {} }) };
@@ -76,4 +78,14 @@ test("W1 모르는 상태·실행 읽기 실패·읽기 전은 확인 못 함이
 });
 test("W3 blocked의 상태 이름은 기호·색을 유지한 막힘이다", () => {
   assert.deepEqual(labels.WORK.blocked, { sym: "■", text: "막힘", tone: "bad" });
+});
+test("W2 이슈 목록은 제목·출처·시각을 가진 링크 줄이며 줄 안에 중첩 링크가 없다", () => {
+  const row = screen("pages/work.tsx")("Row", { w: work, projectName: "프로젝트" });
+  assert.equal(row.type, "ListRow");
+  assert.equal(row.props.href, "#/work/w");
+  assert.equal(row.props.titleText, work.title);
+  assert.equal(nodes(row.props.meta).some((n) => n.type === "AgentChip" || n.type === "a"), false);
+  const src = read("pages/work.tsx");
+  assert.match(src, /<ListGroup/);
+  assert.match(src, /이슈를 만들고, 에이전트에게 맡기고, 진행을 봐요/);
 });
