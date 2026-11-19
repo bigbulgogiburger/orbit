@@ -51,7 +51,13 @@ test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) - 양식�
   for (const [page, id] of [["pages/exec.tsx", "new-location"], ["pages/trackers.tsx", "add-tracker"], ["pages/heartbeat.tsx", "routines"], ["pages/budget.tsx", "new-policy"], ["pages/skills.tsx", "skill-draft"], ["pages/memory.tsx", "memo-new"]] as const) {
     const src = ui(page);
     const head = headerOf(src);
+    if (page === "pages/exec.tsx" || page === "pages/trackers.tsx") {
+      assert.match(head, /actions=[\s\S]*<Button[\s\S]*setAdding\(true\)/);
+      assert.match(head, new RegExp(`jumpToForm\\("${id}"\\)`));
+      assert.match(src, /adding && <Section variant="boxed"/);
+    } else {
     assert.match(head, new RegExp(`actions=[\\s\\S]*<Button\\s+size="sm"\\s+className="rounded-full"[\\s\\S]*jumpToForm\\("${id}"\\)`), `${page}: 머리 주 단추가 양식(${id})으로 가지 않는다`);
+    }
     assert.match(src, new RegExp(`<Section[^>]*\\bid="${id}"`), `${page}: 양식 칸에 id=${id} 가 없다`);
   }
   const hb = ui("pages/heartbeat.tsx");
@@ -81,7 +87,7 @@ test("ORB-266 양식 모양: 배포·모니터링·하트비트의 칸 이름 13
 
 test("ORB-266 고정폭은 id 에만 - 실행 환경 요약 문장 줄은 보통 글꼴 · 프로젝트 카드 꼬리는 이름과 숫자가 갈라지지 않음", () => {
   const e = ui("pages/exec.tsx");
-  assert.match(e, /<p className="truncate text-xs text-muted-foreground" title=\{summary\(l\)\}>/);
+  assert.match(e, /<p className="break-words">\{summary\(l\)\}<\/p>/);
   assert.doesNotMatch(e, /font-mono[^"]*" title=\{summary\(l\)\}/);
   const p = ui("pages/projects.tsx");
   const tail = p.slice(p.indexOf("border-t border-border/60 pt-3") - 120, p.indexOf("<When iso={p.updatedAt}"));

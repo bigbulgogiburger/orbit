@@ -817,7 +817,8 @@ test("ORB-195-UI 빈 목록: 안내 + 만들기 단추 하나, 깨진 응답은 
   const p = pageOf({ brains: [] }, "owner");
   assert.match(p.html, /아직 모델이 없어요/);
   assert.match(p.html, /에이전트가 쓸 AI/);
-  assert.ok(p.press(/모델 만들기/));
+  assert.ok(p.press(/모델 추가/));
+  assert.equal(p.all.filter((n) => n.type === "Button" && /모델 추가/.test(text(n))).length, 1);
   const broken = pageOf({ nope: true }, "owner");
   assert.doesNotMatch(broken.html, /아직 모델이 없어요/);
   assert.equal(broken.tree.type, "ErrorState");

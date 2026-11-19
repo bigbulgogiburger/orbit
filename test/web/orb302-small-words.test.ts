@@ -64,7 +64,7 @@ test("ORB-302 6 답할 수 없는 사람의 승인 카드 안내: 답할 수 있
 
 test("ORB-302 7 모델 카드: 꺼진 단추의 이유는 그 단추 바로 아래 하나만 - 카드 끝에서 읽기 전용 이유를 다시 그리지 않는다", () => {
   const b = ui("pages/brains.tsx");
-  assert.match(b, /disabled=\{probeWhy !== null\} disabledReason=\{probeWhy\} onAct=\{\(\) => post<unknown>\(`\/api\/brains\/\$\{enc\(b\.name\)\}\/probe`/, "연결 확인 이유가 그 단추 아래가 아니다");
+  assert.match(b, /disabled=\{unsupported \|\| probeWhy !== null\} disabledReason=\{unsupported \? "지원하지 않는 종류예요 - 새 모델을 연결해 주세요" : probeWhy\} onAct=\{\(\) => post<unknown>\(`\/api\/brains\/\$\{enc\(b\.name\)\}\/probe`/, "연결 확인 이유가 그 단추 아래가 아니다");
   assert.doesNotMatch(b, /<Why why=\{probeWhy \?\? \(ro !== undefined && !owner \? READONLY_PROBE_OWNER : null\)\}/, "카드 끝에 읽기 전용 이유가 또 그려진다");
   assert.equal(b.match(/READONLY_PROBE_OWNER/g)?.length, 3, "정의 1 + 읽기 전용 단추(툴팁·이유) 2 - 다른 곳에 더 그리지 않는다");
 });

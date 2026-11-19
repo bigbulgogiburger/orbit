@@ -284,14 +284,24 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
   // 평문 http 를 켜는 것은 토큰이 걸린 트래커면 전체 관리자 도 필요(서버 mustOwnerForPlainToken — Codex r1)
   const plainOnWhy = manageWhy ?? (t.tokenEnv !== null || t.auth === "token" ? permit.why("owner") : null);
   const failure = t.kind === "gitlab" ? (t.lastProbe?.project.state === "unavailable" ? t.lastProbe.project.reason : null) : t.kind === "jira" ? (t.lastJiraProbe?.ok === false ? t.lastJiraProbe.message : null) : t.lastGithubProbe?.ok === false ? t.lastGithubProbe.message : null;
-  const checked = t.kind === "gitlab" ? t.lastProbe !== null : t.kind === "jira" ? t.lastJiraProbe !== null : t.lastGithubProbe !== null;
+  const checked = t.kind === "gitlab" ? Boolean(t.lastProbe) : t.kind === "jira" ? Boolean(t.lastJiraProbe) : Boolean(t.lastGithubProbe);
   return (
     <div className="min-w-0">
       <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<Ticket className="size-4" />} title={<>{t.display}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={t.display} meta={`${KIND_TEXT[t.kind]} · ${projectName || "프로젝트"} · 열림 ${t.counts.open}`}
         onClick={() => setExpanded((v) => !v)} tone={failure ? "bad" : undefined}
         badges={<>{failure ? <Tone tone="bad">✕ 연결 실패</Tone> : !checked ? <Tone tone="muted">- 확인 전</Tone> : <ResultBadge r={t.lastResult} />}{t.plainHttp === "blocked" && <Tone tone="bad">■ 평문 전송 막힘</Tone>}{t.plainHttp === "allowed" && <Tone tone="warn">▲ 평문 전송 허용</Tone>}</>}
         time={<When iso={t.lastAttemptAt} />}
-        action={<ActionButton size="sm" variant="outline" busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving ? "비밀 저장 중… 끝나면 연결을 확인할 수 있어요" : decideWhy} onAct={() => post<GitLabProbe | JiraProbe | GithubProbe>(`/api/trackers/${enc(t.id)}/probe`, {})} after={onChange}><Stethoscope /> {t.kind === "gitlab" ? "기능 확인" : "연결 확인"}</ActionButton>} />
+        action={failure ? <ActionButton size="sm" variant="outline" busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving ? "비밀 저장 중… 끝나면 연결을 확인할 수 있어요" : decideWhy} onAct={() => post<GitLabProbe | JiraProbe | GithubProbe>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => ("ok" in r ? r.ok ? r.message : { text: r.message, tone: "bad" } : { text: r.project.state === "available" ? "기능 정보를 읽었어요" : r.project.reason, tone: r.project.state === "unavailable" ? "bad" : "warn" })} after={onChange}><Stethoscope /> {t.kind === "gitlab" ? "기능 확인" : "연결 확인"}</ActionButton> : <ActionButton
+            size="sm"
+            variant="outline"
+            className="rounded-md"
+            busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving?"비밀 저장 중… 끝나면 연결을 확인할 수 있어요":decideWhy}
+            onAct={() => post<SyncResult>(`/api/trackers/${enc(t.id)}/sync`, {})}
+            ok={(r) => (r.status === "ok" ? `가져왔어요 - ${r.message}` : { text: `${RESULT[r.status]?.text ?? r.status}: ${r.message}`, tone: toastTone(RESULT[r.status]?.tone ?? "bad") })}
+            after={onChange}
+          >
+            <CloudDownload /> 지금 가져오기
+          </ActionButton>} />
       {failure && <p role="status" className="px-3 pb-2 text-xs break-words text-bad">{failure}</p>}
       <div hidden={!expanded} className="space-y-3 border-t border-border p-3">
       {/* 연결 확인이 같은 실패를 같은 말로 이미 보이면 한 줄만(ORB-292 S67) */}
@@ -354,17 +364,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
         <span className="text-xs text-muted-foreground">{t.intervalMin}분마다(하트비트가 돌 때)</span>
         <IdChip id={t.id} />
         <span className="ml-auto flex flex-wrap gap-2">
-          <ActionButton
-            size="sm"
-            variant="outline"
-            className="rounded-md"
-            busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving?"비밀 저장 중… 끝나면 연결을 확인할 수 있어요":decideWhy}
-            onAct={() => post<SyncResult>(`/api/trackers/${enc(t.id)}/sync`, {})}
-            ok={(r) => (r.status === "ok" ? `가져왔어요 - ${r.message}` : { text: `${RESULT[r.status]?.text ?? r.status}: ${r.message}`, tone: toastTone(RESULT[r.status]?.tone ?? "bad") })}
-            after={onChange}
-          >
-            <CloudDownload /> 지금 가져오기
-          </ActionButton>
+          {!failure && <ActionButton size="sm" variant="outline" busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving ? "비밀 저장 중… 끝나면 연결을 확인할 수 있어요" : decideWhy} onAct={() => post<GitLabProbe | JiraProbe | GithubProbe>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => ("ok" in r ? r.ok ? r.message : { text: r.message, tone: "bad" } : { text: r.project.state === "available" ? "기능 정보를 읽었어요" : r.project.reason, tone: r.project.state === "unavailable" ? "bad" : "warn" })} after={onChange}><Stethoscope /> {t.kind === "gitlab" ? "기능 확인" : "연결 확인"}</ActionButton>}
           <ActionButton
             size="sm"
             variant="ghost"

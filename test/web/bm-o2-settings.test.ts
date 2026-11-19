@@ -136,3 +136,20 @@ test("O2 request summary keeps exactly one deadline and first response directly 
   assert.match(text(row.props.action), /응답함/);
   assert.equal(s.nodes().filter((n) => typeof n.type === "function" && (n.type as Function).name === "SlaBadge").length, 2);
 });
+
+test("O2 tracker imports directly and failed GitLab connections retry directly", async () => {
+  const t = { id: "tracker", projectId: "p", display: "team/repo", kind: "gitlab", auth: "none", tokenEnv: null, config: {}, counts: { open: 3, closed: 0 }, lastProbe: null, lastResult: null, lastJiraProbe: null, lastGithubProbe: null, lastAttemptAt: null, intervalMin: 10 };
+  const ready = screen("pages/trackers.tsx", "TrackerRow", { t, projectName: "project", onChange() {} });
+  const row = ready.nodes().find((n) => n.type === "ListRow")!;
+  assert.match(text(row.props.badges), /확인 전/);
+  assert.match(text(row.props.action), /지금 가져오기/);
+  await row.props.action.props.onAct();
+  assert.match(String(ready.calls[0]?.[0]), /\/tracker\/sync$/);
+  const failure = screen("pages/trackers.tsx", "TrackerRow", { t: { ...t, lastProbe: { project: { state: "unavailable", reason: "GitLab 에 연결하지 못했어요" }, caps: {}, notes: [] } }, projectName: "project", onChange() {} });
+  const failedRow = failure.nodes().find((n) => n.type === "ListRow")!;
+  assert.match(text(failedRow.props.badges), /연결 실패/);
+  assert.match(text(failedRow.props.action), /기능 확인/);
+  assert.match(text(failure.render()), /GitLab 에 연결하지 못했어요/);
+  await failedRow.props.action.props.onAct();
+  assert.match(String(failure.calls[0]?.[0]), /\/tracker\/probe$/);
+});

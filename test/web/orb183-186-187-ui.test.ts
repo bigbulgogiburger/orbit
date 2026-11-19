@@ -199,7 +199,7 @@ test("ORB-186-layout: 홈·프로젝트·승인 카드가 긴 이름에 늘어�
 });
 test("ORB-186-layout: 실행 환경 줄은 긴 이름이 고르기·바꾸기와 겹치지 않는다", () => {
   const s = ui("pages/exec.tsx");
-  assert.match(s, /<li className="flex flex-wrap items-center gap-2 px-3 py-3 sm:gap-3">/);
+  assert.match(s, /<ListRow className="flex-wrap sm:flex-nowrap \[&>div:last-child\]:min-w-0 \[&>div:last-child\]:max-w-full/);
   assert.match(s, /className="min-w-0 max-w-full">/);
   assert.doesNotMatch(s, /min-w-\[8rem\]/);
 });
@@ -398,7 +398,7 @@ test("ORB-187-role: 하트비트의 모두 멈춤·지금 한 바퀴는 viewer �
   assert.match(s, /disabled=\{o\.tick\.running \|\| viewer\} title=\{viewer \? VIEW_ONLY_REASON : undefined\}/);
 });
 test("ORB-187-role: 모델 추가는 owner 만 누를 수 있다(ORB-195: 숨김 → 비활성 + 이유)", () => {
-  assert.match(ui("pages/brains.tsx"), /<Button className="rounded-full" disabled=\{!owner\} title=\{owner \? undefined : OWNER_ONLY_REASON\} onClick=\{\(\) => openCreate\("brain"\)\}>/);
+  assert.match(ui("pages/brains.tsx"), /<Button className="rounded-md" disabled=\{!owner\} title=\{owner \? undefined : OWNER_ONLY_REASON\} onClick=\{\(\) => openCreate\("brain"\)\}>/);
   // ORB-244: ⌘K 는 공통 판단(canCreate("brain") — 전체 owner 만)으로 보인다.
   assert.match(ui("components/command-palette.tsx"), /\{can\("brain"\) && \(\s+<CommandItem value="동작 모델 추가 brain"/);
   for (const role of ["approver", "viewer"]) assert.equal(permissions.canCreate("brain", { id: "x", role }, {}, []), false, role);

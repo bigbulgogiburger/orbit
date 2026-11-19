@@ -158,9 +158,10 @@ test("ORB-248 감사 S028·S123: 360px 이슈 줄은 제목이 먼저(두 줄까
   assert.match(row, /<span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium \[overflow-wrap:anywhere\] sm:truncate" title=\{w\.title\}>/, "좁은 폭에서 제목이 한 줄로 잘린다 - 비슷한 모니터링 이슈를 구별할 수 없다");
   assert.match(row, /<SourceChip w=\{w\} className="hidden max-w-40 truncate text-xs sm:inline-flex" \/>/, "좁은 폭에서 출처 칩이 제목 자리를 먹는다");
   const c = ui("pages/channels.tsx");
-  const at = c.indexOf("<Input value={uid}");
+  const at = c.indexOf("<Input {...fieldAria(`allow-user-${ch.id}`)} value={uid}");
   const input = at < 0 ? "" : c.slice(at, c.indexOf("/>", at));
   assert.match(input, /placeholder="사용자 id\(숫자\)"/);
   assert.match(input, /aria-label="메신저 사용자 id\(숫자\)"/, "줄인 자리글의 뜻(메신저·숫자)이 보조 이름에서 빠졌다");
-  assert.match(input, /\bw-44\b/);
+  assert.match(input, /\bmax-w-44\b/);
+  assert.match(input, /\bw-full\b/);
 });

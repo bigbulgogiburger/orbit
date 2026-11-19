@@ -31,9 +31,9 @@ test("ORB-320 1 [Major] 모델 카드가 서버가 보관한 마지막 연결 �
   const page = ui("pages/brains.tsx");
   assert.match(page, /const saved = probe \? null : savedProbe\(b\);/);
   // ORB-329 20: 확인 안 한 두뇌는 홈 첫 세팅과 같은 말('연결 확인 필요')
-  assert.match(page, /\{!probe && !saved && <Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>\}/, "보관 결과가 있어도 '연결 확인 필요'");
+  assert.match(page, /savedState \? <Tone tone=\{savedState\.tone\}>[^]*?: <Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>/, "보관 결과가 있어도 '연결 확인 필요'");
   assert.match(page, /data-testid="brain-saved-probe"/);
-  assert.match(page, /\{probe \|\| saved \? "다시 확인" : "연결 확인"\}/);
+  assert.match(page, /onAct=\{\(\) => post<unknown>\(`\/api\/brains\/\$\{enc\(b\.name\)\}\/probe`/);
   // 홈 첫 세팅도 같은 표에서 말을 꺼낸다
   assert.match(ui("components/first-setup.tsx"), /PROBE_STATE\[st\]\.text/);
   assert.match(ui("lib/setup.ts"), /return savedProbe\(b\)\?\.status;/);
@@ -71,7 +71,7 @@ test("ORB-320 4 모델 카드 단추 줄 - 종류와 상관없이 윗줄 확인,
   assert.ok(top >= 0 && bottom > top, "두 줄 칸이 없다");
   const above = box.slice(top, bottom);
   const below = box.slice(bottom);
-  assert.match(above, /연결 확인/);
+  assert.ok(page.indexOf("/probe`", page.indexOf("function BrainCard")) < page.indexOf("hidden={!expanded}"), "연결 확인은 접힌 상세 밖에서 바로 누를 수 있어야 한다");
   assert.match(above, /읽기 전용 확인/);
   assert.doesNotMatch(above, /고치기|<DeleteBrain/);
   assert.match(below, /고치기/);

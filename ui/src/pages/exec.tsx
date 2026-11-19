@@ -306,7 +306,7 @@ export function ExecPage() {
       </Section>
       <Section title="프로젝트별 실행 환경">
         <Why why={sharedWhy} />
-        {projects.length > 0 && <p className="mb-3 text-xs text-muted-foreground">{EXEC_SAME_WHY}</p>}
+        {projects.length > 0 && <p className="mb-3 text-xs text-muted-foreground">{locations.length < 2 ? "고를 다른 실행 환경이 없어요 - 먼저 실행 환경을 만들어 주세요" : EXEC_SAME_WHY}</p>}
         {projects.length === 0 ? <EmptyState title="프로젝트가 아직 없어요" hint="저장소를 붙이면 실행 환경을 고를 수 있어요." action={<NeedButtons actions={NEED_PROJECT.actions} />} /> :
           <ListGroup aria-label="프로젝트별 실행 환경">{projects.map((p, i) => <ProjectLocation key={`${p.id}:${p.execLocation}`} p={p} locations={locations} manageWhy={manageWhys[i]!} quiet={sharedWhy !== null} onChange={refresh} />)}</ListGroup>}
       </Section>

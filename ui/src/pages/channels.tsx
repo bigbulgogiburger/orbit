@@ -8,7 +8,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, ListGroup, ListRow, Field, fieldAria, StateBadge, Tone, When, jumpToForm } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, CodeHint, Notice, PageHeader, PageSkeleton, Section, ListGroup, ListRow, Field, fieldAria, StateBadge, Tone, When, jumpToForm } from "@/components/common";
 import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
 import { api, del, enc, post } from "@/lib/api";
@@ -62,6 +62,10 @@ const KIND: Record<Kind, { label: string; hint: string; icon: typeof Send }> = {
 const KINDS: Kind[] = ["telegram", "slack", "webhook"];
 const TELEGRAM_API = "https://api.telegram.org";
 
+function channelHost(raw: string): string {
+  try { return new URL(raw).host; } catch { return "확인 못 함"; }
+}
+
 const patch = <T,>(path: string, body: unknown) => api<T>("PATCH", path, body);
 
 /** 평문 http 허용 칸 — 이 PC 밖 http 주소로 보내야 할 때만(폐쇄망 등). */
@@ -74,7 +78,7 @@ const PLAIN_FIELD: FieldSpec = {
 };
 
 function fieldsFor(kind: Kind): FieldSpec[] {
-  const name: FieldSpec = { name: "name", label: "이름", required: true, placeholder: kind === "telegram" ? "내 텔레그램" : kind === "slack" ? "팀 채널" : "사내 수신기" };
+  const name: FieldSpec = { name: "name", label: "이름", required: true, hint: "꺼진 채로 만들어요. 시험 발송으로 확인한 뒤 켜세요.", placeholder: kind === "telegram" ? "내 텔레그램" : kind === "slack" ? "팀 채널" : "사내 수신기" };
   const cap: FieldSpec = { name: "dailyCap", label: "하루 비긴급 상한", type: "number", value: "20", hint: "하루(UTC) 정보·주의 알림 상한이에요. 넘치면 하루 한 번 묶어 보내요. 긴급은 상한 밖." };
   if (kind === "webhook")
     return [
@@ -354,8 +358,9 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
         {t.urgentSent > 0 && <Tone tone="bad">긴급 {t.urgentSent}</Tone>}
       </div>
 
+      {ch.config.url && <p className="text-xs text-muted-foreground">받을 서버 <CodeHint code={channelHost(ch.config.url)} /></p>}
       {ch.config.chatId && <p className="text-xs text-muted-foreground">대화방 <IdChip id={ch.config.chatId} /></p>}
-      {ch.kind === "telegram" && ch.config.apiBase && ch.config.apiBase !== TELEGRAM_API && <p className="text-xs text-warn">기본 Telegram 서버 대신 별도 서버로 토큰을 보내요.</p>}
+      {ch.kind === "telegram" && ch.config.apiBase && ch.config.apiBase !== TELEGRAM_API && <p className="text-xs text-warn">기본 Telegram 서버 대신 별도 서버로 토큰을 보내요. <CodeHint code={channelHost(ch.config.apiBase)} /></p>}
       <PlainHttpRow ch={ch} owner={owner} onChange={onChange} />
 
       <div className="space-y-1.5 text-sm">

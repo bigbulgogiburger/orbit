@@ -197,6 +197,7 @@ export function SismPage({ tab }: { tab: string }) {
           })}
       </nav>
       <SetupGuide />
+      <details className="text-[13px] text-muted-foreground"><summary className="min-h-6 cursor-pointer">SLA와 공수 계산 안내</summary><p>기한의 75%가 지나면 임박으로 표시해요. 공수는 확정 카드에 답하고 적용해야 합계에 들어가요.</p></details>
       {t === "requests" && <RequestsTab adding={adding} onDone={() => setAdding(false)} />}
       {t === "customers" && <CustomersTab adding={adding} onDone={() => setAdding(false)} />}
       {t === "sla" && <SlaTab adding={adding} onDone={() => setAdding(false)} />}
@@ -349,7 +350,7 @@ function CustomersTab({ adding, onDone }: { adding: boolean; onDone: () => void 
     <div className="space-y-7">
       <Section title="고객사" description="계약 기간 밖에 받은 요청은 받되 경고해요(날짜는 UTC 기준)." bodyClassName="px-2 pb-2">
         {customers.length === 0 ? (
-          <EmptyState compact title="고객사가 아직 없어요" hint={owner ? "「고객사 추가」 칸에서 고객사를 추가하고 SLA 정책을 연결해 주세요." : "고객사는 이 PC 의 전체 관리자 가 추가해요."} />
+          <EmptyState compact title="고객사가 아직 없어요" hint={owner ? "「고객사 추가」 칸에서 고객사를 추가하고 SLA 정책을 연결해 주세요." : "고객사는 이 PC 의 전체 관리자가 추가해요."} />
         ) : (
           <ListGroup>
             {customers.map((c) => (
@@ -447,7 +448,7 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
   // 할 일이 없으면 주 단추를 끈다(ORB-265) — 끊을 고객사가 없는데 「끊기」, 이미 이은 고객사에 「잇기」
   const linkWhy = firstWhy([project === undefined, "프로젝트를 골라 주세요"], [cid === "" && !project?.customerId, "해제할 고객사가 없어요 - 연결할 고객사를 골라 주세요"], [cid !== "" && cid === project?.customerId, "이미 이 고객사에 연결되어 있어요"]);
   return (
-    <Section title="프로젝트 연결" description="프로젝트를 고객사에 연결하면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 관리자 만 바꿔요.">
+    <Section title="프로젝트 연결" description="프로젝트를 고객사에 연결하면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 관리자만 바꿔요.">
       {projects.length === 0 ? (
         <ProjectNeed />
       ) : (
@@ -675,7 +676,7 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
                       {e.note && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={e.note}>{e.note}</span>}
                       <span className="ml-auto flex shrink-0 items-center gap-1.5">
                         {e.corrects && (
-                          <Tone tone="info" className="h-5 px-2 text-xs" title={`원래 기록 ${e.corrects}`}>
+                          <Tone tone="info" className="h-5 px-2 text-xs" title="원래 공수 기록을 정정했어요">
                             ↺ 정정
                           </Tone>
                         )}
@@ -862,9 +863,9 @@ function ReportView({ r }: { r: Report }) {
   const t = r.time;
   return (
     <div className="space-y-7">
-      <Notice tone="info" icon={<CalendarClock className="size-4" />}>
+      <p className="text-sm text-muted-foreground">
         <b>{r.customer.name}</b> · {r.month} 월간 운영 보고서 미리보기예요. 모든 날짜·시각과 달의 경계는 <b>UTC</b> 기준이에요.
-      </Notice>
+      </p>
       {r.requests.countsTruncated && (
         <Notice tone="warn">
           요청이 많아 앞의 {r.requests.counted}건만 셌어요 - 종류·우선순위·준수율·평균은 이 {r.requests.counted}건의 숫자예요(전체 {r.requests.total}건).

@@ -211,7 +211,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
         <div className="grid gap-2 sm:grid-cols-2">{choices.filter((c) => c.mode !== "env").map(authCard)}</div>
         {mode === "cli-login" && <p className={HINT}>Orbit 은 로그인 화면을 만들지 않고 로그인 정보를 받지 않아요. 터미널에서 이미 로그인해 둔 것을 그대로 써요.</p>}
         {mode === "vault-key" && (
-          <Field label="API 키" htmlFor={`${uid}-key`} help="저장한 키는 다시 보여 주지 않아요." error={keyProblem}>
+          <Field label="API 키" htmlFor={`${uid}-key`} help="키는 이 PC 금고에 저장하고 다시 보여 주지 않아요." error={keyProblem}>
             <Input {...fieldAria(`${uid}-key`, { help: true, error: keyProblem })} type="password" autoComplete="off" value={keyDraft} disabled={!vault.ok} onChange={(e) => setKeyDraft(e.target.value)} />
 
             {stored && storedKey !== null && (

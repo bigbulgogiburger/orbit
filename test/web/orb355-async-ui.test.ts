@@ -45,7 +45,7 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
     },
   });
   const render=()=>{slot=0;return module.exports[name](props);};
-  const nodes=(node:unknown):Node[]=>Array.isArray(node)?node.flatMap(nodes):node!==null&&typeof node==="object"&&"type" in node?typeof (node as Node).type==="function"?nodes(((node as Node).type as unknown as Function)({...((node as Node).props),children:(node as Node).children})):[node as Node,...nodes((node as Node).children)]:[];
+  const nodes=(node:unknown):Node[]=>Array.isArray(node)?node.flatMap(nodes):node!==null&&typeof node==="object"&&"type" in node?typeof (node as Node).type==="function"&&Object.values(settingsFrame).includes((node as Node).type)?nodes(((node as Node).type as unknown as Function)({...((node as Node).props),children:(node as Node).children})):[node as Node,...nodes((node as Node).children)]:[];
   const all=(type:string)=>nodes(render()).filter(n=>n.type===type||(typeof n.type==="function"&&(n.type as Function).name===type));
   return {render,all,props};
 }

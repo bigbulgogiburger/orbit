@@ -195,10 +195,10 @@ test("ORB-318 J-28 viewer 트래커 PR 「받기」: 서버(mustApprove)와 같�
 test("ORB-318 S124 viewer 실행 환경: 서버(canManageProject)와 같은 판정으로 select·「바꾸기」를 미리 끈다 - 확인창까지 가서 거절되지 않는다", () => {
   const e = read("ui/src/pages/exec.tsx");
   assert.match(e, /const manageWhys = projects\.map\(\(p\) => permit\.why\("manage", p\.id\)\);/);
-  assert.match(e, /<NativeSelect size="sm" value=\{pick\} disabled=\{manageWhy !== null\}/, "select 가 viewer 에게 켜져 있다");
+  assert.match(e, /<NativeSelect \{\.\.\.fieldAria\(`project-location-\$\{p\.id\}`\)\} size="sm" value=\{pick\} disabled=\{manageWhy !== null\}/, "select 가 viewer 에게 켜져 있다");
   assert.match(e, /disabled=\{manageWhy !== null \|\| pick === p\.execLocation/, "「바꾸기」가 viewer 에게 켜진다");
   assert.match(e, /disabledReason=\{manageWhy !== null \? \(quiet \? null : manageWhy\) :/);
-  assert.match(e, /\{sharedWhy !== null && <li className="px-3 py-2"><Why why=\{sharedWhy\} \/><\/li>\}/, "모든 줄이 같은 이유인데 머리에 한 번 보이지 않는다");
+  assert.match(e, /<Why why=\{sharedWhy\} \/>/, "모든 줄이 같은 이유인데 머리에 한 번 보이지 않는다");
   assert.match(read("src/web/api/exec.ts"), /route\("POST", "\/api\/projects\/:id\/exec-location"[^]*?canManageProject\(app, person\.id, params\.id as string\)/, "서버 판정이 바뀌면 화면 판정도 바꿔야 한다");
 });
 

@@ -83,8 +83,8 @@ test("ORB-299 J-28 트래커: 떼기·평문 http 는 프로젝트 관리, 지�
   const manage = /const manageWhy = permit\.why\("manage", t\.projectId\);/;
   const decide = /const decideWhy = permit\.why\("decide", t\.projectId\);/;
   gated(t, "/sync`", "decideWhy", decide);
-  gated(t, "<Stethoscope /> 기능 확인", "decideWhy", decide);
-  gated(t, "<Stethoscope /> 연결 확인", "decideWhy", decide);
+  gated(t, "/probe`", "decideWhy", decide);
+  assert.match(t, /<Stethoscope \/> \{t\.kind === "gitlab" \? "기능 확인" : "연결 확인"\}/);
   gated(t, "<Trash2 /> 떼기", "manageWhy", manage);
   gated(t, "allowPlainHttp: false })}", "manageWhy", manage);
   // 켜기는 토큰이 걸린 트래커면 전체 owner 도(서버 mustOwnerForPlainToken — Codex r1 MAJOR)
