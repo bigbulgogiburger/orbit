@@ -260,19 +260,23 @@ function detailText(i: DoctorItem): string {
 }
 
 export function doctorText(r: DoctorReport): string {
-  const failed = r.items.filter((i) => i.level === "fail");
-  const warnings = r.items.filter((i) => i.level === "warn").length;
+  const items: DoctorItem[] = [];
+  const ssh = new Map<string, number>();
+  const rank: Record<Level, number> = { info: 0, ok: 1, warn: 2, fail: 3 };
+  for (const i of r.items) {
+    if (i.section !== "모니터링 SSH") { items.push(i); continue; }
+    const path = normalizePath(i.name);
+    const index = ssh.get(path);
+    if (index === undefined) { ssh.set(path, items.length); items.push(i); }
+    else if (rank[i.level] > rank[items[index]!.level]) items[index] = i;
+  }
+  const failed = items.filter((i) => i.level === "fail");
+  const warnings = items.filter((i) => i.level === "warn").length;
   const summary = failed.length === 0 ? `준비됐어요 - 막힌 것 0 · 확인할 것 ${warnings}`
     : `막힌 것이 ${failed.length}개 있어요: ${failed.map((i) => `${i.name} - ${detailText(i)}`).join(" · ")} · 확인할 것 ${warnings}`;
   const out: string[] = [`Orbit ${r.version} 진단`, summary];
-  const ssh = new Set<string>();
   let section = "";
-  for (const i of r.items) {
-    if (i.section === "모니터링 SSH") {
-      const path = normalizePath(i.name);
-      if (ssh.has(path)) continue;
-      ssh.add(path);
-    }
+  for (const i of items) {
     if (i.section !== section) {
       section = i.section;
       out.push("", `[${section}]`);

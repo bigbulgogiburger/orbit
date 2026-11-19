@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { doctorText, type DoctorReport } from "../../src/cli/doctor.ts";
@@ -46,16 +46,21 @@ test("doctor는 막힘·주의 개수를 세고 실행 중이면 open과 현재 
 });
 
 test("doctor의 SSH 목록은 실제 경로가 같으면 한 번만 표시해요", () => {
-  const dir = tmp(); mkdirSync(join(dir, "sub")); writeFileSync(join(dir, "ssh"), "fixture");
+  const dir = tmp(); const alias = join(tmp(), "alias");
+  writeFileSync(join(dir, "ssh"), "fixture"); symlinkSync(dir, alias, process.platform === "win32" ? "junction" : "dir");
   const r = report();
-  for (const path of [join(dir, "ssh"), join(dir, "sub", "..", "ssh")]) {
+  for (const path of [join(dir, "ssh"), join(alias, "ssh")]) {
     r.items.push({ section: "모니터링 SSH", name: path, level: "ok", detail: "SSH fixture" });
   }
-  // path.join 자체의 정규화 외에도 ./ 경로 표기를 비교해요.
-  r.items.at(-1)!.name = `${dir}/sub/../ssh`;
   const before = JSON.stringify(r);
   assert.equal(doctorText(r).split("SSH fixture").length - 1, 1);
   assert.equal(JSON.stringify(r), before);
+  r.items.at(-1)!.level = "warn";
+  let text = doctorText(r);
+  assert.match(text.split("\n")[1]!, /확인할 것 1/);
+  assert.ok(text.includes(`! ${join(alias, "ssh")}`), "중복 관측 중 경고를 숨기면 안 돼요");
+  r.items.at(-2)!.level = "warn";
+  text = doctorText(r); assert.match(text.split("\n")[1]!, /확인할 것 1/);
 });
 
 test("Codex 신뢰 폴더가 있거나 읽지 못했을 때 근거와 다음 행동을 설명해요", () => {

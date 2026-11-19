@@ -96,9 +96,13 @@ function groupUsage(group: string): string | null {
 
 /** 모르는 명령은 한 곳에서 짧게 안내해요. 후보는 실제 도움말에서만 가져와요. */
 function commandNames(): string[] {
-  return [...usage().replace(/ <[^>]+>\|/g, "|").replace(/ \[[^\]]+\]\|/g, "|")
-    .matchAll(/^  orbit ([a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*(?:\|[a-z][a-z0-9-]*)*)*)/gm)]
-    .flatMap((m) => m[1]!.split(" ").reduce<string[]>((prefixes, word) => prefixes.flatMap((prefix) => word.split("|").map((w) => `${prefix} ${w}`.trim())), [""]));
+  return usage().split("\n").filter((line) => line.startsWith("  orbit ")).flatMap((line) => {
+    const syntax = line.slice("  orbit ".length).split(/ {2,}/)[0]!
+      .replace(/<[^>]*>|\[[^\]]*\]/g, "").replace(/\s+/g, " ").replace(/ \|/g, "|").trim();
+    const names = /^[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*(?:\|[a-z][a-z0-9-]*)*)*/.exec(syntax)?.[0];
+    return names === undefined ? [] : names.split(" ").reduce<string[]>((prefixes, word) =>
+      prefixes.flatMap((prefix) => word.split("|").map((w) => `${prefix} ${w}`.trim())), [""]);
+  });
 }
 
 function unknownCommandText(message: string, argv: readonly string[]): string {
