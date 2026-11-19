@@ -70,6 +70,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
   const kindText = brainKindText(b);
   const [expanded, setExpanded] = useState(false);
   const unsupported = isUnsupported(b);
+  if (unsupported) return <div className="min-w-0"><ListRow icon={<BrainCircuit className="size-4" />} title={b.name} meta="더 지원하지 않는 종류예요 - 지우고 새로 만들어 주세요" badges={<Tone tone="warn">▲ 지원 종료</Tone>} action={<DeleteBrain b={b} owner={owner} onChange={onChange} />} /></div>;
   const auth = authChip(b);
   const keyState = brainKeyState(b, probe);
   const key = keyState === null ? null : keyChip(keyState);
@@ -79,12 +80,13 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
   const savedState = saved ? PROBE_STATE[saved.status] : null;
   return (
     <div className="min-w-0">
-      <ListRow icon={<BrainCircuit className="size-4" />} title={b.name}
+      <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<BrainCircuit className="size-4" />} title={<>{b.name}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={b.name}
         meta={`${kindText} · ${key?.text ?? auth.text}`}
         onClick={() => setExpanded((v) => !v)}
-        badges={unsupported ? <Tone tone="warn">▲ 지원 종료</Tone> : <span data-testid="brain-saved-probe">{probe ? <StateBadge k={probe.status} /> : savedState ? <Tone tone={savedState.tone}>{savedState.sym} {savedState.text}</Tone> : <Tone tone="muted">{PROBE_NOT_YET}</Tone>}</span>}
+        badges={<>{unsupported ? <Tone tone="warn">▲ 지원 종료</Tone> : <span data-testid="brain-saved-probe">{probe ? <StateBadge k={probe.status} /> : savedState ? <Tone tone={savedState.tone}>{savedState.sym} {savedState.text}</Tone> : <Tone tone="muted">{PROBE_NOT_YET}</Tone>}</span>}{plain && <Tone tone={plain === "allowed" ? "warn" : "bad"}>{plain === "allowed" ? "▲ 평문 http 허용" : "■ 평문 http 막힘"}</Tone>}{b.kind === "codex" && b.windowsSandbox === "unelevated" && <Tone tone="warn">▲ 격리 약함</Tone>}</>}
         time={saved?.at ? <When iso={saved.at} /> : undefined}
-        action={<ActionButton size="sm" variant="outline" disabled={unsupported || probeWhy !== null} disabledReason={unsupported ? "지원하지 않는 종류예요 - 새 모델을 연결해 주세요" : probeWhy} onAct={() => post<unknown>(`/api/brains/${enc(b.name)}/probe`, {})} after={(r) => setProbe(readProbe(r))}><Stethoscope /> 연결 확인</ActionButton>} />
+        action={<ActionButton size="sm" variant="outline" disabled={unsupported || probeWhy !== null} disabledReason={unsupported ? "지원하지 않는 종류예요 - 새 모델을 연결해 주세요" : probeWhy} onAct={() => post<unknown>(`/api/brains/${enc(b.name)}/probe`, {})} after={(r) => { setProbe(readProbe(r)); setExpanded(true); }}><Stethoscope /> 연결 확인</ActionButton>} />
+      {probe?.status === "fail" && probe.checks[0] && <p role="status" className="px-3 pb-2 text-xs break-words text-bad">{probe.checks[0].message}</p>}
       <div hidden={!expanded} className="space-y-3 border-t border-border p-3">
       {unsupported && <p className="text-sm text-warn">더 지원하지 않는 종류예요 - 지우고 새로 만들어 주세요</p>}
 
@@ -124,7 +126,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
             {probe.version && <span className="min-w-0 font-mono text-xs break-all text-muted-foreground">{probe.version}</span>}
           </div>
           {login?.hint && <p className="text-xs break-words text-warn">{login.hint}</p>}
-          {probe.checks.map((c) => (
+          {probe.checks.filter((_, i) => probe.status !== "fail" || i !== 0).map((c) => (
             <p key={c.code} className={cn("text-xs break-words", c.level === "error" ? "text-bad" : c.level === "warn" ? "text-warn" : "text-muted-foreground")}>
               {c.message}
             </p>
@@ -206,7 +208,7 @@ export function BrainsPage() {
         <div>
           <EmptyState
             title="아직 모델이 없어요"
-            hint="모델은 에이전트가 생각할 때 쓰는 AI 예요. 하나 만들면 에이전트에게 일을 위임할 수 있어요."
+            hint="머리의 모델 추가를 누르면 에이전트가 쓸 AI 를 연결할 수 있어요."
 
           />
         </div>

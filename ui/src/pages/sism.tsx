@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, ListGroup, ListRow, ListSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, ListGroup, ListRow, ListSkeleton, Field, fieldAria, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { SpecForm, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -353,7 +353,7 @@ function CustomersTab({ adding, onDone }: { adding: boolean; onDone: () => void 
         ) : (
           <ListGroup>
             {customers.map((c) => (
-              <li key={c.id} className="flex min-w-0 flex-col gap-2 rounded-xl px-3 py-3">
+              <details key={c.id} className="min-w-0"><summary className="min-h-10 cursor-pointer list-none"><ListRow title={c.name} meta={c.contact || "담당자 없음"} badges={<Tone tone={c.slaPolicyName ? "info" : "warn"}>{c.slaPolicyName ? `✓ ${c.slaPolicyName}` : "▲ SLA 없음"}</Tone>} /></summary><div className="space-y-3 border-t border-border p-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <b className="min-w-0 truncate text-sm" title={c.name}>{c.name}</b>
                   <Tone tone={c.slaPolicyName ? "info" : "warn"} className="h-5 px-2 text-xs">
@@ -399,7 +399,7 @@ function CustomersTab({ adding, onDone }: { adding: boolean; onDone: () => void 
                   )}
                 </div>
                 {c.note && <p className="text-xs whitespace-pre-wrap text-muted-foreground">{c.note}</p>}
-              </li>
+              </div></details>
             ))}
           </ListGroup>
         )}
@@ -452,22 +452,22 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
         <ProjectNeed />
       ) : (
         <div className="flex flex-col gap-3">
-          <NativeSelect aria-label="프로젝트" value={project?.id ?? ""} onChange={(e) => setPid(e.target.value)} className="w-full">
+          <Field label="프로젝트" htmlFor="sism-link-project"><NativeSelect {...fieldAria("sism-link-project")} aria-label="프로젝트" value={project?.id ?? ""} onChange={(e) => setPid(e.target.value)} className="w-full">
             {projects.map((p) => (
               <NativeSelectOption key={p.id} value={p.id}>
                 {p.name}
               </NativeSelectOption>
             ))}
-          </NativeSelect>
+          </NativeSelect></Field>
           <p className="text-xs text-muted-foreground">지금: {current?.name ?? "고객사 없음"}</p>
-          <NativeSelect aria-label="고객사" value={cid} onChange={(e) => setCid(e.target.value)} className="w-full">
+          <Field label="고객사" htmlFor="sism-link-customer"><NativeSelect {...fieldAria("sism-link-customer")} aria-label="고객사" value={cid} onChange={(e) => setCid(e.target.value)} className="w-full">
             <NativeSelectOption value="">고객사 연결 해제</NativeSelectOption>
             {customers.map((c) => (
               <NativeSelectOption key={c.id} value={c.id}>
                 {c.name}
               </NativeSelectOption>
             ))}
-          </NativeSelect>
+          </NativeSelect></Field>
           <ActionButton
             className="rounded-md"
             disabled={linkWhy !== null}
@@ -515,7 +515,7 @@ function SlaTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
         ) : (
           <ListGroup>
             {policies.map((p) => (
-              <li key={p.id} className="flex min-w-0 flex-col gap-2 px-3 py-3">
+              <details key={p.id} className="min-w-0"><summary className="min-h-10 cursor-pointer list-none"><ListRow title={p.name} meta={p.businessHours ? `업무 시간 월~금 ${p.bizStartHour}~${p.bizEndHour}시` : "24시간 계산"} /></summary><div className="space-y-3 border-t border-border p-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <b className="min-w-0 truncate" title={p.name}>{p.name}</b>
                   <Tone tone={p.businessHours ? "info" : "muted"} className="h-5 px-2 text-xs">
@@ -551,7 +551,7 @@ function SlaTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
                     </div>
                   ))}
                 </div>
-              </li>
+              </div></details>
             ))}
           </ListGroup>
         )}
@@ -590,6 +590,7 @@ function SlaTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
               await post("/api/sla-policies", { name: v.name, targets, businessHours: v.businessHours === true, bizStartHour: v.bizStartHour, bizEndHour: v.bizEndHour, utcOffsetMin: Number(v.utcOffsetMin) });
               toast("SLA 정책을 추가했어요", "ok");
               refresh();
+              onDone();
             }}
           />
         </Section>
@@ -619,14 +620,14 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
   return (
     <div className="space-y-7">
       <div className="flex flex-wrap items-center gap-2">
-        <NativeSelect aria-label="프로젝트" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-52 max-w-full" size="sm">
+        <Field label="프로젝트" htmlFor="sism-time-project"><NativeSelect {...fieldAria("sism-time-project")} aria-label="프로젝트" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-52 max-w-full" size="sm">
           <NativeSelectOption value="">모든 프로젝트</NativeSelectOption>
           {projectOpts.map(([id, name]) => (
             <NativeSelectOption key={id} value={id}>
               {name}
             </NativeSelectOption>
           ))}
-        </NativeSelect>
+        </NativeSelect></Field>
         <Input type="month" aria-label="달" value={month} onChange={(e) => setMonth(e.target.value)} className="h-8 w-40 font-mono text-[13px]" />
         {/* 꺼진 이유는 단추 아래 오른쪽(#316 규칙) — 단추 홀로 ml-auto 였을 때 이유 줄이 왼쪽 거르기 칸 아래로 갔다(ORB-325 6) */}
         <FormActions className="ml-auto">
@@ -666,7 +667,7 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
               ) : (
                 <ListGroup>
                   {q.data.entries.map((e) => (
-                    <li key={e.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl px-3 py-2.5">
+                    <div key={e.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl px-3 py-2.5">
                       <span className="tnum w-24 shrink-0 font-mono text-xs text-muted-foreground">{e.date}</span>
                       <b className="tnum shrink-0 text-sm">{fmtMin(e.minutes)}</b>
                       <span className="min-w-0 truncate text-sm" title={e.personName}>{e.personName}</span>
@@ -715,7 +716,7 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
                           </ActionButton>
                         )}
                       </span>
-                    </li>
+                    </div>
                   ))}
                 </ListGroup>
               )}
@@ -746,12 +747,12 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
                 <Section title="사람별" bodyClassName="px-2 pb-2">
                   <ListGroup>
                     {s.byPerson.map((p) => (
-                      <li key={p.personId} className="flex items-center gap-3 px-3 py-2 text-sm">
+                      <div key={p.personId} className="flex items-center gap-3 px-3 py-2 text-sm">
                         <span className="min-w-0 flex-1 truncate" title={p.name}>{p.name}</span>
                         <span className="tnum">{fmtMin(p.confirmedMinutes)}</span>
                         <span className="tnum w-16 text-right text-xs text-muted-foreground">{p.mm} M/M</span>
                         {p.claimedMinutes > 0 && <span className="tnum text-xs text-warn">+{fmtMin(p.claimedMinutes)} 추정</span>}
-                      </li>
+                      </div>
                     ))}
                   </ListGroup>
                 </Section>
@@ -826,13 +827,13 @@ function ReportTab() {
   return (
     <div className="space-y-7">
       <div className="flex flex-wrap items-center gap-2">
-        <NativeSelect aria-label="고객사" value={cid} onChange={(e) => setCustomerId(e.target.value)} className="w-56 max-w-full" size="sm">
+        <Field label="고객사" htmlFor="sism-report-customer"><NativeSelect {...fieldAria("sism-report-customer")} aria-label="고객사" value={cid} onChange={(e) => setCustomerId(e.target.value)} className="w-56 max-w-full" size="sm">
           {customers.map((c) => (
             <NativeSelectOption key={c.id} value={c.id}>
               {c.name}
             </NativeSelectOption>
           ))}
-        </NativeSelect>
+        </NativeSelect></Field>
         <Input type="month" aria-label="달" value={month} onChange={(e) => setMonth(e.target.value)} className="h-8 w-40 font-mono text-[13px]" />
         <span className="ml-auto flex flex-wrap gap-2">
           <ActionButton size="sm" variant="outline" className="rounded-md" disabled={reportWhy !== null} onAct={download("html")} ok={(f) => `내려받았어요: ${f.filename}`}>
@@ -912,12 +913,12 @@ function ReportView({ r }: { r: Report }) {
           ) : (
             <ListGroup className="text-sm">
               {t.byPerson.map((p) => (
-                <li key={p.personId} className="flex items-center gap-3 py-1.5">
+                <div key={p.personId} className="flex items-center gap-3 py-1.5">
                   <span className="min-w-0 flex-1 truncate" title={p.name}>{p.name}</span>
                   <span className="tnum">{fmtMin(p.confirmedMinutes)}</span>
                   <span className="tnum w-16 text-right text-xs text-muted-foreground">{p.mm} M/M</span>
                   {p.claimedMinutes > 0 && <span className="tnum text-xs text-warn">+{fmtMin(p.claimedMinutes)} 추정</span>}
-                </li>
+                </div>
               ))}
             </ListGroup>
           )}

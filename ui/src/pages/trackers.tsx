@@ -206,22 +206,22 @@ function SecretEditor({ t, field, onChange, onBusyChange }: { t: Tracker; field:
       catch { setError("저장하지 못했어요 - 시크릿 저장소 상태를 확인한 뒤 다시 입력해 주세요"); }
       finally { pending.current=false;setBusy(false);onBusyChange(false); }
     }}>
-      <label className="sr-only" htmlFor={id}>{label} 새 값</label><Input id={id} type="password" autoComplete="new-password" required value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 flex-1 basis-40" autoFocus />
+      <Field label={`${label} 새 값`} htmlFor={id} required error={error || undefined}><Input {...fieldAria(id, { error, required: true })} type="password" autoComplete="new-password" required value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 flex-1 basis-40" autoFocus /></Field>
       <Button type="submit" size="sm" disabled={busy}>{busy?"저장 중…":"저장"}</Button><Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { setEditing(false); setValue(""); }}>취소</Button>
     </form>}
     {!busy&&present !== false && <SecretDelete what={`트래커 ${label}`} onAct={() => del(`/api/trackers/${enc(t.id)}/secret?field=${field}`)} after={onChange} />}
-    {result&&<p role="status" className="basis-full">{result}</p>}{error&&<p role="alert" className="basis-full text-destructive">{error}</p>}
+    {result&&<p role="status" className="basis-full">{result}</p>}{error&&!editing&&<p role="alert" className="basis-full text-destructive">{error}</p>}
   </div>;
 }
 
 /** 새 일감을 이 트래커에도 만들기(ORB-236) — 켜고 끄기는 전체 관리자(서버가 403 으로 막는다). JQL 로만 붙인 Jira 는 어느 프로젝트에 만들지 몰라 못 켠다. */
 function ExportSwitch({ t, onChange }: { t: Tracker; onChange: () => void }) {
   const jqlOnly = t.kind === "jira" && !t.config.projectKey;
-  // 켜고 끄기는 전체 관리자 만(서버 403) — 화면도 같은 판단(ORB-244)으로 끄고 이유를 보인다.
+  // 켜고 끄기는 전체 관리자만(서버 403) — 화면도 같은 판단(ORB-244)으로 끄고 이유를 보인다.
   const ownerWhy = usePermit().why("owner");
   return (
-    <Field label="새 이슈를 트래커에도 만들기" htmlFor={`export-${t.id}`} help={EXPORT_SWITCH_HELP}>
-    <span id={`export-${t.id}`} className="inline-flex w-full flex-wrap items-center gap-1.5">
+    <fieldset className="min-w-0 space-y-1.5"><legend className="text-[13px] font-medium">새 이슈를 트래커에도 만들기</legend>
+    <span className="inline-flex w-full flex-wrap items-center gap-1.5">
       <Tone tone={t.exportNew ? "ok" : "muted"}>{t.exportNew ? "새 이슈를 이 트래커에도 만들어요" : "새 이슈는 Orbit 에만"}</Tone>
       {t.exportNew ? (
         <ActionButton size="sm" variant="ghost" className="rounded-md" disabled={ownerWhy !== null} title={ownerWhy ?? undefined} onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: false })} ok="트래커에 만들기를 껐어요" after={onChange}>
@@ -235,7 +235,8 @@ function ExportSwitch({ t, onChange }: { t: Tracker; onChange: () => void }) {
       )}
       <Why why={ownerWhy} className="w-full" />
     </span>
-    </Field>
+    <p className="text-xs text-muted-foreground">{EXPORT_SWITCH_HELP}</p>
+    </fieldset>
   );
 }
 
@@ -286,7 +287,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
   const checked = t.kind === "gitlab" ? t.lastProbe !== null : t.kind === "jira" ? t.lastJiraProbe !== null : t.lastGithubProbe !== null;
   return (
     <div className="min-w-0">
-      <ListRow icon={<Ticket className="size-4" />} title={t.display} meta={`${KIND_TEXT[t.kind]} · ${projectName || "프로젝트"} · 열림 ${t.counts.open}`}
+      <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<Ticket className="size-4" />} title={<>{t.display}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={t.display} meta={`${KIND_TEXT[t.kind]} · ${projectName || "프로젝트"} · 열림 ${t.counts.open}`}
         onClick={() => setExpanded((v) => !v)} tone={failure ? "bad" : undefined}
         badges={<>{failure ? <Tone tone="bad">✕ 연결 실패</Tone> : !checked ? <Tone tone="muted">- 확인 전</Tone> : <ResultBadge r={t.lastResult} />}{t.plainHttp === "blocked" && <Tone tone="bad">■ 평문 전송 막힘</Tone>}{t.plainHttp === "allowed" && <Tone tone="warn">▲ 평문 전송 허용</Tone>}</>}
         time={<When iso={t.lastAttemptAt} />}
@@ -312,7 +313,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
       {t.kind === "jira" && t.config.jql && <p className="text-xs break-words text-muted-foreground">JQL: <code>{t.config.jql}</code></p>}
       {t.kind !== "jira" && !leaving && <HostChanges trackerId={t.id} kind={t.kind} projectId={t.projectId} onChange={onChange} />}
       <div className="flex flex-wrap items-center gap-2">
-        {t.auth === "token" && <fieldset disabled={saving} className="w-full min-w-0 space-y-1"><p className="text-xs text-muted-foreground">OS 자격 증명 저장소 · 전체 관리자 만 바꿀 수 있어요</p><SecretEditor t={t} field="token" onChange={onChange} onBusyChange={setSaving} />{t.kind === "jira" && <SecretEditor t={t} field="email" onChange={onChange} onBusyChange={setSaving} />}</fieldset>}
+        {t.auth === "token" && <fieldset disabled={saving} className="w-full min-w-0 space-y-1"><p className="text-xs text-muted-foreground">OS 자격 증명 저장소 · 전체 관리자만 바꿀 수 있어요</p><SecretEditor t={t} field="token" onChange={onChange} onBusyChange={setSaving} />{t.kind === "jira" && <SecretEditor t={t} field="email" onChange={onChange} onBusyChange={setSaving} />}</fieldset>}
         {t.auth === "env" && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
             토큰 이름 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">{t.tokenEnv ?? "없음(공개 프로젝트)"}</code>
@@ -338,7 +339,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
                 disabled={plainOnWhy !== null}
                 onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, allowPlainHttp: true })}
                 confirmTitle="평문 http 를 허용할까요?"
-                confirm={`허용하면 ${t.display} 와 주고받는 이슈 내용${t.tokenEnv ? "과 토큰" : ""}이 암호화 없이 나가요. 폐쇄망의 옛 GitLab 처럼 https 를 쓸 수 없을 때만 켜세요. 토큰이 걸린 트래커는 전체 관리자 만 켤 수 있어요.`}
+                confirm={`허용하면 ${t.display} 와 주고받는 이슈 내용${t.tokenEnv ? "과 토큰" : ""}이 암호화 없이 나가요. 폐쇄망의 옛 GitLab 처럼 https 를 쓸 수 없을 때만 켜세요. 토큰이 걸린 트래커는 전체 관리자만 켤 수 있어요.`}
                 confirmLabel="허용"
                 danger
                 ok="평문 http 를 허용했어요"
@@ -408,7 +409,7 @@ function AuthTrackerForm({ kind, fields, onAdded }: { kind: Tracker["kind"]; fie
     <SpecForm key={auth} fields={fields.filter((f) => !["tokenEnv", "emailEnv"].includes(f.name) || auth === "env")} submitLabel="붙이기" footer={auth === "token" ? <div className="w-full min-w-0 space-y-3">
       {kind === "jira" && <Field label="이메일" htmlFor={`${uid}-email`} required><Input {...fieldAria(`${uid}-email`, { required: true })} type="password" autoComplete="new-password" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>}
       <Field label={kind === "jira" ? "API 토큰" : "토큰"} htmlFor={`${uid}-token`} required><Input {...fieldAria(`${uid}-token`, { required: true })} type="password" autoComplete="new-password" required value={token} onChange={(e) => setToken(e.target.value)} /></Field>
-      <p className="text-xs text-muted-foreground">전체 관리자 만 저장할 수 있어요. 저장 후에는 값은 보이지 않고 있음·없음(시크릿 저장소를 읽지 못하면 확인 불가)만 보여요.</p>
+      <p className="text-xs text-muted-foreground">전체 관리자만 저장할 수 있어요. 저장 후에는 값은 보이지 않고 있음·없음(시크릿 저장소를 읽지 못하면 확인 불가)만 보여요.</p>
     </div> : undefined} onSubmit={async (v) => {
       if (auth === "token" && !vault.data?.ok) throw new Error("시크릿 저장소를 쓸 수 없어요. 인증 방식을 다시 골라 주세요.");
       const t = await post<Tracker>("/api/trackers", { ...v, kind, auth });
@@ -465,7 +466,7 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
           { name: "projectKey", label: "프로젝트 키", placeholder: "EXAMPLE", mono: true, hint: "프로젝트 키 또는 아래 JQL 중 하나만 적어요. 닫힘도 확인하려면 JQL 에서 상태를 제한하지 마세요." },
           { name: "jql", label: "JQL(프로젝트 키 대신)", placeholder: 'project = "EXAMPLE" ORDER BY key ASC', mono: true },
           { name: "emailEnv", label: "이메일 환경변수 이름", required: true, placeholder: "ORBIT_JIRA_EMAIL", mono: true },
-          { name: "tokenEnv", label: "API 토큰 환경변수 이름", required: true, placeholder: "ORBIT_JIRA_TOKEN", mono: true, hint: "이메일·토큰 값은 'orbit up' 을 띄운 셸 환경에 넣어요. 여기에는 ORBIT_ 로 시작하는 이름만 적어요. 전체 관리자 만 연결할 수 있어요. Jira 에는 댓글·상태를 보내지 않아요." },
+          { name: "tokenEnv", label: "API 토큰 환경변수 이름", required: true, placeholder: "ORBIT_JIRA_TOKEN", mono: true, hint: "이메일·토큰 값은 'orbit up' 을 띄운 셸 환경에 넣어요. 여기에는 ORBIT_ 로 시작하는 이름만 적어요. 전체 관리자만 연결할 수 있어요. Jira 에는 댓글·상태를 보내지 않아요." },
         ]} />
       </TabsContent>
       <TabsContent value="gitlab" className="pt-2">
@@ -480,7 +481,7 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
               required: true,
               placeholder: "ORBIT_GITLAB_TOKEN",
               mono: true,
-              hint: "토큰 값이 아니라 이름만 적어요(ORBIT_ 로 시작). 값은 'orbit up' 을 띄운 셸 환경에 넣어 두세요 - Orbit 은 값을 저장하지 않아요. 데몬 환경의 비밀이라 토큰 이름은 전체 관리자 만 정할 수 있어요.",
+              hint: "토큰 값이 아니라 이름만 적어요(ORBIT_ 로 시작). 값은 'orbit up' 을 띄운 셸 환경에 넣어 두세요 - Orbit 은 값을 저장하지 않아요. 데몬 환경의 비밀이라 토큰 이름은 전체 관리자만 정할 수 있어요.",
             },
             {
               name: "allowPlainHttp",

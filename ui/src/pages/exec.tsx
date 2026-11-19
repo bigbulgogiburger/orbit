@@ -148,7 +148,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
   const [expanded, setExpanded] = useState(false);
   return (
     <div className="min-w-0">
-      <ListRow icon={<I className="size-4" />} title={l.name} meta={`${KIND_TEXT[l.kind]} · 쓰는 프로젝트 ${l.usedBy.length}개`}
+      <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<I className="size-4" />} title={<>{l.name}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={l.name} meta={`${KIND_TEXT[l.kind]} · 쓰는 프로젝트 ${l.usedBy.length}개`}
         onClick={() => setExpanded((v) => !v)}
         badges={<><Isolation kind={l.kind} isolated={l.isolated} />{doc ? <StateBadge k={doc.ok ? "pass" : "fail"} text={locationVerdict(l.kind, doc.ok)} /> : <Tone tone="muted">- 확인 전</Tone>}{bridged(l) && <BridgeBadge />}</>}
         action={owner && !l.builtin ? <ActionButton size="sm" variant="outline" onAct={() => post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {})} after={setDoc}><Stethoscope /> 헬스 체크</ActionButton> : undefined} />
@@ -180,7 +180,7 @@ function ProjectLocation({ p, locations, manageWhy, quiet, onChange }: { p: Proj
           ? "검사는 이 PC 에서 돌아요(격리 아님 - 자동 실행은 열리지 않아요). 모델의 실행 환경을 이 장소로 고르면 그 모델은 원격에서 돌아요."
           : "이 PC 에서 돌아요 - 격리가 아니라 자동 실행은 열리지 않아요(무인 로컬 실행 카드가 없으면).";
   return (
-    <ListRow title={<a href={`#/projects/${encodeURIComponent(p.id)}`} title={p.name} className="inline-flex min-h-6 items-center hover:underline">{p.name}</a>}
+    <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink" title={<a href={`#/projects/${encodeURIComponent(p.id)}`} title={p.name} className="inline-flex min-h-6 items-center hover:underline">{p.name}</a>}
       meta={current?.name ?? "확인 못 함"}
       badges={<>{p.known ? <Isolation kind={p.kind} isolated={p.isolated} /> : <Tone tone="bad">? 모르는 장소 · 격리 아님</Tone>}{bridged(current) && <BridgeBadge />}</>}
       action={

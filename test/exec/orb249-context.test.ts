@@ -129,7 +129,7 @@ test("ORB-249 화면: 헬스 체크 실패면 원문은 접힌 '자세히', 제�
   assert.match(s, /post\(`\/api\/exec-locations\/\$\{enc\(l\.id\)\}\/context`, \{ context \}\)/);
   assert.match(s, /post<LocationDoctor>\(`\/api\/exec-locations\/\$\{enc\(l\.id\)\}\/doctor`, \{\}\)/, "바꾼 뒤 다시 헬스 체크하지 않는다");
   assert.match(s, /이 엔진으로 바꾸기/);
-  assert.match(e, /\{doc && !doc\.ok && doc\.suggestContext && <SuggestContext l=\{l\} context=\{doc\.suggestContext\} onDone=\{setDoc\} \/>\}/);
+  assert.match(e, /\{doc && !doc\.ok && owner && doc\.suggestContext && <SuggestContext l=\{l\} context=\{doc\.suggestContext\} onDone=\{setDoc\} \/>\}/);
   assert.match(e, /\{doc && !doc\.ok && <DoctorDetail text=\{doc\.detail\} \/>\}/);
   assert.match(e, /\{d && !d\.ok && <DoctorDetail text=\{d\.detail\} \/>\}/);
 });

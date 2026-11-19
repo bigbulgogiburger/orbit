@@ -1,6 +1,6 @@
 // 창구 — 알림을 메신저(Telegram·Slack)·webhook 으로도 보낸다. 웹(이 화면)은 늘 켜져 있고, 여기 창구는 켜고 끄는 부품이다(기본 꺼짐).
 // 메신저로는 알림과 "보류"만 — 승인·거절은 이 웹에서만. 비밀은 값이 아니라 환경변수 이름으로만 적고, 화면에는 있음·없음만 보인다.
-// 창구는 이 PC 전체 설정이라 바꾸는 일은 전체 관리자 만 한다(다른 사람은 보기만).
+// 창구는 이 PC 전체 설정이라 바꾸는 일은 전체 관리자만 한다(다른 사람은 보기만).
 // 이 PC 밖 평문 http 주소는 '평문 http 허용'을 켠 창구만 보낸다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘(보내지 않음)"을 늘 보인다.
 import { useState } from "react";
 import { BellRing, ChevronDown, ChevronRight, FlaskConical, Hash, KeyRound, LockOpen, Plus, Power, Send, Trash2, UserPlus, Webhook, X } from "lucide-react";
@@ -8,7 +8,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, ListGroup, ListRow, Field, fieldAria, StateBadge, Tone, When } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, ListGroup, ListRow, Field, fieldAria, StateBadge, Tone, When, jumpToForm } from "@/components/common";
 import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
 import { api, del, enc, post } from "@/lib/api";
@@ -325,10 +325,10 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
   const full = t.nonUrgentSent >= t.cap;
   return (
     <div className="min-w-0">
-      <ListRow icon={<I className="size-4" />} title={ch.name} meta={`${K.label} · 오늘 ${t.nonUrgentSent}/${t.cap}`}
+      <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<I className="size-4" />} title={<>{ch.name}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={ch.name} meta={`${K.label} · 오늘 ${t.nonUrgentSent}/${t.cap}`}
         onClick={() => setExpanded((v) => !v)}
         badges={<>{ch.plainHttp === "blocked" && <Tone tone="bad">■ 평문 전송 막힘</Tone>}{ch.plainHttp === "allowed" && <Tone tone="warn">▲ 평문 전송 허용</Tone>}</>}
-        action={<ActionButton size="sm" variant="outline" role="switch" aria-checked={ch.enabled} aria-label={`${ch.name} 알림`} disabled={!owner} disabledReason={owner ? null : "전체 관리자만 알림 채널을 바꿀 수 있어요"}
+        action={<ActionButton size="sm" variant="outline" title={`${ch.name} 알림 ${ch.enabled ? "끄기" : "켜기"}`} disabled={!owner} disabledReason={owner ? null : "전체 관리자만 알림 채널을 바꿀 수 있어요"}
           onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { enabled: !ch.enabled })}
           confirmTitle={ch.enabled ? undefined : "알림 채널을 켤까요?"}
           confirm={ch.enabled ? undefined : `알림의 제목·본문이 ${K.label} 로 나가요. 승인·거절은 이 웹에서만 해요.`}
@@ -464,7 +464,7 @@ export function ChannelsPage() {
         description="알림을 메신저나 webhook 으로도 받아요."
         actions={
           owner ? (
-            <Button className="rounded-md" variant={adding ? "secondary" : "default"} onClick={() => setAdding((v) => !v)}>
+            <Button className="rounded-md" variant={adding ? "outline" : "default"} onClick={() => { setAdding((v) => !v); requestAnimationFrame(() => jumpToForm("add-channel")); }}>
               {adding ? <X /> : <Plus />} {adding ? "닫기" : "알림 채널 추가"}
             </Button>
           ) : undefined
@@ -488,7 +488,7 @@ export function ChannelsPage() {
         <div>
           <EmptyState
             title="아직 알림 채널이 없어요 - 알림은 웹으로만 와요"
-            hint={owner ? "Telegram·Slack·webhook 을 추가하면 휴대폰에서도 알림을 받을 수 있어요." : "Telegram·Slack·webhook 알림 채널은 이 PC 의 전체 관리자 가 추가해요."}
+            hint={owner ? "Telegram·Slack·webhook 을 추가하면 휴대폰에서도 알림을 받을 수 있어요." : "Telegram·Slack·webhook 알림 채널은 이 PC 의 전체 관리자가 추가해요."}
           />
         </div>
       ) : (

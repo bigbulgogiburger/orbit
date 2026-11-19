@@ -99,6 +99,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
   // 같은 순간 두 번 저장을 그 자리에서 막는다(ORB-261) — busy 는 다시 그린 뒤에야 단추를 끈다.
   const pending = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
+  const [fieldProblem, setFieldProblem] = useState<{ field: string; text: string } | null>(null);
 
   const kind = catalog.kinds.find((k) => k.kind === kindName);
   if (kind === undefined) return <p className="text-sm text-muted-foreground">이 종류는 지금 고를 수 없어요. 창을 닫고 다시 열어 주세요.</p>;
@@ -141,9 +142,15 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
     }
     const found = brainFormProblem({ isEdit, name, taken: savedName === null ? taken : taken.filter((n) => n !== savedName), mode, storedMode, vaultOk: vault.ok, keyFilled: keyDraft !== "", env: envName, keyEnv, timeout, baseUrl });
     if (found !== null || mode === null) {
-      setProblem(found);
+      const field = found?.includes("이름") && !found.includes("환경변수") ? "name" : found?.includes("API 키를") ? "key" : found?.includes("환경변수 이름") ? "env" : found?.startsWith("제한 시간") ? "timeout" : found?.startsWith("주소는") ? "base" : null;
+      setProblem(field ? null : found);
+      setFieldProblem(field && found ? { field, text: found } : null);
+      if (field === "key") setKeyProblem(found);
+      if (field === "env") setEnvProblem(found);
+      if (field && typeof document !== "undefined") document.getElementById(`${uid}-${field}`)?.focus();
       return;
     }
+    setFieldProblem(null);
     const secret = mode === "vault-key" ? keyDraft : "";
     setKeyDraft("");
     setProblem(null);
@@ -206,7 +213,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
         {mode === "vault-key" && (
           <Field label="API 키" htmlFor={`${uid}-key`} help="저장한 키는 다시 보여 주지 않아요." error={keyProblem}>
             <Input {...fieldAria(`${uid}-key`, { help: true, error: keyProblem })} type="password" autoComplete="off" value={keyDraft} disabled={!vault.ok} onChange={(e) => setKeyDraft(e.target.value)} />
-            
+
             {stored && storedKey !== null && (
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Tone tone={keyChip(storedKey).tone}>
@@ -243,7 +250,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
               {mode === "env" && (
                 <Field label="변수 이름" htmlFor={`${uid}-env`} help="값 대신 환경변수 이름만 적어요." error={envProblem}>
                   <Input {...fieldAria(`${uid}-env`, { help: true, error: envProblem })} value={envName} disabled={brainSaved} placeholder={keyEnv ?? undefined} spellCheck={false} onChange={(e) => { setEnvName(e.target.value); setEnvProblem(null); }} className="font-mono text-[13px]" />
-                  
+
                 </Field>
               )}
             </div>
@@ -273,8 +280,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
         {kind.kind === "orbit" && <p className={HINT}>API 직접 연결은 모델 이름을 넣어야 돌아요.</p>}
       </Field>
 
-      <Field label="이름" htmlFor={`${uid}-name`}>
-        <Input {...fieldAria(`${uid}-name`)} value={name} disabled={isEdit} maxLength={40} spellCheck={false} onChange={(e) => setNameDraft(e.target.value)} className="font-mono text-[13px]" />
+      <Field label="이름" htmlFor={`${uid}-name`} required error={fieldProblem?.field === "name" ? fieldProblem.text : null}>
+        <Input {...fieldAria(`${uid}-name`, { required: true, error: fieldProblem?.field === "name" })} value={name} required disabled={isEdit} maxLength={40} spellCheck={false} onChange={(e) => { setNameDraft(e.target.value); setFieldProblem(null); }} className="font-mono text-[13px]" />
         <p className={HINT}>{isEdit ? "이름은 바꿀 수 없어요." : "영어 소문자로 시작해요(소문자·숫자·-·_, 40자까지). 골라 둔 종류·모델로 미리 채웠어요."}</p>
       </Field>
 
@@ -293,8 +300,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
             <ChoiceCard name={`${uid}-api`} value="anthropic" checked={apiFormat === "anthropic"} onSelect={() => pickApi("anthropic")} title="Anthropic" />
             <ChoiceCard name={`${uid}-api`} value="openai" checked={apiFormat === "openai"} onSelect={() => pickApi("openai")} title="OpenAI 호환" />
           </div>
-          <Field label="주소(선택)" htmlFor={`${uid}-base`}>
-            <Input {...fieldAria(`${uid}-base`)} value={baseUrl} placeholder="https://api.example.com" spellCheck={false} onChange={(e) => setBaseUrl(e.target.value)} className="font-mono text-[13px]" />
+          <Field label="주소(선택)" htmlFor={`${uid}-base`} error={fieldProblem?.field === "base" ? fieldProblem.text : null}>
+            <Input {...fieldAria(`${uid}-base`, { error: fieldProblem?.field === "base" })} value={baseUrl} placeholder="https://api.example.com" spellCheck={false} onChange={(e) => { setBaseUrl(e.target.value); setFieldProblem(null); }} className="font-mono text-[13px]" />
           </Field>
         </fieldset>
       )}
@@ -305,8 +312,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
           <Field label="설명(선택)" htmlFor={`${uid}-label`}>
             <Input {...fieldAria(`${uid}-label`)} value={label} onChange={(e) => setLabel(e.target.value)} />
           </Field>
-          <Field label="제한 시간(초)" htmlFor={`${uid}-timeout`}>
-            <Input {...fieldAria(`${uid}-timeout`)} type="number" min={1} placeholder="비워 두면 기본값" value={timeout} onChange={(e) => setTimeoutText(e.target.value)} />
+          <Field label="제한 시간(초)" htmlFor={`${uid}-timeout`} error={fieldProblem?.field === "timeout" ? fieldProblem.text : null}>
+            <Input {...fieldAria(`${uid}-timeout`, { error: fieldProblem?.field === "timeout" })} type="number" min={1} placeholder="비워 두면 기본값" value={timeout} onChange={(e) => { setTimeoutText(e.target.value); setFieldProblem(null); }} />
           </Field>
         </div>
       </details>

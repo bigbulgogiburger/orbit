@@ -1,3 +1,4 @@
+import { settingsFrame } from "../helpers/settings-frame.ts";
 // ORB-195 두뇌 화면 시험 — 응답 읽기는 lib/brains.ts 를 직접 부르고, 화면은 진짜 소스를 esbuild 로 바꿔 vm 에서 돌려 그린 트리·보낸 요청을 읽는다.
 // 키 값은 전부 가짜다.
 import assert from "node:assert/strict";
@@ -374,7 +375,7 @@ test("ORB-195-UI hermes 낱말이 ui/src 어디에도 없다", () => {
 
 test("ORB-195-UI 키 칸은 password + autoComplete off 이고 값이 알림·콘솔·저장소·URL 로 가는 줄이 없다", () => {
   const s = ui("components/brain-dialog.tsx");
-  assert.match(s, /<Input id=\{`\$\{uid\}-key`\} type="password" autoComplete="off" value=\{keyDraft\}/);
+  assert.match(s, /<Input \{\.\.\.fieldAria\(`\$\{uid\}-key`, \{ help: true, error: keyProblem \}\)\} type="password" autoComplete="off" value=\{keyDraft\}/);
   assert.equal(s.match(/type="password"/g)?.length, 1);
   assert.doesNotMatch(s, /console\.|localStorage|sessionStorage/);
   for (const line of s.split("\n")) {
@@ -435,6 +436,7 @@ function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
       if (name === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
       if (name === "@/hooks/use-directory") return { useDir: () => ({ agents: [] }) }; // 두뇌 지우기 확인창이 쓰는 에이전트를 찾는다
       if (name === "@/lib/format") return format; // 시간 글(span — '제한 30분')은 순수 함수 — 진짜를 쓴다(ORB-296)
+      if (name === "@/components/common") return new Proxy(settingsFrame, { get: (target, key) => target[String(key)] ?? String(key) });
       return loose;
     },
   });
@@ -687,7 +689,7 @@ test("ORB-195-UI reject: owner 가 아니면 저장이 막히고 요청도 안 �
   assert.equal(submit.props.disabled, true);
   await f.submit();
   assert.equal(f.calls.length, 0);
-  assert.match(text(f.render()), /전체 owner 만/);
+  assert.match(text(f.render()), /전체 관리자만/);
 });
 
 test("ORB-195-UI 고치기: 종류·이름은 못 바꾸고 키 칸은 비어 있으며 저장된 키 상태와 지우기가 보인다", async () => {
@@ -735,6 +737,7 @@ function pageOf(data: unknown, role: string | null, delError?: Error) {
     "@/lib/store": { useStore: () => (role === null ? null : { person: { role } }), sessionStore: {}, bumpChange() {}, openCreate: (...a: unknown[]) => created.push(a) },
     "@/hooks/use-api": { useApi: () => ({ data, error: null, reload() {} }) },
     "@/components/common": {
+      ...settingsFrame,
       ...Object.fromEntries(["ActionButton", "ErrorState", "PageSkeleton", "StateBadge", "Tone"].map((k) => [k, k])),
       PageHeader: ({ title, description, actions }: Record<string, unknown>) => ({ type: "header", props: {}, children: [title, description, actions] }),
       EmptyState: ({ title, hint, action }: Record<string, unknown>) => ({ type: "empty", props: {}, children: [title, hint, action] }),
@@ -813,7 +816,7 @@ test("ORB-195-UI unsupported 모델은 안내와 지우기만", () => {
 test("ORB-195-UI 빈 목록: 안내 + 만들기 단추 하나, 깨진 응답은 빈 목록으로 보이지 않는다", () => {
   const p = pageOf({ brains: [] }, "owner");
   assert.match(p.html, /아직 모델이 없어요/);
-  assert.match(p.html, /에이전트가 생각할 때 쓰는 AI/);
+  assert.match(p.html, /에이전트가 쓸 AI/);
   assert.ok(p.press(/모델 만들기/));
   const broken = pageOf({ nope: true }, "owner");
   assert.doesNotMatch(broken.html, /아직 모델이 없어요/);
