@@ -130,7 +130,8 @@ test("ORB-301 - home news title follows the run status (a stopped delegation is 
   assert.ok(chips.includes("alert"));
   const repo = ui("pages/repo.tsx");
   assert.doesNotMatch(repo, /새 커밋이 오거나 정책이 바뀌면/);
-  assert.match(repo, /변경 내용\(tree\)이나 정책이 바뀌면 이 카드의 답은 적용되지 않아요/);
+  assert.match(repo, /변경 내용이나 정책이 바뀌면 답이 만료돼요/);
+  assert.match(repo, /같은 내용의 커밋은 답이 이어져요/);
   assert.doesNotMatch(ui("components/merge-gate.tsx"), /새 커밋이 오면 효력이 없어져요/);
 });
 

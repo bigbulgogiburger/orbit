@@ -89,12 +89,9 @@ test("ORB-316 4 오브 꾸미기: 주 단추 「모델에게 위임」는 맨 �
 
 test("ORB-316 5 다른 변경 카드: 답 줄은 남은 폭이 좁으면 다음 줄로 - 50px 칸에 갇혀 '변경에|는'처럼 꺾이지 않는다", () => {
   const r = ui("pages/repo.tsx");
-  const span = /<span className="([^"]*)">\{o\.answer \? `답:/.exec(r);
-  assert.ok(span, "답 줄을 찾지 못했다");
-  assert.doesNotMatch(span[1]!, /(^| )flex-1( |$)/, "flex-1(기준 폭 0) - 남은 좁은 칸에 갇힌다");
-  assert.match(span[1]!, /flex-\[1_1_12rem\]/);
-  assert.match(span[1]!, /break-keep/);
-  assert.doesNotMatch(span[1]!, /break-words/);
+  assert.match(r, /meta=\{<span>/, "답 설명은 목록의 덧붙임으로 내려간다");
+  assert.match(r, /wrapTitle/, "좁은 화면에서 제목을 숨기지 않는다");
+  assert.doesNotMatch(r, /<span className="flex-1[^\n]*답:/, "답을 좁은 한 칸에 가두지 않는다");
 });
 
 test("ORB-316 6 빈 프로젝트: 에이전트 만들기 단추에도 「+」 · 저장소가 없으면 '감시 branch' 줄을 그리지 않는다", () => {

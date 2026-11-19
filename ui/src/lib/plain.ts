@@ -2,6 +2,12 @@
 // 서버는 거절·막힘을 "<코드>: <이유>" 로 남긴다. 화면에는 이유만 보이고 코드는 작은 보조 표지로, 코드로 다음 길을 고른다.
 import { localizeDayStarts } from "./format.ts";
 
+/** diff 는 자료다. 방향·폭·제어 문자는 사람이 실제 순서를 읽을 수 있게 표시한다. */
+export function visibleDiffText(text: string, multiline = true): string {
+  return text.replace(/[\p{Cc}\p{Cf}\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180e\u3164\ufe00-\ufe0f\uffa0]/gu, c =>
+    multiline && c === "\n" ? c : `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`);
+}
+
 /** 앞의 코드 접두 — 대문자 코드(ESTOP·BUDGET_HARD) 또는 밑줄 든 소문자 코드(no_isolated_executor). */
 const CODE_PREFIX = /^([A-Z][A-Z0-9_]{2,59}|[a-z]+(?:_[a-z]+)+): /;
 

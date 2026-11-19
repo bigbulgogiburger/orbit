@@ -60,18 +60,17 @@ function text(value: unknown): string {
 }
 function assertFirst(src = source) {
   const card = nodes(render("none", src)).find((n) => n.props["aria-label"] === "결정 카드")!;
-  const body = card.children[1] as Node;
-  const first = body.children.find((n) => n && typeof n === "object") as Node;
+  const first = card.children.find((n) => n && typeof n === "object") as Node;
   assert.ok(text(first).includes("결정 카드 받기"), "행동 줄은 모든 가변 근거보다 앞에 둔다");
 }
 test("저장소 카드의 첫 줄에 다음 행동이 있다", () => assertFirst());
 test("reject: 행동 줄을 미확인 항목 뒤로 돌린 원본 밖 사본은 구조 시험에 실패한다", () => {
-  const start = source.indexOf("          {((noDecision === null && needIssue(st) && st.kind !== \"view-changed\") || applyTarget !== null) && (");
-  const end = source.indexOf("\n          <div className=\"flex items-start gap-3\">", start);
+  const start = source.indexOf("<ApplyRow>");
+  const end = source.indexOf("</ApplyRow>", start) + "</ApplyRow>".length;
   assert.ok(start >= 0 && end > start);
   const block = source.slice(start, end);
   const weak = source.slice(0, start) + source.slice(end);
-  const moved = weak.replace("\n        </div>\n      </section>", "\n" + block + "\n        </div>\n      </section>");
+  const moved = weak.replace("</section></Section>", block + "</section></Section>");
   assert.notEqual(moved, source);
   assert.throws(() => assertFirst(moved), assert.AssertionError);
 });

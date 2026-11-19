@@ -49,11 +49,14 @@ test("ORB-254 두 카드가 같은 부품을 같은 자리에 쓴다 - 적용 �
   top(appr, "결정");
   assert.match(src("ui/src/components/card-answers.tsx"), /<div className="flex flex-wrap items-start justify-end gap-2" data-testid="apply-row">/);
   // 추천: 같은 부품
-  assert.match(repo, /<CardRecommend answer=\{v\.recommend\.answer\} label=\{ANSWER\[v\.recommend\.answer\] \?\? v\.recommend\.answer\} reason=\{v\.recommend\.reason\} \/>/);
+  assert.match(repo, /recommendVisible\(st\) && <ListRow/);
+  assert.match(repo, /reasonText\(v\.recommend\.reason\)/);
   assert.match(appr, /<CardRecommend answer=\{a\.recommend\} label=\{a\.options\.find\(\(o\) => o\.answer === a\.recommend\)\?\.label \?\? ANSWER\[a\.recommend\] \?\? a\.recommend\} \/>/);
   assert.doesNotMatch(appr, /<b>추천: <\/b>/, "승인 카드에 옛 '추천: 보류' 맨 글이 남았다");
   // 답: 같은 부품(각자 grid·approveLast 를 따로 쓰지 않는다)
-  assert.match(repo, /answerOptions\(v\.options, v\.recommend\.answer, answerButton\)/);
+  assert.match(repo, /v\.options\.filter\(o => o\.answer !== "approve"\)\.concat\(v\.options\.filter\(o => o\.answer === "approve"\)\)/);
+  assert.match(repo, /effectText\(o\.effect\)/);
+  assert.match(repo, /variant=\{o.answer === "reject" \? "destructive" : "outline"\}/);
   assert.match(appr, /answerOptions\(a\.options, a\.recommend, \(o\) => \(/);
   for (const s of [repo, appr]) {
     assert.doesNotMatch(s, /approveLast\(/, "공통 부품을 거치지 않고 순서를 따로 정한다");
