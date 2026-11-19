@@ -25,7 +25,7 @@ function project(tap = tapScript({ pass: 3 })): { dir: string; home: string } {
 }
 
 test("도움말은 종료 코드 0 이고 명령 목록을 보인다", async () => {
-  const r = await orbit(["help"], tmp(), tmp());
+  const r = await orbit(["help", "all"], tmp(), tmp());
   assert.equal(r.code, EXIT.ok);
   assert.match(r.out, /orbit repo add/);
   assert.match(r.out, /orbit check run/);
@@ -38,7 +38,7 @@ test("버전(--version·-v·version)은 버전 한 줄·종료 코드 0, 뒤에 
     assert.equal(r.out, `${VERSION}\n`, a);
     assert.equal(r.err, "", a);
   }
-  assert.match((await orbit(["help"], tmp(), tmp())).out, /orbit --version/);
+  assert.match((await orbit(["help", "all"], tmp(), tmp())).out, /orbit --version/);
   for (const args of [["--version", "x"], ["--version", "--help"], ["-v", "-h"], ["version", "help"], ["--version", "x", "--help"]]) {
     const r = await orbit(args, tmp(), tmp());
     assert.equal(r.code, EXIT.usage, args.join(" "));
@@ -85,7 +85,8 @@ test("reject: policy pin 에 파일을 빠뜨리면 저장소 밖에서도 먼�
 test("reject: 모르는 명령·옵션은 64 이고 사용법을 보인다", async () => {
   const a = await orbit(["frobnicate"], tmp(), tmp());
   assert.equal(a.code, EXIT.usage);
-  assert.match(a.err, /orbit repo add/);
+  assert.match(a.err, /orbit help all/);
+  assert.ok(a.err.trimEnd().split("\n").length <= 3);
   const b = await orbit(["check", "run", "--turbo"], tmp(), tmp());
   assert.equal(b.code, EXIT.usage);
   const c = await orbit(["check", "run", "extra-arg"], tmp(), tmp());
@@ -250,7 +251,7 @@ test("reject: 상대 경로 ORBIT_HOME 은 거절한다", async () => {
 
 test("실행 파일(bin/orbit.mjs)이 tsx 없이 실제로 돈다", () => {
   const bin = fileURLToPath(new URL("../../bin/orbit.mjs", import.meta.url));
-  const help = spawnSync(process.execPath, [bin, "help"], { encoding: "utf8" });
+  const help = spawnSync(process.execPath, [bin, "help", "all"], { encoding: "utf8" });
   assert.equal(help.status, EXIT.ok);
   assert.match(help.stdout, /orbit check run/);
   const bad = spawnSync(process.execPath, [bin, "nope"], { encoding: "utf8" });

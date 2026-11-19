@@ -65,6 +65,18 @@ const usage = (): string => {
   return extra === "" ? USAGE : USAGE.replace(`${ORG_USAGE}\n`, `${ORG_USAGE}\n${extra}\n`);
 };
 
+const START = `orbit - 내 PC에서 도는 에이전트 관제 화면이에요. 확인이 필요한 결정만 사람에게 와요.
+
+처음이면
+  1. orbit up       Orbit을 띄워요. 뒤에서 돌리려면 orbit up --detach를 써요.
+  2. orbit open     브라우저에서 화면을 열어요.
+  3. 화면의 첫 세팅에서 프로젝트·저장소·모델·에이전트를 연결해요.
+
+  orbit doctor     이 PC의 준비 상태를 봐요.
+  orbit down       Orbit을 내려요.
+전체 명령: orbit help all · 묶음별: orbit help <묶음>(예: orbit help card)
+`;
+
 /** 한 명령 묶음의 사용법 — 그 묶음 줄·이어지는 들여쓴 줄·종료 코드 줄. 그런 묶음이 없으면 null. */
 function groupUsage(group: string): string | null {
   const lines = usage().split("\n");
@@ -115,7 +127,15 @@ function editDistance(a: string, b: string): number {
 export async function main(argv: readonly string[], io: Io): Promise<number> {
   const [group, sub, ...rest] = argv;
   if (group === undefined || group === "help" || group === "--help" || group === "-h") {
-    io.out(usage());
+    if (sub === "all" || sub === "--all") io.out(usage());
+    else if (group === "help" && sub !== undefined) {
+      const text = groupUsage(sub);
+      if (text === null) {
+        io.err(unknownCommandText(`모르는 명령: help ${sub}`, [sub]));
+        return EXIT.usage;
+      }
+      io.out(text);
+    } else io.out(START);
     return EXIT.ok;
   }
   // 버전은 홀로만 — 뒤에 무엇이 붙으면(--help 포함) 사용법 오류다.
