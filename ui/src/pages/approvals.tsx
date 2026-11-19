@@ -1,7 +1,7 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { Fragment, useEffect, useRef, useState } from "react";
-import { ArrowRight, Clock, Lightbulb } from "lucide-react";
-import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { Clock, Lightbulb } from "lucide-react";
+import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, ListGroup, ListRow, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { localizeTimes } from "@/lib/format";
 import { Markdown } from "@/components/markdown";
 import { ApplyRow, CardRecommend, answerOptions } from "@/components/card-answers";
@@ -51,30 +51,12 @@ function OpenCard({ a }: { a: Approval }) {
   const dir = useDir();
   const project = dir.projectOf(a.projectId);
   const lead = dir.leadOf(a.projectId);
-  return (
-    <a href={`#/approvals/${enc(a.id)}`} className="surface lift group flex min-w-0 flex-col gap-3 p-5">
-      <div className="flex items-center gap-2">
-        {lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={34} /> : <Mascot seed="orbit" system size={34} />}
-        <div className="min-w-0 flex-1 text-xs text-muted-foreground">
-          <div className="truncate font-medium text-foreground" title={project?.name ?? "전사"}>{project?.name ?? "전사"}</div>
-          <When iso={a.createdAt} />
-        </div>
-        <StateBadge k={a.status} />
-      </div>
-      <h3 className="text-[15px] leading-snug font-semibold text-pretty break-words">{a.title}</h3>
-      <div className="mt-auto flex flex-wrap items-center gap-2 text-xs">
-        <Tone tone="muted">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</Tone>
-        {a.recommend && (
-          <Tone tone="brand">
-            <Lightbulb className="size-3" aria-hidden="true" /> 추천 {ANSWER[a.recommend] ?? a.recommend}
-          </Tone>
-        )}
-        <span className="ml-auto inline-flex items-center gap-1 font-semibold text-primary opacity-80 transition-opacity group-hover:opacity-100">
-          {a.status === "answered" ? "적용하러 가기" : "결정하러 가기"} <ArrowRight className="size-3.5" />
-        </span>
-      </div>
-    </a>
-  );
+  return <ListRow href={`#/approvals/${enc(a.id)}`} wrapTitle
+    icon={lead ? <Mascot look={lead.look} seed={lead.id} size={20} /> : <Mascot seed="orbit" system size={20} />}
+    title={a.title}
+    meta={<>{project?.name ?? "전사"} · {kindLabel(a.kind, a.payload, APPROVAL_KIND)}</>}
+    badges={<><StateBadge k={a.status} />{a.recommend && <Tone tone="muted"><Lightbulb className="size-3" aria-hidden="true" /> 추천 {ANSWER[a.recommend] ?? a.recommend}</Tone>}</>}
+    time={<When iso={a.expiresAt ?? a.appliedAt ?? a.createdAt} />} />;
 }
 
 export function ApprovalsPage() {
@@ -83,57 +65,26 @@ export function ApprovalsPage() {
   const open = useApi<{ approvals: Approval[] }>("/api/approvals?status=open&status=answered");
   const done = useApi<{ approvals: Approval[] }>("/api/approvals?status=applied&status=expired&status=superseded");
   const err = open.error ?? done.error;
-  if (err)
-    return (
-      <ErrorState
-        error={err}
-        onRetry={() => {
-          open.reload();
-          done.reload();
-        }}
-      />
-    );
+  if (err) return <ErrorState error={err} onRetry={() => { open.reload(); done.reload(); }} />;
   if (!open.data || !done.data) return <PageSkeleton />;
+  const waiting = open.data.approvals.filter((a) => a.status === "answered");
+  const deciding = open.data.approvals.filter((a) => a.status === "open");
   return (
-    <div className="space-y-6">
-      <PageHeader title="승인 카드" description="git 밖의 결정(무인 실행 허용·예산·스킬…)이에요. 답은 접수일 뿐이고, 적용해야 효력이 생겨요." />
-      <a href="#/?feed=decide" className="block text-sm font-medium text-primary underline-offset-2 hover:underline">
-        merge 결정 카드{mergeCards === undefined ? "" : ` ${mergeCards}개`}는 「결정」에 있어요
-      </a>
-      <section aria-labelledby="open-h">
-        <h2 id="open-h" className="mb-3 flex items-center gap-2 text-[15px] font-semibold">
-          열린 카드 <span className="tnum text-muted-foreground">{open.data.approvals.length}</span>
-        </h2>
-        {open.data.approvals.length === 0 ? (
-          <div className="surface">
-            <EmptyState title="열린 카드가 없어요" hint="에이전트가 사람의 결정이 필요한 일을 찾으면 여기에 카드를 올려요." />
-          </div>
-        ) : (
-          <div className="stagger grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {open.data.approvals.map((a) => (
-              <OpenCard key={a.id} a={a} />
-            ))}
-          </div>
-        )}
-      </section>
-      <Section title="지난 카드" description="적용·만료·대체된 카드 (최근 50장)" bodyClassName="px-2 pb-2">
-        {done.data.approvals.length === 0 ? (
-          <EmptyState compact title="아직 없어요" />
-        ) : (
-          <ul className="divide-y divide-border/60">
-            {done.data.approvals.slice(0, 50).map((a) => (
-              <li key={a.id}>
-                <a href={`#/approvals/${enc(a.id)}`} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/60">
-                  <CardState a={a} />
-                  <span className="min-w-0 flex-1 truncate text-sm font-medium" title={a.title}>{a.title}</span>
-                  <span className="hidden text-xs text-muted-foreground sm:inline">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</span>
-                  {a.answer && <span className="text-xs text-muted-foreground">답: {ANSWER[a.answer] ?? a.answer}</span>}
-                  <When iso={a.appliedAt ?? a.createdAt} className="text-xs" />
-                </a>
-              </li>
-            ))}
-          </ul>
-        )}
+    <div className="space-y-7">
+      <PageHeader title="승인 카드" description="에이전트가 올린 결정에 답하고 적용해요." />
+      <Why why="답은 접수예요. 적용해야 효력이 생겨요" />
+      {mergeCards !== undefined && mergeCards > 0 && <p className="text-sm text-muted-foreground">
+        merge 결정 {mergeCards}건은 저장소 화면에서 답해요. <a href="#/?feed=decide" className="font-medium text-primary hover:underline">홈의 결정 보기</a>
+      </p>}
+      {open.data.approvals.length === 0 && <EmptyState title="열린 카드가 없어요" hint="에이전트가 사람의 결정이 필요한 일을 찾으면 여기에 카드를 올려요." />}
+      <ListGroup title="접수됨 · 적용 대기" count={waiting.length}>{waiting.map((a) => <OpenCard key={a.id} a={a} />)}</ListGroup>
+      <ListGroup title="결정 대기" count={deciding.length}>{deciding.map((a) => <OpenCard key={a.id} a={a} />)}</ListGroup>
+      <Section title="지난 카드" description="적용·만료·대체된 카드 (최근 50장)">
+        <ListGroup empty="지난 카드가 생기면 여기에서 다시 볼 수 있어요.">
+          {done.data.approvals.slice(0, 50).map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} wrapTitle title={a.title}
+            meta={kindLabel(a.kind, a.payload, APPROVAL_KIND)} badges={<CardState a={a} />}
+            time={<When iso={a.appliedAt ?? a.createdAt} />} />)}
+        </ListGroup>
       </Section>
     </div>
   );

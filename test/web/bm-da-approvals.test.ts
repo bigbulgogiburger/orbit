@@ -1,0 +1,47 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as cardText from "../../ui/src/lib/card-text.ts";
+import { APPROVAL_KIND, ANSWER } from "../../ui/src/lib/labels.ts";
+
+const source = () => readFileSync(new URL("../../ui/src/pages/approvals.tsx", import.meta.url), "utf8");
+type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
+const nodes = (v: unknown): Node[] => Array.isArray(v) ? v.flatMap(nodes) : v && typeof v === "object" && "children" in v ? [v as Node, ...(v as Node).children.flatMap(nodes)] : [];
+const text = (v: unknown): string => Array.isArray(v) ? v.map(text).join("") : v && typeof v === "object" && "children" in v ? text((v as Node).children) : typeof v === "string" || typeof v === "number" ? String(v) : "";
+
+function list(mergeCount: number, approvals: Record<string, unknown>[]) {
+  const module = { exports: {} as Record<string, any> };
+  const names = new Proxy({}, { get: (_t, k) => String(k) });
+  const dir = { attention: { items: Array.from({ length: mergeCount }, () => ({ kind: "decide", href: "#/projects/p/repos/r" })) }, projectOf: () => ({ name: "프로젝트" }), leadOf: () => null };
+  const jsx = (type: any, props: any, ...children: unknown[]): unknown => typeof type === "function" ? type({ ...props, children }) : { type, props: props ?? {}, children };
+  runInNewContext(transformSync(source(), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module, exports: module.exports, jsx, Fragment: "Fragment",
+    require(n: string) {
+      if (n === "@/hooks/use-directory") return { useDir: () => dir };
+      if (n === "@/hooks/use-api") return { useApi: (url: string) => ({ data: { approvals: url.includes("status=open") ? approvals : [] }, error: null }) };
+      if (n === "@/lib/api") return { enc: encodeURIComponent };
+      if (n === "@/lib/card-text") return cardText;
+      if (n === "@/lib/labels") return { APPROVAL_KIND, ANSWER };
+      return names;
+    },
+  });
+  return module.exports.ApprovalsPage();
+}
+
+test("DA-1 적용 대기 묶음이 결정 대기보다 먼저이고 줄 전체가 상세 링크다", () => {
+  const base = { kind: "deploy", createdAt: "2026-11-19", projectId: "p", payload: {} };
+  const tree = list(2, [{ ...base, id: "open", title: "결정", status: "open" }, { ...base, id: "answered", title: "적용", status: "answered" }]);
+  const groups = nodes(tree).filter(n => n.type === "ListGroup");
+  assert.deepEqual(groups.slice(0, 2).map(n => n.props.title), ["접수됨 · 적용 대기", "결정 대기"]);
+  assert.deepEqual(nodes(tree).filter(n => n.type === "ListRow").map(n => n.props.href), ["#/approvals/answered", "#/approvals/open"]);
+  assert.match(text(tree), /merge 결정 2건은 저장소 화면에서 답해요/);
+});
+
+test("DA-1 merge 0건은 숨기고 큰 빈 상태는 하나, 접수와 적용 설명은 남긴다", () => {
+  const tree = list(0, []);
+  assert.doesNotMatch(text(tree), /merge 결정/);
+  assert.equal(nodes(tree).filter(n => n.type === "EmptyState" && !n.props.compact).length, 1);
+  assert.equal(nodes(tree).find(n => n.type === "Why")?.props.why, "답은 접수예요. 적용해야 효력이 생겨요");
+});
