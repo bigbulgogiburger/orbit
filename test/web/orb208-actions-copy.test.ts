@@ -23,7 +23,7 @@ function nodes(n: any): VNode[] {
   if (Array.isArray(n)) return n.flatMap(nodes);
   if (n === null || typeof n !== "object" || !("children" in n)) return [];
   if (typeof n.type === "function") return nodes(n.type({ ...n.props, children: n.children }));
-  return [n, ...n.children.flatMap(nodes)];
+  return [n, ...n.children.flatMap(nodes), ...(n.props.action ? nodes(n.props.action) : [])];
 }
 function text(n: any): string {
   if (n === null || n === undefined || typeof n === "boolean") return "";
@@ -44,13 +44,13 @@ function page(fields: Record<string, unknown> = {}, role = "owner") {
 const answers = (r: VNode[]) => r.filter(n => n.type === "ActionButton" && /로 접수$/.test(n.props.confirmLabel ?? ""));
 test("승인만 마지막, 나머지 순서 유지", () => assert.deepEqual(approveLast(opts).map(x => x.answer), ["reject", "hold", "approve"]));
 test("서버 옵션 배열은 그대로", () => { const before = JSON.stringify(opts); approveLast(Object.freeze(opts)); assert.equal(JSON.stringify(opts), before); });
-test("긴 본문 앞에 답 단추 한 묶음", () => { const r = page({ body: "긴 본문\n".repeat(100) }).tree; assert.equal(answers(r).length, 3); assert.ok(r.indexOf(answers(r)[0]!) < r.findIndex(n => n.type === "Markdown")); });
-test("추천 보류여도 주 단추 승인 마지막", () => { const r = answers(page({ recommend: "hold" }).tree); assert.equal(text(r.at(-1)), "승인"); assert.equal(r.at(-1)!.props.variant, "default"); });
+test("긴 본문 다음 곁칸에 답 단추 한 묶음", () => { const r = page({ body: "긴 본문\n".repeat(100) }).tree; assert.equal(answers(r).length, 3); assert.ok(r.indexOf(answers(r)[0]!) > r.findIndex(n => n.type === "Prose")); });
+test("추천 보류여도 주 단추 승인 마지막", () => { const r = answers(page({ recommend: "hold" }).tree); assert.equal(text(r.at(-1)), "승인"); assert.equal(r.at(-1)!.props.variant, "outline"); });
 test("답 권한 없음·모름은 모든 답 차단", () => { for (const v of [false, undefined]) assert.ok(answers(page({ canAnswer: v }, "viewer").tree).every(n => n.props.disabled)); });
 test("막힌 답 차단과 사람이 본 해시 유지", async () => { const r = page({ blockedAnswers: { approve: "막힘" } }); const b = answers(r.tree).at(-1)!; assert.equal(b.props.disabled, true); const seen = b.props.freeze(); assert.equal(seen.viewHash, "hash"); await b.props.onAct(seen); assert.equal(r.sent[0][1].seenViewHash, "hash"); assert.equal(b.props.changed({ ...seen, version: 2 }), true); });
-test("이미 발급한 본문은 글자를 고치지 않음", () => { const r = page(); assert.equal(r.tree.find(n => n.type === "Markdown")!.props.text, r.a.body); assert.doesNotMatch(ui("lib/approvals.ts"), /replace|입니다|습니다/); });
+test("이미 발급한 본문은 글자를 고치지 않음", () => { const r = page(); assert.equal(r.tree.find(n => n.type === "Prose")!.props.text, r.a.body); assert.doesNotMatch(ui("lib/approvals.ts"), /replace|입니다|습니다/); });
 // ORB-255: '맡기기' 한 낱말로 — 실행 기록만 덮어쓰던 것을 공용 표(labels)로 옮겼다. 서버 kind 값(delegate)은 그대로.
 test("지정 화면의 위임 글, 공용 kind는 그대로", () => { assert.match(ui("pages/work.tsx"), /title="위임 기록"/); assert.match(ui("pages/runs.tsx"), /runKindLabel\(r\)/); assert.match(ui("lib/labels.ts"), /delegate: "위임"/); });
-test("권한 적용은 여전히 owner만, 위쪽 배치", () => { const r = page({ status: "answered", answer: "approve", answeredVersion: 1 }); const src = ui("pages/approvals.tsx"); assert.match(src, /disabled=\{viewer \|\| a\.canApply !== true \|\| roleBlock !== null\}/); assert.ok(src.indexOf("{applyTarget !== null && (") < src.indexOf("<Markdown text={localizeTimes(a.body)}")); assert.ok(r.tree); });
+test("권한 적용은 여전히 owner만, 위쪽 배치", () => { const r = page({ status: "answered", answer: "approve", answeredVersion: 1 }); const src = ui("pages/approvals.tsx"); assert.match(src, /disabled=\{viewer \|\| a\.canApply !== true \|\| roleBlock !== null\}/); assert.ok(src.indexOf("const applyAction = applyTarget !== null") < src.indexOf("<CardBody a={a}")); assert.ok(r.tree); });
 
-test("선택지가 두 개여도 빈 세 번째 열 없이 승인 오른쪽", () => { const r = page({ options: [opts[0], opts[2]] }).tree; assert.equal(text(answers(r).at(-1)), "승인"); const group = r.find(n => n.type === "div" && n.props.className?.includes("sm:grid-flow-col"))!; assert.ok(group); assert.match(group.props.className, /sm:auto-cols-fr/); assert.doesNotMatch(group.props.className, /grid-cols-3/); });
+test("선택지가 두 개여도 빈 세 번째 열 없이 승인 오른쪽", () => { const r = page({ options: [opts[0], opts[2]] }).tree; assert.equal(text(answers(r).at(-1)), "승인"); assert.equal(answers(r).length, 2); assert.match(ui("pages/approvals.tsx"), /divide-y divide-border/); assert.doesNotMatch(ui("pages/approvals.tsx"), /grid-cols-3/); });

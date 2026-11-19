@@ -72,12 +72,12 @@ test("ORB-244 메뉴: 만들기 항목은 어디서든 할 수 있을 때만 - a
 
 test("ORB-244 카드: 답할 사람·적용할 사람을 글로 - 관리 카드(무인 실행)는 프로젝트 owner·전체 owner", () => {
   // ORB-296 S16: 한국어 뜻을 앞에, 원래 역할은 괄호로
-  assert.equal(answererText("manage", "p1"), "이 프로젝트 관리자(프로젝트 owner)·전체 관리자(owner)");
-  assert.equal(answererText("manage", null), "전체 관리자(owner)");
-  assert.equal(answererText("approve", "p1"), "이 프로젝트에서 결정할 수 있는 사람(owner·approver)·전체 관리자(owner)");
-  assert.match(answererText("approve", "p1"), /approver/);
-  assert.match(answererText(undefined, "p1"), /approver/, "모르는 종류는 결정 권한으로");
-  assert.equal(applierText("brain-permission", null), "전체 관리자(owner)");
+  assert.equal(answererText("manage", "p1"), "이 프로젝트 관리자와 전체 관리자");
+  assert.equal(answererText("manage", null), "전체 관리자");
+  assert.equal(answererText("approve", "p1"), "이 프로젝트에서 결정할 수 있는 사람·전체 관리자");
+  assert.match(answererText("approve", "p1"), /결정할 수 있는 사람/);
+  assert.match(answererText(undefined, "p1"), /결정할 수 있는 사람/, "모르는 종류는 결정 권한으로");
+  assert.equal(applierText("brain-permission", null), "전체 관리자");
   assert.match(MEMBER_ROLE.owner!, /^프로젝트 owner/, "구성원 역할 이름이 전체 owner 로 오해되지 않게");
 });
 
@@ -115,7 +115,7 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   assert.match(brains, /disabled=\{!owner\}\n\s+title=\{owner \? undefined : READONLY_PROBE_OWNER\}/, "읽기 전용 확인");
   const appr = ui("pages/approvals.tsx");
   assert.match(appr, /답할 수 있는 사람: \{answererText\(a\.answerBy, a\.projectId\)\}/);
-  assert.match(appr, /<Why why=\{roleBlock === null \? applyWhy : null\}/);
+  assert.match(appr, /<Why why=\{applyWhy\}/);
   const org = ui("pages/org.tsx");
   assert.match(org, /!q\.data\.canManageLook \? \(\n\s+<Why /, "멈추기·은퇴는 관리 권한 없으면 숨김 + 이유");
   // 이미 배포된(또는 기록을 못 읽는) 카드에 요청 단추를 그리지 않는다

@@ -37,9 +37,9 @@ test("ORB-326 4 배포 카드: 대상 배포 id 는 고정폭 칩, '카드' 줄�
   const ps = subjectParts({ kind: "deploy", subjectKey: "dpl-mwif0exa-e0bcab20", title: "app: Jenkins 배포 요청", payload: {} }, nameOf);
   assert.deepEqual(ps, [{ text: "배포" }, { text: "dpl-mwif0exa-e0bcab20", id: true }]);
   const page = read("ui/src/pages/approvals.tsx");
-  assert.match(page, /\["카드", <IdChip id=\{a\.id\} \/>\]/, "'카드' 줄이 주소의 카드 id 가 아니다");
-  assert.match(page, /\["카드 지문", <IdChip id=\{a\.cardId\} \/>\]/);
-  assert.doesNotMatch(page, /\["카드", <IdChip id=\{a\.cardId\} \/>\]/);
+  assert.match(page, /\["카드 번호", <IdChip id=\{a\.id\} \/>\]/, "'카드' 줄이 주소의 카드 id 가 아니다");
+  assert.match(page, /\["카드 묶음 번호", <IdChip id=\{a\.cardId\} \/>\]/);
+  assert.doesNotMatch(page, /\["카드 번호", <IdChip id=\{a\.cardId\} \/>\]/);
   // id 조각은 IdChip(고정폭)으로 그린다
   assert.match(page, /\{p\.id \? <IdChip id=\{p\.text\} \/> : /);
 });
@@ -83,7 +83,7 @@ test("ORB-326 8 적용된 카드 결과 줄: 표지가 말한 답 이름(켜기�
 
 test("ORB-326 9·10 거절 접수 확인창: '효력이 생겨요' 와 '효과는 없어요' 가 엇갈리지 않는다", () => {
   const t = receiptConfirmText("reject", "거절로 기록합니다. 효과는 없습니다.");
-  assert.equal(t, "접수만으로는 아직 확정이 아니에요 - '적용'을 눌러야 거절이 확정돼요. 거절로 기록해요. 효과는 없어요.");
+  assert.equal(t, "접수만으로는 아직 확정이 아니에요 - '적용'을 눌러야 거절이 확정돼요.\n거절로 기록해요. 효과는 없어요.");
   assert.doesNotMatch(t, /효력이|생겨요/);
   // 승인은 그대로 '적용해야 효력이 생겨요'
   assert.match(receiptConfirmText("approve", "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다."), /^접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요\./);

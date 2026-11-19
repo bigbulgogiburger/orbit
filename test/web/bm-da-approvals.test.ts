@@ -45,3 +45,21 @@ test("DA-1 merge 0건은 숨기고 큰 빈 상태는 하나, 접수와 적용 �
   assert.equal(nodes(tree).filter(n => n.type === "EmptyState" && !n.props.compact).length, 1);
   assert.equal(nodes(tree).find(n => n.type === "Why")?.props.why, "답은 접수예요. 적용해야 효력이 생겨요");
 });
+
+test("DA-2 본문 해시는 표시 토큰만 나누고 저장된 글과 줄 순서를 보존한다", () => {
+  const value = `첫 줄\n제안 해시: sha256:${"a".repeat(64)}\n고정 커밋: ${"b".repeat(40)}\n끝`;
+  const parts = (cardText as any).bodyHashParts(value);
+  assert.equal(parts.map((p: any) => p.text).join(""), value);
+  assert.deepEqual(parts.filter((p: any) => p.id).map((p: any) => p.text), [`sha256:${"a".repeat(64)}`, "b".repeat(40)]);
+  assert.equal((cardText as any).bodyHashParts("a".repeat(65)).some((p: any) => p.id), false);
+});
+
+test("DA-2 본문이 답 구역보다 먼저, 답은 고정 곁칸의 같은 급 줄이고 적용 뒤에만 NextUp", () => {
+  const s = source();
+  assert.ok(s.indexOf('<CardBody a={a}') < s.indexOf('aria-label="답하기"'));
+  assert.match(s, /lg:sticky lg:top-4/);
+  assert.match(s, /variant=\{o.answer === "reject" \? "destructive" : "outline"\}/);
+  assert.match(s, /h-auto[^"\n]*whitespace-normal/);
+  assert.match(s, /a.status === "applied" && <NextUp/);
+  assert.doesNotMatch(s, /bg-brand|rounded-2xl|rounded-full/);
+});

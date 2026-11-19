@@ -69,17 +69,17 @@ test("ORB-289 approvals page - 기한 only while waiting, result/status above th
   const src = ui("pages/approvals.tsx");
   assert.match(src, /\{\(a\.status === "open" \|\| a\.status === "answered"\) && a\.expiresAt && \(/, "끝난 카드에도 기한이 보인다");
   assert.equal((src.match(/기한: <When/g) ?? []).length, 1);
-  const status = src.indexOf("{endedView !== null && (");
-  const body = src.indexOf("<Markdown text={localizeTimes(a.body)}");
-  const applied = src.indexOf('{a.status === "applied" && (\n              <p className="flex');
+  const status = src.indexOf("<StatusStrip");
+  const body = src.indexOf("<CardBody a={a}");
+  const applied = src.indexOf("appliedLineText(a, ran === null)");
   const observe = src.indexOf('{a.kind === "observe-action" && <ObserveRun');
   assert.ok(status > 0 && applied > 0 && observe > 0 && body > 0);
   assert.ok(status < body && applied < body && observe < body, "'적용한 결과는 위에 있어요' 인데 결과가 본문 아래다");
-  assert.match(src, /<a href=\{endedView\.next\.href\} className="font-medium underline">/);
+  assert.match(src, /<a href=\{endedView\.next\.href\} className="inline-block text-sm text-primary underline">/);
   assert.match(src, /x\.cardId === a\.cardId && x\.version > a\.version/);
   // 적용 표지: 답과 함께 — 거절 적용은 승인 적용과 다른 모양(스킬 카드와 같은 cardBadge).
   assert.match(src, /const b = cardBadge\(a\);/);
-  assert.equal((src.match(/<CardState a=\{a\} \/>/g) ?? []).length, 3, "목록·머리·적용 줄");
+  assert.equal((src.match(/<CardState a=\{a\} \/>/g) ?? []).length, 2, "지난 목록·머리: 적용 상태는 StatusStrip");
   const approve = cardBadge({ status: "applied", answer: "approve" });
   const reject = cardBadge({ status: "applied", answer: "reject" });
   assert.equal(approve?.text, "적용됨 · 승인");
