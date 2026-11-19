@@ -55,9 +55,9 @@ test("ORB-320 3 은퇴한 에이전트 - 깨우기 간격·새 오브·하트비
   const org = ui("pages/org.tsx");
   assert.match(org, /export const RETIRED_NOTE = "은퇴해서 더 일하지 않아요/);
   assert.match(org, /ok=\{retiredToast\(a\.name\)/, "은퇴 뒤 알림이 없다"); // ORB-329 4: 알림은 띠와 다른 말(한 일만)
-  assert.match(org, /\{a\.status === "retired" && <Notice tone="info">\{RETIRED_NOTE\}<\/Notice>\}/);
+  assert.match(org, /a\.status === "retired" \? RETIRED_NOTE/);
   assert.match(org, /\["깨우는 간격", a\.status === "retired" \? "깨우지 않아요\(은퇴\)" :/);
-  assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_RUNS_EMPTY\}<\/p> : <RunRows/, "빈 실행 칸이 하트비트를 권한다");
+  assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_RUNS_EMPTY\}<\/p> : <AgentRunRows/, "빈 실행 칸이 하트비트를 권한다");
   // 꾸밀 수 없으면 새 오브 칸·미리 보기 안내가 없다
   assert.match(org, /\{canManage && <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-muted\/50 p-3">\{proposal \?/);
   assert.match(org, /: canManage && <p role="status"/);

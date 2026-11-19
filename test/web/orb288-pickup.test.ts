@@ -33,7 +33,7 @@ function keysIn(jsx: string): string[] {
 
 test("ORB-288 S75 - the pickup switches and the brain editor (siblings in the agent's 설정 칸) never share a React key, so a save cannot leave the old box behind", () => {
   const src = ui("pages/org.tsx");
-  const start = src.indexOf('<Section title="설정">');
+  const start = src.indexOf('<Section title="설정" variant="boxed">');
   const end = src.indexOf("</Section>", start);
   assert.ok(start > 0 && end > start, "에이전트 화면에 '설정' 칸이 없다");
   const keys = keysIn(src.slice(start, end));

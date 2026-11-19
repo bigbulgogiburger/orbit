@@ -256,7 +256,9 @@ test("ORB-324 댓글 1 풀린 모두 멈춤: 대화 띠·실행 줄은 그때 �
   assert.match(runs, /runLine\(r, estop\?\.now\)/);
   assert.match(runs, /runSteps\(r, line, estop\)/);
   assert.equal((runs.match(/<RunRows [^\n]*estop=\{estop\} \/>/g) ?? []).length, 2);
-  assert.match(ui("pages/org.tsx"), /<RunRows runs=\{runs\} showAgent=\{false\} estop=\{permit\.estop\} \/>/);
+  assert.match(ui("pages/org.tsx"), /runLine\(r, estop\?\.now\)/);
+  assert.match(ui("pages/org.tsx"), /runSteps\(r, line, estop\)/);
+  assert.match(ui("pages/org.tsx"), /<AgentRunRows runs=\{runs\} agent=\{a\} \/>/);
   assert.match(ui("pages/projects.tsx"), /<RunRows runs=\{d\.runs\} estop=\{permit\.estop\} \/>/);
   const home = ui("pages/home.tsx");
   assert.match(home, /liftSteps\(nextSteps\(code, projectId\), estop\)/);

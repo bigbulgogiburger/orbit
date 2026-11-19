@@ -10,6 +10,8 @@ import * as decision from "../../ui/src/lib/decision.ts";
 import * as pickup from "../../ui/src/lib/pickup.ts";
 import * as workTitle from "../../ui/src/lib/work-title.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
+import * as brains from "../../ui/src/lib/brains.ts";
+import * as confirm from "../../ui/src/lib/confirm.ts";
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 const jsx = (type: unknown, props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children });
@@ -31,9 +33,11 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/lib/pickup") return pickup;
       if (n === "@/lib/work-title") return workTitle;
       if (n === "@/lib/setup") return setup;
+      if (n === "@/lib/brains") return brains;
+      if (n === "@/lib/confirm") return confirm;
       if (n === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (n === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null, estop: {} }) };
-      if (n === "@/hooks/use-directory") return { useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, moodOf: () => "idle", work: [], agents: [], ready: true }) };
+      if (n === "@/hooks/use-directory") return { MOOD_TEXT: { idle: "쉬는 중" }, useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, moodOf: () => "idle", work: [], agents: [], ready: true }) };
       if (n === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       return names;
     },
@@ -118,4 +122,17 @@ test("W5 프로젝트 목록은 줄 하나에 저장소·담당·열린 이슈�
   assert.equal(row.props.href, "#/projects/p");
   assert.match(text(row.props.badges), /볼 일 1/);
   assert.match(text(row.props.meta), /저장소.*에이전트.*열린 이슈/);
+});
+test("W6 막 만든 에이전트는 대화와 실행이 설정·접힌 꾸미기보다 먼저 나오고 다음 할 일을 말한다", () => {
+  const a = { id: "agent", name: "새 에이전트", role: "developer", projectId: "p", status: "active", holds: [], autoPickup: false, autoStart: false, brain: "model", heartbeatSec: 60 };
+  const tree = screen("pages/org.tsx", {
+    "@/hooks/use-api": { useApi: () => ({ data: { agent: a, runs: [], canManageLook: true }, error: null, reload() {} }) },
+  })("AgentPage", { id: "agent" });
+  const all = nodes(tree);
+  const titles = all.filter((n) => n.type === "Section").map((n) => n.props.title);
+  assert.ok(titles.indexOf("대화") < titles.indexOf("설정"));
+  assert.ok(titles.indexOf("최근 실행") < titles.indexOf("설정"));
+  assert.match(text(all.find((n) => n.type === "StatusStrip")), /아직 맡은 일이 없어요.*대화.*위임/);
+  assert.ok(all.some((n) => n.type === "details" && nodes(n).some((c) => typeof c.type === "function" && c.type.name === "OrbLookEditor") && !n.props.open));
+  assert.equal(titles.filter((t) => t === "설정").length, 1);
 });

@@ -5,13 +5,16 @@ import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, AgentChip, AgentEmpty, ErrorState, FormActions, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, AgentChip, CodeHint, Field, fieldAria, ListGroup, ListRow, StatusStrip, AgentEmpty, ErrorState, FormActions, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
 import { instructionsErrorText, isConflict, remainingChars, syncInstructions } from "@/lib/clarify";
 import { Mascot } from "@/components/mascot";
-import { RunRows } from "@/pages/runs";
+import { runKindLabel, runLine, runSteps } from "@/lib/run-text";
+import { candidateRunHref, WORK_START_LABELS } from "@/lib/pickup";
+import { num, usd } from "@/lib/format";
+import { COST_STATUS } from "@/lib/labels";
 import { AgentWorkChat } from "@/components/work-chat";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
@@ -44,8 +47,8 @@ function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) 
           {n.title ? `${n.title} · ` : ""}
           {project ? project.name : "전사"} · 모델 {n.brain}
         </p>
-        <p className="mt-0.5 text-[11px] font-medium text-muted-foreground">{MOOD_TEXT[mood]}</p>
-        {brainGone(brains, n.brain) && <p className="mt-0.5 text-[11px] font-medium text-warn"><span aria-hidden="true">▲</span> {RE_PICK_BRAIN}</p>}
+        <p className="mt-0.5 text-xs font-medium text-muted-foreground">{MOOD_TEXT[mood]}</p>
+        {brainGone(brains, n.brain) && <p className="mt-0.5 text-xs font-medium text-warn"><span aria-hidden="true">▲</span> {RE_PICK_BRAIN}</p>}
       </div>
       <StateBadge k={n.holds.length > 0 ? "held" : n.status} className="hidden sm:inline-flex" />
     </a>
@@ -88,7 +91,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
           agentWhy === null ? (
             // 두뇌가 없으면 홈 첫 세팅 ④처럼 꺼 둔다(ORB-294 B-30) — 이유는 아래 빈 상태가 단추와 함께 말하고, 빈 상태가 없을 때만 여기 한 줄.
             <>
-              <Button className="rounded-full" disabled={noBrain} title={noBrain ? AGENT_NEED_BRAIN : undefined} onClick={() => openCreate("agent", presetProject ? { projectId: presetProject } : undefined)}>
+              <Button className="rounded-md" disabled={noBrain} title={noBrain ? AGENT_NEED_BRAIN : undefined} onClick={() => openCreate("agent", presetProject ? { projectId: presetProject } : undefined)}>
                 <Plus /> 에이전트 만들기
               </Button>
               {noBrain && q.data.roots.length > 0 && (
@@ -130,27 +133,38 @@ export function AgentPage({ id }: { id: string }) {
   const permit = usePermit();
   const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null; brainRetired?: boolean }>(`/api/agents/${enc(id)}`);
   const brainList = useApi<BrainList>("/api/brains");
-  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} back={{ text: "에이전트·조직도로", href: "#/org" }} />;
-  if (!q.data) return <PageSkeleton />;
+  if (q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>에이전트 상태를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "에이전트·조직도로", href: "#/org" }} /></>;
+  if (!q.data) return <><StatusStrip tone="warn" label="확인 못 함">에이전트 상태를 읽는 중이에요.</StatusStrip><PageSkeleton /></>;
   const { agent: a, runs } = q.data;
   const lead = a.role === "lead"; // GUARD:orb153-role
-  // 은퇴하면 맡길 수 없으니 '맡기기로 시작' 안내 대신 은퇴(ORB-329 5)
-  const pickupHint = a.status === "retired" ? " - 은퇴해서 효과 없음" : " - 리드가 아니라 효과 없음(위임한 일은 사람이 '위임'으로 시작)";
+  const pickupHint = a.status === "retired" ? "은퇴해서 이 설정은 효과가 없어요" : "담당 에이전트만 쓸 수 있는 설정이에요";
   const mood = dir.moodOf(a);
   const project = dir.projectOf(a.projectId);
-  const refresh = () => {
-    q.reload();
-    bumpChange();
-  };
-  return (
-    <div className="space-y-6">
+  const refresh = () => { q.reload(); bumpChange(); };
+  const running = runs.find((r) => r.status === "running");
+  const runningWork = running?.workItemId ? dir.work.find((w) => w.id === running.workItemId) : null;
+  const waiting = dir.attention?.items.find((i) => (i.kind === "decide" || i.kind === "apply") && i.by === `agent:${a.id}`);
+  const unknown = !["active", "paused", "retired"].includes(a.status) || (runs[0] && !["running", "succeeded", "failed", "cancelled", "held"].includes(runs[0].status)) || (a.status === "active" && !running && dir.attention === undefined);
+  const message = unknown ? "지금 무엇을 하는지 확인하지 못했어요."
+    : a.status === "retired" ? RETIRED_NOTE
+    : a.status === "paused" ? "멈춰 있어요. 다시 켜면 일을 맡을 수 있어요."
+    : a.holds.length > 0 ? "멈춤 조건이 있어요. 설정에서 사유와 풀 수 있는 길을 확인해 주세요."
+    : running ? `${runningWork?.title ?? "맡은 일"}을 하는 중이에요.`
+    : waiting ? "사람의 결정이나 적용을 기다려요."
+    : runs.length === 0 ? a.projectId ? "아직 맡은 일이 없어요. 아래 대화로 일을 맡기거나, 이슈에서 이 에이전트에게 위임할 수 있어요." : "아직 맡은 일이 없어요. 이슈에서 이 에이전트에게 위임할 수 있어요."
+    : runs[0]?.status === "failed" ? "마지막 실행이 실패했어요. 아래 실행 기록에서 이유를 확인해 주세요." : "쉬는 중이에요. 아래 대화로 다음 일을 맡길 수 있어요.";
+  const statusAction = unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
+    : a.status === "paused" && q.data.canManageLook ? <ActionButton size="sm" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "active" })} after={refresh}>다시 켜기</ActionButton>
+    : waiting ? <Button size="sm" asChild><a href={waiting.href}>기다리는 결정 보기</a></Button>
+    : running ? <Button size="sm" variant="outline" asChild><a href={`#/runs?run=${enc(running.id)}`}>실행 보기</a></Button> : undefined;
+  return <div className="space-y-7">
       <PageHeader
         crumbs={[{ label: "에이전트·조직도", href: "#/org" }]}
         title={a.name}
         meta={
           <>
             {/* 오브 그림은 제목 왼쪽이 아니라 상태 줄 맨 앞 — 이동 경로·제목이 다른 상세 화면과 같은 자리에서 시작한다(ORB-295 Z-22). 큰 그림은 아래 '오브 꾸미기' 칸 */}
-            <Mascot look={a.look} seed={a.id} mood={mood} size={32} label={`${a.name} - ${MOOD_TEXT[mood]}`} />
+            <Mascot look={a.look} seed={a.id} mood={mood} size={56} label={`${a.name} - ${MOOD_TEXT[mood]}`} />
             <StateBadge k={a.holds.length > 0 ? "held" : a.status} />
             {mood !== "retired" && <span className="font-medium text-foreground">{MOOD_TEXT[mood]}</span>}
             <span>
@@ -165,24 +179,24 @@ export function AgentPage({ id }: { id: string }) {
             <Why why={permit.why("manage", a.projectId) ?? (a.projectId === null ? WHY_NO_PROJECT_MANAGE : WHY_MANAGE)} className="max-w-xs" />
           ) : <>
             {a.status === "active" && (
-              <ActionButton variant="outline" className="rounded-full" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "paused" })} after={refresh}>
+              <ActionButton variant="outline" className="rounded-md" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "paused" })} after={refresh}>
                 <Pause /> 멈추기
               </ActionButton>
             )}
             {a.status === "paused" && (
-              <ActionButton className="rounded-full" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "active" })} after={refresh}>
+              <ActionButton className="rounded-md" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "active" })} after={refresh}>
                 <Play /> 다시 시작
               </ActionButton>
             )}
             {a.holds.map((r) => (
-              <ActionButton key={r} variant="secondary" className="rounded-full" onAct={() => post(`/api/agents/${enc(a.id)}/release`, { reason: r })} after={refresh}>
+              <ActionButton key={r} variant="secondary" className="rounded-md" onAct={() => post(`/api/agents/${enc(a.id)}/release`, { reason: r })} after={refresh}>
                 <Unlock /> 멈춤 풀기: {r}
               </ActionButton>
             ))}
             {a.status !== "retired" && (
               <ActionButton
                 variant="ghost"
-                className="rounded-full text-bad hover:text-bad"
+                className="rounded-md text-bad hover:text-bad"
                 onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "retired" })}
                 confirmTitle={retireConfirm(a.name).title}
                 confirm={retireConfirm(a.name).lines.map((l) => <span key={l} className="block">· {l}</span>)}
@@ -197,16 +211,17 @@ export function AgentPage({ id }: { id: string }) {
           </>
         }
       />
-      {a.status === "retired" && <Notice tone="info">{RETIRED_NOTE}</Notice>}
-      {a.role === "ops" && a.status !== "retired" && (
-        <Notice tone="info">
-          서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.
-          <Button asChild size="sm" className="ml-2 rounded-full"><a href="#/observe">모니터링 소스 추가</a></Button>
-        </Notice>
-      )}
-      <OrbLookEditor key={a.id} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />
-      <div className="grid items-start gap-6 lg:grid-cols-[360px_minmax(0,1fr)]">
-        <Section title="설정">
+      <StatusStrip tone={unknown || a.holds.length > 0 || a.status === "paused" ? "warn" : "info"} label={unknown ? "확인 못 함" : a.status === "retired" ? "은퇴" : a.status === "paused" ? "멈춤" : running ? "일하는 중" : waiting || a.holds.length > 0 ? "사람을 기다려요" : "쉬는 중"} code={a.holds[0]} action={statusAction}>{message}</StatusStrip>
+      {a.role === "ops" && a.status !== "retired" && <Notice tone="info">서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.<Button asChild size="sm" className="ml-2"><a href="#/observe">모니터링 소스 추가</a></Button></Notice>}
+          {a.projectId && a.status !== "retired" && (
+            <Section title="대화" description="묻는 말엔 바로 답하고, 시키는 일은 되물어 이슈 초안을 만들어요. 위임은 사람이 눌러요.">
+              <AgentWorkChat key={a.id} agentId={a.id} />
+            </Section>
+          )}
+          <Section title="최근 실행" bodyClassName="px-2 pb-2">
+            {a.status === "retired" && runs.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">{RETIRED_RUNS_EMPTY}</p> : <AgentRunRows runs={runs} agent={a} />}
+          </Section>
+        <Section title="설정" variant="boxed">
           <KV
             rows={[
               [
@@ -233,17 +248,17 @@ export function AgentPage({ id }: { id: string }) {
               ...(lead
                 ? [] // 리드는 아래 스위치로 본다(ORB-240)
                 : ([
-                    ["스스로 집기", (a.autoPickup ? "켬" : "끔") + pickupHint],
-                    ["바로 시작", (a.autoStart ? "켬(착수 카드 없이)" : "끔(착수는 카드로)") + pickupHint],
+                    [WORK_START_LABELS.pickup, `새 이슈를 스스로 가져오지 않아요 - ${pickupHint}`],
+                    [WORK_START_LABELS.start, `가져온 이슈를 바로 시작하지 않아요 - ${pickupHint}`],
                   ] as [string, string][])),
-              ["멈춤 사유", a.holds.length === 0 ? "없음" : <span className="text-warn">{a.holds.join(", ")}</span>],
+              ["멈춤 사유", a.holds.length === 0 ? "없음" : <span className="text-warn">{"멈춤 조건이 있어요"}</span>],
               [
                 "바뀜",
                 <span className="flex items-center gap-1.5">
                   <When iso={a.updatedAt} /> <span className="tnum text-muted-foreground">· v{a.version}</span>
                 </span>,
               ],
-              ["id", <IdChip id={a.id} />],
+              ["에이전트 id", <IdChip id={a.id} />],
             ]}
           />
           <ReportsToEditor key={`reports:${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} refresh={refresh} />
@@ -251,26 +266,29 @@ export function AgentPage({ id }: { id: string }) {
           {q.data.canManageLook && a.status !== "retired" ? (
             <InstructionsEditor key={a.id} agent={a} refresh={refresh} />
           ) : a.instructions && (
-            <details className="group mt-4 rounded-2xl bg-muted/50 px-4 py-3">
+            <details className="group mt-4 rounded-lg bg-muted/50 px-4 py-3">
               <summary className="cursor-pointer text-sm font-medium">지침</summary>
               <Prose text={a.instructions} className="mt-2 text-[13px]" />
             </details>
           )}
           {q.data.canManageLook && a.status !== "retired" && <AgentBrainEditor key={`brain:${a.id}:${a.version}`} agent={a} reviewBrainKnown={q.data.reviewBrainKnown} refresh={refresh} />}
         </Section>
-        <div className="min-w-0 space-y-6">
-          {a.projectId && a.status !== "retired" && (
-            <Section title="대화" description="묻는 말엔 바로 답하고, 시키는 일은 되물어 이슈 초안을 만들어요. 위임은 사람이 눌러요.">
-              <AgentWorkChat key={a.id} agentId={a.id} />
-            </Section>
-          )}
-          <Section title="최근 실행" bodyClassName="px-2 pb-2">
-            {a.status === "retired" && runs.length === 0 ? <p className="px-3 py-4 text-sm text-muted-foreground">{RETIRED_RUNS_EMPTY}</p> : <RunRows runs={runs} showAgent={false} estop={permit.estop} />}
-          </Section>
-        </div>
-      </div>
-    </div>
-  );
+      <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">오브 꾸미기</summary><div className="mt-3"><OrbLookEditor key={a.id} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} /></div></details>
+    </div>;
+}
+
+/** 공용 실행 목록은 다른 화면의 소유라서 에이전트의 후보 링크와 한 개 id 배치만 여기서 그린다. */
+export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
+  const estop = usePermit().estop;
+  return <ListGroup empty={<span>실행 기록이 없어요. <a href="#/heartbeat" className="text-primary hover:underline">하트비트 보기</a></span>}>{runs.map((r) => {
+    const line = runLine(r, estop?.now);
+    const href = candidateRunHref(r, agent.projectId);
+    const title = line.hash ? line.text.replace(`후보 ${line.hash}`, "후보 준비됨") : line.text;
+    return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="hover:underline">{runKindLabel(r)} · {title}</a>} wrapTitle
+      meta={<><CodeHint code={line.code} /><CodeHint code={line.hash} />{line.reason && <span className="block">{line.reason} <CodeHint code={line.reasonCode} /></span>}{runSteps(r, line, estop).map((x) => <a key={x.href} href={x.href} className="mr-2 text-primary hover:underline">{x.text}</a>)}{r.brain && <span> · 모델 {r.brain}</span>}{r.usage && <span> · 토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}<span> · 비용 {r.costUsd != null ? usd(r.costUsd) : COST_STATUS[r.costStatus] ?? "확인 못 함"}</span>{typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}{typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}</>}
+      badges={<StateBadge k={r.status} />} time={<span className="flex flex-wrap gap-2"><When iso={r.startedAt} /><IdChip id={r.id} /></span>}
+      action={href ? <Button asChild size="sm" variant="outline"><a href={href}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button asChild size="sm" variant="outline"><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />;
+  })}</ListGroup>;
 }
 
 function ReportsToEditor({ agent, canManage, refresh }: { agent: Agent; canManage: boolean; refresh: () => void }) {
@@ -280,7 +298,7 @@ function ReportsToEditor({ agent, canManage, refresh }: { agent: Agent; canManag
   return (
     <div className="mt-4 grid gap-2">
       <label htmlFor="agent-reports-to" className="text-[13px] font-medium">보고 대상 변경</label>
-      <select id="agent-reports-to" className="h-9 rounded-full border border-input bg-input/30 px-3 text-sm"
+      <select id="agent-reports-to" className="h-8 rounded-md border border-input bg-input/30 px-3 text-sm"
         value={reportsTo} disabled={!canManage || conflict} onChange={e => setReportsTo(e.target.value)}>
         <option value="">없음</option>
         {dir.agents.filter(a => a.id !== agent.id && a.status !== "retired").map(a => (
@@ -324,7 +342,7 @@ function PickupSwitches({ agent, canManage, retired, refresh }: { agent: Agent; 
   const rows: { id: string; label: string; on: boolean; state: string; disabled: boolean; hint: string; flip: (v: boolean) => void }[] = [
     {
       id: "agent-auto-pickup",
-      label: "스스로 집기",
+      label: WORK_START_LABELS.pickup,
       on: agent.autoPickup,
       state: agent.autoPickup ? "켬" : "끔",
       disabled: why !== null || busy,
@@ -333,7 +351,7 @@ function PickupSwitches({ agent, canManage, retired, refresh }: { agent: Agent; 
     },
     {
       id: "agent-auto-start",
-      label: "바로 시작",
+      label: WORK_START_LABELS.start,
       on: agent.autoStart,
       state: agent.autoStart ? "켬(착수 카드 없이)" : "끔(착수는 카드로)",
       disabled: why !== null || busy || (!agent.autoPickup && !agent.autoStart),
@@ -342,8 +360,8 @@ function PickupSwitches({ agent, canManage, retired, refresh }: { agent: Agent; 
     },
   ];
   return (
-    <div className="mt-4 space-y-3 rounded-2xl bg-muted/50 px-4 py-3" data-testid="pickup-switches">
-      <p className="text-sm font-medium">일 집기</p>
+    <div className="mt-4 space-y-3 border-t border-border pt-3" data-testid="pickup-switches">
+      <p className="text-sm font-medium">{WORK_START_LABELS.group}</p>
       {rows.map((r) => (
         <div key={r.id} className="flex items-start gap-2.5">
           <Checkbox id={r.id} className="mt-0.5" checked={r.on} disabled={r.disabled} onCheckedChange={(c) => r.flip(c === true)} />
@@ -357,7 +375,7 @@ function PickupSwitches({ agent, canManage, retired, refresh }: { agent: Agent; 
       {conflict && (
         <Notice tone="warn">
           {CONFLICT_NOTICE}{" "}
-          <Button type="button" size="sm" variant="outline" className="ml-1 rounded-full" onClick={() => refresh()}>
+          <Button type="button" size="sm" variant="outline" className="ml-1 rounded-md" onClick={() => refresh()}>
             {RELOAD_LABEL}
           </Button>
         </Notice>
@@ -386,7 +404,7 @@ function InstructionsEditor({ agent, refresh }: { agent: Agent; refresh: () => v
   const left = remainingChars(text);
   const dirty = text !== server;
   return (
-    <div className="mt-4 space-y-2 rounded-2xl bg-muted/50 px-4 py-3" data-testid="instructions-editor">
+    <div className="mt-4 space-y-2 border-t border-border pt-3" data-testid="instructions-editor">
       <label htmlFor="agent-instructions" className="text-sm font-medium">
         지침
       </label>
@@ -395,14 +413,14 @@ function InstructionsEditor({ agent, refresh }: { agent: Agent; refresh: () => v
       {conflict && (
         <Notice tone="warn">
           {CONFLICT_NOTICE}{" "}
-          <Button type="button" size="sm" variant="outline" className="ml-1 rounded-full" onClick={() => { setText(server); setConflict(false); refresh(); }}>
+          <Button type="button" size="sm" variant="outline" className="ml-1 rounded-md" onClick={() => { setText(server); setConflict(false); refresh(); }}>
             {RELOAD_LABEL}
           </Button>
         </Notice>
       )}
       <ActionButton
         size="sm"
-        className="rounded-full"
+        className="rounded-md"
         disabled={!dirty || left < 0 || conflict}
         title={!dirty && !conflict ? "고친 것이 없어요" : undefined}
         onAct={async () => {
@@ -432,7 +450,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
   const profiles = list.data?.reviewProfiles ?? [];
   const profilesBroken = list.data?.reviewProfilesError === true;
   const loaded = list.data !== undefined;
-  const brainOptions: [string, string][] = brains.map((b) => [b.name, brainPickText(b)]); // ORB-320 2
+  const brainOptions: [string, string][] = brains.map((b) => [b.name, b.label || b.name]); // ORB-320 2
   // 저장된 이름이 목록에 없으면 그 이름을 남겨 둔다(ORB-154 동작 유지) — 저장을 눌러도 그대로 보존된다.
   // 두뇌 목록이 비어 있으면(아직 하나도 안 만들었거나 제대로 못 읽은 것) 이름만 남기고 "찾지 못함" 이라 단정하지 않는다. 다시 고르라는 안내는 에이전트 줄에서 한다.
   if (loaded && !brains.some((b) => b.name === agent.brain)) brainOptions.unshift([agent.brain, brains.length > 0 ? `${agent.brain} (찾지 못함)` : agent.brain]);
@@ -441,7 +459,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
   if (loaded && agent.reviewBrain && !profiles.includes(agent.reviewBrain)) reviewOptions.push([agent.reviewBrain, reviewBrainKnown === false ? `${agent.reviewBrain} (찾지 못함)` : agent.reviewBrain]);
   const dirty = brain !== agent.brain || (!profilesBroken && review !== (agent.reviewBrain ?? ""));
   return (
-    <div className="mt-4 space-y-3 rounded-2xl bg-muted/50 px-4 py-3" data-testid="agent-brain-editor">
+    <div className="mt-4 space-y-3 border-t border-border pt-3" data-testid="agent-brain-editor">
       <h3 className="text-sm font-medium">모델 바꾸기</h3>
       {list.error ? (
         <p className="text-xs text-muted-foreground">모델 목록을 읽지 못했어요. 다시 열어 주세요.</p>
@@ -449,18 +467,14 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
         <p className="text-xs text-muted-foreground">모델 목록을 읽는 중이에요…</p>
       ) : (
         <>
-          <div className="space-y-1.5">
-            <label htmlFor="agent-brain" className="text-[13px] font-medium">
-              모델
-            </label>
-            <select id="agent-brain" value={brain} onChange={(e) => setBrain(e.target.value)} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm">
+          <Field label="모델" htmlFor="agent-brain"><select {...fieldAria("agent-brain")} value={brain} onChange={(e) => setBrain(e.target.value)} className="block w-full min-w-0 rounded-xl border bg-background p-2 text-sm">
               {brainOptions.map(([v, t]) => (
                 <option key={v} value={v}>
                   {t}
                 </option>
               ))}
-            </select>
-          </div>
+            </select></Field>
+          <p className="text-xs text-muted-foreground">{brains.find((b) => b.name === brain) ? brainPickText(brains.find((b) => b.name === brain)!) : "저장된 모델 이름이에요."}</p>
           <div className="space-y-1.5">
             <label htmlFor="agent-review-brain" className="text-[13px] font-medium">
               AI 리뷰 모델
@@ -482,7 +496,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
           </div>
           <ActionButton
             size="sm"
-            className="rounded-full"
+            className="rounded-md"
             disabled={!dirty}
             title={dirty ? undefined : "바꾼 것이 없어요"}
             onAct={() => api("PATCH", `/api/agents/${enc(agent.id)}`, { version: agent.version, brain, ...(profilesBroken ? {} : { reviewBrain: review || null }) })}
@@ -556,8 +570,8 @@ function OrbLookEditor({ agent, canManage, retired, refresh }: { agent: Agent; c
       {!canManage && <p className="text-sm text-muted-foreground">{retired ? "은퇴한 에이전트는 꾸밀 수 없어요." : "이 프로젝트를 관리할 수 있는 사람만 오브를 꾸밀 수 있어요."}</p>}
       {/* 꾸밀 수 없으면 지금 오브만 — 새 오브 미리 보기·적용 안내는 쓸 수 없는 말이다(ORB-320 3) */}
       <div className={canManage ? "grid grid-cols-2 gap-3 text-center" : "grid grid-cols-1 gap-3 text-center"}>
-        <div className="flex min-w-0 flex-col items-center gap-2 rounded-2xl bg-muted/50 p-3"><Mascot seed={agent.id} look={agent.look} mood={dir.moodOf(agent)} size={80} label="지금 오브" /><span className="text-sm">지금 오브</span></div>
-        {canManage && <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-muted/50 p-3">{proposal ? <Mascot seed={agent.id} look={proposal} mood={dir.moodOf(agent)} size={80} label="새 오브 미리 보기" /> : <><span aria-hidden="true" data-testid="orb-empty-slot" className="flex size-20 items-center justify-center rounded-full border-2 border-dashed border-border text-2xl text-muted-foreground">?</span><span className="text-xs text-pretty text-muted-foreground">모델에게 위임하면 여기에 보여요</span></>}<span className="text-sm">새 오브</span></div>}
+        <div className="flex min-w-0 flex-col items-center gap-2 rounded-lg bg-muted/50 p-3"><Mascot seed={agent.id} look={agent.look} mood={dir.moodOf(agent)} size={80} label="지금 오브" /><span className="text-sm">지금 오브</span></div>
+        {canManage && <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-lg bg-muted/50 p-3">{proposal ? <Mascot seed={agent.id} look={proposal} mood={dir.moodOf(agent)} size={80} label="새 오브 미리 보기" /> : <><span aria-hidden="true" data-testid="orb-empty-slot" className="flex size-20 items-center justify-center rounded-full border-2 border-dashed border-border text-2xl text-muted-foreground">?</span><span className="text-xs text-pretty text-muted-foreground">모델에게 위임하면 여기에 보여요</span></>}<span className="text-sm">새 오브</span></div>}
       </div>
       {canManage && <>
         <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-xl border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>

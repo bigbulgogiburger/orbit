@@ -1,6 +1,7 @@
 // 일 집기 글(ORB-288) — 스스로 집기로 집은 일감과 하트비트 깨우기 결과를 사람이 읽는 말로. React 없는 순수 함수(시험이 직접 import).
 // 집기는 담당을 바꾸지 않고 착수 카드만 낸다(서버 그대로) — 화면은 "누가 집어 무엇을 기다리는지"만 보인다. 효력은 적용된 카드뿐이다.
 import { nextSteps, splitCode, type NextStep } from "./plain.ts";
+import { candidateCardHref } from "./decision.ts";
 import { isCode, outcomeLabel } from "./run-text.ts";
 
 type StartCard = { id: string; status: string; payload?: Record<string, unknown> | null; createdBy?: string | null };
@@ -93,4 +94,14 @@ const WAKE_WORK: Record<string, string> = { watch: "변경 검사", pickup: "이
 export function wakeWho(w: { source: string; work: string; trigger: string; target?: Record<string, unknown> | null }): { source: string; work: string } {
   if (w.target?.observe === true) return { source: w.trigger === "human" ? WAKE_SOURCE.manual! : "모니터링 이슈", work: "모니터링 진단" };
   return { source: WAKE_SOURCE[w.source] ?? w.source, work: WAKE_WORK[w.work] ?? w.work };
+}
+
+/** 만들기 창과 상세에서 같이 쓰는 시작 방식의 이름. */
+export const WORK_START_LABELS = { group: "일을 시작하는 방식", pickup: "새 이슈 스스로 가져오기", start: "가져온 이슈 바로 시작" } as const;
+
+/** 서버가 준 저장소와 후보 범위가 모두 있을 때만 변경 화면으로 간다. */
+export function candidateRunHref(run: { projectId?: string | null; refs?: Record<string, unknown> }, projectId = run.projectId): string | null {
+  const { repoRoot, commit, base } = run.refs ?? {};
+  if (!projectId || typeof repoRoot !== "string" || repoRoot === "" || typeof commit !== "string" || typeof base !== "string") return null;
+  return candidateCardHref(`#/projects/${encodeURIComponent(projectId)}/repos/${encodeURIComponent(repoRoot)}`, commit, base);
 }
