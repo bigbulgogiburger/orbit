@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, ErrorState, Shimmer, Tone } from "@/components/common";
+import { ActionButton, Field, fieldAria, ErrorState, Shimmer, Tone } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { api, del, enc, post } from "@/lib/api";
 import {
@@ -56,9 +56,9 @@ function ChoiceCard({ name, value, checked, disabled, onSelect, title, descripti
   return (
     <label
       className={cn(
-        "relative flex min-w-0 flex-col gap-1 rounded-2xl border p-3 transition-colors has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50",
+        "relative flex min-w-0 flex-col gap-1 rounded-lg border p-3 transition-colors has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/50",
         checked ? "border-primary bg-secondary/60" : "border-border hover:bg-muted/50",
-        disabled ? "cursor-not-allowed opacity-60" : "cursor-pointer",
+        disabled ? "cursor-not-allowed opacity-50" : "cursor-pointer",
       )}
     >
       <input type="radio" className="sr-only" name={name} value={value} checked={checked} disabled={disabled} onChange={onSelect} aria-labelledby={`${id}-t`} aria-describedby={description ? `${id}-d` : undefined} />
@@ -204,17 +204,9 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
         <div className="grid gap-2 sm:grid-cols-2">{choices.filter((c) => c.mode !== "env").map(authCard)}</div>
         {mode === "cli-login" && <p className={HINT}>Orbit 은 로그인 화면을 만들지 않고 로그인 정보를 받지 않아요. 터미널에서 이미 로그인해 둔 것을 그대로 써요.</p>}
         {mode === "vault-key" && (
-          <div className="min-w-0 space-y-1.5">
-            <label htmlFor={`${uid}-key`} className={LEGEND}>
-              API 키
-            </label>
-            <Input id={`${uid}-key`} type="password" autoComplete="off" value={keyDraft} disabled={!vault.ok} onChange={(e) => setKeyDraft(e.target.value)} aria-invalid={keyProblem !== null} aria-describedby={keyProblem !== null ? `${uid}-key-problem` : undefined} />
-            {keyProblem !== null && (
-              <p id={`${uid}-key-problem`} role="alert" className="text-xs font-medium text-pretty text-bad">
-                <span aria-hidden="true">✕</span> {keyProblem}
-              </p>
-            )}
-            <p className={HINT}>키는 이 PC 의 시크릿 저장소에만 두고, 이 모델을 돌릴 때만 꺼내요. 저장한 뒤에는 다시 보여 주지 않아요.</p>
+          <Field label="API 키" htmlFor={`${uid}-key`} help="저장한 키는 다시 보여 주지 않아요." error={keyProblem}>
+            <Input {...fieldAria(`${uid}-key`, { help: true, error: keyProblem })} type="password" autoComplete="off" value={keyDraft} disabled={!vault.ok} onChange={(e) => setKeyDraft(e.target.value)} />
+            
             {stored && storedKey !== null && (
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <Tone tone={keyChip(storedKey).tone}>
@@ -223,9 +215,9 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
                 <span className={HINT}>{keyEditText(storedKey)}</span>
                 {storedKey !== "absent" && (
                   <ActionButton
-                    size="xs"
+                    size="sm"
                     variant="ghost"
-                    className="rounded-full text-bad hover:text-bad"
+                    className="rounded-md text-bad hover:text-bad"
                     disabled={!owner}
                     disabledReason={OWNER_ONLY_REASON}
                     onAct={() => del(`/api/brains/${enc(stored.name)}/key`).catch((err: unknown) => { throw new Error(brainErrorText(err)); })}
@@ -241,26 +233,18 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
                 )}
               </div>
             )}
-          </div>
+          </Field>
         )}
         {envChoice && (
-          <details className="rounded-2xl bg-muted/50 px-3 py-2" open={mode === "env"}>
-            <summary className="cursor-pointer text-[13px] font-medium">고급: 환경변수로 넘기기{mode === "env" ? " (골랐어요)" : ""}</summary>
+          <details className="rounded-lg bg-muted/50 px-3 py-2" open={mode === "env"}>
+            <summary className="min-h-6 cursor-pointer text-[13px] font-medium">고급: 환경변수로 넘기기{mode === "env" ? " (골랐어요)" : ""}</summary>
             <div className="mt-2 min-w-0 space-y-2">
               {authCard(envChoice)}
               {mode === "env" && (
-                <div className="min-w-0 space-y-1.5">
-                  <label htmlFor={`${uid}-env`} className={LEGEND}>
-                    변수 이름
-                  </label>
-                  <Input id={`${uid}-env`} value={envName} disabled={brainSaved} placeholder={keyEnv ?? undefined} spellCheck={false} aria-invalid={envProblem !== null || undefined} aria-describedby={envProblem !== null ? `${uid}-env-problem` : undefined} onChange={(e) => { setEnvName(e.target.value); setEnvProblem(null); }} className="font-mono text-[13px]" />
-                  {envProblem !== null && (
-                    <p id={`${uid}-env-problem`} role="alert" className="text-xs font-medium text-pretty text-bad">
-                      <span aria-hidden="true">✕</span> {envProblem}
-                    </p>
-                  )}
-                  <p className={HINT}>Orbit 을 띄운 터미널의 그 변수를 이 모델에게만 넘겨요. 값은 저장하지 않아요.</p>
-                </div>
+                <Field label="변수 이름" htmlFor={`${uid}-env`} help="값 대신 환경변수 이름만 적어요." error={envProblem}>
+                  <Input {...fieldAria(`${uid}-env`, { help: true, error: envProblem })} value={envName} disabled={brainSaved} placeholder={keyEnv ?? undefined} spellCheck={false} onChange={(e) => { setEnvName(e.target.value); setEnvProblem(null); }} className="font-mono text-[13px]" />
+                  
+                </Field>
               )}
             </div>
           </details>
@@ -271,12 +255,9 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
       {/* 키 칸의 빨간 글이 이미 '두뇌는 저장했어요'를 말하면 같은 말을 되풀이하지 않는다(ORB-320 5) */}
       {brainSaved && <p className={HINT}>{keyProblem === null ? "모델은 이미 저장했어요. 지금은 키만 다시 넣을 수 있어요 - " : ""}다른 설정은 창을 닫고 모델 「고치기」에서 바꿔 주세요.</p>}
       <fieldset disabled={brainSaved} className="flex min-w-0 flex-col gap-5">
-      <div className="min-w-0 space-y-1.5">
-        <label htmlFor={`${uid}-model`} className={LEGEND}>
-          모델
-        </label>
+      <Field label="모델" htmlFor={`${uid}-model`}>
         {kind.models.length > 0 ? (
-          <NativeSelect id={`${uid}-model`} value={modelPick} onChange={(e) => setModelPick(e.target.value)} className="w-full">
+          <NativeSelect {...fieldAria(`${uid}-model`)} value={modelPick} onChange={(e) => setModelPick(e.target.value)} className="w-full">
             <NativeSelectOption value="">그 도구의 기본 모델</NativeSelectOption>
             {kind.models.map((m) => (
               <NativeSelectOption key={m} value={m}>
@@ -286,19 +267,16 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
             <NativeSelectOption value={MODEL_CUSTOM}>직접 입력</NativeSelectOption>
           </NativeSelect>
         ) : (
-          <Input id={`${uid}-model`} value={modelText} placeholder="비워 두면 그 도구의 기본 모델" spellCheck={false} onChange={(e) => setModelText(e.target.value)} className="font-mono text-[13px] placeholder:font-sans" />
+          <Input {...fieldAria(`${uid}-model`)} value={modelText} placeholder="비워 두면 그 도구의 기본 모델" spellCheck={false} onChange={(e) => setModelText(e.target.value)} className="font-mono text-[13px] placeholder:font-sans" />
         )}
-        {kind.models.length > 0 && modelPick === MODEL_CUSTOM && <Input aria-label="모델 이름 직접 입력" value={modelText} spellCheck={false} onChange={(e) => setModelText(e.target.value)} className="font-mono text-[13px]" />}
+        {kind.models.length > 0 && modelPick === MODEL_CUSTOM && <Field label="모델 이름 직접 입력" htmlFor={`${uid}-custom-model`}><Input {...fieldAria(`${uid}-custom-model`)} aria-label="모델 이름 직접 입력" value={modelText} spellCheck={false} onChange={(e) => setModelText(e.target.value)} className="font-mono text-[13px]" /></Field>}
         {kind.kind === "orbit" && <p className={HINT}>API 직접 연결은 모델 이름을 넣어야 돌아요.</p>}
-      </div>
+      </Field>
 
-      <div className="min-w-0 space-y-1.5">
-        <label htmlFor={`${uid}-name`} className={LEGEND}>
-          이름
-        </label>
-        <Input id={`${uid}-name`} value={name} disabled={isEdit} maxLength={40} spellCheck={false} onChange={(e) => setNameDraft(e.target.value)} className="font-mono text-[13px]" />
+      <Field label="이름" htmlFor={`${uid}-name`}>
+        <Input {...fieldAria(`${uid}-name`)} value={name} disabled={isEdit} maxLength={40} spellCheck={false} onChange={(e) => setNameDraft(e.target.value)} className="font-mono text-[13px]" />
         <p className={HINT}>{isEdit ? "이름은 바꿀 수 없어요." : "영어 소문자로 시작해요(소문자·숫자·-·_, 40자까지). 골라 둔 종류·모델로 미리 채웠어요."}</p>
-      </div>
+      </Field>
 
       <fieldset className="min-w-0 space-y-2">
         <legend className={LEGEND}>하는 일</legend>
@@ -315,30 +293,21 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
             <ChoiceCard name={`${uid}-api`} value="anthropic" checked={apiFormat === "anthropic"} onSelect={() => pickApi("anthropic")} title="Anthropic" />
             <ChoiceCard name={`${uid}-api`} value="openai" checked={apiFormat === "openai"} onSelect={() => pickApi("openai")} title="OpenAI 호환" />
           </div>
-          <div className="min-w-0 space-y-1.5">
-            <label htmlFor={`${uid}-base`} className={LEGEND}>
-              주소(선택)
-            </label>
-            <Input id={`${uid}-base`} value={baseUrl} placeholder="https://api.example.com" spellCheck={false} onChange={(e) => setBaseUrl(e.target.value)} className="font-mono text-[13px]" />
-          </div>
+          <Field label="주소(선택)" htmlFor={`${uid}-base`}>
+            <Input {...fieldAria(`${uid}-base`)} value={baseUrl} placeholder="https://api.example.com" spellCheck={false} onChange={(e) => setBaseUrl(e.target.value)} className="font-mono text-[13px]" />
+          </Field>
         </fieldset>
       )}
 
-      <details className="rounded-2xl bg-muted/50 px-3 py-2">
-        <summary className="cursor-pointer text-[13px] font-medium">고급</summary>
+      <details className="rounded-lg bg-muted/50 px-3 py-2">
+        <summary className="min-h-6 cursor-pointer text-[13px] font-medium">고급 설정</summary>
         <div className="mt-2 grid min-w-0 gap-3 sm:grid-cols-2">
-          <div className="min-w-0 space-y-1.5">
-            <label htmlFor={`${uid}-label`} className={LEGEND}>
-              설명(선택)
-            </label>
-            <Input id={`${uid}-label`} value={label} onChange={(e) => setLabel(e.target.value)} />
-          </div>
-          <div className="min-w-0 space-y-1.5">
-            <label htmlFor={`${uid}-timeout`} className={LEGEND}>
-              제한 시간(초)
-            </label>
-            <Input id={`${uid}-timeout`} type="number" min={1} placeholder="비워 두면 기본값" value={timeout} onChange={(e) => setTimeoutText(e.target.value)} />
-          </div>
+          <Field label="설명(선택)" htmlFor={`${uid}-label`}>
+            <Input {...fieldAria(`${uid}-label`)} value={label} onChange={(e) => setLabel(e.target.value)} />
+          </Field>
+          <Field label="제한 시간(초)" htmlFor={`${uid}-timeout`}>
+            <Input {...fieldAria(`${uid}-timeout`)} type="number" min={1} placeholder="비워 두면 기본값" value={timeout} onChange={(e) => setTimeoutText(e.target.value)} />
+          </Field>
         </div>
       </details>
       </fieldset>
@@ -348,9 +317,9 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
           <span aria-hidden="true">✕</span> {problem}
         </p>
       )}
-      {!owner && <p className={HINT}>{OWNER_ONLY_REASON}</p>}
+      {(busy || !owner) && <p className={HINT}>{busy ? "저장하는 중이에요 - 끝날 때까지 기다려 주세요" : OWNER_ONLY_REASON}</p>}
       <div className="flex justify-end">
-        <Button type="submit" disabled={busy || !owner} title={owner ? undefined : OWNER_ONLY_REASON} className="rounded-full px-5">
+        <Button type="submit" disabled={busy || !owner} title={owner ? undefined : OWNER_ONLY_REASON} className="rounded-md px-5">
           {busy && <Loader2 className="animate-spin" />}
           {brainSaved ? "키 저장" : isEdit ? "저장" : "만들기"}
         </Button>

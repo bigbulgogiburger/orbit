@@ -8,8 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
-import { Mascot } from "@/components/mascot";
+import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, ListGroup, ListRow, ListSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { SpecForm, type FormValues } from "@/components/spec-form";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -124,18 +123,18 @@ function SlaBadge({ state, deadline, at }: { state: SlaState; deadline: string |
   const s = SLA[state];
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
-      <Tone tone={s.tone} className="h-5 px-2 text-[11px]" title={s.text}>
+      <Tone tone={s.tone} className="h-5 px-2 text-xs" title={s.text}>
         <span aria-hidden="true">{s.sym}</span>
         {s.text}
       </Tone>
-      {state === "met" || state === "missed" ? <When iso={at ?? null} className="text-[11px]" /> : deadline !== null && state !== "closed" ? <When iso={deadline} className="text-[11px]" /> : null}
+      {state === "met" || state === "missed" ? <When iso={at ?? null} className="text-xs" /> : deadline !== null && state !== "closed" ? <When iso={deadline} className="text-xs" /> : null}
     </span>
   );
 }
 
 function PriorityChip({ p }: { p: string }) {
   return (
-    <Tone tone={PRIORITY[p]?.tone ?? "muted"} className="h-5 px-1.5 font-mono text-[11px]" title={`${p} ${PRIORITY[p]?.text ?? ""}`}>
+    <Tone tone={PRIORITY[p]?.tone ?? "muted"} className="h-5 px-1.5 font-mono text-xs" title={`${p} ${PRIORITY[p]?.text ?? ""}`}>
       {p}
     </Tone>
   );
@@ -148,7 +147,7 @@ function Kpi({ label, value, hint, tone = "muted", icon }: { label: string; valu
         {icon}
         {label}
       </span>
-      <span className={cn("tnum text-2xl font-bold tracking-tight", tone === "bad" && "text-bad", tone === "warn" && "text-warn", tone === "ok" && "text-ok")}>{value}</span>
+      <span className={cn("tnum text-2xl font-semibold tracking-tight", tone === "bad" && "text-bad", tone === "warn" && "text-warn", tone === "ok" && "text-ok")}>{value}</span>
       {hint && <span className="text-xs text-pretty text-muted-foreground">{hint}</span>}
     </div>
   );
@@ -176,28 +175,32 @@ const TABS: { key: TabKey; label: string; icon: ComponentType<{ className?: stri
 ];
 
 export function SismPage({ tab }: { tab: string }) {
+  const [adding, setAdding] = useState(false);
+  const session = useStore(sessionStore);
+  const owner = session?.person.role === "owner";
   const t: TabKey = TABS.some((x) => x.key === tab) ? (tab as TabKey) : "requests";
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="SI/SM"
-        description="?? ??? ?? SLA ??? ??? ????."
+        description="고객 요청을 받고 SLA 기한과 공수를 관리해요."
+        actions={t !== "report" && (owner || t === "requests" || t === "time") ? <Button onClick={() => { setAdding(true); requestAnimationFrame(() => document.getElementById(`sism-add-${t}`)?.querySelector<HTMLElement>("input, select, textarea")?.focus()); }}><Plus />{t === "requests" ? "요청 받기" : t === "customers" ? "고객사 추가" : t === "sla" ? "정책 추가" : "공수 입력"}</Button> : undefined}
       />
       <nav aria-label="SI/SM 화면" className="flex max-w-full flex-wrap border-b border-border">
           {TABS.map((x) => {
             const I = x.icon;
             return (
-              <a key={x.key} href={`#/sism?tab=${enc(x.key)}`} aria-current={t === x.key ? "page" : undefined} className={cn("flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-5 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", t === x.key ? "border-primary bg-primary/5 text-primary" : "border-transparent text-muted-foreground hover:text-foreground")}>
+              <a key={x.key} href={`#/sism?tab=${enc(x.key)}`} onClick={() => setAdding(false)} aria-current={t === x.key ? "page" : undefined} className={cn("flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-5 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", t === x.key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
                 <I className="size-3.5" /> {x.label}
               </a>
             );
           })}
       </nav>
       <SetupGuide />
-      {t === "requests" && <RequestsTab />}
-      {t === "customers" && <CustomersTab />}
-      {t === "sla" && <SlaTab />}
-      {t === "time" && <TimeTab />}
+      {t === "requests" && <RequestsTab adding={adding} onDone={() => setAdding(false)} />}
+      {t === "customers" && <CustomersTab adding={adding} onDone={() => setAdding(false)} />}
+      {t === "sla" && <SlaTab adding={adding} onDone={() => setAdding(false)} />}
+      {t === "time" && <TimeTab adding={adding} onDone={() => setAdding(false)} />}
       {t === "report" && <ReportTab />}
     </div>
   );
@@ -228,7 +231,7 @@ function SetupGuide() {
 
 // ── 요청 ──
 
-function RequestsTab() {
+function RequestsTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
   const dir = useDir();
   const defaultProject = useRef("");
   defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
@@ -261,18 +264,19 @@ function RequestsTab() {
           else toast("요청을 받았어요", "info");
           for (const w of r.warnings) toast(w, "warn");
           refresh();
+          onDone();
         }}
       />
     );
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="space-y-7">
       <Section
         title={all ? "모든 요청" : "열린 요청"}
-        description="응답·해결 기한의 상태예요. ▲ 임박은 기한의 75% 가 지난 것, ■ 넘김은 기한을 넘긴 거예요. 시각에 마우스를 올리면 정확한 때가 보여요."
+        description="응답·해결 가운데 더 급한 기한을 먼저 보여요."
         action={
           <div role="group" aria-label="상태 필터" className="flex gap-1">
-            <Button size="sm" variant={all ? "ghost" : "secondary"} className="rounded-full" aria-pressed={!all} onClick={() => setAll(false)}>열림</Button>
-            <Button size="sm" variant={all ? "secondary" : "ghost"} className="rounded-full" aria-pressed={all} onClick={() => setAll(true)}>전체</Button>
+            <Button size="sm" variant={all ? "ghost" : "secondary"} className="rounded-md" aria-pressed={!all} onClick={() => setAll(false)}>열림</Button>
+            <Button size="sm" variant={all ? "secondary" : "ghost"} className="rounded-md" aria-pressed={all} onClick={() => setAll(true)}>전체</Button>
           </div>
         }
         bodyClassName="px-2 pb-2"
@@ -280,20 +284,18 @@ function RequestsTab() {
         {q.error ? (
           <ErrorState error={q.error} onRetry={q.reload} />
         ) : !q.data ? (
-          <div className="shimmer m-3 h-24 rounded-xl" aria-hidden="true" />
+          <ListSkeleton rows={4} />
         ) : q.data.requests.length === 0 ? (
           <EmptyState compact title="열린 요청이 없어요 - 고객사가 평온해요" hint={projectOpts.length === 0 ? "먼저 프로젝트를 만들면 장애·변경·문의를 받아 기한을 지켜봐요." : "장애·변경·문의를 받으면 여기서 기한을 지켜봐요. 요청은 「요청 받기」 칸에 적어요."} />
         ) : (
-          <ul className="divide-y divide-border/60">
+          <ListGroup>
             {q.data.requests.map((r) => (
               <RequestRow key={r.workItemId} r={r} full />
             ))}
-          </ul>
+          </ListGroup>
         )}
       </Section>
-      <Section title="요청 받기" description="고객사에 연결한 프로젝트면 그 고객사 SLA 정책으로 기한을 계산해요.">
-        {form}
-      </Section>
+      {adding && <Section variant="boxed" id="sism-add-requests" title="새 요청">{form}</Section>}
     </div>
   );
 }
@@ -301,68 +303,38 @@ function RequestsTab() {
 /** 요청 한 줄. full 이면 고객사·프로젝트·요청자와 "응답함" 단추까지(보고서 미리보기에서는 읽기만). */
 function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "customerName" | "projectName" | "reporter" | "projectId">>; full?: boolean }) {
   const closed = r.status === "done" || r.status === "cancelled";
+  const deadlines = [
+    { label: "응답", state: r.respond, deadline: r.respondBy, at: r.respondedAt },
+    { label: "해결", state: r.resolve, deadline: r.resolveBy, at: r.resolvedAt },
+  ];
+  const rank: Record<SlaState, number> = { breach: 0, warn: 1, ok: 2, missed: 3, met: 4, none: 5, closed: 6 };
+  const urgent = [...deadlines].sort((a, b) => rank[a.state] - rank[b.state] || (Date.parse(a.deadline ?? "") || Infinity) - (Date.parse(b.deadline ?? "") || Infinity))[0]!;
+  const sla = SLA[urgent.state];
   return (
-    <li className="flex min-w-0 flex-col gap-2 rounded-xl px-3 py-2.5 transition-colors hover:bg-muted/50">
-      <div className="flex min-w-0 items-center gap-2">
-        <PriorityChip p={r.priority} />
-        <span className="shrink-0 text-xs text-muted-foreground">{WORK_KIND[r.kind] ?? r.kind}</span>
-        <a href={`#/work/${enc(r.workItemId)}`} className="min-w-0 flex-1 truncate text-sm font-medium hover:underline" title={r.title}>
-          {r.title}
-        </a>
-        <StateBadge k={r.status} table={WORK} className="hidden sm:inline-flex" />
+    <details className="min-w-0">
+      <summary className="min-h-6 cursor-pointer list-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ListRow
+          title={<a href={`#/work/${enc(r.workItemId)}`} className="inline-flex min-h-6 items-center hover:underline" title={r.title}>{r.title}</a>}
+          meta={full ? r.customerName ?? "고객사 없음" : WORK_KIND[r.kind] ?? r.kind}
+          badges={<><PriorityChip p={r.priority} /><Tone tone={sla.tone}>{sla.sym} {urgent.label} {sla.text}{urgent.deadline && !["none", "closed", "met", "missed"].includes(urgent.state) && <When iso={urgent.deadline} />}</Tone><StateBadge k={r.status} table={WORK} /></>}
+          action={full && r.respondedAt === null && !closed ? <ActionButton size="sm" variant="outline"
+            confirmTitle="첫 응답을 기록할까요?" confirm={`'${r.title}' 에 지금 시각을 첫 응답으로 남겨요. 첫 응답은 되돌릴 수 없고 SLA 응답 판정에 쓰여요.`} confirmLabel="응답함"
+            onAct={() => post<{ already: boolean }>(`/api/work/${enc(r.workItemId)}/respond`, {})} ok={(x) => x.already ? "이미 응답한 요청이에요" : "첫 응답을 기록했어요"} after={refresh}>응답함</ActionButton> : undefined}
+        />
+      </summary>
+      <div className="space-y-2 border-t border-border p-3 text-xs">
+        {deadlines.map((d) => <div key={d.label} className="flex flex-wrap items-center gap-2"><span>{d.label}</span><SlaBadge state={d.state} deadline={d.deadline} at={d.at} /></div>)}
+        {full && <p className="break-words">{r.projectName}{r.reporter ? ` · 요청한 사람 ${r.reporter}` : ""}</p>}
+        {noSlaWhy(r) && <p>{noSlaWhy(r)} <a href={`#/sism?tab=customers${r.projectId ? `&project=${enc(r.projectId)}` : ""}`} className="inline-flex min-h-6 items-center text-primary hover:underline">{r.customerName === null ? "고객사 연결" : "고객사 SLA 정책 정하기"}</a></p>}
+        {r.contractNote && <p className="text-warn">계약 기간 밖: {r.contractNote}</p>}
       </div>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="text-muted-foreground">응답</span>
-          <SlaBadge state={r.respond} deadline={r.respondBy} at={r.respondedAt} />
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="text-muted-foreground">해결</span>
-          <SlaBadge state={r.resolve} deadline={r.resolveBy} at={r.resolvedAt} />
-        </span>
-        {full && (
-          <span className="truncate text-muted-foreground" title={`${r.customerName ?? "고객사 없음"} · ${r.projectName}${r.reporter ? ` · ${r.reporter}` : ""}`}>
-            {r.customerName ?? "고객사 없음"} · {r.projectName}
-            {r.reporter ? ` · ${r.reporter}` : ""}
-          </span>
-        )}
-        {noSlaWhy(r) && (
-          <span className="inline-flex w-full flex-wrap items-center gap-1.5 text-muted-foreground">
-            {noSlaWhy(r)}
-            {/* 고객사 탭의 잇기 칸이 이 요청의 프로젝트를 골라 둔다(ORB-292 S49) */}
-            <a href={`#/sism?tab=customers${r.projectId ? `&project=${enc(r.projectId)}` : ""}`} className="font-medium text-primary hover:underline">
-              {r.customerName === null ? "고객사 연결" : "고객사 SLA 정책 정하기"}
-            </a>
-          </span>
-        )}
-        {r.contractNote && (
-          <Tone tone="warn" className="h-5 px-2 text-[11px]" title={r.contractNote}>
-            <span aria-hidden="true">!</span> 계약 기간 밖
-          </Tone>
-        )}
-        {full && r.respondedAt === null && !closed && (
-          <ActionButton
-            size="xs"
-            variant="outline"
-            className="ml-auto rounded-full"
-            confirmTitle="첫 응답을 기록할까요?"
-            confirm={`'${r.title}' 에 지금 시각을 첫 응답으로 남겨요. 한 번 남긴 첫 응답은 되돌리지 않아요(SLA 응답 판정에 쓰여요).`}
-            confirmLabel="응답함"
-            onAct={() => post<{ already: boolean }>(`/api/work/${enc(r.workItemId)}/respond`, {})}
-            ok={(x) => (x.already ? "이미 응답한 요청이에요" : "첫 응답을 기록했어요")}
-            after={refresh}
-          >
-            응답함
-          </ActionButton>
-        )}
-      </div>
-    </li>
+    </details>
   );
 }
 
 // ── 고객사 ──
 
-function CustomersTab() {
+function CustomersTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
   const dir = useDir();
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
@@ -374,18 +346,17 @@ function CustomersTab() {
   const customers = cs.data.customers;
   const policyOpts: [string, string][] = ps.data.policies.map((p): [string, string] => [p.id, p.name]);
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="space-y-7">
       <Section title="고객사" description="계약 기간 밖에 받은 요청은 받되 경고해요(날짜는 UTC 기준)." bodyClassName="px-2 pb-2">
         {customers.length === 0 ? (
-          <EmptyState compact title="고객사가 아직 없어요" hint={owner ? "「고객사 추가」 칸에서 고객사를 추가하고 SLA 정책을 연결해 주세요." : "고객사는 이 PC 의 owner 가 추가해요."} />
+          <EmptyState compact title="고객사가 아직 없어요" hint={owner ? "「고객사 추가」 칸에서 고객사를 추가하고 SLA 정책을 연결해 주세요." : "고객사는 이 PC 의 전체 관리자 가 추가해요."} />
         ) : (
-          <ul className="divide-y divide-border/60">
+          <ListGroup>
             {customers.map((c) => (
               <li key={c.id} className="flex min-w-0 flex-col gap-2 rounded-xl px-3 py-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <Mascot seed={c.id} size={28} system />
-                  <b className="min-w-0 truncate text-[15px]" title={c.name}>{c.name}</b>
-                  <Tone tone={c.slaPolicyName ? "brand" : "warn"} className="h-5 px-2 text-[11px]">
+                  <b className="min-w-0 truncate text-sm" title={c.name}>{c.name}</b>
+                  <Tone tone={c.slaPolicyName ? "info" : "warn"} className="h-5 px-2 text-xs">
                     <ShieldCheck className="size-3" aria-hidden="true" /> {c.slaPolicyName ?? "SLA 없음"}
                   </Tone>
                   <span className="ml-auto flex items-center gap-1.5">
@@ -421,7 +392,7 @@ function CustomersTab() {
                     <span className="text-xs text-muted-foreground">연결된 프로젝트 없음</span>
                   ) : (
                     c.projects.map((p) => (
-                      <a key={p.id} href={`#/projects/${enc(p.id)}`} className="rounded-full bg-muted px-2.5 py-0.5 text-xs hover:bg-muted/70">
+                      <a key={p.id} href={`#/projects/${enc(p.id)}`} className="rounded-md bg-muted px-2.5 py-0.5 text-xs hover:bg-muted/70">
                         {p.name}
                       </a>
                     ))
@@ -430,13 +401,13 @@ function CustomersTab() {
                 {c.note && <p className="text-xs whitespace-pre-wrap text-muted-foreground">{c.note}</p>}
               </li>
             ))}
-          </ul>
+          </ListGroup>
         )}
       </Section>
-      <div className="space-y-6">
+      <div className="space-y-7">
         <LinkProject customers={customers} projects={dir.projects.map((p) => ({ id: p.id, name: p.name, customerId: p.customerId }))} />
-        {owner ? (
-          <Section title="고객사 추가" description="이 PC 전체 설정이라 owner 만 바꿔요.">
+        {owner && adding ? (
+          <Section variant="boxed" id="sism-add-customers" title="새 고객사">
             {ps.data.policies.length === 0 ? <Notice tone="info">먼저 SLA 정책을 추가해 주세요. <a href="#/sism?tab=sla" className="font-medium underline">SLA 정책 추가</a></Notice> : (
             <SpecForm
               submitLabel="추가"
@@ -452,12 +423,13 @@ function CustomersTab() {
                 await post("/api/customers", v);
                 toast("고객사를 추가했어요", "ok");
                 refresh();
+                onDone();
               }}
             />
             )}
           </Section>
         ) : (
-          <Notice tone="muted">고객사·SLA 정책은 이 PC 의 owner 만 추가하고 고쳐요.</Notice>
+          <Why why={owner ? null : "고객사·SLA 정책은 전체 관리자만 추가하고 고쳐요."} />
         )}
       </div>
     </div>
@@ -475,7 +447,7 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
   // 할 일이 없으면 주 단추를 끈다(ORB-265) — 끊을 고객사가 없는데 「끊기」, 이미 이은 고객사에 「잇기」
   const linkWhy = firstWhy([project === undefined, "프로젝트를 골라 주세요"], [cid === "" && !project?.customerId, "해제할 고객사가 없어요 - 연결할 고객사를 골라 주세요"], [cid !== "" && cid === project?.customerId, "이미 이 고객사에 연결되어 있어요"]);
   return (
-    <Section title="프로젝트 연결" description="프로젝트를 고객사에 연결하면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 owner 만 바꿔요.">
+    <Section title="프로젝트 연결" description="프로젝트를 고객사에 연결하면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 관리자 만 바꿔요.">
       {projects.length === 0 ? (
         <ProjectNeed />
       ) : (
@@ -497,7 +469,7 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
             ))}
           </NativeSelect>
           <ActionButton
-            className="rounded-full"
+            className="rounded-md"
             disabled={linkWhy !== null}
             disabledReason={linkWhy}
             freeze={() => ({ projectId: project?.id ?? "", customerId: cid })}
@@ -522,7 +494,7 @@ const DEFAULT_TARGETS: Record<string, [number, number]> = { P1: [30, 240], P2: [
 /** 우선순위마다 폼 칸 이름(응답·해결). */
 const TARGET_FIELDS = PRIOS.map((p) => ({ p, respond: `${p}r`, resolve: `${p}s` }));
 
-function SlaTab() {
+function SlaTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
   const ps = useApi<{ policies: Policy[] }>("/api/sla-policies");
@@ -536,17 +508,17 @@ function SlaTab() {
     return [respond, resolve];
   });
   return (
-    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_380px]">
+    <div className="space-y-7">
       <Section title="SLA 정책" description="우선순위마다 응답·해결 시한이에요. 정책을 바꿔도 이미 받은 요청의 기한은 그대로예요." bodyClassName="px-2 pb-2">
         {policies.length === 0 ? (
           <EmptyState compact title="SLA 정책이 없어요" hint="정책이 없으면 요청에 기한이 붙지 않아요." />
         ) : (
-          <ul className="divide-y divide-border/60">
+          <ListGroup>
             {policies.map((p) => (
               <li key={p.id} className="flex min-w-0 flex-col gap-2 px-3 py-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <b className="min-w-0 truncate" title={p.name}>{p.name}</b>
-                  <Tone tone={p.businessHours ? "info" : "muted"} className="h-5 px-2 text-[11px]">
+                  <Tone tone={p.businessHours ? "info" : "muted"} className="h-5 px-2 text-xs">
                     {p.businessHours ? `업무 시간 월~금 ${p.bizStartHour}~${p.bizEndHour}시 (${offsetText(p.utcOffsetMin)})` : "24시간 계산"}
                   </Tone>
                   <span className="ml-auto flex items-center gap-1.5">
@@ -581,11 +553,11 @@ function SlaTab() {
                 </div>
               </li>
             ))}
-          </ul>
+          </ListGroup>
         )}
       </Section>
-      {owner ? (
-        <Section title="정책 추가" description="업무 시간으로 세면 주말과 업무 시간 밖은 세지 않아요(공휴일은 몰라요).">
+      {owner && adding ? (
+        <Section variant="boxed" id="sism-add-sla" title="새 SLA 정책">
           <SpecForm
             columns={2}
             submitLabel="추가"
@@ -622,7 +594,7 @@ function SlaTab() {
           />
         </Section>
       ) : (
-        <Notice tone="muted">SLA 정책은 이 PC 의 owner 만 추가하고 고쳐요.</Notice>
+        <Why why={owner ? null : "SLA 정책은 전체 관리자만 추가하고 고쳐요."} />
       )}
     </div>
   );
@@ -630,7 +602,7 @@ function SlaTab() {
 
 // ── 공수 ──
 
-function TimeTab() {
+function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
   const dir = useDir();
   const defaultProject = useRef("");
   defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
@@ -645,7 +617,7 @@ function TimeTab() {
   const s = q.data?.summary;
   const confirmWhy = firstWhy([projectId === "", "프로젝트를 고르면 그 프로젝트의 미확정 공수로 카드를 받아요"], [!validMonth, "달을 YYYY-MM 으로 골라 주세요"], [s === undefined, "공수를 읽는 중이에요"], [(s?.claimedCount ?? 0) === 0, "확정할 공수가 없어요 - 이 달에 미확정 기록이 없어요"]);
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <div className="flex flex-wrap items-center gap-2">
         <NativeSelect aria-label="프로젝트" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="w-52 max-w-full" size="sm">
           <NativeSelectOption value="">모든 프로젝트</NativeSelectOption>
@@ -660,7 +632,7 @@ function TimeTab() {
         <FormActions className="ml-auto">
           <ActionButton
             size="sm"
-            className="rounded-full"
+            className="rounded-md"
             disabled={confirmWhy !== null}
             disabledReason={confirmWhy}
             confirmTitle="공수 확정 카드를 받을까요?"
@@ -692,7 +664,7 @@ function TimeTab() {
               {q.data.entries.length === 0 ? (
                 <EmptyState compact title="이 달에 적은 공수가 없어요" />
               ) : (
-                <ul className="divide-y divide-border/60">
+                <ListGroup>
                   {q.data.entries.map((e) => (
                     <li key={e.id} className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl px-3 py-2.5">
                       <span className="tnum w-24 shrink-0 font-mono text-xs text-muted-foreground">{e.date}</span>
@@ -702,26 +674,26 @@ function TimeTab() {
                       {e.note && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={e.note}>{e.note}</span>}
                       <span className="ml-auto flex shrink-0 items-center gap-1.5">
                         {e.corrects && (
-                          <Tone tone="info" className="h-5 px-2 text-[11px]" title={`원래 기록 ${e.corrects}`}>
+                          <Tone tone="info" className="h-5 px-2 text-xs" title={`원래 기록 ${e.corrects}`}>
                             ↺ 정정
                           </Tone>
                         )}
                         {e.status === "confirmed" ? (
-                          <Tone tone="ok" className="h-5 px-2 text-[11px]" title={e.confirmedByName ? `${e.confirmedByName} 님이 확정` : "확정"}>
+                          <Tone tone="ok" className="h-5 px-2 text-xs" title={e.confirmedByName ? `${e.confirmedByName} 님이 확정` : "확정"}>
                             ✓ 확정{e.confirmedByName ? ` · ${e.confirmedByName}` : ""}
                           </Tone>
                         ) : (
-                          <Tone tone="warn" className="h-5 px-2 text-[11px]">
+                          <Tone tone="warn" className="h-5 px-2 text-xs">
                             ◇ 미확정
                           </Tone>
                         )}
                         {e.correctedBy && (
-                          <Tone tone="muted" className="h-5 px-2 text-[11px]">
+                          <Tone tone="muted" className="h-5 px-2 text-xs">
                             정정됨
                           </Tone>
                         )}
                         {e.status === "confirmed" && !e.correctedBy && (
-                          <Button size="xs" variant="outline" className="rounded-full" onClick={() => setFixing(e)}>
+                          <Button size="sm" variant="outline" className="rounded-md" onClick={() => setFixing(e)}>
                             정정
                           </Button>
                         )}
@@ -745,11 +717,11 @@ function TimeTab() {
                       </span>
                     </li>
                   ))}
-                </ul>
+                </ListGroup>
               )}
             </Section>
-            <div className="space-y-6">
-              <Section title="공수 입력" description="미확정으로 들어가요. 확정은 카드로.">
+            <div className="space-y-7">
+              {adding && <Section variant="boxed" id="sism-add-time" title="새 공수 기록">
                 {projectOpts.length === 0 ? (
                   <ProjectNeed />
                 ) : (
@@ -765,13 +737,14 @@ function TimeTab() {
                       await post("/api/time-entries", v);
                       toast("적었어요 - 아직 미확정이에요", "ok");
                       refresh();
+                      onDone();
                     }}
                   />
                 )}
-              </Section>
+              </Section>}
               {s.byPerson.length > 0 && (
                 <Section title="사람별" bodyClassName="px-2 pb-2">
-                  <ul className="divide-y divide-border/60">
+                  <ListGroup>
                     {s.byPerson.map((p) => (
                       <li key={p.personId} className="flex items-center gap-3 px-3 py-2 text-sm">
                         <span className="min-w-0 flex-1 truncate" title={p.name}>{p.name}</span>
@@ -780,7 +753,7 @@ function TimeTab() {
                         {p.claimedMinutes > 0 && <span className="tnum text-xs text-warn">+{fmtMin(p.claimedMinutes)} 추정</span>}
                       </li>
                     ))}
-                  </ul>
+                  </ListGroup>
                 </Section>
               )}
             </div>
@@ -846,12 +819,12 @@ function ReportTab() {
   if (customers.length === 0)
     return (
       <div className="surface">
-        <EmptyState title="보고서를 만들 고객사가 없어요" hint="고객사 탭에서 고객사를 추가하고 프로젝트를 연결해 주세요." action={<Button className="rounded-full" onClick={() => go("#/sism?tab=customers")}><Plus /> 고객사로</Button>} />
+        <EmptyState title="보고서를 만들 고객사가 없어요" hint="고객사 탭에서 고객사를 추가하고 프로젝트를 연결해 주세요." action={<Button className="rounded-md" onClick={() => go("#/sism?tab=customers")}><Plus /> 고객사로</Button>} />
       </div>
     );
   const r = q.data?.report;
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <div className="flex flex-wrap items-center gap-2">
         <NativeSelect aria-label="고객사" value={cid} onChange={(e) => setCustomerId(e.target.value)} className="w-56 max-w-full" size="sm">
           {customers.map((c) => (
@@ -862,10 +835,10 @@ function ReportTab() {
         </NativeSelect>
         <Input type="month" aria-label="달" value={month} onChange={(e) => setMonth(e.target.value)} className="h-8 w-40 font-mono text-[13px]" />
         <span className="ml-auto flex flex-wrap gap-2">
-          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={reportWhy !== null} onAct={download("html")} ok={(f) => `내려받았어요: ${f.filename}`}>
+          <ActionButton size="sm" variant="outline" className="rounded-md" disabled={reportWhy !== null} onAct={download("html")} ok={(f) => `내려받았어요: ${f.filename}`}>
             <Download /> HTML(인쇄용)
           </ActionButton>
-          <ActionButton size="sm" variant="outline" className="rounded-full" disabled={reportWhy !== null} onAct={download("md")} ok={(f) => `내려받았어요: ${f.filename}`}>
+          <ActionButton size="sm" variant="outline" className="rounded-md" disabled={reportWhy !== null} onAct={download("md")} ok={(f) => `내려받았어요: ${f.filename}`}>
             <Download /> Markdown
           </ActionButton>
         </span>
@@ -887,7 +860,7 @@ function ReportTab() {
 function ReportView({ r }: { r: Report }) {
   const t = r.time;
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <Notice tone="info" icon={<CalendarClock className="size-4" />}>
         <b>{r.customer.name}</b> · {r.month} 월간 운영 보고서 미리보기예요. 모든 날짜·시각과 달의 경계는 <b>UTC</b> 기준이에요.
       </Notice>
@@ -908,7 +881,7 @@ function ReportView({ r }: { r: Report }) {
             {SM_KIND.map(([k, label]) => (
               <div key={k} className="rounded-xl bg-muted/50 px-3 py-2">
                 <div className="text-xs text-muted-foreground">{label}</div>
-                <div className="tnum text-lg font-bold">{r.requests.byKind[k] ?? 0}</div>
+                <div className="tnum text-base font-semibold">{r.requests.byKind[k] ?? 0}</div>
               </div>
             ))}
           </div>
@@ -925,11 +898,11 @@ function ReportView({ r }: { r: Report }) {
           <div className="grid grid-cols-2 gap-2">
             <div className="rounded-xl bg-muted/50 px-3 py-2">
               <div className="text-xs text-muted-foreground">평균 응답 ({r.avg.respondedCount}건)</div>
-              <div className="tnum text-lg font-bold">{fmtMin(r.avg.respondMinutes)}</div>
+              <div className="tnum text-base font-semibold">{fmtMin(r.avg.respondMinutes)}</div>
             </div>
             <div className="rounded-xl bg-muted/50 px-3 py-2">
               <div className="text-xs text-muted-foreground">평균 해결 ({r.avg.resolvedCount}건)</div>
-              <div className="tnum text-lg font-bold">{fmtMin(r.avg.resolveMinutes)}</div>
+              <div className="tnum text-base font-semibold">{fmtMin(r.avg.resolveMinutes)}</div>
             </div>
           </div>
         </Section>
@@ -937,7 +910,7 @@ function ReportView({ r }: { r: Report }) {
           {t.byPerson.length === 0 ? (
             <p className="text-sm text-muted-foreground">이 달 공수가 없어요.</p>
           ) : (
-            <ul className="divide-y divide-border/60 text-sm">
+            <ListGroup className="text-sm">
               {t.byPerson.map((p) => (
                 <li key={p.personId} className="flex items-center gap-3 py-1.5">
                   <span className="min-w-0 flex-1 truncate" title={p.name}>{p.name}</span>
@@ -946,7 +919,7 @@ function ReportView({ r }: { r: Report }) {
                   {p.claimedMinutes > 0 && <span className="tnum text-xs text-warn">+{fmtMin(p.claimedMinutes)} 추정</span>}
                 </li>
               ))}
-            </ul>
+            </ListGroup>
           )}
           {t.pendingCorrections > 0 && <p className="mt-2 text-xs text-warn">아직 확정되지 않은 정정 기록 {t.pendingCorrections}건</p>}
         </Section>
@@ -1002,11 +975,11 @@ function ReportView({ r }: { r: Report }) {
         {r.requests.items.length === 0 ? (
           <EmptyState compact title="이 달에 받은 요청이 없어요" />
         ) : (
-          <ul className="divide-y divide-border/60">
+          <ListGroup>
             {r.requests.items.map((x) => (
               <RequestRow key={x.workItemId} r={x} />
             ))}
-          </ul>
+          </ListGroup>
         )}
         {r.requests.itemsTruncated && <p className="px-3 pt-2 text-xs text-muted-foreground">앞의 {r.requests.items.length}건만 보여요{r.requests.countsTruncated ? "" : "(합계는 전부)"}.</p>}
       </Section>
