@@ -82,6 +82,36 @@ function groupUsage(group: string): string | null {
   return `${[...mine, "", ...exits].join("\n")}\n`;
 }
 
+/** 모르는 명령은 한 곳에서 짧게 안내해요. 후보는 실제 도움말에서만 가져와요. */
+function commandNames(): string[] {
+  return [...usage().replace(/ <[^>]+>\|/g, "|").replace(/ \[[^\]]+\]\|/g, "|")
+    .matchAll(/^  orbit ([a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*(?:\|[a-z][a-z0-9-]*)*)*)/gm)]
+    .flatMap((m) => m[1]!.split(" ").reduce<string[]>((prefixes, word) => prefixes.flatMap((prefix) => word.split("|").map((w) => `${prefix} ${w}`.trim())), [""]));
+}
+
+function unknownCommandText(message: string, argv: readonly string[]): string {
+  const group = argv[0] ?? "";
+  const grouped = groupUsage(group) !== null;
+  const commands = commandNames();
+  const needle = oneLine(grouped ? argv.slice(1).join(" ") : group, 80);
+  const candidates = [...new Set(commands.map((c) => grouped ? c.startsWith(`${group} `) ? c.slice(group.length + 1) : "" : c.split(" ")[0]!))].filter(Boolean);
+  const suggestions = candidates.map((c) => ({ command: c, distance: editDistance(needle, c) }))
+    .filter((c) => needle !== "" && c.distance <= Math.min(3, Math.ceil(needle.length / 3)))
+    .sort((a, b) => a.distance - b.distance || a.command.localeCompare(b.command)).slice(0, 3);
+  return [oneLine(message), ...(suggestions.length === 0 ? [] : [`비슷한 명령: ${suggestions.map((c) => `orbit ${grouped ? `${group} ` : ""}${c.command}`).join(" · ")}`]),
+    grouped ? `묶음 명령: orbit help ${group}` : "전체 명령: orbit help all"].join("\n") + "\n";
+}
+
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 0; i < a.length; i++) {
+    const next = [i + 1];
+    for (let j = 0; j < b.length; j++) next.push(Math.min(next[j]! + 1, row[j + 1]! + 1, row[j]! + (a[i] === b[j] ? 0 : 1)));
+    row = next;
+  }
+  return row[b.length]!;
+}
+
 export async function main(argv: readonly string[], io: Io): Promise<number> {
   const [group, sub, ...rest] = argv;
   if (group === undefined || group === "help" || group === "--help" || group === "-h") {
@@ -313,7 +343,9 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
     throw new UsageError(`모르는 명령: ${argv.join(" ")}`);
   } catch (e) {
     if (e instanceof UsageError) {
-      io.err(`${e.message}\n\n${usage()}`);
+      const subs = commandNames().filter((c) => c.startsWith(`${group} `)).map((c) => c.split(" ")[1]!);
+      const unknown = e.message.startsWith("모르는 명령:") || (sub !== undefined && !sub.startsWith("-") && subs.length > 0 && !subs.includes(sub));
+      io.err(unknown ? unknownCommandText(`모르는 명령: ${argv.join(" ")}`, argv) : `${e.message}\n\n${usage()}`);
       return EXIT.usage;
     }
     if (e instanceof GitError || e instanceof ConfigError || e instanceof PolicyError || e instanceof Error) {
