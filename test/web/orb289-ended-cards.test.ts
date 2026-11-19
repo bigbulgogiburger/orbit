@@ -45,7 +45,7 @@ test("ORB-289 G-27·G-34 - expired/superseded reasons read as Korean sentences w
   const deploy = { kind: "deploy", status: "expired", projectId: "p/1", payload: {} };
   const deadline = endedCardView({ ...deploy, expiredReason: "deadline" });
   assert.equal(deadline?.text, "기한(20분)이 지나 만료됐어요 - 배포 카드를 새로 받아 주세요.");
-  assert.deepEqual(deadline?.next, { text: "배포 카드 새로 받기", href: "#/projects/p%2F1" });
+  assert.deepEqual(deadline?.next, { text: "배포 카드 새로 받기", href: "#/projects/p%2F1?deploy=1" });
   assert.equal(deadline?.code, "deadline");
   const off = endedCardView({ ...deploy, expiredReason: "TARGET_UNAVAILABLE" });
   assert.match(off?.text ?? "", /배포 대상이 꺼져 있거나/);

@@ -37,8 +37,8 @@ test("ORB-221 배포 대상 추가 창에만 Jenkins 준비 안내 - 필요한 �
 });
 
 test("ORB-221 artifact 칸 옆에 무엇을 확인하는지·비우면 무엇을 모르게 되는지·예시 JSON", () => {
-  assert.match(src, /aria-describedby=\{id\+"artifact-hint"\}/);
-  assert.match(src, /<p id=\{id\+"artifact-hint"\} className="text-xs text-muted-foreground">\{ARTIFACT_HINT\}<\/p>/);
+  assert.match(src, /<Field label="앱 검증 artifact 경로" htmlFor=\{id\+"artifact"\} help=\{ARTIFACT_HINT\}/);
+  assert.match(src, /fieldAria\(id\+"artifact",\{help:true\}\)/);
   assert.match(ARTIFACT_HINT, /비우면/);
   assert.match(ARTIFACT_HINT, /앱 검증 미설정/);
   assert.ok(ARTIFACT_HINT.includes("{\"commit\":\"<40자>\"}"));

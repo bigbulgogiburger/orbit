@@ -6,6 +6,7 @@ import { localizeTimes } from "@/lib/format";
 
 import { ApplyRow } from "@/components/card-answers";
 import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectParts, approvalOptions, bodyHashParts, cardBodyView, effectText } from "@/lib/card-text";
+import { DEPLOY_REQUEST_CONFIRM } from "@/lib/confirm";
 import { cardBadge } from "@/lib/skills";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
@@ -151,10 +152,8 @@ export function ApprovalPage({ id }: { id: string }) {
   // 적용을 못 하는 이유는 title 만이 아니라 단추 아래 한 줄로(ORB-244) — 누구에게 부탁할지까지.
   const applyWho = applierText(a.kind, a.projectId);
   const applyWhy = viewer ? `${VIEW_ONLY_REASON} - 적용은 ${applyWho}에게 부탁해 주세요` : roleBlock !== null ? roleBlock : a.canApply !== true ? `이 카드를 적용할 권한이 없어요 - ${applyWho}에게 부탁해 주세요` : null;
-  const applyText = a.kind === "deploy" && a.answer === "approve" ? {
-    title: "이 배포를 요청할까요?",
-    text: "카드에 고정한 커밋·job·파라미터로 보내요.\nJenkins 에 한 번만 요청해요.\n응답이 사라지면 다시 보내지 않고 모름으로 남겨요.",
-  } : approvalApplyText(a);
+  const applyText = a.kind === "deploy" && a.answer === "approve"
+    ? { title: DEPLOY_REQUEST_CONFIRM.title, text: DEPLOY_REQUEST_CONFIRM.body } : approvalApplyText(a);
   const refresh = () => {
     q.reload();
     bumpChange();
@@ -197,7 +196,7 @@ export function ApprovalPage({ id }: { id: string }) {
       />
       {a.kind === "deploy" && a.status === "applied" && a.answer === "approve" ? <DeployApproval a={a} /> :
         <StatusStrip tone={STATE[a.status]?.tone ?? "warn"} label={STATE[a.status]?.text ?? "확인 못 함"} action={applyAction} code={endedView?.code}>
-          {a.status === "open" ? "답을 기다려요." : a.status === "answered" ? `'${chosenLabel(a)}'${josa(chosenLabel(a), '을', '를')} 접수했어요. 적용해야 효력이 생겨요.` : a.status === "applied" ? appliedLineText(a, ran === null) : "이 카드는 끝났어요. " + (endedView?.text ?? "")}
+          {a.status === "open" ? "답을 기다려요." : a.status === "answered" ? `'${chosenLabel(a)}'${josa(chosenLabel(a), '을', '를')} 접수했어요. 적용해야 효력이 생겨요.` : a.status === "applied" ? (appliedLineText(a, ran === null) || "접수한 답을 적용했어요.") : "이 카드는 끝났어요. " + (endedView?.text ?? "")}
         </StatusStrip>}
       {applyWhy && applyTarget !== null && <Why why={applyWhy} />}
       {endedView?.next && <a href={endedView.next.href} className="inline-block text-sm text-primary underline">{endedView.next.text}</a>}

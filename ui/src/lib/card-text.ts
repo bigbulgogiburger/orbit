@@ -2,6 +2,7 @@
 // 결정 카드의 선택지 효과·추천 이유는 서버 카드 화면(해시)에 든 글이라 서버 글을 바꾸지 않고 화면에서만 바꿔 보인다.
 // 모르는 글은 그대로 둔다(지어내지 않는다).
 import { deployErrorText } from "./deploy-text.ts";
+import { deployFormHref } from "./deploy-guide.ts";
 import { hideCodes, isCode } from "./run-text.ts";
 export { approveLast as approvalOptions } from "./approvals.ts";
 
@@ -183,7 +184,7 @@ export function endedCardView(a: EndedCard, newer: { id: string } | null = null)
   const again: EndedView["next"] = newer
     ? { text: "새 판 보기", href: `#/approvals/${encodeURIComponent(newer.id)}` }
     : a.kind === "deploy" && project
-      ? { text: "배포 카드 새로 받기", href: project }
+      ? { text: "배포 카드 새로 받기", href: deployFormHref(a.projectId!, typeof a.payload?.targetId === "string" ? a.payload.targetId : undefined) }
       : a.kind === "delegate-start" && work
         ? { text: "이슈 보기", href: work }
         : a.kind === "time-confirm"

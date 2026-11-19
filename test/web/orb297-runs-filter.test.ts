@@ -98,5 +98,5 @@ test("ORB-297 S09 배포 대상 규칙 칸을 고치면 그 칸의 JSON 오류�
   const src = read("ui/src/components/deploy.tsx");
   assert.match(src, /onChange=\{e=>\{setRules\(e\.target\.value\);if\(error===RULES_JSON_ERROR\)setError\(""\);\}\}/);
   assert.match(src, /setError\(e instanceof SyntaxError\?RULES_JSON_ERROR:/);
-  assert.match(src, /aria-invalid=\{error===RULES_JSON_ERROR\|\|undefined\}/);
+  assert.match(src, /fieldAria\(id\+"rules",\{help:true,error:error===RULES_JSON_ERROR\?error:fields\[id\+"rules"\]\}\)/);
 });
