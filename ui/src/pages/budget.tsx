@@ -4,7 +4,6 @@ import { useMemo, useState } from "react";
 import { Gauge, Infinity as InfinityIcon, Plus, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { ActionButton, AgentChip, EmptyState, ErrorState, Field, fieldAria, FormActions, IdChip, ListGroup, ListRow, CodeHint, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why } from "@/components/common";
-import { Mascot } from "@/components/mascot";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -366,7 +365,6 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
 function UnsetBanner({ o, canEdit, reload }: { o: Overview; canEdit: boolean; reload: () => void }) {
   return (
     <section className="surface flex flex-col items-start gap-4 border-2 border-warn/50 p-6 sm:flex-row sm:items-center" aria-labelledby="unset-h">
-      <Mascot seed="budget-unset" mood="waiting" size={64} />
       <div className="min-w-0 flex-1">
         <h2 id="unset-h" className="flex items-center gap-2 text-base font-semibold">
           <span aria-hidden="true">▲</span> 예산 미설정(위임 막힘)
@@ -386,6 +384,7 @@ function UnsetBanner({ o, canEdit, reload }: { o: Overview; canEdit: boolean; re
       </div>
       {canEdit && (
         <ActionButton
+          variant="outline"
           className="rounded-md"
           confirmTitle="전체를 무제한으로 둘까요?"
           confirm="모든 프로젝트의 위임이 예산으로는 막히지 않아요(실행 횟수·한 달·무제한). 다른 한도 정책을 만들면 그 정책은 그대로 지켜요."

@@ -138,6 +138,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         </div>
         {canRelease ? (
         <ActionButton
+          variant="outline"
           onAct={(f: { at: string | null; broken: boolean; brokenId?: string | null }) => post("/api/heartbeat/estop", { on: false, seenAt: f.at, ...(f.broken ? { seenBroken: true, seenBrokenId: f.brokenId } : {}) })}
           freeze={() => ({ at: estop.at, broken: estop.broken, brokenId: estop.brokenId })}
           changed={(f) => f.at !== estop.at || f.broken !== estop.broken || f.brokenId !== estop.brokenId}
@@ -407,6 +408,7 @@ export function HeartbeatPage() {
 
             <Button
               size="sm"
+              variant={o.estop.on ? "outline" : "default"}
               className="rounded-md"
               disabled={addRoutineWhy !== null}
               aria-describedby={addRoutineWhy ? "routine-why-head" : undefined}

@@ -53,9 +53,9 @@ test("ORB-295 K-50 칸 안 주 단추는 오른쪽 아래 한 규칙(FormActions
   const note = memo.slice(memo.indexOf("function NotePanel"));
   assert.match(note, /<FormActions>\s*<ActionButton[\s\S]*?<NotebookPen \/> 남기기\s*<\/ActionButton>\s*<\/FormActions>/);
   const sd = ui("pages/skill-draft.tsx");
-  assert.match(sd, /<FormActions><ActionButton size="sm" className="rounded-md" disabled=\{startWhy !== null\}/, "새 스킬 만들기");
-  assert.match(sd, /<FormActions>\s*<ActionButton size="sm" variant="secondary" className="rounded-md" disabled=\{!d\.busy\}[\s\S]*?멈추기<\/ActionButton>\s*<ActionButton size="sm" className="rounded-md" disabled=\{sendWhy !== null\}[\s\S]*?보내기<\/ActionButton>\s*<\/FormActions>/, "보내기가 맨 오른쪽 주 단추");
-  assert.match(sd, /<FormActions><ActionButton className="rounded-md" disabled=\{editWhy !== null\}[\s\S]*?제안하기<\/ActionButton><\/FormActions>/);
+  assert.match(sd, /<FormActions><ActionButton size="sm" variant=\{targetSkillId \? "outline" : "default"\} className="rounded-md" disabled=\{startWhy !== null\}/, "새 스킬 만들기");
+  assert.match(sd, /<FormActions>\s*<ActionButton size="sm" variant="outline" className="rounded-md" disabled=\{!d\.busy\}[\s\S]*?멈추기<\/ActionButton>\s*<ActionButton size="sm" variant=\{stage === 0 \? "default" : "outline"\} className="rounded-md" disabled=\{sendWhy !== null\}[\s\S]*?보내기<\/ActionButton>\s*<\/FormActions>/, "보내기가 맨 오른쪽 주 단추");
+  assert.match(sd, /<FormActions><ActionButton variant=\{stage === 3 \? "default" : "outline"\} className="rounded-md" disabled=\{editWhy !== null\}[\s\S]*?제안하기<\/ActionButton><\/FormActions>/);
   assert.doesNotMatch(sd, /className="ml-2" disabled=\{!d\.busy\}/);
   // ORB-316 K-50: 오브 칸도 FormActions — 주 단추 「두뇌에게 맡기기」가 맨 오른쪽, 이유 줄은 단추 줄 아래 오른쪽
   assert.match(ui("pages/org.tsx"), /<FormActions><Button variant="outline" disabled=\{busy\} onClick=\{\(\) => void act\("reset"\)\}>기본으로<\/Button><Button variant="secondary"[^\n]*?>적용<\/Button><Button disabled=\{busy \|\| !prompt\.trim\(\)[^\n]*?"모델에게 위임"\}<\/Button>\n\s*<Why id="orb-why" why=\{idleWhy\} \/><\/FormActions>/, "오브 칸 「모델에게 위임」");
