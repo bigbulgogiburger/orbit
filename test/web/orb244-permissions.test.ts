@@ -95,7 +95,7 @@ test("ORB-244 같은 판단: 위 막대·⌘K·홈 피드·프로젝트·조직�
   for (const f of ["components/topbar.tsx", "components/command-palette.tsx", "components/create-dialogs.tsx", "pages/home.tsx", "pages/projects.tsx", "pages/org.tsx"]) assert.match(ui(f), /usePermit\(\)/, f);
   const topbar = ui("components/topbar.tsx");
   assert.match(topbar, /NEW_ITEMS\.filter\(\(it\) => permit\.canCreate\(it\.what\)\)/);
-  assert.match(topbar, /if \(items\.length === 0\) return null;/);
+  assert.match(topbar, /if \(items\.length === 0 && deployable\.length === 0\) return null;/);
   for (const w of ["work", "repo", "project", "agent", "goal", "brain", "person"]) assert.match(ui("components/command-palette.tsx"), new RegExp(`\\{can\\("${w}"\\) && \\(`), w);
   const home = ui("pages/home.tsx");
   assert.match(home, /permit\.canCreate\("repo"\) \?/);

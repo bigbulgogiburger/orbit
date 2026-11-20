@@ -100,7 +100,7 @@ function pageOf(r: RouteMatch): ReactNode {
     case "agent":
       return <AgentPage id={p.id!} />;
     case "runs":
-      return <RunsPage focus={runFocusOf(r.query)} />;
+      return <RunsPage key={r.query.get("project") ?? ""} focus={runFocusOf(r.query)} project={r.query.get("project") ?? ""} />;
     case "heartbeat":
       return <HeartbeatPage />;
     case "brains":

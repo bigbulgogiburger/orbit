@@ -329,21 +329,24 @@ function StatFilter({ f, filter, setFilter, label, value, hint }: { f: Filter; f
   );
 }
 
-/** 모니터링이 만든 이슈(ORB-363 덧붙임) — useDir 가 이미 읽은 열린 모니터링 이슈만. 읽는 중·없으면 그리지 않는다. */
+/** 모니터링이 만든 열린 이슈. 세부 목록을 읽기 전에는 디렉터리에서 아는 수를 쓴다. */
 function MonitoringGroup() {
   const dir = useDir();
   if (dir.monitoringWork === undefined) {
-    if (!dir.monitoringError) return null;
+    const count = dir.workCounts?.monitoring;
+    if (count === undefined && !dir.monitoringError) return null;
     return (
       <ListGroup
         title="모니터링이 만든 이슈"
+        count={count}
+        action={<a href="#/work?monitoring=1" className="text-xs text-primary underline-offset-2 hover:underline">모두 보기</a>}
         empty={
-          <>
+          dir.monitoringError ? <>
             확인하지 못했어요.{" "}
             <button type="button" onClick={dir.reloadMonitoring} className="text-primary underline-offset-2 hover:underline">
               다시 읽기
             </button>
-          </>
+          </> : <ListSkeleton rows={3} />
         }
       />
     );
@@ -402,7 +405,8 @@ export function HomePage() {
   // 다른 탭에서 로그인이 바뀌었으면 옛 이름으로 인사하지 않는다(ORB-245).
   const changed = useStore(sessionChangeStore) !== null;
   // 기다리는 일: 읽는 중(자리 표시) · 못 읽음("-"·ErrorState) · 읽음을 가른다 — 모름을 0 으로 그리지 않는다.
-  const attFailed = att === undefined && dir.attentionError != null;
+  // 한 번 읽은 목록을 다시 읽지 못하면(attentionStale) 그 목록을 지금 상태로 말하지 않는다 - 프로젝트·에이전트 화면과 같이 못 읽음으로 다룬다(RV3-B5)
+  const attFailed = (att === undefined && dir.attentionError != null) || (att !== undefined && dir.attentionStale === true);
   const attLoading = att === undefined && !attFailed;
   const num = (n: number): number | null | undefined => (attLoading ? undefined : attFailed ? null : n);
   const waiting = decideRows.length + blockedRows.length;
@@ -429,13 +433,13 @@ export function HomePage() {
         description={
           <>
             {changed ? <>{greeting()} - 로그인 {IDENTITY_CHECK}</> : <>{greeting()}.</>}{" "}
-            {att !== undefined && dir.ready && waiting === 0 ? (where ?? quietLead(dir.agents.length)) : homeLead({ loading: queueLoading, failed: attFailed, total: waiting, agents: dir.agents.length })}
+            {att !== undefined && !attFailed && dir.ready && waiting === 0 ? (where ?? quietLead(dir.agents.length)) : homeLead({ loading: queueLoading, failed: attFailed, total: waiting, agents: dir.agents.length })}
           </>
         }
       />
 
       <div className="-mt-3 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="기다리는 일 요약">
-        <StatFilter f="decide" filter={filter} setFilter={setFilter} label="결정" value={num(c.decide + c.apply)} hint={c.apply > 0 ? `적용 대기 ${c.apply}` : undefined} />
+        <StatFilter f="decide" filter={filter} setFilter={setFilter} label="결정" value={num(c.decide + c.apply)} hint={!attFailed && c.apply > 0 ? `적용 대기 ${c.apply}` : undefined} />
         {/* 막힘·빈틈·경보는 한 거르기(alert)라 숫자도 하나 — 따로 두면 하나를 눌러도 둘 다 눌린 모양이 됐다(ORB-301). */}
         <StatFilter f="alert" filter={filter} setFilter={setFilter} label="막힘·확인 필요" value={num(c.gap + c.blocked + c.alert)} />
         <StatFilter f="run" filter={filter} setFilter={setFilter} label="실행 중" value={num(att?.summary.running ?? 0)} />
@@ -462,7 +466,7 @@ export function HomePage() {
               {queueLoading ? (
                 <ListSkeleton rows={5} />
               ) : attFailed ? (
-                <ErrorState error={dir.attentionError!} onRetry={dir.reloadAttention} />
+                <ErrorState error={dir.attentionError ?? new Error("기다리는 일을 새로 읽지 못했어요")} onRetry={dir.reloadAttention} />
               ) : waiting === 0 && filter === "all" ? (
                 quiet === "none" ? null : quiet === "no-project" ? (
                   <div className="surface">

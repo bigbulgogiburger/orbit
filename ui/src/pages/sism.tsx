@@ -322,7 +322,8 @@ function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "cust
       <ListRow
         href={`#/work/${enc(r.workItemId)}`}
         title={r.title}
-        meta={full ? r.customerName ?? "고객사 없음" : WORK_KIND[r.kind] ?? r.kind}
+        // 요청 종류(장애·변경·문의)는 전체 목록에서도 보인다(main 과 같음 - RV3-M6)
+        meta={full ? `${WORK_KIND[r.kind] ?? r.kind} · ${r.customerName ?? "고객사 없음"}` : WORK_KIND[r.kind] ?? r.kind}
         badges={<><PriorityChip p={r.priority} />{noSla ? <Tone tone="warn" title={noSla.replace(/ -$/, "")}>▲ SLA 없음</Tone> : <Tone tone={sla.tone}>{sla.sym} {urgent.label} {sla.text}{urgent.deadline && !["none", "closed", "met", "missed"].includes(urgent.state) && <When iso={urgent.deadline} />}</Tone>}{r.contractNote ? <Tone tone="warn" title={`계약 기간 밖: ${r.contractNote}`}>▲ 계약 기간 밖</Tone> : <StateBadge k={r.status} table={WORK} />}</>}
         action={
           <span className="flex items-center gap-1">

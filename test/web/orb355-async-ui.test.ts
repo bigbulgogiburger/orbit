@@ -223,8 +223,10 @@ test("RF2 up-to-date 미리 보기는 실제 SHA를 전달하고 같은 merge일
   for(const [state,sha] of [["up-to-date",mergeSha],["up-to-date",otherSha],["up-to-date",null],["ready",mergeSha],["refused",mergeSha]] as const) {
     const seen:unknown[]=[];
     const s=screen("components/merge-gate.tsx","PushBox",{base:"/api/repos/r",projectId:"p",mergeSha,onPushed:(sha:unknown)=>seen.push(sha)},{get:async()=>pushPreview(state,sha)});
-    await s.all("ActionButton")[0]!.props.onAct();
-    assert.deepEqual(seen,state==="up-to-date"&&sha!==null?[sha]:[]);
+    const reading=s.all("ActionButton")[0]!.props.onAct();
+    assert.deepEqual(seen,[null]);
+    await reading;
+    assert.deepEqual(seen,state==="up-to-date"&&sha!==null?[null,sha]:[null]);
     const next=s.all("Button").filter(n=>n.children.includes("배포 칸으로"));
     assert.equal(next.length,state==="up-to-date"&&sha===mergeSha?1:0);
     if(state==="up-to-date"&&sha===otherSha) assert.match(JSON.stringify(s.render()),/다른 커밋/);
@@ -236,10 +238,11 @@ test("RF2 push 실행 결과도 응답 SHA를 전달하고 같은 merge일 때�
     const seen:unknown[]=[];
     const s=screen("components/merge-gate.tsx","PushBox",{base:"/api/repos/r",projectId:"p",mergeSha,onPushed:(sha:unknown)=>seen.push(sha)},{get:async()=>pushPreview("ready",mergeSha),post:async()=>pushPreview(state,sha)});
     await s.all("ActionButton")[0]!.props.onAct();
+    assert.deepEqual(seen,[null]);
     const action=s.all("ActionButton")[1]!;
     const result=await action.props.onAct(action.props.freeze());
     action.props.after(result);
-    assert.deepEqual(seen,[sha]);
+    assert.deepEqual(seen,[null,sha]);
     assert.equal(s.all("Button").filter(n=>n.children.includes("배포 칸으로")).length,sha===mergeSha?1:0);
     if(sha===otherSha) assert.match(JSON.stringify(s.render()),/다른 커밋/);
   }

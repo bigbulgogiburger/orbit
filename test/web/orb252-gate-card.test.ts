@@ -216,7 +216,17 @@ test("ORB-252 화면: 거절이 걸린 동안(같은 판정 해시) 칸은 보�
   assert.ok(again, "다시 읽기 단추가 없다");
   again.props.onClick();
   assert.equal(held.reloads.length, 1);
-  assert.deepEqual(held.sets[REFUSAL_SLOT], [null]);
+  // 다시 읽기는 거절을 바로 지우지 않는다 - 보던 응답을 적어 두고 새 응답이 올 때 푼다(RV6: 다시 읽는 동안 통과로 보이지 않게)
+  // (화면 모듈은 다른 실행 맥락에서 돌아 객체 원형이 달라 칸마다 견준다)
+  const set = held.sets[REFUSAL_SLOT] as { hash: string; text: string; until?: unknown }[];
+  assert.equal(set.length, 1);
+  assert.equal(set[0]!.hash, refusal.hash);
+  assert.equal(set[0]!.text, refusal.text);
+  assert.equal(set[0]!.until, PASS, "보던 응답을 적지 않았다");
+  const waiting = renderPanel(PASS, [undefined, undefined, undefined, { ...refusal, until: PASS }], async () => ({}));
+  assert.equal(mergeButton(waiting.tree).props.disabled, true, "새 응답 전에 merge 가 다시 켜졌다");
+  const reread = renderPanel({ ...PASS }, [undefined, undefined, undefined, { ...refusal, until: PASS }], async () => ({}));
+  assert.equal(mergeButton(reread.tree).props.disabled, false, "새 응답이 와도 풀리지 않는다");
 
   const fresh = renderPanel({ ...PASS, gateHash: `sha256:${"c".repeat(64)}` }, [undefined, undefined, undefined, refusal], async () => ({}));
   assert.match(textOf(fresh.tree), /합쳐도 돼요/);

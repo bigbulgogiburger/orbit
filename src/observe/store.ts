@@ -275,6 +275,8 @@ export function openIssuesBySource(app: App, projectId: string): Map<string, Sou
     for (const r of rows) {
       const inc = JSON.parse(r.data) as Partial<Incident>;
       if (!Array.isArray(inc.sourceIds) || typeof inc.lastAt !== "string" || inc.workItemId !== r.work_item_id) return null;
+      // 소스 목록은 100개에서 잘린다(group.ts) - 닿은 이슈가 있으면 어느 소스가 빠졌는지 모르니 이 프로젝트의 수는 모름(RV1-4)
+      if (inc.sourceIds.length >= 100) return null;
       const title = text(r.title, "이슈 제목", { max: 500 });
       for (const sourceId of new Set(inc.sourceIds)) {
         if (typeof sourceId !== "string") return null;

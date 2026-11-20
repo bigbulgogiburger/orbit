@@ -177,5 +177,5 @@ test("실행 환경·모델·메모리: 한 줄로 줄이면서 사실을 빠뜨
   // 실행 기록: 머리 띠는 한 번, 섞여 있을 때만 어느 줄인지 표지
   const runs = ui("pages/runs.tsx");
   assert.match(runs, /const mixed = runs\.some\(weak\) && !runs\.every\(weak\);/);
-  assert.match(runs, /\{mixed && weak\(r\) && <Tone tone="warn">/);
+  assert.match(runs, /const marked = mixed \|\| new Set\(runs\.filter\(weak\)\.map\(rolesOf\)\)\.size > 1;[\s\S]*\{marked && weak\(r\) && <Tone tone="warn">/);
 });

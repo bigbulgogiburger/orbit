@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, CodeHint, EmptyState, ErrorState, Field, FormActions, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When, Why } from "@/components/common";
+import { ActionButton, CodeHint, EmptyState, ErrorState, Field, FormActions, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When, Why, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -333,7 +333,7 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
                   </NativeSelectOption>
                 ))}
               </NativeSelect>
-              <Button size="sm" variant={noteOpen ? "outline" : "default"} disabled={readOnly} aria-expanded={noteOpen} onClick={() => setNoteOpen((v) => !v)}>
+              <Button size="sm" variant={noteOpen ? "outline" : "default"} disabled={readOnly} aria-expanded={noteOpen} onClick={() => { const open = !noteOpen; setNoteOpen((v) => !v); if (open) requestAnimationFrame(() => jumpToForm("memo-new")); }}>
                 <NotebookPen /> {noteOpen ? "메모 닫기" : "메모 남기기"}
               </Button>
             </>

@@ -210,7 +210,8 @@ test("O3b-9 메모 칸: 쓰던 글은 부모가 들고 있어 닫았다 열어�
   const pageSrc = src.slice(src.indexOf("export function MemoryPage"));
   assert.match(pageSrc, /const \[note, setNote\] = useState<NoteDraft>\(EMPTY_NOTE\)/);
   assert.match(pageSrc, /\{noteOpen && <NotePanel [^\n]*draft=\{note\} onDraft=\{setNote\}/);
-  assert.match(pageSrc, /aria-expanded=\{noteOpen\} onClick=\{\(\) => setNoteOpen\(\(v\) => !v\)\}>\s*<NotebookPen \/> \{noteOpen \? "메모 닫기" : "메모 남기기"\}/);
+  // 머리 단추는 메모 칸을 여닫고, 열 때는 칸으로 초점을 옮긴다(fix12 리뷰 OT2 - jumpToForm 되살림)
+  assert.match(pageSrc, /aria-expanded=\{noteOpen\} onClick=\{\(\) => \{ const open = !noteOpen; setNoteOpen\(\(v\) => !v\); if \(open\) requestAnimationFrame\(\(\) => jumpToForm\("memo-new"\)\); \}\}>\s*<NotebookPen \/> \{noteOpen \? "메모 닫기" : "메모 남기기"\}/);
 });
 
 test("O3b-8 메모 도움말은 서버가 실제로 가리는 범위(토큰 모양·환경 변수 비밀 값)만 말하고, 다른 비밀은 적지 말라고 한다", () => {

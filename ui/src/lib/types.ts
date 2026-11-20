@@ -81,6 +81,7 @@ export type WorkItem = {
   status: string;
   assigneeAgentId: string | null;
   checkoutRunId: string | null;
+  blockedBy?: { kind: "run"; runId: string } | { kind: "manual" } | null;
   source: string;
   externalRef: string | null;
   slaResolveBy: string | null;

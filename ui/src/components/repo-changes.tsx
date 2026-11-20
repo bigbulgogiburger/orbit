@@ -6,7 +6,8 @@ import { get, enc } from "@/lib/api";
 import { visibleDiffText } from "@/lib/plain";
 
 export type FilePatch = { text: string; binary: boolean; truncated: boolean };
-export type ChangedFile = { path: string; added: number; deleted: number; binary: boolean; kind: "added" | "deleted" | "modified"; patch?: FilePatch };
+/** hidden: 이름에 비밀 값이 들어 있어 서버가 이름을 가렸다 - 내용을 읽으러 가지 않는다. */
+export type ChangedFile = { path: string; added: number; deleted: number; binary: boolean; kind: "added" | "deleted" | "modified"; hidden?: boolean; patch?: FilePatch };
 export type Changes = { files: ChangedFile[]; totals: { files: number; added: number; deleted: number }; truncated: boolean };
 
 /**
@@ -122,17 +123,19 @@ export function RepoChanges({ base, head, from, onSummary }: { base: string; hea
     {url === null ? <p className="text-sm text-muted-foreground">변경 범위를 확인하지 못했어요.</p> : failed ? <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">바뀐 파일을 읽지 못했어요 <Button variant="outline" size="sm" onClick={() => { cache.current.delete(url); setResult({ url }); setRetry(n => n + 1); }}>다시 읽기</Button></div> : !data ? <ListSkeleton rows={3} /> : <>
       <p className="tnum mb-3 text-sm">파일 {data.totals.files}개 · +{data.totals.added} −{data.totals.deleted}</p>
       <ListGroup empty="이 범위에는 바뀐 파일이 없어요">
-        {data.files.slice(0, more ? undefined : 20).map(file => {
-          const open = expanded.get(file.path) ?? (small && file.patch !== undefined);
+        {data.files.slice(0, more ? undefined : 20).map((file, index) => {
+          // 가린 경로는 같은 이름으로 보일 수 있어 목록의 순번으로 구분한다.
+          const rowKey = file.hidden ? `hidden:${index}:${file.path}` : `file:${file.path}`;
+          const open = expanded.get(rowKey) ?? (small && file.patch !== undefined);
           const patch = file.patch ?? patches.get(file.path);
-          return <div key={file.path} className="min-w-0">
-            <button type="button" aria-expanded={open} onClick={() => { setExpanded(p => new Map(p).set(file.path, !open)); if (!open && !patch) loadPatch(file); }} className="flex min-h-10 w-full min-w-0 flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted">
+          return <div key={rowKey} className="min-w-0">
+            <button type="button" aria-expanded={open} onClick={() => { setExpanded(p => new Map(p).set(rowKey, !open)); if (!open && !patch && !file.hidden) loadPatch(file); }} className="flex min-h-10 w-full min-w-0 flex-wrap items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted">
               {open ? <ChevronDown className="size-4 shrink-0" aria-hidden="true" /> : <ChevronRight className="size-4 shrink-0" aria-hidden="true" />}
               <span className="flex min-w-0 flex-1 font-mono text-xs" title={visibleDiffText(file.path, false)}><span className="truncate" title={visibleDiffText(file.path, false)}>{visibleDiffText(file.path, false).slice(0, -16)}</span><span className="shrink-0">{visibleDiffText(file.path, false).slice(-16)}</span></span>
               <span className="tnum shrink-0 text-xs">+{file.added} −{file.deleted}</span>
               <span className="text-xs text-muted-foreground">{file.binary ? "이진" : file.kind === "added" ? "새로" : file.kind === "deleted" ? "지움" : "고침"}</span>
             </button>
-            {open && (typeof patch === "object" ? <Patch patch={patch} path={file.path} /> : patch === "failed" ? <div role="alert" className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">내용을 읽지 못했어요 <Button size="sm" variant="outline" onClick={() => loadPatch(file)}>다시 읽기</Button></div> : <ListSkeleton rows={2} />)}
+            {open && (file.hidden ? <p className="px-3 py-2 text-[13px] text-muted-foreground">이름에 비밀 값이 들어 있어 이름과 내용을 가렸어요 - 터미널에서 git diff 로 봐요.</p> : typeof patch === "object" ? <Patch patch={patch} path={file.path} /> : patch === "failed" ? <div role="alert" className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">내용을 읽지 못했어요 <Button size="sm" variant="outline" onClick={() => loadPatch(file)}>다시 읽기</Button></div> : <ListSkeleton rows={2} />)}
           </div>;
         })}
       </ListGroup>

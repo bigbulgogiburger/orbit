@@ -1,0 +1,183 @@
+import assert from "node:assert/strict";
+import childProcess, { ChildProcess, type SpawnOptions } from "node:child_process";
+import { syncBuiltinESMExports } from "node:module";
+import { basename } from "node:path";
+import { PassThrough } from "node:stream";
+import test, { after, type TestContext } from "node:test";
+import { createAgent } from "../../src/org/agents.ts";
+import { addPerson, addRepo, attachRepo, createProject } from "../../src/org/projects.ts";
+import { endRun, startRun } from "../../src/org/runs.ts";
+import { checkoutWork, createWork, finishCheckout } from "../../src/org/work.ts";
+import { toplevel } from "../../src/runner/git.ts";
+import { attentionAsync, type ReadCard } from "../../src/web/attention.ts";
+import { commit, initRepo } from "../runner/helpers.ts";
+import { cleanup, client, clock, login, memApp, serve } from "./helpers.ts";
+
+after(cleanup);
+
+async function changesWorld(files: Record<string, string>) {
+  const app = memApp();
+  const owner = addPerson(app, { name: "주인" }, "test");
+  const repo = initRepo({ "base.txt": "base\n" });
+  const project = createProject(app, { name: "변경" }, "test");
+  attachRepo(app, { repoDir: repo.dir, projectId: project.id, actor: "test" });
+  const head = commit(repo.dir, files);
+  const ws = await serve(app);
+  const own = client(ws, await login(app, ws, owner.id));
+  const url = `/api/projects/${project.id}/repos/${repo.head}/changes`;
+  const query = `?base=${repo.head}&head=${head}`;
+  return { app, repo, own, url: url + query, patch: (path: string) => `${url}/patch${query}&path=${encodeURIComponent(path)}` };
+}
+
+test("RV1-1: 요약과 개별 patch에서 등록하지 않은 비밀 대입과 개인 키를 가린다", async () => {
+  const values = ["fixture-password-value", "fixture-secret-value", "fixture-key-body"];
+  const h = await changesWorld({
+    "config.txt": ["visible=ordinary", `password=${values[0]}`, `secret: ${values[1]}`,
+      "-----BEGIN PRIVATE KEY-----", values[2], "-----END PRIVATE KEY-----", "retained=ordinary", ""].join("\n"),
+    "incomplete.txt": "-----BEGIN PRIVATE KEY-----\nfixture-incomplete-key-body\n",
+  });
+  const summary = await h.own.get(h.url);
+  const one = await h.own.get(h.patch("config.txt"));
+  assert.equal(summary.status, 200);
+  assert.equal(one.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  const inline = files.find((f) => f.path === "config.txt")?.patch?.text;
+  const patch = (one.json as { text: string }).text;
+  assert.equal(inline, patch);
+  for (const value of values) assert.equal(summary.text.includes(value) || one.text.includes(value), false, "테스트 비밀 값이 응답에 남았다");
+  assert.match(patch, /password=\[가림\]/);
+  assert.match(patch, /secret: \[가림\]/);
+  assert.match(patch, /\[가림: 개인 키\]/);
+  assert.match(patch, /\+visible=ordinary\n[\s\S]*\+retained=ordinary/);
+  const incomplete = files.find((f) => f.path === "incomplete.txt");
+  assert.ok(incomplete);
+  assert.equal(incomplete.patch, undefined);
+  const refused = await h.own.get(h.patch(incomplete.path));
+  assert.equal(refused.status, 503);
+  assert.equal(summary.text.includes("fixture-incomplete-key-body") || refused.text.includes("fixture-incomplete-key-body"), false);
+});
+
+test("RV1-1: 가린 이름의 개별 patch는 원래 이름으로 요청해도 본문과 이름을 보내지 않는다", async () => {
+  const secret = "fixture-hidden-name-value";
+  const path = `config-${secret}.txt`;
+  const content = "fixture-hidden-file-content";
+  const h = await changesWorld({ [path]: `${content}\n`, "ordinary.txt": "ordinary\n" });
+  h.app.env.ORBIT_FIX13_TOKEN = secret;
+  const hidden = await h.own.get(h.patch(path));
+  const absent = await h.own.get(h.patch("absent.txt"));
+  assert.equal(hidden.status, 404);
+  assert.deepEqual(hidden.json, absent.json);
+  assert.equal(hidden.text.includes(secret) || hidden.text.includes(content), false);
+  assert.equal((await h.own.get(h.patch("ordinary.txt"))).status, 200);
+});
+
+function mockGitRead(t: TestContext, read: (args: readonly string[], options: SpawnOptions) => ChildProcess | undefined): void {
+  const real = childProcess.spawn;
+  const mock = t.mock.method(childProcess, "spawn", (command: string, args: readonly string[], options: SpawnOptions) => {
+    // runArgv 는 Windows 에서 확인한 실행 파일의 절대 경로를 쓴다.
+    const exe = basename(command).toLowerCase();
+    return (exe === "git" || exe === "git.exe" ? read(args, options) : undefined) ?? real(command, args, options);
+  });
+  syncBuiltinESMExports();
+  t.after(() => { mock.mock.restore(); syncBuiltinESMExports(); });
+}
+
+function gitReply(stdout: string, beforeClose?: () => void): ChildProcess {
+  const child = Object.assign(new ChildProcess(), { stdout: new PassThrough(), stderr: new PassThrough() });
+  setImmediate(() => {
+    beforeClose?.();
+    child.stdout.end(stdout);
+    child.stderr.end();
+    child.emit("close", 0);
+  });
+  return child;
+}
+
+test("RV5 MAJOR: Git 최상위 확인, 최초 루트 확인, 마지막 루트 확인의 15초 상한은 503", async (t) => {
+  const h = await changesWorld({ "plain.txt": "visible\n" });
+  const top = toplevel(h.repo.dir);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let delayAt: "top" | "first root" | "last root" = "top";
+  let roots = 0;
+  mockGitRead(t, (args) => {
+    const advance = () => t.mock.timers.tick(15_000);
+    if (delayAt === "top" && args.includes("--show-toplevel")) return gitReply(`${top}\n`, advance);
+    if (args.includes("--max-parents=0") && ++roots === (delayAt === "first root" ? 1 : 2)) return gitReply(`${h.repo.head} 0\n`, advance);
+    return undefined;
+  });
+  for (const phase of ["top", "first root", "last root"] as const) {
+    delayAt = phase;
+    roots = 0;
+    const response = await h.own.get(phase === "first root" ? h.patch("plain.txt") : h.url);
+    assert.equal(response.status, 503, phase);
+    assert.equal((response.json as { error?: { code: string } }).error?.code, "UNAVAILABLE");
+  }
+});
+
+test("RV1-2: 읽기가 끝난 뒤 Git의 루트 응답이 다르면 요약과 개별 patch 모두 403", async (t) => {
+  const h = await changesWorld({ "plain.txt": "visible\n" });
+  const top = toplevel(h.repo.dir);
+  const reads: string[] = [];
+  mockGitRead(t, (args, options) => {
+    if (!["--numstat", "--patch", "--max-parents=0"].some((arg) => args.includes(arg))) return undefined;
+    assert.equal(options.cwd, top);
+    if (args.includes("--numstat")) reads.push("list");
+    else if (args.includes("--patch")) reads.push("patch");
+    else {
+      reads.push("root");
+      if (reads.includes("patch")) return gitReply(`${"f".repeat(40)} 0\n`);
+    }
+    return undefined;
+  });
+  for (const url of [h.url, h.patch("plain.txt")]) {
+    reads.length = 0;
+    const response = await h.own.get(url);
+    assert.equal(response.status, 403);
+    assert.equal((response.json as { error?: { code: string } }).error?.code, "FORBIDDEN");
+    assert.deepEqual(reads, ["root", "list", "patch", "root"]);
+    assert.equal(response.text.includes("plain.txt") || response.text.includes("visible"), false);
+  }
+});
+
+test("RV1-7: 여섯째 후보의 읽기 거절은 대기열을 깨지 않고 표시 범위 안에서는 미확인 항목이 된다", async () => {
+  const c = clock();
+  const app = memApp({ now: c.now });
+  const owner = addPerson(app, { name: "주인" }, "test");
+  const project = addRepo(app, { repoDir: initRepo({ "base.txt": "base\n" }).dir, name: "후보", actor: "test" });
+  const repo = project.repos[0]!;
+  const agent = createAgent(app, { name: "worker", role: "builder", projectId: project.id }, "test");
+  const base = "a".repeat(40);
+  const watchHead = "b".repeat(40);
+  const headOf = (i: number) => i.toString().repeat(40);
+  for (let i = 1; i <= 6; i++) {
+    c.advance(1000);
+    const issue = createWork(app, { projectId: project.id, title: `후보 ${i}`, assigneeAgentId: agent.id }, "test");
+    const run = startRun(app, { kind: "delegate", projectId: project.id, agentId: agent.id, workItemId: issue.id,
+      refs: { repoRoot: repo.rootCommit, commit: headOf(i), base, cardIds: [`card-${i}`] } });
+    assert.ok(checkoutWork(app, issue.id, run.id, agent.id));
+    finishCheckout(app, issue.id, run.id, "in_review", "test");
+    endRun(app, run.id, { status: "succeeded", outcome: "candidate", summary: "후보" });
+  }
+  const watch = startRun(app, { kind: "watch", projectId: project.id, refs: { root: repo.rootCommit, commit: watchHead, base } });
+  endRun(app, watch.id, { status: "succeeded", outcome: "card", summary: "감시" });
+  let watchDuplicatesCandidate = false;
+  const read: ReadCard = async (_path, head) => {
+    if (head === undefined) return { available: true, head: base, base, cardId: "default" };
+    if (head === headOf(1)) throw new Error("fixture worker rejection");
+    if (head === watchHead) return { available: true, cardId: watchDuplicatesCandidate ? "card-6" : "watch" };
+    return { available: true, cardId: `card-${head[0]}` };
+  };
+  const first = await attentionAsync(app, owner, read);
+  assert.equal(first.counts.decide, 6, "감시 1건 + 후보 5건");
+  assert.equal(first.counts.gap, 0);
+  watchDuplicatesCandidate = true;
+  const second = await attentionAsync(app, owner, read);
+  assert.equal(second.counts.decide, 5);
+  assert.equal(second.counts.gap, 1);
+  const gap = second.items.find((item) => item.kind === "gap");
+  const href = `#/projects/${project.id}/repos/${repo.rootCommit}?head=${headOf(1)}&base=${base}`;
+  assert.ok(gap);
+  assert.equal(gap.href, href);
+  assert.match(gap.why, /변경을 읽지 못했어요/);
+  assert.doesNotMatch(gap.why, /fixture worker rejection/);
+});

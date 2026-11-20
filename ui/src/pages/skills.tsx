@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, Field, IdChip, ListGroup, ListRow, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, Field, IdChip, ListGroup, ListRow, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { REJECTED_NOTE, SKILL_STATE, cardBadge, skillStateOf, skillTabOf } from "@/lib/skills";
 import { useDir } from "@/hooks/use-directory";
@@ -359,7 +359,7 @@ export function SkillsPage() {
               ))}
             </NativeSelect>
             {!readOnly && (
-              <Button size="sm" variant={creating ? "outline" : "default"} className="rounded-md" onClick={() => setCreating((v) => !v)}>
+              <Button size="sm" variant={creating ? "outline" : "default"} className="rounded-md" aria-expanded={creating} onClick={() => { const open = !creating; setCreating((v) => !v); if (open) requestAnimationFrame(() => jumpToForm("skill-draft")); }}>
                 <Wand2 /> 새 스킬 만들기
               </Button>
             )}

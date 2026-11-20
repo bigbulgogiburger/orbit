@@ -64,7 +64,7 @@ test("ORB-362 지난 시간: 빠른 성공·실패·언마운트 뒤 타이머�
   assert.equal(gone.timerCount, 0);
 });
 
-function harness(shared?: any) {
+function harness(shared?: any, withListGroup = false) {
   const document = shared?.document ?? { body: null as unknown as Element, activeElement: null as unknown as Element };
   if (!shared) {
     const listeners = new Map<string, Set<(event: any) => void>>();
@@ -104,6 +104,7 @@ function harness(shared?: any) {
         s = s.trim();
         if (s === '[aria-disabled="true"]') return this.getAttribute("aria-disabled") === "true";
         if (s === '[role="alertdialog"]') return this.tagName === "ALERTDIALOG";
+        if (s === ".surface") return this.getAttribute("class") === "surface";
         const attr = /^\[([\w-]+)(?:=["']([^"']*)["'])?\]$/.exec(s);
         if (attr) return attr[2] === undefined ? this.attributes.has(attr[1]!) : this.getAttribute(attr[1]!) === attr[2];
         if (s === ":disabled") return this.disabled;
@@ -146,7 +147,9 @@ function harness(shared?: any) {
   const main = new Element("MAIN", document.body);
   const card = new Element("SECTION", main);
   const heading = new Element("H2", card);
-  const row = new Element("DIV", card);
+  const group = withListGroup ? new Element("DIV", card) : null;
+  group?.setAttribute("class", "surface");
+  const row = new Element("DIV", group ?? card);
   const opener = new Element("BUTTON", row);
   const next = new Element("BUTTON", row);
   const elsewhere = new Element("BUTTON", main);
@@ -272,7 +275,7 @@ function harness(shared?: any) {
   };
   render();
   return {
-    document, module, runtime, frames, opener, next, row, card, main, heading, elsewhere, props, messages, find, render, click, close, confirm, flush, unmount,
+    document, module, runtime, frames, opener, next, row, group, card, main, heading, elsewhere, props, messages, find, render, click, close, confirm, flush, unmount,
     set deferClose(value: boolean) { deferClose = value; },
     endClose() { closeAnimation?.(); },
     pointer(target = document.body) { document.dispatch("pointerdown", target); target.focus(); },
@@ -447,6 +450,20 @@ test("확인: 행동 줄이 사라지면 같은 카드의 활성 단추", async 
   await h.finish();
   assert.equal(h.document.activeElement, cardButton);
 });
+
+for (const fallback of ["단추로", "제목으로"]) {
+  test(`OFC1: 마지막 줄과 목록이 사라지면 바깥 구역의 ${fallback} 초점을 돌린다`, async () => {
+    const h = harness(undefined, true);
+    const copy = h.addCardButton();
+    copy.setAttribute("data-copy-chip", "");
+    h.addCardButton().disabled = true;
+    const target = fallback === "단추로" ? h.addCardButton() : h.heading;
+    h.click(); h.confirm(); await h.finish();
+    assert.equal(h.document.activeElement, h.opener);
+    h.group!.remove(); h.unmount();
+    assert.equal(h.document.activeElement === target, true);
+  });
+}
 
 test("비동기 작업 중 사용자가 옮긴 초점은 완료·제거 때 빼앗지 않는다", async () => {
   const h = harness(); h.click(); h.confirm(); h.flush(); h.elsewhere.focus();

@@ -96,7 +96,7 @@ test("ORB-200-R1 해시 길 - #/runs?run=<id> 를 실행 화면 길로 읽고 ru
   assert.deepEqual(runFocusOf(parseHash("#/runs?run=..%2Fapprovals").query), { asked: true, id: null });
   assert.deepEqual(runFocusOf(parseHash("#/runs?run=").query), { asked: true, id: null });
   assert.deepEqual(runFocusOf(parseHash("#/runs").query), { asked: false, id: null });
-  assert.match(ui("app.tsx"), /case "runs":\s*\n\s*return <RunsPage focus=\{runFocusOf\(r\.query\)\} \/>;/);
+  assert.match(ui("app.tsx"), /case "runs":\s*\n\s*return <RunsPage key=\{r\.query\.get\("project"\) \?\? ""\} focus=\{runFocusOf\(r\.query\)\} project=\{r\.query\.get\("project"\) \?\? ""\} \/>;/);
 });
 
 test("ORB-200-R1 실행 화면 - run 이 있으면 /api/runs/<id> 로 그 run 하나를 따로 읽어 목록 맨 위 '가리킨 실행'에 그린다(최근 100건 밖이어도)", () => {

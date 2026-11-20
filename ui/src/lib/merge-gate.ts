@@ -184,7 +184,8 @@ export function pushResultText(r: PushResult): string {
 //    즉시 다시 읽고, 다시 읽은 판정(다른 해시)이 올 때까지 보낸 판정 해시로 막아 둔다. 같은 판정이 다시 와도 막힘은 그대로(사람이 「판정 다시 읽기」로 푼다).
 
 /** 거절된 요청이 보냈던 판정 해시 + 사람에게 보일 한국어 이유. */
-export type GateRefusal = { hash: string; text: string };
+/** until: 사람이 「판정 다시 읽기」를 누를 때 보던 응답 - 새 응답이 오기 전까지는 거절을 그대로 건다(RV6, 다시 읽는 동안 통과로 보이지 않게). */
+export type GateRefusal = { hash: string; text: string; until?: unknown };
 
 const REFUSAL_TEXT: Record<string, string> = {
   GATE_CHANGED: "화면에서 본 뒤 판정이 바뀌었어요 - 판정을 다시 읽었어요. 새 판정을 확인하고 다시 눌러 주세요",
@@ -203,9 +204,23 @@ export function refusalText(message: string): string {
   return `${m === null ? message : message.slice(m[0].length)} - 판정을 다시 읽었어요`;
 }
 
+/** 저장소 화면이 쥐는 거절 - 판정 해시마다 하나. 한 칸을 같이 쓰면 응답 순서에 따라 다른 판정의 거절을 덮거나 버린다(RV7~RV9). */
+export type GateRefusals = Readonly<Record<string, GateRefusal>>;
+
+/** 받은 거절을 그 해시 자리에 둔다. 다른 해시의 거절은 그대로. null(거절이 없을 때의 다시 읽기)은 아무것도 바꾸지 않는다. */
+export function keepRefusal(rs: GateRefusals, r: GateRefusal | null): GateRefusals {
+  return r === null ? rs : { ...rs, [r.hash]: r };
+}
+
+/** 지금 판정 해시의 거절. 판정을 아직 못 읽었으면 없음(그때는 canMerge 가 어차피 막는다). */
+export function refusalFor(g: MergeGate | null | undefined, rs: GateRefusals): GateRefusal | null {
+  return g === null || g === undefined || !Object.hasOwn(rs, g.gateHash) ? null : rs[g.gateHash]!;
+}
+
 /** 지금 판정에 걸린 거절 — 다시 읽은 판정이 다른 해시면 풀린다(새 판정을 보고 다시 정하면 된다). 판정을 못 읽었으면 그대로 막는다. */
 export function activeRefusal(g: MergeGate | null | undefined, r: GateRefusal | null): GateRefusal | null {
   if (r === null) return null;
+  if (r.until !== undefined && g !== r.until) return null;
   return g === null || g === undefined || g.gateHash === r.hash ? r : null;
 }
 

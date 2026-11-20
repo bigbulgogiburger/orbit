@@ -28,7 +28,7 @@ function render(file: string, name: string, props: Record<string, unknown>, role
   runInNewContext(transformSync(readFileSync(path, "utf8") + extra, { loader: "tsx", format: "cjs", jsx: "automatic" }).code, {
     module, exports: module.exports, URLSearchParams,
     require(key: string) {
-      if (key === "@/hooks/use-api") return { useApi: (url: string | null) => ({ reload() {}, data:
+      if (key === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (url: string | null) => ({ reload() {}, data:
         url?.startsWith("/api/observe/sources") ? listed : url?.startsWith("/api/deploy/targets")
           ? { targets: [], defaultTargetId: null, canApprove: true, canConfigure: true }
           : url === "/api/brains" ? { brains: [] } : undefined }) };

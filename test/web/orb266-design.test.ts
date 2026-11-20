@@ -57,6 +57,7 @@ test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) - 양식�
       assert.match(src, /adding && <Section variant="boxed"/);
     } else if (["pages/budget.tsx", "pages/skills.tsx", "pages/memory.tsx"].includes(page)) {
       assert.match(head, /actions=[\s\S]*<Button[\s\S]*set(?:Creating|NoteOpen)\(\(v\) => !v\)/, `${page}: 머리 단추가 만들기를 열지 않는다`);
+      assert.match(head, new RegExp(`jumpToForm\\("${id}"\\)`), `${page}: 열 때 양식 칸으로 초점을 옮기지 않는다`);
       assert.doesNotMatch(head, /variant="ghost"[\s\S]*새 스킬 만들기|variant="ghost"[\s\S]*메모 남기기/);
     } else if (page === "pages/heartbeat.tsx") {
       assert.match(head, /actions=[\s\S]*<Button[\s\S]*setAdding\(true\)[\s\S]*jumpToForm\("routines"\)/);

@@ -257,7 +257,8 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     if (probe || metricFailed) return result;
     const updated = [...addedIds].filter((w) => !madeIds.has(w)).length;
     // more: 밀린 로그를 따라잡는 중이거나 CloudWatch 의 다음 쪽이 남았다 — 이번 범위에 없다고 "새 에러 없음"이라 말하지 않게.
-    return { ...result, readResult: { created: madeIds.size, updated, more: catchingUp || !!result.cursor.token } };
+    const lines = s.connection.kind === "ssh" && s.connection.log.kind === "tail" ? s.connection.log.lines : undefined;
+    return { ...result, readResult: { created: madeIds.size, updated, more: catchingUp || !!result.cursor.token, ...(lines === undefined ? {} : { lines }) } };
   } catch (e) {
     if (e instanceof OrbitError && e.code === "CONFLICT" && runId === null) return getSource(app, id);
     // Only fixed, trusted errors can be persisted. Never persist subprocess/vault exception text.

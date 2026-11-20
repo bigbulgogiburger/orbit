@@ -175,8 +175,8 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
   };
 }
 
-const work = { id: "w", title: "일", projectId: "p", projectName: "프로젝트", status: "blocked", priority: "P1", version: 2, kind: "task", source: "local", createdBy: "system", assigneeAgentId: "agent", body: "본문", goalId: null };
-const run = (fields: Record<string, unknown>) => ({ id: "run", status: "failed", outcome: null, refs: {}, startedAt: "", error: null, ...fields });
+const work = { id: "w", title: "일", projectId: "p", projectName: "프로젝트", status: "blocked", priority: "P1", version: 2, kind: "task", source: "local", createdBy: "system", assigneeAgentId: "agent", body: "본문", goalId: null, blockedBy: null };
+const run = (fields: Record<string, unknown>) => ({ id: "run", status: "failed", outcome: null, refs: {}, error: null, ...fields });
 function workPage(w: Record<string, unknown>, runs: unknown[]) {
   return screen("pages/work.tsx", {
     "@/hooks/use-api": { useNow: () => 0, useApi: (path: string) => ({ data: path.endsWith("/runs") ? { runs, startCards: [], queue: [] } : path.startsWith("/api/clarify") ? { sessions: [] } : { ...work, ...w }, error: null, reload() {} }) },
@@ -190,8 +190,13 @@ test("W-3 막힘의 이유는 최근 실행이 보류·실패일 때만 그 실�
   assert.match(text(strip), /막혔어요 - 이유를 확인하지 못했어요/);
   assert.doesNotMatch(text(strip), /후보 준비됨|결정 카드에서 정해요/);
   assert.equal(strip.props.code, null);
+  // 막힘 사건이 그 성공 실행을 가리켜도(정상 API 에선 없지만) 보류·실패가 아니면 원인으로 쓰지 않는다(RV7)
+  const pointed = stripOf(workPage({ status: "blocked", blockedBy: { kind: "run", runId: "run" } }, [candidate])("WorkItemPage", { id: "w" }));
+  assert.match(text(pointed), /막혔어요 - 이유를 확인하지 못했어요/);
+  assert.doesNotMatch(text(pointed), /후보 준비됨|결정 카드에서 정해요/);
+  assert.equal(pointed.props.code, null);
   // 실제로 보류된 실행이면 그 이유·코드를 쓴다
-  const held = stripOf(workPage({ status: "blocked" }, [run({ status: "held", outcome: "admission:no_isolated_executor" })])("WorkItemPage", { id: "w" }));
+  const held = stripOf(workPage({ status: "blocked", blockedBy: { kind: "run", runId: "run" } }, [run({ status: "held", outcome: "admission:no_isolated_executor" })])("WorkItemPage", { id: "w" }));
   assert.match(text(held), /막혔어요 - 사전 검사에서 막혔어요/);
   assert.equal(held.props.code, "no_isolated_executor");
 });

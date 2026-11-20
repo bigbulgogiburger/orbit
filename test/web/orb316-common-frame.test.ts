@@ -90,7 +90,8 @@ test("ORB-316 4 오브 꾸미기: 주 단추 「모델에게 위임」는 맨 �
 test("ORB-316 5 다른 변경 카드: 답 줄은 남은 폭이 좁으면 다음 줄로 - 50px 칸에 갇혀 '변경에|는'처럼 꺾이지 않는다", () => {
   const r = ui("pages/repo.tsx");
   assert.match(r, /meta=\{<span>/, "답 설명은 목록의 덧붙임으로 내려간다");
-  assert.match(r, /wrapTitle/, "좁은 화면에서 제목을 숨기지 않는다");
+  // 다른 변경 카드 줄 그 자체에 묶는다 - 파일의 다른 wrapTitle 로 통과하지 않게(fix12 리뷰)
+  assert.match(r, /title=\{attention\?\.title \?\? "다른 변경의 결정 카드"\} wrapTitle\r?\n\s*meta=\{<span>\{o\.answer \? /, "좁은 화면에서 제목을 숨기지 않는다");
   assert.doesNotMatch(r, /<span className="flex-1[^\n]*답:/, "답을 좁은 한 칸에 가두지 않는다");
 });
 

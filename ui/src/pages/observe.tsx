@@ -25,7 +25,7 @@ import { observeSourceDeleteConfirm } from "@/lib/confirm";
 import { sshPathExample } from "@/lib/folders";
 import { workListHref } from "@/lib/goal-work";
 import { josa } from "@/lib/plain";
-import { useApi } from "@/hooks/use-api";
+import { useApi, useNow } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import {
@@ -802,7 +802,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   const issuesHref = workListHref({ projectId: s.projectId, monitoring: true });
   const issueText = issuesLine(s.issues);
   const latest = s.issues?.latest ?? null;
-  const next = nextReadLine(s);
+  const now = useNow(); // 다음 읽기 글을 시각에 맞춰 다시 그린다(r1 J5-2)
+  const next = nextReadLine(s, now);
   const blocked = s.status === "unreadable" || s.status === "stopped";
   const hostBand = !!s.pendingHost && !sameFingerprint(s);
   /** 띠의 「…열기」— 펼침과 그 설정을 열고 그 자리로. */

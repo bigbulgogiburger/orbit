@@ -33,7 +33,7 @@ import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
 const RE_PICK_BRAIN = "모델을 다시 골라 주세요";
 /** 멈춤 사유 코드의 사람 말(리뷰 W-2) - 서버가 거는 사유는 지금 heartbeat-stuck 하나다(src/heartbeat/gates.ts STUCK_HOLD). 모르는 코드는 뜻을 지어내지 않는다. */
 const HOLD_TEXT: Record<string, string> = { "heartbeat-stuck": "같은 일이 계속 끝나지 못해 멈췄어요" };
-const holdText = (code: string): string => HOLD_TEXT[code] ?? "멈춤 사유가 걸려 있어요";
+export const holdText = (code: string): string => HOLD_TEXT[code] ?? "멈춤 사유가 걸려 있어요";
 
 function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) {
   const dir = useDir();

@@ -19,7 +19,7 @@ import { pickupStatus } from "../../heartbeat/pickup-scope.ts";
 import { unattendedView } from "../../heartbeat/gates.ts";
 import { agentRunStates, endRun, hasSuccessfulObserveReads, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
-import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork, workCounts } from "../../org/work.ts";
+import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork, workBlockedBy, workCounts } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
@@ -99,7 +99,8 @@ route("GET", "/api/projects/:id", ({ app, params, person }) => {
   // runs: 성공한 모니터링 정기 읽기는 뺀다(홈과 같은 규칙) - 몇 분마다 쌓여 위임·실패한 실행이 30건 밖으로 밀렸다. 전부는 실행 기록 화면(/api/runs)에서 본다.
   // runsHidObserveReads: 뺀 것이 하나라도 있으면 true - 화면은 그때만 뺐다고 말한다
   // unattended(ORB-300): 무인 실행 안내를 입장 규칙 그대로 — 격리 장소가 있는지, 자동 검사·무인 맡기기(두뇌 장소까지)가 각각 열리는지
-  return { project: p, members: listMembers(app, p.id), canManageMembers: canManageProject(app, person.id, p.id), agents: listAgents(app, { projectId: p.id }), runs: listRuns(app, { projectId: p.id, hideSuccessfulObserveReads: true, limit: 30 }), runsHidObserveReads: hasSuccessfulObserveReads(app, p.id), work: listWork(app, { projectId: p.id, limit: 200 }), approvals: listApprovals(app, { projectId: p.id, status: ["open", "answered"] }), unattended: unattendedView(app, p.id, leadOf(app, p.id)?.brain ?? null) };
+  // 이슈는 열린 것만 읽는다 - 끝난 것이 상한(200)을 먼저 채워 열린 이슈가 '없어요'로 보이지 않게(RV3-M1)
+  return { project: p, members: listMembers(app, p.id), canManageMembers: canManageProject(app, person.id, p.id), agents: listAgents(app, { projectId: p.id }), runs: listRuns(app, { projectId: p.id, hideSuccessfulObserveReads: true, limit: 30 }), runsHidObserveReads: hasSuccessfulObserveReads(app, p.id), work: listWork(app, { projectId: p.id, status: ["backlog", "todo", "in_progress", "in_review", "blocked"], limit: 200 }), approvals: listApprovals(app, { projectId: p.id, status: ["open", "answered"] }), unattended: unattendedView(app, p.id, leadOf(app, p.id)?.brain ?? null) };
 });
 route("PATCH", "/api/projects/:id", ({ app, params, body, actor, person }) => {
   mustManage(app, person, params.id as string);
@@ -229,8 +230,9 @@ const asWorkApprover = (h: Handler): Handler => (c) => {
 };
 route("GET", "/api/work/:id", ({ app, params }) => {
   const w = getWork(app, idOf(params.id, "이슈"));
+  const blockedBy = w.status === "blocked" ? workBlockedBy(app, w.id) : null;
   // pickup(ORB-300): 리드가 스스로 집는지·왜 안 집는지 — 안 집으면 화면이 「담당에게 맡기기」 길을 보인다
-  return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup: pickupStatus(app, w) };
+  return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup: pickupStatus(app, w), blockedBy };
 });
 route("PATCH", "/api/work/:id", asWorkApprover(({ app, params, body, actor }) => updateWork(app, params.id as string, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor)));
 route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, actor }) => transitionWork(app, params.id as string, body.status, actor)));

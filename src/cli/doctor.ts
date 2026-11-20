@@ -83,10 +83,12 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   const nodeOk = major > MIN_NODE[0] || (major === MIN_NODE[0] && minor >= MIN_NODE[1]);
   add("실행 환경", "Node.js", nodeOk ? "ok" : "fail", `${process.versions.node}${nodeOk ? "" : ` - ${MIN_NODE.join(".")} 이상이 필요하다`} · ${process.platform}-${process.arch}`);
   const deps = runtimeDeps();
-  add("실행 환경", "Orbit 묶음", deps === 0 ? "ok" : "warn", `${VERSION} · 런타임 의존성 ${deps ?? "?"}개${deps === 0 ? "(npm 없이 돈다)" : ""}`);
+  // 묶음 정보를 못 읽으면 모름이다 - 통과로 세지 않는다(RV1-5)
+  add("실행 환경", "Orbit 묶음", deps === 0 ? "ok" : deps === null ? "info" : "warn", `${VERSION} · 런타임 의존성 ${deps ?? "확인 못 함"}${deps === null ? "" : "개"}${deps === 0 ? "(npm 없이 돈다)" : ""}`, deps === null);
   const git = which("git", cenv);
   const gitVer = git === null ? null : versionOf("git", cenv);
-  add("실행 환경", "git", git === null ? "fail" : "ok", git === null ? "PATH 에서 찾지 못했다 - git 이 있어야 검사·카드가 돈다" : `${gitVer ?? "버전 모름"} (${git})`);
+  // 찾았지만 버전을 못 읽으면(실행 실패) 돈다고 말하지 않는다 - 모름(RV1-5)
+  add("실행 환경", "git", git === null ? "fail" : gitVer === null ? "info" : "ok", git === null ? "PATH 에서 찾지 못했다 - git 이 있어야 검사·카드가 돈다" : `${gitVer ?? "버전을 읽지 못했다(실행되는지 확인 못 함)"} (${git})`, git !== null && gitVer === null);
 
   // ── 설정 폴더·데몬
   add("설정", "설정 폴더", "info", `${home}${env.ORBIT_HOME !== undefined && env.ORBIT_HOME !== "" ? " (ORBIT_HOME)" : ""}`);

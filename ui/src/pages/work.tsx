@@ -146,12 +146,15 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
       </div>
     );
   const items = q.data.items; // 목표(하위 목표 포함)·상태는 서버가 이미 걸렀다
+  // 목표·상태·모니터링을 풀 때는 고른 프로젝트를 남긴다(main 과 같은 동작 - RV3-M4). 프로젝트만 걸려 있으면 그것을 푼다.
+  const keepProject = goalId !== "" || status !== "" || monitoring;
+  const clearHref = workListHref(keepProject ? { projectId } : {});
   const filterBar = filtered && (
     <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
       <span className="text-muted-foreground">거르는 중</span>
       {goalId !== "" && <Tone tone="brand">목표 · {goal?.title ?? (goals.data ? "찾지 못한 목표" : "읽는 중")}{goal && goal.children.length > 0 ? " (하위 목표 포함)" : ""}</Tone>}
       {status !== "" && <StateBadge k={status} table={WORK} />}
-      <a href={workListHref({})} className="text-xs font-medium text-primary hover:underline">
+      <a href={clearHref} className="text-xs font-medium text-primary hover:underline">
         거르기 풀기
       </a>
     </div>
@@ -192,7 +195,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
       )}
       {items.length === 0 && filtered ? (
         <div className="surface">
-          <EmptyState title="조건에 맞는 것이 없어요" hint="프로젝트·목표·상태 거르기를 풀면 모든 이슈가 보여요." action={<Button asChild variant="outline"><a href={workListHref({})}>거르기 풀기</a></Button>} />
+          <EmptyState title="조건에 맞는 것이 없어요" hint={keepProject && projectId !== "" ? "목표·상태 거르기를 풀면 이 프로젝트의 이슈가 모두 보여요." : "프로젝트·목표·상태 거르기를 풀면 모든 이슈가 보여요."} action={<Button asChild variant="outline"><a href={clearHref}>거르기 풀기</a></Button>} />
         </div>
       ) : items.length === 0 ? (
         <div className="surface">
@@ -631,21 +634,32 @@ export function WorkItemPage({ id }: { id: string }) {
   const closeIncident = w.kind === "incident" && w.status === "todo";
   const statusWhy = permit.why("decide", w.projectId);
   const refresh = () => { q.reload(); d.reload(); bumpChange(); };
-  const latest = d.data?.runs[0];
-  // 막힘·보류의 이유는 최근 실행이 실제로 보류·실패로 끝났을 때만 그 실행에서 가져온다 - 아니면 원인을 지어내지 않는다(리뷰 W-3)
-  const cause = latest && (latest.status === "held" || latest.status === "failed") ? latest : undefined;
+  const runs = d.data?.runs;
+  const latest = runs?.[0];
+  const blockedBy = w.status === "blocked" ? w.blockedBy : null;
+  const blockingRunId = blockedBy?.kind === "run" ? blockedBy.runId : null;
+  // 원인으로 쓰는 실행은 실제로 보류·실패로 끝난 것만(리뷰 W-3·RV7) - 막힘 사건이 가리켜도 성공 실행은 원인이 아니다
+  const blockingRun = blockingRunId === null ? undefined : runs?.find((r) => r.id === blockingRunId && (r.status === "held" || r.status === "failed"));
+  const recentFailure = w.status === "blocked"
+    ? runs?.find((r) => r.status === "held" || r.status === "failed")
+    : latest?.status === "held" || latest?.status === "failed" ? latest : undefined;
+  const cause = blockingRun ?? recentFailure;
   const code = !cause ? null : cause.outcome?.startsWith("brain:") ? cause.outcome.slice(6) : holdCode(cause.outcome ?? null, cause.error);
   const range = latest && strOf(latest.refs.commit) && strOf(latest.refs.repoRoot)
     ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(String(latest.refs.repoRoot))}`, String(latest.refs.commit), strOf(latest.refs.base)) : null;
-  const step = nextSteps(code, w.projectId)[0];
+  const step = blockingRun ? nextSteps(code, w.projectId)[0] : undefined;
   const unknown = !WORK[w.status] || !d.data || !!d.error;
   const label = unknown ? "확인 못 함" : WORK[w.status]!.text;
   // 이유 글 뒤에 마침표를 붙여 쓴다 - 이유가 문장(마침표로 끝남)이면 마침표가 겹치지 않게 끝의 것을 뗀다
   const reason = (cause?.outcome ? outcomeText(cause.outcome) : cause?.error ? plainText(cause.error) : "이유를 확인하지 못했어요").replace(/[.\s]+$/, "");
   const restore = <ActionButton size="sm" disabled={statusWhy !== null} disabledReason={statusWhy} onAct={() => post(`/api/work/${enc(w.id)}/transition`, { status: "todo" })} ok="할 일로 되돌렸어요" after={refresh}>할 일로 되돌리기</ActionButton>;
   const picked = d.data ? pickedBy(d.data.startCards, d.data.queue) : null;
+  const blockedText = blockingRun ? `막혔어요 - ${reason}. ${step ? "원인을 푼 뒤 할 일로 되돌리고 다시 위임해요." : "할 일로 되돌린 뒤 다시 위임해요."}`
+    : blockedBy?.kind === "manual" ? "막힌 까닭이 기록되지 않았어요. 할 일로 되돌린 뒤 다시 위임해요."
+    : cause ? `막힌 까닭을 확인하지 못했어요. 최근 위임 기록 - ${reason}.`
+    : "막혔어요 - 이유를 확인하지 못했어요. 할 일로 되돌린 뒤 다시 위임해요.";
   const statusText = unknown ? "지금 상태를 확인하지 못했어요. 다시 읽어 주세요."
-    : w.status === "blocked" ? `막혔어요 - ${reason}. ${step ? "원인을 푼 뒤 할 일로 되돌리고 다시 위임해요." : "할 일로 되돌린 뒤 다시 위임해요."}`
+    : w.status === "blocked" ? blockedText
     : w.status === "in_review" && range ? "에이전트가 일을 끝냈어요. 바뀐 내용을 보고 정해 주세요."
     : w.status === "in_progress" ? ((n: string) => `${n}${josa(n, "이", "가")} 일하는 중이에요.`)(dir.agentOf(w.assigneeAgentId)?.name ?? "담당 에이전트")
     : w.status === "done" ? "끝났어요."
@@ -655,6 +669,7 @@ export function WorkItemPage({ id }: { id: string }) {
     : w.status === "in_review" ? "검토 중이에요. 바뀐 내용의 범위를 확인하지 못했어요 - 위임 기록에서 확인해 주세요."
     : "아직 할 일로 옮기지 않았어요.";
   const todoCause = w.status === "todo" && !picked && cause !== undefined;
+  const showCode = !unknown && (todoCause || blockingRun !== undefined);
   const statusAction = unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
     : w.status === "blocked" ? step ? <Button asChild size="sm"><a href={step.href}>{step.text}</a></Button> : next.includes("todo") ? restore : <Button size="sm" variant="outline" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</Button>
     : w.status === "in_review" && range ? <Button asChild size="sm"><a href={range}>바뀐 내용 보고 결정하기</a></Button>
@@ -667,7 +682,7 @@ export function WorkItemPage({ id }: { id: string }) {
     <div className="space-y-7">
       <PageHeader crumbs={[{ label: "이슈", href: "#/work" }, { label: w.projectName, href: `#/work?project=${enc(w.projectId)}` }]} title={w.title}
         meta={<><StateBadge k={w.status} table={WORK} /><PriorityChip p={w.priority} /><span>{PRIORITY[w.priority]?.text}</span><span>· {WORK_KIND[w.kind] ?? w.kind}</span></>} />
-      <StatusStrip tone={unknown ? "warn" : WORK[w.status]!.tone} label={label} icon={unknown ? "?" : WORK[w.status]!.sym} code={w.status === "blocked" || todoCause ? code : null} action={statusAction}>{statusText}{w.status === "blocked" && !latest && <button type="button" className="ml-2 text-xs text-primary underline" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</button>}</StatusStrip>
+      <StatusStrip tone={unknown ? "warn" : WORK[w.status]!.tone} label={label} icon={unknown ? "?" : WORK[w.status]!.sym} code={showCode ? code : null} action={statusAction}>{statusText}{w.status === "blocked" && !latest && <button type="button" className="ml-2 text-xs text-primary underline" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</button>}</StatusStrip>
       {/* 넓은 화면: 본문(왼쪽)과 곁칸(오른쪽 280px)이 따로 쌓인다 - 2줄 격자일 때는 '내용'이 짧으면 그 아래가 위임 칸 높이만큼 비었다.
           순서(내용 → 위임 → 기록 → 속성)는 그대로라 좁은 화면·키보드 순서가 눈에 보이는 순서와 같다. 순서를 바꾸지 않고 두 칸을 따로 쌓으려고 float 를 쓴다. */}
       <div className="flow-root">

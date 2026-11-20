@@ -56,6 +56,7 @@ export function IdChip({ id, className, max = "9rem" }: { id: string | null | un
             className,
           )}
           aria-label={`${id} 복사`}
+          data-copy-chip=""
         >
           <span className="min-w-0 truncate" style={{ maxWidth: max }}>
             {id}
@@ -418,7 +419,14 @@ export function restoreFocus(el: HTMLElement) {
 /** 누른 순간의 줄·카드와 입력 번호를 기억하고, 세 복원 경로에 같은 조건을 적용한다. */
 function actionFocusReturn(button: HTMLButtonElement, action: number, startSeq: number) {
   const regions = "section, article, [role='region'], [role='dialog'], .surface, main";
-  const scopes = [button.parentElement, button.parentElement?.closest<HTMLElement>(regions)];
+  const parent = button.parentElement;
+  const nearest = parent?.closest<HTMLElement>(regions);
+  const scopes = [parent];
+  for (let scope = nearest; scope; scope = scope.parentElement?.closest<HTMLElement>(regions)) {
+    // 화면이 바뀌어 원래 구역이 사라지면 공용 main 의 다른 화면으로 초점을 옮기지 않는다.
+    if (scope !== nearest && scope.matches("main")) break;
+    if (scope !== parent) scopes.push(scope);
+  }
   return (closing?: HTMLElement) => {
     const active = document.activeElement;
     if (action !== actionSequence || inputSeq !== startSeq || (active && active !== document.body && !closing?.contains(active))) return;
@@ -429,7 +437,8 @@ function actionFocusReturn(button: HTMLButtonElement, action: number, startSeq: 
     if (focus(button)) return;
     for (const scope of scopes) {
       if (!scope?.isConnected) continue;
-      for (const candidate of scope.querySelectorAll<HTMLButtonElement>("button")) if (focus(candidate)) return;
+      // 복사 칩은 건너뛴다 - 초점을 받으면 풍선(전체 id)이 열려 옆 줄을 가렸다(r1 J4-2·J7-2). 칩만 남으면 아래 제목으로 간다.
+      for (const candidate of scope.querySelectorAll<HTMLButtonElement>("button")) if (candidate.getAttribute("data-copy-chip") === null && focus(candidate)) return;
       if (scope.matches(regions)) {
         const heading = scope.querySelector<HTMLElement>("h1, h2, h3, [role='heading']") ?? scope;
         const tabIndex = heading.getAttribute("tabindex");

@@ -55,6 +55,9 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
   // 머리 띠는 한 번만 말한다. 격리가 약한 실행과 아닌 실행이 섞여 있을 때만 어느 줄인지 작은 표지를 붙인다(모두 같으면 줄마다 되풀이하지 않는다)
   const weak = (r: Run): boolean => typeof r.refs.brainIsolationWarning === "string" || typeof r.refs.reviewIsolationWarning === "string";
   const mixed = runs.some(weak) && !runs.every(weak);
+  // 줄 표지에는 어느 쪽(모델·리뷰)이 약한지 적는다. 모두 약해도 쪽이 줄마다 다르면 붙인다(머리 띠만으로는 어느 줄인지 모름 - RV3-M5)
+  const rolesOf = (r: Run): string => [typeof r.refs.brainIsolationWarning === "string" ? "모델" : null, typeof r.refs.reviewIsolationWarning === "string" ? "리뷰" : null].filter((x) => x !== null).join("·");
+  const marked = mixed || new Set(runs.filter(weak).map(rolesOf)).size > 1;
   return (
     <div className="space-y-2">
     {[...safety].map(([text, roles]) => <Notice key={text} tone="warn"><span>{[...roles].join("·")} · {text}</span> <a href="#/exec" className="underline">실행 환경 보기</a></Notice>)}
@@ -80,7 +83,7 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
                 </span>
                 <CodeHint code={line.code} />
               </span>
-              </span>} badges={<span className="contents">{mixed && weak(r) && <Tone tone="warn"><span aria-hidden="true">▲</span> 격리 약함</Tone>}<StateBadge k={review ?? r.status} /></span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
+              </span>} badges={<span className="contents">{marked && weak(r) && <Tone tone="warn"><span aria-hidden="true">▲</span> 격리 약함 · {rolesOf(r)}</Tone>}<StateBadge k={review ?? r.status} /></span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={20} className="text-xs font-medium text-foreground" />}
                 {r.brain && <span>모델 {r.brain}</span>}
                 {r.usage && <span className="tnum">토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}
@@ -131,11 +134,14 @@ function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => voi
   );
 }
 
-export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFocus }) {
+export function RunsPage({ focus = { asked: false, id: null }, project = "" }: { focus?: RunFocus; project?: string }) {
   const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
-  const [filter, setFilter] = useState<RunFilter>(DEFAULT_RUN_FILTER);
+  const dir = useDir();
+  // 프로젝트 화면의 링크에서 오면 그 프로젝트만(RV3-B4) - 알약으로 풀 수 있다
+  const [filter, setFilter] = useState<RunFilter>(project !== "" ? { ...DEFAULT_RUN_FILTER, projectId: project } : DEFAULT_RUN_FILTER);
   const q = useApi<{ runs: Run[] }>(runsQuery(filter));
-  const filtered = filter.problemsOnly || filter.hideObserveReads;
+  const filtered = filter.problemsOnly || filter.hideObserveReads || !!filter.projectId;
+  const projectName = filter.projectId ? dir.projects.find((p) => p.id === filter.projectId)?.name ?? "고른 프로젝트" : null;
   // 거른 목록이 비었을 때만 거르지 않은 전체가 하나라도 있는지 본다(ORB-312 1) — 0건이면 거르기 안내가 아니라 처음 빈 상태.
   const any = useApi<{ runs: Run[] }>(filtered && q.data?.runs.length === 0 ? "/api/runs?limit=1" : null);
   const set = (patch: Partial<RunFilter>) => setFilter((f) => ({ ...f, ...patch, limit: "limit" in patch ? patch.limit! : RUN_PAGE }));
@@ -171,6 +177,7 @@ export function RunsPage({ focus = { asked: false, id: null } }: { focus?: RunFo
             <FilterChip on={!filter.problemsOnly} onClick={() => set({ problemsOnly: false })}>전체 결과</FilterChip>
             <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>실패·보류만</FilterChip>
             <FilterChip on={filter.hideObserveReads} onClick={() => set({ hideObserveReads: !filter.hideObserveReads })}>모니터링 정기 읽기 숨기기</FilterChip>
+            {projectName !== null && <FilterChip on onClick={() => set({ projectId: undefined })}>{projectName} 만 · 풀기</FilterChip>}
           </div>
         }
        

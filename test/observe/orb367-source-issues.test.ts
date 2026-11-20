@@ -73,12 +73,12 @@ test("ORB-367 지금 읽기 결과 수: 새로 만든 이슈 · 횟수를 더한
   const s = await w.source("결제");
   w.state.raw = "ERROR pay gateway down 1\nERROR stock sync failed 2\n";
   const first = await readSource(w.app, s.id);
-  assert.deepEqual(first.readResult, { created: 2, updated: 0, more: false });
+  assert.deepEqual(first.readResult, { created: 2, updated: 0, more: false, lines: 100 }); // tail 은 읽은 줄 수를 같이 준다(RV1-3)
   w.state.raw += "ERROR pay gateway down 3\nERROR pay gateway down 4\n";
   const second = await readSource(w.app, s.id);
-  assert.deepEqual(second.readResult, { created: 0, updated: 1, more: false }, "같은 이슈에 두 번 더해도 이슈 수는 하나");
+  assert.deepEqual(second.readResult, { created: 0, updated: 1, more: false, lines: 100 }, "같은 이슈에 두 번 더해도 이슈 수는 하나");
   const third = await readSource(w.app, s.id);
-  assert.deepEqual(third.readResult, { created: 0, updated: 0, more: false });
+  assert.deepEqual(third.readResult, { created: 0, updated: 0, more: false, lines: 100 });
   // 확인(probe)은 에러를 모으지 않는다 - 수를 말하지 않는다.
   assert.equal((await readSource(w.app, s.id, true)).readResult, undefined);
   // 못 읽은 회차는 수가 없다(0 으로 말하지 않는다).
@@ -173,7 +173,7 @@ test("ORB-367 지금 읽기 API 응답에 읽기 결과 수가 실린다", async
   w.state.raw = "ERROR api broken 1\n";
   const r = await api.post(`/api/observe/sources/${s.id}/connect`, { read: true });
   assert.equal(r.status, 200, r.text);
-  assert.deepEqual((r.json as { readResult: unknown }).readResult, { created: 1, updated: 0, more: false });
+  assert.deepEqual((r.json as { readResult: unknown }).readResult, { created: 1, updated: 0, more: false, lines: 100 });
   const probe = await api.post(`/api/observe/sources/${s.id}/connect`, {});
   assert.equal((probe.json as { readResult?: unknown }).readResult, undefined, "연결 시험(probe)은 수를 말하지 않는다");
 });

@@ -28,16 +28,21 @@ const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 - �
 export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
 // fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
-export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, onPushReady, onMerged, onPushed }: { onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게 */ onPushed?: (sha: string) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void }) {
+export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, refusal: heldRefusal }: { /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [lastResult, setLast] = useState<MergeResult | null>(null);
-  const [refusal, setRefusal] = useState<GateRefusal | null>(null);
+  const [ownRefusal, setRefusal] = useState<GateRefusal | null>(null);
+  const refusal = heldRefusal !== undefined ? heldRefusal : ownRefusal;
   const [pushed, setPushed] = useState<string | null>(null);
   // 병합·사람 검토 본문은 얼린 판정의 head·base 로 간다(mergeBody) — 판정을 읽을 때만 범위를 붙이면 된다.
   // 거절되면(ORB-252) 그 판정을 더는 믿지 않는다: 보류로 보이고(shownGate) 곧바로 다시 읽는다. 새 판정이 오면 풀린다.
   const refused = activeRefusal(gate.data, refusal);
   const g = shownGate(gate.data, refusal);
+  const updateRefusal = (next: GateRefusal | null) => {
+    setRefusal(next);
+    onRefusal?.(next);
+  };
   const refresh = () => {
     gate.reload();
     bumpChange();
@@ -47,7 +52,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
       // 거절 코드(GATE_CHANGED: …)는 화면 글에서 떼어지므로 원문(raw)으로 고른다(ORB-260).
       const m = (e as { raw?: unknown } | null)?.raw || (e as { message?: unknown } | null)?.message;
       const text = refusalText(typeof m === "string" ? m : String(e));
-      setRefusal({ hash: f.gateHash, text });
+      updateRefusal({ hash: f.gateHash, text });
       refresh();
       // 글만 바꾸고 status·code 는 지킨다 — 409 면 공통 알림의 「새로 읽기」 단추가 그대로 붙는다(묶음 B2: ORB-256)
       const out: Error & { status?: unknown; code?: unknown } = new Error(text);
@@ -318,7 +323,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
           <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
             <b>판정을 다시 확인해야 해요</b> - {refused.text}
             <span className="mt-2 block">
-              <Button type="button" size="sm" variant="outline" className="rounded-md" disabled={gate.refreshing} onClick={() => { setRefusal(null); refresh(); }}>
+              <Button type="button" size="sm" variant="outline" className="rounded-md" disabled={gate.refreshing} onClick={() => { updateRefusal(refused && { ...refused, until: gate.data }); refresh(); }}>
                 판정 다시 읽기
               </Button>
             </span>
@@ -422,7 +427,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
 // 병합 뒤 원격 push(ORB-199) — 병합을 끝낸 상태에서만 그린다. 누르면 서버 미리 보기(원격·주소·브랜치·commit)를 읽고,
 // 확인창에서 [push] 를 눌러야 그 미리 보기의 지문(viewHash)으로만 보낸다. 미리 보기는 원격을 읽으므로 화면이 저절로 다시 읽지 않는다.
 // 결정 권한(전체 owner·프로젝트 owner·approver)이 없으면 버튼을 끄고 이유를 보인다(ORB-208, 표시용 — 서버가 다시 검사한다).
-function PushBox({ base, projectId, mergeSha, onPushed, onPushReady }: { base: string; projectId: string; mergeSha: string | null; onPushed:(sha:string)=>void; onPushReady?: (ready: boolean) => void }) {
+function PushBox({ base, projectId, mergeSha, onPushed, onPushReady }: { base: string; projectId: string; mergeSha: string | null; onPushed:(sha:string|null)=>void; onPushReady?: (ready: boolean) => void }) {
   const pending = useRef(false);
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
@@ -440,6 +445,8 @@ function PushBox({ base, projectId, mergeSha, onPushed, onPushReady }: { base: s
     setPreview(null);
     setError(null);
     setResult(null);
+    // 원격을 다시 읽는 동안·못 읽으면·다른 상태면 예전 '올라가 있어요'를 지운다 - 새 미리 보기가 같은 사실을 말할 때만 다시 올린다(RV3-B3)
+    onPushed(null);
     return get<PushPreview>(`${base}/push`)
       .then((p)=>{setPreview(p);if(p.ok&&p.state==="up-to-date"&&p.sha!==null)onPushed(p.sha);}, (e: Error) => { setError(e.message); throw e; })
       .finally(() => { pending.current = false; setLoading(false); });

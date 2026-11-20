@@ -46,7 +46,7 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
       if (key === "@/lib/setup") return setupLib; // 순수 함수·문구 표 — 진짜를 쓴다
       if (key === "@/components/mascot") return { Mascot: () => null, paletteOf: () => ({ deep: "blue" }) };
       if (key === "@/hooks/use-directory") return { useDir: () => dir, MOOD_TEXT: { idle: "대기" } };
-      if (key === "@/hooks/use-api") return { useApi: (path: string) => ({ data: data[path] ?? (path === "/api/brains" ? { brains: [] } : undefined), reload: noOp }) };
+      if (key === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (path: string) => ({ data: data[path] ?? (path === "/api/brains" ? { brains: [] } : undefined), reload: noOp }) };
       if (key === "@/lib/store") return { useStore: () => ({ person: { role: "owner" } }), sessionStore: {}, bumpChange: noOp };
       if (key === "@/lib/permissions") return permissions;
       if (key === "@/hooks/use-permit") return permitMock({ useStore: () => ({ person: { role: "owner" } }) }, { useDir: () => dir });

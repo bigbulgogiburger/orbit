@@ -53,7 +53,7 @@ function render(file: string, name: string, props: Record<string, unknown>, o: {
         const i = at++;
         return [o.states && i in o.states ? o.states[i] : typeof init === "function" ? (init as () => unknown)() : init, () => {}];
       } };
-      if (key === "@/hooks/use-api") return { useApi: (url: string | null) => ({ reload() {}, data: url === "/api/observe/sources" ? { sources: o.sources ?? [] } : undefined }) };
+      if (key === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (url: string | null) => ({ reload() {}, data: url === "/api/observe/sources" ? { sources: o.sources ?? [] } : undefined }) };
       if (key === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: o.projects ?? [project], agents: o.agents ?? [ops], projectOf: () => project }) };
       if (key === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null }) };
       if (key === "@/lib/store") return { sessionStore: {}, useStore: () => ({ person: { id: "owner", role: o.role ?? "owner" } }), bumpChange() {} };
@@ -75,7 +75,7 @@ test("ORB-367 소스 요약 줄: 상태·이름·대상·마지막 읽기·다�
   assert.match(html, /주문 서버/);
   assert.match(html, /ssh app\.internal/);
   assert.match(html, /마지막으로 읽은 때/);
-  assert.match(html, /약 40초 뒤 다시 읽어요/);
+  assert.match(html, /1분 안에 다시 읽어요/);
   assert.match(html, /만든 이슈: 열린 2건/);
   assert.match(html, /href="#\/work\?project=p1&amp;monitoring=1"[^>]*>이슈 보기</);
   assert.match(html, /href="#\/work\/work-9" title="모니터링: ERROR pay …"/);
@@ -163,7 +163,7 @@ test("ORB-367 자동 진단 조건은 띠가 아니라 요약 아래 한 줄 - �
 
 test("ORB-367 다음 읽기 한 줄: 서버 시각이 있고 읽을 수 있을 때만 - 못 읽음·멈춤·쉬는 중·모름은 쓰지 않는다", () => {
   const now = Date.parse("2026-11-19T00:00:00Z");
-  assert.equal(nextReadLine({ status: "ok", nextReadAt: "2026-11-19T00:00:40Z" }, now), "약 40초 뒤 다시 읽어요");
+  assert.equal(nextReadLine({ status: "ok", nextReadAt: "2026-11-19T00:00:40Z" }, now), "1분 안에 다시 읽어요");
   assert.equal(nextReadLine({ status: "ok", nextReadAt: "2026-11-19T00:00:03Z" }, now), "곧 다시 읽어요");
   assert.equal(nextReadLine({ status: "new", nextReadAt: "2026-11-19T00:05:00Z" }, now), "약 5분 뒤 다시 읽어요");
   assert.equal(nextReadLine({ status: "unreadable", nextReadAt: "2026-11-19T00:00:40Z" }, now), null);
@@ -222,7 +222,7 @@ test("ORB-367 담당 미리 고르기: 후보가 하나면 그것, 여럿이면 
 
 test("ORB-367 명령 템플릿 화면의 지금 상태 줄 - 그 판·그 해시의 6단계가 모두 ✓ 일 때만 통과로 말한다", () => {
   const steps = (ok: boolean) => Array.from({ length: 6 }, () => ({ ok }));
-  const t = { id: "t1", version: 2, hash: "h", status: "applied" };
+  const t = { id: "t1", version: 2, hash: "h", status: "applied", approvalId: null, card: null };
   assert.equal(templateStage([]).label, "템플릿 없음");
   assert.equal(templateStage([{ ...t, status: "proposed", test: null }]).label, "카드 적용 대기");
   assert.equal(templateStage([{ ...t, test: null }]).label, "시험 읽기 대기");

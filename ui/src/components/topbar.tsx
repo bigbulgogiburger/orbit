@@ -1,6 +1,6 @@
 // 위쪽 막대 — 사이드바 접기 · 지금 화면 이름 · ⌘K 찾기 · 실시간 연결 · 새로 만들기 · 테마.
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Bot, FolderGit2, FolderPlus, ListTodo, Monitor, Moon, Plus, Search, Sun, Target } from "lucide-react";
+import { Bot, FolderGit2, FolderPlus, ListTodo, Monitor, Moon, Plus, Rocket, Search, Sun, Target } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,9 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { usePermit } from "@/hooks/use-permit";
+import { useDir } from "@/hooks/use-directory";
+import { go } from "@/hooks/use-route";
+import { deployFormHref } from "@/lib/deploy-guide";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { changeStore, liveStore, openCreate, setPalette, setTheme, THEME_LABEL, themeStore, useStore, type Theme } from "@/lib/store";
 
@@ -103,8 +106,12 @@ const NEW_ITEMS: { what: "work" | "repo" | "project" | "agent" | "goal"; label: 
 
 function NewMenu() {
   const permit = usePermit();
+  const dir = useDir();
   const items = NEW_ITEMS.filter((it) => permit.canCreate(it.what));
-  if (items.length === 0) return null;
+  // 배포 요청도 여기서 시작한다(r1 J7-1: 홈에 배포로 가는 길이 없어 '새로 만들기'를 열어 봤다). ⌘K 의 '배포'와 같은 곳 - 그 프로젝트 화면의 배포 양식.
+  // 결정 권한이 있는 프로젝트만. 다섯 개가 넘으면 ⌘K 에서 고르게 한다(메뉴가 길어지지 않게).
+  const deployable = dir.projects.filter((p) => !p.archived && permit.why("decide", p.id) === null);
+  if (items.length === 0 && deployable.length === 0) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -121,6 +128,16 @@ function NewMenu() {
               <I /> {label}
             </DropdownMenuItem>
           </Fragment>
+        ))}
+        {deployable.length > 0 && items.length > 0 && <DropdownMenuSeparator />}
+        {deployable.length > 5 ? (
+          <DropdownMenuItem onSelect={() => setPalette(true)}>
+            <Rocket /> 배포 - 프로젝트 고르기
+          </DropdownMenuItem>
+        ) : deployable.map((p) => (
+          <DropdownMenuItem key={`deploy-${p.id}`} onSelect={() => go(deployFormHref(p.id))}>
+            <Rocket /> <span className="truncate" title={`${p.name} 배포`}>{p.name} 배포</span>
+          </DropdownMenuItem>
         ))}
       </DropdownMenuContent>
     </DropdownMenu>

@@ -2,6 +2,7 @@
 import { ago, localStamp } from "./format.ts";
 import type { StateMeta } from "./labels.ts";
 import { heldToast, nextSteps, ro, splitCode, type NextStep } from "./plain.ts";
+import type { Approval } from "./types.ts";
 
 /** 원천 표지 — '읽었어요' 는 정기 읽기가 한 번이라도 됐을 때만(확인(probe)은 에러를 모으지 않는다). */
 export const SOURCE_STATE: Record<string, StateMeta> = {
@@ -102,7 +103,7 @@ export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
 // ── ORB-367 에러에서 이슈까지 가는 길 ────────────────────────────────────────
 
 /** 서버 읽기 결과 수(src/observe/types.ts ReadResult) — 서로 다른 이슈 수. more = 밀린 로그·다음 쪽이 남음. */
-export type ReadResult = { created: number; updated: number; more: boolean };
+export type ReadResult = { created: number; updated: number; more: boolean; lines?: number };
 /** 소스가 만든 열린 이슈(서버 SourceIssues) — null 은 모름(손상 행), 숫자를 쓰지 않는다. */
 export type SourceIssues = { open: number; latest: { id: string; title: string } | null } | null;
 /** 못 읽음의 다음 길(서버 PROBLEM_NEXT). 없으면 옛 행·모르는 실패. */
@@ -129,7 +130,8 @@ export function nextReadLine(s: { status: string; nextReadAt?: string | null; re
   if (!Number.isFinite(t)) return null;
   const sec = Math.round((t - now) / 1000);
   if (sec < 10) return "곧 다시 읽어요";
-  if (sec < 60) return `약 ${Math.round(sec / 10) * 10}초 뒤 다시 읽어요`;
+  // 화면은 30초마다 다시 그린다 - 그보다 잘은 초 숫자는 멈춘 것처럼 보였다(r1 J5-2). 보이는 동안 계속 참인 말로.
+  if (sec < 60) return "1분 안에 다시 읽어요";
   if (sec < 3600) return `약 ${Math.round(sec / 60)}분 뒤 다시 읽어요`;
   return `${ago(s.nextReadAt, now)} 다시 읽어요`;
 }
@@ -147,11 +149,13 @@ export function issuesLine(issues: SourceIssues | undefined): string | null {
  */
 export function readResultText(r: ProbeReply & { readResult?: ReadResult; hostKey?: unknown; pendingHost?: unknown; reading?: boolean }, issuesHref: string, go: (href: string) => void, now = Date.now()): { text: string; tone: "ok" | "warn" | "bad"; action?: { label: string; run: () => void } } {
   if (r.reading === true || r.status !== "ok" || r.readResult === undefined) return probeResult(r, now);
-  const { created, updated, more } = r.readResult;
+  const { created, updated, more, lines } = r.readResult;
   const view = { label: "이슈 보기", run: () => go(issuesHref) };
   if (created > 0 && updated > 0) return { text: `이슈 ${created}건을 만들고, 이미 있는 이슈 ${updated}건에 횟수를 더했어요`, tone: "ok", action: view };
   if (created > 0) return { text: `이슈 ${created}건을 만들었어요`, tone: "ok", action: view };
   if (updated > 0) return { text: `이미 있는 이슈 ${updated}건에 횟수를 더했어요`, tone: "ok", action: view };
+  // 끝 N줄만 읽는 방식은 그 앞을 읽지 않았다 - 읽은 범위를 말한다(RV1-3)
+  if (lines !== undefined) return { text: `마지막 ${lines}줄에는 새 에러가 없어요`, tone: "ok" };
   return { text: more ? "이번에 읽은 범위에는 새 에러가 없어요 - 밀린 로그를 이어서 읽어요" : "새 에러가 없어요", tone: "ok" };
 }
 
@@ -193,19 +197,45 @@ export function defaultMonitorAgent(agents: readonly PickAgent[], projectId: str
 }
 
 /**
- * 명령 템플릿 화면의 지금 상태 한 줄(ORB-367 O1-4) — 켜진 판이 있으면 그것, 없으면 가장 새 판의 단계로 다음 할 일을 말한다.
+ * 명령 템플릿 화면의 지금 상태 한 줄(ORB-367 O1-4). 켜진 판을 먼저 보고, 최신 카드가 닫혔으면 켤 수 있는 판을 찾는다.
  * 시험 결과는 그 판·그 해시의 6단계가 모두 ✓ 일 때만 "통과"(모르거나 다른 해시면 통과로 말하지 않는다).
  */
-type StageTemplate = { id: string; version: number; hash: string; status: string; test: { templateId: string; hash: string; ok: boolean; steps: { ok: unknown }[] } | null };
+type StageTemplate = {
+  id: string; version: number; hash: string; status: string; approvalId: string | null;
+  test: { templateId: string; hash: string; ok: boolean; steps: { ok: unknown }[] } | null;
+  card: Pick<Approval, "status" | "answer" | "identityVerified" | "channel"> | null;
+};
+const templateTestPassed = (t: StageTemplate): boolean => t.test !== null && t.test.ok === true && t.test.templateId === t.id && t.test.hash === t.hash &&
+  t.test.steps.length === 6 && t.test.steps.every((s) => s.ok === true);
+
+export function templateCardClosed(t: Pick<StageTemplate, "status" | "card">): boolean {
+  return t.status === "proposed" && !!t.card && t.card.status !== "open" && t.card.status !== "answered";
+}
+
+/** 서버 templateStale 과 같은 판정. 이미 켜진 판은 새 카드가 발급돼도 계속 읽어요. */
+export function templateBlockedByNewerCard(t: Pick<StageTemplate, "status" | "version">, templates: readonly Pick<StageTemplate, "version" | "approvalId">[]): boolean {
+  return t.status !== "enabled" && templates.some((x) => x.version > t.version && x.approvalId !== null);
+}
+
+/** 이 판을 막은 더 새 카드 중 아직 이어 갈 수 있는 판(카드가 닫히지 않았고 그 판도 더 새 카드에 막히지 않음)이 있는가 - 없으면 새 판을 제안해야 한다(RV9·RV10) */
+export function templateNewerOpen(t: Pick<StageTemplate, "version">, templates: readonly Pick<StageTemplate, "version" | "approvalId" | "status" | "card">[]): boolean {
+  return templates.some((x) => x.version > t.version && x.approvalId !== null && !templateCardClosed(x) && !templateBlockedByNewerCard(x, templates));
+}
+
 export function templateStage(templates: readonly StageTemplate[]): { tone: "ok" | "info" | "warn" | "muted"; label: string; text: string } {
   const on = templates.find((t) => t.status === "enabled");
   if (on) return { tone: "ok", label: "정기 읽기 켜짐", text: `v${on.version}${ro(`v${on.version}`)} 정기적으로 읽어요.` };
-  const t = [...templates].filter((x) => x.status !== "retired").sort((a, b) => b.version - a.version)[0];
+  const [t, ...older] = templates.filter((x) => x.status !== "retired").sort((a, b) => b.version - a.version);
   if (!t) return { tone: "muted", label: "템플릿 없음", text: "아래에서 AI 와 대화로 읽기 템플릿을 만들어요." };
+  if (templateCardClosed(t)) {
+    const ready = older.find((x) => x.approvalId !== null && x.status === "applied" && !templateBlockedByNewerCard(x, templates) &&
+      x.card?.status === "applied" && x.card.answer === "approve" && x.card.identityVerified === true && x.card.channel !== "messenger" && templateTestPassed(x));
+    return ready
+      ? { tone: "info", label: "켜기 대기", text: `v${t.version} 카드는 닫혔어요. 시험 읽기를 통과한 v${ready.version}의 「켜기」를 눌러요.` }
+      : { tone: "warn", label: "카드 닫힘", text: `v${t.version} 카드는 닫혔어요 - 새 판을 제안해요.` };
+  }
   if (t.status === "proposed") return { tone: "warn", label: "카드 적용 대기", text: `v${t.version} 카드에 답하고 적용한 뒤 시험 읽기를 해요.` };
-  const passed = t.test !== null && t.test.ok && t.test.templateId === t.id && t.test.hash === t.hash &&
-    t.test.steps.length === 6 && t.test.steps.every((s) => s.ok === true);
-  if (passed) return { tone: "info", label: "켜기 대기", text: `v${t.version} 시험 읽기를 통과했어요. 켜야 정기적으로 읽어요.` };
+  if (templateTestPassed(t)) return { tone: "info", label: "켜기 대기", text: `v${t.version} 시험 읽기를 통과했어요. 켜야 정기적으로 읽어요.` };
   if (t.test !== null && t.test.templateId === t.id && t.test.hash === t.hash) return { tone: "warn", label: "시험 읽기 실패", text: `v${t.version} 의 실패한 단계 이유를 확인한 뒤 다시 시험해요.` };
   return { tone: "info", label: "시험 읽기 대기", text: `v${t.version} 카드를 적용했어요. 시험 읽기를 눌러 연결을 확인해요.` };
 }

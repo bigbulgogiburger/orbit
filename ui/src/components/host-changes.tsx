@@ -3,8 +3,9 @@
 // PR 제목·검사 이름은 자료라서 글자로만 그린다. 그 저장소의 것만 받는다(다른 저장소 주소는 서버가 거절).
 import { useState } from "react";
 import { ArrowRight, GitPullRequestArrow, RefreshCw, Trash2 } from "lucide-react";
-import { ActionButton, ErrorState, IdChip, ListGroup, ListSkeleton, Tone, When, Why } from "@/components/common";
+import { ActionButton, ErrorState, IdChip, ListGroup, ListSkeleton, Notice, Tone, When, Why } from "@/components/common";
 import { CHANGE_STATE, isWebUrl } from "@/components/provenance";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/hooks/use-api";
 import { usePermit } from "@/hooks/use-permit";
@@ -146,7 +147,7 @@ export function HostChanges({ trackerId, kind, projectId, onChange }: { trackerI
         <span className="inline-flex items-center gap-1 text-xs font-medium">
           <GitPullRequestArrow className="size-3.5" aria-hidden="true" /> 바깥 변경({what})
         </span>
-        <span className="text-xs text-muted-foreground">{q.data ? xs.length > 0 ? `${xs.length}개` : "아직 없음" : q.error ? "확인 못 함" : "읽는 중"}</span>
+        <span className="text-xs text-muted-foreground">{xs.length > 0 ? `${xs.length}개` : q.error ? "확인 못 함" : q.data ? "아직 없음" : "읽는 중"}</span>
         <form
           className="ml-auto flex min-w-0 flex-1 basis-60 items-center gap-1.5"
           onSubmit={(e) => {
@@ -179,7 +180,12 @@ export function HostChanges({ trackerId, kind, projectId, onChange }: { trackerI
       <p className="text-xs text-pretty text-muted-foreground">
         이 트래커 저장소의 {what} 만 받아요. 호스트에 읽기만 묻고 알림·검사·리뷰는 시작하지 않아요. 호스트 검사 보고는 근거일 뿐 승인이 아니에요.
       </p>
-      {q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : !q.data ? <ListSkeleton rows={3} /> : xs.length > 0 && (
+      {q.error ? q.data ? (
+        <Notice tone="warn" action={<Button size="sm" variant="outline" onClick={q.reload}>다시 읽기</Button>}>
+          바깥 변경을 다시 읽지 못했어요.
+        </Notice>
+      ) : <ErrorState error={q.error} onRetry={q.reload} /> : !q.data && <ListSkeleton rows={3} />}
+      {xs.length > 0 && (
         <ListGroup>
           {xs.map((c) => (
             <ChangeRow key={c.id} c={c} why={why} onChange={reload} />

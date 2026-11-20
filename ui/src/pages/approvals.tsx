@@ -29,9 +29,12 @@ import type { Approval, ObserveExecution } from "@/lib/types";
 function SubjectLine({ a }: { a: Approval }) {
   const dir = useDir();
   const nameOf = (id: string) => dir.projectOf(id)?.name ?? (id.startsWith("agt-") ? dir.agentOf(id)?.name : null) ?? dir.work.find((w) => w.id === id)?.title ?? null;
+  // 배포 카드는 줄 이름이 이미 '배포 번호'라 앞의 '배포' 낱말을 빼고 번호만(r1 J4-1: '배포 ·' 다음에 칩이 줄바꿈돼 따로 보였다)
+  const parts = subjectParts(a, nameOf);
+  const shown = a.kind === "deploy" && parts.some((p) => p.id) ? parts.filter((p) => p.id) : parts;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 break-words" title={a.subjectKey}>
-      {subjectParts(a, nameOf).map((p, i) => (
+      {shown.map((p, i) => (
         <Fragment key={i}>
           {i > 0 && <span aria-hidden="true">·</span>}
           {p.id ? <IdChip id={p.text} /> : <span className="min-w-0 break-words">{p.text}</span>}
@@ -286,10 +289,6 @@ export function ApprovalPage({ id }: { id: string }) {
               ["만든 이", <span className="flex flex-wrap items-center gap-2"><Actor actor={a.createdBy} /> <When iso={a.createdAt} className="text-xs" /></span>],
               [a.kind === "deploy" ? "배포 번호" : "결정 대상", <SubjectLine a={a} />],
               // '카드'는 주소·목록과 같은 이 판의 id, 판이 바뀌어도 같은 카드 지문(감사 cardId)은 따로(ORB-326 4)
-              ["카드 번호", <IdChip id={a.id} />],
-              ["카드 묶음 번호", <IdChip id={a.cardId} />],
-              ["본 화면 지문", <IdChip id={a.viewHash} max="12ch" />],
-              ["버전", <span className="tnum">v{a.version}</span>],
               a.answer !== null ? ["답한 이", a.answeredByName ?? "확인 못 함"] : null,
               a.answer !== null ? ["답한 신원", a.identityVerified === true ? "확인함" : "확인 못 함"] : null,
               a.answer !== null ? ["접수 경로", channelLabel(a.channel) ?? <span className="flex flex-wrap items-center gap-2">확인 못 함<CodeHint code={a.channel} /></span>] : null,
@@ -297,6 +296,18 @@ export function ApprovalPage({ id }: { id: string }) {
               a.appliedAt ? ["적용한 때", <When iso={a.appliedAt} />] : null,
             ]}
           />
+          {/* 결정에는 쓰지 않는 문의·감사용 값은 접어 둔다 - 지우지 않는다(r1 J4-1: 풀이 없는 번호·지문). 답은 서버가 본문 지문에 그대로 묶는다 */}
+          <details className="mt-3 text-sm">
+            <summary className="min-h-6 cursor-pointer text-muted-foreground">번호와 지문 - 문의·감사할 때 써요</summary>
+            <KV
+              rows={[
+              ["카드 번호", <IdChip id={a.id} />],
+              ["카드 묶음 번호", <IdChip id={a.cardId} />],
+              ["본 화면 지문", <IdChip id={a.viewHash} max="12ch" />],
+              ["버전", <span className="tnum">v{a.version}</span>],
+              ]}
+            />
+          </details>
         </Section>
         </aside>
       </div>

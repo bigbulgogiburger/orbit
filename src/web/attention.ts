@@ -113,7 +113,14 @@ async function repoCards(app: App, projectId: string, r: ProjectRepo, read: Read
   const pre = candidatesToRead(candidatesOf(app, projectId, r.rootCommit), s, null, watchRange === null ? CANDIDATE_LIMIT : CANDIDATE_LIMIT + 1);
   const [ws, got] = await Promise.all([
     watchRange === null ? null : read(r.path, watchRange.head, watchRange.base),
-    Promise.all(pre.map(async (c) => ({ c, cs: await read(r.path, c.head, c.base) }))),
+    Promise.all(pre.map(async (c): Promise<RepoCards["candidates"][number]> => {
+      try {
+        return { c, cs: await read(r.path, c.head, c.base) };
+      } catch {
+        // 아직 표시할 후보인지 모르므로 이 카드만 못 읽음으로 두고, 고른 뒤 범위 링크와 함께 보여 준다.
+        return { c, cs: { available: false, reason: "카드 상태를 확인하지 못했어요" } };
+      }
+    })),
   ]);
   const candidates = got.filter(({ c }) => ws === null || c.cardId !== ws.cardId).slice(0, CANDIDATE_LIMIT);
   return { s, watch, ws, candidates };
@@ -277,6 +284,9 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
       // 기본 범위와 같은 범위·같은 카드면 위에서 이미 보였다.
       if (watch !== null && ws !== null && ws.available && !(s.available && ws.cardId === s.cardId)) {
         cardLines(ws, `${title} · 커밋 ${watch.head.slice(0, 12)}`, `${href}?head=${watch.head}&base=${watch.base}`);
+      } else if (watch !== null && ws !== null && !ws.available && s.available) {
+        // 감시 카드를 못 읽으면 조용히 빼지 않는다 - 후보 카드와 같은 틈 줄(RV1-6). 기본 범위도 못 읽었으면 위 줄이 이미 말했다(두 번 말하지 않음).
+        push("gap", { title: `${title} · 커밋 ${watch.head.slice(0, 12)}`, why: `변경을 읽지 못했어요: ${ws.reason ?? "?"}`, projectId: p.id, href: `${href}?head=${watch.head}&base=${watch.base}`, at: null });
       }
       // 위임 후보의 카드 — 기본 범위와 다른 범위라 저장소 화면 맨 아래에서야 보이던 것을, 같은 규칙으로 올린다.
       // 제목은 해시 대신 이슈 제목(ORB-369 J6-1: 해시만으로는 어느 이슈의 결정인지 몰랐다). 같은 제목이 또 나오면 둘째부터 짧은 해시를 끝에 붙여 가른다.

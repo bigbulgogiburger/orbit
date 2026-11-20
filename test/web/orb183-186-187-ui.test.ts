@@ -39,7 +39,7 @@ function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { 
       if (name === "@/lib/labels") return labels;
       if (name === "@/lib/format") return format; // ORB-271 승인 카드 본문 시각(localizeTimes)
       if (name === "@/lib/route") return { RUN_ID_RE };
-      if (name === "@/hooks/use-api") return { useApi: (path: string | null) => (path?.endsWith("/execution") ? { ...(exec ?? { data: undefined, error: null }), reload() {} } : path === null ? { data: undefined, error: null, reload() {} } : { data: a, error: null, reload() {} }) };
+      if (name === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (path: string | null) => (path?.endsWith("/execution") ? { ...(exec ?? { data: undefined, error: null }), reload() {} } : path === null ? { data: undefined, error: null, reload() {} } : { data: a, error: null, reload() {} }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => undefined, leadOf: () => undefined, moodOf: () => "idle" }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (name === "@/lib/permissions") return permissions;

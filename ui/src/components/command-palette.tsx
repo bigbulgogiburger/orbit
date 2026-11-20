@@ -34,6 +34,7 @@ export function CommandPalette() {
   // 만들기·바꾸기 동작은 할 수 있는 것만 보인다(ORB-244, 위 막대·만들기 창과 같은 판단).
   const permit = usePermit();
   const can = permit.canCreate;
+  const deployable = dir.projects.filter((p) => !p.archived && permit.why("decide", p.id) === null);
 
   return (
     <CommandDialog open={open} onOpenChange={(v) => setPalette(v)} onCloseAutoFocus={(e) => { if (focusBack(paletteReturnTo(), document)) e.preventDefault(); }} title="찾기와 명령" description="화면 이동, 프로젝트·에이전트·이슈 찾기, 자주 하는 동작" className="sm:max-w-xl">
@@ -57,8 +58,8 @@ export function CommandPalette() {
             })}
           </CommandGroup>
           <CommandSeparator />
-          {dir.projects.length > 0 && <CommandGroup heading="배포">
-            {dir.projects.map((p) => <CommandItem key={`deploy-${p.id}`} value={`배포 deployment ${p.name} ${p.id}`} onSelect={run(() => go(`#/projects/${encodeURIComponent(p.id)}?deploy=1`))}>
+          {deployable.length > 0 && <CommandGroup heading="배포">
+            {deployable.map((p) => <CommandItem key={`deploy-${p.id}`} value={`배포 deployment ${p.name} ${p.id}`} onSelect={run(() => go(`#/projects/${encodeURIComponent(p.id)}?deploy=1`))}>
               <FolderGit2 /> <span className="truncate">{p.name} 배포</span>
             </CommandItem>)}
           </CommandGroup>}

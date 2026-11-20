@@ -150,7 +150,12 @@ test("ORB-315 재확인 T048: 승인 기록 '대상'은 원문 id 대신 이름 
   assert.equal(subjectText("work-zz", (id) => names[id]), "work-zz", "모르는 id 를 지어냈다");
   // ORB-326: 화면은 종류별 이름 조각(subjectParts)으로 그린다 — 원문은 여전히 풍선(title)
   assert.match(read("ui/src/pages/approvals.tsx"), /\[a\.kind === "deploy" \? "배포 번호" : "결정 대상", <SubjectLine a=\{a\} \/>\]/);
-  assert.match(read("ui/src/pages/approvals.tsx"), /title=\{a\.subjectKey\}>\s*\{subjectParts\(a, nameOf\)/);
+  const page = read("ui/src/pages/approvals.tsx");
+  const subject = page.slice(page.indexOf("function SubjectLine("), page.indexOf("function CardState("));
+  assert.match(subject, /const parts = subjectParts\(a, nameOf\);/);
+  assert.match(subject, /const shown = a\.kind === "deploy" && parts\.some\(\(p\) => p\.id\) \? parts\.filter\(\(p\) => p\.id\) : parts;/);
+  assert.match(subject, /title=\{a\.subjectKey\}>\s*\{shown\.map\(/);
+  assert.match(subject, /p\.id \? <IdChip id=\{p\.text\} \/> : <span[^>]*>\{p\.text\}<\/span>/);
 });
 
 test("ORB-315 재확인 S090: 실행 메모리 줄의 결과는 이름 - candidate·admission 코드·코드 한 줄 요약이 원값으로 남지 않는다", () => {

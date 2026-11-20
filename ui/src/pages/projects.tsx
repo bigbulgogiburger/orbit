@@ -8,9 +8,10 @@ import { ActionButton, AgentChip, CodeHint, Field, fieldAria, SELECT_CLASS, List
 import { projectsEmptyHint } from "@/lib/empty";
 import { Mascot } from "@/components/mascot";
 import { RunRows } from "@/pages/runs";
+import { holdText } from "@/pages/org";
 import { useState } from "react";
 import { useApi } from "@/hooks/use-api";
-import { useDir } from "@/hooks/use-directory";
+import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { api, del, enc, post } from "@/lib/api";
@@ -37,12 +38,14 @@ export function ProjectsPage() {
     </>} />
     {projects.length === 0 ? <EmptyState title="아직 프로젝트가 없어요" hint={projectsEmptyHint(canRepo, canProject, createWhy)} /> : <ListGroup>{projects.map((p) => {
       const lead = dir.leadOf(p.id);
+      const mood = lead ? dir.moodOf(lead) : undefined;
+      const leadText = lead ? `담당 ${lead.name}${mood ? ` · ${MOOD_TEXT[mood]}` : ""}` : "담당 없음";
       const agents = dir.agents.filter((a) => a.projectId === p.id && a.status !== "retired").length;
       const waiting = dir.attention?.items.filter((i) => i.projectId === p.id).length;
       const work = dir.workCounts === undefined ? "-" : dir.work.filter((w) => w.projectId === p.id && w.status !== "done" && w.status !== "cancelled").length;
       return <ListRow key={p.id} href={`#/projects/${enc(p.id)}`} title={p.name}
-        icon={lead ? <Mascot look={lead.look} seed={lead.id} mood={dir.moodOf(lead)} size={24} /> : <FolderGit2 className="size-4" />}
-        meta={`저장소 ${p.repos.length}개 · 에이전트 ${dir.ready ? agents : "-"}명 · 열린 이슈 ${work}${lead ? ` · 담당 ${lead.name}` : " · 담당 없음"}${waiting === undefined ? " · 볼 일 확인 못 함" : ""}`}
+        icon={lead ? <Mascot look={lead.look} seed={lead.id} mood={mood} size={24} /> : <FolderGit2 className="size-4" />}
+        meta={`저장소 ${p.repos.length}개 · 에이전트 ${dir.ready ? agents : "-"}명 · 열린 이슈 ${work} · ${leadText}${waiting === undefined ? " · 볼 일 확인 못 함" : ""}`}
         badges={<><Tone tone="muted">{MODE[p.mode] ?? p.mode}</Tone>{waiting !== undefined && waiting > 0 && <Tone tone="brand">볼 일 {waiting}</Tone>}</>}
         time={<When iso={p.updatedAt} />} />;
     })}</ListGroup>}
@@ -229,15 +232,18 @@ export function ProjectPage({ id }: { id: string }) {
   const reading = unknown && !attentionFailed;
   // 내가 정하거나 적용할 카드는 위 '기다리는 결정'에 이미 있다 - 같은 카드를 아래 묶음에 한 번 더 그리지 않는다
   const otherApprovals = approvals.filter((a) => !decisions?.some((i) => i.href === `#/approvals/${a.id}`));
-  const action = reading ? undefined : unknown ? <Button size="sm" onClick={() => { q.reload(); dir.reloadAttention?.(); bumpChange(); }}>다시 읽기</Button>
+  const otherAction = reading ? undefined : unknown ? <Button size="sm" onClick={() => { q.reload(); dir.reloadAttention?.(); bumpChange(); }}>다시 읽기</Button>
     : decision ? <Button asChild size="sm"><a href={decision.href}>결정 보기</a></Button>
     : approvals[0] ? <Button asChild size="sm"><a href={`#/approvals/${enc(approvals[0].id)}`}>승인 카드 보기</a></Button>
-    : !lead ? <Button size="sm" disabled={manageWhy !== null} onClick={() => openCreate("agent", { projectId: p.id })}>담당 에이전트 만들기</Button>
-    : p.repos.length === 0 ? <Button size="sm" disabled={manageWhy !== null} onClick={() => openCreate("repo", { projectId: p.id })}>저장소 붙이기</Button> : undefined;
-  const needRepo = !unknown && !decision && approvals.length === 0 && !!lead && p.repos.length === 0;
+    : lead && lead.holds.length > 0 ? <Button asChild size="sm" variant="outline"><a href={`#/agents/${enc(lead.id)}`}>담당 보기</a></Button>
+    : !lead ? <Button size="sm" disabled={manageWhy !== null} onClick={() => openCreate("agent", { projectId: p.id })}>담당 에이전트 만들기</Button> : undefined;
+  const repoAction = !unknown && otherAction === undefined && p.repos.length === 0 ? <Button size="sm" disabled={manageWhy !== null} onClick={() => openCreate("repo", { projectId: p.id })}>저장소 붙이기</Button> : undefined;
+  const action = otherAction ?? repoAction;
   const message = reading ? "기다리는 결정을 가져오고 있어요." : unknown ? "기다리는 결정을 확인하지 못했어요."
     : decisions!.length > 0 ? `결정하거나 적용할 변경이 ${decisions!.length}건 있어요.`
     : approvals.length > 0 ? `열린 승인 카드 ${approvals.length}건이 기다려요.`
+    // 담당이 멈춰 있으면 그 사실과 사유를 맨 위에서 말한다(main 은 담당 줄에 멈춤 사유를 보였다 - RV3-m1)
+    : lead && lead.holds.length > 0 ? `담당 ${lead.name}${josa(lead.name, "이", "가")} 멈춰 있어 새 일을 시작하지 않아요 - ${lead.holds.map(holdText).join(", ")}.`
     : !lead ? "담당 에이전트를 만들고 새 변경과 이슈를 위임해요."
     : p.repos.length === 0 ? "저장소를 붙이면 코드의 변경을 검사할 수 있어요."
     : "이슈와 최근 실행에서 진행을 확인해요.";
@@ -246,7 +252,7 @@ export function ProjectPage({ id }: { id: string }) {
       <PageHeader crumbs={[{ label: "프로젝트", href: "#/projects" }]} title={p.name}
         meta={<><Tone tone="muted">{MODE[p.mode] ?? p.mode}</Tone><span>저장소 {p.repos.length}개</span>{lead ? <AgentChip id={lead.id} size={24} /> : <span>담당 없음</span>}</>}
         actions={<>{targets.data && targets.data.targets.length > 0 && <Button variant="outline" disabled={deployWhy !== null} onClick={() => openDeployForm()}>배포</Button>}{decideWhy === null && <Button onClick={() => openCreate("work", { projectId: p.id })}><Plus /> 이슈</Button>}<Why why={targets.data && targets.data.targets.length > 0 ? deployWhy ?? decideWhy ?? manageWhy : decideWhy ?? manageWhy} /></>} />
-      <StatusStrip tone={reading ? "muted" : unknown ? "warn" : "info"} label={reading ? "읽는 중" : unknown ? "확인 못 함" : "프로젝트"} action={action}>{message}</StatusStrip>
+      <StatusStrip tone={reading ? "muted" : unknown || (decisions!.length === 0 && approvals.length === 0 && !!lead && lead.holds.length > 0) ? "warn" : "info"} label={reading ? "읽는 중" : unknown ? "확인 못 함" : "프로젝트"} action={action}>{message}</StatusStrip>
       {(unknown || (!decision && approvals.length === 0 && (!lead || p.repos.length === 0))) && <Why why={manageWhy} />}
       {/* 머리 아래 첫 단: 본문 + 오른쪽 곁칸(속성). 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭 - 곁칸 옆에 두면 1280px 에서 실행 줄이 세 줄로 접힌다. 1024px 아래에서는 속성이 첫 묶음 바로 아래로 온다 */}
       <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -277,11 +283,12 @@ export function ProjectPage({ id }: { id: string }) {
         </aside>
       </div>
       {/* 서버가 성공한 모니터링 정기 읽기를 빼고 준다(홈과 같은 규칙) - 뺀 것이 있을 때만(runsHidObserveReads) 뺐다는 것과 전부 보는 법을 말한다 */}
-      <Section title="최근 실행" description={d.runsHidObserveReads ? <>성공한 모니터링 정기 읽기는 빼고 보여요. <a href="#/runs" className="underline">실행 기록</a>에서 「모니터링 정기 읽기 숨기기」를 끄면 모두 볼 수 있어요.</> : undefined}><RunRows runs={d.runs} estop={permit.estop} /></Section>
+      <Section title="최근 실행" description={d.runsHidObserveReads ? <>성공한 모니터링 읽기(정기 읽기·지금 읽기)는 빼고 보여요. <a href={`#/runs?project=${enc(p.id)}`} className="underline">이 프로젝트의 실행 기록</a>에서 「모니터링 정기 읽기 숨기기」를 끄면 모두 볼 수 있어요.</> : undefined}><RunRows runs={d.runs} estop={permit.estop} /></Section>
       <Section title="설정" variant="boxed">
         <div className="min-w-0 space-y-7">
           <Section title="담당과 무인 실행">
             {lead ? <div className="flex flex-wrap items-center gap-2"><AgentChip id={lead.id} size={24} /><span className="text-sm">담당 · 모델 {lead.brain} · {span(lead.heartbeatSec * 1000)}마다 깨어나요</span></div> : <p className="text-sm text-muted-foreground">담당 에이전트가 없어요.</p>}
+            {lead && lead.holds.length > 0 && <p className="mt-1 text-sm text-warn">멈춤 사유: {lead.holds.map(holdText).join(", ")}</p>}
             <div className="mt-3 flex flex-wrap items-start gap-3 border-t border-border pt-3"><ShieldOff className="size-4 shrink-0" aria-hidden="true" />
               {d.unattended ? <UnattendedLines u={d.unattended} /> : <p className="text-sm">무인 실행 조건은 확인 못 함</p>}
               <ActionButton variant="outline" size="sm" disabled={manageWhy !== null} disabledReason={manageWhy} onAct={() => post<Approval>(`/api/projects/${enc(p.id)}/unattended`, { allow: !p.allowUnattendedLocal })}
@@ -291,7 +298,7 @@ export function ProjectPage({ id }: { id: string }) {
               </ActionButton>
             </div>
           </Section>
-          <Section title="저장소" action={!needRepo && <Button variant="outline" size="sm" disabled={manageWhy !== null} onClick={() => openCreate("repo", { projectId: p.id })}><Plus /> 저장소 붙이기</Button>}>
+          <Section title="저장소" action={repoAction === undefined && <Button variant="outline" size="sm" disabled={manageWhy !== null} onClick={() => openCreate("repo", { projectId: p.id })}><Plus /> 저장소 붙이기</Button>}>
             {p.repos.length === 0 ? <p className="text-sm text-muted-foreground">저장소가 없어요.</p> : <ul className="divide-y divide-border">{p.repos.map((r) => <li key={r.rootCommit}><a href={`#/projects/${enc(p.id)}/repos/${enc(r.rootCommit)}`} className="flex min-w-0 flex-wrap items-center gap-2 py-2 text-sm"><GitBranch className="size-4" /><span className="min-w-0 break-all" title={r.path}>{r.name}</span><span className="ml-auto text-xs">변경 보기</span></a></li>)}</ul>}
             {p.repos.length > 0 && <WatchBranches key={p.watchBranches.join(",")} p={p} canManage={d.canManageMembers === true} reload={q.reload} />}
             <Why why={manageWhy} />

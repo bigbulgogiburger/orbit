@@ -179,14 +179,18 @@ function etagMatches(header: string | undefined, etag: string): boolean {
 const COMPRESSIBLE = new Set([".js", ".css", ".svg", ".json", ".html"]);
 const GZIP_MIN = 1024;
 /** q=0 으로 거절한 gzip 은 누르지 않는다. */
-function acceptsGzip(header: string | undefined): boolean {
+export function acceptsGzip(header: string | undefined): boolean {
+  // gzip 을 이름으로 적은 항목이 * 보다 앞선다(적힌 순서와 무관 - RV1-9). 둘 다 없으면 누르지 않는다.
+  let star: boolean | undefined;
   for (const part of (header ?? "").split(",")) {
-    const [name, ...params] = part.trim().toLowerCase().split(";");
+    const [name = "", ...params] = part.toLowerCase().split(";").map((p) => p.trim());
     if (name !== "gzip" && name !== "*") continue;
-    const q = params.map((p) => p.trim()).find((p) => p.startsWith("q="));
-    return q === undefined || Number(q.slice(2)) > 0;
+    const q = params.find((p) => p.startsWith("q="));
+    const ok = q === undefined || Number(q.slice(2)) > 0;
+    if (name === "gzip") return ok;
+    star ??= ok;
   }
-  return false;
+  return star ?? false;
 }
 
 /** 눌린 결과는 이름에 내용 해시가 든 파일만 한 번 만들어 둔다 — 총량 상한을 넘으면 오래된 것부터 버린다. 경로 확인은 매번 위에서 다시 한다. */

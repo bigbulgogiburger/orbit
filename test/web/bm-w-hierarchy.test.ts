@@ -51,8 +51,8 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
   });
   return (name: string, props: Record<string, unknown>) => { cursor = 0; return mod.exports[name](props) as Node; };
 }
-const work = { id: "w", title: "막힌 일", projectId: "p", projectName: "프로젝트", status: "blocked", priority: "P1", version: 2, kind: "task", source: "local", createdBy: "system", assigneeAgentId: "agent", body: "본문", goalId: null };
-const runs = { runs: [{ id: "run", status: "failed", outcome: "brain:failed", refs: {}, startedAt: "", error: null }], startCards: [], queue: [] };
+const work = { id: "w", title: "막힌 일", projectId: "p", projectName: "프로젝트", status: "blocked", priority: "P1", version: 2, kind: "task", source: "local", createdBy: "system", assigneeAgentId: "agent", body: "본문", goalId: null, blockedBy: { kind: "run", runId: "run" } };
+const runs = { runs: [{ id: "run", status: "failed", outcome: "brain:failed", refs: {}, error: null }], startCards: [], queue: [] };
 function workScreen(w = work, v: unknown = runs, error: unknown = null, allowed = true) {
   return screen("pages/work.tsx", {
     "@/hooks/use-api": { useApi: (path: string) => ({ data: path.endsWith("/runs") ? v : w, error: path.endsWith("/runs") ? error : null, reload() {} }) },
