@@ -6,6 +6,7 @@ import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
+import { STATE, TONE_SYMBOL } from "../../ui/src/lib/labels.ts";
 
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
@@ -28,7 +29,7 @@ ${source.slice(start)}
   { loader: "tsx", format: "cjs", jsx: "automatic" },
 );
 const mod = { exports: {} as Record<string, any> };
-const sandbox: Record<string, unknown> = { module: mod, exports: mod.exports, require: (name: string) => req(name) };
+const sandbox: Record<string, unknown> = { module: mod, exports: mod.exports, require: (name: string) => req(name), STATE, TONE_SYMBOL };
 sandbox.globalThis = sandbox;
 runInNewContext(code, sandbox);
 const { ListGroup, ListRow, ListSkeleton, StatusStrip, Field, fieldAria, Stat, NextUp } = mod.exports;
@@ -85,7 +86,7 @@ test("ORB-362 ListRow: 제목을 줄바꿈하는 줄은 덧붙임이 폭 0 으�
 test("ORB-362 StatusStrip: 기호와 글은 따로 감싸 표지의 간격을 받는다 - 기호는 보조 기술에서 감춘다", () => {
   const out = html(h(StatusStrip, { tone: "warn", label: "검토 중", icon: "◆" }, "바뀐 내용을 보고 정해 주세요."));
   assert.match(out, /<span aria-hidden="true">◆<\/span><span>검토 중<\/span>/);
-  assert.doesNotMatch(html(h(StatusStrip, { tone: "info", label: "결정 대기" }, "답을 기다려요.")), /aria-hidden/);
+  assert.match(html(h(StatusStrip, { tone: "info", label: "결정 대기" }, "답을 기다려요.")), /<span aria-hidden="true">◆<\/span><span>결정 대기<\/span>/);
 });
 
 test("ORB-362 ListRow: 상태 색은 앞 기호에만 - 줄 한쪽 색 막대를 쓰지 않는다", () => {
@@ -141,10 +142,11 @@ test("ORB-362 StatusStrip: 상태 표지 → 한 문장 → 코드 표지 → �
   assert.doesNotMatch(out, /bg-info-soft/, "bad·warn 이 아닌데 줄 바탕에 색을 썼다");
 });
 
-test("ORB-362 StatusStrip: bad·warn 만 옅은 바탕이고 그때 표지는 카드색 바탕이라 묻히지 않는다", () => {
+test("ORB-362 StatusStrip: bad·warn 만 옅은 바탕이고 표지는 해당 상태색으로 그린다", () => {
   const bad = html(h(StatusStrip, { tone: "bad", label: "막힘" }, "예산 한도에 걸려 멈췄어요."));
   assert.match(bad, /^<div role="status" class="[^"]*bg-bad-soft/);
-  assert.match(bad, /<span data-tone="bad" class="bg-card">/);
+  assert.match(bad, /<span data-tone="bad">/);
+  assert.doesNotMatch(bad, /bg-card/);
   assert.doesNotMatch(bad, /<a |<button/, "할 일이 없는데 단추를 그렸다");
   assert.match(html(h(StatusStrip, { tone: "warn", label: "보류" }, "확인 못 함")), /bg-warn-soft/);
 });

@@ -137,7 +137,7 @@ test("목표·예산·출처별 근거·홈: 줄이면서 사실을 빼지 않�
   // 열린 멈춤(hard)은 막힘이라 원인 코드 표지가 붙는다(경고·풀린 사건에는 붙이지 않는다)
   assert.match(b, /badges=\{i\.resolvedAt \? <Tone tone="muted"><span aria-hidden="true">✓<\/span> 풀림<\/Tone> : <><StateBadge k=\{i\.level\} table=\{INCIDENT_STATE\} \/>\{i\.level === "hard" && <CodeHint code="BUDGET_HARD" \/>\}<\/>\}/);
   // 풀린 줄의 시각은 풀린 때다 - 연 때를 '풀림' 옆에 두면 그때 풀린 것처럼 읽힌다
-  assert.match(b, /: "열림"\} · <When iso=\{i\.resolvedAt \?\? i\.openedAt\} \/><\/>\}/);
+  assert.match(b, /time=\{<When iso=\{i\.resolvedAt \?\? i\.openedAt\} \/>\}/);
   assert.match(b, /i\.resolvedAt \? .\$\{INCIDENT_STATE\[i\.level\]\?\.text \?\? "사건"\} → \$\{RESOLUTION\[i\.resolution \?\? ""\] \?\? "풀림"\}. : "열림"/);
   // 출처별 근거: 가운데 칸(상태 표지)이 폭 0 으로 눌려 글이 한 글자씩 쪼개지지 않게 바닥 폭
   assert.match(ui("components/provenance.tsx"), /<div className="min-w-40 flex-1 space-y-1\.5">\{children\}<\/div>/);
@@ -174,7 +174,7 @@ test("상세 화면 틀: 프로젝트·에이전트 상세는 머리 아래 첫 
   const p = ui("pages/projects.tsx");
   assert.doesNotMatch(p, /<p className="flex flex-wrap gap-2 text-xs">프로젝트 id/, "속성이 설정 상자 끝의 맨 글로 남았다");
   // 프로젝트: 첫 단은 기다리는 결정·이슈·배포 대상까지
-  const deploy = p.indexOf("<DeployPanel projectId={p.id} settings />");
+  const deploy = p.indexOf('<DeployPanel projectId={p.id} settings actionVariant="outline" />');
   assert.ok(p.indexOf(GRID) < deploy && deploy < p.indexOf('aria-label="프로젝트 속성"'), "배포 대상이 첫 단 밖에 있다");
   // 상자 안 상자: 배포 카드 받기의 '먼저 할 일' 띠를 테두리 상자로 한 번 더 감싸지 않는다
   assert.match(ui("components/deploy.tsx"), /return need\?<div id=\{DEPLOY_FORM_ID\} tabIndex=\{-1\} className="min-w-0 space-y-2"><h3 className="text-sm font-medium">배포 카드 받기<\/h3><NeedBox need=\{need\}\/><\/div>/);
@@ -228,7 +228,7 @@ test("위치 줄의 구분 기호는 흐리게 깎지 않는다(대비 4.5 이�
   assert.ok(nav.length > 0);
   assert.match(nav, /<span aria-hidden="true" className="text-subtle-foreground">\n\s*\/\n\s*<\/span>/);
   assert.doesNotMatch(nav, /opacity-/);
-  assert.match(ui("pages/skills.tsx"), /<ListRow icon=\{<Eye className="size-4" \/>\} title=\{s\.name\} wrapTitle meta=/);
+  assert.match(ui("pages/skills.tsx"), /<ListRow className="list-row-stack-sm" icon=\{<Eye className="size-4" \/>\} title=\{s\.name\} wrapTitle meta=/);
 });
 
 test("만들기 창: 열리면 첫 입력 칸에 초점 - 자료를 읽은 뒤 양식이 그려지는 창(이슈·목표)도 '닫기' 단추에 초점이 남지 않는다", () => {

@@ -6,7 +6,7 @@ import { CalendarClock, HeartPulse, OctagonPause, Play, Plus, Power, RefreshCw }
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, Field, FormActions, IdChip, ListGroup, ListRow, StatusStrip, NeedBox, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
+import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, Field, FormActions, IdChip, ListGroup, ListRow, StatusStrip, NeedBox, NeedButtons, Notice, PageHeader, PageSkeleton, PowerActionButton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { NEED_PROJECT, routineNeed } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -203,15 +203,17 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
   const coolText = cooling ? `${absTime(c.cooldownUntil!)}까지 쉬는 중` : "";
   // 깨우기는 그 프로젝트의 결정 권한(서버 wake 의 mustApprove, ORB-299)
   const wakeWhy = usePermit().why("decide", c.id);
+  const wakeDisabledReason = lead === null ? "담당이 없어서 깨울 수 없어요" : c.repos === 0 ? "저장소가 없어서 깨울 수 없어요" : wakeWhy;
   return (
     <div>
       <ListRow title={<a href={`#/projects/${enc(c.id)}`} title={`${c.name} · 저장소 ${c.repos}개 · ${c.watchBranches.join(", ")}`} className="hover:underline">{c.name}</a>}
         meta={<span className="inline-flex flex-wrap items-center gap-2">{lead ? <AgentChip id={lead.id} size={20} /> : "담당 없음"}{c.currentRun ? `${runKindLabel(c.currentRun)} 도는 중${c.strikes > 0 ? ` · 연속 실패 ${c.strikes}` : ""}${cooling ? ` · ${coolText}` : ""}` : c.strikes > 0 ? `연속 실패 ${c.strikes}${cooling ? ` · ${coolText}` : ""}` : cooling ? coolText : "실행 중인 일 없음"}<span>저장소 {c.repos}개 · {c.watchBranches.length > 0 ? `${c.watchBranches.join(", ")} 지켜봄` : "지켜보는 branch 없음"}</span></span>}
         badges={<Tone tone={u.tone}><span aria-hidden="true">{u.sym}</span>{u.text}</Tone>}
         time={<When iso={c.lastWakeAt} />} action={<>
-      {lead && c.repos > 0 && (
+      {lead && c.repos > 0 ? (
         <ActionButton
-          disabled={wakeWhy !== null}
+          disabled={wakeDisabledReason !== null}
+          disabledReason={wakeDisabledReason}
           onAct={() => post(`/api/agents/${enc(lead.id)}/wake`, { reason: "사람이 깨움" })}
           confirmTitle={`${lead.name}${josa(lead.name, "을", "를")} 깨울까요?`}
           confirm={wakeConfirm(c.unattended.isolated)}
@@ -224,9 +226,9 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
         >
           <HeartPulse /> 깨우기
         </ActionButton>
-      )}
-      {lead && c.repos > 0 && <Why why={wakeWhy} className="basis-full text-right" />}
+      ) : <Button size="sm" variant="outline" disabled><HeartPulse /> 깨우기</Button>}
       </>} />
+      {(!lead || c.repos === 0) && <Why why={wakeDisabledReason} className="px-3 pb-2 text-right" />}
       {/* 무인 실행이 꺼진 프로젝트는 그 줄에서 바로 다음 길(실행 환경 · 그 프로젝트의 무인 실행 허용 요청) - ORB-273 */}
       {!c.unattended.isolated && !c.unattended.allowLocal && <p className="px-3 pb-2 text-xs text-muted-foreground"><NoUnattendedNext projectId={c.id} /></p>}
     </div>
@@ -288,19 +290,14 @@ function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
       <ListRow wrapTitle title={KIND[r.kind] ?? "정기 점검"} meta={<span className="inline-flex flex-wrap items-center gap-2">{dir.projectOf(r.projectId)?.name ?? "프로젝트 확인 못 함"} · {scheduleText(r.schedule)}{res && <span className={res.problems.length > 0 ? "text-warn" : undefined}>{hideCodes(res.summary)}</span>}<CodeHint code={r.schedule} /></span>}
         badges={<StateBadge k={r.enabled ? "active" : "paused"} text={r.enabled ? "켜짐" : "꺼짐"} />}
         time={<When iso={r.nextAt} prefix="다음 " />} action={<>
-        <ActionButton
+        <PowerActionButton enabled={r.enabled}
           disabled={routineWhy !== null}
           onAct={() => api("PATCH", `/api/routines/${enc(r.id)}`, { enabled: !r.enabled })}
           confirm={!r.enabled && r.kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요. 무인 실행 조건(격리 장소·허용 카드)이 있을 때만 돌아요." : undefined}
           confirmLabel="켜기"
           ok={r.enabled ? "껐어요" : "켰어요"}
           after={onChanged}
-          size="sm"
-          variant="ghost"
-          className="rounded-md"
-        >
-          {r.enabled ? "끄기" : "켜기"}
-        </ActionButton>
+        />
         </>} />
       {r.command && <p className="px-3 text-xs"><CodeHint code={r.command} /></p>}
       {/* 찾은 문제는 풍선말이 아니라 줄 아래에 - 키보드·터치로도 볼 수 있다 */}
@@ -328,7 +325,7 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
   const need = dir.ready ? routineNeed(dir.projects) : null;
   if (need !== null)
     return (
-      <div className="mt-3">
+      <div className="mt-3 secondary-actions">
         <NeedBox need={need} />
       </div>
     );
@@ -375,6 +372,7 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
         </Field>
       </div>
       <ActionButton
+        variant="outline"
         onAct={() => post("/api/routines", { projectId, kind, schedule: schedule.trim(), ...(kind === "custom" ? { command } : {}) })}
         confirm={kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요(보안 샌드박스 아님). 무인 실행 조건(격리 장소·허용 카드)이 있을 때만 돌아요." : undefined}
         confirmLabel="추가"
@@ -431,7 +429,7 @@ export function HeartbeatPage() {
 
             <Button
               size="sm"
-              variant={o.estop.on ? "outline" : "default"}
+              variant="outline"
               className="rounded-md"
               disabled={addRoutineWhy !== null}
               aria-describedby={addRoutineWhy ? "routine-why-head" : undefined}
@@ -461,7 +459,7 @@ export function HeartbeatPage() {
           className="rounded-md"
         >
           <Play /> 다시 돌리기
-        </ActionButton>)}<ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 번 살폈어요" after={refresh} size="sm" variant="outline" className="rounded-md" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined} disabledReason={viewer ? VIEW_ONLY_REASON : "지금 도는 중이에요 - 끝나면 다시 돌릴 수 있어요"}>
+        </ActionButton>)}<ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 번 살폈어요" after={refresh} size="sm" variant={o.estop.on ? "outline" : "default"} className="rounded-md" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined} disabledReason={viewer ? VIEW_ONLY_REASON : "지금 도는 중이에요 - 끝나면 다시 돌릴 수 있어요"}>
               <RefreshCw /> 지금 한 번 살피기
             </ActionButton></>}>
         {last?.at ? <When iso={last.at} prefix="마지막 확인 " /> : "아직 확인한 적 없어요"} · {o.estop.on ? "다음 확인: 멈춤 중(새 자동 실행 없음)" : o.tick.nextAt ? <When iso={o.tick.nextAt} prefix="다음 확인 " /> : "자동 확인을 돌리지 않아요"}{o.tick.intervalSec !== null && ` · 간격 ${span(o.tick.intervalSec * 1000)}`}
@@ -475,7 +473,7 @@ export function HeartbeatPage() {
       )}
       <Section title="누가 제어 중" description="프로젝트마다 담당 에이전트 하나가 지켜봐요. 담당이 없거나 쉬는 중이면 지켜보지 않아요.">
         {o.projects.length === 0 ? (
-          <EmptyState compact title="아직 지켜볼 프로젝트가 없어요" hint="저장소를 붙이고 담당 에이전트를 두면 여기서 돌기 시작해요." action={<NeedButtons actions={NEED_PROJECT.actions} />} />
+          <EmptyState compact title="아직 지켜볼 프로젝트가 없어요" hint="저장소를 붙이고 담당 에이전트를 두면 여기서 돌기 시작해요." action={<span className="secondary-actions contents"><NeedButtons actions={NEED_PROJECT.actions} /></span>} />
         ) : (
           <ListGroup>
             {o.projects.map((c) => (

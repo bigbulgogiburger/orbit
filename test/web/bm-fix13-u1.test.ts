@@ -42,8 +42,6 @@ function text(tree: unknown): string {
 }
 
 function screen(file: string, component: string, mocks: Record<string, unknown>) {
-  const source = readFileSync(new URL(`../../ui/src/${file}`, import.meta.url), "utf8");
-  const module = { exports: {} as Record<string, (props: object) => Node> };
   const state: unknown[] = [];
   const refs: { current: unknown }[] = [];
   const dependencies: unknown[][] = [];
@@ -76,11 +74,18 @@ function screen(file: string, component: string, mocks: Record<string, unknown>)
     cn: { cn: (...values: unknown[]) => values.filter(Boolean).join(" ") },
     ...mocks,
   };
-  runInNewContext(transformSync(source, { loader: "tsx", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
-    module, exports: module.exports, jsx, Fragment: "Fragment", require: (name: string) => modules[name] ?? parts,
-  });
+  const load = (path: string) => {
+    const source = readFileSync(new URL(`../../ui/src/${path}`, import.meta.url), "utf8");
+    const module = { exports: {} as Record<string, (props: object) => Node> };
+    runInNewContext(transformSync(source, { loader: "tsx", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+      module, exports: module.exports, jsx, Fragment: "Fragment", require: (name: string) => modules[name] ?? parts,
+    });
+    return module.exports;
+  };
+  if (file === "pages/projects.tsx") modules["@/pages/home"] = load("pages/home.tsx");
+  const exports = load(file);
   return {
-    render(props = {}) { stateCursor = refCursor = effectCursor = 0; return nodes(module.exports[component]!(props)); },
+    render(props = {}) { stateCursor = refCursor = effectCursor = 0; return nodes(exports[component]!(props)); },
     flushEffects() { for (const effect of effects.splice(0)) effect(); },
   };
 }
@@ -91,14 +96,14 @@ test("RV5: 프로젝트 상세의 저장소 붙이기는 머리와 설정 중 �
     ["담당이 멈춤", { items: [] }, [{ ...lead, holds: ["estop"] }], [], false, true],
     ["담당 없음", { items: [] }, [], [], false, true],
     ["대기열 읽는 중", undefined, [lead], [], false, true],
-    ["결정 대기", { items: [{ projectId: project.id, kind: "decide", href: "#/approvals/1" }] }, [lead], [], false, true],
+    ["결정 대기", { items: [{ projectId: project.id, kind: "decide", href: "#/approvals/1", title: "결정 카드", why: "검토해 주세요" }] }, [lead], [], false, true],
     ["승인 대기", { items: [] }, [lead], [{ id: "1", status: "open" }], false, true],
     ["관리 권한 없음", { items: [] }, [{ ...lead, holds: ["estop"] }], [], false, false],
   ] as const) {
     const creates: unknown[][] = [];
     const view = screen("pages/projects.tsx", "ProjectPage", {
       "@/hooks/use-api": { useApi: (path: string) => loaded(path.startsWith("/api/deploy/") ? { targets: [] } : { project, agents, approvals, work: [], runs: [], members: [] }) },
-      "@/hooks/use-directory": { useDir: () => ({ attention, people: [] }) },
+      "@/hooks/use-directory": { useDir: () => ({ attention, people: [], projectOf: () => project, leadOf: () => undefined }) },
       "@/hooks/use-permit": { usePermit: () => ({ why: () => allowed ? null : "권한이 없어요" }) },
       "@/lib/store": { openCreate: (kind: string, options: { projectId: string }) => creates.push([kind, { ...options }]) },
       "@/pages/org": { holdText: () => "모두 멈춤" },

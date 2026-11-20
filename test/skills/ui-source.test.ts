@@ -7,15 +7,19 @@ import { CLOSE_DRAFT, answeredLabel, busyNote, chatTag, chatText, draftLabel, ke
 
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-/** 끄기(retire) ActionButton 덩어리 — 확인창·얼린 상태·바뀜 막기·얼린 상태를 보냄이 다 있어야 한다. */
+const retireChanged = /changed: \(f: Pick<Skill, "status">\) => f\.status !== s\.status,/;
+
+/** 확인창·얼린 상태·바뀜 막기·얼린 상태 전송을 공유 속성에서 검사한다. */
 function retireGuarded(src: string): boolean {
-  const i = src.indexOf("/retire`");
-  if (i < 0) return false;
-  const start = src.lastIndexOf("<ActionButton", i);
-  const end = src.indexOf("</ActionButton>", i);
+  const start = src.indexOf("const retire = {");
+  const end = src.indexOf("\n  };", start);
   if (start < 0 || end < 0) return false;
   const block = src.slice(start, end);
-  return /confirm=/.test(block) && /freeze=\{\(\) => \(\{ id: s\.id, status: s\.status \}\)\}/.test(block) && /changed=\{\(f\) => f\.status !== s\.status\}/.test(block) && /\{ status: f\.status \}/.test(block);
+  return /<PowerActionButton \{\.\.\.retire\} enabled/.test(src)
+    && /confirm:/.test(block)
+    && /freeze: \(\) => \(\{ id: s\.id, status: s\.status \}\)/.test(block)
+    && retireChanged.test(block)
+    && /post\(`\/api\/skills\/\$\{enc\(f\.id\)\}\/retire`, \{ status: f\.status \}\)/.test(block);
 }
 
 /** 인계 문서 저장은 불러온 판(base)의 id 를 baseId 로 얼려 보낸다. */
@@ -30,9 +34,10 @@ test("스킬 끄기는 본 상태를 얼려 보내고 바뀌면 막는다 · 인
 
 test("reject: 바뀜 막기를 뺀 사본·id 만 얼린 사본·지금 최신 id 를 보내는 사본", () => {
   const skills = read("ui/src/pages/skills.tsx");
-  assert.equal(retireGuarded(skills.replace(/\s*changed=\{\(f\) => f\.status !== s\.status\}/, "")), false);
-  assert.equal(retireGuarded(skills.replace("freeze={() => ({ id: s.id, status: s.status })}", "freeze={() => s.id}")), false);
+  assert.equal(retireGuarded(skills.replace(retireChanged, "")), false);
+  assert.equal(retireGuarded(skills.replace("freeze: () => ({ id: s.id, status: s.status })", "freeze: () => s.id")), false);
   assert.equal(retireGuarded(skills.replace("{ status: f.status }", "{}")), false);
+  assert.equal(retireGuarded(skills.replace("<PowerActionButton {...retire} enabled", "<PowerActionButton enabled")), false);
   const memory = read("ui/src/pages/memory.tsx");
   assert.equal(handoffUsesBase(memory.replace("baseId: base?.path === path ? base.id : latestId", "baseId: latestId")), false);
   assert.equal(handoffUsesBase(memory.replace("dirty || base.id === latestId", "base.id === latestId")), false);

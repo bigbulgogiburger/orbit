@@ -93,5 +93,5 @@ test("ORB-312 7 점검 추가: 프로젝트가 없으면 '고르세요'뿐인 �
   assert.ok(NEED_PROJECT.actions.some((a) => a.create === "repo"));
   const h = ui("pages/heartbeat.tsx");
   const add = h.slice(h.indexOf("function AddRoutine"), h.indexOf("<form", h.indexOf("function AddRoutine")));
-  assert.match(add, /const need = dir\.ready \? routineNeed\(dir\.projects\) : null;\n\s*if \(need !== null\)\n\s*return \(\n\s*<div className="mt-3">\n\s*<NeedBox need=\{need\} \/>/);
+  assert.match(add, /const need = dir\.ready \? routineNeed\(dir\.projects\) : null;\n\s*if \(need !== null\)\n\s*return \(\n\s*<div className="mt-3 secondary-actions">\n\s*<NeedBox need=\{need\} \/>/);
 });

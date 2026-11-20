@@ -82,7 +82,7 @@ export const fakeAdapter: BrainAdapter = {
     }
     if (scenario === "truncate") return { ...emptyRun("unparseable", "최종 결과 이벤트가 없다"), events: 3 };
     if (scenario === "fail") {
-      return { ...emptyRun("failed", "시험용 모델이 실패를 보고했다"), providerStopped: true, usage: { in: 50, out: 5, cacheRead: 0, cacheWrite: 0 }, usageComplete: true, cost: { usd, status: "estimated" } };
+      return { ...emptyRun("failed", "시험용 모델이 실패를 보고했어요"), providerStopped: true, usage: { in: 50, out: 5, cacheRead: 0, cacheWrite: 0 }, usageComplete: true, cost: { usd, status: "estimated" } };
     }
     if (scenario === "deny") {
       // 읽기 전용 두뇌 흉내: 쓰기 도구를 부르고 권한 오류로 거부당한다(아무것도 쓰지 않는다).

@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
 import { utcWindowNote } from "../../ui/src/lib/format.ts";
-import { STATE } from "../../ui/src/lib/labels.ts";
+import { STATE, TONE_SYMBOL } from "../../ui/src/lib/labels.ts";
 import { outputMasker, secretValues } from "../../src/runner/secrets.ts";
 
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
@@ -27,7 +27,7 @@ const CodeHint = globalThis.hint;
 const Shimmer = () => null;
 ${frame.slice(frame.indexOf("// ── 목록 줄·지금 상태 줄·칸·숫자 (ORB-362)"))}
 `, { loader: "tsx", jsx: "automatic", format: "cjs" }).code, {
-  module: commonModule, exports: commonModule.exports, require: req, tone, hint,
+  module: commonModule, exports: commonModule.exports, require: req, tone, hint, STATE, TONE_SYMBOL,
 });
 
 /** 실제 페이지 + 실제 ListGroup/ListRow를 서버 렌더한다. 네트워크와 화면 밖 부품만 대역이다. */
@@ -54,6 +54,11 @@ function page(name: string, extras = "", data: Record<string, unknown> = {}, rol
     PageHeader: ({ title, description, actions }: any) => h("header", null, h("h1", null, title), h("p", null, description), actions),
     Section: ({ title, children, action }: any) => h("section", null, h("h2", null, title), action, children),
     ActionButton: (props: any) => { actions.push(props); return primitive(props); },
+    PowerActionButton: (props: any) => {
+      const action = { ...props, children: props.enabled ? "끄기" : "켜기" };
+      actions.push(action);
+      return primitive(action);
+    },
     FormActions: ({ children }: any) => h("div", null, children),
     NeedButtons: ({ actions }: any) => h("span", null, actions.map((action: any) => h("a", { key: action.label, href: action.href }, action.label))),
     EmptyState: ({ title, hint, action }: any) => { if (action) emptyActions.push(action); return h("div", null, title, hint, action); },

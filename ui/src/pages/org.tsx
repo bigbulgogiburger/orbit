@@ -155,7 +155,7 @@ export function AgentPage({ id }: { id: string }) {
   const statusAction = reading ? undefined : unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
     : a.status === "paused" && q.data.canManageLook ? <ActionButton size="sm" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "active" })} after={refresh}>다시 시작</ActionButton>
     : waiting ? <Button size="sm" asChild><a href={waiting.href}>기다리는 결정 보기</a></Button>
-    : running ? <Button size="sm" variant="outline" asChild><a href={`#/runs?run=${enc(running.id)}`}>실행 보기</a></Button> : undefined;
+    : running ? <Button size="sm" asChild><a href={`#/runs?run=${enc(running.id)}`}>실행 보기</a></Button> : undefined;
   // 머리 아래 첫 단(속성 곁칸 옆)에는 대화를 두고, 대화가 없는 에이전트(은퇴·프로젝트 없음)는 최근 실행을 둔다
   const chat = a.projectId && a.status !== "retired" ? (
     <Section title="대화" description="묻는 말엔 바로 답하고, 시키는 일은 되물어 이슈 초안을 만들어요. 위임은 사람이 눌러요.">
@@ -194,7 +194,7 @@ export function AgentPage({ id }: { id: string }) {
               </ActionButton>
             )}
             {a.status === "paused" && (
-              <ActionButton className="rounded-md" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "active" })} after={refresh}>
+              <ActionButton variant="outline" className="rounded-md" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "active" })} after={refresh}>
                 <Play /> 다시 시작
               </ActionButton>
             )}
@@ -222,7 +222,7 @@ export function AgentPage({ id }: { id: string }) {
         }
       />
       <StatusStrip tone={reading ? "muted" : unknown || a.holds.length > 0 || a.status === "paused" ? "warn" : "info"} label={reading ? "읽는 중" : unknown ? "확인 못 함" : a.status === "retired" ? "은퇴" : a.status === "paused" ? "멈춤" : running ? "일하는 중" : waiting || a.holds.length > 0 ? "사람을 기다려요" : "쉬는 중"} code={a.holds[0]} action={statusAction}>{message}</StatusStrip>
-      {a.role === "ops" && a.status !== "retired" && <Notice tone="info">서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.<Button asChild size="sm" className="ml-2"><a href="#/observe">모니터링 소스 추가</a></Button></Notice>}
+      {a.role === "ops" && a.status !== "retired" && <Notice tone="info">서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.<Button asChild size="sm" variant="outline" className="ml-2"><a href="#/observe">모니터링 소스 추가</a></Button></Notice>}
       {/* 머리 아래 첫 단: 본문 + 오른쪽 곁칸(속성). 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭 - 곁칸 옆에 두면 1280px 에서 실행 줄이 서너 줄로 접힌다. 1024px 아래에서는 속성이 첫 묶음 바로 아래로 온다 */}
       <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-7">
@@ -436,6 +436,7 @@ function InstructionsEditor({ agent, refresh }: { agent: Agent; refresh: () => v
       )}
       <ActionButton
         size="sm"
+        variant="outline"
         className="rounded-md"
         disabled={!dirty || left < 0 || conflict}
         title={!dirty && !conflict ? "고친 것이 없어요" : undefined}
@@ -512,6 +513,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
           </div>
           <ActionButton
             size="sm"
+            variant="outline"
             className="rounded-md"
             disabled={!dirty}
             title={dirty ? undefined : "바꾼 것이 없어요"}
@@ -593,8 +595,8 @@ function OrbLookEditor({ agent, canManage, retired, refresh }: { agent: Agent; c
         <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-md border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
         <div className="flex flex-wrap gap-2">{LOOK_EXAMPLES.map(example => <Button key={example} variant="outline" size="sm" disabled={busy} className="h-auto max-w-full whitespace-normal text-left" onClick={() => changePrompt(example)}>{example}</Button>)}</div>
         <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">모델 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className={`block w-full ${SELECT_CLASS}`}><option value="" disabled={defaultBlocked}>에이전트 모델 ({agent.brain}){defaultBlocked ? " (쓸 수 없는 종류)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canChatWithoutTools(b) ? " (쓸 수 없는 종류)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canChatWithoutTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">모델 목록을 읽지 못했어요. 에이전트 모델을 확인하거나 다시 읽어 주세요.</p>}</div>
-        {/* 주 단추 「두뇌에게 맡기기」는 맨 오른쪽, 꺼진 단추의 이유는 단추 줄 아래 오른쪽 한 줄 — 공통 FormActions(ORB-316 K-50 · ORB-294 S43) */}
-        <FormActions><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button><Button variant="secondary" disabled={busy || !proposal} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("apply")}>적용</Button><Button disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 위임" : "모델에게 위임"}</Button>
+        {/* 「모델에게 위임」은 맨 오른쪽, 꺼진 단추의 이유는 단추 줄 아래 오른쪽 한 줄(ORB-316 K-50 · ORB-294 S43). */}
+        <FormActions><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button><Button variant="secondary" disabled={busy || !proposal} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("apply")}>적용</Button><Button variant="outline" disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 위임" : "모델에게 위임"}</Button>
           <Why id="orb-why" why={idleWhy} /></FormActions>
       </>}
       {failed && message

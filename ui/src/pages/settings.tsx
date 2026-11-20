@@ -96,7 +96,7 @@ export function SettingsPage() {
           {audit.data.entries.length === 0 ? (
             <EmptyState compact title="아직 감사 기록이 없어요" hint="사람과 에이전트가 한 일이 여기에 남아요." />
           ) : (
-            <ListGroup aria-label="감사 기록">
+            <ListGroup aria-label="감사 기록" className="[--list-row-action-width:2.75rem]">
               {audit.data.entries.map((e) => (
                 <ListRow key={e.id} title={<span className="inline-flex min-w-0 flex-wrap items-center gap-2">
                   <Actor actor={e.actor} size={20} className="text-sm font-medium" />

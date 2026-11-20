@@ -8,7 +8,7 @@ const src = readFileSync(new URL("../../ui/src/components/deploy.tsx", import.me
 
 test("ORB-222 새 대상 저장에 성공하면 창을 닫고 값을 비운다 - 새 편집기를 열쇠(key)로 다시 만든다", () => {
   assert.match(src, /onSaved\?\.\(\);reload\(\);/, "저장 성공 뒤 onSaved 를 부르지 않는다");
-  assert.match(src, /<TargetEditor key=\{"new:"\+fresh\} projectId=\{projectId\} reload=\{reload\} onSaved=\{\(\)=>setFresh\(n=>n\+1\)\}\/>/);
+  assert.match(src, /<TargetEditor key=\{"new:"\+fresh\} projectId=\{projectId\} reload=\{reload\} actionVariant=\{actionVariant\} onSaved=\{\(\)=>setFresh\(n=>n\+1\)\}\/>/);
   // 저장 실패(CONFLICT 등)면 onSaved 를 부르지 않는다 — 같은 try 안, api 다음 줄이다.
   const i = src.indexOf("onSaved?.();reload();");
   assert.ok(src.lastIndexOf("try{", i) > src.lastIndexOf("catch(e)", i), "onSaved 가 try 밖에 있다");

@@ -8,12 +8,12 @@ import { type MyRoles, type PermAction, type PermPerson, WHY_MANAGE, WHY_OWNER, 
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
-/** `<ActionButton …>` 여는 태그 — 그 안에 `marker` 가 있는 것. 없으면 시험이 실패한다(단추가 사라지거나 바뀌면 알아챈다). */
+/** `ActionButton` 또는 `PowerActionButton` 여는 태그에서 marker까지. */
 function buttonWith(src: string, marker: string): string {
   const at = src.indexOf(marker);
   assert.notEqual(at, -1, `단추 표지 '${marker}' 를 찾지 못했다`);
-  const start = src.lastIndexOf("<ActionButton", at);
-  assert.notEqual(start, -1, `'${marker}' 앞에 ActionButton 이 없다`);
+  const start = Math.max(src.lastIndexOf("<ActionButton", at), src.lastIndexOf("<PowerActionButton", at));
+  assert.notEqual(start, -1, `'${marker}' 앞에 행동 단추가 없다`);
   return src.slice(start, at + marker.length);
 }
 /** 그 단추가 `disabled={<why> !== null}`(저장 중 잠금 `saving || ` 만 앞에 허용, #355) 로 꺼지고, 같은 파일에 `<Why why={<why>}` 가 있고, why 가 권한 판정(usePermit/permit.why)에서 나온다. */
@@ -100,7 +100,9 @@ test("ORB-299 J-28 트래커: 떼기·평문 http 는 프로젝트 관리, 지�
 
 test("ORB-299 하트비트: 깨우기는 결정 권한, 정기 점검 켜기·끄기·추가는 프로젝트 관리", () => {
   const h = ui("pages/heartbeat.tsx");
-  gated(h, "/wake`", "wakeWhy", /const wakeWhy = usePermit\(\)\.why\("decide", c\.id\);/);
+  const wake = buttonWith(h, "/wake`");
+  assert.match(wake, /disabled=\{wakeDisabledReason !== null\}\s*disabledReason=\{wakeDisabledReason\}/);
+  assert.match(h, /const wakeWhy = usePermit\(\)\.why\("decide", c\.id\);[\s\S]*?const wakeDisabledReason = [^\n]+ : wakeWhy;/);
   gated(h, "/api/routines/${enc(r.id)}`", "routineWhy", /const routineWhy = usePermit\(\)\.why\("manage", r\.projectId\);/);
   assert.match(h, /const addRoutineWhy = dir\.ready && permit\.projectsFor\("manage"\)\.length === 0 \? permit\.why\("manage", dir\.projects\[0\]\?\.id \?\? null\) : null;/);
   // 만들기 진입점은 머리와 빈 상태 두 곳이고, 같은 권한 이유로 꺼지고 바로 곁 이유를 가리킨다(빈 상태 단추는 리뷰 3차에서 되살림)

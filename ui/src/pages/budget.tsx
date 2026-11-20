@@ -536,7 +536,7 @@ export function BudgetPage() {
           <EmptyState title="아직 예산이 없어요" hint={o.unset.global ? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요." : "정책이 없으면 위임이 막혀요. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요."} />
         </div>
       ) : (
-        <ListGroup aria-label="예산 정책">
+        <ListGroup aria-label="예산 정책" className="[--list-row-action-width:13rem]">
           {o.policies.map((p) => (
             <PolicyCard key={`${p.id}:${p.version}`} p={p} editWhy={policyEditWhy(permit.why, policyProjectId(p, (id) => dir.agentOf(id)?.projectId))} reload={q.reload} />
           ))}
@@ -545,15 +545,16 @@ export function BudgetPage() {
       {canEdit && creating && <NewPolicy reload={q.reload} policies={o.policies} />}
       <div className="grid items-start gap-6 lg:grid-cols-2">
         {/* 해요체 쉬운 말(ORB-312 2) + 관측 읽기도 멈춘다(ORB-314) — 두 고침을 함께 */}
-        {/* 사건 줄은 두 줄 줄(위: 무엇의 사건, 아래: 지금 상태 · 언제) - 반 폭 칸에서 표지·시각·카드 링크가 세 군데로 흩어졌다 */}
+        {/* 사건 상태와 시각은 카드 행동과 함께 첫 줄 오른쪽에 맞춘다. */}
         <Section title="사건" description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요. 멈춤은 카드를 적용하거나 다음 창으로 넘어가야 풀려요.">
           {o.incidents.length === 0 ? (
             <EmptyState compact title="조용해요" hint="한도에 가까워지면 여기에 남아요." />
           ) : (
-            <ListGroup aria-label="예산 사건">{o.incidents.map((i) => <ListRow key={i.id} wrapTitle twoLine
+            <ListGroup aria-label="예산 사건" className="[--list-row-action-width:9.5rem]">{o.incidents.map((i) => <ListRow key={i.id} wrapTitle twoLine
               title={`${i.scopeName}${i.metric ? ` · ${METRIC[i.metric]}` : ""}`}
-              meta={<>{i.resolvedAt ? `${INCIDENT_STATE[i.level]?.text ?? "사건"} → ${RESOLUTION[i.resolution ?? ""] ?? "풀림"}` : "열림"} · <When iso={i.resolvedAt ?? i.openedAt} /></>}
+              meta={i.resolvedAt ? `${INCIDENT_STATE[i.level]?.text ?? "사건"} → ${RESOLUTION[i.resolution ?? ""] ?? "풀림"}` : "열림"}
               badges={i.resolvedAt ? <Tone tone="muted"><span aria-hidden="true">✓</span> 풀림</Tone> : <><StateBadge k={i.level} table={INCIDENT_STATE} />{i.level === "hard" && <CodeHint code="BUDGET_HARD" />}</>}
+              time={<When iso={i.resolvedAt ?? i.openedAt} />}
               action={i.approvalId ? <Button size="sm" variant="ghost" asChild><a href={`#/approvals/${enc(i.approvalId)}`}>카드 {i.approvalStatus && <StateBadge k={i.approvalStatus} className="min-h-6" />}</a></Button> : undefined} />)}</ListGroup>
           )}
         </Section>

@@ -21,9 +21,8 @@ import {
 import { OrbitLogo } from "@/components/brand";
 import { Mascot, PersonAvatar } from "@/components/mascot";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
-import { useApi } from "@/hooks/use-api";
 import { useRoute } from "@/hooks/use-route";
-import type { Agent, Approval, Attention, WorkItem } from "@/lib/types";
+import { homeWaitingCount } from "@/lib/empty";
 import { PERSON_ROLE } from "@/lib/labels";
 import { sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
@@ -99,20 +98,14 @@ export function AppSidebar() {
   const session = useStore(sessionStore);
   const changed = useStore(sessionChangeStore) !== null;
   const { setOpenMobile, isMobile } = useSidebar();
-  // Directory keeps old values on errors but does not expose their read status.
-  // Count badges need the actual result so a failed refresh hides stale numbers too.
-  const attention = useApi<Attention>("/api/attention");
-  const approvals = useApi<{ approvals: Approval[] }>("/api/approvals?status=open&status=answered");
-  const work = useApi<{ items: WorkItem[]; counts?: { open: number; blocked: number } }>("/api/work");
-  const agents = useApi<{ agents: Agent[] }>("/api/agents?all=1");
-  const att = attention.error === null && !changed ? attention.data : undefined;
-  const approvalCount = approvals.error === null && !changed ? approvals.data?.approvals.length : undefined;
-  const workData = work.error === null && !changed ? work.data : undefined;
-  const blockedWork = workData?.counts?.blocked ?? workData?.items.filter((w) => w.status === "blocked").length;
-  const openWork = workData?.counts?.open ?? workData?.items.filter((w) => w.status !== "done" && w.status !== "cancelled").length;
-  const heldAgents = agents.error === null && !changed ? agents.data?.agents.filter((a) => a.status !== "retired" && a.holds.length > 0).length : undefined;
+  const att = dir.countReady.attention ? dir.attention : undefined;
+  const waiting = att === undefined || dir.waitingState !== "ready" ? undefined : homeWaitingCount(att.items, dir);
+  const approvalCount = dir.countReady.approvals ? dir.approvals.length : undefined;
+  const blockedWork = dir.countReady.work ? dir.workCounts?.blocked ?? dir.work.filter((w) => w.status === "blocked").length : undefined;
+  const openWork = dir.countReady.work ? dir.workCounts?.open ?? dir.work.filter((w) => w.status !== "done" && w.status !== "cancelled").length : undefined;
+  const heldAgents = dir.countReady.agents ? dir.agents.filter((a) => a.status !== "retired" && a.holds.length > 0).length : undefined;
   const counts: Record<string, ReactNode> = {
-    home: <Count n={att?.items.length} tone="brand" label={`볼 일 ${att?.items.length}건`} />,
+    home: <Count n={waiting} tone="brand" label={`볼 일 ${waiting}건`} />,
     approvals: <Count n={approvalCount} tone="brand" label={`열린 승인 카드 ${approvalCount}장`} />,
     projects: <Count n={att?.summary.projects} tone="muted" label={`프로젝트 ${att?.summary.projects}개`} />,
     work: <Count n={openWork} tone="muted" label={`열린 이슈 ${openWork}건${blockedWork !== undefined && blockedWork > 0 ? ` · 막힌 이슈 ${blockedWork}건` : ""}`} />,

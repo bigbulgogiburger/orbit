@@ -2,7 +2,7 @@
 // 규칙: 서버에서 온 글은 React 텍스트로만 넣는다(HTML 로 해석하지 않는다).
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
-import { Check, Copy, Loader2, Plus, RotateCw } from "lucide-react";
+import { Check, Copy, Loader2, Plus, Power, RotateCw } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -19,7 +19,7 @@ import { Mascot, PersonAvatar } from "@/components/mascot";
 import { useApi, useNow } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { absTime, ago } from "@/lib/format";
-import { STATE, TONE_CLASS, WORK, type StateMeta, type ToneName } from "@/lib/labels";
+import { STATE, TONE_CLASS, TONE_SYMBOL, WORK, type StateMeta, type ToneName } from "@/lib/labels";
 import { WorkIcon } from "@/components/status-icon";
 import { SESSION_CHANGED_REASON } from "@/lib/session-change";
 import { type Tone as ToastTone, type ToastAction, failToast, openCreate, sessionChangeStore, toast, useStore } from "@/lib/store";
@@ -774,6 +774,22 @@ export function Labeled({ label, children, className }: { label: ReactNode; chil
   );
 }
 
+type PowerActionProps<T, F> = Omit<Parameters<typeof ActionButton<T, F>>[0], "children" | "variant" | "size" | "danger">;
+
+export function PowerActionButton<T, F = undefined>({
+  enabled,
+  labelPrefix,
+  ...props
+}: PowerActionProps<T, F> & { enabled: boolean; labelPrefix?: string }) {
+  return (
+    <ActionButton {...props} variant="outline" size="sm">
+      <Power aria-hidden="true" />
+      {labelPrefix && <span className="sr-only">{labelPrefix} </span>}
+      {enabled ? "끄기" : "켜기"}
+    </ActionButton>
+  );
+}
+
 /** 좁은 화면에서 탭이 둥근 막대 밖으로 떨어지거나 잘리지 않게 — 막대 안에서 줄을 바꾼다(ORB-248). */
 export const WRAP_TABS =
   "h-auto group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start rounded-none [&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none";
@@ -837,7 +853,7 @@ export function ListGroup({
         </div>
       )}
       {collapsed === true ? null : rows.length > 0 ? (
-        <ul role="list" aria-label={ariaLabel ?? (typeof title === "string" ? title : undefined)} className="divide-y divide-border">
+        <ul role="list" aria-label={ariaLabel ?? (typeof title === "string" ? title : undefined)} data-list-rows="" className="divide-y divide-border">
           {rows.map((row, i) => (
             <li key={isValidElement(row) && row.key !== null ? row.key : i} className="min-w-0">
               {row}
@@ -854,7 +870,7 @@ export function ListGroup({
 /**
  * 목록 한 줄 — [앞 기호] [제목 · 덧붙임] [오른쪽: 표지 셋까지 · 시각] (+ 줄 끝 단추 하나).
  * href 가 있으면 줄 전체가 링크 하나다. 링크 안에 단추·링크를 또 넣지 않는다 - 줄 안 행동은 action 으로 주면 링크 바깥 형제로 그린다.
- * 좁은 화면에서는 덧붙임이 제목 아래로, 오른쪽 묶음이 다음 줄로 내려간다(가로 넘침 없음). 앞 기호와 글은 한 묶음이라 기호만 혼자 한 줄에 남지 않는다.
+ * 덧붙임이 내려가면 제목 시작선에 맞춘다. 오른쪽 묶음과 행동 칸은 첫 줄 높이에 맞춘다. 좁아서 자리가 모자라면 오른쪽 묶음도 줄을 바꾼다.
  * 한 줄 줄은 제목이 먼저다(긴 제목은 덧붙임을 줄인다 - 덧붙임에 바닥 폭을 주면 홈 피드처럼 좁은 칸에서 제목이 더 잘린다). 덧붙임이 칩 여러 개이거나 꼭 보여야 하면 twoLine 으로 둔다.
  * 제목은 한 줄 말줄임(전체 글은 title). 가리면 안 되는 제목은 wrapTitle 로 줄바꿈한다.
  * wrapTitle 줄의 덧붙임은 제목 옆 자리가 14rem 보다 좁으면 제목 아래 줄로 내려가 넓게 쓴다(폭 0 으로 눌려 한 글자씩 잘리지 않게).
@@ -897,7 +913,7 @@ export function ListRow({
         {icon !== undefined && (
           <span className={cn("flex h-5 min-w-4 shrink-0 items-center justify-center", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{icon}</span>
         )}
-        <span className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"))}>
+        <span data-list-row-text="" className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"))}>
           <span className={cn("min-w-0 text-sm font-medium", wrapTitle ? "max-w-full text-pretty [overflow-wrap:anywhere]" : "truncate")} title={wrapTitle ? undefined : full}>
             {title}
           </span>
@@ -907,20 +923,20 @@ export function ListRow({
         </span>
       </span>
       {(badges !== undefined || time !== undefined) && (
-        <span className="ml-auto flex min-h-5 max-w-full shrink-0 flex-wrap items-center gap-2">
+        <span data-list-row-end="" className="ml-auto flex min-h-5 max-w-full shrink-0 flex-wrap items-center justify-end gap-2 sm:max-w-[55%] sm:shrink">
           {badges}
-          {time !== undefined && <span className="tnum text-xs whitespace-nowrap text-subtle-foreground">{time}</span>}
+          {time !== undefined ? <span data-list-row-time="" className="tnum min-w-[4.5rem] text-right text-xs whitespace-nowrap text-subtle-foreground">{time}</span> : <span data-list-row-time="" aria-hidden="true" />}
         </span>
       )}
     </>
   );
   const row = cn(
-    "flex min-w-0 flex-1 flex-wrap items-start gap-x-2.5 gap-y-1 px-3",
+    "flex min-w-0 flex-[1_1_12rem] flex-wrap items-start gap-x-2.5 gap-y-1 px-3 sm:flex-nowrap",
     twoLine ? "min-h-14 py-2" : "min-h-10 py-2.5",
     (href !== undefined || onClick !== undefined) && "transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset",
   );
   return (
-    <div className={cn("flex min-w-0 items-center", className)}>
+    <div data-list-row="" className={cn("flex min-w-0 flex-wrap items-start", className)}>
       {href !== undefined ? (
         <a href={href} onClick={onClick} className={row}>
           {body}
@@ -932,7 +948,7 @@ export function ListRow({
       ) : (
         <div className={row}>{body}</div>
       )}
-      {action !== undefined && <div className="flex shrink-0 items-center pr-2 pl-1">{action}</div>}
+      <div data-list-row-action="" className="ml-auto flex max-w-full shrink-0 flex-wrap items-center justify-end gap-y-1">{action}</div>
     </div>
   );
 }
@@ -961,34 +977,47 @@ export function StatusStrip({
   tone,
   label,
   icon,
+  state,
+  table = STATE,
   children,
   action,
   code,
   className,
-}: {
+}: ({
   tone: ToneName;
   label: ReactNode;
+  state?: string;
+} | {
+  tone?: never;
+  label?: never;
+  state: string;
+}) & {
+  table?: Record<string, StateMeta>;
   icon?: ReactNode;
   children: ReactNode;
   action?: ReactNode;
   code?: string | null;
   className?: string;
 }) {
-  const soft = tone === "bad" || tone === "warn";
+  const keyed = state !== undefined && Object.hasOwn(table, state);
+  const unknownKey = state !== undefined && !keyed; // 표에 없는 상태 키 - 함께 온 tone·label(예: 성공)을 그대로 쓰지 않는다(RV11)
+  const stripTone = keyed ? table[state]!.tone : unknownKey ? "warn" : tone ?? "warn";
+  const symbol = unknownKey ? TONE_SYMBOL.warn : typeof icon === "boolean" ? TONE_SYMBOL[stripTone] : icon || TONE_SYMBOL[stripTone];
   return (
     <div
       role="status"
       className={cn(
         "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2.5",
-        tone === "bad" ? "border-transparent bg-bad-soft" : tone === "warn" ? "border-transparent bg-warn-soft" : "border-border bg-card",
+        stripTone === "bad" ? "border-transparent bg-bad-soft" : stripTone === "warn" ? "border-transparent bg-warn-soft" : "border-border bg-card",
         className,
       )}
     >
-      <Tone tone={tone} className={soft ? "bg-card" : undefined}>
-        {/* 기호와 글을 따로 감싼다 - 글자끼리 붙으면 표지의 간격을 받지 못한다("◆검토 중") */}
-        {icon !== undefined && icon !== null && icon !== false && <span aria-hidden="true">{icon}</span>}
-        <span>{label}</span>
-      </Tone>
+      {keyed ? <StateBadge k={state} table={table} /> : (
+        <Tone tone={stripTone}>
+          <span aria-hidden="true">{symbol}</span>
+          <span>{unknownKey ? "확인 못 함" : label ?? "확인 못 함"}</span>
+        </Tone>
+      )}
       <p className="min-w-0 flex-[1_1_16rem] text-sm text-pretty">{children}</p>
       <CodeHint code={code} />
       {action !== undefined && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}

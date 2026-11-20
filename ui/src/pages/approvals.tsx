@@ -149,7 +149,8 @@ export function ApprovalPage({ id }: { id: string }) {
   const ran = exec.data?.execution ?? null;
   const newer = ended ? (live.data?.approvals.find((x) => x.cardId === a.cardId && x.version > a.version) ?? null) : null;
   const endedView = endedCardView(a, newer);
-  const state = cardBadge(a) ?? STATE[a.status] ?? { sym: "?", text: "확인 못 함", tone: "warn" as const };
+  const appliedBadge = cardBadge(a);
+  const state = appliedBadge ?? STATE[a.status] ?? { sym: "?", text: "확인 못 함", tone: "warn" as const };
   const isOpen = a.status === "open";
   const project = dir.projectOf(a.projectId);
   // 확인창을 여는 순간의 카드(화면 해시·버전)를 얼려 그것으로만 보낸다. 열린 사이 바뀌면 막는다.
@@ -202,7 +203,7 @@ export function ApprovalPage({ id }: { id: string }) {
         }
       />
       {a.kind === "deploy" && a.status === "applied" && a.answer === "approve" ? <DeployApproval a={a} /> :
-        <StatusStrip tone={state.tone} label={state.text} icon={<span aria-hidden="true">{state.sym}</span>} action={applyAction ?? (isOpen && a.canAnswer === true ? <Button size="sm" variant="outline" className="lg:hidden" onClick={() => focusSection("answer-card")}>답하기</Button> : undefined)} code={endedView?.code}>
+        <StatusStrip tone={state.tone} label={state.text} state={appliedBadge === null ? a.status : undefined} icon={state.sym} action={applyAction ?? (isOpen && a.canAnswer === true ? <Button size="sm" variant="outline" className="lg:hidden" onClick={() => focusSection("answer-card")}>답하기</Button> : undefined)} code={endedView?.code}>
           {a.status === "open" ? "답을 기다려요." : a.status === "answered" ? `'${chosenLabel(a)}'${josa(chosenLabel(a), '을', '를')} 접수했어요. 적용해야 효력이 생겨요.` : a.status === "applied" ? (appliedLineText(a, ran === null) || "접수한 답을 적용했어요.") : "이 카드는 끝났어요. " + (endedView?.text ?? "")}
         </StatusStrip>}
       {applyWhy && applyTarget !== null && <Why why={applyWhy} />}
@@ -343,7 +344,7 @@ function ObserveRun({ a, exec, failed, refresh }: { a: Approval; exec: ObserveEx
   if (exec === null) {
     if (a.status !== "applied" || a.answer !== "approve") return null;
     return (
-      <ActionButton className="mt-4" onAct={() => post<{ status: string; result: string }>(`/api/observe/actions/${enc(a.id)}/execute`)} ok={actionRunToast} after={refresh}>
+      <ActionButton variant="outline" className="mt-4" onAct={() => post<{ status: string; result: string }>(`/api/observe/actions/${enc(a.id)}/execute`)} ok={actionRunToast} after={refresh}>
         승인한 행동 한 번 실행·결과 확인
       </ActionButton>
     );

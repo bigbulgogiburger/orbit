@@ -131,7 +131,7 @@ test("ORB-255 배포 기록: 상태 표지는 기호 + 글자, 이유는 문장 
 });
 
 test("ORB-255 이슈 상세의 배포 칸은 지난 배포 기록을 그리지 않는다(이슈와 이어진 기록이 없다) - 프로젝트 화면으로 가는 링크", () => {
-  assert.match(ui("pages/work.tsx"), /<DeployPanel projectId=\{w\.projectId\} history=\{false\} \/>/);
+  assert.match(ui("pages/work.tsx"), /<DeployPanel projectId=\{w\.projectId\} history=\{false\} actionVariant="outline" \/>/);
   const d = ui("components/deploy.tsx");
   assert.match(d, /readable===true&&history\?"\/api\/deploy\/deployments/);
   assert.match(d, /!history&&<p[^\n]*프로젝트 화면<\/a>에서 봐요/);

@@ -122,11 +122,12 @@ test("INT-B1 ④ 옛 탭: 공통 Button 의 폼 제출 단추(배포 카드 받�
     for (const busy of [false, true]) for (const changed of [false, true]) {
       const module = { exports: {} as Record<string, unknown> };
       runInNewContext(code, {
-        module, busy, blocked: false, saveWhy: null, id: "save", target: {}, rootCommit: "root",
+        module, busy, blocked: false, saveWhy: null, id: "save", target: {}, rootCommit: "root", actionVariant: "outline",
         Button: (props: Record<string, unknown>) => renderButton(props, changed),
         jsx: (type: (props: Record<string, unknown>) => unknown, props: Record<string, unknown>, ...children: unknown[]) => type({ ...props, children }),
       });
       assert.equal(module.exports.type, "submit", label);
+      assert.equal(module.exports["data-variant"], "outline", label);
       assert.equal((module.exports.children as string[]).join(""), busy ? pendingLabel : label);
       assert.equal(module.exports.disabled, busy || changed, `${label}: busy=${busy}, changed=${changed}`);
       if (changed) assert.match(String(module.exports.title), /다른 탭에서 로그인이 바뀌었어요/, label);

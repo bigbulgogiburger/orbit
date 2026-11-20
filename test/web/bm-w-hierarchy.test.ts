@@ -6,6 +6,9 @@ import { transformSync } from "esbuild";
 import * as format from "../../ui/src/lib/format.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import * as route from "../../ui/src/lib/route.ts";
+import * as runText from "../../ui/src/lib/run-text.ts";
+import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as pickup from "../../ui/src/lib/pickup.ts";
 import * as workTitle from "../../ui/src/lib/work-title.ts";
@@ -24,17 +27,25 @@ const text = (n: unknown): string => Array.isArray(n) ? n.map(text).join("") : n
 function screen(file: string, extra: Record<string, unknown> = {}) {
   const slots: any[] = [];
   let cursor = 0;
-  const mod = { exports: {} as Record<string, any> };
-  runInNewContext(transformSync(read(file), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
-    module: mod, exports: mod.exports, jsx, Fragment: "Fragment",
-    require(n: string) {
+  const load = (path: string) => {
+    const mod = { exports: {} as Record<string, any> };
+    runInNewContext(transformSync(read(path), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+      module: mod, exports: mod.exports, jsx, Fragment: "Fragment", require: resolve,
+    });
+    return mod.exports;
+  };
+  function resolve(n: string) {
       if (n in extra) return extra[n];
+      if (n === "@/pages/home") return load("pages/home.tsx");
       if (n === "react") return { useState: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof v === "function" ? v() : v; return [slots[i], (next: unknown) => { slots[i] = typeof next === "function" ? next(slots[i]) : next; }]; }, useEffect() {}, useRef: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = { current: v }; return slots[i]; }, useId: () => "field" };
       if (n === "@/components/common") return fieldParts;
       if (n === "@/lib/clarify") return clarify;
       if (n === "@/lib/labels") return labels;
       if (n === "@/lib/format") return format;
       if (n === "@/lib/plain") return plain;
+      if (n === "@/lib/route") return route;
+      if (n === "@/lib/run-text") return runText;
+      if (n === "@/lib/feed-motion") return feedMotion;
       if (n === "@/lib/decision") return decision;
       if (n === "@/lib/pickup") return pickup;
       if (n === "@/lib/work-title") return workTitle;
@@ -47,9 +58,9 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/hooks/use-directory") return { MOOD_TEXT: { idle: "쉬는 중" }, useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, moodOf: () => "idle", work: [], agents: [], ready: true }) };
       if (n === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       return names;
-    },
-  });
-  return (name: string, props: Record<string, unknown>) => { cursor = 0; return mod.exports[name](props) as Node; };
+  }
+  const exports = load(file);
+  return (name: string, props: Record<string, unknown>) => { cursor = 0; return exports[name](props) as Node; };
 }
 const work = { id: "w", title: "막힌 일", projectId: "p", projectName: "프로젝트", status: "blocked", priority: "P1", version: 2, kind: "task", source: "local", createdBy: "system", assigneeAgentId: "agent", body: "본문", goalId: null, blockedBy: { kind: "run", runId: "run" } };
 const runs = { runs: [{ id: "run", status: "failed", outcome: "brain:failed", refs: {}, error: null }], startCards: [], queue: [] };
@@ -102,9 +113,9 @@ test("W2 이슈 목록은 제목·출처·시각을 가진 링크 줄이며 줄 
 });
 const project = { id: "p", name: "프로젝트", mode: "sm", repos: [], watchBranches: ["main"], execLocation: "local", allowUnattendedLocal: false };
 test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 두며 모르는 결정을 0건으로 말하지 않는다", () => {
-  for (const attention of [undefined, { items: [{ projectId: "p", kind: "decide", title: "바뀐 내용", href: "#/projects/p/repos/r?head=b&base=a" }] }]) {
+  for (const attention of [undefined, { items: [{ projectId: "p", kind: "decide", title: "바뀐 내용", why: "검토해 주세요", href: "#/projects/p/repos/r?head=b&base=a" }] }]) {
     const tree = screen("pages/projects.tsx", {
-      "@/hooks/use-directory": { useDir: () => ({ attention, moodOf: () => "idle", agentOf: () => undefined }) },
+      "@/hooks/use-directory": { useDir: () => ({ attention, moodOf: () => "idle", agentOf: () => undefined, projectOf: () => project, leadOf: () => undefined }) },
       "@/hooks/use-api": { useApi: (path: string) => ({ data: path.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [work], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
     })("ProjectPage", { id: "p" });
     const all = nodes(tree);
@@ -127,7 +138,12 @@ test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 
       assert.equal(failed.props.label, "확인 못 함");
       assert.doesNotMatch(text(failed), /없어요|0건/);
     }
-    else assert.ok(all.some((n) => n.type === "ListRow" && n.props.href === attention.items[0]!.href && n.props.title === "바뀐 내용"));
+    else {
+      const group = all.find((n) => n.type === "ListGroup" && n.props.title === "기다리는 결정")!;
+      const shared = nodes(group.children).find((n) => typeof n.type === "function");
+      assert.ok(typeof shared?.type === "function");
+      assert.ok(nodes(shared.type(shared.props)).some((n) => n.type === "ListRow" && n.props.href === attention.items[0]!.href && n.props.title === "바뀐 내용"));
+    }
   }
 });
 test("W5 프로젝트 목록은 줄 하나에 저장소·담당·열린 이슈와 볼 일을 표시한다", () => {

@@ -315,6 +315,60 @@ html[data-page-hidden="true"] *::after {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-4px); }
 }
+
+/* 목록에서 행동이 있는 줄과 빈 줄의 오른쪽 끝을 맞춘다. */
+[data-list-rows] {
+  --list-row-reserve: 0px;
+}
+[data-list-rows]:has(> li [data-list-row-action]:not(:empty)) {
+  --list-row-reserve: var(--list-row-action-width, 7rem);
+}
+[data-list-row-action] {
+  min-width: min(var(--list-row-action-width, 7rem), 100%);
+}
+[data-list-row-action]:not(:empty) {
+  padding: 0.375rem 0.5rem 0.375rem 0.25rem;
+}
+[data-list-row-action]:empty {
+  min-width: var(--list-row-reserve, 0px);
+  pointer-events: none;
+}
+/* 같은 목록에 시각이 있는 줄이 있으면 시각 없는 줄도 그 자리를 비워 둔다 - 표지 세로 열이 맞는다. */
+[data-list-row-time]:empty {
+  display: none;
+}
+[data-list-rows]:has([data-list-row-time]:not(:empty)) [data-list-row-time]:empty {
+  display: inline-block;
+  min-width: 4.5rem;
+}
+/* 빈 행동 칸도 줄 링크와 펼치기 단추의 누르는 영역에 포함한다. */
+[data-list-row]:has(> [data-list-row-action]:empty) > :is(a, button) {
+  margin-inline-end: calc(-1 * var(--list-row-reserve, 0px));
+  padding-inline-end: calc(0.75rem + var(--list-row-reserve, 0px));
+}
+@media (width < 40rem) {
+  .list-row-stack-sm > :first-child,
+  .list-row-stack-sm [data-list-row-end] {
+    flex-basis: 100%;
+  }
+  .list-row-stack-sm [data-list-row-text] {
+    flex-flow: row wrap;
+    align-items: baseline;
+  }
+  .list-row-stack-sm [data-list-row-end] {
+    justify-content: flex-start;
+  }
+}
+
+/* 구역에 포함한 공용 양식과 조작은 보조 단추로 표시한다. */
+.secondary-actions [data-slot="button"][data-variant="default"] {
+  border-color: var(--border);
+  background-color: var(--card);
+  color: var(--foreground);
+}
+.secondary-actions [data-slot="button"][data-variant="default"]:hover {
+  background-color: var(--muted);
+}
 .orb-progress[data-moving="true"] .orb-progress-marker { animation: orb-progress 1.2s ease-in-out infinite; }
 .orb-progress[data-moving="false"] .mascot, .orb-progress[data-moving="false"] .mascot * { animation: none; }
 @media (prefers-reduced-motion: reduce) {

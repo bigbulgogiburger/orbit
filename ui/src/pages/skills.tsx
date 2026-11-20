@@ -1,22 +1,22 @@
 // 스킬 꾸러미 — SKILL.md + 참고 글·코드·양식. 제안 → 카드 적용 → 활성. 파일은 자료이며 실행하지 않는다.
 // 켜기는 이 화면에 없다 — 승인 카드 화면에서 답·적용한다(적용할 때 기준 판·제안 바이트를 다시 확인).
 import { DraftLauncher, DraftList } from "./skill-draft";
-import { useId, useRef, useState } from "react";
+import { Fragment, useId, useRef, useState } from "react";
 import { keepDefaultProject, skillScopeValue } from "@/lib/project-pick";
-import { ArrowRight, ChevronDown, Eye, Power, Sparkles, Undo2, Wand2 } from "lucide-react";
+import { ArrowRight, ChevronDown, Eye, Sparkles, Undo2, Wand2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, Field, IdChip, ListGroup, ListRow, Notice, PageHeader, PageSkeleton, Section, Shimmer, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
+import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, Field, IdChip, ListGroup, ListRow, Notice, PageHeader, PageSkeleton, PowerActionButton, Section, Shimmer, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { REJECTED_NOTE, SKILL_STATE, cardBadge, skillStateOf, skillTabOf } from "@/lib/skills";
 import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { hideCodes } from "@/lib/run-text";
-import { heldToast, nextSteps, splitCode } from "@/lib/plain";
+import { heldToast, nextSteps, skillSummaryReason } from "@/lib/plain";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy, overSizeWhy } from "@/lib/form-why";
 import { WHY_VIEWER } from "@/lib/permissions";
@@ -109,40 +109,36 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
   const project = dir.projectOf(s.projectId);
   const cardExpired = s.status === "proposed" && s.card !== null && (s.card.status === "expired" || s.card.status === "superseded");
   const detailId = useId();
+  const active = s.status === "active";
+  const retire = {
+    disabled: readOnly,
+    disabledReason: WHY_VIEWER,
+    freeze: () => ({ id: s.id, status: s.status }),
+    changed: (f: Pick<Skill, "status">) => f.status !== s.status,
+    onAct: (f: Pick<Skill, "id" | "status">) => post(`/api/skills/${enc(f.id)}/retire`, { status: f.status }),
+    confirmTitle: active ? "이 스킬을 끌까요?" : "이 제안을 거둘까요?",
+    confirm: active ? `${s.name} v${s.version} 을 꺼요. 다음 모델 지시부터 붙지 않아요. 나중에 '되돌리기'로 다시 제안할 수 있어요.` : `${s.name} v${s.version} 제안을 거둬요. 열린 카드는 적용할 때 낡음으로 만료돼요.`,
+    confirmLabel: active ? "끄기" : "거두기",
+    ok: active ? "껐어요" : "거뒀어요",
+    after: onChange,
+  };
   // 줄은 ListRow 하나, 펼치기는 그 밖의 형제 단추(aria-expanded) - summary 안에 끄기·거두기·되돌리기 단추를 겹쳐 넣지 않는다(sism.tsx 와 같은 틀).
   // 카드 표지·만료 경고·거절 안내는 접힌 줄에서도 보인다. 펼치면 본문(설명·파일)만 더 보인다.
   return (
     <div className="min-w-0">
-      <ListRow icon={<Eye className="size-4" />} title={s.name} wrapTitle meta={<span className="inline-flex flex-wrap items-center gap-2">v{s.version} · {s.scope === "global" ? "전체" : project?.name ?? "프로젝트"} · {s.size === null ? "크기 확인 못 함" : `${(s.size / 1024).toFixed(1)}KB`}</span>}
+      <ListRow className="list-row-stack-sm" icon={<Eye className="size-4" />} title={s.name} wrapTitle meta={<span className="inline-flex flex-wrap items-center gap-2">v{s.version} · {s.scope === "global" ? "전체" : project?.name ?? "프로젝트"} · {s.size === null ? "크기 확인 못 함" : `${(s.size / 1024).toFixed(1)}KB`}</span>}
         badges={<><Tone tone={st.tone}><span aria-hidden="true">{st.sym}</span>{st.label}</Tone>
           {s.card && <a href={`#/approvals/${enc(s.card.id)}`} className="inline-flex min-h-6 shrink-0 items-center gap-1 text-xs whitespace-nowrap text-primary underline">{badge ? <Tone tone={badge.tone}>{badge.sym} {badge.text}</Tone> : <StateBadge k={s.card.status} />} 카드 <ArrowRight className="size-3" /></a>}</>}
         time={<When iso={s.activatedAt ?? s.at} className="text-xs" />}
-        action={      <div className="flex flex-wrap items-center gap-2">
+        action={<div className="flex flex-wrap items-center justify-end gap-2">
 
-        {s.status !== "retired" && state !== "rejected" && (
-          <ActionButton
-            size="sm"
-            variant="ghost"
-            className="rounded-md text-bad hover:text-bad"
-            disabled={readOnly}
-            disabledReason={WHY_VIEWER}
-            freeze={() => ({ id: s.id, status: s.status })}
-            changed={(f) => f.status !== s.status}
-            onAct={(f) => post(`/api/skills/${enc(f.id)}/retire`, { status: f.status })}
-            confirmTitle={s.status === "active" ? "이 스킬을 끌까요?" : "이 제안을 거둘까요?"}
-            confirm={s.status === "active" ? `${s.name} v${s.version} 을 꺼요. 다음 모델 지시부터 붙지 않아요. 나중에 '되돌리기'로 다시 제안할 수 있어요.` : `${s.name} v${s.version} 제안을 거둬요. 열린 카드는 적용할 때 낡음으로 만료돼요.`}
-            confirmLabel={s.status === "active" ? "끄기" : "거두기"}
-            danger
-            ok={s.status === "active" ? "껐어요" : "거뒀어요"}
-            after={onChange}
-          >
-            <Power /> {s.status === "active" ? "끄기" : "거두기"}
-          </ActionButton>
-        )}
+        {s.status !== "retired" && state !== "rejected" && (active
+          ? <PowerActionButton {...retire} enabled />
+          : <ActionButton {...retire} size="sm" variant="outline">거두기</ActionButton>)}
         {s.status === "retired" && s.activatedAt !== null && (
           <ActionButton
             size="sm"
-            variant="ghost"
+            variant="outline"
             className="rounded-md"
             disabled={readOnly}
             disabledReason={WHY_VIEWER}
@@ -244,16 +240,17 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
 
 /** 요약 부탁 줄의 이유(ORB-314 K-28) — 코드 접두는 떼어 작은 표지로, 예산이면 「예산 보기」. */
 function ReasonLine({ reason, projectId }: { reason: string; projectId: string | null }) {
-  const { code, text } = splitCode(reason);
+  const { code, text, detail } = skillSummaryReason(reason);
   return (
     <>
-      <span className="min-w-0 break-words">{text}</span>
-      {nextSteps(code, projectId).map((x) => (
-        <a key={x.href} href={x.href} className="font-medium text-primary hover:underline">
-          {x.text}
-        </a>
-      ))}
-      <CodeHint code={code} />
+      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+        <span className="min-w-0 break-words">{text}</span>{" "}
+        {nextSteps(code, projectId).map((x) => (
+          <Fragment key={x.href}><a href={x.href}>{x.text}</a>{" "}</Fragment>
+        ))}
+        <CodeHint code={code} className="ml-auto" />
+      </span>
+      {detail && <span className="text-xs text-muted-foreground">{detail}</span>}
     </>
   );
 }
@@ -402,7 +399,7 @@ export function SkillsPage() {
                     />
                   )
                 ) : (
-                  <ListGroup>
+                  <ListGroup className="[--list-row-action-width:12rem]">
                     {by(t).map((s) => (
                       <SkillRow key={s.id} s={s} readOnly={readOnly} onChange={refresh} />
                     ))}
@@ -410,7 +407,7 @@ export function SkillsPage() {
                 )}
               </TabsContent>
             ))}
-            <TabsContent value="drafts"><DraftList /></TabsContent>
+            <TabsContent value="drafts" className="secondary-actions"><DraftList /></TabsContent>
           </Tabs>
         </Section>
         <div className="min-w-0 space-y-7">

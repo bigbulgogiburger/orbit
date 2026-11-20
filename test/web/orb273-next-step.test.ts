@@ -88,6 +88,11 @@ test("ORB-273 하트비트: 무인 꺼짐 이유는 글(title 아님) + 「실�
   const { ControlRow, WakeRow } = heartbeatRows();
   const off = { id: "prj-off", name: "결제", repos: 1, watchBranches: ["main"], lead: null, unattended: { ok: false, isolated: false, allowLocal: false, reason: "" }, dockerEngine: null, currentRun: null, lastWakeAt: null, strikes: 0, cooldownUntil: null };
   const row = draw(ControlRow, { c: off, onChanged() {} });
+  assert.match(row, /<button[^>]+disabled=""[^>]*>[\s\S]*?깨우기<\/button>/);
+  assert.match(row, /담당이 없어서 깨울 수 없어요/);
+  const noRepo = draw(ControlRow, { c: { ...off, repos: 0, lead: { id: "agt-lead" } }, onChanged() {} });
+  assert.match(noRepo, /<button[^>]+disabled=""[^>]*>[\s\S]*?깨우기<\/button>/);
+  assert.match(noRepo, /저장소가 없어서 깨울 수 없어요/);
   assert.match(row, /<a href="#\/exec"[^>]*>실행 환경<\/a>/);
   assert.match(row, /<a href="#\/projects\/prj-off"[^>]*>무인 실행 허용 요청<\/a>/, "프로젝트 줄에 그 프로젝트의 무인 실행 허용 요청 길이 없다");
   assert.doesNotMatch(draw(ControlRow, { c: { ...off, unattended: { ...off.unattended, isolated: true }, dockerEngine: true }, onChanged() {} }), /무인 실행 허용 요청/, "격리 장소가 있는데 요청 길을 보인다");
@@ -119,8 +124,9 @@ ${frame.slice(frame.indexOf("// ── 목록 줄·지금 상태 줄·칸·숫�
     ...commonModule.exports, Tone: tone, CodeHint: hint,
     StateBadge: ({ k, table }: any) => el("span", { "data-state": k }, table?.[k]?.text ?? k),
     IdChip: ({ id }: any) => el("code", null, id),
+    Why: ({ why }: any) => why ? el("p", null, why) : null,
   }, { get: (t, k) => (k in t ? t[k as string] : () => null) });
-  const button = ({ children, asChild, ...p }: any) => (asChild ? children : el("button", { "aria-label": p["aria-label"] }, children));
+  const button = ({ children, asChild, ...p }: any) => (asChild ? children : el("button", { disabled: p.disabled, "aria-label": p["aria-label"] }, children));
   const module = { exports: {} as Record<string, any> };
   runInNewContext(transformSync(`${ui("pages/heartbeat.tsx")}\nexport { ControlRow, WakeRow };`, { loader: "tsx", jsx: "automatic", format: "cjs" }).code, {
     module, exports: module.exports,

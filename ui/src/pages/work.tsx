@@ -671,13 +671,13 @@ export function WorkItemPage({ id }: { id: string }) {
   const todoCause = w.status === "todo" && !picked && cause !== undefined;
   const showCode = !unknown && (todoCause || blockingRun !== undefined);
   const statusAction = unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
-    : w.status === "blocked" ? step ? <Button asChild size="sm"><a href={step.href}>{step.text}</a></Button> : next.includes("todo") ? restore : <Button size="sm" variant="outline" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</Button>
+    : w.status === "blocked" ? step ? <Button asChild size="sm"><a href={step.href}>{step.text}</a></Button> : next.includes("todo") ? restore : <Button size="sm" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</Button>
     : w.status === "in_review" && range ? <Button asChild size="sm"><a href={range}>바뀐 내용 보고 결정하기</a></Button>
-    : w.status === "done" && range ? <Button asChild size="sm" variant="outline"><a href={range}>결과 보기</a></Button>
+    : w.status === "done" && range ? <Button asChild size="sm"><a href={range}>결과 보기</a></Button>
     : picked ? <Button asChild size="sm"><a href={picked.href}>기다리는 결정 보기</a></Button>
     : w.status === "todo" ? <DelegateBox w={w} compact pickedAgent={pickedDelegate} onPickAgent={pickDelegate} onDone={refresh} lastHold={lastHold} onHold={holdDelegate} />
-    : w.status === "in_review" ? <Button size="sm" variant="outline" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</Button>
-    : w.checkoutRunId ? <Button asChild size="sm" variant="outline"><a href={`#/runs?run=${enc(w.checkoutRunId)}`}>실행 보기</a></Button> : undefined;
+    : w.status === "in_review" ? <Button size="sm" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</Button>
+    : w.checkoutRunId ? <Button asChild size="sm"><a href={`#/runs?run=${enc(w.checkoutRunId)}`}>실행 보기</a></Button> : undefined;
   return (
     <div className="space-y-7">
       <PageHeader crumbs={[{ label: "이슈", href: "#/work" }, { label: w.projectName, href: `#/work?project=${enc(w.projectId)}` }]} title={w.title}
@@ -697,7 +697,7 @@ export function WorkItemPage({ id }: { id: string }) {
           <MadeByChat workId={w.id} />
           {/* 진행 중인 정리 대화가 있거나 예산 화면에서 돌아왔으면 열어 둔다(ExistingWorkChat 의 onActive) - 사람이 여닫으면 그 값을 따른다(리뷰 W-5) */}
           <details open={chatOpen} onToggle={(e) => { const open = e.currentTarget.open; setChatFold((c) => (c?.workId === w.id && c.open === open ? c : { workId: w.id, open })); }} className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Grilling으로 정리</summary><div className="mt-3"><ExistingWorkChat titled={false} key={w.id} work={w} onSaved={q.reload} onActive={() => setChatFold((c) => (c?.workId === w.id ? c : { workId: w.id, open: true }))} /></div></details>
-          <DeployPanel projectId={w.projectId} history={false} />
+          <DeployPanel projectId={w.projectId} history={false} actionVariant="outline" />
           <Section title="상태 바꾸기" description="진행 중으로는 담당 에이전트만 옮길 수 있어요.">
             {w.status === "in_progress" ? <p className="text-sm text-muted-foreground">담당 에이전트가 진행 중이에요. 끝나면 검토 중으로 와요.</p> : <div className="flex flex-wrap gap-2">
               {closeIncident && <p className="basis-full text-xs text-muted-foreground">사람이 끝으로 옮겨도 같은 장애가 다시 나면 같은 이슈가 다시 열려요.</p>}

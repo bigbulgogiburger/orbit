@@ -107,20 +107,25 @@ test("O2 channel has one direct switch and never renders a secret endpoint", asy
   assert.doesNotMatch(text(s.render()), /fixture-secret|key=secret/);
   const nativeAttributes = s.nodes().filter((n) => typeof n.type === "string" && /^[a-z]/.test(n.type)).map((n) => [n.props.href, n.props.title, n.props.value]);
   assert.doesNotMatch(JSON.stringify(nativeAttributes), /fixture-secret|key=secret/);
-  const toggles = s.nodes().filter((n) => n.type === "ActionButton" && n.props.title === "team 알림 켜기");
+  const toggles = s.nodes().filter((n) => n.type === "PowerActionButton" && n.props.title === "team 알림 켜기");
   assert.equal(toggles.length, 1);
+  const toggle = screen("components/common.tsx", "PowerActionButton", toggles[0]!.props).render();
+  assert.equal(toggle.props.variant, "outline");
+  assert.equal(toggle.props.size, "sm");
   // 단추 글은 할 일(켜기), 접근성 이름에 채널 이름 - 지금 상태(꺼짐)는 옆 표지로(O2-5·A11Y-2)
-  assert.equal(text(toggles[0]).replace(/\s+/g, " ").trim(), "team 알림 켜기");
-  assert.doesNotMatch(text(toggles[0]), /켜짐|꺼짐/);
+  assert.equal(text(toggle).replace(/\s+/g, " ").trim(), "team 알림 켜기");
+  assert.doesNotMatch(text(toggle), /켜짐|꺼짐/);
   const badges = text(s.nodes().find((n) => n.type === "ListRow")!.props.badges);
   assert.match(badges, /막힘/);
   assert.match(badges, /○ 꺼짐/);
   // 비밀 환경변수가 없으면 펼치지 않아도 줄에 실패 표지(O2-4)
   assert.match(badges, /✕ 비밀 값 없음/);
-  await toggles[0]!.props.onAct();
+  await toggle.props.onAct();
   assert.deepEqual(JSON.parse(JSON.stringify(s.calls[0])), ["PATCH", "/api/channels/fixture", { enabled: true }]);
   const viewer = screen("pages/channels.tsx", "ChannelCard", { ch, owner: false, people: [], onChange() {} }, "viewer");
-  assert.equal(viewer.nodes().find((n) => n.type === "ActionButton" && n.props.title === "team 알림 켜기")!.props.disabled, true);
+  const viewerToggle = viewer.nodes().find((n) => n.type === "PowerActionButton" && n.props.title === "team 알림 켜기");
+  assert.ok(viewerToggle);
+  assert.equal(screen("components/common.tsx", "PowerActionButton", viewerToggle.props).render().props.disabled, true);
 });
 
 test("O2 location row distinguishes unchecked, failed and nonisolated", () => {

@@ -9,7 +9,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ActionButton, AgentEmpty, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, ListSkeleton, Notice, PageHeader, Section, Stat, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
-import { HOME_QUIET, homeLead, homeQuiet, monitoringRows, quietLead } from "@/lib/empty";
+import { HOME_QUIET, homeLead, homeQuiet, homeWaitingCount, monitoringIssueHrefs, monitoringRows, quietLead } from "@/lib/empty";
 import { FirstSetup, OperatingSetup, SetupDone } from "@/components/first-setup";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
@@ -105,7 +105,7 @@ export function feedCounts(feed: readonly Pick<FeedItem, "attKind">[]): Record<A
 
 /** 피드가 빼는 줄의 기준 — 모니터링 이슈(아래 '모니터링이 만든 이슈' 묶음이 보인다)와 알림 칸과 겹친 경고. */
 function feedSkips(dir: Pick<Directory, "work" | "monitoringWork">, notes: readonly Pick<Notification, "id">[]) {
-  const monitoringHrefs = new Set([...dir.work, ...(dir.monitoringWork ?? [])].filter((w) => w.externalRef?.startsWith("observe:")).map((w) => `#/work/${encodeURIComponent(w.id)}`));
+  const monitoringHrefs = monitoringIssueHrefs(dir);
   // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다(같은 알림 id 로 — 빈 본문의 이유 줄은 서버가 쉬운 말로 채워 글자로는 못 가른다, ORB-324).
   const noteIds = new Set(notes.map((n) => n.id));
   return { monitoringHrefs, noteIds };
@@ -133,36 +133,37 @@ export function hiddenWhere(h: { monitoring: number; notes: number }, newsShown:
   return parts.length === 0 ? null : `${parts.join(", ")} 있어요.`;
 }
 
+function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?: EstopCtx): FeedItem {
+  const meta = ATTENTION[i.kind]!;
+  const href = inAppHref(i.href);
+  // 실행 보류의 사유 코드는 표지와 다음 길에 쓴다(ORB-291).
+  const code = i.run ? (runLine(i.run).reasonCode ?? codeIn(i.run.outcome) ?? codeIn(i.run.error)) : codeIn(i.why);
+  return {
+    key: `att-${idx}-${i.href}`,
+    group: "attention",
+    filter: i.kind === "decide" || i.kind === "apply" ? "decide" : "alert",
+    attKind: i.kind,
+    label: meta.label,
+    sym: meta.sym,
+    tone: meta.tone,
+    at: i.at,
+    author: authorFor(dir, i.projectId, href, i.by),
+    projectId: i.projectId,
+    ...titledByWhy(attentionTitle(i), attentionBody(i, estop?.now).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`), dir.projectOf(i.projectId)?.name),
+    href,
+    code,
+    steps: stepsOf(code, i.projectId, href, estop),
+    verb: i.href.startsWith("#/work/") ? "이슈 보기" : i.href.startsWith("#/agents/") ? "에이전트 보기" : meta.verb,
+  };
+}
+
 function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): FeedItem[] {
   const att = dir.attention?.items ?? [];
   const { monitoringHrefs, noteIds } = feedSkips(dir, notes);
-  const items: FeedItem[] = att
+  const items = att
     .filter((i) => !monitoringHrefs.has(i.href))
     .filter((i) => i.notificationId === undefined || !noteIds.has(i.notificationId))
-    .map((i: AttentionItem, idx) => {
-      const meta = ATTENTION[i.kind]!;
-      const href = inAppHref(i.href);
-      return {
-        key: `att-${idx}-${i.href}`,
-        group: "attention",
-        filter: i.kind === "decide" || i.kind === "apply" ? "decide" : "alert",
-        attKind: i.kind,
-        label: meta.label,
-        sym: meta.sym,
-        tone: meta.tone,
-        at: i.at,
-        author: authorFor(dir, i.projectId, href, i.by),
-        projectId: i.projectId,
-        ...titledByWhy(attentionTitle(i), attentionBody(i, estop?.now).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`), dir.projectOf(i.projectId)?.name),
-        href,
-        ...(() => {
-          // 실행 보류의 사유 코드(admission:no_isolated_executor·BUDGET_HARD: …) — 표지와 다음 길(ORB-291)
-          const code = i.run ? (runLine(i.run).reasonCode ?? codeIn(i.run.outcome) ?? codeIn(i.run.error)) : codeIn(i.why);
-          return { code, steps: stepsOf(code, i.projectId, href, estop) };
-        })(),
-        verb: i.href.startsWith("#/work/") ? "이슈 보기" : i.href.startsWith("#/agents/") ? "에이전트 보기" : meta.verb,
-      } satisfies FeedItem;
-    });
+    .map((i, idx) => attentionFeedItem(i, idx, dir, estop));
   for (const n of notes) {
     if (n.ref && monitoringHrefs.has(n.ref)) continue;
     const sev = SEVERITY[n.severity]!;
@@ -308,6 +309,16 @@ function feedRows(items: readonly FeedItem[], wrap = false) {
   return items.map((it, i) => <FeedCard key={it.key} item={it} still={!motion[i]} repeat={repeatsAuthor(authors, i)} wrap={wrap} />);
 }
 
+/** 프로젝트 상세도 홈과 같은 결정 줄과 배치를 쓴다. */
+export function decisionRows(items: readonly AttentionItem[], dir: Directory, estop?: EstopCtx) {
+  const feed = items.map((item, i) => attentionFeedItem(item, i, dir, estop));
+  return feedRows(orderedDecisions(feed), true);
+}
+
+function orderedDecisions(feed: readonly FeedItem[]) {
+  return [...feed.filter((x) => x.attKind === "decide"), ...feed.filter((x) => x.attKind === "apply")];
+}
+
 const FILTERS = ["all", "decide", "alert", "run", "notice"] as const;
 type Filter = (typeof FILTERS)[number];
 
@@ -397,7 +408,7 @@ export function HomePage() {
   // 요약 수는 목록과 같은 피드에서 센다 — 알림 칸과 겹쳐 빠진 경보까지 /api/attention 수로 세면 칩(66)과 탭(50)이 달랐다(ORB-317 Z-12).
   const c = feedCounts(feed); // GUARD:orb317-chip-feed
   // 결정 묶음은 일의 순서대로: 결정 대기 → 접수됨 · 적용 대기. 막힘 묶음은 서버 순서 그대로.
-  const decideRows = [...feed.filter((x) => x.attKind === "decide"), ...feed.filter((x) => x.attKind === "apply")];
+  const decideRows = orderedDecisions(feed);
   const blockedRows = feed.filter((x) => x.group === "attention" && x.filter === "alert");
   const news = feed.filter((x) => x.group === "news");
   const shownNews = filter === "notice" || filter === "run" ? news.filter((x) => x.filter === filter) : news;
@@ -408,8 +419,9 @@ export function HomePage() {
   // 한 번 읽은 목록을 다시 읽지 못하면(attentionStale) 그 목록을 지금 상태로 말하지 않는다 - 프로젝트·에이전트 화면과 같이 못 읽음으로 다룬다(RV3-B5)
   const attFailed = (att === undefined && dir.attentionError != null) || (att !== undefined && dir.attentionStale === true);
   const attLoading = att === undefined && !attFailed;
-  const num = (n: number): number | null | undefined => (attLoading ? undefined : attFailed ? null : n);
+  const num = (n: number): number | null | undefined => (changed || attFailed ? null : attLoading ? undefined : n);
   const waiting = decideRows.length + blockedRows.length;
+  const waitingCount = att === undefined ? 0 : homeWaitingCount(att.items, dir);
   // 피드에서 뺀 줄(모니터링 이슈·알림과 겹친 경고)이 있으면 '지금 기다리는 일이 없어요' 대신 어디에 있는지 말한다(리뷰 H-2·H-3)
   const hidden = hiddenAttention(dir, notes.data?.notifications ?? []);
   const showNews = filter === "all" || filter === "notice" || filter === "run";
@@ -433,13 +445,15 @@ export function HomePage() {
         description={
           <>
             {changed ? <>{greeting()} - 로그인 {IDENTITY_CHECK}</> : <>{greeting()}.</>}{" "}
-            {att !== undefined && !attFailed && dir.ready && waiting === 0 ? (where ?? quietLead(dir.agents.length)) : homeLead({ loading: queueLoading, failed: attFailed, total: waiting, agents: dir.agents.length })}
+            {changed ? null : att !== undefined && !attFailed && dir.ready && waitingCount === 0
+              ? (where ?? (waiting > 0 ? "확인이 필요한 알림이 있어요." : quietLead(dir.agents.length)))
+              : homeLead({ loading: !attFailed && dir.waitingState !== "failed" && (queueLoading || dir.waitingState === "loading"), failed: attFailed || dir.waitingState === "failed", total: waitingCount, agents: dir.agents.length })}
           </>
         }
       />
 
       <div className="-mt-3 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="기다리는 일 요약">
-        <StatFilter f="decide" filter={filter} setFilter={setFilter} label="결정" value={num(c.decide + c.apply)} hint={!attFailed && c.apply > 0 ? `적용 대기 ${c.apply}` : undefined} />
+        <StatFilter f="decide" filter={filter} setFilter={setFilter} label="결정" value={num(c.decide + c.apply)} hint={!changed && !attFailed && c.apply > 0 ? `적용 대기 ${c.apply}` : undefined} />
         {/* 막힘·빈틈·경보는 한 거르기(alert)라 숫자도 하나 — 따로 두면 하나를 눌러도 둘 다 눌린 모양이 됐다(ORB-301). */}
         <StatFilter f="alert" filter={filter} setFilter={setFilter} label="막힘·확인 필요" value={num(c.gap + c.blocked + c.alert)} />
         <StatFilter f="run" filter={filter} setFilter={setFilter} label="실행 중" value={num(att?.summary.running ?? 0)} />

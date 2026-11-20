@@ -29,6 +29,21 @@ export function splitCode(message: string): { code: string | null; text: string 
 /** 화면에 보일 글 — 코드 접두만 뗀다. */
 export const plainText = (message: string): string => splitCode(message).text;
 
+/** 저장된 스킬 요약 사유의 결과 코드와 예산 계산식을 본문에서 떼어 낸다. */
+export function skillSummaryReason(message: string): { code: string | null; text: string; detail?: string } {
+  const { code, text } = splitCode(message);
+  if (code === "BUDGET_SPARE") {
+    const budget = /^(실행 횟수 한도 직전이라 자동 일을 건너뛰었어요)\((.+?: 사용 \d+ \+ 도는 \d+ \/ \d+)\)(.*)$/.exec(text);
+    if (budget) return { code, text: budget[1]! + budget[3]!, detail: budget[2]! };
+  }
+  const outcome = /^모델 결과가 완료가 아니에요\(([a-z][a-z0-9_-]*)\)(?:: ([\s\S]*))?$/.exec(text);
+  if (outcome) {
+    const reason = outcome[2];
+    return { code: code ?? outcome[1]!, text: reason ? `모델 결과가 완료가 아니에요. ${reason}` : "모델 결과가 완료가 아니에요." };
+  }
+  return { code, text };
+}
+
 export type NextStep = { text: string; href: string };
 
 /** 막힘 코드 → 사람이 풀러 갈 곳. 모르는 코드는 길을 지어내지 않는다(빈 목록). */

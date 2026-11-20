@@ -65,7 +65,7 @@ export function WorkDraftCard({ draft, chat, slotLabels, onCommit, refine = fals
         </label>
       </div>
       <div className="flex justify-end">
-        <Button type="button" disabled={busy || form.title.trim() === ""} onClick={() => void commit()} data-testid="work-commit">
+        <Button type="button" variant="outline" disabled={busy || form.title.trim() === ""} onClick={() => void commit()} data-testid="work-commit">
           <Send aria-hidden="true" />
           {refine ? "같은 이슈에 저장" : "위임"}
         </Button>

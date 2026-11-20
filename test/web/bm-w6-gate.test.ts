@@ -173,7 +173,7 @@ test("목록 줄 틀: 앞 기호와 글은 한 묶음이고 한 줄 줄은 제�
   const row = c.slice(c.indexOf("export function ListRow"));
   // 묶음(기호 + 글)이 줄의 한 조각이고 12rem 을 못 얻으면 묶음째 내려간다
   assert.match(row, /<span className="flex min-w-0 flex-\[1_1_12rem\] items-start gap-x-2\.5">\n\s*\{icon !== undefined && \(/);
-  assert.equal(row.split("flex-[1_1_12rem]").length - 1, 1, "기호와 글이 따로 줄을 나눠 가진다");
+  assert.equal(row.split('<span className="flex min-w-0 flex-[1_1_12rem]').length - 1, 1, "기호와 글이 따로 줄을 나눠 가진다");
   assert.doesNotMatch(row, /sm:min-w-\[min\(/, "덧붙임 바닥 폭은 좁은 칸(홈 피드)에서 제목을 더 자른다 - 한 줄 줄은 제목이 먼저");
   assert.match(ui("pages/runs.tsx"), /<ListRow twoLine wrapTitle=\{wrap\} title=/);
   assert.match(ui("pages/budget.tsx"), /<ListRow key=\{i\.id\} wrapTitle twoLine\n/);

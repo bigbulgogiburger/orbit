@@ -287,6 +287,9 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
   const checked = t.kind === "gitlab" ? Boolean(t.lastProbe) : t.kind === "jira" ? Boolean(t.lastJiraProbe) : Boolean(t.lastGithubProbe);
   // 줄 표지 하나: 연결 실패 > 마지막 가져오기 결과(실패·사용 불가·가져옴) > 아무 결과도 없을 때만 '확인 전'. 연결 확인을 안 했어도 가져오기 실패는 줄에 보인다.
   const resultBadge = failure ? <Tone tone="bad">✕ 연결 실패</Tone> : !checked && t.lastResult === null ? <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone> : <ResultBadge r={t.lastResult} />;
+  const syncFailed = t.lastResult !== null && t.lastResult.status !== "ok";
+  const counts = t.lastSyncAt === null ? "아직 못 가져왔어요"
+    : `${syncFailed ? "마지막으로 가져온 이슈: " : ""}열림 ${t.counts.open} · 닫힘 ${t.counts.closed}`;
   const probeButton = <ActionButton size="sm" variant="outline" busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving ? "비밀 저장 중… 끝나면 연결을 확인할 수 있어요" : decideWhy} onAct={() => post<GitLabProbe | JiraProbe | GithubProbe>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => ("ok" in r ? r.ok ? r.message : { text: r.message, tone: "bad" } : { text: r.project.state === "available" ? "기능 정보를 읽었어요" : r.project.reason, tone: r.project.state === "available" ? "ok" : r.project.state === "unavailable" ? "bad" : "warn" })} after={onChange}><Stethoscope /> {t.kind === "gitlab" ? "기능 확인" : "연결 확인"}</ActionButton>;
   const syncButton = <ActionButton
             size="sm"
@@ -301,8 +304,8 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
           </ActionButton>;
   return (
     <div className="min-w-0">
-      <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<Ticket className="size-4" />} title={<>{t.display}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={t.display} meta={`${KIND_TEXT[t.kind]} · ${projectName || "프로젝트"} · 열림 ${t.counts.open} · 닫힘 ${t.counts.closed}`}
-        onClick={() => setExpanded((v) => !v)} tone={failure ? "bad" : undefined}
+      <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<Ticket className="size-4" />} title={<>{t.display}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={t.display} meta={`${KIND_TEXT[t.kind]} · ${projectName || "프로젝트"} · ${counts}`}
+        wrapTitle={t.lastSyncAt === null || syncFailed} onClick={() => setExpanded((v) => !v)} tone={failure ? "bad" : undefined}
         badges={<>{resultBadge}{t.plainHttp === "blocked" && <Tone tone="bad">■ 평문 전송 막힘</Tone>}{t.plainHttp === "allowed" && <Tone tone="warn">▲ 평문 전송 허용</Tone>}</>}
         time={<When iso={t.lastAttemptAt} />}
         action={failure ? <span className="flex flex-wrap items-center justify-end gap-2">{probeButton}{syncButton}</span> : syncButton} />

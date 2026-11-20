@@ -80,9 +80,9 @@ test("ORB-247 빈 상태 안의 단추: 알림 채널·실행 환경·하트비�
   assert.match(ui("pages/channels.tsx"), /actions=\{\s*owner \? \(\s*<Button[^>]*onClick=\{\(\) => \{ setAdding\(\(v\) => !v\);[^\n]*jumpToForm\("add-channel"\)[\s\S]{0,120}?"알림 채널 추가"\}\s*<\/Button>\s*\) : undefined\s*\}/);
   assert.match(ui("pages/channels.tsx"), /title="아직 알림 채널이 없어요[^]*?hint=\{owner \?/);
   assert.doesNotMatch(ui("pages/channels.tsx"), /action=\{owner && !adding/);
-  assert.match(ui("pages/exec.tsx"), /title="프로젝트가 아직 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);
+  assert.match(ui("pages/exec.tsx"), /title="프로젝트가 아직 없어요"[^\n]*action=\{<span className="secondary-actions contents"><NeedButtons actions=\{NEED_PROJECT\.actions\} \/><\/span>\}/);
   const h = ui("pages/heartbeat.tsx");
-  assert.match(h, /title="아직 지켜볼 프로젝트가 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);
+  assert.match(h, /title="아직 지켜볼 프로젝트가 없어요"[^\n]*action=\{<span className="secondary-actions contents"><NeedButtons actions=\{NEED_PROJECT\.actions\} \/><\/span>\}/);
   assert.match(h, /title="정기 점검이 없어요"/);
   const head = h.slice(h.indexOf("<PageHeader"), h.indexOf("<StatusStrip"));
   assert.match(head, /onClick=\{\(\) => \{[\s\S]*setAdding\(true\)/);
@@ -96,7 +96,7 @@ test("ORB-247 빈 상태 안의 단추: 알림 채널·실행 환경·하트비�
   assert.match(p, /!lead \? <Button[^>]*disabled=\{manageWhy !== null\}[^>]*onClick=\{\(\) => openCreate\("agent", \{ projectId: p\.id \}\)\}/);
   assert.match(ui("pages/memory.tsx"), /action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} size="default" \/>\}/);
   assert.match(ui("pages/home.tsx"), /<AgentEmpty why=\{permit\.whyCreate\("agent"\)\} \/>/);
-  assert.match(ui("pages/home.tsx"), /\? quietLead\(dir\.agents\.length\)/);
+  assert.match(ui("pages/home.tsx"), /att !== undefined && !attFailed && dir\.ready && waitingCount === 0\s+\? \(where \?\? \(waiting > 0 \? "[^"]+" : quietLead\(dir\.agents\.length\)\)\)/);
   assert.match(ui("pages/org.tsx"), /<AgentEmpty compact=\{false\}/);
   const common = ui("components/common.tsx");
   assert.match(common, /export function AgentEmpty[\s\S]{0,400}agentAction\(brains\.error === null \? brains\.data : undefined, projectId\)/);

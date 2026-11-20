@@ -102,6 +102,7 @@ function SuggestContext({ l, context, onDone }: { l: Location; context: string; 
         <span className="mt-2 flex flex-wrap gap-2">
           <ActionButton
             size="sm"
+            variant="outline"
             className="rounded-md"
             confirmTitle="이 엔진으로 바꿀까요?"
             confirm={`실행 환경 ${l.name} 의 docker 엔진을 '${context}' 로 바꿔요. 이미지·네트워크 설정은 그대로예요. 이 PC 의 엔진인지 바꾸기 직전에 다시 확인해요.`}
@@ -299,7 +300,7 @@ export function ExecPage() {
         description="모델과 검사를 어디서 돌릴지 정해요."
         actions={
           owner ? (
-            <Button size="sm" className="rounded-md" onClick={() => { setAdding(true); requestAnimationFrame(() => jumpToForm("new-location")); }}>
+            <Button size="sm" variant={adding ? "outline" : "default"} className="rounded-md" onClick={() => { setAdding(true); requestAnimationFrame(() => jumpToForm("new-location")); }}>
               <Plus /> 장소 만들기
             </Button>
           ) : undefined
@@ -316,8 +317,8 @@ export function ExecPage() {
         <Why why={sharedWhy} />
         <details className="mb-3 text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">자동 실행이 열리는 조건</summary><Why why={EXEC_AUTO_NOTE} /></details>
         {projects.length > 0 && <p className="mb-3 text-xs text-muted-foreground">{locations.length < 2 ? "고를 다른 실행 환경이 없어요 - 먼저 실행 환경을 만들어 주세요" : EXEC_SAME_WHY}</p>}
-        {projects.length === 0 ? <EmptyState title="프로젝트가 아직 없어요" hint="저장소를 붙이면 실행 환경을 고를 수 있어요." action={<NeedButtons actions={NEED_PROJECT.actions} />} /> :
-          <ListGroup aria-label="프로젝트별 실행 환경">{projects.map((p, i) => <ProjectLocation key={`${p.id}:${p.execLocation}`} p={p} locations={locations} manageWhy={manageWhys[i]!} quiet={sharedWhy !== null} onChange={refresh} />)}</ListGroup>}
+        {projects.length === 0 ? <EmptyState title="프로젝트가 아직 없어요" hint="저장소를 붙이면 실행 환경을 고를 수 있어요." action={<span className="secondary-actions contents"><NeedButtons actions={NEED_PROJECT.actions} /></span>} /> :
+          <ListGroup aria-label="프로젝트별 실행 환경" className="[--list-row-action-width:21rem]">{projects.map((p, i) => <ProjectLocation key={`${p.id}:${p.execLocation}`} p={p} locations={locations} manageWhy={manageWhys[i]!} quiet={sharedWhy !== null} onChange={refresh} />)}</ListGroup>}
       </Section>
       {owner && adding && <Section variant="boxed" title="새 장소" id="new-location"><AddLocation onDone={() => { setAdding(false); refresh(); }} /></Section>}
       {!owner && <Why why="실행 환경은 이 PC 전체 설정이라 전체 owner 만 만들고 지워요." />}

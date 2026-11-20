@@ -6,7 +6,7 @@ import { recheckSession } from "@/lib/api";
 import { otherActorName } from "@/lib/labels";
 import { waitsOn } from "@/lib/pickup";
 import { rolesForMe } from "@/lib/session-change";
-import { sessionStore, useStore } from "@/lib/store";
+import { sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import type { Agent, Approval, Attention, Person, Project, Run, WorkItem } from "@/lib/types";
 
 export type Mood = "idle" | "working" | "waiting" | "error" | "sleeping" | "retired";
@@ -30,6 +30,10 @@ export type Directory = {
   runs: Run[];
   approvals: Approval[];
   work: WorkItem[];
+  /** 사이드바 개수는 마지막 읽기가 성공했고 세션이 바뀌지 않았을 때만 보인다. */
+  countReady: { attention: boolean; approvals: boolean; work: boolean; agents: boolean };
+  /** 홈 '볼 일' 수는 모니터링 이슈를 가려야 셀 수 있다 - 대기열과 모니터링 이슈(열린 상태 전부) 읽기가 성공해야 ready(RV11). 일반 이슈 목록에는 묶지 않는다(RV11b). */
+  waitingState?: "ready" | "loading" | "failed";
   workCounts?: { open: number; blocked: number; monitoring: number } | undefined;
   monitoringWork?: WorkItem[] | undefined;
   /**
@@ -71,6 +75,7 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
   const monitoringWork = useApi<{ items: WorkItem[] }>("/api/work?monitoring=1&status=backlog&status=todo&status=in_progress&status=in_review&status=blocked");
   // 내 역할은 이 탭의 사람 것일 때만 받는다(묶음 1) — 다른 탭의 새 로그인(새 쿠키)으로 읽힌 역할은 버리고 세션을 다시 확인한다.
   const me = useStore(sessionStore)?.person.id ?? null;
+  const sessionChanged = useStore(sessionChangeStore) !== null;
   const heldRoles = useRef<Record<string, string> | null>(null);
   const { roles: myRoles, foreign } = rolesForMe(me, projects.data, heldRoles);
   useEffect(() => {
@@ -114,6 +119,14 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
       runs: rs,
       approvals: approvals.data?.approvals ?? [],
       work: work.data?.items ?? [],
+      countReady: {
+        attention: !sessionChanged && att !== undefined && attention.error === null,
+        approvals: !sessionChanged && approvals.data !== undefined && approvals.error === null,
+        work: !sessionChanged && work.data !== undefined && work.error === null,
+        agents: !sessionChanged && agents.data !== undefined && agents.error === null,
+      },
+      waitingState: attention.error != null || monitoringWork.error != null ? "failed"
+        : att === undefined || monitoringWork.data === undefined ? "loading" : "ready",
       workCounts: work.data?.counts,
       monitoringWork: monitoringWork.data?.items,
       attentionError: att === undefined ? attention.error : null,
@@ -137,7 +150,7 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
       leadOf: (pid) => (pid ? as.find((a) => a.projectId === pid && a.role === "lead" && a.status !== "retired") : undefined),
       moodOf,
     };
-  }, [people.data, agents.data, projects.data, people.error, agents.error, projects.error, people.reload, agents.reload, projects.reload, myRoles, attention.data, attention.error, attention.reload, runs.data, approvals.data, work.data, monitoringWork.data, monitoringWork.error, monitoringWork.reload]);
+  }, [people.data, agents.data, projects.data, people.error, agents.error, projects.error, people.reload, agents.reload, projects.reload, myRoles, attention.data, attention.error, attention.reload, runs.data, approvals.data, approvals.error, work.data, work.error, monitoringWork.data, monitoringWork.error, monitoringWork.reload, sessionChanged]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
 import * as labels from "../../ui/src/lib/labels.ts";
+import * as empty from "../../ui/src/lib/empty.ts";
 import * as route from "../../ui/src/lib/route.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
@@ -19,7 +20,7 @@ test.after(cleanup);
 const source = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 function home() {
   const module = { exports: {} as Record<string, any> };
-  const mocks: Record<string, unknown> = { "@/lib/labels": labels, "@/lib/route": route, "@/lib/run-text": runText, "@/lib/plain": plain };
+  const mocks: Record<string, unknown> = { "@/lib/labels": labels, "@/lib/route": route, "@/lib/run-text": runText, "@/lib/plain": plain, "@/lib/empty": empty };
   const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });
   runInNewContext(transformSync(source("pages/home.tsx") + "\nexport { buildFeed };", { loader: "tsx", format: "cjs" }).code, { module, exports: module.exports, require: (n: string) => mocks[n] ?? loose });
   return module.exports;
@@ -32,7 +33,7 @@ function directory(runs: unknown[], agent: unknown, personId: string, agentData:
     react,
     "./use-api": { useApi: (path: string) => ({ data: path.startsWith("/api/runs?") ? { runs } : path === "/api/people" ? { people: [] } : path === "/api/agents?all=1" ? agentData : path === "/api/projects" ? { projects: [], myRoles: {}, rolesFor: personId } : undefined }) },
     "@/lib/session-change": { rolesForMe },
-    "@/lib/store": { useStore: () => ({ person: { id: personId } }), sessionStore: {} },
+    "@/lib/store": { useStore: (s: string) => s === "session" ? { person: { id: personId } } : null, sessionStore: "session", sessionChangeStore: "change" },
     "@/lib/api": { recheckSession() {} },
   };
   runInNewContext(transformSync(source("hooks/use-directory.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx" }).code,
@@ -195,10 +196,9 @@ test("ORB-347: sidebar counts every open issue and retains the blocked total in 
   let counts: { open: number; blocked: number; monitoring: number } | undefined;
   const mocks: Record<string, unknown> = {
     "@/lib/store": { useStore: () => null },
-    "@/hooks/use-api": { useApi: (path: string) => ({ data: path === "/api/work" ? { items: ["todo", "todo", "in_progress", "blocked", "done", "cancelled"].map(status => ({ status })), counts } : undefined, error: null }) },
     "@/hooks/use-route": { useRoute: () => ({ name: "home" }) },
     "@/components/ui/sidebar": new Proxy({ useSidebar: () => ({ isMobile: false }) }, { get: (t, k) => k in t ? t[k as keyof typeof t] : String(k) }),
-    "@/hooks/use-directory": { useDir: () => ({ work: ["todo", "todo", "in_progress", "blocked", "done", "cancelled"].map(status => ({ status })), workCounts: counts, agents: [], projects: [], approvals: [], runs: [] }) },
+    "@/hooks/use-directory": { useDir: () => ({ work: ["todo", "todo", "in_progress", "blocked", "done", "cancelled"].map(status => ({ status })), workCounts: counts, agents: [], countReady: { attention: false, approvals: false, work: true, agents: false } }) },
     "cn": { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
   };
   type N = { type: unknown; props: Record<string, any>; children: unknown[] };

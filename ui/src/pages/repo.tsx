@@ -229,11 +229,12 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const header = <PageHeader crumbs={[{ label: "프로젝트", href: "#/projects" }, { label: project.name, href: `#/projects/${enc(project.id)}` }, { label: repo?.name ?? "저장소" }]}
     title={title} description={v ? <>{asked && <><a href={`#/work/${enc(asked.id)}`} className="font-medium text-foreground underline underline-offset-2">{asked.title}</a> · </>}{changeTotals === "failed" ? "파일 확인 못 함" : changeTotals ? `파일 ${changeTotals.files}개` : "파일 확인 중"}</> : "변경을 읽고 결정 카드를 받아요."}
     actions={<>{!nothingHere && checkButton()}{!nothingHere && reviewButton()}<Why why={why} className="basis-full sm:text-right" /></>} />;
+  const deployPanel = <DeployPanel projectId={id} root={root} actionVariant="outline" />;
   if (!c.available || !v) return <div className="space-y-7">{header}
     <StatusStrip tone="warn" label="확인 못 함" action={<Button size="sm" onClick={refresh}>다시 읽기</Button>}>변경을 읽지 못했어요.</StatusStrip>
     {rangeNotice}{isNoPolicy(c.code, c.reason) ? <NoPolicyHelp /> : <p className="text-sm">{c.reason ?? "변경을 확인하지 못했어요"} <CodeHint code={c.code} /></p>}
     {noPolicy && !isNoPolicy(c.code, c.reason) && <NoPolicyHelp />}
-    {range.head !== undefined && <a href={page} className="text-sm text-primary hover:underline">지금 변경 보기</a>}<ProvenancePanel p={prov.data} /><DeployPanel projectId={id} root={root} /></div>;
+    {range.head !== undefined && <a href={page} className="text-sm text-primary hover:underline">지금 변경 보기</a>}<ProvenancePanel p={prov.data} />{deployPanel}</div>;
   const canAnswer = st.kind === "open" && noDecision === null;
   // 카드를 아직 받지 않은 때 - 좁은 화면에서는 답하기 칸이 변경 내용 아래라, 위 상태 줄에서 그 칸으로 가는 길을 준다
   const canIssue = noDecision === null && needIssue(st) && st.kind !== "open" && st.kind !== "view-changed";
@@ -282,6 +283,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     : applyTarget ? (applyTarget.answer === "approve" || applyTarget.answer === "reject" ? stText.detail : gitApplyText(applyTarget))
     : st.kind === "open" ? openCardLead(v.checks.state, v.ai.state)
     : isEffective(latest) && latest?.answer === "approve" ? (canMerge(shownGate(gate.data, refusal)) ? "merge 할 수 있어요." : "승인은 적용됐어요. merge 게이트의 남은 이유를 확인해 주세요.") : stText.detail;
+  const cardStatusKey = st.kind === "void" ? "VOID"
+    : latest && (st.kind === "open" || st.kind === "answered" || st.kind === "effective" || st.kind === "recorded") ? versionBadgeKey(latest) : undefined;
   const decisionActions = <Section title="답하기"><section id="decision-card" tabIndex={-1} aria-label="결정 카드" className="space-y-3 min-w-0">
     <ApplyRow>{canIssue && issueButton}{applyButton()}{applyTarget !== null && <Why why={why} />}</ApplyRow>
     {prior && <p className="text-[13px] text-muted-foreground">{prior}</p>}
@@ -293,7 +296,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   </section></Section>;
   return <div className="space-y-7 min-w-0">
     {header}
-    <StatusStrip tone={settling ? "ok" : gate.error ? "warn" : merged ? "ok" : noDecision === "empty" ? "info" : stText.tone} label={settling ? "merge 됨" : gate.error ? "확인 못 함" : merged ? "merge 됨" : noDecision === "empty" ? "바뀐 것 없음" : stText.title} action={settling ? undefined : statusAction ?? (canAnswer || canIssue ? <Button size="sm" variant="outline" className="lg:hidden" onClick={() => focusSection("decision-card")}>{canAnswer ? "답하기" : latest === undefined ? "결정 카드 받으러 가기" : "새 카드 받으러 가기"}</Button> : undefined)}>{statusDetail}</StatusStrip>
+    <StatusStrip tone={settling ? "ok" : gate.error ? "warn" : merged ? "ok" : noDecision === "empty" ? "info" : stText.tone} label={settling ? "merge 됨" : gate.error ? "확인 못 함" : merged ? "merge 됨" : noDecision === "empty" ? "바뀐 것 없음" : stText.title} state={settling || gate.error || merged || noDecision === "empty" ? undefined : cardStatusKey} action={settling ? undefined : statusAction ?? (canAnswer || canIssue ? <Button size="sm" variant="outline" className="lg:hidden" onClick={() => focusSection("decision-card")}>{canAnswer ? "답하기" : latest === undefined ? "결정 카드 받으러 가기" : "새 카드 받으러 가기"}</Button> : undefined)}>{statusDetail}</StatusStrip>
     {rangeNotice}
     {waiting.length > 0 && <Section id="waiting-changes" title="결정을 기다리는 변경">{otherRows(waiting)}</Section>}
     {noPolicy && <NoPolicyHelp />}
@@ -320,14 +323,14 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       </aside>
       <div className="order-3 min-w-0 space-y-7 lg:col-start-1 lg:row-start-2">
         <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} fixes={gateFixes} onPushReady={setPushReady} onMerged={(r) => setMergedNow({ head: r.head, base: r.base, gateHash: r.gateHash, until: Date.now() + MERGED_NOW_MS })} onPushed={setPushedNow} onRefusal={takeRefusal} refusal={refusal} />
-        {merged && <DeployPanel projectId={id} root={root} />}
+        {merged && deployPanel}
         <ProvenancePanel p={prov.data} />
         <Section title="카드 버전"><ListGroup empty={<EmptyState compact title={noDecision !== null ? "결정 카드가 없어요" : "이 변경의 결정 카드를 아직 받지 않았어요"} hint={noDecision !== null ? "결정할 것이 없는 변경이라 카드를 받지 않아요." : "답하기에서 결정 카드를 받아 주세요."}
           action={noDecision === null ? <Button type="button" size="sm" variant="ghost" onClick={() => focusSection("decision-card")} data-testid="versions-to-card">답하기로</Button> : undefined} />}>
           {versions.slice().reverse().map(x => <ListRow key={x.version} title={`v${x.version}`} meta={versionLine(x)} wrapTitle badges={<StateBadge k={versionBadgeKey(x)} />} />)}
         </ListGroup>{(c.invalid ?? []).length > 0 && <p className="text-xs text-warn">읽지 못한 카드 파일: {(c.invalid ?? []).join(", ")}</p>}</Section>
         {past.length > 0 && <details><summary className="min-h-8 cursor-pointer text-sm font-medium">지난 변경</summary><div className="mt-3">{otherRows(past)}</div></details>}
-        {!merged && <DeployPanel projectId={id} root={root} />}
+        {!merged && deployPanel}
       </div>
     </div>
   </div>;

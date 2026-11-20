@@ -3,22 +3,35 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
+import * as empty from "../../ui/src/lib/empty.ts";
 
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 type N = { type: any; props: Record<string, any>; children: any[] };
-function sidebar(data: Record<string, unknown>, errors: string[] = []) {
+function sidebar(data: Partial<typeof loaded>, errors: string[] = []) {
   const module = { exports: {} as Record<string, any> };
   const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });
-  const dir = { ready: true, agents: [], projects: [], approvals: [], runs: [], work: [], moodOf: () => "idle" };
+  const available = (path: keyof typeof loaded) => data[path] !== undefined && !errors.includes(path);
+  const dir = {
+    attention: data["/api/attention"],
+    approvals: data["/api/approvals?status=open&status=answered"]?.approvals ?? [],
+    work: data["/api/work"]?.items ?? [], workCounts: data["/api/work"]?.counts,
+    agents: data["/api/agents?all=1"]?.agents ?? [], moodOf: () => "idle",
+    countReady: {
+      attention: available("/api/attention"), approvals: available("/api/approvals?status=open&status=answered"),
+      work: available("/api/work"), agents: available("/api/agents?all=1"),
+    },
+    // 홈 '볼 일' 수는 모니터링 이슈 분류까지 끝나야 보인다(RV11) - 이 대역은 대기열을 읽으면 분류가 끝난 것으로 둔다(모니터링 이슈 목록은 대역에 없다)
+    waitingState: available("/api/attention") ? "ready" : "loading",
+  };
   runInNewContext(transformSync(ui("components/app-sidebar.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx" }).code, {
     module, exports: module.exports,
     jsx: (type: any, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "cn") return { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") };
       if (name === "@/lib/store") return { useStore: () => null };
-      if (name === "@/hooks/use-api") return { useApi: (path: string) => ({ data: data[path], error: errors.includes(path) ? new Error("read failed") : null }) };
+      if (name === "@/lib/empty") return empty;
       if (name === "@/hooks/use-route") return { useRoute: () => ({ name: "home" }) };
-      if (name === "@/hooks/use-directory") return { useDir: () => dir };
+      if (name === "@/hooks/use-directory") return { useDir: () => dir, MOOD_TEXT: { idle: "쉬는 중" } };
       if (name === "@/components/ui/sidebar") return new Proxy({ useSidebar: () => ({ isMobile: false }) }, { get: (t, k) => k in t ? t[k as keyof typeof t] : String(k) });
       return loose;
     },
@@ -34,7 +47,7 @@ function sidebar(data: Record<string, unknown>, errors: string[] = []) {
   return { nodes, nav: module.exports.NAV, badges: nodes.filter(n => n.type === "SidebarMenuBadge") };
 }
 const loaded = {
-  "/api/attention": { items: [{}, {}], summary: { projects: 3, running: 1 } },
+  "/api/attention": { items: [{ kind: "decide", href: "#/approvals/a" }, { kind: "blocked", href: "#/work/b" }], summary: { projects: 3, running: 1 } },
   "/api/approvals?status=open&status=answered": { approvals: [{}, {}] },
   "/api/work": { items: [], counts: { open: 502, blocked: 7 } },
   "/api/agents?all=1": { agents: [{ status: "active", holds: ["budget"] }] },
