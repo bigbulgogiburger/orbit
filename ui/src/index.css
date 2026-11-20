@@ -347,6 +347,22 @@ html[data-page-hidden="true"] *::after {
   padding-inline-end: calc(0.75rem + var(--list-row-reserve, 0px));
 }
 @media (width < 40rem) {
+  /* 좁은 폭: 덧붙임(표지·시각)은 제목 아래 둘째 줄 왼쪽에서 시작한다 - 행동이 있는 줄과 없는 줄이 같은 왼쪽 선(21절, 360 사진). */
+  [data-list-row-end] {
+    flex-basis: 100%;
+    justify-content: flex-start;
+  }
+  [data-list-row-time] {
+    min-width: 0;
+    text-align: left;
+  }
+  /* 행동 칸 자리 맞추기는 넓은 폭의 오른쪽 열 정렬용 - 좁은 폭에서는 빈 줄의 링크를 좁히지 않는다. */
+  [data-list-rows]:has(> li [data-list-row-action]:not(:empty)) {
+    --list-row-reserve: 0px;
+  }
+  [data-list-rows]:has([data-list-row-time]:not(:empty)) [data-list-row-time]:empty {
+    display: none;
+  }
   .list-row-stack-sm > :first-child,
   .list-row-stack-sm [data-list-row-end] {
     flex-basis: 100%;
@@ -357,6 +373,10 @@ html[data-page-hidden="true"] *::after {
   }
   .list-row-stack-sm [data-list-row-end] {
     justify-content: flex-start;
+  }
+  /* 보이는 표지·시각이 하나도 없는 오른쪽 묶음은 둘째 줄을 따로 차지하지 않는다(빈 줄 생김 막기, RV12). 글자 노드는 못 가려 그때는 첫 줄에 남는다 - 숨기지 않는다. */
+  [data-list-row-end]:not(:has(> :not(:empty))) {
+    flex-basis: auto;
   }
 }
 
