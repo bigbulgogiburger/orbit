@@ -4,6 +4,7 @@
 // 한 번 쓰면 그 홈의 카드가 소모되므로 매번 새로 심은 홈에서 돌린다. 결과: runs/perf/<결과 이름>.actions.json
 // 단추 이름이 빌드마다 다를 수 있어 후보를 차례로 시도한다(이름표는 결과에 남긴다).
 import { loopback, BIN, ROOT, brokerLogin, getHome } from "./lib.mjs";
+import { actionMeasurement } from "./perf-action-result.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const [full, deploy, outName] = process.argv.slice(2);
@@ -35,13 +36,11 @@ const press = (name, test, want = null) => {
   const it = find(test, "last");
   if (!it) { rows.push({ name, ok: false, error: "단추를 찾지 못함" }); console.log("ERR " + name + " (단추 없음)"); return false; }
   const js = "(async () => { const el = document.querySelector('[data-uat-ref=\"" + it.ref.slice(1) + "\"]'); if (!el) return { error: 'no element' }; const want = " + JSON.stringify(want) + "; const had = want ? document.body.innerText.split(want).length - 1 : 0; const t0 = performance.now(); el.click(); let busyEnd = null, textAt = null, sawBusy = false; while (performance.now() - t0 < 26000) { await new Promise((r) => setTimeout(r, 40)); const now = performance.now() - t0; const busy = !!document.querySelector('button[aria-busy=true]'); if (busy) sawBusy = true; if (sawBusy && !busy && busyEnd === null) busyEnd = now; if (want && textAt === null && document.body.innerText.split(want).length - 1 > had) textAt = now; const q = window.__uat && window.__uat.quiet ? window.__uat.quiet() : null; if (q && q.inflight === 0 && q.since >= 400 && now > 800 && (busyEnd !== null || !sawBusy)) return { busyEnd, textAt, idle: Math.max(0, q.lastMut - t0), sawBusy }; } return { busyEnd, textAt, idle: null, sawBusy, timeout: true }; })()";
-  const r = web("eval", js);
-  let j = {}; try { j = JSON.parse(r.out); } catch { /* 아래에서 오류로 */ }
-  const rnd = (v) => (typeof v === "number" ? Math.round(v) : null);
-  rows.push({ name, ok: r.ok && !j.error, label: it.text, want, busyEndMs: rnd(j.busyEnd), textMs: rnd(j.textAt), idleMs: rnd(j.idle), timeout: j.timeout === true, error: r.ok ? j.error : r.err.slice(0, 200) });
-  console.log((r.ok && !j.error ? "ok  " : "ERR ") + name + " · " + it.text + " · 처리 끝 " + rnd(j.busyEnd) + "ms · 결과 글 " + rnd(j.textAt) + "ms · 조용해짐 " + rnd(j.idle) + "ms" + (j.timeout ? " (26초 넘김)" : ""));
+  const result = actionMeasurement(web("eval", js));
+  rows.push({ name, label: it.text, want, ...result });
+  console.log((result.ok ? "ok  " : "ERR ") + name + " · " + it.text + " · 처리 끝 " + result.busyEndMs + "ms · 결과 글 " + result.textMs + "ms · 조용해짐 " + result.idleMs + "ms" + (result.error ? " (" + result.error + ")" : ""));
   web("sleep", "600");
-  return r.ok;
+  return result.ok;
 };
 const is = (...words) => (t) => words.some((w) => t === w);
 const starts = (...words) => (t) => words.some((w) => t.startsWith(w));

@@ -3,12 +3,12 @@
 // 모든 화면(목록·상세·주요 대화상자)을 1280·768·360 × 라이트·다크로 찍고, 화면 글(.txt)과 자동 훑기 결과(.scan.json)를 남긴다.
 // 결과: runs/<회차 이름>/sw/shots/<키>-<폭>-<테마>.png · <키>.txt · <키>.scan.json · ../sweep.json(요약)
 // 감사용이라 주소로 직접 간다(여정 측정이 아니다). 상세 화면의 id 는 로그인한 세션의 읽기 API 로 찾는다.
-import { loopback, BIN, ROOT, brokerLogin, getHome } from "./lib.mjs";
+import { loopback, BIN, ROOT, brokerLogin, getHome, safeName, workFile } from "./lib.mjs";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 
 const [home, runName, ...rest] = process.argv.slice(2);
-if (!home || !runName) { console.error("사용법: sweep.mjs <홈> <회차 이름> [--only 글자] [--person 이름]"); process.exit(2); }
+if (!home || !safeName(runName)) { console.error("사용법: sweep.mjs <홈> <회차 이름> [--only 글자] [--person 이름]"); process.exit(2); }
 const opt = (n) => { const i = rest.indexOf(n); return i >= 0 ? rest[i + 1] : undefined; };
 const only = opt("--only"); const person = opt("--person");
 const RUN = `${ROOT}/runs/${runName}`;
@@ -63,6 +63,10 @@ for (const [key, hash] of Object.entries(meta.sweepRoutes ?? {})) add(key, hash)
 const onlyList = only ? only.split(",") : null; // 쉼표로 여러 개
 const todo = routes.filter(([k]) => !onlyList || onlyList.some((o) => k.includes(o)));
 const summary = { home, build: getHome(home).build, at: new Date().toISOString(), screens: [] };
+const clearEvidence = (key) => {
+  if (!safeName(key)) throw new Error("화면 키는 소문자·숫자·-를 쓰세요.");
+  for (const ext of [".txt", ".scan.json"]) rmSync(workFile(`${RUN}/${S}/shots/${key}${ext}`), { force: true });
+};
 const shotOne = (key) => {
   const errs = web("errors");
   const sh = web("shots6", key);
@@ -74,6 +78,7 @@ const shotOne = (key) => {
   console.log(`${sh.ok ? "ok " : "ERR"} ${key}`);
 };
 for (const [key, hash] of todo) {
+  clearEvidence(key);
   web("errors");
   const g = web("goto", base + hash);
   if (!g.ok) { summary.screens.push({ key, ok: false, error: g.err.slice(0, 200) }); console.log("ERR " + key + " " + g.err.slice(0, 120)); continue; }
@@ -82,6 +87,8 @@ for (const [key, hash] of todo) {
 }
 // ── 대화상자: 명령창(Ctrl+K)과 새로 만들기 ──
 if (!onlyList || onlyList.some((o) => o === "dialogs" || o.startsWith("dlg"))) {
+  const dialogs = [["dlg-new-work", "이슈"], ["dlg-new-repo", "저장소 붙이기"], ["dlg-new-project", "프로젝트"], ["dlg-new-agent", "에이전트"], ["dlg-new-goal", "목표"]];
+  for (const key of ["dlg-command", "dlg-new-menu", "dlg-new-agent-form", ...dialogs.map(([key]) => key)]) clearEvidence(key);
   web("goto", base + "#/");
   web("press", "Control+k"); web("sleep", "500"); shotOne("dlg-command"); web("press", "Escape"); web("sleep", "600"); // 명령 창이 다 닫힌 뒤 누른다(2026-11-20 23:00 - 고친 빌드에서 덮개가 남아 메뉴 누름이 빗나감)
   const openNew = web("click", "새로 만들기");
@@ -91,7 +98,7 @@ if (!onlyList || onlyList.some((o) => o === "dialogs" || o.startsWith("dlg"))) {
     const r = web("eval", `(() => { const el = [...document.querySelectorAll('[role=menuitem]')].find((e) => e.innerText.trim() === ${JSON.stringify(label)}); if (!el) return ''; el.dataset.uatRef = 'mi' + Math.floor(performance.now()); return el.dataset.uatRef; })()`);
     return r.ok && r.out ? r.out.replace(/"/g, "") : "";
   };
-  for (const [key, label] of [["dlg-new-work", "이슈"], ["dlg-new-repo", "저장소 붙이기"], ["dlg-new-project", "프로젝트"], ["dlg-new-agent", "에이전트"], ["dlg-new-goal", "목표"]]) {
+  for (const [key, label] of dialogs) {
     web("goto", base + "#/"); web("sleep", "300");
     if (!web("click", "새로 만들기").ok) continue;
     web("sleep", "300");

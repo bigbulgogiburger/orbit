@@ -30,8 +30,10 @@ const args = process.argv.slice(2);
 const home = args.find((a) => !a.startsWith("--"));
 const RESET = args.includes("--reset");
 const MONITOR = args.includes("--monitor");
-if (!home) {
-  console.error("사용법: seed-full.mjs <홈> [--reset] [--monitor]");
+const buildIndex = args.indexOf("--build");
+const requested = buildIndex === -1 ? undefined : args[buildIndex + 1];
+if (!home || (buildIndex !== -1 && (!RESET || !requested))) {
+  console.error("사용법: seed-full.mjs <홈> [--reset [--build base|after]] [--monitor]");
   process.exit(2);
 }
 const reg = JSON.parse(readFileSync(`${ROOT}/runtime/homes.json`, "utf8"));
@@ -57,12 +59,13 @@ function orbit(...argv) {
   return r.out;
 }
 const orbitJson = (...argv) => JSON.parse(orbit(...argv, "--json"));
-const daemon = (cmd) => node("daemon.mjs", [home, cmd], { timeout: 120000 });
+const daemon = (cmd, ...options) => node("daemon.mjs", [home, cmd, ...options], { timeout: 120000 });
+const buildArgs = requested === undefined ? [] : ["--build", requested];
 
 // ── 시작 ──
 if (RESET) {
   log(`초기화: ${home} 홈을 비우고 시범 저장소를 지운다`);
-  const w = daemon("wipe");
+  const w = daemon("wipe", ...buildArgs);
   if (w.code !== 0) throw new Error("wipe 실패: " + w.out + w.err);
   for (const n of ["shop-api", "billing-web"]) {
     rmSync(`${REPOS}/${n}`, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
@@ -70,9 +73,11 @@ if (RESET) {
   }
   rmSync(META, { force: true });
 }
-if (daemon("status").code !== 0) {
-  const u = daemon("up");
+let daemonPid;
+if (requested !== undefined || daemon("status").code !== 0) {
+  const u = daemon("up", ...buildArgs);
   if (u.code !== 0) throw new Error("데몬을 못 띄웠어요: " + u.out + u.err);
+  if (requested !== undefined) daemonPid = JSON.parse(u.out).pid;
   log(`데몬 띄움: ${loopback(reg[home].port)}`);
 }
 const S = await login(home);
@@ -612,3 +617,4 @@ mkdirSync(`${ROOT}/homes-meta`, { recursive: true });
 writeFileSync(META, JSON.stringify(meta, null, 1));
 const c = meta.counts;
 console.log(`SEED ${home} ${sec()}s · 프로젝트 ${c.projects} · 에이전트 ${c.agents} · 이슈 ${c.work} · 열린 카드 ${c.openApprovals}(${Object.entries(c.openApprovalsByKind).map(([k, v]) => k + " " + v).join(", ")}) · 결정 대기 ${c.decideWaiting} · 볼 일 ${c.attention} · 실행 ${c.runs} · 알림 ${c.notifications} → ${META}`);
+if (requested !== undefined) console.log(JSON.stringify({ daemonPid }));
