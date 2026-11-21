@@ -10,6 +10,7 @@ import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 import * as format from "../../ui/src/lib/format.ts";
+import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import { STATE } from "../../ui/src/lib/labels.ts";
 import type { CardState, CardVersion } from "../../ui/src/lib/types.ts";
@@ -57,6 +58,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/lib/setup") return setup;
       if (n === "@/lib/plain") return plain;
       if (n === "@/lib/format") return format;
+      if (n === "@/lib/form-why") return formWhy;
       if (n === "@/components/provenance") return { ...names, externalOf: () => null };
       if (n === "@/components/card-answers") return cardAnswers(jsx);
       if (n === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
@@ -72,17 +74,43 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
   };
 }
 
-function repo(o: { fail?: boolean; role?: string; c?: CardState; rangeProblem?: string; issue?: () => Promise<unknown> } = {}) {
+function repo(o: { fail?: boolean; role?: string; c?: CardState; gate?: mergeGate.MergeGate; rangeProblem?: string; issue?: () => Promise<unknown> } = {}) {
   let current = o.c ?? card();
   const requests: { path: string; body: any }[] = [];
   let reloads = 0;
+  const mergeRequests = new Map<string, mergeGate.SeenGate>();
+  const sessionStore = {};
   const view = screen("pages/repo.tsx", {
-    "@/hooks/use-api": { useApi: (path: string | null) => ({ error: null, refreshing: false, reload() { reloads++; }, data: path === null ? undefined : path.includes("/card") ? current : path.includes("/provenance") ? null : path.includes("/merge-gate") ? undefined : { project: { id: "project", name: "프로젝트", repos: [] }, members: [] } }) },
+    "@/hooks/use-api": { useApi: (path: string | null) => ({ error: null, refreshing: false, reload() { reloads++; }, data: path === null ? undefined : path.includes("/card") ? current : path.includes("/provenance") ? null : path.includes("/merge-gate") ? o.gate : { project: { id: "project", name: "프로젝트", repos: [] }, members: [] } }) },
     "@/lib/api": { enc: encodeURIComponent, post: async (path: string, body: unknown) => { requests.push({ path, body }); if (o.fail) throw new Error("발급 실패"); return o.issue ? o.issue() : { kind: "issued", version: 2 }; } },
-    "@/lib/store": { bumpChange() {}, toast() {}, sessionStore: {}, useStore: () => ({ person: { role: o.role ?? "owner" } }) },
+    "@/lib/store": { bumpChange() {}, toast() {}, sessionStore, mergeRequests,
+      useStore: (store: unknown) => store === mergeRequests ? mergeRequests : { person: { role: o.role ?? "owner" } } },
   });
   return { ...view, requests, reloads: () => reloads, setCard: (c: CardState) => { current = c; }, render: () => view.render("RepoPage", { id: "project", root: "root", range, rangeProblem: o.rangeProblem ?? null }) };
 }
+
+test("RVD-1 현재 범위에 카드가 없어도 게이트가 인정한 적용 승인만 두 merge 행동을 열어요", () => {
+  const current = { ...card(), latest: 0, versions: [] };
+  const gate: mergeGate.MergeGate = {
+    verdict: "PASS", blockers: [], reasons: [], explain: [], notes: [], gateHash: "rebased", projectId: "project",
+    targetRef: "refs/heads/main", targetOid: range.base, ...range, headTree: H("c"), resultTree: H("c"), changeId: "new",
+    policy: null, requiredScopes: [], branches: ["refs/heads/main"], checkedOut: null, recentMerges: [],
+    evidence: { check: { state: "PASS", label: "통과", receiptId: null }, ai: { state: "NO_FINDINGS", label: "", reviewId: null, reason: null },
+      openFindings: [], humanReviews: [], decision: { cardId: "new", answer: null, effective: true } },
+  };
+  const panel = screen("components/merge-gate.tsx");
+  const actions = (c: CardState, g: mergeGate.MergeGate) => {
+    const tree = nodes(repo({ c, gate: g }).render());
+    const top = tree.find((n) => n.type === "StatusStrip")!.props.action;
+    const bottom = buttons(panel.render("MergeGatePanel", tree.find((n) => n.type === "MergeGatePanel")!.props)).find((n) => n.props.confirmLabel === "merge")!;
+    return [textOf(top) === "merge 하기" && top.props.disabled !== true, bottom.props.disabled === false];
+  };
+  assert.deepEqual(actions(current, gate), [true, true]);
+  const applied: CardState = { ...current, latest: 1, versions: [{ ...version, state: "APPLIED", answer: "approve", identityVerified: true, applied: true }] };
+  assert.deepEqual(actions(applied, { ...gate, verdict: "HOLD" }), [false, false]);
+  assert.deepEqual(actions(applied, { ...gate, evidence: null }), [false, false]);
+  assert.deepEqual(actions(applied, { ...gate, evidence: { ...gate.evidence!, decision: { cardId: "new", answer: null, effective: false, pending: "approve" } } }), [false, false]);
+});
 
 test("ORB-124: new AI review evidence uses warning or info and is hidden during refresh", () => {
   const view = repo();

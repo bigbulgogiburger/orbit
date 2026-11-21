@@ -41,7 +41,7 @@ test("ORB-386 최근 실행은 5건과 프로젝트 범위 전체 링크를 제�
 
 test("ORB-401 게이트 갱신 중엔 보류이고 방금 merge한 응답으로는 요청을 다시 보내지 않는다", () => {
   const s = read("components/merge-gate.tsx");
-  assert.ok(s.includes('gate.refreshing ? "HOLD"') && s.includes("canSubmitMerge(g, approved, gate.refreshing, settling)"));
+  assert.ok(s.includes('gate.refreshing ? "HOLD"') && s.includes("canSubmitMerge(g, gate.refreshing, settling)"));
   assert.ok(s.includes("gate.refreshing ? null :"));
 });
 

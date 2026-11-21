@@ -28,7 +28,7 @@ const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 - �
 export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
 // fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
-export function MergeGatePanel({ base, gate, setTarget, approved, settling = false, mergeInProgress = false, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, onPushBusy, refusal: heldRefusal }: { /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; approved: boolean; settling?: boolean; mergeInProgress?: boolean; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void }) {
+export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeInProgress = false, merging = false, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, onPushBusy, refusal: heldRefusal }: { /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; settling?: boolean; mergeInProgress?: boolean; merging?: boolean; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [lastResult, setLast] = useState<MergeResult | null>(null);
@@ -83,11 +83,11 @@ export function MergeGatePanel({ base, gate, setTarget, approved, settling = fal
     );
   }
 
-  const pass = !gate.refreshing && g.verdict === "PASS";
+  const pass = canSubmitMerge(g, gate.refreshing, false);
   const merged = mergedStateOf(g);
   const last = lastResult && lastResult.targetRef === g.targetRef &&
     (settling || lastResult.newOid === merged?.newOid) ? lastResult : null;
-  const mergeReady = !mergeInProgress && canSubmitMerge(g, approved, gate.refreshing, settling);
+  const mergeReady = !mergeInProgress && canSubmitMerge(g, gate.refreshing, settling);
   const branch = branchName(g.targetRef);
   const ev = g.evidence;
   // 사람 검토 '검토함'은 이 변경의 최신 검사 영수증이 있어야 서버가 받는다 — 없으면 미리 끄고 이유와 「검사 실행」을 보인다(ORB-253).
@@ -362,6 +362,7 @@ export function MergeGatePanel({ base, gate, setTarget, approved, settling = fal
             disabled={!mergeReady}
             variant="outline"
             busyLabel="merge 중…"
+            progressing={merging}
             freeze={seenNow}
             changed={changed}
             staleNote={gateChangedText(g)}

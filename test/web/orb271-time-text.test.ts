@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { deadlineText, localStamp, localizeTimes, span } from "../../ui/src/lib/format.ts";
+import { absTime, deadlineText, localStamp, localizeTimes, span } from "../../ui/src/lib/format.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const src = (p: string): string => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -67,7 +67,17 @@ test("ORB-271 화면 자리: 이슈 상세 기한·본문, 홈 알림 본문, �
   assert.match(w, /function Deadline\(\{ iso \}: \{ iso: string \}\) \{[\s\S]{0,200}deadlineText\(iso, Math\.max\(now, Date\.now\(\)\)\)[\s\S]{0,200}d\.past \? "font-medium text-bad"/);
   assert.match(w, /<Markdown text=\{localizeTimes\(w\.body\)\} \/>/);
   assert.match(ui("pages/home.tsx"), /\{localizeTimes\(item\.body\)\}/);
-  assert.match(ui("pages/approvals.tsx"), /const body = localizeTimes\(a\.body\)/);
+  const a = ui("pages/approvals.tsx");
+  // 해시로 고정된 인용 글은 그대로 두고, 서버가 별도 필드로 보내는 승인 카드 시각을 공용 표기로 읽는다.
+  assert.match(a, /approvalBodyView\(a\.kind, a\.body\)/);
+  assert.match(a, /기한: <When iso=\{a\.expiresAt\} \/>/);
+  assert.match(a, /\["만든 이",[\s\S]{0,140}<When iso=\{a\.createdAt\}/);
+  assert.match(a, /\["답한 때", <When iso=\{a\.answeredAt\} \/>\]/);
+  assert.match(a, /\["적용한 때", <When iso=\{a\.appliedAt\} \/>\]/);
+  assert.match(ui("components/common.tsx"), /export function When\([\s\S]{0,850}<time dateTime=\{iso\}[^>]*tabIndex=\{0\}[\s\S]{0,220}<TooltipContent>\{absTime\(iso\)\}/);
+  const approvedAt = "2026-11-14T21:23:00Z";
+  assert.equal(absTime(approvedAt), new Date(approvedAt).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "medium" }));
+  assert.doesNotMatch(absTime(approvedAt), ISO);
   const o = ui("pages/observe.tsx");
   assert.match(o, /<When iso=\{d\.incident\.firstAt\} prefix="처음 " [^>]*\/>\n\s+\{" · "\}\n\s+<When iso=\{d\.incident\.lastAt\} prefix="마지막 "/);
   assert.doesNotMatch(o, /처음 \{d\.incident\.firstAt\}/);

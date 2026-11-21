@@ -231,7 +231,9 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const st = cardStatusOf(latest, c.viewHash);
   const stText = cardStatusText(st);
   const approved = isEffective(latest) && latest?.answer === "approve";
-  const mergeReady = mergeRequest === undefined && gate.error === null && canSubmitMerge(shownGate(gate.data, refusal), approved, gate.refreshing, settling);
+  const gateView = shownGate(gate.data, refusal);
+  const serverApproved = gate.error === null && gateView?.evidence?.decision?.effective === true;
+  const mergeReady = mergeRequest === undefined && gate.error === null && canSubmitMerge(gateView, gate.refreshing, settling);
   const waiting = waitingCards(c.others);
   const past = (c.others ?? []).filter(o => !waiting.includes(o));
   const otherRows = (others: NonNullable<CardState["others"]>) => <ListGroup>{others.map(o => {
@@ -243,7 +245,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       badges={<><StateBadge k={otherBadgeKey(o.state)} /><span className="text-xs">v{o.version}</span></>} time={<When iso={o.at} />}
       action={<IdChip id={o.head} max="6rem" />} />;
   })}</ListGroup>;
-  const title = settling ? "merge 했어요" : !c.available || !v ? "변경을 읽지 못했어요" : merged ? "merge 했어요" : noDecision === "empty" ? "바뀐 것이 없어요" : latest === undefined ? "아직 결정 카드를 받지 않았어요" : "이 변경을 merge 해도 될까요?";
+  const title = settling ? "merge 했어요" : !c.available || !v ? "변경을 읽지 못했어요" : merged ? "merge 했어요" : noDecision === "empty" ? "바뀐 것이 없어요" : latest === undefined && !serverApproved ? "아직 결정 카드를 받지 않았어요" : "이 변경을 merge 해도 될까요?";
   const header = (showCheck = true) => <PageHeader crumbs={[{ label: "프로젝트", href: "#/projects" }, { label: project.name, href: `#/projects/${enc(project.id)}` }, { label: repo?.name ?? "저장소" }]}
     title={title} description={v ? <>{asked && <><a href={`#/work/${enc(asked.id)}`} className="font-medium text-foreground underline underline-offset-2">{asked.title}</a> · </>}{changeTotals === "failed" ? "파일 확인 못 함" : changeTotals ? `파일 ${changeTotals.files}개` : "파일 확인 중"}</> : "변경을 읽고 결정 카드를 받아요."}
     actions={<>{showCheck && !nothingHere && checkButton()}{!nothingHere && reviewButton()}<Why why={why} className="basis-full sm:text-right" /></>} />;
@@ -290,10 +292,11 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const moving = merging || pushing;
   const reviewing = priorReviewEvidence !== null && (c === priorReviewEvidence || card.refreshing);
   const primaryCheck = !nothingHere && main === "check" ? checkButton(false, true) : null;
-  const statusAction = moving ? <Button disabled>{merging ? "merge 중…" : "push 중…"}</Button> : settling ? null : applyButton(true) ?? (merged && pushReady ? <Button onClick={() => activateGate("push")} disabled={why !== null}>push 하기</Button>
-    : gate.error ? <Button onClick={gate.reload}>다시 읽기</Button>
+  const statusAction = moving ? <Button disabled>{merging ? "merge 중…" : "push 중…"}</Button> : settling ? null
     : mergeReady ? <Button onClick={() => activateGate("merge")} disabled={why !== null}>merge 하기</Button>
-    : approved && !merged ? <Button variant="outline" onClick={() => focusSection("merge-gate")}>merge 게이트 보기</Button>
+    : applyButton(true) ?? (merged && pushReady ? <Button onClick={() => activateGate("push")} disabled={why !== null}>push 하기</Button>
+    : gate.error ? <Button onClick={gate.reload}>다시 읽기</Button>
+    : (approved || serverApproved) && !merged ? <Button variant="outline" onClick={() => focusSection("merge-gate")}>merge 게이트 보기</Button>
     : noDecision === "empty" && range.head === undefined && waiting.length > 0 ? <Button onClick={() => { if (waiting.length === 1) window.location.hash = rangeUrl(page, repoRangeOf(waiting[0]!.head, waiting[0]!.base)); else focusSection("waiting-changes"); }}>그 변경 보기</Button>
     : primaryCheck !== null ? primaryCheck
     : !nothingHere && main === "review" ? reviewButton(false, true) : null);
@@ -301,11 +304,12 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     : settling ? "merge 했어요. 화면을 새로 읽고 있어요." : merged ? (pushedNow !== null && pushedNow === merged.newOid ? "원격 branch에 커밋이 올라가 있어요." : pushReady ? "변경을 원격으로 올릴 수 있어요." : "이 변경은 대상 branch에 들어갔어요.")
     : noDecision === "empty" ? (waiting.length > 0 && range.head === undefined ? `지금 branch 에는 새로 정할 것이 없어요. 다른 변경 ${waiting.length}건이 결정을 기다려요.` : "결정할 변경이 없어요. 새 커밋이 오면 그 변경으로 다시 물어요.")
     : gate.error ? "merge 판정을 확인하지 못했어요. 다시 읽어 주세요."
+    : mergeReady ? "merge 할 수 있어요."
     // 접수는 답 종류·신원으로 가른다 - 미확인 승인은 적용해도 게이트 입력이 아니고(cardStatusText), 보류는 효력 없이 기록만(gitApplyText).
     : applyTarget ? (applyTarget.answer === "approve" || applyTarget.answer === "reject" ? stText.detail : gitApplyText(applyTarget))
     : st.kind === "open" ? openCardLead(v.checks.state, v.ai.state)
-    : approved ? (gate.refreshing ? "merge 판정을 다시 확인하고 있어요." : mergeReady ? "merge 할 수 있어요." : "승인은 적용됐어요. merge 게이트의 남은 이유를 확인해 주세요.") : stText.detail;
-  const cardStatusKey = st.kind === "void" ? "VOID"
+    : approved || serverApproved ? (gate.refreshing ? "merge 판정을 다시 확인하고 있어요." : "승인은 적용됐어요. merge 게이트의 남은 이유를 확인해 주세요.") : stText.detail;
+  const cardStatusKey = mergeReady && !approved ? "PASS" : st.kind === "void" ? "VOID"
     : latest && (st.kind === "open" || st.kind === "answered" || st.kind === "effective" || st.kind === "recorded") ? versionBadgeKey(latest) : undefined;
   const decisionActions = <Section title="답하기"><section id="decision-card" tabIndex={-1} aria-label="결정 카드" className="space-y-3 min-w-0">
     <ApplyRow>{canIssue && issueButton}{applyButton()}{applyTarget !== null && <Why why={why} />}</ApplyRow>
@@ -344,7 +348,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
         <Section title="변경 속성"><KV rows={[["저장소 경로", repo?.path ? <IdChip id={repo.path} /> : "확인 못 함"], ["base", <IdChip id={v.base} />], ["head", <IdChip id={v.head} />], ["tree", <IdChip id={v.tree} />], [v.policy.source === "user-pinned" ? "고정한 정책" : "base 의 정책", <IdChip id={v.policy.fingerprint} />], ["물은 사람", lead?.name ?? "Orbit"], ["카드 버전", c.latest ? `v${c.latest}` : "아직 받지 않음"]]} /></Section>
       </aside>
       <div className="order-3 min-w-0 space-y-7 lg:col-start-1 lg:row-start-2">
-        <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} fixes={gateFixes} onPushReady={setPushReady} onMerged={rememberMerge} approved={approved} settling={settling} mergeInProgress={mergeRequest !== undefined} onPushed={setPushedNow} onRefusal={takeRefusal} refusal={refusal} onPushBusy={setPushing} />
+        <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} fixes={gateFixes} onPushReady={setPushReady} onMerged={rememberMerge} settling={settling} mergeInProgress={mergeRequest !== undefined} merging={merging} onPushed={setPushedNow} onRefusal={takeRefusal} refusal={refusal} onPushBusy={setPushing} />
         {merged && deployPanel}
         <ProvenancePanel p={prov.data} />
         <Section title="카드 버전"><ListGroup empty={<EmptyState compact title={noDecision !== null ? "결정 카드가 없어요" : "이 변경의 결정 카드를 아직 받지 않았어요"} hint={noDecision !== null ? "결정할 것이 없는 변경이라 카드를 받지 않아요." : "답하기에서 결정 카드를 받아 주세요."}

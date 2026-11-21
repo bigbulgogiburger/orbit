@@ -483,6 +483,7 @@ export function ActionButton<T, F = undefined>({
   danger,
   blocked,
   busyLabel = "처리 중…",
+  progressing,
   onBusyChange,
 }: {
   onAct: (frozen: F) => Promise<T>;
@@ -510,6 +511,8 @@ export function ActionButton<T, F = undefined>({
   /** 확인창이 "지금은 할 수 없어요" 를 말할 때 — 실행 단추 없이 「닫기」만(ORB-251, J-33). 서버 거절을 일부러 부르지 않는다. */
   blocked?: boolean;
   busyLabel?: string;
+  /** 다른 판정으로 이동해도 내부 요청은 끝까지 처리하고, 진행만 현재 판정에서 보여 준다. */
+  progressing?: boolean;
   onBusyChange?: (busy: boolean) => void;
 }) {
   installActionInput();
@@ -517,6 +520,7 @@ export function ActionButton<T, F = undefined>({
   const sessionChanged = useStore(sessionChangeStore) !== null;
   const off = disabled === true || sessionChanged;
   const [busy, setBusy] = useState(false);
+  const showProgress = progressing ?? busy;
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (!busy) return;
@@ -531,7 +535,7 @@ export function ActionButton<T, F = undefined>({
   if (whyRef.current === null) whyRef.current = `act-why-${++whySeq}`;
   const whyId = whyRef.current;
   const why = disabled === true && !sessionChanged ? disabledReason : null;
-  const description = [ariaDescribedBy, why ? whyId : null, busy || result ? `${whyId}-result` : null].filter(Boolean).join(" ") || undefined;
+  const description = [ariaDescribedBy, why ? whyId : null, showProgress || result ? `${whyId}-result` : null].filter(Boolean).join(" ") || undefined;
   const returnFocus = useRef<ReturnType<typeof actionFocusReturn> | null>(null);
   // 같은 순간 두 번 누르기를 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
   const running = useRef(false);
@@ -586,7 +590,7 @@ export function ActionButton<T, F = undefined>({
         aria-label={ariaLabel}
         aria-describedby={description}
         className={cn("aria-disabled:pointer-events-none aria-disabled:opacity-50", className)}
-        aria-busy={busy || undefined}
+        aria-busy={showProgress || undefined}
         onClick={(e) => {
           if (busy || running.current || off) return;
           returnFocus.current = actionFocusReturn(e.currentTarget, ++actionSequence, inputSeq);
@@ -595,14 +599,14 @@ export function ActionButton<T, F = undefined>({
           setAsking(true);
         }}
       >
-        {busy && <Loader2 className="animate-spin motion-reduce:animate-none" />}
-        {busy ? busyLabel : children}
-        {busy && elapsed >= 2 && <span aria-hidden="true" className="tnum inline-block w-[5ch] shrink-0 text-right">{elapsed}초</span>}
+        {showProgress && <Loader2 className="animate-spin motion-reduce:animate-none" />}
+        {showProgress ? busyLabel : children}
+        {showProgress && elapsed >= 2 && <span aria-hidden="true" className="tnum inline-block w-[5ch] shrink-0 text-right">{elapsed}초</span>}
       </Button>
       <Why id={whyId} why={why} className="basis-full" />
-      {(busy || result) && <p id={`${whyId}-result`} role={result?.tone === "bad" ? "alert" : "status"} className={cn("basis-full text-xs text-pretty", result?.tone === "bad" ? "text-destructive" : "text-muted-foreground")}>
-        {busy ? busyLabel : result?.text}
-        {!busy && result?.steps ? result.steps.map((step) => <a key={step.href} href={step.href} className="ml-2 underline">{step.text}</a>) : null}
+      {(showProgress || result) && <p id={`${whyId}-result`} role={result?.tone === "bad" ? "alert" : "status"} className={cn("basis-full text-xs text-pretty", result?.tone === "bad" ? "text-destructive" : "text-muted-foreground")}>
+        {showProgress ? busyLabel : result?.text}
+        {!showProgress && result?.steps ? result.steps.map((step) => <a key={step.href} href={step.href} className="ml-2 underline">{step.text}</a>) : null}
       </p>}
       {confirm && (
         <AlertDialog
@@ -917,9 +921,9 @@ export function ListRow({
 }) {
   const full = titleText ?? (typeof title === "string" ? title : undefined);
   // 상세로 이어지는 피드의 요약은 넓은 폭에서도 제목을 먼저 보여 준다.
-  const fitMeta = !twoLine && !wrapTitle && typeof title === "string" &&
-    href !== undefined && isValidElement<{ title?: string }>(meta) && meta.type === "span" && typeof meta.props.title === "string";
-  const wrapMeta = !twoLine && (typeof meta === "string" || fitMeta);
+  const textMeta = isValidElement<{ title?: string }>(meta) && meta.type === "span" && typeof meta.props.title === "string";
+  const fitMeta = !twoLine && !wrapTitle && typeof title === "string" && href !== undefined && textMeta;
+  const wrapMeta = textMeta || (!twoLine && typeof meta === "string");
   const body = (
     <>
       {/* 앞 기호 + 글은 한 묶음 - 줄이 좁아 오른쪽 묶음이 내려가도 기호가 글과 떨어지지 않는다 */}
@@ -927,7 +931,7 @@ export function ListRow({
         {icon !== undefined && (
           <span className={cn("flex h-5 min-w-4 shrink-0 items-center justify-center", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{icon}</span>
         )}
-        <span data-list-row-text="" data-list-row-fit-meta={fitMeta ? "" : undefined} className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"), wrapMeta && "sm:flex-wrap")}>
+        <span data-list-row-text="" data-list-row-fit-meta={fitMeta ? "" : undefined} data-list-row-text-meta={textMeta ? "" : undefined} className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"), wrapMeta && "sm:flex-wrap")}>
           <span className={cn("min-w-0 text-sm font-medium", wrapTitle ? "max-w-full text-pretty [overflow-wrap:anywhere]" : "truncate", wrapMeta && "max-w-full")} title={wrapTitle ? undefined : full}>
             {title}
           </span>
