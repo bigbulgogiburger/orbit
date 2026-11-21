@@ -12,6 +12,7 @@ import * as goalWork from "../../ui/src/lib/goal-work.ts";
 import * as emptyLib from "../../ui/src/lib/empty.ts";
 import * as workTitle from "../../ui/src/lib/work-title.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
+import { ApiError } from "../../ui/src/lib/api.ts";
 
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
@@ -179,9 +180,10 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
 
 const work = { id: "w", title: "일", projectId: "p", projectName: "프로젝트", status: "blocked", priority: "P1", version: 2, kind: "task", source: "local", createdBy: "system", assigneeAgentId: "agent", body: "본문", goalId: null, blockedBy: null };
 const run = (fields: Record<string, unknown>) => ({ id: "run", status: "failed", outcome: null, refs: {}, error: null, ...fields });
-function workPage(w: Record<string, unknown>, runs: unknown[]) {
+function workPage(w: Record<string, unknown>, runs: unknown[], extra: Record<string, unknown> = {}) {
   return screen("pages/work.tsx", {
     "@/hooks/use-api": { useNow: () => 0, useApi: (path: string) => ({ data: path.endsWith("/runs") ? { runs, startCards: [], queue: [] } : path.startsWith("/api/clarify") ? { sessions: [] } : { ...work, ...w }, error: null, reload() {} }) },
+    ...extra,
   });
 }
 const stripOf = (tree: unknown): Node => nodes(tree).find((n) => n.type === "StatusStrip")!;
@@ -241,7 +243,7 @@ test("W-3 검토 중인데 후보 범위를 모르면 검토 중 문장과 위�
   assert.match(text(stripOf(workPage({ status: "backlog" }, [])("WorkItemPage", { id: "w" }))), /아직 할 일로 옮기지 않았어요/);
 });
 
-test("W-4 상태 줄의 작은 위임 단추로 맡겨 보류되면 곁칸 위임 칸이 같은 보류 이유로 '지금 정하기' 안내를 그린다", () => {
+test("ORB-402-8 상태 줄의 위임 단추로 받은 예산 보류는 이유와 '지금 정하기'를 한 곳에 보여 준다", () => {
   const render = workPage({ status: "todo" }, []);
   const first = nodes(render("WorkItemPage", { id: "w" }));
   const small = stripOf(first).props.action as Node;
@@ -252,13 +254,39 @@ test("W-4 상태 줄의 작은 위임 단추로 맡겨 보류되면 곁칸 위�
   const again = nodes(render("WorkItemPage", { id: "w" }));
   const boxes = [stripOf(again).props.action as Node, ...fnNamed(again, "DelegateBox")]; // 작은 단추는 상태 줄 action 속성 안
   assert.equal(boxes.length, 2);
-  for (const b of boxes) assert.equal(b.props.lastHold, "BUDGET_UNSET: 예산이 없어요");
   const side = boxes.find((b) => b.props.compact !== true)!;
   const inside = nodes((side.type as (p: unknown) => unknown)(side.props));
-  assert.equal(fnNamed(inside, "BudgetUnsetNote").length, 1, "곁칸에 예산 보류 안내가 없다");
+  const strip = stripOf(again);
+  assert.match(text(strip), /위임이 보류됐어요.*예산이 정해지지 않아/);
+  assert.equal(nodes(strip).filter((n) => n.type === "a" && n.props.href === "#/budget").length, 1);
+  assert.equal(fnNamed(inside, "BudgetUnsetNote").length, 0, "곁칸에 같은 안내가 중복돼요");
+  assert.equal(side.props.showAction, false, "같은 위임 단추가 곁칸에도 있어요");
   // 다른 이슈로 옮기면 남기지 않는다
   const other = screen("pages/work.tsx", { "@/hooks/use-api": { useNow: () => 0, useApi: (p: string) => ({ data: p.endsWith("/runs") ? { runs: [], startCards: [], queue: [] } : { ...work, status: "todo", id: "w2" }, error: null, reload() {} }) } });
   assert.equal(fnNamed(nodes(other("WorkItemPage", { id: "w2" })), "DelegateBox")[0]!.props.lastHold, null);
+});
+
+test("ORB-402-8 저장된 예산과 감시 branch 보류는 상태 줄에서 이유와 바로 가기를 함께 보여 준다", () => {
+  for (const [outcome, error, href, reason] of [
+    ["admission:BUDGET_UNSET", null, "#/budget", /예산이 정해지지 않아/],
+    ["error", "기본 브랜치(main)에서 커밋을 찾지 못했어요 - 감시 branch 를 바꿔 주세요", "#/projects/p", /감시 branch에서 커밋을 찾지 못했어요/],
+  ] as const) {
+    const tree = workPage({ status: "todo" }, [run({ status: "held", outcome, error })])("WorkItemPage", { id: "w" });
+    const strip = stripOf(tree);
+    assert.match(text(strip), reason);
+    assert.equal(nodes(strip).filter((n) => n.type === "a" && n.props.href === href).length, 1);
+  }
+});
+
+test("ORB-402-8 실행을 만들기 전 받은 감시 branch 보류에도 프로젝트 바로 가기가 생긴다", async () => {
+  const hold = new ApiError(409, { code: "HOLD", message: "기본 브랜치(main)에서 커밋을 찾지 못했어요 - 감시 branch 를 바꿔 주세요" });
+  const render = workPage({ status: "todo" }, [], { "@/lib/api": { ApiError, enc: encodeURIComponent, post: async () => { throw hold; } } });
+  const small = stripOf(render("WorkItemPage", { id: "w" })).props.action as Node;
+  const action = nodes((small.type as (p: unknown) => unknown)(small.props)).find((n) => n.type === "ActionButton")!;
+  await assert.rejects(action.props.onAct({ version: 1 }), (error) => error === hold);
+  const strip = stripOf(render("WorkItemPage", { id: "w" }));
+  assert.match(text(strip), /감시 branch에서 커밋을 찾지 못했어요/);
+  assert.equal(nodes(strip).filter((n) => n.type === "a" && n.props.href === "#/projects/p").length, 1);
 });
 
 test("W-5 진행 중인 정리 대화가 있으면(ExistingWorkChat onActive) Grilling 접힘이 열리고, 사람이 접으면 그 값을 따른다", () => {

@@ -13,7 +13,7 @@ import { useApi, useNow } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
-import { api, enc, post } from "@/lib/api";
+import { ApiError, api, enc, post } from "@/lib/api";
 import { ExistingWorkChat } from "@/components/work-chat";
 import { candidateCardHref } from "@/lib/decision";
 import { absTime, deadlineText, localizeDayStarts, localizeTimes } from "@/lib/format";
@@ -334,7 +334,7 @@ function BudgetUnsetNote() {
   );
 }
 
-/** lastHold·onHold: 맡기기 보류 이유는 화면(WorkItemPage)이 들고 있다 - 상태 줄의 작은 단추로 맡겨 보류돼도 곁칸 안내가 보이게(리뷰 W-4). */
+/** lastHold·onHold: 상태 줄과 곁칸의 위임은 화면(WorkItemPage)에 같은 요청 결과를 전달한다. */
 function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgent, onPickAgent, lastHold, onHold }: { w: WorkDetail; onDone: () => void; compact?: boolean; showAction?: boolean; pickedAgent: string; onPickAgent: (id: string) => void; lastHold: string | null; onHold: (hold: string | null) => void }) {
   const dir = useDir();
   const project = dir.projectOf(w.projectId);
@@ -375,7 +375,12 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
             const version = f.agentId && w.assigneeAgentId && f.agentId !== w.assigneeAgentId
               ? (await api<WorkDetail>("PATCH", `/api/work/${enc(w.id)}`, { version: f.version, assigneeAgentId: f.agentId })).version
               : f.version;
-            return post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version, agentId: f.agentId });
+            try {
+              return await post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version, agentId: f.agentId });
+            } catch (error) {
+              if (error instanceof ApiError && error.code === "HOLD" && watchHoldHref(error.raw, w.projectId)) onHold(error.raw);
+              throw error;
+            }
           }}
           ok={(r) => (r.status === "running" ? "위임 실행을 시작했어요" : heldToast(r.hold))}
           after={(r) => {
@@ -670,6 +675,9 @@ export function WorkItemPage({ id }: { id: string }) {
   const restore = <ActionButton size="sm" disabled={statusWhy !== null} disabledReason={statusWhy} onAct={() => post(`/api/work/${enc(w.id)}/transition`, { status: "todo" })} ok="할 일로 되돌렸어요" after={refresh}>할 일로 되돌리기</ActionButton>;
   const picked = d.data ? pickedBy(d.data.startCards, d.data.queue) : null;
   const showTopDelegate = !unknown && w.status === "todo" && picked === null;
+  const pastHold = cause?.status === "held" ? cause : undefined;
+  const budgetHold = showTopDelegate && isBudgetUnset(lastHold ?? pastHold?.outcome);
+  const watchHref = showTopDelegate && !budgetHold ? watchHoldHref(lastHold ?? pastHold?.error, w.projectId) : null;
   const blockedText = blockingRun ? `막혔어요 - ${reason}. ${step ? "원인을 푼 뒤 할 일로 되돌리고 다시 위임해요." : "할 일로 되돌린 뒤 다시 위임해요."}`
     : blockedBy?.kind === "manual" ? "막힌 까닭이 기록되지 않았어요. 할 일로 되돌린 뒤 다시 위임해요."
     : cause ? `막힌 까닭을 확인하지 못했어요. 최근 위임 기록 - ${reason}.`
@@ -681,6 +689,8 @@ export function WorkItemPage({ id }: { id: string }) {
     : w.status === "done" ? "끝났어요."
     : w.status === "cancelled" ? "취소한 이슈예요."
     : picked ? picked.text
+    : budgetHold ? `${pastHold ? "지난 " : ""}위임이 보류됐어요 - 예산이 정해지지 않아 막혔어요.`
+    : watchHref ? "위임이 보류됐어요 - 감시 branch에서 커밋을 찾지 못했어요."
     : w.status === "todo" ? cause ? `지난 위임이 ${cause.status === "held" ? "보류됐어요" : "실패했어요"} - ${reason}.` : "아직 아무도 시작하지 않았어요."
     : w.status === "in_review" ? "검토 중이에요. 바뀐 내용의 범위를 확인하지 못했어요 - 위임 기록에서 확인해 주세요."
     : "아직 할 일로 옮기지 않았어요.";
@@ -699,7 +709,12 @@ export function WorkItemPage({ id }: { id: string }) {
     <div className="space-y-7">
       <PageHeader crumbs={[{ label: "이슈", href: "#/work" }, { label: w.projectName, href: `#/work?project=${enc(w.projectId)}` }]} title={<span className="[overflow-wrap:anywhere]">{w.title}</span>}
         meta={<><PriorityChip p={w.priority} /><span>{PRIORITY[w.priority]?.text}</span><span>· {WORK_KIND[w.kind] ?? w.kind}</span></>} />
-      <StatusStrip tone={unknown ? "warn" : WORK[w.status]!.tone} label={label} state={unknown ? undefined : w.status} table={WORK} icon={unknown ? "?" : WORK[w.status]!.sym} code={showCode ? code : null} action={statusAction}>{statusText}{!unknown && w.status === "blocked" && (step || next.includes("todo")) && <button type="button" className="ml-2 min-h-6 text-xs text-primary underline" onClick={openDelegateRuns}>위임 기록 보기</button>}</StatusStrip>
+      <StatusStrip tone={unknown ? "warn" : WORK[w.status]!.tone} label={label} state={unknown ? undefined : w.status} table={WORK} icon={unknown ? "?" : WORK[w.status]!.sym} code={showCode ? code : null} action={statusAction}>
+        {statusText}
+        {budgetHold && <a href="#/budget" className="ml-2 inline-flex min-h-6 items-center text-xs font-medium underline">지금 정하기</a>}
+        {watchHref && <a href={watchHref} className="ml-2 inline-flex min-h-6 items-center text-xs font-medium underline">{WATCH_HOLD_LINK}</a>}
+        {!unknown && w.status === "blocked" && (step || next.includes("todo")) && <button type="button" className="ml-2 min-h-6 text-xs text-primary underline" onClick={openDelegateRuns}>위임 기록 보기</button>}
+      </StatusStrip>
       {/* 넓은 화면: 본문(왼쪽)과 곁칸(오른쪽 280px)이 따로 쌓인다 - 2줄 격자일 때는 '내용'이 짧으면 그 아래가 위임 칸 높이만큼 비었다.
           순서(내용 → 위임 → 기록 → 속성)는 그대로라 좁은 화면·키보드 순서가 눈에 보이는 순서와 같다. 순서를 바꾸지 않고 두 칸을 따로 쌓으려고 float 를 쓴다. */}
       <div className="flow-root">
@@ -708,7 +723,7 @@ export function WorkItemPage({ id }: { id: string }) {
           {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} projectId={w.projectId} />}
           {w.source !== "local" ? <TrackerNote workId={w.id} /> : <TrackerExports workId={w.id} />}
         </div>
-        <div className="mt-7 min-w-0 lg:float-right lg:mt-0 lg:w-[280px]"><DelegateBox w={w} showAction={!showTopDelegate} pickedAgent={pickedDelegate} onPickAgent={pickDelegate} onDone={refresh} lastHold={lastHold} onHold={holdDelegate} /></div>
+        <div className="mt-7 min-w-0 lg:float-right lg:mt-0 lg:w-[280px]"><DelegateBox w={w} showAction={!showTopDelegate} pickedAgent={pickedDelegate} onPickAgent={pickDelegate} onDone={refresh} lastHold={showTopDelegate ? null : lastHold} onHold={holdDelegate} /></div>
         <div className="mt-7 min-w-0 space-y-7 lg:float-left lg:clear-left lg:w-[calc(100%-308px)]">
           {d.error ? <ErrorState error={d.error} onRetry={d.reload} /> : d.data ? <DelegateRuns w={w} v={d.data} reload={d.reload} /> : <ListSkeleton rows={3} />}
           <MadeByChat workId={w.id} />
