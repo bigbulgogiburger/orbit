@@ -81,9 +81,9 @@ export function canMerge(g: MergeGate | null | undefined): boolean {
   return g.checkedOut === null || g.checkedOut.clean === true;
 }
 
-/** 머리와 게이트 칸은 같은 승인과 현재 서버 판정에서 merge를 열어요. */
-export function canSubmitMerge(g: MergeGate | null | undefined, approved: boolean, refreshing: boolean, settling: boolean): boolean {
-  return approved && !refreshing && !settling && canMerge(g);
+/** 서버가 현재 변경에 효력을 인정한 적용 승인만 사용한다. 다른 base의 카드가 적용한 답일 수도 있다. */
+export function canSubmitMerge(g: MergeGate | null | undefined, refreshing: boolean, settling: boolean): boolean {
+  return !refreshing && !settling && g?.evidence?.decision?.effective === true && canMerge(g);
 }
 
 /**

@@ -129,7 +129,9 @@ test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면�
 const PASS: MergeGate = {
   verdict: "PASS", reasons: [], blockers: [], explain: [], notes: [], gateHash: `sha256:${"a".repeat(64)}`, projectId: "p", targetRef: "refs/heads/main",
   targetOid: "1".repeat(40), head: "2".repeat(40), base: "3".repeat(40), headTree: "4".repeat(40), resultTree: "5".repeat(40), changeId: "c", policy: null, requiredScopes: [],
-  evidence: null, checkedOut: null, branches: ["refs/heads/main"], recentMerges: [], mergedRecord: null,
+  evidence: { check: { state: "PASS", label: "", receiptId: null }, ai: { state: "NO_FINDINGS", label: "", reviewId: null, reason: null },
+    openFindings: [], humanReviews: [], decision: { cardId: "card", answer: "approve", effective: true } },
+  checkedOut: null, branches: ["refs/heads/main"], recentMerges: [], mergedRecord: null,
 };
 
 test("ORB-252 거절 판단: GATE_CHANGED·TARGET_MOVED 는 코드 접두 없는 한국어, 보낸 판정이 그대로면 보류로 보이고 merge 가 꺼진다 - 새 판정이 오면 풀린다", () => {
@@ -178,7 +180,7 @@ function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, bo
       return names;
     },
   });
-  const tree = module.exports.MergeGatePanel({ base: "/api/x", gate: { data: gate, error: null, refreshing: false, reload: () => reloads.push(1) }, setTarget() {}, approved: true });
+  const tree = module.exports.MergeGatePanel({ base: "/api/x", gate: { data: gate, error: null, refreshing: false, reload: () => reloads.push(1) }, setTarget() {} });
   return { tree, sets, reloads };
 }
 const flat = (n: any): any[] => (Array.isArray(n) ? n.flatMap(flat) : n === null || typeof n !== "object" ? [] : [n, ...(n.children ?? []).flatMap(flat)]);

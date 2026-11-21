@@ -176,7 +176,9 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   const [older, setOlder] = useState<{ page: RunPage; loading: boolean; failed: boolean } | null>(null);
   const pending = useRef<Promise<RunPage> | null>(null);
   useEffect(() => () => { pending.current = null; }, []);
-  const page = older?.page ?? q.data;
+  const first = q.data;
+  // 최신 첫 쪽의 행·상태가 우선이다. 이미 읽은 경계와 커서는 이어 읽기에 남겨 둔다.
+  const page = first && older ? { ...older.page, runs: joinRunRows(first.runs, older.page.runs) } : first ?? older?.page;
   const filtered = filter.problemsOnly || filter.hideObserveReads || !!filter.projectId;
   const projectName = filter.projectId ? dir.projects.find((p) => p.id === filter.projectId)?.name ?? "고른 프로젝트" : null;
   // 거른 목록이 비었을 때만 거르지 않은 전체가 하나라도 있는지 본다(ORB-312 1) — 0건이면 거르기 안내가 아니라 처음 빈 상태.
@@ -202,9 +204,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
         return;
       }
       if (next.nextCursor === cursor) throw new Error("이어 읽기 위치가 바뀌지 않았어요");
-      const rows = new Map(current.runs.map((run) => [run.id, run]));
-      for (const run of next.runs) if (!rows.has(run.id)) rows.set(run.id, run);
-      setOlder({ page: { ...next, runs: [...rows.values()] }, loading: false, failed: false });
+      setOlder({ page: { ...next, runs: joinRunRows(current.runs, next.runs) }, loading: false, failed: false });
     } catch {
       if (pending.current === request) setOlder({ page: current, loading: false, failed: true });
     } finally {
@@ -275,3 +275,9 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
 }
 
 type RunPage = { runs: Run[]; nextCursor?: string | null };
+
+function joinRunRows(first: Run[], older: Run[]): Run[] {
+  const rows = new Map(first.map((run) => [run.id, run]));
+  for (const run of older) if (!rows.has(run.id)) rows.set(run.id, run);
+  return [...rows.values()];
+}

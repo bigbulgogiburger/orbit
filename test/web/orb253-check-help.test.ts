@@ -193,11 +193,11 @@ function renderGate(check: { state: string; label: string; receiptId: string | n
     verdict, reasons: ["NO_REVIEW", "NO_EVIDENCE"], blockers: [], explain: [{ code: "NO_EVIDENCE", text: "검사 기록 없음" }, { code: "NO_REVIEW", text: "리뷰 없음" }, { code: "MYSTERY", text: "모르는 이유" }],
     notes: [], gateHash: "sha256:g", projectId: "p", targetRef: "refs/heads/main", targetOid: "t", head: "h", base: "b", headTree: "ht", resultTree: "rt", changeId: "c",
     policy: { source: "base", fingerprint: "f" }, requiredScopes: ["test"],
-    evidence: { check, ai: { state: "NONE", label: "", reviewId: null, reason: null }, openFindings: [], humanReviews: [], decision: { cardId: "card", answer: null, effective: false } },
+    evidence: { check, ai: { state: "NONE", label: "", reviewId: null, reason: null }, openFindings: [], humanReviews: [], decision: { cardId: "card", answer: verdict === "PASS" ? "approve" : null, effective: verdict === "PASS" } },
     checkedOut: null, branches: ["refs/heads/main"], recentMerges: [],
   };
   const fixes = { check: { type: "CHECK-FIX", props: {}, children: [] }, review: { type: "REVIEW-FIX", props: {}, children: [] } };
-  return module.exports.MergeGatePanel({ base: "/api/x", gate: { data: g, error: null, refreshing: false, reload() {} }, setTarget() {}, fixes, approved: verdict === "PASS" });
+  return module.exports.MergeGatePanel({ base: "/api/x", gate: { data: g, error: null, refreshing: false, reload() {} }, setTarget() {}, fixes });
 }
 
 test("ORB-253 화면: 검사 기록이 없거나 오래됐으면 '검토함으로 기록' 은 꺼지고 이유와 「검사 실행」 이 보인다 - 거절 기록은 그대로", () => {

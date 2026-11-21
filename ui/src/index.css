@@ -347,9 +347,10 @@ html[data-page-hidden="true"] *::after {
   margin-inline-end: calc(-1 * var(--list-row-reserve, 0px));
   padding-inline-end: calc(0.75rem + var(--list-row-reserve, 0px));
 }
-[data-list-row-fit-meta] > :nth-child(2) > span {
+[data-list-row-text-meta] > :nth-child(2) > span {
   white-space: normal;
   overflow: visible;
+  display: block;
 }
 @media (width >= 40rem) and (pointer: fine) {
   /* 제목 다음에 전문이 들어가지 않으면 접는다. 초점이나 마우스가 닿으면 전문이 아래로 이어진다. */

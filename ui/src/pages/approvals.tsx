@@ -1,7 +1,7 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Clock, Lightbulb } from "lucide-react";
-import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, ListGroup, ListRow, NextUp, Notice, StatusStrip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, ListGroup, ListRow, NextUp, Notice, Prose, StatusStrip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { focusSection } from "@/lib/focus-section";
 
@@ -328,11 +328,12 @@ import { DeployApproval, DeployResultBadge } from "@/components/deploy";
 import { josa, ro } from "@/lib/plain";
 
 /**
- * 표시 전용: 원문·payload·viewHash에는 쓰지 않는다. 본문은 Markdown(머리글·목록·굵게·인라인 코드·머리말 접기, ORB-263·ORB-325)으로 그린다.
- * 배포 카드의 알려진 다섯 줄만 표로 떼어 해시를 칩으로 보이고, 나머지 본문의 해시는 글 그대로다(Markdown 안에는 칩을 끼우지 않는다).
+ * 표시 전용: 원문·payload·viewHash에는 쓰지 않는다. 알려진 값은 표로 꺼내고 나머지 본문은 Markdown으로 그린다.
+ * 모니터링 행동의 자유 입력 이유는 기호와 줄바꿈을 그대로 보여 준다.
  */
 function CardBody({ a }: { a: Approval }) {
   const view = approvalBodyView(a.kind, a.body);
+  const literal = a.kind === "observe-action" ? view.rest : null;
   const hashText = (value: string) => bodyHashParts(value).map((part, i) => part.id
     ? <span key={i} title={part.text}><IdChip id={part.text} max="12ch" /></span>
     : <Fragment key={i}>{part.text}</Fragment>);
@@ -346,7 +347,7 @@ function CardBody({ a }: { a: Approval }) {
           <td className="whitespace-pre-wrap">{path}</td><td>{size}</td><td className="font-mono">{hash}</td><td>{role}</td>
         </tr>)}</tbody>
     </table>}
-    <Markdown text={view.rest} />
+    {literal === null ? <Markdown text={view.rest} /> : <Prose text={literal} />}
   </div>;
 }
 

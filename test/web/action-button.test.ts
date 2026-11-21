@@ -84,6 +84,23 @@ test("ORB-362 지난 시간: 빠른 성공·실패·언마운트 뒤 타이머�
   assert.equal(gone.timerCount, 0);
 });
 
+test("RVD-2 이전 요청이 살아 있어도 현재 판정이 바뀌면 진행 글과 시간이 사라져요", async () => {
+  const h = harness();
+  Object.assign(h.props, { confirm: "", busyLabel: "merge 중…", progressing: true });
+  h.render();
+  h.click();
+  h.advance(3000);
+  assert.equal(h.find("Button")!.props["aria-busy"], true);
+  assert.ok(h.find("span", h.find("Button")));
+  Object.assign(h.props, { progressing: false, disabled: true });
+  h.render();
+  assert.equal(h.find("Button")!.props["aria-busy"], undefined);
+  assert.doesNotMatch(JSON.stringify(h.find("Button")!.children), /merge 중…|3초/);
+  assert.equal(h.find("span", h.find("Button")), undefined);
+  assert.equal(h.find("p"), undefined);
+  await h.finish();
+});
+
 function harness(shared?: any, withListGroup = false) {
   const document = shared?.document ?? { body: null as unknown as Element, activeElement: null as unknown as Element };
   if (!shared) {

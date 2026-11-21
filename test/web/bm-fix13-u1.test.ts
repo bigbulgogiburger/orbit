@@ -29,6 +29,10 @@ const jsx = (type: unknown, props: Node["props"] | null, ...children: unknown[])
 const parts = new Proxy({}, { get: (_, key) => key === "__esModule" ? false : String(key) });
 const noop = () => {};
 const loaded = (data: unknown) => ({ data, error: null, loading: false, reload: noop });
+const appliedEvidence: NonNullable<merge.MergeGate["evidence"]> = {
+  check: { state: "PASS", label: "", receiptId: null }, ai: { state: "NO_FINDINGS", label: "", reviewId: null, reason: null },
+  openFindings: [], humanReviews: [], decision: { cardId: "card", answer: "approve", effective: true },
+};
 const project = { id: "p/1", name: "프로젝트", repos: [], mode: "sm", execLocation: "local", archived: false };
 const lead = { id: "lead", name: "담당자", projectId: project.id, role: "lead", status: "active", holds: [] };
 
@@ -146,7 +150,7 @@ test("RV3-B2·OD1·RV6: merge 거절은 머리와 칸에 함께 전달되고, �
       verdict: "PASS", blockers: [], reasons: [], explain: [], notes: [], recentMerges: [],
       branches: ["refs/heads/main"], targetRef: "refs/heads/main", gateHash: "gate-1",
       targetOid: sha, head: sha, base: sha, headTree: sha, resultTree: sha, changeId: "change", projectId: "p",
-      policy: null, requiredScopes: [], evidence: null, checkedOut: null,
+      policy: null, requiredScopes: [], evidence: appliedEvidence, checkedOut: null,
     },
     reload: () => events.push("reload"),
   };
@@ -155,7 +159,7 @@ test("RV3-B2·OD1·RV6: merge 거절은 머리와 칸에 함께 전달되고, �
     "@/lib/api": { post: async () => { throw error; } },
     "@/lib/store": { bumpChange: noop, withMergeRequest: mergeStore.withMergeRequest },
   });
-  const props = { base: "/api/repos/r", gate, setTarget: noop, approved: true, onRefusal: (r: merge.GateRefusal | null) => events.push(r === null ? null : { ...r }) };
+  const props = { base: "/api/repos/r", gate, setTarget: noop, onRefusal: (r: merge.GateRefusal | null) => events.push(r === null ? null : { ...r }) };
   const mergeAction = (view: Node[]) => view.find((n) => n.type === "ActionButton" && n.props.busyLabel === "merge 중…")!;
   const action = mergeAction(render(props));
   assert.equal(action.props.disabled, false);
@@ -185,13 +189,13 @@ test("RV7: 칸이 다시 만들어져도(카드 읽기 오류 뒤 복구) 저장
     verdict: "PASS", blockers: [], reasons: [], explain: [], notes: [], recentMerges: [],
     branches: ["refs/heads/main"], targetRef: "refs/heads/main", gateHash: "gate-1",
     targetOid: sha, head: sha, base: sha, headTree: sha, resultTree: sha, changeId: "change", projectId: "p",
-    policy: null, requiredScopes: [], evidence: null, checkedOut: null,
+    policy: null, requiredScopes: [], evidence: appliedEvidence, checkedOut: null,
   };
   const gate = { data, reload: noop };
   // 새로 만든 칸 = 제 상태가 빈 칸
   const fresh = () => screen("components/merge-gate.tsx", "MergeGatePanel", { "@/lib/api": { post: async () => ({}) }, "@/lib/store": { bumpChange: noop } }).render;
   const mergeAction = (view: Node[]) => view.find((n) => n.type === "ActionButton" && n.props.busyLabel === "merge 중…")!;
-  const base = { base: "/api/repos/r", gate, setTarget: noop, approved: true, onRefusal: noop };
+  const base = { base: "/api/repos/r", gate, setTarget: noop, onRefusal: noop };
   const held: merge.GateRefusal = { hash: "gate-1", text: "판정이 바뀌었어요", until: data };
   // 부모 거절을 받지 않은 새 칸은 옛 통과를 다시 켠다 - 그래서 부모가 쥔다
   assert.equal(mergeAction(fresh()(base)).props.disabled, false);
@@ -209,14 +213,14 @@ test("FX 1: 방금 merge한 뒤에는 기다리고 같은 해시의 새 PASS가 
     verdict: "PASS", blockers: [], reasons: [], explain: [], notes: [], recentMerges: [],
     branches: ["refs/heads/main"], targetRef: "refs/heads/main", gateHash: "same-verdict",
     targetOid: base, head, base, headTree: head, resultTree: head, changeId: "change", projectId: "p",
-    policy: null, requiredScopes: [], evidence: null, checkedOut: null,
+    policy: null, requiredScopes: [], evidence: appliedEvidence, checkedOut: null,
   };
   const gate = { data, error: null, refreshing: false, reload: noop };
   const { render } = screen("components/merge-gate.tsx", "MergeGatePanel", {
     "@/lib/store": { bumpChange: noop, useStore: () => null },
     "@/hooks/use-api": { useApi: () => loaded(undefined) },
   });
-  const props = { base: "/api/repos/r", gate, setTarget: noop, approved: true, settling: false };
+  const props = { base: "/api/repos/r", gate, setTarget: noop, settling: false };
   const action = (view: Node[]) => view.find((n) => n.type === "ActionButton" && n.props.busyLabel === "merge 중…")!;
   assert.equal(action(render(props)).props.disabled, false);
   action(render(props)).props.after({ targetRef: data.targetRef, gateHash: data.gateHash, oldOid: base, newOid, head, base });
@@ -236,7 +240,8 @@ test("FX 1: 방금 merge한 뒤에는 기다리고 같은 해시의 새 PASS가 
     assert.doesNotMatch(text(fresh.find((n) => n.type === "section")), /합쳤어요|이 판정으로 merge를 마쳤어요/);
     assert.equal(fresh.some((n) => n.props.id === "repo-push"), false, "지난 성공으로 push를 열지 않는다");
   }
-  assert.equal(action(render({ ...props, approved: false })).props.disabled, true, "적용된 승인 없이는 PASS를 실행하지 않는다");
+  gate.data = { ...data, evidence: { ...appliedEvidence, decision: { cardId: "card", answer: null, effective: false, pending: "approve" } } };
+  assert.equal(action(render(props)).props.disabled, true, "접수만 된 승인으로는 PASS를 실행하지 않는다");
 });
 
 function home(dir: object) {
@@ -262,7 +267,7 @@ test("FX 2: 다른 branch의 진행 표시는 숨기고 같은 저장소의 두 
     verdict: "PASS", blockers: [], reasons: [], explain: [], notes: [], recentMerges: [],
     branches: [main, other], targetRef: main, gateHash: "main-verdict",
     targetOid: base, head, base, headTree: head, resultTree: head, changeId: "change", projectId: project.id,
-    policy: null, requiredScopes: [], evidence: null, checkedOut: null,
+    policy: null, requiredScopes: [], evidence: appliedEvidence, checkedOut: null,
   };
   const q1 = loaded(data), q2 = loaded({ ...data, gateHash: "other-verdict", targetRef: other });
   const card = {
@@ -299,8 +304,10 @@ test("FX 2: 다른 branch의 진행 표시는 숨기고 같은 저장소의 두 
   const running = a.props.onAct(a.props.freeze());
   try {
     assert.match(text(status()), /대상 branch에 변경을 합치고 있어요/);
+    assert.equal(button().props.progressing, true);
     q1.data = { ...data, gateHash: "main-new-verdict" };
     assert.doesNotMatch(text(status()), /대상 branch에 변경을 합치고 있어요/);
+    assert.equal(button().props.progressing, false);
     gatePanel().props.setTarget(other);
     assert.doesNotMatch(text(status()), /대상 branch에 변경을 합치고 있어요/);
     assert.equal(text(status().props.action), "merge 게이트 보기");
