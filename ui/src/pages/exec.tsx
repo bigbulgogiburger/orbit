@@ -19,6 +19,7 @@ import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 
 /** 고른 장소가 지금과 같아 꺼진 「바꾸기」의 이유(ORB-316 J-31 — 예전엔 마우스를 올려야 보였다). */
 export const EXEC_SAME_WHY = "지금 장소와 같아요 - 다른 장소를 고르면 바꿀 수 있어요";
+/** 자동 실행이 열리는 조건(ORB-330 ①②) - 머리 설명을 한 줄로 줄이면서 접힌 안내로 옮겼다. 사실은 그대로 둔다. */
 export const EXEC_AUTO_NOTE = "docker 에 둔 프로젝트는 사람 없는 자동 검사가 열려요. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요(무인 로컬 실행 허용 카드가 있으면 이 PC 에서도 열려요). 격리는 종류로 정하고, 사람이 고르는 칸이 아니에요.";
 
 type Kind = "local" | "docker" | "ssh";
@@ -305,7 +306,7 @@ export function ExecPage() {
           ) : undefined
         }
       />
-/** 자동 실행이 열리는 조건(ORB-330 ①②) - 머리 설명을 한 줄로 줄이면서 접힌 안내로 옮겼다. 사실은 그대로 둔다. */
+      <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">자동 실행이 열리는 조건</summary><Why why={EXEC_AUTO_NOTE} /></details>
       <ListGroup title="장소" count={locations.length} aria-label="실행 환경의 장소">
         {locations.map((l) => <LocationRow key={l.id + JSON.stringify(l.config)} l={l} owner={owner} onChange={refresh} />)}
       </ListGroup>
@@ -315,7 +316,6 @@ export function ExecPage() {
       </Section>
       <Section title="프로젝트별 실행 환경">
         <Why why={sharedWhy} />
-        <details className="mb-3 text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">자동 실행이 열리는 조건</summary><Why why={EXEC_AUTO_NOTE} /></details>
         {projects.length > 0 && <p className="mb-3 text-xs text-muted-foreground">{locations.length < 2 ? "고를 다른 실행 환경이 없어요 - 먼저 실행 환경을 만들어 주세요" : EXEC_SAME_WHY}</p>}
         {projects.length === 0 ? <EmptyState title="프로젝트가 아직 없어요" hint="저장소를 붙이면 실행 환경을 고를 수 있어요." action={<span className="secondary-actions contents"><NeedButtons actions={NEED_PROJECT.actions} /></span>} /> :
           <ListGroup aria-label="프로젝트별 실행 환경" className="[--list-row-action-width:21rem]">{projects.map((p, i) => <ProjectLocation key={`${p.id}:${p.execLocation}`} p={p} locations={locations} manageWhy={manageWhys[i]!} quiet={sharedWhy !== null} onChange={refresh} />)}</ListGroup>}
