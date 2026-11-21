@@ -5,6 +5,7 @@ import { join } from "node:path";
 import test from "node:test";
 
 const configModule = new URL("../../e2e/bench/bin/config.mjs", import.meta.url).href;
+const sshModule = new URL("../../e2e/bench/bin/optional-ssh.mjs", import.meta.url).href;
 
 test("benchmark configuration requires local paths and disjoint port ranges", async (t) => {
   const { loadConfig } = await import(configModule);
@@ -33,4 +34,20 @@ test("benchmark configuration requires local paths and disjoint port ranges", as
   assert.throws(() => load({ ports: { ...ports, broker: 18101 } }), /포트.*겹/);
   assert.throws(() => load({ ports: { ...ports, driver: 4747 } }), /포트/);
   assert.equal(load({}).buildDir, join(workDir, "builds"));
+});
+
+test("SSH mock dependency comes from the work folder", async (t) => {
+  const { loadWorkSsh } = await import(sshModule);
+  const sandbox = mkdtempSync(join(tmpdir(), "orbit-bench-ssh-"));
+  t.after(() => rmSync(sandbox, { recursive: true, force: true }));
+  const work = join(sandbox, "work");
+  const parentPackage = join(sandbox, "node_modules", "ssh2");
+  mkdirSync(work);
+  mkdirSync(parentPackage, { recursive: true });
+  writeFileSync(join(parentPackage, "index.js"), "module.exports = 'parent';");
+  assert.throws(() => loadWorkSsh(work), /npm i ssh2/);
+  const workPackage = join(work, "node_modules", "ssh2");
+  mkdirSync(workPackage, { recursive: true });
+  writeFileSync(join(workPackage, "index.js"), "module.exports = 'work';");
+  assert.equal(loadWorkSsh(work), "work");
 });

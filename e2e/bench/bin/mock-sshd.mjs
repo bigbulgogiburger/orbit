@@ -27,15 +27,13 @@
 //   그 밖의 모든 명령 → 실행하지 않고 "command not found" + 종료 127. 셸·pty·sftp·포트 넘기기·에이전트 넘기기는 모두 거절.
 //
 // 로그 줄 덧붙이기: node bin/log-append.mjs app "메시지" --level ERROR
-import { ROOT as BENCH_ROOT, ports } from "./lib.mjs";
+import { ROOT as BENCH_ROOT, config, ports } from "./lib.mjs";
+import { loadWorkSsh } from "./optional-ssh.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, openSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { join, resolve, sep } from "node:path";
-import ssh2 from "ssh2";
-
-const { Server, utils } = ssh2;
 const BENCH = BENCH_ROOT;
 const SSHD = `${BENCH}/sshd`;
 const ROOT = resolve(`${SSHD}/root`);
@@ -90,7 +88,13 @@ if (cmd === "down") {
   else console.log(`DOWN mock-sshd: PID ${pid} 가 살아 있지만 ${HOST}:${PORT} 를 듣고 있지 않아 끄지 않았다(PID 파일 유지 — --port 를 맞춰 다시)`);
   process.exit(0);
 }
+function sshDependency() {
+  try { return loadWorkSsh(config.workDir); }
+  catch (error) { console.error(error.message); process.exit(1); }
+}
+
 if (cmd === "up") {
+  sshDependency();
   const pid = ownsPort(readPid(), PORT) ? readPid() : serverPid(PORT);
   if (ownsPort(pid, PORT)) { console.log(`UP mock-sshd 이미 떠 있다 pid ${pid} ${HOST}:${PORT} ${fingerprint()}`); process.exit(0); }
   if (await listening(PORT)) { console.error(`포트 ${PORT} 를 다른 프로그램이 쓰고 있다`); process.exit(1); }
@@ -107,6 +111,7 @@ if (cmd === "up") {
 }
 if (cmd !== "run") { console.error("사용법: mock-sshd.mjs <up|down|status|fingerprint|run> [--port N]"); process.exit(2); }
 
+const { Server, utils } = sshDependency();
 // ───────────────────────── 서버 본체 ─────────────────────────
 const allowed = utils.parseKey(readFileSync(`${SSHD}/client_ed25519.pub`));
 if (allowed instanceof Error) throw allowed;
