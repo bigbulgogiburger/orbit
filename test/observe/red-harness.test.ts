@@ -1,12 +1,13 @@
 import assert from "node:assert/strict";
 import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
+import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import test from "node:test";
 
 async function runSnapshot({ healthy, blockSummary = false }: { healthy: boolean; blockSummary?: boolean }) {
   const root = resolve(import.meta.dirname, "../..");
-  const home = await mkdtemp(join(root, ".orb52-red-control-"));
+  const home = await mkdtemp(join(tmpdir(), ".orb52-red-control-"));
   try {
     for (const folder of ["src", "test/observe", "test/runner", "test/web", ".orb52-r1-before"]) {
       await mkdir(join(home, folder), { recursive: true });
