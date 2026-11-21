@@ -6,27 +6,65 @@ export function maskText(value) {
     .replace(/(\b(?:orbit_sid_\d+|(?:x-orbit-)?csrf(?:[-_]?token)?)[\"'\s:=]+)[A-Za-z0-9_.~%+-]{8,}/gi, "$1<가림>")
     .replace(/(\b(?:Set-Cookie|Cookie|Authorization|(?:x-(?:orbit-)?)?csrf(?:[-_]?token)?)\s*:[^\S\r\n]*)[^\r\n]+/gi, "$1<가림>")
     .replace(/\b(?:Bearer\s+|(?:ghp|github_pat|glpat|xox[bap])_|sk-)[A-Za-z0-9_.-]{10,}/gi, "<가림>")
-    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "<가림>");
+    .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "<가림>")
+    .replace(/^[^\r\n]*(?:\borbit_sid(?:_\d+)?\b|\b(?:set[-_ ]?)?cookie\b|\bcsrf(?:[-_]?token)?\b|[?&#]t=)[\t "'\x60,:;={}\[\]-]*[^\s"'\x60<>{}\[\],:;=-][^\r\n]*$/gim, "<가림>");
 }
 
-const privateField = /^(?:login|authorization|cookie|set-cookie|orbit_sid_\d+|(?:x-(?:orbit-)?)?csrf(?:[-_]?token)?|(?:api[-_]?key|(?:access|refresh)?[-_]?token|password|secret))$/i;
+const privateField = /^(?:login|authorization|cookie|set-cookie|orbit_sid(?:_\d+)?|(?:x-(?:orbit-)?)?csrf(?:[-_]?token)?|(?:api[-_]?key|(?:access|refresh)?[-_]?token|password|secret))$/i;
 
-export function redact(value) {
-  if (typeof value === "string") {
-    // CDP can place a serialized object inside a string value.
-    if (/^\s*[\[{]/.test(value)) {
-      let parsed;
-      try { parsed = JSON.parse(value); } catch { /* Plain text. */ }
-      if (parsed !== undefined) {
-        const masked = JSON.stringify(redact(parsed));
-        return masked === JSON.stringify(parsed) ? value : masked;
-      }
+// CDP can serialize JSON inside a diagnostic string. Walk balanced fragments
+// with JSON string escaping before interpreting any surrounding text.
+function redactText(value, depth) {
+  const fragments = [];
+  value = value.replaceAll("\0", "\uFFFD");
+  let cursor = 0;
+  let start = 0;
+  let quoted = false;
+  let escaped = false;
+  let stack = [];
+  const parts = [];
+  for (let i = 0; i < value.length; i++) {
+    const ch = value[i];
+    if (!stack.length && !quoted) {
+      if (ch === '"' || ch === '{' || ch === '[') start = i;
+      else continue;
     }
-    return maskText(value);
+    if (quoted) {
+      if (escaped) { escaped = false; continue; }
+      if (ch === "\\") { escaped = true; continue; }
+      if (ch !== '"') continue;
+      quoted = false;
+    } else if (ch === '"') {
+      quoted = true;
+      continue;
+    } else if (ch === '{' || ch === '[') {
+      stack.push(ch === '{' ? '}' : ']');
+      continue;
+    } else if (ch === '}' || ch === ']') {
+      if (stack.pop() !== ch) { stack = []; continue; }
+    } else continue;
+    if (stack.length) continue;
+    const fragment = value.slice(start, i + 1);
+    let parsed;
+    try { parsed = JSON.parse(fragment); } catch { continue; }
+    if (typeof parsed === "string" && !/^\s*[[{]/.test(parsed)) continue;
+    const masked = JSON.stringify(redact(parsed, depth + 1));
+    parts.push(value.slice(cursor, start), `\0${fragments.length}\0`);
+    fragments.push(masked === JSON.stringify(parsed) ? fragment : masked);
+    cursor = i + 1;
+  }
+  parts.push(value.slice(cursor));
+  return maskText(parts.join("")).replace(/\0(\d+)\0/g, (_, index) => fragments[Number(index)]);
+}
+
+export function redact(value, depth = 0) {
+  if (depth > 32) return "<가림>";
+  if (typeof value === "string") {
+    return redactText(value, depth);
   }
   if (Array.isArray(value)) {
     if (value.length === 2 && typeof value[0] === "string" && privateField.test(value[0])) return [value[0], "<가림>"];
-    return value.map(redact);
+    return value.map((item) => redact(item, depth + 1));
   }
   if (!value || typeof value !== "object") return value;
   // Cookie and header entries carry the value separately. Keep numeric CDP metrics.
@@ -34,7 +72,7 @@ export function redact(value) {
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [
     maskText(key),
     privateField.test(key) || (key === "value" && privatePair)
-      ? "<가림>" : redact(item),
+      ? "<가림>" : redact(item, depth + 1),
   ]));
 }
 

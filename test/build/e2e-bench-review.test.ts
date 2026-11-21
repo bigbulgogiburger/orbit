@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import http from "node:http";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
 
 const moduleUrl = (name: string) => new URL(`../../e2e/bench/bin/${name}.mjs`, import.meta.url).href;
@@ -18,12 +20,15 @@ test("benchmark diagnostic output masks nested cookies, headers and login links"
       headersText: 'Set-Cookie: another="two words"; HttpOnly\r\nCookie: preference=abc\r\nX-Orbit-CSRF: @!\r\nContent-Type: text/plain',
       loginUrl: "http://localhost:18100/login?t=login-fixture",
       encoded: JSON.stringify({ name: "preference", value: "synthetic-encoded-cookie" }),
+      annotated: 'warning: [details] {"name":"orbit_sid","value":"annotated-fixture"} end',
+      nested: 'error: {"message":"details: [\\\"Set-Cookie\\\",\\\"nested-fixture\\\"]"}',
+      unstructured: "처리 중 orbit_sid received a value resembling loose-fixture here\n다음 줄",
       metrics: [{ name: "LayoutCount", value: 42 }],
     },
   };
   const output = redact(diagnostic);
   const encoded = JSON.stringify(output);
-  for (const secret of ["synthetic-session", "abc", "synthetic-cookie", "a/b", "@!", "tuple-fixture", "two words", "login-fixture", "synthetic-encoded-cookie"]) {
+  for (const secret of ["synthetic-session", "abc", "synthetic-cookie", "a/b", "@!", "tuple-fixture", "two words", "login-fixture", "synthetic-encoded-cookie", "annotated-fixture", "nested-fixture", "loose-fixture"]) {
     assert.ok(!encoded.includes(secret), `fixture escaped redaction: ${secret}`);
   }
   assert.deepEqual(output.result.cookies[0], { name: "orbit_sid_18100", value: "<가림>", httpOnly: true });
@@ -31,6 +36,8 @@ test("benchmark diagnostic output masks nested cookies, headers and login links"
   assert.deepEqual(output.result.headerEntries, [["Set-Cookie", "<가림>"], ["Content-Type", "text/plain"]]);
   assert.match(output.result.headersText, /Content-Type: text\/plain/);
   assert.deepEqual(JSON.parse(output.result.encoded), { name: "preference", value: "<가림>" });
+  assert.equal(output.result.annotated, 'warning: [details] {"name":"orbit_sid","value":"<가림>"} end');
+  assert.equal(output.result.unstructured, "<가림>\n다음 줄");
   assert.equal(redact("  {\"ok\":true}  "), "  {\"ok\":true}  ");
 });
 
@@ -43,7 +50,13 @@ test("benchmark score evidence distinguishes missing inputs from clean scans", a
   const scanFiles = { partial: { scans: reduced }, clean: { scans: cleanScans }, invalid: { scans: { "360-light": {} } } };
   const textByKey = { clean: "화면 제목", invalid: " \n", lintless: "화면 제목" };
   const lintByKey = { clean: {}, invalid: {} };
-  const a11yByKey = { clean: { tabStops: 2, tabStopsWithRing: 2, unlabeled: 0, buttonsNoName: 0 }, invalid: {} };
+  const a11yByKey = {
+    clean: { ok: true, tabComplete: true, tabStops: 2, tabStopsWithRing: 2, unlabeled: 0, buttonsNoName: 0 },
+    invalid: {},
+    interrupted: { ok: true, tabComplete: false, tabStops: 2, tabStopsWithRing: 2 },
+    violation: { ok: true, tabComplete: false, tabStops: 2, tabStopsWithRing: 1 },
+    legacy: { tabStops: 2, tabStopsWithRing: 2 },
+  };
   const { rows } = collectEvidence(scanFiles, textByKey, lintByKey, a11yByKey);
   const byKey = Object.fromEntries(rows.map((row: { key: string }) => [row.key, row]));
   const checks = (key: string, ids: string[]) => ids.map((id) => byKey[key].auto[id]);
@@ -54,6 +67,25 @@ test("benchmark score evidence distinguishes missing inputs from clean scans", a
   assert.equal(byKey.partial.repeatedSentences, null);
   assert.equal(byKey.partial.w360.overlaps, null);
   assert.equal(byKey.partial.lint.긴줄표, null);
+  assert.equal(byKey.interrupted.auto["8.3"], null);
+  assert.equal(byKey.violation.auto["8.3"], false);
+  assert.equal(byKey.legacy.auto["8.3"], null);
+});
+
+test("benchmark focus samples preserve violations and mark interrupted walks incomplete", async () => {
+  const { scanFocus } = await import(moduleUrl("a11y-scan"));
+  const ok = (out = "") => ({ ok: true, out });
+  const failed = { ok: false, out: JSON.stringify({ ring: true }) };
+  const fake = (replies: unknown[]) => (...args: string[]) => {
+    assert.ok(replies.length, `unexpected command ${args[0]}`);
+    return replies.shift();
+  };
+  assert.deepEqual(scanFocus(fake([ok(), ok('{"ring":true}'), failed]), 2),
+    { tabComplete: false, tabStops: 1, tabStopsWithRing: 1 });
+  assert.deepEqual(scanFocus(fake([ok(), ok('{"ring":false}'), ok(), failed]), 2),
+    { tabComplete: false, tabStops: 1, tabStopsWithRing: 0 });
+  assert.deepEqual(scanFocus(fake([ok(), ok('{"none":true}'), ok(), ok('{"ring":true}')]), 2),
+    { tabComplete: true, tabStops: 1, tabStopsWithRing: 1 });
 });
 
 test("benchmark score table displays unknown checks and excludes them from averages", async () => {
@@ -65,16 +97,16 @@ test("benchmark score table displays unknown checks and excludes them from avera
     "점검 완료": { keys: ["clean"], d7: "0-" },
   };
   const rows = scoreRows(pages, evidence);
-  assert.deepEqual(rows[0].unmeasured, ["7.3", "7.4", "8.1", "8.2", "8.3", "8.4", "9.1", "9.3", "9.4"]);
-  assert.deepEqual(rows[0].fails, []);
-  assert.equal(rows[0].score[7], 4);
+  assert.deepEqual(rows[0].unmeasured, ["7.3", "8.1", "8.2", "8.3", "8.4", "9.1", "9.3", "9.4"]);
+  assert.deepEqual(rows[0].fails, ["7.4"]);
+  assert.equal(rows[0].score[7], 2);
   assert.equal(rows[1].mean, null);
   assert.equal(rows[2].score[7], 1.3);
   assert.deepEqual(rows[2].fails, ["7.1", "7.4"]);
   const table = formatScoreTable(rows);
-  assert.match(table, /못 잼 7\.3, 7\.4/);
+  assert.match(table, /못 잼 7\.3, 8\.1/);
   assert.match(table, /근거 없음.*못 잼/);
-  assert.match(table.split("\n").at(-1), /3\.33$/);
+  assert.match(table.split("\n").at(-1), /2\.83$/);
   assert.doesNotMatch(formatScoreTable(scoreRows({ "근거 없음": { keys: ["absent"] } })), /NaN/);
 });
 
@@ -114,6 +146,44 @@ test("benchmark navigation allows only configured Orbit and login broker address
   assert.match(redirected.reason, /설정된 Orbit/);
 });
 
+test("benchmark browser proxy applies one HTTP policy to every request", async (t) => {
+  const { browserProxyArgs, startBrowserProxy } = await import(moduleUrl("browser-proxy"));
+  let hit = 0;
+  const origin = http.createServer((req, res) => {
+    hit++;
+    assert.equal(req.headers.host, `localhost:${(origin.address() as AddressInfo).port}`);
+    assert.equal(req.headers["proxy-authorization"], undefined);
+    if (req.url === "/redirect") {
+      res.writeHead(302, { location: "https://example.invalid/" }).end();
+    } else {
+      res.writeHead(200, { "content-type": "text/plain" }).end("fixture");
+    }
+  });
+  await new Promise<void>((resolve) => origin.listen(0, "127.0.0.1", resolve));
+  t.after(() => { origin.close(); });
+  const broker = (origin.address() as AddressInfo).port;
+  const proxy = await startBrowserProxy({ broker, daemonStart: 18100, daemonEnd: 18102 });
+  t.after(proxy.close);
+  assert.deepEqual(browserProxyArgs(proxy.port).slice(0, 2), [
+    `--proxy-server=http://127.0.0.1:${proxy.port}`, "--proxy-bypass-list=<-loopback>",
+  ]);
+  const request = (method: string, path: string) => new Promise<{ status: number | undefined; location?: string }>((resolve, reject) => {
+    const req = http.request({ host: "127.0.0.1", port: proxy.port, path, method, headers: { "Proxy-Authorization": "Basic fixture" } }, (res) => {
+      res.resume();
+      resolve({ status: res.statusCode, location: res.headers.location });
+    });
+    req.on("connect", (res, socket) => { socket.destroy(); resolve({ status: res.statusCode }); });
+    req.on("error", reject);
+    req.end();
+  });
+  assert.equal((await request("GET", `http://localhost:${broker}/style.css`)).status, 200);
+  assert.deepEqual(await request("GET", `http://localhost:${broker}/redirect`), { status: 302, location: "https://example.invalid/" });
+  assert.equal((await request("GET", "https://example.invalid/")).status, 403);
+  assert.equal((await request("GET", `http://127.0.0.1:${proxy.port}/popup`)).status, 403);
+  assert.equal((await request("CONNECT", "example.invalid:443")).status, 403);
+  assert.equal(hit, 2);
+});
+
 test("benchmark action measurements count timeout and missing completion as failures", async () => {
   const { actionMeasurement } = await import(moduleUrl("perf-action-result"));
   const fromPage = (sample: unknown) => actionMeasurement({ ok: true, out: JSON.stringify(sample), err: "" });
@@ -123,12 +193,13 @@ test("benchmark action measurements count timeout and missing completion as fail
   assert.equal(timedOut.idleMs, null);
   assert.equal(timedOut.busyEndMs, 18);
   assert.match(timedOut.error, /26초/);
-  const success = fromPage({ idle: 0, busyEnd: 112.5, textAt: null });
+  const success = fromPage({ idle: 0, busyEnd: 112.5, textAt: 0 });
   assert.equal(success.ok, true);
   assert.equal(success.idleMs, 0);
   const failed = [
     timedOut,
     fromPage({}),
+    fromPage({ idle: 1, textAt: null }),
     fromPage({ error: "no element" }),
     fromPage(null),
     actionMeasurement({ ok: true, out: "not JSON", err: "" }),
