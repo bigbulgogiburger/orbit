@@ -28,6 +28,7 @@ function load(source: string, globals: Record<string, unknown>) {
 }
 
 const { ListRow, StatusStrip, StateBadge, CodeHint } = load(
+  'import { isValidElement } from "react";\n' +
   between(common, "export function Tone(", "/**\n * 원래 코드") + "\n" +
   between(common, "export function CodeHint(", "/**\n * 머리 오른쪽 주 단추") + "\n" +
   between(common, "export function ListRow(", "/** 목록 자리 표시") + "\n" +

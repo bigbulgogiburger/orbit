@@ -29,7 +29,8 @@ test("방금 끝낸 merge 기억은 같은 읽기 응답에만 쓰고 새 응답
   assert.match(r, /setTimeout\(\(\) => setMergedNow\(null\), Math\.max\(0, mergedNow\.until - Date\.now\(\)\)\)/);
   assert.match(r, /until: Date\.now\(\) \+ MERGED_NOW_MS \}\)/);
   assert.equal(r.split("setMergedNow(").length - 1, 3, "기억을 넣는 곳은 merge 가 끝난 자리 하나, 지우는 곳은 효과 안 둘");
-  assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null &&\s+mergedNow\.before\.head === v\.head && mergedNow\.before\.base === v\.base && keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)/);
+  assert.match(r, /const matchedGate = gateForCard\(gateRead\.data, cardView\);\s+const gate = \{\s+\.\.\.gateRead,\s+data: matchedGate,/);
+  assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null &&\s+keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)/);
 });
 
 test("누가 사람을 기다리나: 홈 피드와 같은 규칙 - 사람·Orbit·에이전트가 낸 것이 아니면 담당이 기다린다", () => {
