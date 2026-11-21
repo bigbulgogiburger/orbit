@@ -124,6 +124,7 @@ test("Y1 사이드바는 디렉터리의 네 읽기만 쓰고 각 실패와 세�
 function home(mocks: Record<string, unknown>) {
   return load("pages/home.tsx", {
     ...mocks, "@/hooks/use-api": { useApi: () => ({}) },
+    "@/hooks/use-permit": { usePermit: () => ({ why: () => null, whyCreate: () => null }) },
   });
 }
 
@@ -291,18 +292,19 @@ const refinement = { version: 3, title: "원문", body: "", kind: "task", priori
 
 test("Y19b 두 상세 대화는 시작·Grilling·전송·초안 제출을 테두리형으로 그린다", () => {
   assert.match(src("pages/work.tsx"), /<ExistingWorkChat titled=\{false\} key=\{w\.id\} work=\{w\}/);
-  assert.match(src("pages/org.tsx"), /<AgentWorkChat key=\{a\.id\} agentId=\{a\.id\} \/>/);
+  assert.match(src("pages/org.tsx"), /<AgentWorkChat key=\{a\.id\} agentId=\{a\.id\} list=\{chatList\} \/>/);
   const mocks = { "@/components/common": fields, "@/lib/clarify": clarify };
   const chat = load("components/clarify-chat.tsx", mocks);
   const draftCard = load("components/work-draft-card.tsx", mocks);
   const work = { id: "w", projectId: "p", assigneeAgentId: "lead", source: "local", status: "todo" };
   function draw(component: "AgentWorkChat" | "ExistingWorkChat", sessions: unknown[], canChat = true) {
+    const list = { data: { canChat, sessions }, error: null, reload: noop };
     const view = load("components/work-chat.tsx", {
       ...mocks, "@/components/clarify-chat": chat, "@/components/work-draft-card": draftCard,
       "@/hooks/use-directory": { useDir: () => ({ agents: [lead] }) },
-      "@/hooks/use-api": { useApi: () => ({ data: { canChat, sessions }, error: null, reload: noop }) },
+      "@/hooks/use-api": { useApi: () => list },
     });
-    return buttons(view[component]({ work, agentId: "lead", onSaved: noop }));
+    return buttons(view[component]({ work, agentId: "lead", list, onSaved: noop }));
   }
   for (const component of ["AgentWorkChat", "ExistingWorkChat"] as const) {
     const refine = component === "ExistingWorkChat" ? refinement : undefined;

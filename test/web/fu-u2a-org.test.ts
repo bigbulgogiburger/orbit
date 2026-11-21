@@ -54,7 +54,7 @@ function org({ runs = [run] as unknown[], sessions = [session] as unknown[], dir
     "@/hooks/use-permit": { usePermit: () => ({ why: () => null }) },
     "@/hooks/use-api": { useApi: (p: string | null) => p?.startsWith("/api/agents/") ? ready({ agent, runs, canManageLook: true }) : p?.startsWith("/api/clarify?") ? ready({ sessions, canChat: true }) : ready(undefined) },
     "@/lib/brains": { brainGone: () => false },
-    "@/lib/api": { enc: encodeURIComponent },
+    "@/lib/api": { enc: encodeURIComponent }, "@/lib/confirm": { retireConfirm: () => ({ title: "은퇴할까요?", lines: [], label: "은퇴" }) },
     "@/lib/labels": labels, "@/lib/plain": plain, "@/lib/run-text": runText, "@/lib/format": format,
     "@/lib/clarify": clarify,
     "@/components/clarify-chat": chatModule(),
@@ -73,4 +73,24 @@ test("ORB-402 조직도 행의 동작 이름과 상태 이름이 다르고 좁�
     assert.equal(row.props.href, "#/agents/a");
   }
   assert.equal(NodeCard({ n: { ...agent, status: "retired" } }).props.action, undefined);
+});
+
+test("ORB-374 마지막 되묻기 실패와 같은 실행의 대체 응답이 확인될 때만 대화 안내를 보인다", () => {
+  const status = (over?: Parameters<typeof org>[0]) => nodes(org(over).AgentPage({ id: agent.id })).find((n) => n.type === "StatusStrip")!;
+  assert.match(text(status()), /실패.*Orbit.*대신.*답/);
+  assert.match(text(status({ sessions: [{ ...session, chat: [{ ...line, slot: undefined }], status: "drafted" }] })), /실패.*Orbit.*초안.*확인/);
+  for (const over of [
+    { sessions: [] },
+    { sessions: [{ ...session, chat: [{ ...line, runId: "run-other" }] }] },
+    { runs: [{ ...run, refs: { skillDraft: true } }] },
+    { runs: [{ ...run, outcome: "crash" }] },
+  ]) assert.match(text(status(over)), /마지막 실행이 실패했어요/);
+});
+
+test("ORB-374 대화에서 대신 묻기와 대신 만든 초안의 다음 행동을 구분한다", () => {
+  const { ClarifyChat } = chatModule();
+  const show = (chat: unknown[], status = "open") => text(ClarifyChat({ session: { ...session, chat, status } }));
+  assert.match(show([line]), /Orbit.*대신 물었어요.*답을/);
+  assert.match(show([{ ...line, slot: undefined }], "drafted"), /Orbit.*초안.*확인/);
+  assert.doesNotMatch(show([{ ...line, runId: undefined, slot: undefined }], "drafted"), /실패/);
 });

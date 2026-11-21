@@ -9,7 +9,7 @@ import { ActionButton, AgentChip, CodeHint, Field, fieldAria, SELECT_CLASS, List
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
-import { instructionsErrorText, isConflict, remainingChars, syncInstructions } from "@/lib/clarify";
+import { instructionsErrorText, isConflict, openWorkSession, readSession, remainingChars, syncInstructions, type ClarifySession } from "@/lib/clarify";
 import { OrbitHero } from "@/components/orbit-hero";
 import { Mascot } from "@/components/mascot";
 import { runKindLabel, runLine, runSteps, reviewBadge } from "@/lib/run-text";
@@ -125,11 +125,26 @@ export const RETIRED_NOTE = "은퇴해서 더 일하지 않아요 - 하트비트
 export const retiredToast = (name: string): string => `${name}${josa(name, "을", "를")} 은퇴시켰어요`;
 export const RETIRED_RUNS_EMPTY = "실행 기록이 없어요.";
 
+function clarifyFallback(run: Run | undefined, raw: readonly unknown[], agentId: string) {
+  if (run?.kind !== "manual" || run.status !== "failed" || run.outcome !== "rejected") return null;
+  const ref = run.refs.clarify;
+  if (!ref || typeof ref !== "object" || !("id" in ref) || !("purpose" in ref) || ref.purpose !== "work") return null;
+  const current = openWorkSession(raw.map(readSession).filter((s): s is ClarifySession => s !== null && s.purpose === "work" && s.agentId === agentId && !s.refinement));
+  if (!current || current.id !== ref.id || current.busy !== null) return null;
+  const last = current.chat.findLast((line) => !line.summary);
+  if (last?.role !== "assistant" || last.fallback !== true || last.runId !== run.id) return null;
+  if (current.status === "open" && last.slot) return "question";
+  if (current.status === "drafted" && !last.slot) return "draft";
+  return null;
+}
+
 export function AgentPage({ id }: { id: string }) {
   const dir = useDir();
   const permit = usePermit();
   const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null; brainRetired?: boolean }>(`/api/agents/${enc(id)}`);
   const brainList = useApi<BrainList>("/api/brains");
+  const hasChat = Boolean(!q.error && q.data?.agent.projectId && q.data.agent.status !== "retired");
+  const chatList = useApi<{ sessions: unknown[]; canChat: boolean }>(hasChat ? `/api/clarify?purpose=work&agentId=${enc(id)}&refinement=0` : null);
   if (q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>에이전트 상태를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "에이전트·조직도로", href: "#/org" }} /></>;
   if (!q.data) return <><StatusStrip tone="muted" label="읽는 중">에이전트 상태를 가져오고 있어요.</StatusStrip><PageSkeleton /></>;
   const { agent: a, runs } = q.data;
@@ -149,6 +164,9 @@ export function AgentPage({ id }: { id: string }) {
   const unknown = !["active", "paused", "retired"].includes(a.status) || (runs[0] && !["running", "succeeded", "failed", "cancelled", "held"].includes(runs[0].status)) || (a.status === "active" && !running && !pending && (dir.attention === undefined || attentionFailed));
   // 읽는 중은 '확인 못 함'(노랑)이 아니라 중립 띠다 - 멈춤 사유가 있으면 그 말이 먼저다(결정 목록과 무관)
   const reading = pending && !unknown && a.holds.length === 0;
+  const lastFailed = !reading && !unknown && a.status === "active" && a.holds.length === 0 && !running && !waiting && runs[0]?.status === "failed";
+  const fallback = lastFailed && chatList.error === null ? clarifyFallback(runs[0], chatList.data?.sessions ?? [], a.id) : null;
+  const canChat = chatList.data?.canChat === true;
   const message = reading ? "지금 상태를 가져오고 있어요." : unknown ? "지금 무엇을 하는지 확인하지 못했어요."
     : a.status === "retired" ? RETIRED_NOTE
     : a.status === "paused" ? "멈춰 있어요. 다시 시작하면 일을 맡을 수 있어요."
@@ -157,6 +175,8 @@ export function AgentPage({ id }: { id: string }) {
     : running ? ((t: string) => `${t}${josa(t, "을", "를")} 하는 중이에요.`)(runningWork?.title ?? "맡은 일")
     : waiting ? "사람의 결정이나 적용을 기다려요."
     : runs.length === 0 ? a.projectId ? "아직 맡은 일이 없어요. 아래 대화로 일을 맡기거나, 이슈에서 이 에이전트에게 위임할 수 있어요." : "아직 맡은 일이 없어요. 이슈에서 이 에이전트에게 위임할 수 있어요."
+    : fallback === "question" ? `모델 실행이 실패해 Orbit 이 대신 질문했어요.${canChat ? " 아래 대화에서 답해 주세요." : ""}`
+    : fallback === "draft" ? `모델 실행이 실패해 Orbit 이 대신 초안을 만들었어요.${canChat ? " 아래에서 초안을 확인해 주세요." : ""}`
     : runs[0]?.status === "failed" ? "마지막 실행이 실패했어요. 아래 실행 기록에서 이유를 확인해 주세요." : "쉬는 중이에요. 아래 대화로 다음 일을 위임할 수 있어요.";
   const statusAction = reading ? undefined : unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
     : a.status === "paused" && q.data.canManageLook ? <ActionButton size="sm" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "active" })} after={refresh}>다시 시작</ActionButton>
@@ -165,7 +185,7 @@ export function AgentPage({ id }: { id: string }) {
   // 머리 아래 첫 단(속성 곁칸 옆)에는 대화를 두고, 대화가 없는 에이전트(은퇴·프로젝트 없음)는 최근 실행을 둔다
   const chat = a.projectId && a.status !== "retired" ? (
     <Section title="대화" description="묻는 말엔 바로 답하고, 시키는 일은 되물어 이슈 초안을 만들어요. 위임은 사람이 눌러요.">
-      <AgentWorkChat key={a.id} agentId={a.id} />
+      <AgentWorkChat key={a.id} agentId={a.id} list={chatList} />
     </Section>
   ) : null;
   const recentRuns = (
@@ -227,7 +247,7 @@ export function AgentPage({ id }: { id: string }) {
           </>
         }
       />
-      <StatusStrip tone={reading ? "muted" : unknown || a.holds.length > 0 || a.status === "paused" ? "warn" : "info"} label={reading ? "읽는 중" : unknown ? "확인 못 함" : a.status === "retired" ? "은퇴" : a.status === "paused" ? "멈춤" : running ? "일하는 중" : waiting || a.holds.length > 0 ? "사람을 기다려요" : "쉬는 중"} code={a.holds[0]} action={statusAction}>{message}</StatusStrip>
+      <StatusStrip state={lastFailed ? "failed" : undefined} tone={reading ? "muted" : unknown || a.holds.length > 0 || a.status === "paused" ? "warn" : "info"} label={reading ? "읽는 중" : unknown ? "확인 못 함" : a.status === "retired" ? "은퇴" : a.status === "paused" ? "멈춤" : running ? "일하는 중" : waiting || a.holds.length > 0 ? "사람을 기다려요" : "쉬는 중"} code={a.holds[0]} action={statusAction}>{message}</StatusStrip>
       {a.role === "ops" && a.status !== "retired" && <Notice tone="info">서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.<Button asChild size="sm" variant="outline" className="ml-2"><a href="#/observe">모니터링 소스 추가</a></Button></Notice>}
       {/* 머리 아래 첫 단: 본문 + 오른쪽 곁칸(속성). 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭 - 곁칸 옆에 두면 1280px 에서 실행 줄이 서너 줄로 접힌다. 1024px 아래에서는 속성이 첫 묶음 바로 아래로 온다 */}
       <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
