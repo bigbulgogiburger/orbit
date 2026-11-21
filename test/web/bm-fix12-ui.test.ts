@@ -25,7 +25,7 @@ test("RV3-B4: 프로젝트 화면의 실행 기록 링크는 프로젝트 범위
   assert.match(runsQuery({ ...DEFAULT_RUN_FILTER, projectId: "prj-1" }), /projectId=prj-1/);
   assert.doesNotMatch(runsQuery(DEFAULT_RUN_FILTER), /projectId/);
   const projects = read("ui/src/pages/projects.tsx");
-  assert.match(projects, /성공한 모니터링 읽기\(정기 읽기·지금 읽기\)는 빼고 보여요/);
+  assert.match(projects, /성공한 모니터링 정기 읽기는 빼고 보여요/);
   assert.match(projects, /href=\{`#\/runs\?project=\$\{enc\(p\.id\)\}`\}/);
   assert.match(read("ui/src/app.tsx"), /<RunsPage key=\{r\.query\.get\("project"\) \?\? ""\} focus=\{runFocusOf\(r\.query\)\} project=\{r\.query\.get\("project"\) \?\? ""\} \/>/);
   assert.match(read("ui/src/pages/runs.tsx"), /\{projectName !== null && <FilterChip on onClick=\{\(\) => set\(\{ projectId: undefined \}\)\}>/);

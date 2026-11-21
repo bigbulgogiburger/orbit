@@ -116,8 +116,9 @@ test("ORB-349 fifty newer refinement sessions cannot hide an open agent chat or 
   const history = await w.o.get(`/api/clarify?purpose=work&agentId=${w.agent.id}&refinement=0`);
   assert.deepEqual((history.json as { sessions: { id: string }[] }).sessions.map(s => s.id), [saved.id, ordinary.id], "saved new-work chats with a linked issue remain ordinary chats");
   assert.equal((await w.o.get(`/api/clarify?purpose=work&agentId=${w.agent.id}&refinement=unknown`)).status, 400);
-  const chat = readFileSync(new URL("../../ui/src/components/work-chat.tsx", import.meta.url), "utf8");
-  assert.match(chat, /agentId=\$\{enc\(agentId\)\}&refinement=0/);
+  const agentPage = readFileSync(new URL("../../ui/src/pages/org.tsx", import.meta.url), "utf8");
+  assert.match(agentPage, /const chatList = useApi[^\n]*agentId=\$\{enc\(id\)\}&refinement=0/);
+  assert.match(agentPage, /<AgentWorkChat key=\{a\.id\} agentId=\{a\.id\} list=\{chatList\} \/>/);
 });
 
 test("ORB-349 rejects unauthorized start, reply and save; agent must belong to the request project", async () => {
