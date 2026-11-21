@@ -168,6 +168,28 @@ test("RVE-config: a missing close stays masked through EOF", async () => {
   ]);
 });
 
+test("RVF-config: deeper INI lines stay private after both kinds of value", async () => {
+  await assertMaskedSettings([
+    ["continued.ini", "[private]\nservice_password = initial \\", "  ", "[public]", "fixture hidden context"],
+    ["plain.ini", "[private]\nservice_password = initial", "\t", "display=ordinary"],
+  ]);
+});
+
+test("RVF-config: the indentation floor also applies across file formats", async () => {
+  await assertMaskedSettings([
+    ["block.yaml", "service:\n  password: |", "    ", "  display: ordinary"],
+    ["quoted.toml", 'service.password = """\n"""', "  ", "[public]", "invalid name = fixture hidden context"],
+    ["app.properties", "db.password=initial \\\nfirst part", "  ", "display=ordinary"],
+    ["unknown.backup", 'database.password = "\n"', "  ", "unconfirmed ordinary", undefined, undefined, false],
+  ]);
+});
+
+test("RVF-union: an added indentation range preserves a later format-specific range", async () => {
+  await assertMaskedSettings([
+    ["overlaid.toml", 'service.password = """\n"""\nbad/name = """', "  ", "[private]", undefined, undefined, false],
+  ]);
+});
+
 test("RVA394-large: small hunks stay available above the blob limit and unknown context is masked", async () => {
   const oldValue = "old fixture hidden after the scan limit";
   const newValue = "new fixture hidden after the scan limit";

@@ -48,11 +48,13 @@ export function collectEvidence(scanFiles, texts, lint, a11y) {
     const narrow = s["360-light"];
     const overflow = [narrow?.overflowX, s["360-dark"]?.overflowX];
     const a = a11y[k] ?? null;
+    const tabTargets = count(a?.tabTargets);
     const tabStops = count(a?.tabStops);
     const tabStopsWithRing = count(a?.tabStopsWithRing);
     const focus = a?.tabTrapped === true ? false
       : tabStops === null || tabStopsWithRing === null || tabStopsWithRing > tabStops ? null
-      : tabStopsWithRing < tabStops ? false : a?.tabComplete === true && a.tabTrapped === false && tabStops > 0 ? true : null;
+      : tabStopsWithRing < tabStops ? false
+      : a?.tabComplete === true && a.tabTrapped === false && tabStops > 0 && tabStops === tabTargets ? true : null;
     const e = {
       key: k, route: scanFiles[k]?.route ?? null,
       title: lines[0] ?? null, subtitle: lines[1] ?? null, subtitleChars: hasText ? (lines[1] ?? "").length : null, mainLines: hasText ? lines.length : null,
@@ -66,7 +68,7 @@ export function collectEvidence(scanFiles, texts, lint, a11y) {
         overlaps: list(narrow?.overlaps)?.length ?? null,
         smallTargets: list(narrow?.smallTargets)?.length ?? null,
       },
-      a11y: a ? { fields: a.fields, unlabeled: a.unlabeled, buttonsNoName: a.buttonsNoName, tabComplete: a.tabComplete, tabTrapped: a.tabTrapped, tabStops: a.tabStops, tabStopsWithRing: a.tabStopsWithRing, h1: a.h1 } : null,
+      a11y: a ? { fields: a.fields, unlabeled: a.unlabeled, buttonsNoName: a.buttonsNoName, tabComplete: a.tabComplete, tabTrapped: a.tabTrapped, tabTargets, tabStops: a.tabStops, tabStopsWithRing: a.tabStopsWithRing, h1: a.h1 } : null,
     };
     // 기계로 내는 확인(기준표 번호)
     e.auto = {

@@ -68,12 +68,12 @@ test("benchmark score evidence distinguishes missing inputs from clean scans", a
   const textByKey = { clean: "화면 제목", invalid: " \n", lintless: "화면 제목" };
   const lintByKey = { clean: {}, invalid: {} };
   const a11yByKey = {
-    clean: { ok: true, tabComplete: true, tabTrapped: false, tabStops: 2, tabStopsWithRing: 2, unlabeled: 0, buttonsNoName: 0 },
+    clean: { ok: true, tabComplete: true, tabTrapped: false, tabTargets: 2, tabStops: 2, tabStopsWithRing: 2, unlabeled: 0, buttonsNoName: 0 },
     invalid: {},
     interrupted: { ok: true, tabComplete: false, tabStops: 2, tabStopsWithRing: 2 },
     violation: { ok: true, tabComplete: false, tabStops: 2, tabStopsWithRing: 1 },
     legacy: { tabStops: 2, tabStopsWithRing: 2 },
-    priorWalk: { tabComplete: true, tabStops: 2, tabStopsWithRing: 2 },
+    priorWalk: { tabComplete: true, tabTrapped: false, tabStops: 2, tabStopsWithRing: 2 },
   };
   const { rows } = collectEvidence(scanFiles, textByKey, lintByKey, a11yByKey);
   const byKey = Object.fromEntries(rows.map((row: { key: string }) => [row.key, row]));
@@ -101,12 +101,14 @@ test("benchmark focus samples preserve violations and mark interrupted walks inc
   };
   const none = ok('{"none":true}');
   const ring = ok('{"id":1,"ring":true}');
-  assert.deepEqual(scanFocus(fake([none, ok(), ring, failed]), 2),
-    { tabComplete: false, tabTrapped: false, tabStops: 1, tabStopsWithRing: 1 });
-  assert.deepEqual(scanFocus(fake([none, ok(), ok('{"id":1,"ring":false}'), ok(), failed]), 2),
-    { tabComplete: false, tabTrapped: false, tabStops: 1, tabStopsWithRing: 0 });
-  assert.deepEqual(scanFocus(fake([ok('{"id":2,"ring":true}'), ok(), none, ok(), ring]), 2),
-    { tabComplete: true, tabTrapped: false, tabStops: 1, tabStopsWithRing: 1 });
+  const twoTargets = ok('{"tabTargets":[1,2]}');
+  const oneTarget = ok('{"tabTargets":[1]}');
+  assert.deepEqual(scanFocus(fake([twoTargets, none, ok(), ring, failed]), 2),
+    { tabComplete: false, tabTrapped: false, tabTargets: 2, tabStops: 1, tabStopsWithRing: 1 });
+  assert.deepEqual(scanFocus(fake([twoTargets, none, ok(), ok('{"id":1,"ring":false}'), ok(), failed]), 2),
+    { tabComplete: false, tabTrapped: false, tabTargets: 2, tabStops: 1, tabStopsWithRing: 0 });
+  assert.deepEqual(scanFocus(fake([oneTarget, ok('{"id":2,"ring":true}'), ok(), none, ok(), ring, oneTarget]), 2),
+    { tabComplete: true, tabTrapped: false, tabTargets: 1, tabStops: 1, tabStopsWithRing: 1 });
 });
 
 test("RVE benchmark checks element identity and preserves a confirmed focus trap", async () => {
@@ -114,9 +116,9 @@ test("RVE benchmark checks element identity and preserves a confirmed focus trap
   const { collectEvidence } = await import(moduleUrl("score-evidence"));
   const walk = (samples: unknown[]) => {
     let step = 0;
-    return scanFocus((command: string) => {
+    return scanFocus((command: string, source: string) => {
       if (command === "press") { step++; return { ok: true }; }
-      return { ok: true, out: JSON.stringify(samples[step]) };
+      return { ok: true, out: JSON.stringify(source.includes("tabTargets") ? { tabTargets: [1, 2] } : samples[step]) };
     }, samples.length - 1);
   };
   const first = { id: 1, ring: true };
@@ -133,6 +135,76 @@ test("RVE benchmark checks element identity and preserves a confirmed focus trap
   const { rows } = collectEvidence({}, {}, {}, { wrapped, trapped, uncertain });
   const result = Object.fromEntries(rows.map((row: { key: string; auto: Record<string, unknown> }) => [row.key, row.auto["8.3"]]));
   assert.deepEqual(result, { wrapped: true, trapped: false, uncertain: null });
+});
+
+test("RVF benchmark compares one-, two- and three-element cycles with the screen inventory", async () => {
+  const { scanFocus } = await import(moduleUrl("a11y-scan"));
+  const { collectEvidence } = await import(moduleUrl("score-evidence"));
+  const walk = (ids: number[], targets: number[] | null, finalTargets = targets) => {
+    let step = 0;
+    return scanFocus((command: string, source: string) => {
+      if (command === "press") { step++; return { ok: true }; }
+      const id = ids[step];
+      const sample = source.includes("tabTargets") ? { tabTargets: step === 0 ? targets : finalTargets }
+        : id === 0 ? { none: true } : { id, ring: true };
+      return { ok: true, out: JSON.stringify(sample) };
+    }, ids.length - 1);
+  };
+  const walks = {
+    one: walk([0, 1, 1], [1, 2]),
+    two: walk([0, 1, 2, 1], [1, 2, 3]),
+    three: walk([0, 1, 2, 3, 1], [1, 2, 3, 4]),
+    complete: walk([0, 1, 2, 3, 0, 1], [1, 2, 3]),
+    single: walk([1, 1], [1]),
+    unknown: walk([0, 1, 2, 1], null),
+    budget: walk([0, 1, 2], [1, 2, 3]),
+    changed: walk([0, 1, 2, 1], [1, 2, 3], [1, 2, 4]),
+    unexpected: walk([0, 1, 2, 1], [1, 3]),
+  };
+  assert.deepEqual([walks.one.tabTrapped, walks.two.tabTrapped, walks.three.tabTrapped], [true, true, true]);
+  assert.deepEqual([walks.one.tabStops, walks.two.tabStops, walks.three.tabStops], [1, 2, 3]);
+  assert.equal(walks.complete.tabComplete, true);
+  assert.equal(walks.unknown.tabComplete, false);
+  assert.equal(walks.budget.tabComplete, false);
+  assert.equal(walks.changed.tabTargets, null);
+  assert.equal(walks.unexpected.tabTargets, null);
+  const { rows } = collectEvidence({}, {}, {}, walks);
+  assert.deepEqual(Object.fromEntries(rows.map((row: { key: string; auto: Record<string, unknown> }) => [row.key, row.auto["8.3"]])),
+    { one: false, two: false, three: false, complete: true, single: true, unknown: null, budget: null, changed: null, unexpected: null });
+});
+
+test("RVF benchmark browser expressions share focus identities and exclude unavailable controls", async () => {
+  const { scanFocus } = await import(moduleUrl("a11y-scan"));
+  function button({ disabled = false, inert = false, hidden = false, tabIndex = 0 } = {}) {
+    return {
+      localName: "button", tagName: "BUTTON", tabIndex,
+      closest: (selector: string) => selector === "[inert]" && inert,
+      matches: (selector: string) => selector.startsWith(":disabled") ? disabled : selector.includes("button"),
+      getClientRects: () => hidden ? [] : [{}],
+      hasAttribute: (attribute: string) => attribute === "tabindex" && tabIndex !== 0,
+    };
+  }
+  const first = button();
+  const second = button();
+  const unreachable = button();
+  const hidden = button({ hidden: true });
+  const unavailable = [button({ disabled: true }), button({ inert: true }), hidden, button({ tabIndex: -1 })];
+  const style = { visibility: "visible", outlineStyle: "solid", outlineWidth: "2px", boxShadow: "none" };
+  const walk = (extra: ReturnType<typeof button>[]) => {
+    let step = 0;
+    const stops = [null, first, second, first];
+    const document = {
+      activeElement: stops[0], hasFocus: () => true, querySelector: () => null,
+      querySelectorAll: () => [...unavailable, first, second, ...extra],
+    };
+    const window = {};
+    return scanFocus((command: string, source: string) => {
+      if (command === "press") { document.activeElement = stops[++step]!; return { ok: true }; }
+      return { ok: true, out: JSON.stringify(runInNewContext(source, { document, window, getComputedStyle: () => style })) };
+    }, stops.length - 1);
+  };
+  assert.deepEqual(walk([]), { tabComplete: true, tabTrapped: false, tabTargets: 2, tabStops: 2, tabStopsWithRing: 2 });
+  assert.deepEqual(walk([unreachable]), { tabComplete: false, tabTrapped: true, tabTargets: 3, tabStops: 2, tabStopsWithRing: 2 });
 });
 
 test("benchmark score table displays unknown checks and excludes them from averages", async () => {

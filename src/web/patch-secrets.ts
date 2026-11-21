@@ -18,11 +18,15 @@ const UNKNOWN = "[가림: 문맥 미확인]";
 const SETTING_SECRET = "[가림: 설정 비밀]";
 
 type Delimited = { kind: "delimited"; closes: string[]; quote: string };
+type IndentLevel = { indent: number; tabbed: boolean };
 type Boundary = Delimited | { kind: "indent"; explicit: boolean } | { kind: "pem"; end: string }
   | { kind: "continued" } | { kind: "unproved" };
 const UNPROVED = { kind: "unproved" } as const;
 const LINE_END = /^[ \t]*(?:[,}\]]+[ \t]*)?(?:[#;].*)?$/;
 const YAML_BLOCK = /^[|>](?:[+-][1-9]?|[1-9][+-]?)?[ \t]*(?:#.*)?$/;
+const TOML_BARE_PATH = /[\w-]+(?:[ \t]*\.[ \t]*[\w-]+)*/.source;
+const TOML_KEY = new RegExp(`^(?:${TOML_BARE_PATH}|".*"|'.*')$`);
+const TOML_SECTION = new RegExp(`^(?:\\[${TOML_BARE_PATH}\\]|\\[\\[${TOML_BARE_PATH}\\]\\])[ \\t]*(?:#.*)?$`);
 const continued = (row: string): boolean => ((/\\+$/.exec(row.trimEnd())?.[0].length ?? 0) % 2) !== 0;
 
 /** A quote, collection or continuation stays active until its close is proven. */
@@ -90,8 +94,18 @@ function settingKey(raw: string, properties: boolean): string | null {
   return PLAIN_KEY.test(raw) && raw.trim() !== "" ? raw : null;
 }
 
+function settingMatch(row: string, properties: boolean): RegExpExecArray | null {
+  return (properties ? PROPERTY_SETTING.exec(row) : null) ?? SETTING.exec(row);
+}
+
+function atPeerIndent(level: IndentLevel, indent: string, content: string): boolean {
+  // Comments, blank lines, tabs and YAML's indentless sequence do not prove a peer.
+  return indent.length <= level.indent && !indent.includes("\t") && !(level.tabbed && indent.length > 0)
+    && !/^(?:[#;]|\r?$)/.test(content) && !(indent.length === level.indent && /^-(?:[ \t]|\r?$)/.test(content));
+}
+
 function settingBlock(row: string, knownFormat: boolean, properties: boolean) {
-  const match = properties ? (PROPERTY_SETTING.exec(row) ?? SETTING.exec(row)) : SETTING.exec(row);
+  const match = settingMatch(row, properties);
   const indent = match?.[1] ?? /^[ \t]*/.exec(row)![0];
   const key = match ? settingKey(match[2]!, properties) : null;
   const content = row.trim();
@@ -149,14 +163,33 @@ function privateKeyRanges(text: string, windows: readonly LineRange[], firstLine
 function configRanges(text: string, windows: readonly LineRange[], firstLine: number, filename: string) {
   const collected = collectRanges(windows);
   const unknown = collectRanges(windows);
+  const extra = collectRanges(windows);
   const headers = new Map<number, string>();
   let window = 0;
   let found = false;
   const properties = /\.properties$/i.test(filename);
-  const knownFormat = /(?:^|\/)\.env(?:\.|$)|\.(?:ya?ml|toml|json|ini|cfg|conf|env|properties)$/i.test(filename);
-  let block: { start: number; indent: number; tabbed: boolean; body: string; boundary: Boundary } | null = null;
+  const yaml = /\.ya?ml$/i.test(filename);
+  const toml = /\.toml$/i.test(filename);
+  const json = /\.json$/i.test(filename);
+  const ini = /\.(?:ini|cfg|conf)$/i.test(filename);
+  const env = /(?:^|\/)\.env(?:\.|$)|\.env$/i.test(filename);
+  const knownFormat = properties || yaml || toml || json || ini || env;
+  let block: (IndentLevel & { start: number; body: string; boundary: Boundary }) | null = null;
+  let guard: (IndentLevel & { start: number }) | null = null;
   const finish = (last: number) => {
     if (block) (block.body === UNKNOWN ? unknown : collected).add(block.start, last);
+  };
+  const confirmedPeer = (row: string, content: string, level: IndentLevel, match: RegExpExecArray | null, documentMarker: boolean) => {
+    const key = match ? settingKey(match[2]!, properties) : null;
+    const separator = match?.[0].trimEnd().at(-1);
+    return (match && match[1]!.length <= level.indent && key !== null
+      && (!yaml || /:[ \t]+$/.test(match[0]) || (separator === ":" && match[0].length === row.length))
+      && (!json || (match[2]!.startsWith('"') && separator === ":"))
+      && (!toml || (separator === "=" && TOML_KEY.test(match[2]!)))
+      && (!env || (separator === "=" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key))))
+      || (ini && /^\[[^\[\]]+\][ \t]*(?:[#;].*)?$/.test(content))
+      || (toml && TOML_SECTION.test(content))
+      || (yaml && (documentMarker || /^:[ \t]+(?:[|>]|$)/.test(content)));
   };
   let line = firstLine;
   for (let pos = 0; pos < text.length; line++) {
@@ -164,28 +197,37 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
     const end = newline === -1 ? text.length : newline;
     const row = text.slice(pos === 0 && firstLine === 1 && text.startsWith("\ufeff") ? 1 : pos, end).replace(/\r$/, "");
     pos = end + 1;
-    if (block !== null) {
+    if (block && block.boundary.kind !== "indent") {
       const boundary = block.boundary;
-      if (boundary.kind !== "indent") {
-        const next = boundary.kind === "delimited" ? readDelimited(row, boundary)
-          : boundary.kind === "continued" && !continued(row) ? null
-          : boundary.kind === "pem" && row.includes(boundary.end) ? null : boundary;
-        if (next === null) { finish(line); block = null; }
-        else block.boundary = next;
-        continue;
-      }
+      const next = boundary.kind === "delimited" ? readDelimited(row, boundary)
+        : boundary.kind === "continued" && !continued(row) ? null
+        : boundary.kind === "pem" && row.includes(boundary.end) ? null : boundary;
+      if (next === null) { finish(line); block = null; }
+      else block.boundary = next;
+      continue;
+    }
+    if (block || guard) {
       const indent = /^[ \t]*/.exec(row)![0];
       const content = row.slice(indent.length);
-      // Comments and blank lines do not prove the end of an indented value.
-      if (indent.length > block.indent || indent.includes("\t") || (block.tabbed && indent.length > 0)
-        || /^(?:[#;]|\r?$)/.test(content) || (indent.length === block.indent && /^-(?:[ \t]|\r?$)/.test(content))) continue;
-      if (boundary.explicit && !SETTING.test(row) && !(properties && PROPERTY_SETTING.test(row))
-        && !/^(?:---|\.\.\.)[ \t]*\r?$/.test(content)) {
-        block.boundary = UNPROVED;
-        continue;
+      const formatPeer = block && atPeerIndent(block, indent, content);
+      const guardPeer = guard && atPeerIndent(guard, indent, content);
+      const match = formatPeer || guardPeer ? settingMatch(row, properties) : null;
+      const documentMarker = /^(?:---|\.\.\.)[ \t]*\r?$/.test(content);
+      // The added range can keep masking past a syntactic close without consuming
+      // the next setting for the original, format-specific scan.
+      if (guard && guardPeer && confirmedPeer(row, content, guard, match, documentMarker)) {
+        extra.add(guard.start, line - 1);
+        guard = null;
       }
-      finish(line - 1);
-      block = null;
+      if (block) {
+        if (!formatPeer) continue;
+        if (block.boundary.kind === "indent" && block.boundary.explicit && !match && !documentMarker) {
+          block.boundary = UNPROVED;
+          continue;
+        }
+        finish(line - 1);
+        block = null;
+      }
     }
     if ((!properties && !/[:=?]/.test(row)) || /^[ \t]*[#;]/.test(row)) continue;
     const setting = settingBlock(row, knownFormat, properties);
@@ -193,11 +235,17 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
       found = true;
       while (windows[window] && windows[window]!.end < line) window++;
       if (windows[window] && windows[window]!.start <= line) headers.set(line, setting.header);
-      block = { start: line + 1, indent: setting.indent.length, tabbed: setting.indent.includes("\t"), body: setting.body, boundary: setting.boundary };
+      const level = { indent: setting.indent.length, tabbed: setting.indent.includes("\t") };
+      block = { start: line + 1, ...level, body: setting.body, boundary: setting.boundary };
+      if (guard) {
+        guard.indent = Math.min(guard.indent, level.indent);
+        guard.tabbed ||= level.tabbed;
+      } else guard = { start: line + 1, ...level };
     }
   }
   finish(line - 1);
-  return { ranges: collected.ranges, unknown: unknown.ranges, headers, found, lastLine: line - 1 };
+  if (guard) extra.add(guard.start, line - 1);
+  return { ranges: collected.ranges, unknown: unknown.ranges, extra: extra.ranges, headers, found, lastLine: line - 1 };
 }
 
 function captureWindows(hunks: readonly LineRange[]) {
@@ -248,7 +296,7 @@ export async function blobLineMask(path: string, filename: string, oid: string, 
   }) : [{ start: 1, text: run.stdout }];
   let verifiedThrough = 0;
   let stripHeadings = run.truncated;
-  const privateKeys: LineRange[] = [], config: LineRange[] = [], unknown: LineRange[] = [];
+  const privateKeys: LineRange[] = [], config: LineRange[] = [], unknown: LineRange[] = [], extra: LineRange[] = [];
   const settingHeaders = new Map<number, string>();
   for (const { start, text } of sources) {
     if (text.includes("\0")) continue;
@@ -261,20 +309,23 @@ export async function blobLineMask(path: string, filename: string, oid: string, 
     privateKeys.push(...keys.ranges);
     config.push(...settings.ranges);
     unknown.push(...settings.unknown);
+    extra.push(...settings.extra);
     for (const [line, header] of settings.headers) settingHeaders.set(line, header);
     // Later windows cannot disprove a block that started before their available context.
     if (start === 1) verifiedThrough = settings.lastLine;
     stripHeadings ||= keys.found || settings.found;
   }
 
-  let p = 0, c = 0, u = 0;
+  let p = 0, c = 0, u = 0, e = 0;
   const at: LineMask["at"] = (line) => {
     while (privateKeys[p] && privateKeys[p]!.end < line) p++;
     while (config[c] && config[c]!.end < line) c++;
     while (unknown[u] && unknown[u]!.end < line) u++;
+    while (extra[e] && extra[e]!.end < line) e++;
     if (privateKeys[p] && privateKeys[p]!.start <= line) return "[가림: 개인 키]";
     if (config[c] && config[c]!.start <= line) return SETTING_SECRET;
     if (unknown[u] && unknown[u]!.start <= line) return UNKNOWN;
+    if (extra[e] && extra[e]!.start <= line) return SETTING_SECRET;
     const header = settingHeaders.get(line);
     if (header !== undefined) return header;
     return line <= verifiedThrough ? null : UNKNOWN;

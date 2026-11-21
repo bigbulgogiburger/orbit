@@ -81,21 +81,62 @@ function scanPage(dom) {
     lang: document.documentElement.lang || "",
   };
 }
+function focusId(el) {
+  const state = window.__orbitBenchFocus ??= { ids: new WeakMap(), nextId: 0 };
+  if (!state.ids.has(el)) state.ids.set(el, ++state.nextId);
+  return state.ids.get(el);
+}
+
+// A DOM inventory is useful only when all sequential focus scopes can be counted.
+function focusTargets(id) {
+  if (document.designMode === "on" || document.querySelector(":modal,area[href]")) return { tabTargets: null };
+  const targets = [];
+  const radios = [];
+  const scrollable = [];
+  for (const el of document.querySelectorAll("*")) {
+    if (el.closest("[inert]") || el.matches(":disabled,input[type=hidden]")) continue;
+    const style = getComputedStyle(el);
+    if (style.visibility !== "visible" || !el.getClientRects().length || el.checkVisibility?.() === false) continue;
+    if (style.contentVisibility === "auto" || el.shadowRoot || el.localName.includes("-")
+      || el.matches("iframe,frame,object,embed,audio[controls],video[controls],details:not(:has(> summary))")) return { tabTargets: null };
+    const explicit = el.hasAttribute("tabindex");
+    if (el === document.body || el === document.documentElement) {
+      if (explicit && el.tabIndex >= 0) return { tabTargets: null };
+      continue;
+    }
+    const native = el.matches("a[href],a[xlink\\:href],button,input,select,textarea,details > summary:first-of-type");
+    const editable = el.isContentEditable && !el.parentElement?.isContentEditable;
+    const tabbable = explicit ? el.tabIndex >= 0 : native || editable;
+    if (!tabbable) {
+      if (!explicit && ((/^(auto|scroll)$/.test(style.overflowY) && el.scrollHeight > el.clientHeight)
+        || (/^(auto|scroll)$/.test(style.overflowX) && el.scrollWidth > el.clientWidth))) scrollable.push(el);
+      continue;
+    }
+    if (el.matches("input[type=radio]") && el.name) {
+      if (radios.some((radio) => radio.name === el.name && radio.form === el.form)) return { tabTargets: null };
+      radios.push(el);
+    }
+    targets.push(el);
+  }
+  // Some browsers tab to a scroll container without another stop inside it.
+  if (scrollable.some((el) => !targets.some((target) => el.contains(target)))) return { tabTargets: null };
+  return { tabTargets: targets.map(id) };
+}
+
 // 키보드 초점: 지금 초점이 있는 곳에 눈에 보이는 표시(outline 또는 box-shadow)가 있는가
-function focusInfo() {
+function focusInfo(id) {
   if (!document.hasFocus()) return null;
   let el = document.activeElement;
   while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
   if (!el || el === document.body || el === document.documentElement) return { none: true };
   if (el.tagName === "IFRAME" || el.tagName === "FRAME") return null;
-  const state = window.__orbitBenchFocus ??= { ids: new WeakMap(), nextId: 0 };
-  if (!state.ids.has(el)) state.ids.set(el, ++state.nextId);
   const cs = getComputedStyle(el);
   const ring = (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== "none");
-  return { id: state.ids.get(el), ring: !!ring };
+  return { id: id(el), ring: !!ring };
 }
 const SCAN = `(${scanPage})(${browserDomSource})`;
-const FOCUS = "(" + focusInfo.toString() + ")()";
+const FOCUS = `(${focusInfo})(${focusId})`;
+const TARGETS = `(${focusTargets})(${focusId})`;
 
 function readSample(response) {
   if (!response.ok) return null;
@@ -103,33 +144,58 @@ function readSample(response) {
 }
 
 export function scanFocus(web, attempts = 12) {
-  const result = { tabComplete: false, tabTrapped: false, tabStops: 0, tabStopsWithRing: 0 };
+  const inventory = () => {
+    const ids = readSample(web("eval", TARGETS))?.tabTargets;
+    return Array.isArray(ids) && ids.every((id) => Number.isSafeInteger(id) && id > 0) && new Set(ids).size === ids.length
+      ? new Set(ids) : null;
+  };
+  const targets = inventory();
+  const result = { tabComplete: false, tabTrapped: false, tabTargets: targets?.size ?? null, tabStops: 0, tabStopsWithRing: 0 };
   const reached = new Map();
   const focused = () => {
     const f = readSample(web("eval", FOCUS));
     if (f?.none === true) return { id: 0, ring: false };
     return Number.isSafeInteger(f?.id) && f.id > 0 && typeof f.ring === "boolean" ? f : null;
   };
-  let previous = focused();
-  if (previous === null) return result;
+  const initial = focused();
+  if (initial === null) return result;
+  let previousId = initial.id;
+  const seen = new Set(initial.id > 0 ? [initial.id] : []);
+  const conclude = (cycle) => {
+    if (!targets) return result;
+    if ([...reached.keys()].some((id) => !targets.has(id))) {
+      result.tabTargets = null;
+      return result;
+    }
+    if (targets.size === 0) return result;
+    const allReached = reached.size === targets.size;
+    if (!cycle && !allReached) return result;
+    const current = inventory();
+    if (current?.size !== targets.size || [...targets].some((id) => !current.has(id))) {
+      result.tabTargets = null;
+      return result;
+    }
+    result.tabComplete = allReached;
+    result.tabTrapped = cycle && !allReached;
+    return result;
+  };
   for (let i = 0; i < attempts; i++) {
     if (!web("press", "Tab").ok) return result;
     const f = focused();
-    if (f === null) return result;
-    if (f.id === previous.id) {
-      result.tabTrapped = true;
-      return result;
-    }
+    if (f === null) return conclude(false);
     if (f.id > 0) {
-      if (!reached.has(f.id) && f.ring) result.tabStopsWithRing++;
-      if (reached.get(f.id) === true && !f.ring) result.tabStopsWithRing--;
-      reached.set(f.id, (reached.get(f.id) ?? true) && f.ring);
-      result.tabStops = reached.size;
+      if (f.id !== previousId || reached.has(f.id) || (targets?.size === 1 && targets.has(f.id))) {
+        if (!reached.has(f.id) && f.ring) result.tabStopsWithRing++;
+        if (reached.get(f.id) === true && !f.ring) result.tabStopsWithRing--;
+        reached.set(f.id, (reached.get(f.id) ?? true) && f.ring);
+        result.tabStops = reached.size;
+      }
+      if (seen.has(f.id)) return conclude(true);
+      seen.add(f.id);
     }
-    previous = f;
+    previousId = f.id;
   }
-  result.tabComplete = true;
-  return result;
+  return conclude(false);
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();
