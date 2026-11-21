@@ -118,9 +118,9 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   const gate = ui("components/merge-gate.tsx");
   assert.match(gate, /disabled=\{scope\.trim\(\) === "" \|\| why !== null \|\| \(v === "approve" && approveWhy !== null\)\}/, "사람 검토 기록");
   assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-md px-6"\n\s+disabled=\{!mergeReady\}/, "merge");
-  assert.match(gate, /const mergeReady = !gate.refreshing && !alreadyMerged && canMerge\(g\);/);
+  assert.match(gate, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, approved, gate\.refreshing, settling\);/);
   // 묶음 B2: 권한 이유(why)가 없으면 ORB-253 의 판정 보류 이유 줄(merge-off)을 보인다 — 어느 쪽이든 눈에 보이는 줄
-  assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!mergeReady && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{alreadyMerged \? "[^"]+" : gate.refreshing \? "[^"]+" : nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "merge 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
+  assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!mergeReady && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{mergeInProgress \? MERGE_IN_PROGRESS_TEXT : settling \? "[^"]+" : gate.refreshing \? "[^"]+" : nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "merge 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
   const brains = ui("pages/brains.tsx");
   assert.match(brains, /disabled=\{unsupported \|\| probeWhy !== null\}/, "연결 확인");
   assert.match(brains, /disabled=\{!owner\}\n\s+title=\{owner \? undefined : READONLY_PROBE_OWNER\}/, "읽기 전용 확인");

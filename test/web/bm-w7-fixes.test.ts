@@ -4,28 +4,28 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { deploymentView } from "../../ui/src/lib/deploy-text.ts";
 import { ACTION_RUN, OTHER_ACTOR, otherActorName, STATE, TARGET_STATE, WORK } from "../../ui/src/lib/labels.ts";
-import { MERGED_NOW_MS, keepMergedNow } from "../../ui/src/lib/merge-gate.ts";
+import { type MergeGate, MERGED_NOW_MS, keepMergedNow } from "../../ui/src/lib/merge-gate.ts";
 import { waitsOn } from "../../ui/src/lib/pickup.ts";
 import { probeUnchecked } from "../../ui/src/lib/setup.ts";
 
 const SRC = new URL("../../ui/src/", import.meta.url);
 const ui = (p: string): string => readFileSync(new URL(p, SRC), "utf8").replaceAll("\r\n", "\n");
 
-test("방금 끝낸 merge 기억은 한 번만 - 서버가 다른 판정을 주거나 기한이 지나면 버리고, 그 뒤로는 서버 값만 그린다", () => {
-  const m = { gateHash: "h1", until: 1_000 + MERGED_NOW_MS };
-  assert.equal(keepMergedNow(m, "h1", 1_000), true, "새 판정을 읽는 잠깐은 메운다");
-  assert.equal(keepMergedNow(m, undefined, 1_000), true, "아직 판정을 못 읽었다");
-  assert.equal(keepMergedNow(m, "h2", 1_000), false, "서버가 다른 판정을 줬는데 기억을 붙들었다");
-  assert.equal(keepMergedNow(m, "h1", m.until), false, "기한이 지났는데 기억을 붙들었다");
+test("방금 끝낸 merge 기억은 같은 읽기 응답에만 쓰고 새 응답 또는 기한 만료에 버린다", () => {
+  const before = { gateHash: "h1" } as MergeGate;
+  const m = { before, until: 1_000 + MERGED_NOW_MS };
+  assert.equal(keepMergedNow(m, before, 1_000), true, "새 판정을 읽는 잠깐은 메운다");
+  assert.equal(keepMergedNow(m, undefined, 1_000), false, "다른 대상의 최초 읽기에는 이전 결과를 붙들지 않는다");
+  assert.equal(keepMergedNow(m, { ...before, gateHash: "h2" }, 1_000), false, "다른 판정에 기억을 붙들었다");
+  assert.equal(keepMergedNow(m, { ...before }, 1_000), false, "같은 해시의 새 응답에 기억을 붙들었다");
+  assert.equal(keepMergedNow(m, before, m.until), false, "기한이 지났는데 기억을 붙들었다");
   assert.ok(MERGED_NOW_MS > 0 && MERGED_NOW_MS <= 30_000, "기억을 너무 오래 붙든다");
   const r = ui("pages/repo.tsx");
-  // 버리는 자리는 효과 하나 - 다른 지문을 한 번이라도 보면 지우므로, 대상 branch 가 되돌려져 같은 지문이 다시 와도 'merge 됨'으로 그리지 않는다
-  assert.match(r, /if \(!keepMergedNow\(mergedNow, gate\.data\?\.gateHash, Date\.now\(\)\)\) \{ setMergedNow\(null\); return; \}/);
+  assert.match(r, /if \(!keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)\) \{ setMergedNow\(null\); return; \}/);
   assert.match(r, /setTimeout\(\(\) => setMergedNow\(null\), Math\.max\(0, mergedNow\.until - Date\.now\(\)\)\)/);
   assert.match(r, /until: Date\.now\(\) \+ MERGED_NOW_MS \}\)/);
   assert.equal(r.split("setMergedNow(").length - 1, 3, "기억을 넣는 곳은 merge 가 끝난 자리 하나, 지우는 곳은 효과 안 둘");
-  // settling 은 여전히 서버가 준 지문과 같을 때만이고, 읽기 실패와 서버의 merge 기록이 먼저다
-  assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null && mergedNow\.head === v\.head && mergedNow\.base === v\.base && gate\.data\?\.gateHash === mergedNow\.gateHash;/);
+  assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null &&\s+mergedNow\.before\.head === v\.head && mergedNow\.before\.base === v\.base && keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)/);
 });
 
 test("누가 사람을 기다리나: 홈 피드와 같은 규칙 - 사람·Orbit·에이전트가 낸 것이 아니면 담당이 기다린다", () => {

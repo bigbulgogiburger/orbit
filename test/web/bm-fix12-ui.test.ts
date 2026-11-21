@@ -33,7 +33,9 @@ test("RV3-B4: 프로젝트 화면의 실행 기록 링크는 프로젝트 범위
 test("RV3-B2·B3: 맨 위 띠는 거절된 판정을 믿지 않고, 원격을 다시 읽으면 예전 push 성공을 지운다", () => {
   const repo = read("ui/src/pages/repo.tsx");
   assert.doesNotMatch(repo, /canMerge\(gate\.data\)/, "맨 위 띠가 거절을 모르는 판정을 쓴다");
-  assert.equal(repo.split("canMerge(shownGate(gate.data, refusal))").length - 1, 2);
+  assert.match(repo, /const mergeReady = mergeRequest === undefined && gate\.error === null && canSubmitMerge\(shownGate\(gate\.data, refusal\), approved, gate\.refreshing, settling/);
+  assert.match(repo, /: mergeReady \? <Button onClick=\{\(\) => activateGate\("merge"\)\}/);
+  assert.match(repo, /: mergeReady \? "merge 할 수 있어요\."/);
   // 거절은 이 화면이 쥐고(판정 해시마다, RV7~RV9) 칸에도 내려 준다(RV7)
   assert.match(repo, /onPushed=\{setPushedNow\} onRefusal=\{takeRefusal\} refusal=\{refusal\}/);
   assert.match(repo, /const refusal = refusalFor\(gate\.data, refusals\);/);

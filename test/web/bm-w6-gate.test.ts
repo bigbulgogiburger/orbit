@@ -41,17 +41,14 @@ test("결정 화면: merge 를 방금 끝냈으면 판정을 다시 읽기 전�
   // 성공한 merge 요청의 after 에서만 알린다(거절은 guard 가 던져 after 에 오지 않는다)
   assert.match(g, /after=\{\(r\) => \{\n\s*setLast\(r\);\n\s*onMerged\?\.\(r\);\n\s*refresh\(\);\n\s*\}\}/);
   assert.equal((g.match(/onMerged\?\.\(/g) ?? []).length, 1, "merge 가 아닌 곳에서 끝났다고 알린다");
-  assert.match(r, /onMerged=\{\(r\) => setMergedNow\(\{ head: r\.head, base: r\.base, gateHash: r\.gateHash, until: Date\.now\(\) \+ MERGED_NOW_MS \}\)\}/);
-  // 같은 범위 · 아직 옛 판정(지문 같음) · 읽기 실패 아님 · merge 기록이 아직 안 실림 - 네 가지가 다 맞을 때만
-  assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null && mergedNow\.head === v\.head && mergedNow\.base === v\.base && gate\.data\?\.gateHash === mergedNow\.gateHash;/);
-  assert.match(r, /const statusAction = settling \? null : applyButton\(true\) \?\?/, "끝난 merge 의 단추가 띠에 남는다");
-  assert.match(r, /const statusDetail = settling \? "merge 했어요\. 화면을 새로 읽고 있어요\." : merged \?/);
-  assert.match(r, /label=\{settling \? "merge 됨" : gate\.error \? "확인 못 함" : merged \? "merge 됨"/);
-  // 효력·판정에는 쓰지 않는다 - settling 은 제목·띠(표시)에만 나온다
-  assert.doesNotMatch(r, /canMerge\([^)]*settling|isEffective\([^)]*settling|disabled=\{[^}]*settling/);
-  for (const line of r.split("\n").filter((l) => l.includes("settling") && !l.trimStart().startsWith("//"))) {
-    assert.match(line, /const settling = |const title = settling \? |const statusAction = settling \? null|const statusDetail = settling \? |<StatusStrip tone=\{settling \? /, `표시 밖에서 settling 을 쓴다: ${line.trim().slice(0, 80)}`);
-  }
+  assert.match(r, /onMerged=\{rememberMerge\} approved=\{approved\} settling=\{settling\}/);
+  assert.match(r, /if \(gate\.data\?\.gateHash === r\.gateHash && gate\.data\.targetRef === r\.targetRef\) setMergedNow\(\{ before: gate\.data, until: Date\.now\(\) \+ MERGED_NOW_MS \}\)/);
+  assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null &&\s+mergedNow\.before\.head === v\.head && mergedNow\.before\.base === v\.base && keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)/);
+  assert.match(r, /: settling \? null : applyButton\(true\) \?\?/, "끝난 merge 의 단추가 띠에 남는다");
+  assert.match(r, /: settling \? "merge 했어요\. 화면을 새로 읽고 있어요\." : merged \?/);
+  assert.match(r, /: settling \? "merge 됨" : gate\.error \? "확인 못 함" : merged \? "merge 됨"/);
+  assert.match(r, /const approved = isEffective\(latest\) && latest\?\.answer === "approve"/);
+  assert.match(ui("lib/merge-gate.ts"), /return approved && !refreshing && !settling && canMerge\(g\)/);
 });
 
 test("결정 화면: 위임 후보의 범위면 그 이슈 이름을 머리에 보인다(서버가 카드와 함께 준다) · 범위 안내는 위임 변경도 말한다", () => {
@@ -194,13 +191,12 @@ test("상자 안 목록은 bare, 머리는 아래 여백 없음 - 상자 안 상
     const s = ui(f);
     for (let j = s.indexOf("<PageHeader"); j >= 0; j = s.indexOf("<PageHeader", j + 1)) {
       headers++;
-      const held = /const (\w+) = \(?\s*$/.exec(s.slice(Math.max(0, j - 40), j));
+      const held = /const (\w+) = (?:\([^()]*\) => |\()?\s*$/.exec(s.slice(Math.max(0, j - 64), j));
       if (held === null) { assert.match(wrapper(s, j), SPACED, `${f}: 머리를 감싼 틀에 구역 간격이 없다`); continue; }
       // 변수에 담아 여러 갈래에서 쓰는 머리 - 쓰는 자리마다 그 바로 앞의 틀을 본다
-      const use = `{${held[1]}}`;
-      let uses = 0;
-      for (let k = s.indexOf(use); k >= 0; k = s.indexOf(use, k + 1)) { uses++; assert.match(wrapper(s, k), SPACED, `${f}: ${use} 를 감싼 틀에 구역 간격이 없다`); }
-      assert.ok(uses > 0, `${f}: 머리 변수 ${use} 를 쓰는 곳이 없다`);
+      const uses = [...s.matchAll(new RegExp(`\\{${held[1]}(?:\\([^()]*\\))?\\}`, "g"))];
+      for (const use of uses) assert.match(wrapper(s, use.index), SPACED, `${f}: ${use[0]} 를 감싼 틀에 구역 간격이 없다`);
+      assert.ok(uses.length > 0, `${f}: 머리 변수 ${held[1]} 를 쓰는 곳이 없다`);
     }
   }
   assert.ok(headers >= 20, `머리를 다 못 읽었다: ${headers}`);

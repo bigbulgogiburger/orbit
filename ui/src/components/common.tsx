@@ -916,9 +916,10 @@ export function ListRow({
   className?: string;
 }) {
   const full = titleText ?? (typeof title === "string" ? title : undefined);
-  // 짧은 텍스트 덧붙임만 너비에 따라 숨긴다. 홈 피드의 제목 있는 span도 같은 한 줄 텍스트다.
+  // 상세로 이어지는 피드의 요약은 넓은 폭에서도 제목을 먼저 보여 준다.
   const fitMeta = !twoLine && !wrapTitle && typeof title === "string" &&
-    (typeof meta === "string" || (href !== undefined && isValidElement<{ title?: string }>(meta) && meta.type === "span" && typeof meta.props.title === "string"));
+    href !== undefined && isValidElement<{ title?: string }>(meta) && meta.type === "span" && typeof meta.props.title === "string";
+  const wrapMeta = !twoLine && (typeof meta === "string" || fitMeta);
   const body = (
     <>
       {/* 앞 기호 + 글은 한 묶음 - 줄이 좁아 오른쪽 묶음이 내려가도 기호가 글과 떨어지지 않는다 */}
@@ -926,12 +927,12 @@ export function ListRow({
         {icon !== undefined && (
           <span className={cn("flex h-5 min-w-4 shrink-0 items-center justify-center", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{icon}</span>
         )}
-        <span data-list-row-text="" data-list-row-fit-meta={fitMeta ? "" : undefined} className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"))}>
-          <span className={cn("min-w-0 text-sm font-medium", wrapTitle ? "max-w-full text-pretty [overflow-wrap:anywhere]" : "truncate")} title={wrapTitle ? undefined : full}>
+        <span data-list-row-text="" data-list-row-fit-meta={fitMeta ? "" : undefined} className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"), wrapMeta && "sm:flex-wrap")}>
+          <span className={cn("min-w-0 text-sm font-medium", wrapTitle ? "max-w-full text-pretty [overflow-wrap:anywhere]" : "truncate", wrapMeta && "max-w-full")} title={wrapTitle ? undefined : full}>
             {title}
           </span>
           {meta !== undefined && (
-            <span className={cn("min-w-0 text-[13px] leading-[18px] text-muted-foreground", wrapTitle ? "[overflow-wrap:anywhere]" : "truncate", !twoLine && (wrapTitle ? "sm:flex-[1_1_14rem]" : "sm:flex-1 sm:basis-0"))} title={!wrapTitle && typeof meta === "string" ? meta : undefined}>{meta}</span>
+            <span className={cn("min-w-0 text-[13px] leading-[18px] text-muted-foreground", wrapTitle || wrapMeta ? "[overflow-wrap:anywhere]" : "truncate", !twoLine && (wrapTitle ? "sm:flex-[1_1_14rem]" : wrapMeta ? "sm:flex-[1_1_auto]" : "sm:flex-1 sm:basis-0"))} title={!wrapTitle && !wrapMeta && typeof meta === "string" ? meta : undefined}>{meta}</span>
           )}
         </span>
       </span>

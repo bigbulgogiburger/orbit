@@ -21,9 +21,9 @@ function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
   const module = { exports: {} as Record<string, any> };
   const names = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
   const jsx = (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children });
-  // useState 순서: target · noPolicy · pushReady · changeTotals · renewal (repo.tsx 의 선언 순서)
+  // useState 순서: target · noPolicy · pushReady · pushing · priorReviewEvidence · changeTotals
   let n = 0;
-  const initial: Record<number, unknown> = { 1: o.noPolicy ?? false, 3: o.changeTotals ?? null };
+  const initial: Record<number, unknown> = { 1: o.noPolicy ?? false, 5: o.changeTotals ?? null };
   runInNewContext(transformSync(ui("pages/repo.tsx"), { loader: "tsx", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Fragment: "Fragment", jsx,
     require(name: string) {
@@ -40,7 +40,7 @@ function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
       if (name === "@/lib/labels") return { ANSWER: { approve: "승인", reject: "거절", hold: "보류" }, STATE: {} };
-      if (name === "@/lib/store") return { bumpChange() {}, toast() {}, sessionStore: {}, useStore: () => ({ person: { id: "p", role: o.role ?? "owner" } }) };
+      if (name === "@/lib/store") return { bumpChange() {}, toast() {}, mergeRequests: "merges", sessionStore: {}, useStore: (key: unknown) => key === "merges" ? new Map() : { person: { id: "p", role: o.role ?? "owner" } } };
       return names;
     },
   });

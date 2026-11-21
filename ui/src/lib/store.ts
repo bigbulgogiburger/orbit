@@ -5,6 +5,7 @@ import type { SessionChange } from "./session-change";
 import { agentIdOfHref, inAppHref, parseHash } from "./route";
 import { createOpenerFor, openerOf } from "./focus-return";
 import { RELOAD_LABEL, errorNext } from "./concurrent";
+import { MERGE_IN_PROGRESS_TEXT, type SeenGate } from "./merge-gate";
 
 function createStore<T>(initial: T) {
   let value = initial;
@@ -39,6 +40,22 @@ export const liveStore = createStore<Live>("connecting");
 /** 서버가 변경을 알릴 때마다 1 씩 오른다. 데이터 훅이 이 값을 보고 다시 읽는다. */
 export const changeStore = createStore(0);
 export const bumpChange = () => changeStore.set((n) => n + 1);
+
+// branch·변경 범위를 옮겨도 같은 저장소의 요청이 끝날 때까지 새 merge를 막는다.
+export const mergeRequests = createStore<ReadonlyMap<string, SeenGate>>(new Map());
+
+export async function withMergeRequest<T>(repo: string, seen: SeenGate, act: () => Promise<T>): Promise<T> {
+  const active = mergeRequests.get();
+  if (active.has(repo)) throw new Error(MERGE_IN_PROGRESS_TEXT);
+  mergeRequests.set(new Map(active).set(repo, seen));
+  try {
+    return await act();
+  } finally {
+    const next = new Map(mergeRequests.get());
+    next.delete(repo);
+    mergeRequests.set(next);
+  }
+}
 
 // ── 토스트 ──
 export type Tone = "ok" | "bad" | "info" | "warn";

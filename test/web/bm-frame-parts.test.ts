@@ -79,8 +79,9 @@ test("ORB-362 ListRow: 제목을 줄바꿈하는 줄은 덧붙임이 폭 0 으�
   assert.doesNotMatch(wrap, /sm:basis-0/, "제목이 길면 덧붙임이 폭 0 이 된다");
   const one = html(h(ListRow, { title: "billing-web", meta: "web-lead" }));
   assert.match(one, /sm:items-center/);
-  assert.match(one, /sm:basis-0/);
-  assert.doesNotMatch(one, /sm:flex-wrap/);
+  assert.match(one, /sm:flex-wrap/);
+  assert.match(one, /\[overflow-wrap:anywhere\].*sm:flex-\[1_1_auto\][^"]*">web-lead<\/span>/);
+  assert.doesNotMatch(one, /data-list-row-fit-meta/);
 });
 
 test("ORB-362 StatusStrip: 기호와 글은 따로 감싸 표지의 간격을 받는다 - 기호는 보조 기술에서 감춘다", () => {

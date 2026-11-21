@@ -605,7 +605,7 @@ test("화면 소스: 저장소 화면·머지 게이트는 주소의 범위(rang
   // ORB-208: 게이트 읽기는 부모로 올렸고 같은 상태를 아래 패널과 공유한다.
   const repo = src("src/pages/repo.tsx");
   assert.deepEqual(missing(repo, ["merge-gate"]), [], "범위 없이 기본 변경을 판정하는 머지 게이트");
-  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{[^\n]*?\} \/>/, "게이트 상태를 아래 패널과 공유하지 않는다"); // why: 결정 권한 이유(ORB-244), fixes: 이유별 풀 길(ORB-253), onPushReady: merge 뒤 push 할 수 있음을 위 상태 줄에 알림, onMerged: 방금 끝낸 merge 를 위 상태 줄에 바로 알림(표시만)
+  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{rememberMerge\} approved=\{approved\} settling=\{settling\}[^>]*\/>/, "게이트 상태를 아래 패널과 공유하지 않는다");
   assert.doesNotMatch(src("src/components/merge-gate.tsx"), /useApi<MergeGate>/, "같은 게이트를 두 번 조회한다");
   const weakGate = repo.split("\n").map((l) => l.includes("${base}/merge-gate") ? l.replace(", range)", ")") : l).join("\n");
   assert.ok(missing(weakGate, ["merge-gate"]).length > 0, "게이트 범위를 뺀 사본도 걸린다");

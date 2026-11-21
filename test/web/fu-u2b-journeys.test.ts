@@ -7,7 +7,8 @@ const read = (path: string) => readFileSync(new URL(`../../ui/src/${path}`, impo
 
 test("ORB-372 merge·push 진행을 위 상태 줄에 전달하고 AI 리뷰 갱신에 옛 결과를 숨긴다", () => {
   const s = read("pages/repo.tsx");
-  assert.ok(s.includes("onMergeBusy={setMerging}") && s.includes("onPushBusy={setPushing}"));
+  assert.ok(s.includes("const mergeRequest = useStore(mergeRequests).get(base)") && s.includes("onPushBusy={setPushing}"));
+  assert.ok(s.includes("gate.data?.targetRef === mergeRequest.target && gate.data.gateHash === mergeRequest.gateHash"));
   assert.ok(s.includes("AI 리뷰 근거를 다시 읽고 있어요"));
   assert.ok(s.includes('isEffective(latest) && latest?.answer === "approve"'));
 });
@@ -35,9 +36,9 @@ test("ORB-386 최근 실행은 5건과 프로젝트 범위 전체 링크를 제�
   assert.ok(s.includes("runs={d.runs.slice(0, 5)}") && s.includes("모두 보기"));
 });
 
-test("ORB-401 게이트 갱신 중엔 보류이고 같은 판정에서 이미 끝난 merge를 계속 막는다", () => {
+test("ORB-401 게이트 갱신 중엔 보류이고 방금 merge한 응답으로는 요청을 다시 보내지 않는다", () => {
   const s = read("components/merge-gate.tsx");
-  assert.ok(s.includes('gate.refreshing ? "HOLD"') && s.includes("last?.gateHash === g.gateHash"));
+  assert.ok(s.includes('gate.refreshing ? "HOLD"') && s.includes("canSubmitMerge(g, approved, gate.refreshing, settling)"));
   assert.ok(s.includes("gate.refreshing ? null :"));
 });
 

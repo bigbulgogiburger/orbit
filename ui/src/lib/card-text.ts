@@ -23,7 +23,9 @@ export function bodyHashParts(text: string): SubjectPart[] {
 export function cardBodyView(body: string): { rows: [string, string][]; rest: string } {
   const lines = body.split("\n");
   const keys = ["프로젝트", "대상", "연결 방식", "고정 커밋", "고정 tree"];
-  if (!keys.every((key, i) => lines[i]?.startsWith(`${key}: `))) return { rows: [], rest: body };
+  if (!keys.every((key, i) => lines[i]?.startsWith(`${key}: `)) || (lines.length > keys.length && lines[keys.length] !== "")) {
+    return { rows: [], rest: body };
+  }
   return { rows: keys.map((key, i) => [key, lines[i]!.slice(key.length + 2)]), rest: lines.slice(5).join("\n") };
 }
 
@@ -49,13 +51,24 @@ export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
     const off = "끄면 담당 에이전트는 변화 감지·알림까지만 하고, 코드 실행은 사람이 누를 때만 해요.";
     return first === on || first === off ? { rows: [["적용 후", first]], rest: lines.slice(1).join("\n") } : fallback;
   }
-  const fields = kind === "delegate-start" ? ["이슈", "담당 에이전트", "저장소", "출처"]
-    : kind === "observe-action" ? ["호스트", "서버 지문", "정확한 명령", "이유(자료)"]
+  // 자유 글은 줄 경계를 확정할 수 있는 곳까지만 표로 읽는다.
+  // 모니터링 이유와 그 아래 안내는 글 전체를 본문에 둔다.
+  const fields = kind === "delegate-start" ? ["이슈", "담당 에이전트", "저장소", ...(lines[4] ? [] : ["출처"])]
+    : kind === "observe-action" ? ["호스트", "서버 지문", "정확한 명령"]
     : kind === "observe-template" ? ["실행 파일", "고정 해시"]
     : kind === "skill-activate" ? ["설명", "범위", "출처", "제안 해시"] : [];
   const end = kind === "skill-activate" ? lines.indexOf(FILE_HEADER)
     : kind === "observe-template" ? lines.indexOf("정적 검사(거르기):") : fields.length;
   if (fields.length === 0 || end < fields.length || !lines[0]?.startsWith(`${fields[0]}: `)) return fallback;
+  if (kind === "delegate-start" || kind === "observe-action") {
+    const next = kind === "delegate-start" ? "출처: " : "이유(자료): ";
+    if (!fields.every((key, i) => lines[i]?.startsWith(`${key}: `)) ||
+      (fields.length === 3 && !lines[3]?.startsWith(next))) return fallback;
+  }
+  if (kind === "skill-activate" && (!lines[1]?.startsWith("범위: ") ||
+    !/^(?:처음 만드는 스킬이에요\(|지금 켜진 v[0-9]+|출처: )/.test(lines[2] ?? ""))) return fallback;
+  if (kind === "observe-template" && (lines[1] !== "" || lines[end - 1] !== "" ||
+    !lines[end - 2]?.startsWith("고정 해시: "))) return fallback;
   const header = lines.slice(0, end);
   const rows: ApprovalBodyView["rows"] = [];
   const extracted = new Set<number>();

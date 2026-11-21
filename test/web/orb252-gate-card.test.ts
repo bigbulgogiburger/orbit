@@ -173,12 +173,12 @@ function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, bo
       if (name === "@/lib/api") return { enc: encodeURIComponent, get: async () => ({}), post };
       if (name === "@/lib/format") return { short: (v: string | null) => String(v ?? "").slice(0, 10) };
       if (name === "@/lib/labels") return { STATE: {} };
-      if (name === "@/lib/store") return { bumpChange() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }) };
+      if (name === "@/lib/store") return { bumpChange() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }), withMergeRequest: (_repo: string, _seen: unknown, act: () => unknown) => act() };
       if (name === "@/hooks/use-api") return { useApi: () => ({ data: null, error: null, reload() {} }) };
       return names;
     },
   });
-  const tree = module.exports.MergeGatePanel({ base: "/api/x", gate: { data: gate, error: null, refreshing: false, reload: () => reloads.push(1) }, setTarget() {} });
+  const tree = module.exports.MergeGatePanel({ base: "/api/x", gate: { data: gate, error: null, refreshing: false, reload: () => reloads.push(1) }, setTarget() {}, approved: true });
   return { tree, sets, reloads };
 }
 const flat = (n: any): any[] => (Array.isArray(n) ? n.flatMap(flat) : n === null || typeof n !== "object" ? [] : [n, ...(n.children ?? []).flatMap(flat)]);
@@ -274,7 +274,7 @@ function renderRepo(view: Record<string, unknown>, extra: Record<string, unknown
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
       if (name === "@/lib/labels") return { ANSWER: {}, STATE: {} };
       if (name === "@/lib/format") return { short: (v: string) => v };
-      if (name === "@/lib/store") return { bumpChange() {}, toast() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }) };
+      if (name === "@/lib/store") return { bumpChange() {}, toast() {}, mergeRequests: "merges", sessionStore: {}, useStore: (key: unknown) => key === "merges" ? new Map() : { person: { role: "owner" } } };
       return names;
     },
   });

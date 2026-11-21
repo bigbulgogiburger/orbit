@@ -16,6 +16,7 @@ import { type Person, canApprove, getPerson, getProject } from "../org/projects.
 import { changeOf } from "../runner/change.ts";
 import { type RepoContext, buildCurrent, contextApproved, readContext, resolvePolicyFor } from "../runner/context.ts";
 import { type GitResult, tryGitAsync as tryGit, tryGit as tryGitSync } from "../runner/git.ts";
+import { normalizePath } from "../runner/repos.ts";
 import { statusOf } from "../runner/status.ts";
 import { loadReceipts, loadReviews } from "../runner/store.ts";
 import { type GateRequest, type GateResult, type Range, checkedOutAt, checkedOutAtSync, isClean, isCleanSync, judgeGate } from "./gate.ts";
@@ -74,6 +75,8 @@ export type MergeResult = {
   gateHash: string;
 };
 
+const mergesInProgress = new Set<string>();
+
 export async function mergeNow(app: App, req: MergeRequest): Promise<MergeResult> {
   const person = mustBeHuman(app, req.person, req.projectId, req.via, "merge");
   const seen = seenHash(req.seenGateHash);
@@ -81,6 +84,18 @@ export async function mergeNow(app: App, req: MergeRequest): Promise<MergeResult
   if (gate.verdict !== "PASS" || range === null || gate.targetOid === null || gate.head === null || gate.base === null || gate.resultTree === null) {
     throw new OrbitError("HOLD", `머지 게이트가 보류예요: ${gate.explain.map((x) => x.code).join(", ") || "이유 모름"}`, { reasons: gate.reasons, blockers: gate.blockers });
   }
+  // 여러 branch와 연결 worktree가 같은 Git 저장소를 쓴다.
+  const key = normalizePath(range.ctx.store.dir);
+  if (mergesInProgress.has(key)) throw new OrbitError("CONFLICT", "MERGE_IN_PROGRESS: 이 저장소에서 merge가 이미 진행 중이에요. 끝난 뒤 다시 눌러 주세요.");
+  mergesInProgress.add(key);
+  try {
+    return await mergePrepared(app, req, person, seen, { ...gate, targetOid: gate.targetOid, head: gate.head }, range);
+  } finally {
+    mergesInProgress.delete(key);
+  }
+}
+
+async function mergePrepared(app: App, req: MergeRequest, person: Person, seen: string, gate: GateResult & { targetOid: string; head: string }, range: Range): Promise<MergeResult> {
   const top = range.top;
   const old = gate.targetOid;
   const head = gate.head;
