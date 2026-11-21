@@ -16,7 +16,7 @@
 
 ## 1. 설정과 빌드
 
-Node 22.13 이상, Git, Git Bash 또는 Bash, npm, tar, Edge, OpenSSL, SSH 클라이언트를 준비한다. `repoDir` 아래에는 제품 빌드에 쓰는 루트 개발 의존성이 이미 있어야 한다. Windows에서 Git Bash를 쓰면 JSON과 환경 변수에는 Windows가 읽는 절대 경로를 넣는다. 아래 `WORK`, `BASE_COMMIT`, `AFTER_COMMIT`은 회차 운영자가 먼저 정한다.
+Node 22.13 이상, Git Bash, npm, tar, Edge, OpenSSL, SSH 클라이언트를 준비한다. 모의 SSH의 프로세스 확인과 부하 기록은 Windows 도구를 사용한다. `repoDir` 아래에는 제품 빌드에 쓰는 루트 개발 의존성이 이미 있어야 한다. JSON과 환경 변수에는 Windows가 읽는 절대 경로를 넣는다. 아래 `WORK`, `BASE_COMMIT`, `AFTER_COMMIT`은 회차 운영자가 먼저 정한다.
 
 ```bash
 # 제품 저장소 루트에서 실행한다. WORK는 이미 만든 저장소 밖 폴더다.

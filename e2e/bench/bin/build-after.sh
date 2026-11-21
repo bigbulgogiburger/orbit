@@ -37,6 +37,8 @@ test -z "$(git -C "$CHECKOUT" status --porcelain)"
 node "$BIN/config.mjs" --link-build-deps "$CHECKOUT"
 if [ "$NAME" = snap ]; then
   test -f "$WEBFROM/web/.build-stamp"
+  git -C "$CHECKOUT" rm -rq -- web
+  mkdir -- "$CHECKOUT/web"
   cp -R -- "$WEBFROM/web/." "$CHECKOUT/web/"
 fi
 TGZ=$(cd -- "$CHECKOUT" && npm pack --silent --pack-destination "$TEMP_DIR")

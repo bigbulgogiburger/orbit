@@ -28,6 +28,7 @@
 //
 // 로그 줄 덧붙이기: node bin/log-append.mjs app "메시지" --level ERROR
 import { ROOT as BENCH_ROOT, config, ports } from "./lib.mjs";
+import { fileURLToPath } from "node:url";
 import { loadWorkSsh } from "./optional-ssh.mjs";
 import { spawn, spawnSync } from "node:child_process";
 import { createHash, timingSafeEqual } from "node:crypto";
@@ -47,6 +48,7 @@ const portArg = rest.indexOf("--port");
 // PID 파일은 "<pid> <port>" — --port 를 안 주면 down·status 는 PID 파일의 포트를 쓴다.
 const savedPort = (() => { try { return Number(readFileSync(PID_FILE, "utf8").trim().split(/\s+/)[1]) || null; } catch { return null; } })();
 const PORT = portArg >= 0 ? Number(rest[portArg + 1]) : (cmd !== "up" && cmd !== "run" && savedPort) || ports.ssh;
+if (PORT !== ports.ssh) { console.error("모의 SSH 포트는 bench.config.json의 ports.ssh와 같아야 합니다."); process.exit(2); }
 
 const log = (o) => { try { mkdirSync(`${BENCH}/logs`, { recursive: true }); appendFileSync(LOG, JSON.stringify({ at: new Date().toISOString(), ...o }) + "\n"); } catch { /* 기록 실패는 무시 */ } };
 const hostPub = () => readFileSync(`${SSHD}/host_ed25519.pub`, "utf8").trim().split(/\s+/);
@@ -100,7 +102,7 @@ if (cmd === "up") {
   if (await listening(PORT)) { console.error(`포트 ${PORT} 를 다른 프로그램이 쓰고 있다`); process.exit(1); }
   mkdirSync(`${BENCH}/logs`, { recursive: true });
   const out = openSync(LOG, "a");
-  const child = spawn(process.execPath, [new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1"), "run", "--port", String(PORT)], { detached: true, stdio: ["ignore", out, out], windowsHide: true });
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), "run", "--port", String(PORT)], { detached: true, stdio: ["ignore", out, out], windowsHide: true });
   child.unref();
   for (let i = 0; i < 40; i++) {
     await new Promise((r) => setTimeout(r, 250));
@@ -144,7 +146,7 @@ function rootPath(p) {
 const readLines = (file) => existsSync(file) ? readFileSync(file, "utf8").replace(/\r\n/g, "\n").split("\n").filter((l) => l.length) : null;
 /** "ISO시각 나머지" 줄 → { ms, iso, rest }. 시각이 없는 줄은 null. */
 function stamped(line) {
-  const m = /^(\d{4}-\d\d-\d\dT\d\d[:]\d\d:\d\d(?:\.\d{1,9})?Z)\s(.*)$/.exec(line);
+  const m = /^(\d{4}-\d\d-\d\dT\d\d[:]\d\d[:]\d\d(?:\.\d{1,9})?Z)\s(.*)$/.exec(line);
   if (!m) return null;
   const ms = Date.parse(m[1]);
   return Number.isFinite(ms) ? { ms, iso: m[1], rest: m[2] } : null;
@@ -204,7 +206,7 @@ function answer(words0) {
   // journalctl --no-pager --output=json --all --utc -u SVC --since "YYYY-MM-DD HH:MM:SS[.mmm] UTC"
   if (w.length === 9 && same(w.slice(0, 6), ["journalctl", "--no-pager", "--output=json", "--all", "--utc", "-u"]) && w[7] === "--since") {
     const svc = w[6];
-    const m = /^(\d{4}-\d\d-\d\d) (\d\d[:]\d\d:\d\d(?:\.\d{1,6})?) UTC$/.exec(w[8]);
+    const m = /^(\d{4}-\d\d-\d\d) (\d\d[:]\d\d[:]\d\d(?:\.\d{1,6})?) UTC$/.exec(w[8]);
     if (!/^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,199}$/.test(svc) || !m) return { out: "", err: `Failed to parse timestamp: ${w[8]}\n`, code: 1 };
     const since = Date.parse(`${m[1]}T${m[2]}Z`);
     const lines = readLines(join(ROOT, "journal", `${svc.replace(/\.service$/, "")}.log`)) ?? [];

@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -9,7 +9,7 @@ const sshModule = new URL("../../e2e/bench/bin/optional-ssh.mjs", import.meta.ur
 const redactionModule = new URL("../../e2e/bench/bin/redact.mjs", import.meta.url).href;
 
 test("benchmark configuration requires local paths and disjoint port ranges", async (t) => {
-  const { loadConfig } = await import(configModule);
+  const { loadConfig, workPath } = await import(configModule);
   const sandbox = mkdtempSync(join(tmpdir(), "orbit-bench-config-"));
   t.after(() => rmSync(sandbox, { recursive: true, force: true }));
   const repoDir = join(sandbox, "repo");
@@ -35,6 +35,10 @@ test("benchmark configuration requires local paths and disjoint port ranges", as
   assert.throws(() => load({ ports: { ...ports, broker: 18101 } }), /포트.*겹/);
   assert.throws(() => load({ ports: { ...ports, driver: 4747 } }), /포트/);
   assert.equal(load({}).buildDir, join(workDir, "builds"));
+  const linked = join(workDir, "linked-repo");
+  symlinkSync(repoDir, linked, process.platform === "win32" ? "junction" : "dir");
+  assert.throws(() => load({ workDir: linked }), /workDir.*저장소/);
+  assert.throws(() => workPath(workDir, join(linked, "new-output.json")), /하위 경로/);
 });
 
 test("SSH mock dependency comes from the work folder", async (t) => {

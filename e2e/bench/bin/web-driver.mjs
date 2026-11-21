@@ -356,25 +356,28 @@ const commands = {
   async shots6(s, [base]) {
     const saved = []; const scans = {};
     const w0 = s.width, h0 = s.height, sc0 = s.scheme;
-    for (const [w, h] of [[1280, 800], [768, 1024], [360, 800]]) {
-      for (const scheme of ["light", "dark"]) {
-        s.width = w; s.height = h; s.scheme = scheme;
-        await s.cdp.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
-        await applyMedia(s);
-        await sleep(450);
-        const path = `${base}-${w}-${scheme}.png`;
-        mkdirSync(dirname(path), { recursive: true });
-        await capture(s, path, true);
-        await evalJs(s, PAGE_LIB);
-        const sc = await evalJs(s, "__uat.scan()").catch((e) => ({ error: String(e.message || e) }));
-        scans[w + "-" + scheme] = sc;
-        saved.push({ path, overflowX: sc.overflowX === true, tiny: sc.tinyCount ?? null, truncated: (sc.truncated || []).length, offscreen: (sc.offscreen || []).length, lowContrast: (sc.lowContrast || []).filter((x) => !x.disabled).length, overlaps: (sc.overlaps || []).length });
+    try {
+      for (const [w, h] of [[1280, 800], [768, 1024], [360, 800]]) {
+        for (const scheme of ["light", "dark"]) {
+          s.width = w; s.height = h; s.scheme = scheme;
+          await s.cdp.send("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: w < 600 });
+          await applyMedia(s);
+          await sleep(450);
+          const path = `${base}-${w}-${scheme}.png`;
+          mkdirSync(dirname(path), { recursive: true });
+          await capture(s, path, true);
+          await evalJs(s, PAGE_LIB);
+          const sc = await evalJs(s, "__uat.scan()");
+          scans[w + "-" + scheme] = sc;
+          saved.push({ path, overflowX: sc.overflowX ?? null, tiny: sc.tinyCount ?? null, truncated: sc.truncated?.length ?? null, offscreen: sc.offscreen?.length ?? null, lowContrast: sc.lowContrast?.filter((x) => !x.disabled).length ?? null, overlaps: sc.overlaps?.length ?? null });
+        }
       }
+    } finally {
+      s.width = w0; s.height = h0; s.scheme = sc0;
+      await s.cdp.send("Emulation.setDeviceMetricsOverride", { width: w0, height: h0, deviceScaleFactor: 1, mobile: w0 < 600 });
+      await applyMedia(s);
     }
-    s.width = w0; s.height = h0; s.scheme = sc0;
-    await s.cdp.send("Emulation.setDeviceMetricsOverride", { width: w0, height: h0, deviceScaleFactor: 1, mobile: w0 < 600 });
-    await applyMedia(s);
-    try { writeFileSync(workFile(base + ".scan.json"), JSON.stringify(redact({ route: await hashOf(s), scans }), null, 1)); } catch { /* 기록 실패는 넘어간다 */ }
+    writeFileSync(workFile(base + ".scan.json"), JSON.stringify(redact({ route: await hashOf(s), scans }), null, 1));
     return saved;
   },
   async eval(s, [js]) { return evalJs(s, js); },

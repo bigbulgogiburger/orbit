@@ -4,16 +4,17 @@
 // 커밋 시각을 고정해 어느 회차든 같은 뿌리 커밋이 나온다.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
-import { basename, resolve } from "node:path";
+import { basename } from "node:path";
+import { workFile } from "./lib.mjs";
 
-const dir = resolve(process.argv[2] ?? "");
-const name = process.argv[3] ?? basename(dir);
 if (!process.argv[2]) { console.error("사용법: make-repo.mjs <폴더> [이름]"); process.exit(2); }
+const dir = workFile(process.argv[2]);
+const name = process.argv[3] ?? basename(dir);
 if (existsSync(dir + "/.git")) { console.log("이미 있다: " + dir); process.exit(0); }
 mkdirSync(dir + "/src", { recursive: true });
 mkdirSync(dir + "/test", { recursive: true });
 mkdirSync(dir + "/.orbit", { recursive: true });
-const w = (p, s) => writeFileSync(dir + "/" + p, s.replace(/\r\n/g, "\n"));
+const w = (p, s) => writeFileSync(workFile(dir + "/" + p), s.replace(/\r\n/g, "\n"));
 w("package.json", JSON.stringify({ name, version: "1.0.0", private: true, description: "측정용 시범 쇼핑 API", scripts: { test: "node --test --test-reporter=tap" } }, null, 2) + "\n");
 w(".gitignore", "node_modules/\n");
 w(".gitattributes", "* text=auto eol=lf\n");
@@ -69,7 +70,7 @@ git("config", "user.email", "bench@example.invalid");
 git("config", "core.autocrlf", "false");
 git("add", "-A");
 git("commit", "-q", "-m", "chore: 시범 쇼핑 API 첫 커밋");
-const bare = dir + ".git";
+const bare = workFile(dir + ".git");
 execFileSync("git", ["init", "-q", "--bare", "-b", "main", bare], { env });
 git("remote", "add", "origin", bare);
 git("push", "-q", "-u", "origin", "main");

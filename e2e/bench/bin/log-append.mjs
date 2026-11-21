@@ -15,16 +15,21 @@
 //
 // Orbit 은 ERROR·FATAL·panic·Traceback·…Exception 낱말이 든 줄을 에러로 본다. 시각·숫자는 지문에서 지워지므로
 // 같은 메시지를 여러 번 넣으면 이슈 하나에 횟수만 늘어난다(숫자만 다른 orderId 도 같은 이슈).
-import { ROOT as WORK } from "./lib.mjs";
+import { ROOT as WORK, workFile } from "./lib.mjs";
+import { maskText } from "./redact.mjs";
 import { appendFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, resolve, sep } from "node:path";
 
 const ROOT = resolve(WORK, "sshd", "root");
 const args = process.argv.slice(2);
 if (args[0] === "--reset") {
-  for (const d of ["journal", "docker"]) rmSync(`${ROOT}/${d}`, { recursive: true, force: true });
+  for (const d of ["journal", "docker"]) rmSync(workFile(`${ROOT}/${d}`), { recursive: true, force: true });
   const line = `${new Date().toISOString()} INFO shop-api started on :8080\n`;
-  for (const f of [`${ROOT}/var/log/shop-api/app.log`, `${ROOT}/journal/shop-api.log`]) { mkdirSync(dirname(f), { recursive: true }); writeFileSync(f, line); }
+  for (const relative of ["var/log/shop-api/app.log", "journal/shop-api.log"]) {
+    const file = workFile(`${ROOT}/${relative}`);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, line);
+  }
   process.stdout.write(`RESET ${ROOT.replace(/\\/g, "/")} — app.log · journal/shop-api.log 에 INFO 한 줄\n`);
   process.exit(0);
 }
@@ -41,13 +46,13 @@ if (where === "app") file = `${ROOT}/var/log/shop-api/app.log`;
 else if (/^journal:[A-Za-z0-9][A-Za-z0-9_.@:-]{0,99}$/.test(where)) file = `${ROOT}/journal/${where.slice(8).replace(/\.service$/, "")}.log`;
 else if (/^docker:[A-Za-z0-9][A-Za-z0-9_.@:-]{0,99}$/.test(where)) file = `${ROOT}/docker/${where.slice(7)}.log`;
 else if (/^file[:]\/[A-Za-z0-9_./-]{1,300}$/.test(where) && !where.split("/").includes("..")) file = `${ROOT}${where.slice(5)}`;
-else { console.error("모르는 대상: " + where); process.exit(2); }
+else { console.error("모르는 로그 대상"); process.exit(2); }
 const full = resolve(file);
 if (!full.startsWith(ROOT + sep)) { console.error("뿌리 밖 경로"); process.exit(2); }
 mkdirSync(dirname(full), { recursive: true });
-const oneLine = String(message).replace(/[\r\n]+/g, " ");
+const oneLine = maskText(message).replace(/[\r\n]+/g, " ");
 const base = Date.now();
 let text = "";
 for (let i = 0; i < count; i++) text += `${new Date(base + i).toISOString()} ${level} ${oneLine}\n`;
-appendFileSync(full, text);
+appendFileSync(workFile(full), text);
 process.stdout.write(`APPENDED ${count} → ${full.replace(/\\/g, "/")}\n${text}`);

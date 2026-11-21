@@ -14,6 +14,7 @@ function realLocation(path) {
   try { return realpathSync(path); }
   catch (error) {
     if (error.code !== "ENOENT" || dirname(path) === path) throw error;
+    if (lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink()) throw new Error("측정 경로가 끊긴 연결을 가리킵니다.");
     return join(realLocation(dirname(path)), relative(dirname(path), path));
   }
 }
@@ -47,8 +48,8 @@ export function loadConfig(file = process.env.BENCH_CONFIG ?? defaultFile) {
   const repoDir = existingPath("repoDir", true);
   if (gitRoot(repoDir) !== repoDir) throw new Error("repoDir에 제품 Git 저장소의 루트를 넣으세요.");
   const workDir = existingPath("workDir", true);
-  const source = realpathSync(toolsDir);
-  if (gitRoot(workDir) || pathInside(workDir, repoDir) || (workDir !== source && pathInside(workDir, source))) {
+  const sourceRepo = gitRoot(realpathSync(toolsDir));
+  if (gitRoot(workDir) || pathInside(workDir, repoDir) || (sourceRepo && pathInside(workDir, sourceRepo))) {
     throw new Error("workDir에 저장소와 겹치지 않는 별도 작업 폴더를 넣으세요.");
   }
   const buildDir = realLocation(resolve(workDir, string("buildDir")));

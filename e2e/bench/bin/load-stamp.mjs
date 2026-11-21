@@ -5,6 +5,7 @@
 // <회차 폴더>/load.jsonl 에 한 줄 덧붙인다. --wait-quiet 면 시스템 사용률이 35% 아래로 3번 이어질 때까지(최대 초) 기다린 뒤 적는다.
 // 바뀐 내력: 11:51 전 줄은 Win32_Processor.LoadPercentage(부정확), 12:12 전 줄의 cpuPct 는 읽을 수 있는 프로세스만 더한 값(보호된 프로세스 빠짐).
 import { spawnSync } from "node:child_process";
+import { workFile } from "./lib.mjs";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { cpus } from "node:os";
 
@@ -41,6 +42,6 @@ const r = spawnSync("powershell", ["-NoProfile", "-Command", ps], { encoding: "u
 const c1 = snap(); const sec = (Date.now() - t0) / 1000;
 const lines = (r.stdout ?? "").split(String.fromCharCode(10)).map((x) => x.trim()).filter(Boolean);
 const row = { at: new Date().toISOString(), label, sysCpuPct: pct(c0, c1), sampleSec: Math.round(sec * 10) / 10, topCpuSec: lines[0] ?? null, nodeProcs: Number(lines[1]), edgeProcs: Number(lines[2]), cores: cpus().length, ...(waitMax > 0 ? { waitedSec: waited, quiet } : {}) };
-mkdirSync(run, { recursive: true });
-appendFileSync(run.replace(/[/]+$/, "") + "/load.jsonl", JSON.stringify(row) + String.fromCharCode(10));
+mkdirSync(workFile(run), { recursive: true });
+appendFileSync(workFile(run + "/load.jsonl"), JSON.stringify(row) + "\n");
 console.log(JSON.stringify(row));

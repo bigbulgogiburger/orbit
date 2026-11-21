@@ -249,7 +249,10 @@ if (isMain) {
   if (cmd === "port") { if (!rest[0]) usage(); console.log(portForHome(rest[0])); process.exit(0); }
   if (!["up", "down", "status", "serve", "reset"].includes(cmd)) usage();
   const port = flag("--port") ? Number(flag("--port")) : flag("--home") ? portForHome(flag("--home")) : usage();
-  if (!Number.isInteger(port) || port < 1024 || port > 65535) usage();
+  if (!Number.isInteger(port) || port < ports.daemonStart + PORT_OFFSET || port > ports.daemonEnd + PORT_OFFSET) {
+    console.error("모의 Jenkins 포트는 설정의 데몬 범위에 jenkinsOffset을 더한 값이어야 합니다.");
+    process.exit(2);
+  }
   const jobs = (flag("--jobs") ?? DEFAULT_JOB).split(",").map((x) => x.trim()).filter(Boolean);
   const stateOf = async () => {
     try {

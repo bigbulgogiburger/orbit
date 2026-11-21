@@ -45,8 +45,7 @@ if (journey === "J4" || journey === "J7") {
   } finally { try { web(s4, "stop"); } catch { /* 이미 닫힘 */ } }
   // J7: 첫 배포만 실패하게(저장소 접근 실패) 모의 Jenkins 에 한 번 걸어 둔다
   if (journey === "J7") {
-    process.env.NODE_EXTRA_CA_CERTS = ROOT + "/tls/ca.pem";
-    const r = spawnSync("curl", ["-sk", out.endpoint + "/__bench/next?result=FAILURE&reason=publickey"], { encoding: "utf8", timeout: 30000, windowsHide: true });
+    const r = spawnSync("curl", ["--silent", "--show-error", "--fail", "--cacert", ROOT + "/tls/ca.pem", out.endpoint + "/__bench/next?result=FAILURE&reason=publickey"], { encoding: "utf8", timeout: 30000, windowsHide: true });
     let armed = null; try { armed = JSON.parse(String(r.stdout)); } catch { /* 아래에서 멈춘다 */ }
     if (!armed || !armed.next || armed.next.result !== "FAILURE") throw new Error("J7: 첫 배포 실패를 걸지 못했다 - " + String(r.stdout || r.stderr).slice(0, 200));
     log("첫 배포 실패 걸기: " + JSON.stringify(armed.next));

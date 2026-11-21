@@ -6,19 +6,20 @@
 //   collect 묶음의 기록을 모은다: metrics · 바깥 확인 · verdict.json 검사 → runs/<회차>/collect-<묶음>.json
 //   down    묶음의 데몬·모의 Jenkins 를 내린다
 // 회차 이름 예: b1(기준선) · r1(재측정). 홈 이름 = <회차>-<세션>(예: b1-j1a). 세션 = j1a·j1b·j1c …
-import { BIN, ROOT, readReg } from "./lib.mjs";
+import { BIN, ROOT, readReg, safeName, workFile } from "./lib.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const NL = String.fromCharCode(10);
 const [round, cmd, group, ...rest] = process.argv.slice(2);
 const GROUPS = { A: [["J1", "j1a"], ["J1", "j1b"], ["J1", "j1c"]], B: [["J4", "j4a"], ["J4", "j4b"], ["J4", "j4c"]], C: [["J5", "j5a"], ["J5", "j5b"], ["J5", "j5c"]], D: [["J6", "j6a"], ["J6", "j6b"], ["J6", "j6c"]], E: [["J2", "j2a"], ["J3", "j3a"]], F: [["J7", "j7a"], ["J7", "j7b"], ["J7", "j7c"]], D1: [["J6", "j6a"]], D2: [["J6", "j6b"]], D3: [["J6", "j6c"]], E2: [["J2", "j2a"]], E3: [["J3", "j3a"]] };
-if (!round || !cmd || !GROUPS[group]) { console.error("사용법: round.mjs <회차> <seed|lanes|collect|down> <A|B|C|D|E|F> [--build base|after]"); process.exit(2); }
+if (!safeName(round) || !cmd || !Object.hasOwn(GROUPS, group)) { console.error("사용법: round.mjs <회차> <seed|lanes|collect|down> <A|B|C|D1|D2|D3|E2|E3|F> [--build base|after]"); process.exit(2); }
 const build = rest.includes("--build") ? rest[rest.indexOf("--build") + 1] : "base";
 const node = (script, args, timeout = 900000) => {
   const r = spawnSync(process.execPath, [BIN + "/" + script, ...args], { encoding: "utf8", timeout, windowsHide: true, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, MSYS_NO_PATHCONV: "1" } });
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
 };
-const lanes = GROUPS[group].map(([journey, session]) => ({ journey, session, home: round + "-" + session, runDir: ROOT + "/runs/" + round }));
+const runDir = workFile(ROOT + "/runs/" + round);
+const lanes = GROUPS[group].map(([journey, session]) => ({ journey, session, home: round + "-" + session, runDir }));
 const last = (s) => s.split(NL).filter(Boolean).pop() ?? "";
 
 if (cmd === "seed") {
@@ -50,7 +51,7 @@ if (cmd === "seed") {
     const mm = row.metrics?.journeys?.[0] ?? row.metrics ?? {};
     console.log([l.session, l.journey, "측정자: " + (row.verdict?.result ?? row.verdictError), "바깥 확인: " + (row.check ? (row.check.pass ? "통과" : "실패") : "오류"), "걸린 지점(측정자) " + (row.verdict?.stuck?.length ?? "?")].join(" · "));
   }
-  writeFileSync(ROOT + "/runs/" + round + "/collect-" + group + ".json", JSON.stringify(rows, null, 1));
+  writeFileSync(workFile(runDir + "/collect-" + group + ".json"), JSON.stringify(rows, null, 1));
   node("load-stamp.mjs", [ROOT + "/runs/" + round, "collected-" + group]);
 } else if (cmd === "down") {
   for (const l of lanes) {

@@ -1,6 +1,6 @@
 // 시드 공통 도구 — CLI 래퍼(orbit.mjs)와 브라우저 드라이버(web.mjs api)를 자식 프로세스로 부른다.
 // 로그인 링크·쿠키는 다루지 않는다(로그인은 중계 주소로, API 는 로그인한 브라우저 세션 안에서).
-import { BIN, ROOT, brokerLogin } from "./lib.mjs";
+import { BIN, ROOT, brokerLogin, homeDir, workFile } from "./lib.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { normalize } from "node:path";
 import { existsSync, mkdirSync, rmSync } from "node:fs";
@@ -11,7 +11,9 @@ const SEED_RUN = `${ROOT}/runs/_seed`;
 
 export function daemon(home, ...args) {
   const r = spawnSync(node, [`${BIN}/daemon.mjs`, home, ...args], { encoding: "utf8", timeout: 180000, windowsHide: true });
-  return `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
+  const out = `${r.stdout ?? ""}${r.stderr ?? ""}`.trim();
+  if (r.status !== 0) throw new Error(out || "측정 데몬 명령 실패");
+  return out;
 }
 export function orbit(home, args, cwd) {
   const r = spawnSync(node, [`${BIN}/orbit.mjs`, home, ...args], { encoding: "utf8", timeout: 180000, windowsHide: true, env: { ...process.env, ...(cwd ? { BENCH_CWD: cwd } : {}) } });
@@ -44,8 +46,9 @@ export function git(dir, ...args) {
 }
 /** 시범 저장소를 처음 상태로 다시 만든다(뿌리 커밋은 늘 같다). */
 export function freshRepo(home, name = "shop-api") {
-  const dir = `${ROOT}/repos/${home}/${name}`;
-  for (const p of [dir, dir + ".git"]) rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+  homeDir(home);
+  const dir = workFile(`${ROOT}/repos/${home}/${name}`);
+  for (const p of [dir, dir + ".git"]) rmSync(workFile(p), { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   mkdirSync(`${ROOT}/repos/${home}`, { recursive: true });
   execFileSync(node, [`${BIN}/make-repo.mjs`, dir, name], { encoding: "utf8" });
   if (!existsSync(dir + "/.git")) throw new Error("저장소를 만들지 못했다: " + dir);
