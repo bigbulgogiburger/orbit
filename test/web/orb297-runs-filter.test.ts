@@ -189,7 +189,8 @@ test("ORB-297 S71 화면 - 정기 읽기 숨김과 실패·보류 선택을 커�
   assert.match(page, /const q = useApi<RunPage>\(runsQuery\(filter\)\);/);
   assert.match(page, />실패·보류만<\/FilterChip>/);
   assert.match(page, /<Checkbox checked=\{filter\.hideObserveReads\}[^\n]+\/>\s*모니터링 정기 읽기 숨기기\s*<\/label>/);
-  assert.match(page, /get<RunPage>\(runsQuery\(filter, cursor\)\)/);
+  assert.match(page, /get<unknown>\(runsQuery\(filter, cursor\)\)/);
+  assert.match(page, /const \{ rows, nextCursor \} = readContinuation\(next, readOrder\);/);
 });
 
 test("ORB-297 S09 배포 대상 규칙 칸을 고치면 그 칸의 JSON 오류를 지운다", () => {
