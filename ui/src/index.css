@@ -347,6 +347,20 @@ html[data-page-hidden="true"] *::after {
   margin-inline-end: calc(-1 * var(--list-row-reserve, 0px));
   padding-inline-end: calc(0.75rem + var(--list-row-reserve, 0px));
 }
+@media (width >= 40rem) {
+  /* 제목 다음에 덧붙임 전문이 들어갈 때만 같은 줄에 둔다. 다음 줄로 밀리면 그 줄만 가린다. */
+  [data-list-row-fit-meta] {
+    flex-wrap: wrap;
+    max-block-size: calc(var(--text-sm) * var(--text-sm--line-height));
+    overflow: clip;
+  }
+  [data-list-row-fit-meta] > :first-child {
+    max-inline-size: 100%;
+  }
+  [data-list-row-fit-meta] > :nth-child(2) {
+    flex: 1 0 auto;
+  }
+}
 @media (width < 40rem) {
   /* 좁은 폭: 덧붙임(표지·시각)은 제목 아래 둘째 줄 왼쪽에서 시작한다 - 행동이 있는 줄과 없는 줄이 같은 왼쪽 선(21절, 360 사진). */
   [data-list-row-end] {
