@@ -453,6 +453,9 @@ test("ORB-402-21 uses the attention origin even when both separately loaded list
   const unknownOnly = home({ dir: { attention: { ...base, items: [rows[2]] } } });
   assert.match(subtitle(unknownOnly), /출처를 확인하지 못한 이슈/);
   assert.doesNotMatch(subtitle(unknownOnly), /0건|없어요/);
+  assert.equal(unknownOnly.filter((n) => n.type === "Stat")[1]?.props.value, null);
+  const loadingDirectory = home({ dir: { ready: false, attention: { ...base, items: [rows[2]] } } });
+  assert.match(subtitle(loadingDirectory), /출처를 확인하지 못한 이슈/);
 });
 test("리뷰 H-2 거르기를 켜도 모니터링 이슈 묶음이 보이고, 막힌 모니터링 이슈가 있으면 '막힌 일이 없어요'라고 하지 않는다", () => {
   const dir = { work: [monIssue], monitoringWork: [monIssue], attention: { items: [{ ...att("blocked", "#/work/m1", "결제 서버 5xx"), workOrigin: "monitoring" }], counts: {}, summary: { projects: 1, agents: 1, running: 0 } } };

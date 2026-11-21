@@ -25,7 +25,7 @@ test("RV3-B4: 프로젝트 화면의 실행 기록 링크는 프로젝트 범위
   assert.match(runsQuery({ ...DEFAULT_RUN_FILTER, projectId: "prj-1" }), /projectId=prj-1/);
   assert.doesNotMatch(runsQuery(DEFAULT_RUN_FILTER), /projectId/);
   const projects = read("ui/src/pages/projects.tsx");
-  assert.match(projects, /성공한 모니터링 읽기\(정기 읽기·지금 읽기\)는 빼고 보여요/);
+  assert.match(projects, /성공한 모니터링 읽기는 빼고 보여요/);
   assert.match(projects, /href=\{`#\/runs\?project=\$\{enc\(p\.id\)\}`\}/);
   assert.match(read("ui/src/app.tsx"), /<RunsPage key=\{r\.query\.get\("project"\) \?\? ""\} focus=\{runFocusOf\(r\.query\)\} project=\{r\.query\.get\("project"\) \?\? ""\} \/>/);
   assert.match(read("ui/src/pages/runs.tsx"), /\{projectName !== null && <FilterChip on onClick=\{\(\) => set\(\{ projectId: undefined \}\)\}>/);
@@ -49,7 +49,9 @@ test("RV3-B2·B3: 맨 위 띠는 거절된 판정을 믿지 않고, 원격을 �
 test("RV3-B5·M3: 홈은 다시 읽지 못한 대기열을 지금 상태로 말하지 않고, 모니터링 목록을 못 읽어도 '모두 보기' 길을 남긴다", () => {
   const home = read("ui/src/pages/home.tsx");
   assert.match(home, /const attFailed = \(att === undefined && dir\.attentionError != null\) \|\| \(att !== undefined && dir\.attentionStale === true\);/);
-  assert.match(home, /changed \? null : att !== undefined && !attFailed && dir\.ready && waitingCount === 0/);
+  assert.match(home, /const waitingKnown = !attLoading && !attFailed;/);
+  assert.match(home, /const waitingNote = waitingKnown && waitingCount === 0/);
+  assert.match(home, /changed \? null : \(waitingNote \?\? homeLead\(\{ loading: queueLoading, failed: attFailed/);
   assert.match(home, /title="모니터링이 만든 이슈"\n[^\n]*\n\s*action=\{<a href="#\/work\?monitoring=1"/);
 });
 
