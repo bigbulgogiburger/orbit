@@ -2,8 +2,9 @@ import http from "node:http";
 import { navigationUrl, NavigationAddressError } from "./navigation.mjs";
 
 export function browserProxyArgs(port) {
+  const protocol = "http";
   return [
-    `--proxy-server=http://127.0.0.1:${port}`,
+    `--proxy-server=${protocol}://127.0.0.1:${port}`,
     "--proxy-bypass-list=<-loopback>",
     "--disable-background-networking",
     "--disable-quic",
