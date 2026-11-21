@@ -33,7 +33,7 @@ import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
 const RE_PICK_BRAIN = "모델을 다시 골라 주세요";
 /** 멈춤 사유 코드의 사람 말(리뷰 W-2) - 서버가 거는 사유는 지금 heartbeat-stuck 하나다(src/heartbeat/gates.ts STUCK_HOLD). 모르는 코드는 뜻을 지어내지 않는다. */
 const HOLD_TEXT: Record<string, string> = { "heartbeat-stuck": "같은 일이 계속 끝나지 못해 멈췄어요" };
-export const holdText = (code: string): string => HOLD_TEXT[code] ?? "멈춤 사유가 걸려 있어요";
+export const holdText = (code: string): string => Object.hasOwn(HOLD_TEXT, code) ? HOLD_TEXT[code]! : "멈춤 사유를 확인하지 못했어요";
 
 function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) {
   const dir = useDir();
@@ -170,8 +170,8 @@ export function AgentPage({ id }: { id: string }) {
   const message = reading ? "지금 상태를 가져오고 있어요." : unknown ? "지금 무엇을 하는지 확인하지 못했어요."
     : a.status === "retired" ? RETIRED_NOTE
     : a.status === "paused" ? "멈춰 있어요. 다시 시작하면 일을 맡을 수 있어요."
-    // 사유는 아래 설정의 '멈춤 사유'에, 푸는 단추는 머리에(관리하는 사람만) 있다 - 실제로 있는 자리만 가리킨다(리뷰 W-2)
-    : a.holds.length > 0 ? q.data.canManageLook ? "멈춤 사유가 있어 새 일을 시작하지 않아요. 사유는 아래 설정에 있고, 위의 '멈춤 풀기'로 풀 수 있어요." : `멈춤 사유가 있어 새 일을 시작하지 않아요. 사유는 아래 설정에 있어요 - 풀려면 ${a.projectId === null ? "전체 owner" : "이 프로젝트를 관리하는 사람"}에게 부탁해 주세요.`
+    // 사유는 속성에, 푸는 단추는 머리에(관리하는 사람만) 있다.
+    : a.holds.length > 0 ? q.data.canManageLook ? "멈춤 사유가 있어 새 일을 시작하지 않아요. 속성에서 사유를 보고 '멈춤 풀기'를 누를 수 있어요." : `멈춤 사유가 있어 새 일을 시작하지 않아요. 속성에서 사유를 보고 ${a.projectId === null ? "전체 owner" : "이 프로젝트를 관리하는 사람"}에게 풀어 달라고 부탁해 주세요.`
     : running ? ((t: string) => `${t}${josa(t, "을", "를")} 하는 중이에요.`)(runningWork?.title ?? "맡은 일")
     : waiting ? "사람의 결정이나 적용을 기다려요."
     : runs.length === 0 ? a.projectId ? "아직 맡은 일이 없어요. 아래 대화로 일을 맡기거나, 이슈에서 이 에이전트에게 위임할 수 있어요." : "아직 맡은 일이 없어요. 이슈에서 이 에이전트에게 위임할 수 있어요."
@@ -225,8 +225,8 @@ export function AgentPage({ id }: { id: string }) {
               </ActionButton>
             )}
             {a.holds.map((r) => (
-              <ActionButton key={r} variant="secondary" className="rounded-md" onAct={() => post(`/api/agents/${enc(a.id)}/release`, { reason: r })} after={refresh}>
-                <Unlock /> 멈춤 풀기: {r}
+              <ActionButton key={r} variant="outline" className="relative" title={holdText(r)} onAct={() => post(`/api/agents/${enc(a.id)}/release`, { reason: r })} after={refresh}>
+                <Unlock aria-hidden="true" /> 멈춤 풀기<span className="sr-only"> - {holdText(r)}</span>
               </ActionButton>
             ))}
             {a.status !== "retired" && (
@@ -328,7 +328,7 @@ export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
     const title = line.hash ? line.text.replace(`후보 ${line.hash}`, "후보 준비됨") : line.text;
     return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="hover:underline">{runKindLabel(r)} · {title}</a>} wrapTitle
       meta={<span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <CodeHint code={line.code} /><CodeHint code={line.hash} />
+        <CodeHint code={line.code} /><CodeHint code={line.hash} title="후보 커밋 해시" />
         {line.reason && <span className="basis-full">{line.reason} <CodeHint code={line.reasonCode} /></span>}
         {runSteps(r, line, estop).map((x) => <a key={x.href} href={x.href} className="text-primary hover:underline">{x.text}</a>)}
         {r.brain && <span>모델 {r.brain}</span>}

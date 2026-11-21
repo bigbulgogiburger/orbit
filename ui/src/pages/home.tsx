@@ -21,7 +21,8 @@ import { setupDone, showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref, parseHash, withQuery } from "@/lib/route";
 import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
-import { codeIn, hideCodes, reviewBadge, runKindLabel, runLine, runNewsTitle } from "@/lib/run-text";
+import { codeIn, hideCodes, isCode, reviewBadge, runKindLabel, runLine, runNewsTitle } from "@/lib/run-text";
+import { holdText } from "@/pages/org";
 import { type EstopCtx, liftSteps, nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
 import { NOTE_PAGE, canLoadMoreNotes, notesQuery } from "@/lib/note-page";
@@ -81,6 +82,13 @@ function attentionTitle(i: AttentionItem): string {
   return `${runKindLabel(i.run)} 실행${i.run.brain ? ` · ${i.run.brain}` : ""}`;
 }
 
+function attentionHoldCodes(i: AttentionItem): string[] | null {
+  const prefix = "멈춤: ";
+  return i.kind === "blocked" && i.notificationId === undefined && i.why.startsWith(prefix) && parseHash(i.href).name === "agent"
+    ? i.why.slice(prefix.length).split(", ")
+    : null;
+}
+
 /** 경보 카드 본문 — 결과 코드(rejected·unreadable)·낡음 코드(STALE_UNKNOWN)를 본문에 두지 않는다(ORB-255 Z-24). */
 function attentionBody(i: AttentionItem, estopNow?: boolean): string {
   // 예산 미설정 경보(#/budget)는 서버 글이 이미 이유 + 할 일이다
@@ -92,6 +100,8 @@ function attentionBody(i: AttentionItem, estopNow?: boolean): string {
     const t = staleTextKnown(i.code);
     return t === null ? hideCodes(i.why) : `${t} - 옛 카드가 만료돼 새 카드가 필요해요`;
   }
+  const holds = attentionHoldCodes(i);
+  if (holds !== null) return [...new Set(holds.map(holdText))].join(". ");
   return hideCodes(i.why);
 }
 
@@ -136,7 +146,7 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
   const meta = ATTENTION[i.kind]!;
   const href = inAppHref(i.href);
   // 실행 보류의 사유 코드는 표지와 다음 길에 쓴다(ORB-291).
-  const code = i.run ? (runLine(i.run).reasonCode ?? codeIn(i.run.outcome) ?? codeIn(i.run.error)) : codeIn(i.why);
+  const code = i.run ? (runLine(i.run).reasonCode ?? codeIn(i.run.outcome) ?? codeIn(i.run.error)) : (attentionHoldCodes(i)?.find(isCode) ?? codeIn(i.why));
   return {
     key: `att-${idx}-${i.href}`,
     group: "attention",
