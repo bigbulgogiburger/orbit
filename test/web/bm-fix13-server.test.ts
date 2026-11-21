@@ -100,21 +100,21 @@ test("ORB-394: overlapping masking rules withhold the patch safely", async () =>
   assert.equal(patch.text.includes(outside), false);
 });
 
-async function assertMaskedSettings(fixtures: readonly (readonly [string, string, string, string, string?])[]) {
+async function assertMaskedSettings(fixtures: readonly (readonly [string, string, string, string, string?, string?, boolean?])[]) {
   const oldValue = "fixture old continuation";
   const newValue = "fixture new continuation";
   const context = "fixture hidden context";
-  const file = (header: string, indent: string, ordinary: string, value: string, close?: string) => [header,
-    ...Array<string>(7).fill(`${indent}${context}`), `${indent}${value}`,
-    `${indent}${context}`, ...(close === undefined ? [] : [close]), ordinary, ""].join("\n");
+  const file = (header: string, indent: string, ordinary: string, value: string, close?: string, suffix = "") => [header,
+    ...Array<string>(7).fill(`${indent}${context}${suffix}`), `${indent}${value}${suffix}`,
+    `${indent}${context}${suffix}`, ...(close === undefined ? [] : [close]), ordinary, ""].join("\n");
   const h = await changesWorld(
-    Object.fromEntries(fixtures.map(([path, header, indent, ordinary, close]) => [path, file(header, indent, ordinary, newValue, close)])),
-    Object.fromEntries(fixtures.map(([path, header, indent, ordinary, close]) => [path, file(header, indent, ordinary, oldValue, close)])),
+    Object.fromEntries(fixtures.map(([path, header, indent, ordinary, close, suffix]) => [path, file(header, indent, ordinary, newValue, close, suffix)])),
+    Object.fromEntries(fixtures.map(([path, header, indent, ordinary, close, suffix]) => [path, file(header, indent, ordinary, oldValue, close, suffix)])),
   );
   const summary = await h.own.get(h.url);
   assert.equal(summary.status, 200);
   const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
-  for (const [path, header, , ordinary] of fixtures) {
+  for (const [path, header, , ordinary, , , ordinaryVisible = true] of fixtures) {
     const response = await h.own.get(h.patch(path));
     assert.equal(response.status, 200);
     const patch = (response.json as { text: string }).text;
@@ -124,7 +124,7 @@ async function assertMaskedSettings(fixtures: readonly (readonly [string, string
       assert.ok(!summary.text.includes(value) && !response.text.includes(value), "no fixture value may appear in either response");
     }
     assert.match(patch, /\[가림[^\]]*\]/);
-    assert.ok(patch.includes(ordinary));
+    assert.equal(patch.includes(ordinary.split("\n")[0]!), ordinaryVisible);
   }
 }
 
@@ -149,6 +149,23 @@ test("FX2-config: both responses mask normalized and unrecognized setting blocks
 
 test("FX2-config: a quoted dotenv value can continue without indentation", async () => {
   await assertMaskedSettings([["settings.env", 'export STORAGE_API_KEY="', "", "DISPLAY=ordinary", '"']]);
+});
+
+test("RVE-config: a setting closes only at a proven boundary", async () => {
+  await assertMaskedSettings([
+    ["basic.toml", 'db.password = """', "", 'display = "ordinary"', '"""'],
+    ["literal.toml", "db.password = '''", "", 'display = "ordinary"', "'''"],
+    ["continued.properties", "database.password = " + "\\", "", "display=ordinary", "closing line", "\\"],
+    ["nested.json", '{\n"database password": [', '"', '"display":"ordinary"\n}', '"closing record"],', '",'],
+    ["opaque.settings", "service_password = <<CUSTOM", "", "display ordinary", undefined, undefined, false],
+  ]);
+});
+
+test("RVE-config: a missing close stays masked through EOF", async () => {
+  await assertMaskedSettings([
+    ["unfinished.toml", 'database.password = """', "", "same_indent=ordinary", undefined, undefined, false],
+    ["unknown.backup", "database.password: |", "", "same_indent: ordinary", undefined, undefined, false],
+  ]);
 });
 
 test("RVA394-large: small hunks stay available above the blob limit and unknown context is masked", async () => {
