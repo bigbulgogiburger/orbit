@@ -111,3 +111,26 @@ test("benchmark navigation allows only configured Orbit and login broker address
   assert.equal(redirected.params.errorReason, "BlockedByClient");
   assert.match(redirected.reason, /설정된 Orbit/);
 });
+
+test("benchmark action measurements count timeout and missing completion as failures", async () => {
+  const { actionMeasurement } = await import(moduleUrl("perf-action-result"));
+  const fromPage = (sample: unknown) => actionMeasurement({ ok: true, out: JSON.stringify(sample), err: "" });
+  const timedOut = fromPage({ timeout: true, busyEnd: 17.9, textAt: null, idle: null });
+  assert.equal(timedOut.ok, false);
+  assert.equal(timedOut.timeout, true);
+  assert.equal(timedOut.idleMs, null);
+  assert.equal(timedOut.busyEndMs, 18);
+  assert.match(timedOut.error, /26초/);
+  const success = fromPage({ idle: 0, busyEnd: 112.5, textAt: null });
+  assert.equal(success.ok, true);
+  assert.equal(success.idleMs, 0);
+  const failed = [
+    timedOut,
+    fromPage({}),
+    fromPage({ error: "no element" }),
+    fromPage(null),
+    actionMeasurement({ ok: true, out: "not JSON", err: "" }),
+    actionMeasurement({ ok: false, out: '{"idle":1}', err: "driver refused" }),
+  ];
+  assert.equal([success, ...failed].filter((row) => !row.ok).length, failed.length);
+});
