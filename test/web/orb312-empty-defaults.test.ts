@@ -25,7 +25,7 @@ test("ORB-312 2 예산: 빈 상태·사건 안내 문장은 해요체, soft/hard
   const b = ui("pages/budget.tsx");
   assert.doesNotMatch(b, /명시하세요/);
   // 전체 정책 없음 띠가 같은 말을 하고 있으면 빈 상태는 할 일만(ORB-327 ⑬) — 띠가 없을 때는 예전 문장 그대로
-  assert.match(b, /hint=\{o\.unset\.global \? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요\." : "정책이 없으면 위임이 막혀요\. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요\."\}/);
+  assert.match(b, /hint=\{!canEdit \? "예산 한도가 필요하면 전체 owner 에게 설정을 부탁해 주세요\." : o\.unset\.global \? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요\." : "정책이 없으면 위임이 막혀요\. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요\."\}/);
   assert.match(b, /description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요\. 멈춤은 카드를 적용하거나 다음 창으로 넘어가야 풀려요\."/);
   // 안내 문장(description=·hint=) 안에는 soft·hard 원어가 없다
   for (const m of b.matchAll(/(?:description|hint)="([^"]*)"/g)) assert.doesNotMatch(m[1]!, /\b(soft|hard)\b/, m[1]!);

@@ -287,7 +287,7 @@ function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
   const res = r.lastResult;
   return (
     <div>
-      <ListRow wrapTitle title={KIND[r.kind] ?? "정기 점검"} meta={<span className="inline-flex flex-wrap items-center gap-2">{dir.projectOf(r.projectId)?.name ?? "프로젝트 확인 못 함"} · {scheduleText(r.schedule)}{res && <span className={res.problems.length > 0 ? "text-warn" : undefined}>{hideCodes(res.summary)}</span>}<CodeHint code={r.schedule} /></span>}
+      <ListRow wrapTitle title={KIND[r.kind] ?? "정기 점검"} meta={<span className="inline-flex flex-wrap items-center gap-2">{dir.projectOf(r.projectId)?.name ?? "프로젝트 확인 못 함"} · {scheduleText(r.schedule)}{res && <span className={res.problems.length > 0 ? "text-warn" : undefined}>{hideCodes(res.summary)}</span>}<CodeHint code={r.schedule} title="정기 점검 일정(UTC)" /></span>}
         badges={<StateBadge k={r.enabled ? "active" : "paused"} text={r.enabled ? "켜짐" : "꺼짐"} />}
         time={<When iso={r.nextAt} prefix="다음 " />} action={<>
         <PowerActionButton enabled={r.enabled}
@@ -299,7 +299,7 @@ function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
           after={onChanged}
         />
         </>} />
-      {r.command && <p className="px-3 text-xs"><CodeHint code={r.command} /></p>}
+      {r.command && <p className="px-3 text-xs"><CodeHint code={r.command} title="고정한 정책 명령" /></p>}
       {/* 찾은 문제는 풍선말이 아니라 줄 아래에 - 키보드·터치로도 볼 수 있다 */}
       {res && res.problems.length > 0 && <details className="px-3 pb-2 text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">찾은 문제 {res.problems.length}건 보기</summary><ul className="mt-1 list-disc space-y-0.5 pl-4">{res.problems.map((p, i) => <li key={i} className="break-words">{hideCodes(p)}</li>)}</ul></details>}
       <Why why={routineWhy} className="text-right" />

@@ -477,7 +477,7 @@ test("O3a 정기 점검 일정: UTC 를 밝히고, 이 PC 시간대가 다르면
   assert.equal(scheduleText("*/5 * * * *", 540), "정해 둔 일정");
   assert.equal(scheduleText("0 9 * * 1"), scheduleText("0 9 * * 1", -new Date().getTimezoneOffset()), "기본은 이 PC 시간대");
   // 원래 cron 은 줄 끝 작은 표지 그대로
-  assert.match(readFileSync(new URL("../../ui/src/pages/heartbeat.tsx", import.meta.url), "utf8"), /\{scheduleText\(r\.schedule\)\}[^\n]*<CodeHint code=\{r\.schedule\} \/>/);
+  assert.match(readFileSync(new URL("../../ui/src/pages/heartbeat.tsx", import.meta.url), "utf8"), /\{scheduleText\(r\.schedule\)\}[^\n]*<CodeHint code=\{r\.schedule\} title="정기 점검 일정\(UTC\)" \/>/);
 });
 
 test("O3a 하트비트 줄: 깨움의 실행 ID 는 늘 보이고, 격리 표지는 엔진 안 됨과 확인 전을 다르게 보인다", () => {
