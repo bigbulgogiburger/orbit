@@ -7,6 +7,7 @@ import { runArgv } from "../runner/proc.ts";
 import { findApproved, readConfig } from "../runner/repos.ts";
 import { repoOf, safeRev } from "./gitcards.ts";
 import { maskTruncatedOutput, outputMasker, secretValues } from "../runner/secrets.ts";
+import { type LineRange, blobLineMask } from "./patch-secrets.ts";
 
 export type FilePatch = { text: string; binary: boolean; truncated: boolean };
 /** hidden: 파일 이름에 비밀 값이 들어 있어 이름을 가린 것(RV1-1) - 내용도 싣지 않는다. */
@@ -116,50 +117,34 @@ function patchPrefix(text: string): string {
   return text.slice(0, end);
 }
 
-type Lines = { start: number; end: number }[];
-const KEY_MARKER = /-----(BEGIN|END) ([A-Z ]*PRIVATE KEY)-----/g;
-
-/** Read the exact blob Git used for the hunk, including lines outside its context. */
-async function privateLines(path: string, oid: string): Promise<Lines | null> {
-  if (/^0+$/.test(oid)) return [];
-  const call = invocation(["cat-file", "blob", oid]);
-  const r = await runArgv("git", call.full, { cwd: path, env: { ...call.env, GIT_NO_LAZY_FETCH: "1" } as Record<string, string>, timeoutSec: GIT_TIMEOUT_SEC, maxBytes: 32 * 1024 * 1024 });
-  if (!r.started || r.exitCode !== 0 || r.timedOut || r.note || r.truncated || r.stdout.includes("\0")) return null;
-  const ranges: Lines = [];
-  let start = 0, kind = "", line = 1, pos = 0;
-  for (const m of r.stdout.matchAll(KEY_MARKER)) {
-    for (let next = r.stdout.indexOf("\n", pos); next !== -1 && next < m.index; next = r.stdout.indexOf("\n", pos)) {
-      line++;
-      pos = next + 1;
-    }
-    if (m[1] === "BEGIN" && start === 0) {
-      start = line;
-      kind = m[2]!;
-    } else if (m[1] === "END" && start !== 0 && kind === m[2]) {
-      ranges.push({ start, end: line });
-      start = 0;
-    } else return null;
-  }
-  return start === 0 ? ranges : null;
-}
-
 const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
 
-async function maskPrivatePatch(path: string, section: string): Promise<string | null> {
+function hunkRanges(lines: readonly string[], side: 1 | 3): LineRange[] {
+  const ranges: LineRange[] = [];
+  for (const line of lines) {
+    const hunk = HUNK.exec(line);
+    if (!hunk) continue;
+    const start = Number(hunk[side]);
+    const count = Math.min(Number(hunk[side + 1] ?? 1), PATCH_LINES);
+    if (count > 0) ranges.push({ start, end: start + count - 1 });
+  }
+  return ranges;
+}
+
+async function maskPatchBlocks(path: string, section: string): Promise<string | null> {
   const firstHunk = section.indexOf("\n@@ ");
   if (firstHunk === -1) return section;
   const header = section.slice(0, firstHunk);
   const ids = /^index ([0-9a-f]+)\.\.([0-9a-f]+)(?: (\d+))?$/m.exec(header);
   if (!ids || !OID.test(ids[1]!) || !OID.test(ids[2]!)) return null;
   if (ids[3] === "160000" || /^(?:new|deleted) file mode 160000$/m.test(header)) return section;
-  const before = await privateLines(path, ids[1]!);
-  const after = await privateLines(path, ids[2]!);
+  const lines = section.slice(firstHunk + 1).split("\n");
+  const before = await blobLineMask(path, ids[1]!, hunkRanges(lines, 1), GIT_TIMEOUT_SEC);
+  const after = await blobLineMask(path, ids[2]!, hunkRanges(lines, 3), GIT_TIMEOUT_SEC);
   if (before === null || after === null) return null;
-  if (before.length + after.length === 0) return section;
+  if (!before.stripHeadings && !after.stripHeadings) return section;
 
   let oldLine = 0, newLine = 0, oldLeft = 0, newLeft = 0;
-  let i = 0, j = 0;
-  const lines = section.slice(firstHunk + 1).split("\n");
   for (let n = 0; n < lines.length; n++) {
     const line = lines[n]!;
     const hunk = HUNK.exec(line);
@@ -172,15 +157,14 @@ async function maskPrivatePatch(path: string, section: string): Promise<string |
       continue;
     }
     if (line === "\\ No newline at end of file" || (line === "" && n === lines.length - 1)) continue;
-    const prefix = line[0];
+    const prefix = line[0] ?? " "; // Git can omit the prefix on a blank context line.
     const old = prefix === " " || prefix === "-";
     const fresh = prefix === " " || prefix === "+";
     if ((!old && !fresh) || (old && oldLeft-- <= 0) || (fresh && newLeft-- <= 0)) return null;
-    while (before[i] && before[i]!.end < oldLine) i++;
-    while (after[j] && after[j]!.end < newLine) j++;
-    if ((old && before[i] && before[i]!.start <= oldLine) || (fresh && after[j] && after[j]!.start <= newLine)) {
-      lines[n] = `${prefix}[가림: 개인 키]`;
-    }
+    const oldMask = old ? before.at(oldLine) : null;
+    const newMask = fresh ? after.at(newLine) : null;
+    const mask = oldMask ?? newMask;
+    if (mask !== null) lines[n] = `${prefix}${mask}`;
     if (old) oldLine++;
     if (fresh) newLine++;
   }
@@ -201,7 +185,7 @@ async function boundedPatch(path: string, raw: string, binary: boolean, values: 
   try {
     let inspected = "";
     for (const section of patchSections(prefix)) {
-      const safe = await maskPrivatePatch(path, section);
+      const safe = await maskPatchBlocks(path, section);
       if (safe === null) return null;
       inspected += safe;
     }

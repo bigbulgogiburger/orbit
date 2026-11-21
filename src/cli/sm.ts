@@ -24,7 +24,7 @@ import {
   submitRequest,
   timeSummary,
 } from "../sism/index.ts";
-import { EXIT, type Io, UsageError, parseArgs, str } from "./common.ts";
+import { EXIT, type Io, UsageError, missingArgument, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit sm customer list|add <이름> [--start YYYY-MM-DD] [--end YYYY-MM-DD] [--contact 담당자] [--sla 정책id]
@@ -70,12 +70,12 @@ async function smMain(sub: string | undefined, rest: readonly string[], io: Io, 
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   const need = (i: number, what: string): string => {
     const v = p.pos[i];
-    if (v === undefined) throw new UsageError(`${what} 를 알려 주세요`);
+    if (v === undefined) throw missingArgument(what);
     return v;
   };
   const flag = (name: string, what: string): string => {
     const v = str(p.flags[name]);
-    if (v === undefined) throw new UsageError(`--${name} (${what}) 를 알려 주세요`);
+    if (v === undefined) throw missingArgument(`--${name} (${what})`);
     return v;
   };
   const actor = actorOf();

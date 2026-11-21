@@ -8,13 +8,21 @@
 //   J6: 매일 쓰는 사람의 찬 홈(seed-full.mjs — 개발 모드 홈이어야 한다)
 // 홈을 비우고 처음부터 다시 만든다. 화면이 만드는 것과 같은 값으로 만든다(모델 권한 workspace-write 등).
 // 홈은 미리 등록돼 있어야 한다(daemon.mjs <홈> init [--dev]). 실제 모델은 실행하지 않는다(연결 확인 probe 만).
-import { BIN } from "./lib.mjs";
+import { BIN, BUILDS, getHome } from "./lib.mjs";
+import { assertHomeBuild, assertPreparedDaemon } from "./round-build.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { ROOT, api, daemon, freshRepo, login, orbit, orbitJson, web } from "./seedlib.mjs";
 
-const [journey, home] = process.argv.slice(2);
-if (!["J1", "J2", "J3", "J4", "J5", "J6", "J7"].includes(journey) || !home) { console.error("사용법: seed-journey.mjs <J1…J6> <홈>"); process.exit(2); }
+const [journey, home, option, build] = process.argv.slice(2);
+if (!["J1", "J2", "J3", "J4", "J5", "J6", "J7"].includes(journey) || !home
+    || (option !== undefined && (option !== "--build" || !Object.hasOwn(BUILDS, build)))) {
+  console.error("사용법: seed-journey.mjs <J1…J7> <홈> [--build base|after]"); process.exit(2);
+}
+const registration = getHome(home);
+const requested = build ?? registration.build;
+assertHomeBuild(home, registration, requested);
+const buildArgs = ["--build", requested];
 const log = (m) => console.log(`[seed ${journey} ${home}] ${m}`);
 const node = (script, ...args) => {
   const r = spawnSync(process.execPath, [`${BIN}/${script}`, ...args], { encoding: "utf8", timeout: 900000, windowsHide: true, env: { ...process.env, MSYS_NO_PATHCONV: "1" }, maxBuffer: 64 * 1024 * 1024 });
@@ -29,12 +37,14 @@ const connectClaude = (s) => {
   api(s, "POST", "/api/budgets", { scope: "global", metric: "runs", window: "day", limit: 30 });
 };
 
-log(daemon(home, "wipe").split("\n").pop());
+if (journey !== "J6") log(daemon(home, "wipe", ...buildArgs).split("\n").pop());
 const meta = { journey, home, at: new Date().toISOString(), vars: {} };
+let daemonPid;
 
 if (journey === "J4" || journey === "J7") {
   for (const p of [`${ROOT}/repos/${home}/shop-api`, `${ROOT}/repos/${home}/shop-api.git`]) rmSync(p, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
-  const out = lastJson(node("seed-deploy.mjs", home));
+  const out = lastJson(node("seed-deploy.mjs", home, ...buildArgs));
+  daemonPid = out.daemonPid;
   Object.assign(meta, { deploy: out, projectId: out.projectId, mergeCommit: out.mergeCommit });
   const s4 = "seed-" + home;
   login(s4, home);
@@ -53,10 +63,11 @@ if (journey === "J4" || journey === "J7") {
   }
 } else if (journey === "J6") {
   log(node("mock-sshd.mjs", "up").trim().split(String.fromCharCode(10)).pop());
-  const out = node("seed-full.mjs", home, "--reset");
+  const out = node("seed-full.mjs", home, "--reset", ...buildArgs);
+  daemonPid = lastJson(out).daemonPid;
   const mon = lastJson(node("seed-monitor.mjs", home, "--with-source"));
   meta.monitor = mon;
-  log(out.split(/\r?\n/).pop());
+  log(out.split(/\r?\n/).at(-2));
   const full = `${ROOT}/homes-meta/${home}.json`;
   if (existsSync(full)) { const fm = JSON.parse(readFileSync(full, "utf8")); Object.assign(meta, fm, { journey, home, at: meta.at, vars: {}, full: fm, monitor: meta.monitor }); }
   const bl = orbitJson(home, ["budget", "list"]); const pols = bl.policies ?? bl.budgets ?? bl;
@@ -65,7 +76,9 @@ if (journey === "J4" || journey === "J7") {
 } else {
   const repo = journey === "J5" ? null : freshRepo(home);
   if (repo) meta.repo = repo;
-  log(daemon(home, "up").split("\n").pop());
+  const started = lastJson(daemon(home, "up", ...buildArgs));
+  daemonPid = started.pid;
+  log(`데몬 띄움: ${requested} (pid ${daemonPid})`);
   if (journey !== "J1") {
     const s = `seed-${home}`;
     login(s, home);
@@ -100,6 +113,9 @@ if (journey === "J4" || journey === "J7") {
     } finally { try { web(s, "stop"); } catch { /* 이미 닫힘 */ } }
   }
 }
+assertPreparedDaemon(home, getHome(home), requested, daemonPid, JSON.parse(daemon(home, "status", "--json")));
+meta.build = requested;
+meta.daemonPid = daemonPid;
 mkdirSync(`${ROOT}/homes-meta`, { recursive: true });
 writeFileSync(`${ROOT}/homes-meta/${home}.json`, JSON.stringify(meta, null, 1));
-console.log(JSON.stringify({ journey, home, ok: true }));
+console.log(JSON.stringify({ journey, home, ok: true, build: requested }));

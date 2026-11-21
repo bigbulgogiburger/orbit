@@ -99,7 +99,7 @@ export function AppSidebar() {
   const changed = useStore(sessionChangeStore) !== null;
   const { setOpenMobile, isMobile } = useSidebar();
   const att = dir.countReady.attention ? dir.attention : undefined;
-  const waiting = att === undefined || dir.waitingState !== "ready" ? undefined : homeWaitingCount(att.items, dir);
+  const waiting = att === undefined ? undefined : homeWaitingCount(att.items);
   const approvalCount = dir.countReady.approvals ? dir.approvals.length : undefined;
   const blockedWork = dir.countReady.work ? dir.workCounts?.blocked ?? dir.work.filter((w) => w.status === "blocked").length : undefined;
   const openWork = dir.countReady.work ? dir.workCounts?.open ?? dir.work.filter((w) => w.status !== "done" && w.status !== "cancelled").length : undefined;

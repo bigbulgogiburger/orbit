@@ -31,6 +31,8 @@ export type AttentionItem = {
   by?: string;
   /** 위임 후보의 줄 — 그 후보를 만든 에이전트. 화면이 '누가 이 결정을 기다리는지'를 최근 실행 목록(창 크기에 따라 달라진다)에 기대지 않고 안다. */
   agentId?: string;
+  /** 막힌 이슈를 읽은 행에서 분류한다. 외부 참조 전문은 보내지 않는다. */
+  workOrigin?: "monitoring" | "ordinary";
   /** 알림에서 온 줄 — 화면이 같은 알림을 알림 칸과 겹쳐 보이지 않게 id 로 가른다(ORB-324). */
   notificationId?: string;
 };
@@ -301,7 +303,10 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
       }
     }
     for (const w of listWork(app, { projectId: p.id, status: "blocked", limit: 20 })) {
-      push("blocked", { title: `${p.name} · ${w.title}`, why: "이슈가 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt });
+      push("blocked", {
+        title: `${p.name} · ${w.title}`, why: "이슈가 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt,
+        workOrigin: w.externalRef?.startsWith("observe:") ? "monitoring" : "ordinary",
+      });
     }
   }
 

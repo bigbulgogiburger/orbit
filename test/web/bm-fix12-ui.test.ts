@@ -49,7 +49,9 @@ test("RV3-B2·B3: 맨 위 띠는 거절된 판정을 믿지 않고, 원격을 �
 test("RV3-B5·M3: 홈은 다시 읽지 못한 대기열을 지금 상태로 말하지 않고, 모니터링 목록을 못 읽어도 '모두 보기' 길을 남긴다", () => {
   const home = read("ui/src/pages/home.tsx");
   assert.match(home, /const attFailed = \(att === undefined && dir\.attentionError != null\) \|\| \(att !== undefined && dir\.attentionStale === true\);/);
-  assert.match(home, /changed \? null : att !== undefined && !attFailed && dir\.ready && waitingCount === 0/);
+  assert.match(home, /const waitingKnown = !attLoading && !attFailed;/);
+  assert.match(home, /const waitingNote = waitingKnown && waitingCount === 0/);
+  assert.match(home, /changed \? null : \(waitingNote \?\? homeLead\(\{ loading: queueLoading, failed: attFailed/);
   assert.match(home, /title="모니터링이 만든 이슈"\n[^\n]*\n\s*action=\{<a href="#\/work\?monitoring=1"/);
 });
 

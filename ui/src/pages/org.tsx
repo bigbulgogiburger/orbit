@@ -84,7 +84,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
     <div className="space-y-6">
       <PageHeader
         title="에이전트·조직도"
-        description="에이전트를 만들고 누가 누구에게 보고하는지 정해요."
+        description="에이전트를 만들고 보고 대상을 정해요."
         actions={
           agentWhy === null ? (
             // 두뇌가 없으면 홈 첫 세팅 ④처럼 꺼 둔다(ORB-294 B-30) — 이유는 아래 빈 상태가 단추와 함께 말하고, 빈 상태가 없을 때만 여기 한 줄.

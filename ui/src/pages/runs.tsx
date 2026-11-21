@@ -1,7 +1,7 @@
 // 실행 기록 — 에이전트가 깨어나 한 일(지켜보기·맡기기·정기 점검·알림·배포·관측). 비용은 구조 이벤트에서만 읽는다.
 // 결과·사유 코드는 run-text 표로 한국어 문장이 되고, 원래 코드는 작은 보조 표지(CodeHint)로만 보인다(ORB-255).
 import { Coins } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
@@ -9,11 +9,12 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { type EstopCtx, type NextStep, liftSteps, nextSteps } from "@/lib/plain";
-import { enc } from "@/lib/api";
+import { enc, get } from "@/lib/api";
 import type { RunFocus } from "@/lib/route";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS } from "@/lib/labels";
-import { canLoadMore, DEFAULT_RUN_FILTER, RUN_PAGE, type RunFilter, runsQuery } from "@/lib/run-filter";
+import { DEFAULT_RUN_FILTER, type RunFilter, runsQuery } from "@/lib/run-filter";
+import { sessionChangeStore } from "@/lib/store";
 import { runsEmpty, runsListEmpty } from "@/lib/empty";
 import { type RunLine, reviewBadge, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
@@ -171,15 +172,48 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   const dir = useDir();
   // 프로젝트 화면의 링크에서 오면 그 프로젝트만(RV3-B4) - 프로젝트 단추로 풀 수 있다
   const [filter, setFilter] = useState<RunFilter>(project !== "" ? { ...DEFAULT_RUN_FILTER, projectId: project } : DEFAULT_RUN_FILTER);
-  const q = useApi<{ runs: Run[] }>(runsQuery(filter));
+  const q = useApi<RunPage>(runsQuery(filter));
+  const [older, setOlder] = useState<{ page: RunPage; loading: boolean; failed: boolean } | null>(null);
+  const pending = useRef<Promise<RunPage> | null>(null);
+  useEffect(() => () => { pending.current = null; }, []);
+  const page = older?.page ?? q.data;
   const filtered = filter.problemsOnly || filter.hideObserveReads || !!filter.projectId;
   const projectName = filter.projectId ? dir.projects.find((p) => p.id === filter.projectId)?.name ?? "고른 프로젝트" : null;
   // 거른 목록이 비었을 때만 거르지 않은 전체가 하나라도 있는지 본다(ORB-312 1) — 0건이면 거르기 안내가 아니라 처음 빈 상태.
-  const any = useApi<{ runs: Run[] }>(filtered && q.data?.runs.length === 0 ? "/api/runs?limit=1" : null);
-  const set = (patch: Partial<RunFilter>) => setFilter((f) => ({ ...f, ...patch, limit: "limit" in patch ? patch.limit! : RUN_PAGE }));
-  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
-  if (!q.data) return <PageSkeleton />;
-  const runs = q.data.runs;
+  const any = useApi<{ runs: Run[] }>(filtered && page?.runs.length === 0 ? "/api/runs?limit=1" : null);
+  const set = (patch: Partial<RunFilter>) => {
+    const next = { ...filter, ...patch };
+    if (runsQuery(next) === runsQuery(filter)) return;
+    pending.current = null;
+    setOlder(null);
+    setFilter(next);
+  };
+  async function loadMore(current: RunPage, cursor: string) {
+    if (pending.current !== null || sessionChangeStore.get() !== null) return;
+    // 첫 쪽을 다시 읽는 중이어도 이어 읽기의 경계는 누른 순간의 목록에 고정한다.
+    const request = get<RunPage>(runsQuery(filter, cursor));
+    pending.current = request;
+    setOlder({ page: current, loading: true, failed: false });
+    try {
+      const next = await request;
+      if (pending.current !== request) return;
+      if (sessionChangeStore.get() !== null) {
+        setOlder({ page: current, loading: false, failed: false });
+        return;
+      }
+      if (next.nextCursor === cursor) throw new Error("이어 읽기 위치가 바뀌지 않았어요");
+      const rows = new Map(current.runs.map((run) => [run.id, run]));
+      for (const run of next.runs) if (!rows.has(run.id)) rows.set(run.id, run);
+      setOlder({ page: { ...next, runs: [...rows.values()] }, loading: false, failed: false });
+    } catch {
+      if (pending.current === request) setOlder({ page: current, loading: false, failed: true });
+    } finally {
+      if (pending.current === request) pending.current = null;
+    }
+  }
+  if (q.error && !older) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!page) return <PageSkeleton />;
+  const { runs, nextCursor } = page;
   const running = runs.filter((r) => r.status === "running").length;
   const failed = runs.filter((r) => r.status === "failed").length;
   const spent = runs.reduce((s, r) => s + (r.costUsd ?? 0), 0);
@@ -199,6 +233,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
           </>
         }
       />
+      {q.error && <Notice tone="warn" action={<Button size="sm" variant="outline" onClick={q.reload}>다시 읽기</Button>}>최근 실행을 다시 읽지 못했어요.</Notice>}
       {estop.now === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
       <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">비용을 읽는 기준</summary><Why why="비용은 실행이 남긴 사용량 기록에서만 읽어요. 확인 못 한 비용은 0원이 아니에요." /></details>
       {focus.asked && <FocusedRun focus={focus} />}
@@ -220,18 +255,23 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
        
       >
         {runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
-          <EmptyState onClearFilters={() => setFilter({ problemsOnly: false, hideObserveReads: false, limit: RUN_PAGE })} compact />
+          <EmptyState onClearFilters={() => set({ problemsOnly: false, hideObserveReads: false, projectId: undefined })} compact />
         ) : (
           <RunRows runs={runs} estop={estop} />
         )}
-        {canLoadMore(runs.length, filter) && (
-          <div className="flex justify-center pt-2">
-            <Button size="sm" variant="outline" className="rounded-md" onClick={() => set({ limit: filter.limit + RUN_PAGE })}>
-              더 보기
+        {typeof nextCursor === "string" && nextCursor !== "" ? (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            <p role={older?.failed ? "alert" : "status"} className="text-xs text-muted-foreground">
+              {older?.failed ? "이전 기록을 이어 읽지 못했어요." : "아직 더 읽을 기록이 있어요."}
+            </p>
+            <Button size="sm" variant="outline" disabled={older?.loading} aria-busy={older?.loading} onClick={() => void loadMore(page, nextCursor)}>
+              {older?.loading ? "이전 기록을 읽는 중…" : "더 보기"}
             </Button>
           </div>
-        )}
+        ) : !q.error && <p role="status" className="text-xs text-muted-foreground">{nextCursor === null ? "전체를 읽었어요." : "남은 기록을 확인하지 못했어요."}</p>}
       </Section>
     </div>
   );
 }
+
+type RunPage = { runs: Run[]; nextCursor?: string | null };

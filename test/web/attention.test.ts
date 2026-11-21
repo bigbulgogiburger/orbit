@@ -21,6 +21,22 @@ const H = 3600 * 1000;
 const kinds = (items: AttentionItem[]): AttentionKind[] => items.map((i) => i.kind);
 const ORDER: readonly AttentionKind[] = ["decide", "apply", "gap", "blocked", "alert"];
 
+test("ORB-402-21: attention returns the work origin from the same row without its external reference", async () => {
+  const app = memApp();
+  const owner = addPerson(app, { name: "주인" }, "t");
+  const project = createProject(app, { name: "프로젝트" }, "t");
+  const local = createWork(app, { projectId: project.id, title: "일반 이슈" }, "t");
+  const monitoring = createWork(app, { projectId: project.id, title: "모니터링 이슈", kind: "incident", externalRef: "observe:private-fingerprint" }, "observe");
+  for (const work of [local, monitoring]) transitionWork(app, work.id, "blocked", "t");
+  const ws = await serve(app);
+  const read = await client(ws, await login(app, ws, owner.id)).get("/api/attention");
+  assert.equal(read.status, 200);
+  const { items } = read.json as { items: AttentionItem[] };
+  assert.equal(items.find((i) => i.href === `#/work/${local.id}`)?.workOrigin, "ordinary");
+  assert.equal(items.find((i) => i.href === `#/work/${monitoring.id}`)?.workOrigin, "monitoring");
+  assert.doesNotMatch(read.text, /private-fingerprint/);
+});
+
 test("승인 카드: 열린 카드는 답할 수 있는 사람(owner·구성원 approver)에게만 decide, viewer·남의 approver 에겐 안 보이고, 접수되면 모두에게 apply", async () => {
   const app = memApp();
   const owner = addPerson(app, { name: "주인" }, "t");

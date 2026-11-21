@@ -1,20 +1,23 @@
 #!/usr/bin/env node
 // 터미널 첫 실행 기록 — node bin/cli-capture.mjs <홈(등록됨·비어 있음)> <결과 이름>
-// 설치 뒤 처음 치는 명령들의 출력을 그대로 모은다(로그인 링크는 가림). 결과: runs/cli/<결과 이름>.json · .txt
-import { BIN, ROOT, getHome } from "./lib.mjs";
+// 설치 뒤 처음 치는 명령의 출력을 모은다. 로그인 링크와 로컬 경로는 가린다. 결과: runs/cli/<결과 이름>.json · .txt
+import { BIN, ROOT, getHome, homeDir } from "./lib.mjs";
+import { maskLocalPaths } from "./redact.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 const [home, outName] = process.argv.slice(2);
 if (!home || !outName) { console.error("사용법: cli-capture.mjs <홈> <결과 이름>"); process.exit(2); }
 const RUN = ROOT + "/runs/cli";
 mkdirSync(RUN, { recursive: true });
 const port = String(getHome(home).port);
+const localPaths = { workDir: ROOT, homeDir: homeDir(home), profiles: [homedir(), process.env.USERPROFILE, process.env.HOME] };
 const empty = RUN + "/empty-dir-" + outName;
 mkdirSync(empty, { recursive: true });
 const run = (name, args, cwd) => {
   const t0 = Date.now();
   const r = spawnSync(process.execPath, [BIN + "/orbit.mjs", home, ...args], { encoding: "utf8", timeout: 180000, windowsHide: true, env: { ...process.env, BENCH_CWD: cwd || empty, MSYS_NO_PATHCONV: "1" } });
-  const out = ((r.stdout ?? "") + (r.stderr ? "[stderr] " + r.stderr : "")).split(String.fromCharCode(13)).join("");
+  const out = maskLocalPaths(((r.stdout ?? "") + (r.stderr ? "[stderr] " + r.stderr : "")).replaceAll("\r", ""), localPaths);
   return { name, cmd: "orbit " + args.join(" "), exit: r.status, ms: Date.now() - t0, lines: out.split(String.fromCharCode(10)).filter((l) => l.trim()).length, chars: out.length, out };
 };
 const rows = [];

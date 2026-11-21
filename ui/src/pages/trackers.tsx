@@ -36,6 +36,7 @@ type SyncResult = {
   skipped: number;
   truncated: boolean;
   message: string;
+  code?: string;
 };
 
 type CapState = "available" | "unavailable" | "unknown";
@@ -289,6 +290,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
   const resultBadge = failure ? <Tone tone="bad">✕ 연결 실패</Tone> : !checked && t.lastResult === null ? <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone> : <ResultBadge r={t.lastResult} />;
   const syncFailed = t.lastResult !== null && t.lastResult.status !== "ok";
   const syncError = syncFailed ? splitCode(t.lastResult?.message ?? "") : null;
+  const syncCode = syncFailed ? t.lastResult?.code ?? syncError?.code : undefined;
   const probeCode = failure ? t.kind === "jira" ? t.lastJiraProbe?.code : t.kind === "github" ? t.lastGithubProbe?.cause : null : null;
   const counts = t.lastSyncAt === null ? "아직 못 가져왔어요"
     : `${syncFailed ? "마지막으로 가져온 이슈: " : ""}열림 ${t.counts.open} · 닫힘 ${t.counts.closed}`;
@@ -312,8 +314,8 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
         time={<When iso={t.lastAttemptAt} />}
         action={failure ? <span className="flex flex-wrap items-center justify-end gap-2">{probeButton}{syncButton}</span> : syncButton} />
       {failure && <p role="status" className="px-3 pb-2 text-xs break-words">{failure} <CodeHint code={probeCode} /></p>}
-      {syncFailed && syncError?.text !== failure && <p role="status" className="px-3 pb-2 text-xs break-words">
-        {syncError?.text || "가져오기에 실패한 이유를 확인하지 못했어요. 연결을 확인해 주세요."} <CodeHint code={syncError?.code} />
+      {syncFailed && (syncError?.text !== failure || syncCode) && <p role="status" className="px-3 pb-2 text-xs break-words">
+        {syncError?.text === failure ? "가져오기 원인 코드" : syncError?.text || "가져오기에 실패한 이유를 확인하지 못했어요. 연결을 확인해 주세요."} <CodeHint code={syncCode} />
       </p>}
       <div hidden={!expanded} className="space-y-3 border-t border-border p-3">
       <a href={`#/work?project=${enc(t.projectId)}`} className="inline-flex min-h-6 items-center text-xs font-medium text-primary hover:underline">{projectName || "프로젝트"} 이슈 목록 보기</a>

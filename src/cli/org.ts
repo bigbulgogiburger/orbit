@@ -12,7 +12,7 @@ import { createGoal, goalTree, type GoalProgress } from "../org/goals.ts";
 import { addPerson, createProject, getProject, listPeople, syncProjects } from "../org/projects.ts";
 import { WORK_STATUSES } from "../org/schema.ts";
 import { type WorkStatus, createWork, listWork, transitionWork } from "../org/work.ts";
-import { EXIT, type Io, UsageError, parseArgs, str } from "./common.ts";
+import { EXIT, type Io, UsageError, missingArgument, parseArgs, str } from "./common.ts";
 import { commandOf } from "./registry.ts";
 
 export const ORG_GROUPS = ["project", "person", "agent", "goal", "work", "brain"] as const;
@@ -66,7 +66,7 @@ export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | 
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   const need = (i: number, what: string): string => {
     const v = p.pos[i];
-    if (v === undefined) throw new UsageError(`${what} 를 알려 주세요`);
+    if (v === undefined) throw missingArgument(what);
     return v;
   };
   const actor = actorOf();

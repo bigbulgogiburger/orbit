@@ -4,6 +4,7 @@
 import { loopback, ROOT as WORK, config, ports, workFile } from "./lib.mjs";
 import { maskText as mask, publicArgs, redact, shotName } from "./redact.mjs";
 import { browserDomSource } from "./dom-rules.mjs";
+import { documentRequestCommand, NavigationAddressError, navigationUrl } from "./navigation.mjs";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -24,6 +25,7 @@ class Cdp {
     for (const h of this.handlers) h(m);
   }
   send(method, params = {}, timeout = 30000) {
+    if (method === "Page.navigate") params = { ...params, url: navigationUrl(params?.url, ports) };
     return new Promise((res, rej) => {
       const id = ++this.id;
       const t = setTimeout(() => { this.wait.delete(id); rej(new Error("CDP 시간 초과: " + method)); }, timeout);
@@ -57,8 +59,13 @@ async function startSession(name, o) {
   cdp.handlers.push((m) => {
     const p = m.params || {};
     const push = (x) => { if (s.errors.length < 300) s.errors.push(mask(x)); };
+    if (m.method === "Fetch.requestPaused") {
+      const { method, params, reason } = documentRequestCommand(p, ports);
+      if (reason) push(reason);
+      cdp.send(method, params).catch(() => {});
+    }
     if (m.method === "Runtime.exceptionThrown") push("예외: " + (p.exceptionDetails?.exception?.description || p.exceptionDetails?.text));
-    if (m.method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "warning")) push(`console.${p.type}: ` + (p.args || []).map((a) => a.value ?? a.description ?? "").join(" "));
+    if (m.method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "warning")) push(`console.${p.type}: ` + (p.args || []).map((a) => redact(a.value ?? a.description ?? "")).join(" "));
     if (m.method === "Log.entryAdded" && p.entry?.level === "error") push("log: " + p.entry.text + " " + (p.entry.url || ""));
     if (m.method === "Network.requestWillBeSent") s.requests++;
     if (m.method === "Network.loadingFinished") s.bytes += p.encodedDataLength || 0;
@@ -67,6 +74,13 @@ async function startSession(name, o) {
     if (m.method === "Page.javascriptDialogOpening") { push("대화상자 자동 닫음: " + p.message); cdp.send("Page.handleJavaScriptDialog", { accept: false }).catch(() => {}); }
   });
   for (const d of ["Page", "Runtime", "Log", "Network", "DOM"]) await cdp.send(`${d}.enable`);
+  try {
+    await cdp.send("Fetch.enable", { patterns: [{ resourceType: "Document" }] });
+  } catch (error) {
+    ws.close();
+    proc.kill();
+    throw error;
+  }
   await cdp.send("Emulation.setDeviceMetricsOverride", { width: s.width, height: s.height, deviceScaleFactor: 1, mobile: false });
   sessions.set(name, s);
   return { started: name, pid: proc.pid };
@@ -265,7 +279,11 @@ const KEYS = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38, ArrowL
 const commands = {
   async start(s, a, name) { return startSession(name, { width: Number(a[0]) || undefined, height: Number(a[1]) || undefined }); },
   async stop(s, a, name) { if (s) { try { await s.cdp.send("Browser.close", {}, 3000); } catch { /* 이미 닫힘 */ } s.proc.kill(); sessions.delete(name); } return { stopped: name }; },
-  async goto(s, [url]) { s.cdp.send("Page.navigate", { url }).catch(() => {}); await sleep(1200); await waitIdle(s); await evalJs(s, PAGE_LIB); await settle(s, null, 6000); return snapHead(s); },
+  async goto(s, [url]) {
+    const result = await s.cdp.send("Page.navigate", { url });
+    if (result.errorText) throw new Error("이동을 마치지 못했습니다. 이동 주소와 드라이버 errors를 확인하세요.");
+    await sleep(1200); await waitIdle(s); await evalJs(s, PAGE_LIB); await settle(s, null, 6000); return snapHead(s);
+  },
   async reload(s) { s.cdp.send("Page.reload", {}).catch(() => {}); await sleep(1200); await waitIdle(s); await evalJs(s, PAGE_LIB); await settle(s, null, 6000); return snapHead(s); },
   async back(s) { await evalJs(s, "history.back()"); await sleep(600); await evalJs(s, PAGE_LIB); await settle(s, null, 5000); return snapHead(s); },
   async snap(s) { await evalJs(s, PAGE_LIB); return evalJs(s, "__uat.snap()"); },
@@ -382,7 +400,10 @@ const commands = {
   },
   async eval(s, [js]) { return evalJs(s, js); },
   // 성능 측정용: CDP 명령을 그대로 보낸다(예: cdp Network.setCacheDisabled {"cacheDisabled":true} · cdp Performance.getMetrics)
-  async cdp(s, [method, params]) { return s.cdp.send(method, params ? JSON.parse(params) : {}); },
+  async cdp(s, [method, params]) {
+    if (method === "Fetch.enable" || method === "Fetch.disable") throw new Error("이동 주소 검사 설정은 바꿀 수 없습니다.");
+    return s.cdp.send(method, params ? JSON.parse(params) : {});
+  },
   async api(s, [method, path, body]) {
     if (typeof path !== "string" || !path.startsWith("/api/")) throw new Error("API 경로는 /api/로 시작해야 합니다.");
     const js = `(async () => {
@@ -482,6 +503,7 @@ http.createServer(async (req, res) => {
   let hash0 = null; let out; let error = null;
   try {
     let actual = args;
+    if (cmd === "goto") actual = [navigationUrl(args[0], ports)];
     if (cmd === "shot" || cmd === "shots6") {
       const file = shotName(args[0]) + (cmd === "shot" ? ".png" : "");
       actual = [workFile(join(dir, "shots", file)), ...args.slice(1)];
@@ -494,7 +516,12 @@ http.createServer(async (req, res) => {
     if (s && cmd !== "start") hash0 = await hashOf(s);
     out = await commands[cmd](s, actual, session, meta);
   } catch (e) {
-    error = ["fill", "type", "api", "cdp", "eval"].includes(cmd) ? "입력 또는 진단 명령을 마치지 못했습니다." : e.message;
+    if (e instanceof NavigationAddressError) {
+      error = e.message;
+      if (cmd === "goto") args = [];
+    } else {
+      error = ["fill", "type", "api", "cdp", "eval"].includes(cmd) ? "입력 또는 진단 명령을 마치지 못했습니다." : e.message;
+    }
   }
   // 기록 — 측정의 원본
   if (!SILENT.has(cmd)) {

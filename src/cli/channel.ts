@@ -5,7 +5,7 @@ import { OrbitError } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { testChannel } from "../gateway/deliver.ts";
 import { CHANNEL_KINDS, type Channel, attentionToday, channelPlainHttp, createChannel, deleteChannel, getChannel, listChannels, secretPresent, updateChannel } from "../gateway/store.ts";
-import { EXIT, type Io, UsageError, oneLine, parseArgs, str } from "./common.ts";
+import { EXIT, type Io, UsageError, missingArgument, oneLine, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit channel list [--json]                     알림 채널 목록(종류·켜짐·오늘 비긴급 N/상한)
@@ -41,7 +41,7 @@ async function channelMain(sub: string | undefined, rest: readonly string[], io:
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   const need = (what: string): string => {
     const v = p.pos[0];
-    if (v === undefined) throw new UsageError(`${what} 를 알려 주세요`);
+    if (v === undefined) throw missingArgument(what);
     return v;
   };
   const actor = actorOf();
@@ -94,12 +94,12 @@ async function channelMain(sub: string | undefined, rest: readonly string[], io:
       case "disallow": {
         const cur = getChannel(app, need("알림 채널 id"));
         const uid = str(p.flags["telegram-user"]);
-        if (uid === undefined) throw new UsageError("--telegram-user 를 알려 주세요");
+        if (uid === undefined) throw missingArgument("--telegram-user");
         const others = cur.allowList.filter((e) => e.telegramUserId !== uid);
         let next = others;
         if (sub === "allow") {
           const person = str(p.flags.person);
-          if (person === undefined) throw new UsageError("--person 을 알려 주세요");
+          if (person === undefined) throw missingArgument("--person");
           next = [...others, { telegramUserId: uid, personId: person }];
         }
         const ch = updateChannel(app, cur.id, { allowList: next }, actor);

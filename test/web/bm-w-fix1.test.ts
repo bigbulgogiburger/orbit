@@ -205,6 +205,29 @@ test("ORB-375 현재 checkout의 실행 단계만 표시하고 완료를 추정�
   }
 });
 
+test("ORB-381 이슈 상세의 만든 이: 사람·에이전트 이름과 터미널·Orbit·서버 부품의 표시 이름을 그린다", () => {
+  const people = { "person:p1": { kind: "person", id: "p1", name: "박미나" }, "agent:a1": { kind: "agent", id: "a1", name: "운영 담당" } };
+  const common = screen("components/common.tsx", {
+    "@/hooks/use-directory": { useDir: () => ({ actor: (id: keyof typeof people) => people[id], agentOf: () => null }) },
+  });
+  const parts = new Proxy({
+    Actor: (p: Record<string, unknown>) => common("Actor", p),
+    KV: (p: Record<string, unknown>) => common("KV", p),
+  }, { get: (o, k) => Reflect.get(o, k) ?? Reflect.get(fieldParts, k) });
+  for (const [createdBy, expected, href] of [
+    ["person:p1", "박미나"], ["agent:a1", "운영 담당", "#/agents/a1"],
+    ["cli:mina", "터미널 · mina"], ["cli", "터미널"], ["system", "Orbit"], ["", "Orbit"],
+    ["observe", "모니터링"], ["heartbeat", "하트비트"], ["zzz", "zzz"],
+  ] as const) {
+    const tree = expand(workPage({ createdBy }, [], { "@/components/common": parts })("WorkItemPage", { id: "w" }));
+    const row = nodes(tree).find((n) => n.children.some((c) => nodes(c)[0]?.type === "dt" && text(c) === "만든 이"));
+    assert.ok(row, "만든 이가 속성에 없다");
+    const value = nodes(row).find((n) => n.type === "dd");
+    assert.equal(text(value), expected, createdBy);
+    assert.equal(nodes(value).find((n) => n.type === "a")?.props.href, href, createdBy);
+  }
+});
+
 test("W-3 막힘의 이유는 최근 실행이 보류·실패일 때만 그 실행에서 - 후보를 만든 실행이면 원인을 지어내지 않는다", () => {
   const candidate = run({ status: "succeeded", outcome: "candidate" });
   const strip = stripOf(workPage({ status: "blocked" }, [candidate])("WorkItemPage", { id: "w" }));

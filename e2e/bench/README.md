@@ -32,6 +32,7 @@ bash bin/build-after.sh after "$AFTER_COMMIT"
 
 - `workDir`은 출력과 시험용 키를 둘 작업 폴더다. `repoDir`은 커밋을 읽을 제품 저장소이고 `buildDir`은 `workDir` 아래의 빌드 폴더다. `browserPath`에는 Edge 실행 파일의 절대 경로를 넣고, OpenSSL이 PATH에 없으면 `openssl`에 실행 파일의 절대 경로를 넣는다.
 - `ports`에는 다른 프로그램이 쓰지 않는 5000 이상의 포트를 넣는다. 데몬 및 브라우저 CDP는 시작·끝 범위를 각각 쓴다. 모의 Jenkins는 각 데몬 포트에 `jenkinsOffset`을 더한다. 포트와 범위는 서로 겹치지 않게 고른다.
+- 드라이버에서 화면을 열 때는 `127.0.0.1` 또는 `localhost`의 설정된 Orbit·로그인 중계 HTTP 포트를 쓴다.
 - 설정 파일을 다른 곳에 두면 `BENCH_CONFIG`에 파일의 절대 경로를 넣는다. 고정본을 고칠 때는 변경 이유와 측정 영향을 [CHANGES.md](frozen/CHANGES.md)에 적고 `node bin/freeze.mjs`로 지문을 다시 만든다. 같은 고정본으로 두 빌드를 잰다.
 - 빌드 두 벌은 각 커밋에 포함된 `web/`을 사용한다. 이미 결과 폴더가 있으면 새 작업 폴더를 쓰거나 보존할 이전 빌드를 옮긴다. 개발 중 미리보기는 `bash bin/build-preview.sh "$SNAPSHOT_COMMIT" "$WEB_WORKTREE"`로 `snap`에 만든다.
 
@@ -60,6 +61,8 @@ node bin/round.mjs base1 down A
 # 비교 빌드도 같은 묶음과 순서를 쓴다.
 node bin/round.mjs after1 seed A --build after
 ```
+
+같은 회차에 이미 등록된 홈은 같은 빌드로 다시 심을 수 있다. 비교 빌드로 바꿀 때는 새 회차 이름을 쓴다. ‘준비됨’ 전에 요청한 빌드에서 시작한 데몬이 응답하는지 확인한다.
 
 `lanes`의 `runDir`, `session`, `journey`를 [측정자 프롬프트](frozen/lane-prompt.md)에 넣고, 복사한 도구 폴더를 지정한다. 측정자는 [공통 지시서](frozen/lane-brief.md)와 자기 `journey.md`를 읽고, `BENCH_RUN`에 자기 회차 폴더를 넣어 드라이버를 부른다. 워크플로를 시작하기 전에 기준선과 비교 회차의 초기 맥락을 점검한다.
 

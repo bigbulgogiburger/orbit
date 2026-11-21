@@ -38,7 +38,6 @@ function propExpr(tag: string, name: string): string | null {
 // 바꾼 것이 없어 꺼진 저장 단추는 줄을 깔지 않는다(입력 전부터 같은 줄이 늘어서지 않게) — title 로만.
 const ALLOW: Readonly<Record<string, string>> = {
   "components/first-setup.tsx|taken === null": "목록을 못 읽은 이유(LIST_UNREAD)를 같은 줄에 이미 보인다",
-  "components/merge-gate.tsx|!canMerge(g)": "바로 아래 <Why> 가 MERGE_NOT_YET 를 보인다(ORB-244 시험이 고정)",
   "components/merge-gate.tsx|loading || decide !== true": "결정 권한이 없으면 NO_DECIDE_PUSH 줄을 바로 아래 보인다(ORB-208), loading 은 읽는 중",
   "pages/approvals.tsx|viewer || a.canApply !== true || roleBlock !== null": "바로 아래 roleBlock 줄과 <Why why={…applyWhy…}> 가 보인다(ORB-244)",
   "pages/projects.tsx|role === m.role": "바꾼 것이 없음 - title 로만",
@@ -60,6 +59,10 @@ test("ORB-265 꺼질 수 있는 실행 단추는 모두 보이는 이유를 가�
       if (/\sdisabledReason=/.test(tag)) continue;
       const ids = [...dis.matchAll(/\b(\w*[Ww]hy\w*)\b/g)].map((x) => x[1]!);
       if (ids.some((id) => new RegExp(`\\bwhy=\\{${id}\\b`).test(s))) continue;
+      if (f === "components/merge-gate.tsx" && dis === "!mergeReady") {
+        assert.match(s, /!mergeReady && !merged && \(\s*<p [^>]*data-testid="merge-off">[\s\S]*?MERGE_OFF_TEXT/);
+        continue;
+      }
       if (ALLOW[`${f}|${dis.trim()}`]) continue;
       bad.push(`${f}:${s.slice(0, m.index).split("\n").length} disabled={${dis.trim()}}`);
     }

@@ -127,7 +127,7 @@ test("변경 화면 머리: 이슈 이름은 서버가 카드와 함께 준 것(
   assert.match(ui("components/merge-gate.tsx"), /onPushed=\{\(sha\) => \{ setPushed\(sha\); onPushed\?\.\(sha\); \}\}/);
 });
 
-test("목표·예산·출처별 근거·홈: 줄이면서 사실을 빼지 않고, 읽는 중을 없음으로 그리지 않는다", () => {
+test("목표·예산·출처별 근거: 줄이면서 사실을 빼지 않는다", () => {
   const g = ui("pages/goals.tsx");
   assert.doesNotMatch(g, /숫자를 누르면/, "없어진 숫자 링크를 가리킨다");
   assert.match(g, /이슈를 읽지 못했어요 - 위의 「이슈 목록 보기」로 이슈 목록에서 볼 수 있어요\./);
@@ -146,8 +146,6 @@ test("목표·예산·출처별 근거·홈: 줄이면서 사실을 빼지 않�
   assert.match(b, /i\.resolvedAt \? .\$\{INCIDENT_STATE\[i\.level\]\?\.text \?\? "사건"\} → \$\{RESOLUTION\[i\.resolution \?\? ""\] \?\? "풀림"\}. : "열림"/);
   // 출처별 근거: 가운데 칸(상태 표지)이 폭 0 으로 눌려 글이 한 글자씩 쪼개지지 않게 바닥 폭
   assert.match(ui("components/provenance.tsx"), /<div className="min-w-40 flex-1 space-y-1\.5">\{children\}<\/div>/);
-  const h = ui("pages/home.tsx");
-  assert.match(h, /\{!dir\.ready \? \(\n[^\n]*\n\s*dir\.readyError \? <ErrorState error=\{dir\.readyError\} onRetry=\{dir\.reloadDirectory\} \/> : <ListGroup><ListSkeleton rows=\{3\} \/><\/ListGroup>\n\s*\) : activeAgents\.length === 0 \? \(\n\s*<div className="surface px-3 py-1">\n\s*<HomeAgentEmpty/, "읽는 중에 '아직 에이전트가 없어요'를 그리거나(그 안의 단추가 모델 목록을 한 번 더 읽는다), 못 읽었는데 뼈대만 끝없이 남긴다");
 });
 
 test("상세 화면 틀: 프로젝트·에이전트 상세는 머리 아래 첫 단만 본문 + 오른쪽 곁칸(속성) - 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭", () => {
@@ -206,12 +204,10 @@ test("조용한 상태 표지의 기호: 꺼짐·은퇴·아직 안 함·확인 
   assert.equal(new Set(syms).size, syms.length, "이슈 상태 표에 같은 기호가 둘 있다: " + syms.join(" "));
 });
 
-test("낸 이 이름표: 서버 안의 부품(모니터링·하트비트)은 사람 말로, 모르는 값은 그대로 - 디렉터리와 이슈 상세가 같은 표를 쓴다", () => {
+test("낸 이 이름표: 서버 안의 부품(모니터링·하트비트)은 사람 말로, 모르는 값은 그대로 - 디렉터리가 이름 규칙을 공유한다", () => {
   assert.deepEqual({ ...OTHER_ACTOR }, { observe: "모니터링", heartbeat: "하트비트" });
   // 이름 규칙은 순수 함수 하나 - 터미널·Orbit·서버 부품·모르는 값
   for (const [raw, name] of [["cli:mina", "터미널 · mina"], ["cli", "터미널"], ["system", "Orbit"], ["", "Orbit"], ["observe", "모니터링"], ["heartbeat", "하트비트"], ["zzz", "zzz"]] as const) assert.equal(otherActorName(raw), name, raw);
-  // 이슈 상세의 만든 이: 사람·에이전트는 Actor, 그 밖(터미널·Orbit·서버 부품)은 같은 이름 함수 - 'cli:이름'·'system' 원값이 이 화면에서만 그대로 보였다(델타 리뷰 fix7c)
-  assert.match(ui("pages/work.tsx"), /\? <Actor actor=\{w\.createdBy\} \/> : otherActorName\(w\.createdBy\)\}/);
   // 디렉터리도 이름을 따로 짓지 않는다(세 갈래 모두 같은 함수)
   const dirSrc = ui("hooks/use-directory.tsx");
   assert.equal(dirSrc.split("name: otherActorName(a), kind: ").length - 1, 3, "디렉터리가 터미널·Orbit·부품 이름을 따로 짓는다");

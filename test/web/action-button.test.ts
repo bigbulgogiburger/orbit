@@ -15,6 +15,26 @@ import { CLOSE_CHAT_CONFIRM, brainDeleteConfirm, builderDirty, closeAsk, objectP
 const source = readFileSync(new URL("../../ui/src/components/common.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
 
+test("ORB-382: an accessible name and caller descriptions survive busy, results and a disabled reason", async () => {
+  const h = harness();
+  Object.assign(h.props, { "aria-label": "요청의 첫 응답 기록", "aria-describedby": "context directions", confirm: "" });
+  h.render();
+  const button = () => h.find("Button")!;
+  assert.equal(button().props["aria-label"], "요청의 첫 응답 기록");
+  assert.equal(button().props["aria-describedby"], "context directions");
+  h.click();
+  h.render();
+  assert.equal(button().props["aria-busy"], true);
+  const resultId = h.find("p")!.props.id;
+  assert.equal(button().props["aria-describedby"], `context directions ${resultId}`);
+  await h.finish();
+  assert.equal(button().props["aria-describedby"], `context directions ${resultId}`);
+  Object.assign(h.props, { disabled: true, disabledReason: "지금 답할 수 없어요" });
+  h.render();
+  const whyId = h.find(h.module.exports.Why)!.props.id;
+  assert.equal(button().props["aria-describedby"], `context directions ${whyId} ${resultId}`);
+});
+
 test("ORB-355 느린 행동은 진행 문구를 보이고 완료 문구를 칸에 남긴다", async () => {
   const h = harness(); Object.assign(h.props, { confirm: "", busyLabel: "읽는 중…" }); h.render();
   h.click(); h.render();
@@ -401,12 +421,13 @@ test("ORB-124: 실패·보류를 말하는 실제 화면 ok 콜백에 실패 응
   }
 });
 
-test("ORB-124: AI 리뷰 결과 - 지적 있음·알 수 없음은 주황, 지적 없음은 안내(파랑)이고 초록이 아니다(승인 아님)", () => {
-  const review = runCallback(okCallbacks().find((c) => /repo\.tsx/.test(c.where) && /AI 리뷰 끝/.test(c.expr))!.expr);
-  const tone = (state: string) => (review({ outcome: "review", state }) as { tone: string }).tone;
-  assert.equal(tone("FINDINGS"), "warn");
-  assert.equal(tone("UNKNOWN"), "warn");
-  assert.equal(tone("NO_FINDINGS"), "info");
+test("ORB-124: AI 리뷰 요청은 성공 알림으로 결과를 확정하지 않는다", () => {
+  const repo = readFileSync(new URL("../../ui/src/pages/repo.tsx", import.meta.url), "utf8");
+  const review = repo.slice(repo.indexOf("const reviewButton"), repo.indexOf("const jump"));
+  assert.match(review, /post<.*>\(`\$\{base\}\/review`/);
+  assert.doesNotMatch(review, /\bok=/);
+  assert.match(review, /else toast\([^\n]*"warn"\)/);
+  assert.match(review, /refresh\(\)/);
 });
 
 test("ORB-124: 검사 기록이 실패면 빨강, 통과면 초록 · 트래커 가져오기 사용 불가는 주황", () => {

@@ -1,6 +1,7 @@
 // 측정 환경 공통 — 홈 등록부(이름 → 포트·빌드·모드). 사용자 홈과 포트는 쓰지 않는다.
 import { fileURLToPath } from "node:url";
 import { loadConfig, workPath } from "./config.mjs";
+import { assertHomeBuild } from "./round-build.mjs";
 export { maskText as maskLinks } from "./redact.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
@@ -37,11 +38,11 @@ export function homeDir(home) {
   return workFile(`${ROOT}/homes/${home}`);
 }
 
-/** 홈을 등록한다(있으면 그대로 돌려준다). build·dev 는 처음 등록할 때만 정해진다 — 바꾸려면 reset. */
+/** 홈을 등록한다. 기존 홈에 빌드를 명시하면 등록된 빌드와 일치해야 한다. */
 export function ensureHome(home, opts = {}) {
   homeDir(home);
   const r = readReg();
-  if (r[home]) return r[home];
+  if (r[home]) return opts.build === undefined ? r[home] : assertHomeBuild(home, r[home], opts.build);
   const build = opts.build ?? "base";
   if (!Object.hasOwn(BUILDS, build)) throw new Error("모르는 빌드입니다. base, after, snap 중 하나를 고르세요.");
   const used = new Set(Object.values(r).map((h) => h.port));

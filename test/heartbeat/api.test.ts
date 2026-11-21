@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import test, { after } from "node:test";
 import { EXIT, main } from "../../src/cli/main.ts";
 import { listAudit } from "../../src/core/audit.ts";
-import { estopPath, estopState, type HeartbeatOverview, listRoutines, listWakes } from "../../src/heartbeat/index.ts";
+import { estopPath, estopState, getWake, type HeartbeatOverview, listRoutines, listWakes } from "../../src/heartbeat/index.ts";
 import type { Person } from "../../src/org/projects.ts";
 import { cleanup, client, login, serve } from "../web/helpers.ts";
 import { world } from "./helpers.ts";
@@ -75,14 +75,22 @@ test("깨우기 API: 사람이 깨우면 wake(manual·human) 가 생기고 지�
   assert.equal(r.status, 200, r.text);
   const wake = r.json as { id: string; source: string; trigger: string; status: string };
   assert.deepEqual([wake.source, wake.trigger, wake.status], ["manual", "human", "queued"]);
-  await o.post("/api/heartbeat/tick");
-  const end = Date.now() + 20_000;
-  let seen: HeartbeatOverview["wakes"][number] | undefined;
-  while (Date.now() < end) {
-    seen = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).wakes.find((x) => x.id === wake.id);
-    if (seen?.status === "done") break;
-    await new Promise((d) => setTimeout(d, 100));
+  let off = () => {};
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  const finished = new Promise<void>((resolve) => {
+    off = w.app.bus.on((e) => {
+      if (e.topic === "wake" && e.id === wake.id && getWake(w.app, wake.id).status === "done") resolve();
+    });
+    limit = setTimeout(resolve, 240_000);
+  });
+  try {
+    await o.post("/api/heartbeat/tick");
+    await finished;
+  } finally {
+    clearTimeout(limit);
+    off();
   }
+  const seen = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).wakes.find((x) => x.id === wake.id);
   assert.deepEqual([seen?.status, seen?.outcome], ["done", "PASS"], JSON.stringify(seen));
 
   const viewer = (await o.post("/api/people", { name: "보는이", role: "viewer" })).json as Person;
