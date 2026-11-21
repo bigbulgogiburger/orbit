@@ -8,6 +8,7 @@ import { transformSync } from "esbuild";
 import {
   defaultMonitorAgent, issuesLine, nextReadLine, readResultText, sourceBadge, templateStage, unreadableNext,
 } from "../../ui/src/lib/observe.ts";
+import * as format from "../../ui/src/lib/format.ts";
 import { routeAgent } from "../../src/observe/group.ts";
 import { createAgent, listAgents } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
@@ -42,7 +43,10 @@ const parts = new Proxy({
   fieldAria: (id: string) => ({ id }),
 } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? part });
 
-function render(file: string, name: string, props: Record<string, unknown>, o: { sources?: unknown[]; agents?: unknown[]; projects?: unknown[]; role?: string; states?: unknown[] } = {}) {
+function render(file: string, name: string, props: Record<string, unknown>, o: {
+  sources?: unknown[]; agents?: unknown[]; projects?: unknown[]; role?: string; states?: unknown[];
+  clock?: { useNow: () => number; When: unknown };
+} = {}) {
   const module = { exports: {} as Record<string, unknown> };
   let at = 0;
   const extra = name === "AddSource" ? "\nexport { AddSource };" : "";
@@ -53,13 +57,17 @@ function render(file: string, name: string, props: Record<string, unknown>, o: {
         const i = at++;
         return [o.states && i in o.states ? o.states[i] : typeof init === "function" ? (init as () => unknown)() : init, () => {}];
       } };
-      if (key === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (url: string | null) => ({ reload() {}, data: url === "/api/observe/sources" ? { sources: o.sources ?? [] } : undefined }) };
+      if (key === "@/hooks/use-api") return { useNow: o.clock?.useNow ?? Date.now, useApi: (url: string | null) => ({ reload() {}, data: url === "/api/observe/sources" ? { sources: o.sources ?? [] } : undefined }) };
       if (key === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: o.projects ?? [project], agents: o.agents ?? [ops], projectOf: () => project }) };
       if (key === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null }) };
       if (key === "@/lib/store") return { sessionStore: {}, useStore: () => ({ person: { id: "owner", role: o.role ?? "owner" } }), bumpChange() {} };
       if (key === "@/lib/api") return { enc: encodeURIComponent };
       if (key === "@/pages/observe-template") return { CLOUD_NAMES: {}, CLOUD_CLI: {}, CliNotice: () => null, ReadOnlyCloudHelp: () => null, TemplateSourceSummary: () => null };
       if (key === "@/components/observe-metrics") return { defaultMetrics: () => ({}), MetricFields: () => null, MetricSettings: () => null, MetricSummary: () => null };
+      if (key === "@/components/common" && o.clock) {
+        const { When } = o.clock;
+        return new Proxy(parts, { get: (p, k) => k === "When" ? When : Reflect.get(p, k) });
+      }
       if (key.startsWith("@/components/")) return parts;
       if (key.startsWith("@/lib/")) return req(new URL(`../../ui/src/${key.slice(2)}.ts`, import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
       if (key === "lucide-react") return new Proxy({}, { get: () => () => null });
@@ -84,6 +92,55 @@ test("ORB-367 소스 요약 줄: 상태·이름·대상·마지막 읽기·다�
   assert.ok(html.indexOf("지금 읽기") > 0 && html.indexOf("지금 읽기") < fold, "지금 읽기가 접힘 안에 들어갔다");
   // 맨 위 규칙 띠는 없다 - 접힘 안의 설명으로
   assert.ok(html.indexOf("SSH 는 지문을 확인한 서버만 읽어요") > html.indexOf("무엇을 읽고 무엇을 남기나요?"));
+});
+
+test("ORB-384 같은 소스 응답에서 시계 틱만으로 다음 읽기와 마지막 읽기 글이 바뀐다", () => {
+  let now = Date.now();
+  const date = class extends Date { static override now() { return now; } };
+  const timers: { tick: () => void; period: number }[] = [];
+  const effects: (() => () => void)[] = [];
+  let redraws = 0;
+  const hooks = {
+    useState: (initial: unknown) => [initial, () => { redraws++; }],
+    useEffect: (effect: () => () => void) => { effects.push(effect); },
+  };
+  const load = (file: string, mocks: Record<string, unknown>) => {
+    const module = { exports: {} as Record<string, any> };
+    runInNewContext(transformSync(read(file), { loader: "tsx", format: "cjs", jsx: "automatic" }).code, {
+      module, exports: module.exports, Date: date,
+      setInterval: (tick: () => void, period: number) => { timers.push({ tick, period }); },
+      require: (name: string) => mocks[name] ?? (name === "react/jsx-runtime" ? req(name) : parts),
+    });
+    return module.exports;
+  };
+  const { useNow } = load("hooks/use-api.ts", { react: hooks, "@/lib/store": {}, "@/lib/api": {} });
+  const wrapper = ({ children }: { children: unknown }) => children;
+  const { When } = load("components/common.tsx", {
+    react: React, "@/hooks/use-api": { useNow }, "@/lib/format": format,
+    "@/components/ui/tooltip": { Tooltip: wrapper, TooltipTrigger: wrapper, TooltipContent: () => null },
+    cn: { cn: () => "" },
+  });
+  const sources = [Object.freeze({
+    ...base, lastReadAt: new Date(now - 25_000).toISOString(), nextReadAt: new Date(now + 35_000).toISOString(),
+  })];
+  const draw = () => render("pages/observe.tsx", "ObservePage", {}, { sources, clock: { useNow, When } });
+  const first = draw();
+  assert.match(first, /1분 안에 다시 읽어요/);
+  assert.match(first, /마지막으로 읽은 때 <time[^>]*>방금<\/time>/);
+  const unmount = effects.splice(0).map((mount) => mount());
+  try {
+    assert.equal(timers.length, 1);
+    assert.equal(timers[0]?.period, 30_000);
+    now += 30_000;
+    timers[0]?.tick();
+    assert.equal(redraws, 2, "소스 카드와 상대 시각이 각각 다시 그리기를 요청해야 한다");
+    const after = draw();
+    assert.match(after, /곧 다시 읽어요/);
+    assert.match(after, /마지막으로 읽은 때 <time[^>]*>1분 전<\/time>/);
+    assert.doesNotMatch(after, /1분 안에 다시 읽어요|>방금<\/time>/);
+  } finally {
+    for (const off of unmount) off();
+  }
 });
 
 test("ORB-367 만든 이슈 수를 모르면(null·옛 서버) 숫자를 쓰지 않고, 0 이면 없다고만 한다", () => {
