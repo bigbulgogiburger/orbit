@@ -332,7 +332,7 @@ test("ORB-363 H4 역할 설명 줄은 고른 값에 따라 바뀌고, 고르는 
   for (const r of Object.keys(labels.ROLE)) assert.ok(setup.ROLE_DOES[r], `${r} 설명이 없다`);
   assert.notEqual(setup.ROLE_DOES.lead, setup.ROLE_DOES.builder);
   const c = src("components/create-dialogs.tsx");
-  assert.match(c, /\{ name: "role", label: "역할", type: "select", options: Object\.entries\(ROLE\)\.map\(\(\[k, name\]\): \[string, string\] => \[k, ROLE_USE\[k\] \? `\$\{name\} - \$\{ROLE_USE\[k\]\}` : name\]\), value: role, pick: \(v\) => <RoleHelp role=\{v\} \/> \}/);
+  assert.match(c, /\{ name: "role", label: "역할", type: "select", options: Object\.entries\(ROLE\)\.map\(\(\[k, name\]\): \[string, string\] => \[k, ROLE_USE\[k\] \? `\$\{name\} - \$\{ROLE_USE\[k\]\}` : name\]\), value: role, pick: \(v\) => <RoleHelp role=\{v\} \/>, wide: true \}/);
   const help = c.slice(c.indexOf("function RoleHelp"), c.indexOf("/** 에이전트 만들기 — 설명해서"));
   assert.match(help, /const does = ROLE_DOES\[role\];/);
   assert.match(help, /\{role !== "lead" && <> \{START_MODE\.notLead\}<\/>\}/, "담당이 아니면 두 선택이 언제 효과가 있는지");

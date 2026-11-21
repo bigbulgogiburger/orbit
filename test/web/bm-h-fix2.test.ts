@@ -69,12 +69,28 @@ test("리뷰 H-1·PINT-3·H-7 화면 글이 서버 사실과 같다 - 짧은 해
   assert.match(START_MODE.startHint, /Orbit 에서 결정 권한이 있는 사람이 만든 이슈만 바로 시작하고, 그 밖의 이슈\(트래커에서 가져온 것 포함\)는 승인을 물어요\./);
   assert.doesNotMatch(START_MODE.startHint, /사람이 만든 이슈만 바로 시작하고, 트래커/, "옛 글 - 만든 사람의 결정 권한 조건이 빠졌다");
   // (라) 담당이 이슈를 가져오는 것은 스위치를 켰을 때만 · 나누지 않는다(담당은 바꾸지 않는다)
-  assert.match(ROLE_DOES.lead!, new RegExp(`^'${P}'를 켜면 `));
+  assert.match(ROLE_DOES.lead!, new RegExp(`^프로젝트마다 한 명인 대표예요\\. '${P}'를 켜면 '할 일' 이슈를 가져와 직접 하거나, 직속 에이전트가 맡은 이슈는 그 에이전트가 하게 해요\\.$`));
   assert.doesNotMatch(ROLE_DOES.lead!, /나눠요/);
   // 쉬운 말 규칙: 긴 줄표 없음 · 역할 원값은 문장 속에 없다(줄 끝 표지로)
   for (const t of [START_MODE.pickup, START_MODE.start, START_MODE.pickupHint, START_MODE.startHint, START_MODE.notLead, ROLE_DOES.lead!, setup.ROLE_LEAD_DEFAULT_WHY]) {
     assert.doesNotMatch(t, /—/, t);
     assert.doesNotMatch(t, /\b(lead|builder|reviewer|qa|ops|approver|owner|autoPickup|autoStart)\b/, `문장 속 원값: ${t}`);
+  }
+});
+
+test("ORB-402 좁은 에이전트 양식에서 만들기가 꺼진 이유와 제출 단추가 붙는다", () => {
+  const { SpecForm } = load("components/spec-form.tsx", {
+    react: { useId: () => "form", useState: (v: unknown) => [typeof v === "function" ? v() : v, () => {}], useRef: (current: unknown) => ({ current }) },
+    cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
+  });
+  for (const whyBeforeSubmit of [true, false]) {
+    const tree = SpecForm({ fields: [], blockWhy: () => "모델을 골라 주세요", whyBeforeSubmit });
+    const footer = tree.children.at(-1);
+    const controls = footer.children.filter((n: Node | undefined) => n?.props?.id === "form-why" || n?.props?.type === "submit");
+    assert.deepEqual(Array.from(controls, (n: Node) => n.type), whyBeforeSubmit ? ["p", "Button"] : ["Button", "p"]);
+    const submit = controls.find((n: Node) => n.type === "Button");
+    assert.equal(submit.props.disabled, true);
+    assert.equal(submit.props["aria-describedby"], "form-why");
   }
 });
 

@@ -77,12 +77,14 @@ test("ORB-329 10·11·13 스킬 만들기: 모델 0 이면 빈 고르기 칸·�
   assert.equal(count(s, "{brainPickText(b)}"), 2);
 });
 
-test("ORB-329 12 에이전트 양식: 위 경고가 말한 이유를 「만들기」 아래에 또 쓰지 않는다(단추는 그대로 꺼짐)", () => {
+test("ORB-329 12 에이전트 양식: 모델 안내가 말한 이유를 두 번 그리지 않는다(단추는 그대로 꺼짐)", () => {
   const f = read("ui/src/components/spec-form.tsx");
   assert.match(f, /const whyLine = why !== null && why !== whyShownAbove \? why : null;/);
   assert.match(f, /disabled=\{busy \|\| why !== null\}/, "이유를 숨기며 단추까지 켰다");
-  assert.match(f, /\{whyLine !== null && \(/);
-  assert.match(read("ui/src/components/create-dialogs.tsx"), /whyShownAbove=\{noBrain \? AGENT_NEED_BRAIN : null\}/);
+  assert.match(f, /const reason = whyLine !== null && <p[^>]+>\{whyLine\}<\/p>/);
+  const dialog = read("ui/src/components/create-dialogs.tsx");
+  assert.match(dialog, /whyShownAbove=\{noBrain \? AGENT_NEED_BRAIN : null\}/);
+  assert.match(dialog, /whyBeforeSubmit=\{kind === "agent"\}[\s\S]*footer=\{noBrain \? \([\s\S]*\{AGENT_NEED_BRAIN\}[\s\S]*href="#\/brains"/);
 });
 
 test("ORB-329 14 이슈 목록: 끝·취소만 남은 거르기 결과에도 빈 상태 안내와 「이슈 만들기」", () => {
