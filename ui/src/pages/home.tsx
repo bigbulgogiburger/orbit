@@ -18,7 +18,7 @@ import { usePermit } from "@/hooks/use-permit";
 import { post } from "@/lib/api";
 import { greeting, localizeTimes } from "@/lib/format";
 import { setupDone, showFirstSetup } from "@/lib/setup";
-import { agentIdOfHref, inAppHref, withQuery } from "@/lib/route";
+import { agentIdOfHref, inAppHref, parseHash, withQuery } from "@/lib/route";
 import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
 import { codeIn, hideCodes, reviewBadge, runKindLabel, runLine, runNewsTitle } from "@/lib/run-text";
@@ -44,7 +44,6 @@ type FeedItem = {
   title: string;
   body: string;
   href: string | null;
-  verb: string;
   unread?: boolean;
   notificationId?: string;
   /** 나를 기다리는 것 줄의 종류 — 요약 칩이 탭과 같은 피드에서 센다(ORB-317 Z-12). */
@@ -154,7 +153,6 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
     notificationId: i.notificationId,
     code,
     steps: stepsOf(code, i.projectId, href, estop),
-    verb: i.href.startsWith("#/work/") ? "이슈 보기" : i.href.startsWith("#/agents/") ? "에이전트 보기" : meta.verb,
   };
 }
 
@@ -184,7 +182,6 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
       href,
       code: n.code ?? codeIn(n.body),
       steps: stepsOf(n.code ?? codeIn(n.body), n.projectId, href, estop),
-      verb: "열어 보기",
       unread: n.readAt === null,
       notificationId: n.id,
     });
@@ -208,7 +205,6 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
       title: runNewsTitle(what, r.status),
       body: line.reason ? `${line.text} - ${line.reason}` : line.text,
       href: r.agentId ? `#/agents/${encodeURIComponent(r.agentId)}` : "#/runs",
-      verb: r.agentId ? "에이전트 보기" : "실행 기록",
       run: r,
     });
   }
@@ -246,6 +242,7 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
   const cost = item.run && item.run.costUsd !== null ? `비용 $${item.run.costUsd.toFixed(4)}` : null;
   const metaText = [who, where, item.body ? localizeTimes(item.body) : null, cost].filter(Boolean).join(" · ");
   const canRead = Boolean(canChange && item.unread && item.notificationId);
+  const decisionRoute = item.filter === "decide" && item.href !== null ? parseHash(item.href).name : null;
   return (
     <div>
       <ListRow
@@ -268,6 +265,8 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
         badges={
           <>
             {item.unread && <span className="size-2 rounded-full bg-primary" aria-label="읽지 않음" />}
+            {decisionRoute === "repo" && <Tone tone="muted">merge 결정</Tone>}
+            {decisionRoute === "approval" && <Tone tone="muted">승인 카드</Tone>}
             <RowBadge item={item} />
             <CodeHint code={item.code} />
           </>

@@ -155,6 +155,23 @@ test("ORB-402 늦게 받은 알림은 볼 일 수를 바꾸지 않고 알림 링
   }
 });
 
+test("ORB-383 merge 결정과 승인 카드의 종류가 구분되고 실제 카드 상태는 그대로다", () => {
+  const items = [
+    att("decide", "#/projects/p/repos/root?head=a&base=b", "merge 검토"),
+    att("decide", "#/approvals/c1", "배포 요청"),
+    att("apply", "#/projects/p/repos/root?head=c&base=d", "적용 대기 merge"),
+    att("apply", "#/approvals/c2", "적용 대기 카드"),
+  ];
+  const rows = home({ dir: { attention: { items, summary: { running: 0 } } } }).filter((x) => x.type === "ListRow");
+  for (const [i, item] of items.entries()) {
+    const row = rows.find((x) => x.props.href === item.href)!;
+    assert.match(textOf(row.props.badges), i % 2 === 0 ? /merge 결정/ : /승인 카드/);
+    assert.equal(row.props.action, undefined);
+  }
+  assert.equal(rows[0]!.props.href, items[0]!.href);
+  assert.doesNotMatch(src("pages/home.tsx"), /\bverb:/);
+});
+
 test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 하나 - 줄 안에 단추·링크가 없고, href 는 서버가 준 답하는 화면 그대로", () => {
   const items = [att("decide", "#/projects/p/repos/r?head=abc&base=def", "shop-api · 결제 재시도 이슈")];
   const n = home({ dir: { attention: { items, counts: {}, summary: { projects: 1, agents: 1, running: 0 } } } });
