@@ -420,12 +420,20 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
   );
 }
 
-function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reload: () => void }) {
+function WriteDeniedNotice({ note }: { note: ReturnType<typeof writeDeniedNote> }) {
+  if (note === null) return null;
+  return <Notice tone="warn">
+    {note.text}{" "}
+    {note.href !== null && <a href={note.href} className="font-medium underline">{PERMISSION_REQUEST_LINK}</a>}
+    {note.hint && <span className="ml-1">{note.hint}</span>}
+  </Notice>;
+}
+
+function DelegateRunRow({ r, w, reload, permissionAbove = false }: { r: DelegateRun; w: WorkDetail; reload: () => void; permissionAbove?: boolean }) {
   const commit = strOf(r.refs.commit);
   const tree = strOf(r.refs.tree);
   const root = strOf(r.refs.repoRoot);
   const cards = idsOf(r.refs.cardIds);
-  const denied = writeDeniedNote(r);
   // 카드가 없어도 후보 커밋이 남았으면(검사 직전 보류 등) 그 변경을 볼 길을 준다 — '검사는 사람이 누르세요'의 그 화면(ORB-315 재확인 T073)
   const rangeHref = commit && root ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(root)}`, commit, strOf(r.refs.base)) : null;
   const cardHref = cards.length > 0 ? rangeHref : null;
@@ -451,17 +459,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
       {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(plainText(r.error ?? candidateText(r.summary ?? "")))}</p>}
       {r.status === "held" && !isBudgetUnset(r.outcome) && <HoldSteps code={holdCode(r.outcome, r.error)} projectId={w.projectId} />}
       {r.status === "held" && isBudgetUnset(r.outcome) && <BudgetUnsetNote />}
-      {denied && (
-        <Notice tone="warn">
-          {denied.text}{" "}
-          {denied.href !== null ? (
-            <a href={denied.href} className="font-medium underline">
-              {PERMISSION_REQUEST_LINK}
-            </a>
-          ) : null}
-          {denied.hint && <span className="ml-1">{denied.hint}</span>}
-        </Notice>
-      )}
+      {!permissionAbove && <WriteDeniedNotice note={writeDeniedNote(r)} />}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
         {r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs" />}
         {r.brain && <span>모델 {r.brain}</span>}
@@ -525,6 +523,12 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
   const waiting = v.queue.filter((x) => x.claimedAt === null);
   const active = v.runs.filter((r) => r.status === "running");
   const past = v.runs.filter((r) => r.status !== "running");
+  const pendingPermissions = new Map<string, NonNullable<ReturnType<typeof writeDeniedNote>>>();
+  for (const r of past) {
+    if (!r.permissionRequestId) continue; // API에서 열린 요청과 답 접수 상태에만 준다.
+    const note = writeDeniedNote(r);
+    if (note?.href === `#/approvals/${enc(r.permissionRequestId)}`) pendingPermissions.set(r.id, note);
+  }
   return (
     <Section className={className} title="위임 기록" bodyClassName="space-y-2">
       {cards.map((c) => (
@@ -541,6 +545,7 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
           {waiting.some((x) => x.result === ESTOP_WAIT) ? "착수 카드가 적용됐지만 모두 멈춤 중이라 시작하지 않아요 - 풀면 다음 틱에 시작해요." : "착수 카드가 적용됐어요 - 다음 하트비트 틱에 시작해요."}
         </Notice>
       )}
+      {[...pendingPermissions].map(([runId, note]) => <WriteDeniedNotice key={runId} note={note} />)}
       {active.length > 0 && (
         <ul className="divide-y divide-border/50">
           {active.map((r) => (
@@ -554,7 +559,7 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
           <Why why="검사 기록·리뷰·결정 카드로 결과를 확인해요. 모델의 말만으로 끝났다고 보지 않아요." />
           {past.length === 0 ? <p className="text-sm text-muted-foreground">지난 위임 실행 기록이 없어요.</p> :
             <ul className="divide-y divide-border/50">
-              {past.map((r) => <DelegateRunRow key={r.id} r={r} w={w} reload={reload} />)}
+              {past.map((r) => <DelegateRunRow key={r.id} r={r} w={w} reload={reload} permissionAbove={pendingPermissions.has(r.id)} />)}
             </ul>}
         </div>
       </details>

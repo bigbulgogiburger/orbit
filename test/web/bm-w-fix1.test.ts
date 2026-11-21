@@ -310,6 +310,28 @@ test("ORB-375 에이전트 상세도 진행 중인 위임의 카드 단계와 �
   assert.match(message({}), /현재 단계를 확인하지 못했어요/);
 });
 
+test("RVB 열린 권한 요청은 접힘 밖에서 한 번에 열고, 닫힌 카드·과거 실행은 기록에 남긴다", () => {
+  const permissions = [
+    run({ id: "run-open", status: "held", writeDenied: true, permissionRequestId: "open-card", permissionRequest: { id: "open-card", status: "open" } }),
+    run({ id: "run-answered", status: "failed", writeDenied: true, permissionRequestId: "answered-card", permissionRequest: { id: "answered-card", status: "answered", answer: "hold" } }),
+    run({ id: "run-closed", status: "held", writeDenied: true, permissionRequestId: null, permissionRequest: { id: "closed-card", status: "applied", answer: "reject", appliedAt: new Date().toISOString() } }),
+  ];
+  const tree = workPage({}, permissions)("WorkItemPage", { id: "w" });
+  const panel = nodes(tree).find((n) => typeof n.type === "function" && n.type.name === "DelegateRuns");
+  assert.ok(panel);
+  const rendered = expand(panel);
+  const folded = nodes(rendered).find((n) => n.type === "details" && n.props.id === "work-delegate-runs");
+  assert.ok(folded && folded.props.open === undefined);
+  const linksTo = (v: unknown, id: string) => nodes(v).filter((n) => n.type === "a" && n.props.href === `#/approvals/${id}`);
+  for (const id of ["open-card", "answered-card"]) {
+    assert.equal(linksTo(rendered, id).length, 1);
+    assert.equal(linksTo(folded, id).length, 0);
+  }
+  assert.match(text(rendered), /답이 접수됐고 아직 적용 전이에요/);
+  assert.equal(linksTo(folded, "closed-card").length, 1);
+  for (const r of permissions) assert.ok(nodes(folded).some((n) => n.type === "IdChip" && n.props.id === r.id));
+});
+
 test("W-2·TEXT-3 에이전트 설정의 멈춤 사유는 모두 - 사람 말 + 줄 끝 원래 코드, 모르는 코드는 뜻을 지어내지 않는다", () => {
   const all = nodes(agentPage(false));
   const holdRow = (ns: typeof all) => ns.filter((n) => n.type === "KV").flatMap((n) => n.props.rows as unknown[]).find((r) => Array.isArray(r) && r[0] === "멈춤 사유") as [string, unknown];
