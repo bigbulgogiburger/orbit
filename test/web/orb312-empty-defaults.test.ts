@@ -16,7 +16,7 @@ test("ORB-312 1 실행 기록: 전체가 0건이면 거르기와 상관없이 �
   assert.equal(runsListEmpty(0, false, undefined), "first");
   assert.equal(runsListEmpty(3, true, 0), "rows");
   const r = ui("pages/runs.tsx");
-  assert.match(r, /const any = useApi<\{ runs: Run\[\] \}>\(filtered && q\.data\?\.runs\.length === 0 \? "\/api\/runs\?limit=1" : null\);/);
+  assert.match(r, /const any = useApi<\{ runs: Run\[\] \}>\(filtered && page\?\.runs\.length === 0 \? "\/api\/runs\?limit=1" : null\);/);
   assert.match(r, /\{runsListEmpty\(runs\.length, filtered, any\.error === null \? any\.data\?\.runs\.length : undefined\) === "filtered" \? \(/);
   assert.doesNotMatch(r, /runs\.length === 0 && \(filter\.problemsOnly \|\| filter\.hideObserveReads\)/, "옛 판정(거르기만 보면 거르기 안내)이 남았다");
 });

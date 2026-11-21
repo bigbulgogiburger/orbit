@@ -153,13 +153,14 @@ test("ORB-194-C: 합친 상태에서도 merge 단추는 꺼져 있고, 판정 �
 test("ORB-194-C: 칸 맨 위는 합친 상태를 먼저 보이고(merge commit·시각), 경고는 접힌 보조 정보로 내린다", () => {
   const s = read("ui/src/components/merge-gate.tsx");
   assert.match(s, /const merged = mergedStateOf\(g\);/);
-  assert.match(s, /merged \? "합쳤어요" : pass \? "합쳐도 돼요" : nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/, "merge 기록이 없으면 그대로 보류 문구(합칠 것이 없으면 그렇게 - ORB-318)");
-  assert.match(s, /k=\{merged \? "succeeded" : pass \? "PASS" : "HOLD"\}/);
+  assert.match(s, /gate\.refreshing \? "판정을 기다려요" : merged \|\| settling \? "합쳤어요" : pass \? "합쳐도 돼요" : nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/, "방금 끝낸 요청과 서버 기록이 없으면 현재 판정을 표시");
+  assert.match(s, /k=\{gate\.refreshing \? "HOLD" : merged \|\| settling \? "succeeded" : pass \? "PASS" : "HOLD"\}/);
   assert.match(s, /<IdChip id=\{merged\.newOid\}/);
   assert.match(s, /<When iso=\{merged\.at\}/);
   // 병합 기록이 있으면 접고, 합칠 것이 없는 변경(기록 없음)도 접는다(ORB-318) — 그 밖에는 그대로 펼친다
-  assert.match(s, /\{merged \? \(\s*<details[^>]*>\s*<summary[^>]*>[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*\) : nothing \? \([\s\S]*?<details[^>]*data-testid="nothing-to-merge"[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*<\/>\s*\) : \(\s*warnings\s*\)\}/);
-  assert.match(s, /disabled=\{!canMerge\(g\)\}/, "merge 단추 조건은 그대로");
+  assert.match(s, /\{gate\.refreshing \? null : merged \? \(\s*<details(?![^>]*\bopen\b)[^>]*>\s*<summary[^>]*>[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*\) : nothing \? \([\s\S]*?<details(?![^>]*\bopen\b)[^>]*data-testid="nothing-to-merge"[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*<\/>\s*\) : \(\s*warnings\s*\)\}/);
+  assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, gate\.refreshing, settling\);/);
+  assert.match(s, /disabled=\{!mergeReady\}/, "merge 단추가 현재 판정에 연결된다");
   const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(s)?.[1] ?? "";
   assert.match(summary, /합친 뒤에 남은 안내/);
 });
