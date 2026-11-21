@@ -75,3 +75,39 @@ test("benchmark score table displays unknown checks and excludes them from avera
   assert.match(table.split("\n").at(-1), /3\.33$/);
   assert.doesNotMatch(formatScoreTable(scoreRows({ "근거 없음": { keys: ["absent"] } })), /NaN/);
 });
+
+test("benchmark navigation allows only configured Orbit and login broker addresses", async () => {
+  const { documentRequestCommand, navigationUrl } = await import(moduleUrl("navigation"));
+  const ports = { broker: 18080, daemonStart: 18100, daemonEnd: 18102, driver: 18081 };
+  for (const url of [
+    "http://127.0.0.1:18100/#/projects",
+    "http://localhost:18102/#/work",
+    "http://localhost:18080/login/sample",
+  ]) assert.equal(navigationUrl(url, ports), url);
+  for (const url of [
+    "https://example.invalid:18100/",
+    "http://localhost.example.invalid:18100/",
+    "http://127.0.0.2:18100/",
+    "http://2130706433:18100/",
+    "http://localhost:18081/",
+    "http://127.0.0.1:18103/",
+    "http://localhost/",
+    "http://localhost:18100@elsewhere.invalid/",
+    "http://user@localhost:18100/",
+    "http://[::1]:18100/",
+    "https://localhost:18100/",
+    "file:///index.html",
+    "data:text/plain,sample",
+    "about:blank",
+    "/#/work",
+    undefined,
+  ]) {
+    assert.throws(() => navigationUrl(url, ports), /127\.0\.0\.1.*localhost.*포트/);
+  }
+  const broker = documentRequestCommand({ requestId: "broker", request: { url: "http://localhost:18080/login/sample" } }, ports);
+  assert.deepEqual(broker, { method: "Fetch.continueRequest", params: { requestId: "broker" } });
+  const redirected = documentRequestCommand({ requestId: "redirect", request: { url: "https://example.invalid/" } }, ports);
+  assert.equal(redirected.method, "Fetch.failRequest");
+  assert.equal(redirected.params.errorReason, "BlockedByClient");
+  assert.match(redirected.reason, /설정된 Orbit/);
+});
