@@ -45,7 +45,7 @@ test("ORB-402 3·14·20·28·29·30·35·40: targets, wrapping, alignment and wa
   assert.match(ui("pages/memory.tsx"), /overflow-x-auto[^\n]+aria-label="종류로 거르기"/);
   assert.match(ui("index.css"), /scrollbar-gutter: stable/);
   assert.match(ui("components/common.tsx"), /<header[^>]*lg:items-start/);
-  assert.match(ui("components/common.tsx"), /<div className="min-w-0 flex-\[1_1_auto\]">/);
+  assert.match(ui("components/common.tsx"), /<div className="min-w-0 flex-\[1_1_8rem\] sm:basis-56">/);
   assert.match(ui("components/ui/tabs.tsx"), /data-slot="tabs-content"[\s\S]*?focus-visible:ring-2/);
 });
 

@@ -97,7 +97,7 @@ function ResultRow({ m, review }: { m: Memory; review: string | null }) {
   );
 }
 
-function SearchPanel({ projectId }: { projectId: string }) {
+function SearchPanel({ projectId, readOnly }: { projectId: string; readOnly: boolean }) {
   // 검색어·종류는 주소에 남긴다 — 결과의 「일감 보기」 뒤 뒤로가기로 돌아와도 같은 결과(ORB-262).
   const [q, setQ] = useQueryState("q", "");
   const [draft, setDraft] = useState(q);
@@ -116,6 +116,21 @@ function SearchPanel({ projectId }: { projectId: string }) {
   return (
     <Section
       title="메모리 찾기"
+      action={
+        <ActionButton
+          size="sm"
+          variant="ghost"
+          className="rounded-md text-muted-foreground"
+          disabled={readOnly}
+          disabledReason={WHY_VIEWER}
+          freeze={() => projectId}
+          onAct={(pid) => post("/api/memory/reindex", { projectId: pid })}
+          ok="파일에서 색인을 다시 만들었어요"
+          after={res.reload}
+        >
+          <RefreshCw /> 색인 다시 만들기
+        </ActionButton>
+      }
       bodyClassName="space-y-3"
     >
       <form onSubmit={submit} className="flex min-w-0 gap-2" role="search">
@@ -374,26 +389,9 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
         <div className="space-y-7">
           {noteOpen && <NotePanel projectId={projectId} readOnly={readOnly} draft={note} onDraft={setNote} onSaved={() => { setNonce((n) => n + 1); setNoteOpen(false); }} />}
           <div key={`${projectId}:${nonce}`} className="min-w-0">
-            <SearchPanel projectId={projectId} />
+            <SearchPanel projectId={projectId} readOnly={readOnly} />
           </div>
-          <div className="min-w-0 space-y-7">
-            <HandoffPanel key={projectId} projectId={projectId} readOnly={readOnly} />
-            <div className="flex justify-end">
-              <ActionButton
-                size="sm"
-                variant="ghost"
-                className="rounded-md text-muted-foreground"
-                disabled={readOnly}
-                disabledReason={WHY_VIEWER}
-                freeze={() => projectId}
-                onAct={(pid) => post("/api/memory/reindex", { projectId: pid })}
-                ok="파일에서 색인을 다시 만들었어요"
-                after={() => setNonce((n) => n + 1)}
-              >
-                <RefreshCw /> 색인 다시 만들기
-              </ActionButton>
-            </div>
-          </div>
+          <HandoffPanel key={projectId} projectId={projectId} readOnly={readOnly} />
         </div>
       )}
     </div>

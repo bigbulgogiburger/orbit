@@ -218,7 +218,7 @@ export function Section({
     <section className={cn("min-w-0", boxed && "surface", className)} aria-labelledby={id}>
       {head && (
         <div className={cn("flex flex-wrap items-start justify-between gap-x-3 gap-y-2", boxed ? "px-4 pt-4 pb-3" : "pb-3")}>
-          <div className="min-w-0 flex-[1_1_auto]">
+          <div className="min-w-0 flex-[1_1_8rem] sm:basis-56">
             {title && (
               <h2 id={id} tabIndex={id ? -1 : undefined} className="text-base font-semibold tracking-[-0.01em]">
                 {title}

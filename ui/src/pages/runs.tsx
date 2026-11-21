@@ -149,7 +149,7 @@ function FocusedRun({ focus }: { focus: RunFocus }) {
   );
 }
 
-/** 거르기 알약 하나 — 누른 상태는 aria-pressed. */
+/** 결과 두 가지 중 현재 고른 쪽은 밑줄로 표시한다. */
 function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={on} className={cn("min-h-8 border-b-2 px-2.5 text-xs font-medium transition-colors", on ? "border-primary text-foreground" : "border-transparent hover:bg-muted")}>
@@ -161,7 +161,7 @@ function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => voi
 export function RunsPage({ focus = { asked: false, id: null }, project = "" }: { focus?: RunFocus; project?: string }) {
   const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const dir = useDir();
-  // 프로젝트 화면의 링크에서 오면 그 프로젝트만(RV3-B4) - 알약으로 풀 수 있다
+  // 프로젝트 화면의 링크에서 오면 그 프로젝트만(RV3-B4) - 프로젝트 단추로 풀 수 있다
   const [filter, setFilter] = useState<RunFilter>(project !== "" ? { ...DEFAULT_RUN_FILTER, projectId: project } : DEFAULT_RUN_FILTER);
   const q = useApi<{ runs: Run[] }>(runsQuery(filter));
   const filtered = filter.problemsOnly || filter.hideObserveReads || !!filter.projectId;
@@ -198,8 +198,10 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
         title={`최근 ${runs.length}건`}
         action={
           <div role="group" aria-label="실행 기록 거르기" className="flex flex-wrap items-center gap-1.5" data-testid="run-filter">
-            <FilterChip on={!filter.problemsOnly} onClick={() => set({ problemsOnly: false })}>전체 결과</FilterChip>
-            <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>실패·보류만</FilterChip>
+            <div role="group" aria-label="실행 결과" className="flex items-center gap-1">
+              <FilterChip on={!filter.problemsOnly} onClick={() => set({ problemsOnly: false })}>전체 결과</FilterChip>
+              <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>실패·보류만</FilterChip>
+            </div>
             <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 px-2.5 text-xs font-medium">
               <Checkbox checked={filter.hideObserveReads} onCheckedChange={(checked) => set({ hideObserveReads: checked === true })} />
               모니터링 정기 읽기 숨기기
