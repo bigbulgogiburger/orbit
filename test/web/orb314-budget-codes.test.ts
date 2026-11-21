@@ -69,7 +69,7 @@ test("ORB-314 K-28 스킬 요약 부탁 - 알림·줄 이유 모두 코드 접�
   assert.match(page, /heldToast\(r\.reason \?\? r\.outcome, "제안하지 못했어요"\)/);
   assert.doesNotMatch(page, /제안하지 못했어요: \$\{/);
   // O3b-4: 이유는 (이유, 프로젝트)로 묶어 ReasonLine 에 프로젝트를 같이 넘긴다 - 코드 접두는 떼고 다음 길('무인 실행 허용 요청' 포함)이 남는다
-  assert.match(page, /\[\.\.\.reasons\]\.map\(\(\[key, g\]\) => \(\s*<Notice key=\{key\} tone="warn">\s*<span className="flex min-w-0 flex-col gap-1">\s*<span className="min-w-0"><ReasonLine reason=\{g\.reason\} projectId=\{g\.projectId\} \/>/);
+  assert.match(page, /reasonGroup\?\.runIds\[0\] === run\.id[\s\S]*?<ReasonLine reason=\{reasonGroup\.reason\} projectId=\{reasonGroup\.projectId\} \/>/);
   assert.doesNotMatch(page, /<ReasonLine [^>]*projectId=\{null\}/, "모은 이유에서 프로젝트를 잃으면 '무인 실행 허용 요청' 길이 사라진다");
   assert.doesNotMatch(page, /\{request\.reason\}<\/span>/);
 });

@@ -10,6 +10,7 @@
 | `uat/lane-guide.md` · `uat/uat.config.example.json` | `~/development/orbit-uat/` | 측정 레인 공통 규칙 · UAT 프로필(→ `uat.config.json`) |
 | `uat/workflows/recheck.js` | (Workflow scriptPath) | TC 밖 부수 결함 재확인 워크플로 |
 | `uat/tc.jsonl` · `uat/defects.json` | 새 회차 RUN 폴더 | 체크리스트 398 TC(47차 기준, 기대문 정정 포함) · 결함 목록 |
+| [`bench/`](bench/README.md) | 저장소 밖 벤치마크 작업 폴더 | 빌드·모의 서비스·여정·감사·화면 점수·성능 도구와 고정 규칙 |
 
 - 비밀(SSH 열쇠 `.secrets/`, Terraform 상태, Jenkins·트래커 토큰, `secrets.json`)은 여기 없다 — 사람이 만들고 저장소 밖에 둔다.
 - 시범 앱 원본은 GitHub 비공개 저장소 `orbit-e2e-app` 에 있다.

@@ -102,7 +102,8 @@ function setupView(o: Opts = {}) {
     },
     "@/lib/store": { useStore: () => ({ person: { role: o.role ?? "owner" } }), sessionStore: {}, bumpChange() {}, openCreate: (...a: unknown[]) => created.push(a) },
   });
-  const render = () => { mod.rewind(); const t = mod.exports.FirstSetup({}) as Node; mod.done(); return t; };
+  const models = { data: o.brainsError ? undefined : data["/api/brains"], error: o.brainsError ? new Error("읽기 실패") : null, reload() { reloads.push("/api/brains"); } };
+  const render = () => { mod.rewind(); const t = mod.exports.FirstSetup({ brains: models }) as Node; mod.done(); return t; };
   return { render, gets, posts, created, reloads, effects: mod.effects };
 }
 

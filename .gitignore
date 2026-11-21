@@ -12,3 +12,4 @@ bash.exe.stackdump
 .claude/harness.env.local
 .claude/runtime/
 .loop/session.local.json
+bench.config.json

@@ -6,13 +6,13 @@ import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { endRun, listRuns, startRun } from "../../src/org/runs.ts";
 import { canLoadMore, DEFAULT_RUN_FILTER, RUN_MAX, runsQuery } from "../../ui/src/lib/run-filter.ts";
-import { cleanup, client, login, memApp, serve } from "./helpers.ts";
+import { cleanup, client, clock, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
-function world() {
-  const app = memApp();
+function world(now?: () => Date) {
+  const app = memApp({ now });
   const owner = addPerson(app, { name: "주인", role: "owner" }, "test");
   const p = createProject(app, { name: "기록" }, "test");
   const a = createAgent(app, { name: "ops", projectId: p.id }, "test");
@@ -23,6 +23,44 @@ function world() {
   };
   return { app, owner, add, project: p };
 }
+
+test("ORB-395: a project run page reports truncation and reaches older manual reads without duplicates", async () => {
+  const time = clock();
+  const w = world(time.now);
+  const readNow = w.add("manual", "succeeded", { observe: true, operation: "read", sourceId: "fixture" });
+  const newer = Array.from({ length: 1001 }, () => w.add("delegate", "succeeded"));
+  const outside = createProject(w.app, { name: "다른 프로젝트" }, "test");
+  const outsideRun = startRun(w.app, { kind: "manual", projectId: outside.id });
+  const ws = await serve(w.app);
+  const c = client(ws, await login(w.app, ws, w.owner.id));
+  // The current project run history consumer still reads the same runs array.
+  const endpoint = runsQuery({ ...DEFAULT_RUN_FILTER, projectId: w.project.id, hideObserveReads: false, limit: RUN_MAX });
+  type Page = { runs: { id: string; projectId: string }[]; nextCursor: string | null };
+  const first = await c.get(endpoint);
+  assert.equal(first.status, 200);
+  const p1 = first.json as Page;
+  assert.equal(p1.runs.length, 1000);
+  assert.ok(p1.nextCursor, "the server must report that older records remain");
+  assert.deepEqual(p1.runs.map(r => r.id), newer.slice(1).reverse());
+  assert.equal(p1.runs.every(r => r.projectId === w.project.id), true);
+
+  time.advance(1000);
+  const concurrent = w.add("delegate", "succeeded");
+  const cursor = `&before=${encodeURIComponent(p1.nextCursor)}`;
+  const next = await c.get(endpoint + cursor);
+  assert.equal(next.status, 200);
+  const p2 = next.json as Page;
+  assert.deepEqual(p2.runs.map(r => r.id), [newer[0], readNow]);
+  assert.equal(p2.nextCursor, null);
+  const joined = [...p1.runs, ...p2.runs].map(r => r.id);
+  assert.equal(new Set(joined).size, 1002);
+  assert.ok(!joined.includes(outsideRun.id) && !joined.includes(concurrent));
+  const hidden = await c.get(`${endpoint}${cursor}&hide=observe-read`);
+  assert.equal(hidden.status, 200);
+  assert.deepEqual((hidden.json as Page).runs.map(r => r.id), [newer[0]]);
+  assert.equal((hidden.json as Page).nextCursor, null);
+  assert.equal((await c.get(`${endpoint}&before=missing`)).status, 400);
+});
 
 test("ORB-297 S71 서버 거르기 - 모니터링 정기 읽기 숨기기(시험 읽기·서버 행동은 남김) · 실패·보류만", () => {
   const w = world();
@@ -108,9 +146,12 @@ test("프로젝트 상세의 최근 실행: 성공한 모니터링 정기 읽기
   assert.equal((result.json as { runsHidObserveReads?: boolean }).runsHidObserveReads, true, "뺀 것이 있는데 알리지 않는다");
   // 화면: 서버가 뺀 것이 있다고 할 때만 뺐다는 것과 전부 보는 법을 말한다(역할로 짐작하지 않는다 - 정기 읽기는 운영이 아닌 에이전트로도 돈다)
   const page = read("ui/src/pages/projects.tsx").replace(/\r\n/g, "\n");
-  assert.match(page, /<Section title="최근 실행" description=\{d\.runsHidObserveReads \? <>성공한 모니터링 읽기\(정기 읽기·지금 읽기\)는 빼고 보여요\. <a href=\{`#\/runs\?project=\$\{enc\(p\.id\)\}`\} className="underline">이 프로젝트의 실행 기록<\/a>에서 「모니터링 정기 읽기 숨기기」를 끄면 모두 볼 수 있어요\.<\/> : undefined\} className="secondary-actions">\s*\{emptyRuns \? <EmptyState[^\n]+ : <RunRows runs=\{d\.runs\}/);
+  const recent = page.slice(page.indexOf('<Section title="최근 실행"'), page.indexOf('<Section title="설정"'));
+  assert.match(recent, /description=\{d\.runsHidObserveReads \? "성공한 모니터링 읽기는 빼고 보여요\.[^"]*「모니터링 정기 읽기 숨기기」를 끄면 포함돼요\." : undefined\}/);
+  assert.match(recent, /href=\{`#\/runs\?project=\$\{enc\(p\.id\)\}`\}>모두 보기<\/a>/);
+  assert.match(recent, /<RunRows runs=\{d\.runs\.slice\(0, 5\)\}/);
   // 안내가 가리키는 거르기 이름이 실행 기록 화면에 그대로 있다
-  assert.match(read("ui/src/pages/runs.tsx"), />모니터링 정기 읽기 숨기기<\/FilterChip>/);
+  assert.match(read("ui/src/pages/runs.tsx"), /<Checkbox checked=\{filter\.hideObserveReads\}[^\n]+\/>\s*모니터링 정기 읽기 숨기기\s*<\/label>/);
   assert.match(read("src/web/api/core.ts"), /runsHidObserveReads: hasSuccessfulObserveReads\(app, p\.id\),/);
   assert.match(read("src/web/api/core.ts"), /runs: listRuns\(app, \{ projectId: p\.id, hideSuccessfulObserveReads: true, limit: 30 \}\)/);
 });
@@ -145,7 +186,7 @@ test("ORB-297 S71 화면 - 기본은 모니터링 정기 읽기 숨김, 실패·
   const page = read("ui/src/pages/runs.tsx");
   assert.match(page, /const q = useApi<\{ runs: Run\[\] \}>\(runsQuery\(filter\)\);/);
   assert.match(page, />실패·보류만<\/FilterChip>/);
-  assert.match(page, />모니터링 정기 읽기 숨기기<\/FilterChip>/);
+  assert.match(page, /<Checkbox checked=\{filter\.hideObserveReads\}[^\n]+\/>\s*모니터링 정기 읽기 숨기기\s*<\/label>/);
   assert.match(page, /canLoadMore\(runs\.length, filter\) && \(/);
 });
 

@@ -81,11 +81,11 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
             {g.body && <p className="text-sm break-words">{g.body}</p>}
             {/* 숫자(이슈 n/m · 막힘 · %)는 머리 줄에 이미 있다 - 여기는 그 목록으로 가는 길과 끝내기 단추를 한 줄에(같은 숫자 줄이 두 번이었고 단추가 혼자 떠 있었다) */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
-              <a href={workListHref({ goalId: g.id })} className="font-medium text-primary hover:underline" title="이 목표(하위 목표 포함)의 이슈 목록">
+              <a href={workListHref({ goalId: g.id })} className="inline-flex min-h-6 min-w-6 items-center font-medium text-primary hover:underline" title="이 목표(하위 목표 포함)의 이슈 목록">
                 이슈 목록 보기
               </a>
               {g.blocked > 0 && (
-                <a href={workListHref({ goalId: g.id, status: "blocked" })} className="font-medium text-bad underline-offset-2 hover:underline" title="막힌 이슈만 거른 목록">
+                <a href={workListHref({ goalId: g.id, status: "blocked" })} className="inline-flex min-h-6 min-w-6 items-center font-medium text-primary underline-offset-2 hover:underline" title="막힌 이슈만 거른 목록">
                   막힌 이슈 {g.blocked}건 보기
                 </a>
               )}

@@ -56,6 +56,7 @@ export function IdChip({ id, className, max = "9rem" }: { id: string | null | un
             className,
           )}
           aria-label={`${id} 복사`}
+          title={id}
           data-copy-chip=""
         >
           <span className="min-w-0 truncate" style={{ maxWidth: max }}>
@@ -103,7 +104,7 @@ export function StateBadge({ k, table = STATE, text, className }: { k: string; t
   const s = table[k] ?? { sym: "", text: k, tone: "muted" as const };
   return (
     <Tone tone={s.tone} className={className} title={s.text}>
-      {table === WORK ? <WorkIcon status={k} className="size-3.5 text-current" /> : s.sym !== "" && <span aria-hidden="true">{s.sym}</span>}
+      {table === WORK && k !== "cancelled" ? <WorkIcon status={k} className="size-3.5 text-current" /> : s.sym !== "" && <span aria-hidden="true">{s.sym}</span>}
       {text ?? s.text}
     </Tone>
   );
@@ -151,7 +152,7 @@ export function PageHeader({
 }) {
   return (
     // 제목과 주 단추를 나란히 두는 것은 넓은 화면(lg)부터 — 768 처럼 사이드바가 있는 중간 폭에서 거르기 상자들이 부제를 76px 로 누르던 것(ORB-295 S17)
-    <header className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <header className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className="flex min-w-0 items-start gap-4 lg:flex-1">
         {icon}
         <div className="min-w-0">
@@ -217,7 +218,7 @@ export function Section({
     <section className={cn("min-w-0", boxed && "surface", className)} aria-labelledby={id}>
       {head && (
         <div className={cn("flex flex-wrap items-start justify-between gap-x-3 gap-y-2", boxed ? "px-4 pt-4 pb-3" : "pb-3")}>
-          <div className="min-w-0 flex-[1_1_14rem]">
+          <div className="min-w-0 flex-[1_1_8rem] sm:basis-56">
             {title && (
               <h2 id={id} tabIndex={id ? -1 : undefined} className="text-base font-semibold tracking-[-0.01em]">
                 {title}
@@ -234,7 +235,10 @@ export function Section({
 }
 
 /** 빈 화면 - 새 화면에서는 다음에 할 일을 알려 주는 제목을 준다. 기본 제목은 기존 호출과 호환하기 위해 남긴다. */
-export function EmptyState({ title = "지금은 할 일이 없어요", hint, action, compact }: { title?: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean }) {
+export function EmptyState({ title = "지금은 할 일이 없어요", hint, action, compact, onClearFilters }: { title?: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean; onClearFilters?: () => void }) {
+  if (onClearFilters) return (
+    <EmptyState compact title="조건에 맞는 것이 없어요" action={<Button size="sm" variant="outline" onClick={onClearFilters}>거르기 풀기</Button>} />
+  );
   if (compact) return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 text-[13px] leading-[18px]">
       <span className="text-pretty">{title}</span>
@@ -712,7 +716,7 @@ export function KV({ rows, className }: { rows: ([ReactNode, ReactNode] | null |
         return (
           <div key={i} className="contents">
             <dt className="text-muted-foreground">{k}</dt>
-            <dd className="min-w-0 break-words">{v}</dd>
+            <dd className="min-w-0 break-keep [overflow-wrap:anywhere]">{v}</dd>
           </div>
         );
       })}
@@ -845,7 +849,7 @@ export function ListGroup({
     <div className={cn(bare ? "min-w-0" : "surface min-w-0 overflow-hidden", className)}>
       {head && (
         <div className={cn("flex min-h-8 items-center justify-between gap-2 px-3 py-1", collapsed !== true && "border-b border-border")}>
-          <div className="flex min-w-0 items-baseline gap-1.5 text-xs font-medium text-muted-foreground">
+          <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <span className="min-w-0 truncate" title={typeof title === "string" ? title : undefined}>{title}</span>
             {count !== undefined && <span className="tnum text-subtle-foreground">{count}</span>}
           </div>
@@ -906,6 +910,9 @@ export function ListRow({
   className?: string;
 }) {
   const full = titleText ?? (typeof title === "string" ? title : undefined);
+  // 짧은 텍스트 덧붙임만 너비에 따라 숨긴다. 홈 피드의 제목 있는 span도 같은 한 줄 텍스트다.
+  const fitMeta = !twoLine && !wrapTitle && typeof title === "string" &&
+    (typeof meta === "string" || (href !== undefined && isValidElement<{ title?: string }>(meta) && meta.type === "span" && typeof meta.props.title === "string"));
   const body = (
     <>
       {/* 앞 기호 + 글은 한 묶음 - 줄이 좁아 오른쪽 묶음이 내려가도 기호가 글과 떨어지지 않는다 */}
@@ -913,7 +920,7 @@ export function ListRow({
         {icon !== undefined && (
           <span className={cn("flex h-5 min-w-4 shrink-0 items-center justify-center", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{icon}</span>
         )}
-        <span data-list-row-text="" className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"))}>
+        <span data-list-row-text="" data-list-row-fit-meta={fitMeta ? "" : undefined} className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"))}>
           <span className={cn("min-w-0 text-sm font-medium", wrapTitle ? "max-w-full text-pretty [overflow-wrap:anywhere]" : "truncate")} title={wrapTitle ? undefined : full}>
             {title}
           </span>

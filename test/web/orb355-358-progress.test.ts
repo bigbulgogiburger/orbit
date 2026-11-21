@@ -21,7 +21,8 @@ test("ORB-355 배포 단계는 실제 대기열·빌드 상태만 따른다 - �
   assert.ok(unknown.steps.every((s) => s.state === "pending"));
   assert.ok(unknown.tone !== "ok" && unknown.tone !== "bad"); assert.doesNotMatch(unknown.label, /성공|실패/); assert.match(unknown.label, /모름/);
   const unverified = view("succeeded", "앱 검증 미설정");
-  assert.equal(unverified.current, 4); assert.equal(unverified.steps[4]!.state, "skipped"); assert.notEqual(unverified.tone, "ok");
+  assert.equal(unverified.current, 5); assert.equal(unverified.steps[4]!.state, "skipped");
+  assert.equal(unverified.steps[5]!.state, "done"); assert.notEqual(unverified.tone, "ok");
   const verified = view("succeeded", "앱 자료의 커밋 일치");
   assert.equal(verified.current, 5); assert.equal(verified.steps[5]!.state, "done"); assert.equal(verified.tone, "ok");
   for (const status of ["failed", "aborted", "held"]) assert.equal(view(status).moving, false);

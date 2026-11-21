@@ -64,7 +64,7 @@ test("결정 화면: 위임 후보의 범위면 그 이슈 이름을 머리에 �
 test("실행 기록·하트비트·설정·첫 세팅: 같은 상태는 같은 이름으로, 줄이면서 사실을 빼지 않는다", () => {
   // 격리가 약한 실행의 줄 표지는 머리 띠·모델 화면과 같은 말('격리 약함') - '격리 아님'은 실행 장소 판정에 쓰는 다른 말이다
   const runs = ui("pages/runs.tsx");
-  assert.match(runs, /<Tone tone="warn"><span aria-hidden="true">▲<\/span> 격리 약함 · \{rolesOf\(r\)\}<\/Tone>/);
+  assert.match(runs, /<Tone key=\{warning\} tone="warn"><span aria-hidden="true">▲<\/span> 격리 약함 · \{roles\.join\("·"\)\}/);
   assert.doesNotMatch(runs, /격리 아님/);
   // 쉬는 시각은 도는 중이어도 줄에 쓴다(풍선말에만 두지 않는다)
   const h = ui("pages/heartbeat.tsx");
@@ -236,8 +236,9 @@ test("스킬·목표·예산·실행 환경: 상태 표지는 기호 + 글 + 색
   const s = ui("pages/skills.tsx");
   assert.match(s, /badges=\{rq && <Tone tone=\{rq\.tone\}><span aria-hidden="true">\{rq\.sym\}<\/span> \{rq\.label\}<\/Tone>\}/);
   for (const k of ["queued", "running", "done", "held", "failed"]) assert.match(s, new RegExp(`${k}: \\{ sym: "[^"]+", label: `), `${k}: 기호 없는 상태 표지`);
-  // 안내 띠: 이유 한 줄 + 어느 실행인지 한 줄(문장과 프로젝트 이름이 붙지 않게), 띠끼리는 사이를 띄운다
-  assert.match(s, /\{reasons\.size > 0 && <div className="mb-3 space-y-2">\{\[\.\.\.reasons\]\.map/);
+  // 실패 이유와 관련 실행은 첫 후보 행 아래에 간격을 두고 표시한다.
+  assert.match(s, /reasonGroup\?\.runIds\[0\] === run\.id && <div className="space-y-1 px-3 pb-3 text-xs" data-skill-candidate-reason="">/);
+  assert.match(s, /<ReasonLine reason=\{reasonGroup\.reason\} projectId=\{reasonGroup\.projectId\} \/>[\s\S]*?reasonGroup\.runIds\.slice\(1\)\.map/);
   assert.match(s, /shrink-0 items-center gap-1 text-xs whitespace-nowrap text-primary underline/, "카드 링크가 글자마다 줄바꿈된다");
   const g = ui("pages/goals.tsx");
   assert.match(g, /icon=\{<WorkIcon status=\{w\.status\} \/>\} title=\{w\.title\} badges=\{Object\.hasOwn\(WORK, w\.status\) \? <StateBadge k=\{w\.status\} table=\{WORK\} \/>/, "목표의 이슈 줄이 이슈 목록과 다른 모양");

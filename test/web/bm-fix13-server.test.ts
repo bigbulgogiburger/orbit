@@ -10,15 +10,16 @@ import { endRun, startRun } from "../../src/org/runs.ts";
 import { checkoutWork, createWork, finishCheckout } from "../../src/org/work.ts";
 import { toplevel } from "../../src/runner/git.ts";
 import { attentionAsync, type ReadCard } from "../../src/web/attention.ts";
-import { commit, initRepo } from "../runner/helpers.ts";
+import { cardState } from "../../src/web/gitcards.ts";
+import { commit, initRepo, policyText } from "../runner/helpers.ts";
 import { cleanup, client, clock, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
 
-async function changesWorld(files: Record<string, string>) {
+async function changesWorld(files: Record<string, string>, before: Record<string, string> = {}) {
   const app = memApp();
   const owner = addPerson(app, { name: "주인" }, "test");
-  const repo = initRepo({ "base.txt": "base\n" });
+  const repo = initRepo({ "base.txt": "base\n", ...before });
   const project = createProject(app, { name: "변경" }, "test");
   attachRepo(app, { repoDir: repo.dir, projectId: project.id, actor: "test" });
   const head = commit(repo.dir, files);
@@ -55,6 +56,48 @@ test("RV1-1: 요약과 개별 patch에서 등록하지 않은 비밀 대입과 �
   const refused = await h.own.get(h.patch(incomplete.path));
   assert.equal(refused.status, 503);
   assert.equal(summary.text.includes("fixture-incomplete-key-body") || refused.text.includes("fixture-incomplete-key-body"), false);
+});
+
+test("ORB-394: both committed blobs protect private-key lines outside diff context", async () => {
+  const previous = "old-synthetic-private-line";
+  const next = "new-synthetic-private-line";
+  const context = "unchanged-synthetic-private-line";
+  const key = (line: string) => ["-----BEGIN PRIVATE KEY-----", ...Array<string>(6).fill(context), line,
+    ...Array<string>(6).fill(context), "-----END PRIVATE KEY-----", "", ""].join("\n");
+  const h = await changesWorld({ "private.txt": key(next), "plain.txt": "public after\n" }, {
+    "private.txt": key(previous), "plain.txt": "public before\n",
+  });
+  const summary = await h.own.get(h.url);
+  const sensitive = await h.own.get(h.patch("private.txt"));
+  const plain = await h.own.get(h.patch("plain.txt"));
+  assert.equal(summary.status, 200);
+  assert.equal(sensitive.status, 200);
+  assert.equal(plain.status, 200);
+  for (const value of [previous, next, context]) {
+    assert.equal(summary.text.includes(value), false, "summary must not disclose private lines");
+    assert.equal(sensitive.text.includes(value), false, "file patch must not disclose private lines");
+  }
+  const { files } = summary.json as { files: { path: string; added: number; deleted: number; patch?: { text: string } }[] };
+  const privateFile = files.find(f => f.path === "private.txt");
+  assert.equal(privateFile?.added, 1);
+  assert.equal(privateFile.deleted, 1);
+  assert.equal(privateFile.patch?.text, (sensitive.json as { text: string }).text);
+  assert.match(privateFile.patch?.text ?? "", /\[가림: 개인 키\]/);
+  assert.match(files.find(f => f.path === "plain.txt")?.patch?.text ?? "", /-public before\n\+public after/);
+  assert.match((plain.json as { text: string }).text, /-public before\n\+public after/);
+});
+
+test("ORB-394: overlapping masking rules withhold the patch safely", async () => {
+  const outside = "mask9-qa";
+  const marker = "-----BEGIN PRIVATE KEY-----";
+  const h = await changesWorld({ "mixed.txt": [outside, marker, "synthetic-key-body", "-----END PRIVATE KEY-----", ""].join("\n") });
+  h.app.env.ORBIT_FIX13_TOKEN = `${outside}\n+${marker}`;
+  const summary = await h.own.get(h.url);
+  assert.equal(summary.status, 200);
+  assert.equal(summary.text.includes(outside), false);
+  const patch = await h.own.get(h.patch("mixed.txt"));
+  assert.equal(patch.status, 503);
+  assert.equal(patch.text.includes(outside), false);
 });
 
 test("RV1-1: 가린 이름의 개별 patch는 원래 이름으로 요청해도 본문과 이름을 보내지 않는다", async () => {
@@ -111,6 +154,31 @@ test("RV5 MAJOR: Git 최상위 확인, 최초 루트 확인, 마지막 루트 �
     const response = await h.own.get(phase === "first root" ? h.patch("plain.txt") : h.url);
     assert.equal(response.status, 503, phase);
     assert.equal((response.json as { error?: { code: string } }).error?.code, "UNAVAILABLE");
+  }
+});
+
+test("ORB-397: decision card reads hold when repository identity takes 15 seconds", async (t) => {
+  const h = await changesWorld({ "plain.txt": "visible\n" }, { ".orbit/policy.json": policyText() });
+  const top = toplevel(h.repo.dir);
+  assert.equal((await cardState(h.app, top)).available, true);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let phase: "top" | "root" = "top";
+  mockGitRead(t, (args) => {
+    const advance = () => t.mock.timers.tick(15_000);
+    if (phase === "top" && args.includes("--show-toplevel")) return gitReply(`${top}\n`, advance);
+    if (phase === "root" && args.includes("--max-parents=0")) return gitReply(`${h.repo.head} 0\n`, advance);
+    return undefined;
+  });
+  for (const current of ["top", "root"] as const) {
+    await t.test(current, async () => {
+      phase = current;
+      const state = await cardState(h.app, top);
+      assert.equal(state.available, false);
+      assert.equal(state.code, "UNAVAILABLE");
+      assert.match(state.reason ?? "", /저장소를 확인하지 못했어요/);
+      assert.equal(state.view, undefined);
+      assert.equal(state.cardId, undefined);
+    });
   }
 });
 

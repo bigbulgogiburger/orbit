@@ -93,7 +93,8 @@ test("ORB-273 하트비트: 무인 꺼짐 이유는 글(title 아님) + 「실�
   const noRepo = draw(ControlRow, { c: { ...off, repos: 0, lead: { id: "agt-lead" } }, onChanged() {} });
   assert.match(noRepo, /<button[^>]+disabled=""[^>]*>[\s\S]*?깨우기<\/button>/);
   assert.match(noRepo, /저장소가 없어서 깨울 수 없어요/);
-  assert.match(row, /<a href="#\/exec"[^>]*>실행 환경<\/a>/);
+  assert.doesNotMatch(row, /<a href="#\/exec"/, "모든 프로젝트가 쓰는 실행 환경 링크는 위 안내에 한 번만");
+  assert.match(h, /showEnvironment && <a href="#\/exec"[^>]*>실행 환경<\/a>/);
   assert.match(row, /<a href="#\/projects\/prj-off"[^>]*>무인 실행 허용 요청<\/a>/, "프로젝트 줄에 그 프로젝트의 무인 실행 허용 요청 길이 없다");
   assert.doesNotMatch(draw(ControlRow, { c: { ...off, unattended: { ...off.unattended, isolated: true }, dockerEngine: true }, onChanged() {} }), /무인 실행 허용 요청/, "격리 장소가 있는데 요청 길을 보인다");
   // 건너뛴 깨움(no_isolated_executor): 이유 글과 같은 길이 펼치지 않아도(details 밖) 보인다

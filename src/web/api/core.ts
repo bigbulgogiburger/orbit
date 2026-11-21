@@ -17,7 +17,7 @@ import { createGoal, goalTree, setGoalStatus, goalSubtreeIds } from "../../org/g
 import { type Person, addPerson, attachRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, setMember, syncProjects, updateProject } from "../../org/projects.ts";
 import { pickupStatus } from "../../heartbeat/pickup-scope.ts";
 import { unattendedView } from "../../heartbeat/gates.ts";
-import { agentRunStates, endRun, hasSuccessfulObserveReads, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
+import { agentRunStates, endRun, hasSuccessfulObserveReads, listRunPage, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
 import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork, workBlockedBy, workCounts } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
@@ -253,7 +253,10 @@ function hideOf(query: URLSearchParams): { hideObserveReads?: boolean; hideSucce
   if (v === "observe-read-succeeded") return { hideSuccessfulObserveReads: true };
   throw new OrbitError("BAD_INPUT", "hide 는 observe-read 또는 observe-read-succeeded로 골라 주세요");
 }
-route("GET", "/api/runs", ({ app, query }) => ({ runs: listRuns(app, { projectId: query.get("projectId") ?? undefined, agentId: query.get("agentId") ?? undefined, statuses: runStatusesOf(query), ...hideOf(query), limit: limitOf(query, 50) }) }));
+route("GET", "/api/runs", ({ app, query }) => listRunPage(app, {
+  projectId: query.get("projectId") ?? undefined, agentId: query.get("agentId") ?? undefined,
+  statuses: runStatusesOf(query), ...hideOf(query), limit: limitOf(query, 50),
+}, query.get("before")));
 
 // ── 두뇌 ──
 route("GET", "/api/brains", async ({ app }) => {

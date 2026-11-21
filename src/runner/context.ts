@@ -1,12 +1,12 @@
 // 지금 어느 저장소·어느 커밋을 보고 있는지 git 에서 읽는다. 승인한 repo 가 아니면 여기서 거절한다.
 import { basename } from "node:path";
 import type { Current, RepoIdentity } from "../contract/types.ts";
-import { type GitError, commonDirAsync as commonDir, defaultBaseAsync as defaultBase, diffOfAsync as diffOf, patchIdOfAsync as patchIdOf, resolveCommitAsync as resolveCommit, rootCommitAsync as rootCommit, toplevelAsync as toplevel, treeOfAsync as treeOf, tryGit } from "./git.ts";
+import { GitError, REPO_IDENTITY_TIMEOUT_SEC, commonDirAsync as commonDir, defaultBaseAsync as defaultBase, diffOfAsync as diffOf, patchIdOfAsync as patchIdOf, resolveCommitAsync as resolveCommit, rootCommitAsync as rootCommit, toplevelAsync as toplevel, treeOfAsync as treeOf, tryGit } from "./git.ts";
 import { type PolicyResolution, resolvePolicy } from "./policy.ts";
 import { type ApprovedRepo, findApproved, identityOf, readConfig } from "./repos.ts";
 import { type Store, storeFor } from "./store.ts";
 
-export type ContextCode = "NOT_A_REPO" | "NOT_APPROVED" | "BAD_REV";
+export type ContextCode = "NOT_A_REPO" | "NOT_APPROVED" | "BAD_REV" | "UNAVAILABLE";
 
 export type RepoContext = {
   top: string;
@@ -29,11 +29,14 @@ export type ContextResult = { ok: true; ctx: RepoContext } | { ok: false; code: 
 
 export type ContextOptions = { repoDir: string; home: string; base?: string; head?: string; includeDiff?: boolean };
 
+const repoUnconfirmed = { ok: false, code: "UNAVAILABLE", message: "저장소를 확인하지 못했어요 - 다시 읽어 주세요" } as const;
+
 export async function readContext(opts: ContextOptions): Promise<ContextResult> {
   let top: string;
   try {
-    top = (await toplevel(opts.repoDir));
-  } catch {
+    top = await toplevel(opts.repoDir, REPO_IDENTITY_TIMEOUT_SEC);
+  } catch (e) {
+    if (e instanceof GitError && e.timedOut) return repoUnconfirmed;
     return { ok: false, code: "NOT_A_REPO", message: `git 저장소가 아니에요: ${opts.repoDir}` };
   }
   const headCommit = (await resolveCommit(top, opts.head ?? "HEAD"));
@@ -42,9 +45,10 @@ export async function readContext(opts: ContextOptions): Promise<ContextResult> 
   let root: string;
   let headTree: string;
   try {
-    root = (await rootCommit(top, headCommit));
+    root = await rootCommit(top, headCommit, REPO_IDENTITY_TIMEOUT_SEC);
     headTree = (await treeOf(top, headCommit));
   } catch (e) {
+    if (e instanceof GitError && e.timedOut) return repoUnconfirmed;
     return { ok: false, code: "BAD_REV", message: (e as GitError).message };
   }
 

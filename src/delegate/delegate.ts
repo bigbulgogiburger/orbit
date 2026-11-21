@@ -17,7 +17,7 @@ import { admit, checkWrapperFor, contextFor, externalHeadOf, registerPending, re
 import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
-import { type Run, type RunRefs, type RunStatus, endRun, getRun, startRun, touchRun } from "../org/runs.ts";
+import { type Run, type RunRefs, type RunStatus, endRun, getRun, releaseEndedCheckouts, startRun, touchRun } from "../org/runs.ts";
 import { type WorkItem, type WorkStatus, checkoutWork, finishCheckout, getWork } from "../org/work.ts";
 import { runCheck } from "../runner/check.ts";
 import { STATUS_NAME } from "../runner/status.ts";
@@ -581,6 +581,10 @@ export async function sweepLeftoverWorktrees(app: App): Promise<string[]> {
 
 registerTickTask("delegate-leftovers", async (app) => {
   await sweepLeftoverWorktrees(app);
+});
+
+registerTickTask("delegate-ended-checkouts", (app) => {
+  releaseEndedCheckouts(app);
 });
 
 /**

@@ -116,7 +116,7 @@ test("ORB-198-ui 에이전트 대화창 소스 - 요청은 /api/clarify(시작·
   assert.match(c, /openCreate\("work"\)/);
   assert.match(c, /readOnly=\{!can\}/);
   assert.equal(/innerHTML|dangerouslySetInnerHTML/.test(c), false);
-  assert.match(ui("pages/org.tsx"), /<AgentWorkChat key=\{a\.id\} agentId=\{a\.id\} \/>/);
+  assert.match(ui("pages/org.tsx"), /<AgentWorkChat key=\{a\.id\} agentId=\{a\.id\} list=\{chatList\} \/>/);
   const work = ui("pages/work.tsx");
   assert.match(work, /이 이슈를 만든 대화/);
   assert.match(work, /<ClarifyChat session=\{s\} readOnly /);

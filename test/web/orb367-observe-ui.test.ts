@@ -85,7 +85,7 @@ test("ORB-367 소스 요약 줄: 상태·이름·대상·마지막 읽기·다�
   assert.match(html, /마지막으로 읽은 때/);
   assert.match(html, /1분 안에 다시 읽어요/);
   assert.match(html, /만든 이슈: 열린 2건/);
-  assert.match(html, /href="#\/work\?project=p1&amp;monitoring=1"[^>]*>이슈 보기</);
+  assert.match(html, /href="#\/work\?project=p1&amp;monitoring=1"[^>]*>프로젝트 이슈 보기</);
   assert.match(html, /href="#\/work\/work-9" title="모니터링: ERROR pay …"/);
   // 지금 읽기는 접힘(설정과 시험) 밖 - 요약 줄에 바로 있다
   const fold = html.indexOf("설정과 시험");
@@ -149,6 +149,12 @@ test("ORB-367 만든 이슈 수를 모르면(null·옛 서버) 숫자를 쓰지 
   assert.equal(issuesLine({ open: 0, latest: null }), "열린 이슈 없음");
   const html = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...base, issues: null }] });
   assert.doesNotMatch(html, /만든 이슈|열린 이슈 없음/);
+});
+
+test("ORB-373 소스의 열린 이슈가 정확히 한 건이면 목록 없이 바로 연다", () => {
+  const html = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...base, issues: { open: 1, latest: { id: "work-9", title: "모니터링: ERROR" } } }] });
+  assert.match(html, /href="#\/work\/work-9"[^>]*>이슈 보기</);
+  assert.doesNotMatch(html, /프로젝트 이슈 보기|href="#\/work\?project=p1&amp;monitoring=1"/);
 });
 
 test("ORB-367 지금 읽기 결과 글 세 가지 - 서버가 수를 줬을 때만, 못 읽음·옛 서버는 수를 말하지 않는다", () => {
@@ -289,7 +295,8 @@ test("ORB-367 명령 템플릿 화면의 지금 상태 줄 - 그 판·그 해시
   assert.equal(templateStage([{ ...t, status: "enabled", test: null }]).tone, "ok");
   const src = read("pages/observe-template.tsx");
   assert.match(src, /<StatusStrip tone=\{stage\.tone\} label=\{stage\.label\}>\{stage\.text\}<\/StatusStrip>/);
-  assert.match(src, /title="명령 템플릿 소스를 찾지 못했어요"[\s\S]{0,200}모니터링으로 돌아가기/);
+  assert.match(src, /<PageHeader title="명령 템플릿" \/>\s*<StatusStrip tone="warn" label="확인 못 함"[\s\S]{0,300}모니터링으로 돌아가기/);
+  assert.match(src, />\s*명령 템플릿 소스를 찾지 못했어요\./);
 });
 
 test("ORB-367 네 파일의 입력·고르기 칸은 모두 이름이 있다(label-for·fieldAria·aria-label·label 로 감싼 체크 상자)", () => {

@@ -100,7 +100,7 @@ test("ORB-244 같은 판단: 위 막대·⌘K·홈 피드·프로젝트·조직�
   const home = ui("pages/home.tsx");
   assert.match(home, /permit\.canCreate\("repo"\) \?/);
   // 에이전트 빈 상태(ORB-247 AgentEmpty 와 합침): 만들 수 없으면 단추 대신 이유 한 줄 — 홈·프로젝트 상세·조직도
-  assert.match(home, /<AgentEmpty why=\{permit\.whyCreate\("agent"\)\} \/>/);
+  assert.match(home, /const agentWhy = permit\.whyCreate\("agent"\);[\s\S]*<HomeAgentEmpty brains=\{brains\} why=\{agentWhy\} \/>/);
   assert.match(ui("pages/projects.tsx"), /!lead \? <Button[^>]*disabled=\{manageWhy !== null\}[^>]*onClick=\{\(\) => openCreate\("agent", \{ projectId: p\.id \}\)\}/);
   assert.match(ui("pages/org.tsx"), /<AgentEmpty compact=\{false\} why=\{agentWhy === null \? null : ""\}/);
   assert.match(ui("components/common.tsx"), /action=\{why === null \? <NeedButtons actions=\{\[action\]\} plus \/> : <Why why=\{why\} \/>\}/);
@@ -117,9 +117,10 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   assert.match(repo, /<MergeGatePanel [^>]*why=\{why\}/);
   const gate = ui("components/merge-gate.tsx");
   assert.match(gate, /disabled=\{scope\.trim\(\) === "" \|\| why !== null \|\| \(v === "approve" && approveWhy !== null\)\}/, "사람 검토 기록");
-  assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-md px-6"\n\s+disabled=\{!canMerge\(g\)\}/, "merge");
+  assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-md px-6"\n\s+disabled=\{!mergeReady\}/, "merge");
+  assert.match(gate, /const mergeReady = !gate.refreshing && !alreadyMerged && canMerge\(g\);/);
   // 묶음 B2: 권한 이유(why)가 없으면 ORB-253 의 판정 보류 이유 줄(merge-off)을 보인다 — 어느 쪽이든 눈에 보이는 줄
-  assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!canMerge\(g\) && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "merge 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
+  assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!mergeReady && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{alreadyMerged \? "[^"]+" : gate.refreshing \? "[^"]+" : nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "merge 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
   const brains = ui("pages/brains.tsx");
   assert.match(brains, /disabled=\{unsupported \|\| probeWhy !== null\}/, "연결 확인");
   assert.match(brains, /disabled=\{!owner\}\n\s+title=\{owner \? undefined : READONLY_PROBE_OWNER\}/, "읽기 전용 확인");

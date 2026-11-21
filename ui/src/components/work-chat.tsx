@@ -10,7 +10,7 @@ import { ActionButton, Field, fieldAria, IdChip, ListSkeleton, Notice, Prose, Se
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ClarifyChat } from "@/components/clarify-chat";
 import { WorkDraftCard } from "@/components/work-draft-card";
-import { useApi } from "@/hooks/use-api";
+import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
 import { candidateRunHref } from "@/lib/pickup";
 import { WORK } from "@/lib/labels";
@@ -86,7 +86,7 @@ export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { t
               {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {a.role}</NativeSelectOption>)}
             </NativeSelect>
           </label>
-          <ActionButton variant="outline" disabled={why !== null || !can} disabledReason={why} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>Grilling으로 정리</ActionButton>
+          <ActionButton variant="outline" busyLabel="정리 대화를 여는 중…" disabled={why !== null || !can} disabledReason={why} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>Grilling으로 정리</ActionButton>
         </>}
         {sessions.map((s) => <details key={s.id} className="rounded-lg bg-muted/40 px-3 py-2">
           <summary className="cursor-pointer text-sm">{s.status === "saved" ? "저장한 정리 대화·원문" : s === current ? "정리 전 요청" : "닫은 정리 대화·원문"}</summary>
@@ -136,12 +136,11 @@ const WORK_CHAT_NOTE = "목표·범위·완료 기준을 다듬고 같은 이슈
 /** 첫 말 예시 - 누르면 칸에 채워질 뿐 보내지 않는다(모델은 사람이 보낼 때만 돈다). 무엇을 어떻게 적으면 되는지 보이려는 것. */
 export const FIRST_SAY_EXAMPLES = ["README 에 설치 방법을 추가해 줘", "로그인 실패 안내 문구를 더 쉽게 고쳐 줘", "결제 금액 계산에 테스트를 추가해 줘"];
 
-export function AgentWorkChat({ agentId }: { agentId: string }) {
+export function AgentWorkChat({ agentId, list }: { agentId: string; list: ApiState<{ sessions: unknown[]; canChat: boolean }> }) {
   const firstId = useId();
   const startingRef = useRef(false);
   const [starting, setStarting] = useState(false);
   const estop = usePermit().estop; // 모두 멈춤 맥락 — 지난 멈춤은 그때 일로, 풀 수 없는 사람에겐 '풀기' 길 없음(ORB-324)
-  const list = useApi<{ sessions: unknown[]; canChat: boolean }>(`/api/clarify?purpose=work&agentId=${enc(agentId)}&refinement=0`);
   const [text, setText] = useState("");
   const [noBrain, setNoBrain] = useState<string | null>(null);
   const [result, setResult] = useState<CommitResult | null>(null);

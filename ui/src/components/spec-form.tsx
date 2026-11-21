@@ -44,6 +44,7 @@ export function SpecForm({
   blockWhy,
   fieldError,
   whyShownAbove = null,
+  whyBeforeSubmit = false,
   focusFirst = false,
 }: {
   fields: FieldSpec[];
@@ -56,8 +57,10 @@ export function SpecForm({
   blockWhy?: (v: Readonly<Record<string, string | boolean>>) => string | null;
   /** 서버 거절이 한 칸의 문제면(같은 이름 등) 4초 알림 대신 그 칸 아래 빨간 한 줄로 — 그 칸을 고치면 지운다(ORB-329 16, #273). */
   fieldError?: (err: unknown) => { field: string; text: string } | null;
-  /** 양식 바로 위 안내가 이미 말한 이유 — blockWhy 가 이 글이면 단추는 끄되 아래 이유 줄을 또 쓰지 않는다(ORB-329 12). */
+  /** 다른 안내가 이미 말한 이유 — blockWhy 가 이 글이면 단추는 끄되 이유 줄을 또 쓰지 않는다(ORB-329 12). */
   whyShownAbove?: string | null;
+  /** 에이전트 만들기 창에서는 이유를 제출 단추 바로 위에 둔다. */
+  whyBeforeSubmit?: boolean;
   /** 그려지자마자 첫 칸에 초점(만들기 창) - 자료를 읽은 뒤에 양식이 그려지면 창이 '닫기' 단추에 준 초점이 그대로 남았다. */
   focusFirst?: boolean;
 }) {
@@ -75,6 +78,7 @@ export function SpecForm({
   };
   const why = blockWhy?.(vals) ?? null;
   const whyLine = why !== null && why !== whyShownAbove ? why : null; // GUARD:orb329-why-once
+  const reason = whyLine !== null && <p id={`${uid}-why`} className="basis-full text-right text-xs text-pretty text-muted-foreground">{whyLine}</p>;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -172,15 +176,12 @@ export function SpecForm({
       {busy && <p role="status" className="text-xs text-muted-foreground">{submitLabel}{josa(submitLabel, "을", "를")} 진행하는 중이에요…</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {footer}
+        {whyBeforeSubmit && reason}
         <Button type="submit" disabled={busy || why !== null} aria-describedby={whyLine !== null ? `${uid}-why` : undefined} className="rounded-md px-5">
           {busy && <Loader2 className="animate-spin" />}
           {submitLabel}
         </Button>
-        {whyLine !== null && (
-          <p id={`${uid}-why`} className="basis-full text-right text-xs text-pretty text-muted-foreground">
-            {whyLine}
-          </p>
-        )}
+        {!whyBeforeSubmit && reason}
       </div>
     </form>
   );

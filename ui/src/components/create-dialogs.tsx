@@ -167,8 +167,6 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
   const leadMissing = (pid: string) => pid !== "" && !d.agents.some((a) => a.projectId === pid && a.role === "lead" && a.status !== "retired");
   return [
           { name: "name", label: "이름(영어 소문자·숫자·-)", required: true, placeholder: "shop-lead", mono: true, value: preset.name ?? "" },
-          // 고르는 글은 한국어 이름 + 쓰임 한마디(ROLE_USE - 고르기 전에도 뜻이 보인다), 영어 원값은 설명 줄 끝 작은 표지 하나 — 고른 역할이 하는 일은 칸 아래 한 줄로(ORB-363 H4, J1 Major)
-          { name: "role", label: "역할", type: "select", options: Object.entries(ROLE).map(([k, name]): [string, string] => [k, ROLE_USE[k] ? `${name} - ${ROLE_USE[k]}` : name]), value: role, pick: (v) => <RoleHelp role={v} /> },
           // 프로젝트 없는 에이전트는 전체 owner 만(서버 mustManage) — 아니면 관리하는 프로젝트만(ORB-244).
           // 전체 owner 에게 두 탭(설명해서·양식)의 기본은 같다: 고를 수 있는 프로젝트가 꼭 하나면 그것을 미리 고르고(고를 것이 하나 - 예행 측정 J2), 여럿이면 '없음' - 말없이 목록 첫 프로젝트로 잡지 않는다(ORB-272).
           // owner 가 아니면 '없음'이 없다: 양식은 하나면 그것·여럿이면 '프로젝트를 고르세요', 설명 탭은 관리하는 첫 프로젝트(빈 값을 고를 수 없다).
@@ -177,6 +175,8 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
             name: "projectId", label: "프로젝트", type: "select", options: [["", d.owner === true ? "없음(전사)" : "프로젝트를 고르세요"] as [string, string], ...projectOpts], value: preset.projectId ?? (projectOpts.length === 1 ? projectOpts[0]![0] : ""),
             pick: (v) => (leadMissing(v) ? <p className="text-xs text-pretty text-muted-foreground" data-testid="lead-missing">{ROLE_LEAD_DEFAULT_WHY}</p> : null),
           },
+          // 설명은 두 칸의 폭을 써서 역할의 뜻과 선택 조건을 읽을 수 있게 한다.
+          { name: "role", label: "역할", type: "select", options: Object.entries(ROLE).map(([k, name]): [string, string] => [k, ROLE_USE[k] ? `${name} - ${ROLE_USE[k]}` : name]), value: role, pick: (v) => <RoleHelp role={v} />, wide: true },
           {
             name: "brain",
             label: "모델",
@@ -316,21 +316,19 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
   const spec = specOf(kind, preset, { projects: scoped === null ? dir.projects : dir.projects.filter((p) => scoped.has(p.id)), agents: dir.agents, brains: usableBrains, reviewProfiles: brains.data?.reviewProfiles ?? [], reviewProfilesError: brains.data?.reviewProfilesError === true, goals: goals.data?.roots ?? [], owner: permit.person?.role === "owner" });
   const noBrain = kind === "agent" && usableBrains.length === 0;
   return (
-    <>
-      {noBrain && (
-        <p className="text-sm text-pretty text-warn">
-          <span aria-hidden="true">▲</span> {AGENT_NEED_BRAIN}{" "}
-          <a href="#/brains" onClick={() => closeCreate()} className="font-medium underline">
-            {BRAIN_LINK}
-          </a>
-        </p>
-      )}
       <SpecForm
         fields={spec.fields}
         submitLabel={spec.submit}
         columns={spec.columns}
         blockWhy={spec.blockWhy}
         whyShownAbove={noBrain ? AGENT_NEED_BRAIN : null}
+        whyBeforeSubmit={kind === "agent"}
+        footer={noBrain ? (
+          <p className="basis-full text-right text-xs text-pretty text-warn">
+            <span aria-hidden="true">▲</span> {AGENT_NEED_BRAIN}{" "}
+            <a href="#/brains" onClick={() => closeCreate()} className="font-medium underline">{BRAIN_LINK}</a>
+          </p>
+        ) : undefined}
         // 열리면 첫 칸에 초점 - 에이전트 창은 탭이 먼저라 뺀다(화살표로 탭을 옮기는 사람의 초점을 양식이 뺏지 않게)
         focusFirst={kind !== "agent"}
         onSubmit={async (v) => {
@@ -339,7 +337,6 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
           closeCreate();
         }}
       />
-    </>
   );
 }
 

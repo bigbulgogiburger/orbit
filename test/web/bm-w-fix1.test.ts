@@ -185,6 +185,22 @@ function workPage(w: Record<string, unknown>, runs: unknown[], extra: Record<str
 }
 const stripOf = (tree: unknown): Node => nodes(tree).find((n) => n.type === "StatusStrip")!;
 
+test("ORB-375 현재 checkout의 실행 단계만 표시하고 완료를 추정하지 않는다", () => {
+  for (const [stage, expected] of [
+    ["brain", /모델이 변경을 만들고/],
+    ["check", /후보 커밋을 검사하고/],
+    ["review", /AI 리뷰 단계/],
+    ["done", /확인하지 못했어요/],
+    [undefined, /확인하지 못했어요/],
+  ] as const) {
+    const earlier = run({ id: "other", status: "running", refs: { stage: "brain" } });
+    const active = run({ status: "running", refs: { stage } });
+    const strip = stripOf(workPage({ status: "in_progress", checkoutRunId: "run" }, [earlier, active])("WorkItemPage", { id: "w" }));
+    assert.match(text(strip), expected);
+    assert.doesNotMatch(text(strip), /완료|통과|끝났어요/);
+  }
+});
+
 test("ORB-381 이슈 상세의 만든 이: 사람·에이전트 이름과 터미널·Orbit·서버 부품의 표시 이름을 그린다", () => {
   const people = { "person:p1": { kind: "person", id: "p1", name: "박미나" }, "agent:a1": { kind: "agent", id: "a1", name: "운영 담당" } };
   const common = screen("components/common.tsx", {
@@ -312,25 +328,25 @@ test("W-2·TEXT-3 에이전트 설정의 멈춤 사유는 모두 - 사람 말 + 
   const cell = nodes(row[1]);
   assert.deepEqual(cell.filter((n) => n.type === "CodeHint").map((n) => n.props.code), ["custom-x", "heartbeat-stuck"]);
   assert.match(text(row[1]), /같은 일이 계속 끝나지 못해 멈췄어요/);
-  assert.match(text(row[1]), /멈춤 사유가 걸려 있어요/);
+  assert.match(text(row[1]), /멈춤 사유를 확인하지 못했어요/);
   assert.doesNotMatch(text(row[1]), /heartbeat-stuck|custom-x/, "원래 코드가 문장 속에 들어갔다");
   const none = holdRow(nodes(agentPage(false, { ...agent, holds: [] })));
   assert.equal(none[1], "없음");
 });
 
-test("W-2 멈춤 상태 문장은 사유가 있는 설정과 실제로 푸는 길을 가리킨다 - 권한이 없으면 누구에게 부탁하는지", () => {
+test("W-2 멈춤 상태 문장은 사유가 있는 속성과 실제로 푸는 길을 가리킨다 - 권한이 없으면 누구에게 부탁하는지", () => {
   const viewer = text(nodes(agentPage(false)).find((n) => n.type === "StatusStrip"));
-  assert.match(viewer, /사유는 아래 설정에 있어요/);
-  assert.match(viewer, /이 프로젝트를 관리하는 사람에게 부탁해 주세요/);
+  assert.match(viewer, /속성에서 사유를 보고/);
+  assert.match(viewer, /이 프로젝트를 관리하는 사람에게 풀어 달라고 부탁해 주세요/);
   assert.doesNotMatch(viewer, /멈춤 풀기/, "권한 없는 사람에게 없는 단추를 가리킨다");
   const managerTree = agentPage(true);
   const manager = text(nodes(managerTree).find((n) => n.type === "StatusStrip"));
-  assert.match(manager, /사유는 아래 설정에 있고, 위의 '멈춤 풀기'로 풀 수 있어요/);
+  assert.match(manager, /속성에서 사유를 보고 '멈춤 풀기'를 누를 수 있어요/);
   // 가리킨 단추가 실제로 머리에 있다
   const header = nodes(managerTree).find((n) => n.type === "PageHeader")!;
   assert.equal(nodes(header.props.actions).filter((n) => n.type === "ActionButton" && /멈춤 풀기/.test(text(n))).length, 2);
   // 전사 에이전트는 전체 owner 에게
-  assert.match(text(nodes(agentPage(false, { ...agent, projectId: null })).find((n) => n.type === "StatusStrip")), /전체 owner에게 부탁해 주세요/);
+  assert.match(text(nodes(agentPage(false, { ...agent, projectId: null })).find((n) => n.type === "StatusStrip")), /전체 owner에게 풀어 달라고 부탁해 주세요/);
 });
 
 test("W-6 조직도의 보고 관계는 중첩 목록으로 전해지고 줄 끝 단추 이름에 에이전트 이름이 있다", () => {
@@ -350,7 +366,7 @@ test("W-6 조직도의 보고 관계는 중첩 목록으로 전해지고 줄 끝
   assert.equal(nodes(items[0]).find((n) => n.type === "ListRow")?.props.title, "개발");
   // 줄 끝 단추 이름 = 에이전트 이름 + 행동
   const actions = all.filter((n) => n.type === "ListRow").map((n) => n.props.action as Node); // 줄 끝 단추는 ListRow action 속성 안
-  assert.deepEqual(actions.map((b) => [b.type, text(b)]), [["ActionButton", "리드 멈춤"], ["ActionButton", "개발 활동"]]);
+  assert.deepEqual(actions.map((b) => [b.type, text(b)]), [["ActionButton", "리드 멈추기"], ["ActionButton", "개발 다시 시작"]]);
   assert.ok(nodes(actions[0]).some((n) => n.type === "span" && n.props.className === "sr-only" && text(n) === "리드 "), "이름은 화면 낭독기에만 더한다");
 });
 

@@ -39,7 +39,7 @@ function dirOf(o: DirOver = {}) {
   };
 }
 
-function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?: unknown[] } = {}) {
+function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?: unknown[]; reads?: string[]; brainResult?: unknown } = {}) {
   const module = { exports: {} as Record<string, any> };
   const dir = dirOf(o.dir);
   const mocks: Record<string, unknown> = {
@@ -47,7 +47,13 @@ function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?: unkno
     "@/hooks/use-directory": { useDir: () => dir, MOOD_TEXT: { idle: "쉬는 중" } },
     "@/hooks/use-permit": { usePermit: () => ({ estop: {}, why: () => null, whyCreate: () => null, canCreate: () => true }) },
     "@/hooks/use-route": { useQueryState: () => [o.feed ?? "all", () => {}] },
-    "@/hooks/use-api": { useApi: (p: string) => (p.startsWith("/api/runs?") ? ready({ runs: o.runs ?? [] }) : p.startsWith("/api/notifications") ? ready({ notifications: o.notes ?? [] }) : ready({ channels: [] })) },
+    "@/hooks/use-api": { useApi: (p: string | null) => {
+      if (p !== null) o.reads?.push(p);
+      if (p === "/api/brains") return o.brainResult ?? ready({ brains: [] });
+      if (p?.startsWith("/api/runs?")) return ready({ runs: o.runs ?? [] });
+      if (p?.startsWith("/api/notifications")) return ready({ notifications: o.notes ?? [] });
+      return ready({ channels: [] });
+    } },
     "@/lib/store": { useStore: () => null, bumpChange() {}, openCreate() {} },
     "@/lib/labels": labels, "@/lib/run-text": runText, "@/lib/plain": plain, "@/lib/empty": empty, "@/lib/route": route, "@/lib/setup": setup,
     "@/lib/format": format, "@/lib/decision": decision, "@/lib/feed-motion": feedMotion, "@/lib/note-page": notePage,
@@ -110,7 +116,7 @@ test("ORB-381 홈 담당 에이전트: 읽는 중, 실패와 재시도, 받은 �
   assert.equal(loaded[1]?.props.href, "#/agents/live%20agent");
 
   const empty = crew({ ready: true, agents: [retired] });
-  assert.ok(empty.some((n) => n.type === "AgentEmpty"));
+  assert.ok(empty.some((n) => n.type === "HomeAgentEmpty"), "받은 목록이 비면 에이전트 빈 상태를 그린다");
   assert.equal(empty.some((n) => ["ListSkeleton", "ListRow", "ErrorState"].includes(n.type)), false);
 });
 
@@ -153,6 +159,74 @@ test("ORB-363 묶음 순서는 일의 순서 - 결정(결정 대기 → 접수�
   // 숫자 셋은 같은 피드에서 센다(ORB-317) · 머리 부제의 수도 같다
   assert.deepEqual(n.filter((x) => x.type === "Stat").map((s) => s.props.value), [2, 1, 2]);
   assert.match(subtitle(n), /사람이 볼 일이 3건 있어요\./);
+});
+
+test("ORB-402 홈 숫자 상자를 같은 높이로 채우고 실행 기록 탭 이름을 맞춘다", () => {
+  const items = [att("apply", "#/approvals/c2", "적용할 카드")];
+  const n = home({ dir: { attention: { items, summary: { running: 0 } } } });
+  const stats = n.filter((x) => x.type === "Stat");
+  assert.equal(stats.length, 3);
+  for (const stat of stats) assert.match(stat.props.className ?? "", /\bh-full\b/);
+  assert.equal(stats[0]!.props.hint, "적용 대기 1");
+  assert.match(textOf(n.find((x) => x.type === "TabsTrigger" && x.props.value === "run")), /^실행 기록/);
+});
+
+test("ORB-402 모니터링 이슈를 가르기 전에는 빈 대기열을 확정하지 않는다", () => {
+  for (const state of ["loading", "failed"]) {
+    const n = home({ dir: { waitingState: state, monitoringWork: undefined, work: [{ id: "w" }] } });
+    assert.doesNotMatch(subtitle(n), /없어요|0건/);
+    assert.match(subtitle(n), state === "loading" ? /확인하는 중/ : /확인하지 못했어요/);
+    assert.equal(n.some((x) => x.type === "EmptyState"), false);
+  }
+});
+
+test("ORB-402 늦게 받은 알림은 볼 일 수를 바꾸지 않고 알림 링크를 보존한다", () => {
+  const urgent = { ...att("blocked", "#/agents/a1", "급한 알림"), notificationId: "n1" };
+  const blocked = att("blocked", "#/work/w1", "막힌 이슈");
+  const dir = { attention: { items: [urgent, blocked], summary: { running: 0 } } };
+  const note = { id: "n1", title: "급한 알림", body: "확인해 주세요", ref: "#/agents/a1", severity: "warn", readAt: null };
+  for (const notes of [[], [note]]) {
+    const n = home({ dir, notes });
+    assert.match(subtitle(n), /사람이 볼 일이 1건/);
+    assert.equal(n.filter((x) => x.type === "Stat")[1]!.props.value, 1);
+    assert.equal(n.filter((x) => x.type === "ListRow" && x.props.title === urgent.title && x.props.href === urgent.href).length, 1);
+    if (notes.length) assert.equal(n.find((x) => x.type === "ListRow" && x.props.title === urgent.title)!.props.wrapTitle, true);
+  }
+});
+
+test("ORB-383 merge 결정과 승인 카드의 종류가 구분되고 실제 카드 상태는 그대로다", () => {
+  const items = [
+    att("decide", "#/projects/p/repos/root?head=a&base=b", "merge 검토"),
+    att("decide", "#/approvals/c1", "배포 요청"),
+    att("apply", "#/projects/p/repos/root?head=c&base=d", "적용 대기 merge"),
+    att("apply", "#/approvals/c2", "적용 대기 카드"),
+  ];
+  const rows = home({ dir: { attention: { items, summary: { running: 0 } } } }).filter((x) => x.type === "ListRow");
+  for (const [i, item] of items.entries()) {
+    const row = rows.find((x) => x.props.href === item.href)!;
+    assert.match(textOf(row.props.badges), i % 2 === 0 ? /merge 결정/ : /승인 카드/);
+    assert.equal(row.props.action, undefined);
+  }
+  assert.equal(rows[0]!.props.href, items[0]!.href);
+  assert.doesNotMatch(src("pages/home.tsx"), /\bverb:/);
+});
+
+test("ORB-376 홈의 모델 목록 구독 하나를 첫 세팅·담당 빈 칸·완료·운영 안내가 공유한다", () => {
+  const sm = { id: "p", name: "shop", mode: "sm", archived: false, repos: [] };
+  const retired = { id: "a", status: "retired" };
+  for (const [dir, consumers] of [
+    [{ agents: [] }, ["FirstSetup", "HomeAgentEmpty"]],
+    [{ agents: [retired], work: [{ id: "w" }] }, ["HomeAgentEmpty"]],
+    [{ projects: [sm], work: [] }, ["SetupDone", "OperatingSetup"]],
+    [{ projects: [sm], work: [{ id: "w" }] }, ["OperatingSetup"]],
+    [{ work: [{ id: "w" }] }, []],
+  ] as const) {
+    const reads: string[] = [];
+    const brainResult = { ...ready(undefined), error: new Error("목록 읽기 실패") };
+    const n = home({ dir, reads, brainResult });
+    assert.equal(reads.filter((p) => p === "/api/brains").length, consumers.length > 0 ? 1 : 0);
+    for (const type of consumers) assert.equal(n.find((x) => x.type === type)?.props.brains, brainResult, type);
+  }
 });
 
 test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 하나 - 줄 안에 단추·링크가 없고, href 는 서버가 준 답하는 화면 그대로", () => {
@@ -282,15 +356,16 @@ test("ORB-363 모니터링이 만든 이슈 - 이미 읽은 목록만, 열린 �
   // 못 읽었으면 '확인 못 함' + 다시 읽기
   const bad = home({ dir: { monitoringWork: undefined, monitoringError: new Error("x") } }).find((x) => x.type === "ListGroup" && x.props.title === "모니터링이 만든 이슈");
   assert.ok(bad && /확인하지 못했어요/.test(textOf(bad.props.empty)));
-  // 새 요청을 더하지 않는다 — 홈 소스의 useApi 는 지금 셋(알림·Run 기록·알림 채널)뿐
-  assert.equal(src("pages/home.tsx").match(/useApi</g)?.length, 3);
+  // 모니터링 목록은 디렉터리에서 받고, 홈 조회는 기존 셋과 공용 모델 목록 하나뿐이다.
+  assert.equal(src("pages/home.tsx").match(/useApi</g)?.length, 4);
+  assert.doesNotMatch(src("pages/home.tsx"), /useApi[^\n]*\/api\/work/);
 });
 
 test("ORB-363 H4 역할 설명 줄은 고른 값에 따라 바뀌고, 고르는 글은 한국어 이름 + 쓰임 한마디 · 원값은 줄 끝 표지 하나", () => {
   for (const r of Object.keys(labels.ROLE)) assert.ok(setup.ROLE_DOES[r], `${r} 설명이 없다`);
   assert.notEqual(setup.ROLE_DOES.lead, setup.ROLE_DOES.builder);
   const c = src("components/create-dialogs.tsx");
-  assert.match(c, /\{ name: "role", label: "역할", type: "select", options: Object\.entries\(ROLE\)\.map\(\(\[k, name\]\): \[string, string\] => \[k, ROLE_USE\[k\] \? `\$\{name\} - \$\{ROLE_USE\[k\]\}` : name\]\), value: role, pick: \(v\) => <RoleHelp role=\{v\} \/> \}/);
+  assert.match(c, /\{ name: "role", label: "역할", type: "select", options: Object\.entries\(ROLE\)\.map\(\(\[k, name\]\): \[string, string\] => \[k, ROLE_USE\[k\] \? `\$\{name\} - \$\{ROLE_USE\[k\]\}` : name\]\), value: role, pick: \(v\) => <RoleHelp role=\{v\} \/>, wide: true \}/);
   const help = c.slice(c.indexOf("function RoleHelp"), c.indexOf("/** 에이전트 만들기 — 설명해서"));
   assert.match(help, /const does = ROLE_DOES\[role\];/);
   assert.match(help, /\{role !== "lead" && <> \{START_MODE\.notLead\}<\/>\}/, "담당이 아니면 두 선택이 언제 효과가 있는지");
