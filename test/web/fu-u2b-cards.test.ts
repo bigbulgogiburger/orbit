@@ -16,3 +16,9 @@ test("ORB-378 지난 배포 결과는 적용한 승인에서만 따로 읽어 �
   const s = readFileSync(new URL("../../ui/src/pages/approvals.tsx", import.meta.url), "utf8");
   assert.ok(/a.kind === "deploy" && a.status === "applied" && a.answer === "approve" && <DeployResultBadge/.test(s));
 });
+
+test("ORB-385 종류 이름과 뒤의 번호 칩이 같은 flex 항목에 있다", () => {
+  const s = readFileSync(new URL("../../ui/src/pages/approvals.tsx", import.meta.url), "utf8");
+  assert.ok(/shown\[i \+ 1\]\?\.id/.test(s));
+  assert.ok(/inline-flex min-w-0 max-w-full items-center[^\n]*[\s\S]{0,800}<IdChip id=\{pairedId\}/.test(s));
+});

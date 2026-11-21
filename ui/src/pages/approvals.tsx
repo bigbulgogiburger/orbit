@@ -33,12 +33,18 @@ function SubjectLine({ a }: { a: Approval }) {
   const shown = a.kind === "deploy" && parts.some((p) => p.id) ? parts.filter((p) => p.id) : parts;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 break-words" title={a.subjectKey}>
-      {shown.map((p, i) => (
-        <Fragment key={i}>
+      {shown.map((p, i) => {
+        if (p.id && i > 0 && !shown[i - 1]!.id) return null;
+        const pairedId = !p.id && shown[i + 1]?.id ? shown[i + 1]!.text : null;
+        return <span key={i} className="inline-flex min-w-0 max-w-full items-center gap-1.5">
           {i > 0 && <span aria-hidden="true">·</span>}
           {p.id ? <IdChip id={p.text} /> : <span className="min-w-0 break-words">{p.text}</span>}
-        </Fragment>
-      ))}
+          {pairedId && <>
+            <span aria-hidden="true">·</span>
+            <IdChip id={pairedId} />
+          </>}
+        </span>;
+      })}
     </span>
   );
 }
