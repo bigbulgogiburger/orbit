@@ -18,7 +18,15 @@ const web = (...a) => {
   return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
 };
 const rows = [];
-const snap = () => web("snap").out.split(NL);
+const snap = () => {
+  const result = web("snap");
+  return result.ok ? result.out.split(NL) : [];
+};
+function failed(name, error) {
+  rows.push({ name, ok: false, error });
+  console.log("ERR " + name + " (" + error + ")");
+  return false;
+}
 // 화면의 누를 수 있는 것 가운데 글이 조건에 맞는 것을 찾는다(대화상자의 확인 단추는 늘 뒤에 온다 → 기본은 마지막 것)
 const find = (test, pick) => {
   const items = snap().map((l) => { const m = l.match(/^(@[0-9]+) ([a-z:]+) "(.*?)"( [[].*)?$/); return m ? { ref: m[1], kind: m[2], text: m[3], flags: m[4] ?? "" } : null; }).filter(Boolean).filter((x) => x.kind === "button" && !x.flags.includes("disabled") && test(x.text));
@@ -27,75 +35,108 @@ const find = (test, pick) => {
 // 확인창을 여는 누름(재지 않는다)
 const open = (name, test) => {
   const it = find(test, "first");
-  if (!it) { rows.push({ name, ok: false, error: "단추를 찾지 못함" }); console.log("ERR " + name + " (단추 없음)"); return false; }
-  const r = web("click", it.ref); web("sleep", "400");
-  return r.ok;
+  if (!it) return failed(name, "단추를 찾지 못함");
+  return (web("click", it.ref).ok && web("sleep", "400").ok) || failed(name, "확인창을 열지 못함");
 };
 // 재는 누름: 누른 순간부터 (1) 단추의 '처리 중'이 끝난 때 (2) 기대한 글이 화면에 나타난 때 (3) 요청이 다 끝나 화면이 조용해진 때
-const press = (name, test, want = null) => {
+async function measureClick(ref, want) {
+  const el = document.querySelector('[data-uat-ref="' + ref + '"]');
+  if (!el || !document.body || !want) return { error: "단추나 결과 글을 확인하지 못함" };
+  const occurrences = () => document.body.innerText.split(want).length - 1;
+  const before = occurrences();
+  const t0 = performance.now();
+  el.click();
+  let busyEnd = null, textAt = null, sawBusy = false;
+  while (performance.now() - t0 < 26000) {
+    await new Promise((r) => setTimeout(r, 40));
+    const now = performance.now() - t0;
+    const busy = !!document.querySelector("button[aria-busy=true]");
+    if (busy) sawBusy = true;
+    if (sawBusy && !busy && busyEnd === null) busyEnd = now;
+    if (textAt === null && occurrences() > before) textAt = now;
+    const q = window.__uat?.quiet?.();
+    if (textAt !== null && q && q.inflight === 0 && q.since >= 400 && now > 800 && !busy) {
+      return { busyEnd, textAt, idle: Math.max(0, q.lastMut - t0), sawBusy };
+    }
+  }
+  return { busyEnd, textAt, idle: null, sawBusy, timeout: true };
+}
+const press = (name, test, want) => {
   const it = find(test, "last");
-  if (!it) { rows.push({ name, ok: false, error: "단추를 찾지 못함" }); console.log("ERR " + name + " (단추 없음)"); return false; }
-  const js = "(async () => { const el = document.querySelector('[data-uat-ref=\"" + it.ref.slice(1) + "\"]'); if (!el) return { error: 'no element' }; const want = " + JSON.stringify(want) + "; const had = want ? document.body.innerText.split(want).length - 1 : 0; const t0 = performance.now(); el.click(); let busyEnd = null, textAt = null, sawBusy = false; while (performance.now() - t0 < 26000) { await new Promise((r) => setTimeout(r, 40)); const now = performance.now() - t0; const busy = !!document.querySelector('button[aria-busy=true]'); if (busy) sawBusy = true; if (sawBusy && !busy && busyEnd === null) busyEnd = now; if (want && textAt === null && document.body.innerText.split(want).length - 1 > had) textAt = now; const q = window.__uat && window.__uat.quiet ? window.__uat.quiet() : null; if (q && q.inflight === 0 && q.since >= 400 && now > 800 && (busyEnd !== null || !sawBusy)) return { busyEnd, textAt, idle: Math.max(0, q.lastMut - t0), sawBusy }; } return { busyEnd, textAt, idle: null, sawBusy, timeout: true }; })()";
+  if (!it) return failed(name, "단추를 찾지 못함");
+  const js = `(${measureClick})(${JSON.stringify(it.ref.slice(1))}, ${JSON.stringify(want)})`;
   const result = actionMeasurement(web("eval", js));
+  if (result.ok && !web("sleep", "600").ok) {
+    result.ok = false;
+    result.error = "다음 동작 대기 실패";
+  }
   rows.push({ name, label: it.text, want, ...result });
   console.log((result.ok ? "ok  " : "ERR ") + name + " · " + it.text + " · 처리 끝 " + result.busyEndMs + "ms · 결과 글 " + result.textMs + "ms · 조용해짐 " + result.idleMs + "ms" + (result.error ? " (" + result.error + ")" : ""));
-  web("sleep", "600");
   return result.ok;
 };
 const is = (...words) => (t) => words.some((w) => t === w);
 const starts = (...words) => (t) => words.some((w) => t.startsWith(w));
 const ends = (...words) => (t) => words.some((w) => t.endsWith(w));
-const go = (home, hash) => { const g = web("goto", loopback(getHome(home).port) + "/" + hash); web("sleep", "2500"); return g.ok; };
+const go = (home, hash) => (web("goto", loopback(getHome(home).port) + "/" + hash).ok && web("sleep", "2500").ok)
+  || failed("측정 화면 이동", "대상 화면을 열지 못함");
 
-web("start", "1280", "800");
-// ── 찬 홈: 승인 카드 접수·적용, merge 결정 접수·적용·merge ──
-const meta = JSON.parse(readFileSync(`${ROOT}/homes-meta/` + full + ".json", "utf8"));
-const f = meta.full ?? meta;
-if (!web("goto", brokerLogin(full)).ok) { console.error("로그인 실패"); process.exit(1); }
-web("sleep", "4000");
-// 1) 예산 한도 올리기 카드: 승인 답 → 접수 → 적용
-go(full, "#/approvals/" + f.approvals.budgetRaiseOpen[0]);
-open("예산 카드: 답 고르기", starts("한도 올리고 재개", "승인"));
-press("예산 카드: 접수", ends("접수"), "접수됨");
-open("예산 카드: 적용 열기", is("적용"));
-press("예산 카드: 적용", is("적용"), "적용됨");
-// 2) 스킬 카드: 거절 → 접수 → 적용
-go(full, "#/approvals/" + f.approvals.skillOpen);
-open("스킬 카드: 답 고르기", is("거절"));
-press("스킬 카드: 접수", ends("접수"), "접수됨");
-open("스킬 카드: 적용 열기", is("적용"));
-press("스킬 카드: 적용", is("적용"), "적용됨");
-// 3) merge 결정: 승인 → 접수 → 적용 → merge
-const ship = f.delegations.ship;
-const prj = f.projects["shop-api"];
-const root = (f.repos && (f.repos["shop-api"]?.rootCommit ?? f.repos["shop-api"]?.root)) ?? meta.root ?? "";
-rows.push({ name: "merge 결정 화면 열기", ok: go(full, "#/projects/" + prj + "/repos/" + root + "?head=" + ship.commit + "&base=" + ship.base) });
-web("sleep", "6000");
-open("merge 결정: 답 고르기", is("승인"));
-press("merge 결정: 접수", ends("접수"), "접수");
-open("merge 결정: 적용 열기", is("적용", "적용하기")); // 고친 빌드는 「적용하기」(확인창의 단추는 둘 다 「적용」)
-press("merge 결정: 적용", is("적용"), "적용됨");
-web("sleep", "1500");
-open("merge 열기", is("merge"));
-press("merge", is("merge"), null);
-// ── 배포 홈: 배포 카드 받기 → 접수 → 적용하고 배포 요청 ──
-if (deploy !== "-") {
-  const dm = JSON.parse(readFileSync(`${ROOT}/homes-meta/` + deploy + ".json", "utf8"));
-  web("goto", brokerLogin(deploy)); web("sleep", "3000");
-  go(deploy, "#/projects/" + dm.projectId);
-  const sm = snap(); const i = sm.findIndex((l) => l.includes('summary "배포 카드 받기')); // 고친 빌드는 요약 글 뒤에 설명이 붙는다
-  if (i >= 0) web("click", sm[i].split(" ")[0]);
-  web("sleep", "500");
-  const s2 = snap(); const k = s2.findIndex((l) => l.includes('summary "배포 카드 받기')); // 고친 빌드는 요약 글 뒤에 설명이 붙는다
-  const ta = s2.slice(k).find((l) => l.includes(" textarea "));
-  if (ta) web("fill", ta.split(" ")[0], "성능 측정");
-  press("배포 카드 받기(내용 고정)", is("내용을 고정하고 카드 받기"), "Jenkins 배포 요청");
-  open("배포 카드: 답 고르기", is("승인"));
-  press("배포 카드: 접수", ends("접수"), "접수됨");
-  open("배포 카드: 적용 열기", starts("적용하고 배포 요청", "적용"));
-  press("배포 카드: 배포 요청", is("배포 요청", "적용"), "적용됨");
+if (!web("start", "1280", "800").ok) throw new Error("브라우저 시작 실패");
+try {
+  // ── 찬 홈: 승인 카드 접수·적용, merge 결정 접수·적용·merge ──
+  const meta = JSON.parse(readFileSync(`${ROOT}/homes-meta/` + full + ".json", "utf8"));
+  const f = meta.full ?? meta;
+  if (!web("goto", brokerLogin(full)).ok || !web("sleep", "4000").ok) throw new Error("로그인 실패");
+  // 1) 예산 한도 올리기 카드: 승인 답 → 접수 → 적용
+  go(full, "#/approvals/" + f.approvals.budgetRaiseOpen[0])
+    && open("예산 카드: 답 고르기", starts("한도 올리고 재개", "승인"))
+    && press("예산 카드: 접수", ends("접수"), "접수됨")
+    && open("예산 카드: 적용 열기", is("적용"))
+    && press("예산 카드: 적용", is("적용"), "적용됨");
+  // 2) 스킬 카드: 거절 → 접수 → 적용
+  go(full, "#/approvals/" + f.approvals.skillOpen)
+    && open("스킬 카드: 답 고르기", is("거절"))
+    && press("스킬 카드: 접수", ends("접수"), "접수됨")
+    && open("스킬 카드: 적용 열기", is("적용"))
+    && press("스킬 카드: 적용", is("적용"), "적용됨");
+  // 3) merge 결정: 승인 → 접수 → 적용 → merge
+  const ship = f.delegations.ship;
+  const prj = f.projects["shop-api"];
+  const root = (f.repos && (f.repos["shop-api"]?.rootCommit ?? f.repos["shop-api"]?.root)) ?? meta.root ?? "";
+  const mergeReady = go(full, "#/projects/" + prj + "/repos/" + root + "?head=" + ship.commit + "&base=" + ship.base)
+    && (web("sleep", "6000").ok || failed("merge 결정 화면 열기", "화면 대기 실패"));
+  if (mergeReady) {
+    rows.push({ name: "merge 결정 화면 열기", ok: true });
+    open("merge 결정: 답 고르기", is("승인"))
+      && press("merge 결정: 접수", ends("접수"), "접수됨")
+      && open("merge 결정: 적용 열기", is("적용", "적용하기"))
+      && press("merge 결정: 적용", is("적용"), "적용됨")
+      && (web("sleep", "1500").ok || failed("merge", "화면 대기 실패"))
+      && open("merge 열기", is("merge"))
+      && press("merge", is("merge"), "merge 했어요");
+  }
+  // ── 배포 홈: 배포 카드 받기 → 접수 → 적용하고 배포 요청 ──
+  if (deploy !== "-") {
+    const dm = JSON.parse(readFileSync(`${ROOT}/homes-meta/` + deploy + ".json", "utf8"));
+    const ready = (web("goto", brokerLogin(deploy)).ok && web("sleep", "3000").ok
+      || failed("배포 홈 로그인", "대상 화면을 열지 못함")) && go(deploy, "#/projects/" + dm.projectId);
+    if (ready) {
+      const sm = snap(); const i = sm.findIndex((l) => l.includes('summary "배포 카드 받기')); // 고친 빌드는 요약 글 뒤에 설명이 붙는다
+      const opened = i < 0 || web("click", sm[i].split(" ")[0]).ok;
+      const settled = opened && web("sleep", "500").ok;
+      const s2 = snap(); const k = s2.findIndex((l) => l.includes('summary "배포 카드 받기')); // 고친 빌드는 요약 글 뒤에 설명이 붙는다
+      const ta = s2.slice(k).find((l) => l.includes(" textarea "));
+      (settled && ta && web("fill", ta.split(" ")[0], "성능 측정").ok
+        || failed("배포 카드 입력", "카드 입력 칸을 확인하지 못함"))
+        && press("배포 카드 받기(내용 고정)", is("내용을 고정하고 카드 받기"), "Jenkins 배포 요청")
+        && open("배포 카드: 답 고르기", is("승인"))
+        && press("배포 카드: 접수", ends("접수"), "접수됨")
+        && open("배포 카드: 적용 열기", starts("적용하고 배포 요청", "적용"))
+        && press("배포 카드: 배포 요청", is("배포 요청", "적용"), "적용됨");
+    }
+  }
+} finally {
+  web("stop");
 }
-web("stop");
 writeFileSync(RUN + "/" + outName + ".actions.json", JSON.stringify({ full, deploy, at: new Date().toISOString(), build: getHome(full).build, rows }, null, 1));
 const bad = rows.filter((r) => !r.ok).length;
 console.log("느린 동작 " + rows.length + "개 · 실패 " + bad + " → " + RUN + "/" + outName + ".actions.json");

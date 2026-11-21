@@ -100,23 +100,16 @@ test("ORB-394: overlapping masking rules withhold the patch safely", async () =>
   assert.equal(patch.text.includes(outside), false);
 });
 
-test("RVA394-config: diff and both responses mask indented secret block values", async () => {
-  const fixtures = [
-    ["settings.yml", `service:\n  - 'api_key': |2-`, "      ", "    display: ordinary"],
-    ["folded.yaml", "security_token: >+ # folded", "  ", "display: ordinary"],
-    ["settings.conf", "service_password =", "\t", "display = ordinary"],
-    ["oauth.yml", "clientSecret: >", "  ", "display: ordinary"],
-    ["dotted.conf", "service.password =", "  ", "display = ordinary"],
-  ] as const;
+async function assertMaskedSettings(fixtures: readonly (readonly [string, string, string, string, string?])[]) {
   const oldValue = "fixture old continuation";
   const newValue = "fixture new continuation";
   const context = "fixture hidden context";
-  const file = (header: string, indent: string, ordinary: string, value: string) => [header,
+  const file = (header: string, indent: string, ordinary: string, value: string, close?: string) => [header,
     ...Array<string>(7).fill(`${indent}${context}`), `${indent}${value}`,
-    `${indent}${context}`, ordinary, ""].join("\n");
+    `${indent}${context}`, ...(close === undefined ? [] : [close]), ordinary, ""].join("\n");
   const h = await changesWorld(
-    Object.fromEntries(fixtures.map(([path, header, indent, ordinary]) => [path, file(header, indent, ordinary, newValue)])),
-    Object.fromEntries(fixtures.map(([path, header, indent, ordinary]) => [path, file(header, indent, ordinary, oldValue)])),
+    Object.fromEntries(fixtures.map(([path, header, indent, ordinary, close]) => [path, file(header, indent, ordinary, newValue, close)])),
+    Object.fromEntries(fixtures.map(([path, header, indent, ordinary, close]) => [path, file(header, indent, ordinary, oldValue, close)])),
   );
   const summary = await h.own.get(h.url);
   assert.equal(summary.status, 200);
@@ -133,6 +126,29 @@ test("RVA394-config: diff and both responses mask indented secret block values",
     assert.match(patch, /\[가림[^\]]*\]/);
     assert.ok(patch.includes(ordinary));
   }
+}
+
+test("RVA394-config: diff and both responses mask indented secret block values", async () => {
+  await assertMaskedSettings([
+    ["settings.yml", `service:\n  - 'api_key': |2-`, "      ", "    display: ordinary"],
+    ["folded.yaml", "security_token: >+ # folded", "  ", "display: ordinary"],
+    ["settings.conf", "service_password =", "\t", "display = ordinary"],
+    ["oauth.yml", "clientSecret: >", "  ", "display: ordinary"],
+    ["dotted.conf", "service.password =", "  ", "display: ordinary"],
+  ]);
+});
+
+test("FX2-config: both responses mask normalized and unrecognized setting blocks", async () => {
+  await assertMaskedSettings([
+    ["quoted.yml", '"Database Password": |', "  ", "display: ordinary"],
+    ["escaped.yml", String.raw`"Cloud.Access\u0020Token": >`, "  ", "display: ordinary"],
+    ["ini.conf", "Database - PassWord =", "  ", "display = ordinary"],
+    ["ambiguous.yaml", "? [structured, key]\n: |", "  ", "display: ordinary"],
+  ]);
+});
+
+test("FX2-config: a quoted dotenv value can continue without indentation", async () => {
+  await assertMaskedSettings([["settings.env", 'export STORAGE_API_KEY="', "", "DISPLAY=ordinary", '"']]);
 });
 
 test("RVA394-large: small hunks stay available above the blob limit and unknown context is masked", async () => {

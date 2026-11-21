@@ -461,10 +461,17 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
 
     // 리뷰 — 리뷰 에이전트(ORB-13 프로파일)가 정해져 있을 때만. 고정 diff 만 주고 저장소는 주지 않는다.
     if (c.agent.reviewBrain !== null) {
-      touchRun(app, c.runId, { refs: { receiptIds: refs.receiptIds, checkState: chk.status.state, stage: "review" } });
-      // 리뷰가 도중에 던지면(기록 실패 등) 에이전트를 이미 불렀을 수 있다 — 끝나 값을 받기 전까지는 모름으로 둔다.
-      rvSpend = UNKNOWN_SPEND;
-      const rv = await runReview({ repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now, readContext: (o) => readContextOff(app, o), onCodexTrust: (notice) => recordCodexTrust(app, notice, c.runId), onExecution: (execution) => { Object.assign(refs, reviewRunInfo({ execution })); touchRun(app, c.runId, { refs: reviewRunInfo({ execution }) }); } });
+      const rv = await runReview({
+        repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now,
+        readContext: (o) => readContextOff(app, o),
+        onCodexTrust: (notice) => recordCodexTrust(app, notice, c.runId),
+        onExecution: (execution) => { Object.assign(refs, reviewRunInfo({ execution })); touchRun(app, c.runId, { refs: reviewRunInfo({ execution }) }); },
+        onStart: () => {
+          // 이미 시작한 리뷰에서 기록을 못 받아도 사용량을 없던 것으로 치지 않는다.
+          rvSpend = UNKNOWN_SPEND;
+          touchRun(app, c.runId, { refs: { receiptIds: refs.receiptIds, checkState: chk.status.state, stage: "review" } });
+        },
+      });
       rvSpend = rv.kind === "review" ? rv.spend : null;
       audit(app, c.actor, "delegate.review", c.runId, { outcome: rv.kind });
       app.bus.emit("review", { projectId: w.projectId });

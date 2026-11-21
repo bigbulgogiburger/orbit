@@ -6,7 +6,7 @@ import type { App } from "../core/app.ts";
 import { listAgents } from "../org/agents.ts";
 import { type Person, type Project, type ProjectRepo, canApprove, listProjects } from "../org/projects.ts";
 import { type Run, listRuns } from "../org/runs.ts";
-import { listWork } from "../org/work.ts";
+import { type WorkOrigin, listWork } from "../org/work.ts";
 import { estopState } from "../heartbeat/index.ts";
 import { type Notification, listNotifications } from "../notify/notify.ts";
 import { type CardState, cardState } from "./gitcards.ts";
@@ -32,7 +32,7 @@ export type AttentionItem = {
   /** 위임 후보의 줄 — 그 후보를 만든 에이전트. 화면이 '누가 이 결정을 기다리는지'를 최근 실행 목록(창 크기에 따라 달라진다)에 기대지 않고 안다. */
   agentId?: string;
   /** 막힌 이슈를 읽은 행에서 분류한다. 외부 참조 전문은 보내지 않는다. */
-  workOrigin?: "monitoring" | "ordinary";
+  workOrigin?: WorkOrigin;
   /** 알림에서 온 줄 — 화면이 같은 알림을 알림 칸과 겹쳐 보이지 않게 id 로 가른다(ORB-324). */
   notificationId?: string;
 };
@@ -302,10 +302,10 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
         else push("gap", { title: label, why: `변경을 읽지 못했어요: ${cs.reason ?? "?"}`, projectId: p.id, href: candidateHref, at: null });
       }
     }
-    for (const w of listWork(app, { projectId: p.id, status: "blocked", limit: 20 })) {
+    for (const w of listWork(app, { projectId: p.id, status: "blocked", limit: 20, withOrigin: true })) {
       push("blocked", {
         title: `${p.name} · ${w.title}`, why: "이슈가 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt,
-        workOrigin: w.externalRef?.startsWith("observe:") ? "monitoring" : "ordinary",
+        workOrigin: w.workOrigin ?? "unknown",
       });
     }
   }

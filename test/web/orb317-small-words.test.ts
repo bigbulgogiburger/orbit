@@ -17,6 +17,7 @@ import { josa } from "../../ui/src/lib/plain.ts";
 import { deployReasonLine, runLine } from "../../ui/src/lib/run-text.ts";
 import { world } from "../deploy/helpers.ts";
 import { cleanup } from "./helpers.ts";
+import { att, home, textOf } from "./home-render.ts";
 
 after(cleanup);
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
@@ -78,10 +79,26 @@ test("ORB-317 8 배포 대상 칸: 꺼진 대상만 있으면 '아직 없어요'
 });
 
 test("ORB-317 9·10 홈 요약 칩은 탭과 같은 피드에서 세고, 실행 기록 머리 실패 수는 범위를 말한다", () => {
-  const home = read("ui/src/pages/home.tsx");
-  assert.match(home, /const c = feedCounts\(feed\);/);
-  assert.doesNotMatch(home, /att\?\.counts/);
-  assert.match(home, /attKind: i\.kind,/);
+  const items = [
+    att("decide", "#/approvals/open", "결정"), att("apply", "#/approvals/answered", "적용"),
+    att("blocked", "#/work/blocked", "막힌 이슈"), att("gap", "#/projects/needs-check", "빈틈"),
+    att("alert", "#/runs", "별도 경보"),
+    { ...att("blocked", "#/agents/a1", "알림과 겹친 막힘"), notificationId: "n1" },
+  ];
+  const dir = { attention: { items, counts: { decide: 80, apply: 80, blocked: 80, gap: 80, alert: 80 }, summary: { running: 0 } } };
+  const notes = [{ id: "n1", kind: "system", severity: "urgent", ref: "#/agents/a1", title: "소식", body: "", at: new Date().toISOString(), readAt: null }];
+  for (const [feed, label, expected] of [["decide", "결정", items.slice(0, 2)], ["alert", "막힘·확인 필요", items.slice(2, 5)]] as const) {
+    const page = home({ dir, notes, feed });
+    const rows = page.filter((n) => n.type === "ListRow" && expected.some((item) => item.href === n.props.href));
+    assert.deepEqual(rows.map((n) => n.props.href), expected.map((item) => item.href));
+    const selected = page.find((n) => n.type === "Stat" && textOf(n.props.label).startsWith(label));
+    assert.equal(selected?.props.href, "#/");
+    assert.equal(selected?.props.value, rows.length);
+    const group = page.find((n) => n.type === "ListGroup" && n.props.title === label);
+    assert.equal(group?.props.count, rows.length);
+    const chip = home({ dir, notes }).find((n) => n.type === "Stat" && n.props.href === `#/?feed=${feed}`);
+    assert.equal(chip?.props.value, rows.length);
+  }
   assert.match(read("ui/src/pages/runs.tsx"), /✕ 실패 \{failed\} · 보이는 \{runs\.length\}건 중/);
 });
 

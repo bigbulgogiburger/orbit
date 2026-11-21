@@ -10,6 +10,7 @@ export type WorkStatus = (typeof WORK_STATUSES)[number];
 export type WorkKind = (typeof WORK_KINDS)[number];
 export type Priority = (typeof PRIORITIES)[number];
 export type WorkSource = (typeof WORK_SOURCES)[number];
+export type WorkOrigin = "monitoring" | "ordinary" | "unknown";
 export type WorkItem = {
   id: string;
   projectId: string;
@@ -34,6 +35,8 @@ export type WorkItem = {
   createdAt: string;
   updatedAt: string;
   version: number;
+  /** Computed only for callers that request origin alongside the work row. */
+  workOrigin?: WorkOrigin;
 };
 
 const s = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
@@ -97,16 +100,27 @@ export function workBlockedBy(app: App, id: string): { kind: "run"; runId: strin
 }
 
 /** goalIds — 여러 목표 중 하나(하위 목표 포함 거르기, ORB-257). goalId 와 함께 주면 둘 다 맞아야 한다. */
-export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; goalIds?: string[]; kind?: WorkKind; monitoring?: boolean; ids?: readonly string[]; limit?: number; offset?: number };
+export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; goalIds?: string[]; kind?: WorkKind; monitoring?: boolean; withOrigin?: boolean; ids?: readonly string[]; limit?: number; offset?: number };
 
 const PRIORITY_ORDER = "CASE priority WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END";
+
+function originSql(app: App): string {
+  // A fresh installation may not have initialized the optional monitoring module.
+  const hasIncidents = one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'observe_incidents'") !== undefined;
+  const link = "SELECT 1 FROM observe_incidents i WHERE i.work_item_id = work_items.id";
+  const confirmed = hasIncidents ? `WHEN created_by = 'observe' AND source = 'local' AND EXISTS (
+    ${link} AND i.project_id = work_items.project_id
+      AND (external_ref IS NULL OR external_ref = 'observe:' || i.fingerprint)
+  ) THEN 'monitoring' WHEN EXISTS (${link}) THEN 'unknown'` : "";
+  return `CASE ${confirmed} WHEN created_by = 'observe' OR trim(created_by) = '' THEN 'unknown' ELSE 'ordinary' END`;
+}
 
 /** 홈·사이드바 개수는 목록 상한과 무관하게 센다. */
 export function workCounts(app: App): { open: number; blocked: number; monitoring: number } {
   ensureOrg(app);
   const row = one<{ open: number; blocked: number; monitoring: number }>(app.db,
     `SELECT COUNT(*) AS open, COUNT(CASE WHEN status = 'blocked' THEN 1 END) AS blocked,
-     COUNT(CASE WHEN external_ref GLOB 'observe:*' THEN 1 END) AS monitoring
+     COUNT(CASE WHEN (${originSql(app)}) = 'monitoring' THEN 1 END) AS monitoring
      FROM work_items WHERE status NOT IN ('done', 'cancelled')`)!;
   return { open: Number(row.open), blocked: Number(row.blocked), monitoring: Number(row.monitoring) };
 }
@@ -124,7 +138,8 @@ export function listWork(app: App, f: WorkFilter = {}): WorkItem[] {
   eq("assignee_agent_id", f.assigneeAgentId);
   eq("goal_id", f.goalId);
   eq("kind", f.kind);
-  if (f.monitoring === true) where.push("external_ref GLOB 'observe:*'");
+  const origin = f.monitoring || f.withOrigin ? originSql(app) : null;
+  if (f.monitoring) where.push(`(${origin}) = 'monitoring'`);
   if (f.ids !== undefined) {
     where.push("id IN (SELECT value FROM json_each(?))");
     args.push(JSON.stringify(f.ids));
@@ -145,11 +160,11 @@ export function listWork(app: App, f: WorkFilter = {}): WorkItem[] {
   const limit = Math.min(Math.max(f.limit ?? 500, 1), 2000);
   return all<Record<string, unknown>>(
     app.db,
-    `SELECT * FROM work_items ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${PRIORITY_ORDER}, COALESCE(sla_resolve_by, '9999'), created_at, rowid LIMIT ? OFFSET ?`,
+    `SELECT *${f.withOrigin ? `, ${origin} AS work_origin` : ""} FROM work_items ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${PRIORITY_ORDER}, COALESCE(sla_resolve_by, '9999'), created_at, rowid LIMIT ? OFFSET ?`,
     ...args,
     limit,
     Math.max(Math.trunc(f.offset ?? 0), 0), // 넘겨 읽기(ORB-319 리드 집기) — 같은 시각 줄은 rowid 로 순서를 고정한다
-  ).map(toWork);
+  ).map((row) => f.withOrigin ? { ...toWork(row), workOrigin: row.work_origin as WorkOrigin } : toWork(row));
 }
 
 export type WorkInput = {

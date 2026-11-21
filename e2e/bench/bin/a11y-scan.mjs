@@ -2,35 +2,63 @@
 // 접근성 훑기 — node bin/a11y-scan.mjs <홈> <결과 이름> [촬영 회차 이름]
 // 화면마다(1280 라이트) 이름 없는 입력 칸·이름 없는 단추·24px 미만 누를 곳·제목 구조·키보드 초점 표시를 센다. 결과: runs/a11y/<결과 이름>.json
 // 주소로 직접 간다(감사용). 상세 화면 길은 앞선 촬영(sweep)이 남긴 scan.json 의 route 에서 가져온다(있으면).
-import { loopback, BIN, ROOT, brokerLogin, getHome } from "./lib.mjs";
 import { browserDomSource } from "./dom-rules.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const [home, outName, sweepRun] = process.argv.slice(2);
-if (!home || !outName) { console.error("사용법: a11y-scan.mjs <홈> <결과 이름> [촬영 회차 이름(상세 화면 길을 가져올 곳)]"); process.exit(2); }
-const RUN = `${ROOT}/runs/a11y`;
-mkdirSync(RUN, { recursive: true });
-const S = "a11y-" + outName;
-const web = (...a) => {
-  const r = spawnSync(process.execPath, [`${BIN}/web.mjs`, S, ...a], { encoding: "utf8", timeout: 120000, windowsHide: true, env: { ...process.env, BENCH_RUN: RUN, MSYS_NO_PATHCONV: "1" }, maxBuffer: 64 * 1024 * 1024 });
-  return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
-};
-const base = loopback(getHome(home).port) + "/";
-const routes = [["home", "#/"], ["approvals", "#/approvals"], ["projects", "#/projects"], ["work", "#/work"], ["goals", "#/goals"], ["sism", "#/sism"], ["trackers", "#/trackers"], ["observe", "#/observe"], ["org", "#/org"], ["runs", "#/runs"], ["heartbeat", "#/heartbeat"], ["brains", "#/brains"], ["memory", "#/memory"], ["skills", "#/skills"], ["settings", "#/settings"], ["budget", "#/budget"], ["exec", "#/exec"], ["channels", "#/channels"]];
-if (sweepRun) {
-  const d = `${ROOT}/runs/` + sweepRun + "/sw/shots";
-  if (existsSync(d)) {
-    for (const f of readdirSync(d).filter((x) => x.endsWith(".scan.json"))) {
-      const key = f.slice(0, -10);
-      if (routes.some((r) => r[0] === key) || key.startsWith("dlg-") || key === "notfound" || key === "work-board") continue;
-      try {
-        const j = JSON.parse(readFileSync(d + "/" + f, "utf8"));
-        const hash = String(j.route ?? "").replace(/^[/]/, "");
-        if (hash.startsWith("#/")) routes.push([key, hash]);
-      } catch { /* 건너뜀 */ }
+async function main() {
+  const { loopback, BIN, ROOT, brokerLogin, getHome } = await import("./lib.mjs");
+  const [home, outName, sweepRun] = process.argv.slice(2);
+  if (!home || !outName) { console.error("사용법: a11y-scan.mjs <홈> <결과 이름> [촬영 회차 이름(상세 화면 길을 가져올 곳)]"); process.exit(2); }
+  const RUN = `${ROOT}/runs/a11y`;
+  mkdirSync(RUN, { recursive: true });
+  const S = "a11y-" + outName;
+  const web = (...a) => {
+    const r = spawnSync(process.execPath, [`${BIN}/web.mjs`, S, ...a], { encoding: "utf8", timeout: 120000, windowsHide: true, env: { ...process.env, BENCH_RUN: RUN, MSYS_NO_PATHCONV: "1" }, maxBuffer: 64 * 1024 * 1024 });
+    return { ok: r.status === 0, out: (r.stdout ?? "").trim(), err: (r.stderr ?? "").trim() };
+  };
+  const base = loopback(getHome(home).port) + "/";
+  const routes = [["home", "#/"], ["approvals", "#/approvals"], ["projects", "#/projects"], ["work", "#/work"], ["goals", "#/goals"], ["sism", "#/sism"], ["trackers", "#/trackers"], ["observe", "#/observe"], ["org", "#/org"], ["runs", "#/runs"], ["heartbeat", "#/heartbeat"], ["brains", "#/brains"], ["memory", "#/memory"], ["skills", "#/skills"], ["settings", "#/settings"], ["budget", "#/budget"], ["exec", "#/exec"], ["channels", "#/channels"]];
+  if (sweepRun) {
+    const d = `${ROOT}/runs/` + sweepRun + "/sw/shots";
+    if (existsSync(d)) {
+      for (const f of readdirSync(d).filter((x) => x.endsWith(".scan.json"))) {
+        const key = f.slice(0, -10);
+        if (routes.some((r) => r[0] === key) || key.startsWith("dlg-") || key === "notfound" || key === "work-board") continue;
+        try {
+          const j = JSON.parse(readFileSync(d + "/" + f, "utf8"));
+          const hash = String(j.route ?? "").replace(/^[/]/, "");
+          if (hash.startsWith("#/")) routes.push([key, hash]);
+        } catch { /* 건너뜀 */ }
+      }
     }
   }
+
+  const rows = [];
+  if (!web("start", "1280", "800").ok) throw new Error("브라우저 시작 실패");
+  try {
+    if (!web("goto", brokerLogin(home)).ok || !web("sleep", "2500").ok) throw new Error("로그인 실패");
+    for (const [key, hash] of routes) {
+      if (!web("goto", base + hash).ok || !web("sleep", "900").ok) { rows.push({ key, ok: false }); continue; }
+      const scan = readSample(web("eval", SCAN));
+      const ok = Number.isInteger(scan?.unlabeled) && Number.isInteger(scan?.buttonsNoName);
+      const focus = scanFocus(web);
+      rows.push({ key, ok, ...(ok ? scan : {}), ...focus });
+      console.log((ok ? "ok  " : "ERR ") + key + (ok ? " · 이름 없는 칸 " + scan.unlabeled + "/" + scan.fields + " · 이름 없는 단추 " + scan.buttonsNoName + " · 작은 누를 곳 " + scan.smallTargets + " · h1 " + scan.h1 : "") + (focus.tabComplete ? " · 초점 표시 " + focus.tabStopsWithRing + "/" + focus.tabStops : " · 초점 못 잼"));
+    }
+  } finally {
+    web("stop");
+  }
+  const sum = (k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
+  const out = {
+    home, at: new Date().toISOString(), build: getHome(home).build, screens: rows.length,
+    totals: { fields: sum("fields"), unlabeled: sum("unlabeled"), buttons: sum("buttons"), buttonsNoName: sum("buttonsNoName"), smallTargets: sum("smallTargets"), tabStops: sum("tabStops"), tabStopsWithRing: sum("tabStopsWithRing"), incompleteTabScreens: rows.filter((r) => !r.tabComplete).length, screensWithoutOneH1: rows.filter((r) => r.ok && r.h1 !== 1).length, headingSkips: sum("headingSkips") },
+    rows,
+  };
+  writeFileSync(RUN + "/" + outName + ".json", JSON.stringify(out, null, 1));
+  console.log("접근성 훑기 " + rows.length + "화면 → " + JSON.stringify(out.totals));
 }
 
 // 페이지 안에서 도는 훑기 함수(문자열로 보낸다)
@@ -64,31 +92,23 @@ function focusInfo() {
 const SCAN = `(${scanPage})(${browserDomSource})`;
 const FOCUS = "(" + focusInfo.toString() + ")()";
 
-web("start", "1280", "800");
-if (!web("goto", brokerLogin(home)).ok) { console.error("로그인 실패"); process.exit(1); }
-web("sleep", "2500");
-const rows = [];
-for (const [key, hash] of routes) {
-  if (!web("goto", base + hash).ok) { rows.push({ key, ok: false }); continue; }
-  web("sleep", "900");
-  let scan = null;
-  try { scan = JSON.parse(web("eval", SCAN).out); } catch { /* 아래에서 실패로 */ }
-  let seen = 0, ringed = 0;
-  for (let i = 0; i < 12; i++) {
-    web("press", "Tab");
-    let f = null;
-    try { f = JSON.parse(web("eval", FOCUS).out); } catch { /* 건너뜀 */ }
-    if (f && !f.none) { seen++; if (f.ring) ringed++; }
-  }
-  rows.push({ key, ok: scan !== null, ...(scan ?? {}), tabStops: seen, tabStopsWithRing: ringed });
-  console.log((scan ? "ok  " : "ERR ") + key + (scan ? " · 이름 없는 칸 " + scan.unlabeled + "/" + scan.fields + " · 이름 없는 단추 " + scan.buttonsNoName + " · 작은 누를 곳 " + scan.smallTargets + " · h1 " + scan.h1 + " · 초점 표시 " + ringed + "/" + seen : ""));
+function readSample(response) {
+  if (!response.ok) return null;
+  try { return JSON.parse(response.out); } catch { return null; }
 }
-web("stop");
-const sum = (k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
-const out = {
-  home, at: new Date().toISOString(), build: getHome(home).build, screens: rows.length,
-  totals: { fields: sum("fields"), unlabeled: sum("unlabeled"), buttons: sum("buttons"), buttonsNoName: sum("buttonsNoName"), smallTargets: sum("smallTargets"), tabStops: sum("tabStops"), tabStopsWithRing: sum("tabStopsWithRing"), screensWithoutOneH1: rows.filter((r) => r.ok && r.h1 !== 1).length, headingSkips: sum("headingSkips") },
-  rows,
-};
-writeFileSync(RUN + "/" + outName + ".json", JSON.stringify(out, null, 1));
-console.log("접근성 훑기 " + rows.length + "화면 → " + JSON.stringify(out.totals));
+
+export function scanFocus(web, attempts = 12) {
+  const result = { tabComplete: false, tabStops: 0, tabStopsWithRing: 0 };
+  for (let i = 0; i < attempts; i++) {
+    if (!web("press", "Tab").ok) return result;
+    const f = readSample(web("eval", FOCUS));
+    if (f?.none === true) continue;
+    if (typeof f?.ring !== "boolean") return result;
+    result.tabStops++;
+    if (f.ring) result.tabStopsWithRing++;
+  }
+  result.tabComplete = true;
+  return result;
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await main();

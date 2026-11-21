@@ -207,6 +207,25 @@ test("ORB-375 리뷰 설정이 없으면 검사 뒤 바로 카드 준비 단계�
   assert.deepEqual([...stages], ["brain", "check", "card"]);
 });
 
+test("FX2: a missing review CLI does not announce that review started", async () => {
+  const w = world({ reviewBrain: "fixture", reviewProfile: (home) => {
+    writeFileSync(join(home, "agents.json"), JSON.stringify({
+      schemaVersion: 0, default: "fixture", agents: { fixture: { cli: join(home, "absent-review.exe"), argv: [] } },
+    }));
+  } });
+  const stages = new Set<unknown>();
+  const off = w.app.bus.on((event) => {
+    if (event.topic === "run" && event.id) {
+      const run = runOf(w.app, event.id);
+      if (run.status === "running" && run.refs.stage) stages.add(run.refs.stage);
+    }
+  });
+  const result = await delegate(w.app, human(w.work.id)).finally(off);
+  assert.equal(result.outcome, "candidate");
+  assert.equal((runOf(w.app, result.runId).refs.reviewIds as string[]).length, 1, "the skipped review leaves its existing record");
+  assert.deepEqual([...stages], ["brain", "check", "card"]);
+});
+
 test("reject: fail·truncate 는 보류·막힘, 멈춤(hang)은 보류·할 일 - 셋 다 검사 기록·후보 ref 없음, 작업공간 치움", async () => {
   const cases: [string, string, string][] = [
     ["fail", "brain:failed", "blocked"],

@@ -112,9 +112,22 @@ export function feedCounts(feed: readonly Pick<FeedItem, "attKind">[]): Record<A
   return c;
 }
 
-/** 피드가 빼는 줄의 기준 — 모니터링 이슈(아래 '모니터링이 만든 이슈' 묶음이 보인다)와 알림 칸과 겹친 경고. */
-function feedSkips(items: readonly AttentionItem[], notes: readonly Pick<Notification, "id">[]) {
-  const monitoringHrefs = new Set(items.filter((i) => i.workOrigin === "monitoring").map((i) => i.href));
+type MonitoringDirectory = Pick<Directory, "monitoringWork" | "monitoringError">;
+const workHref = (id: string): string => `#/work/${encodeURIComponent(id)}`;
+
+function monitoringGroupRows(dir: MonitoringDirectory, waiting: readonly AttentionItem[]) {
+  const unknown = new Set(waiting.filter(unknownWorkOrigin).map((item) => item.href));
+  const loaded = dir.monitoringError ? undefined : dir.monitoringWork?.filter((w) => !unknown.has(workHref(w.id)));
+  const m = loaded === undefined ? null : monitoringRows(loaded);
+  const loadedHrefs = new Set((loaded ?? []).map((w) => workHref(w.id)));
+  const missing = waiting.filter((item) => item.workOrigin === "monitoring" && !loadedHrefs.has(item.href));
+  return { m, missing };
+}
+
+/** 피드가 빼는 줄의 기준. 화면에서 같은 모니터링 이슈나 같은 알림을 다시 보이지 않는다. */
+function feedSkips(dir: MonitoringDirectory, items: readonly AttentionItem[], notes: readonly Pick<Notification, "id">[]) {
+  const { m, missing } = monitoringGroupRows(dir, items);
+  const monitoringHrefs = new Set([...(m?.rows ?? []).map((w) => workHref(w.id)), ...missing.map((i) => i.href)]);
   // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다(같은 알림 id 로 — 빈 본문의 이유 줄은 서버가 쉬운 말로 채워 글자로는 못 가른다, ORB-324).
   const noteIds = new Set(notes.map((n) => n.id));
   return { monitoringHrefs, noteIds };
@@ -124,12 +137,12 @@ function feedSkips(items: readonly AttentionItem[], notes: readonly Pick<Notific
  * 피드에서 뺀 '나를 기다리는 것' 줄 수(리뷰 H-2·H-3) — 서버가 볼 일이라고 한 줄이 다른 칸에 있으니 '없어요'라고 하지 않는다.
  * buildFeed 와 같은 기준·같은 차례(모니터링 먼저). 숫자 칩은 그대로 피드에서 센다(ORB-317).
  */
-export function hiddenAttention(dir: Pick<Directory, "attention">, notes: readonly Pick<Notification, "id">[]): { monitoring: number; notes: number } {
+export function hiddenAttention(dir: Pick<Directory, "attention"> & MonitoringDirectory, notes: readonly Pick<Notification, "id">[]): { monitoring: number; notes: number } {
   const items = dir.attention?.items ?? [];
-  const { monitoringHrefs, noteIds } = feedSkips(items, notes);
+  const { monitoringHrefs, noteIds } = feedSkips(dir, items, notes);
   const h = { monitoring: 0, notes: 0 };
   for (const i of items) {
-    if (monitoringHrefs.has(i.href)) h.monitoring += 1;
+    if (i.workOrigin === "monitoring" || monitoringHrefs.has(i.href)) h.monitoring += 1;
     else if (i.notificationId !== undefined && noteIds.has(i.notificationId)) h.notes += 1;
   }
   return h;
@@ -169,7 +182,7 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
 
 function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): FeedItem[] {
   const att = dir.attention?.items ?? [];
-  const { monitoringHrefs, noteIds } = feedSkips(att, notes);
+  const { monitoringHrefs, noteIds } = feedSkips(dir, att, notes);
   const items = att
     .filter((i) => i.workOrigin !== "monitoring" && !unknownWorkOrigin(i))
     .filter((i) => i.notificationId === undefined || (!monitoringHrefs.has(i.href) && !noteIds.has(i.notificationId)))
@@ -354,10 +367,7 @@ function StatFilter({ f, filter, setFilter, label, value, hint }: { f: Filter; f
 /** 모니터링이 만든 열린 이슈. 별도 목록에서 빠진 대기열 이슈도 링크를 남긴다. */
 function MonitoringGroup({ waiting }: { waiting: readonly AttentionItem[] }) {
   const dir = useDir();
-  const loaded = dir.monitoringError ? undefined : dir.monitoringWork;
-  const m = loaded === undefined ? null : monitoringRows(loaded);
-  const loadedHrefs = new Set((loaded ?? []).map((w) => `#/work/${encodeURIComponent(w.id)}`));
-  const missing = waiting.filter((i) => i.workOrigin === "monitoring" && !loadedHrefs.has(i.href));
+  const { m, missing } = monitoringGroupRows(dir, waiting);
   const problem = dir.monitoringError ? <>
     확인하지 못했어요.{" "}
     <button type="button" onClick={dir.reloadMonitoring} className="inline-flex min-h-6 items-center text-primary underline-offset-2 hover:underline">다시 읽기</button>
@@ -376,7 +386,7 @@ function MonitoringGroup({ waiting }: { waiting: readonly AttentionItem[] }) {
         {m?.rows.map((w) => (
           <ListRow
             key={w.id}
-            href={`#/work/${encodeURIComponent(w.id)}`}
+            href={workHref(w.id)}
             icon={<TriangleAlert className="size-4" aria-hidden="true" />}
             tone="warn"
             title={w.title}

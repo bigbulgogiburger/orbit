@@ -5,6 +5,7 @@ import { loopback, ROOT as WORK, config, ports, workFile } from "./lib.mjs";
 import { maskText as mask, publicArgs, redact, shotName } from "./redact.mjs";
 import { browserDomSource } from "./dom-rules.mjs";
 import { documentRequestCommand, NavigationAddressError, navigationUrl } from "./navigation.mjs";
+import { browserProxyArgs, startBrowserProxy } from "./browser-proxy.mjs";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -13,6 +14,7 @@ import { dirname, join } from "node:path";
 const EDGE = config.browserPath;
 const ROOT = `${WORK}/runtime/edge`;
 const PORT = ports.driver;
+const proxy = await startBrowserProxy(ports);
 const sessions = new Map();
 let nextPort = ports.cdpStart;
 
@@ -45,7 +47,7 @@ async function startSession(name, o) {
   nextPort = nextPort === ports.cdpEnd ? ports.cdpStart : nextPort + 1;
   const dir = workFile(join(ROOT, name));
   mkdirSync(dir, { recursive: true });
-  const proc = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-features=msEdgeSidebarV2,Translate,msImplicitSignin", `--window-size=${o.width || 1280},${o.height || 800}`, "about:blank"], { stdio: "ignore", windowsHide: true });
+  const proc = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, ...browserProxyArgs(proxy.port), "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-features=msEdgeSidebarV2,Translate,msImplicitSignin", `--window-size=${o.width || 1280},${o.height || 800}`, "about:blank"], { stdio: "ignore", windowsHide: true });
   let page = null;
   for (let i = 0; i < 60 && !page; i++) {
     await sleep(500);
@@ -58,7 +60,7 @@ async function startSession(name, o) {
   const s = { name, port, proc, cdp, errors: [], requests: 0, bytes: 0, width: o.width || 1280, height: o.height || 800, seq: 0, pid: proc.pid };
   cdp.handlers.push((m) => {
     const p = m.params || {};
-    const push = (x) => { if (s.errors.length < 300) s.errors.push(mask(x)); };
+    const push = (x) => { if (s.errors.length < 300) s.errors.push(redact(x)); };
     if (m.method === "Fetch.requestPaused") {
       const { method, params, reason } = documentRequestCommand(p, ports);
       if (reason) push(reason);
@@ -401,7 +403,7 @@ const commands = {
   async eval(s, [js]) { return evalJs(s, js); },
   // 성능 측정용: CDP 명령을 그대로 보낸다(예: cdp Network.setCacheDisabled {"cacheDisabled":true} · cdp Performance.getMetrics)
   async cdp(s, [method, params]) {
-    if (method === "Fetch.enable" || method === "Fetch.disable") throw new Error("이동 주소 검사 설정은 바꿀 수 없습니다.");
+    if (typeof method !== "string" || /^(?:Fetch|Target|Browser)\./.test(method)) throw new Error("이동 주소 검사 설정은 바꿀 수 없습니다.");
     return s.cdp.send(method, params ? JSON.parse(params) : {});
   },
   async api(s, [method, path, body]) {

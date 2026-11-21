@@ -9,7 +9,7 @@ import { spawnSync } from "node:child_process";
 
 const list = (value) => Array.isArray(value) ? value : null;
 const count = (value) => Number.isInteger(value) && value >= 0 ? value : null;
-const zero = (...counts) => counts.includes(null) ? null : counts.every((n) => n === 0);
+const zero = (...counts) => counts.some((n) => n > 0) ? false : counts.includes(null) ? null : true;
 const low = (scan) => list(scan?.lowContrast)?.filter((x) => !x?.disabled);
 
 export function collectEvidence(scanFiles, texts, lint, a11y) {
@@ -50,6 +50,8 @@ export function collectEvidence(scanFiles, texts, lint, a11y) {
     const a = a11y[k] ?? null;
     const tabStops = count(a?.tabStops);
     const tabStopsWithRing = count(a?.tabStopsWithRing);
+    const focus = tabStops === null || tabStopsWithRing === null || tabStopsWithRing > tabStops ? null
+      : tabStopsWithRing < tabStops ? false : a?.tabComplete === true && tabStops > 0 ? true : null;
     const e = {
       key: k, route: scanFiles[k]?.route ?? null,
       title: lines[0] ?? null, subtitle: lines[1] ?? null, subtitleChars: hasText ? (lines[1] ?? "").length : null, mainLines: hasText ? lines.length : null,
@@ -58,12 +60,12 @@ export function collectEvidence(scanFiles, texts, lint, a11y) {
       lowContrast: { light: light?.length ?? null, dark: dark?.length ?? null, lightPageOnly: light?.filter((x) => !shellLow.has(x?.text)).length ?? null },
       tiny: { light: count(desktop?.tinyCount), pageOnly: list(desktop?.tiny)?.filter((x) => !shellTiny.has(String(x))).length ?? null, sizes: desktop?.fontSizes ?? null },
       w360: {
-        overflowX: overflow.every((x) => typeof x === "boolean") ? overflow.some(Boolean) : null,
+        overflowX: overflow.includes(true) ? true : overflow.every((x) => x === false) ? false : null,
         cutBad: list(narrow?.truncated)?.filter((x) => x?.kind === "잘림" || !x?.hasTitle).length ?? null,
         overlaps: list(narrow?.overlaps)?.length ?? null,
         smallTargets: list(narrow?.smallTargets)?.length ?? null,
       },
-      a11y: a ? { fields: a.fields, unlabeled: a.unlabeled, buttonsNoName: a.buttonsNoName, tabStops: a.tabStops, tabStopsWithRing: a.tabStopsWithRing, h1: a.h1 } : null,
+      a11y: a ? { fields: a.fields, unlabeled: a.unlabeled, buttonsNoName: a.buttonsNoName, tabComplete: a.tabComplete, tabStops: a.tabStops, tabStopsWithRing: a.tabStopsWithRing, h1: a.h1 } : null,
     };
     // 기계로 내는 확인(기준표 번호)
     e.auto = {
@@ -71,8 +73,8 @@ export function collectEvidence(scanFiles, texts, lint, a11y) {
       "7.4": zero(e.lint.문어체, e.lint.긴줄표, e.lint.억지한글화),
       "8.1": zero(e.lowContrast.light, e.lowContrast.dark),
       "8.2": zero(e.tiny.light),
-      "8.3": tabStops === null || tabStopsWithRing === null ? null : tabStops > 0 && tabStopsWithRing === tabStops,
-      "8.4": zero(count(a?.unlabeled), count(a?.buttonsNoName)),
+      "8.3": focus,
+      "8.4": a?.ok === true ? zero(count(a.unlabeled), count(a.buttonsNoName)) : null,
       "9.1": e.w360.overflowX === null ? null : !e.w360.overflowX,
       "9.3": zero(e.w360.cutBad, e.w360.overlaps),
       "9.4": zero(e.w360.smallTargets),

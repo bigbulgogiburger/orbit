@@ -16,10 +16,11 @@ export function scoreRows(pages, evidence = []) {
     if (p.skip) { out.push({ page, skip: p.skip }); continue; }
     const keys = p.keys ?? [];
     const unmeasured = [];
-    // 대표 화면의 기계 근거가 전부 있어야 확인을 매길 수 있다.
+    // 위반 하나면 아니오. 예는 대표 화면 모두에서 확인해야 한다.
     const auto = (id) => {
       const vs = keys.map((k) => rowOf[k]?.auto?.[id]);
-      if (vs.length && vs.every((v) => typeof v === "boolean")) return vs.every(Boolean);
+      if (vs.includes(false)) return false;
+      if (vs.length && vs.every((v) => v === true)) return true;
       unmeasured.push(id);
       return null;
     };
