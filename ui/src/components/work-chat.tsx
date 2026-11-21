@@ -72,7 +72,7 @@ export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { t
         {list.error && <Notice tone="bad">{list.error.message}</Notice>}
         {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
         {current ? <>
-          <ClarifyChat session={current} estop={permit.estop} readOnly={!can} actionVariant="outline" onSend={async (text) => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/turn`, { text }))} onDraftNow={can ? async () => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/draft`, {})) : undefined} />
+          <ClarifyChat session={list.error ? { ...current, turnProgress: undefined } : current} estop={permit.estop} readOnly={!can} actionVariant="outline" onSend={async (text) => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/turn`, { text }))} onDraftNow={can ? async () => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/draft`, {})) : undefined} />
           {draft && can && <WorkDraftCard key={current.id} refine draft={{ ...draft, kind: current.refinement!.kind }} chat={current.chat} slotLabels={current.slotLabels} onCommit={async (body) => {
             await post(`/api/clarify/${enc(current.id)}/apply`, { title: body.title, body: body.body, priority: body.priority, version: current.refinement!.version });
             toast("정리 결과를 같은 이슈에 저장했어요. 아래에서 위임할 에이전트를 골라 주세요", "ok");
@@ -86,7 +86,7 @@ export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { t
               {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {a.role}</NativeSelectOption>)}
             </NativeSelect>
           </label>
-          <ActionButton variant="outline" busyLabel="정리 대화를 여는 중…" disabled={why !== null || !can} disabledReason={why} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>Grilling으로 정리</ActionButton>
+          <ActionButton variant="outline" busyLabel="정리 대화 요청을 보내는 중…" disabled={why !== null || !can} disabledReason={why} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>Grilling으로 정리</ActionButton>
         </>}
         {sessions.map((s) => <details key={s.id} className="rounded-lg bg-muted/40 px-3 py-2">
           <summary className="cursor-pointer text-sm">{s.status === "saved" ? "저장한 정리 대화·원문" : s === current ? "정리 전 요청" : "닫은 정리 대화·원문"}</summary>

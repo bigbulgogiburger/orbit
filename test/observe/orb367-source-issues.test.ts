@@ -4,9 +4,10 @@ import test, { after } from "node:test";
 import { createBudget } from "../../src/budget/budget.ts";
 import { run } from "../../src/core/db.ts";
 import { createAgent } from "../../src/org/agents.ts";
+import { listRuns } from "../../src/org/runs.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { listWork } from "../../src/org/work.ts";
-import { addSource, confirmHost, getSource, injectTool, openIssuesBySource, readSource, scanHost, type Connection } from "../../src/observe/index.ts";
+import { addSource, confirmHost, getSource, injectTool, observeTick, openIssuesBySource, readSource, scanHost, type Connection } from "../../src/observe/index.ts";
 import { errorsIn, normalize, titleText } from "../../src/observe/group.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import "../../src/web/routes.ts";
@@ -30,10 +31,9 @@ async function world() {
   });
   const connection: Connection = { kind: "ssh", target: { host: "example.internal", port: 22, user: "operator", auth: { kind: "agent" } }, log: { kind: "tail", path: "/var/log/app.log", lines: 100 } };
   let made = 0;
-  const source = async (name: string, confirm = true) => {
-    const project = createProject(app, { name: `${name} 프로젝트` }, "test");
-    const agent = createAgent(app, { name: `ops-${++made}`, role: "ops", projectId: project.id }, "test");
-    const s = await addSource(app, { name, projectId: project.id, agentId: agent.id, connection, metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } }, owner.id);
+  const source = async (name: string, confirm = true, projectId = createProject(app, { name: `${name} 프로젝트` }, "test").id) => {
+    const agent = createAgent(app, { name: `ops-${++made}`, role: "ops", projectId }, "test");
+    const s = await addSource(app, { name, projectId, agentId: agent.id, connection, metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } }, owner.id);
     if (confirm) {
       await scanHost(app, s.id, owner.id);
       confirmHost(app, s.id, getSource(app, s.id).pendingHost!.fingerprint, owner.id);
@@ -68,17 +68,23 @@ test("ORB-367 제목: 맨 앞 시각은 빼고 나머지 자리표시는 … - �
   assert.equal(items[0]!.externalRef, `observe:${piece!.fingerprint}`);
 });
 
-test("ORB-367 지금 읽기 결과 수: 새로 만든 이슈 · 횟수를 더한 이슈 · 새 에러 없음 - 실패한 회차에는 수가 없다", async () => {
+test("ORB-373 지금 읽기 결과 수와 ID: 새로 만든 이슈 · 횟수를 더한 이슈 · 새 에러 없음 - 실패한 회차에는 수가 없다", async () => {
   const w = await world();
   const s = await w.source("결제");
   w.state.raw = "ERROR pay gateway down 1\nERROR stock sync failed 2\n";
   const first = await readSource(w.app, s.id);
-  assert.deepEqual(first.readResult, { created: 2, updated: 0, more: false, lines: 100 }); // tail 은 읽은 줄 수를 같이 준다(RV1-3)
+  const [pay, stock] = listWork(w.app);
+  assert.match(pay!.title, /pay gateway/);
+  assert.match(stock!.title, /stock sync/);
+  assert.deepEqual(first.readResult, { created: 2, updated: 0, more: false, lines: 100, issueIds: [pay!.id, stock!.id] });
   w.state.raw += "ERROR pay gateway down 3\nERROR pay gateway down 4\n";
   const second = await readSource(w.app, s.id);
-  assert.deepEqual(second.readResult, { created: 0, updated: 1, more: false, lines: 100 }, "같은 이슈에 두 번 더해도 이슈 수는 하나");
+  assert.deepEqual(second.readResult, { created: 0, updated: 1, more: false, lines: 100, issueIds: [pay!.id] }, "같은 이슈에 두 번 더해도 이슈 수는 하나");
+  const reads = listRuns(w.app, { projectId: s.projectId });
+  assert.deepEqual(reads[0]?.refs.issueIds, [pay!.id]);
+  assert.deepEqual(reads[1]?.refs.issueIds, [pay!.id, stock!.id]);
   const third = await readSource(w.app, s.id);
-  assert.deepEqual(third.readResult, { created: 0, updated: 0, more: false, lines: 100 });
+  assert.deepEqual(third.readResult, { created: 0, updated: 0, more: false, lines: 100, issueIds: [] });
   // 확인(probe)은 에러를 모으지 않는다 - 수를 말하지 않는다.
   assert.equal((await readSource(w.app, s.id, true)).readResult, undefined);
   // 못 읽은 회차는 수가 없다(0 으로 말하지 않는다).
@@ -165,7 +171,7 @@ test("ORB-367 소스 목록: 이 소스가 만든 열린 이슈 수와 가장 �
   assert.equal((await call(ws.port, "/api/observe/sources")).status, 401);
 });
 
-test("ORB-367 지금 읽기 API 응답에 읽기 결과 수가 실린다", async () => {
+test("ORB-373 지금 읽기 API 응답에 읽기 결과 수와 ID가 실린다", async () => {
   const w = await world();
   const s = await w.source("응답");
   const ws = await serve(w.app);
@@ -173,7 +179,52 @@ test("ORB-367 지금 읽기 API 응답에 읽기 결과 수가 실린다", async
   w.state.raw = "ERROR api broken 1\n";
   const r = await api.post(`/api/observe/sources/${s.id}/connect`, { read: true });
   assert.equal(r.status, 200, r.text);
-  assert.deepEqual((r.json as { readResult: unknown }).readResult, { created: 1, updated: 0, more: false, lines: 100 });
+  assert.deepEqual((r.json as { readResult: unknown }).readResult, { created: 1, updated: 0, more: false, lines: 100, issueIds: [listWork(w.app)[0]!.id] });
   const probe = await api.post(`/api/observe/sources/${s.id}/connect`, {});
   assert.equal((probe.json as { readResult?: unknown }).readResult, undefined, "연결 시험(probe)은 수를 말하지 않는다");
+});
+
+test("ORB-373 소스 목록에서 여는 이슈는 같은 프로젝트의 해당 소스 열린 이슈뿐이다", async () => {
+  const w = await world();
+  const a = await w.source("가 소스");
+  const b = await w.source("같은 프로젝트 나 소스", true, a.projectId);
+  const other = await w.source("다른 프로젝트 소스");
+  w.state.raw = "ERROR one from A\nERROR two from A\n";
+  await readSource(w.app, a.id);
+  const closed = listWork(w.app, { projectId: a.projectId })[0]!;
+  run(w.app.db, "UPDATE work_items SET status = 'done' WHERE id = ?", closed.id);
+  w.state.raw = "ERROR only from B\n";
+  await readSource(w.app, b.id);
+  w.state.raw = "ERROR other project\n";
+  await readSource(w.app, other.id);
+  const viewer = addPerson(w.app, { name: "읽는 사람", role: "viewer" }, w.owner.id);
+  const ws = await serve(w.app);
+  const api = client(ws, await login(w.app, ws, viewer.id));
+  const path = `/api/work?projectId=${a.projectId}&monitoring=1&sourceId=${a.id}`;
+  assert.equal((await call(ws.port, path)).status, 401);
+  const filtered = await api.get(path);
+  assert.equal(filtered.status, 200);
+  assert.deepEqual((filtered.json as { items: { title: string }[] }).items.map((i) => i.title), ["모니터링: ERROR two from A"]);
+  const mismatch = await api.get(`/api/work?projectId=${other.projectId}&monitoring=1&sourceId=${a.id}`);
+  assert.equal(mismatch.status, 404);
+  run(w.app.db, "UPDATE observe_incidents SET data = '{broken' WHERE work_item_id = ?", listWork(w.app, { projectId: a.projectId }).find((i) => /two from A/.test(i.title))!.id);
+  assert.equal((await api.get(path)).status, 503);
+});
+
+test("RVB 실제 정기 틱과 지금 읽기 API는 실행에 다른 시작 이유를 기록한다", async () => {
+  const w = await world();
+  const s = await w.source("실행 시작");
+  assert.equal((await observeTick(w.app))[0]?.status, "ok");
+  const periodic = listRuns(w.app, { projectId: s.projectId })[0];
+  const ws = await serve(w.app);
+  const api = client(ws, await login(w.app, ws, w.owner.id));
+  const r = await api.post(`/api/observe/sources/${s.id}/connect`, { read: true });
+  assert.equal(r.status, 200, r.text);
+  const manual = listRuns(w.app, { projectId: s.projectId })[0];
+  assert.equal(periodic?.refs.trigger, "auto");
+  assert.equal(manual?.refs.trigger, "human");
+  assert.equal(manual?.refs.operation, "read");
+  assert.notEqual(manual?.id, periodic?.id);
+  const visible = await api.get(`/api/runs?projectId=${s.projectId}&hide=observe-read-succeeded`);
+  assert.deepEqual((visible.json as { runs: { id: string }[] }).runs.map((run) => run.id), [manual?.id]);
 });

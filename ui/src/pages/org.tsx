@@ -12,7 +12,7 @@ import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
 import { instructionsErrorText, isConflict, openWorkSession, readSession, remainingChars, syncInstructions, type ClarifySession } from "@/lib/clarify";
 import { OrbitHero } from "@/components/orbit-hero";
 import { Mascot } from "@/components/mascot";
-import { runKindLabel, runLine, runSteps, reviewBadge } from "@/lib/run-text";
+import { delegateStage, runKindLabel, runLine, runSteps, reviewBadge } from "@/lib/run-text";
 import { candidateRunHref, waitsOn, WORK_START_LABELS } from "@/lib/pickup";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS } from "@/lib/labels";
@@ -172,6 +172,7 @@ export function AgentPage({ id }: { id: string }) {
     : a.status === "paused" ? "멈춰 있어요. 다시 시작하면 일을 맡을 수 있어요."
     // 사유는 속성에, 푸는 단추는 머리에(관리하는 사람만) 있다.
     : a.holds.length > 0 ? q.data.canManageLook ? "멈춤 사유가 있어 새 일을 시작하지 않아요. 속성에서 사유를 보고 '멈춤 풀기'를 누를 수 있어요." : `멈춤 사유가 있어 새 일을 시작하지 않아요. 속성에서 사유를 보고 ${a.projectId === null ? "전체 owner" : "이 프로젝트를 관리하는 사람"}에게 풀어 달라고 부탁해 주세요.`
+    : running?.kind === "delegate" ? delegateStage(running)
     : running ? ((t: string) => `${t}${josa(t, "을", "를")} 하는 중이에요.`)(runningWork?.title ?? "맡은 일")
     : waiting ? "사람의 결정이나 적용을 기다려요."
     : runs.length === 0 ? a.projectId ? "아직 맡은 일이 없어요. 아래 대화로 일을 맡기거나, 이슈에서 이 에이전트에게 위임할 수 있어요." : "아직 맡은 일이 없어요. 이슈에서 이 에이전트에게 위임할 수 있어요."
@@ -319,14 +320,18 @@ export function AgentPage({ id }: { id: string }) {
 /** 공용 실행 목록은 다른 화면의 소유라서 에이전트의 후보 링크와 한 개 id 배치만 여기서 그린다. */
 export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
   const estop = usePermit().estop;
-  const isSuccessfulRead = (r: Run) => agent.role === "ops" && r.kind === "manual" && r.status === "succeeded" && r.refs.observe === true && r.refs.operation === "read";
+  const isSuccessfulRead = (r: Run) => agent.role === "ops" && r.kind === "manual" && r.status === "succeeded" && r.refs.observe === true && r.refs.operation === "read" && r.refs.trigger === "auto";
   const regularReads = runs.filter(isSuccessfulRead);
   const otherRuns = regularReads.length === 0 ? runs : runs.filter((r) => !isSuccessfulRead(r));
   const row = (r: Run) => {
     const line = runLine(r, estop?.now);
     const href = candidateRunHref(r, agent.projectId);
     const title = line.hash ? line.text.replace(`후보 ${line.hash}`, "후보 준비됨") : line.text;
-    return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="hover:underline">{runKindLabel(r)} · {title}</a>} wrapTitle
+    const next = href ? { href, label: "바뀐 내용 보기" } : r.workItemId ? { href: `#/work/${enc(r.workItemId)}`, label: "이슈 보기" } : null;
+    return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 hover:underline">
+      <span className="shrink-0">{runKindLabel(r)}</span>{" "}
+      <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">{title}</span>
+    </a>} wrapTitle
       meta={<span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <CodeHint code={line.code} /><CodeHint code={line.hash} title="후보 커밋 해시" />
         {line.reason && <span className="basis-full">{line.reason} <CodeHint code={line.reasonCode} /></span>}
@@ -338,8 +343,8 @@ export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
         {typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}
       </span>}
       badges={<StateBadge k={reviewBadge(r, line.text) ?? r.status} />}
-      time={<span className="flex flex-wrap items-center gap-2 sm:justify-end"><When iso={r.startedAt} /><IdChip id={r.id} /></span>}
-      action={href ? <Button asChild size="sm" variant="outline"><a href={href}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button asChild size="sm" variant="outline"><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />;
+      time={<span className="inline-flex max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1"><When iso={r.startedAt} /><IdChip id={r.id} className="min-h-6" /></span>}
+      action={next ? <span className="px-3 pb-2 sm:pb-0 sm:pt-2"><Button asChild size="sm" variant="outline"><a href={next.href}>{next.label}</a></Button></span> : undefined} />;
   };
   return <div className="space-y-2">
     {(otherRuns.length > 0 || regularReads.length === 0) && <ListGroup empty={<span>실행 기록이 없어요. <a href="#/heartbeat" className="text-primary hover:underline">하트비트 보기</a></span>}>

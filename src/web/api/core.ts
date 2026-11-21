@@ -17,13 +17,14 @@ import { createGoal, goalTree, setGoalStatus, goalSubtreeIds } from "../../org/g
 import { type Person, addPerson, attachRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, setMember, syncProjects, updateProject } from "../../org/projects.ts";
 import { pickupStatus } from "../../heartbeat/pickup-scope.ts";
 import { unattendedView } from "../../heartbeat/gates.ts";
+import { getSource, openIssuesBySource } from "../../observe/store.ts";
 import { agentRunStates, endRun, hasSuccessfulObserveReads, listRunPage, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
 import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork, workBlockedBy, workCounts } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
-import { attentionAsync } from "../attention.ts";
+import { attentionWithDecisionTimes } from "../attention-times.ts";
 import { cardStateOff } from "../offload.ts";
 import { VERSION } from "../../version.ts";
 import { loadAgents } from "../../runner/agents.ts";
@@ -79,7 +80,7 @@ function nameOfActor(app: Parameters<typeof getPerson>[0], actor: string): strin
 }
 
 route("GET", "/api/session", ({ app, person, session }) => ({ person, csrf: session.csrf, version: VERSION, bootId: app.bootId, now: app.now().toISOString(), platform: process.platform }));
-route("GET", "/api/attention", ({ app, person }) => attentionAsync(app, person));
+route("GET", "/api/attention", ({ app, person }) => attentionWithDecisionTimes(app, person));
 route("GET", "/api/audit", ({ app, query }) => ({ entries: listAudit(app, { subject: query.get("subject") ?? undefined, limit: limitOf(query, 100) }) }));
 
 // ── 프로젝트·사람 ──
@@ -216,7 +217,20 @@ route("GET", "/api/work", ({ app, query }) => {
   // subgoals=1 — 목표의 하위 목표 일감까지(목표 진척 숫자와 같은 범위). 거르기는 상한(500) 전에 서버가 한다(ORB-257 Codex r1).
   const goalId = query.get("goalId") ?? undefined;
   const sub = goalId !== undefined && query.get("subgoals") === "1";
-  return { items: listWork(app, { projectId: query.get("projectId") ?? undefined, goalId: sub ? undefined : goalId, goalIds: sub ? goalSubtreeIds(app, goalId) : undefined, status: st.length > 0 ? st : undefined, monitoring: query.get("monitoring") === "1" }), ...(query.size === 0 ? { counts: workCounts(app) } : {}) };
+  const projectId = query.get("projectId") ?? undefined;
+  const sourceId = query.get("sourceId");
+  const shape = { goalId: sub ? undefined : goalId, goalIds: sub ? goalSubtreeIds(app, goalId) : undefined };
+  if (sourceId !== null) {
+    const id = idOf(sourceId, "모니터링 소스");
+    const source = getSource(app, id);
+    if (source.id !== id || (projectId !== undefined && source.projectId !== projectId)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 그 모니터링 소스가 없어요");
+    const bySource = openIssuesBySource(app, source.projectId);
+    if (bySource === null) throw new OrbitError("UNAVAILABLE", "이 소스의 열린 이슈를 확인하지 못했어요");
+    const open = (st.length > 0 ? st : WORK_STATUSES).filter((status) => status !== "done" && status !== "cancelled");
+    const ids = bySource.get(id)?.ids ?? [];
+    return { items: open.length === 0 ? [] : listWork(app, { ...shape, projectId: source.projectId, status: open, ids }) };
+  }
+  return { items: listWork(app, { ...shape, projectId, status: st.length > 0 ? st : undefined, monitoring: query.get("monitoring") === "1" }), ...(query.size === 0 ? { counts: workCounts(app) } : {}) };
 });
 // 일감은 그 프로젝트의 결정 권한(전체 owner·프로젝트 owner·approver)이 있는 사람만 만들고 고친다.
 route("POST", "/api/work", ({ app, body, actor, person }) => {

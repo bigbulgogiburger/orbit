@@ -8,6 +8,7 @@ import * as clarify from "../../ui/src/lib/clarify.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
+import { candidateRunHref } from "../../ui/src/lib/pickup.ts";
 
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
 const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });
@@ -59,7 +60,7 @@ function org({ runs = [run] as unknown[], sessions = [session] as unknown[], dir
     "@/lib/labels": labels, "@/lib/plain": plain, "@/lib/run-text": runText, "@/lib/format": format,
     "@/lib/clarify": clarify,
     "@/components/clarify-chat": chatModule(),
-    "@/lib/pickup": { WORK_START_LABELS: labels.WORK_START_LABELS, waitsOn: () => false, candidateRunHref: () => null },
+    "@/lib/pickup": { WORK_START_LABELS: labels.WORK_START_LABELS, waitsOn: () => false, candidateRunHref },
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
   }, "\nexport { NodeCard };");
 }
@@ -101,10 +102,12 @@ test("ORB-374 대화에서 대신 묻기와 대신 만든 초안의 다음 행�
   assert.doesNotMatch(show([{ ...line, runId: undefined, slot: undefined }], "drafted"), /실패/);
 });
 
-test("ORB-387 운영 에이전트의 성공한 정기 읽기만 접고 실패와 보류·시험 읽기는 바로 표시한다", () => {
-  const obs = { ...run, outcome: null, summary: "로그 읽기", brain: null, refs: { observe: true, operation: "read" } };
+test("RVB ORB-387 운영 에이전트의 성공한 정기 읽기만 접고 지금 읽기·옛 기록·실패·보류·시험은 바로 표시한다", () => {
+  const obs = { ...run, outcome: null, summary: "로그 읽기", brain: null, refs: { observe: true, operation: "read", trigger: "auto" } };
   const reads = [
     { ...obs, id: "run-read-a", status: "succeeded" }, { ...obs, id: "run-read-b", status: "succeeded" },
+    { ...obs, id: "run-human", status: "succeeded", refs: { ...obs.refs, trigger: "human" } },
+    { ...obs, id: "run-legacy", status: "succeeded", refs: { observe: true, operation: "read" } },
     { ...obs, id: "run-failed", status: "failed" }, { ...obs, id: "run-held", status: "held" },
     { ...obs, id: "run-probe", status: "succeeded", refs: { observe: true, operation: "probe" } },
     { ...obs, id: "run-other-kind", kind: "review", status: "succeeded" },
@@ -116,9 +119,35 @@ test("ORB-387 운영 에이전트의 성공한 정기 읽기만 접고 실패와
   assert.ok(folded && !folded.props.open);
   assert.match(text(folded), /정기 읽기 2번 성공/);
   for (const id of ["run-read-a", "run-read-b"]) assert.equal(hasRun(folded, id), true);
-  for (const id of ["run-failed", "run-held", "run-probe", "run-other-kind"]) {
+  for (const id of ["run-human", "run-legacy", "run-failed", "run-held", "run-probe", "run-other-kind"]) {
     assert.equal(hasRun(view, id), true);
     assert.equal(hasRun(folded, id), false);
   }
   assert.equal(nodes(AgentRunRows({ agent: { ...agent, role: "lead" }, runs: reads })).some((n) => n.type === "details"), false);
+});
+
+test("ORB-402-11 최근 실행은 종류·요약을 분리하고 오른쪽에 시각·복사와 한 가지 다음 길을 둔다", () => {
+  const head = "b".repeat(40);
+  const base = "a".repeat(40);
+  const { AgentRunRows } = org();
+  const rows = AgentRunRows({ agent, runs: [
+    { ...run, kind: "delegate", status: "succeeded", outcome: "candidate", refs: { repoRoot: "r", commit: head, base }, workItemId: "w-change" },
+    { ...run, id: "run-2", workItemId: "w-issue" },
+  ] });
+  const [candidate, issue] = nodes(rows).filter((n) => n.type === "ListRow");
+  assert.ok(candidate && issue);
+  for (const row of [candidate, issue]) {
+    const title = row.props.title as Node;
+    assert.match(title.props.className, /flex-wrap/);
+    assert.equal(nodes(title).filter((n) => n.type === "span").length, 2);
+    assert.doesNotMatch(text(title), /^.+ · /);
+    const time = row.props.time as Node;
+    assert.match(time.props.className, /(^| )justify-end( |$)/);
+    assert.equal(nodes(time).filter((n) => n.type === "When").length, 1);
+    assert.equal(nodes(time).filter((n) => n.type === "IdChip").length, 1);
+    assert.equal(nodes(row.props.action).filter((n) => n.type === "a").length, 1);
+    assert.equal(nodes(title).filter((n) => n.type === "a").length, 1);
+  }
+  assert.equal(nodes(candidate.props.action).find((n) => n.type === "a")?.props.href, "#/projects/p/repos/r?head=" + head + "&base=" + base);
+  assert.equal(nodes(issue.props.action).find((n) => n.type === "a")?.props.href, "#/work/w-issue");
 });

@@ -11,7 +11,7 @@ import { addPerson, setMember } from "../../src/org/projects.ts";
 import { type Run, listRuns } from "../../src/org/runs.ts";
 import { createWork, transitionWork } from "../../src/org/work.ts";
 import { pinPolicy } from "../../src/runner/policy.ts";
-import { receiveAnswer } from "../../src/runner/decisions.ts";
+import { loadCard, receiveAnswer } from "../../src/runner/decisions.ts";
 import { git, gitSpawns } from "../../src/runner/git.ts";
 import { type AttentionItem, attention, attentionAsync } from "../../src/web/attention.ts";
 import { answerGitCard, applyGitCard, assessFor, cardState, issueGitCard } from "../../src/web/gitcards.ts";
@@ -108,6 +108,35 @@ async function candidateWorld() {
   const candidates = async (who = w.owner): Promise<AttentionItem[]> => (await attention(w.app, who)).items.filter((i) => i.href.includes(`head=${head}`));
   return { ...w, run, head, base, root, candidates };
 }
+
+test("ORB-373 프로젝트의 후보 카드 대기 시각은 발급·접수의 기록으로 바뀐다", async () => {
+  const w = await candidateWorld();
+  const { ctx, a } = await assessFor(w.app, w.dir, w.head, w.base);
+  assert.ok(a.ok);
+  const issued = loadCard(ctx.store, a.cardId)?.versions.at(-1)?.issued;
+  assert.ok(issued);
+  const href = `#/projects/${w.project.id}/repos/${w.root}?head=${w.head}&base=${w.base}`;
+  const ws = await serve(w.app);
+  const api = client(ws, await login(w.app, ws, w.owner.id));
+  const item = async () => {
+    const response = await api.get("/api/attention");
+    assert.equal(response.status, 200, response.text);
+    return (response.json as { items: AttentionItem[] }).items.find((row) => row.href === href);
+  };
+  let row = await item();
+  assert.equal(row?.kind, "decide");
+  assert.equal(row?.at, issued.at);
+  const viewer = addPerson(w.app, { name: "읽는 사람", role: "viewer" }, w.owner.id);
+  const readOnly = await client(ws, await login(w.app, ws, viewer.id)).get("/api/attention");
+  assert.equal(readOnly.status, 200);
+  assert.ok(!(readOnly.json as { items: AttentionItem[] }).items.some((candidate) => candidate.href === href && candidate.kind === "decide"));
+  const now = w.app.now();
+  assert.ok(receiveAnswer(ctx.store, { cardId: a.cardId, version: issued.cardVersion, answer: "approve", by: { name: "터미널", identityVerified: false }, channel: "cli", current: a.current, seenViewHash: a.hash, now }).ok);
+  row = await item();
+  assert.equal(row?.kind, "apply");
+  assert.equal(row?.at, now.toISOString());
+  assert.match(row?.why ?? "", /신원을 확인하지 못한 답/);
+});
 
 test("ORB-194-B: 위임이 끝나면 후보 카드가 홈 결정에 세어지고, 링크는 그 후보 범위의 카드를 연다 - 처음과 비동기 길이 같다", async () => {
   const w = await candidateWorld();

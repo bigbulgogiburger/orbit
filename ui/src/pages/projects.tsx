@@ -300,7 +300,7 @@ export function ProjectPage({ id }: { id: string }) {
         </aside>
       </div>
       {/* 서버가 성공한 모니터링 정기 읽기를 빼고 준다(홈과 같은 규칙) - 뺀 것이 있을 때만(runsHidObserveReads) 뺐다는 것과 전부 보는 법을 말한다 */}
-      <Section title="최근 실행" description={d.runsHidObserveReads ? "성공한 모니터링 읽기는 빼고 보여요. 모두 보기에서 「모니터링 정기 읽기 숨기기」를 끄면 포함돼요." : undefined}
+      <Section title="최근 실행" description={d.runsHidObserveReads ? "성공한 모니터링 정기 읽기는 빼고 보여요. 모두 보기에서 「모니터링 정기 읽기 숨기기」를 끄면 포함돼요." : undefined}
         action={<Button asChild size="sm" variant="ghost"><a href={`#/runs?project=${enc(p.id)}`}>모두 보기</a></Button>}
         className="secondary-actions [&>div:first-child>div:first-child]:basis-0">
         {emptyRuns ? <EmptyState compact title={emptyRuns.title} hint={emptyRuns.hint} action={<a href={emptyRuns.action.href} className="text-primary underline">{emptyRuns.action.label}</a>} /> : <RunRows runs={d.runs.slice(0, 5)} estop={permit.estop} />}

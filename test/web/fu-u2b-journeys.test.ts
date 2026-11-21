@@ -15,8 +15,10 @@ test("ORB-372 merge·push 진행을 위 상태 줄에 전달하고 AI 리뷰 갱
 
 test("ORB-375 위임 단계는 서버 run의 refs.stage만 읽는다", () => {
   const s = read("pages/work.tsx");
-  assert.ok(s.includes("delegateStage(activeRun)") && s.includes("r.refs.stage") && s.includes("r.id === w.checkoutRunId"));
-  assert.ok(s.includes("현재 단계를 확인하지 못했어요"));
+  const stages = read("lib/run-text.ts");
+  assert.ok(s.includes("delegateStage(activeRun)") && stages.includes("r.refs.stage") && s.includes("r.id === w.checkoutRunId"));
+  assert.ok(stages.includes("현재 단계를 확인하지 못했어요"));
+  assert.match(read("pages/org.tsx"), /running\?\.kind === "delegate" \? delegateStage\(running\)/);
 });
 
 test("ORB-379 위임 기록으로 가는 행동은 접힘을 열고 같은 자리로 이동한다", () => {
@@ -25,10 +27,11 @@ test("ORB-379 위임 기록으로 가는 행동은 접힘을 열고 같은 자�
   assert.ok(s.includes("onClick={openDelegateRuns}"));
 });
 
-test("ORB-373 열린 이슈가 하나면 해당 상세, 여럿이면 프로젝트 범위라고 표시한다", () => {
+test("ORB-373 열린 이슈가 하나면 해당 상세, 여럿이면 그 프로젝트의 소스 범위라고 표시한다", () => {
   const s = read("pages/observe.tsx");
   assert.ok(s.includes("s.issues?.open === 1 && latest"));
-  assert.ok(s.includes('issueHref === issuesHref ? "프로젝트 이슈 보기" : "이슈 보기"'));
+  assert.ok(s.includes("workListHref({ projectId: s.projectId, monitoring: true, sourceId: s.id })"));
+  assert.ok(s.includes('issueHref === issuesHref ? "이 소스의 이슈 보기" : "이슈 보기"'));
 });
 
 test("ORB-386 최근 실행은 5건과 프로젝트 범위 전체 링크를 제공한다", () => {

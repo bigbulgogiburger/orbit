@@ -799,7 +799,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
     s.connection.kind === "ssh" && !s.hostKey && !isOwner
       ? "서버 지문은 전체 owner가 먼저 대조·확인해야 해요" : null
   );
-  const issuesHref = workListHref({ projectId: s.projectId, monitoring: true });
+  const issuesHref = workListHref({ projectId: s.projectId, monitoring: true, sourceId: s.id });
   const issueText = issuesLine(s.issues);
   const latest = s.issues?.latest ?? null;
   const issueHref = s.issues?.open === 1 && latest ? `#/work/${enc(latest.id)}` : issuesHref;
@@ -844,7 +844,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
         {issueText && (
           <span className={`${LINE} flex min-w-0 flex-wrap items-baseline gap-x-2`}>
             {issueText}
-            {s.issues!.open > 0 && <a href={issueHref} className="inline-flex min-h-6 items-center font-medium text-primary hover:underline">{issueHref === issuesHref ? "프로젝트 이슈 보기" : "이슈 보기"}</a>}
+            {(s.issues?.open ?? 0) > 0 && <a href={issueHref} className="inline-flex min-h-6 items-center font-medium text-primary hover:underline">{issueHref === issuesHref ? "이 소스의 이슈 보기" : "이슈 보기"}</a>}
             {latest && issueHref === issuesHref && (
               <a href={`#/work/${enc(latest.id)}`} title={latest.title}
                 className="inline-block max-w-[28ch] truncate align-bottom text-primary hover:underline">

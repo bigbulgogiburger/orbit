@@ -10,6 +10,7 @@ import { saveBrain } from "../../src/brains/registry.ts";
 import { main } from "../../src/cli/main.ts";
 import { doctorReport, doctorText, registryOf } from "../../src/cli/doctor.ts";
 import { createLocation } from "../../src/exec/index.ts";
+import { createTarget, saveTarget } from "../../src/deploy/store.ts";
 import { createChannel, updateChannel } from "../../src/gateway/store.ts";
 import { addPerson, addRepo, createProject, listProjects } from "../../src/org/projects.ts";
 import { approveRepo } from "../../src/runner/repos.ts";
@@ -17,6 +18,7 @@ import { createAgent } from "../../src/org/agents.ts";
 import { addSource, getSource, saveSource } from "../../src/observe/store.ts";
 import { CLI_GUIDE } from "../../src/observe/cli-guide.ts";
 import { addTracker } from "../../src/tracker/tracker.ts";
+import { createMemoryVault } from "../../src/vault/index.ts";
 import { cleanupAll, initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
 
@@ -131,6 +133,52 @@ test("사람이 켠 것만 목록에: 켠 webhook·GitLab 트래커·Orbit 모�
   assert.match(all, /비밀 ORBIT_DOC_HOOK 있음/);
   const noSecret = await doctorReport(app, home, bareEnv());
   assert.match(JSON.stringify(noSecret), /비밀 ORBIT_DOC_HOOK 없음/, "환경변수가 없으면 없음으로 보인다");
+});
+
+test("ORB-373 doctor distinguishes missing credentials, unreadable vault entries and disabled settings", async () => {
+  const vault = createMemoryVault();
+  const home = tmp("orbit-doctor-auth-");
+  const app = memApp({ home, vault });
+  const owner = addPerson(app, { name: "owner", role: "owner" }, "test");
+  const project = createProject(app, { name: "설정" }, "test");
+  const channel = createChannel(app, { kind: "slack", name: "켜진 채널", config: {}, secretEnv: "ORBIT_DOC_SLACK" }, "test");
+  updateChannel(app, channel.id, { enabled: true }, "test");
+  createChannel(app, { kind: "slack", name: "꺼진 채널", config: {}, secretEnv: "ORBIT_DOC_SLACK" }, "test");
+  const target = (name: string, enabled: boolean) => {
+    const item = createTarget(app, { name, projectId: project.id, endpoint: "https://ci.example.test", job: "release", transport: { kind: "https" } }, owner.id);
+    saveTarget(app, { ...item, enabled });
+    return item;
+  };
+  const missing = target("토큰 없음", true);
+  const unreadable = target("저장소 읽기 실패", true);
+  const disabled = target("꺼진 배포", false);
+  const get = vault.get;
+  const value = "vault-value-not-for-doctor";
+  for (const t of [missing, unreadable]) await vault.set(`deploy/${t.id}/username`, value);
+  const reads: string[] = [];
+  vault.get = async (ref) => {
+    reads.push(ref);
+    if (ref === `deploy/${unreadable.id}/token`) throw new Error(value);
+    return get(ref);
+  };
+  const r = await doctorReport(app, home, bareEnv());
+  const item = (name: string) => r.items.find((i) => i.name === name)!;
+  assert.equal(item("켜진 채널").level, "warn");
+  assert.match(item("켜진 채널").detail, /비밀 ORBIT_DOC_SLACK 없음/);
+  for (const name of ["꺼진 채널", "꺼진 배포"]) {
+    assert.equal(item(name).level, "info");
+    assert.match(item(name).detail, /꺼짐/);
+    assert.equal(item(name).unknown, undefined);
+  }
+  assert.equal(item(missing.name).level, "warn");
+  assert.match(item(missing.name).detail, /인증 값을 넣어/);
+  assert.equal(item(unreadable.name).unknown, true);
+  assert.match(item(unreadable.name).detail, /시크릿 저장소를 확인/);
+  assert.ok(reads.every((ref) => !ref.startsWith(`deploy/${disabled.id}/`)));
+  const output = doctorText(r);
+  const summary = output.split("\n")[1]!;
+  assert.match(summary, new RegExp(`확인할 것 ${r.items.filter((i) => i.level === "warn").length}`));
+  assert.doesNotMatch(`${JSON.stringify(r)}\n${output}`, new RegExp(value));
 });
 
 test("모델 CLI 는 찾기만 하고 실행하지 않는다(모델 키를 넘기거나 바깥에 닿을 수 있다) - 없으면 주의", async () => {

@@ -56,7 +56,9 @@ test("ORB-257 workApiPath: 목표는 subgoals=1(하위 목표 포함)·상태는
   assert.equal(workApiPath({ projectId: "p1", goalId: "g1", status: "blocked" }), "/api/work?projectId=p1&goalId=g1&subgoals=1&status=blocked");
   assert.equal(workApiPath({ goalId: "g1" }, GOAL_WORK_ORDER), "/api/work?goalId=g1&subgoals=1&status=blocked&status=in_review&status=in_progress&status=todo&status=backlog&status=done");
   assert.equal(GOAL_WORK_ORDER.includes("cancelled" as never), false);
-  assert.match(ui("pages/work.tsx"), /useApi<\{ items: WorkItem\[\] \}>\(workApiPath\(\{ projectId, goalId, status, monitoring \}\)\)/);
+  assert.match(ui("pages/work.tsx"), /useApi<\{ items: WorkItem\[\] \}>\(workApiPath\(\{ projectId, goalId, status, monitoring, sourceId \}\)\)/);
+  const source = parseHash(workListHref({ projectId: "p1", sourceId: "src-1", monitoring: true }));
+  assert.equal(workApiPath(workFilterOf(source.query)), "/api/work?projectId=p1&monitoring=1&sourceId=src-1");
   // 펼친 목록: 막힘을 따로 물어 상한에 밀리지 않게(Codex r2)
   assert.match(ui("pages/goals.tsx"), /useApi<\{ items: WorkItem\[\] \}>\(workApiPath\(\{ goalId: g\.id \}, \["blocked"\]\)\)/);
   assert.match(ui("pages/goals.tsx"), /workApiPath\(\{ goalId: g\.id \}, GOAL_WORK_ORDER\.filter\(\(st\) => st !== "blocked"\)\)/);
@@ -96,7 +98,7 @@ test("ORB-257 서버 /api/work?goalId=&subgoals=1&status= - 상한(500) 전에 �
   assert.equal(goalWorkLib.WORK_LIST_CAP, 500);
   assert.match(readFileSync(new URL("../../src/org/work.ts", import.meta.url), "utf8"), /const limit = Math\.min\(Math\.max\(f\.limit \?\? 500, 1\), 2000\);/, "서버 상한이 바뀌면 WORK_LIST_CAP 도");
   const w = ui("pages/work.tsx");
-  assert.match(w, /\{workListCapped\(items\.length\) && \([\s\S]{0,200}\{WORK_LIST_CAP\}건까지만 보여요[\s\S]{0,200}workListHref\(\{ projectId, goalId, status: "blocked", monitoring \}\)/);
+  assert.match(w, /\{workListCapped\(items\.length\) && \([\s\S]{0,200}\{WORK_LIST_CAP\}건까지만 보여요[\s\S]{0,200}workListHref\(\{ projectId, goalId, status: "blocked", monitoring, sourceId \}\)/);
 });
 
 type VNode = { type: unknown; props: Record<string, unknown>; children: unknown[] };
@@ -120,6 +122,7 @@ function text(n: unknown): string {
 }
 /** 서버 흉내 — /api/work 는 goalId·subgoals·status 를 서버처럼 거른다(ITEMS·ROOTS), 그 밖은 준 응답. */
 function respond(path: string, responses: Record<string, unknown>): unknown {
+  if (Object.hasOwn(responses, path)) return responses[path];
   if (!path.startsWith("/api/work")) return responses[path];
   const q = new URLSearchParams(path.split("?")[1] ?? "");
   const g = q.get("goalId");
@@ -128,7 +131,7 @@ function respond(path: string, responses: Record<string, unknown>): unknown {
   return { items: ITEMS.filter((w) => (ids === null || (w.goalId !== null && ids.has(w.goalId))) && (st.length === 0 || st.includes(w.status))) };
 }
 /** 화면 파일 하나를 vm 에서 그린다 — useApi 는 미리 준 응답, useState 는 처음 값 그대로. */
-function render(file: string, exportName: string, props: Record<string, unknown>, responses: Record<string, unknown>) {
+function render(file: string, exportName: string, props: Record<string, unknown>, responses: Record<string, unknown>, go: (href: string) => void = () => {}) {
   const module = { exports: {} as Record<string, (p: unknown) => unknown> };
   const loose = new Proxy({}, { get: (_, key) => (key === "__esModule" ? false : String(key)) });
   runInNewContext(transformSync(ui(file), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
@@ -143,6 +146,7 @@ function render(file: string, exportName: string, props: Record<string, unknown>
       } });
       if (name === "react") return { useState: (v: unknown) => [typeof v === "function" ? (v as () => unknown)() : v, () => {}] };
       if (name === "@/hooks/use-api") return { useApi: (p: string | null) => ({ data: p === null ? undefined : respond(p, responses), error: null, reload() {} }) };
+      if (name === "@/hooks/use-route") return { go };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [{ id: "p1", name: "프로젝트" }], projectOf: () => ({ name: "프로젝트" }) }) };
       if (name === "@/components/common") return new Proxy({
         ListRow: (p: any) => ({ type: "a", props: { href: p.href }, children: [p.icon, p.title, p.meta, p.badges, p.time] }),
@@ -202,14 +206,28 @@ test("ORB-257 이슈 목록(실제로 그림): 주소의 목표·상태로 걸�
   assert.doesNotMatch(text(plain), /거르는 중/);
   // 맞는 일감이 없으면 거르기 풀기 안내(빈 상태가 '일감이 없어요'가 아니다)
   const none = render("pages/work.tsx", "WorkPage", { projectId: "", goalId: "g3", status: "done" }, responses);
-  assert.equal(flat(none).find((n) => n.type === "EmptyState")?.props.title, "조건에 맞는 것이 없어요");
+  assert.equal(typeof flat(none).find((n) => n.type === "EmptyState")?.props.onClearFilters, "function");
   // 끝으로 거르면 접혀 있던 끝 묶음도 펼친다
   const done = render("pages/work.tsx", "WorkPage", { projectId: "", goalId: "g1", status: "done" }, responses);
   assert.deepEqual(hrefs(done).filter((h) => h.startsWith("#/work/")), ["#/work/w-done"]);
   // 프로젝트·목표 칸이 다른 거르기를 지우지 않는다
   const w = ui("pages/work.tsx");
   assert.match(w, /onChange=\{\(e\) => go\(workListHref\(\{ projectId: e\.target\.value, goalId, status, monitoring \}\)\)\}/);
-  assert.match(w, /onChange=\{\(e\) => go\(workListHref\(\{ projectId, goalId: e\.target\.value, status, monitoring \}\)\)\}/);
+  assert.match(w, /onChange=\{\(e\) => go\(workListHref\(\{ projectId, goalId: e\.target\.value, status, monitoring, sourceId \}\)\)\}/);
+});
+
+test("ORB-402-47 빈 목록의 공용 해제는 프로젝트에 남고 같은 해제 제어를 두 번 표시하지 않는다", () => {
+  const went: string[] = [];
+  const tree = render("pages/work.tsx", "WorkPage", { projectId: "p1", goalId: "g3", status: "done", monitoring: true, sourceId: "src-1" }, { "/api/goals": { roots: ROOTS } }, (href) => went.push(href));
+  const empty = flat(tree).find((n) => n.type === "EmptyState");
+  assert.equal(typeof empty?.props.onClearFilters, "function");
+  (empty?.props.onClearFilters as () => void)();
+  assert.deepEqual(went, ["#/work?project=p1"]);
+  assert.equal(flat(tree).filter((n) => n.type === "a" && text(n) === "거르기 풀기").length, 0);
+  const unfiltered = render("pages/work.tsx", "WorkPage", { projectId: "" }, { "/api/work": { items: [] } });
+  const trulyEmpty = flat(unfiltered).find((n) => n.type === "EmptyState");
+  assert.ok(trulyEmpty);
+  assert.equal(trulyEmpty.props.onClearFilters, undefined);
 });
 
 test("ORB-257 이어진 이슈가 없으면 '이 목표에 이슈 만들기'(만들기 창이 목표를 미리 고른다)", () => {

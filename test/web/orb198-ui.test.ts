@@ -87,6 +87,18 @@ test("ORB-198-ui 대화창 읽기 전용 - 입력·보기 버튼·[지금 초안
   assert.ok(rw.some((n) => n.type === "Button" && /지금 초안 만들기/.test(textOf(n))), "[지금 초안 만들기]가 없다");
 });
 
+test("ORB-375 공용 대화는 서버의 활성 단계와 접수 시각만 표시한다", () => {
+  const receivedAt = new Date().toISOString();
+  const base = { id: "c", purpose: "work", status: "open", asked: 0, maxAsk: 20, busy: "turn", chat: [], missing: [] };
+  const view = (s: unknown) => mount("components/clarify-chat.tsx", "ClarifyChat", { session: s, onSend: async () => {} })();
+  const live = view({ ...base, turnProgress: { stage: "model", receivedAt } });
+  assert.match(textOf(live), /모델의 답을 기다리고 있어요/);
+  assert.ok(live.some((n) => n.type === "When" && n.props.iso === receivedAt));
+  assert.match(textOf(view(base)), /현재 단계를 확인하지 못했어요/);
+  assert.match(textOf(view({ ...base, turnProgress: { stage: "future", receivedAt } })), /현재 단계를 확인하지 못했어요/);
+  assert.doesNotMatch(textOf(view({ ...base, busy: null, turnProgress: { stage: "model", receivedAt } })), /모델의 답을 기다리고 있어요/);
+});
+
 test("ORB-198-ui 화면 판정 함수 - 코드 읽기 안내·열린 대화·위임 결과·run 종류 글·답 턴 알림", () => {
   assert.deepEqual(clarify.readNotice({ purpose: "work", repo: { read: false, reason: "저장소가 여럿이에요" } }), { text: "코드를 읽지 않고 진행해요(저장소가 여럿이에요)", tone: "warn" });
   assert.equal(clarify.readNotice({ purpose: "work", repo: { read: true, reason: null } })?.tone, "info");

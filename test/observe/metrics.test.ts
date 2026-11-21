@@ -255,7 +255,7 @@ test("ORB-346 metric completion preserves source metadata changed during numeric
   assert.equal(result.metricState!.last.cpu, 95);
 });
 
-test("ORB-346 metric command failure retains collected logs and cursor with a separate failed run", async () => {
+test("ORB-346/ORB-373 metric command failure retains collected logs, cursor and affected issue IDs", async () => {
   const w = await world();
   await readSource(w.app, w.source.id);
   assert.ok(getSource(w.app, w.source.id).metricState);
@@ -281,6 +281,8 @@ test("ORB-346 metric command failure retains collected logs and cursor with a se
   assert.equal(listNotifications(w.app).filter(n => n.kind === "observe.incident").length, 1);
   const failed = listRuns(w.app).find(r => r.status === "failed");
   assert.ok(failed);
+  assert.deepEqual(failed.refs.issueIds, [item.id]);
+  assert.equal(result.readResult, undefined);
   assert.match(failed.summary, /로그.*완료.*수치/);
   assert.match(failed.error!, /수치/);
   assert.equal(calls.length, 2);

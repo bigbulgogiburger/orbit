@@ -159,8 +159,9 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     // Slack 은 비밀 환경변수에 든 웹훅 주소로 보낸다 — 경로가 비밀이라 호스트만 꺼낸다(비밀이 없으면 ?).
     const slackUrl = ch.kind === "slack" && ch.secretEnv !== null ? env[ch.secretEnv] : undefined;
     const to = ch.kind === "webhook" ? hostOf(ch.config.url) : ch.kind === "telegram" ? hostOf(ch.config.apiBase ?? DEFAULT_TELEGRAM_API) : hostOf(slackUrl === "" ? undefined : slackUrl);
-    const secret = ch.secretEnv === null ? "" : ` · 비밀 ${ch.secretEnv} ${env[ch.secretEnv] !== undefined && env[ch.secretEnv] !== "" ? "있음" : "없음"}`;
-    add("알림 채널", ch.name, "info", `${ch.kind} → ${to} · ${ch.enabled ? "켜짐" : "꺼짐"}${secret}`);
+    const missing = ch.enabled && ch.secretEnv !== null && !env[ch.secretEnv];
+    const secret = !ch.enabled || ch.secretEnv === null ? "" : ` · 비밀 ${ch.secretEnv} ${missing ? "없음 - 환경변수에 비밀 값을 넣어 주세요" : "있음"}`;
+    add("알림 채널", ch.name, missing ? "warn" : "info", `${ch.kind} → ${to} · ${ch.enabled ? "켜짐" : "꺼짐 - 알림을 보내지 않아요"}${secret}`);
     if (ch.enabled) egress.push({ what: `알림 채널 ${ch.name}(${ch.kind})`, to, when: "알림을 보낼 때(카드 본문은 보내지 않는다)" });
   }
   for (const t of listTrackers(app)) {
@@ -212,17 +213,26 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     const cli = cliStatusOf(app, s, cenv);
     if (cli === null) continue;
     const login = cli.loginCommand === null ? "" : ` · 설치 뒤 로그인 ${cli.loginCommand}`;
-    if (cli.state === "missing") add("모니터링 CLI", s.name, "warn", `${cli.cli} 을 이 PC 에서 찾지 못했다 - 설치 안내 ${cli.installUrl}${login} (Orbit 은 설치·실행하지 않는다)`);
+    if (cli.state === "missing") add("모니터링 CLI", s.name, "warn", `${cli.cli} 을 이 PC 에서 찾지 못했다 - 설치 안내 ${cli.installUrl}${login} (Orbit은 설치·실행하지 않는다)`);
     else if (cli.loginNeeded) add("모니터링 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · 마지막 읽기·시험이 로그인 실패 - ${cli.loginCommand}`);
     else if (cli.keysRejected) add("모니터링 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · ${cli.message}`);
     else if (cli.state === "unknown") add("모니터링 CLI", s.name, "info", `${cli.cli} · ${cli.message}`, true);
     else add("모니터링 CLI", s.name, "ok", `${cli.cli} 찾음 (${cli.path}) - 실행해 보지는 않았다`);
   }
   for (const target of deployTargets(app)) {
-    const present = await deployPresence(app, target.id);
-    const state = (v: boolean | null) => v === null ? "확인 불가" : v ? "있음" : "없음";
     const to = new URL(target.endpoint).origin;
-    add("배포", target.name, target.enabled ? "info" : "warn", `Jenkins · ${target.transport.kind} · ${to} · token ref deploy/${target.id}/token ${state(present.token)} · username ref ${state(present.username)} · ${target.enabled ? "설정 확인됨" : "설정 확인 필요"} · 실측 대기`, target.enabled && (present.token === null || present.username === null));
+    const detail = `Jenkins · ${target.transport.kind} · ${to}`;
+    if (!target.enabled || target.archived || target.deleting) {
+      add("배포", target.name, "info", `${detail} · 꺼짐 - 배포를 요청하지 않아요`);
+      if (!target.archived && !target.deleting) egress.push({ what: `Jenkins 배포 ${target.name}`, to, when: "배포 꺼짐. 사람이 대상을 확인할 때 GET" });
+      continue;
+    }
+    const present = await deployPresence(app, target.id);
+    const state = (v: boolean | null) => v === null ? "확인 못 함" : v ? "있음" : "없음";
+    const missing = present.token === false || present.username === false;
+    const unknown = present.token === null || present.username === null;
+    const next = [missing ? "빠진 인증 값을 넣어 주세요" : null, unknown ? "시크릿 저장소를 확인해 주세요" : null].filter(Boolean).join(". ");
+    add("배포", target.name, missing ? "warn" : "info", `${detail} · 켜짐 · token ref deploy/${target.id}/token ${state(present.token)} · username ref ${state(present.username)}${next === "" ? "" : ` · ${next}`}`, unknown);
     egress.push({ what: `Jenkins 배포 ${target.name}`, to, when: "대상 확인·카드 발급은 GET, 적용된 사람 카드의 실행 요청은 많아야 한 번. 상태는 GET 조회" });
   }
   const vault = await app.vault.status();
@@ -281,7 +291,8 @@ export function doctorText(r: DoctorReport): string {
   const summary = failed.length > 0
     ? `막힌 것이 ${failed.length}개 있어요: ${failed.map((i) => oneLine(`${i.name} - ${detailText(i)}`)).join(" · ")} · 확인할 것 ${warnings} · ${unknownCount}`
     : unknown.length > 0 ? `아직 확인하지 못한 것이 있어요 - 막힌 것 0 · 확인할 것 ${warnings} · ${unknownCount}`
-      : `준비됐어요 - 막힌 것 0 · 확인할 것 ${warnings} · ${unknownCount}`;
+      : warnings > 0 ? `확인할 항목이 있어요 - 막힌 것 0 · 확인할 것 ${warnings} · ${unknownCount}`
+        : `준비됐어요 - 막힌 것 0 · 확인할 것 0 · ${unknownCount}`;
   const out: string[] = [`Orbit ${r.version} 진단`, summary];
   let section = "";
   for (const i of items) {
@@ -294,7 +305,7 @@ export function doctorText(r: DoctorReport): string {
   out.push("", "[바깥으로 보낼 수 있는 곳 - 사람이 켜거나 위임할 때만]");
   if (r.egress.length === 0) out.push("  · 없음 - 이 PC 밖으로 나가는 요청이 없어요");
   for (const e of r.egress) out.push(`  · ${e.what} → ${e.to} · ${politeText(e.when)}`);
-  out.push("", "[텔레메트리] 없음 - Orbit 이 스스로 보내는 곳(사용 통계·업데이트 확인·오류 보고)이 없어요");
+  out.push("", "[텔레메트리] 없음 - Orbit이 스스로 보내는 곳(사용 통계·업데이트 확인·오류 보고)이 없어요");
   out.push("", "[다음에 할 일]");
   if (failed.length > 0) out.push(`  ${failed.map((i) => i.name).join(" · ")} 항목을 해결한 뒤 다시 확인해 주세요: orbit doctor`);
   if (!r.items.some((i) => i.section === "모델" && i.level === "ok" && i.name !== "Codex 저장소 신뢰")) {

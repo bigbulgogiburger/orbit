@@ -1,0 +1,72 @@
+import assert from "node:assert/strict";
+import test, { after } from "node:test";
+import { getSession } from "../../src/clarify/store.ts";
+import { createWork } from "../../src/org/work.ts";
+import { addPerson } from "../../src/org/projects.ts";
+import { cleanup, client, login, serve, sse } from "../web/helpers.ts";
+import { workWorld } from "./work-helpers.ts";
+
+after(cleanup);
+
+test("ORB-375: a slow refinement announces accepted and actual stages through SSE invalidation and the authorized API", async () => {
+  const { app, owner, project, agent } = await workWorld({ options: { scenario: "slow", delayMs: 1200 } });
+  const work = createWork(app, { title: "설치 안내", projectId: project.id }, owner.id);
+  const ws = await serve(app);
+  const auth = await login(app, ws, owner.id);
+  const api = client(ws, auth);
+  const events = await sse(ws.port, { cookie: auth.cookie });
+  const stages = new Set<string>();
+  const off = app.bus.on((e) => {
+    if (e.topic !== "clarify" || !e.id) return;
+    const s = getSession(app, e.id) as { turnProgress?: { stage: string } };
+    if (s.turnProgress) stages.add(s.turnProgress.stage);
+  });
+  const started = Date.now();
+  const request = api.post("/api/clarify", { purpose: "work", agentId: agent.id, workItemId: work.id, receivedAt: "fake" });
+  try {
+    await events.waitFor((es) => es.some((e) => e.data.topic === "clarify"));
+    const live = await api.get(`/api/clarify?purpose=work&workItemId=${work.id}`);
+    assert.equal(live.status, 200);
+    const [session] = (live.json as { sessions: { id: string; busy: string; turnProgress: { stage: string; receivedAt: string } }[] }).sessions;
+    assert.ok(session);
+    const { id, busy, turnProgress } = session;
+    assert.equal(busy, "turn");
+    assert.ok(["accepted", "prepare", "model"].includes(turnProgress.stage));
+    assert.ok(Date.parse(turnProgress.receivedAt) >= started && Date.parse(turnProgress.receivedAt) <= Date.now());
+    const wire = events.events.find((e) => e.data.id === id);
+    assert.deepEqual(wire?.data, { topic: "clarify", id, projectId: project.id });
+    const result = await request;
+    assert.equal(result.status, 200);
+    assert.deepEqual((result.json as { session: { turnProgress: unknown; busy: unknown } }).session.turnProgress, { stage: "validate", receivedAt: turnProgress.receivedAt });
+    assert.deepEqual([...stages], ["accepted", "prepare", "model", "validate"]);
+  } finally {
+    await request;
+    off();
+    events.close();
+  }
+});
+
+test("ORB-375: rejected callers and budget holds never claim a model stage", async () => {
+  const { app, owner, project, agent } = await workWorld({ budget: false });
+  const ws = await serve(app);
+  const viewer = addPerson(app, { name: "읽는 사람", role: "viewer" }, owner.id);
+  const denied = client(ws, await login(app, ws, viewer.id));
+  const api = client(ws, await login(app, ws, owner.id));
+  const request = { purpose: "work", agentId: agent.id, text: "설치 안내" };
+  const seq = app.bus.lastSeq();
+  assert.equal((await denied.post("/api/clarify", request)).status, 403);
+  assert.ok(!app.bus.since(seq).some((e) => e.topic === "clarify"));
+  const response = await api.post("/api/clarify", request);
+  assert.equal(response.status, 200);
+  const { result, session } = response.json as { result: string; session: { busy: unknown; turnProgress?: { stage: string } } };
+  assert.equal(result, "held");
+  assert.equal(session.busy, null);
+  assert.equal(session.turnProgress?.stage, "prepare");
+  assert.ok(app.bus.since(seq).some((e) => e.topic === "clarify" && e.projectId === project.id));
+  const id = (response.json as { session: { id: string } }).session.id;
+  app.db.prepare("UPDATE clarify_sessions SET busy = 'turn:dead', busy_pid = NULL WHERE id = ?").run(id);
+  const listing = await api.get(`/api/clarify?purpose=work&agentId=${agent.id}`);
+  const [stale] = (listing.json as { sessions: { id: string; busy: string | null }[] }).sessions;
+  assert.equal(stale?.id, id);
+  assert.equal(stale?.busy, null, "a dead turn must not look active in the list");
+});

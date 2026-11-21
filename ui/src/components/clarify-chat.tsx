@@ -5,8 +5,8 @@ import { Loader2, Send, Sparkles } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Field, fieldAria, Notice, Prose } from "@/components/common";
-import { type ClarifySession, ENTER_HINT, STUCK_WHY, bandSteps, bandText, budgetLink, enterAction, hiddenChatLines, missingText, openQuestionIndex, progressText, turnsText } from "@/lib/clarify";
+import { Field, fieldAria, Notice, Prose, When } from "@/components/common";
+import { type ClarifySession, ENTER_HINT, STUCK_WHY, bandSteps, bandText, budgetLink, enterAction, hiddenChatLines, missingText, openQuestionIndex, progressText, turnStage, turnsText } from "@/lib/clarify";
 import { rememberChatReturn, toast } from "@/lib/store";
 import type { EstopCtx } from "@/lib/plain";
 
@@ -37,6 +37,7 @@ export function ClarifyChat({
   const [unlockedAt, setUnlockedAt] = useState<number | null>(null);
   const open = session.status === "open" && !readOnly;
   const waiting = busy || session.busy !== null;
+  const stage = turnStage(session);
   // 마지막 막힘은 입력 위 띠 하나에만. 지난 대화는 말풍선 기록으로 남긴다.
   const last = session.chat.at(-1);
   const band = open && last?.held === true;
@@ -96,7 +97,8 @@ export function ClarifyChat({
         {waiting && (
           <li className="self-start rounded-lg bg-background px-3 py-2 text-sm text-muted-foreground">
             <Loader2 className="mr-1.5 inline size-4 animate-spin" aria-hidden="true" />
-            답을 기다리는 중이에요…
+            {stage.text}
+            {stage.receivedAt !== null && <When iso={stage.receivedAt} prefix="서버 접수 " className="ml-2 text-xs" />}
           </li>
         )}
       </ol>

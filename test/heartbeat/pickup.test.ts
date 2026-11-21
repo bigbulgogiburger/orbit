@@ -52,7 +52,7 @@ test("이슈 집기: 일꾼(위임)이 없으면 skipped(no-worker) + info 알�
   for (const id of [top.id, low.id]) assert.deepEqual([getWork(w.app, id).status, getWork(w.app, id).assigneeAgentId], ["todo", null], "담당을 바꿨다");
 });
 
-test("이슈 집기: 일꾼이 있으면 그 이슈를 위임하고 결과(outcome)만 wake 에 적는다 - 같은 이슈·같은 version 은 다시 위임하지 않는다", async () => {
+test("ORB-373 이슈 집기: 일꾼이 있으면 위임하고 결과만 wake에 적는다 - 같은 이슈·같은 version은 다시 위임하지 않는다", async () => {
   mode = "ok";
   calls.length = 0;
   const w = world({ agent: { autoPickup: true } });
@@ -60,6 +60,7 @@ test("이슈 집기: 일꾼이 있으면 그 이슈를 위임하고 결과(outco
   const r = await tick(w.app);
   assert.deepEqual(r.results.map((x) => [x.work, x.status, x.reason]), [["pickup", "done", "proposed"]]);
   assert.deepEqual(calls.map((c) => [c.agentId, c.workItemId]), [[w.lead.id, item.id]]);
+  assert.equal(calls[0]?.reason, `이슈 집기: ${item.title}`);
   assert.equal(listWakes(w.app)[0]?.outcome, "proposed");
   await tick(w.app);
   assert.equal(calls.length, 1, "같은 version 의 이슈를 또 맡겼다");

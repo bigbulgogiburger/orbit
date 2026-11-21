@@ -191,7 +191,8 @@ test("W8 대화의 답·첫 말·양식 칸에 Field 이름과 전송 중 안내
   assert.match(workChat, /<Field label="첫 말"/);
   assert.match(form, /<Field[\s\S]*label=\{f.label\}/);
   assert.match(workChat, /대화 시작하는 중/);
-  assert.match(chat, /답을 기다리는 중이에요/);
+  assert.match(chat, /\{waiting && \([\s\S]*?\{stage\.text\}/);
+  assert.match(read("lib/clarify.ts"), /대화의 현재 단계를 확인하지 못했어요/);
   assert.match(workChat, /바뀐 내용 보기/);
   for (const f of [chat, workChat, form]) assert.doesNotMatch(f, /rounded-(?:2xl|3xl|4xl)/);
 });

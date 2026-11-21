@@ -85,7 +85,7 @@ test("ORB-367 소스 요약 줄: 상태·이름·대상·마지막 읽기·다�
   assert.match(html, /마지막으로 읽은 때/);
   assert.match(html, /1분 안에 다시 읽어요/);
   assert.match(html, /만든 이슈: 열린 2건/);
-  assert.match(html, /href="#\/work\?project=p1&amp;monitoring=1"[^>]*>프로젝트 이슈 보기</);
+  assert.match(html, /href="#\/work\?project=p1&amp;monitoring=1&amp;sourceId=src-1"[^>]*>이 소스의 이슈 보기</);
   assert.match(html, /href="#\/work\/work-9" title="모니터링: ERROR pay …"/);
   // 지금 읽기는 접힘(설정과 시험) 밖 - 요약 줄에 바로 있다
   const fold = html.indexOf("설정과 시험");
@@ -144,11 +144,12 @@ test("ORB-384 같은 소스 응답에서 시계 틱만으로 다음 읽기와 �
 });
 
 test("ORB-367 만든 이슈 수를 모르면(null·옛 서버) 숫자를 쓰지 않고, 0 이면 없다고만 한다", () => {
-  assert.equal(issuesLine(null), null);
+  assert.equal(issuesLine(null), "열린 이슈 확인 못 함");
   assert.equal(issuesLine(undefined), null);
   assert.equal(issuesLine({ open: 0, latest: null }), "열린 이슈 없음");
   const html = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...base, issues: null }] });
   assert.doesNotMatch(html, /만든 이슈|열린 이슈 없음/);
+  assert.match(html, /열린 이슈 확인 못 함/);
 });
 
 test("ORB-373 소스의 열린 이슈가 정확히 한 건이면 목록 없이 바로 연다", () => {
@@ -179,6 +180,17 @@ test("ORB-367 지금 읽기 결과 글 세 가지 - 서버가 수를 줬을 때�
   assert.doesNotMatch(readResultText({ status: "ok", problem: null, reading: true, readResult: { created: 0, updated: 0, more: false } }, "#", go).text, /새 에러가 없어요/);
   // 화면이 이 함수로 결과를 말한다
   assert.match(read("pages/observe.tsx"), /: readResultText\(r, issuesHref, \(href\) => \{ window\.location\.hash = href; \}\)\}/);
+});
+
+test("ORB-373 지금 읽기로 바뀐 한 건은 실행 응답에 있는 이슈로 간다", () => {
+  const went: string[] = [];
+  const go = (href: string) => { went.push(href); };
+  const scoped = "#/work?project=p1&monitoring=1&sourceId=s1";
+  for (const [created, updated] of [[1, 0], [0, 1]] as const) {
+    readResultText({ status: "ok", problem: null, readResult: { created, updated, more: false, issueIds: ["work-real"] } }, scoped, go).action?.run();
+  }
+  readResultText({ status: "ok", problem: null, readResult: { created: 2, updated: 0, more: false, issueIds: ["work-a", "work-b"] } }, scoped, go).action?.run();
+  assert.deepEqual(went, ["#/work/work-real", "#/work/work-real", scoped]);
 });
 
 test("ORB-367 못 읽음 띠: 이유 + 다음 길 - 다시 하면 풀리는 실패는 다시 읽기, 고쳐야 하는 실패는 그 설정으로", () => {

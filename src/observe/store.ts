@@ -262,16 +262,17 @@ export function actionsFor(app: App, sourceId: string): Action[] {
 }
 /** 소스가 만든 열린 이슈(ORB-367) — 열린 수와 가장 최근(마지막 발생) 한 건. */
 export type SourceIssues = { open: number; latest: { id: string; title: string } | null };
+type SourceIssueScope = SourceIssues & { ids: string[] };
 /**
  * 프로젝트 하나의 열린 모니터링 이슈를 한 번 훑어 소스별로 센다(읽기 전용). 이슈도 같은 프로젝트여야 센다 - 다른 프로젝트 것은 세지 않는다.
  * 손상 행(읽지 못한 자료·제목)이 하나라도 있으면 그 프로젝트의 수는 모름(null) - 빠진 행을 0 으로 말하지 않는다. 목록 자체는 막지 않는다(#352 와 같은 방식).
  */
-export function openIssuesBySource(app: App, projectId: string): Map<string, SourceIssues> | null {
+export function openIssuesBySource(app: App, projectId: string): Map<string, SourceIssueScope> | null {
   ensureObserve(app);
   try {
     const rows = all<{ work_item_id: string; data: string; title: string }>(app.db,
       "SELECT i.work_item_id, i.data, w.title FROM observe_incidents i JOIN work_items w ON w.id = i.work_item_id WHERE i.project_id = ? AND w.project_id = ? AND w.status NOT IN ('done', 'cancelled')", projectId, projectId);
-    const out = new Map<string, SourceIssues & { lastAt: string }>();
+    const out = new Map<string, SourceIssueScope & { lastAt: string }>();
     for (const r of rows) {
       const inc = JSON.parse(r.data) as Partial<Incident>;
       if (!Array.isArray(inc.sourceIds) || typeof inc.lastAt !== "string" || inc.workItemId !== r.work_item_id) return null;
@@ -280,13 +281,14 @@ export function openIssuesBySource(app: App, projectId: string): Map<string, Sou
       const title = text(r.title, "이슈 제목", { max: 500 });
       for (const sourceId of new Set(inc.sourceIds)) {
         if (typeof sourceId !== "string") return null;
-        const cur = out.get(sourceId) ?? { open: 0, latest: null, lastAt: "" };
+        const cur = out.get(sourceId) ?? { open: 0, latest: null, lastAt: "", ids: [] };
         cur.open++;
+        cur.ids.push(r.work_item_id);
         if (inc.lastAt > cur.lastAt || (inc.lastAt === cur.lastAt && r.work_item_id > (cur.latest?.id ?? ""))) { cur.latest = { id: r.work_item_id, title }; cur.lastAt = inc.lastAt; }
         out.set(sourceId, cur);
       }
     }
-    return new Map([...out].map(([id, v]) => [id, { open: v.open, latest: v.latest }]));
+    return new Map([...out].map(([id, v]) => [id, { open: v.open, latest: v.latest, ids: v.ids }]));
   } catch { return null; } // No damaged row or raw exception text crosses the list boundary.
 }
 export function incidentFor(app: App, workId: string): Incident | null {
