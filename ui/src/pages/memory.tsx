@@ -188,7 +188,7 @@ function SearchPanel({ projectId, readOnly }: { projectId: string; readOnly: boo
           )}
           {r.results.length === 0 ? (
             filtered && (any.error !== null || any.data?.results.length !== 0) ? (
-              <EmptyState onClearFilters={() => { setQ(""); setDraft(""); setKind(""); }} />
+              <EmptyState onClearFilters={() => { setQ(""); setDraft(""); setKind(""); }} compact />
             ) : (
               <EmptyState compact title="아직 메모리가 없어요 - 메모를 남기거나 에이전트에게 일을 위임해 보세요" />
             )

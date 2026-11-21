@@ -389,7 +389,7 @@ export function SkillsPage() {
                   projectId !== "" && all.error ? <ErrorState error={all.error} onRetry={all.reload} /> : projectId !== "" && !all.data ? <Shimmer className="h-10" /> :
                   // 프로젝트로 거른 때만 '거르기 안내'. 거르기가 없으면 탭에 맞는 말과, 스킬이 있는 탭 이름을 단 단추.
                   projectId !== "" && all.data?.skills.length !== 0 ? (
-                    <EmptyState onClearFilters={clearFilters} />
+                    <EmptyState onClearFilters={clearFilters} compact />
                   ) : (
                     <EmptyState
                       compact

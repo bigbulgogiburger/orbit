@@ -220,7 +220,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
        
       >
         {runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
-          <EmptyState onClearFilters={() => setFilter({ problemsOnly: false, hideObserveReads: false, limit: RUN_PAGE })} />
+          <EmptyState onClearFilters={() => setFilter({ problemsOnly: false, hideObserveReads: false, limit: RUN_PAGE })} compact />
         ) : (
           <RunRows runs={runs} estop={estop} />
         )}

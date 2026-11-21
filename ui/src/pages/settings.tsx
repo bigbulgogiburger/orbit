@@ -110,7 +110,7 @@ export function SettingsPage() {
           {audit.data.entries.length === 0 ? (
             <EmptyState compact title="아직 감사 기록이 없어요" hint="사람과 에이전트가 한 일이 여기에 남아요." />
           ) : entries.length === 0 ? (
-            <EmptyState onClearFilters={() => { setKind(""); setAuditLimit(AUDIT_PAGE); }} />
+            <EmptyState onClearFilters={() => { setKind(""); setAuditLimit(AUDIT_PAGE); }} compact />
           ) : (
             <ListGroup aria-label="감사 기록" className="[--list-row-action-width:2.75rem]">
               {entries.slice(0, auditLimit).map((e) => (
