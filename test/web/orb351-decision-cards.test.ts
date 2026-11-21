@@ -11,6 +11,7 @@ import * as checkHelp from "../../ui/src/lib/check-help.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import { STATE } from "../../ui/src/lib/labels.ts";
 import type { CardState, CardVersion } from "../../ui/src/lib/types.ts";
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
@@ -82,6 +83,26 @@ function repo(o: { fail?: boolean; role?: string; c?: CardState; rangeProblem?: 
   });
   return { ...view, requests, reloads: () => reloads, setCard: (c: CardState) => { current = c; }, render: () => view.render("RepoPage", { id: "project", root: "root", range, rangeProblem: o.rangeProblem ?? null }) };
 }
+
+test("ORB-124: new AI review evidence uses warning or info and is hidden during refresh", () => {
+  const view = repo();
+  const reviewRow = () => nodes(view.render()).find((n) => n.type === "ListRow" && n.props.title === "AI 리뷰")!;
+  const header = nodes(view.render()).find((n) => n.type === "PageHeader")!;
+  const review = buttons(header.props.actions).find((n) => n.props.busyLabel === "AI 리뷰 중…")!;
+  review.props.after({ outcome: "review" });
+  assert.equal(reviewRow().props.badges, undefined);
+  assert.match(reviewRow().props.meta, /다시 읽고 있어요/);
+  for (const [state, tone] of [["FINDINGS", "warn"], ["UNKNOWN", "warn"], ["NO_FINDINGS", "info"]] as const) {
+    const snapshot = card();
+    snapshot.view!.ai.state = state;
+    view.setCard(snapshot);
+    const badge = reviewRow().props.badges;
+    assert.equal(badge.type, "StateBadge");
+    assert.equal(badge.props.k, state);
+    assert.equal(STATE[badge.props.k]?.tone, tone);
+  }
+  assert.match(STATE.NO_FINDINGS!.text, /승인 아님/);
+});
 
 test("ORB-351 승인 첫 줄: merge 결정·적용 대기만 세고 결정 탭으로 연결한다", () => {
   const items = [

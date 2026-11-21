@@ -152,17 +152,18 @@ test("ORB-183-wiring: 이미 답이 접수된 공수 카드는 받았다고 하�
   assert.match(s, /a\.status === "open" \? "카드를 받았어요[^"]*" : \{ text: "이미 답이 접수된 카드예요[^"]*", tone: "info" \}/);
 });
 test("ORB-183-wiring: 적용됨은 초록 면이 아니라 배지 + 글이고, 승인이 아니면 초록 배지도 아니다", () => {
-  // ORB-289 S15: 적용 표지는 답과 함께(CardState → cardBadge, 스킬 카드와 같은 모양) — 승인만 초록, 보류·거절은 초록이 아니다.
-  const ok = renderApproval(card({ status: "applied", answer: "approve", applyResult: "켰어요" }));
-  const isState = (n: Node) => typeof n.type === "function" && (n.type as { name?: string }).name === "CardState";
-  assert.ok(nodes(ok).some((n) => isState(n) && (n.props.a as { answer: string }).answer === "approve"));
-  assert.ok(!nodes(ok).some((n) => n.type === "Notice" && n.props.tone === "ok"));
-  const hold = renderApproval(card({ status: "applied", answer: "hold" }));
-  assert.ok(nodes(hold).some((n) => isState(n) && (n.props.a as { answer: string }).answer === "hold"));
-  assert.ok(!nodes(hold).some((n) => n.type === "StateBadge" && n.props.k === "APPLIED"));
-  assert.equal(cardBadge({ status: "applied", answer: "approve" })?.tone, "ok");
-  for (const answer of ["hold", "reject"]) assert.notEqual(cardBadge({ status: "applied", answer })?.tone, "ok", answer);
-  assert.equal(cardBadge({ status: "applied", answer: "hold" })?.text, "적용됨 · 보류");
+  for (const [answer, tone, label] of [["approve", "ok", "적용됨 · 시작"], ["hold", "warn", "적용됨 · 보류"], ["reject", "warn", "적용됨 · 거절"]] as const) {
+    const view = nodes(renderApproval(card({ status: "applied", answer, applyResult: "적용 결과" })));
+    const strips = view.filter((n) => n.type === "StatusStrip");
+    assert.equal(strips.length, 1);
+    assert.equal(strips[0]!.props.tone, tone);
+    assert.equal(strips[0]!.props.label, label);
+    assert.equal(strips[0]!.props.state, undefined);
+    assert.match(textOf(strips[0]), /적용 결과/);
+    assert.ok(!view.some((n) => n.type === "Notice" && n.props.tone === "ok"));
+    assert.ok(!view.some((n) => n.type === "StateBadge" && n.props.k === "APPLIED"));
+    assert.ok(!view.some((n) => typeof n.type === "function" && n.type.name === "CardState"));
+  }
 });
 test("ORB-183-wiring: 적용 결과가 없으면 끝에 빈 · 이 남지 않는다", () => {
   const empty = textOf(renderApproval(card({ status: "applied", answer: "approve", applyResult: null })));
@@ -431,7 +432,8 @@ test("ORB-187-role: 배포 읽기는 owner·구성원일 때만 부른다(403 �
   assert.match(s, /readable===true\?"\/api\/deploy\/targets\?projectId="\+enc\(projectId\):null/);
   // ORB-255: 일감 상세는 기록을 아예 읽지 않는다(history=false) — 읽을 때도 readable 이 먼저
   assert.match(s, /readable===true&&history\?"\/api\/deploy\/deployments\?projectId="\+enc\(projectId\):null/);
-  assert.match(s, /readable===true&&a\.projectId\?"\/api\/deploy\/deployments/);
+  assert.match(s, /function useApprovalDeployments\(projectId:[^\n]+\{\s*const readable=useDeployReadable\(projectId\);\s*const q=useApi[^\n]+\(readable===true&&projectId\?"\/api\/deploy\/deployments\?projectId="\+enc\(projectId\):null\)/);
+  assert.equal(s.split("useApprovalDeployments(a.projectId)").length - 1, 2);
   // 읽을 수 있는지 모르는 동안(구성원 목록을 읽는 중)에도 부르지 않는다 - 참·거짓만 보는 옛 꼴이 남아 있지 않다
   assert.doesNotMatch(s, /\(readable\?"\/api|\(readable&&/);
 });
