@@ -15,14 +15,18 @@
 //
 // 기록: 브라우저 세션 동작은 runs/seed-deploy/seed-<홈>/actions.jsonl. 끝나면 세션을 닫는다.
 // 막힘이 나오면 이유 코드를 그대로 찍고 종료 1.
-import { loopback, DRIVER_PORT, BIN, brokerLogin, ROOT, getHome } from "./lib.mjs";
+import { loopback, DRIVER_PORT, BIN, BUILDS, brokerLogin, ROOT, getHome } from "./lib.mjs";
+import { assertHomeBuild } from "./round-build.mjs";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { DEFAULT_JOB, TOKEN, USER, ensureTls, portForHome } from "./mock-jenkins.mjs";
 
-const home = process.argv[2];
-if (!home || home.startsWith("-")) { console.error("사용법: seed-deploy.mjs <홈>"); process.exit(2); }
+const [home, option, requested] = process.argv.slice(2);
+if (!home || home.startsWith("-") || (option !== undefined && (option !== "--build" || !Object.hasOwn(BUILDS, requested)))) {
+  console.error("사용법: seed-deploy.mjs <홈> [--build base|after]"); process.exit(2);
+}
 const h = getHome(home);
+if (requested !== undefined) assertHomeBuild(home, h, requested);
 if (h.dev) console.error(`주의: ${home} 는 dev 홈이다(ORBIT_DEV=1) - 이 시드는 dev 가 아닌 홈을 위한 것이다`);
 
 const RUN = `${ROOT}/runs/seed-deploy`;
@@ -66,7 +70,12 @@ ensureTls();
   say(r.stdout.trim());
 }
 // ── 2. 데몬 ──
-{
+let daemonPid;
+if (requested !== undefined) {
+  const up = node([`${BIN}/daemon.mjs`, home, "up", "--build", requested]);
+  if (up.status !== 0) die("데몬을 못 띄움: " + (up.stdout + up.stderr).trim());
+  daemonPid = JSON.parse(up.stdout).pid;
+} else {
   const st = node([`${BIN}/daemon.mjs`, home, "status"]);
   if (!/127\.0\.0\.1/.test(st.stdout + st.stderr) || /떠 있지 않다/.test(st.stdout + st.stderr)) {
     const up = node([`${BIN}/daemon.mjs`, home, "up"]);
@@ -163,4 +172,4 @@ if (!(target.enabled && target.configHash && target.lastVerify?.ok)) {
 if (!(target.enabled && target.configHash)) die("대상이 켜지지 않았다");
 
 stopSession();
-console.log(JSON.stringify({ home, projectId: project.id, repoRoot: rootCommit, repoPath: REPO, branch: "main", mergeCommit: merge, targetId: target.id, targetName: TARGET, endpoint: ENDPOINT, job: DEFAULT_JOB, daemon: loopback(h.port), login: brokerLogin(home) }));
+console.log(JSON.stringify({ home, projectId: project.id, repoRoot: rootCommit, repoPath: REPO, branch: "main", mergeCommit: merge, targetId: target.id, targetName: TARGET, endpoint: ENDPOINT, job: DEFAULT_JOB, daemon: loopback(h.port), daemonPid, login: brokerLogin(home) }));

@@ -134,3 +134,35 @@ test("benchmark action measurements count timeout and missing completion as fail
   ];
   assert.equal([success, ...failed].filter((row) => !row.ok).length, failed.length);
 });
+
+test("benchmark round refuses a mismatched build before any home is prepared", async () => {
+  const { assertHomeBuild, homesToRegister } = await import(moduleUrl("round-build"));
+  const fresh = { home: "sample-j1a" };
+  const resumed = { home: "sample-j1b" };
+  const lanes = [fresh, resumed];
+  const registered = { build: "base", port: 18100 };
+  const registry = { [resumed.home]: registered };
+  assert.deepEqual(homesToRegister(lanes, registry, "base"), [fresh]);
+  assert.throws(() => homesToRegister(lanes, registry, "after"), /sample-j1b.*base.*after.*새 회차/);
+  assert.equal(assertHomeBuild(resumed.home, registered, "base"), registered);
+  assert.throws(() => assertHomeBuild(resumed.home, registered, "after"), /base.*after/);
+  assert.deepEqual(registry, { [resumed.home]: { build: "base", port: 18100 } });
+});
+
+test("benchmark round verifies that the requested build started the running daemon", async () => {
+  const { freshDaemonPid, assertPreparedDaemon } = await import(moduleUrl("round-build"));
+  const url = "http://127.0.0.1:18100";
+  const spawnResult = { status: 0, stdout: JSON.stringify({ url, pid: 42, login: "/login?t=fixture" }) };
+  assert.equal(freshDaemonPid(spawnResult, url), 42);
+  assert.equal(freshDaemonPid({ status: 0, stdout: JSON.stringify({ url, pid: 42, already: true }) }, url), null);
+  assert.equal(freshDaemonPid(spawnResult, "http://127.0.0.1:18101"), null);
+  assert.equal(freshDaemonPid({ ...spawnResult, status: 1 }, url), null);
+  assert.equal(freshDaemonPid({ ...spawnResult, stdout: "already running" }, url), null);
+  const registration = { build: "after", port: 18100 };
+  const status = { running: true, pid: 42, port: 18100 };
+  assert.doesNotThrow(() => assertPreparedDaemon("sample", registration, "after", 42, status));
+  assert.throws(() => assertPreparedDaemon("sample", { ...registration, build: "base" }, "after", 42, status), /base.*after/);
+  for (const wrongStatus of [{ ...status, pid: 43 }, { ...status, running: false }, { ...status, port: 18101 }]) {
+    assert.throws(() => assertPreparedDaemon("sample", registration, "after", 42, wrongStatus), /데몬을 확인하지 못했습니다/);
+  }
+});

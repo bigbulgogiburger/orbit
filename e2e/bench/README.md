@@ -62,6 +62,8 @@ node bin/round.mjs base1 down A
 node bin/round.mjs after1 seed A --build after
 ```
 
+같은 회차에 이미 등록된 홈은 같은 빌드로 다시 심을 수 있다. 비교 빌드로 바꿀 때는 새 회차 이름을 쓴다. ‘준비됨’ 전에 요청한 빌드에서 시작한 데몬이 응답하는지 확인한다.
+
 `lanes`의 `runDir`, `session`, `journey`를 [측정자 프롬프트](frozen/lane-prompt.md)에 넣고, 복사한 도구 폴더를 지정한다. 측정자는 [공통 지시서](frozen/lane-brief.md)와 자기 `journey.md`를 읽고, `BENCH_RUN`에 자기 회차 폴더를 넣어 드라이버를 부른다. 워크플로를 시작하기 전에 기준선과 비교 회차의 초기 맥락을 점검한다.
 
 **사람이 할 일.** 제품 데몬의 로그인 링크가 필요하면 사람이 로컬 로그인 중계 주소를 브라우저에서 연다. 중계가 일회용 링크를 얻어 바로 넘긴다. 모델 CLI 로그인은 사람이 미리 하고, 실제 토큰과 키는 [사람 몫 목록](frozen/human-only.md)에 따라 회차 기록 밖에서 다룬다. 개발 모드로 만든 가짜 모델 홈은 예행에 쓴다.

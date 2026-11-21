@@ -6,7 +6,8 @@
 //   collect 묶음의 기록을 모은다: metrics · 바깥 확인 · verdict.json 검사 → runs/<회차>/collect-<묶음>.json
 //   down    묶음의 데몬·모의 Jenkins 를 내린다
 // 회차 이름 예: b1(기준선) · r1(재측정). 홈 이름 = <회차>-<세션>(예: b1-j1a). 세션 = j1a·j1b·j1c …
-import { BIN, ROOT, readReg, safeName, workFile } from "./lib.mjs";
+import { BIN, BUILDS, ROOT, getHome, readReg, safeName, workFile } from "./lib.mjs";
+import { assertHomeBuild, homesToRegister } from "./round-build.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 const NL = String.fromCharCode(10);
@@ -23,13 +24,18 @@ const lanes = GROUPS[group].map(([journey, session]) => ({ journey, session, hom
 const last = (s) => s.split(NL).filter(Boolean).pop() ?? "";
 
 if (cmd === "seed") {
+  if (!Object.hasOwn(BUILDS, build)) { console.error("모르는 빌드입니다. --build 값을 확인하세요."); process.exit(2); }
+  const unregistered = new Set(homesToRegister(lanes, readReg(), build));
   for (const l of lanes) {
-    if (!readReg()[l.home]) { const a = [l.home, "init", "--build", build]; if (l.journey === "J6") a.push("--dev"); const r = node("daemon.mjs", a); if (!r.ok) throw new Error(r.err || r.out); console.log(last(r.out)); }
-    const s = node("seed-journey.mjs", [l.journey, l.home]);
+    if (unregistered.has(l)) { const a = [l.home, "init", "--build", build]; if (l.journey === "J6") a.push("--dev"); const r = node("daemon.mjs", a); if (!r.ok) throw new Error(r.err || r.out); console.log(last(r.out)); }
+    const s = node("seed-journey.mjs", [l.journey, l.home, "--build", build]);
     if (!s.ok) { console.error("시드 실패 " + l.home + ": " + (s.err || s.out).slice(-500)); process.exit(1); }
+    const seeded = JSON.parse(last(s.out));
+    if (seeded.home !== l.home || seeded.ok !== true || seeded.build !== build) throw new Error(`${l.home} 홈의 시드 빌드를 확인하지 못했습니다.`);
     const p = node("prepare-run.mjs", [round, l.session, l.journey, l.home]);
     if (!p.ok) { console.error("대본 준비 실패 " + l.home + ": " + (p.err || p.out).slice(-300)); process.exit(1); }
-    console.log("준비됨 " + l.home + " (" + l.journey + ")");
+    assertHomeBuild(l.home, getHome(l.home), build);
+    console.log("준비됨 " + l.home + " (" + l.journey + ", " + build + ")");
   }
   node("load-stamp.mjs", [ROOT + "/runs/" + round, "seeded-" + group]);
   console.log(JSON.stringify(lanes));
