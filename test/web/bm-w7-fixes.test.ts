@@ -142,7 +142,7 @@ test("목표·예산·출처별 근거·홈: 줄이면서 사실을 빼지 않�
   // 출처별 근거: 가운데 칸(상태 표지)이 폭 0 으로 눌려 글이 한 글자씩 쪼개지지 않게 바닥 폭
   assert.match(ui("components/provenance.tsx"), /<div className="min-w-40 flex-1 space-y-1\.5">\{children\}<\/div>/);
   const h = ui("pages/home.tsx");
-  assert.match(h, /\{!dir\.ready \? \(\n[^\n]*\n\s*dir\.readyError \? <ErrorState error=\{dir\.readyError\} onRetry=\{dir\.reloadDirectory\} \/> : <ListGroup><ListSkeleton rows=\{3\} \/><\/ListGroup>\n\s*\) : dir\.agents\.filter\(\(a\) => a\.status !== "retired"\)\.length === 0 \? \(\n\s*<div className="surface px-3 py-1">\n\s*<AgentEmpty/, "읽는 중에 '아직 에이전트가 없어요'를 그리거나(그 안의 단추가 모델 목록을 한 번 더 읽는다), 못 읽었는데 뼈대만 끝없이 남긴다");
+  assert.match(h, /\{!dir\.ready \? \(\n[^\n]*\n\s*dir\.readyError \? <ErrorState error=\{dir\.readyError\} onRetry=\{dir\.reloadDirectory\} \/> : <ListGroup><ListSkeleton rows=\{3\} \/><\/ListGroup>\n\s*\) : activeAgents\.length === 0 \? \(\n\s*<div className="surface px-3 py-1">\n\s*<HomeAgentEmpty/, "읽는 중에 '아직 에이전트가 없어요'를 그리거나(그 안의 단추가 모델 목록을 한 번 더 읽는다), 못 읽었는데 뼈대만 끝없이 남긴다");
 });
 
 test("상세 화면 틀: 프로젝트·에이전트 상세는 머리 아래 첫 단만 본문 + 오른쪽 곁칸(속성) - 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭", () => {

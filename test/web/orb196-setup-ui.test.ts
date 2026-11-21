@@ -108,8 +108,9 @@ function setupView(o: Opts = {}) {
     "@/lib/store": { useStore: () => ({ person: { role: o.role ?? "owner" } }), sessionStore: {}, bumpChange() {}, openCreate: (...a: unknown[]) => created.push(a) },
     "@/components/common": common,
   });
-  const render = () => { mod.rewind(); const t = mod.exports.FirstSetup({}) as Node; mod.done(); return t; };
-  const operating = () => { mod.rewind(); return mod.exports.OperatingSetup({}) as Node; };
+  const models = { data: o.brainsError ? undefined : data["/api/brains"], error: o.brainsError ? new Error("읽기 실패") : null, reload() { reloads.push("/api/brains"); } };
+  const render = () => { mod.rewind(); const t = mod.exports.FirstSetup({ brains: models }) as Node; mod.done(); return t; };
+  const operating = () => { mod.rewind(); return mod.exports.OperatingSetup({ brains: models }) as Node; };
   return { render, operating, gets, posts, created, reloads, effects: mod.effects };
 }
 
@@ -258,7 +259,7 @@ test("ORB-196-ui-owner: owner 가 아니면 진행 상태와 이유만 - 바꾸�
 test("ORB-196-ui-home: 홈은 showFirstSetup 일 때만 첫 세팅을 그린다(서버 상태·플래그 없음)", () => {
   const s = ui("pages/home.tsx");
   assert.match(s, /const first = showFirstSetup\(dir\);/);
-  assert.match(s, /\{first && <FirstSetup \/>\}/);
+  assert.match(s, /\{first && <FirstSetup brains=\{brains\} \/>\}/);
   assert.equal(setup.showFirstSetup({ ready: true, agents: [{ id: "a" }] }), false);
   const fs = ui("components/first-setup.tsx");
   assert.ok(!/localStorage|sessionStorage/.test(fs), "끝냈다 표시를 브라우저에 저장하지 않는다");

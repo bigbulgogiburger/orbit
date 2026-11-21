@@ -149,7 +149,7 @@ function setupDone(o: { brains?: unknown; brainsError?: boolean; budget?: unknow
     "@/hooks/use-api": { useApi: (p: string) => (p === "/api/brains" ? api(o.brains, o.brainsError === true) : api(o.budget, o.budgetError === true)) },
     "@/lib/store": { openCreate() {}, bumpChange() {}, sessionStore: { get: () => null }, useStore: () => null },
   });
-  const tree = mod.SetupDone();
+  const tree = mod.SetupDone({ brains: api(o.brains, o.brainsError === true) });
   const nodes = flat(tree);
   return { title: String(tree.props.title), hrefs: nodes.filter((n) => n.type === "a").map((n) => n.props.href), nodes };
 }

@@ -8,9 +8,9 @@ import { Bell, CheckCheck, FolderGit2, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, AgentEmpty, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, ListSkeleton, Notice, PageHeader, Section, Stat, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
+import { ActionButton, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, ListSkeleton, Notice, PageHeader, Section, Stat, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
 import { HOME_QUIET, homeLead, homeQuiet, homeWaitingCount, monitoringIssueHrefs, monitoringRows, quietLead } from "@/lib/empty";
-import { FirstSetup, OperatingSetup, SetupDone } from "@/components/first-setup";
+import { FirstSetup, HomeAgentEmpty, OperatingSetup, SetupDone } from "@/components/first-setup";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir, type Directory } from "@/hooks/use-directory";
@@ -436,6 +436,10 @@ export function HomePage() {
   const queueLoading = attLoading || (!attFailed && waiting === 0 && (!dir.ready || monitoringPending));
   const first = showFirstSetup(dir);
   const done = setupDone(dir);
+  const operating = dir.ready && !first && dir.projects.some((p) => !p.archived && p.mode === "sm");
+  const activeAgents = dir.agents.filter((a) => a.status !== "retired");
+  const agentWhy = permit.whyCreate("agent");
+  const brains = useApi<unknown>(first || done || operating || (dir.ready && activeAgents.length === 0 && agentWhy === null) ? "/api/brains" : null);
   const liveProjects = dir.projects.filter((p) => !p.archived).length;
   const quiet = homeQuiet({ firstSetup: first, setupDone: done, projects: liveProjects, workLoaded: dir.workLoaded === true, work: dir.work.length });
   const showQueue = filter === "all" || filter === "decide" || filter === "alert";
@@ -465,9 +469,9 @@ export function HomePage() {
         <StatFilter f="run" filter={filter} setFilter={setFilter} label="실행 중" value={num(att?.summary.running ?? 0)} />
       </div>
 
-      {first && <FirstSetup />}
-      {done && <SetupDone />}
-      {dir.ready && !first && dir.projects.some((p) => !p.archived && p.mode === "sm") && <OperatingSetup />}
+      {first && <FirstSetup brains={brains} />}
+      {done && <SetupDone brains={brains} />}
+      {operating && <OperatingSetup brains={brains} />}
 
       <div className="grid gap-7 xl:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-7">
@@ -602,13 +606,13 @@ export function HomePage() {
             {!dir.ready ? (
               // 못 읽은 것은 읽는 중과 다르다 - 뼈대만 끝없이 남기지 않고 다시 읽는 길을 준다
               dir.readyError ? <ErrorState error={dir.readyError} onRetry={dir.reloadDirectory} /> : <ListGroup><ListSkeleton rows={3} /></ListGroup>
-            ) : dir.agents.filter((a) => a.status !== "retired").length === 0 ? (
+            ) : activeAgents.length === 0 ? (
               <div className="surface px-3 py-1">
-                <AgentEmpty why={permit.whyCreate("agent")} />
+                <HomeAgentEmpty brains={brains} why={agentWhy} />
               </div>
             ) : (
               <ListGroup>
-                {dir.agents.filter((a) => a.status !== "retired").slice(0, 8).map((a) => {
+                {activeAgents.slice(0, 8).map((a) => {
                   const mood = dir.moodOf(a);
                   return <ListRow key={a.id} href={`#/agents/${encodeURIComponent(a.id)}`} icon={<span className="mascot-still"><Mascot look={a.look} seed={a.id} mood={mood} size={20} /></span>} title={a.name} meta={MOOD_TEXT[mood]} />;
                 })}

@@ -100,7 +100,7 @@ test("ORB-244 같은 판단: 위 막대·⌘K·홈 피드·프로젝트·조직�
   const home = ui("pages/home.tsx");
   assert.match(home, /permit\.canCreate\("repo"\) \?/);
   // 에이전트 빈 상태(ORB-247 AgentEmpty 와 합침): 만들 수 없으면 단추 대신 이유 한 줄 — 홈·프로젝트 상세·조직도
-  assert.match(home, /<AgentEmpty why=\{permit\.whyCreate\("agent"\)\} \/>/);
+  assert.match(home, /const agentWhy = permit\.whyCreate\("agent"\);[\s\S]*<HomeAgentEmpty brains=\{brains\} why=\{agentWhy\} \/>/);
   assert.match(ui("pages/projects.tsx"), /!lead \? <Button[^>]*disabled=\{manageWhy !== null\}[^>]*onClick=\{\(\) => openCreate\("agent", \{ projectId: p\.id \}\)\}/);
   assert.match(ui("pages/org.tsx"), /<AgentEmpty compact=\{false\} why=\{agentWhy === null \? null : ""\}/);
   assert.match(ui("components/common.tsx"), /action=\{why === null \? <NeedButtons actions=\{\[action\]\} plus \/> : <Why why=\{why\} \/>\}/);

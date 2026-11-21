@@ -95,8 +95,8 @@ test("ORB-247 빈 상태 안의 단추: 알림 채널·실행 환경·하트비�
   assert.match(p, /p\.repos\.length === 0 \? <Button[^>]*disabled=\{manageWhy !== null\}[^>]*onClick=\{\(\) => openCreate\("repo", \{ projectId: p\.id \}\)\}/);
   assert.match(p, /!lead \? <Button[^>]*disabled=\{manageWhy !== null\}[^>]*onClick=\{\(\) => openCreate\("agent", \{ projectId: p\.id \}\)\}/);
   assert.match(ui("pages/memory.tsx"), /action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} size="default" \/>\}/);
-  assert.match(ui("pages/home.tsx"), /<AgentEmpty why=\{permit\.whyCreate\("agent"\)\} \/>/);
-  assert.match(ui("pages/home.tsx"), /att !== undefined && !attFailed && dir\.ready && waitingCount === 0\s+\? \(where \?\? \(waiting > 0 \? "[^"]+" : quietLead\(dir\.agents\.length\)\)\)/);
+  assert.match(ui("pages/home.tsx"), /const agentWhy = permit\.whyCreate\("agent"\);[\s\S]*<HomeAgentEmpty brains=\{brains\} why=\{agentWhy\} \/>/);
+  assert.match(ui("pages/home.tsx"), /att !== undefined && waitingKnown && dir\.ready && waitingCount === 0\s+\? \(where \?\? \(waiting > 0 \? "[^"]+" : quietLead\(dir\.agents\.length\)\)\)/);
   assert.match(ui("pages/org.tsx"), /<AgentEmpty compact=\{false\}/);
   const common = ui("components/common.tsx");
   assert.match(common, /export function AgentEmpty[\s\S]{0,400}agentAction\(brains\.error === null \? brains\.data : undefined, projectId\)/);

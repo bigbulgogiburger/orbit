@@ -39,7 +39,7 @@ function dirOf(o: DirOver = {}) {
   };
 }
 
-function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?: unknown[] } = {}) {
+function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?: unknown[]; reads?: string[]; brainResult?: unknown } = {}) {
   const module = { exports: {} as Record<string, any> };
   const dir = dirOf(o.dir);
   const mocks: Record<string, unknown> = {
@@ -47,7 +47,13 @@ function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?: unkno
     "@/hooks/use-directory": { useDir: () => dir, MOOD_TEXT: { idle: "쉬는 중" } },
     "@/hooks/use-permit": { usePermit: () => ({ estop: {}, why: () => null, whyCreate: () => null, canCreate: () => true }) },
     "@/hooks/use-route": { useQueryState: () => [o.feed ?? "all", () => {}] },
-    "@/hooks/use-api": { useApi: (p: string) => (p.startsWith("/api/runs?") ? ready({ runs: o.runs ?? [] }) : p.startsWith("/api/notifications") ? ready({ notifications: o.notes ?? [] }) : ready({ channels: [] })) },
+    "@/hooks/use-api": { useApi: (p: string | null) => {
+      if (p !== null) o.reads?.push(p);
+      if (p === "/api/brains") return o.brainResult ?? ready({ brains: [] });
+      if (p?.startsWith("/api/runs?")) return ready({ runs: o.runs ?? [] });
+      if (p?.startsWith("/api/notifications")) return ready({ notifications: o.notes ?? [] });
+      return ready({ channels: [] });
+    } },
     "@/lib/store": { useStore: () => null, bumpChange() {}, openCreate() {} },
     "@/lib/labels": labels, "@/lib/run-text": runText, "@/lib/plain": plain, "@/lib/empty": empty, "@/lib/route": route, "@/lib/setup": setup,
     "@/lib/format": format, "@/lib/decision": decision, "@/lib/feed-motion": feedMotion, "@/lib/note-page": notePage,
@@ -170,6 +176,24 @@ test("ORB-383 merge 결정과 승인 카드의 종류가 구분되고 실제 카
   }
   assert.equal(rows[0]!.props.href, items[0]!.href);
   assert.doesNotMatch(src("pages/home.tsx"), /\bverb:/);
+});
+
+test("ORB-376 홈의 모델 목록 구독 하나를 첫 세팅·담당 빈 칸·완료·운영 안내가 공유한다", () => {
+  const sm = { id: "p", name: "shop", mode: "sm", archived: false, repos: [] };
+  const retired = { id: "a", status: "retired" };
+  for (const [dir, consumers] of [
+    [{ agents: [] }, ["FirstSetup", "HomeAgentEmpty"]],
+    [{ agents: [retired], work: [{ id: "w" }] }, ["HomeAgentEmpty"]],
+    [{ projects: [sm], work: [] }, ["SetupDone", "OperatingSetup"]],
+    [{ projects: [sm], work: [{ id: "w" }] }, ["OperatingSetup"]],
+    [{ work: [{ id: "w" }] }, []],
+  ] as const) {
+    const reads: string[] = [];
+    const brainResult = { ...ready(undefined), error: new Error("목록 읽기 실패") };
+    const n = home({ dir, reads, brainResult });
+    assert.equal(reads.filter((p) => p === "/api/brains").length, consumers.length > 0 ? 1 : 0);
+    for (const type of consumers) assert.equal(n.find((x) => x.type === type)?.props.brains, brainResult, type);
+  }
 });
 
 test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 하나 - 줄 안에 단추·링크가 없고, href 는 서버가 준 답하는 화면 그대로", () => {
@@ -299,8 +323,9 @@ test("ORB-363 모니터링이 만든 이슈 - 이미 읽은 목록만, 열린 �
   // 못 읽었으면 '확인 못 함' + 다시 읽기
   const bad = home({ dir: { monitoringWork: undefined, monitoringError: new Error("x") } }).find((x) => x.type === "ListGroup" && x.props.title === "모니터링이 만든 이슈");
   assert.ok(bad && /확인하지 못했어요/.test(textOf(bad.props.empty)));
-  // 새 요청을 더하지 않는다 — 홈 소스의 useApi 는 지금 셋(알림·Run 기록·알림 채널)뿐
-  assert.equal(src("pages/home.tsx").match(/useApi</g)?.length, 3);
+  // 모니터링 목록은 디렉터리에서 받고, 홈 조회는 기존 셋과 공용 모델 목록 하나뿐이다.
+  assert.equal(src("pages/home.tsx").match(/useApi</g)?.length, 4);
+  assert.doesNotMatch(src("pages/home.tsx"), /useApi[^\n]*\/api\/work/);
 });
 
 test("ORB-363 H4 역할 설명 줄은 고른 값에 따라 바뀌고, 고르는 글은 한국어 이름 + 쓰임 한마디 · 원값은 줄 끝 표지 하나", () => {
