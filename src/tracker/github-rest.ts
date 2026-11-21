@@ -1,6 +1,7 @@
 // 토큰 인증은 고정 GitHub API 에 직접 보낸다. gh 자식·넘김·서버 오류 본문은 사용하지 않는다.
 import { workSignal } from "../core/drain.ts";
 import { ghIssueOf, isRepo, LIST_LIMIT } from "./github.ts";
+import { trackerFetch } from "./http.ts";
 import type { ExtIssue, FetchOutcome, WriteOutcome } from "./types.ts";
 import { githubIssueUrl } from "./web-links.ts";
 
@@ -16,7 +17,7 @@ export async function githubRequest(path: string, token: string, body?: unknown)
   if (stop?.aborted) return { ok: false, message: "종료 중이라 GitHub 요청을 시작하지 않았어요" };
   try {
     const timeout = AbortSignal.timeout(20_000);
-    const res = await fetch(`https://api.github.com/${path}`, {
+    const res = await trackerFetch(`https://api.github.com/${path}`, {
       method: body === undefined ? "GET" : "POST",
       headers: { accept: "application/vnd.github+json", authorization: `Bearer ${token}`, "x-github-api-version": "2022-11-28", ...(body === undefined ? {} : { "content-type": "application/json" }) },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
