@@ -4,7 +4,7 @@
 // 이 PC 밖 평문 http 기준 주소는 트래커 설정 allowPlainHttp 가 있어야 부른다(core/url.ts — 토큰이 암호화 없이 나간다).
 import { PLAIN_HTTP_BLOCKED, sendBlockReason } from "../core/url.ts";
 import { workSignal } from "../core/drain.ts";
-import { trackerFetch } from "./http.ts";
+import { retryTrackerRead } from "./http.ts";
 import type { ExtIssue, FetchOutcome, WriteOutcome } from "./types.ts";
 
 export const PER_PAGE = 100;
@@ -91,7 +91,10 @@ export async function request(url: string, token: string | null, o: { method?: "
   let res: Response;
   try {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
-    res = await trackerFetch(url, { method: o.method ?? "GET", headers, body: o.json === undefined ? undefined : JSON.stringify(o.json), redirect: "manual", signal: stop === undefined ? timeout : AbortSignal.any([timeout, stop]) });
+    res = await retryTrackerRead((init) => fetch(url, init), {
+      method: o.method ?? "GET", headers, body: o.json === undefined ? undefined : JSON.stringify(o.json),
+      redirect: "manual", signal: stop === undefined ? timeout : AbortSignal.any([timeout, stop]),
+    });
   } catch (e) {
     if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 신호로 GitLab 요청을 중단했어요" };
     const name = (e as Error).name;

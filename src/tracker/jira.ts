@@ -1,7 +1,7 @@
 // Jira Cloud — 사용자가 붙인 사이트에 GET 만 보낸다. 인증 값은 머리에만, 넘김은 따라가지 않는다.
 import { workSignal } from "../core/drain.ts";
 import { isLoopbackHost } from "../core/url.ts";
-import { trackerFetch } from "./http.ts";
+import { retryTrackerRead } from "./http.ts";
 import type { ExtIssue, FetchOutcome, WriteOutcome } from "./types.ts";
 
 export const PROJECT_KEY = /^[A-Z][A-Z0-9_]{0,49}$/;
@@ -40,7 +40,7 @@ export async function jiraRequest(baseUrl: string, path: string, auth: JiraAuth,
   if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 중이라 Jira 요청을 시작하지 않았어요" };
   try {
     const timeout = AbortSignal.timeout(20_000);
-    const res = await trackerFetch(`${baseUrl}${path}`, {
+    const res = await retryTrackerRead((init) => fetch(`${baseUrl}${path}`, init), {
       method: o.method ?? "GET",
       headers: { accept: "application/json", authorization: `Basic ${Buffer.from(`${auth.email}:${auth.token}`).toString("base64")}`, ...(write ? { "content-type": "application/json" } : {}) },
       ...(write ? { body: JSON.stringify(o.json) } : {}),

@@ -6,7 +6,7 @@ import { beginShutdown, runForApp } from "../../src/core/drain.ts";
 import { githubRequest } from "../../src/tracker/github-rest.ts";
 import { importHostChange, listHostChanges } from "../../src/tracker/hostchange.ts";
 import { request as gitlabRequest } from "../../src/tracker/gitlab.ts";
-import { trackerFetch } from "../../src/tracker/http.ts";
+import { retryTrackerRead } from "../../src/tracker/http.ts";
 import { jiraRequest } from "../../src/tracker/jira.ts";
 import { setTrackerSecret } from "../../src/tracker/secrets.ts";
 import { addTracker, probeGithubTracker } from "../../src/tracker/tracker.ts";
@@ -179,12 +179,12 @@ test("ORB-380 공용 요청에서 HEAD 는 한 번 더 보내고 변경 메서�
     if (++calls === 1) throw error;
     return new Response(null, { status: 204 });
   });
-  const url = "http://127.0.0.1";
-  assert.equal((await trackerFetch(url, { method: "HEAD" })).status, 204);
+  const send = (init: RequestInit) => fetch("http://127.0.0.1", init);
+  assert.equal((await retryTrackerRead(send, { method: "HEAD" })).status, 204);
   assert.equal(mock.mock.callCount(), 2);
   for (const method of ["POST", "PATCH", "PUT", "DELETE"]) {
     calls = 0;
-    await assert.rejects(trackerFetch(url, { method }), (e) => e === error);
+    await assert.rejects(retryTrackerRead(send, { method }), (e) => e === error);
     assert.equal(calls, 1);
   }
 });
