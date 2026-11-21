@@ -44,7 +44,7 @@ test("일감과 서식이 있는 승인 카드 본문만 Markdown으로 그리�
   const approval = ui("pages/approvals.tsx");
   assert.match(approval, /approvalBodyView\(a\.kind, a\.body\)/);
   assert.match(approval, /const literal = a\.kind === "observe-action" \? view\.rest : null/);
-  assert.match(approval, /literal === null \? <Markdown text=\{view\.rest\} \/> : <Prose text=\{literal\} \/>/);
+  assert.match(approval, /literal === null \? <Markdown text=\{cardTimes\(a\.kind, view\.rest\)\} \/> : <Prose text=\{literal\} \/>/);
   assert.match(ui("components/clarify-chat.tsx"), /<Prose/);
   assert.doesNotMatch(ui("components/markdown.tsx"), /dangerouslySetInnerHTML|innerHTML|<style/);
 });
@@ -66,6 +66,26 @@ test("RVD-3 모니터링 이유의 줄바꿈, 백틱, 머리말처럼 보이는 
   assert.ok(all.some((n) => n.type === "div" && n.props.className?.includes("whitespace-pre-wrap") && text(n) === `${reason}\n\n승인 뒤 실행해요.`));
   assert.equal(all.some((n) => ["details", "code", "em"].includes(n.type)), false);
   assert.equal(all.find((n) => n.type === "KV")?.props.rows.length, 3);
+});
+test("ORB-271 서식 카드의 본문 시각은 현지 시각이고 모니터링 자유 입력의 같은 줄은 원문이에요", () => {
+  const iso = "2026-11-14T21:23:00Z";
+  const line = `확인한 때: ${iso}`;
+  const evidence = `발생 시각: ${iso}`;
+  const card = { body: `## 확인\n${line}\n\n~~~\n${evidence}\n~~~` };
+  const stored = card.body;
+  const { all } = cardBody(card);
+  assert.ok(all.some((n) => n.type === "p" && text(n) === `확인한 때: ${format.localStamp(iso)}`));
+  assert.ok(all.some((n) => n.type === "p" && text(n).includes(evidence)));
+  assert.equal(card.body, stored);
+  const reason = `이유(자료): 줄바꿈과 원시 시각\n${line}`;
+  const literal = cardBody({ kind: "observe-action", body: `호스트: H\n서버 지문: F\n정확한 명령: C\n${reason}` });
+  assert.ok(literal.all.some((n) => n.type === "div" && n.props.className?.includes("whitespace-pre-wrap") && text(n) === reason));
+  const skill = cardBody({ kind: "skill-activate", body: `${line}\n\n── SKILL.md 미리보기 ──\n${evidence}` });
+  assert.ok(skill.all.some((n) => n.type === "p" && text(n) === `확인한 때: ${format.localStamp(iso)}`));
+  assert.ok(skill.all.some((n) => n.type === "p" && text(n).includes(evidence)));
+  const delegate = cardBody({ kind: "delegate-start", body: `이슈: 점검\n담당 에이전트: 모델\n저장소: 예시\n출처: 직접 입력\n${evidence}\n\n${line}` });
+  assert.ok(delegate.all.some((n) => n.type === "p" && text(n) === `확인한 때: ${format.localStamp(iso)}`));
+  assert.ok(delegate.all.some((n) => n.type === "p" && text(n).includes(evidence)));
 });
 test("REMOVED-1 승인 카드 본문은 Markdown 으로 - 머리글·목록·굵게·인라인 코드가 기호 그대로 보이지 않는다", () => {
   const body = "## 넓어지는 범위\n- 지금 권한: 읽기 전용\n  - 에이전트 가\n\n**바뀌지 않는 것** `merge` 는 사람이 해요";

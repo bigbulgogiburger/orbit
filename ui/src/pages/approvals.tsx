@@ -15,6 +15,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, enc, post } from "@/lib/api";
 import { deployNextSteps } from "@/lib/deploy-text";
+import { localizeTimes } from "@/lib/format";
 import { RUN_ID_RE } from "@/lib/route";
 import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, appliedLineText, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf, shortLabel } from "@/lib/decision";
 import { ACTION_RUN, ANSWER, STATE, APPROVAL_KIND, VIEW_ONLY_REASON, actionResultBody, actionResultIsSentence, actionRunToast } from "@/lib/labels";
@@ -327,6 +328,19 @@ export function ApprovalPage({ id }: { id: string }) {
 import { DeployApproval, DeployResultBadge } from "@/components/deploy";
 import { josa, ro } from "@/lib/plain";
 
+function cardTimes(kind: string, text: string): string {
+  if (kind === "skill-activate") {
+    const preview = text.indexOf("── SKILL.md 미리보기 ──");
+    if (preview !== -1) return localizeTimes(text.slice(0, preview)) + text.slice(preview);
+  }
+  // 위임 카드의 출처 뒤 자유 입력은 빈 줄 다음의 서버 안내와 구분한다.
+  if (kind === "delegate-start" && text.startsWith("출처: ")) {
+    const end = text.indexOf("\n\n");
+    if (end !== -1) return text.slice(0, end) + localizeTimes(text.slice(end));
+  }
+  return localizeTimes(text);
+}
+
 /**
  * 표시 전용: 원문·payload·viewHash에는 쓰지 않는다. 알려진 값은 표로 꺼내고 나머지 본문은 Markdown으로 그린다.
  * 모니터링 행동의 자유 입력 이유는 기호와 줄바꿈을 그대로 보여 준다.
@@ -347,7 +361,7 @@ function CardBody({ a }: { a: Approval }) {
           <td className="whitespace-pre-wrap">{path}</td><td>{size}</td><td className="font-mono">{hash}</td><td>{role}</td>
         </tr>)}</tbody>
     </table>}
-    {literal === null ? <Markdown text={view.rest} /> : <Prose text={literal} />}
+    {literal === null ? <Markdown text={cardTimes(a.kind, view.rest)} /> : <Prose text={literal} />}
   </div>;
 }
 
