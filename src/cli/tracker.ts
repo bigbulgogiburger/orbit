@@ -8,7 +8,7 @@ import { GITLAB_CAPS, type CapState, type GitLabCap, type GitLabProbe } from "..
 import { addTracker, commentOnWork, getTracker, listTrackers, probeGithubTracker, probeJiraTracker, probeTracker, removeTracker, syncTracker } from "../tracker/tracker.ts";
 import { clearTrackerSecret, setTrackerSecret } from "../tracker/secrets.ts";
 import { readSecretLine } from "./secret-input.ts";
-import { EXIT, type Io, UsageError, oneLine, parseArgs, str } from "./common.ts";
+import { EXIT, type Io, UsageError, missingArgument, oneLine, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit tracker list [--project id] [--json]
@@ -82,7 +82,7 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   const need = (what: string): string => {
     const v = p.pos[0];
-    if (v === undefined) throw new UsageError(`${what} 를 알려 주세요`);
+    if (v === undefined) throw missingArgument(what);
     return v;
   };
   const actor = actorOf();

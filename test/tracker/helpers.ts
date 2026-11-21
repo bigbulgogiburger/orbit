@@ -107,8 +107,8 @@ export function dumpDb(app: App): string {
 export type Seen = { method: string; url: string; headers: http.IncomingHttpHeaders; body: string };
 export type Mock = { base: string; seen: Seen[]; close: () => Promise<void> };
 
-/** GitLab 모의 서버(127.0.0.1, 포트 0). reply 가 상태·본문·머리를 정한다. */
-export async function gitlabMock(reply: (req: Seen) => { status: number; body?: unknown; headers?: Record<string, string> }): Promise<Mock> {
+/** GitLab 모의 서버(127.0.0.1, 포트 0). reply 가 null 이면 요청을 받은 뒤 응답 없이 소켓을 닫는다. */
+export async function gitlabMock(reply: (req: Seen) => { status: number; body?: unknown; headers?: Record<string, string> } | null): Promise<Mock> {
   const seen: Seen[] = [];
   const srv = http.createServer((req, res) => {
     const chunks: Buffer[] = [];
@@ -117,6 +117,7 @@ export async function gitlabMock(reply: (req: Seen) => { status: number; body?: 
       const s: Seen = { method: req.method ?? "", url: req.url ?? "", headers: req.headers, body: Buffer.concat(chunks).toString("utf8") };
       seen.push(s);
       const r = reply(s);
+      if (r === null) { req.socket.destroy(); return; }
       res.writeHead(r.status, { "content-type": "application/json", ...(r.headers ?? {}) });
       res.end(r.body === undefined ? "" : typeof r.body === "string" ? r.body : JSON.stringify(r.body));
     });

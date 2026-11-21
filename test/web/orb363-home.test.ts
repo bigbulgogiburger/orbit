@@ -87,6 +87,39 @@ const subtitle = (nodes: Node[]) => textOf(nodes.find((n) => n.type === "PageHea
 
 const att = (kind: string, href: string, title: string) => ({ kind, href, title, why: "왜 지금인지", projectId: "p", at: "2026-11-19T00:00:00Z", mark: "" });
 
+test("ORB-381 홈 담당 에이전트: 읽는 중, 실패와 재시도, 받은 목록과 빈 상태를 구분한다", () => {
+  const descendants = (v: unknown): Node[] => {
+    if (Array.isArray(v)) return v.flatMap(descendants);
+    if (v === null || typeof v !== "object" || !("children" in v)) return [];
+    return [v as Node, ...descendants(v.children)];
+  };
+  const crew = (dir: DirOver) => {
+    const section = home({ dir }).find((n) => n.type === "Section" && n.props.title === "담당 에이전트");
+    assert.ok(section, "담당 에이전트 구역이 없다");
+    return descendants(section.children);
+  };
+  const loading = crew({ ready: false });
+  assert.deepEqual(loading.map((n) => n.type), ["ListGroup", "ListSkeleton"]);
+  assert.equal(loading[1]?.props.rows, 3);
+
+  const error = new Error("디렉터리 읽기 실패");
+  const retired = { id: "a2", name: "은퇴한 에이전트", role: "lead", projectId: "p", status: "retired", holds: [] };
+  const current = { ...retired, id: "live agent", name: "운영 담당", status: "active" };
+  const dir = { ready: false, readyError: error, agents: [retired, current], reloadDirectory: () => { dir.ready = true; } };
+  const failed = crew(dir);
+  assert.deepEqual(failed.map((n) => n.type), ["ErrorState"]);
+  assert.equal(failed[0]?.props.error, error);
+  failed[0]?.props.onRetry();
+  const loaded = crew(dir);
+  assert.deepEqual(loaded.map((n) => n.type), ["ListGroup", "ListRow"]);
+  assert.equal(loaded[1]?.props.title, "운영 담당");
+  assert.equal(loaded[1]?.props.href, "#/agents/live%20agent");
+
+  const empty = crew({ ready: true, agents: [retired] });
+  assert.ok(empty.some((n) => n.type === "HomeAgentEmpty"), "받은 목록이 비면 에이전트 빈 상태를 그린다");
+  assert.equal(empty.some((n) => ["ListSkeleton", "ListRow", "ErrorState"].includes(n.type)), false);
+});
+
 test("ORB-363 읽는 중에는 숫자 자리 표시 · 목록 자리 표시 - 0·'없어요'를 보이지 않는다", () => {
   const n = home({ dir: { attention: undefined, attentionError: null } });
   const stats = n.filter((x) => x.type === "Stat");

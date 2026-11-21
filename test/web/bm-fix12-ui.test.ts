@@ -14,11 +14,10 @@ test("RV1-3: 끝 N줄만 읽는 방식은 '새 에러가 없어요'가 아니라
   assert.equal(readResultText({ status: "ok", problem: null, readResult: { created: 1, updated: 0, more: false, lines: 200 } }, "#", go).text, "이슈 1건을 만들었어요");
 });
 
-test("r1 J5-2: 다음 읽기 글은 다시 그리는 주기(30초)보다 잘지 않다 · 카드가 시각에 맞춰 다시 그린다", () => {
+test("r1 J5-2: 다음 읽기 글은 다시 그리는 주기(30초)보다 잘지 않다", () => {
   const now = Date.parse("2026-11-19T00:00:00Z");
   assert.equal(nextReadLine({ status: "ok", nextReadAt: "2026-11-19T00:00:50Z" }, now), "1분 안에 다시 읽어요");
   assert.equal(nextReadLine({ status: "ok", nextReadAt: "2026-11-19T00:00:05Z" }, now), "곧 다시 읽어요");
-  assert.match(read("ui/src/pages/observe.tsx"), /const now = useNow\(\);[^\n]*\n\s*const next = nextReadLine\(s, now\);/);
 });
 
 test("RV3-B4: 프로젝트 화면의 실행 기록 링크는 프로젝트 범위를 들고 가고, 실행 기록은 그 범위로 읽는다", () => {

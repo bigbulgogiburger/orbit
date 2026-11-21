@@ -1,4 +1,6 @@
 // orbit CLI 공통 부품 — 종료 코드·입출력 모양·옵션 파서. main.ts 와 명령 묶음 파일들이 같이 쓴다.
+import { josa } from "../core/josa.ts";
+
 export const EXIT = { ok: 0, notPass: 1, refused: 2, usage: 64 } as const;
 
 /** interactive: 사람이 터미널(stdin·stdout 모두 TTY)에서 직접 치고 있는가. 파이프·에이전트가 돌린 명령이면 false. */
@@ -13,6 +15,10 @@ export function humanAtTerminal(io: Io): boolean {
 }
 
 export class UsageError extends Error {}
+
+export function missingArgument(label: string): UsageError {
+  return new UsageError(`${label}${josa(label, "을", "를")} 알려 주세요`);
+}
 
 export type Parsed = { pos: string[]; flags: Record<string, string | true> };
 export type Spec = { values: readonly string[]; bools: readonly string[]; maxPos: number };

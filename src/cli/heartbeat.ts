@@ -5,7 +5,7 @@ import { OrbitError } from "../core/errors.ts";
 import { awaitPending, pendingCount } from "../core/hooks.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { ROUTINE_LABEL, createRoutine, heartbeatOverview, listRoutines, setEstop, tick, updateRoutine } from "../heartbeat/index.ts";
-import { EXIT, type Io, UsageError, humanAtTerminal, oneLine, parseArgs, str } from "./common.ts";
+import { EXIT, type Io, UsageError, missingArgument, humanAtTerminal, oneLine, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit heartbeat status [--json]                 ESTOP·마지막 틱·프로젝트별 담당 에이전트·최근 깨움(wake)
@@ -80,7 +80,7 @@ async function heartbeatMain(sub: string | undefined, rest: readonly string[], i
     }
     if (verb === "on" || verb === "off") {
       const id = p.pos[1];
-      if (id === undefined) throw new UsageError("정기 점검 id 를 알려 주세요");
+      if (id === undefined) throw missingArgument("정기 점검 id");
       const r = updateRoutine(app, id, { enabled: verb === "on" }, actor);
       show({ routine: r }, `${r.id}: ${r.enabled ? "켬" : "끔"}`);
       return EXIT.ok;

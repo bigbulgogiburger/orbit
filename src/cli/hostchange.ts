@@ -11,7 +11,7 @@ import { openApp } from "../daemon/daemon.ts";
 import { type HostChange, getHostChange, importHostChange, listHostChanges, refreshHostChange, removeHostChange } from "../tracker/hostchange.ts";
 import { externalGate } from "../web/gitcards.ts";
 import { hostGaps } from "../web/provenance.ts";
-import { EXIT, type Io, UsageError, oneLine, parseArgs, short, str } from "./common.ts";
+import { EXIT, type Io, UsageError, missingArgument, oneLine, parseArgs, short, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit change add <트래커 id> <번호|주소> [--json]   바깥 변경(PR·MR) 받기 - 그 트래커의 저장소 것만, 호스트에 읽기만 묻는다
@@ -72,7 +72,7 @@ async function changeMain(sub: string | undefined, rest: readonly string[], io: 
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   const need = (i: number, what: string): string => {
     const v = p.pos[i];
-    if (v === undefined) throw new UsageError(`${what} 를 알려 주세요`);
+    if (v === undefined) throw missingArgument(what);
     return v;
   };
   const actor = actorOf();

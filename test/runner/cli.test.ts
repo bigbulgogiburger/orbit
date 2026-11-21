@@ -13,10 +13,10 @@ after(cleanupAll);
 
 type Run = { code: number; out: string; err: string };
 
-async function orbit(args: string[], cwd: string, home: string): Promise<Run> {
+async function orbit(args: string[], cwd: string, home: string, interactive = false): Promise<Run> {
   const out: string[] = [];
   const err: string[] = [];
-  const code = await main(args, { out: (s) => out.push(s), err: (s) => err.push(s), cwd, env: { ...process.env, ORBIT_HOME: home } });
+  const code = await main(args, { out: (s) => out.push(s), err: (s) => err.push(s), cwd, env: { ...process.env, ORBIT_HOME: home }, interactive });
   return { code, out: out.join(""), err: err.join("") };
 }
 
@@ -80,6 +80,26 @@ test("reject: policy pin 에 파일을 빠뜨리면 저장소 밖에서도 먼�
   const r = await orbit(["policy", "pin"], tmp(), tmp());
   assert.equal(r.code, EXIT.usage, r.err);
   assert.match(r.err, /고정할 정책 파일/);
+});
+
+test("ORB-391 필수 인자가 빠지면 64 와 받침에 맞는 안내를 보여 준다", async () => {
+  const cwd = tmp(), home = tmp();
+  const cases: [string[], string][] = [
+    [["work", "add"], "제목을"],
+    [["work", "move", "fixture"], "상태를"],
+    [["channel", "add", "--kind", "webhook"], "이름을"],
+    [["exec", "add", "docker"], "이름을"],
+    [["change", "add", "fixture"], "PR·MR 번호나 주소를"],
+    [["skill", "add"], "SKILL.md 파일 또는 폴더를"],
+    [["sm", "customer", "add"], "고객사 이름을"],
+    [["sm", "request"], "--project (프로젝트 id)를"],
+    [["tracker", "probe"], "트래커 id를"],
+  ];
+  for (const [args, label] of cases) {
+    const r = await orbit(args, cwd, home, true);
+    assert.equal(r.code, EXIT.usage, r.err);
+    assert.ok(r.err.includes(`${label} 알려 주세요`), `${args.join(" ")}: ${r.err}`);
+  }
 });
 
 test("reject: 모르는 명령·옵션은 64 이고 사용법을 보인다", async () => {

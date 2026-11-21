@@ -4,7 +4,7 @@ import { userInfo } from "node:os";
 import { OrbitError } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { type ExecLocation, createLocation, deleteLocation, doctorLocation, isolatedLocationOf, lastDoctor, listLocations, projectsUsing, setProjectLocation } from "../exec/index.ts";
-import { EXIT, type Io, UsageError, parseArgs, str } from "./common.ts";
+import { EXIT, type Io, UsageError, missingArgument, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit exec list [--json]                        실행 환경 목록(local·ssh·docker)·격리 여부·마지막 헬스 체크
@@ -41,7 +41,7 @@ async function execMain(sub: string | undefined, rest: readonly string[], io: Io
   }
   const need = (i: number, what: string): string => {
     const v = p.pos[i];
-    if (v === undefined) throw new UsageError(`${what} 를 알려 주세요`);
+    if (v === undefined) throw missingArgument(what);
     return v;
   };
   const app = openApp(home, io.env);
