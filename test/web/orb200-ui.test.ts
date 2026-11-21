@@ -56,7 +56,7 @@ function text(n: unknown): string {
   return String(n);
 }
 /** 실제 runs.tsx 를 vm 에서 그린다 — useApi 는 부른 길을 적고 미리 준 응답을 돌려준다. */
-function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error }>, get?: (p: string) => Promise<unknown>, project = "") {
+function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error; readOrder?: number }>, get?: (p: string) => Promise<unknown>, project = "", nextReadOrder = () => 0) {
   const calls: (string | null)[] = [];
   const hooks: unknown[] = [];
   let cursor = 0;
@@ -71,7 +71,7 @@ function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown;
     module, exports: module.exports, Fragment: "Fragment",
     jsx,
     require(name: string) {
-      if (name === "@/hooks/use-api") return { useApi: (p: string | null) => { if (p !== null) calls.push(p); /* null 은 요청하지 않음(use-api) */ const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, loading: false, reload() {} }; } };
+      if (name === "@/hooks/use-api") return { nextReadOrder, useApi: (p: string | null) => { if (p !== null) calls.push(p); /* null 은 요청하지 않음(use-api) */ const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, readOrder: r.readOrder, loading: false, reload() {} }; } };
       if (name === "@/lib/api") return { enc: encodeURIComponent, get };
       // ORB-294: 빈 실행 기록은 에이전트 유무로 길을 고른다 — 일하는 에이전트가 있으면 두뇌 목록을 읽지 않는다
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, agents: [{ status: "active" }], projects: [{ id: "p&x", name: "프로젝트" }] }) };
@@ -124,13 +124,13 @@ test("ORB-395: more uses the same filters, retries its cursor, and finishes only
   let resolvePage!: (data: unknown) => void;
   let rejectPage!: (error: Error) => void;
   const responses = {
-    [runFilter.runsQuery(filter)]: { data: { runs: [first], nextCursor: "first page/cursor" } },
-    [runFilter.runsQuery({ ...filter, problemsOnly: true })]: { data: { runs: [first], nextCursor: null } },
+    [runFilter.runsQuery(filter)]: { data: { runs: [first], nextCursor: "first page/cursor" }, readOrder: 1 },
+    [runFilter.runsQuery({ ...filter, problemsOnly: true })]: { data: { runs: [first], nextCursor: null }, readOrder: 5 },
   };
   const render = runsScreen({ asked: false, id: null }, responses, (path) => {
     calls.push(path);
     return new Promise((resolve, reject) => { resolvePage = resolve; rejectPage = reject; });
-  }, projectId);
+  }, projectId, () => calls.length + 2);
   const button = (name: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === name);
   const click = (name: string) => (button(name)!.props.onClick as () => void)();
   const settle = () => new Promise((done) => setImmediate(done));
@@ -151,7 +151,7 @@ test("ORB-395: more uses the same filters, retries its cursor, and finishes only
   assert.equal(calls[1], calls[0]);
   const newer = { ...first, id: "run-newer", startedAt: "2026-10-02T00:00:00Z" };
   const finished = { ...first, status: "failed", summary: "첫 쪽에서 확인한 새 상태" };
-  responses[runFilter.runsQuery(filter)] = { data: { runs: [newer, finished], nextCursor: "new first" } };
+  responses[runFilter.runsQuery(filter)] = { data: { runs: [newer, finished], nextCursor: "new first" }, readOrder: 4 };
   assert.deepEqual(ids(), [newer.id, first.id]);
   assert.match(render().text, /첫 쪽에서 확인한 새 상태/);
   resolvePage({ runs: [second, first], nextCursor: "next" });
@@ -177,6 +177,44 @@ test("ORB-395: more uses the same filters, retries its cursor, and finishes only
   assert.match(render().text, /전체를 읽었어요/);
   assert.ok(render().calls.includes(runFilter.runsQuery({ ...filter, problemsOnly: true })));
   assert.equal(button("더 보기"), undefined);
+});
+
+test("RVE-3 첫 쪽에서 밀려난 실행도 최신 상태 하나를 유지하고 양쪽 응답의 읽기 순서를 지켜요", async () => {
+  const first = { ...oldRun, id: "run-first", status: "running", endedAt: null as string | null, summary: "실행 중 옛 자료" };
+  const newer = { ...first, id: "run-newer", summary: "다음 실행", startedAt: "2026-10-02T00:00:00Z" };
+  const latest = { ...newer, id: "run-latest", summary: "마지막 실행", startedAt: "2026-10-03T00:00:00Z" };
+  const failed = { ...first, status: "failed", endedAt: "2026-10-02T00:00:00Z", summary: "확인된 실패" };
+  let order = 1;
+  const responses = { [LIST_PATH]: { data: { runs: [first], nextCursor: "one" as string | null }, readOrder: order } };
+  const showFirst = (runs: typeof first[], readOrder: number) => {
+    responses[LIST_PATH] = { data: { runs, nextCursor: "moving" }, readOrder };
+  };
+  let resolvePage!: (data: unknown) => void;
+  const render = runsScreen({ asked: false, id: null }, responses, () => new Promise((resolve) => { resolvePage = resolve; }), "", () => ++order);
+  const more = () => (render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === "더 보기")!.props.onClick as () => void)();
+  const settle = () => new Promise((done) => setImmediate(done));
+  const ids = () => render().nodes.filter((n) => n.type === "IdChip").map((n) => n.props.id);
+  more();
+  showFirst([newer, failed], ++order);
+  assert.match(render().text, /확인된 실패/);
+  showFirst([latest], ++order);
+  assert.deepEqual(ids(), [latest.id, newer.id, first.id]);
+  assert.match(render().text, /확인된 실패/);
+  resolvePage({ runs: [first], nextCursor: "two" });
+  await settle();
+  assert.match(render().text, /확인된 실패/);
+  more();
+  const olderRead = order - 1;
+  resolvePage({ runs: [{ ...newer, summary: "이어 읽기에서 갱신한 자료" }], nextCursor: null });
+  await settle();
+  showFirst([{ ...newer, summary: "늦게 도착한 옛 첫 쪽" }], olderRead);
+  assert.match(render().text, /이어 읽기에서 갱신한 자료/);
+  assert.doesNotMatch(render().text, /늦게 도착한 옛 첫 쪽/);
+  assert.equal(ids().filter((id) => id === newer.id).length, 1);
+  assert.match(render().text, /전체를 읽었어요/);
+  showFirst([first], ++order);
+  assert.match(render().text, /확인된 실패/, "이미 완료한 실행이 실행 중으로 되돌아갔어요");
+  assert.doesNotMatch(render().text, /실행 중 옛 자료/);
 });
 
 test("ORB-200-R1 해시 길 - #/runs?run=<id> 를 실행 화면 길로 읽고 run 을 넘긴다(모양이 틀리면 id 없음) · App 이 RunsPage 에 넘긴다", () => {

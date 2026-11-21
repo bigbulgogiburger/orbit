@@ -60,7 +60,7 @@ function harness(src = source, o: { doc?: boolean } = {}) {
       throw new Error(`Unexpected import: ${name}`);
     },
   });
-  const useApi = module.exports.useApi as (path: string | null) => { data: unknown; error: Error | null; loading: boolean; refreshing: boolean; reload: () => void };
+  const useApi = module.exports.useApi as (path: string | null) => { data: unknown; error: Error | null; loading: boolean; refreshing: boolean; reload: () => void; readOrder?: number };
   /** 훅 하나 — 같은 모듈(나눠 쓰기 상태)을 쓴다. */
   const mount = () => {
     const me = { slots: [] as unknown[], effects: [] as { deps: unknown[]; setup: () => (() => void) | undefined; cleanup?: (() => void) | undefined }[], pending: [] as (() => void)[], slot: 0, effect: 0 };
@@ -81,7 +81,7 @@ function harness(src = source, o: { doc?: boolean } = {}) {
   };
   const first = mount();
   return {
-    requests, ApiError, changed, doc, mount,
+    requests, ApiError, changed, doc, mount, nextReadOrder: module.exports.nextReadOrder as () => number,
     of: (path: string) => requests.filter((r) => r.path === path),
     show() { doc.hidden = false; for (const f of listeners) f(); },
     render: first.render, unmount: first.unmount, restartEffects: first.restartEffects,
@@ -90,6 +90,19 @@ function harness(src = source, o: { doc?: boolean } = {}) {
 
 // 나눠 쓰는 요청은 한 번 더 이어서 풀리므로 이번 차례의 일이 다 끝날 때까지 기다린다.
 const settle = () => new Promise<void>((r) => setImmediate(r));
+
+test("RVE-3 공유 GET의 읽기 순서는 예약이나 완료 시점이 아닌 실제 요청 시작이에요", async () => {
+  const h = harness();
+  const sibling = h.mount();
+  h.render(); sibling.render(); h.render("/card", 1);
+  const otherRead = h.nextReadOrder();
+  h.requests[0]!.resolve("ahead"); await settle();
+  const first = h.render("/card", 1).readOrder!;
+  assert.ok(first < otherRead);
+  assert.equal(sibling.render("/card", 0).readOrder, first);
+  h.requests[1]!.resolve("after"); await settle();
+  assert.ok(h.render("/card", 1).readOrder! > otherRead);
+});
 
 test("같은 path: 뒤 신호가 대기 중이어도 앞 요청의 새 응답을 적용하고, 끝나면 신호 뒤 요청의 응답으로 바꾼다", async () => {
   const h = harness();
