@@ -52,6 +52,7 @@ export type SyncResult = {
   skipped: number;
   truncated: boolean;
   message: string;
+  code?: string;
 };
 
 export type Tracker = {
@@ -770,7 +771,7 @@ async function syncTrackerWork(app: App, id: string, actor: string): Promise<Syn
     }
     /** 실패를 남긴다 — 마지막 시도·결과·경고 알림(하루 한 번). 일감은 건드리지 않는다. 틱은 마지막 시도로부터 간격을 재므로 매 틱 다시 두드리지 않는다. */
     const fail = (status: "unavailable" | "failed", code: string, message: string): SyncResult => {
-      const r = emptyResult(id, at, status, mask(message).slice(0, 500));
+      const r = { ...emptyResult(id, at, status, mask(message).slice(0, 500)), code };
       tx(app.db, () => {
         if (one(app.db, "SELECT 1 FROM trackers WHERE id = ?", id) === undefined) return; // 그 사이 뗐다
         run(app.db, "UPDATE trackers SET last_attempt_at = ?, last_result = ? WHERE id = ?", at, JSON.stringify(r), id);

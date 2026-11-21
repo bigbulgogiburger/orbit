@@ -38,6 +38,21 @@ async function orbit(calls: { name: string; input: unknown }[], permission: Brai
 const fake = (options: Record<string, unknown>, permission: BrainProfile["permission"]): Promise<BrainRun> =>
   fakeAdapter.run(profile({ name: "f", kind: "fake", permission, options }), { prompt: "할 일", cwd: tmpDir("orbit-200f-") }, ENV);
 
+test("ORB-402-19: fake model messages use polite wording and preserve denial evidence", async () => {
+  const events: string[] = [];
+  const p = profile({ name: "f", kind: "fake", permission: "read-only", inactivitySec: 0, options: { scenario: "deny" } });
+  const task = { prompt: "할 일", cwd: tmpDir("orbit-402-"), onEvent: (e: { text: string }) => events.push(e.text) };
+  const deny = await fakeAdapter.run(p, task, ENV);
+  const edit = await fakeAdapter.run({ ...p, options: { scenario: "edit" } }, task, ENV);
+  const hang = await fakeAdapter.run({ ...p, options: { scenario: "hang" } }, task, ENV);
+  assert.deepEqual([deny.outcome, edit.outcome, hang.outcome], ["completed", "failed", "inactivity"]);
+  assert.deepEqual(deny.denials, [{ tool: "write", count: 1 }]);
+  assert.match(deny.finalText ?? "", /거부됐어요/);
+  assert.ok(events.some((e) => /permission denied.*쓸 수 없어요/.test(e)));
+  assert.match(edit.error ?? "", /받았어요/);
+  assert.match(hang.error ?? "", /멈췄어요/);
+});
+
 test("ORB-200-denials claude - system/permission_denied 경로: 확인된 거부만 도구별로 센다(Write 4 · Edit 1)", async () => {
   const r = await claude("probe-denied");
   assert.deepEqual(r.denials, [{ tool: "Edit", count: 1 }, { tool: "Write", count: 4 }]);

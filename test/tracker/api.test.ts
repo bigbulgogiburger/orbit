@@ -11,6 +11,21 @@ import { fakeGh, ghIssue } from "./helpers.ts";
 
 after(cleanup);
 
+test("ORB-402-36: the latest sync failure carries its code with a masked message", async () => {
+  const { gh, a, o, app } = await world();
+  const secret = "orb402-private-token-fixture";
+  app.env.ORBIT_TRACKER_TEST_TOKEN = secret;
+  gh.setFail(1, `failed with ${secret}`);
+  const t = (await o.post("/api/trackers", { projectId: a.id, kind: "github", repo: "o/n" })).json as Tracker;
+  const response = await o.post(`/api/trackers/${t.id}/sync`);
+  const latest = ((await o.get("/api/trackers")).json as { trackers: Tracker[] }).trackers[0]?.lastResult;
+  assert.equal(response.status, 200, response.text);
+  assert.equal(latest?.status, "failed");
+  assert.equal(latest?.code, "GH_FAILED");
+  assert.deepEqual(response.json, latest);
+  assert.ok(!response.text.includes(secret));
+});
+
 async function world() {
   const gh = fakeGh();
   const app = memApp();
