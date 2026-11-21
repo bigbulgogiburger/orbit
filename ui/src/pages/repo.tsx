@@ -233,11 +233,11 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       action={<IdChip id={o.head} max="6rem" />} />;
   })}</ListGroup>;
   const title = settling ? "merge 했어요" : !c.available || !v ? "변경을 읽지 못했어요" : merged ? "merge 했어요" : noDecision === "empty" ? "바뀐 것이 없어요" : latest === undefined ? "아직 결정 카드를 받지 않았어요" : "이 변경을 merge 해도 될까요?";
-  const header = <PageHeader crumbs={[{ label: "프로젝트", href: "#/projects" }, { label: project.name, href: `#/projects/${enc(project.id)}` }, { label: repo?.name ?? "저장소" }]}
+  const header = (showCheck = true) => <PageHeader crumbs={[{ label: "프로젝트", href: "#/projects" }, { label: project.name, href: `#/projects/${enc(project.id)}` }, { label: repo?.name ?? "저장소" }]}
     title={title} description={v ? <>{asked && <><a href={`#/work/${enc(asked.id)}`} className="font-medium text-foreground underline underline-offset-2">{asked.title}</a> · </>}{changeTotals === "failed" ? "파일 확인 못 함" : changeTotals ? `파일 ${changeTotals.files}개` : "파일 확인 중"}</> : "변경을 읽고 결정 카드를 받아요."}
-    actions={<>{!nothingHere && checkButton()}{!nothingHere && reviewButton()}<Why why={why} className="basis-full sm:text-right" /></>} />;
+    actions={<>{showCheck && !nothingHere && checkButton()}{!nothingHere && reviewButton()}<Why why={why} className="basis-full sm:text-right" /></>} />;
   const deployPanel = <DeployPanel projectId={id} root={root} actionVariant="outline" />;
-  if (!c.available || !v) return <div className="space-y-7">{header}
+  if (!c.available || !v) return <div className="space-y-7">{header()}
     <StatusStrip tone="warn" label="확인 못 함" action={<Button size="sm" onClick={refresh}>다시 읽기</Button>}>변경을 읽지 못했어요.</StatusStrip>
     {rangeNotice}{isNoPolicy(c.code, c.reason) ? <NoPolicyHelp /> : <p className="text-sm">{c.reason ?? "변경을 확인하지 못했어요"} <CodeHint code={c.code} /></p>}
     {noPolicy && !isNoPolicy(c.code, c.reason) && <NoPolicyHelp />}
@@ -278,12 +278,13 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const activateGate = (kind: "merge" | "push") => { document.querySelector<HTMLButtonElement>(`[data-repo-action="${kind}"] button`)?.click(); };
   const moving = merging || pushing;
   const reviewing = priorReviewEvidence !== null && (c === priorReviewEvidence || card.refreshing);
+  const primaryCheck = !nothingHere && main === "check" ? checkButton(false, true) : null;
   const statusAction = moving ? <Button disabled>{merging ? "merge 중…" : "push 중…"}</Button> : settling ? null : applyButton(true) ?? (merged && pushReady ? <Button onClick={() => activateGate("push")} disabled={why !== null}>push 하기</Button>
     : gate.error ? <Button onClick={gate.reload}>다시 읽기</Button>
     : isEffective(latest) && latest?.answer === "approve" && !merged && canMerge(shownGate(gate.data, refusal)) ? <Button onClick={() => activateGate("merge")} disabled={why !== null}>merge 하기</Button>
     : isEffective(latest) && latest?.answer === "approve" && !merged ? <Button variant="outline" onClick={() => focusSection("merge-gate")}>merge 게이트 보기</Button>
     : noDecision === "empty" && range.head === undefined && waiting.length > 0 ? <Button onClick={() => { if (waiting.length === 1) window.location.hash = rangeUrl(page, repoRangeOf(waiting[0]!.head, waiting[0]!.base)); else focusSection("waiting-changes"); }}>그 변경 보기</Button>
-    : !nothingHere && main === "check" ? checkButton(false, true)
+    : primaryCheck !== null ? primaryCheck
     : !nothingHere && main === "review" ? reviewButton(false, true) : null);
   const statusDetail = merging ? "대상 branch에 변경을 합치고 있어요." : pushing ? "원격 branch에 커밋을 올리고 있어요."
     : settling ? "merge 했어요. 화면을 새로 읽고 있어요." : merged ? (pushedNow !== null && pushedNow === merged.newOid ? "원격 branch에 커밋이 올라가 있어요." : pushReady ? "변경을 원격으로 올릴 수 있어요." : "이 변경은 대상 branch에 들어갔어요.")
@@ -305,7 +306,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     <details><summary className="min-h-6 cursor-pointer text-xs text-muted-foreground">효력 자세히</summary><Why why="같은 내용의 커밋은 답이 이어져요. 판정은 실제 git 객체 기준이며 replace 바꿔치기를 따르지 않아요. Orbit 밖에서 직접 merge 한 결과까지 보장하지 않아요." /></details>
   </section></Section>;
   return <div className="space-y-7 min-w-0">
-    {header}
+    {header(primaryCheck === null || statusAction !== primaryCheck)}
     <StatusStrip tone={moving ? "info" : settling ? "ok" : gate.error ? "warn" : merged ? "ok" : noDecision === "empty" ? "info" : stText.tone} label={moving ? "진행 중" : settling ? "merge 됨" : gate.error ? "확인 못 함" : merged ? "merge 됨" : noDecision === "empty" ? "바뀐 것 없음" : stText.title} state={moving || settling || gate.error || merged || noDecision === "empty" ? undefined : cardStatusKey} action={settling && !moving ? undefined : statusAction ?? (canAnswer || canIssue ? <Button size="sm" variant="outline" className="lg:hidden" onClick={() => focusSection("decision-card")}>{canAnswer ? "답하기" : latest === undefined ? "결정 카드 받으러 가기" : "새 카드 받으러 가기"}</Button> : undefined)}>{statusDetail}</StatusStrip>
     {rangeNotice}
     {waiting.length > 0 && <Section id="waiting-changes" title="결정을 기다리는 변경">{otherRows(waiting)}</Section>}
