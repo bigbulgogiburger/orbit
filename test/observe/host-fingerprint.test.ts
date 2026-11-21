@@ -95,7 +95,9 @@ test("ORB-220 web scan-host takes only expectedFingerprint and returns 409 on mi
 
 test("ORB-220 create dialog has the optional known-fingerprint field, the how-to hint and scans right after saving", () => {
   const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
-  assert.match(ui, /input\("fingerprint", "알고 있는 서버 지문 \(선택\)"/);
+  // ORB-367: 공용 Field(이름 위·필수 표시 없음) + 붙여 넣은 값 전체가 보이는 여러 줄 고정폭 칸
+  assert.match(ui, /<Field label="알고 있는 서버 지문 \(선택\)" htmlFor=\{fid\("fingerprint"\)\}(?! required)/);
+  assert.match(ui, /rows=\{2\}[^>]*placeholder="SHA256:…"\s*className="min-h-0 w-full font-mono/);
   assert.match(ui, /ssh-keygen -lf \/etc\/ssh\/ssh_host_ed25519_key\.pub/);
   assert.match(ui, /connect`,\s*expected \? \{ expectedFingerprint: expected \} : \{\}\)/);
   assert.match(ui, /서버 지문은 저장하지 않았어요/);

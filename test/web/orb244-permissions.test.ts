@@ -12,6 +12,16 @@ import { cleanup, client, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
 
+// 소스 연결만 본다 - 실제 401·404·403 응답은 authz.test.ts·bm-dr-changes.test.ts 가 서버를 띄워 확인한다.
+test("DR changes 두 읽기의 소스 연결: 두 GET 길이 있고, 그 프로젝트에 붙은 저장소만(repoOf)·승인된 저장소만(findApproved)·rev 모양 검사(safeRev)를 거친다", () => {
+  const api = readFileSync(new URL("../../src/web/api/merge.ts", import.meta.url), "utf8");
+  for (const suffix of ["changes", "changes/patch"]) assert.ok(api.includes(`route("GET", "/api/projects/:id/repos/:root/${suffix}"`));
+  const reader = readFileSync(new URL("../../src/web/changes.ts", import.meta.url), "utf8");
+  assert.match(reader, /repoOf\(app, project, root\)/);
+  assert.match(reader, /findApproved\(readConfig\(app.home\), root, repo.path\)/);
+  assert.match(reader, /safeRev\(head\)/);
+});
+
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const owner = { id: "o", role: "owner" };
 const approver = { id: "a", role: "approver" };
@@ -85,13 +95,13 @@ test("ORB-244 같은 판단: 위 막대·⌘K·홈 피드·프로젝트·조직�
   for (const f of ["components/topbar.tsx", "components/command-palette.tsx", "components/create-dialogs.tsx", "pages/home.tsx", "pages/projects.tsx", "pages/org.tsx"]) assert.match(ui(f), /usePermit\(\)/, f);
   const topbar = ui("components/topbar.tsx");
   assert.match(topbar, /NEW_ITEMS\.filter\(\(it\) => permit\.canCreate\(it\.what\)\)/);
-  assert.match(topbar, /if \(items\.length === 0\) return null;/);
+  assert.match(topbar, /if \(items\.length === 0 && deployable\.length === 0\) return null;/);
   for (const w of ["work", "repo", "project", "agent", "goal", "brain", "person"]) assert.match(ui("components/command-palette.tsx"), new RegExp(`\\{can\\("${w}"\\) && \\(`), w);
   const home = ui("pages/home.tsx");
   assert.match(home, /permit\.canCreate\("repo"\) \?/);
   // 에이전트 빈 상태(ORB-247 AgentEmpty 와 합침): 만들 수 없으면 단추 대신 이유 한 줄 — 홈·프로젝트 상세·조직도
   assert.match(home, /<AgentEmpty why=\{permit\.whyCreate\("agent"\)\} \/>/);
-  assert.match(ui("pages/projects.tsx"), /<AgentEmpty projectId=\{p\.id\} why=\{manageWhy\} \/>/);
+  assert.match(ui("pages/projects.tsx"), /!lead \? <Button[^>]*disabled=\{manageWhy !== null\}[^>]*onClick=\{\(\) => openCreate\("agent", \{ projectId: p\.id \}\)\}/);
   assert.match(ui("pages/org.tsx"), /<AgentEmpty compact=\{false\} why=\{agentWhy === null \? null : ""\}/);
   assert.match(ui("components/common.tsx"), /action=\{why === null \? <NeedButtons actions=\{\[action\]\} plus \/> : <Why why=\{why\} \/>\}/);
   // 만들기 창: 열려도 할 수 없으면 양식 대신 이유, 프로젝트 칸은 할 수 있는 곳만
@@ -107,15 +117,15 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   assert.match(repo, /<MergeGatePanel [^>]*why=\{why\}/);
   const gate = ui("components/merge-gate.tsx");
   assert.match(gate, /disabled=\{scope\.trim\(\) === "" \|\| why !== null \|\| \(v === "approve" && approveWhy !== null\)\}/, "사람 검토 기록");
-  assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-full px-6"\n\s+disabled=\{!canMerge\(g\)\}/, "merge");
+  assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-md px-6"\n\s+disabled=\{!canMerge\(g\)\}/, "merge");
   // 묶음 B2: 권한 이유(why)가 없으면 ORB-253 의 판정 보류 이유 줄(merge-off)을 보인다 — 어느 쪽이든 눈에 보이는 줄
   assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!canMerge\(g\) && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "merge 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
   const brains = ui("pages/brains.tsx");
-  assert.match(brains, /disabled=\{probeWhy !== null\}/, "연결 확인");
+  assert.match(brains, /disabled=\{unsupported \|\| probeWhy !== null\}/, "연결 확인");
   assert.match(brains, /disabled=\{!owner\}\n\s+title=\{owner \? undefined : READONLY_PROBE_OWNER\}/, "읽기 전용 확인");
   const appr = ui("pages/approvals.tsx");
   assert.match(appr, /답할 수 있는 사람: \{answererText\(a\.answerBy, a\.projectId\)\}/);
-  assert.match(appr, /<Why why=\{roleBlock === null \? applyWhy : null\}/);
+  assert.match(appr, /<Why why=\{applyWhy\}/);
   const org = ui("pages/org.tsx");
   assert.match(org, /!q\.data\.canManageLook \? \(\n\s+<Why /, "멈추기·은퇴는 관리 권한 없으면 숨김 + 이유");
   // 이미 배포된(또는 기록을 못 읽는) 카드에 요청 단추를 그리지 않는다
@@ -130,7 +140,9 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   const builder = ui("components/agent-builder.tsx");
   assert.match(builder, /new Set\(usePermit\(\)\.projectsFor\("manage"\)\)/);
   assert.match(builder, /\{owner && <NativeSelectOption value="">없음\(전사\)<\/NativeSelectOption>\}/);
-  assert.match(builder, /useState\(preset \|\| \(owner \? "" : \(projects\[0\]\?\.id \?\? ""\)\)\)/);
+  // 칸의 처음 값: 전체 owner 가 아니면 관리하는 첫 프로젝트(빈 값 '없음'은 owner 만) - 규칙은 initialBuilderProject 한 곳(값 시험은 bm-w8-fixes.test.ts)
+  assert.match(builder, /useState\(initialBuilderProject\(preset, owner, projects\.map\(\(p\) => p\.id\), Boolean\(resumeClarifyId\)\)\)/);
+  assert.match(builder, /if \(!owner\) return projectIds\[0\] \?\? "";/);
 });
 
 registerApprovalKind("orb244-manage", { label: "관리 카드", answerBy: "manage", apply: () => null });

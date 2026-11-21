@@ -38,12 +38,16 @@ const Button = ({ children, onClick, ...rest }: Record<string, unknown>) => {
 };
 const parts = {
   Notice: element("aside"), Section: element("section"), Tone: element("span"), PageHeader: element("header"),
+  // ORB-367 공용 칸·지금 상태 줄 — 이름은 label, 상태 줄은 div 로 단순하게
+  Field: ({ label, children }: { label: unknown; children: unknown }) => React.createElement("label", {}, label, children),
+  StatusStrip: ({ label, children }: { label: unknown; children: unknown }) => React.createElement("div", { role: "status" }, label, children),
   PageSkeleton: () => React.createElement("p", {}, "불러오는 중"),
   EmptyState: ({ title, hint }: { title: string; hint: string }) => React.createElement("p", {}, title, hint),
   ErrorState: ({ error }: { error: Error }) => React.createElement("p", { role: "alert" }, error.message),
-  ActionButton: ({ children, disabled, onAct, freeze }: { children: unknown; disabled: boolean; onAct: (value?: unknown) => Promise<unknown>; freeze?: () => unknown }) => {
+  ActionButton: ({ children, disabled, disabledReason, onAct, freeze }: { children: unknown; disabled: boolean; disabledReason?: string | null; onAct: (value?: unknown) => Promise<unknown>; freeze?: () => unknown }) => {
     actions.push({ text: children, disabled, onAct, freeze });
-    return React.createElement("button", { disabled }, children);
+    return React.createElement(React.Fragment, {}, React.createElement("button", { disabled }, children),
+      disabled && disabledReason && React.createElement("p", {}, disabledReason));
   },
 };
 runInNewContext(code, {
@@ -58,7 +62,7 @@ runInNewContext(code, {
     if (name === "@/components/ui/native-select") return { NativeSelect: element("select"), NativeSelectOption: element("option") };
     if (name === "@/components/ui/button") return { Button };
     if (name === "@/components/ui/textarea") return { Textarea: element("textarea") };
-    if (name === "@/hooks/use-api") return { useApi: (path: string) => ({ data: responses[path], loading: !responses[path], error: null, reload: () => {} }) };
+    if (name === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (path: string) => ({ data: responses[path], loading: !responses[path], error: null, reload: () => {} }) };
     if (name === "@/hooks/use-route") return { go: () => {} };
     if (name === "@/lib/api") return { enc: encodeURIComponent, post: async (path: string, body: unknown) => { calls.push({ path, body }); return {}; } };
     if (name === "@/lib/store") return { sessionStore: {}, bumpChange: () => {}, useStore: () => ({ person: { role } }), toast: (text: string, tone: string) => { toasts.push({ text, tone }); } };
@@ -82,7 +86,7 @@ const guides = {
   gcloud: { installUrl: "https://cloud.google.com/sdk/docs/install", loginCommand: "gcloud auth login" },
 };
 const cliStatus = (over: Record<string, unknown> = {}) => ({ cli: "aws", state: "missing", path: null, installUrl: guides.aws.installUrl, loginCommand: "aws login --profile dev", loginNeeded: false, message: "aws CLI 를 이 PC 에서 찾지 못했어요", ...over });
-const panel = (t: ReturnType<typeof template>, isOwner = true) => render("TemplateVersionPanel", { template: t, isOwner, canTest: true, refresh: () => {} });
+const panel = (t: ReturnType<typeof template>, isOwner = true) => render("TemplateVersionPanel", { template: t, blockedByNewerCard: false, isOwner, canTest: true, refresh: () => {} });
 
 test("ORB-352 template page renders healthy sources and warns when invalid sources were skipped", () => {
   responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "정상 소스", connection: { kind: "cli-template", cloud: "aws" } }], skipped: 1 };
@@ -99,6 +103,82 @@ test("ORB-352 template page also explains skipped sources when the selected sour
   assert.match(html, /명령 템플릿 소스를 찾지 못했어요/);
   assert.match(html, /설정을 읽지 못한 소스/);
 });
+
+test("fix14-T 닫힌 판 칸은 머리 띠와 같은 상태를 표시하고 새 판을 안내한다", () => {
+  responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "시험 소스", connection: { kind: "cli-template", cloud: "aws" } }] };
+  const t = template();
+  for (const status of ["applied", "expired", "superseded", "open", "answered"]) {
+    responses["/api/observe/sources/source-1/templates"] = { templates: [{ ...t, status: "proposed", test: null, card: { ...t.card, status, answer: "reject" } }] };
+    const html = render("ObserveTemplatePage", { sourceId: t.sourceId });
+    const version = html.match(/<section>명령 템플릿 v1[\s\S]*?<\/section>/)?.[0];
+    assert.ok(version, status);
+    assert.match(version, /<button disabled="">시험 읽기<\/button>/, status);
+    assert.match(version, /#\/approvals\/card-1/, status);
+    if (status === "open" || status === "answered") {
+      assert.match(html, /role="status">카드 적용 대기/, status);
+      assert.match(version, /명령 템플릿 v1(?:<!-- -->)?카드 적용 대기/, status);
+      assert.match(version, /카드에 답하고 적용한 뒤/, status);
+    } else {
+      assert.match(html, /role="status">카드 닫힘/, status);
+      assert.match(version, /명령 템플릿 v1(?:<!-- -->)?카드 닫힘/, status);
+      assert.match(version, /새 판을 제안해요/, status);
+      assert.doesNotMatch(version, /카드 적용 대기|답하고 적용|카드를 승인·적용/, status);
+    }
+  }
+});
+
+test("fix14-T 더 높은 판에 고정 카드가 있으면 낮은 판의 켜기를 남기고 끈 이유를 표시한다", () => {
+  responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "시험 소스", connection: { kind: "cli-template", cloud: "aws" } }] };
+  const t = template();
+  const newer = { ...t, id: "tpl-2", version: 2, approvalId: "card-2", status: "proposed", test: null, card: { ...t.card, status: "expired" } };
+  for (const next of [newer, { ...newer, approvalId: null, card: null }]) {
+    responses["/api/observe/sources/source-1/templates"] = { templates: [next, t] };
+    const html = render("ObserveTemplatePage", { sourceId: t.sourceId });
+    const older = html.match(/<section>명령 템플릿 v1[\s\S]*?<\/section>/)?.[0];
+    assert.ok(older);
+    if (next.approvalId) {
+      assert.match(older, /<button disabled="">켜기<\/button><p>더 새 (?:고정 )?카드가 있어요<\/p>/);
+      // 서버는 낮은 판의 시험 읽기도 같은 신선도 검사로 거절한다 - 단추도 끄고 같은 까닭(RV7)
+      assert.match(older, /<button disabled="">시험 읽기<\/button><p>더 새 (?:고정 )?카드가 있어요<\/p>/);
+      assert.match(older, /시험 읽기 통과/);
+      assert.doesNotMatch(older, /켜기를 눌러야/);
+    } else {
+      assert.match(older, /<button>켜기<\/button>/);
+      assert.match(older, /<button>시험 읽기<\/button>/);
+      assert.doesNotMatch(older, /더 새 (?:고정 )?카드가 있어요/);
+    }
+  }
+  // 아직 시험하지 않은 낮은 판: 꺼진 시험 읽기를 누르라고 하지 않는다(RV8)
+  // 더 새 판의 카드가 아직 열려 있으면 그 판으로, 닫혔으면(위 newer 는 만료) 새 판 제안으로 안내한다(RV9)
+  const v1Of = (newest: unknown) => {
+    responses["/api/observe/sources/source-1/templates"] = { templates: [newest, { ...t, test: null }] };
+    const html = render("ObserveTemplatePage", { sourceId: t.sourceId }).match(/<section>명령 템플릿 v1[\s\S]*?<\/section>/)?.[0];
+    assert.ok(html);
+    assert.match(html, /더 새 판의 고정 카드가 있어 이 판은 시험할 수 없어요/);
+    assert.doesNotMatch(html, /「시험 읽기」를 누르세요|돌아와 시험 읽기를 누르세요/);
+    return html;
+  };
+  const toOpen = v1Of({ ...newer, card: { ...t.card, status: "open", answer: null } });
+  assert.match(toOpen, /더 새 판의 고정 카드가 있어요\. 그 판에서 이어 가요\./);
+  const toClosed = v1Of(newer);
+  assert.match(toClosed, /더 새 판의 카드도 닫혔어요\. 새 만들기 대화에서 새 판을 제안해요\./);
+  assert.doesNotMatch(toClosed, /그 판에서 이어 가요/);
+  // 세 판: v2 는 적용됐지만 v3(거절 적용으로 닫힘)에 막혔다 - v1 도 막힌 v2 로 보내지 않고 새 판을 제안한다(RV10)
+  const v2 = { ...t, id: "tpl-2", version: 2, approvalId: "card-2", test: null };
+  const v3 = { ...t, id: "tpl-3", version: 3, approvalId: "card-3", status: "proposed", test: null, card: { ...t.card, status: "applied", answer: "reject" } };
+  responses["/api/observe/sources/source-1/templates"] = { templates: [v3, v2, { ...t, test: null }] };
+  const three = render("ObserveTemplatePage", { sourceId: t.sourceId });
+  const v1Three = three.match(/<section>명령 템플릿 v1[\s\S]*?<\/section>/)?.[0];
+  assert.ok(v1Three);
+  assert.match(v1Three, /더 새 판의 카드도 닫혔어요\. 새 만들기 대화에서 새 판을 제안해요\./);
+  assert.doesNotMatch(v1Three, /그 판에서 이어 가요/);
+  // v3 카드가 아직 열려 있으면 v1 은 이어 갈 곳이 있다(v3)
+  responses["/api/observe/sources/source-1/templates"] = { templates: [{ ...v3, card: { ...t.card, status: "open", answer: null } }, v2, { ...t, test: null }] };
+  const openTop = render("ObserveTemplatePage", { sourceId: t.sourceId }).match(/<section>명령 템플릿 v1[\s\S]*?<\/section>/)?.[0];
+  assert.ok(openTop);
+  assert.match(openTop, /더 새 판의 고정 카드가 있어요\. 그 판에서 이어 가요\./);
+});
+
 const action = (text: string) => {
   const found = actions.find((a) => a.text === text);
   assert.ok(found, `missing action ${text}`);
@@ -180,7 +260,7 @@ test("같은 해시·적용된 사람 카드·6단계 전부 통과일 때만 �
   panel(template(), false);
   assert.equal(action("켜기").disabled, true, "owner 아님");
   const noTest = { ...template(), test: null };
-  render("TemplateVersionPanel", { template: noTest, isOwner: true, canTest: true, refresh: () => {} });
+  render("TemplateVersionPanel", { template: noTest, blockedByNewerCard: false, isOwner: true, canTest: true, refresh: () => {} });
   assert.equal(action("켜기").disabled, true, "시험 없음");
 });
 
@@ -342,7 +422,7 @@ test("템플릿 화면은 템플릿 API 의 cliGuides 를 버전 패널의 시�
   const t = template();
   t.test.ok = false;
   Object.assign(t.test.steps[1]!, { ok: false, code: "login" });
-  const direct = render("TemplateVersionPanel", { template: t, isOwner: true, canTest: true, refresh: () => {}, guides });
+  const direct = render("TemplateVersionPanel", { template: t, blockedByNewerCard: false, isOwner: true, canTest: true, refresh: () => {}, guides });
   assert.match(direct, /<code[^>]*>aws login<\/code>/);
   responses["/api/observe/sources"] = { sources: [{ id: "source-1", name: "시험 소스", connection: { kind: "cli-template", cloud: "aws" } }] };
   responses["/api/observe/sources/source-1/templates"] = { templates: [t], cliGuides: guides };

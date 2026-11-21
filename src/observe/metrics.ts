@@ -15,7 +15,7 @@ export function metricConfig(input: unknown): MetricConfig {
   if (typeof c.enabled !== "boolean") return bad("수치 감시");
   return { enabled: c.enabled, cpuPercent: integer(c.cpuPercent, 1, 100, "CPU %"), memoryPercent: integer(c.memoryPercent, 1, 100, "메모리 %"), diskPercent: integer(c.diskPercent, 1, 100, "디스크 %"), durationMinutes: integer(c.durationMinutes, 1, 1440, "지속 분") };
 }
-const unreadable = (): never => { throw new OrbitError("HOLD", "못 읽음 - 서버 수치를 확인하지 못했어요"); };
+const unreadable = (): never => { throw new OrbitError("HOLD", "못 읽음 - 서버 수치를 확인하지 못했어요", { next: "retry" }); };
 const percent = (n: number): number => Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 100) / 100 : unreadable();
 function cpuCounters(raw: string): number[] {
   const line = raw.split(/\r?\n/).find(l => /^cpu\s/.test(l));

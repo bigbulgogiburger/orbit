@@ -8,12 +8,12 @@ import { type MyRoles, type PermAction, type PermPerson, WHY_MANAGE, WHY_OWNER, 
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
-/** `<ActionButton …>` 여는 태그 — 그 안에 `marker` 가 있는 것. 없으면 시험이 실패한다(단추가 사라지거나 바뀌면 알아챈다). */
+/** `ActionButton` 또는 `PowerActionButton` 여는 태그에서 marker까지. */
 function buttonWith(src: string, marker: string): string {
   const at = src.indexOf(marker);
   assert.notEqual(at, -1, `단추 표지 '${marker}' 를 찾지 못했다`);
-  const start = src.lastIndexOf("<ActionButton", at);
-  assert.notEqual(start, -1, `'${marker}' 앞에 ActionButton 이 없다`);
+  const start = Math.max(src.lastIndexOf("<ActionButton", at), src.lastIndexOf("<PowerActionButton", at));
+  assert.notEqual(start, -1, `'${marker}' 앞에 행동 단추가 없다`);
   return src.slice(start, at + marker.length);
 }
 /** 그 단추가 `disabled={<why> !== null}`(저장 중 잠금 `saving || ` 만 앞에 허용, #355) 로 꺼지고, 같은 파일에 `<Why why={<why>}` 가 있고, why 가 권한 판정(usePermit/permit.why)에서 나온다. */
@@ -69,10 +69,13 @@ test("ORB-299 Z-35·H-19 이슈 상세: 위임·상태 바꾸기는 그 프로�
 
 test("ORB-299 H-19 모니터링: 연결·읽기 확인·진단·행동 카드 만들기는 그 프로젝트의 결정 권한(서버 approve)", () => {
   const o = ui("pages/observe.tsx");
-  assert.match(buttonWith(o, "onAct={() => connect(s)}"), /disabled=\{probeWhy !== null \|\| s.reading \|\| reading\[s.id\]\}/);
-  assert.match(buttonWith(o, "onAct={() => connect(s, true)}"), /disabled=\{probeWhy !== null \|\| s.reading \|\| reading\[s.id\]\}/);
+  // ORB-367: 소스 한 건이 SourceItem 으로 — 읽는 중(서버 s.reading 또는 이 화면이 보낸 요청 busy)을 한 값으로 묶었다. 이유는 그 단추 바로 아래(disabledReason).
+  assert.match(o, /const reading = s\.reading === true \|\| busy;/);
+  assert.match(o, /busy=\{reading\[s\.id\] === true\}/);
+  for (const marker of ["onAct={() => connect(s)}", "onAct={() => connect(s, true)}"]) {
+    assert.match(buttonWith(o, marker), /disabled=\{probeWhy !== null \|\| reading\}\s*disabledReason=\{probeWhy\}/, marker);
+  }
   assert.match(o, /const probeWhy = permit\.why\("decide", s\.projectId\) \?\? \(/);
-  assert.match(o, /<Why why=\{probeWhy\}/);
   const actDef = /const actWhy = usePermit\(\)\.why\("decide", projectId\);/;
   gated(o, "/diagnose`", "actWhy", actDef);
   gated(o, "/action`", "actWhy", actDef);
@@ -83,8 +86,8 @@ test("ORB-299 J-28 트래커: 떼기·평문 http 는 프로젝트 관리, 지�
   const manage = /const manageWhy = permit\.why\("manage", t\.projectId\);/;
   const decide = /const decideWhy = permit\.why\("decide", t\.projectId\);/;
   gated(t, "/sync`", "decideWhy", decide);
-  gated(t, "<Stethoscope /> 기능 확인", "decideWhy", decide);
-  gated(t, "<Stethoscope /> 연결 확인", "decideWhy", decide);
+  gated(t, "/probe`", "decideWhy", decide);
+  assert.match(t, /<Stethoscope \/> \{t\.kind === "gitlab" \? "기능 확인" : "연결 확인"\}/);
   gated(t, "<Trash2 /> 떼기", "manageWhy", manage);
   gated(t, "allowPlainHttp: false })}", "manageWhy", manage);
   // 켜기는 토큰이 걸린 트래커면 전체 owner 도(서버 mustOwnerForPlainToken — Codex r1 MAJOR)
@@ -97,14 +100,17 @@ test("ORB-299 J-28 트래커: 떼기·평문 http 는 프로젝트 관리, 지�
 
 test("ORB-299 하트비트: 깨우기는 결정 권한, 정기 점검 켜기·끄기·추가는 프로젝트 관리", () => {
   const h = ui("pages/heartbeat.tsx");
-  gated(h, "/wake`", "wakeWhy", /const wakeWhy = usePermit\(\)\.why\("decide", c\.id\);/);
+  const wake = buttonWith(h, "/wake`");
+  assert.match(wake, /disabled=\{wakeDisabledReason !== null\}\s*disabledReason=\{wakeDisabledReason\}/);
+  assert.match(h, /const wakeWhy = usePermit\(\)\.why\("decide", c\.id\);[\s\S]*?const wakeDisabledReason = [^\n]+ : wakeWhy;/);
   gated(h, "/api/routines/${enc(r.id)}`", "routineWhy", /const routineWhy = usePermit\(\)\.why\("manage", r\.projectId\);/);
   assert.match(h, /const addRoutineWhy = dir\.ready && permit\.projectsFor\("manage"\)\.length === 0 \? permit\.why\("manage", dir\.projects\[0\]\?\.id \?\? null\) : null;/);
-  // 「점검 더하기」 두 곳(머리·빈 상태)이 같은 이유로 꺼지고 그 이유 줄을 가리킨다
+  // 만들기 진입점은 머리와 빈 상태 두 곳이고, 같은 권한 이유로 꺼지고 바로 곁 이유를 가리킨다(빈 상태 단추는 리뷰 3차에서 되살림)
   assert.equal(h.match(/disabled=\{addRoutineWhy !== null\} aria-describedby=\{addRoutineWhy \? "routine-why" : undefined\}/g)?.length ?? 0, 1);
   // 머리 단추는 바로 곁의 이유 줄(routine-why-head)을 가리킨다 — 아래 정기 점검 칸의 줄은 멀어 이유로 읽히지 않았다(ORB-316 persons 3)
   assert.match(h, /disabled=\{addRoutineWhy !== null\}\n\s*aria-describedby=\{addRoutineWhy \? "routine-why-head" : undefined\}/);
   assert.match(h, /<Why id="routine-why-head" why=\{addRoutineWhy !== null/);
   assert.match(h, /<Why id="routine-why" why=\{addRoutineWhy\}/);
-  assert.match(h, /dir\.projects\.filter\(\(p\) => manageable\.includes\(p\.id\)\)\.map/, "관리할 수 없는 프로젝트를 정기 점검 대상으로 고를 수 있다");
+  assert.match(h, /const availableProjects = dir\.projects\.filter\(\(p\) => manageable\.includes\(p\.id\)\);/);
+  assert.match(h, /availableProjects\.map/, "관리할 수 없는 프로젝트를 정기 점검 대상으로 고를 수 있다");
 });

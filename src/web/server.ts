@@ -4,10 +4,12 @@
 //  · 외부 자원(CSP default-src 'self') · 화면 끼워 넣기(frame-ancestors 'none')
 //  · 문자열을 HTML·스크립트로 넣는 화면 코드(Trusted Types 'none' — innerHTML·document.write 대입이 브라우저에서 막힌다. eval·Function 은 'unsafe-eval' 없음으로 막힌다)
 // 정적 화면(web/)은 데이터가 없어 세션 없이 내주고, 데이터는 전부 /api 로 세션을 거쳐 읽는다.
+import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { gzipSync } from "node:zlib";
 import type { App } from "../core/app.ts";
 import { drain, runForApp, shuttingDown } from "../core/drain.ts";
 import { HTTP_OF, OrbitError } from "../core/errors.ts";
@@ -81,18 +83,25 @@ function readBody(req: IncomingMessage): Promise<string> {
   });
 }
 
-let WEB_REAL: string | null = null;
-const webReal = (): string => (WEB_REAL ??= realpathSync(WEB_DIR));
+/**
+ * 정적 파일의 뿌리 — 기본은 꾸러미의 web/ 하나다. startWeb 의 webDir 은 시험이 진짜 web/ 에 파일을 쓰지 않고 임시 폴더로
+ * 캐시·ETag 를 재려고 둔 자리다(CLI·설정·환경변수로는 바꿀 수 없다). 경로 확인은 어느 뿌리든 같다. 실제 경로는 처음 쓸 때 한 번 푼다.
+ */
+type StaticRoot = { dir: string; assets: string; real: () => string };
+function staticRoot(dir: string): StaticRoot {
+  let real: string | null = null;
+  return { dir, assets: join(dir, "assets") + sep, real: () => (real ??= realpathSync(dir)) };
+}
 
-function serveStatic(res: ServerResponse, path: string): void {
+function serveStatic(root: StaticRoot, req: IncomingMessage, res: ServerResponse, path: string): void {
   const rel = path === "/" ? "index.html" : path.slice(1);
-  const file = normalize(join(WEB_DIR, rel));
+  const file = normalize(join(root.dir, rel));
   // SPA 길(/projects/…)은 index.html 로. 정적 폴더 밖·숨김 파일은 거절.
-  if (!file.startsWith(WEB_DIR + sep) || rel.split("/").some((s) => s.startsWith("."))) {
+  if (!file.startsWith(root.dir + sep) || rel.split("/").some((s) => s.startsWith("."))) {
     res.writeHead(404).end();
     return;
   }
-  const target = existsSync(file) && statSync(file).isFile() ? file : extname(rel) === "" ? join(WEB_DIR, "index.html") : null;
+  const target = existsSync(file) && statSync(file).isFile() ? file : extname(rel) === "" ? join(root.dir, "index.html") : null;
   if (target === null) {
     res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" }).end("없음");
     return;
@@ -105,13 +114,103 @@ function serveStatic(res: ServerResponse, path: string): void {
     res.writeHead(404).end();
     return;
   }
-  if (!real.startsWith(webReal() + sep)) {
+  if (!real.startsWith(root.real() + sep)) {
     res.writeHead(404).end();
     return;
   }
-  const body = readFileSync(real);
-  res.writeHead(200, { "Content-Type": MIME[extname(target)] ?? "application/octet-stream", "Cache-Control": extname(target) === ".html" ? "no-store" : "no-cache", "Content-Length": body.length });
+  const ext = extname(target);
+  const st = statSync(real);
+  const cache = cacheOf(root, target, ext);
+  const head: Record<string, string | number> = { "Content-Type": MIME[ext] ?? "application/octet-stream", "Cache-Control": cache };
+  // 계산해 둔 ETag·압축본을 찾는 열쇠(실제 경로+크기+수정 시각) - 이름에 내용 해시가 든 파일에만 쓴다. 경로 확인은 위에서 매번 한다.
+  // 그 밖(index.html·icon.svg 등)은 이름이 같은 채 내용이 바뀔 수 있고 npm pack 은 수정 시각까지 같게 만든다 - 작은 파일이라 매번 내용으로 계산한다.
+  const key = cache === IMMUTABLE ? `${real}\n${st.size}\n${st.mtimeMs}` : null;
+  let raw: Buffer | null = null;
+  const bytes = (): Buffer => (raw ??= readFileSync(real));
+  // index.html 등 html 은 늘 새로(no-store) — 검증값도 주지 않는다. 그 밖은 ETag 로 바뀌지 않았으면 본문 없이 304(ORB-369).
+  if (ext !== ".html") head.ETag = etagOf(key, bytes);
+  if (COMPRESSIBLE.has(ext)) head.Vary = "Accept-Encoding";
+  if (head.ETag !== undefined && etagMatches(req.headers["if-none-match"], String(head.ETag))) {
+    res.writeHead(304, head).end();
+    return;
+  }
+  let body: Buffer = bytes();
+  if (COMPRESSIBLE.has(ext) && body.length > GZIP_MIN && acceptsGzip(req.headers["accept-encoding"])) {
+    body = gzipOf(key, body);
+    head["Content-Encoding"] = "gzip";
+  }
+  head["Content-Length"] = body.length;
+  res.writeHead(200, head);
   res.end(body);
+}
+
+// ── 정적 파일 캐시·압축(ORB-369) — 새로 고칠 때마다 1.75MB 를 통째로 다시 받던 것 ──
+/** vite 가 이름에 내용 해시를 넣은 파일(web/assets/name-<8자>.js 등) — 내용이 바뀌면 이름도 바뀐다. */
+const HASHED = /-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$/;
+const IMMUTABLE = "public, max-age=31536000, immutable";
+const cacheOf = (root: StaticRoot, target: string, ext: string): string =>
+  ext === ".html" ? "no-store" : target.startsWith(root.assets) && HASHED.test(target.slice(root.assets.length)) ? IMMUTABLE : "no-cache";
+
+/**
+ * ETag 는 내용 해시로 — npm pack 은 모든 파일의 수정 시각을 같은 고정값으로 넣어서, 크기+시각만으로는 같은 크기로 바뀐
+ * theme-init.js 같은 파일이 옛 판으로 304 를 받는다. 이름에 내용 해시가 든 파일만 한 번 계산해 둔다(개수 상한을 넘으면 비운다).
+ */
+const ETAG_MAX = 4096;
+const etags = new Map<string, string>();
+function etagOf(key: string | null, bytes: () => Buffer): string {
+  const make = (): string => `W/"${createHash("sha256").update(bytes()).digest("base64url").slice(0, 22)}"`;
+  if (key === null) return make();
+  let e = etags.get(key);
+  if (e === undefined) {
+    if (etags.size >= ETAG_MAX) etags.clear();
+    e = make();
+    etags.set(key, e);
+  }
+  return e;
+}
+
+function etagMatches(header: string | undefined, etag: string): boolean {
+  if (header === undefined) return false;
+  const bare = etag.replace(/^W\//, "");
+  return header.split(",").some((t) => { const v = t.trim(); return v === "*" || v.replace(/^W\//, "") === bare; });
+}
+
+/** 글자 종류만 누른다(woff2·png 는 이미 눌려 있다). */
+const COMPRESSIBLE = new Set([".js", ".css", ".svg", ".json", ".html"]);
+const GZIP_MIN = 1024;
+/** q=0 으로 거절한 gzip 은 누르지 않는다. */
+export function acceptsGzip(header: string | undefined): boolean {
+  // gzip 을 이름으로 적은 항목이 * 보다 앞선다(적힌 순서와 무관 - RV1-9). 둘 다 없으면 누르지 않는다.
+  let star: boolean | undefined;
+  for (const part of (header ?? "").split(",")) {
+    const [name = "", ...params] = part.toLowerCase().split(";").map((p) => p.trim());
+    if (name !== "gzip" && name !== "*") continue;
+    const q = params.find((p) => p.startsWith("q="));
+    const ok = q === undefined || Number(q.slice(2)) > 0;
+    if (name === "gzip") return ok;
+    star ??= ok;
+  }
+  return star ?? false;
+}
+
+/** 눌린 결과는 이름에 내용 해시가 든 파일만 한 번 만들어 둔다 — 총량 상한을 넘으면 오래된 것부터 버린다. 경로 확인은 매번 위에서 다시 한다. */
+const GZIP_CACHE_MAX = 16 * 1024 * 1024;
+const gzCache = new Map<string, Buffer>();
+let gzBytes = 0;
+function gzipOf(key: string | null, raw: Buffer): Buffer {
+  if (key === null) return gzipSync(raw);
+  const hit = gzCache.get(key);
+  if (hit !== undefined) return hit;
+  const z = gzipSync(raw);
+  if (z.length > GZIP_CACHE_MAX) return z;
+  for (const [k, v] of gzCache) {
+    if (gzBytes + z.length <= GZIP_CACHE_MAX) break;
+    gzCache.delete(k);
+    gzBytes -= v.length;
+  }
+  gzCache.set(key, z);
+  gzBytes += z.length;
+  return z;
 }
 
 /** 화면 빌드(web/index.html)가 없을 때의 쓴 링크 안내 — 해요체 평문 한 줄(인라인 스타일·스크립트 없음, CSP 그대로). */
@@ -122,11 +221,11 @@ export const USED_LINK_FALLBACK =
  * 쓴(틀린·지난) 로그인 링크 — 401 그대로, 본문은 앱 화면(index.html)이라 같은 CSS·다크·해요체로 안내한다(ORB-258).
  * 화면(main.tsx)이 /login 경로를 보고 '이미 쓴 링크' 안내를 그리고 주소의 링크 값을 지운다. 쿠키는 주지 않는다. 링크 값은 본문·로그 어디에도 넣지 않는다.
  */
-function sendUsedLink(res: ServerResponse): void {
+function sendUsedLink(root: StaticRoot, res: ServerResponse): void {
   let body: Buffer;
   try {
-    const real = realpathSync(join(WEB_DIR, "index.html"));
-    if (!real.startsWith(webReal() + sep)) throw new Error("web 밖");
+    const real = realpathSync(join(root.dir, "index.html"));
+    if (!real.startsWith(root.real() + sep)) throw new Error("web 밖");
     body = readFileSync(real);
   } catch {
     body = Buffer.from(USED_LINK_FALLBACK, "utf8");
@@ -134,8 +233,10 @@ function sendUsedLink(res: ServerResponse): void {
   res.writeHead(401, { "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "Content-Length": body.length }).end(body);
 }
 
-export function startWeb(app: App, o: { port?: number; host?: string } = {}): Promise<WebServer> {
+/** webDir 은 시험용 정적 뿌리다(위 StaticRoot) - orbit up 은 주지 않는다. */
+export function startWeb(app: App, o: { port?: number; host?: string; webDir?: string } = {}): Promise<WebServer> {
   const host = o.host ?? "127.0.0.1";
+  const root = staticRoot(o.webDir === undefined ? WEB_DIR : resolve(o.webDir));
   if (!LOOPBACK.has(host)) return Promise.reject(new Error("웹은 루프백 주소에만 띄워요"));
   const sessions = new Sessions(() => app.now().getTime());
   const pending = new Map<Promise<void>, string>();
@@ -164,7 +265,7 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
     if (url.pathname === "/login" && method === "GET") {
       const personId = consumeLoginToken(app, url.searchParams.get("t") ?? "");
       if (personId === null) {
-        sendUsedLink(res);
+        sendUsedLink(root, res);
         return;
       }
       const s = sessions.create(personId);
@@ -180,7 +281,7 @@ export function startWeb(app: App, o: { port?: number; host?: string } = {}): Pr
         res.writeHead(405).end();
         return;
       }
-      serveStatic(res, url.pathname);
+      serveStatic(root, req, res, url.pathname);
       return;
     }
 

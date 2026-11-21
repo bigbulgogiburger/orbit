@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
-import { cardAnswers } from "../helpers/card-answers-mock.ts";
+import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
@@ -50,6 +50,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       };
       if (n === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (n === "@/lib/decision") return decision;
+      if (n === "@/lib/card-text") return cardText;
       if (n === "@/lib/merge-gate") return mergeGate;
       if (n === "@/lib/check-help") return checkHelp;
       if (n === "@/lib/setup") return setup;
@@ -96,16 +97,16 @@ test("ORB-351 승인 첫 줄: merge 결정·적용 대기만 세고 결정 탭�
   const tree = view.render("ApprovalsPage");
   const link = nodes(tree).find((n) => n.type === "a" && n.props.href === "#/?feed=decide");
   assert.ok(link, "승인 화면에서 결정 탭으로 갈 수 없다");
-  assert.match(textOf(link), /merge 결정 카드 2개.*결정/);
+  assert.equal(textOf(link), "홈의 결정 보기"); assert.match(textOf(tree), /merge 결정 2건은 저장소 화면에서 답해요/);
 });
 
 test("ORB-351 맡기기 기록: 결정 카드 id 자체가 그 후보 head·base로 열리는 링크다", () => {
   const view = screen("pages/work.tsx");
   const tree = view.render("DelegateRunRow", { r: { id: "run-1", status: "succeeded", outcome: null, refs: { commit: range.head, base: range.base, repoRoot: "root", cardIds: ["card-1"] } }, w: { projectId: "project" }, reload() {} });
-  const link = nodes(tree).find((n) => n.type === "a" && n.props["aria-label"] === "결정 카드 card-1 열기");
+  const link = nodes(tree).find((n) => n.type === "a" && textOf(n) === "바뀐 내용 보고 결정하기");
   assert.ok(link, "결정 카드 id 를 눌러도 카드를 열 수 없다");
   assert.equal(link.props.href, `${repoHref}?head=${range.head}&base=${range.base}`);
-  assert.match(textOf(link), /card-1/);
+  assert.ok(nodes(tree).some((n) => n.type === "IdChip" && n.props.id === "card-1"));
   assert.equal(nodes(link).some((n) => n.type === "IdChip"), false, "복사 버튼이 카드 링크 클릭을 가로챈다");
 });
 
@@ -201,4 +202,17 @@ test("ORB-351 자동 발급 제한: viewer·카드 없음·확인 불가·접수
     view.render(); view.effects();
     assert.equal(view.requests.length, 0, JSON.stringify(c));
   }
+});
+
+test("승인 첫 줄(리뷰 3차): 수를 아직 모르면 수 없이 길만 보이고, 0건일 때만 숨긴다", () => {
+  const draw = (attention: unknown) => screen("pages/approvals.tsx", {
+    "@/hooks/use-directory": { useDir: () => ({ attention }) },
+    "@/hooks/use-api": { useApi: () => ({ data: { approvals: [] }, error: null }) },
+  }).render("ApprovalsPage");
+  const unknown = draw(undefined); // 읽는 중·못 읽음
+  assert.match(textOf(unknown), /merge 결정은 저장소 화면에서 답해요/);
+  assert.doesNotMatch(textOf(unknown), /merge 결정 \d+건/, "모르는 수를 지어 냈다");
+  assert.ok(nodes(unknown).some((n) => n.type === "a" && n.props.href === "#/?feed=decide"), "수를 모를 때 결정 탭으로 가는 길이 없다");
+  const none = draw({ items: [{ kind: "decide", href: "#/approvals/approval-1" }] });
+  assert.doesNotMatch(textOf(none), /저장소 화면에서 답해요/, "merge 결정이 0건인데 안내가 남았다");
 });

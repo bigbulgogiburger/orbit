@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
+import { fieldAria } from "../helpers/field-mock.ts";
 
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
@@ -15,6 +16,7 @@ const source = { id: "source", projectId: project.id, agentId: "ops", name: "정
 const listed = { sources: [source], skipped: 1 };
 const part = ({ children, title, description }: Record<string, unknown>) => React.createElement("div", {}, title, description, children);
 const parts = new Proxy({
+  fieldAria,
   StateBadge: ({ k, table }: { k: string; table: Record<string, { text: string }> }) => React.createElement("span", {}, table[k]?.text),
   Why: () => null,
 } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? part });
@@ -24,9 +26,9 @@ function render(file: string, name: string, props: Record<string, unknown>, role
   const extra = name === "TargetEditor" ? "\nexport { TargetEditor };" : "";
   const module = { exports: {} as Record<string, unknown> };
   runInNewContext(transformSync(readFileSync(path, "utf8") + extra, { loader: "tsx", format: "cjs", jsx: "automatic" }).code, {
-    module, exports: module.exports,
+    module, exports: module.exports, URLSearchParams,
     require(key: string) {
-      if (key === "@/hooks/use-api") return { useApi: (url: string | null) => ({ reload() {}, data:
+      if (key === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (url: string | null) => ({ reload() {}, data:
         url?.startsWith("/api/observe/sources") ? listed : url?.startsWith("/api/deploy/targets")
           ? { targets: [], defaultTargetId: null, canApprove: true, canConfigure: true }
           : url === "/api/brains" ? { brains: [] } : undefined }) };

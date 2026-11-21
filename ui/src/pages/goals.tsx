@@ -1,12 +1,12 @@
 // 목표 — 목표 → 일감으로 이어진다. 진척은 아래 일감에서 센다(하위 목표 포함).
-// 숫자는 일감 목록(목표·상태로 거른 주소)으로 가는 링크, 펼치면 이어진 일감이 막힘부터 보인다(ORB-257).
+// 펼친 칸의 「이슈 목록 보기」·「막힌 이슈 n건 보기」가 이슈 목록(목표·상태로 거른 주소)으로 가는 링크, 펼치면 이어진 일감이 막힘부터 보인다(ORB-257).
 import { useState } from "react";
 import { Check, ChevronDown, Plus, Target } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { Progress } from "@/components/ui/progress";
-import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, StateBadge } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, Notice, ListGroup, ListRow, PageHeader, PageSkeleton, StateBadge } from "@/components/common";
 import { WorkIcon } from "@/components/status-icon";
+import { useDir } from "@/hooks/use-directory";
 import { useApi } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
 import { bumpChange, openCreate } from "@/lib/store";
@@ -28,7 +28,7 @@ function GoalWork({ g }: { g: Goal }) {
   // 막힌 일감은 따로 묻는다 — 한 번에 물으면 서버 상한(500, 우선순위 순)에 밀려 막힌 일감이 빠질 수 있다(Codex r2)
   const blocked = useApi<{ items: WorkItem[] }>(workApiPath({ goalId: g.id }, ["blocked"]));
   const rest = useApi<{ items: WorkItem[] }>(workApiPath({ goalId: g.id }, GOAL_WORK_ORDER.filter((st) => st !== "blocked")));
-  if (blocked.error || rest.error) return <p className="px-1 text-xs text-muted-foreground">이슈를 읽지 못했어요 - 숫자를 누르면 이슈 목록에서 볼 수 있어요.</p>;
+  if (blocked.error || rest.error) return <p className="px-1 text-xs text-muted-foreground">이슈를 읽지 못했어요 - 위의 「이슈 목록 보기」로 이슈 목록에서 볼 수 있어요.</p>;
   if (!blocked.data || !rest.data) return <p className="px-1 text-xs text-muted-foreground">이슈를 읽는 중이에요…</p>;
   const xs = goalWork(g, [...blocked.data.items, ...rest.data.items]);
   const capped = workListCapped(blocked.data.items.length) || workListCapped(rest.data.items.length); // 상한에 닿아 다 못 받았을 수 있다(Codex r3)
@@ -36,30 +36,25 @@ function GoalWork({ g }: { g: Goal }) {
     return (
       <p className="flex flex-wrap items-center gap-2 px-1 text-xs text-muted-foreground">
         연결된 이슈가 없어요 - 이슈를 만들 때 「목표」를 고르면 여기 연결돼요.
-        <Button size="xs" variant="outline" className="rounded-full" onClick={() => openCreate("work", { goalId: g.id })}>
+        <Button size="sm" variant="outline" className="rounded-md" onClick={() => openCreate("work", { goalId: g.id })}>
           <Plus /> 이 목표에 이슈 만들기
         </Button>
       </p>
     );
   return (
-    <ul className="space-y-0.5" aria-label={`${g.title}에 연결된 이슈`}>
+    <ListGroup bare className="border-t border-border" aria-label={`${g.title}에 연결된 이슈`}>
       {xs.slice(0, SHOW).map((w) => (
-        <li key={w.id}>
-          <a href={`#/work/${enc(w.id)}`} className="flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/60">
-            <WorkIcon status={w.status} />
-            <span className={cn("shrink-0 text-xs font-medium", w.status === "blocked" ? "text-bad" : "text-muted-foreground")}>{WORK[w.status]?.text ?? w.status}</span>
-            <span className="min-w-0 flex-1 truncate" title={w.title}>{w.title}</span>
-          </a>
-        </li>
+        // 이슈 목록과 같은 줄 모양(앞 기호 + 제목 … 상태 표지) - 목표 화면만 표지가 색·기호 없는 회색 글이라 막힌 것이 눈에 띄지 않았다
+        <ListRow key={w.id} href={`#/work/${enc(w.id)}`} icon={<WorkIcon status={w.status} />} title={w.title} badges={Object.hasOwn(WORK, w.status) ? <StateBadge k={w.status} table={WORK} /> : <StateBadge k="unknown" text="확인 못 함" />} />
       ))}
       {xs.length > SHOW && (
-        <li>
+        <div>
           <a href={workListHref({ goalId: g.id })} className="block px-2 py-1 text-xs font-medium text-primary hover:underline">
             모두 보기({capped ? `${xs.length}건 넘음` : xs.length}) →
           </a>
-        </li>
+        </div>
       )}
-    </ul>
+    </ListGroup>
   );
 }
 
@@ -68,72 +63,53 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
   const st = GOAL_STATE[g.status]!;
   // 막힌 일감이 있으면 처음부터 펼쳐 둔다 — 목표에서 막힌 일감까지 한 번에(ORB-257)
   const [open, setOpen] = useState(g.blocked > 0);
+  const detailId = `goal-${g.id}-detail`;
+  // 줄은 누르지 않는 줄, '아래에 목표 추가'와 펼치기 단추는 줄 밖 형제(summary 안에 단추를 겹쳐 넣지 않는다). 펼친 안은 펼쳤을 때만 그려 서버에 묻는다.
   return (
-    <li className={cn(depth > 0 && "relative pl-5 before:absolute before:top-0 before:bottom-0 before:left-2 before:w-px before:bg-border")}>
-      <div className={cn("surface lift my-2 flex flex-col gap-3 p-4 sm:flex-row sm:items-center", g.status !== "active" && "opacity-75")}>
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-xl", g.status === "done" ? "bg-ok-soft text-ok" : "bg-secondary text-primary")}>
-            {g.status === "done" ? <Check className="size-4" aria-hidden="true" /> : <Target className="size-4" aria-hidden="true" />}
+    <div className={cn(depth > 0 && "border-l border-border pl-3")}>
+      <ListRow twoLine title={g.title} icon={g.status === "done" ? <Check className="size-4" /> : <Target className="size-4" />}
+        badges={<StateBadge k={st.key} text={st.text} />} meta={<span className="tnum inline-flex flex-wrap items-center gap-2"><progress value={pct} max={100} aria-label={`진척 ${pct}%`} className="h-1 w-20 accent-primary" />이슈 {g.done}/{g.total} · 막힘 {g.blocked} · {pct}%</span>}
+        action={
+          <span className="flex items-center gap-1">
+            <Button variant="ghost" size="icon-sm" aria-label={`${g.title} 아래에 목표 추가`} onClick={() => openCreate("goal", { parentId: g.id })}><Plus /></Button>
+            <Button variant="ghost" size="icon-sm" aria-expanded={open} aria-controls={open ? detailId : undefined} aria-label={`${g.title} 자세히`} onClick={() => setOpen((v) => !v)}>
+              <ChevronDown className={cn("size-4 transition-transform", !open && "-rotate-90")} aria-hidden="true" />
+            </Button>
           </span>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <b className="truncate text-[15px]" title={g.title}>{g.title}</b>
-              <StateBadge k={st.key} text={st.text} />
-            </div>
-            {g.body && <p className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{g.body}</p>}
-          </div>
-        </div>
-        <div className="flex items-center gap-3 sm:w-72">
-          <div className="min-w-0 flex-1">
-            <Progress value={pct} aria-label={`진척 ${pct}%`} className="h-2" />
-            <p className="tnum mt-1 text-[11px] text-muted-foreground">
-              <a href={workListHref({ goalId: g.id })} className="hover:text-foreground hover:underline" title="이 목표(하위 목표 포함)의 이슈 목록">
-                이슈 {g.done}/{g.total}
+        } />
+      {open && <div id={detailId} className="space-y-3 border-t border-border p-3">
+            {g.body && <p className="text-sm break-words">{g.body}</p>}
+            {/* 숫자(이슈 n/m · 막힘 · %)는 머리 줄에 이미 있다 - 여기는 그 목록으로 가는 길과 끝내기 단추를 한 줄에(같은 숫자 줄이 두 번이었고 단추가 혼자 떠 있었다) */}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
+              <a href={workListHref({ goalId: g.id })} className="font-medium text-primary hover:underline" title="이 목표(하위 목표 포함)의 이슈 목록">
+                이슈 목록 보기
               </a>
               {g.blocked > 0 && (
-                <>
-                  {" · "}
-                  <a href={workListHref({ goalId: g.id, status: "blocked" })} className="font-medium text-bad underline-offset-2 hover:underline" title="막힌 이슈만 거른 목록">
-                    막힘 {g.blocked}
-                  </a>
-                </>
+                <a href={workListHref({ goalId: g.id, status: "blocked" })} className="font-medium text-bad underline-offset-2 hover:underline" title="막힌 이슈만 거른 목록">
+                  막힌 이슈 {g.blocked}건 보기
+                </a>
               )}
-              <span className="ml-1">· {pct}%</span>
-            </p>
-          </div>
-          <Button variant="ghost" size="icon-sm" className="rounded-full" aria-label={`${g.title} 아래에 목표 추가`} onClick={() => openCreate("goal", { parentId: g.id })}>
-            <Plus />
-          </Button>
-          {g.status === "active" && (
-            <ActionButton size="sm" variant="outline" className="rounded-full" onAct={() => post(`/api/goals/${enc(g.id)}/status`, { status: "done" })} ok="끝냈어요 🎉" after={onChange}>
-              끝
-            </ActionButton>
-          )}
-        </div>
-      </div>
-      <div className="-mt-1 mb-2 pl-1">
-        <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground">
-          <ChevronDown className={cn("size-3.5 transition-transform", !open && "-rotate-90")} aria-hidden="true" />
-          연결된 이슈 {g.total}
-        </button>
-        {open && (
-          <div className="mt-1 rounded-xl border bg-card/60 p-1.5">
+              {g.status === "active" && (
+                <ActionButton size="sm" variant="outline" className="ml-auto rounded-md" onAct={() => post(`/api/goals/${enc(g.id)}/status`, { status: "done" })} ok="끝냈어요 🎉" after={onChange}>
+                  목표 끝내기
+                </ActionButton>
+              )}
+            </div>
             <GoalWork g={g} />
-          </div>
-        )}
-      </div>
+      </div>}
       {g.children.length > 0 && (
-        <ul>
+        <div>
           {g.children.map((c) => (
             <GoalNode key={c.id} g={c} depth={depth + 1} onChange={onChange} />
           ))}
-        </ul>
+        </div>
       )}
-    </li>
+    </div>
   );
 }
 
 export function GoalsPage() {
+  const dir = useDir();
   const q = useApi<{ roots: Goal[] }>("/api/goals");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
@@ -143,34 +119,30 @@ export function GoalsPage() {
     bumpChange();
   };
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="목표"
-        description="목표 → 이슈로 이어져요. 진척은 아래 이슈에서 세요."
+        description="큰 목표를 정하고 이슈를 이어 진척을 봐요."
         actions={
-          <Button className="rounded-full" onClick={() => openCreate("goal")}>
+          <Button className="rounded-md" onClick={() => openCreate("goal")}>
             <Plus /> 목표 만들기
           </Button>
         }
       />
+      {dir.attention?.summary.estop === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
       {roots.length === 0 ? (
         <div className="surface">
           <EmptyState
             title="목표가 없어요"
             hint="큰 목표를 하나 정하고 이슈를 거기에 이어 보세요."
-            action={
-              <Button className="rounded-full" onClick={() => openCreate("goal")}>
-                <Plus /> 목표 만들기
-              </Button>
-            }
           />
         </div>
       ) : (
-        <ul className="stagger">
+        <ListGroup aria-label="목표">
           {roots.map((g) => (
             <GoalNode key={g.id} g={g} depth={0} onChange={refresh} />
           ))}
-        </ul>
+        </ListGroup>
       )}
     </div>
   );

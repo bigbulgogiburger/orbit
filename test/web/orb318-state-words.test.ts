@@ -72,8 +72,8 @@ test("ORB-318 T059·S109 합칠 것이 없는 변경: 판정은 보류 그대로
   assert.match(m, /\{needsHuman\(g\) && !nothing && \(/, "합칠 것이 없는데 사람 검토 칸이 「검사 실행」을 권한다");
   assert.match(m, /nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/);
   const repo = read("ui/src/pages/repo.tsx");
-  assert.match(repo, /const nothingHere = c\.view \? noDecisionOf\(c\.view, mergedCardState\(gate\.data, c\.view, gate\.error !== null\) !== null\) !== null \|\| nothingToMerge\(gate\.data\) : false;/);
-  assert.match(repo, /\{!nothingHere && checkButton\(false, main === "check"\)\}\n\s*\{!nothingHere && reviewButton\(false, main === "review"\)\}/, "빈 변경 머리에 「검사 실행」·「AI 리뷰」");
+  assert.match(repo, /const nothingHere = noDecision !== null \|\| \(gate\.error === null && nothingToMerge\(gate\.data\)\);/);
+  assert.match(repo, /\{!nothingHere && checkButton\(\)\}\{!nothingHere && reviewButton\(\)\}/, "빈 변경 머리에 「검사 실행」·「AI 리뷰」");
 });
 
 test("ORB-318 T036 검사 실패 칸: '실패' 에 '증거 없음'(NO_EVIDENCE) 코드를 붙이지 않는다", () => {
@@ -151,7 +151,7 @@ test("ORB-318 T070·T086 확인창·카드 문구는 실행 환경을 본다 - d
 test("ORB-318 S135 '모델을 Claude Code 로 바꾼 뒤' 링크: 같은 화면이면 모델 고르기 칸으로 옮긴다", () => {
   const n = readNextStep({ purpose: "work", repo: { read: false, reason: "이 모델은 Claude Code 가 아니에요" }, projectId: "p" } as never, "agt-1");
   assert.equal(n?.focus, AGENT_BRAIN_FIELD);
-  assert.match(read("ui/src/pages/org.tsx"), new RegExp(`<select id="${AGENT_BRAIN_FIELD}"`), "옮길 칸의 id 가 다르다");
+  assert.ok(read("ui/src/pages/org.tsx").includes(`fieldAria("${AGENT_BRAIN_FIELD}")`), "옮길 칸의 id 가 다르다");
   assert.match(read("ui/src/components/work-chat.tsx"), /onClick=\{\(e\) => \{ if \(next\.focus && document\.getElementById\(next\.focus\)\) \{ e\.preventDefault\(\); focusSection\(next\.focus\); \} \}\}/);
 });
 
@@ -195,10 +195,10 @@ test("ORB-318 J-28 viewer 트래커 PR 「받기」: 서버(mustApprove)와 같�
 test("ORB-318 S124 viewer 실행 환경: 서버(canManageProject)와 같은 판정으로 select·「바꾸기」를 미리 끈다 - 확인창까지 가서 거절되지 않는다", () => {
   const e = read("ui/src/pages/exec.tsx");
   assert.match(e, /const manageWhys = projects\.map\(\(p\) => permit\.why\("manage", p\.id\)\);/);
-  assert.match(e, /<NativeSelect size="sm" value=\{pick\} disabled=\{manageWhy !== null\}/, "select 가 viewer 에게 켜져 있다");
+  assert.match(e, /<NativeSelect \{\.\.\.fieldAria\(`project-location-\$\{p\.id\}`\)\} size="sm" value=\{pick\} disabled=\{manageWhy !== null\}/, "select 가 viewer 에게 켜져 있다");
   assert.match(e, /disabled=\{manageWhy !== null \|\| pick === p\.execLocation/, "「바꾸기」가 viewer 에게 켜진다");
   assert.match(e, /disabledReason=\{manageWhy !== null \? \(quiet \? null : manageWhy\) :/);
-  assert.match(e, /\{sharedWhy !== null && <li className="px-3 py-2"><Why why=\{sharedWhy\} \/><\/li>\}/, "모든 줄이 같은 이유인데 머리에 한 번 보이지 않는다");
+  assert.match(e, /<Why why=\{sharedWhy\} \/>/, "모든 줄이 같은 이유인데 머리에 한 번 보이지 않는다");
   assert.match(read("src/web/api/exec.ts"), /route\("POST", "\/api\/projects\/:id\/exec-location"[^]*?canManageProject\(app, person\.id, params\.id as string\)/, "서버 판정이 바뀌면 화면 판정도 바꿔야 한다");
 });
 

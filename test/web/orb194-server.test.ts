@@ -9,7 +9,7 @@ import type { GateResult } from "../../src/merge/gate.ts";
 import { mergeGate } from "../../src/merge/gate.ts";
 import { addPerson, setMember } from "../../src/org/projects.ts";
 import { type Run, listRuns } from "../../src/org/runs.ts";
-import { transitionWork } from "../../src/org/work.ts";
+import { createWork, transitionWork } from "../../src/org/work.ts";
 import { pinPolicy } from "../../src/runner/policy.ts";
 import { receiveAnswer } from "../../src/runner/decisions.ts";
 import { git, gitSpawns } from "../../src/runner/git.ts";
@@ -17,7 +17,8 @@ import { type AttentionItem, attention, attentionAsync } from "../../src/web/att
 import { answerGitCard, applyGitCard, assessFor, cardState, issueGitCard } from "../../src/web/gitcards.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import { decisionBadge } from "../../ui/src/lib/merge-gate.ts";
-import { cleanup as delegateCleanup, runOf, stubAdmissions, world } from "../delegate/helpers.ts";
+import { getAgent, updateAgent } from "../../src/org/agents.ts";
+import { cleanup as delegateCleanup, fakeBrain, runOf, stubAdmissions, world } from "../delegate/helpers.ts";
 import { IDENTITY, decide, mergeWorld, oidOf } from "../merge/helpers.ts";
 import { cleanup, client, login, serve } from "./helpers.ts";
 
@@ -114,7 +115,46 @@ test("ORB-194-B: 위임이 끝나면 후보 카드가 홈 결정에 세어지고
   assert.equal(a.counts.decide, 1, JSON.stringify(a.items));
   const item = a.items.find((i) => i.kind === "decide");
   assert.equal(item?.href, `#/projects/${w.project.id}/repos/${w.root}?head=${w.head}&base=${w.base}`);
-  assert.match(item?.title ?? "", new RegExp(`위임 후보 ${w.head.slice(0, 12)}`));
+  // ORB-369 J6-1: 줄 제목은 해시가 아니라 "프로젝트·저장소 · 이슈 제목" — 어느 이슈의 결정인지 보인다. 가리키는 범위(href)는 위 그대로.
+  assert.ok(item?.title.endsWith(` · ${w.work.title}`), item?.title);
+  assert.ok(!(item?.title ?? "").includes(w.head.slice(0, 7)) && !(item?.title ?? "").includes("위임 후보"), `제목이 해시뿐이다: ${item?.title}`);
+  assert.deepEqual(await attentionAsync(w.app, w.owner), a);
+});
+
+// 리뷰 4차: 화면의 오브 기분이 '최근 실행 60건' 창에 기대서, 다른 실행이 쌓이면 같은 자료인데 '쉬는 중'으로 뒤집혔다.
+test("후보 줄은 그 후보를 만든 에이전트를 싣는다(agentId) - 처음과 비동기 길이 같고, 후보가 아닌 줄에는 붙지 않는다", async () => {
+  const w = await candidateWorld();
+  assert.equal(typeof w.run.agentId, "string");
+  const [item] = await w.candidates();
+  assert.equal(item?.agentId, w.run.agentId);
+  assert.equal((await attentionAsync(w.app, w.owner)).items.find((i) => i.href.includes(`head=${w.head}`))?.agentId, w.run.agentId);
+  // 막힘·알림·승인 카드 같은 다른 줄은 그대로다
+  const stuck = createWork(w.app, { projectId: w.project.id, title: "막힌 일" }, "t");
+  transitionWork(w.app, stuck.id, "blocked", "t");
+  const others = (await attention(w.app, w.owner)).items.filter((i) => !i.href.includes("head="));
+  assert.ok(others.some((i) => i.kind === "blocked"), JSON.stringify(others));
+  for (const i of others) assert.equal(i.agentId, undefined, i.title);
+});
+
+test("ORB-369 P4: 같은 제목의 이슈 후보가 둘이면 둘째 줄만 짧은 해시로 가른다 - 둘 다 그 범위의 카드로 가고, 비동기 길도 같은 순서·결과", async () => {
+  const w = await candidateWorld();
+  // 같은 변경이면 카드도 하나라(카드 id = 변경 id) 다른 파일을 쓰는 두뇌로 바꿔 다른 변경을 만든다.
+  updateAgent(w.app, w.agent.id, getAgent(w.app, w.agent.id).version, { brain: fakeBrain(w.app, "fake-twin", "edit", { edits: [{ path: "TWIN.md", content: "쌍둥이\n" }] }) }, "t");
+  const twin = createWork(w.app, { projectId: w.project.id, title: w.work.title, body: "같은 제목의 다른 이슈" }, `person:${w.owner.id}`);
+  const r = await delegate(w.app, { workItemId: twin.id, actor: "person:test", trigger: "human" });
+  assert.equal(r.outcome, "candidate", `${r.outcome} ${r.hold ?? ""}`);
+  const twinRun = runOf(w.app, r.runId);
+  const a = await attention(w.app, w.owner);
+  const lines = a.items.filter((i) => i.href.includes("?head="));
+  assert.equal(lines.length, 2, JSON.stringify(a.items));
+  const plain = lines.filter((i) => i.title.endsWith(` · ${w.work.title}`));
+  const marked = lines.filter((i) => /· [0-9a-f]{7}$/.test(i.title));
+  assert.equal(plain.length, 1, JSON.stringify(lines));
+  assert.equal(marked.length, 1, JSON.stringify(lines));
+  assert.ok(marked[0]?.title.startsWith(`${plain[0]?.title} · `), JSON.stringify(lines));
+  const heads = lines.map((i) => new URLSearchParams(i.href.split("?")[1]).get("head"));
+  assert.deepEqual(new Set(heads), new Set([w.head, String(twinRun.refs.commit)]));
+  assert.ok(marked[0]?.title.endsWith(String(new URLSearchParams(marked[0].href.split("?")[1]).get("head")).slice(0, 7)), "덧붙인 해시가 그 줄의 범위와 다르다");
   assert.deepEqual(await attentionAsync(w.app, w.owner), a);
 });
 

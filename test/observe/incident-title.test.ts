@@ -6,7 +6,7 @@ import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { getWork, listWork } from "../../src/org/work.ts";
 import { addSource, confirmHost, getSource, incidentFor, injectTool, readSource, safeLog, scanHost, setSourceSecret, type Connection } from "../../src/observe/index.ts";
-import { errorsIn, hash, normalize } from "../../src/observe/group.ts";
+import { errorsIn, hash, normalize, titleText } from "../../src/observe/group.ts";
 import { secretValues } from "../../src/runner/secrets.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
@@ -83,7 +83,8 @@ test("ORB-151 aliases and non-string fields select only useful strings", async (
 test("ORB-151 plain invalid JSON arrays and objects without string fields keep the previous title", async () => {
   for (const raw of ["ERROR plain request 42", '{"message":"ERROR broken"', '["ERROR array"]', '{"other":"ERROR other","code":false,"message":null}', '{"level":"ERROR","count":42}']) {
     const w = await world();
-    assert.equal((await w.ingest(raw)).title, `모니터링: ${normalize(raw)}`.slice(0, 180));
+    // ORB-367: 사람에게 보이는 제목은 자리표시(<n> 등)를 … 로 - 정규화 글 자체(지문 입력)는 그대로다.
+    assert.equal((await w.ingest(raw)).title, `모니터링: ${titleText(normalize(raw))}`.slice(0, 180));
   }
 });
 

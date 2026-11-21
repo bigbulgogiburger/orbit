@@ -1,7 +1,8 @@
 // 관측 화면의 표지·문구 판정(ORB-259) — 순수 함수. 상태 원값(skipped·unreadable 등)을 화면에 그대로 내지 않는다.
 import { ago, localStamp } from "./format.ts";
 import type { StateMeta } from "./labels.ts";
-import { heldToast, nextSteps, splitCode, type NextStep } from "./plain.ts";
+import { heldToast, nextSteps, ro, splitCode, type NextStep } from "./plain.ts";
+import type { Approval } from "./types.ts";
 
 /** 원천 표지 — '읽었어요' 는 정기 읽기가 한 번이라도 됐을 때만(확인(probe)은 에러를 모으지 않는다). */
 export const SOURCE_STATE: Record<string, StateMeta> = {
@@ -97,6 +98,146 @@ export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
   return autoDiagnose === true
     ? "진단 시작: 새 에러를 보면 자동으로 - 격리 실행 환경이나 적용된 무인 허용 카드가 있어야 돌아요"
     : "진단 시작: 사람이 이슈에서 진단 단추를 누를 때";
+}
+
+// ── ORB-367 에러에서 이슈까지 가는 길 ────────────────────────────────────────
+
+/** 서버 읽기 결과 수(src/observe/types.ts ReadResult) — 서로 다른 이슈 수. more = 밀린 로그·다음 쪽이 남음. */
+export type ReadResult = { created: number; updated: number; more: boolean; lines?: number };
+/** 소스가 만든 열린 이슈(서버 SourceIssues) — null 은 모름(손상 행), 숫자를 쓰지 않는다. */
+export type SourceIssues = { open: number; latest: { id: string; title: string } | null } | null;
+/** 못 읽음의 다음 길(서버 PROBLEM_NEXT). 없으면 옛 행·모르는 실패. */
+export type ProblemNext = "retry" | "connection" | "host" | "secrets" | "settings";
+
+/** 소스 표지 — 읽는 중·쉬는 중(모두 멈춤)을 서버 상태보다 먼저. 나머지는 sourceState 그대로. */
+export const SOURCE_BADGE: Record<string, StateMeta> = {
+  ...SOURCE_STATE,
+  reading: { sym: "↻", text: "읽는 중", tone: "info" },
+  paused: { sym: "⏸", text: "쉬는 중", tone: "muted" },
+};
+export function sourceBadge(s: { status: string; lastReadAt: string | null; problem?: string | null; catchingUp?: boolean; reading?: boolean; readPaused?: boolean }, readingNow = false): string {
+  if (readingNow || s.reading === true) return "reading";
+  // 못 읽음·멈춤은 쉬는 중보다 먼저 말한다 - 막힌 것을 가리지 않는다.
+  if (s.readPaused === true && s.status !== "unreadable" && s.status !== "stopped") return "paused";
+  return sourceState(s);
+}
+
+/** 다음 정기 읽기 한 줄 — 서버가 준 시각이 있고 읽을 수 있는 상태일 때만. 못 읽음·멈춤·쉬는 중이면 null(그 상태의 다음 길을 대신 보인다). */
+export function nextReadLine(s: { status: string; nextReadAt?: string | null; readPaused?: boolean }, now = Date.now()): string | null {
+  if (s.readPaused === true || (s.status !== "ok" && s.status !== "new")) return null;
+  if (!s.nextReadAt) return null;
+  const t = Date.parse(s.nextReadAt);
+  if (!Number.isFinite(t)) return null;
+  const sec = Math.round((t - now) / 1000);
+  if (sec < 10) return "곧 다시 읽어요";
+  // 화면은 30초마다 다시 그린다 - 그보다 잘은 초 숫자는 멈춘 것처럼 보였다(r1 J5-2). 보이는 동안 계속 참인 말로.
+  if (sec < 60) return "1분 안에 다시 읽어요";
+  if (sec < 3600) return `약 ${Math.round(sec / 60)}분 뒤 다시 읽어요`;
+  return `${ago(s.nextReadAt, now)} 다시 읽어요`;
+}
+
+/** 소스 요약의 "만든 이슈" 글 — 모르면 null(숫자를 지어내지 않는다), 0 이면 "만든 이슈 없음". */
+export function issuesLine(issues: SourceIssues | undefined): string | null {
+  if (issues === undefined || issues === null) return null;
+  return issues.open === 0 ? "열린 이슈 없음" : `만든 이슈: 열린 ${issues.open}건`;
+}
+
+/**
+ * 「지금 읽기」가 끝난 뒤 결과 글(ORB-367). 서버가 수를 줬을 때만 "만들었어요·더했어요·새 에러가 없어요" 를 말하고,
+ * 만든 수는 에러 이슈와 수치 초과 이슈를 함께 센 것이라 종류에 묶이지 않게 "이슈 N건" 으로 말한다(review2 O1-4).
+ * 못 읽음·지문 대기·이미 읽는 중·옛 서버(수 없음)는 probeResult 로 넘긴다(모르는 것을 "없음"으로 말하지 않는다).
+ */
+export function readResultText(r: ProbeReply & { readResult?: ReadResult; hostKey?: unknown; pendingHost?: unknown; reading?: boolean }, issuesHref: string, go: (href: string) => void, now = Date.now()): { text: string; tone: "ok" | "warn" | "bad"; action?: { label: string; run: () => void } } {
+  if (r.reading === true || r.status !== "ok" || r.readResult === undefined) return probeResult(r, now);
+  const { created, updated, more, lines } = r.readResult;
+  const view = { label: "이슈 보기", run: () => go(issuesHref) };
+  if (created > 0 && updated > 0) return { text: `이슈 ${created}건을 만들고, 이미 있는 이슈 ${updated}건에 횟수를 더했어요`, tone: "ok", action: view };
+  if (created > 0) return { text: `이슈 ${created}건을 만들었어요`, tone: "ok", action: view };
+  if (updated > 0) return { text: `이미 있는 이슈 ${updated}건에 횟수를 더했어요`, tone: "ok", action: view };
+  // 끝 N줄만 읽는 방식은 그 앞을 읽지 않았다 - 읽은 범위를 말한다(RV1-3)
+  if (lines !== undefined) return { text: `마지막 ${lines}줄에는 새 에러가 없어요`, tone: "ok" };
+  return { text: more ? "이번에 읽은 범위에는 새 에러가 없어요 - 밀린 로그를 이어서 읽어요" : "새 에러가 없어요", tone: "ok" };
+}
+
+/**
+ * 못 읽음 띠의 다음 길(ORB-367) — 이유 한 문장 옆에 무엇을 하면 되는지. 서버가 붙인 problemNext 와 소스 종류로만 가른다(문구 맞추기 없음).
+ * retry·connection·모름은 [지금 다시 읽기], settings·secrets·connection 은 그 설정을 여는 길(전체 owner 만 고칠 수 있다).
+ * 연결 설정 칸은 SSH 소스에만 있다 - SSH 가 아닌 소스의 connection·settings 는 모름과 같게(글 그대로 + 다시 읽기, 연결 설정 길·SSH 용 글 없음, review2 O1-1).
+ */
+export type UnreadableNext = { hint: string; retry: boolean; open: "settings" | "secrets" | null };
+export function unreadableNext(next: ProblemNext | null | undefined, isOwner: boolean, ssh: boolean): UnreadableNext {
+  if (!ssh && (next === "connection" || next === "settings")) next = null; // GUARD:o1-1-ssh-only-settings
+  switch (next) {
+    case "retry": return { hint: "다음 정기 읽기 때 다시 시도해요.", retry: true, open: null };
+    case "connection": return { hint: isOwner ? "서버 주소·사용자·인증을 확인하거나 다시 읽어 보세요." : "다시 읽어 보고, 계속되면 전체 owner 에게 연결 설정 확인을 부탁하세요.", retry: true, open: isOwner ? "settings" : null };
+    case "host": return { hint: "서버 지문을 확인해야 읽을 수 있어요 - 「지금 읽기」로 지문을 받아 대조해 주세요.", retry: false, open: null };
+    case "secrets": return { hint: isOwner ? "시크릿 저장소의 인증을 확인해 주세요." : "전체 owner 에게 인증 확인을 부탁하세요.", retry: false, open: isOwner ? "secrets" : null };
+    case "settings": return { hint: isOwner ? "연결 설정을 고쳐 주세요." : "전체 owner 에게 연결 설정 확인을 부탁하세요.", retry: false, open: isOwner ? "settings" : null };
+    default: return { hint: "", retry: true, open: null };
+  }
+}
+
+/** 고를 수 있는 모니터링 에이전트 — 그 프로젝트의 일하는(active) 에이전트. */
+type PickAgent = { id: string; name: string; role: string; projectId: string | null; reportsTo: string | null; status: string; holds?: readonly string[] };
+export const monitorCandidates = <T extends PickAgent>(agents: readonly T[], projectId: string): T[] =>
+  projectId === "" ? [] : agents.filter((a) => a.projectId === projectId && a.status === "active");
+/**
+ * 소스 담당 미리 고르기(ORB-367) — 후보가 하나면 그것. 여럿이면 서버 routeAgent 가 소스 담당 없이 고르는 규칙과 같게:
+ * 일하는 리드의 직속 ops 먼저, 다음 builder, 같은 순위는 id 순. 규칙이 아무도 못 고르면 ""(짐작하지 않는다 - 사람이 고른다).
+ */
+export function defaultMonitorAgent(agents: readonly PickAgent[], projectId: string): string {
+  const candidates = monitorCandidates(agents, projectId);
+  if (candidates.length === 1) return candidates[0]!.id;
+  const works = (a: PickAgent) => a.status === "active" && (a.holds ?? []).length === 0;
+  const lead = agents.find((a) => a.projectId === projectId && a.role === "lead" && a.status !== "retired");
+  if (!lead || !works(lead)) return "";
+  const picked = candidates.filter((a) => works(a) && a.reportsTo === lead.id && (a.role === "ops" || a.role === "builder"))
+    .sort((a, b) => Number(a.role !== "ops") - Number(b.role !== "ops") || a.id.localeCompare(b.id));
+  return picked[0]?.id ?? "";
+}
+
+/**
+ * 명령 템플릿 화면의 지금 상태 한 줄(ORB-367 O1-4). 켜진 판을 먼저 보고, 최신 카드가 닫혔으면 켤 수 있는 판을 찾는다.
+ * 시험 결과는 그 판·그 해시의 6단계가 모두 ✓ 일 때만 "통과"(모르거나 다른 해시면 통과로 말하지 않는다).
+ */
+type StageTemplate = {
+  id: string; version: number; hash: string; status: string; approvalId: string | null;
+  test: { templateId: string; hash: string; ok: boolean; steps: { ok: unknown }[] } | null;
+  card: Pick<Approval, "status" | "answer" | "identityVerified" | "channel"> | null;
+};
+const templateTestPassed = (t: StageTemplate): boolean => t.test !== null && t.test.ok === true && t.test.templateId === t.id && t.test.hash === t.hash &&
+  t.test.steps.length === 6 && t.test.steps.every((s) => s.ok === true);
+
+export function templateCardClosed(t: Pick<StageTemplate, "status" | "card">): boolean {
+  return t.status === "proposed" && !!t.card && t.card.status !== "open" && t.card.status !== "answered";
+}
+
+/** 서버 templateStale 과 같은 판정. 이미 켜진 판은 새 카드가 발급돼도 계속 읽어요. */
+export function templateBlockedByNewerCard(t: Pick<StageTemplate, "status" | "version">, templates: readonly Pick<StageTemplate, "version" | "approvalId">[]): boolean {
+  return t.status !== "enabled" && templates.some((x) => x.version > t.version && x.approvalId !== null);
+}
+
+/** 이 판을 막은 더 새 카드 중 아직 이어 갈 수 있는 판(카드가 닫히지 않았고 그 판도 더 새 카드에 막히지 않음)이 있는가 - 없으면 새 판을 제안해야 한다(RV9·RV10) */
+export function templateNewerOpen(t: Pick<StageTemplate, "version">, templates: readonly Pick<StageTemplate, "version" | "approvalId" | "status" | "card">[]): boolean {
+  return templates.some((x) => x.version > t.version && x.approvalId !== null && !templateCardClosed(x) && !templateBlockedByNewerCard(x, templates));
+}
+
+export function templateStage(templates: readonly StageTemplate[]): { tone: "ok" | "info" | "warn" | "muted"; label: string; text: string } {
+  const on = templates.find((t) => t.status === "enabled");
+  if (on) return { tone: "ok", label: "정기 읽기 켜짐", text: `v${on.version}${ro(`v${on.version}`)} 정기적으로 읽어요.` };
+  const [t, ...older] = templates.filter((x) => x.status !== "retired").sort((a, b) => b.version - a.version);
+  if (!t) return { tone: "muted", label: "템플릿 없음", text: "아래에서 AI 와 대화로 읽기 템플릿을 만들어요." };
+  if (templateCardClosed(t)) {
+    const ready = older.find((x) => x.approvalId !== null && x.status === "applied" && !templateBlockedByNewerCard(x, templates) &&
+      x.card?.status === "applied" && x.card.answer === "approve" && x.card.identityVerified === true && x.card.channel !== "messenger" && templateTestPassed(x));
+    return ready
+      ? { tone: "info", label: "켜기 대기", text: `v${t.version} 카드는 닫혔어요. 시험 읽기를 통과한 v${ready.version}의 「켜기」를 눌러요.` }
+      : { tone: "warn", label: "카드 닫힘", text: `v${t.version} 카드는 닫혔어요 - 새 판을 제안해요.` };
+  }
+  if (t.status === "proposed") return { tone: "warn", label: "카드 적용 대기", text: `v${t.version} 카드에 답하고 적용한 뒤 시험 읽기를 해요.` };
+  if (templateTestPassed(t)) return { tone: "info", label: "켜기 대기", text: `v${t.version} 시험 읽기를 통과했어요. 켜야 정기적으로 읽어요.` };
+  if (t.test !== null && t.test.templateId === t.id && t.test.hash === t.hash) return { tone: "warn", label: "시험 읽기 실패", text: `v${t.version} 의 실패한 단계 이유를 확인한 뒤 다시 시험해요.` };
+  return { tone: "info", label: "시험 읽기 대기", text: `v${t.version} 카드를 적용했어요. 시험 읽기를 눌러 연결을 확인해요.` };
 }
 
 /** 명령 틀 정적 검사 규칙 키 → 사람이 읽는 이름(ORB-327 — 서버 카드 본문 src/observe/template-card.ts 와 같은 표). 모르는 키는 '검사'. */

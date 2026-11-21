@@ -84,8 +84,10 @@ test("ORB-294 Z-26·C-11 고객사 탭 프로젝트 빈 칸은 만들기 단추,
   assert.match(need, /<Why why=\{permit\.whyCreate\("project"\)\} \/>/);
   assert.deepEqual(empty.NEED_PROJECT.actions.map((a) => a.create), ["repo", "project"]);
   const projects = ui("pages/projects.tsx");
-  const work = projects.slice(projects.indexOf('title="이슈가 없어요"'), projects.indexOf('title="이슈가 없어요"') + 200);
-  assert.match(work, /hint="이슈를 만들어 담당에게 위임하면/);
+  // 안내 한 줄은 그대로 - 머리의 이슈 단추를 가리키는 말은 그 단추가 그려질 때(decideWhy === null)만(리뷰 W-7)
+  assert.match(projects, /<ListGroup empty=\{<span>\{decideWhy === null \? "열린 이슈가 없어요\. 머리의 이슈 단추로 새 일을 만들 수 있어요\." : "열린 이슈가 없어요\."\}<\/span>\}/);
+  assert.match(projects, /\{decideWhy === null && <Button variant="outline" onClick=\{\(\) => openCreate\("work", \{ projectId: p\.id \}\)\}>/, "빈 안내가 가리키는 단추의 조건이나 변형이 다르다");
+  assert.match(projects, /openCreate\("work", \{ projectId: p\.id \}\)/);
 });
 
 test("ORB-294 B-30·S31 모델이 없으면 만들기 창 두 탭·조직도·홈이 같은 말·같은 단추", () => {
@@ -109,7 +111,7 @@ test("ORB-294 B-30·S31 모델이 없으면 만들기 창 두 탭·조직도·�
   // 조직도 머리 단추도 홈 첫 세팅 ④처럼 두뇌가 없으면 꺼진다
   const org = ui("pages/org.tsx");
   assert.match(org, /const noBrain = brains\.error === null && brains\.data !== undefined && !canMakeAgent\(brains\.data\);/);
-  assert.match(org, /<Button className="rounded-full" disabled=\{noBrain\}/);
+  assert.match(org, /<Button className="rounded-md" disabled=\{noBrain\}/);
   assert.match(org, /\{noBrain && q\.data\.roots\.length > 0 && \(/, "빈 상태가 이미 말하는데 머리에서 또 말한다");
   assert.match(ui("components/first-setup.tsx"), /disabled=\{!canMakeAgent\(brains\.data\)\}/);
 });
@@ -153,7 +155,7 @@ test("ORB-294 S04·S64·S69·S23 꺼진 단추의 이유는 툴팁이 아니라 
   assert.match(box, /disabledReason=\{why\}/);
   assert.doesNotMatch(box, /\{why && <p/, "이유 줄이 두 번");
   const setup = ui("components/first-setup.tsx");
-  const row = setup.slice(setup.indexOf('aria-label="하루 모델 실행 한도"'), setup.indexOf("<Why why={limitWhy} />"));
+  const row = setup.slice(setup.indexOf('htmlFor="setup-budget-limit"'), setup.indexOf("<Why why={limitWhy} />"));
   assert.ok(row.length > 0);
   assert.doesNotMatch(row, /disabledReason=/, "이유 글이 「정하기」와 「무제한」 사이에 낀다");
   // 이유 줄은 단추 줄(「정하기」「무제한」「나중에」)이 닫힌 바로 뒤 — 단추 사이에 끼지 않는다(Codex r1: 늘 참이던 단언을 바꿈)

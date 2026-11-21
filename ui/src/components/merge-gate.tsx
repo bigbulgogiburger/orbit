@@ -2,11 +2,12 @@
 // 자동 병합은 없다. 병합·기록은 확인창을 여는 순간 본 판정 해시를 얼려 보내고, 서버가 병합 직전에 다시 판정해 다르면 막는다.
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { CircleCheck, GitBranch, GitMerge, ShieldAlert, Upload, UserCheck } from "lucide-react";
-import { ActionButton, CodeHint, EmptyState, IdChip, Labeled, LongText, Notice, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, CodeHint, EmptyState, IdChip, Labeled, LongText, Notice, Section, NextUp, StateBadge, Tone, When, Why } from "@/components/common";
 import { CheckFailures } from "@/components/check-help";
 import { Mascot } from "@/components/mascot";
 import { ActionProgress } from "@/components/action-progress";
 import { focusSection } from "@/lib/focus-section";
+import { openDeployForm } from "@/lib/deploy-guide";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -27,16 +28,21 @@ const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 - �
 export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
 // fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
-export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }: { base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>> }) {
+export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, refusal: heldRefusal }: { /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [lastResult, setLast] = useState<MergeResult | null>(null);
-  const [refusal, setRefusal] = useState<GateRefusal | null>(null);
+  const [ownRefusal, setRefusal] = useState<GateRefusal | null>(null);
+  const refusal = heldRefusal !== undefined ? heldRefusal : ownRefusal;
   const [pushed, setPushed] = useState<string | null>(null);
   // 병합·사람 검토 본문은 얼린 판정의 head·base 로 간다(mergeBody) — 판정을 읽을 때만 범위를 붙이면 된다.
   // 거절되면(ORB-252) 그 판정을 더는 믿지 않는다: 보류로 보이고(shownGate) 곧바로 다시 읽는다. 새 판정이 오면 풀린다.
   const refused = activeRefusal(gate.data, refusal);
   const g = shownGate(gate.data, refusal);
+  const updateRefusal = (next: GateRefusal | null) => {
+    setRefusal(next);
+    onRefusal?.(next);
+  };
   const refresh = () => {
     gate.reload();
     bumpChange();
@@ -46,7 +52,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
       // 거절 코드(GATE_CHANGED: …)는 화면 글에서 떼어지므로 원문(raw)으로 고른다(ORB-260).
       const m = (e as { raw?: unknown } | null)?.raw || (e as { message?: unknown } | null)?.message;
       const text = refusalText(typeof m === "string" ? m : String(e));
-      setRefusal({ hash: f.gateHash, text });
+      updateRefusal({ hash: f.gateHash, text });
       refresh();
       // 글만 바꾸고 status·code 는 지킨다 — 409 면 공통 알림의 「새로 읽기」 단추가 그대로 붙는다(묶음 B2: ORB-256)
       const out: Error & { status?: unknown; code?: unknown } = new Error(text);
@@ -141,7 +147,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
           ))}
 
           {ev && ev.openFindings.length > 0 && (
-            <div id="open-findings" className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
+            <div id="open-findings" className="space-y-2 rounded-lg p-4 ring-1 ring-border">
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <ShieldAlert className="size-4 text-warn" aria-hidden="true" /> 열린 필수 지적
               </h3>
@@ -156,7 +162,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
                         key={kind}
                         size="sm"
                         variant="outline"
-                        className="rounded-full"
+                        className="rounded-md"
                         disabled={resolveWhy !== null}
                         onAct={() => post(`${base}/findings/resolve`, { reviewId: f.reviewId, findingId: f.findingId, kind, reason: reason.trim() })}
                         confirmTitle={kind === "fixed" ? "'고쳤음'으로 처리할까요?" : "'수용'으로 처리할까요?"}
@@ -179,7 +185,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
           )}
 
           {needsHuman(g) && !nothing && (
-            <div className="space-y-2 rounded-2xl p-4 ring-1 ring-border">
+            <div className="space-y-2 rounded-lg p-4 ring-1 ring-border">
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <UserCheck className="size-4 text-primary" aria-hidden="true" /> 사람 검토 기록
               </h3>
@@ -190,8 +196,8 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
                   <ActionButton
                     key={v}
                     size="sm"
-                    variant={v === "approve" ? "default" : "destructive"}
-                    className="rounded-full"
+                    variant={v === "approve" ? "outline" : "destructive"}
+                    className="rounded-md"
                     disabled={scope.trim() === "" || why !== null || (v === "approve" && approveWhy !== null)}
                     title={why ?? (v === "approve" && approveWhy !== null ? approveWhy : undefined)}
                     freeze={seenNow}
@@ -245,10 +251,10 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
   );
 
   return (
-    <section id="merge-gate" tabIndex={-1} className="surface relative overflow-hidden" aria-label="머지 게이트">
-      <div aria-hidden="true" className={pass || merged ? "absolute inset-x-0 top-0 h-1 bg-ok" : "absolute inset-x-0 top-0 h-1 bg-warn"} />
-      <div className="space-y-5 p-5 sm:p-7">
-        <ActionProgress steps={[{key:"decision",label:"1 결정"},{key:"merge",label:"2 merge"},{key:"push",label:"3 push"},{key:"deploy",label:"4 배포"}]} current={pushed!==null&&pushed===(merged?.newOid??last?.newOid)?"deploy":merged||last?"push":g.evidence?.decision.effective?"merge":"decision"}/>
+    <section id="merge-gate" tabIndex={-1} className="min-w-0" aria-label="머지 게이트">
+
+      <div className="min-w-0 space-y-5">
+        <div className="[&_ol]:flex-wrap [&_li]:min-w-fit [&_li]:shrink-0"><ActionProgress steps={[{key:"decision",label:"1 결정"},{key:"merge",label:"2 merge"},{key:"push",label:"3 push"},{key:"deploy",label:"4 배포"}]} current={pushed!==null&&pushed===(merged?.newOid??last?.newOid)?"deploy":merged||last?"push":g.evidence?.decision.effective?"merge":"decision"}/></div>
         <div className="flex flex-wrap items-start gap-3">
           <Mascot seed="merge-gate" system mood={pass || merged ? "idle" : "waiting"} size={44} />
           <div className="min-w-0 flex-[1_1_16rem]">
@@ -261,7 +267,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
               )}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h2 className="text-lg leading-snug font-bold sm:text-xl">{merged ? "합쳤어요" : pass ? "합쳐도 돼요" : nothing ? "합칠 것이 없어요" : "아직 합치면 안 돼요"}</h2>
+              <h2 className="text-base leading-snug font-semibold">{merged ? "합쳤어요" : pass ? "합쳐도 돼요" : nothing ? "합칠 것이 없어요" : "아직 합치면 안 돼요"}</h2>
               <StateBadge k={merged ? "succeeded" : pass ? "PASS" : "HOLD"} text={merged ? "합침" : pass ? "통과" : "보류"} />
             </div>
             {merged ? (
@@ -295,8 +301,8 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
         </div>
 
         {merged ? (
-          <details className="rounded-2xl p-4 ring-1 ring-border">
-            <summary className="cursor-pointer text-sm font-semibold text-pretty">합친 뒤에 남은 안내 {g.explain.length}개 - 이미 합친 변경이라 다시 합칠 수 없어요</summary>
+          <details className="rounded-lg p-4 ring-1 ring-border">
+            <summary className="min-h-6 cursor-pointer text-sm font-semibold text-pretty">합친 뒤에 남은 안내 {g.explain.length}개 - 이미 합친 변경이라 다시 합칠 수 없어요</summary>
             <div className="mt-3 space-y-5">{warnings}</div>
           </details>
         ) : nothing ? (
@@ -304,8 +310,8 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
             <Notice tone="info" icon={<CircleCheck className="size-4" />}>
               <b>합칠 것이 없어요</b> - head 가 이미 {branch} 에 들어 있어요. 검사·리뷰를 다시 하지 않아도 돼요. 새 커밋이 오면 그 변경으로 다시 판정해요.
             </Notice>
-            <details className="rounded-2xl p-4 ring-1 ring-border" data-testid="nothing-to-merge">
-              <summary className="cursor-pointer text-sm font-semibold text-pretty">판정에 남은 안내 {g.explain.length}개 - 합칠 것이 없어 풀지 않아도 돼요</summary>
+            <details className="rounded-lg p-4 ring-1 ring-border" data-testid="nothing-to-merge">
+              <summary className="min-h-6 cursor-pointer text-sm font-semibold text-pretty">판정에 남은 안내 {g.explain.length}개 - 합칠 것이 없어 풀지 않아도 돼요</summary>
               <div className="mt-3 space-y-5">{warnings}</div>
             </details>
           </>
@@ -317,7 +323,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
           <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
             <b>판정을 다시 확인해야 해요</b> - {refused.text}
             <span className="mt-2 block">
-              <Button type="button" size="sm" variant="outline" className="rounded-full" disabled={gate.refreshing} onClick={() => { setRefusal(null); refresh(); }}>
+              <Button type="button" size="sm" variant="outline" className="rounded-md" disabled={gate.refreshing} onClick={() => { updateRefusal(refused && { ...refused, until: gate.data }); refresh(); }}>
                 판정 다시 읽기
               </Button>
             </span>
@@ -342,15 +348,16 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
           </Notice>
         )}
 
-        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border/60 pt-4">
+        <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border pt-4" data-repo-action="merge">
           <span className="mr-auto text-xs text-muted-foreground">
             판정 <span className="font-mono">{short(g.gateHash.replace("sha256:", ""), 12)}</span>
           </span>
           {/* 결정 권한이 없으면 병합 단추를 숨기고 이유 한 줄(ORB-244) — 판정 조건(canMerge)은 그대로. */}
           {why === null && (
           <ActionButton
-            className="rounded-full px-6"
+            className="rounded-md px-6"
             disabled={!canMerge(g)}
+            variant="outline"
             busyLabel="merge 중…"
             freeze={seenNow}
             changed={changed}
@@ -362,6 +369,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
             ok={(r) => `merge 했어요 - ${branchName(r.targetRef)} ← ${short(r.newOid, 10)}`}
             after={(r) => {
               setLast(r);
+              onMerged?.(r);
               refresh();
             }}
             title={canMerge(g) ? "판정 통과 - 사람이 눌러야 합쳐져요" : nothing ? nothingMergeText(branch) : MERGE_OFF_TEXT}
@@ -381,6 +389,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
           )}
         </div>
 
+        {merged && !last && pushed === null && <NextUp />}
         {last && (
           <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
             <b>merge 했어요</b> - {branchName(last.targetRef)} branch 가 <span className="font-mono">{short(last.oldOid, 10)}</span> → <span className="font-mono">{short(last.newOid, 10)}</span> 로 바뀌었어요.
@@ -388,9 +397,10 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
           </Notice>
         )}
 
+        {last && pushed === null && <NextUp />}
         {(merged || last) && <p className="text-sm">다음: push 미리 보기를 읽고 원격으로 올려 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("repo-push")}>push 칸으로</Button></p>}
 
-        {canShowPush(g, last) && <PushBox key={`${base}:${merged?.newOid??last?.newOid??""}`} base={base} projectId={g.projectId} mergeSha={merged?.newOid??last?.newOid??null} onPushed={setPushed}/>}
+        {canShowPush(g, last) && <PushBox key={`${base}:${merged?.newOid??last?.newOid??""}`} base={base} projectId={g.projectId} mergeSha={merged?.newOid??last?.newOid??null} onPushed={(sha) => { setPushed(sha); onPushed?.(sha); }} onPushReady={onPushReady}/>}
 
         <div>
           <h3 className="mb-2 text-sm font-semibold">최근 merge</h3>
@@ -417,7 +427,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {} }
 // 병합 뒤 원격 push(ORB-199) — 병합을 끝낸 상태에서만 그린다. 누르면 서버 미리 보기(원격·주소·브랜치·commit)를 읽고,
 // 확인창에서 [push] 를 눌러야 그 미리 보기의 지문(viewHash)으로만 보낸다. 미리 보기는 원격을 읽으므로 화면이 저절로 다시 읽지 않는다.
 // 결정 권한(전체 owner·프로젝트 owner·approver)이 없으면 버튼을 끄고 이유를 보인다(ORB-208, 표시용 — 서버가 다시 검사한다).
-function PushBox({ base, projectId, mergeSha, onPushed }: { base: string; projectId: string; mergeSha: string | null; onPushed:(sha:string)=>void }) {
+function PushBox({ base, projectId, mergeSha, onPushed, onPushReady }: { base: string; projectId: string; mergeSha: string | null; onPushed:(sha:string|null)=>void; onPushReady?: (ready: boolean) => void }) {
   const pending = useRef(false);
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
@@ -435,6 +445,8 @@ function PushBox({ base, projectId, mergeSha, onPushed }: { base: string; projec
     setPreview(null);
     setError(null);
     setResult(null);
+    // 원격을 다시 읽는 동안·못 읽으면·다른 상태면 예전 '올라가 있어요'를 지운다 - 새 미리 보기가 같은 사실을 말할 때만 다시 올린다(RV3-B3)
+    onPushed(null);
     return get<PushPreview>(`${base}/push`)
       .then((p)=>{setPreview(p);if(p.ok&&p.state==="up-to-date"&&p.sha!==null)onPushed(p.sha);}, (e: Error) => { setError(e.message); throw e; })
       .finally(() => { pending.current = false; setLoading(false); });
@@ -444,13 +456,15 @@ function PushBox({ base, projectId, mergeSha, onPushed }: { base: string; projec
   const p = preview;
   const pushedSha = result?.sha ?? (p?.ok && p.state === "up-to-date" ? p.sha : null);
   const sameMerge = pushedSha !== null && pushedSha === mergeSha;
+  const ready = p?.state === "ready" && canPush(p) && decide === true && !loading && !pushing;
+  useEffect(() => { onPushReady?.(ready); return () => onPushReady?.(false); }, [ready, onPushReady]);
   return (
-    <div id="repo-push" tabIndex={-1} className="space-y-3 rounded-2xl p-4 ring-1 ring-border" aria-label="원격 push">
+    <div id="repo-push" tabIndex={-1} className="space-y-3 rounded-lg p-4 ring-1 ring-border" aria-label="원격 push">
       <div className="flex flex-wrap items-center gap-3">
         <h3 className="mr-auto flex items-center gap-2 text-sm font-semibold">
           <Upload className="size-4 text-primary" aria-hidden="true" /> 원격으로 push
         </h3>
-        <ActionButton size="sm" variant="outline" className="rounded-full" busyLabel="읽는 중…" disabled={loading || pushing || decide !== true} disabledReason={pushing?"push 중이에요 - 끝나면 다시 읽을 수 있어요":loading?"미리 보기를 읽는 중이에요":decide!==true?NO_DECIDE_PUSH:null} title={decide === false ? NO_DECIDE_PUSH : undefined} onAct={load}>
+        <ActionButton size="sm" variant="outline" className="rounded-md" busyLabel="읽는 중…" disabled={loading || pushing || decide !== true} disabledReason={pushing?"push 중이에요 - 끝나면 다시 읽을 수 있어요":loading?"미리 보기를 읽는 중이에요":decide!==true?NO_DECIDE_PUSH:null} title={decide === false ? NO_DECIDE_PUSH : undefined} onAct={load}>
           {p ? "미리 보기 다시 읽기" : "원격으로 push"}
         </ActionButton>
       </div>
@@ -485,9 +499,10 @@ function PushBox({ base, projectId, mergeSha, onPushed }: { base: string; projec
         </Notice>
       )}
       {p && p.state === "ready" && (
-        <div className="flex justify-end">
+        <div className="flex justify-end" data-repo-action="push">
           <ActionButton
-            className="rounded-full px-6"
+            className="rounded-md px-6"
+            variant="outline"
             busyLabel="push 중…"
             onBusyChange={setPushing}
             disabled={loading || pushing || !canPush(p) || decide !== true}
@@ -516,8 +531,9 @@ function PushBox({ base, projectId, mergeSha, onPushed }: { base: string; projec
           {pushResultText(result)}
         </Notice>
       )}
+      {sameMerge && <NextUp />}
       {pushedSha !== null && !sameMerge && <p className="text-sm">이 push는 화면에 열린 merge와 다른 커밋이에요. 해당 merge 화면에서 다음 단계를 확인해 주세요.</p>}
-      {sameMerge && <p className="text-sm">다음: 배포 카드를 받아 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("deploy-panel")}>배포 칸으로</Button></p>}
+      {sameMerge && <p className="text-sm">다음: 배포 카드를 받아 주세요. <Button type="button" variant="link" size="sm" onClick={()=>openDeployForm()}>배포 칸으로</Button></p>}
       {sameMerge && p?.state === "up-to-date" && <p className="text-xs text-pretty text-muted-foreground">배포 카드가 커밋이 원격에 없다고 하면, 저장소 폴더의 터미널에서 <code>git fetch {p.remote}</code>로 원격 정보를 갱신한 뒤 새 배포 카드를 받아 주세요.</p>}
     </div>
   );

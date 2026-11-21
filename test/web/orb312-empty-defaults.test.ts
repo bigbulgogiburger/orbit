@@ -55,7 +55,7 @@ test("ORB-312 4 은퇴한 에이전트의 빈 실행 기록: '깨어나 일하�
   // ORB-320 3 이 같은 결함을 먼저 고쳐 main 에 들어갔다 — 묶을 때 그 한 길(RETIRED_NOTE)로 합쳤다. 은퇴하면 빈 기록 칸이 「하트비트로」를 권하지 않는다.
   const org = ui("pages/org.tsx");
   // ORB-329 3: 실행 칸은 그 칸의 상태만(은퇴 문장은 머리 띠에 한 번) — 그래도 「하트비트로」를 권하지 않는다
-  assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_RUNS_EMPTY\}<\/p> : <RunRows/);
+  assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_RUNS_EMPTY\}<\/p> : <AgentRunRows/);
   assert.doesNotMatch(/export const RETIRED_RUNS_EMPTY = "([^"]+)"/.exec(org)![1]!, /깨어나 일하면|하트비트/);
   const note = /export const RETIRED_NOTE = "([^"]+)"/.exec(org)![1]!;
   assert.match(note, /은퇴해서 더 일하지 않아요/);
@@ -82,7 +82,7 @@ test("ORB-312 6 스킬 제안 범위: 보이는 값과 「제안하기」가 보
   assert.equal(skillScopeValue("p2", "p1", false), "p2");
   const s = ui("pages/skills.tsx");
   assert.match(s, /const value = skillScopeValue\(target, defaultProject\.current, isOwner\);/);
-  assert.match(s, /<NativeSelect value=\{value\} onChange=/);
+  assert.match(s, /<NativeSelect id="propose-scope" value=\{value\} onChange=/);
   assert.match(s, /const scope = value === "global" \? "global" : "project";/);
   assert.match(s, /\{value === "" && \(\n\s*<NativeSelectOption value="" disabled>/, "고를 것이 없을 때 보이는 값이 상태와 다르다");
 });
@@ -93,5 +93,5 @@ test("ORB-312 7 점검 추가: 프로젝트가 없으면 '고르세요'뿐인 �
   assert.ok(NEED_PROJECT.actions.some((a) => a.create === "repo"));
   const h = ui("pages/heartbeat.tsx");
   const add = h.slice(h.indexOf("function AddRoutine"), h.indexOf("<form", h.indexOf("function AddRoutine")));
-  assert.match(add, /const need = dir\.ready \? routineNeed\(dir\.projects\) : null;\n\s*if \(need !== null\)\n\s*return \(\n\s*<div className="mt-3">\n\s*<NeedBox need=\{need\} \/>/);
+  assert.match(add, /const need = dir\.ready \? routineNeed\(dir\.projects\) : null;\n\s*if \(need !== null\)\n\s*return \(\n\s*<div className="mt-3 secondary-actions">\n\s*<NeedBox need=\{need\} \/>/);
 });

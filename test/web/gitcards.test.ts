@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createBudget } from "../../src/budget/budget.ts";
 import { type Person, type Project, addPerson, addRepo, createProject } from "../../src/org/projects.ts";
+import { endRun, startRun } from "../../src/org/runs.ts";
+import { createWork } from "../../src/org/work.ts";
 import { readContext } from "../../src/runner/context.ts";
 import { gitSpawns } from "../../src/runner/git.ts";
 import { saveResolution } from "../../src/runner/resolutions.ts";
@@ -274,4 +276,44 @@ test("승인 안 된 저장소·정책 없는 저장소의 카드는 available=f
   assert.equal(c.available, false);
   assert.equal(c.code, "NO_POLICY");
   assert.equal((await o.post(`${base}/card/issue`)).status, 409, "정책 없는 저장소에 카드가 발급됐다");
+});
+
+test("카드 응답의 이슈 이름(work): 위임 후보의 범위에서만 - 다른 저장소·다른 커밋·후보가 아닌 실행에서는 지어내지 않는다", async () => {
+  type WithWork = CardState & { work?: { id: string; title: string } | null };
+  const { app, o, base, project, root } = await world();
+  const c0 = (await o.get(`${base}/card`)).json as WithWork;
+  assert.equal(c0.available, true);
+  assert.equal(c0.work, null, "위임 후보가 아닌 범위에 이슈 이름을 지어냈다");
+  const w = createWork(app, { projectId: project.id, title: "배송비 계산 추가" }, "test");
+  const run = (refs: Record<string, unknown>, end: Record<string, unknown>, outcome = "candidate") => {
+    const r = startRun(app, { kind: "delegate", projectId: project.id, workItemId: w.id, refs });
+    endRun(app, r.id, { status: "succeeded", outcome, refs: end });
+  };
+  // 후보가 아닌 실행 · 다른 저장소 · 다른 커밋은 세지 않는다
+  run({ repoRoot: root }, { commit: c0.head, base: c0.base }, "no-change");
+  run({ repoRoot: "f".repeat(40) }, { commit: c0.head, base: c0.base });
+  run({ repoRoot: root }, { commit: "e".repeat(40), base: c0.base });
+  assert.equal(((await o.get(`${base}/card`)).json as WithWork).work, null);
+  run({ repoRoot: root }, { commit: c0.head, base: c0.base });
+  const c1 = (await o.get(`${base}/card`)).json as WithWork;
+  assert.deepEqual(c1.work, { id: w.id, title: "배송비 계산 추가" });
+  // 카드 판 자체는 그대로다(이름만 덧붙는다)
+  assert.equal(c1.viewHash, c0.viewHash);
+  assert.equal(c1.head, c0.head);
+  // 다른 프로젝트의 것은 내지 않는다 - 같은 저장소·같은 커밋의 후보 실행이라도(새 세상에서: 위의 맞는 실행이 섞이지 않게)
+  const b = await world();
+  const cb = (await b.o.get(`${b.base}/card`)).json as WithWork;
+  const other = createProject(b.app, { name: "다른 프로젝트" }, "test");
+  const candidate = (projectId: string, workItemId: string) => {
+    const r = startRun(b.app, { kind: "delegate", projectId, workItemId, refs: { repoRoot: b.root } });
+    endRun(b.app, r.id, { status: "succeeded", outcome: "candidate", refs: { commit: cb.head, base: cb.base } });
+  };
+  // (1) 다른 프로젝트에 적힌 실행은 찾지 않는다(이 프로젝트의 실행만 본다) - 그 실행이 이 프로젝트의 이슈를 가리켜도
+  const mine = createWork(b.app, { projectId: b.project.id, title: "이 프로젝트 이슈" }, "test");
+  candidate(other.id, mine.id);
+  assert.equal(((await b.o.get(`${b.base}/card`)).json as WithWork).work, null, "다른 프로젝트에 적힌 실행으로 이름을 냈다");
+  // (2) 이 프로젝트의 실행이 다른 프로젝트의 이슈를 가리키면 그 제목을 내지 않는다
+  const foreign = createWork(b.app, { projectId: other.id, title: "남의 프로젝트 이슈" }, "test");
+  candidate(b.project.id, foreign.id);
+  assert.equal(((await b.o.get(`${b.base}/card`)).json as WithWork).work, null, "다른 프로젝트의 이슈 제목이 샜다");
 });

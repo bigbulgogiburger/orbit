@@ -62,7 +62,7 @@ function NotFound() {
         title="길을 잃었어요 - 없는 화면이에요"
         hint="주소가 바뀌었거나 지워진 대상일 수 있어요."
         action={
-          <Button asChild className="rounded-full">
+          <Button asChild>
             <a href="#/">홈으로</a>
           </Button>
         }
@@ -100,7 +100,7 @@ function pageOf(r: RouteMatch): ReactNode {
     case "agent":
       return <AgentPage id={p.id!} />;
     case "runs":
-      return <RunsPage focus={runFocusOf(r.query)} />;
+      return <RunsPage key={r.query.get("project") ?? ""} focus={runFocusOf(r.query)} project={r.query.get("project") ?? ""} />;
     case "heartbeat":
       return <HeartbeatPage />;
     case "brains":
@@ -171,18 +171,17 @@ export function App() {
             e.preventDefault();
             document.getElementById("view")?.focus();
           }}
-          className="sr-only z-[200] rounded-full bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
+          className="sr-only z-[200] rounded-md bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-3 focus:left-3"
         >
           본문으로
         </a>
         <SidebarProvider>
           <AppSidebar />
           <SidebarInset className="min-w-0 overflow-x-clip">
-            <div className="aurora" aria-hidden="true" />
             <SessionBanner />
             <Topbar title={title} />
-            <main id="view" tabIndex={-1} className="relative z-[1] mx-auto w-full max-w-[1280px] flex-1 px-4 pt-6 pb-16 outline-none sm:px-6 lg:px-8">
-              <div key={route.path + "?" + route.query.toString()} className="page-in">
+            <main id="view" tabIndex={-1} className="relative z-[1] mx-auto w-full max-w-[1280px] flex-1 px-4 pt-6 pb-16 outline-none lg:px-6">
+              <div key={route.path + "?" + route.query.toString()}>
                 <ErrorBoundary>{pageOf(route)}</ErrorBoundary>
               </div>
             </main>

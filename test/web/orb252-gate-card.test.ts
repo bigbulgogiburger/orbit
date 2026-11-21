@@ -107,7 +107,7 @@ test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 - �
   // 이미 답·적용된 카드에서는 화면이 추천을 숨긴다 — 게이트와 엇갈린 추천을 보이지 않게
   for (const kind of ["effective", "answered", "unverified", "recorded"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), false, kind);
   for (const kind of ["none", "open", "view-changed"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), true, kind);
-  assert.match(ui("pages/repo.tsx"), /\{noDecision === null && recommendVisible\(st\) && <CardRecommend /);
+  assert.match(ui("pages/repo.tsx"), /\{noDecision === null && recommendVisible\(st\) && <ListRow /);
 });
 
 test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면이 옛 판과 같다 - 칸도 문구도 그대로라 열린 카드의 화면 해시가 바뀌지 않는다", async () => {
@@ -216,7 +216,17 @@ test("ORB-252 화면: 거절이 걸린 동안(같은 판정 해시) 칸은 보�
   assert.ok(again, "다시 읽기 단추가 없다");
   again.props.onClick();
   assert.equal(held.reloads.length, 1);
-  assert.deepEqual(held.sets[REFUSAL_SLOT], [null]);
+  // 다시 읽기는 거절을 바로 지우지 않는다 - 보던 응답을 적어 두고 새 응답이 올 때 푼다(RV6: 다시 읽는 동안 통과로 보이지 않게)
+  // (화면 모듈은 다른 실행 맥락에서 돌아 객체 원형이 달라 칸마다 견준다)
+  const set = held.sets[REFUSAL_SLOT] as { hash: string; text: string; until?: unknown }[];
+  assert.equal(set.length, 1);
+  assert.equal(set[0]!.hash, refusal.hash);
+  assert.equal(set[0]!.text, refusal.text);
+  assert.equal(set[0]!.until, PASS, "보던 응답을 적지 않았다");
+  const waiting = renderPanel(PASS, [undefined, undefined, undefined, { ...refusal, until: PASS }], async () => ({}));
+  assert.equal(mergeButton(waiting.tree).props.disabled, true, "새 응답 전에 merge 가 다시 켜졌다");
+  const reread = renderPanel({ ...PASS }, [undefined, undefined, undefined, { ...refusal, until: PASS }], async () => ({}));
+  assert.equal(mergeButton(reread.tree).props.disabled, false, "새 응답이 와도 풀리지 않는다");
 
   const fresh = renderPanel({ ...PASS, gateHash: `sha256:${"c".repeat(64)}` }, [undefined, undefined, undefined, refusal], async () => ({}));
   assert.match(textOf(fresh.tree), /합쳐도 돼요/);
@@ -295,8 +305,12 @@ test("ORB-252 E-09: 새 커밋으로 옛 답이 효력을 잃었으면 카드가
   // ORB-290 S37: 관계없는 다른 가지(다른 base)의 답으로는 안내하지 않는다 · base 를 모르면 말하지 않는다.
   assert.equal(decision.priorAnswerNote([{ answer: "reject", state: "APPLIED", base: "b".repeat(40) }], B), null);
   assert.equal(decision.priorAnswerNote([{ answer: "reject", state: "APPLIED", base: B }], null), null);
-  const t = textOf(renderRepo(VIEW, { others: [{ cardId: "old", version: 1, state: "APPLIED", answer: "approve", tree: "t", head: "h".repeat(40), base: "a".repeat(40), at: "2026-11-15T00:00:00Z" }] }));
-  assert.match(t, /아직 결정 카드가 없어요/);
+  // 옛 적용 답(others)이 있는 그 화면에서: 상태 줄은 '카드 없음'이고 '적용됨'처럼 보이지 않는다
+  const withOld = renderRepo(VIEW, { others: [{ cardId: "old", version: 1, state: "APPLIED", answer: "approve", tree: "t", head: "h".repeat(40), base: "a".repeat(40), at: "2026-11-15T00:00:00Z" }] });
+  const t = textOf(withOld);
+  const strip = flat(withOld).find(n => n.type === "StatusStrip");
+  assert.match(strip?.props.label ?? "", /아직 결정 카드가 없어요/);
+  assert.doesNotMatch(`${strip?.props.label} ${textOf(strip?.children)}`, /적용됨|효력 있음/);
   assert.match(t, /그 답은 이 변경에 쓰이지 않아요/);
 });
 

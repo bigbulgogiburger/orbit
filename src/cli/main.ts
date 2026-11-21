@@ -15,7 +15,7 @@ import { loadResolutions, withResolutions } from "../runner/resolutions.ts";
 import { liveReviewStatusOf } from "../runner/review-status.ts";
 import { loadReceipts, loadReviews } from "../runner/store.ts";
 import { freshnessOf, sameRepo } from "../contract/freshness.ts";
-import { EXIT, type Io, UsageError, type Spec, oneLine, parseArgs, short, str } from "./common.ts";
+import { EXIT, type Io, UsageError, type Spec, oneLine, parseArgs, repoRefusalText, short, str } from "./common.ts";
 import { cardMain } from "./card.ts";
 import { cliExternalFence } from "./hostchange.ts";
 import { DAEMON_USAGE, daemonMain } from "./daemon.ts";
@@ -65,7 +65,19 @@ const usage = (): string => {
   return extra === "" ? USAGE : USAGE.replace(`${ORG_USAGE}\n`, `${ORG_USAGE}\n${extra}\n`);
 };
 
-/** 한 명령 묶음의 사용법 — 그 묶음 줄·이어지는 들여쓴 줄·종료 코드 줄. 그런 묶음이 없으면 null. */
+const START = `orbit - 내 PC에서 도는 에이전트 관제 화면이에요. 확인이 필요한 결정만 사람에게 와요.
+
+처음이면
+  1. orbit up       Orbit을 띄워요. 뒤에서 돌리려면 orbit up --detach를 써요.
+  2. orbit open     브라우저에서 화면을 열어요.
+  3. 화면의 첫 세팅에서 프로젝트·저장소·모델·에이전트를 연결해요.
+
+  orbit doctor     이 PC의 준비 상태를 봐요.
+  orbit down       Orbit을 내려요.
+전체 명령: orbit help all · 묶음별: orbit help <묶음>(예: orbit help card)
+`;
+
+/** 한 명령 묶음의 사용법 — 그 묶음 줄·이어지는 들여쓴 줄(8칸 이상 - 옵션 풀이 줄 포함)·종료 코드 줄. 그런 묶음이 없으면 null. */
 function groupUsage(group: string): string | null {
   const lines = usage().split("\n");
   const mine: string[] = [];
@@ -74,7 +86,7 @@ function groupUsage(group: string): string | null {
   let inGroup = false;
   for (const l of lines) {
     if (l.startsWith("  orbit ")) inGroup = l.startsWith(`  orbit ${head} `) || l === `  orbit ${head}`;
-    else if (!/^ {10,}\S/.test(l)) inGroup = false;
+    else if (!/^ {8,}\S/.test(l)) inGroup = false;
     if (inGroup) mine.push(l);
   }
   if (mine.length === 0) return null;
@@ -82,10 +94,53 @@ function groupUsage(group: string): string | null {
   return `${[...mine, "", ...exits].join("\n")}\n`;
 }
 
+/** 모르는 명령은 한 곳에서 짧게 안내해요. 후보는 실제 도움말에서만 가져와요. */
+function commandNames(): string[] {
+  return usage().split("\n").filter((line) => line.startsWith("  orbit ")).flatMap((line) => {
+    const syntax = line.slice("  orbit ".length).split(/ {2,}/)[0]!
+      .replace(/<[^>]*>|\[[^\]]*\]/g, "").replace(/\s+/g, " ").replace(/ \|/g, "|").trim();
+    const names = /^[a-z][a-z0-9-]*(?: [a-z][a-z0-9-]*(?:\|[a-z][a-z0-9-]*)*)*/.exec(syntax)?.[0];
+    return names === undefined ? [] : names.split(" ").reduce<string[]>((prefixes, word) =>
+      prefixes.flatMap((prefix) => word.split("|").map((w) => `${prefix} ${w}`.trim())), [""]);
+  });
+}
+
+function unknownCommandText(message: string, argv: readonly string[]): string {
+  const group = argv[0] ?? "";
+  const grouped = groupUsage(group) !== null;
+  const commands = commandNames();
+  const needle = oneLine(grouped ? argv.slice(1).join(" ") : group, 80);
+  const candidates = [...new Set(commands.map((c) => grouped ? c.startsWith(`${group} `) ? c.slice(group.length + 1) : "" : c.split(" ")[0]!))].filter(Boolean);
+  const suggestions = candidates.map((c) => ({ command: c, distance: editDistance(needle, c) }))
+    .filter((c) => needle !== "" && c.distance <= Math.min(3, Math.ceil(needle.length / 3)))
+    .sort((a, b) => a.distance - b.distance || a.command.localeCompare(b.command)).slice(0, 3);
+  return [oneLine(message), ...(suggestions.length === 0 ? [] : [`비슷한 명령: ${suggestions.map((c) => `orbit ${grouped ? `${group} ` : ""}${c.command}`).join(" · ")}`]),
+    grouped ? `묶음 명령: orbit help ${group}` : "전체 명령: orbit help all"].join("\n") + "\n";
+}
+
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 0; i < a.length; i++) {
+    const next = [i + 1];
+    for (let j = 0; j < b.length; j++) next.push(Math.min(next[j]! + 1, row[j + 1]! + 1, row[j]! + (a[i] === b[j] ? 0 : 1)));
+    row = next;
+  }
+  return row[b.length]!;
+}
+
+/** `orbit help <모르는 낱말>` — 도움말 요청이라 종료 0(기준선과 같음), 그런 묶음이 없다는 말과 묶음 목록. */
+function unknownGroupText(word: string): string {
+  const groups = [...new Set(commandNames().map((c) => c.split(" ")[0]!))].filter((g) => groupUsage(g) !== null);
+  return `"${oneLine(word, 80)}" 라는 명령 묶음은 없어요\n묶음: ${groups.join(" · ")}\n묶음별: orbit help <묶음> · 전체 명령: orbit help all\n`;
+}
+
 export async function main(argv: readonly string[], io: Io): Promise<number> {
   const [group, sub, ...rest] = argv;
   if (group === undefined || group === "help" || group === "--help" || group === "-h") {
-    io.out(usage());
+    // help·--help·-h 는 뒤 낱말까지 같은 결과 — all 이면 전체, 묶음이면 그 묶음, 모르는 낱말이면 묶음 목록(모두 0).
+    if (sub === "all" || sub === "--all") io.out(usage());
+    else if (sub !== undefined) io.out(groupUsage(sub) ?? unknownGroupText(sub));
+    else io.out(START);
     return EXIT.ok;
   }
   // 버전은 홀로만 — 뒤에 무엇이 붙으면(--help 포함) 사용법 오류다.
@@ -138,7 +193,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       const json = p.flags.json === true;
       const repoDir = resolve(io.cwd, str(p.flags.repo) ?? ".");
       const refuse = (message: string): number => {
-        io.err(`${message}\n`);
+        io.err(`${repoRefusalText(message, repoDir)}\n`);
         return EXIT.refused;
       };
 
@@ -232,7 +287,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       const json = p.flags.json === true;
       const repoDir = resolve(io.cwd, str(p.flags.repo) ?? ".");
       const refuse = (message: string): number => {
-        io.err(`${message}\n`);
+        io.err(`${repoRefusalText(message, repoDir)}\n`);
         return EXIT.refused;
       };
 
@@ -313,7 +368,13 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
     throw new UsageError(`모르는 명령: ${argv.join(" ")}`);
   } catch (e) {
     if (e instanceof UsageError) {
-      io.err(`${e.message}\n\n${usage()}`);
+      const subs = commandNames().filter((c) => c.startsWith(`${group} `)).map((c) => c.split(" ")[1]!);
+      const unknown = e.message.startsWith("모르는 명령:") || (sub !== undefined && !sub.startsWith("-") && subs.length > 0 && !subs.includes(sub));
+      // 사용법은 그 묶음 것만 보인다 - 전체(100줄 넘음)를 쏟으면 위의 이유 한 줄이 화면 밖으로 밀린다(ORB-370). 묶음을 모르면 전체.
+      const mine = group === undefined ? null : groupUsage(group);
+      // 묶음 이름만 쳤다(orbit memory) - 모르는 명령이 아니라 '무엇을 할지'가 빠진 것이다. 그 묶음에서 할 수 있는 것을 바로 보인다.
+      if (sub === undefined && mine !== null) io.err(`${e.message.startsWith("모르는 명령:") ? `orbit ${group} 뒤에 할 일을 적어 주세요.` : e.message}\n\n${mine}`);
+      else io.err(unknown ? unknownCommandText(`모르는 명령: ${argv.join(" ")}`, argv) : `${e.message}\n\n${mine ?? usage()}`);
       return EXIT.usage;
     }
     if (e instanceof GitError || e instanceof ConfigError || e instanceof PolicyError || e instanceof Error) {

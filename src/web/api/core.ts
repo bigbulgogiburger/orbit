@@ -17,9 +17,9 @@ import { createGoal, goalTree, setGoalStatus, goalSubtreeIds } from "../../org/g
 import { type Person, addPerson, attachRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, setMember, syncProjects, updateProject } from "../../org/projects.ts";
 import { pickupStatus } from "../../heartbeat/pickup-scope.ts";
 import { unattendedView } from "../../heartbeat/gates.ts";
-import { agentRunStates, endRun, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
+import { agentRunStates, endRun, hasSuccessfulObserveReads, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
-import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork, workCounts } from "../../org/work.ts";
+import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork, workBlockedBy, workCounts } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
@@ -96,8 +96,11 @@ route("POST", "/api/repos", ({ app, body, actor, person }) => {
 });
 route("GET", "/api/projects/:id", ({ app, params, person }) => {
   const p = getProject(app, params.id as string);
+  // runs: 성공한 모니터링 정기 읽기는 뺀다(홈과 같은 규칙) - 몇 분마다 쌓여 위임·실패한 실행이 30건 밖으로 밀렸다. 전부는 실행 기록 화면(/api/runs)에서 본다.
+  // runsHidObserveReads: 뺀 것이 하나라도 있으면 true - 화면은 그때만 뺐다고 말한다
   // unattended(ORB-300): 무인 실행 안내를 입장 규칙 그대로 — 격리 장소가 있는지, 자동 검사·무인 맡기기(두뇌 장소까지)가 각각 열리는지
-  return { project: p, members: listMembers(app, p.id), canManageMembers: canManageProject(app, person.id, p.id), agents: listAgents(app, { projectId: p.id }), runs: listRuns(app, { projectId: p.id, limit: 30 }), work: listWork(app, { projectId: p.id, limit: 200 }), approvals: listApprovals(app, { projectId: p.id, status: ["open", "answered"] }), unattended: unattendedView(app, p.id, leadOf(app, p.id)?.brain ?? null) };
+  // 이슈는 열린 것만 읽는다 - 끝난 것이 상한(200)을 먼저 채워 열린 이슈가 '없어요'로 보이지 않게(RV3-M1)
+  return { project: p, members: listMembers(app, p.id), canManageMembers: canManageProject(app, person.id, p.id), agents: listAgents(app, { projectId: p.id }), runs: listRuns(app, { projectId: p.id, hideSuccessfulObserveReads: true, limit: 30 }), runsHidObserveReads: hasSuccessfulObserveReads(app, p.id), work: listWork(app, { projectId: p.id, status: ["backlog", "todo", "in_progress", "in_review", "blocked"], limit: 200 }), approvals: listApprovals(app, { projectId: p.id, status: ["open", "answered"] }), unattended: unattendedView(app, p.id, leadOf(app, p.id)?.brain ?? null) };
 });
 route("PATCH", "/api/projects/:id", ({ app, params, body, actor, person }) => {
   mustManage(app, person, params.id as string);
@@ -130,7 +133,25 @@ route("POST", "/api/people", ({ app, body, actor, person }) => {
 const repoPath = (app: Parameters<typeof repoOf>[0], params: Record<string, string>): string => repoOf(app, params.id as string, params.root as string).path;
 // 검사 로그·실패 테스트 이름(ORB-253) — 카드와 같은 읽기 권한(로그인한 사람). 로그는 이미 가려져 있다.
 route("GET", "/api/projects/:id/repos/:root/checks/:receipt", ({ app, params }) => checkLogOf(app, repoPath(app, params), params.receipt as string));
-route("GET", "/api/projects/:id/repos/:root/card", ({ app, params, query }) => cardStateOff(app, repoPath(app, params), safeRev(query.get("head")), safeRev(query.get("base"))));
+/**
+ * 이 범위(head)가 위임 후보면 그 이슈 - 변경 화면 머리가 '어느 이슈의 변경인지'를 카드가 적용된 뒤에도 말하게(홈의 결정 줄은 적용되면 사라진다).
+ * 저장된 위임 실행에서만 찾는다(DB 만, git 없음 · 최근 200건). 못 찾으면 null - 화면은 이름 없이 그린다(짐작하지 않는다).
+ */
+function workOfRange(app: Parameters<typeof getWork>[0], projectId: string, root: string, head: string | undefined): { id: string; title: string } | null {
+  if (head === undefined) return null;
+  const run = listRuns(app, { projectId, kind: "delegate", status: "succeeded", limit: 200 }).find((r) => r.outcome === "candidate" && r.refs.repoRoot === root && r.refs.commit === head && typeof r.workItemId === "string");
+  if (run === undefined || typeof run.workItemId !== "string") return null;
+  try {
+    const w = getWork(app, run.workItemId);
+    return w.projectId === projectId ? { id: w.id, title: w.title } : null;
+  } catch {
+    return null;
+  }
+}
+route("GET", "/api/projects/:id/repos/:root/card", async ({ app, params, query }) => {
+  const cs = await cardStateOff(app, repoPath(app, params), safeRev(query.get("head")), safeRev(query.get("base")));
+  return { ...cs, work: workOfRange(app, params.id as string, params.root as string, cs.head) };
+});
 route("POST", "/api/projects/:id/repos/:root/card/issue", asApprover(({ app, params, body, actor, person }) => issueGitCardOff(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string), renew: body.renew === true, beforeWrite: () => { mustApprove(app, person, params.id as string); repoPath(app, params); } })));
 route("POST", "/api/projects/:id/repos/:root/card/answer", async ({ app, params, body, person }) =>
   (await answerGitCard(app, params.id as string, repoPath(app, params), person, { answer: body.answer, seenViewHash: body.seenViewHash, cardId: body.cardId, version: body.version, head: safeRev(body.head as string), base: safeRev(body.base as string) })),
@@ -209,8 +230,9 @@ const asWorkApprover = (h: Handler): Handler => (c) => {
 };
 route("GET", "/api/work/:id", ({ app, params }) => {
   const w = getWork(app, idOf(params.id, "이슈"));
+  const blockedBy = w.status === "blocked" ? workBlockedBy(app, w.id) : null;
   // pickup(ORB-300): 리드가 스스로 집는지·왜 안 집는지 — 안 집으면 화면이 「담당에게 맡기기」 길을 보인다
-  return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup: pickupStatus(app, w) };
+  return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup: pickupStatus(app, w), blockedBy };
 });
 route("PATCH", "/api/work/:id", asWorkApprover(({ app, params, body, actor }) => updateWork(app, params.id as string, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor)));
 route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, actor }) => transitionWork(app, params.id as string, body.status, actor)));

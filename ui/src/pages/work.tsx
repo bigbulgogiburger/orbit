@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Markdown } from "@/components/markdown";
 import { flatGoals } from "@/components/create-dialogs";
-import { ActionButton, Actor, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, Actor, CodeHint, ListGroup, ListRow, ListSkeleton, StatusStrip, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { ONLY_CLOSED_WORK, WORK_NEED_PROJECT, onlyClosedWork, pickupAheadText } from "@/lib/empty";
 import { WorkIcon } from "@/components/status-icon";
 import { useApi, useNow } from "@/hooks/use-api";
@@ -18,14 +18,14 @@ import { ExistingWorkChat } from "@/components/work-chat";
 import { candidateCardHref } from "@/lib/decision";
 import { absTime, deadlineText, localizeDayStarts, localizeTimes } from "@/lib/format";
 import { WORK_LIST_CAP, findGoal, workApiPath, workListCapped, workListHref } from "@/lib/goal-work";
-import { PRIORITY, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
+import { otherActorName, PRIORITY, ROLE, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
 import { PERMISSION_REQUEST_LINK, WATCH_HOLD_LINK, isBudgetUnset, watchHoldHref, writeDeniedNote } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Goal, Run, WorkDetail, WorkItem } from "@/lib/types";
 import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-title";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
-import { heldToast, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
+import { heldToast, nextSteps, plainText, ro, splitCode, josa } from "@/lib/plain";
 import { candidateText, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
@@ -41,7 +41,7 @@ function loadView(): View {
 
 function PriorityChip({ p }: { p: string }) {
   return (
-    <Tone tone={PRIORITY[p]?.tone ?? "muted"} className="h-5 px-1.5 font-mono text-[11px]" title={`${p} ${PRIORITY[p]?.text ?? ""}`}>
+    <Tone tone={PRIORITY[p]?.tone ?? "muted"} className="h-5 px-1.5 font-mono text-xs" title={`${p} ${PRIORITY[p]?.text ?? ""}`}>
       {p}
     </Tone>
   );
@@ -63,19 +63,10 @@ export function SourceChip({ w, className }: { w: WorkItem; className?: string }
 }
 
 export function Row({ w, projectName }: { w: WorkItem; projectName: string }) {
-  return (
-    <a href={`#/work/${enc(w.id)}`} className="group flex min-w-0 items-center gap-3 rounded-xl px-3 py-2 transition-colors hover:bg-muted/60">
-      <PriorityChip p={w.priority} />
-      <WorkIcon status={w.status} />
-      {/* 좁은 폭에서는 제목이 먼저 — 두 줄까지 보이고 출처 칩은 넓은 폭에서만(ORB-248 감사 S028: 칩이 제목을 「관…」 한 글자로 밀어 두 관측 일감을 구별할 수 없었다) */}
-      <span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium [overflow-wrap:anywhere] sm:truncate" title={w.title}>{workTitleView(w.title)}</span>
-      <SourceChip w={w} className="hidden max-w-40 truncate text-xs sm:inline-flex" />
-      <span className="hidden shrink-0 text-xs text-muted-foreground md:inline">{WORK_KIND[w.kind] ?? w.kind}</span>
-      <span className="hidden max-w-36 shrink-0 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground lg:inline" title={projectName}>{projectName}</span>
-      {w.assigneeAgentId && <AgentChip id={w.assigneeAgentId} size={20} className="hidden max-w-32 text-xs sm:inline-flex" />}
-      <When iso={w.updatedAt} className="w-14 shrink-0 text-right text-xs" />
-    </a>
-  );
+  const dir = useDir();
+  return <ListRow href={`#/work/${enc(w.id)}`} title={<span className="line-clamp-2 whitespace-normal [overflow-wrap:anywhere] sm:truncate sm:whitespace-nowrap" title={w.title}>{workTitleView(w.title)}</span>} titleText={w.title}
+    icon={<WorkIcon status={w.status} />} meta={<>{projectName} · {WORK_KIND[w.kind] ?? w.kind}{w.assigneeAgentId ? ` · ${dir.agentOf(w.assigneeAgentId)?.name ?? "담당 확인 못 함"}` : ""}</>}
+    badges={<><PriorityChip p={w.priority} /><SourceChip w={w} className="hidden max-w-40 truncate text-xs sm:inline-flex" /></>} time={<When iso={w.updatedAt} />} />;
 }
 
 /** 일감 목록 — 프로젝트·목표(하위 목표 포함)·상태로 거르고, 거르기는 주소(#/work?project=&goal=&status=)에 남는다(ORB-257). */
@@ -85,7 +76,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
   const goals = useApi<{ roots: Goal[] }>("/api/goals");
   const roots = goals.data?.roots ?? [];
   const goal = goalId === "" ? null : findGoal(roots, goalId);
-  const filtered = goalId !== "" || status !== "" || monitoring;
+  const filtered = projectId !== "" || goalId !== "" || status !== "" || monitoring;
   const [view, setView] = useState<View>(loadView);
   const [folded, setFolded] = useState<Record<string, boolean>>({ done: true, cancelled: true });
   const pick = (v: View) => {
@@ -97,14 +88,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
     }
   };
   const pname = (id: string) => dir.projectOf(id)?.name ?? "";
-  const header = (
-    <PageHeader
-      title="이슈"
-      // 가운뎃점 덩어리는 한 줄로 — 브라우저가 '·' 앞에서 꺾어 둘째 줄이 '·끝내요.'로 시작하던 것(ORB-325 10, 묶음 때 1280 실제 화면에서 확인)
-      description={<>담당 에이전트가 '할 일'을 집어 맡아요. 사람은 <span className="whitespace-nowrap">만들고·막고·끝내요.</span></>}
-      actions={
-        <>
-          <NativeSelect
+  const controls = <div className="flex min-h-8 flex-wrap items-center gap-2" aria-label="이슈 거르기">          <NativeSelect
             aria-label="프로젝트로 거르기"
             value={projectId}
             onChange={(e) => go(workListHref({ projectId: e.target.value, goalId, status, monitoring }))}
@@ -127,15 +111,23 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          <div className="flex rounded-full bg-muted p-0.5" role="group" aria-label="보기">
-            <Button size="icon-sm" variant={view === "list" ? "secondary" : "ghost"} className={cn("rounded-full", view === "list" && "bg-card shadow-xs")} aria-pressed={view === "list"} aria-label="목록 보기" onClick={() => pick("list")}>
+          <div className="flex rounded-md bg-muted p-0.5" role="group" aria-label="보기">
+            <Button size="icon-sm" variant={view === "list" ? "secondary" : "ghost"} className={cn("rounded-md", view === "list" && "bg-card")} aria-pressed={view === "list"} aria-label="목록 보기" onClick={() => pick("list")}>
               <Rows3 />
             </Button>
-            <Button size="icon-sm" variant={view === "board" ? "secondary" : "ghost"} className={cn("rounded-full", view === "board" && "bg-card shadow-xs")} aria-pressed={view === "board"} aria-label="보드 보기" onClick={() => pick("board")}>
+            <Button size="icon-sm" variant={view === "board" ? "secondary" : "ghost"} className={cn("rounded-md", view === "board" && "bg-card")} aria-pressed={view === "board"} aria-label="보드 보기" onClick={() => pick("board")}>
               <Columns3 />
             </Button>
           </div>
-          <Button size="sm" className="rounded-full" onClick={() => openCreate("work", projectId ? { projectId } : undefined)} disabled={dir.projects.length === 0} title={dir.projects.length === 0 ? WORK_NEED_PROJECT.why : undefined} aria-describedby={dir.projects.length === 0 ? "work-new-why" : undefined}>
+</div>;
+  const header = (
+    <PageHeader
+      title="이슈"
+      // 가운뎃점 덩어리는 한 줄로 — 브라우저가 '·' 앞에서 꺾어 둘째 줄이 '·끝내요.'로 시작하던 것(ORB-325 10, 묶음 때 1280 실제 화면에서 확인)
+      description="이슈를 만들고, 에이전트에게 맡기고, 진행을 봐요."
+      actions={
+        <>
+          <Button size="sm" className="rounded-md" onClick={() => openCreate("work", projectId ? { projectId } : undefined)} disabled={dir.projects.length === 0} title={dir.projects.length === 0 ? WORK_NEED_PROJECT.why : undefined} aria-describedby={dir.projects.length === 0 ? "work-new-why" : undefined}>
             <Plus /> 새 이슈
           </Button>
           {/* 꺼진 이유를 단추 옆 한 줄로(ORB-320 15) */}
@@ -149,16 +141,20 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
     return (
       <div className="space-y-6">
         {header}
+      {controls}
         <PageSkeleton />
       </div>
     );
   const items = q.data.items; // 목표(하위 목표 포함)·상태는 서버가 이미 걸렀다
+  // 목표·상태·모니터링을 풀 때는 고른 프로젝트를 남긴다(main 과 같은 동작 - RV3-M4). 프로젝트만 걸려 있으면 그것을 푼다.
+  const keepProject = goalId !== "" || status !== "" || monitoring;
+  const clearHref = workListHref(keepProject ? { projectId } : {});
   const filterBar = filtered && (
     <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
       <span className="text-muted-foreground">거르는 중</span>
       {goalId !== "" && <Tone tone="brand">목표 · {goal?.title ?? (goals.data ? "찾지 못한 목표" : "읽는 중")}{goal && goal.children.length > 0 ? " (하위 목표 포함)" : ""}</Tone>}
       {status !== "" && <StateBadge k={status} table={WORK} />}
-      <a href={workListHref({ projectId })} className="text-xs font-medium text-primary hover:underline">
+      <a href={clearHref} className="text-xs font-medium text-primary hover:underline">
         거르기 풀기
       </a>
     </div>
@@ -167,12 +163,13 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
     return (
       <div className="space-y-6">
         {header}
+      {controls}
         <div className="surface">
           <EmptyState
             title={WORK_NEED_PROJECT.title}
             hint={WORK_NEED_PROJECT.hint}
             action={
-              <Button asChild className="rounded-full">
+              <Button asChild className="rounded-md">
                 <a href="#/projects">프로젝트로</a>
               </Button>
             }
@@ -183,6 +180,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
   return (
     <div className="space-y-6">
       {header}
+      {controls}
       {monitoring && <Notice tone="info">모니터링 이슈만 보고 있어요. 이슈를 열고 「상태 바꾸기」에서 완료 또는 취소하면 닫혀요. <a href={workListHref({ projectId })} className="underline">전체 이슈 보기</a></Notice>}
       {filterBar}
       {workListCapped(items.length) && (
@@ -197,7 +195,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
       )}
       {items.length === 0 && filtered ? (
         <div className="surface">
-          <EmptyState title="이 조건에 맞는 이슈가 없어요" hint="목표·상태 거르기를 풀면 모든 이슈가 보여요." action={<Button asChild variant="outline" className="rounded-full"><a href={workListHref({ projectId })}>거르기 풀기</a></Button>} />
+          <EmptyState title="조건에 맞는 것이 없어요" hint={keepProject && projectId !== "" ? "목표·상태 거르기를 풀면 이 프로젝트의 이슈가 모두 보여요." : "프로젝트·목표·상태 거르기를 풀면 모든 이슈가 보여요."} action={<Button asChild variant="outline"><a href={clearHref}>거르기 풀기</a></Button>} />
         </div>
       ) : items.length === 0 ? (
         <div className="surface">
@@ -205,7 +203,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
             title="이슈가 없어요"
             hint="이슈를 만들면 담당 에이전트가 '할 일'을 집어 갈 수 있어요."
             action={
-              <Button className="rounded-full" onClick={() => openCreate("work", projectId ? { projectId } : undefined)}>
+              <Button className="rounded-md" onClick={() => openCreate("work", projectId ? { projectId } : undefined)}>
                 <Plus /> 이슈 만들기
               </Button>
             }
@@ -215,34 +213,19 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
         <>
         {onlyClosedWork(items, status) && (
           <div className="surface">
-            <EmptyState compact title={ONLY_CLOSED_WORK.title} hint={ONLY_CLOSED_WORK.hint} action={<Button className="rounded-full" onClick={() => openCreate("work", projectId ? { projectId } : undefined)}><Plus /> 이슈 만들기</Button>} />
+            <EmptyState compact title={ONLY_CLOSED_WORK.title} hint={ONLY_CLOSED_WORK.hint} action={<Button className="rounded-md" onClick={() => openCreate("work", projectId ? { projectId } : undefined)}><Plus /> 이슈 만들기</Button>} />
           </div>
         )}
-        <div className="surface overflow-hidden p-2">
+        <div className="space-y-3">
           {WORK_BOARD.map((st) => {
             const xs = items.filter((w) => w.status === st);
             if (xs.length === 0) return null;
             const isFolded = folded[st] === true && st !== status; // 상태로 거른 줄은 접지 않는다(끝 거르기도 바로 보이게)
             return (
-              <section key={st} aria-label={WORK[st]!.text} className="mb-1 last:mb-0">
-                <button
-                  type="button"
-                  onClick={() => setFolded((f) => ({ ...f, [st]: !isFolded }))}
-                  aria-expanded={!isFolded}
-                  className="flex w-full items-center gap-2 rounded-xl bg-muted/50 px-3 py-2 text-left text-sm font-semibold"
-                >
-                  <ChevronDown className={cn("size-4 text-muted-foreground transition-transform", isFolded && "-rotate-90")} aria-hidden="true" />
-                  <StateBadge k={st} table={WORK} />
-                  <span className="tnum text-muted-foreground">{xs.length}</span>
-                </button>
-                {!isFolded && (
-                  <div className="py-1">
-                    {xs.map((w) => (
-                      <Row key={w.id} w={w} projectName={pname(w.projectId)} />
-                    ))}
-                  </div>
-                )}
-              </section>
+              // 접힌 묶음도 머리·개수·펼치기 단추는 남긴다(collapsed) - 통째로 사라지면 다시 펼 길이 없다(리뷰 W-1)
+              <ListGroup key={st} collapsed={isFolded} title={<StateBadge k={st} table={WORK} />} count={xs.length} action={<Button variant="ghost" size="sm" onClick={() => setFolded((f) => ({ ...f, [st]: !isFolded }))} aria-expanded={!isFolded} aria-label={`${WORK[st]!.text} ${isFolded ? "펼치기" : "접기"}`}><ChevronDown className={cn("size-4", isFolded && "-rotate-90")} /></Button>}>
+                {!isFolded && xs.map((w) => <Row key={w.id} w={w} projectName={pname(w.projectId)} />)}
+              </ListGroup>
             );
           })}
         </div>
@@ -252,7 +235,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
           {(status === "" ? (["backlog", "todo", "in_progress", "in_review", "blocked", "done"] as const) : [status]).map((st) => {
             const xs = items.filter((w) => w.status === st);
             return (
-              <div key={st} role="listitem" className="rounded-[20px] bg-muted/50 p-2.5 ring-1 ring-[var(--surface-ring)]">
+              <div key={st} role="listitem" className="rounded-lg bg-muted/50 p-2.5 border border-border">
                 <h3 className="flex items-center gap-2 px-1.5 pt-1 pb-2.5 text-sm font-semibold">
                   <StateBadge k={st} table={WORK} />
                   <span className="tnum text-muted-foreground">{xs.length}</span>
@@ -260,14 +243,14 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
                 <div className="space-y-2">
                   {xs.length === 0 && <p className="px-2 pb-2 text-xs text-muted-foreground">비어 있어요</p>}
                   {xs.map((w) => (
-                    <a key={w.id} href={`#/work/${enc(w.id)}`} className="surface lift block space-y-2 p-3">
+                    <a key={w.id} href={`#/work/${enc(w.id)}`} className="rounded-lg border border-border bg-card hover:bg-muted block space-y-2 p-3">
                       <span className="block text-sm leading-snug font-medium text-pretty">{w.title}</span>
                       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <PriorityChip p={w.priority} />
                         <SourceChip w={w} className="max-w-full truncate" />
                         <span>{WORK_KIND[w.kind] ?? w.kind}</span>
                         <span className="truncate">· {pname(w.projectId)}</span>
-                        {w.assigneeAgentId && <AgentChip id={w.assigneeAgentId} size={18} className="ml-auto text-xs" />}
+                        {w.assigneeAgentId && <span className="ml-auto text-xs">{dir.agentOf(w.assigneeAgentId)?.name ?? "담당 확인 못 함"}</span>}
                       </span>
                     </a>
                   ))}
@@ -313,8 +296,8 @@ function outcomeText(o: string | null): string {
   if (isBudgetUnset(o)) return "예산이 정해지지 않아 막혔어요";
   // 코드는 제목에 두지 않는다 — 아래 이유 줄의 작은 표지와 다음 길로(ORB-291 S03)
   if (o.startsWith("admission:")) return "사전 검사에서 막혔어요";
-  if (o.startsWith("brain:")) return `모델이 일을 마치지 못했어요 (${o.slice("brain:".length)})`;
-  return OUTCOME[o] ?? o;
+  if (o.startsWith("brain:")) return "모델이 일을 마치지 못했어요";
+  return OUTCOME[o] ?? "결과를 확인하지 못했어요";
 }
 
 const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
@@ -333,7 +316,7 @@ function HoldSteps({ code, projectId }: { code: string | null; projectId: string
           {x.text}
         </a>
       ))}
-      <span className="font-mono text-[11px] text-muted-foreground/70">{code}</span>
+      <CodeHint code={code} />
     </div>
   );
 }
@@ -350,9 +333,8 @@ function BudgetUnsetNote() {
   );
 }
 
-function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
-  const [lastHold, setLastHold] = useState<string | null>(null);
-  const [pickedAgent, setPickedAgent] = useState("");
+/** lastHold·onHold: 맡기기 보류 이유는 화면(WorkItemPage)이 들고 있다 - 상태 줄의 작은 단추로 맡겨 보류돼도 곁칸 안내가 보이게(리뷰 W-4). */
+function DelegateBox({ w, onDone, compact = false, pickedAgent, onPickAgent, lastHold, onHold }: { w: WorkDetail; onDone: () => void; compact?: boolean; pickedAgent: string; onPickAgent: (id: string) => void; lastHold: string | null; onHold: (hold: string | null) => void }) {
   const dir = useDir();
   const project = dir.projectOf(w.projectId);
   const agent = dir.agentOf(pickedAgent || w.assigneeAgentId || dir.leadOf(w.projectId)?.id || null);
@@ -370,27 +352,10 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
           : repos > 1
             ? "저장소가 여럿이에요 - 지금은 CLI(orbit work delegate --repo)로 골라 위임해 주세요."
             : null);
-  return (
-    <Section title="담당에게 위임" description="모델이 후보를 만들어요. 판정은 검사·리뷰·결정 카드로 해요.">
-      <div className="space-y-3">
-        <label className="block space-y-1 text-sm font-medium">위임할 에이전트
-          <NativeSelect aria-label="위임할 에이전트" value={agent?.id ?? ""} onChange={(e) => setPickedAgent(e.target.value)}>
-            {!agent && <NativeSelectOption value="">에이전트 선택</NativeSelectOption>}
-            {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {a.role}</NativeSelectOption>)}
-          </NativeSelect>
-        </label>
-        {agent && (
-          <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
-            <AgentChip id={agent.id} size={22} />
-            <span className="text-xs text-muted-foreground">· 모델 {agent.brain}</span>
-          </div>
-        )}
-        <Notice tone="warn" icon={<ShieldAlert className="size-4" aria-hidden="true" />}>
-          worktree 는 <b>샌드박스가 아니에요</b>. 모델은 내 계정 권한으로 실행돼요.
-        </Notice>
-        <div id={DELEGATE_START_ID} tabIndex={-1} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring">
+  const action = (
         <ActionButton
-          className="w-full rounded-full"
+          variant={compact ? "default" : "outline"}
+          className="w-full"
           disabled={why !== null}
           disabledReason={why}
           freeze={() => ({ version: w.version, agentId: agent?.id })}
@@ -412,13 +377,35 @@ function DelegateBox({ w, onDone }: { w: WorkDetail; onDone: () => void }) {
           }}
           ok={(r) => (r.status === "running" ? "위임했어요. 모델이 일하는 중이에요" : heldToast(r.hold))}
           after={(r) => {
-            setLastHold(r.status === "held" ? r.hold : null);
+            onHold(r.status === "held" ? r.hold : null);
             onDone();
             bumpChange();
           }}
         >
           <Bot /> 담당에게 위임
         </ActionButton>
+  );
+  if (compact) return <div>{action}</div>;
+  return (
+    <Section title="담당에게 위임" description="모델이 후보를 만들어요. 판정은 검사·리뷰·결정 카드로 해요.">
+      <div className="space-y-3">
+        <label className="block space-y-1 text-sm font-medium">위임할 에이전트
+          <NativeSelect aria-label="위임할 에이전트" value={agent?.id ?? ""} onChange={(e) => onPickAgent(e.target.value)}>
+            {!agent && <NativeSelectOption value="">에이전트 선택</NativeSelectOption>}
+            {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {ROLE[a.role] ?? a.role}</NativeSelectOption>)}
+          </NativeSelect>
+        </label>
+        {agent && (
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-sm">
+            <AgentChip id={agent.id} size={22} />
+            <span className="text-xs text-muted-foreground">· 모델 {agent.brain}</span>
+          </div>
+        )}
+        <Notice tone="warn" icon={<ShieldAlert className="size-4" aria-hidden="true" />}>
+          worktree 는 <b>샌드박스가 아니에요</b>. 모델은 내 계정 권한으로 실행돼요.
+        </Notice>
+        <div id={DELEGATE_START_ID} tabIndex={-1} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        {action}
         </div>
         {isBudgetUnset(lastHold) && <BudgetUnsetNote />}
         {watchHoldHref(lastHold, w.projectId) && (
@@ -450,12 +437,13 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
     ...cards.map((x): [string, string, typeof Receipt] => ["결정 카드", x, Stamp]),
   ];
   return (
-    <li className="space-y-1.5 rounded-xl px-3 py-2.5">
+    <li className="space-y-1.5 rounded-md px-3 py-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <StateBadge k={r.status} />
-        <span className="min-w-0 flex-1 truncate text-sm font-medium" title={outcomeText(r.outcome)}>
+        <span className="min-w-0 flex-1 break-words text-sm font-medium" title={outcomeText(r.outcome)}>
           {outcomeText(r.outcome)}
         </span>
+        <CodeHint code={r.outcome?.startsWith("brain:") ? r.outcome.slice(6) : null} />
         <When iso={r.startedAt} className="text-xs" />
       </div>
       {/* 요약(무슨 일이 있었는지)과 오류(왜)가 둘 다 있으면 둘 다 — 오류만 보이면 '후보 브랜치는 남아 있어요' 같은 요약이 가려졌다(ORB-315 재확인 T073) */}
@@ -492,9 +480,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
         )}
         {chips.map(([label, x, Icon]) => (
           label === "결정 카드" && cardHref !== null ? (
-            <a key={`${label}-${x}`} href={cardHref} className="inline-flex items-center gap-1 font-medium text-primary hover:underline" aria-label={`결정 카드 ${x} 열기`}>
-              <Icon className="size-3" aria-hidden="true" /> {label} 열기 <code className="max-w-24 truncate rounded bg-muted px-1.5 py-0.5 font-mono" title={x}>{x}</code>
-            </a>
+            <span key={`${label}-${x}`} className="inline-flex items-center gap-1"><a href={cardHref} className="font-medium text-primary hover:underline">바뀐 내용 보고 결정하기</a><IdChip id={x} max="6rem" /></span>
           ) : (
             <span key={`${label}-${x}`} className="inline-flex items-center gap-1">
               <Icon className="size-3" aria-hidden="true" /> {label} <IdChip id={x} max="6rem" className="h-5" />
@@ -514,7 +500,7 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
           size="sm"
           variant="outline"
           danger
-          className="rounded-full"
+          className="rounded-md"
           freeze={() => ({ id: r.id })}
           changed={() => r.status !== "running" || r.live !== true}
           confirmTitle="위임을 멈출까요?"
@@ -537,9 +523,10 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
 function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateView; reload: () => void; className?: string }) {
   const cards = v.startCards.filter((c) => c.status === "open" || c.status === "answered");
   const waiting = v.queue.filter((x) => x.claimedAt === null);
-  if (v.runs.length === 0 && cards.length === 0 && waiting.length === 0) return null;
+  if (v.runs.length === 0 && cards.length === 0 && waiting.length === 0) return <Section id="work-delegate-runs" title="위임 기록"><p className="text-sm text-muted-foreground">아직 위임 실행 기록이 없어요.</p></Section>;
   return (
-    <Section className={className} title="위임 기록" description="결과는 검사 기록·리뷰·카드 id 로만 주장해요. 모델의 '다 했다'는 진척이 아니에요." bodyClassName="space-y-2 px-2 pb-2">
+    <Section id="work-delegate-runs" className={className} title="위임 기록" bodyClassName="space-y-2">
+      <details><summary className="cursor-pointer text-xs text-muted-foreground">결과를 확인하는 기준</summary><Why why="검사 기록·리뷰·결정 카드로 결과를 확인해요. 모델의 말만으로 끝났다고 보지 않아요." /></details>
       {cards.map((c) => (
         <Notice key={c.id} tone="info" icon={<Stamp className="size-4" aria-hidden="true" />}>
           착수 카드가 결정을 기다려요 -{" "}
@@ -576,7 +563,7 @@ function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
   if (pickup.by !== null)
     return (
       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="pickup-line">
-        스스로 집기: 리드 <AgentChip id={pickup.by} size={18} /> ·{" "}
+        가져갈 에이전트: <AgentChip id={pickup.by} size={18} /> ·{" "}
         {pickup.after ? ( // GUARD:orb319-ui-after — 앞 일감이 있으면 '다음 틱'이라 약속하지 않는다
           <>
             앞 이슈{" "}
@@ -587,13 +574,13 @@ function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
             {pickupAheadText(pickup.after.ahead)}
           </>
         ) : (
-          "다음 틱에 집어요(담당은 그대로)"
+          "다음 틱에 가져가요(이 이슈의 담당은 그대로)"
         )}
       </span>
     );
   return (
     <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="pickup-line">
-      스스로 집지 않아요 - {pickup.why}
+      에이전트가 스스로 가져가지 않아요 - {pickup.why}
       <button type="button" className="font-medium text-primary hover:underline" onClick={() => focusSection(DELEGATE_START_ID)}>
         담당에게 위임
       </button>
@@ -616,7 +603,7 @@ function AssigneeCell({ w, picked }: { w: WorkDetail; picked: Picked | null }) {
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
       {w.assigneeAgentId !== null ? <AgentChip id={w.assigneeAgentId} showMood /> : <span className="text-muted-foreground">없음</span>}
-      <span className="text-muted-foreground">· 집음:</span>
+      <span className="text-muted-foreground">· 가져온 에이전트:</span>
       <AgentChip id={picked.agentId} size={20} />
       <span className="text-muted-foreground">·</span>
       <a href={picked.href} className="font-medium text-primary hover:underline">
@@ -627,112 +614,116 @@ function AssigneeCell({ w, picked }: { w: WorkDetail; picked: Picked | null }) {
 }
 
 export function WorkItemPage({ id }: { id: string }) {
+  const [delegateChoice, setDelegateChoice] = useState<{ workId: string; agentId: string } | null>(null);
+  // 맡기기 보류 이유(두 위임 단추가 같이 씀, W-4)와 Grilling 접힘(사람이 여닫은 값, W-5) - 둘 다 이슈마다 따로
+  const [delegateHold, setDelegateHold] = useState<{ workId: string; hold: string | null } | null>(null);
+  const [chatFold, setChatFold] = useState<{ workId: string; open: boolean } | null>(null);
   const q = useApi<WorkDetail>(`/api/work/${enc(id)}`);
   const d = useApi<DelegateView>(`/api/work/${enc(id)}/runs`);
   const permit = usePermit();
-  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} back={{ text: "이슈 목록으로", href: "#/work" }} />;
-  if (!q.data) return <PageSkeleton />;
+  const dir = useDir();
+  if (q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>이슈 상태를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "이슈 목록으로", href: "#/work" }} /></>;
+  if (!q.data) return <><StatusStrip tone="muted" label="읽는 중">이슈 상태를 가져오고 있어요.</StatusStrip><PageSkeleton /></>;
   const w = q.data;
+  const pickedDelegate = delegateChoice?.workId === w.id ? delegateChoice.agentId : "";
+  const pickDelegate = (agentId: string) => setDelegateChoice({ workId: w.id, agentId });
+  const lastHold = delegateHold?.workId === w.id ? delegateHold.hold : null;
+  const holdDelegate = (hold: string | null) => setDelegateHold({ workId: w.id, hold });
+  const chatOpen = chatFold?.workId === w.id ? chatFold.open : false;
   const next = workNextOf(w);
   const closeIncident = w.kind === "incident" && w.status === "todo";
-  // 상태 바꾸기는 그 프로젝트의 결정 권한(서버 asWorkApprover) — 단추를 끄고 이유는 한 번만(ORB-299 Z-35)
   const statusWhy = permit.why("decide", w.projectId);
+  const refresh = () => { q.reload(); d.reload(); bumpChange(); };
+  const runs = d.data?.runs;
+  const latest = runs?.[0];
+  const blockedBy = w.status === "blocked" ? w.blockedBy : null;
+  const blockingRunId = blockedBy?.kind === "run" ? blockedBy.runId : null;
+  // 원인으로 쓰는 실행은 실제로 보류·실패로 끝난 것만(리뷰 W-3·RV7) - 막힘 사건이 가리켜도 성공 실행은 원인이 아니다
+  const blockingRun = blockingRunId === null ? undefined : runs?.find((r) => r.id === blockingRunId && (r.status === "held" || r.status === "failed"));
+  const recentFailure = w.status === "blocked"
+    ? runs?.find((r) => r.status === "held" || r.status === "failed")
+    : latest?.status === "held" || latest?.status === "failed" ? latest : undefined;
+  const cause = blockingRun ?? recentFailure;
+  const code = !cause ? null : cause.outcome?.startsWith("brain:") ? cause.outcome.slice(6) : holdCode(cause.outcome ?? null, cause.error);
+  const range = latest && strOf(latest.refs.commit) && strOf(latest.refs.repoRoot)
+    ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(String(latest.refs.repoRoot))}`, String(latest.refs.commit), strOf(latest.refs.base)) : null;
+  const step = blockingRun ? nextSteps(code, w.projectId)[0] : undefined;
+  const unknown = !WORK[w.status] || !d.data || !!d.error;
+  const label = unknown ? "확인 못 함" : WORK[w.status]!.text;
+  // 이유 글 뒤에 마침표를 붙여 쓴다 - 이유가 문장(마침표로 끝남)이면 마침표가 겹치지 않게 끝의 것을 뗀다
+  const reason = (cause?.outcome ? outcomeText(cause.outcome) : cause?.error ? plainText(cause.error) : "이유를 확인하지 못했어요").replace(/[.\s]+$/, "");
+  const restore = <ActionButton size="sm" disabled={statusWhy !== null} disabledReason={statusWhy} onAct={() => post(`/api/work/${enc(w.id)}/transition`, { status: "todo" })} ok="할 일로 되돌렸어요" after={refresh}>할 일로 되돌리기</ActionButton>;
+  const picked = d.data ? pickedBy(d.data.startCards, d.data.queue) : null;
+  const blockedText = blockingRun ? `막혔어요 - ${reason}. ${step ? "원인을 푼 뒤 할 일로 되돌리고 다시 위임해요." : "할 일로 되돌린 뒤 다시 위임해요."}`
+    : blockedBy?.kind === "manual" ? "막힌 까닭이 기록되지 않았어요. 할 일로 되돌린 뒤 다시 위임해요."
+    : cause ? `막힌 까닭을 확인하지 못했어요. 최근 위임 기록 - ${reason}.`
+    : "막혔어요 - 이유를 확인하지 못했어요. 할 일로 되돌린 뒤 다시 위임해요.";
+  const statusText = unknown ? "지금 상태를 확인하지 못했어요. 다시 읽어 주세요."
+    : w.status === "blocked" ? blockedText
+    : w.status === "in_review" && range ? "에이전트가 일을 끝냈어요. 바뀐 내용을 보고 정해 주세요."
+    : w.status === "in_progress" ? ((n: string) => `${n}${josa(n, "이", "가")} 일하는 중이에요.`)(dir.agentOf(w.assigneeAgentId)?.name ?? "담당 에이전트")
+    : w.status === "done" ? "끝났어요."
+    : w.status === "cancelled" ? "취소한 이슈예요."
+    : picked ? picked.text
+    : w.status === "todo" ? cause ? `지난 위임이 ${cause.status === "held" ? "보류됐어요" : "실패했어요"} - ${reason}.` : "아직 아무도 시작하지 않았어요."
+    : w.status === "in_review" ? "검토 중이에요. 바뀐 내용의 범위를 확인하지 못했어요 - 위임 기록에서 확인해 주세요."
+    : "아직 할 일로 옮기지 않았어요.";
+  const todoCause = w.status === "todo" && !picked && cause !== undefined;
+  const showCode = !unknown && (todoCause || blockingRun !== undefined);
+  const statusAction = unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
+    : w.status === "blocked" ? step ? <Button asChild size="sm"><a href={step.href}>{step.text}</a></Button> : next.includes("todo") ? restore : <Button size="sm" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</Button>
+    : w.status === "in_review" && range ? <Button asChild size="sm"><a href={range}>바뀐 내용 보고 결정하기</a></Button>
+    : w.status === "done" && range ? <Button asChild size="sm"><a href={range}>결과 보기</a></Button>
+    : picked ? <Button asChild size="sm"><a href={picked.href}>기다리는 결정 보기</a></Button>
+    : w.status === "todo" ? <DelegateBox w={w} compact pickedAgent={pickedDelegate} onPickAgent={pickDelegate} onDone={refresh} lastHold={lastHold} onHold={holdDelegate} />
+    : w.status === "in_review" ? <Button size="sm" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</Button>
+    : w.checkoutRunId ? <Button asChild size="sm"><a href={`#/runs?run=${enc(w.checkoutRunId)}`}>실행 보기</a></Button> : undefined;
   return (
-    <div className="space-y-6">
-      <PageHeader
-        crumbs={[
-          { label: "이슈", href: "#/work" },
-          { label: w.projectName, href: `#/work?project=${enc(w.projectId)}` },
-        ]}
-        title={w.title}
-        meta={
-          <>
-            <StateBadge k={w.status} table={WORK} />
-            <PriorityChip p={w.priority} />
-            <span>{PRIORITY[w.priority]?.text}</span>
-            <span>· {WORK_KIND[w.kind] ?? w.kind}</span>
-            <span className="tnum">· v{w.version}</span>
-          </>
-        }
-      />
-      {w.source !== "local" ? <TrackerNote workId={w.id} /> : <TrackerExports workId={w.id} />}
-      <MadeByChat workId={w.id} />
-      <ExistingWorkChat key={w.id} work={w} onSaved={() => q.reload()} />
-      {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} projectId={w.projectId} />}
-      <DeployPanel projectId={w.projectId} history={false} />
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <Section title="내용">
-          {w.body ? <Markdown text={localizeTimes(w.body)} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}
-          <div className="mt-5 border-t border-border/60 pt-4">
-            <KV
-              rows={[
-                [
-                  "프로젝트",
-                  <a href={`#/projects/${enc(w.projectId)}`} className="font-medium hover:underline">
-                    {w.projectName}
-                  </a>,
-                ],
-                ["담당", <AssigneeCell w={w} picked={d.data ? pickedBy(d.data.startCards, d.data.queue) : null} />],
-                ["집은 실행", w.checkoutRunId ? <IdChip id={w.checkoutRunId} /> : <span className="text-muted-foreground">없음</span>],
-                [
-                  "출처",
-                  <OriginCell w={w} />,
-                ],
-                w.slaResolveBy ? ["해결 기한", <Deadline iso={w.slaResolveBy} />] : null,
-                [
-                  "만든 이",
-                  <span className="flex flex-wrap items-center gap-2">
-                    {w.createdBy.startsWith("person:") || w.createdBy.startsWith("agent:") ? <Actor actor={w.createdBy} /> : w.createdByName}
-                    <When iso={w.createdAt} className="text-xs" />
-                  </span>,
-                ],
-                ["id", <IdChip id={w.id} />],
-              ]}
-            />
-          </div>
-        </Section>
-        <Section title="상태 바꾸기" description="진행 중으로는 담당 에이전트만 옮길 수 있어요(집기).">
-          {w.status === "in_progress" ? (
-            <p className="text-sm text-muted-foreground">담당 에이전트가 진행 중이에요. 끝나면 검토 중으로 와요.</p>
-          ) : (
-            <div className="flex flex-col gap-2">
-              {closeIncident && <p className="text-xs text-pretty text-muted-foreground">사람이 끝으로 옮겨도 같은 장애가 다시 나면 같은 이슈가 다시 열려요.</p>}
-              <Why why={statusWhy} />
-              {next.map((to) => (
-                <ActionButton
-                  key={to}
-                  variant={to === "done" ? "default" : to === "blocked" || to === "cancelled" ? "outline" : "secondary"}
-                  className="w-full justify-start rounded-full"
-                  disabled={statusWhy !== null}
-                  onAct={() => post(`/api/work/${enc(w.id)}/transition`, { status: to })}
-                  ok={`${WORK[to]?.text}${ro(WORK[to]?.text ?? "")} 옮겼어요`}
-                  after={() => {
-                    q.reload();
-                    bumpChange();
-                  }}
-                >
-                  <WorkIcon status={to} className="text-current" /> {WORK[to]?.text}{ro(WORK[to]?.text ?? "")}
-                </ActionButton>
-              ))}
-            </div>
-          )}
-        </Section>
-      </div>
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
-          <DelegateBox
-            w={w}
-            onDone={() => {
-              q.reload();
-              d.reload();
-            }}
-          />
+    <div className="space-y-7">
+      <PageHeader crumbs={[{ label: "이슈", href: "#/work" }, { label: w.projectName, href: `#/work?project=${enc(w.projectId)}` }]} title={w.title}
+        meta={<><StateBadge k={w.status} table={WORK} /><PriorityChip p={w.priority} /><span>{PRIORITY[w.priority]?.text}</span><span>· {WORK_KIND[w.kind] ?? w.kind}</span></>} />
+      <StatusStrip tone={unknown ? "warn" : WORK[w.status]!.tone} label={label} icon={unknown ? "?" : WORK[w.status]!.sym} code={showCode ? code : null} action={statusAction}>{statusText}{w.status === "blocked" && !latest && <button type="button" className="ml-2 text-xs text-primary underline" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</button>}</StatusStrip>
+      {/* 넓은 화면: 본문(왼쪽)과 곁칸(오른쪽 280px)이 따로 쌓인다 - 2줄 격자일 때는 '내용'이 짧으면 그 아래가 위임 칸 높이만큼 비었다.
+          순서(내용 → 위임 → 기록 → 속성)는 그대로라 좁은 화면·키보드 순서가 눈에 보이는 순서와 같다. 순서를 바꾸지 않고 두 칸을 따로 쌓으려고 float 를 쓴다. */}
+      <div className="flow-root">
+        <div className="min-w-0 space-y-7 lg:float-left lg:w-[calc(100%-308px)]">
+          <Section title="내용">{w.body ? <Markdown text={localizeTimes(w.body)} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}</Section>
+          {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} projectId={w.projectId} />}
+          {w.source !== "local" ? <TrackerNote workId={w.id} /> : <TrackerExports workId={w.id} />}
         </div>
-        {d.data && <DelegateRuns w={w} v={d.data} reload={d.reload} className="lg:col-start-1 lg:row-start-1" />}
+        <div className="mt-7 min-w-0 lg:float-right lg:mt-0 lg:w-[280px]"><DelegateBox w={w} pickedAgent={pickedDelegate} onPickAgent={pickDelegate} onDone={refresh} lastHold={lastHold} onHold={holdDelegate} /></div>
+        <div className="mt-7 min-w-0 space-y-7 lg:float-left lg:clear-left lg:w-[calc(100%-308px)]">
+          {d.error ? <ErrorState error={d.error} onRetry={d.reload} /> : d.data ? <DelegateRuns w={w} v={d.data} reload={d.reload} /> : <ListSkeleton rows={3} />}
+          <MadeByChat workId={w.id} />
+          {/* 진행 중인 정리 대화가 있거나 예산 화면에서 돌아왔으면 열어 둔다(ExistingWorkChat 의 onActive) - 사람이 여닫으면 그 값을 따른다(리뷰 W-5) */}
+          <details open={chatOpen} onToggle={(e) => { const open = e.currentTarget.open; setChatFold((c) => (c?.workId === w.id && c.open === open ? c : { workId: w.id, open })); }} className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Grilling으로 정리</summary><div className="mt-3"><ExistingWorkChat titled={false} key={w.id} work={w} onSaved={q.reload} onActive={() => setChatFold((c) => (c?.workId === w.id ? c : { workId: w.id, open: true }))} /></div></details>
+          <DeployPanel projectId={w.projectId} history={false} actionVariant="outline" />
+          <Section title="상태 바꾸기" description="진행 중으로는 담당 에이전트만 옮길 수 있어요.">
+            {w.status === "in_progress" ? <p className="text-sm text-muted-foreground">담당 에이전트가 진행 중이에요. 끝나면 검토 중으로 와요.</p> : <div className="flex flex-wrap gap-2">
+              {closeIncident && <p className="basis-full text-xs text-muted-foreground">사람이 끝으로 옮겨도 같은 장애가 다시 나면 같은 이슈가 다시 열려요.</p>}
+              <Why why={statusWhy} />
+              {next.map((to) => <ActionButton key={to} variant="outline" disabled={statusWhy !== null} onAct={() => post(`/api/work/${enc(w.id)}/transition`, { status: to })} ok={`${WORK[to]?.text}${ro(WORK[to]?.text ?? "")} 옮겼어요`} after={refresh}><WorkIcon status={to} className="text-current" />{WORK[to]?.text}{ro(WORK[to]?.text ?? "")}</ActionButton>)}
+            </div>}
+          </Section>
+        </div>
+        <aside className="mt-7 min-w-0 space-y-7 lg:float-right lg:clear-right lg:w-[280px]">
+          <Section title="속성"><KV rows={[
+            ["프로젝트", <a href={`#/projects/${enc(w.projectId)}`} className="hover:underline">{w.projectName}</a>],
+            ["담당", <AssigneeCell w={w} picked={d.data ? pickedBy(d.data.startCards, d.data.queue) : null} />],
+            ["지금 맡아 돌리는 실행", w.checkoutRunId ? <IdChip id={w.checkoutRunId} /> : "없음"],
+            ["출처", <OriginCell w={w} />],
+            ["만든 이", <span className="flex flex-wrap gap-2">{w.createdBy.startsWith("person:") || w.createdBy.startsWith("agent:") ? <Actor actor={w.createdBy} /> : otherActorName(w.createdBy)}<When iso={w.createdAt} /></span>],
+            w.slaResolveBy ? ["해결 기한", <Deadline iso={w.slaResolveBy} />] : null,
+            w.goalId ? ["목표", <span className="flex flex-wrap gap-2"><a href="#/goals" className="hover:underline">목표 목록 보기</a><IdChip id={w.goalId} /></span>] : null,
+            ["버전", <span className="tnum">v{w.version}</span>],
+            ["이슈 id", <IdChip id={w.id} />],
+          ]} /></Section>
+        </aside>
       </div>
     </div>
   );
 }
+
 import { DeployPanel } from "@/components/deploy";
 
 /** 이 일감을 만든 대화(ORB-198) — 읽기 전용. 대화에서 맡긴 일감에만 보인다. */
@@ -742,7 +733,7 @@ function MadeByChat({ workId }: { workId: string }) {
   const s = (q.data?.sessions ?? []).map(readSession).find((x) => x !== null && !x.refinement) ?? null;
   if (s === null) return null;
   return (
-    <details className="rounded-2xl bg-muted/40 px-4 py-3" data-testid="made-by-chat">
+    <details className="rounded-lg bg-muted/40 px-4 py-3" data-testid="made-by-chat">
       <summary className="cursor-pointer text-sm font-medium">이 이슈를 만든 대화</summary>
       <div className="mt-2 space-y-2">
         {s.agentId && (

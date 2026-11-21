@@ -83,6 +83,19 @@ export function getWork(app: App, id: string): WorkItem {
   return toWork(r);
 }
 
+/** 제목·우선순위 수정과 무관하게 이슈를 막힘으로 보낸 마지막 감사 사건을 읽는다. */
+export function workBlockedBy(app: App, id: string): { kind: "run"; runId: string } | { kind: "manual" } | null {
+  const row = one<{ run_id: string | null }>(app.db,
+    `SELECT CASE WHEN action = 'work.finish' THEN json_extract(detail, '$.runId') END AS run_id
+     FROM audit WHERE subject = ? AND (
+       (action = 'work.finish' AND json_extract(detail, '$.outcome') = 'blocked'
+        AND json_type(detail, '$.runId') = 'text' AND json_extract(detail, '$.runId') <> '')
+       OR (action = 'work.transition' AND json_extract(detail, '$.to') = 'blocked')
+     ) ORDER BY rowid DESC LIMIT 1`, id);
+  if (row === undefined) return null;
+  return row.run_id === null ? { kind: "manual" } : { kind: "run", runId: row.run_id };
+}
+
 /** goalIds — 여러 목표 중 하나(하위 목표 포함 거르기, ORB-257). goalId 와 함께 주면 둘 다 맞아야 한다. */
 export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; goalIds?: string[]; kind?: WorkKind; monitoring?: boolean; limit?: number; offset?: number };
 
@@ -288,9 +301,12 @@ export function finishCheckout(app: App, id: string, runId: string, outcome: "in
   // 타입만으로는 막지 못한다(JS 호출) — 검토를 건너뛰는 done 같은 값은 거절한다.
   if (!(["in_review", "todo", "blocked"] as const).includes(outcome)) throw new OrbitError("BAD_INPUT", `체크아웃 결과가 아니에요: ${String(outcome)}`);
   const at = app.now().toISOString();
-  const n = run(app.db, "UPDATE work_items SET status = ?, checkout_run_id = NULL, updated_at = ?, version = version + 1 WHERE id = ? AND checkout_run_id = ?", outcome, at, id, runId);
-  if (n !== 1) throw new OrbitError("CONFLICT", "이 run 이 쥔 이슈가 아니에요");
-  audit(app, actor, "work.finish", id, { runId, outcome });
+  // 상태와 감사 줄을 한 덩어리로 쓴다 - 다른 프로세스(CLI)의 전이가 사이에 끼면 '막힌 사건'(workBlockedBy)의 순서가 어긋난다(RV7)
+  tx(app.db, () => {
+    const n = run(app.db, "UPDATE work_items SET status = ?, checkout_run_id = NULL, updated_at = ?, version = version + 1 WHERE id = ? AND checkout_run_id = ?", outcome, at, id, runId);
+    if (n !== 1) throw new OrbitError("CONFLICT", "이 run 이 쥔 이슈가 아니에요");
+    audit(app, actor, "work.finish", id, { runId, outcome });
+  });
   const w = getWork(app, id);
   app.bus.emit("work", { id, projectId: w.projectId });
   return w;

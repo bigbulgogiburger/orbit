@@ -30,7 +30,8 @@ test("ORB-247 workNeed·deployNeed: 고를 것이 없을 때만 먼저 할 일 -
   // 이 프로젝트에 붙인다 — preset 이 없으면 저장소 양식 기본값이 '새 프로젝트'라 저장소 수가 계속 0(Codex r1)
   assert.deepEqual(deployNeed(0, 0, 0, "p 1")?.actions[0], { label: "저장소 붙이기", create: "repo", preset: { projectId: "p 1" } });
   assert.match(deployNeed(0, 0, 1, "p 1")?.text ?? "", /배포 대상이 없어요/);
-  assert.equal(deployNeed(0, 0, 1, "p 1")?.actions[0]?.href, "#/projects/p%201");
+  // 다른 화면이면 프로젝트 화면의 배포 대상 칸 그 자리로(맨 위가 아니라 칸을 펼치고 초점, DA-2)
+  assert.equal(deployNeed(0, 0, 1, "p 1")?.actions[0]?.href, "#/projects/p%201?deploy=add");
   assert.match(deployNeed(0, 2, 1, "p 1")?.text ?? "", /쓸 수 있는 배포 대상이 없어요/);
   assert.equal(deployNeed(1, 2, 1, "p 1"), null);
 });
@@ -47,11 +48,15 @@ test("ORB-247 홈 머리·에이전트 단추: 에이전트 0 이면 '지켜보�
   assert.match(ui("components/first-setup.tsx"), /<Step n=\{4\} icon=\{Bot\} title="첫 에이전트" state="todo">/);
 });
 
-test("ORB-247 소스 추가 1단계: 고를 것이 없으면 칸 대신 NeedBox, 「다음」은 꺼지고 이유(title)", () => {
+test("ORB-247 소스 추가 1단계: 고를 것이 없으면 칸 대신 NeedBox, 「다음」은 꺼지고 이유(바로 위 NeedBox 글)", () => {
   const o = ui("pages/observe.tsx");
   assert.match(o, /const need = step === 1 \? observeNeed\(dir\.projects, dir\.agents, f\.projectId \?\? ""\) : null;/);
-  assert.match(o, /\{need !== null && <NeedBox need=\{need\} before=\{\(\) => close\(false\)\} \/>\}/);
-  assert.match(o, /<Button disabled=\{busy \|\| need !== null \|\|[\s\S]{0,80}title=\{need\?\.text\}>/);
+  // ORB-367: 프로젝트가 없으면 칸 대신 NeedBox(이유 글 + 만들기)이고 「다음」은 꺼진다. 프로젝트는 있는데 에이전트가 없으면
+  // 담당 칸 아래 같은 만들기 단추 + 「다음」을 누르면 칸 아래 이유 - 두 경우 모두 먼저 할 일로 가는 단추가 보인다.
+  assert.match(o, /\{noProject \? <NeedBox need=\{need!\} before=\{\(\) => close\(false\)\} \/> : \(<>/);
+  assert.match(o, /\{need !== null && \(\s*<div className="flex flex-wrap gap-2">\s*<NeedButtons actions=\{need\.actions\} before=\{\(\) => close\(false\)\} \/>/);
+  assert.match(o, /<Button type="submit" disabled=\{busy \|\| noProject \|\|/);
+  assert.match(o, /"이 프로젝트에 에이전트가 없어요 - 아래에서 먼저 만들어 주세요"/);
   // 빈 상태는 EmptyState + (owner) 원천 더하기
   assert.match(o, /title="아직 모니터링 소스가 없어요"[\s\S]{0,400}action=\{isOwner \? <AddSource /);
   assert.equal(/<Section title="아직 소스가 없어요">/.test(o), false);
@@ -63,26 +68,35 @@ test("ORB-247 이슈 만들기·배포 카드 받기: 고를 것이 없으면 �
   assert.match(c, /value: preset\.mode !== undefined && preset\.mode in MODE \? preset\.mode : "general"/);
   const d = ui("components/deploy.tsx");
   assert.match(d, /const need=deployNeed\(usable\.length,targets\.filter\(t=>!t\.archived\)\.length,project\?\.repos\.length\?\?0,projectId,\{offTargets:targets\.filter\(t=>t\.archived\)\.length,here,manage:canConfigure\}\);/);
-  assert.match(d, /\{need\?<div className="mt-3"><NeedBox need=\{need\}\/><\/div>:<form/);
+  // 먼저 할 일이 있으면 양식(접힘) 대신 NeedBox - 양식이 아니라 접지 않는다
+  assert.match(d, /return need\?<div id=\{DEPLOY_FORM_ID\} tabIndex=\{-1\} className="min-w-0 space-y-2"><h3 className="text-sm font-medium">배포 카드 받기<\/h3><NeedBox need=\{need\}\/><\/div>\n\s*:<details id=\{DEPLOY_FORM_ID\}[^\n]*<form/);
   // 배포 대상 칸 빈 상태는 꺼진 대상 수를 아는 deployTargetsEmpty 로(ORB-317 G-13) — 대상이 정말 없을 때의 글은 그대로
   assert.match(d, /<EmptyState compact \{\.\.\.deployTargetsEmpty\(q\.data\.targets\.filter\(t=>t\.archived\)\.length,q\.data\.canConfigure\)\}\/>/);
   assert.match(ui("lib/empty.ts"), /return \{ title: "아직 배포 대상이 없어요"/);
 });
 
 test("ORB-247 빈 상태 안의 단추: 알림 채널·실행 환경·하트비트·SI/SM 요청·프로젝트 상세·메모리·홈·조직도", () => {
-  assert.match(ui("pages/channels.tsx"), /action=\{owner && !adding \? <Button[^>]*onClick=\{\(\) => setAdding\(true\)\}><Plus \/> 알림 채널 추가<\/Button>/);
-  assert.match(ui("pages/exec.tsx"), /title="프로젝트가 아직 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);
+  // 추가 단추는 전체 owner 에게만(서버도 403) - owner 가 아니면 머리 단추 자체가 없다(TESTS-7: 옛 `action={owner && !adding ? <Button` 의 뜻을 새 모양으로)
+  assert.match(ui("pages/channels.tsx"), /actions=\{\s*owner \? \(\s*<Button[^>]*onClick=\{\(\) => \{ setAdding\(\(v\) => !v\);[^\n]*jumpToForm\("add-channel"\)[\s\S]{0,120}?"알림 채널 추가"\}\s*<\/Button>\s*\) : undefined\s*\}/);
+  assert.match(ui("pages/channels.tsx"), /title="아직 알림 채널이 없어요[^]*?hint=\{owner \?/);
+  assert.doesNotMatch(ui("pages/channels.tsx"), /action=\{owner && !adding/);
+  assert.match(ui("pages/exec.tsx"), /title="프로젝트가 아직 없어요"[^\n]*action=\{<span className="secondary-actions contents"><NeedButtons actions=\{NEED_PROJECT\.actions\} \/><\/span>\}/);
   const h = ui("pages/heartbeat.tsx");
-  assert.match(h, /title="아직 지켜볼 프로젝트가 없어요"[^\n]*action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} \/>\}/);
+  assert.match(h, /title="아직 지켜볼 프로젝트가 없어요"[^\n]*action=\{<span className="secondary-actions contents"><NeedButtons actions=\{NEED_PROJECT\.actions\} \/><\/span>\}/);
+  assert.match(h, /title="정기 점검이 없어요"/);
+  const head = h.slice(h.indexOf("<PageHeader"), h.indexOf("<StatusStrip"));
+  assert.match(head, /onClick=\{\(\) => \{[\s\S]*setAdding\(true\)/);
+  // 빈 칸 안에도 만드는 길이 있다(ORB-247 의 뜻 - 기준선 그대로). 머리 단추와 합쳐 두 곳
   assert.match(h, /title="정기 점검이 없어요"[^\n]*action=\{<Button[^\n]*setAdding\(true\)/);
+  assert.equal((h.match(/<CalendarClock \/> 점검 추가/g) ?? []).length, 2, "점검 만들기 진입점은 머리와 빈 칸 두 곳");
   assert.match(ui("pages/sism.tsx"), /title="먼저 프로젝트가 필요해요"[\s\S]{0,300}create: "project", preset: \{ mode: "sm" \}/);
   assert.equal(/오른쪽에서 고객사를/.test(ui("pages/sism.tsx")), false, "좁은 폭에선 양식이 아래인데 '오른쪽'이라 한다");
   const p = ui("pages/projects.tsx");
-  assert.match(p, /title="저장소가 없어요"[\s\S]{0,300}openCreate\("repo", \{ projectId: p\.id \}\)/);
-  assert.match(p, /<AgentEmpty projectId=\{p\.id\} why=\{manageWhy\} \/>/);
+  assert.match(p, /p\.repos\.length === 0 \? <Button[^>]*disabled=\{manageWhy !== null\}[^>]*onClick=\{\(\) => openCreate\("repo", \{ projectId: p\.id \}\)\}/);
+  assert.match(p, /!lead \? <Button[^>]*disabled=\{manageWhy !== null\}[^>]*onClick=\{\(\) => openCreate\("agent", \{ projectId: p\.id \}\)\}/);
   assert.match(ui("pages/memory.tsx"), /action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} size="default" \/>\}/);
   assert.match(ui("pages/home.tsx"), /<AgentEmpty why=\{permit\.whyCreate\("agent"\)\} \/>/);
-  assert.match(ui("pages/home.tsx"), /\? quietLead\(dir\.agents\.length\)/);
+  assert.match(ui("pages/home.tsx"), /att !== undefined && !attFailed && dir\.ready && waitingCount === 0\s+\? \(where \?\? \(waiting > 0 \? "[^"]+" : quietLead\(dir\.agents\.length\)\)\)/);
   assert.match(ui("pages/org.tsx"), /<AgentEmpty compact=\{false\}/);
   const common = ui("components/common.tsx");
   assert.match(common, /export function AgentEmpty[\s\S]{0,400}agentAction\(brains\.error === null \? brains\.data : undefined, projectId\)/);

@@ -3,7 +3,7 @@
 // 바깥 글(PR 제목·검사 이름)은 자료라서 글자로만 그린다.
 import { Bot, ExternalLink, FlaskConical, Globe, ShieldAlert, ShieldQuestion, UserCheck } from "lucide-react";
 import type { ReactNode } from "react";
-import { Section, StateBadge, Tone, When } from "@/components/common";
+import { ListGroup, Section, StateBadge, Tone, When } from "@/components/common";
 import { ANSWER } from "@/lib/labels";
 import { short } from "@/lib/format";
 import type { ToneName } from "@/lib/labels";
@@ -45,17 +45,17 @@ export const CHANGE_STATE: Record<HostChangeLink["state"], { text: string; tone:
   merged: { text: "머지됨", tone: "ok" },
   unknown: { text: "상태 모름", tone: "muted" },
 };
-const RESULT: Record<string, { sym: string; tone: ToneName }> = { passed: { sym: "✓", tone: "ok" }, failed: { sym: "✕", tone: "bad" }, "not-run": { sym: "-", tone: "muted" }, unknown: { sym: "?", tone: "warn" } };
+const RESULT: Record<string, { sym: string; tone: ToneName }> = { passed: { sym: "✓", tone: "ok" }, failed: { sym: "✕", tone: "bad" }, "not-run": { sym: "○", tone: "muted" }, unknown: { sym: "?", tone: "warn" } };
 export const isWebUrl = (u: string | null): u is string => typeof u === "string" && /^https?:\/\//i.test(u);
 
 function Column({ icon, title, note, children }: { icon: ReactNode; title: string; note: string; children: ReactNode }) {
   return (
-    <div className="flex min-w-0 flex-col gap-2 rounded-2xl p-4 ring-1 ring-border">
+    <div className="flex min-w-0 flex-wrap items-start gap-3 px-3 py-3">
       <div className="flex items-center gap-2 text-xs text-muted-foreground">
         {icon} <span className="font-medium text-foreground">{title}</span>
       </div>
-      <div className="min-w-0 flex-1 space-y-1.5">{children}</div>
-      <p className="text-[11px] text-pretty text-muted-foreground">{note}</p>
+      <div className="min-w-40 flex-1 space-y-1.5">{children}</div>
+      <p className="text-xs text-pretty text-muted-foreground">{note}</p>
     </div>
   );
 }
@@ -71,7 +71,7 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
   return (
     <Section title="출처별 근거" description="누가 무엇을 말했는지 나눠 봐요 - 읽기만 하는 판이에요. 효력은 적용된 결정 카드 답뿐이에요." id="provenance">
       <div className="space-y-4">
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <ListGroup>
           <Column icon={<Globe className="size-3.5" aria-hidden="true" />} title="호스트 보고" note="GitHub·GitLab 이 알려 준 것 - Orbit 이 확인하지 못해 혼자서는 통과가 아니에요.">
             {p.host.changes.length === 0 ? (
               <span className="text-sm text-muted-foreground">없음</span>
@@ -79,7 +79,7 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
               <>
                 {p.host.changes.map((c) => (
                   <div key={c.id} className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
-                    <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]" title={c.display}>{c.display}</code>
+                    <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-xs" title={c.display}>{c.display}</code>
                     <Tone tone={CHANGE_STATE[c.state].tone}>{CHANGE_STATE[c.state].text}</Tone>
                     {!c.current && <Tone tone="warn">옛 head</Tone>}
                     {c.status !== "ok" && <Tone tone="bad">못 읽음</Tone>}
@@ -141,7 +141,7 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
             {p.human?.applied?.answeredBy && <p className="text-xs text-muted-foreground">답한 사람: {p.human.applied.answeredBy}</p>}
             {p.human !== null && p.human.pendingAnswers > 0 && <p className="text-xs text-warn">적용 전 답 {p.human.pendingAnswers}개(효력 없음)</p>}
           </Column>
-        </div>
+        </ListGroup>
 
         {p.unproven.length > 0 && (
           <div>

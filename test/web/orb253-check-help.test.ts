@@ -122,9 +122,9 @@ test("ORB-253 정책 없음: 원문 코드 대신 어디에 무엇을 두는지 
   const repo = ui("pages/repo.tsx");
   assert.match(repo, /\{ text: checkFailText\(r\.message\), tone: "warn" \}/);
   assert.match(repo, /setNoPolicy\(r\.outcome !== "receipt" && isNoPolicy\(r\.code, r\.message\)\);/);
-  assert.match(repo, /\{isNoPolicy\(c\.code, c\.reason\) \? <NoPolicyHelp \/> : c\.code && <Tone tone="muted">사유 코드: \{c\.code\}<\/Tone>\}/);
+  assert.match(repo, /isNoPolicy\(c\.code, c\.reason\) \? <NoPolicyHelp \/> : <p/);
   assert.match(repo, /\{noPolicy && <NoPolicyHelp \/>\}/);
-  assert.match(repo, /\{!isNoPolicy\(c\.code, c\.reason\) && <p className="max-w-lg text-sm text-pretty text-muted-foreground">\{c\.reason \?\? ""\}<\/p>\}/, "정책 없음인데 원문 글을 같이 보인다");
+  assert.match(repo, /isNoPolicy\(c\.code, c\.reason\) \? <NoPolicyHelp \/> : <p[^>]*>\{c\.reason \?\?/, "정책 없음인데 원문 글을 같이 보인다");
 });
 
 /** check-help.tsx 를 그린다 — useApi 는 시험이 준 자료. */
@@ -238,7 +238,7 @@ test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 단추 - 아�
   assert.equal(checkHelp.fixOf("SOMETHING_NEW"), null);
   // 저장소 화면이 실제 단추를 넘긴다
   const repo = ui("pages/repo.tsx");
-  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} \/>/);
+  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{[^\n]*?\} \/>/);
   assert.match(repo, /check: checkButton\(true\),\n\s+review: reviewButton\(true\),\n\s+card: jump\("decision-card", FIX_LABEL\.card\),\n\s+findings: jump\("open-findings", FIX_LABEL\.findings\),/);
   assert.match(ui("components/merge-gate.tsx"), /<div id="open-findings" /, "지적 칸에 옮겨 갈 자리가 없다");
   assert.match(repo, /<section id="decision-card" /);
@@ -250,5 +250,5 @@ test("ORB-253 카드 미확인 항목의 터미널 안내는 화면 단추 기�
   assert.equal(checkHelp.gapView("검사 영수증이 오래됐다(STALE_TREE) — 'orbit check run' 을 다시 해야 한다").code, "STALE_TREE");
   assert.equal(checkHelp.gapText("검사 영수증이 없다 — 'orbit check run' 이 필요하다"), "검사 기록이 없어요 - 「검사 실행」을 눌러 주세요(터미널에서는 orbit check run)");
   assert.equal(checkHelp.gapText("AI 리뷰가 오래됐다"), "AI 리뷰가 오래됐다", "모르는 글은 그대로");
-  assert.match(ui("pages/repo.tsx"), /\{gapText\(g\)\}/);
+  assert.match(ui("pages/repo.tsx"), /title=\{gapText\(g\)\}/);
 });

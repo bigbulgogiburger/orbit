@@ -3,8 +3,9 @@
 // PR 제목·검사 이름은 자료라서 글자로만 그린다. 그 저장소의 것만 받는다(다른 저장소 주소는 서버가 거절).
 import { useState } from "react";
 import { ArrowRight, GitPullRequestArrow, RefreshCw, Trash2 } from "lucide-react";
-import { ActionButton, IdChip, Tone, When, Why } from "@/components/common";
+import { ActionButton, ErrorState, IdChip, ListGroup, ListSkeleton, Notice, Tone, When, Why } from "@/components/common";
 import { CHANGE_STATE, isWebUrl } from "@/components/provenance";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useApi } from "@/hooks/use-api";
 import { usePermit } from "@/hooks/use-permit";
@@ -52,9 +53,9 @@ function counts(xs: Evidence[]): string {
 function ChangeRow({ c, why, onChange }: { c: HostChange; why: string | null; onChange: () => void }) {
   const st = CHANGE_STATE[c.state];
   return (
-    <li className="flex flex-col gap-1.5 rounded-lg px-2.5 py-2 ring-1 ring-border/70">
+    <div className="flex min-w-0 flex-col gap-1.5 px-3 py-3">
       <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-        <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]" title={c.display}>{c.display}</code>
+        <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-xs" title={c.display}>{c.display}</code>
         <Tone tone={st.tone}>{st.text}</Tone>
         {c.crossRepo === true && <Tone tone="warn">다른 저장소(fork)</Tone>}
         {c.headMoved && <Tone tone="warn">head 바뀜</Tone>}
@@ -84,7 +85,7 @@ function ChangeRow({ c, why, onChange }: { c: HostChange; why: string | null; on
           {c.fetchHint && (
             <>
               {" "}
-              직접 받으려면(Orbit 은 받아 오지 않아요): <code className="rounded bg-secondary px-1 font-mono text-[11px] text-foreground">{c.fetchHint}</code>
+              직접 받으려면(Orbit 은 받아 오지 않아요): <code className="rounded bg-secondary px-1 font-mono text-xs text-foreground">{c.fetchHint}</code>
             </>
           )}
         </p>
@@ -104,13 +105,13 @@ function ChangeRow({ c, why, onChange }: { c: HostChange; why: string | null; on
       <div className="flex flex-wrap items-center gap-1.5">
         <IdChip id={c.id} />
         <span className="ml-auto flex gap-1.5">
-          <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={why !== null} onAct={() => post<HostChange>(`/api/host-changes/${enc(c.id)}/refresh`, {})} ok={(r) => (r.status === "ok" ? "다시 읽었어요" : { text: `못 읽었어요: ${r.message}`, tone: "warn" })} after={onChange}>
+          <ActionButton size="xs" variant="ghost" className="rounded-md" disabled={why !== null} onAct={() => post<HostChange>(`/api/host-changes/${enc(c.id)}/refresh`, {})} ok={(r) => (r.status === "ok" ? "다시 읽었어요" : { text: `못 읽었어요: ${r.message}`, tone: "warn" })} after={onChange}>
             <RefreshCw /> 다시 읽기
           </ActionButton>
           <ActionButton
             size="xs"
             variant="ghost"
-            className="rounded-full text-bad hover:text-bad"
+            className="rounded-md text-bad hover:text-bad"
             disabled={why !== null}
             onAct={() => del(`/api/host-changes/${enc(c.id)}`)}
             confirmTitle="이 바깥 변경을 지울까요?"
@@ -124,7 +125,7 @@ function ChangeRow({ c, why, onChange }: { c: HostChange; why: string | null; on
           </ActionButton>
         </span>
       </div>
-    </li>
+    </div>
   );
 }
 
@@ -146,7 +147,7 @@ export function HostChanges({ trackerId, kind, projectId, onChange }: { trackerI
         <span className="inline-flex items-center gap-1 text-xs font-medium">
           <GitPullRequestArrow className="size-3.5" aria-hidden="true" /> 바깥 변경({what})
         </span>
-        <span className="text-xs text-muted-foreground">{xs.length > 0 ? `${xs.length}개` : "아직 없음"}</span>
+        <span className="text-xs text-muted-foreground">{xs.length > 0 ? `${xs.length}개` : q.error ? "확인 못 함" : q.data ? "아직 없음" : "읽는 중"}</span>
         <form
           className="ml-auto flex min-w-0 flex-1 basis-60 items-center gap-1.5"
           onSubmit={(e) => {
@@ -160,7 +161,7 @@ export function HostChanges({ trackerId, kind, projectId, onChange }: { trackerI
           <ActionButton
             size="sm"
             variant="secondary"
-            className="shrink-0 rounded-full"
+            className="shrink-0 rounded-md"
             disabled={why !== null || ref.trim() === ""}
             disabledReason={why !== null ? null : `${what} 번호나 주소를 넣어 주세요`}
             freeze={() => ref.trim()}
@@ -176,15 +177,20 @@ export function HostChanges({ trackerId, kind, projectId, onChange }: { trackerI
         </form>
       </div>
       <Why why={why} className="text-right" />
-      <p className="text-[11px] text-pretty text-muted-foreground">
+      <p className="text-xs text-pretty text-muted-foreground">
         이 트래커 저장소의 {what} 만 받아요. 호스트에 읽기만 묻고 알림·검사·리뷰는 시작하지 않아요. 호스트 검사 보고는 근거일 뿐 승인이 아니에요.
       </p>
+      {q.error ? q.data ? (
+        <Notice tone="warn" action={<Button size="sm" variant="outline" onClick={q.reload}>다시 읽기</Button>}>
+          바깥 변경을 다시 읽지 못했어요.
+        </Notice>
+      ) : <ErrorState error={q.error} onRetry={q.reload} /> : !q.data && <ListSkeleton rows={3} />}
       {xs.length > 0 && (
-        <ul className="flex flex-col gap-1.5">
+        <ListGroup>
           {xs.map((c) => (
             <ChangeRow key={c.id} c={c} why={why} onChange={reload} />
           ))}
-        </ul>
+        </ListGroup>
       )}
     </div>
   );

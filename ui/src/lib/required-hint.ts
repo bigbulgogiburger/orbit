@@ -8,12 +8,12 @@ type Control = HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement;
 const MARK = "data-required-hint";
 let installed = false;
 
-/** label 글 — 그 안의 칸(select 의 선택지 글 등)과 눈에만 보이는 표지(필수 별표 * — aria-hidden)는 빼고(ORB-293 S66). */
+/** label 글 — 그 안의 칸(select 의 선택지 글 등)과 표지(aria-hidden 별표 · 공용 Field 의 '필수' data-required-mark)는 빼고(ORB-293 S66). */
 function named(x: Control): string {
   const l = x.labels?.[0];
   if (!l) return fieldName(x);
   const c = l.cloneNode(true) as Element;
-  c.querySelectorAll("select,input,textarea,button,[aria-hidden=\"true\"]").forEach((n) => n.remove());
+  c.querySelectorAll("select,input,textarea,button,[aria-hidden=\"true\"],[data-required-mark]").forEach((n) => n.remove());
   return fieldName({ getAttribute: (n) => x.getAttribute(n), labels: [{ textContent: c.textContent }] });
 }
 

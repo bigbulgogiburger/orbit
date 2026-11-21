@@ -29,7 +29,7 @@ test("ORB-266 머리: 부제가 상태 칩보다 먼저 · 승인 카드 상세�
   const head = org.slice(org.indexOf('crumbs={[{ label: "에이전트·조직도"'), org.indexOf("actions={", org.indexOf('crumbs={[{ label: "에이전트·조직도"')));
   assert.ok(head.length > 0);
   assert.doesNotMatch(head, /icon=\{/, "에이전트 상세 머리에 왼쪽 그림이 남아 제목이 밀린다");
-  assert.match(head, /meta=\{\s*<>[\s\S]{0,300}<Mascot look=\{a\.look\} seed=\{a\.id\} mood=\{mood\} size=\{32\}/, "에이전트 상세의 얼굴이 빠졌다");
+  assert.match(head, /meta=\{\s*<>[\s\S]{0,300}<Mascot look=\{a\.look\} seed=\{a\.id\} mood=\{mood\} size=\{56\}/, "에이전트 상세의 얼굴이 빠졌다");
 });
 
 test("ORB-266 위 막대 제목 = 사이드바 이름, 사이드바 아이콘은 화면마다 다르다(모니터링 ≠ 실행 기록)", () => {
@@ -51,7 +51,19 @@ test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) - 양식�
   for (const [page, id] of [["pages/exec.tsx", "new-location"], ["pages/trackers.tsx", "add-tracker"], ["pages/heartbeat.tsx", "routines"], ["pages/budget.tsx", "new-policy"], ["pages/skills.tsx", "skill-draft"], ["pages/memory.tsx", "memo-new"]] as const) {
     const src = ui(page);
     const head = headerOf(src);
-    assert.match(head, new RegExp(`actions=[\\s\\S]*<Button\\s+size="sm"\\s+className="rounded-full"[\\s\\S]*jumpToForm\\("${id}"\\)`), `${page}: 머리 주 단추가 양식(${id})으로 가지 않는다`);
+    if (page === "pages/exec.tsx" || page === "pages/trackers.tsx") {
+      assert.match(head, /actions=[\s\S]*<Button[\s\S]*setAdding\(true\)/);
+      assert.match(head, new RegExp(`jumpToForm\\("${id}"\\)`));
+      assert.match(src, /adding && <Section variant="boxed"/);
+    } else if (["pages/budget.tsx", "pages/skills.tsx", "pages/memory.tsx"].includes(page)) {
+      assert.match(head, /actions=[\s\S]*<Button[\s\S]*set(?:Creating|NoteOpen)\(\(v\) => !v\)/, `${page}: 머리 단추가 만들기를 열지 않는다`);
+      assert.match(head, new RegExp(`jumpToForm\\("${id}"\\)`), `${page}: 열 때 양식 칸으로 초점을 옮기지 않는다`);
+      assert.doesNotMatch(head, /variant="ghost"[\s\S]*새 스킬 만들기|variant="ghost"[\s\S]*메모 남기기/);
+    } else if (page === "pages/heartbeat.tsx") {
+      assert.match(head, /actions=[\s\S]*<Button[\s\S]*setAdding\(true\)[\s\S]*jumpToForm\("routines"\)/);
+    } else {
+      assert.match(head, new RegExp(`actions=[\\s\\S]*<Button\\s+size="sm"\\s+className="rounded-full"[\\s\\S]*jumpToForm\\("${id}"\\)`), `${page}: 머리 주 단추가 양식(${id})으로 가지 않는다`);
+    }
     assert.match(src, new RegExp(`<Section[^>]*\\bid="${id}"`), `${page}: 양식 칸에 id=${id} 가 없다`);
   }
   const hb = ui("pages/heartbeat.tsx");
@@ -67,26 +79,30 @@ test("ORB-266 양식 모양: 배포·모니터링·하트비트의 칸 이름 13
   const d = ui("components/deploy.tsx");
   assert.equal((d.match(/<form (?:ref=\{formRef\} )?className=\{DEPLOY_FORM\}/g) ?? []).length, 2, "배포 양식 둘이 공통 템플릿을 쓰지 않는다");
   const form = /const DEPLOY_FORM =\s*"([^"]+)"/.exec(d)?.[1] ?? "";
-  for (const cls of ["[&_label]:text-[13px]", "[&_label]:font-medium", "[&_select]:h-9", "[&_select]:rounded-4xl", "[&_button[type=submit]]:justify-self-end", "[&_button[type=submit]]:rounded-full", "[&_input]:font-normal"]) assert.ok(form.split(" ").includes(cls), `배포 양식 템플릿에 ${cls} 없음`);
+  assert.match(d, /<Field label="대상 이름"/); for (const cls of ["[&_select]:h-8", "[&_select]:rounded-md", "[&_select]:bg-card", "[&_button[type=submit]]:justify-self-end"]) assert.ok(form.split(" ").includes(cls), `배포 양식에 ${cls} 없음`); assert.doesNotMatch(form, /rounded-4xl|rounded-full/);
   const o = ui("pages/observe.tsx");
-  assert.match(o, /<span className="text-\[13px\] font-medium">\{label\}<\/span>/);
-  assert.match(o, /rounded-4xl border border-input " \+\s*"bg-input\/30 px-3 text-sm"/);
+  // 2026-11 디자인 기준(ORB-367): 모니터링 양식은 공용 Field(칸 이름 13px/500 은 Field 가 그린다)와 공용 NativeSelect(모양은 레인 F) -
+  // 화면이 따로 지은 알약 고르기 상자·지역 칸 이름은 남지 않는다.
+  assert.match(o, /import \{[^}]*\bField\b[^}]*\} from "@\/components\/common";/);
+  assert.match(o, /import \{ NativeSelect, NativeSelectOption \} from "@\/components\/ui\/native-select";/);
+  assert.doesNotMatch(o, /function Field\(|const selectClass|rounded-4xl|<select\b/);
   const hb = ui("pages/heartbeat.tsx");
   const rt = hb.slice(hb.indexOf('id="rt-project"') - 400, hb.indexOf("</form>", hb.indexOf('id="rt-project"')));
-  assert.doesNotMatch(rt, /text-xs text-muted-foreground|size="sm"|h-8/, "하트비트 점검 양식이 작은 칸 이름·작은 상자를 쓴다");
-  assert.equal((rt.match(/className="mb-1\.5 block text-\[13px\] font-medium"/g) ?? []).length, 4);
-  assert.match(rt, /className="rounded-full px-5"/);
-  assert.match(ui("components/spec-form.tsx"), /<label htmlFor=\{id\} className="text-\[13px\] font-medium">/, "기준(SpecForm)이 바뀌었다면 이 시험의 기준도 다시 보라");
+  assert.doesNotMatch(rt, /text-\[(?:10|11)px\]/, "양식에 12px 미만 글자");
+  assert.equal((rt.match(/<Field label=/g) ?? []).length, 4);
+  assert.match(rt, /className="rounded-md px-5"/);
+  assert.match(ui("components/spec-form.tsx"), /<Field key=\{f\.name\} label=\{f\.label\} htmlFor=\{id\}/, "기준(SpecForm)이 바뀌었다면 이 시험의 기준도 다시 보라");
 });
 
 test("ORB-266 고정폭은 id 에만 - 실행 환경 요약 문장 줄은 보통 글꼴 · 프로젝트 카드 꼬리는 이름과 숫자가 갈라지지 않음", () => {
   const e = ui("pages/exec.tsx");
-  assert.match(e, /<p className="truncate text-xs text-muted-foreground" title=\{summary\(l\)\}>/);
+  assert.match(e, /<p className="break-words">\{summary\(l\)\}<\/p>/);
   assert.doesNotMatch(e, /font-mono[^"]*" title=\{summary\(l\)\}/);
   const p = ui("pages/projects.tsx");
-  const tail = p.slice(p.indexOf("border-t border-border/60 pt-3") - 120, p.indexOf("<When iso={p.updatedAt}"));
-  assert.match(tail, /flex flex-wrap/);
-  assert.equal((tail.match(/whitespace-nowrap/g) ?? []).length, 2, "에이전트·열린 이슈 표지가 낱말 안에서 꺾일 수 있다");
+  assert.match(p, /meta=\{`저장소 \$\{p\.repos\.length\}개 · 에이전트/);
+  assert.match(p, /명 · 열린 이슈 \$\{work\}/);
+  assert.match(p, /<ListRow key=\{p\.id\}/);
+
 });
 
 test("ORB-266 홈 피드 오브: 움직이는 오브는 위에서 상한개까지, 같은 에이전트가 이어지면 둘째부터 가만히·표정 없이", () => {
@@ -101,8 +117,9 @@ test("ORB-266 홈 피드 오브: 움직이는 오브는 위에서 상한개까�
   assert.equal(repeatsAuthor(["a"], 0), false);
   const h = ui("pages/home.tsx");
   assert.match(h, /const motion = feedMotion\(authors\);/);
-  assert.match(h, /<FeedCard key=\{it\.key\} item=\{it\} still=\{!motion\[i\]\} repeat=\{repeatsAuthor\(authors, i\)\} \/>/);
-  assert.match(h, /className=\{cn\("shrink-0 pt-0\.5", still && "mascot-still"\)\}/);
+  // 카드가 목록 줄이 됐어도(ORB-363) 같은 규칙: 움직임 상한·이어지는 같은 에이전트는 표정 없이
+  assert.match(h, /<FeedCard key=\{it\.key\} item=\{it\} still=\{!motion\[i\]\} repeat=\{repeatsAuthor\(authors, i\)\} wrap=\{wrap\} \/>/);
+  assert.match(h, /className=\{cn\("shrink-0", still && "mascot-still"\)\}/);
   assert.match(h, /mood=\{face\}/);
   const css = ui("index.css");
   assert.match(css, /\.mascot-still \.mascot,\n\.mascot-still \.mascot \* \{\n {2}animation: none !important;/);

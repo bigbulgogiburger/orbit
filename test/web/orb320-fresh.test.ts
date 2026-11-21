@@ -1,3 +1,4 @@
+import { fieldParts } from "../helpers/field-parts.ts";
 // ORB-320 — 빈 서버(fresh)의 두뇌·에이전트 만들기 흐름 결함. 1번(Major): 두뇌 화면이 서버가 보관한 마지막 연결 확인을 읽지 않아 '아직 안 함'.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -31,9 +32,9 @@ test("ORB-320 1 [Major] 모델 카드가 서버가 보관한 마지막 연결 �
   const page = ui("pages/brains.tsx");
   assert.match(page, /const saved = probe \? null : savedProbe\(b\);/);
   // ORB-329 20: 확인 안 한 두뇌는 홈 첫 세팅과 같은 말('연결 확인 필요')
-  assert.match(page, /\{!probe && !saved && <Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>\}/, "보관 결과가 있어도 '연결 확인 필요'");
+  assert.match(page, /savedState \? <Tone tone=\{savedState\.tone\}>[^]*?: <Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>/, "보관 결과가 있어도 '연결 확인 필요'");
   assert.match(page, /data-testid="brain-saved-probe"/);
-  assert.match(page, /\{probe \|\| saved \? "다시 확인" : "연결 확인"\}/);
+  assert.match(page, /onAct=\{\(\) => post<unknown>\(`\/api\/brains\/\$\{enc\(b\.name\)\}\/probe`/);
   // 홈 첫 세팅도 같은 표에서 말을 꺼낸다
   assert.match(ui("components/first-setup.tsx"), /PROBE_STATE\[st\]\.text/);
   assert.match(ui("lib/setup.ts"), /return savedProbe\(b\)\?\.status;/);
@@ -47,7 +48,10 @@ test("ORB-320 2 모델 고르기 이름표 - '이름 · 종류 · 로그인 · �
   assert.match(t, /· 모델 gpt-x$/);
   for (const f of ["components/create-dialogs.tsx", "pages/org.tsx"]) {
     assert.doesNotMatch(ui(f), /`\$\{b\.name\} - \$\{b\.label\}`/, f);
-    assert.match(ui(f), /brainPickText\(b\)/, f);
+    if (f === "pages/org.tsx") {
+      assert.match(ui(f), /brains\.map\(\(b\) => \[b\.name, b\.label && b\.label !== b\.name \? `\$\{b\.name\} · \$\{b\.label\}` : b\.name\]\)/); // 선택지는 짧게, 그래도 이름(name)은 늘 보인다(고른 뒤 전체 꼴은 아래 한 줄)
+      assert.match(ui(f), /brainPickText\(brains\.find/);
+    } else assert.match(ui(f), /brainPickText\(b\)/, f);
   }
 });
 
@@ -55,11 +59,11 @@ test("ORB-320 3 은퇴한 에이전트 - 깨우기 간격·새 오브·하트비
   const org = ui("pages/org.tsx");
   assert.match(org, /export const RETIRED_NOTE = "은퇴해서 더 일하지 않아요/);
   assert.match(org, /ok=\{retiredToast\(a\.name\)/, "은퇴 뒤 알림이 없다"); // ORB-329 4: 알림은 띠와 다른 말(한 일만)
-  assert.match(org, /\{a\.status === "retired" && <Notice tone="info">\{RETIRED_NOTE\}<\/Notice>\}/);
+  assert.match(org, /a\.status === "retired" \? RETIRED_NOTE/);
   assert.match(org, /\["깨우는 간격", a\.status === "retired" \? "깨우지 않아요\(은퇴\)" :/);
-  assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_RUNS_EMPTY\}<\/p> : <RunRows/, "빈 실행 칸이 하트비트를 권한다");
+  assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_RUNS_EMPTY\}<\/p> : <AgentRunRows/, "빈 실행 칸이 하트비트를 권한다");
   // 꾸밀 수 없으면 새 오브 칸·미리 보기 안내가 없다
-  assert.match(org, /\{canManage && <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-2xl bg-muted\/50 p-3">\{proposal \?/);
+  assert.match(org, /\{canManage && <div className="flex min-w-0 flex-col items-center justify-center gap-2 rounded-lg bg-muted\/50 p-3">\{proposal \?/);
   assert.match(org, /: canManage && <p role="status"/);
 });
 
@@ -71,7 +75,7 @@ test("ORB-320 4 모델 카드 단추 줄 - 종류와 상관없이 윗줄 확인,
   assert.ok(top >= 0 && bottom > top, "두 줄 칸이 없다");
   const above = box.slice(top, bottom);
   const below = box.slice(bottom);
-  assert.match(above, /연결 확인/);
+  assert.ok(page.indexOf("/probe`", page.indexOf("function BrainCard")) < page.indexOf("hidden={!expanded}"), "연결 확인은 접힌 상세 밖에서 바로 누를 수 있어야 한다");
   assert.match(above, /읽기 전용 확인/);
   assert.doesNotMatch(above, /고치기|<DeleteBrain/);
   assert.match(below, /고치기/);
@@ -154,13 +158,13 @@ function chatHarness(session: unknown) {
   const sent: string[] = [];
   const state: unknown[] = [];
   let i = 0;
-  const react = { useState: (init: unknown) => { const k = i++; if (!(k in state)) state[k] = init; return [state[k], (v: unknown) => { state[k] = typeof v === "function" ? (v as (x: unknown) => unknown)(state[k]) : v; }]; } };
+  const react = { useId: () => "chat-answer", useState: (init: unknown) => { const k = i++; if (!(k in state)) state[k] = init; return [state[k], (v: unknown) => { state[k] = typeof v === "function" ? (v as (x: unknown) => unknown)(state[k]) : v; }]; } };
   const loose = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
   const module = { exports: {} as Record<string, any> };
   runInNewContext(transformSync(ui("components/clarify-chat.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Promise, Error, Fragment: "Fragment",
     jsx: (type: unknown, props: VNode["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
-    require: (name: string) => (name === "react" ? react : name === "cn" ? { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") } : name === "@/lib/clarify" ? clarifyLib : name === "@/lib/store" ? { toast() {}, rememberChatReturn() { return true; } } : loose),
+    require: (name: string) => (name === "react" ? react : name === "cn" ? { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") } : name === "@/components/common" ? fieldParts : name === "@/lib/clarify" ? clarifyLib : name === "@/lib/store" ? { toast() {}, rememberChatReturn() { return true; } } : loose),
   });
   const render = (): VNode[] => {
     i = 0;

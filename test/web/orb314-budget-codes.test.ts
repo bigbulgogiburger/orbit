@@ -68,7 +68,9 @@ test("ORB-314 K-28 스킬 요약 부탁 - 알림·줄 이유 모두 코드 접�
   const page = ui("pages/skills.tsx");
   assert.match(page, /heldToast\(r\.reason \?\? r\.outcome, "제안하지 못했어요"\)/);
   assert.doesNotMatch(page, /제안하지 못했어요: \$\{/);
-  assert.match(page, /<ReasonLine reason=\{request\.reason\}/);
+  // O3b-4: 이유는 (이유, 프로젝트)로 묶어 ReasonLine 에 프로젝트를 같이 넘긴다 - 코드 접두는 떼고 다음 길('무인 실행 허용 요청' 포함)이 남는다
+  assert.match(page, /\[\.\.\.reasons\]\.map\(\(\[key, g\]\) => \(\s*<Notice key=\{key\} tone="warn">\s*<span className="flex min-w-0 flex-col gap-1">\s*<span className="min-w-0"><ReasonLine reason=\{g\.reason\} projectId=\{g\.projectId\} \/>/);
+  assert.doesNotMatch(page, /<ReasonLine [^>]*projectId=\{null\}/, "모은 이유에서 프로젝트를 잃으면 '무인 실행 허용 요청' 길이 사라진다");
   assert.doesNotMatch(page, /\{request\.reason\}<\/span>/);
 });
 
@@ -103,7 +105,7 @@ test("ORB-314 K-50 메모리 목록 - '결과: admission:BUDGET_HARD' 는 문장
 test("ORB-314 예산 화면 - 계속 멈춤 정책은 '창이 끝나면', soft 표지는 쉬운 말, 부제·사건 칸에 모니터링 읽기도 멈춘다", () => {
   const page = ui("pages/budget.tsx");
   assert.doesNotMatch(page, /soft 도달/);
-  assert.match(page, /soft: \{ sym: "▲", text: "경고 비율 넘음"/);
+  assert.match(page, /soft: \{ sym: "▲", text: "경고"/);
   // 계속 멈춤 이유는 keptStoppedWhy 로(ORB-330 — 한도 0 이면 창이 끝나도 안 풀린다는 말로 갈림). 한도 > 0 문장은 그대로
   assert.match(page, /disabledReason=\{keptNote \? keptStoppedWhy\("delete", p\.limit\) :/);
   assert.match(page, /keptNote \? keptStoppedWhy\("hardStop", p\.limit\) :/);
@@ -227,7 +229,11 @@ test("ORB-314 재확인 12 실행 기록 - 대화 보류 줄은 이유를 한 �
   assert.notEqual(runLine(d).reason, null);
   assert.equal(runSteps(d, runLine(d))[0]?.href, "#/heartbeat");
   assert.deepEqual(runSteps({ ...r, status: "succeeded" }, line), []);
-  assert.match(ui("pages/runs.tsx"), /runSteps\(r, line, estop\)\.map/); // 모두 멈춤 맥락을 같이(ORB-324)
+  // 모두 멈춤 맥락을 같이(ORB-324) - 줄 길은 rowSteps 가 runSteps 에 estop 을 넘기고, 위임 사전 검사 막힘(admission:<코드>)도 liftSteps 를 거친다(O3b-2)
+  const runsSrc = ui("pages/runs.tsx");
+  assert.match(runsSrc, /rowSteps\(r, line, estop\)\.map/);
+  assert.match(runsSrc, /const steps = runSteps\(r, line, estop\);/);
+  assert.match(runsSrc, /liftSteps\(nextSteps\(code, r\.projectId\), estop\)/);
 });
 
 test("ORB-314 사람별 재확인 - 진단 건너뜀 문장에 '(ESTOP)' 없음, 행동 결과는 명령 출력만 고정폭", () => {

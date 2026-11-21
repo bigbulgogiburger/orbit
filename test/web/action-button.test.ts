@@ -1,3 +1,4 @@
+import { fieldParts } from "../helpers/field-parts.ts";
 // 실제 common.tsx 를 esbuild 로 실행한다. React·DOM·Radix 수명주기만 작은 대역으로 제공한다.
 // 실제 브라우저의 키보드·초점 확인은 별도 패키지 UAT 에서 수행한다.
 import assert from "node:assert/strict";
@@ -31,7 +32,39 @@ test("ORB-355 거절은 사라지는 알림 외에 칸 곁에도 이유를 남�
   assert.match(JSON.stringify(line.children), /대상을 먼저 확인해 주세요/);
 });
 
-function harness(shared?: any) {
+test("ORB-362 지난 시간: 2초 전에는 숨기고 느린 동작에만 읽지 않는 고정 폭 숫자를 붙인다", async () => {
+  const h = harness(); Object.assign(h.props, { confirm: "", busyLabel: "merge 하는 중…" }); h.render(); h.click();
+  h.advance(1999);
+  assert.equal(h.find("span", h.find("Button")), undefined);
+  h.advance(1001);
+  const elapsed = h.find("span", h.find("Button"))!;
+  assert.ok(elapsed, "지난 시간 숫자가 없다");
+  assert.equal(elapsed.props["aria-hidden"], "true");
+  assert.match(elapsed.props.className, /tnum/);
+  assert.match(elapsed.props.className, /w-\[5ch\]/);
+  assert.match(JSON.stringify(elapsed.children), /3.*초/);
+  assert.match(JSON.stringify(h.find("Button")!.children), /merge 하는 중…/);
+  assert.equal(h.find("Button")!.props["aria-busy"], true);
+  await h.finish();
+  assert.equal(h.find("span", h.find("Button")), undefined);
+  assert.equal(h.timerCount, 0);
+});
+
+test("ORB-362 지난 시간: 빠른 성공·실패·언마운트 뒤 타이머가 남지 않는다", async () => {
+  const fast = harness(); Object.assign(fast.props, { confirm: "" }); fast.render(); fast.click(); fast.advance(1000); await fast.finish();
+  assert.equal(fast.find("span", fast.find("Button")), undefined);
+  assert.equal(fast.timerCount, 0);
+  const failed = harness();
+  let reject!: (e: Error) => void;
+  Object.assign(failed.props, { confirm: "", onAct: () => new Promise((_, no) => { reject = no; }) }); failed.render(); failed.click(); failed.advance(5000);
+  reject(new Error("실패했어요")); await new Promise(setImmediate); failed.render();
+  assert.equal(failed.timerCount, 0);
+  assert.equal(failed.find("span", failed.find("Button")), undefined);
+  const gone = harness(); Object.assign(gone.props, { confirm: "" }); gone.render(); gone.click(); gone.advance(4000); gone.unmount();
+  assert.equal(gone.timerCount, 0);
+});
+
+function harness(shared?: any, withListGroup = false) {
   const document = shared?.document ?? { body: null as unknown as Element, activeElement: null as unknown as Element };
   if (!shared) {
     const listeners = new Map<string, Set<(event: any) => void>>();
@@ -71,6 +104,7 @@ function harness(shared?: any) {
         s = s.trim();
         if (s === '[aria-disabled="true"]') return this.getAttribute("aria-disabled") === "true";
         if (s === '[role="alertdialog"]') return this.tagName === "ALERTDIALOG";
+        if (s === ".surface") return this.getAttribute("class") === "surface";
         const attr = /^\[([\w-]+)(?:=["']([^"']*)["'])?\]$/.exec(s);
         if (attr) return attr[2] === undefined ? this.attributes.has(attr[1]!) : this.getAttribute(attr[1]!) === attr[2];
         if (s === ":disabled") return this.disabled;
@@ -113,7 +147,9 @@ function harness(shared?: any) {
   const main = new Element("MAIN", document.body);
   const card = new Element("SECTION", main);
   const heading = new Element("H2", card);
-  const row = new Element("DIV", card);
+  const group = withListGroup ? new Element("DIV", card) : null;
+  group?.setAttribute("class", "surface");
+  const row = new Element("DIV", group ?? card);
   const opener = new Element("BUTTON", row);
   const next = new Element("BUTTON", row);
   const elsewhere = new Element("BUTTON", main);
@@ -125,6 +161,9 @@ function harness(shared?: any) {
   const pending: (() => void)[] = [];
   const frames: (() => void)[] = shared?.frames ?? [];
   const messages: unknown[][] = [];
+  let now = 0;
+  let timerSeq = 0;
+  const timers = new Map<number, { fn: () => void; every: number; next: number }>();
   let slot = 0;
   let effect = 0;
   let tree: Node;
@@ -167,6 +206,9 @@ function harness(shared?: any) {
   const module = shared?.module ?? { exports: {} as Record<string, any> };
   if (!shared) runInNewContext(transformSync(source, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, document, HTMLElement: Element, Error, Fragment: "Fragment",
+    Date: class extends Date { static override now() { return now; } },
+    setInterval(fn: () => void, every: number) { const id = ++timerSeq; timers.set(id, { fn, every, next: now + every }); return id; },
+    clearInterval(id: number) { timers.delete(id); },
     requestAnimationFrame(fn: () => void) { frames.push(fn); },
     jsx(type: string, props: Node["props"] | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
     require(name: string) {
@@ -233,7 +275,7 @@ function harness(shared?: any) {
   };
   render();
   return {
-    document, module, runtime, frames, opener, next, row, card, main, heading, elsewhere, props, messages, find, render, click, close, confirm, flush, unmount,
+    document, module, runtime, frames, opener, next, row, group, card, main, heading, elsewhere, props, messages, find, render, click, close, confirm, flush, unmount,
     set deferClose(value: boolean) { deferClose = value; },
     endClose() { closeAnimation?.(); },
     pointer(target = document.body) { document.dispatch("pointerdown", target); target.focus(); },
@@ -243,6 +285,16 @@ function harness(shared?: any) {
     setValue(v: string) { value = v; render(); },
     setSessionChanged(v: unknown) { sessionChanged = v; render(); },
     get calls() { return calls; }, get received() { return received; },
+    get timerCount() { return timers.size; },
+    advance(ms: number) {
+      const until = now + ms;
+      for (;;) {
+        const next = [...timers.values()].sort((a, b) => a.next - b.next)[0];
+        if (!next || next.next > until) break;
+        now = next.next; next.next += next.every; next.fn(); render();
+      }
+      now = until; render();
+    },
     async finish() { finish(); await new Promise(setImmediate); render(); flush(); },
   };
 }
@@ -398,6 +450,20 @@ test("확인: 행동 줄이 사라지면 같은 카드의 활성 단추", async 
   await h.finish();
   assert.equal(h.document.activeElement, cardButton);
 });
+
+for (const fallback of ["단추로", "제목으로"]) {
+  test(`OFC1: 마지막 줄과 목록이 사라지면 바깥 구역의 ${fallback} 초점을 돌린다`, async () => {
+    const h = harness(undefined, true);
+    const copy = h.addCardButton();
+    copy.setAttribute("data-copy-chip", "");
+    h.addCardButton().disabled = true;
+    const target = fallback === "단추로" ? h.addCardButton() : h.heading;
+    h.click(); h.confirm(); await h.finish();
+    assert.equal(h.document.activeElement, h.opener);
+    h.group!.remove(); h.unmount();
+    assert.equal(h.document.activeElement === target, true);
+  });
+}
 
 test("비동기 작업 중 사용자가 옮긴 초점은 완료·제거 때 빼앗지 않는다", async () => {
   const h = harness(); h.click(); h.confirm(); h.flush(); h.elsewhere.focus();
@@ -762,6 +828,7 @@ function specForm(onSubmit: (v: unknown) => Promise<void>) {
     jsx: (type: unknown, props: Record<string, any> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "react") return react;
+      if (name === "@/components/common") return fieldParts;
       if (name === "cn") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
       // ORB-292: 실패 알림은 store 의 failToast(이유 + 다음 길 단추) — 여기서는 글·색만 본다
       if (name === "@/lib/store") return { toast: (...a: unknown[]) => toasts.push(a), failToast: (e: unknown) => toasts.push([e instanceof Error ? e.message : String(e), "bad"]) };

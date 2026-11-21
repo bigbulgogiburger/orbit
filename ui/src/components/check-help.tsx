@@ -11,7 +11,7 @@ import { NO_POLICY_STEPS, NO_POLICY_TITLE, POLICY_EXAMPLE, failuresHead } from "
 export function NoPolicyHelp() {
   const [copied, setCopied] = useState<string | null>(null);
   return (
-    <div className="space-y-2 rounded-2xl bg-warn-soft p-4 text-left text-sm" data-testid="no-policy-help">
+    <div className="space-y-2 rounded-lg bg-warn-soft p-4 text-left text-sm" data-testid="no-policy-help">
       <p className="flex items-center gap-2 font-semibold">
         <FileWarning className="size-4 text-warn" aria-hidden="true" /> {NO_POLICY_TITLE}
       </p>
@@ -41,7 +41,7 @@ export function NoPolicyHelp() {
           </span>
         )}
       </div>
-      <pre className="overflow-x-auto rounded-xl bg-background/70 p-3 font-mono text-xs">{POLICY_EXAMPLE}</pre>
+      <pre tabIndex={0} aria-label="검사 정책 예시" className="overflow-x-auto rounded-md bg-background/70 p-3 font-mono text-xs">{POLICY_EXAMPLE}</pre>
     </div>
   );
 }
@@ -55,7 +55,7 @@ export function CheckFailures({ base, receiptId }: { base: string; receiptId: st
   if (!q.data) return <div className="shimmer h-10 rounded-xl" aria-hidden="true" />;
   const d = q.data;
   return (
-    <div className="space-y-2 rounded-2xl p-4 text-sm ring-1 ring-border" data-testid="check-failures">
+    <div className="space-y-2 rounded-lg p-4 text-sm ring-1 ring-border" data-testid="check-failures">
       <p className="font-semibold">{failuresHead(d.failures.length, d.failureTotal)}</p>
       {d.failures.length > 0 && (
         <ul className="space-y-1">
@@ -73,8 +73,8 @@ export function CheckFailures({ base, receiptId }: { base: string; receiptId: st
         <Notice tone="muted">이 검사의 로그 파일이 없어요.</Notice>
       ) : (
         <details>
-          <summary className="cursor-pointer text-xs font-medium">로그 보기{d.truncated ? " (끝부분만)" : ""}</summary>
-          <pre className="mt-2 max-h-80 overflow-auto rounded-xl bg-muted/60 p-3 font-mono text-[11px] whitespace-pre-wrap break-words">{d.log}</pre>
+          <summary className="min-h-6 cursor-pointer text-xs font-medium">로그 보기{d.truncated ? " (끝부분만)" : ""}</summary>
+          <pre className="mt-2 max-h-80 overflow-auto rounded-xl bg-muted/60 p-3 font-mono text-xs whitespace-pre-wrap break-words">{d.log}</pre>
         </details>
       )}
     </div>

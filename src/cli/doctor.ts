@@ -21,16 +21,17 @@ import { childEnv } from "../runner/secrets.ts";
 import { runArgv } from "../runner/proc.ts";
 import { cliStatusOf, listSources } from "../observe/store.ts";
 import { listProjects } from "../org/projects.ts";
-import { readConfig } from "../runner/repos.ts";
+import { normalizePath, readConfig } from "../runner/repos.ts";
 import { listTrackers } from "../tracker/tracker.ts";
 import { targets as deployTargets } from "../deploy/store.ts";
 import { presence as deployPresence } from "../deploy/credentials.ts";
 import { VERSION } from "../version.ts";
-import { EXIT, type Io, parseArgs } from "./common.ts";
+import { EXIT, type Io, oneLine, parseArgs } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 export type Level = "ok" | "warn" | "fail" | "info";
-export type DoctorItem = { section: string; name: string; level: Level; detail: string };
+/** unknown: 상태를 확인하지 못한 항목(모름은 통과가 아니다) — 요약이 따로 센다. JSON 에는 그런 항목에만 붙는다. */
+export type DoctorItem = { section: string; name: string; level: Level; detail: string; unknown?: true };
 /** Orbit 이 바깥으로 보내는 곳 하나 — 무엇이(what) 어디로(to) 언제(when). 사람이 켠 것만 생긴다. */
 export type Egress = { what: string; to: string; when: string };
 export type DoctorReport = { version: string; items: DoctorItem[]; egress: Egress[]; telemetry: "none" };
@@ -71,8 +72,8 @@ function runtimeDeps(): number | null {
 export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEnv): Promise<DoctorReport> {
   const items: DoctorItem[] = [];
   const egress: Egress[] = [];
-  const add = (section: string, name: string, level: Level, detail: string): void => {
-    items.push({ section, name, level, detail });
+  const add = (section: string, name: string, level: Level, detail: string, unknown = false): void => {
+    items.push({ section, name, level, detail, ...(unknown ? { unknown: true as const } : {}) });
   };
   // 실행 파일 찾기·--version 은 검사 자식과 같은 허용 목록 환경으로(토큰을 넘기지 않는다).
   const cenv = childEnv(env);
@@ -82,10 +83,12 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   const nodeOk = major > MIN_NODE[0] || (major === MIN_NODE[0] && minor >= MIN_NODE[1]);
   add("실행 환경", "Node.js", nodeOk ? "ok" : "fail", `${process.versions.node}${nodeOk ? "" : ` - ${MIN_NODE.join(".")} 이상이 필요하다`} · ${process.platform}-${process.arch}`);
   const deps = runtimeDeps();
-  add("실행 환경", "Orbit 묶음", deps === 0 ? "ok" : "warn", `${VERSION} · 런타임 의존성 ${deps ?? "?"}개${deps === 0 ? "(npm 없이 돈다)" : ""}`);
+  // 묶음 정보를 못 읽으면 모름이다 - 통과로 세지 않는다(RV1-5)
+  add("실행 환경", "Orbit 묶음", deps === 0 ? "ok" : deps === null ? "info" : "warn", `${VERSION} · 런타임 의존성 ${deps ?? "확인 못 함"}${deps === null ? "" : "개"}${deps === 0 ? "(npm 없이 돈다)" : ""}`, deps === null);
   const git = which("git", cenv);
   const gitVer = git === null ? null : versionOf("git", cenv);
-  add("실행 환경", "git", git === null ? "fail" : "ok", git === null ? "PATH 에서 찾지 못했다 - git 이 있어야 검사·카드가 돈다" : `${gitVer ?? "버전 모름"} (${git})`);
+  // 찾았지만 버전을 못 읽으면(실행 실패) 돈다고 말하지 않는다 - 모름(RV1-5)
+  add("실행 환경", "git", git === null ? "fail" : gitVer === null ? "info" : "ok", git === null ? "PATH 에서 찾지 못했다 - git 이 있어야 검사·카드가 돈다" : `${gitVer ?? "버전을 읽지 못했다(실행되는지 확인 못 함)"} (${git})`, git !== null && gitVer === null);
 
   // ── 설정 폴더·데몬
   add("설정", "설정 폴더", "info", `${home}${env.ORBIT_HOME !== undefined && env.ORBIT_HOME !== "" ? " (ORBIT_HOME)" : ""}`);
@@ -103,7 +106,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   const paths = orbitTrustPaths(trust, home);
   add("모델", "Codex 저장소 신뢰", "info", paths === null
     ? "사용자 Codex trust 항목을 확인하지 못했다(설정 읽기 실패 또는 크기 상한 초과) - 자동 수정하지 않는다"
-    : `알아본 표 기준, Orbit 시험·위임 저장소로 보이는 trusted 항목 ${paths.length}개(경로 이름으로 추정, Orbit이 만들었다는 증거는 아님). ${paths.join(" · ")} · ${trust.file}에서 사용자가 검토한다. 자동 삭제하지 않는다`);
+    : `알아본 표 기준, Orbit 시험·위임 저장소로 보이는 trusted 항목 ${paths.length}개(경로 이름으로 추정, Orbit이 만들었다는 증거는 아님). ${paths.join(" · ")} · ${trust.file}에서 사용자가 검토한다. 자동 삭제하지 않는다`, paths === null);
   for (const b of listBrains(app)) {
     if (b.unsupported) continue;
     if (b.kind === "codex" && b.windowsSandbox === "unelevated") add("모델", `${b.name} Windows 샌드박스`, "warn", CODEX_WEAK_ISOLATION);
@@ -141,7 +144,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
   for (const l of listLocations(app)) {
     if (l.kind === "local") continue;
     const t = last[l.kind];
-    add("실행 환경", l.name, t === null ? "info" : t.ok ? "ok" : "warn", `${l.kind} · ${t === null ? "아직 헬스 체크 안 함(orbit exec doctor)" : t.ok ? `마지막 헬스 체크 사용 가능 (${t.version ?? "?"})` : `마지막 헬스 체크 사용 불가 - ${t.reason ?? ""}`}`);
+    add("실행 환경", l.name, t === null ? "info" : t.ok ? "ok" : "warn", `${l.kind} · ${t === null ? "아직 헬스 체크 안 함(orbit exec doctor)" : t.ok ? `마지막 헬스 체크 사용 가능 (${t.version ?? "?"})` : `마지막 헬스 체크 사용 불가 - ${t.reason ?? ""}`}`, t === null);
     if (l.kind === "ssh") egress.push({ what: `ssh 실행 환경 ${l.name}`, to: `${l.config.host}${l.config.port === null ? "" : `:${l.config.port}`}`, when: "이 장소를 고른 모델이 돌 때" });
     if (l.kind === "docker") {
       // docker run 은 이미지가 이 PC 에 없으면 레지스트리에서 받는다(컨테이너의 --network none 과 상관없다) — 폐쇄망이면 docker load 로 미리 넣어 둔다.
@@ -212,14 +215,14 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     if (cli.state === "missing") add("모니터링 CLI", s.name, "warn", `${cli.cli} 을 이 PC 에서 찾지 못했다 - 설치 안내 ${cli.installUrl}${login} (Orbit 은 설치·실행하지 않는다)`);
     else if (cli.loginNeeded) add("모니터링 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · 마지막 읽기·시험이 로그인 실패 - ${cli.loginCommand}`);
     else if (cli.keysRejected) add("모니터링 CLI", s.name, "warn", `${cli.cli} ${cli.state === "found" ? `찾음 (${cli.path})` : "확인 못 함"} · ${cli.message}`);
-    else if (cli.state === "unknown") add("모니터링 CLI", s.name, "info", `${cli.cli} · ${cli.message}`);
+    else if (cli.state === "unknown") add("모니터링 CLI", s.name, "info", `${cli.cli} · ${cli.message}`, true);
     else add("모니터링 CLI", s.name, "ok", `${cli.cli} 찾음 (${cli.path}) - 실행해 보지는 않았다`);
   }
   for (const target of deployTargets(app)) {
     const present = await deployPresence(app, target.id);
     const state = (v: boolean | null) => v === null ? "확인 불가" : v ? "있음" : "없음";
     const to = new URL(target.endpoint).origin;
-    add("배포", target.name, target.enabled ? "info" : "warn", `Jenkins · ${target.transport.kind} · ${to} · token ref deploy/${target.id}/token ${state(present.token)} · username ref ${state(present.username)} · ${target.enabled ? "설정 확인됨" : "설정 확인 필요"} · 실측 대기`);
+    add("배포", target.name, target.enabled ? "info" : "warn", `Jenkins · ${target.transport.kind} · ${to} · token ref deploy/${target.id}/token ${state(present.token)} · username ref ${state(present.username)} · ${target.enabled ? "설정 확인됨" : "설정 확인 필요"} · 실측 대기`, target.enabled && (present.token === null || present.username === null));
     egress.push({ what: `Jenkins 배포 ${target.name}`, to, when: "대상 확인·카드 발급은 GET, 적용된 사람 카드의 실행 요청은 많아야 한 번. 상태는 GET 조회" });
   }
   const vault = await app.vault.status();
@@ -230,20 +233,78 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
 
 const MARK: Record<Level, string> = { ok: "✓", warn: "!", fail: "✕", info: "·" };
 
+/** JSON은 진단 원본 그대로 두고 터미널에 내는 문장만 다듬어요. */
+function politeText(text: string): string {
+  const words: [string, string][] = [
+    ["필요하다", "필요해요"], ["찾지 못했다", "찾지 못했어요"], ["쓰지 못했다", "쓰지 못했어요"],
+    ["쓸 수 있다", "쓸 수 있어요"], ["떠 있지 않다", "떠 있지 않아요"], ["떠 있다", "떠 있어요"],
+    ["띄운다", "띄워요"], ["확인하지 못했다", "확인하지 못했어요"], ["자동 수정하지 않는다", "자동 수정하지 않아요"],
+    ["실행해 보지는 않았다", "실행해 보지는 않았어요"], ["읽지 못했다", "읽지 못했어요"],
+    ["설치·실행하지 않는다", "설치·실행하지 않아요"], ["보내지 않는다", "보내지 않아요"],
+    ["돈다", "돌아요"], ["받는다", "받아요"], ["붙는다", "붙어요"], ["diff 만 준다", "diff 만 줘요"],
+    ["commit 을 올린다", "commit 을 올려요"], ["요청이 없다", "요청이 없어요"], ["곳(사용 통계·업데이트 확인·오류 보고)이 없다", "곳(사용 통계·업데이트 확인·오류 보고)이 없어요"],
+    ["사용하세요", "사용해 주세요"],
+  ];
+  for (const [from, to] of words) text = text.replaceAll(from, to);
+  return text;
+}
+
+function detailText(i: DoctorItem): string {
+  if (i.name === "Codex 저장소 신뢰") {
+    const count = /trusted 항목 (\d+)개/.exec(i.detail)?.[1];
+    if (count === "0") return "Codex가 믿기로 기록한 폴더 중 Orbit 작업 폴더로 보이는 것은 0개예요";
+    if (count !== undefined) {
+      const paths = i.detail.slice(i.detail.indexOf("아님). ") + "아님). ".length)
+        .replace("에서 사용자가 검토한다. 자동 삭제하지 않는다", "에서 필요 없는 신뢰 기록인지 검토해 주세요. Orbit은 자동으로 삭제하지 않아요");
+      return `Codex가 믿기로 기록한 폴더 중 Orbit 작업 폴더로 보이는 것이 ${count}개예요(경로 이름으로 추정했어요. Orbit이 만든 폴더인지는 확인하지 못했어요). ${paths}`;
+    }
+  }
+  return politeText(i.detail);
+}
+
 export function doctorText(r: DoctorReport): string {
-  const out: string[] = [`Orbit ${r.version} 진단`];
-  let section = "";
+  const items: DoctorItem[] = [];
+  const ssh = new Map<string, number>();
+  const rank: Record<Level, number> = { info: 0, ok: 1, warn: 2, fail: 3 };
   for (const i of r.items) {
+    if (i.section !== "모니터링 SSH") { items.push(i); continue; }
+    const path = normalizePath(i.name);
+    const index = ssh.get(path);
+    if (index === undefined) { ssh.set(path, items.length); items.push(i); }
+    else if (rank[i.level] > rank[items[index]!.level]) items[index] = i;
+  }
+  const failed = items.filter((i) => i.level === "fail");
+  const warnings = items.filter((i) => i.level === "warn").length;
+  // 모름은 통과가 아니다 — 확인하지 못한 항목이 있으면 '준비됐어요'라고 하지 않는다.
+  const unknown = items.filter((i) => i.unknown === true);
+  const unknownCount = `확인 못 한 것 ${unknown.length}${unknown.length === 0 ? "" : `(${unknown.map((i) => oneLine(i.name, 60)).join(" · ")})`}`;
+  const summary = failed.length > 0
+    ? `막힌 것이 ${failed.length}개 있어요: ${failed.map((i) => oneLine(`${i.name} - ${detailText(i)}`)).join(" · ")} · 확인할 것 ${warnings} · ${unknownCount}`
+    : unknown.length > 0 ? `아직 확인하지 못한 것이 있어요 - 막힌 것 0 · 확인할 것 ${warnings} · ${unknownCount}`
+      : `준비됐어요 - 막힌 것 0 · 확인할 것 ${warnings} · ${unknownCount}`;
+  const out: string[] = [`Orbit ${r.version} 진단`, summary];
+  let section = "";
+  for (const i of items) {
     if (i.section !== section) {
       section = i.section;
       out.push("", `[${section}]`);
     }
-    out.push(`  ${MARK[i.level]} ${i.name.padEnd(14)} ${i.detail}`);
+    out.push(`  ${MARK[i.level]} ${i.name.padEnd(14)} ${detailText(i)}`);
   }
   out.push("", "[바깥으로 보낼 수 있는 곳 - 사람이 켜거나 위임할 때만]");
-  if (r.egress.length === 0) out.push("  · 없음 - 이 PC 밖으로 나가는 요청이 없다");
-  for (const e of r.egress) out.push(`  · ${e.what} → ${e.to} · ${e.when}`);
-  out.push("", "[텔레메트리] 없음 - Orbit 이 스스로 보내는 곳(사용 통계·업데이트 확인·오류 보고)이 없다");
+  if (r.egress.length === 0) out.push("  · 없음 - 이 PC 밖으로 나가는 요청이 없어요");
+  for (const e of r.egress) out.push(`  · ${e.what} → ${e.to} · ${politeText(e.when)}`);
+  out.push("", "[텔레메트리] 없음 - Orbit 이 스스로 보내는 곳(사용 통계·업데이트 확인·오류 보고)이 없어요");
+  out.push("", "[다음에 할 일]");
+  if (failed.length > 0) out.push(`  ${failed.map((i) => i.name).join(" · ")} 항목을 해결한 뒤 다시 확인해 주세요: orbit doctor`);
+  if (!r.items.some((i) => i.section === "모델" && i.level === "ok" && i.name !== "Codex 저장소 신뢰")) {
+    out.push("  모델로 쓸 CLI를 설치하거나 화면의 모델에서 연결해 주세요: orbit help brain");
+  }
+  const daemon = r.items.find((i) => i.section === "설정" && i.name === "데몬");
+  const port = daemon?.detail.match(/127\.0\.0\.1:(\d+)/)?.[1];
+  out.push(port !== undefined ? `  화면을 열려면 orbit open · 화면: http://127.0.0.1:${port}`
+    : daemon?.detail.startsWith("떠 있지 않다") ? "  Orbit을 띄운 뒤 화면을 열어 주세요: orbit up → orbit open"
+      : "  데몬 상태를 확인하지 못했어요 - orbit status로 확인해 주세요");
   return `${out.join("\n")}\n`;
 }
 

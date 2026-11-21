@@ -2,7 +2,30 @@
 // 결정 카드의 선택지 효과·추천 이유는 서버 카드 화면(해시)에 든 글이라 서버 글을 바꾸지 않고 화면에서만 바꿔 보인다.
 // 모르는 글은 그대로 둔다(지어내지 않는다).
 import { deployErrorText } from "./deploy-text.ts";
+import { deployFormHref } from "./deploy-guide.ts";
 import { hideCodes, isCode } from "./run-text.ts";
+
+/** 저장된 본문과 지문은 그대로 두고, 긴 해시가 차지할 표시 자리만 나눈다. */
+export function bodyHashParts(text: string): SubjectPart[] {
+  const parts: SubjectPart[] = [];
+  const hashes = /(?<![a-zA-Z0-9])(?:sha256:[a-fA-F0-9]{64}|[a-fA-F0-9]{40})(?![a-zA-Z0-9])/g;
+  let at = 0;
+  for (const m of text.matchAll(hashes)) {
+    if (m.index > at) parts.push({ text: text.slice(at, m.index) });
+    parts.push({ text: m[0], id: true });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) parts.push({ text: text.slice(at) });
+  return parts;
+}
+
+/** 현재 배포 본문의 알려진 다섯 줄만 표로 읽는다. 옛 모양은 통째로 남긴다. */
+export function cardBodyView(body: string): { rows: [string, string][]; rest: string } {
+  const lines = body.split("\n");
+  const keys = ["프로젝트", "대상", "연결 방식", "고정 커밋", "고정 tree"];
+  if (!keys.every((key, i) => lines[i]?.startsWith(`${key}: `))) return { rows: [], rest: body };
+  return { rows: keys.map((key, i) => [key, lines[i]!.slice(key.length + 2)]), rest: lines.slice(5).join("\n") };
+}
 
 const EFFECT: Readonly<Record<string, string>> = {
   "승인으로 접수하고, 적용할 때 변경이 그대로인지 다시 확인합니다. 이것은 이 tree·정책에 대한 사람의 승인 기록이며 머지를 허용하는 것이 아닙니다(머지해도 되는지는 머지 게이트가 따로 판정합니다).":
@@ -138,6 +161,10 @@ export function kindLabel(kind: string, payload: Record<string, unknown> | null 
 }
 
 /** 적용된 카드의 본문은 카드를 낸 때의 상황이다 — 지금 상태로 읽지 않게 한 줄. */
+/** 답을 받은 길(서버 Channel: web·cli·messenger). 표에 없는 값은 null - 화면이 '확인 못 함' + 줄 끝 원값 표지로 보인다(아는 길을 모른다고 하지 않는다). */
+const CHANNEL = new Map([["web", "웹 화면"], ["cli", "터미널"], ["messenger", "메신저(알림 채널)"]]);
+export const channelLabel = (channel: string | null | undefined): string | null => CHANNEL.get(channel ?? "") ?? null;
+
 export const APPLIED_BODY_NOTE = "아래 본문은 카드를 낸 때의 상황이에요 - 적용한 결과는 위에 있어요.";
 
 /**
@@ -160,7 +187,7 @@ export function endedCardView(a: EndedCard, newer: { id: string } | null = null)
   const again: EndedView["next"] = newer
     ? { text: "새 판 보기", href: `#/approvals/${encodeURIComponent(newer.id)}` }
     : a.kind === "deploy" && project
-      ? { text: "배포 카드 새로 받기", href: project }
+      ? { text: "배포 카드 새로 받기", href: deployFormHref(a.projectId!, typeof a.payload?.targetId === "string" ? a.payload.targetId : undefined) }
       : a.kind === "delegate-start" && work
         ? { text: "이슈 보기", href: work }
         : a.kind === "time-confirm"

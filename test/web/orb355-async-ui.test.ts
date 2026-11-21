@@ -1,3 +1,4 @@
+import { settingsFrame } from "../helpers/settings-frame.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -14,6 +15,7 @@ import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as deployText from "../../ui/src/lib/deploy-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
+import { fieldAria } from "../helpers/field-mock.ts";
 
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
 function screen(file: string, name: string, props: Record<string, any>, api: Record<string, any> = {}, queries: Record<string, any> = {}) {
@@ -32,6 +34,8 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
     jsx:(type:string,props:Node["props"]|null,...children:unknown[])=>({type,props:props??{},children}),
     require(key:string) {
       if(key==="react")return react;
+      // 공용 부품 갈래는 하나 - 실제 Field·ListGroup 이 그린 오류(role=alert)까지 본다(TESTS-2: 갈래가 둘이면 먼저 것만 돈다)
+      if(key==="@/components/common")return new Proxy({...settingsFrame,fieldAria},{get:(target,key)=>key==="__esModule"?false:(target as Record<string,unknown>)[String(key)]??String(key)});
       if(key==="@/lib/api")return {enc:encodeURIComponent,ApiError:class extends Error {},...api};
       if(key==="@/hooks/use-api")return {useApi:(path:string)=>queries[path]??{data:undefined,reload:()=>{}}};
       if(key==="@/hooks/use-directory")return {useDir:()=>({projectOf:()=>({repos:[{rootCommit:"root",name:"repo"}]}),personName:()=>"person"})};
@@ -43,13 +47,13 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
     },
   });
   const render=()=>{slot=0;return module.exports[name](props);};
-  const nodes=(node:unknown):Node[]=>Array.isArray(node)?node.flatMap(nodes):node!==null&&typeof node==="object"&&"type" in node?[node as Node,...nodes((node as Node).children)]:[];
+  const nodes=(node:unknown):Node[]=>Array.isArray(node)?node.flatMap(nodes):node!==null&&typeof node==="object"&&"type" in node?typeof (node as Node).type==="function"&&Object.values(settingsFrame).includes((node as Node).type)?nodes(((node as Node).type as unknown as Function)({...((node as Node).props),children:(node as Node).children})):[node as Node,...nodes((node as Node).children)]:[];
   const all=(type:string)=>nodes(render()).filter(n=>n.type===type||(typeof n.type==="function"&&(n.type as Function).name===type));
   return {render,all,props};
 }
 function deferred<T>() { let resolve!:(value:T)=>void,reject!:(error:Error)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject}; }
 const target={id:"t",name:"target",version:1,credentialRevision:1,enabled:true,configHash:"hash",secrets:{username:true,token:true},parameters:{},transport:{kind:"https"},endpoint:"https://example.invalid",job:"job",projectId:"p"};
-const event={preventDefault(){}};
+const event={preventDefault(){},currentTarget:{querySelectorAll:()=>[]}};
 
 test("ORB-355 비밀 저장은 이중 제출을 막고 입력을 즉시 비우며 끝·실패 후 잠금을 푼다",async()=>{
   const request=deferred<unknown>(),busy:boolean[]=[],sent:unknown[]=[];
@@ -107,10 +111,12 @@ test("ORB-355 다시 확인하고 카드 받기도 필수 입력 검사를 거�
   await s.all("form")[0]!.props.onSubmit(event);
   const form=s.all("form")[0]!;
   assert.ok(form.props.ref,"다시 받기에서도 브라우저의 필수 입력 검사가 필요하다");
-  form.props.ref.current={reportValidity:()=>false};
+  let focused=false;
+  form.props.ref.current={querySelectorAll:()=>[{id:"reason",disabled:false,validity:{valid:false,valueMissing:true},focus(){focused=true;}}]};
   s.all("Button").find(n=>n.props.type==="button")!.props.onClick();
   await new Promise(r=>setImmediate(r));
   assert.equal(calls,1,"필수 입력이 비어 있는데 대상 확인을 보내면 안 된다");
+  assert.equal(focused,true,"다시 확인에서도 첫 오류 칸으로 초점을 옮긴다");
 });
 
 test("ORB-355 push 미리 읽기는 완료까지 기다리고 이중 읽기·옛 push를 막는다",async()=>{
@@ -217,8 +223,10 @@ test("RF2 up-to-date 미리 보기는 실제 SHA를 전달하고 같은 merge일
   for(const [state,sha] of [["up-to-date",mergeSha],["up-to-date",otherSha],["up-to-date",null],["ready",mergeSha],["refused",mergeSha]] as const) {
     const seen:unknown[]=[];
     const s=screen("components/merge-gate.tsx","PushBox",{base:"/api/repos/r",projectId:"p",mergeSha,onPushed:(sha:unknown)=>seen.push(sha)},{get:async()=>pushPreview(state,sha)});
-    await s.all("ActionButton")[0]!.props.onAct();
-    assert.deepEqual(seen,state==="up-to-date"&&sha!==null?[sha]:[]);
+    const reading=s.all("ActionButton")[0]!.props.onAct();
+    assert.deepEqual(seen,[null]);
+    await reading;
+    assert.deepEqual(seen,state==="up-to-date"&&sha!==null?[null,sha]:[null]);
     const next=s.all("Button").filter(n=>n.children.includes("배포 칸으로"));
     assert.equal(next.length,state==="up-to-date"&&sha===mergeSha?1:0);
     if(state==="up-to-date"&&sha===otherSha) assert.match(JSON.stringify(s.render()),/다른 커밋/);
@@ -230,10 +238,11 @@ test("RF2 push 실행 결과도 응답 SHA를 전달하고 같은 merge일 때�
     const seen:unknown[]=[];
     const s=screen("components/merge-gate.tsx","PushBox",{base:"/api/repos/r",projectId:"p",mergeSha,onPushed:(sha:unknown)=>seen.push(sha)},{get:async()=>pushPreview("ready",mergeSha),post:async()=>pushPreview(state,sha)});
     await s.all("ActionButton")[0]!.props.onAct();
+    assert.deepEqual(seen,[null]);
     const action=s.all("ActionButton")[1]!;
     const result=await action.props.onAct(action.props.freeze());
     action.props.after(result);
-    assert.deepEqual(seen,[sha]);
+    assert.deepEqual(seen,[null,sha]);
     assert.equal(s.all("Button").filter(n=>n.children.includes("배포 칸으로")).length,sha===mergeSha?1:0);
     if(sha===otherSha) assert.match(JSON.stringify(s.render()),/다른 커밋/);
   }

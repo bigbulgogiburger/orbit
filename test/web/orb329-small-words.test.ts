@@ -34,8 +34,8 @@ test("ORB-329 3·4·5 은퇴한 에이전트: 은퇴 문장은 머리 띠 한 �
   assert.equal(runsEmpty, "실행 기록이 없어요.");
   assert.match(org, /ok=\{retiredToast\(a\.name\)/);
   assert.doesNotMatch(org, /ok=\{RETIRED_NOTE/, "알림이 띠와 같은 문장");
-  assert.equal(count(org, "{RETIRED_NOTE}"), 1, "은퇴 문장을 화면에 두 번 그린다");
-  assert.match(org, /const pickupHint = a\.status === "retired" \? " - 은퇴해서 효과 없음" : " - 리드가 아니라 효과 없음\(위임한 일은 사람이 '위임'으로 시작\)";/);
+  assert.equal(count(org, "? RETIRED_NOTE"), 1, "은퇴 문장을 화면에 두 번 그린다");
+  assert.match(org, /const pickupHint = a\.status === "retired" \? "은퇴해서 이 설정은 효과가 없어요" : "담당 에이전트만 쓸 수 있는 설정이에요";/);
 });
 
 test("ORB-329 6 명령 템플릿 시험 읽기: 단계 이유가 이미 말한 로그인·CLI 없음 문장을 상자에서 또 쓰지 않는다", () => {
@@ -71,7 +71,7 @@ test("ORB-329 9 알림 채널 시험 발송: '모름 · 다시 안 보냄' 옆�
 
 test("ORB-329 10·11·13 스킬 만들기: 모델 0 이면 빈 고르기 칸·두 번째 이유 없이, 모델 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴", () => {
   const s = read("ui/src/pages/skill-draft.tsx");
-  assert.match(s, /\{!noBrain && <NativeSelect aria-label="만들기 모델"/);
+  assert.match(s, /\{!noBrain && <Field label="만들기 모델"[^\n]*<NativeSelect[^\n]*aria-label="만들기 모델"/);
   assert.match(s, /disabledReason=\{noBrain && !readOnly \? null : startWhy/);
   assert.doesNotMatch(s, /\{b\.label\} · \{b\.name\}/, "'codex · codex' 이름표가 남았다");
   assert.equal(count(s, "{brainPickText(b)}"), 2);
@@ -102,7 +102,8 @@ test("ORB-329 15·16 알림 채널: 지우면 끝 알림, 같은 이름 거절�
   assert.equal(channelNameTaken(new Error("주소가 이상해요")), null, "다른 거절까지 칸에 붙였다");
   const f = read("ui/src/components/spec-form.tsx");
   assert.match(f, /const fe = fieldError\?\.\(err\) \?\? null;[^\n]*\n\s*if \(fe !== null\) setFieldErr\(fe\);\n\s*else failToast\(err\);/);
-  assert.match(f, /\{fieldErr\?\.field === f\.name && \(\s*<p id=\{`\$\{id\}-err`\} role="alert"/);
+  assert.match(f, /<Field[^\n]*error=\{fieldErr\?\.field === f\.name \? fieldErr\.text : undefined\}/);
+  assert.equal((f.match(/fieldAria\(id, \{ help: f\.hint, error: fieldErr\?\.field === f\.name, required: f\.required \}\)/g) ?? []).length, 3, "오류와 도움말이 입력 종류마다 연결돼야 한다");
 });
 
 test("ORB-329 17 고객사 같은 이름: 실제 배치와 엇갈리는 '아래 목록에서'를 쓰지 않는다", () => {
@@ -124,8 +125,8 @@ test("ORB-329 18·19 배포 기록: 10줄 뒤에 'N건 중 M건 - 더 보기'", 
 });
 
 test("ORB-329 20 연결 확인 안 한 모델: 홈 첫 세팅과 모델 화면이 같은 말", () => {
-  assert.equal(PROBE_NOT_YET, "연결 확인 필요");
-  assert.match(read("ui/src/pages/brains.tsx"), /\{!probe && !saved && <Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>\}/);
+  assert.equal(PROBE_NOT_YET, "연결 확인 전");
+  assert.match(read("ui/src/pages/brains.tsx"), /savedState \? <Tone tone=\{savedState\.tone\}>[^]*?: <Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>/);
   assert.match(read("ui/src/components/first-setup.tsx"), /<Tone tone="muted">\{PROBE_NOT_YET\}<\/Tone>/);
   assert.doesNotMatch(read("ui/src/pages/brains.tsx"), />아직 안 함</);
 });
@@ -137,7 +138,7 @@ test("ORB-329 21 환경변수 모델 거절: 변수 이름 칸 아래에, 예시
   assert.equal(envRejectText("이미 있는 이름이에요", "X", null), null, "변수 이름과 상관없는 거절까지 칸에 붙였다");
   const d = read("ui/src/components/brain-dialog.tsx");
   assert.match(d, /const onEnv = mode === "env" \? envRejectText\(text, envName, keyEnv\) : null;/);
-  assert.match(d, /aria-invalid=\{envProblem !== null \|\| undefined\}/);
+  assert.match(d, /fieldAria\(`\$\{uid\}-env`, \{ help: true, error: envProblem \}\)/);
 });
 
 test("ORB-329 22 옛 탭의 만들기 창: 뼈대만 끝없이 남지 않고 '새로 고침해야 보여요'", () => {
@@ -145,7 +146,7 @@ test("ORB-329 22 옛 탭의 만들기 창: 뼈대만 끝없이 남지 않고 '�
   assert.match(common, /export function StaleOrLoading\(\{ children \}: \{ children: ReactNode \}\) \{\n\s*const changed = useStore\(sessionChangeStore\) !== null;/);
   assert.match(common, /if \(changed\) return <p role="status"[^\n]*새로 고침해야 보여요<\/b> - \{STALE_TAB_HINT\}<\/p>;/);
   assert.match(read("ui/src/components/create-dialogs.tsx"), /<StaleOrLoading>\s*<div className="space-y-3 py-2" aria-busy="true">/);
-  assert.match(read("ui/src/components/agent-builder.tsx"), /<StaleOrLoading><div className="shimmer h-24 rounded-2xl" aria-busy="true" \/><\/StaleOrLoading>/);
+  assert.match(read("ui/src/components/agent-builder.tsx"), /<StaleOrLoading><div className="shimmer h-24 rounded-lg" aria-busy="true" \/><\/StaleOrLoading>/);
 });
 
 // ── 이슈 댓글(UAT46 사람별·여정·마지막 레인) 덧붙임 3건 ──
@@ -157,16 +158,15 @@ test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는
   assert.doesNotMatch(hint, /git 저장소를 붙이면 프로젝트가 생기고/, "할 수 없는 일(저장소 붙이기)을 안내한다");
   assert.match(projectsEmptyHint(true, true, null), /이 PC 의 git 저장소를 붙이면/);
   const p = read("ui/src/pages/projects.tsx");
-  assert.match(p, /\{projects\.length > 0 && <Why why=\{createWhy\} className="max-w-xs" \/>\}/, "프로젝트가 없는데 머리에도 이유를 쓴다");
+  assert.match(p, /\{projects\.length > 0 && <Why why=\{createWhy\} \/>\}/, "프로젝트가 없는데 머리에도 이유를 쓴다");
   assert.match(p, /hint=\{projectsEmptyHint\(canRepo, canProject, createWhy\)\}/);
   assert.equal(count(p, "<Why why={createWhy}"), 1, "빈 상태 단추 줄에도 같은 이유가 붙어 있다");
 });
 
 test("ORB-329 덧붙임 2 하트비트 '격리 장소 · docker 엔진 확인 전' 줄에 헬스 체크하러 가는 길", () => {
   const h = read("ui/src/pages/heartbeat.tsx");
-  assert.match(h, /\{c\.unattended\.isolated && c\.dockerEngine !== true && \(\s*<span[^>]*>\s*\{owner \? \(\s*<>\s*\{ISOLATED_CHECK_TEXT\}\{" "\}\s*<a href="#\/exec"[^>]*>실행 환경에서 헬스 체크하기<\/a>\s*<\/>\s*\) : \(\s*ISOLATED_CHECK_ASK\s*\)\}/);
-  // 검진은 전체 owner 만(서버 mustOwner) — 그 밖의 사람에게는 누르라고 하지 않고 부탁하라고(Codex 델타)
-  assert.match(h, /const owner = useStore\(sessionStore\)\?\.person\.role === "owner";/);
+  assert.match(h, /o\.projects\.some\(\(c\) => c\.unattended\.isolated && c\.dockerEngine !== true\)/);
+  assert.match(h, /session\?\.person\.role === "owner" \? <>\{ISOLATED_CHECK_TEXT\} <a href="#\/exec"[^>]*>실행 환경에서 헬스 체크하기<\/a><\/> : ISOLATED_CHECK_ASK/);
   assert.match(h, /export const ISOLATED_CHECK_ASK = "[^"]*전체 owner 가 해요\. 그분께 부탁해 주세요\."/);
   assert.match(h, /export const ISOLATED_CHECK_TEXT = "실행 환경 화면에서 「헬스 체크」를 누르면 docker 엔진을 확인해요/);
 });

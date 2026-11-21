@@ -605,7 +605,7 @@ test("화면 소스: 저장소 화면·머지 게이트는 주소의 범위(rang
   // ORB-208: 게이트 읽기는 부모로 올렸고 같은 상태를 아래 패널과 공유한다.
   const repo = src("src/pages/repo.tsx");
   assert.deepEqual(missing(repo, ["merge-gate"]), [], "범위 없이 기본 변경을 판정하는 머지 게이트");
-  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} \/>/, "게이트 상태를 아래 패널과 공유하지 않는다"); // why: 결정 권한 이유(ORB-244), fixes: 이유별 풀 길(ORB-253)
+  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{[^\n]*?\} \/>/, "게이트 상태를 아래 패널과 공유하지 않는다"); // why: 결정 권한 이유(ORB-244), fixes: 이유별 풀 길(ORB-253), onPushReady: merge 뒤 push 할 수 있음을 위 상태 줄에 알림, onMerged: 방금 끝낸 merge 를 위 상태 줄에 바로 알림(표시만)
   assert.doesNotMatch(src("src/components/merge-gate.tsx"), /useApi<MergeGate>/, "같은 게이트를 두 번 조회한다");
   const weakGate = repo.split("\n").map((l) => l.includes("${base}/merge-gate") ? l.replace(", range)", ")") : l).join("\n");
   assert.ok(missing(weakGate, ["merge-gate"]).length > 0, "게이트 범위를 뺀 사본도 걸린다");
@@ -614,9 +614,9 @@ test("화면 소스: 저장소 화면·머지 게이트는 주소의 범위(rang
   assert.ok(missing(weak, ["card/answer"]).length > 0, "범위를 뺀 사본은 걸린다");
   // 범위 링크는 하트비트만이 아니라 바깥 변경(host-changes)에서도 온다 — 안내가 출처를 하트비트로 못박으면 거짓말이다(UAT18)
   assert.match(src("src/components/host-changes.tsx"), /rangeUrl\(/, "바깥 변경이 범위 링크를 만든다는 전제가 깨졌다");
-  const notice = (text: string) => (text.match(/<b>정해 둔 범위의 카드예요<\/b>[^{]*/) ?? [""])[0];
+  const notice = (text: string) => (text.match(/이 카드는 정해 둔 커밋 범위만 다뤄요\.[^]*?<\/details>/) ?? [""])[0]; // ORB-366: 굵은 안내 상자 → 한 줄 + 접힌 설명. 두 출처는 접힌 설명에 그대로 있어야 한다
   assert.match(notice(src("src/pages/repo.tsx")), /하트비트[^.]*바깥 변경/, "범위 안내가 두 출처(하트비트·바깥 변경)를 다 말하지 않는다");
-  assert.doesNotMatch(notice("<b>정해 둔 범위의 카드예요</b> - 하트비트가 본 커밋(이전 머리 → 새 커밋)이에요. 검사"), /하트비트[^.]*바깥 변경/, "옛 문구 사본은 걸린다");
+  assert.doesNotMatch(notice("이 카드는 정해 둔 커밋 범위만 다뤄요. <details><Why why=\"하트비트가 본 커밋(이전 머리 → 새 커밋)이에요. 검사\" /></details>"), /하트비트[^.]*바깥 변경/, "옛 문구 사본은 걸린다");
 });
 
 test("reject: 보호 없는 decode 를 쓰는 화면 사본(home·use-route)", () => {
@@ -691,14 +691,20 @@ test("화면 소스: 답·적용 버튼은 모두 확인창(confirm)·얼리기(
     assert.ok(blocks(src).length >= 2, `${page}: 답·적용 버튼을 찾았다`);
     assert.deepEqual(problems(src), [], page);
   }
-  // reject: 얼리기를 빼거나, 확인창을 빼거나, 보낼 때 지금 해시를 읽는 사본
+  // reject: 얼리기를 빼거나, 확인창을 빼거나, 보낼 때 지금 해시를 읽는 사본.
+  // 사본이 원문과 같으면(바꿀 자리를 못 찾음) 반례가 죽은 것이라 그것부터 실패로 본다 - 소스 모양이 바뀌어도 반례가 말없이 죽지 않게.
+  const weak = (src: string, from: string | RegExp, to: string): string => {
+    const out = src.replace(from, to);
+    assert.notEqual(out, src, `반례 사본이 원문과 같다 - 바꿀 자리를 못 찾았다: ${String(from)}`);
+    return out;
+  };
   const repo = read(join(UI, "src/pages/repo.tsx"));
-  assert.notDeepEqual(problems(repo.replace("freeze={seenNow}", "")), []);
-  assert.notDeepEqual(problems(repo.replace(/confirmTitle="이 답을 적용할까요\?"\n\s*confirm=\{gitApplyText\(applyTarget\)\}/, "")), []);
-  assert.notDeepEqual(problems(repo.replace("gitAnswerBody(o.answer, f)", "{ answer: o.answer, seenViewHash: c.viewHash, version: c.latest }")), []);
-  assert.notDeepEqual(problems(repo.replace("gitApplyBody(f)", "{ cardId: c.cardId, version: f.version }")), []);
+  assert.notDeepEqual(problems(weak(repo, "freeze={seenNow}", "")), []);
+  assert.notDeepEqual(problems(weak(repo, /confirmTitle="이 답을 적용할까요\?"\s*confirm=\{gitApplyText\(applyTarget\)\}/, "")), []);
+  assert.notDeepEqual(problems(weak(repo, "gitAnswerBody(o.answer, f)", "{ answer: o.answer, seenViewHash: c.viewHash, version: c.latest }")), []);
+  assert.notDeepEqual(problems(weak(repo, "gitApplyBody(f)", "{ cardId: c.cardId, version: f.version }")), []);
   const appr = read(join(UI, "src/pages/approvals.tsx"));
-  assert.notDeepEqual(problems(appr.replace(/confirmTitle=\{applyText\.title\}\n\s*confirm=\{applyText\.text\}/, "")), []);
+  assert.notDeepEqual(problems(weak(appr, /confirmTitle=\{applyText\.title\}\s*confirm=\{applyText\.text\}/, "")), []);
 });
 
 test("효력: 정책이 바뀐(fresh:false) 적용은 상태와 무관하게 '효력 없음' - 효력 있음은 APPLIED·applied·fresh 셋 다일 때만", () => {

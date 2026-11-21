@@ -87,11 +87,11 @@ export function safeLog(raw: string, secrets: string[], onMasked?: (text: string
 export const SSH_PATH_MISSING = "못 읽음 - 넣은 SSH 실행 파일 경로를 찾지 못했어요. 연결 설정의 'SSH 실행 파일' 경로를 확인하거나, 비워 두면 이 PC 의 ssh 를 써요";
 function checked(r: ArgvResult, cli: string, remoteRead = false, customPath?: string | null): ArgvResult {
   if (!r.started && isGuidedCli(cli)) throw new CliProblemError("cli-missing", CLI_TEXT.missing(cli)); // GUARD:cli-missing
-  if (!r.started && customPath) throw new OrbitError("HOLD", SSH_PATH_MISSING);
+  if (!r.started && customPath) throw new OrbitError("HOLD", SSH_PATH_MISSING, { next: "settings" });
   if (!r.started) throw new OrbitError("HOLD", `못 읽음 - ${cli} CLI 필요`);
-  if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.");
-  if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)");
-  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", `못 읽음 - 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`, remoteRead ? serverAnswer(r) : {}); // OBSERVE_FAIL_CLOSED
+  if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.", { next: "settings" });
+  if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)", { next: "settings" });
+  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", `못 읽음 - 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`, { ...(remoteRead ? serverAnswer(r) : {}), ...nextOf(r, cli) }); // OBSERVE_FAIL_CLOSED
   return r;
 }
 /**
@@ -112,6 +112,21 @@ export function withoutSshNotices(stderr: string): string {
   return kept.length === lines.length ? stderr : kept.join("\n").replace(/^\n+|\n+$/g, "");
 }
 /** 못 읽음의 원인 꼬리표(ORB-159) — stderr 원문은 넣지 않고 종류·종료 코드만 붙인다. */
+/**
+ * 고정 읽기 실패의 다음 길(ORB-367) — 시간 상한·끝을 확인 못 함은 다시 하면 풀릴 수 있고, 종료 255·모름은 연결·인증 어느 쪽인지 모른다(ssh 자신의 실패).
+ * 서버가 명령을 돌리고 거절했거나(그 밖의 종료 코드) 출력 상한에 걸렸으면 사람이 설정(서비스 이름·권한·줄 수)을 고쳐야 한다.
+ * connection·settings 는 SSH(ssh·ssh-keyscan) 실패에만 - 화면이 고칠 수 있는 연결 설정은 SSH 소스뿐이다. aws 등 다른 CLI 의 0 아닌 종료·출력 상한은
+ * 다음 길을 붙이지 않는다(화면은 이유 글 그대로 + 다시 읽기). 다시 하면 풀릴 수 있는 retry 는 CLI 와 상관없다(review2 O1-1).
+ */
+function failNext(r: ArgvResult): "retry" | "connection" | "settings" {
+  if (r.timedOut || r.note) return "retry";
+  if (r.truncated) return "settings";
+  return r.exitCode === 255 || r.exitCode === "unknown" ? "connection" : "settings";
+}
+function nextOf(r: ArgvResult, cli: string): { next?: "retry" | "connection" | "settings" } {
+  const next = failNext(r);
+  return next === "retry" || cli === "ssh" || cli === "ssh-keyscan" ? { next } : {}; // GUARD:o1-1-ssh-only-next
+}
 function failTag(r: ArgvResult): string {
   if (r.timedOut) return " (시간 상한)";
   if (r.truncated) return " (출력 상한)";
@@ -126,7 +141,7 @@ const HOST_UNCONFIRMED_OLD = "못 읽음 — 서버 지문을 먼저 확인하�
 export type SshLaunch = { started: boolean; exitCode: number | "unknown"; timedOut: boolean; truncated: boolean; note: boolean; line: string };
 export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void, onLaunch?: (l: SshLaunch) => void, onPrefix?: (since: string) => void): Promise<string> {
   if (s.connection.kind !== "ssh") return bad();
-  if (!s.hostKey) throw new OrbitError("HOLD", HOST_UNCONFIRMED);
+  if (!s.hostKey) throw new OrbitError("HOLD", HOST_UNCONFIRMED, { next: "host" });
   const t = s.connection.target;
   const dir = await privateDirectory(app);
   let pass: Awaited<ReturnType<typeof askpass>> | undefined;
@@ -293,7 +308,7 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
 }
 function cloudEvents(stdout: string, values: string[], onDisplay?: (text: string) => void): { events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string } {
   let v: unknown;
-  try { v = JSON.parse(stdout); } catch { throw new OrbitError("HOLD", "못 읽음 - CloudWatch 응답이 온전하지 않아요"); }
+  try { v = JSON.parse(stdout); } catch { throw new OrbitError("HOLD", "못 읽음 - CloudWatch 응답이 온전하지 않아요", { next: "retry" }); }
   if (!v || typeof v !== "object" || !Array.isArray((v as { events?: unknown }).events)) throw new OrbitError("HOLD", "못 읽음 - CloudWatch events 가 없어요");
   const data = v as { events: unknown[]; nextToken?: unknown };
   if (data.events.length > 1000 || (data.nextToken !== undefined && (typeof data.nextToken !== "string" || data.nextToken.length > 8192 || /[\u0000-\u001f]/.test(data.nextToken)))) return bad();

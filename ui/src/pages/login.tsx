@@ -4,12 +4,11 @@ import { Lock, Terminal } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { OrbitLogo } from "@/components/brand";
 import { Mascot } from "@/components/mascot";
-import { GLOBAL_NOTE, LOGIN_BODY, LOGIN_TITLE, OPEN_CMD, SESSION_ENDED_NOTE, SIGNED_IN_NOTE, USED_LINK_BODY, USED_LINK_TITLE } from "@/lib/login-text";
+import { GLOBAL_NOTE, OPEN_CMD, SESSION_ENDED_NOTE, SIGNED_IN_NOTE, USED_LINK_BODY, USED_LINK_TITLE } from "@/lib/login-text";
 
 function Shell({ children }: { children: ReactNode }) {
   return (
     <main className="relative flex min-h-svh items-center justify-center overflow-hidden px-4 py-10">
-      <div className="aurora" aria-hidden="true" />
       <div className="relative z-[1] w-full max-w-md">{children}</div>
     </main>
   );
@@ -19,9 +18,9 @@ function Shell({ children }: { children: ReactNode }) {
 function OpenCommand() {
   return (
     <div className="w-full space-y-1.5">
-      <div className="flex w-full items-center gap-2 rounded-2xl bg-[#1e1b33] px-4 py-3 text-left font-mono text-sm text-[#e9e6ff] dark:bg-black/40">
-        <Terminal className="size-4 shrink-0 text-[#a99bff]" aria-hidden="true" />
-        <span className="text-[#a99bff]">$</span>
+      <div className="flex w-full items-center gap-2 rounded-md border border-border bg-muted px-4 py-3 text-left font-mono text-sm text-foreground">
+        <Terminal className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <span className="text-muted-foreground">$</span>
         <span>{OPEN_CMD}</span>
       </div>
       <p className="text-xs text-muted-foreground">{GLOBAL_NOTE}</p>
@@ -40,22 +39,18 @@ function LocalOnly() {
 export function LoginScreen({ ended = false }: { ended?: boolean }) {
   return (
     <Shell>
-      <div className="surface page-in flex flex-col items-center gap-5 px-6 py-10 text-center sm:px-10">
+      <div className="surface flex flex-col items-center gap-5 px-6 py-8 text-center sm:px-8">
         <div className="flex items-center gap-2">
           <OrbitLogo size={30} />
-          <span className="text-xl font-extrabold tracking-tight">Orbit</span>
+          <span className="text-base font-semibold tracking-[-0.01em]">Orbit</span>
         </div>
-        <div className="relative flex items-end gap-1">
-          <Mascot seed="login-a" mood="waiting" size={64} />
-          <Mascot seed="login-b" mood="idle" size={80} />
-          <Mascot seed="login-c" mood="sleeping" size={56} />
-        </div>
+        <Mascot seed="login-b" mood="idle" size={48} />
         <div>
-          <h1 className="text-xl font-bold">{LOGIN_TITLE}</h1>
-          <p className="mt-2 text-sm text-pretty text-muted-foreground">{LOGIN_BODY}</p>
+          <h1 className="text-xl font-semibold tracking-[-0.01em]">터미널에서 로그인 링크를 받아 주세요</h1>
+          <p className="mt-2 max-w-[72ch] text-sm text-pretty text-muted-foreground">아래 명령으로 받은 링크는 한 번만 쓸 수 있고 10분 동안 열려요.</p>
         </div>
         {ended && (
-          <p role="status" className="rounded-xl bg-warn-soft px-3.5 py-2.5 text-sm text-pretty">
+          <p role="status" className="rounded-lg bg-warn-soft px-3 py-2.5 text-[13px] leading-[18px] text-pretty">
             <span aria-hidden="true">▲</span> {SESSION_ENDED_NOTE}
           </p>
         )}
@@ -73,21 +68,21 @@ export function LoginScreen({ ended = false }: { ended?: boolean }) {
 export function UsedLinkScreen({ signedIn }: { signedIn: boolean }) {
   return (
     <Shell>
-      <div className="surface page-in flex flex-col items-center gap-5 px-6 py-10 text-center sm:px-10">
+      <div className="surface flex flex-col items-center gap-5 px-6 py-8 text-center sm:px-8">
         <div className="flex items-center gap-2">
           <OrbitLogo size={30} />
-          <span className="text-xl font-extrabold tracking-tight">Orbit</span>
+          <span className="text-base font-semibold tracking-[-0.01em]">Orbit</span>
         </div>
-        <Mascot seed="login-used" mood="waiting" size={72} />
+        <Mascot seed="login-used" mood="waiting" size={48} />
         <div>
-          <h1 className="text-xl font-bold">{USED_LINK_TITLE}</h1>
+          <h1 className="text-xl font-semibold tracking-[-0.01em]">{USED_LINK_TITLE}</h1>
           <p className="mt-2 text-sm text-pretty text-muted-foreground">{USED_LINK_BODY}</p>
         </div>
         <OpenCommand />
         {signedIn && (
-          <div className="flex w-full flex-col items-center gap-2 rounded-2xl bg-muted/60 px-4 py-3">
+          <div className="flex w-full flex-col items-center gap-2 rounded-md bg-muted px-4 py-3">
             <p className="text-sm text-pretty">{SIGNED_IN_NOTE}</p>
-            <Button asChild className="rounded-full">
+            <Button asChild>
               <a href="/">홈으로</a>
             </Button>
           </div>
@@ -102,8 +97,8 @@ export function OfflineScreen({ message }: { message: string }) {
   return (
     <Shell>
       <div className="surface flex flex-col items-center gap-4 px-6 py-10 text-center">
-        <Mascot seed="offline" mood="error" size={72} />
-        <h1 className="text-lg font-bold">Orbit 에 연결하지 못했어요</h1>
+        <Mascot seed="offline" mood="error" size={48} />
+        <h1 className="text-xl font-semibold tracking-[-0.01em]">Orbit 에 연결하지 못했어요</h1>
         <p className="text-sm text-muted-foreground">{message}</p>
         <p className="text-xs text-muted-foreground">
           데몬이 떠 있는지 터미널에서 <code className="font-mono">orbit status</code> 로 확인해 보세요.

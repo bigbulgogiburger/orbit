@@ -226,5 +226,5 @@ test("reject: review 의 모르는 하위 명령·남는 인자·옵션 중복·
   assert.equal(c.code, EXIT.usage);
   const d = await orbit(["review", "run", "--agent", "--json"], tmp(), tmp());
   assert.equal(d.code, EXIT.usage);
-  assert.match((await orbit(["help"], tmp(), tmp())).out, /orbit review run/);
+  assert.match((await orbit(["help", "all"], tmp(), tmp())).out, /orbit review run/);
 });

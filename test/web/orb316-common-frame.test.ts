@@ -39,11 +39,11 @@ test("ORB-316 1 배포 대상 줄: 360 폭에서 낱말 가운데서 꺾지 않�
 test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대상 추가」는 머리 오른쪽 단추(저장소·에이전트 칸과 같은 템플릿)", () => {
   const d = ui("components/deploy.tsx");
   const panel = d.slice(d.indexOf("export function DeployPanel"));
-  assert.match(panel, /<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요\." action=\{addHead\}>/);
+  assert.doesNotMatch(panel, /<details id="deploy-panel"/, "배포 칸 전체가 접혔다(DA-1)"); assert.match(panel, /<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요\." action=\{addHead\}>/);
   assert.doesNotMatch(panel, /<p className="text-sm text-muted-foreground">사람이 적용한 카드로/, "설명이 본문 크기 문단으로 남았다");
-  assert.match(panel, /const addHead=settings&&q\.data\.canConfigure\?<Button variant="ghost" size="sm" className="rounded-full" onClick=\{\(\)=>focusSection\(deployAddId\(projectId\)\)\}><Plus\/> 배포 대상 추가<\/Button>:undefined;/);
+  assert.match(panel, /const addHead=settings&&q\.data\.canConfigure\?<Button variant="ghost" size="sm"\s+onClick=\{\(\)=>focusSection\(deployAddId\(projectId\)\)\}><Plus\/> 배포 대상 추가<\/Button>:undefined;/);
   // 머리 단추가 펼칠 양식의 id 는 그 양식(TargetEditor details)의 id 와 같다
-  assert.match(d, /<details id=\{target\?undefined:deployAddId\(projectId\)\}/);
+  assert.match(d, /<details id=\{target\?deployTargetEditorId\(target\.id\):deployAddId\(projectId\)\}/);
 });
 
 test("ORB-316 8 배포 대상 추가: job 안내는 칸 아래 한 번, 단추 아래 이유 줄은 FormActions 로 오른쪽", () => {
@@ -89,12 +89,10 @@ test("ORB-316 4 오브 꾸미기: 주 단추 「모델에게 위임」는 맨 �
 
 test("ORB-316 5 다른 변경 카드: 답 줄은 남은 폭이 좁으면 다음 줄로 - 50px 칸에 갇혀 '변경에|는'처럼 꺾이지 않는다", () => {
   const r = ui("pages/repo.tsx");
-  const span = /<span className="([^"]*)">\{o\.answer \? `답:/.exec(r);
-  assert.ok(span, "답 줄을 찾지 못했다");
-  assert.doesNotMatch(span[1]!, /(^| )flex-1( |$)/, "flex-1(기준 폭 0) - 남은 좁은 칸에 갇힌다");
-  assert.match(span[1]!, /flex-\[1_1_12rem\]/);
-  assert.match(span[1]!, /break-keep/);
-  assert.doesNotMatch(span[1]!, /break-words/);
+  assert.match(r, /meta=\{<span>/, "답 설명은 목록의 덧붙임으로 내려간다");
+  // 다른 변경 카드 줄 그 자체에 묶는다 - 파일의 다른 wrapTitle 로 통과하지 않게(fix12 리뷰)
+  assert.match(r, /title=\{attention\?\.title \?\? "다른 변경의 결정 카드"\} wrapTitle\r?\n\s*meta=\{<span>\{o\.answer \? /, "좁은 화면에서 제목을 숨기지 않는다");
+  assert.doesNotMatch(r, /<span className="flex-1[^\n]*답:/, "답을 좁은 한 칸에 가두지 않는다");
 });
 
 test("ORB-316 6 빈 프로젝트: 에이전트 만들기 단추에도 「+」 · 저장소가 없으면 '감시 branch' 줄을 그리지 않는다", () => {
@@ -107,7 +105,8 @@ test("ORB-316 6 빈 프로젝트: 에이전트 만들기 단추에도 「+」 ·
 
 test("ORB-316 7 프로젝트 이슈 목록: 상태 표지 폭이 달라도 제목은 같은 x 에서 시작(고정 폭 칸)", () => {
   const p = ui("pages/projects.tsx");
-  assert.match(p, /<span className="flex w-\[5\.5rem\] shrink-0"><StateBadge k=\{w\.status\} table=\{WORK\} \/><\/span>\n\s*<span className="min-w-0 flex-1 truncate text-sm font-medium" title=\{w\.title\}>/);
+  assert.match(p, /icon=\{<WorkIcon status=\{w\.status\} className="size-4" \/>\}/, "상태 기호는 같은 16px 폭으로 제목 앞에 온다");
+  assert.match(p, /badges=\{<StateBadge k=\{w\.status\} table=\{WORK\} \/>\}/, "상태 이름과 색을 잃으면 안 된다");
 });
 
 test("ORB-316 9 새 예산 정책: 꺼진 「만들기」 이유는 FormActions 로 단추 줄 아래 오른쪽", () => {
@@ -120,10 +119,10 @@ test("ORB-316 9 새 예산 정책: 꺼진 「만들기」 이유는 FormActions 
 test("ORB-316 10 실행 환경 「바꾸기」: 지금 장소와 같아 꺼지면 이유가 눈에 보이는 한 줄(단추 아래 오른쪽) - title 에만 두지 않는다", () => {
   const e = ui("pages/exec.tsx");
   assert.match(e, /export const EXEC_SAME_WHY = "지금 장소와 같아요 - 다른 장소를 고르면 바꿀 수 있어요";/);
-  assert.match(e, /pick !== p\.execLocation \? "고른 장소를 찾지 못했어요 - 목록을 새로 읽어 주세요" : EXEC_SAME_WHY\}/);
+  assert.match(e, /projects\.length > 0 && <p[^>]*>\{locations\.length < 2 \? "고를 다른 실행 환경이 없어요 - 먼저 실행 환경을 만들어 주세요" : EXEC_SAME_WHY\}/);
   assert.doesNotMatch(e, /title=\{pick === p\.execLocation \?/, "이유가 마우스 올림(title)에만 있다");
   // ORB-318 S124 로 viewer 이유가 앞에 붙었다 — 같은 disabledReason 이 FormActions 안에 있는지 본다
-  formActionsAround(e, "disabledReason={manageWhy !== null ? (quiet ? null : manageWhy) : !locations.some(");
+  formActionsAround(e, "disabledReason={manageWhy !== null ? (quiet ? null : manageWhy) : target === undefined");
 });
 
 test("ORB-316 재확인 4 머지 게이트 열린 필수 지적: 꺼진 「고쳤음」·「수용」의 이유를 목록 아래 오른쪽 한 줄로(지적마다 되풀이 없이)", () => {
@@ -147,12 +146,11 @@ test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요'
 
 test("ORB-316 재확인 6 Telegram 알림 채널 카드: 한국어 이름표('보내는 곳(토큰 포함)'·'대화방')는 비례 글꼴, 주소·id 만 고정폭", () => {
   const c = ui("pages/channels.tsx");
-  const send = /<p className="([^"]*)" title=\{ch\.config\.apiBase\}>\n\s*보내는 곳\(토큰 포함\) <span className="font-mono">\{ch\.config\.apiBase\}<\/span>/.exec(c);
-  assert.ok(send, "주소만 고정폭 span 이 아니다");
-  assert.doesNotMatch(send[1]!, /font-mono/, "이름표까지 고정폭");
-  const room = /<p className="([^"]*)" title=\{ch\.config\.url \?\? ch\.config\.chatId\}>\n\s*\{ch\.config\.url \? <span className="font-mono">\{ch\.config\.url\}<\/span> : <>대화방 <span className="font-mono">\{ch\.config\.chatId\}<\/span><\/>\}/.exec(c);
-  assert.ok(room, "'대화방' 줄 모양이 다르다");
-  assert.doesNotMatch(room[1]!, /font-mono/);
+  assert.match(c, /<p className="text-xs text-warn">기본 Telegram 서버 대신 별도 서버로 토큰을 보내요\. <CodeHint code=\{channelHost\(ch\.config\.apiBase\)\}/);
+  assert.match(c, /<p className="text-xs text-muted-foreground">대화방 <IdChip id=\{ch\.config\.chatId\}/);
+  assert.match(c, /return new URL\(raw\)\.host/);
+  assert.doesNotMatch(c, /title=\{ch\.config\.(?:url|apiBase)\}|>\{ch\.config\.(?:url|apiBase)\}</);
+
 });
 
 test("ORB-316 재확인 8 만들기 대화 닫기 확인창: '다시 열 수 없어요' - 실행 단추는 위험 색(#251 확인창 모양)", () => {
@@ -189,9 +187,10 @@ test("ORB-316 persons 1(Major I-15) viewer 비상 정지 칸: 꺼진 이유 줄�
 test("ORB-316 persons 3 하트비트 머리: 꺼진 「점검 추가」에 이름을 붙인 이유 한 줄 - 두 단추는 한 줄, 이유는 그 아래 오른쪽", () => {
   const h = ui("pages/heartbeat.tsx");
   const head = h.slice(h.indexOf("        actions={\n"), h.indexOf("<EstopPanel"));
-  assert.match(head, /<FormActions>\n\s*<ActionButton onAct=\{\(\) => post\("\/api\/heartbeat\/tick"/);
+  assert.match(head, /<FormActions>\s*<Button/);
+  assert.match(head, /<StatusStrip[\s\S]*<ActionButton onAct=\{\(\) => post\("\/api\/heartbeat\/tick"/);
   assert.match(head, /aria-describedby=\{addRoutineWhy \? "routine-why-head" : undefined\}/);
-  assert.match(head, /<Why id="routine-why-head" why=\{addRoutineWhy !== null && !\(viewer && addRoutineWhy === VIEW_ONLY_REASON\) \? `「점검 추가」 - \$\{addRoutineWhy\}` : null\} \/>\n\s*<\/FormActions>/, "머리의 꺼진 「점검 추가」 곁에 이유가 없다");
+  assert.match(head, /<Why id="routine-why-head" why=\{addRoutineWhy !== null \? `「점검 추가」 - \$\{addRoutineWhy\}` : null\} \/>\n\s*<\/FormActions>/, "머리의 꺼진 「점검 추가」 곁에 이유가 없다");
 });
 
 test("ORB-316 persons 2(H-19) 모니터링 이슈의 꺼진 「… 카드 만들기」: 그 단추 줄 바로 아래 이유 한 줄", () => {

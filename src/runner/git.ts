@@ -22,6 +22,7 @@ export class GitError extends Error {
 
 export type GitResult = { status: number | null; stdout: string; stderr: string };
 export type GitOptions = { input?: string; configs?: string[] };
+type AsyncGitOptions = GitOptions & { timeoutSec?: number };
 
 /**
  * git 을 띄운 횟수(시험이 "다시 띄우지 않았다"를 확인할 때만 읽는다).
@@ -139,7 +140,7 @@ export function git(cwd: string, args: string[], opts: GitOptions = {}): string 
  * 그래서 Windows 에서는 취소한 트리를 끊되 전체 종료를 증명하지 못하므로 모름(GIT_STOP_UNCONFIRMED)으로 끝낸다.
  * 띄우지 못하면(ENOENT 등) status null 과 그 오류 글.
  */
-export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}): Promise<GitResult> {
+export function tryGitAsync(cwd: string, args: string[], opts: AsyncGitOptions = {}): Promise<GitResult> {
   const signal = workSignal(); // GUARD:orb79-r3-read-cancel
   signal?.throwIfAborted();
   const { full, env } = invocation(args, opts);
@@ -147,9 +148,11 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
     gitSpawns.n++;
     gitSpawns.calls?.push(args);
     let settled = false;
+    let timer: NodeJS.Timeout | undefined;
     const finish = (r: GitResult): void => {
       if (settled) return;
       settled = true;
+      clearTimeout(timer);
       signal?.removeEventListener("abort", abort);
       done(r);
     };
@@ -182,7 +185,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
       }
       return false;
     };
-    const stop = async (): Promise<void> => {
+    const stop = async (reason: string): Promise<void> => {
       if (settled || stopping) return;
       stopping = true;
       const state = signal === undefined ? undefined : stopState(signal);
@@ -190,9 +193,9 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
       const confirmed = await stopTree(); // GUARD:orb79-r2-whole-tree
       if (state !== undefined) { state.pending--; state.unknown ||= !confirmed; }
       if (!confirmed) { child.stdin?.destroy(); child.stdout?.destroy(); child.stderr?.destroy(); child.unref(); }
-      finish({ status: null, stdout: "", stderr: !confirmed ? "GIT_STOP_UNCONFIRMED: Git 프로세스 트리 종료를 확인하지 못했어요" : over ? `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘어 멈췄어요` : "Git 실행이 취소됐어요" });
+      finish({ status: null, stdout: "", stderr: !confirmed ? "GIT_STOP_UNCONFIRMED: Git 프로세스 트리 종료를 확인하지 못했어요" : reason });
     };
-    const abort = (): void => { void stop(); };
+    const abort = (): void => { void stop("Git 실행이 취소됐어요"); };
     try {
       // Node의 signal 옵션은 루트만 먼저 끊는다. 트리를 찾을 수 있을 때 직접 끊고 close까지 기다린다.
       // 실행기·작업 개체를 거치지 않는다(#176) — 읽기마다 node·PowerShell 을 더 띄우는 비용이 git 실행 시간과 맞먹었다.
@@ -208,7 +211,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
         bytes += d.length;
         if (bytes > MAX_GIT_OUTPUT) {
           over = true;
-          void stop();
+          void stop(`git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘어 멈췄어요`);
           return;
         }
         into.push(d);
@@ -228,6 +231,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
       if (over) finish({ status: null, stdout: "", stderr: `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘었어요` });
       else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : gitSpawnError(spawnError, cwd) }); // GUARD:orb79-r3-normal-exit
     });
+    if (opts.timeoutSec !== undefined) timer = setTimeout(() => void stop("Git 실행 시간이 끝났어요"), opts.timeoutSec * 1000);
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
     if (opts.input !== undefined) {
@@ -239,7 +243,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: GitOptions = {}):
   });
 }
 
-export async function gitAsync(cwd: string, args: string[], opts: GitOptions = {}): Promise<string> {
+export async function gitAsync(cwd: string, args: string[], opts: AsyncGitOptions = {}): Promise<string> {
   const r = await tryGitAsync(cwd, args, opts);
   if (r.status !== 0) throw new GitError(args, r.stderr);
   return r.stdout;
@@ -359,8 +363,8 @@ export function defaultBase(cwd: string, head: string): string | null {
 export const sha256 = (data: string | Buffer): string => createHash("sha256").update(data).digest("hex");
 
 /** 질문마다 동기판과 같은 명령·인자를 쓴다. rev-parse 질문들을 묶지 않는다. */
-export async function toplevelAsync(cwd: string): Promise<string> {
-  return resolve(one(await gitAsync(cwd, ["rev-parse", "--show-toplevel"]))); // GUARD:orb79-one-question
+export async function toplevelAsync(cwd: string, timeoutSec?: number): Promise<string> {
+  return resolve(one(await gitAsync(cwd, ["rev-parse", "--show-toplevel"], { timeoutSec }))); // GUARD:orb79-one-question
 }
 
 export async function commonDirAsync(cwd: string): Promise<string> {
@@ -378,8 +382,8 @@ export async function treeOfAsync(cwd: string, commit: string): Promise<string> 
   return OID.test(commit) ? (await rememberedAsync(memoKey("tree", cwd, commit), ask) as string) : ask();
 }
 
-export async function rootCommitAsync(cwd: string, head: string): Promise<string> {
-  return rootFromLog(await gitAsync(cwd, ["log", "--max-parents=0", "--format=%H %ct", head]));
+export async function rootCommitAsync(cwd: string, head: string, timeoutSec?: number): Promise<string> {
+  return rootFromLog(await gitAsync(cwd, ["log", "--max-parents=0", "--format=%H %ct", head], { timeoutSec }));
 }
 
 export async function blobOidAsync(cwd: string, commit: string, path: string): Promise<string | null> {

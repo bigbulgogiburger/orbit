@@ -79,7 +79,7 @@ test("ORB-292 G-13 꺼진 대상만 있으면 새로 더하게 이끌지 않고 
   assert.match(n?.text ?? "", /켜진 배포 대상이 없어요/);
   assert.match(n?.text ?? "", /꺼진 대상을 다시 켜고/);
   assert.doesNotMatch(n?.text ?? "", /아직 배포 대상이 없어요|추가해 주세요/);
-  assert.deepEqual(n?.actions, [{ label: "꺼진 대상 보기", href: "#/projects/p%201" }]);
+  assert.deepEqual(n?.actions, [{ label: "꺼진 대상 보기", href: "#/projects/p%201?deploy=off" }]);
   // 대상이 정말 없을 때만 「배포 대상 추가」
   assert.match(deployNeed(0, 0, 1, "p 1", { offTargets: 0 })?.text ?? "", /아직 배포 대상이 없어요/);
   assert.equal(deployNeed(0, 0, 1, "p 1")?.actions[0]?.label, "배포 대상 추가");
@@ -128,7 +128,7 @@ test("ORB-292 S30 칸으로 가기: 접힌 「배포 대상 추가」를 펼치�
   log.length = 0;
   focusSection("없음", doc);
   assert.deepEqual(log, []);
-  assert.match(read("ui/src/components/deploy.tsx"), /<details id=\{target\?undefined:deployAddId\(projectId\)\}/);
+  assert.match(read("ui/src/components/deploy.tsx"), /<details id=\{target\?deployTargetEditorId\(target\.id\):deployAddId\(projectId\)\}/);
 });
 
 // ── 담당 중복 (B-25) ──

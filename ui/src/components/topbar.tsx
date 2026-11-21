@@ -1,6 +1,6 @@
 // 위쪽 막대 — 사이드바 접기 · 지금 화면 이름 · ⌘K 찾기 · 실시간 연결 · 새로 만들기 · 테마.
 import { Fragment, useEffect, useRef, useState } from "react";
-import { Bot, FolderGit2, FolderPlus, ListTodo, Monitor, Moon, Plus, Search, Sun, Target } from "lucide-react";
+import { Bot, FolderGit2, FolderPlus, ListTodo, Monitor, Moon, Plus, Rocket, Search, Sun, Target } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import {
@@ -16,6 +16,9 @@ import {
 import { Kbd } from "@/components/ui/kbd";
 import { SidebarTrigger } from "@/components/ui/sidebar";
 import { usePermit } from "@/hooks/use-permit";
+import { useDir } from "@/hooks/use-directory";
+import { go } from "@/hooks/use-route";
+import { deployFormHref } from "@/lib/deploy-guide";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { changeStore, liveStore, openCreate, setPalette, setTheme, THEME_LABEL, themeStore, useStore, type Theme } from "@/lib/store";
 
@@ -45,12 +48,11 @@ function LivePill() {
           aria-live="polite"
           tabIndex={0}
           className={cn(
-            "inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-3 text-xs font-semibold whitespace-nowrap transition-colors",
+            "inline-flex h-6 shrink-0 items-center gap-1.5 rounded-sm px-2 text-xs font-medium whitespace-nowrap transition-colors",
             on ? "bg-ok-soft text-ok" : "bg-warn-soft text-warn",
           )}
         >
           <span className="relative flex size-2" aria-hidden="true">
-            {on && <span className="live-ping absolute inline-flex size-full rounded-full bg-ok" />}
             <span className={cn("relative inline-flex size-2 rounded-full", on ? "bg-ok" : "bg-warn")} />
           </span>
           <span className="hidden sm:inline">{text}</span>
@@ -74,7 +76,7 @@ function ThemeMenu() {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button variant="ghost" size="icon-sm" aria-label="테마 바꾸기" className="rounded-full">
+        <Button variant="ghost" size="icon-sm" aria-label="테마 바꾸기">
           <Cur />
         </Button>
       </DropdownMenuTrigger>
@@ -104,14 +106,18 @@ const NEW_ITEMS: { what: "work" | "repo" | "project" | "agent" | "goal"; label: 
 
 function NewMenu() {
   const permit = usePermit();
+  const dir = useDir();
   const items = NEW_ITEMS.filter((it) => permit.canCreate(it.what));
-  if (items.length === 0) return null;
+  // 배포 요청도 여기서 시작한다(r1 J7-1: 홈에 배포로 가는 길이 없어 '새로 만들기'를 열어 봤다). ⌘K 의 '배포'와 같은 곳 - 그 프로젝트 화면의 배포 양식.
+  // 결정 권한이 있는 프로젝트만. 다섯 개가 넘으면 ⌘K 에서 고르게 한다(메뉴가 길어지지 않게).
+  const deployable = dir.projects.filter((p) => !p.archived && permit.why("decide", p.id) === null);
+  if (items.length === 0 && deployable.length === 0) return null;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" className="rounded-full bg-brand text-white shadow-[0_6px_18px_-6px_rgb(124_92_255/0.7)] hover:opacity-95" aria-label="새로 만들기">
+        <Button className="h-8" aria-label="새로 만들기">
           <Plus />
-          <span className="hidden sm:inline">새로 만들기</span>
+          <span className="hidden lg:inline">새로 만들기</span>
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
@@ -123,6 +129,16 @@ function NewMenu() {
             </DropdownMenuItem>
           </Fragment>
         ))}
+        {deployable.length > 0 && items.length > 0 && <DropdownMenuSeparator />}
+        {deployable.length > 5 ? (
+          <DropdownMenuItem onSelect={() => setPalette(true)}>
+            <Rocket /> 배포 - 프로젝트 고르기
+          </DropdownMenuItem>
+        ) : deployable.map((p) => (
+          <DropdownMenuItem key={`deploy-${p.id}`} onSelect={() => go(deployFormHref(p.id))}>
+            <Rocket /> <span className="truncate" title={`${p.name} 배포`}>{p.name} 배포</span>
+          </DropdownMenuItem>
+        ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -130,21 +146,21 @@ function NewMenu() {
 
 export function Topbar({ title }: { title: string }) {
   return (
-    <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border/60 bg-background/70 px-3 backdrop-blur-xl sm:px-4 md:rounded-t-[inherit]">
-      <SidebarTrigger className="rounded-full" aria-label="메뉴 열고 닫기" />
+    <header className="sticky top-0 z-30 flex min-h-14 shrink-0 items-center gap-2 border-b border-border bg-background px-3 sm:px-4 md:rounded-t-[inherit]">
+      <SidebarTrigger aria-label="메뉴 열고 닫기" />
       <div className="mx-1 hidden h-5 w-px bg-border sm:block" aria-hidden="true" />
-      <div className="min-w-0 flex-1 truncate text-sm font-semibold" title={title}>{title}</div>
+      <div className="min-w-0 flex-1 text-sm font-semibold md:min-w-fit md:shrink-0" title={title}>{title}</div>
       <button
         type="button"
         onClick={() => setPalette(true)}
-        className="hidden h-9 w-64 items-center gap-2 rounded-full border border-border bg-card/80 px-3.5 text-sm text-muted-foreground shadow-xs transition-colors hover:border-primary/40 hover:text-foreground md:flex lg:w-80"
+        className="hidden h-8 min-w-0 w-64 shrink items-center gap-2 overflow-hidden rounded-md border border-input bg-card px-3 text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground md:flex lg:w-80"
         aria-label="찾기와 명령 열기"
       >
-        <Search className="size-4" />
+        <Search className="size-4 shrink-0" />
         <span className="min-w-0 flex-1 truncate text-left">찾기 · 이동 · 명령</span>
-        <Kbd>{isMac ? "⌘" : "Ctrl"} K</Kbd>
+        <Kbd className="hidden xl:inline-flex">{isMac ? "⌘" : "Ctrl"} K</Kbd>
       </button>
-      <Button variant="ghost" size="icon-sm" className="rounded-full md:hidden" aria-label="찾기와 명령 열기" onClick={() => setPalette(true)}>
+      <Button variant="ghost" size="icon-sm" className="md:hidden" aria-label="찾기와 명령 열기" onClick={() => setPalette(true)}>
         <Search />
       </Button>
       <LivePill />

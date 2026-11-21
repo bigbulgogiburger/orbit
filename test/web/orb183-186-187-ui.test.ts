@@ -34,11 +34,12 @@ function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { 
       if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
       if (name === "react") return { useRef: (v: unknown) => ({ current: v }), useEffect() {}, useState: (v: unknown) => [v, () => {}] };
       if (name === "@/lib/decision") return decision;
+      if (name === "@/lib/skills") return { cardBadge };
       if (name === "@/lib/approvals") return approvals;
       if (name === "@/lib/labels") return labels;
       if (name === "@/lib/format") return format; // ORB-271 승인 카드 본문 시각(localizeTimes)
       if (name === "@/lib/route") return { RUN_ID_RE };
-      if (name === "@/hooks/use-api") return { useApi: (path: string | null) => (path?.endsWith("/execution") ? { ...(exec ?? { data: undefined, error: null }), reload() {} } : path === null ? { data: undefined, error: null, reload() {} } : { data: a, error: null, reload() {} }) };
+      if (name === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (path: string | null) => (path?.endsWith("/execution") ? { ...(exec ?? { data: undefined, error: null }), reload() {} } : path === null ? { data: undefined, error: null, reload() {} } : { data: a, error: null, reload() {} }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => undefined, leadOf: () => undefined, moodOf: () => "idle" }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (name === "@/lib/permissions") return permissions;
@@ -54,7 +55,7 @@ function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { 
 
 const nodes = (n: unknown, out: Node[] = []): Node[] => {
   if (Array.isArray(n)) n.forEach((x) => nodes(x, out));
-  else if (n !== null && typeof n === "object" && "type" in n) { out.push(n as Node); nodes((n as Node).children, out); }
+  else if (n !== null && typeof n === "object" && "type" in n) { out.push(n as Node); nodes((n as Node).children, out); for (const key of ["action", "meta"]) if ((n as Node).props[key]) nodes((n as Node).props[key], out); }
   return out;
 };
 const textOf = (n: unknown): string => {
@@ -116,7 +117,7 @@ test("ORB-183-tone: 고른 낱말은 선택지에서, 없으면 사전에서", (
 
 test("ORB-183-wiring: 승인 카드 접수 단추는 누른 낱말로 warn 알림을 낸다", () => {
   // 답의 표시 순서와 독립적으로 시작 단추를 검사한다.
-  const start = buttons(renderApproval(card({ canAnswer: true }))).find((b) => b.props.variant === "default");
+  const start = buttons(renderApproval(card({ canAnswer: true }))).find((b) => textOf(b) === "시작");
   assert.ok(start);
   assert.deepEqual(start!.props.ok(), decision.receiptToast("시작"));
 });
@@ -173,14 +174,14 @@ test("ORB-183-wiring: 적용 결과가 없으면 끝에 빈 · 이 남지 않는
   assert.doesNotMatch(done, /'시작'|·\s*켰어요/);
 });
 test("ORB-183-wiring: 접수 안내는 고정 '승인' 이 아니라 고른 낱말을 쓴다", () => {
-  assert.match(textOf(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "나" }))), /'시작'으로 답했어요/);
+  assert.match(textOf(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "나" }))), /'시작'을 접수했어요/);
 });
 
 // ── 레이아웃 ──
 
 test("ORB-186-layout: 공통 Section 머리가 줄바꿈되고 action 이 제목 폭을 빼앗지 못한다", () => {
   const s = ui("components/common.tsx");
-  assert.match(s, /className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2 px-5 pt-4 pb-3"/);
+  assert.match(s, /className=\{cn\("flex flex-wrap items-start justify-between gap-x-3 gap-y-2", boxed \? "px-4 pt-4 pb-3" : "pb-3"\)\}/); // ORB-362: 안쪽 여백은 상자일 때만
   assert.match(s, /className="min-w-0 flex-\[1_1_14rem\]"/);
   assert.match(s, /\{action && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">\{action\}<\/div>\}/);
 });
@@ -193,19 +194,20 @@ test("ORB-186-layout: 머지 게이트 머리는 좁은 폭에서 세로로 쌓�
 test("ORB-186-layout: 홈·프로젝트·승인 카드가 긴 이름에 늘어나지 않는다", () => {
   assert.match(ui("pages/home.tsx"), /<aside className="min-w-0 space-y-6"/);
   const p = ui("pages/projects.tsx");
-  assert.match(p, /surface lift group flex min-w-0 flex-col gap-4 p-5/);
-  assert.match(p, /surface relative min-w-0 overflow-hidden p-5 sm:p-6/);
-  assert.match(ui("pages/approvals.tsx"), /surface lift group flex min-w-0 flex-col gap-3 p-5/);
+  assert.match(p, /<ListRow key=\{p\.id\} href=\{`#\/projects\/\$\{enc\(p\.id\)\}`\} title=\{p\.name\}/);
+  assert.match(p, /return <div className="min-w-0 space-y-7">/, "프로젝트 목록이 부모 폭을 늘리면 안 된다");
+  assert.match(p, /return \(\s*<div className="min-w-0 space-y-7">/, "프로젝트 상세가 부모 폭을 늘리면 안 된다");
+  assert.match(ui("pages/approvals.tsx"), /<ListRow href=\{`#\/approvals\/\$\{enc\(a\.id\)\}`\} wrapTitle/);
 });
 test("ORB-186-layout: 실행 환경 줄은 긴 이름이 고르기·바꾸기와 겹치지 않는다", () => {
   const s = ui("pages/exec.tsx");
-  assert.match(s, /<li className="flex flex-wrap items-center gap-2 px-3 py-3 sm:gap-3">/);
+  assert.match(s, /<ListRow className="flex-wrap sm:flex-nowrap \[&>div:last-child\]:min-w-0 \[&>div:last-child\]:max-w-full/);
   assert.match(s, /className="min-w-0 max-w-full">/);
   assert.doesNotMatch(s, /min-w-\[8rem\]/);
 });
 test("ORB-186-layout: 정책 카드 머리와 최근 깨움 칩이 꺾이지 않는다", () => {
-  assert.match(ui("pages/budget.tsx"), /min-w-0 flex-\[1_1_12rem\]">\n\s+<ScopeLabel/);
-  assert.match(ui("pages/heartbeat.tsx"), /flex min-w-0 max-w-full flex-wrap items-center gap-2 text-xs text-muted-foreground">\n\s+\{w\.projectId/);
+  assert.match(ui("pages/budget.tsx"), /<ListRow title=\{p\.scope === "global"/);
+  assert.match(ui("pages/heartbeat.tsx"), /meta=\{<span className="inline-flex flex-wrap items-center gap-2">\{who\.source\}\{w\.projectId/);
 });
 test("ORB-186-layout: 승인 상세 ID 칩은 칸 폭을 넘지 않는다", () => {
   const s = ui("components/common.tsx");
@@ -376,8 +378,8 @@ test("ORB-187-role: canAnswer 가 true 일 때만 답 단추가 살아 있다", 
 test("ORB-187-role: 서버가 막은 선택지만 비활성 + 이유, 나머지는 살아 있다", () => {
   const [one, two] = buttons(renderApproval(card({ canAnswer: true, blockedAnswers: { approve: "자기 공수는 다른 승인자가 확정해요" } })));
   const byAnswer = [one!, two!];
-  const approve = byAnswer.find((b) => b.props.variant === "default")!;
-  const other = byAnswer.find((b) => b.props.variant !== "default")!;
+  const approve = byAnswer.find((b) => textOf(b) === "시작")!;
+  const other = byAnswer.find((b) => textOf(b) !== "시작")!;
   assert.equal(approve.props.disabled, true);
   assert.equal(approve.props.title, "자기 공수는 다른 승인자가 확정해요");
   assert.equal(other.props.disabled, false);
@@ -398,7 +400,7 @@ test("ORB-187-role: 하트비트의 모두 멈춤·지금 한 바퀴는 viewer �
   assert.match(s, /disabled=\{o\.tick\.running \|\| viewer\} title=\{viewer \? VIEW_ONLY_REASON : undefined\}/);
 });
 test("ORB-187-role: 모델 추가는 owner 만 누를 수 있다(ORB-195: 숨김 → 비활성 + 이유)", () => {
-  assert.match(ui("pages/brains.tsx"), /<Button className="rounded-full" disabled=\{!owner\} title=\{owner \? undefined : OWNER_ONLY_REASON\} onClick=\{\(\) => openCreate\("brain"\)\}>/);
+  assert.match(ui("pages/brains.tsx"), /<Button className="rounded-md" disabled=\{!owner\} title=\{owner \? undefined : OWNER_ONLY_REASON\} onClick=\{\(\) => openCreate\("brain"\)\} aria-describedby=\{owner \? undefined : "brain-add-why"\}>/);
   // ORB-244: ⌘K 는 공통 판단(canCreate("brain") — 전체 owner 만)으로 보인다.
   assert.match(ui("components/command-palette.tsx"), /\{can\("brain"\) && \(\s+<CommandItem value="동작 모델 추가 brain"/);
   for (const role of ["approver", "viewer"]) assert.equal(permissions.canCreate("brain", { id: "x", role }, {}, []), false, role);
@@ -414,17 +416,24 @@ test("ORB-187-role: 저장소 답·적용·카드 받기는 viewer 에게 비활
   const s = ui("pages/repo.tsx");
   assert.match(s, /const why = decideWhy\(session\?\.person \?\? null, proj\.data\?\.members\);/);
   assert.match(s, /disabled=\{!canAnswer \|\| why !== null\}\n\s+title=\{why \?\? undefined\}/);
-  assert.equal(s.split("disabled={why !== null}").length - 1, 3, "검사·AI 리뷰·적용");
+  // 단추마다 그 정의(const xButton = … 첫 </ActionButton>) 안에서 따로 본다 - 한 단추의 차단이 빠지면 다음 단추까지 이어 붙어 개수가 맞는 일이 없게.
+  const element = (name: string) => { const at = s.indexOf(`const ${name} = `); assert.ok(at >= 0, name); return s.slice(at, s.indexOf("</ActionButton>", at)); };
+  for (const name of ["checkButton", "reviewButton", "applyButton"]) assert.ok(element(name).includes("disabled={why !== null}"), `${name} 가 결정 권한으로 차단되지 않는다`);
+  assert.match(s, /activateGate\("merge"\)\} disabled=\{why !== null\}/, "상태 줄 merge 도 같은 권한");
+  assert.match(s, /activateGate\("push"\)\} disabled=\{why !== null\}/, "상태 줄 push 도 같은 권한");
   assert.equal(s.split("disabled={why !== null || renewing}").length - 1, 1, "카드 받기는 권한 없음·자동 발급 중 모두 차단");
-  assert.ok(s.split("<Why why={why}").length - 1 >= 3, "꺼진 이유가 눈에 보이는 줄로 없다");
+  assert.ok(s.split("<Why why={why}").length - 1 >= 3, "머리 검사·리뷰, 적용 단추 곁, 답 선택지 곁 각각에 권한 이유가 없다");
+  assert.match(s, /\{applyButton\(\)\}\{applyTarget !== null && <Why why=\{why\} \/>\}<\/ApplyRow>/, "적용 단추 곁(접수됨·적용 대기)에 보이는 이유가 없다");
 });
 test("ORB-187-role: 배포 읽기는 owner·구성원일 때만 부른다(403 콘솔 오류 없음)", () => {
   const s = ui("components/deploy.tsx");
   assert.match(s, /useApi<\{members:ProjectMember\[\]\}>\(!owner&&projectId\?"\/api\/projects\/"\+enc\(projectId\):null\)/);
-  assert.match(s, /readable\?"\/api\/deploy\/targets\?projectId="\+enc\(projectId\):null/);
+  assert.match(s, /readable===true\?"\/api\/deploy\/targets\?projectId="\+enc\(projectId\):null/);
   // ORB-255: 일감 상세는 기록을 아예 읽지 않는다(history=false) — 읽을 때도 readable 이 먼저
-  assert.match(s, /readable&&history\?"\/api\/deploy\/deployments\?projectId="\+enc\(projectId\):null/);
-  assert.match(s, /readable&&a\.projectId\?"\/api\/deploy\/deployments/);
+  assert.match(s, /readable===true&&history\?"\/api\/deploy\/deployments\?projectId="\+enc\(projectId\):null/);
+  assert.match(s, /readable===true&&a\.projectId\?"\/api\/deploy\/deployments/);
+  // 읽을 수 있는지 모르는 동안(구성원 목록을 읽는 중)에도 부르지 않는다 - 참·거짓만 보는 옛 꼴이 남아 있지 않다
+  assert.doesNotMatch(s, /\(readable\?"\/api|\(readable&&/);
 });
 test("ORB-187-role: 트래커를 뗄 때 하위 읽기를 먼저 내린다", () => {
   const s = ui("pages/trackers.tsx");
@@ -449,15 +458,15 @@ test("ORB-187-look: 라이트 배지 글자 대비가 4.5:1 이상", () => {
   assert.ok(contrast(token(b, "muted-foreground"), token(b, "muted")) >= 4.5, "muted");
   assert.ok(contrast(token(b, "secondary-foreground"), token(b, "secondary")) >= 4.5, "brand");
 });
-test("ORB-187-look: 어두운 모드 토큰은 그대로다", () => {
+test("ORB-187-look: 어두운 모드 상태색은 콘솔 팔레트로 고정한다", () => {
   const dark = /\.dark \{([\s\S]*?)\n\}/.exec(ui("index.css"))![1]!;
-  assert.match(dark, /--ok: #43dcb2;/);
-  assert.match(dark, /--warn: #ffc457;/);
-  assert.match(dark, /--bad: #ff7a93;/);
-  assert.match(dark, /--info: #6cc0ff;/);
+  assert.match(dark, /--ok: #5fd39a;/);
+  assert.match(dark, /--warn: #f0c15c;/);
+  assert.match(dark, /--bad: #ff9a92;/);
+  assert.match(dark, /--info: #8dbcff;/);
 });
-test("ORB-187-look: 본문 text-sm 은 15px", () => {
-  assert.match(ui("index.css"), /@theme inline \{\n  --text-sm: 0\.9375rem;/);
+test("ORB-187-look: 본문 text-sm 은 14px", () => {
+  assert.match(ui("index.css"), /@theme inline \{\n  --text-sm: 0\.875rem;/);
 });
 test("ORB-187-look: 이름에는 고정폭을 쓰지 않는다", () => {
   assert.doesNotMatch(ui("pages/brains.tsx"), /font-mono[^"]*"[^>]*>\{b\.name\}/);
@@ -473,7 +482,12 @@ test("ORB-187-look: 모델 배지·예산 칩에 기호가 있다", () => {
   assert.match(b, /<span aria-hidden="true">\{auth\.sym\}<\/span> \{auth\.text\}/);
   assert.match(b, /<span aria-hidden="true">\{key\.sym\}<\/span> \{key\.text\}/);
   const m = ui("pages/budget.tsx");
-  for (const text of ["가격 모름", "사용량 모름", "정산 전 run", "구독"]) assert.match(m, new RegExp(`aria-hidden="true">[^<]+</span> ${text} \\{p\\.`), text);
+  // 정책 칩: 가격 모름·사용량 모름·정산 전 실행·구독이 각각 기호(aria-hidden)와 그 건수로 그려진다(기준선 단언의 뜻 - 그린 결과는 bm-o3-render)
+  for (const text of ["가격 모름", "사용량 모름", "정산 전 실행", "구독"]) assert.match(m, new RegExp(`aria-hidden="true">[^<]+</span> ${text} \\{p\\.`), text);
+  // 서버가 막는 모름 상태의 표지는 '막힘'·bad 그대로 - 노랑 '확인 못 한 비용 있음'으로 덮지 않는다(TESTS2-2)
+  for (const k of ["unpriced", "\"unknown-usage\"", "unsettled"]) assert.match(m, new RegExp(`\\n {2}${k}: \\{ sym: "[^"]+", text: "[^"]+ - 막힘", tone: "bad" \\},`), k);
+  assert.match(m, /badges=\{<><StateBadge k=\{badge\} table=\{POLICY_BADGE\} \/>/);
+  assert.doesNotMatch(m, /unpriced: \{ sym: "\?", text: "확인 못 한 비용 있음"/, "막는 상태 표지를 경고로 덮어쓴다");
   assert.match(m, /\{COST_SYM\[e\.status\] \?\? "\?"\}/);
 });
 

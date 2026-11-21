@@ -5,7 +5,8 @@ import { getAgent } from "../../org/agents.ts";
 import { unattendedAdmission } from "../../heartbeat/gates.ts";
 import { routeAgent } from "../../observe/group.ts";
 import { bad, iso, obj, word } from "../../observe/commands.ts";
-import { listSources } from "../../observe/store.ts";
+import { listSources, openIssuesBySource, type SourceIssues } from "../../observe/store.ts";
+import { PROBLEM_NEXT } from "../../observe/types.ts";
 import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSourceIds, nextReadAt, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { connectSource, sourceReading } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";
@@ -21,6 +22,15 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
   // Native vault reads can launch PowerShell; keep the list bounded to one child at a time.
   // 모두 멈춤 중이면 정기 읽기를 돌리지 않는다 — '다음 정기 읽기: 곧' 대신 멈춤으로 보이게(ORB-291 S08)
   const paused = estopState(app.home).on;
+  // 소스가 만든 열린 이슈(ORB-367) — 프로젝트마다 한 번만 훑는다. 모르면(손상 행) null, 화면은 숫자를 쓰지 않는다.
+  const issueMaps = new Map<string, Map<string, SourceIssues> | null>();
+  const issuesOf = (s: { id: string; projectId: string }): SourceIssues | null => {
+    if (!issueMaps.has(s.projectId)) issueMaps.set(s.projectId, openIssuesBySource(app, s.projectId));
+    const map = issueMaps.get(s.projectId);
+    if (!map) return null;
+    const found = map.get(s.id);
+    return { open: found?.open ?? 0, latest: found?.latest ? { id: found.latest.id, title: found.latest.title } : null };
+  };
   for (const id of listSourceIds(app, projectId)) {
     try {
       const s = getSource(app, id);
@@ -32,6 +42,7 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
       oneOfValue(s.status, ["new", "ok", "unreadable", "stopped"], "소스 상태");
       if (typeof s.autoDiagnose !== "boolean" || (s.catchingUp !== undefined && typeof s.catchingUp !== "boolean")) bad();
       if (s.problem !== null) text(s.problem, "소스 문제", { max: 8000 });
+      if (s.problemNext !== undefined && s.problemNext !== null && !(PROBLEM_NEXT as readonly unknown[]).includes(s.problemNext)) s.problemNext = null;
       for (const at of [s.lastReadAt, s.lastAttemptAt, s.lastProbeAt]) if (at !== undefined && at !== null) iso(at);
       for (const host of [s.hostKey, s.pendingHost]) if (host !== null) {
         const key = obj(host);
@@ -41,7 +52,7 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
       if (typeof s.errorPattern !== "string" || s.errorPattern.length > 256) bad("에러 정규식");
       try { new RegExp(s.errorPattern); } catch { bad("에러 정규식"); }
       const presence = await sourcePresence(app, s);
-      sources.push({ ...presence, nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, reading: sourceReading(app, s.id), assignment: routeAgent(app, s.projectId, s.agentId), diagnosisReady: diagnosisReady(app, s.agentId) });
+      sources.push({ ...presence, nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, reading: sourceReading(app, s.id), assignment: routeAgent(app, s.projectId, s.agentId), diagnosisReady: diagnosisReady(app, s.agentId), issues: issuesOf(s) });
     } catch { skipped++; } // No damaged settings or raw exception text crosses the list boundary.
   }
   // A later vault lookup can yield after earlier rows were collected. Recheck all identities without awaiting.

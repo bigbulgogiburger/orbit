@@ -39,18 +39,20 @@ test("ORB-325 1·10 머리 바로 아래 이유 줄(p)은 단추들 아래 오�
   const w = ui("pages/work.tsx");
   assert.match(w, /<Plus \/> 새 이슈\n\s*<\/Button>\n[^\n]*\n\s*<Why id="work-new-why" why=\{dir\.projects\.length === 0 \? WORK_NEED_PROJECT\.why : null\} \/>\n\s*<\/>/);
   // 일감 부제의 가운뎃점 덩어리는 한 줄 — 둘째 줄이 '·끝내요.'로 시작하지 않게(묶음 때 실제 1280 화면에서 확인, break-keep 은 '·' 앞 꺾기를 못 막음)
-  assert.match(ui("pages/work.tsx"), /사람은 <span className="whitespace-nowrap">만들고·막고·끝내요\.<\/span>/);
+  assert.match(ui("pages/work.tsx"), /description="이슈를 만들고, 에이전트에게 맡기고, 진행을 봐요\."/);
   // 하트비트: 머리 단추와 이유는 FormActions 한 묶음(ORB-316 persons 3) — 그 묶음이 폭 상한 안에 든다
   formActionsAround(ui("pages/heartbeat.tsx"), "<CalendarClock /> 점검 추가");
 });
 
-test("ORB-325 2 홈 요약 칩 부제: 좁은 폭(두 칸 격자)에서는 띄어쓰기에서 접어 칩 테두리 안에 - nowrap 넘침 없음", () => {
+test("ORB-325 2 홈 요약 숫자: 좁은 폭(세 칸 격자)에서도 칸 테두리 안에 - 이름은 짧게, 칸은 글 길이만큼 넓어지지 않는다", () => {
+  // ORB-363: 요약 칩(SummaryPill)이 숫자(Stat) 셋으로 바뀌었다. 뜻은 같다 - 좁은 폭에서 이름·덧붙임이 칸 밖으로 넘치지 않는다.
   const h = ui("pages/home.tsx");
-  const pill = h.slice(h.indexOf("function SummaryPill"), h.indexOf("const FILTERS"));
-  assert.match(pill, /<span className="text-\[11px\] break-keep text-muted-foreground sm:whitespace-nowrap">\{label\}<\/span>/);
-  assert.doesNotMatch(pill, /"text-\[11px\] whitespace-nowrap/, "좁은 폭에서도 nowrap - '막힘·미확인 항목 15 · 알림 55' 가 칩 밖으로");
-  assert.match(pill, /"flex min-w-0 items-center gap-2\.5 rounded-2xl/, "칩(격자 칸)이 글 길이만큼 넓어진다");
-  assert.match(pill, /<span className="flex min-w-0 flex-col leading-tight">/);
+  const stat = h.slice(h.indexOf("function StatFilter"), h.indexOf("/** 모니터링이 만든 이슈"));
+  assert.match(stat, /<div onClickCapture=\{go\} className=\{cn\("min-w-0 rounded-lg sm:w-44"/, "칸(격자 칸)이 글 길이만큼 넓어진다");
+  assert.match(h, /<div className="-mt-3 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="기다리는 일 요약">/);
+  assert.doesNotMatch(h, /label=\{`[^`]*\$\{/, "숫자 이름에 수를 이어 붙인 긴 글('막힘·미확인 항목 15 · 알림 55')이 남았다");
+  // 덧붙임(hint)은 Stat 이 한 줄 말줄임 + title 로 그린다(공용 부품)
+  assert.match(ui("components/common.tsx"), /<span className="min-w-0 truncate text-xs text-subtle-foreground" title=\{typeof hint === "string" \? hint : undefined\}>\{hint\}<\/span>/);
 });
 
 test("ORB-325 3 실행 기록 보류·실패 줄: 이유 문장은 말줄임으로 자르지 않고 접어서 다 보인다(곁의 코드 표지에 밀려 9px 가 되지 않게)", () => {
@@ -61,22 +63,23 @@ test("ORB-325 3 실행 기록 보류·실패 줄: 이유 문장은 말줄임으�
   assert.equal(runHeadWraps({ status: "running" }), false);
   const r = ui("pages/runs.tsx");
   assert.match(r, /const wrap = runHeadWraps\(r\);/);
-  assert.match(r, /<div className=\{wrap \? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0\.5" : "flex min-w-0 items-center gap-2"\}>/);
+  assert.match(r, /<span className=\{wrap \? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0\.5" : "flex min-w-0 items-center gap-2"\}>/);
   assert.match(r, /<span className=\{wrap \? "min-w-0 flex-\[1_1_12rem\] break-keep text-sm text-muted-foreground \[overflow-wrap:anywhere\]" : "truncate text-sm text-muted-foreground"\} title=\{wrap \? undefined : line\.text\}>/);
   assert.doesNotMatch(r, /<span className="truncate text-sm text-muted-foreground" title=\{line\.text\}>/, "모든 줄을 말줄임 - 보류 이유가 '예' 한 글자로");
 });
 
 test("ORB-325 4·5 예산 사건 줄: 이름·지표를 말줄임으로 자르지 않는다('uat-budg…'·'전체 · 실…') - 좁으면 다음 줄로", () => {
   const b = ui("pages/budget.tsx");
-  const row = b.slice(b.indexOf("{o.incidents.map((i) => ("), b.indexOf("<When iso={i.openedAt}"));
-  assert.match(row, /<span className="min-w-0 flex-\[1_1_12rem\] break-keep text-sm font-medium \[overflow-wrap:anywhere\]">\n\s*\{i\.scopeName\}\n\s*\{i\.metric && <span className="text-muted-foreground"> · \{METRIC\[i\.metric\]\}<\/span>\}/);
+  const row = b.slice(b.indexOf('<ListGroup aria-label="예산 사건"'), b.indexOf('<Section title="이번 달 합계"'));
+  assert.match(row, /<ListRow key=\{i\.id\} wrapTitle/);
+  assert.match(row, /title=\{`\$\{i\.scopeName\}\$\{i\.metric \? ` · \$\{METRIC\[i\.metric\]\}` : ""\}`\}/);
   assert.doesNotMatch(row, /truncate/, "사건 이름 칸이 다시 말줄임");
 });
 
 test("ORB-325 6 SI/SM 공수 탭: 꺼진 「확정 카드 받기」 이유는 단추 아래 오른쪽(FormActions) - 왼쪽 거르기 칸 아래가 아니다", () => {
   const s = ui("pages/sism.tsx");
   const box = formActionsAround(s, "<Receipt /> 확정 카드 받기");
-  assert.match(box, /^<FormActions className="ml-auto">\n\s*<ActionButton\n\s*size="sm"\n\s*className="rounded-full"\n\s*disabled=\{confirmWhy !== null\}\n\s*disabledReason=\{confirmWhy\}/);
+  assert.match(box, /^<FormActions className="ml-auto">\n\s*<ActionButton\n\s*size="sm"\n\s*className="rounded-md"\n\s*disabled=\{confirmWhy !== null\}\n\s*disabledReason=\{confirmWhy\}/);
 });
 
 test("ORB-325 7 에이전트 만들기 '설명해서 만들기' 탭: 꺼진 「대화 시작」 이유는 단추 아래 오른쪽(양식 탭과 같은 FormActions)", () => {
@@ -89,7 +92,8 @@ test("ORB-325 7 에이전트 만들기 '설명해서 만들기' 탭: 꺼진 「�
 test("ORB-325 8 실행 환경 '새 장소' 양식: 340px 곁 칸에서 한 열 - 이미지·docker context 예시 글이 잘리지 않는다", () => {
   const e = ui("pages/exec.tsx");
   const add = e.slice(e.indexOf("function AddLocation"), e.indexOf("export function ExecPage"));
-  assert.match(e, /lg:grid-cols-\[minmax\(0,1fr\)_340px\]/, "곁 칸 폭이 바뀌면 이 시험을 다시 본다");
+  assert.doesNotMatch(e, /lg:grid-cols-\[minmax\(0,1fr\)_340px\]/, "만들기 양식은 목록 아래 전체 폭이어야 한다");
+  assert.match(e, /adding && <Section variant="boxed" title="새 장소" id="new-location"/);
   assert.equal((add.match(/<SpecForm\n/g) ?? []).length, 2);
   assert.doesNotMatch(add, /columns=\{2\}/, "곁 칸에서 두 열 - 칸이 140px 로 좁아 예시가 잘린다");
 });

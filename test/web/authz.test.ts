@@ -11,13 +11,39 @@ import { brainFingerprint, getBrain, saveBrain } from "../../src/brains/index.ts
 import { one } from "../../src/core/db.ts";
 import { endRun, startRun } from "../../src/org/runs.ts";
 import type { Agent } from "../../src/org/agents.ts";
-import { type Project, addPerson, createProject, getProject, listProjects, setMember } from "../../src/org/projects.ts";
+import { type Project, addPerson, attachRepo, createProject, getProject, listProjects, setMember } from "../../src/org/projects.ts";
+import { commit, initRepo } from "../runner/helpers.ts";
 import { pushSpawns } from "../../src/merge/push.ts";
 import { mergeWorld } from "../merge/helpers.ts";
 import type { WorkItem } from "../../src/org/work.ts";
 import { call, cleanup, client, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
+
+test("DR changes 읽기는 세션이 필요하고 다른 저장소·미등록 저장소는 404", async () => {
+  const app = memApp();
+  const owner = addPerson(app, { name: "DR 주인" }, "test");
+  const project = createProject(app, { name: "DR 권한" }, "test");
+  const ws = await serve(app);
+  const own = client(ws, await login(app, ws, owner.id));
+  const base = `/api/projects/${project.id}/repos/${"a".repeat(40)}/changes`;
+  for (const path of [base, `${base}/patch`]) {
+    assert.equal((await call(ws.port, path)).status, 401);
+    assert.equal((await own.get(path)).status, 404);
+  }
+  // 다른 프로젝트에 붙은 실제 저장소 root - 제 프로젝트로는 읽히고(양성 대조), 이 프로젝트 길로는 전체 owner 도 404
+  const other = createProject(app, { name: "DR 다른" }, "test");
+  const repo = initRepo({ "a.txt": "a\n" });
+  attachRepo(app, { repoDir: repo.dir, projectId: other.id, actor: "test" });
+  const head = commit(repo.dir, { "a.txt": "b\n" });
+  const root = getProject(app, other.id).repos[0]!.rootCommit;
+  const q = `?base=${repo.head}&head=${head}&path=a.txt`;
+  for (const suffix of ["changes", "changes/patch"]) {
+    const own200 = await own.get(`/api/projects/${other.id}/repos/${root}/${suffix}${q}`);
+    assert.equal(own200.status, 200, own200.text);
+    assert.equal((await own.get(`/api/projects/${project.id}/repos/${root}/${suffix}${q}`)).status, 404, `다른 프로젝트의 저장소를 ${suffix} 로 읽었다`);
+  }
+});
 
 async function world() {
   const app = memApp();

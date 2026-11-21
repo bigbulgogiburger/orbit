@@ -29,6 +29,8 @@ export type AttentionItem = {
   run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> };
   /** 카드를 낸 이("person:…"·"agent:…"·"system") — 화면이 '누가'를 리드로 짐작하지 않게(ORB-326 덧붙임 1). */
   by?: string;
+  /** 위임 후보의 줄 — 그 후보를 만든 에이전트. 화면이 '누가 이 결정을 기다리는지'를 최근 실행 목록(창 크기에 따라 달라진다)에 기대지 않고 안다. */
+  agentId?: string;
   /** 알림에서 온 줄 — 화면이 같은 알림을 알림 칸과 겹쳐 보이지 않게 id 로 가른다(ORB-324). */
   notificationId?: string;
 };
@@ -55,8 +57,8 @@ function newestWatchCard(app: App, projectId: string, root: string): { head: str
   return typeof commit === "string" && typeof base === "string" && REV.test(commit) && REV.test(base) ? { head: commit, base } : null;
 }
 
-/** 위임 후보 하나 — 결정 카드까지 끝난 범위(head·base)와 그 카드. */
-type Candidate = { head: string; base: string; cardId: string; at: string };
+/** 위임 후보 하나 — 결정 카드까지 끝난 범위(head·base)와 그 카드, 그 이슈의 제목(홈 줄 제목에 해시 대신 싣는다). */
+type Candidate = { head: string; base: string; cardId: string; at: string; workTitle: string; agentId: string | null };
 
 /** 저장소 하나에서 카드를 다시 읽을 후보의 상한 — 후보마다 비동기 git 이 더 든다. */
 const CANDIDATE_LIMIT = 5;
@@ -72,17 +74,17 @@ function candidatesOf(app: App, projectId: string, root: string): Candidate[] {
       if (run === undefined || run.outcome !== "candidate" || run.refs.repoRoot !== root) return [];
       const { commit, base, cardIds } = run.refs;
       const cardId = Array.isArray(cardIds) ? cardIds[0] : undefined;
-      return typeof commit === "string" && typeof base === "string" && typeof cardId === "string" && REV.test(commit) && REV.test(base) ? [{ head: commit, base, cardId, at: run.startedAt }] : [];
+      return typeof commit === "string" && typeof base === "string" && typeof cardId === "string" && REV.test(commit) && REV.test(base) ? [{ head: commit, base, cardId, at: run.startedAt, workTitle: w.title, agentId: typeof run.agentId === "string" ? run.agentId : null }] : [];
     })
     .sort((x, y) => y.at.localeCompare(x.at));
 }
 
 /** 카드를 읽을 후보 — 위에서 이미 보인 카드(기본·감시 범위)와 저장된 기록에 이미 적용된 카드는 git 을 더 띄우지 않고 뺀다. */
-function candidatesToRead(found: readonly Candidate[], s: CardState, ws: CardState | null): Candidate[] {
+function candidatesToRead(found: readonly Candidate[], s: CardState, ws: CardState | null, limit = CANDIDATE_LIMIT): Candidate[] {
   const done = new Set<string | undefined>([s.cardId, ws?.cardId, ...(s.others ?? []).filter((o) => o.state === "APPLIED").map((o) => o.cardId)]);
   const byCard = new Map<string, Candidate>();
   for (const c of found) if (!done.has(c.cardId) && !byCard.has(c.cardId)) byCard.set(c.cardId, c);
-  return [...byCard.values()].slice(0, CANDIDATE_LIMIT);
+  return [...byCard.values()].slice(0, limit);
 }
 
 const MARK: Readonly<Record<AttentionKind, string>> = { decide: "◆ 결정", apply: "▲ 적용 대기", gap: "◇ 미확인 항목", blocked: "■ 막힘", alert: "● 알림" };
@@ -96,43 +98,114 @@ type RepoCards = { s: CardState; watch: { head: string; base: string } | null; w
 const needsWatch = (s: CardState, watch: RepoCards["watch"]): watch is { head: string; base: string } =>
   watch !== null && !(s.available && s.head === watch.head && s.base === watch.base);
 
-/** 위임 후보 카드를 읽는다 — 카드 상태 계산은 기본·감시 범위와 같은 길(read)이라 효력·낡음 규칙도 같다. */
-async function candidateCards(app: App, projectId: string, root: string, s: CardState, ws: CardState | null, read: (head: string, base: string) => Promise<CardState>): Promise<RepoCards["candidates"]> {
-  const out: RepoCards["candidates"] = [];
-  for (const c of candidatesToRead(candidatesOf(app, projectId, root), s, ws)) out.push({ c, cs: await read(c.head, c.base) });
-  return out;
+/** 카드 상태 읽기 — head·base 를 안 주면 기본 범위. 동기판은 이 스레드(cardState), 데몬 길은 일꾼(cardStateOff). */
+export type ReadCard = (path: string, head?: string, base?: string) => Promise<CardState>;
+
+/**
+ * 저장소 하나의 카드들 — 기본 범위를 읽은 뒤, 감시 카드와 위임 후보 카드들을 한꺼번에 읽는다(ORB-369: 하나씩 기다리면 후보 수만큼 느려졌다).
+ * 동시 실행 수는 일꾼 풀(offload.ts, 4 이하)이 묶는다. 결과(어느 후보를 몇 개, 어떤 순서로)는 하나씩 읽던 때와 같다:
+ * 감시 카드와 같은 카드인 후보는 빼야 하므로, 감시 카드를 읽을 때는 후보를 하나 더 읽어 두고 그 카드를 뺀 뒤 상한으로 자른다.
+ */
+async function repoCards(app: App, projectId: string, r: ProjectRepo, read: ReadCard): Promise<RepoCards> {
+  const s = await read(r.path);
+  const watch = newestWatchCard(app, projectId, r.rootCommit);
+  const watchRange = needsWatch(s, watch) ? watch : null;
+  const pre = candidatesToRead(candidatesOf(app, projectId, r.rootCommit), s, null, watchRange === null ? CANDIDATE_LIMIT : CANDIDATE_LIMIT + 1);
+  const [ws, got] = await Promise.all([
+    watchRange === null ? null : read(r.path, watchRange.head, watchRange.base),
+    Promise.all(pre.map(async (c): Promise<RepoCards["candidates"][number]> => {
+      try {
+        return { c, cs: await read(r.path, c.head, c.base) };
+      } catch {
+        // 아직 표시할 후보인지 모르므로 이 카드만 못 읽음으로 두고, 고른 뒤 범위 링크와 함께 보여 준다.
+        return { c, cs: { available: false, reason: "카드 상태를 확인하지 못했어요" } };
+      }
+    })),
+  ]);
+  const candidates = got.filter(({ c }) => ws === null || c.cardId !== ws.cardId).slice(0, CANDIDATE_LIMIT);
+  return { s, watch, ws, candidates };
 }
 
-export async function attention(app: App, person: Person): Promise<Attention> {
+/** 사람과 무관한 무거운 부분 — 프로젝트 목록과 저장소마다의 카드. 조립(compose)은 이 목록 그대로 쓴다(중간에 생긴 프로젝트로 칸이 비지 않게). */
+export type Cards = { projects: Project[]; byRepo: Map<string, RepoCards> };
+const repoKey = (p: Project, r: ProjectRepo): string => `${p.id}\n${r.rootCommit}`;
+
+/** 프로젝트 목록·감시·후보 기록은 계산이 실제로 시작할 때 읽는다(기다리던 부름이 도착 전 목록을 받지 않게). */
+export async function loadCards(app: App, read: ReadCard, sequential = false): Promise<Cards> {
   const projects = listProjects(app);
+  const pairs = projects.flatMap((p) => p.repos.map((r) => ({ p, r })));
   const byRepo = new Map<string, RepoCards>();
-  for (const p of projects) for (const r of p.repos) {
-    const s = await cardState(app, r.path);
-    const watch = newestWatchCard(app, p.id, r.rootCommit);
-    const ws = needsWatch(s, watch) ? await cardState(app, r.path, watch.head, watch.base) : null;
-    const candidates = await candidateCards(app, p.id, r.rootCommit, s, ws, (head, base) => cardState(app, r.path, head, base));
-    byRepo.set(`${p.id}\n${r.rootCommit}`, { s, watch, ws, candidates });
+  if (sequential) for (const { p, r } of pairs) byRepo.set(repoKey(p, r), await repoCards(app, p.id, r, read));
+  else {
+    const got = await Promise.all(pairs.map(({ p, r }) => repoCards(app, p.id, r, read)));
+    pairs.forEach(({ p, r }, i) => byRepo.set(repoKey(p, r), got[i] as RepoCards));
   }
-  return compose(app, person, projects, (p, r) => byRepo.get(`${p.id}\n${r.rootCommit}`) as RepoCards);
+  return { projects, byRepo };
+}
+
+/** 사람마다의 조립 — 권한(canApprove)이 걸린 줄은 여기서만 정한다. 나눠 쓰는 것은 Cards 뿐이다. */
+export const composeCards = (app: App, person: Person, c: Cards): Attention => compose(app, person, c.projects, (p, r) => c.byRepo.get(repoKey(p, r)) as RepoCards);
+
+export async function attention(app: App, person: Person): Promise<Attention> {
+  return composeCards(app, person, await loadCards(app, (path, head, base) => cardState(app, path, head, base), true));
 }
 
 /**
- * 같은 "지금 할 일"을, 저장소마다의 카드 계산(동기 git 이 많다)을 일꾼 스레드에서 나란히 돌려 만든다(ORB-48) — 데몬 이벤트 루프를 붙잡지 않는다.
- * 카드 상태를 다 모은 뒤 attention 과 같은 조립(compose)으로 줄을 만든다.
+ * 같은 일을 겹쳐 돌리지 않는다(ORB-369) — 열쇠마다 "도는 계산 1 + 기다리는 계산 1".
+ * 계산 중에 온 부름은 지금 도는 계산에 끼지 않고, 그것이 끝난 뒤 시작하는 다음 계산 하나에 모두 탄다 —
+ * 그래서 부름은 늘 **자기가 도착한 뒤에 시작한** 계산의 결과만 받는다(도착 전 결과로 방금 생긴 카드를 "없음"으로 보이지 않게).
+ * 결과를 기억해 두지 않는다(끝나면 비운다). 실패는 그 계산을 기다린 모두에게 같은 오류로 간다 — 빈 성공으로 바꾸지 않는다.
  */
-export async function attentionAsync(app: App, person: Person): Promise<Attention> {
-  const projects = listProjects(app);
-  const pairs = projects.flatMap((p) => p.repos.map((r) => ({ p, r })));
-  const got = await Promise.all(
-    pairs.map(async ({ p, r }): Promise<RepoCards> => {
-      const s = await cardStateOff(app, r.path);
-      const watch = newestWatchCard(app, p.id, r.rootCommit);
-      const ws = needsWatch(s, watch) ? await cardStateOff(app, r.path, watch.head, watch.base) : null;
-      return { s, watch, ws, candidates: await candidateCards(app, p.id, r.rootCommit, s, ws, (head, base) => cardStateOff(app, r.path, head, base)) };
-    }),
-  );
-  const byRepo = new Map(pairs.map(({ p, r }, i) => [`${p.id}\n${r.rootCommit}`, got[i] as RepoCards]));
-  return compose(app, person, projects, (p, r) => byRepo.get(`${p.id}\n${r.rootCommit}`) as RepoCards);
+export function coalesce<K extends object, T>(): (key: K, run: () => Promise<T>) => Promise<T> {
+  type Slot = { running: boolean; queued: { promise: Promise<T>; begin: () => void } | null };
+  const slots = new WeakMap<K, Slot>();
+  const start = (slot: Slot, run: () => Promise<T>): Promise<T> => {
+    let p: Promise<T>;
+    try {
+      p = run();
+    } catch (e) {
+      p = Promise.reject(e);
+    }
+    slot.running = true;
+    // 같은 반응 안에서 비우고 다음 것을 시작한다 — 그 사이에 온 부름이 따로 계산을 시작하는 틈이 없다.
+    const next = (): void => {
+      slot.running = false;
+      const q = slot.queued;
+      slot.queued = null;
+      q?.begin();
+    };
+    p.then(next, next);
+    return p;
+  };
+  return (key, run) => {
+    let slot = slots.get(key);
+    if (slot === undefined) {
+      slot = { running: false, queued: null };
+      slots.set(key, slot);
+    }
+    if (!slot.running) return start(slot, run);
+    if (slot.queued === null) {
+      const s = slot;
+      let begin = (): void => {};
+      const promise = new Promise<T>((ok, bad) => {
+        begin = () => void start(s, run).then(ok, bad);
+      });
+      slot.queued = { promise, begin };
+    }
+    return slot.queued.promise;
+  };
+}
+
+/** 데몬 길의 카드 읽기 — 앱마다 실행 1 + 대기 1. 사람과 무관한 부분만 나눠 쓰고, 권한이 걸린 조립은 부름마다 그 사람으로 한다. */
+const sharedCards = coalesce<App, Cards>();
+
+/**
+ * 같은 "지금 할 일"을, 저장소마다의 카드 계산(동기 git 이 많다)을 일꾼 스레드에서 나란히 돌려 만든다(ORB-48) — 데몬 이벤트 루프를 붙잡지 않는다.
+ * 카드 상태를 다 모은 뒤 attention 과 같은 조립(compose)으로 줄을 만든다. 겹쳐 온 부름은 coalesce 로 묶는다(ORB-369).
+ * read 는 시험이 무거운 읽기를 바꿔 끼울 때만 준다.
+ */
+export async function attentionAsync(app: App, person: Person, read: ReadCard = (path, head, base) => cardStateOff(app, path, head, base)): Promise<Attention> {
+  return composeCards(app, person, await sharedCards(app, () => loadCards(app, read)));
 }
 
 /** 정책 없는 저장소(ORB-253) — 원문 코드 대신 무엇을 하면 되는지. 자세한 안내·예시는 저장소 화면에. */
@@ -187,17 +260,17 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
   for (const p of projects) {
     const mayDecide = canApprove(app, person.id, p.id);
     /** 카드 하나의 상태를 줄로 — 결정(답할 수 있으면) · 적용 대기 · 만료·빈틈. */
-    const cardLines = (s: CardState, title: string, href: string): void => {
+    const cardLines = (s: CardState, title: string, href: string, from: { agentId?: string } = {}): void => {
       const latest = s.versions?.find((v) => v.version === s.latest);
       if (latest === undefined) {
         const gaps = s.view?.gaps ?? [];
-        if (gaps.length > 0) push("gap", { title, why: `미확인 항목 ${gaps.length}개 - ${gaps[0]}`, projectId: p.id, href, at: null });
-        else if (mayDecide) push("decide", { title, why: "증거가 모였어요 - 결정 카드를 받으세요", projectId: p.id, href, at: null });
+        if (gaps.length > 0) push("gap", { title, why: `미확인 항목 ${gaps.length}개 - ${gaps[0]}`, projectId: p.id, href, at: null, ...from });
+        else if (mayDecide) push("decide", { title, why: "증거가 모였어요 - 결정 카드를 받으세요", projectId: p.id, href, at: null, ...from });
         return;
       }
-      if (latest.state === "OPEN" && latest.fresh && mayDecide) push("decide", { title, why: s.view?.question ?? "결정해 주세요", projectId: p.id, href, at: null });
-      else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title, why: latest.answer === "approve" && latest.identityVerified !== true ? `${latest.answeredBy ?? "?"} 님이 ${answered("approve")} 답했어요 - 신원을 확인하지 못한 답이라 적용해도 승인 효력이 없어요` : `${latest.answeredBy ?? "?"} 님이 ${answered(latest.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: p.id, href, at: null });
-      else if (latest.state === "EXPIRED" || !latest.fresh) push("gap", { title, why: "변경이 바뀌어 옛 카드가 만료됐어요 - 새 카드가 필요해요", ...codeOf(latest.staleReason ?? latest.expiredReason), projectId: p.id, href, at: null });
+      if (latest.state === "OPEN" && latest.fresh && mayDecide) push("decide", { title, why: s.view?.question ?? "결정해 주세요", projectId: p.id, href, at: null, ...from });
+      else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title, why: latest.answer === "approve" && latest.identityVerified !== true ? `${latest.answeredBy ?? "?"} 님이 ${answered("approve")} 답했어요 - 신원을 확인하지 못한 답이라 적용해도 승인 효력이 없어요` : `${latest.answeredBy ?? "?"} 님이 ${answered(latest.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: p.id, href, at: null, ...from });
+      else if (latest.state === "EXPIRED" || !latest.fresh) push("gap", { title, why: "변경이 바뀌어 옛 카드가 만료됐어요 - 새 카드가 필요해요", ...codeOf(latest.staleReason ?? latest.expiredReason), projectId: p.id, href, at: null, ...from });
     };
     // 하트비트 감시가 낸 카드 — 기본 브랜치에 바로 커밋하면 그 카드(이전 머리 → 새 커밋)는 "HEAD 대 기본 base" 카드와 범위가 다르다.
     for (const r of p.repos) {
@@ -211,12 +284,19 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
       // 기본 범위와 같은 범위·같은 카드면 위에서 이미 보였다.
       if (watch !== null && ws !== null && ws.available && !(s.available && ws.cardId === s.cardId)) {
         cardLines(ws, `${title} · 커밋 ${watch.head.slice(0, 12)}`, `${href}?head=${watch.head}&base=${watch.base}`);
+      } else if (watch !== null && ws !== null && !ws.available && s.available) {
+        // 감시 카드를 못 읽으면 조용히 빼지 않는다 - 후보 카드와 같은 틈 줄(RV1-6). 기본 범위도 못 읽었으면 위 줄이 이미 말했다(두 번 말하지 않음).
+        push("gap", { title: `${title} · 커밋 ${watch.head.slice(0, 12)}`, why: `변경을 읽지 못했어요: ${ws.reason ?? "?"}`, projectId: p.id, href: `${href}?head=${watch.head}&base=${watch.base}`, at: null });
       }
       // 위임 후보의 카드 — 기본 범위와 다른 범위라 저장소 화면 맨 아래에서야 보이던 것을, 같은 규칙으로 올린다.
+      // 제목은 해시 대신 이슈 제목(ORB-369 J6-1: 해시만으로는 어느 이슈의 결정인지 몰랐다). 같은 제목이 또 나오면 둘째부터 짧은 해시를 끝에 붙여 가른다.
+      const seen = new Set<string>();
       for (const { c, cs } of candidates) {
-        const label = `${title} · 위임 후보 ${c.head.slice(0, 12)}`;
+        const plain = `${title} · ${c.workTitle}`;
+        const label = seen.has(plain) ? `${plain} · ${c.head.slice(0, 7)}` : plain;
+        seen.add(plain);
         const candidateHref = `${href}?head=${c.head}&base=${c.base}`;
-        if (cs.available) cardLines(cs, label, candidateHref);
+        if (cs.available) cardLines(cs, label, candidateHref, c.agentId === null ? {} : { agentId: c.agentId });
         else push("gap", { title: label, why: `변경을 읽지 못했어요: ${cs.reason ?? "?"}`, projectId: p.id, href: candidateHref, at: null });
       }
     }

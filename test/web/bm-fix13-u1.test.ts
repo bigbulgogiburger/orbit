@@ -1,0 +1,288 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as checkHelp from "../../ui/src/lib/check-help.ts";
+import * as decision from "../../ui/src/lib/decision.ts";
+import * as empty from "../../ui/src/lib/empty.ts";
+import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
+import * as format from "../../ui/src/lib/format.ts";
+import * as formWhy from "../../ui/src/lib/form-why.ts";
+import * as labels from "../../ui/src/lib/labels.ts";
+import * as merge from "../../ui/src/lib/merge-gate.ts";
+import * as notePage from "../../ui/src/lib/note-page.ts";
+import * as plain from "../../ui/src/lib/plain.ts";
+import * as route from "../../ui/src/lib/route.ts";
+import * as runText from "../../ui/src/lib/run-text.ts";
+import * as setup from "../../ui/src/lib/setup.ts";
+import { permitMock } from "../helpers/permit-mock.ts";
+
+type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
+const jsx = (type: unknown, props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children });
+const parts = new Proxy({}, { get: (_, key) => key === "__esModule" ? false : String(key) });
+const noop = () => {};
+const loaded = (data: unknown) => ({ data, error: null, loading: false, reload: noop });
+const project = { id: "p/1", name: "프로젝트", repos: [], mode: "sm", execLocation: "local", archived: false };
+const lead = { id: "lead", name: "담당자", projectId: project.id, role: "lead", status: "active", holds: [] };
+
+function nodes(tree: unknown): Node[] {
+  if (Array.isArray(tree)) return tree.flatMap(nodes);
+  if (!tree || typeof tree !== "object" || !("children" in tree)) return [];
+  const node = tree as Node;
+  return typeof node.type === "function"
+    ? nodes(node.type({ ...node.props, children: node.children }))
+    : [node, ...nodes(node.children)];
+}
+
+function text(tree: unknown): string {
+  if (Array.isArray(tree)) return tree.map(text).join("");
+  if (tree && typeof tree === "object" && "children" in tree) return text(tree.children);
+  return typeof tree === "string" ? tree : "";
+}
+
+function screen(file: string, component: string, mocks: Record<string, unknown>) {
+  const state: unknown[] = [];
+  const refs: { current: unknown }[] = [];
+  const dependencies: unknown[][] = [];
+  const effects: (() => void)[] = [];
+  let stateCursor = 0, refCursor = 0, effectCursor = 0;
+  const react = {
+    useState(initial: unknown) {
+      const i = stateCursor++;
+      if (!(i in state)) state[i] = initial;
+      return [state[i], (next: unknown) => { state[i] = typeof next === "function" ? next(state[i]) : next; }];
+    },
+    useRef(initial: unknown) {
+      const i = refCursor++;
+      return refs[i] ?? (refs[i] = { current: initial });
+    },
+    useEffect(effect: () => void, deps: unknown[]) {
+      const i = effectCursor++;
+      if (!dependencies[i] || deps.some((value, j) => !Object.is(value, dependencies[i]?.[j]))) {
+        dependencies[i] = deps;
+        effects.push(effect);
+      }
+    },
+    useMemo: (fn: () => unknown) => fn(),
+  };
+  const modules: Record<string, unknown> = {
+    react, "@/lib/api": { enc: encodeURIComponent }, "@/lib/labels": labels, "@/lib/empty": empty,
+    "@/lib/plain": plain, "@/lib/format": format, "@/lib/merge-gate": merge, "@/lib/check-help": checkHelp,
+    "@/lib/decision": decision, "@/lib/form-why": formWhy, "@/lib/note-page": notePage,
+    "@/lib/route": route, "@/lib/setup": setup, "@/lib/feed-motion": feedMotion, "@/lib/run-text": runText,
+    cn: { cn: (...values: unknown[]) => values.filter(Boolean).join(" ") },
+    ...mocks,
+  };
+  const load = (path: string) => {
+    const source = readFileSync(new URL(`../../ui/src/${path}`, import.meta.url), "utf8");
+    const module = { exports: {} as Record<string, (props: object) => Node> };
+    runInNewContext(transformSync(source, { loader: "tsx", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+      module, exports: module.exports, jsx, Fragment: "Fragment", require: (name: string) => modules[name] ?? parts,
+    });
+    return module.exports;
+  };
+  if (file === "pages/projects.tsx") modules["@/pages/home"] = load("pages/home.tsx");
+  const exports = load(file);
+  return {
+    render(props = {}) { stateCursor = refCursor = effectCursor = 0; return nodes(exports[component]!(props)); },
+    flushEffects() { for (const effect of effects.splice(0)) effect(); },
+  };
+}
+
+test("RV5: 프로젝트 상세의 저장소 붙이기는 머리와 설정 중 정확히 한 곳에 있다", () => {
+  for (const [name, attention, agents, approvals, inStrip, allowed] of [
+    ["담당이 쉬는 중", { items: [] }, [lead], [], true, true],
+    ["담당이 멈춤", { items: [] }, [{ ...lead, holds: ["estop"] }], [], false, true],
+    ["담당 없음", { items: [] }, [], [], false, true],
+    ["대기열 읽는 중", undefined, [lead], [], false, true],
+    ["결정 대기", { items: [{ projectId: project.id, kind: "decide", href: "#/approvals/1", title: "결정 카드", why: "검토해 주세요" }] }, [lead], [], false, true],
+    ["승인 대기", { items: [] }, [lead], [{ id: "1", status: "open" }], false, true],
+    ["관리 권한 없음", { items: [] }, [{ ...lead, holds: ["estop"] }], [], false, false],
+  ] as const) {
+    const creates: unknown[][] = [];
+    const view = screen("pages/projects.tsx", "ProjectPage", {
+      "@/hooks/use-api": { useApi: (path: string) => loaded(path.startsWith("/api/deploy/") ? { targets: [] } : { project, agents, approvals, work: [], runs: [], members: [] }) },
+      "@/hooks/use-directory": { useDir: () => ({ attention, people: [], projectOf: () => project, leadOf: () => undefined }) },
+      "@/hooks/use-permit": { usePermit: () => ({ why: () => allowed ? null : "권한이 없어요" }) },
+      "@/lib/store": { openCreate: (kind: string, options: { projectId: string }) => creates.push([kind, { ...options }]) },
+      "@/pages/org": { holdText: () => "모두 멈춤" },
+    }).render({ id: project.id });
+    const strip = view.find((n) => n.type === "StatusStrip");
+    const settings = view.find((n) => n.type === "Section" && n.props.title === "저장소");
+    const attach = (n: Node | undefined) => nodes(n?.props.action).filter((a) => a.type === "Button" && text(a).includes("저장소 붙이기"));
+    const fromStrip = attach(strip), fromSettings = attach(settings);
+    assert.deepEqual([fromStrip.length, fromSettings.length], inStrip ? [1, 0] : [0, 1], name);
+    const button = [...fromStrip, ...fromSettings][0]!;
+    assert.equal(button.props.disabled, !allowed, name);
+    if (allowed) {
+      button.props.onClick();
+      assert.deepEqual(creates, [["repo", { projectId: project.id }]], name);
+    }
+  }
+});
+
+test("RV3-m1: 프로젝트 목록 줄은 저장소 개수와 담당 상태를 함께 보여요", () => {
+  const view = screen("pages/projects.tsx", "ProjectsPage", {
+    "@/hooks/use-api": { useApi: () => loaded({ projects: [{ ...project, repos: [{}, {}] }] }) },
+    "@/hooks/use-directory": { useDir: () => ({ leadOf: () => lead, moodOf: () => "sleeping", agents: [lead], ready: true }), MOOD_TEXT: { sleeping: "멈춰 있어요" } },
+    "@/hooks/use-permit": { usePermit: () => ({ canCreate: () => false, whyCreate: () => null }) },
+  }).render();
+  const row = view.find((n) => n.type === "ListRow");
+  assert.match(row?.props.meta, /저장소 2개.*담당 담당자 · 멈춰 있어요/);
+});
+
+test("RV3-B2·OD1·RV6: merge 거절은 머리와 칸에 함께 전달되고, 「판정 다시 읽기」의 해제는 새 응답이 온 뒤에요", async () => {
+  const sha = "a".repeat(40);
+  const events: (merge.GateRefusal | "reload" | null)[] = [];
+  const gate: { data: merge.MergeGate; reload: () => void } = {
+    data: {
+      verdict: "PASS", blockers: [], reasons: [], explain: [], notes: [], recentMerges: [],
+      branches: ["refs/heads/main"], targetRef: "refs/heads/main", gateHash: "gate-1",
+      targetOid: sha, head: sha, base: sha, headTree: sha, resultTree: sha, changeId: "change", projectId: "p",
+      policy: null, requiredScopes: [], evidence: null, checkedOut: null,
+    },
+    reload: () => events.push("reload"),
+  };
+  const error = Object.assign(new Error("GATE_CHANGED: 판정이 바뀌었어요"), { status: 409, code: "GATE_CHANGED" });
+  const { render } = screen("components/merge-gate.tsx", "MergeGatePanel", {
+    "@/lib/api": { post: async () => { throw error; } },
+    "@/lib/store": { bumpChange: noop },
+  });
+  const props = { base: "/api/repos/r", gate, setTarget: noop, onRefusal: (r: merge.GateRefusal | null) => events.push(r === null ? null : { ...r }) };
+  const mergeAction = (view: Node[]) => view.find((n) => n.type === "ActionButton" && n.props.busyLabel === "merge 중…")!;
+  const action = mergeAction(render(props));
+  assert.equal(action.props.disabled, false);
+  await assert.rejects(action.props.onAct(action.props.freeze()), { status: 409, code: "GATE_CHANGED" });
+  const refused = { hash: gate.data.gateHash, text: merge.refusalText(error.message) };
+  assert.deepEqual(events, [refused, "reload"]);
+  const held = render(props);
+  assert.equal(merge.shownGate(gate.data, refused)?.verdict, "HOLD");
+  assert.equal(mergeAction(held).props.disabled, true);
+  const seen = gate.data;
+  held.find((n) => n.type === "Button" && text(n) === "판정 다시 읽기")!.props.onClick();
+  assert.deepEqual(events, [refused, "reload", { ...refused, until: seen }, "reload"]);
+  // 새 응답 전: 칸과 머리(같은 거절 값) 모두 보류 그대로
+  assert.equal(mergeAction(render(props)).props.disabled, true);
+  assert.equal(merge.shownGate(gate.data, { ...refused, until: seen })?.verdict, "HOLD");
+  // 새 응답이 오면(같은 해시라도) 둘 다 풀린다
+  gate.data = { ...gate.data };
+  assert.equal(mergeAction(render(props)).props.disabled, false);
+  assert.equal(merge.shownGate(gate.data, { ...refused, until: seen })?.verdict, "PASS");
+  gate.data = { ...gate.data, gateHash: "gate-2" };
+  assert.equal(mergeAction(render(props)).props.disabled, false);
+});
+
+test("RV7: 칸이 다시 만들어져도(카드 읽기 오류 뒤 복구) 저장소 화면이 쥔 거절을 받아 같은 보류를 지킨다", () => {
+  const sha = "b".repeat(40);
+  const data: merge.MergeGate = {
+    verdict: "PASS", blockers: [], reasons: [], explain: [], notes: [], recentMerges: [],
+    branches: ["refs/heads/main"], targetRef: "refs/heads/main", gateHash: "gate-1",
+    targetOid: sha, head: sha, base: sha, headTree: sha, resultTree: sha, changeId: "change", projectId: "p",
+    policy: null, requiredScopes: [], evidence: null, checkedOut: null,
+  };
+  const gate = { data, reload: noop };
+  // 새로 만든 칸 = 제 상태가 빈 칸
+  const fresh = () => screen("components/merge-gate.tsx", "MergeGatePanel", { "@/lib/api": { post: async () => ({}) }, "@/lib/store": { bumpChange: noop } }).render;
+  const mergeAction = (view: Node[]) => view.find((n) => n.type === "ActionButton" && n.props.busyLabel === "merge 중…")!;
+  const base = { base: "/api/repos/r", gate, setTarget: noop, onRefusal: noop };
+  const held: merge.GateRefusal = { hash: "gate-1", text: "판정이 바뀌었어요", until: data };
+  // 부모 거절을 받지 않은 새 칸은 옛 통과를 다시 켠다 - 그래서 부모가 쥔다
+  assert.equal(mergeAction(fresh()(base)).props.disabled, false);
+  // 부모가 쥔 거절을 받은 새 칸: 다시 읽기 응답 전(같은 응답 객체)이면 보류
+  assert.equal(mergeAction(fresh()({ ...base, refusal: held })).props.disabled, true);
+  assert.equal(mergeAction(fresh()({ ...base, refusal: { hash: "gate-1", text: "판정이 바뀌었어요" } })).props.disabled, true);
+  // 새 응답이 오면 풀린다
+  gate.data = { ...data };
+  assert.equal(mergeAction(fresh()({ ...base, refusal: held })).props.disabled, false);
+});
+
+function home(dir: object) {
+  return screen("pages/home.tsx", "HomePage", {
+    "@/hooks/use-directory": {
+      useDir: () => ({
+        ready: true, agents: [lead], projects: [project], work: [], people: [], approvals: [], runs: [],
+        projectOf: () => project, leadOf: () => lead, moodOf: () => "idle", actor: () => ({ kind: "system" }), ...dir,
+      }),
+      MOOD_TEXT: { idle: "쉬는 중" },
+    },
+    "@/hooks/use-permit": { usePermit: () => ({ why: () => null, whyCreate: () => null }) },
+    "@/hooks/use-api": { useApi: () => loaded({ channels: [], runs: [], notifications: [] }) },
+    "@/hooks/use-route": { useQueryState: () => ["all", noop] },
+    "@/lib/store": { useStore: () => null },
+  }).render();
+}
+
+test("OD4·RV3-B5: 오래된 대기열이면 결정 숫자와 적용 대기 보조 글을 함께 숨겨요", () => {
+  const attention = { items: [{ kind: "apply", projectId: project.id, href: "#/approvals/a", title: "카드", why: "답 접수" }], summary: { running: 0 } };
+  const stat = (attentionStale: boolean) => home({ attention, attentionStale }).find((n) => n.type === "Stat")!.props;
+  assert.equal(stat(false).value, 1);
+  assert.equal(stat(false).hint, "적용 대기 1");
+  assert.equal(stat(true).value, null);
+  assert.equal(stat(true).hint, undefined);
+});
+
+test("RV3-M3: 모니터링 세부 목록을 기다리거나 못 읽어도 아는 수와 모두 보기 길이 남아요", () => {
+  for (const [count, monitoringError] of [[4, null], [0, null], [4, new Error("읽기 실패")], [undefined, new Error("읽기 실패")]] as const) {
+    let retries = 0;
+    const workCounts = count === undefined ? undefined : { open: 4, blocked: 0, monitoring: count };
+    const view = home({ workCounts, monitoringError, reloadMonitoring: () => { retries++; } });
+    const group = view.find((n) => n.type === "ListGroup" && n.props.title === "모니터링이 만든 이슈");
+    assert.ok(group);
+    assert.equal(group.props.count, count);
+    assert.equal(group.props.action.props.href, "#/work?monitoring=1");
+    assert.equal(text(group.props.action), "모두 보기");
+    if (monitoringError) {
+      nodes(group.props.empty).find((n) => n.type === "button")!.props.onClick();
+      assert.equal(retries, 1);
+    } else {
+      assert.ok(nodes(group.props.empty).some((n) => n.type === "ListSkeleton"));
+    }
+  }
+});
+
+test("RV5: 명령 찾기의 배포 항목에는 활성 상태이고 결정 권한이 있는 프로젝트만 있어요", () => {
+  const active = Array.from({ length: 6 }, (_, i) => ({ ...project, id: `active/${i}` }));
+  const archived = { ...project, id: "archived", archived: true };
+  const viewer = { ...project, id: "viewer" };
+  const projects = [...active, archived, viewer];
+  const go: string[] = [];
+  const store = { useStore: () => ({ person: { id: "person", role: "approver" } }), setPalette: noop };
+  const view = (myRoles: Record<string, string>) => screen("components/command-palette.tsx", "CommandPalette", {
+    "@/components/app-sidebar": { NAV: [] }, "@/lib/store": store,
+    "@/hooks/use-directory": { useDir: () => ({ projects, myRoles, agents: [], approvals: [], work: [] }) },
+    "@/hooks/use-permit": permitMock(store, { useDir: () => ({ projects, myRoles }) }),
+    "@/hooks/use-route": { go: (href: string) => go.push(href) },
+  }).render().find((n) => n.type === "CommandGroup" && n.props.heading === "배포");
+  const group = view({ ...Object.fromEntries([...active, archived].map((p) => [p.id, "approver"])), [viewer.id]: "viewer" });
+  assert.ok(group);
+  const options = nodes(group.children).filter((n) => n.type === "CommandItem");
+  assert.deepEqual(options.map((n) => n.props.key), active.map((p) => `deploy-${p.id}`));
+  options[0]!.props.onSelect();
+  assert.deepEqual(go, ["#/projects/active%2F0?deploy=1"]);
+  assert.equal(view({ [viewer.id]: "viewer" }), undefined);
+});
+
+test("RV5: 같은 이름으로 가려진 변경 두 줄은 각각 열리고 패치를 요청하지 않아요", async () => {
+  const file = { path: "hidden.txt", kind: "modified", binary: false, hidden: true, added: 1, deleted: 0 };
+  const calls: string[] = [];
+  const { render, flushEffects } = screen("components/repo-changes.tsx", "RepoChanges", {
+    "@/lib/api": { get: async (url: string) => { calls.push(url); return { files: [file, file], totals: { files: 2, added: 2, deleted: 0 } }; } },
+  });
+  const props = { base: "/api/repos/r", head: "a".repeat(40), from: "b".repeat(40) };
+  render(props);
+  flushEffects();
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const rows = () => render(props).filter((n) => n.type === "button" && "aria-expanded" in n.props);
+  const open = () => rows().map((n) => n.props["aria-expanded"]);
+  assert.deepEqual(open(), [false, false]);
+  rows()[0]!.props.onClick();
+  assert.deepEqual(open(), [true, false]);
+  rows()[1]!.props.onClick();
+  assert.deepEqual(open(), [true, true]);
+  rows()[0]!.props.onClick();
+  assert.deepEqual(open(), [false, true]);
+  const keys = render(props).filter((n) => n.type === "div" && n.props.key !== undefined).map((n) => n.props.key);
+  assert.equal(new Set(keys).size, 2);
+  assert.deepEqual(calls, [`/api/repos/r/changes?base=${props.from}&head=${props.head}`]);
+});

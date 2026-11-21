@@ -72,7 +72,7 @@ function renderRuns(runs: unknown[]): { body: string; hints: string[] } {
       const n = node as Node;
       if (n.type === "CodeHint") { if (typeof n.props.code === "string") hints.push(n.props.code); return ""; }
       if (n.type === "IdChip" || n.type === "When" || n.type === "StateBadge") return ""; // id·시각·상태 표지는 본문이 아니다
-      return n.children.map(text).join(" ");
+      return [...n.children, ...(n.type === "ListRow" ? [n.props.title, n.props.meta, n.props.badges, n.props.time, n.props.action] : [])].map(text).join(" ");
     }
     return String(node);
   };
@@ -122,18 +122,18 @@ test("ORB-255 배포 기록: 상태 표지는 기호 + 글자, 이유는 문장 
   assert.equal(deployRetryable("unknown"), false, "결과 모름은 다시 받으면 겹칠 수 있다 - 상태 다시 확인이 먼저");
   const d = ui("components/deploy.tsx");
   assert.equal(/const states: Record/.test(d), false);
-  assert.match(d, /<StateBadge k=\{d\.status\} table=\{DEPLOY_STATE\}\/>/);
-  assert.match(d, /<CodeHint code=\{why\.code\}\/>/);
-  assert.match(d, /deployRetryable\(d\.status\)&&[^\n]*href=\{"#\/projects\/"\+enc\(d\.projectId\)\}>새 배포 카드 받으러 가기<\/a>/);
+  assert.match(d, /<StatusStrip tone=\{view\.tone\} label=\{view\.label\} icon=\{<span aria-hidden="true">\{view\.symbol\}/);
+  assert.match(d, /code=\{view\.calm\?undefined:why\.code\}/);
+  assert.match(d, /deployRetryable\(d\.status\)&&[^\n]*href=\{deployFormHref\(d\.projectId,d\.targetId\)\}>새 배포 카드 받기<\/a>/);
   assert.match(d, /<StateBadge k=\{t\.enabled\?"enabled":"unverified"\} table=\{TARGET_STATE\}\/>/);
   assert.match(d, /<StateBadge k="archived" table=\{TARGET_STATE\}\/>/);
-  assert.match(d, /sym=\{ok:"✓",bad:"✕",warn:"!",muted:"-"\}/, "대상 확인 체크리스트 표지에 기호가 없다");
+  assert.match(d, /sym=\{ok:"✓",bad:"✕",warn:"!",muted:"○"\}/, "대상 확인 체크리스트 표지에 기호가 없다");
 });
 
 test("ORB-255 이슈 상세의 배포 칸은 지난 배포 기록을 그리지 않는다(이슈와 이어진 기록이 없다) - 프로젝트 화면으로 가는 링크", () => {
-  assert.match(ui("pages/work.tsx"), /<DeployPanel projectId=\{w\.projectId\} history=\{false\} \/>/);
+  assert.match(ui("pages/work.tsx"), /<DeployPanel projectId=\{w\.projectId\} history=\{false\} actionVariant="outline" \/>/);
   const d = ui("components/deploy.tsx");
-  assert.match(d, /readable&&history\?"\/api\/deploy\/deployments/);
+  assert.match(d, /readable===true&&history\?"\/api\/deploy\/deployments/);
   assert.match(d, /!history&&<p[^\n]*프로젝트 화면<\/a>에서 봐요/);
   assert.equal(/history=\{false\}/.test(ui("pages/repo.tsx")) || /history=\{false\}/.test(ui("pages/projects.tsx")), false);
 });
@@ -153,7 +153,7 @@ test("ORB-255 상태 표지: 표에 없는 키는 '?' 없이 글자만 · 지난
   assert.equal(outcomeLabel("사람이 쓴 결과"), "사람이 쓴 결과");
   assert.equal(isCode("사람이 쓴 결과"), false);
   // ORB-288: 깨우기 결과 문장은 wakeLine(lib/pickup.ts) 이 outcomeLabel 로 만들고, 원값은 CodeHint 로만
-  assert.match(ui("pages/heartbeat.tsx"), /결과: \{line\.text\}/);
+  assert.match(ui("pages/heartbeat.tsx"), /line\.text && <span>\{line\.text\}<\/span>/);
   assert.match(ui("lib/pickup.ts"), /else line\.text = outcomeLabel\(outcome\);/);
 });
 
@@ -199,8 +199,8 @@ test("ORB-255·ORB-340 화면 글은 '위임' 한 낱말 - 옛 '맡기기'·한�
       if (/[가-힣]/.test(s)) assert.equal(/delegate/.test(s), false, `${file}: ${s.slice(0, 80)}`);
     }
   }
-  assert.match(ui("pages/projects.tsx"), /● 지금 \{runKindLabel\(running\)\} 실행 중/, "프로젝트 상세가 'delegate' 원문을 보인다");
-  assert.match(ui("pages/heartbeat.tsx"), /text=\{`\$\{runKindLabel\(c\.currentRun\)\} 도는 중`\}/);
+  assert.match(ui("pages/projects.tsx"), /<RunRows runs=\{d\.runs\} estop=\{permit\.estop\} \/>/, "프로젝트 상세가 'delegate' 원문을 보인다");
+  assert.match(ui("pages/heartbeat.tsx"), /c\.currentRun \? `\$\{runKindLabel\(c\.currentRun\)\} 도는 중/); // 뒤에 연속 실패 수가 붙을 수 있다(리뷰 3차)
 });
 
 test("ORB-255 목록 화면 머리는 같은 모양 - 하트비트·예산·SI/SM 의 아이콘 상자를 뺐다(상세 화면의 정체 표시는 그대로)", () => {
@@ -278,8 +278,8 @@ test("ORB-255 Z-24 홈 피드(실제로 그림): run 알림 제목은 종류 이
   // 빈 본문에 종류 코드(heartbeat.estop)를 대신 그리지 않는다(ORB-314 재확인 6)
   assert.match(h, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \?\? ""\)/);
   // ORB-289: 만료·대체 이유는 endedCardView(lib/card-text.ts) 가 문장으로 — 코드 원값은 작은 표지로만
-  assert.match(ui("pages/approvals.tsx"), /<b>\{endedView\.title\}<\/b> - \{endedView\.text\}/);
-  assert.match(ui("pages/approvals.tsx"), /<CodeHint code=\{endedView\.code\} \/>/);
+  assert.match(ui("pages/approvals.tsx"), /"이 카드는 끝났어요\. " \+ \(endedView\?\.text/);
+  assert.match(ui("pages/approvals.tsx"), /code=\{endedView\?\.code\}/);
 });
 
 test("ORB-255 Z-24 배포 '빌드 성공 · 앱 검증 대기'는 아직 대기 - 성공 색(초록)이 아니라 대기 색·대기 기호", () => {

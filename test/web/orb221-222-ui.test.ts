@@ -8,7 +8,7 @@ const src = readFileSync(new URL("../../ui/src/components/deploy.tsx", import.me
 
 test("ORB-222 새 대상 저장에 성공하면 창을 닫고 값을 비운다 - 새 편집기를 열쇠(key)로 다시 만든다", () => {
   assert.match(src, /onSaved\?\.\(\);reload\(\);/, "저장 성공 뒤 onSaved 를 부르지 않는다");
-  assert.match(src, /<TargetEditor key=\{"new:"\+fresh\} projectId=\{projectId\} reload=\{reload\} onSaved=\{\(\)=>setFresh\(n=>n\+1\)\}\/>/);
+  assert.match(src, /<TargetEditor key=\{"new:"\+fresh\} projectId=\{projectId\} reload=\{reload\} actionVariant=\{actionVariant\} onSaved=\{\(\)=>setFresh\(n=>n\+1\)\}\/>/);
   // 저장 실패(CONFLICT 등)면 onSaved 를 부르지 않는다 — 같은 try 안, api 다음 줄이다.
   const i = src.indexOf("onSaved?.();reload();");
   assert.ok(src.lastIndexOf("try{", i) > src.lastIndexOf("catch(e)", i), "onSaved 가 try 밖에 있다");
@@ -37,8 +37,8 @@ test("ORB-221 배포 대상 추가 창에만 Jenkins 준비 안내 - 필요한 �
 });
 
 test("ORB-221 artifact 칸 옆에 무엇을 확인하는지·비우면 무엇을 모르게 되는지·예시 JSON", () => {
-  assert.match(src, /aria-describedby=\{id\+"artifact-hint"\}/);
-  assert.match(src, /<p id=\{id\+"artifact-hint"\} className="text-xs text-muted-foreground">\{ARTIFACT_HINT\}<\/p>/);
+  assert.match(src, /<Field label="앱 검증 artifact 경로" htmlFor=\{id\+"artifact"\} help=\{ARTIFACT_HINT\}/);
+  assert.match(src, /fieldAria\(id\+"artifact",\{help:true\}\)/);
   assert.match(ARTIFACT_HINT, /비우면/);
   assert.match(ARTIFACT_HINT, /앱 검증 미설정/);
   assert.ok(ARTIFACT_HINT.includes("{\"commit\":\"<40자>\"}"));

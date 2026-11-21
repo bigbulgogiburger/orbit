@@ -1,7 +1,6 @@
 // 에이전트 마스코트 — 작은 젤리 행성 몸통 + 점 눈 + 볼터치. 색·장식은 에이전트 id 해시로 고른다.
-// 표정(mood): 쉬는 중 둥실 · 일하는 중 눈동자가 좌우로 + 궤도 점 · 기다림 통통 + 호박색 빛 · 오류 빨간 볼 + 땀방울 · 멈춤 zZ.
-// 움직임은 index.css 의 .mascot[data-mood] 규칙이 맡고, prefers-reduced-motion 이면 멈춘다.
-import { useId } from "react";
+// 표정은 그대로 두고 실행 중인 몸통만 작게 움직인다. 화면 밖·숨긴 탭·움직임 줄이기에서는 멈춘다.
+import { useEffect, useId, useRef } from "react";
 import { cn } from "cn";
 import type { Mood } from "@/hooks/use-directory";
 import { hash, initials } from "@/lib/format";
@@ -44,6 +43,20 @@ export function Mascot({
   look?: OrbLook | null;
 }) {
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const body = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    const el = body.current;
+    if (mood !== "working" || !el || typeof IntersectionObserver === "undefined") return;
+    el.classList.toggle("mascot-motion-paused", true);
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) el.classList.toggle("mascot-motion-paused", !entry.isIntersecting);
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      el.classList.remove("mascot-motion-paused");
+    };
+  }, [mood]);
   const h = hash(seed);
   const custom = parseOrbLook(look);
   const pal = custom ?? (system ? { base: "#c9b8ff", deep: "#7c5cff", accent: "#ff8fb1" } : PALETTE[h % PALETTE.length]!);
@@ -52,6 +65,7 @@ export function Mascot({
   const cheek = mood === "error" ? "#ff4d6d" : "#ff8fb1";
   return (
     <svg
+      ref={body}
       viewBox="0 0 64 64"
       width={size}
       height={size}
@@ -172,23 +186,15 @@ function OrbPattern({ look: { pattern, accent } }: { look: OrbLook }) {
   }
 }
 
-const PERSON_GRAD = [
-  "from-[#7c5cff] to-[#ff6fb5]",
-  "from-[#ff8a66] to-[#ffc46b]",
-  "from-[#2fbf92] to-[#4fa6f2]",
-  "from-[#4fa6f2] to-[#a774ff]",
-  "from-[#ff6fa9] to-[#ffb38a]",
-  "from-[#a774ff] to-[#5fd3c4]",
-] as const;
-
 /** 사람은 이니셜 원형 아바타. */
 export function PersonAvatar({ name, size = 32, className, label }: { name: string; size?: number; className?: string; label?: string }) {
-  const g = PERSON_GRAD[hash(name) % PERSON_GRAD.length]!;
-  const text = initials(name);
+  // 작은 원(28px 아래)에는 두 글자가 들어가지 않는다 - 첫 글자만. 글이 줄바꿈돼 세로로 쪼개지지 않게 한 줄로 고정한다(목록 줄의 20px 아바타가 'O/W'로 갈라졌다)
+  const full = initials(name);
+  const text = size < 28 ? Array.from(full)[0] ?? "" : full;
   return (
     <span
-      className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-linear-135 font-semibold text-white shadow-sm ring-2 ring-card select-none", g, className)}
-      style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * (text.length > 1 ? 0.36 : 0.44))) }}
+      className={cn("inline-flex shrink-0 items-center justify-center rounded-full bg-muted leading-none font-medium whitespace-nowrap text-foreground ring-2 ring-card select-none", className)}
+      style={{ width: size, height: size, fontSize: Math.max(12, Math.round(size * (text.length > 1 ? 0.36 : 0.44))) }}
       role={label ? "img" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}

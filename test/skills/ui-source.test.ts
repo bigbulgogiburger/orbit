@@ -7,15 +7,19 @@ import { CLOSE_DRAFT, answeredLabel, busyNote, chatTag, chatText, draftLabel, ke
 
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8").replace(/\r\n/g, "\n");
 
-/** 끄기(retire) ActionButton 덩어리 — 확인창·얼린 상태·바뀜 막기·얼린 상태를 보냄이 다 있어야 한다. */
+const retireChanged = /changed: \(f: Pick<Skill, "status">\) => f\.status !== s\.status,/;
+
+/** 확인창·얼린 상태·바뀜 막기·얼린 상태 전송을 공유 속성에서 검사한다. */
 function retireGuarded(src: string): boolean {
-  const i = src.indexOf("/retire`");
-  if (i < 0) return false;
-  const start = src.lastIndexOf("<ActionButton", i);
-  const end = src.indexOf("</ActionButton>", i);
+  const start = src.indexOf("const retire = {");
+  const end = src.indexOf("\n  };", start);
   if (start < 0 || end < 0) return false;
   const block = src.slice(start, end);
-  return /confirm=/.test(block) && /freeze=\{\(\) => \(\{ id: s\.id, status: s\.status \}\)\}/.test(block) && /changed=\{\(f\) => f\.status !== s\.status\}/.test(block) && /\{ status: f\.status \}/.test(block);
+  return /<PowerActionButton \{\.\.\.retire\} enabled/.test(src)
+    && /confirm:/.test(block)
+    && /freeze: \(\) => \(\{ id: s\.id, status: s\.status \}\)/.test(block)
+    && retireChanged.test(block)
+    && /post\(`\/api\/skills\/\$\{enc\(f\.id\)\}\/retire`, \{ status: f\.status \}\)/.test(block);
 }
 
 /** 인계 문서 저장은 불러온 판(base)의 id 를 baseId 로 얼려 보낸다. */
@@ -30,9 +34,10 @@ test("스킬 끄기는 본 상태를 얼려 보내고 바뀌면 막는다 · 인
 
 test("reject: 바뀜 막기를 뺀 사본·id 만 얼린 사본·지금 최신 id 를 보내는 사본", () => {
   const skills = read("ui/src/pages/skills.tsx");
-  assert.equal(retireGuarded(skills.replace(/\s*changed=\{\(f\) => f\.status !== s\.status\}/, "")), false);
-  assert.equal(retireGuarded(skills.replace("freeze={() => ({ id: s.id, status: s.status })}", "freeze={() => s.id}")), false);
+  assert.equal(retireGuarded(skills.replace(retireChanged, "")), false);
+  assert.equal(retireGuarded(skills.replace("freeze: () => ({ id: s.id, status: s.status })", "freeze: () => s.id")), false);
   assert.equal(retireGuarded(skills.replace("{ status: f.status }", "{}")), false);
+  assert.equal(retireGuarded(skills.replace("<PowerActionButton {...retire} enabled", "<PowerActionButton enabled")), false);
   const memory = read("ui/src/pages/memory.tsx");
   assert.equal(handoffUsesBase(memory.replace("baseId: base?.path === path ? base.id : latestId", "baseId: latestId")), false);
   assert.equal(handoffUsesBase(memory.replace("dirty || base.id === latestId", "base.id === latestId")), false);
@@ -95,7 +100,7 @@ test("ORB-263 거절 적용 → '✕ 거절됨'·꺼짐 탭(옛 '제안' 줄도)
   assert.match(page, /const by = \(st: SkillStatus\) => q\.data\?\.skills\.filter\(\(s\) => skillTabOf\(s\) === st\)/);
   assert.match(page, /\{state === "rejected" && \(/); assert.match(page, /\{REJECTED_NOTE\}/);
   assert.match(page, /s\.status !== "retired" && state !== "rejected" && \(/, "거절된 옛 제안에 거두기 단추");
-  assert.match(page, /\{badge \? \(/);
+  assert.match(page, /\{badge \? <Tone tone=\{badge\.tone\}/);
 });
 // ── ORB-264 — 만들기 대화: 멈춤 표지·보낸 글 남기기·답한 질문 기록·목록 이름·닫기 확인창 ──
 test("ORB-264 멈춘 턴은 '멈춤'(옛 줄 포함), 모양 거절만 '답 거절'", () => {
@@ -126,7 +131,7 @@ test("ORB-264 답한 질문은 다음 사람 말이 고른 답 · 목록 이름 
 });
 test("ORB-264 만들기 화면 소스 - 판정을 쓰고, 닫기는 확인창, 질문 기록·실행 기록 링크, 위 막대 이름", () => {
   const src = read("ui/src/pages/skill-draft.tsx");
-  for (const piece of ["{chatTag(m)}", "{chatText(m)}", 'aria-label="답한 질문"', "AI 가 물어요: {m.question.text}", "answeredLabel(detail.chat, i)", "if (!keepMessage(r)) setMessage(\"\")", "const outcome = turnToast;", "{draftLabel(d)} · 이어서 열기", "confirmTitle={CLOSE_DRAFT.title} confirm={CLOSE_DRAFT.body}", "{busyNote(d.busy)}", "실행 기록 보기", "if (keepMessage(r)) setMessage(o.label)"]) assert.ok(src.includes(piece), piece);
+  for (const piece of ["{chatTag(m)}", "{chatText(m)}", 'aria-label="답한 질문"', "AI 가 물어요: {m.question.text}", "answeredLabel(detail.chat, i)", "if (!keepMessage(r)) setMessage(\"\")", "const outcome = turnToast;", "title={draftLabel(d)}", "confirmTitle={CLOSE_DRAFT.title} confirm={CLOSE_DRAFT.body}", "meta={d.busy ? busyNote(d.busy)", "실행 기록 보기", "if (keepMessage(r)) setMessage(o.label)"]) assert.ok(src.includes(piece), piece);
   assert.doesNotMatch(src, /\{d\.id\} · 이어서 열기/);
   assert.doesNotMatch(src, /m\.rejected \? " · 답 거절"/);
   assert.match(read("ui/src/app.tsx"), /skillDraft: "스킬 만들기"/);

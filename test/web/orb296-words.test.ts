@@ -52,7 +52,7 @@ test("ORB-296 S02 걸린 시간 정책은 분으로 받고 서버에는 밀리�
   assert.match(b, /const limitChange = limitChangeText\(p\.metric, p\.limit, limit\);/);
   assert.match(b, /한도: \$\{limitChange\}\./, "확인창이 '0분 → 600'처럼 단위를 섞는다");
   assert.match(b, /limit: limitToServer\(f\.metric, f\.limit\)/, "새 정책도 분 → 밀리초");
-  assert.match(b, /한도\(\{LIMIT_UNIT\[d\.metric\]\}\)/);
+  assert.match(b, /<Field label=\{`한도\(\$\{LIMIT_UNIT\[d\.metric\]\}\)`\}/);
   assert.doesNotMatch(b, /\(밀리초\)/);
 });
 
@@ -77,8 +77,10 @@ test("ORB-296 S20·S22·Z-31 초·ISO 원문 대신 시간 글 - 모델 제한·
   assert.match(ui("pages/brains.tsx"), /제한 \{span\(b\.timeoutSec \* 1000\)\}/);
   assert.doesNotMatch(ui("pages/brains.tsx"), /\{b\.timeoutSec\}초/);
   const hb = ui("pages/heartbeat.tsx");
-  assert.match(hb, /title=\{c\.cooldownUntil \? `\$\{absTime\(c\.cooldownUntil\)\}까지 쉬어요` : undefined\}/, "툴팁이 ISO 원문");
-  assert.match(hb, /간격 \{span\(o\.tick\.intervalSec \* 1000\)\}/);
+  // 쉬는 끝 시각은 풍선말이 아니라 줄 글에(키보드·터치로도 보이게) - 여전히 ISO 원문이 아니라 사람 시각(absTime)으로
+  assert.match(hb, /const coolText = cooling \? `\$\{absTime\(c\.cooldownUntil!\)\}까지 쉬는 중` : "";/, "쉬는 끝 시각이 ISO 원문");
+  assert.doesNotMatch(hb, /\{c\.cooldownUntil\}|\$\{c\.cooldownUntil\}/, "쉬는 끝 시각이 ISO 원문");
+  assert.match(hb, /간격 \$\{span\(o\.tick\.intervalSec \* 1000\)\}/);
   assert.match(ui("pages/projects.tsx"), /\{span\(lead\.heartbeatSec \* 1000\)\}마다 깨어나요/);
   assert.match(ui("pages/org.tsx"), /\{span\(a\.heartbeatSec \* 1000\)\}마다/);
 });

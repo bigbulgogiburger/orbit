@@ -1,3 +1,4 @@
+import { fieldParts } from "../helpers/field-parts.ts";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -6,19 +7,20 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { permitMock } from "../helpers/permit-mock.ts";
 import * as budgetView from "../../ui/src/lib/budget-view.ts";
+import * as format from "../../ui/src/lib/format.ts";
 // 예산 화면이 권한(ORB-299)을 위해 읽는 목록·정책 범위 판단 — 진짜 순수 함수와 빈 목록
 const budgetDir = { useDir: () => ({ ready: true, projects: [], agents: [], agentOf: () => undefined, myRoles: {} }) };
-const budgetDeps = { "@/hooks/use-directory": budgetDir, "@/hooks/use-permit": permitMock({ useStore: () => person }, budgetDir), "@/lib/budget-view": budgetView };
+const budgetDeps = { "@/lib/format": format, "@/hooks/use-directory": budgetDir, "@/hooks/use-permit": permitMock({ useStore: () => person }, budgetDir), "@/lib/budget-view": budgetView };
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 type VNode = { type: any; props: Record<string, any>; children: any[] };
 const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });
 function load(file: string, mocks: Record<string, unknown> = {}, extra = "", globals: Record<string, unknown> = {}) {
   const module = { exports: {} as Record<string, any> };
   const state: any[] = []; let index = 0; const effects: (() => void)[] = [];
-  const react = { useState(v: any) { const k = index++; if (!(k in state)) state[k] = typeof v === "function" ? v() : v; return [state[k], (x: any) => state[k] = typeof x === "function" ? x(state[k]) : x]; }, useEffect(f: () => void) { effects.push(f); }, useRef: (v: unknown) => ({ current: v }), useCallback: (v: unknown) => v };
+  const react = { useId: () => "chat-answer", useState(v: any) { const k = index++; if (!(k in state)) state[k] = typeof v === "function" ? v() : v; return [state[k], (x: any) => state[k] = typeof x === "function" ? x(state[k]) : x]; }, useEffect(f: () => void) { effects.push(f); }, useRef: (v: unknown) => ({ current: v }), useCallback: (v: unknown) => v };
   runInNewContext(transformSync(ui(file) + extra, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Promise, Error, URLSearchParams, location: { hash: "#/budget" }, ...globals, Fragment: "Fragment", jsx: (type: unknown, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
-    require: (n: string) => n in mocks ? mocks[n] : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : n === "@/lib/confirm" ? confirmLib : loose,
+    require: (n: string) => n in mocks ? mocks[n] : n === "@/components/common" ? fieldParts : n === "@/hooks/use-permit" ? permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]) : n === "react" ? react : n === "cn" ? { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") } : n === "@/lib/confirm" ? confirmLib : loose,
   });
   return { exports: module.exports, render(name: string, props: any) { index = 0; const tree = module.exports[name](props); for (const f of effects.splice(0)) f(); return tree; } };
 }

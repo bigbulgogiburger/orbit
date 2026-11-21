@@ -105,7 +105,7 @@ test("ORB-317 13 옛 배포 기록의 개발 문구 '실측 대기'는 떼고 �
   assert.equal(appVerificationText("앱 자료의 커밋 일치 · 실측 대기"), "앱 자료의 커밋 일치");
   assert.equal(appVerificationText("앱 검증 대기 · 실측 대기"), "앱 검증 대기");
   assert.equal(appVerificationText("앱 자료 미확인"), "앱 자료 미확인");
-  assert.match(read("ui/src/components/deploy.tsx"), /<p>\{appVerificationText\(d\.appVerification,d\.status\)\}<\/p>/);
+  assert.match(read("ui/src/lib/deploy-text.ts"), /const app = appVerificationText\(d\.appVerification, d\.status\)/); assert.match(read("ui/src/components/deploy.tsx"), /const view=deploymentView\(d\)/);
 });
 
 // ── UAT45 재확인(이슈 댓글)에서 더 나온 같은 원인 항목 ──
@@ -127,7 +127,7 @@ test("ORB-317 재확인 5·9 적용 카드: 결과 줄에 같은 답 이름을 �
   assert.equal(approvalApplyText(card("hold")).title, "'보류'를 적용할까요?");
   // 묶음 B5 전량 게이트: 답이 아직 없는 카드도 화면이 글을 미리 만든다 — 이름이 없으면 터지지 않고 예전 제목
   assert.equal(approvalApplyText({ ...card("approve"), answer: null, options: [] } as never).title, "이 답을 적용할까요?");
-  assert.match(read("ui/src/pages/approvals.tsx"), /\{appliedLineText\(a, ran === null\)\}/);
+  assert.match(read("ui/src/pages/approvals.tsx"), /appliedLineText\(a, ran === null\)/);
 });
 
 test("ORB-317 재확인 6 모니터링 실패 줄: '서버를 읽지 못했어요 - 못 읽음 - …'처럼 같은 말을 두 번 하지 않는다", () => {

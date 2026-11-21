@@ -2,6 +2,17 @@
 // 서버는 거절·막힘을 "<코드>: <이유>" 로 남긴다. 화면에는 이유만 보이고 코드는 작은 보조 표지로, 코드로 다음 길을 고른다.
 import { localizeDayStarts } from "./format.ts";
 
+/**
+ * diff 는 자료다. 방향·폭·제어 문자는 사람이 실제 순서를 읽을 수 있게 표시한다.
+ * 여러 줄(diff 본문)에서는 줄바꿈·탭은 그대로, 줄 끝 CR(CRLF 파일)은 그리지 않는다. 줄 가운데 CR·줄 구분 문자(U+2028·U+2029)는 표시한다 -
+ * <pre> 안에서 줄바꿈처럼 보여 가짜 +/- 줄을 흉내 내지 않게. 한 줄(경로)은 탭·줄바꿈까지 모두 표시한다.
+ * 보이지 않는 글자는 코드 포인트 이스케이프 없이(ui-bundle 금지 규칙) 유니코드 속성으로 고른다 - 기본 무시 글자(DI)는 소프트 하이픈·채움 문자·변형 선택자를 모두 담는다.
+ */
+export function visibleDiffText(text: string, multiline = true): string {
+  return (multiline ? text.replace(/\r(?=\n|$)/g, "") : text).replace(/[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\p{Zl}\p{Zp}]/gu, c =>
+    multiline && (c === "\n" || c === "\t") ? c : `<U+${c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`);
+}
+
 /** 앞의 코드 접두 — 대문자 코드(ESTOP·BUDGET_HARD) 또는 밑줄 든 소문자 코드(no_isolated_executor). */
 const CODE_PREFIX = /^([A-Z][A-Z0-9_]{2,59}|[a-z]+(?:_[a-z]+)+): /;
 
@@ -17,6 +28,21 @@ export function splitCode(message: string): { code: string | null; text: string 
 
 /** 화면에 보일 글 — 코드 접두만 뗀다. */
 export const plainText = (message: string): string => splitCode(message).text;
+
+/** 저장된 스킬 요약 사유의 결과 코드와 예산 계산식을 본문에서 떼어 낸다. */
+export function skillSummaryReason(message: string): { code: string | null; text: string; detail?: string } {
+  const { code, text } = splitCode(message);
+  if (code === "BUDGET_SPARE") {
+    const budget = /^(실행 횟수 한도 직전이라 자동 일을 건너뛰었어요)\((.+?: 사용 \d+ \+ 도는 \d+ \/ \d+)\)(.*)$/.exec(text);
+    if (budget) return { code, text: budget[1]! + budget[3]!, detail: budget[2]! };
+  }
+  const outcome = /^모델 결과가 완료가 아니에요\(([a-z][a-z0-9_-]*)\)(?:: ([\s\S]*))?$/.exec(text);
+  if (outcome) {
+    const reason = outcome[2];
+    return { code: code ?? outcome[1]!, text: reason ? `모델 결과가 완료가 아니에요. ${reason}` : "모델 결과가 완료가 아니에요." };
+  }
+  return { code, text };
+}
 
 export type NextStep = { text: string; href: string };
 

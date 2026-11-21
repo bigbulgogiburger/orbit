@@ -2,6 +2,7 @@
 // React 없는 순수 함수(시험이 직접 import). 단추가 하는 일은 만들기 창 종류(CreateKind) 또는 화면 주소로만 적는다.
 import { AGENT_NEED_BRAIN, BRAIN_LINK } from "./brains.ts";
 import { canMakeAgent } from "./setup.ts";
+import type { AttentionItem, WorkItem } from "./types.ts";
 
 /** 여기서 여는 만들기 창 종류(store 의 CreateKind 중 일부 — store.ts 는 React 를 물고 와 시험·서버 타입 검사가 못 읽는다). */
 export type NeedCreate = "repo" | "project" | "agent" | "work";
@@ -77,6 +78,11 @@ export function deployTargetsEmpty(offTargets: number, canConfigure: boolean): {
 export const deployAddId = (projectId: string): string => `deploy-add-${projectId}`;
 export const deployOffId = (projectId: string): string => `deploy-off-${projectId}`;
 export const deployListId = (projectId: string): string => `deploy-list-${projectId}`;
+/** 다른 화면에서 프로젝트 화면의 배포 대상 칸 한 곳으로 가는 주소 - 도착하면 배포 칸이 그 자리를 펼치고 초점을 준다(DeployPanel 의 deploy= 처리). */
+export type DeploySpot = "add" | "off" | "list";
+export const deploySpotHref = (projectId: string, spot: DeploySpot): string => `#/projects/${encodeURIComponent(projectId)}?deploy=${spot}`;
+export const deploySpotId = (projectId: string, spot: string | null): string | null =>
+  spot === "add" ? deployAddId(projectId) : spot === "off" ? deployOffId(projectId) : spot === "list" ? deployListId(projectId) : spot === "panel" ? "deploy-panel" : null;
 
 /**
  * 배포 카드 받기 — 쓸 수 있는(확인된·켜진) 대상과 저장소가 있어야 한다. 없으면 무엇이 먼저인지와 갈 곳.
@@ -85,23 +91,81 @@ export const deployListId = (projectId: string): string => `deploy-list-${projec
  * 같은 주소로 가는 단추는 아무 일도 안 하니(S30) 그 칸을 펼치고 초점을 옮긴다.
  */
 export function deployNeed(usableTargets: number, liveTargets: number, repos: number, projectId: string, o: { offTargets?: number; here?: boolean; manage?: boolean } = {}): Need | null {
-  const settingsHref = `#/projects/${encodeURIComponent(projectId)}`;
   // 대상을 더하거나 켤 수 없는 사람(ORB-244)에게는 할 수 없는 단추 대신 누구에게 부탁할지.
   if (o.manage === false && repos > 0 && usableTargets === 0) return { text: liveTargets === 0 ? "켜진 배포 대상이 없어요 - 배포 대상은 이 프로젝트를 관리하는 사람이 더하거나 다시 켜요. 그분께 부탁해 주세요." : "쓸 수 있는 배포 대상이 없어요 - 대상 확인은 이 프로젝트를 관리하는 사람이 해요. 그분께 부탁해 주세요.", actions: [] };
-  const go = (label: string, focus: string): NeedAction => (o.here === true ? { label, focus } : { label, href: settingsHref });
+  // 다른 화면이면 그 칸이 펼쳐져 보이는 주소로(프로젝트 화면 맨 위가 아니라 배포 대상 칸의 그 자리)
+  const go = (label: string, spot: DeploySpot): NeedAction => {
+    const focus = deploySpotId(projectId, spot)!;
+    return o.here === true ? { label, focus } : { label, href: deploySpotHref(projectId, spot) };
+  };
   const where = o.here === true ? "위 배포 대상 칸" : "프로젝트 화면의 배포 대상 칸";
   if (repos === 0) return { text: "먼저 이 프로젝트에 저장소가 필요해요 - 배포 카드는 저장소의 확정 커밋을 고정해요.", actions: [{ label: "저장소 붙이기", create: "repo", preset: { projectId } }] };
-  if (liveTargets === 0 && (o.offTargets ?? 0) > 0) return { text: `켜진 배포 대상이 없어요 - ${where}에서 꺼진 대상을 다시 켜고 대상 확인을 해 주세요.`, actions: [go("꺼진 대상 보기", deployOffId(projectId))] };
-  if (liveTargets === 0) return { text: `아직 배포 대상이 없어요 - ${where}에서 Jenkins 배포 대상을 먼저 추가해 주세요.`, actions: [go("배포 대상 추가", deployAddId(projectId))] };
-  if (usableTargets === 0) return { text: `쓸 수 있는 배포 대상이 없어요 - ${where}에서 대상을 확인(대상 확인·사용)해 주세요.`, actions: [o.here === true ? { label: "배포 대상 보기", focus: deployListId(projectId) } : { label: "배포 대상 보러 가기", href: settingsHref }] };
+  if (liveTargets === 0 && (o.offTargets ?? 0) > 0) return { text: `켜진 배포 대상이 없어요 - ${where}에서 꺼진 대상을 다시 켜고 대상 확인을 해 주세요.`, actions: [go("꺼진 대상 보기", "off")] };
+  if (liveTargets === 0) return { text: `아직 배포 대상이 없어요 - ${where}에서 Jenkins 배포 대상을 먼저 추가해 주세요.`, actions: [go("배포 대상 추가", "add")] };
+  if (usableTargets === 0) return { text: `쓸 수 있는 배포 대상이 없어요 - ${where}에서 대상을 확인(대상 확인·사용)해 주세요.`, actions: [go(o.here === true ? "배포 대상 보기" : "배포 대상 보러 가기", "list")] };
   return null;
 }
 
 /** 홈 머리 한 줄(볼 일이 0건일 때) — 에이전트가 하나도 없으면 "지켜보고 있어요" 대신 첫 세팅 안내(ORB-247). 은퇴도 "있음"(첫 세팅과 같은 기준). */
 export const quietLead = (agents: number): string =>
   agents === 0
-    ? "아직 일하는 에이전트가 없어요. 아래 첫 세팅을 따라 모델·예산·저장소·에이전트를 차례로 준비해요."
-    : "지금은 사람이 볼 일이 없어요. 에이전트들이 대신 지켜보고 있어요.";
+    ? "아직 에이전트가 없어요. 아래 첫 세팅부터 해요."
+    : "지금 기다리는 일이 없어요. 에이전트들이 지켜보고 있어요.";
+
+type MonitoringIssues = { work: readonly Pick<WorkItem, "id" | "externalRef">[]; monitoringWork?: readonly Pick<WorkItem, "id" | "externalRef">[] | undefined };
+
+/** 이미 별도 묶음에서 다루는 모니터링 이슈의 화면 주소. */
+export function monitoringIssueHrefs({ work, monitoringWork }: MonitoringIssues): Set<string> {
+  return new Set([...work, ...(monitoringWork ?? [])].filter((w) => w.externalRef?.startsWith("observe:")).map((w) => `#/work/${encodeURIComponent(w.id)}`));
+}
+
+/** 홈 머리와 메뉴의 볼 일: 결정·적용과 막힘·확인 필요. 알림의 로딩·페이지 수와는 무관하다. */
+export function homeWaitingCount(items: readonly AttentionItem[], issues: MonitoringIssues): number {
+  const monitoring = monitoringIssueHrefs(issues);
+  return items.filter((i) => i.notificationId === undefined && !monitoring.has(i.href)).length;
+}
+
+/**
+ * 홈 머리 부제의 뒷말(ORB-363 H1) — 기다리는 수. 읽는 중이면 "확인하는 중", 못 읽었으면 "확인하지 못했어요"(0건이라고 쓰지 않는다).
+ * total 은 사이드바와 같은 대기열에서 센 수.
+ */
+export function homeLead(s: { loading: boolean; failed: boolean; total: number; agents: number }): string {
+  if (s.loading) return "확인하는 중이에요.";
+  if (s.failed) return "기다리는 일을 확인하지 못했어요.";
+  return s.total > 0 ? `사람이 볼 일이 ${s.total}건 있어요.` : quietLead(s.agents);
+}
+
+/**
+ * 기다리는 일이 없을 때 홈의 큰 빈 상태(ORB-363 H2) — 지금 데이터로만 고른다. 그림 있는 빈 상태는 화면에 하나.
+ * - none: 그리지 않는다(첫 세팅 카드·"첫 세팅이 끝났어요" 안내가 다음 할 일을 이미 말한다 - 같은 주 단추를 두 번 두지 않는다)
+ * - no-project: 프로젝트가 없다 → 저장소 붙이기
+ * - has-issues: 이슈는 있고 기다리는 일만 없다 → 이슈 보기
+ * - unknown: 이슈 목록을 못 읽었다 → 이슈가 있다/없다고 단정하지 않는 말 + 이슈 보기
+ */
+export type HomeQuiet = "none" | "no-project" | "has-issues" | "unknown";
+export function homeQuiet(s: { firstSetup: boolean; setupDone: boolean; projects: number; workLoaded: boolean; work: number }): HomeQuiet {
+  if (s.firstSetup || s.setupDone) return "none";
+  if (s.projects === 0) return "no-project";
+  if (!s.workLoaded) return "unknown";
+  return s.work > 0 ? "has-issues" : "unknown";
+}
+export const HOME_QUIET = {
+  "has-issues": { title: "지금 기다리는 일이 없어요", hint: "에이전트가 일하면 여기로 결정이 와요." },
+  unknown: { title: "지금 기다리는 일이 없어요", hint: "에이전트가 일하면 여기로 결정이 와요. 시킬 일은 이슈로 만들어요." },
+} as const;
+
+/**
+ * 홈의 "모니터링이 만든 이슈" 묶음(ORB-363 덧붙임 15:00) — useDir 가 이미 읽은 열린 모니터링 이슈만 쓴다(새 요청 없음).
+ * 열린 것은 모두 센다 - 담당이 있어도 홈에서 사라지지 않는다(홈은 이 이슈들의 줄·알림을 따로 거른다). 담당 없는 것이 먼저 온다(사람이 정할 일).
+ * 담당이 있는지는 assigneeAgentId 로 본다. 그 필드가 없는 응답이면(옛 서버) 판단하지 않는다(judged false - '담당 없음'을 지어내지 않는다).
+ * 5건까지, 넘으면 more 에 남은 수.
+ */
+export const MONITORING_SHOW = 5;
+export function monitoringRows<T extends { assigneeAgentId?: string | null }>(items: readonly T[]): { title: string; judged: boolean; rows: T[]; total: number; more: number } {
+  const judged = items.every((w) => w.assigneeAgentId === null || typeof w.assigneeAgentId === "string");
+  const pool = judged ? [...items.filter((w) => w.assigneeAgentId === null), ...items.filter((w) => w.assigneeAgentId !== null)] : [...items];
+  return { title: "모니터링이 만든 이슈", judged, rows: pool.slice(0, MONITORING_SHOW), total: pool.length, more: Math.max(0, pool.length - MONITORING_SHOW) };
+}
 
 /**
  * 실행 기록 빈 상태(ORB-294 D-28·Z-26) — 일하는(은퇴 안 한) 에이전트가 없으면 "깨어나 일하면 남아요"가 아니라 그 일을 하러 가는 단추

@@ -8,7 +8,9 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
+import { Field, fieldAria } from "@/components/common";
 import { failToast } from "@/lib/store";
+import { josa } from "@/lib/plain";
 
 export type FieldSpec = {
   name: string;
@@ -42,6 +44,7 @@ export function SpecForm({
   blockWhy,
   fieldError,
   whyShownAbove = null,
+  focusFirst = false,
 }: {
   fields: FieldSpec[];
   submitLabel: string;
@@ -55,8 +58,11 @@ export function SpecForm({
   fieldError?: (err: unknown) => { field: string; text: string } | null;
   /** 양식 바로 위 안내가 이미 말한 이유 — blockWhy 가 이 글이면 단추는 끄되 아래 이유 줄을 또 쓰지 않는다(ORB-329 12). */
   whyShownAbove?: string | null;
+  /** 그려지자마자 첫 칸에 초점(만들기 창) - 자료를 읽은 뒤에 양식이 그려지면 창이 '닫기' 단추에 준 초점이 그대로 남았다. */
+  focusFirst?: boolean;
 }) {
   const uid = useId();
+  const firstField = focusFirst ? fields.find((f) => !f.advanced && f.type !== "checkbox")?.name : undefined;
   const init = () => Object.fromEntries(fields.map((f) => [f.name, f.value ?? (f.type === "checkbox" ? false : "")])) as Record<string, string | boolean>;
   const [vals, setVals] = useState<Record<string, string | boolean>>(init);
   const [busy, setBusy] = useState(false);
@@ -110,7 +116,7 @@ export function SpecForm({
           const id = `${uid}-${f.name}`;
           if (f.type === "checkbox")
             return (
-              <label key={f.name} htmlFor={id} className={cn("flex cursor-pointer items-start gap-2.5 rounded-xl bg-muted/50 px-3 py-2.5 text-sm", columns === 2 && "sm:col-span-2")}>
+              <label key={f.name} htmlFor={id} className={cn("flex cursor-pointer items-start gap-2.5 rounded-lg bg-muted/50 px-3 py-2.5 text-sm", columns === 2 && "sm:col-span-2")}>
                 <Checkbox id={id} checked={vals[f.name] === true} onCheckedChange={(c) => set(f.name, c === true)} className="mt-0.5" />
                 <span className="min-w-0 space-y-1 text-pretty">
                   <span className="block">{f.label}</span>
@@ -124,18 +130,9 @@ export function SpecForm({
               </label>
             );
           return (
-            <div key={f.name} className={cn("flex min-w-0 flex-col gap-1.5", (f.wide || f.type === "textarea") && columns === 2 && "sm:col-span-2")}>
-              <label htmlFor={id} className="text-[13px] font-medium">
-                {f.label}
-                {f.required && (
-                  <span className="text-bad" aria-hidden="true">
-                    {" "}
-                    *
-                  </span>
-                )}
-              </label>
+            <Field key={f.name} label={f.label} htmlFor={id} required={f.required} help={f.hint} error={fieldErr?.field === f.name ? fieldErr.text : undefined} className={cn((f.wide || f.type === "textarea") && columns === 2 && "sm:col-span-2")}>
               {f.type === "select" ? (
-                <NativeSelect id={id} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} className="w-full">
+                <NativeSelect {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })} autoFocus={f.name === firstField} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} className="w-full">
                   {(f.options ?? []).map(([v, t]) => (
                     <NativeSelectOption key={v} value={v}>
                       {t}
@@ -143,29 +140,22 @@ export function SpecForm({
                   ))}
                 </NativeSelect>
               ) : f.type === "textarea" ? (
-                <Textarea id={id} rows={3} placeholder={f.placeholder} required={f.required} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} />
+                <Textarea {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })} autoFocus={f.name === firstField} rows={3} placeholder={f.placeholder} required={f.required} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} />
               ) : (
                 // 고정폭은 값(id·주소)에만 — 한국어 자리표시 글은 비례 글꼴(#316 규칙, ORB-325 8·9)
                 <Input
-                  id={id}
+                  {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })}
+                  autoFocus={f.name === firstField}
                   type={f.type === "number" ? "number" : "text"}
                   placeholder={f.placeholder}
                   required={f.required}
                   value={String(vals[f.name] ?? "")}
                   onChange={(e) => set(f.name, e.target.value)}
-                  aria-invalid={fieldErr?.field === f.name || undefined}
-                  aria-describedby={fieldErr?.field === f.name ? `${id}-err` : undefined}
                   className={cn(f.mono && "font-mono text-[13px] placeholder:font-sans")}
                 />
               )}
-              {fieldErr?.field === f.name && (
-                <p id={`${id}-err`} role="alert" className="text-xs text-pretty text-bad">
-                  {fieldErr.text}
-                </p>
-              )}
               {f.pick?.(String(vals[f.name] ?? ""), (v) => set(f.name, v))}
-              {f.hint && <p className="text-xs text-muted-foreground">{f.hint}</p>}
-            </div>
+            </Field>
           );
         })}
       </div>
@@ -173,15 +163,16 @@ export function SpecForm({
         return gi === 0 ? (
           <div key="main">{grid}</div>
         ) : (
-          <details key="advanced" className="rounded-2xl bg-muted/30 px-3 py-2">
+          <details key="advanced" className="rounded-lg bg-muted/30 px-3 py-2">
             <summary className="cursor-pointer text-sm font-medium">고급 설정</summary>
             <div className="mt-3">{grid}</div>
           </details>
         );
       })}
+      {busy && <p role="status" className="text-xs text-muted-foreground">{submitLabel}{josa(submitLabel, "을", "를")} 진행하는 중이에요…</p>}
       <div className="flex flex-wrap items-center justify-end gap-2">
         {footer}
-        <Button type="submit" disabled={busy || why !== null} aria-describedby={whyLine !== null ? `${uid}-why` : undefined} className="rounded-full px-5">
+        <Button type="submit" disabled={busy || why !== null} aria-describedby={whyLine !== null ? `${uid}-why` : undefined} className="rounded-md px-5">
           {busy && <Loader2 className="animate-spin" />}
           {submitLabel}
         </Button>

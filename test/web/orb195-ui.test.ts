@@ -1,3 +1,4 @@
+import { settingsFrame } from "../helpers/settings-frame.ts";
 // ORB-195 두뇌 화면 시험 — 응답 읽기는 lib/brains.ts 를 직접 부르고, 화면은 진짜 소스를 esbuild 로 바꿔 vm 에서 돌려 그린 트리·보낸 요청을 읽는다.
 // 키 값은 전부 가짜다.
 import assert from "node:assert/strict";
@@ -374,7 +375,7 @@ test("ORB-195-UI hermes 낱말이 ui/src 어디에도 없다", () => {
 
 test("ORB-195-UI 키 칸은 password + autoComplete off 이고 값이 알림·콘솔·저장소·URL 로 가는 줄이 없다", () => {
   const s = ui("components/brain-dialog.tsx");
-  assert.match(s, /<Input id=\{`\$\{uid\}-key`\} type="password" autoComplete="off" value=\{keyDraft\}/);
+  assert.match(s, /<Input \{\.\.\.fieldAria\(`\$\{uid\}-key`, \{ help: true, error: keyProblem \}\)\} type="password" autoComplete="off" value=\{keyDraft\}/);
   assert.equal(s.match(/type="password"/g)?.length, 1);
   assert.doesNotMatch(s, /console\.|localStorage|sessionStorage/);
   for (const line of s.split("\n")) {
@@ -435,6 +436,7 @@ function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
       if (name === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
       if (name === "@/hooks/use-directory") return { useDir: () => ({ agents: [] }) }; // 두뇌 지우기 확인창이 쓰는 에이전트를 찾는다
       if (name === "@/lib/format") return format; // 시간 글(span — '제한 30분')은 순수 함수 — 진짜를 쓴다(ORB-296)
+      if (name === "@/components/common") return new Proxy(settingsFrame, { get: (target, key) => target[String(key)] ?? String(key) });
       return loose;
     },
   });
@@ -727,6 +729,16 @@ test("ORB-195-UI API 직접을 고르면 형식·주소 칸이 나오고 options
   assert.deepEqual(f.calls[0]!.body.options, { api: "openai", baseUrl: "https://llm.example/v1" });
 });
 
+test("O2 empty required model name reports a field error before sending", async () => {
+  const f = formOf();
+  assert.equal(f.inputs().find((n) => n.type === "form")!.props.noValidate, true);
+  f.inputs().find((n) => n.props.id === "id-name")!.props.onChange({ target: { value: "" } });
+  await f.submit();
+  assert.equal(f.calls.length, 0);
+  assert.equal(f.inputs().find((n) => n.props.id === "id-name")!.props["aria-invalid"], true);
+  assert.ok(f.inputs().some((n) => n.props.id === "id-name-error" && n.props.role === "alert"));
+});
+
 function pageOf(data: unknown, role: string | null, delError?: Error) {
   const created: unknown[][] = [];
   const mod = loadUi("pages/brains.tsx", "", {
@@ -735,6 +747,7 @@ function pageOf(data: unknown, role: string | null, delError?: Error) {
     "@/lib/store": { useStore: () => (role === null ? null : { person: { role } }), sessionStore: {}, bumpChange() {}, openCreate: (...a: unknown[]) => created.push(a) },
     "@/hooks/use-api": { useApi: () => ({ data, error: null, reload() {} }) },
     "@/components/common": {
+      ...settingsFrame,
       ...Object.fromEntries(["ActionButton", "ErrorState", "PageSkeleton", "StateBadge", "Tone"].map((k) => [k, k])),
       PageHeader: ({ title, description, actions }: Record<string, unknown>) => ({ type: "header", props: {}, children: [title, description, actions] }),
       EmptyState: ({ title, hint, action }: Record<string, unknown>) => ({ type: "empty", props: {}, children: [title, hint, action] }),
@@ -813,8 +826,9 @@ test("ORB-195-UI unsupported 모델은 안내와 지우기만", () => {
 test("ORB-195-UI 빈 목록: 안내 + 만들기 단추 하나, 깨진 응답은 빈 목록으로 보이지 않는다", () => {
   const p = pageOf({ brains: [] }, "owner");
   assert.match(p.html, /아직 모델이 없어요/);
-  assert.match(p.html, /에이전트가 생각할 때 쓰는 AI/);
-  assert.ok(p.press(/모델 만들기/));
+  assert.match(p.html, /에이전트가 쓸 AI/);
+  assert.ok(p.press(/모델 추가/));
+  assert.equal(p.all.filter((n) => n.type === "Button" && /모델 추가/.test(text(n))).length, 1);
   const broken = pageOf({ nope: true }, "owner");
   assert.doesNotMatch(broken.html, /아직 모델이 없어요/);
   assert.equal(broken.tree.type, "ErrorState");
@@ -863,11 +877,15 @@ test("ORB-195-UI 에이전트 만들기: 기본값은 역할에 맞는(쓰기 �
   const opts = JSON.parse(JSON.stringify(field.options)) as [string, string][];
   assert.deepEqual(opts[0], ["", "모델을 고르세요"]);
   assert.deepEqual(opts.slice(1).map((o) => o[0]), ["ro", "mine", "two"]);
-  // ORB-320 2: 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴 — 이름을 두 번 쓰지 않는다
+  // ORB-320 2: 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴 — 이름을 두 번 쓰지 않는다.
+  // ORB-363: 고르는 줄에는 이름만(긴 글이 칸에서 잘렸다), 그 한 꼴은 칸 아래 도움말 한 줄(pick)로 옮겼다.
+  const pick = (field as unknown as { pick: (v: string) => unknown }).pick;
   for (const [n, l] of opts.slice(1)) {
-    assert.ok(l.startsWith(`${n} · `), l);
-    assert.doesNotMatch(l, / - /, l);
-    assert.equal(l.split(n).length - 1, 1, `이름을 두 번 썼다: ${l}`);
+    assert.equal(l, n, "고르는 줄에 이름 말고 긴 글이 있다");
+    const help = text(pick(n));
+    assert.ok(help.startsWith(`${n} · `), help);
+    assert.doesNotMatch(help, / - /, help);
+    assert.equal(help.split(n).length - 1, 1, `이름을 두 번 썼다: ${help}`);
   }
   assert.doesNotMatch(text(tree), /먼저 모델을 연결해 주세요/);
   const none = agentFormOf({ brains: [{ name: "ro", label: "읽기만", permission: "read-only", lastProbe: ok }, { name: "two", label: "둘" }] }).field;
@@ -1077,8 +1095,8 @@ test("ORB-195-UI 에이전트 줄: 목록을 제대로 읽었을 때만 다시 �
 test("ORB-195-UI 에이전트 줄과 상세에 안내가 그려진다", () => {
   const { NodeCard } = orgOf();
   const n = { id: "1", name: "담당", role: "lead", title: null, projectId: null, brain: "gone", holds: [], status: "active", reports: [], look: null };
-  assert.match(text(NodeCard({ n, brains: { brains: [{ name: "x" }] } })), /모델을 다시 골라 주세요/);
-  assert.doesNotMatch(text(NodeCard({ n, brains: undefined })), /모델을 다시 골라 주세요/);
+  assert.match(NodeCard({ n, brains: { brains: [{ name: "x" }] } }).props.meta, /모델을 다시 골라 주세요/);
+  assert.doesNotMatch(NodeCard({ n, brains: undefined }).props.meta, /모델을 다시 골라 주세요/);
   assert.match(ui("pages/org.tsx"), /brainGone\(brainList\.data, a\.brain\) && /);
 });
 

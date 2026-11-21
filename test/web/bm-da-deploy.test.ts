@@ -1,0 +1,210 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as deployText from "../../ui/src/lib/deploy-text.ts";
+import * as guide from "../../ui/src/lib/deploy-guide.ts";
+import * as concurrent from "../../ui/src/lib/concurrent.ts";
+import * as empty from "../../ui/src/lib/empty.ts";
+import * as formWhy from "../../ui/src/lib/form-why.ts";
+import * as plain from "../../ui/src/lib/plain.ts";
+import { DEPLOY_REQUEST_CONFIRM } from "../../ui/src/lib/confirm.ts";
+import { fieldAria } from "../helpers/field-mock.ts";
+import { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "../../ui/src/lib/deploy-guide.ts";
+
+const source = () => readFileSync(new URL("../../ui/src/components/deploy.tsx", import.meta.url), "utf8");
+const view = (fields: Record<string, unknown>) => (deployText as any).deploymentView({ status: "succeeded", reason: "JENKINS_SUCCESS_APP_PENDING", appVerification: "앱 검증 미설정", queueId: 1, buildNumber: 2, ...fields });
+
+test("DA-3 앱 미설정은 건너뜀으로 닫고 앱을 확인하거나 끝났다고 칠하지 않는다", () => {
+  const v = view({});
+  assert.equal(v.tone, "warn");
+  assert.match(v.label, /앱은 확인 안 함/);
+  assert.match(v.text, /확인하지 않았어요/);
+  assert.equal(v.steps[4].state, "skipped");
+  assert.equal(v.steps[5].state, "pending");
+  const checked = view({ appVerification: "앱 자료의 커밋 일치" });
+  assert.equal(checked.steps[5].state, "done");
+  assert.equal(checked.tone, "ok");
+  const pending = view({ appVerification: "앱 검증 대기" });
+  assert.match(pending.label, /대기/);
+  assert.equal(pending.steps[4].state, "current");
+  assert.equal(pending.moving, true);
+});
+
+test("DA-3 실패한 실제 단계에만 실패 표시하고 다음 단계는 비운다", () => {
+  for (const [reason, index] of [["JENKINS_FAILURE", 3], ["QUEUE_CANCELLED", 2], ["TUNNEL_UNAVAILABLE", 1]] as const) {
+    const v = view({ status: "failed", reason });
+    assert.equal(v.steps[index].state, "failed");
+    assert.ok(v.steps.slice(index + 1).every((s: any) => s.state === "pending"));
+  }
+  const unknown = view({ status: "unknown", reason: "POST_OUTCOME_UNKNOWN" });
+  assert.notEqual(unknown.tone, "ok");
+  assert.ok(unknown.steps.every((s: any) => s.state !== "done"));
+});
+
+test("DA-3 좁은 폭에 현재 단계와 막대, 원값은 상태 상자 끝 하나, 요청 전 안내 없음", () => {
+  const s = source().slice(source().indexOf("export function DeploymentStatus"), source().indexOf("function useDeployReadable"));
+  assert.match(s, /<DeployProgress/);
+  assert.match(s, /<StatusStrip[^]*?code=\{view\.calm\?undefined:why\.code\}/);
+  assert.equal(s.split("why.code").length - 1, 1, "원값을 두는 곳이 상태 상자 끝 하나가 아니다");
+  assert.doesNotMatch(s, /직전에|<CodeHint|appVerificationText/);
+});
+
+test("DA-4 재발급 주소는 대상을 싣고, 카드 받는 양식 접힘을 편 뒤 양식으로 스크롤·첫 칸 초점", () => {
+  assert.equal(deployFormHref("prj/a", "t&a"), "#/projects/prj%2Fa?deploy=1&deployTarget=t%26a");
+  const events: string[] = [];
+  const form = { tagName: "DETAILS", open: false, scrollIntoView() { assert.equal(form.open, true, "접힘을 펴기 전에 굴렸다"); events.push("scroll"); }, querySelector(sel: string) { return sel === "summary" ? null : { focus() { assert.equal(form.open, true); events.push("focus"); } }; } };
+  openDeployForm({ getElementById(id: string) { return (id === DEPLOY_FORM_ID ? form : null) as any; } });
+  assert.deepEqual(events, ["scroll", "focus"]);
+  // 칸이 없으면(먼저 할 일만 있는 칸) 접힘 제목이나 그 칸 자체에 초점 - 아무 데도 안 가는 일이 없다
+  const need = { tagName: "DIV", scrollIntoView() { events.push("scroll2"); }, querySelector: () => null, focus() { events.push("need"); } };
+  openDeployForm({ getElementById(id: string) { return (id === DEPLOY_FORM_ID ? need : null) as any; } });
+  assert.deepEqual(events.slice(2), ["scroll2", "need"]);
+  // 양식이 아예 없으면(결정 권한 없음·켜진 대상 없음) 배포 칸으로라도 간다 - 「배포」·「배포 칸으로」가 헛누름이 되지 않게
+  const panel = { tagName: "SECTION", scrollIntoView() { events.push("panel"); }, querySelector: () => null, focus() {} };
+  openDeployForm({ getElementById(id: string) { return (id === "deploy-panel" ? panel : null) as any; } });
+  assert.deepEqual(events.slice(4), ["panel"]);
+  const s = source();
+  assert.match(s, /openDeployForm\(\)/);
+  assert.match(s, /addEventListener\("hashchange"/);
+  assert.match(s, /<details id=\{DEPLOY_FORM_ID\}/);
+});
+
+test("DA-4 배포 칸은 접지 않고 카드 받는 양식만 접는다, 이유와 대상 설정의 모든 칸에 Field 이름과 오류 연결", () => {
+  const s = source();
+  const panel = s.slice(s.indexOf("export function DeployPanel"), s.indexOf("export function DeployApproval"));
+  assert.match(panel, /return <Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요\." action=\{addHead\}>/); // 부제(적용된 카드로 한 번만)는 기준선 그대로 둔다(리뷰 3차)
+  assert.doesNotMatch(panel, /<details id="deploy-panel"|<summary[^>]*>배포 카드 받기/, "배포 칸 전체가 다시 접혔다");
+  const form = s.slice(s.indexOf("function RequestCard"), s.indexOf("function DeployProgress"));
+  assert.equal(form.match(/<details/g)?.length, 1, "카드 받는 양식의 접힘은 하나");
+  assert.match(form, /<summary[^>]*>배포 카드 받기</);
+  assert.match(form, /<Field label="배포 이유"[^]*?fieldAria/);
+  assert.match(s, /validateDeployForm/);
+  assert.doesNotMatch(s, /rounded-4xl|rounded-2xl/);
+});
+
+type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
+const nodes = (v: unknown): Node[] => Array.isArray(v) ? v.flatMap(nodes) : v && typeof v === "object" && "children" in v ? [v as Node, ...(v as Node).children.flatMap(nodes)] : [];
+function requestHarness(queries: Record<string, unknown> = {}) {
+  const states: any[] = []; let index = 0;
+  const sent: unknown[] = [];
+  const module = { exports: {} as Record<string, any> };
+  const jsx = (type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children });
+  const names = new Proxy({}, { get: (_t, key) => key === "__esModule" ? false : String(key) });
+  runInNewContext(transformSync(source()+"\nexport { RequestCard, TargetEditor };", { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module, exports: module.exports, jsx, Fragment: "Fragment", URLSearchParams,
+    require(n: string) {
+      if (n === "react") return { useId: () => "request-", useRef: (v: unknown) => ({ current: v }), useEffect() {}, useState(v: any) { const k = index++; if (!(k in states)) states[k] = typeof v === "function" ? v() : v; return [states[k], (next: any) => states[k] = typeof next === "function" ? next(states[k]) : next]; } };
+      if (n === "@/components/common") return new Proxy({ Field: "Field", fieldAria } as Record<string, unknown>, { get: (t, k) => k === "__esModule" ? false : t[String(k)] ?? String(k) });
+      if (n === "@/lib/store") return { useStore: () => ({ person: { id: "owner", role: "owner" } }), bumpChange() {}, sessionStore: {} };
+      if (n === "@/lib/deploy-guide") return guide;
+      if (n === "@/lib/deploy-text") return deployText;
+      if (n === "@/lib/empty") return empty;
+      if (n === "@/lib/form-why") return formWhy;
+      if (n === "@/lib/concurrent") return concurrent;
+      if (n === "@/lib/plain") return plain;
+      if (n === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => ({ repos: [{ rootCommit: "root", name: "저장소" }] }) }) };
+      if (n === "@/hooks/use-api") return { useApi: (path: string | null) => (path !== null && queries[path]) || { data: undefined, reload() {} } };
+      if (n === "@/lib/api") return { enc: encodeURIComponent, post: (...args: unknown[]) => { sent.push(args); return Promise.resolve({}); }, api: (...args: unknown[]) => { sent.push(args); return Promise.resolve({}); } };
+      return names;
+    },
+  });
+  return {
+    sent, validate: module.exports.validateDeployForm,
+    render(props: Record<string, unknown>) { index=0; return module.exports.RequestCard({ projectId: "p", targets: [{ id: "t", name: "대상", enabled: true, parameters: {} }], defaultId: null, pendingTargets: new Set(), readingTargets: false, ...props }); },
+    renderTarget(props: Record<string, unknown> = {}) { index=0; return module.exports.TargetEditor({ projectId: "p", reload() {}, ...props }); },
+    renderPanel(props: Record<string, unknown> = {}) { index=0; return module.exports.DeployPanel({ projectId: "p", ...props }); },
+  };
+}
+
+test("DA-4 실제 요청 양식은 대상 미리 고름·빈 이유·이름 연결, 빈 필수 칸은 POST 없이 칸 오류와 초점", async () => {
+  const h = requestHarness();
+  const tree = h.render({ selectedTargetId: "t" });
+  const fields = nodes(tree).filter(n => n.type === "Field");
+  const reason = fields.find(n => n.props.label === "배포 이유")!;
+  const reasonInput = nodes(reason).find(n => n.type === "Textarea")!;
+  assert.equal(reason.props.htmlFor, reasonInput.props.id);
+  assert.equal(reasonInput.props.value, "");
+  assert.equal(reasonInput.props["aria-required"], true);
+  assert.equal(nodes(tree).find(n => n.type === "select")?.props.value, "t");
+  let focused = 0;
+  const bad = { id: reasonInput.props.id, disabled: false, validity: { valid: false, valueMissing: true }, focus() { focused++; } };
+  await nodes(tree).find(n => n.type === "form")!.props.onSubmit({ preventDefault() {}, currentTarget: { querySelectorAll: () => [bad] } });
+  assert.equal(h.sent.length, 0);
+  assert.equal(focused, 1);
+  const after = nodes(h.render({ selectedTargetId: "t" })).find(n => n.type === "Field" && n.props.label === "배포 이유")!;
+  assert.match(after.props.error, /필수/);
+  assert.equal(nodes(after).find(n => n.type === "Textarea")?.props["aria-invalid"], true);
+});
+
+const fn = (n: Node, name: string) => typeof n.type === "function" && n.type.name === name;
+test("DA-1·REMOVED-2 배포 칸은 접지 않는다 - 기록 읽기 오류·실패 기록·대상 설정은 늘 보이고 카드 받는 양식만 접힌다", () => {
+  const target = { id: "t", name: "대상", enabled: true, parameters: {}, archived: false, credentialRevision: 1, secrets: {}, transport: { kind: "https" }, endpoint: "https://ci.example.invalid", job: "job", version: 1 };
+  const targets = (o: Record<string, unknown> = {}) => ({ data: { targets: [target], defaultTargetId: null, canApprove: true, canConfigure: true, ...o }, reload() {}, refreshing: false });
+  const failedRow = { id: "d1", status: "failed", reason: "JENKINS_FAILURE", appVerification: "", projectId: "p", targetId: "t" };
+  for (const deployments of [{ data: undefined, error: new Error("배포 기록을 읽지 못했어요"), reload() {} }, { data: { deployments: [failedRow] }, error: null, reload() {} }]) {
+    for (const settings of [false, true]) {
+      const tree = requestHarness({ "/api/deploy/targets?projectId=p": targets(), "/api/deploy/deployments?projectId=p": deployments }).renderPanel({ settings }) as Node;
+      assert.equal(tree.type, "Section"); assert.equal(tree.props.id, "deploy-panel"); assert.equal(tree.props.title, settings ? "배포 대상" : "배포");
+      const all = nodes(tree);
+      assert.equal(all.some(n => n.type === "details" || n.type === "summary"), false, "배포 칸 자체가 다시 접혔다");
+      assert.equal(all.filter(n => fn(n, "RequestCard")).length, 1);
+      if (deployments.error) assert.equal(all.filter(n => n.type === "ErrorState").length, 1, "기록을 못 읽은 것이 보이지 않는다");
+      else assert.equal(all.filter(n => fn(n, "DeploymentStatus")).length, 1, "실패 기록이 보이지 않는다");
+      if (settings) assert.ok(all.some(n => fn(n, "TargetEditor")), "대상 설정이 보이지 않는다");
+    }
+  }
+  // 결정 권한이 없으면 양식이 없으니 접힘도 「배포 카드 받기」 글도 없다
+  const viewer = requestHarness({ "/api/deploy/targets?projectId=p": targets({ canApprove: false, canConfigure: false }), "/api/deploy/deployments?projectId=p": { data: { deployments: [failedRow] }, reload() {} } }).renderPanel();
+  assert.equal(nodes(viewer).some(n => fn(n, "RequestCard")), false);
+  assert.doesNotMatch(JSON.stringify(viewer), /배포 카드 받기/);
+  assert.equal(nodes(viewer).filter(n => fn(n, "DeploymentStatus")).length, 1);
+});
+
+test("DA-2 카드 받는 양식은 「배포 카드 받기」 접힘 안, 먼저 할 일(NeedBox)은 양식이 아니라 펼쳐 둔다", () => {
+  const tree = requestHarness().render({ selectedTargetId: "t" }) as Node;
+  assert.equal(tree.type, "details"); assert.equal(tree.props.id, DEPLOY_FORM_ID);
+  assert.match(JSON.stringify(nodes(tree).find(n => n.type === "summary")?.children), /배포 카드 받기/);
+  assert.ok(nodes(tree).some(n => n.type === "form"));
+  const need = requestHarness().render({ targets: [] }) as Node;
+  assert.equal(need.props.id, DEPLOY_FORM_ID, "openDeployForm 이 먼저 할 일로도 간다");
+  assert.ok(nodes(need).some(n => n.type === "NeedBox"));
+  assert.equal(nodes(need).some(n => n.type === "details" || n.type === "form"), false);
+  // 다른 화면의 「배포 대상 추가」 안내는 그 칸이 펼쳐져 보이는 주소로 가고, 프로젝트 화면이 그 자리를 펴고 초점을 준다
+  assert.equal(empty.deployNeed(0, 0, 1, "p")?.actions[0]?.href, "#/projects/p?deploy=add");
+  assert.equal(empty.deploySpotId("p", "add"), empty.deployAddId("p"));
+  assert.equal(empty.deploySpotId("p", "1"), null, "카드 받기 주소(deploy=1)를 대상 칸으로 오인한다");
+  // 이슈 화면(history=false)의 「배포 기록은 프로젝트 화면에서」도 맨 위가 아니라 배포 칸으로
+  assert.equal(empty.deploySpotId("p", "panel"), "deploy-panel");
+  assert.match(source(), /href=\{"#\/projects\/"\+enc\(projectId\)\+"\?deploy=panel"\}>프로젝트 화면</);
+  assert.match(source(), /else if\(spot!==null\)focusSection\(document\.getElementById\(spot\)\?spot:"deploy-panel"\);/);
+});
+
+test("DA-5 대상 저장: 공백만 넣은 필수 칸은 POST 없이 그 칸 아래 오류와 초점, 고치면 보낸다", async () => {
+  const h = requestHarness();
+  const field = (label: string) => nodes(h.renderTarget()).find(n => n.type === "Field" && n.props.label === label)!;
+  const input = (label: string) => nodes(field(label)).find(n => n.type === "Input")!;
+  input("대상 이름").props.onChange({ target: { value: "   " } });
+  input("Jenkins 주소").props.onChange({ target: { value: "https://ci.example.invalid" } });
+  input("고정 job").props.onChange({ target: { value: "folder/job" } });
+  const ids = ["대상 이름", "Jenkins 주소", "고정 job"].map(l => input(l).props.id as string);
+  const focused: string[] = [];
+  // 브라우저는 공백만 든 칸을 빈 값으로 치지 않는다(valid) - 그래도 막아야 한다
+  const els = ids.map(id => ({ id, disabled: false, validity: { valid: true, valueMissing: false }, focus() { focused.push(id); } }));
+  const submit = () => nodes(h.renderTarget()).find(n => n.type === "form")!.props.onSubmit({ preventDefault() {}, currentTarget: { querySelectorAll: () => els } });
+  await submit();
+  assert.equal(h.sent.length, 0, "공백만 든 대상 이름으로 저장 요청을 보냈다");
+  assert.deepEqual(focused, [ids[0]]);
+  assert.match(field("대상 이름").props.error, /필수/);
+  input("대상 이름").props.onChange({ target: { value: "운영" } });
+  await submit();
+  assert.equal(h.sent.length, 1);
+});
+
+test("DA-4 확인창은 세 항목 이하이고 한 번 요청·응답 모름 규칙을 담는다", () => {
+  assert.equal(DEPLOY_REQUEST_CONFIRM.body.split("\n").length, 3);
+  assert.match(DEPLOY_REQUEST_CONFIRM.body, /한 번만/);
+  assert.match(DEPLOY_REQUEST_CONFIRM.body, /다시 보내지 않고 '모름'/);
+  assert.equal(DEPLOY_REQUEST_CONFIRM.label, "배포 요청");
+});

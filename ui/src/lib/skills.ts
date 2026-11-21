@@ -13,7 +13,7 @@ export const rejectedSkill = (s: SkillLike): boolean =>
 export const SKILL_STATE: Record<SkillStateKey, { label: string; sym: string; tone: ToneName }> = {
   active: { label: "켜짐", sym: "●", tone: "ok" },
   proposed: { label: "제안", sym: "◆", tone: "info" },
-  retired: { label: "꺼짐", sym: "-", tone: "muted" },
+  retired: { label: "꺼짐", sym: "○", tone: "muted" },
   rejected: { label: "거절됨", sym: "✕", tone: "warn" },
 };
 export const skillStateOf = (s: SkillLike): SkillStateKey => (rejectedSkill(s) ? "rejected" : s.status);

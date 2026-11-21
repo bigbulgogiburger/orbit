@@ -33,7 +33,7 @@ function keysIn(jsx: string): string[] {
 
 test("ORB-288 S75 - the pickup switches and the brain editor (siblings in the agent's 설정 칸) never share a React key, so a save cannot leave the old box behind", () => {
   const src = ui("pages/org.tsx");
-  const start = src.indexOf('<Section title="설정">');
+  const start = src.indexOf('<Section title="설정" variant="boxed">');
   const end = src.indexOf("</Section>", start);
   assert.ok(start > 0 && end > start, "에이전트 화면에 '설정' 칸이 없다");
   const keys = keysIn(src.slice(start, end));
@@ -67,7 +67,9 @@ test("ORB-288 D-21 - the work item's 담당 칸 names who picked it and what it 
   assert.equal(pickedBy([card("open", 3)]), null, "에이전트 id 가 없는 카드로 집음을 지어내지 않는다");
   const w = ui("pages/work.tsx");
   assert.match(w, /\["담당", <AssigneeCell w=\{w\} picked=\{d\.data \? pickedBy\(d\.data\.startCards, d\.data\.queue\) : null\} \/>\]/);
-  assert.match(w, /<span className="text-muted-foreground">· 집음:<\/span>/);
+  // 이 칩은 착수 카드를 낸 쪽(pickerOfCard - 담당이 직속의 이슈를 가져오면 담당)이다. 일할 쪽(이슈의 담당)이 아니므로 '맡은'이라고 부르지 않는다(리뷰 3차)
+  assert.match(w, /<span className="text-muted-foreground">· 가져온 에이전트:<\/span>/);
+  assert.doesNotMatch(w, /맡은 에이전트:/, "카드를 낸 쪽을 맡은 에이전트라고 부른다");
 });
 
 test("ORB-288 S72·S62 - wake lines: a pickup that raised a start card says so with a way to it; a held pickup is ◇ 보류 with a Korean reason, never ✓ 끝 or '다른 결과'", () => {
@@ -102,7 +104,7 @@ test("ORB-288 S72·S62 - wake lines: a pickup that raised a start card says so w
   const hb = ui("pages/heartbeat.tsx");
   assert.match(hb, /held: \{ sym: "◇", text: "보류", tone: "warn" \}/);
   assert.match(hb, /<StateBadge k=\{line\.state\} table=\{WAKE_STATE\} \/>/);
-  assert.match(hb, /<CodeHint code=\{line\.code\} \/>/);
+  assert.match(hb, /<CodeHint code=\{line\.reasonCode \?\? line\.code \?\? w\.skipReason\} \/>/);
 });
 
 test("ORB-288 real heartbeat - auto-pickup raises a start card: the wake reads '착수 카드를 냈어요' and the card names the lead the work page will show", async () => {

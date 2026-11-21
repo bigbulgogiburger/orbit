@@ -28,7 +28,7 @@ test("ORB-248 긴 글 넘침: textarea 가 가장 긴 낱말만큼 넓어지지 
   assert.match(t, /\[overflow-wrap:anywhere\]/);
   // 배포 카드 받기의 이유·증거 칸이 그 Textarea 를 쓴다(직접 <textarea> 로 바꾸면 위 고침이 빠진다)
   const d = ui("components/deploy.tsx");
-  assert.match(d, /<label htmlFor=\{id\+"reason"\}>배포 이유<Textarea /);
+  assert.match(d, /<Field label="배포 이유" htmlFor=\{id\+"reason"\}[^]*?<Textarea /);
   assert.equal(/<textarea\b/.test(d), false);
   assert.ok(LONG_WORD.length > 300);
 });
@@ -76,9 +76,10 @@ test("ORB-248 커밋 칩: 이름표와 값이 한 덩어리(Labeled, 줄바꿈 �
   assert.match(labeled, /<span className="min-w-0 truncate" title=\{typeof label === "string" \? label : undefined\}>\{label\}<\/span>/);
   assert.equal(/shrink-0">\{label\}/.test(labeled), false);
   const r = ui("pages/repo.tsx");
-  for (const l of ["base", "head", "tree"]) assert.match(r, new RegExp(`<Labeled label="${l}"[^>]*><IdChip id=\\{v\\.${l}\\}`), l);
-  assert.match(r, /<Labeled label=\{v\.policy\.source === "user-pinned"[^}]+\}><IdChip id=\{v\.policy\.fingerprint\}/);
-  assert.equal(/<span>head<\/span>\s*<IdChip/.test(r), false);
+  for (const l of ["base", "head", "tree"]) assert.ok(r.includes(`["${l}", <IdChip id={v.${l}} />]`), l);
+  assert.match(r, /<KV rows=/);
+  assert.match(r, /<IdChip id=\{v\.policy\.fingerprint\}/);
+  assert.doesNotMatch(r, /<span>head<\/span>\s*<IdChip/);
   const g = ui("components/merge-gate.tsx");
   for (const [l, v] of [["← head", "head"], ["base", "base"]] as const) assert.match(g, new RegExp(`<Labeled label="${l}" className="ml-1"><IdChip id=\\{g\\.${v}\\}`), l);
   assert.match(g, /<Labeled label=\{`\$\{branch\} 끝`\}><IdChip id=\{g\.targetOid\}/);
@@ -155,12 +156,16 @@ test("ORB-248 서버: 머지 게이트의 열린 필수 지적 글도 원문 상
 test("ORB-248 감사 S028·S123: 360px 이슈 줄은 제목이 먼저(두 줄까지) · 출처 칩은 넓은 폭에서만 · Telegram 허용 목록 자리글은 칸 안에 들어간다", () => {
   const w = ui("pages/work.tsx");
   const row = w.slice(w.indexOf("export function Row"), w.indexOf("export function WorkPage"));
-  assert.match(row, /<span className="line-clamp-2 min-w-0 flex-1 text-sm font-medium \[overflow-wrap:anywhere\] sm:truncate" title=\{w\.title\}>/, "좁은 폭에서 제목이 한 줄로 잘린다 - 비슷한 모니터링 이슈를 구별할 수 없다");
+  assert.match(row, /title=\{<span className="line-clamp-2 whitespace-normal \[overflow-wrap:anywhere\] sm:truncate sm:whitespace-nowrap" title=\{w\.title\}>/, "좁은 폭에서는 두 줄, 넓은 폭에서는 말줄임으로 보이고 전체 제목을 확인할 수 있어야 한다");
+  assert.match(row, /titleText=\{w\.title\}/, "전체 제목이 보조 이름에서 빠졌다");
   assert.match(row, /<SourceChip w=\{w\} className="hidden max-w-40 truncate text-xs sm:inline-flex" \/>/, "좁은 폭에서 출처 칩이 제목 자리를 먹는다");
   const c = ui("pages/channels.tsx");
-  const at = c.indexOf("<Input value={uid}");
+  const at = c.indexOf("<Input {...fieldAria(`allow-user-${ch.id}`)} value={uid}");
   const input = at < 0 ? "" : c.slice(at, c.indexOf("/>", at));
   assert.match(input, /placeholder="사용자 id\(숫자\)"/);
-  assert.match(input, /aria-label="메신저 사용자 id\(숫자\)"/, "줄인 자리글의 뜻(메신저·숫자)이 보조 이름에서 빠졌다");
-  assert.match(input, /\bw-44\b/);
+  // 줄인 자리글의 뜻(메신저·숫자)은 이제 보이는 칸 이름이 말한다 - 칸에 다른 글의 aria-label 을 또 주지 않는다(보이는 이름과 낭독 이름이 갈렸다)
+  assert.match(c, /<Field label="메신저 사용자 번호" htmlFor=\{`allow-user-\$\{ch\.id\}`\}><Input \{\.\.\.fieldAria\(`allow-user-\$\{ch\.id\}`\)\} value=\{uid\}/, "줄인 자리글의 뜻(메신저·숫자)이 칸 이름에서 빠졌다");
+  assert.doesNotMatch(input, /aria-label=/, "보이는 칸 이름과 다른 aria-label");
+  assert.match(input, /\bmax-w-44\b/);
+  assert.match(input, /\bw-full\b/);
 });

@@ -18,7 +18,7 @@ import {
   receiveAnswer,
 } from "../runner/decisions.ts";
 import { tryGit } from "../runner/git.ts";
-import { EXIT, type Io, UsageError, humanAtTerminal, oneLine, parseArgs, short, str } from "./common.ts";
+import { EXIT, type Io, UsageError, humanAtTerminal, oneLine, parseArgs, repoRefusalText, short, str } from "./common.ts";
 
 const SUBS = ["issue", "show", "list", "answer", "apply"] as const;
 
@@ -37,7 +37,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
   const json = p.flags.json === true;
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   const refuse = (message: string, code: number = EXIT.refused): number => {
-    io.err(`${message}\n`);
+    io.err(`${repoRefusalText(message, resolve(io.cwd, str(p.flags.repo) ?? "."))}\n`);
     return code;
   };
 

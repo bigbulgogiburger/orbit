@@ -1,4 +1,42 @@
 import { nextSteps, type NextStep } from "./plain.ts";
+import { DEPLOY_STATE, type ToneName } from "./labels.ts";
+import type { Deployment } from "./types.ts";
+
+export type DeployStep = { label: string; state: "done" | "current" | "failed" | "skipped" | "pending" };
+/** 서버가 확인한 단계만 표시한다. 현재 단계를 모르면 앞 단계도 통과로 추정하지 않는다. */
+export function deploymentView(d: Pick<Deployment, "status" | "reason" | "appVerification">): {
+  label: string; symbol: string; tone: ToneName; text: string | null; current: number | null; moving: boolean; steps: DeployStep[];
+  /** 문의할 원인이 없는 상태(요청 준비·도는 중 · 빌드 성공에 앱 확인이 됐거나 설정이 없거나 기다리는 중) - 화면은 원인 코드를 붙이지 않는다. */
+  calm: boolean;
+} {
+  const app = appVerificationText(d.appVerification, d.status);
+  const skipped = app === "앱 검증 미설정" || app === "not_configured";
+  const verified = app === "앱 자료의 커밋 일치";
+  const appPending = app === "앱 검증 대기";
+  const terminal = d.status === "failed" || d.status === "aborted" || d.status === "held";
+  const failure = terminal ? d.reason === "JENKINS_FAILURE" || d.reason === "JENKINS_ABORTED" ? 3
+    : d.reason === "QUEUE_CANCELLED" ? 2
+    : /^(TUNNEL_|SSH_SOURCE_|JENKINS_UNREACHABLE|TRANSPORT_REJECTED)/.test(d.reason) ? 1 : null : null;
+  const current = d.status === "queued" ? 2 : d.status === "running" ? 3
+    : d.status === "succeeded" ? verified ? 5 : 4 : failure;
+  const steps: DeployStep[] = ["카드 적용", "연결", "Jenkins 대기열", "빌드", "앱 확인", "끝"].map((label, i) => ({
+    label: i === 4 && d.status === "succeeded" && skipped ? "앱 확인: 건너뜀(설정 없음)" : label,
+    state: current === null || i > current ? "pending" : i < current ? "done" : failure !== null ? "failed"
+      : d.status === "succeeded" && verified ? "done" : d.status === "succeeded" && skipped ? "skipped" : "current",
+  }));
+  const meta = DEPLOY_STATE[d.status];
+  return {
+    symbol: d.status === "succeeded" ? verified ? "✓" : appPending ? "◷" : "◇" : meta?.sym ?? "?",
+    label: d.status === "succeeded" ? verified ? "빌드 성공 · 앱 자료 확인" : skipped ? "빌드 성공 · 앱은 확인 안 함" : appPending ? "빌드 성공 · 앱 확인 대기" : "빌드 성공 · 앱 확인 못 함" : meta?.text ?? "확인 못 함",
+    tone: d.status === "succeeded" ? verified ? "ok" : appPending ? "info" : "warn" : meta?.tone ?? "warn",
+    text: d.status === "succeeded" ? verified ? "빌드와 앱 자료의 커밋이 같은지 확인했어요."
+      : skipped ? "빌드는 성공했어요. 이 대상은 앱 확인을 설정하지 않아 Orbit 은 앱이 떴는지 확인하지 않았어요. 더 기다릴 것은 없어요."
+      : appPending ? "빌드는 성공했어요. 앱 확인 자료를 기다리고 있어요."
+      : "빌드는 성공했어요. 앱 자료를 확인하지 못했어요 - Jenkins 빌드 기록의 앱 확인 파일을 확인해 주세요." : null,
+    current, moving: d.status === "queued" || d.status === "running" || (d.status === "succeeded" && appPending), steps,
+    calm: d.status === "reserved" || d.status === "queued" || d.status === "running" || (d.status === "succeeded" && (verified || skipped || appPending)),
+  };
+}
 // 배포 오류 코드 → 화면 문장. 서버는 코드 문자열을 그대로 두고(기록·판정에 쓴다), 화면이 여기서 번역한다.
 // 표에 없는 글자는 원문 그대로 보인다. 권한을 말하는 문장은 PERMISSION_DENIED_OR_TOKEN_REVOKED 하나뿐이다.
 // 예산 입장 코드 → 문장. 이 문장이 보이면 화면이 예산 화면 링크를 같이 그린다(budgetHoldText).
@@ -169,6 +207,6 @@ export function failureHelp(reason: string, kind?: string): { cause: string; nex
   if (reason === "JOB_NOT_FOUND") return { cause: "Jenkins 에서 job 을 찾지 못했어요", next: "job 이름·폴더 경로와 읽기 권한을 확인한 뒤 대상 확인을 다시 해 주세요." };
   if (reason !== "JENKINS_FAILURE") return null;
   if (kind === "repository-access") return { cause: "Jenkins 가 저장소를 못 읽어요", next: "Jenkins 의 SSH 공개 키를 GitHub/GitLab 저장소의 배포 키로 등록하거나 job 의 자격을 확인해 주세요. 고친 뒤 새 배포 카드를 받아 주세요." };
-  if (kind === "build-script") return { cause: "Jenkins 빌드 스크립트가 실패했어요", next: "아래 콘솔과 Jenkins 빌드 기록에서 실패한 단계를 확인하고 스크립트를 고친 뒤 새 배포 카드를 받아 주세요." };
+  if (kind === "build-script") return { cause: "Jenkins 빌드 스크립트가 실패했어요", next: "Jenkins 빌드 기록에서 실패한 단계를 확인하고 스크립트를 고친 뒤 새 배포 카드를 받아 주세요." };
   return null;
 }

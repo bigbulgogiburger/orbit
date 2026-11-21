@@ -1,0 +1,135 @@
+// 리뷰 고침 fix1-FA - 저장소 결정 화면을 진짜 소스로 그려 상태 줄·AI 리뷰 줄·머리 글·실패 화면을 고정한다.
+// 모름(오래됨·실패·미실행)을 0건으로, 접수를 효력으로, 못 읽음을 "아직 안 받음"으로 보이지 않는다(fail-closed).
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as decision from "../../ui/src/lib/decision.ts";
+import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
+import * as checkHelp from "../../ui/src/lib/check-help.ts";
+import * as plain from "../../ui/src/lib/plain.ts";
+import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
+
+const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
+const flat = (n: any): any[] => (Array.isArray(n) ? n.flatMap(flat) : n === null || typeof n !== "object" ? [] : [n, ...(n.children ?? []).flatMap(flat)]);
+const textOf = (n: any): string => (Array.isArray(n) ? n.map(textOf).join("") : n === null || n === undefined || typeof n === "boolean" ? "" : typeof n !== "object" ? String(n) : (n.children ?? []).map(textOf).join(""));
+
+type Opts = { card?: Record<string, unknown>; role?: string; gate?: unknown; noPolicy?: boolean; changeTotals?: unknown };
+function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
+  const card = { available: true, cardId: "card", viewHash: "view", view, latest: null, versions: [], ...o.card };
+  const module = { exports: {} as Record<string, any> };
+  const names = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
+  const jsx = (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children });
+  // useState 순서: target · noPolicy · pushReady · changeTotals · renewal (repo.tsx 의 선언 순서)
+  let n = 0;
+  const initial: Record<number, unknown> = { 1: o.noPolicy ?? false, 3: o.changeTotals ?? null };
+  runInNewContext(transformSync(ui("pages/repo.tsx"), { loader: "tsx", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module, exports: module.exports, Fragment: "Fragment", jsx,
+    require(name: string) {
+      if (name === "react") return { useState: (v: unknown) => { const at = n++; return [at in initial ? initial[at] : v, () => {}]; }, useRef: (v: unknown) => ({ current: v }), useEffect: () => {} };
+      if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
+      if (name === "@/lib/decision") return decision;
+      if (name === "@/lib/merge-gate") return mergeGate;
+      if (name === "@/lib/check-help") return checkHelp;
+      if (name === "@/lib/card-text") return cardText;
+      if (name === "@/lib/plain") return plain;
+      if (name === "@/components/card-answers") return cardAnswers(jsx);
+      if (name === "@/hooks/use-api") return { useApi: (path: string | null) => ({ error: null, reload() {}, data: path === null ? undefined : path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : path.includes("merge-gate") ? o.gate : { project: { id: "project", name: "프로젝트", repos: [] }, members: [] } }) };
+      if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
+      if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
+      if (name === "@/components/provenance") return { ...names, externalOf: () => null };
+      if (name === "@/lib/labels") return { ANSWER: { approve: "승인", reject: "거절", hold: "보류" }, STATE: {} };
+      if (name === "@/lib/store") return { bumpChange() {}, toast() {}, sessionStore: {}, useStore: () => ({ person: { id: "p", role: o.role ?? "owner" } }) };
+      return names;
+    },
+  });
+  return module.exports.RepoPage({ id: "project", root: "root", range: {} });
+}
+const VIEW = {
+  question: "q", base: "a".repeat(40), head: "b".repeat(40), tree: "c", policy: { source: "base", fingerprint: "p" },
+  recommend: { answer: "hold", reason: "r" }, checks: { state: "PASS", reasons: [] }, ai: { state: "FINDINGS", findings: [], total: 3, requiredOpen: 1, reason: null, staleReason: null },
+  checkedScope: [], gaps: [], options: [{ answer: "approve", label: "승인", effect: "x" }, { answer: "reject", label: "거절", effect: "x" }, { answer: "hold", label: "보류", effect: "x" }],
+};
+const ver = (over: Record<string, unknown>) => ({ version: 1, state: "ANSWERED", answer: "approve", answeredBy: "앨리스", identityVerified: true, applied: false, fresh: true, staleReason: null, expiredReason: null, issuedViewHash: "view", ...over });
+const strip = (tree: unknown) => flat(tree).find((x) => x.type === "StatusStrip");
+const aiRow = (tree: unknown) => flat(tree).find((x) => x.type === "ListRow" && x.props.title === "AI 리뷰");
+
+test("fix1 DR-1: AI 리뷰 줄의 지적 수는 FINDINGS·NO_FINDINGS 일 때만 - 오래됨·실패·미실행은 0건으로 말하지 않는다", () => {
+  assert.equal(aiRow(renderRepo(VIEW)).props.meta, "지적 3개 · 필수 1개 열림");
+  assert.equal(aiRow(renderRepo({ ...VIEW, ai: { ...VIEW.ai, state: "NO_FINDINGS", total: 0, requiredOpen: 0 } })).props.meta, "지적 0개 · 필수 0개 열림");
+  // 서버는 STALE 을 reason null · 개수 0 으로 준다(review-status.ts) - 옛 리뷰에 열린 필수 지적이 있어도 0 이 아니다
+  const stale = aiRow(renderRepo({ ...VIEW, ai: { ...VIEW.ai, state: "STALE", total: 0, requiredOpen: 0, staleReason: "STALE_TREE" } })).props.meta;
+  assert.doesNotMatch(String(stale), /지적 0개|필수 0개/);
+  assert.match(String(stale), /새 커밋이 와서 변경 내용\(tree\)이 바뀌었어요/);
+  for (const state of ["STALE", "NOT_RUN", "FAILED", "UNKNOWN"]) {
+    const meta = aiRow(renderRepo({ ...VIEW, ai: { ...VIEW.ai, state, total: 0, requiredOpen: 0, staleReason: null, reason: null } })).props.meta;
+    assert.equal(meta, "지적 수를 확인하지 못했어요", state);
+  }
+  assert.equal(aiRow(renderRepo({ ...VIEW, ai: { ...VIEW.ai, state: "FAILED", total: 0, requiredOpen: 0, reason: "에이전트가 답하지 않았어요" } })).props.meta, "에이전트가 답하지 않았어요");
+});
+
+test("fix1 DR-2: 접수 상태 줄은 답 종류·신원을 가른다 - 미확인 승인은 게이트 입력이 안 되고, 보류는 기록만", () => {
+  const detail = (over: Record<string, unknown>) => textOf(strip(renderRepo(VIEW, { card: { latest: 1, versions: [ver(over)] } })).children);
+  const verified = detail({});
+  assert.match(verified, /아직 효력은 없어요 - 적용해야 생겨요/);
+  const unverified = detail({ identityVerified: false });
+  assert.match(unverified, /신원을 확인하지 못한 답이라 적용해도 머지 게이트의 입력\(승인\)이 되지 않아요/);
+  assert.doesNotMatch(unverified, /적용해야 (효력이 )?생겨요/);
+  const hold = detail({ answer: "hold" });
+  assert.match(hold, /효력 없이 기록만 남아요/);
+  assert.doesNotMatch(hold, /적용해야 (효력이 )?생겨요/);
+  assert.match(detail({ answer: "reject" }), /아직 효력은 없어요 - 적용해야 생겨요/);
+  assert.equal(strip(renderRepo(VIEW, { card: { latest: 1, versions: [ver({ identityVerified: false })] } })).props.label, "접수됨 · 적용 대기");
+});
+
+test("fix1 DR-4·TEXT-1: 머리 부제는 지어낸 커밋 수 없이 파일 수만 - 읽는 중·못 읽음·N개를 가른다", () => {
+  const head = (changeTotals: unknown, card?: Record<string, unknown>) => flat(renderRepo(VIEW, { changeTotals, card })).find((x) => x.type === "PageHeader").props.description;
+  const desc = (changeTotals: unknown, card?: Record<string, unknown>) => textOf(head(changeTotals, card));
+  assert.equal(desc(null), "파일 확인 중");
+  assert.equal(desc("failed"), "파일 확인 못 함");
+  assert.equal(desc({ files: 5, added: 1, deleted: 2 }), "파일 5개");
+  // 위임 후보의 범위면 서버가 카드와 함께 준 이슈 이름이 앞에 붙는다(이슈로 가는 링크) - 없으면 지어내지 않는다
+  assert.equal(desc({ files: 5, added: 1, deleted: 2 }, { work: { id: "w 1", title: "배송비 계산 추가" } }), "배송비 계산 추가 · 파일 5개");
+  assert.equal(flat(head({ files: 5 }, { work: { id: "w 1", title: "배송비 계산 추가" } })).find((x) => x.type === "a").props.href, "#/work/w%201");
+  assert.equal(desc({ files: 5, added: 1, deleted: 2 }, { work: null }), "파일 5개");
+  assert.doesNotMatch(ui("pages/repo.tsx"), /커밋 [12]개/);
+  // 실패를 따로 받는다 - RepoChanges 가 그 값을 준다
+  assert.match(ui("components/repo-changes.tsx"), /onSummary\?: \(totals: Changes\["totals"\] \| "failed" \| null\) => void/);
+});
+
+test("fix1 DR-8·TEXT-2: 변경을 못 읽은 화면은 제목도 못 읽었다고 하고, 검사 실행이 정책 없음으로 거절되면 정책 안내를 보인다", () => {
+  const failed = renderRepo(undefined, { card: { available: false, reason: "검사 기록을 읽지 못했어요", code: "UNAVAILABLE" } });
+  assert.equal(flat(failed).find((x) => x.type === "PageHeader").props.title, "변경을 읽지 못했어요");
+  assert.doesNotMatch(textOf(failed), /아직 결정 카드를 받지 않았어요/);
+  assert.ok(!flat(failed).some((x) => x.type === "NoPolicyHelp"));
+  const refused = renderRepo(undefined, { card: { available: false, reason: "검사 기록을 읽지 못했어요", code: "UNAVAILABLE" }, noPolicy: true });
+  assert.equal(flat(refused).filter((x) => x.type === "NoPolicyHelp").length, 1);
+  // 카드 이유가 이미 정책 없음이면 안내는 한 번만
+  const both = renderRepo(undefined, { card: { available: false, reason: "NO_POLICY: 정책이 없다", code: "NO_POLICY" }, noPolicy: true });
+  assert.equal(flat(both).filter((x) => x.type === "NoPolicyHelp").length, 1);
+});
+
+test("fix1 REMOVED-3: 승인을 적용했고 merge 전인데 지금 merge 할 수 없으면 상태 줄에 merge 게이트로 가는 단추", () => {
+  const applied = { card: { latest: 1, versions: [ver({ state: "APPLIED", applied: true })] } };
+  const blocked = renderRepo(VIEW, { ...applied, gate: { verdict: "HOLD", blockers: [{ code: "CHECKS_MISSING" }], head: VIEW.head, base: VIEW.base, targetOid: "t", resultTree: null, checkedOut: null } });
+  const action = strip(blocked).props.action;
+  assert.equal(action?.type, "Button");
+  assert.equal(textOf(action), "merge 게이트 보기");
+  assert.match(String(action.props.onClick), /focusSection\)?\("merge-gate"\)/);
+  // 읽는 중(게이트 모름)에도 그 칸으로 가는 길은 있다 - merge 하기는 canMerge 일 때만
+  assert.equal(textOf(strip(renderRepo(VIEW, applied)).props.action), "merge 게이트 보기");
+});
+
+test("fix1 TESTS-4: 접수됨(적용 대기)에서 결정 권한이 없으면 적용 단추 곁에 보이는 이유", () => {
+  const tree = renderRepo(VIEW, { role: "viewer", card: { latest: 1, versions: [ver({})] } });
+  const isApplyRow = (x: any) => typeof x.type === "function" && x.type.name === "ApplyRow";
+  const row = flat(tree).find(isApplyRow);
+  assert.ok(row, "ApplyRow 가 없다");
+  const apply = flat(row).find((x) => x.type === "ActionButton" && textOf(x) === "적용하기");
+  assert.equal(apply?.props.disabled, true, "적용 단추가 결정 권한으로 꺼지지 않았다");
+  assert.ok(flat(row).some((x) => x.type === "Why" && typeof x.props.why === "string" && x.props.why.length > 0), "적용 단추 곁에 이유가 없다");
+  // owner 는 이유 줄이 없다
+  const own = flat(renderRepo(VIEW, { card: { latest: 1, versions: [ver({})] } })).find(isApplyRow);
+  assert.ok(!flat(own).some((x) => x.type === "Why" && x.props.why));
+});

@@ -12,7 +12,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SpecForm, type FieldSpec } from "@/components/spec-form";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, Tone, When, Why, toastTone, jumpToForm } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, ListGroup, ListRow, Field, fieldAria, Tone, When, Why, toastTone, jumpToForm } from "@/components/common";
 import { HostChanges } from "@/components/host-changes";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -176,7 +176,7 @@ function ProbeView({ p }: { p: GitLabProbe | null }) {
 
 function KindBadge({ kind }: { kind: string }) {
   return (
-    <span className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-2 text-xs font-semibold", kind === "github" ? "bg-foreground text-background" : "bg-warn-soft text-warn")}>
+    <span className={cn("inline-flex h-6 shrink-0 items-center gap-1 rounded-md px-2 text-xs font-semibold", kind === "github" ? "bg-foreground text-background" : "bg-warn-soft text-warn")}>
       <Ticket className="size-3.5" aria-hidden="true" />
       {KIND_TEXT[kind] ?? kind}
     </span>
@@ -206,11 +206,11 @@ function SecretEditor({ t, field, onChange, onBusyChange }: { t: Tracker; field:
       catch { setError("저장하지 못했어요 - 시크릿 저장소 상태를 확인한 뒤 다시 입력해 주세요"); }
       finally { pending.current=false;setBusy(false);onBusyChange(false); }
     }}>
-      <label className="sr-only" htmlFor={id}>{label} 새 값</label><Input id={id} type="password" autoComplete="new-password" required value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 flex-1 basis-40" autoFocus />
+      <Field label={`${label} 새 값`} htmlFor={id} required error={error || undefined}><Input {...fieldAria(id, { error, required: true })} type="password" autoComplete="new-password" required value={value} onChange={(e) => setValue(e.target.value)} className="min-w-0 flex-1 basis-40" autoFocus /></Field>
       <Button type="submit" size="sm" disabled={busy}>{busy?"저장 중…":"저장"}</Button><Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => { setEditing(false); setValue(""); }}>취소</Button>
     </form>}
     {!busy&&present !== false && <SecretDelete what={`트래커 ${label}`} onAct={() => del(`/api/trackers/${enc(t.id)}/secret?field=${field}`)} after={onChange} />}
-    {result&&<p role="status" className="basis-full">{result}</p>}{error&&<p role="alert" className="basis-full text-destructive">{error}</p>}
+    {result&&<p role="status" className="basis-full">{result}</p>}{error&&!editing&&<p role="alert" className="basis-full text-destructive">{error}</p>}
   </div>;
 }
 
@@ -220,21 +220,23 @@ function ExportSwitch({ t, onChange }: { t: Tracker; onChange: () => void }) {
   // 켜고 끄기는 전체 owner 만(서버 403) — 화면도 같은 판단(ORB-244)으로 끄고 이유를 보인다.
   const ownerWhy = usePermit().why("owner");
   return (
+    <fieldset className="min-w-0 space-y-1.5"><legend className="text-[13px] font-medium">새 이슈를 트래커에도 만들기</legend>
     <span className="inline-flex w-full flex-wrap items-center gap-1.5">
       <Tone tone={t.exportNew ? "ok" : "muted"}>{t.exportNew ? "새 이슈를 이 트래커에도 만들어요" : "새 이슈는 Orbit 에만"}</Tone>
       {t.exportNew ? (
-        <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={ownerWhy !== null} title={ownerWhy ?? undefined} onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: false })} ok="트래커에 만들기를 껐어요" after={onChange}>
+        <ActionButton size="sm" variant="ghost" className="rounded-md" disabled={ownerWhy !== null} title={ownerWhy ?? undefined} onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: false })} ok="트래커에 만들기를 껐어요" after={onChange}>
           끄기
         </ActionButton>
       ) : (
-        <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={jqlOnly || ownerWhy !== null} title={ownerWhy ?? (jqlOnly ? "JQL 로 붙인 Jira 는 어느 프로젝트에 만들지 몰라요 - 프로젝트 키로 붙여 주세요" : undefined)}
+        <ActionButton size="sm" variant="ghost" className="rounded-md" disabled={jqlOnly || ownerWhy !== null} disabledReason={ownerWhy ?? (jqlOnly ? "JQL 만으로는 만들 프로젝트를 알 수 없어요 - 프로젝트 키로 연결해 주세요" : null)} title={ownerWhy ?? (jqlOnly ? "JQL 로 붙인 Jira 는 어느 프로젝트에 만들지 몰라요 - 프로젝트 키로 붙여 주세요" : undefined)}
           onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, exportNew: true })} confirmTitle="새 이슈를 트래커에도 만들까요?" confirm={EXPORT_SWITCH_CONFIRM} confirmLabel="켜기" ok="새 이슈를 트래커에도 만들어요" after={onChange}>
-          켜기(전체 owner)
+          켜기
         </ActionButton>
       )}
       <Why why={ownerWhy} className="w-full" />
-      <span className="w-full text-xs text-pretty text-muted-foreground">{EXPORT_SWITCH_HELP}</span>
     </span>
+    <p className="text-xs text-muted-foreground">{EXPORT_SWITCH_HELP}</p>
+    </fieldset>
   );
 }
 
@@ -267,12 +269,13 @@ export function TrackerExports({ workId }: { workId: string }) {
 /** 금고 비밀 지우기 — 늘 확인창을 거친다(ORB-251). */
 function SecretDelete({ what, onAct, after }: { what: string; onAct: () => Promise<unknown>; after: () => void }) {
   const c = secretDeleteConfirm(what);
-  return <ActionButton size="xs" variant="ghost" onAct={onAct} confirmTitle={c.title} confirm={c.body} confirmLabel={c.label} danger ok="비밀 값을 지웠어요" after={after}>지우기</ActionButton>;
+  return <ActionButton size="sm" variant="ghost" onAct={onAct} confirmTitle={c.title} confirm={c.body} confirmLabel={c.label} danger ok="비밀 값을 지웠어요" after={after}>지우기</ActionButton>;
 }
 
 function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: string; onChange: () => void }) {
   // 뗀 직후 하위 칸이 지워진 트래커를 다시 읽어 404 나지 않게, 지우기 전에 먼저 내린다.
   const [leaving, setLeaving] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [saving,setSaving] = useState(false);
   // 서버와 같은 판정(ORB-299 J-28): 떼기·평문 http 바꾸기는 프로젝트 관리(mustManage), 지금 가져오기·연결 확인은 결정 권한(mustApprove)
   const permit = usePermit();
@@ -280,22 +283,35 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
   const decideWhy = permit.why("decide", t.projectId);
   // 평문 http 를 켜는 것은 토큰이 걸린 트래커면 전체 owner 도 필요(서버 mustOwnerForPlainToken — Codex r1)
   const plainOnWhy = manageWhy ?? (t.tokenEnv !== null || t.auth === "token" ? permit.why("owner") : null);
+  const failure = t.kind === "gitlab" ? (t.lastProbe?.project.state === "unavailable" ? t.lastProbe.project.reason : null) : t.kind === "jira" ? (t.lastJiraProbe?.ok === false ? t.lastJiraProbe.message : null) : t.lastGithubProbe?.ok === false ? t.lastGithubProbe.message : null;
+  const checked = t.kind === "gitlab" ? Boolean(t.lastProbe) : t.kind === "jira" ? Boolean(t.lastJiraProbe) : Boolean(t.lastGithubProbe);
+  // 줄 표지 하나: 연결 실패 > 마지막 가져오기 결과(실패·사용 불가·가져옴) > 아무 결과도 없을 때만 '확인 전'. 연결 확인을 안 했어도 가져오기 실패는 줄에 보인다.
+  const resultBadge = failure ? <Tone tone="bad">✕ 연결 실패</Tone> : !checked && t.lastResult === null ? <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone> : <ResultBadge r={t.lastResult} />;
+  const syncFailed = t.lastResult !== null && t.lastResult.status !== "ok";
+  const counts = t.lastSyncAt === null ? "아직 못 가져왔어요"
+    : `${syncFailed ? "마지막으로 가져온 이슈: " : ""}열림 ${t.counts.open} · 닫힘 ${t.counts.closed}`;
+  const probeButton = <ActionButton size="sm" variant="outline" busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving ? "비밀 저장 중… 끝나면 연결을 확인할 수 있어요" : decideWhy} onAct={() => post<GitLabProbe | JiraProbe | GithubProbe>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => ("ok" in r ? r.ok ? r.message : { text: r.message, tone: "bad" } : { text: r.project.state === "available" ? "기능 정보를 읽었어요" : r.project.reason, tone: r.project.state === "available" ? "ok" : r.project.state === "unavailable" ? "bad" : "warn" })} after={onChange}><Stethoscope /> {t.kind === "gitlab" ? "기능 확인" : "연결 확인"}</ActionButton>;
+  const syncButton = <ActionButton
+            size="sm"
+            variant="outline"
+            className="rounded-md"
+            busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving?"비밀 저장 중… 끝나면 연결을 확인할 수 있어요":decideWhy}
+            onAct={() => post<SyncResult>(`/api/trackers/${enc(t.id)}/sync`, {})}
+            ok={(r) => (r.status === "ok" ? `가져왔어요 - ${r.message}` : { text: `${RESULT[r.status]?.text ?? r.status}: ${r.message}`, tone: toastTone(RESULT[r.status]?.tone ?? "bad") })}
+            after={onChange}
+          >
+            <CloudDownload /> 지금 가져오기
+          </ActionButton>;
   return (
-    <li className="flex flex-col gap-2 rounded-xl px-3 py-3 transition-colors hover:bg-muted/50">
-      <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <KindBadge kind={t.kind} />
-        <span className="min-w-0 max-w-full truncate text-sm font-semibold" title={t.display}>{t.display}</span>
-        <a href={`#/work?project=${enc(t.projectId)}`} className="max-w-40 truncate rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground hover:underline" title={projectName || "프로젝트"}>
-          {projectName || "프로젝트"}
-        </a>
-        <span className="tnum text-xs text-muted-foreground">
-          열림 {t.counts.open} · 닫힘 {t.counts.closed}
-        </span>
-        <span className="ml-auto flex flex-wrap items-center gap-2">
-          <ResultBadge r={t.lastResult} />
-          <When iso={t.lastAttemptAt} className="text-xs" />
-        </span>
-      </div>
+    <div className="min-w-0">
+      <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<Ticket className="size-4" />} title={<>{t.display}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={t.display} meta={`${KIND_TEXT[t.kind]} · ${projectName || "프로젝트"} · ${counts}`}
+        wrapTitle={t.lastSyncAt === null || syncFailed} onClick={() => setExpanded((v) => !v)} tone={failure ? "bad" : undefined}
+        badges={<>{resultBadge}{t.plainHttp === "blocked" && <Tone tone="bad">■ 평문 전송 막힘</Tone>}{t.plainHttp === "allowed" && <Tone tone="warn">▲ 평문 전송 허용</Tone>}</>}
+        time={<When iso={t.lastAttemptAt} />}
+        action={failure ? <span className="flex flex-wrap items-center justify-end gap-2">{probeButton}{syncButton}</span> : syncButton} />
+      {failure && <p role="status" className="px-3 pb-2 text-xs break-words text-bad">{failure}</p>}
+      <div hidden={!expanded} className="space-y-3 border-t border-border p-3">
+      <a href={`#/work?project=${enc(t.projectId)}`} className="inline-flex min-h-6 items-center text-xs font-medium text-primary hover:underline">{projectName || "프로젝트"} 이슈 목록 보기</a>
       {/* 연결 확인이 같은 실패를 같은 말로 이미 보이면 한 줄만(ORB-292 S67) */}
       {t.lastResult && t.lastResult.message !== "" && !(t.kind === "github" && t.lastGithubProbe?.ok === false && t.lastGithubProbe.message === t.lastResult.message) && <p className={cn("text-xs break-words text-pretty", t.lastResult.status === "ok" ? "text-muted-foreground" : "text-bad")}>{t.lastResult.message}</p>}
       {t.kind === "gitlab" && <ProbeView p={t.lastProbe} />}
@@ -318,7 +334,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
         {t.auth === "token" && <fieldset disabled={saving} className="w-full min-w-0 space-y-1"><p className="text-xs text-muted-foreground">OS 자격 증명 저장소 · 전체 owner 만 바꿀 수 있어요</p><SecretEditor t={t} field="token" onChange={onChange} onBusyChange={setSaving} />{t.kind === "jira" && <SecretEditor t={t} field="email" onChange={onChange} onBusyChange={setSaving} />}</fieldset>}
         {t.auth === "env" && (
           <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-            토큰 이름 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[11px]">{t.tokenEnv ?? "없음(공개 프로젝트)"}</code>
+            토큰 이름 <code className="rounded bg-secondary px-1.5 py-0.5 font-mono text-xs">{t.tokenEnv ?? "없음(공개 프로젝트)"}</code>
             {t.tokenEnv !== null && <Tone tone={t.tokenPresent ? "ok" : "warn"}><span aria-hidden="true">{t.tokenPresent ? "✓" : "!"}</span> {t.tokenPresent ? "환경변수 있음" : "환경변수 비어 있음"}</Tone>}
           </span>
         )}
@@ -330,14 +346,14 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
               {t.plainHttp === "allowed" ? "평문 http(허용됨 - 암호화 없이 나감)" : "평문 http 막힘(가져오지 않음)"}
             </Tone>
             {t.plainHttp === "allowed" ? (
-              <ActionButton size="xs" variant="ghost" className="rounded-full" disabled={manageWhy !== null} onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, allowPlainHttp: false })} ok="평문 http 허용을 껐어요" after={onChange}>
+              <ActionButton size="sm" variant="ghost" className="rounded-md" disabled={manageWhy !== null} onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, allowPlainHttp: false })} ok="평문 http 허용을 껐어요" after={onChange}>
                 허용 끄기
               </ActionButton>
             ) : (
               <ActionButton
-                size="xs"
+                size="sm"
                 variant="ghost"
-                className="rounded-full"
+                className="rounded-md"
                 disabled={plainOnWhy !== null}
                 onAct={() => api("PATCH", `/api/trackers/${enc(t.id)}`, { version: t.version, allowPlainHttp: true })}
                 confirmTitle="평문 http 를 허용할까요?"
@@ -356,39 +372,12 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
         <span className="text-xs text-muted-foreground">{t.intervalMin}분마다(하트비트가 돌 때)</span>
         <IdChip id={t.id} />
         <span className="ml-auto flex flex-wrap gap-2">
-          <ActionButton
-            size="sm"
-            variant="secondary"
-            className="rounded-full"
-            busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving?"비밀 저장 중… 끝나면 연결을 확인할 수 있어요":decideWhy}
-            onAct={() => post<SyncResult>(`/api/trackers/${enc(t.id)}/sync`, {})}
-            ok={(r) => (r.status === "ok" ? `가져왔어요 - ${r.message}` : { text: `${RESULT[r.status]?.text ?? r.status}: ${r.message}`, tone: toastTone(RESULT[r.status]?.tone ?? "bad") })}
-            after={onChange}
-          >
-            <CloudDownload /> 지금 가져오기
-          </ActionButton>
-          {t.kind === "gitlab" && (
-            <ActionButton
-              size="sm"
-              variant="ghost"
-              className="rounded-full"
-              busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving?"비밀 저장 중… 끝나면 연결을 확인할 수 있어요":decideWhy}
-              onAct={() => post<GitLabProbe>(`/api/trackers/${enc(t.id)}/probe`, {})}
-              ok={(r) => `확인했어요 - API ${r.apiVersion === "unknown" ? "모름" : r.apiVersion}${r.gitRangeOnly === true ? " · git 범위 경로만" : ""}`}
-              after={onChange}
-            >
-              <Stethoscope /> 기능 확인
-            </ActionButton>
-          )}
-          {t.kind !== "gitlab" && (
-            <ActionButton size="sm" variant="ghost" className="rounded-full" busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving?"비밀 저장 중… 끝나면 연결을 확인할 수 있어요":decideWhy} onAct={() => post<{ ok: boolean; message: string }>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => (r.ok ? r.message : { text: r.message, tone: "bad" })} after={onChange}>
-              <Stethoscope /> 연결 확인
-            </ActionButton>
-          )}
+          {/* 연결 실패일 때는 「연결 확인」·「지금 가져오기」 둘 다 줄 끝에 늘 보인다 - 여기에는 줄 끝에 없는 쪽만 */}
+          {!failure && probeButton}
           <ActionButton
             size="sm"
             variant="ghost"
-            className="rounded-full text-bad hover:text-bad"
+            className="rounded-md text-bad hover:text-bad"
             disabled={manageWhy !== null}
             onAct={async () => { setLeaving(true); try { const r = await del<{ warning?: string }>(`/api/trackers/${enc(t.id)}`); if (r.warning) toast(r.warning, "bad"); return r; } catch (e) { setLeaving(false); throw e; } }}
             confirmTitle="트래커를 뗄까요?"
@@ -406,7 +395,8 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
         {manageWhy !== decideWhy && <Why why={manageWhy} className="w-full text-right" />}
         {t.plainHttp === "blocked" && plainOnWhy !== manageWhy && <Why why={plainOnWhy} className="w-full text-right" />}
       </div>
-    </li>
+      </div>
+    </div>
   );
 }
 
@@ -418,16 +408,16 @@ function AuthTrackerForm({ kind, fields, onAdded }: { kind: Tracker["kind"]; fie
   const [email, setEmail] = useState("");
   const auth = choice || (kind === "github" ? "gh" : vault.data?.ok ? "token" : kind === "jira" ? "env" : "none");
   return <div className="min-w-0 space-y-4">
-    <label className="block space-y-1 text-sm" htmlFor={`${uid}-auth`}><span>인증 방식</span><NativeSelect id={`${uid}-auth`} value={auth} onChange={(e) => { setChoice(e.target.value); setToken(""); setEmail(""); }} className="w-full">
+    <Field label="인증 방식" htmlFor={`${uid}-auth`}><NativeSelect {...fieldAria(`${uid}-auth`)} value={auth} onChange={(e) => { setChoice(e.target.value); setToken(""); setEmail(""); }} className="w-full">
       {kind === "github" && <NativeSelectOption value="gh">이 PC 의 gh 로그인</NativeSelectOption>}
       {kind === "gitlab" && <NativeSelectOption value="none">없음(공개 프로젝트)</NativeSelectOption>}
       <NativeSelectOption value="token" disabled={!vault.data?.ok}>토큰 입력(OS 자격 증명 저장소)</NativeSelectOption>
       {kind !== "github" && <NativeSelectOption value="env">환경변수 이름(고급)</NativeSelectOption>}
-    </NativeSelect></label>
+    </NativeSelect></Field>
     {vault.data?.ok === false && <p className="break-words text-xs text-warn">{vault.data.reason} {kind === "github" ? "gh auth login 으로 로그인하세요." : "값은 orbit up 을 띄운 셸에 두고 환경변수 이름을 적으세요."}</p>}
     <SpecForm key={auth} fields={fields.filter((f) => !["tokenEnv", "emailEnv"].includes(f.name) || auth === "env")} submitLabel="붙이기" footer={auth === "token" ? <div className="w-full min-w-0 space-y-3">
-      {kind === "jira" && <label htmlFor={`${uid}-email`} className="block space-y-1 text-sm"><span>이메일</span><Input id={`${uid}-email`} type="password" autoComplete="new-password" required value={email} onChange={(e) => setEmail(e.target.value)} /></label>}
-      <label htmlFor={`${uid}-token`} className="block space-y-1 text-sm"><span>{kind === "jira" ? "API 토큰" : "토큰"}</span><Input id={`${uid}-token`} type="password" autoComplete="new-password" required value={token} onChange={(e) => setToken(e.target.value)} /></label>
+      {kind === "jira" && <Field label="이메일" htmlFor={`${uid}-email`} required><Input {...fieldAria(`${uid}-email`, { required: true })} type="password" autoComplete="new-password" required value={email} onChange={(e) => setEmail(e.target.value)} /></Field>}
+      <Field label={kind === "jira" ? "API 토큰" : "토큰"} htmlFor={`${uid}-token`} required><Input {...fieldAria(`${uid}-token`, { required: true })} type="password" autoComplete="new-password" required value={token} onChange={(e) => setToken(e.target.value)} /></Field>
       <p className="text-xs text-muted-foreground">전체 owner 만 저장할 수 있어요. 저장 후에는 값은 보이지 않고 있음·없음(시크릿 저장소를 읽지 못하면 확인 불가)만 보여요.</p>
     </div> : undefined} onSubmit={async (v) => {
       if (auth === "token" && !vault.data?.ok) throw new Error("시크릿 저장소를 쓸 수 없어요. 인증 방식을 다시 골라 주세요.");
@@ -456,7 +446,7 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
         compact
         title="트래커를 붙이려면 먼저 프로젝트가 필요해요"
         action={
-          <Button asChild size="sm" className="rounded-full">
+          <Button asChild size="sm" className="rounded-md">
             <a href="#/projects">프로젝트로</a>
           </Button>
         }
@@ -493,7 +483,7 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
           fields={[
             { name: "projectId", label: "프로젝트", type: "select", options: projectOpts },
             { name: "baseUrl", label: "GitLab 주소", required: true, placeholder: "https://gitlab.example.com", mono: true },
-            { name: "projectPath", label: "프로젝트 경로(또는 숫자 id)", required: true, placeholder: "group/project", mono: true },
+            { name: "projectPath", label: "프로젝트 경로 또는 번호", required: true, placeholder: "group/project", mono: true },
             {
               name: "tokenEnv",
               label: "토큰 환경변수 이름",
@@ -518,6 +508,7 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
 
 export function TrackersPage() {
   const dir = useDir();
+  const [adding, setAdding] = useState(false);
   const q = useApi<{ trackers: Tracker[] }>("/api/trackers");
   const refresh = () => {
     q.reload();
@@ -527,32 +518,21 @@ export function TrackersPage() {
   if (!q.data) return <PageSkeleton />;
   const ts = q.data.trackers;
   return (
-    <div className="space-y-6">
+    <div className="space-y-7">
       <PageHeader
         title="트래커"
-        description="GitHub Issues·GitLab·Jira Cloud 이슈를 이슈로 가져와요. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고, Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않아요."
+        description="GitHub·GitLab·Jira 의 이슈를 가져와요."
         actions={
-          <Button size="sm" className="rounded-full" onClick={() => jumpToForm("add-tracker")}>
+          <Button size="sm" className="rounded-md" onClick={() => { setAdding(true); requestAnimationFrame(() => jumpToForm("add-tracker")); }}>
             <Plus /> 트래커 붙이기
           </Button>
         }
       />
-      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
-        <Section title="붙은 트래커" description={ts.length > 0 ? `${ts.length}개` : undefined} bodyClassName="px-2 pb-2">
-          {ts.length === 0 ? (
-            <EmptyState title="아직 붙은 트래커가 없어요" hint="GitHub·GitLab·Jira 이슈를 가져오면 담당 에이전트가 집을 수 있어요. 착수는 늘 사람이 카드로 정해요. 「트래커 붙이기」 칸에서 붙여요." />
-          ) : (
-            <ul className="divide-y divide-border/50">
-              {ts.map((t) => (
-                <TrackerRow key={t.id} t={t} projectName={dir.projectOf(t.projectId)?.name ?? ""} onChange={refresh} />
-              ))}
-            </ul>
-          )}
-        </Section>
-        <Section title="트래커 붙이기" id="add-tracker" description="프로젝트 owner 만 붙이고 뗄 수 있어요. 지금 가져오기는 그 프로젝트의 결정 권한이 있으면 돼요.">
-          <AddTracker onAdded={refresh} />
-        </Section>
-      </div>
+      <details className="text-[13px] text-muted-foreground"><summary className="min-h-6 cursor-pointer">트래커 사용 안내</summary><p>제목·본문은 트래커에서 고쳐요. Orbit 에서 바꾼 상태는 자동으로 보내지 않아요. 붙이고 떼기는 프로젝트 owner, 지금 가져오기와 연결 확인은 결정 권한이 필요해요.</p></details>
+      {ts.length === 0 ? <EmptyState title="아직 붙은 트래커가 없어요" hint="머리의 트래커 붙이기로 이슈를 가져올 곳을 연결해 주세요." /> :
+        <ListGroup title="붙은 트래커" count={ts.length}>{ts.map((t) => <TrackerRow key={t.id} t={t} projectName={dir.projectOf(t.projectId)?.name ?? ""} onChange={refresh} />)}</ListGroup>}
+      {adding && <Section variant="boxed" title="새 트래커" id="add-tracker"><AddTracker onAdded={() => { setAdding(false); refresh(); }} /></Section>}
+
     </div>
   );
 }
@@ -582,7 +562,7 @@ export function TrackerNote({ workId }: { workId: string }) {
           </Tone>
         )}
         {i.tracker && <KindBadge kind={i.tracker.kind} />}
-        {i.externalRef && <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-[12px]" title={i.externalKey ?? i.externalRef}>{i.externalKey ?? i.externalRef}</code>}
+        {i.externalRef && <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-xs" title={i.externalKey ?? i.externalRef}>{i.externalKey ?? i.externalRef}</code>}
         {i.externalAssignee && <span className="text-xs text-muted-foreground">Jira 담당: {i.externalAssignee}</span>}
         {isWebUrl(i.url) && (
           <a href={i.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
@@ -609,7 +589,7 @@ export function TrackerNote({ workId }: { workId: string }) {
           <div className="flex justify-end">
             <ActionButton
               size="sm"
-              className="rounded-full"
+              className="rounded-md"
               disabled={text.trim() === ""}
               disabledReason="남길 댓글을 적어 주세요"
               freeze={() => text}

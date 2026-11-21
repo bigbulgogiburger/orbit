@@ -59,7 +59,7 @@ test("ORB-269 감사 기록 화면: 본문은 이름표·대상 이름, 원래 �
   const s = ui("pages/settings.tsx");
   assert.match(s, /<span className="text-sm">\{auditActionText\(e\.action\)\}<\/span>/);
   assert.match(s, /\{name\(e\) && <span [^>]*>\{name\(e\)\}<\/span>\}/);
-  assert.match(s, /<code className="font-mono text-\[11px\] text-muted-foreground" title="동작 코드 - 문의할 때 알려 주세요">\{e\.action\}<\/code>/);
+  assert.match(s, /badges=\{<CodeHint code=\{e\.action\} \/>\}/);
   assert.doesNotMatch(s, /bg-secondary px-1\.5 py-0\.5 font-mono text-\[12px\] text-secondary-foreground">\{e\.action\}/, "영어 코드 칩이 본문으로 남았다");
   assert.match(s, /onClick=\{rememberScroll\}\n\s+href=\{subjectHref\(e\.subject\)!\}/);
   assert.match(s, /requestAnimationFrame\(\(\) => window\.scrollTo\(\{ top: y \}\)\)/);
@@ -154,7 +154,7 @@ test("ORB-269 알림 채널: 시험 발송이 배송 기록에 '시험' 줄 · �
   assert.match(c, /function DeliveryLog\(\{ ch \}: \{ ch: ChannelView \}\)/);
   assert.match(c, /if \(deliveries\.length === 0 && queued\.length === 0 && test === null\) return <EmptyState/);
   assert.match(c, /<Tone tone="info">시험<\/Tone>/);
-  assert.match(c, /<label htmlFor=\{`cap-\$\{ch\.id\}`\} className="text-xs text-muted-foreground">하루 비긴급 상한<\/label>/);
+  assert.match(c, /<Field label="하루 비긴급 상한" htmlFor=\{`cap-\$\{ch\.id\}`\}/);
   assert.doesNotMatch(c, /aria-label="하루 비긴급 상한"/, "이름표가 aria-label 에만");
   assert.match(c, /!ch\.secretPresent && <span className="w-full text-xs text-bad">데몬 환경에 이 이름의 값이 없어요 - 지금 보내면 실패해요/);
   assert.match(c, /warnWhenChecked: "⚠ 켰어요/);

@@ -61,9 +61,9 @@ test("ORB-301 Z-37 - a deploy card whose branch got a new commit expires as STAL
 
 test("ORB-301 - on an applied deploy card the deploy result sits above the body ('적용한 결과는 위에' is true); 기한 only while waiting", () => {
   const src = ui("pages/approvals.tsx");
-  const deploy = src.indexOf('{a.kind === "deploy" && <DeployApproval a={a} />}');
+  const deploy = src.indexOf('<DeployApproval a={a} />');
   const note = src.indexOf("{APPLIED_BODY_NOTE}");
-  const body = src.indexOf("<Markdown text={localizeTimes(a.body)}");
+  const body = src.indexOf("<CardBody a={a}");
   assert.ok(deploy > 0 && note > 0 && body > 0);
   assert.equal(src.split("<DeployApproval").length - 1, 1, "배포 결과가 두 번 그려진다");
   assert.ok(deploy < note && deploy < body, "배포 결과가 본문 아래에 있다");
@@ -111,8 +111,8 @@ test("ORB-301 - a diagnosis a person pressed is recorded as a human wake ('사�
     }
   }
   assert.deepEqual(wakeWho({ source: "tracker", work: "pickup", trigger: "auto", target: { workItemId: "w" } }), { source: "트래커", work: "이슈 집기" });
-  assert.match(ui("pages/heartbeat.tsx"), /\{who\.source\}<\/Tone>/);
-  assert.match(ui("pages/heartbeat.tsx"), /<span className="font-medium">\{who\.work\}<\/span>/);
+  assert.match(ui("pages/heartbeat.tsx"), /meta=\{<span[^>]*>\{who\.source\}/);
+  assert.match(ui("pages/heartbeat.tsx"), /title=\{`\$\{who\.work\} · \$\{hideCodes\(w\.reason\)\}/);
 });
 
 test("ORB-301 - home news title follows the run status (a stopped delegation is not '마쳤어요'); one chip for 막힘·미확인 항목·알림; tree wording on the decision card", () => {
@@ -124,13 +124,14 @@ test("ORB-301 - home news title follows the run status (a stopped delegation is 
   const home = ui("pages/home.tsx");
   assert.match(home, /title: runNewsTitle\(what, r\.status\),/);
   assert.doesNotMatch(home, /실행을 마쳤어요`/);
-  // 칩이 둘이면 같은 거르기(alert)로 둘 다 눌린 모양이 됐다 — 거르기마다 칩 하나.
-  const chips = [...home.matchAll(/<SummaryPill [^\n]*active=\{filter === "(\w+)"\}/g)].map((m) => m[1]);
+  // 칩이 둘이면 같은 거르기(alert)로 둘 다 눌린 모양이 됐다 — 거르기마다 숫자 하나(ORB-363 이후 숫자는 StatFilter).
+  const chips = [...home.matchAll(/<StatFilter f="(\w+)"/g)].map((m) => m[1]);
   assert.equal(new Set(chips).size, chips.length, `같은 거르기 칩이 둘이다: ${chips.join(",")}`);
   assert.ok(chips.includes("alert"));
   const repo = ui("pages/repo.tsx");
   assert.doesNotMatch(repo, /새 커밋이 오거나 정책이 바뀌면/);
-  assert.match(repo, /변경 내용\(tree\)이나 정책이 바뀌면 이 카드의 답은 적용되지 않아요/);
+  assert.match(repo, /변경 내용이나 정책이 바뀌면 답이 만료돼요/);
+  assert.match(repo, /같은 내용의 커밋은 답이 이어져요/);
   assert.doesNotMatch(ui("components/merge-gate.tsx"), /새 커밋이 오면 효력이 없어져요/);
 });
 

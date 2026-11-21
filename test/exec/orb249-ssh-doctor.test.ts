@@ -78,7 +78,7 @@ test("ORB-249 화면: 도구 표는 'ssh 프로그램 · 이 PC 에 있음', 장
   assert.match(src, /<StateBadge k=\{d\.ok \? "pass" : "fail"\} text=\{toolVerdict\(d\)\} \/>/);
   assert.equal(toolVerdict({ ok: true, reason: null }), "이 PC 에 있음");
   assert.equal(toolVerdict({ ok: false, reason: "설치 안 됨 - PATH 에서 ssh 실행 파일을 찾지 못했어요" }), "쓸 수 없음");
-  assert.match(src, /\{doc && <StateBadge k=\{doc\.ok \? "pass" : "fail"\} text=\{locationVerdict\(l\.kind, doc\.ok\)\} \/>\}/);
+  assert.match(src, /\{doc \? <StateBadge k=\{doc\.ok \? "pass" : "fail"\} text=\{locationVerdict\(l\.kind, doc\.ok\)\} \/> : <Tone tone="muted"><span aria-hidden="true">○<\/span> 확인 전<\/Tone>\}/);
   assert.match(src, /kind === "ssh" \? \(ok \? "원격 연결 됨" : "원격 헬스 체크 실패"\)/, "닿았는데 저장소만 없을 때도 '닿지 못함'이라 한다");
   assert.doesNotMatch(src, /"원격에 닿지 못함"|"엔진에 닿지 못함"/);
   assert.match(src, /\{doc && !doc\.ok && <DoctorDetail text=\{doc\.detail\} \/>\}/, "장소 헬스 체크 원문(자세히)이 화면에 없다");

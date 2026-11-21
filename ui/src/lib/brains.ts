@@ -1,7 +1,7 @@
 // 두뇌 화면의 응답 읽기와 표시 결정(ORB-195) — React 없는 순수 함수라 루트 시험이 직접 부른다.
 // 서버 응답 모양에 기대는 곳을 여기 한 곳에 모았다. 칸이 없거나 모르는 값이면 늘 안전한 쪽(키 확인 불가·방식 모름·고를 수 없음)으로 읽는다.
 import { BRAIN_KIND, type ToneName } from "./labels.ts";
-import type { Brain, BrainAuthMode, BrainProbe } from "./types.ts";
+import type { Brain, BrainAuthMode, BrainProbe, ReadOnlyStatus } from "./types.ts";
 
 export type BrainChip = { sym: string; text: string; tone: ToneName };
 export type KeyState = "present" | "absent" | "unknown";
@@ -16,7 +16,7 @@ export type LoginView = BrainChip & { hint: string | null };
 export const OWNER_ONLY_REASON = "전체 owner 만 모델을 만들고 고치고 지울 수 있어요";
 export const NEED_BRAIN = "먼저 모델을 연결해 주세요.";
 /** 연결 확인을 아직 안 한 두뇌 — 홈 첫 세팅·두뇌 화면이 같은 말(ORB-329 20). */
-export const PROBE_NOT_YET = "연결 확인 필요";
+export const PROBE_NOT_YET = "연결 확인 전";
 /** 두뇌가 없어 에이전트를 못 만들 때 — 홈·조직도·만들기 창 두 탭이 같은 말과 같은 단추를 쓴다(ORB-294 B-30·S31). */
 export const AGENT_NEED_BRAIN = "에이전트는 모델이 있어야 만들 수 있어요 - 먼저 모델을 연결해 주세요.";
 export const BRAIN_LINK = "모델 연결하러 가기";
@@ -321,9 +321,15 @@ export const brainPickText = (b: Brain): string => [b.name, brainKindText(b), au
 /** 연결 확인 결과 표지 — 홈 첫 세팅과 두뇌 카드가 같은 말을 한다(ORB-320 1). */
 export const PROBE_STATE: Readonly<Record<BrainProbe["status"], { sym: string; text: string; tone: ToneName }>> = {
   pass: { sym: "✓", text: "연결됨", tone: "ok" },
-  warn: { sym: "▲", text: "연결됨 · 확인 일부 못 함", tone: "warn" },
+  warn: { sym: "▲", text: "확인 일부 못 함", tone: "warn" },
   fail: { sym: "✕", text: "연결 안 됨", tone: "bad" },
 };
+
+/**
+ * 읽기 전용 모델의 확인 결과를 목록 줄에도 올릴지 - 지금 지문으로 증명된 것만 줄에서 뺀다.
+ * 실패(쓰기가 됨)·증명 못 함·낡음·확인 안 함(null)은 펼치지 않아도 줄에 보인다. 읽기 전용이 아닌 모델(undefined)은 해당 없음.
+ */
+export const readOnlyOnRow = (s: ReadOnlyStatus | null | undefined): boolean => s !== undefined && !(s !== null && s.current && s.verdict === "proved");
 
 /** 서버가 보관한 마지막 연결 확인(ORB-272 — 지금 설정과 같을 때만 온다). 모양이 이상하면 null(모름 — '아직 안 함'). */
 export function savedProbe(b: Brain): { status: BrainProbe["status"]; at: string | null } | null {

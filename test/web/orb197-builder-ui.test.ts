@@ -1,3 +1,4 @@
+import { fieldParts } from "../helpers/field-parts.ts";
 // ORB-197 화면 소스 — 설명해서 만들기는 에이전트를 만들지 않고(저장은 기존 POST /api/agents 하나), 스위치는 초안과 무관하게 늘 꺼진 채 시작하며,
 // 두뇌가 없을 때 #196 의 createOnly 연결 길을 다시 쓰고, 대화 창은 목적과 무관하며, 지침 고치기는 version 과 CONFLICT code 로 다룬다.
 import assert from "node:assert/strict";
@@ -102,13 +103,13 @@ function renderChat(session: unknown, onSend: (t: string) => Promise<void>): VNo
   const module = { exports: {} as Record<string, any> };
   const state: unknown[] = [];
   let i = 0;
-  const react = { useState: (init: unknown) => { const k = i++; if (!(k in state)) state[k] = init; return [state[k], (v: unknown) => { state[k] = v; }]; } };
+  const react = { useId: () => "chat-answer", useState: (init: unknown) => { const k = i++; if (!(k in state)) state[k] = init; return [state[k], (v: unknown) => { state[k] = v; }]; } };
   const loose = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
   const src = transformSync(ui("components/clarify-chat.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code;
   runInNewContext(src, {
     module, exports: module.exports, Promise, Error, Fragment: "Fragment",
     jsx: (type: unknown, props: VNode["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
-    require: (name: string) => (name === "react" ? react : name === "cn" ? { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") } : name === "@/lib/clarify" ? clarify : name === "@/lib/store" ? { toast() {} } : loose),
+    require: (name: string) => (name === "react" ? react : name === "cn" ? { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") } : name === "@/components/common" ? fieldParts : name === "@/lib/clarify" ? clarify : name === "@/lib/store" ? { toast() {} } : loose),
   });
   const out: VNode[] = [];
   const walk = (n: unknown) => {

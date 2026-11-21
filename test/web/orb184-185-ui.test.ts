@@ -1,3 +1,4 @@
+import { settingsFrame } from "../helpers/settings-frame.ts";
 // ORB-184·ORB-185 화면 시험 — 소스를 esbuild 로 바꿔 vm 에서 돌리고, 그린 JSX 트리(ActionButton 의 props 포함)를 직접 읽는다.
 // 데이터 훅·공용 부품은 가짜이고, 화면이 거는 조건(권한·종류·상태)은 진짜 소스다.
 import assert from "node:assert/strict";
@@ -8,16 +9,16 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { ApiError } from "../../ui/src/lib/api.ts";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
-import { appVerificationText, deployErrorText, failureHelp } from "../../ui/src/lib/deploy-text.ts";
+import { appVerificationText, deployErrorText, deploymentView, failureHelp } from "../../ui/src/lib/deploy-text.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as budgetView from "../../ui/src/lib/budget-view.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
-import { WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
+import { otherActorName, WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
 import * as clarifyLib from "../../ui/src/lib/clarify.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
-import * as deployProgress from "../../ui/src/lib/deploy-progress.ts";
+import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
 
 // vm 안에서 만든 배열·객체는 다른 realm 이라 deepStrictEqual 이 프로토타입 때문에 어긋난다 — JSON 으로 풀어 비교한다.
 const eq = (actual: unknown, expected: unknown) => assert.deepStrictEqual(actual === undefined ? undefined : JSON.parse(JSON.stringify(actual)), expected);
@@ -48,9 +49,11 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
     Fragment: "Fragment",
     require(name: string) {
       if (name === "react") return react;
+      if (name === "@/components/common" && !(name in mocks)) return new Proxy(settingsFrame, { get: (target, key) => target[String(key)] ?? String(key) });
+      if (name === "@/hooks/use-directory" && !(name in mocks)) return { useDir: () => ({ agentOf: () => undefined }) };
       if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
-      if (name === "@/lib/deploy-progress") return deployProgress;
       if (name in mocks) return mocks[name];
+      if (name === "@/lib/deploy-guide") return deployGuide;
       if (name === "@/lib/permissions") return permissions;
       if (name === "@/hooks/use-permit") return permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]);
       if (name === "@/lib/api") return fakeApi;
@@ -67,7 +70,11 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
 function kids(n: unknown): unknown[] {
   if (n == null || typeof n === "boolean" || typeof n !== "object") return [];
   if (Array.isArray(n)) return n.flatMap(kids);
-  return (n as Node).children.flatMap((c) => (Array.isArray(c) ? c : [c]));
+  const node = n as Node;
+  // 공용 부품 대역은 이름("ListRow")일 수도, 실제 함수(settingsFrame)일 수도 있다 - 어느 쪽이든 줄의 보이는 칸을 읽는다
+  const isRow = node.type === "ListRow" || (typeof node.type === "function" && node.type.name === "ListRow");
+  const slots = isRow ? [node.props.title, node.props.meta, node.props.badges, node.props.time, node.props.action] : [];
+  return [...node.children, ...slots].flatMap((c) => (Array.isArray(c) ? c : [c]));
 }
 function walk(n: unknown, f: (x: Node) => void, deep = false): void {
   if (n == null || typeof n === "boolean" || typeof n !== "object") return;
@@ -85,7 +92,7 @@ function text(n: unknown, deep = false): string {
   if (typeof n === "object") {
     const node = n as Node;
     if (deep && typeof node.type === "function") return text((node.type as (p: unknown) => unknown)({ ...node.props, children: node.children }), deep);
-    return node.children.map((c) => text(c, deep)).join("");
+    return kids(node).map((c) => text(c, deep)).join("");
   }
   return String(n);
 }
@@ -340,7 +347,7 @@ function workPage(w: Record<string, unknown>) {
   return mod.WorkItemPage({ id: "w1" });
 }
 function require_labels() {
-  return { PRIORITY: { P2: { text: "높음", tone: "warn" } }, WORK: { todo: { text: "할 일" }, done: { text: "끝" }, backlog: { text: "백로그" }, blocked: { text: "막힘" }, cancelled: { text: "취소" } }, WORK_BOARD: [], WORK_KIND: { incident: "장애", task: "작업" }, workNextOf };
+  return { PRIORITY: { P2: { text: "높음", tone: "warn" } }, WORK: { todo: { text: "할 일" }, done: { text: "끝" }, backlog: { text: "백로그" }, blocked: { text: "막힘" }, cancelled: { text: "취소" } }, WORK_BOARD: [], WORK_KIND: { incident: "장애", task: "작업" }, OTHER_ACTOR: { observe: "모니터링" }, otherActorName, workNextOf };
 }
 
 test("ORB-184 incident 이슈 화면은 '끝으로' 버튼과 재오픈 안내를 보인다", async () => {
@@ -446,7 +453,7 @@ test("ORB-185 reject: 계속 멈춤 문장이 없으면(접수만·열린 카드
   for (const keptStoppedNote of [null, undefined]) {
     const tree = budgetNotice(policy({ id: "i1", approvalId: "ap1", approvalStatus: "answered", openedAt: "x", keptStoppedNote }));
     const html = text(tree);
-    assert.match(html, /카드에서 한도를 올리고 재개할 수 있어요/);
+    assert.match(html, /카드에 답하고 적용해야 다시 시작해요/);
     assert.match(html, /카드로 가기/);
     assert.equal(byType(tree, "a")[0]?.props.href, "#/approvals/ap1");
   }
@@ -495,7 +502,7 @@ test("ORB-185 배포 기록의 reason 칸도 같은 번역을 지난다", () => 
   const mod = load("components/deploy.tsx", "", {
     "@/lib/store": sessionOf("approver"),
     "@/hooks/use-directory": { useDir: () => dirOf({ personName: () => "사람" }) },
-    "@/lib/deploy-text": { appVerificationText, deployErrorText, failureHelp }, // ORB-317 옛 '실측 대기' 떼기
+    "@/lib/deploy-text": { appVerificationText, deployErrorText, deploymentView, failureHelp }, // ORB-317 옛 '실측 대기' 떼기
     "@/lib/run-text": runText, // ORB-255: 이유 문장은 run-text 의 deployReasonLine 이 deployErrorText 로 만든다(코드는 보조 표지 CodeHint 로만)
   });
   const d = (reason: string) => ({ id: "d1", status: "failed", reason, queueId: null, buildNumber: null, appVerification: "", updatedAt: "t", lockReleased: null });
@@ -510,7 +517,7 @@ test("ORB-356 publickey failure renders cause, repair and fresh-card link withou
   const mod = load("components/deploy.tsx", "", {
     "@/lib/store": sessionOf("approver"),
     "@/hooks/use-directory": { useDir: () => dirOf() },
-    "@/lib/deploy-text": { appVerificationText, deployErrorText, failureHelp },
+    "@/lib/deploy-text": { appVerificationText, deployErrorText, deploymentView, failureHelp },
     "@/lib/run-text": runText,
   });
   const d = { id: "d1", projectId: "p1", status: "failed", reason: "JENKINS_FAILURE", queueId: 7, buildNumber: 42, appVerification: "",
@@ -519,7 +526,7 @@ test("ORB-356 publickey failure renders cause, repair and fresh-card link withou
   const rendered = text(tree);
   assert.match(rendered, /Jenkins 가 저장소를 못 읽어요/);
   assert.match(rendered, /SSH 공개 키.*배포 키/);
-  assert.match(rendered, /새 배포 카드 받으러 가기/);
+  assert.match(rendered, /새 배포 카드 받기/);
   assert.equal(byType(tree, "pre").length, 0);
   const legacy = text(mod.DeploymentStatus({ d: { ...d, failure: { ...d.failure, console: "opaque-job-only-value" } }, reload: () => {} }));
   assert.doesNotMatch(legacy, /opaque-job-only-value|가린 Jenkins 콘솔/);
@@ -539,7 +546,7 @@ test("ORB-184 reject: 서버가 아는 리뷰 이름(reviewBrainKnown true·null
 function agentForm(role: string, preset: Record<string, string> = {}) {
   const mod = load("components/create-dialogs.tsx", "\nexport { CreateBody };", {
     "@/hooks/use-api": apiOf({ "/api/brains": { brains: [{ name: "fake", label: "가짜" }], reviewProfiles: [] } }),
-    "@/hooks/use-directory": { useDir: () => dirOf({ projects: [{ id: "p1", name: "다른 레인 프로젝트" }] }) },
+    "@/hooks/use-directory": { useDir: () => dirOf({ projects: [{ id: "p1", name: "다른 레인 프로젝트" }, { id: "p2", name: "내 프로젝트" }] }) }, // 여럿일 때의 약속(ORB-272). 꼭 하나일 때는 미리 고른다 - bm-w8-fixes.test.ts
     "@/lib/labels": { MODE: {}, ROLE: { lead: "담당", builder: "구현" }, WORK_KIND: {}, BRAIN_KIND: {} },
     "@/lib/brains": brainsLib,
     "@/lib/clarify": clarifyLib,
