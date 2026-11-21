@@ -327,7 +327,11 @@ export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
     const line = runLine(r, estop?.now);
     const href = candidateRunHref(r, agent.projectId);
     const title = line.hash ? line.text.replace(`후보 ${line.hash}`, "후보 준비됨") : line.text;
-    return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="hover:underline">{runKindLabel(r)} · {title}</a>} wrapTitle
+    const next = href ? { href, label: "바뀐 내용 보기" } : r.workItemId ? { href: `#/work/${enc(r.workItemId)}`, label: "이슈 보기" } : null;
+    return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 hover:underline">
+      <span className="shrink-0">{runKindLabel(r)}</span>{" "}
+      <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">{title}</span>
+    </a>} wrapTitle
       meta={<span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <CodeHint code={line.code} /><CodeHint code={line.hash} title="후보 커밋 해시" />
         {line.reason && <span className="basis-full">{line.reason} <CodeHint code={line.reasonCode} /></span>}
@@ -339,8 +343,8 @@ export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
         {typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}
       </span>}
       badges={<StateBadge k={reviewBadge(r, line.text) ?? r.status} />}
-      time={<span className="flex flex-wrap items-center gap-2 sm:justify-end"><When iso={r.startedAt} /><IdChip id={r.id} /></span>}
-      action={href ? <Button asChild size="sm" variant="outline"><a href={href}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button asChild size="sm" variant="outline"><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />;
+      time={<span className="inline-flex max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1"><When iso={r.startedAt} /><IdChip id={r.id} className="min-h-6" /></span>}
+      action={next ? <span className="px-3 pb-2 sm:pb-0 sm:pt-2"><Button asChild size="sm" variant="outline"><a href={next.href}>{next.label}</a></Button></span> : undefined} />;
   };
   return <div className="space-y-2">
     {(otherRuns.length > 0 || regularReads.length === 0) && <ListGroup empty={<span>실행 기록이 없어요. <a href="#/heartbeat" className="text-primary hover:underline">하트비트 보기</a></span>}>
