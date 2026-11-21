@@ -103,7 +103,7 @@ export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
 // ── ORB-367 에러에서 이슈까지 가는 길 ────────────────────────────────────────
 
 /** 서버 읽기 결과 수(src/observe/types.ts ReadResult) — 서로 다른 이슈 수. more = 밀린 로그·다음 쪽이 남음. */
-export type ReadResult = { created: number; updated: number; more: boolean; lines?: number };
+export type ReadResult = { created: number; updated: number; more: boolean; lines?: number; issueIds?: string[] };
 /** 소스가 만든 열린 이슈(서버 SourceIssues) — null 은 모름(손상 행), 숫자를 쓰지 않는다. */
 export type SourceIssues = { open: number; latest: { id: string; title: string } | null } | null;
 /** 못 읽음의 다음 길(서버 PROBLEM_NEXT). 없으면 옛 행·모르는 실패. */
@@ -138,7 +138,8 @@ export function nextReadLine(s: { status: string; nextReadAt?: string | null; re
 
 /** 소스 요약의 "만든 이슈" 글 — 모르면 null(숫자를 지어내지 않는다), 0 이면 "만든 이슈 없음". */
 export function issuesLine(issues: SourceIssues | undefined): string | null {
-  if (issues === undefined || issues === null) return null;
+  if (issues === undefined) return null;
+  if (issues === null) return "열린 이슈 확인 못 함";
   return issues.open === 0 ? "열린 이슈 없음" : `만든 이슈: 열린 ${issues.open}건`;
 }
 
@@ -149,8 +150,9 @@ export function issuesLine(issues: SourceIssues | undefined): string | null {
  */
 export function readResultText(r: ProbeReply & { readResult?: ReadResult; hostKey?: unknown; pendingHost?: unknown; reading?: boolean }, issuesHref: string, go: (href: string) => void, now = Date.now()): { text: string; tone: "ok" | "warn" | "bad"; action?: { label: string; run: () => void } } {
   if (r.reading === true || r.status !== "ok" || r.readResult === undefined) return probeResult(r, now);
-  const { created, updated, more, lines } = r.readResult;
-  const view = { label: "이슈 보기", run: () => go(issuesHref) };
+  const { created, updated, more, lines, issueIds } = r.readResult;
+  const directId = created + updated === 1 && Array.isArray(issueIds) && issueIds.length === 1 ? issueIds[0] : undefined;
+  const view = { label: "이슈 보기", run: () => go(typeof directId === "string" && directId !== "" ? `#/work/${encodeURIComponent(directId)}` : issuesHref) };
   if (created > 0 && updated > 0) return { text: `이슈 ${created}건을 만들고, 이미 있는 이슈 ${updated}건에 횟수를 더했어요`, tone: "ok", action: view };
   if (created > 0) return { text: `이슈 ${created}건을 만들었어요`, tone: "ok", action: view };
   if (updated > 0) return { text: `이미 있는 이슈 ${updated}건에 횟수를 더했어요`, tone: "ok", action: view };

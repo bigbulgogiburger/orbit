@@ -70,13 +70,13 @@ export function Row({ w, projectName }: { w: WorkItem; projectName: string }) {
 }
 
 /** 일감 목록 — 프로젝트·목표(하위 목표 포함)·상태로 거르고, 거르기는 주소(#/work?project=&goal=&status=)에 남는다(ORB-257). */
-export function WorkPage({ projectId, goalId = "", status = "", monitoring = false }: { projectId: string; goalId?: string; status?: string; monitoring?: boolean }) {
+export function WorkPage({ projectId, goalId = "", status = "", monitoring = false, sourceId }: { projectId: string; goalId?: string; status?: string; monitoring?: boolean; sourceId?: string }) {
   const dir = useDir();
-  const q = useApi<{ items: WorkItem[] }>(workApiPath({ projectId, goalId, status, monitoring }));
+  const q = useApi<{ items: WorkItem[] }>(workApiPath({ projectId, goalId, status, monitoring, sourceId }));
   const goals = useApi<{ roots: Goal[] }>("/api/goals");
   const roots = goals.data?.roots ?? [];
   const goal = goalId === "" ? null : findGoal(roots, goalId);
-  const filtered = projectId !== "" || goalId !== "" || status !== "" || monitoring;
+  const filtered = projectId !== "" || goalId !== "" || status !== "" || monitoring || sourceId !== undefined;
   const [view, setView] = useState<View>(loadView);
   const [folded, setFolded] = useState<Record<string, boolean>>({ done: true, cancelled: true });
   const pick = (v: View) => {
@@ -102,7 +102,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
               </NativeSelectOption>
             ))}
           </NativeSelect>
-          <NativeSelect aria-label="목표로 거르기" value={goalId} onChange={(e) => go(workListHref({ projectId, goalId: e.target.value, status, monitoring }))} className="w-44" size="sm">
+          <NativeSelect aria-label="목표로 거르기" value={goalId} onChange={(e) => go(workListHref({ projectId, goalId: e.target.value, status, monitoring, sourceId }))} className="w-44" size="sm">
             <NativeSelectOption value="">모든 목표</NativeSelectOption>
             {goalId !== "" && goal === null && <NativeSelectOption value={goalId}>{goals.data ? "찾지 못한 목표" : "목표 읽는 중…"}</NativeSelectOption>}
             {flatGoals(roots, "  ").map(([id, label]) => (
@@ -147,7 +147,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
     );
   const items = q.data.items; // 목표(하위 목표 포함)·상태는 서버가 이미 걸렀다
   // 목표·상태·모니터링을 풀 때는 고른 프로젝트를 남긴다(main 과 같은 동작 - RV3-M4). 프로젝트만 걸려 있으면 그것을 푼다.
-  const keepProject = goalId !== "" || status !== "" || monitoring;
+  const keepProject = goalId !== "" || status !== "" || monitoring || sourceId !== undefined;
   const clearHref = workListHref(keepProject ? { projectId } : {});
   const filterBar = filtered && (
     <div className="flex flex-wrap items-center gap-2 text-sm" role="status">
@@ -181,13 +181,13 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
     <div className="space-y-6">
       {header}
       {controls}
-      {monitoring && <Notice tone="info">모니터링 이슈만 보고 있어요. 이슈를 열고 「상태 바꾸기」에서 완료 또는 취소하면 닫혀요. <a href={workListHref({ projectId })} className="underline">전체 이슈 보기</a></Notice>}
+      {(monitoring || sourceId !== undefined) && <Notice tone="info">{sourceId === undefined ? "모니터링 이슈만 보고 있어요." : "이 소스의 열린 모니터링 이슈만 보고 있어요."} 이슈를 열고 「상태 바꾸기」에서 완료 또는 취소하면 닫혀요. <a href={workListHref({ projectId })} className="underline">전체 이슈 보기</a></Notice>}
       {filterBar}
       {workListCapped(items.length) && (
         <Notice tone="warn">
           이슈가 많아 우선순위 순으로 {WORK_LIST_CAP}건까지만 보여요 - 더 있을 수 있어요.{" "}
           {status !== "blocked" && (
-            <a href={workListHref({ projectId, goalId, status: "blocked", monitoring })} className="font-medium underline">
+            <a href={workListHref({ projectId, goalId, status: "blocked", monitoring, sourceId })} className="font-medium underline">
               막힌 이슈만 보기
             </a>
           )}

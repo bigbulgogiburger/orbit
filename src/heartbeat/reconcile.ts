@@ -162,7 +162,7 @@ function pickupProject(app: App, p: Project, lead: Agent, rep: TickReport, looku
     projectId: p.id,
     source: "timer",
     work: "pickup",
-    reason: `할 일 집기: ${pick.title.slice(0, 120)}`,
+    reason: `${WORK_LABEL.pickup}: ${pick.title.slice(0, 120)}`,
     key,
     target: { workItemId: pick.id, workVersion: pick.version, pickupVersion: revision },
   });

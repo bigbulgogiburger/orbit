@@ -56,7 +56,9 @@ test("ORB-257 workApiPath: 목표는 subgoals=1(하위 목표 포함)·상태는
   assert.equal(workApiPath({ projectId: "p1", goalId: "g1", status: "blocked" }), "/api/work?projectId=p1&goalId=g1&subgoals=1&status=blocked");
   assert.equal(workApiPath({ goalId: "g1" }, GOAL_WORK_ORDER), "/api/work?goalId=g1&subgoals=1&status=blocked&status=in_review&status=in_progress&status=todo&status=backlog&status=done");
   assert.equal(GOAL_WORK_ORDER.includes("cancelled" as never), false);
-  assert.match(ui("pages/work.tsx"), /useApi<\{ items: WorkItem\[\] \}>\(workApiPath\(\{ projectId, goalId, status, monitoring \}\)\)/);
+  assert.match(ui("pages/work.tsx"), /useApi<\{ items: WorkItem\[\] \}>\(workApiPath\(\{ projectId, goalId, status, monitoring, sourceId \}\)\)/);
+  const source = parseHash(workListHref({ projectId: "p1", sourceId: "src-1", monitoring: true }));
+  assert.equal(workApiPath(workFilterOf(source.query)), "/api/work?projectId=p1&monitoring=1&sourceId=src-1");
   // 펼친 목록: 막힘을 따로 물어 상한에 밀리지 않게(Codex r2)
   assert.match(ui("pages/goals.tsx"), /useApi<\{ items: WorkItem\[\] \}>\(workApiPath\(\{ goalId: g\.id \}, \["blocked"\]\)\)/);
   assert.match(ui("pages/goals.tsx"), /workApiPath\(\{ goalId: g\.id \}, GOAL_WORK_ORDER\.filter\(\(st\) => st !== "blocked"\)\)/);
@@ -96,7 +98,7 @@ test("ORB-257 서버 /api/work?goalId=&subgoals=1&status= - 상한(500) 전에 �
   assert.equal(goalWorkLib.WORK_LIST_CAP, 500);
   assert.match(readFileSync(new URL("../../src/org/work.ts", import.meta.url), "utf8"), /const limit = Math\.min\(Math\.max\(f\.limit \?\? 500, 1\), 2000\);/, "서버 상한이 바뀌면 WORK_LIST_CAP 도");
   const w = ui("pages/work.tsx");
-  assert.match(w, /\{workListCapped\(items\.length\) && \([\s\S]{0,200}\{WORK_LIST_CAP\}건까지만 보여요[\s\S]{0,200}workListHref\(\{ projectId, goalId, status: "blocked", monitoring \}\)/);
+  assert.match(w, /\{workListCapped\(items\.length\) && \([\s\S]{0,200}\{WORK_LIST_CAP\}건까지만 보여요[\s\S]{0,200}workListHref\(\{ projectId, goalId, status: "blocked", monitoring, sourceId \}\)/);
 });
 
 type VNode = { type: unknown; props: Record<string, unknown>; children: unknown[] };

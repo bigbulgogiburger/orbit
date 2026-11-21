@@ -12,9 +12,9 @@ import { ENV_ALLOW, forwardBlockReason } from "../runner/secrets.ts";
 import { EXIT, type Io, UsageError, parseArgs, str } from "./common.ts";
 
 export const DAEMON_USAGE = `  orbit up [--port N] [--detach] [--open] [--json]
-                                                 Orbit 을 띄웁니다(웹 http://127.0.0.1:4747). --detach 면 뒤에서 돌고 이 창은 돌아옵니다
+                                                 Orbit을 띄웁니다(웹 http://127.0.0.1:4747). --detach 면 뒤에서 돌고 이 창은 돌아옵니다
   orbit open [--as 이름] [--print] [--json]      브라우저 로그인 링크를 받습니다(한 번 쓰는 링크, 10분)
-  orbit down                                     떠 있는 Orbit 을 내립니다
+  orbit down                                     떠 있는 Orbit을 내립니다
   orbit status [--json]                          떠 있는지·주소`;
 
 /**

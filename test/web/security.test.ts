@@ -1,14 +1,14 @@
 // 로컬 웹 서버 보안 시험 — 막혀야 하는 요청이 실제로 막히는지: Host(DNS rebinding)·세션·한 번 쓰는 로그인 토큰·CSRF·Origin·
 // Sec-Fetch-Site·JSON 아닌 본문·큰 본문·배열 본문·정적 경로 탈출·숨김 파일·보안 머리·/healthz 의 노출 범위.
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
 import { all } from "../../src/core/db.ts";
 import { addPerson, listProjects } from "../../src/org/projects.ts";
 import { mintLoginToken } from "../../src/web/auth.ts";
-import { WEB_DIR, startWeb } from "../../src/web/server.ts";
+import { startWeb } from "../../src/web/server.ts";
+import { tmp } from "../runner/helpers.ts";
 import { type Res, assertSecHeaders, call, cleanup, client, clock, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
@@ -211,19 +211,30 @@ test("라우터: 깨진 퍼센트 인코딩 경로는 500 이 아니라 400·404
   }
 });
 
-test("reject: 정적 파일은 web/ 안의 링크(junction)를 따라 밖 파일을 내주지 않는다(로그인 없이도 안 됨)", async () => {
-  const { ws } = await world();
-  const outside = mkdtempSync(join(tmpdir(), "orbit-web-out-"));
+test("reject: 정적 파일은 임시 정적 루트 안의 링크(junction)를 따라 밖 파일을 내주지 않는다(로그인 없이도 안 됨)", async () => {
+  const fixture = tmp("orbit-web-junction-");
+  const webDir = join(fixture, "web");
+  const outside = join(fixture, "outside");
+  mkdirSync(webDir);
+  mkdirSync(outside);
+  writeFileSync(join(webDir, "index.html"), "<main>정적 시험 화면</main>");
+  writeFileSync(join(webDir, "fixture.txt"), "web 안의 파일");
   writeFileSync(join(outside, "secret.txt"), "web 밖 비밀");
-  const link = join(WEB_DIR, `zz-orbit-test-link-${process.pid}`);
-  symlinkSync(outside, link, "junction");
+  const ws = await startWeb(memApp(), { port: 0, webDir });
+  const link = join(webDir, "outside-link");
+  let linked = false;
   try {
-    const r = await call(ws.port, `/zz-orbit-test-link-${process.pid}/secret.txt`);
+    symlinkSync(outside, link, "junction");
+    linked = true;
+    const inside = await call(ws.port, "/fixture.txt");
+    assert.equal(inside.status, 200);
+    assert.equal(inside.text, "web 안의 파일");
+    const r = await call(ws.port, "/outside-link/secret.txt");
     assert.equal(r.status, 404, `링크 너머 파일 → ${r.status}`);
     assert.doesNotMatch(r.text, /web 밖 비밀/);
   } finally {
-    unlinkSync(link);
-    rmSync(outside, { recursive: true, force: true });
+    await ws.close();
+    if (linked) unlinkSync(link);
   }
 });
 
