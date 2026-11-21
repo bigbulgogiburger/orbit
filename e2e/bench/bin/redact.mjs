@@ -42,6 +42,25 @@ export function publicArgs(cmd, args) {
   return args;
 }
 
+export function maskLocalPaths(text, { workDir, homeDir, profiles }) {
+  const roots = [
+    [homeDir, "<홈 폴더>"],
+    [workDir, "<작업 폴더>"],
+    ...profiles.map((path) => [path, "<사용자 폴더>"]),
+  ].filter(([path]) => typeof path === "string" && path.length > 1);
+  roots.sort(([a], [b]) => b.length - a.length);
+  const escape = (part) => part.replace(/[.*+?^$(){}|[\]\\]/g, "\\$&");
+  for (const [path, label] of roots) {
+    const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(path);
+    const root = path.replace(/[\\/]+$/, "");
+    if (!root || /^[a-z]:$/i.test(root)) continue;
+    const pathname = windows ? root.split(/[\\/]+/).map(escape).join("[\\\\/]+") : escape(root);
+    const boundary = String.raw`(?=$|[\s\\/"'<>:;,)\]}]|\.(?:\s|$))`;
+    text = text.replace(new RegExp(pathname + boundary, windows ? "gi" : "g"), label);
+  }
+  return text;
+}
+
 export function shotName(value = "shot") {
   const name = String(value).replace(/\.png$/i, "");
   if (!/^[a-z0-9][a-z0-9_.-]{0,79}$/i.test(name) || name.includes("..")

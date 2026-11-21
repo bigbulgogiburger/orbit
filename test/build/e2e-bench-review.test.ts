@@ -166,3 +166,29 @@ test("benchmark round verifies that the requested build started the running daem
     assert.throws(() => assertPreparedDaemon("sample", registration, "after", 42, wrongStatus), /데몬을 확인하지 못했습니다/);
   }
 });
+
+test("benchmark CLI capture masks local paths before recording output", async () => {
+  const { maskLocalPaths } = await import(moduleUrl("redact"));
+  const profile = "Q:/Profiles/Bench Person";
+  const workDir = profile + "/Work (test)+";
+  const homeDir = workDir + "/homes/example";
+  const paths = { workDir, homeDir, profiles: [profile, "/var/cli/profile"] };
+  const escaped = JSON.stringify(homeDir.replaceAll("/", "\\"));
+  const out = [
+    "설정 폴더: " + homeDir,
+    "[stderr] " + workDir.toLowerCase().replaceAll("/", "\\") + "\\runs\\cli",
+    "사용자 캐시: " + profile + "/.cache",
+    "다른 프로필: /var/cli/profile/.config",
+    '{"home":' + escaped + '}',
+    "별도 폴더: /var/cli/profile-other",
+  ].join("\n");
+  const captured = maskLocalPaths(out, paths);
+  assert.equal(captured, [
+    "설정 폴더: <홈 폴더>",
+    "[stderr] <작업 폴더>\\runs\\cli",
+    "사용자 캐시: <사용자 폴더>/.cache",
+    "다른 프로필: <사용자 폴더>/.config",
+    '{"home":"<홈 폴더>"}',
+    "별도 폴더: /var/cli/profile-other",
+  ].join("\n"));
+});
