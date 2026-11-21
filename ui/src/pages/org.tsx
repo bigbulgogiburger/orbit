@@ -319,15 +319,37 @@ export function AgentPage({ id }: { id: string }) {
 /** 공용 실행 목록은 다른 화면의 소유라서 에이전트의 후보 링크와 한 개 id 배치만 여기서 그린다. */
 export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
   const estop = usePermit().estop;
-  return <ListGroup empty={<span>실행 기록이 없어요. <a href="#/heartbeat" className="text-primary hover:underline">하트비트 보기</a></span>}>{runs.map((r) => {
+  const isSuccessfulRead = (r: Run) => agent.role === "ops" && r.kind === "manual" && r.status === "succeeded" && r.refs.observe === true && r.refs.operation === "read";
+  const regularReads = runs.filter(isSuccessfulRead);
+  const otherRuns = regularReads.length === 0 ? runs : runs.filter((r) => !isSuccessfulRead(r));
+  const row = (r: Run) => {
     const line = runLine(r, estop?.now);
     const href = candidateRunHref(r, agent.projectId);
     const title = line.hash ? line.text.replace(`후보 ${line.hash}`, "후보 준비됨") : line.text;
     return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="hover:underline">{runKindLabel(r)} · {title}</a>} wrapTitle
-      meta={<><CodeHint code={line.code} /><CodeHint code={line.hash} />{line.reason && <span className="block">{line.reason} <CodeHint code={line.reasonCode} /></span>}{runSteps(r, line, estop).map((x) => <a key={x.href} href={x.href} className="mr-2 text-primary hover:underline">{x.text}</a>)}{r.brain && <span> · 모델 {r.brain}</span>}{r.usage && <span> · 토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}<span> · {r.costUsd != null ? `비용 ${usd(r.costUsd)}` : r.costStatus === "none" ? COST_STATUS.none : `비용 ${COST_STATUS[r.costStatus] ?? "확인 못 함"}`}</span>{typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}{typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}</>}
-      badges={<StateBadge k={reviewBadge(r, line.text) ?? r.status} />} time={<span className="flex flex-wrap gap-2"><When iso={r.startedAt} /><IdChip id={r.id} /></span>}
+      meta={<span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <CodeHint code={line.code} /><CodeHint code={line.hash} />
+        {line.reason && <span className="basis-full">{line.reason} <CodeHint code={line.reasonCode} /></span>}
+        {runSteps(r, line, estop).map((x) => <a key={x.href} href={x.href} className="text-primary hover:underline">{x.text}</a>)}
+        {r.brain && <span>모델 {r.brain}</span>}
+        {r.usage && <span>토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}
+        <span>{r.costUsd != null ? `비용 ${usd(r.costUsd)}` : r.costStatus === "none" ? COST_STATUS.none : `비용 ${COST_STATUS[r.costStatus] ?? "확인 못 함"}`}</span>
+        {typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}
+        {typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}
+      </span>}
+      badges={<StateBadge k={reviewBadge(r, line.text) ?? r.status} />}
+      time={<span className="flex flex-wrap items-center gap-2 sm:justify-end"><When iso={r.startedAt} /><IdChip id={r.id} /></span>}
       action={href ? <Button asChild size="sm" variant="outline"><a href={href}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button asChild size="sm" variant="outline"><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />;
-  })}</ListGroup>;
+  };
+  return <div className="space-y-2">
+    {(otherRuns.length > 0 || regularReads.length === 0) && <ListGroup empty={<span>실행 기록이 없어요. <a href="#/heartbeat" className="text-primary hover:underline">하트비트 보기</a></span>}>
+      {otherRuns.map(row)}
+    </ListGroup>}
+    {regularReads.length > 0 && <details className="rounded-lg border border-border px-3">
+      <summary className="min-h-8 cursor-pointer py-1.5 text-sm font-medium">정기 읽기 <span className="tnum">{regularReads.length}</span>번 성공</summary>
+      <ListGroup bare aria-label="성공한 정기 읽기">{regularReads.map(row)}</ListGroup>
+    </details>}
+  </div>;
 }
 
 function ReportsToEditor({ agent, canManage, refresh }: { agent: Agent; canManage: boolean; refresh: () => void }) {
