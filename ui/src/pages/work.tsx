@@ -533,10 +533,10 @@ function DelegateRunRow({ r, w, reload }: { r: DelegateRun; w: WorkDetail; reloa
 function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateView; reload: () => void; className?: string }) {
   const cards = v.startCards.filter((c) => c.status === "open" || c.status === "answered");
   const waiting = v.queue.filter((x) => x.claimedAt === null);
-  if (v.runs.length === 0 && cards.length === 0 && waiting.length === 0) return <Section id="work-delegate-runs" title="위임 기록"><p className="text-sm text-muted-foreground">아직 위임 실행 기록이 없어요.</p></Section>;
+  const active = v.runs.filter((r) => r.status === "running");
+  const past = v.runs.filter((r) => r.status !== "running");
   return (
-    <Section id="work-delegate-runs" className={className} title="위임 기록" bodyClassName="space-y-2">
-      <details><summary className="cursor-pointer text-xs text-muted-foreground">결과를 확인하는 기준</summary><Why why="검사 기록·리뷰·결정 카드로 결과를 확인해요. 모델의 말만으로 끝났다고 보지 않아요." /></details>
+    <Section className={className} title="위임 기록" bodyClassName="space-y-2">
       {cards.map((c) => (
         <Notice key={c.id} tone="info" icon={<Stamp className="size-4" aria-hidden="true" />}>
           착수 카드가 결정을 기다려요 -{" "}
@@ -551,13 +551,23 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
           {waiting.some((x) => x.result === ESTOP_WAIT) ? "착수 카드가 적용됐지만 모두 멈춤 중이라 시작하지 않아요 - 풀면 다음 틱에 시작해요." : "착수 카드가 적용됐어요 - 다음 하트비트 틱에 시작해요."}
         </Notice>
       )}
-      {v.runs.length > 0 && (
+      {active.length > 0 && (
         <ul className="divide-y divide-border/50">
-          {v.runs.map((r) => (
+          {active.map((r) => (
             <DelegateRunRow key={r.id} r={r} w={w} reload={reload} />
           ))}
         </ul>
       )}
+      <details id="work-delegate-runs">
+        <summary className="min-h-6 cursor-pointer text-sm font-medium">지난 위임 기록</summary>
+        <div className="space-y-2 pt-2">
+          <Why why="검사 기록·리뷰·결정 카드로 결과를 확인해요. 모델의 말만으로 끝났다고 보지 않아요." />
+          {past.length === 0 ? <p className="text-sm text-muted-foreground">지난 위임 실행 기록이 없어요.</p> :
+            <ul className="divide-y divide-border/50">
+              {past.map((r) => <DelegateRunRow key={r.id} r={r} w={w} reload={reload} />)}
+            </ul>}
+        </div>
+      </details>
     </Section>
   );
 }
@@ -681,19 +691,20 @@ export function WorkItemPage({ id }: { id: string }) {
     : "아직 할 일로 옮기지 않았어요.";
   const todoCause = w.status === "todo" && !picked && cause !== undefined;
   const showCode = !unknown && (todoCause || blockingRun !== undefined);
+  const openDelegateRuns = () => focusSection("work-delegate-runs");
   const statusAction = unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
-    : w.status === "blocked" ? step ? <Button asChild size="sm"><a href={step.href}>{step.text}</a></Button> : next.includes("todo") ? restore : <Button size="sm" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</Button>
+    : w.status === "blocked" ? step ? <Button asChild size="sm"><a href={step.href}>{step.text}</a></Button> : next.includes("todo") ? restore : <Button size="sm" onClick={openDelegateRuns}>위임 기록 보기</Button>
     : w.status === "in_review" && range ? <Button asChild size="sm"><a href={range}>바뀐 내용 보고 결정하기</a></Button>
     : w.status === "done" && range ? <Button asChild size="sm"><a href={range}>결과 보기</a></Button>
     : picked ? <Button asChild size="sm"><a href={picked.href}>기다리는 결정 보기</a></Button>
     : w.status === "todo" ? <DelegateBox w={w} compact pickedAgent={pickedDelegate} onPickAgent={pickDelegate} onDone={refresh} lastHold={lastHold} onHold={holdDelegate} />
-    : w.status === "in_review" ? <Button size="sm" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</Button>
+    : w.status === "in_review" ? <Button size="sm" onClick={openDelegateRuns}>위임 기록 보기</Button>
     : w.checkoutRunId ? <Button asChild size="sm"><a href={`#/runs?run=${enc(w.checkoutRunId)}`}>실행 보기</a></Button> : undefined;
   return (
     <div className="space-y-7">
       <PageHeader crumbs={[{ label: "이슈", href: "#/work" }, { label: w.projectName, href: `#/work?project=${enc(w.projectId)}` }]} title={w.title}
         meta={<><PriorityChip p={w.priority} /><span>{PRIORITY[w.priority]?.text}</span><span>· {WORK_KIND[w.kind] ?? w.kind}</span></>} />
-      <StatusStrip tone={unknown ? "warn" : WORK[w.status]!.tone} label={label} state={unknown ? undefined : w.status} table={WORK} icon={unknown ? "?" : WORK[w.status]!.sym} code={showCode ? code : null} action={statusAction}>{statusText}{w.status === "blocked" && !latest && <button type="button" className="ml-2 text-xs text-primary underline" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</button>}</StatusStrip>
+      <StatusStrip tone={unknown ? "warn" : WORK[w.status]!.tone} label={label} state={unknown ? undefined : w.status} table={WORK} icon={unknown ? "?" : WORK[w.status]!.sym} code={showCode ? code : null} action={statusAction}>{statusText}{!unknown && w.status === "blocked" && (step || next.includes("todo")) && <button type="button" className="ml-2 min-h-6 text-xs text-primary underline" onClick={openDelegateRuns}>위임 기록 보기</button>}</StatusStrip>
       {/* 넓은 화면: 본문(왼쪽)과 곁칸(오른쪽 280px)이 따로 쌓인다 - 2줄 격자일 때는 '내용'이 짧으면 그 아래가 위임 칸 높이만큼 비었다.
           순서(내용 → 위임 → 기록 → 속성)는 그대로라 좁은 화면·키보드 순서가 눈에 보이는 순서와 같다. 순서를 바꾸지 않고 두 칸을 따로 쌓으려고 float 를 쓴다. */}
       <div className="flow-root">
