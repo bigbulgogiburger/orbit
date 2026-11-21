@@ -32,6 +32,25 @@ test("ORB-378 지난 배포 결과는 적용한 승인에서만 따로 읽어 �
   assert.ok(/a.kind === "deploy" && a.status === "applied" && a.answer === "approve" && <DeployResultBadge/.test(s));
 });
 
+test("FX 3: 여러 줄 값은 이름부터 마지막 줄까지 원문에 함께 남는다", () => {
+  const reason = "이유(자료): 연결을 확인해 주세요.  \n\n  정비 시간이 지난 뒤에만 검토해 주세요.";
+  const body = `호스트: 시험\n서버 지문: sha256:예시\n정확한 명령: echo ok\n${reason}\n\n한 번만 실행해요.`;
+  const view = approvalBodyView("observe-action", body);
+  assert.equal(view.rows.some(([label]) => label === "이유(자료)"), false);
+  assert.equal(view.rest, `${reason}\n\n한 번만 실행해요.`);
+  assert.deepEqual(view.rows[2], ["정확한 명령", "echo ok"]);
+
+  const delegate = "이슈: 첫 줄\n  이슈 제목의 둘째 줄\n담당 에이전트: 빌더\n저장소: repo\n출처: Orbit\n\n주의";
+  assert.deepEqual(approvalBodyView("delegate-start", delegate), { rows: [], rest: delegate });
+  const deploy = "프로젝트: 프로젝트\n대상: 테스트\n연결 방식: HTTPS\n고정 커밋: abc\n고정 tree: def\n  값의 둘째 줄";
+  assert.deepEqual(approvalBodyView("deploy", deploy), { rows: [], rest: deploy });
+  const hash = `sha256:${"a".repeat(64)}`;
+  const skill = `설명: 첫 줄\n  설명의 둘째 줄\n범위: 전체\n출처: 사람이 직접 씀\n제안 해시: ${hash}\n\n── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──\nSKILL.md | 110B | aabbccddeeff\n\n── SKILL.md 미리보기 ──\n그대로`;
+  assert.deepEqual(approvalBodyView("skill-activate", skill), { rows: [], rest: skill });
+  const template = "실행 파일: 첫 줄\n  실행 파일의 둘째 줄\n\n인자(한 줄이 인자 하나):\n1. test\n\n고정 해시: abc\n\n정적 검사(거르기):\n- 확인";
+  assert.deepEqual(approvalBodyView("observe-template", template), { rows: [], rest: template });
+});
+
 test("ORB-385 종류 이름과 뒤의 번호 칩이 같은 flex 항목에 있다", () => {
   const s = readFileSync(new URL("../../ui/src/pages/approvals.tsx", import.meta.url), "utf8");
   assert.ok(/shown\[i \+ 1\]\?\.id/.test(s));
