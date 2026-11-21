@@ -199,7 +199,7 @@ test("ORB-255·ORB-340 화면 글은 '위임' 한 낱말 - 옛 '맡기기'·한�
       if (/[가-힣]/.test(s)) assert.equal(/delegate/.test(s), false, `${file}: ${s.slice(0, 80)}`);
     }
   }
-  assert.match(ui("pages/projects.tsx"), /<RunRows runs=\{d\.runs\} estop=\{permit\.estop\} \/>/, "프로젝트 상세가 'delegate' 원문을 보인다");
+  assert.match(ui("pages/projects.tsx"), /<RunRows runs=\{d\.runs\.slice\(0, 5\)\} estop=\{permit\.estop\} \/>/, "프로젝트 상세의 최근 실행도 공용 위임 이름을 쓴다");
   assert.match(ui("pages/heartbeat.tsx"), /c\.currentRun \? `\$\{runKindLabel\(c\.currentRun\)\} 도는 중/); // 뒤에 연속 실패 수가 붙을 수 있다(리뷰 3차)
 });
 

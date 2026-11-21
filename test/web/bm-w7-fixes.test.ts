@@ -1,11 +1,15 @@
 // w7 고침의 고정(ORB-362~370) - 델타 리뷰(fix5 → fix6d)와 예행 2회차(p2)에서 나온 것.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import test from "node:test";
+import { transformSync } from "esbuild";
+import { settingsFrame } from "../helpers/settings-frame.ts";
 import { deploymentView } from "../../ui/src/lib/deploy-text.ts";
 import { ACTION_RUN, OTHER_ACTOR, otherActorName, STATE, TARGET_STATE, WORK } from "../../ui/src/lib/labels.ts";
 import { type MergeGate, MERGED_NOW_MS, keepMergedNow } from "../../ui/src/lib/merge-gate.ts";
-import { waitsOn } from "../../ui/src/lib/pickup.ts";
+import { waitsOn, wakeLine, wakeWho } from "../../ui/src/lib/pickup.ts";
+import { hideCodes } from "../../ui/src/lib/run-text.ts";
 import { probeUnchecked } from "../../ui/src/lib/setup.ts";
 
 const SRC = new URL("../../ui/src/", import.meta.url);
@@ -247,12 +251,46 @@ test("만들기 창: 열리면 첫 입력 칸에 초점 - 자료를 읽은 뒤 �
 });
 
 test("하트비트 최근 깨움 줄: 덧붙임이 좁은 칸에 눌리지 않게 제목 줄바꿈 줄(wrapTitle)을 쓴다 - 768px 에서 에이전트 이름이 'web-' 로 잘렸다", () => {
-  const h = ui("pages/heartbeat.tsx");
-  const row = h.slice(h.indexOf("function WakeRow"), h.indexOf("const DAYS"));
-  assert.ok(row.length > 0);
-  assert.match(row, /<ListRow title=\{[^\n]*\} titleText=\{[^\n]*\} wrapTitle\n/);
-  // 공용 줄: 제목 줄바꿈 모드의 덧붙임은 자리가 14rem 보다 좁으면 아래 줄로 내려간다(폭 0 으로 눌리지 않는다)
-  assert.match(ui("components/common.tsx"), /wrapTitle \? "sm:flex-\[1_1_14rem\]" : "sm:flex-1 sm:basis-0"/);
+  type Node = { type: unknown; props: Record<string, unknown>; children: unknown[] };
+  const nodes = (v: unknown): Node[] => {
+    if (Array.isArray(v)) return v.flatMap(nodes);
+    if (!v || typeof v !== "object" || !("children" in v)) return [];
+    if (typeof (v as Node).type === "function") {
+      const { type, props, children } = v as Node;
+      return nodes((type as (props: unknown) => unknown)({ ...props, children }));
+    }
+    return [v as Node, ...nodes(v.children)];
+  };
+  const module = { exports: {} as { WakeRow: (props: unknown) => Node } };
+  const src = ui("pages/heartbeat.tsx") + "\nexport { WakeRow };";
+  const { code } = transformSync(src, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" });
+  const mocks: Record<string, unknown> = {
+    "@/components/common": new Proxy(settingsFrame, { get: (parts, key) => parts[String(key)] ?? String(key) }),
+    "@/hooks/use-directory": { useDir: () => ({ projectOf: () => ({ name: "프로젝트" }) }) },
+    "@/lib/pickup": { wakeLine, wakeWho }, "@/lib/run-text": { hideCodes },
+  };
+  const parts = new Proxy({}, { get: (_, key) => String(key) });
+  runInNewContext(code, {
+    module, exports: module.exports, Fragment: "Fragment",
+    jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
+    require: (name: string) => mocks[name] ?? parts,
+  });
+  const rendered = nodes(module.exports.WakeRow({ w: {
+    work: "pickup", source: "timer", reason: "오래 기다린 이슈를 진행해요", status: "done",
+    outcome: "started", error: null, projectId: "p", agentId: "web-agent", coalesced: 2,
+  } }));
+  const rowText = rendered.find(n => Object.hasOwn(n.props, "data-list-row-text"));
+  assert.ok(rowText);
+  assert.match(String(rowText.props.className), /\bsm:flex-wrap\b/);
+  const [title, meta] = nodes(rowText.children).filter(n => n.type === "span");
+  assert.ok(title && meta);
+  assert.equal(title.children[0], "이슈 집기 · 오래 기다린 이슈를 진행해요");
+  assert.match(String(title.props.className), /\[overflow-wrap:anywhere\]/);
+  assert.doesNotMatch(String(title.props.className), /\btruncate\b/);
+  // 640px 이상에서도 덧붙임에 14rem을 먼저 배정해서 자리가 모자라면 다음 줄로 보낸다.
+  assert.ok(String(meta.props.className).split(/\s+/).includes("sm:flex-[1_1_14rem]"));
+  assert.doesNotMatch(String(meta.props.className), /\btruncate\b/);
+  assert.ok(nodes(meta).some(n => n.type === "AgentChip" && n.props.id === "web-agent"));
 });
 
 test("상세 화면(에이전트·프로젝트)은 결정 목록을 따로 다시 읽지 않는다 - 디렉터리의 것을 쓰고, 낡은 목록(가장 최근 읽기 실패)은 디렉터리가 알린다", () => {

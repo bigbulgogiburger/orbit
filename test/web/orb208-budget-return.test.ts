@@ -101,9 +101,24 @@ test("만들기 창은 복귀 id를 GET으로 읽고 같은 세션을 그림", (
 test("닫힌 만들기 대화는 복귀해도 읽기만, 자동 새 대화 없음", () => { const r = builderResume(session({ purpose: "agent", agentId: null, status: "closed" })); assert.equal(r.tree.find(n => n.type === "ClarifyChat")!.props.readOnly, true); assert.equal(r.posts.length, 0); });
 test("만들기 권한 철회 403은 설명만, 새 시작 양식 없음", () => { const r = builderResume(undefined, new Error("권한이 없어요")); assert.ok(r.tree.some(n => n.type === "Notice" && /권한/.test(text(n)))); assert.equal(r.tree.some(n => n.type === "form" || n.type === "ClarifyChat"), false); assert.equal(r.posts.length, 0); });
 test("잘못된 목적·id의 응답은 복원하지 않음", () => { for (const fields of [{ purpose: "work" }, { purpose: "agent", id: "other" }]) { const r = builderResume(session(fields)); assert.equal(r.tree.some(n => n.type === "ClarifyChat"), false); assert.match(text(r.tree), /확인하지 못/); } });
-test("이슈 대화 복귀는 목록의 다른 열린 대화 대신 지정 세션", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); s.beginChatReturn(); const posts: unknown[] = [];
- const h = load("components/work-chat.tsx", { "@/lib/clarify": clarify, "@/lib/store": { ...s, toast() {} }, "@/hooks/use-api": { useApi: () => ({ data: { canChat: false, sessions: [session({ id: "other" }), session()] }, error: null, reload() {} }) }, "@/lib/api": { enc: encodeURIComponent, post: (...x: unknown[]) => posts.push(x) } });
- const r = nodes(h.render("AgentWorkChat", { agentId: "a" })); const chat = r.find(n => n.type === "ClarifyChat")!; assert.equal(chat.props.session.id, session().id); assert.equal(chat.props.readOnly, true); assert.equal(s.chatReturnStore.get(), null); assert.equal(posts.length, 0); });
+test("이슈 대화 복귀는 목록의 다른 열린 대화 대신 지정 세션", () => {
+ const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); s.beginChatReturn();
+ const posts: unknown[] = [];
+ const h = load("components/work-chat.tsx", {
+  "@/lib/clarify": clarify,
+  "@/lib/store": { ...s, toast() {} },
+  "@/lib/api": { enc: encodeURIComponent, post: (...x: unknown[]) => posts.push(x) },
+ });
+ const list = { data: { canChat: false, sessions: [session({ id: "other" }), session()] }, error: null, loading: false, refreshing: false, reload() {} };
+ for (let i = 0; i < 2; i++) {
+  const chat = nodes(h.render("AgentWorkChat", { agentId: "a", list })).find(n => n.type === "ClarifyChat");
+  assert.ok(chat);
+  assert.equal(chat.props.session.id, session().id);
+  assert.equal(chat.props.readOnly, true);
+  assert.equal(s.chatReturnStore.get(), null);
+ }
+ assert.deepEqual(posts, []);
+});
 test("예산 저장 후에도 돌아가기 단추 유지, 누를 때만 이동", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); const moved: string[] = []; let saved = false;
  const h = load("pages/budget.tsx", { ...budgetDeps, "@/lib/store": s, "@/hooks/use-route": { go: (p: string) => moved.push(p) }, "@/lib/api": { enc: encodeURIComponent }, "@/hooks/use-api": { useApi: () => ({ data: { policies: [], incidents: [], unset: { global: false }, month: { key: "2026-11" }, totals: { month: {}, byBrain: [], byProject: [] }, saved }, error: null }) } });
  const first = h.render("BudgetPage", {}) as VNode; assert.ok(backButton(first), "대화로 돌아가기 단추가 없다"); saved = true; const after = h.render("BudgetPage", {}) as VNode; assert.equal(moved.length, 0); backButton(after)!.props.onClick(); assert.deepEqual(moved, ["#/agents/a"]); });

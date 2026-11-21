@@ -1,4 +1,5 @@
 import { settingsFrame } from "../helpers/settings-frame.ts";
+import { fieldParts } from "../helpers/field-parts.ts";
 // ORB-195 두뇌 화면 시험 — 응답 읽기는 lib/brains.ts 를 직접 부르고, 화면은 진짜 소스를 esbuild 로 바꿔 vm 에서 돌려 그린 트리·보낸 요청을 읽는다.
 // 키 값은 전부 가짜다.
 import assert from "node:assert/strict";
@@ -901,10 +902,23 @@ test("ORB-195-UI 에이전트 만들기: 기본값은 역할에 맞는(쓰기 �
 
 test("ORB-195-UI reject: 고를 모델이 없으면 안내·링크를 보이고 만들기를 막는다", async () => {
   for (const list of [{ brains: "깨짐" }, { brains: [] }, { brains: [{ name: "old", label: "옛", unsupported: true }] }]) {
-    const { field, tree, form } = agentFormOf(list);
+    const { field, form } = agentFormOf(list);
     assert.equal(field.value, "");
-    assert.match(text(tree), /먼저 모델을 연결해 주세요/);
-    assert.equal(nodes(tree).find((n) => n.type === "a")?.props.href, "#/brains");
+    const submitted: unknown[] = [];
+    const { exports } = loadUi("components/spec-form.tsx", "", { "@/components/common": fieldParts });
+    const rendered = exports.SpecForm({
+      ...form.props,
+      onSubmit: (values: unknown) => { submitted.push(values); },
+    }) as Node;
+    assert.match(text(rendered), /먼저 모델을 연결해 주세요/);
+    const link = nodes(rendered).find((n) => n.type === "a" && n.props.href === "#/brains");
+    assert.ok(link);
+    assert.equal(text(link), brains.BRAIN_LINK);
+    const submit = nodes(rendered).find((n) => n.type === "Button" && n.props.type === "submit");
+    assert.ok(submit);
+    assert.equal(submit.props.disabled, true);
+    await rendered.props.onSubmit({ preventDefault() {} });
+    assert.deepEqual(submitted, [], "꺼진 양식이 제출됐다");
     await assert.rejects(form.props.onSubmit({ name: "x" }), /먼저 모델을 연결해 주세요/);
   }
 });
