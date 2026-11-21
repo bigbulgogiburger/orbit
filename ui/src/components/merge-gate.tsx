@@ -28,7 +28,7 @@ const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 - �
 export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
 // fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
-export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeInProgress = false, merging = false, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, onPushBusy, refusal: heldRefusal }: { /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; settling?: boolean; mergeInProgress?: boolean; merging?: boolean; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void }) {
+export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeInProgress = false, merging = false, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, onPushBusy, refusal: heldRefusal, targets }: { /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; settling?: boolean; mergeInProgress?: boolean; merging?: boolean; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void; targets?: Pick<MergeGate, "targetRef" | "branches"> }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [lastResult, setLast] = useState<MergeResult | null>(null);
@@ -63,8 +63,20 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
       }
       throw out;
     });
-  const seenNow = () => seenGateOf(g);
+  const seenNow = () => gate.refreshing ? null : seenGateOf(g);
   const changed = (f: ReturnType<typeof seenNow>) => changedSince(f, seenNow());
+  const targetInfo = g ?? targets;
+  const targetSelect = targetInfo && (
+    <label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-muted-foreground">
+      <GitBranch className="size-4 shrink-0" aria-hidden="true" />
+      <span className="shrink-0">대상 branch</span>
+      <NativeSelect size="sm" className="min-w-0 max-w-full" value={targetInfo.targetRef} onChange={(e) => setTarget(e.target.value)} aria-label="대상 branch">
+        {(targetInfo.branches.includes(targetInfo.targetRef) ? targetInfo.branches : [targetInfo.targetRef, ...targetInfo.branches]).map((b) => (
+          <NativeSelectOption key={b} value={b}>{branchName(b)}</NativeSelectOption>
+        ))}
+      </NativeSelect>
+    </label>
+  );
 
   if (gate.error) {
     return (
@@ -77,8 +89,10 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
   }
   if (!g) {
     return (
-      <Section title="머지 게이트">
-        <div className="shimmer h-24 rounded-xl" aria-hidden="true" />
+      <Section id="merge-gate" title="머지 게이트">
+        <p role="status" className="text-sm text-muted-foreground">이 변경의 판정을 다시 읽고 있어요.</p>
+        {targetSelect}
+        {targets && <Button size="sm" variant="outline" onClick={gate.reload}>판정 다시 읽기</Button>}
       </Section>
     );
   }
@@ -283,17 +297,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
               <p className="mt-1 text-xs text-pretty text-muted-foreground">자동 merge 는 없어요. 사람이 눌러야만 합쳐지고, 그 사이 무엇이든 바뀌면 merge 하지 않아요.</p>
             )}
           </div>
-          <label className="flex min-w-0 max-w-full items-center gap-2 text-xs text-muted-foreground">
-            <GitBranch className="size-4 shrink-0" aria-hidden="true" />
-            <span className="shrink-0">대상 branch</span>
-            <NativeSelect size="sm" className="min-w-0 max-w-full" value={g.targetRef} onChange={(e) => setTarget(e.target.value)} aria-label="대상 branch">
-              {(g.branches.includes(g.targetRef) ? g.branches : [g.targetRef, ...g.branches]).map((b) => (
-                <NativeSelectOption key={b} value={b}>
-                  {branchName(b)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </label>
+          {targetSelect}
         </div>
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground">
@@ -366,7 +370,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
             freeze={seenNow}
             changed={changed}
             staleNote={gateChangedText(g)}
-            onAct={(f) => (f === null ? stale() : withMergeRequest(base, f, () => guard(f, post<MergeResult>(`${base}/merge`, mergeBody(f)))))}
+            onAct={(f) => (f === null || changed(f) ? stale() : withMergeRequest(base, f, () => guard(f, post<MergeResult>(`${base}/merge`, mergeBody(f)))))}
             confirmTitle={`${branch} 에 합칠까요?`}
             confirm={`head ${short(g.head, 10)} 를 ${branch} 에 합쳐요(merge 커밋을 새로 만들어요). 누르면 서버가 판정을 다시 하고, 그 사이 바뀌었으면 합치지 않아요.`}
             confirmLabel="merge"

@@ -604,11 +604,13 @@ test("화면 소스: 저장소 화면·머지 게이트는 주소의 범위(rang
   assert.deepEqual(missing(src("src/pages/repo.tsx"), ["card`", "check`", "review`", "card/issue", "card/answer", "card/apply"]), [], "범위 없이 기본 변경으로 가는 저장소 요청");
   // ORB-208: 게이트 읽기는 부모로 올렸고 같은 상태를 아래 패널과 공유한다.
   const repo = src("src/pages/repo.tsx");
-  assert.deepEqual(missing(repo, ["merge-gate"]), [], "범위 없이 기본 변경을 판정하는 머지 게이트");
+  const scopedGate = (text: string) => text.split("\n").some((line) => line.includes("${base}/merge-gate") && /rangeUrl\([^\n]+, gateRange\)/.test(line));
+  assert.match(repo, /const gateRange = cardView && repoRangeOf\(cardView\.head, cardView\.base\)/);
+  assert.ok(scopedGate(repo), "표시 중인 카드 범위 없이 기본 변경을 판정하는 머지 게이트");
   assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{rememberMerge\} settling=\{settling\}[^>]*\/>/, "게이트 상태를 아래 패널과 공유하지 않는다");
   assert.doesNotMatch(src("src/components/merge-gate.tsx"), /useApi<MergeGate>/, "같은 게이트를 두 번 조회한다");
-  const weakGate = repo.split("\n").map((l) => l.includes("${base}/merge-gate") ? l.replace(", range)", ")") : l).join("\n");
-  assert.ok(missing(weakGate, ["merge-gate"]).length > 0, "게이트 범위를 뺀 사본도 걸린다");
+  const weakGate = repo.split("\n").map((l) => l.includes("${base}/merge-gate") ? l.replace(", gateRange)", ")") : l).join("\n");
+  assert.equal(scopedGate(weakGate), false, "게이트 범위를 뺀 사본도 걸린다");
   assert.match(src("src/app.tsx"), /<RepoPage[^>]*range=\{repoRangeOf\(r\.query\.get\("head"\), r\.query\.get\("base"\)\)\}/, "주소의 head·base 를 저장소 화면에 넘기지 않는다");
   const weak = src("src/pages/repo.tsx").replace(/,?\s*\.\.\.range/g, "");
   assert.ok(missing(weak, ["card/answer"]).length > 0, "범위를 뺀 사본은 걸린다");

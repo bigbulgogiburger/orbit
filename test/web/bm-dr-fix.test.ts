@@ -112,7 +112,7 @@ test("fix1 DR-8·TEXT-2: 변경을 못 읽은 화면은 제목도 못 읽었다�
 
 test("fix1 REMOVED-3: 승인을 적용했고 merge 전인데 지금 merge 할 수 없으면 상태 줄에 merge 게이트로 가는 단추", () => {
   const applied = { card: { latest: 1, versions: [ver({ state: "APPLIED", applied: true })] } };
-  const blocked = renderRepo(VIEW, { ...applied, gate: { verdict: "HOLD", blockers: [{ code: "CHECKS_MISSING" }], head: VIEW.head, base: VIEW.base, targetOid: "t", resultTree: null, checkedOut: null } });
+  const blocked = renderRepo(VIEW, { ...applied, gate: { verdict: "HOLD", blockers: [{ code: "CHECKS_MISSING" }], head: VIEW.head, base: VIEW.base, headTree: VIEW.tree, gateHash: "checked", targetRef: "refs/heads/main", targetOid: "t", resultTree: null, checkedOut: null } });
   const action = strip(blocked).props.action;
   assert.equal(action?.type, "Button");
   assert.equal(textOf(action), "merge 게이트 보기");

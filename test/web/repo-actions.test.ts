@@ -13,7 +13,7 @@ const source = readFileSync(new URL("../../ui/src/pages/repo.tsx", import.meta.u
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] };
 function render(state = "none", src = source) {
   const view = {
-    question: "이 변경을 승인할까요?", base: "a", head: "b", tree: "c",
+    question: "이 변경을 승인할까요?", base: "a".repeat(40), head: "b".repeat(40), tree: "c".repeat(40),
     policy: { source: "base", fingerprint: "policy" },
     recommend: { answer: "approve", reason: "검사 통과" },
     checks: { state: "PASS", reasons: [] }, ai: { state: "STALE", findings: [], total: 0 },
@@ -35,7 +35,7 @@ function render(state = "none", src = source) {
       if (name === "@/lib/check-help") return checkHelp;
       if (name === "@/lib/card-text") return cardText;
       if (name === "@/components/card-answers") return cardAnswers((type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children }));
-      if (name === "@/hooks/use-api") return { useApi: (path: string) => ({ error: null, reload() {}, data: path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : { project: { id: "project", name: "프로젝트", repos: [] } } }) };
+      if (name === "@/hooks/use-api") return { useApi: (path: string | null) => ({ error: null, reload() {}, data: path === null || path.includes("/merge-gate") ? undefined : path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : { project: { id: "project", name: "프로젝트", repos: [] } } }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
