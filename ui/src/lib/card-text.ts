@@ -27,6 +27,65 @@ export function cardBodyView(body: string): { rows: [string, string][]; rest: st
   return { rows: keys.map((key, i) => [key, lines[i]!.slice(key.length + 2)]), rest: lines.slice(5).join("\n") };
 }
 
+type ApprovalBodyView = ReturnType<typeof cardBodyView> & { files?: string[][] };
+const FILE_HEADER = "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──";
+
+/** 카드 본문에서 형식을 확인한 값만 꺼낸다. 이전 형식은 본문 전체를 돌려준다. */
+export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
+  const fallback = { rows: [], rest: body };
+  if (kind === "deploy") return cardBodyView(body);
+  const lines = body.split("\n");
+  if (kind === "budget-raise") {
+    const used = /^지금 사용 (.+) \/ 한도 (.+) - 새 위임이 멈춰 있어요\.$/.exec(lines[0] ?? "");
+    const next = /^'한도 올리고 재개'를 적용하면 이 예산의 한도를 올리고\(새 한도: ([^)]+)\)/.exec(lines[1] ?? "");
+    const metric = /^(?:\$[\d,.]+|[\d,.]+\s*(?:회|토큰|원)?)$/;
+    if (!used || !next || ![used[1]!, used[2]!, next[1]!].every(v => metric.test(v))) return fallback;
+    // 수치와 함께 저장된 적용 조건은 문장째 남긴다.
+    return { rows: [["지금 사용", used[1]!], ["한도", used[2]!], ["새 한도", next[1]!]], rest: body };
+  }
+  if (kind === "unattended-local") {
+    const first = lines[0] ?? "";
+    const on = "켜면 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령을 돌리고 모델에게 일을 위임해요.";
+    const off = "끄면 담당 에이전트는 변화 감지·알림까지만 하고, 코드 실행은 사람이 누를 때만 해요.";
+    return first === on || first === off ? { rows: [["적용 후", first]], rest: lines.slice(1).join("\n") } : fallback;
+  }
+  const fields = kind === "delegate-start" ? ["이슈", "담당 에이전트", "저장소", "출처"]
+    : kind === "observe-action" ? ["호스트", "서버 지문", "정확한 명령", "이유(자료)"]
+    : kind === "observe-template" ? ["실행 파일", "고정 해시"]
+    : kind === "skill-activate" ? ["설명", "범위", "출처", "제안 해시"] : [];
+  const end = kind === "skill-activate" ? lines.indexOf(FILE_HEADER)
+    : kind === "observe-template" ? lines.indexOf("정적 검사(거르기):") : fields.length;
+  if (fields.length === 0 || end < fields.length || !lines[0]?.startsWith(`${fields[0]}: `)) return fallback;
+  const header = lines.slice(0, end);
+  const rows: ApprovalBodyView["rows"] = [];
+  const extracted = new Set<number>();
+  for (const key of fields) {
+    const prefix = `${key}: `;
+    const matches = header.flatMap((line, i) => line.startsWith(prefix) ? [i] : []);
+    if (matches.length !== 1) return fallback;
+    const index = matches[0]!;
+    const value = header[index]!.slice(prefix.length);
+    if (value.trim() === "") return fallback;
+    rows.push([key, value]);
+    extracted.add(index);
+  }
+  const files: string[][] = [];
+  if (kind === "skill-activate") {
+    const preview = lines.indexOf("── SKILL.md 미리보기 ──", end + 1);
+    if (preview < 0 || !/^sha256:[a-f0-9]{64}$/i.test(rows[3]![1])) return fallback;
+    for (let i = end + 1; i < preview; i++) {
+      const match = /^(.+) \| (\d+B) \| ([a-f0-9]{12})(?: \| (실행 코드))?$/.exec(lines[i]!);
+      if (!match) break;
+      files.push([match[1]!, match[2]!, match[3]!, match[4] ?? ""]);
+      extracted.add(i);
+    }
+    if (files.length === 0) return fallback;
+    extracted.add(end);
+  }
+  const rest = lines.filter((_line, i) => !extracted.has(i)).join("\n");
+  return files.length ? { rows, files, rest } : { rows, rest };
+}
+
 const EFFECT: Readonly<Record<string, string>> = {
   "승인으로 접수하고, 적용할 때 변경이 그대로인지 다시 확인합니다. 이것은 이 tree·정책에 대한 사람의 승인 기록이며 머지를 허용하는 것이 아닙니다(머지해도 되는지는 머지 게이트가 따로 판정합니다).":
     "승인으로 접수하고, 적용할 때 변경이 그대로인지 다시 확인해요. 이 tree·정책에 대한 사람의 승인 기록이고 머지를 허용하는 것은 아니에요(머지해도 되는지는 머지 게이트가 따로 판정해요).",

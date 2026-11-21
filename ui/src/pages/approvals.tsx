@@ -4,10 +4,9 @@ import { Clock, Lightbulb } from "lucide-react";
 import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, ListGroup, ListRow, NextUp, Notice, StatusStrip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { focusSection } from "@/lib/focus-section";
-import { localizeTimes } from "@/lib/format";
 
 import { ANSWER_BUTTON, ApplyRow, answerOptions } from "@/components/card-answers";
-import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectParts, bodyHashParts, cardBodyView, channelLabel } from "@/lib/card-text";
+import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectParts, bodyHashParts, approvalBodyView, channelLabel } from "@/lib/card-text";
 import { Markdown } from "@/components/markdown";
 import { DEPLOY_REQUEST_CONFIRM } from "@/lib/confirm";
 import { cardBadge } from "@/lib/skills";
@@ -92,7 +91,8 @@ export function ApprovalsPage() {
         <ListGroup empty="지난 카드가 생기면 여기에서 다시 볼 수 있어요.">
           {done.data.approvals.slice(0, 50).map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} wrapTitle title={a.title}
             icon={<Mascot seed="orbit" system size={20} />}
-            meta={kindLabel(a.kind, a.payload, APPROVAL_KIND)} badges={<CardState a={a} />}
+            meta={kindLabel(a.kind, a.payload, APPROVAL_KIND)}
+            badges={<><CardState a={a} />{a.kind === "deploy" && a.status === "applied" && a.answer === "approve" && <DeployResultBadge a={a} />}</>}
             time={<When iso={a.appliedAt ?? a.createdAt} />} />)}
         </ListGroup>
       </Section>
@@ -318,7 +318,7 @@ export function ApprovalPage({ id }: { id: string }) {
     </div>
   );
 }
-import { DeployApproval } from "@/components/deploy";
+import { DeployApproval, DeployResultBadge } from "@/components/deploy";
 import { josa, ro } from "@/lib/plain";
 
 /**
@@ -326,13 +326,20 @@ import { josa, ro } from "@/lib/plain";
  * 배포 카드의 알려진 다섯 줄만 표로 떼어 해시를 칩으로 보이고, 나머지 본문의 해시는 글 그대로다(Markdown 안에는 칩을 끼우지 않는다).
  */
 function CardBody({ a }: { a: Approval }) {
-  const body = localizeTimes(a.body);
-  const view = a.kind === "deploy" ? cardBodyView(body) : { rows: [], rest: body };
+  const view = approvalBodyView(a.kind, a.body);
   const hashText = (value: string) => bodyHashParts(value).map((part, i) => part.id
     ? <span key={i} title={part.text}><IdChip id={part.text} max="12ch" /></span>
     : <Fragment key={i}>{part.text}</Fragment>);
   return <div className="max-w-[72ch] space-y-4 text-sm">
-    {view.rows.length > 0 && <KV rows={view.rows.map(([key, value]) => [key, hashText(value)])} />}
+    {view.rows.length > 0 && <KV rows={view.rows.map(([key, value]) => [key, <span className="whitespace-pre-wrap break-words">{hashText(value)}</span>])} />}
+    {view.files && <table className="w-full table-fixed text-left text-xs">
+      <caption className="sr-only">모든 파일 · 경로 | 바이트 | sha256 앞 12자</caption>
+      <thead><tr><th scope="col" className="w-2/5">경로</th><th scope="col">바이트</th><th scope="col">sha256 앞 12자</th><th scope="col">종류</th></tr></thead>
+      <tbody>{view.files.map(([path, size, hash, role], i) =>
+        <tr key={i} className="border-t border-border align-top [&>td]:py-1 [&>td]:[overflow-wrap:anywhere]">
+          <td className="whitespace-pre-wrap">{path}</td><td>{size}</td><td className="font-mono">{hash}</td><td>{role}</td>
+        </tr>)}</tbody>
+    </table>}
     <Markdown text={view.rest} />
   </div>;
 }

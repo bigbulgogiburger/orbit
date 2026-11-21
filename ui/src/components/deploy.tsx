@@ -277,6 +277,18 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
   {d.data&&deployMoreText(d.data.deployments.length,Math.min(shownRows,d.data.deployments.length))!==null&&<div className="flex justify-center"><Button type="button" variant="ghost" size="sm"  data-testid="deploy-more" onClick={()=>setShownRows(n=>n+DEPLOY_PAGE)}>{deployMoreText(d.data.deployments.length,shownRows)}</Button></div>}
  </div></Section>;
 }
+export function DeployResultBadge({a}:{a:Approval}) {
+ const readable=useDeployReadable(a.projectId);
+ const q=useApi<{deployments:Deployment[]}>(readable===true&&a.projectId?"/api/deploy/deployments?projectId="+enc(a.projectId):null);
+ const d=q.error?undefined:q.data?.deployments.find(d=>d.approvalId===a.id);
+ if(d){
+  const view=deploymentView(d);
+  return <Tone tone={view.tone}><span aria-hidden="true">{view.symbol}</span> {view.label}</Tone>;
+ }
+ if(readable===undefined||(readable===true&&q.loading))return <Tone tone="muted">배포 결과 읽는 중</Tone>;
+ return <Tone tone="warn">배포 결과 확인 못 함</Tone>;
+}
+
 export function DeployApproval({a}:{a:Approval}) {
  const readable=useDeployReadable(a.projectId);
  const q=useApi<{deployments:Deployment[]}>(readable===true&&a.projectId?"/api/deploy/deployments?projectId="+enc(a.projectId):null);
