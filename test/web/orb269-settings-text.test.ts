@@ -61,7 +61,7 @@ test("ORB-269 감사 기록 화면: 본문은 이름표·대상 이름, 원래 �
   assert.match(s, /\{name\(e\) && <span [^>]*>\{name\(e\)\}<\/span>\}/);
   assert.match(s, /badges=\{<CodeHint code=\{e\.action\} \/>\}/);
   assert.doesNotMatch(s, /bg-secondary px-1\.5 py-0\.5 font-mono text-\[12px\] text-secondary-foreground">\{e\.action\}/, "영어 코드 칩이 본문으로 남았다");
-  assert.match(s, /onClick=\{rememberScroll\}\n\s+href=\{subjectHref\(e\.subject\)!\}/);
+  assert.match(s, /onClick=\{\(\) => \{ savedAuditView = \{ kind, limit: auditLimit \}; rememberScroll\(\); \}\}\n\s+href=\{subjectHref\(e\.subject\)!\}/);
   assert.match(s, /requestAnimationFrame\(\(\) => window\.scrollTo\(\{ top: y \}\)\)/);
   assert.match(s, /savedScroll = Math\.round\(window\.scrollY\);/);
   assert.doesNotMatch(s, /sessionStorage|localStorage/, "화면 저장소 규칙(ui-bundle) 밖");

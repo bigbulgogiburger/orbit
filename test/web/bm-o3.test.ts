@@ -32,8 +32,7 @@ test("O3 하트비트: 상태 → 프로젝트 → 정기 점검 → 깨움 기�
 test("O3 만들기는 한 곳, 빈 거르기는 풀 수 있다", () => {
   for (const page of ["memory", "skills", "runs"]) {
     const s = source(page);
-    assert.match(s, /조건에 맞는 것이 없어요/);
-    assert.match(s, /거르기 풀기/);
+    assert.match(s, /<EmptyState onClearFilters=/);
   }
   assert.match(source("memory"), /noteOpen &&/);
   assert.match(source("skills"), /creating &&/);

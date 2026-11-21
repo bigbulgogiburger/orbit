@@ -110,7 +110,7 @@ test("프로젝트 상세의 최근 실행: 성공한 모니터링 정기 읽기
   const page = read("ui/src/pages/projects.tsx").replace(/\r\n/g, "\n");
   assert.match(page, /<Section title="최근 실행" description=\{d\.runsHidObserveReads \? <>성공한 모니터링 읽기\(정기 읽기·지금 읽기\)는 빼고 보여요\. <a href=\{`#\/runs\?project=\$\{enc\(p\.id\)\}`\} className="underline">이 프로젝트의 실행 기록<\/a>에서 「모니터링 정기 읽기 숨기기」를 끄면 모두 볼 수 있어요\.<\/> : undefined\} className="secondary-actions">\s*\{emptyRuns \? <EmptyState[^\n]+ : <RunRows runs=\{d\.runs\}/);
   // 안내가 가리키는 거르기 이름이 실행 기록 화면에 그대로 있다
-  assert.match(read("ui/src/pages/runs.tsx"), />모니터링 정기 읽기 숨기기<\/FilterChip>/);
+  assert.match(read("ui/src/pages/runs.tsx"), /<Checkbox checked=\{filter\.hideObserveReads\}[^\n]+\/>\s*모니터링 정기 읽기 숨기기\s*<\/label>/);
   assert.match(read("src/web/api/core.ts"), /runsHidObserveReads: hasSuccessfulObserveReads\(app, p\.id\),/);
   assert.match(read("src/web/api/core.ts"), /runs: listRuns\(app, \{ projectId: p\.id, hideSuccessfulObserveReads: true, limit: 30 \}\)/);
 });
@@ -145,7 +145,7 @@ test("ORB-297 S71 화면 - 기본은 모니터링 정기 읽기 숨김, 실패·
   const page = read("ui/src/pages/runs.tsx");
   assert.match(page, /const q = useApi<\{ runs: Run\[\] \}>\(runsQuery\(filter\)\);/);
   assert.match(page, />실패·보류만<\/FilterChip>/);
-  assert.match(page, />모니터링 정기 읽기 숨기기<\/FilterChip>/);
+  assert.match(page, /<Checkbox checked=\{filter\.hideObserveReads\}[^\n]+\/>\s*모니터링 정기 읽기 숨기기\s*<\/label>/);
   assert.match(page, /canLoadMore\(runs\.length, filter\) && \(/);
 });
 

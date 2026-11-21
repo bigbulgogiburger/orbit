@@ -3,7 +3,7 @@ export type ToneName = "ok" | "bad" | "warn" | "info" | "muted" | "brand";
 export type StateMeta = { sym: string; text: string; tone: ToneName };
 
 export const TONE_SYMBOL: Record<ToneName, string> = {
-  ok: "✓", bad: "✕", warn: "◇", info: "◆", muted: "○", brand: "●",
+  ok: "✓", bad: "✕", warn: "▲", info: "◆", muted: "○", brand: "●",
 };
 
 export const STATE: Record<string, StateMeta> = {

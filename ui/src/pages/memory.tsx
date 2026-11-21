@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ActionButton, CodeHint, EmptyState, ErrorState, Field, FormActions, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, Section, Shimmer, Tone, When, Why, jumpToForm } from "@/components/common";
+import { ActionButton, CodeHint, EmptyState, ErrorState, Field, FormActions, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, Section, Shimmer, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -20,6 +20,7 @@ import { firstWhy, overSizeWhy } from "@/lib/form-why";
 import { WHY_VIEWER } from "@/lib/permissions";
 import { memoryBodyView, nextSteps } from "@/lib/plain";
 import { localizeTimes } from "@/lib/format";
+import { reviewBadge } from "@/lib/run-text";
 
 type MemoryKind = "fact" | "decision" | "failure" | "handoff" | "note" | "run";
 type Memory = { id: string; projectId: string; kind: MemoryKind; title: string; body: string; ref: string | null; workItemId: string | null; at: string };
@@ -27,7 +28,7 @@ type SearchResult = { results: Memory[]; truncated: boolean; mode: "fts" | "like
 type Handoff = { scope: "project" | "work"; targetId: string; projectId: string; latest: Memory | null; versions: number; maxBytes: number };
 
 const KIND: Record<MemoryKind, { label: string; sym: string; tone: ToneName }> = {
-  run: { label: "Run", sym: "●", tone: "muted" },
+  run: { label: "실행", sym: "●", tone: "muted" },
   failure: { label: "실패", sym: "✕", tone: "bad" },
   decision: { label: "결정", sym: "✓", tone: "ok" },
   handoff: { label: "handoff", sym: "→", tone: "warn" },
@@ -53,16 +54,28 @@ function KindBadge({ k }: { k: MemoryKind }) {
   );
 }
 
-function ResultRow({ m }: { m: Memory }) {
+/** 메모리의 첫 줄은 저장할 때 쓴 구조화된 머리다. 리뷰 결과는 요약 본문의 단어로 추측하지 않는다. */
+function completedReview(m: Memory): string | null {
+  if (m.kind !== "run") return null;
+  const match = /^종류: (?:AI 리뷰|review)(?: · |\r?\n)상태: (?:성공|succeeded)(?=$| · |\r?\n)(?:(?: · |\r?\n)결과: ([^·\r\n]+))?/.exec(m.body);
+  if (match === null) return null;
+  const outcome = match[1]?.trim() ?? "";
+  const key = outcome === "지적 없음" ? "NO_FINDINGS" : outcome === "지적 있음" ? "FINDINGS" : outcome === "오래됨" ? "STALE" : outcome;
+  return reviewBadge({ kind: "review", status: "succeeded", outcome: key }, "");
+}
+
+function ResultRow({ m, review }: { m: Memory; review: string | null }) {
+  const dir = useDir();
   const [open, setOpen] = useState(false);
   // '결과: admission:BUDGET_HARD' 는 화면에서만 문장으로 — 코드는 작은 표지, 예산이면 「예산 보기」(ORB-314 K-50)
   const view = memoryBodyView(m.body);
   const automatic = m.kind === "run";
-  const title = automatic ? localizeTimes(view.text).replace(/\brev-[a-zA-Z0-9-]+\b|\b[0-9a-f]{40,64}\b/g, "").replace(/(종류|상태|결과): /g, "").replace(/\s*\n\s*/g, " · ") : m.title;
+  const commit = review === null ? null : /^커밋: ([0-9a-f]{7,64})$/m.exec(m.body)?.[1]?.slice(0, 12);
+  const title = review !== null ? dir.work.find((work) => work.id === m.workItemId)?.title ?? "검토한 변경" : automatic ? localizeTimes(view.text).replace(/\brev-[a-zA-Z0-9-]+\b|\b[0-9a-f]{40,64}\b/g, "").replace(/(종류|상태|결과): /g, "").replace(/\s*\n\s*/g, " · ") : m.title;
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="min-h-10 cursor-pointer list-none"><ListRow title={title || "실행 기록"} badges={<KindBadge k={m.kind} />} time={<When iso={m.at} className="text-xs" />}
-        meta={automatic && /지적 없음/.test(title) ? "승인이 아니에요" : undefined} /></summary>
+      <summary className="min-h-10 cursor-pointer list-none"><ListRow title={title || "실행 기록"} badges={review === null ? <KindBadge k={m.kind} /> : <StateBadge k={review} text={review === "NO_FINDINGS" ? "지적 없음" : undefined} />} time={<When iso={m.at} className="text-xs" />}
+        meta={review !== null && commit ? <CodeHint code={commit} title="검토한 커밋" /> : review !== null && m.workItemId === null ? dir.projectOf(m.projectId)?.name : undefined} /></summary>
       {open && <div className="space-y-2 border-t border-border p-3 text-xs text-muted-foreground">
       {m.body !== "" && <div className="whitespace-pre-wrap break-words text-[13px] leading-[18px]">{localizeTimes(view.text)}</div>}
       <div className="flex flex-wrap items-center gap-2">
@@ -97,6 +110,9 @@ function SearchPanel({ projectId }: { projectId: string }) {
     setQ(draft.trim());
   };
   const r = res.data;
+  const filtered = q !== "" || kind !== "";
+  const any = useApi<SearchResult>(filtered && r?.results.length === 0 && !res.error ? `/api/memory?projectId=${enc(projectId)}&q=` : null);
+  const rows = r?.results.map((m) => ({ m, review: completedReview(m) }));
   return (
     <Section
       title="메모리 찾기"
@@ -108,8 +124,8 @@ function SearchPanel({ projectId }: { projectId: string }) {
           <Search /> 찾기
         </Button>
       </form>
-      <div className="flex flex-wrap gap-1.5" role="group" aria-label="종류로 거르기">
-        <button type="button" onClick={() => setKind("")} aria-pressed={kind === ""} className={cn("min-h-8 border-b-2 px-2.5 text-xs font-medium transition-colors", kind === "" ? "border-primary text-foreground" : "border-transparent hover:bg-muted")}>
+      <div className="flex max-w-full gap-1.5 overflow-x-auto border-b border-border" role="group" aria-label="종류로 거르기">
+        <button type="button" onClick={() => setKind("")} aria-pressed={kind === ""} className={cn("min-h-8 shrink-0 whitespace-nowrap border-b-2 px-2.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", kind === "" ? "border-primary text-foreground" : "border-transparent hover:bg-muted")}>
           전부
         </button>
         {KIND_ORDER.map((k) => (
@@ -118,7 +134,7 @@ function SearchPanel({ projectId }: { projectId: string }) {
             type="button"
             onClick={() => setKind(k)}
             aria-pressed={kind === k}
-            className={cn("min-h-8 border-b-2 px-2.5 text-xs font-medium transition-colors", kind === k ? "border-primary text-foreground" : "border-transparent hover:bg-muted")}
+            className={cn("min-h-8 shrink-0 whitespace-nowrap border-b-2 px-2.5 text-xs font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset", kind === k ? "border-primary text-foreground" : "border-transparent hover:bg-muted")}
           >
             <span aria-hidden="true">{KIND[k].sym} </span>
             {KIND[k].label}
@@ -156,17 +172,18 @@ function SearchPanel({ projectId }: { projectId: string }) {
             </Notice>
           )}
           {r.results.length === 0 ? (
-            <EmptyState
-              compact
-              title={q !== "" || kind !== "" ? "조건에 맞는 것이 없어요" : "아직 메모리가 없어요 - 메모를 남기거나 에이전트에게 일을 위임해 보세요"}
-              action={q !== "" || kind !== "" ? <Button size="sm" variant="outline" onClick={() => { setQ(""); setDraft(""); setKind(""); }}>거르기 풀기</Button> : undefined}
-            />
+            filtered && (any.error !== null || any.data?.results.length !== 0) ? (
+              <EmptyState onClearFilters={() => { setQ(""); setDraft(""); setKind(""); }} />
+            ) : (
+              <EmptyState compact title="아직 메모리가 없어요 - 메모를 남기거나 에이전트에게 일을 위임해 보세요" />
+            )
           ) : (
-            <ListGroup aria-label="메모리">
-              {r.results.map((m) => (
-                <ResultRow key={m.id} m={m} />
-              ))}
-            </ListGroup>
+            <>
+              {rows?.some(({ review }) => review !== null) && <p className="text-xs text-muted-foreground">AI 리뷰 결과는 승인이 아니에요.</p>}
+              <ListGroup aria-label="메모리">
+                {rows?.map(({ m, review }) => <ResultRow key={m.id} m={m} review={review} />)}
+              </ListGroup>
+            </>
           )}
         </>
       )}
@@ -336,13 +353,13 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
               <Button size="sm" variant={noteOpen ? "outline" : "default"} disabled={readOnly} aria-expanded={noteOpen} onClick={() => { const open = !noteOpen; setNoteOpen((v) => !v); if (open) requestAnimationFrame(() => jumpToForm("memo-new")); }}>
                 <NotebookPen /> {noteOpen ? "메모 닫기" : "메모 남기기"}
               </Button>
+              <Why why={readOnly ? WHY_VIEWER : null} />
             </>
           )
         }
       />
       {dir.attention?.summary.estop === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
       <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">검색과 기록 기준</summary><Why why="원본은 이 PC의 파일이에요. 검색 색인은 파일에서 다시 만들 수 있어요. 짧은 낱말도 찾고 큰따옴표로 묶으면 붙은 구절로 찾아요." /></details>
-      {readOnly && <Why why={WHY_VIEWER} />}
       {!dir.ready ? (
         <Shimmer className="h-64" />
       ) : projectId === "" ? (

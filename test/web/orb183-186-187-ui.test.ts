@@ -182,7 +182,7 @@ test("ORB-183-wiring: 접수 안내는 고정 '승인' 이 아니라 고른 낱�
 test("ORB-186-layout: 공통 Section 머리가 줄바꿈되고 action 이 제목 폭을 빼앗지 못한다", () => {
   const s = ui("components/common.tsx");
   assert.match(s, /className=\{cn\("flex flex-wrap items-start justify-between gap-x-3 gap-y-2", boxed \? "px-4 pt-4 pb-3" : "pb-3"\)\}/); // ORB-362: 안쪽 여백은 상자일 때만
-  assert.match(s, /className="min-w-0 flex-\[1_1_14rem\]"/);
+  assert.match(s, /className="min-w-0 flex-\[1_1_auto\]"/);
   assert.match(s, /\{action && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">\{action\}<\/div>\}/);
 });
 test("ORB-186-layout: 머지 게이트 머리는 좁은 폭에서 세로로 쌓이지 않는다", () => {
@@ -216,11 +216,11 @@ test("ORB-186-layout: 승인 상세 ID 칩은 칸 폭을 넘지 않는다", () =
 });
 // ORB-248(UAT43): 옆으로 밀기는 360px 에서 '보고서' 탭이 잘린 채 스크롤 표시도 없었다 — 막대 안에서 줄을 바꾸고(WRAP_TABS: 높이 고정 해제),
 // 탭 하나하나의 글자는 여전히 꺾이지 않는다.
-test("ORB-186-layout: SI/SM 탭은 막대 안에서 줄을 바꾸고, 탭 글자는 꺾이지 않는다(ORB-248)", () => {
+test("ORB-186-layout: SI/SM 탭은 한 줄에서 가로로 넘길 수 있고, 탭 글자는 꺾이지 않는다(ORB-402)", () => {
   const s = ui("pages/sism.tsx");
   const nav = s.slice(s.indexOf('<nav aria-label="SI/SM 화면"'), s.indexOf("</nav>"));
-  assert.match(nav, /className="flex max-w-full flex-wrap border-b border-border"/);
-  assert.equal(/overflow-x-auto/.test(nav), false);
+  assert.match(nav, /className="flex max-w-full overflow-x-auto border-b border-border"/);
+  assert.doesNotMatch(nav, /flex-wrap/);
   assert.match(nav, /shrink-0 items-center gap-2 whitespace-nowrap/);
   assert.match(nav, /aria-current=\{t === x.key \? "page" : undefined\}/);
 });

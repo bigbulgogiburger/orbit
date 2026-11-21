@@ -17,6 +17,7 @@ import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { hideCodes } from "@/lib/run-text";
 import { heldToast, nextSteps, skillSummaryReason } from "@/lib/plain";
+import { absTime } from "@/lib/format";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy, overSizeWhy } from "@/lib/form-why";
 import { WHY_VIEWER } from "@/lib/permissions";
@@ -128,8 +129,9 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
     <div className="min-w-0">
       <ListRow className="list-row-stack-sm" icon={<Eye className="size-4" />} title={s.name} wrapTitle meta={<span className="inline-flex flex-wrap items-center gap-2">v{s.version} · {s.scope === "global" ? "전체" : project?.name ?? "프로젝트"} · {s.size === null ? "크기 확인 못 함" : `${(s.size / 1024).toFixed(1)}KB`}</span>}
         badges={<><Tone tone={st.tone}><span aria-hidden="true">{st.sym}</span>{st.label}</Tone>
-          {s.card && <a href={`#/approvals/${enc(s.card.id)}`} className="inline-flex min-h-6 shrink-0 items-center gap-1 text-xs whitespace-nowrap text-primary underline">{badge ? <Tone tone={badge.tone}>{badge.sym} {badge.text}</Tone> : <StateBadge k={s.card.status} />} 카드 <ArrowRight className="size-3" /></a>}</>}
-        time={<When iso={s.activatedAt ?? s.at} className="text-xs" />}
+          {active && s.card && (badge ? <Tone tone={badge.tone}>{badge.sym} {badge.text}</Tone> : <StateBadge k={s.card.status} />)}
+          {s.card && <a href={`#/approvals/${enc(s.card.id)}`} className="inline-flex min-h-6 shrink-0 items-center gap-1 text-xs whitespace-nowrap text-primary underline">{active ? "승인 카드 보기" : <>{badge ? <Tone tone={badge.tone}>{badge.sym} {badge.text}</Tone> : <StateBadge k={s.card.status} />} 카드</>} <ArrowRight className="size-3" /></a>}</>}
+        time={active ? <time dateTime={s.activatedAt ?? s.at}>{absTime(s.activatedAt ?? s.at)}</time> : <When iso={s.activatedAt ?? s.at} className="text-xs" />}
         action={<div className="flex flex-wrap items-center justify-end gap-2">
 
         {s.status !== "retired" && state !== "rejected" && (active
@@ -268,26 +270,17 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
   }
   return (
     <Section title="위임 실행에서 스킬 만들기" description="검사를 통과한 위임이 끝나면 담당 에이전트가 요약을 자동으로 시도해요. 여기서 직접 부탁할 수도 있어요.">
-      {/* 띠끼리 맞붙지 않게 사이를 띄우고, 띠 안은 이유 한 줄 + 어느 실행인지 한 줄(문장과 프로젝트 이름이 붙어 보였다) */}
-      {reasons.size > 0 && <div className="mb-3 space-y-2">{[...reasons].map(([key, g]) => (
-        <Notice key={key} tone="warn">
-          <span className="flex min-w-0 flex-col gap-1">
-            <span className="min-w-0"><ReasonLine reason={g.reason} projectId={g.projectId} /></span>
-            <span className="inline-flex flex-wrap items-center gap-1 text-xs">
-              {g.projectId && <span>{dir.projectOf(g.projectId)?.name ?? "프로젝트"} ·</span>} 실행 {g.runIds.map((id) => <IdChip key={id} id={id} max="7rem" className="min-h-6" />)}
-            </span>
-          </span>
-        </Notice>
-      ))}</div>}
       {items.length === 0 ? (
         <EmptyState compact title="아직 요약할 위임이 없어요" hint="검사를 통과한 위임 실행이 생기면 여기에 보여요." />
       ) : (
         <ListGroup>
           {items.map(({ run, request }) => {
+            const reasonGroup = request?.reason ? reasons.get(JSON.stringify([run.projectId ?? "", request.reason])) : undefined;
             const rq = request === null ? null : REQUEST_TEXT[request.status];
             const busy = request?.status === "running" || request?.status === "done";
             return (
-              <ListRow key={run.id} title={dir.work.find((w) => w.id === run.workItemId)?.title ?? (hideCodes(run.summary).split("\n").find((line) => line.trim() !== "" && !/^[0-9a-f]{7,64}$/.test(line.trim()))?.replace(/\b[0-9a-f]{7,64}\b/g, "").trim() || "위임에서 찾은 절차")}
+              <div key={run.id}>
+              <ListRow twoLine title={dir.work.find((w) => w.id === run.workItemId)?.title ?? (hideCodes(run.summary).split("\n").find((line) => line.trim() !== "" && !/^[0-9a-f]{7,64}$/.test(line.trim()))?.replace(/\b[0-9a-f]{7,64}\b/g, "").trim() || "위임에서 찾은 절차")}
                 meta={<span className="inline-flex flex-wrap items-center gap-2">{run.brain && <span>모델 {run.brain}</span>}<IdChip id={run.id} max="7rem" className="min-h-6" /></span>}
                 badges={rq && <Tone tone={rq.tone}><span aria-hidden="true">{rq.sym}</span> {rq.label}</Tone>} time={<When iso={run.endedAt ?? run.startedAt} />}
                 action={                  <ActionButton
@@ -306,6 +299,13 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
                   >
                     <Sparkles /> 스킬 제안
                   </ActionButton>} />
+              {reasonGroup?.runIds[0] === run.id && <div className="space-y-1 px-3 pb-3 text-xs" data-skill-candidate-reason="">
+                <ReasonLine reason={reasonGroup.reason} projectId={reasonGroup.projectId} />
+                {reasonGroup.runIds.length > 1 && <span className="inline-flex flex-wrap items-center gap-1 text-muted-foreground">
+                  같은 이유로 막힌 실행 {reasonGroup.runIds.slice(1).map((id) => <IdChip key={id} id={id} max="7rem" />)}
+                </span>}
+              </div>}
+              </div>
             );
           })}
         </ListGroup>
@@ -387,9 +387,9 @@ export function SkillsPage() {
               <TabsContent key={t} value={t}>
                 {by(t).length === 0 ? (
                   projectId !== "" && all.error ? <ErrorState error={all.error} onRetry={all.reload} /> : projectId !== "" && !all.data ? <Shimmer className="h-10" /> :
-                  // 프로젝트로 거른 때만 '조건에 맞는 것이 없어요 · 거르기 풀기'. 거르기가 없으면 탭에 맞는 말과, 스킬이 있는 탭 이름을 단 단추.
-                  projectId !== "" ? (
-                    <EmptyState compact title="조건에 맞는 것이 없어요" action={<Button size="sm" variant="outline" onClick={clearFilters}>거르기 풀기</Button>} />
+                  // 프로젝트로 거른 때만 '거르기 안내'. 거르기가 없으면 탭에 맞는 말과, 스킬이 있는 탭 이름을 단 단추.
+                  projectId !== "" && all.data?.skills.length !== 0 ? (
+                    <EmptyState onClearFilters={clearFilters} />
                   ) : (
                     <EmptyState
                       compact

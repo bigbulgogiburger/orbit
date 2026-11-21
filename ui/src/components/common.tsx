@@ -56,6 +56,7 @@ export function IdChip({ id, className, max = "9rem" }: { id: string | null | un
             className,
           )}
           aria-label={`${id} 복사`}
+          title={id}
           data-copy-chip=""
         >
           <span className="min-w-0 truncate" style={{ maxWidth: max }}>
@@ -151,7 +152,7 @@ export function PageHeader({
 }) {
   return (
     // 제목과 주 단추를 나란히 두는 것은 넓은 화면(lg)부터 — 768 처럼 사이드바가 있는 중간 폭에서 거르기 상자들이 부제를 76px 로 누르던 것(ORB-295 S17)
-    <header className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <header className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className="flex min-w-0 items-start gap-4 lg:flex-1">
         {icon}
         <div className="min-w-0">
@@ -217,7 +218,7 @@ export function Section({
     <section className={cn("min-w-0", boxed && "surface", className)} aria-labelledby={id}>
       {head && (
         <div className={cn("flex flex-wrap items-start justify-between gap-x-3 gap-y-2", boxed ? "px-4 pt-4 pb-3" : "pb-3")}>
-          <div className="min-w-0 flex-[1_1_14rem]">
+          <div className="min-w-0 flex-[1_1_auto]">
             {title && (
               <h2 id={id} tabIndex={id ? -1 : undefined} className="text-base font-semibold tracking-[-0.01em]">
                 {title}
@@ -234,7 +235,10 @@ export function Section({
 }
 
 /** 빈 화면 - 새 화면에서는 다음에 할 일을 알려 주는 제목을 준다. 기본 제목은 기존 호출과 호환하기 위해 남긴다. */
-export function EmptyState({ title = "지금은 할 일이 없어요", hint, action, compact }: { title?: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean }) {
+export function EmptyState({ title = "지금은 할 일이 없어요", hint, action, compact, onClearFilters }: { title?: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean; onClearFilters?: () => void }) {
+  if (onClearFilters) return (
+    <EmptyState compact title="조건에 맞는 것이 없어요" action={<Button size="sm" variant="outline" onClick={onClearFilters}>거르기 풀기</Button>} />
+  );
   if (compact) return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 text-[13px] leading-[18px]">
       <span className="text-pretty">{title}</span>
@@ -712,7 +716,7 @@ export function KV({ rows, className }: { rows: ([ReactNode, ReactNode] | null |
         return (
           <div key={i} className="contents">
             <dt className="text-muted-foreground">{k}</dt>
-            <dd className="min-w-0 break-words">{v}</dd>
+            <dd className="min-w-0 break-keep [overflow-wrap:anywhere]">{v}</dd>
           </div>
         );
       })}
@@ -845,7 +849,7 @@ export function ListGroup({
     <div className={cn(bare ? "min-w-0" : "surface min-w-0 overflow-hidden", className)}>
       {head && (
         <div className={cn("flex min-h-8 items-center justify-between gap-2 px-3 py-1", collapsed !== true && "border-b border-border")}>
-          <div className="flex min-w-0 items-baseline gap-1.5 text-xs font-medium text-muted-foreground">
+          <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <span className="min-w-0 truncate" title={typeof title === "string" ? title : undefined}>{title}</span>
             {count !== undefined && <span className="tnum text-subtle-foreground">{count}</span>}
           </div>

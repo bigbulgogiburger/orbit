@@ -3,6 +3,7 @@
 import { Coins } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -176,14 +177,17 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
           <div role="group" aria-label="실행 기록 거르기" className="flex flex-wrap items-center gap-1.5" data-testid="run-filter">
             <FilterChip on={!filter.problemsOnly} onClick={() => set({ problemsOnly: false })}>전체 결과</FilterChip>
             <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>실패·보류만</FilterChip>
-            <FilterChip on={filter.hideObserveReads} onClick={() => set({ hideObserveReads: !filter.hideObserveReads })}>모니터링 정기 읽기 숨기기</FilterChip>
+            <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 px-2.5 text-xs font-medium">
+              <Checkbox checked={filter.hideObserveReads} onCheckedChange={(checked) => set({ hideObserveReads: checked === true })} />
+              모니터링 정기 읽기 숨기기
+            </label>
             {projectName !== null && <FilterChip on onClick={() => set({ projectId: undefined })}>{projectName} 만 · 풀기</FilterChip>}
           </div>
         }
        
       >
         {runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
-          <EmptyState compact title="조건에 맞는 것이 없어요" action={<Button size="sm" variant="outline" onClick={() => setFilter({ problemsOnly: false, hideObserveReads: false, limit: RUN_PAGE })}>거르기 풀기</Button>} />
+          <EmptyState onClearFilters={() => setFilter({ problemsOnly: false, hideObserveReads: false, limit: RUN_PAGE })} />
         ) : (
           <RunRows runs={runs} estop={estop} />
         )}

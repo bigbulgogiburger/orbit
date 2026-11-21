@@ -186,18 +186,18 @@ export function SismPage({ tab }: { tab: string }) {
         description="고객 요청을 받고 SLA 기한과 공수를 관리해요."
         actions={t !== "report" && (owner || t === "requests" || t === "time") ? <Button onClick={() => { setAdding(true); requestAnimationFrame(() => jumpToForm(`sism-add-${t}`)); }}><Plus />{t === "requests" ? "요청 받기" : t === "customers" ? "고객사 추가" : t === "sla" ? "정책 추가" : "공수 입력"}</Button> : undefined}
       />
-      <nav aria-label="SI/SM 화면" className="flex max-w-full flex-wrap border-b border-border">
+      <details className="text-[13px] text-muted-foreground"><summary className="min-h-6 cursor-pointer">SLA와 공수 계산 안내</summary><p>기한의 75%가 지나면 임박으로 표시해요. 공수는 확정 카드에 답하고 적용해야 합계에 들어가요.</p></details>
+      <nav aria-label="SI/SM 화면" className="flex max-w-full overflow-x-auto border-b border-border">
           {TABS.map((x) => {
             const I = x.icon;
             return (
-              <a key={x.key} href={`#/sism?tab=${enc(x.key)}`} onClick={() => setAdding(false)} aria-current={t === x.key ? "page" : undefined} className={cn("flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-5 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", t === x.key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+              <a key={x.key} href={`#/sism?tab=${enc(x.key)}`} onClick={() => setAdding(false)} aria-current={t === x.key ? "page" : undefined} className={cn("flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 min-h-8 px-2 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-3", t === x.key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
                 <I className="size-3.5" /> {x.label}
               </a>
             );
           })}
       </nav>
       <SetupGuide />
-      <details className="text-[13px] text-muted-foreground"><summary className="min-h-6 cursor-pointer">SLA와 공수 계산 안내</summary><p>기한의 75%가 지나면 임박으로 표시해요. 공수는 확정 카드에 답하고 적용해야 합계에 들어가요.</p></details>
       {t === "requests" && <RequestsTab adding={adding} onDone={() => setAdding(false)} />}
       {t === "customers" && <CustomersTab adding={adding} onDone={() => setAdding(false)} />}
       {t === "sla" && <SlaTab adding={adding} onDone={() => setAdding(false)} />}

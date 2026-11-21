@@ -59,9 +59,15 @@ function text(n: unknown): string {
 function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error }>) {
   const calls: (string | null)[] = [];
   const module = { exports: {} as Record<string, (p: unknown) => unknown> };
+  const common = ui("components/common.tsx");
+  const emptySource = common.slice(common.indexOf("export function EmptyState("), common.indexOf("/** 먼저 할 일 단추들"));
+  const jsx = (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children });
+  const emptyState = runInNewContext(transformSync(`${emptySource.replace("export ", "")}\nEmptyState;`, {
+    loader: "tsx", jsx: "transform", jsxFactory: "jsx",
+  }).code, { jsx, Button: "Button" }) as (props: unknown) => unknown;
   runInNewContext(transformSync(ui("pages/runs.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Fragment: "Fragment",
-    jsx(type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
+    jsx,
     require(name: string) {
       if (name === "@/hooks/use-api") return { useApi: (p: string | null) => { if (p !== null) calls.push(p); /* null 은 요청하지 않음(use-api) */ const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, loading: false, reload() {} }; } };
       if (name === "@/lib/api") return { enc: encodeURIComponent };
@@ -76,6 +82,7 @@ function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown;
       if (name === "@/lib/utils") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
       if (name === "@/lib/format") return { usd: String, num: String };
       if (name === "@/lib/labels") return { COST_STATUS: {}, RUN_KIND: {} };
+      if (name === "@/components/common") return new Proxy({ EmptyState: emptyState }, { get: (target, key) => key === "EmptyState" ? target.EmptyState : String(key) });
       return new Proxy({}, { get: (_, key) => String(key) });
     },
   });
@@ -124,14 +131,14 @@ test("ORB-200-R1 실행 화면 - run 값 모양이 틀리면 서버에 묻지 �
 });
 
 test("ORB-312 1 실행 화면 렌더 - 전체가 0건이면 기본 거르기가 켜져 있어도 처음 빈 상태, 가려진 실행이 있을 때만 거르기 안내", () => {
-  const empties = (o: ReturnType<typeof renderRuns>) => o.nodes.filter((n) => n.type === "EmptyState").map((n) => `${String(n.props.title)} / ${String(n.props.hint)}`).join(" | ");
-  const first = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [] } } }));
-  assert.match(first, /^실행 기록이 없어요/, "처음 빈 상태(에이전트 길 - runsEmpty)가 아니다");
+  const first = renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [] } } }).text;
+  assert.match(first, /실행 기록이 없어요/, "처음 빈 상태(에이전트 길 - runsEmpty)가 아니다");
   assert.doesNotMatch(first, /거르기를 풀면|모니터링 정기 읽기 말고는/, "거르기 안내가 처음 빈 상태를 가린다");
-  const hidden = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [oldRun] } } }));
-  assert.equal(hidden, "조건에 맞는 것이 없어요 / undefined");
+  const hidden = renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [oldRun] } } }).text;
+  assert.match(hidden, /조건에 맞는 것이 없어요/);
+  assert.doesNotMatch(hidden, /실행 기록이 없어요/);
   const filtered = renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [oldRun] } } });
   assert.ok(filtered.nodes.some((n) => n.type === "Button" && n.children.includes("거르기 풀기")), "거르기를 풀 수 없다");
-  const unread = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { error: new Error("못 읽음") } }));
+  const unread = renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { error: new Error("못 읽음") } }).text;
   assert.match(unread, /조건에 맞는 것이 없어요/, "전체를 못 읽었으면 처음 빈 상태로 단정하지 않는다");
 });
