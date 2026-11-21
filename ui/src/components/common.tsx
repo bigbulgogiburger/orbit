@@ -104,7 +104,7 @@ export function StateBadge({ k, table = STATE, text, className }: { k: string; t
   const s = table[k] ?? { sym: "", text: k, tone: "muted" as const };
   return (
     <Tone tone={s.tone} className={className} title={s.text}>
-      {table === WORK ? <WorkIcon status={k} className="size-3.5 text-current" /> : s.sym !== "" && <span aria-hidden="true">{s.sym}</span>}
+      {table === WORK && k !== "cancelled" ? <WorkIcon status={k} className="size-3.5 text-current" /> : s.sym !== "" && <span aria-hidden="true">{s.sym}</span>}
       {text ?? s.text}
     </Tone>
   );

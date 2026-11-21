@@ -32,7 +32,7 @@ export const STATE: Record<string, StateMeta> = {
   running: { sym: "●", text: "실행 중", tone: "info" },
   succeeded: { sym: "✓", text: "성공", tone: "ok" },
   failed: { sym: "✕", text: "실패", tone: "bad" },
-  cancelled: { sym: "-", text: "취소", tone: "muted" },
+  cancelled: { sym: "○", text: "취소", tone: "muted" },
   held: { sym: "◇", text: "보류", tone: "warn" },
   active: { sym: "●", text: "활동", tone: "ok" },
   paused: { sym: "‖", text: "멈춤", tone: "warn" },
@@ -84,13 +84,13 @@ export function actionRunToast(r: { status: string; result: string }): { text: s
 }
 
 export const WORK: Record<string, StateMeta> = {
-  backlog: { sym: "○", text: "백로그", tone: "muted" },
+  backlog: { sym: "◌", text: "백로그", tone: "muted" },
   todo: { sym: "◯", text: "할 일", tone: "info" },
   in_progress: { sym: "●", text: "진행 중", tone: "brand" },
   in_review: { sym: "◆", text: "검토 중", tone: "warn" },
   blocked: { sym: "■", text: "막힘", tone: "bad" },
   done: { sym: "✓", text: "완료", tone: "ok" },
-  cancelled: { sym: "-", text: "취소", tone: "muted" },
+  cancelled: { sym: "○", text: "취소", tone: "muted" },
 };
 export const WORK_BOARD = ["in_progress", "in_review", "blocked", "todo", "backlog", "done", "cancelled"] as const;
 /** 사람이 옮길 수 있는 다음 상태(진행 중으로 들어가는 길은 담당 에이전트의 집기뿐). */
