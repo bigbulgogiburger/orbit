@@ -105,6 +105,19 @@ const policyParts = (mod: any, p: Record<string, unknown>): [string, string] => 
   return [out.slice(0, at), out.slice(at)];
 };
 
+test("FX 4: 설정의 긴 계정 이름 옆 역할은 잘림 없이 바로 읽을 수 있다", () => {
+  const name = "좁은 목록에서 역할 확인이 필요한 계정".repeat(5);
+  const { SettingsPage } = page("settings", "", {
+    "/api/people": { people: [{ id: "person-me", name, role: "owner", at: new Date().toISOString() }] },
+    "/api/audit?limit=80": { entries: [] },
+  });
+  const out = html(SettingsPage, {});
+  const row = out.match(/<div data-list-row=""[\s\S]*?<\/div>/)?.[0];
+  assert.ok(row);
+  assert.doesNotMatch(row, /data-list-row-fit-meta/, "역할은 폭에 따라 숨기는 칸에 두지 않는다");
+  assert.match(row, /<span class="[^"]*\[overflow-wrap:anywhere\][^"]*">전체 owner\(전체 설정 관리\)<\/span>/);
+});
+
 test("O3 정책 렌더: 가격·사용량·정산 모름은 0/여유/막대가 아니고 멈춤은 숨기지 않는다", () => {
   const mod = page("budget", "export { PolicyCard };");
   // 서버가 실제로 만드는 조합: 금액+가격 모름, 토큰+사용량 모름, 걸린 시간+정산 전 실행 - '한도에서 멈춤'이 켜져 있으면 새 위임을 막는다
