@@ -282,7 +282,13 @@ export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; d
   if (!sources.data || !q.data) return <PageSkeleton />;
   const skipped = !!sources.data.skipped && <Notice tone="warn">설정을 읽지 못한 소스 {sources.data.skipped}개는 목록에서 건너뛰었어요.</Notice>;
   const source = sources.data.sources.find((s) => s.id === sourceId);
-  if (!source || source.connection.kind !== "cli-template") return <div className="space-y-6">{skipped}<EmptyState title="명령 템플릿 소스를 찾지 못했어요" hint="지워졌거나 명령 템플릿 소스가 아니에요. 모니터링 소스 목록에서 다시 골라 주세요." action={<Button asChild variant="outline"><a href="#/observe">모니터링으로 돌아가기</a></Button>} /></div>;
+  if (!source || source.connection.kind !== "cli-template") return <div className="space-y-6">
+    <PageHeader title="명령 템플릿" />
+    <StatusStrip tone="warn" label="확인 못 함" action={<Button asChild variant="outline"><a href="#/observe">모니터링으로 돌아가기</a></Button>}>
+      명령 템플릿 소스를 찾지 못했어요.
+    </StatusStrip>
+    {skipped}
+  </div>;
   const guides = q.data.cliGuides ?? sources.data.cliGuides;
   const { templates } = q.data;
   const stage = templateStage(templates);

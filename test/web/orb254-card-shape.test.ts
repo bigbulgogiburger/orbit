@@ -62,7 +62,8 @@ test("ORB-254 두 카드가 같은 부품을 같은 자리에 쓴다 - 적용 �
   // 답: 같은 부품(각자 grid·approveLast 를 따로 쓰지 않는다)
   assert.match(repo, /answerOptions\(v\.options, v\.recommend\.answer, answerButton\)/);
   assert.match(src("ui/src/components/card-answers.tsx"), /effectText\(o\.effect\)/);
-  assert.match(repo, /variant=\{o.answer === "reject" \? "destructive" : "outline"\}/);
+  assert.match(repo, /const answerButton = \(o: CardOption\) => <ActionButton\s+variant="outline"/);
+  assert.doesNotMatch(repo, /danger=\{o.answer === "reject"\}/);
   assert.match(appr, /answerOptions\(a\.options, a\.recommend, \(o\) => \(/);
   for (const s of [repo, appr]) {
     assert.doesNotMatch(s, /approveLast\(/, "공통 부품을 거치지 않고 순서를 따로 정한다");

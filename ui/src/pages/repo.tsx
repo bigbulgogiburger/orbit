@@ -252,7 +252,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const applyTarget = noDecision !== null ? null : gitApplyTargetOf(c.cardId, latest);
   const seenNow = () => (canAnswer ? seenOf(c.cardId, c.viewHash, c.latest) : null);
   const answerButton = (o: CardOption) => <ActionButton
-    variant={o.answer === "reject" ? "destructive" : "outline"} className={ANSWER_BUTTON}
+    variant="outline" className={ANSWER_BUTTON}
     disabled={!canAnswer || why !== null}
     title={why ?? undefined} freeze={seenNow} changed={(f) => changedSince(f, seenNow())}
     onAct={(f) => {
@@ -261,7 +261,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       return post(`${base}/card/answer`, { ...gitAnswerBody(o.answer, f), ...range }).catch((e: unknown) => { sentByMe.current = false; throw e; });
     }} confirmTitle={`'${o.label}'${ro(o.label)} 접수할까요?`}
     confirm={<span className="space-y-1">{(CONFIRM[o.answer] ?? ["접수한 뒤 적용해야 효력이 생겨요"]).map(line => <span key={line} className="block">· {line}</span>)}</span>}
-    confirmLabel={`${o.label}${ro(o.label)} 접수`} danger={o.answer === "reject"} ok={() => receiptToast(o.label)} after={refresh}>{o.label}</ActionButton>;
+    confirmLabel={`${o.label}${ro(o.label)} 접수`} ok={() => receiptToast(o.label)} after={refresh}>{o.label}</ActionButton>;
   const applyButton = (primary = false) => applyTarget === null ? null : <ActionButton variant={primary ? "default" : "outline"} disabled={why !== null} title={why ?? undefined}
     freeze={() => gitApplyTargetOf(c.cardId, latest)} changed={(f) => changedSince(f, gitApplyTargetOf(c.cardId, latest))}
     onAct={(f) => f === null ? Promise.reject(new Error("카드를 읽지 못했어요 - 새로 고쳐 주세요")) : post<{ already: boolean }>(`${base}/card/apply`, { ...gitApplyBody(f), ...range })}

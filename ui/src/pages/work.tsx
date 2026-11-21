@@ -681,8 +681,8 @@ export function WorkItemPage({ id }: { id: string }) {
   return (
     <div className="space-y-7">
       <PageHeader crumbs={[{ label: "이슈", href: "#/work" }, { label: w.projectName, href: `#/work?project=${enc(w.projectId)}` }]} title={w.title}
-        meta={<><StateBadge k={w.status} table={WORK} /><PriorityChip p={w.priority} /><span>{PRIORITY[w.priority]?.text}</span><span>· {WORK_KIND[w.kind] ?? w.kind}</span></>} />
-      <StatusStrip tone={unknown ? "warn" : WORK[w.status]!.tone} label={label} icon={unknown ? "?" : WORK[w.status]!.sym} code={showCode ? code : null} action={statusAction}>{statusText}{w.status === "blocked" && !latest && <button type="button" className="ml-2 text-xs text-primary underline" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</button>}</StatusStrip>
+        meta={<><PriorityChip p={w.priority} /><span>{PRIORITY[w.priority]?.text}</span><span>· {WORK_KIND[w.kind] ?? w.kind}</span></>} />
+      <StatusStrip tone={unknown ? "warn" : WORK[w.status]!.tone} label={label} state={unknown ? undefined : w.status} table={WORK} icon={unknown ? "?" : WORK[w.status]!.sym} code={showCode ? code : null} action={statusAction}>{statusText}{w.status === "blocked" && !latest && <button type="button" className="ml-2 text-xs text-primary underline" onClick={() => focusSection("work-delegate-runs")}>위임 기록 보기</button>}</StatusStrip>
       {/* 넓은 화면: 본문(왼쪽)과 곁칸(오른쪽 280px)이 따로 쌓인다 - 2줄 격자일 때는 '내용'이 짧으면 그 아래가 위임 칸 높이만큼 비었다.
           순서(내용 → 위임 → 기록 → 속성)는 그대로라 좁은 화면·키보드 순서가 눈에 보이는 순서와 같다. 순서를 바꾸지 않고 두 칸을 따로 쌓으려고 float 를 쓴다. */}
       <div className="flow-root">
@@ -707,7 +707,7 @@ export function WorkItemPage({ id }: { id: string }) {
           </Section>
         </div>
         <aside className="mt-7 min-w-0 space-y-7 lg:float-right lg:clear-right lg:w-[280px]">
-          <Section title="속성"><KV rows={[
+          <Section title="속성"><KV className="[&_dd]:break-keep [&_dd]:[overflow-wrap:anywhere]" rows={[
             ["프로젝트", <a href={`#/projects/${enc(w.projectId)}`} className="hover:underline">{w.projectName}</a>],
             ["담당", <AssigneeCell w={w} picked={d.data ? pickedBy(d.data.startCards, d.data.queue) : null} />],
             ["지금 맡아 돌리는 실행", w.checkoutRunId ? <IdChip id={w.checkoutRunId} /> : "없음"],

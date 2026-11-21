@@ -79,16 +79,19 @@ export function ApprovalsPage() {
   return (
     <div className="space-y-7">
       <PageHeader title="승인 카드" description="에이전트가 올린 결정에 답하고 적용해요." />
-      <Why why="답은 접수예요. 적용해야 효력이 생겨요" />
-      {(mergeCards === undefined || mergeCards > 0) && <p className="text-sm text-muted-foreground">
-        merge 결정{mergeCards === undefined ? "은" : ` ${mergeCards}건은`} 저장소 화면에서 답해요. <a href="#/?feed=decide" className="font-medium text-primary hover:underline">홈의 결정 보기</a>
-      </p>}
+      <Notice tone="info">
+        답은 접수예요. 적용해야 효력이 생겨요.
+        {(mergeCards === undefined || mergeCards > 0) && <>
+          {" "}merge 결정{mergeCards === undefined ? "은" : ` ${mergeCards}건은`} 저장소 화면에서 답해요. <a href="#/?feed=decide" className="font-medium text-primary hover:underline">홈의 결정 보기</a>
+        </>}
+      </Notice>
       {open.data.approvals.length === 0 && <EmptyState title="열린 카드가 없어요" hint="에이전트가 사람의 결정이 필요한 일을 찾으면 여기에 카드를 올려요." />}
       <ListGroup title="접수됨 · 적용 대기" count={waiting.length}>{waiting.map((a) => <OpenCard key={a.id} a={a} />)}</ListGroup>
       <ListGroup title="결정 대기" count={deciding.length}>{deciding.map((a) => <OpenCard key={a.id} a={a} />)}</ListGroup>
       <Section title="지난 카드" description="적용·만료·대체된 카드 (최근 50장)">
         <ListGroup empty="지난 카드가 생기면 여기에서 다시 볼 수 있어요.">
           {done.data.approvals.slice(0, 50).map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} wrapTitle title={a.title}
+            icon={<Mascot seed="orbit" system size={20} />}
             meta={kindLabel(a.kind, a.payload, APPROVAL_KIND)} badges={<CardState a={a} />}
             time={<When iso={a.appliedAt ?? a.createdAt} />} />)}
         </ListGroup>
@@ -192,11 +195,11 @@ export function ApprovalPage({ id }: { id: string }) {
         title={a.title}
         meta={
           <>
-            <CardState a={a} />
+            {a.kind === "deploy" && a.status === "applied" && a.answer === "approve" && <CardState a={a} />}
             <Tone tone="muted">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</Tone>
             {project && (
-              <a href={`#/projects/${enc(project.id)}`} title={project.name} className="min-w-0 max-w-full truncate hover:text-foreground hover:underline">
-                {project.name}
+              <a href={`#/projects/${enc(project.id)}`} title={project.name} className="inline-flex min-h-6 min-w-6 max-w-full items-center hover:text-foreground hover:underline">
+                <span className="min-w-0 truncate" title={project.name}>{project.name}</span>
               </a>
             )}
           </>
@@ -252,7 +255,7 @@ export function ApprovalPage({ id }: { id: string }) {
             </p>
             {answerOptions(a.options, a.recommend, (o) => (
                   <ActionButton
-                    variant={o.answer === "reject" ? "destructive" : "outline"}
+                    variant="outline"
                     className={ANSWER_BUTTON}
                     disabled={a.canAnswer !== true || a.blockedAnswers?.[o.answer] !== undefined}
                     title={a.canAnswer !== true ? "이 카드에 답할 권한이 없어요" : a.blockedAnswers?.[o.answer]}
@@ -276,7 +279,6 @@ export function ApprovalPage({ id }: { id: string }) {
                     confirmTitle={`'${o.label}'${ro(o.label)} 접수할까요?`}
                     confirm={receiptConfirmText(o.answer, o.effect)}
                     confirmLabel={`${shortLabel(o.label)}${ro(shortLabel(o.label))} 접수`}
-                    danger={o.answer === "reject"}
                     ok={() => receiptToast(o.label)}
                     after={refresh}
                   >
@@ -286,6 +288,7 @@ export function ApprovalPage({ id }: { id: string }) {
           </section>}
         <Section title="기록">
           <KV
+            className="[&_dd]:break-keep [&_dd]:[overflow-wrap:anywhere]"
             rows={[
               ["만든 이", <span className="flex flex-wrap items-center gap-2"><Actor actor={a.createdBy} /> <When iso={a.createdAt} className="text-xs" /></span>],
               [a.kind === "deploy" ? "배포 번호" : "결정 대상", <SubjectLine a={a} />],
@@ -302,9 +305,9 @@ export function ApprovalPage({ id }: { id: string }) {
             <summary className="min-h-6 cursor-pointer text-muted-foreground">번호와 지문 - 문의·감사할 때 써요</summary>
             <KV
               rows={[
-              ["카드 번호", <IdChip id={a.id} />],
-              ["카드 묶음 번호", <IdChip id={a.cardId} />],
-              ["본 화면 지문", <IdChip id={a.viewHash} max="12ch" />],
+              ["카드 번호", <span title={a.id}><IdChip id={a.id} /></span>],
+              ["카드 묶음 번호", <span title={a.cardId}><IdChip id={a.cardId} /></span>],
+              ["본 화면 지문", <span title={a.viewHash}><IdChip id={a.viewHash} max="12ch" /></span>],
               ["버전", <span className="tnum">v{a.version}</span>],
               ]}
             />
@@ -328,7 +331,7 @@ function CardBody({ a }: { a: Approval }) {
   const hashText = (value: string) => bodyHashParts(value).map((part, i) => part.id
     ? <span key={i} title={part.text}><IdChip id={part.text} max="12ch" /></span>
     : <Fragment key={i}>{part.text}</Fragment>);
-  return <div className="space-y-4 text-sm">
+  return <div className="max-w-[72ch] space-y-4 text-sm">
     {view.rows.length > 0 && <KV rows={view.rows.map(([key, value]) => [key, hashText(value)])} />}
     <Markdown text={view.rest} />
   </div>;
