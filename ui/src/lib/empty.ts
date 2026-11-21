@@ -114,8 +114,9 @@ export const quietLead = (agents: number): string =>
 
 /** 옛 서버 응답과 모르는 출처의 이슈는 확인할 줄로 남긴다. */
 export const unknownWorkOrigin = (item: AttentionItem): boolean =>
-  item.kind === "blocked" && item.notificationId === undefined && item.href.startsWith("#/work/") &&
-  item.workOrigin !== "ordinary" && item.workOrigin !== "monitoring";
+  item.workOrigin === "unknown" ||
+  (item.workOrigin !== "ordinary" && item.workOrigin !== "monitoring" &&
+    item.kind === "blocked" && item.notificationId === undefined && item.href.startsWith("#/work/"));
 
 /** 홈 머리와 메뉴의 볼 일: 결정·적용과 막힘·확인 필요. 알림의 로딩·페이지 수와는 무관하다. */
 export function homeWaitingCount(items: readonly AttentionItem[]): number {

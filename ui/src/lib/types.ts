@@ -163,7 +163,7 @@ export type Notification = {
 
 export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";
 /** code·run: 화면이 쉬운 말로 바꿀 재료(src/web/attention.ts, ORB-255 Z-24). */
-export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; /** 위임 후보의 줄 - 그 후보를 만든 에이전트(서버가 싣는다) */ agentId?: string; workOrigin?: "monitoring" | "ordinary"; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> }; by?: string; /** 알림에서 온 줄 — 알림 칸과 겹침을 id 로 가른다(ORB-324) */ notificationId?: string };
+export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; /** 위임 후보의 줄 - 그 후보를 만든 에이전트(서버가 싣는다) */ agentId?: string; workOrigin?: "monitoring" | "ordinary" | "unknown"; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> }; by?: string; /** 알림에서 온 줄 — 알림 칸과 겹침을 id 로 가른다(ORB-324) */ notificationId?: string };
 export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number; /** 지금 모두 멈춤인지(ORB-324) — 옛 서버는 보내지 않는다 */ estop?: boolean } };
 
 export type BrainAuthMode = "cli-login" | "vault-key" | "env";

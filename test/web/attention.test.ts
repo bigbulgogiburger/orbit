@@ -6,6 +6,7 @@ import test, { after } from "node:test";
 import { receiveApproval } from "../../src/approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
 import { createAgent, holdAgent, setAgentStatus } from "../../src/org/agents.ts";
+import { ensureObserve } from "../../src/observe/store.ts";
 import { addPerson, addRepo, createProject, setMember } from "../../src/org/projects.ts";
 import { endRun, startRun } from "../../src/org/runs.ts";
 import { createWork, transitionWork } from "../../src/org/work.ts";
@@ -21,20 +22,37 @@ const H = 3600 * 1000;
 const kinds = (items: AttentionItem[]): AttentionKind[] => items.map((i) => i.kind);
 const ORDER: readonly AttentionKind[] = ["decide", "apply", "gap", "blocked", "alert"];
 
-test("ORB-402-21: attention returns the work origin from the same row without its external reference", async () => {
+test("ORB-402-21: attention and monitoring use saved links and do not expose their fingerprints", async () => {
   const app = memApp();
   const owner = addPerson(app, { name: "주인" }, "t");
   const project = createProject(app, { name: "프로젝트" }, "t");
-  const local = createWork(app, { projectId: project.id, title: "일반 이슈" }, "t");
-  const monitoring = createWork(app, { projectId: project.id, title: "모니터링 이슈", kind: "incident", externalRef: "observe:private-fingerprint" }, "observe");
-  for (const work of [local, monitoring]) transitionWork(app, work.id, "blocked", "t");
+  const other = createProject(app, { name: "다른 프로젝트" }, "t");
+  const local = createWork(app, { projectId: project.id, title: "일반 이슈", externalRef: "observe:prefix-only" }, "t");
+  const monitoring = createWork(app, { projectId: project.id, title: "모니터링 이슈", kind: "incident" }, "observe");
+  const missing = createWork(app, { projectId: project.id, title: "관계가 빠진 이슈", kind: "incident", externalRef: "observe:missing" }, "observe");
+  const conflict = createWork(app, { projectId: project.id, title: "프로젝트가 엇갈린 이슈", kind: "incident" }, "observe");
+  const open = createWork(app, { projectId: project.id, title: "막히지 않은 이슈", kind: "incident" }, "observe");
+  for (const work of [local, monitoring, missing, conflict]) transitionWork(app, work.id, "blocked", "t");
+  ensureObserve(app);
+  const link = app.db.prepare("INSERT INTO observe_incidents(project_id,fingerprint,work_item_id,data) VALUES (?,?,?,?)");
+  link.run(project.id, "private-fingerprint", monitoring.id, JSON.stringify({ workItemId: monitoring.id }));
+  link.run(other.id, "private-conflict", conflict.id, JSON.stringify({ workItemId: conflict.id }));
+  link.run(project.id, "private-open", open.id, JSON.stringify({ workItemId: open.id }));
   const ws = await serve(app);
-  const read = await client(ws, await login(app, ws, owner.id)).get("/api/attention");
+  const api = client(ws, await login(app, ws, owner.id));
+  const read = await api.get("/api/attention");
   assert.equal(read.status, 200);
   const { items } = read.json as { items: AttentionItem[] };
   assert.equal(items.find((i) => i.href === `#/work/${local.id}`)?.workOrigin, "ordinary");
   assert.equal(items.find((i) => i.href === `#/work/${monitoring.id}`)?.workOrigin, "monitoring");
-  assert.doesNotMatch(read.text, /private-fingerprint/);
+  assert.equal(items.find((i) => i.href === `#/work/${missing.id}`)?.workOrigin, "unknown");
+  assert.equal(items.find((i) => i.href === `#/work/${conflict.id}`)?.workOrigin, "unknown");
+  assert.doesNotMatch(read.text, /private-fingerprint|private-conflict|prefix-only/);
+  const listed = await api.get("/api/work?monitoring=1");
+  assert.equal(listed.status, 200);
+  assert.deepEqual((listed.json as { items: { id: string }[] }).items.map((item) => item.id).sort(), [monitoring.id, open.id].sort());
+  const all = await api.get("/api/work");
+  assert.equal((all.json as { counts: { monitoring: number } }).counts.monitoring, 2);
 });
 
 test("승인 카드: 열린 카드는 답할 수 있는 사람(owner·구성원 approver)에게만 decide, viewer·남의 approver 에겐 안 보이고, 접수되면 모두에게 apply", async () => {
