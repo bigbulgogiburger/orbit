@@ -42,6 +42,7 @@ export function safeRev(v: unknown): string | undefined {
 
 async function ctxOf(app: App, path: string, head?: string, base?: string): Promise<RepoContext> {
   const r = (await readContext({ repoDir: path, home: app.home, head, base, includeDiff: true }));
+  if (!r.ok && r.code === "UNAVAILABLE") throw new OrbitError(r.code, r.message);
   if (!r.ok) throw new OrbitError(r.code === "NOT_APPROVED" ? "FORBIDDEN" : "BAD_INPUT", r.message);
   return r.ctx;
 }

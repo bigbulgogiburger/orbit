@@ -12,15 +12,17 @@ import { killTree } from "./proc.ts";
 export class GitError extends Error {
   readonly args: string[];
   readonly stderr: string;
-  constructor(args: string[], stderr: string) {
+  readonly timedOut: boolean;
+  constructor(args: string[], stderr: string, timedOut = false) {
     super(`git ${args.join(" ")} 실패: ${stderr.trim() || "(출력 없음)"}`);
     this.name = "GitError";
     this.args = args;
     this.stderr = stderr;
+    this.timedOut = timedOut;
   }
 }
 
-export type GitResult = { status: number | null; stdout: string; stderr: string };
+export type GitResult = { status: number | null; stdout: string; stderr: string; timedOut?: true };
 export type GitOptions = { input?: string; configs?: string[] };
 type AsyncGitOptions = GitOptions & { timeoutSec?: number };
 
@@ -185,7 +187,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: AsyncGitOptions =
       }
       return false;
     };
-    const stop = async (reason: string): Promise<void> => {
+    const stop = async (reason: string, timedOut = false): Promise<void> => {
       if (settled || stopping) return;
       stopping = true;
       const state = signal === undefined ? undefined : stopState(signal);
@@ -193,7 +195,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: AsyncGitOptions =
       const confirmed = await stopTree(); // GUARD:orb79-r2-whole-tree
       if (state !== undefined) { state.pending--; state.unknown ||= !confirmed; }
       if (!confirmed) { child.stdin?.destroy(); child.stdout?.destroy(); child.stderr?.destroy(); child.unref(); }
-      finish({ status: null, stdout: "", stderr: !confirmed ? "GIT_STOP_UNCONFIRMED: Git 프로세스 트리 종료를 확인하지 못했어요" : reason });
+      finish({ status: null, stdout: "", stderr: !confirmed ? "GIT_STOP_UNCONFIRMED: Git 프로세스 트리 종료를 확인하지 못했어요" : reason, ...(timedOut ? { timedOut: true } : {}) });
     };
     const abort = (): void => { void stop("Git 실행이 취소됐어요"); };
     try {
@@ -231,7 +233,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: AsyncGitOptions =
       if (over) finish({ status: null, stdout: "", stderr: `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘었어요` });
       else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : gitSpawnError(spawnError, cwd) }); // GUARD:orb79-r3-normal-exit
     });
-    if (opts.timeoutSec !== undefined) timer = setTimeout(() => void stop("Git 실행 시간이 끝났어요"), opts.timeoutSec * 1000);
+    if (opts.timeoutSec !== undefined) timer = setTimeout(() => void stop("Git 실행 시간이 끝났어요", true), opts.timeoutSec * 1000);
     signal?.addEventListener("abort", abort, { once: true });
     if (signal?.aborted) abort();
     if (opts.input !== undefined) {
@@ -245,7 +247,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: AsyncGitOptions =
 
 export async function gitAsync(cwd: string, args: string[], opts: AsyncGitOptions = {}): Promise<string> {
   const r = await tryGitAsync(cwd, args, opts);
-  if (r.status !== 0) throw new GitError(args, r.stderr);
+  if (r.status !== 0) throw new GitError(args, r.stderr, r.timedOut);
   return r.stdout;
 }
 
@@ -361,6 +363,8 @@ export function defaultBase(cwd: string, head: string): string | null {
 }
 
 export const sha256 = (data: string | Buffer): string => createHash("sha256").update(data).digest("hex");
+
+export const REPO_IDENTITY_TIMEOUT_SEC = 15;
 
 /** 질문마다 동기판과 같은 명령·인자를 쓴다. rev-parse 질문들을 묶지 않는다. */
 export async function toplevelAsync(cwd: string, timeoutSec?: number): Promise<string> {

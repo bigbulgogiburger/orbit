@@ -2,7 +2,7 @@
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
 import { safeLog } from "../observe/transport.ts";
-import { invocation, rootCommitAsync, toplevelAsync } from "../runner/git.ts";
+import { REPO_IDENTITY_TIMEOUT_SEC, invocation, rootCommitAsync, toplevelAsync } from "../runner/git.ts";
 import { runArgv } from "../runner/proc.ts";
 import { findApproved, readConfig } from "../runner/repos.ts";
 import { repoOf, safeRev } from "./gitcards.ts";
@@ -23,7 +23,7 @@ const unreadable = (): OrbitError => new OrbitError("UNAVAILABLE", "바뀐 파�
 async function verifyRoot(top: string, head: string, root: string): Promise<void> {
   let current: string;
   try {
-    current = await rootCommitAsync(top, head, GIT_TIMEOUT_SEC);
+    current = await rootCommitAsync(top, head, REPO_IDENTITY_TIMEOUT_SEC);
   } catch {
     throw unreadable();
   }
@@ -38,7 +38,7 @@ export async function changesRange(app: App, project: string, root: string, head
   // 등록된 경로에 지금 있는 저장소가 승인한 그 저장소인지 - 카드 읽기(readContext)와 같은 확인(RV1-2). 폴더가 다른 저장소로 바뀌었으면 읽지 않는다.
   let top: string;
   try {
-    top = await toplevelAsync(repo.path, GIT_TIMEOUT_SEC);
+    top = await toplevelAsync(repo.path, REPO_IDENTITY_TIMEOUT_SEC);
   } catch {
     throw unreadable();
   }

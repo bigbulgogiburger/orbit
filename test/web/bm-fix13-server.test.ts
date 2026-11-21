@@ -10,7 +10,8 @@ import { endRun, startRun } from "../../src/org/runs.ts";
 import { checkoutWork, createWork, finishCheckout } from "../../src/org/work.ts";
 import { toplevel } from "../../src/runner/git.ts";
 import { attentionAsync, type ReadCard } from "../../src/web/attention.ts";
-import { commit, initRepo } from "../runner/helpers.ts";
+import { cardState } from "../../src/web/gitcards.ts";
+import { commit, initRepo, policyText } from "../runner/helpers.ts";
 import { cleanup, client, clock, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
@@ -153,6 +154,31 @@ test("RV5 MAJOR: Git 최상위 확인, 최초 루트 확인, 마지막 루트 �
     const response = await h.own.get(phase === "first root" ? h.patch("plain.txt") : h.url);
     assert.equal(response.status, 503, phase);
     assert.equal((response.json as { error?: { code: string } }).error?.code, "UNAVAILABLE");
+  }
+});
+
+test("ORB-397: decision card reads hold when repository identity takes 15 seconds", async (t) => {
+  const h = await changesWorld({ "plain.txt": "visible\n" }, { ".orbit/policy.json": policyText() });
+  const top = toplevel(h.repo.dir);
+  assert.equal((await cardState(h.app, top)).available, true);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let phase: "top" | "root" = "top";
+  mockGitRead(t, (args) => {
+    const advance = () => t.mock.timers.tick(15_000);
+    if (phase === "top" && args.includes("--show-toplevel")) return gitReply(`${top}\n`, advance);
+    if (phase === "root" && args.includes("--max-parents=0")) return gitReply(`${h.repo.head} 0\n`, advance);
+    return undefined;
+  });
+  for (const current of ["top", "root"] as const) {
+    await t.test(current, async () => {
+      phase = current;
+      const state = await cardState(h.app, top);
+      assert.equal(state.available, false);
+      assert.equal(state.code, "UNAVAILABLE");
+      assert.match(state.reason ?? "", /저장소를 확인하지 못했어요/);
+      assert.equal(state.view, undefined);
+      assert.equal(state.cardId, undefined);
+    });
   }
 });
 
