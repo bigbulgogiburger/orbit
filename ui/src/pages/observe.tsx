@@ -667,12 +667,12 @@ function SourceSettings({ source, reload, open, onToggle }: {
           <Field label="사용자 이름" htmlFor={id("user")}>
             <Input id={id("user")} value={user} onChange={e => setUser(e.target.value)} />
           </Field>
-          <Field label="인증 방식" htmlFor={id("auth")}>
+          <Field label="인증 방식" htmlFor={id("auth")} help="저장된 키와 비밀번호는 시크릿 저장소에서 가져와요.">
             <NativeSelect id={id("auth")} className="w-full" value={auth} onChange={e => setAuth(e.target.value)}>
               <NativeSelectOption value="key-file">키 파일 경로</NativeSelectOption>
               <NativeSelectOption value="agent">ssh-agent</NativeSelectOption>
-              <NativeSelectOption value="key-content">시크릿 저장소의 키</NativeSelectOption>
-              <NativeSelectOption value="password">시크릿 저장소의 비밀번호</NativeSelectOption>
+              <NativeSelectOption value="key-content">저장된 키</NativeSelectOption>
+              <NativeSelectOption value="password">저장된 비밀번호</NativeSelectOption>
             </NativeSelect>
           </Field>
           {auth === "key-file" && (
@@ -766,7 +766,7 @@ function SourceSettings({ source, reload, open, onToggle }: {
 }
 
 const NOTE_CLASS = "whitespace-pre-wrap break-words text-xs text-pretty";
-const LINE = "text-[13px] leading-[18px] text-muted-foreground";
+const LINE = "text-[13px] leading-[18px] text-foreground";
 
 /** 소스 종류와 대상 한 마디 — 요약 줄의 덧붙임. */
 function kindLine(s: Source): string {
@@ -858,7 +858,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
       <div className="min-w-0 space-y-2 px-3 pb-3 break-words empty:hidden">
         {(missingSecrets || unknownSecrets) && (
           <Notice tone="warn" action={isOwner ? <Button size="sm" variant="outline" onClick={() => openFix("secrets")}>인증 설정 보기</Button> : undefined}>
-            {missingSecrets && (isOwner ? "이 소스의 인증에 필요한 값을 시크릿 저장소에 넣어 주세요." : "전체 owner에게 이 소스의 인증 설정을 부탁해 주세요.")}
+            {missingSecrets && (isOwner ? "시크릿 저장소에 빠진 인증 항목을 확인해 주세요." : "전체 owner에게 이 소스의 인증 설정을 부탁해 주세요.")}
             {unknownSecrets && " 시크릿 저장소의 일부 항목 상태를 확인하지 못했어요."}
           </Notice>
         )}

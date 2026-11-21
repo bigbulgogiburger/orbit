@@ -38,7 +38,7 @@ export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
   if (kind === "budget-raise") {
     const used = /^지금 사용 (.+) \/ 한도 (.+) - 새 위임이 멈춰 있어요\.$/.exec(lines[0] ?? "");
     const next = /^'한도 올리고 재개'를 적용하면 이 예산의 한도를 올리고\(새 한도: ([^)]+)\)/.exec(lines[1] ?? "");
-    const metric = /^(?:\$[\d,.]+|[\d,.]+\s*(?:회|토큰|원)?)$/;
+    const metric = /^(?:\$[\d,.]+|[\d,.]+\s*(?:회|토큰|분)?)$/;
     if (!used || !next || ![used[1]!, used[2]!, next[1]!].every(v => metric.test(v))) return fallback;
     // 수치와 함께 저장된 적용 조건은 문장째 남긴다.
     return { rows: [["지금 사용", used[1]!], ["한도", used[2]!], ["새 한도", next[1]!]], rest: body };

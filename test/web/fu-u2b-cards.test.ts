@@ -1,16 +1,31 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import * as card from "../../ui/src/lib/card-text.ts";
+import { approvalBodyView } from "../../ui/src/lib/card-text.ts";
 
 test("ORB-378 알려진 본문만 읽고 공백과 해시, 모르는 옛 글은 그대로 둔다", () => {
   const body = "이슈: 제목  \n담당 에이전트: 빌더 · 모델: test\n저장소: repo\n출처: Orbit\n\n주의";
-  const actual = Reflect.get(card, "approvalBodyView")("delegate-start", body);
+  const actual = approvalBodyView("delegate-start", body);
   assert.deepEqual(actual.rows, [["이슈", "제목  "], ["담당 에이전트", "빌더 · 모델: test"], ["저장소", "repo"], ["출처", "Orbit"]]);
   assert.equal(actual.rest, "\n주의");
   for (const kind of ["delegate-start", "observe-action", "observe-template", "skill-activate", "budget-raise", "unattended-local"]) {
-    assert.deepEqual(Reflect.get(card, "approvalBodyView")(kind, "옛 본문\n  내용"), { rows: [], rest: "옛 본문\n  내용" });
+    assert.deepEqual(approvalBodyView(kind, "옛 본문\n  내용"), { rows: [], rest: "옛 본문\n  내용" });
   }
+});
+
+test("ORB-378 예산 수치, 스킬 파일과 모니터링 명령은 저장된 값 그대로만 표시한다", () => {
+  const budget = "지금 사용 2.5분 / 한도 2분 - 새 위임이 멈춰 있어요.\n'한도 올리고 재개'를 적용하면 이 예산의 한도를 올리고(새 한도: 5분) 이 예산의 멈춤만 풀어요.";
+  assert.deepEqual(approvalBodyView("budget-raise", budget), {
+    rows: [["지금 사용", "2.5분"], ["한도", "2분"], ["새 한도", "5분"]], rest: budget,
+  });
+  const hash = `sha256:${"a".repeat(64)}`;
+  const skill = `설명: 자료\n범위: 전체(모든 프로젝트)\n출처: 사람이 직접 씀\n제안 해시: ${hash}\n\n── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──\nSKILL.md | 110B | aabbccddeeff\nscripts/file.sh | 52B | bbaaccddeeff | 실행 코드\n\n── SKILL.md 미리보기 ──\n그대로`;
+  const parsed = approvalBodyView("skill-activate", skill);
+  assert.deepEqual(parsed.files, [["SKILL.md", "110B", "aabbccddeeff", ""], ["scripts/file.sh", "52B", "bbaaccddeeff", "실행 코드"]]);
+  assert.deepEqual(parsed.rows.at(-1), ["제안 해시", hash]);
+  assert.ok(parsed.rest.endsWith("── SKILL.md 미리보기 ──\n그대로"));
+  const command = "호스트: 시험\n서버 지문: sha256:예시\n정확한 명령: echo '  원문  '\n이유(자료): 확인\n\n한 번만 실행해요.";
+  assert.deepEqual(approvalBodyView("observe-action", command).rows[2], ["정확한 명령", "echo '  원문  '"]);
 });
 test("ORB-378 지난 배포 결과는 적용한 승인에서만 따로 읽어 표시한다", () => {
   const s = readFileSync(new URL("../../ui/src/pages/approvals.tsx", import.meta.url), "utf8");

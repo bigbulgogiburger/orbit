@@ -18,11 +18,12 @@ export function deploymentView(d: Pick<Deployment, "status" | "reason" | "appVer
     : d.reason === "QUEUE_CANCELLED" ? 2
     : /^(TUNNEL_|SSH_SOURCE_|JENKINS_UNREACHABLE|TRANSPORT_REJECTED)/.test(d.reason) ? 1 : null : null;
   const current = d.status === "queued" ? 2 : d.status === "running" ? 3
-    : d.status === "succeeded" ? verified ? 5 : 4 : failure;
+    : d.status === "succeeded" ? verified || skipped ? 5 : 4 : failure;
   const steps: DeployStep[] = ["카드 적용", "연결", "Jenkins 대기열", "빌드", "앱 확인", "끝"].map((label, i) => ({
-    label: i === 4 && d.status === "succeeded" && skipped ? "앱 확인: 건너뜀(설정 없음)" : label,
-    state: current === null || i > current ? "pending" : i < current ? "done" : failure !== null ? "failed"
-      : d.status === "succeeded" && verified ? "done" : d.status === "succeeded" && skipped ? "skipped" : "current",
+    label: d.status === "succeeded" && skipped && i === 4 ? "앱 확인: 건너뜀(설정 없음)"
+      : d.status === "succeeded" && skipped && i === 5 ? "끝 · 앱 확인 안 함" : label,
+    state: current === null || i > current ? "pending" : d.status === "succeeded" && skipped && i === 4 ? "skipped"
+      : i < current ? "done" : failure !== null ? "failed" : d.status === "succeeded" && (verified || skipped) ? "done" : "current",
   }));
   const meta = DEPLOY_STATE[d.status];
   return {
@@ -30,7 +31,7 @@ export function deploymentView(d: Pick<Deployment, "status" | "reason" | "appVer
     label: d.status === "succeeded" ? verified ? "빌드 성공 · 앱 자료 확인" : skipped ? "빌드 성공 · 앱은 확인 안 함" : appPending ? "빌드 성공 · 앱 확인 대기" : "빌드 성공 · 앱 확인 못 함" : meta?.text ?? "확인 못 함",
     tone: d.status === "succeeded" ? verified ? "ok" : appPending ? "info" : "warn" : meta?.tone ?? "warn",
     text: d.status === "succeeded" ? verified ? "빌드와 앱 자료의 커밋이 같은지 확인했어요."
-      : skipped ? "빌드는 성공했어요. 이 대상은 앱 확인을 설정하지 않아 Orbit 은 앱이 떴는지 확인하지 않았어요. 더 기다릴 것은 없어요."
+      : skipped ? "빌드는 성공했어요. 이 대상은 앱 확인을 설정하지 않아 앱 상태를 확인하지 않았어요. 더 기다릴 것은 없어요."
       : appPending ? "빌드는 성공했어요. 앱 확인 자료를 기다리고 있어요."
       : "빌드는 성공했어요. 앱 자료를 확인하지 못했어요 - Jenkins 빌드 기록의 앱 확인 파일을 확인해 주세요." : null,
     current, moving: d.status === "queued" || d.status === "running" || (d.status === "succeeded" && appPending), steps,

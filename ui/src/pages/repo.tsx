@@ -80,6 +80,11 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const sentByMe = useRef(false);
   const lastMark = useRef<AnswerMark | null>(null);
   const cd = card.data;
+  useEffect(() => {
+    if (priorReviewEvidence !== null && cd !== undefined && cd !== priorReviewEvidence && !card.refreshing) {
+      setPriorReviewEvidence(null);
+    }
+  }, [cd, card.refreshing, priorReviewEvidence]);
   const nowLatest = cd?.versions?.find((x) => x.version === cd.latest);
   // 답하지 않은 카드의 검사·리뷰 근거가 바뀐 경우만 자동 발급한다. 접수·적용된 답이나 모르는 최신성은 건드리지 않는다.
   const renewalKey = why === null && err === null && rangeProblem === null && cd?.available && cd.view && cd.cardId && cd.viewHash && nowLatest?.issuedViewHash &&
@@ -281,7 +286,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const primaryCheck = !nothingHere && main === "check" ? checkButton(false, true) : null;
   const statusAction = moving ? <Button disabled>{merging ? "merge 중…" : "push 중…"}</Button> : settling ? null : applyButton(true) ?? (merged && pushReady ? <Button onClick={() => activateGate("push")} disabled={why !== null}>push 하기</Button>
     : gate.error ? <Button onClick={gate.reload}>다시 읽기</Button>
-    : isEffective(latest) && latest?.answer === "approve" && !merged && canMerge(shownGate(gate.data, refusal)) ? <Button onClick={() => activateGate("merge")} disabled={why !== null}>merge 하기</Button>
+    : isEffective(latest) && latest?.answer === "approve" && !merged && !gate.refreshing && canMerge(shownGate(gate.data, refusal)) ? <Button onClick={() => activateGate("merge")} disabled={why !== null}>merge 하기</Button>
     : isEffective(latest) && latest?.answer === "approve" && !merged ? <Button variant="outline" onClick={() => focusSection("merge-gate")}>merge 게이트 보기</Button>
     : noDecision === "empty" && range.head === undefined && waiting.length > 0 ? <Button onClick={() => { if (waiting.length === 1) window.location.hash = rangeUrl(page, repoRangeOf(waiting[0]!.head, waiting[0]!.base)); else focusSection("waiting-changes"); }}>그 변경 보기</Button>
     : primaryCheck !== null ? primaryCheck
@@ -293,7 +298,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     // 접수는 답 종류·신원으로 가른다 - 미확인 승인은 적용해도 게이트 입력이 아니고(cardStatusText), 보류는 효력 없이 기록만(gitApplyText).
     : applyTarget ? (applyTarget.answer === "approve" || applyTarget.answer === "reject" ? stText.detail : gitApplyText(applyTarget))
     : st.kind === "open" ? openCardLead(v.checks.state, v.ai.state)
-    : isEffective(latest) && latest?.answer === "approve" ? (canMerge(shownGate(gate.data, refusal)) ? "merge 할 수 있어요." : "승인은 적용됐어요. merge 게이트의 남은 이유를 확인해 주세요.") : stText.detail;
+    : isEffective(latest) && latest?.answer === "approve" ? (gate.refreshing ? "merge 판정을 다시 확인하고 있어요." : canMerge(shownGate(gate.data, refusal)) ? "merge 할 수 있어요." : "승인은 적용됐어요. merge 게이트의 남은 이유를 확인해 주세요.") : stText.detail;
   const cardStatusKey = st.kind === "void" ? "VOID"
     : latest && (st.kind === "open" || st.kind === "answered" || st.kind === "effective" || st.kind === "recorded") ? versionBadgeKey(latest) : undefined;
   const decisionActions = <Section title="답하기"><section id="decision-card" tabIndex={-1} aria-label="결정 카드" className="space-y-3 min-w-0">

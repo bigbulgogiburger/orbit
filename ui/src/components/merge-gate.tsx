@@ -82,9 +82,11 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
     );
   }
 
-  const pass = g.verdict === "PASS";
+  const pass = !gate.refreshing && g.verdict === "PASS";
   const merged = mergedStateOf(g);
   const last = lastResult?.targetRef === g.targetRef ? lastResult : null;
+  const alreadyMerged = last?.gateHash === g.gateHash;
+  const mergeReady = !gate.refreshing && !alreadyMerged && canMerge(g);
   const branch = branchName(g.targetRef);
   const ev = g.evidence;
   // 사람 검토 '검토함'은 이 변경의 최신 검사 영수증이 있어야 서버가 받는다 — 없으면 미리 끄고 이유와 「검사 실행」을 보인다(ORB-253).
@@ -267,8 +269,8 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
               )}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h2 className="text-base leading-snug font-semibold">{merged ? "합쳤어요" : pass ? "합쳐도 돼요" : nothing ? "합칠 것이 없어요" : "아직 합치면 안 돼요"}</h2>
-              <StateBadge k={merged ? "succeeded" : pass ? "PASS" : "HOLD"} text={merged ? "합침" : pass ? "통과" : "보류"} />
+              <h2 className="text-base leading-snug font-semibold">{gate.refreshing ? "판정을 기다려요" : merged || alreadyMerged ? "합쳤어요" : pass ? "합쳐도 돼요" : nothing ? "합칠 것이 없어요" : "아직 합치면 안 돼요"}</h2>
+              <StateBadge k={gate.refreshing ? "HOLD" : merged || alreadyMerged ? "succeeded" : pass ? "PASS" : "HOLD"} />
             </div>
             {merged ? (
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
@@ -300,7 +302,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
           <Labeled label="합친 tree" className="ml-1">{g.resultTree ? <IdChip id={g.resultTree} max="7rem" /> : <Tone tone="warn">모름</Tone>}</Labeled>
         </div>
 
-        {merged ? (
+        {gate.refreshing ? null : merged ? (
           <details className="rounded-lg p-4 ring-1 ring-border">
             <summary className="min-h-6 cursor-pointer text-sm font-semibold text-pretty">합친 뒤에 남은 안내 {g.explain.length}개 - 이미 합친 변경이라 다시 합칠 수 없어요</summary>
             <div className="mt-3 space-y-5">{warnings}</div>
@@ -356,7 +358,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
           {why === null && (
           <ActionButton
             className="rounded-md px-6"
-            disabled={!canMerge(g)}
+            disabled={!mergeReady}
             variant="outline"
             busyLabel="merge 중…"
             onBusyChange={onMergeBusy}
@@ -373,7 +375,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
               onMerged?.(r);
               refresh();
             }}
-            title={canMerge(g) ? "판정 통과 - 사람이 눌러야 합쳐져요" : nothing ? nothingMergeText(branch) : MERGE_OFF_TEXT}
+            title={mergeReady ? "판정 통과 - 사람이 눌러야 합쳐져요" : undefined}
           >
             <GitMerge /> merge
           </ActionButton>
@@ -381,10 +383,10 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
           {why !== null ? (
             <Why why={why} className="basis-full text-right" />
           ) : (
-            !canMerge(g) && !merged && (
+            !mergeReady && !merged && (
               <p className="basis-full text-right text-xs text-pretty text-muted-foreground" data-testid="merge-off">
                 {/* 합칠 것이 없으면 '보류 이유를 풀라'고 하지 않는다 — 위 '풀지 않아도 돼요'와 같은 말(ORB-328 1~4) */}
-                {nothing ? nothingMergeText(branch) : MERGE_OFF_TEXT}
+                {alreadyMerged ? "이 판정으로 merge를 마쳤어요." : gate.refreshing ? "새 판정을 기다려요." : nothing ? nothingMergeText(branch) : MERGE_OFF_TEXT}
               </p>
             )
           )}

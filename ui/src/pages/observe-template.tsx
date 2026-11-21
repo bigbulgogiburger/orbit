@@ -278,8 +278,7 @@ export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; d
   const canTest = isOwner || session?.person.role === "approver";
   const refresh = () => { sources.reload(); q.reload(); bumpChange(); };
   if (sources.error) return <ErrorState error={sources.error} onRetry={sources.reload} />;
-  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
-  if (!sources.data || !q.data) return <PageSkeleton />;
+  if (!sources.data) return <PageSkeleton />;
   const skipped = !!sources.data.skipped && <Notice tone="warn">설정을 읽지 못한 소스 {sources.data.skipped}개는 목록에서 건너뛰었어요.</Notice>;
   const source = sources.data.sources.find((s) => s.id === sourceId);
   if (!source || source.connection.kind !== "cli-template") return <div className="space-y-6">
@@ -289,6 +288,8 @@ export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; d
     </StatusStrip>
     {skipped}
   </div>;
+  if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (!q.data) return <PageSkeleton />;
   const guides = q.data.cliGuides ?? sources.data.cliGuides;
   const { templates } = q.data;
   const stage = templateStage(templates);

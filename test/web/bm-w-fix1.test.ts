@@ -184,6 +184,22 @@ function workPage(w: Record<string, unknown>, runs: unknown[]) {
 }
 const stripOf = (tree: unknown): Node => nodes(tree).find((n) => n.type === "StatusStrip")!;
 
+test("ORB-375 현재 checkout의 실행 단계만 표시하고 완료를 추정하지 않는다", () => {
+  for (const [stage, expected] of [
+    ["brain", /모델이 변경을 만들고/],
+    ["check", /후보 커밋을 검사하고/],
+    ["review", /AI 리뷰 단계/],
+    ["done", /확인하지 못했어요/],
+    [undefined, /확인하지 못했어요/],
+  ] as const) {
+    const earlier = run({ id: "other", status: "running", refs: { stage: "brain" } });
+    const active = run({ status: "running", refs: { stage } });
+    const strip = stripOf(workPage({ status: "in_progress", checkoutRunId: "run" }, [earlier, active])("WorkItemPage", { id: "w" }));
+    assert.match(text(strip), expected);
+    assert.doesNotMatch(text(strip), /완료|통과|끝났어요/);
+  }
+});
+
 test("W-3 막힘의 이유는 최근 실행이 보류·실패일 때만 그 실행에서 - 후보를 만든 실행이면 원인을 지어내지 않는다", () => {
   const candidate = run({ status: "succeeded", outcome: "candidate" });
   const strip = stripOf(workPage({ status: "blocked" }, [candidate])("WorkItemPage", { id: "w" }));
