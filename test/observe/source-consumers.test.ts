@@ -14,9 +14,11 @@ const source = { id: "source", projectId: project.id, agentId: "ops", name: "정
   lastReadAt: new Date().toISOString(), problem: null, pendingHost: null, hostKey: { fingerprint: "fixture" },
   connection: { kind: "ssh", target: { alias: "fixture" }, log: { kind: "tail", path: "/logs/app", lines: 100 } } };
 const listed = { sources: [source], skipped: 1 };
+const brains = { data: { brains: [] }, error: null, reload() {} };
 const part = ({ children, title, description }: Record<string, unknown>) => React.createElement("div", {}, title, description, children);
 const parts = new Proxy({
   fieldAria,
+  SELECT_CLASS: "fixture-select",
   StateBadge: ({ k, table }: { k: string; table: Record<string, { text: string }> }) => React.createElement("span", {}, table[k]?.text),
   Why: () => null,
 } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? part });
@@ -28,10 +30,10 @@ function render(file: string, name: string, props: Record<string, unknown>, role
   runInNewContext(transformSync(readFileSync(path, "utf8") + extra, { loader: "tsx", format: "cjs", jsx: "automatic" }).code, {
     module, exports: module.exports, URLSearchParams,
     require(key: string) {
-      if (key === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (url: string | null) => ({ reload() {}, data:
+      if (key === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (url: string | null) => ({ reload() {}, error: null, data:
         url?.startsWith("/api/observe/sources") ? listed : url?.startsWith("/api/deploy/targets")
           ? { targets: [], defaultTargetId: null, canApprove: true, canConfigure: true }
-          : url === "/api/brains" ? { brains: [] } : undefined }) };
+          : url === "/api/brains" ? brains.data : undefined }) };
       if (key === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [project], agents: [], projectOf: () => project, personName: () => "owner" }) };
       if (key === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null }) };
       if (key === "@/lib/store") return { sessionStore: {}, useStore: () => ({ person: { id: "owner", role } }), bumpChange() {}, openCreate() {} };
@@ -64,7 +66,7 @@ test("ORB-352 deployment SSH selector dereferences only healthy connections", ()
 test("ORB-352 deployment panel and operations setup show a skipped-source notice without crashing", () => {
   for (const [file, name, props] of [
     ["components/deploy.tsx", "DeployPanel", { projectId: project.id, settings: true }],
-    ["components/first-setup.tsx", "OperatingSetup", {}],
+    ["components/first-setup.tsx", "OperatingSetup", { brains }],
   ] as const) {
     const html = render(file, name, props);
     assert.equal((html.match(/설정을 읽지 못한 소스/g) ?? []).length, 1, name);

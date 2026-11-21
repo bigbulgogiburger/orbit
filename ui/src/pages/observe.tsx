@@ -844,7 +844,11 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
         {issueText && (
           <span className={`${LINE} flex min-w-0 flex-wrap items-baseline gap-x-2`}>
             {issueText}
-            {(s.issues?.open ?? 0) > 0 && <a href={issueHref} className="inline-flex min-h-6 items-center font-medium text-primary hover:underline">{issueHref === issuesHref ? "이 소스의 이슈 보기" : "이슈 보기"}</a>}
+            {(s.issues?.open ?? 0) > 0 && (
+              <a href={issueHref} className="inline-flex min-h-6 items-center font-medium text-primary hover:underline">
+                {issueHref === issuesHref ? "이 소스의 이슈 보기" : "이슈 보기"}
+              </a>
+            )}
             {latest && issueHref === issuesHref && (
               <a href={`#/work/${enc(latest.id)}`} title={latest.title}
                 className="inline-block max-w-[28ch] truncate align-bottom text-primary hover:underline">
@@ -857,7 +861,11 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
       </div>
       <div className="min-w-0 space-y-2 px-3 pb-3 break-words empty:hidden">
         {(missingSecrets || unknownSecrets) && (
-          <Notice tone="warn" action={isOwner ? <Button size="sm" variant="outline" onClick={() => openFix("secrets")}>인증 설정 보기</Button> : undefined}>
+          <Notice tone="warn" action={isOwner ? (
+            <Button size="sm" variant="outline" onClick={() => openFix("secrets")}>
+              인증 설정 보기
+            </Button>
+          ) : undefined}>
             {missingSecrets && (isOwner ? "시크릿 저장소에 빠진 인증 항목을 확인해 주세요." : "전체 owner에게 이 소스의 인증 설정을 부탁해 주세요.")}
             {unknownSecrets && " 시크릿 저장소의 일부 항목 상태를 확인하지 못했어요."}
           </Notice>
