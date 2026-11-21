@@ -21,7 +21,7 @@ test("ORB-389: failed clarification links depend on context and unsupported outc
 test("ORB-389: the common worktree warning retains the permission warning", () => {
   const page = ui("pages/runs.tsx");
   assert.match(page, /worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요/);
-  assert.match(page, /r\.kind === "delegate" && \(r\.summary === WORKTREE_NOTE \|\| r\.summary\.endsWith\(WORKTREE_SUFFIX\)\)/);
+  assert.match(page, /r\.kind === "delegate" && typeof r\.summary === "string" && \(r\.summary === WORKTREE_NOTE \|\| r\.summary\.endsWith\(WORKTREE_SUFFIX\)\)/);
   assert.match(page, /<Notice tone="warn">\{WORKTREE_NOTE\}<\/Notice>/);
 });
 

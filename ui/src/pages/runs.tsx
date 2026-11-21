@@ -55,32 +55,35 @@ const WORKTREE_SUFFIX = " - " + WORKTREE_NOTE;
 const STORED_OUTCOME_SUFFIX = /\s*\((failed|cancelled|timeout|unavailable|rejected)\)(?=\s*(?:[.!]|$))/;
 
 function hasWorktreeNote(r: Run): boolean {
-  return r.kind === "delegate" && (r.summary === WORKTREE_NOTE || r.summary.endsWith(WORKTREE_SUFFIX));
+  return r.kind === "delegate" && typeof r.summary === "string" && (r.summary === WORKTREE_NOTE || r.summary.endsWith(WORKTREE_SUFFIX));
 }
 
 /** 실행 줄 — 늘 두 줄(위: 종류 + 요약, 아래: 에이전트·모델·토큰·비용·id). 한 줄에 두면 긴 요약이 덧붙임을 폭 0 으로 눌러 칩이 세로로 쌓였다(가로 스크롤 없음). */
 /** estop: 모두 멈춤 맥락(ORB-324) — 부모 화면이 usePermit().estop 을 넘긴다. 없으면 예전처럼(저장된 글·길 그대로). */
 export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAgent?: boolean; estop?: EstopCtx }) {
   if (runs.length === 0) return <RunsEmpty />;
-  const safety = new Map<string, Set<string>>();
-  for (const r of runs) for (const [role, key] of [["모델", "brainIsolationWarning"], ["리뷰", "reviewIsolationWarning"]] as const) {
-    const text = r.refs[key];
-    if (typeof text !== "string") continue;
-    if (!safety.has(text)) safety.set(text, new Set());
-    safety.get(text)!.add(role);
-  }
-  // 머리 띠는 한 번만 말한다. 격리가 약한 실행과 아닌 실행이 섞여 있을 때만 어느 줄인지 작은 표지를 붙인다(모두 같으면 줄마다 되풀이하지 않는다)
-  const weak = (r: Run): boolean => typeof r.refs.brainIsolationWarning === "string" || typeof r.refs.reviewIsolationWarning === "string";
-  const mixed = runs.some(weak) && !runs.every(weak);
-  // 줄 표지에는 어느 쪽(모델·리뷰)이 약한지 적는다. 모두 약해도 쪽이 줄마다 다르면 붙인다(머리 띠만으로는 어느 줄인지 모름 - RV3-M5)
-  const rolesOf = (r: Run): string => [typeof r.refs.brainIsolationWarning === "string" ? "모델" : null, typeof r.refs.reviewIsolationWarning === "string" ? "리뷰" : null].filter((x) => x !== null).join("·");
-  const marked = mixed || new Set(runs.filter(weak).map(rolesOf)).size > 1;
+  const safety = new Map<string, { number: number; roles: Set<string> }>();
+  const rowWarnings = runs.map((r) => {
+    const warnings = new Map<string, string[]>();
+    for (const [role, key] of [["모델", "brainIsolationWarning"], ["리뷰", "reviewIsolationWarning"]] as const) {
+      const text = r.refs[key];
+      if (typeof text !== "string" || text.trim() === "") continue;
+      const warning = safety.get(text) ?? { number: safety.size + 1, roles: new Set<string>() };
+      warning.roles.add(role);
+      safety.set(text, warning);
+      warnings.set(text, [...(warnings.get(text) ?? []), role]);
+    }
+    return warnings;
+  });
+  // 같은 전문과 역할이 모든 줄에 해당하면 머리 띠 하나로 충분하다. 종류가 여럿이면 같은 번호로 연결한다.
+  const numbered = safety.size > 1;
+  const marked = numbered || new Set(rowWarnings.map((warnings) => [...warnings.values()].flat().join("·"))).size > 1;
   return (
     <div className="space-y-2">
     {runs.some(hasWorktreeNote) && <Notice tone="warn">{WORKTREE_NOTE}</Notice>}
-    {[...safety].map(([text, roles]) => <Notice key={text} tone="warn"><span>{[...roles].join("·")} · {text}</span> <a href="#/exec" className="underline">실행 환경 보기</a></Notice>)}
+    {[...safety].map(([text, warning]) => <Notice key={text} tone="warn"><span>{numbered && `경고 ${warning.number} · `}{[...warning.roles].join("·")} · {text}</span> <a href="#/exec" className="inline-flex min-h-6 items-center underline">실행 환경 보기</a></Notice>)}
     <ListGroup aria-label="실행 기록">
-      {runs.map((r) => {
+      {runs.map((r, i) => {
         const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? "확인 못 함");
         const line = hasWorktreeNote(r)
           ? runLine({ ...r, summary: r.summary === WORKTREE_NOTE ? "" : r.summary.slice(0, -WORKTREE_SUFFIX.length) }, estop?.now)
@@ -107,7 +110,12 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
                 </span>
                 {!line.reason && <CodeHint code={inquiryCode} />}
               </span>
-              </span>} badges={<span className="contents">{marked && weak(r) && <Tone tone="warn"><span aria-hidden="true">▲</span> 격리 약함 · {rolesOf(r)}</Tone>}<StateBadge k={review ?? r.status} /></span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
+              </span>} badges={<span className="contents">
+                {marked && [...rowWarnings[i]!].map(([warning, roles]) => (
+                  <Tone key={warning} tone="warn"><span aria-hidden="true">▲</span> 격리 약함 · {roles.join("·")}{numbered && ` · 경고 ${safety.get(warning)!.number}`}</Tone>
+                ))}
+                <StateBadge k={review ?? r.status} />
+              </span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={20} className="text-xs font-medium text-foreground" />}
                 {r.brain && <span>모델 {r.brain}</span>}
                 {r.usage && <span className="tnum">토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}

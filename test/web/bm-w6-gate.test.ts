@@ -64,7 +64,7 @@ test("결정 화면: 위임 후보의 범위면 그 이슈 이름을 머리에 �
 test("실행 기록·하트비트·설정·첫 세팅: 같은 상태는 같은 이름으로, 줄이면서 사실을 빼지 않는다", () => {
   // 격리가 약한 실행의 줄 표지는 머리 띠·모델 화면과 같은 말('격리 약함') - '격리 아님'은 실행 장소 판정에 쓰는 다른 말이다
   const runs = ui("pages/runs.tsx");
-  assert.match(runs, /<Tone tone="warn"><span aria-hidden="true">▲<\/span> 격리 약함 · \{rolesOf\(r\)\}<\/Tone>/);
+  assert.match(runs, /<Tone key=\{warning\} tone="warn"><span aria-hidden="true">▲<\/span> 격리 약함 · \{roles\.join\("·"\)\}/);
   assert.doesNotMatch(runs, /격리 아님/);
   // 쉬는 시각은 도는 중이어도 줄에 쓴다(풍선말에만 두지 않는다)
   const h = ui("pages/heartbeat.tsx");

@@ -150,6 +150,26 @@ test("O3 실행 렌더: 12개 실제 공용 줄, 리뷰 중복 없음·승인 �
   assert.deepEqual(STATE.NO_FINDINGS, { sym: "·", text: "지적 없음 · 승인 아님", tone: "info" });
 });
 
+test("ORB-396 warning labels distinguish runs that all have a model warning", () => {
+  const { RunRows } = page("runs");
+  const first = "관리자 설정을 확인하지 못했어요";
+  const second = "격리 확인 결과가 오래됐어요";
+  const out = html(RunRows, { runs: [
+    run({ id: "run-first", refs: { brainIsolationWarning: first } }),
+    run({ id: "run-second", refs: { brainIsolationWarning: second } }),
+  ] });
+  assert.match(out, new RegExp(`경고 1 · 모델 · ${first}`));
+  assert.match(out, new RegExp(`경고 2 · 모델 · ${second}`));
+  const rows = out.match(/<li[\s\S]*?<\/li>/g) ?? [];
+  assert.equal(rows.length, 2);
+  assert.match(rows[0]!, /격리 약함 · 모델 · 경고 1/);
+  assert.doesNotMatch(rows[0]!, /경고 2/);
+  assert.match(rows[1]!, /격리 약함 · 모델 · 경고 2/);
+  assert.doesNotMatch(rows[1]!, /경고 1/);
+  assert.equal(out.split(first).length - 1, 1);
+  assert.equal(out.split(second).length - 1, 1);
+});
+
 test("O3b-1 AI 리뷰 실행 표지: 서버 outcome 으로 판정하고 어떤 끝난 리뷰도 초록 '성공'이 아니다", () => {
   const { RunRows } = page("runs");
   const badge = (patch: Record<string, unknown>) => /data-state="([^"]+)"/.exec(html(RunRows, { runs: [run(patch)] }))?.[1];

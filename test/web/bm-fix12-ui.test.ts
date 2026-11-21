@@ -57,7 +57,7 @@ test("RV3-M4·M5·M6·m1: 거르기 풀기는 프로젝트를 남기고 · 격�
   const work = read("ui/src/pages/work.tsx");
   assert.match(work, /const clearHref = workListHref\(keepProject \? \{ projectId \} : \{\}\);/);
   assert.doesNotMatch(work, /href=\{workListHref\(\{\}\)\}/);
-  assert.match(read("ui/src/pages/runs.tsx"), /격리 약함 · \{rolesOf\(r\)\}/);
+  assert.match(read("ui/src/pages/runs.tsx"), /격리 약함 · \{roles\.join\("·"\)\}/);
   assert.match(read("ui/src/pages/sism.tsx"), /meta=\{full \? `\$\{WORK_KIND\[r\.kind\] \?\? r\.kind\} · \$\{r\.customerName \?\? "고객사 없음"\}`/);
   const projects = read("ui/src/pages/projects.tsx");
   assert.match(projects, /: lead && lead\.holds\.length > 0 \? `담당 \$\{lead\.name\}/);

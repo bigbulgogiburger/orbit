@@ -60,7 +60,12 @@ const cases: { name: string; refs: Record<string, unknown>; expected: string[] }
 
 for (const page of ["runs", "work"] as const) for (const c of cases) {
   test(`ORB97 ${page}: ${c.name}`, () => {
-    const expected = page === "runs" && c.refs.brainIsolationWarning === c.refs.reviewIsolationWarning && c.refs.brainIsolationWarning ? [`모델·리뷰 · ${c.refs.brainIsolationWarning}`] : c.expected;
+    let expected = c.expected;
+    if (page === "runs" && c.expected.length === 2) {
+      expected = c.refs.brainIsolationWarning === c.refs.reviewIsolationWarning
+        ? [`모델·리뷰 · ${c.refs.brainIsolationWarning}`]
+        : ["경고 1 · 모델 · 모델 경고", "경고 2 · 리뷰 · 리뷰 경고", "▲ 격리 약함 · 모델 · 경고 1", "▲ 격리 약함 · 리뷰 · 경고 2"];
+    }
     assert.deepEqual(warningText(page, c.refs), expected);
   });
 }
