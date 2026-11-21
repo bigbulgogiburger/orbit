@@ -226,6 +226,26 @@ test("FX2: a missing review CLI does not announce that review started", async ()
   assert.deepEqual([...stages], ["brain", "check", "card"]);
 });
 
+test("RVE: shell startup does not announce a review when the CLI cannot execute", async () => {
+  const w = world({ reviewBrain: "fixture", reviewProfile: (home) => {
+    const cli = join(home, "unlaunchable-review.exe");
+    writeFileSync(cli, "not an executable fixture", { mode: 0o600 });
+    writeFileSync(join(home, "agents.json"), JSON.stringify({
+      schemaVersion: 0, default: "fixture", agents: { fixture: { cli, argv: [] } },
+    }));
+  } });
+  const stages = new Set<unknown>();
+  const off = w.app.bus.on((event) => {
+    if (event.topic !== "run" || !event.id) return;
+    const run = runOf(w.app, event.id);
+    if (run.status === "running" && run.refs.stage) stages.add(run.refs.stage);
+  });
+  const result = await delegate(w.app, human(w.work.id)).finally(off);
+  assert.equal(result.outcome, "candidate");
+  assert.equal((runOf(w.app, result.runId).refs.reviewIds as string[]).length, 1);
+  assert.deepEqual([...stages], ["brain", "check", "card"]);
+});
+
 test("reject: fail·truncate 는 보류·막힘, 멈춤(hang)은 보류·할 일 - 셋 다 검사 기록·후보 ref 없음, 작업공간 치움", async () => {
   const cases: [string, string, string][] = [
     ["fail", "brain:failed", "blocked"],

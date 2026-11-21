@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import { runInNewContext } from "node:vm";
 import test from "node:test";
 
 const moduleUrl = (name: string) => new URL(`../../e2e/bench/bin/${name}.mjs`, import.meta.url).href;
@@ -41,6 +42,22 @@ test("benchmark diagnostic output masks nested cookies, headers and login links"
   assert.equal(redact("  {\"ok\":true}  "), "  {\"ok\":true}  ");
 });
 
+test("RVE benchmark masks records in unfinished and non-JSON diagnostic wrappers", async () => {
+  const { redact } = await import(moduleUrl("redact"));
+  for (const [inside, secret] of [
+    ['[info {"name":"preference","value":"wrapped-fixture"}]', "wrapped-fixture"],
+    ['packet ({ "name":"preference","value":"paren-fixture" }, tail)', "paren-fixture"],
+    ['[not closed {"name":"preference","value":"unclosed-fixture"}', "unclosed-fixture"],
+    ['{error: {"name":"preference","value":"nested-fixture"}, {"session":"session info","value":"second-fixture"}}', "second-fixture"],
+    ['field {"name":<cookie lookup>, "value":"loose-fixture"}', "loose-fixture"],
+    ['result { "name": <entry>,\n"value":"multi-line-fixture" }', "multi-line-fixture"],
+    ['record [info {"name":"preference","value":1234567}]', "1234567"],
+  ]) {
+    assert.ok(!redact(inside).includes(secret));
+  }
+  assert.deepEqual(redact({ name: "LayoutCount", value: 42 }), { name: "LayoutCount", value: 42 });
+});
+
 test("benchmark score evidence distinguishes missing inputs from clean scans", async () => {
   const { collectEvidence } = await import(moduleUrl("score-evidence"));
   const desktop = { lowContrast: [], tinyCount: 0, tiny: [], fontSizes: {} };
@@ -51,11 +68,12 @@ test("benchmark score evidence distinguishes missing inputs from clean scans", a
   const textByKey = { clean: "화면 제목", invalid: " \n", lintless: "화면 제목" };
   const lintByKey = { clean: {}, invalid: {} };
   const a11yByKey = {
-    clean: { ok: true, tabComplete: true, tabStops: 2, tabStopsWithRing: 2, unlabeled: 0, buttonsNoName: 0 },
+    clean: { ok: true, tabComplete: true, tabTrapped: false, tabStops: 2, tabStopsWithRing: 2, unlabeled: 0, buttonsNoName: 0 },
     invalid: {},
     interrupted: { ok: true, tabComplete: false, tabStops: 2, tabStopsWithRing: 2 },
     violation: { ok: true, tabComplete: false, tabStops: 2, tabStopsWithRing: 1 },
     legacy: { tabStops: 2, tabStopsWithRing: 2 },
+    priorWalk: { tabComplete: true, tabStops: 2, tabStopsWithRing: 2 },
   };
   const { rows } = collectEvidence(scanFiles, textByKey, lintByKey, a11yByKey);
   const byKey = Object.fromEntries(rows.map((row: { key: string }) => [row.key, row]));
@@ -70,6 +88,7 @@ test("benchmark score evidence distinguishes missing inputs from clean scans", a
   assert.equal(byKey.interrupted.auto["8.3"], null);
   assert.equal(byKey.violation.auto["8.3"], false);
   assert.equal(byKey.legacy.auto["8.3"], null);
+  assert.equal(byKey.priorWalk.auto["8.3"], null);
 });
 
 test("benchmark focus samples preserve violations and mark interrupted walks incomplete", async () => {
@@ -80,12 +99,40 @@ test("benchmark focus samples preserve violations and mark interrupted walks inc
     assert.ok(replies.length, `unexpected command ${args[0]}`);
     return replies.shift();
   };
-  assert.deepEqual(scanFocus(fake([ok(), ok('{"ring":true}'), failed]), 2),
-    { tabComplete: false, tabStops: 1, tabStopsWithRing: 1 });
-  assert.deepEqual(scanFocus(fake([ok(), ok('{"ring":false}'), ok(), failed]), 2),
-    { tabComplete: false, tabStops: 1, tabStopsWithRing: 0 });
-  assert.deepEqual(scanFocus(fake([ok(), ok('{"none":true}'), ok(), ok('{"ring":true}')]), 2),
-    { tabComplete: true, tabStops: 1, tabStopsWithRing: 1 });
+  const none = ok('{"none":true}');
+  const ring = ok('{"id":1,"ring":true}');
+  assert.deepEqual(scanFocus(fake([none, ok(), ring, failed]), 2),
+    { tabComplete: false, tabTrapped: false, tabStops: 1, tabStopsWithRing: 1 });
+  assert.deepEqual(scanFocus(fake([none, ok(), ok('{"id":1,"ring":false}'), ok(), failed]), 2),
+    { tabComplete: false, tabTrapped: false, tabStops: 1, tabStopsWithRing: 0 });
+  assert.deepEqual(scanFocus(fake([ok('{"id":2,"ring":true}'), ok(), none, ok(), ring]), 2),
+    { tabComplete: true, tabTrapped: false, tabStops: 1, tabStopsWithRing: 1 });
+});
+
+test("RVE benchmark checks element identity and preserves a confirmed focus trap", async () => {
+  const { scanFocus } = await import(moduleUrl("a11y-scan"));
+  const { collectEvidence } = await import(moduleUrl("score-evidence"));
+  const walk = (samples: unknown[]) => {
+    let step = 0;
+    return scanFocus((command: string) => {
+      if (command === "press") { step++; return { ok: true }; }
+      return { ok: true, out: JSON.stringify(samples[step]) };
+    }, samples.length - 1);
+  };
+  const first = { id: 1, ring: true };
+  const second = { id: 2, ring: true };
+  const wrapped = walk([{ none: true }, first, second, first]);
+  assert.equal(wrapped.tabStops, 2);
+  assert.equal(wrapped.tabComplete, true);
+  const trapped = walk([{ none: true }, first, first, second]);
+  assert.equal(trapped.tabTrapped, true);
+  assert.equal(trapped.tabStops, 1);
+  assert.equal(walk([first, first]).tabStops, 0);
+  const uncertain = walk([{ none: true }, { ring: true }]);
+  assert.equal(uncertain.tabComplete, false);
+  const { rows } = collectEvidence({}, {}, {}, { wrapped, trapped, uncertain });
+  const result = Object.fromEntries(rows.map((row: { key: string; auto: Record<string, unknown> }) => [row.key, row.auto["8.3"]]));
+  assert.deepEqual(result, { wrapped: true, trapped: false, uncertain: null });
 });
 
 test("benchmark score table displays unknown checks and excludes them from averages", async () => {
@@ -206,6 +253,48 @@ test("benchmark action measurements count timeout and missing completion as fail
     actionMeasurement({ ok: false, out: '{"idle":1}', err: "driver refused" }),
   ];
   assert.equal([success, ...failed].filter((row) => !row.ok).length, failed.length);
+});
+
+test("RVE benchmark requires a verified deployment result, independent of card receipt", async () => {
+  const { actionMeasurement, deploymentStatus, measureClick } = await import(moduleUrl("perf-action-result"));
+  const response = (deployment: unknown) => ({ ok: true, out: JSON.stringify({ idle: 12, textAt: 7, deployment }) });
+  assert.equal(actionMeasurement(response(undefined), true).ok, false);
+  for (const label of ["적용됨", "보류", "결과 모름", "실패", "빌드 성공 · 앱 확인 대기", "빌드 성공 · 앱 확인 못 함"]) {
+    assert.equal(actionMeasurement(response(deploymentStatus([label])), true).ok, false);
+  }
+  for (const label of ["빌드 성공 · 앱 자료 확인", "빌드 성공 · 앱은 확인 안 함"]) {
+    assert.equal(actionMeasurement(response(deploymentStatus([label])), true).ok, true);
+    assert.equal(actionMeasurement(response(deploymentStatus([label, "결과 모름"])), true).ok, false);
+  }
+  async function clicked(outcome: string, visible = true, move = false) {
+    let now = 0;
+    const body = { innerText: "" };
+    const location = { hash: "#/approvals/deploy-fixture" };
+    let clicks = 0;
+    const sample = await runInNewContext(`(${measureClick})("1", "배포 성공 상태", ${deploymentStatus})`, {
+      document: {
+        body,
+        querySelector: (selector: string) => selector.startsWith("[data-uat-ref") ? { click() {
+          clicks++;
+          body.innerText = "적용됨";
+          if (move) location.hash = "#/approvals/another";
+        } } : null,
+        querySelectorAll: (selector: string) => {
+          assert.equal(selector, "main [role=status] span");
+          return clicks ? [{ innerText: outcome, getClientRects: () => visible ? [1] : [] }] : [];
+        },
+      },
+      window: { location, __uat: { quiet: () => ({ inflight: 0, since: 500, lastMut: 10 }) } },
+      performance: { now: () => now },
+      setTimeout: (fn: () => void) => { now += 900; fn(); },
+    });
+    assert.equal(clicks, 1);
+    return actionMeasurement({ ok: true, out: JSON.stringify(sample) }, true);
+  }
+  assert.equal((await clicked("보류")).ok, false);
+  assert.equal((await clicked("빌드 성공 · 앱 자료 확인", false)).ok, false);
+  assert.equal((await clicked("빌드 성공 · 앱 자료 확인", true, true)).ok, false);
+  assert.equal((await clicked("빌드 성공 · 앱 자료 확인")).ok, true);
 });
 
 test("benchmark round refuses a mismatched build before any home is prepared", async () => {

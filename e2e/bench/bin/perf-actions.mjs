@@ -4,7 +4,7 @@
 // 한 번 쓰면 그 홈의 카드가 소모되므로 매번 새로 심은 홈에서 돌린다. 결과: runs/perf/<결과 이름>.actions.json
 // 단추 이름이 빌드마다 다를 수 있어 후보를 차례로 시도한다(이름표는 결과에 남긴다).
 import { loopback, BIN, ROOT, brokerLogin, getHome } from "./lib.mjs";
-import { actionMeasurement } from "./perf-action-result.mjs";
+import { actionMeasurement, deploymentStatus, measureClick } from "./perf-action-result.mjs";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const [full, deploy, outName] = process.argv.slice(2);
@@ -39,33 +39,11 @@ const open = (name, test) => {
   return (web("click", it.ref).ok && web("sleep", "400").ok) || failed(name, "확인창을 열지 못함");
 };
 // 재는 누름: 누른 순간부터 (1) 단추의 '처리 중'이 끝난 때 (2) 기대한 글이 화면에 나타난 때 (3) 요청이 다 끝나 화면이 조용해진 때
-async function measureClick(ref, want) {
-  const el = document.querySelector('[data-uat-ref="' + ref + '"]');
-  if (!el || !document.body || !want) return { error: "단추나 결과 글을 확인하지 못함" };
-  const occurrences = () => document.body.innerText.split(want).length - 1;
-  const before = occurrences();
-  const t0 = performance.now();
-  el.click();
-  let busyEnd = null, textAt = null, sawBusy = false;
-  while (performance.now() - t0 < 26000) {
-    await new Promise((r) => setTimeout(r, 40));
-    const now = performance.now() - t0;
-    const busy = !!document.querySelector("button[aria-busy=true]");
-    if (busy) sawBusy = true;
-    if (sawBusy && !busy && busyEnd === null) busyEnd = now;
-    if (textAt === null && occurrences() > before) textAt = now;
-    const q = window.__uat?.quiet?.();
-    if (textAt !== null && q && q.inflight === 0 && q.since >= 400 && now > 800 && !busy) {
-      return { busyEnd, textAt, idle: Math.max(0, q.lastMut - t0), sawBusy };
-    }
-  }
-  return { busyEnd, textAt, idle: null, sawBusy, timeout: true };
-}
-const press = (name, test, want) => {
+const press = (name, test, want, requireDeployment = false) => {
   const it = find(test, "last");
   if (!it) return failed(name, "단추를 찾지 못함");
-  const js = `(${measureClick})(${JSON.stringify(it.ref.slice(1))}, ${JSON.stringify(want)})`;
-  const result = actionMeasurement(web("eval", js));
+  const js = `(${measureClick})(${JSON.stringify(it.ref.slice(1))}, ${JSON.stringify(want)}, ${requireDeployment ? deploymentStatus.toString() : "null"})`;
+  const result = actionMeasurement(web("eval", js), requireDeployment);
   if (result.ok && !web("sleep", "600").ok) {
     result.ok = false;
     result.error = "다음 동작 대기 실패";
@@ -131,7 +109,7 @@ try {
         && open("배포 카드: 답 고르기", is("승인"))
         && press("배포 카드: 접수", ends("접수"), "접수됨")
         && open("배포 카드: 적용 열기", starts("적용하고 배포 요청", "적용"))
-        && press("배포 카드: 배포 요청", is("배포 요청", "적용"), "적용됨");
+        && press("배포 카드: 배포 요청", is("배포 요청", "적용"), "배포 성공 상태", true);
     }
   }
 } finally {

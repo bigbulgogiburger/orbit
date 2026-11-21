@@ -461,14 +461,14 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
 
     // 리뷰 — 리뷰 에이전트(ORB-13 프로파일)가 정해져 있을 때만. 고정 diff 만 주고 저장소는 주지 않는다.
     if (c.agent.reviewBrain !== null) {
+      // 실행 뒤 기록을 못 읽으면 출력 전 호출도 있었을 수 있다.
+      rvSpend = UNKNOWN_SPEND;
       const rv = await runReview({
         repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now,
         readContext: (o) => readContextOff(app, o),
         onCodexTrust: (notice) => recordCodexTrust(app, notice, c.runId),
         onExecution: (execution) => { Object.assign(refs, reviewRunInfo({ execution })); touchRun(app, c.runId, { refs: reviewRunInfo({ execution }) }); },
-        onStart: () => {
-          // 이미 시작한 리뷰에서 기록을 못 받아도 사용량을 없던 것으로 치지 않는다.
-          rvSpend = UNKNOWN_SPEND;
+        onOutput: () => {
           touchRun(app, c.runId, { refs: { receiptIds: refs.receiptIds, checkState: chk.status.state, stage: "review" } });
         },
       });

@@ -392,6 +392,7 @@ test("ORB-402-21 uses the attention origin even when both separately loaded list
     { ...att("blocked", "#/work/new-monitor", "새 모니터링 이슈"), workOrigin: "monitoring" },
     { ...att("blocked", "#/work/ordinary", "일반 이슈"), workOrigin: "ordinary" },
     { ...att("blocked", "#/work/unknown", "출처가 없는 이슈"), workOrigin: "unknown" },
+    { kind: "blocked", href: "#/work/legacy", title: "예전 응답의 이슈", why: "막혔어요", projectId: "p", mark: "", at: null },
   ];
   const page = home({ dir: { work: [], monitoringWork: [], attention: { ...base, items: rows } } });
   const group = (title: string) => page.find((n) => n.type === "ListGroup" && n.props.title === title);
@@ -403,7 +404,7 @@ test("ORB-402-21 uses the attention origin even when both separately loaded list
   }
   const links = (title: string) => hrefs(group(title)?.children);
   assert.deepEqual(links("막힘·확인 필요"), ["#/work/ordinary"]);
-  assert.deepEqual(links("출처 확인이 필요한 이슈"), ["#/work/unknown"]);
+  assert.deepEqual(links("출처 확인이 필요한 이슈"), ["#/work/unknown", "#/work/legacy"]);
   assert.deepEqual(links("모니터링이 만든 이슈"), ["#/work/new-monitor"]);
   assert.match(subtitle(page), /사람이 볼 일이 1건/);
   const unknownOnly = home({ dir: { attention: { ...base, items: [rows[2]] } } });
@@ -412,6 +413,13 @@ test("ORB-402-21 uses the attention origin even when both separately loaded list
   assert.equal(unknownOnly.filter((n) => n.type === "Stat")[1]?.props.value, null);
   const loadingDirectory = home({ dir: { ready: false, attention: { ...base, items: [rows[2]] } } });
   assert.match(subtitle(loadingDirectory), /출처를 확인하지 못한 이슈/);
+  assert.equal(Object.hasOwn(rows[3]!, "workOrigin"), false);
+  for (const ready of [true, false]) {
+    const legacy = home({ dir: { ready, attention: { ...base, items: [rows[3]] } } });
+    assert.match(subtitle(legacy), /출처를 확인하지 못한 이슈/);
+    assert.doesNotMatch(subtitle(legacy), /0건|없어요/);
+    assert.equal(legacy.filter((n) => n.type === "Stat")[1]?.props.value, null);
+  }
 });
 
 test("FX2: a loaded open monitoring issue has one home row and the unloaded notice is retained", () => {

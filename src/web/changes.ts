@@ -131,7 +131,7 @@ function hunkRanges(lines: readonly string[], side: 1 | 3): LineRange[] {
   return ranges;
 }
 
-async function maskPatchBlocks(path: string, section: string): Promise<string | null> {
+async function maskPatchBlocks(path: string, filename: string, section: string): Promise<string | null> {
   const firstHunk = section.indexOf("\n@@ ");
   if (firstHunk === -1) return section;
   const header = section.slice(0, firstHunk);
@@ -139,8 +139,8 @@ async function maskPatchBlocks(path: string, section: string): Promise<string | 
   if (!ids || !OID.test(ids[1]!) || !OID.test(ids[2]!)) return null;
   if (ids[3] === "160000" || /^(?:new|deleted) file mode 160000$/m.test(header)) return section;
   const lines = section.slice(firstHunk + 1).split("\n");
-  const before = await blobLineMask(path, ids[1]!, hunkRanges(lines, 1), GIT_TIMEOUT_SEC);
-  const after = await blobLineMask(path, ids[2]!, hunkRanges(lines, 3), GIT_TIMEOUT_SEC);
+  const before = await blobLineMask(path, filename, ids[1]!, hunkRanges(lines, 1), GIT_TIMEOUT_SEC);
+  const after = await blobLineMask(path, filename, ids[2]!, hunkRanges(lines, 3), GIT_TIMEOUT_SEC);
   if (before === null || after === null) return null;
   if (!before.stripHeadings && !after.stripHeadings) return section;
 
@@ -173,7 +173,7 @@ async function maskPatchBlocks(path: string, section: string): Promise<string | 
 
 const patchSections = (raw: string): string[] => raw.split(/(?<=\n)(?=diff --git )/).filter(s => s !== "");
 
-async function boundedPatch(path: string, raw: string, binary: boolean, values: string[], cut = false): Promise<FilePatch | null> {
+async function boundedPatch(path: string, filename: string, raw: string, binary: boolean, values: string[], cut = false): Promise<FilePatch | null> {
   if (binary) return { text: "", binary: true, truncated: false };
   // 보이지 않는 줄까지 관측 가리개로 훑지 않는다. 줄 사이에서 자르면 비밀 대입을 중간에서 끊지 않는다.
   // On a byte cut Git may have stopped halfway through a line.
@@ -185,15 +185,25 @@ async function boundedPatch(path: string, raw: string, binary: boolean, values: 
   try {
     let inspected = "";
     for (const section of patchSections(prefix)) {
-      const safe = await maskPatchBlocks(path, section);
+      const safe = await maskPatchBlocks(path, filename, section);
       if (safe === null) return null;
       inspected += safe;
     }
     if (inspected !== prefix) {
-      // Check the original boundaries first. Either edit can otherwise break the other mask's match.
+      // A mask spanning a newline makes it unsafe to match the two passes by line.
       const original = prefix.split("\n");
       const known = outputMasker(values)(prefix).split("\n");
-      if (known.length !== original.length || inspected.split("\n").some((line, i) => line !== original[i] && known[i] !== original[i])) return null;
+      const blocks = inspected.split("\n");
+      if (known.length !== original.length || blocks.length !== original.length) return null;
+      for (const [i, line] of original.entries()) {
+        if (blocks[i] === line || known[i] === line) continue;
+        // Both masks touch this diff line. Keep just its diff marker so a
+        // fragment of a known value cannot survive in the retained key prefix.
+        const marker = line[0];
+        if ((marker !== "+" && marker !== "-" && marker !== " ") || blocks[i]?.[0] !== marker) return null;
+        blocks[i] = marker + "[가림]";
+      }
+      inspected = blocks.join("\n");
     }
     // 대입 구분자·키 블록 머리·AWS ID 머리가 없는 긴 평문은 값 가리기만 해도 된다.
     // safeLog 의 반환값은 제어·방향 문자를 지운 글이다 - diff 는 그 글자가 바뀐 것도 보여야 하므로(화면이 <U+…> 로 표시) 지우기 전 글을 쓴다.
@@ -229,7 +239,7 @@ export async function changesWithPatches(app: App, range: Range): Promise<Change
   for (const [i, file] of summary.files.entries()) {
     if (sections.length !== summary.files.length) break;
     if (file.hidden) continue;
-    const patch = await boundedPatch(range.path, sections[i]!, file.binary, values);
+    const patch = await boundedPatch(range.path, file.path, sections[i]!, file.binary, values);
     if (patch === null) continue;
     const size = Buffer.byteLength(JSON.stringify(patch));
     if (size <= remaining) { file.patch = patch; remaining -= size; }
@@ -246,7 +256,7 @@ export async function readFilePatch(app: App, range: Range, path: string | null)
   const out = visible && !visible.binary
     ? await diffOut(range.path, ["--literal-pathspecs", ...DIFF, ...PATCH, `${range.base}^{commit}`, `${range.head}^{commit}`, "--", visible.path], true)
     : null;
-  const patch = out?.text.startsWith("diff --git ") ? await boundedPatch(range.path, out.text, false, values, out.truncated) : null;
+  const patch = out?.text.startsWith("diff --git ") && visible ? await boundedPatch(range.path, visible.path, out.text, false, values, out.truncated) : null;
   await verifyRoot(range.path, range.head, range.root);
   if (!visible) throw new OrbitError("NOT_FOUND", "이 범위에서 바뀐 파일이 아니에요");
   if (out === null) return { text: "", binary: true, truncated: false };
