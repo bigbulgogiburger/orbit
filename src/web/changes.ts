@@ -190,10 +190,20 @@ async function boundedPatch(path: string, filename: string, raw: string, binary:
       inspected += safe;
     }
     if (inspected !== prefix) {
-      // Check the original boundaries first. Either edit can otherwise break the other mask's match.
+      // A mask spanning a newline makes it unsafe to match the two passes by line.
       const original = prefix.split("\n");
       const known = outputMasker(values)(prefix).split("\n");
-      if (known.length !== original.length || inspected.split("\n").some((line, i) => line !== original[i] && known[i] !== original[i])) return null;
+      const blocks = inspected.split("\n");
+      if (known.length !== original.length || blocks.length !== original.length) return null;
+      for (const [i, line] of original.entries()) {
+        if (blocks[i] === line || known[i] === line) continue;
+        // Both masks touch this diff line. Keep just its diff marker so a
+        // fragment of a known value cannot survive in the retained key prefix.
+        const marker = line[0];
+        if ((marker !== "+" && marker !== "-" && marker !== " ") || blocks[i]?.[0] !== marker) return null;
+        blocks[i] = marker + "[가림]";
+      }
+      inspected = blocks.join("\n");
     }
     // 대입 구분자·키 블록 머리·AWS ID 머리가 없는 긴 평문은 값 가리기만 해도 된다.
     // safeLog 의 반환값은 제어·방향 문자를 지운 글이다 - diff 는 그 글자가 바뀐 것도 보여야 하므로(화면이 <U+…> 로 표시) 지우기 전 글을 쓴다.
