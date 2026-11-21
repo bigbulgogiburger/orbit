@@ -46,7 +46,7 @@ async function main() {
       const ok = Number.isInteger(scan?.unlabeled) && Number.isInteger(scan?.buttonsNoName);
       const focus = scanFocus(web);
       rows.push({ key, ok, ...(ok ? scan : {}), ...focus });
-      console.log((ok ? "ok  " : "ERR ") + key + (ok ? " · 이름 없는 칸 " + scan.unlabeled + "/" + scan.fields + " · 이름 없는 단추 " + scan.buttonsNoName + " · 작은 누를 곳 " + scan.smallTargets + " · h1 " + scan.h1 : "") + (focus.tabComplete ? " · 초점 표시 " + focus.tabStopsWithRing + "/" + focus.tabStops : " · 초점 못 잼"));
+      console.log((ok ? "ok  " : "ERR ") + key + (ok ? " · 이름 없는 칸 " + scan.unlabeled + "/" + scan.fields + " · 이름 없는 단추 " + scan.buttonsNoName + " · 작은 누를 곳 " + scan.smallTargets + " · h1 " + scan.h1 : "") + (focus.tabTrapped ? " · 초점 갇힘" : focus.tabComplete ? " · 초점 표시 " + focus.tabStopsWithRing + "/" + focus.tabStops : " · 초점 못 잼"));
     }
   } finally {
     web("stop");
@@ -83,11 +83,16 @@ function scanPage(dom) {
 }
 // 키보드 초점: 지금 초점이 있는 곳에 눈에 보이는 표시(outline 또는 box-shadow)가 있는가
 function focusInfo() {
-  const el = document.activeElement;
-  if (!el || el === document.body) return { none: true };
+  if (!document.hasFocus()) return null;
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return { none: true };
+  if (el.tagName === "IFRAME" || el.tagName === "FRAME") return null;
+  const state = window.__orbitBenchFocus ??= { ids: new WeakMap(), nextId: 0 };
+  if (!state.ids.has(el)) state.ids.set(el, ++state.nextId);
   const cs = getComputedStyle(el);
   const ring = (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== "none");
-  return { tag: el.tagName, ring: !!ring };
+  return { id: state.ids.get(el), ring: !!ring };
 }
 const SCAN = `(${scanPage})(${browserDomSource})`;
 const FOCUS = "(" + focusInfo.toString() + ")()";
@@ -98,14 +103,30 @@ function readSample(response) {
 }
 
 export function scanFocus(web, attempts = 12) {
-  const result = { tabComplete: false, tabStops: 0, tabStopsWithRing: 0 };
+  const result = { tabComplete: false, tabTrapped: false, tabStops: 0, tabStopsWithRing: 0 };
+  const reached = new Map();
+  const focused = () => {
+    const f = readSample(web("eval", FOCUS));
+    if (f?.none === true) return { id: 0, ring: false };
+    return Number.isSafeInteger(f?.id) && f.id > 0 && typeof f.ring === "boolean" ? f : null;
+  };
+  let previous = focused();
+  if (previous === null) return result;
   for (let i = 0; i < attempts; i++) {
     if (!web("press", "Tab").ok) return result;
-    const f = readSample(web("eval", FOCUS));
-    if (f?.none === true) continue;
-    if (typeof f?.ring !== "boolean") return result;
-    result.tabStops++;
-    if (f.ring) result.tabStopsWithRing++;
+    const f = focused();
+    if (f === null) return result;
+    if (f.id === previous.id) {
+      result.tabTrapped = true;
+      return result;
+    }
+    if (f.id > 0) {
+      if (!reached.has(f.id) && f.ring) result.tabStopsWithRing++;
+      if (reached.get(f.id) === true && !f.ring) result.tabStopsWithRing--;
+      reached.set(f.id, (reached.get(f.id) ?? true) && f.ring);
+      result.tabStops = reached.size;
+    }
+    previous = f;
   }
   result.tabComplete = true;
   return result;
