@@ -4,18 +4,33 @@ export function maskText(value) {
     .replace(/(?:https?[:]\/\/[^\s"'<>/]+)?\/login(?:[/?][^\s"'<>)]*)/gi, "<로그인링크 가림>")
     .replace(/([?&#](?:token|t|login)=)[^&\s"'<>)]*/gi, "$1<가림>")
     .replace(/(\b(?:orbit_sid_\d+|(?:x-orbit-)?csrf(?:[-_]?token)?)[\"'\s:=]+)[A-Za-z0-9_.~%+-]{8,}/gi, "$1<가림>")
-    .replace(/(\b(?:Set-Cookie|Cookie|Authorization)\s*:\s*)[^\r\n"'<>]+/gi, "$1<가림>")
+    .replace(/(\b(?:Set-Cookie|Cookie|Authorization|(?:x-(?:orbit-)?)?csrf(?:[-_]?token)?)\s*:[^\S\r\n]*)[^\r\n]+/gi, "$1<가림>")
     .replace(/\b(?:Bearer\s+|(?:ghp|github_pat|glpat|xox[bap])_|sk-)[A-Za-z0-9_.-]{10,}/gi, "<가림>")
     .replace(/\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/g, "<가림>");
 }
 
+const privateField = /^(?:login|authorization|cookie|set-cookie|orbit_sid_\d+|(?:x-(?:orbit-)?)?csrf(?:[-_]?token)?|(?:api[-_]?key|(?:access|refresh)?[-_]?token|password|secret))$/i;
+
 export function redact(value) {
-  if (typeof value === "string") return maskText(value);
+  if (typeof value === "string") {
+    // CDP can place a serialized object inside a string value.
+    if (/^\s*[\[{]/.test(value)) {
+      let parsed;
+      try { parsed = JSON.parse(value); } catch { /* Plain text. */ }
+      if (parsed !== undefined) {
+        const masked = JSON.stringify(redact(parsed));
+        return masked === JSON.stringify(parsed) ? value : masked;
+      }
+    }
+    return maskText(value);
+  }
   if (Array.isArray(value)) return value.map(redact);
   if (!value || typeof value !== "object") return value;
+  // Cookie and header entries carry the value separately. Keep numeric CDP metrics.
+  const privatePair = typeof value.name === "string" && (typeof value.value === "string" || privateField.test(value.name));
   return Object.fromEntries(Object.entries(value).map(([key, item]) => [
     maskText(key),
-    /^(?:login|authorization|cookie|set-cookie|orbit_sid_\d+|(?:x-orbit-)?csrf(?:[-_]?token)?|(?:api[-_]?key|(?:access|refresh)?[-_]?token|password|secret))$/i.test(key)
+    privateField.test(key) || (key === "value" && privatePair)
       ? "<가림>" : redact(item),
   ]));
 }

@@ -58,7 +58,7 @@ async function startSession(name, o) {
     const p = m.params || {};
     const push = (x) => { if (s.errors.length < 300) s.errors.push(mask(x)); };
     if (m.method === "Runtime.exceptionThrown") push("예외: " + (p.exceptionDetails?.exception?.description || p.exceptionDetails?.text));
-    if (m.method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "warning")) push(`console.${p.type}: ` + (p.args || []).map((a) => a.value ?? a.description ?? "").join(" "));
+    if (m.method === "Runtime.consoleAPICalled" && (p.type === "error" || p.type === "warning")) push(`console.${p.type}: ` + (p.args || []).map((a) => redact(a.value ?? a.description ?? "")).join(" "));
     if (m.method === "Log.entryAdded" && p.entry?.level === "error") push("log: " + p.entry.text + " " + (p.entry.url || ""));
     if (m.method === "Network.requestWillBeSent") s.requests++;
     if (m.method === "Network.loadingFinished") s.bytes += p.encodedDataLength || 0;
