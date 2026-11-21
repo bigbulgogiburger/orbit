@@ -245,7 +245,7 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
   const project = dir.projectOf(item.projectId);
   const a = item.author;
   const mood = a.kind === "agent" ? dir.moodOf(a.agent) : "idle";
-  const face = repeat ? "idle" : mood;
+  const face = repeat && mood !== "loading" && mood !== "unknown" ? "idle" : mood;
   const who = a.kind === "agent" ? a.agent.name : a.kind === "person" ? `${a.name} 님` : "Orbit";
   // 서버 제목이 이미 "프로젝트 · …" 로 시작하면 덧붙임에서 프로젝트를 되풀이하지 않는다
   const where = project && !item.title.startsWith(project.name) ? project.name : null;
