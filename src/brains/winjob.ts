@@ -386,11 +386,11 @@ function boxOf(b: Broker, id: string): WinJob {
  * 부모가 시작 신호 전에 죽으면 IPC 가 닫혀 아무것도 띄우지 않고 끝난다. 큰따옴표·줄바꿈이 없는 한 줄이라 인자 따옴표 처리에 흔들리지 않는다.
  */
 const LAUNCHER =
-  "process.once('message',(m)=>{if(!m.reportStarted)process.disconnect();let c;try{const cp=require('child_process');c=typeof m.file==='string'?cp.spawn(m.file,m.args,{env:m.env,shell:false,windowsHide:true,stdio:'inherit'}):cp.spawn(m.line,{env:m.env,shell:m.shell,windowsHide:true,stdio:'inherit'})}catch(e){process.stderr.write(String(e)+'\\n');process.exit(127)}if(m.reportStarted)c.once('spawn',()=>{if(process.connected){process.send('started',()=>{if(process.connected)process.disconnect()})}});c.on('error',(e)=>{process.stderr.write(String(e)+'\\n');process.exit(127)});c.on('exit',(code)=>{if(m.reportStarted)process.exitCode=code??1;else process.exit(code??1)})})";
+  "process.once('message',(m)=>{process.disconnect();let c;try{const cp=require('child_process');c=typeof m.file==='string'?cp.spawn(m.file,m.args,{env:m.env,shell:false,windowsHide:true,stdio:'inherit'}):cp.spawn(m.line,{env:m.env,shell:m.shell,windowsHide:true,stdio:'inherit'})}catch(e){process.stderr.write(String(e)+'\\n');process.exit(127)}c.on('error',(e)=>{process.stderr.write(String(e)+'\\n');process.exit(127)});c.on('exit',(code)=>process.exit(code===null?1:code))})";
 
 export const LAUNCHER_ARGS: readonly string[] = ["-e", LAUNCHER];
 
-export type LaunchMessage = { file: string; args: string[]; env: Record<string, string> } | { line: string; env: Record<string, string>; shell: string; reportStarted?: boolean };
+export type LaunchMessage = { file: string; args: string[]; env: Record<string, string> } | { line: string; env: Record<string, string>; shell: string };
 
 /** 출발대 자신의 환경 — 두뇌 환경(NODE_OPTIONS 등)이 상자에 넣기 전의 출발대에 끼어들지 못하게 최소로만. 두뇌 환경은 시작 메시지로 간다. */
 export const launcherEnv = (): Record<string, string> => ({ SystemRoot: process.env.SystemRoot ?? "C:\\Windows" });

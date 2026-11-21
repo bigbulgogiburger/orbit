@@ -46,8 +46,8 @@ export type ReviewOptions = {
   readContext?: (o: ContextOptions) => ContextResult | Promise<ContextResult>;
   /** 실제 호출에 적용한 약한 격리를 먼저 남긴다(뒤의 기록 저장이 실패해도 run 에서 사라지지 않게). */
   onExecution?: (execution: ReviewExecution) => void;
-  /** 리뷰 명령이 실제로 시작된 뒤 부른다. */
-  onStart?: () => void;
+  /** 리뷰 명령의 첫 표준 출력을 확인한 뒤 부른다. */
+  onOutput?: () => void;
   onCodexTrust?: (notice: string) => unknown;
 };
 
@@ -220,7 +220,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
           opts.onExecution?.(execution);
         }
         commandLine = commandLineOf({ ...profile, argv: [...iso.args, ...profile.argv] });
-        const execute = () => runCommand(commandLine, dir, env, profile.timeoutSec, opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT, opts.onStart === undefined ? {} : { onStart: opts.onStart });
+        const execute = () => runCommand(commandLine, dir, env, profile.timeoutSec, opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT, opts.onOutput === undefined ? {} : { onFirstStdout: opts.onOutput });
         const r = agentFamily(profile.cli) === "codex" ? await watchCodexTrust(env, dir, execute, (notice) => { notes.push(notice); return opts.onCodexTrust?.(notice); }) : await execute();
         stdout = r.truncated ? maskTruncatedOutput(r.stdout, secrets) : r.stdout;
         const collectedStderr = r.truncated ? maskTruncatedOutput(r.stderr, secrets) : r.stderr;
