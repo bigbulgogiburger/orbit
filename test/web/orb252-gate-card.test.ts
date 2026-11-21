@@ -107,7 +107,7 @@ test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 - �
   // 이미 답·적용된 카드에서는 화면이 추천을 숨긴다 — 게이트와 엇갈린 추천을 보이지 않게
   for (const kind of ["effective", "answered", "unverified", "recorded"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), false, kind);
   for (const kind of ["none", "open", "view-changed"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), true, kind);
-  assert.match(ui("pages/repo.tsx"), /\{noDecision === null && recommendVisible\(st\) && <ListRow /);
+  assert.match(ui("pages/repo.tsx"), /\{!reviewing && noDecision === null && recommendVisible\(st\) && <ListRow /);
 });
 
 test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면이 옛 판과 같다 - 칸도 문구도 그대로라 열린 카드의 화면 해시가 바뀌지 않는다", async () => {

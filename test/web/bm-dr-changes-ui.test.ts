@@ -144,6 +144,19 @@ test("PINT-1(fix2): 파일 권한·종류가 바뀐 것은 머리와 함께 사�
   assert.match(text(await draw({ text: "diff --git a/e b/e\nnew file mode 100644\nindex 0000000..e69de29", binary: false, truncated: false })), /바뀐 줄이 없어요 - 파일 속성만 바뀌었거나 빈 파일이에요/);
 });
 
+test("ORB-382 LF와 CRLF가 바뀐 줄에서 CR과 탭을 실제 JSX에 표시한다", async () => {
+  const s = screen(async () => {
+    const data = fixture();
+    data.files[0]!.patch = { text: "@@ -1 +1 @@\n-\ttext\r\n+text\n", binary: false, truncated: false };
+    return data;
+  });
+  s.render(); s.effects(); await settle();
+  const patch = nodes(s.render()).find(n => typeof n.type === "function" && n.type.name === "Patch")!;
+  const out = text((patch.type as (p: unknown) => unknown)(patch.props));
+  assert.match(out, /-<U\+0009>text<U\+000D>/);
+  assert.match(out, /\+text/);
+});
+
 test("DR-3(fix1): '__proto__'·'constructor' 경로도 접힌 채 시작하고, 펼치면 그 파일만 읽어 내용을 그린다", async () => {
   const paths = ["__proto__", "constructor", "toString"];
   const calls: string[] = [];

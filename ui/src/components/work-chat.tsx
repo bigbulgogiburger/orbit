@@ -86,7 +86,7 @@ export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { t
               {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {a.role}</NativeSelectOption>)}
             </NativeSelect>
           </label>
-          <ActionButton variant="outline" disabled={why !== null || !can} disabledReason={why} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>Grilling으로 정리</ActionButton>
+          <ActionButton variant="outline" busyLabel="정리 대화를 여는 중…" disabled={why !== null || !can} disabledReason={why} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>Grilling으로 정리</ActionButton>
         </>}
         {sessions.map((s) => <details key={s.id} className="rounded-lg bg-muted/40 px-3 py-2">
           <summary className="cursor-pointer text-sm">{s.status === "saved" ? "저장한 정리 대화·원문" : s === current ? "정리 전 요청" : "닫은 정리 대화·원문"}</summary>

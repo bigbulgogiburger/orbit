@@ -64,7 +64,8 @@ export function patchModeNote(text: string): { text: string; code: string } | nu
 
 function Patch({ patch, path }: { patch: FilePatch; path: string }) {
   if (patch.binary) return <p className="px-3 py-2 text-[13px] text-muted-foreground">이진 파일이라 내용을 보이지 않아요</p>;
-  const lines = patchBodyLines(visibleDiffText(patch.text));
+  const lines = patchBodyLines(patch.text).map((line) =>
+    line.startsWith("+") || line.startsWith("-") ? visibleDiffText(line, false) : visibleDiffText(line));
   // 잘린 patch 는 첫 @@ 앞에서 끊겼을 수 있다 - "바뀐 줄이 없어요"보다 잘렸다는 말이 먼저다.
   const cut = patch.truncated && <p className="px-3 py-2 text-[13px] text-warn">너무 커서 다 보이지 못했어요 - 터미널에서 git diff 로 봐요.</p>;
   const mode = patchModeNote(patch.text);

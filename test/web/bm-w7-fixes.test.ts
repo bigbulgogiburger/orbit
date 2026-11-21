@@ -75,7 +75,7 @@ test("연결 확인: 다시 확인하라는 말은 '확인을 못 한' 주의에
   assert.match(f, /<span className="text-sm text-muted-foreground">회<\/span><\/span>/);
 });
 
-test("배포 진행: 원인 코드는 막힘·실패·모름에만, 앱 확인을 건너뛴 성공은 더 기다릴 것이 없다고 말한다 - 끝 칸은 여전히 칠하지 않는다", () => {
+test("배포 진행: 원인 코드는 막힘·실패·모름에만, 앱 확인을 건너뛴 빌드는 끝을 표시한다", () => {
   const view = (status: string, appVerification = "앱 검증 대기", reason = "") => deploymentView({ status, reason, appVerification } as never);
   // 요청 준비(reserved)도 도는 중이다 - 준비 중인 배포에 ATTEMPT_RESERVED 코드를 붙이지 않는다
   for (const s of ["reserved", "queued", "running"]) assert.equal(view(s, "앱 검증 대기", s === "reserved" ? "ATTEMPT_RESERVED" : "").calm, true, s);
@@ -88,7 +88,8 @@ test("배포 진행: 원인 코드는 막힘·실패·모름에만, 앱 확인�
   assert.equal(view("unknown", "원격 배포 결과 미확인", "OWNER_ACKNOWLEDGED_UNKNOWN").calm, false, "결과를 모르는 배포에는 코드가 남아야 한다");
   const skipped = view("succeeded", "앱 검증 미설정");
   assert.match(skipped.text ?? "", /확인하지 않았어요\. 더 기다릴 것은 없어요\.$/);
-  assert.equal(skipped.steps[5]!.state, "pending", "앱을 확인하지 않았는데 끝 칸을 칠했다");
+  assert.equal(skipped.steps[5]!.state, "done", "앱 확인이 미설정이면 배포는 끝난 상태다");
+  assert.equal(skipped.steps[5]!.label, "끝 · 앱 확인 안 함");
   assert.equal(skipped.steps[4]!.state, "skipped");
   assert.notEqual(skipped.tone, "ok");
   const d = ui("components/deploy.tsx");
@@ -104,7 +105,11 @@ test("배포 칸: 구성원인지 읽는 중에도 칸 제목이 먼저 - 구성
   assert.ok(d.indexOf(" if(readable instanceof Error)return <Section") < d.indexOf(" if(!q.data)return readable!==false?"), "읽기 실패가 '읽는 중' 갈래로 먼저 샌다");
   assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^\n]*<p role="status"[^>]*>배포 대상을 읽는 중이에요…<\/p><\/Section>:null;/);
   // 모르는 동안(undefined)에는 배포 API 를 부르지 않는다 - 구성원이 아닌 사람의 화면이 403 을 내지 않게
-  assert.equal(d.split("readable===true").length - 1, 4, "배포 API 네 곳(대상·기록·소스·카드의 기록)이 모두 '읽을 수 있음'일 때만");
+  assert.equal(d.match(/useApi<[^\n]+>\(readable===true/g)?.length, 4, "배포 API 네 곳(대상·기록·소스·카드의 기록)이 모두 '읽을 수 있음'일 때만");
+  for (const component of ["DeployResultBadge", "DeployApproval"]) {
+    const at = d.indexOf(`export function ${component}`);
+    assert.ok(at >= 0 && d.slice(at).split("\n")[1]?.trim() === "const {readable,q}=useApprovalDeployments(a.projectId);");
+  }
   assert.doesNotMatch(d, /\(readable\?"\/api|\(readable&&/);
   assert.match(d, /:readable===undefined\?<p className="text-xs text-muted-foreground">배포 기록을 읽는 중이에요…<\/p>\n  :readable instanceof Error\?<ErrorState error=\{readable\} onRetry=\{\(\)=>bumpChange\(\)\}\/>\n  :!readable\?/);
 });
@@ -118,7 +123,7 @@ test("변경 화면 머리: 이슈 이름은 서버가 카드와 함께 준 것(
   assert.match(ui("lib/types.ts"), /work\?: \{ id: string; title: string \} \| null;/);
   // push 결과도 맨 위 띠가 말한다(결과가 아래 push 칸에만 있었다) - 서버가 준 merge 커밋과 같은 커밋일 때만
   // 이미 원격에 올라가 있던 커밋에도 같은 띠가 뜬다(push 미리 보기 up-to-date) - 누가 올렸는지 단정하지 않는 말
-  assert.match(r, /pushedNow !== null && pushedNow === merged\.newOid \? "merge 했고 원격에도 올라가 있어요\."/);
+  assert.match(r, /pushedNow !== null && pushedNow === merged\.newOid \? "원격 branch에 커밋이 올라가 있어요\."/);
   assert.match(ui("components/merge-gate.tsx"), /onPushed=\{\(sha\) => \{ setPushed\(sha\); onPushed\?\.\(sha\); \}\}/);
 });
 

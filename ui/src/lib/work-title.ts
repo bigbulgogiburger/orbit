@@ -7,9 +7,9 @@
 export function workTitleView(title: string): string {
   const head = /^(?:관측|모니터링): /.exec(title)?.[0];
   if (head === undefined) return title;
-  const body = title.slice(head.length);
+  const body = title.slice(head.length).replace(/(^|\s)([\w.-]+)=…(?=$|[\s,;)])/g, "$1$2: …");
   const m = /\b(?:path|url|uri|route|endpoint)=["']?([^\s"',]+)/i.exec(body) ?? /(?:^|\s)(\/[^\s"',]+)/.exec(body);
-  return m ? `모니터링 ${m[1]} · ${body}` : title;
+  return m ? `모니터링 ${m[1]} · ${body}` : head + body;
 }
 
 /** 관측 일감의 원천 이름표(ssh …·CloudWatch …) — 없으면 '관측'. 목록 칩·상세 출처가 같은 말을 쓴다. */

@@ -240,7 +240,7 @@ export function gateChips(ev: NonNullable<MergeGate["evidence"]>): GateChip[] {
     // 대상 가지가 움직여 합친 결과를 아직 검사하지 않았으면 '오래됨'(다시 검사하면 풀릴 것 같은 말) 대신 그 사실을(ORB-318 S077)
     { key: "check", tone: ev.check.state === "PASS" ? "ok" : "warn", sym: st(ev.check.state).sym, text: ev.check.targetMoved === true ? "검사 - 합친 결과와 다름" : `검사 ${st(ev.check.state).text}` },
     { key: "ai", tone: ev.ai.state === "NO_FINDINGS" ? "info" : "warn", sym: st(ev.ai.state).sym, text: `AI 리뷰 ${st(ev.ai.state).text}` },
-    { key: "human", tone: humanOk ? "ok" : "muted", sym: humanOk ? "✓" : "-", text: `사람 검토 ${ev.humanReviews.length}건` },
+    ...(ev.humanReviews.length > 0 ? [{ key: "human" as const, tone: humanOk ? "ok" as const : "muted" as const, sym: humanOk ? "✓" : "-", text: `사람 검토 ${ev.humanReviews.length}건` }] : []),
     { key: "card", tone: d.tone, sym: dSym, text: d.text },
   ];
 }
