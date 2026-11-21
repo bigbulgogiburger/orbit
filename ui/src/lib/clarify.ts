@@ -21,6 +21,7 @@ export type ClarifySession = {
   asked: number;
   maxAsk: number;
   busy: string | null;
+  turnProgress?: { receivedAt: string; stage: string };
   chat: ClarifyLine[];
   draft: AgentDraftView | null;
   missing: string[];
@@ -66,6 +67,25 @@ export function openQuestionIndex(s: Pick<ClarifySession, "status" | "chat">): n
 }
 
 export const progressText =(s: Pick<ClarifySession, "asked" | "maxAsk">): string => `질문 ${s.asked}/${s.maxAsk}`;
+
+export const UNKNOWN_TURN_STAGE = "대화의 현재 단계를 확인하지 못했어요.";
+const TURN_STAGE: Readonly<Record<string, string>> = {
+  accepted: "서버가 대화 요청을 받았어요.",
+  prepare: "대화에 쓸 자료를 확인하고 있어요.",
+  model: "모델의 답을 기다리고 있어요.",
+  validate: "모델 답을 확인하고 있어요.",
+  "fallback-draft": "지금까지 정한 내용으로 초안을 만들고 있어요.",
+};
+
+export function turnStage(s: Pick<ClarifySession, "busy" | "turnProgress">): { text: string; receivedAt: string | null } {
+  const progress = s.busy === "turn" || s.busy === "draft" ? s.turnProgress : undefined;
+  const stage = progress?.stage;
+  const receivedAt = progress?.receivedAt;
+  return {
+    text: typeof stage === "string" && Object.hasOwn(TURN_STAGE, stage) ? TURN_STAGE[stage]! : UNKNOWN_TURN_STAGE,
+    receivedAt: typeof receivedAt === "string" && Number.isFinite(Date.parse(receivedAt)) ? receivedAt : null,
+  };
+}
 
 /** 되묻기 대화를 맡길 수 있는 종류 — 서버 src/clarify/engine.ts 의 clarifyKind 와 같다(ORB-219: codex 는 바꿀 수 없게 돌린다). */
 const CLARIFY_KINDS: readonly string[] = ["claude-code", "codex", "fake"];

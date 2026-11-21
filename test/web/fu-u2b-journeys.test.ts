@@ -14,8 +14,10 @@ test("ORB-372 merge·push 진행을 위 상태 줄에 전달하고 AI 리뷰 갱
 
 test("ORB-375 위임 단계는 서버 run의 refs.stage만 읽는다", () => {
   const s = read("pages/work.tsx");
-  assert.ok(s.includes("delegateStage(activeRun)") && s.includes("r.refs.stage") && s.includes("r.id === w.checkoutRunId"));
-  assert.ok(s.includes("현재 단계를 확인하지 못했어요"));
+  const stages = read("lib/run-text.ts");
+  assert.ok(s.includes("delegateStage(activeRun)") && stages.includes("r.refs.stage") && s.includes("r.id === w.checkoutRunId"));
+  assert.ok(stages.includes("현재 단계를 확인하지 못했어요"));
+  assert.match(read("pages/org.tsx"), /running\?\.kind === "delegate" \? delegateStage\(running\)/);
 });
 
 test("ORB-379 위임 기록으로 가는 행동은 접힘을 열고 같은 자리로 이동한다", () => {

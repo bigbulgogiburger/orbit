@@ -24,7 +24,7 @@ import { endRun, startRun, touchRun } from "../org/runs.ts";
 import { outputMasker, secretValues } from "../runner/secrets.ts";
 import { brainText, dataBlock, humanText, jsonAnswer, object, parseQuestion, type Question } from "./format.ts";
 import { acceptFill, type ClarifyPurpose, type Draft, missingRequired, purposeOf, type Slots, summaryOf } from "./purposes.ts";
-import { HOLD_CODE, MAX_ASK, MAX_TURNS, SUMMARY_EVERY, type Session, chargedRunOf, claim, createSession, getSession, linkAgent, noteCharge, release, saveSession } from "./store.ts";
+import { HOLD_CODE, MAX_ASK, MAX_TURNS, SUMMARY_EVERY, type Session, chargedRunOf, claim, createSession, getSession, linkAgent, noteCharge, recordTurnStage, release, saveSession } from "./store.ts";
 
 export const NO_TOOL_GUARANTEE = "이 모델로는 설명해서 만들기를 할 수 없어요 - Claude Code 나 Codex 모델을 고르거나 양식으로 직접 만들어 주세요";
 
@@ -233,24 +233,30 @@ const startedOrHeld = (adm: Admission) => (adm.ok ? null : adm);
  * 턴 하나. text 가 있으면 사람 글을 먼저 붙인다. draftNow 면 [지금 초안 만들기].
  * 어떤 두뇌 출력으로도 던지지 않는다(500 없음) — 결과는 대화 줄과 TurnResult 로 남고, 점유는 늘 푼다.
  */
-async function turn(app: App, id: string, text: string | null, draftNow: boolean, actor: string): Promise<{ session: SessionView; result: TurnResult }> {
+function claimTurn(app: App, s: Session, draftNow: boolean, receivedAt: string): string {
+  const owner = claim(app, s.id, draftNow ? "draft" : "turn", ["open"], { receivedAt, stage: "accepted" });
+  if (owner === null) throw new OrbitError("CONFLICT", "이 대화는 지금 답을 기다리는 중이에요");
+  return owner;
+}
+
+async function turn(app: App, id: string, text: string | null, draftNow: boolean, actor: string, receivedAt = app.now().toISOString()): Promise<{ session: SessionView; result: TurnResult }> {
   if (shuttingDown(app)) throw new OrbitError("HOLD", "데몬이 종료 중이에요");
   const s0 = getSession(app, id);
   const p = purposeOf(s0.purpose);
   if (s0.status !== "open") throw new OrbitError("CONFLICT", "이미 초안이 나왔거나 닫힌 대화예요");
   if (s0.turns >= MAX_TURNS) {
     if (!draftNow) throw new OrbitError("HOLD", `이 대화는 모델 턴 ${MAX_TURNS}번에 닿았어요 - 새 대화를 시작하세요`);
-    return limitDraft(app, id, p, actor);
+    return limitDraft(app, s0, p, actor, receivedAt);
   }
   const brain = clarifyBrain(app, s0.brain);
   const profile = noToolProfile(brain);
   const human = text === null ? null : humanText(text, app.env);
   // 점유에는 주인이 있다(ORB-197 R1) — 이 턴만의 토큰. 대화 저장·점유 풀기는 이 토큰이 아직 점유 주인일 때만 된다.
-  const owner = claim(app, id, draftNow ? "draft" : "turn", ["open"]);
-  if (owner === null) throw new OrbitError("CONFLICT", "이 대화는 지금 답을 기다리는 중이에요");
+  const owner = claimTurn(app, s0, draftNow, receivedAt);
   const work = runForApp(app, async (): Promise<{ session: SessionView; result: TurnResult }> => {
     let result: TurnResult = "failed";
     try {
+      app.bus.emit("clarify", { id, projectId: s0.projectId ?? undefined });
       await step();
     } finally {
       // 푸는 곳은 여기 한 곳 — 토큰 조건이라 몇 번 불려도 남의 점유는 못 지운다.
@@ -284,6 +290,7 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
       result = "held";
     };
     try {
+      recordTurnStage(app, s, owner, "prepare");
       plan = await readPlan(app, p, s, brain);
       if (p.tools === "repo-read") s.repo = { read: plan.copy !== null, reason: plan.reason };
       const used = plan.profile;
@@ -307,7 +314,10 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
       // 구조 원문은 판정 뒤 버린다(저장·감사·로그에 남기지 않는다 — 감사에는 code 만).
       const calls: { name: string; input: unknown }[] = [];
       let toolEvents = 0;
-      const res = await runBrain(app, used, { cwd, prompt: outputMasker(secretValues(app.env))(promptFor(app, p, s, mode, readDir !== null)), signal: shutdownSignal(app), runId, onSpawn: (pid) => touchRun(app, runId!, { pid }), onEvent: (e) => { if (e.kind === "tool") toolEvents++; }, onToolUse: (t) => { calls.push(t); } });
+      const prompt = outputMasker(secretValues(app.env))(promptFor(app, p, s, mode, readDir !== null));
+      recordTurnStage(app, s, owner, "model");
+      const res = await runBrain(app, used, { cwd, prompt, signal: shutdownSignal(app), runId, onSpawn: (pid) => touchRun(app, runId!, { pid }), onEvent: (e) => { if (e.kind === "tool") toolEvents++; }, onToolUse: (t) => { calls.push(t); } });
+      recordTurnStage(app, s, owner, "validate");
       // 판정 중 어떤 예외도 밖으로 내지 않는다 — 예외 = 그 턴 무효(run 은 rejected 로 사용량과 함께 끝난다, crash 아님).
       if (toolEvents + calls.length > 0) {
         try { toolUsed = readDir === null || toolEvents > calls.length || calls.some((c) => !readToolCall(c.name, c.input, readDir)); } catch { toolUsed = true; }
@@ -374,12 +384,14 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
  * 두뇌 턴 상한에 닿은 대화의 [지금 초안 만들기](ORB-198 R1 보충 A) — 두뇌를 부르지 않고 서버가 칸 값으로 대체 초안을 낸다.
  * 입장·run 이 없으니 예산·원장은 그대로다. 점유는 주인 토큰으로 잡고 푼다.
  */
-async function limitDraft(app: App, id: string, p: ClarifyPurpose, actor: string): Promise<{ session: SessionView; result: TurnResult }> {
-  const owner = claim(app, id, "draft", ["open"]);
-  if (owner === null) throw new OrbitError("CONFLICT", "이 대화는 지금 답을 기다리는 중이에요");
+async function limitDraft(app: App, initial: Session, p: ClarifyPurpose, actor: string, receivedAt: string): Promise<{ session: SessionView; result: TurnResult }> {
+  const { id, projectId } = initial;
+  const owner = claimTurn(app, initial, true, receivedAt);
   let written = false;
   try {
+    app.bus.emit("clarify", { id, projectId: projectId ?? undefined });
     const s = getSession(app, id);
+    recordTurnStage(app, s, owner, "fallback-draft");
     s.draft = p.fallbackDraft(s.slots);
     s.status = "drafted";
     s.chat.push({ role: "assistant", text: `모델 턴 ${MAX_TURNS}번에 닿아 지금까지 정한 내용으로 초안을 만들었어요. 확인하고 고쳐 주세요.`, fallback: true });
@@ -387,7 +399,7 @@ async function limitDraft(app: App, id: string, p: ClarifyPurpose, actor: string
     audit(app, actor, "clarify.result", id, { purpose: p.id, turn: s.asked, result: written ? "fallback-draft" : "lost", code: "turn-limit" });
   } finally {
     release(app, id, owner);
-    app.bus.emit("clarify", { id });
+    app.bus.emit("clarify", { id, projectId: projectId ?? undefined });
   }
   return { session: viewOf(getSession(app, id)), result: "fallback-draft" };
 }
@@ -422,6 +434,7 @@ export function workBrain(app: App, agentBrain: string, name: unknown): { brain:
 
 /** 일감 대화 시작(ORB-198) — 그 에이전트와. 프로젝트는 에이전트의 것(요청 본문 값이 아니다). 에이전트마다 열린 대화 하나. */
 export async function startWorkClarify(app: App, o: { agentId: string; brain: unknown; text: unknown; existing?: { id: string; projectId: string; version: number; title: string; body: string; kind: string; priority: string; source: string; status: string } }, actor: string) {
+  const receivedAt = app.now().toISOString();
   const agent = getAgent(app, o.agentId);
   if (agent.projectId === null) throw new OrbitError("BAD_INPUT", "프로젝트에 속한 에이전트와만 이슈 대화를 해요");
   // 요청 조회·권한은 웹 API가 맡는다. 엔진은 전달받은 자료를 대화에만 넣는다.
@@ -434,10 +447,11 @@ export async function startWorkClarify(app: App, o: { agentId: string; brain: un
   humanText(text, app.env);
   const s = createSession(app, { purpose: "work", projectId: agent.projectId, agentId: agent.id, brain: brain.name, brainNote: note, ...(w ? { workItemId: w.id, refinement } : {}) }, actor);
   audit(app, actor, "clarify.start", s.id, { purpose: "work", projectId: agent.projectId, agentId: agent.id });
-  return turn(app, s.id, text as string, false, actor);
+  return turn(app, s.id, text as string, false, actor, receivedAt);
 }
 
 export async function startClarify(app: App, o: { purpose: unknown; projectId: string | null; brain: unknown; text: unknown }, actor: string) {
+  const receivedAt = app.now().toISOString();
   const p = purposeOf(o.purpose);
   // 일감 대화는 이 길로 열지 않는다 — 에이전트와 시작한다(startWorkClarify). 두뇌 부름·대화 0.
   if (p.id !== "agent") throw new OrbitError("HOLD", "이슈 대화는 에이전트 화면에서 그 에이전트와 시작해요");
@@ -445,7 +459,7 @@ export async function startClarify(app: App, o: { purpose: unknown; projectId: s
   humanText(o.text, app.env); // 대화를 만들기 전에 모양을 본다
   const s = createSession(app, { purpose: p.id, projectId: o.projectId, brain: b.name }, actor);
   audit(app, actor, "clarify.start", s.id, { purpose: p.id, projectId: o.projectId });
-  return turn(app, s.id, o.text as string, false, actor);
+  return turn(app, s.id, o.text as string, false, actor, receivedAt);
 }
 export const clarifyTurn = (app: App, id: string, text: unknown, actor: string) => {
   if (typeof text !== "string") throw new OrbitError("BAD_INPUT", "글로 적어 주세요");

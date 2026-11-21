@@ -11,6 +11,7 @@ import * as labels from "../../ui/src/lib/labels.ts";
 import * as goalWork from "../../ui/src/lib/goal-work.ts";
 import * as emptyLib from "../../ui/src/lib/empty.ts";
 import * as workTitle from "../../ui/src/lib/work-title.ts";
+import * as runText from "../../ui/src/lib/run-text.ts";
 
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
@@ -156,6 +157,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/lib/decision") return decision;
       if (n === "@/lib/pickup") return pickup;
       if (n === "@/lib/work-title") return workTitle;
+      if (n === "@/lib/run-text") return runText;
       if (n === "@/lib/setup") return setup;
       if (n === "@/lib/brains") return brains;
       if (n === "@/lib/confirm") return confirm;
@@ -189,6 +191,7 @@ test("ORB-375 현재 checkout의 실행 단계만 표시하고 완료를 추정�
     ["brain", /모델이 변경을 만들고/],
     ["check", /후보 커밋을 검사하고/],
     ["review", /AI 리뷰 단계/],
+    ["card", /결정 카드를 준비하고/],
     ["done", /확인하지 못했어요/],
     [undefined, /확인하지 못했어요/],
   ] as const) {
@@ -275,27 +278,37 @@ test("W-5 진행 중인 정리 대화가 있으면(ExistingWorkChat onActive) Gr
 
 test("W-5 ExistingWorkChat 은 열린 정리 대화가 있거나 예산에서 이 이슈로 돌아왔을 때만 onActive 를 부른다", () => {
   const session = (status: string) => ({ id: "clr-1", purpose: "work", projectId: "p", agentId: "a", status, busy: null, asked: 0, maxAsk: 20, missing: [], slotLabels: {}, chat: [], workItemId: "w", refinement: { version: 1, title: "요청", body: "원문", kind: "task", priority: "P2" } });
-  const chatWith = (sessions: unknown[], back: unknown) => {
+  const chatWith = (sessions: unknown[], back: unknown, error: Error | null = null) => {
     let called = 0;
-    screen("components/work-chat.tsx", {
+    const tree = screen("components/work-chat.tsx", {
       hash: "#/work/w",
       "@/lib/store": { useStore: () => back, chatReturnStore: {}, clearChatReturn() {}, bumpChange() {}, openCreate() {}, toast() {} },
-      "@/hooks/use-api": { useApi: () => ({ data: { canChat: true, sessions }, error: null, reload() {} }) },
+      "@/hooks/use-api": { useApi: () => ({ data: { canChat: true, sessions }, error, reload() {} }) },
       "@/hooks/use-directory": { useDir: () => ({ agents: [], leadOf: () => undefined }) },
     })("ExistingWorkChat", { work: { id: "w", projectId: "p", assigneeAgentId: null, source: "local", status: "todo" }, onSaved() {}, onActive: () => called++ });
-    return called;
+    return { called, chat: nodes(tree).find((n) => n.type === "ClarifyChat") };
   };
-  assert.equal(chatWith([session("open")], null), 1);
-  assert.equal(chatWith([session("drafted")], null), 1);
-  assert.equal(chatWith([session("saved")], null), 0);
-  assert.equal(chatWith([], { returning: true, purpose: "work", href: "#/work/w" }), 1);
-  assert.equal(chatWith([], { returning: true, purpose: "work", href: "#/work/other" }), 0);
+  assert.equal(chatWith([session("open")], null).called, 1);
+  assert.equal(chatWith([session("drafted")], null).called, 1);
+  assert.equal(chatWith([session("saved")], null).called, 0);
+  assert.equal(chatWith([], { returning: true, purpose: "work", href: "#/work/w" }).called, 1);
+  assert.equal(chatWith([], { returning: true, purpose: "work", href: "#/work/other" }).called, 0);
+  const live = { ...session("open"), busy: "turn", turnProgress: { stage: "model", receivedAt: new Date().toISOString() } };
+  assert.equal(chatWith([live], null).chat?.props.session.turnProgress, live.turnProgress);
+  assert.equal(chatWith([live], null, new Error("못 읽었어요")).chat?.props.session.turnProgress, undefined);
 });
 
 const agent = { id: "agent", name: "새 에이전트", role: "developer", projectId: "p", status: "active", holds: ["custom-x", "heartbeat-stuck"], autoPickup: false, autoStart: false, brain: "model", heartbeatSec: 60, version: 1, updatedAt: "" };
-function agentPage(canManageLook: boolean, a: Record<string, unknown> = agent) {
-  return screen("pages/org.tsx", { "@/hooks/use-api": { useApi: () => ({ data: { agent: a, runs: [], canManageLook }, error: null, reload() {} }) } })("AgentPage", { id: "agent" });
+function agentPage(canManageLook: boolean, a: Record<string, unknown> = agent, runs: unknown[] = []) {
+  return screen("pages/org.tsx", { "@/hooks/use-api": { useApi: () => ({ data: { agent: a, runs, canManageLook }, error: null, reload() {} }) } })("AgentPage", { id: "agent" });
 }
+
+test("ORB-375 에이전트 상세도 진행 중인 위임의 카드 단계와 모름을 구분한다", () => {
+  const active = { ...agent, holds: [] };
+  const message = (refs: object) => text(stripOf(agentPage(false, active, [{ kind: "delegate", id: "run", status: "running", refs }])));
+  assert.match(message({ stage: "card" }), /결정 카드를 준비하고 있어요/);
+  assert.match(message({}), /현재 단계를 확인하지 못했어요/);
+});
 
 test("W-2·TEXT-3 에이전트 설정의 멈춤 사유는 모두 - 사람 말 + 줄 끝 원래 코드, 모르는 코드는 뜻을 지어내지 않는다", () => {
   const all = nodes(agentPage(false));

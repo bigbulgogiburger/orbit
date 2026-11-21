@@ -26,7 +26,7 @@ import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-ti
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 import { heldToast, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
-import { candidateText, summaryBesideHead } from "@/lib/run-text";
+import { candidateText, delegateStage, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
 
@@ -269,14 +269,6 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
 /** writeDenied·permissionRequestId: 서버가 붙인 표시용 값(ORB-207). */
 type DelegateRun = Run & { refs: Record<string, unknown>; live?: boolean; writeDenied?: boolean; permissionRequestId?: string | null; permissionRequest?: unknown };
 
-function delegateStage(r: DelegateRun | undefined): string {
-  switch (r?.status === "running" ? r.refs.stage : undefined) {
-    case "brain": return "모델이 변경을 만들고 있어요.";
-    case "check": return "후보 커밋을 검사하고 있어요.";
-    case "review": return "후보 커밋의 AI 리뷰 단계예요.";
-    default: return "위임의 현재 단계를 확인하지 못했어요.";
-  }
-}
 /** 서버(src/delegate/start-card.ts ESTOP_WAIT)가 ESTOP 중 착수를 기다리게 할 때 대기 줄 result 에 남기는 고정 문구. */
 const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작"; // 서버 고정 표지와 글자까지 같아야 한다(ORB-340)
 

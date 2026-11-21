@@ -12,7 +12,7 @@ import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
 import { instructionsErrorText, isConflict, openWorkSession, readSession, remainingChars, syncInstructions, type ClarifySession } from "@/lib/clarify";
 import { OrbitHero } from "@/components/orbit-hero";
 import { Mascot } from "@/components/mascot";
-import { runKindLabel, runLine, runSteps, reviewBadge } from "@/lib/run-text";
+import { delegateStage, runKindLabel, runLine, runSteps, reviewBadge } from "@/lib/run-text";
 import { candidateRunHref, waitsOn, WORK_START_LABELS } from "@/lib/pickup";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS } from "@/lib/labels";
@@ -172,6 +172,7 @@ export function AgentPage({ id }: { id: string }) {
     : a.status === "paused" ? "멈춰 있어요. 다시 시작하면 일을 맡을 수 있어요."
     // 사유는 속성에, 푸는 단추는 머리에(관리하는 사람만) 있다.
     : a.holds.length > 0 ? q.data.canManageLook ? "멈춤 사유가 있어 새 일을 시작하지 않아요. 속성에서 사유를 보고 '멈춤 풀기'를 누를 수 있어요." : `멈춤 사유가 있어 새 일을 시작하지 않아요. 속성에서 사유를 보고 ${a.projectId === null ? "전체 owner" : "이 프로젝트를 관리하는 사람"}에게 풀어 달라고 부탁해 주세요.`
+    : running?.kind === "delegate" ? delegateStage(running)
     : running ? ((t: string) => `${t}${josa(t, "을", "를")} 하는 중이에요.`)(runningWork?.title ?? "맡은 일")
     : waiting ? "사람의 결정이나 적용을 기다려요."
     : runs.length === 0 ? a.projectId ? "아직 맡은 일이 없어요. 아래 대화로 일을 맡기거나, 이슈에서 이 에이전트에게 위임할 수 있어요." : "아직 맡은 일이 없어요. 이슈에서 이 에이전트에게 위임할 수 있어요."

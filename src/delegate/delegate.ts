@@ -457,11 +457,11 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     if (chk.kind === "refused") return finish("held", "check-refused", "blocked", { summary: "후보를 검사하지 못했어요", error: `${chk.code}: ${chk.message}` });
     refs.receiptIds = [chk.receipt.id];
     refs.checkState = chk.status.state;
-    touchRun(app, c.runId, { refs: { receiptIds: refs.receiptIds, checkState: chk.status.state, stage: "review" } });
     if (c.signal.aborted) return cancelled("검사 뒤");
 
     // 리뷰 — 리뷰 에이전트(ORB-13 프로파일)가 정해져 있을 때만. 고정 diff 만 주고 저장소는 주지 않는다.
     if (c.agent.reviewBrain !== null) {
+      touchRun(app, c.runId, { refs: { receiptIds: refs.receiptIds, checkState: chk.status.state, stage: "review" } });
       // 리뷰가 도중에 던지면(기록 실패 등) 에이전트를 이미 불렀을 수 있다 — 끝나 값을 받기 전까지는 모름으로 둔다.
       rvSpend = UNKNOWN_SPEND;
       const rv = await runReview({ repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now, readContext: (o) => readContextOff(app, o), onCodexTrust: (notice) => recordCodexTrust(app, notice, c.runId), onExecution: (execution) => { Object.assign(refs, reviewRunInfo({ execution })); touchRun(app, c.runId, { refs: reviewRunInfo({ execution }) }); } });
@@ -475,6 +475,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
 
     // git 결정 카드 — 사람이 검사·리뷰를 보고 정한다.
     try {
+      touchRun(app, c.runId, { refs: { receiptIds: refs.receiptIds, checkState: chk.status.state, stage: "card" } });
       const card = await issueGitCardOff(app, c.repo.path, c.actor, { head: commit, base: c.base });
       refs.cardIds = [card.cardId];
       refs.cardVersion = card.version;
