@@ -7,7 +7,7 @@ import { createAgent } from "../../src/org/agents.ts";
 import { listRuns } from "../../src/org/runs.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { listWork } from "../../src/org/work.ts";
-import { addSource, confirmHost, getSource, injectTool, openIssuesBySource, readSource, scanHost, type Connection } from "../../src/observe/index.ts";
+import { addSource, confirmHost, getSource, injectTool, observeTick, openIssuesBySource, readSource, scanHost, type Connection } from "../../src/observe/index.ts";
 import { errorsIn, normalize, titleText } from "../../src/observe/group.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import "../../src/web/routes.ts";
@@ -209,4 +209,22 @@ test("ORB-373 소스 목록에서 여는 이슈는 같은 프로젝트의 해당
   assert.equal(mismatch.status, 404);
   run(w.app.db, "UPDATE observe_incidents SET data = '{broken' WHERE work_item_id = ?", listWork(w.app, { projectId: a.projectId }).find((i) => /two from A/.test(i.title))!.id);
   assert.equal((await api.get(path)).status, 503);
+});
+
+test("RVB 실제 정기 틱과 지금 읽기 API는 실행에 다른 시작 이유를 기록한다", async () => {
+  const w = await world();
+  const s = await w.source("실행 시작");
+  assert.equal((await observeTick(w.app))[0]?.status, "ok");
+  const periodic = listRuns(w.app, { projectId: s.projectId })[0];
+  const ws = await serve(w.app);
+  const api = client(ws, await login(w.app, ws, w.owner.id));
+  const r = await api.post(`/api/observe/sources/${s.id}/connect`, { read: true });
+  assert.equal(r.status, 200, r.text);
+  const manual = listRuns(w.app, { projectId: s.projectId })[0];
+  assert.equal(periodic?.refs.trigger, "auto");
+  assert.equal(manual?.refs.trigger, "human");
+  assert.equal(manual?.refs.operation, "read");
+  assert.notEqual(manual?.id, periodic?.id);
+  const visible = await api.get(`/api/runs?projectId=${s.projectId}&hide=observe-read-succeeded`);
+  assert.deepEqual((visible.json as { runs: { id: string }[] }).runs.map((run) => run.id), [manual?.id]);
 });

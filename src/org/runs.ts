@@ -203,7 +203,8 @@ export function endRun(app: App, id: string, e: RunEnd): boolean {
 }
 
 /** 모니터링 정기 읽기를 고르는 조건(SQL) - listRuns 의 거르기와 hasSuccessfulObserveReads 가 같은 조건을 쓴다. */
-const OBSERVE_READ_SQL = "kind = 'manual' AND json_valid(refs) AND json_extract(refs, '$.observe') = 1 AND json_extract(refs, '$.operation') = 'read'";
+const OBSERVE_READ_SQL = `(CASE WHEN kind = 'manual' AND json_valid(refs) THEN
+  json_extract(refs, '$.observe') = 1 AND json_extract(refs, '$.operation') = 'read' AND json_extract(refs, '$.trigger') = 'auto' END)`;
 /** 이 프로젝트에 성공한 모니터링 정기 읽기가 하나라도 있나 - 프로젝트 상세가 '최근 실행'에서 그것을 뺐다고 말할지 정한다(hideSuccessfulObserveReads 가 빼는 바로 그 줄). */
 export function hasSuccessfulObserveReads(app: App, projectId: string): boolean {
   ensureRuns(app);
@@ -237,7 +238,7 @@ function queryRuns(app: App, f: RunFilter, limit: number, before?: string | null
   if (f.status !== undefined) (where.push("status = ?"), args.push(f.status));
   if (f.kind !== undefined) (where.push("kind = ?"), args.push(f.kind));
   if (f.statuses !== undefined && f.statuses.length > 0) (where.push(`status IN (${f.statuses.map(() => "?").join(", ")})`), args.push(...f.statuses));
-  // 관측 정기 읽기 = manual + refs.observe + operation read(observe/index.ts). 시험 읽기(probe)·서버 행동은 사람이 누른 일이라 남긴다.
+  // 정기 틱에서 시작했다고 적은 읽기만 거른다. 사람 시작·시험 읽기·서버 행동·시작 경로가 없는 옛 기록은 남긴다.
   // 키가 없으면 json_extract 가 NULL 이라 NOT(…) 전체가 NULL 이 되어 배포·되묻기 같은 다른 manual 줄까지 빠진다 — COALESCE 로 거짓에 묶는다(Codex r1).
   if (f.hideObserveReads === true || f.hideSuccessfulObserveReads === true) where.push(`NOT COALESCE(${f.hideObserveReads === true ? "" : "status = 'succeeded' AND "}${OBSERVE_READ_SQL}, 0)`);
   if (f.refRoot !== undefined) (where.push("(CASE WHEN json_valid(refs) THEN json_extract(refs, '$.root') END) = ?"), args.push(f.refRoot));
