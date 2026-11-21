@@ -268,6 +268,15 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
 
 /** writeDenied·permissionRequestId: 서버가 붙인 표시용 값(ORB-207). */
 type DelegateRun = Run & { refs: Record<string, unknown>; live?: boolean; writeDenied?: boolean; permissionRequestId?: string | null; permissionRequest?: unknown };
+
+function delegateStage(r: DelegateRun | undefined): string {
+  switch (r?.status === "running" ? r.refs.stage : undefined) {
+    case "brain": return "모델이 변경을 만들고 있어요.";
+    case "check": return "후보 커밋을 검사하고 있어요.";
+    case "review": return "후보 커밋의 AI 리뷰 단계예요.";
+    default: return "위임의 현재 단계를 확인하지 못했어요.";
+  }
+}
 /** 서버(src/delegate/start-card.ts ESTOP_WAIT)가 ESTOP 중 착수를 기다리게 할 때 대기 줄 result 에 남기는 고정 문구. */
 const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작"; // 서버 고정 표지와 글자까지 같아야 한다(ORB-340)
 
@@ -355,6 +364,7 @@ function DelegateBox({ w, onDone, compact = false, pickedAgent, onPickAgent, las
   const action = (
         <ActionButton
           variant={compact ? "default" : "outline"}
+          busyLabel="위임 요청 중…"
           className="w-full"
           disabled={why !== null}
           disabledReason={why}
@@ -375,7 +385,7 @@ function DelegateBox({ w, onDone, compact = false, pickedAgent, onPickAgent, las
               : f.version;
             return post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version, agentId: f.agentId });
           }}
-          ok={(r) => (r.status === "running" ? "위임했어요. 모델이 일하는 중이에요" : heldToast(r.hold))}
+          ok={(r) => (r.status === "running" ? "위임 실행을 시작했어요" : heldToast(r.hold))}
           after={(r) => {
             onHold(r.status === "held" ? r.hold : null);
             onDone();
@@ -636,6 +646,7 @@ export function WorkItemPage({ id }: { id: string }) {
   const refresh = () => { q.reload(); d.reload(); bumpChange(); };
   const runs = d.data?.runs;
   const latest = runs?.[0];
+  const activeRun = w.checkoutRunId === null ? undefined : runs?.find((r) => r.id === w.checkoutRunId);
   const blockedBy = w.status === "blocked" ? w.blockedBy : null;
   const blockingRunId = blockedBy?.kind === "run" ? blockedBy.runId : null;
   // 원인으로 쓰는 실행은 실제로 보류·실패로 끝난 것만(리뷰 W-3·RV7) - 막힘 사건이 가리켜도 성공 실행은 원인이 아니다
@@ -661,7 +672,7 @@ export function WorkItemPage({ id }: { id: string }) {
   const statusText = unknown ? "지금 상태를 확인하지 못했어요. 다시 읽어 주세요."
     : w.status === "blocked" ? blockedText
     : w.status === "in_review" && range ? "에이전트가 일을 끝냈어요. 바뀐 내용을 보고 정해 주세요."
-    : w.status === "in_progress" ? ((n: string) => `${n}${josa(n, "이", "가")} 일하는 중이에요.`)(dir.agentOf(w.assigneeAgentId)?.name ?? "담당 에이전트")
+    : w.status === "in_progress" ? delegateStage(activeRun)
     : w.status === "done" ? "끝났어요."
     : w.status === "cancelled" ? "취소한 이슈예요."
     : picked ? picked.text
