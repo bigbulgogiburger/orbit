@@ -7,9 +7,9 @@ import { BrainCircuit, Bot, Check, FolderGit2, Infinity as InfinityIcon, Refresh
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { ActionButton, Field, Notice, Section, Tone, Why, fieldAria } from "@/components/common";
+import { ActionButton, EmptyState, Field, NeedButtons, Notice, Section, Tone, Why, fieldAria } from "@/components/common";
 import { Mascot } from "@/components/mascot";
-import { useApi } from "@/hooks/use-api";
+import { useApi, type ApiState } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { enc, get, post } from "@/lib/api";
@@ -19,6 +19,7 @@ import { BUDGET_DEFAULT_LIMIT, BUDGET_LIMIT_HINT, CLI_NAME, DETECT_LABEL, LIST_U
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, DetectedBrain } from "@/lib/types";
 import { josa } from "@/lib/plain";
+import { agentAction } from "@/lib/empty";
 
 const OWNER_ONLY = "전체 owner 가 할 수 있어요 - owner 에게 부탁해 주세요.";
 const SANDBOX = "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 계정 권한으로 돌아요.";
@@ -68,11 +69,24 @@ function useDetect(enabled: boolean) {
 
 const BUDGET_EMPTY_WHY = "하루 실행 한도를 적으면 「정하기」를 누를 수 있어요 - 한도 없이 두려면 「무제한」을 눌러 주세요.";
 
-export function FirstSetup() {
+type BrainRead = Pick<ApiState<unknown>, "data" | "error" | "reload">;
+
+function modelReadText(brains: BrainRead): string | null {
+  if (brains.error !== null) return "모델 목록을 확인하지 못했어요.";
+  return brains.data === undefined ? "모델 목록을 읽는 중이에요." : null;
+}
+
+export function HomeAgentEmpty({ brains, why }: { brains: BrainRead; why: string | null }) {
+  const { action, hint } = agentAction(brains.error === null ? brains.data : undefined);
+  return <EmptyState compact title="아직 에이전트가 없어요"
+    hint={(why === null ? modelReadText(brains) ?? hint : null) ?? "프로젝트의 새 변경과 이슈를 지켜볼 에이전트를 만들 수 있어요."}
+    action={why === null ? <NeedButtons actions={[action]} plus /> : <Why why={why} />} />;
+}
+
+export function FirstSetup({ brains }: { brains: BrainRead }) {
   const dir = useDir();
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
-  const brains = useApi<unknown>("/api/brains");
   const budget = useApi<unknown>("/api/budget");
   const [probes, setProbes] = useState<Record<string, SeenProbe>>({});
   const [limit, setLimit] = useState(BUDGET_DEFAULT_LIMIT);
@@ -86,6 +100,8 @@ export function FirstSetup() {
   const brain = brainStep(brains.data, brains.error !== null, probes);
   const budgetState = budgetStep(budget.data, budget.error !== null, dir.projects.length);
   const repoState = repoStep(dir.projects);
+  const unreadModels = modelReadText(brains);
+  const canCreateAgent = unreadModels === null && canMakeAgent(brains.data);
   // 목록을 성공적으로 읽기 전(읽는 중·오류·모양 이상)에는 null — "이걸로 연결"을 끈다. 같은 이름 POST 는 기존 두뇌를 고치기 때문이다.
   const taken = brainNames(brains.data, brains.error !== null);
   const projectId = firstProjectId(dir.projects);
@@ -286,7 +302,7 @@ export function FirstSetup() {
           )}
         </Step>
 
-        {path === "sm" ? <li><OperatingSetup /></li> : <>
+        {path === "sm" ? <li><OperatingSetup brains={brains} /></li> : <>
         <Step n={3} icon={FolderGit2} title="첫 프로젝트 · 저장소" state={repoState}>
           {repoState === "done" ? (
             <Hint>저장소를 붙였어요.</Hint>
@@ -306,11 +322,11 @@ export function FirstSetup() {
         <Step n={4} icon={Bot} title="첫 에이전트" state="todo">
           {owner && (
             // 만든 뒤 홈에 머문다(stay, ORB-363 J1 Major) — 이 카드 자리에 "첫 세팅이 끝났어요"와 다음 할 일이 바로 보인다
-            <Button size="sm" disabled={!canMakeAgent(brains.data)} title={canMakeAgent(brains.data) ? undefined : NEED_BRAIN} onClick={() => openCreate("agent", projectId === null ? { stay: "1" } : { projectId, stay: "1" })}>
+            <Button size="sm" disabled={!canCreateAgent} title={unreadModels ?? (!canCreateAgent ? NEED_BRAIN : undefined)} onClick={() => openCreate("agent", projectId === null ? { stay: "1" } : { projectId, stay: "1" })}>
               <Bot /> 에이전트 만들기
             </Button>
           )}
-          <Hint>{canMakeAgent(brains.data) ? "프로젝트의 담당으로 만들면 그 프로젝트의 이슈를 맡을 수 있어요. 만든 뒤 이슈를 만들고 위임해 보세요." : NEED_BRAIN}</Hint>
+          <Hint>{unreadModels ?? (canCreateAgent ? "프로젝트의 담당으로 만들면 그 프로젝트의 이슈를 맡을 수 있어요. 만든 뒤 이슈를 만들고 위임해 보세요." : NEED_BRAIN)}</Hint>
         </Step>
         </>}
       </ol>
@@ -319,16 +335,16 @@ export function FirstSetup() {
 }
 
 /** 담당(lead)을 저장한 뒤에도 홈에 이어지는 운영 시작 안내. 완료는 실제 소스 목록으로만 판단한다. */
-export function OperatingSetup() {
+export function OperatingSetup({ brains }: { brains: BrainRead }) {
   const dir = useDir();
   const owner = useStore(sessionStore)?.person.role === "owner";
-  const brains = useApi<unknown>("/api/brains");
   const project = dir.projects.find((p) => !p.archived && p.mode === "sm");
   const sources = useApi<{ sources: { projectId: string; agentId: string }[]; skipped?: number }>(project ? `/api/observe/sources?projectId=${enc(project.id)}` : null);
   const lead = dir.agents.find((a) => a.projectId === project?.id && a.role === "lead" && a.status !== "retired");
   const ops = dir.agents.find((a) => a.projectId === project?.id && a.role === "ops" && a.reportsTo === lead?.id && a.status !== "retired");
   if (ops && sources.data?.sources.some((s) => s.agentId === ops.id)) return null;
-  const canCreate = owner && canMakeAgent(brains.data);
+  const brainWhy = modelReadText(brains) ?? (canMakeAgent(brains.data) ? null : NEED_BRAIN);
+  const canCreate = owner && brainWhy === null;
   return (
     <section className="surface p-4 sm:p-5" aria-label="운영 시작 안내">
       <h2 className="mb-2 text-base font-semibold">운영 모니터링 시작하기</h2>
@@ -342,11 +358,11 @@ export function OperatingSetup() {
         </Step>
         <Step n={4} icon={Bot} title="담당 에이전트" state={lead ? "done" : "todo"}>
           {lead ? <Hint>{lead.name}</Hint> : owner && <Button size="sm" disabled={!project || !canCreate} onClick={() => openCreate("agent", { projectId: project!.id, role: "lead", mode: "form", stay: "1" })}>담당 에이전트 만들기</Button>}
-          {!lead && <Why why={!project ? "먼저 운영 프로젝트를 만들어 주세요." : !canMakeAgent(brains.data) ? NEED_BRAIN : null} />}
+          {!lead && <Why why={!project ? "먼저 운영 프로젝트를 만들어 주세요." : brainWhy} />}
         </Step>
         <Step n={5} icon={Bot} title="모니터링 에이전트" state={ops ? "done" : "todo"}>
           {ops ? <Hint>{ops.name}</Hint> : owner && <Button size="sm" disabled={!lead || !canCreate} onClick={() => openCreate("agent", { projectId: project!.id, role: "ops", mode: "form", stay: "1" })}>모니터링 에이전트 만들기</Button>}
-          {!ops && <Why why={!lead ? "먼저 담당 에이전트를 만들어 주세요." : !canMakeAgent(brains.data) ? NEED_BRAIN : null} />}
+          {!ops && <Why why={!lead ? "먼저 담당 에이전트를 만들어 주세요." : brainWhy} />}
         </Step>
         <Step n={6} icon={Stethoscope} title="모니터링 소스" state="todo">
           {ops ? <Button asChild size="sm"><a href="#/observe">모니터링 소스 추가</a></Button> : <Hint>모니터링 에이전트를 만든 뒤 서버를 연결해요.</Hint>}
@@ -361,10 +377,9 @@ export function OperatingSetup() {
  * 홈이 setupDone(에이전트 있음 + 이슈 목록을 읽었는데 0건)일 때만 그린다 — 이슈가 생기면 사라진다. 서버·브라우저에 표시를 두지 않는다.
  * 준비된 것 한 줄은 지금 데이터로만: 모델·예산은 이 안내가 보일 때만 읽고, 못 읽은 것은 "확인 못 함"(됨이라고 하지 않는다).
  */
-export function SetupDone() {
+export function SetupDone({ brains }: { brains: BrainRead }) {
   const dir = useDir();
   const permit = usePermit();
-  const brains = useApi<unknown>("/api/brains");
   const budget = useApi<unknown>("/api/budget");
   const crew = dir.agents.filter((a) => a.status !== "retired");
   const lead = crew.find((a) => a.role === "lead") ?? crew[0];

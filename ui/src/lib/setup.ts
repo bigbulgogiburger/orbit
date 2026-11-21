@@ -150,7 +150,7 @@ export function setupDoneTitle(s: { models: number | null | undefined; budget: S
 
 /** 고른 역할이 하는 일 한 줄 — 칸 아래 설명 줄. 표에 없는 역할은 빈 글(부르는 쪽이 그리지 않는다). */
 export const ROLE_DOES: Readonly<Record<string, string>> = {
-  lead: `'${WORK_START_LABELS.pickup}'를 켜면 '할 일' 이슈를 가져와 직접 하거나, 직속 에이전트가 맡은 이슈는 그 에이전트가 하게 해요. 프로젝트마다 하나만 둘 수 있어요.`,
+  lead: `프로젝트마다 한 명인 대표예요. '${WORK_START_LABELS.pickup}'를 켜면 '할 일' 이슈를 가져와 직접 하거나, 직속 에이전트가 맡은 이슈는 그 에이전트가 하게 해요.`,
   builder: "위임받은 이슈를 맡아 코드를 고쳐요. 담당 아래에 두면 모니터링 이슈도 받아요(운영 다음 차례).",
   reviewer: "Orbit 이 이 역할로 따로 바꾸는 동작은 없어요. 지침에 리뷰할 일을 적고, 사람이 이슈를 이 에이전트에게 위임해요.",
   qa: "Orbit 이 이 역할로 따로 바꾸는 동작은 없어요. 지침에 확인할 일을 적고, 사람이 이슈를 이 에이전트에게 위임해요.",

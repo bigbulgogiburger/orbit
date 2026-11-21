@@ -7,7 +7,7 @@ import { ESTOP_PAST_TAIL, type EstopCtx, type NextStep, heldToast, josa, liftSte
 
 export type ClarifyQuestion = { text: string; options: { label: string; description: string }[]; recommended: number };
 /** code: 입장에서 막힌 줄의 거절 코드(ORB-206, 옛 줄에는 없다). */
-export type ClarifyLine = { role: "human" | "assistant"; text: string; question?: ClarifyQuestion; fallback?: boolean; summary?: boolean; held?: boolean; code?: string; runId?: string };
+export type ClarifyLine = { role: "human" | "assistant"; text: string; question?: ClarifyQuestion; fallback?: boolean; slot?: string; summary?: boolean; held?: boolean; code?: string; runId?: string };
 export type AgentDraftView = { name: string | null; title: string | null; role: string | null; instructions: string; look: unknown; missing: string[]; notes: string };
 /** 일감 초안(ORB-198) — 담당·자동 시작·권한·두뇌 칸은 없다. */
 export type WorkDraftView = { title: string; body: string; kind: string; priority: string; openQuestions: string[]; missing: string[]; notes: string };
@@ -142,7 +142,8 @@ export function turnNotice(r: TurnResult, last?: Pick<ClarifyLine, "held" | "cod
   if (r === "held" && last?.held === true && typeof last.code === "string") return null;
   if (r === "held") return { text: "멈췄어요 - 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요", tone: "warn" };
   if (r === "failed") return { text: "대화를 이어 가지 못했어요 - 다시 보내 주세요", tone: "bad" };
-  if (r === "fallback-ask" || r === "fallback-draft") return { text: "모델 답을 받지 못해 Orbit 이 대신 물었어요", tone: "info" };
+  if (r === "fallback-ask") return { text: "대화에 새 질문이 있어요", tone: "info" };
+  if (r === "fallback-draft") return { text: "대화에 초안이 있어요", tone: "info" };
   return null;
 }
 

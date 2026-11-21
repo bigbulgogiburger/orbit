@@ -60,6 +60,7 @@ export function ClarifyChat({
   // 보기는 아직 답하지 않은 가장 최근 질문에 — 5번마다 붙는 요약 줄이 뒤에 있어도(R1).
   const pending = readOnly ? -1 : openQuestionIndex(session);
   const hidden = hiddenChatLines(session.chat, band);
+  const lastTurn = session.chat.findLast((line) => !line.summary);
   return (
     <div className="flex flex-col gap-3" data-testid="clarify-chat">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
@@ -73,7 +74,9 @@ export function ClarifyChat({
         {session.chat.map((c, i) => hidden.has(i) ? null : (
           <li key={i} className={cn("max-w-[92%] rounded-lg px-3 py-2 text-sm", c.role === "human" ? "self-end bg-muted text-foreground" : c.summary ? "self-stretch border bg-background" : "self-start bg-background", c.held && "border border-warn")}>
             {c.summary && <p className="mb-1 text-xs font-medium text-muted-foreground">지금까지 정한 내용</p>}
-            {c.fallback && <p className="mb-1 text-xs text-muted-foreground">Orbit 이 대신 묻는 질문</p>}
+            {c.role === "assistant" && c.fallback === true && <p className="mb-1 text-xs text-muted-foreground">
+              {c.slot ? `Orbit 이 대신 물었어요.${open && c === lastTurn ? " 아래에 답을 적어 주세요." : ""}` : `Orbit 이 초안을 만들었어요.${!readOnly && session.status === "drafted" ? " 초안을 확인하고 고쳐 주세요." : ""}`}
+            </p>}
             <Prose text={c.summary ? c.text.split("\n").slice(1).join("\n") : bandText(c, estop?.now)} className="text-sm" />
             {c.question && i === pending && (
               <div className="mt-2 flex flex-col gap-1.5">

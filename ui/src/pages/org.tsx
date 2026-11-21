@@ -9,7 +9,7 @@ import { ActionButton, AgentChip, CodeHint, Field, fieldAria, SELECT_CLASS, List
 import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
-import { instructionsErrorText, isConflict, remainingChars, syncInstructions } from "@/lib/clarify";
+import { instructionsErrorText, isConflict, openWorkSession, readSession, remainingChars, syncInstructions, type ClarifySession } from "@/lib/clarify";
 import { OrbitHero } from "@/components/orbit-hero";
 import { Mascot } from "@/components/mascot";
 import { runKindLabel, runLine, runSteps, reviewBadge } from "@/lib/run-text";
@@ -33,7 +33,7 @@ import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
 const RE_PICK_BRAIN = "모델을 다시 골라 주세요";
 /** 멈춤 사유 코드의 사람 말(리뷰 W-2) - 서버가 거는 사유는 지금 heartbeat-stuck 하나다(src/heartbeat/gates.ts STUCK_HOLD). 모르는 코드는 뜻을 지어내지 않는다. */
 const HOLD_TEXT: Record<string, string> = { "heartbeat-stuck": "같은 일이 계속 끝나지 못해 멈췄어요" };
-export const holdText = (code: string): string => HOLD_TEXT[code] ?? "멈춤 사유가 걸려 있어요";
+export const holdText = (code: string): string => Object.hasOwn(HOLD_TEXT, code) ? HOLD_TEXT[code]! : "멈춤 사유를 확인하지 못했어요";
 
 function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) {
   const dir = useDir();
@@ -41,11 +41,17 @@ function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) 
   const mood = dir.moodOf(n);
   const project = dir.projectOf(n.projectId);
   const why = permit.why("manage", n.projectId);
+  const active = n.status === "active";
   return <ListRow href={`#/agents/${enc(n.id)}`} title={n.name} icon={<Mascot look={n.look} seed={n.id} mood={mood} size={24} />}
+    className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:has-[>[data-list-row-action]:empty]:grid-cols-1 max-sm:[&>[data-list-row-action]]:min-w-0 max-sm:[&>[data-list-row-action]]:max-w-28"
     meta={`${n.title ? `${n.title} · ` : ""}${project?.name ?? "전사"} · 모델 ${n.brain} · ${MOOD_TEXT[mood]}${brainGone(brains, n.brain) ? ` · ${RE_PICK_BRAIN}` : ""}`}
     badges={<><Tone tone="muted">{ROLE[n.role] ?? n.role}</Tone><StateBadge k={n.holds.length > 0 ? "held" : n.status} /></>}
-    // 단추 이름에 에이전트 이름을 붙인다 - 줄마다 같은 '멈춤'·'활동'만 들리면 누구의 단추인지 모른다(리뷰 W-6)
-    action={n.status !== "retired" ? <ActionButton size="sm" variant="ghost" disabled={why !== null} disabledReason={why} onAct={() => post(`/api/agents/${enc(n.id)}/status`, { status: n.status === "active" ? "paused" : "active" })} after={() => bumpChange()}>{n.status === "active" ? <><Pause /><span className="sr-only">{n.name} </span>멈춤</> : <><Play /><span className="sr-only">{n.name} </span>활동</>}</ActionButton> : undefined} />;
+    action={n.status !== "retired" ? (
+      <ActionButton className="relative" size="sm" variant="ghost" disabled={why !== null} disabledReason={why} onAct={() => post(`/api/agents/${enc(n.id)}/status`, { status: active ? "paused" : "active" })} after={() => bumpChange()}>
+        {active ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+        <span className="sr-only">{n.name} </span>{active ? "멈추기" : "다시 시작"}
+      </ActionButton>
+    ) : undefined} />;
 }
 
 /** 조직도 한 갈래 - 에이전트 줄과 그에게 보고하는 에이전트의 중첩 목록. 보고 관계가 보조 기술에도 목록 계층으로 전해진다(리뷰 W-6). */
@@ -119,11 +125,26 @@ export const RETIRED_NOTE = "은퇴해서 더 일하지 않아요 - 하트비트
 export const retiredToast = (name: string): string => `${name}${josa(name, "을", "를")} 은퇴시켰어요`;
 export const RETIRED_RUNS_EMPTY = "실행 기록이 없어요.";
 
+function clarifyFallback(run: Run | undefined, raw: readonly unknown[], agentId: string) {
+  if (run?.kind !== "manual" || run.status !== "failed" || run.outcome !== "rejected") return null;
+  const ref = run.refs.clarify;
+  if (!ref || typeof ref !== "object" || !("id" in ref) || !("purpose" in ref) || ref.purpose !== "work") return null;
+  const current = openWorkSession(raw.map(readSession).filter((s): s is ClarifySession => s !== null && s.purpose === "work" && s.agentId === agentId && !s.refinement));
+  if (!current || current.id !== ref.id || current.busy !== null) return null;
+  const last = current.chat.findLast((line) => !line.summary);
+  if (last?.role !== "assistant" || last.fallback !== true || last.runId !== run.id) return null;
+  if (current.status === "open" && last.slot) return "question";
+  if (current.status === "drafted" && !last.slot) return "draft";
+  return null;
+}
+
 export function AgentPage({ id }: { id: string }) {
   const dir = useDir();
   const permit = usePermit();
   const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null; brainRetired?: boolean }>(`/api/agents/${enc(id)}`);
   const brainList = useApi<BrainList>("/api/brains");
+  const hasChat = Boolean(!q.error && q.data?.agent.projectId && q.data.agent.status !== "retired");
+  const chatList = useApi<{ sessions: unknown[]; canChat: boolean }>(hasChat ? `/api/clarify?purpose=work&agentId=${enc(id)}&refinement=0` : null);
   if (q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>에이전트 상태를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "에이전트·조직도로", href: "#/org" }} /></>;
   if (!q.data) return <><StatusStrip tone="muted" label="읽는 중">에이전트 상태를 가져오고 있어요.</StatusStrip><PageSkeleton /></>;
   const { agent: a, runs } = q.data;
@@ -143,14 +164,19 @@ export function AgentPage({ id }: { id: string }) {
   const unknown = !["active", "paused", "retired"].includes(a.status) || (runs[0] && !["running", "succeeded", "failed", "cancelled", "held"].includes(runs[0].status)) || (a.status === "active" && !running && !pending && (dir.attention === undefined || attentionFailed));
   // 읽는 중은 '확인 못 함'(노랑)이 아니라 중립 띠다 - 멈춤 사유가 있으면 그 말이 먼저다(결정 목록과 무관)
   const reading = pending && !unknown && a.holds.length === 0;
+  const lastFailed = !reading && !unknown && a.status === "active" && a.holds.length === 0 && !running && !waiting && runs[0]?.status === "failed";
+  const fallback = lastFailed && chatList.error === null ? clarifyFallback(runs[0], chatList.data?.sessions ?? [], a.id) : null;
+  const canChat = chatList.data?.canChat === true;
   const message = reading ? "지금 상태를 가져오고 있어요." : unknown ? "지금 무엇을 하는지 확인하지 못했어요."
     : a.status === "retired" ? RETIRED_NOTE
     : a.status === "paused" ? "멈춰 있어요. 다시 시작하면 일을 맡을 수 있어요."
-    // 사유는 아래 설정의 '멈춤 사유'에, 푸는 단추는 머리에(관리하는 사람만) 있다 - 실제로 있는 자리만 가리킨다(리뷰 W-2)
-    : a.holds.length > 0 ? q.data.canManageLook ? "멈춤 사유가 있어 새 일을 시작하지 않아요. 사유는 아래 설정에 있고, 위의 '멈춤 풀기'로 풀 수 있어요." : `멈춤 사유가 있어 새 일을 시작하지 않아요. 사유는 아래 설정에 있어요 - 풀려면 ${a.projectId === null ? "전체 owner" : "이 프로젝트를 관리하는 사람"}에게 부탁해 주세요.`
+    // 사유는 속성에, 푸는 단추는 머리에(관리하는 사람만) 있다.
+    : a.holds.length > 0 ? q.data.canManageLook ? "멈춤 사유가 있어 새 일을 시작하지 않아요. 속성에서 사유를 보고 '멈춤 풀기'를 누를 수 있어요." : `멈춤 사유가 있어 새 일을 시작하지 않아요. 속성에서 사유를 보고 ${a.projectId === null ? "전체 owner" : "이 프로젝트를 관리하는 사람"}에게 풀어 달라고 부탁해 주세요.`
     : running ? ((t: string) => `${t}${josa(t, "을", "를")} 하는 중이에요.`)(runningWork?.title ?? "맡은 일")
     : waiting ? "사람의 결정이나 적용을 기다려요."
     : runs.length === 0 ? a.projectId ? "아직 맡은 일이 없어요. 아래 대화로 일을 맡기거나, 이슈에서 이 에이전트에게 위임할 수 있어요." : "아직 맡은 일이 없어요. 이슈에서 이 에이전트에게 위임할 수 있어요."
+    : fallback === "question" ? `모델 실행이 실패해 Orbit 이 대신 질문했어요.${canChat ? " 아래 대화에서 답해 주세요." : ""}`
+    : fallback === "draft" ? `모델 실행이 실패해 Orbit 이 대신 초안을 만들었어요.${canChat ? " 아래에서 초안을 확인해 주세요." : ""}`
     : runs[0]?.status === "failed" ? "마지막 실행이 실패했어요. 아래 실행 기록에서 이유를 확인해 주세요." : "쉬는 중이에요. 아래 대화로 다음 일을 위임할 수 있어요.";
   const statusAction = reading ? undefined : unknown ? <Button size="sm" onClick={refresh}>다시 읽기</Button>
     : a.status === "paused" && q.data.canManageLook ? <ActionButton size="sm" onAct={() => post(`/api/agents/${enc(a.id)}/status`, { status: "active" })} after={refresh}>다시 시작</ActionButton>
@@ -159,7 +185,7 @@ export function AgentPage({ id }: { id: string }) {
   // 머리 아래 첫 단(속성 곁칸 옆)에는 대화를 두고, 대화가 없는 에이전트(은퇴·프로젝트 없음)는 최근 실행을 둔다
   const chat = a.projectId && a.status !== "retired" ? (
     <Section title="대화" description="묻는 말엔 바로 답하고, 시키는 일은 되물어 이슈 초안을 만들어요. 위임은 사람이 눌러요.">
-      <AgentWorkChat key={a.id} agentId={a.id} />
+      <AgentWorkChat key={a.id} agentId={a.id} list={chatList} />
     </Section>
   ) : null;
   const recentRuns = (
@@ -199,8 +225,8 @@ export function AgentPage({ id }: { id: string }) {
               </ActionButton>
             )}
             {a.holds.map((r) => (
-              <ActionButton key={r} variant="secondary" className="rounded-md" onAct={() => post(`/api/agents/${enc(a.id)}/release`, { reason: r })} after={refresh}>
-                <Unlock /> 멈춤 풀기: {r}
+              <ActionButton key={r} variant="outline" className="relative" title={holdText(r)} onAct={() => post(`/api/agents/${enc(a.id)}/release`, { reason: r })} after={refresh}>
+                <Unlock aria-hidden="true" /> 멈춤 풀기<span className="sr-only"> - {holdText(r)}</span>
               </ActionButton>
             ))}
             {a.status !== "retired" && (
@@ -221,7 +247,7 @@ export function AgentPage({ id }: { id: string }) {
           </>
         }
       />
-      <StatusStrip tone={reading ? "muted" : unknown || a.holds.length > 0 || a.status === "paused" ? "warn" : "info"} label={reading ? "읽는 중" : unknown ? "확인 못 함" : a.status === "retired" ? "은퇴" : a.status === "paused" ? "멈춤" : running ? "일하는 중" : waiting || a.holds.length > 0 ? "사람을 기다려요" : "쉬는 중"} code={a.holds[0]} action={statusAction}>{message}</StatusStrip>
+      <StatusStrip state={lastFailed ? "failed" : undefined} tone={reading ? "muted" : unknown || a.holds.length > 0 || a.status === "paused" ? "warn" : "info"} label={reading ? "읽는 중" : unknown ? "확인 못 함" : a.status === "retired" ? "은퇴" : a.status === "paused" ? "멈춤" : running ? "일하는 중" : waiting || a.holds.length > 0 ? "사람을 기다려요" : "쉬는 중"} code={a.holds[0]} action={statusAction}>{message}</StatusStrip>
       {a.role === "ops" && a.status !== "retired" && <Notice tone="info">서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.<Button asChild size="sm" variant="outline" className="ml-2"><a href="#/observe">모니터링 소스 추가</a></Button></Notice>}
       {/* 머리 아래 첫 단: 본문 + 오른쪽 곁칸(속성). 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭 - 곁칸 옆에 두면 1280px 에서 실행 줄이 서너 줄로 접힌다. 1024px 아래에서는 속성이 첫 묶음 바로 아래로 온다 */}
       <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
@@ -293,15 +319,37 @@ export function AgentPage({ id }: { id: string }) {
 /** 공용 실행 목록은 다른 화면의 소유라서 에이전트의 후보 링크와 한 개 id 배치만 여기서 그린다. */
 export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
   const estop = usePermit().estop;
-  return <ListGroup empty={<span>실행 기록이 없어요. <a href="#/heartbeat" className="text-primary hover:underline">하트비트 보기</a></span>}>{runs.map((r) => {
+  const isSuccessfulRead = (r: Run) => agent.role === "ops" && r.kind === "manual" && r.status === "succeeded" && r.refs.observe === true && r.refs.operation === "read";
+  const regularReads = runs.filter(isSuccessfulRead);
+  const otherRuns = regularReads.length === 0 ? runs : runs.filter((r) => !isSuccessfulRead(r));
+  const row = (r: Run) => {
     const line = runLine(r, estop?.now);
     const href = candidateRunHref(r, agent.projectId);
     const title = line.hash ? line.text.replace(`후보 ${line.hash}`, "후보 준비됨") : line.text;
     return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="hover:underline">{runKindLabel(r)} · {title}</a>} wrapTitle
-      meta={<><CodeHint code={line.code} /><CodeHint code={line.hash} />{line.reason && <span className="block">{line.reason} <CodeHint code={line.reasonCode} /></span>}{runSteps(r, line, estop).map((x) => <a key={x.href} href={x.href} className="mr-2 text-primary hover:underline">{x.text}</a>)}{r.brain && <span> · 모델 {r.brain}</span>}{r.usage && <span> · 토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}<span> · {r.costUsd != null ? `비용 ${usd(r.costUsd)}` : r.costStatus === "none" ? COST_STATUS.none : `비용 ${COST_STATUS[r.costStatus] ?? "확인 못 함"}`}</span>{typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}{typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}</>}
-      badges={<StateBadge k={reviewBadge(r, line.text) ?? r.status} />} time={<span className="flex flex-wrap gap-2"><When iso={r.startedAt} /><IdChip id={r.id} /></span>}
+      meta={<span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+        <CodeHint code={line.code} /><CodeHint code={line.hash} title="후보 커밋 해시" />
+        {line.reason && <span className="basis-full">{line.reason} <CodeHint code={line.reasonCode} /></span>}
+        {runSteps(r, line, estop).map((x) => <a key={x.href} href={x.href} className="text-primary hover:underline">{x.text}</a>)}
+        {r.brain && <span>모델 {r.brain}</span>}
+        {r.usage && <span>토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}
+        <span>{r.costUsd != null ? `비용 ${usd(r.costUsd)}` : r.costStatus === "none" ? COST_STATUS.none : `비용 ${COST_STATUS[r.costStatus] ?? "확인 못 함"}`}</span>
+        {typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}
+        {typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}
+      </span>}
+      badges={<StateBadge k={reviewBadge(r, line.text) ?? r.status} />}
+      time={<span className="flex flex-wrap items-center gap-2 sm:justify-end"><When iso={r.startedAt} /><IdChip id={r.id} /></span>}
       action={href ? <Button asChild size="sm" variant="outline"><a href={href}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button asChild size="sm" variant="outline"><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />;
-  })}</ListGroup>;
+  };
+  return <div className="space-y-2">
+    {(otherRuns.length > 0 || regularReads.length === 0) && <ListGroup empty={<span>실행 기록이 없어요. <a href="#/heartbeat" className="text-primary hover:underline">하트비트 보기</a></span>}>
+      {otherRuns.map(row)}
+    </ListGroup>}
+    {regularReads.length > 0 && <details className="rounded-lg border border-border px-3">
+      <summary className="min-h-8 cursor-pointer py-1.5 text-sm font-medium">정기 읽기 <span className="tnum">{regularReads.length}</span>번 성공</summary>
+      <ListGroup bare aria-label="성공한 정기 읽기">{regularReads.map(row)}</ListGroup>
+    </details>}
+  </div>;
 }
 
 function ReportsToEditor({ agent, canManage, refresh }: { agent: Agent; canManage: boolean; refresh: () => void }) {
