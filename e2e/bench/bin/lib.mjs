@@ -1,6 +1,7 @@
 // 측정 환경 공통 — 홈 등록부(이름 → 포트·빌드·모드). 사용자 홈과 포트는 쓰지 않는다.
 import { fileURLToPath } from "node:url";
 import { loadConfig, workPath } from "./config.mjs";
+export { maskText as maskLinks } from "./redact.mjs";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 
 export const config = loadConfig();
@@ -82,7 +83,5 @@ export function envFor(home, h) {
   if (existsSync(`${ROOT}/tls/bundle.pem`)) env.NODE_EXTRA_CA_CERTS = `${ROOT}/tls/bundle.pem`;
   return env;
 }
-export const maskLinks = (s) => String(s ?? "").replace(/https?[:]\/\/127\.0\.0\.1:\d+\/login\S*/g, "<로그인링크 가림>");
-
 export const loopback = (port, protocol = "http") => `${protocol}://127.0.0.1:${port}`;
 export const brokerLogin = (home, person) => `${loopback(BROKER_PORT)}/login/${home}${person ? "/" + encodeURIComponent(person) : ""}`;

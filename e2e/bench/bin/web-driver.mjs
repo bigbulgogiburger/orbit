@@ -1,7 +1,8 @@
 // 측정용 브라우저 드라이버 — 세션마다 헤드리스 Edge 를 CDP 로 붙잡고 있는 작은 서버(127.0.0.1의 설정 포트).
 // bin/web.mjs CLI 로만 부른다. 누른 것·친 것·옮긴 화면을 세션별 actions.jsonl 에 자동으로 적는다(누른 횟수·화면 이동 수의 원본).
 // 로그인 링크·쿠키·CSRF 는 출력·기록에 남기지 않는다. 비밀 칸에 넣은 값은 길이만 적는다.
-import { loopback, ROOT as WORK, config, ports } from "./lib.mjs";
+import { loopback, ROOT as WORK, config, ports, workFile } from "./lib.mjs";
+import { maskText as mask, publicArgs, redact, shotName } from "./redact.mjs";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -14,11 +15,6 @@ const sessions = new Map();
 let nextPort = ports.cdpStart;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const mask = (s) => String(s)
-  .replace(/https?[:]\/\/127\.0\.0\.1:\d+\/login[^\s"')]*/g, "<로그인링크 가림>")
-  .replace(/([?&#](?:token|t|login)=)[^&\s"')]+/gi, "$1<가림>")
-  .replace(/(csrf["'\s:=]+)[A-Za-z0-9_\-]{8,}/gi, "$1<가림>");
-
 class Cdp {
   constructor(ws) { this.ws = ws; this.id = 0; this.wait = new Map(); this.handlers = []; ws.addEventListener("message", (e) => this.onMsg(e)); }
   onMsg(e) {
@@ -44,7 +40,7 @@ async function startSession(name, o) {
   if (busy.has(nextPort)) throw new Error("ports.cdpEnd: no free browser port");
   const port = nextPort;
   nextPort = nextPort === ports.cdpEnd ? ports.cdpStart : nextPort + 1;
-  const dir = join(ROOT, name.replace(/[^A-Za-z0-9_-]/g, "_"));
+  const dir = workFile(join(ROOT, name));
   mkdirSync(dir, { recursive: true });
   const proc = spawn(EDGE, ["--headless=new", `--remote-debugging-port=${port}`, `--user-data-dir=${dir}`, "--no-first-run", "--no-default-browser-check", "--disable-extensions", "--disable-sync", "--disable-features=msEdgeSidebarV2,Translate,msImplicitSignin", `--window-size=${o.width || 1280},${o.height || 800}`, "about:blank"], { stdio: "ignore", windowsHide: true });
   let page = null;
@@ -308,13 +304,14 @@ const commands = {
     await evalJs(s, PAGE_LIB);
     const f = await evalJs(s, `__uat.focus(${JSON.stringify(q)})`);
     if (!f) throw new Error("찾지 못함: " + q);
-    meta.label = f.label; meta.secret = f.secret; meta.chars = [...String(value ?? "")].length;
+    meta.label = f.label;
+    inputCounts(meta, value);
     await evalJs(s, `__uat.clear(${JSON.stringify(q)})`);
     await s.cdp.send("Input.insertText", { text: value ?? "" });
     await sleep(150);
     return { filled: f.label };
   },
-  async type(s, [value], _n, meta) { meta.chars = [...String(value ?? "")].length; await s.cdp.send("Input.insertText", { text: value ?? "" }); await sleep(250); return { typed: meta.chars }; },
+  async type(s, [value], _n, meta) { inputCounts(meta, value); await s.cdp.send("Input.insertText", { text: value ?? "" }); await sleep(250); return { typed: meta.chars }; },
   async select(s, [q, v], _n, meta) {
     await evalJs(s, PAGE_LIB);
     const txt0 = await bodyText(s);
@@ -380,19 +377,20 @@ const commands = {
     s.width = w0; s.height = h0; s.scheme = sc0;
     await s.cdp.send("Emulation.setDeviceMetricsOverride", { width: w0, height: h0, deviceScaleFactor: 1, mobile: w0 < 600 });
     await applyMedia(s);
-    try { writeFileSync(base + ".scan.json", JSON.stringify({ route: await hashOf(s), scans }, null, 1)); } catch { /* 기록 실패는 넘어간다 */ }
+    try { writeFileSync(workFile(base + ".scan.json"), JSON.stringify(redact({ route: await hashOf(s), scans }), null, 1)); } catch { /* 기록 실패는 넘어간다 */ }
     return saved;
   },
   async eval(s, [js]) { return evalJs(s, js); },
   // 성능 측정용: CDP 명령을 그대로 보낸다(예: cdp Network.setCacheDisabled {"cacheDisabled":true} · cdp Performance.getMetrics)
   async cdp(s, [method, params]) { return s.cdp.send(method, params ? JSON.parse(params) : {}); },
   async api(s, [method, path, body]) {
+    if (typeof path !== "string" || !path.startsWith("/api/")) throw new Error("API 경로는 /api/로 시작해야 합니다.");
     const js = `(async () => {
       const sess = await fetch('/api/session', { cache: 'no-store' });
       const csrf = sess.ok ? (await sess.json()).csrf : null;
       const init = { method: ${JSON.stringify(method)}, cache: 'no-store', headers: {} };
       if (${JSON.stringify(method)} !== 'GET') { init.headers['Content-Type'] = 'application/json'; init.headers['X-Orbit-CSRF'] = csrf || ''; init.body = ${JSON.stringify(body ?? "{}")}; }
-      const r = await fetch(${JSON.stringify(path)}, init);
+      const r = await fetch(${JSON.stringify(path)}, { ...init, redirect: 'error' });
       const t = await r.text();
       let j = t; try { j = JSON.parse(t); } catch {}
       return { status: r.status, body: j };
@@ -411,9 +409,31 @@ const commands = {
 };
 
 /** 화면 전체를 찍는다 — 안쪽 스크롤 칸이 있는 틀이라 내용 높이만큼 창을 잠깐 키운다. */
+function inputCounts(meta, value) {
+  const chars = [...String(value ?? "")];
+  meta.chars = chars.length;
+  meta.wideChars = chars.filter((ch) => ch.charCodeAt(0) > 0x2e7f).length;
+}
+
+async function screenshot(s, options) {
+  const safe = await evalJs(s, `(() => {
+    const masked = (${mask});
+    const text = document.body?.innerText ?? '';
+    return location.pathname !== '/login' && masked(location.href) === location.href && masked(text) === text
+      && [...document.querySelectorAll('input, textarea')].every(el => {
+        if (!el.value || !el.getClientRects().length) return true;
+        const identity = [el.type, el.name, el.id, el.getAttribute('aria-label'), el.placeholder, ...[...(el.labels ?? [])].map(l => l.innerText)].join(' ');
+        return !/password|secret|token|csrf|api.?key|비밀|토큰/i.test(identity) && masked(el.value) === el.value;
+      });
+  })()`);
+  if (!safe) throw new Error("로그인 화면이나 비밀 값이 보이면 사진을 저장할 수 없습니다.");
+  return s.cdp.send("Page.captureScreenshot", { format: "png", ...options });
+}
+
 async function capture(s, path, full) {
+  path = workFile(path);
   if (!full) {
-    const r = await s.cdp.send("Page.captureScreenshot", { format: "png" });
+    const r = await screenshot(s);
     writeFileSync(path, Buffer.from(r.data, "base64"));
     return;
   }
@@ -421,9 +441,12 @@ async function capture(s, path, full) {
   const tall = Math.max(s.height, h);
   await s.cdp.send("Emulation.setDeviceMetricsOverride", { width: s.width, height: tall, deviceScaleFactor: 1, mobile: s.width < 600 });
   await sleep(350);
-  const r = await s.cdp.send("Page.captureScreenshot", { format: "png", captureBeyondViewport: true });
-  writeFileSync(path, Buffer.from(r.data, "base64"));
-  await s.cdp.send("Emulation.setDeviceMetricsOverride", { width: s.width, height: s.height, deviceScaleFactor: 1, mobile: s.width < 600 });
+  try {
+    const r = await screenshot(s, { captureBeyondViewport: true });
+    writeFileSync(path, Buffer.from(r.data, "base64"));
+  } finally {
+    await s.cdp.send("Emulation.setDeviceMetricsOverride", { width: s.width, height: s.height, deviceScaleFactor: 1, mobile: s.width < 600 });
+  }
   await sleep(150);
 }
 async function applyMedia(s) {
@@ -442,32 +465,47 @@ const SILENT = new Set(["pid", "start", "stop"]);
 http.createServer(async (req, res) => {
   let body = "";
   for await (const c of req) body += c;
-  const { session, cmd, args = [], run } = JSON.parse(body || "{}");
+  let session, cmd, args, dir;
+  try {
+    const request = JSON.parse(body);
+    ({ session, cmd, args = [] } = request);
+    if (req.method !== "POST" || !Array.isArray(args) || !Object.hasOwn(commands, cmd)
+      || typeof session !== "string" || !/^[a-z0-9][a-z0-9_-]{0,63}$/i.test(session)) throw new Error();
+    dir = workFile(join(request.run, session));
+  } catch {
+    res.writeHead(400).end(JSON.stringify({ ok: false, error: "명령, 세션 이름과 작업 폴더를 확인하세요." }));
+    return;
+  }
   const meta = {};
   const t0 = Date.now();
   let s = sessions.get(session);
   let hash0 = null; let out; let error = null;
   try {
+    let actual = args;
+    if (cmd === "shot" || cmd === "shots6") {
+      const file = shotName(args[0]) + (cmd === "shot" ? ".png" : "");
+      actual = [workFile(join(dir, "shots", file)), ...args.slice(1)];
+    }
     if (cmd !== "start" && !s) {
       if (cmd === "stop") throw new Error("없는 세션");
       await startSession(session, {});
       s = sessions.get(session);
     }
-    if (!commands[cmd]) throw new Error("모르는 명령: " + cmd);
     if (s && cmd !== "start") hash0 = await hashOf(s);
-    out = await commands[cmd](s, args, session, meta);
-  } catch (e) { error = e.message; }
+    out = await commands[cmd](s, actual, session, meta);
+  } catch (e) {
+    error = ["fill", "type", "api", "cdp", "eval"].includes(cmd) ? "입력 또는 진단 명령을 마치지 못했습니다." : e.message;
+  }
   // 기록 — 측정의 원본
-  if (run && !SILENT.has(cmd)) {
+  if (!SILENT.has(cmd)) {
     s = sessions.get(session);
     const hash1 = s ? await hashOf(s) : null;
-    const dir = `${String(run).replace(/\\/g, "/")}/${session}`;
     try {
       mkdirSync(dir, { recursive: true });
-      const shown = cmd === "fill" ? [args[0], meta.secret ? `<비밀 ${meta.chars}자>` : args[1]] : cmd === "goto" ? [mask(args[0] ?? "")] : cmd === "eval" || cmd === "api" ? [String(args[0] ?? "").slice(0, 80), String(args[1] ?? "").slice(0, 120)] : args;
+      const shown = cmd === "shot" || cmd === "shots6" ? [] : publicArgs(cmd, args);
       const row = { i: s ? ++s.seq : 0, at: new Date(t0).toISOString(), cmd, kind: cmd === "mark" ? "mark" : ACT.has(cmd) ? "act" : "read", args: shown, label: meta.label ?? null, ok: error === null, err: error, ms: Date.now() - t0, settleMs: meta.settleMs ?? null, waitedMs: meta.waitedMs ?? null, chars: meta.chars ?? null, effect: meta.effect ?? undefined, disabled: meta.disabled === true ? true : undefined, route0: routeOf(hash0), route1: routeOf(hash1), nav: hash0 !== null && hash1 !== null && routeOf(hash0) !== routeOf(hash1) };
-      appendFileSync(`${dir}/actions.jsonl`, mask(JSON.stringify(row)) + "\n");
+      appendFileSync(workFile(`${dir}/actions.jsonl`), JSON.stringify(redact({ ...row, wideChars: meta.wideChars })) + "\n");
     } catch { /* 기록 실패는 명령을 막지 않는다 */ }
   }
-  res.end(mask(JSON.stringify(error === null ? { ok: true, result: out } : { ok: false, error })));
+  res.end(JSON.stringify(redact(error === null ? { ok: true, result: out } : { ok: false, error })));
 }).listen(PORT, "127.0.0.1", () => console.log(`WEB_DRIVER_READY 127.0.0.1:${PORT}`));

@@ -43,7 +43,7 @@ for (let k = 0; k < rows.length; k++) {
     if (!r.ok) continue;
     cur.fills++; cur.chars += r.chars ?? 0;
     const txt = String((r.cmd === "fill" ? r.args?.[1] : r.args?.[0]) ?? "");
-    let wide = 0; for (const ch of txt) if (ch.charCodeAt(0) > 0x2e7f) wide++;
+    const wide = r.wideChars ?? [...txt].filter((ch) => ch.charCodeAt(0) > 0x2e7f).length;
     const n = r.chars ?? [...txt].length;
     cur.klmSec += KLM.fieldBase + (n - wide) * KLM.charAscii + wide * KLM.charWide;
     continue;

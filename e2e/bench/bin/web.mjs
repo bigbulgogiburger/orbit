@@ -13,10 +13,8 @@ const [session, cmd, ...args] = process.argv.slice(2);
 if (!session || !cmd) { console.error("사용법: web.mjs <세션> <명령> [인자…]"); process.exit(2); }
 const run = process.env.BENCH_RUN;
 if (!run) { console.error("BENCH_RUN 이 필요하다(회차 폴더)"); process.exit(2); }
-const base = `${run.replace(/\\/g, "/")}/${session}`;
 // Git Bash 는 / 로 시작하는 인자를 Git 설치 폴더 아래의 경로 로 바꿔 버린다 — 화면에 넣을 값(서버 경로 등)은 원래대로 되돌린다.
 if (["fill", "type", "wait", "click", "select"].includes(cmd)) for (let i = 0; i < args.length; i++) args[i] = String(args[i]).replace(/^[A-Za-z]:[\\/]Program Files[\\/]Git[\\/]/, "/");
-if (cmd === "shot" || cmd === "shots6") args[0] = `${base}/shots/${String(args[0] ?? "shot").replace(/\.png$/, "")}${cmd === "shot" ? ".png" : ""}`;
 const r = await fetch(`${loopback(DRIVER_PORT)}/`, { method: "POST", body: JSON.stringify({ session, cmd, args, run }) }).catch((e) => ({ err: e }));
 if (r.err) { console.error("드라이버에 연결 못 함: " + r.err.message); process.exit(3); }
 const j = await r.json();

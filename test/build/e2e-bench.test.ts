@@ -6,6 +6,7 @@ import test from "node:test";
 
 const configModule = new URL("../../e2e/bench/bin/config.mjs", import.meta.url).href;
 const sshModule = new URL("../../e2e/bench/bin/optional-ssh.mjs", import.meta.url).href;
+const redactionModule = new URL("../../e2e/bench/bin/redact.mjs", import.meta.url).href;
 
 test("benchmark configuration requires local paths and disjoint port ranges", async (t) => {
   const { loadConfig } = await import(configModule);
@@ -50,4 +51,20 @@ test("SSH mock dependency comes from the work folder", async (t) => {
   mkdirSync(workPackage, { recursive: true });
   writeFileSync(join(workPackage, "index.js"), "module.exports = 'work';");
   assert.equal(loadWorkSsh(work), "work");
+});
+
+test("record redaction preserves JSON and removes login, cookie, CSRF and typed values", async () => {
+  const { redact, publicArgs, shotName } = await import(redactionModule);
+  const credential = "fixture-value-private";
+  const url = `http://127.0.0.1:18100/login?t=${credential}`;
+  const row = { url, csrf: credential, nested: { "Set-Cookie": `orbit_sid_18100=${credential}` }, error: `X-Orbit-CSRF: ${credential}` };
+  const encoded = JSON.stringify(redact(row));
+  assert.equal(JSON.parse(encoded).csrf, "<가림>");
+  assert.ok(!encoded.includes(credential));
+  assert.deepEqual(publicArgs("fill", ["Account", credential]), ["Account"]);
+  assert.deepEqual(publicArgs("type", [credential]), []);
+  assert.throws(() => shotName(url), /사진 이름/);
+  assert.throws(() => shotName("../elsewhere"), /사진 이름/);
+  assert.throws(() => shotName("orbit_sid_18100=fixture-value-private"), /사진 이름/);
+  assert.equal(shotName("dlg-command.1280-light"), "dlg-command.1280-light");
 });
