@@ -31,3 +31,47 @@ test("benchmark diagnostic output masks nested cookies, headers and login links"
   assert.deepEqual(JSON.parse(output.result.encoded), { name: "preference", value: "<가림>" });
   assert.equal(redact("  {\"ok\":true}  "), "  {\"ok\":true}  ");
 });
+
+test("benchmark score evidence distinguishes missing inputs from clean scans", async () => {
+  const { collectEvidence } = await import(moduleUrl("score-evidence"));
+  const desktop = { lowContrast: [], tinyCount: 0, tiny: [], fontSizes: {} };
+  const narrow = { overflowX: false, truncated: [], overlaps: [], smallTargets: [] };
+  const cleanScans = { "1280-light": desktop, "1280-dark": desktop, "360-light": narrow, "360-dark": narrow };
+  const reduced = { "1280-light": desktop, "360-dark": narrow };
+  const scanFiles = { partial: { scans: reduced }, clean: { scans: cleanScans }, invalid: { scans: { "360-light": {} } } };
+  const textByKey = { clean: "화면 제목", invalid: " \n", lintless: "화면 제목" };
+  const lintByKey = { clean: {}, invalid: {} };
+  const a11yByKey = { clean: { tabStops: 2, tabStopsWithRing: 2, unlabeled: 0, buttonsNoName: 0 }, invalid: {} };
+  const { rows } = collectEvidence(scanFiles, textByKey, lintByKey, a11yByKey);
+  const byKey = Object.fromEntries(rows.map((row: { key: string }) => [row.key, row]));
+  const checks = (key: string, ids: string[]) => ids.map((id) => byKey[key].auto[id]);
+  assert.deepEqual(checks("partial", ["7.3", "7.4", "8.1", "8.2", "9.1", "9.3", "9.4"]), [null, null, null, true, null, null, null]);
+  assert.deepEqual(checks("invalid", ["7.3", "7.4", "8.3", "8.4", "9.1", "9.3", "9.4"]), Array(7).fill(null));
+  assert.deepEqual(checks("lintless", ["7.3", "7.4", "8.1"]), [true, null, null]);
+  assert.ok(Object.values(byKey.clean.auto).every((value) => value === true));
+  assert.equal(byKey.partial.repeatedSentences, null);
+  assert.equal(byKey.partial.w360.overlaps, null);
+  assert.equal(byKey.partial.lint.긴줄표, null);
+});
+
+test("benchmark score table displays unknown checks and excludes them from averages", async () => {
+  const { scoreRows, formatScoreTable } = await import(moduleUrl("score-table"));
+  const evidence = [{ key: "clean", auto: { "7.3": true, "7.4": false, "9.1": true } }, { key: "partial", auto: { "7.3": null, "7.4": false } }];
+  const pages = {
+    "일부 확인": { keys: ["clean", "partial", "absent"], d1: "1?--", d7: "1-" },
+    "근거 없음": { keys: ["absent"] },
+    "점검 완료": { keys: ["clean"], d7: "0-" },
+  };
+  const rows = scoreRows(pages, evidence);
+  assert.deepEqual(rows[0].unmeasured, ["7.3", "7.4", "8.1", "8.2", "8.3", "8.4", "9.1", "9.3", "9.4"]);
+  assert.deepEqual(rows[0].fails, []);
+  assert.equal(rows[0].score[7], 4);
+  assert.equal(rows[1].mean, null);
+  assert.equal(rows[2].score[7], 1.3);
+  assert.deepEqual(rows[2].fails, ["7.1", "7.4"]);
+  const table = formatScoreTable(rows);
+  assert.match(table, /못 잼 7\.3, 7\.4/);
+  assert.match(table, /근거 없음.*못 잼/);
+  assert.match(table.split("\n").at(-1), /3\.33$/);
+  assert.doesNotMatch(formatScoreTable(scoreRows({ "근거 없음": { keys: ["absent"] } })), /NaN/);
+});
