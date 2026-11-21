@@ -108,7 +108,10 @@ test("프로젝트 상세의 최근 실행: 성공한 모니터링 정기 읽기
   assert.equal((result.json as { runsHidObserveReads?: boolean }).runsHidObserveReads, true, "뺀 것이 있는데 알리지 않는다");
   // 화면: 서버가 뺀 것이 있다고 할 때만 뺐다는 것과 전부 보는 법을 말한다(역할로 짐작하지 않는다 - 정기 읽기는 운영이 아닌 에이전트로도 돈다)
   const page = read("ui/src/pages/projects.tsx").replace(/\r\n/g, "\n");
-  assert.match(page, /<Section title="최근 실행" description=\{d\.runsHidObserveReads \? <>성공한 모니터링 읽기\(정기 읽기·지금 읽기\)는 빼고 보여요\. <a href=\{`#\/runs\?project=\$\{enc\(p\.id\)\}`\} className="underline">이 프로젝트의 실행 기록<\/a>에서 「모니터링 정기 읽기 숨기기」를 끄면 모두 볼 수 있어요\.<\/> : undefined\} className="secondary-actions">\s*\{emptyRuns \? <EmptyState[^\n]+ : <RunRows runs=\{d\.runs\}/);
+  const recent = page.slice(page.indexOf('<Section title="최근 실행"'), page.indexOf('<Section title="설정"'));
+  assert.match(recent, /description=\{d\.runsHidObserveReads \? "성공한 모니터링 읽기는 빼고 보여요\.[^"]*「모니터링 정기 읽기 숨기기」를 끄면 포함돼요\." : undefined\}/);
+  assert.match(recent, /href=\{`#\/runs\?project=\$\{enc\(p\.id\)\}`\}>모두 보기<\/a>/);
+  assert.match(recent, /<RunRows runs=\{d\.runs\.slice\(0, 5\)\}/);
   // 안내가 가리키는 거르기 이름이 실행 기록 화면에 그대로 있다
   assert.match(read("ui/src/pages/runs.tsx"), />모니터링 정기 읽기 숨기기<\/FilterChip>/);
   assert.match(read("src/web/api/core.ts"), /runsHidObserveReads: hasSuccessfulObserveReads\(app, p\.id\),/);

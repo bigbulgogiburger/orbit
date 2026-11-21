@@ -60,10 +60,10 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
   const base = `/api/projects/${enc(projectId)}/members/${enc(m.personId)}`;
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-md px-3 py-2">
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={m.name}>{m.name}</span>
+      <span className="min-w-0 basis-full truncate text-sm font-medium sm:flex-1" title={m.name}>{m.name}</span>
       {canManage ? (
-        <>
-          <Field label={`${m.name} 역할`} htmlFor={`member-${m.personId}`}><select {...fieldAria(`member-${m.personId}`)} aria-label={`${m.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} className={SELECT_CLASS}>
+        <div className="flex min-w-0 flex-wrap items-end gap-2">
+          <Field label="역할" htmlFor={`member-${m.personId}`}><select {...fieldAria(`member-${m.personId}`)} aria-label={`${m.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} className={SELECT_CLASS}>
             {MEMBER_ROLES.map((r) => (
               <option key={r} value={r}>
                 {MEMBER_ROLE[r]}
@@ -87,7 +87,7 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
           >
             빼기
           </ActionButton>
-        </>
+        </div>
       ) : (
         <Tone tone="muted">{MEMBER_ROLE[m.role] ?? m.role}</Tone>
       )}
@@ -299,8 +299,10 @@ export function ProjectPage({ id }: { id: string }) {
         </aside>
       </div>
       {/* 서버가 성공한 모니터링 정기 읽기를 빼고 준다(홈과 같은 규칙) - 뺀 것이 있을 때만(runsHidObserveReads) 뺐다는 것과 전부 보는 법을 말한다 */}
-      <Section title="최근 실행" description={d.runsHidObserveReads ? <>성공한 모니터링 읽기(정기 읽기·지금 읽기)는 빼고 보여요. <a href={`#/runs?project=${enc(p.id)}`} className="underline">이 프로젝트의 실행 기록</a>에서 「모니터링 정기 읽기 숨기기」를 끄면 모두 볼 수 있어요.</> : undefined} className="secondary-actions">
-        {emptyRuns ? <EmptyState compact title={emptyRuns.title} hint={emptyRuns.hint} action={<a href={emptyRuns.action.href} className="text-primary underline">{emptyRuns.action.label}</a>} /> : <RunRows runs={d.runs} estop={permit.estop} />}
+      <Section title="최근 실행" description={d.runsHidObserveReads ? "성공한 모니터링 읽기는 빼고 보여요. 모두 보기에서 「모니터링 정기 읽기 숨기기」를 끄면 포함돼요." : undefined}
+        action={<Button asChild size="sm" variant="ghost"><a href={`#/runs?project=${enc(p.id)}`}>모두 보기</a></Button>}
+        className="secondary-actions [&>div:first-child>div:first-child]:basis-0">
+        {emptyRuns ? <EmptyState compact title={emptyRuns.title} hint={emptyRuns.hint} action={<a href={emptyRuns.action.href} className="text-primary underline">{emptyRuns.action.label}</a>} /> : <RunRows runs={d.runs.slice(0, 5)} estop={permit.estop} />}
       </Section>
       <Section title="설정" variant="boxed">
         <div className="min-w-0 space-y-7">
