@@ -210,7 +210,10 @@ export function resolveExecutable(cli: string, env: Record<string, string>): str
 }
 
 /** input: 있으면 stdin 으로 이 바이트를 보내고 닫는다(원격에 파일 내용 보내기 — #41). 없으면 stdin 은 닫힌 채로 띄운다. */
-export type ArgvOptions = { cwd: string; env: Record<string, string>; timeoutSec: number; maxBytes: number; input?: Buffer | string };
+export type ArgvOptions = { cwd: string; env: Record<string, string>; timeoutSec: number; maxBytes: number; input?: Buffer | string;
+  /** Accepts each stdout chunk, including bytes beyond the capture limit. */
+  onStdout?: (chunk: Buffer) => void;
+};
 /** bytes = stdout 원래 바이트(같은 상한) — 패치처럼 글자로 바꾸면 깨지는 출력을 받을 때. */
 export type ArgvResult = CommandResult & { bytes: Buffer };
 
@@ -288,6 +291,7 @@ export function runArgv(cli: string, args: readonly string[], o: ArgvOptions): P
     off = () => signal?.removeEventListener("abort", stop);
     if (signal?.aborted) stop();
     child.stdout?.on("data", (d: Buffer) => {
+      if (!timedOut) o.onStdout?.(d);
       if (outLen >= o.maxBytes) {
         truncated = true;
         return;

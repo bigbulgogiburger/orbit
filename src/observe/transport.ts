@@ -6,7 +6,7 @@ import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { OrbitError } from "../core/errors.ts";
 import { type ArgvResult, runArgv } from "../runner/proc.ts";
-import { childEnv, outputMasker } from "../runner/secrets.ts";
+import { SECRET_ASSIGNMENT_KEY as KEY, childEnv, outputMasker } from "../runner/secrets.ts";
 import { bad, integer, remote, sourceLabel, word } from "./commands.ts";
 import { askpass, privateDirectory, protectKey, removePrivate } from "./credentials.ts";
 import { getSource, owner, saveSource, sshHostIdentity } from "./store.ts";
@@ -28,12 +28,6 @@ const DQ = '"(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^"\\\\\\r\\n])*(?:"|(?=\\r?$))';
 const SQ = '\'(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^\'\\\\\\r\\n])*(?:\'|(?=\\r?$))';
 const WS = "[^\\S\\r\\n]*";
 const SEP = `${WS}(?:=>|[=:])${WS}(?:\\[${WS})?`;
-const KEY = [
-  "(?:[a-z][a-z0-9_.-]*[_-])?",
-  "(?:password|passwd|secret(?:[_-]?access[_-]?key)?|",
-  "(?:session[_-]?|security[_-]?)?token|authorization|",
-  "api[_-]?key|private[_-]?key|passphrase)",
-].join("");
 // 값은 구분자(앞뒤 공백 포함)로 이은 조각들의 한 덩어리다 — token="a": password=" b" 처럼 대입이 이어져도 끝까지 가린다.
 // 조각은 맨 낱자 줄(따옴표·구분자 글자는 빼서 갈래가 겹치지 않는다 — 되짚기 폭주 없음) 또는 따옴표 값. 따옴표 값은 값 맨 앞이나
 // 구분자 바로 뒤에서만 연다. 그 밖의 따옴표(낱자 뒤 — 머리를 감싼 닫는 따옴표일 수 있음)나, 닫힌 따옴표 값 바로 뒤에 붙은 글자,
