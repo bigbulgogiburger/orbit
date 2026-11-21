@@ -2,7 +2,7 @@
 // 임대(leaseUntil + bootId + pid): 데몬이 죽거나 PC 가 잠들어도 임대가 끝나고 pid 가 없으면 회수(reap)한다.
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
-import { all, jsonCol, migrate, one, run } from "../core/db.ts";
+import { afterCommit, all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { emitRunEnded } from "../core/hooks.ts";
 
@@ -252,23 +252,28 @@ export function pidAlive(pid: number | null): boolean {
   }
 }
 
-/**
- * 회수(reap) — 끝을 알리지 못한 run 을 failed 로 닫는다.
- *  · 이 실행(bootId)의 run: 임대가 끝났으면 "lease-expired".
- *  · 다른 실행의 run: 그 run 을 쥔 프로세스(pid)가 죽었으면 임대와 상관없이 "orphaned"(살아 있으면 건드리지 않는다).
- * 거둔 run 이 쥐고 있던 일감 체크아웃은 "할 일"로 되돌린다(영영 진행 중으로 남지 않게).
- */
-/** 이 run 이 쥔 일감 체크아웃을 "할 일"로 되돌린다(work_items 표가 아직 없으면 할 일이 없다). */
-function releaseCheckouts(app: App, runId: string): void {
+/** A committed terminal run can no longer finish a checkout. Release it on startup or a later tick. */
+export function releaseEndedCheckouts(app: App): void {
   if (one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_items'") === undefined) return;
+  ensureRuns(app);
+  const rows = all<{ id: string; project_id: string; run_id: string; status: RunStatus; outcome: string | null }>(app.db,
+    `SELECT w.id, w.project_id, r.id AS run_id, r.status, r.outcome FROM work_items w
+     JOIN runs r ON r.id = w.checkout_run_id WHERE w.status = 'in_progress' AND r.status <> 'running'`);
+  if (rows.length === 0) return;
   const at = app.now().toISOString();
-  for (const w of all<{ id: string; project_id: string }>(app.db, "SELECT id, project_id FROM work_items WHERE checkout_run_id = ?", runId)) {
-    run(app.db, "UPDATE work_items SET status = 'todo', checkout_run_id = NULL, updated_at = ?, version = version + 1 WHERE id = ? AND checkout_run_id = ?", at, w.id, runId);
-    audit(app, "system", "work.release", w.id, { runId, why: "reaped" });
-    app.bus.emit("work", { id: w.id, projectId: w.project_id });
-  }
+  tx(app.db, () => {
+    for (const w of rows) {
+      const changed = run(app.db, `UPDATE work_items SET status = 'todo', checkout_run_id = NULL, updated_at = ?, version = version + 1
+        WHERE id = ? AND checkout_run_id = ? AND status = 'in_progress'`, at, w.id, w.run_id);
+      if (changed !== 1) continue;
+      const why = w.status === "failed" && (w.outcome === "orphaned" || w.outcome === "lease-expired") ? "reaped" : "run-ended";
+      audit(app, "system", "work.release", w.id, { runId: w.run_id, why });
+      afterCommit(app.db, () => app.bus.emit("work", { id: w.id, projectId: w.project_id }));
+    }
+  });
 }
 
+/** Expired local leases and vanished owners are reaped as failed, then their checkouts are released. */
 export function reapRuns(app: App): Run[] {
   ensureRuns(app);
   const now = app.now().toISOString();
@@ -280,9 +285,9 @@ export function reapRuns(app: App): Run[] {
     if (!foreignBoot && !leaseOver) continue;
     if (foreignBoot && r.pid !== process.pid && pidAlive(r.pid)) continue;
     if (endRun(app, r.id, { status: "failed", outcome: foreignBoot ? "orphaned" : "lease-expired", error: "실행이 끝을 알리지 못하고 사라졌어요 - 결과를 믿지 않아요" })) {
-      releaseCheckouts(app, r.id);
       reaped.push(getRun(app, r.id));
     }
   }
+  releaseEndedCheckouts(app);
   return reaped;
 }
