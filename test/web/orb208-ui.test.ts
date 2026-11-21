@@ -197,7 +197,7 @@ function apiHarness() {
     },
   };
 }
-const settle = async () => { await Promise.resolve(); };
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 test("ORB-208-refresh useApi.refreshing - 처음 읽기는 loading(refreshing 아님), 데이터를 둔 채 다시 읽는 동안만 true, 끝나면 false", async () => {
   const h = apiHarness();

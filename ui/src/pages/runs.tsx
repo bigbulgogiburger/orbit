@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
-import { useApi } from "@/hooks/use-api";
+import { nextReadOrder, useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { type EstopCtx, type NextStep, liftSteps, nextSteps } from "@/lib/plain";
@@ -173,12 +173,17 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   // 프로젝트 화면의 링크에서 오면 그 프로젝트만(RV3-B4) - 프로젝트 단추로 풀 수 있다
   const [filter, setFilter] = useState<RunFilter>(project !== "" ? { ...DEFAULT_RUN_FILTER, projectId: project } : DEFAULT_RUN_FILTER);
   const q = useApi<RunPage>(runsQuery(filter));
-  const [older, setOlder] = useState<{ page: RunPage; loading: boolean; failed: boolean } | null>(null);
+  const [loaded, setLoaded] = useState<LoadedRuns | null>(null);
   const pending = useRef<Promise<RunPage> | null>(null);
   useEffect(() => () => { pending.current = null; }, []);
   const first = q.data;
-  // 최신 첫 쪽의 행·상태가 우선이다. 이미 읽은 경계와 커서는 이어 읽기에 남겨 둔다.
-  const page = first && older ? { ...older.page, runs: joinRunRows(first.runs, older.page.runs) } : first ?? older?.page;
+  let current = loaded;
+  if (loaded && first && loaded.first !== first) {
+    // 첫 쪽이 움직여도 이미 본 행과 이어 읽을 위치는 유지한다.
+    current = { ...loaded, first, rows: mergeRunRows(loaded.rows, first.runs, q.readOrder ?? 0, true) };
+    setLoaded(current);
+  }
+  const page = current ? { runs: Array.from(current.rows.values(), ({ run }) => run), nextCursor: current.nextCursor } : first;
   const filtered = filter.problemsOnly || filter.hideObserveReads || !!filter.projectId;
   const projectName = filter.projectId ? dir.projects.find((p) => p.id === filter.projectId)?.name ?? "고른 프로젝트" : null;
   // 거른 목록이 비었을 때만 거르지 않은 전체가 하나라도 있는지 본다(ORB-312 1) — 0건이면 거르기 안내가 아니라 처음 빈 상태.
@@ -187,31 +192,32 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
     const next = { ...filter, ...patch };
     if (runsQuery(next) === runsQuery(filter)) return;
     pending.current = null;
-    setOlder(null);
+    setLoaded(null);
     setFilter(next);
   };
-  async function loadMore(current: RunPage, cursor: string) {
-    if (pending.current !== null || sessionChangeStore.get() !== null) return;
+  async function loadMore(cursor: string) {
+    if (!first || pending.current !== null || sessionChangeStore.get() !== null) return;
     // 첫 쪽을 다시 읽는 중이어도 이어 읽기의 경계는 누른 순간의 목록에 고정한다.
+    const readOrder = nextReadOrder();
     const request = get<RunPage>(runsQuery(filter, cursor));
     pending.current = request;
-    setOlder({ page: current, loading: true, failed: false });
+    setLoaded((old) => ({ ...(old ?? { first, rows: mergeRunRows(new Map(), first.runs, q.readOrder ?? 0), nextCursor: cursor }), loading: true, failed: false }));
     try {
       const next = await request;
       if (pending.current !== request) return;
       if (sessionChangeStore.get() !== null) {
-        setOlder({ page: current, loading: false, failed: false });
+        setLoaded((old) => old && { ...old, loading: false, failed: false });
         return;
       }
       if (next.nextCursor === cursor) throw new Error("이어 읽기 위치가 바뀌지 않았어요");
-      setOlder({ page: { ...next, runs: joinRunRows(current.runs, next.runs) }, loading: false, failed: false });
+      setLoaded((old) => old && { ...old, rows: mergeRunRows(old.rows, next.runs, readOrder), nextCursor: next.nextCursor, loading: false, failed: false });
     } catch {
-      if (pending.current === request) setOlder({ page: current, loading: false, failed: true });
+      if (pending.current === request) setLoaded((old) => old && { ...old, loading: false, failed: true });
     } finally {
       if (pending.current === request) pending.current = null;
     }
   }
-  if (q.error && !older) return <ErrorState error={q.error} onRetry={q.reload} />;
+  if (q.error && !current) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!page) return <PageSkeleton />;
   const { runs, nextCursor } = page;
   const running = runs.filter((r) => r.status === "running").length;
@@ -261,11 +267,11 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
         )}
         {typeof nextCursor === "string" && nextCursor !== "" ? (
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
-            <p role={older?.failed ? "alert" : "status"} className="text-xs text-muted-foreground">
-              {older?.failed ? "이전 기록을 이어 읽지 못했어요." : "아직 더 읽을 기록이 있어요."}
+            <p role={current?.failed ? "alert" : "status"} className="text-xs text-muted-foreground">
+              {current?.failed ? "이전 기록을 이어 읽지 못했어요." : "아직 더 읽을 기록이 있어요."}
             </p>
-            <Button size="sm" variant="outline" disabled={older?.loading} aria-busy={older?.loading} onClick={() => void loadMore(page, nextCursor)}>
-              {older?.loading ? "이전 기록을 읽는 중…" : "더 보기"}
+            <Button size="sm" variant="outline" disabled={current?.loading} aria-busy={current?.loading} onClick={() => void loadMore(nextCursor)}>
+              {current?.loading ? "이전 기록을 읽는 중…" : "더 보기"}
             </Button>
           </div>
         ) : !q.error && <p role="status" className="text-xs text-muted-foreground">{nextCursor === null ? "전체를 읽었어요." : "남은 기록을 확인하지 못했어요."}</p>}
@@ -275,9 +281,18 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
 }
 
 type RunPage = { runs: Run[]; nextCursor?: string | null };
+type RunRowsById = Map<string, { run: Run; readOrder: number }>;
+type LoadedRuns = { first: RunPage; rows: RunRowsById; nextCursor: RunPage["nextCursor"]; loading: boolean; failed: boolean };
 
-function joinRunRows(first: Run[], older: Run[]): Run[] {
-  const rows = new Map(first.map((run) => [run.id, run]));
-  for (const run of older) if (!rows.has(run.id)) rows.set(run.id, run);
-  return [...rows.values()];
+function mergeRunRows(previous: RunRowsById, incoming: Run[], readOrder: number, firstPage = false): RunRowsById {
+  const rows: RunRowsById = firstPage ? new Map() : new Map(previous);
+  for (const run of incoming) {
+    const old = previous.get(run.id);
+    // 완료는 서버에서 한 번만 기록된다. 요청과 실제 조회 순서가 어긋나도 실행 중으로 돌아가지 않는다.
+    const newer = !old || (old.run.status === "running" && run.status !== "running") ||
+      ((old.run.status === "running") === (run.status === "running") && readOrder >= old.readOrder);
+    rows.set(run.id, newer ? { run, readOrder } : old);
+  }
+  if (firstPage) for (const [id, entry] of previous) if (!rows.has(id)) rows.set(id, entry);
+  return rows;
 }

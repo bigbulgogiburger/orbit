@@ -52,6 +52,12 @@ export function seenGateOf(g: MergeGate | null | undefined): SeenGate | null {
   return { gateHash: g.gateHash, head: g.head, base: g.base, target: g.targetRef };
 }
 
+/** 화면의 변경 범위와 판정이 한 변경을 읽었을 때만 그 판정을 쓴다. */
+export function gateForCard(gate: MergeGate | undefined, view: { head: string; base: string; tree: string } | undefined): MergeGate | undefined {
+  if (!view?.head || !view.base || !view.tree || !gate || seenGateOf(gate) === null) return undefined;
+  return gate.head === view.head && gate.base === view.base && gate.headTree === view.tree ? gate : undefined;
+}
+
 /**
  * 병합 확인창을 연 사이 판정이 바뀌었을 때의 한 줄(ORB-317 E-20) — '카드'가 아니라 병합 판정이 바뀐 것이고, 지금 판정의 이유를 같이 말한다.
  * 대상 가지가 움직였으면 그 말, 보류면 서버 설명 첫 줄, 그 밖(통과인데 해시만 다름)은 다시 계산됐다는 말.
