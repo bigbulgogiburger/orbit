@@ -159,6 +159,21 @@ const gateData=(o:Partial<merge.MergeGate>={}):merge.MergeGate=>({
   targetOid:otherSha,head:mergeSha,base:otherSha,headTree:mergeSha,resultTree:mergeSha,changeId:"change",policy:null,requiredScopes:[],...o,
 });
 
+test("FX 5: 진행 막대는 확인한 단계만 세고 건너뛰었어도 종료를 표시한다", () => {
+  for (const [status, appVerification, reason, count, label] of [
+    ["succeeded", "앱 검증 미설정", "", 5, "끝 · 앱 확인 안 함"],
+    ["succeeded", "앱 자료의 커밋 일치", "", 6, "끝"],
+    ["succeeded", "앱 검증 대기", "", 4, "앱 확인"],
+    ["failed", "", "JENKINS_FAILURE", 3, "빌드"],
+    ["unknown", "", "", undefined, "현재 단계 확인 못 함"],
+  ] as const) {
+    const view = deployText.deploymentView({ status, appVerification, reason });
+    const rendered = screen("components/deploy.tsx", "DeployProgress", { view });
+    assert.deepEqual(rendered.all("progress").map((n) => [n.props["aria-label"], n.props.value, n.props.max]), [["확인한 배포 단계", count, 6]]);
+    assert.ok(JSON.stringify(rendered.all("p")).includes(label));
+  }
+});
+
 test("ORB-199 화면 렌더: merge 전·기록 없음·다른 branch·읽기 실패에는 PushBox가 없고 해당 merge 뒤에만 그린다",()=>{
   const record={targetRef:"refs/heads/main",newOid:mergeSha,at:"now"};
   const alreadyMerged={code:"ALREADY_MERGED",message:"이미 합쳤어요"};

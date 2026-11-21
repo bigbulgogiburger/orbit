@@ -177,7 +177,7 @@ function DeployProgress({view}:{view:ReturnType<typeof deploymentView>}) {
    {view.moving&&<span aria-label="진행 중" className="size-3 animate-spin rounded-full border-2 border-current border-r-transparent"/>}
    {view.current===null?"현재 단계 확인 못 함":`${view.current+1}/6 · ${view.steps[view.current]!.label}`}
   </p>
-  <progress className="block h-1 w-full accent-primary" max={6} value={view.current===null?0:view.steps[5]?.state==="done"?6:view.current} aria-label="확인한 배포 단계"/>
+  <progress className="block h-1 w-full accent-primary" max={view.steps.length} value={view.current===null?undefined:view.steps.filter(step=>step.state==="done").length} aria-label="확인한 배포 단계"/>
   <ol className="hidden min-w-0 grid-cols-6 gap-2 md:grid">{view.steps.map(step=><li key={step.label} aria-current={step.state==="current"||step.state==="failed"?"step":undefined} className={"min-w-0 break-words text-xs "+tones[step.state]}>
    <span aria-hidden="true">{symbols[step.state]} </span>{step.label}<span className="sr-only"> · {step.state==="failed"?"실패":step.state==="done"?"확인함":step.state==="current"?"현재 단계":step.state==="skipped"?"건너뜀":"미확인"}</span>
   </li>)}</ol>
