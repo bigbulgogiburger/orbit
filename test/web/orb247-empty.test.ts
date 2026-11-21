@@ -2,7 +2,17 @@
 // 순수 판정(ui/src/lib/empty.ts)은 직접 부르고, 화면 연결은 소스 글자로 본다(React 를 띄우지 않는다 — ui/CLAUDE.md).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import test from "node:test";
+import { transformSync } from "esbuild";
+import * as empty from "../../ui/src/lib/empty.ts";
+import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
+import * as labels from "../../ui/src/lib/labels.ts";
+import * as notePage from "../../ui/src/lib/note-page.ts";
+import * as plain from "../../ui/src/lib/plain.ts";
+import * as route from "../../ui/src/lib/route.ts";
+import * as runText from "../../ui/src/lib/run-text.ts";
+import * as setup from "../../ui/src/lib/setup.ts";
 import { NEED_PROJECT, agentAction, deployNeed, observeNeed, quietLead, workNeed } from "../../ui/src/lib/empty.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -95,8 +105,71 @@ test("ORB-247 빈 상태 안의 단추: 알림 채널·실행 환경·하트비�
   assert.match(p, /p\.repos\.length === 0 \? <Button[^>]*disabled=\{manageWhy !== null\}[^>]*onClick=\{\(\) => openCreate\("repo", \{ projectId: p\.id \}\)\}/);
   assert.match(p, /!lead \? <Button[^>]*disabled=\{manageWhy !== null\}[^>]*onClick=\{\(\) => openCreate\("agent", \{ projectId: p\.id \}\)\}/);
   assert.match(ui("pages/memory.tsx"), /action=\{<NeedButtons actions=\{NEED_PROJECT\.actions\} size="default" \/>\}/);
-  assert.match(ui("pages/home.tsx"), /const agentWhy = permit\.whyCreate\("agent"\);[\s\S]*<HomeAgentEmpty brains=\{brains\} why=\{agentWhy\} \/>/);
-  assert.match(ui("pages/home.tsx"), /att !== undefined && waitingKnown && dir\.ready && waitingCount === 0\s+\? \(where \?\? \(waiting > 0 \? "[^"]+" : quietLead\(dir\.agents\.length\)\)\)/);
+  type Node = { type: unknown; props: Record<string, unknown>; children: unknown[] };
+  const nodes = (v: unknown): Node[] => {
+    if (Array.isArray(v)) return v.flatMap(nodes);
+    if (!v || typeof v !== "object" || !("children" in v)) return [];
+    return [v as Node, ...nodes(v.children)];
+  };
+  const text = (v: unknown): string => {
+    if (typeof v === "string") return v;
+    if (Array.isArray(v)) return v.map(text).join("");
+    if (!v || typeof v !== "object" || !("children" in v)) return "";
+    return text(v.children);
+  };
+  const module = { exports: {} as { HomePage: () => Node } };
+  const agents = [{ id: "a", name: "담당", status: "active" }];
+  const attention = { items: [], summary: { running: 0 } };
+  const initialDir = {
+    ready: true, attention, workLoaded: true, monitoringWork: [], agents: [], projects: [], work: [],
+    leadOf: () => undefined, projectOf: () => undefined, moodOf: () => "idle",
+  };
+  let dir: Record<string, unknown> = initialDir;
+  let why: string | null = null;
+  const brainList = { data: { brains: [] }, error: null };
+  const mocks: Record<string, unknown> = {
+    react: { useMemo: (fn: () => unknown) => fn(), useState: (v: unknown) => [v, () => {}] },
+    "@/hooks/use-directory": { useDir: () => dir, MOOD_TEXT: { idle: "쉬는 중" } },
+    "@/hooks/use-permit": { usePermit: () => ({ whyCreate: (k: string) => k === "agent" ? why : null, canCreate: () => true }) },
+    "@/hooks/use-route": { useQueryState: () => ["all", () => {}] },
+    "@/hooks/use-api": { useApi: (path: string | null) => path === "/api/brains" ? brainList : { error: null } },
+    "@/lib/store": { useStore: () => null }, "@/lib/format": { greeting: () => "안녕하세요" },
+    "@/lib/empty": empty, "@/lib/setup": setup, "@/lib/note-page": notePage, "@/lib/labels": labels,
+    "@/lib/plain": plain, "@/lib/route": route, "@/lib/run-text": runText, "@/lib/feed-motion": feedMotion,
+  };
+  const parts = new Proxy({}, { get: (_, key) => String(key) });
+  const { code } = transformSync(ui("pages/home.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" });
+  runInNewContext(code, {
+    module, exports: module.exports, Fragment: "Fragment",
+    jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
+    require: (name: string) => mocks[name] ?? parts,
+  });
+  const render = () => nodes(module.exports.HomePage());
+  const subtitle = () => text(render().find(n => n.type === "PageHeader")?.props.description);
+  const action = render().find(n => n.type === "HomeAgentEmpty");
+  assert.ok(action);
+  assert.equal(action.props.brains, brainList);
+  assert.equal(action.props.why, null);
+  assert.match(subtitle(), /첫 세팅/);
+  assert.doesNotMatch(subtitle(), /지켜보고 있어요/);
+  why = "에이전트를 만들 권한이 없어요";
+  assert.equal(render().find(n => n.type === "HomeAgentEmpty")?.props.why, why);
+  dir = { ...initialDir, agents };
+  assert.match(subtitle(), /지켜보고 있어요/);
+  assert.equal(render().some(n => n.type === "HomeAgentEmpty"), false);
+  dir = { ...initialDir, ready: false };
+  assert.match(subtitle(), /확인하는 중/);
+  dir = { ...initialDir, attention: undefined };
+  assert.match(subtitle(), /확인하는 중/);
+  dir = { ...initialDir, attention: undefined, attentionError: new Error("읽기 실패") };
+  assert.match(subtitle(), /확인하지 못했어요/);
+  dir = { ...initialDir, attention: { ...attention, items: [{ kind: "blocked", href: "#/work/w", workOrigin: "monitoring" }] } };
+  assert.match(subtitle(), /모니터링이 만든 이슈/);
+  assert.doesNotMatch(subtitle(), /지금 기다리는 일이 없어요/);
+  const alert = { kind: "alert", href: "#/budget", title: "확인할 알림", why: "이유", notificationId: "n" };
+  dir = { ...initialDir, attention: { ...attention, items: [alert] } };
+  assert.match(subtitle(), /확인이 필요한 알림/);
+  assert.doesNotMatch(subtitle(), /지금 기다리는 일이 없어요/);
   assert.match(ui("pages/org.tsx"), /<AgentEmpty compact=\{false\}/);
   const common = ui("components/common.tsx");
   assert.match(common, /export function AgentEmpty[\s\S]{0,400}agentAction\(brains\.error === null \? brains\.data : undefined, projectId\)/);

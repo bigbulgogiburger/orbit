@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
+import * as empty from "../../ui/src/lib/empty.ts";
+import * as goalWork from "../../ui/src/lib/goal-work.ts";
+import * as labels from "../../ui/src/lib/labels.ts";
 
 type Problem = { file: string; line: number; rule: string; value: string };
 const patterns: [string, RegExp][] = [
@@ -17,7 +22,7 @@ const patterns: [string, RegExp][] = [
 const COLORED = ["components/mascot.tsx", "components/orbit-hero.tsx", "components/brand.tsx"];
 // 큰 빈 상태가 여럿인 화면 가운데, 서로 배타적인 갈래(삼항·이른 반환)라 한 번에 하나만 그려짐을 통합 때 확인한 것 - 개수를 고정한다.
 // 개수가 달라지면(새 빈 상태가 늘면) 다시 걸린다 - 그때 다시 확인하고 이 표를 고친다.
-const REVIEWED_EMPTY: Record<string, number> = { "pages/home.tsx": 2, "pages/work.tsx": 3 };
+const REVIEWED_EMPTY: Record<string, number> = { "pages/home.tsx": 2, "pages/work.tsx": 2 };
 
 function scan(source: string, file: string): Problem[] {
   // CSS palette and quiet compatibility definitions are covered by bm-frame-tokens.
@@ -62,6 +67,51 @@ test("ORB-362 frame pins: all UI files converge on the same rules after the scre
   for (const p of problems) { const f = summary[p.file] ??= {}; f[p.rule] = (f[p.rule] ?? 0) + 1; }
   t.diagnostic(`FRAME_PIN_REMAINDER=${JSON.stringify(summary)}`);
   assert.deepEqual(problems, [], "Other screen lanes must remove their remaining values before the integrated gate passes.");
+
+  // 이슈의 큰 빈 상태 둘은 서로 배타적이다. 거른 결과와 닫힌 이슈 안내는 작은 줄이다.
+  type Node = { type: unknown; props: Record<string, unknown>; children: unknown[] };
+  const nodes = (v: unknown): Node[] => {
+    if (Array.isArray(v)) return v.flatMap(nodes);
+    if (!v || typeof v !== "object" || !("children" in v)) return [];
+    return [v as Node, ...nodes(v.children)];
+  };
+  const jsx = (type: unknown, props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children });
+  const workSource = readFileSync(new URL("pages/work.tsx", root), "utf8");
+  const { code } = transformSync(workSource, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" });
+  const module = { exports: {} as { WorkPage: (props: { projectId: string }) => Node } };
+  let dir: { ready: boolean; projects: { id: string; name: string }[] };
+  let items: { id: string; projectId: string; status: string }[] | undefined;
+  let view: "list" | "board";
+  const mocks: Record<string, unknown> = {
+    react: { useState: (v: unknown) => [typeof v === "function" ? v() : v] },
+    cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
+    "@/hooks/use-directory": { useDir: () => ({ ...dir, projectOf: (id: string) => dir.projects.find(p => p.id === id) }) },
+    "@/hooks/use-api": { useApi: (path: string) => ({ data: path === "/api/goals" ? { roots: [] } : items === undefined ? undefined : { items }, error: null }) },
+    "@/components/create-dialogs": { flatGoals: () => [] },
+    "@/lib/empty": empty, "@/lib/goal-work": goalWork, "@/lib/labels": labels,
+    "@/lib/api": { enc: encodeURIComponent },
+  };
+  const parts = new Proxy({}, { get: (_, key) => String(key) });
+  runInNewContext(code, {
+    module, exports: module.exports, jsx, Fragment: "Fragment",
+    localStorage: { getItem: () => view }, require: (name: string) => mocks[name] ?? parts,
+  });
+  const project = { id: "p", name: "프로젝트" };
+  for (const layout of ["list", "board"] as const) {
+    view = layout;
+    const render = (projectId = "") => nodes(module.exports.WorkPage({ projectId })).filter(n => n.type === "EmptyState");
+    dir = { ready: true, projects: [] };
+    items = undefined;
+    assert.deepEqual(render(), [], view);
+    items = [];
+    assert.deepEqual(render().map(n => [n.props.title, n.props.compact === true]), [[empty.WORK_NEED_PROJECT.title, false]], view);
+    assert.deepEqual(render("p").map(n => n.props.title), [empty.WORK_NEED_PROJECT.title], view);
+    dir = { ready: true, projects: [project] };
+    assert.deepEqual(render().map(n => [n.props.title, n.props.compact === true]), [["이슈가 없어요", false]], view);
+    assert.deepEqual(render("p").map(n => n.props.compact), [true], view);
+    items = [{ id: "closed", projectId: "p", status: "done" }];
+    assert.deepEqual(render().map(n => n.props.compact), view === "list" ? [true] : [], view);
+  }
 });
 
 test("ORB-362 frame pins: scanner rejects tiny text, old shapes, colors, gradients and multiple large empty states", () => {
