@@ -1,0 +1,76 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
+import test from "node:test";
+import { transformSync } from "esbuild";
+import * as labels from "../../ui/src/lib/labels.ts";
+import * as clarify from "../../ui/src/lib/clarify.ts";
+import * as plain from "../../ui/src/lib/plain.ts";
+import * as runText from "../../ui/src/lib/run-text.ts";
+import * as format from "../../ui/src/lib/format.ts";
+
+type Node = { type: string; props: Record<string, any>; children: unknown[] };
+const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });
+
+function load(path: string, mocks: Record<string, unknown> = {}, extra = "") {
+  const mod = { exports: {} as Record<string, any> };
+  const code = readFileSync(new URL(`../../ui/src/${path}`, import.meta.url), "utf8");
+  runInNewContext(transformSync(code + extra, { loader: "tsx", jsx: "transform", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module: mod, exports: mod.exports, Fragment: "Fragment",
+    jsx: (type: string, props: Node["props"], ...children: unknown[]) => ({ type, props: props ?? {}, children }),
+    require: (name: string) => mocks[name] ?? loose,
+  });
+  return mod.exports;
+}
+
+function nodes(v: unknown): Node[] {
+  if (Array.isArray(v)) return v.flatMap(nodes);
+  if (!v || typeof v !== "object" || !("children" in v)) return [];
+  const n = v as Node;
+  return [n, ...nodes(n.children)];
+}
+
+function text(v: unknown): string {
+  if (Array.isArray(v)) return v.map(text).join("");
+  if (v && typeof v === "object" && "children" in v) return text(v.children);
+  return typeof v === "string" || typeof v === "number" ? String(v) : "";
+}
+
+const agent = { id: "a", name: "frontend-dev", status: "active", role: "ops", projectId: "p", holds: [] };
+const run = { id: "run-a", kind: "manual", status: "failed", outcome: "rejected", refs: { clarify: { id: "chat-a", purpose: "work" } }, error: "실패 이유", startedAt: new Date().toISOString() };
+const line = { role: "assistant", fallback: true, runId: run.id, slot: "title", text: "어떤 제목으로 만들까요?" };
+const session = { id: "chat-a", purpose: "work", agentId: agent.id, status: "open", asked: 1, maxAsk: 20, missing: [], busy: null, chat: [line] };
+const ready = (data: unknown) => ({ data, error: null, loading: false, reload() {} });
+const chatModule = () => load("components/clarify-chat.tsx", {
+  react: { useId: () => "answer", useState: (x: unknown) => [x, () => {}] },
+  "@/lib/clarify": clarify,
+  "@/components/common": new Proxy({ fieldAria: () => ({}) }, { get: (o, k) => Reflect.get(o, k) ?? (k === "__esModule" ? false : String(k)) }),
+  cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
+});
+
+function org({ runs = [run] as unknown[], sessions = [session] as unknown[], dir = {} } = {}) {
+  return load("pages/org.tsx", {
+    "@/hooks/use-directory": { useDir: () => ({ moodOf: () => "error", projectOf: () => ({ name: "shop" }), attention: { items: [] }, ...dir }), MOOD_TEXT: { error: "오류", waiting: "사람을 기다려요" } },
+    "@/hooks/use-permit": { usePermit: () => ({ why: () => null }) },
+    "@/hooks/use-api": { useApi: (p: string | null) => p?.startsWith("/api/agents/") ? ready({ agent, runs, canManageLook: true }) : p?.startsWith("/api/clarify?") ? ready({ sessions, canChat: true }) : ready(undefined) },
+    "@/lib/brains": { brainGone: () => false },
+    "@/lib/api": { enc: encodeURIComponent },
+    "@/lib/labels": labels, "@/lib/plain": plain, "@/lib/run-text": runText, "@/lib/format": format,
+    "@/lib/clarify": clarify,
+    "@/components/clarify-chat": chatModule(),
+    "@/lib/pickup": { WORK_START_LABELS: labels.WORK_START_LABELS, waitsOn: () => false, candidateRunHref: () => null },
+    cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
+  }, "\nexport { NodeCard };");
+}
+
+test("ORB-402 조직도 행의 동작 이름과 상태 이름이 다르고 좁은 폭의 동작 칸은 링크 옆에 있다", () => {
+  const { NodeCard } = org();
+  for (const [status, expected] of [["active", "멈추기"], ["paused", "다시 시작"]]) {
+    const row = NodeCard({ n: { ...agent, status }, brains: undefined });
+    assert.match(text(row.props.action), new RegExp(`frontend-dev.*${expected}$`));
+    assert.doesNotMatch(text(row.props.action), /멈춤$|활동$/);
+    assert.match(row.props.className, /max-sm:grid-cols-\[minmax\(0,1fr\)_auto\]/);
+    assert.equal(row.props.href, "#/agents/a");
+  }
+  assert.equal(NodeCard({ n: { ...agent, status: "retired" } }).props.action, undefined);
+});

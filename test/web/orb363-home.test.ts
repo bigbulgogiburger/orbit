@@ -122,6 +122,39 @@ test("ORB-363 묶음 순서는 일의 순서 - 결정(결정 대기 → 접수�
   assert.match(subtitle(n), /사람이 볼 일이 3건 있어요\./);
 });
 
+test("ORB-402 홈 숫자 상자를 같은 높이로 채우고 실행 기록 탭 이름을 맞춘다", () => {
+  const items = [att("apply", "#/approvals/c2", "적용할 카드")];
+  const n = home({ dir: { attention: { items, summary: { running: 0 } } } });
+  const stats = n.filter((x) => x.type === "Stat");
+  assert.equal(stats.length, 3);
+  for (const stat of stats) assert.match(stat.props.className ?? "", /\bh-full\b/);
+  assert.equal(stats[0]!.props.hint, "적용 대기 1");
+  assert.match(textOf(n.find((x) => x.type === "TabsTrigger" && x.props.value === "run")), /^실행 기록/);
+});
+
+test("ORB-402 모니터링 이슈를 가르기 전에는 빈 대기열을 확정하지 않는다", () => {
+  for (const state of ["loading", "failed"]) {
+    const n = home({ dir: { waitingState: state, monitoringWork: undefined, work: [{ id: "w" }] } });
+    assert.doesNotMatch(subtitle(n), /없어요|0건/);
+    assert.match(subtitle(n), state === "loading" ? /확인하는 중/ : /확인하지 못했어요/);
+    assert.equal(n.some((x) => x.type === "EmptyState"), false);
+  }
+});
+
+test("ORB-402 늦게 받은 알림은 볼 일 수를 바꾸지 않고 알림 링크를 보존한다", () => {
+  const urgent = { ...att("blocked", "#/agents/a1", "급한 알림"), notificationId: "n1" };
+  const blocked = att("blocked", "#/work/w1", "막힌 이슈");
+  const dir = { attention: { items: [urgent, blocked], summary: { running: 0 } } };
+  const note = { id: "n1", title: "급한 알림", body: "확인해 주세요", ref: "#/agents/a1", severity: "warn", readAt: null };
+  for (const notes of [[], [note]]) {
+    const n = home({ dir, notes });
+    assert.match(subtitle(n), /사람이 볼 일이 1건/);
+    assert.equal(n.filter((x) => x.type === "Stat")[1]!.props.value, 1);
+    assert.equal(n.filter((x) => x.type === "ListRow" && x.props.title === urgent.title && x.props.href === urgent.href).length, 1);
+    if (notes.length) assert.equal(n.find((x) => x.type === "ListRow" && x.props.title === urgent.title)!.props.wrapTitle, true);
+  }
+});
+
 test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 하나 - 줄 안에 단추·링크가 없고, href 는 서버가 준 답하는 화면 그대로", () => {
   const items = [att("decide", "#/projects/p/repos/r?head=abc&base=def", "shop-api · 결제 재시도 이슈")];
   const n = home({ dir: { attention: { items, counts: {}, summary: { projects: 1, agents: 1, running: 0 } } } });

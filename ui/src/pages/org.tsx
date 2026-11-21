@@ -41,11 +41,17 @@ function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) 
   const mood = dir.moodOf(n);
   const project = dir.projectOf(n.projectId);
   const why = permit.why("manage", n.projectId);
+  const active = n.status === "active";
   return <ListRow href={`#/agents/${enc(n.id)}`} title={n.name} icon={<Mascot look={n.look} seed={n.id} mood={mood} size={24} />}
+    className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:has-[>[data-list-row-action]:empty]:grid-cols-1 max-sm:[&>[data-list-row-action]]:min-w-0 max-sm:[&>[data-list-row-action]]:max-w-28"
     meta={`${n.title ? `${n.title} · ` : ""}${project?.name ?? "전사"} · 모델 ${n.brain} · ${MOOD_TEXT[mood]}${brainGone(brains, n.brain) ? ` · ${RE_PICK_BRAIN}` : ""}`}
     badges={<><Tone tone="muted">{ROLE[n.role] ?? n.role}</Tone><StateBadge k={n.holds.length > 0 ? "held" : n.status} /></>}
-    // 단추 이름에 에이전트 이름을 붙인다 - 줄마다 같은 '멈춤'·'활동'만 들리면 누구의 단추인지 모른다(리뷰 W-6)
-    action={n.status !== "retired" ? <ActionButton size="sm" variant="ghost" disabled={why !== null} disabledReason={why} onAct={() => post(`/api/agents/${enc(n.id)}/status`, { status: n.status === "active" ? "paused" : "active" })} after={() => bumpChange()}>{n.status === "active" ? <><Pause /><span className="sr-only">{n.name} </span>멈춤</> : <><Play /><span className="sr-only">{n.name} </span>활동</>}</ActionButton> : undefined} />;
+    action={n.status !== "retired" ? (
+      <ActionButton className="relative" size="sm" variant="ghost" disabled={why !== null} disabledReason={why} onAct={() => post(`/api/agents/${enc(n.id)}/status`, { status: active ? "paused" : "active" })} after={() => bumpChange()}>
+        {active ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
+        <span className="sr-only">{n.name} </span>{active ? "멈추기" : "다시 시작"}
+      </ActionButton>
+    ) : undefined} />;
 }
 
 /** 조직도 한 갈래 - 에이전트 줄과 그에게 보고하는 에이전트의 중첩 목록. 보고 관계가 보조 기술에도 목록 계층으로 전해진다(리뷰 W-6). */

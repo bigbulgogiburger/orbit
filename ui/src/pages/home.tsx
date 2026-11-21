@@ -151,6 +151,7 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
     projectId: i.projectId,
     ...titledByWhy(attentionTitle(i), attentionBody(i, estop?.now).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`), dir.projectOf(i.projectId)?.name),
     href,
+    notificationId: i.notificationId,
     code,
     steps: stepsOf(code, i.projectId, href, estop),
     verb: i.href.startsWith("#/work/") ? "이슈 보기" : i.href.startsWith("#/agents/") ? "에이전트 보기" : meta.verb,
@@ -255,7 +256,7 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
           </span>
         }
         title={item.title}
-        wrapTitle={wrap}
+        wrapTitle={wrap || canRead}
         meta={
           <span className={wrap ? "line-clamp-2 break-words" : "block truncate"} title={metaText}>
             {who}
@@ -335,7 +336,7 @@ function StatFilter({ f, filter, setFilter, label, value, hint }: { f: Filter; f
   };
   return (
     <div onClickCapture={go} className={cn("min-w-0 rounded-lg sm:w-44", on && "ring-2 ring-primary")}>
-      <Stat label={<>{label}{on && <span className="sr-only"> - 지금 이것만 보는 중</span>}</>} value={value} hint={hint} href={withQuery("#/", { feed: on ? null : f })} />
+      <Stat className="h-full" label={<>{label}{on && <span className="sr-only"> - 지금 이것만 보는 중</span>}</>} value={value} hint={hint} href={withQuery("#/", { feed: on ? null : f })} />
     </div>
   );
 }
@@ -406,10 +407,12 @@ export function HomePage() {
   const estop = permit.estop; // 모두 멈춤 맥락(ORB-324) — 지난 멈춤은 그때 일로, 풀 수 없는 사람에겐 '풀기' 길 없음
   const feed = useMemo(() => buildFeed({ ...dir, runs: feedRuns.data?.runs ?? [] }, notes.data?.notifications ?? [], estop), [dir, feedRuns.data, notes.data, estop?.now, estop?.canLift]); // eslint-disable-line react-hooks/exhaustive-deps
   // 요약 수는 목록과 같은 피드에서 센다 — 알림 칸과 겹쳐 빠진 경보까지 /api/attention 수로 세면 칩(66)과 탭(50)이 달랐다(ORB-317 Z-12).
-  const c = feedCounts(feed); // GUARD:orb317-chip-feed
+  const waitingFeed = feed.filter((x) => x.notificationId === undefined);
+  const c = feedCounts(waitingFeed); // GUARD:orb317-chip-feed
   // 결정 묶음은 일의 순서대로: 결정 대기 → 접수됨 · 적용 대기. 막힘 묶음은 서버 순서 그대로.
   const decideRows = orderedDecisions(feed);
-  const blockedRows = feed.filter((x) => x.group === "attention" && x.filter === "alert");
+  const blockedRows = waitingFeed.filter((x) => x.group === "attention" && x.filter === "alert");
+  const alertRows = feed.filter((x) => x.group === "attention" && x.notificationId !== undefined);
   const news = feed.filter((x) => x.group === "news");
   const shownNews = filter === "notice" || filter === "run" ? news.filter((x) => x.filter === filter) : news;
   const unread = (notes.data?.notifications ?? []).filter((n) => n.readAt === null).length;
@@ -420,14 +423,18 @@ export function HomePage() {
   const attFailed = (att === undefined && dir.attentionError != null) || (att !== undefined && dir.attentionStale === true);
   const attLoading = att === undefined && !attFailed;
   const num = (n: number): number | null | undefined => (changed || attFailed ? null : attLoading ? undefined : n);
-  const waiting = decideRows.length + blockedRows.length;
+  const waiting = decideRows.length + blockedRows.length + alertRows.length;
   const waitingCount = att === undefined ? 0 : homeWaitingCount(att.items, dir);
+  const monitoringPending = dir.waitingState === "loading";
+  const monitoringFailed = dir.waitingState === "failed" && !attFailed;
+  const waitingKnown = !attFailed && !monitoringPending && !monitoringFailed;
+  const blockedCount = changed || attFailed || monitoringFailed ? null : monitoringPending ? undefined : num(c.gap + c.blocked + c.alert);
   // 피드에서 뺀 줄(모니터링 이슈·알림과 겹친 경고)이 있으면 '지금 기다리는 일이 없어요' 대신 어디에 있는지 말한다(리뷰 H-2·H-3)
   const hidden = hiddenAttention(dir, notes.data?.notifications ?? []);
   const showNews = filter === "all" || filter === "notice" || filter === "run";
   const where = hiddenWhere(hidden, showNews && filter !== "run"); // 알림 줄은 Run 기록 거르기에서는 아래에 보이지 않는다
   // 기다리는 일이 0건이어도 사람·에이전트·프로젝트 목록을 아직 못 읽었으면 "없어요"·"프로젝트가 없어요"를 단정하지 않는다(읽는 중으로 둔다)
-  const queueLoading = attLoading || (!attFailed && waiting === 0 && !dir.ready);
+  const queueLoading = attLoading || (!attFailed && waiting === 0 && (!dir.ready || monitoringPending));
   const first = showFirstSetup(dir);
   const done = setupDone(dir);
   const liveProjects = dir.projects.filter((p) => !p.archived).length;
@@ -445,7 +452,7 @@ export function HomePage() {
         description={
           <>
             {changed ? <>{greeting()} - 로그인 {IDENTITY_CHECK}</> : <>{greeting()}.</>}{" "}
-            {changed ? null : att !== undefined && !attFailed && dir.ready && waitingCount === 0
+            {changed ? null : att !== undefined && waitingKnown && dir.ready && waitingCount === 0
               ? (where ?? (waiting > 0 ? "확인이 필요한 알림이 있어요." : quietLead(dir.agents.length)))
               : homeLead({ loading: !attFailed && dir.waitingState !== "failed" && (queueLoading || dir.waitingState === "loading"), failed: attFailed || dir.waitingState === "failed", total: waitingCount, agents: dir.agents.length })}
           </>
@@ -455,7 +462,7 @@ export function HomePage() {
       <div className="-mt-3 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="기다리는 일 요약">
         <StatFilter f="decide" filter={filter} setFilter={setFilter} label="결정" value={num(c.decide + c.apply)} hint={!changed && !attFailed && c.apply > 0 ? `적용 대기 ${c.apply}` : undefined} />
         {/* 막힘·빈틈·경보는 한 거르기(alert)라 숫자도 하나 — 따로 두면 하나를 눌러도 둘 다 눌린 모양이 됐다(ORB-301). */}
-        <StatFilter f="alert" filter={filter} setFilter={setFilter} label="막힘·확인 필요" value={num(c.gap + c.blocked + c.alert)} />
+        <StatFilter f="alert" filter={filter} setFilter={setFilter} label="막힘·확인 필요" value={blockedCount} />
         <StatFilter f="run" filter={filter} setFilter={setFilter} label="실행 중" value={num(att?.summary.running ?? 0)} />
       </div>
 
@@ -482,7 +489,7 @@ export function HomePage() {
               ) : attFailed ? (
                 <ErrorState error={dir.attentionError ?? new Error("기다리는 일을 새로 읽지 못했어요")} onRetry={dir.reloadAttention} />
               ) : waiting === 0 && filter === "all" ? (
-                quiet === "none" ? null : quiet === "no-project" ? (
+                quiet === "no-project" ? (
                   <div className="surface">
                     <EmptyState
                       title="아직 프로젝트가 없어요"
@@ -498,10 +505,13 @@ export function HomePage() {
                       }
                     />
                   </div>
-                ) : where !== null ? null : (
+                ) : monitoringFailed || where !== null ? null : quiet === "none" ? (
+                  <p className="text-[13px] leading-[18px] text-muted-foreground">대기열이 비었어요. <a href="#/work" className="inline-flex min-h-6 items-center text-primary hover:underline">이슈 보기</a></p>
+                ) : (
                   // 뺀 줄이 있으면 '지금 기다리는 일이 없어요' 큰 빈 상태를 그리지 않는다 - 어디에 있는지는 머리글이 한 번 말한다(리뷰 H-3)
                   <div className="surface">
                     <EmptyState
+                      compact
                       title={HOME_QUIET[quiet].title}
                       hint={HOME_QUIET[quiet].hint}
                       action={
@@ -521,10 +531,11 @@ export function HomePage() {
                   )}
                   {filter !== "decide" && (
                     // 걸러 낸 화면에서도 뺀 줄(막힌 모니터링 이슈·급한 알림)이 있으면 '막힌 일이 없어요'라고 하지 않는다(리뷰 H-2)
-                    <ListGroup title="막힘·확인 필요" count={blockedRows.length} empty={filter === "alert" ? (where ?? "막힌 일이 없어요.") : undefined}>
+                    <ListGroup title="막힘·확인 필요" count={waitingKnown ? blockedRows.length : undefined} empty={filter === "alert" && waitingKnown && alertRows.length === 0 ? (where ?? "막힌 일이 없어요.") : undefined}>
                       {feedRows(blockedRows, true)}
                     </ListGroup>
                   )}
+                  {filter !== "decide" && alertRows.length > 0 && <ListGroup title="확인이 필요한 알림">{feedRows(alertRows, true)}</ListGroup>}
                 </>
               )}
               {/* 모니터링이 만든 이슈는 거르기와 상관없이 보인다(기준선의 띠처럼, 리뷰 H-2) */}
@@ -559,7 +570,7 @@ export function HomePage() {
                 <TabsList className={WRAP_TABS}>
                   <TabsTrigger value="all">전체 {tabCount(news.length)}</TabsTrigger>
                   <TabsTrigger value="notice">알림 {tabCount(newsCount("notice"))}</TabsTrigger>
-                  <TabsTrigger value="run">Run 기록 {tabCount(newsCount("run"))}</TabsTrigger>
+                  <TabsTrigger value="run">실행 기록 {tabCount(newsCount("run"))}</TabsTrigger>
                 </TabsList>
               </Tabs>
               {feedRuns.error && <Notice tone="bad">실행 기록을 읽지 못했어요.
