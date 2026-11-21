@@ -24,7 +24,10 @@ export function redact(value) {
     }
     return maskText(value);
   }
-  if (Array.isArray(value)) return value.map(redact);
+  if (Array.isArray(value)) {
+    if (value.length === 2 && typeof value[0] === "string" && privateField.test(value[0])) return [value[0], "<가림>"];
+    return value.map(redact);
+  }
   if (!value || typeof value !== "object") return value;
   // Cookie and header entries carry the value separately. Keep numeric CDP metrics.
   const privatePair = typeof value.name === "string" && (typeof value.value === "string" || privateField.test(value.name));

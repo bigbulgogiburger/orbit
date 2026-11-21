@@ -5,7 +5,7 @@ export class NavigationAddressError extends Error {
 }
 
 export function navigationUrl(value, ports) {
-  if (typeof value !== "string" || !/^http:\/\/(?:127\.0\.0\.1|localhost):[0-9]+(?=[/?#]|$)/i.test(value) || !URL.canParse(value)) {
+  if (typeof value !== "string" || !/^http[:]\/\/(?:127\.0\.0\.1|localhost):[0-9]+(?=[/?#]|$)/i.test(value) || !URL.canParse(value)) {
     throw new NavigationAddressError();
   }
   const url = new URL(value);

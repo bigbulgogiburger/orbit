@@ -14,6 +14,7 @@ test("benchmark diagnostic output masks nested cookies, headers and login links"
       ],
       headers: { "SET-COOKIE": ["another=synthetic-cookie"], Cookie: "preference=abc", "X-CSRF-Token": "a/b" },
       headerPairs: [{ name: "x-orbit-csrf", value: "@!" }],
+      headerEntries: [["Set-Cookie", "preference=tuple-fixture"], ["Content-Type", "text/plain"]],
       headersText: 'Set-Cookie: another="two words"; HttpOnly\r\nCookie: preference=abc\r\nX-Orbit-CSRF: @!\r\nContent-Type: text/plain',
       loginUrl: "http://localhost:18100/login?t=login-fixture",
       encoded: JSON.stringify({ name: "preference", value: "synthetic-encoded-cookie" }),
@@ -22,11 +23,12 @@ test("benchmark diagnostic output masks nested cookies, headers and login links"
   };
   const output = redact(diagnostic);
   const encoded = JSON.stringify(output);
-  for (const secret of ["synthetic-session", "abc", "synthetic-cookie", "a/b", "@!", "two words", "login-fixture", "synthetic-encoded-cookie"]) {
+  for (const secret of ["synthetic-session", "abc", "synthetic-cookie", "a/b", "@!", "tuple-fixture", "two words", "login-fixture", "synthetic-encoded-cookie"]) {
     assert.ok(!encoded.includes(secret), `fixture escaped redaction: ${secret}`);
   }
   assert.deepEqual(output.result.cookies[0], { name: "orbit_sid_18100", value: "<가림>", httpOnly: true });
   assert.deepEqual(output.result.metrics, diagnostic.result.metrics);
+  assert.deepEqual(output.result.headerEntries, [["Set-Cookie", "<가림>"], ["Content-Type", "text/plain"]]);
   assert.match(output.result.headersText, /Content-Type: text\/plain/);
   assert.deepEqual(JSON.parse(output.result.encoded), { name: "preference", value: "<가림>" });
   assert.equal(redact("  {\"ok\":true}  "), "  {\"ok\":true}  ");
