@@ -28,7 +28,7 @@ const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 - �
 export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
 // fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
-export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, refusal: heldRefusal }: { /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void }) {
+export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, onMergeBusy, onPushBusy, refusal: heldRefusal }: { /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void; onMergeBusy?: (busy: boolean) => void; onPushBusy?: (busy: boolean) => void }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [lastResult, setLast] = useState<MergeResult | null>(null);
@@ -359,6 +359,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
             disabled={!canMerge(g)}
             variant="outline"
             busyLabel="merge 중…"
+            onBusyChange={onMergeBusy}
             freeze={seenNow}
             changed={changed}
             staleNote={gateChangedText(g)}
@@ -400,7 +401,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
         {last && pushed === null && <NextUp />}
         {(merged || last) && <p className="text-sm">다음: push 미리 보기를 읽고 원격으로 올려 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("repo-push")}>push 칸으로</Button></p>}
 
-        {canShowPush(g, last) && <PushBox key={`${base}:${merged?.newOid??last?.newOid??""}`} base={base} projectId={g.projectId} mergeSha={merged?.newOid??last?.newOid??null} onPushed={(sha) => { setPushed(sha); onPushed?.(sha); }} onPushReady={onPushReady}/>}
+        {canShowPush(g, last) && <PushBox key={`${base}:${merged?.newOid??last?.newOid??""}`} base={base} projectId={g.projectId} mergeSha={merged?.newOid??last?.newOid??null} onPushed={(sha) => { setPushed(sha); onPushed?.(sha); }} onPushReady={onPushReady} onPushBusy={onPushBusy}/>}
 
         <div>
           <h3 className="mb-2 text-sm font-semibold">최근 merge</h3>
@@ -427,7 +428,7 @@ export function MergeGatePanel({ base, gate, setTarget, why = null, fixes = {}, 
 // 병합 뒤 원격 push(ORB-199) — 병합을 끝낸 상태에서만 그린다. 누르면 서버 미리 보기(원격·주소·브랜치·commit)를 읽고,
 // 확인창에서 [push] 를 눌러야 그 미리 보기의 지문(viewHash)으로만 보낸다. 미리 보기는 원격을 읽으므로 화면이 저절로 다시 읽지 않는다.
 // 결정 권한(전체 owner·프로젝트 owner·approver)이 없으면 버튼을 끄고 이유를 보인다(ORB-208, 표시용 — 서버가 다시 검사한다).
-function PushBox({ base, projectId, mergeSha, onPushed, onPushReady }: { base: string; projectId: string; mergeSha: string | null; onPushed:(sha:string|null)=>void; onPushReady?: (ready: boolean) => void }) {
+function PushBox({ base, projectId, mergeSha, onPushed, onPushReady, onPushBusy }: { base: string; projectId: string; mergeSha: string | null; onPushed:(sha:string|null)=>void; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void }) {
   const pending = useRef(false);
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
@@ -504,7 +505,7 @@ function PushBox({ base, projectId, mergeSha, onPushed, onPushReady }: { base: s
             className="rounded-md px-6"
             variant="outline"
             busyLabel="push 중…"
-            onBusyChange={setPushing}
+            onBusyChange={(busy) => { setPushing(busy); onPushBusy?.(busy); }}
             disabled={loading || pushing || !canPush(p) || decide !== true}
             disabledReason={decide !== true ? null : "미리 보기를 다시 읽어 주세요"}
             freeze={() => p}
@@ -526,7 +527,7 @@ function PushBox({ base, projectId, mergeSha, onPushed, onPushReady }: { base: s
           </ActionButton>
         </div>
       )}
-      {result && (
+      {result && !sameMerge && (
         <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
           {pushResultText(result)}
         </Notice>
