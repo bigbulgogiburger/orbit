@@ -56,9 +56,10 @@ function text(n: unknown): string {
   return String(n);
 }
 /** 실제 runs.tsx 를 vm 에서 그린다 — useApi 는 부른 길을 적고 미리 준 응답을 돌려준다. */
-function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error; readOrder?: number }>, get?: (p: string) => Promise<unknown>, project = "", nextReadOrder = () => 0) {
+function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error; readOrder?: number }>, get?: (p: string) => Promise<unknown>, project = "", nextReadOrder = () => 0, deferUpdates = false) {
   const calls: (string | null)[] = [];
   const hooks: unknown[] = [];
+  const updates: (() => void)[] = [];
   let cursor = 0;
   const module = { exports: {} as Record<string, (p: unknown) => unknown> };
   const common = ui("components/common.tsx");
@@ -84,7 +85,11 @@ function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown;
         useState: (v: unknown) => {
           const at = cursor++;
           if (!(at in hooks)) hooks[at] = typeof v === "function" ? v() : v;
-          return [hooks[at], (next: unknown) => { hooks[at] = typeof next === "function" ? next(hooks[at]) : next; }];
+          return [hooks[at], (next: unknown) => {
+            const apply = () => { hooks[at] = typeof next === "function" ? next(hooks[at]) : next; };
+            if (deferUpdates) updates.push(apply);
+            else apply();
+          }];
         },
         useRef: (v: unknown) => {
           const at = cursor++;
@@ -103,6 +108,7 @@ function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown;
   });
   return () => {
     cursor = 0;
+    for (const apply of updates.splice(0)) apply();
     const tree = expand(module.exports.RunsPage!({ focus, project }));
     return { calls, tree, nodes: flat(tree), text: text(tree) };
   };
@@ -215,6 +221,94 @@ test("RVE-3 첫 쪽에서 밀려난 실행도 최신 상태 하나를 유지하�
   showFirst([first], ++order);
   assert.match(render().text, /확인된 실패/, "이미 완료한 실행이 실행 중으로 되돌아갔어요");
   assert.doesNotMatch(render().text, /실행 중 옛 자료/);
+});
+
+test("RVF 실행 응답 모양이 틀리면 렌더 뒤에도 기존 행과 같은 커서의 재시도를 남겨요", async () => {
+  const first = { ...oldRun, id: "run-first" };
+  const older = { ...oldRun, id: "run-older" };
+  const calls: string[] = [];
+  let resolvePage!: (data: unknown) => void;
+  const render = runsScreen({ asked: false, id: null }, { [LIST_PATH]: { data: { runs: [first], nextCursor: first.id } } }, (path) => {
+    calls.push(path);
+    return new Promise((resolve) => { resolvePage = resolve; });
+  }, "", () => calls.length + 1, true);
+  const clickMore = () => (render().nodes.find((n) => n.type === "Button" && text(n) === "더 보기")!.props.onClick as () => void)();
+  const ids = () => render().nodes.filter((n) => n.type === "IdChip").map((n) => n.props.id);
+  const settle = () => new Promise((done) => setImmediate(done));
+  for (const malformed of [{ nextCursor: null }, null, { runs: null, nextCursor: null }, { runs: [null], nextCursor: null },
+    { runs: [{ ...older, refs: null }], nextCursor: null }, { runs: [{ ...older, costUsd: "7" }], nextCursor: null },
+    { runs: [{ ...older, usage: {} }], nextCursor: null }, { runs: [], nextCursor: 12 }]) {
+    clickMore();
+    resolvePage(malformed);
+    await settle();
+    assert.doesNotThrow(() => render());
+    assert.match(render().text, /이어 읽지 못했어요/);
+    assert.doesNotMatch(render().text, /전체를 읽었어요/);
+    assert.deepEqual(ids(), [first.id]);
+  }
+  clickMore();
+  assert.ok(calls.every((call) => new URL(call, "http://localhost").searchParams.get("before") === first.id));
+  resolvePage({ runs: [older], nextCursor: null });
+  await settle();
+  assert.deepEqual(ids(), [first.id, older.id]);
+  assert.match(render().text, /전체를 읽었어요/);
+});
+
+test("RVF 새 첫 쪽이 이미 본 기록과 겹치지 않으면 새 경계부터 사이 기록을 읽어요", async () => {
+  const run = (id: string) => ({ ...oldRun, id });
+  const first = run("run-first"), older = run("run-older"), latest = run("run-latest"), middle = run("run-middle");
+  const responses = { [LIST_PATH]: { data: { runs: [first], nextCursor: first.id as string | null }, readOrder: 1 } };
+  const calls: string[] = [];
+  let resolvePage!: (data: unknown) => void;
+  const render = runsScreen({ asked: false, id: null }, responses, (path) => {
+    calls.push(path);
+    return new Promise((resolve) => { resolvePage = resolve; });
+  }, "", () => calls.length + 2);
+  const clickMore = () => (render().nodes.find((n) => n.type === "Button" && text(n) === "더 보기")!.props.onClick as () => void)();
+  const ids = () => render().nodes.filter((n) => n.type === "IdChip").map((n) => n.props.id);
+  const settle = () => new Promise((done) => setImmediate(done));
+  const lastCursor = () => new URL(calls.at(-1)!, "http://localhost").searchParams.get("before");
+
+  clickMore();
+  resolvePage({ runs: [older], nextCursor: null });
+  await settle();
+  assert.match(render().text, /전체를 읽었어요/);
+  responses[LIST_PATH] = { data: { runs: [latest], nextCursor: latest.id }, readOrder: 3 };
+  assert.deepEqual(ids(), [latest.id, first.id, older.id]);
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+  clickMore();
+  assert.equal(lastCursor(), latest.id);
+  resolvePage({ runs: [middle, first], nextCursor: first.id });
+  await settle();
+  assert.deepEqual(ids(), [latest.id, middle.id, first.id, older.id]);
+  clickMore();
+  assert.equal(lastCursor(), first.id);
+  resolvePage({ runs: [older], nextCursor: null });
+  await settle();
+  assert.match(render().text, /전체를 읽었어요/);
+});
+
+test("RVF 사이 구간을 발견하기 전에 시작한 더 보기의 완료는 새 경계를 지우지 않아요", async () => {
+  const first = { ...oldRun, id: "run-first" }, latest = { ...oldRun, id: "run-latest" };
+  const responses = { [LIST_PATH]: { data: { runs: [first], nextCursor: first.id }, readOrder: 1 } };
+  const calls: string[] = [];
+  let resolvePage!: (data: unknown) => void;
+  const render = runsScreen({ asked: false, id: null }, responses, (path) => {
+    calls.push(path);
+    return new Promise((resolve) => { resolvePage = resolve; });
+  }, "", () => calls.length + 2);
+  const clickMore = () => (render().nodes.find((n) => n.type === "Button" && text(n) === "더 보기")!.props.onClick as () => void)();
+  clickMore();
+  responses[LIST_PATH] = { data: { runs: [latest], nextCursor: latest.id }, readOrder: 3 };
+  render();
+  resolvePage({ runs: [oldRun], nextCursor: null });
+  await new Promise((done) => setImmediate(done));
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+  clickMore();
+  assert.equal(new URL(calls.at(-1)!, "http://localhost").searchParams.get("before"), latest.id);
+  resolvePage({ runs: [first, oldRun], nextCursor: null });
+  await new Promise((done) => setImmediate(done));
+  assert.match(render().text, /전체를 읽었어요/);
 });
 
 test("ORB-200-R1 해시 길 - #/runs?run=<id> 를 실행 화면 길로 읽고 run 을 넘긴다(모양이 틀리면 id 없음) · App 이 RunsPage 에 넘긴다", () => {
