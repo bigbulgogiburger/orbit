@@ -85,7 +85,10 @@ const textOf = (v: any): string => {
 const allText = (nodes: Node[]) => nodes.map((n) => n.children.filter((c) => typeof c === "string" || typeof c === "number").join("")).join(" ");
 const subtitle = (nodes: Node[]) => textOf(nodes.find((n) => n.type === "PageHeader")!.props.description);
 
-const att = (kind: string, href: string, title: string) => ({ kind, href, title, why: "왜 지금인지", projectId: "p", at: "2026-11-19T00:00:00Z", mark: "" });
+const att = (kind: string, href: string, title: string) => ({
+  kind, href, title, why: "왜 지금인지", projectId: "p", at: "2026-11-19T00:00:00Z", mark: "",
+  workOrigin: kind === "blocked" && href.startsWith("#/work/") ? "ordinary" : undefined,
+});
 
 test("ORB-381 홈 담당 에이전트: 읽는 중, 실패와 재시도, 받은 목록과 빈 상태를 구분한다", () => {
   const descendants = (v: unknown): Node[] => {
@@ -171,9 +174,9 @@ test("ORB-402 홈 숫자 상자를 같은 높이로 채우고 실행 기록 탭 
   assert.match(textOf(n.find((x) => x.type === "TabsTrigger" && x.props.value === "run")), /^실행 기록/);
 });
 
-test("ORB-402 모니터링 이슈를 가르기 전에는 빈 대기열을 확정하지 않는다", () => {
+test("ORB-402 모니터링 이슈를 읽기 전에는 빈 대기열을 확정하지 않는다", () => {
   for (const state of ["loading", "failed"]) {
-    const n = home({ dir: { waitingState: state, monitoringWork: undefined, work: [{ id: "w" }] } });
+    const n = home({ dir: { monitoringWork: undefined, monitoringError: state === "failed" ? new Error("읽기 실패") : null, work: [{ id: "w" }] } });
     assert.doesNotMatch(subtitle(n), /없어요|0건/);
     assert.match(subtitle(n), state === "loading" ? /확인하는 중/ : /확인하지 못했어요/);
     assert.equal(n.some((x) => x.type === "EmptyState"), false);
@@ -460,8 +463,35 @@ test("ORB-363 덧붙임 16:55 실행 소식 줄 끝에 실행 번호 칩(복사)
 
 // 리뷰 H-2: 피드는 모니터링 이슈 줄을 늘 뺀다 - 그 이슈로 가는 묶음은 거르기와 상관없이 보이고, 막힘 묶음이 '막힌 일이 없어요'라고 하지 않는다.
 const monIssue = { id: "m1", title: "결제 서버 5xx", projectId: "p", createdAt: "2026-11-19T00:00:00Z", assigneeAgentId: null, externalRef: "observe:src-1", status: "blocked" };
+test("ORB-402-21 uses the attention origin even when both separately loaded lists omit an issue", () => {
+  const base = { items: [], counts: {}, summary: { projects: 1, agents: 1, running: 0 } };
+  const rows = [
+    { ...att("blocked", "#/work/new-monitor", "새 모니터링 이슈"), workOrigin: "monitoring" },
+    { ...att("blocked", "#/work/ordinary", "일반 이슈"), workOrigin: "ordinary" },
+    { ...att("blocked", "#/work/unknown", "출처가 없는 이슈"), workOrigin: undefined },
+  ];
+  const page = home({ dir: { work: [], monitoringWork: [], attention: { ...base, items: rows } } });
+  const group = (title: string) => page.find((n) => n.type === "ListGroup" && n.props.title === title);
+  function hrefs(value: unknown): string[] {
+    if (Array.isArray(value)) return [...value].flatMap(hrefs);
+    if (!value || typeof value !== "object" || !("children" in value)) return [];
+    const node = value as Node;
+    return [node.props.href ?? node.props.item?.href, ...hrefs(node.children)].filter((href): href is string => typeof href === "string");
+  }
+  const links = (title: string) => hrefs(group(title)?.children);
+  assert.deepEqual(links("막힘·확인 필요"), ["#/work/ordinary"]);
+  assert.deepEqual(links("출처 확인이 필요한 이슈"), ["#/work/unknown"]);
+  assert.deepEqual(links("모니터링이 만든 이슈"), ["#/work/new-monitor"]);
+  assert.match(subtitle(page), /사람이 볼 일이 1건/);
+  const unknownOnly = home({ dir: { attention: { ...base, items: [rows[2]] } } });
+  assert.match(subtitle(unknownOnly), /출처를 확인하지 못한 이슈/);
+  assert.doesNotMatch(subtitle(unknownOnly), /0건|없어요/);
+  assert.equal(unknownOnly.filter((n) => n.type === "Stat")[1]?.props.value, null);
+  const loadingDirectory = home({ dir: { ready: false, attention: { ...base, items: [rows[2]] } } });
+  assert.match(subtitle(loadingDirectory), /출처를 확인하지 못한 이슈/);
+});
 test("리뷰 H-2 거르기를 켜도 모니터링 이슈 묶음이 보이고, 막힌 모니터링 이슈가 있으면 '막힌 일이 없어요'라고 하지 않는다", () => {
-  const dir = { work: [monIssue], monitoringWork: [monIssue], attention: { items: [att("blocked", "#/work/m1", "결제 서버 5xx")], counts: {}, summary: { projects: 1, agents: 1, running: 0 } } };
+  const dir = { work: [monIssue], monitoringWork: [monIssue], attention: { items: [{ ...att("blocked", "#/work/m1", "결제 서버 5xx"), workOrigin: "monitoring" }], counts: {}, summary: { projects: 1, agents: 1, running: 0 } } };
   for (const feed of ["all", "decide", "alert", "notice", "run"]) {
     const n = home({ dir, feed });
     const g = n.find((x) => x.type === "ListGroup" && x.props.title === "모니터링이 만든 이슈");
@@ -491,7 +521,7 @@ test("리뷰 H-3 뺀 줄이 있으면 '지금 기다리는 일이 없어요' 대
   assert.equal(allText(n).split("알림 1건은").length - 1, 1, "어디에 있는지는 머리글이 한 번만 말한다");
   assert.ok(n.some((x) => x.type === "ListRow" && x.props.title === "급한 알림"), "그 알림은 소식에 남아 있다");
   // 에이전트 소식이 안 보이는 거르기면 '아래'라고 하지 않는다 · 모니터링도 같이 말한다
-  const both = home({ dir: { ...dir, work: [monIssue], monitoringWork: [monIssue], attention: { items: [urgent, att("blocked", "#/work/m1", "결제 서버 5xx")], counts: {}, summary: { projects: 1, agents: 1, running: 0 } } }, notes: [note], feed: "decide" });
+  const both = home({ dir: { ...dir, work: [monIssue], monitoringWork: [monIssue], attention: { items: [urgent, { ...att("blocked", "#/work/m1", "결제 서버 5xx"), workOrigin: "monitoring" }], counts: {}, summary: { projects: 1, agents: 1, running: 0 } } }, notes: [note], feed: "decide" });
   assert.match(subtitle(both), /알림 1건은 에이전트 소식의 알림 칸에, 모니터링 이슈는 아래 '모니터링이 만든 이슈'에 있어요\./);
   // 뺀 줄이 없으면 예전대로(머리글·큰 빈 상태 하나)
   const quiet = home({ dir: { work: [{ id: "w" }], workLoaded: true } });

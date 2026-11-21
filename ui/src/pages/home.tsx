@@ -9,7 +9,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ActionButton, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, ListSkeleton, Notice, PageHeader, Section, Stat, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
-import { HOME_QUIET, homeLead, homeQuiet, homeWaitingCount, monitoringIssueHrefs, monitoringRows, quietLead } from "@/lib/empty";
+import { HOME_QUIET, homeLead, homeQuiet, homeWaitingCount, monitoringRows, unknownWorkOrigin } from "@/lib/empty";
 import { FirstSetup, HomeAgentEmpty, OperatingSetup, SetupDone } from "@/components/first-setup";
 import { Mascot } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
@@ -113,8 +113,8 @@ export function feedCounts(feed: readonly Pick<FeedItem, "attKind">[]): Record<A
 }
 
 /** 피드가 빼는 줄의 기준 — 모니터링 이슈(아래 '모니터링이 만든 이슈' 묶음이 보인다)와 알림 칸과 겹친 경고. */
-function feedSkips(dir: Pick<Directory, "work" | "monitoringWork">, notes: readonly Pick<Notification, "id">[]) {
-  const monitoringHrefs = monitoringIssueHrefs(dir);
+function feedSkips(items: readonly AttentionItem[], notes: readonly Pick<Notification, "id">[]) {
+  const monitoringHrefs = new Set(items.filter((i) => i.workOrigin === "monitoring").map((i) => i.href));
   // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다(같은 알림 id 로 — 빈 본문의 이유 줄은 서버가 쉬운 말로 채워 글자로는 못 가른다, ORB-324).
   const noteIds = new Set(notes.map((n) => n.id));
   return { monitoringHrefs, noteIds };
@@ -124,10 +124,11 @@ function feedSkips(dir: Pick<Directory, "work" | "monitoringWork">, notes: reado
  * 피드에서 뺀 '나를 기다리는 것' 줄 수(리뷰 H-2·H-3) — 서버가 볼 일이라고 한 줄이 다른 칸에 있으니 '없어요'라고 하지 않는다.
  * buildFeed 와 같은 기준·같은 차례(모니터링 먼저). 숫자 칩은 그대로 피드에서 센다(ORB-317).
  */
-export function hiddenAttention(dir: Pick<Directory, "work" | "monitoringWork" | "attention">, notes: readonly Pick<Notification, "id">[]): { monitoring: number; notes: number } {
-  const { monitoringHrefs, noteIds } = feedSkips(dir, notes);
+export function hiddenAttention(dir: Pick<Directory, "attention">, notes: readonly Pick<Notification, "id">[]): { monitoring: number; notes: number } {
+  const items = dir.attention?.items ?? [];
+  const { monitoringHrefs, noteIds } = feedSkips(items, notes);
   const h = { monitoring: 0, notes: 0 };
-  for (const i of dir.attention?.items ?? []) {
+  for (const i of items) {
     if (monitoringHrefs.has(i.href)) h.monitoring += 1;
     else if (i.notificationId !== undefined && noteIds.has(i.notificationId)) h.notes += 1;
   }
@@ -168,10 +169,10 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
 
 function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): FeedItem[] {
   const att = dir.attention?.items ?? [];
-  const { monitoringHrefs, noteIds } = feedSkips(dir, notes);
+  const { monitoringHrefs, noteIds } = feedSkips(att, notes);
   const items = att
-    .filter((i) => !monitoringHrefs.has(i.href))
-    .filter((i) => i.notificationId === undefined || !noteIds.has(i.notificationId))
+    .filter((i) => i.workOrigin !== "monitoring" && !unknownWorkOrigin(i))
+    .filter((i) => i.notificationId === undefined || (!monitoringHrefs.has(i.href) && !noteIds.has(i.notificationId)))
     .map((i, idx) => attentionFeedItem(i, idx, dir, estop));
   for (const n of notes) {
     if (n.ref && monitoringHrefs.has(n.ref)) continue;
@@ -244,7 +245,7 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
   const project = dir.projectOf(item.projectId);
   const a = item.author;
   const mood = a.kind === "agent" ? dir.moodOf(a.agent) : "idle";
-  const face = repeat ? "idle" : mood;
+  const face = repeat && mood !== "loading" && mood !== "unknown" ? "idle" : mood;
   const who = a.kind === "agent" ? a.agent.name : a.kind === "person" ? `${a.name} 님` : "Orbit";
   // 서버 제목이 이미 "프로젝트 · …" 로 시작하면 덧붙임에서 프로젝트를 되풀이하지 않는다
   const where = project && !item.title.startsWith(project.name) ? project.name : null;
@@ -350,38 +351,29 @@ function StatFilter({ f, filter, setFilter, label, value, hint }: { f: Filter; f
   );
 }
 
-/** 모니터링이 만든 열린 이슈. 세부 목록을 읽기 전에는 디렉터리에서 아는 수를 쓴다. */
-function MonitoringGroup() {
+/** 모니터링이 만든 열린 이슈. 별도 목록에서 빠진 대기열 이슈도 링크를 남긴다. */
+function MonitoringGroup({ waiting }: { waiting: readonly AttentionItem[] }) {
   const dir = useDir();
-  if (dir.monitoringWork === undefined) {
-    const count = dir.workCounts?.monitoring;
-    if (count === undefined && !dir.monitoringError) return null;
-    return (
+  const loaded = dir.monitoringError ? undefined : dir.monitoringWork;
+  const m = loaded === undefined ? null : monitoringRows(loaded);
+  const loadedHrefs = new Set((loaded ?? []).map((w) => `#/work/${encodeURIComponent(w.id)}`));
+  const missing = waiting.filter((i) => i.workOrigin === "monitoring" && !loadedHrefs.has(i.href));
+  const problem = dir.monitoringError ? <>
+    확인하지 못했어요.{" "}
+    <button type="button" onClick={dir.reloadMonitoring} className="inline-flex min-h-6 items-center text-primary underline-offset-2 hover:underline">다시 읽기</button>
+  </> : null;
+  const knownCount = missing.length === 0 && dir.countReady?.work !== false ? dir.workCounts?.monitoring : undefined;
+  const count = m === null ? knownCount : m.total + missing.length;
+  if (missing.length === 0 && !problem && (m === null ? count === undefined : count === 0)) return null;
+  return (
+    <div className="space-y-1.5">
       <ListGroup
         title="모니터링이 만든 이슈"
         count={count}
         action={<a href="#/work?monitoring=1" className="text-xs text-primary underline-offset-2 hover:underline">모두 보기</a>}
-        empty={
-          dir.monitoringError ? <>
-            확인하지 못했어요.{" "}
-            <button type="button" onClick={dir.reloadMonitoring} className="text-primary underline-offset-2 hover:underline">
-              다시 읽기
-            </button>
-          </> : <ListSkeleton rows={3} />
-        }
-      />
-    );
-  }
-  const m = monitoringRows(dir.monitoringWork);
-  if (m.total === 0) return null;
-  return (
-    <div className="space-y-1.5">
-      <ListGroup
-        title={m.title}
-        count={m.total}
-        action={<a href="#/work?monitoring=1" className="text-xs text-primary underline-offset-2 hover:underline">모두 보기</a>}
+        empty={m === null ? problem ?? <ListSkeleton rows={3} /> : undefined}
       >
-        {m.rows.map((w) => (
+        {m?.rows.map((w) => (
           <ListRow
             key={w.id}
             href={`#/work/${encodeURIComponent(w.id)}`}
@@ -394,8 +386,10 @@ function MonitoringGroup() {
             time={<When iso={w.createdAt} />}
           />
         ))}
+        {missing.map((i) => <ListRow key={i.href} href={i.href} title={i.title} meta={i.why} wrapTitle tone="warn" time={i.at ? <When iso={i.at} /> : undefined} />)}
       </ListGroup>
-      <p className="text-xs text-pretty text-muted-foreground">이슈 상세의 「상태 바꾸기」에서 완료 또는 취소하면 닫혀요.</p>
+      {missing.length > 0 && problem && <p className="text-xs text-muted-foreground">{problem}</p>}
+      {((m?.total ?? 0) + missing.length > 0) && <p className="text-xs text-pretty text-muted-foreground">이슈 상세의 「상태 바꾸기」에서 완료 또는 취소하면 닫혀요.</p>}
     </div>
   );
 }
@@ -432,18 +426,24 @@ export function HomePage() {
   const attFailed = (att === undefined && dir.attentionError != null) || (att !== undefined && dir.attentionStale === true);
   const attLoading = att === undefined && !attFailed;
   const num = (n: number): number | null | undefined => (changed || attFailed ? null : attLoading ? undefined : n);
-  const waiting = decideRows.length + blockedRows.length + alertRows.length;
-  const waitingCount = att === undefined ? 0 : homeWaitingCount(att.items, dir);
-  const monitoringPending = dir.waitingState === "loading";
-  const monitoringFailed = dir.waitingState === "failed" && !attFailed;
-  const waitingKnown = !attFailed && !monitoringPending && !monitoringFailed;
-  const blockedCount = changed || attFailed || monitoringFailed ? null : monitoringPending ? undefined : num(c.gap + c.blocked + c.alert);
+  const waitingItems = attFailed ? [] : att?.items ?? [];
+  const unknownRows = waitingItems.filter(unknownWorkOrigin).map((i, idx) => attentionFeedItem(i, idx, dir, estop));
+  const waiting = decideRows.length + blockedRows.length + alertRows.length + unknownRows.length;
+  const waitingCount = homeWaitingCount(waitingItems);
+  const monitoringPending = dir.monitoringWork === undefined && !dir.monitoringError;
+  const monitoringFailed = dir.monitoringError != null;
+  const waitingKnown = !attLoading && !attFailed;
+  const blockedCount = unknownRows.length > 0 ? null : num(c.gap + c.blocked + c.alert);
   // 피드에서 뺀 줄(모니터링 이슈·알림과 겹친 경고)이 있으면 '지금 기다리는 일이 없어요' 대신 어디에 있는지 말한다(리뷰 H-2·H-3)
   const hidden = hiddenAttention(dir, notes.data?.notifications ?? []);
   const showNews = filter === "all" || filter === "notice" || filter === "run";
   const where = hiddenWhere(hidden, showNews && filter !== "run"); // 알림 줄은 Run 기록 거르기에서는 아래에 보이지 않는다
   // 기다리는 일이 0건이어도 사람·에이전트·프로젝트 목록을 아직 못 읽었으면 "없어요"·"프로젝트가 없어요"를 단정하지 않는다(읽는 중으로 둔다)
-  const queueLoading = attLoading || (!attFailed && waiting === 0 && (!dir.ready || monitoringPending));
+  const emptyUnconfirmed = waiting === 0 && where === null;
+  const queueLoading = attLoading || (!attFailed && waiting === 0 && (!dir.ready || (where === null && monitoringPending)));
+  const waitingNote = waitingKnown && waitingCount === 0
+    ? (unknownRows.length > 0 ? "출처를 확인하지 못한 이슈가 있어요." : where ?? (waiting > 0 ? "확인이 필요한 알림이 있어요." : null))
+    : null;
   const first = showFirstSetup(dir);
   const done = setupDone(dir);
   const operating = dir.ready && !first && dir.projects.some((p) => !p.archived && p.mode === "sm");
@@ -465,9 +465,7 @@ export function HomePage() {
         description={
           <>
             {changed ? <>{greeting()} - 로그인 {IDENTITY_CHECK}</> : <>{greeting()}.</>}{" "}
-            {changed ? null : att !== undefined && waitingKnown && dir.ready && waitingCount === 0
-              ? (where ?? (waiting > 0 ? "확인이 필요한 알림이 있어요." : quietLead(dir.agents.length)))
-              : homeLead({ loading: !attFailed && dir.waitingState !== "failed" && (queueLoading || dir.waitingState === "loading"), failed: attFailed || dir.waitingState === "failed", total: waitingCount, agents: dir.agents.length })}
+            {changed ? null : (waitingNote ?? homeLead({ loading: queueLoading, failed: attFailed || (emptyUnconfirmed && monitoringFailed), total: waitingCount, agents: dir.agents.length }))}
           </>
         }
       />
@@ -544,18 +542,19 @@ export function HomePage() {
                   )}
                   {filter !== "decide" && (
                     // 걸러 낸 화면에서도 뺀 줄(막힌 모니터링 이슈·급한 알림)이 있으면 '막힌 일이 없어요'라고 하지 않는다(리뷰 H-2)
-                    <ListGroup title="막힘·확인 필요" count={waitingKnown ? blockedRows.length : undefined} empty={filter === "alert" && waitingKnown && alertRows.length === 0 ? (where ?? "막힌 일이 없어요.") : undefined}>
+                    <ListGroup title="막힘·확인 필요" count={waitingKnown ? blockedRows.length : undefined} empty={filter === "alert" && waitingKnown && alertRows.length === 0 && unknownRows.length === 0 && !monitoringFailed && !monitoringPending ? (where ?? "막힌 일이 없어요.") : undefined}>
                       {feedRows(blockedRows, true)}
                     </ListGroup>
                   )}
                   {filter !== "decide" && alertRows.length > 0 && <ListGroup title="확인이 필요한 알림">{feedRows(alertRows, true)}</ListGroup>}
+                  {filter !== "decide" && unknownRows.length > 0 && <ListGroup title="출처 확인이 필요한 이슈">{feedRows(unknownRows, true)}</ListGroup>}
                 </>
               )}
               {/* 모니터링이 만든 이슈는 거르기와 상관없이 보인다(기준선의 띠처럼, 리뷰 H-2) */}
-              <MonitoringGroup />
+              <MonitoringGroup waiting={waitingItems} />
             </section>
           )}
-          {!showQueue && <MonitoringGroup />}
+          {!showQueue && <MonitoringGroup waiting={waitingItems} />}
 
           {showNews && (
             <section aria-labelledby="feed-title" className="min-w-0 space-y-3">

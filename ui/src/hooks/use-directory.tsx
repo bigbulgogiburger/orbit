@@ -9,7 +9,7 @@ import { rolesForMe } from "@/lib/session-change";
 import { sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import type { Agent, Approval, Attention, Person, Project, Run, WorkItem } from "@/lib/types";
 
-export type Mood = "idle" | "working" | "waiting" | "error" | "sleeping" | "retired";
+export type Mood = "idle" | "working" | "waiting" | "error" | "sleeping" | "retired" | "loading" | "unknown";
 export const MOOD_TEXT: Record<Mood, string> = {
   idle: "쉬는 중",
   working: "일하는 중",
@@ -17,6 +17,8 @@ export const MOOD_TEXT: Record<Mood, string> = {
   error: "문제가 생겼어요",
   sleeping: "멈춰 있어요",
   retired: "은퇴",
+  loading: "읽는 중",
+  unknown: "확인 못 함",
 };
 
 export type Directory = {
@@ -32,8 +34,6 @@ export type Directory = {
   work: WorkItem[];
   /** 사이드바 개수는 마지막 읽기가 성공했고 세션이 바뀌지 않았을 때만 보인다. */
   countReady: { attention: boolean; approvals: boolean; work: boolean; agents: boolean };
-  /** 홈 '볼 일' 수는 모니터링 이슈를 가려야 셀 수 있다 - 대기열과 모니터링 이슈(열린 상태 전부) 읽기가 성공해야 ready(RV11). 일반 이슈 목록에는 묶지 않는다(RV11b). */
-  waitingState?: "ready" | "loading" | "failed";
   workCounts?: { open: number; blocked: number; monitoring: number } | undefined;
   monitoringWork?: WorkItem[] | undefined;
   /**
@@ -97,14 +97,17 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
       if (a.status === "paused") return "sleeping";
       if (a.holds.some((h) => ERRORISH.test(h))) return "error";
       if (a.holds.length > 0) return "waiting";
+      if (sessionChanged || agents.error) return "unknown";
       const state = agents.data?.runStates?.[a.id];
-      if (state === undefined) return "waiting";
+      if (state === undefined) return agents.data === undefined ? "loading" : "unknown";
       if (state.running) return "working";
       if (state.latestStatus === "failed") return "error";
+      if (attention.error) return "unknown";
+      if (!att) return "loading";
       // 사람을 기다림 - 자기가 낸 카드, 자기 후보의 결정, 담당(lead)이면 낸 이가 없는 그 프로젝트의 결정(lib/pickup waitsOn 한 곳).
       // 프로젝트 단위로만 보면 결정 하나에 그 프로젝트의 모든 에이전트가 '사람을 기다려요'가 됐다.
       // 후보의 주인은 서버가 줄에 실어 준다 - 여기 실행 목록(최근 60건)으로 찾으면 다른 실행이 쌓일 때 기분이 저절로 뒤집힌다.
-      if ((att?.items ?? []).some((i) => (i.kind === "decide" || i.kind === "apply") && waitsOn(a, i))) return "waiting";
+      if (att.items.some((i) => (i.kind === "decide" || i.kind === "apply") && waitsOn(a, i))) return "waiting";
       return "idle";
     };
     return {
@@ -125,15 +128,13 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
         work: !sessionChanged && work.data !== undefined && work.error === null,
         agents: !sessionChanged && agents.data !== undefined && agents.error === null,
       },
-      waitingState: attention.error != null || monitoringWork.error != null ? "failed"
-        : att === undefined || monitoringWork.data === undefined ? "loading" : "ready",
       workCounts: work.data?.counts,
       monitoringWork: monitoringWork.data?.items,
       attentionError: att === undefined ? attention.error : null,
       attentionStale: att !== undefined && attention.error != null,
       reloadAttention: attention.reload,
       workLoaded: work.data !== undefined,
-      monitoringError: monitoringWork.data === undefined ? monitoringWork.error : null,
+      monitoringError: monitoringWork.error,
       reloadMonitoring: monitoringWork.reload,
       personName,
       agentOf: (id) => (id ? aById.get(id) : undefined),

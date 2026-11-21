@@ -50,9 +50,10 @@ const chatModule = () => load("components/clarify-chat.tsx", {
 
 function org({ runs = [run] as unknown[], sessions = [session] as unknown[], dir = {} } = {}) {
   return load("pages/org.tsx", {
+    react: { useState: (v: unknown) => [v, () => {}], useEffect() {} },
     "@/hooks/use-directory": { useDir: () => ({ moodOf: () => "error", projectOf: () => ({ name: "shop" }), attention: { items: [] }, ...dir }), MOOD_TEXT: { error: "오류", waiting: "사람을 기다려요" } },
-    "@/hooks/use-permit": { usePermit: () => ({ why: () => null }) },
-    "@/hooks/use-api": { useApi: (p: string | null) => p?.startsWith("/api/agents/") ? ready({ agent, runs, canManageLook: true }) : p?.startsWith("/api/clarify?") ? ready({ sessions, canChat: true }) : ready(undefined) },
+    "@/hooks/use-permit": { usePermit: () => ({ why: () => null, whyCreate: () => null }) },
+    "@/hooks/use-api": { useApi: (p: string | null) => p === "/api/org" ? ready({ roots: [] }) : p?.startsWith("/api/agents/") ? ready({ agent, runs, canManageLook: true }) : p?.startsWith("/api/clarify?") ? ready({ sessions, canChat: true }) : ready(undefined) },
     "@/lib/brains": { brainGone: () => false },
     "@/lib/api": { enc: encodeURIComponent }, "@/lib/confirm": { retireConfirm: () => ({ title: "은퇴할까요?", lines: [], label: "은퇴" }) },
     "@/lib/labels": labels, "@/lib/plain": plain, "@/lib/run-text": runText, "@/lib/format": format,
@@ -62,6 +63,11 @@ function org({ runs = [run] as unknown[], sessions = [session] as unknown[], dir
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
   }, "\nexport { NodeCard };");
 }
+
+test("ORB-402-16 조직도 머리는 상세의 보고 대상 이름을 쓴다", () => {
+  const header = nodes(org().OrgPage({ presetProject: "" })).find((n) => n.type === "PageHeader");
+  assert.match(String(header?.props.description), /보고 대상/);
+});
 
 test("ORB-402 조직도 행의 동작 이름과 상태 이름이 다르고 좁은 폭의 동작 칸은 링크 옆에 있다", () => {
   const { NodeCard } = org();

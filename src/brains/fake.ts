@@ -68,19 +68,19 @@ export const fakeAdapter: BrainAdapter = {
     const readOnly = p.permission === "read-only";
     const scenario = typeof p.options.scenario === "string" ? p.options.scenario : readOnly ? "ok" : "edit";
     // 모르는 시나리오(오타 등)는 완료로 치지 않는다(fail-closed).
-    if (!SCENARIOS.includes(scenario)) return { ...emptyRun("failed", `모르는 시험 시나리오: ${scenario}`), providerStopped: true };
+    if (!SCENARIOS.includes(scenario)) return { ...emptyRun("failed", "시험 시나리오를 확인해 주세요"), providerStopped: true };
     const usd = typeof p.options.usdPerRun === "number" ? p.options.usdPerRun : 0.01;
     const now = (): string => new Date().toISOString();
     task.onEvent?.({ kind: "init", text: `fake:${scenario}`, at: now() });
     if (scenario === "hang") {
       const ok = await sleep(Math.min(p.inactivitySec, p.timeoutSec) * 1000, task.signal);
-      return { ...emptyRun(ok ? "inactivity" : "cancelled", ok ? "시험용 모델이 멈췄다(hang)" : "중단됨"), providerStopped: true };
+      return { ...emptyRun(ok ? "inactivity" : "cancelled", ok ? "시험용 모델이 멈췄어요" : "실행을 중단했어요"), providerStopped: true };
     }
     if (scenario === "slow") {
       const ms = typeof p.options.delayMs === "number" ? p.options.delayMs : 1500;
-      if (!(await sleep(ms, task.signal))) return { ...emptyRun("cancelled", "중단됨"), providerStopped: true };
+      if (!(await sleep(ms, task.signal))) return { ...emptyRun("cancelled", "실행을 중단했어요"), providerStopped: true };
     }
-    if (scenario === "truncate") return { ...emptyRun("unparseable", "최종 결과 이벤트가 없다"), events: 3 };
+    if (scenario === "truncate") return { ...emptyRun("unparseable", "최종 결과를 받지 못했어요"), events: 3 };
     if (scenario === "fail") {
       return { ...emptyRun("failed", "시험용 모델이 실패를 보고했어요"), providerStopped: true, usage: { in: 50, out: 5, cacheRead: 0, cacheWrite: 0 }, usageComplete: true, cost: { usd, status: "estimated" } };
     }
@@ -89,11 +89,11 @@ export const fakeAdapter: BrainAdapter = {
       const targets = (Array.isArray(p.options.edits) ? (p.options.edits as { path: unknown }[]).map((e) => String(e.path)) : ["ORBIT_FAKE.md"]).slice(0, 20);
       for (const t of targets) {
         task.onEvidence?.({ kind: "tool", rawText: `write ${t}`, truncated: false });
-        task.onEvidence?.({ kind: "error", rawText: `거부(permission denied): 읽기 전용이라 ${t} 에 쓸 수 없다`, truncated: false });
+        task.onEvidence?.({ kind: "error", rawText: `거부(permission denied): 읽기 전용이라 ${t} 에 쓸 수 없어요`, truncated: false });
         task.onEvent?.({ kind: "tool", text: `write ${t}`, at: now() });
-        task.onEvent?.({ kind: "error", text: `거부(permission denied): 읽기 전용이라 ${t} 에 쓸 수 없다`, at: now() });
+        task.onEvent?.({ kind: "error", text: `거부(permission denied): 읽기 전용이라 ${t} 에 쓸 수 없어요`, at: now() });
       }
-      const text = `시험용 모델: 쓰기 ${targets.length}번이 거부됐다`;
+      const text = `시험용 모델의 쓰기 요청 ${targets.length}번이 거부됐어요`;
       task.onEvent?.({ kind: "text", text, at: now() });
       // ORB-200: 읽기 전용일 때만 거부를 근거로 싣는다(fake 는 개발 모드에서만 돈다).
       const denials = readOnly ? [{ tool: "write", count: targets.length }] : [];
@@ -101,12 +101,12 @@ export const fakeAdapter: BrainAdapter = {
     }
     const changed: string[] = [];
     // 읽기 전용 프로필은 쓰지 않는다 — 쓰라는 시나리오면 완료로 치지 않는다(fail-closed).
-    if (scenario === "edit" && readOnly) return { ...emptyRun("failed", "읽기 전용 모델에게 파일 쓰기 시나리오를 줬다"), providerStopped: true };
+    if (scenario === "edit" && readOnly) return { ...emptyRun("failed", "읽기 전용 모델이 파일 쓰기 시나리오를 받았어요"), providerStopped: true };
     if (scenario === "edit") {
       const edits = Array.isArray(p.options.edits) ? (p.options.edits as { path: string; content: string }[]) : [{ path: "ORBIT_FAKE.md", content: `# 시험용 모델이 쓴 파일\n\n${task.prompt.slice(0, 200)}\n` }];
       for (const e of edits.slice(0, 20)) {
         const abs = insideWorkspace(task.cwd, e.path);
-        if (abs === null || typeof e.content !== "string") return { ...emptyRun("failed", `작업공간 밖 경로를 거절했다: ${String(e.path)}`), providerStopped: true };
+        if (abs === null || typeof e.content !== "string") return { ...emptyRun("failed", "쓸 경로나 파일 내용을 확인해 주세요"), providerStopped: true };
         mkdirSync(dirname(abs), { recursive: true });
         writeFileSync(abs, e.content);
         changed.push(e.path);
@@ -118,7 +118,7 @@ export const fakeAdapter: BrainAdapter = {
     const matched = Object.entries(replies).find(([marker]) => task.prompt.includes(marker))?.[1];
     const answer = typeof matched === "string" ? matched : p.options.reply;
     const reply = typeof answer === "string" ? answer.slice(0, 512 * 1024) : null;
-    const finalText = reply ?? (changed.length > 0 ? `시험용 모델이 파일 ${changed.length}개를 고쳤다: ${changed.join(", ")}` : "시험용 모델: 할 일을 읽었다(고친 파일 없음)");
+    const finalText = reply ?? (changed.length > 0 ? `시험용 모델이 파일 ${changed.length}개를 고쳤어요. ${changed.join(", ")}` : "시험용 모델이 할 일을 읽었어요. 고친 파일은 없어요.");
     task.onEvent?.({ kind: "text", text: finalText, at: now() });
     return {
       outcome: "completed",
@@ -140,7 +140,7 @@ export const fakeAdapter: BrainAdapter = {
     return {
       status: "pass",
       checks: [
-        { code: "FAKE", level: "warn", message: "시험용 모델다 - 실제 모델이 아니다. 데모·시험에만 쓴다" },
+        { code: "FAKE", level: "warn", message: "시험용 모델이에요. 데모와 시험에만 써요" },
         { code: "SCENARIO", level: "info", message: `시나리오: ${String(p.options.scenario ?? (p.permission === "read-only" ? "ok" : "edit"))}` },
       ],
       version: "fake-1",

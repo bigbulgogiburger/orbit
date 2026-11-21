@@ -2,7 +2,7 @@
 // React 없는 순수 함수(시험이 직접 import). 단추가 하는 일은 만들기 창 종류(CreateKind) 또는 화면 주소로만 적는다.
 import { AGENT_NEED_BRAIN, BRAIN_LINK } from "./brains.ts";
 import { canMakeAgent } from "./setup.ts";
-import type { AttentionItem, WorkItem } from "./types.ts";
+import type { AttentionItem } from "./types.ts";
 
 /** 여기서 여는 만들기 창 종류(store 의 CreateKind 중 일부 — store.ts 는 React 를 물고 와 시험·서버 타입 검사가 못 읽는다). */
 export type NeedCreate = "repo" | "project" | "agent" | "work";
@@ -112,17 +112,14 @@ export const quietLead = (agents: number): string =>
     ? "아직 에이전트가 없어요. 아래 첫 세팅부터 해요."
     : "지금 기다리는 일이 없어요. 에이전트들이 지켜보고 있어요.";
 
-type MonitoringIssues = { work: readonly Pick<WorkItem, "id" | "externalRef">[]; monitoringWork?: readonly Pick<WorkItem, "id" | "externalRef">[] | undefined };
-
-/** 이미 별도 묶음에서 다루는 모니터링 이슈의 화면 주소. */
-export function monitoringIssueHrefs({ work, monitoringWork }: MonitoringIssues): Set<string> {
-  return new Set([...work, ...(monitoringWork ?? [])].filter((w) => w.externalRef?.startsWith("observe:")).map((w) => `#/work/${encodeURIComponent(w.id)}`));
-}
+/** 옛 서버 응답과 모르는 출처의 이슈는 확인할 줄로 남긴다. */
+export const unknownWorkOrigin = (item: AttentionItem): boolean =>
+  item.kind === "blocked" && item.notificationId === undefined && item.href.startsWith("#/work/") &&
+  item.workOrigin !== "ordinary" && item.workOrigin !== "monitoring";
 
 /** 홈 머리와 메뉴의 볼 일: 결정·적용과 막힘·확인 필요. 알림의 로딩·페이지 수와는 무관하다. */
-export function homeWaitingCount(items: readonly AttentionItem[], issues: MonitoringIssues): number {
-  const monitoring = monitoringIssueHrefs(issues);
-  return items.filter((i) => i.notificationId === undefined && !monitoring.has(i.href)).length;
+export function homeWaitingCount(items: readonly AttentionItem[]): number {
+  return items.filter((i) => i.notificationId === undefined && i.workOrigin !== "monitoring" && !unknownWorkOrigin(i)).length;
 }
 
 /**

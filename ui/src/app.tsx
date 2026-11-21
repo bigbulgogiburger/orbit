@@ -5,7 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { AppSidebar, navLabelOf } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { CreateDialogs } from "@/components/create-dialogs";
-import { EmptyState } from "@/components/common";
+import { PageHeader } from "@/components/common";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { SessionBanner } from "@/components/session-banner";
 import { Toaster } from "@/components/toaster";
@@ -57,16 +57,11 @@ function titleOf(r: RouteMatch): string {
 
 function NotFound() {
   return (
-    <div className="surface mx-auto max-w-lg">
-      <EmptyState
-        title="길을 잃었어요 - 없는 화면이에요"
-        hint="주소가 바뀌었거나 지워진 대상일 수 있어요."
-        action={
-          <Button asChild>
-            <a href="#/">홈으로</a>
-          </Button>
-        }
-      />
+    <div className="space-y-7">
+      <PageHeader title="없는 화면" description="주소가 바뀌었거나 지워진 대상일 수 있어요." />
+      <Button asChild>
+        <a href="#/">홈으로</a>
+      </Button>
     </div>
   );
 }

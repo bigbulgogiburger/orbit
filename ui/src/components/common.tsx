@@ -476,6 +476,8 @@ export function ActionButton<T, F = undefined>({
   size,
   disabled,
   disabledReason,
+  "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
   title,
   className,
   danger,
@@ -500,6 +502,8 @@ export function ActionButton<T, F = undefined>({
   disabled?: boolean;
   /** 꺼졌을 때 단추 바로 뒤에 보이는 이유 한 줄(ORB-265) — title(마우스 올림)만으로 두지 않는다. 켜져 있으면 그리지 않는다. */
   disabledReason?: string | null;
+  "aria-label"?: string;
+  "aria-describedby"?: string;
   title?: string;
   className?: string;
   danger?: boolean;
@@ -527,6 +531,7 @@ export function ActionButton<T, F = undefined>({
   if (whyRef.current === null) whyRef.current = `act-why-${++whySeq}`;
   const whyId = whyRef.current;
   const why = disabled === true && !sessionChanged ? disabledReason : null;
+  const description = [ariaDescribedBy, why ? whyId : null, busy || result ? `${whyId}-result` : null].filter(Boolean).join(" ") || undefined;
   const returnFocus = useRef<ReturnType<typeof actionFocusReturn> | null>(null);
   // 같은 순간 두 번 누르기를 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
   const running = useRef(false);
@@ -578,7 +583,8 @@ export function ActionButton<T, F = undefined>({
         disabled={off}
         aria-disabled={busy || undefined}
         title={sessionChanged ? SESSION_CHANGED_REASON : title}
-        aria-describedby={why ? whyId : busy || result ? `${whyId}-result` : undefined}
+        aria-label={ariaLabel}
+        aria-describedby={description}
         className={cn("aria-disabled:pointer-events-none aria-disabled:opacity-50", className)}
         aria-busy={busy || undefined}
         onClick={(e) => {

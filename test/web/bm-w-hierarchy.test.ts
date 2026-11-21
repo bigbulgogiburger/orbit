@@ -288,21 +288,21 @@ test("W4 배포 입구는 공개 도우미를 한 번 부르고 권한·대상�
 });
 test("W8 첫 말은 같은 순간 두 번 제출해도 한 번 보내고 실패 뒤 다시 보낼 수 있다", async () => {
   const requests: { reject: (e: Error) => void }[] = [];
+  const props = { agentId: "agent", list: { data: { sessions: [], canChat: true }, error: null, reload() {} } };
   const render = screen("components/work-chat.tsx", {
-    "@/hooks/use-api": { useApi: () => ({ data: { sessions: [], canChat: true }, error: null, reload() {} }) },
     "@/lib/store": { useStore: () => null, toast() {}, clearChatReturn() {} },
     "@/lib/api": { enc: encodeURIComponent, post: () => new Promise((_resolve, reject) => requests.push({ reject })) },
   });
-  let tree = render("AgentWorkChat", { agentId: "agent" });
+  let tree = render("AgentWorkChat", props);
   nodes(tree).find((n) => n.type === "Textarea")!.props.onChange({ target: { value: "오류를 고쳐 주세요" } });
-  tree = render("AgentWorkChat", { agentId: "agent" });
+  tree = render("AgentWorkChat", props);
   const submit = nodes(tree).find((n) => n.type === "form")!.props.onSubmit;
   submit({ preventDefault() {} }); submit({ preventDefault() {} });
   assert.equal(requests.length, 1);
-  assert.match(text(render("AgentWorkChat", { agentId: "agent" })), /대화 시작하는 중/);
+  assert.match(text(render("AgentWorkChat", props)), /대화 시작하는 중/);
   requests[0]!.reject(new Error("다시 시도해 주세요"));
   await new Promise(setImmediate);
-  tree = render("AgentWorkChat", { agentId: "agent" });
+  tree = render("AgentWorkChat", props);
   const retry = nodes(tree).find((n) => n.type === "form")!.props.onSubmit;
   retry({ preventDefault() {} });
   assert.equal(requests.length, 2);

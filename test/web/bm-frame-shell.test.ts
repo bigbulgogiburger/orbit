@@ -20,8 +20,6 @@ function sidebar(data: Partial<typeof loaded>, errors: string[] = []) {
       attention: available("/api/attention"), approvals: available("/api/approvals?status=open&status=answered"),
       work: available("/api/work"), agents: available("/api/agents?all=1"),
     },
-    // 홈 '볼 일' 수는 모니터링 이슈 분류까지 끝나야 보인다(RV11) - 이 대역은 대기열을 읽으면 분류가 끝난 것으로 둔다(모니터링 이슈 목록은 대역에 없다)
-    waitingState: available("/api/attention") ? "ready" : "loading",
   };
   runInNewContext(transformSync(ui("components/app-sidebar.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx" }).code, {
     module, exports: module.exports,

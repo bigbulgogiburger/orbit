@@ -326,16 +326,18 @@ function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "cust
         meta={full ? `${WORK_KIND[r.kind] ?? r.kind} · ${r.customerName ?? "고객사 없음"}` : WORK_KIND[r.kind] ?? r.kind}
         badges={<><PriorityChip p={r.priority} />{noSla ? <Tone tone="warn" title={noSla.replace(/ -$/, "")}>▲ SLA 없음</Tone> : <Tone tone={sla.tone}>{sla.sym} {urgent.label} {sla.text}{urgent.deadline && !["none", "closed", "met", "missed"].includes(urgent.state) && <When iso={urgent.deadline} />}</Tone>}{r.contractNote ? <Tone tone="warn" title={`계약 기간 밖: ${r.contractNote}`}>▲ 계약 기간 밖</Tone> : <StateBadge k={r.status} table={WORK} />}</>}
         action={
-          <span className="flex items-center gap-1">
-            {full && r.respondedAt === null && !closed && <ActionButton size="sm" variant="outline"
-              confirmTitle="첫 응답을 기록할까요?" confirm={`'${r.title}' 에 지금 시각을 첫 응답으로 남겨요. 첫 응답은 되돌릴 수 없고 SLA 응답 판정에 쓰여요.`} confirmLabel="응답함"
-              onAct={() => post<{ already: boolean }>(`/api/work/${enc(r.workItemId)}/respond`, {})} ok={(x) => x.already ? "이미 응답한 요청이에요" : "첫 응답을 기록했어요"} after={refresh}>응답함</ActionButton>}
-            <Button size="icon-sm" variant="ghost" aria-expanded={open} aria-controls={detailId} aria-label={`${r.title} 기한 자세히`} onClick={() => setOpen((v) => !v)}>
-              <ChevronDown className={cn("size-4 transition-transform", !open && "-rotate-90")} aria-hidden="true" />
-            </Button>
-          </span>
+          <Button size="icon-sm" variant="ghost" aria-expanded={open} aria-controls={detailId} aria-label={`${r.title} 기한 자세히`} onClick={() => setOpen((v) => !v)}>
+            <ChevronDown className={cn("size-4 transition-transform", !open && "-rotate-90")} aria-hidden="true" />
+          </Button>
         }
       />
+      {full && r.respondedAt === null && !closed && (
+        <div className="flex flex-wrap items-center gap-2 px-3 pb-2">
+          <ActionButton size="sm" variant="outline" aria-label={`응답함 - ${r.title} 첫 응답`}
+            confirmTitle="첫 응답을 기록할까요?" confirm={`'${r.title}' 에 지금 시각을 첫 응답으로 남겨요. 첫 응답은 되돌릴 수 없고 SLA 응답 판정에 쓰여요.`} confirmLabel="응답함"
+            onAct={() => post<{ already: boolean }>(`/api/work/${enc(r.workItemId)}/respond`, {})} ok={(x) => x.already ? "이미 응답한 요청이에요" : "첫 응답을 기록했어요"} after={refresh}>응답함</ActionButton>
+        </div>
+      )}
       <div id={detailId} hidden={!open} className="space-y-2 border-t border-border p-3 text-xs">
         {deadlines.map((d) => <div key={d.label} className="flex flex-wrap items-center gap-2"><span>{d.label}</span><SlaBadge state={d.state} deadline={d.deadline} at={d.at} /></div>)}
         {r.contractNote && <div className="flex flex-wrap items-center gap-2"><span>상태</span><StateBadge k={r.status} table={WORK} /></div>}
