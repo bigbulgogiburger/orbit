@@ -7,7 +7,8 @@ const read = (path: string) => readFileSync(new URL(`../../ui/src/${path}`, impo
 
 test("ORB-372 merge·push 진행을 위 상태 줄에 전달하고 AI 리뷰 갱신에 옛 결과를 숨긴다", () => {
   const s = read("pages/repo.tsx");
-  assert.ok(s.includes("onMergeBusy={setMerging}") && s.includes("onPushBusy={setPushing}"));
+  assert.ok(s.includes("const mergeRequest = useStore(mergeRequests).get(base)") && s.includes("onPushBusy={setPushing}"));
+  assert.ok(s.includes("gate.data?.targetRef === mergeRequest.target && gate.data.gateHash === mergeRequest.gateHash"));
   assert.ok(s.includes("AI 리뷰 근거를 다시 읽고 있어요"));
   assert.ok(s.includes('isEffective(latest) && latest?.answer === "approve"'));
 });

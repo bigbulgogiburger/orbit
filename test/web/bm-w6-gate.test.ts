@@ -191,13 +191,12 @@ test("상자 안 목록은 bare, 머리는 아래 여백 없음 - 상자 안 상
     const s = ui(f);
     for (let j = s.indexOf("<PageHeader"); j >= 0; j = s.indexOf("<PageHeader", j + 1)) {
       headers++;
-      const held = /const (\w+) = \(?\s*$/.exec(s.slice(Math.max(0, j - 40), j));
+      const held = /const (\w+) = (?:\([^()]*\) => |\()?\s*$/.exec(s.slice(Math.max(0, j - 64), j));
       if (held === null) { assert.match(wrapper(s, j), SPACED, `${f}: 머리를 감싼 틀에 구역 간격이 없다`); continue; }
       // 변수에 담아 여러 갈래에서 쓰는 머리 - 쓰는 자리마다 그 바로 앞의 틀을 본다
-      const use = `{${held[1]}}`;
-      let uses = 0;
-      for (let k = s.indexOf(use); k >= 0; k = s.indexOf(use, k + 1)) { uses++; assert.match(wrapper(s, k), SPACED, `${f}: ${use} 를 감싼 틀에 구역 간격이 없다`); }
-      assert.ok(uses > 0, `${f}: 머리 변수 ${use} 를 쓰는 곳이 없다`);
+      const uses = [...s.matchAll(new RegExp(`\\{${held[1]}(?:\\([^()]*\\))?\\}`, "g"))];
+      for (const use of uses) assert.match(wrapper(s, use.index), SPACED, `${f}: ${use[0]} 를 감싼 틀에 구역 간격이 없다`);
+      assert.ok(uses.length > 0, `${f}: 머리 변수 ${held[1]} 를 쓰는 곳이 없다`);
     }
   }
   assert.ok(headers >= 20, `머리를 다 못 읽었다: ${headers}`);

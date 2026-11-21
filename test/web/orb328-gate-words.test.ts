@@ -77,7 +77,9 @@ test("ORB-328 1~4 합칠 것이 없는 변경: 꺼진 「merge」 이유는 '합
   assert.equal(text(off).includes("풀어 주세요"), false, "위 '풀지 않아도 돼요'와 반대 말");
   const merge = nodes(nothing).find((n) => n.type === "ActionButton" && text(n).includes("merge"))!;
   assert.equal(merge.props.disabled, true, "판정 조건(canMerge)은 그대로");
-  assert.equal(merge.props.title, checkHelp.nothingMergeText("main"));
+  const actionRow = nodes(nothing).find((n) => n.props["data-repo-action"] === "merge");
+  assert.ok(actionRow);
+  assert.deepEqual(nodes(actionRow).filter((n) => n.props["data-testid"] === "merge-off").map(text), [checkHelp.nothingMergeText("main")]);
   assert.equal(text(nothing).includes("다른 작업 폴더에 체크아웃돼 있어요"), false, "합칠 것이 없는데 'merge 하면 그 폴더도 맞춰요'");
   // 보통 보류는 그대로 — 풀어야 할 이유가 있다
   const hold = renderGate({});

@@ -20,7 +20,7 @@ import { ANSWERED_ELSEWHERE, type AnswerMark, type RepoRange, aiReviewTitle, ans
 import { type GateRefusal, type MergeGate, type MergeResult, MERGED_NOW_MS, keepMergedNow, mergedCardState, canSubmitMerge, nothingToMerge, shownGate, keepRefusal, refusalFor, type GateRefusals } from "@/lib/merge-gate";
 import { focusSection } from "@/lib/focus-section";
 import { ANSWER, STATE } from "@/lib/labels";
-import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
+import { bumpChange, mergeRequests, sessionStore, toast, useStore } from "@/lib/store";
 import type { CardOption, CardState, ProjectDetail } from "@/lib/types";
 import { ro } from "@/lib/plain";
 
@@ -64,13 +64,15 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   // 「검사 실행」이 정책 없음(NO_POLICY)으로 거절되면 원문 대신 어디에 무엇을 두는지 안내를 띄운다(ORB-253).
   const [noPolicy, setNoPolicy] = useState(false);
   const [pushReady, setPushReady] = useState(false);
-  const [merging, setMerging] = useState(false);
+  const mergeRequest = useStore(mergeRequests).get(base);
   const [pushing, setPushing] = useState(false);
   const [priorReviewEvidence, setPriorReviewEvidence] = useState<CardState | null>(null);
   // 머리의 파일 수 - null 은 읽는 중, "failed" 는 못 읽음(실패를 진행 중으로 보이지 않는다). 커밋 수는 서버가 주지 않아 쓰지 않는다.
   const [changeTotals, setChangeTotals] = useState<{ files: number; added: number; deleted: number } | "failed" | null>(null);
   const card = useApi<CardState>(rangeUrl(`${base}/card`, range));
   const gate = useApi<MergeGate>(card.data?.available && card.data.view ? rangeUrl(target === "" ? `${base}/merge-gate` : `${base}/merge-gate?target=${enc(target)}`, range) : null);
+  const merging = mergeRequest !== undefined && gate.error === null &&
+    gate.data?.targetRef === mergeRequest.target && gate.data.gateHash === mergeRequest.gateHash;
   const prov = useApi<Provenance>(rangeUrl(`${base}/provenance`, range));
   const err = proj.error ?? card.error;
   const session = useStore(sessionStore);
@@ -229,7 +231,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const st = cardStatusOf(latest, c.viewHash);
   const stText = cardStatusText(st);
   const approved = isEffective(latest) && latest?.answer === "approve";
-  const mergeReady = gate.error === null && canSubmitMerge(shownGate(gate.data, refusal), approved, gate.refreshing, settling);
+  const mergeReady = mergeRequest === undefined && gate.error === null && canSubmitMerge(shownGate(gate.data, refusal), approved, gate.refreshing, settling);
   const waiting = waitingCards(c.others);
   const past = (c.others ?? []).filter(o => !waiting.includes(o));
   const otherRows = (others: NonNullable<CardState["others"]>) => <ListGroup>{others.map(o => {
@@ -342,7 +344,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
         <Section title="변경 속성"><KV rows={[["저장소 경로", repo?.path ? <IdChip id={repo.path} /> : "확인 못 함"], ["base", <IdChip id={v.base} />], ["head", <IdChip id={v.head} />], ["tree", <IdChip id={v.tree} />], [v.policy.source === "user-pinned" ? "고정한 정책" : "base 의 정책", <IdChip id={v.policy.fingerprint} />], ["물은 사람", lead?.name ?? "Orbit"], ["카드 버전", c.latest ? `v${c.latest}` : "아직 받지 않음"]]} /></Section>
       </aside>
       <div className="order-3 min-w-0 space-y-7 lg:col-start-1 lg:row-start-2">
-        <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} fixes={gateFixes} onPushReady={setPushReady} onMerged={rememberMerge} approved={approved} settling={settling} onPushed={setPushedNow} onRefusal={takeRefusal} refusal={refusal} onMergeBusy={setMerging} onPushBusy={setPushing} />
+        <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} fixes={gateFixes} onPushReady={setPushReady} onMerged={rememberMerge} approved={approved} settling={settling} mergeInProgress={mergeRequest !== undefined} onPushed={setPushedNow} onRefusal={takeRefusal} refusal={refusal} onPushBusy={setPushing} />
         {merged && deployPanel}
         <ProvenancePanel p={prov.data} />
         <Section title="카드 버전"><ListGroup empty={<EmptyState compact title={noDecision !== null ? "결정 카드가 없어요" : "이 변경의 결정 카드를 아직 받지 않았어요"} hint={noDecision !== null ? "결정할 것이 없는 변경이라 카드를 받지 않아요." : "답하기에서 결정 카드를 받아 주세요."}

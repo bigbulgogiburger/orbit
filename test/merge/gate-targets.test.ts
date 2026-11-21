@@ -18,6 +18,30 @@ import { type World, decide, mergeWorld, moveMain, oidOf, gateOf, throwsCode, we
 
 after(cleanup);
 
+test("FX 2: 같은 저장소에서 서로 다른 branch의 merge도 동시에 실행할 수 없다", async () => {
+  const w = await mergeWorld();
+  await decide(w);
+  git(w.path, ["branch", "other", "main"]);
+  const request = { projectId: w.projectId, path: w.path, person: w.owner, via: web };
+  const targets = ["refs/heads/main", "refs/heads/other"];
+  const gates = await Promise.all(targets.map((targetRef) => mergeGate(w.app, { ...request, targetRef })));
+  assert.deepEqual(gates.map((gate) => gate.verdict), ["PASS", "PASS"]);
+  const results = await Promise.allSettled(gates.map((gate) => mergeNow(w.app, {
+    ...request, targetRef: gate.targetRef, seenGateHash: gate.gateHash,
+  })));
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  const refused = results.findIndex((r) => r.status === "rejected");
+  const outcome = results[refused];
+  assert.ok(outcome?.status === "rejected");
+  assert.equal(outcome.reason.code, "CONFLICT");
+  assert.match(outcome.reason.message, /MERGE_IN_PROGRESS/);
+  const targetRef = targets[refused]!;
+  assert.equal(oidOf(w.path, targetRef), gates[refused]!.targetOid);
+  const retry = await mergeGate(w.app, { ...request, targetRef });
+  assert.equal(retry.verdict, "PASS");
+  assert.ok((await mergeNow(w.app, { ...request, targetRef, seenGateHash: retry.gateHash })).newOid);
+});
+
 test("ORB-79 R9: 체크아웃된 대상이 마지막 확인 전에 빨리 감겨도 옛 tip으로 merge 하지 않는다", async () => {
   const w = await mergeWorld();
   await decide(w);

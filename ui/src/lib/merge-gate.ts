@@ -44,6 +44,7 @@ export type MergeResult = { targetRef: string; oldOid: string; newOid: string; m
 
 /** 확인창을 여는 순간 본 판정. 범위(head·base)를 모르면 null — 보낼 것이 없다. */
 export type SeenGate = { gateHash: string; head: string; base: string; target: string };
+export const MERGE_IN_PROGRESS_TEXT = "이 저장소에서 merge가 이미 진행 중이에요. 끝난 뒤 다시 눌러 주세요.";
 
 export function seenGateOf(g: MergeGate | null | undefined): SeenGate | null {
   if (g === null || g === undefined) return null;
@@ -193,6 +194,7 @@ export function pushResultText(r: PushResult): string {
 export type GateRefusal = { hash: string; text: string; until?: unknown };
 
 const REFUSAL_TEXT: Record<string, string> = {
+  MERGE_IN_PROGRESS: MERGE_IN_PROGRESS_TEXT,
   GATE_CHANGED: "화면에서 본 뒤 판정이 바뀌었어요 - 판정을 다시 읽었어요. 새 판정을 확인하고 다시 눌러 주세요",
   TARGET_MOVED: "그 사이 대상 branch 가 움직였어요 - 합치지 않았어요. 판정을 다시 읽었어요",
   RECHECK_REQUIRED: "합친 결과가 판정 때와 달라요 - 합치지 않았어요. 판정을 다시 읽었어요",
