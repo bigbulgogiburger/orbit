@@ -41,7 +41,7 @@ function expand(n: unknown): unknown {
   if (n === null || typeof n !== "object") return n;
   const v = n as VNode;
   if (typeof v.type === "function") return expand((v.type as (p: unknown) => unknown)({ ...v.props, children: v.children }));
-  const slots = v.type === "ListRow" ? [v.props.title, v.props.meta, v.props.badges, v.props.time, v.props.action] : v.type === "EmptyState" ? [v.props.action] : [];
+  const slots = v.type === "ListRow" ? [v.props.title, v.props.meta, v.props.badges, v.props.time, v.props.action] : v.type === "EmptyState" || v.type === "Section" ? [v.props.action] : [];
   return { ...v, children: [...v.children, ...slots].map(expand) };
 }
 function flat(n: unknown, out: VNode[] = []): VNode[] {
@@ -56,8 +56,10 @@ function text(n: unknown): string {
   return String(n);
 }
 /** 실제 runs.tsx 를 vm 에서 그린다 — useApi 는 부른 길을 적고 미리 준 응답을 돌려준다. */
-function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error }>) {
+function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error }>, get?: (p: string) => Promise<unknown>, project = "") {
   const calls: (string | null)[] = [];
+  const hooks: unknown[] = [];
+  let cursor = 0;
   const module = { exports: {} as Record<string, (p: unknown) => unknown> };
   const common = ui("components/common.tsx");
   const emptySource = common.slice(common.indexOf("export function EmptyState("), common.indexOf("/** 먼저 할 일 단추들"));
@@ -70,15 +72,28 @@ function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown;
     jsx,
     require(name: string) {
       if (name === "@/hooks/use-api") return { useApi: (p: string | null) => { if (p !== null) calls.push(p); /* null 은 요청하지 않음(use-api) */ const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, loading: false, reload() {} }; } };
-      if (name === "@/lib/api") return { enc: encodeURIComponent };
+      if (name === "@/lib/api") return { enc: encodeURIComponent, get };
       // ORB-294: 빈 실행 기록은 에이전트 유무로 길을 고른다 — 일하는 에이전트가 있으면 두뇌 목록을 읽지 않는다
-      if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, agents: [{ status: "active" }] }) };
+      if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, agents: [{ status: "active" }], projects: [{ id: "p&x", name: "프로젝트" }] }) };
       if (name === "@/hooks/use-permit") return { usePermit: () => ({ whyCreate: () => null, estop: { now: undefined, canLift: false } }) };
       if (name === "@/lib/empty") return { ...empty, runsEmpty: () => ({ title: "실행 기록이 없어요", hint: "", action: { label: "하트비트로", href: "#/heartbeat" } }) }; // 실행 기록 빈 상태 고르기는 진짜(ORB-312)
       if (name === "@/lib/clarify") return clarify;
       if (name === "@/lib/run-text") return runText; // ORB-255 — 실행 줄 글·종류 이름(진짜 모듈)
       if (name === "@/lib/run-filter") return runFilter; // ORB-297 — 거르기 주소(진짜 모듈)
-      if (name === "react") return { useState: <T,>(v: T | (() => T)) => [typeof v === "function" ? (v as () => T)() : v, () => {}] };
+      if (name === "react") return {
+        useState: (v: unknown) => {
+          const at = cursor++;
+          if (!(at in hooks)) hooks[at] = typeof v === "function" ? v() : v;
+          return [hooks[at], (next: unknown) => { hooks[at] = typeof next === "function" ? next(hooks[at]) : next; }];
+        },
+        useRef: (v: unknown) => {
+          const at = cursor++;
+          if (!(at in hooks)) hooks[at] = { current: v };
+          return hooks[at];
+        },
+        useEffect() {},
+      };
+      if (name === "@/lib/store") return { sessionChangeStore: { get: () => null } };
       if (name === "@/lib/utils") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
       if (name === "@/lib/format") return { usd: String, num: String };
       if (name === "@/lib/labels") return { COST_STATUS: {}, RUN_KIND: {} };
@@ -86,15 +101,78 @@ function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown;
       return new Proxy({}, { get: (_, key) => String(key) });
     },
   });
-  const tree = expand(module.exports.RunsPage!({ focus }));
-  return { calls, tree, nodes: flat(tree), text: text(tree) };
+  return () => {
+    cursor = 0;
+    const tree = expand(module.exports.RunsPage!({ focus, project }));
+    return { calls, tree, nodes: flat(tree), text: text(tree) };
+  };
 }
+const renderRuns = (focus: RunFocus, responses: Parameters<typeof runsScreen>[1]) => runsScreen(focus, responses)();
 // 목록은 기본 거르기(관측 정기 읽기 숨김, ORB-297)로 읽는다 — 가리킨 실행은 그 거르기와 상관없이 따로 읽는다.
 const LIST_PATH = runFilter.runsQuery(runFilter.DEFAULT_RUN_FILTER);
 const LIST = { [LIST_PATH]: { data: { runs: [] } } };
 // 거른 목록이 비면 거르지 않은 전체가 있는지 한 번 더 본다(ORB-312 1) — 처음 빈 상태인지 거르기 안내인지 고르려고.
 const ANY_PATH = "/api/runs?limit=1";
 const oldRun = { id: "run-old-1", kind: "delegate", status: "held", summary: "근거", error: null, outcome: "no-change", costUsd: null, costStatus: "none", refs: {}, startedAt: "2026-10-01T00:00:00Z", agentId: null, brain: "ro", usage: null };
+
+test("ORB-395: more uses the same filters, retries its cursor, and finishes only at null", async () => {
+  const projectId = "p&x";
+  const filter = { ...runFilter.DEFAULT_RUN_FILTER, projectId };
+  const first = { ...oldRun, id: "run-first" };
+  const second = { ...oldRun, id: "run-second" };
+  const calls: string[] = [];
+  let resolvePage!: (data: unknown) => void;
+  let rejectPage!: (error: Error) => void;
+  const responses = {
+    [runFilter.runsQuery(filter)]: { data: { runs: [first], nextCursor: "first page/cursor" } },
+    [runFilter.runsQuery({ ...filter, problemsOnly: true })]: { data: { runs: [first], nextCursor: null } },
+  };
+  const render = runsScreen({ asked: false, id: null }, responses, (path) => {
+    calls.push(path);
+    return new Promise((resolve, reject) => { resolvePage = resolve; rejectPage = reject; });
+  }, projectId);
+  const button = (name: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === name);
+  const click = (name: string) => (button(name)!.props.onClick as () => void)();
+  const settle = () => new Promise((done) => setImmediate(done));
+  const ids = () => render().nodes.filter((n) => n.type === "IdChip").map((n) => n.props.id);
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+  const more = button("더 보기");
+  assert.ok(more);
+  (more.props.onClick as () => void)();
+  (more.props.onClick as () => void)();
+  assert.equal(calls.length, 1);
+  const query = new URL(calls[0]!, "http://localhost").searchParams;
+  assert.deepEqual(Object.fromEntries(query), { limit: "100", hide: "observe-read", projectId, before: "first page/cursor" });
+  rejectPage(new Error("fixture"));
+  await settle();
+  assert.match(render().text, /이어 읽지 못했어요/);
+  assert.deepEqual(ids(), [first.id]);
+  click("더 보기");
+  assert.equal(calls[1], calls[0]);
+  responses[runFilter.runsQuery(filter)] = { data: { runs: [{ ...first, id: "run-newer" }], nextCursor: "new first" } };
+  resolvePage({ runs: [first, second], nextCursor: "next" });
+  await settle();
+  assert.deepEqual(ids(), [first.id, second.id]);
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+  click("더 보기");
+  assert.equal(new URL(calls[2]!, "http://localhost").searchParams.get("before"), "next");
+  resolvePage({ runs: [], nextCursor: null });
+  await settle();
+  assert.deepEqual(ids(), [first.id, second.id]);
+  assert.match(render().text, /전체를 읽었어요/);
+  assert.equal(button("더 보기"), undefined);
+  click("실패·보류만");
+  click("전체 결과");
+  assert.deepEqual(ids(), ["run-newer"]);
+  click("더 보기");
+  click("실패·보류만");
+  resolvePage({ runs: [{ ...oldRun, id: "run-too-late" }], nextCursor: null });
+  await settle();
+  assert.deepEqual(ids(), [first.id]);
+  assert.match(render().text, /전체를 읽었어요/);
+  assert.ok(render().calls.includes(runFilter.runsQuery({ ...filter, problemsOnly: true })));
+  assert.equal(button("더 보기"), undefined);
+});
 
 test("ORB-200-R1 해시 길 - #/runs?run=<id> 를 실행 화면 길로 읽고 run 을 넘긴다(모양이 틀리면 id 없음) · App 이 RunsPage 에 넘긴다", () => {
   const r = parseHash("#/runs?run=run-old-1");
@@ -128,6 +206,7 @@ test("ORB-200-R1 실행 화면 - run 값 모양이 틀리면 서버에 묻지 �
   const none = renderRuns({ asked: false, id: null }, LIST);
   assert.deepEqual(none.calls, [LIST_PATH, ANY_PATH]);
   assert.doesNotMatch(none.text, /찾지 못했어요|가리킨 실행/);
+  assert.doesNotMatch(none.text, /전체를 읽었어요/);
 });
 
 test("ORB-312 1 실행 화면 렌더 - 전체가 0건이면 기본 거르기가 켜져 있어도 처음 빈 상태, 가려진 실행이 있을 때만 거르기 안내", () => {

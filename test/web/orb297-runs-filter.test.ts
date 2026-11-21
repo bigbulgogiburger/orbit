@@ -5,7 +5,7 @@ import test, { after } from "node:test";
 import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { endRun, listRuns, startRun } from "../../src/org/runs.ts";
-import { canLoadMore, DEFAULT_RUN_FILTER, RUN_MAX, runsQuery } from "../../ui/src/lib/run-filter.ts";
+import { DEFAULT_RUN_FILTER, RUN_MAX, runsQuery } from "../../ui/src/lib/run-filter.ts";
 import { cleanup, client, clock, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
@@ -34,7 +34,8 @@ test("ORB-395: a project run page reports truncation and reaches older manual re
   const ws = await serve(w.app);
   const c = client(ws, await login(w.app, ws, w.owner.id));
   // The current project run history consumer still reads the same runs array.
-  const endpoint = runsQuery({ ...DEFAULT_RUN_FILTER, projectId: w.project.id, hideObserveReads: false, limit: RUN_MAX });
+  const filter = { ...DEFAULT_RUN_FILTER, projectId: w.project.id, hideObserveReads: false, limit: RUN_MAX };
+  const endpoint = runsQuery(filter);
   type Page = { runs: { id: string; projectId: string }[]; nextCursor: string | null };
   const first = await c.get(endpoint);
   assert.equal(first.status, 200);
@@ -46,8 +47,7 @@ test("ORB-395: a project run page reports truncation and reaches older manual re
 
   time.advance(1000);
   const concurrent = w.add("delegate", "succeeded");
-  const cursor = `&before=${encodeURIComponent(p1.nextCursor)}`;
-  const next = await c.get(endpoint + cursor);
+  const next = await c.get(runsQuery(filter, p1.nextCursor));
   assert.equal(next.status, 200);
   const p2 = next.json as Page;
   assert.deepEqual(p2.runs.map(r => r.id), [newer[0], readNow]);
@@ -55,7 +55,7 @@ test("ORB-395: a project run page reports truncation and reaches older manual re
   const joined = [...p1.runs, ...p2.runs].map(r => r.id);
   assert.equal(new Set(joined).size, 1002);
   assert.ok(!joined.includes(outsideRun.id) && !joined.includes(concurrent));
-  const hidden = await c.get(`${endpoint}${cursor}&hide=observe-read`);
+  const hidden = await c.get(runsQuery({ ...filter, hideObserveReads: true }, p1.nextCursor));
   assert.equal(hidden.status, 200);
   assert.deepEqual((hidden.json as Page).runs.map(r => r.id), [newer[0]]);
   assert.equal((hidden.json as Page).nextCursor, null);
@@ -177,17 +177,15 @@ test("프로젝트 상세: 뺀 정기 읽기가 없으면 뺐다고 말하지 �
   assert.equal(after.runs.length, 3, "성공한 정기 읽기가 목록에 남았다");
 });
 
-test("ORB-297 S71 화면 - 기본은 모니터링 정기 읽기 숨김, 실패·보류만 알약, 더 보기는 100건씩(상한 1000)", () => {
+test("ORB-297 S71 화면 - 정기 읽기 숨김과 실패·보류 선택을 커서에도 보낸다", () => {
   assert.equal(runsQuery(DEFAULT_RUN_FILTER), "/api/runs?limit=100&hide=observe-read");
   assert.equal(runsQuery({ ...DEFAULT_RUN_FILTER, problemsOnly: true, hideObserveReads: false, limit: 200 }), "/api/runs?limit=200&status=failed%2Cheld");
-  assert.equal(canLoadMore(100, DEFAULT_RUN_FILTER), true);
-  assert.equal(canLoadMore(40, DEFAULT_RUN_FILTER), false);
-  assert.equal(canLoadMore(RUN_MAX, { ...DEFAULT_RUN_FILTER, limit: RUN_MAX }), false);
+  assert.equal(runsQuery({ ...DEFAULT_RUN_FILTER, problemsOnly: true, limit: RUN_MAX + 100 }, "run 1"), "/api/runs?limit=1000&status=failed%2Cheld&hide=observe-read&before=run+1");
   const page = read("ui/src/pages/runs.tsx");
-  assert.match(page, /const q = useApi<\{ runs: Run\[\] \}>\(runsQuery\(filter\)\);/);
+  assert.match(page, /const q = useApi<RunPage>\(runsQuery\(filter\)\);/);
   assert.match(page, />실패·보류만<\/FilterChip>/);
   assert.match(page, /<Checkbox checked=\{filter\.hideObserveReads\}[^\n]+\/>\s*모니터링 정기 읽기 숨기기\s*<\/label>/);
-  assert.match(page, /canLoadMore\(runs\.length, filter\) && \(/);
+  assert.match(page, /get<RunPage>\(runsQuery\(filter, cursor\)\)/);
 });
 
 test("ORB-297 S09 배포 대상 규칙 칸을 고치면 그 칸의 JSON 오류를 지운다", () => {
