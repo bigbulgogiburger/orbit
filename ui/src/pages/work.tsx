@@ -154,9 +154,9 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
       <span className="text-muted-foreground">거르는 중</span>
       {goalId !== "" && <Tone tone="brand">목표 · {goal?.title ?? (goals.data ? "찾지 못한 목표" : "읽는 중")}{goal && goal.children.length > 0 ? " (하위 목표 포함)" : ""}</Tone>}
       {status !== "" && <StateBadge k={status} table={WORK} />}
-      <a href={clearHref} className="text-xs font-medium text-primary hover:underline">
+      {items.length > 0 && <a href={clearHref} className="text-xs font-medium text-primary hover:underline">
         거르기 풀기
-      </a>
+      </a>}
     </div>
   );
   if (dir.ready && dir.projects.length === 0)
@@ -194,9 +194,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
         </Notice>
       )}
       {items.length === 0 && filtered ? (
-        <div className="surface">
-          <EmptyState title="조건에 맞는 것이 없어요" hint={keepProject && projectId !== "" ? "목표·상태 거르기를 풀면 이 프로젝트의 이슈가 모두 보여요." : "프로젝트·목표·상태 거르기를 풀면 모든 이슈가 보여요."} action={<Button asChild variant="outline"><a href={clearHref}>거르기 풀기</a></Button>} />
-        </div>
+        <EmptyState onClearFilters={() => go(clearHref)} compact />
       ) : items.length === 0 ? (
         <div className="surface">
           <EmptyState
