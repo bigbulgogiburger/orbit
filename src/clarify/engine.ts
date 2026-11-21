@@ -315,9 +315,21 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
       const calls: { name: string; input: unknown }[] = [];
       let toolEvents = 0;
       const prompt = outputMasker(secretValues(app.env))(promptFor(app, p, s, mode, readDir !== null));
-      recordTurnStage(app, s, owner, "model");
-      const res = await runBrain(app, used, { cwd, prompt, signal: shutdownSignal(app), runId, onSpawn: (pid) => touchRun(app, runId!, { pid }), onEvent: (e) => { if (e.kind === "tool") toolEvents++; }, onToolUse: (t) => { calls.push(t); } });
-      recordTurnStage(app, s, owner, "validate");
+      let modelStarted = false;
+      const model = (): void => {
+        if (modelStarted) return;
+        recordTurnStage(app, s, owner, "model");
+        modelStarted = true;
+      };
+      const res = await runBrain(app, used, {
+        cwd, prompt, signal: shutdownSignal(app), runId,
+        onSpawn: (pid) => { touchRun(app, runId!, { pid }); model(); },
+        onEvent: (e) => {
+          if (e.kind === "init") model(); // In-process test models have no child PID.
+          if (e.kind === "tool") toolEvents++;
+        },
+        onToolUse: (t) => { calls.push(t); },
+      });
       // 판정 중 어떤 예외도 밖으로 내지 않는다 — 예외 = 그 턴 무효(run 은 rejected 로 사용량과 함께 끝난다, crash 아님).
       if (toolEvents + calls.length > 0) {
         try { toolUsed = readDir === null || toolEvents > calls.length || calls.some((c) => !readToolCall(c.name, c.input, readDir)); } catch { toolUsed = true; }
@@ -330,7 +342,8 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
       const stop3 = startedOrHeld(admit(app, req()));
       if (stop3) { held(stop3, cost); return finish(); }
       let reply: Reply | null = null;
-      if (!mustHold(res) && !toolUsed) {
+      if (!mustHold(res) && !toolUsed && res.finalText.trim() !== "") {
+        recordTurnStage(app, s, owner, "validate");
         try { reply = parseReply(res.finalText, p, s.slots, mode, app.env); } catch { reply = null; }
       }
       if (reply === null) {
