@@ -14,6 +14,7 @@ export type ChangedFile = { path: string; added: number; deleted: number; kind: 
 export type Changes = { files: ChangedFile[]; totals: { files: number; added: number; deleted: number }; truncated: boolean };
 const OID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 const DIFF = ["diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "--no-relative"];
+const PATCH = ["--patch", "--full-index", "--unified=3"];
 const GIT_TIMEOUT_SEC = 15;
 const PATCH_BYTES = 200 * 1024;
 const PATCH_LINES = 2000;
@@ -115,18 +116,105 @@ function patchPrefix(text: string): string {
   return text.slice(0, end);
 }
 
-function boundedPatch(raw: string, binary: boolean, values: string[], cut = false): FilePatch | null {
+type Lines = { start: number; end: number }[];
+const KEY_MARKER = /-----(BEGIN|END) ([A-Z ]*PRIVATE KEY)-----/g;
+
+/** Read the exact blob Git used for the hunk, including lines outside its context. */
+async function privateLines(path: string, oid: string): Promise<Lines | null> {
+  if (/^0+$/.test(oid)) return [];
+  const call = invocation(["cat-file", "blob", oid]);
+  const r = await runArgv("git", call.full, { cwd: path, env: { ...call.env, GIT_NO_LAZY_FETCH: "1" } as Record<string, string>, timeoutSec: GIT_TIMEOUT_SEC, maxBytes: 32 * 1024 * 1024 });
+  if (!r.started || r.exitCode !== 0 || r.timedOut || r.note || r.truncated || r.stdout.includes("\0")) return null;
+  const ranges: Lines = [];
+  let start = 0, kind = "", line = 1, pos = 0;
+  for (const m of r.stdout.matchAll(KEY_MARKER)) {
+    for (let next = r.stdout.indexOf("\n", pos); next !== -1 && next < m.index; next = r.stdout.indexOf("\n", pos)) {
+      line++;
+      pos = next + 1;
+    }
+    if (m[1] === "BEGIN" && start === 0) {
+      start = line;
+      kind = m[2]!;
+    } else if (m[1] === "END" && start !== 0 && kind === m[2]) {
+      ranges.push({ start, end: line });
+      start = 0;
+    } else return null;
+  }
+  return start === 0 ? ranges : null;
+}
+
+const HUNK = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/;
+
+async function maskPrivatePatch(path: string, section: string): Promise<string | null> {
+  const firstHunk = section.indexOf("\n@@ ");
+  if (firstHunk === -1) return section;
+  const header = section.slice(0, firstHunk);
+  const ids = /^index ([0-9a-f]+)\.\.([0-9a-f]+)(?: (\d+))?$/m.exec(header);
+  if (!ids || !OID.test(ids[1]!) || !OID.test(ids[2]!)) return null;
+  if (ids[3] === "160000" || /^(?:new|deleted) file mode 160000$/m.test(header)) return section;
+  const before = await privateLines(path, ids[1]!);
+  const after = await privateLines(path, ids[2]!);
+  if (before === null || after === null) return null;
+  if (before.length + after.length === 0) return section;
+
+  let oldLine = 0, newLine = 0, oldLeft = 0, newLeft = 0;
+  let i = 0, j = 0;
+  const lines = section.slice(firstHunk + 1).split("\n");
+  for (let n = 0; n < lines.length; n++) {
+    const line = lines[n]!;
+    const hunk = HUNK.exec(line);
+    if (hunk) {
+      if (oldLeft !== 0 || newLeft !== 0) return null;
+      oldLine = Number(hunk[1]); oldLeft = Number(hunk[2] ?? 1);
+      newLine = Number(hunk[3]); newLeft = Number(hunk[4] ?? 1);
+      // A custom Git hunk heading can repeat text from outside the visible hunk.
+      lines[n] = hunk[0];
+      continue;
+    }
+    if (line === "\\ No newline at end of file" || (line === "" && n === lines.length - 1)) continue;
+    const prefix = line[0];
+    const old = prefix === " " || prefix === "-";
+    const fresh = prefix === " " || prefix === "+";
+    if ((!old && !fresh) || (old && oldLeft-- <= 0) || (fresh && newLeft-- <= 0)) return null;
+    while (before[i] && before[i]!.end < oldLine) i++;
+    while (after[j] && after[j]!.end < newLine) j++;
+    if ((old && before[i] && before[i]!.start <= oldLine) || (fresh && after[j] && after[j]!.start <= newLine)) {
+      lines[n] = `${prefix}[가림: 개인 키]`;
+    }
+    if (old) oldLine++;
+    if (fresh) newLine++;
+  }
+  return `${header}\n${lines.join("\n")}`;
+}
+
+const patchSections = (raw: string): string[] => raw.split(/(?<=\n)(?=diff --git )/).filter(s => s !== "");
+
+async function boundedPatch(path: string, raw: string, binary: boolean, values: string[], cut = false): Promise<FilePatch | null> {
   if (binary) return { text: "", binary: true, truncated: false };
   // 보이지 않는 줄까지 관측 가리개로 훑지 않는다. 줄 사이에서 자르면 비밀 대입을 중간에서 끊지 않는다.
-  const prefix = patchPrefix(raw);
+  // On a byte cut Git may have stopped halfway through a line.
+  const complete = cut && !raw.endsWith("\n") ? raw.slice(0, raw.lastIndexOf("\n") + 1) : raw;
+  const prefix = patchPrefix(complete);
   if (prefix === "" || (cut && prefix === raw && !prefix.endsWith("\n"))) return null;
   const truncated = cut || prefix !== raw;
   let masked: string;
   try {
+    let inspected = "";
+    for (const section of patchSections(prefix)) {
+      const safe = await maskPrivatePatch(path, section);
+      if (safe === null) return null;
+      inspected += safe;
+    }
+    if (inspected !== prefix) {
+      // Check the original boundaries first. Either edit can otherwise break the other mask's match.
+      const original = prefix.split("\n");
+      const known = outputMasker(values)(prefix).split("\n");
+      if (known.length !== original.length || inspected.split("\n").some((line, i) => line !== original[i] && known[i] !== original[i])) return null;
+    }
     // 대입 구분자·키 블록 머리·AWS ID 머리가 없는 긴 평문은 값 가리기만 해도 된다.
     // safeLog 의 반환값은 제어·방향 문자를 지운 글이다 - diff 는 그 글자가 바뀐 것도 보여야 하므로(화면이 <U+…> 로 표시) 지우기 전 글을 쓴다.
     let unstripped: string | null = null;
-    masked = /[=:]|-----BEGIN |AKIA|ASIA/.test(prefix) ? (safeLog(prefix, values, (t) => { unstripped = t; }), unstripped ?? "") : outputMasker(values)(prefix);
+    masked = /[=:]|-----BEGIN |AKIA|ASIA/.test(inspected) ? (safeLog(inspected, values, (t) => { unstripped = t; }), unstripped ?? "") : outputMasker(values)(inspected);
   } catch (e) {
     // 자른 경계에 개인 키 블록의 끝이 걸린 경우도 같은 규칙으로 읽지 못함이다.
     if (e instanceof OrbitError && e.code === "HOLD") return null;
@@ -146,24 +234,23 @@ export async function changesWithPatches(app: App, range: Range): Promise<Change
   let raw: string | undefined;
   if (small) {
     try {
-      raw = await diff(range.path, [...DIFF, "--patch", "--unified=3", `${range.base}^{commit}`, `${range.head}^{commit}`, "--"]);
+      raw = await diff(range.path, [...DIFF, ...PATCH, `${range.base}^{commit}`, `${range.head}^{commit}`, "--"]);
     } catch (e) {
       if (!(e instanceof OrbitError)) throw e;
     }
   }
-  await verifyRoot(range.path, range.head, range.root);
-  if (raw === undefined) return summary;
-  const sections = raw.split(/(?=^diff --git )/m).filter(s => s !== "");
-  if (sections.length !== summary.files.length) return summary;
+  const sections = raw === undefined ? [] : patchSections(raw);
   // JSON 이스케이프까지 포함한 응답 상한. 전부 싣지 못하면 큰 변경과 같은 펼치기 길로 간다.
   let remaining = 250 * 1024 - Buffer.byteLength(JSON.stringify(summary));
-  summary.files.forEach((file, i) => {
-    if (file.hidden) return;
-    const patch = boundedPatch(sections[i]!, file.binary, values);
-    if (patch === null) return;
+  for (const [i, file] of summary.files.entries()) {
+    if (sections.length !== summary.files.length) break;
+    if (file.hidden) continue;
+    const patch = await boundedPatch(range.path, sections[i]!, file.binary, values);
+    if (patch === null) continue;
     const size = Buffer.byteLength(JSON.stringify(patch));
     if (size <= remaining) { file.patch = patch; remaining -= size; }
-  });
+  }
+  await verifyRoot(range.path, range.head, range.root);
   return summary;
 }
 
@@ -173,14 +260,14 @@ export async function readFilePatch(app: App, range: Range, path: string | null)
   const values = secretValues(app.env);
   const visible = file && outputMasker(values)(file.path) === file.path ? file : undefined;
   const out = visible && !visible.binary
-    ? await diffOut(range.path, ["--literal-pathspecs", ...DIFF, "--patch", "--unified=3", `${range.base}^{commit}`, `${range.head}^{commit}`, "--", visible.path], true)
+    ? await diffOut(range.path, ["--literal-pathspecs", ...DIFF, ...PATCH, `${range.base}^{commit}`, `${range.head}^{commit}`, "--", visible.path], true)
     : null;
+  const patch = out?.text.startsWith("diff --git ") ? await boundedPatch(range.path, out.text, false, values, out.truncated) : null;
   await verifyRoot(range.path, range.head, range.root);
   if (!visible) throw new OrbitError("NOT_FOUND", "이 범위에서 바뀐 파일이 아니에요");
   if (out === null) return { text: "", binary: true, truncated: false };
   // 목록에 있는 바뀐 파일인데 diff 머리가 없으면(비 UTF-8 경로가 디코드에서 바뀌어 git 이 아무것도 못 찾는 등) 빈 성공이 아니라 못 읽음이다.
   if (!out.text.startsWith("diff --git ")) throw new OrbitError("UNAVAILABLE", "이 파일의 바뀐 줄을 읽지 못했어요 - 터미널에서 git diff 로 봐요");
-  const patch = boundedPatch(out.text, false, values, out.truncated);
   if (patch === null) throw unreadable();
   return patch;
 }
