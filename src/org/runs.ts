@@ -2,7 +2,7 @@
 // 임대(leaseUntil + bootId + pid): 데몬이 죽거나 PC 가 잠들어도 임대가 끝나고 pid 가 없으면 회수(reap)한다.
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
-import { all, jsonCol, migrate, one, run } from "../core/db.ts";
+import { afterCommit, all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { emitRunEnded } from "../core/hooks.ts";
 
@@ -212,7 +212,22 @@ export function hasSuccessfulObserveReads(app: App, projectId: string): boolean 
 
 /** refRoot: refs.root(카드를 낸 저장소)가 이 값인 run(refs JSON 이 깨진 행은 고르지 않는다). */
 // statuses·hideObserveReads(ORB-297 S71): 실행 기록 화면의 거르기. 홈은 hideSuccessfulObserveReads로 성공한 정기 읽기만 숨긴다.
-export function listRuns(app: App, f: { projectId?: string; agentId?: string; workItemId?: string; status?: RunStatus; statuses?: readonly RunStatus[]; kind?: RunKind; refRoot?: string; hideObserveReads?: boolean; hideSuccessfulObserveReads?: boolean; limit?: number } = {}): Run[] {
+type RunFilter = { projectId?: string; agentId?: string; workItemId?: string; status?: RunStatus; statuses?: readonly RunStatus[]; kind?: RunKind; refRoot?: string; hideObserveReads?: boolean; hideSuccessfulObserveReads?: boolean; limit?: number };
+const runLimit = (f: RunFilter): number => Math.min(Math.max(f.limit ?? 100, 1), 1000);
+
+export function listRuns(app: App, f: RunFilter = {}): Run[] {
+  return queryRuns(app, f, runLimit(f));
+}
+
+export function listRunPage(app: App, f: RunFilter, before: string | null): { runs: Run[]; nextCursor: string | null } {
+  const limit = runLimit(f);
+  const batch = queryRuns(app, f, limit + 1, before);
+  const runs = batch.slice(0, limit);
+  return { runs, nextCursor: batch.length > limit ? runs.at(-1)!.id : null };
+}
+
+// before: undefined for internal lists, null for the first API page, or the last displayed run's id.
+function queryRuns(app: App, f: RunFilter, limit: number, before?: string | null): Run[] {
   ensureRuns(app);
   const where: string[] = [];
   const args: (string | number)[] = [];
@@ -226,8 +241,14 @@ export function listRuns(app: App, f: { projectId?: string; agentId?: string; wo
   // 키가 없으면 json_extract 가 NULL 이라 NOT(…) 전체가 NULL 이 되어 배포·되묻기 같은 다른 manual 줄까지 빠진다 — COALESCE 로 거짓에 묶는다(Codex r1).
   if (f.hideObserveReads === true || f.hideSuccessfulObserveReads === true) where.push(`NOT COALESCE(${f.hideObserveReads === true ? "" : "status = 'succeeded' AND "}${OBSERVE_READ_SQL}, 0)`);
   if (f.refRoot !== undefined) (where.push("(CASE WHEN json_valid(refs) THEN json_extract(refs, '$.root') END) = ?"), args.push(f.refRoot));
-  const limit = Math.min(Math.max(f.limit ?? 100, 1), 1000);
-  return all<Record<string, unknown>>(app.db, `SELECT * FROM runs ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY started_at DESC LIMIT ?`, ...args, limit).map(toRun);
+  if (before != null) {
+    const cursor = one<{ started_at: string; rowid: number }>(app.db, "SELECT started_at, rowid FROM runs WHERE id = ?", before);
+    if (cursor === undefined) throw new OrbitError("BAD_INPUT", "이어 읽을 위치를 찾지 못했어요 - 처음부터 다시 읽어 주세요");
+    where.push("(started_at, rowid) < (?, ?)");
+    args.push(cursor.started_at, cursor.rowid);
+  }
+  const tie = before === undefined ? "" : ", rowid DESC";
+  return all<Record<string, unknown>>(app.db, `SELECT * FROM runs ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY started_at DESC${tie} LIMIT ?`, ...args, limit).map(toRun);
 }
 
 export type AgentRunState = { running: boolean; latestStatus: RunStatus | null };
@@ -252,23 +273,28 @@ export function pidAlive(pid: number | null): boolean {
   }
 }
 
-/**
- * 회수(reap) — 끝을 알리지 못한 run 을 failed 로 닫는다.
- *  · 이 실행(bootId)의 run: 임대가 끝났으면 "lease-expired".
- *  · 다른 실행의 run: 그 run 을 쥔 프로세스(pid)가 죽었으면 임대와 상관없이 "orphaned"(살아 있으면 건드리지 않는다).
- * 거둔 run 이 쥐고 있던 일감 체크아웃은 "할 일"로 되돌린다(영영 진행 중으로 남지 않게).
- */
-/** 이 run 이 쥔 일감 체크아웃을 "할 일"로 되돌린다(work_items 표가 아직 없으면 할 일이 없다). */
-function releaseCheckouts(app: App, runId: string): void {
+/** A committed terminal run can no longer finish a checkout. Release it on startup or a later tick. */
+export function releaseEndedCheckouts(app: App): void {
   if (one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'work_items'") === undefined) return;
+  ensureRuns(app);
+  const rows = all<{ id: string; project_id: string; run_id: string; status: RunStatus; outcome: string | null }>(app.db,
+    `SELECT w.id, w.project_id, r.id AS run_id, r.status, r.outcome FROM work_items w
+     JOIN runs r ON r.id = w.checkout_run_id WHERE w.status = 'in_progress' AND r.status <> 'running'`);
+  if (rows.length === 0) return;
   const at = app.now().toISOString();
-  for (const w of all<{ id: string; project_id: string }>(app.db, "SELECT id, project_id FROM work_items WHERE checkout_run_id = ?", runId)) {
-    run(app.db, "UPDATE work_items SET status = 'todo', checkout_run_id = NULL, updated_at = ?, version = version + 1 WHERE id = ? AND checkout_run_id = ?", at, w.id, runId);
-    audit(app, "system", "work.release", w.id, { runId, why: "reaped" });
-    app.bus.emit("work", { id: w.id, projectId: w.project_id });
-  }
+  tx(app.db, () => {
+    for (const w of rows) {
+      const changed = run(app.db, `UPDATE work_items SET status = 'todo', checkout_run_id = NULL, updated_at = ?, version = version + 1
+        WHERE id = ? AND checkout_run_id = ? AND status = 'in_progress'`, at, w.id, w.run_id);
+      if (changed !== 1) continue;
+      const why = w.status === "failed" && (w.outcome === "orphaned" || w.outcome === "lease-expired") ? "reaped" : "run-ended";
+      audit(app, "system", "work.release", w.id, { runId: w.run_id, why });
+      afterCommit(app.db, () => app.bus.emit("work", { id: w.id, projectId: w.project_id }));
+    }
+  });
 }
 
+/** Expired local leases and vanished owners are reaped as failed, then their checkouts are released. */
 export function reapRuns(app: App): Run[] {
   ensureRuns(app);
   const now = app.now().toISOString();
@@ -280,9 +306,9 @@ export function reapRuns(app: App): Run[] {
     if (!foreignBoot && !leaseOver) continue;
     if (foreignBoot && r.pid !== process.pid && pidAlive(r.pid)) continue;
     if (endRun(app, r.id, { status: "failed", outcome: foreignBoot ? "orphaned" : "lease-expired", error: "실행이 끝을 알리지 못하고 사라졌어요 - 결과를 믿지 않아요" })) {
-      releaseCheckouts(app, r.id);
       reaped.push(getRun(app, r.id));
     }
   }
+  releaseEndedCheckouts(app);
   return reaped;
 }

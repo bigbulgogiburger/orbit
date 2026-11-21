@@ -1,5 +1,5 @@
 // "지금 할 일" — 사람이 봐야 할 것만 모은다. 순서: 결정(내가 답할 수 있는 것) → 적용 대기 → 빈틈·막힘 → 알림.
-// 각 줄은 기호 + 글자로 상태를 말한다(색에 기대지 않는다). 계산은 매번 원본(카드 파일·DB)에서 다시 한다.
+// 각 줄은 기호 + 글자로 상태를 말한다(색에 기대지 않는다). 카드 입력을 원본에서 확인하고 사람별 목록은 요청마다 조립한다.
 import { listApprovals } from "../approvals/approvals.ts";
 import { budgetNoticeLive } from "../budget/budget.ts";
 import type { App } from "../core/app.ts";
@@ -204,7 +204,7 @@ const sharedCards = coalesce<App, Cards>();
  * 카드 상태를 다 모은 뒤 attention 과 같은 조립(compose)으로 줄을 만든다. 겹쳐 온 부름은 coalesce 로 묶는다(ORB-369).
  * read 는 시험이 무거운 읽기를 바꿔 끼울 때만 준다.
  */
-export async function attentionAsync(app: App, person: Person, read: ReadCard = (path, head, base) => cardStateOff(app, path, head, base)): Promise<Attention> {
+export async function attentionAsync(app: App, person: Person, read: ReadCard = (path, head, base) => cardStateOff(app, path, head, base, undefined, true)): Promise<Attention> {
   return composeCards(app, person, await sharedCards(app, () => loadCards(app, read)));
 }
 
