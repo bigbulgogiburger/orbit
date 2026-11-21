@@ -9,7 +9,7 @@ import { HANDOFF_MAX_BYTES, KIND_LABEL, addNote, collectDecisions, getHandoff, p
 import { SKILL_STATUSES, type SkillStatus, getSkill, listSkills, proposeSkill, retireSkill, revertSkill, skillPackage } from "../skills/skills.ts";
 import { readSkillPackage } from "../skills/package.ts";
 import { requestSkillProposal } from "../skills/summary.ts";
-import { EXIT, type Io, UsageError, humanAtTerminal, oneLine, parseArgs, str } from "./common.ts";
+import { EXIT, type Io, UsageError, missingArgument, humanAtTerminal, oneLine, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 function actorOf(): string {
@@ -53,7 +53,7 @@ registerCommand("memory", {
     if (sub === undefined || !["search", "add", "reindex", "handoff"].includes(sub)) throw new UsageError(`모르는 명령: memory ${sub ?? ""}`.trim());
     const p = parseArgs(rest, { values: ["project", "body", "kind", "work", "set"], bools: ["json"], maxPos: 1 });
     const project = str(p.flags.project);
-    if (project === undefined) throw new UsageError("--project <id> 를 알려 주세요");
+    if (project === undefined) throw missingArgument("--project <id>");
     const json = p.flags.json === true;
     const app = openApp(home, io.env);
     try {
@@ -111,7 +111,7 @@ registerCommand("skill", {
     const json = p.flags.json === true;
     const need = (what: string): string => {
       const v = p.pos[0];
-      if (v === undefined) throw new UsageError(`${what} 를 알려 주세요`);
+      if (v === undefined) throw missingArgument(what);
       return v;
     };
     const app = openApp(home, io.env);
