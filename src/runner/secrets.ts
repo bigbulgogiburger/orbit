@@ -39,6 +39,14 @@ const SECRET_NAME =
   /TOKEN|SECRET|PASSW|PASSPHRASE|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|ACCESS[_-]?KEY|AUTH(?!OR(?!IZ))|CONNECTION[_-]?STRING|(?:^|_)(?:URL|URI|DSN)$|_PW$/i;
 export const isSecretName = (name: string): boolean => SECRET_NAME.test(name);
 
+/** Shared key grammar for secret assignments in logs and repository text. */
+export const SECRET_ASSIGNMENT_NAME = [
+  "(?:password|passwd|secret(?:[_-]?access[_-]?key)?|",
+  "(?:session[_-]?|security[_-]?)?token|authorization|",
+  "api[_-]?key|private[_-]?key|passphrase)",
+].join("");
+export const SECRET_ASSIGNMENT_KEY = `(?:[a-z][a-z0-9_.-]*[_-])?${SECRET_ASSIGNMENT_NAME}`;
+
 // 자식에게 이름으로 넘겨도 되는가. 호스트·Orbit·클라우드·메신저 인증은 어떤 자식에도 넘기지 않는다.
 // 비밀 모양 이름은 모델 제공자 키(ANTHROPIC_API_KEY 등)만 허락한다 — 모르는 비밀 이름은 막는다(fail-closed).
 const HOST_OR_ORBIT =
