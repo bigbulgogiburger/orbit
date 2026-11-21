@@ -177,12 +177,36 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
 
 const work = { id: "w", title: "일", projectId: "p", projectName: "프로젝트", status: "blocked", priority: "P1", version: 2, kind: "task", source: "local", createdBy: "system", assigneeAgentId: "agent", body: "본문", goalId: null, blockedBy: null };
 const run = (fields: Record<string, unknown>) => ({ id: "run", status: "failed", outcome: null, refs: {}, error: null, ...fields });
-function workPage(w: Record<string, unknown>, runs: unknown[]) {
+function workPage(w: Record<string, unknown>, runs: unknown[], extra: Record<string, unknown> = {}) {
   return screen("pages/work.tsx", {
     "@/hooks/use-api": { useNow: () => 0, useApi: (path: string) => ({ data: path.endsWith("/runs") ? { runs, startCards: [], queue: [] } : path.startsWith("/api/clarify") ? { sessions: [] } : { ...work, ...w }, error: null, reload() {} }) },
+    ...extra,
   });
 }
 const stripOf = (tree: unknown): Node => nodes(tree).find((n) => n.type === "StatusStrip")!;
+
+test("ORB-381 이슈 상세의 만든 이: 사람·에이전트 이름과 터미널·Orbit·서버 부품의 표시 이름을 그린다", () => {
+  const people = { "person:p1": { kind: "person", id: "p1", name: "박미나" }, "agent:a1": { kind: "agent", id: "a1", name: "운영 담당" } };
+  const common = screen("components/common.tsx", {
+    "@/hooks/use-directory": { useDir: () => ({ actor: (id: keyof typeof people) => people[id], agentOf: () => null }) },
+  });
+  const parts = new Proxy({
+    Actor: (p: Record<string, unknown>) => common("Actor", p),
+    KV: (p: Record<string, unknown>) => common("KV", p),
+  }, { get: (o, k) => Reflect.get(o, k) ?? Reflect.get(fieldParts, k) });
+  for (const [createdBy, expected, href] of [
+    ["person:p1", "박미나"], ["agent:a1", "운영 담당", "#/agents/a1"],
+    ["cli:mina", "터미널 · mina"], ["cli", "터미널"], ["system", "Orbit"], ["", "Orbit"],
+    ["observe", "모니터링"], ["heartbeat", "하트비트"], ["zzz", "zzz"],
+  ] as const) {
+    const tree = expand(workPage({ createdBy }, [], { "@/components/common": parts })("WorkItemPage", { id: "w" }));
+    const row = nodes(tree).find((n) => n.children.some((c) => nodes(c)[0]?.type === "dt" && text(c) === "만든 이"));
+    assert.ok(row, "만든 이가 속성에 없다");
+    const value = nodes(row).find((n) => n.type === "dd");
+    assert.equal(text(value), expected, createdBy);
+    assert.equal(nodes(value).find((n) => n.type === "a")?.props.href, href, createdBy);
+  }
+});
 
 test("W-3 막힘의 이유는 최근 실행이 보류·실패일 때만 그 실행에서 - 후보를 만든 실행이면 원인을 지어내지 않는다", () => {
   const candidate = run({ status: "succeeded", outcome: "candidate" });
