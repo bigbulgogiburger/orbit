@@ -39,12 +39,14 @@ function world(): { app: App; a: string; b: string; owner: string } {
 
 const ids = (r: { results: { id: string }[] }): string[] => r.results.map((x) => x.id).sort();
 
-test("ORB-359 메모리 종류는 서버·화면에서 같은 통용어로 표시한다", () => {
+test("메모리 종류는 통용어로 표시하고 화면의 Run 종류는 다른 화면과 맞춰 실행으로 읽는다", () => {
   assert.deepEqual(KIND_LABEL, { fact: "사실", decision: "결정", failure: "실패", handoff: "handoff", note: "메모", run: "Run" });
   const ui = readFileSync(new URL("../../ui/src/pages/memory.tsx", import.meta.url), "utf8");
   for (const [kind, label] of Object.entries(KIND_LABEL)) {
-    assert.match(ui, new RegExp(`${kind}: \\{ label: "${label}"`));
+    const screenLabel = kind === "run" ? "실행" : label;
+    assert.match(ui, new RegExp(`${kind}: \\{ label: "${screenLabel}"`));
   }
+  assert.doesNotMatch(ui, /run: \{ label: "Run"/);
   assert.match(ui, /title="handoff 문서"/);
   assert.match(ui, /aria-label="handoff 문서 대상"/);
   assert.match(ui, /aria-label="handoff 문서"/);

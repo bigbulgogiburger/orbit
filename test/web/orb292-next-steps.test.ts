@@ -199,7 +199,9 @@ test("ORB-292 S67·S68 GitHub 토큰 거절은 가져오기·연결 확인이 �
   assert.equal(probe.message, githubTokenRejected(401));
   assert.doesNotMatch(probe.message, /「바꾸기」|「넣기」/);
   assert.match(read("src/tracker/github-rest.ts"), /res\.status === 401 \|\| res\.status === 403 \? githubTokenRejected\(res\.status\)/);
-  assert.match(read("ui/src/pages/trackers.tsx"), /t\.lastGithubProbe\.message === t\.lastResult\.message\)/);
+  const trackers = read("ui/src/pages/trackers.tsx");
+  assert.match(trackers, /t\.lastGithubProbe\?\.ok === false \? t\.lastGithubProbe\.message : null/);
+  assert.match(trackers, /syncFailed && syncError\?\.text !== failure && <p role="status"/);
 });
 
 test("ORB-292 S49 「고객사에 잇기」는 그 요청의 프로젝트를 골라 둔다", () => {

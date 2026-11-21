@@ -306,6 +306,7 @@ export function ExecPage() {
           ) : undefined
         }
       />
+      <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">자동 실행이 열리는 조건</summary><Why why={EXEC_AUTO_NOTE} /></details>
       <ListGroup title="장소" count={locations.length} aria-label="실행 환경의 장소">
         {locations.map((l) => <LocationRow key={l.id + JSON.stringify(l.config)} l={l} owner={owner} onChange={refresh} />)}
       </ListGroup>
@@ -315,7 +316,6 @@ export function ExecPage() {
       </Section>
       <Section title="프로젝트별 실행 환경">
         <Why why={sharedWhy} />
-        <details className="mb-3 text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">자동 실행이 열리는 조건</summary><Why why={EXEC_AUTO_NOTE} /></details>
         {projects.length > 0 && <p className="mb-3 text-xs text-muted-foreground">{locations.length < 2 ? "고를 다른 실행 환경이 없어요 - 먼저 실행 환경을 만들어 주세요" : EXEC_SAME_WHY}</p>}
         {projects.length === 0 ? <EmptyState title="프로젝트가 아직 없어요" hint="저장소를 붙이면 실행 환경을 고를 수 있어요." action={<span className="secondary-actions contents"><NeedButtons actions={NEED_PROJECT.actions} /></span>} /> :
           <ListGroup aria-label="프로젝트별 실행 환경" className="[--list-row-action-width:21rem]">{projects.map((p, i) => <ProjectLocation key={`${p.id}:${p.execLocation}`} p={p} locations={locations} manageWhy={manageWhys[i]!} quiet={sharedWhy !== null} onChange={refresh} />)}</ListGroup>}

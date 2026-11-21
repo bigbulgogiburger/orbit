@@ -3,6 +3,7 @@
 import { Coins } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -36,38 +37,64 @@ function RunsEmpty() {
  * 그때는 결과(admission:<코드>)의 코드로 고른다 - 모두 멈춤이면 하트비트, 실행 환경이면 실행 환경·프로젝트, 예산이면 예산.
  */
 function rowSteps(r: Run, line: RunLine, estop?: EstopCtx): NextStep[] {
+  if (r.status === "failed" && r.outcome === "rejected") {
+    const clarity = r.refs.clarify;
+    if (r.kind !== "manual" || clarity === null || typeof clarity !== "object" || !("purpose" in clarity)) return [];
+    if (r.error === "되묻기 모델이 코드 사본을 바꿔 답을 버렸어요" || r.error === "되묻기 모델이 허용 밖 도구를 불러 답을 버렸어요") {
+      return [{ text: "다른 모델 확인하기", href: "#/brains" }];
+    }
+    if (clarity.purpose === "work" && r.agentId) return [{ text: "에이전트 대화 보기", href: `#/agents/${enc(r.agentId)}` }];
+  }
   const steps = runSteps(r, line, estop);
   const code = /^admission:(\S+)$/.exec((r.outcome ?? "").trim())?.[1];
   return steps.length > 0 || r.status !== "held" || code === undefined ? steps : liftSteps(nextSteps(code, r.projectId), estop);
+}
+
+const WORKTREE_NOTE = "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요";
+const WORKTREE_SUFFIX = " - " + WORKTREE_NOTE;
+const STORED_OUTCOME_SUFFIX = /\s*\((failed|cancelled|timeout|unavailable|rejected)\)(?=\s*(?:[.!]|$))/;
+
+function hasWorktreeNote(r: Run): boolean {
+  return r.kind === "delegate" && typeof r.summary === "string" && (r.summary === WORKTREE_NOTE || r.summary.endsWith(WORKTREE_SUFFIX));
 }
 
 /** 실행 줄 — 늘 두 줄(위: 종류 + 요약, 아래: 에이전트·모델·토큰·비용·id). 한 줄에 두면 긴 요약이 덧붙임을 폭 0 으로 눌러 칩이 세로로 쌓였다(가로 스크롤 없음). */
 /** estop: 모두 멈춤 맥락(ORB-324) — 부모 화면이 usePermit().estop 을 넘긴다. 없으면 예전처럼(저장된 글·길 그대로). */
 export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAgent?: boolean; estop?: EstopCtx }) {
   if (runs.length === 0) return <RunsEmpty />;
-  const safety = new Map<string, Set<string>>();
-  for (const r of runs) for (const [role, key] of [["모델", "brainIsolationWarning"], ["리뷰", "reviewIsolationWarning"]] as const) {
-    const text = r.refs[key];
-    if (typeof text !== "string") continue;
-    if (!safety.has(text)) safety.set(text, new Set());
-    safety.get(text)!.add(role);
-  }
-  // 머리 띠는 한 번만 말한다. 격리가 약한 실행과 아닌 실행이 섞여 있을 때만 어느 줄인지 작은 표지를 붙인다(모두 같으면 줄마다 되풀이하지 않는다)
-  const weak = (r: Run): boolean => typeof r.refs.brainIsolationWarning === "string" || typeof r.refs.reviewIsolationWarning === "string";
-  const mixed = runs.some(weak) && !runs.every(weak);
-  // 줄 표지에는 어느 쪽(모델·리뷰)이 약한지 적는다. 모두 약해도 쪽이 줄마다 다르면 붙인다(머리 띠만으로는 어느 줄인지 모름 - RV3-M5)
-  const rolesOf = (r: Run): string => [typeof r.refs.brainIsolationWarning === "string" ? "모델" : null, typeof r.refs.reviewIsolationWarning === "string" ? "리뷰" : null].filter((x) => x !== null).join("·");
-  const marked = mixed || new Set(runs.filter(weak).map(rolesOf)).size > 1;
+  const safety = new Map<string, { number: number; roles: Set<string> }>();
+  const rowWarnings = runs.map((r) => {
+    const warnings = new Map<string, string[]>();
+    for (const [role, key] of [["모델", "brainIsolationWarning"], ["리뷰", "reviewIsolationWarning"]] as const) {
+      const text = r.refs[key];
+      if (typeof text !== "string" || text.trim() === "") continue;
+      const warning = safety.get(text) ?? { number: safety.size + 1, roles: new Set<string>() };
+      warning.roles.add(role);
+      safety.set(text, warning);
+      warnings.set(text, [...(warnings.get(text) ?? []), role]);
+    }
+    return warnings;
+  });
+  // 같은 전문과 역할이 모든 줄에 해당하면 머리 띠 하나로 충분하다. 종류가 여럿이면 같은 번호로 연결한다.
+  const numbered = safety.size > 1;
+  const marked = numbered || new Set(rowWarnings.map((warnings) => [...warnings.values()].flat().join("·"))).size > 1;
   return (
     <div className="space-y-2">
-    {[...safety].map(([text, roles]) => <Notice key={text} tone="warn"><span>{[...roles].join("·")} · {text}</span> <a href="#/exec" className="underline">실행 환경 보기</a></Notice>)}
+    {runs.some(hasWorktreeNote) && <Notice tone="warn">{WORKTREE_NOTE}</Notice>}
+    {[...safety].map(([text, warning]) => <Notice key={text} tone="warn"><span>{numbered && `경고 ${warning.number} · `}{[...warning.roles].join("·")} · {text}</span> <a href="#/exec" className="inline-flex min-h-6 items-center underline">실행 환경 보기</a></Notice>)}
     <ListGroup aria-label="실행 기록">
-      {runs.map((r) => {
+      {runs.map((r, i) => {
         const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? "확인 못 함");
-        const line = runLine(r, estop?.now);
+        const line = hasWorktreeNote(r)
+          ? runLine({ ...r, summary: r.summary === WORKTREE_NOTE ? "" : r.summary.slice(0, -WORKTREE_SUFFIX.length) }, estop?.now)
+          : runLine(r, estop?.now);
+        const legacyOutcome = STORED_OUTCOME_SUFFIX.exec(line.text);
+        const admission = r.outcome === "admission:ESTOP" && estop?.now === false ? undefined : /^admission:(\S+)$/.exec(r.outcome ?? "")?.[1];
+        const inquiryCode = (line.reasonCode ?? line.code ?? admission ?? legacyOutcome?.[1])?.replace(/^admission:/, "");
+        const text = legacyOutcome === null ? line.text : line.text.replace(STORED_OUTCOME_SUFFIX, "");
         const wrap = runHeadWraps(r);
         const kind = runKindLabel(r);
-        const summary = line.text.startsWith(kind) ? line.text.slice(kind.length).trim() : line.text;
+        const summary = text.startsWith(kind) ? text.slice(kind.length).trim() : text;
         const review = reviewBadge(r, line.text);
         const change = r.projectId && typeof r.refs.repoRoot === "string" && r.refs.repoRoot !== ""
           ? candidateCardHref(`#/projects/${enc(r.projectId)}/repos/${enc(r.refs.repoRoot)}`, typeof r.refs.commit === "string" ? r.refs.commit : null, typeof r.refs.base === "string" ? r.refs.base : null) : null;
@@ -77,13 +104,18 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
               {/* 보류·실패 줄의 이유 문장은 접어서 다 보인다 — 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게(ORB-325 3) */}
               <span className={wrap ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" : "flex min-w-0 items-center gap-2"}>
                 <span className="shrink-0 text-sm font-medium">{kind}</span>{" "}
-                <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={wrap ? undefined : line.text}>
+                <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={wrap ? undefined : text}>
                   {/* 커밋 해시는 고정폭(ORB-295 Z-15) — 글의 나머지는 비례 글꼴. run id 칩은 meta 에 따로 늘 남는다 */}
                   {line.hash ? summary.split(line.hash).flatMap((part, i) => (i === 0 ? [part] : [<code key={i} className="font-mono text-xs">{line.hash}</code>, part])) : summary}
                 </span>
-                <CodeHint code={line.code} />
+                {!line.reason && <CodeHint code={inquiryCode} />}
               </span>
-              </span>} badges={<span className="contents">{marked && weak(r) && <Tone tone="warn"><span aria-hidden="true">▲</span> 격리 약함 · {rolesOf(r)}</Tone>}<StateBadge k={review ?? r.status} /></span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
+              </span>} badges={<span className="contents">
+                {marked && [...rowWarnings[i]!].map(([warning, roles]) => (
+                  <Tone key={warning} tone="warn"><span aria-hidden="true">▲</span> 격리 약함 · {roles.join("·")}{numbered && ` · 경고 ${safety.get(warning)!.number}`}</Tone>
+                ))}
+                <StateBadge k={review ?? r.status} />
+              </span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={20} className="text-xs font-medium text-foreground" />}
                 {r.brain && <span>모델 {r.brain}</span>}
                 {r.usage && <span className="tnum">토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}
@@ -94,12 +126,12 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
               <div className="px-3 pb-2 empty:hidden">
               {line.reason && (
                 <p className={`whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere] ${r.status === "failed" ? "text-destructive" : "text-foreground"}`}>
-                  {line.reason} <CodeHint code={line.reasonCode} />
+                  {line.reason} <CodeHint code={inquiryCode} />
                 </p>
               )}
               {/* 막힌 실행은 풀러 가는 길(ORB-314 재확인 12 — 모두 멈춤이면 하트비트, 예산이면 예산) - 위임 사전 검사 막힘은 결과 코드로 */}
               {rowSteps(r, line, estop).map((x) => (
-                <a key={x.href} href={x.href} className="mt-1 mr-3 inline-block text-xs font-medium text-primary hover:underline" data-testid="run-next-step">
+                <a key={x.href} href={x.href} className="mt-1 mr-3 inline-flex min-h-6 items-center text-xs font-medium text-primary hover:underline" data-testid="run-next-step">
                   {x.text}
                 </a>
               ))}
@@ -125,7 +157,7 @@ function FocusedRun({ focus }: { focus: RunFocus }) {
   );
 }
 
-/** 거르기 알약 하나 — 누른 상태는 aria-pressed. */
+/** 결과 두 가지 중 현재 고른 쪽은 밑줄로 표시한다. */
 function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
     <button type="button" onClick={onClick} aria-pressed={on} className={cn("min-h-8 border-b-2 px-2.5 text-xs font-medium transition-colors", on ? "border-primary text-foreground" : "border-transparent hover:bg-muted")}>
@@ -137,7 +169,7 @@ function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => voi
 export function RunsPage({ focus = { asked: false, id: null }, project = "" }: { focus?: RunFocus; project?: string }) {
   const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const dir = useDir();
-  // 프로젝트 화면의 링크에서 오면 그 프로젝트만(RV3-B4) - 알약으로 풀 수 있다
+  // 프로젝트 화면의 링크에서 오면 그 프로젝트만(RV3-B4) - 프로젝트 단추로 풀 수 있다
   const [filter, setFilter] = useState<RunFilter>(project !== "" ? { ...DEFAULT_RUN_FILTER, projectId: project } : DEFAULT_RUN_FILTER);
   const q = useApi<{ runs: Run[] }>(runsQuery(filter));
   const filtered = filter.problemsOnly || filter.hideObserveReads || !!filter.projectId;
@@ -174,16 +206,21 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
         title={`최근 ${runs.length}건`}
         action={
           <div role="group" aria-label="실행 기록 거르기" className="flex flex-wrap items-center gap-1.5" data-testid="run-filter">
-            <FilterChip on={!filter.problemsOnly} onClick={() => set({ problemsOnly: false })}>전체 결과</FilterChip>
-            <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>실패·보류만</FilterChip>
-            <FilterChip on={filter.hideObserveReads} onClick={() => set({ hideObserveReads: !filter.hideObserveReads })}>모니터링 정기 읽기 숨기기</FilterChip>
+            <div role="group" aria-label="실행 결과" className="flex items-center gap-1">
+              <FilterChip on={!filter.problemsOnly} onClick={() => set({ problemsOnly: false })}>전체 결과</FilterChip>
+              <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>실패·보류만</FilterChip>
+            </div>
+            <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 px-2.5 text-xs font-medium">
+              <Checkbox checked={filter.hideObserveReads} onCheckedChange={(checked) => set({ hideObserveReads: checked === true })} />
+              모니터링 정기 읽기 숨기기
+            </label>
             {projectName !== null && <FilterChip on onClick={() => set({ projectId: undefined })}>{projectName} 만 · 풀기</FilterChip>}
           </div>
         }
        
       >
         {runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
-          <EmptyState compact title="조건에 맞는 것이 없어요" action={<Button size="sm" variant="outline" onClick={() => setFilter({ problemsOnly: false, hideObserveReads: false, limit: RUN_PAGE })}>거르기 풀기</Button>} />
+          <EmptyState onClearFilters={() => setFilter({ problemsOnly: false, hideObserveReads: false, limit: RUN_PAGE })} compact />
         ) : (
           <RunRows runs={runs} estop={estop} />
         )}

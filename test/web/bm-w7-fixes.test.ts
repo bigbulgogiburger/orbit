@@ -180,7 +180,7 @@ test("상세 화면 틀: 프로젝트·에이전트 상세는 머리 아래 첫 
   assert.match(ui("components/deploy.tsx"), /return need\?<div id=\{DEPLOY_FORM_ID\} tabIndex=\{-1\} className="min-w-0 space-y-2"><h3 className="text-sm font-medium">배포 카드 받기<\/h3><NeedBox need=\{need\}\/><\/div>/);
 });
 
-test("조용한 상태 표지의 기호: 비어 있음(꺼짐·은퇴·아직 안 함·확인 전)은 ○, 해당 없음(취소·기한 없음)은 - · 이슈 상태 표에서는 두 상태가 같은 기호를 쓰지 않는다", () => {
+test("조용한 상태 표지의 기호: 꺼짐·은퇴·아직 안 함·확인 전·실행과 이슈 취소는 ○, SLA 표기는 내보내기와 동일 · 이슈 상태 표에서는 두 상태가 같은 기호를 쓰지 않는다", () => {
   // 비어 있음 = ○ - 문장처럼 긴 표지에 '-' 를 쓰면 빠진 글자나 목록 점처럼 보인다
   for (const [name, s] of [["미실행", STATE.NOT_RUN], ["은퇴", STATE.retired], ["실행 안 함", ACTION_RUN["not-run"]], ["꺼짐", TARGET_STATE.archived]] as const) assert.equal(s!.sym, "○", name);
   assert.match(ui("lib/skills.ts"), /retired: \{ label: "꺼짐", sym: "○", tone: "muted" \}/);
@@ -189,13 +189,14 @@ test("조용한 상태 표지의 기호: 비어 있음(꺼짐·은퇴·아직 �
   assert.match(ui("pages/exec.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 아직 헬스 체크 안 함<\/Tone>/);
   assert.match(ui("pages/trackers.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 확인 전<\/Tone>/);
   for (const f of ["pages/exec.tsx", "pages/trackers.tsx", "pages/heartbeat.tsx"]) assert.doesNotMatch(ui(f), /<Tone tone="muted">- |sym: "-"/, f);
-  // 해당 없음 = '-' - 취소는 실행·이슈·SLA 어디서나 같은 기호다
-  assert.equal(STATE.cancelled!.sym, "-");
-  assert.equal(WORK.cancelled!.sym, "-");
+  // 실행·이슈 취소는 ORB-390의 ○. SLA는 서버 보고서와 함께 바꿀 때까지 두 표가 동일해야 한다.
+  assert.equal(STATE.cancelled!.sym, "○");
+  assert.equal(WORK.cancelled!.sym, "○");
+  assert.match(ui("pages/brains.tsx"), /aria-hidden="true">○<\/span> 읽기 전용 확인 안 함/);
   const sla = ui("pages/sism.tsx");
   assert.match(sla, /\n  none: \{ sym: "-", text: "기한 없음", tone: "muted" \},/);
   assert.match(sla, /\n  closed: \{ sym: "-", text: "취소", tone: "muted" \},/);
-  // 이슈 표: 상태마다 기호가 다르다 - 백로그 ○ 와 취소가 같은 모양이면 색·글자를 못 읽는 자리에서 둘을 가를 수 없다(SLA 표는 서버 보고서와 글자까지 같아야 해서 orb187-server 가 따로 본다)
+  // 이슈 표: 상태마다 기호가 다르다 - 백로그 ◌ 와 취소가 같은 모양이면 색·글자를 못 읽는 자리에서 둘을 가를 수 없다(SLA 표는 서버 보고서와 글자까지 같아야 해서 orb187-server 가 따로 본다)
   const syms = Object.values(WORK).map((s) => s.sym);
   assert.equal(new Set(syms).size, syms.length, "이슈 상태 표에 같은 기호가 둘 있다: " + syms.join(" "));
 });

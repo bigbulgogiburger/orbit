@@ -57,7 +57,7 @@ test("RV3-M4·M5·M6·m1: 거르기 풀기는 프로젝트를 남기고 · 격�
   const work = read("ui/src/pages/work.tsx");
   assert.match(work, /const clearHref = workListHref\(keepProject \? \{ projectId \} : \{\}\);/);
   assert.doesNotMatch(work, /href=\{workListHref\(\{\}\)\}/);
-  assert.match(read("ui/src/pages/runs.tsx"), /격리 약함 · \{rolesOf\(r\)\}/);
+  assert.match(read("ui/src/pages/runs.tsx"), /격리 약함 · \{roles\.join\("·"\)\}/);
   assert.match(read("ui/src/pages/sism.tsx"), /meta=\{full \? `\$\{WORK_KIND\[r\.kind\] \?\? r\.kind\} · \$\{r\.customerName \?\? "고객사 없음"\}`/);
   const projects = read("ui/src/pages/projects.tsx");
   assert.match(projects, /: lead && lead\.holds\.length > 0 \? `담당 \$\{lead\.name\}/);
@@ -73,7 +73,7 @@ test("r1 J7-1: '새로 만들기'에서 배포를 시작할 수 있다(⌘K 와 
 
 test("r1 J4-2·J7-2: 실행 단추 뒤 초점을 돌릴 때 복사 칩을 건너뛴다(풍선이 저절로 열려 옆 줄을 가렸다)", () => {
   const common = read("ui/src/components/common.tsx");
-  assert.match(common, /aria-label=\{`\$\{id\} 복사`\}\n\s*data-copy-chip=""/);
+  assert.match(common, /aria-label=\{`\$\{id\} 복사`\}\n\s*title=\{id\}\n\s*data-copy-chip=""/);
   assert.match(common, /querySelectorAll<HTMLButtonElement>\("button"\)\) if \(candidate\.getAttribute\("data-copy-chip"\) === null && focus\(candidate\)\) return;/);
 });
 

@@ -31,7 +31,7 @@ function plainHttpOf(b: Brain): "allowed" | "blocked" | null {
 
 /** 읽기 전용 확인 결과 배지 — 증명됨이어도 지문이 바뀌었으면(current=false) 효력이 없다고 보인다. */
 function ReadOnlyBadge({ s }: { s: ReadOnlyStatus | null }) {
-  if (s === null) return <Tone tone="muted"><span aria-hidden="true">-</span> 읽기 전용 확인 안 함</Tone>;
+  if (s === null) return <Tone tone="muted"><span aria-hidden="true">○</span> 읽기 전용 확인 안 함</Tone>;
   if (!s.current) return <Tone tone="warn" title="확인한 뒤 프로필·CLI 가 바뀌었어요 - 다시 확인해야 믿어요"><span aria-hidden="true">↻</span> 읽기 전용 확인 낡음</Tone>;
   if (s.verdict === "proved") return <Tone tone="ok"><span aria-hidden="true">✓</span> 읽기 전용 증명됨</Tone>;
   return <Tone tone={s.verdict === "failed" ? "bad" : "warn"}><span aria-hidden="true">{s.verdict === "failed" ? "✕" : "?"}</span> {s.verdict === "failed" ? "읽기 전용 실패 - 쓰기가 됐어요" : "읽기 전용 증명 못 함"}</Tone>;
