@@ -25,7 +25,12 @@ let githubBase = "";
 before(() => {
   globalThis.fetch = (input, init) => {
     const url = String(input);
-    if (url.startsWith("https://api.github.com/") && githubBase) return nativeFetch(url.replace("https://api.github.com", githubBase), init);
+    if (url.startsWith("https://api.github.com/") && githubBase) {
+      // 동기 git 이 모의 서버와 fetch 의 이벤트 루프를 같이 막는다. 닫히는 소켓을 다시 쓰지 않는다.
+      const headers = new Headers(init?.headers);
+      headers.set("connection", "close");
+      return nativeFetch(url.replace("https://api.github.com", githubBase), { ...init, headers });
+    }
     assert.ok(url.startsWith("http://127.0.0.1:"), "실제 호스트 요청 금지");
     return nativeFetch(input, init);
   };
