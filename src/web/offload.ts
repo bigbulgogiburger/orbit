@@ -20,7 +20,7 @@ import { type CardState, assessFor, cardState } from "./gitcards.ts";
  * assess(#55): 카드 발급 전의 증거 읽기(맥락 + 카드 화면) — 발급(쓰기)은 부른 쪽이 한다.
  */
 export type Job =
-  | { kind: "card"; path: string; head?: string; base?: string; reviewBrain?: string }
+  | { kind: "card"; path: string; head?: string; base?: string; reviewBrain?: string; reuse?: boolean }
   | { kind: "gate"; req: GateRequest }
   | { kind: "context"; opts: ContextOptions }
   | { kind: "assess"; path: string; head?: string; base?: string };
@@ -48,7 +48,7 @@ export const offloadEnabled = (): boolean => crashes < MAX_CRASHES;
 export async function inline(app: App, j: Job): Promise<unknown> {
   switch (j.kind) {
     case "card":
-      return (await cardState(app, j.path, j.head, j.base, j.reviewBrain));
+      return (await cardState(app, j.path, j.head, j.base, j.reviewBrain, j.reuse));
     case "gate":
       return (await mergeGate(app, j.req));
     case "context":
@@ -214,8 +214,8 @@ export async function terminateOffload(): Promise<OffloadStop> {
 }
 
 /** cardState 를 일꾼 스레드에서. */
-export function cardStateOff(app: App, path: string, head?: string, base?: string, reviewBrain?: string): Promise<CardState> {
-  return run<CardState>(app, { kind: "card", path, head, base, reviewBrain });
+export function cardStateOff(app: App, path: string, head?: string, base?: string, reviewBrain?: string, reuse?: boolean): Promise<CardState> {
+  return run<CardState>(app, { kind: "card", path, head, base, reviewBrain, reuse });
 }
 
 /** readContext 를 일꾼 스레드에서(#55) — runCheck·runReview 의 readContext 칸에 넘긴다. 결과는 같은 함수의 값이다. */
