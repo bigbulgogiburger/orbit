@@ -84,4 +84,3 @@ export const att = (kind: string, href: string, title: string) => ({
   kind, href, title, why: "왜 지금인지", projectId: "p", at: "2026-11-19T00:00:00Z", mark: "",
   workOrigin: kind === "blocked" && href.startsWith("#/work/") ? "ordinary" : undefined,
 });
-

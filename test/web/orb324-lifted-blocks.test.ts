@@ -18,6 +18,7 @@ import { liftSteps, nextSteps } from "../../ui/src/lib/plain.ts";
 import { ESTOP_REASON_PAST, ESTOP_RUN_PAST, runLine, runSteps } from "../../ui/src/lib/run-text.ts";
 import { TEST_ESTOP_LIFTED, heldReasonView } from "../../ui/src/lib/skill-draft.ts";
 import { cleanup, clock, memApp } from "./helpers.ts";
+import { att, home, textOf } from "./home-render.ts";
 
 after(cleanup);
 
@@ -108,9 +109,16 @@ test("ORB-324 ① 모르는 종류의 긴급 알림·본문 빈 알림은 그대
 });
 
 test("ORB-324 ① 홈 피드: 알림 칸과 겹친 '내 차례' 줄은 알림 id 로 뺀다(빈 본문 이유를 서버가 채워도 겹치지 않게)", () => {
-  const home = ui("pages/home.tsx");
-  assert.match(home, /i\.notificationId === undefined \|\| !noteIds\.has\(i\.notificationId\)/);
-  assert.doesNotMatch(home, /n\.body\.split\("\\n"\)\[0\] \|\| n\.kind/);
+  const href = "#/agents/alert-target";
+  const note = { id: "same-note", kind: "observe.cleanup", severity: "urgent", ref: href, title: "표시할 알림", body: "", at: new Date().toISOString(), readAt: null };
+  const items = [
+    { ...att("blocked", href, "중복되는 알림"), notificationId: note.id, why: "서버가 채운 이유" },
+    { ...att("blocked", href, "같은 주소의 별도 알림"), notificationId: "other-note" },
+  ];
+  const rows = home({ dir: { attention: { items, summary: { running: 0 } } }, notes: [note] })
+    .filter((n) => n.type === "ListRow" && n.props.href === href);
+  assert.deepEqual(rows.map((n) => n.props.title).sort(), ["같은 주소의 별도 알림", "표시할 알림"]);
+  assert.doesNotMatch(textOf(rows.find((n) => n.props.title === note.title)?.props.meta), /observe\.cleanup/);
 });
 
 test("ORB-324 ③ 스킬 시험 칸: 모두 멈춤으로 막힌 지난 시험이 지금 풀렸으면 지난 일로 말하고 '풀러 가기'를 없앤다 - 지금 켜져 있거나 모르면 예전처럼", () => {
