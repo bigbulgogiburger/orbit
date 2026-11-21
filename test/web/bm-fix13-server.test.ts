@@ -135,6 +135,28 @@ test("RVA394-config: diff and both responses mask indented secret block values",
   }
 });
 
+test("RVA394-large: small hunks stay available above the blob limit and unknown context is masked", async () => {
+  const oldValue = "old fixture hidden after the scan limit";
+  const newValue = "new fixture hidden after the scan limit";
+  const filler = `  ${"x".repeat(1021)}\n`.repeat(32 * 1024 + 4);
+  const content = (publicLine: string, secretLine: string) => `${publicLine}\none\ntwo\nthree\nfour\npassword: |\n${filler}  ${secretLine}\n  last continuation\n`;
+  const path = "large.txt";
+  const h = await changesWorld({ [path]: content("new public first line", newValue) }, { [path]: content("old public first line", oldValue) });
+  const summary = await h.own.get(h.url);
+  const response = await h.own.get(h.patch(path));
+  assert.equal(summary.status, 200);
+  assert.equal(response.status, 200, "a small diff in a large file must remain expandable");
+  const patch = response.json as { text: string; truncated: boolean };
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  assert.equal(files.find(f => f.path === path)?.patch?.text, patch.text);
+  assert.match(patch.text, /-old public first line\n\+new public first line/);
+  assert.equal(patch.truncated, false);
+  for (const value of [oldValue, newValue, "last continuation"]) {
+    assert.ok(!summary.text.includes(value) && !response.text.includes(value), "unverified lines must be masked");
+  }
+  assert.match(patch.text, /\[가림[^\]]*\]/);
+});
+
 test("RV1-1: 가린 이름의 개별 patch는 원래 이름으로 요청해도 본문과 이름을 보내지 않는다", async () => {
   const secret = "fixture-hidden-name-value";
   const path = `config-${secret}.txt`;

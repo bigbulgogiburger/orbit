@@ -5,6 +5,9 @@ import { SECRET_ASSIGNMENT_NAME } from "../runner/secrets.ts";
 export type LineRange = { start: number; end: number };
 type LineMask = { stripHeadings: boolean; at: (line: number) => string | null };
 const BLOB_BYTES = 32 * 1024 * 1024;
+const WINDOW_BYTES = 512 * 1024;
+const PREFIX_BYTES = BLOB_BYTES - WINDOW_BYTES;
+const LOOKBEHIND_LINES = 48;
 const KEY_MARKER = /-----(BEGIN|END) ([A-Z ]*PRIVATE KEY)-----/g;
 const ASSIGNMENT = new RegExp(`^([ \\t]*(?:-[ \\t]+)*)(["']?)[a-z0-9_.-]*${SECRET_ASSIGNMENT_NAME}\\2[ \\t]*[:=]`, "i");
 const UNKNOWN = "[가림: 문맥 미확인]";
@@ -74,19 +77,69 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
   return { ranges: collected.ranges, found: collected.found, lastLine: line - 1 };
 }
 
-/** Inspect the fixed blob for secret ranges that can affect the displayed patch. */
+function captureWindows(hunks: readonly LineRange[]) {
+  const windows: (LineRange & { chunks: Buffer[] })[] = [];
+  for (const { start, end } of hunks) {
+    const from = Math.max(1, start - LOOKBEHIND_LINES);
+    const previous = windows.at(-1);
+    if (previous && from <= previous.end + 1) previous.end = Math.max(previous.end, end);
+    else windows.push({ start: from, end, chunks: [] });
+  }
+  let i = 0, line = 1, remaining = WINDOW_BYTES;
+  const take = (chunk: Buffer): void => {
+    let pos = 0;
+    const advance = () => {
+      const newline = chunk.indexOf(10, pos);
+      if (newline === -1) pos = chunk.length;
+      else { pos = newline + 1; line++; }
+    };
+    while (pos < chunk.length && windows[i] && remaining > 0) {
+      const window = windows[i]!;
+      while (pos < chunk.length && line < window.start) advance();
+      const start = pos;
+      while (pos < chunk.length && line <= window.end) advance();
+      if (pos > start) {
+        const bytes = Buffer.from(chunk.subarray(start, Math.min(pos, start + remaining)));
+        window.chunks.push(bytes);
+        remaining -= bytes.length;
+      }
+      if (line > window.end) i++;
+    }
+  };
+  return { windows, take };
+}
+
+/** Read the fixed blob. A large blob keeps only bounded windows around the displayed hunks for inspection. */
 export async function blobLineMask(path: string, oid: string, hunks: readonly LineRange[], timeoutSec: number): Promise<LineMask | null> {
   if (/^0+$/.test(oid)) return { stripHeadings: false, at: () => UNKNOWN };
+  const capture = captureWindows(hunks);
   const call = invocation(["cat-file", "blob", oid]);
   const run = await runArgv("git", call.full, { cwd: path, env: { ...call.env, GIT_NO_LAZY_FETCH: "1" } as Record<string, string>,
-    timeoutSec, maxBytes: BLOB_BYTES });
-  if (!run.started || run.exitCode !== 0 || run.timedOut || run.note || run.truncated || run.stdout.includes("\0")) return null;
-  const keys = privateKeyRanges(run.stdout, hunks, 1, true);
-  if (keys === null) return null;
-  const settings = configRanges(run.stdout, hunks, 1);
-  const privateKeys = keys.ranges, config = settings.ranges;
-  const verifiedThrough = settings.lastLine;
-  const stripHeadings = keys.found || settings.found;
+    timeoutSec, maxBytes: PREFIX_BYTES, onStdout: capture.take });
+  if (!run.started || run.exitCode !== 0 || run.timedOut || run.note || run.stdout.includes("\0")) return null;
+  if (run.truncated && run.bytes.length !== PREFIX_BYTES) return null;
+  const sources = run.truncated ? capture.windows.map(({ start, chunks }) => {
+    const bytes = Buffer.concat(chunks);
+    // An incomplete line cannot establish the start or end of a secret block.
+    return { start, text: bytes.subarray(0, bytes.lastIndexOf(10) + 1).toString("utf8") };
+  }) : [{ start: 1, text: run.stdout }];
+  let verifiedThrough = 0;
+  let stripHeadings = run.truncated;
+  const privateKeys: LineRange[] = [], config: LineRange[] = [];
+  for (const { start, text } of sources) {
+    if (text.includes("\0")) continue;
+    const keys = privateKeyRanges(text, hunks, start, !run.truncated);
+    if (keys === null) {
+      if (!run.truncated) return null;
+      continue;
+    }
+    const settings = configRanges(text, hunks, start);
+    privateKeys.push(...keys.ranges);
+    config.push(...settings.ranges);
+    // Later windows cannot disprove a block that started before their available context.
+    if (start === 1) verifiedThrough = settings.lastLine;
+    stripHeadings ||= keys.found || settings.found;
+  }
 
   let p = 0, c = 0;
   const at: LineMask["at"] = (line) => {
