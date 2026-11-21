@@ -32,8 +32,6 @@ export type Directory = {
   work: WorkItem[];
   /** 사이드바 개수는 마지막 읽기가 성공했고 세션이 바뀌지 않았을 때만 보인다. */
   countReady: { attention: boolean; approvals: boolean; work: boolean; agents: boolean };
-  /** 홈 '볼 일' 수는 모니터링 이슈를 가려야 셀 수 있다 - 대기열과 모니터링 이슈(열린 상태 전부) 읽기가 성공해야 ready(RV11). 일반 이슈 목록에는 묶지 않는다(RV11b). */
-  waitingState?: "ready" | "loading" | "failed";
   workCounts?: { open: number; blocked: number; monitoring: number } | undefined;
   monitoringWork?: WorkItem[] | undefined;
   /**
@@ -125,15 +123,13 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
         work: !sessionChanged && work.data !== undefined && work.error === null,
         agents: !sessionChanged && agents.data !== undefined && agents.error === null,
       },
-      waitingState: attention.error != null || monitoringWork.error != null ? "failed"
-        : att === undefined || monitoringWork.data === undefined ? "loading" : "ready",
       workCounts: work.data?.counts,
       monitoringWork: monitoringWork.data?.items,
       attentionError: att === undefined ? attention.error : null,
       attentionStale: att !== undefined && attention.error != null,
       reloadAttention: attention.reload,
       workLoaded: work.data !== undefined,
-      monitoringError: monitoringWork.data === undefined ? monitoringWork.error : null,
+      monitoringError: monitoringWork.error,
       reloadMonitoring: monitoringWork.reload,
       personName,
       agentOf: (id) => (id ? aById.get(id) : undefined),
