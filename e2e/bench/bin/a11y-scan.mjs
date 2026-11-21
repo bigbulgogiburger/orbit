@@ -3,6 +3,7 @@
 // 화면마다(1280 라이트) 이름 없는 입력 칸·이름 없는 단추·24px 미만 누를 곳·제목 구조·키보드 초점 표시를 센다. 결과: runs/a11y/<결과 이름>.json
 // 주소로 직접 간다(감사용). 상세 화면 길은 앞선 촬영(sweep)이 남긴 scan.json 의 route 에서 가져온다(있으면).
 import { loopback, BIN, ROOT, brokerLogin, getHome } from "./lib.mjs";
+import { browserDomSource } from "./dom-rules.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 
@@ -33,21 +34,9 @@ if (sweepRun) {
 }
 
 // 페이지 안에서 도는 훑기 함수(문자열로 보낸다)
-function scanPage() {
-  // 닫힌 details 안은 크롬이 content-visibility 로 숨겨 크기가 남는다 → checkVisibility 로 실제로 그려졌는지도 본다(2026-11-20 22:03 고침, 두 빌드 모두 다시 훑음)
-  const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== "hidden" && cs.display !== "none" && (typeof el.checkVisibility !== "function" || el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true })); };
-  const nameOf = (el) => {
-    const al = el.getAttribute("aria-label");
-    if (al && al.trim()) return al.trim();
-    const lb = el.getAttribute("aria-labelledby");
-    if (lb) { const t = lb.split(" ").map((id) => (document.getElementById(id) || {}).innerText || "").join(" ").trim(); if (t) return t; }
-    if (el.id) { const l = [...document.querySelectorAll("label")].find((x) => x.htmlFor === el.id); if (l && l.innerText.trim()) return l.innerText.trim(); }
-    const wrap = el.closest("label");
-    if (wrap && wrap.innerText.trim()) return wrap.innerText.trim();
-    const t = el.getAttribute("title");
-    if (t && t.trim()) return t.trim();
-    return "";
-  };
+function scanPage(dom) {
+  const vis = (el) => dom.isShown(el) && (typeof el.checkVisibility !== "function" || el.checkVisibility({ contentVisibilityAuto: true, visibilityProperty: true }));
+  const nameOf = (el) => dom.nameOf(el, false);
   const fields = [...document.querySelectorAll("input:not([type=hidden]),select,textarea")].filter(vis);
   const unlabeled = fields.filter((el) => !nameOf(el)).map((el) => el.tagName.toLowerCase() + (el.type ? ":" + el.type : "") + (el.getAttribute("placeholder") ? " ph=" + el.getAttribute("placeholder").slice(0, 24) : ""));
   const buttons = [...document.querySelectorAll("button,a[href],[role=button],[role=tab],[role=menuitem],summary")].filter(vis);
@@ -72,7 +61,7 @@ function focusInfo() {
   const ring = (cs.outlineStyle !== "none" && parseFloat(cs.outlineWidth) > 0) || (cs.boxShadow && cs.boxShadow !== "none");
   return { tag: el.tagName, ring: !!ring };
 }
-const SCAN = "(" + scanPage.toString() + ")()";
+const SCAN = `(${scanPage})(${browserDomSource})`;
 const FOCUS = "(" + focusInfo.toString() + ")()";
 
 web("start", "1280", "800");

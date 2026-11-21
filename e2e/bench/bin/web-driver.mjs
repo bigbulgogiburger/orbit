@@ -3,6 +3,7 @@
 // 로그인 링크·쿠키·CSRF 는 출력·기록에 남기지 않는다. 비밀 칸에 넣은 값은 길이만 적는다.
 import { loopback, ROOT as WORK, config, ports, workFile } from "./lib.mjs";
 import { maskText as mask, publicArgs, redact, shotName } from "./redact.mjs";
+import { browserDomSource } from "./dom-rules.mjs";
 import http from "node:http";
 import { spawn } from "node:child_process";
 import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
@@ -79,12 +80,10 @@ const evalJs = async (s, expression, timeout = 30000) => {
 
 const PAGE_LIB = `(() => {
   if (window.__uat) return;
+  const dom = ${browserDomSource};
   const SEL = 'a[href],button,input,textarea,select,summary,[role=button],[role=tab],[role=menuitem],[role=menuitemradio],[role=checkbox],[role=switch],[role=radio],[role=combobox],[role=option],[role=link],[contenteditable=true]';
-  const vis = (el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.02; };
-  const label = (el) => {
-    const v = (el.getAttribute('aria-label') || el.innerText || el.getAttribute('placeholder') || el.getAttribute('title') || (el.type === 'submit' || el.type === 'button' ? el.value : '') || el.getAttribute('name') || '').replace(/\\s+/g, ' ').trim();
-    return v.slice(0, 90);
-  };
+  const vis = dom.isShown;
+  const label = (el) => dom.nameOf(el).slice(0, 90);
   let n = 0;
   const refOf = (el) => { if (!el.dataset.uatRef) el.dataset.uatRef = String(++n); return el.dataset.uatRef; };
   const list = () => [...document.querySelectorAll(SEL)].filter(vis);
@@ -154,10 +153,8 @@ const PAGE_LIB = `(() => {
         }
         const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.nodeValue.trim()).map((n) => n.nodeValue.trim()).join(' ');
         if (!own) continue;
-        const clipX = (cs.overflowX === 'hidden' || cs.overflowX === 'clip') && el.scrollWidth > el.clientWidth + 1;
-        const clamp = cs.webkitLineClamp && cs.webkitLineClamp !== 'none';
-        const clipY = clamp && el.scrollHeight > el.clientHeight + 2;
-        if ((clipX || clipY) && res.truncated.length < 60) res.truncated.push({ el: desc(el), kind: cs.textOverflow === 'ellipsis' || clipY ? '말줄임' : '잘림', hasTitle: !!(el.getAttribute('title') || el.closest('[title]')) });
+        const kind = dom.truncation(el, r, cs);
+        if (kind && res.truncated.length < 60) res.truncated.push({ el: desc(el), kind, hasTitle: !!(el.getAttribute('title') || el.closest('[title]')) });
         const fs0 = Math.round(parseFloat(cs.fontSize) * 10) / 10;
         res.textCount++; res.fontSizes[fs0] = (res.fontSizes[fs0] || 0) + 1;
         if (fs0 < 12) { res.tinyCount++; if (res.tiny.length < 25) res.tiny.push(own.slice(0, 30) + ' ' + fs0 + 'px'); }
@@ -183,9 +180,9 @@ const PAGE_LIB = `(() => {
         if (modal && !modal.contains(el)) continue;
         const r = el.getBoundingClientRect();
         if ((r.width < 24 || r.height < 24) && res.smallTargets.length < 40 && !(el.tagName === 'A' && getComputedStyle(el).display === 'inline')) res.smallTargets.push(label(el).slice(0, 40) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
-        const x = r.left + r.width / 2, y = r.top + r.height / 2;
-        if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
-        const top = document.elementFromPoint(x, y);
+        const point = dom.point(el, r);
+        if (!point) continue;
+        const top = document.elementFromPoint(point.x, point.y);
         if (top && top !== el && !el.contains(top) && !top.contains(el) && res.overlaps.length < 30) res.overlaps.push(label(el).slice(0, 40) + ' <- ' + desc(top));
       }
       return res;
