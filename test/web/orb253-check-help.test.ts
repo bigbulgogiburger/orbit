@@ -197,7 +197,7 @@ function renderGate(check: { state: string; label: string; receiptId: string | n
     checkedOut: null, branches: ["refs/heads/main"], recentMerges: [],
   };
   const fixes = { check: { type: "CHECK-FIX", props: {}, children: [] }, review: { type: "REVIEW-FIX", props: {}, children: [] } };
-  return module.exports.MergeGatePanel({ base: "/api/x", gate: { data: g, error: null, refreshing: false, reload() {} }, setTarget() {}, fixes });
+  return module.exports.MergeGatePanel({ base: "/api/x", gate: { data: g, error: null, refreshing: false, reload() {} }, setTarget() {}, fixes, approved: verdict === "PASS" });
 }
 
 test("ORB-253 화면: 검사 기록이 없거나 오래됐으면 '검토함으로 기록' 은 꺼지고 이유와 「검사 실행」 이 보인다 - 거절 기록은 그대로", () => {
@@ -238,7 +238,7 @@ test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 단추 - 아�
   assert.equal(checkHelp.fixOf("SOMETHING_NEW"), null);
   // 저장소 화면이 실제 단추를 넘긴다
   const repo = ui("pages/repo.tsx");
-  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{[^\n]*?\} \/>/);
+  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{rememberMerge\}[^>]*\/>/);
   assert.match(repo, /check: checkButton\(true\),\n\s+review: reviewButton\(true\),\n\s+card: jump\("decision-card", FIX_LABEL\.card\),\n\s+findings: jump\("open-findings", FIX_LABEL\.findings\),/);
   assert.match(ui("components/merge-gate.tsx"), /<div id="open-findings" /, "지적 칸에 옮겨 갈 자리가 없다");
   assert.match(repo, /<section id="decision-card" /);

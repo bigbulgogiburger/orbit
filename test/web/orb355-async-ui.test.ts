@@ -190,6 +190,7 @@ test("RF2 push 응답 SHA만 단계에 기록하고 다른 merge의 결과로 �
     if(!restored) {
       assert.equal(s.all("PushBox").length,0);
       s.all("ActionButton").find(n=>n.props.busyLabel==="merge 중…")!.props.after({newOid:mergeSha,targetRef:"refs/heads/main",oldOid:otherSha});
+      s.props.settling=true;
     }
     assert.equal(s.all("ActionProgress")[0]!.props.current,"push");
     const box=s.all("PushBox")[0]!;
@@ -206,15 +207,17 @@ test("RG main merge·push 뒤 branch를 바꾸면 이전 완료 상태와 PushBo
     const q={data:gateData({verdict:"PASS"}),reload:()=>{}};
     const s=screen("components/merge-gate.tsx","MergeGatePanel",{base:"/api/repos/r",gate:q,setTarget:()=>{}});
     s.all("ActionButton").find(n=>n.props.busyLabel==="merge 중…")!.props.after({newOid:mergeSha,targetRef:"refs/heads/main",oldOid:otherSha});
+    s.props.settling=true;
     assert.equal(s.all("PushBox").length,1);
     if(pushed)s.all("PushBox")[0]!.props.onPushed(mergeSha);
     assert.equal(s.all("ActionProgress")[0]!.props.current,pushed?"deploy":"push");
     q.data=gateData({targetRef:"refs/heads/other"});
+    s.props.settling=false;
     assert.equal(s.all("PushBox").length,0);
     assert.equal(s.all("ActionProgress")[0]!.props.current,"decision");
     assert.doesNotMatch(JSON.stringify(s.render()),/merge 했어요|push 미리 보기를 읽고/);
-    q.data=gateData({verdict:"PASS"});
-    assert.equal(s.all("PushBox").length,1,"같은 branch로 돌아오면 해당 결과를 다시 쓴다");
+    q.data=gateData({blockers:[{code:"ALREADY_MERGED",message:"이미 합쳤어요"}],mergedRecord:{targetRef:"refs/heads/main",newOid:mergeSha,at:"now"}});
+    assert.equal(s.all("PushBox").length,1,"같은 branch로 돌아오면 서버가 확인한 해당 결과를 쓴다");
     assert.equal(s.all("ActionProgress")[0]!.props.current,pushed?"deploy":"push");
   }
 });

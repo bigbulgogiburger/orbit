@@ -178,7 +178,7 @@ function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, bo
       return names;
     },
   });
-  const tree = module.exports.MergeGatePanel({ base: "/api/x", gate: { data: gate, error: null, refreshing: false, reload: () => reloads.push(1) }, setTarget() {} });
+  const tree = module.exports.MergeGatePanel({ base: "/api/x", gate: { data: gate, error: null, refreshing: false, reload: () => reloads.push(1) }, setTarget() {}, approved: true });
   return { tree, sets, reloads };
 }
 const flat = (n: any): any[] => (Array.isArray(n) ? n.flatMap(flat) : n === null || typeof n !== "object" ? [] : [n, ...(n.children ?? []).flatMap(flat)]);

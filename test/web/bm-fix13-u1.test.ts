@@ -149,7 +149,7 @@ test("RV3-B2·OD1·RV6: merge 거절은 머리와 칸에 함께 전달되고, �
     "@/lib/api": { post: async () => { throw error; } },
     "@/lib/store": { bumpChange: noop },
   });
-  const props = { base: "/api/repos/r", gate, setTarget: noop, onRefusal: (r: merge.GateRefusal | null) => events.push(r === null ? null : { ...r }) };
+  const props = { base: "/api/repos/r", gate, setTarget: noop, approved: true, onRefusal: (r: merge.GateRefusal | null) => events.push(r === null ? null : { ...r }) };
   const mergeAction = (view: Node[]) => view.find((n) => n.type === "ActionButton" && n.props.busyLabel === "merge 중…")!;
   const action = mergeAction(render(props));
   assert.equal(action.props.disabled, false);
@@ -185,7 +185,7 @@ test("RV7: 칸이 다시 만들어져도(카드 읽기 오류 뒤 복구) 저장
   // 새로 만든 칸 = 제 상태가 빈 칸
   const fresh = () => screen("components/merge-gate.tsx", "MergeGatePanel", { "@/lib/api": { post: async () => ({}) }, "@/lib/store": { bumpChange: noop } }).render;
   const mergeAction = (view: Node[]) => view.find((n) => n.type === "ActionButton" && n.props.busyLabel === "merge 중…")!;
-  const base = { base: "/api/repos/r", gate, setTarget: noop, onRefusal: noop };
+  const base = { base: "/api/repos/r", gate, setTarget: noop, approved: true, onRefusal: noop };
   const held: merge.GateRefusal = { hash: "gate-1", text: "판정이 바뀌었어요", until: data };
   // 부모 거절을 받지 않은 새 칸은 옛 통과를 다시 켠다 - 그래서 부모가 쥔다
   assert.equal(mergeAction(fresh()(base)).props.disabled, false);
@@ -195,6 +195,42 @@ test("RV7: 칸이 다시 만들어져도(카드 읽기 오류 뒤 복구) 저장
   // 새 응답이 오면 풀린다
   gate.data = { ...data };
   assert.equal(mergeAction(fresh()({ ...base, refusal: held })).props.disabled, false);
+});
+
+test("FX 1: 방금 merge한 뒤에는 기다리고 같은 해시의 새 PASS가 오면 다시 merge할 수 있다", () => {
+  const head = "a".repeat(40), base = "b".repeat(40), newOid = "c".repeat(40);
+  const data: merge.MergeGate = {
+    verdict: "PASS", blockers: [], reasons: [], explain: [], notes: [], recentMerges: [],
+    branches: ["refs/heads/main"], targetRef: "refs/heads/main", gateHash: "same-verdict",
+    targetOid: base, head, base, headTree: head, resultTree: head, changeId: "change", projectId: "p",
+    policy: null, requiredScopes: [], evidence: null, checkedOut: null,
+  };
+  const gate = { data, error: null, refreshing: false, reload: noop };
+  const { render } = screen("components/merge-gate.tsx", "MergeGatePanel", {
+    "@/lib/store": { bumpChange: noop, useStore: () => null },
+    "@/hooks/use-api": { useApi: () => loaded(undefined) },
+  });
+  const props = { base: "/api/repos/r", gate, setTarget: noop, approved: true, settling: false };
+  const action = (view: Node[]) => view.find((n) => n.type === "ActionButton" && n.props.busyLabel === "merge 중…")!;
+  assert.equal(action(render(props)).props.disabled, false);
+  action(render(props)).props.after({ targetRef: data.targetRef, gateHash: data.gateHash, oldOid: base, newOid, head, base });
+  props.settling = true;
+  assert.equal(action(render(props)).props.disabled, true, "방금 성공했으나 다시 읽기 전");
+
+  props.settling = false;
+  for (const afterMergedRead of [false, true]) {
+    if (afterMergedRead) {
+      gate.data = { ...data, verdict: "HOLD", gateHash: "after-merge", blockers: [{ code: "ALREADY_MERGED", message: "이미 합쳤어요" }],
+        mergedRecord: { targetRef: data.targetRef, newOid, at: new Date().toISOString() } };
+      assert.equal(action(render(props)).props.disabled, true);
+    }
+    gate.data = { ...data };
+    const fresh = render(props);
+    assert.equal(action(fresh).props.disabled, false, "같은 해시라도 새 PASS는 지금 판정이다");
+    assert.doesNotMatch(text(fresh.find((n) => n.type === "section")), /합쳤어요|이 판정으로 merge를 마쳤어요/);
+    assert.equal(fresh.some((n) => n.props.id === "repo-push"), false, "지난 성공으로 push를 열지 않는다");
+  }
+  assert.equal(action(render({ ...props, approved: false })).props.disabled, true, "적용된 승인 없이는 PASS를 실행하지 않는다");
 });
 
 function home(dir: object) {
