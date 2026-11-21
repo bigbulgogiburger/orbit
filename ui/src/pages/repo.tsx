@@ -80,7 +80,10 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     refreshing: !gateRead.error && (card.refreshing || gateRead.refreshing || matchedGate === undefined),
     reload: matchedGate ? gateRead.reload : () => { card.reload(); gateRead.reload(); },
   };
-  const targets = gateRead.data && { targetRef: gateRead.data.targetRef, branches: gateRead.data.branches };
+  // 범위를 읽기 전에 서버가 확정한 보류는 카드와 짝을 이룰 tree나 승인 근거가 없어요.
+  const rawGate = gateRead.data;
+  const holdReasons = rawGate?.verdict === "HOLD" && rawGate.headTree === null && rawGate.evidence === null ? rawGate.explain : [];
+  const targets = rawGate && { targetRef: rawGate.targetRef, branches: rawGate.branches, holdReasons };
   const merging = mergeRequest !== undefined && gate.error === null &&
     gate.data?.targetRef === mergeRequest.target && gate.data.gateHash === mergeRequest.gateHash;
   const prov = useApi<Provenance>(rangeUrl(`${base}/provenance`, range));
@@ -302,7 +305,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const moving = merging || pushing;
   const reviewing = priorReviewEvidence !== null && (c === priorReviewEvidence || card.refreshing);
   const primaryCheck = !nothingHere && main === "check" ? checkButton(false, true) : null;
-  const gatePending = gate.refreshing && noDecision !== "empty";
+  const gatePending = gate.refreshing && holdReasons.length === 0 && noDecision !== "empty";
   const statusAction = moving ? <Button disabled>{merging ? "merge 중…" : "push 중…"}</Button> : settling ? null
     : mergeReady ? <Button onClick={() => activateGate("merge")} disabled={why !== null}>merge 하기</Button>
     : applyButton(true) ?? (merged && pushReady && !gate.refreshing ? <Button onClick={() => activateGate("push")} disabled={why !== null}>push 하기</Button>
@@ -319,6 +322,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     : mergeReady ? "merge 할 수 있어요."
     // 접수는 답 종류·신원으로 가른다 - 미확인 승인은 적용해도 게이트 입력이 아니고(cardStatusText), 보류는 효력 없이 기록만(gitApplyText).
     : applyTarget ? (applyTarget.answer === "approve" || applyTarget.answer === "reject" ? stText.detail : gitApplyText(applyTarget))
+    : holdReasons.length > 0 ? "merge가 보류됐어요. 게이트에서 이유를 확인해 주세요."
     : gatePending ? "이 변경의 merge 판정을 다시 읽고 있어요."
     : st.kind === "open" ? openCardLead(v.checks.state, v.ai.state)
     : approved || serverApproved ? "승인은 적용됐어요. merge 게이트의 남은 이유를 확인해 주세요." : stText.detail;

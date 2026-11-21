@@ -165,6 +165,37 @@ test("RVE-1 merge 행동과 확인값은 화면의 head·base·tree와 현재 �
   assert.equal(paint().action!.props.changed(nextSeen), true);
 });
 
+test("RVF 확정 보류: 대상 branch가 없으면 tree를 못 읽어도 이유와 다른 branch 선택을 보여요", () => {
+  const targetRef = "refs/heads/deleted";
+  const reason = `대상 branch 를 찾지 못했어요: ${targetRef}`;
+  const gate: mergeGate.MergeGate = {
+    verdict: "HOLD", blockers: [{ code: "NO_TARGET", message: reason }], reasons: [], explain: [{ code: "NO_TARGET", text: reason }],
+    notes: [], gateHash: "no-target", projectId: "project", targetRef, targetOid: null, ...range, headTree: null, resultTree: null,
+    changeId: null, policy: null, requiredScopes: [], evidence: null, checkedOut: null, branches: ["refs/heads/main"], recentMerges: [],
+  };
+  const view = repo({ gate });
+  const panel = screen("components/merge-gate.tsx");
+  const paint = () => {
+    const tree = nodes(view.render({}));
+    const top = tree.find((node) => node.type === "StatusStrip")!;
+    const lower = panel.render("MergeGatePanel", tree.find((node) => node.type === "MergeGatePanel")!.props);
+    return { top, lower, lowerNodes: nodes(lower) };
+  };
+  const { top, lower, lowerNodes } = paint();
+  assert.ok(textOf(lower).includes(reason));
+  assert.doesNotMatch(textOf([top, lower]), /판정을 다시 읽고 있어요/);
+  assert.ok(lowerNodes.some((n) => n.type === "StateBadge" && n.props.k === "HOLD"));
+  assert.ok(lowerNodes.some((n) => n.type === "NativeSelectOption" && n.props.value === "refs/heads/main"));
+  assert.notEqual(textOf(top.props.action), "merge 하기");
+  assert.equal(buttons(lower).some((n) => n.props.confirmLabel === "merge" && n.props.disabled !== true), false);
+
+  const staleReason = "이전 head의 카드가 만료됐어요";
+  view.setGate({ ...gate, head: H("d"), headTree: H("e"), blockers: [], explain: [{ code: "STALE", text: staleReason }] });
+  const stale = paint();
+  assert.ok(!textOf(stale.lower).includes(staleReason));
+  assert.match(textOf(stale.lower), /판정을 다시 읽고 있어요/);
+});
+
 test("ORB-124: new AI review evidence uses warning or info and is hidden during refresh", () => {
   const view = repo();
   const reviewRow = () => nodes(view.render()).find((n) => n.type === "ListRow" && n.props.title === "AI 리뷰")!;

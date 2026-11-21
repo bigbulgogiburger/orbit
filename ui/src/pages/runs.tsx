@@ -174,13 +174,15 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   const [filter, setFilter] = useState<RunFilter>(project !== "" ? { ...DEFAULT_RUN_FILTER, projectId: project } : DEFAULT_RUN_FILTER);
   const q = useApi<RunPage>(runsQuery(filter));
   const [loaded, setLoaded] = useState<LoadedRuns | null>(null);
-  const pending = useRef<Promise<RunPage> | null>(null);
+  const pending = useRef<Promise<unknown> | null>(null);
   useEffect(() => () => { pending.current = null; }, []);
   const first = q.data;
   let current = loaded;
   if (loaded && first && loaded.first !== first) {
-    // 첫 쪽이 움직여도 이미 본 행과 이어 읽을 위치는 유지한다.
-    current = { ...loaded, first, rows: mergeRunRows(loaded.rows, first.runs, q.readOrder ?? 0, true) };
+    const gap = first.runs.length > 0 && !first.runs.some((run) => loaded.rows.has(run.id));
+    // 겹치는 행이 없으면 새 첫 쪽의 끝부터 빠진 구간을 확인한다.
+    const nextCursor = gap ? first.nextCursor ?? first.runs.at(-1)!.id : loaded.nextCursor;
+    current = { ...loaded, first, rows: mergeRunRows(loaded.rows, indexRunRows(first.runs, q.readOrder ?? 0), null), nextCursor, failed: !gap && loaded.failed };
     setLoaded(current);
   }
   const page = current ? { runs: Array.from(current.rows.values(), ({ run }) => run), nextCursor: current.nextCursor } : first;
@@ -198,10 +200,11 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   async function loadMore(cursor: string) {
     if (!first || pending.current !== null || sessionChangeStore.get() !== null) return;
     // 첫 쪽을 다시 읽는 중이어도 이어 읽기의 경계는 누른 순간의 목록에 고정한다.
+    const initial = current ?? { first, rows: indexRunRows(first.runs, q.readOrder ?? 0), nextCursor: cursor };
     const readOrder = nextReadOrder();
-    const request = get<RunPage>(runsQuery(filter, cursor));
+    const request = get<unknown>(runsQuery(filter, cursor));
     pending.current = request;
-    setLoaded((old) => ({ ...(old ?? { first, rows: mergeRunRows(new Map(), first.runs, q.readOrder ?? 0), nextCursor: cursor }), loading: true, failed: false }));
+    setLoaded((old) => ({ ...(old ?? initial), loading: true, failed: false }));
     try {
       const next = await request;
       if (pending.current !== request) return;
@@ -209,10 +212,11 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
         setLoaded((old) => old && { ...old, loading: false, failed: false });
         return;
       }
-      if (next.nextCursor === cursor) throw new Error("이어 읽기 위치가 바뀌지 않았어요");
-      setLoaded((old) => old && { ...old, rows: mergeRunRows(old.rows, next.runs, readOrder), nextCursor: next.nextCursor, loading: false, failed: false });
+      const { rows, nextCursor } = readContinuation(next, readOrder);
+      if (nextCursor === cursor) throw new Error("이어 읽기 위치가 바뀌지 않았어요");
+      setLoaded((old) => old && { ...old, rows: mergeRunRows(old.rows, rows, cursor), nextCursor: old.nextCursor === cursor ? nextCursor : old.nextCursor, loading: false, failed: false });
     } catch {
-      if (pending.current === request) setLoaded((old) => old && { ...old, loading: false, failed: true });
+      if (pending.current === request) setLoaded((old) => old && { ...old, loading: false, failed: old.nextCursor === cursor });
     } finally {
       if (pending.current === request) pending.current = null;
     }
@@ -281,18 +285,52 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
 }
 
 type RunPage = { runs: Run[]; nextCursor?: string | null };
-type RunRowsById = Map<string, { run: Run; readOrder: number }>;
+type ReadRun = { run: Run; readOrder: number };
+type RunRowsById = Map<string, ReadRun>;
 type LoadedRuns = { first: RunPage; rows: RunRowsById; nextCursor: RunPage["nextCursor"]; loading: boolean; failed: boolean };
 
-function mergeRunRows(previous: RunRowsById, incoming: Run[], readOrder: number, firstPage = false): RunRowsById {
-  const rows: RunRowsById = firstPage ? new Map() : new Map(previous);
-  for (const run of incoming) {
-    const old = previous.get(run.id);
-    // 완료는 서버에서 한 번만 기록된다. 요청과 실제 조회 순서가 어긋나도 실행 중으로 돌아가지 않는다.
-    const newer = !old || (old.run.status === "running" && run.status !== "running") ||
-      ((old.run.status === "running") === (run.status === "running") && readOrder >= old.readOrder);
-    rows.set(run.id, newer ? { run, readOrder } : old);
+function indexRunRows(runs: Run[], readOrder: number): RunRowsById {
+  return new Map(runs.map((run) => [run.id, { run, readOrder }]));
+}
+
+function isRunRow(value: unknown): value is Run {
+  if (typeof value !== "object" || value === null) return false;
+  const { id, refs, kind, status, summary, outcome, error, startedAt, agentId, projectId, workItemId, brain, costStatus, costUsd, usage } = value as Partial<Run>;
+  return typeof id === "string" && id !== "" && typeof refs === "object" && refs !== null && !Array.isArray(refs) &&
+    typeof kind === "string" && typeof status === "string" && typeof startedAt === "string" &&
+    [summary, outcome, error, agentId, projectId, workItemId, brain, costStatus].every((text) => text == null || typeof text === "string") &&
+    (costUsd === null || (typeof costUsd === "number" && Number.isFinite(costUsd))) &&
+    (usage == null || (typeof usage.in === "number" && typeof usage.out === "number"));
+}
+
+function readContinuation(value: unknown, readOrder: number): { rows: RunRowsById; nextCursor: RunPage["nextCursor"] } {
+  if (typeof value !== "object" || value === null) throw new Error("이전 실행 기록 응답을 읽지 못했어요");
+  const { runs, nextCursor } = value as Partial<RunPage>;
+  if (!Array.isArray(runs) || !runs.every(isRunRow) || (nextCursor != null && (typeof nextCursor !== "string" || nextCursor === ""))) {
+    throw new Error("이전 실행 기록 응답을 읽지 못했어요");
   }
-  if (firstPage) for (const [id, entry] of previous) if (!rows.has(id)) rows.set(id, entry);
+  return { rows: indexRunRows(runs, readOrder), nextCursor };
+}
+
+function latestRun(old: ReadRun | undefined, incoming: ReadRun): ReadRun {
+  if (old === undefined) return incoming;
+  // 완료는 서버에서 한 번만 기록된다. 요청과 실제 조회 순서가 어긋나도 실행 중으로 돌아가지 않는다.
+  if (old.run.status === "running" && incoming.run.status !== "running") return incoming;
+  if (old.run.status !== "running" && incoming.run.status === "running") return old;
+  return incoming.readOrder >= old.readOrder ? incoming : old;
+}
+
+function mergeRunRows(previous: RunRowsById, incoming: RunRowsById, cursor: string | null): RunRowsById {
+  const rows: RunRowsById = new Map();
+  const insertPage = () => {
+    for (const [id, entry] of incoming) if (!rows.has(id)) rows.set(id, latestRun(previous.get(id), entry));
+  };
+  if (cursor === null) insertPage();
+  for (const [id, entry] of previous) {
+    const update = incoming.get(id);
+    if (!rows.has(id)) rows.set(id, update === undefined ? entry : latestRun(entry, update));
+    if (id === cursor) insertPage();
+  }
+  if (cursor !== null && !previous.has(cursor)) insertPage();
   return rows;
 }
