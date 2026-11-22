@@ -13,6 +13,7 @@ export const SUMMARY_EVERY = 5;
 /** 대화 하나의 두뇌 턴 총수 상한(ORB-198) — 답(answer) 턴도 센다. 실행 1번으로 세는 대화가 끝없이 이어지지 않게. */
 export const MAX_TURNS = 40;
 export type ClarifyStatus = "open" | "drafted" | "saved" | "closed";
+export type TurnProgress = { receivedAt: string; stage: "accepted" | "prepare" | "model" | "validate" | "fallback-draft" };
 export type ChatLine = {
   role: "human" | "assistant";
   text: string;
@@ -50,6 +51,7 @@ export type Session = {
   asked: number;
   chargedRun: string | null;
   busy: string | null;
+  turnProgress?: TurnProgress;
   chat: ChatLine[];
   slots: Slots;
   draft: Draft | null;
@@ -79,6 +81,7 @@ export function ensureClarify(app: App): void {
        data TEXT NOT NULL,
        created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
      CREATE INDEX clarify_sessions_project ON clarify_sessions(purpose, project_id, updated_at);`,
+    "ALTER TABLE clarify_sessions ADD COLUMN turn_progress TEXT",
   ]);
 }
 
@@ -96,6 +99,7 @@ function toSession(r: Record<string, unknown>): Session {
     asked: Number(r.asked),
     chargedRun: r.charged_run === null ? null : String(r.charged_run),
     busy: r.busy === null ? null : String(r.busy),
+    ...(typeof r.turn_progress === "string" ? { turnProgress: JSON.parse(r.turn_progress) as TurnProgress } : {}),
     chat: d.chat.map(lineOf),
     slots: d.slots,
     draft: d.draft,
@@ -130,7 +134,12 @@ export function listSessions(app: App, f: { purpose?: string; projectId?: string
   if (f.workItemId !== undefined) (where.push("work_item_id = ?"), args.push(f.workItemId));
   if (f.refinement !== undefined) where.push(`json_extract(data, '$.refinement') IS ${f.refinement ? "NOT " : ""}NULL`);
   if (f.projectId !== undefined) f.projectId === null ? where.push("project_id IS NULL") : (where.push("project_id = ?"), args.push(f.projectId));
-  return all<Record<string, unknown>>(app.db, `SELECT * FROM clarify_sessions${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY updated_at DESC LIMIT 50`, ...args).map(toSession);
+  return all<Record<string, unknown>>(app.db, `SELECT * FROM clarify_sessions${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY updated_at DESC LIMIT 50`, ...args).map((row) => {
+    const session = toSession(row);
+    // 죽은 턴의 마지막 단계는 기록으로만 둔다. 점유 복구는 getSession이 한다.
+    if (session.turnProgress && session.busy !== null && !pidAlive(row.busy_pid === null ? null : Number(row.busy_pid))) session.busy = null;
+    return session;
+  });
 }
 
 export function createSession(app: App, o: { purpose: Session["purpose"]; projectId: string | null; brain: string; agentId?: string | null; brainNote?: string | null; workItemId?: string; refinement?: Session["refinement"] }, actor: string): Session {
@@ -160,9 +169,14 @@ export function saveSession(app: App, s: Pick<Session, "id" | "status" | "asked"
 }
 
 /** 점유 — 같은 대화의 턴이 겹치지 않게. 잡으면 이 턴만의 토큰("turn:<uuid>"), 이미 점유됐거나 열린 대화가 아니면 null. */
-export function claim(app: App, id: string, what: string, statuses: readonly ClarifyStatus[]): string | null {
+export function claim(app: App, id: string, what: string, statuses: readonly ClarifyStatus[], turnProgress?: TurnProgress): string | null {
   const token = `${what}:${randomUUID()}`;
-  return run(app.db, `UPDATE clarify_sessions SET busy = ?, busy_pid = ? WHERE id = ? AND busy IS NULL AND status IN (${statuses.map(() => "?").join(",")})`, token, process.pid, id, ...statuses) === 1 ? token : null;
+  return run(app.db, `UPDATE clarify_sessions SET busy = ?, busy_pid = ?, turn_progress = COALESCE(?, turn_progress) WHERE id = ? AND busy IS NULL AND status IN (${statuses.map(() => "?").join(",")})`, token, process.pid, turnProgress === undefined ? null : JSON.stringify(turnProgress), id, ...statuses) === 1 ? token : null;
+}
+
+export function recordTurnStage(app: App, s: Pick<Session, "id" | "projectId">, owner: string, stage: TurnProgress["stage"]): void {
+  const changed = run(app.db, "UPDATE clarify_sessions SET turn_progress = json_set(turn_progress, '$.stage', ?) WHERE id = ? AND busy = ?", stage, s.id, owner);
+  if (changed === 1) app.bus.emit("clarify", { id: s.id, projectId: s.projectId ?? undefined });
 }
 /** 점유 풀기 — 내 토큰일 때만. 몇 번 불려도 남의 점유는 지우지 않는다. */
 export function release(app: App, id: string, owner: string): void {

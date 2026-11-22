@@ -17,7 +17,7 @@ import { admit, checkWrapperFor, contextFor, externalHeadOf, registerPending, re
 import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
-import { type Run, type RunRefs, type RunStatus, endRun, getRun, startRun, touchRun } from "../org/runs.ts";
+import { type Run, type RunRefs, type RunStatus, endRun, getRun, releaseEndedCheckouts, startRun, touchRun } from "../org/runs.ts";
 import { type WorkItem, type WorkStatus, checkoutWork, finishCheckout, getWork } from "../org/work.ts";
 import { runCheck } from "../runner/check.ts";
 import { STATUS_NAME } from "../runner/status.ts";
@@ -457,14 +457,21 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     if (chk.kind === "refused") return finish("held", "check-refused", "blocked", { summary: "후보를 검사하지 못했어요", error: `${chk.code}: ${chk.message}` });
     refs.receiptIds = [chk.receipt.id];
     refs.checkState = chk.status.state;
-    touchRun(app, c.runId, { refs: { receiptIds: refs.receiptIds, checkState: chk.status.state, stage: "review" } });
     if (c.signal.aborted) return cancelled("검사 뒤");
 
     // 리뷰 — 리뷰 에이전트(ORB-13 프로파일)가 정해져 있을 때만. 고정 diff 만 주고 저장소는 주지 않는다.
     if (c.agent.reviewBrain !== null) {
-      // 리뷰가 도중에 던지면(기록 실패 등) 에이전트를 이미 불렀을 수 있다 — 끝나 값을 받기 전까지는 모름으로 둔다.
+      // 실행 뒤 기록을 못 읽으면 출력 전 호출도 있었을 수 있다.
       rvSpend = UNKNOWN_SPEND;
-      const rv = await runReview({ repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now, readContext: (o) => readContextOff(app, o), onCodexTrust: (notice) => recordCodexTrust(app, notice, c.runId), onExecution: (execution) => { Object.assign(refs, reviewRunInfo({ execution })); touchRun(app, c.runId, { refs: reviewRunInfo({ execution }) }); } });
+      const rv = await runReview({
+        repoDir: c.repo.path, home: app.home, env: app.env, agent: c.agent.reviewBrain, head: commit, base: c.base, now: app.now,
+        readContext: (o) => readContextOff(app, o),
+        onCodexTrust: (notice) => recordCodexTrust(app, notice, c.runId),
+        onExecution: (execution) => { Object.assign(refs, reviewRunInfo({ execution })); touchRun(app, c.runId, { refs: reviewRunInfo({ execution }) }); },
+        onOutput: () => {
+          touchRun(app, c.runId, { refs: { receiptIds: refs.receiptIds, checkState: chk.status.state, stage: "review" } });
+        },
+      });
       rvSpend = rv.kind === "review" ? rv.spend : null;
       audit(app, c.actor, "delegate.review", c.runId, { outcome: rv.kind });
       app.bus.emit("review", { projectId: w.projectId });
@@ -475,6 +482,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
 
     // git 결정 카드 — 사람이 검사·리뷰를 보고 정한다.
     try {
+      touchRun(app, c.runId, { refs: { receiptIds: refs.receiptIds, checkState: chk.status.state, stage: "card" } });
       const card = await issueGitCardOff(app, c.repo.path, c.actor, { head: commit, base: c.base });
       refs.cardIds = [card.cardId];
       refs.cardVersion = card.version;
@@ -581,6 +589,10 @@ export async function sweepLeftoverWorktrees(app: App): Promise<string[]> {
 
 registerTickTask("delegate-leftovers", async (app) => {
   await sweepLeftoverWorktrees(app);
+});
+
+registerTickTask("delegate-ended-checkouts", (app) => {
+  releaseEndedCheckouts(app);
 });
 
 /**

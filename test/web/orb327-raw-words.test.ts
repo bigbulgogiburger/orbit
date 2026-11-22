@@ -129,7 +129,7 @@ test("ORB-327 ⑬⑭ 예산 화면: 원장 빈 상태 'run' 대신 '실행' · �
   const page = ui("pages/budget.tsx");
   assert.match(page, /hint="모델을 부른 실행이 끝나면 여기에 한 줄씩 남아요\."/);
   assert.doesNotMatch(page, /부른 run 이/);
-  assert.match(page, /hint=\{o\.unset\.global \? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요\." : /);
+  assert.match(page, /hint=\{!canEdit \? "예산 한도가 필요하면 전체 owner 에게 설정을 부탁해 주세요\." : o\.unset\.global \? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요\." : /);
   assert.match(page, /confirm="지우면 이 범위에 다른 정책이 없을 때 예산이 정해지지 않아 위임이 막혀요\."/);
   assert.doesNotMatch(page, /'예산 미설정'으로/);
 });

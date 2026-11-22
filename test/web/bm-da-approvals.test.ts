@@ -43,7 +43,7 @@ test("DA-1 merge 0건은 숨기고 큰 빈 상태는 하나, 접수와 적용 �
   const tree = list(0, []);
   assert.doesNotMatch(text(tree), /merge 결정/);
   assert.equal(nodes(tree).filter(n => n.type === "EmptyState" && !n.props.compact).length, 1);
-  assert.equal(nodes(tree).find(n => n.type === "Why")?.props.why, "답은 접수예요. 적용해야 효력이 생겨요");
+  assert.match(text(nodes(tree).find(n => n.type === "Notice")), /답은 접수예요\. 적용해야 효력이 생겨요\./);
 });
 
 test("DA-2 본문 해시는 표시 토큰만 나누고 저장된 글과 줄 순서를 보존한다", () => {
@@ -58,7 +58,8 @@ test("DA-2 본문이 답 구역보다 먼저, 답은 고정 곁칸의 같은 급
   const s = source();
   assert.ok(s.indexOf('<CardBody a={a}') < s.indexOf('aria-label="답하기"'));
   assert.match(s, /lg:sticky lg:top-4/);
-  assert.match(s, /variant=\{o.answer === "reject" \? "destructive" : "outline"\}/);
+  assert.match(s, /answerOptions\(a.options, a.recommend, \(o\) => \(\s*<ActionButton\s+variant="outline"/);
+  assert.doesNotMatch(s, /danger=\{o.answer === "reject"\}/);
   // 긴 답 이름은 자르지 않고 줄을 바꾼다 - 모양은 두 카드가 함께 쓰는 한 곳에
   assert.match(s, /className=\{ANSWER_BUTTON\}/);
   assert.match(readFileSync(new URL("../../ui/src/components/card-answers.tsx", import.meta.url), "utf8"), /ANSWER_BUTTON = "h-auto[^"\n]*whitespace-normal/);

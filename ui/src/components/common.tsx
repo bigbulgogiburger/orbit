@@ -56,6 +56,7 @@ export function IdChip({ id, className, max = "9rem" }: { id: string | null | un
             className,
           )}
           aria-label={`${id} 복사`}
+          title={id}
           data-copy-chip=""
         >
           <span className="min-w-0 truncate" style={{ maxWidth: max }}>
@@ -103,7 +104,7 @@ export function StateBadge({ k, table = STATE, text, className }: { k: string; t
   const s = table[k] ?? { sym: "", text: k, tone: "muted" as const };
   return (
     <Tone tone={s.tone} className={className} title={s.text}>
-      {table === WORK ? <WorkIcon status={k} className="size-3.5 text-current" /> : s.sym !== "" && <span aria-hidden="true">{s.sym}</span>}
+      {table === WORK && k !== "cancelled" ? <WorkIcon status={k} className="size-3.5 text-current" /> : s.sym !== "" && <span aria-hidden="true">{s.sym}</span>}
       {text ?? s.text}
     </Tone>
   );
@@ -151,7 +152,7 @@ export function PageHeader({
 }) {
   return (
     // 제목과 주 단추를 나란히 두는 것은 넓은 화면(lg)부터 — 768 처럼 사이드바가 있는 중간 폭에서 거르기 상자들이 부제를 76px 로 누르던 것(ORB-295 S17)
-    <header className="relative flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <header className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className="flex min-w-0 items-start gap-4 lg:flex-1">
         {icon}
         <div className="min-w-0">
@@ -217,7 +218,7 @@ export function Section({
     <section className={cn("min-w-0", boxed && "surface", className)} aria-labelledby={id}>
       {head && (
         <div className={cn("flex flex-wrap items-start justify-between gap-x-3 gap-y-2", boxed ? "px-4 pt-4 pb-3" : "pb-3")}>
-          <div className="min-w-0 flex-[1_1_14rem]">
+          <div className="min-w-0 flex-[1_1_8rem] sm:basis-56">
             {title && (
               <h2 id={id} tabIndex={id ? -1 : undefined} className="text-base font-semibold tracking-[-0.01em]">
                 {title}
@@ -234,7 +235,10 @@ export function Section({
 }
 
 /** 빈 화면 - 새 화면에서는 다음에 할 일을 알려 주는 제목을 준다. 기본 제목은 기존 호출과 호환하기 위해 남긴다. */
-export function EmptyState({ title = "지금은 할 일이 없어요", hint, action, compact }: { title?: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean }) {
+export function EmptyState({ title = "지금은 할 일이 없어요", hint, action, compact, onClearFilters }: { title?: ReactNode; hint?: ReactNode; action?: ReactNode; compact?: boolean; onClearFilters?: () => void }) {
+  if (onClearFilters) return (
+    <EmptyState compact title="조건에 맞는 것이 없어요" action={<Button size="sm" variant="outline" onClick={onClearFilters}>거르기 풀기</Button>} />
+  );
   if (compact) return (
     <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 py-2 text-[13px] leading-[18px]">
       <span className="text-pretty">{title}</span>
@@ -472,11 +476,14 @@ export function ActionButton<T, F = undefined>({
   size,
   disabled,
   disabledReason,
+  "aria-label": ariaLabel,
+  "aria-describedby": ariaDescribedBy,
   title,
   className,
   danger,
   blocked,
   busyLabel = "처리 중…",
+  progressing,
   onBusyChange,
 }: {
   onAct: (frozen: F) => Promise<T>;
@@ -496,12 +503,16 @@ export function ActionButton<T, F = undefined>({
   disabled?: boolean;
   /** 꺼졌을 때 단추 바로 뒤에 보이는 이유 한 줄(ORB-265) — title(마우스 올림)만으로 두지 않는다. 켜져 있으면 그리지 않는다. */
   disabledReason?: string | null;
+  "aria-label"?: string;
+  "aria-describedby"?: string;
   title?: string;
   className?: string;
   danger?: boolean;
   /** 확인창이 "지금은 할 수 없어요" 를 말할 때 — 실행 단추 없이 「닫기」만(ORB-251, J-33). 서버 거절을 일부러 부르지 않는다. */
   blocked?: boolean;
   busyLabel?: string;
+  /** 다른 판정으로 이동해도 내부 요청은 끝까지 처리하고, 진행만 현재 판정에서 보여 준다. */
+  progressing?: boolean;
   onBusyChange?: (busy: boolean) => void;
 }) {
   installActionInput();
@@ -509,6 +520,7 @@ export function ActionButton<T, F = undefined>({
   const sessionChanged = useStore(sessionChangeStore) !== null;
   const off = disabled === true || sessionChanged;
   const [busy, setBusy] = useState(false);
+  const showProgress = progressing ?? busy;
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
     if (!busy) return;
@@ -523,6 +535,7 @@ export function ActionButton<T, F = undefined>({
   if (whyRef.current === null) whyRef.current = `act-why-${++whySeq}`;
   const whyId = whyRef.current;
   const why = disabled === true && !sessionChanged ? disabledReason : null;
+  const description = [ariaDescribedBy, why ? whyId : null, showProgress || result ? `${whyId}-result` : null].filter(Boolean).join(" ") || undefined;
   const returnFocus = useRef<ReturnType<typeof actionFocusReturn> | null>(null);
   // 같은 순간 두 번 누르기를 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
   const running = useRef(false);
@@ -574,9 +587,10 @@ export function ActionButton<T, F = undefined>({
         disabled={off}
         aria-disabled={busy || undefined}
         title={sessionChanged ? SESSION_CHANGED_REASON : title}
-        aria-describedby={why ? whyId : busy || result ? `${whyId}-result` : undefined}
+        aria-label={ariaLabel}
+        aria-describedby={description}
         className={cn("aria-disabled:pointer-events-none aria-disabled:opacity-50", className)}
-        aria-busy={busy || undefined}
+        aria-busy={showProgress || undefined}
         onClick={(e) => {
           if (busy || running.current || off) return;
           returnFocus.current = actionFocusReturn(e.currentTarget, ++actionSequence, inputSeq);
@@ -585,14 +599,14 @@ export function ActionButton<T, F = undefined>({
           setAsking(true);
         }}
       >
-        {busy && <Loader2 className="animate-spin motion-reduce:animate-none" />}
-        {busy ? busyLabel : children}
-        {busy && elapsed >= 2 && <span aria-hidden="true" className="tnum inline-block w-[5ch] shrink-0 text-right">{elapsed}초</span>}
+        {showProgress && <Loader2 className="animate-spin motion-reduce:animate-none" />}
+        {showProgress ? busyLabel : children}
+        {showProgress && elapsed >= 2 && <span aria-hidden="true" className="tnum inline-block w-[5ch] shrink-0 text-right">{elapsed}초</span>}
       </Button>
       <Why id={whyId} why={why} className="basis-full" />
-      {(busy || result) && <p id={`${whyId}-result`} role={result?.tone === "bad" ? "alert" : "status"} className={cn("basis-full text-xs text-pretty", result?.tone === "bad" ? "text-destructive" : "text-muted-foreground")}>
-        {busy ? busyLabel : result?.text}
-        {!busy && result?.steps ? result.steps.map((step) => <a key={step.href} href={step.href} className="ml-2 underline">{step.text}</a>) : null}
+      {(showProgress || result) && <p id={`${whyId}-result`} role={result?.tone === "bad" ? "alert" : "status"} className={cn("basis-full text-xs text-pretty", result?.tone === "bad" ? "text-destructive" : "text-muted-foreground")}>
+        {showProgress ? busyLabel : result?.text}
+        {!showProgress && result?.steps ? result.steps.map((step) => <a key={step.href} href={step.href} className="ml-2 underline">{step.text}</a>) : null}
       </p>}
       {confirm && (
         <AlertDialog
@@ -712,7 +726,7 @@ export function KV({ rows, className }: { rows: ([ReactNode, ReactNode] | null |
         return (
           <div key={i} className="contents">
             <dt className="text-muted-foreground">{k}</dt>
-            <dd className="min-w-0 break-words">{v}</dd>
+            <dd className="min-w-0 break-keep [overflow-wrap:anywhere]">{v}</dd>
           </div>
         );
       })}
@@ -845,7 +859,7 @@ export function ListGroup({
     <div className={cn(bare ? "min-w-0" : "surface min-w-0 overflow-hidden", className)}>
       {head && (
         <div className={cn("flex min-h-8 items-center justify-between gap-2 px-3 py-1", collapsed !== true && "border-b border-border")}>
-          <div className="flex min-w-0 items-baseline gap-1.5 text-xs font-medium text-muted-foreground">
+          <div className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <span className="min-w-0 truncate" title={typeof title === "string" ? title : undefined}>{title}</span>
             {count !== undefined && <span className="tnum text-subtle-foreground">{count}</span>}
           </div>
@@ -906,6 +920,10 @@ export function ListRow({
   className?: string;
 }) {
   const full = titleText ?? (typeof title === "string" ? title : undefined);
+  // 상세로 이어지는 피드의 요약은 넓은 폭에서도 제목을 먼저 보여 준다.
+  const textMeta = isValidElement<{ title?: string }>(meta) && meta.type === "span" && typeof meta.props.title === "string";
+  const fitMeta = !twoLine && !wrapTitle && typeof title === "string" && href !== undefined && textMeta;
+  const wrapMeta = textMeta || (!twoLine && typeof meta === "string");
   const body = (
     <>
       {/* 앞 기호 + 글은 한 묶음 - 줄이 좁아 오른쪽 묶음이 내려가도 기호가 글과 떨어지지 않는다 */}
@@ -913,12 +931,12 @@ export function ListRow({
         {icon !== undefined && (
           <span className={cn("flex h-5 min-w-4 shrink-0 items-center justify-center", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{icon}</span>
         )}
-        <span data-list-row-text="" className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"))}>
-          <span className={cn("min-w-0 text-sm font-medium", wrapTitle ? "max-w-full text-pretty [overflow-wrap:anywhere]" : "truncate")} title={wrapTitle ? undefined : full}>
+        <span data-list-row-text="" data-list-row-fit-meta={fitMeta ? "" : undefined} data-list-row-text-meta={textMeta ? "" : undefined} className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"), wrapMeta && "sm:flex-wrap")}>
+          <span className={cn("min-w-0 text-sm font-medium", wrapTitle ? "max-w-full text-pretty [overflow-wrap:anywhere]" : "truncate", wrapMeta && "max-w-full")} title={wrapTitle ? undefined : full}>
             {title}
           </span>
           {meta !== undefined && (
-            <span className={cn("min-w-0 text-[13px] leading-[18px] text-muted-foreground", wrapTitle ? "[overflow-wrap:anywhere]" : "truncate", !twoLine && (wrapTitle ? "sm:flex-[1_1_14rem]" : "sm:flex-1 sm:basis-0"))} title={!wrapTitle && typeof meta === "string" ? meta : undefined}>{meta}</span>
+            <span className={cn("min-w-0 text-[13px] leading-[18px] text-muted-foreground", wrapTitle || wrapMeta ? "[overflow-wrap:anywhere]" : "truncate", !twoLine && (wrapTitle ? "sm:flex-[1_1_14rem]" : wrapMeta ? "sm:flex-[1_1_auto]" : "sm:flex-1 sm:basis-0"))} title={!wrapTitle && !wrapMeta && typeof meta === "string" ? meta : undefined}>{meta}</span>
           )}
         </span>
       </span>

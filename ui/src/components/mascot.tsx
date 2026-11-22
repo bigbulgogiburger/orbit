@@ -136,6 +136,10 @@ export function Mascot({
           <ellipse cx="32" cy="41.6" rx="2" ry="2.4" fill={INK} />
         ) : mood === "error" ? (
           <path d="M28.2 42.4 q1.9-1.9 3.8 0 q1.9 1.9 3.8 0" fill="none" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
+        ) : mood === "loading" ? (
+          <path d="M28 42 h.1 m3.9 0 h.1 m3.9 0 h.1" fill="none" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
+        ) : mood === "unknown" ? (
+          <path d="M29 42 q3-2 6 0" fill="none" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
         ) : sleeping ? (
           <path d="M30 41.4 h4" stroke={INK} strokeWidth="1.8" strokeLinecap="round" />
         ) : (

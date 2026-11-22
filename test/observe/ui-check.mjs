@@ -1,7 +1,8 @@
 // Isolated headless browser for 360px checks. Built-in CDP + WebSocket only; no dependency or user's browser profile.
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 const [browserPath, loginUrl, workUrl, results, vaultControl] = process.argv.slice(2);
 if (!browserPath || !loginUrl || !workUrl || !results) throw new Error("browser, local login URL, work URL, results directory required");
@@ -126,7 +127,9 @@ try {
   await capture("observe-aws-secret-360");
   evidence.push({ name: "aws-presence", ...aws });
   if (vaultControl) {
-    if (!resolve(vaultControl).startsWith(root + "\\.orb52-ui-")) throw Error("fixture control boundary");
+    const controlDir = await realpath(dirname(resolve(vaultControl)));
+    if (basename(vaultControl) !== "vault-unavailable" || dirname(controlDir) !== await realpath(tmpdir()) || !basename(controlDir).startsWith(".orb52-ui-"))
+      throw Error("fixture control boundary");
     await writeFile(vaultControl, "read-failed", "utf8");
     await evaluate("location.reload()");
     await wait("document.querySelector('main')?.textContent.includes('확인 불가') && document.querySelector('main')?.textContent.includes('금고 항목을 읽지 못했어요')");

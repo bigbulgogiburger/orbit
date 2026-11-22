@@ -66,14 +66,18 @@ export async function assessCard(ctx: RepoContext, home: string, agentName?: str
   return (await prepareCardAssessment(ctx, home, agentName))();
 }
 
-/** Git 준비만 비동기로 끝낸다. 반환한 함수는 최신 파일 증거를 동기로 읽으므로 접수·적용과 같은 구간에서 호출할 수 있다. */
 export async function prepareCardAssessment(ctx: RepoContext, home: string, agentName?: string): Promise<() => Assessment> {
+  return (await prepareCardEvidence(ctx, home, agentName)).calculate;
+}
+
+/** Git 준비만 비동기로 끝낸다. 반환한 함수는 최신 파일 증거를 동기로 읽으므로 접수·적용과 같은 구간에서 호출할 수 있다. */
+export async function prepareCardEvidence(ctx: RepoContext, home: string, agentName?: string): Promise<{ policy: Policy | null; calculate: () => Assessment }> {
   const policy = (await resolvePolicyFor(ctx, home));
-  if (!policy.ok) return () => ({ ok: false, code: policy.code, message: policy.message });
+  if (!policy.ok) return { policy: null, calculate: () => ({ ok: false, code: policy.code, message: policy.message }) };
   const { contract } = policy.value;
   const changeId = (await changeOf(ctx)).id;
   const diff = ctx.diff === undefined ? await diffOfAsync(ctx.top, ctx.baseCommit, ctx.headCommit) : ctx.diff; // GUARD:orb79-unknown-diff
-  return () => assessPrepared(ctx, home, contract, changeId, diff, agentName);
+  return { policy: contract, calculate: () => assessPrepared(ctx, home, contract, changeId, diff, agentName) };
 }
 
 function assessPrepared(ctx: RepoContext, home: string, contract: Policy, changeId: string, diff: string | null, agentName?: string): Assessment {

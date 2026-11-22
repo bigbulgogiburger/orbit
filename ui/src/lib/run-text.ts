@@ -14,6 +14,16 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 /** 관측 run(refs.observe) 의 operation → 이름. 승인 카드로 연 서버 행동은 operation 이 없다. */
 const OBSERVE_OP: Record<string, string> = { read: "모니터링 읽기", probe: "연결 확인", diagnosis: "장애 진단", "template-test": "명령 템플릿 시험" };
 
+export function delegateStage(r: { status: string; refs: Record<string, unknown> } | undefined): string {
+  switch (r?.status === "running" ? r.refs.stage : undefined) {
+    case "brain": return "모델이 변경을 만들고 있어요.";
+    case "check": return "후보 커밋을 검사하고 있어요.";
+    case "review": return "후보 커밋의 AI 리뷰 단계예요.";
+    case "card": return "결정 카드를 준비하고 있어요.";
+    default: return "위임의 현재 단계를 확인하지 못했어요.";
+  }
+}
+
 /** 실행 종류 이름 — 'manual'(직접) 하나로 뭉쳐 있던 배포·관측·되묻기 대화를 refs 로 나눈다. 표에 없는 종류는 글자 그대로. */
 export function runKindLabel(r: { kind: string; refs?: Record<string, unknown> | null }): string {
   const refs = r.refs ?? {};

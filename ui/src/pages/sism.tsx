@@ -186,18 +186,18 @@ export function SismPage({ tab }: { tab: string }) {
         description="고객 요청을 받고 SLA 기한과 공수를 관리해요."
         actions={t !== "report" && (owner || t === "requests" || t === "time") ? <Button onClick={() => { setAdding(true); requestAnimationFrame(() => jumpToForm(`sism-add-${t}`)); }}><Plus />{t === "requests" ? "요청 받기" : t === "customers" ? "고객사 추가" : t === "sla" ? "정책 추가" : "공수 입력"}</Button> : undefined}
       />
-      <nav aria-label="SI/SM 화면" className="flex max-w-full flex-wrap border-b border-border">
+      <details className="text-[13px] text-muted-foreground"><summary className="min-h-6 cursor-pointer">SLA와 공수 계산 안내</summary><p>기한의 75%가 지나면 임박으로 표시해요. 공수는 확정 카드에 답하고 적용해야 합계에 들어가요.</p></details>
+      <nav aria-label="SI/SM 화면" className="flex max-w-full overflow-x-auto border-b border-border">
           {TABS.map((x) => {
             const I = x.icon;
             return (
-              <a key={x.key} href={`#/sism?tab=${enc(x.key)}`} onClick={() => setAdding(false)} aria-current={t === x.key ? "page" : undefined} className={cn("flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 px-5 py-3 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", t === x.key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+              <a key={x.key} href={`#/sism?tab=${enc(x.key)}`} onClick={() => setAdding(false)} aria-current={t === x.key ? "page" : undefined} className={cn("flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 min-h-8 px-2 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-3", t === x.key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
                 <I className="size-3.5" /> {x.label}
               </a>
             );
           })}
       </nav>
       <SetupGuide />
-      <details className="text-[13px] text-muted-foreground"><summary className="min-h-6 cursor-pointer">SLA와 공수 계산 안내</summary><p>기한의 75%가 지나면 임박으로 표시해요. 공수는 확정 카드에 답하고 적용해야 합계에 들어가요.</p></details>
       {t === "requests" && <RequestsTab adding={adding} onDone={() => setAdding(false)} />}
       {t === "customers" && <CustomersTab adding={adding} onDone={() => setAdding(false)} />}
       {t === "sla" && <SlaTab adding={adding} onDone={() => setAdding(false)} />}
@@ -326,16 +326,18 @@ function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "cust
         meta={full ? `${WORK_KIND[r.kind] ?? r.kind} · ${r.customerName ?? "고객사 없음"}` : WORK_KIND[r.kind] ?? r.kind}
         badges={<><PriorityChip p={r.priority} />{noSla ? <Tone tone="warn" title={noSla.replace(/ -$/, "")}>▲ SLA 없음</Tone> : <Tone tone={sla.tone}>{sla.sym} {urgent.label} {sla.text}{urgent.deadline && !["none", "closed", "met", "missed"].includes(urgent.state) && <When iso={urgent.deadline} />}</Tone>}{r.contractNote ? <Tone tone="warn" title={`계약 기간 밖: ${r.contractNote}`}>▲ 계약 기간 밖</Tone> : <StateBadge k={r.status} table={WORK} />}</>}
         action={
-          <span className="flex items-center gap-1">
-            {full && r.respondedAt === null && !closed && <ActionButton size="sm" variant="outline"
-              confirmTitle="첫 응답을 기록할까요?" confirm={`'${r.title}' 에 지금 시각을 첫 응답으로 남겨요. 첫 응답은 되돌릴 수 없고 SLA 응답 판정에 쓰여요.`} confirmLabel="응답함"
-              onAct={() => post<{ already: boolean }>(`/api/work/${enc(r.workItemId)}/respond`, {})} ok={(x) => x.already ? "이미 응답한 요청이에요" : "첫 응답을 기록했어요"} after={refresh}>응답함</ActionButton>}
-            <Button size="icon-sm" variant="ghost" aria-expanded={open} aria-controls={detailId} aria-label={`${r.title} 기한 자세히`} onClick={() => setOpen((v) => !v)}>
-              <ChevronDown className={cn("size-4 transition-transform", !open && "-rotate-90")} aria-hidden="true" />
-            </Button>
-          </span>
+          <Button size="icon-sm" variant="ghost" aria-expanded={open} aria-controls={detailId} aria-label={`${r.title} 기한 자세히`} onClick={() => setOpen((v) => !v)}>
+            <ChevronDown className={cn("size-4 transition-transform", !open && "-rotate-90")} aria-hidden="true" />
+          </Button>
         }
       />
+      {full && r.respondedAt === null && !closed && (
+        <div className="flex flex-wrap items-center gap-2 px-3 pb-2">
+          <ActionButton size="sm" variant="outline" aria-label={`응답함 - ${r.title} 첫 응답`}
+            confirmTitle="첫 응답을 기록할까요?" confirm={`'${r.title}' 에 지금 시각을 첫 응답으로 남겨요. 첫 응답은 되돌릴 수 없고 SLA 응답 판정에 쓰여요.`} confirmLabel="응답함"
+            onAct={() => post<{ already: boolean }>(`/api/work/${enc(r.workItemId)}/respond`, {})} ok={(x) => x.already ? "이미 응답한 요청이에요" : "첫 응답을 기록했어요"} after={refresh}>응답함</ActionButton>
+        </div>
+      )}
       <div id={detailId} hidden={!open} className="space-y-2 border-t border-border p-3 text-xs">
         {deadlines.map((d) => <div key={d.label} className="flex flex-wrap items-center gap-2"><span>{d.label}</span><SlaBadge state={d.state} deadline={d.deadline} at={d.at} /></div>)}
         {r.contractNote && <div className="flex flex-wrap items-center gap-2"><span>상태</span><StateBadge k={r.status} table={WORK} /></div>}

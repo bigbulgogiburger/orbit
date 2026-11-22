@@ -667,12 +667,12 @@ function SourceSettings({ source, reload, open, onToggle }: {
           <Field label="사용자 이름" htmlFor={id("user")}>
             <Input id={id("user")} value={user} onChange={e => setUser(e.target.value)} />
           </Field>
-          <Field label="인증 방식" htmlFor={id("auth")}>
+          <Field label="인증 방식" htmlFor={id("auth")} help="저장된 키와 비밀번호는 시크릿 저장소에서 가져와요.">
             <NativeSelect id={id("auth")} className="w-full" value={auth} onChange={e => setAuth(e.target.value)}>
               <NativeSelectOption value="key-file">키 파일 경로</NativeSelectOption>
               <NativeSelectOption value="agent">ssh-agent</NativeSelectOption>
-              <NativeSelectOption value="key-content">시크릿 저장소의 키</NativeSelectOption>
-              <NativeSelectOption value="password">시크릿 저장소의 비밀번호</NativeSelectOption>
+              <NativeSelectOption value="key-content">저장된 키</NativeSelectOption>
+              <NativeSelectOption value="password">저장된 비밀번호</NativeSelectOption>
             </NativeSelect>
           </Field>
           {auth === "key-file" && (
@@ -766,7 +766,7 @@ function SourceSettings({ source, reload, open, onToggle }: {
 }
 
 const NOTE_CLASS = "whitespace-pre-wrap break-words text-xs text-pretty";
-const LINE = "text-[13px] leading-[18px] text-muted-foreground";
+const LINE = "text-[13px] leading-[18px] text-foreground";
 
 /** 소스 종류와 대상 한 마디 — 요약 줄의 덧붙임. */
 function kindLine(s: Source): string {
@@ -799,9 +799,13 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
     s.connection.kind === "ssh" && !s.hostKey && !isOwner
       ? "서버 지문은 전체 owner가 먼저 대조·확인해야 해요" : null
   );
-  const issuesHref = workListHref({ projectId: s.projectId, monitoring: true });
+  const issuesHref = workListHref({ projectId: s.projectId, monitoring: true, sourceId: s.id });
   const issueText = issuesLine(s.issues);
   const latest = s.issues?.latest ?? null;
+  const issueHref = s.issues?.open === 1 && latest ? `#/work/${enc(latest.id)}` : issuesHref;
+  const secretStates = Object.values(s.secretPresent ?? {});
+  const missingSecrets = secretStates.includes(false);
+  const unknownSecrets = secretStates.includes(null);
   const now = useNow(); // 다음 읽기 글을 시각에 맞춰 다시 그린다(r1 J5-2)
   const next = nextReadLine(s, now);
   const blocked = s.status === "unreadable" || s.status === "stopped";
@@ -840,8 +844,12 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
         {issueText && (
           <span className={`${LINE} flex min-w-0 flex-wrap items-baseline gap-x-2`}>
             {issueText}
-            {s.issues!.open > 0 && <a href={issuesHref} className="font-medium text-primary hover:underline">이슈 보기</a>}
-            {latest && (
+            {(s.issues?.open ?? 0) > 0 && (
+              <a href={issueHref} className="inline-flex min-h-6 items-center font-medium text-primary hover:underline">
+                {issueHref === issuesHref ? "이 소스의 이슈 보기" : "이슈 보기"}
+              </a>
+            )}
+            {latest && issueHref === issuesHref && (
               <a href={`#/work/${enc(latest.id)}`} title={latest.title}
                 className="inline-block max-w-[28ch] truncate align-bottom text-primary hover:underline">
                 {latest.title}
@@ -852,6 +860,16 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
         {s.connection.kind !== "cli-template" && <span className="ml-auto">{readNow("지금 읽기")}</span>}
       </div>
       <div className="min-w-0 space-y-2 px-3 pb-3 break-words empty:hidden">
+        {(missingSecrets || unknownSecrets) && (
+          <Notice tone="warn" action={isOwner ? (
+            <Button size="sm" variant="outline" onClick={() => openFix("secrets")}>
+              인증 설정 보기
+            </Button>
+          ) : undefined}>
+            {missingSecrets && (isOwner ? "시크릿 저장소에 빠진 인증 항목을 확인해 주세요." : "전체 owner에게 이 소스의 인증 설정을 부탁해 주세요.")}
+            {unknownSecrets && " 시크릿 저장소의 일부 항목 상태를 확인하지 못했어요."}
+          </Notice>
+        )}
         {s.connection.kind === "cli-template" && <TemplateSourceSummary sourceId={s.id} />}
         <p className={LINE} data-testid="diagnose-start">
           {diagnoseStartText(s.autoDiagnose)}

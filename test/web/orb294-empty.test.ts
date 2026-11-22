@@ -113,7 +113,11 @@ test("ORB-294 B-30·S31 모델이 없으면 만들기 창 두 탭·조직도·�
   assert.match(org, /const noBrain = brains\.error === null && brains\.data !== undefined && !canMakeAgent\(brains\.data\);/);
   assert.match(org, /<Button className="rounded-md" disabled=\{noBrain\}/);
   assert.match(org, /\{noBrain && q\.data\.roots\.length > 0 && \(/, "빈 상태가 이미 말하는데 머리에서 또 말한다");
-  assert.match(ui("components/first-setup.tsx"), /disabled=\{!canMakeAgent\(brains\.data\)\}/);
+  const setup = ui("components/first-setup.tsx");
+  assert.match(setup, /const canCreateAgent = unreadModels === null && canMakeAgent\(brains\.data\);/);
+  const fourth = setup.slice(setup.indexOf("<Step n={4}"), setup.indexOf("</ol>"));
+  assert.match(fourth, /<Button[^>]*disabled=\{!canCreateAgent\}[^]*?<Bot \/> 에이전트 만들기\s*<\/Button>/);
+  assert.match(fourth, /<Hint>\{unreadModels \?\? \(canCreateAgent \? "[^"]+" : NEED_BRAIN\)\}<\/Hint>/);
 });
 
 test("ORB-294 S27·S65 지울 수 없는 대상의 확인창은 처음부터 '지금은 지울 수 없어요' + 이유 + 「닫기」만", () => {

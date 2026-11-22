@@ -11,7 +11,7 @@ import { loadMergeObservations } from "../merge/records.ts";
 import { type Person, canApprove, getProject } from "../org/projects.ts";
 import { endRun, startRun, touchRun } from "../org/runs.ts";
 import { ensureOrg } from "../org/schema.ts";
-import { type Assessment, type CardView, assessCard, prepareCardAssessment } from "../runner/card.ts";
+import { type Assessment, type CardView, assessCard, prepareCardAssessment, prepareCardEvidence } from "../runner/card.ts";
 import { runCheck } from "../runner/check.ts";
 import { type CheckLog, readCheckLog } from "../runner/check-log.ts";
 import { type RepoContext, contextApproved, readContext } from "../runner/context.ts";
@@ -22,6 +22,7 @@ import { type ReviewSpend, UNKNOWN_SPEND } from "../runner/review-output.ts";
 import { isAncestor, targetRefOf } from "../merge/gate.ts";
 import { resolveCommitAsync } from "../runner/git.ts";
 import { normalizePath } from "../runner/repos.ts";
+import { cardStateStamp } from "./card-state-stamp.ts";
 import { assessOff, readContextOff } from "./offload.ts";
 
 const REV = /^[A-Za-z0-9._/-]{1,100}$/;
@@ -42,6 +43,7 @@ export function safeRev(v: unknown): string | undefined {
 
 async function ctxOf(app: App, path: string, head?: string, base?: string): Promise<RepoContext> {
   const r = (await readContext({ repoDir: path, home: app.home, head, base, includeDiff: true }));
+  if (!r.ok && r.code === "UNAVAILABLE") throw new OrbitError(r.code, r.message);
   if (!r.ok) throw new OrbitError(r.code === "NOT_APPROVED" ? "FORBIDDEN" : "BAD_INPUT", r.message);
   return r.ctx;
 }
@@ -62,21 +64,32 @@ export type CardState = {
   head?: string;
   /** 이 변경의 base 커밋 — head 와 같으면 빈 변경(결정할 것이 없다). */
   base?: string;
-  versions?: { version: number; state: string; answer: string | null; answeredBy: string | null; /** 답한 사람의 신원이 확인됐는가 — 답이 없거나 모르면 false. */ identityVerified: boolean; applied: boolean; expiredReason: string | null; fresh: boolean; staleReason: string | null; issuedViewHash: string | null }[];
+  versions?: { version: number; state: string; answer: string | null; answeredBy: string | null; /** 답한 사람의 신원이 확인됐는가 — 답이 없거나 모르면 false. */ identityVerified: boolean; applied: boolean; expiredReason: string | null; fresh: boolean; staleReason: string | null; issuedViewHash: string | null; issuedAt?: string; answeredAt?: string }[];
   latest?: number;
   invalid?: string[];
   /** 같은 저장소의 다른 변경(다른 base·tree)의 카드 — 읽기만 한다. 이 변경에는 효력이 없다. */
   others?: { cardId: string; version: number; state: string; answer: string | null; tree: string; head: string; base: string; at: string }[];
 };
 
-export async function cardState(app: App, path: string, head?: string, base?: string, reviewBrain?: string): Promise<CardState> {
+const ATTENTION_CARD_LIMIT = 32;
+const attentionCards = new Map<string, { stamp: string; state: CardState }>();
+
+export async function cardState(app: App, path: string, head?: string, base?: string, reviewBrain?: string, reuse = false): Promise<CardState> {
   let ctx: RepoContext;
   try {
     ctx = (await ctxOf(app, path, head, base)); // GUARD:orb79-live-request
   } catch (e) {
     return { available: false, reason: (e as Error).message, code: (e as OrbitError).code };
   }
-  const a = (await assessCard(ctx, app.home, reviewBrain));
+  const { policy, calculate } = await prepareCardEvidence(ctx, app.home, reviewBrain);
+  const key = reuse ? JSON.stringify([app.home, path, head, base, reviewBrain]) : null;
+  const stamp = reuse && policy !== null ? cardStateStamp(ctx, app.home, policy, reviewBrain) : null;
+  if (key !== null) {
+    const memo = attentionCards.get(key);
+    if (stamp !== null && memo?.stamp === stamp) return memo.state;
+    attentionCards.delete(key);
+  }
+  const a = calculate();
   if (!a.ok) return { available: false, reason: a.message, code: a.code };
   expireIfStale(ctx.store, a.cardId, a.current, app.now());
   const rec: CardRecord | null = loadCard(ctx.store, a.cardId);
@@ -93,6 +106,8 @@ export async function cardState(app: App, path: string, head?: string, base?: st
       fresh: fr.fresh,
       staleReason: fr.fresh ? null : fr.reason,
       issuedViewHash: v.stored?.hash ?? null,
+      issuedAt: v.issued.at,
+      answeredAt: v.answer?.at,
     };
   });
   // 다른 변경의 카드는 만료를 기록하지 않는다 — 다른 가지(branch)의 살아 있는 카드를 이 화면이 만료시키면 안 된다.
@@ -106,7 +121,16 @@ export async function cardState(app: App, path: string, head?: string, base?: st
     })
     .sort((x, y) => (x.at < y.at ? 1 : -1))
     .slice(0, 20);
-  return { available: true, cardId: a.cardId, view: a.view, viewHash: a.hash, head: ctx.headCommit, base: ctx.baseCommit, versions, latest: rec?.latest ?? 0, invalid: rec?.invalid ?? [], others };
+  const state: CardState = { available: true, cardId: a.cardId, view: a.view, viewHash: a.hash, head: ctx.headCommit, base: ctx.baseCommit, versions, latest: rec?.latest ?? 0, invalid: rec?.invalid ?? [], others };
+  if (key !== null && stamp !== null && policy !== null && a.invalid.length === 0 && state.invalid?.length === 0
+    && stamp === cardStateStamp(ctx, app.home, policy, reviewBrain)) {
+    attentionCards.set(key, { stamp, state });
+    if (attentionCards.size > ATTENTION_CARD_LIMIT) {
+      const oldest = attentionCards.keys().next().value;
+      if (oldest !== undefined) attentionCards.delete(oldest);
+    }
+  }
+  return state;
 }
 
 /**

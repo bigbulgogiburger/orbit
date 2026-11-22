@@ -33,7 +33,8 @@ test("DR: decision header, strip, changed lines, sticky answers and deployment r
   assert.match(s, /lg:sticky lg:top-4/);
   assert.match(s, /<RepoChanges/);
   assert.match(s, /<DeployPanel/);
-  assert.match(s, /variant=\{o.answer === "reject" \? "destructive" : "outline"\}/);
+  assert.match(s, /const answerButton = \(o: CardOption\) => <ActionButton\s+variant="outline"/);
+  assert.doesNotMatch(s, /danger=\{o.answer === "reject"\}/);
   assert.match(s, /freeze=\{seenNow\}/);
   assert.match(s, /gitAnswerBody\(o.answer, f\)/);
   assert.match(src("components/merge-gate.tsx"), /<NextUp/);

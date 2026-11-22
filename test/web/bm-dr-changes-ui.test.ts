@@ -46,6 +46,8 @@ test("DR: small patch starts expanded and same range redraw never rereads", asyn
   const row = nodes(tree).find(n => n.type === "button");
   assert.equal(row?.props["aria-expanded"], true);
   assert.match(text(tree), /<U\+202E>/);
+  assert.match(text(tree), /가림은 이 화면에만 적용돼요/);
+  assert.match(text(tree), /터미널의 git diff와 AI 리뷰의 diff 입력에는 같은 파일 내용이 들어갈 수 있어요/);
   for (let i = 0; i < 4; i++) { s.render(); s.effects(); }
   assert.equal(calls.length, 1);
 });
@@ -142,6 +144,19 @@ test("PINT-1(fix2): 파일 권한·종류가 바뀐 것은 머리와 함께 사�
   assert.doesNotMatch(text(cutHead), /바뀐 줄은 없어요/);
   // 권한 줄이 없는 빈 변경은 예전 말 그대로
   assert.match(text(await draw({ text: "diff --git a/e b/e\nnew file mode 100644\nindex 0000000..e69de29", binary: false, truncated: false })), /바뀐 줄이 없어요 - 파일 속성만 바뀌었거나 빈 파일이에요/);
+});
+
+test("ORB-382 LF와 CRLF가 바뀐 줄에서 CR과 탭을 실제 JSX에 표시한다", async () => {
+  const s = screen(async () => {
+    const data = fixture();
+    data.files[0]!.patch = { text: "@@ -1 +1 @@\n-\ttext\r\n+text\n", binary: false, truncated: false };
+    return data;
+  });
+  s.render(); s.effects(); await settle();
+  const patch = nodes(s.render()).find(n => typeof n.type === "function" && n.type.name === "Patch")!;
+  const out = text((patch.type as (p: unknown) => unknown)(patch.props));
+  assert.match(out, /-<U\+0009>text<U\+000D>/);
+  assert.match(out, /\+text/);
 });
 
 test("DR-3(fix1): '__proto__'·'constructor' 경로도 접힌 채 시작하고, 펼치면 그 파일만 읽어 내용을 그린다", async () => {

@@ -73,9 +73,9 @@ const card = item("decide", "#/approvals/open", "정할 카드");
 const answered = item("apply", "#/approvals/answered", "접수한 카드");
 const attention = {
   items: [
-    card, answered, item("blocked", "#/work/blocked", "막힌 이슈"),
+    card, answered, { ...item("blocked", "#/work/blocked", "막힌 이슈"), workOrigin: "ordinary" },
     { ...item("blocked", "#/work/notice", "긴급 알림"), notificationId: "n1" },
-    item("blocked", "#/work/monitoring", "모니터링 이슈"),
+    { ...item("blocked", "#/work/monitoring", "모니터링 이슈"), workOrigin: "monitoring" },
   ],
   summary: { projects: 1, running: 1, agents: 1 },
 };
@@ -124,6 +124,7 @@ test("Y1 사이드바는 디렉터리의 네 읽기만 쓰고 각 실패와 세�
 function home(mocks: Record<string, unknown>) {
   return load("pages/home.tsx", {
     ...mocks, "@/hooks/use-api": { useApi: () => ({}) },
+    "@/hooks/use-permit": { usePermit: () => ({ why: () => null, whyCreate: () => null }) },
   });
 }
 
@@ -139,24 +140,21 @@ test("Y2 홈 머리와 사이드바는 같은 볼 일 수를 표시하고 알림
   assert.doesNotMatch(headline(directory(reads, undefined, true)), /[0-9]+건/);
 });
 
-test("fix20 모니터링 이슈 목록을 아직 못 읽었거나 못 읽으면 홈 숫자를 확정하지 않는다(RV11)", () => {
+test("ORB-402-21 홈 숫자는 대기열 출처로만 가르고 모니터링 묶음의 별도 오류를 알린다", () => {
   const monitoringPath = "/api/work?monitoring=1&status=backlog&status=todo&status=in_progress&status=in_review&status=blocked";
   const { [monitoringPath]: _m, ...withoutMonitoring } = reads;
   const headline = (d: ReturnType<typeof directory>) => text(nodes(home(d.mocks).HomePage()).find(n => n.type === "PageHeader")?.props.description);
   const homeBadge = (d: ReturnType<typeof directory>) => d.badges.find(n => String(n.props["aria-label"]).startsWith("볼 일"));
   const loading = directory(withoutMonitoring);
-  assert.equal(loading.dir.waitingState, "loading");
-  assert.equal(homeBadge(loading), undefined);
-  assert.doesNotMatch(headline(loading), /[0-9]+건/);
-  assert.match(headline(loading), /확인하는 중/);
+  assert.equal(text(homeBadge(loading)), "3");
+  assert.match(headline(loading), /사람이 볼 일이 3건/);
   const failed = directory(reads, monitoringPath);
-  assert.equal(failed.dir.waitingState, "failed");
-  assert.equal(homeBadge(failed), undefined);
-  assert.doesNotMatch(headline(failed), /[0-9]+건/);
-  assert.equal(directory().dir.waitingState, "ready");
-  // 일반 이슈 읽기 실패는 결정 수를 가리지 않는다 - 모니터링 이슈는 모니터링 이슈 목록으로 가른다(RV11b)
+  assert.equal(text(homeBadge(failed)), "3");
+  assert.match(headline(failed), /사람이 볼 일이 3건/);
+  const failedPage = nodes(home(failed.mocks).HomePage());
+  assert.match(failedPage.map(text).join(" "), /확인하지 못했어요.*다시 읽기/);
+  // 일반 이슈 읽기 실패도 결정 수를 가리지 않는다.
   const workFailed = directory(reads, "/api/work");
-  assert.equal(workFailed.dir.waitingState, "ready");
   assert.equal(text(homeBadge(workFailed)), "3");
   assert.match(headline(workFailed), /사람이 볼 일이 3건/);
 });
@@ -203,14 +201,15 @@ test("Y4 프로젝트 상세 머리와 저장은 테두리형이고 최근 실�
 test("Y5 가져오기 실패 행은 성공 이력이 있을 때만 마지막으로 가져온 이슈 수를 표시한다", () => {
   const t = { id: "t", display: "트래커", projectId: "p", kind: "jira", config: {}, lastJiraProbe: null, lastAttemptAt: card.at, counts: { open: 0, closed: 0 }, lastResult: { status: "failed", message: "가져오기 실패" }, lastSyncAt: null };
   const trackers = [
-    t, { ...t, id: "old", lastSyncAt: card.at, counts: { open: 3, closed: 1 } },
+    t, { ...t, id: "old", lastResult: { ...t.lastResult, code: "GH_FAILED" }, lastSyncAt: card.at, counts: { open: 3, closed: 1 } },
     { ...t, id: "current", lastSyncAt: card.at, lastResult: { status: "ok", message: "" } },
   ];
   const screen = load("pages/trackers.tsx", {
     "@/hooks/use-directory": { useDir: () => ({ projectOf: () => project }) },
     "@/hooks/use-api": { useApi: () => ({ data: { trackers }, reload: noop }) },
   });
-  const rows = nodes(screen.TrackersPage()).filter(n => n.type === "ListRow");
+  const view = nodes(screen.TrackersPage());
+  const rows = view.filter(n => n.type === "ListRow");
   assert.equal(rows.length, 3);
   assert.match(text(rows[0]!.props.meta), /아직 못 가져왔어요/);
   assert.doesNotMatch(text(rows[0]!.props.meta), /열림|닫힘/);
@@ -221,6 +220,7 @@ test("Y5 가져오기 실패 행은 성공 이력이 있을 때만 마지막으�
     assert.match(text(row.props.action), /지금 가져오기/);
   }
   assert.equal(text(rows[2]!.props.meta), "Jira · 프로젝트 P · 열림 0 · 닫힘 0");
+  assert.equal(view.filter(n => n.type === "CodeHint" && n.props.code === "GH_FAILED").length, 1);
 });
 
 const fields = new Proxy({ fieldAria }, {
@@ -291,18 +291,19 @@ const refinement = { version: 3, title: "원문", body: "", kind: "task", priori
 
 test("Y19b 두 상세 대화는 시작·Grilling·전송·초안 제출을 테두리형으로 그린다", () => {
   assert.match(src("pages/work.tsx"), /<ExistingWorkChat titled=\{false\} key=\{w\.id\} work=\{w\}/);
-  assert.match(src("pages/org.tsx"), /<AgentWorkChat key=\{a\.id\} agentId=\{a\.id\} \/>/);
+  assert.match(src("pages/org.tsx"), /<AgentWorkChat key=\{a\.id\} agentId=\{a\.id\} list=\{chatList\} \/>/);
   const mocks = { "@/components/common": fields, "@/lib/clarify": clarify };
   const chat = load("components/clarify-chat.tsx", mocks);
   const draftCard = load("components/work-draft-card.tsx", mocks);
   const work = { id: "w", projectId: "p", assigneeAgentId: "lead", source: "local", status: "todo" };
   function draw(component: "AgentWorkChat" | "ExistingWorkChat", sessions: unknown[], canChat = true) {
+    const list = { data: { canChat, sessions }, error: null, reload: noop };
     const view = load("components/work-chat.tsx", {
       ...mocks, "@/components/clarify-chat": chat, "@/components/work-draft-card": draftCard,
       "@/hooks/use-directory": { useDir: () => ({ agents: [lead] }) },
-      "@/hooks/use-api": { useApi: () => ({ data: { canChat, sessions }, error: null, reload: noop }) },
+      "@/hooks/use-api": { useApi: () => list },
     });
-    return buttons(view[component]({ work, agentId: "lead", onSaved: noop }));
+    return buttons(view[component]({ work, agentId: "lead", list, onSaved: noop }));
   }
   for (const component of ["AgentWorkChat", "ExistingWorkChat"] as const) {
     const refine = component === "ExistingWorkChat" ? refinement : undefined;

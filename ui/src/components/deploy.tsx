@@ -177,7 +177,7 @@ function DeployProgress({view}:{view:ReturnType<typeof deploymentView>}) {
    {view.moving&&<span aria-label="진행 중" className="size-3 animate-spin rounded-full border-2 border-current border-r-transparent"/>}
    {view.current===null?"현재 단계 확인 못 함":`${view.current+1}/6 · ${view.steps[view.current]!.label}`}
   </p>
-  <progress className="block h-1 w-full accent-primary" max={6} value={view.current===null?0:view.steps[5]?.state==="done"?6:view.current} aria-label="확인한 배포 단계"/>
+  <progress className="block h-1 w-full accent-primary" max={view.steps.length} value={view.current===null?undefined:view.steps.filter(step=>step.state==="done").length} aria-label="확인한 배포 단계"/>
   <ol className="hidden min-w-0 grid-cols-6 gap-2 md:grid">{view.steps.map(step=><li key={step.label} aria-current={step.state==="current"||step.state==="failed"?"step":undefined} className={"min-w-0 break-words text-xs "+tones[step.state]}>
    <span aria-hidden="true">{symbols[step.state]} </span>{step.label}<span className="sr-only"> · {step.state==="failed"?"실패":step.state==="done"?"확인함":step.state==="current"?"현재 단계":step.state==="skipped"?"건너뜀":"미확인"}</span>
   </li>)}</ol>
@@ -277,9 +277,25 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
   {d.data&&deployMoreText(d.data.deployments.length,Math.min(shownRows,d.data.deployments.length))!==null&&<div className="flex justify-center"><Button type="button" variant="ghost" size="sm"  data-testid="deploy-more" onClick={()=>setShownRows(n=>n+DEPLOY_PAGE)}>{deployMoreText(d.data.deployments.length,shownRows)}</Button></div>}
  </div></Section>;
 }
+function useApprovalDeployments(projectId:string|null) {
+ const readable=useDeployReadable(projectId);
+ const q=useApi<{deployments:Deployment[]}>(readable===true&&projectId?"/api/deploy/deployments?projectId="+enc(projectId):null);
+ return {readable,q};
+}
+
+export function DeployResultBadge({a}:{a:Approval}) {
+ const {readable,q}=useApprovalDeployments(a.projectId);
+ const d=q.error?undefined:q.data?.deployments.find(d=>d.approvalId===a.id);
+ if(d){
+  const view=deploymentView(d);
+  return <Tone tone={view.tone}><span aria-hidden="true">{view.symbol}</span> {view.label}</Tone>;
+ }
+ if(readable===undefined||(readable===true&&q.loading))return <Tone tone="muted">배포 결과 읽는 중</Tone>;
+ return <Tone tone="warn">배포 결과 확인 못 함</Tone>;
+}
+
 export function DeployApproval({a}:{a:Approval}) {
- const readable=useDeployReadable(a.projectId);
- const q=useApi<{deployments:Deployment[]}>(readable===true&&a.projectId?"/api/deploy/deployments?projectId="+enc(a.projectId):null);
+ const {readable,q}=useApprovalDeployments(a.projectId);
  const d=q.data?.deployments.find(d=>d.approvalId===a.id);
  // ORB-244: 배포 기록을 읽어 이 카드의 배포가 아직 없을 때만, 그리고 결정 권한이 있을 때만 요청 단추를 그린다.
  // 기록을 못 읽는 사람(구성원 아님)·읽는 중에는 단추 대신 상태 글 — 이미 보낸 배포를 안 보낸 것처럼 보이지 않게.

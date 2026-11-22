@@ -5,7 +5,7 @@ import { type BudgetView, METRIC_LABEL, WINDOW_LABEL, budgetOverview, createBudg
 import { BUDGET_METRICS, BUDGET_SCOPES, BUDGET_WINDOWS, listCosts, windowRange } from "../budget/ledger.ts";
 import { OrbitError } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";
-import { EXIT, type Io, UsageError, humanAtTerminal, parseArgs, str } from "./common.ts";
+import { EXIT, type Io, UsageError, missingArgument, humanAtTerminal, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit budget list [--json]                      예산 정책별 사용·남은 양·상태(창은 UTC)
@@ -75,7 +75,7 @@ async function budgetMain(sub: string | undefined, rest: readonly string[], io: 
       }
       case "rm": {
         const id = p.pos[0];
-        if (id === undefined) throw new UsageError("정책 id 를 알려 주세요");
+        if (id === undefined) throw missingArgument("정책 id");
         deleteBudget(app, id, actorOf());
         show({ ok: true }, `지웠다: ${id}`);
         return EXIT.ok;

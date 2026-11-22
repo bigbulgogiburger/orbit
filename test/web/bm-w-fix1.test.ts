@@ -11,6 +11,8 @@ import * as labels from "../../ui/src/lib/labels.ts";
 import * as goalWork from "../../ui/src/lib/goal-work.ts";
 import * as emptyLib from "../../ui/src/lib/empty.ts";
 import * as workTitle from "../../ui/src/lib/work-title.ts";
+import * as runText from "../../ui/src/lib/run-text.ts";
+import { ApiError } from "../../ui/src/lib/api.ts";
 
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
@@ -156,6 +158,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/lib/decision") return decision;
       if (n === "@/lib/pickup") return pickup;
       if (n === "@/lib/work-title") return workTitle;
+      if (n === "@/lib/run-text") return runText;
       if (n === "@/lib/setup") return setup;
       if (n === "@/lib/brains") return brains;
       if (n === "@/lib/confirm") return confirm;
@@ -177,12 +180,53 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
 
 const work = { id: "w", title: "일", projectId: "p", projectName: "프로젝트", status: "blocked", priority: "P1", version: 2, kind: "task", source: "local", createdBy: "system", assigneeAgentId: "agent", body: "본문", goalId: null, blockedBy: null };
 const run = (fields: Record<string, unknown>) => ({ id: "run", status: "failed", outcome: null, refs: {}, error: null, ...fields });
-function workPage(w: Record<string, unknown>, runs: unknown[]) {
+function workPage(w: Record<string, unknown>, runs: unknown[], extra: Record<string, unknown> = {}) {
   return screen("pages/work.tsx", {
     "@/hooks/use-api": { useNow: () => 0, useApi: (path: string) => ({ data: path.endsWith("/runs") ? { runs, startCards: [], queue: [] } : path.startsWith("/api/clarify") ? { sessions: [] } : { ...work, ...w }, error: null, reload() {} }) },
+    ...extra,
   });
 }
 const stripOf = (tree: unknown): Node => nodes(tree).find((n) => n.type === "StatusStrip")!;
+
+test("ORB-375 현재 checkout의 실행 단계만 표시하고 완료를 추정하지 않는다", () => {
+  for (const [stage, expected] of [
+    ["brain", /모델이 변경을 만들고/],
+    ["check", /후보 커밋을 검사하고/],
+    ["review", /AI 리뷰 단계/],
+    ["card", /결정 카드를 준비하고/],
+    ["done", /확인하지 못했어요/],
+    [undefined, /확인하지 못했어요/],
+  ] as const) {
+    const earlier = run({ id: "other", status: "running", refs: { stage: "brain" } });
+    const active = run({ status: "running", refs: { stage } });
+    const strip = stripOf(workPage({ status: "in_progress", checkoutRunId: "run" }, [earlier, active])("WorkItemPage", { id: "w" }));
+    assert.match(text(strip), expected);
+    assert.doesNotMatch(text(strip), /완료|통과|끝났어요/);
+  }
+});
+
+test("ORB-381 이슈 상세의 만든 이: 사람·에이전트 이름과 터미널·Orbit·서버 부품의 표시 이름을 그린다", () => {
+  const people = { "person:p1": { kind: "person", id: "p1", name: "박미나" }, "agent:a1": { kind: "agent", id: "a1", name: "운영 담당" } };
+  const common = screen("components/common.tsx", {
+    "@/hooks/use-directory": { useDir: () => ({ actor: (id: keyof typeof people) => people[id], agentOf: () => null }) },
+  });
+  const parts = new Proxy({
+    Actor: (p: Record<string, unknown>) => common("Actor", p),
+    KV: (p: Record<string, unknown>) => common("KV", p),
+  }, { get: (o, k) => Reflect.get(o, k) ?? Reflect.get(fieldParts, k) });
+  for (const [createdBy, expected, href] of [
+    ["person:p1", "박미나"], ["agent:a1", "운영 담당", "#/agents/a1"],
+    ["cli:mina", "터미널 · mina"], ["cli", "터미널"], ["system", "Orbit"], ["", "Orbit"],
+    ["observe", "모니터링"], ["heartbeat", "하트비트"], ["zzz", "zzz"],
+  ] as const) {
+    const tree = expand(workPage({ createdBy }, [], { "@/components/common": parts })("WorkItemPage", { id: "w" }));
+    const row = nodes(tree).find((n) => n.children.some((c) => nodes(c)[0]?.type === "dt" && text(c) === "만든 이"));
+    assert.ok(row, "만든 이가 속성에 없다");
+    const value = nodes(row).find((n) => n.type === "dd");
+    assert.equal(text(value), expected, createdBy);
+    assert.equal(nodes(value).find((n) => n.type === "a")?.props.href, href, createdBy);
+  }
+});
 
 test("W-3 막힘의 이유는 최근 실행이 보류·실패일 때만 그 실행에서 - 후보를 만든 실행이면 원인을 지어내지 않는다", () => {
   const candidate = run({ status: "succeeded", outcome: "candidate" });
@@ -222,7 +266,7 @@ test("W-3 검토 중인데 후보 범위를 모르면 검토 중 문장과 위�
   assert.match(text(stripOf(workPage({ status: "backlog" }, [])("WorkItemPage", { id: "w" }))), /아직 할 일로 옮기지 않았어요/);
 });
 
-test("W-4 상태 줄의 작은 위임 단추로 맡겨 보류되면 곁칸 위임 칸이 같은 보류 이유로 '지금 정하기' 안내를 그린다", () => {
+test("ORB-402-8 상태 줄의 위임 단추로 받은 예산 보류는 이유와 '지금 정하기'를 한 곳에 보여 준다", () => {
   const render = workPage({ status: "todo" }, []);
   const first = nodes(render("WorkItemPage", { id: "w" }));
   const small = stripOf(first).props.action as Node;
@@ -233,13 +277,39 @@ test("W-4 상태 줄의 작은 위임 단추로 맡겨 보류되면 곁칸 위�
   const again = nodes(render("WorkItemPage", { id: "w" }));
   const boxes = [stripOf(again).props.action as Node, ...fnNamed(again, "DelegateBox")]; // 작은 단추는 상태 줄 action 속성 안
   assert.equal(boxes.length, 2);
-  for (const b of boxes) assert.equal(b.props.lastHold, "BUDGET_UNSET: 예산이 없어요");
   const side = boxes.find((b) => b.props.compact !== true)!;
   const inside = nodes((side.type as (p: unknown) => unknown)(side.props));
-  assert.equal(fnNamed(inside, "BudgetUnsetNote").length, 1, "곁칸에 예산 보류 안내가 없다");
+  const strip = stripOf(again);
+  assert.match(text(strip), /위임이 보류됐어요.*예산이 정해지지 않아/);
+  assert.equal(nodes(strip).filter((n) => n.type === "a" && n.props.href === "#/budget").length, 1);
+  assert.equal(fnNamed(inside, "BudgetUnsetNote").length, 0, "곁칸에 같은 안내가 중복돼요");
+  assert.equal(side.props.showAction, false, "같은 위임 단추가 곁칸에도 있어요");
   // 다른 이슈로 옮기면 남기지 않는다
   const other = screen("pages/work.tsx", { "@/hooks/use-api": { useNow: () => 0, useApi: (p: string) => ({ data: p.endsWith("/runs") ? { runs: [], startCards: [], queue: [] } : { ...work, status: "todo", id: "w2" }, error: null, reload() {} }) } });
   assert.equal(fnNamed(nodes(other("WorkItemPage", { id: "w2" })), "DelegateBox")[0]!.props.lastHold, null);
+});
+
+test("ORB-402-8 저장된 예산과 감시 branch 보류는 상태 줄에서 이유와 바로 가기를 함께 보여 준다", () => {
+  for (const [outcome, error, href, reason] of [
+    ["admission:BUDGET_UNSET", null, "#/budget", /예산이 정해지지 않아/],
+    ["error", "기본 브랜치(main)에서 커밋을 찾지 못했어요 - 감시 branch 를 바꿔 주세요", "#/projects/p", /감시 branch에서 커밋을 찾지 못했어요/],
+  ] as const) {
+    const tree = workPage({ status: "todo" }, [run({ status: "held", outcome, error })])("WorkItemPage", { id: "w" });
+    const strip = stripOf(tree);
+    assert.match(text(strip), reason);
+    assert.equal(nodes(strip).filter((n) => n.type === "a" && n.props.href === href).length, 1);
+  }
+});
+
+test("ORB-402-8 실행을 만들기 전 받은 감시 branch 보류에도 프로젝트 바로 가기가 생긴다", async () => {
+  const hold = new ApiError(409, { code: "HOLD", message: "기본 브랜치(main)에서 커밋을 찾지 못했어요 - 감시 branch 를 바꿔 주세요" });
+  const render = workPage({ status: "todo" }, [], { "@/lib/api": { ApiError, enc: encodeURIComponent, post: async () => { throw hold; } } });
+  const small = stripOf(render("WorkItemPage", { id: "w" })).props.action as Node;
+  const action = nodes((small.type as (p: unknown) => unknown)(small.props)).find((n) => n.type === "ActionButton")!;
+  await assert.rejects(action.props.onAct({ version: 1 }), (error) => error === hold);
+  const strip = stripOf(render("WorkItemPage", { id: "w" }));
+  assert.match(text(strip), /감시 branch에서 커밋을 찾지 못했어요/);
+  assert.equal(nodes(strip).filter((n) => n.type === "a" && n.props.href === "#/projects/p").length, 1);
 });
 
 test("W-5 진행 중인 정리 대화가 있으면(ExistingWorkChat onActive) Grilling 접힘이 열리고, 사람이 접으면 그 값을 따른다", () => {
@@ -259,27 +329,59 @@ test("W-5 진행 중인 정리 대화가 있으면(ExistingWorkChat onActive) Gr
 
 test("W-5 ExistingWorkChat 은 열린 정리 대화가 있거나 예산에서 이 이슈로 돌아왔을 때만 onActive 를 부른다", () => {
   const session = (status: string) => ({ id: "clr-1", purpose: "work", projectId: "p", agentId: "a", status, busy: null, asked: 0, maxAsk: 20, missing: [], slotLabels: {}, chat: [], workItemId: "w", refinement: { version: 1, title: "요청", body: "원문", kind: "task", priority: "P2" } });
-  const chatWith = (sessions: unknown[], back: unknown) => {
+  const chatWith = (sessions: unknown[], back: unknown, error: Error | null = null) => {
     let called = 0;
-    screen("components/work-chat.tsx", {
+    const tree = screen("components/work-chat.tsx", {
       hash: "#/work/w",
       "@/lib/store": { useStore: () => back, chatReturnStore: {}, clearChatReturn() {}, bumpChange() {}, openCreate() {}, toast() {} },
-      "@/hooks/use-api": { useApi: () => ({ data: { canChat: true, sessions }, error: null, reload() {} }) },
+      "@/hooks/use-api": { useApi: () => ({ data: { canChat: true, sessions }, error, reload() {} }) },
       "@/hooks/use-directory": { useDir: () => ({ agents: [], leadOf: () => undefined }) },
     })("ExistingWorkChat", { work: { id: "w", projectId: "p", assigneeAgentId: null, source: "local", status: "todo" }, onSaved() {}, onActive: () => called++ });
-    return called;
+    return { called, chat: nodes(tree).find((n) => n.type === "ClarifyChat") };
   };
-  assert.equal(chatWith([session("open")], null), 1);
-  assert.equal(chatWith([session("drafted")], null), 1);
-  assert.equal(chatWith([session("saved")], null), 0);
-  assert.equal(chatWith([], { returning: true, purpose: "work", href: "#/work/w" }), 1);
-  assert.equal(chatWith([], { returning: true, purpose: "work", href: "#/work/other" }), 0);
+  assert.equal(chatWith([session("open")], null).called, 1);
+  assert.equal(chatWith([session("drafted")], null).called, 1);
+  assert.equal(chatWith([session("saved")], null).called, 0);
+  assert.equal(chatWith([], { returning: true, purpose: "work", href: "#/work/w" }).called, 1);
+  assert.equal(chatWith([], { returning: true, purpose: "work", href: "#/work/other" }).called, 0);
+  const live = { ...session("open"), busy: "turn", turnProgress: { stage: "model", receivedAt: new Date().toISOString() } };
+  assert.equal(chatWith([live], null).chat?.props.session.turnProgress, live.turnProgress);
+  assert.equal(chatWith([live], null, new Error("못 읽었어요")).chat?.props.session.turnProgress, undefined);
 });
 
 const agent = { id: "agent", name: "새 에이전트", role: "developer", projectId: "p", status: "active", holds: ["custom-x", "heartbeat-stuck"], autoPickup: false, autoStart: false, brain: "model", heartbeatSec: 60, version: 1, updatedAt: "" };
-function agentPage(canManageLook: boolean, a: Record<string, unknown> = agent) {
-  return screen("pages/org.tsx", { "@/hooks/use-api": { useApi: () => ({ data: { agent: a, runs: [], canManageLook }, error: null, reload() {} }) } })("AgentPage", { id: "agent" });
+function agentPage(canManageLook: boolean, a: Record<string, unknown> = agent, runs: unknown[] = []) {
+  return screen("pages/org.tsx", { "@/hooks/use-api": { useApi: () => ({ data: { agent: a, runs, canManageLook }, error: null, reload() {} }) } })("AgentPage", { id: "agent" });
 }
+
+test("ORB-375 에이전트 상세도 진행 중인 위임의 카드 단계와 모름을 구분한다", () => {
+  const active = { ...agent, holds: [] };
+  const message = (refs: object) => text(stripOf(agentPage(false, active, [{ kind: "delegate", id: "run", status: "running", refs }])));
+  assert.match(message({ stage: "card" }), /결정 카드를 준비하고 있어요/);
+  assert.match(message({}), /현재 단계를 확인하지 못했어요/);
+});
+
+test("RVB 열린 권한 요청은 접힘 밖에서 한 번에 열고, 닫힌 카드·과거 실행은 기록에 남긴다", () => {
+  const permissions = [
+    run({ id: "run-open", status: "held", writeDenied: true, permissionRequestId: "open-card", permissionRequest: { id: "open-card", status: "open" } }),
+    run({ id: "run-answered", status: "failed", writeDenied: true, permissionRequestId: "answered-card", permissionRequest: { id: "answered-card", status: "answered", answer: "hold" } }),
+    run({ id: "run-closed", status: "held", writeDenied: true, permissionRequestId: null, permissionRequest: { id: "closed-card", status: "applied", answer: "reject", appliedAt: new Date().toISOString() } }),
+  ];
+  const tree = workPage({}, permissions)("WorkItemPage", { id: "w" });
+  const panel = nodes(tree).find((n) => typeof n.type === "function" && n.type.name === "DelegateRuns");
+  assert.ok(panel);
+  const rendered = expand(panel);
+  const folded = nodes(rendered).find((n) => n.type === "details" && n.props.id === "work-delegate-runs");
+  assert.ok(folded && folded.props.open === undefined);
+  const linksTo = (v: unknown, id: string) => nodes(v).filter((n) => n.type === "a" && n.props.href === `#/approvals/${id}`);
+  for (const id of ["open-card", "answered-card"]) {
+    assert.equal(linksTo(rendered, id).length, 1);
+    assert.equal(linksTo(folded, id).length, 0);
+  }
+  assert.match(text(rendered), /답이 접수됐고 아직 적용 전이에요/);
+  assert.equal(linksTo(folded, "closed-card").length, 1);
+  for (const r of permissions) assert.ok(nodes(folded).some((n) => n.type === "IdChip" && n.props.id === r.id));
+});
 
 test("W-2·TEXT-3 에이전트 설정의 멈춤 사유는 모두 - 사람 말 + 줄 끝 원래 코드, 모르는 코드는 뜻을 지어내지 않는다", () => {
   const all = nodes(agentPage(false));
@@ -288,25 +390,25 @@ test("W-2·TEXT-3 에이전트 설정의 멈춤 사유는 모두 - 사람 말 + 
   const cell = nodes(row[1]);
   assert.deepEqual(cell.filter((n) => n.type === "CodeHint").map((n) => n.props.code), ["custom-x", "heartbeat-stuck"]);
   assert.match(text(row[1]), /같은 일이 계속 끝나지 못해 멈췄어요/);
-  assert.match(text(row[1]), /멈춤 사유가 걸려 있어요/);
+  assert.match(text(row[1]), /멈춤 사유를 확인하지 못했어요/);
   assert.doesNotMatch(text(row[1]), /heartbeat-stuck|custom-x/, "원래 코드가 문장 속에 들어갔다");
   const none = holdRow(nodes(agentPage(false, { ...agent, holds: [] })));
   assert.equal(none[1], "없음");
 });
 
-test("W-2 멈춤 상태 문장은 사유가 있는 설정과 실제로 푸는 길을 가리킨다 - 권한이 없으면 누구에게 부탁하는지", () => {
+test("W-2 멈춤 상태 문장은 사유가 있는 속성과 실제로 푸는 길을 가리킨다 - 권한이 없으면 누구에게 부탁하는지", () => {
   const viewer = text(nodes(agentPage(false)).find((n) => n.type === "StatusStrip"));
-  assert.match(viewer, /사유는 아래 설정에 있어요/);
-  assert.match(viewer, /이 프로젝트를 관리하는 사람에게 부탁해 주세요/);
+  assert.match(viewer, /속성에서 사유를 보고/);
+  assert.match(viewer, /이 프로젝트를 관리하는 사람에게 풀어 달라고 부탁해 주세요/);
   assert.doesNotMatch(viewer, /멈춤 풀기/, "권한 없는 사람에게 없는 단추를 가리킨다");
   const managerTree = agentPage(true);
   const manager = text(nodes(managerTree).find((n) => n.type === "StatusStrip"));
-  assert.match(manager, /사유는 아래 설정에 있고, 위의 '멈춤 풀기'로 풀 수 있어요/);
+  assert.match(manager, /속성에서 사유를 보고 '멈춤 풀기'를 누를 수 있어요/);
   // 가리킨 단추가 실제로 머리에 있다
   const header = nodes(managerTree).find((n) => n.type === "PageHeader")!;
   assert.equal(nodes(header.props.actions).filter((n) => n.type === "ActionButton" && /멈춤 풀기/.test(text(n))).length, 2);
   // 전사 에이전트는 전체 owner 에게
-  assert.match(text(nodes(agentPage(false, { ...agent, projectId: null })).find((n) => n.type === "StatusStrip")), /전체 owner에게 부탁해 주세요/);
+  assert.match(text(nodes(agentPage(false, { ...agent, projectId: null })).find((n) => n.type === "StatusStrip")), /전체 owner에게 풀어 달라고 부탁해 주세요/);
 });
 
 test("W-6 조직도의 보고 관계는 중첩 목록으로 전해지고 줄 끝 단추 이름에 에이전트 이름이 있다", () => {
@@ -326,7 +428,7 @@ test("W-6 조직도의 보고 관계는 중첩 목록으로 전해지고 줄 끝
   assert.equal(nodes(items[0]).find((n) => n.type === "ListRow")?.props.title, "개발");
   // 줄 끝 단추 이름 = 에이전트 이름 + 행동
   const actions = all.filter((n) => n.type === "ListRow").map((n) => n.props.action as Node); // 줄 끝 단추는 ListRow action 속성 안
-  assert.deepEqual(actions.map((b) => [b.type, text(b)]), [["ActionButton", "리드 멈춤"], ["ActionButton", "개발 활동"]]);
+  assert.deepEqual(actions.map((b) => [b.type, text(b)]), [["ActionButton", "리드 멈추기"], ["ActionButton", "개발 다시 시작"]]);
   assert.ok(nodes(actions[0]).some((n) => n.type === "span" && n.props.className === "sr-only" && text(n) === "리드 "), "이름은 화면 낭독기에만 더한다");
 });
 

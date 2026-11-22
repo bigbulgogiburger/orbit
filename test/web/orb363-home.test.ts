@@ -3,83 +3,48 @@
 // 막혀야 하는 것: 읽는 중·못 읽음을 0·"없어요"로 그리기, 결정보다 막힘이 먼저, 줄 안에 또 누르는 것, ?feed= 거르기를 잃기,
 // 이슈 목록을 못 읽었는데 "첫 세팅이 끝났어요", 역할 설명이 고른 값과 따로 놀기, 모니터링 묶음이 새 요청을 부르거나 담당을 지어내기.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
 import * as labels from "../../ui/src/lib/labels.ts";
-import * as runText from "../../ui/src/lib/run-text.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
-import * as route from "../../ui/src/lib/route.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
-import * as format from "../../ui/src/lib/format.ts";
-import * as decision from "../../ui/src/lib/decision.ts";
-import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
-import * as notePage from "../../ui/src/lib/note-page.ts";
 import * as brains from "../../ui/src/lib/brains.ts";
+import { type DirOver, type Node, allText, att, home, loose, ready, src, subtitle, textOf } from "./home-render.ts";
 
-type Node = { type: any; props: Record<string, any>; children: unknown[] };
-const src = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
-const ready = (data: unknown) => ({ data, loading: false, error: null, refreshing: false, reload() {} });
-const loose = new Proxy({}, { get: (_, k) => (k === "__esModule" ? false : String(k)) });
-
-type DirOver = Record<string, unknown>;
-function dirOf(o: DirOver = {}) {
-  const projects = (o.projects as { id: string; name: string }[] | undefined) ?? [{ id: "p", name: "shop-api", mode: "si", repos: [{}], archived: false }];
-  const agents = (o.agents as unknown[] | undefined) ?? [{ id: "a1", name: "shop-lead", role: "lead", projectId: "p", status: "active", holds: [] }];
-  return {
-    ready: true, people: [], agents, projects, myRoles: {}, runs: [], approvals: [], work: [], workLoaded: true, monitoringWork: [],
-    attention: { items: [], counts: {}, summary: { projects: 1, agents: 1, running: 0 } },
-    attentionError: null, reloadAttention() {}, monitoringError: null, reloadMonitoring() {},
-    agentOf: (id: string) => (agents as { id: string }[]).find((a) => a.id === id),
-    projectOf: (id: string) => projects.find((p) => p.id === id),
-    leadOf: () => undefined, actor: () => ({ name: "Orbit", kind: "system" }), moodOf: () => "idle",
-    ...o,
+test("ORB-381 홈 담당 에이전트: 읽는 중, 실패와 재시도, 받은 목록과 빈 상태를 구분한다", () => {
+  const descendants = (v: unknown): Node[] => {
+    if (Array.isArray(v)) return v.flatMap(descendants);
+    if (v === null || typeof v !== "object" || !("children" in v)) return [];
+    return [v as Node, ...descendants(v.children)];
   };
-}
-
-function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?: unknown[] } = {}) {
-  const module = { exports: {} as Record<string, any> };
-  const dir = dirOf(o.dir);
-  const mocks: Record<string, unknown> = {
-    react: { useMemo: (fn: () => unknown) => fn(), useState: (v: unknown) => [v, () => {}] },
-    "@/hooks/use-directory": { useDir: () => dir, MOOD_TEXT: { idle: "쉬는 중" } },
-    "@/hooks/use-permit": { usePermit: () => ({ estop: {}, why: () => null, whyCreate: () => null, canCreate: () => true }) },
-    "@/hooks/use-route": { useQueryState: () => [o.feed ?? "all", () => {}] },
-    "@/hooks/use-api": { useApi: (p: string) => (p.startsWith("/api/runs?") ? ready({ runs: o.runs ?? [] }) : p.startsWith("/api/notifications") ? ready({ notifications: o.notes ?? [] }) : ready({ channels: [] })) },
-    "@/lib/store": { useStore: () => null, bumpChange() {}, openCreate() {} },
-    "@/lib/labels": labels, "@/lib/run-text": runText, "@/lib/plain": plain, "@/lib/empty": empty, "@/lib/route": route, "@/lib/setup": setup,
-    "@/lib/format": format, "@/lib/decision": decision, "@/lib/feed-motion": feedMotion, "@/lib/note-page": notePage,
-    cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
+  const crew = (dir: DirOver) => {
+    const section = home({ dir }).find((n) => n.type === "Section" && n.props.title === "담당 에이전트");
+    assert.ok(section, "담당 에이전트 구역이 없다");
+    return descendants(section.children);
   };
-  runInNewContext(transformSync(src("pages/home.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
-    module, exports: module.exports, Fragment: "Fragment",
-    jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
-    require: (name: string) => mocks[name] ?? loose,
-  });
-  const nodes: Node[] = [];
-  const walk = (v: any): void => {
-    if (Array.isArray(v)) { v.forEach(walk); return; }
-    if (!v || typeof v !== "object" || !("children" in v)) return;
-    if (typeof v.type === "function") { walk(v.type({ ...v.props, children: v.children })); return; }
-    nodes.push(v);
-    v.children.forEach(walk);
-    for (const k of ["description", "title", "meta", "badges", "action", "empty", "label", "icon"]) if (v.props[k] && typeof v.props[k] === "object") walk(v.props[k]);
-  };
-  walk(module.exports.HomePage());
-  return nodes;
-}
-const textOf = (v: any): string => {
-  if (v === null || v === undefined || typeof v === "boolean") return "";
-  if (Array.isArray(v)) return v.map(textOf).join("");
-  if (typeof v === "object" && "children" in v) return typeof v.type === "function" ? textOf(v.type({ ...v.props, children: v.children })) : v.children.map(textOf).join("");
-  return String(v);
-};
-const allText = (nodes: Node[]) => nodes.map((n) => n.children.filter((c) => typeof c === "string" || typeof c === "number").join("")).join(" ");
-const subtitle = (nodes: Node[]) => textOf(nodes.find((n) => n.type === "PageHeader")!.props.description);
+  const loading = crew({ ready: false });
+  assert.deepEqual(loading.map((n) => n.type), ["ListGroup", "ListSkeleton"]);
+  assert.equal(loading[1]?.props.rows, 3);
 
-const att = (kind: string, href: string, title: string) => ({ kind, href, title, why: "왜 지금인지", projectId: "p", at: "2026-11-19T00:00:00Z", mark: "" });
+  const error = new Error("디렉터리 읽기 실패");
+  const retired = { id: "a2", name: "은퇴한 에이전트", role: "lead", projectId: "p", status: "retired", holds: [] };
+  const current = { ...retired, id: "live agent", name: "운영 담당", status: "active" };
+  const dir = { ready: false, readyError: error, agents: [retired, current], reloadDirectory: () => { dir.ready = true; } };
+  const failed = crew(dir);
+  assert.deepEqual(failed.map((n) => n.type), ["ErrorState"]);
+  assert.equal(failed[0]?.props.error, error);
+  failed[0]?.props.onRetry();
+  const loaded = crew(dir);
+  assert.deepEqual(loaded.map((n) => n.type), ["ListGroup", "ListRow"]);
+  assert.equal(loaded[1]?.props.title, "운영 담당");
+  assert.equal(loaded[1]?.props.href, "#/agents/live%20agent");
+
+  const empty = crew({ ready: true, agents: [retired] });
+  assert.ok(empty.some((n) => n.type === "HomeAgentEmpty"), "받은 목록이 비면 에이전트 빈 상태를 그린다");
+  assert.equal(empty.some((n) => ["ListSkeleton", "ListRow", "ErrorState"].includes(n.type)), false);
+});
 
 test("ORB-363 읽는 중에는 숫자 자리 표시 · 목록 자리 표시 - 0·'없어요'를 보이지 않는다", () => {
   const n = home({ dir: { attention: undefined, attentionError: null } });
@@ -120,6 +85,74 @@ test("ORB-363 묶음 순서는 일의 순서 - 결정(결정 대기 → 접수�
   // 숫자 셋은 같은 피드에서 센다(ORB-317) · 머리 부제의 수도 같다
   assert.deepEqual(n.filter((x) => x.type === "Stat").map((s) => s.props.value), [2, 1, 2]);
   assert.match(subtitle(n), /사람이 볼 일이 3건 있어요\./);
+});
+
+test("ORB-402 홈 숫자 상자를 같은 높이로 채우고 실행 기록 탭 이름을 맞춘다", () => {
+  const items = [att("apply", "#/approvals/c2", "적용할 카드")];
+  const n = home({ dir: { attention: { items, summary: { running: 0 } } } });
+  const stats = n.filter((x) => x.type === "Stat");
+  assert.equal(stats.length, 3);
+  for (const stat of stats) assert.match(stat.props.className ?? "", /\bh-full\b/);
+  assert.equal(stats[0]!.props.hint, "적용 대기 1");
+  assert.match(textOf(n.find((x) => x.type === "TabsTrigger" && x.props.value === "run")), /^실행 기록/);
+});
+
+test("ORB-402 모니터링 이슈를 읽기 전에는 빈 대기열을 확정하지 않는다", () => {
+  for (const state of ["loading", "failed"]) {
+    const n = home({ dir: { monitoringWork: undefined, monitoringError: state === "failed" ? new Error("읽기 실패") : null, work: [{ id: "w" }] } });
+    assert.doesNotMatch(subtitle(n), /없어요|0건/);
+    assert.match(subtitle(n), state === "loading" ? /확인하는 중/ : /확인하지 못했어요/);
+    assert.equal(n.some((x) => x.type === "EmptyState"), false);
+  }
+});
+
+test("ORB-402 늦게 받은 알림은 볼 일 수를 바꾸지 않고 알림 링크를 보존한다", () => {
+  const urgent = { ...att("blocked", "#/agents/a1", "급한 알림"), notificationId: "n1" };
+  const blocked = att("blocked", "#/work/w1", "막힌 이슈");
+  const dir = { attention: { items: [urgent, blocked], summary: { running: 0 } } };
+  const note = { id: "n1", title: "급한 알림", body: "확인해 주세요", ref: "#/agents/a1", severity: "warn", readAt: null };
+  for (const notes of [[], [note]]) {
+    const n = home({ dir, notes });
+    assert.match(subtitle(n), /사람이 볼 일이 1건/);
+    assert.equal(n.filter((x) => x.type === "Stat")[1]!.props.value, 1);
+    assert.equal(n.filter((x) => x.type === "ListRow" && x.props.title === urgent.title && x.props.href === urgent.href).length, 1);
+    if (notes.length) assert.equal(n.find((x) => x.type === "ListRow" && x.props.title === urgent.title)!.props.wrapTitle, true);
+  }
+});
+
+test("ORB-383 merge 결정과 승인 카드의 종류가 구분되고 실제 카드 상태는 그대로다", () => {
+  const items = [
+    att("decide", "#/projects/p/repos/root?head=a&base=b", "merge 검토"),
+    att("decide", "#/approvals/c1", "배포 요청"),
+    att("apply", "#/projects/p/repos/root?head=c&base=d", "적용 대기 merge"),
+    att("apply", "#/approvals/c2", "적용 대기 카드"),
+  ];
+  const rows = home({ dir: { attention: { items, summary: { running: 0 } } } }).filter((x) => x.type === "ListRow");
+  for (const [i, item] of items.entries()) {
+    const row = rows.find((x) => x.props.href === item.href)!;
+    assert.match(textOf(row.props.badges), i % 2 === 0 ? /merge 결정/ : /승인 카드/);
+    assert.equal(row.props.action, undefined);
+  }
+  assert.equal(rows[0]!.props.href, items[0]!.href);
+  assert.doesNotMatch(src("pages/home.tsx"), /\bverb:/);
+});
+
+test("ORB-376 홈의 모델 목록 구독 하나를 첫 세팅·담당 빈 칸·완료·운영 안내가 공유한다", () => {
+  const sm = { id: "p", name: "shop", mode: "sm", archived: false, repos: [] };
+  const retired = { id: "a", status: "retired" };
+  for (const [dir, consumers] of [
+    [{ agents: [] }, ["FirstSetup", "HomeAgentEmpty"]],
+    [{ agents: [retired], work: [{ id: "w" }] }, ["HomeAgentEmpty"]],
+    [{ projects: [sm], work: [] }, ["SetupDone", "OperatingSetup"]],
+    [{ projects: [sm], work: [{ id: "w" }] }, ["OperatingSetup"]],
+    [{ work: [{ id: "w" }] }, []],
+  ] as const) {
+    const reads: string[] = [];
+    const brainResult = { ...ready(undefined), error: new Error("목록 읽기 실패") };
+    const n = home({ dir, reads, brainResult });
+    assert.equal(reads.filter((p) => p === "/api/brains").length, consumers.length > 0 ? 1 : 0);
+    for (const type of consumers) assert.equal(n.find((x) => x.type === type)?.props.brains, brainResult, type);
+  }
 });
 
 test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 하나 - 줄 안에 단추·링크가 없고, href 는 서버가 준 답하는 화면 그대로", () => {
@@ -249,15 +282,16 @@ test("ORB-363 모니터링이 만든 이슈 - 이미 읽은 목록만, 열린 �
   // 못 읽었으면 '확인 못 함' + 다시 읽기
   const bad = home({ dir: { monitoringWork: undefined, monitoringError: new Error("x") } }).find((x) => x.type === "ListGroup" && x.props.title === "모니터링이 만든 이슈");
   assert.ok(bad && /확인하지 못했어요/.test(textOf(bad.props.empty)));
-  // 새 요청을 더하지 않는다 — 홈 소스의 useApi 는 지금 셋(알림·Run 기록·알림 채널)뿐
-  assert.equal(src("pages/home.tsx").match(/useApi</g)?.length, 3);
+  // 모니터링 목록은 디렉터리에서 받고, 홈 조회는 기존 셋과 공용 모델 목록 하나뿐이다.
+  assert.equal(src("pages/home.tsx").match(/useApi</g)?.length, 4);
+  assert.doesNotMatch(src("pages/home.tsx"), /useApi[^\n]*\/api\/work/);
 });
 
 test("ORB-363 H4 역할 설명 줄은 고른 값에 따라 바뀌고, 고르는 글은 한국어 이름 + 쓰임 한마디 · 원값은 줄 끝 표지 하나", () => {
   for (const r of Object.keys(labels.ROLE)) assert.ok(setup.ROLE_DOES[r], `${r} 설명이 없다`);
   assert.notEqual(setup.ROLE_DOES.lead, setup.ROLE_DOES.builder);
   const c = src("components/create-dialogs.tsx");
-  assert.match(c, /\{ name: "role", label: "역할", type: "select", options: Object\.entries\(ROLE\)\.map\(\(\[k, name\]\): \[string, string\] => \[k, ROLE_USE\[k\] \? `\$\{name\} - \$\{ROLE_USE\[k\]\}` : name\]\), value: role, pick: \(v\) => <RoleHelp role=\{v\} \/> \}/);
+  assert.match(c, /\{ name: "role", label: "역할", type: "select", options: Object\.entries\(ROLE\)\.map\(\(\[k, name\]\): \[string, string\] => \[k, ROLE_USE\[k\] \? `\$\{name\} - \$\{ROLE_USE\[k\]\}` : name\]\), value: role, pick: \(v\) => <RoleHelp role=\{v\} \/>, wide: true \}/);
   const help = c.slice(c.indexOf("function RoleHelp"), c.indexOf("/** 에이전트 만들기 — 설명해서"));
   assert.match(help, /const does = ROLE_DOES\[role\];/);
   assert.match(help, /\{role !== "lead" && <> \{START_MODE\.notLead\}<\/>\}/, "담당이 아니면 두 선택이 언제 효과가 있는지");
@@ -352,8 +386,54 @@ test("ORB-363 덧붙임 16:55 실행 소식 줄 끝에 실행 번호 칩(복사)
 
 // 리뷰 H-2: 피드는 모니터링 이슈 줄을 늘 뺀다 - 그 이슈로 가는 묶음은 거르기와 상관없이 보이고, 막힘 묶음이 '막힌 일이 없어요'라고 하지 않는다.
 const monIssue = { id: "m1", title: "결제 서버 5xx", projectId: "p", createdAt: "2026-11-19T00:00:00Z", assigneeAgentId: null, externalRef: "observe:src-1", status: "blocked" };
+test("ORB-402-21 uses the attention origin even when both separately loaded lists omit an issue", () => {
+  const base = { items: [], counts: {}, summary: { projects: 1, agents: 1, running: 0 } };
+  const rows = [
+    { ...att("blocked", "#/work/new-monitor", "새 모니터링 이슈"), workOrigin: "monitoring" },
+    { ...att("blocked", "#/work/ordinary", "일반 이슈"), workOrigin: "ordinary" },
+    { ...att("blocked", "#/work/unknown", "출처가 없는 이슈"), workOrigin: "unknown" },
+    { kind: "blocked", href: "#/work/legacy", title: "예전 응답의 이슈", why: "막혔어요", projectId: "p", mark: "", at: null },
+  ];
+  const page = home({ dir: { work: [], monitoringWork: [], attention: { ...base, items: rows } } });
+  const group = (title: string) => page.find((n) => n.type === "ListGroup" && n.props.title === title);
+  function hrefs(value: unknown): string[] {
+    if (Array.isArray(value)) return [...value].flatMap(hrefs);
+    if (!value || typeof value !== "object" || !("children" in value)) return [];
+    const node = value as Node;
+    return [node.props.href ?? node.props.item?.href, ...hrefs(node.children)].filter((href): href is string => typeof href === "string");
+  }
+  const links = (title: string) => hrefs(group(title)?.children);
+  assert.deepEqual(links("막힘·확인 필요"), ["#/work/ordinary"]);
+  assert.deepEqual(links("출처 확인이 필요한 이슈"), ["#/work/unknown", "#/work/legacy"]);
+  assert.deepEqual(links("모니터링이 만든 이슈"), ["#/work/new-monitor"]);
+  assert.match(subtitle(page), /사람이 볼 일이 1건/);
+  const unknownOnly = home({ dir: { attention: { ...base, items: [rows[2]] } } });
+  assert.match(subtitle(unknownOnly), /출처를 확인하지 못한 이슈/);
+  assert.doesNotMatch(subtitle(unknownOnly), /0건|없어요/);
+  assert.equal(unknownOnly.filter((n) => n.type === "Stat")[1]?.props.value, null);
+  const loadingDirectory = home({ dir: { ready: false, attention: { ...base, items: [rows[2]] } } });
+  assert.match(subtitle(loadingDirectory), /출처를 확인하지 못한 이슈/);
+  assert.equal(Object.hasOwn(rows[3]!, "workOrigin"), false);
+  for (const ready of [true, false]) {
+    const legacy = home({ dir: { ready, attention: { ...base, items: [rows[3]] } } });
+    assert.match(subtitle(legacy), /출처를 확인하지 못한 이슈/);
+    assert.doesNotMatch(subtitle(legacy), /0건|없어요/);
+    assert.equal(legacy.filter((n) => n.type === "Stat")[1]?.props.value, null);
+  }
+});
+
+test("FX2: a loaded open monitoring issue has one home row and the unloaded notice is retained", () => {
+  const open = { ...monIssue, status: "todo", externalRef: null };
+  const note = { id: "new-relation", projectId: open.projectId, kind: "observe.incident", severity: "warn", title: "새 모니터링 알림", body: "", ref: "#/work/m1", at: new Date().toISOString(), readAt: null };
+  const links = (dir: NonNullable<Parameters<typeof home>[0]>["dir"]) => home({ dir, notes: [note] }).filter((x) => x.type === "ListRow" && x.props.href === note.ref);
+  const shown = links({ monitoringWork: [open] });
+  assert.equal(shown.length, 1);
+  assert.equal(shown[0]?.props.title, open.title);
+  assert.equal(links({ monitoringWork: [] }).length, 1);
+  assert.equal(links({ monitoringWork: undefined, monitoringError: new Error("read failed") }).length, 1);
+});
 test("리뷰 H-2 거르기를 켜도 모니터링 이슈 묶음이 보이고, 막힌 모니터링 이슈가 있으면 '막힌 일이 없어요'라고 하지 않는다", () => {
-  const dir = { work: [monIssue], monitoringWork: [monIssue], attention: { items: [att("blocked", "#/work/m1", "결제 서버 5xx")], counts: {}, summary: { projects: 1, agents: 1, running: 0 } } };
+  const dir = { work: [monIssue], monitoringWork: [monIssue], attention: { items: [{ ...att("blocked", "#/work/m1", "결제 서버 5xx"), workOrigin: "monitoring" }], counts: {}, summary: { projects: 1, agents: 1, running: 0 } } };
   for (const feed of ["all", "decide", "alert", "notice", "run"]) {
     const n = home({ dir, feed });
     const g = n.find((x) => x.type === "ListGroup" && x.props.title === "모니터링이 만든 이슈");
@@ -383,7 +463,7 @@ test("리뷰 H-3 뺀 줄이 있으면 '지금 기다리는 일이 없어요' 대
   assert.equal(allText(n).split("알림 1건은").length - 1, 1, "어디에 있는지는 머리글이 한 번만 말한다");
   assert.ok(n.some((x) => x.type === "ListRow" && x.props.title === "급한 알림"), "그 알림은 소식에 남아 있다");
   // 에이전트 소식이 안 보이는 거르기면 '아래'라고 하지 않는다 · 모니터링도 같이 말한다
-  const both = home({ dir: { ...dir, work: [monIssue], monitoringWork: [monIssue], attention: { items: [urgent, att("blocked", "#/work/m1", "결제 서버 5xx")], counts: {}, summary: { projects: 1, agents: 1, running: 0 } } }, notes: [note], feed: "decide" });
+  const both = home({ dir: { ...dir, work: [monIssue], monitoringWork: [monIssue], attention: { items: [urgent, { ...att("blocked", "#/work/m1", "결제 서버 5xx"), workOrigin: "monitoring" }], counts: {}, summary: { projects: 1, agents: 1, running: 0 } } }, notes: [note], feed: "decide" });
   assert.match(subtitle(both), /알림 1건은 에이전트 소식의 알림 칸에, 모니터링 이슈는 아래 '모니터링이 만든 이슈'에 있어요\./);
   // 뺀 줄이 없으면 예전대로(머리글·큰 빈 상태 하나)
   const quiet = home({ dir: { work: [{ id: "w" }], workLoaded: true } });

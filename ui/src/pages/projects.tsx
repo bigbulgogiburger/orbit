@@ -60,10 +60,10 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
   const base = `/api/projects/${enc(projectId)}/members/${enc(m.personId)}`;
   return (
     <li className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-md px-3 py-2">
-      <span className="min-w-0 flex-1 truncate text-sm font-semibold" title={m.name}>{m.name}</span>
+      <span className="min-w-0 basis-full truncate text-sm font-medium sm:flex-1" title={m.name}>{m.name}</span>
       {canManage ? (
-        <>
-          <Field label={`${m.name} 역할`} htmlFor={`member-${m.personId}`}><select {...fieldAria(`member-${m.personId}`)} aria-label={`${m.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} className={SELECT_CLASS}>
+        <div className="flex min-w-0 flex-wrap items-end gap-2">
+          <Field label="역할" htmlFor={`member-${m.personId}`}><select {...fieldAria(`member-${m.personId}`)} aria-label={`${m.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} className={SELECT_CLASS}>
             {MEMBER_ROLES.map((r) => (
               <option key={r} value={r}>
                 {MEMBER_ROLE[r]}
@@ -87,7 +87,7 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
           >
             빼기
           </ActionButton>
-        </>
+        </div>
       ) : (
         <Tone tone="muted">{MEMBER_ROLE[m.role] ?? m.role}</Tone>
       )}
@@ -273,7 +273,7 @@ export function ProjectPage({ id }: { id: string }) {
       {/* 머리 아래 첫 단: 본문 + 오른쪽 곁칸(속성). 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭 - 곁칸 옆에 두면 1280px 에서 실행 줄이 세 줄로 접힌다. 1024px 아래에서는 속성이 첫 묶음 바로 아래로 온다 */}
       <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-7">
-      {decisions === undefined ? <ListGroup title="기다리는 결정"><ListSkeleton rows={3} /></ListGroup> : decisions.length > 0 && <ListGroup title="기다리는 결정" count={decisions.length}>{decisionRows(decisions, dir, permit.estop)}</ListGroup>}
+      {decisions === undefined ? <ListGroup title="기다리는 결정"><ListSkeleton rows={3} /></ListGroup> : decisions.length > 0 && <ListGroup title="기다리는 결정" count={decisions.length} className="[&_[data-list-row]>a]:min-h-14 [&_[data-list-row]>a]:py-2 [&_[data-list-row-text]]:flex-col! [&_[data-list-row-text]]:items-start! [&_[data-list-row-text]]:gap-y-0">{decisionRows(decisions, dir, permit.estop)}</ListGroup>}
       {otherApprovals.length > 0 && <ListGroup title="열린 승인 카드" count={otherApprovals.length}>{otherApprovals.map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} title={a.title} wrapTitle badges={<StateBadge k={a.status} />} time={<When iso={a.createdAt} />} />)}</ListGroup>}
       <Section title="이슈" action={<Button asChild variant="ghost" size="sm"><a href={`#/work?project=${enc(p.id)}`}>모두 보기 <ArrowRight /></a></Button>}>
         <ListGroup empty={<span>{decideWhy === null ? "열린 이슈가 없어요. 머리의 이슈 단추로 새 일을 만들 수 있어요." : "열린 이슈가 없어요."}</span>}>{openWork.slice(0, 30).map((w) => <ListRow key={w.id} href={`#/work/${enc(w.id)}`} title={w.title} icon={<WorkIcon status={w.status} className="size-4" />} badges={<StateBadge k={w.status} table={WORK} />} meta={w.assigneeAgentId ? dir.agentOf(w.assigneeAgentId)?.name ?? "담당 확인 못 함" : "담당 없음"} time={<When iso={w.updatedAt} />} />)}</ListGroup>
@@ -285,6 +285,7 @@ export function ProjectPage({ id }: { id: string }) {
         <aside className="min-w-0 lg:sticky lg:top-4" aria-label="프로젝트 속성">
           <Section title="속성">
             <KV
+              className="[&_dd]:break-keep [&_dd]:[overflow-wrap:anywhere]"
               rows={[
                 ["방식", MODE[p.mode] ?? p.mode],
                 ["담당", lead ? <AgentChip id={lead.id} size={20} /> : "없음"],
@@ -299,8 +300,10 @@ export function ProjectPage({ id }: { id: string }) {
         </aside>
       </div>
       {/* 서버가 성공한 모니터링 정기 읽기를 빼고 준다(홈과 같은 규칙) - 뺀 것이 있을 때만(runsHidObserveReads) 뺐다는 것과 전부 보는 법을 말한다 */}
-      <Section title="최근 실행" description={d.runsHidObserveReads ? <>성공한 모니터링 읽기(정기 읽기·지금 읽기)는 빼고 보여요. <a href={`#/runs?project=${enc(p.id)}`} className="underline">이 프로젝트의 실행 기록</a>에서 「모니터링 정기 읽기 숨기기」를 끄면 모두 볼 수 있어요.</> : undefined} className="secondary-actions">
-        {emptyRuns ? <EmptyState compact title={emptyRuns.title} hint={emptyRuns.hint} action={<a href={emptyRuns.action.href} className="text-primary underline">{emptyRuns.action.label}</a>} /> : <RunRows runs={d.runs} estop={permit.estop} />}
+      <Section title="최근 실행" description={d.runsHidObserveReads ? "성공한 모니터링 정기 읽기는 빼고 보여요. 모두 보기에서 「모니터링 정기 읽기 숨기기」를 끄면 포함돼요." : undefined}
+        action={<Button asChild size="sm" variant="ghost"><a href={`#/runs?project=${enc(p.id)}`}>모두 보기</a></Button>}
+        className="secondary-actions [&>div:first-child>div:first-child]:basis-0">
+        {emptyRuns ? <EmptyState compact title={emptyRuns.title} hint={emptyRuns.hint} action={<a href={emptyRuns.action.href} className="text-primary underline">{emptyRuns.action.label}</a>} /> : <RunRows runs={d.runs.slice(0, 5)} estop={permit.estop} />}
       </Section>
       <Section title="설정" variant="boxed">
         <div className="min-w-0 space-y-7">
@@ -316,12 +319,12 @@ export function ProjectPage({ id }: { id: string }) {
               </ActionButton>
             </div>
           </Section>
-          <Section title="저장소" action={repoAction === undefined && <Button variant="outline" size="sm" disabled={manageWhy !== null} onClick={() => openCreate("repo", { projectId: p.id })}><Plus /> 저장소 붙이기</Button>}>
+          <Section title="저장소" className="[&>div:first-child>div:first-child]:basis-0" action={repoAction === undefined && <Button variant="outline" size="sm" disabled={manageWhy !== null} onClick={() => openCreate("repo", { projectId: p.id })}><Plus /> 저장소 붙이기</Button>}>
             {p.repos.length === 0 ? <p className="text-sm text-muted-foreground">저장소가 없어요.</p> : <ul className="divide-y divide-border">{p.repos.map((r) => <li key={r.rootCommit}><a href={`#/projects/${enc(p.id)}/repos/${enc(r.rootCommit)}`} className="flex min-w-0 flex-wrap items-center gap-2 py-2 text-sm"><GitBranch className="size-4" /><span className="min-w-0 break-all" title={r.path}>{r.name}</span><span className="ml-auto text-xs">변경 보기</span></a></li>)}</ul>}
             {p.repos.length > 0 && <WatchBranches key={p.watchBranches.join(",")} p={p} canManage={d.canManageMembers === true} reload={q.reload} />}
             <Why why={manageWhy} />
           </Section>
-          <Section title="에이전트" action={manageWhy === null && <Button variant="outline" size="sm" onClick={() => openCreate("agent", { projectId: p.id })}><Plus /> 만들기</Button>}>
+          <Section title="에이전트" className="[&>div:first-child>div:first-child]:basis-0" action={manageWhy === null && <Button variant="outline" size="sm" onClick={() => openCreate("agent", { projectId: p.id })}><Plus /> 만들기</Button>}>
             {d.agents.length === 0 ? <p className="text-sm text-muted-foreground">에이전트가 없어요. 담당 에이전트를 만들면 이슈를 위임할 수 있어요.</p> : <ul className="divide-y divide-border">{d.agents.map((a) => <li key={a.id} className="flex flex-wrap items-center gap-2 py-2"><AgentChip id={a.id} size={24} /><span className="text-sm">{ROLE[a.role] ?? a.role} · 모델 {a.brain}</span><StateBadge k={a.holds.length > 0 ? "held" : a.status} /></li>)}</ul>}
           </Section>
           <MembersSection projectId={p.id} members={d.members ?? []} canManage={d.canManageMembers === true} reload={q.reload} />

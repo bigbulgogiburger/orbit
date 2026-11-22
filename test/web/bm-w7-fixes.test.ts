@@ -1,31 +1,36 @@
 // w7 고침의 고정(ORB-362~370) - 델타 리뷰(fix5 → fix6d)와 예행 2회차(p2)에서 나온 것.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import test from "node:test";
+import { transformSync } from "esbuild";
+import { settingsFrame } from "../helpers/settings-frame.ts";
 import { deploymentView } from "../../ui/src/lib/deploy-text.ts";
 import { ACTION_RUN, OTHER_ACTOR, otherActorName, STATE, TARGET_STATE, WORK } from "../../ui/src/lib/labels.ts";
-import { MERGED_NOW_MS, keepMergedNow } from "../../ui/src/lib/merge-gate.ts";
-import { waitsOn } from "../../ui/src/lib/pickup.ts";
+import { type MergeGate, MERGED_NOW_MS, keepMergedNow } from "../../ui/src/lib/merge-gate.ts";
+import { waitsOn, wakeLine, wakeWho } from "../../ui/src/lib/pickup.ts";
+import { hideCodes } from "../../ui/src/lib/run-text.ts";
 import { probeUnchecked } from "../../ui/src/lib/setup.ts";
 
 const SRC = new URL("../../ui/src/", import.meta.url);
 const ui = (p: string): string => readFileSync(new URL(p, SRC), "utf8").replaceAll("\r\n", "\n");
 
-test("방금 끝낸 merge 기억은 한 번만 - 서버가 다른 판정을 주거나 기한이 지나면 버리고, 그 뒤로는 서버 값만 그린다", () => {
-  const m = { gateHash: "h1", until: 1_000 + MERGED_NOW_MS };
-  assert.equal(keepMergedNow(m, "h1", 1_000), true, "새 판정을 읽는 잠깐은 메운다");
-  assert.equal(keepMergedNow(m, undefined, 1_000), true, "아직 판정을 못 읽었다");
-  assert.equal(keepMergedNow(m, "h2", 1_000), false, "서버가 다른 판정을 줬는데 기억을 붙들었다");
-  assert.equal(keepMergedNow(m, "h1", m.until), false, "기한이 지났는데 기억을 붙들었다");
+test("방금 끝낸 merge 기억은 같은 읽기 응답에만 쓰고 새 응답 또는 기한 만료에 버린다", () => {
+  const before = { gateHash: "h1" } as MergeGate;
+  const m = { before, until: 1_000 + MERGED_NOW_MS };
+  assert.equal(keepMergedNow(m, before, 1_000), true, "새 판정을 읽는 잠깐은 메운다");
+  assert.equal(keepMergedNow(m, undefined, 1_000), false, "다른 대상의 최초 읽기에는 이전 결과를 붙들지 않는다");
+  assert.equal(keepMergedNow(m, { ...before, gateHash: "h2" }, 1_000), false, "다른 판정에 기억을 붙들었다");
+  assert.equal(keepMergedNow(m, { ...before }, 1_000), false, "같은 해시의 새 응답에 기억을 붙들었다");
+  assert.equal(keepMergedNow(m, before, m.until), false, "기한이 지났는데 기억을 붙들었다");
   assert.ok(MERGED_NOW_MS > 0 && MERGED_NOW_MS <= 30_000, "기억을 너무 오래 붙든다");
   const r = ui("pages/repo.tsx");
-  // 버리는 자리는 효과 하나 - 다른 지문을 한 번이라도 보면 지우므로, 대상 branch 가 되돌려져 같은 지문이 다시 와도 'merge 됨'으로 그리지 않는다
-  assert.match(r, /if \(!keepMergedNow\(mergedNow, gate\.data\?\.gateHash, Date\.now\(\)\)\) \{ setMergedNow\(null\); return; \}/);
+  assert.match(r, /if \(!keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)\) \{ setMergedNow\(null\); return; \}/);
   assert.match(r, /setTimeout\(\(\) => setMergedNow\(null\), Math\.max\(0, mergedNow\.until - Date\.now\(\)\)\)/);
   assert.match(r, /until: Date\.now\(\) \+ MERGED_NOW_MS \}\)/);
   assert.equal(r.split("setMergedNow(").length - 1, 3, "기억을 넣는 곳은 merge 가 끝난 자리 하나, 지우는 곳은 효과 안 둘");
-  // settling 은 여전히 서버가 준 지문과 같을 때만이고, 읽기 실패와 서버의 merge 기록이 먼저다
-  assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null && mergedNow\.head === v\.head && mergedNow\.base === v\.base && gate\.data\?\.gateHash === mergedNow\.gateHash;/);
+  assert.match(r, /const matchedGate = gateForCard\(gateRead\.data, cardView\);\s+const gate = \{\s+\.\.\.gateRead,\s+data: matchedGate,/);
+  assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null &&\s+keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)/);
 });
 
 test("누가 사람을 기다리나: 홈 피드와 같은 규칙 - 사람·Orbit·에이전트가 낸 것이 아니면 담당이 기다린다", () => {
@@ -75,7 +80,7 @@ test("연결 확인: 다시 확인하라는 말은 '확인을 못 한' 주의에
   assert.match(f, /<span className="text-sm text-muted-foreground">회<\/span><\/span>/);
 });
 
-test("배포 진행: 원인 코드는 막힘·실패·모름에만, 앱 확인을 건너뛴 성공은 더 기다릴 것이 없다고 말한다 - 끝 칸은 여전히 칠하지 않는다", () => {
+test("배포 진행: 원인 코드는 막힘·실패·모름에만, 앱 확인을 건너뛴 빌드는 끝을 표시한다", () => {
   const view = (status: string, appVerification = "앱 검증 대기", reason = "") => deploymentView({ status, reason, appVerification } as never);
   // 요청 준비(reserved)도 도는 중이다 - 준비 중인 배포에 ATTEMPT_RESERVED 코드를 붙이지 않는다
   for (const s of ["reserved", "queued", "running"]) assert.equal(view(s, "앱 검증 대기", s === "reserved" ? "ATTEMPT_RESERVED" : "").calm, true, s);
@@ -88,7 +93,8 @@ test("배포 진행: 원인 코드는 막힘·실패·모름에만, 앱 확인�
   assert.equal(view("unknown", "원격 배포 결과 미확인", "OWNER_ACKNOWLEDGED_UNKNOWN").calm, false, "결과를 모르는 배포에는 코드가 남아야 한다");
   const skipped = view("succeeded", "앱 검증 미설정");
   assert.match(skipped.text ?? "", /확인하지 않았어요\. 더 기다릴 것은 없어요\.$/);
-  assert.equal(skipped.steps[5]!.state, "pending", "앱을 확인하지 않았는데 끝 칸을 칠했다");
+  assert.equal(skipped.steps[5]!.state, "done", "앱 확인이 미설정이면 배포는 끝난 상태다");
+  assert.equal(skipped.steps[5]!.label, "끝 · 앱 확인 안 함");
   assert.equal(skipped.steps[4]!.state, "skipped");
   assert.notEqual(skipped.tone, "ok");
   const d = ui("components/deploy.tsx");
@@ -104,7 +110,11 @@ test("배포 칸: 구성원인지 읽는 중에도 칸 제목이 먼저 - 구성
   assert.ok(d.indexOf(" if(readable instanceof Error)return <Section") < d.indexOf(" if(!q.data)return readable!==false?"), "읽기 실패가 '읽는 중' 갈래로 먼저 샌다");
   assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^\n]*<p role="status"[^>]*>배포 대상을 읽는 중이에요…<\/p><\/Section>:null;/);
   // 모르는 동안(undefined)에는 배포 API 를 부르지 않는다 - 구성원이 아닌 사람의 화면이 403 을 내지 않게
-  assert.equal(d.split("readable===true").length - 1, 4, "배포 API 네 곳(대상·기록·소스·카드의 기록)이 모두 '읽을 수 있음'일 때만");
+  assert.equal(d.match(/useApi<[^\n]+>\(readable===true/g)?.length, 4, "배포 API 네 곳(대상·기록·소스·카드의 기록)이 모두 '읽을 수 있음'일 때만");
+  for (const component of ["DeployResultBadge", "DeployApproval"]) {
+    const at = d.indexOf(`export function ${component}`);
+    assert.ok(at >= 0 && d.slice(at).split("\n")[1]?.trim() === "const {readable,q}=useApprovalDeployments(a.projectId);");
+  }
   assert.doesNotMatch(d, /\(readable\?"\/api|\(readable&&/);
   assert.match(d, /:readable===undefined\?<p className="text-xs text-muted-foreground">배포 기록을 읽는 중이에요…<\/p>\n  :readable instanceof Error\?<ErrorState error=\{readable\} onRetry=\{\(\)=>bumpChange\(\)\}\/>\n  :!readable\?/);
 });
@@ -118,11 +128,11 @@ test("변경 화면 머리: 이슈 이름은 서버가 카드와 함께 준 것(
   assert.match(ui("lib/types.ts"), /work\?: \{ id: string; title: string \} \| null;/);
   // push 결과도 맨 위 띠가 말한다(결과가 아래 push 칸에만 있었다) - 서버가 준 merge 커밋과 같은 커밋일 때만
   // 이미 원격에 올라가 있던 커밋에도 같은 띠가 뜬다(push 미리 보기 up-to-date) - 누가 올렸는지 단정하지 않는 말
-  assert.match(r, /pushedNow !== null && pushedNow === merged\.newOid \? "merge 했고 원격에도 올라가 있어요\."/);
+  assert.match(r, /pushedNow !== null && pushedNow === merged\.newOid \? "원격 branch에 커밋이 올라가 있어요\."/);
   assert.match(ui("components/merge-gate.tsx"), /onPushed=\{\(sha\) => \{ setPushed\(sha\); onPushed\?\.\(sha\); \}\}/);
 });
 
-test("목표·예산·출처별 근거·홈: 줄이면서 사실을 빼지 않고, 읽는 중을 없음으로 그리지 않는다", () => {
+test("목표·예산·출처별 근거: 줄이면서 사실을 빼지 않는다", () => {
   const g = ui("pages/goals.tsx");
   assert.doesNotMatch(g, /숫자를 누르면/, "없어진 숫자 링크를 가리킨다");
   assert.match(g, /이슈를 읽지 못했어요 - 위의 「이슈 목록 보기」로 이슈 목록에서 볼 수 있어요\./);
@@ -141,8 +151,6 @@ test("목표·예산·출처별 근거·홈: 줄이면서 사실을 빼지 않�
   assert.match(b, /i\.resolvedAt \? .\$\{INCIDENT_STATE\[i\.level\]\?\.text \?\? "사건"\} → \$\{RESOLUTION\[i\.resolution \?\? ""\] \?\? "풀림"\}. : "열림"/);
   // 출처별 근거: 가운데 칸(상태 표지)이 폭 0 으로 눌려 글이 한 글자씩 쪼개지지 않게 바닥 폭
   assert.match(ui("components/provenance.tsx"), /<div className="min-w-40 flex-1 space-y-1\.5">\{children\}<\/div>/);
-  const h = ui("pages/home.tsx");
-  assert.match(h, /\{!dir\.ready \? \(\n[^\n]*\n\s*dir\.readyError \? <ErrorState error=\{dir\.readyError\} onRetry=\{dir\.reloadDirectory\} \/> : <ListGroup><ListSkeleton rows=\{3\} \/><\/ListGroup>\n\s*\) : dir\.agents\.filter\(\(a\) => a\.status !== "retired"\)\.length === 0 \? \(\n\s*<div className="surface px-3 py-1">\n\s*<AgentEmpty/, "읽는 중에 '아직 에이전트가 없어요'를 그리거나(그 안의 단추가 모델 목록을 한 번 더 읽는다), 못 읽었는데 뼈대만 끝없이 남긴다");
 });
 
 test("상세 화면 틀: 프로젝트·에이전트 상세는 머리 아래 첫 단만 본문 + 오른쪽 곁칸(속성) - 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭", () => {
@@ -180,7 +188,7 @@ test("상세 화면 틀: 프로젝트·에이전트 상세는 머리 아래 첫 
   assert.match(ui("components/deploy.tsx"), /return need\?<div id=\{DEPLOY_FORM_ID\} tabIndex=\{-1\} className="min-w-0 space-y-2"><h3 className="text-sm font-medium">배포 카드 받기<\/h3><NeedBox need=\{need\}\/><\/div>/);
 });
 
-test("조용한 상태 표지의 기호: 비어 있음(꺼짐·은퇴·아직 안 함·확인 전)은 ○, 해당 없음(취소·기한 없음)은 - · 이슈 상태 표에서는 두 상태가 같은 기호를 쓰지 않는다", () => {
+test("조용한 상태 표지의 기호: 꺼짐·은퇴·아직 안 함·확인 전·실행과 이슈 취소는 ○, SLA 표기는 내보내기와 동일 · 이슈 상태 표에서는 두 상태가 같은 기호를 쓰지 않는다", () => {
   // 비어 있음 = ○ - 문장처럼 긴 표지에 '-' 를 쓰면 빠진 글자나 목록 점처럼 보인다
   for (const [name, s] of [["미실행", STATE.NOT_RUN], ["은퇴", STATE.retired], ["실행 안 함", ACTION_RUN["not-run"]], ["꺼짐", TARGET_STATE.archived]] as const) assert.equal(s!.sym, "○", name);
   assert.match(ui("lib/skills.ts"), /retired: \{ label: "꺼짐", sym: "○", tone: "muted" \}/);
@@ -189,23 +197,22 @@ test("조용한 상태 표지의 기호: 비어 있음(꺼짐·은퇴·아직 �
   assert.match(ui("pages/exec.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 아직 헬스 체크 안 함<\/Tone>/);
   assert.match(ui("pages/trackers.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 확인 전<\/Tone>/);
   for (const f of ["pages/exec.tsx", "pages/trackers.tsx", "pages/heartbeat.tsx"]) assert.doesNotMatch(ui(f), /<Tone tone="muted">- |sym: "-"/, f);
-  // 해당 없음 = '-' - 취소는 실행·이슈·SLA 어디서나 같은 기호다
-  assert.equal(STATE.cancelled!.sym, "-");
-  assert.equal(WORK.cancelled!.sym, "-");
+  // 실행·이슈 취소는 ORB-390의 ○. SLA는 서버 보고서와 함께 바꿀 때까지 두 표가 동일해야 한다.
+  assert.equal(STATE.cancelled!.sym, "○");
+  assert.equal(WORK.cancelled!.sym, "○");
+  assert.match(ui("pages/brains.tsx"), /aria-hidden="true">○<\/span> 읽기 전용 확인 안 함/);
   const sla = ui("pages/sism.tsx");
   assert.match(sla, /\n  none: \{ sym: "-", text: "기한 없음", tone: "muted" \},/);
   assert.match(sla, /\n  closed: \{ sym: "-", text: "취소", tone: "muted" \},/);
-  // 이슈 표: 상태마다 기호가 다르다 - 백로그 ○ 와 취소가 같은 모양이면 색·글자를 못 읽는 자리에서 둘을 가를 수 없다(SLA 표는 서버 보고서와 글자까지 같아야 해서 orb187-server 가 따로 본다)
+  // 이슈 표: 상태마다 기호가 다르다 - 백로그 ◌ 와 취소가 같은 모양이면 색·글자를 못 읽는 자리에서 둘을 가를 수 없다(SLA 표는 서버 보고서와 글자까지 같아야 해서 orb187-server 가 따로 본다)
   const syms = Object.values(WORK).map((s) => s.sym);
   assert.equal(new Set(syms).size, syms.length, "이슈 상태 표에 같은 기호가 둘 있다: " + syms.join(" "));
 });
 
-test("낸 이 이름표: 서버 안의 부품(모니터링·하트비트)은 사람 말로, 모르는 값은 그대로 - 디렉터리와 이슈 상세가 같은 표를 쓴다", () => {
+test("낸 이 이름표: 서버 안의 부품(모니터링·하트비트)은 사람 말로, 모르는 값은 그대로 - 디렉터리가 이름 규칙을 공유한다", () => {
   assert.deepEqual({ ...OTHER_ACTOR }, { observe: "모니터링", heartbeat: "하트비트" });
   // 이름 규칙은 순수 함수 하나 - 터미널·Orbit·서버 부품·모르는 값
   for (const [raw, name] of [["cli:mina", "터미널 · mina"], ["cli", "터미널"], ["system", "Orbit"], ["", "Orbit"], ["observe", "모니터링"], ["heartbeat", "하트비트"], ["zzz", "zzz"]] as const) assert.equal(otherActorName(raw), name, raw);
-  // 이슈 상세의 만든 이: 사람·에이전트는 Actor, 그 밖(터미널·Orbit·서버 부품)은 같은 이름 함수 - 'cli:이름'·'system' 원값이 이 화면에서만 그대로 보였다(델타 리뷰 fix7c)
-  assert.match(ui("pages/work.tsx"), /\? <Actor actor=\{w\.createdBy\} \/> : otherActorName\(w\.createdBy\)\}/);
   // 디렉터리도 이름을 따로 짓지 않는다(세 갈래 모두 같은 함수)
   const dirSrc = ui("hooks/use-directory.tsx");
   assert.equal(dirSrc.split("name: otherActorName(a), kind: ").length - 1, 3, "디렉터리가 터미널·Orbit·부품 이름을 따로 짓는다");
@@ -245,12 +252,46 @@ test("만들기 창: 열리면 첫 입력 칸에 초점 - 자료를 읽은 뒤 �
 });
 
 test("하트비트 최근 깨움 줄: 덧붙임이 좁은 칸에 눌리지 않게 제목 줄바꿈 줄(wrapTitle)을 쓴다 - 768px 에서 에이전트 이름이 'web-' 로 잘렸다", () => {
-  const h = ui("pages/heartbeat.tsx");
-  const row = h.slice(h.indexOf("function WakeRow"), h.indexOf("const DAYS"));
-  assert.ok(row.length > 0);
-  assert.match(row, /<ListRow title=\{[^\n]*\} titleText=\{[^\n]*\} wrapTitle\n/);
-  // 공용 줄: 제목 줄바꿈 모드의 덧붙임은 자리가 14rem 보다 좁으면 아래 줄로 내려간다(폭 0 으로 눌리지 않는다)
-  assert.match(ui("components/common.tsx"), /wrapTitle \? "sm:flex-\[1_1_14rem\]" : "sm:flex-1 sm:basis-0"/);
+  type Node = { type: unknown; props: Record<string, unknown>; children: unknown[] };
+  const nodes = (v: unknown): Node[] => {
+    if (Array.isArray(v)) return v.flatMap(nodes);
+    if (!v || typeof v !== "object" || !("children" in v)) return [];
+    if (typeof (v as Node).type === "function") {
+      const { type, props, children } = v as Node;
+      return nodes((type as (props: unknown) => unknown)({ ...props, children }));
+    }
+    return [v as Node, ...nodes(v.children)];
+  };
+  const module = { exports: {} as { WakeRow: (props: unknown) => Node } };
+  const src = ui("pages/heartbeat.tsx") + "\nexport { WakeRow };";
+  const { code } = transformSync(src, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" });
+  const mocks: Record<string, unknown> = {
+    "@/components/common": new Proxy(settingsFrame, { get: (parts, key) => parts[String(key)] ?? String(key) }),
+    "@/hooks/use-directory": { useDir: () => ({ projectOf: () => ({ name: "프로젝트" }) }) },
+    "@/lib/pickup": { wakeLine, wakeWho }, "@/lib/run-text": { hideCodes },
+  };
+  const parts = new Proxy({}, { get: (_, key) => String(key) });
+  runInNewContext(code, {
+    module, exports: module.exports, Fragment: "Fragment",
+    jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
+    require: (name: string) => mocks[name] ?? parts,
+  });
+  const rendered = nodes(module.exports.WakeRow({ w: {
+    work: "pickup", source: "timer", reason: "오래 기다린 이슈를 진행해요", status: "done",
+    outcome: "started", error: null, projectId: "p", agentId: "web-agent", coalesced: 2,
+  } }));
+  const rowText = rendered.find(n => Object.hasOwn(n.props, "data-list-row-text"));
+  assert.ok(rowText);
+  assert.match(String(rowText.props.className), /\bsm:flex-wrap\b/);
+  const [title, meta] = nodes(rowText.children).filter(n => n.type === "span");
+  assert.ok(title && meta);
+  assert.equal(title.children[0], "이슈 집기 · 오래 기다린 이슈를 진행해요");
+  assert.match(String(title.props.className), /\[overflow-wrap:anywhere\]/);
+  assert.doesNotMatch(String(title.props.className), /\btruncate\b/);
+  // 640px 이상에서도 덧붙임에 14rem을 먼저 배정해서 자리가 모자라면 다음 줄로 보낸다.
+  assert.ok(String(meta.props.className).split(/\s+/).includes("sm:flex-[1_1_14rem]"));
+  assert.doesNotMatch(String(meta.props.className), /\btruncate\b/);
+  assert.ok(nodes(meta).some(n => n.type === "AgentChip" && n.props.id === "web-agent"));
 });
 
 test("상세 화면(에이전트·프로젝트)은 결정 목록을 따로 다시 읽지 않는다 - 디렉터리의 것을 쓰고, 낡은 목록(가장 최근 읽기 실패)은 디렉터리가 알린다", () => {

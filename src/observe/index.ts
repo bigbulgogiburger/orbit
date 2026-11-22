@@ -8,7 +8,7 @@ import { tickIntervalSec } from "../core/tick.ts";
 import { notify } from "../notify/notify.ts";
 import { canWork, getAgent } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
-import { endRun, getRun, startRun } from "../org/runs.ts";
+import { endRun, getRun, startRun, touchRun } from "../org/runs.ts";
 import { bad, only, readWords } from "./commands.ts";
 import { collect, errorsIn, errorsInMessages, hash } from "./group.ts";
 import { diagnose } from "./operations.ts";
@@ -57,7 +57,7 @@ function unreadable(app: App, s: Source, message: string, code: CliProblemCode |
 /** 두뇌 없는 읽기의 비용 상태(ORB-223) — SSH 는 쓴 것 없음(0 이 확실), 클라우드 읽기는 클라우드 쪽 요금을 모른다(D-025). 실패해도 같다. */
 const priceOf = (s: Source): "none" | "unpriced" => (s.connection.kind === "ssh" ? "none" : "unpriced");
 /** 미확인 서버는 지문을 보여 주고 멈춘다. 사람이 본 지문(또는 미리 받은 지문)이 맞아야 읽는다. */
-export async function connectSource(app: App, id: string, personId: string, input: Record<string, unknown>): Promise<Source> {
+export async function connectSource(app: App, id: string, personId: string, input: Record<string, unknown>): Promise<Source & { readResult?: ReadResult }> {
   only(input, ["fingerprint", "expectedFingerprint", "read"]);
   if (input.read !== undefined && typeof input.read !== "boolean") return bad();
   if (input.fingerprint !== undefined && input.expectedFingerprint !== undefined) return bad();
@@ -75,7 +75,7 @@ const intervalOf = (app: App, s: Source): number => {
   return Math.max(10, s.connection.kind === "ssh" && s.metrics?.enabled ? Math.min(60, heartbeat) : heartbeat) * 1000;
 };
 /** 읽은 뒤의 소스 — 끝까지 읽은 정기·지금 읽기(probe 아님)에만 readResult 를 붙인다. 실패·probe·이미 읽는 중에는 없다(모르는 수를 0 으로 말하지 않는다). */
-export async function readSource(app: App, id: string, probe = false): Promise<Source & { readResult?: ReadResult }> {
+export async function readSource(app: App, id: string, probe = false, trigger: "human" | "auto" = "human"): Promise<Source & { readResult?: ReadResult }> {
   const s = getSource(app, id);
   let runId: string | null = null;
   // CLI evidence for the guidance (ORB-144): which version ran, and whether the CLI already answered.
@@ -89,7 +89,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
       if (!admission.ok) throw refused(admission);
       // Metrics add four bounded SSH reads (and per-read authentication/ACL preparation).
       const leaseSec = !probe && s.connection.kind === "ssh" && s.metrics?.enabled ? 600 : 120;
-      const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", connection: s.connection.kind }, leaseSec });
+      const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", trigger, connection: s.connection.kind }, leaseSec });
       runId = r.id;
       run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, id);
     });
@@ -170,6 +170,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     const tally = (c: { incident: { workItemId: string }; created: boolean; counted: boolean }): void => {
       if (c.created) madeIds.add(c.incident.workItemId); else if (c.counted) addedIds.add(c.incident.workItemId);
     };
+    const issueIds = () => [...new Set([...madeIds, ...addedIds])];
     // Finish admission/ESTOP check before retaining data from an in-flight request.
     beforeRead();
     const pending: { piece: Awaited<ReturnType<typeof errorsIn>>[number]; at: string }[] = [];
@@ -221,6 +222,8 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
         tally(c);
       }
       saveSource(app, current);
+      // 로그와 결과를 함께 저장한다. 이후 독립 수치 읽기가 실패해도 이때 반영한 이슈는 실행 기록에 남는다.
+      if (!probe) touchRun(app, runId!, { refs: { issueIds: issueIds() } });
     });
     // Retain the logs and their cursor before attempting independent numeric reads.
     let metricFailed = false;
@@ -245,6 +248,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
         tally(c);
       }
       saveSource(app, latest);
+      if (metricResult?.exceeded.length) touchRun(app, runId!, { refs: { issueIds: issueIds() } });
     });
     const metricProblem = "못 읽음 - 로그 수집은 완료했지만 서버 수치를 확인하지 못했어요";
     const summary = metricFailed ? "로그 읽기 완료 · 수치 읽기에 실패했어요" : catchingUp ? "밀린 로그 따라잡는 중" : metrics ? `고정 읽기 완료 · CPU ${metrics.cpu}% · 메모리 ${metrics.memory}% · 디스크 ${metrics.disk}%` : "고정 읽기 명령 완료";
@@ -258,7 +262,7 @@ export async function readSource(app: App, id: string, probe = false): Promise<S
     const updated = [...addedIds].filter((w) => !madeIds.has(w)).length;
     // more: 밀린 로그를 따라잡는 중이거나 CloudWatch 의 다음 쪽이 남았다 — 이번 범위에 없다고 "새 에러 없음"이라 말하지 않게.
     const lines = s.connection.kind === "ssh" && s.connection.log.kind === "tail" ? s.connection.log.lines : undefined;
-    return { ...result, readResult: { created: madeIds.size, updated, more: catchingUp || !!result.cursor.token, ...(lines === undefined ? {} : { lines }) } };
+    return { ...result, readResult: { created: madeIds.size, updated, issueIds: issueIds(), more: catchingUp || !!result.cursor.token, ...(lines === undefined ? {} : { lines }) } };
   } catch (e) {
     if (e instanceof OrbitError && e.code === "CONFLICT" && runId === null) return getSource(app, id);
     // Only fixed, trusted errors can be persisted. Never persist subprocess/vault exception text.
@@ -310,7 +314,7 @@ export async function observeTick(app: App): Promise<Source[]> {
       if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) continue;
       const interval = intervalOf(app, s);
       if (s.lastAttemptAt && app.now().getTime() - Date.parse(s.lastAttemptAt) < interval) continue;
-      out.push(await readSource(app, s.id));
+      out.push(await readSource(app, s.id, false, "auto"));
     } catch (e) {
       failure = e instanceof OrbitError ? e.code : "UNAVAILABLE";
     }

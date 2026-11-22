@@ -12,14 +12,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { SpecForm, type FieldSpec } from "@/components/spec-form";
-import { ActionButton, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, ListGroup, ListRow, Field, fieldAria, Tone, When, Why, toastTone, jumpToForm } from "@/components/common";
+import { ActionButton, CodeHint, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, ListGroup, ListRow, Field, fieldAria, Tone, When, Why, toastTone, jumpToForm } from "@/components/common";
 import { HostChanges } from "@/components/host-changes";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { api, del, enc, post } from "@/lib/api";
 import { secretDeleteConfirm } from "@/lib/confirm";
-import { josa } from "@/lib/plain";
+import { josa, splitCode } from "@/lib/plain";
 import type { ToneName } from "@/lib/labels";
 import { bumpChange, toast } from "@/lib/store";
 import { EXPORT_SWITCH_CONFIRM, EXPORT_SWITCH_HELP, exportLine, type WorkExport } from "@/lib/tracker-export";
@@ -36,6 +36,7 @@ type SyncResult = {
   skipped: number;
   truncated: boolean;
   message: string;
+  code?: string;
 };
 
 type CapState = "available" | "unavailable" | "unknown";
@@ -288,6 +289,9 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
   // 줄 표지 하나: 연결 실패 > 마지막 가져오기 결과(실패·사용 불가·가져옴) > 아무 결과도 없을 때만 '확인 전'. 연결 확인을 안 했어도 가져오기 실패는 줄에 보인다.
   const resultBadge = failure ? <Tone tone="bad">✕ 연결 실패</Tone> : !checked && t.lastResult === null ? <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone> : <ResultBadge r={t.lastResult} />;
   const syncFailed = t.lastResult !== null && t.lastResult.status !== "ok";
+  const syncError = syncFailed ? splitCode(t.lastResult?.message ?? "") : null;
+  const syncCode = syncFailed ? t.lastResult?.code ?? syncError?.code : undefined;
+  const probeCode = failure ? t.kind === "jira" ? t.lastJiraProbe?.code : t.kind === "github" ? t.lastGithubProbe?.cause : null : null;
   const counts = t.lastSyncAt === null ? "아직 못 가져왔어요"
     : `${syncFailed ? "마지막으로 가져온 이슈: " : ""}열림 ${t.counts.open} · 닫힘 ${t.counts.closed}`;
   const probeButton = <ActionButton size="sm" variant="outline" busyLabel="읽는 중…" disabled={saving || decideWhy !== null} disabledReason={saving ? "비밀 저장 중… 끝나면 연결을 확인할 수 있어요" : decideWhy} onAct={() => post<GitLabProbe | JiraProbe | GithubProbe>(`/api/trackers/${enc(t.id)}/probe`, {})} ok={(r) => ("ok" in r ? r.ok ? r.message : { text: r.message, tone: "bad" } : { text: r.project.state === "available" ? "기능 정보를 읽었어요" : r.project.reason, tone: r.project.state === "available" ? "ok" : r.project.state === "unavailable" ? "bad" : "warn" })} after={onChange}><Stethoscope /> {t.kind === "gitlab" ? "기능 확인" : "연결 확인"}</ActionButton>;
@@ -309,11 +313,13 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
         badges={<>{resultBadge}{t.plainHttp === "blocked" && <Tone tone="bad">■ 평문 전송 막힘</Tone>}{t.plainHttp === "allowed" && <Tone tone="warn">▲ 평문 전송 허용</Tone>}</>}
         time={<When iso={t.lastAttemptAt} />}
         action={failure ? <span className="flex flex-wrap items-center justify-end gap-2">{probeButton}{syncButton}</span> : syncButton} />
-      {failure && <p role="status" className="px-3 pb-2 text-xs break-words text-bad">{failure}</p>}
+      {failure && <p role="status" className="px-3 pb-2 text-xs break-words">{failure} <CodeHint code={probeCode} /></p>}
+      {syncFailed && (syncError?.text !== failure || syncCode) && <p role="status" className="px-3 pb-2 text-xs break-words">
+        {syncError?.text === failure ? "가져오기 원인 코드" : syncError?.text || "가져오기에 실패한 이유를 확인하지 못했어요. 연결을 확인해 주세요."} <CodeHint code={syncCode} />
+      </p>}
       <div hidden={!expanded} className="space-y-3 border-t border-border p-3">
       <a href={`#/work?project=${enc(t.projectId)}`} className="inline-flex min-h-6 items-center text-xs font-medium text-primary hover:underline">{projectName || "프로젝트"} 이슈 목록 보기</a>
-      {/* 연결 확인이 같은 실패를 같은 말로 이미 보이면 한 줄만(ORB-292 S67) */}
-      {t.lastResult && t.lastResult.message !== "" && !(t.kind === "github" && t.lastGithubProbe?.ok === false && t.lastGithubProbe.message === t.lastResult.message) && <p className={cn("text-xs break-words text-pretty", t.lastResult.status === "ok" ? "text-muted-foreground" : "text-bad")}>{t.lastResult.message}</p>}
+      {t.lastResult?.status === "ok" && t.lastResult.message !== "" && <p className="text-xs break-words text-pretty text-muted-foreground">{t.lastResult.message}</p>}
       {t.kind === "gitlab" && <ProbeView p={t.lastProbe} />}
       {t.kind === "jira" && <p className={cn("text-xs break-words text-pretty", t.lastJiraProbe?.ok === false ? "text-bad" : "text-muted-foreground")}>{t.lastJiraProbe ? `${t.lastJiraProbe.message}${t.lastJiraProbe.serverVersion ? ` · ${t.lastJiraProbe.serverVersion}` : ""}` : "연결 확인 전이에요 - 인증·서버 정보를 읽기만 해서 확인해요."}</p>}
       {t.kind === "github" && (

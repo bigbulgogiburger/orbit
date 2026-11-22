@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import cp from "node:child_process";
 import { chmodSync, copyFileSync, readFileSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import { after, mock, test } from "node:test";
 import { claudeAdapter } from "../../src/brains/claude.ts";
 import { codexAdapter } from "../../src/brains/codex.ts";
@@ -11,6 +11,7 @@ import { childEnv } from "../../src/runner/secrets.ts";
 import { approveRepo } from "../../src/runner/repos.ts";
 import { runReview } from "../../src/runner/review.ts";
 import { cleanupAll, commit, initRepo, tmp } from "../runner/helpers.ts";
+import { withoutPath } from "../helpers/env.ts";
 import { cleanupDirs, profile } from "./helpers.ts";
 import { FAKE_KEY, modelFixture, productionApp } from "./orb195-helpers.ts";
 
@@ -30,7 +31,7 @@ for (const branch of ["win32", "linux"] as const) test(`ORB-195-FIX3 review ${br
   writeFileSync(cli, process.platform === "win32" ? `@"${process.execPath}" "${script}" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "${script}" "$@"\n`);
   if (process.platform !== "win32") chmodSync(cli, 0o755);
   writeFileSync(join(home, "agents.json"), JSON.stringify({ schemaVersion: 0, default: "fixture", agents: { fixture: { cli: "claude", argv: [], env: names } } }));
-  const env = { ...childEnv(process.env), PATH: `${bin}${process.platform === "win32" ? ";" : ":"}${childEnv(process.env).PATH ?? ""}`, ...Object.fromEntries(names.map(n => [n, FAKE_KEY])) };
+  const env = { ...withoutPath(childEnv(process.env)), PATH: [bin, process.env.PATH].filter(Boolean).join(delimiter), ...Object.fromEntries(names.map(n => [n, FAKE_KEY])) };
   const original = cp.execFile; const seen: string[] = [];
   const spy = mock.method(cp, "execFile", function (...args: unknown[]) {
     if (args[0] !== "where" && args[0] !== "which") return Reflect.apply(original, cp, args);
@@ -55,7 +56,7 @@ for (const entry of ["claude-probe", "codex-probe", "fingerprint-sync", "fingerp
   const fixture = modelFixture(kind); const cli = kind === "codex" ? "codex" : "claude";
   const found = join(fixture.cwd, process.platform === "win32" ? `${cli}.cmd` : cli); copyFileSync(fixture.cli, found);
   if (process.platform !== "win32") chmodSync(found, 0o755);
-  const parent = { ...childEnv(process.env), PATH: `${fixture.cwd}${process.platform === "win32" ? ";" : ":"}${childEnv(process.env).PATH ?? ""}`, ...Object.fromEntries(names.map(n => [n, FAKE_KEY])) };
+  const parent = { ...withoutPath(childEnv(process.env)), PATH: fixture.cwd, ...Object.fromEntries(names.map(n => [n, FAKE_KEY])) };
   const app = productionApp({ env: parent }); const trace = join(fixture.cwd, "lookup.json");
   const p = profile({ kind, cli, auth: { mode: "env" }, envAllow: names });
   const original = cp.spawnSync; let lookups = 0;

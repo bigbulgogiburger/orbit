@@ -41,7 +41,7 @@ function expand(n: unknown): unknown {
   if (n === null || typeof n !== "object") return n;
   const v = n as VNode;
   if (typeof v.type === "function") return expand((v.type as (p: unknown) => unknown)({ ...v.props, children: v.children }));
-  const slots = v.type === "ListRow" ? [v.props.title, v.props.meta, v.props.badges, v.props.time, v.props.action] : v.type === "EmptyState" ? [v.props.action] : [];
+  const slots = v.type === "ListRow" ? [v.props.title, v.props.meta, v.props.badges, v.props.time, v.props.action] : v.type === "EmptyState" || v.type === "Section" ? [v.props.action] : [];
   return { ...v, children: [...v.children, ...slots].map(expand) };
 }
 function flat(n: unknown, out: VNode[] = []): VNode[] {
@@ -56,38 +56,260 @@ function text(n: unknown): string {
   return String(n);
 }
 /** 실제 runs.tsx 를 vm 에서 그린다 — useApi 는 부른 길을 적고 미리 준 응답을 돌려준다. */
-function renderRuns(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error }>) {
+function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error; readOrder?: number }>, get?: (p: string) => Promise<unknown>, project = "", nextReadOrder = () => 0, deferUpdates = false) {
   const calls: (string | null)[] = [];
+  const hooks: unknown[] = [];
+  const updates: (() => void)[] = [];
+  let cursor = 0;
   const module = { exports: {} as Record<string, (p: unknown) => unknown> };
+  const common = ui("components/common.tsx");
+  const emptySource = common.slice(common.indexOf("export function EmptyState("), common.indexOf("/** 먼저 할 일 단추들"));
+  const jsx = (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children });
+  const emptyState = runInNewContext(transformSync(`${emptySource.replace("export ", "")}\nEmptyState;`, {
+    loader: "tsx", jsx: "transform", jsxFactory: "jsx",
+  }).code, { jsx, Button: "Button" }) as (props: unknown) => unknown;
   runInNewContext(transformSync(ui("pages/runs.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Fragment: "Fragment",
-    jsx(type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
+    jsx,
     require(name: string) {
-      if (name === "@/hooks/use-api") return { useApi: (p: string | null) => { if (p !== null) calls.push(p); /* null 은 요청하지 않음(use-api) */ const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, loading: false, reload() {} }; } };
-      if (name === "@/lib/api") return { enc: encodeURIComponent };
+      if (name === "@/hooks/use-api") return { nextReadOrder, useApi: (p: string | null) => { if (p !== null) calls.push(p); /* null 은 요청하지 않음(use-api) */ const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, readOrder: r.readOrder, loading: false, reload() {} }; } };
+      if (name === "@/lib/api") return { enc: encodeURIComponent, get };
       // ORB-294: 빈 실행 기록은 에이전트 유무로 길을 고른다 — 일하는 에이전트가 있으면 두뇌 목록을 읽지 않는다
-      if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, agents: [{ status: "active" }] }) };
+      if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, agents: [{ status: "active" }], projects: [{ id: "p&x", name: "프로젝트" }] }) };
       if (name === "@/hooks/use-permit") return { usePermit: () => ({ whyCreate: () => null, estop: { now: undefined, canLift: false } }) };
       if (name === "@/lib/empty") return { ...empty, runsEmpty: () => ({ title: "실행 기록이 없어요", hint: "", action: { label: "하트비트로", href: "#/heartbeat" } }) }; // 실행 기록 빈 상태 고르기는 진짜(ORB-312)
       if (name === "@/lib/clarify") return clarify;
       if (name === "@/lib/run-text") return runText; // ORB-255 — 실행 줄 글·종류 이름(진짜 모듈)
       if (name === "@/lib/run-filter") return runFilter; // ORB-297 — 거르기 주소(진짜 모듈)
-      if (name === "react") return { useState: <T,>(v: T | (() => T)) => [typeof v === "function" ? (v as () => T)() : v, () => {}] };
+      if (name === "react") return {
+        useState: (v: unknown) => {
+          const at = cursor++;
+          if (!(at in hooks)) hooks[at] = typeof v === "function" ? v() : v;
+          return [hooks[at], (next: unknown) => {
+            const apply = () => { hooks[at] = typeof next === "function" ? next(hooks[at]) : next; };
+            if (deferUpdates) updates.push(apply);
+            else apply();
+          }];
+        },
+        useRef: (v: unknown) => {
+          const at = cursor++;
+          if (!(at in hooks)) hooks[at] = { current: v };
+          return hooks[at];
+        },
+        useEffect() {},
+      };
+      if (name === "@/lib/store") return { sessionChangeStore: { get: () => null } };
       if (name === "@/lib/utils") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
       if (name === "@/lib/format") return { usd: String, num: String };
       if (name === "@/lib/labels") return { COST_STATUS: {}, RUN_KIND: {} };
+      if (name === "@/components/common") return new Proxy({ EmptyState: emptyState }, { get: (target, key) => key === "EmptyState" ? target.EmptyState : String(key) });
       return new Proxy({}, { get: (_, key) => String(key) });
     },
   });
-  const tree = expand(module.exports.RunsPage!({ focus }));
-  return { calls, tree, nodes: flat(tree), text: text(tree) };
+  return () => {
+    cursor = 0;
+    for (const apply of updates.splice(0)) apply();
+    const tree = expand(module.exports.RunsPage!({ focus, project }));
+    return { calls, tree, nodes: flat(tree), text: text(tree) };
+  };
 }
+const renderRuns = (focus: RunFocus, responses: Parameters<typeof runsScreen>[1]) => runsScreen(focus, responses)();
 // 목록은 기본 거르기(관측 정기 읽기 숨김, ORB-297)로 읽는다 — 가리킨 실행은 그 거르기와 상관없이 따로 읽는다.
 const LIST_PATH = runFilter.runsQuery(runFilter.DEFAULT_RUN_FILTER);
 const LIST = { [LIST_PATH]: { data: { runs: [] } } };
 // 거른 목록이 비면 거르지 않은 전체가 있는지 한 번 더 본다(ORB-312 1) — 처음 빈 상태인지 거르기 안내인지 고르려고.
 const ANY_PATH = "/api/runs?limit=1";
 const oldRun = { id: "run-old-1", kind: "delegate", status: "held", summary: "근거", error: null, outcome: "no-change", costUsd: null, costStatus: "none", refs: {}, startedAt: "2026-10-01T00:00:00Z", agentId: null, brain: "ro", usage: null };
+
+test("ORB-395: more uses the same filters, retries its cursor, and finishes only at null", async () => {
+  const projectId = "p&x";
+  const filter = { ...runFilter.DEFAULT_RUN_FILTER, projectId };
+  const first = { ...oldRun, id: "run-first" };
+  const second = { ...oldRun, id: "run-second" };
+  const calls: string[] = [];
+  let resolvePage!: (data: unknown) => void;
+  let rejectPage!: (error: Error) => void;
+  const responses = {
+    [runFilter.runsQuery(filter)]: { data: { runs: [first], nextCursor: "first page/cursor" }, readOrder: 1 },
+    [runFilter.runsQuery({ ...filter, problemsOnly: true })]: { data: { runs: [first], nextCursor: null }, readOrder: 5 },
+  };
+  const render = runsScreen({ asked: false, id: null }, responses, (path) => {
+    calls.push(path);
+    return new Promise((resolve, reject) => { resolvePage = resolve; rejectPage = reject; });
+  }, projectId, () => calls.length + 2);
+  const button = (name: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === name);
+  const click = (name: string) => (button(name)!.props.onClick as () => void)();
+  const settle = () => new Promise((done) => setImmediate(done));
+  const ids = () => render().nodes.filter((n) => n.type === "IdChip").map((n) => n.props.id);
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+  const more = button("더 보기");
+  assert.ok(more);
+  (more.props.onClick as () => void)();
+  (more.props.onClick as () => void)();
+  assert.equal(calls.length, 1);
+  const query = new URL(calls[0]!, "http://localhost").searchParams;
+  assert.deepEqual(Object.fromEntries(query), { limit: "100", hide: "observe-read", projectId, before: "first page/cursor" });
+  rejectPage(new Error("fixture"));
+  await settle();
+  assert.match(render().text, /이어 읽지 못했어요/);
+  assert.deepEqual(ids(), [first.id]);
+  click("더 보기");
+  assert.equal(calls[1], calls[0]);
+  const newer = { ...first, id: "run-newer", startedAt: "2026-10-02T00:00:00Z" };
+  const finished = { ...first, status: "failed", summary: "첫 쪽에서 확인한 새 상태" };
+  responses[runFilter.runsQuery(filter)] = { data: { runs: [newer, finished], nextCursor: "new first" }, readOrder: 4 };
+  assert.deepEqual(ids(), [newer.id, first.id]);
+  assert.match(render().text, /첫 쪽에서 확인한 새 상태/);
+  resolvePage({ runs: [second, first], nextCursor: "next" });
+  await settle();
+  assert.deepEqual(ids(), [newer.id, first.id, second.id]);
+  assert.match(render().text, /첫 쪽에서 확인한 새 상태/);
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+  click("더 보기");
+  assert.equal(new URL(calls[2]!, "http://localhost").searchParams.get("before"), "next");
+  resolvePage({ runs: [], nextCursor: null });
+  await settle();
+  assert.deepEqual(ids(), [newer.id, first.id, second.id]);
+  assert.match(render().text, /전체를 읽었어요/);
+  assert.equal(button("더 보기"), undefined);
+  click("실패·보류만");
+  click("전체 결과");
+  assert.deepEqual(ids(), [newer.id, first.id]);
+  click("더 보기");
+  click("실패·보류만");
+  resolvePage({ runs: [{ ...oldRun, id: "run-too-late" }], nextCursor: null });
+  await settle();
+  assert.deepEqual(ids(), [first.id]);
+  assert.match(render().text, /전체를 읽었어요/);
+  assert.ok(render().calls.includes(runFilter.runsQuery({ ...filter, problemsOnly: true })));
+  assert.equal(button("더 보기"), undefined);
+});
+
+test("RVE-3 첫 쪽에서 밀려난 실행도 최신 상태 하나를 유지하고 양쪽 응답의 읽기 순서를 지켜요", async () => {
+  const first = { ...oldRun, id: "run-first", status: "running", endedAt: null as string | null, summary: "실행 중 옛 자료" };
+  const newer = { ...first, id: "run-newer", summary: "다음 실행", startedAt: "2026-10-02T00:00:00Z" };
+  const latest = { ...newer, id: "run-latest", summary: "마지막 실행", startedAt: "2026-10-03T00:00:00Z" };
+  const failed = { ...first, status: "failed", endedAt: "2026-10-02T00:00:00Z", summary: "확인된 실패" };
+  let order = 1;
+  const responses = { [LIST_PATH]: { data: { runs: [first], nextCursor: "one" as string | null }, readOrder: order } };
+  const showFirst = (runs: typeof first[], readOrder: number) => {
+    responses[LIST_PATH] = { data: { runs, nextCursor: "moving" }, readOrder };
+  };
+  let resolvePage!: (data: unknown) => void;
+  const render = runsScreen({ asked: false, id: null }, responses, () => new Promise((resolve) => { resolvePage = resolve; }), "", () => ++order);
+  const more = () => (render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === "더 보기")!.props.onClick as () => void)();
+  const settle = () => new Promise((done) => setImmediate(done));
+  const ids = () => render().nodes.filter((n) => n.type === "IdChip").map((n) => n.props.id);
+  more();
+  showFirst([newer, failed], ++order);
+  assert.match(render().text, /확인된 실패/);
+  showFirst([latest], ++order);
+  assert.deepEqual(ids(), [latest.id, newer.id, first.id]);
+  assert.match(render().text, /확인된 실패/);
+  resolvePage({ runs: [first], nextCursor: "two" });
+  await settle();
+  assert.match(render().text, /확인된 실패/);
+  more();
+  const olderRead = order - 1;
+  resolvePage({ runs: [{ ...newer, summary: "이어 읽기에서 갱신한 자료" }], nextCursor: null });
+  await settle();
+  showFirst([{ ...newer, summary: "늦게 도착한 옛 첫 쪽" }], olderRead);
+  assert.match(render().text, /이어 읽기에서 갱신한 자료/);
+  assert.doesNotMatch(render().text, /늦게 도착한 옛 첫 쪽/);
+  assert.equal(ids().filter((id) => id === newer.id).length, 1);
+  assert.match(render().text, /전체를 읽었어요/);
+  showFirst([first], ++order);
+  assert.match(render().text, /확인된 실패/, "이미 완료한 실행이 실행 중으로 되돌아갔어요");
+  assert.doesNotMatch(render().text, /실행 중 옛 자료/);
+});
+
+test("RVF 실행 응답 모양이 틀리면 렌더 뒤에도 기존 행과 같은 커서의 재시도를 남겨요", async () => {
+  const first = { ...oldRun, id: "run-first" };
+  const older = { ...oldRun, id: "run-older" };
+  const calls: string[] = [];
+  let resolvePage!: (data: unknown) => void;
+  const render = runsScreen({ asked: false, id: null }, { [LIST_PATH]: { data: { runs: [first], nextCursor: first.id } } }, (path) => {
+    calls.push(path);
+    return new Promise((resolve) => { resolvePage = resolve; });
+  }, "", () => calls.length + 1, true);
+  const clickMore = () => (render().nodes.find((n) => n.type === "Button" && text(n) === "더 보기")!.props.onClick as () => void)();
+  const ids = () => render().nodes.filter((n) => n.type === "IdChip").map((n) => n.props.id);
+  const settle = () => new Promise((done) => setImmediate(done));
+  for (const malformed of [{ nextCursor: null }, null, { runs: null, nextCursor: null }, { runs: [null], nextCursor: null },
+    { runs: [{ ...older, refs: null }], nextCursor: null }, { runs: [{ ...older, costUsd: "7" }], nextCursor: null },
+    { runs: [{ ...older, usage: {} }], nextCursor: null }, { runs: [], nextCursor: 12 }]) {
+    clickMore();
+    resolvePage(malformed);
+    await settle();
+    assert.doesNotThrow(() => render());
+    assert.match(render().text, /이어 읽지 못했어요/);
+    assert.doesNotMatch(render().text, /전체를 읽었어요/);
+    assert.deepEqual(ids(), [first.id]);
+  }
+  clickMore();
+  assert.ok(calls.every((call) => new URL(call, "http://localhost").searchParams.get("before") === first.id));
+  resolvePage({ runs: [older], nextCursor: null });
+  await settle();
+  assert.deepEqual(ids(), [first.id, older.id]);
+  assert.match(render().text, /전체를 읽었어요/);
+});
+
+test("RVF 새 첫 쪽이 이미 본 기록과 겹치지 않으면 새 경계부터 사이 기록을 읽어요", async () => {
+  const run = (id: string) => ({ ...oldRun, id });
+  const first = run("run-first"), older = run("run-older"), latest = run("run-latest"), middle = run("run-middle");
+  const responses = { [LIST_PATH]: { data: { runs: [first], nextCursor: first.id as string | null }, readOrder: 1 } };
+  const calls: string[] = [];
+  let resolvePage!: (data: unknown) => void;
+  const render = runsScreen({ asked: false, id: null }, responses, (path) => {
+    calls.push(path);
+    return new Promise((resolve) => { resolvePage = resolve; });
+  }, "", () => calls.length + 2);
+  const clickMore = () => (render().nodes.find((n) => n.type === "Button" && text(n) === "더 보기")!.props.onClick as () => void)();
+  const ids = () => render().nodes.filter((n) => n.type === "IdChip").map((n) => n.props.id);
+  const settle = () => new Promise((done) => setImmediate(done));
+  const lastCursor = () => new URL(calls.at(-1)!, "http://localhost").searchParams.get("before");
+
+  clickMore();
+  resolvePage({ runs: [older], nextCursor: null });
+  await settle();
+  assert.match(render().text, /전체를 읽었어요/);
+  responses[LIST_PATH] = { data: { runs: [latest], nextCursor: latest.id }, readOrder: 3 };
+  assert.deepEqual(ids(), [latest.id, first.id, older.id]);
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+  clickMore();
+  assert.equal(lastCursor(), latest.id);
+  resolvePage({ runs: [middle, first], nextCursor: first.id });
+  await settle();
+  assert.deepEqual(ids(), [latest.id, middle.id, first.id, older.id]);
+  clickMore();
+  assert.equal(lastCursor(), first.id);
+  resolvePage({ runs: [older], nextCursor: null });
+  await settle();
+  assert.match(render().text, /전체를 읽었어요/);
+});
+
+test("RVF 사이 구간을 발견하기 전에 시작한 더 보기의 완료는 새 경계를 지우지 않아요", async () => {
+  const first = { ...oldRun, id: "run-first" }, latest = { ...oldRun, id: "run-latest" };
+  const responses = { [LIST_PATH]: { data: { runs: [first], nextCursor: first.id }, readOrder: 1 } };
+  const calls: string[] = [];
+  let resolvePage!: (data: unknown) => void;
+  const render = runsScreen({ asked: false, id: null }, responses, (path) => {
+    calls.push(path);
+    return new Promise((resolve) => { resolvePage = resolve; });
+  }, "", () => calls.length + 2);
+  const clickMore = () => (render().nodes.find((n) => n.type === "Button" && text(n) === "더 보기")!.props.onClick as () => void)();
+  clickMore();
+  responses[LIST_PATH] = { data: { runs: [latest], nextCursor: latest.id }, readOrder: 3 };
+  render();
+  resolvePage({ runs: [oldRun], nextCursor: null });
+  await new Promise((done) => setImmediate(done));
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+  clickMore();
+  assert.equal(new URL(calls.at(-1)!, "http://localhost").searchParams.get("before"), latest.id);
+  resolvePage({ runs: [first, oldRun], nextCursor: null });
+  await new Promise((done) => setImmediate(done));
+  assert.match(render().text, /전체를 읽었어요/);
+});
 
 test("ORB-200-R1 해시 길 - #/runs?run=<id> 를 실행 화면 길로 읽고 run 을 넘긴다(모양이 틀리면 id 없음) · App 이 RunsPage 에 넘긴다", () => {
   const r = parseHash("#/runs?run=run-old-1");
@@ -121,17 +343,18 @@ test("ORB-200-R1 실행 화면 - run 값 모양이 틀리면 서버에 묻지 �
   const none = renderRuns({ asked: false, id: null }, LIST);
   assert.deepEqual(none.calls, [LIST_PATH, ANY_PATH]);
   assert.doesNotMatch(none.text, /찾지 못했어요|가리킨 실행/);
+  assert.doesNotMatch(none.text, /전체를 읽었어요/);
 });
 
 test("ORB-312 1 실행 화면 렌더 - 전체가 0건이면 기본 거르기가 켜져 있어도 처음 빈 상태, 가려진 실행이 있을 때만 거르기 안내", () => {
-  const empties = (o: ReturnType<typeof renderRuns>) => o.nodes.filter((n) => n.type === "EmptyState").map((n) => `${String(n.props.title)} / ${String(n.props.hint)}`).join(" | ");
-  const first = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [] } } }));
-  assert.match(first, /^실행 기록이 없어요/, "처음 빈 상태(에이전트 길 - runsEmpty)가 아니다");
+  const first = renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [] } } }).text;
+  assert.match(first, /실행 기록이 없어요/, "처음 빈 상태(에이전트 길 - runsEmpty)가 아니다");
   assert.doesNotMatch(first, /거르기를 풀면|모니터링 정기 읽기 말고는/, "거르기 안내가 처음 빈 상태를 가린다");
-  const hidden = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [oldRun] } } }));
-  assert.equal(hidden, "조건에 맞는 것이 없어요 / undefined");
+  const hidden = renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [oldRun] } } }).text;
+  assert.match(hidden, /조건에 맞는 것이 없어요/);
+  assert.doesNotMatch(hidden, /실행 기록이 없어요/);
   const filtered = renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { data: { runs: [oldRun] } } });
   assert.ok(filtered.nodes.some((n) => n.type === "Button" && n.children.includes("거르기 풀기")), "거르기를 풀 수 없다");
-  const unread = empties(renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { error: new Error("못 읽음") } }));
+  const unread = renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { error: new Error("못 읽음") } }).text;
   assert.match(unread, /조건에 맞는 것이 없어요/, "전체를 못 읽었으면 처음 빈 상태로 단정하지 않는다");
 });

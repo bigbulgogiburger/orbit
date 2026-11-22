@@ -193,7 +193,7 @@ function renderGate(check: { state: string; label: string; receiptId: string | n
     verdict, reasons: ["NO_REVIEW", "NO_EVIDENCE"], blockers: [], explain: [{ code: "NO_EVIDENCE", text: "검사 기록 없음" }, { code: "NO_REVIEW", text: "리뷰 없음" }, { code: "MYSTERY", text: "모르는 이유" }],
     notes: [], gateHash: "sha256:g", projectId: "p", targetRef: "refs/heads/main", targetOid: "t", head: "h", base: "b", headTree: "ht", resultTree: "rt", changeId: "c",
     policy: { source: "base", fingerprint: "f" }, requiredScopes: ["test"],
-    evidence: { check, ai: { state: "NONE", label: "", reviewId: null, reason: null }, openFindings: [], humanReviews: [], decision: { cardId: "card", answer: null, effective: false } },
+    evidence: { check, ai: { state: "NONE", label: "", reviewId: null, reason: null }, openFindings: [], humanReviews: [], decision: { cardId: "card", answer: verdict === "PASS" ? "approve" : null, effective: verdict === "PASS" } },
     checkedOut: null, branches: ["refs/heads/main"], recentMerges: [],
   };
   const fixes = { check: { type: "CHECK-FIX", props: {}, children: [] }, review: { type: "REVIEW-FIX", props: {}, children: [] } };
@@ -238,7 +238,7 @@ test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 단추 - 아�
   assert.equal(checkHelp.fixOf("SOMETHING_NEW"), null);
   // 저장소 화면이 실제 단추를 넘긴다
   const repo = ui("pages/repo.tsx");
-  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{[^\n]*?\} \/>/);
+  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{rememberMerge\}[^>]*\/>/);
   assert.match(repo, /check: checkButton\(true\),\n\s+review: reviewButton\(true\),\n\s+card: jump\("decision-card", FIX_LABEL\.card\),\n\s+findings: jump\("open-findings", FIX_LABEL\.findings\),/);
   assert.match(ui("components/merge-gate.tsx"), /<div id="open-findings" /, "지적 칸에 옮겨 갈 자리가 없다");
   assert.match(repo, /<section id="decision-card" /);

@@ -62,7 +62,8 @@ test("ORB-254 두 카드가 같은 부품을 같은 자리에 쓴다 - 적용 �
   // 답: 같은 부품(각자 grid·approveLast 를 따로 쓰지 않는다)
   assert.match(repo, /answerOptions\(v\.options, v\.recommend\.answer, answerButton\)/);
   assert.match(src("ui/src/components/card-answers.tsx"), /effectText\(o\.effect\)/);
-  assert.match(repo, /variant=\{o.answer === "reject" \? "destructive" : "outline"\}/);
+  assert.match(repo, /const answerButton = \(o: CardOption\) => <ActionButton\s+variant="outline"/);
+  assert.doesNotMatch(repo, /danger=\{o.answer === "reject"\}/);
   assert.match(appr, /answerOptions\(a\.options, a\.recommend, \(o\) => \(/);
   for (const s of [repo, appr]) {
     assert.doesNotMatch(s, /approveLast\(/, "공통 부품을 거치지 않고 순서를 따로 정한다");
@@ -77,7 +78,7 @@ test("ORB-254 두 카드가 같은 부품을 같은 자리에 쓴다 - 적용 �
   assert.match(appr, /<section id="answer-card" tabIndex=\{-1\} aria-label="답하기"/);
   // 결정 화면도 같은 방식
   // 언제 뜨는지(canAnswer || canIssue)와 canIssue 의 뜻까지 고정한다 - 조건을 옛 모양으로 되돌리면 '받으러 가기' 갈래가 죽은 코드가 된다(델타 리뷰 TESTS-2)
-  assert.match(repo, /action=\{settling \? undefined : statusAction \?\? \(canAnswer \|\| canIssue \? <Button size="sm" variant="outline" className="lg:hidden" onClick=\{\(\) => focusSection\("decision-card"\)\}>\{canAnswer \? "답하기" : latest === undefined \? "결정 카드 받으러 가기" : "새 카드 받으러 가기"\}<\/Button> : undefined\)\}/);
+  assert.match(repo, /action=\{settling && !moving \? undefined : statusAction \?\? \(canAnswer \|\| canIssue \? <Button size="sm" variant="outline" className="lg:hidden" onClick=\{\(\) => focusSection\("decision-card"\)\}>\{canAnswer \? "답하기" : latest === undefined \? "결정 카드 받으러 가기" : "새 카드 받으러 가기"\}<\/Button> : undefined\)\}/);
   assert.match(repo, /const canIssue = noDecision === null && needIssue\(st\) && st\.kind !== "open" && st\.kind !== "view-changed";/);
   // 뛰어가는 단추의 이름은 도착하는 곳의 단추 이름과 같은 말이다(처음이면 '결정 카드 받기', 옛 카드가 있으면 '새 카드 받기')
   assert.match(repo, /\{latest === undefined \? "결정 카드 받기" : "새 카드 받기"\}/); // 카드를 받기 전에는 도착하는 곳의 이름으로

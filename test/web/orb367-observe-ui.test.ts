@@ -8,6 +8,7 @@ import { transformSync } from "esbuild";
 import {
   defaultMonitorAgent, issuesLine, nextReadLine, readResultText, sourceBadge, templateStage, unreadableNext,
 } from "../../ui/src/lib/observe.ts";
+import * as format from "../../ui/src/lib/format.ts";
 import { routeAgent } from "../../src/observe/group.ts";
 import { createAgent, listAgents } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
@@ -42,7 +43,10 @@ const parts = new Proxy({
   fieldAria: (id: string) => ({ id }),
 } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? part });
 
-function render(file: string, name: string, props: Record<string, unknown>, o: { sources?: unknown[]; agents?: unknown[]; projects?: unknown[]; role?: string; states?: unknown[] } = {}) {
+function render(file: string, name: string, props: Record<string, unknown>, o: {
+  sources?: unknown[]; agents?: unknown[]; projects?: unknown[]; role?: string; states?: unknown[];
+  clock?: { useNow: () => number; When: unknown };
+} = {}) {
   const module = { exports: {} as Record<string, unknown> };
   let at = 0;
   const extra = name === "AddSource" ? "\nexport { AddSource };" : "";
@@ -53,13 +57,17 @@ function render(file: string, name: string, props: Record<string, unknown>, o: {
         const i = at++;
         return [o.states && i in o.states ? o.states[i] : typeof init === "function" ? (init as () => unknown)() : init, () => {}];
       } };
-      if (key === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (url: string | null) => ({ reload() {}, data: url === "/api/observe/sources" ? { sources: o.sources ?? [] } : undefined }) };
+      if (key === "@/hooks/use-api") return { useNow: o.clock?.useNow ?? Date.now, useApi: (url: string | null) => ({ reload() {}, data: url === "/api/observe/sources" ? { sources: o.sources ?? [] } : undefined }) };
       if (key === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: o.projects ?? [project], agents: o.agents ?? [ops], projectOf: () => project }) };
       if (key === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null }) };
       if (key === "@/lib/store") return { sessionStore: {}, useStore: () => ({ person: { id: "owner", role: o.role ?? "owner" } }), bumpChange() {} };
       if (key === "@/lib/api") return { enc: encodeURIComponent };
       if (key === "@/pages/observe-template") return { CLOUD_NAMES: {}, CLOUD_CLI: {}, CliNotice: () => null, ReadOnlyCloudHelp: () => null, TemplateSourceSummary: () => null };
       if (key === "@/components/observe-metrics") return { defaultMetrics: () => ({}), MetricFields: () => null, MetricSettings: () => null, MetricSummary: () => null };
+      if (key === "@/components/common" && o.clock) {
+        const { When } = o.clock;
+        return new Proxy(parts, { get: (p, k) => k === "When" ? When : Reflect.get(p, k) });
+      }
       if (key.startsWith("@/components/")) return parts;
       if (key.startsWith("@/lib/")) return req(new URL(`../../ui/src/${key.slice(2)}.ts`, import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
       if (key === "lucide-react") return new Proxy({}, { get: () => () => null });
@@ -77,7 +85,7 @@ test("ORB-367 소스 요약 줄: 상태·이름·대상·마지막 읽기·다�
   assert.match(html, /마지막으로 읽은 때/);
   assert.match(html, /1분 안에 다시 읽어요/);
   assert.match(html, /만든 이슈: 열린 2건/);
-  assert.match(html, /href="#\/work\?project=p1&amp;monitoring=1"[^>]*>이슈 보기</);
+  assert.match(html, /href="#\/work\?project=p1&amp;monitoring=1&amp;sourceId=src-1"[^>]*>이 소스의 이슈 보기</);
   assert.match(html, /href="#\/work\/work-9" title="모니터링: ERROR pay …"/);
   // 지금 읽기는 접힘(설정과 시험) 밖 - 요약 줄에 바로 있다
   const fold = html.indexOf("설정과 시험");
@@ -86,12 +94,68 @@ test("ORB-367 소스 요약 줄: 상태·이름·대상·마지막 읽기·다�
   assert.ok(html.indexOf("SSH 는 지문을 확인한 서버만 읽어요") > html.indexOf("무엇을 읽고 무엇을 남기나요?"));
 });
 
+test("ORB-384 같은 소스 응답에서 시계 틱만으로 다음 읽기와 마지막 읽기 글이 바뀐다", () => {
+  let now = Date.now();
+  const date = class extends Date { static override now() { return now; } };
+  const timers: { tick: () => void; period: number }[] = [];
+  const effects: (() => () => void)[] = [];
+  let redraws = 0;
+  const hooks = {
+    useState: (initial: unknown) => [initial, () => { redraws++; }],
+    useEffect: (effect: () => () => void) => { effects.push(effect); },
+  };
+  const load = (file: string, mocks: Record<string, unknown>) => {
+    const module = { exports: {} as Record<string, any> };
+    runInNewContext(transformSync(read(file), { loader: "tsx", format: "cjs", jsx: "automatic" }).code, {
+      module, exports: module.exports, Date: date,
+      setInterval: (tick: () => void, period: number) => { timers.push({ tick, period }); },
+      require: (name: string) => mocks[name] ?? (name === "react/jsx-runtime" ? req(name) : parts),
+    });
+    return module.exports;
+  };
+  const { useNow } = load("hooks/use-api.ts", { react: hooks, "@/lib/store": {}, "@/lib/api": {} });
+  const wrapper = ({ children }: { children: unknown }) => children;
+  const { When } = load("components/common.tsx", {
+    react: React, "@/hooks/use-api": { useNow }, "@/lib/format": format,
+    "@/components/ui/tooltip": { Tooltip: wrapper, TooltipTrigger: wrapper, TooltipContent: () => null },
+    cn: { cn: () => "" },
+  });
+  const sources = [Object.freeze({
+    ...base, lastReadAt: new Date(now - 25_000).toISOString(), nextReadAt: new Date(now + 35_000).toISOString(),
+  })];
+  const draw = () => render("pages/observe.tsx", "ObservePage", {}, { sources, clock: { useNow, When } });
+  const first = draw();
+  assert.match(first, /1분 안에 다시 읽어요/);
+  assert.match(first, /마지막으로 읽은 때 <time[^>]*>방금<\/time>/);
+  const unmount = effects.splice(0).map((mount) => mount());
+  try {
+    assert.equal(timers.length, 1);
+    assert.equal(timers[0]?.period, 30_000);
+    now += 30_000;
+    timers[0]?.tick();
+    assert.equal(redraws, 2, "소스 카드와 상대 시각이 각각 다시 그리기를 요청해야 한다");
+    const after = draw();
+    assert.match(after, /곧 다시 읽어요/);
+    assert.match(after, /마지막으로 읽은 때 <time[^>]*>1분 전<\/time>/);
+    assert.doesNotMatch(after, /1분 안에 다시 읽어요|>방금<\/time>/);
+  } finally {
+    for (const off of unmount) off();
+  }
+});
+
 test("ORB-367 만든 이슈 수를 모르면(null·옛 서버) 숫자를 쓰지 않고, 0 이면 없다고만 한다", () => {
-  assert.equal(issuesLine(null), null);
+  assert.equal(issuesLine(null), "열린 이슈 확인 못 함");
   assert.equal(issuesLine(undefined), null);
   assert.equal(issuesLine({ open: 0, latest: null }), "열린 이슈 없음");
   const html = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...base, issues: null }] });
   assert.doesNotMatch(html, /만든 이슈|열린 이슈 없음/);
+  assert.match(html, /열린 이슈 확인 못 함/);
+});
+
+test("ORB-373 소스의 열린 이슈가 정확히 한 건이면 목록 없이 바로 연다", () => {
+  const html = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...base, issues: { open: 1, latest: { id: "work-9", title: "모니터링: ERROR" } } }] });
+  assert.match(html, /href="#\/work\/work-9"[^>]*>이슈 보기</);
+  assert.doesNotMatch(html, /프로젝트 이슈 보기|href="#\/work\?project=p1&amp;monitoring=1"/);
 });
 
 test("ORB-367 지금 읽기 결과 글 세 가지 - 서버가 수를 줬을 때만, 못 읽음·옛 서버는 수를 말하지 않는다", () => {
@@ -116,6 +180,17 @@ test("ORB-367 지금 읽기 결과 글 세 가지 - 서버가 수를 줬을 때�
   assert.doesNotMatch(readResultText({ status: "ok", problem: null, reading: true, readResult: { created: 0, updated: 0, more: false } }, "#", go).text, /새 에러가 없어요/);
   // 화면이 이 함수로 결과를 말한다
   assert.match(read("pages/observe.tsx"), /: readResultText\(r, issuesHref, \(href\) => \{ window\.location\.hash = href; \}\)\}/);
+});
+
+test("ORB-373 지금 읽기로 바뀐 한 건은 실행 응답에 있는 이슈로 간다", () => {
+  const went: string[] = [];
+  const go = (href: string) => { went.push(href); };
+  const scoped = "#/work?project=p1&monitoring=1&sourceId=s1";
+  for (const [created, updated] of [[1, 0], [0, 1]] as const) {
+    readResultText({ status: "ok", problem: null, readResult: { created, updated, more: false, issueIds: ["work-real"] } }, scoped, go).action?.run();
+  }
+  readResultText({ status: "ok", problem: null, readResult: { created: 2, updated: 0, more: false, issueIds: ["work-a", "work-b"] } }, scoped, go).action?.run();
+  assert.deepEqual(went, ["#/work/work-real", "#/work/work-real", scoped]);
 });
 
 test("ORB-367 못 읽음 띠: 이유 + 다음 길 - 다시 하면 풀리는 실패는 다시 읽기, 고쳐야 하는 실패는 그 설정으로", () => {
@@ -232,7 +307,8 @@ test("ORB-367 명령 템플릿 화면의 지금 상태 줄 - 그 판·그 해시
   assert.equal(templateStage([{ ...t, status: "enabled", test: null }]).tone, "ok");
   const src = read("pages/observe-template.tsx");
   assert.match(src, /<StatusStrip tone=\{stage\.tone\} label=\{stage\.label\}>\{stage\.text\}<\/StatusStrip>/);
-  assert.match(src, /title="명령 템플릿 소스를 찾지 못했어요"[\s\S]{0,200}모니터링으로 돌아가기/);
+  assert.match(src, /<PageHeader title="명령 템플릿" \/>\s*<StatusStrip tone="warn" label="확인 못 함"[\s\S]{0,300}모니터링으로 돌아가기/);
+  assert.match(src, />\s*명령 템플릿 소스를 찾지 못했어요\./);
 });
 
 test("ORB-367 네 파일의 입력·고르기 칸은 모두 이름이 있다(label-for·fieldAria·aria-label·label 로 감싼 체크 상자)", () => {

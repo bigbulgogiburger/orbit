@@ -1,13 +1,12 @@
 // 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Clock, Lightbulb } from "lucide-react";
-import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, ListGroup, ListRow, NextUp, Notice, StatusStrip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, ListGroup, ListRow, NextUp, Notice, Prose, StatusStrip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Button } from "@/components/ui/button";
 import { focusSection } from "@/lib/focus-section";
-import { localizeTimes } from "@/lib/format";
 
 import { ANSWER_BUTTON, ApplyRow, answerOptions } from "@/components/card-answers";
-import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectParts, bodyHashParts, cardBodyView, channelLabel } from "@/lib/card-text";
+import { APPLIED_BODY_NOTE, endedCardView, kindLabel, receiptConfirmText, subjectParts, bodyHashParts, approvalBodyView, channelLabel } from "@/lib/card-text";
 import { Markdown } from "@/components/markdown";
 import { DEPLOY_REQUEST_CONFIRM } from "@/lib/confirm";
 import { cardBadge } from "@/lib/skills";
@@ -16,6 +15,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, enc, post } from "@/lib/api";
 import { deployNextSteps } from "@/lib/deploy-text";
+import { localizeTimes } from "@/lib/format";
 import { RUN_ID_RE } from "@/lib/route";
 import { applyRoleBlock, applyToast, approvalAnswerBody, approvalApplyTargetOf, appliedLineText, approvalApplyText, changedSince, chosenLabel, receiptToast, seenOf, shortLabel } from "@/lib/decision";
 import { ACTION_RUN, ANSWER, STATE, APPROVAL_KIND, VIEW_ONLY_REASON, actionResultBody, actionResultIsSentence, actionRunToast } from "@/lib/labels";
@@ -34,12 +34,18 @@ function SubjectLine({ a }: { a: Approval }) {
   const shown = a.kind === "deploy" && parts.some((p) => p.id) ? parts.filter((p) => p.id) : parts;
   return (
     <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 break-words" title={a.subjectKey}>
-      {shown.map((p, i) => (
-        <Fragment key={i}>
+      {shown.map((p, i) => {
+        if (p.id && i > 0 && !shown[i - 1]!.id) return null;
+        const pairedId = !p.id && shown[i + 1]?.id ? shown[i + 1]!.text : null;
+        return <span key={i} className="inline-flex min-w-0 max-w-full items-center gap-1.5">
           {i > 0 && <span aria-hidden="true">·</span>}
           {p.id ? <IdChip id={p.text} /> : <span className="min-w-0 break-words">{p.text}</span>}
-        </Fragment>
-      ))}
+          {pairedId && <>
+            <span aria-hidden="true">·</span>
+            <IdChip id={pairedId} />
+          </>}
+        </span>;
+      })}
     </span>
   );
 }
@@ -79,17 +85,21 @@ export function ApprovalsPage() {
   return (
     <div className="space-y-7">
       <PageHeader title="승인 카드" description="에이전트가 올린 결정에 답하고 적용해요." />
-      <Why why="답은 접수예요. 적용해야 효력이 생겨요" />
-      {(mergeCards === undefined || mergeCards > 0) && <p className="text-sm text-muted-foreground">
-        merge 결정{mergeCards === undefined ? "은" : ` ${mergeCards}건은`} 저장소 화면에서 답해요. <a href="#/?feed=decide" className="font-medium text-primary hover:underline">홈의 결정 보기</a>
-      </p>}
+      <Notice tone="info">
+        답은 접수예요. 적용해야 효력이 생겨요.
+        {(mergeCards === undefined || mergeCards > 0) && <>
+          {" "}merge 결정{mergeCards === undefined ? "은" : ` ${mergeCards}건은`} 저장소 화면에서 답해요. <a href="#/?feed=decide" className="font-medium text-primary hover:underline">홈의 결정 보기</a>
+        </>}
+      </Notice>
       {open.data.approvals.length === 0 && <EmptyState title="열린 카드가 없어요" hint="에이전트가 사람의 결정이 필요한 일을 찾으면 여기에 카드를 올려요." />}
       <ListGroup title="접수됨 · 적용 대기" count={waiting.length}>{waiting.map((a) => <OpenCard key={a.id} a={a} />)}</ListGroup>
       <ListGroup title="결정 대기" count={deciding.length}>{deciding.map((a) => <OpenCard key={a.id} a={a} />)}</ListGroup>
       <Section title="지난 카드" description="적용·만료·대체된 카드 (최근 50장)">
         <ListGroup empty="지난 카드가 생기면 여기에서 다시 볼 수 있어요.">
           {done.data.approvals.slice(0, 50).map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} wrapTitle title={a.title}
-            meta={kindLabel(a.kind, a.payload, APPROVAL_KIND)} badges={<CardState a={a} />}
+            icon={<Mascot seed="orbit" system size={20} />}
+            meta={kindLabel(a.kind, a.payload, APPROVAL_KIND)}
+            badges={<><CardState a={a} />{a.kind === "deploy" && a.status === "applied" && a.answer === "approve" && <DeployResultBadge a={a} />}</>}
             time={<When iso={a.appliedAt ?? a.createdAt} />} />)}
         </ListGroup>
       </Section>
@@ -192,11 +202,11 @@ export function ApprovalPage({ id }: { id: string }) {
         title={a.title}
         meta={
           <>
-            <CardState a={a} />
+            {a.kind === "deploy" && a.status === "applied" && a.answer === "approve" && <CardState a={a} />}
             <Tone tone="muted">{kindLabel(a.kind, a.payload, APPROVAL_KIND)}</Tone>
             {project && (
-              <a href={`#/projects/${enc(project.id)}`} title={project.name} className="min-w-0 max-w-full truncate hover:text-foreground hover:underline">
-                {project.name}
+              <a href={`#/projects/${enc(project.id)}`} title={project.name} className="inline-flex min-h-6 min-w-6 max-w-full items-center hover:text-foreground hover:underline">
+                <span className="min-w-0 truncate" title={project.name}>{project.name}</span>
               </a>
             )}
           </>
@@ -252,7 +262,7 @@ export function ApprovalPage({ id }: { id: string }) {
             </p>
             {answerOptions(a.options, a.recommend, (o) => (
                   <ActionButton
-                    variant={o.answer === "reject" ? "destructive" : "outline"}
+                    variant="outline"
                     className={ANSWER_BUTTON}
                     disabled={a.canAnswer !== true || a.blockedAnswers?.[o.answer] !== undefined}
                     title={a.canAnswer !== true ? "이 카드에 답할 권한이 없어요" : a.blockedAnswers?.[o.answer]}
@@ -276,7 +286,6 @@ export function ApprovalPage({ id }: { id: string }) {
                     confirmTitle={`'${o.label}'${ro(o.label)} 접수할까요?`}
                     confirm={receiptConfirmText(o.answer, o.effect)}
                     confirmLabel={`${shortLabel(o.label)}${ro(shortLabel(o.label))} 접수`}
-                    danger={o.answer === "reject"}
                     ok={() => receiptToast(o.label)}
                     after={refresh}
                   >
@@ -286,6 +295,7 @@ export function ApprovalPage({ id }: { id: string }) {
           </section>}
         <Section title="기록">
           <KV
+            className="[&_dd]:break-keep [&_dd]:[overflow-wrap:anywhere]"
             rows={[
               ["만든 이", <span className="flex flex-wrap items-center gap-2"><Actor actor={a.createdBy} /> <When iso={a.createdAt} className="text-xs" /></span>],
               [a.kind === "deploy" ? "배포 번호" : "결정 대상", <SubjectLine a={a} />],
@@ -302,9 +312,9 @@ export function ApprovalPage({ id }: { id: string }) {
             <summary className="min-h-6 cursor-pointer text-muted-foreground">번호와 지문 - 문의·감사할 때 써요</summary>
             <KV
               rows={[
-              ["카드 번호", <IdChip id={a.id} />],
-              ["카드 묶음 번호", <IdChip id={a.cardId} />],
-              ["본 화면 지문", <IdChip id={a.viewHash} max="12ch" />],
+              ["카드 번호", <span title={a.id}><IdChip id={a.id} /></span>],
+              ["카드 묶음 번호", <span title={a.cardId}><IdChip id={a.cardId} /></span>],
+              ["본 화면 지문", <span title={a.viewHash}><IdChip id={a.viewHash} max="12ch" /></span>],
               ["버전", <span className="tnum">v{a.version}</span>],
               ]}
             />
@@ -315,22 +325,43 @@ export function ApprovalPage({ id }: { id: string }) {
     </div>
   );
 }
-import { DeployApproval } from "@/components/deploy";
+import { DeployApproval, DeployResultBadge } from "@/components/deploy";
 import { josa, ro } from "@/lib/plain";
 
+function cardTimes(kind: string, text: string): string {
+  if (kind === "skill-activate") {
+    const preview = text.indexOf("── SKILL.md 미리보기 ──");
+    if (preview !== -1) return localizeTimes(text.slice(0, preview)) + text.slice(preview);
+  }
+  // 위임 카드의 출처 뒤 자유 입력은 빈 줄 다음의 서버 안내와 구분한다.
+  if (kind === "delegate-start" && text.startsWith("출처: ")) {
+    const end = text.indexOf("\n\n");
+    if (end !== -1) return text.slice(0, end) + localizeTimes(text.slice(end));
+  }
+  return localizeTimes(text);
+}
+
 /**
- * 표시 전용: 원문·payload·viewHash에는 쓰지 않는다. 본문은 Markdown(머리글·목록·굵게·인라인 코드·머리말 접기, ORB-263·ORB-325)으로 그린다.
- * 배포 카드의 알려진 다섯 줄만 표로 떼어 해시를 칩으로 보이고, 나머지 본문의 해시는 글 그대로다(Markdown 안에는 칩을 끼우지 않는다).
+ * 표시 전용: 원문·payload·viewHash에는 쓰지 않는다. 알려진 값은 표로 꺼내고 나머지 본문은 Markdown으로 그린다.
+ * 모니터링 행동의 자유 입력 이유는 기호와 줄바꿈을 그대로 보여 준다.
  */
 function CardBody({ a }: { a: Approval }) {
-  const body = localizeTimes(a.body);
-  const view = a.kind === "deploy" ? cardBodyView(body) : { rows: [], rest: body };
+  const view = approvalBodyView(a.kind, a.body);
+  const literal = a.kind === "observe-action" ? view.rest : null;
   const hashText = (value: string) => bodyHashParts(value).map((part, i) => part.id
     ? <span key={i} title={part.text}><IdChip id={part.text} max="12ch" /></span>
     : <Fragment key={i}>{part.text}</Fragment>);
-  return <div className="space-y-4 text-sm">
-    {view.rows.length > 0 && <KV rows={view.rows.map(([key, value]) => [key, hashText(value)])} />}
-    <Markdown text={view.rest} />
+  return <div className="max-w-[72ch] space-y-4 text-sm">
+    {view.rows.length > 0 && <KV rows={view.rows.map(([key, value]) => [key, <span className="whitespace-pre-wrap break-words">{hashText(value)}</span>])} />}
+    {view.files && <table className="w-full table-fixed text-left text-xs">
+      <caption className="sr-only">모든 파일 · 경로 | 바이트 | sha256 앞 12자</caption>
+      <thead><tr><th scope="col" className="w-2/5">경로</th><th scope="col">바이트</th><th scope="col">sha256 앞 12자</th><th scope="col">종류</th></tr></thead>
+      <tbody>{view.files.map(([path, size, hash, role], i) =>
+        <tr key={i} className="border-t border-border align-top [&>td]:py-1 [&>td]:[overflow-wrap:anywhere]">
+          <td className="whitespace-pre-wrap">{path}</td><td>{size}</td><td className="font-mono">{hash}</td><td>{role}</td>
+        </tr>)}</tbody>
+    </table>}
+    {literal === null ? <Markdown text={cardTimes(a.kind, view.rest)} /> : <Prose text={literal} />}
   </div>;
 }
 

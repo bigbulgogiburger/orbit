@@ -4,10 +4,11 @@
 // 이 PC 밖 평문 http 기준 주소는 트래커 설정 allowPlainHttp 가 있어야 부른다(core/url.ts — 토큰이 암호화 없이 나간다).
 import { PLAIN_HTTP_BLOCKED, sendBlockReason } from "../core/url.ts";
 import { workSignal } from "../core/drain.ts";
+import { retryTrackerRead } from "./http.ts";
 import type { ExtIssue, FetchOutcome, WriteOutcome } from "./types.ts";
 
 export const PER_PAGE = 100;
-/** 한 번 가져오기에서 부르는 요청 수 상한(넘으면 truncated — 다음 가져오기가 이어 읽는다). */
+/** 한 번 가져오기에서 읽는 페이지 수 상한(넘으면 truncated — 다음 가져오기가 이어 읽는다). */
 export const MAX_PAGES = 10;
 /**
  * 지난 가져오기가 끝까지 읽었을 때 다음 가져오기는 cursor 보다 이만큼 앞에서 다시 읽는다(겹침). 같은 iid 는 한 번만 쓴다.
@@ -79,7 +80,7 @@ async function readCapped(res: Response, max: number): Promise<string | null> {
   return Buffer.concat(chunks).toString("utf8");
 }
 
-/** 한 번 부른다 — 평문 http 규칙·시간 상한·크기 상한·넘김 거절. 실패 문장에는 주소·토큰을 넣지 않는다(상태 코드와 종류만). 기능 확인(gitlab-probe.ts)도 이 길로만 부른다. */
+/** 평문 http 규칙·시간 상한·크기 상한·넘김 거절. 실패 문장에는 주소·토큰을 넣지 않는다(상태 코드와 종류만). 기능 확인(gitlab-probe.ts)도 이 길로만 부른다. */
 export async function request(url: string, token: string | null, o: { method?: "GET" | "POST"; json?: unknown; allowPlainHttp?: boolean } = {}): Promise<Http> {
   const stop = workSignal();
   if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 중이라 GitLab 요청을 시작하지 않았어요" };
@@ -90,7 +91,10 @@ export async function request(url: string, token: string | null, o: { method?: "
   let res: Response;
   try {
     const timeout = AbortSignal.timeout(TIMEOUT_MS);
-    res = await fetch(url, { method: o.method ?? "GET", headers, body: o.json === undefined ? undefined : JSON.stringify(o.json), redirect: "manual", signal: stop === undefined ? timeout : AbortSignal.any([timeout, stop]) });
+    res = await retryTrackerRead((init) => fetch(url, init), {
+      method: o.method ?? "GET", headers, body: o.json === undefined ? undefined : JSON.stringify(o.json),
+      redirect: "manual", signal: stop === undefined ? timeout : AbortSignal.any([timeout, stop]),
+    });
   } catch (e) {
     if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 신호로 GitLab 요청을 중단했어요" };
     const name = (e as Error).name;

@@ -159,6 +159,21 @@ const gateData=(o:Partial<merge.MergeGate>={}):merge.MergeGate=>({
   targetOid:otherSha,head:mergeSha,base:otherSha,headTree:mergeSha,resultTree:mergeSha,changeId:"change",policy:null,requiredScopes:[],...o,
 });
 
+test("FX 5: 진행 막대는 확인한 단계만 세고 건너뛰었어도 종료를 표시한다", () => {
+  for (const [status, appVerification, reason, count, label] of [
+    ["succeeded", "앱 검증 미설정", "", 5, "끝 · 앱 확인 안 함"],
+    ["succeeded", "앱 자료의 커밋 일치", "", 6, "끝"],
+    ["succeeded", "앱 검증 대기", "", 4, "앱 확인"],
+    ["failed", "", "JENKINS_FAILURE", 3, "빌드"],
+    ["unknown", "", "", undefined, "현재 단계 확인 못 함"],
+  ] as const) {
+    const view = deployText.deploymentView({ status, appVerification, reason });
+    const rendered = screen("components/deploy.tsx", "DeployProgress", { view });
+    assert.deepEqual(rendered.all("progress").map((n) => [n.props["aria-label"], n.props.value, n.props.max]), [["확인한 배포 단계", count, 6]]);
+    assert.ok(JSON.stringify(rendered.all("p")).includes(label));
+  }
+});
+
 test("ORB-199 화면 렌더: merge 전·기록 없음·다른 branch·읽기 실패에는 PushBox가 없고 해당 merge 뒤에만 그린다",()=>{
   const record={targetRef:"refs/heads/main",newOid:mergeSha,at:"now"};
   const alreadyMerged={code:"ALREADY_MERGED",message:"이미 합쳤어요"};
@@ -190,6 +205,7 @@ test("RF2 push 응답 SHA만 단계에 기록하고 다른 merge의 결과로 �
     if(!restored) {
       assert.equal(s.all("PushBox").length,0);
       s.all("ActionButton").find(n=>n.props.busyLabel==="merge 중…")!.props.after({newOid:mergeSha,targetRef:"refs/heads/main",oldOid:otherSha});
+      s.props.settling=true;
     }
     assert.equal(s.all("ActionProgress")[0]!.props.current,"push");
     const box=s.all("PushBox")[0]!;
@@ -206,15 +222,17 @@ test("RG main merge·push 뒤 branch를 바꾸면 이전 완료 상태와 PushBo
     const q={data:gateData({verdict:"PASS"}),reload:()=>{}};
     const s=screen("components/merge-gate.tsx","MergeGatePanel",{base:"/api/repos/r",gate:q,setTarget:()=>{}});
     s.all("ActionButton").find(n=>n.props.busyLabel==="merge 중…")!.props.after({newOid:mergeSha,targetRef:"refs/heads/main",oldOid:otherSha});
+    s.props.settling=true;
     assert.equal(s.all("PushBox").length,1);
     if(pushed)s.all("PushBox")[0]!.props.onPushed(mergeSha);
     assert.equal(s.all("ActionProgress")[0]!.props.current,pushed?"deploy":"push");
     q.data=gateData({targetRef:"refs/heads/other"});
+    s.props.settling=false;
     assert.equal(s.all("PushBox").length,0);
     assert.equal(s.all("ActionProgress")[0]!.props.current,"decision");
     assert.doesNotMatch(JSON.stringify(s.render()),/merge 했어요|push 미리 보기를 읽고/);
-    q.data=gateData({verdict:"PASS"});
-    assert.equal(s.all("PushBox").length,1,"같은 branch로 돌아오면 해당 결과를 다시 쓴다");
+    q.data=gateData({blockers:[{code:"ALREADY_MERGED",message:"이미 합쳤어요"}],mergedRecord:{targetRef:"refs/heads/main",newOid:mergeSha,at:"now"}});
+    assert.equal(s.all("PushBox").length,1,"같은 branch로 돌아오면 서버가 확인한 해당 결과를 쓴다");
     assert.equal(s.all("ActionProgress")[0]!.props.current,pushed?"deploy":"push");
   }
 });

@@ -10,15 +10,16 @@ import { endRun, startRun } from "../../src/org/runs.ts";
 import { checkoutWork, createWork, finishCheckout } from "../../src/org/work.ts";
 import { toplevel } from "../../src/runner/git.ts";
 import { attentionAsync, type ReadCard } from "../../src/web/attention.ts";
-import { commit, initRepo } from "../runner/helpers.ts";
+import { cardState } from "../../src/web/gitcards.ts";
+import { commit, initRepo, policyText } from "../runner/helpers.ts";
 import { cleanup, client, clock, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
 
-async function changesWorld(files: Record<string, string>) {
+async function changesWorld(files: Record<string, string>, before: Record<string, string> = {}) {
   const app = memApp();
   const owner = addPerson(app, { name: "주인" }, "test");
-  const repo = initRepo({ "base.txt": "base\n" });
+  const repo = initRepo({ "base.txt": "base\n", ...before });
   const project = createProject(app, { name: "변경" }, "test");
   attachRepo(app, { repoDir: repo.dir, projectId: project.id, actor: "test" });
   const head = commit(repo.dir, files);
@@ -57,6 +58,160 @@ test("RV1-1: 요약과 개별 patch에서 등록하지 않은 비밀 대입과 �
   assert.equal(summary.text.includes("fixture-incomplete-key-body") || refused.text.includes("fixture-incomplete-key-body"), false);
 });
 
+test("ORB-394: both committed blobs protect private-key lines outside diff context", async () => {
+  const previous = "old-synthetic-private-line";
+  const next = "new-synthetic-private-line";
+  const context = "unchanged-synthetic-private-line";
+  const key = (line: string) => ["-----BEGIN PRIVATE KEY-----", ...Array<string>(6).fill(context), line,
+    ...Array<string>(6).fill(context), "-----END PRIVATE KEY-----", "", ""].join("\n");
+  const h = await changesWorld({ "private.txt": key(next), "plain.txt": "public after\n" }, {
+    "private.txt": key(previous), "plain.txt": "public before\n",
+  });
+  const summary = await h.own.get(h.url);
+  const sensitive = await h.own.get(h.patch("private.txt"));
+  const plain = await h.own.get(h.patch("plain.txt"));
+  assert.equal(summary.status, 200);
+  assert.equal(sensitive.status, 200);
+  assert.equal(plain.status, 200);
+  for (const value of [previous, next, context]) {
+    assert.equal(summary.text.includes(value), false, "summary must not disclose private lines");
+    assert.equal(sensitive.text.includes(value), false, "file patch must not disclose private lines");
+  }
+  const { files } = summary.json as { files: { path: string; added: number; deleted: number; patch?: { text: string } }[] };
+  const privateFile = files.find(f => f.path === "private.txt");
+  assert.equal(privateFile?.added, 1);
+  assert.equal(privateFile.deleted, 1);
+  assert.equal(privateFile.patch?.text, (sensitive.json as { text: string }).text);
+  assert.match(privateFile.patch?.text ?? "", /\[가림: 개인 키\]/);
+  assert.match(files.find(f => f.path === "plain.txt")?.patch?.text ?? "", /-public before\n\+public after/);
+  assert.match((plain.json as { text: string }).text, /-public before\n\+public after/);
+});
+
+test("ORB-394: overlapping masking rules withhold the patch safely", async () => {
+  const outside = "mask9-qa";
+  const marker = "-----BEGIN PRIVATE KEY-----";
+  const h = await changesWorld({ "mixed.txt": [outside, marker, "synthetic-key-body", "-----END PRIVATE KEY-----", ""].join("\n") });
+  h.app.env.ORBIT_FIX13_TOKEN = `${outside}\n+${marker}`;
+  const summary = await h.own.get(h.url);
+  assert.equal(summary.status, 200);
+  assert.equal(summary.text.includes(outside), false);
+  const patch = await h.own.get(h.patch("mixed.txt"));
+  assert.equal(patch.status, 503);
+  assert.equal(patch.text.includes(outside), false);
+});
+
+async function assertMaskedSettings(fixtures: readonly (readonly [string, string, string, string, string?, string?, boolean?])[]) {
+  const oldValue = "fixture old continuation";
+  const newValue = "fixture new continuation";
+  const context = "fixture hidden context";
+  const file = (header: string, indent: string, ordinary: string, value: string, close?: string, suffix = "") => [header,
+    ...Array<string>(7).fill(`${indent}${context}${suffix}`), `${indent}${value}${suffix}`,
+    `${indent}${context}${suffix}`, ...(close === undefined ? [] : [close]), ordinary, ""].join("\n");
+  const h = await changesWorld(
+    Object.fromEntries(fixtures.map(([path, header, indent, ordinary, close, suffix]) => [path, file(header, indent, ordinary, newValue, close, suffix)])),
+    Object.fromEntries(fixtures.map(([path, header, indent, ordinary, close, suffix]) => [path, file(header, indent, ordinary, oldValue, close, suffix)])),
+  );
+  const summary = await h.own.get(h.url);
+  assert.equal(summary.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  for (const [path, header, , ordinary, , , ordinaryVisible = true] of fixtures) {
+    const response = await h.own.get(h.patch(path));
+    assert.equal(response.status, 200);
+    const patch = (response.json as { text: string }).text;
+    assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+    assert.ok(!patch.includes(header), "the assignment starts before the displayed context");
+    for (const value of [oldValue, newValue, context]) {
+      assert.ok(!summary.text.includes(value) && !response.text.includes(value), "no fixture value may appear in either response");
+    }
+    assert.match(patch, /\[가림[^\]]*\]/);
+    assert.equal(patch.includes(ordinary.split("\n")[0]!), ordinaryVisible);
+  }
+}
+
+test("RVA394-config: diff and both responses mask indented secret block values", async () => {
+  await assertMaskedSettings([
+    ["settings.yml", `service:\n  - 'api_key': |2-`, "      ", "    display: ordinary"],
+    ["folded.yaml", "security_token: >+ # folded", "  ", "display: ordinary"],
+    ["settings.conf", "service_password =", "\t", "display = ordinary"],
+    ["oauth.yml", "clientSecret: >", "  ", "display: ordinary"],
+    ["dotted.conf", "service.password =", "  ", "display: ordinary"],
+  ]);
+});
+
+test("FX2-config: both responses mask normalized and unrecognized setting blocks", async () => {
+  await assertMaskedSettings([
+    ["quoted.yml", '"Database Password": |', "  ", "display: ordinary"],
+    ["escaped.yml", String.raw`"Cloud.Access\u0020Token": >`, "  ", "display: ordinary"],
+    ["ini.conf", "Database - PassWord =", "  ", "display = ordinary"],
+    ["ambiguous.yaml", "? [structured, key]\n: |", "  ", "display: ordinary"],
+  ]);
+});
+
+test("FX2-config: a quoted dotenv value can continue without indentation", async () => {
+  await assertMaskedSettings([["settings.env", 'export STORAGE_API_KEY="', "", "DISPLAY=ordinary", '"']]);
+});
+
+test("RVE-config: a setting closes only at a proven boundary", async () => {
+  await assertMaskedSettings([
+    ["basic.toml", 'db.password = """', "", 'display = "ordinary"', '"""'],
+    ["literal.toml", "db.password = '''", "", 'display = "ordinary"', "'''"],
+    ["continued.properties", "database.password = " + "\\", "", "display=ordinary", "closing line", "\\"],
+    ["nested.json", '{\n"database password": [', '"', '"display":"ordinary"\n}', '"closing record"],', '",'],
+    ["opaque.settings", "service_password = <<CUSTOM", "", "display ordinary", undefined, undefined, false],
+  ]);
+});
+
+test("RVE-config: a missing close stays masked through EOF", async () => {
+  await assertMaskedSettings([
+    ["unfinished.toml", 'database.password = """', "", "same_indent=ordinary", undefined, undefined, false],
+    ["unknown.backup", "database.password: |", "", "same_indent: ordinary", undefined, undefined, false],
+  ]);
+});
+
+test("RVF-config: deeper INI lines stay private after both kinds of value", async () => {
+  await assertMaskedSettings([
+    ["continued.ini", "[private]\nservice_password = initial \\", "  ", "[public]", "fixture hidden context"],
+    ["plain.ini", "[private]\nservice_password = initial", "\t", "display=ordinary"],
+  ]);
+});
+
+test("RVF-config: the indentation floor also applies across file formats", async () => {
+  await assertMaskedSettings([
+    ["block.yaml", "service:\n  password: |", "    ", "  display: ordinary"],
+    ["quoted.toml", 'service.password = """\n"""', "  ", "[public]", "invalid name = fixture hidden context"],
+    ["app.properties", "db.password=initial \\\nfirst part", "  ", "display=ordinary"],
+    ["unknown.backup", 'database.password = "\n"', "  ", "unconfirmed ordinary", undefined, undefined, false],
+  ]);
+});
+
+test("RVF-union: an added indentation range preserves a later format-specific range", async () => {
+  await assertMaskedSettings([
+    ["overlaid.toml", 'service.password = """\n"""\nbad/name = """', "  ", "[private]", undefined, undefined, false],
+  ]);
+});
+
+test("RVA394-large: small hunks stay available above the blob limit and unknown context is masked", async () => {
+  const oldValue = "old fixture hidden after the scan limit";
+  const newValue = "new fixture hidden after the scan limit";
+  const filler = `  ${"x".repeat(1021)}\n`.repeat(32 * 1024 + 4);
+  const content = (publicLine: string, secretLine: string) => `${publicLine}\none\ntwo\nthree\nfour\npassword: |\n${filler}  ${secretLine}\n  last continuation\n`;
+  const path = "large.txt";
+  const h = await changesWorld({ [path]: content("new public first line", newValue) }, { [path]: content("old public first line", oldValue) });
+  const summary = await h.own.get(h.url);
+  const response = await h.own.get(h.patch(path));
+  assert.equal(summary.status, 200);
+  assert.equal(response.status, 200, "a small diff in a large file must remain expandable");
+  const patch = response.json as { text: string; truncated: boolean };
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  assert.equal(files.find(f => f.path === path)?.patch?.text, patch.text);
+  assert.match(patch.text, /-old public first line\n\+new public first line/);
+  assert.equal(patch.truncated, false);
+  for (const value of [oldValue, newValue, "last continuation"]) {
+    assert.ok(!summary.text.includes(value) && !response.text.includes(value), "unverified lines must be masked");
+  }
+  assert.match(patch.text, /\[가림[^\]]*\]/);
+});
+
 test("RV1-1: 가린 이름의 개별 patch는 원래 이름으로 요청해도 본문과 이름을 보내지 않는다", async () => {
   const secret = "fixture-hidden-name-value";
   const path = `config-${secret}.txt`;
@@ -82,16 +237,32 @@ function mockGitRead(t: TestContext, read: (args: readonly string[], options: Sp
   t.after(() => { mock.mock.restore(); syncBuiltinESMExports(); });
 }
 
-function gitReply(stdout: string, beforeClose?: () => void): ChildProcess {
+function gitReply(stdout: string, beforeClose?: () => void, exitCode = 0): ChildProcess {
   const child = Object.assign(new ChildProcess(), { stdout: new PassThrough(), stderr: new PassThrough() });
   setImmediate(() => {
     beforeClose?.();
     child.stdout.end(stdout);
     child.stderr.end();
-    child.emit("close", 0);
+    child.emit("close", exitCode);
   });
   return child;
 }
+
+test("RVA394-config-source: unreadable blob never makes a patch visible", async (t) => {
+  const path = "settings.yml";
+  const value = "fixture value with unreadable source";
+  const h = await changesWorld({ [path]: `token: |\n  ${value}\n` });
+  mockGitRead(t, (args) => args.includes("cat-file") ? gitReply("", undefined, 1) : undefined);
+  const summary = await h.own.get(h.url);
+  const patch = await h.own.get(h.patch(path));
+  assert.equal(summary.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: unknown }[] };
+  const file = files.find(f => f.path === path);
+  assert.ok(file);
+  assert.equal(file.patch, undefined);
+  assert.equal(patch.status, 503);
+  assert.ok(!summary.text.includes(value) && !patch.text.includes(value));
+});
 
 test("RV5 MAJOR: Git 최상위 확인, 최초 루트 확인, 마지막 루트 확인의 15초 상한은 503", async (t) => {
   const h = await changesWorld({ "plain.txt": "visible\n" });
@@ -111,6 +282,31 @@ test("RV5 MAJOR: Git 최상위 확인, 최초 루트 확인, 마지막 루트 �
     const response = await h.own.get(phase === "first root" ? h.patch("plain.txt") : h.url);
     assert.equal(response.status, 503, phase);
     assert.equal((response.json as { error?: { code: string } }).error?.code, "UNAVAILABLE");
+  }
+});
+
+test("ORB-397: decision card reads hold when repository identity takes 15 seconds", async (t) => {
+  const h = await changesWorld({ "plain.txt": "visible\n" }, { ".orbit/policy.json": policyText() });
+  const top = toplevel(h.repo.dir);
+  assert.equal((await cardState(h.app, top)).available, true);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let phase: "top" | "root" = "top";
+  mockGitRead(t, (args) => {
+    const advance = () => t.mock.timers.tick(15_000);
+    if (phase === "top" && args.includes("--show-toplevel")) return gitReply(`${top}\n`, advance);
+    if (phase === "root" && args.includes("--max-parents=0")) return gitReply(`${h.repo.head} 0\n`, advance);
+    return undefined;
+  });
+  for (const current of ["top", "root"] as const) {
+    await t.test(current, async () => {
+      phase = current;
+      const state = await cardState(h.app, top);
+      assert.equal(state.available, false);
+      assert.equal(state.code, "UNAVAILABLE");
+      assert.match(state.reason ?? "", /저장소를 확인하지 못했어요/);
+      assert.equal(state.view, undefined);
+      assert.equal(state.cardId, undefined);
+    });
   }
 });
 

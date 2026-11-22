@@ -127,7 +127,7 @@ test("reject: 위임 흐름의 정리(#64 Codex r2) - 모델이 작업공간 안
   assert.ok(existsSync(join(outside, "KEEP.txt")), "흐름의 정리가 junction 을 따라가 바깥 파일을 지웠다");
 });
 
-test("성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·검사 기록·리뷰·카드·검토 대기 - 작업공간은 치우고 저장소 훅은 돌지 않는다", async () => {
+test("ORB-375 성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·검사 기록·리뷰·카드·검토 대기 - 작업공간은 치우고 저장소 훅은 돌지 않는다", async () => {
   // 리뷰 에이전트는 구조화 출력(claude-json 실측 표본, 지적 없음) — 그 토큰이 위임 run 사용량에 더해진다(#41).
   const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeStructuredAgent(home, "claude-json", claudeOut({ result: '{"findings":[]}' })) });
   // 저장소가 심은 훅(커밋·체크아웃 때 표시 파일을 남김) — 위임은 이 훅을 내 권한으로 돌리지 않아야 한다.
@@ -142,10 +142,18 @@ test("성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·검사 기�
   rmSync(mark);
   const base = git(w.dir, ["rev-parse", "main"]).trim();
 
-  const r = await delegate(w.app, human(w.work.id));
+  const stages = new Set<unknown>();
+  const off = w.app.bus.on((event) => {
+    if (event.topic === "run" && event.id) {
+      const run = runOf(w.app, event.id);
+      if (run.status === "running" && run.refs.stage) stages.add(run.refs.stage);
+    }
+  });
+  const r = await delegate(w.app, human(w.work.id)).finally(off);
   assert.equal(r.status, "succeeded", `${r.outcome} ${r.hold ?? ""}`);
   assert.equal(r.outcome, "candidate");
   assert.equal(r.workStatus, "in_review");
+  assert.deepEqual([...stages], ["brain", "check", "review", "card"]);
   const run = runOf(w.app, r.runId);
   const commit = String(run.refs.commit);
   const tree = String(run.refs.tree);
@@ -183,6 +191,59 @@ test("성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·검사 기�
   assert.equal(wtAt.startsWith(commonDir(w.dir)), false, "worktree 가 .git 안에 있다");
   assert.equal(git(w.dir, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).length, 1, "git worktree 목록에도 남지 않는다");
   assert.ok(listNotifications(w.app).some((n) => n.kind === "delegate.ready"), "후보 준비 알림");
+});
+
+test("ORB-375 리뷰 설정이 없으면 검사 뒤 바로 카드 준비 단계로 간다", async () => {
+  const w = world();
+  const stages = new Set<unknown>();
+  const off = w.app.bus.on((event) => {
+    if (event.topic === "run" && event.id) {
+      const run = runOf(w.app, event.id);
+      if (run.status === "running" && run.refs.stage) stages.add(run.refs.stage);
+    }
+  });
+  const result = await delegate(w.app, human(w.work.id)).finally(off);
+  assert.equal(result.outcome, "candidate");
+  assert.deepEqual([...stages], ["brain", "check", "card"]);
+});
+
+test("FX2: a missing review CLI does not announce that review started", async () => {
+  const w = world({ reviewBrain: "fixture", reviewProfile: (home) => {
+    writeFileSync(join(home, "agents.json"), JSON.stringify({
+      schemaVersion: 0, default: "fixture", agents: { fixture: { cli: join(home, "absent-review.exe"), argv: [] } },
+    }));
+  } });
+  const stages = new Set<unknown>();
+  const off = w.app.bus.on((event) => {
+    if (event.topic === "run" && event.id) {
+      const run = runOf(w.app, event.id);
+      if (run.status === "running" && run.refs.stage) stages.add(run.refs.stage);
+    }
+  });
+  const result = await delegate(w.app, human(w.work.id)).finally(off);
+  assert.equal(result.outcome, "candidate");
+  assert.equal((runOf(w.app, result.runId).refs.reviewIds as string[]).length, 1, "the skipped review leaves its existing record");
+  assert.deepEqual([...stages], ["brain", "check", "card"]);
+});
+
+test("RVE: shell startup does not announce a review when the CLI cannot execute", async () => {
+  const w = world({ reviewBrain: "fixture", reviewProfile: (home) => {
+    const cli = join(home, "unlaunchable-review.exe");
+    writeFileSync(cli, "not an executable fixture", { mode: 0o600 });
+    writeFileSync(join(home, "agents.json"), JSON.stringify({
+      schemaVersion: 0, default: "fixture", agents: { fixture: { cli, argv: [] } },
+    }));
+  } });
+  const stages = new Set<unknown>();
+  const off = w.app.bus.on((event) => {
+    if (event.topic !== "run" || !event.id) return;
+    const run = runOf(w.app, event.id);
+    if (run.status === "running" && run.refs.stage) stages.add(run.refs.stage);
+  });
+  const result = await delegate(w.app, human(w.work.id)).finally(off);
+  assert.equal(result.outcome, "candidate");
+  assert.equal((runOf(w.app, result.runId).refs.reviewIds as string[]).length, 1);
+  assert.deepEqual([...stages], ["brain", "check", "card"]);
 });
 
 test("reject: fail·truncate 는 보류·막힘, 멈춤(hang)은 보류·할 일 - 셋 다 검사 기록·후보 ref 없음, 작업공간 치움", async () => {

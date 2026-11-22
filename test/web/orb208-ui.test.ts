@@ -152,7 +152,8 @@ test("ORB-208-refresh useApi 는 refreshing 을 더하고, 머지 게이트 머�
   const s = ui("components/merge-gate.tsx");
   assert.match(s, /\{gate\.refreshing && \(/);
   assert.match(s, /다시 확인 중…/);
-  assert.match(s, /disabled=\{!canMerge\(g\)\}/, "merge 단추 조건이 바뀌었다");
+  assert.match(s, /disabled=\{!mergeReady\}/, "merge 단추가 판정에 연동되지 않았다");
+  assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, gate\.refreshing, settling\)/);
 });
 
 /** 진짜 useApi 를 작은 React 대역으로 돌린다(use-api.test.ts 와 같은 방식) — 요청 완료 순서는 시험이 정한다. */
@@ -196,7 +197,7 @@ function apiHarness() {
     },
   };
 }
-const settle = async () => { await Promise.resolve(); };
+const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 test("ORB-208-refresh useApi.refreshing - 처음 읽기는 loading(refreshing 아님), 데이터를 둔 채 다시 읽는 동안만 true, 끝나면 false", async () => {
   const h = apiHarness();

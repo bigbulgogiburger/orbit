@@ -1,7 +1,8 @@
 // 사람·기록 — 결정은 사람이 한다. 전체 owner 는 어디서나, 그 밖에는 프로젝트 구성원(owner·approver)만 답할 수 있다.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Actor, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, Notice, PageHeader, PageSkeleton, Section, Tone, When, Why } from "@/components/common";
 import { PersonAvatar } from "@/components/mascot";
 import { useApi } from "@/hooks/use-api";
@@ -23,13 +24,17 @@ function subjectHref(s: string): string | null {
 }
 
 /** 「열기」로 다른 화면에 갔다가 뒤로 오면 같은 자리로(ORB-269) — 해시 길 이동은 같은 페이지라 모듈 안 값으로 충분(새로 고침하면 맨 위). */
+const AUDIT_PAGE = 20;
+const auditKind = (action: string): string => auditActionText(action.split(".")[0]! + ".");
 let savedScroll: number | null = null;
+let savedAuditView: { kind: string; limit: number } | null = null;
 function rememberScroll(): void {
   savedScroll = Math.round(window.scrollY);
 }
 function takeScroll(): number | null {
   const y = savedScroll;
   savedScroll = null;
+  savedAuditView = null;
   return y;
 }
 
@@ -43,6 +48,8 @@ export function SettingsPage() {
       dir.agentOf(e.subject)?.name ?? dir.projectOf(e.subject)?.name ?? dir.work.find((w) => w.id === e.subject)?.title ?? people.data?.people.find((p) => p.id === e.subject)?.name,
       e.detail,
     );
+  const [kind, setKind] = useState(() => savedAuditView?.kind ?? "");
+  const [auditLimit, setAuditLimit] = useState(() => savedAuditView?.limit ?? AUDIT_PAGE);
   const restored = useRef(false);
   const loaded = people.data !== undefined && audit.data !== undefined;
   useEffect(() => {
@@ -65,6 +72,8 @@ export function SettingsPage() {
     );
   if (!people.data || !audit.data || !session) return <PageSkeleton />;
   const owner = session.person.role === "owner";
+  const kinds = [...new Set(audit.data.entries.map((entry) => auditKind(entry.action)))].sort((a, b) => a.localeCompare(b, "ko"));
+  const entries = kind === "" ? audit.data.entries : audit.data.entries.filter((entry) => auditKind(entry.action) === kind);
   return (
     <div className="space-y-7">
       <PageHeader
@@ -92,12 +101,19 @@ export function SettingsPage() {
           </ListGroup>
           {owner && <p className="mt-3 px-3 text-xs text-pretty text-muted-foreground">추가한 사람은 이 PC 터미널에서 'npx orbit open --as 이름' 으로 로그인 링크를 받아요.</p>}
         </Section>
-        <Section title="감사 기록" description="최근 80건">
+        <Section title="감사 기록" description="최근 80건" action={audit.data.entries.length > 0 && (
+          <NativeSelect aria-label="감사 기록 종류" value={kind} onChange={(event) => { setKind(event.target.value); setAuditLimit(AUDIT_PAGE); }}>
+            <NativeSelectOption value="">모든 종류</NativeSelectOption>
+            {[...new Set([...kinds, ...(kind === "" ? [] : [kind])])].map((label) => <NativeSelectOption key={label} value={label}>{label}</NativeSelectOption>)}
+          </NativeSelect>
+        )}>
           {audit.data.entries.length === 0 ? (
             <EmptyState compact title="아직 감사 기록이 없어요" hint="사람과 에이전트가 한 일이 여기에 남아요." />
+          ) : entries.length === 0 ? (
+            <EmptyState onClearFilters={() => { setKind(""); setAuditLimit(AUDIT_PAGE); }} compact />
           ) : (
             <ListGroup aria-label="감사 기록" className="[--list-row-action-width:2.75rem]">
-              {audit.data.entries.map((e) => (
+              {entries.slice(0, auditLimit).map((e) => (
                 <ListRow key={e.id} title={<span className="inline-flex min-w-0 flex-wrap items-center gap-2">
                   <Actor actor={e.actor} size={20} className="text-sm font-medium" />
                     <span className="text-sm">{auditActionText(e.action)}</span>
@@ -105,7 +121,7 @@ export function SettingsPage() {
                     </span>} meta={name(e) ? undefined : <IdChip id={e.subject} max="8rem" />} badges={<CodeHint code={e.action} />}
                     time={<When iso={e.at} className="text-xs" />} action={subjectHref(e.subject) ? (
                       <a
-                        onClick={rememberScroll}
+                        onClick={() => { savedAuditView = { kind, limit: auditLimit }; rememberScroll(); }}
                         href={subjectHref(e.subject)!}
                         className="inline-flex size-7 items-center justify-center rounded-md text-primary hover:bg-secondary"
                         aria-label={`${name(e) ?? auditActionText(e.action)} 열기`}
@@ -116,6 +132,11 @@ export function SettingsPage() {
                     ) : undefined} />
               ))}
             </ListGroup>
+          )}
+          {entries.length > auditLimit && (
+            <div className="flex justify-center pt-2">
+              <Button size="sm" variant="outline" onClick={() => setAuditLimit(auditLimit + AUDIT_PAGE)}>더 보기</Button>
+            </div>
           )}
         </Section>
       </div>

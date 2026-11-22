@@ -173,12 +173,13 @@ function sshCandWorld(o: { hangOn?: string; failOn?: string; hangAfter?: string;
   const { dir: local, head: base } = initRepo({ "a.txt": "a\n", "sub/b.txt": "b\n" });
   const remoteTop = tmp("orbit-remote-top-");
   git(remoteTop, ["clone", "-q", local, join(remoteTop, "repo")]);
-  bin.set({ ssh: { map: [[REMOTE, remoteTop]], ...(o.hangOn ? { hangOn: o.hangOn } : {}), ...(o.failOn ? { failOn: o.failOn } : {}), ...(o.hangAfter ? { hangAfter: o.hangAfter } : {}), ...(o.lockAfterAdd ? { lockAfterAdd: true } : {}) } });
+  const ready = join(bin.dir, "worktree-ready");
+  bin.set({ ssh: { map: [[REMOTE, remoteTop]], ...(o.hangOn ? { hangOn: o.hangOn } : {}), ...(o.failOn ? { failOn: o.failOn } : {}), ...(o.hangAfter ? { hangAfter: o.hangAfter, hangAfterReadyFile: ready } : {}), ...(o.lockAfterAdd ? { lockAfterAdd: true } : {}) } });
   const cand = join(tmp("orbit-remote-cand-"), "run-1");
   git(local, ["worktree", "add", "--detach", "--quiet", cand, base]);
   const app = appWith(bin.env());
   createLocation(app, { kind: "ssh", name: "far", config: { host: "build.example.invalid", remoteRoot: ROOT } }, "test");
-  return { bin, app, base, cand, remote: join(remoteTop, "repo"), remoteTop };
+  return { bin, app, base, cand, remote: join(remoteTop, "repo"), remoteTop, ready };
 }
 
 test("reject: ssh - 원격이 답하지 않으면(단계 시간 초과) 장소 고장 HOLD, 모델이 시간 초과로 끊기면 원격이 멈췄는지 모름(HOLD) - 둘 다 원격 worktree 는 지운다", async () => {
@@ -204,14 +205,19 @@ test("reject: ssh - 원격이 답하지 않으면(단계 시간 초과) 장소 �
 });
 
 test("reject: ssh - 원격 worktree 만들기가 장소 고장(시간 초과)으로 끝나면 이번 run 이 만든 것은 지우되 깨끗하다고 하지 않는다(늦게 생기거나 잠긴 관리 항목이 남을 수 있다) · 이미 있던 자리는 쓰지도 지우지도 않는다(#60)", async () => {
-  const run = (w: ReturnType<typeof sshCandWorld>) => runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
+  const run = (w: ReturnType<typeof sshCandWorld>, timeoutSec = LIMITS.stepTimeoutSec) => {
+    SSH_LIMITS.stepTimeoutSec = timeoutSec;
+    return runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
+  };
   const leftDir = (w: ReturnType<typeof sshCandWorld>) => existsSync(join(w.remote, ".orbit-wt", "run-1"));
   const doubt = (notes: readonly string[]) => notes.some((x) => x.includes("남았는지 확인할 수 없어요"));
-  SSH_LIMITS.stepTimeoutSec = 2;
+  // 실제 Git 생성과 선택한 잠금이 끝날 시간을 준다. 가짜 ssh 는 그 뒤에도 계속 응답하지 않는다.
+  const worktreeTimeoutSec = 8;
   try {
     // 원격 git 은 worktree 를 만들었지만 ssh 가 답하지 않는다 → 장소 고장 HOLD, 지우지만 확인할 수 없다고 알린다.
     const late = sshCandWorld({ hangAfter: "add" });
-    const r = await run(late);
+    const r = await run(late, worktreeTimeoutSec);
+    assert.ok(existsSync(late.ready), "시험 전제: 원격 git 이 worktree 를 만든 뒤 ssh 가 응답 없이 멈춰야 한다");
     assert.deepEqual([r.outcome, r.infraFailed, r.brain], ["hold", true, null], JSON.stringify(r));
     assert.match(r.reason ?? "", /답하지 않았어요/);
     assert.equal(remoteWorktrees(late.remote), 1, "만들다 끊긴 원격 worktree 가 남았다");
@@ -221,20 +227,22 @@ test("reject: ssh - 원격 worktree 만들기가 장소 고장(시간 초과)으
 
     // 원격이 아직 아무것도 만들지 않았다(늦게 만들 수 있다) → 지금 없다고 깨끗하다고 하지 않는다.
     const none = sshCandWorld({ hangOn: "add" });
-    const n = await run(none);
+    const n = await run(none, 2);
     assert.deepEqual([n.outcome, n.infraFailed], ["hold", true]);
     assert.equal(n.cleaned, false, "원격 git 이 늦게 만들 수 있는데 깨끗하다고 했다");
     assert.ok(doubt(n.notes) && !n.notes.some((x) => x.includes("있던 것은 지웠어요")), JSON.stringify(n.notes));
 
     // 만들다 죽은 git 은 worktree 를 잠근 채(initializing) 남긴다 — 그것도 지운다.
     const half = sshCandWorld({ hangAfter: "add", lockAfterAdd: true });
-    const hr = await run(half);
+    const hr = await run(half, worktreeTimeoutSec);
+    assert.ok(existsSync(half.ready), "시험 전제: worktree 를 만들고 initializing 잠금을 건 뒤 ssh 가 응답 없이 멈춰야 한다");
     assert.equal(hr.outcome, "hold");
+    assert.match(hr.reason ?? "", /답하지 않았어요/);
     assert.equal(remoteWorktrees(half.remote), 1, `잠긴 채 남은 원격 worktree 를 지우지 못했다 ${JSON.stringify(hr.notes)}`);
     assert.equal(leftDir(half), false);
 
-    // 이미 있던 자리(우리가 만들지 않은 잠긴 worktree) → 만들기 전에 멈춘다(사람이 볼 HOLD). 그 안의 것은 그대로, 지우러 가지 않는다.
-    const taken = sshCandWorld({ hangAfter: "add" });
+    // 이미 있던 자리(우리가 만들지 않은 잠긴 worktree) → 만들기 전에 멈춘다(사람이 볼 HOLD). 시간 초과를 유도하지 않는 대조다.
+    const taken = sshCandWorld();
     const planted = join(taken.remote, ".orbit-wt", "run-1");
     git(taken.remote, ["worktree", "add", "--detach", "--quiet", planted, taken.base]);
     git(taken.remote, ["worktree", "lock", planted]);

@@ -6,7 +6,7 @@ import { ApiError, get } from "@/lib/api";
 import { changeStore, sessionChangeStore, useStore } from "@/lib/store";
 
 /** refreshing: 보던 데이터를 둔 채 다시 읽는 중(ORB-208) — 처음 읽기(loading)와 따로. */
-export type ApiState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refreshing: boolean; reload: () => void };
+export type ApiState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refreshing: boolean; reload: () => void; readOrder?: number };
 
 /** 읽기를 부른 까닭 — 처음 보이기·주소 바뀜(mount), 서버의 "바뀌었다"(signal), 사람이 누른 다시 읽기(manual). */
 export type ReadKind = "mount" | "signal" | "manual";
@@ -74,7 +74,13 @@ export function createReader(fetch: (path: string) => Promise<unknown>, hidden: 
 }
 
 const isHidden = () => typeof document !== "undefined" && document.hidden;
-const reader = createReader((p) => get(p), isHidden);
+let readOrder = 0;
+/** 같은 목록을 다른 주소에서 읽을 때 늦게 끝난 이전 읽기를 구분한다. */
+export const nextReadOrder = () => ++readOrder;
+const reader = createReader(async (path) => {
+  const order = nextReadOrder();
+  return { data: await get(path), readOrder: order };
+}, isHidden);
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) reader.visible();
@@ -84,7 +90,7 @@ if (typeof document !== "undefined") {
 export function useApi<T>(path: string | null): ApiState<T> {
   const tick = useStore(changeStore);
   const [result, setResult] = useState<{
-    path: string | null; data: T | undefined; error: ApiError | Error | null;
+    path: string | null; data: T | undefined; error: ApiError | Error | null; readOrder?: number;
   }>({ path: null, data: undefined, error: null });
   const [manual, setManual] = useState(0);
   const requests = useRef<{ started: number; applied: number; settled: number } | null>(null);
@@ -122,11 +128,11 @@ export function useApi<T>(path: string | null): ApiState<T> {
       scope.applied = started;
       return true;
     };
-    reader.read<T>(path, tick, kind).then(
-      (v) => {
+    reader.read<{ data: T; readOrder: number }>(path, tick, kind).then(
+      (snapshot) => {
         settle();
         if (!apply()) return;
-        setResult({ path, data: v, error: null });
+        setResult({ path, ...snapshot, error: null });
       },
       (e: unknown) => {
         settle();
@@ -139,9 +145,9 @@ export function useApi<T>(path: string | null): ApiState<T> {
 
   const reload = useCallback(() => setManual((n) => n + 1), []);
   // 효과가 돌기 전 첫 렌더에서도 다른 주소의 결과를 반환하지 않는다.
-  const { data, error } = result.path === path ? result : { data: undefined, error: null };
+  const { data, error, readOrder } = result.path === path ? result : { data: undefined, error: null, readOrder: undefined };
   const refreshing = path !== null && data !== undefined && inflight.path === path && inflight.settled < inflight.started;
-  return { data, error, loading: path !== null && data === undefined && error === null, refreshing, reload };
+  return { data, error, loading: path !== null && data === undefined && error === null, refreshing, reload, readOrder };
 }
 
 /** 30초마다 다시 그려 "3분 전" 같은 상대 시각을 맞춘다. */

@@ -64,7 +64,8 @@ export function patchModeNote(text: string): { text: string; code: string } | nu
 
 function Patch({ patch, path }: { patch: FilePatch; path: string }) {
   if (patch.binary) return <p className="px-3 py-2 text-[13px] text-muted-foreground">이진 파일이라 내용을 보이지 않아요</p>;
-  const lines = patchBodyLines(visibleDiffText(patch.text));
+  const lines = patchBodyLines(patch.text).map((line) =>
+    line.startsWith("+") || line.startsWith("-") ? visibleDiffText(line, false) : visibleDiffText(line));
   // 잘린 patch 는 첫 @@ 앞에서 끊겼을 수 있다 - "바뀐 줄이 없어요"보다 잘렸다는 말이 먼저다.
   const cut = patch.truncated && <p className="px-3 py-2 text-[13px] text-warn">너무 커서 다 보이지 못했어요 - 터미널에서 git diff 로 봐요.</p>;
   const mode = patchModeNote(patch.text);
@@ -120,6 +121,9 @@ export function RepoChanges({ base, head, from, onSummary }: { base: string; hea
     );
   };
   return <Section title="무엇이 바뀌었나" description="판정은 아래 검사 기록과 카드로 해요.">
+    <p className="mb-3 max-w-[72ch] text-[13px] text-muted-foreground">
+      가림은 이 화면에만 적용돼요. 터미널의 <code>git diff</code>와 AI 리뷰의 diff 입력에는 같은 파일 내용이 들어갈 수 있어요.
+    </p>
     {url === null ? <p className="text-sm text-muted-foreground">변경 범위를 확인하지 못했어요.</p> : failed ? <div role="alert" className="flex flex-wrap items-center gap-2 text-sm">바뀐 파일을 읽지 못했어요 <Button variant="outline" size="sm" onClick={() => { cache.current.delete(url); setResult({ url }); setRetry(n => n + 1); }}>다시 읽기</Button></div> : !data ? <ListSkeleton rows={3} /> : <>
       <p className="tnum mb-3 text-sm">파일 {data.totals.files}개 · +{data.totals.added} −{data.totals.deleted}</p>
       <ListGroup empty="이 범위에는 바뀐 파일이 없어요">

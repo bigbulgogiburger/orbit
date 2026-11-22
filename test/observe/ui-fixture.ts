@@ -1,8 +1,8 @@
 // Local UI fixture only: no daemon heartbeat, no real source tools or model calls.
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { makeApp } from "../helpers/app.ts";
 import { openDb } from "../../src/core/db.ts";
 import { bootstrap } from "../../src/daemon/daemon.ts";
@@ -17,8 +17,8 @@ import { mintLoginToken } from "../../src/web/auth.ts";
 import { startWeb } from "../../src/web/server.ts";
 import "../../src/web/routes.ts";
 
-const root = resolve(fileURLToPath(new URL("../../", import.meta.url)));
-const home = await mkdtemp(join(root, ".orb52-ui-"));
+const temp = await realpath(tmpdir());
+const home = await mkdtemp(join(temp, ".orb52-ui-"));
 const vaultControl = join(home, "vault-unavailable");
 const memory = createMemoryVault();
 const vaultMode = () => existsSync(vaultControl) ? readFileSync(vaultControl, "utf8") : "ready";
@@ -48,9 +48,13 @@ process.stdout.write(`UI_URL=${ws.url}/login?t=${mintLoginToken(app, owner.id)}\
 let closed = false;
 async function close() {
   if (closed) return; closed = true;
-  await ws.close(); app.db.close();
-  if (!resolve(home).startsWith(root + "/") && !resolve(home).startsWith(root + "\\")) throw new Error("fixture boundary");
-  await rm(home, { recursive: true, force: true });
+  try {
+    await ws.close();
+  } finally {
+    app.db.close();
+    if (dirname(resolve(home)) !== temp) throw new Error("fixture boundary");
+    await rm(home, { recursive: true, force: true });
+  }
   process.exit(0);
 }
 process.once("SIGINT", () => { void close(); });

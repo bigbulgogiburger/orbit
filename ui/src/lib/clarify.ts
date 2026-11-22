@@ -7,7 +7,7 @@ import { ESTOP_PAST_TAIL, type EstopCtx, type NextStep, heldToast, josa, liftSte
 
 export type ClarifyQuestion = { text: string; options: { label: string; description: string }[]; recommended: number };
 /** code: 입장에서 막힌 줄의 거절 코드(ORB-206, 옛 줄에는 없다). */
-export type ClarifyLine = { role: "human" | "assistant"; text: string; question?: ClarifyQuestion; fallback?: boolean; summary?: boolean; held?: boolean; code?: string; runId?: string };
+export type ClarifyLine = { role: "human" | "assistant"; text: string; question?: ClarifyQuestion; fallback?: boolean; slot?: string; summary?: boolean; held?: boolean; code?: string; runId?: string };
 export type AgentDraftView = { name: string | null; title: string | null; role: string | null; instructions: string; look: unknown; missing: string[]; notes: string };
 /** 일감 초안(ORB-198) — 담당·자동 시작·권한·두뇌 칸은 없다. */
 export type WorkDraftView = { title: string; body: string; kind: string; priority: string; openQuestions: string[]; missing: string[]; notes: string };
@@ -21,6 +21,7 @@ export type ClarifySession = {
   asked: number;
   maxAsk: number;
   busy: string | null;
+  turnProgress?: { receivedAt: string; stage: string };
   chat: ClarifyLine[];
   draft: AgentDraftView | null;
   missing: string[];
@@ -66,6 +67,25 @@ export function openQuestionIndex(s: Pick<ClarifySession, "status" | "chat">): n
 }
 
 export const progressText =(s: Pick<ClarifySession, "asked" | "maxAsk">): string => `질문 ${s.asked}/${s.maxAsk}`;
+
+export const UNKNOWN_TURN_STAGE = "대화의 현재 단계를 확인하지 못했어요.";
+const TURN_STAGE: Readonly<Record<string, string>> = {
+  accepted: "서버가 대화 요청을 받았어요.",
+  prepare: "대화에 쓸 자료를 확인하고 있어요.",
+  model: "모델의 답을 기다리고 있어요.",
+  validate: "모델 답을 확인하고 있어요.",
+  "fallback-draft": "지금까지 정한 내용으로 초안을 만들고 있어요.",
+};
+
+export function turnStage(s: Pick<ClarifySession, "busy" | "turnProgress">): { text: string; receivedAt: string | null } {
+  const progress = s.busy === "turn" || s.busy === "draft" ? s.turnProgress : undefined;
+  const stage = progress?.stage;
+  const receivedAt = progress?.receivedAt;
+  return {
+    text: typeof stage === "string" && Object.hasOwn(TURN_STAGE, stage) ? TURN_STAGE[stage]! : UNKNOWN_TURN_STAGE,
+    receivedAt: typeof receivedAt === "string" && Number.isFinite(Date.parse(receivedAt)) ? receivedAt : null,
+  };
+}
 
 /** 되묻기 대화를 맡길 수 있는 종류 — 서버 src/clarify/engine.ts 의 clarifyKind 와 같다(ORB-219: codex 는 바꿀 수 없게 돌린다). */
 const CLARIFY_KINDS: readonly string[] = ["claude-code", "codex", "fake"];
@@ -142,7 +162,8 @@ export function turnNotice(r: TurnResult, last?: Pick<ClarifyLine, "held" | "cod
   if (r === "held" && last?.held === true && typeof last.code === "string") return null;
   if (r === "held") return { text: "멈췄어요 - 모두 멈춤·예산을 확인한 뒤 다시 보내 주세요", tone: "warn" };
   if (r === "failed") return { text: "대화를 이어 가지 못했어요 - 다시 보내 주세요", tone: "bad" };
-  if (r === "fallback-ask" || r === "fallback-draft") return { text: "모델 답을 받지 못해 Orbit 이 대신 물었어요", tone: "info" };
+  if (r === "fallback-ask") return { text: "대화에 새 질문이 있어요", tone: "info" };
+  if (r === "fallback-draft") return { text: "대화에 초안이 있어요", tone: "info" };
   return null;
 }
 

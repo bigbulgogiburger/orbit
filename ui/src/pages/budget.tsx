@@ -533,7 +533,7 @@ export function BudgetPage() {
       {o.unset.global && <UnsetBanner o={o} canEdit={owner} reload={q.reload} />}
       {o.policies.length === 0 ? (
         <div className="surface">
-          <EmptyState title="아직 예산이 없어요" hint={o.unset.global ? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요." : "정책이 없으면 위임이 막혀요. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요."} />
+          <EmptyState title="아직 예산이 없어요" hint={!canEdit ? "예산 한도가 필요하면 전체 owner 에게 설정을 부탁해 주세요." : o.unset.global ? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요." : "정책이 없으면 위임이 막혀요. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요."} />
         </div>
       ) : (
         <ListGroup aria-label="예산 정책" className="[--list-row-action-width:13rem]">

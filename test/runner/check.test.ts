@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { type RunOutcome, runCheck } from "../../src/runner/check.ts";
 import { commonDir, git, treeOf } from "../../src/runner/git.ts";
 import { pinPolicy } from "../../src/runner/policy.ts";
@@ -455,33 +456,49 @@ test("로그를 못 쓰면 통과 검사 기록이 남지 않는다(검사 기�
 });
 
 test("정리 실패는 예외가 아니라 알림이다 - 정상 종료 뒤 남은 자식 프로세스가 임시 폴더를 쥐고 있어도 검사 기록은 남는다(Windows, 상자를 못 만든 경우)", { skip: process.platform !== "win32" }, async () => {
+  const control = tmp("orbit-check-child-");
+  const ready = join(control, "ready"), release = join(control, "release");
+  const child = [
+    'const { existsSync, writeFileSync } = require("node:fs");',
+    'const [ready, release] = process.argv.slice(1);',
+    'writeFileSync(ready, "");',
+    'setInterval(() => { if (existsSync(release)) process.exit(0); }, 100);',
+    'setTimeout(() => process.exit(1), 120_000).unref();',
+  ].join("\n");
   const extra = [
     'import { spawn } from "node:child_process";',
-    'const c = spawn(process.execPath, ["-e", "setTimeout(function(){}, 7000)"], { detached: true, stdio: "ignore" });',
+    'import { existsSync } from "node:fs";',
+    'import { setTimeout as delay } from "node:timers/promises";',
+    `const c = spawn(process.execPath, ${JSON.stringify(["-e", child, ready, release])}, { detached: true, stdio: "ignore" });`,
     "c.unref();",
+    'const deadline = Date.now() + 45_000;',
+    `while (!existsSync(${JSON.stringify(ready)})) { if (Date.now() >= deadline) throw Error("fixture child did not start"); await delay(100); }`,
   ].join("\n");
-  const s = scenario(projectFiles(tapScript({ pass: 1 }, 0, extra)));
+  const s = scenario(projectFiles(tapScript({ pass: 1 }, 0, extra), policyText({ timeoutSec: 60 })));
   // 상자(작업 개체)가 있으면 남은 자식을 끝내 정리가 성공한다(아래 시험) — 정리 실패 길을 보려고 상자를 못 만들게 한다.
-  const o = receiptOf(await run(s, { jobShell: join(s.home, "no-such-powershell.exe") }));
+  const result = await run(s, { jobShell: join(s.home, "no-such-powershell.exe") }).finally(() => writeFileSync(release, ""));
+  const o = receiptOf(result);
   assert.equal(o.receipt.result, "passed");
   assert.ok(o.notes.some((n) => n.includes("작업 개체를 만들지 못했어요")), JSON.stringify(o.notes));
   assert.ok(o.notes.some((n) => n.includes("정리 못 함")), JSON.stringify(o.notes));
   assert.equal(existsSync(o.receiptPath), true);
-  // 남은 자식이 끝날 때까지 기다리며(최대 20초) 이 테스트가 만든 임시 폴더만 치운다 — 알림에 적힌 폴더 이름으로 고른다.
+  // 종료 신호를 받은 자식이 폴더를 놓으면 이 테스트가 만든 임시 폴더만 치운다 — 알림에 적힌 폴더 이름으로 고른다.
   // (시각으로 고르면 전량 실행 때 동시에 도는 다른 테스트 파일의 검사 폴더까지 지워 그 테스트가 git ENOENT 로 깨진다.)
   const mine = [...new Set(o.notes.flatMap((n) => n.match(/orbit-check-[A-Za-z0-9]+/g) ?? []))];
   assert.ok(mine.length > 0, `알림에 임시 폴더 이름이 없다: ${JSON.stringify(o.notes)}`);
-  for (let i = 0; i < 20; i++) {
+  const cleanupDeadline = Date.now() + 60_000;
+  for (;;) {
     const left = mine.filter((n) => existsSync(join(tmpdir(), n)));
     if (left.length === 0) break;
     for (const n of left) {
       try {
         rmSync(join(tmpdir(), n), { recursive: true, force: true });
-      } catch {
+      } catch (error) {
+        if (Date.now() >= cleanupDeadline) throw error;
         // 자식이 아직 쥐고 있다 — 다음 바퀴에 다시 시도한다.
       }
     }
-    await new Promise((r) => setTimeout(r, 1000));
+    await delay(100);
   }
   git(s.dir, ["worktree", "prune"]);
 });

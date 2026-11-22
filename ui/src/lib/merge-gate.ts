@@ -44,11 +44,18 @@ export type MergeResult = { targetRef: string; oldOid: string; newOid: string; m
 
 /** 확인창을 여는 순간 본 판정. 범위(head·base)를 모르면 null — 보낼 것이 없다. */
 export type SeenGate = { gateHash: string; head: string; base: string; target: string };
+export const MERGE_IN_PROGRESS_TEXT = "이 저장소에서 merge가 이미 진행 중이에요. 끝난 뒤 다시 눌러 주세요.";
 
 export function seenGateOf(g: MergeGate | null | undefined): SeenGate | null {
   if (g === null || g === undefined) return null;
   if (typeof g.gateHash !== "string" || g.gateHash === "" || typeof g.head !== "string" || typeof g.base !== "string" || typeof g.targetRef !== "string") return null;
   return { gateHash: g.gateHash, head: g.head, base: g.base, target: g.targetRef };
+}
+
+/** 화면의 변경 범위와 판정이 한 변경을 읽었을 때만 그 판정을 쓴다. */
+export function gateForCard(gate: MergeGate | undefined, view: { head: string; base: string; tree: string } | undefined): MergeGate | undefined {
+  if (!view?.head || !view.base || !view.tree || !gate || seenGateOf(gate) === null) return undefined;
+  return gate.head === view.head && gate.base === view.base && gate.headTree === view.tree ? gate : undefined;
 }
 
 /**
@@ -80,6 +87,11 @@ export function canMerge(g: MergeGate | null | undefined): boolean {
   return g.checkedOut === null || g.checkedOut.clean === true;
 }
 
+/** 서버가 현재 변경에 효력을 인정한 적용 승인만 사용한다. 다른 base의 카드가 적용한 답일 수도 있다. */
+export function canSubmitMerge(g: MergeGate | null | undefined, refreshing: boolean, settling: boolean): boolean {
+  return !refreshing && !settling && g?.evidence?.decision?.effective === true && canMerge(g);
+}
+
 /**
  * 맨 위에 "합쳤어요"를 보일 병합 기록 — 서버가 준 이 head 의 기록과 ALREADY_MERGED 판정이 함께 있을 때만.
  * 화면이 추측하지 않는다: 하나라도 없거나 어긋나면 null(지금처럼 보류로 보인다). 판정 값은 바꾸지 않는다.
@@ -94,11 +106,11 @@ export function mergedStateOf(g: MergeGate | null | undefined): MergedRecord | n
 export const MERGED_NOW_MS = 15_000;
 
 /**
- * 방금 끝낸 merge 기억을 계속 쓸지 - 서버가 다른 판정(지문)을 줬거나 기한이 지났으면 버린다.
- * 화면 기억은 '새 판정을 읽는 잠깐'만 메운다. 한 번 버리면 같은 지문이 다시 와도(대상 branch 를 되돌린 경우) 되살아나지 않는다 - 판정은 늘 서버 값이다.
+ * 방금 끝낸 merge 기억은 실행 당시 응답을 보는 동안만 쓴다.
+ * 대상 branch가 되돌아오면 서버가 같은 해시의 새 PASS를 줄 수 있다.
  */
-export function keepMergedNow(m: { gateHash: string; until: number }, gateHash: string | undefined, now: number): boolean {
-  return now < m.until && (gateHash === undefined || gateHash === m.gateHash);
+export function keepMergedNow(m: { before: MergeGate; until: number }, gate: MergeGate | undefined, now: number): boolean {
+  return now < m.until && gate === m.before;
 }
 
 /** 다른 범위의 기록이나 오류 뒤 남은 데이터로 카드 머리를 바꾸지 않는다. */
@@ -188,6 +200,7 @@ export function pushResultText(r: PushResult): string {
 export type GateRefusal = { hash: string; text: string; until?: unknown };
 
 const REFUSAL_TEXT: Record<string, string> = {
+  MERGE_IN_PROGRESS: MERGE_IN_PROGRESS_TEXT,
   GATE_CHANGED: "화면에서 본 뒤 판정이 바뀌었어요 - 판정을 다시 읽었어요. 새 판정을 확인하고 다시 눌러 주세요",
   TARGET_MOVED: "그 사이 대상 branch 가 움직였어요 - 합치지 않았어요. 판정을 다시 읽었어요",
   RECHECK_REQUIRED: "합친 결과가 판정 때와 달라요 - 합치지 않았어요. 판정을 다시 읽었어요",

@@ -25,6 +25,11 @@ const cn = (...a) => a.flat(9).filter((x) => typeof x === 'string' && x !== '').
 const Tone = globalThis.tone;
 const CodeHint = globalThis.hint;
 const Shimmer = () => null;
+const Mascot = () => null;
+const Button = (props) => renderEmptyAction(props);
+let renderEmptyAction;
+export function setEmptyAction(render) { renderEmptyAction = render; }
+${frame.slice(frame.indexOf("export function EmptyState("), frame.indexOf("/** 먼저 할 일 단추들"))}
 ${frame.slice(frame.indexOf("// ── 목록 줄·지금 상태 줄·칸·숫자 (ORB-362)"))}
 `, { loader: "tsx", jsx: "automatic", format: "cjs" }).code, {
   module: commonModule, exports: commonModule.exports, require: req, tone, hint, STATE, TONE_SYMBOL,
@@ -39,6 +44,7 @@ function page(name: string, extras = "", data: Record<string, unknown> = {}, rol
   let stateIndex = 0;
   const sessionStore = {};
   const primitive = ({ children, id, className, disabled, onClick, value, ...props }: any) => h("button", { id, className, disabled, onClick, value, "aria-label": props["aria-label"], "aria-expanded": props["aria-expanded"], "aria-controls": props["aria-controls"] }, children);
+  commonModule.exports.setEmptyAction((props: any) => { emptyActions.push({ props }); return primitive(props); });
   const common = {
     ...commonModule.exports, Tone: tone, CodeHint: hint,
     StateBadge: ({ k, text, table }: any) => {
@@ -61,7 +67,10 @@ function page(name: string, extras = "", data: Record<string, unknown> = {}, rol
     },
     FormActions: ({ children }: any) => h("div", null, children),
     NeedButtons: ({ actions }: any) => h("span", null, actions.map((action: any) => h("a", { key: action.label, href: action.href }, action.label))),
-    EmptyState: ({ title, hint, action }: any) => { if (action) emptyActions.push(action); return h("div", null, title, hint, action); },
+    EmptyState: (props: any) => {
+      if (props.action) emptyActions.push(props.action);
+      return h(commonModule.exports.EmptyState, props);
+    },
     Shimmer: () => h("div", { "aria-busy": true }), PageSkeleton: () => h("div", { "aria-busy": true }),
   };
   const module = { exports: {} as Record<string, any> };
@@ -95,6 +104,19 @@ const policyParts = (mod: any, p: Record<string, unknown>): [string, string] => 
   assert.ok(at > 0, "펼친 상세가 없다");
   return [out.slice(0, at), out.slice(at)];
 };
+
+test("FX 4: 설정의 긴 계정 이름 옆 역할은 잘림 없이 바로 읽을 수 있다", () => {
+  const name = "좁은 목록에서 역할 확인이 필요한 계정".repeat(5);
+  const { SettingsPage } = page("settings", "", {
+    "/api/people": { people: [{ id: "person-me", name, role: "owner", at: new Date().toISOString() }] },
+    "/api/audit?limit=80": { entries: [] },
+  });
+  const out = html(SettingsPage, {});
+  const row = out.match(/<div data-list-row=""[\s\S]*?<\/div>/)?.[0];
+  assert.ok(row);
+  assert.doesNotMatch(row, /data-list-row-fit-meta/, "역할은 폭에 따라 숨기는 칸에 두지 않는다");
+  assert.match(row, /<span class="[^"]*\[overflow-wrap:anywhere\][^"]*">전체 owner\(전체 설정 관리\)<\/span>/);
+});
 
 test("O3 정책 렌더: 가격·사용량·정산 모름은 0/여유/막대가 아니고 멈춤은 숨기지 않는다", () => {
   const mod = page("budget", "export { PolicyCard };");
@@ -139,6 +161,26 @@ test("O3 실행 렌더: 12개 실제 공용 줄, 리뷰 중복 없음·승인 �
   // 서버(gitcards)가 남기는 모양 그대로(summary 'AI 리뷰', outcome 'NO_FINDINGS') - 표지는 STATE.NO_FINDINGS(공용 StateBadge 가 '· 지적 없음 · 승인 아님', 초록 아님)
   assert.equal((out.match(/data-state="NO_FINDINGS"/g) ?? []).length, 12);
   assert.deepEqual(STATE.NO_FINDINGS, { sym: "·", text: "지적 없음 · 승인 아님", tone: "info" });
+});
+
+test("ORB-396 warning labels distinguish runs that all have a model warning", () => {
+  const { RunRows } = page("runs");
+  const first = "관리자 설정을 확인하지 못했어요";
+  const second = "격리 확인 결과가 오래됐어요";
+  const out = html(RunRows, { runs: [
+    run({ id: "run-first", refs: { brainIsolationWarning: first } }),
+    run({ id: "run-second", refs: { brainIsolationWarning: second } }),
+  ] });
+  assert.match(out, new RegExp(`경고 1 · 모델 · ${first}`));
+  assert.match(out, new RegExp(`경고 2 · 모델 · ${second}`));
+  const rows = out.match(/<li[\s\S]*?<\/li>/g) ?? [];
+  assert.equal(rows.length, 2);
+  assert.match(rows[0]!, /격리 약함 · 모델 · 경고 1/);
+  assert.doesNotMatch(rows[0]!, /경고 2/);
+  assert.match(rows[1]!, /격리 약함 · 모델 · 경고 2/);
+  assert.doesNotMatch(rows[1]!, /경고 1/);
+  assert.equal(out.split(first).length - 1, 1);
+  assert.equal(out.split(second).length - 1, 1);
 });
 
 test("O3b-1 AI 리뷰 실행 표지: 서버 outcome 으로 판정하고 어떤 끝난 리뷰도 초록 '성공'이 아니다", () => {
@@ -195,12 +237,21 @@ test("O3 변경 링크: commit/base/저장소가 전부 올 때만 후보 범위
   }
 });
 
-test("O3 메모리 렌더: 자동 실행은 한 줄·중립 표지, 본문 원본은 접힌 뒤에만", () => {
-  const { ResultRow } = page("memory", "export { ResultRow };");
-  const out = html(ResultRow, { m: { id: "memo-proof", kind: "run", projectId: "prj-proof", title: "rev-123456", body: "종류: AI 리뷰\n상태: 성공\n결과: 지적 없음", ref: "d".repeat(40), workItemId: null, at: new Date().toISOString() } });
-  assert.match(out, /AI 리뷰 · 성공 · 지적 없음/);
-  assert.match(out, /승인이 아니에요/);
-  assert.doesNotMatch(out, /rev-|d{40}|data-tone="ok"/);
+test("메모리 리뷰 결과는 승인과 구분하고 원래 본문은 펼친 뒤 확인한다", () => {
+  const old = { id: "memo-old", kind: "run", projectId: "prj-proof", title: "rev-123456", body: "종류: AI 리뷰\n상태: 성공\n결과: 지적 없음\n원래 요약", ref: "d".repeat(40), workItemId: null, at: new Date().toISOString() };
+  const recent = { ...old, id: "memo-new", body: "종류: AI 리뷰 · 상태: 성공 · 결과: FINDINGS\nAI 리뷰\n커밋: 1234567890abcdef" };
+  const { SearchPanel } = page("memory", "export { SearchPanel };", {
+    "/api/memory?projectId=prj-proof&q=": { results: [old, recent], mode: "recent", index: "ok" },
+  });
+  const out = html(SearchPanel, { projectId: "prj-proof" });
+  assert.match(out, /검토한 변경/);
+  assert.match(out, /1234567890ab/);
+  assert.match(out, /data-state="NO_FINDINGS">지적 없음</);
+  assert.match(out, /data-state="FINDINGS"/);
+  assert.equal(out.split("승인이 아니에요").length - 1, 1);
+  assert.doesNotMatch(out, /rev-|d{40}|data-tone="ok"|원래 요약|상태: 성공/);
+  const open = page("memory", "export { ResultRow, completedReview };", {}, "owner", { 0: true });
+  assert.match(html(open.ResultRow, { m: old, review: open.completedReview(old) }), /원래 요약/);
 });
 
 test("O3b-9 메모 칸: 쓰던 글은 부모가 들고 있어 닫았다 열어도 남고, 머리 단추는 '메모 닫기'(aria-expanded)", () => {
@@ -327,6 +378,8 @@ test("O3b-5·6 스킬 줄: summary 안에 단추 없음 - 펼치기는 형제 �
   // 적용된 카드는 답과 함께(초록 승인 / 거절) - 접힌 줄에서
   const applied = html(SkillRow, { s: skillOf({ status: "active", activatedAt: new Date().toISOString(), card: { id: "apr-ok", status: "applied", answer: "approve", answeredByName: "승인자", expiredReason: null, version: 1 } }), readOnly: false, onChange: noop });
   assert.match(applied, /적용됨 · 승인/);
+  assert.match(applied, /<a href="#\/approvals\/apr-ok"[^>]*>승인 카드 보기/);
+  assert.doesNotMatch(applied, /tabindex="0"/);
   const rejected = html(SkillRow, { s: skillOf({ status: "retired", card: { id: "apr-no", status: "applied", answer: "reject", answeredByName: "승인자", expiredReason: null, version: 1 } }), readOnly: false, onChange: noop });
   assert.match(rejected, /거절됐어요 - 다시 켜려면 새로 제안해 주세요\./);
   // 펼치면 상세가 보이고 단추가 aria-expanded="true"
@@ -342,13 +395,16 @@ test("O3b-4 스킬 후보 막힘 이유: 프로젝트와 같이 묶여 '무인 �
   const reason = "no_isolated_executor: 격리 실행 환경이 없어요";
   const item = (id: string, projectId: string) => ({ run: run({ id, projectId, kind: "delegate", summary: "위임 요약" }), request: { status: "held", reason, skillId: null, summaryRunId: null, trigger: "auto", attempts: 1 } });
   const out = html(Candidates, { items: [item("run-a1", "prj-a"), item("run-a2", "prj-a"), item("run-b1", "prj-b")], readOnly: false, onChange: noop });
-  const notices = out.match(/<aside[\s\S]*?<\/aside>/g) ?? [];
+  const notices = out.match(/<div [^>]*data-skill-candidate-reason=""[\s\S]*?<\/div>/g) ?? [];
+  assert.doesNotMatch(out, /<aside/);
   assert.equal(notices.length, 2, "이유를 프로젝트별로 묶지 않았다");
   assert.match(notices[0]!, /#\/projects\/prj-a/);
-  assert.match(notices[0]!, /run-a1[\s\S]*run-a2/);
+  assert.match(out, /run-a1[\s\S]*data-skill-candidate-reason/);
+  assert.match(notices[0]!, /run-a2/);
   assert.doesNotMatch(notices[0]!, /run-b1/);
   assert.match(notices[1]!, /#\/projects\/prj-b/);
-  assert.match(notices[1]!, /run-b1/);
+  assert.match(out, /run-b1[\s\S]*data-skill-candidate-reason/);
+  assert.doesNotMatch(notices[1]!, /run-a[12]/);
   for (const n of notices) {
     assert.match(n, /프로젝트에서 무인 실행 허용 요청/);
     assert.match(n, /#\/exec/);
@@ -454,7 +510,7 @@ test("O3a 정기 점검 일정: UTC 를 밝히고, 이 PC 시간대가 다르면
   assert.equal(scheduleText("*/5 * * * *", 540), "정해 둔 일정");
   assert.equal(scheduleText("0 9 * * 1"), scheduleText("0 9 * * 1", -new Date().getTimezoneOffset()), "기본은 이 PC 시간대");
   // 원래 cron 은 줄 끝 작은 표지 그대로
-  assert.match(readFileSync(new URL("../../ui/src/pages/heartbeat.tsx", import.meta.url), "utf8"), /\{scheduleText\(r\.schedule\)\}[^\n]*<CodeHint code=\{r\.schedule\} \/>/);
+  assert.match(readFileSync(new URL("../../ui/src/pages/heartbeat.tsx", import.meta.url), "utf8"), /\{scheduleText\(r\.schedule\)\}[^\n]*<CodeHint code=\{r\.schedule\} title="정기 점검 일정\(UTC\)" \/>/);
 });
 
 test("O3a 하트비트 줄: 깨움의 실행 ID 는 늘 보이고, 격리 표지는 엔진 안 됨과 확인 전을 다르게 보인다", () => {

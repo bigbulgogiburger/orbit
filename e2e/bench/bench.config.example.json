@@ -1,0 +1,19 @@
+{
+  "workDir": "",
+  "repoDir": "",
+  "buildDir": "builds",
+  "browserPath": "",
+  "openssl": "openssl",
+  "ports": {
+    "broker": 18080,
+    "driver": 18081,
+    "ssh": 18082,
+    "webhook": 18083,
+    "gitlab": 18084,
+    "daemonStart": 18100,
+    "daemonEnd": 18149,
+    "jenkinsOffset": 100,
+    "cdpStart": 18300,
+    "cdpEnd": 18349
+  }
+}

@@ -6,7 +6,7 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import { fakeBin } from "../exec/helpers.ts";
 import { runCheck } from "../../src/runner/check.ts";
-import { KILL_GRACE_MS, runArgv, runCommand, UNCONFIRMED_KILL_NOTE } from "../../src/runner/proc.ts";
+import { type CommandOptions, runArgv, runCommand, UNCONFIRMED_KILL_NOTE } from "../../src/runner/proc.ts";
 import { approveRepo } from "../../src/runner/repos.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
 import { cleanupAll, FAKE_AGENT, initRepo, policyText, projectFiles, tapScript, tmp } from "./helpers.ts";
@@ -14,18 +14,19 @@ import { cleanupAll, FAKE_AGENT, initRepo, policyText, projectFiles, tapScript, 
 after(cleanupAll);
 
 // 남은 자식이 작업 폴더를 20초 쥐고 있으므로 지워질 임시 폴더가 아니라 현재 폴더에서 돌린다.
-const run = (mode: string, timeoutSec: number) => runCommand(`node "${FAKE_AGENT}" ${mode}`, process.cwd(), childEnv(process.env), timeoutSec, 1_000_000);
+const run = (mode: string, timeoutSec: number, options?: CommandOptions) =>
+  runCommand(`node "${FAKE_AGENT}" ${mode}`, process.cwd(), childEnv(process.env), timeoutSec, 1_000_000, options);
 
 test("제한 시간 + 유예가 지나면 파이프를 쥔 자식이 남아 있어도 timedOut 으로 돌려준다(그때까지의 출력은 남긴다)", async () => {
   const started = Date.now();
-  const r = await run("orphan", 1);
+  // Windows 작업 개체는 파이프를 쥔 자식도 끊을 수 있다. 작업 개체를 못 만든 길에서 유예를 확인한다.
+  const r = await run("orphan", 4, { openBox: async () => ({ error: "가짜 초기화 실패" }) });
   const took = Date.now() - started;
   assert.equal(r.timedOut, true);
   assert.equal(r.exitCode, "unknown");
   assert.match(r.stdout, /findings/);
-  // 자식은 20초를 산다 — 유예가 없으면 20초 가까이 돌아오지 않는다. 한도 11초는 그보다 한참 짧아 판별력은 그대로이고,
-  // 제한 시간·유예 밖의 8초는 부하 아래 node 기동·taskkill 이 쓰는 몫이다(전량 동시 실행에서 6초 한도는 7.5초로 넘었다, 2026-10-14).
-  assert.ok(took < 1000 + KILL_GRACE_MS + 8000, `돌아오는 데 ${took}ms 걸렸다`);
+  // 가짜 자식이 기동하고 출력할 시간을 4초 준다. 총 한도 11초는 20초 수명의 자식을 기다리면 넘는다.
+  assert.ok(took < 11_000, `돌아오는 데 ${took}ms 걸렸다`);
 });
 
 test("대조: 평범한 명령은 기다림 없이 끝나고 timedOut 이 아니다", async () => {

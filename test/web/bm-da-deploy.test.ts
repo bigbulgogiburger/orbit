@@ -16,13 +16,16 @@ import { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "../../ui/src/lib
 const source = () => readFileSync(new URL("../../ui/src/components/deploy.tsx", import.meta.url), "utf8");
 const view = (fields: Record<string, unknown>) => (deployText as any).deploymentView({ status: "succeeded", reason: "JENKINS_SUCCESS_APP_PENDING", appVerification: "앱 검증 미설정", queueId: 1, buildNumber: 2, ...fields });
 
-test("DA-3 앱 미설정은 건너뜀으로 닫고 앱을 확인하거나 끝났다고 칠하지 않는다", () => {
+test("DA-3 앱 미설정은 건너뛴 뒤 흐름을 마치고 확인 수에 앱을 넣지 않는다", () => {
   const v = view({});
   assert.equal(v.tone, "warn");
   assert.match(v.label, /앱은 확인 안 함/);
   assert.match(v.text, /확인하지 않았어요/);
   assert.equal(v.steps[4].state, "skipped");
-  assert.equal(v.steps[5].state, "pending");
+  assert.equal(v.steps[5].state, "done");
+  assert.equal(v.steps[5].label, "끝 · 앱 확인 안 함");
+  assert.equal(v.moving, false);
+  assert.equal(v.steps.filter((step: deployText.DeployStep) => step.state === "done").length, 5);
   const checked = view({ appVerification: "앱 자료의 커밋 일치" });
   assert.equal(checked.steps[5].state, "done");
   assert.equal(checked.tone, "ok");

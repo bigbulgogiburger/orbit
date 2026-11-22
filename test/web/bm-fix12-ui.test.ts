@@ -25,7 +25,7 @@ test("RV3-B4: 프로젝트 화면의 실행 기록 링크는 프로젝트 범위
   assert.match(runsQuery({ ...DEFAULT_RUN_FILTER, projectId: "prj-1" }), /projectId=prj-1/);
   assert.doesNotMatch(runsQuery(DEFAULT_RUN_FILTER), /projectId/);
   const projects = read("ui/src/pages/projects.tsx");
-  assert.match(projects, /성공한 모니터링 읽기\(정기 읽기·지금 읽기\)는 빼고 보여요/);
+  assert.match(projects, /성공한 모니터링 정기 읽기는 빼고 보여요/);
   assert.match(projects, /href=\{`#\/runs\?project=\$\{enc\(p\.id\)\}`\}/);
   assert.match(read("ui/src/app.tsx"), /<RunsPage key=\{r\.query\.get\("project"\) \?\? ""\} focus=\{runFocusOf\(r\.query\)\} project=\{r\.query\.get\("project"\) \?\? ""\} \/>/);
   assert.match(read("ui/src/pages/runs.tsx"), /\{projectName !== null && <FilterChip on onClick=\{\(\) => set\(\{ projectId: undefined \}\)\}>/);
@@ -34,7 +34,10 @@ test("RV3-B4: 프로젝트 화면의 실행 기록 링크는 프로젝트 범위
 test("RV3-B2·B3: 맨 위 띠는 거절된 판정을 믿지 않고, 원격을 다시 읽으면 예전 push 성공을 지운다", () => {
   const repo = read("ui/src/pages/repo.tsx");
   assert.doesNotMatch(repo, /canMerge\(gate\.data\)/, "맨 위 띠가 거절을 모르는 판정을 쓴다");
-  assert.equal(repo.split("canMerge(shownGate(gate.data, refusal))").length - 1, 2);
+  assert.match(repo, /const gateView = shownGate\(gate\.data, refusal\)/);
+  assert.match(repo, /const mergeReady = mergeRequest === undefined && gate\.error === null && canSubmitMerge\(gateView, gate\.refreshing, settling\)/);
+  assert.match(repo, /: mergeReady \? <Button onClick=\{\(\) => activateGate\("merge"\)\}/);
+  assert.match(repo, /: mergeReady \? "merge 할 수 있어요\."/);
   // 거절은 이 화면이 쥐고(판정 해시마다, RV7~RV9) 칸에도 내려 준다(RV7)
   assert.match(repo, /onPushed=\{setPushedNow\} onRefusal=\{takeRefusal\} refusal=\{refusal\}/);
   assert.match(repo, /const refusal = refusalFor\(gate\.data, refusals\);/);
@@ -49,7 +52,9 @@ test("RV3-B2·B3: 맨 위 띠는 거절된 판정을 믿지 않고, 원격을 �
 test("RV3-B5·M3: 홈은 다시 읽지 못한 대기열을 지금 상태로 말하지 않고, 모니터링 목록을 못 읽어도 '모두 보기' 길을 남긴다", () => {
   const home = read("ui/src/pages/home.tsx");
   assert.match(home, /const attFailed = \(att === undefined && dir\.attentionError != null\) \|\| \(att !== undefined && dir\.attentionStale === true\);/);
-  assert.match(home, /changed \? null : att !== undefined && !attFailed && dir\.ready && waitingCount === 0/);
+  assert.match(home, /const waitingKnown = !attLoading && !attFailed;/);
+  assert.match(home, /const waitingNote = waitingKnown && waitingCount === 0/);
+  assert.match(home, /changed \? null : \(waitingNote \?\? homeLead\(\{ loading: queueLoading, failed: attFailed/);
   assert.match(home, /title="모니터링이 만든 이슈"\n[^\n]*\n\s*action=\{<a href="#\/work\?monitoring=1"/);
 });
 
@@ -57,7 +62,7 @@ test("RV3-M4·M5·M6·m1: 거르기 풀기는 프로젝트를 남기고 · 격�
   const work = read("ui/src/pages/work.tsx");
   assert.match(work, /const clearHref = workListHref\(keepProject \? \{ projectId \} : \{\}\);/);
   assert.doesNotMatch(work, /href=\{workListHref\(\{\}\)\}/);
-  assert.match(read("ui/src/pages/runs.tsx"), /격리 약함 · \{rolesOf\(r\)\}/);
+  assert.match(read("ui/src/pages/runs.tsx"), /격리 약함 · \{roles\.join\("·"\)\}/);
   assert.match(read("ui/src/pages/sism.tsx"), /meta=\{full \? `\$\{WORK_KIND\[r\.kind\] \?\? r\.kind\} · \$\{r\.customerName \?\? "고객사 없음"\}`/);
   const projects = read("ui/src/pages/projects.tsx");
   assert.match(projects, /: lead && lead\.holds\.length > 0 \? `담당 \$\{lead\.name\}/);
@@ -73,7 +78,7 @@ test("r1 J7-1: '새로 만들기'에서 배포를 시작할 수 있다(⌘K 와 
 
 test("r1 J4-2·J7-2: 실행 단추 뒤 초점을 돌릴 때 복사 칩을 건너뛴다(풍선이 저절로 열려 옆 줄을 가렸다)", () => {
   const common = read("ui/src/components/common.tsx");
-  assert.match(common, /aria-label=\{`\$\{id\} 복사`\}\n\s*data-copy-chip=""/);
+  assert.match(common, /aria-label=\{`\$\{id\} 복사`\}\n\s*title=\{id\}\n\s*data-copy-chip=""/);
   assert.match(common, /querySelectorAll<HTMLButtonElement>\("button"\)\) if \(candidate\.getAttribute\("data-copy-chip"\) === null && focus\(candidate\)\) return;/);
 });
 

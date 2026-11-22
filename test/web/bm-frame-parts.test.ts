@@ -79,8 +79,21 @@ test("ORB-362 ListRow: 제목을 줄바꿈하는 줄은 덧붙임이 폭 0 으�
   assert.doesNotMatch(wrap, /sm:basis-0/, "제목이 길면 덧붙임이 폭 0 이 된다");
   const one = html(h(ListRow, { title: "billing-web", meta: "web-lead" }));
   assert.match(one, /sm:items-center/);
-  assert.match(one, /sm:basis-0/);
-  assert.doesNotMatch(one, /sm:flex-wrap/);
+  assert.match(one, /sm:flex-wrap/);
+  assert.match(one, /\[overflow-wrap:anywhere\].*sm:flex-\[1_1_auto\][^"]*">web-lead<\/span>/);
+  assert.doesNotMatch(one, /data-list-row-fit-meta/);
+});
+
+test("RVD-6 제목을 줄바꿈하는 링크와 읽음 행동이 있는 줄에도 덧붙임 전문이 남아요", () => {
+  const summary = "경고의 끝에 있는 확인 시간까지 읽어요";
+  for (const className of ["line-clamp-2 break-words", "block truncate"]) {
+    const row = html(h(ListRow, { href: "#/work/1", title: "모니터링 경고", wrapTitle: true,
+      meta: h("span", { className, title: summary }, summary), action: h("button", null, "읽음") }));
+    assert.match(row, /data-list-row-text-meta=""/);
+    assert.doesNotMatch(row, /data-list-row-fit-meta/);
+    assert.match(row, /<\/a><div data-list-row-action=""[^>]*><button>읽음<\/button>/);
+    assert.ok(row.includes(summary));
+  }
 });
 
 test("ORB-362 StatusStrip: 기호와 글은 따로 감싸 표지의 간격을 받는다 - 기호는 보조 기술에서 감춘다", () => {

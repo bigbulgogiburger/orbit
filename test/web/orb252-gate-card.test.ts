@@ -107,7 +107,7 @@ test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 - �
   // 이미 답·적용된 카드에서는 화면이 추천을 숨긴다 — 게이트와 엇갈린 추천을 보이지 않게
   for (const kind of ["effective", "answered", "unverified", "recorded"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), false, kind);
   for (const kind of ["none", "open", "view-changed"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), true, kind);
-  assert.match(ui("pages/repo.tsx"), /\{noDecision === null && recommendVisible\(st\) && <ListRow /);
+  assert.match(ui("pages/repo.tsx"), /\{!reviewing && noDecision === null && recommendVisible\(st\) && <ListRow /);
 });
 
 test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면이 옛 판과 같다 - 칸도 문구도 그대로라 열린 카드의 화면 해시가 바뀌지 않는다", async () => {
@@ -129,7 +129,9 @@ test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면�
 const PASS: MergeGate = {
   verdict: "PASS", reasons: [], blockers: [], explain: [], notes: [], gateHash: `sha256:${"a".repeat(64)}`, projectId: "p", targetRef: "refs/heads/main",
   targetOid: "1".repeat(40), head: "2".repeat(40), base: "3".repeat(40), headTree: "4".repeat(40), resultTree: "5".repeat(40), changeId: "c", policy: null, requiredScopes: [],
-  evidence: null, checkedOut: null, branches: ["refs/heads/main"], recentMerges: [], mergedRecord: null,
+  evidence: { check: { state: "PASS", label: "", receiptId: null }, ai: { state: "NO_FINDINGS", label: "", reviewId: null, reason: null },
+    openFindings: [], humanReviews: [], decision: { cardId: "card", answer: "approve", effective: true } },
+  checkedOut: null, branches: ["refs/heads/main"], recentMerges: [], mergedRecord: null,
 };
 
 test("ORB-252 거절 판단: GATE_CHANGED·TARGET_MOVED 는 코드 접두 없는 한국어, 보낸 판정이 그대로면 보류로 보이고 merge 가 꺼진다 - 새 판정이 오면 풀린다", () => {
@@ -173,7 +175,7 @@ function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, bo
       if (name === "@/lib/api") return { enc: encodeURIComponent, get: async () => ({}), post };
       if (name === "@/lib/format") return { short: (v: string | null) => String(v ?? "").slice(0, 10) };
       if (name === "@/lib/labels") return { STATE: {} };
-      if (name === "@/lib/store") return { bumpChange() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }) };
+      if (name === "@/lib/store") return { bumpChange() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }), withMergeRequest: (_repo: string, _seen: unknown, act: () => unknown) => act() };
       if (name === "@/hooks/use-api") return { useApi: () => ({ data: null, error: null, reload() {} }) };
       return names;
     },
@@ -274,7 +276,7 @@ function renderRepo(view: Record<string, unknown>, extra: Record<string, unknown
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
       if (name === "@/lib/labels") return { ANSWER: {}, STATE: {} };
       if (name === "@/lib/format") return { short: (v: string) => v };
-      if (name === "@/lib/store") return { bumpChange() {}, toast() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }) };
+      if (name === "@/lib/store") return { bumpChange() {}, toast() {}, mergeRequests: "merges", sessionStore: {}, useStore: (key: unknown) => key === "merges" ? new Map() : { person: { role: "owner" } } };
       return names;
     },
   });

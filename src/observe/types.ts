@@ -57,7 +57,7 @@ export const PROBLEM_NEXT = ["retry", "connection", "host", "secrets", "settings
 export type ProblemNext = (typeof PROBLEM_NEXT)[number];
 /** 읽기 한 번의 결과 수(ORB-367) — 서로 다른 이슈 수. 같은 회차에 만들고 더한 이슈는 created 에만. more = 아직 남은 범위가 있음(밀린 로그·다음 쪽). */
 /** lines: 끝 N줄만 읽는 방식(tail)이면 그 N - 그 앞의 로그는 읽지 않았으니 '없음'을 그 범위로만 말한다(RV1-3). */
-export type ReadResult = { created: number; updated: number; more: boolean; lines?: number };
+export type ReadResult = { created: number; updated: number; more: boolean; lines?: number; issueIds: string[] };
 export type MetricName = "cpu" | "memory" | "disk";
 export type MetricConfig = { enabled: boolean; cpuPercent: number; memoryPercent: number; diskPercent: number; durationMinutes: number };
 export type MetricSample = Record<MetricName, number>;

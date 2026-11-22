@@ -1,5 +1,5 @@
 // Run pre-fix snapshots after the orchestrator releases the test gate.
-import { access, cp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { access, cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { freemem } from "node:os";
@@ -10,7 +10,6 @@ const results = process.argv[2];
 if (!results) throw new Error("results directory required");
 const out = join(results, "fix-r1");
 const before = join(root, ".orb52-r1-before");
-const container = resolve(root, ".orb52-r1-red");
 const exists = p => access(p).then(() => true, () => false);
 const summary = [];
 const MEMORY_WAIT_MAX_MS = 60_000;
@@ -18,7 +17,7 @@ async function runTest(copy, number) {
   const file = number === 6 ? "ui-structure.test.ts" : "observe.test.ts";
   return new Promise((done, reject) => {
     const p = spawn(process.execPath, [
-      join(root, "node_modules/tsx/dist/cli.mjs"), "--test",
+      join(root, "node_modules/tsx/dist/cli.mjs"), "--test", "--test-reporter=tap",
       "--test-concurrency=1", `--test-name-pattern=R1-${number}`,
       join(copy, "test/observe", file),
     ], { cwd: copy, env: process.env, windowsHide: true,
@@ -31,6 +30,7 @@ async function runTest(copy, number) {
   });
 }
 await mkdir(out, { recursive: true });
+const container = await mkdtemp(join(root, ".orb52-r1-red-"));
 try {
   for (const number of process.argv[3] === "6" ? [6] : [4, 5, 6]) {
     // macOS freemem counts only completely free pages, so it can stay far below 700MB
@@ -89,8 +89,11 @@ try {
     if (!red) throw new Error(`RED not reproduced: ${number}`);
   }
 } finally {
-  await writeFile(join(out, "red-snapshots.json"),
-    JSON.stringify(summary, null, 2) + "\n", "utf8");
-  if (dirname(container) !== root) throw new Error("container boundary");
-  await rm(container, { recursive: true, force: true });
+  try {
+    await writeFile(join(out, "red-snapshots.json"),
+      JSON.stringify(summary, null, 2) + "\n", "utf8");
+  } finally {
+    if (dirname(container) !== root) throw new Error("container boundary");
+    await rm(container, { recursive: true, force: true });
+  }
 }

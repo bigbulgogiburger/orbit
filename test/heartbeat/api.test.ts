@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import test, { after } from "node:test";
 import { EXIT, main } from "../../src/cli/main.ts";
 import { listAudit } from "../../src/core/audit.ts";
-import { estopPath, estopState, type HeartbeatOverview, listRoutines, listWakes } from "../../src/heartbeat/index.ts";
+import { estopPath, estopState, getWake, type HeartbeatOverview, listRoutines, listWakes } from "../../src/heartbeat/index.ts";
 import type { Person } from "../../src/org/projects.ts";
 import { cleanup, client, login, serve } from "../web/helpers.ts";
 import { world } from "./helpers.ts";
@@ -69,20 +69,34 @@ test("정기 점검 API: 만들기·목록·끄기 - 틀린 cron 은 400", async
   assert.deepEqual([(off.json as { enabled: boolean; nextAt: string | null }).enabled, (off.json as { nextAt: string | null }).nextAt], [false, null]);
 });
 
-test("깨우기 API: 사람이 깨우면 wake(manual·human) 가 생기고 지금 한 바퀴에 검사가 돈다 - viewer·구성원 아닌 사람은 403", async () => {
+test("깨우기 API: 사람이 깨우면 wake(manual·human) 가 생기고 지금 한 바퀴에 검사가 돈다 - viewer·구성원 아닌 사람은 403", async (t) => {
   const { w, ws, o } = await web();
   const r = await o.post(`/api/agents/${w.lead.id}/wake`, { reason: "직접 확인" });
   assert.equal(r.status, 200, r.text);
   const wake = r.json as { id: string; source: string; trigger: string; status: string };
   assert.deepEqual([wake.source, wake.trigger, wake.status], ["manual", "human", "queued"]);
-  await o.post("/api/heartbeat/tick");
-  const end = Date.now() + 20_000;
-  let seen: HeartbeatOverview["wakes"][number] | undefined;
-  while (Date.now() < end) {
-    seen = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).wakes.find((x) => x.id === wake.id);
-    if (seen?.status === "done") break;
-    await new Promise((d) => setTimeout(d, 100));
+  let off = () => {};
+  let limit: ReturnType<typeof setTimeout> | undefined;
+  const finished = new Promise<number>((resolve) => {
+    off = w.app.bus.on((e) => {
+      if (e.topic === "wake" && e.id === wake.id && getWake(w.app, wake.id).status === "done") resolve(performance.now());
+    });
+  });
+  let elapsed: number | null;
+  try {
+    const tick = await o.post("/api/heartbeat/tick");
+    const tickAt = performance.now();
+    assert.equal(tick.status, 200, tick.text);
+    const deadline = new Promise<null>((resolve) => { limit = setTimeout(() => resolve(null), 20_000); });
+    const endedAt = await Promise.race([finished, deadline]);
+    elapsed = endedAt === null ? null : Math.max(0, endedAt - tickAt);
+  } finally {
+    clearTimeout(limit);
+    off();
   }
+  const seen = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).wakes.find((x) => x.id === wake.id);
+  assert.ok(elapsed !== null && elapsed < 20_000, `틱 응답 뒤 20초 안에 완료하지 못했어요. 경과: ${elapsed} ms · ${JSON.stringify(seen)}`);
+  t.diagnostic(`틱 응답 뒤 완료까지 ${Math.round(elapsed)} ms`);
   assert.deepEqual([seen?.status, seen?.outcome], ["done", "PASS"], JSON.stringify(seen));
 
   const viewer = (await o.post("/api/people", { name: "보는이", role: "viewer" })).json as Person;

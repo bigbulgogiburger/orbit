@@ -147,10 +147,16 @@ test("O2 request summary keeps exactly one deadline and first response directly 
   const row = s.nodes().find((n) => n.type === "ListRow")!;
   assert.match(text(row.props.badges), /해결/);
   assert.doesNotMatch(text(row.props.badges), /응답/);
-  // 줄 끝 행동은 「응답함」(확인창) + 펼치기 단추 - 둘 다 줄 링크 밖 형제(O2-9·A11Y-1)
+  // 줄 끝에는 펼치기 단추 하나. 첫 응답은 펼치기 없이 기록할 수 있다.
+  assert.equal(row.props.action.type, "Button");
+  assert.equal(row.props.action.props["aria-expanded"], false);
   const respond = s.nodes().filter((n) => n.type === "ActionButton" && text(n) === "응답함");
   assert.equal(respond.length, 1);
   assert.equal(respond[0]!.props.confirmTitle, "첫 응답을 기록할까요?");
+  assert.match(respond[0]!.props["aria-label"], /요청.*첫 응답/);
+  const detail = s.nodes().find((n) => n.props.id === row.props.action.props["aria-controls"])!;
+  assert.equal(detail.props.hidden, true);
+  assert.notEqual(respond[0], row.props.action);
   assert.equal(s.nodes().filter((n) => typeof n.type === "function" && (n.type as Function).name === "SlaBadge").length, 2);
 });
 

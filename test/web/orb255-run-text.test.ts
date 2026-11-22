@@ -199,7 +199,7 @@ test("ORB-255·ORB-340 화면 글은 '위임' 한 낱말 - 옛 '맡기기'·한�
       if (/[가-힣]/.test(s)) assert.equal(/delegate/.test(s), false, `${file}: ${s.slice(0, 80)}`);
     }
   }
-  assert.match(ui("pages/projects.tsx"), /<RunRows runs=\{d\.runs\} estop=\{permit\.estop\} \/>/, "프로젝트 상세가 'delegate' 원문을 보인다");
+  assert.match(ui("pages/projects.tsx"), /<RunRows runs=\{d\.runs\.slice\(0, 5\)\} estop=\{permit\.estop\} \/>/, "프로젝트 상세의 최근 실행도 공용 위임 이름을 쓴다");
   assert.match(ui("pages/heartbeat.tsx"), /c\.currentRun \? `\$\{runKindLabel\(c\.currentRun\)\} 도는 중/); // 뒤에 연속 실패 수가 붙을 수 있다(리뷰 3차)
 });
 
@@ -280,6 +280,23 @@ test("ORB-255 Z-24 홈 피드(실제로 그림): run 알림 제목은 종류 이
   // ORB-289: 만료·대체 이유는 endedCardView(lib/card-text.ts) 가 문장으로 — 코드 원값은 작은 표지로만
   assert.match(ui("pages/approvals.tsx"), /"이 카드는 끝났어요\. " \+ \(endedView\?\.text/);
   assert.match(ui("pages/approvals.tsx"), /code=\{endedView\?\.code\}/);
+});
+
+test("ORB-389 에이전트 멈춤은 사람 말로, 원값은 원인 코드 표지에 남긴다", async () => {
+  const routes = await import("../../ui/src/lib/route.ts");
+  const org = ui("pages/org.tsx");
+  const h = ui("pages/home.tsx");
+  const start = h.indexOf("/** 경보 카드 제목");
+  const end = h.indexOf("function buildFeed(");
+  const code = transformSync(`${org.slice(org.indexOf("const HOLD_TEXT"), org.indexOf("function NodeCard"))}\n${h.slice(start, end)}\nmodule.exports = { attentionBody };`, { loader: "tsx", format: "cjs" }).code;
+  const mod = { exports: {} as { attentionBody: (i: unknown) => string } };
+  runInNewContext(code, { module: mod, exports: mod.exports, parseHash: routes.parseHash, hideCodes: runText.hideCodes });
+  const item = { kind: "blocked", href: "#/agents/a", why: "멈춤: heartbeat-stuck, OTHER_HOLD" };
+  assert.match(mod.exports.attentionBody(item), /같은 일이 계속 끝나지 못해 멈췄어요/);
+  assert.doesNotMatch(mod.exports.attentionBody(item), /heartbeat-stuck|OTHER_HOLD/);
+  assert.match(h, /(?:const|\?\?) [^\n]*attentionHoldCodes\(i\)/);
+  assert.match(org, /<CodeHint code=\{line\.hash\} title="후보 커밋 해시"/);
+  assert.doesNotMatch(org, /멈춤 풀기: \{r\}/);
 });
 
 test("ORB-255 Z-24 배포 '빌드 성공 · 앱 검증 대기'는 아직 대기 - 성공 색(초록)이 아니라 대기 색·대기 기호", () => {

@@ -1,12 +1,12 @@
 // "지금 할 일" — 사람이 봐야 할 것만 모은다. 순서: 결정(내가 답할 수 있는 것) → 적용 대기 → 빈틈·막힘 → 알림.
-// 각 줄은 기호 + 글자로 상태를 말한다(색에 기대지 않는다). 계산은 매번 원본(카드 파일·DB)에서 다시 한다.
+// 각 줄은 기호 + 글자로 상태를 말한다(색에 기대지 않는다). 카드 입력을 원본에서 확인하고 사람별 목록은 요청마다 조립한다.
 import { listApprovals } from "../approvals/approvals.ts";
 import { budgetNoticeLive } from "../budget/budget.ts";
 import type { App } from "../core/app.ts";
 import { listAgents } from "../org/agents.ts";
 import { type Person, type Project, type ProjectRepo, canApprove, listProjects } from "../org/projects.ts";
 import { type Run, listRuns } from "../org/runs.ts";
-import { listWork } from "../org/work.ts";
+import { type WorkOrigin, listWork } from "../org/work.ts";
 import { estopState } from "../heartbeat/index.ts";
 import { type Notification, listNotifications } from "../notify/notify.ts";
 import { type CardState, cardState } from "./gitcards.ts";
@@ -31,6 +31,8 @@ export type AttentionItem = {
   by?: string;
   /** 위임 후보의 줄 — 그 후보를 만든 에이전트. 화면이 '누가 이 결정을 기다리는지'를 최근 실행 목록(창 크기에 따라 달라진다)에 기대지 않고 안다. */
   agentId?: string;
+  /** 막힌 이슈를 읽은 행에서 분류한다. 외부 참조 전문은 보내지 않는다. */
+  workOrigin?: WorkOrigin;
   /** 알림에서 온 줄 — 화면이 같은 알림을 알림 칸과 겹쳐 보이지 않게 id 로 가른다(ORB-324). */
   notificationId?: string;
 };
@@ -204,7 +206,7 @@ const sharedCards = coalesce<App, Cards>();
  * 카드 상태를 다 모은 뒤 attention 과 같은 조립(compose)으로 줄을 만든다. 겹쳐 온 부름은 coalesce 로 묶는다(ORB-369).
  * read 는 시험이 무거운 읽기를 바꿔 끼울 때만 준다.
  */
-export async function attentionAsync(app: App, person: Person, read: ReadCard = (path, head, base) => cardStateOff(app, path, head, base)): Promise<Attention> {
+export async function attentionAsync(app: App, person: Person, read: ReadCard = (path, head, base) => cardStateOff(app, path, head, base, undefined, true)): Promise<Attention> {
   return composeCards(app, person, await sharedCards(app, () => loadCards(app, read)));
 }
 
@@ -300,8 +302,11 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
         else push("gap", { title: label, why: `변경을 읽지 못했어요: ${cs.reason ?? "?"}`, projectId: p.id, href: candidateHref, at: null });
       }
     }
-    for (const w of listWork(app, { projectId: p.id, status: "blocked", limit: 20 })) {
-      push("blocked", { title: `${p.name} · ${w.title}`, why: "이슈가 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt });
+    for (const w of listWork(app, { projectId: p.id, status: "blocked", limit: 20, withOrigin: true })) {
+      push("blocked", {
+        title: `${p.name} · ${w.title}`, why: "이슈가 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt,
+        workOrigin: w.workOrigin ?? "unknown",
+      });
     }
   }
 
