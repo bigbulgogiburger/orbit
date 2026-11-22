@@ -1,6 +1,6 @@
 {
   "files": {
-    "bin/a11y-scan.mjs": "fcfb332ef187eeb8f4c9325ca72bac0190ac6faef3762465be7efa90e861ff4f",
+    "bin/a11y-scan.mjs": "1d8a2e7c8d1ff65dd32d948f1ea656fdf67f2910c8dcf9829ad6f191525cd103",
     "bin/audit-lanes.mjs": "838373ce5dd6287936b51e991d4000e0902e145b8bb0e510bd1f39b3281f6f88",
     "bin/browser-proxy.mjs": "46084cdd6559b81f1bf806465e7f09cdc26c5386ba7aadb7bcb22d4478ca36bd",
     "bin/build-after.sh": "46da5d08edaccd673b5f8b537a54c03c930ce05dee395508d809e46949fb848d",
@@ -49,7 +49,7 @@
     "bin/sweep.mjs": "2cb4800d525624352c61fa566f55dcde3f051fa07f12c1b4855c6d0b08847a6d",
     "bin/web-driver.mjs": "817c69532f1acd7a1f5cc7bdbbd5a6cecd1d61a91dba30df130b71a7becf346a",
     "bin/web.mjs": "821137f45f56b89f1d59dcd2f8c4f52ca7f872516567823382408ca49c70e39c",
-    "frozen/CHANGES.md": "7297f7d94e8868512e2b796dc243e91d3720d2f406e4b109dd0a975022915698",
+    "frozen/CHANGES.md": "8a62c5e02e0cfad53aa5713d7aca68fe4a4d056e1cc47a341d0d101321d5b9bb",
     "frozen/audit-checklist.md": "71acfabe75dc4265a79a054761d55d2ebdd99f484776a2d2008be57b4cabfd0e",
     "frozen/counting-rules.md": "ccc0160e4bcc8d4f9d48f4fe7988e85bd1f1a8b3137cbee3bf45d46ae38f5ffb",
     "frozen/human-only.md": "835ad1d5ddd53a5b322236a3391d10a28f1e9d6af601466231b9bc47356d18f1",

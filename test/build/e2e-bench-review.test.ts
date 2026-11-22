@@ -107,7 +107,7 @@ test("benchmark focus samples preserve violations and mark interrupted walks inc
     { tabComplete: false, tabTrapped: false, tabTargets: 2, tabStops: 1, tabStopsWithRing: 1 });
   assert.deepEqual(scanFocus(fake([twoTargets, none, ok(), ok('{"id":1,"ring":false}'), ok(), failed]), 2),
     { tabComplete: false, tabTrapped: false, tabTargets: 2, tabStops: 1, tabStopsWithRing: 0 });
-  assert.deepEqual(scanFocus(fake([oneTarget, ok('{"id":2,"ring":true}'), ok(), none, ok(), ring, oneTarget]), 2),
+  assert.deepEqual(scanFocus(fake([oneTarget, ok('{"id":2,"ring":true}'), ok(), none, ok(), ring, ok(), none, ok(), ring, oneTarget]), 4),
     { tabComplete: true, tabTrapped: false, tabTargets: 1, tabStops: 1, tabStopsWithRing: 1 });
 });
 
@@ -194,15 +194,18 @@ test("FX8 benchmark default focus budget covers 20 stops and preserves confirmed
   const trapped = walk(targets, [0, 1, 2, 1]);
   const unknown = walk(null, [0, 1, 2, 1]);
   const capped = walk(largeTargets, [0, ...largeTargets.slice(0, 512)]);
+  const capTargets = largeTargets.slice(0, 512);
+  const cappedAtLastStop = walk(capTargets, [0, ...capTargets]);
   assert.deepEqual(complete, { tabComplete: true, tabTrapped: false, tabTargets: 20, tabStops: 20, tabStopsWithRing: 20 });
   assert.equal(hiddenRing.tabStopsWithRing, 19);
   assert.equal(trapped.tabTrapped, true);
   assert.equal(trapped.tabStops, 2);
   assert.equal(unknown.tabTargets, null);
   assert.equal(capped.tabStops, 512);
-  const { rows } = collectEvidence({}, {}, {}, { complete, hiddenRing, trapped, unknown, capped });
+  assert.deepEqual(cappedAtLastStop, { tabComplete: false, tabTrapped: false, tabTargets: 512, tabStops: 512, tabStopsWithRing: 512 });
+  const { rows } = collectEvidence({}, {}, {}, { complete, hiddenRing, trapped, unknown, capped, cappedAtLastStop });
   assert.deepEqual(Object.fromEntries(rows.map((row: { key: string; auto: Record<string, unknown> }) => [row.key, row.auto["8.3"]])),
-    { complete: true, hiddenRing: false, trapped: false, unknown: null, capped: null });
+    { complete: true, hiddenRing: false, trapped: false, unknown: null, capped: null, cappedAtLastStop: null });
 });
 
 test("RVF benchmark browser expressions share focus identities and exclude unavailable controls", async () => {
