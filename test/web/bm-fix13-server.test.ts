@@ -190,6 +190,35 @@ test("RVF-union: an added indentation range preserves a later format-specific ra
   ]);
 });
 
+test("FX7-TOML: only a confirmed table outside the secret block restores public settings", async () => {
+  const fixtures = [
+    { path: "quoted-table.toml", table: '["quoted table"]', closed: true, visible: true },
+    { path: "dotted-table.toml", table: String.raw`[ a . "b\u0020\"c" . 'literal#part' ]`, closed: true, visible: true },
+    { path: "array-table.toml", table: "\t[[arr]] # a new table", closed: true, visible: true },
+    { path: "unfinished-table.toml", table: "[x]", closed: false, visible: false },
+    { path: "invalid-table.toml", table: String.raw`["bad\q"]` + "\n" + String.raw`["bad\uD800"]`, closed: true, visible: false },
+  ];
+  const content = (version: string) => Object.fromEntries(fixtures.map(({ path, table, closed }) => [path,
+    ['password = """', `${version} synthetic secret`, ...(closed ? ['"""'] : []), table, `  display = "${version} display"`, ""].join("\n"),
+  ]));
+  const h = await changesWorld(content("new"), content("old"));
+  const summary = await h.own.get(h.url);
+  assert.equal(summary.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  for (const { path, table, visible } of fixtures) {
+    const response = await h.own.get(h.patch(path));
+    assert.equal(response.status, 200);
+    const patch = (response.json as { text: string }).text;
+    assert.equal(files.find(f => f.path === path)?.patch?.text, patch, path);
+    assert.match(patch, /\[가림: 설정 비밀\]/);
+    assert.ok(!patch.includes("synthetic secret"), path);
+    for (const line of table.split("\n")) assert.equal(patch.includes(line), visible, `table visibility: ${path}`);
+    for (const line of ['-  display = "old display"', '+  display = "new display"']) {
+      assert.equal(patch.includes(line), visible, `setting visibility: ${path}`);
+    }
+  }
+});
+
 test("RVA394-large: small hunks stay available above the blob limit and unknown context is masked", async () => {
   const oldValue = "old fixture hidden after the scan limit";
   const newValue = "new fixture hidden after the scan limit";

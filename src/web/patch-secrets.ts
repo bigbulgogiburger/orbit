@@ -26,7 +26,13 @@ const LINE_END = /^[ \t]*(?:[,}\]]+[ \t]*)?(?:[#;].*)?$/;
 const YAML_BLOCK = /^[|>](?:[+-][1-9]?|[1-9][+-]?)?[ \t]*(?:#.*)?$/;
 const TOML_BARE_PATH = /[\w-]+(?:[ \t]*\.[ \t]*[\w-]+)*/.source;
 const TOML_KEY = new RegExp(`^(?:${TOML_BARE_PATH}|".*"|'.*')$`);
-const TOML_SECTION = new RegExp(`^(?:\\[${TOML_BARE_PATH}\\]|\\[\\[${TOML_BARE_PATH}\\]\\])[ \\t]*(?:#.*)?$`);
+// A table path is a dotted sequence of bare, basic-quoted or literal-quoted keys.
+const TOML_CONTROL = String.raw`\x00-\x08\x0a-\x1f\x7f`;
+const TOML_SCALAR_BMP = String.raw`(?![dD][89a-fA-F])[\da-fA-F]{4}`;
+const TOML_ESCAPE = String.raw`\\(?:["\\btnfre]|x[\da-fA-F]{2}|u${TOML_SCALAR_BMP}|U(?:0000${TOML_SCALAR_BMP}|000[1-9a-fA-F][\da-fA-F]{4}|0010[\da-fA-F]{4}))`;
+const TOML_TABLE_KEY = String.raw`(?:[\w-]+|"(?:[^"\\${TOML_CONTROL}]|${TOML_ESCAPE})*"|'[^'${TOML_CONTROL}]*')`;
+const TOML_TABLE_PATH = String.raw`[ \t]*${TOML_TABLE_KEY}(?:[ \t]*\.[ \t]*${TOML_TABLE_KEY})*[ \t]*`;
+const TOML_TABLE = new RegExp(String.raw`^(?:\[${TOML_TABLE_PATH}\]|\[\[${TOML_TABLE_PATH}\]\])[ \t]*(?:#[^${TOML_CONTROL}]*)?$`);
 const continued = (row: string): boolean => ((/\\+$/.exec(row.trimEnd())?.[0].length ?? 0) % 2) !== 0;
 
 /** A quote, collection or continuation stays active until its close is proven. */
@@ -188,7 +194,6 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
       && (!toml || (separator === "=" && TOML_KEY.test(match[2]!)))
       && (!env || (separator === "=" && /^[A-Za-z_][A-Za-z0-9_]*$/.test(key))))
       || (ini && /^\[[^\[\]]+\][ \t]*(?:[#;].*)?$/.test(content))
-      || (toml && TOML_SECTION.test(content))
       || (yaml && (documentMarker || /^:[ \t]+(?:[|>]|$)/.test(content)));
   };
   let line = firstLine;
@@ -213,12 +218,6 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
       const guardPeer = guard && atPeerIndent(guard, indent, content);
       const match = formatPeer || guardPeer ? settingMatch(row, properties) : null;
       const documentMarker = /^(?:---|\.\.\.)[ \t]*\r?$/.test(content);
-      // The added range can keep masking past a syntactic close without consuming
-      // the next setting for the original, format-specific scan.
-      if (guard && guardPeer && confirmedPeer(row, content, guard, match, documentMarker)) {
-        extra.add(guard.start, line - 1);
-        guard = null;
-      }
       if (block) {
         if (!formatPeer) continue;
         if (block.boundary.kind === "indent" && block.boundary.explicit && !match && !documentMarker) {
@@ -227,6 +226,13 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
         }
         finish(line - 1);
         block = null;
+      }
+      // Keep masking past a syntactic close until a peer is proven. In TOML
+      // a table after a closed value starts a new scope at any indentation.
+      if (guard && ((toml && TOML_TABLE.test(content))
+        || (guardPeer && confirmedPeer(row, content, guard, match, documentMarker)))) {
+        extra.add(guard.start, line - 1);
+        guard = null;
       }
     }
     if ((!properties && !/[:=?]/.test(row)) || /^[ \t]*[#;]/.test(row)) continue;
