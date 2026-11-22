@@ -425,6 +425,40 @@ test("FX10-Runs 첫 쪽과 이어 읽은 쪽에 맞춰 프로젝트별 실행 �
   });
 });
 
+test("FX11-Runs 첫 더 보기 응답을 기다릴 때 같은 프로젝트의 신호를 남겨요", async () => {
+  const project = "p&x";
+  const first = { ...oldRun, id: "run-first", projectId: project };
+  const older = { ...oldRun, id: "run-older", projectId: project };
+  const filter = { ...runFilter.DEFAULT_RUN_FILTER, projectId: project, problemsOnly: true };
+  const path = runFilter.runsQuery(filter);
+  const firstPage = { runs: [first], nextCursor: first.id };
+  const responses = {
+    [runFilter.runsQuery({ ...filter, problemsOnly: false })]: { data: firstPage, readOrder: 1 },
+    [path]: { data: firstPage, readOrder: 1 },
+  };
+  let order = 1;
+  let change: { id: string; projectId: string; order: number } | null = null;
+  let notify = () => {};
+  let resolvePage!: (data: unknown) => void;
+  const render = runsScreen({ asked: false, id: null }, responses, (url) => {
+    assert.equal(url, runFilter.runsQuery(filter, first.id));
+    return new Promise((resolve) => { resolvePage = resolve; });
+  }, project, () => ++order, true, {
+    runChangeStore: { get: () => change, subscribe: (listener) => { notify = listener; return () => {}; } },
+    reload: () => {},
+  });
+  const button = (label: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === label);
+  (button("실패·보류만")!.props.onClick as () => void)();
+  (button("더 보기")!.props.onClick as () => void)();
+  change = { id: "run-late-failure", projectId: project, order: ++order };
+  notify();
+  resolvePage({ runs: [older], nextCursor: null });
+  await new Promise((done) => setImmediate(done));
+  responses[path] = { data: { ...firstPage }, readOrder: ++order };
+  assert.ok(button("처음부터 다시 읽기"));
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+});
+
 test("RVF 새 첫 쪽이 이미 본 기록과 겹치지 않으면 새 경계부터 사이 기록을 읽어요", async () => {
   const run = (id: string) => ({ ...oldRun, id });
   const first = run("run-first"), older = run("run-older"), latest = run("run-latest"), middle = run("run-middle");
