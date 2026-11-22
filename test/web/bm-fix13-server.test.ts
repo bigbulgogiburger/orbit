@@ -190,13 +190,46 @@ test("RVF-union: an added indentation range preserves a later format-specific ra
   ]);
 });
 
+test("FX7-TOML: only a confirmed table outside the secret block restores public settings", async () => {
+  const fixtures = [
+    { path: "quoted-table.toml", table: '["quoted table"]', closed: true, visible: true },
+    { path: "dotted-table.toml", table: String.raw`[ a . "b\u0020\"c" . 'literal#part' ]`, closed: true, visible: true },
+    { path: "array-table.toml", table: "\t[[arr]] # a new table", closed: true, visible: true },
+    { path: "unfinished-table.toml", table: "[x]", closed: false, visible: false },
+    { path: "invalid-table.toml", table: String.raw`["bad\q"]` + "\n" + String.raw`["bad\uD800"]`, closed: true, visible: false },
+  ];
+  const content = (version: string) => Object.fromEntries(fixtures.map(({ path, table, closed }) => [path,
+    ['password = """', `${version} synthetic secret`, ...(closed ? ['"""'] : []), table, `  display = "${version} display"`, ""].join("\n"),
+  ]));
+  const h = await changesWorld(content("new"), content("old"));
+  const summary = await h.own.get(h.url);
+  assert.equal(summary.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  for (const { path, table, visible } of fixtures) {
+    const response = await h.own.get(h.patch(path));
+    assert.equal(response.status, 200);
+    const patch = (response.json as { text: string }).text;
+    assert.equal(files.find(f => f.path === path)?.patch?.text, patch, path);
+    assert.match(patch, /\[가림: 설정 비밀\]/);
+    assert.ok(!patch.includes("synthetic secret"), path);
+    for (const line of table.split("\n")) assert.equal(patch.includes(line), visible, `table visibility: ${path}`);
+    for (const line of ['-  display = "old display"', '+  display = "new display"']) {
+      assert.equal(patch.includes(line), visible, `setting visibility: ${path}`);
+    }
+  }
+});
+
 test("RVA394-large: small hunks stay available above the blob limit and unknown context is masked", async () => {
   const oldValue = "old fixture hidden after the scan limit";
   const newValue = "new fixture hidden after the scan limit";
+  const oldKey = "fx7_old_password";
+  const newKey = "fx7_new_password";
   const filler = `  ${"x".repeat(1021)}\n`.repeat(32 * 1024 + 4);
-  const content = (publicLine: string, secretLine: string) => `${publicLine}\none\ntwo\nthree\nfour\npassword: |\n${filler}  ${secretLine}\n  last continuation\n`;
-  const path = "large.txt";
-  const h = await changesWorld({ [path]: content("new public first line", newValue) }, { [path]: content("old public first line", oldValue) });
+  const content = (publicLine: string, value: string, key: string) =>
+    `display: ${publicLine}\none: 1\ntwo: 2\nthree: 3\nfour: 4\npassword: |\n${filler}  ${value}\n  ${key} = "fixture value"\n  last continuation\n`;
+  const path = "large.yaml";
+  const h = await changesWorld({ [path]: content("new public first line", newValue, newKey) },
+    { [path]: content("old public first line", oldValue, oldKey) });
   const summary = await h.own.get(h.url);
   const response = await h.own.get(h.patch(path));
   assert.equal(summary.status, 200);
@@ -204,12 +237,14 @@ test("RVA394-large: small hunks stay available above the blob limit and unknown 
   const patch = response.json as { text: string; truncated: boolean };
   const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
   assert.equal(files.find(f => f.path === path)?.patch?.text, patch.text);
-  assert.match(patch.text, /-old public first line\n\+new public first line/);
+  assert.match(patch.text, /-display: old public first line\n\+display: new public first line/);
   assert.equal(patch.truncated, false);
-  for (const value of [oldValue, newValue, "last continuation"]) {
-    assert.ok(!summary.text.includes(value) && !response.text.includes(value), "unverified lines must be masked");
+  for (const result of [summary, response]) {
+    for (const value of [oldValue, newValue, "last continuation", oldKey, newKey]) {
+      assert.equal(result.text.includes(value), false, `unverified line fragment leaked: ${value}`);
+    }
   }
-  assert.match(patch.text, /\[가림[^\]]*\]/);
+  for (const change of ["-", "+"]) assert.ok(patch.text.includes(`${change}[가림: 문맥 미확인]`));
 });
 
 test("RV1-1: 가린 이름의 개별 patch는 원래 이름으로 요청해도 본문과 이름을 보내지 않는다", async () => {
