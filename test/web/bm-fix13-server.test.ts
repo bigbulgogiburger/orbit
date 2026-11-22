@@ -310,6 +310,28 @@ test("FX10-TOML: a valueless dotted assignment cannot end the secret block", asy
   }
 });
 
+test("FX11-TOML: a multiline assignment ends the preceding explicit secret block", async (t) => {
+  for (const [name, opener, closer] of [
+    ["array", "items = [", "]"],
+    ["string", 'notes = """', '"""'],
+  ] as const) await t.test(name, async () => {
+    const path = "settings.toml";
+    const content = (port: number) => [
+      "password =", "  synthetic secret body", opener, 'display = "synthetic nested body"', closer, `port = ${port}`, "",
+    ].join("\n");
+    const h = await changesWorld({ [path]: content(2) }, { [path]: content(1) });
+    const summary = await h.own.get(h.url);
+    const response = await h.own.get(h.patch(path));
+    assert.equal(summary.status, 200);
+    assert.equal(response.status, 200);
+    const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+    const patch = (response.json as { text: string }).text;
+    assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+    assert.doesNotMatch(patch, /synthetic (?:secret|nested) body/);
+    assert.match(patch, /^-port = 1\n\+port = 2$/m);
+  });
+});
+
 test("FX9-TOML follow-up: lines inside arrays and inline tables cannot end the guard", async () => {
   const path = "settings.toml";
   const content = (version: string) => [
