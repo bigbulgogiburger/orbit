@@ -237,7 +237,7 @@ test("RVF 실행 응답 모양이 틀리면 렌더 뒤에도 기존 행과 같�
   const settle = () => new Promise((done) => setImmediate(done));
   for (const malformed of [{ nextCursor: null }, null, { runs: null, nextCursor: null }, { runs: [null], nextCursor: null },
     { runs: [{ ...older, refs: null }], nextCursor: null }, { runs: [{ ...older, costUsd: "7" }], nextCursor: null },
-    { runs: [{ ...older, usage: {} }], nextCursor: null }, { runs: [], nextCursor: 12 }]) {
+    { runs: [{ ...older, usage: {} }], nextCursor: null }, { runs: [], nextCursor: 12 }, { runs: [older] }]) {
     clickMore();
     resolvePage(malformed);
     await settle();

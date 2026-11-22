@@ -303,10 +303,10 @@ function isRunRow(value: unknown): value is Run {
     (usage == null || (typeof usage.in === "number" && typeof usage.out === "number"));
 }
 
-function readContinuation(value: unknown, readOrder: number): { rows: RunRowsById; nextCursor: RunPage["nextCursor"] } {
+function readContinuation(value: unknown, readOrder: number): { rows: RunRowsById; nextCursor: string | null } {
   if (typeof value !== "object" || value === null) throw new Error("이전 실행 기록 응답을 읽지 못했어요");
   const { runs, nextCursor } = value as Partial<RunPage>;
-  if (!Array.isArray(runs) || !runs.every(isRunRow) || (nextCursor != null && (typeof nextCursor !== "string" || nextCursor === ""))) {
+  if (!Array.isArray(runs) || !runs.every(isRunRow) || (nextCursor !== null && (typeof nextCursor !== "string" || nextCursor === ""))) {
     throw new Error("이전 실행 기록 응답을 읽지 못했어요");
   }
   return { rows: indexRunRows(runs, readOrder), nextCursor };
