@@ -180,9 +180,10 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   const [uncheckedChanges, setUncheckedChanges] = useState(() => new Map<string | null, number>());
   const [rereadOrder, setRereadOrder] = useState(0);
   const markRunChange = useEffectEvent(() => {
-    if (!filter.problemsOnly) return;
+    if (!filter.problemsOnly || !loaded?.continued) return;
     const change = runChangeStore.get();
     if (change === null || first?.runs.some((run) => run.id === change.id)) return;
+    if (filter.projectId && change.projectId != null && change.projectId !== filter.projectId) return;
     setUncheckedChanges((previous) => new Map(previous).set(change.id, change.order));
   });
   useEffect(() => runChangeStore.subscribe(() => markRunChange()), []);
@@ -228,7 +229,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   async function loadMore(cursor: string) {
     if (!first || pending.current !== null || sessionChangeStore.get() !== null) return;
     // 첫 쪽을 다시 읽는 중이어도 이어 읽기의 경계는 누른 순간의 목록에 고정한다.
-    const initial = current ?? { first, rows: indexRunRows(first.runs, q.readOrder ?? 0), nextCursor: cursor };
+    const initial = current ?? { first, rows: indexRunRows(first.runs, q.readOrder ?? 0), nextCursor: cursor, continued: false };
     const readOrder = nextReadOrder();
     const request = get<unknown>(runsQuery(filter, cursor));
     pending.current = request;
@@ -242,7 +243,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
       }
       const { rows, nextCursor } = readContinuation(next, readOrder);
       if (nextCursor === cursor) throw new Error("이어 읽기 위치가 바뀌지 않았어요");
-      setLoaded((old) => old && { ...old, rows: mergeRunRows(old.rows, rows, cursor), nextCursor: old.nextCursor === cursor ? nextCursor : old.nextCursor, loading: false, failed: false });
+      setLoaded((old) => old && { ...old, rows: mergeRunRows(old.rows, rows, cursor), nextCursor: old.nextCursor === cursor ? nextCursor : old.nextCursor, continued: true, loading: false, failed: false });
     } catch {
       if (pending.current === request) setLoaded((old) => old && { ...old, loading: false, failed: old.nextCursor === cursor });
     } finally {
@@ -320,7 +321,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
 type RunPage = { runs: Run[]; nextCursor?: string | null };
 type ReadRun = { run: Run; readOrder: number };
 type RunRowsById = Map<string, ReadRun>;
-type LoadedRuns = { first: RunPage; rows: RunRowsById; nextCursor: RunPage["nextCursor"]; loading: boolean; failed: boolean };
+type LoadedRuns = { first: RunPage; rows: RunRowsById; nextCursor: RunPage["nextCursor"]; continued: boolean; loading: boolean; failed: boolean };
 
 function indexRunRows(runs: Run[], readOrder: number): RunRowsById {
   return new Map(runs.map((run) => [run.id, { run, readOrder }]));

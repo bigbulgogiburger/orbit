@@ -57,7 +57,7 @@ function text(n: unknown): string {
 }
 /** 실제 runs.tsx 를 vm 에서 그린다 — useApi 는 부른 길을 적고 미리 준 응답을 돌려준다. */
 function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error; readOrder?: number }>, get?: (p: string) => Promise<unknown>, project = "", nextReadOrder = () => 0, deferUpdates = false, live?: {
-  runChangeStore: { get: () => { id: string | null; order: number } | null; subscribe: (listener: () => void) => () => void };
+  runChangeStore: { get: () => { id: string | null; projectId?: string | null; order: number } | null; subscribe: (listener: () => void) => () => void };
   reload: (path: string | null) => void;
 }) {
   const calls: (string | null)[] = [];
@@ -365,6 +365,64 @@ test("FX9 첫 쪽을 새로 읽으면 거기서 확인한 변경 신호만 풀�
   showFirst([newer, failed, first]);
   assert.ok(button("처음부터 다시 읽기"), "the signal without an ID is still outstanding");
   assert.doesNotMatch(render().text, /전체를 읽었어요/);
+});
+
+test("FX10-Runs 첫 쪽과 이어 읽은 쪽에 맞춰 프로젝트별 실행 신호를 처리해요", async (t) => {
+  const project = "p&x";
+  const first = { ...oldRun, id: "run-first", projectId: project };
+  const older = { ...oldRun, id: "run-older", projectId: project };
+  const filter = { ...runFilter.DEFAULT_RUN_FILTER, projectId: project, problemsOnly: true };
+  const path = runFilter.runsQuery(filter);
+  for (const [name, signalProject, loaded, reread] of [
+    ["첫 쪽에서 다른 프로젝트", "other", false, false],
+    ["첫 쪽에서 같은 프로젝트", project, false, false],
+    ["이어 읽은 뒤 다른 프로젝트", "other", true, false],
+    ["이어 읽은 뒤 같은 프로젝트", project, true, true],
+    ["이어 읽은 뒤 프로젝트 모름", null, true, true],
+  ] as const) await t.test(name, async () => {
+    let order = 1;
+    const firstPage = () => ({ data: { runs: [first], nextCursor: first.id }, readOrder: order });
+    const responses = {
+      [runFilter.runsQuery({ ...filter, problemsOnly: false })]: firstPage(),
+      [path]: firstPage(),
+    };
+    let change: { id: string; projectId: string | null; order: number } | null = null;
+    let notify = () => {};
+    const fetched: string[] = [];
+    const render = runsScreen({ asked: false, id: null }, responses, async (url) => {
+      fetched.push(url);
+      return { runs: [older], nextCursor: null };
+    }, project, () => ++order, false, {
+      runChangeStore: { get: () => change, subscribe: (listener) => { notify = listener; return () => {}; } },
+      reload: () => {},
+    });
+    const button = (label: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === label);
+    const click = (label: string) => {
+      const action = button(label);
+      assert.ok(action, `${label} 단추가 보여야 해요`);
+      (action.props.onClick as () => void)();
+    };
+    const readMore = async () => {
+      click("더 보기");
+      await new Promise((done) => setImmediate(done));
+      assert.deepEqual(fetched, [runFilter.runsQuery(filter, first.id)]);
+    };
+    click("실패·보류만");
+    assert.ok(button("더 보기"));
+    if (loaded) {
+      await readMore();
+      assert.match(render().text, /전체를 읽었어요/);
+    }
+
+    change = { id: "run-changed", projectId: signalProject, order: ++order };
+    notify();
+    order++;
+    responses[path] = firstPage();
+
+    if (!loaded) await readMore();
+    assert.equal(Boolean(button("처음부터 다시 읽기")), reread);
+    assert.equal(/전체를 읽었어요/.test(render().text), !reread);
+  });
 });
 
 test("RVF 새 첫 쪽이 이미 본 기록과 겹치지 않으면 새 경계부터 사이 기록을 읽어요", async () => {
