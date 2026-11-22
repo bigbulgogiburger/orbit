@@ -326,9 +326,9 @@ export async function blobLineMask(path: string, filename: string, oid: string, 
     if (config[c] && config[c]!.start <= line) return SETTING_SECRET;
     if (unknown[u] && unknown[u]!.start <= line) return UNKNOWN;
     if (extra[e] && extra[e]!.start <= line) return SETTING_SECRET;
-    const header = settingHeaders.get(line);
-    if (header !== undefined) return header;
-    return line <= verifiedThrough ? null : UNKNOWN;
+    // A setting-like line in a later window could be part of an earlier secret value.
+    if (line > verifiedThrough) return UNKNOWN;
+    return settingHeaders.get(line) ?? null;
   };
   return { stripHeadings, at };
 }

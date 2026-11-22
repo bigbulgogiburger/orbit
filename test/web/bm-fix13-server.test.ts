@@ -193,10 +193,14 @@ test("RVF-union: an added indentation range preserves a later format-specific ra
 test("RVA394-large: small hunks stay available above the blob limit and unknown context is masked", async () => {
   const oldValue = "old fixture hidden after the scan limit";
   const newValue = "new fixture hidden after the scan limit";
+  const oldKey = "fx7_old_password";
+  const newKey = "fx7_new_password";
   const filler = `  ${"x".repeat(1021)}\n`.repeat(32 * 1024 + 4);
-  const content = (publicLine: string, secretLine: string) => `${publicLine}\none\ntwo\nthree\nfour\npassword: |\n${filler}  ${secretLine}\n  last continuation\n`;
-  const path = "large.txt";
-  const h = await changesWorld({ [path]: content("new public first line", newValue) }, { [path]: content("old public first line", oldValue) });
+  const content = (publicLine: string, value: string, key: string) =>
+    `display: ${publicLine}\none: 1\ntwo: 2\nthree: 3\nfour: 4\npassword: |\n${filler}  ${value}\n  ${key} = "fixture value"\n  last continuation\n`;
+  const path = "large.yaml";
+  const h = await changesWorld({ [path]: content("new public first line", newValue, newKey) },
+    { [path]: content("old public first line", oldValue, oldKey) });
   const summary = await h.own.get(h.url);
   const response = await h.own.get(h.patch(path));
   assert.equal(summary.status, 200);
@@ -204,12 +208,14 @@ test("RVA394-large: small hunks stay available above the blob limit and unknown 
   const patch = response.json as { text: string; truncated: boolean };
   const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
   assert.equal(files.find(f => f.path === path)?.patch?.text, patch.text);
-  assert.match(patch.text, /-old public first line\n\+new public first line/);
+  assert.match(patch.text, /-display: old public first line\n\+display: new public first line/);
   assert.equal(patch.truncated, false);
-  for (const value of [oldValue, newValue, "last continuation"]) {
-    assert.ok(!summary.text.includes(value) && !response.text.includes(value), "unverified lines must be masked");
+  for (const result of [summary, response]) {
+    for (const value of [oldValue, newValue, "last continuation", oldKey, newKey]) {
+      assert.equal(result.text.includes(value), false, `unverified line fragment leaked: ${value}`);
+    }
   }
-  assert.match(patch.text, /\[가림[^\]]*\]/);
+  for (const change of ["-", "+"]) assert.ok(patch.text.includes(`${change}[가림: 문맥 미확인]`));
 });
 
 test("RV1-1: 가린 이름의 개별 patch는 원래 이름으로 요청해도 본문과 이름을 보내지 않는다", async () => {
