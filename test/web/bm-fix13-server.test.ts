@@ -153,8 +153,8 @@ test("FX2-config: a quoted dotenv value can continue without indentation", async
 
 test("RVE-config: a setting closes only at a proven boundary", async () => {
   await assertMaskedSettings([
-    ["basic.toml", 'db.password = """', "", '[public]\ndisplay = "ordinary"', '"""'],
-    ["literal.toml", "db.password = '''", "", '[public]\ndisplay = "ordinary"', "'''"],
+    ["basic.toml", 'db.password = """', "", 'display = "ordinary"', '"""'],
+    ["literal.toml", "db.password = '''", "", 'display = "ordinary"', "'''"],
     ["continued.properties", "database.password = " + "\\", "", "display=ordinary", "closing line", "\\"],
     ["nested.json", '{\n"database password": [', '"', '"display":"ordinary"\n}', '"closing record"],', '",'],
     ["opaque.settings", "service_password = <<CUSTOM", "", "display ordinary", undefined, undefined, false],
@@ -257,7 +257,7 @@ test("FX9-TOML: dotted quoted secret keys and same-line triple quotes", async ()
   const path = "settings.toml";
   const content = (version: string) => [
     `a."b".'password' = """${version} synthetic value"""`,
-    'display = """x""" # """', "note = '''x''' # '''", `same_scope = "${version} before table"`,
+    'display = """x[{""" # """ [{', "note = '''x[{''' # ''' [{", `same_scope = "${version} before table"`,
     '  ["public"]', `  label = "${version} label"`, "",
   ].join("\n");
   const h = await changesWorld({ [path]: content("new") }, { [path]: content("old") });
@@ -268,11 +268,46 @@ test("FX9-TOML: dotted quoted secret keys and same-line triple quotes", async ()
   const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
   const patch = (response.json as { text: string }).text;
   assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
-  for (const result of [summary, response]) {
-    assert.equal(result.text.includes("synthetic value"), false);
-    assert.equal(result.text.includes("before table"), false, "an assignment cannot end the TOML guard");
-  }
+  for (const result of [summary, response]) assert.equal(result.text.includes("synthetic value"), false);
+  assert.match(patch, /-same_scope = "old before table"\n\+same_scope = "new before table"/);
   assert.match(patch, /-\s*label = "old label"\n\+\s*label = "new label"/);
+});
+
+test("FX9-TOML follow-up: a one-line secret leaves port and host visible in the same table", async () => {
+  const path = "settings.toml";
+  const h = await changesWorld({ [path]: '[database]\npassword = "y"\nport = 2\nhost = "k"\n' },
+    { [path]: '[database]\npassword = "x"\nport = 1\nhost = "h"\n' });
+  const summary = await h.own.get(h.url);
+  const response = await h.own.get(h.patch(path));
+  assert.equal(summary.status, 200);
+  assert.equal(response.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  const patch = (response.json as { text: string }).text;
+  assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+  assert.match(patch, /password = \[가림\]/);
+  assert.doesNotMatch(patch, /password = "[xy]"/);
+  for (const line of ["-port = 1", "+port = 2", '-host = "h"', '+host = "k"']) assert.ok(patch.includes(line), line);
+});
+
+test("FX9-TOML follow-up: lines inside arrays and inline tables cannot end the guard", async () => {
+  const path = "settings.toml";
+  const content = (version: string) => [
+    "[database]", 'service.password = "fixture"', "notes = [", "[1]", `key = "${version} synthetic array value"`,
+    'password = "x"', "]", `port = "${version} port"`, 'service.token = "fixture"',
+    "details = {", `key = "${version} synthetic inline value"`, 'password = "x"', "}",
+    `host = "${version} host"`, "",
+  ].join("\n");
+  const h = await changesWorld({ [path]: content("new") }, { [path]: content("old") });
+  const summary = await h.own.get(h.url);
+  const response = await h.own.get(h.patch(path));
+  assert.equal(summary.status, 200);
+  assert.equal(response.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  const patch = (response.json as { text: string }).text;
+  assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+  assert.doesNotMatch(patch, /\[1\]|^[ +\-](?:key|password) = |synthetic (?:array|inline) value/m);
+  assert.match(patch, /-port = "old port"\n\+port = "new port"/);
+  assert.match(patch, /-host = "old host"\n\+host = "new host"/);
 });
 
 test("RVA394-large: small hunks stay available above the blob limit and unknown context is masked", async () => {

@@ -17,7 +17,8 @@ const UNREAD_BLOCK = /^(?:\?[ \t]|:[ \t]*(?:[|>]|$))|[:=][ \t]*(?:[|>])[-+1-9]*[
 const UNKNOWN = "[가림: 문맥 미확인]";
 const SETTING_SECRET = "[가림: 설정 비밀]";
 
-type Delimited = { kind: "delimited"; closes: string[]; quote: string };
+type Delimiters = { closes: string[]; quote: string };
+type Delimited = Delimiters & { kind: "delimited" };
 type IndentLevel = { indent: number; tabbed: boolean };
 type Boundary = Delimited | { kind: "indent"; explicit: boolean } | { kind: "pem"; end: string }
   | { kind: "continued" } | { kind: "unproved" };
@@ -35,16 +36,20 @@ const TOML_SETTING = new RegExp(String.raw`^([ \t]*)(${TOML_PATH})[ \t]*=([ \t]*
 const TOML_TABLE = new RegExp(String.raw`^(?:\[[ \t]*${TOML_PATH}[ \t]*\]|\[\[[ \t]*${TOML_PATH}[ \t]*\]\])[ \t]*(?:#[^${TOML_CONTROL}]*)?$`);
 const continued = (row: string): boolean => ((/\\+$/.exec(row.trimEnd())?.[0].length ?? 0) % 2) !== 0;
 
-/** Track TOML strings even when the line has no recognized setting. */
-function tomlStringAfter(row: string, quote: string): string {
-  if (!/["']/.test(row)) return quote;
+/** Track TOML strings and collections even when the line has no recognized setting. */
+function readTomlLine(row: string, state: Delimiters): void {
+  if (!/["'[\]{}]/.test(row)) return;
+  let { quote } = state;
   for (let i = 0; i < row.length; i++) {
     const ch = row[i]!;
     if (quote === "") {
       if (ch === "#") break;
-      if (ch !== '"' && ch !== "'") continue;
-      quote = row.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch;
-      i += quote.length - 1;
+      if (ch === "[" || ch === "{") state.closes.push(ch === "[" ? "]" : "}");
+      else if (state.closes.at(-1) === ch) state.closes.pop();
+      else if (ch === '"' || ch === "'") {
+        quote = row.startsWith(ch.repeat(3), i) ? ch.repeat(3) : ch;
+        i += quote.length - 1;
+      }
     } else if (ch === "\\" && quote.startsWith('"')) {
       i++;
     } else if (row.startsWith(quote, i)) {
@@ -52,12 +57,12 @@ function tomlStringAfter(row: string, quote: string): string {
       if (quote.length === 3) {
         const end = i;
         while (row[i + 1] === ch) i++;
-        if (i - end > 2) return quote;
+        if (i - end > 2) break;
       }
       quote = "";
     }
   }
-  return quote.length === 3 ? quote : "";
+  state.quote = quote.length === 3 ? quote : "";
 }
 
 /** A quote, collection or continuation stays active until its close is proven. */
@@ -212,7 +217,7 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
   const ini = /\.(?:ini|cfg|conf)$/i.test(filename);
   const env = /(?:^|\/)\.env(?:\.|$)|\.env$/i.test(filename);
   const knownFormat = properties || yaml || toml || json || ini || env;
-  let tomlQuote = "";
+  const tomlScope: Delimiters = { closes: [], quote: "" };
   let block: (IndentLevel & { start: number; body: string; boundary: Boundary }) | null = null;
   let guard: (IndentLevel & { start: number }) | null = null;
   const finish = (last: number) => {
@@ -234,8 +239,9 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
     const end = newline === -1 ? text.length : newline;
     const row = text.slice(pos === 0 && firstLine === 1 && text.startsWith("\ufeff") ? 1 : pos, end).replace(/\r$/, "");
     pos = end + 1;
-    const insideTomlString = tomlQuote !== "";
-    if (toml) tomlQuote = tomlStringAfter(row, tomlQuote);
+    const insideTomlString = tomlScope.quote !== "";
+    const insideTomlCollection = tomlScope.closes.length !== 0;
+    if (toml) readTomlLine(row, tomlScope);
     if (block && block.boundary.kind !== "indent") {
       const boundary = block.boundary;
       const next = boundary.kind === "delimited" ? readDelimited(row, boundary)
@@ -245,14 +251,17 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
       else block.boundary = next;
       continue;
     }
-    if (insideTomlString) continue;
+    if (insideTomlString || (guard && insideTomlCollection)) continue;
     if (block || guard) {
       const indent = /^[ \t]*/.exec(row)![0];
       const content = row.slice(indent.length);
-      const table = toml && TOML_TABLE.test(content);
-      const formatPeer = block && atPeerIndent(block, indent, content);
-      const guardPeer = !toml && guard && atPeerIndent(guard, indent, content);
-      const match = formatPeer || guardPeer ? (toml ? TOML_SETTING.exec(row) : null) ?? settingMatch(row, properties) : null;
+      const tomlTop = toml && !insideTomlCollection && tomlScope.quote === "" && tomlScope.closes.length === 0;
+      const table = tomlTop && TOML_TABLE.test(content);
+      const tomlMatch = tomlTop ? TOML_SETTING.exec(row) : null;
+      const tomlAssignment = tomlMatch !== null && tomlKey(tomlMatch) !== null;
+      const formatPeer = block && (tomlAssignment ? indent.length <= block.indent : atPeerIndent(block, indent, content));
+      const guardPeer = guard && (toml ? tomlAssignment && indent.length <= guard.indent : atPeerIndent(guard, indent, content));
+      const match = formatPeer || guardPeer ? tomlMatch ?? settingMatch(row, properties) : null;
       const documentMarker = /^(?:---|\.\.\.)[ \t]*\r?$/.test(content);
       if (block) {
         if (!formatPeer && !(table && block.boundary.kind === "indent" && !block.boundary.explicit)) continue;
@@ -263,9 +272,8 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
         finish(line - 1);
         block = null;
       }
-      // A confirmed TOML table starts a new scope at any indentation. Other
-      // formats can prove a peer through indentation and setting syntax.
-      if (guard && (table || (guardPeer && confirmedPeer(row, content, guard, match, documentMarker)))) {
+      // TOML peers must stay at the top level throughout their line.
+      if (guard && (table || (guardPeer && (toml || confirmedPeer(row, content, guard, match, documentMarker))))) {
         extra.add(guard.start, line - 1);
         guard = null;
       }
