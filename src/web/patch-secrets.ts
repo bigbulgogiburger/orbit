@@ -258,10 +258,10 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
       const tomlTop = toml && !insideTomlCollection && tomlScope.quote === "" && tomlScope.closes.length === 0;
       const table = tomlTop && TOML_TABLE.test(content);
       const tomlMatch = tomlTop ? TOML_SETTING.exec(row) : null;
-      const tomlAssignment = tomlMatch !== null && tomlKey(tomlMatch) !== null;
+      const tomlAssignment = tomlMatch && /^[^ \t#]/.test(row.slice(tomlMatch[0].length)) && tomlKey(tomlMatch) !== null ? tomlMatch : null;
       const formatPeer = block && (tomlAssignment ? indent.length <= block.indent : atPeerIndent(block, indent, content));
       const guardPeer = guard && (toml ? tomlAssignment && indent.length <= guard.indent : atPeerIndent(guard, indent, content));
-      const match = formatPeer || guardPeer ? tomlMatch ?? settingMatch(row, properties) : null;
+      const match = toml ? tomlAssignment : (formatPeer || guardPeer ? settingMatch(row, properties) : null);
       const documentMarker = /^(?:---|\.\.\.)[ \t]*\r?$/.test(content);
       if (block) {
         if (!formatPeer && !(table && block.boundary.kind === "indent" && !block.boundary.explicit)) continue;
