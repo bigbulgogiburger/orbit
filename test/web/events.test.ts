@@ -1,7 +1,10 @@
 // SSE /api/events 시험 — 놓친 이벤트를 Last-Event-ID 로 다시 받는지, 다른 프로세스(다른 DB 연결·다른 Bus)가 쓴 이벤트도
 // 1초 폴링으로 오는지, 이벤트에 내용(이름·본문)이 실리지 않는지, 세션 없이는 열리지 않는지.
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
 import { makeApp } from "../../src/core/app.ts";
 import { Bus } from "../../src/core/bus.ts";
 import { openDb } from "../../src/core/db.ts";
@@ -25,6 +28,76 @@ test("SSE: 세션 없이는 401 이고 스트림을 열지 않는다", async () 
   const r = await call(ws.port, "/api/events");
   assert.equal(r.status, 401);
   assert.doesNotMatch(String(r.headers["content-type"]), /event-stream/);
+});
+
+test("FX9 SSE: 잘못된 change 데이터도 공통 다시 읽기를 예약한다", async (t) => {
+  const listeners = new Map<string, (event: { data: string }) => void>();
+  const timers = new Map<number, () => void>();
+  const runChanges: { id: string | null; projectId: string | null; order: number }[] = [];
+  let timerId = 0;
+  let order = 0;
+  let reads = 0;
+  const noop = () => {};
+  const main = readFileSync(new URL("../../ui/src/main.tsx", import.meta.url), "utf8");
+  runInNewContext(transformSync(main, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx" }).code, {
+    jsx: noop,
+    location: { pathname: "/" },
+    document: { getElementById: noop, addEventListener: noop },
+    window: { addEventListener: noop },
+    EventSource: class {
+      constructor(path: string) { assert.equal(path, "/api/events"); }
+      addEventListener(name: string, fn: (event: { data: string }) => void) { listeners.set(name, fn); }
+    },
+    setTimeout: (fn: () => void, delay: number) => {
+      assert.equal(delay, 250);
+      timers.set(++timerId, fn);
+      return timerId;
+    },
+    clearTimeout: (id: number) => { timers.delete(id); },
+    require(name: string) {
+      if (name === "react-dom/client") return { createRoot: () => ({ render: noop }) };
+      if (name === "./hooks/use-api") return { nextReadOrder: () => ++order };
+      if (name === "./lib/login-text") return { isLoginPath: () => false };
+      if (name === "./lib/required-hint") return { installRequiredHint: noop };
+      if (name === "./lib/api") return {
+        get: async () => ({ csrf: "fixture" }), setCsrf: noop, setMutationBlock: noop,
+        setOnSessionChanged: noop, setOnUnauthed: noop, setReaderBlock: noop,
+      };
+      if (name === "./lib/store") return {
+        applyTheme: noop, sessionStore: { set: noop },
+        bumpChange: () => { reads++; }, runChangeStore: { set: (change: typeof runChanges[number]) => runChanges.push({ ...change }) },
+      };
+      return {};
+    },
+  });
+  await new Promise((done) => setImmediate(done));
+  const onChange = listeners.get("change");
+  assert.ok(onChange, "the entry point must register the change listener");
+  for (const [name, data] of [["invalid JSON", "{"], ["wrong shape", '{"topic":7}'], ["non-run topic", '{"topic":"work"}'], ["null", "null"]] as const) {
+    await t.test(name, () => {
+      const before = reads;
+      const previousId = timerId;
+      onChange({ data });
+      assert.deepEqual([...timers.keys()], [previousId + 1]);
+      onChange({ data });
+      assert.deepEqual([...timers.keys()], [previousId + 2], "the second signal replaces the first timer");
+      assert.equal(reads, before);
+      const callback = timers.get(timerId)!;
+      timers.delete(timerId);
+      callback();
+      assert.equal(reads, before + 1);
+      assert.deepEqual(runChanges.splice(0), []);
+    });
+  }
+  await t.test("run events carry the known project and keep unknown projects", () => {
+    const previousOrder = order;
+    onChange({ data: '{"topic":"run","id":"run-known","projectId":"p-1"}' });
+    onChange({ data: '{"topic":"run","id":"run-unknown"}' });
+    assert.deepEqual(runChanges, [
+      { id: "run-known", projectId: "p-1", order: previousOrder + 1 },
+      { id: "run-unknown", projectId: null, order: previousOrder + 2 },
+    ]);
+  });
 });
 
 test("SSE: Last-Event-ID 를 주면 그 다음 이벤트부터 다시 받고, 그 앞(포함)의 이벤트는 다시 오지 않는다", async () => {

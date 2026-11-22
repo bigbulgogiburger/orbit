@@ -56,7 +56,10 @@ function text(n: unknown): string {
   return String(n);
 }
 /** 실제 runs.tsx 를 vm 에서 그린다 — useApi 는 부른 길을 적고 미리 준 응답을 돌려준다. */
-function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error; readOrder?: number }>, get?: (p: string) => Promise<unknown>, project = "", nextReadOrder = () => 0, deferUpdates = false) {
+function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error; readOrder?: number }>, get?: (p: string) => Promise<unknown>, project = "", nextReadOrder = () => 0, deferUpdates = false, live?: {
+  runChangeStore: { get: () => { id: string | null; projectId?: string | null; order: number } | null; subscribe: (listener: () => void) => () => void };
+  reload: (path: string | null) => void;
+}) {
   const calls: (string | null)[] = [];
   const hooks: unknown[] = [];
   const updates: (() => void)[] = [];
@@ -72,7 +75,7 @@ function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown;
     module, exports: module.exports, Fragment: "Fragment",
     jsx,
     require(name: string) {
-      if (name === "@/hooks/use-api") return { nextReadOrder, useApi: (p: string | null) => { if (p !== null) calls.push(p); /* null 은 요청하지 않음(use-api) */ const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, readOrder: r.readOrder, loading: false, reload() {} }; } };
+      if (name === "@/hooks/use-api") return { nextReadOrder, useApi: (p: string | null) => { if (p !== null) calls.push(p); /* null 은 요청하지 않음(use-api) */ const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, readOrder: r.readOrder, loading: false, reload: () => live?.reload(p) }; } };
       if (name === "@/lib/api") return { enc: encodeURIComponent, get };
       // ORB-294: 빈 실행 기록은 에이전트 유무로 길을 고른다 — 일하는 에이전트가 있으면 두뇌 목록을 읽지 않는다
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, agents: [{ status: "active" }], projects: [{ id: "p&x", name: "프로젝트" }] }) };
@@ -96,9 +99,17 @@ function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown;
           if (!(at in hooks)) hooks[at] = { current: v };
           return hooks[at];
         },
-        useEffect() {},
+        useEffect: (effect: () => unknown) => {
+          const at = cursor++;
+          if (!(at in hooks)) hooks[at] = effect();
+        },
+        useEffectEvent: (fn: () => void) => {
+          const at = cursor++;
+          hooks[at] = fn;
+          return () => (hooks[at] as () => void)();
+        },
       };
-      if (name === "@/lib/store") return { sessionChangeStore: { get: () => null } };
+      if (name === "@/lib/store") return { sessionChangeStore: { get: () => null }, runChangeStore: live?.runChangeStore ?? { get: () => null, subscribe: () => () => {} } };
       if (name === "@/lib/utils") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
       if (name === "@/lib/format") return { usd: String, num: String };
       if (name === "@/lib/labels") return { COST_STATUS: {}, RUN_KIND: {} };
@@ -237,7 +248,7 @@ test("RVF 실행 응답 모양이 틀리면 렌더 뒤에도 기존 행과 같�
   const settle = () => new Promise((done) => setImmediate(done));
   for (const malformed of [{ nextCursor: null }, null, { runs: null, nextCursor: null }, { runs: [null], nextCursor: null },
     { runs: [{ ...older, refs: null }], nextCursor: null }, { runs: [{ ...older, costUsd: "7" }], nextCursor: null },
-    { runs: [{ ...older, usage: {} }], nextCursor: null }, { runs: [], nextCursor: 12 }]) {
+    { runs: [{ ...older, usage: {} }], nextCursor: null }, { runs: [], nextCursor: 12 }, { runs: [older] }]) {
     clickMore();
     resolvePage(malformed);
     await settle();
@@ -252,6 +263,200 @@ test("RVF 실행 응답 모양이 틀리면 렌더 뒤에도 기존 행과 같�
   await settle();
   assert.deepEqual(ids(), [first.id, older.id]);
   assert.match(render().text, /전체를 읽었어요/);
+});
+
+test("FX8 오래된 실행이 늦게 실패하면 거른 목록을 처음부터 다시 읽을 수 있어요", async () => {
+  const first = { ...oldRun, id: "run-first", startedAt: "2026-10-03T00:00:00Z" };
+  const older = { ...oldRun, id: "run-older", startedAt: "2026-10-02T00:00:00Z" };
+  const late = { ...oldRun, id: "run-late", status: "running" };
+  const filter = { ...runFilter.DEFAULT_RUN_FILTER, problemsOnly: true };
+  const path = runFilter.runsQuery(filter);
+  const continuation = runFilter.runsQuery(filter, first.id);
+  let order = 1;
+  const responses = {
+    [LIST_PATH]: { data: { runs: [first, older, late], nextCursor: null as string | null }, readOrder: order },
+    [path]: { data: { runs: [first], nextCursor: first.id }, readOrder: order },
+  };
+  let change: { id: string; order: number } | null = null;
+  let notify = () => {};
+  const restored: (string | null)[] = [];
+  const fetched: string[] = [];
+  let nextRows = [older];
+  const render = runsScreen({ asked: false, id: null }, responses, async (url) => {
+    fetched.push(url);
+    return { runs: nextRows, nextCursor: null };
+  }, "", () => ++order, false, {
+    runChangeStore: { get: () => change, subscribe: (listener) => { notify = listener; return () => {}; } },
+    reload: (url) => { restored.push(url); },
+  });
+  const button = (name: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === name);
+  const click = (name: string) => (button(name)!.props.onClick as () => void)();
+  const ids = () => render().nodes.filter((n) => n.type === "IdChip").map((n) => n.props.id);
+  const signal = (id: string) => { change = { id, order: ++order }; notify(); };
+  const settle = () => new Promise((done) => setImmediate(done));
+
+  assert.deepEqual(ids(), [first.id, older.id, late.id]);
+  click("실패·보류만");
+  click("더 보기");
+  await settle();
+  assert.deepEqual(ids(), [first.id, older.id]);
+  assert.match(render().text, /전체를 읽었어요/);
+  signal(first.id);
+  assert.match(render().text, /전체를 읽었어요/, "첫 쪽에 이미 있는 실행은 여기서 다시 확인할 수 있어요");
+
+  nextRows = [older, { ...late, status: "failed" }];
+  signal(late.id);
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+  signal(first.id);
+  responses[path] = { data: { runs: [first], nextCursor: first.id }, readOrder: ++order };
+  assert.deepEqual(ids(), [first.id, older.id]);
+  assert.doesNotMatch(render().text, /전체를 읽었어요/, "첫 쪽이 같아도 아래쪽을 확인해야 해요");
+  click("처음부터 다시 읽기");
+  assert.deepEqual(restored, [path]);
+  click("더 보기");
+  await settle();
+  assert.deepEqual(fetched, [continuation, continuation]);
+  assert.deepEqual(ids(), [first.id, older.id, late.id]);
+  assert.match(render().text, /전체를 읽었어요/);
+});
+
+test("FX9 첫 쪽을 새로 읽으면 거기서 확인한 변경 신호만 풀어요", async () => {
+  const first = { ...oldRun, id: "run-first" };
+  const older = { ...oldRun, id: "run-older" };
+  const failed = { ...oldRun, id: "run-new-failure", status: "failed", summary: "새 실패" };
+  const newer = { ...failed, id: "run-newer-failure" };
+  const path = runFilter.runsQuery({ ...runFilter.DEFAULT_RUN_FILTER, problemsOnly: true });
+  let order = 1;
+  const responses = {
+    [LIST_PATH]: { data: { runs: [first], nextCursor: first.id }, readOrder: order },
+    [path]: { data: { runs: [first], nextCursor: first.id }, readOrder: order },
+  };
+  let change: { id: string | null; order: number } | null = null;
+  let notify = () => {};
+  const render = runsScreen({ asked: false, id: null }, responses,
+    async () => ({ runs: [older], nextCursor: null }), "", () => ++order, true, {
+      runChangeStore: { get: () => change, subscribe: (listener) => { notify = listener; return () => {}; } },
+      reload: () => {},
+    });
+  const button = (name: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === name);
+  const click = (name: string) => (button(name)!.props.onClick as () => void)();
+  const signal = (id: string | null) => { change = { id, order: ++order }; notify(); };
+  const showFirst = (runs: typeof first[], readOrder = ++order) => {
+    responses[path] = { data: { runs, nextCursor: first.id }, readOrder };
+  };
+
+  click("실패·보류만");
+  click("더 보기");
+  await new Promise((done) => setImmediate(done));
+  assert.match(render().text, /전체를 읽었어요/);
+
+  const olderRead = ++order;
+  signal(failed.id);
+  showFirst([failed, first], olderRead);
+  assert.ok(button("처음부터 다시 읽기"), "the first request started before the signal");
+  showFirst([failed, first]);
+  const fresh = render();
+  assert.equal(fresh.nodes.find((n) => n.type === "IdChip")?.props.id, failed.id);
+  assert.match(fresh.text, /전체를 읽었어요/);
+  assert.equal(button("처음부터 다시 읽기"), undefined);
+
+  signal(null);
+  signal(newer.id);
+  showFirst([newer, failed, first]);
+  assert.ok(button("처음부터 다시 읽기"), "the signal without an ID is still outstanding");
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+});
+
+test("FX10-Runs 첫 쪽과 이어 읽은 쪽에 맞춰 프로젝트별 실행 신호를 처리해요", async (t) => {
+  const project = "p&x";
+  const first = { ...oldRun, id: "run-first", projectId: project };
+  const older = { ...oldRun, id: "run-older", projectId: project };
+  const filter = { ...runFilter.DEFAULT_RUN_FILTER, projectId: project, problemsOnly: true };
+  const path = runFilter.runsQuery(filter);
+  for (const [name, signalProject, loaded, reread] of [
+    ["첫 쪽에서 다른 프로젝트", "other", false, false],
+    ["첫 쪽에서 같은 프로젝트", project, false, false],
+    ["이어 읽은 뒤 다른 프로젝트", "other", true, false],
+    ["이어 읽은 뒤 같은 프로젝트", project, true, true],
+    ["이어 읽은 뒤 프로젝트 모름", null, true, true],
+  ] as const) await t.test(name, async () => {
+    let order = 1;
+    const firstPage = () => ({ data: { runs: [first], nextCursor: first.id }, readOrder: order });
+    const responses = {
+      [runFilter.runsQuery({ ...filter, problemsOnly: false })]: firstPage(),
+      [path]: firstPage(),
+    };
+    let change: { id: string; projectId: string | null; order: number } | null = null;
+    let notify = () => {};
+    const fetched: string[] = [];
+    const render = runsScreen({ asked: false, id: null }, responses, async (url) => {
+      fetched.push(url);
+      return { runs: [older], nextCursor: null };
+    }, project, () => ++order, false, {
+      runChangeStore: { get: () => change, subscribe: (listener) => { notify = listener; return () => {}; } },
+      reload: () => {},
+    });
+    const button = (label: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === label);
+    const click = (label: string) => {
+      const action = button(label);
+      assert.ok(action, `${label} 단추가 보여야 해요`);
+      (action.props.onClick as () => void)();
+    };
+    const readMore = async () => {
+      click("더 보기");
+      await new Promise((done) => setImmediate(done));
+      assert.deepEqual(fetched, [runFilter.runsQuery(filter, first.id)]);
+    };
+    click("실패·보류만");
+    assert.ok(button("더 보기"));
+    if (loaded) {
+      await readMore();
+      assert.match(render().text, /전체를 읽었어요/);
+    }
+
+    change = { id: "run-changed", projectId: signalProject, order: ++order };
+    notify();
+    order++;
+    responses[path] = firstPage();
+
+    if (!loaded) await readMore();
+    assert.equal(Boolean(button("처음부터 다시 읽기")), reread);
+    assert.equal(/전체를 읽었어요/.test(render().text), !reread);
+  });
+});
+
+test("FX11-Runs 첫 더 보기 응답을 기다릴 때 같은 프로젝트의 신호를 남겨요", async () => {
+  const project = "p&x";
+  const first = { ...oldRun, id: "run-first", projectId: project };
+  const older = { ...oldRun, id: "run-older", projectId: project };
+  const filter = { ...runFilter.DEFAULT_RUN_FILTER, projectId: project, problemsOnly: true };
+  const path = runFilter.runsQuery(filter);
+  const firstPage = { runs: [first], nextCursor: first.id };
+  const responses = {
+    [runFilter.runsQuery({ ...filter, problemsOnly: false })]: { data: firstPage, readOrder: 1 },
+    [path]: { data: firstPage, readOrder: 1 },
+  };
+  let order = 1;
+  let change: { id: string; projectId: string; order: number } | null = null;
+  let notify = () => {};
+  let resolvePage!: (data: unknown) => void;
+  const render = runsScreen({ asked: false, id: null }, responses, (url) => {
+    assert.equal(url, runFilter.runsQuery(filter, first.id));
+    return new Promise((resolve) => { resolvePage = resolve; });
+  }, project, () => ++order, true, {
+    runChangeStore: { get: () => change, subscribe: (listener) => { notify = listener; return () => {}; } },
+    reload: () => {},
+  });
+  const button = (label: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === label);
+  (button("실패·보류만")!.props.onClick as () => void)();
+  (button("더 보기")!.props.onClick as () => void)();
+  change = { id: "run-late-failure", projectId: project, order: ++order };
+  notify();
+  resolvePage({ runs: [older], nextCursor: null });
+  await new Promise((done) => setImmediate(done));
+  responses[path] = { data: { ...firstPage }, readOrder: ++order };
+  assert.ok(button("처음부터 다시 읽기"));
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
 });
 
 test("RVF 새 첫 쪽이 이미 본 기록과 겹치지 않으면 새 경계부터 사이 기록을 읽어요", async () => {

@@ -143,13 +143,15 @@ function readSample(response) {
   try { return JSON.parse(response.out); } catch { return null; }
 }
 
-export function scanFocus(web, attempts = 12) {
+export function scanFocus(web, attempts) {
   const inventory = () => {
     const ids = readSample(web("eval", TARGETS))?.tabTargets;
     return Array.isArray(ids) && ids.every((id) => Number.isSafeInteger(id) && id > 0) && new Set(ids).size === ids.length
       ? new Set(ids) : null;
   };
   const targets = inventory();
+  // Allow for crossing browser chrome on wrap, without an unbounded series of driver calls.
+  const budget = attempts ?? (targets === null ? 12 : Math.min(targets.size + 4, 512));
   const result = { tabComplete: false, tabTrapped: false, tabTargets: targets?.size ?? null, tabStops: 0, tabStopsWithRing: 0 };
   const reached = new Map();
   const focused = () => {
@@ -175,11 +177,11 @@ export function scanFocus(web, attempts = 12) {
       result.tabTargets = null;
       return result;
     }
-    result.tabComplete = allReached;
+    result.tabComplete = cycle && allReached;
     result.tabTrapped = cycle && !allReached;
     return result;
   };
-  for (let i = 0; i < attempts; i++) {
+  for (let i = 0; i < budget; i++) {
     if (!web("press", "Tab").ok) return result;
     const f = focused();
     if (f === null) return conclude(false);

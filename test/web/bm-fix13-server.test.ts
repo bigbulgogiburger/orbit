@@ -190,13 +190,180 @@ test("RVF-union: an added indentation range preserves a later format-specific ra
   ]);
 });
 
+test("FX7-TOML: only a confirmed table outside the secret block restores public settings", async () => {
+  const fixtures = [
+    { path: "quoted-table.toml", table: '["quoted table"]', closed: true, visible: true },
+    { path: "dotted-table.toml", table: String.raw`[ a . "b\u0020\"c" . 'literal#part' ]`, closed: true, visible: true },
+    { path: "array-table.toml", table: "\t[[arr]] # a new table", closed: true, visible: true },
+    { path: "unfinished-table.toml", table: "[x]", closed: false, visible: false },
+    { path: "invalid-table.toml", table: String.raw`["bad\q"]` + "\n" + String.raw`["bad\uD800"]`, closed: true, visible: false },
+  ];
+  const content = (version: string) => Object.fromEntries(fixtures.map(({ path, table, closed }) => [path,
+    ['password = """', `${version} synthetic secret`, ...(closed ? ['"""'] : []), table, `  display = "${version} display"`, ""].join("\n"),
+  ]));
+  const h = await changesWorld(content("new"), content("old"));
+  const summary = await h.own.get(h.url);
+  assert.equal(summary.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  for (const { path, table, visible } of fixtures) {
+    const response = await h.own.get(h.patch(path));
+    assert.equal(response.status, 200);
+    const patch = (response.json as { text: string }).text;
+    assert.equal(files.find(f => f.path === path)?.patch?.text, patch, path);
+    assert.match(patch, /\[가림: 설정 비밀\]/);
+    assert.ok(!patch.includes("synthetic secret"), path);
+    for (const line of table.split("\n")) assert.equal(patch.includes(line), visible, `table visibility: ${path}`);
+    for (const line of ['-  display = "old display"', '+  display = "new display"']) {
+      assert.equal(patch.includes(line), visible, `setting visibility: ${path}`);
+    }
+  }
+});
+
+test("FX9-TOML: string contents cannot establish TOML boundaries", async (t) => {
+  const fixtures = [
+    { name: "dotted basic key", header: '  service . "password" = """', close: '  """' },
+    { name: "dotted literal key", header: "  service . 'password' = '''", close: "  '''" },
+    { name: "no key on the opening line", header: '  notes = [\n    """', close: '    """\n  ]' },
+    { name: "non-secret key", header: '  a."b".c = """', close: '  """' },
+    { name: "same-indent non-secret key", header: 'notes = """', close: '"""' },
+    { name: "standalone dotted secret key", header: `a."b".'password' = """`, close: '"""', standalone: true },
+  ];
+  const content = (header: string, close: string, standalone: boolean, version: string) => [
+    ...(standalone ? [] : ['password = """', "first synthetic secret", '"""']),
+    header, "  [x]", `  ${version} synthetic body`, `password = '${version} synthetic setting'`,
+    close, '  ["public"]', `  display = "${version} display"`, "",
+  ].join("\n");
+  for (const { name, header, close, standalone = false } of fixtures) await t.test(name, async () => {
+    const path = "settings.toml";
+    const h = await changesWorld({ [path]: content(header, close, standalone, "new") }, { [path]: content(header, close, standalone, "old") });
+    const summary = await h.own.get(h.url);
+    const response = await h.own.get(h.patch(path));
+    assert.equal(summary.status, 200);
+    assert.equal(response.status, 200);
+    const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+    const patch = (response.json as { text: string }).text;
+    assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+    for (const result of [summary, response]) {
+      for (const value of ["first synthetic secret", "  [x]", "old synthetic body", "new synthetic body"]) {
+        assert.equal(result.text.includes(value), false, "string contents must stay masked");
+      }
+    }
+    assert.doesNotMatch(patch, /password = /, "a setting-shaped body line is not an assignment");
+    assert.match(patch, /-\s*display = "old display"\n\+\s*display = "new display"/);
+  });
+});
+
+test("FX9-TOML: dotted quoted secret keys and same-line triple quotes", async () => {
+  const path = "settings.toml";
+  const content = (version: string) => [
+    `a."b".'password' = """${version} synthetic value"""`,
+    'display = """x[{""" # """ [{', "note = '''x[{''' # ''' [{", `same_scope = "${version} before table"`,
+    '  ["public"]', `  label = "${version} label"`, "",
+  ].join("\n");
+  const h = await changesWorld({ [path]: content("new") }, { [path]: content("old") });
+  const summary = await h.own.get(h.url);
+  const response = await h.own.get(h.patch(path));
+  assert.equal(summary.status, 200);
+  assert.equal(response.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  const patch = (response.json as { text: string }).text;
+  assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+  for (const result of [summary, response]) assert.equal(result.text.includes("synthetic value"), false);
+  assert.match(patch, /-same_scope = "old before table"\n\+same_scope = "new before table"/);
+  assert.match(patch, /-\s*label = "old label"\n\+\s*label = "new label"/);
+});
+
+test("FX9-TOML follow-up: a one-line secret leaves port and host visible in the same table", async () => {
+  const path = "settings.toml";
+  const h = await changesWorld({ [path]: '[database]\npassword = "y"\nport = 2\nhost = "k"\n' },
+    { [path]: '[database]\npassword = "x"\nport = 1\nhost = "h"\n' });
+  const summary = await h.own.get(h.url);
+  const response = await h.own.get(h.patch(path));
+  assert.equal(summary.status, 200);
+  assert.equal(response.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  const patch = (response.json as { text: string }).text;
+  assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+  assert.match(patch, /password = \[가림\]/);
+  assert.doesNotMatch(patch, /password = "[xy]"/);
+  for (const line of ["-port = 1", "+port = 2", '-host = "h"', '+host = "k"']) assert.ok(patch.includes(line), line);
+});
+
+test("FX10-TOML: a valueless dotted assignment cannot end the secret block", async () => {
+  const paths = ["empty.toml", "comment.toml"];
+  const content = (version: string) => Object.fromEntries(paths.map((path, i) => [path, [
+    "password =", 'service . "display" = ' + (i === 0 ? "" : "  # no value"),
+    `  ${version} fixture body`, "",
+  ].join("\n")]));
+  const h = await changesWorld(content("new"), content("old"));
+  const summary = await h.own.get(h.url);
+  assert.equal(summary.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  for (const path of paths) {
+    const response = await h.own.get(h.patch(path));
+    assert.equal(response.status, 200);
+    const patch = (response.json as { text: string }).text;
+    assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+    assert.doesNotMatch(summary.text, /(?:old|new) fixture body/);
+    assert.doesNotMatch(response.text, /(?:old|new) fixture body/);
+    assert.match(patch, /^-\[가림: 설정 비밀\]\n\+\[가림: 설정 비밀\]$/m);
+  }
+});
+
+test("FX11-TOML: a multiline assignment ends the preceding explicit secret block", async (t) => {
+  for (const [name, opener, closer] of [
+    ["array", "items = [", "]"],
+    ["string", 'notes = """', '"""'],
+  ] as const) await t.test(name, async () => {
+    const path = "settings.toml";
+    const content = (port: number) => [
+      "password =", "  synthetic secret body", opener, 'display = "synthetic nested body"', closer, `port = ${port}`, "",
+    ].join("\n");
+    const h = await changesWorld({ [path]: content(2) }, { [path]: content(1) });
+    const summary = await h.own.get(h.url);
+    const response = await h.own.get(h.patch(path));
+    assert.equal(summary.status, 200);
+    assert.equal(response.status, 200);
+    const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+    const patch = (response.json as { text: string }).text;
+    assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+    assert.doesNotMatch(patch, /synthetic (?:secret|nested) body/);
+    assert.match(patch, /^-port = 1\n\+port = 2$/m);
+  });
+});
+
+test("FX9-TOML follow-up: lines inside arrays and inline tables cannot end the guard", async () => {
+  const path = "settings.toml";
+  const content = (version: string) => [
+    "[database]", 'service.password = "fixture"', "notes = [", "[1]", `key = "${version} synthetic array value"`,
+    'password = "x"', "]", `port = "${version} port"`, 'service.token = "fixture"',
+    "details = {", `key = "${version} synthetic inline value"`, 'password = "x"', "}",
+    `host = "${version} host"`, "",
+  ].join("\n");
+  const h = await changesWorld({ [path]: content("new") }, { [path]: content("old") });
+  const summary = await h.own.get(h.url);
+  const response = await h.own.get(h.patch(path));
+  assert.equal(summary.status, 200);
+  assert.equal(response.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  const patch = (response.json as { text: string }).text;
+  assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+  assert.doesNotMatch(patch, /\[1\]|^[ +\-](?:key|password) = |synthetic (?:array|inline) value/m);
+  assert.match(patch, /-port = "old port"\n\+port = "new port"/);
+  assert.match(patch, /-host = "old host"\n\+host = "new host"/);
+});
+
 test("RVA394-large: small hunks stay available above the blob limit and unknown context is masked", async () => {
   const oldValue = "old fixture hidden after the scan limit";
   const newValue = "new fixture hidden after the scan limit";
+  const oldKey = "fx7_old_password";
+  const newKey = "fx7_new_password";
   const filler = `  ${"x".repeat(1021)}\n`.repeat(32 * 1024 + 4);
-  const content = (publicLine: string, secretLine: string) => `${publicLine}\none\ntwo\nthree\nfour\npassword: |\n${filler}  ${secretLine}\n  last continuation\n`;
-  const path = "large.txt";
-  const h = await changesWorld({ [path]: content("new public first line", newValue) }, { [path]: content("old public first line", oldValue) });
+  const content = (publicLine: string, value: string, key: string) =>
+    `display: ${publicLine}\none: 1\ntwo: 2\nthree: 3\nfour: 4\npassword: |\n${filler}  ${value}\n  ${key} = "fixture value"\n  last continuation\n`;
+  const path = "large.yaml";
+  const h = await changesWorld({ [path]: content("new public first line", newValue, newKey) },
+    { [path]: content("old public first line", oldValue, oldKey) });
   const summary = await h.own.get(h.url);
   const response = await h.own.get(h.patch(path));
   assert.equal(summary.status, 200);
@@ -204,12 +371,40 @@ test("RVA394-large: small hunks stay available above the blob limit and unknown 
   const patch = response.json as { text: string; truncated: boolean };
   const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
   assert.equal(files.find(f => f.path === path)?.patch?.text, patch.text);
+  assert.match(patch.text, /-display: old public first line\n\+display: new public first line/);
+  assert.equal(patch.truncated, false);
+  for (const result of [summary, response]) {
+    for (const value of [oldValue, newValue, "last continuation", oldKey, newKey]) {
+      assert.equal(result.text.includes(value), false, `unverified line fragment leaked: ${value}`);
+    }
+  }
+  for (const change of ["-", "+"]) assert.ok(patch.text.includes(`${change}[가림: 문맥 미확인]`));
+});
+
+test("RVA394-large TXT: small hunks in large plain text keep public lines and mask unknown context", async () => {
+  const oldValue = "old fixture hidden after the scan limit";
+  const newValue = "new fixture hidden after the scan limit";
+  const filler = `  ${"x".repeat(1021)}\n`.repeat(32 * 1024 + 4);
+  const content = (publicLine: string, secretLine: string) =>
+    `${publicLine}\none\ntwo\nthree\nfour\npassword: |\n${filler}  ${secretLine}\n  last continuation\n`;
+  const path = "large.txt";
+  const h = await changesWorld({ [path]: content("new public first line", newValue) },
+    { [path]: content("old public first line", oldValue) });
+  const summary = await h.own.get(h.url);
+  const response = await h.own.get(h.patch(path));
+  assert.equal(summary.status, 200);
+  assert.equal(response.status, 200, "a small diff in a large file must remain expandable");
+  const patch = response.json as { text: string; truncated: boolean };
+  const { files } = summary.json as { files: { path: string; patch?: { text: string; truncated: boolean } }[] };
+  const inline = files.find(f => f.path === path)?.patch;
+  assert.equal(inline?.text, patch.text);
   assert.match(patch.text, /-old public first line\n\+new public first line/);
+  assert.equal(inline?.truncated, false);
   assert.equal(patch.truncated, false);
   for (const value of [oldValue, newValue, "last continuation"]) {
     assert.ok(!summary.text.includes(value) && !response.text.includes(value), "unverified lines must be masked");
   }
-  assert.match(patch.text, /\[가림[^\]]*\]/);
+  for (const change of ["-", "+"]) assert.ok(patch.text.includes(`${change}[가림: 문맥 미확인]`));
 });
 
 test("RV1-1: 가린 이름의 개별 patch는 원래 이름으로 요청해도 본문과 이름을 보내지 않는다", async () => {
