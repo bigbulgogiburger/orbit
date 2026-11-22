@@ -33,8 +33,9 @@ test("SSE: 세션 없이는 401 이고 스트림을 열지 않는다", async () 
 test("FX9 SSE: 잘못된 change 데이터도 공통 다시 읽기를 예약한다", async (t) => {
   const listeners = new Map<string, (event: { data: string }) => void>();
   const timers = new Map<number, () => void>();
-  const runChanges: { id: string | null; order: number }[] = [];
+  const runChanges: { id: string | null; projectId: string | null; order: number }[] = [];
   let timerId = 0;
+  let order = 0;
   let reads = 0;
   const noop = () => {};
   const main = readFileSync(new URL("../../ui/src/main.tsx", import.meta.url), "utf8");
@@ -55,6 +56,7 @@ test("FX9 SSE: 잘못된 change 데이터도 공통 다시 읽기를 예약한�
     clearTimeout: (id: number) => { timers.delete(id); },
     require(name: string) {
       if (name === "react-dom/client") return { createRoot: () => ({ render: noop }) };
+      if (name === "./hooks/use-api") return { nextReadOrder: () => ++order };
       if (name === "./lib/login-text") return { isLoginPath: () => false };
       if (name === "./lib/required-hint") return { installRequiredHint: noop };
       if (name === "./lib/api") return {
@@ -63,7 +65,7 @@ test("FX9 SSE: 잘못된 change 데이터도 공통 다시 읽기를 예약한�
       };
       if (name === "./lib/store") return {
         applyTheme: noop, sessionStore: { set: noop },
-        bumpChange: () => { reads++; }, runChangeStore: { set: (change: typeof runChanges[number]) => runChanges.push(change) },
+        bumpChange: () => { reads++; }, runChangeStore: { set: (change: typeof runChanges[number]) => runChanges.push({ ...change }) },
       };
       return {};
     },
@@ -71,7 +73,7 @@ test("FX9 SSE: 잘못된 change 데이터도 공통 다시 읽기를 예약한�
   await new Promise((done) => setImmediate(done));
   const onChange = listeners.get("change");
   assert.ok(onChange, "the entry point must register the change listener");
-  for (const [name, data] of [["invalid JSON", "{"], ["wrong shape", '{"topic":7}'], ["null", "null"]] as const) {
+  for (const [name, data] of [["invalid JSON", "{"], ["wrong shape", '{"topic":7}'], ["non-run topic", '{"topic":"work"}'], ["null", "null"]] as const) {
     await t.test(name, () => {
       const before = reads;
       const previousId = timerId;
@@ -84,9 +86,18 @@ test("FX9 SSE: 잘못된 change 데이터도 공통 다시 읽기를 예약한�
       timers.delete(timerId);
       callback();
       assert.equal(reads, before + 1);
-      assert.deepEqual(runChanges, []);
+      assert.deepEqual(runChanges.splice(0), []);
     });
   }
+  await t.test("run events carry the known project and keep unknown projects", () => {
+    const previousOrder = order;
+    onChange({ data: '{"topic":"run","id":"run-known","projectId":"p-1"}' });
+    onChange({ data: '{"topic":"run","id":"run-unknown"}' });
+    assert.deepEqual(runChanges, [
+      { id: "run-known", projectId: "p-1", order: previousOrder + 1 },
+      { id: "run-unknown", projectId: null, order: previousOrder + 2 },
+    ]);
+  });
 });
 
 test("SSE: Last-Event-ID 를 주면 그 다음 이벤트부터 다시 받고, 그 앞(포함)의 이벤트는 다시 오지 않는다", async () => {

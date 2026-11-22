@@ -289,6 +289,27 @@ test("FX9-TOML follow-up: a one-line secret leaves port and host visible in the 
   for (const line of ["-port = 1", "+port = 2", '-host = "h"', '+host = "k"']) assert.ok(patch.includes(line), line);
 });
 
+test("FX10-TOML: a valueless dotted assignment cannot end the secret block", async () => {
+  const paths = ["empty.toml", "comment.toml"];
+  const content = (version: string) => Object.fromEntries(paths.map((path, i) => [path, [
+    "password =", 'service . "display" = ' + (i === 0 ? "" : "  # no value"),
+    `  ${version} fixture body`, "",
+  ].join("\n")]));
+  const h = await changesWorld(content("new"), content("old"));
+  const summary = await h.own.get(h.url);
+  assert.equal(summary.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  for (const path of paths) {
+    const response = await h.own.get(h.patch(path));
+    assert.equal(response.status, 200);
+    const patch = (response.json as { text: string }).text;
+    assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+    assert.doesNotMatch(summary.text, /(?:old|new) fixture body/);
+    assert.doesNotMatch(response.text, /(?:old|new) fixture body/);
+    assert.match(patch, /^-\[가림: 설정 비밀\]\n\+\[가림: 설정 비밀\]$/m);
+  }
+});
+
 test("FX9-TOML follow-up: lines inside arrays and inline tables cannot end the guard", async () => {
   const path = "settings.toml";
   const content = (version: string) => [

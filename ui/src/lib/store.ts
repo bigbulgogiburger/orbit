@@ -41,7 +41,7 @@ export const liveStore = createStore<Live>("connecting");
 export const changeStore = createStore(0);
 export const bumpChange = () => changeStore.set((n) => n + 1);
 /** 실행 기록에서 첫 쪽으로 확인할 수 없는 변경을 찾는 신호. 읽기 순서와 같은 번호를 쓴다. */
-export const runChangeStore = createStore<{ id: string | null; order: number } | null>(null);
+export const runChangeStore = createStore<{ id: string | null; projectId: string | null; order: number } | null>(null);
 
 // branch·변경 범위를 옮겨도 같은 저장소의 요청이 끝날 때까지 새 merge를 막는다.
 export const mergeRequests = createStore<ReadonlyMap<string, SeenGate>>(new Map());

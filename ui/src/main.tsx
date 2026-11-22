@@ -40,7 +40,8 @@ function connect() {
       const change: unknown = JSON.parse(event.data);
       if (typeof change === "object" && change !== null && "topic" in change && change.topic === "run") {
         const id = "id" in change && typeof change.id === "string" ? change.id : null;
-        runChangeStore.set({ id, order: nextReadOrder() });
+        const projectId = "projectId" in change && typeof change.projectId === "string" && change.projectId !== "" ? change.projectId : null;
+        runChangeStore.set({ id, projectId, order: nextReadOrder() });
       }
     } catch { /* 형식을 못 읽어도 아래 공통 다시 읽기는 계속한다. */ }
     // 여러 변경이 한꺼번에 와도 한 번만 다시 읽는다.
