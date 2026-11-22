@@ -177,13 +177,28 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   const pending = useRef<Promise<unknown> | null>(null);
   useEffect(() => () => { pending.current = null; }, []);
   const first = q.data;
-  const [uncheckedRunOrder, setUncheckedRunOrder] = useState(0);
+  const [uncheckedChanges, setUncheckedChanges] = useState(() => new Map<string | null, number>());
+  const [rereadOrder, setRereadOrder] = useState(0);
   const markRunChange = useEffectEvent(() => {
+    if (!filter.problemsOnly) return;
     const change = runChangeStore.get();
-    if (change === null || (filter.problemsOnly && first?.runs.some((run) => run.id === change.id))) return;
-    setUncheckedRunOrder(change.order);
+    if (change === null || first?.runs.some((run) => run.id === change.id)) return;
+    setUncheckedChanges((previous) => new Map(previous).set(change.id, change.order));
   });
   useEffect(() => runChangeStore.subscribe(() => markRunChange()), []);
+  // 새 첫 쪽에서 본 실행만 확인한다. 처음부터 다시 읽기를 눌렀으면 그때까지 받은 신호도 처리한다.
+  let outstanding = uncheckedChanges;
+  if (first && uncheckedChanges.size > 0) {
+    const readOrder = q.readOrder ?? 0;
+    const firstIds = new Set(first.runs.map((run) => run.id));
+    for (const [id, order] of uncheckedChanges) {
+      if (readOrder > order && (order <= rereadOrder || (id !== null && firstIds.has(id)))) {
+        if (outstanding === uncheckedChanges) outstanding = new Map(uncheckedChanges);
+        outstanding.delete(id);
+      }
+    }
+    if (outstanding !== uncheckedChanges) setUncheckedChanges(outstanding);
+  }
   let current = loaded;
   if (loaded && first && loaded.first !== first) {
     const gap = first.runs.length > 0 && !first.runs.some((run) => loaded.rows.has(run.id));
@@ -194,7 +209,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   }
   const page = current ? { runs: Array.from(current.rows.values(), ({ run }) => run), nextCursor: current.nextCursor } : first;
   // 첫 쪽만 갱신해도 그 아래에서 늦게 실패한 실행까지 읽었다는 뜻은 아니다.
-  const needsReread = filter.problemsOnly && uncheckedRunOrder > (current?.firstReadOrder ?? q.readOrder ?? 0);
+  const needsReread = filter.problemsOnly && outstanding.size > 0;
   const filtered = filter.problemsOnly || filter.hideObserveReads || !!filter.projectId;
   const projectName = filter.projectId ? dir.projects.find((p) => p.id === filter.projectId)?.name ?? "고른 프로젝트" : null;
   // 거른 목록이 비었을 때만 거르지 않은 전체가 하나라도 있는지 본다(ORB-312 1) — 0건이면 거르기 안내가 아니라 처음 빈 상태.
@@ -207,12 +222,13 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
     const next = { ...filter, ...patch };
     if (runsQuery(next) === runsQuery(filter)) return;
     resetPages();
+    setUncheckedChanges(new Map());
     setFilter(next);
   };
   async function loadMore(cursor: string) {
     if (!first || pending.current !== null || sessionChangeStore.get() !== null) return;
     // 첫 쪽을 다시 읽는 중이어도 이어 읽기의 경계는 누른 순간의 목록에 고정한다.
-    const initial = current ?? { first, firstReadOrder: q.readOrder ?? 0, rows: indexRunRows(first.runs, q.readOrder ?? 0), nextCursor: cursor };
+    const initial = current ?? { first, rows: indexRunRows(first.runs, q.readOrder ?? 0), nextCursor: cursor };
     const readOrder = nextReadOrder();
     const request = get<unknown>(runsQuery(filter, cursor));
     pending.current = request;
@@ -293,7 +309,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
         ) : needsReread ? (
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
             <p role="status" className="text-xs text-muted-foreground">실행 기록이 바뀌었어요. 이전 기록을 다시 확인해 주세요.</p>
-            <Button size="sm" variant="outline" onClick={() => { resetPages(); q.reload(); }}>처음부터 다시 읽기</Button>
+            <Button size="sm" variant="outline" onClick={() => { resetPages(); setRereadOrder(nextReadOrder()); q.reload(); }}>처음부터 다시 읽기</Button>
           </div>
         ) : !q.error && <p role="status" className="text-xs text-muted-foreground">{nextCursor === null ? "전체를 읽었어요." : "남은 기록을 확인하지 못했어요."}</p>}
       </Section>
@@ -304,7 +320,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
 type RunPage = { runs: Run[]; nextCursor?: string | null };
 type ReadRun = { run: Run; readOrder: number };
 type RunRowsById = Map<string, ReadRun>;
-type LoadedRuns = { first: RunPage; firstReadOrder: number; rows: RunRowsById; nextCursor: RunPage["nextCursor"]; loading: boolean; failed: boolean };
+type LoadedRuns = { first: RunPage; rows: RunRowsById; nextCursor: RunPage["nextCursor"]; loading: boolean; failed: boolean };
 
 function indexRunRows(runs: Run[], readOrder: number): RunRowsById {
   return new Map(runs.map((run) => [run.id, { run, readOrder }]));

@@ -177,7 +177,7 @@ export function scanFocus(web, attempts) {
       result.tabTargets = null;
       return result;
     }
-    result.tabComplete = allReached;
+    result.tabComplete = cycle && allReached;
     result.tabTrapped = cycle && !allReached;
     return result;
   };
