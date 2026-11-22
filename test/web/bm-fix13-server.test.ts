@@ -153,8 +153,8 @@ test("FX2-config: a quoted dotenv value can continue without indentation", async
 
 test("RVE-config: a setting closes only at a proven boundary", async () => {
   await assertMaskedSettings([
-    ["basic.toml", 'db.password = """', "", 'display = "ordinary"', '"""'],
-    ["literal.toml", "db.password = '''", "", 'display = "ordinary"', "'''"],
+    ["basic.toml", 'db.password = """', "", '[public]\ndisplay = "ordinary"', '"""'],
+    ["literal.toml", "db.password = '''", "", '[public]\ndisplay = "ordinary"', "'''"],
     ["continued.properties", "database.password = " + "\\", "", "display=ordinary", "closing line", "\\"],
     ["nested.json", '{\n"database password": [', '"', '"display":"ordinary"\n}', '"closing record"],', '",'],
     ["opaque.settings", "service_password = <<CUSTOM", "", "display ordinary", undefined, undefined, false],
@@ -217,6 +217,62 @@ test("FX7-TOML: only a confirmed table outside the secret block restores public 
       assert.equal(patch.includes(line), visible, `setting visibility: ${path}`);
     }
   }
+});
+
+test("FX9-TOML: string contents cannot establish TOML boundaries", async (t) => {
+  const fixtures = [
+    { name: "dotted basic key", header: '  service . "password" = """', close: '  """' },
+    { name: "dotted literal key", header: "  service . 'password' = '''", close: "  '''" },
+    { name: "no key on the opening line", header: '  notes = [\n    """', close: '    """\n  ]' },
+    { name: "non-secret key", header: '  a."b".c = """', close: '  """' },
+    { name: "same-indent non-secret key", header: 'notes = """', close: '"""' },
+    { name: "standalone dotted secret key", header: `a."b".'password' = """`, close: '"""', standalone: true },
+  ];
+  const content = (header: string, close: string, standalone: boolean, version: string) => [
+    ...(standalone ? [] : ['password = """', "first synthetic secret", '"""']),
+    header, "  [x]", `  ${version} synthetic body`, `password = '${version} synthetic setting'`,
+    close, '  ["public"]', `  display = "${version} display"`, "",
+  ].join("\n");
+  for (const { name, header, close, standalone = false } of fixtures) await t.test(name, async () => {
+    const path = "settings.toml";
+    const h = await changesWorld({ [path]: content(header, close, standalone, "new") }, { [path]: content(header, close, standalone, "old") });
+    const summary = await h.own.get(h.url);
+    const response = await h.own.get(h.patch(path));
+    assert.equal(summary.status, 200);
+    assert.equal(response.status, 200);
+    const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+    const patch = (response.json as { text: string }).text;
+    assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+    for (const result of [summary, response]) {
+      for (const value of ["first synthetic secret", "  [x]", "old synthetic body", "new synthetic body"]) {
+        assert.equal(result.text.includes(value), false, "string contents must stay masked");
+      }
+    }
+    assert.doesNotMatch(patch, /password = /, "a setting-shaped body line is not an assignment");
+    assert.match(patch, /-\s*display = "old display"\n\+\s*display = "new display"/);
+  });
+});
+
+test("FX9-TOML: dotted quoted secret keys and same-line triple quotes", async () => {
+  const path = "settings.toml";
+  const content = (version: string) => [
+    `a."b".'password' = """${version} synthetic value"""`,
+    'display = """x""" # """', "note = '''x''' # '''", `same_scope = "${version} before table"`,
+    '  ["public"]', `  label = "${version} label"`, "",
+  ].join("\n");
+  const h = await changesWorld({ [path]: content("new") }, { [path]: content("old") });
+  const summary = await h.own.get(h.url);
+  const response = await h.own.get(h.patch(path));
+  assert.equal(summary.status, 200);
+  assert.equal(response.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string } }[] };
+  const patch = (response.json as { text: string }).text;
+  assert.equal(files.find(f => f.path === path)?.patch?.text, patch);
+  for (const result of [summary, response]) {
+    assert.equal(result.text.includes("synthetic value"), false);
+    assert.equal(result.text.includes("before table"), false, "an assignment cannot end the TOML guard");
+  }
+  assert.match(patch, /-\s*label = "old label"\n\+\s*label = "new label"/);
 });
 
 test("RVA394-large: small hunks stay available above the blob limit and unknown context is masked", async () => {
