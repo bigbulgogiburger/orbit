@@ -320,6 +320,53 @@ test("FX8 오래된 실행이 늦게 실패하면 거른 목록을 처음부터 
   assert.match(render().text, /전체를 읽었어요/);
 });
 
+test("FX9 첫 쪽을 새로 읽으면 거기서 확인한 변경 신호만 풀어요", async () => {
+  const first = { ...oldRun, id: "run-first" };
+  const older = { ...oldRun, id: "run-older" };
+  const failed = { ...oldRun, id: "run-new-failure", status: "failed", summary: "새 실패" };
+  const newer = { ...failed, id: "run-newer-failure" };
+  const path = runFilter.runsQuery({ ...runFilter.DEFAULT_RUN_FILTER, problemsOnly: true });
+  let order = 1;
+  const responses = {
+    [LIST_PATH]: { data: { runs: [first], nextCursor: first.id }, readOrder: order },
+    [path]: { data: { runs: [first], nextCursor: first.id }, readOrder: order },
+  };
+  let change: { id: string | null; order: number } | null = null;
+  let notify = () => {};
+  const render = runsScreen({ asked: false, id: null }, responses,
+    async () => ({ runs: [older], nextCursor: null }), "", () => ++order, true, {
+      runChangeStore: { get: () => change, subscribe: (listener) => { notify = listener; return () => {}; } },
+      reload: () => {},
+    });
+  const button = (name: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === name);
+  const click = (name: string) => (button(name)!.props.onClick as () => void)();
+  const signal = (id: string | null) => { change = { id, order: ++order }; notify(); };
+  const showFirst = (runs: typeof first[], readOrder = ++order) => {
+    responses[path] = { data: { runs, nextCursor: first.id }, readOrder };
+  };
+
+  click("실패·보류만");
+  click("더 보기");
+  await new Promise((done) => setImmediate(done));
+  assert.match(render().text, /전체를 읽었어요/);
+
+  const olderRead = ++order;
+  signal(failed.id);
+  showFirst([failed, first], olderRead);
+  assert.ok(button("처음부터 다시 읽기"), "the first request started before the signal");
+  showFirst([failed, first]);
+  const fresh = render();
+  assert.equal(fresh.nodes.find((n) => n.type === "IdChip")?.props.id, failed.id);
+  assert.match(fresh.text, /전체를 읽었어요/);
+  assert.equal(button("처음부터 다시 읽기"), undefined);
+
+  signal(null);
+  signal(newer.id);
+  showFirst([newer, failed, first]);
+  assert.ok(button("처음부터 다시 읽기"), "the signal without an ID is still outstanding");
+  assert.doesNotMatch(render().text, /전체를 읽었어요/);
+});
+
 test("RVF 새 첫 쪽이 이미 본 기록과 겹치지 않으면 새 경계부터 사이 기록을 읽어요", async () => {
   const run = (id: string) => ({ ...oldRun, id });
   const first = run("run-first"), older = run("run-older"), latest = run("run-latest"), middle = run("run-middle");
