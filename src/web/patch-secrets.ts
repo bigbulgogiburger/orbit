@@ -241,6 +241,7 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
     pos = end + 1;
     const insideTomlString = tomlScope.quote !== "";
     const insideTomlCollection = tomlScope.closes.length !== 0;
+    const tomlTop = toml && !insideTomlString && !insideTomlCollection;
     if (toml) readTomlLine(row, tomlScope);
     if (block && block.boundary.kind !== "indent") {
       const boundary = block.boundary;
@@ -255,7 +256,6 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
     if (block || guard) {
       const indent = /^[ \t]*/.exec(row)![0];
       const content = row.slice(indent.length);
-      const tomlTop = toml && !insideTomlCollection && tomlScope.quote === "" && tomlScope.closes.length === 0;
       const table = tomlTop && TOML_TABLE.test(content);
       const tomlMatch = tomlTop ? TOML_SETTING.exec(row) : null;
       const tomlAssignment = tomlMatch && /^[^ \t#]/.test(row.slice(tomlMatch[0].length)) && tomlKey(tomlMatch) !== null ? tomlMatch : null;
@@ -272,8 +272,10 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
         finish(line - 1);
         block = null;
       }
-      // TOML peers must stay at the top level throughout their line.
-      if (guard && (table || (guardPeer && (toml || confirmedPeer(row, content, guard, match, documentMarker))))) {
+      // A multiline assignment can end the indent block, while the guard still covers its body.
+      if (guard && (table || (guardPeer && (toml
+        ? tomlScope.quote === "" && tomlScope.closes.length === 0
+        : confirmedPeer(row, content, guard, match, documentMarker))))) {
         extra.add(guard.start, line - 1);
         guard = null;
       }
