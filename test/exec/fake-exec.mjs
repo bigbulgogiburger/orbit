@@ -13,7 +13,8 @@
 //  · docker rm -f <이름> — 이미 끝나 지워진 컨테이너처럼 "No such container"(1). rmFails 면 지우지 못함(1).
 //  · ssh … <dest> -- <말…> — 원격 대신 이 PC 에서 돌린다. 원격 경로 앞머리는 map 으로 이 PC 폴더로 바꾸고, `env -C <dir>` 는 그 폴더에서 돈다.
 //    원격의 `mkdir -m 700 <경로>` 는 새 폴더를 만들고(이미 있으면 실패), `dd of=<경로>` 는 stdin 을 그 파일에 쓰고, `rm -f|-rf <경로…>` 는 지운다(원격 POSIX 도구 흉내). hangOn: 이 낱말이 든 원격 명령은 답하지 않는다(무응답).
-//    hangAfter: 이 낱말이 든 원격 명령은 돌리되 끝나도 답하지 않는다(원격은 했는데 답을 못 받음, #60). `test -e <경로>` 는 있으면 0·없으면 1.
+//    hangAfter: 이 낱말이 든 원격 명령은 돌리되 끝나도 답하지 않는다(원격은 했는데 답을 못 받음, #60). hangAfterReadyFile 은 명령과 선택한 잠금이 성공한 뒤 남긴다.
+//    `test -e <경로>` 는 있으면 0·없으면 1.
 //    lockAfterAdd: worktree add 가 끝난 뒤 그 worktree 를 initializing 으로 잠가 둔다(만들다 죽은 git 흉내).
 //    failOn: 이 낱말이 든 원격 명령은 연결 실패(255)로 끝난다.
 import { spawn, spawnSync } from "node:child_process";
@@ -33,7 +34,7 @@ function run(cmd, args, cwd, shell, env = process.env, hangAfter = false, afterE
   });
   // hangAfter: 명령은 끝까지 돌렸지만 답이 돌아오지 않는 연결 흉내 — 끝난 뒤에도 이 가짜가 나가지 않는다.
   c.on("exit", (code) => {
-    afterExit?.();
+    if (code === 0) afterExit?.();
     if (hangAfter) setTimeout(() => process.exit(code ?? 1), 600_000);
     else process.exit(code ?? 1);
   });
@@ -188,8 +189,15 @@ if (tool === "docker") {
     } else {
       // lockAfterAdd: 만들다 죽은 git 흉내 — worktree add 뒤 그 worktree 를 initializing 으로 잠근 채 둔다.
       const lock = s.lockAfterAdd === true && words[0] === "git" && words.includes("worktree") && words.includes("add");
-      const afterExit = lock ? () => spawnSync("git", ["-C", words[2], "worktree", "lock", "--reason", "initializing", words[words.length - 2]], { stdio: "ignore", windowsHide: true }) : undefined;
-      run(words[0], words.slice(1), cwd, win, process.env, typeof s.hangAfter === "string" && remoteCmd.includes(s.hangAfter), afterExit);
+      const hang = typeof s.hangAfter === "string" && remoteCmd.includes(s.hangAfter);
+      const afterExit = () => {
+        if (lock) {
+          const r = spawnSync("git", ["-C", words[2], "worktree", "lock", "--reason", "initializing", words[words.length - 2]], { stdio: "ignore", windowsHide: true });
+          if (r.status !== 0) return;
+        }
+        if (hang && typeof s.hangAfterReadyFile === "string") writeFileSync(s.hangAfterReadyFile, "ready");
+      };
+      run(words[0], words.slice(1), cwd, win, process.env, hang, afterExit);
     }
   }
 } else if (tool === "taskkill") {

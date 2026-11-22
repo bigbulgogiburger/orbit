@@ -101,10 +101,12 @@ switch (mode) {
   case "raw": // 인자 경로의 파일을 글자 그대로 stdout 에 낸다(구조화 출력 실측 표본과 그 변형 — helpers.ts writeStructuredAgent)
     process.stdout.write(readFileSync(arg, "utf8"));
     break;
-  case "orphan": // stdout·stderr 파이프를 쥔 자식을 남기고 먼저 끝난다(20초 뒤 자식도 끝난다)
-    out([]);
-    spawn(process.execPath, ["-e", "setTimeout(() => {}, 20000)"], { detached: true, stdio: "inherit" }).unref();
+  case "orphan": { // stdout·stderr 파이프를 쥔 자식을 남기고 먼저 끝난다(20초 뒤 자식도 끝난다)
+    // 자식이 직접 출력해야 findings 가 남았을 때 파이프를 쥔 자식도 떴음을 알 수 있다.
+    const script = "setTimeout(() => {}, 20000); console.log(JSON.stringify({ findings: [] }));";
+    spawn(process.execPath, ["-e", script], { detached: true, stdio: "inherit", windowsHide: true }).unref();
     break;
+  }
   default:
     process.exit(9);
 }
