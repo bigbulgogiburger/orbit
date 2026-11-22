@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after } from "node:test";
+import { openJob } from "../../src/brains/winjob.ts";
 import { fakeBin } from "../exec/helpers.ts";
 import { runCheck } from "../../src/runner/check.ts";
 import { type CommandOptions, runArgv, runCommand, UNCONFIRMED_KILL_NOTE } from "../../src/runner/proc.ts";
@@ -27,6 +28,38 @@ test("제한 시간 + 유예가 지나면 파이프를 쥔 자식이 남아 있�
   assert.match(r.stdout, /findings/);
   // 가짜 자식이 기동하고 출력할 시간을 4초 준다. 총 한도 11초는 20초 수명의 자식을 기다리면 넘는다.
   assert.ok(took < 11_000, `돌아오는 데 ${took}ms 걸렸다`);
+});
+
+test("FX7-job: 실제 작업 개체에서 파이프를 쥔 자식도 시간 초과 뒤 정리하고 출력을 남긴다", async (t) => {
+  const lifecycle: string[] = [];
+  const started = Date.now();
+  const r = await run("orphan", 4, {
+    openBox: async (options) => {
+      const box = await openJob(options);
+      assert.ok(!("error" in box), "Windows 작업 개체를 열지 못했다");
+      // 실제 정리의 응답과 순서를 기록하고, 회귀로 닫기가 빠져도 시험이 상자를 닫는다.
+      const close = box.close;
+      t.after(async () => { await close(); });
+      for (const operation of ["kill", "settle", "close"] as const) {
+        const call = box[operation];
+        t.mock.method(box, operation, async () => {
+          const ok = await call();
+          lifecycle.push(`${operation}:${ok}`);
+          return ok;
+        });
+      }
+      return box;
+    },
+  });
+  const took = Date.now() - started;
+  assert.equal(r.timedOut, true);
+  assert.equal(r.exitCode, "unknown");
+  assert.match(r.stdout, /findings/);
+  assert.ok(took < 11_000, `돌아오는 데 ${took}ms 걸렸다`);
+  if (process.platform === "win32") {
+    assert.equal(r.note, undefined, "작업 개체에 넣고 정리했음을 확인해야 한다");
+    assert.deepEqual(lifecycle, ["kill:true", "settle:true", "close:true"]);
+  }
 });
 
 test("대조: 평범한 명령은 기다림 없이 끝나고 timedOut 이 아니다", async () => {
