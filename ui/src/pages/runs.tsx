@@ -1,7 +1,7 @@
 // 실행 기록 — 에이전트가 깨어나 한 일(지켜보기·맡기기·정기 점검·알림·배포·관측). 비용은 구조 이벤트에서만 읽는다.
 // 결과·사유 코드는 run-text 표로 한국어 문장이 되고, 원래 코드는 작은 보조 표지(CodeHint)로만 보인다(ORB-255).
 import { Coins } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
@@ -14,7 +14,7 @@ import type { RunFocus } from "@/lib/route";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS } from "@/lib/labels";
 import { DEFAULT_RUN_FILTER, type RunFilter, runsQuery } from "@/lib/run-filter";
-import { sessionChangeStore } from "@/lib/store";
+import { runChangeStore, sessionChangeStore } from "@/lib/store";
 import { runsEmpty, runsListEmpty } from "@/lib/empty";
 import { type RunLine, reviewBadge, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
@@ -177,6 +177,13 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   const pending = useRef<Promise<unknown> | null>(null);
   useEffect(() => () => { pending.current = null; }, []);
   const first = q.data;
+  const [uncheckedRunOrder, setUncheckedRunOrder] = useState(0);
+  const markRunChange = useEffectEvent(() => {
+    const change = runChangeStore.get();
+    if (change === null || (filter.problemsOnly && first?.runs.some((run) => run.id === change.id))) return;
+    setUncheckedRunOrder(change.order);
+  });
+  useEffect(() => runChangeStore.subscribe(() => markRunChange()), []);
   let current = loaded;
   if (loaded && first && loaded.first !== first) {
     const gap = first.runs.length > 0 && !first.runs.some((run) => loaded.rows.has(run.id));
@@ -186,21 +193,26 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
     setLoaded(current);
   }
   const page = current ? { runs: Array.from(current.rows.values(), ({ run }) => run), nextCursor: current.nextCursor } : first;
+  // 첫 쪽만 갱신해도 그 아래에서 늦게 실패한 실행까지 읽었다는 뜻은 아니다.
+  const needsReread = filter.problemsOnly && uncheckedRunOrder > (current?.firstReadOrder ?? q.readOrder ?? 0);
   const filtered = filter.problemsOnly || filter.hideObserveReads || !!filter.projectId;
   const projectName = filter.projectId ? dir.projects.find((p) => p.id === filter.projectId)?.name ?? "고른 프로젝트" : null;
   // 거른 목록이 비었을 때만 거르지 않은 전체가 하나라도 있는지 본다(ORB-312 1) — 0건이면 거르기 안내가 아니라 처음 빈 상태.
   const any = useApi<{ runs: Run[] }>(filtered && page?.runs.length === 0 ? "/api/runs?limit=1" : null);
+  function resetPages() {
+    pending.current = null;
+    setLoaded(null);
+  }
   const set = (patch: Partial<RunFilter>) => {
     const next = { ...filter, ...patch };
     if (runsQuery(next) === runsQuery(filter)) return;
-    pending.current = null;
-    setLoaded(null);
+    resetPages();
     setFilter(next);
   };
   async function loadMore(cursor: string) {
     if (!first || pending.current !== null || sessionChangeStore.get() !== null) return;
     // 첫 쪽을 다시 읽는 중이어도 이어 읽기의 경계는 누른 순간의 목록에 고정한다.
-    const initial = current ?? { first, rows: indexRunRows(first.runs, q.readOrder ?? 0), nextCursor: cursor };
+    const initial = current ?? { first, firstReadOrder: q.readOrder ?? 0, rows: indexRunRows(first.runs, q.readOrder ?? 0), nextCursor: cursor };
     const readOrder = nextReadOrder();
     const request = get<unknown>(runsQuery(filter, cursor));
     pending.current = request;
@@ -269,7 +281,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
         ) : (
           <RunRows runs={runs} estop={estop} />
         )}
-        {typeof nextCursor === "string" && nextCursor !== "" ? (
+        {typeof nextCursor === "string" && nextCursor !== "" && (current !== null || !needsReread) ? (
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
             <p role={current?.failed ? "alert" : "status"} className="text-xs text-muted-foreground">
               {current?.failed ? "이전 기록을 이어 읽지 못했어요." : "아직 더 읽을 기록이 있어요."}
@@ -277,6 +289,11 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
             <Button size="sm" variant="outline" disabled={current?.loading} aria-busy={current?.loading} onClick={() => void loadMore(nextCursor)}>
               {current?.loading ? "이전 기록을 읽는 중…" : "더 보기"}
             </Button>
+          </div>
+        ) : needsReread ? (
+          <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+            <p role="status" className="text-xs text-muted-foreground">실행 기록이 바뀌었어요. 이전 기록을 다시 확인해 주세요.</p>
+            <Button size="sm" variant="outline" onClick={() => { resetPages(); q.reload(); }}>처음부터 다시 읽기</Button>
           </div>
         ) : !q.error && <p role="status" className="text-xs text-muted-foreground">{nextCursor === null ? "전체를 읽었어요." : "남은 기록을 확인하지 못했어요."}</p>}
       </Section>
@@ -287,7 +304,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
 type RunPage = { runs: Run[]; nextCursor?: string | null };
 type ReadRun = { run: Run; readOrder: number };
 type RunRowsById = Map<string, ReadRun>;
-type LoadedRuns = { first: RunPage; rows: RunRowsById; nextCursor: RunPage["nextCursor"]; loading: boolean; failed: boolean };
+type LoadedRuns = { first: RunPage; firstReadOrder: number; rows: RunRowsById; nextCursor: RunPage["nextCursor"]; loading: boolean; failed: boolean };
 
 function indexRunRows(runs: Run[], readOrder: number): RunRowsById {
   return new Map(runs.map((run) => [run.id, { run, readOrder }]));
@@ -303,10 +320,10 @@ function isRunRow(value: unknown): value is Run {
     (usage == null || (typeof usage.in === "number" && typeof usage.out === "number"));
 }
 
-function readContinuation(value: unknown, readOrder: number): { rows: RunRowsById; nextCursor: RunPage["nextCursor"] } {
+function readContinuation(value: unknown, readOrder: number): { rows: RunRowsById; nextCursor: string | null } {
   if (typeof value !== "object" || value === null) throw new Error("이전 실행 기록 응답을 읽지 못했어요");
   const { runs, nextCursor } = value as Partial<RunPage>;
-  if (!Array.isArray(runs) || !runs.every(isRunRow) || (nextCursor != null && (typeof nextCursor !== "string" || nextCursor === ""))) {
+  if (!Array.isArray(runs) || !runs.every(isRunRow) || (nextCursor !== null && (typeof nextCursor !== "string" || nextCursor === ""))) {
     throw new Error("이전 실행 기록 응답을 읽지 못했어요");
   }
   return { rows: indexRunRows(runs, readOrder), nextCursor };

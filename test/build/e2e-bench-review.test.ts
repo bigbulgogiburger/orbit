@@ -173,6 +173,38 @@ test("RVF benchmark compares one-, two- and three-element cycles with the screen
     { one: false, two: false, three: false, complete: true, single: true, unknown: null, budget: null, changed: null, unexpected: null });
 });
 
+test("FX8 benchmark default focus budget covers 20 stops and preserves confirmed traps", async () => {
+  const { scanFocus } = await import(moduleUrl("a11y-scan"));
+  const { collectEvidence } = await import(moduleUrl("score-evidence"));
+  const walk = (targets: number[] | null, stops: number[], missingRing?: number) => {
+    let step = 0;
+    return scanFocus((command: string, source: string) => {
+      if (command === "press") { step++; return { ok: true }; }
+      if (source.includes("tabTargets")) return { ok: true, out: JSON.stringify({ tabTargets: targets }) };
+      const id = stops[step];
+      assert.notEqual(id, undefined, `unexpected Tab at ${step}`);
+      return { ok: true, out: JSON.stringify(id === 0 ? { none: true } : { id, ring: id !== missingRing }) };
+    });
+  };
+  const targets = Array.from({ length: 20 }, (_, index) => index + 1);
+  const fullCycle = [0, ...targets, 0, 1];
+  const largeTargets = Array.from({ length: 513 }, (_, index) => index + 1);
+  const complete = walk(targets, fullCycle);
+  const hiddenRing = walk(targets, fullCycle, 19);
+  const trapped = walk(targets, [0, 1, 2, 1]);
+  const unknown = walk(null, [0, 1, 2, 1]);
+  const capped = walk(largeTargets, [0, ...largeTargets.slice(0, 512)]);
+  assert.deepEqual(complete, { tabComplete: true, tabTrapped: false, tabTargets: 20, tabStops: 20, tabStopsWithRing: 20 });
+  assert.equal(hiddenRing.tabStopsWithRing, 19);
+  assert.equal(trapped.tabTrapped, true);
+  assert.equal(trapped.tabStops, 2);
+  assert.equal(unknown.tabTargets, null);
+  assert.equal(capped.tabStops, 512);
+  const { rows } = collectEvidence({}, {}, {}, { complete, hiddenRing, trapped, unknown, capped });
+  assert.deepEqual(Object.fromEntries(rows.map((row: { key: string; auto: Record<string, unknown> }) => [row.key, row.auto["8.3"]])),
+    { complete: true, hiddenRing: false, trapped: false, unknown: null, capped: null });
+});
+
 test("RVF benchmark browser expressions share focus identities and exclude unavailable controls", async () => {
   const { scanFocus } = await import(moduleUrl("a11y-scan"));
   function button({ disabled = false, inert = false, hidden = false, tabIndex = 0 } = {}) {
