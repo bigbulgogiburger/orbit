@@ -10,6 +10,7 @@ import { audit } from "../core/audit.ts";
 import { all, jsonCol, one, run } from "../core/db.ts";
 import { OrbitError, idOf, oneOfValue, text } from "../core/errors.ts";
 import { cleanupWork, runForApp } from "../core/drain.ts";
+import { registeredSecretValues } from "../core/hooks.ts";
 import { getAgent } from "../org/agents.ts";
 import { type Project, getProject } from "../org/projects.ts";
 import { blobOid, resolveCommit, tryGit as tryGitSync, tryGitAsync } from "../runner/git.ts";
@@ -279,7 +280,7 @@ export async function customCheck(app: App, repo: { path: string; rootCommit: st
 }
 
 async function customCheckWork(app: App, repo: { path: string; rootCommit: string }, commit: string, name: string): Promise<CheckOut> {
-  const secrets = secretValues(app.env);
+  const secrets = secretValues(app.env, registeredSecretValues(app));
   const mask = outputMasker(secrets);
   const f = pinPath(app.home, repo.rootCommit);
   if (!existsSync(f)) return { outcome: "no-command", summary: "고정한 정책이 없어요", problems: [`고정한 정책이 없어 명령 ${name} 을 찾지 못했어요`], details: [] };

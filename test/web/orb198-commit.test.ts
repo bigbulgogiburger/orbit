@@ -4,18 +4,118 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createBudget, usageOfBudget } from "../../src/budget/budget.ts";
-import { all, one } from "../../src/core/db.ts";
-import { ensureClarify } from "../../src/clarify/store.ts";
+import { all, one, run } from "../../src/core/db.ts";
+import { createSession, ensureClarify, saveSession } from "../../src/clarify/store.ts";
 import { delegationDone } from "../../src/delegate/index.ts";
+import { updateAgent } from "../../src/org/agents.ts";
 import { addPerson } from "../../src/org/projects.ts";
 import { listRuns } from "../../src/org/runs.ts";
-import { getWork } from "../../src/org/work.ts";
+import { createWork, getWork } from "../../src/org/work.ts";
 import { mintLoginToken } from "../../src/web/auth.ts";
-import { ask } from "../clarify/helpers.ts";
+import { ask, seen } from "../clarify/helpers.ts";
 import { GOOD_FILL, answer, workDraft, workWorld } from "../clarify/work-helpers.ts";
 import { call, cleanup, client, login, serve } from "./helpers.ts";
 
 after(cleanup);
+
+test("RVP13-1 legacy chat is masked in detail, list and the next model prompt", async () => {
+  const w = await web();
+  const actor = `person:${w.owner.id}`;
+  const session = createSession(w.app, { purpose: "work", projectId: w.project.id, agentId: w.agent.id, brain: "reader" }, actor);
+  const token = mintLoginToken(w.app, w.owner.id);
+  const shaped = "L".repeat(32);
+  session.asked = 4;
+  session.chat = [{ role: "human", text: `old chat: ${token}` }];
+  session.slots = { goal: `old goal: http://localhost:4747/login?t=${shaped}` };
+  assert.equal(saveSession(w.app, session, null), true);
+  const stored = () => one<{ data: string }>(w.app.db, "SELECT data FROM clarify_sessions WHERE id = ?", session.id)!.data;
+  const before = stored();
+  const path = `/api/clarify/${session.id}`;
+  for (const response of [
+    await w.o.get(path),
+    await w.o.get(`/api/clarify?purpose=work&agentId=${w.agent.id}`),
+  ]) {
+    assert.equal(response.status, 200);
+    assert.match(response.text, /old chat: \*\*\*/);
+    assert.match(response.text, /old goal: http:\/\/localhost:4747\/login\?t=\*\*\*/);
+    assert.equal(response.text.includes(token) || response.text.includes(shaped), false);
+  }
+  assert.equal(stored(), before);
+  const count = seen.length;
+  const next = await w.o.post(`${path}/turn`, { text: "next message" });
+  assert.equal(next.status, 200);
+  assert.equal(seen.length, count + 1);
+  const prompt = seen.at(-1)!.prompt;
+  assert.match(prompt, /old chat: \*\*\*/);
+  assert.match(prompt, /old goal: http:\/\/localhost:4747\/login\?t=\*\*\*/);
+  assert.match(prompt, /next message/);
+  assert.equal(prompt.includes(token) || prompt.includes(shaped), false);
+  const saved = JSON.parse(stored()) as { chat: { text: string; summary?: boolean }[]; slots: { goal: string } };
+  assert.equal(saved.chat[0]?.text === session.chat[0]!.text && saved.slots.goal === session.slots.goal, true, "the next turn preserves stored history");
+  const summary = saved.chat.find((line) => line.summary);
+  assert.ok(summary);
+  assert.equal(summary.text.includes(shaped), false, "a new summary copied a credential from a legacy slot");
+});
+
+for (const surface of ["detail", "lists", "delegate", "priority"] as const) {
+  test(`RVP13-1 legacy issue text is masked at ${surface}`, async () => {
+    const w = await web();
+    const token = mintLoginToken(w.app, w.owner.id);
+    const shaped = "C".repeat(32);
+    const item = createWork(w.app, { projectId: w.project.id, title: "placeholder", assigneeAgentId: w.agent.id }, "test");
+    const title = `legacy title: ${token}`;
+    const body = `legacy body: x-orbit-csrf: ${shaped}`;
+    run(w.app.db, "UPDATE work_items SET title = ?, body = ? WHERE id = ?", title, body, item.id);
+    const path = `/api/work/${item.id}`;
+    const stored = () => one<{ title: string; body: string; priority: string }>(w.app.db, "SELECT title, body, priority FROM work_items WHERE id = ?", item.id);
+    const before = stored();
+    let text: string;
+    if (surface === "detail") {
+      updateAgent(w.app, w.agent.id, w.agent.version, { autoPickup: true }, "test");
+      const next = createWork(w.app, { projectId: w.project.id, title: "Earlier in the queue", priority: "P1" }, "test");
+      run(w.app.db, "UPDATE work_items SET title = ? WHERE id = ?", `earlier issue: ${token}`, next.id);
+      const result = await w.o.get(path);
+      assert.equal(result.status, 200);
+      const detail = result.json as { pickup: { after: { id: string; title: string } } };
+      assert.equal(detail.pickup.after.id, next.id);
+      assert.equal(detail.pickup.after.title.includes(token), false, "the next issue's title leaked a credential in the detail response");
+      assert.equal(detail.pickup.after.title, "earlier issue: ***");
+      text = result.text;
+      assert.deepEqual(stored(), before);
+    } else if (surface === "lists") {
+      const items = await w.o.get(`/api/work?projectId=${w.project.id}`);
+      const project = await w.o.get(`/api/projects/${w.project.id}`);
+      assert.equal(items.status, 200);
+      assert.equal(project.status, 200);
+      for (const response of [items, project]) {
+        assert.equal(response.text.includes(token) || response.text.includes(shaped), false);
+        assert.match(response.text, /legacy title: \*\*\*/);
+        assert.match(response.text, /legacy body: x-orbit-csrf: \*\*\*/);
+      }
+      assert.deepEqual(stored(), before);
+      text = items.text;
+    } else if (surface === "delegate") {
+      const count = seen.length;
+      const result = await w.o.post(`${path}/delegate`, { version: item.version });
+      assert.equal(result.status, 200);
+      const started = result.json as { runId: string; status: string };
+      assert.equal(started.status, "running");
+      await settle(started.runId);
+      assert.equal(seen.length, count + 1);
+      text = seen.at(-1)!.prompt;
+      assert.deepEqual(stored(), before);
+    } else {
+      const result = await w.o.patch(path, { version: item.version, priority: "P2" });
+      assert.equal(result.status, 200);
+      const row = stored()!;
+      assert.equal(row.priority, "P2");
+      text = JSON.stringify({ response: result.json, row });
+    }
+    assert.equal(text.includes(token) || text.includes(shaped), false);
+    assert.match(text, /legacy title: \*\*\*/);
+    assert.match(text, /legacy body: x-orbit-csrf: \*\*\*/);
+  });
+}
 
 type View = { id: string; status: string; asked: number; turns: number; draft: { title: string; body: string; kind: string; priority: string } | null; workItemId: string | null; repo: { read: boolean; reason: string | null } | null };
 type Turn = { session: View; result: string };
@@ -182,8 +282,10 @@ test("ORB-413 current Orbit credentials are masked in work chat, commits, and di
   const sid = other.cookie.split("=")[1]!;
   const plain = "토큰을 넣어 주세요";
   const values = [pendingLogin, sid, other.csrf];
-  const raw = `${plain} ${values.map((v) => `prefix-${v}-suffix`).join(" ")}`;
-  const expected = `${plain} ${values.map(() => "prefix-***-suffix").join(" ")}`;
+  // A login hash matches a complete base64url run. Live session values can
+  // also be recognized inside a longer run because their exact values are in memory.
+  const raw = `${plain} prefix(${pendingLogin})suffix prefix-${sid}-suffix prefix-${other.csrf}-suffix`;
+  const expected = `${plain} prefix(***)suffix prefix-***-suffix prefix-***-suffix`;
   const start = await w.o.post("/api/clarify", { purpose: "work", agentId: w.agent.id, text: raw });
   assert.equal(start.status, 200, start.text);
   assert.ok(start.text.includes(expected), "대화 응답에서 현재 인증 값을 가리지 않았다");

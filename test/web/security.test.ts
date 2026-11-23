@@ -38,6 +38,23 @@ test("ORB-413 unexpected web errors mask pasted Orbit credentials before stderr"
   }
 });
 
+test("RVP13-10 redacting another session's secret does not extend its idle lifetime", async (t) => {
+  const c = clock();
+  const { app, owner, other, ws } = await world(c.now);
+  const busy = client(ws, await login(app, ws, owner.id));
+  const idle = await login(app, ws, other.id);
+  const logs: string[] = [];
+  t.mock.method(process.stderr, "write", (chunk: unknown) => { logs.push(String(chunk)); return true; });
+  c.advance(11 * 3600_000);
+  const result = await busy.post("/api/orb413-diagnostic", { text: `other session: ${idle.csrf}` });
+  assert.equal(result.status, 500);
+  assert.ok(logs.join("").includes("other session: ***"));
+  assert.equal(logs.join("").includes(idle.csrf), false);
+  c.advance(3600_000 + 1);
+  assert.equal((await busy.get("/api/session")).status, 200);
+  assert.equal((await client(ws, idle).get("/api/session")).status, 401);
+});
+
 test("startWeb: 루프백이 아닌 주소에는 띄우지 않는다", async () => {
   const app = memApp();
   await assert.rejects(startWeb(app, { port: 0, host: "0.0.0.0" }), /루프백/);

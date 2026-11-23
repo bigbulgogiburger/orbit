@@ -4,8 +4,10 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
+import { one } from "../../src/core/db.ts";
 import { REQUIRED_ADMISSIONS, hasAdmission, registerAdmission } from "../../src/core/hooks.ts";
 import { OrbitError } from "../../src/core/errors.ts";
+import { createChannel } from "../../src/gateway/store.ts";
 import { createRoutine, getRoutine, listWakes, reconcile, setEstop, updateRoutine } from "../../src/heartbeat/index.ts";
 import { secretsCheck } from "../../src/heartbeat/routines.ts";
 import { listNotifications } from "../../src/notify/notify.ts";
@@ -15,7 +17,7 @@ import { listWork } from "../../src/org/work.ts";
 import { gitSpawns } from "../../src/runner/git.ts";
 import { pinPolicy } from "../../src/runner/policy.ts";
 import { policyText, write } from "../runner/helpers.ts";
-import { cleanup, clock } from "../web/helpers.ts";
+import { cleanup, client, clock, login, serve } from "../web/helpers.ts";
 import { unattendedCard, world } from "./helpers.ts";
 
 for (const n of new Set(Object.values(REQUIRED_ADMISSIONS).flat())) if (!hasAdmission(n)) registerAdmission(n, () => ({ ok: true }));
@@ -162,6 +164,32 @@ test("custom(정책 명령): 무인 실행 조건이 없으면 건너뛰고(no_i
   assert.deepEqual(t.results.map((x) => [x.work, x.status, x.reason]), [["routine", "done", "ok"]], JSON.stringify(t));
   assert.match(getRoutine(w.app, r.id).lastResult?.summary ?? "", /test: 종료 코드 0/);
   assert.deepEqual(calls.filter((a) => a[0] === "worktree").map((a) => a.slice(0, 2).join(" ")), ["worktree add", "worktree remove", "worktree prune"], "정기 점검의 worktree 쓰기가 동기가 아니다");
+});
+
+test("RVP13-3 a custom routine masks registered channel values before saving and listing its notification", async () => {
+  const c = clock(new Date());
+  const token = "1234567890:MockRoutineChannelSecretABCDEFG12345";
+  const w = world({ now: c.now, files: {
+    "routine.mjs": `if (process.env.ORBIT_TG) throw new Error("channel environment escaped");\nconsole.error("routine diagnostic " + ${JSON.stringify(token)});\n`,
+  } });
+  w.app.env.ORBIT_TG = token;
+  createChannel(w.app, { kind: "telegram", name: "routine fixture", config: { chatId: "123" }, secretEnv: "ORBIT_TG" }, "test");
+  pinPolicy(w.home, w.root, policyText({ commands: [{ name: "diagnose", run: "node routine.mjs", report: "tap" }] }));
+  unattendedCard(w);
+  const routine = createRoutine(w.app, { projectId: w.project.id, kind: "custom", command: "diagnose", schedule: "* * * * *" }, "test");
+  c.advance(61_000);
+  await reconcile(w.app);
+  assert.equal(getRoutine(w.app, routine.id).lastResult?.outcome, "ok");
+  const row = one<{ body: string }>(w.app.db, "SELECT body FROM notifications WHERE kind = 'heartbeat.routine' AND project_id = ?", w.project.id);
+  assert.ok(row);
+  assert.equal(row.body.includes(token), false);
+  assert.match(row.body, /routine diagnostic \*\*\*/);
+  const ws = await serve(w.app);
+  const o = client(ws, await login(w.app, ws, w.owner.id));
+  const list = await o.get(`/api/notifications?projectId=${w.project.id}`);
+  assert.equal(list.status, 200);
+  assert.equal(list.text.includes(token), false);
+  assert.match(list.text, /routine diagnostic \*\*\*/);
 });
 
 test("reject: 비밀 스캔은 토큰 모양의 파일 이름도 가린다 - 결과·이슈·알림에 이름 속 토큰이 남지 않는다(Codex r1)", async () => {

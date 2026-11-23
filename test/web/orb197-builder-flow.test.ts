@@ -22,15 +22,21 @@ test("ORB-413 unregistered Orbit credential shapes are masked in builder chat", 
   const ws = await serve(w.app);
   const o = client(ws, await login(w.app, ws, w.owner.id));
   const values = ["a".repeat(32), "cookie-fixture", "csrf-fixture"];
+  const relative = "r".repeat(32);
+  const preview = "/login?t=preview";
+  const longExample = `/login?t=${"p".repeat(33)}`;
   const plain = `토큰을 넣어 주세요 demo_sid_4747=${values[1]} x-demo-csrf: ${values[2]}`;
-  const text = `${plain}\n${ws.url}/login?t=${values[0]}\n/login?t=login-fixture\nCookie: orbit_sid_4747=${values[1]}\nX-Orbit-CSRF: ${values[2]}`;
+  const text = `${plain}\n${ws.url}/login?t=${values[0]}\n/login?t=${relative}\n${preview}\n${longExample}\nCookie: orbit_sid_4747=${values[1]}\nX-Orbit-CSRF: ${values[2]}`;
   const start = await o.post("/api/clarify", { purpose: "agent", projectId: w.project.id, brain: "builder", text });
   assert.equal(start.status, 200, start.text);
   const dump = JSON.stringify(all(w.app.db, "SELECT data FROM clarify_sessions"));
   for (const surface of [start.text, dump]) {
     assert.ok(surface.includes(plain), "Orbit 인증 이름과 무관한 글이 바뀌었다");
     assert.ok(surface.includes("/login?t=***"), "미등록 로그인 링크가 가려지지 않았다");
-    assert.equal(surface.includes("login-fixture"), false, "짧게 복사한 로그인 링크의 값이 남았다");
+    assert.equal(surface.includes(values[0]!), false, "절대 루프백 로그인 주소의 토큰이 남았다");
+    assert.equal(surface.includes(relative), false, "상대 Orbit 로그인 링크의 값이 남았다");
+    assert.ok(surface.includes(preview), "짧은 상대 로그인 예시가 바뀌었다");
+    assert.ok(surface.includes(longExample), "Orbit 토큰 길이보다 긴 상대 로그인 예시가 바뀌었다");
     assert.ok(surface.includes("orbit_sid_4747=***"), "미등록 세션 쿠키가 가려지지 않았다");
     assert.ok(surface.includes("X-Orbit-CSRF: ***"), "미등록 CSRF 헤더가 가려지지 않았다");
   }
