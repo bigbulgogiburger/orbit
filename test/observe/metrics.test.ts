@@ -238,15 +238,18 @@ test("ORB-346 ESTOP reset preserves a later source edited while an earlier sourc
 test("ORB-346 metric completion preserves source metadata changed during numeric reads", async () => {
   const w = await world();
   const pendingHost = { key: "ssh-ed25519 AAAApending", fingerprint: "pending-during-read" };
+  const pendingSaved = Promise.withResolvers<void>();
   let cpuReads = 0;
   injectTool(w.app, async (_tool, args) => {
     const command = args.at(-1)!;
+    if (command.includes("'tail'")) await pendingSaved.promise;
     let stdout = "";
     if (command.includes("/proc/stat")) {
       if (cpuReads === 0) {
         const latest = getSource(w.app, w.source.id);
         latest.pendingHost = pendingHost;
         saveSource(w.app, latest);
+        pendingSaved.resolve();
       }
       stdout = stat(++cpuReads * 95, cpuReads * 5);
     }
@@ -295,6 +298,106 @@ test("ORB-346/ORB-373 metric command failure retains collected logs, cursor and 
 function toolResult(stdout: string, exitCode = 0, stderr = ""): Awaited<ReturnType<Tool>> {
   return { started: true, exitCode, stdout, stderr, bytes: Buffer.from(stdout), timedOut: false, truncated: false };
 }
+
+test("OB1d RVX-1 retries only the SSH reads rejected by a server that admits one connection", async () => {
+  const w = await world();
+  const firstWave = Promise.withResolvers<void>();
+  const timeout = new AbortController();
+  const initial = Promise.race([firstWave.promise, setTimeout(8000, undefined, { signal: timeout.signal })]);
+  const calls: { command: string; cwd: string; start: number; finish: number; rejected: boolean; active: number }[] = [];
+  let active = 0;
+  let cpu = 0;
+  injectTool(w.app, async (_cli, args, { cwd }) => {
+    const command = args.at(-1)!;
+    const call = { command, cwd, start: performance.now(), finish: 0, rejected: active > 0, active: ++active };
+    calls.push(call);
+    if (calls.length === 4) firstWave.resolve();
+    // Keep the first connection authenticating while the other initial connections arrive.
+    if (calls.length <= 4) await initial;
+    else {
+      assert.ok(calls.slice(0, -1).every(c => !existsSync(c.cwd)), "each prior connection has cleaned up before a serial read");
+      await setTimeout(500);
+    }
+    active--;
+    call.finish = performance.now();
+    if (call.rejected) return toolResult("", 255, "kex_exchange_identification: read: Connection reset");
+    if (command.includes("/proc/stat")) return toolResult(stat(++cpu * 95, cpu * 5));
+    if (command.includes("/proc/meminfo")) return toolResult("MemTotal: 1000 kB\nMemAvailable: 500 kB\n");
+    if (command.includes("'df'")) return toolResult("Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/a 100 20 80 20% /\n");
+    return toolResult("ERROR application unavailable\n");
+  });
+  try {
+    const result = await readSource(w.app, w.source.id);
+    assert.equal(result.status, "ok");
+    assert.deepEqual(result.metricState?.last, { cpu: 95, memory: 50, disk: 20, at: w.app.now().toISOString() });
+    const [issue] = listWork(w.app);
+    assert.ok(issue);
+    assert.equal(listWork(w.app).length, 1);
+    assert.equal(incidentFor(w.app, issue.id)!.count, 1);
+    assert.deepEqual(result.readResult?.issueIds, [issue.id]);
+    assert.equal(result.readResult?.created, 1);
+    assert.deepEqual(listRuns(w.app).map(r => r.status), ["succeeded"]);
+
+    const rejected = calls.slice(0, 4).filter(c => c.rejected);
+    assert.equal(rejected.length, 3);
+    assert.equal(calls.length, 8);
+    assert.deepEqual(calls.slice(4, 7).map(c => c.command).sort(), rejected.map(c => c.command).sort());
+    assert.ok(calls.slice(4).every(c => c.active === 1 && c.start >= Math.max(...calls.slice(0, 4).map(c => c.finish))));
+    const [first, second] = calls.filter(c => c.command.includes("/proc/stat") && !c.rejected);
+    assert.ok(first && second);
+    assert.ok(second.start - first.finish >= 1000, "wait after the successful first CPU sample, including a retry");
+  } finally { timeout.abort(); }
+});
+
+test("OB1d RVX-1 does not retry classified SSH failures and bounds unknown failures to one retry", async () => {
+  for (const [diagnostic, exitCode, attempts] of [
+    ["Host key verification failed.", 255, 1],
+    ["operator@example.internal: Permission denied (publickey).", 255, 1],
+    ["ssh: Could not resolve hostname example.internal: Name or service not known", 255, 1],
+    ["ssh: connect to host example.internal port 22: Connection refused", 255, 1],
+    ["ssh: connect to host example.internal port 22: Connection timed out", 255, 1],
+    ["Connection closed by example.internal port 22", 1, 1],
+    ["Connection closed by example.internal port 22", 255, 2],
+  ] as const) {
+    const w = await world();
+    let cpuCalls = 0;
+    injectTool(w.app, async (_cli, args) => {
+      if (args.at(-1)!.includes("/proc/stat")) {
+        cpuCalls++;
+        return toolResult("", exitCode, diagnostic);
+      }
+      return toolResult("");
+    });
+    const result = await readSource(w.app, w.source.id);
+    assert.equal(result.status, "unreadable");
+    assert.equal(result.readResult, undefined);
+    assert.equal(result.metricState, undefined);
+    assert.equal(cpuCalls, attempts, diagnostic);
+  }
+});
+
+test("OB1d RVX-1 checks ESTOP before launching a serial retry", async () => {
+  const w = await world();
+  const firstWave = Promise.withResolvers<void>();
+  const timeout = new AbortController();
+  const initial = Promise.race([firstWave.promise, setTimeout(8000, undefined, { signal: timeout.signal })]);
+  let calls = 0;
+  injectTool(w.app, async (_cli, args) => {
+    if (++calls === 4) {
+      setEstop(w.app, { on: true, by: "test" });
+      firstWave.resolve();
+    }
+    await initial;
+    return args.at(-1)!.includes("/proc/stat") ? toolResult("", 255, "kex_exchange_identification: read: Connection reset") : toolResult("");
+  });
+  try {
+    const result = await readSource(w.app, w.source.id);
+    assert.equal(calls, 4, "the retry may prepare locally but must not invoke SSH");
+    assert.equal(result.status, "stopped");
+    assert.equal(result.readResult, undefined);
+    assert.equal(sourceReading(w.app, w.source.id), false);
+  } finally { timeout.abort(); }
+});
 
 test("ORB-420 overlaps four SSH commands, then samples CPU again one second after the first", async (t) => {
   const w = await world();

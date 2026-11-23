@@ -79,6 +79,13 @@ export function safeLog(raw: string, secrets: string[], onMasked?: (text: string
 }
 /** 사람이 넣은 ssh 실행 파일을 띄우지 못함(ORB-292 H-17) — 설치 문제('ssh CLI 필요')가 아니라 연결 설정의 경로 문제다. */
 export const SSH_PATH_MISSING = "못 읽음 - 넣은 SSH 실행 파일 경로를 찾지 못했어요. 연결 설정의 'SSH 실행 파일' 경로를 확인하거나, 비워 두면 이 PC 의 ssh 를 써요";
+export class SshClientFailure extends OrbitError {
+  readonly classified: boolean;
+  constructor(message: string, next: "connection" | "host-changed", classified: boolean) {
+    super("HOLD", message, { next });
+    this.classified = classified;
+  }
+}
 function checked(r: ArgvResult, cli: string, remoteRead = false, customPath?: string | null): ArgvResult {
   if (!r.started && isGuidedCli(cli)) throw new CliProblemError("cli-missing", CLI_TEXT.missing(cli)); // GUARD:cli-missing
   if (!r.started && customPath) throw new OrbitError("HOLD", SSH_PATH_MISSING, { next: "settings" });
@@ -86,8 +93,16 @@ function checked(r: ArgvResult, cli: string, remoteRead = false, customPath?: st
   if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.", { next: "settings" });
   if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)", { next: "settings" });
   const failure = sshFailure(r, cli);
-  if (failure) throw new OrbitError("HOLD", failure.message, { next: failure.next ?? "connection" });
-  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", `못 읽음 - 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`, { ...(remoteRead ? serverAnswer(r) : {}), ...nextOf(r, cli) }); // OBSERVE_FAIL_CLOSED
+  if (failure) {
+    const next = failure.next ?? "connection";
+    throw remoteRead && cli === "ssh" ? new SshClientFailure(failure.message, next, true) : new OrbitError("HOLD", failure.message, { next });
+  }
+  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) {
+    const message = `못 읽음 - 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`;
+    if (remoteRead && cli === "ssh" && r.exitCode === 255 && !r.timedOut && !r.truncated && !r.note)
+      throw new SshClientFailure(message, "connection", false);
+    throw new OrbitError("HOLD", message, { ...(remoteRead ? serverAnswer(r) : {}), ...nextOf(r, cli) }); // OBSERVE_FAIL_CLOSED
+  }
   return r;
 }
 /** Copy only fixed guidance. Remote command exits and incomplete captures are not client diagnostics. */

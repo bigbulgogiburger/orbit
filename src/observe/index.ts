@@ -18,7 +18,7 @@ import { cloudRead, confirmHost, scanHost, sshRead, TemplateReadError, templateR
 import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
 import { enabledTemplate } from "./template-card.ts";
 import { PROBLEM_NEXT, type ProblemNext, type ReadResult, type Source } from "./types.ts";
-import { advanceMetrics, metricPiece, readMetrics } from "./metrics.ts";
+import { advanceMetrics, metricPiece, readSshWithMetrics } from "./metrics.ts";
 import type { MetricSample } from "./types.ts";
 
 export * from "./store.ts";
@@ -117,10 +117,12 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       const readStartedAt = app.now().getTime();
       let display: string | undefined;
       let prefixSince: string | undefined;
-      const logRead = sshRead(app, s, readWords(cmd, true), credentials, [0], beforeRead, text => { display = text; }, undefined,
+      const logWords = readWords(cmd, true);
+      const readLog = () => sshRead(app, s, logWords, credentials, [0], beforeRead, text => { display = text; }, undefined,
         since => { prefixSince = since; catchingUp = true; });
-      if (!probe && s.metrics?.enabled) metricRead = readMetrics(app, s, credentials, beforeRead).catch(() => null);
-      const raw = await logRead;
+      const batch = !probe && s.metrics?.enabled ? readSshWithMetrics(app, s, credentials, beforeRead, readLog) : undefined;
+      metricRead = batch?.metrics.catch(() => null);
+      const raw = await (batch?.log ?? readLog());
       // Line windows let tail snapshots dedupe old occurrences while still detecting appended copies.
       const pieces = await errorsIn(raw, s, display, true);
       const occurrences = new Map<string, number>();
@@ -214,8 +216,9 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     if (probe) current.lastProbeAt = at;
     else { current.cursor = s.cursor; current.lastReadAt = at; current.lastAttemptAt = s.lastAttemptAt; }
     current.status = "ok"; current.problem = null; current.problemCode = null; current.problemNext = null;
-    // 저장 지문으로 SSH 가 끝까지 성공했다 = 서버가 아직 그 키를 가졌다. 대조용으로 받아 둔 지문은 낡았으니 지운다(신뢰 키는 그대로).
-    if (s.connection.kind === "ssh") current.pendingHost = null;
+    // 저장 지문으로 읽기 전에 받아 둔 대조 지문만 지운다. 읽는 동안 새로 받은 지문은 보존한다.
+    if (s.connection.kind === "ssh" && s.pendingHost && current.pendingHost?.fingerprint === s.pendingHost.fingerprint &&
+      current.hostKey?.key === s.hostKey?.key) current.pendingHost = null;
     if (!probe) current.catchingUp = catchingUp;
     if (s.connection.kind !== "ssh") recordRun(current, { at, templateId, outcome: "ran" });
     beforeRead();
