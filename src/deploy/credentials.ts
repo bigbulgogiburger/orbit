@@ -89,9 +89,21 @@ export async function targetSecretSnapshot(app: App, id: string) {
 }
 
 type TargetSecrets = Awaited<ReturnType<typeof targetSecretSnapshot>>;
+
+// A partial vault cleanup can remove the username while leaving the token readable.
+function containsBasicToken(value: string, token: string): boolean {
+  const encoded = value.replace(/%2b|%2f|%3d/gi, part => decodeURIComponent(part));
+  const password = Buffer.from(token);
+  return (encoded.match(/[a-z0-9+/]+={0,2}/gi) ?? []).some(candidate => {
+    const pair = Buffer.from(candidate, "base64");
+    const colon = pair.indexOf(0x3a);
+    return colon > 0 && pair.subarray(colon + 1).equals(password) && pair.toString("base64") === candidate;
+  });
+}
+
 function tokenMatcher(token: string, username: string | null): (value: string) => boolean {
   const forms = credentialForms(token, username);
-  return value => matchesJenkinsToken(value, token, forms);
+  return value => matchesJenkinsToken(value, token, forms) || username === null && containsBasicToken(value, token);
 }
 
 export function holdVaultCheck(): never {
@@ -138,23 +150,23 @@ function assertUniqueEnumValues(parameters: TargetSpec["parameters"]): void {
   }
 }
 
-const parameterHidden = (target: Target, secrets: Pick<TargetSecrets, "known" | "matches">, value: string): boolean =>
-  !!target.deleting || !secrets.known || secrets.matches(value) || looksLikeJenkinsToken(value);
+const parameterHidden = (matches: TargetSecrets["matches"], value: string): boolean =>
+  matches(value) || looksLikeJenkinsToken(value);
 
 /** Restore only verified placeholders and return the submitted values that still need a secret check. */
-export function restoreMaskedParameters(parameters: TargetSpec["parameters"], target: Target, secrets: TargetSecrets): TargetSpec["parameters"] {
-  const shownMask = parameterMask(secrets.matches);
+export function restoreMaskedParameters(parameters: TargetSpec["parameters"], target: Target, matches: TargetSecrets["matches"]): TargetSpec["parameters"] {
+  const shownMask = parameterMask(matches);
   const isMask = (value: string) => value === PARAMETER_MASK || value === shownMask;
-  const wasHidden = (value: string) => parameterHidden(target, secrets, value);
+  const isHidden = (value: string) => parameterHidden(matches, value);
   const supplied = { ...parameters };
   for (const [name, rule] of Object.entries(parameters)) {
     const prior = target.parameters[name];
-    if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value) && wasHidden(prior.value)) {
+    if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value) && isHidden(prior.value)) {
       rule.value = prior.value;
       delete supplied[name];
     }
     if (rule.kind === "enum" && prior?.kind === "enum" && rule.values.some(isMask)) {
-      const hidden = prior.values.map(wasHidden);
+      const hidden = prior.values.map(isHidden);
       if (!hidden.some(Boolean)) continue;
       if (prior.values.length !== rule.values.length ||
           hidden.some((masked, index) => masked && !isMask(rule.values[index]!))) {
@@ -170,9 +182,9 @@ export function restoreMaskedParameters(parameters: TargetSpec["parameters"], ta
   return supplied;
 }
 
-export function publicTarget<T extends Target>(target: T, secrets: Pick<TargetSecrets, "known" | "matches">): T {
-  const hidden = parameterMask(secrets.matches);
-  const mask = (value: string) => parameterHidden(target, secrets, value) ? hidden : value;
+export function publicTarget<T extends Target>(target: T, matches: TargetSecrets["matches"]): T {
+  const hidden = parameterMask(matches);
+  const mask = (value: string) => parameterHidden(matches, value) ? hidden : value;
   const parameters = Object.fromEntries(Object.entries(target.parameters).map(([name, rule]) => [
     name, rule.kind === "fixed" ? { ...rule, value: mask(rule.value) }
       : rule.kind === "enum" ? { ...rule, values: rule.values.map(mask) } : rule,

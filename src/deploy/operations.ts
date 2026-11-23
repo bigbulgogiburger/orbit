@@ -73,7 +73,7 @@ async function verifyOnce(app: App, id: string, t: Target, personId: string, tra
       assertTransportIdentity(app,cur,identity);
       cur.transportIdentity=identity;cur.configHash = config.hash; cur.configParts = config.parts; cur.configUnread = config.unread; cur.enabled = true; cur.version++; saveTarget(app, cur); return cur;
     });
-    return { ...publicTarget(saved, { matches: matchesToken, known: true }), checks };
+    return { ...publicTarget(saved, matchesToken), checks };
   } finally { await connection.close(); }
 }
 export async function requestCard(app: App, id: string, input: Record<string, unknown>, personId: string, transport: DeploymentTransport) {

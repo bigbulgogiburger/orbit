@@ -23,7 +23,7 @@ route("GET","/api/deploy/targets",async c=>{
       if(!one(c.app.db,"SELECT 1 FROM deploy_targets WHERE id=?",id))return;
       const t=getTarget(c.app,id);
       const secrets=await targetSecretSnapshot(c.app,id);
-      return {...publicTarget(t,secrets),settingsLocked:settingsLocked(c.app,id),openCards:openCards(c.app,t.id),used:targetUsed(c.app,id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,t.id),secrets:secrets.presence,credentialRefs:{token:"deploy/"+id+"/token",username:"deploy/"+id+"/username"}};
+      return {...publicTarget(t,secrets.matches),settingsLocked:settingsLocked(c.app,id),openCards:openCards(c.app,t.id),used:targetUsed(c.app,id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,t.id),secrets:secrets.presence,credentialRefs:{token:"deploy/"+id+"/token",username:"deploy/"+id+"/username"}};
     });
     if(item)result.push(item);
   }
@@ -59,7 +59,7 @@ route("PATCH","/api/deploy/targets/:id",c=>{
         if(input.projectId!==undefined&&input.projectId!==t.projectId)throw new OrbitError("BAD_INPUT","대상의 프로젝트는 바꿀 수 없어요");
         if(typeof input.name==="string"&&input.name.trim()!==t.name.trim())assertNameFree(c.app,t.projectId,input.name,t.id);
         const next=parseSpec({...spec,...input});
-        const supplied = input.parameters === undefined ? next.parameters : restoreMaskedParameters(next.parameters, t, secrets);
+        const supplied = input.parameters === undefined ? next.parameters : restoreMaskedParameters(next.parameters, t, secrets.matches);
         if (JSON.stringify(next.parameters) !== JSON.stringify(t.parameters)) {
           if (!secrets.known) holdVaultCheck();
           assertPublicParameters(supplied, secrets.matches);
@@ -70,7 +70,7 @@ route("PATCH","/api/deploy/targets/:id",c=>{
       }
       t.version++;saveTarget(c.app,t);
       audit(c.app,c.actor,"deploy.target.update",t.id,{version:t.version,fields:Object.keys(c.body).filter(k=>k!=="version")}); // 필드 이름만 — 값은 넣지 않는다(D-003)
-      return publicTarget(t,secrets);
+      return publicTarget(t,secrets.matches);
     });
   });
 });

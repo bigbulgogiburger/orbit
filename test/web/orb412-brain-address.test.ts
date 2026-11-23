@@ -128,14 +128,20 @@ test("FX16a-2 HTTP save accepts empty query and fragment delimiters", async () =
   }
 });
 
-for (const [suffix, baseUrl, allowed] of [
-  ["empty query", `${address}?`, true],
-  ["empty fragment", `${address}#`, true],
-  ["query value", `${address}?key=${fixture}`, false],
-  ["fragment value", `${address}#${fixture}`, false],
-  ["user info", `https://user:${fixture}@llm.example.invalid/v1`, false],
+for (const [caseId, suffix, baseUrl, allowed] of [
+  ["FX16a-2", "empty query", `${address}?`, true],
+  ["FX16a-2", "empty fragment", `${address}#`, true],
+  ["FX16a-2", "query value", `${address}?key=${fixture}`, false],
+  ["FX16a-2", "fragment value", `${address}#${fixture}`, false],
+  ["FX16a-2", "user info", `https://user:${fixture}@llm.example.invalid/v1`, false],
+  ["FX17-4", "trailing space", `${address} `, true],
+  ["FX17-4", "leading space", ` ${address}`, true],
+  ["FX17-4", "spaces around a query value", ` ${address}?key=x `, false],
+  ["FX17-4", "spaces around a fragment value", ` ${address}#frag `, false],
+  ["FX17-4", "spaces around user info", ` https://user:${fixture}@llm.example.invalid/v1 `, false],
+  ["FX17-4", "spaces around empty user info", " https://@llm.example.invalid/v1 ", false],
 ] as const) {
-  test(`FX16a-2 stored address with ${suffix} is checked on probe and execution`, async t => {
+  test(`${caseId} stored address with ${suffix} is checked on probe and execution`, async t => {
     const { app, owner } = await world();
     const name = "legacy-model";
     const profile = { name, kind: "orbit", model: "fixture", auth: { mode: "vault-key" }, options: { api: "openai", baseUrl: address } };
