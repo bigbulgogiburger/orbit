@@ -107,6 +107,29 @@ test("ORB-419 ssh-keyscan failure uses fixed network guidance only when the diag
   }
 });
 
+for (const [label, diagnostic, message] of [
+  ["authentication method list", "operator@example.internal: Permission denied (gssapi-with-mic,password).", /서버가 이 인증을 받지 않았어요/],
+  ["banner exchange timeout", "Connection timed out during banner exchange", /서버에 닿지 않아요/],
+  ["address and port timeout", "Connection to 2001:db8::12 port 2222 timed out", /서버에 닿지 않아요/],
+] as const) {
+  test(`OB1d RVX-3 OpenSSH ${label} is classified only for client exit 255`, async () => {
+    const w = await world();
+    createBudget(w.app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+    const pinned = (await scanHost(w.app, w.source.id, w.owner.id, RECEIVED)).hostKey;
+    for (const exitCode of [255, 1]) {
+      w.setFixture({ stderr: `${diagnostic}\r\nprivate-stderr-fixture\r\n`, exitCode });
+      const result = await readSource(w.app, w.source.id);
+      assert.equal(result.status, "unreadable");
+      assert.equal(result.readResult, undefined);
+      assert.deepEqual(result.hostKey, pinned);
+      assert.equal(result.problemNext, exitCode === 255 ? "connection" : "settings");
+      assert.match(result.problem ?? "", exitCode === 255 ? message : /연결·권한·명령·출력 상한을 확인하세요 \(종료 코드 1\)$/);
+    }
+    const shown = JSON.stringify([getSource(w.app, w.source.id).problem, listRuns(w.app), listNotifications(w.app)]);
+    assert.doesNotMatch(shown, /example\.internal|operator|2001:db8::12|private-stderr-fixture|Permission denied|timed out/);
+  });
+}
+
 test("OB1b owner rescans a pinned host without reading logs and only confirmation replaces the pin", async () => {
   const w = await world();
   createBudget(w.app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");

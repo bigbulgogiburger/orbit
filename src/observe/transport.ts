@@ -118,14 +118,15 @@ function sshFailure(r: ArgvResult, cli: string): { message: string; next?: "host
       message: "못 읽음 - 서버 지문이 확인한 값과 달라요. 서버를 다시 설치했거나 열쇠를 바꿨는지 서버 관리자에게 확인하세요. 맞으면 지문을 다시 받아 대조해 주세요.",
       next: "host-changed",
     };
-  if (ssh && /^(?:[^\s@]+@\S+: )?Permission denied \((?:publickey|password|keyboard-interactive)(?:,[a-z0-9@._-]+)*\)\.?\r?$/m.test(stderr))
+  if (ssh && /^(?:[^\s@]+@\S+: )?Permission denied \([^\r\n()]*\)\.?\r?$/m.test(stderr))
     return { message: "못 읽음 - 서버가 이 인증을 받지 않았어요. 사용자 이름과 서버에 등록한 공개 열쇠 또는 비밀번호를 확인해 주세요." };
   if (/^(?:ssh: )?Could not resolve hostname \S+: /m.test(stderr) || (scan && /^getaddrinfo \S+: /m.test(stderr)))
     return { message: "못 읽음 - 서버 주소를 찾지 못했어요. 서버 주소나 SSH 별칭이 맞는지 확인해 주세요." };
   const network = /^(?:ssh: connect to host \S+ port \d+: |connect \(\S+\): )?(Connection timed out|Operation timed out|Connection refused)\r?$/m.exec(stderr);
   if (network?.[1] === "Connection refused")
     return { message: "못 읽음 - 서버가 연결을 거절했어요. SSH가 켜져 있고 포트가 맞는지 확인해 주세요." };
-  if (network)
+  const handshakeTimedOut = ssh && /^(?:Connection timed out during banner exchange|Connection to \S+ port \d+ timed out)\r?$/m.test(stderr);
+  if (network || handshakeTimedOut)
     return { message: "못 읽음 - 서버에 닿지 않아요. 주소와 포트를 확인해 주세요. 방화벽이나 클라우드 보안 그룹이 이 PC의 접속을 허용하는지도 확인해 주세요." };
 }
 /**
