@@ -8,6 +8,7 @@
 import { createHash } from "node:crypto";
 import { type App, newId } from "../core/app.ts";
 import { audit, ensureAudit } from "../core/audit.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { josa } from "../core/josa.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, intIn, oneOfValue, text } from "../core/errors.ts";
@@ -590,7 +591,7 @@ export const maskOf = (app: App, extra: (string | null)[] = []): ((x: string) =>
   const raw = [...secretValues(app.env), ...extra.filter((v): v is string => v !== null && v.length >= 4)];
   const values = [...new Set([...raw, ...raw.flatMap(variantsOf).map(flatten)])].filter((v) => v.length >= 4);
   const mask = outputMasker(values);
-  return (x: string) => mask(flatten(x)).trim();
+  return (x: string) => mask(maskOrbitAuth(app, flatten(x))).trim();
 };
 
 const emptyResult = (trackerId: string, at: string, status: SyncStatus, message: string): SyncResult => ({

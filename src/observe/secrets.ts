@@ -1,5 +1,6 @@
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
+import { registeredSecretValues } from "../core/hooks.ts";
 import { secretValues } from "../runner/secrets.ts";
 import type { Connection, Source, TemplateSpec } from "./types.ts";
 
@@ -76,6 +77,6 @@ export async function loadCredentials(app: App, s: Source, spec?: TemplateSpec):
       for (const name of names) if (app.env[name]) defaults[name] = app.env[name]!;
     }
     return { fields, defaults,
-      values: [...secretValues(app.env), ...Object.values(fields), ...Object.values(defaults)] };
+      values: [...secretValues(app.env, registeredSecretValues(app)), ...Object.values(fields), ...Object.values(defaults)] };
   });
 }

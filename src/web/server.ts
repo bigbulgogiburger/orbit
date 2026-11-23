@@ -11,6 +11,7 @@ import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 import type { App } from "../core/app.ts";
+import { CSRF_HEADER, LOGIN_PATH, LOGIN_TOKEN_PARAM, SESSION_COOKIE_PREFIX, maskOrbitAuth, registerSessionSecrets } from "../core/auth-secrets.ts";
 import { drain, runForApp, shuttingDown } from "../core/drain.ts";
 import { HTTP_OF, OrbitError } from "../core/errors.ts";
 import { getPerson } from "../org/projects.ts";
@@ -21,6 +22,11 @@ import { type Method, match } from "./router.ts";
 export const SESSION_CHANGED_TEXT = "다른 탭에서 로그인이 바뀌었어요 - 새로 고침해 주세요";
 
 export const WEB_DIR = resolve(fileURLToPath(new URL("../../web/", import.meta.url)));
+
+function safeDiagnostic(app: App, text: string): string {
+  try { return maskOrbitAuth(app, text); }
+  catch { return "진단에 비밀이 있는지 확인하지 못했어요"; }
+}
 
 const MIME: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
@@ -244,7 +250,7 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
   let closing = false;
   let closed: Promise<void> | undefined;
   let port = 0;
-  const cookieName = (): string => `orbit_sid_${port}`;
+  const cookieName = (): string => `${SESSION_COOKIE_PREFIX}${port}`;
   const allowedHosts = (): Set<string> => new Set([`127.0.0.1:${port}`, `localhost:${port}`, `[::1]:${port}`]);
 
   const handler = async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
@@ -262,8 +268,8 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
     const url = new URL(req.url ?? "/", `http://${hostHeader}`);
     const method = (req.method ?? "GET").toUpperCase();
 
-    if (url.pathname === "/login" && method === "GET") {
-      const personId = consumeLoginToken(app, url.searchParams.get("t") ?? "");
+    if (url.pathname === LOGIN_PATH && method === "GET") {
+      const personId = consumeLoginToken(app, url.searchParams.get(LOGIN_TOKEN_PARAM) ?? "");
       if (personId === null) {
         sendUsedLink(root, res);
         return;
@@ -307,7 +313,7 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
       if (origin !== undefined && !allowedHosts().has(origin.replace(/^http:\/\//, "").toLowerCase())) return sendJson(res, 403, { error: { code: "FORBIDDEN", message: "다른 출처의 요청" } });
       const site = req.headers["sec-fetch-site"];
       if (site !== undefined && site !== "same-origin" && site !== "none") return sendJson(res, 403, { error: { code: "FORBIDDEN", message: "교차 사이트 요청" } });
-      const csrf = req.headers["x-orbit-csrf"];
+      const csrf = req.headers[CSRF_HEADER];
       // CSRF 불일치는 거의 늘 "같은 브라우저의 다른 탭에서 다시 로그인해 쿠키가 바뀐 옛 탭"이다(ORB-245) — 화면이 알아보게 따로 코드를 주고, 값·용어는 싣지 않는다.
       if (typeof csrf !== "string" || !sameSecret(csrf, session.csrf)) return sendJson(res, 403, { error: { code: "SESSION_CHANGED", message: SESSION_CHANGED_TEXT } });
       if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return sendJson(res, 415, { error: { code: "BAD_INPUT", message: "본문은 JSON 이어야 해요" } });
@@ -339,7 +345,7 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
       if (e instanceof OrbitError) return sendJson(res, HTTP_OF[e.code], { error: { code: e.code, message: e.message, detail: e.detail } });
       if (e instanceof SyntaxError) return sendJson(res, 400, { error: { code: "BAD_INPUT", message: "JSON 을 읽지 못했어요" } });
       sendJson(res, 500, { error: { code: "INTERNAL", message: "처리 중 오류가 났어요 - 데몬 로그를 보세요" } });
-      process.stderr.write(`[orbit web] ${method} ${url.pathname}: ${(e as Error).stack ?? String(e)}\n`);
+      process.stderr.write(`[orbit web] ${safeDiagnostic(app, `${method} ${url.pathname}: ${(e as Error).stack ?? String(e)}`)}\n`);
     }
   };
 
@@ -355,7 +361,7 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
         res.once("close", done);
       });
       const handled = runForApp(app, () => handler(req, res)).catch((e) => {
-        process.stderr.write(`[orbit web] ${(e as Error).stack ?? String(e)}\n`);
+        process.stderr.write(`[orbit web] ${safeDiagnostic(app, (e as Error).stack ?? String(e))}\n`);
         if (!res.headersSent) res.writeHead(500).end();
       });
       // 클라이언트가 끊겨도 handler는 끝까지, handler가 끝나도 응답은 전송 끝까지 기다린다.
@@ -367,6 +373,7 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
     });
     server.on("error", fail);
     server.listen(o.port ?? 0, host, () => {
+      server.once("close", registerSessionSecrets(app, () => sessions.secretValues()));
       const addr = server.address();
       port = typeof addr === "object" && addr !== null ? addr.port : 0;
       const url = `http://127.0.0.1:${port}`;
@@ -382,7 +389,7 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
           for (const stop of streams) stop();
           streams.clear();
           closed = (async () => {
-            await drain(pending, "web", testWaitMs);
+            await drain(pending, "web", testWaitMs, (path) => safeDiagnostic(app, path));
             await new Promise<void>((done) => {
               // 요청 콜백 전의 헤더 미완성 연결도 같은 종료 상한에 묶는다.
               const timer = setTimeout(() => server.closeAllConnections(), Math.max(0, deadline - performance.now()));

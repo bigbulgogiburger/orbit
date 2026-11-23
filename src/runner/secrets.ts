@@ -95,8 +95,8 @@ export function childEnv(parent: NodeJS.ProcessEnv): Record<string, string> {
 }
 
 /** 부모 환경에서 비밀로 의심되는 값들(로그에서 가릴 대상). */
-export function secretValues(parent: NodeJS.ProcessEnv): string[] {
-  const out = new Set<string>();
+export function secretValues(parent: NodeJS.ProcessEnv, registered: readonly string[] = []): string[] {
+  const out = new Set(registered);
   for (const [name, value] of Object.entries(parent)) {
     if (value !== undefined && value.length >= MIN_SECRET_LENGTH && !UNINTERESTING.test(value) && isSecretName(name)) out.add(value);
   }
@@ -111,6 +111,7 @@ const TOKEN_SHAPES: readonly RegExp[] = [
   /sk-[A-Za-z0-9_-]{20,}/g,
   /AKIA[0-9A-Z]{16}/g,
   /xox[baprs]-[A-Za-z0-9-]{10,}/g,
+  /\bbot[0-9]+:[A-Za-z0-9_-]{20,}/g,
   /Bearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
 ];
 
@@ -137,10 +138,12 @@ export function maskSecrets(text: string, values: readonly string[]): string {
   return maskForms(text, all);
 }
 
+export const MASKED_SECRET = "***";
+
 function maskForms(text: string, forms: readonly string[]): string {
   let out = text;
-  for (const v of [...forms].sort((a, b) => b.length - a.length)) if (v !== "") out = out.split(v).join("***");
-  for (const re of TOKEN_SHAPES) out = out.replace(re, "***");
+  for (const v of [...forms].sort((a, b) => b.length - a.length)) if (v !== "") out = out.split(v).join(MASKED_SECRET);
+  for (const re of TOKEN_SHAPES) out = out.replace(re, MASKED_SECRET);
   return out;
 }
 

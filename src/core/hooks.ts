@@ -47,6 +47,16 @@ const once = (m: Map<string, unknown>, name: string, what: string): void => {
   if (m.has(name)) throw new Error(`같은 이름의 ${what}가 있어요: ${name}`);
 };
 
+// Providers contribute values only to redaction. Each read uses the current app configuration.
+const secretProviders = new Map<string, (app: App) => readonly string[]>();
+export function registerSecretValues(name: string, fn: (app: App) => readonly string[]): void {
+  once(secretProviders, name, "비밀 값 제공자");
+  secretProviders.set(name, fn);
+}
+export function registeredSecretValues(app: App | undefined): string[] {
+  return app === undefined ? [] : [...secretProviders.values()].flatMap((fn) => fn(app));
+}
+
 export function registerAdmission(name: string, fn: AdmissionCheck): void {
   once(admissions, name, "사전 검사");
   admissions.set(name, fn);

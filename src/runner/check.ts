@@ -7,7 +7,9 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { judgeEvidence } from "../contract/judge.ts";
+import type { App } from "../core/app.ts";
 import { cleanupWork, workSignal } from "../core/drain.ts";
+import { registeredSecretValues } from "../core/hooks.ts";
 import type { CheckReceipt, ReportCounts, Verdict } from "../contract/types.ts";
 import { changeOf } from "./change.ts";
 import { type ContextCode, type ContextOptions, type ContextResult, buildCurrent, readContext, resolvePolicyFor } from "./context.ts";
@@ -24,6 +26,8 @@ export type RunOptions = {
   repoDir: string;
   home: string;
   env: NodeJS.ProcessEnv;
+  /** An existing application can supply additional values for output redaction. */
+  app?: App;
   base?: string;
   head?: string;
   now?: () => Date;
@@ -100,7 +104,7 @@ function newReceiptId(now: Date): string {
 
 export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
   workSignal()?.throwIfAborted();
-  const secrets = secretValues(opts.env);
+  const secrets = secretValues(opts.env, registeredSecretValues(opts.app));
   const mask = outputMasker(secrets);
   const now = opts.now ?? (() => new Date());
   const maxBytes = opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT;

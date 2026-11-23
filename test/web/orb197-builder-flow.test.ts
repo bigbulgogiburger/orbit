@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { saveBrain } from "../../src/brains/index.ts";
 import { awaitPending } from "../../src/core/hooks.ts";
+import { all } from "../../src/core/db.ts";
 import { tick } from "../../src/heartbeat/index.ts";
 import { type Agent, getAgent, setAgentStatus } from "../../src/org/agents.ts";
 import { listRuns } from "../../src/org/runs.ts";
@@ -14,6 +15,26 @@ import { cleanup, client, login, serve } from "./helpers.ts";
 after(cleanup);
 
 const DRAFT = JSON.stringify({ fill: {}, draft: { name: "shop-lead", title: "가게 담당", role: "lead", does: "주문 문의를 정리한다", doesNot: "환불을 직접 하지 않는다", report: "끝나면 한 줄 요약" }, notes: "초안이에요" });
+
+test("ORB-413 unregistered Orbit credential shapes are masked in builder chat", async () => {
+  const w = world();
+  saveBrain(w.app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: DRAFT } }, "test");
+  const ws = await serve(w.app);
+  const o = client(ws, await login(w.app, ws, w.owner.id));
+  const values = ["a".repeat(32), "cookie-fixture", "csrf-fixture"];
+  const plain = `토큰을 넣어 주세요 demo_sid_4747=${values[1]} x-demo-csrf: ${values[2]}`;
+  const text = `${plain}\n${ws.url}/login?t=${values[0]}\n/login?t=login-fixture\nCookie: orbit_sid_4747=${values[1]}\nX-Orbit-CSRF: ${values[2]}`;
+  const start = await o.post("/api/clarify", { purpose: "agent", projectId: w.project.id, brain: "builder", text });
+  assert.equal(start.status, 200, start.text);
+  const dump = JSON.stringify(all(w.app.db, "SELECT data FROM clarify_sessions"));
+  for (const surface of [start.text, dump]) {
+    assert.ok(surface.includes(plain), "Orbit 인증 이름과 무관한 글이 바뀌었다");
+    assert.ok(surface.includes("/login?t=***"), "미등록 로그인 링크가 가려지지 않았다");
+    assert.equal(surface.includes("login-fixture"), false, "짧게 복사한 로그인 링크의 값이 남았다");
+    assert.ok(surface.includes("orbit_sid_4747=***"), "미등록 세션 쿠키가 가려지지 않았다");
+    assert.ok(surface.includes("X-Orbit-CSRF: ***"), "미등록 CSRF 헤더가 가려지지 않았다");
+  }
+});
 
 test("ORB-197-flow 인수 기준 1 - 대화 초안을 사람이 저장하면 그 에이전트가 이슈를 집어 running 에 닿는다", async () => {
   const w = world();

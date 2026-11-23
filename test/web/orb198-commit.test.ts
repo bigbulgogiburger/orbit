@@ -10,6 +10,7 @@ import { delegationDone } from "../../src/delegate/index.ts";
 import { addPerson } from "../../src/org/projects.ts";
 import { listRuns } from "../../src/org/runs.ts";
 import { getWork } from "../../src/org/work.ts";
+import { mintLoginToken } from "../../src/web/auth.ts";
 import { ask } from "../clarify/helpers.ts";
 import { GOOD_FILL, answer, workDraft, workWorld } from "../clarify/work-helpers.ts";
 import { call, cleanup, client, login, serve } from "./helpers.ts";
@@ -172,4 +173,47 @@ test("ORB-198-secrets 사람 글·위임 본문의 비밀은 DB·감사·run·�
     ...all<{ title: string; body: string }>(w.app.db, "SELECT title, body FROM work_items").map((x) => x.title + x.body),
   ].join("\n");
   assert.equal(dump.includes(token), false, "비밀 원문이 남았다");
+});
+
+test("ORB-413 current Orbit credentials are masked in work chat, commits, and direct issue writes", async () => {
+  const w = await web({ reply: workDraft({ title: "t" }, GOOD_FILL) });
+  const other = await login(w.app, w.ws, w.owner.id);
+  const pendingLogin = mintLoginToken(w.app, w.owner.id);
+  const sid = other.cookie.split("=")[1]!;
+  const plain = "토큰을 넣어 주세요";
+  const values = [pendingLogin, sid, other.csrf];
+  const raw = `${plain} ${values.map((v) => `prefix-${v}-suffix`).join(" ")}`;
+  const expected = `${plain} ${values.map(() => "prefix-***-suffix").join(" ")}`;
+  const start = await w.o.post("/api/clarify", { purpose: "work", agentId: w.agent.id, text: raw });
+  assert.equal(start.status, 200, start.text);
+  assert.ok(start.text.includes(expected), "대화 응답에서 현재 인증 값을 가리지 않았다");
+  const { id } = (start.json as Turn).session;
+  const committed = await w.o.post(`/api/clarify/${id}/commit`, { title: raw, body: raw });
+  assert.equal(committed.status, 200, committed.text);
+  const result = committed.json as Commit;
+  await settle(result.delegate.runId);
+  const item = await w.o.get(`/api/work/${result.workItemId}`);
+  assert.equal(item.status, 200, item.text);
+  assert.equal((item.json as { title: string }).title === expected, true, "이슈 읽기 응답에서 가림 또는 일반 글이 바뀌었다");
+
+  const created = await w.o.post("/api/work", { projectId: w.project.id, title: raw, body: raw });
+  assert.equal(created.status, 200, created.text);
+  const direct = created.json as { id: string; version: number; title: string; body: string };
+  assert.equal(direct.title === expected && direct.body === expected, true, "직접 만든 이슈의 제목·본문이 가려지지 않았다");
+  const updated = await w.o.patch(`/api/work/${direct.id}`, { version: direct.version, title: `${raw}!`, body: `${raw}!` });
+  assert.equal(updated.status, 200, updated.text);
+  const edit = updated.json as { title: string; body: string };
+  assert.equal(edit.title === `${expected}!` && edit.body === `${expected}!`, true, "수정한 이슈의 제목·본문이 가려지지 않았다");
+
+  const dump = JSON.stringify([
+    all(w.app.db, "SELECT data FROM clarify_sessions"),
+    all(w.app.db, "SELECT title, body FROM work_items"),
+    all(w.app.db, "SELECT detail FROM audit"),
+    all(w.app.db, "SELECT * FROM runs"),
+  ]);
+  for (const secret of values) {
+    for (const surface of [start.text, committed.text, item.text, created.text, updated.text, dump]) {
+      assert.equal(surface.includes(secret), false, "현재 Orbit 인증 값이 저장 또는 응답에 남았다");
+    }
+  }
 });

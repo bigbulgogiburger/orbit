@@ -4,6 +4,7 @@ import type { App } from "../core/app.ts";
 import { type Person, ensurePerson, listPeople, personByName } from "../org/projects.ts";
 import { pidAlive } from "../org/runs.ts";
 import { mintLoginToken } from "../web/auth.ts";
+import { LOGIN_PATH, LOGIN_TOKEN_PARAM } from "../core/auth-secrets.ts";
 import { type DaemonInfo, readDaemonFile } from "./daemon.ts";
 
 /** 떠 있는 데몬 — daemon.json 의 pid 가 살아 있고 /healthz 가 같은 bootId 로 답할 때만. */
@@ -39,5 +40,5 @@ export function localPerson(app: App, name?: string): Person {
 }
 
 export function loginLink(app: App, info: DaemonInfo, person: Person): string {
-  return `${info.url}/login?t=${mintLoginToken(app, person.id)}`;
+  return `${info.url}${LOGIN_PATH}?${LOGIN_TOKEN_PARAM}=${mintLoginToken(app, person.id)}`;
 }

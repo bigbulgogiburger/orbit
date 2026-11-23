@@ -306,7 +306,7 @@ export async function checkNow(app: App, path: string, actor: string, o: { head?
   if (owner === undefined || normalizePath(owner.path) !== key) throw new OrbitError("HOLD", "검사할 저장소의 프로젝트를 하나로 확인하지 못했어요 - 실행하지 않아요");
   const wrap = checkWrapperFor(app, owner.project_id);
   await runForApp(app, () => wrap?.prepare?.());
-  const r = await runForApp(app, () => runCheck({ repoDir: ctx.top, home: app.home, env: app.env, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web"), readContext: (c) => readContextOff(app, c) }));
+  const r = await runForApp(app, () => runCheck({ repoDir: ctx.top, home: app.home, env: app.env, app, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web"), readContext: (c) => readContextOff(app, c) }));
   audit(app, actor, "check.run", path, { outcome: r.kind });
   app.bus.emit("receipt", {});
   if (r.kind === "refused") return { outcome: "refused", code: r.code, message: `${r.code}: ${r.message}` };

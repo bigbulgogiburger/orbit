@@ -10,7 +10,7 @@ import { type Deliverer, type Notification, ensureNotify, getNotification, recor
 import { outputMasker, secretValues } from "../runner/secrets.ts";
 import type { SendResult } from "./http.ts";
 import { sendSlack } from "./slack.ts";
-import { type Channel, claimDigest, enqueueDigest, getChannel, isQueued, listChannels, secretOf, setTestResult, takeSlot } from "./store.ts";
+import { type Channel, channelSecretValues, claimDigest, enqueueDigest, getChannel, isQueued, listChannels, secretOf, setTestResult, takeSlot } from "./store.ts";
 import { sendTelegram } from "./telegram.ts";
 import { type Outgoing, sendWebhook } from "./webhook.ts";
 
@@ -18,12 +18,7 @@ export type SendOpts = { timeoutMs?: number; signal?: AbortSignal };
 
 /** 비밀 가리기 — 데몬 환경의 비밀 모양 값 + 모든 창구의 비밀 값 + 알려진 토큰 모양. */
 export function maskOut(app: App, s: string): string {
-  const values = secretValues(app.env);
-  for (const ch of listChannels(app)) {
-    const v = secretOf(app, ch);
-    if (v !== null && v.length >= 4) values.push(v);
-  }
-  return outputMasker(values)(s);
+  return outputMasker(secretValues(app.env, channelSecretValues(app)))(s);
 }
 
 const SEV_TEXT: Readonly<Record<string, string>> = { info: "[알림]", warn: "[주의]", urgent: "[긴급]" };

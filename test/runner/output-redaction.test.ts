@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import test, { after } from "node:test";
+import { main } from "../../src/cli/main.ts";
+import { openApp } from "../../src/daemon/daemon.ts";
+import { createChannel } from "../../src/gateway/store.ts";
 import { customCheck } from "../../src/heartbeat/routines.ts";
 import { runCheck } from "../../src/runner/check.ts";
 import { pinPolicy } from "../../src/runner/policy.ts";
@@ -87,6 +90,33 @@ for (const channel of ["stdout", "stderr", "argv-utf8"] as const) {
     assert.equal(readFileSync(o.logPath, "utf8").includes(value.slice(0, 8)), false, "검사 로그에 잘린 비밀이 남음");
   });
 }
+
+test("ORB-415 CLI check masks configured channel values and unknown Telegram URL tokens before saving stderr", async () => {
+  const home = tmp("orbit-home-");
+  const configured = "1234567890:MockCheckChannelSecretABCDEFGH123456";
+  const unknown = "9876543210:DifferentUnknownCheckSecret678901234";
+  const fixtureEnv = { ...process.env, ORBIT_HOME: home, ORBIT_TG: configured };
+  const app = openApp(home, fixtureEnv);
+  try { createChannel(app, { kind: "telegram", name: "check fixture", config: { chatId: "123" }, secretEnv: "ORBIT_TG" }, "test"); }
+  finally { app.db.close(); }
+  const ordinary = "bot status failed";
+  const stderr = `${ordinary}\nraw ${configured}\nhttps://api.telegram.org/bot${configured}/getMe\nhttps://api.telegram.org/bot${unknown}/getMe\n`;
+  const program = `${script("", stderr)}process.exitCode = 1;\n`;
+  const { dir, head } = initRepo(projectFiles(program));
+  approveRepo({ home, repoDir: dir, now: new Date() });
+  let output = "";
+  const exit = await main(["check", "run", "--base", head, "--head", head, "--json"], {
+    cwd: dir, env: fixtureEnv, out: (s) => { output += s; }, err: () => {},
+  });
+  assert.equal(exit, 1);
+  const { logPath } = JSON.parse(output) as { logPath: string };
+  const saved = readFileSync(logPath, "utf8").split("--- stderr ---").at(-1)!;
+  assert.equal(saved.includes(configured), false, "설정한 채널 토큰이 stderr에 남았다");
+  assert.equal(saved.includes(unknown), false, "미등록 Telegram URL 토큰이 stderr에 남았다");
+  assert.ok(saved.includes(ordinary));
+  assert.ok(saved.includes("raw ***"));
+  assert.ok(saved.includes("https://api.telegram.org/***/getMe"));
+});
 
 test("reject: ORB91-r4 routine cap masks output before joining streams and slicing its tail", async () => {
   const bytes = 1024 * 1024;

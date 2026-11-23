@@ -4,6 +4,7 @@
 import { existsSync } from "node:fs";
 import { userInfo } from "node:os";
 import { join } from "node:path";
+import type { App } from "../core/app.ts";
 import { DB_FILE } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import type { HeadRef } from "../core/hooks.ts";
@@ -59,10 +60,10 @@ function detail(hc: HostChange): string {
  * CLI 검사(orbit check run)의 바깥 코드 문 — 이 설정 폴더에 Orbit 기록(DB)이 있으면 사람이 받은 바깥 변경을 보고, 그 head 면 --trust-external <그 커밋> 이
  * 있어야 돈다(웹의 확인 창과 같은 문 — 커밋이 다르면 돌지 않는다). 기록이 없으면(검사 러너만 쓰는 PC) 받은 바깥 변경도 없다 — 새 기록을 만들지 않는다.
  */
-export function cliExternalFence(home: string, env: NodeJS.ProcessEnv, trust: string | null): { admit?: (h: HeadRef) => Promise<{ code: "EXTERNAL_HEAD"; message: string } | null>; close: () => void } {
+export function cliExternalFence(home: string, env: NodeJS.ProcessEnv, trust: string | null): { app?: App; admit?: (h: HeadRef) => Promise<{ code: "EXTERNAL_HEAD"; message: string } | null>; close: () => void } {
   if (!existsSync(join(home, DB_FILE))) return { close: () => {} };
   const app = openApp(home, env);
-  return { admit: externalGate(app, actorOf(), trust, "cli"), close: () => app.db.close() };
+  return { app, admit: externalGate(app, actorOf(), trust, "cli"), close: () => app.db.close() };
 }
 
 async function changeMain(sub: string | undefined, rest: readonly string[], io: Io, home: string): Promise<number> {

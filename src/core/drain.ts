@@ -54,7 +54,7 @@ export function workSignal(signal?: AbortSignal): AbortSignal | undefined {
 }
 
 /** 새 일은 부르는 쪽에서 막는다. 시험에서만 짧은 상한을 넘길 수 있다. */
-export async function drain(pending: ReadonlyMap<Promise<unknown>, string>, label: string, testWaitMs = DRAIN_MS): Promise<void> {
+export async function drain(pending: ReadonlyMap<Promise<unknown>, string>, label: string, testWaitMs = DRAIN_MS, mask: (value: string) => string = (value) => value): Promise<void> {
   if (pending.size === 0) return;
   let timer: NodeJS.Timeout | undefined;
   try {
@@ -63,7 +63,7 @@ export async function drain(pending: ReadonlyMap<Promise<unknown>, string>, labe
       new Promise<boolean>((r) => { timer = setTimeout(() => r(false), testWaitMs); }),
     ]);
     if (!finished && pending.size > 0) {
-      process.stderr.write(`[orbit ${label}] 종료 대기 초과: ${pending.size}건 ${JSON.stringify([...pending.values()])}\n`);
+      process.stderr.write(`[orbit ${label}] 종료 대기 초과: ${pending.size}건 ${JSON.stringify([...pending.values()].map(mask))}\n`);
     }
   } finally {
     clearTimeout(timer);
