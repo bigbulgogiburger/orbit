@@ -3,6 +3,7 @@ import { after, test } from "node:test";
 import type { BrainProfile } from "../../src/brains/index.ts";
 import { one, run } from "../../src/core/db.ts";
 import { addPerson } from "../../src/org/projects.ts";
+import { createMemoryVault } from "../../src/vault/index.ts";
 import { cleanup, client, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
@@ -15,7 +16,7 @@ const unsafe = [
 ];
 
 async function world() {
-  const app = memApp();
+  const app = memApp({ vault: createMemoryVault() });
   const ws = await serve(app);
   const owner = addPerson(app, { name: "owner" }, "test");
   const viewer = addPerson(app, { name: "viewer", role: "viewer" }, "test");
@@ -41,6 +42,35 @@ test("ORB-412 rejects unsafe model addresses before creating or changing a profi
     assert.equal(stored(), previous);
   }
   assert.equal((await owner.post("/api/brains", { ...profile, options: { baseUrl: null } })).status, 200, "null keeps the provider default");
+});
+
+test("ORB-412 resaving a legacy displayed address preserves its stored destination and vault key", async () => {
+  const { app, owner, viewer } = await world();
+  const profile = { name: "legacy", kind: "orbit", model: "fixture", auth: { mode: "vault-key" }, options: { api: "openai", baseUrl: address } };
+  assert.equal((await owner.post("/api/brains", profile)).status, 200);
+  assert.equal((await owner.put("/api/brains/legacy/key", { value: "sk-test-fixture-only-legacy-key" })).status, 200);
+  const stored = () => one<{ profile: string; key_ref: string | null }>(app.db, "SELECT profile, key_ref FROM brains WHERE name = ?", profile.name)!;
+  const ref = stored().key_ref!;
+  assert.ok(ref);
+  for (const [legacy, options, warning] of [
+    [`${address}?key=${fixture}`, { api: "openai", baseUrl: address }, "query"],
+    [`invalid-${fixture}`, { api: "openai" }, "hidden"],
+  ] as const) {
+    run(app.db, "UPDATE brains SET profile = json_set(profile, '$.options.baseUrl', ?) WHERE name = ?", legacy, profile.name);
+    const list = await viewer.get("/api/brains");
+    assert.ok(!list.text.includes(fixture));
+    assert.equal((list.json as { brains: { name: string; baseUrlWarning?: string }[] }).brains.find(b => b.name === profile.name)?.baseUrlWarning, warning);
+    const saved = await owner.post("/api/brains", { ...profile, label: "edited", options });
+    assert.equal(saved.status, 200);
+    assert.ok(!saved.text.includes(fixture));
+    assert.equal((JSON.parse(stored().profile) as BrainProfile).options.baseUrl, legacy);
+    assert.equal(stored().key_ref, ref);
+    assert.equal(await app.vault.get(ref), "sk-test-fixture-only-legacy-key");
+  }
+  run(app.db, "UPDATE brains SET profile = json_set(profile, '$.options.baseUrl', ?) WHERE name = ?", `${address}?key=${fixture}`, profile.name);
+  assert.equal((await owner.post("/api/brains", { ...profile, replaceBaseUrl: true })).status, 200);
+  assert.equal((JSON.parse(stored().profile) as BrainProfile).options.baseUrl, address);
+  assert.equal(stored().key_ref, null);
 });
 
 test("ORB-412 lists old model addresses without user info, query or fragment", async () => {

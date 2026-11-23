@@ -1,5 +1,6 @@
 // 배포 대상(Jenkins) 처음 연결 안내와 "대상 확인" 결과 문장(ORB-221). 화면 문구는 여기 한 곳 — 서버는 조건 id·상태만 보낸다(src/deploy/jenkins.ts jobChecks).
 import type { JobCheck } from "./types.ts";
+export { looksLikeJenkinsToken, matchesJenkinsToken, someParameterValue } from "../../../src/deploy/parameter-secrets.ts";
 
 /** 카드 받는 양식의 접힘(결정 권한이 있을 때만 있다). 배포 칸 자체(deploy-panel)는 접지 않는다. */
 export const DEPLOY_FORM_ID = "deploy-card-form";

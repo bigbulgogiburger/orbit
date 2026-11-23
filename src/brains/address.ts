@@ -13,13 +13,27 @@ export function hasModelAddressSecrets(raw: string, url: URL): boolean {
   return /[?#]/.test(raw) || /^https?:\/\/[^/\\]*@/i.test(raw) || url.username !== "" || url.password !== "";
 }
 
-/** 옛 설정의 주소는 공개 목록에서만 정리한다. 실행과 키 목적지는 저장된 주소로 확인한다. */
-export function publicBrainProfile(p: BrainProfile): BrainProfile {
+type AddressWarning = "query" | "hidden";
+
+/** 공개 응답의 주소는 표시용이다. 실행과 키 목적지는 저장된 주소로 확인한다. */
+export function publicBrainProfile(p: BrainProfile): BrainProfile & { baseUrlWarning?: AddressWarning } {
   const raw = p.options?.baseUrl;
-  if (p.kind !== "orbit" || raw === undefined) return p;
+  if (raw == null) return p;
   const url = typeof raw === "string" ? modelAddress(raw) : null;
   const options = { ...p.options };
-  if (typeof raw !== "string" || url === null) delete options.baseUrl;
-  else if (hasModelAddressSecrets(raw, url)) options.baseUrl = url.origin + url.pathname;
-  return { ...p, options };
+  if (typeof raw !== "string" || url === null) {
+    delete options.baseUrl;
+    return { ...p, options, baseUrlWarning: "hidden" };
+  }
+  if (!hasModelAddressSecrets(raw, url)) return p;
+  options.baseUrl = url.origin + url.pathname;
+  return { ...p, options, baseUrlWarning: /^[^#]*\?/.test(raw) ? "query" : "hidden" };
+}
+
+/** An edit can echo the public address. Only restore the server's own stored value. */
+export function keepDisplayedAddress(p: BrainProfile, before: BrainProfile | undefined): BrainProfile {
+  if (!before || before.kind !== p.kind) return p;
+  const displayed = publicBrainProfile(before);
+  if (!displayed.baseUrlWarning || (p.options.baseUrl ?? undefined) !== displayed.options.baseUrl) return p;
+  return { ...p, options: { ...p.options, baseUrl: before.options.baseUrl } };
 }

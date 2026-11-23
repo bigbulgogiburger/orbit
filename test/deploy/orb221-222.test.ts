@@ -178,7 +178,7 @@ test("ORB-221 대상 확인 응답에 조건 목록이 붙는다", async () => {
 
 const errMessage = (r: { json: unknown }) => String((r.json as { error: { message: string } }).error.message);
 
-test("ORB-222 한 번도 쓰이지 않은 대상은 완전히 지운다 - 시크릿 저장소의 사용자 이름·토큰도 지우고, 감사에는 id·이름만", async () => {
+test("ORB-222 한 번도 쓰이지 않은 대상은 금고까지 지운다 - 감사에는 대상과 프로젝트 ID를 남긴다", async () => {
   const w = await world();
   try {
     const ws = await serve(w.app);
@@ -194,7 +194,8 @@ test("ORB-222 한 번도 쓰이지 않은 대상은 완전히 지운다 - 시크
     assert.equal(await w.app.vault.get(`deploy/${t.id}/username`), null, "시크릿 저장소에 사용자 이름이 남았다");
     const rows = all<{ actor: string; detail: string }>(w.app.db, "SELECT actor, detail FROM audit WHERE action='deploy.target.delete' AND subject=?", t.id);
     assert.equal(rows.length, 1);
-    assert.deepEqual(JSON.parse(rows[0]!.detail), { name: t.name, projectId: t.projectId });
+    assert.equal(rows[0]!.actor, "person:" + w.owner.id);
+    assert.deepEqual(JSON.parse(rows[0]!.detail), { projectId: t.projectId });
     const dump = JSON.stringify(all(w.app.db, "SELECT * FROM audit"));
     assert.ok(!dump.includes(TOKEN) && !dump.includes("jenkins-user"), "감사에 비밀 값이 들어갔다");
     // 지운 대상의 이름은 다시 쓸 수 있다.

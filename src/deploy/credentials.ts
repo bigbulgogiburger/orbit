@@ -5,6 +5,7 @@ import { OrbitError } from "../core/errors.ts";
 import { getProject } from "../org/projects.ts";
 import { assertNameFree, assertTunnelSource, ensureDeploy, getTarget, owner, parseSpec, saveTarget, fail } from "./store.ts";
 import type { Target, TargetSpec } from "./types.ts";
+import { looksLikeJenkinsToken, matchesJenkinsToken, someParameterValue } from "./parameter-secrets.ts";
 export type SecretField = "token" | "username";
 export const secretRef = (id: string, field: SecretField): string => "deploy/" + id + "/" + field;
 function fieldOf(v: unknown): SecretField {
@@ -26,14 +27,21 @@ export const clearSecret = (app: App, id: string, field: unknown, personId: stri
 async function setSecretNow(app: App, id: string, field: unknown, value: unknown, personId: string): Promise<void> {
   owner(app, personId); notDeleting(app, id); const f = fieldOf(field);
   if (typeof value !== "string" || value.length < 1 || value.length > 1023 || /[\x00\r\n]/.test(value) || f === "username" && value.includes(":")) throw new OrbitError("BAD_INPUT", "시크릿 저장소 값 형식 오류");
-  const token = f === "token" ? value : await readSetting(app, id, "token");
-  const username = f === "username" ? value : await readSetting(app, id, "username");
-  if (token) assertPublicParameters(getTarget(app, id).parameters, credentialForms(token, username ?? null));
+  const current = await targetSecretSnapshot(app, id);
+  if (!current.known || f === "token" && current.username === undefined) holdVaultCheck();
+  const parameters = getTarget(app, id).parameters;
+  if (value !== current[f]) assertCurrentTokenAbsent(parameters, current);
+  const token = f === "token" ? value : current.token;
+  const username = f === "username" ? value : current.username;
+  if (token) assertPublicParameters(parameters, tokenMatcher(token, username ?? null));
   try { await app.vault.set(secretRef(id, f), value); } catch { fail("VAULT_UNAVAILABLE"); }
   tx(app.db, () => { notDeleting(app, id); const t = getTarget(app, id); t.credentialRevision++; t.version++; t.enabled = false; saveTarget(app, t); audit(app, "person:" + personId, "deploy.secret.set", id, { field: f }); });
 }
 async function clearSecretNow(app: App, id: string, field: unknown, personId: string): Promise<void> {
   owner(app, personId); notDeleting(app, id); const f = fieldOf(field);
+  const current = await targetSecretSnapshot(app, id);
+  if (!current.known) holdVaultCheck();
+  assertCurrentTokenAbsent(getTarget(app, id).parameters, current);
   try { await app.vault.delete(secretRef(id, f)); } catch { fail("VAULT_UNAVAILABLE"); }
   tx(app.db, () => { notDeleting(app, id); const t = getTarget(app, id); t.credentialRevision++; t.version++; t.enabled = false; saveTarget(app, t); audit(app, "person:" + personId, "deploy.secret.clear", id, { field: f }); });
 }
@@ -44,13 +52,13 @@ function credentialForms(token: string, username: string | null): string[] {
   return forms;
 }
 
-export async function credentials(app: App, id: string): Promise<{ authorization: string; values: string[]; tokenValues: string[] }> {
+export async function credentials(app: App, id: string): Promise<{ authorization: string; values: string[]; tokenValues: string[]; matchesToken: (value: string) => boolean }> {
   try {
     const username = await app.vault.get(secretRef(id, "username")), token = await app.vault.get(secretRef(id, "token"));
     if (!username || !token || /[\x00\r\n:]/.test(username) || /[\x00\r\n]/.test(token)) fail("CREDENTIALS_MISSING");
     const basic = Buffer.from(username + ":" + token).toString("base64");
     const forms = credentialForms(token, username);
-    return { authorization: "Basic " + basic, values: [username, ...forms], tokenValues: forms };
+    return { authorization: "Basic " + basic, values: [username, ...forms], tokenValues: forms, matchesToken: value => matchesJenkinsToken(value, token, forms) };
   } catch (e) { if (e instanceof OrbitError && e.message === "CREDENTIALS_MISSING") throw e; return fail("CREDENTIALS_UNAVAILABLE"); }
 }
 
@@ -68,16 +76,30 @@ export async function targetSecretSnapshot(app: App, id: string) {
   const token = await readSetting(app, id, "token"), username = await readSetting(app, id, "username");
   return {
     presence: { token: present(token), username: present(username) },
-    forms: token ? credentialForms(token, username ?? null) : [],
+    token, username,
+    matches: token ? tokenMatcher(token, username ?? null) : () => false,
     known: token !== undefined && (!token || username !== undefined),
   };
 }
 
-const containsForm = (value: string, forms: readonly string[]): boolean => forms.some(form => value.includes(form));
+type TargetSecrets = Awaited<ReturnType<typeof targetSecretSnapshot>>;
+function tokenMatcher(token: string, username: string | null): (value: string) => boolean {
+  const forms = credentialForms(token, username);
+  return value => matchesJenkinsToken(value, token, forms);
+}
 
-export function assertPublicParameters(parameters: TargetSpec["parameters"], forms: readonly string[]): void {
-  const contains = (value: string) => containsForm(value, forms);
-  if (Object.values(parameters).some(rule => rule.kind === "fixed" ? contains(rule.value) : rule.kind === "enum" && rule.values.some(contains))) {
+export function holdVaultCheck(): never {
+  throw new OrbitError("HOLD", "OS 자격 증명 저장소를 읽지 못해 확인할 수 없어요 - 잠시 뒤 다시 저장해 주세요");
+}
+
+function assertCurrentTokenAbsent(parameters: TargetSpec["parameters"], secrets: TargetSecrets): void {
+  if (someParameterValue(parameters, secrets.matches)) {
+    throw new OrbitError("BAD_INPUT", "파라미터에 지금 토큰이 들어 있어요 - 먼저 빼 주세요");
+  }
+}
+
+export function assertPublicParameters(parameters: TargetSpec["parameters"], matches: (value: string) => boolean): void {
+  if (someParameterValue(parameters, value => matches(value) || looksLikeJenkinsToken(value))) {
     throw new OrbitError("BAD_INPUT", "고정값·선택값에는 Jenkins 토큰을 넣을 수 없어요 - 토큰은 시크릿 저장소에 넣고 파라미터에는 일반 값만 적어 주세요");
   }
 }
@@ -89,7 +111,10 @@ export async function createTarget(app: App, input: Record<string, unknown>, per
   const t: Target = { ...spec, id: newId("dpt", app.now()), version: 1, credentialRevision: 0, configHash: null, enabled: false };
   const hasValues = Object.values(spec.parameters).some(rule => rule.kind === "fixed" || rule.kind === "enum");
   const secrets = hasValues ? await targetSecretSnapshot(app, t.id) : null;
-  if (secrets) assertPublicParameters(spec.parameters, secrets.forms);
+  if (secrets) {
+    if (!secrets.known) holdVaultCheck();
+    assertPublicParameters(spec.parameters, secrets.matches);
+  }
   tx(app.db, () => {
     owner(app, personId);
     getProject(app, spec.projectId);
@@ -99,12 +124,27 @@ export async function createTarget(app: App, input: Record<string, unknown>, per
     app.bus.emit("deploy", { id: t.id, projectId: t.projectId });
   });
   audit(app, "person:" + personId, "deploy.target", t.id, { version: t.version });
-  return secrets ? publicTarget(t, secrets.forms, secrets.known) : t;
+  return secrets ? publicTarget(t, secrets) : t;
 }
 
-export function publicTarget<T extends Target>(target: T, forms: readonly string[], known = true): T {
-  const hidden = containsForm("***", forms) ? "" : "***";
-  const mask = (value: string) => !known || containsForm(value, forms) ? hidden : value;
+const MASK = "***";
+export function restoreMaskedParameters(parameters: TargetSpec["parameters"], previous: TargetSpec["parameters"], secrets: TargetSecrets): void {
+  const isMask = (value: string) => value === MASK || value === "" && secrets.matches(MASK);
+  for (const [name, rule] of Object.entries(parameters)) {
+    const prior = previous[name];
+    if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value)) rule.value = prior.value;
+    if (rule.kind === "enum" && prior?.kind === "enum" && rule.values.some(isMask)) {
+      if (rule.values.length !== prior.values.length) {
+        throw new OrbitError("BAD_INPUT", "가린 선택값의 자리를 확인할 수 없어요 - 선택값을 모두 직접 적어 주세요");
+      }
+      rule.values = rule.values.map((value, index) => isMask(value) ? prior.values[index]! : value);
+    }
+  }
+}
+
+export function publicTarget<T extends Target>(target: T, secrets: Pick<TargetSecrets, "known" | "matches">): T {
+  const hidden = secrets.matches(MASK) ? "" : MASK;
+  const mask = (value: string) => target.deleting || !secrets.known || secrets.matches(value) || looksLikeJenkinsToken(value) ? hidden : value;
   const parameters = Object.fromEntries(Object.entries(target.parameters).map(([name, rule]) => [
     name, rule.kind === "fixed" ? { ...rule, value: mask(rule.value) }
       : rule.kind === "enum" ? { ...rule, values: rule.values.map(mask) } : rule,

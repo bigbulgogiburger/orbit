@@ -11,9 +11,10 @@ import { addPerson, createProject } from "../../src/org/projects.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
 import { runArgv } from "../../src/runner/proc.ts";
 import { addSource, confirmHost, getSource, injectTool, nextReadAt, observeTick, readSource, saveSource, scanHost, SSH_PATH_MISSING, type Tool } from "../../src/observe/index.ts";
-import { CLI_TEXT, profileMissing } from "../../src/observe/cli-guide.ts";
+import { profileMissing } from "../../src/observe/cli-guide.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
-import { cleanup, memApp } from "../web/helpers.ts";
+import { cleanup, client, login, memApp, serve } from "../web/helpers.ts";
+import { listRuns } from "../../src/org/runs.ts";
 
 after(cleanup);
 const shim = fileURLToPath(new URL("./fake-tool.mjs", import.meta.url));
@@ -59,16 +60,30 @@ test("ORB-292 H-17 넣은 SSH 실행 파일을 띄우지 못하면 '경로를 �
   assert.match((await readSource(v.app, t.id)).problem ?? "", /ssh CLI 필요/);
 });
 
-test("ORB-292 S52 AWS 프로필이 없으면 '프로필을 찾지 못했어요(이름)' - 종료 코드 255 뭉뚱그림이 아니다", async () => {
+test("ORB-292 S52 missing AWS profile guidance omits the supplied name from failures", async () => {
   const stderr = "\nThe config profile (uat44-missing) could not be found\n";
   const w = world((cli) => (cli === "aws" ? { started: true, exitCode: 255, stdout: "", stderr, timedOut: false, truncated: false, bytes: Buffer.alloc(0) } : null));
   const s = await addSource(w.app, { projectId: w.project.id, agentId: w.ops.id, name: "cw", connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "uat44-missing" } } }, w.owner.id);
   const r = await readSource(w.app, s.id);
   assert.equal(r.status, "unreadable");
-  assert.equal(r.problem, CLI_TEXT.profile("uat44-missing"));
+  assert.match(r.problem ?? "", /AWS 프로필을 찾지 못했어요/);
+  assert.doesNotMatch(r.problem ?? "", /uat44-missing/);
   assert.doesNotMatch(r.problem ?? "", /종료 코드 255/);
   assert.equal(JSON.stringify(r).includes("could not be found"), false, "stderr 원문을 남겼다");
   assert.equal(profileMissing("An error occurred (AccessDeniedException)"), false);
+  const ws = await serve(w.app);
+  const api = client(ws, await login(w.app, ws, w.owner.id));
+  const probe = await api.post(`/api/observe/sources/${s.id}/probe`, {});
+  assert.equal(probe.status, 200);
+  assert.match(probe.text, /AWS 프로필을 찾지 못했어요/);
+  assert.ok(!probe.text.includes("uat44-missing"));
+  const list = await api.get("/api/observe/sources");
+  assert.equal(list.status, 200);
+  assert.match(list.text, /AWS 프로필을 찾지 못했어요/);
+  assert.ok(!list.text.includes("uat44-missing"));
+  const alerts = listNotifications(w.app).filter(n => n.kind === "observe.unreadable");
+  assert.ok(alerts.length > 0);
+  assert.ok(!JSON.stringify([alerts, listRuns(w.app)]).includes("uat44-missing"));
 });
 
 test("ORB-292 S50 지문 확인 전 ssh 소스는 정기 읽기·다음 읽기 시각에서 빠지고 '못 읽음' 알림을 남기지 않는다 - 확인하면 다음 틱부터 읽는다", async () => {

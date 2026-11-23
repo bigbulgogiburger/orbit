@@ -97,6 +97,7 @@ function requestHarness(queries: Record<string, unknown> = {}) {
   const names = new Proxy({}, { get: (_t, key) => key === "__esModule" ? false : String(key) });
   runInNewContext(transformSync(source()+"\nexport { RequestCard, TargetEditor };", { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, jsx, Fragment: "Fragment", URLSearchParams,
+    document: { getElementById: () => null },
     require(n: string) {
       if (n === "react") return { useId: () => "request-", useRef: (v: unknown) => ({ current: v }), useEffect() {}, useState(v: any) { const k = index++; if (!(k in states)) states[k] = typeof v === "function" ? v() : v; return [states[k], (next: any) => states[k] = typeof next === "function" ? next(states[k]) : next]; } };
       if (n === "@/components/common") return new Proxy({ Field: "Field", fieldAria } as Record<string, unknown>, { get: (t, k) => k === "__esModule" ? false : t[String(k)] ?? String(k) });
@@ -203,6 +204,24 @@ test("DA-5 대상 저장: 공백만 넣은 필수 칸은 POST 없이 그 칸 아
   input("대상 이름").props.onChange({ target: { value: "운영" } });
   await submit();
   assert.equal(h.sent.length, 1);
+});
+
+test("ORB-412 target editor blocks a Jenkins token shape and skips unchanged masked rules", async () => {
+  const h = requestHarness();
+  const target = { id: "t", name: "target", version: 1, endpoint: "https://ci.example.invalid", job: "job",
+    transport: { kind: "https" }, parameters: { SAMPLE: { kind: "fixed", value: "***" } } };
+  const tree = () => nodes(h.renderTarget({ target }));
+  const field = () => tree().find(n => n.type === "Field" && n.props.htmlFor === "request-rules")!;
+  const submit = () => tree().find(n => n.type === "form")!.props.onSubmit({ preventDefault() {}, currentTarget: { querySelectorAll: () => [] } });
+  await submit();
+  assert.equal(h.sent.length, 1);
+  assert.equal(Object.hasOwn((h.sent[0] as unknown[])[2] as object, "parameters"), false);
+  nodes(field()).find(n => n.type === "Textarea")!.props.onChange({ target: { value: JSON.stringify({
+    SAMPLE: { kind: "fixed", value: "11" + "a1".repeat(16) },
+  }) } });
+  await submit();
+  assert.equal(h.sent.length, 1);
+  assert.match(field().props.error, /Jenkins 토큰/);
 });
 
 test("DA-4 확인창은 세 항목 이하이고 한 번 요청·응답 모름 규칙을 담는다", () => {

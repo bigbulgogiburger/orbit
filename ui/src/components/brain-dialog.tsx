@@ -93,6 +93,9 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
   const [permission, setPermission] = useState<"read-only" | "workspace-write">(stored?.permission ?? "read-only");
   const [apiFormat, setApiFormat] = useState(() => apiFormatOf(stored));
   const [baseUrl, setBaseUrl] = useState(() => baseUrlOf(stored));
+  const [addressEdited, setAddressEdited] = useState(false);
+  const addressHelp = stored?.baseUrlWarning === "query" ? "저장된 주소에 질의가 있어 가렸어요. 질의 없는 주소를 입력해 주세요"
+    : stored?.baseUrlWarning === "hidden" ? "저장된 주소를 모두 보여 줄 수 없어요. 새 주소를 입력해 주세요" : undefined;
   const [label, setLabel] = useState(() => (stored ? brainDescription(stored) : ""));
   const [timeout, setTimeoutText] = useState(String(stored?.timeoutSec ?? ""));
   const [busy, setBusy] = useState(false);
@@ -169,7 +172,10 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
     try {
       if (!brainSaved) {
         try {
-          await post("/api/brains", brainBody(stored, { name, kind: kind.kind, label, model, permission, mode, env: envName, keyEnv, timeout, api: apiFormat, baseUrl }));
+          await post("/api/brains", {
+            ...brainBody(stored, { name, kind: kind.kind, label, model, permission, mode, env: envName, keyEnv, timeout, api: apiFormat, baseUrl }),
+            ...(addressEdited && stored?.baseUrlWarning ? { replaceBaseUrl: true } : {}),
+          });
         } catch (err) {
           const text = brainErrorText(err);
           const onEnv = mode === "env" ? envRejectText(text, envName, keyEnv) : null;
@@ -308,8 +314,8 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
             <ChoiceCard name={`${uid}-api`} value="anthropic" checked={apiFormat === "anthropic"} onSelect={() => pickApi("anthropic")} title="Anthropic" />
             <ChoiceCard name={`${uid}-api`} value="openai" checked={apiFormat === "openai"} onSelect={() => pickApi("openai")} title="OpenAI 호환" />
           </div>
-          <Field label="주소(선택)" htmlFor={`${uid}-base`} error={fieldProblem?.field === "base" ? fieldProblem.text : null}>
-            <Input {...fieldAria(`${uid}-base`, { error: fieldProblem?.field === "base" })} value={baseUrl} placeholder="https://api.example.com" spellCheck={false} onChange={(e) => { setBaseUrl(e.target.value); setFieldProblem(null); }} className="font-mono text-[13px]" />
+          <Field label="주소(선택)" htmlFor={`${uid}-base`} help={addressHelp} error={fieldProblem?.field === "base" ? fieldProblem.text : null}>
+            <Input {...fieldAria(`${uid}-base`, { help: addressHelp, error: fieldProblem?.field === "base" })} value={baseUrl} placeholder="https://api.example.com" spellCheck={false} onChange={(e) => { setBaseUrl(e.target.value); setAddressEdited(true); setFieldProblem(null); }} className="font-mono text-[13px]" />
           </Field>
         </fieldset>
       )}

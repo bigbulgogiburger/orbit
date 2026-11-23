@@ -66,7 +66,7 @@ export const CLI_TEXT = {
   sso: "AWS SSO(IAM Identity Center) 세션이 만료됐어요 - aws login 이 아니라 aws sso login 으로 다시 로그인하세요",
   // default 방식이 넘긴 이 PC 환경변수 키 — CLI 는 환경변수 키를 로그인한 프로필보다 먼저 쓰므로 aws login 으로는 못 고친다(Codex 델타8).
   envKeys: "이 PC 환경변수의 AWS 키(AWS_ACCESS_KEY_ID)가 거절됐거나 만료됐어요 - 환경변수 키가 로그인보다 먼저 쓰여서 aws login 으로는 고쳐지지 않아요. 환경변수를 확인하세요",
-  profile: (name?: string): string => `못 읽음 - AWS 프로필을 찾지 못했어요${name ? `(이름: ${name})` : ""}. 이 PC 의 AWS 설정(~/.aws/config)에 그 프로필이 있는지, 소스의 프로필 이름이 맞는지 확인해 주세요`,
+  profile: "못 읽음 - AWS 프로필을 찾지 못했어요. 이 PC 의 AWS 설정(~/.aws/config)과 소스의 프로필 이름을 확인해 주세요",
   permission: "읽기 권한이 없어요 - 로그인·키는 받아들여졌지만 이 로그를 읽을 IAM·역할 권한(예: logs:FilterLogEvents)이 없어요. 권한 정책을 확인하세요",
   unknown: "템플릿의 python 진입점을 정하면 확인해요",
   module: "python 모듈 진입점(-m)은 실행하지 않고는 설치 여부를 알 수 없어요 - 시험 읽기 ③ 응답에서 확인해요",

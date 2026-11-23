@@ -9,7 +9,7 @@ import { cleanup, client, login, memApp, serve } from "../web/helpers.ts";
 
 after(cleanup);
 
-const token = "mock+ORB412/token?=";
+const token = "mock+ORB412/token?=fixture-extended";
 const username = "fixture-user";
 const forms = [token, Buffer.from(token).toString("base64"), encodeURIComponent(token),
   Buffer.from(`${username}:${token}`).toString("base64"), encodeURIComponent(`${username}:${token}`)];
@@ -19,10 +19,14 @@ async function world() {
   let unreadable = false;
   let existingTokenRef: string | undefined;
   let existingToken = false;
+  let deletionFails = false;
   const vault = { ...memory, get: (ref: string) => {
     if (unreadable && ref.endsWith("/token")) throw new Error(token);
     if (existingToken && ref.endsWith("/token")) { existingTokenRef = ref; return Promise.resolve(token); }
     return memory.get(ref);
+  }, delete: async (ref: string) => {
+    if (deletionFails && ref.endsWith("/token")) throw new Error(token);
+    await memory.delete(ref);
   } };
   const app = memApp({ vault });
   const owner = addPerson(app, { name: "owner" }, "test");
@@ -42,6 +46,7 @@ async function world() {
   const set = (field: string, value: string) => api.put(`${path}/secret`, { field, value });
   const list = () => reader.get(`/api/deploy/targets?projectId=${project.id}`);
   return { app, api, memory, spec, target, stored, update, set, list, breakVault: () => { unreadable = true; },
+    fixVault: () => { unreadable = false; }, path, failTokenDeletion: () => { deletionFails = true; },
     useExistingToken: () => { existingToken = true; }, existingTokenRef: () => existingTokenRef };
 }
 
@@ -57,6 +62,42 @@ test("ORB-412 checks a generated target's credential ref before creating fixed p
   assert.match(w.existingTokenRef() ?? "", /^deploy\/dpt-[a-z0-9-]+\/token$/);
   assert.notEqual(w.existingTokenRef(), secretRef(w.target.id, "token"));
   assert.equal(one<{ count: number }>(w.app.db, "SELECT count(*) AS count FROM deploy_targets")?.count, 1);
+});
+
+test("ORB-412 keeps a Jenkins-generated token out of the first rules save on an empty target", async () => {
+  const w = await world();
+  const generated = "11" + "a1".repeat(16);
+  const legacy = "b2".repeat(16);
+  const spec = { ...w.spec, name: "new target" };
+  for (const parameters of [
+    { FIXED: { kind: "fixed", value: generated } },
+    { CHOICE: { kind: "enum", values: ["public", `prefix-${generated}-suffix`] } },
+    { FIXED: { kind: "fixed", value: legacy } },
+  ]) {
+    const rejected = await w.api.post("/api/deploy/targets", { ...spec, parameters });
+    assert.equal(rejected.status, 400);
+    assert.ok(!rejected.text.includes(generated));
+    assert.ok(!rejected.text.includes(legacy));
+    assert.ok(!(await w.list()).text.includes(generated));
+    assert.equal(one<{ count: number }>(w.app.db, "SELECT count(*) AS count FROM deploy_targets")?.count, 1);
+  }
+  const created = await w.api.post("/api/deploy/targets", { ...spec, parameters: { FIXED: { kind: "fixed", value: "production" },
+    REVISION: { kind: "fixed", value: "11" + "c3".repeat(19) } } });
+  assert.equal(created.status, 200);
+  const { id } = created.json as Target;
+  assert.equal(await w.memory.get(secretRef(id, "token")), null);
+  const saved = await w.api.put(`/api/deploy/targets/${id}/secret`, { field: "token", value: generated });
+  assert.equal(saved.status, 200);
+  assert.equal(await w.memory.get(secretRef(id, "token")), generated);
+  assert.ok(!(await w.list()).text.includes(generated));
+});
+
+test("ORB-412 rejects an exact short token while allowing ordinary words containing it", async () => {
+  const w = await world();
+  assert.equal((await w.set("token", "prod")).status, 200);
+  assert.equal((await w.update({ VALUE: { kind: "fixed", value: "prod" } })).status, 400);
+  assert.equal((await w.update({ VALUE: { kind: "fixed", value: "production" } })).status, 200);
+  assert.match((await w.list()).text, /production/);
 });
 
 test("ORB-412 blocks Jenkins credential forms in fixed and enum parameter saves for the same target", async () => {
@@ -113,16 +154,74 @@ test("ORB-412 masks only matching legacy Jenkins parameter values in a member li
   assert.equal(w.stored(), previous);
 });
 
-test("ORB-412 allows parameter saves if the vault is unreadable and masks unverified values in the list", async () => {
+test("ORB-412 holds parameter changes when the vault is unreadable and preserves echoed masked values", async () => {
   const w = await world();
   assert.equal((await w.set("token", token)).status, 200);
+  const parameters: Target["parameters"] = { FIXED: { kind: "fixed", value: "public" }, CHOICE: { kind: "enum", values: ["blue", "green"] } };
+  assert.equal((await w.update(parameters)).status, 200);
+  const previous = w.stored();
   w.breakVault();
-  assert.equal((await w.update({ VALUE: { kind: "fixed", value: token } })).status, 200);
-  assert.ok(w.stored().includes(token));
+  const rejected = await w.update({ VALUE: { kind: "fixed", value: token } });
+  assert.equal(rejected.status, 409);
+  assert.match(rejected.text, /OS 자격 증명 저장소/);
+  assert.ok(!rejected.text.includes(token));
+  assert.equal(w.stored(), previous);
   const response = await w.list();
   assert.equal(response.status, 200);
   assert.ok(!response.text.includes(token));
   const [target] = (response.json as { targets: (Target & { secrets: { token: null } })[] }).targets;
   assert.equal(target?.secrets.token, null);
-  assert.deepEqual(target?.parameters.VALUE, { kind: "fixed", value: "***" });
+  assert.deepEqual(target?.parameters, { FIXED: { kind: "fixed", value: "***" }, CHOICE: { kind: "enum", values: ["***", "***"] } });
+  const patched = await w.api.patch(w.path, { version: target!.version, name: "renamed", parameters: target!.parameters });
+  assert.equal(patched.status, 200);
+  assert.deepEqual((patched.json as Target).parameters, target!.parameters);
+  assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, parameters);
+  w.fixVault();
+  assert.equal((await w.update(target!.parameters)).status, 200, "a stale masked form after vault recovery also preserves values");
+  assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, parameters);
+});
+
+test("ORB-412 protects an old token in both the PATCH response and credential rotation", async () => {
+  const w = await world();
+  assert.equal((await w.set("token", token)).status, 200);
+  run(w.app.db, "UPDATE deploy_targets SET data = json_set(data, '$.parameters', json(?)) WHERE id = ?", JSON.stringify({
+    VALUE: { kind: "fixed", value: token },
+  }), w.target.id);
+  const previous = JSON.parse(w.stored()) as Target;
+  const patched = await w.api.patch(w.path, { version: previous.version, enabled: false });
+  assert.equal(patched.status, 200);
+  assert.ok(!patched.text.includes(token));
+  assert.equal((patched.json as Target).parameters.VALUE?.kind, "fixed");
+  for (const response of [
+    await w.set("token", "rotated-token"),
+    await w.api.del(`${w.path}/secret?field=token`),
+  ]) {
+    assert.equal(response.status, 400);
+    assert.match(response.text, /지금 토큰.*먼저 빼/);
+    assert.ok(!response.text.includes(token));
+  }
+  assert.equal(await w.memory.get(secretRef(w.target.id, "token")), token);
+  assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, previous.parameters);
+  assert.ok(!(await w.list()).text.includes(token));
+  assert.equal((await w.update({ VALUE: { kind: "fixed", value: "public" } })).status, 200);
+  assert.equal((await w.set("token", "rotated-token")).status, 200);
+  assert.equal((await w.api.del(`${w.path}/secret?field=token`)).status, 200);
+});
+
+test("ORB-412 keeps legacy parameters masked when target deletion only clears one credential", async () => {
+  const w = await world();
+  assert.equal((await w.set("username", username)).status, 200);
+  assert.equal((await w.set("token", token)).status, 200);
+  run(w.app.db, "UPDATE deploy_targets SET data = json_set(data, '$.parameters', json(?)) WHERE id = ?", JSON.stringify({
+    VALUE: { kind: "fixed", value: forms[3] },
+  }), w.target.id);
+  w.failTokenDeletion();
+  const version = (JSON.parse(w.stored()) as Target).version;
+  const deletion = await w.api.del(`${w.path}?version=${version}`);
+  assert.equal(deletion.status, 409);
+  assert.equal(await w.memory.get(secretRef(w.target.id, "username")), null);
+  assert.equal(await w.memory.get(secretRef(w.target.id, "token")), token);
+  const listed = await w.list();
+  assert.equal(listed.status, 200);
+  assert.ok(!listed.text.includes(forms[3]!));
 });

@@ -8,7 +8,7 @@ import { bad, iso, obj, word } from "../../observe/commands.ts";
 import { listSources, openIssuesBySource, type SourceIssues } from "../../observe/store.ts";
 import { PROBLEM_NEXT } from "../../observe/types.ts";
 import type { CliProblemCode } from "../../observe/cli-guide.ts";
-import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSourceIds, nextReadAt, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
+import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSourceIds, nextReadAt, proposeAction, publicSource, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { connectSource, sourceReading } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";
 import { type Ctx, route } from "../router.ts";
@@ -81,7 +81,7 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
   return { sources: sources.filter(s => live.has(s.id)), skipped, cliGuides: cliGuides() };
 });
 route("POST", "/api/observe/sources", (c) => addSource(c.app, c.body, c.person.id));
-route("PATCH", "/api/observe/sources/:id", (c) => configureSsh(c.app, c.params.id!, c.body, c.person.id));
+route("PATCH", "/api/observe/sources/:id", async (c) => publicSource(c.app, await configureSsh(c.app, c.params.id!, c.body, c.person.id)));
 function diagnosisReady(app: Ctx["app"], agentId: string) {
   const agent = getAgent(app, agentId);
   return unattendedAdmission(app, { kind: "observe-diagnose", trigger: "auto", projectId: agent.projectId, agentId, brain: agent.brain });
@@ -90,7 +90,7 @@ route("GET", "/api/observe/readiness/:agentId", c => diagnosisReady(c.app, c.par
 route("POST", "/api/observe/sources/:id/connect", async c => {
   const s = getSource(c.app, c.params.id!); approve(c, s.projectId);
   const r = await connectSource(c.app, s.id, c.person.id, c.body);
-  return { ...r, reading: sourceReading(c.app, s.id), nextReadAt: nextReadAt(c.app, r) };
+  return { ...await publicSource(c.app, r), reading: sourceReading(c.app, s.id), nextReadAt: nextReadAt(c.app, r) };
 });
 route("DELETE", "/api/observe/sources/:id", async (c) => { await removeSource(c.app, c.params.id!, c.person.id); return { ok: true }; });
 route("PUT", "/api/observe/sources/:id/secret", (c) => {
@@ -98,21 +98,23 @@ route("PUT", "/api/observe/sources/:id/secret", (c) => {
   return setSourceSecret(c.app, c.params.id!, c.body.field, c.body.value, c.person.id);
 });
 route("DELETE", "/api/observe/sources/:id/secret", (c) => clearSourceSecret(c.app, c.params.id!, c.query.get("field"), c.person.id));
-route("POST", "/api/observe/sources/:id/scan-host", (c) => {
+route("POST", "/api/observe/sources/:id/scan-host", async (c) => {
   if (Object.keys(c.body).some((key) => key !== "expectedFingerprint")) throw new OrbitError("BAD_INPUT", "지문 받기에는 알고 있는 지문(expectedFingerprint)만 넣을 수 있어요");
-  return scanHost(c.app, c.params.id!, c.person.id, c.body.expectedFingerprint);
+  return publicSource(c.app, await scanHost(c.app, c.params.id!, c.person.id, c.body.expectedFingerprint));
 });
-route("POST", "/api/observe/sources/:id/confirm-host", (c) => confirmHost(c.app, c.params.id!, c.body.fingerprint, c.person.id));
+route("POST", "/api/observe/sources/:id/confirm-host", (c) => publicSource(c.app, confirmHost(c.app, c.params.id!, c.body.fingerprint, c.person.id)));
 // 확인(probe)은 연결만 본다 — 응답에 다음 정기 읽기 시각을 실어 화면이 "에러는 정기 읽기에 모아요" 를 말하게 한다(ORB-259).
-route("POST", "/api/observe/sources/:id/probe", async (c) => { const s = getSource(c.app, c.params.id!); approve(c, s.projectId); const r = await readSource(c.app, s.id, true); return { ...r, nextReadAt: nextReadAt(c.app, r) }; });
+route("POST", "/api/observe/sources/:id/probe", async (c) => { const s = getSource(c.app, c.params.id!); approve(c, s.projectId); const r = await readSource(c.app, s.id, true); return { ...await publicSource(c.app, r), nextReadAt: nextReadAt(c.app, r) }; });
 route("GET", "/api/observe/sources/:id/actions", (c) => ({ actions: actionsFor(c.app, c.params.id!) })); // 지운 원천은 빈 목록(ORB-182)
 route("POST", "/api/observe/sources/:id/actions", (c) => setAction(c.app, c.params.id!, c.body, c.person.id));
-route("GET", "/api/observe/work/:id", (c) => {
+route("GET", "/api/observe/work/:id", async (c) => {
   const w = getWork(c.app, c.params.id!);
   const incident = incidentFor(c.app, w.id);
   const sources = incident ? listSources(c.app, w.projectId).filter((s) => incident.sourceIds.includes(s.id)) : [];
   // estop: 지금 모두 멈춤인지(ORB-301) — 'ESTOP 이라 건너뛴' 옛 진단 줄이 풀린 뒤에도 「모두 멈춤 풀기」를 계속 보이지 않게. 켜고 끄면 하트비트 변경 알림으로 화면이 다시 읽는다.
-  return { incident, sources, diagnoses: diagnoses(c.app, w.id), actions: sources.flatMap((s) => actionsFor(c.app, s.id)), executions: incident ? executionsFor(c.app, w.id) : [], estop: estopState(c.app.home).on };
+  const visible = [];
+  for (const source of sources) visible.push(await publicSource(c.app, source));
+  return { incident, sources: visible, diagnoses: diagnoses(c.app, w.id), actions: sources.flatMap((s) => actionsFor(c.app, s.id)), executions: incident ? executionsFor(c.app, w.id) : [], estop: estopState(c.app.home).on };
 });
 route("POST", "/api/observe/work/:id/diagnose", (c) => {
   const w = getWork(c.app, c.params.id!); approve(c, w.projectId);

@@ -46,6 +46,7 @@ const parts = new Proxy({
 function render(file: string, name: string, props: Record<string, unknown>, o: {
   sources?: unknown[]; agents?: unknown[]; projects?: unknown[]; role?: string; states?: unknown[];
   clock?: { useNow: () => number; When: unknown };
+  onForm?: (submit: () => void) => void; onPost?: () => void;
 } = {}) {
   const module = { exports: {} as Record<string, unknown> };
   let at = 0;
@@ -55,13 +56,22 @@ function render(file: string, name: string, props: Record<string, unknown>, o: {
     require(key: string) {
       if (key === "react") return { ...React, useState: (init: unknown) => {
         const i = at++;
-        return [o.states && i in o.states ? o.states[i] : typeof init === "function" ? (init as () => unknown)() : init, () => {}];
+        return [o.states && i in o.states ? o.states[i] : typeof init === "function" ? (init as () => unknown)() : init, (next: unknown) => {
+          if (o.onForm && o.states) o.states[i] = typeof next === "function" ? next(o.states[i]) : next;
+        }];
       } };
+      if (key === "react/jsx-runtime" && o.onForm) {
+        const runtime = req(key);
+        return { ...runtime, jsxs: (type: unknown, args: { onSubmit?: (event: unknown) => void }, key?: unknown) => {
+          if (type === "form" && args.onSubmit) o.onForm!(() => args.onSubmit!({ preventDefault() {} }));
+          return runtime.jsxs(type, args, key);
+        } };
+      }
       if (key === "@/hooks/use-api") return { useNow: o.clock?.useNow ?? Date.now, useApi: (url: string | null) => ({ reload() {}, data: url === "/api/observe/sources" ? { sources: o.sources ?? [] } : undefined }) };
       if (key === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: o.projects ?? [project], agents: o.agents ?? [ops], projectOf: () => project }) };
       if (key === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null }) };
       if (key === "@/lib/store") return { sessionStore: {}, useStore: () => ({ person: { id: "owner", role: o.role ?? "owner" } }), bumpChange() {} };
-      if (key === "@/lib/api") return { enc: encodeURIComponent };
+      if (key === "@/lib/api") return { enc: encodeURIComponent, post: async () => { o.onPost?.(); throw new Error("test request"); } };
       if (key === "@/pages/observe-template") return { CLOUD_NAMES: {}, CLOUD_CLI: {}, CliNotice: () => null, ReadOnlyCloudHelp: () => null, TemplateSourceSummary: () => null };
       if (key === "@/components/observe-metrics") return { defaultMetrics: () => ({}), MetricFields: () => null, MetricSettings: () => null, MetricSummary: () => null };
       if (key === "@/components/common" && o.clock) {
@@ -273,6 +283,25 @@ test("ORB-367 소스 추가: 필수 칸은 '필수' 표시 · 빈 칸 오류는 
   assert.match(src, /document\.getElementById\(fid\(first\)\)\?\.focus\(\)/, "첫 빈 칸으로 초점");
   // 지문 칸: 한 줄 전체·여러 줄·고정폭
   assert.match(src, /rows=\{2\}[^>]*className="min-h-0 w-full font-mono/);
+});
+
+test("ORB-412 SSH wizard returns to the user field and makes no write for duplicate credentials", () => {
+  const password = "fixture-password-as-user";
+  const states = [true, 3, { kind: "ssh", projectId: project.id, agentId: ops.id, name: "fixture",
+    mode: "host", host: "example.invalid", port: "22", user: password, auth: "password", password,
+    log: "journalctl", target: "app", fingerprint: "" }, {}, "", {}, false];
+  let submit!: () => void;
+  let posts = 0;
+  const draw = () => render("pages/observe.tsx", "AddSource", { done() {}, vault: { ok: true }, onNotice() {} },
+    { states, onForm: fn => { submit = fn; }, onPost: () => { posts++; } });
+  draw();
+  submit();
+  const html = draw();
+  assert.equal(posts, 0);
+  assert.equal(states[1], 2);
+  assert.equal((states[2] as { user: string }).user, "");
+  assert.match(html, /data-field="사용자 이름">[\s\S]*?<p role="alert">사용자 이름과 SSH 비밀번호가 같아요/);
+  assert.ok(!html.includes(password));
 });
 
 test("ORB-367 담당 미리 고르기: 후보가 하나면 그것, 여럿이면 서버 routeAgent 와 같은 규칙, 못 고르면 비움", () => {

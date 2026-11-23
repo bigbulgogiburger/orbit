@@ -31,6 +31,7 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
   const source=raw+(raw.includes(`export function ${name}(`)?"":`\nexport { ${name} };`);
   runInNewContext(transformSync(source,{loader:"tsx",format:"cjs",jsx:"transform",jsxFactory:"jsx",jsxFragment:"Fragment"}).code,{
     module,exports:module.exports,Error,URLSearchParams,location:{hash:"#/projects/p"},Fragment:"Fragment",
+    document:{getElementById:()=>null},
     jsx:(type:string,props:Node["props"]|null,...children:unknown[])=>({type,props:props??{},children}),
     require(key:string) {
       if(key==="react")return react;
@@ -71,6 +72,24 @@ test("ORB-355 비밀 저장은 이중 제출을 막고 입력을 즉시 비우�
   assert.equal(fail.all("Button")[0]!.props.disabled,false);
   assert.equal(fail.all("p").find(n=>n.props.role==="alert")!==undefined,true);
   assert.doesNotMatch(JSON.stringify(fail.render()),/fixture-secret/);
+});
+
+test("ORB-412 token entry blocks matching fixed and enum values before sending", async () => {
+  const long = "mock-only-" + "a1".repeat(16);
+  for (const parameters of [
+    { SAMPLE: { kind: "fixed", value: "prod" } },
+    { SAMPLE: { kind: "enum", values: ["public", `prefix-${long}`] } },
+  ]) {
+    let requests = 0;
+    const s = screen("components/deploy.tsx", "SecretInput", { target: { ...target, parameters }, field: "token", reload() {}, onBusyChange() {} },
+      { api: async () => { requests++; } });
+    s.all("Input")[0]!.props.onChange({ target: { value: parameters.SAMPLE.kind === "fixed" ? "prod" : long } });
+    await s.all("form")[0]!.props.onSubmit(event);
+    assert.equal(requests, 0);
+    assert.equal(s.all("Input")[0]!.props.value, "");
+    assert.equal(s.all("Input")[0]!.props["aria-invalid"], true);
+    assert.match(JSON.stringify(s.all("p").find(n => n.props.role === "alert")?.children), /파라미터에 이 토큰/);
+  }
 });
 
 test("ORB-355 대상 저장 중과 저장 후 재조회 중에는 확인·카드 받기가 꺼진다",()=>{

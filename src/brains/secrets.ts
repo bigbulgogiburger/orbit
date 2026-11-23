@@ -6,7 +6,8 @@ import { one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { outputMasker } from "../runner/secrets.ts";
 import { authOf, keyDestination } from "./auth.ts";
-import { assertBrainUnused, deleteBrain, getBrain, nextBrainTimestamp, parseProfile, saveBrain } from "./registry.ts";
+import { assertBrainUnused, deleteBrain, getBrain, nextBrainTimestamp, parseProfile, saveBrain, type BrainSaveOptions } from "./registry.ts";
+import { keepDisplayedAddress } from "./address.ts";
 import type { BrainProfile } from "./types.ts";
 
 // 1. 금고 항목 하나는 한 번의 키 넣기가 한 번만 쓴다. 다른 넣기가 같은 이름에 쓰는 일은 없다.
@@ -122,7 +123,7 @@ export async function clearBrainKey(app: App, name: string, actor: string): Prom
   });
 }
 /** 선행 금고 삭제 실패는 저장을 막고, 경쟁으로 생긴 참조는 쓰기 트랜잭션에서 분리한다. */
-export async function saveBrainWithSecrets(app: App, input: unknown, actor: string, opts: { createOnly?: boolean } = {}): Promise<BrainProfile> {
+export async function saveBrainWithSecrets(app: App, input: unknown, actor: string, opts: BrainSaveOptions = {}): Promise<BrainProfile> {
   const p = parseProfile(input);
   if (p.kind === "fake" && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "시험용 모델은 개발 모드에서만 쓸 수 있어요");
   // 만들기만(createOnly, ORB-196 R2·R3): 키 정리 분기를 아예 타지 않는다 — 새 행에는 키가 없어 정리할 것이 없다. 기존 행 조회(before)·eraseKey·ref 갱신을
@@ -135,7 +136,8 @@ export async function saveBrainWithSecrets(app: App, input: unknown, actor: stri
       catch (e) { if (e instanceof OrbitError && e.code === "NOT_FOUND") return undefined; throw e; }
     });
     let deleted: string | null = null;
-    if (before?.row.key_ref && (authOf(p).mode !== "vault-key" || keyDestination(before.p) !== keyDestination(p))) {
+    const next = opts.preserveDisplayedAddress ? keepDisplayedAddress(p, before?.p) : p;
+    if (before?.row.key_ref && (authOf(next).mode !== "vault-key" || keyDestination(before.p) !== keyDestination(next))) {
       deleted = before.row.key_ref; await eraseKey(app, p.name, deleted, actor, true);
     }
     let detached: string | null = null;
