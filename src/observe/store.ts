@@ -8,7 +8,7 @@ import { getPerson, getProject } from "../org/projects.ts";
 import { notify } from "../notify/notify.ts";
 import { childEnv, outputMasker } from "../runner/secrets.ts";
 import { resolveExecutable } from "../runner/proc.ts";
-import { authOutcome, AWS_PROFILE_MISSING, CLI_TEXT, type CliProblemCode, type CliRun, type CliStatus, cliStatus, publicAwsProfile } from "./cli-guide.ts";
+import { authOutcome, AWS_PROFILE_MISSING, canSaveAwsProfile, CLI_TEXT, type CliProblemCode, type CliRun, type CliStatus, cliStatus, publicAwsProfile } from "./cli-guide.ts";
 import { CLOUD_CLI } from "./template.ts";
 import { actionWords, bad, obj, only, parseConnection, word } from "./commands.ts";
 import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, VAULT_TOOL_MISSING_TEXT, vaultReady,
@@ -142,7 +142,7 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   const agent = getAgent(app, word(input.agentId));
   if (agent.projectId !== projectId || agent.status !== "active") return bad();
   const connection = parseConnection(input.connection);
-  if (connection.kind === "cloudwatch" && connection.auth.kind === "profile" && profileOf(app, connection) === null) {
+  if (connection.kind === "cloudwatch" && connection.auth.kind === "profile" && !canSaveAwsProfile(app, connection.auth.name)) {
     throw new OrbitError("BAD_INPUT", "프로필 이름이 비밀처럼 보여요. AWS 설정에 있는 프로필 이름을 넣어 주세요");
   }
   validateSshProgram(app, connection);
@@ -163,7 +163,7 @@ export async function addSource(app: App, input: Record<string, unknown>, person
     audit(app, `person:${personId}`, "observe.add", id, { projectId });
     app.bus.emit("observe", { id, projectId });
   });
-  return s;
+  return publicCloudProfile(s, profileOf(app, connection));
 }
 /**
  * 실행 한 건을 원천에 남긴다(ORB-144) — 인증 결과가 드러난 실행은 lastAuth, 틀 버전을 돌린 실행은 그 버전의 programRuns.

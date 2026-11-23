@@ -64,19 +64,38 @@ test("ORB-292 H-17 넣은 SSH 실행 파일을 띄우지 못하면 '경로를 �
 
 const profiles = {
   "public profile": "prod-readonly",
+  "AWS SSO profile": "AdministratorAccess-123456789012",
+  "43-char base64url": "aB7dEf9GhJkLmN2pQr4s_Tu8VxY0z-Ab2Cd3Ef4Gh5J",
+  "32-char base64url": "mV6pQL7ce4-KBs3yX20_r8aN9zTh5UjW",
+  "32-char hex": "013a86bef935d074c2e8f561ba907c43",
+  "long profile name": "prod-readonly-west-team-analytics",
   "access key ID": "AKIA" + "A1".repeat(8),
   "session access key ID": "ASIA" + "B2".repeat(8),
   "secret key shape": "w91SdYx8J04zNA4ptKUi8Mc7dvrALNuxwZqba4Jy",
   "overlong opaque value": "a0B9cD".repeat(11),
+  "known value": "known-fixture-profile",
 };
-for (const [label, name] of Object.entries(profiles)) test(`FX14a-5 ORB-292 S52 missing AWS profile guidance (${label})`, async () => {
-  const visible = name === profiles["public profile"];
+for (const [label, name] of Object.entries(profiles)) test(`FX15a-4 ORB-292 S52 missing AWS profile guidance (${label})`, async () => {
+  const visible = label === "public profile" || label === "AWS SSO profile";
+  const creatable = visible || label.endsWith("base64url") || label === "32-char hex" || label === "long profile name";
   const stderr = `\nThe config profile (${name}) could not be found\n`;
   const app = diskApp(tmp("orb292-profile-"));
   const w = world((cli) => (cli === "aws" ? { started: true, exitCode: 255, stdout: "", stderr, timedOut: false, truncated: false, bytes: Buffer.alloc(0) } : null), app);
-  const input = { projectId: w.project.id, agentId: w.ops.id, name: "cw", connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "prod-readonly" } } };
-  const s = await addSource(w.app, input, w.owner.id);
-  if (!visible) {
+  w.app.env.ORB_FIXTURE_TOKEN = profiles["known value"];
+  const input = { projectId: w.project.id, agentId: w.ops.id, name: "cw", connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name } } };
+  const ws = await serve(w.app);
+  const api = client(ws, await login(w.app, ws, w.owner.id));
+  const created = await api.post("/api/observe/sources", input);
+  assert.equal(created.status, creatable ? 200 : 400);
+  assert.equal(created.text.includes(name), visible);
+  const hidden = /프로필 이름이 비밀처럼 보여 숨겼어요.*소스를 다시 만들어/;
+  let s;
+  if (creatable) {
+    s = getSource(w.app, (created.json as { id: string }).id);
+    assert.deepEqual(s.connection.kind === "cloudwatch" && s.connection.auth, { kind: "profile", name });
+    if (!visible) assert.match(created.text, hidden);
+  } else {
+    s = await addSource(w.app, { ...input, connection: { ...input.connection, auth: { kind: "profile", name: "prod-readonly" } } }, w.owner.id);
     run(w.app.db, "UPDATE observe_sources SET data = json_set(data, '$.connection.auth.name', ?) WHERE id = ?", name, s.id);
   }
   const r = await readSource(w.app, s.id);
@@ -86,18 +105,12 @@ for (const [label, name] of Object.entries(profiles)) test(`FX14a-5 ORB-292 S52 
   assert.doesNotMatch(r.problem ?? "", /종료 코드 255/);
   assert.equal(JSON.stringify(r).includes("could not be found"), false, "stderr 원문을 남겼다");
   assert.equal(profileMissing("An error occurred (AccessDeniedException)"), false);
-  const ws = await serve(w.app);
-  const api = client(ws, await login(w.app, ws, w.owner.id));
-  if (!visible) {
-    const rejected = await api.post("/api/observe/sources", { ...input, connection: { ...input.connection, auth: { kind: "profile", name } } });
-    assert.equal(rejected.status, 400);
-    assert.ok(!rejected.text.includes(name));
-  }
   for (const action of ["probe", "connect"]) {
     const checked = await api.post(`/api/observe/sources/${s.id}/${action}`, {});
     assert.equal(checked.status, 200);
     const reply = checked.json as typeof s;
     assert.match(reply.problem ?? "", /AWS 프로필을 찾지 못했어요/);
+    if (!visible) assert.match(reply.problem ?? "", hidden);
     assert.deepEqual(reply.connection.kind === "cloudwatch" && reply.connection.auth, { kind: "profile", name: visible ? name : "" });
     assert.equal(checked.text.includes(name), visible);
   }
@@ -106,7 +119,8 @@ for (const [label, name] of Object.entries(profiles)) test(`FX14a-5 ORB-292 S52 
   const [listed] = (list.json as { sources: (typeof s & { cli: { loginCommand: string | null } })[] }).sources;
   assert.equal(listed?.cli.loginCommand, visible ? `aws login --profile ${name}` : null);
   assert.equal(list.text.includes(name), visible);
-  assert.match(listed?.problem ?? "", visible ? /prod-readonly/ : /프로필 이름이 비밀처럼 보여 숨겼어요.*소스를 다시 만들어/);
+  if (visible) assert.ok(listed?.problem?.includes(name));
+  else assert.match(listed?.problem ?? "", hidden);
   const output: string[] = [];
   assert.equal(await main(["observe", "source", "list"], { cwd: w.app.home, env: { ...w.app.env, ORBIT_HOME: w.app.home }, out: text => output.push(text), err: text => output.push(text) }), 0);
   assert.equal(output.join("").includes(name), visible);

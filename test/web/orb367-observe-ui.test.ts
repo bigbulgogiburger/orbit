@@ -153,6 +153,19 @@ test("ORB-384 같은 소스 응답에서 시계 틱만으로 다음 읽기와 �
   }
 });
 
+test("FX15a-4 새 AWS 소스와 읽은 AWS 소스에도 가린 이름의 이유와 다음 행동을 보여 줘요", () => {
+  const problem = "프로필 이름이 비밀처럼 보여 숨겼어요. 올바른 프로필 이름으로 소스를 다시 만들어 주세요";
+  const source = { ...base, hostKey: null, problem,
+    connection: { kind: "cloudwatch", group: "/app", auth: { kind: "profile", name: "" } } };
+  for (const status of ["new", "ok", "unreadable"]) {
+    const html = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...source, status }] });
+    assert.ok(html.includes(`<aside>${problem}`), status);
+    assert.equal(html.split(problem).length - 1, 1);
+    const read = html.indexOf("지금 읽기");
+    assert.ok(read > 0 && read < html.indexOf("설정과 시험"));
+  }
+});
+
 test("ORB-367 만든 이슈 수를 모르면(null·옛 서버) 숫자를 쓰지 않고, 0 이면 없다고만 한다", () => {
   assert.equal(issuesLine(null), "열린 이슈 확인 못 함");
   assert.equal(issuesLine(undefined), null);
