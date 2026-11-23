@@ -270,7 +270,7 @@ test("FX14a-2 preserves masked enum slots and rejects reorder and duplicates", a
   for (const value of ["latest", "previous"]) {
     const reordered = await w.update({ VALUE: { kind: "enum", values: [value, "***"] } });
     assert.equal(reordered.status, 400);
-    assert.match(reordered.text, /순서를 바꿀 수 없어요/);
+    assert.match(reordered.text, /가린 줄을 그대로.*실제 값으로 다시/);
     assert.equal((reordered.json as { error: { detail: { field: string } } }).error.detail.field, "parameters");
     assert.equal(w.stored(), previous);
   }
@@ -287,6 +287,36 @@ test("FX14a-2 preserves masked enum slots and rejects reorder and duplicates", a
     assert.equal((rejected.json as { error: { detail: { field: string } } }).error.detail.field, "parameters");
   }
   assert.equal(w.stored(), saved);
+});
+
+test("FX15a-1 preserves every masked enum slot or replaces the entire enum with real values", async () => {
+  const w = await world();
+  const first = "11" + "a1".repeat(16), second = "11" + "b2".repeat(16);
+  run(w.app.db, "UPDATE deploy_targets SET data = json_set(data, '$.parameters', json(?)) WHERE id = ?", JSON.stringify({
+    VALUE: { kind: "enum", values: [first, second, "latest"] },
+  }), w.target.id);
+  const [shown] = ((await w.list()).json as { targets: Target[] }).targets;
+  assert.deepEqual(shown?.parameters.VALUE, { kind: "enum", values: ["***", "***", "latest"] });
+  const previous = w.stored();
+  const update = (values: string[]) => w.update({ VALUE: { kind: "enum", values } });
+  for (const values of [["latest", "***", "stable"], ["***", "stable", "latest"], ["***", "***"], ["***", "***", "latest", "***"]]) {
+    const rejected = await update(values);
+    assert.equal(rejected.status, 400, JSON.stringify(values));
+    const { error } = rejected.json as { error: { message: string; detail: { field: string } } };
+    assert.match(error.message, /가린 줄을 그대로.*실제 값으로 다시/);
+    assert.equal(error.detail.field, "parameters");
+    assert.equal(w.stored(), previous);
+  }
+  const saved = await update(["***", "***", "stable"]);
+  assert.equal(saved.status, 200);
+  assert.deepEqual((saved.json as Target).parameters.VALUE, { kind: "enum", values: ["***", "***", "stable"] });
+  assert.deepEqual((JSON.parse(w.stored()) as Target).parameters.VALUE, { kind: "enum", values: [first, second, "stable"] });
+  const kept = w.stored();
+  assert.equal((await update(["canary", first])).status, 400);
+  assert.equal((await update(["canary", "canary"])).status, 400);
+  assert.equal(w.stored(), kept);
+  assert.equal((await update(["canary", "stable"])).status, 200);
+  assert.deepEqual((JSON.parse(w.stored()) as Target).parameters.VALUE, { kind: "enum", values: ["canary", "stable"] });
 });
 
 test("ORB-412 protects an old token in both the PATCH response and credential rotation", async () => {

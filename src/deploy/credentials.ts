@@ -150,17 +150,16 @@ export function restoreMaskedParameters(parameters: TargetSpec["parameters"], ta
       rule.value = prior.value;
       delete supplied[name];
     }
-    if (rule.kind === "enum") {
-      const values: string[] = [];
-      rule.values = rule.values.map((value, index) => {
-        if (!isMask(value)) { values.push(value); return value; }
-        const saved = prior?.kind === "enum" && prior.values.length === rule.values.length ? prior.values[index] : undefined;
-        if (saved === undefined || (saved !== value && !parameterHidden(target, secrets, saved))) {
-          throw new OrbitError("BAD_INPUT", "가린 값이 있는 선택지는 순서를 바꿀 수 없어요. 가린 값을 실제 값으로 다시 넣어 주세요", { field: "parameters" });
-        }
-        return saved;
-      });
-      supplied[name] = { kind: "enum", values };
+    if (rule.kind === "enum" && rule.values.some(isMask)) {
+      if (prior?.kind !== "enum" || prior.values.length !== rule.values.length ||
+          prior.values.some((saved, index) =>
+            isMask(rule.values[index]!) !== (isMask(saved) || parameterHidden(target, secrets, saved)))) {
+        throw new OrbitError("BAD_INPUT",
+          "가린 값이 있는 선택지는 가린 줄을 그대로 두고 고쳐요. 바꾸려면 가린 값까지 모두 실제 값으로 다시 넣어 주세요",
+          { field: "parameters" });
+      }
+      supplied[name] = { kind: "enum", values: rule.values.filter(value => !isMask(value)) };
+      rule.values = rule.values.map((value, index) => isMask(value) ? prior.values[index]! : value);
     }
   }
   assertUniqueEnumValues(parameters);
