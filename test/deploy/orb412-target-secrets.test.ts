@@ -133,9 +133,8 @@ test("FX14a-1 a 32-digit checksum stays visible and supports issuance and GET-on
     assert.deepEqual(verified.parameters, t.parameters);
     const input = { root: w.root, branch: w.branch, reason: "fixture" };
     await assert.rejects(requestCard(w.app, t.id, { ...input, parameters: { CHECKSUM: "changed" } }, w.owner.id, w.transport), /FIXED_PARAMETER_CHANGED/);
-    const a = await requestCard(w.app, t.id, { ...input, parameters: { CHECKSUM: "***" } }, w.owner.id, w.transport);
-    assert.match(a.body, new RegExp(checksum));
     const card = await requestCard(w.app, t.id, { ...input, parameters: { CHECKSUM: checksum } }, w.owner.id, w.transport);
+    assert.match(card.body, new RegExp(checksum));
     w.answer(card);
     w.state.queueStatus = 401;
     const d = await execute(w.app, card.id, w.owner.id, { version: card.version, seenViewHash: card.viewHash }, () => {}, w.transport);
@@ -173,18 +172,41 @@ test("FX14a-1 recognizes generated shapes and an actual registered legacy token"
   for (const secret of [legacy, generated]) assert.ok(!listed.text.includes(secret));
 });
 
-test("FX14a-1 a masked fixed credential cannot enter a deployment card", async () => {
+test("FX17-2 only an exact public fixed value can enter a deployment card", async () => {
+  const w = await jenkinsWorld();
+  try {
+    const t = getTarget(w.app, w.target.id);
+    t.parameters = { FILTER: { kind: "fixed", value: "release-*" } };
+    saveTarget(w.app, t);
+    const input = { root: w.root, branch: w.branch, reason: "fixture" };
+    await assert.rejects(requestCard(w.app, t.id, { ...input, parameters: { FILTER: "***" } }, w.owner.id, w.transport), /FIXED_PARAMETER_CHANGED/);
+    assert.equal(one(w.app.db, "SELECT 1 FROM deploy_intents"), undefined);
+    const card = await requestCard(w.app, t.id, { ...input, parameters: { FILTER: "release-*" } }, w.owner.id, w.transport);
+    assert.ok(card.body.split("\n").includes('FILTER = "release-*"'));
+    assert.equal(w.state.posts, 0);
+  } finally { await w.close(); }
+});
+
+test("FX17-2 a secret fixed value blocks issuance and directs the owner to the rules", async t => {
   const w = await jenkinsWorld();
   try {
     const legacy = "d4".repeat(16);
     const { id } = w.target;
-    const secrets = [legacy, "11" + "a1".repeat(16)];
-    await w.app.vault.set(secretRef(id, "token"), legacy);
-    for (const secret of secrets) {
-      const t = getTarget(w.app, id);
-      t.parameters = { PIN: { kind: "fixed", value: secret } };
-      saveTarget(w.app, t);
-      await assert.rejects(requestCard(w.app, id, { root: w.root, branch: w.branch, reason: "fixture", parameters: { PIN: "***" } }, w.owner.id, w.transport), /SECRET_IN_CARD/);
+    for (const [label, credential, secret, mask] of [
+      ["current token", legacy, legacy, "***"],
+      ["generated token shape", legacy, "11" + "a1".repeat(16), "***"],
+      ["token equal to the mask", "***", "***", ""],
+    ] as const) {
+      await t.test(label, async () => {
+        await w.app.vault.set(secretRef(id, "token"), credential);
+        const target = getTarget(w.app, id);
+        target.parameters = { PIN: { kind: "fixed", value: secret } };
+        saveTarget(w.app, target);
+        for (const parameters of [{ PIN: secret }, { PIN: mask }, {}]) {
+          await assert.rejects(requestCard(w.app, id, { root: w.root, branch: w.branch, reason: "fixture", parameters }, w.owner.id, w.transport),
+            (error: Error) => /SECRET_IN_CARD.*규칙에서 빼 주세요/.test(error.message) && !error.message.includes(secret));
+        }
+      });
     }
     assert.equal(one(w.app.db, "SELECT 1 FROM deploy_intents"), undefined);
     assert.equal(w.state.posts, 0);
