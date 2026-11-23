@@ -20,13 +20,12 @@ const forms = [token, Buffer.from(token).toString("base64"), encodeURIComponent(
 
 async function world() {
   const memory = createMemoryVault();
+  const reads: string[] = [];
   let unreadable = false;
-  let existingTokenRef: string | undefined;
-  let existingToken = false;
   let deletionFails = false;
   const vault = { ...memory, get: (ref: string) => {
-    if (unreadable && ref.endsWith("/token")) throw new Error(token);
-    if (existingToken && ref.endsWith("/token")) { existingTokenRef = ref; return Promise.resolve(token); }
+    reads.push(ref);
+    if (unreadable) throw new Error(token);
     return memory.get(ref);
   }, delete: async (ref: string) => {
     if (deletionFails && ref.endsWith("/token")) throw new Error(token);
@@ -50,22 +49,45 @@ async function world() {
   const set = (field: string, value: string) => api.put(`${path}/secret`, { field, value });
   const list = () => reader.get(`/api/deploy/targets?projectId=${project.id}`);
   return { app, api, memory, spec, target, stored, update, set, list, breakVault: () => { unreadable = true; },
-    fixVault: () => { unreadable = false; }, path, failTokenDeletion: () => { deletionFails = true; },
-    useExistingToken: () => { existingToken = true; }, existingTokenRef: () => existingTokenRef };
+    fixVault: () => { unreadable = false; }, path, failTokenDeletion: () => { deletionFails = true; }, reads };
 }
 
-test("ORB-412 checks a generated target's credential ref before creating fixed parameters", async () => {
+test("FX16a-3 new targets can save normal rules without querying the unavailable vault", async () => {
   const w = await world();
-  w.useExistingToken();
+  w.breakVault();
+  w.reads.length = 0;
+  const parameters = { CHANNEL: { kind: "fixed", value: "stable" } };
+  const created = await w.api.post("/api/deploy/targets", { ...w.spec, name: "draft", parameters });
+  assert.equal(created.status, 200, created.text);
+  const { id } = created.json as Target;
+  const target = getTarget(w.app, id);
+  assert.equal(target.enabled, false);
+  assert.equal(target.credentialRevision, 0);
+  assert.deepEqual(target.parameters, parameters);
+  assert.deepEqual((created.json as Target).parameters, parameters);
+
+  const generated = "11" + "a1".repeat(16);
   const response = await w.api.post("/api/deploy/targets", {
-    ...w.spec, name: "other", parameters: { VALUE: { kind: "fixed", value: token } },
+    ...w.spec, name: "other", parameters: { CHANNEL: { kind: "fixed", value: generated } },
   });
   assert.equal(response.status, 400);
   assert.match(response.text, /시크릿 저장소/);
+  assert.ok(!response.text.includes(generated));
+  assert.equal(one<{ count: number }>(w.app.db, "SELECT count(*) AS count FROM deploy_targets")?.count, 2);
+  assert.deepEqual(w.reads, []);
+});
+
+test("FX16a-3 a vault outage still blocks new rules on a credentialed target", async () => {
+  const w = await world();
+  assert.equal((await w.set("username", username)).status, 200);
+  assert.equal((await w.set("token", token)).status, 200);
+  const previous = w.stored();
+  w.breakVault();
+  const response = await w.update({ CHANNEL: { kind: "fixed", value: "stable" } });
+  assert.equal(response.status, 409);
+  assert.match(response.text, /OS 자격 증명 저장소/);
   assert.ok(!response.text.includes(token));
-  assert.match(w.existingTokenRef() ?? "", /^deploy\/dpt-[a-z0-9-]+\/token$/);
-  assert.notEqual(w.existingTokenRef(), secretRef(w.target.id, "token"));
-  assert.equal(one<{ count: number }>(w.app.db, "SELECT count(*) AS count FROM deploy_targets")?.count, 1);
+  assert.equal(w.stored(), previous);
 });
 
 test("ORB-412 keeps a Jenkins-generated token out of the first rules save on an empty target", async () => {

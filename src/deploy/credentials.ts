@@ -109,13 +109,9 @@ export async function createTarget(app: App, input: Record<string, unknown>, per
   ensureDeploy(app);
   const spec = parseSpec(input);
   assertUniqueEnumValues(spec.parameters);
+  // A new target ID has no registered credential. The token shape check needs no vault.
+  assertPublicParameters(spec.parameters, () => false);
   const t: Target = { ...spec, id: newId("dpt", app.now()), version: 1, credentialRevision: 0, configHash: null, enabled: false };
-  const hasValues = Object.values(spec.parameters).some(rule => rule.kind === "fixed" || rule.kind === "enum");
-  const secrets = hasValues ? await targetSecretSnapshot(app, t.id) : null;
-  if (secrets) {
-    if (!secrets.known) holdVaultCheck();
-    assertPublicParameters(spec.parameters, secrets.matches);
-  }
   tx(app.db, () => {
     owner(app, personId);
     getProject(app, spec.projectId);
@@ -125,7 +121,7 @@ export async function createTarget(app: App, input: Record<string, unknown>, per
     app.bus.emit("deploy", { id: t.id, projectId: t.projectId });
   });
   audit(app, "person:" + personId, "deploy.target", t.id, { version: t.version });
-  return secrets ? publicTarget(t, secrets) : t;
+  return t;
 }
 
 function assertUniqueEnumValues(parameters: TargetSpec["parameters"]): void {
