@@ -23,5 +23,7 @@ if (config.keyEcho && args.includes("-i")) {
 }
 appendFileSync(process.env.ORBIT_FAKE_RECORD, `${JSON.stringify(record)}\n`);
 process.stdout.write(out);
-process.stderr.write(config.stderr ?? "");
-process.exit(args.includes("-V") || tool === "ssh-keyscan" || args.includes("-G") ? 0 : config.exitCode ?? 0);
+const keyscanFailure = tool === "ssh-keyscan" ? config.keyscanFailure : undefined;
+process.stderr.write(keyscanFailure?.stderr ?? config.stderr ?? "");
+const defaultExit = args.includes("-V") || tool === "ssh-keyscan" || args.includes("-G") ? 0 : config.exitCode ?? 0;
+process.exit(keyscanFailure?.exitCode ?? defaultExit);

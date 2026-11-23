@@ -5,13 +5,17 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import test, { after } from "node:test";
+import { createBudget } from "../../src/budget/budget.ts";
 import { all } from "../../src/core/db.ts";
 import { OrbitError } from "../../src/core/errors.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
+import { listRuns } from "../../src/org/runs.ts";
+import { listWork } from "../../src/org/work.ts";
+import { listNotifications } from "../../src/notify/notify.ts";
 import { runArgv } from "../../src/runner/proc.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
-import { addSource, confirmHost, getSource, injectTool, normalizeFingerprint, scanHost } from "../../src/observe/index.ts";
+import { addSource, confirmHost, getSource, injectTool, normalizeFingerprint, readSource, scanHost } from "../../src/observe/index.ts";
 import { call, cleanup, login, memApp, serve } from "../web/helpers.ts";
 
 after(cleanup);
@@ -33,10 +37,74 @@ async function world() {
   writeFileSync(config, JSON.stringify({ stdout: "" }));
   injectTool(app, (tool, args, o) => runArgv(process.execPath, [shim, tool, ...args], { ...o, env: { ...o.env, ORBIT_FAKE_CONFIG: config, ORBIT_FAKE_RECORD: record } }));
   const calls = (): unknown[] => existsSync(record) ? readFileSync(record, "utf8").trim().split("\n").filter(Boolean) : [];
-  const source = await addSource(app, { projectId: project.id, agentId: ops.id, name: "가짜 서버", connection: { kind: "ssh", target: { host: "example.internal", port: 22, user: "operator", auth: { kind: "agent" } }, log: { kind: "docker-logs", container: "app", since: "2026-10-20T00:00:00Z" } } }, owner.id);
+  const source = await addSource(app, { projectId: project.id, agentId: ops.id, name: "가짜 서버",
+    connection: { kind: "ssh", target: { host: "example.internal", port: 22, user: "operator", auth: { kind: "agent" } }, log: { kind: "docker-logs", container: "app", since: "2026-10-20T00:00:00Z" } },
+    metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 },
+  }, owner.id);
   const audits = (action: string) => all<{ detail: string }>(app.db, "SELECT detail FROM audit WHERE action = ? AND subject = ?", action, source.id);
-  return { app, owner, source, calls, audits };
+  const setFixture = (fixture: object): void => writeFileSync(config, JSON.stringify(fixture));
+  return { app, owner, source, calls, audits, setFixture };
 }
+
+test("ORB-419 SSH exit 255 explains fixed client diagnostics without reading or changing the pinned key", async () => {
+  const w = await world();
+  createBudget(w.app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+  const pinned = (await scanHost(w.app, w.source.id, w.owner.id, RECEIVED)).hostKey;
+  assert.ok(pinned);
+  const cases = [
+    ["@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @", /서버 지문이 확인한 값과 달라요.*지문을 다시 받아 대조/, 255, "connection"],
+    ["Host key verification failed.", /서버 지문이 확인한 값과 달라요/, 255, "connection"],
+    ["operator@example.internal: Permission denied (publickey,password).", /서버가 이 인증을 받지 않았어요/, 255, "connection"],
+    ["operator@example.internal: Permission denied (password).", /서버가 이 인증을 받지 않았어요/, 255, "connection"],
+    ["operator@example.internal: Permission denied (keyboard-interactive).", /서버가 이 인증을 받지 않았어요/, 255, "connection"],
+    ["ssh: connect to host example.internal port 22: Connection timed out", /서버에 닿지 않아요/, 255, "connection"],
+    ["ssh: connect to host example.internal port 22: Operation timed out", /서버에 닿지 않아요/, 255, "connection"],
+    ["ssh: connect to host example.internal port 22: Connection refused", /서버가 연결을 거절했어요/, 255, "connection"],
+    ["ssh: Could not resolve hostname example.internal: Name or service not known", /서버 주소를 찾지 못했어요/, 255, "connection"],
+    ["operator@example.internal: other SSH failure", /연결·권한·명령·출력 상한을 확인하세요 \(종료 코드 255\)$/, 255, "connection"],
+    ["operator@example.internal: Permission denied (publickey).", /연결·권한·명령·출력 상한을 확인하세요 \(종료 코드 1\)$/, 1, "settings"],
+  ] as const;
+  for (const [diagnostic, message, exitCode, next] of cases) {
+    w.setFixture({ stdout: "ERROR output must not become an issue\n", stderr: `${diagnostic}\r\nprivate-stderr-fixture\n`, exitCode });
+    const result = await readSource(w.app, w.source.id);
+    assert.match(result.problem ?? "", message, diagnostic);
+    assert.equal(result.problemNext, next);
+    assert.equal(result.status, "unreadable");
+    assert.equal(result.readResult, undefined);
+    assert.equal(result.lastReadAt, null);
+    assert.deepEqual(result.cursor, w.source.cursor);
+    assert.deepEqual(result.hostKey, pinned);
+    assert.equal(result.pendingHost, null);
+  }
+  assert.equal(listWork(w.app).length, 0);
+  assert.equal(w.audits("observe.host.confirm").length, 1);
+  const shown = JSON.stringify([getSource(w.app, w.source.id).problem, listRuns(w.app), listNotifications(w.app)]);
+  assert.doesNotMatch(shown, /example\.internal|operator|private-stderr-fixture|Permission denied|Connection refused|REMOTE HOST IDENTIFICATION/);
+});
+
+test("ORB-419 ssh-keyscan failure uses fixed network guidance only when the diagnostic identifies it", async () => {
+  const w = await world();
+  const pinned = (await scanHost(w.app, w.source.id, w.owner.id, RECEIVED)).hostKey;
+  const cases = [
+    ["getaddrinfo example.internal: Name or service not known", 1, /서버 주소를 찾지 못했어요/, "connection"],
+    ["connect (`example.internal'): Operation timed out", 1, /서버에 닿지 않아요/, "connection"],
+    ["ssh: Could not resolve hostname example.internal: Name or service not known", 255, /서버 주소를 찾지 못했어요/, "connection"],
+    ["", 1, /연결·권한·명령·출력 상한을 확인하세요/, "settings"],
+  ] as const;
+  for (const [stderr, exitCode, message, next] of cases) {
+    w.setFixture({ keyscanFailure: { stderr, exitCode } });
+    await assert.rejects(scanHost(w.app, w.source.id, w.owner.id), (e: unknown) => {
+      assert.ok(e instanceof OrbitError);
+      assert.equal(e.code, "HOLD");
+      assert.equal(e.detail.next, next);
+      assert.match(e.message, message);
+      assert.doesNotMatch(e.message, /example\.internal|getaddrinfo|timed out/);
+      return true;
+    });
+    assert.deepEqual(getSource(w.app, w.source.id).hostKey, pinned);
+    assert.equal(getSource(w.app, w.source.id).pendingHost, null);
+  }
+});
 
 test("ORB-220 matching known fingerprint is saved as the confirmed host key without a second click", async () => {
   const w = await world();
