@@ -78,6 +78,7 @@ const intervalOf = (app: App, s: Source): number => {
 export async function readSource(app: App, id: string, probe = false, trigger: "human" | "auto" = "human"): Promise<Source & { readResult?: ReadResult }> {
   const s = getSource(app, id);
   let runId: string | null = null;
+  let metricRead: Promise<MetricSample | null> | undefined;
   // CLI evidence for the guidance (ORB-144): which version ran, and whether the CLI already answered.
   let templateId: string | null = null; let cliAnswered = false;
   try {
@@ -103,7 +104,6 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 - 켜진 템플릿이 바뀌었어요");
     };
     const events: { id: string; text: string; at: string; displayText?: string; legacyId?: string }[] = [];
-    let metrics: MetricSample | undefined;
     let catchingUp = false;
     const cursor = structuredClone(s.cursor);
     const clockedSsh = s.connection.kind === "ssh" &&
@@ -117,8 +117,10 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       const readStartedAt = app.now().getTime();
       let display: string | undefined;
       let prefixSince: string | undefined;
-      const raw = await sshRead(app, s, readWords(cmd, true), credentials, [0], beforeRead, text => { display = text; }, undefined,
+      const logRead = sshRead(app, s, readWords(cmd, true), credentials, [0], beforeRead, text => { display = text; }, undefined,
         since => { prefixSince = since; catchingUp = true; });
+      if (!probe && s.metrics?.enabled) metricRead = readMetrics(app, s, credentials, beforeRead).catch(() => null);
+      const raw = await logRead;
       // Line windows let tail snapshots dedupe old occurrences while still detecting appended copies.
       const pieces = await errorsIn(raw, s, display, true);
       const occurrences = new Map<string, number>();
@@ -225,15 +227,10 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       // 로그와 결과를 함께 저장한다. 이후 독립 수치 읽기가 실패해도 이때 반영한 이슈는 실행 기록에 남는다.
       if (!probe) touchRun(app, runId!, { refs: { issueIds: issueIds() } });
     });
-    // Retain the logs and their cursor before attempting independent numeric reads.
-    let metricFailed = false;
-    if (!probe && s.connection.kind === "ssh" && s.metrics?.enabled) {
-      try { metrics = await readMetrics(app, s, credentials, beforeRead); }
-      catch {
-        beforeRead(); // admission/ESTOP failures still take the outer failure path
-        metricFailed = true;
-      }
-    }
+    // Retain the logs and their cursor before using the independent numeric result.
+    const metrics = metricRead ? await metricRead : undefined;
+    const metricFailed = metrics === null;
+    if (metricFailed) beforeRead(); // admission/ESTOP failures still take the outer failure path
     const metricAt = app.now().toISOString();
     const tickMs = tickIntervalSec(app.env) * 1000;
     const readingInterval = Math.ceil(intervalOf(app, s) / tickMs) * tickMs;
@@ -264,6 +261,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     const lines = s.connection.kind === "ssh" && s.connection.log.kind === "tail" ? s.connection.log.lines : undefined;
     return { ...result, readResult: { created: madeIds.size, updated, issueIds: issueIds(), more: catchingUp || !!result.cursor.token, ...(lines === undefined ? {} : { lines }) } };
   } catch (e) {
+    if (metricRead) await metricRead;
     if (e instanceof OrbitError && e.code === "CONFLICT" && runId === null) return getSource(app, id);
     // Only fixed, trusted errors can be persisted. Never persist subprocess/vault exception text.
     const message = e instanceof OrbitError ? e.message : "못 읽음 - 소스 또는 인증 처리 실패";

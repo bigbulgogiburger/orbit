@@ -1,4 +1,7 @@
 import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { setTimeout } from "node:timers/promises";
 import { after, test } from "node:test";
 import { all, run } from "../../src/core/db.ts";
 import { createBudget } from "../../src/budget/budget.ts";
@@ -9,8 +12,8 @@ import { listRuns, startRun } from "../../src/org/runs.ts";
 import { listNotifications } from "../../src/notify/notify.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
 import { readProposal, readWords } from "../../src/observe/commands.ts";
-import { addSource, configureSsh, getSource, incidentFor, saveSource } from "../../src/observe/store.ts";
-import { injectTool } from "../../src/observe/transport.ts";
+import { addSource, configureSsh, getSource, incidentFor, saveSource, sourceReading } from "../../src/observe/store.ts";
+import { injectTool, type Tool } from "../../src/observe/transport.ts";
 import { readSource, observeTick, nextReadAt } from "../../src/observe/index.ts";
 import { cpuUsage, memoryUsage, diskUsage, metricConfig, advanceMetrics, metricPiece } from "../../src/observe/metrics.ts";
 import { call, cleanup, login, memApp, serve } from "../web/helpers.ts";
@@ -78,7 +81,7 @@ test("ORB-346 each resource has its own duration and numeric changes keep the in
 });
 
 async function world({ heartbeatSec = 3600, cpuPercent = 95 } = {}) {
-  let time = Date.parse("2026-11-18T00:00:00Z");
+  let time = Date.now();
   const app = memApp({ now: () => new Date(time) });
   const owner = addPerson(app, { name: "owner" }, "test");
   const project = createProject(app, { name: "metrics" }, "test");
@@ -173,11 +176,12 @@ test("ORB-346 configured daemon cadence also bounds metric continuity", async ()
 
 test("ORB-346 ESTOP between scheduled reads breaks continuity before the next read is due", async () => {
   const w = await world();
+  const firstAt = w.app.now().toISOString();
   for (let minute = 0; minute <= 4; minute++) {
     await observeTick(w.app);
     if (minute < 4) w.tick();
   }
-  assert.equal(getSource(w.app, w.source.id).metricState!.aboveSince.cpu, "2026-11-18T00:00:00.000Z");
+  assert.equal(getSource(w.app, w.source.id).metricState!.aboveSince.cpu, firstAt);
   const calls = w.calls.length;
   const runs = listRuns(w.app).length;
   w.tick(1 / 6);
@@ -192,7 +196,7 @@ test("ORB-346 ESTOP between scheduled reads breaks continuity before the next re
   w.tick(1 / 6);
   await observeTick(w.app);
   assert.equal(listWork(w.app).length, 0);
-  assert.equal(getSource(w.app, w.source.id).metricState!.aboveSince.cpu, "2026-11-18T00:05:00.000Z");
+  assert.equal(getSource(w.app, w.source.id).metricState!.aboveSince.cpu, w.app.now().toISOString());
 });
 
 test("ORB-346 ESTOP reset preserves a later source edited while an earlier source is reading", async () => {
@@ -206,7 +210,7 @@ test("ORB-346 ESTOP reset preserves a later source edited while an earlier sourc
   let enter!: () => void; let release!: () => void;
   const entered = new Promise<void>(resolve => { enter = resolve; });
   const wait = new Promise<void>(resolve => { release = resolve; });
-  let calls = 0;
+  let calls = 0; let callsAtStop = 0;
   injectTool(w.app, async () => {
     calls++; enter(); await wait;
     return { started: true, exitCode: 0, stdout: "INFO fine\n", stderr: "", bytes: Buffer.from("INFO fine\n"), timedOut: false, truncated: false };
@@ -217,6 +221,7 @@ test("ORB-346 ESTOP reset preserves a later source edited while an earlier sourc
     await entered;
     expected = await configureSsh(w.app, later.id, { metrics: { ...config, enabled: false, cpuPercent: 85, durationMinutes: 7 },
       target: { alias: "edited-host" }, log: { kind: "tail", path: "/logs/edited", lines: 25 } }, w.owner.id);
+    callsAtStop = calls;
     setEstop(w.app, { on: true, by: "test" });
   } finally { release(); }
   await reading;
@@ -226,7 +231,8 @@ test("ORB-346 ESTOP reset preserves a later source edited while an earlier sourc
   assert.deepEqual(saved.cursor, expected!.cursor);
   assert.equal(saved.hostKey, null);
   assert.equal(saved.metricState, undefined);
-  assert.equal(calls, 1);
+  assert.ok(callsAtStop >= 1 && callsAtStop <= 4, "only first-wave commands can start before ESTOP");
+  assert.equal(calls, callsAtStop, "no additional commands start after ESTOP");
 });
 
 test("ORB-346 metric completion preserves source metadata changed during numeric reads", async () => {
@@ -263,13 +269,10 @@ test("ORB-346/ORB-373 metric command failure retains collected logs, cursor and 
   const calls: string[] = [];
   injectTool(w.app, async (_tool, args) => {
     const command = args.at(-1)!; calls.push(command);
-    const metric = command.includes("/proc/") || command.includes("'df'");
-    if (metric) {
-      assert.equal(listWork(w.app).length, 1, "logs are committed before the metric command runs");
-      assert.ok(getSource(w.app, w.source.id).cursor.seen.length);
-    }
-    const stdout = metric ? "" : "ERROR application unavailable\n";
-    return { started: true, exitCode: metric ? 1 : 0, stdout, stderr: metric ? "private-metric-error" : "", bytes: Buffer.from(stdout), timedOut: false, truncated: false };
+    if (command.includes("/proc/stat")) return toolResult("", 1, "private-metric-error");
+    if (command.includes("/proc/meminfo")) return toolResult("MemTotal: 1000 kB\nMemAvailable: 500 kB\n");
+    if (command.includes("'df'")) return toolResult("Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/a 100 20 80 20% /\n");
+    return toolResult("ERROR application unavailable\n");
   });
   const result = await readSource(w.app, w.source.id);
   assert.equal(result.status, "unreadable");
@@ -285,8 +288,100 @@ test("ORB-346/ORB-373 metric command failure retains collected logs, cursor and 
   assert.equal(result.readResult, undefined);
   assert.match(failed.summary, /로그.*완료.*수치/);
   assert.match(failed.error!, /수치/);
-  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.sort(), ["'cat' '/proc/meminfo'", "'cat' '/proc/stat'", "'df' '-P'", "'tail' '-n' '100' '--' '/logs/app'"].sort());
   assert.doesNotMatch(JSON.stringify([result, listRuns(w.app), listNotifications(w.app)]), /private-metric-error/);
+});
+
+function toolResult(stdout: string, exitCode = 0, stderr = ""): Awaited<ReturnType<Tool>> {
+  return { started: true, exitCode, stdout, stderr, bytes: Buffer.from(stdout), timedOut: false, truncated: false };
+}
+
+test("ORB-420 overlaps four SSH commands, then samples CPU again one second after the first", async (t) => {
+  const w = await world();
+  // Make serial SSH delay dominate the real Windows private-directory setup cost.
+  const delayMs = 2000;
+  const calls: { command: string; cwd: string; start: number; finish: number }[] = [];
+  let cpu = 0;
+  injectTool(w.app, async (_cli, args, { cwd }) => {
+    const command = args.at(-1)!;
+    const call = { command, cwd, start: performance.now(), finish: 0 };
+    calls.push(call);
+    assert.equal(readFileSync(join(cwd, "known_hosts"), "utf8"), `orbit-${w.source.id} ${w.source.hostKey!.key}\n`);
+    assert.ok(args.includes(`UserKnownHostsFile=${join(cwd, "known_hosts")}`));
+    const stdout = command.includes("/proc/stat") ? stat(++cpu * 95, cpu * 5)
+      : command.includes("/proc/meminfo") ? "MemTotal: 1000 kB\nMemAvailable: 500 kB\n"
+      : command.includes("'df'") ? "Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/a 100 20 80 20% /\n"
+      : "";
+    await setTimeout(delayMs);
+    assert.ok(existsSync(join(cwd, "known_hosts")), "another connection must not delete this pin");
+    call.finish = performance.now();
+    return toolResult(stdout);
+  });
+  const start = performance.now();
+  const result = await readSource(w.app, w.source.id);
+  const elapsed = performance.now() - start;
+  t.diagnostic(`elapsed ${Math.round(elapsed)} ms, sequential SSH delay alone ${5 * delayMs + 1000} ms`);
+  assert.equal(result.status, "ok");
+  assert.equal(calls.length, 5);
+  assert.match(listRuns(w.app)[0]!.summary ?? "", /CPU 95%.*메모리 50%.*디스크 20%/);
+  const [first, second] = calls.filter(c => c.command === "'cat' '/proc/stat'");
+  assert.ok(first && second);
+  assert.deepEqual(calls.slice(0, 4).map(c => c.command).sort(),
+    ["'cat' '/proc/meminfo'", "'cat' '/proc/stat'", "'df' '-P'", "'tail' '-n' '100' '--' '/logs/app'"].sort());
+  assert.ok(second.start - first.finish >= 1000, "the local wait starts after the first sample");
+  assert.ok(elapsed < 5 * delayMs + 1000, "the whole read beats the serial SSH delays");
+  assert.equal(new Set(calls.map(c => c.cwd)).size, 5);
+  assert.ok(calls.every(c => !existsSync(c.cwd)), "all SSH temporary directories are cleaned up");
+});
+
+test("ORB-420 log failure keeps the read leased until in-flight metrics clean up, with ESTOP blocking the next SSH", async () => {
+  const w = await world();
+  const calls: { command: string; cwd: string }[] = [];
+  let entered!: () => void; let release!: () => void;
+  const firstWave = new Promise<void>(resolve => { entered = resolve; });
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const timeout = new AbortController();
+  injectTool(w.app, async (_cli, args, { cwd }) => {
+    const command = args.at(-1)!;
+    calls.push({ command, cwd });
+    if (calls.length === 4) entered();
+    if (command.includes("'tail'")) {
+      await firstWave;
+      return toolResult("", 1);
+    }
+    if (command.includes("/proc/stat")) return toolResult(stat(95, 5));
+    await held;
+    return toolResult("");
+  });
+  const reading = readSource(w.app, w.source.id);
+  try {
+    // Release the fixture even against a serial implementation so the test has a bounded red run.
+    await Promise.race([firstWave, setTimeout(8000, undefined, { signal: timeout.signal })]);
+    assert.equal(calls.length, 4, "logs and the first three metrics start independently");
+    setEstop(w.app, { on: true, by: "test" });
+    await setTimeout(1100);
+    const [active] = listRuns(w.app);
+    assert.equal(active?.status, "running", "failure must still wait for the remaining SSH jobs");
+    assert.equal(Date.parse(active!.leaseUntil!) - Date.parse(active!.startedAt), 600_000);
+    assert.equal(sourceReading(w.app, w.source.id), true);
+    assert.equal((await readSource(w.app, w.source.id)).readResult, undefined);
+    assert.equal(listRuns(w.app).length, 1, "the busy source must not start a second run");
+    assert.equal(calls.length, 4, "the second CPU command cannot start after ESTOP");
+  } finally {
+    timeout.abort();
+    entered();
+    release();
+    await reading;
+  }
+  assert.equal(calls.length, 4, "ESTOP also blocks a CPU connection whose local setup finishes later");
+  assert.ok(calls.every(c => !existsSync(c.cwd)), "failure waits for the remaining private directories");
+  const result = await reading;
+  assert.equal(result.status, "unreadable", "log failure keeps its original failure path");
+  assert.equal(result.readResult, undefined);
+  assert.equal(result.metricState, undefined);
+  assert.equal(result.lastReadAt, null);
+  assert.equal(sourceReading(w.app, w.source.id), false);
+  assert.equal(listRuns(w.app)[0]!.status, "failed");
 });
 
 test("ORB-346 metric settings API keeps owner/CSRF checks, persists config and rejects busy changes", async () => {

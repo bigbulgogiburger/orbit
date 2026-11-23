@@ -54,12 +54,21 @@ export function diskUsage(raw: string): number {
 }
 export async function readMetrics(app: App, s: Source, credentials: CredentialSnapshot, beforeRead: () => void): Promise<MetricSample> {
   const read = (kind: "cpu-stat" | "memory-info" | "disk-usage") => sshRead(app, s, readWords({ kind }), credentials, [0], beforeRead);
-  const first = await read("cpu-stat");
-  const memory = memoryUsage(await read("memory-info"));
-  const disk = diskUsage(await read("disk-usage"));
-  // Wait on this PC; never send a shell expression or sleep command to the server.
-  await setTimeout(1000);
-  return { cpu: cpuUsage(first, await read("cpu-stat")), memory, disk };
+  const cpuSample = async () => {
+    const first = await read("cpu-stat");
+    // Start the wait after the first CPU read, on this PC.
+    await setTimeout(1000);
+    return cpuUsage(first, await read("cpu-stat"));
+  };
+  const reads = [cpuSample(), read("memory-info").then(memoryUsage), read("disk-usage").then(diskUsage)] as const;
+  try {
+    const [cpu, memory, disk] = await Promise.all(reads);
+    return { cpu, memory, disk };
+  } catch (e) {
+    // Keep the source busy until each SSH call has cleaned up its own credentials.
+    await Promise.allSettled(reads);
+    throw e;
+  }
 }
 /** Only observed consecutive samples count. Unknown reads and gaps break continuity. */
 export function advanceMetrics(config: MetricConfig, previous: MetricState | undefined, sample: MetricSample, at: string, intervalMs: number): { state: MetricState; exceeded: MetricName[] } {
