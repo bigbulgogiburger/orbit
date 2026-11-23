@@ -9,8 +9,7 @@ export function modelAddress(raw: string): URL | null {
 }
 
 export function hasModelAddressSecrets(raw: string, url: URL): boolean {
-  // URL의 search/hash와 username은 빈 구분자를 숨긴다.
-  return /[?#]/.test(raw) || /^https?:\/\/[^/\\]*@/i.test(raw) || url.username !== "" || url.password !== "";
+  return url.search !== "" || url.hash !== "" || /^https?:\/\/[^/\\]*@/i.test(raw) || url.username !== "" || url.password !== "";
 }
 
 type AddressWarning = "query" | "hidden";
@@ -27,7 +26,7 @@ export function publicBrainProfile(p: BrainProfile): BrainProfile & { baseUrlWar
   }
   if (!hasModelAddressSecrets(raw, url)) return p;
   options.baseUrl = url.origin + url.pathname;
-  return { ...p, options, baseUrlWarning: /^[^#]*\?/.test(raw) ? "query" : "hidden" };
+  return { ...p, options, baseUrlWarning: url.search !== "" ? "query" : "hidden" };
 }
 
 /** An edit can echo the public address. Only restore the server's own stored value. */

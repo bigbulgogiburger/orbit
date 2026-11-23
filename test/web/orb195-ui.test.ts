@@ -740,7 +740,7 @@ test("ORB-412 API 직접 주소의 사용자 정보·질의·조각은 주소 �
   const fixture = "orb412-form-fixture";
   for (const value of [
     `https://llm.example/v1?key=${fixture}`, `https://account:${fixture}@llm.example/v1`,
-    `https://llm.example/v1#${fixture}`, "https://llm.example/v1?", "https://llm.example/v1#", "https://@llm.example/v1",
+    `https://llm.example/v1#${fixture}`, "https://@llm.example/v1",
   ]) {
     const f = formOf();
     f.radio("orbit").props.onChange();
@@ -752,6 +752,18 @@ test("ORB-412 API 직접 주소의 사용자 정보·질의·조각은 주소 �
     const error = f.inputs().find((n) => n.props.id === "id-base-error");
     assert.match(text(error), /시크릿 저장소/);
     assert.ok(!text(error).includes(fixture));
+  }
+});
+
+test("FX16a-2 the model editor submits addresses with empty query or fragment delimiters", async () => {
+  for (const suffix of ["?", "#", "?#"]) {
+    const value = `https://llm.example/v1${suffix}`;
+    const f = formOf();
+    f.radio("orbit").props.onChange();
+    f.inputs().find(n => n.props.id === "id-base")!.props.onChange({ target: { value } });
+    f.typeKey(FAKE_KEY);
+    await f.submit();
+    assert.equal(f.calls[0]?.body.options.baseUrl, value);
   }
 });
 
