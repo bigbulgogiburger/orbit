@@ -13,6 +13,14 @@ const SECRET_KEY = new RegExp(SECRET_ASSIGNMENT_NAME.replaceAll("[_-]?", "") + "
 const SETTING = /^([ \t]*(?:-[ \t]+)*)(?:export[ \t]+)?(?:[[{,][ \t]*)?((?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^'":=]*?))[ \t]*[:=]([ \t]*)/i;
 const PROPERTY_SETTING = /^([ \t]*)((?:\\.|[^ \t:=\\])+)[ \t]+(?:[:=][ \t]*)?/;
 const PLAIN_KEY = /^[\p{L}\p{N}_ .\t-]+$/u;
+// In source code and prose the key position holds an expression, so an unreadable key before an opener
+// is not evidence of a setting. Secret-named keys and private keys still mask there; settings and unknown types keep the guess (#411).
+const SOURCE_FILE = /\.(?:[cm]?[jt]sx?|[cm]ts|py|java|kts?|go|rs|rb|php|cs|swift|scala|c|cc|cpp|h|hpp|m|vue|svelte|sh|html|css|scss|mdx?)$/i;
+// The name at the end of a source left side, before an optional compound operator (`??=` `||=` `+=` PHP `.=` …) - RVM-6.
+// Shift operators are left out: `Set<Token>> =` closes a generic type, not a `>>=` assignment (RVN-4).
+const SOURCE_TAIL = /([\p{L}\p{N}_$-]+)["'\]]*[ \t]*(?:\?\?|\|\||&&|\*\*|[-+*/%&|^.])?$/u;
+// Only the end of a long left side can hold the name - bounds the scan of a failed match (RVN-7).
+const SOURCE_TAIL_SPAN = 200;
 const UNREAD_BLOCK = /^(?:\?[ \t]|:[ \t]*(?:[|>]|$))|[:=][ \t]*(?:[|>])[-+1-9]*[ \t]*(?:[#;].*)?$/;
 const UNKNOWN = "[가림: 문맥 미확인]";
 const SETTING_SECRET = "[가림: 설정 비밀]";
@@ -146,18 +154,22 @@ function atPeerIndent(level: IndentLevel, indent: string, content: string): bool
     && !/^(?:[#;]|\r?$)/.test(content) && !(indent.length === level.indent && /^-(?:[ \t]|\r?$)/.test(content));
 }
 
-function settingBlock(row: string, knownFormat: boolean, properties: boolean, toml: boolean) {
+function settingBlock(row: string, knownFormat: boolean, properties: boolean, toml: boolean, source: boolean) {
   const tomlMatch = toml ? TOML_SETTING.exec(row) : null;
   const match = tomlMatch ?? settingMatch(row, properties);
   const indent = match?.[1] ?? /^[ \t]*/.exec(row)![0];
   const key = tomlMatch ? tomlKey(tomlMatch) : match ? settingKey(match[2]!, properties) : null;
   const content = row.trim();
   const value = match ? row.slice(match[0].length) : "";
+  // In source code an unquoted `name =>` is a function, not an assignment (#411). A quoted hash key ('password' => …) still is.
+  if (source && match !== null && !/^["']/.test(match[2]!) && match[0].endsWith("=") && value.startsWith(">")) return null;
   const unknown = key === null && (UNREAD_BLOCK.test(content)
     || (match !== null && /^(?:["'\x60[{(|>#;]|\s*$)/.test(value)));
-  if (unknown) return { indent, header: UNKNOWN, body: UNKNOWN,
+  if (unknown && !source) return { indent, header: UNKNOWN, body: UNKNOWN,
     boundary: match === null && /^\?[ \t]/.test(content) ? { kind: "indent", explicit: true } as const : valueBoundary(value, knownFormat) };
-  if (!key || !SECRET_KEY.test(key.normalize("NFKC").replace(/[\s_.-]+/g, ""))) return null;
+  // A source left side can be an expression; one ending in a secret name keeps masking its opened value.
+  const name = key ?? (unknown && match !== null ? SOURCE_TAIL.exec(match[2]!.slice(-SOURCE_TAIL_SPAN))?.[1] ?? null : null);
+  if (!name || !SECRET_KEY.test(name.normalize("NFKC").replace(/[\s_.-]+/g, ""))) return null;
   // The downstream log masker can format a simple assignment without mistaking
   // the closing bracket of its own marker for part of the configuration.
   return { indent, header: match![0] + "***", body: SETTING_SECRET, boundary: valueBoundary(value, knownFormat) };
@@ -217,6 +229,8 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
   const ini = /\.(?:ini|cfg|conf)$/i.test(filename);
   const env = /(?:^|\/)\.env(?:\.|$)|\.env$/i.test(filename);
   const knownFormat = properties || yaml || toml || json || ini || env;
+  // A name that is a settings format (.ENV.JS) keeps that format's rules.
+  const source = !knownFormat && SOURCE_FILE.test(filename);
   const tomlScope: Delimiters = { closes: [], quote: "" };
   let block: (IndentLevel & { start: number; body: string; boundary: Boundary }) | null = null;
   let guard: (IndentLevel & { start: number }) | null = null;
@@ -281,7 +295,7 @@ function configRanges(text: string, windows: readonly LineRange[], firstLine: nu
       }
     }
     if ((!properties && !/[:=?]/.test(row)) || /^[ \t]*[#;]/.test(row)) continue;
-    const setting = settingBlock(row, knownFormat, properties, toml);
+    const setting = settingBlock(row, knownFormat, properties, toml, source);
     if (setting) {
       found = true;
       while (windows[window] && windows[window]!.end < line) window++;

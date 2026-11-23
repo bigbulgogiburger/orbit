@@ -18,7 +18,7 @@ import { firstWhy } from "@/lib/form-why";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
 import { josa, ro } from "@/lib/plain";
-import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, MERGE_IN_PROGRESS_TEXT, activeRefusal, branchName, canSubmitMerge, canPush, canShowPush, gateChangedText, gateChips, humanReviewBody, mergeBody, mergedStateOf, needsHuman, nothingToMerge, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
+import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, MERGE_IN_PROGRESS_TEXT, MERGING_TEXT, activeRefusal, branchName, canSubmitMerge, canPush, canShowPush, gateChangedText, gateChips, humanReviewBody, mergeBody, mergedStateOf, needsHuman, nothingToMerge, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
 import { bumpChange, sessionStore, useStore, withMergeRequest } from "@/lib/store";
 import type { ProjectMember } from "@/lib/types";
 
@@ -397,7 +397,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
             !mergeReady && !merged && (
               <p className="basis-full text-right text-xs text-pretty text-muted-foreground" data-testid="merge-off">
                 {/* 합칠 것이 없으면 '보류 이유를 풀라'고 하지 않는다 — 위 '풀지 않아도 돼요'와 같은 말(ORB-328 1~4) */}
-                {mergeInProgress ? MERGE_IN_PROGRESS_TEXT : settling ? "merge를 마쳤어요. 새 판정을 기다려요." : gate.refreshing ? "새 판정을 기다려요." : nothing ? nothingMergeText(branch) : MERGE_OFF_TEXT}
+                {merging ? MERGING_TEXT : mergeInProgress ? MERGE_IN_PROGRESS_TEXT : settling ? "merge를 마쳤어요. 새 판정을 기다려요." : gate.refreshing ? "새 판정을 기다려요." : nothing ? nothingMergeText(branch) : MERGE_OFF_TEXT}
               </p>
             )
           )}
