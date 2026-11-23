@@ -15,7 +15,8 @@ const TOKEN_CHARS = "[A-Za-z0-9_-]";
 const tokenRuns = new RegExp(`${TOKEN_CHARS}{${TOKEN_LENGTH},}`, "g");
 // Explicit Orbit fields can also contain a clipped token copied from another surface.
 const authShapes = [
-  new RegExp(`(?<![\\w./%-])((?:http://(?:127\\.0\\.0\\.1|localhost|\\[::1\\])(?::[0-9]{1,5})?)?${LOGIN_PATH}\\?${LOGIN_TOKEN_PARAM}=)${TOKEN_CHARS}+`, "g"),
+  new RegExp(`(?<![\\w./%-])(http://(?:127\\.0\\.0\\.1|localhost|\\[::1\\])(?::[0-9]{1,5})?${LOGIN_PATH}\\?${LOGIN_TOKEN_PARAM}=)${TOKEN_CHARS}+`, "g"),
+  new RegExp(`(?<![\\w./%-])(${LOGIN_PATH}\\?${LOGIN_TOKEN_PARAM}=)${TOKEN_CHARS}{${TOKEN_LENGTH}}(?!${TOKEN_CHARS})`, "g"),
   new RegExp(`(?<![\\w.-])(${SESSION_COOKIE_PREFIX}[0-9]+[ \\t]*=[ \\t]*)${TOKEN_CHARS}+`, "g"),
   new RegExp(`(?<![\\w.-])(${CSRF_HEADER}:[ \\t]*)${TOKEN_CHARS}+`, "gi"),
 ];
