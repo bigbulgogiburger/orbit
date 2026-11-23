@@ -8,8 +8,14 @@ import { visibleDiffText } from "@/lib/plain";
 /** masked: 서버가 가린 본문 줄 수(있을 때만, #411). */
 export type FilePatch = { text: string; binary: boolean; truncated: boolean; masked?: number };
 
-/** 터미널에 그대로 붙여 넣을 수 있게 경로를 작은따옴표로 감싼다(안의 작은따옴표는 '\'' 로). */
-export const shellQuote = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
+/**
+ * 붙여 넣을 명령에 넣어도 되는 경로만 큰따옴표로 감싸 돌려준다. 글자·숫자와 `. _ / @ + -`, 낱말 사이 띄어쓰기 한 칸만 든 경로예요.
+ * 그 밖의 글자(따옴표·`& ; $ ( ) % !`·숨은 방향 글자·채움 문자 등)나 겹친 띄어쓰기가 있으면 null - 경로는 검토 중인 branch 에서 오므로
+ * 어느 셸(bash·zsh·PowerShell·cmd)에 붙여 넣어도 명령이 되지 않게 아예 넣지 않는다(보안 점검 2026-11-23, RVQ).
+ * 큰따옴표는 cmd 에서도 띄어쓰기를 묶고, 남은 글자는 어느 셸의 큰따옴표 안에서도 특별한 뜻이 없다. 화면에 보이는 글과 같은 경로만 넣는다.
+ */
+export const pathArg = (path: string): string | null =>
+  /^[\p{L}\p{N}._/@+-]+(?: [\p{L}\p{N}._/@+-]+)*$/u.test(path) && !path.startsWith("-") && visibleDiffText(path, false) === path ? `"${path}"` : null;
 /** hidden: 이름에 비밀 값이 들어 있어 서버가 이름을 가렸다 - 내용을 읽으러 가지 않는다. */
 export type ChangedFile = { path: string; added: number; deleted: number; binary: boolean; kind: "added" | "deleted" | "modified"; hidden?: boolean; patch?: FilePatch };
 export type Changes = { files: ChangedFile[]; totals: { files: number; added: number; deleted: number }; truncated: boolean };
@@ -76,9 +82,10 @@ function Patch({ patch, path, command }: { patch: FilePatch; path: string; comma
   const mode = patchModeNote(patch.text);
   // 서버가 가린 줄(비밀 또는 비밀인지 확인 못 한 줄)이 있으면 그 파일 칸에서 이유와 이 파일만 보는 명령을 말한다(#411).
   // 수는 서버가 가리기 전후를 견줘 센 것 - 원문에 '[가림' 글자가 있어도 세지 않는다.
-  const fileCommand = `${command} -- ${shellQuote(path)}`;
+  const arg = pathArg(path);
+  const fileCommand = arg === null ? command : `${command} -- ${arg}`;
   const maskNote = (patch.masked ?? 0) > 0 && <div className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2 text-[13px] text-muted-foreground" data-testid="patch-masked">
-    <span>가린 줄 {patch.masked}개 - 비밀이거나 비밀인지 확인하지 못한 줄이라 이 화면에서만 숨겼어요. 이 파일 전체는 터미널에서 봐요.</span>
+    <span>가린 줄 {patch.masked}개 - 비밀이거나 비밀인지 확인하지 못한 줄이라 이 화면에서만 숨겼어요. {arg === null ? "경로에 특수 문자가 있어 명령에는 넣지 않았어요. 전체 diff 에서 이 파일을 찾아 봐요." : "이 파일 전체는 터미널에서 봐요."}</span>
     <code className="min-w-0 break-all font-mono text-xs">{visibleDiffText(fileCommand, false)}</code>
     <Button variant="outline" size="sm" onClick={() => { void navigator.clipboard.writeText(fileCommand).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "복사했어요" : "명령 복사"}</Button>
   </div>;
