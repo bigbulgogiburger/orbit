@@ -67,7 +67,7 @@ const toProject = (app: App, r: Record<string, unknown>): Project => ({
 export function getProject(app: App, id: string): Project {
   ensureOrg(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM projects WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `프로젝트가 없어요: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", "프로젝트를 찾지 못했어요 - 프로젝트를 다시 골라 주세요");
   return toProject(app, r);
 }
 

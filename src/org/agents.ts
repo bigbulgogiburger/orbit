@@ -75,7 +75,7 @@ function assertKnownReviewBrain(app: App, name: string | null): void {
 export function getAgent(app: App, id: string): Agent {
   ensureOrg(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM agents WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `에이전트가 없어요: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", "에이전트를 찾지 못했어요 - 에이전트를 다시 골라 주세요");
   return toAgent(r);
 }
 

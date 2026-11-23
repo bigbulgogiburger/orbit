@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
+import { all } from "../../src/core/db.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { cleanup, client, login, memApp, serve } from "./helpers.ts";
 
@@ -12,7 +13,7 @@ async function world() {
   const owner = addPerson(app, { name: "owner" }, "test");
   const project = createProject(app, { name: "fixture" }, "test");
   const ws = await serve(app);
-  return { owner, project, api: client(ws, await login(app, ws, owner.id)) };
+  return { app, owner, project, api: client(ws, await login(app, ws, owner.id)) };
 }
 
 test("ORB-412 profile errors identify the position of unknown fields and invalid or forbidden environment names", async () => {
@@ -90,4 +91,22 @@ test("ORB-412 monitoring and deployment validation omit unknown field names and 
   assert.equal(duplicate.status, 409);
   assert.match(duplicate.text, /같은 이름의 배포 대상/);
   assert.ok(!duplicate.text.includes(fixture));
+});
+
+test("ORB-412 omits pasted values from a deployment project error and both delete audit events", async () => {
+  const { app, api, project } = await world();
+  const spec = { name: fixture, projectId: project.id, endpoint: "https://jenkins.example.invalid", job: "release", transport: { kind: "https" } };
+  const missing = await api.post("/api/deploy/targets", { ...spec, projectId: fixture });
+  assert.equal(missing.status, 404);
+  assert.match(missing.text, /프로젝트/);
+  assert.ok(!missing.text.includes(fixture));
+  const created = await api.post("/api/deploy/targets", spec);
+  assert.equal(created.status, 200);
+  const { id, version } = created.json as { id: string; version: number };
+  const removed = await api.del(`/api/deploy/targets/${id}?version=${version}`);
+  assert.equal(removed.status, 200);
+  const rows = all(app.db, "SELECT * FROM audit WHERE action IN ('deploy.target.deleting', 'deploy.target.delete')");
+  assert.equal(rows.length, 2);
+  assert.ok(!JSON.stringify(rows).includes(fixture));
+  assert.ok(JSON.stringify(rows).includes(project.id));
 });
