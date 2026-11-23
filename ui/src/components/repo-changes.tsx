@@ -5,7 +5,11 @@ import { Button } from "@/components/ui/button";
 import { get, enc } from "@/lib/api";
 import { visibleDiffText } from "@/lib/plain";
 
-export type FilePatch = { text: string; binary: boolean; truncated: boolean };
+/** masked: 서버가 가린 본문 줄 수(있을 때만, #411). */
+export type FilePatch = { text: string; binary: boolean; truncated: boolean; masked?: number };
+
+/** 터미널에 그대로 붙여 넣을 수 있게 경로를 작은따옴표로 감싼다(안의 작은따옴표는 '\'' 로). */
+export const shellQuote = (path: string): string => `'${path.replaceAll("'", "'\\''")}'`;
 /** hidden: 이름에 비밀 값이 들어 있어 서버가 이름을 가렸다 - 내용을 읽으러 가지 않는다. */
 export type ChangedFile = { path: string; added: number; deleted: number; binary: boolean; kind: "added" | "deleted" | "modified"; hidden?: boolean; patch?: FilePatch };
 export type Changes = { files: ChangedFile[]; totals: { files: number; added: number; deleted: number }; truncated: boolean };
@@ -62,17 +66,27 @@ export function patchModeNote(text: string): { text: string; code: string } | nu
   return null;
 }
 
-function Patch({ patch, path }: { patch: FilePatch; path: string }) {
+function Patch({ patch, path, command }: { patch: FilePatch; path: string; command: string }) {
+  const [copied, setCopied] = useState(false);
   if (patch.binary) return <p className="px-3 py-2 text-[13px] text-muted-foreground">이진 파일이라 내용을 보이지 않아요</p>;
   const lines = patchBodyLines(patch.text).map((line) =>
     line.startsWith("+") || line.startsWith("-") ? visibleDiffText(line, false) : visibleDiffText(line));
   // 잘린 patch 는 첫 @@ 앞에서 끊겼을 수 있다 - "바뀐 줄이 없어요"보다 잘렸다는 말이 먼저다.
   const cut = patch.truncated && <p className="px-3 py-2 text-[13px] text-warn">너무 커서 다 보이지 못했어요 - 터미널에서 git diff 로 봐요.</p>;
   const mode = patchModeNote(patch.text);
+  // 서버가 가린 줄(비밀 또는 비밀인지 확인 못 한 줄)이 있으면 그 파일 칸에서 이유와 이 파일만 보는 명령을 말한다(#411).
+  // 수는 서버가 가리기 전후를 견줘 센 것 - 원문에 '[가림' 글자가 있어도 세지 않는다.
+  const fileCommand = `${command} -- ${shellQuote(path)}`;
+  const maskNote = (patch.masked ?? 0) > 0 && <div className="flex min-w-0 flex-wrap items-center gap-2 px-3 py-2 text-[13px] text-muted-foreground" data-testid="patch-masked">
+    <span>가린 줄 {patch.masked}개 - 비밀이거나 비밀인지 확인하지 못한 줄이라 이 화면에서만 숨겼어요. 이 파일 전체는 터미널에서 봐요.</span>
+    <code className="min-w-0 break-all font-mono text-xs">{visibleDiffText(fileCommand, false)}</code>
+    <Button variant="outline" size="sm" onClick={() => { void navigator.clipboard.writeText(fileCommand).then(() => setCopied(true), () => setCopied(false)); }}>{copied ? "복사했어요" : "명령 복사"}</Button>
+  </div>;
   const modeLine = mode && <p className="flex flex-wrap items-baseline gap-x-2 px-3 py-2 text-[13px] font-medium"><span>{mode.text}</span><CodeHint code={mode.code} title="git 파일 mode" /></p>;
   if (lines.length === 0) return patch.truncated ? <>{modeLine}{cut}</> : mode ? <>{modeLine}<p className="px-3 pb-2 text-[13px] text-muted-foreground">바뀐 줄은 없어요.</p></> : <p className="px-3 py-2 text-[13px] text-muted-foreground">바뀐 줄이 없어요 - 파일 속성만 바뀌었거나 빈 파일이에요</p>;
   return <>
     {modeLine}
+    {maskNote}
     <div tabIndex={0} role="region" aria-label={`${visibleDiffText(path, false)} 바뀐 줄`} className="min-w-0 max-w-full overflow-x-auto border-t border-border outline-offset-2">
       <pre className="w-max min-w-full py-2 font-mono text-[13px] leading-[18px]">{lines.map((line, i) => <div key={i} className={line.startsWith("+") ? "bg-ok-soft px-3" : line.startsWith("-") ? "bg-bad-soft px-3" : line.startsWith("@@") ? "px-3 text-muted-foreground" : "px-3"}>{line || " "}</div>)}</pre>
     </div>
@@ -139,7 +153,7 @@ export function RepoChanges({ base, head, from, onSummary }: { base: string; hea
               <span className="tnum shrink-0 text-xs">+{file.added} −{file.deleted}</span>
               <span className="text-xs text-muted-foreground">{file.binary ? "이진" : file.kind === "added" ? "새로" : file.kind === "deleted" ? "지움" : "고침"}</span>
             </button>
-            {open && (file.hidden ? <p className="px-3 py-2 text-[13px] text-muted-foreground">이름에 비밀 값이 들어 있어 이름과 내용을 가렸어요 - 터미널에서 git diff 로 봐요.</p> : typeof patch === "object" ? <Patch patch={patch} path={file.path} /> : patch === "failed" ? <div role="alert" className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">내용을 읽지 못했어요 <Button size="sm" variant="outline" onClick={() => loadPatch(file)}>다시 읽기</Button></div> : <ListSkeleton rows={2} />)}
+            {open && (file.hidden ? <p className="px-3 py-2 text-[13px] text-muted-foreground">이름에 비밀 값이 들어 있어 이름과 내용을 가렸어요 - 터미널에서 git diff 로 봐요.</p> : typeof patch === "object" ? <Patch patch={patch} path={file.path} command={command} /> : patch === "failed" ? <div role="alert" className="flex flex-wrap items-center gap-2 px-3 py-2 text-sm">내용을 읽지 못했어요 <Button size="sm" variant="outline" onClick={() => loadPatch(file)}>다시 읽기</Button></div> : <ListSkeleton rows={2} />)}
           </div>;
         })}
       </ListGroup>

@@ -305,9 +305,15 @@ test("FX 2: 다른 branch의 진행 표시는 숨기고 같은 저장소의 두 
   try {
     assert.match(text(status()), /대상 branch에 변경을 합치고 있어요/);
     assert.equal(button().props.progressing, true);
+    // #410: 내가 누른 merge 가 도는 동안에는 '이미 진행 중'(다른 요청을 기다리라는 말)이 아니라 내 merge 를 하고 있다고 말한다
+    const mine = text(panel.render(gatePanel().props).find((n) => n.props["data-testid"] === "merge-off"));
+    assert.equal(mine, merge.MERGING_TEXT);
+    assert.doesNotMatch(mine, /이미/);
     q1.data = { ...data, gateHash: "main-new-verdict" };
     assert.doesNotMatch(text(status()), /대상 branch에 변경을 합치고 있어요/);
     assert.equal(button().props.progressing, false);
+    // 같은 branch 라도 판정이 바뀌면 그 요청은 이 판정의 것이 아니다 - 기다리라는 말(RVK-8)
+    assert.equal(text(panel.render(gatePanel().props).find((n) => n.props["data-testid"] === "merge-off")), merge.MERGE_IN_PROGRESS_TEXT);
     gatePanel().props.setTarget(other);
     assert.doesNotMatch(text(status()), /대상 branch에 변경을 합치고 있어요/);
     assert.equal(text(status().props.action), "merge 게이트 보기");

@@ -9,7 +9,8 @@ import { repoOf, safeRev } from "./gitcards.ts";
 import { maskTruncatedOutput, outputMasker, secretValues } from "../runner/secrets.ts";
 import { type LineRange, blobLineMask } from "./patch-secrets.ts";
 
-export type FilePatch = { text: string; binary: boolean; truncated: boolean };
+/** masked: 서버가 가린 본문 줄 수(있을 때만) - 화면이 그 파일 칸에서 이유와 전체를 보는 길을 말한다(#411). */
+export type FilePatch = { text: string; binary: boolean; truncated: boolean; masked?: number };
 /** hidden: 파일 이름에 비밀 값이 들어 있어 이름을 가린 것(RV1-1) - 내용도 싣지 않는다. */
 export type ChangedFile = { path: string; added: number; deleted: number; kind: "added" | "deleted" | "modified"; binary: boolean; hidden?: boolean; patch?: FilePatch };
 export type Changes = { files: ChangedFile[]; totals: { files: number; added: number; deleted: number }; truncated: boolean };
@@ -171,6 +172,19 @@ async function maskPatchBlocks(path: string, filename: string, section: string):
   return `${header}\n${lines.join("\n")}`;
 }
 
+/** 가리기 전후를 줄마다 견줘 바뀐 본문 줄(@@ 뒤의 공백·+·- 줄)을 센다. 줄 수가 어긋나면(여러 줄을 한 표시로 가림) 가림 표시가 든 본문 줄을 센다. */
+function maskedBodyLines(before: string, after: string, kept: string): number {
+  const original = before.split("\n"), shown = kept.split("\n");
+  const aligned = original.length === after.split("\n").length;
+  let body = false, count = 0;
+  for (const [i, line] of shown.entries()) {
+    if (line.startsWith("diff --git ")) body = false;
+    else if (line.startsWith("@@")) body = true;
+    else if (body && /^[ +-]/.test(line) && (aligned ? line !== original[i] : line.includes("[가림"))) count++;
+  }
+  return count;
+}
+
 const patchSections = (raw: string): string[] => raw.split(/(?<=\n)(?=diff --git )/).filter(s => s !== "");
 
 async function boundedPatch(path: string, filename: string, raw: string, binary: boolean, values: string[], cut = false): Promise<FilePatch | null> {
@@ -216,7 +230,8 @@ async function boundedPatch(path: string, filename: string, raw: string, binary:
   }
   if (truncated) masked = maskTruncatedOutput(masked, values);
   const shown = patchPrefix(masked);
-  return { text: shown.replace(/\n$/, ""), binary: false, truncated: truncated || shown !== masked };
+  const hidden = maskedBodyLines(prefix, masked, shown);
+  return { text: shown.replace(/\n$/, ""), binary: false, truncated: truncated || shown !== masked, ...(hidden > 0 ? { masked: hidden } : {}) };
 }
 
 /** 작은 변경만 전체 patch 를 한 번 읽어 파일별로 요약에 싣는다. */

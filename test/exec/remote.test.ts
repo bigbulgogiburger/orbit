@@ -174,7 +174,7 @@ function sshCandWorld(o: { hangOn?: string; failOn?: string; hangAfter?: string;
   const remoteTop = tmp("orbit-remote-top-");
   git(remoteTop, ["clone", "-q", local, join(remoteTop, "repo")]);
   const ready = join(bin.dir, "worktree-ready");
-  bin.set({ ssh: { map: [[REMOTE, remoteTop]], ...(o.hangOn ? { hangOn: o.hangOn } : {}), ...(o.failOn ? { failOn: o.failOn } : {}), ...(o.hangAfter ? { hangAfter: o.hangAfter, hangAfterReadyFile: ready } : {}), ...(o.lockAfterAdd ? { lockAfterAdd: true } : {}) } });
+  bin.set({ ssh: { map: [[REMOTE, remoteTop]], ...(o.hangOn ? { hangOn: o.hangOn, hangOnReadyFile: ready } : {}), ...(o.failOn ? { failOn: o.failOn } : {}), ...(o.hangAfter ? { hangAfter: o.hangAfter, hangAfterReadyFile: ready } : {}), ...(o.lockAfterAdd ? { lockAfterAdd: true } : {}) } });
   const cand = join(tmp("orbit-remote-cand-"), "run-1");
   git(local, ["worktree", "add", "--detach", "--quiet", cand, base]);
   const app = appWith(bin.env());
@@ -226,9 +226,13 @@ test("reject: ssh - 원격 worktree 만들기가 장소 고장(시간 초과)으
     assert.ok(doubt(r.notes) && r.notes.some((x) => x.includes("있던 것은 지웠어요")), JSON.stringify(r.notes));
 
     // 원격이 아직 아무것도 만들지 않았다(늦게 만들 수 있다) → 지금 없다고 깨끗하다고 하지 않는다.
+    // 앞 단계(커밋 확인·자리 확인)가 시험이 몰릴 때 먼저 시간 초과로 끝나면 아무것도 안 만든 '깨끗함'이 맞는 답이 된다 -
+    // 위 장면과 같은 상한을 주고, 정말 만들기 단계에서 멈췄는지 먼저 확인한다(게이트 #410-411 4·5회차).
     const none = sshCandWorld({ hangOn: "add" });
-    const n = await run(none, 2);
+    const n = await run(none, worktreeTimeoutSec);
+    assert.ok(existsSync(none.ready), "시험 전제: 원격이 아무것도 만들기 전에 worktree 만들기 명령에서 ssh 가 응답 없이 멈춰야 한다");
     assert.deepEqual([n.outcome, n.infraFailed], ["hold", true]);
+    assert.match(n.reason ?? "", /답하지 않았어요/, "만들기 명령의 무응답(시간 초과)으로 끝나야 한다");
     assert.equal(n.cleaned, false, "원격 git 이 늦게 만들 수 있는데 깨끗하다고 했다");
     assert.ok(doubt(n.notes) && !n.notes.some((x) => x.includes("있던 것은 지웠어요")), JSON.stringify(n.notes));
 

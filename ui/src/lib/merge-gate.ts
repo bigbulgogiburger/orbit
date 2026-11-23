@@ -45,6 +45,8 @@ export type MergeResult = { targetRef: string; oldOid: string; newOid: string; m
 /** 확인창을 여는 순간 본 판정. 범위(head·base)를 모르면 null — 보낼 것이 없다. */
 export type SeenGate = { gateHash: string; head: string; base: string; target: string };
 export const MERGE_IN_PROGRESS_TEXT = "이 저장소에서 merge가 이미 진행 중이에요. 끝난 뒤 다시 눌러 주세요.";
+// 내가 이 판정으로 누른 merge 가 도는 동안의 말 - 위 글은 다른 판정·branch 의 merge 를 기다릴 때만(#410)
+export const MERGING_TEXT = "merge 하고 있어요. 끝나면 결과를 알려 드려요.";
 
 export function seenGateOf(g: MergeGate | null | undefined): SeenGate | null {
   if (g === null || g === undefined) return null;

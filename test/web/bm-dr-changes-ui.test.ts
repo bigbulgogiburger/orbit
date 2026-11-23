@@ -18,6 +18,7 @@ function screen(get: (path: string) => Promise<unknown>, extra: Record<string, u
   const source = readFileSync(new URL("../../ui/src/components/repo-changes.tsx", import.meta.url), "utf8");
   runInNewContext(transformSync(source, { loader: "tsx", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Fragment: "Fragment",
+    navigator: { clipboard: { writeText: async (value: string) => { clipboardWrites.push(value); } } },
     jsx: (type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "react") return {
@@ -34,6 +35,7 @@ function screen(get: (path: string) => Promise<unknown>, extra: Record<string, u
   return { render: () => { cursor = 0; return module.exports.RepoChanges(props); }, effects: () => { for (const f of effects.splice(0)) f(); }, exports: module.exports };
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
+const clipboardWrites: string[] = [];
 
 test("DR: small patch starts expanded and same range redraw never rereads", async () => {
   const calls: string[] = [];
@@ -228,4 +230,36 @@ test("DR: 두 덩이 patch 의 본문 - 둘째 덩이의 머리도 빼고, 두 �
   const { patchBodyLines } = screen(async () => fixture()).exports;
   const raw = ["diff --git a/f b/f", "deleted file mode 100644", "index 1111111..0000000", "--- a/f", "+++ /dev/null", "@@ -1,2 +0,0 @@", "-first", "--- a removed line that starts with two dashes", "diff --git a/f b/f", "new file mode 120000", "index 0000000..2222222", "--- /dev/null", "+++ b/f", "@@ -0,0 +1 @@", "+target", "\\ No newline at end of file"].join("\n");
   assert.deepEqual([...patchBodyLines(raw)], ["@@ -1,2 +0,0 @@", "-first", "--- a removed line that starts with two dashes", "@@ -0,0 +1 @@", "+target", "\\ No newline at end of file"]);
+});
+
+test("ORB-411: 가린 줄이 있는 patch 는 그 파일 칸에서 가린 줄 수·이유·전체를 보는 길을 말하고, 없으면 말하지 않는다", async () => {
+  const draw = async (patch: unknown) => {
+    const s = screen(async path => path.includes("/patch") ? patch : fixture(true));
+    s.render(); s.effects(); await settle();
+    nodes(s.render()).find(n => n.type === "button")!.props.onClick(); await settle();
+    const node = nodes(s.render()).find(n => typeof n.type === "function" && n.type.name === "Patch")!;
+    return nodes((node.type as (p: unknown) => unknown)(node.props));
+  };
+  // 수는 서버가 센 masked 를 쓴다 - 값만 가린 줄('PASSWORD=[가림]')도 서버가 세어 준다(RVK-3)
+  const masked = await draw({ text: "@@ -1,3 +1,3 @@\n [가림: 문맥 미확인]\n-PASSWORD=[가림]\n+PASSWORD=[가림]\n+visible", binary: false, truncated: false, masked: 3 });
+  const note = masked.find(n => n.props["data-testid"] === "patch-masked");
+  assert.ok(note, "가린 줄이 있으면 안내가 보여요");
+  assert.match(text(note), /가린 줄 3개/);
+  assert.match(text(note), /이 화면에서만 숨겼어요/);
+  // 이 파일만 보는 명령 - 경로는 작은따옴표로 감싸고, 보이는 글은 숨은 글자를 드러낸다(RVK-6)
+  const command = `git diff ${"a".repeat(12)}..${"b".repeat(12)} -- 'a‮.js'`;
+  assert.match(text(note), /-- 'a<U\+202E>\.js'/);
+  const copy = nodes(note).find(n => n.type === "Button")!;
+  clipboardWrites.length = 0;
+  copy.props.onClick(); await settle();
+  assert.deepEqual(clipboardWrites, [command]);
+  // 서버가 가리지 않았으면(원문에 '[가림' 글자가 있어도) 말하지 않는다(RVK-5)
+  const plainPatch = await draw({ text: "@@ -1 +1 @@\n-old\n+[가림: 예시]", binary: false, truncated: false });
+  assert.equal(plainPatch.some(n => n.props["data-testid"] === "patch-masked"), false);
+});
+
+test("ORB-411: 경로 따옴표 - 작은따옴표가 든 경로도 터미널에 그대로 붙여 넣을 수 있다", () => {
+  const s = screen(async () => fixture());
+  assert.equal(s.exports.shellQuote("docs/it's notes.md"), `'docs/it'\\''s notes.md'`);
+  assert.equal(s.exports.shellQuote("plain.js"), "'plain.js'");
 });
