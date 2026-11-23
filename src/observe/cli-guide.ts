@@ -105,11 +105,19 @@ export function profileMissing(stderr: string): boolean {
   return /config profile \([^)\r\n]*\) could not be found/i.test(stderr);
 }
 
-/** Profile names can also appear in a command meant for copy and paste. */
-export function publicAwsProfile(app: App, name: string): string | null {
-  if (!/^[A-Za-z0-9_.@+-]{1,64}$/.test(name) || /^(?:ASIA[0-9A-Z]{16}|[A-Za-z0-9+]{40,})$/.test(name)) return null;
+/** Retain the existing input rules for profiles with recognized secret forms. */
+export function canSaveAwsProfile(app: App, name: string): boolean {
+  if (!/^[A-Za-z0-9_.@+-]{1,64}$/.test(name) || /^(?:ASIA[0-9A-Z]{16}|[A-Za-z0-9+]{40,})$/.test(name)) return false;
   const values = secretValues(app.env, registeredSecretValues(app));
-  return maskSecrets(name, values) === name && maskOrbitAuth(app, name) === name ? name : null;
+  return maskSecrets(name, values) === name && maskOrbitAuth(app, name) === name;
+}
+
+/** Check each segment so a role name followed by a 12-digit account ID remains visible. */
+export function publicAwsProfile(app: App, name: string): string | null {
+  if (name.length > 32 || !canSaveAwsProfile(app, name)) return null;
+  const opaque = name.split(/[-_.@+]/).some(part => /^[a-f0-9]{16,}$/i.test(part) ||
+    (part.length >= 8 && /[a-z]/.test(part) && /[A-Z]/.test(part) && /[0-9]/.test(part)));
+  return opaque ? null : name;
 }
 
 /** python 진입점의 모듈·라이브러리가 없다(예: azure.cli 미설치) — CLI 없음과 같은 안내를 준다(Codex 델타). */

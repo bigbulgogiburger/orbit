@@ -2,6 +2,7 @@ import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
 import { registeredSecretValues } from "../core/hooks.ts";
 import { secretValues } from "../runner/secrets.ts";
+import type { VaultStatus } from "../vault/index.ts";
 import type { Connection, Source, TemplateSpec } from "./types.ts";
 
 export const SECRET_FIELDS = ["password", "key", "passphrase", "access-id", "secret-key", "session-token"] as const;
@@ -23,9 +24,13 @@ export function fieldsFor(c: Connection, spec?: TemplateSpec): SecretField[] {
       ? ["passphrase" as const] : []),
   ];
 }
+export const VAULT_TOOL_MISSING_TEXT = "금고 도구를 찾지 못했어요. 이 PC에 도구를 설치하고 Orbit을 다시 시작해 주세요";
 export async function vaultReady(app: App): Promise<void> {
-  try { if ((await app.vault.status()).ok) return; } catch { /* fixed error only */ }
-  throw new OrbitError("HOLD", "시크릿 저장소 준비 안 됨 → 막힘", { next: "secrets" });
+  let status: VaultStatus | undefined;
+  try { status = await app.vault.status(); } catch { /* fixed error only */ }
+  if (status?.ok) return;
+  const message = status?.reasonCode === "vault_tool_missing" ? VAULT_TOOL_MISSING_TEXT : "시크릿 저장소 준비 안 됨 → 막힘";
+  throw new OrbitError("HOLD", message, { next: "secrets" });
 }
 const queues = new WeakMap<App, Map<string, Promise<unknown>>>();
 export async function withSourceSecrets<T>(app: App, id: string, action: () => Promise<T>): Promise<T> {

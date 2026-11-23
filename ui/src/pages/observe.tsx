@@ -80,6 +80,7 @@ export type Source = {
   cli?: CliStatus | null;
   connection: {
     kind: string;
+    auth?: { kind: string; name?: string };
     sshPath?: string;
     sudo?: boolean;
     target?: { alias?: string; host?: string; port?: number; user?: string;
@@ -820,6 +821,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   const now = useNow(); // 다음 읽기 글을 시각에 맞춰 다시 그린다(r1 J5-2)
   const next = nextReadLine(s, now);
   const blocked = s.status === "unreadable" || s.status === "stopped";
+  const profileHidden = s.connection.kind === "cloudwatch" &&
+    s.connection.auth?.kind === "profile" && s.connection.auth.name === "";
   const hostBand = !!s.pendingHost && !sameFingerprint(s);
   /** 띠의 「…열기」— 펼침과 그 설정을 열고 그 자리로. */
   const openFix = (where: "settings" | "secrets", focusUser = false) => {
@@ -925,7 +928,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
             )}
           </Notice>
         )}
-        {!hostBand && blocked && s.problem && (() => {
+        {!hostBand && (blocked || profileHidden) && s.problem && (() => {
           // 코드 접두는 본문에서 떼어 작은 표지로, 예산·멈춤이면 풀러 가는 길(ORB-314 H-17)
           const pr = sourceProblem(s.problem, s.projectId);
           const nx = unreadableNext(s.problemNext, isOwner, s.connection.kind === "ssh");
