@@ -18,6 +18,14 @@ const PARENT: NodeJS.ProcessEnv = {
   USER_TOKEN: "usertoken12345678",
 };
 
+test("RVP13-7 masks Telegram URL tokens while preserving similar source code", () => {
+  const code = "{bot123:renderNotificationStatus(job)}";
+  const shortSuffix = "{bot123456:renderNotificationStatus(job)}";
+  const token = `123456:${"Ab_0-".repeat(7)}`;
+  const text = `${code} ${shortSuffix} https://api.telegram.org/bot${token}/getMe`;
+  assert.equal(maskSecrets(text, []), `${code} ${shortSuffix} https://api.telegram.org/***/getMe`);
+});
+
 test("자식 환경은 허용 목록만 받는다(대소문자 무시)", () => {
   const e = childEnv(PARENT);
   assert.equal(e.Path, "C:\\bin");

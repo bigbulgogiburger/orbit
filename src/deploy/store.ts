@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type App, newId } from "../core/app.ts";
+import type { App } from "../core/app.ts";
 import { all, migrate, one, run, tx } from "../core/db.ts";
 import { audit } from "../core/audit.ts";
 import { OrbitError, text } from "../core/errors.ts";
@@ -80,7 +80,7 @@ export function saveTarget(app: App, target: Target): void {
     const old = one<{data:string}>(app.db,"SELECT data FROM deploy_targets WHERE id=?",target.id);
     if(old && settingsLocked(app,target.id)) {
       const previous=JSON.parse(old.data) as Target;
-      const spec = ({id:_id,version:_v,credentialRevision:_c,configHash:_h,configParts:_cp,configUnread:_cu,enabled:_e,transportIdentity:_p,...value}:Target) => value;
+      const spec = ({id:_id,version:_v,credentialRevision:_c,configHash:_h,configParts:_cp,configUnread:_cu,enabled:_e,transportIdentity:_p,retiredTokenSlots:_slots,...value}:Target) => value;
       if(hash(spec(previous))!==hash(spec(target))) fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 사용자 이름·토큰만 바꿀 수 있어요."); // GUARD:deploy-r2-settings-lock
       // 이전 원장도 아직 승인 당시 설정과 같다면, 자격 판을 바꾸기 전에 job 정체를 고정한다.
       for(const row of all<{data:string}>(app.db,"SELECT data FROM deployments WHERE target_id=? AND unresolved=1",target.id)){
@@ -107,15 +107,7 @@ const nameKey = (name: string): string => name.trim().normalize("NFC").toLowerCa
 /** 같은 프로젝트 안 같은 이름(앞뒤 공백·대소문자 무시, 꺼진 대상 포함)이 있으면 거절한다(ORB-222). exceptId 는 이름을 바꾸는 대상 자신. */
 export function assertNameFree(app: App, projectId: string, name: string, exceptId?: string): void {
   const taken = targets(app, projectId).find(t => t.id !== exceptId && nameKey(t.name) === nameKey(name));
-  if (taken) throw new OrbitError("CONFLICT", `이 프로젝트에 '${taken.name}' 이름의 배포 대상이 이미 있어요${taken.archived ? "(꺼진 대상)" : ""} - 그 대상을 쓰거나 다른 이름을 정해 주세요`);
-}
-export function createTarget(app: App, input: Record<string, unknown>, personId: string): Target {
-  owner(app, personId); ensureDeploy(app); const spec = parseSpec(input); getProject(app, spec.projectId);
-  assertTunnelSource(app, spec);
-  const t: Target = { ...spec, id: newId("dpt", app.now()), version: 1, credentialRevision: 0, configHash: null, enabled: false };
-  // 이름 확인과 저장을 한 덩어리로 — 저장을 두 번 눌러도 둘째는 CONFLICT(ORB-222).
-  tx(app.db, () => { assertNameFree(app, spec.projectId, spec.name); saveTarget(app, t); });
-  audit(app, "person:" + personId, "deploy.target", t.id, { version: t.version }); return t;
+  if (taken) throw new OrbitError("CONFLICT", `이 프로젝트에 같은 이름의 배포 대상이 이미 있어요${taken.archived ? "(꺼진 대상)" : ""} - 그 대상을 쓰거나 다른 이름을 정해 주세요`);
 }
 export function targetHash(app: App, t: Target): string {
   const tunnel = t.transport.kind === "ssh-tunnel" ? deployTunnelProvider()?.snapshot(app, t.transport.sourceId, t.projectId) : null;

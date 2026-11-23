@@ -10,7 +10,8 @@ import { storeFor } from "../runner/store.ts";
 import { readDeployEvidence } from "../runner/deploy-evidence.ts";
 import { deployKeySettings } from "./failure.ts";
 import { outputMasker } from "../runner/secrets.ts";
-import { credentials } from "./credentials.ts";
+import { credentials, retainedRuleTokenMatcher } from "./credentials.ts";
+import { looksLikeJenkinsToken, someParameterValue } from "./parameter-secrets.ts";
 import { assertTransportIdentity, ensureDeploy, fail, getTarget, hash, pinnedTransportIdentity, targetHash, only } from "./store.ts";
 import { DEPLOY_GAPS, TRANSPORT_LABEL, type DeployIntent, type Target } from "./types.ts";
 const refPart = (v: unknown): string => {
@@ -118,6 +119,10 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
   try { const remoteUrl = await tryGitAsync(repo.path, ["remote", "get-url", base.remote]); if (remoteUrl.status === 0) repositoryKeysUrl = deployKeySettings(remoteUrl.stdout.trim()); }
   catch { /* An unavailable optional settings link is not a deployment failure. */ }
   const c = await credentials(app, t.id);
+  const retained = retainedRuleTokenMatcher(t);
+  if (someParameterValue(t.parameters, value => c.matchesToken(value) || looksLikeJenkinsToken(value) || retained(value))) {
+    fail("SECRET_IN_CARD: 허용 파라미터 규칙에 토큰이 들어 있어요 - 규칙에서 빼 주세요");
+  }
   const identity=pinnedTransportIdentity(app,t,t.transportIdentity);
   const extra = input.evidence === "검사·리뷰·머지 증거 미제공" ? undefined : input.evidence;
   const i: DeployIntent = { ...base, ...git, targetId: t.id, targetHash: targetHash(app, t), transportIdentity:identity, deploymentId: newId("dpl", app.now()),
@@ -127,7 +132,7 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
   const mask = outputMasker(c.tokenValues); // GUARD:deploy-r1-public-username
   const hasSecretValue = (value: unknown): boolean => typeof value === "string" ? mask(value) !== value :
     value !== null && typeof value === "object" && Object.values(value).some(hasSecretValue); // GUARD:deploy-r1-value-only
-  if (hasSecretValue(i)) fail("SECRET_IN_CARD");
+  if (hasSecretValue(i) || Object.values(i.parameters).some(looksLikeJenkinsToken)) fail("SECRET_IN_CARD");
   return tx(app.db, () => {
     if (targetHash(app, getTarget(app, t.id)) !== i.targetHash) fail("SETTINGS_CHANGED");
     assertTransportIdentity(app,t,identity);

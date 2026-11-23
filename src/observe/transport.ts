@@ -16,7 +16,7 @@ import type { Source } from "./types.ts";
 import type { Template } from "./types.ts";
 import { CLOUD_CLI, fillSlots, hasProfile, KEY_ENV, parseOutput, parseOutputPage, requireTemplate, templateHash, type SlotValues } from "./template.ts";
 import { appliedTemplate } from "./template-card.ts";
-import { CLI_TEXT, CliProblemError, type CliProblemCode, isGuidedCli, loginFailed, moduleMissing, permissionDenied, profileMissing, runOutcomeOf, ssoExpired, tagRun } from "./cli-guide.ts";
+import { AWS_PROFILE_MISSING, CLI_TEXT, CliProblemError, type CliProblemCode, isGuidedCli, loginFailed, moduleMissing, permissionDenied, profileMissing, publicAwsProfile, runOutcomeOf, ssoExpired, tagRun } from "./cli-guide.ts";
 
 export type Tool = (cli: string, args: string[], o: { cwd: string; env: Record<string, string>; timeoutSec: number; maxBytes: number }) => Promise<ArgvResult>;
 const tools = new WeakMap<App, Tool>();
@@ -253,8 +253,8 @@ export async function scanHost(app: App, id: string, personId: string, expected?
   }
   if (want !== null) {
     if (fingerprint !== want) { // GUARD:orb220-compare
-      audit(app, `person:${personId}`, "observe.host.mismatch", id, { expected: want, received: fingerprint });
-      throw new OrbitError("HOLD", `받은 서버 지문(${fingerprint})이 넣은 지문(${want})과 달라 저장하지 않았어요 - 주소가 맞는지, 지문을 어디서 받았는지 다시 확인하세요`);
+      audit(app, `person:${personId}`, "observe.host.mismatch", id, { received: fingerprint });
+      throw new OrbitError("HOLD", `받은 서버 지문(${fingerprint})이 넣은 지문과 달라 저장하지 않았어요 - 주소가 맞는지, 지문을 어디서 받았는지 다시 확인해 주세요`);
     }
     trustHost(fresh, { key, fingerprint });
     audit(app, `person:${personId}`, "observe.host.confirm", id, { fingerprint, how: "expected" });
@@ -291,7 +291,10 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
   const raw = await invoke(app, "aws", args, env);
   // Classify private stderr by fixed credential signatures only; the stderr text itself is never retained.
   // 없는 프로필(ORB-292 S52) — '종료 코드 255' 대신 무엇이 없는지. stderr 는 고정 서명 판정에만 쓴다.
-  if (raw.started && profileMissing(raw.stderr)) throw new OrbitError("HOLD", CLI_TEXT.profile(c.auth.kind === "profile" ? c.auth.name : undefined));
+  if (raw.started && profileMissing(raw.stderr)) {
+    const hidden = c.auth.kind === "profile" && publicAwsProfile(app, c.auth.name) === null;
+    throw new OrbitError("HOLD", hidden ? `${AWS_PROFILE_MISSING}. ${CLI_TEXT.profileHidden}` : CLI_TEXT.profile);
+  }
   if (raw.started && permissionDenied(raw.stderr)) throw new CliProblemError("permission", CLI_TEXT.permission);
   // Key-based credentials (vault keys, or this PC's env keys passed by the default mode) cannot be fixed by `aws login`.
   const envKeys = c.auth.kind === "default" && !!credentials.defaults.AWS_ACCESS_KEY_ID;
@@ -341,7 +344,7 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
     // Inspect private stderr for fixed credential signatures; never retain the private text. null = the CLI answered (exit 0).
     const problemOf = (r: ArgvResult): TemplateReadError | null => {
       if (r.started && isGuidedCli(spec.cli) && moduleMissing(r.stderr)) return new TemplateReadError("response", CLI_TEXT.missing(spec.cli), "cli-missing");
-      if (spec.cli === "aws" && r.started && profileMissing(r.stderr)) return new TemplateReadError("credentials", CLI_TEXT.profile());
+      if (spec.cli === "aws" && r.started && profileMissing(r.stderr)) return new TemplateReadError("credentials", CLI_TEXT.profile);
       if (permissionDenied(r.stderr)) return new TemplateReadError("credentials", CLI_TEXT.permission, "permission");
       if (loginFailed(r.stderr)) return keyAuth ? new TemplateReadError("credentials", CLI_TEXT.keys, "keys") : spec.cli === "aws" && ssoExpired(r.stderr) ? new TemplateReadError("credentials", CLI_TEXT.sso, "sso") : envKeys ? new TemplateReadError("credentials", CLI_TEXT.envKeys, "keys") : new TemplateReadError("credentials", CLI_TEXT.login(), "login");
       if (!r.started) return new TemplateReadError("response", "CLI 실행을 시작하지 못했어요"); // found but not launched: no evidence

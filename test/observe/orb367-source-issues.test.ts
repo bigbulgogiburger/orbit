@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createBudget } from "../../src/budget/budget.ts";
-import { run } from "../../src/core/db.ts";
+import { one, run } from "../../src/core/db.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { listRuns } from "../../src/org/runs.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
@@ -169,6 +169,26 @@ test("ORB-367 소스 목록: 이 소스가 만든 열린 이슈 수와 가장 �
 
   // 로그인하지 않은 사람에게는 목록이 없다.
   assert.equal((await call(ws.port, "/api/observe/sources")).status, 401);
+});
+
+test("FX14a-6 redacts Orbit authentication in a legacy monitoring issue title", async () => {
+  const w = await world();
+  const s = await w.source("legacy");
+  w.state.raw = "ERROR legacy report\n";
+  await readSource(w.app, s.id);
+  const [issue] = listWork(w.app);
+  assert.ok(issue);
+  const markers = ["a1".repeat(16), "b2".repeat(16), "c3".repeat(16)];
+  const title = `Legacy http://127.0.0.1:4747/login?t=${markers[0]} orbit_sid_4747=${markers[1]} X-Orbit-CSRF: ${markers[2]}`;
+  run(w.app.db, "UPDATE work_items SET title = ? WHERE id = ?", title, issue.id);
+  const ws = await serve(w.app);
+  const listed = await client(ws, await login(w.app, ws, w.owner.id)).get("/api/observe/sources");
+  assert.equal(listed.status, 200);
+  assert.deepEqual((listed.json as { sources: { issues: unknown }[] }).sources[0]!.issues, {
+    open: 1, latest: { id: issue.id, title: "Legacy http://127.0.0.1:4747/login?t=*** orbit_sid_4747=*** X-Orbit-CSRF: ***" },
+  });
+  for (const marker of markers) assert.ok(!listed.text.includes(marker));
+  assert.equal(one<{ title: string }>(w.app.db, "SELECT title FROM work_items WHERE id = ?", issue.id)?.title, title);
 });
 
 test("ORB-373 지금 읽기 API 응답에 읽기 결과 수와 ID가 실린다", async () => {

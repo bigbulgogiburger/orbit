@@ -5,6 +5,7 @@
 // 자동 실행은 입장 검사(ESTOP·무인 실행 조건)를 통과할 때만 한다. 못 하면 건너뛴 이유를 wake 에 남기고 사람에게 알린다.
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { one, run as dbRun, tx } from "../core/db.ts";
 import { OrbitError, optText } from "../core/errors.ts";
 import { admit, externalHeadOf, onRunEnded, runTickTasks, workerOf } from "../core/hooks.ts";
@@ -162,7 +163,7 @@ function pickupProject(app: App, p: Project, lead: Agent, rep: TickReport, looku
     projectId: p.id,
     source: "timer",
     work: "pickup",
-    reason: `${WORK_LABEL.pickup}: ${pick.title.slice(0, 120)}`,
+    reason: `${WORK_LABEL.pickup}: ${maskOrbitAuth(app, pick.title).slice(0, 120)}`,
     key,
     target: { workItemId: pick.id, workVersion: pick.version, pickupVersion: revision },
   });
@@ -404,7 +405,7 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
       kind: "heartbeat.pickup",
       severity: "info",
       title: `${agent.name}: 할 일을 집었지만 위임할 일꾼(위임)이 아직 없어요`,
-      body: `${work.title}\n위임 기능이 붙기 전에는 사람이 직접 해 주세요.`,
+      body: `${maskOrbitAuth(app, work.title)}\n위임 기능이 붙기 전에는 사람이 직접 해 주세요.`,
       ref: `#/work/${work.id}`,
       dedupeKey: `hb:no-worker:${w.id}`,
     });
@@ -412,7 +413,7 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
   }
   // 착수 여부(카드만 낼지, 바로 시작할지)는 일꾼(위임)이 정한다. 하트비트는 결과를 적기만 한다.
   // 일하는 쪽은 담당(직속이면 그 에이전트) — 집은 리드는 pickedBy 로 카드에 적힌다(ORB-300).
-  const res = await worker(app, { agentId: pickupWorker(agent, work), pickedBy: agent.id, workItemId: work.id, reason: w.reason, wakeId: w.id, workVersion: work.version });
+  const res = await worker(app, { agentId: pickupWorker(agent, work), pickedBy: agent.id, workItemId: work.id, reason: maskOrbitAuth(app, w.reason), wakeId: w.id, workVersion: work.version });
   if (res.runId !== null && res.outcome === "started") {
     setWakeRun(app, w.id, res.runId);
     finishPickupRun(app, res.runId); // 이미 끝난 경우도 놓치지 않는다. 진행 중이면 종료 훅이 닫는다.

@@ -200,6 +200,38 @@ test("ORB-352 source listing skips corrupt JSON, unknown connections and missing
   }
 });
 
+test("ORB-360 source listing copies only the fields the screens read - leftover fields of a stored row that passes the shape check stay out", async () => {
+  const w = await world();
+  const s = getSource(w.app, w.sources[1]!.id);
+  saveSource(w.app, { ...s, cursor: null, privateExtra: "private-extra-field", metricState: { private: "private-metric-state" }, problemCode: { private: "private-problem-code" },
+    hostKey: { key: "ssh-ed25519 private-host-key", fingerprint: "SHA256:fixture", extra: "private-host-extra" } } as never);
+  // 정상 SSH 의 확인 대기 지문은 화면이 대조·확정 안내에 쓴다 - 지문만 남는다(RVO)
+  saveSource(w.app, { ...getSource(w.app, w.sources[0]!.id), pendingHost: { key: "ssh-ed25519 private-pending-key", fingerprint: "SHA256:pending" } });
+  // SSH 가 아닌 소스에 남은 수치 감시 값·지문(옮기기·복원 잔여)
+  const cloud = getSource(w.app, w.sources[2]!.id);
+  saveSource(w.app, { ...cloud, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fixture", pattern: "", auth: { kind: "default" } },
+    metrics: { enabled: true, cpuPercent: 1, memoryPercent: 1, diskPercent: 1, durationMinutes: 1, note: "private-metrics-residue" }, pendingHost: { key: "ssh-ed25519 AAAA", fingerprint: "SHA256:left-over" } } as never);
+  const ws = await serve(w.app); const c = client(ws, await login(w.app, ws, w.owner.id));
+  const body = (await c.get("/api/observe/sources")).json as { sources: Record<string, unknown>[]; skipped: number };
+  assert.equal(body.skipped, 0, "모양 검사를 통과한 행은 건너뛰지 않는다");
+  const listed = body.sources.find(x => x.id === s.id);
+  assert.ok(listed);
+  assert.doesNotMatch(JSON.stringify(body), /private-/, "저장 행의 남은 필드가 목록 응답에 실렸다");
+  for (const key of ["cursor", "errorPattern", "lastAttemptAt", "metricState", "privateExtra"]) assert.equal(key in listed, false, key);
+  assert.deepEqual(listed.hostKey, { fingerprint: "SHA256:fixture" }, "서버 키는 지문만");
+  assert.equal(listed.problemCode, null, "모르는 문제 코드는 null");
+  // 화면(모니터링 · 배포 칸 · 명령 템플릿)이 읽는 필드는 그대로 있다.
+  for (const key of ["id", "projectId", "name", "agentId", "autoDiagnose", "connection", "status", "problem", "problemNext", "lastReadAt", "lastProbeAt", "hostKey", "pendingHost",
+    "metrics", "secretPresent", "secretProblems", "cli", "nextReadAt", "readPaused", "reading", "assignment", "diagnosisReady", "issues"]) assert.ok(key in listed, key);
+  const cw = body.sources.find(x => x.id === cloud.id)!;
+  assert.equal("metrics" in cw, false, "SSH 가 아닌 소스의 수치 감시 잔여 값을 보냈다");
+  assert.deepEqual([cw.pendingHost, cw.hostKey], [null, null], "SSH 가 아닌 소스의 지문이 SSH 확인 안내를 켠다");
+  const healthy = body.sources.find(x => x.id === w.sources[0]!.id)!;
+  assert.deepEqual(healthy.pendingHost, { fingerprint: "SHA256:pending" }, "SSH 의 확인 대기 지문이 목록에서 사라졌다");
+  assert.deepEqual((healthy.connection as { kind: string; target: unknown }).target, { alias: "first" });
+  assert.deepEqual(healthy.metrics, { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 });
+});
+
 test("ORB-352 deletion during vault lookup removes even already collected sources from the response", async () => {
   const w = await world();
   const first = w.sources[0]!;

@@ -3,6 +3,7 @@
 import { listApprovals } from "../approvals/approvals.ts";
 import { budgetNoticeLive } from "../budget/budget.ts";
 import type { App } from "../core/app.ts";
+import { orbitAuthMasker } from "../core/auth-secrets.ts";
 import { listAgents } from "../org/agents.ts";
 import { type Person, type Project, type ProjectRepo, canApprove, listProjects } from "../org/projects.ts";
 import { type Run, listRuns } from "../org/runs.ts";
@@ -227,12 +228,12 @@ const NOTICE_LIMIT = 50;
  * 풀린 알림을 먼저 상한으로 자르면 켰다 끈 모두 멈춤 알림이 쌓여 지금 살아 있는 긴급 알림을 밀어낸다.
  * 새 카드 알림은 위의 카드 줄과 같은 것이다 — 겹쳐 보이거나, 답할 수 없는 사람에게 "결정"처럼 보이지 않게 뺀다(카드는 권한대로 위에서 보인다).
  */
-function liveNotices(app: App, max: number): Notification[] {
+function liveNotices(app: App, max: number, mask: (text: string) => string): Notification[] {
   const live = liveNotice(app);
   const out: Notification[] = [];
   const PAGE = 200;
   for (let offset = 0; out.length < max; offset += PAGE) {
-    const page = listNotifications(app, { unread: true, minSeverity: "warn", limit: PAGE, offset });
+    const page = listNotifications(app, { unread: true, minSeverity: "warn", limit: PAGE, offset }, mask);
     for (const n of page) if (n.kind !== "approval.new" && live(n) && out.length < max) out.push(n); // GUARD:orb324-live-before-limit
     if (page.length < PAGE) break;
   }
@@ -255,6 +256,7 @@ function liveNotice(app: App): (n: Notification) => boolean {
 
 function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Project, r: ProjectRepo) => RepoCards): Attention {
   const items: AttentionItem[] = [];
+  const mask = orbitAuthMasker(app);
   const push = (kind: AttentionKind, i: Omit<AttentionItem, "kind" | "mark">): void => {
     items.push({ kind, mark: MARK[kind], ...i });
   };
@@ -294,7 +296,7 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
       // 제목은 해시 대신 이슈 제목(ORB-369 J6-1: 해시만으로는 어느 이슈의 결정인지 몰랐다). 같은 제목이 또 나오면 둘째부터 짧은 해시를 끝에 붙여 가른다.
       const seen = new Set<string>();
       for (const { c, cs } of candidates) {
-        const plain = `${title} · ${c.workTitle}`;
+        const plain = `${title} · ${mask(c.workTitle)}`;
         const label = seen.has(plain) ? `${plain} · ${c.head.slice(0, 7)}` : plain;
         seen.add(plain);
         const candidateHref = `${href}?head=${c.head}&base=${c.base}`;
@@ -304,7 +306,7 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
     }
     for (const w of listWork(app, { projectId: p.id, status: "blocked", limit: 20, withOrigin: true })) {
       push("blocked", {
-        title: `${p.name} · ${w.title}`, why: "이슈가 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt,
+        title: `${p.name} · ${mask(w.title)}`, why: "이슈가 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt,
         workOrigin: w.workOrigin ?? "unknown",
       });
     }
@@ -312,15 +314,15 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
 
   for (const a of listApprovals(app, { status: ["open", "answered"] })) {
     const href = `#/approvals/${a.id}`;
-    if (a.status === "open" && canApprove(app, person.id, a.projectId)) push("decide", { title: a.title, why: a.recommend === null ? "결정해 주세요" : `권장: ${Object.hasOwn(RECOMMEND_NAME, a.recommend) ? RECOMMEND_NAME[a.recommend] : a.recommend}`, projectId: a.projectId, href, at: a.createdAt, by: a.createdBy });
-    else if (a.status === "answered") push("apply", { title: a.title, why: `${answered(a.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt, by: a.createdBy });
+    if (a.status === "open" && canApprove(app, person.id, a.projectId)) push("decide", { title: mask(a.title), why: a.recommend === null ? "결정해 주세요" : `권장: ${Object.hasOwn(RECOMMEND_NAME, a.recommend) ? RECOMMEND_NAME[a.recommend] : a.recommend}`, projectId: a.projectId, href, at: a.createdAt, by: a.createdBy });
+    else if (a.status === "answered") push("apply", { title: mask(a.title), why: `${answered(a.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt, by: a.createdBy });
   }
 
   for (const ag of listAgents(app)) {
     if (ag.holds.length > 0) push("blocked", { title: `에이전트 ${ag.name}`, why: `멈춤: ${ag.holds.join(", ")}`, projectId: ag.projectId, href: `#/agents/${ag.id}`, at: ag.updatedAt });
   }
 
-  for (const n of liveNotices(app, NOTICE_LIMIT)) {
+  for (const n of liveNotices(app, NOTICE_LIMIT, mask)) {
     push(n.severity === "urgent" ? "blocked" : "alert", { title: n.title, why: n.body.split("\n")[0] || (EMPTY_WHY[n.kind] ?? EMPTY_WHY_DEFAULT), projectId: n.projectId, href: n.ref !== null && n.ref.startsWith("#/") ? n.ref : "#/now", at: n.at, notificationId: n.id });
   }
 

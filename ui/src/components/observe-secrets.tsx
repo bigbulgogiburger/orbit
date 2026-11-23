@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { ActionButton, Notice, Tone } from "@/components/common";
-import { api, del, enc } from "@/lib/api";
+import { api, ApiError, del, enc } from "@/lib/api";
 import { secretDeleteConfirm } from "@/lib/confirm";
 
 export type SecretPresence = Partial<Record<
@@ -16,12 +16,15 @@ const labels = {
   "access-id": "접근 키 ID", "secret-key": "비밀 접근 키",
 };
 
-function SecretEditor({ sourceId, field, present, ready, reload }: {
+const needsSshUser = (e: unknown): e is ApiError => e instanceof ApiError && (e.detail as { field?: string } | undefined)?.field === "user";
+
+function SecretEditor({ sourceId, field, present, ready, reload, fixSshUser }: {
   sourceId: string;
   field: keyof SecretPresence;
   present: boolean | null;
   ready: boolean;
   reload: () => void;
+  fixSshUser: () => void;
 }) {
   const inputId = useId();
   const [editing, setEditing] = useState(false);
@@ -45,8 +48,9 @@ function SecretEditor({ sourceId, field, present, ready, reload }: {
       setSaved(true);
       setEditing(false);
       reload();
-    } catch {
-      setError("저장하지 못했어요 - 시크릿 저장소 상태를 확인한 뒤 다시 입력해 주세요");
+    } catch (e) {
+      if (needsSshUser(e)) { setError(e.message); fixSshUser(); }
+      else setError("저장하지 못했어요 - 시크릿 저장소 상태를 확인한 뒤 다시 입력해 주세요");
     } finally { pending.current=false; setBusy(false); }
   };
   return (
@@ -66,7 +70,10 @@ function SecretEditor({ sourceId, field, present, ready, reload }: {
         {present && (
           <ActionButton variant="ghost" size="xs" disabled={busy} disabledReason="저장하는 중이에요" danger
             confirmTitle={ask.title} confirm={ask.body} confirmLabel={ask.label}
-            onAct={() => del(`${path}?field=${field}`)} after={reload}>
+            onAct={async () => {
+              try { return await del(`${path}?field=${field}`); }
+              catch (e) { if (needsSshUser(e)) fixSshUser(); throw e; }
+            }} after={reload}>
             지우기
           </ActionButton>
         )}
@@ -101,12 +108,13 @@ function SecretEditor({ sourceId, field, present, ready, reload }: {
   );
 }
 
-export function ObserveSecrets({ sourceId, present, problems, vault, reload }: {
+export function ObserveSecrets({ sourceId, present, problems, vault, reload, fixSshUser }: {
   sourceId: string;
   present: SecretPresence;
   problems?: SecretProblems;
   vault: VaultStatus | undefined;
   reload: () => void;
+  fixSshUser: () => void;
 }) {
   const fields = Object.keys(present) as (keyof SecretPresence)[];
   if (!fields.length) return null;
@@ -122,7 +130,7 @@ export function ObserveSecrets({ sourceId, present, problems, vault, reload }: {
         <div key={field} className="space-y-1">
           <SecretEditor sourceId={sourceId} field={field}
             present={present[field] ?? null} ready={vault?.ok === true}
-            reload={reload} />
+            reload={reload} fixSshUser={fixSshUser} />
           {present[field] === null && (
             <p className="break-words text-xs text-muted-foreground">
               {problems?.[field] === "vault_read_failed"

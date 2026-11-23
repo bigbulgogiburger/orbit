@@ -9,6 +9,7 @@ import { childEnv, forwardBlockReason } from "../../src/runner/secrets.ts";
 import { importHostChange } from "../../src/tracker/hostchange.ts";
 import { MAX_PAGES, adfText, jiraRequest, normalizeJiraUrl } from "../../src/tracker/jira.ts";
 import { addTracker, commentOnWork, getTracker, probeJiraTracker, removeTracker, syncTracker, trackerInfoOfWork, updateTracker } from "../../src/tracker/tracker.ts";
+import { mintLoginToken } from "../../src/web/auth.ts";
 import { cleanupAll } from "../runner/helpers.ts";
 import { type Mock, type Seen, dumpDb, gitlabMock, project, trackerApp } from "./helpers.ts";
 
@@ -293,6 +294,28 @@ test("Jira 비밀: 제목·ADF·라벨·담당·알림·DB·응답·doctor·자�
   assert.ok(report.egress.some((e) => e.to === new URL(m.base).host && /읽기만/.test(e.when)));
   noSecrets(childEnv(env));
   for (const name of ["ORBIT_JIRA_EMAIL", "ORBIT_JIRA_TOKEN", "JIRA_TOKEN", "ATLASSIAN_TOKEN"]) assert.ok(forwardBlockReason(name) !== null);
+});
+
+test("RVP13-2 tracker import masks Orbit credentials before inserting or updating a multiline body", async () => {
+  const a = appOf();
+  const token = mintLoginToken(a, "test");
+  const shaped = "J".repeat(32);
+  let revision = 1;
+  const m = await mock(() => ({ status: 200, body: page([row(1, {
+    summary: `Issue ${token}`,
+    description: doc(`Line ${revision}: ${token}\nhttp://127.0.0.1:4747/login?t=${shaped}\nLast line`),
+  })]) }));
+  const t = attach(a, m.base);
+  for (const key of ["created", "updated"] as const) {
+    const sync = await syncTracker(a, t.id, "test");
+    assert.equal(sync[key], 1);
+    const stored = all<{ title: string; body: string }>(a.db, "SELECT title, body FROM work_items");
+    assert.equal(stored.length, 1);
+    assert.equal(stored[0]?.title, "Issue ***");
+    assert.equal(stored[0]?.body.includes(token) || stored[0]?.body.includes(shaped), false);
+    assert.equal(stored[0]?.body, `Line ${revision}: ***\nhttp://127.0.0.1:4747/login?t=***\nLast line`);
+    revision++;
+  }
 });
 
 const failures: [string, (s: Seen) => { status: number; body?: unknown; headers?: Record<string, string> }][] = [

@@ -2,6 +2,7 @@
 // 서버 응답 모양에 기대는 곳을 여기 한 곳에 모았다. 칸이 없거나 모르는 값이면 늘 안전한 쪽(키 확인 불가·방식 모름·고를 수 없음)으로 읽는다.
 import { BRAIN_KIND, type ToneName } from "./labels.ts";
 import type { Brain, BrainAuthMode, BrainProbe, ReadOnlyStatus } from "./types.ts";
+import { hasModelAddressSecrets, modelAddress, MODEL_ADDRESS_FORMAT, MODEL_ADDRESS_SECRET } from "../../../src/brains/address.ts";
 
 export type BrainChip = { sym: string; text: string; tone: ToneName };
 export type KeyState = "present" | "absent" | "unknown";
@@ -309,7 +310,12 @@ export function brainFormProblem(c: BrainFormCheck): string | null {
   }
   const t = c.timeout.trim();
   if (t !== "" && (!/^[0-9]+$/.test(t) || Number(t) <= 0)) return "제한 시간은 1 이상의 숫자로 적어 주세요";
-  if (c.baseUrl.trim() !== "" && !/^https?:\/\/\S+$/i.test(c.baseUrl.trim())) return "주소는 http:// 또는 https:// 로 시작해야 해요";
+  const raw = c.baseUrl.trim();
+  if (raw !== "") {
+    const url = modelAddress(raw);
+    if (url === null) return MODEL_ADDRESS_FORMAT;
+    if (hasModelAddressSecrets(raw, url)) return MODEL_ADDRESS_SECRET;
+  }
   return null;
 }
 
@@ -340,7 +346,7 @@ export function savedProbe(b: Brain): { status: BrainProbe["status"]; at: string
   return { status, at: typeof at === "string" ? at : null };
 }
 
-const DISPLAY_ONLY = ["builtin", "keyPresent", "unsupported", "lastProbe", "probeGen"] as const; // lastProbe·probeGen 은 서버가 목록에 붙이는 연결 확인 칸(ORB-272)
+const DISPLAY_ONLY = ["builtin", "keyPresent", "unsupported", "lastProbe", "probeGen", "baseUrlWarning"] as const;
 
 /** 저장된 두뇌에서 화면용 칸을 뗀 프로필 — 이 화면에 없는 칸(cli·envAllow·location·options…)을 다시 보내 잃지 않게 한다. */
 export function storedProfile(b: Brain): Record<string, unknown> {

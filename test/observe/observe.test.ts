@@ -14,6 +14,7 @@ import { getWork, listWork, transitionWork } from "../../src/org/work.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
 import { runArgv } from "../../src/runner/proc.ts";
 import { contextFor, operationsWake, runTickTasks } from "../../src/core/hooks.ts";
+import { createChannel } from "../../src/gateway/store.ts";
 import { OrbitError } from "../../src/core/errors.ts";
 import { endRun, getRun, startRun } from "../../src/org/runs.ts";
 import { all, one, run } from "../../src/core/db.ts";
@@ -192,7 +193,7 @@ test("ORB-318 모두 멈춤 중 진단 건너뜀: 같은 이슈·소스에 같�
 test("sudo prefix and selected absolute executable; bad permissions and sudo prompt are unreadable", async () => {
   const w = world(); const s = await w.source();
   const selected = "C:\\Program Files\\Git\\usr\\bin\\ssh.exe";
-  configureSsh(w.app, s.id, { sudo: true, sshPath: selected }, w.owner.id);
+  await configureSsh(w.app, s.id, { sudo: true, sshPath: selected }, w.owner.id);
   await readSource(w.app, s.id);
   const c = w.calls().at(-1)!;
   assert.equal(c.tool, selected); assert.match(c.args.at(-1)!, /^'sudo' '-n' 'docker' 'logs'/);
@@ -205,13 +206,13 @@ test("sudo prefix and selected absolute executable; bad permissions and sudo pro
   assert.equal(denied.problem, "못 읽음 - sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)");
   w.fixture("", { stderr: "Load key: bad permissions", exitCode: 255 });
   assert.match((await readSource(w.app, s.id)).problem!, /다른 계정/);
-  assert.throws(() => configureSsh(w.app, s.id, { sshPath: "ssh.exe" }, w.owner.id));
+  await assert.rejects(configureSsh(w.app, s.id, { sshPath: "ssh.exe" }, w.owner.id));
 });
 test("sudo on/off binds exact read, diagnosis and both approved action commands", async () => {
   for (const sudo of [false, true]) {
     const w = world(); const s = await w.source();
     assert.equal(s.connection.kind === "ssh" && s.connection.sudo, false);
-    if (sudo) configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
+    if (sudo) await configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
     const prefix = sudo ? "'sudo' '-n' " : "";
     assert.equal((await readSource(w.app, s.id)).status, "ok");
     assert.equal(w.calls().at(-1)!.args.at(-1), `${prefix}'docker' 'logs' '--timestamps' '--since' '${s.cursor.since}' 'app-backend'`);
@@ -312,7 +313,7 @@ test("diagnosis obeys D-024, returns bounded read data to brain and one checkout
   assert.match(contextFor(w.app, { projectId: w.project.id, agentId: w.ops.id, workItemId: work.id, query: "" }).text, /자료.*observe/);
 });
 test("all diagnosis commands validated before first child; AWS actions rejected; snippets <=50 lines", async () => {
-  const w = world(); const s = await w.source(); configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
+  const w = world(); const s = await w.source(); await configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
   await readSource(w.app, s.id); const work = listWork(w.app)[0]!; w.local();
   const beforeRejected = w.calls().length;
   await assert.rejects(addSource(w.app, { ...w.input, connection: { ...w.connection, sudo: true, log: { kind: "shell", command: "id" } } }, w.owner.id));
@@ -361,12 +362,12 @@ test("action template/host changes invalidate approval; AWS write path and non-o
   setAction(w.app, s.id, { name: "restart", kind: "docker-restart", target: "app-backend" }, w.owner.id);
   const c = proposeAction(w.app, s.id, work.id, "restart", "why", "test");
   receiveApproval(w.app, { id: c.id, answer: "approve", personId: w.owner.id, seenViewHash: c.viewHash, channel: "web", identityVerified: true });
-  applyApproval(w.app, c.id, "test"); configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
+  applyApproval(w.app, c.id, "test"); await configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
   await assert.rejects(executeAction(w.app, c.id), /바뀌었어요/);
   const aws = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "default" } } }, w.owner.id);
   assert.throws(() => setAction(w.app, aws.id, { name: "restart", kind: "docker-restart", target: "app" }, w.owner.id), /AWS/);
   const viewer = addPerson(w.app, { name: "보기", role: "viewer" }, "test");
-  assert.throws(() => configureSsh(w.app, s.id, { sudo: false }, viewer.id), /owner/);
+  await assert.rejects(configureSsh(w.app, s.id, { sudo: false }, viewer.id), /owner/);
 });
 test("Windows temporary key ACL and actual loopback SSH with a fake key have no bad-permissions error", { skip: process.platform !== "win32" }, async () => {
   const { privateDirectory, protectKey, removePrivate } = await import("../../src/observe/credentials.ts");
@@ -451,6 +452,28 @@ test("R1-2 remote secrets are masked before persistence, context and diagnosis",
     }
     assert.match(data, /가림/);
   } finally { registerAdapter(original); }
+});
+
+test("ORB-415 observation masks configured channel values and unknown Telegram URL tokens before storing snippets", async () => {
+  const w = world();
+  const configured = "1234567890:MockObserveChannelSecretABCD12345678";
+  const unknown = "9876543210:DifferentUnknownObserveSecret6789012";
+  w.app.env.ORBIT_TG = configured;
+  createChannel(w.app, { kind: "telegram", name: "observe fixture", config: { chatId: "123" }, secretEnv: "ORBIT_TG" }, "test");
+  const s = await w.source();
+  const ordinary = "ERROR bot status failed";
+  w.fixture(`${w.app.now().toISOString()} ${ordinary} raw ${configured} https://api.telegram.org/bot${configured}/getMe https://api.telegram.org/bot${unknown}/getMe\n`);
+  assert.equal((await readSource(w.app, s.id)).status, "ok");
+  const work = listWork(w.app)[0]!;
+  const snippet = incidentFor(w.app, work.id)!.snippet;
+  const stored = JSON.stringify([all(w.app.db, "SELECT * FROM observe_incidents"), listWork(w.app)]);
+  for (const secret of [configured, unknown]) {
+    assert.equal(snippet.includes(secret) || stored.includes(secret), false, "관측 조각에 Telegram 토큰이 남았다");
+  }
+  assert.ok(snippet.includes(ordinary));
+  assert.ok(snippet.includes("raw ***"));
+  assert.ok(snippet.includes("https://api.telegram.org/***/getMe"));
+  assert.equal(w.calls().some((call) => Object.hasOwn(call.env, "ORBIT_TG")), false, "관측 자식에 채널 비밀을 넘겼다");
 });
 test("R1-3 CloudWatch diagnosis is unpriced and blocks the next USD admission", async () => {
   for (const scope of ["global", "project", "agent"] as const) {

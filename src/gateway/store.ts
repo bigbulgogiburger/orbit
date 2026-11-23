@@ -94,7 +94,7 @@ function toChannel(r: Record<string, unknown>): Channel {
 export function getChannel(app: App, id: string): Channel {
   ensureGateway(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM channels WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `알림 채널이 없어요: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", "알림 채널이 없어요 - 목록에서 채널을 다시 골라 주세요");
   return toChannel(r);
 }
 
@@ -148,8 +148,10 @@ const CONFIG_KEYS: Readonly<Record<ChannelKind, readonly string[]>> = {
 function configOf(kind: ChannelKind, v: unknown, prev?: ChannelConfig): ChannelConfig {
   if (v === undefined || v === null) v = {};
   if (typeof v !== "object" || Array.isArray(v)) throw new OrbitError("BAD_INPUT", "설정은 객체여야 해요");
-  const c = v as Record<string, unknown>;
-  for (const k of Object.keys(c)) if (!CONFIG_KEYS[kind].includes(k)) throw new OrbitError("BAD_INPUT", `이 종류(${kind})에 없는 설정 칸: ${k} - 비밀은 설정이 아니라 환경변수 이름으로`);
+  const input = v as Record<string, unknown>;
+  const unknownField = Object.keys(input).findIndex(k => !CONFIG_KEYS[kind].includes(k));
+  if (unknownField !== -1) throw new OrbitError("BAD_INPUT", `${unknownField + 1}번째 설정 칸을 확인해 주세요 - 비밀은 환경변수 이름으로 연결해 주세요`);
+  const c: Record<string, unknown> = { ...prev, ...input };
   const out: ChannelConfig = { dailyCap: c.dailyCap === undefined || c.dailyCap === null || c.dailyCap === "" ? DEFAULT_DAILY_CAP : intIn(c.dailyCap, "하루 상한", 0, MAX_DAILY_CAP) };
   if (c.allowPlainHttp !== undefined && c.allowPlainHttp !== null && typeof c.allowPlainHttp !== "boolean") throw new OrbitError("BAD_INPUT", "평문 http 허용(allowPlainHttp)은 참·거짓이어야 해요");
   const plain = c.allowPlainHttp === true;
@@ -171,15 +173,19 @@ function allowListOf(app: App, kind: ChannelKind, v: unknown): AllowEntry[] {
   if (!Array.isArray(v) || v.length > MAX_ALLOW) throw new OrbitError("BAD_INPUT", `허용 사용자는 ${MAX_ALLOW}명 이하 목록이어야 해요`);
   if (v.length > 0 && kind !== "telegram") throw new OrbitError("BAD_INPUT", "허용 사용자 매핑은 답을 받는 알림 채널(telegram)에만 둬요");
   const seen = new Set<string>();
-  return v.map((e: unknown) => {
+  return v.map((e: unknown, i: number) => {
     if (typeof e !== "object" || e === null) throw new OrbitError("BAD_INPUT", "허용 사용자는 {telegramUserId, personId} 모양이어야 해요");
     const x = e as Record<string, unknown>;
     const uid = typeof x.telegramUserId === "number" && Number.isSafeInteger(x.telegramUserId) ? String(x.telegramUserId) : x.telegramUserId;
     if (typeof uid !== "string" || !/^\d{1,20}$/.test(uid)) throw new OrbitError("BAD_INPUT", "메신저 사용자 id 는 숫자여야 해요");
-    if (seen.has(uid)) throw new OrbitError("BAD_INPUT", `같은 메신저 사용자가 두 번 있어요: ${uid}`);
+    if (seen.has(uid)) throw new OrbitError("BAD_INPUT", `${i + 1}번째 허용 사용자가 앞에 이미 있어요 - 각 사용자는 한 번만 적어 주세요`);
     seen.add(uid);
-    const person = getPerson(app, text(x.personId, "사람", { max: 40 }));
-    return { telegramUserId: uid, personId: person.id };
+    const personId = text(x.personId, "사람", { max: 40 });
+    try { return { telegramUserId: uid, personId: getPerson(app, personId).id }; }
+    catch (e) {
+      if (!(e instanceof OrbitError) || e.code !== "NOT_FOUND") throw e;
+      throw new OrbitError("NOT_FOUND", `${i + 1}번째 허용 사용자가 없어요 - Orbit 사용자 목록에서 다시 골라 주세요`);
+    }
   });
 }
 
@@ -202,7 +208,7 @@ export function createChannel(app: App, i: ChannelInput, actor: string): Channel
   const id = newId("chn", app.now());
   const at = app.now().toISOString();
   return tx(app.db, () => {
-    if (one(app.db, "SELECT 1 FROM channels WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 알림 채널이 있어요: ${name}`);
+    if (one(app.db, "SELECT 1 FROM channels WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", "같은 이름의 알림 채널이 있어요 - 다른 이름을 써 주세요");
     run(
       app.db,
       "INSERT INTO channels (id, kind, name, config, secret_env, enabled, allow_list, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)",
@@ -222,11 +228,11 @@ export function updateChannel(app: App, id: string, p: ChannelPatch, actor: stri
   return tx(app.db, () => {
     const cur = getChannel(app, id);
     const name = p.name === undefined ? cur.name : text(p.name, "알림 채널 이름", { max: 60 });
-    if (name !== cur.name && one(app.db, "SELECT 1 FROM channels WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 알림 채널이 있어요: ${name}`);
+    if (name !== cur.name && one(app.db, "SELECT 1 FROM channels WHERE name = ? AND id <> ?", name, id) !== undefined) throw new OrbitError("CONFLICT", "같은 이름의 알림 채널이 있어요 - 다른 이름을 써 주세요");
     let config = cur.config;
     if (p.config !== undefined) {
       if (typeof p.config !== "object" || p.config === null || Array.isArray(p.config)) throw new OrbitError("BAD_INPUT", "설정은 객체여야 해요");
-      config = configOf(cur.kind, { ...cur.config, ...(p.config as Record<string, unknown>) }, cur.config);
+      config = configOf(cur.kind, p.config, cur.config);
     }
     const secretEnv = p.secretEnv === undefined ? cur.secretEnv : secretEnvOf(p.secretEnv);
     requireSecret(cur.kind, secretEnv);
@@ -274,13 +280,20 @@ export function secretPresent(app: App, ch: Channel): boolean {
 }
 
 /** 창구 비밀 값을 읽는다. 없으면 null — 부르는 쪽이 failed("비밀 환경변수 없음")로 남긴다. */
-export function secretOf(app: App, ch: Channel): string | null {
+export function secretOf(app: App, ch: Pick<Channel, "secretEnv">): string | null {
   if (ch.secretEnv === null) return null;
   try {
     return readSecret(ch.secretEnv, app.env);
   } catch {
     return null;
   }
+}
+
+/** Read current channel secrets for redaction, including disabled channels that can appear in older logs. */
+export function channelSecretValues(app: App): string[] {
+  if (!one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'channels'")) return [];
+  const names = all<{ secret_env: string }>(app.db, "SELECT DISTINCT secret_env FROM channels WHERE secret_env IS NOT NULL");
+  return names.map(({ secret_env }) => secretOf(app, { secretEnv: secret_env })).filter((v): v is string => v !== null && v.length >= 4);
 }
 
 /**

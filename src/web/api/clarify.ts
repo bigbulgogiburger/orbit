@@ -43,7 +43,7 @@ route("GET", "/api/clarify", ({ app, query, person }) => {
     const refinement = query.get("refinement");
     if (refinement !== null && refinement !== "0" && refinement !== "1") throw new OrbitError("BAD_INPUT", "refinement 는 0 또는 1로 골라 주세요");
     if (agentId === null && workItemId === null) throw new OrbitError("BAD_INPUT", "agentId 나 workItemId 를 주세요");
-    const sessions = listSessions(app, { purpose, ...(agentId !== null ? { agentId: idOf(agentId, "에이전트") } : {}), ...(workItemId !== null ? { workItemId: idOf(workItemId, "이슈") } : {}), ...(refinement !== null ? { refinement: refinement === "1" } : {}) }).map(viewOf);
+    const sessions = listSessions(app, { purpose, ...(agentId !== null ? { agentId: idOf(agentId, "에이전트") } : {}), ...(workItemId !== null ? { workItemId: idOf(workItemId, "이슈") } : {}), ...(refinement !== null ? { refinement: refinement === "1" } : {}) }).map((s) => viewOf(app, s));
     // 화면이 입력·[맡기기]를 보일지 — 서버가 다시 검사한다(이 값은 표시용).
     let canChat = false;
     if (agentId !== null) { try { canChat = canApprove(app, person.id, getAgent(app, idOf(agentId, "에이전트")).projectId); } catch { canChat = false; } }
@@ -53,7 +53,7 @@ route("GET", "/api/clarify", ({ app, query, person }) => {
   if (purpose !== "agent") throw new OrbitError("BAD_INPUT", "대화 목적이 틀려요");
   const projectId = optProject(query.get("projectId"));
   mustManage(app, person, projectId);
-  return { sessions: listSessions(app, { purpose, projectId }).map(viewOf) };
+  return { sessions: listSessions(app, { purpose, projectId }).map((s) => viewOf(app, s)) };
 });
 route("POST", "/api/clarify", ({ app, body, person, actor }) => {
   if (body.purpose === "work") {
@@ -72,7 +72,7 @@ route("POST", "/api/clarify", ({ app, body, person, actor }) => {
 route("GET", "/api/clarify/:id", ({ app, params, person }) => {
   const s = getSession(app, idOf(params.id, "대화"));
   if (s.purpose !== "work") mustManage(app, person, s.projectId);
-  return viewOf(s);
+  return viewOf(app, s);
 });
 route("POST", "/api/clarify/:id/turn", ({ app, params, body, person, actor }) => clarifyTurn(app, sessionFor(app, person, params.id).id, body.text, actor));
 route("POST", "/api/clarify/:id/draft", ({ app, params, person, actor }) => clarifyDraft(app, sessionFor(app, person, params.id).id, actor));
@@ -95,8 +95,8 @@ route("POST", "/api/clarify/:id/apply", ({ app, params, body, person, actor }) =
   if (Object.keys(body).some((k) => !["title", "body", "priority", "version"].includes(k))) throw new OrbitError("BAD_INPUT", "제목·본문·우선순위·version 만 반영할 수 있어요");
   const version = intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER);
   if (version !== s.refinement.version) throw new OrbitError("CONFLICT", "대화를 시작한 뒤 이슈가 바뀌었어요 - 새 대화에서 다시 확인해 주세요");
-  const title = humanText(body.title, app.env, 200);
-  const text = body.body === "" ? "" : humanText(body.body, app.env, 20_000);
+  const title = humanText(body.title, app, 200);
+  const text = body.body === "" ? "" : humanText(body.body, app, 20_000);
   const owner = claim(app, s.id, "apply", ["drafted"]);
   if (!owner) throw new OrbitError("CONFLICT", "초안이 나온 대화만 한 번 반영할 수 있어요");
   let item: ReturnType<typeof getWork>;
@@ -113,7 +113,7 @@ route("POST", "/api/clarify/:id/apply", ({ app, params, body, person, actor }) =
     release(app, s.id, owner);
     app.bus.emit("clarify", { id: s.id, projectId: s.projectId ?? undefined });
   }
-  return { session: viewOf(getSession(app, s.id)), item };
+  return { session: viewOf(app, getSession(app, s.id)), item };
 });
 
 /**
@@ -131,8 +131,8 @@ route("POST", "/api/clarify/:id/commit", async ({ app, params, body, person, act
   if (s.status !== "drafted") throw new OrbitError("CONFLICT", "초안이 나온 대화만 위임할 수 있어요(이미 맡겼거나 닫혔거나 아직 대화 중)");
   if (s.projectId === null || s.agentId === null) throw new OrbitError("CONFLICT", "에이전트·프로젝트가 없는 대화예요");
   // 사람 글이라도 비밀은 가린다(대화 글과 같은 규칙) — 일감 본문에 원문 비밀이 남지 않게.
-  const title = humanText(body.title, app.env, 200);
-  const text = body.body === undefined || body.body === null || body.body === "" ? "" : humanText(body.body, app.env, 20_000);
+  const title = humanText(body.title, app, 200);
+  const text = body.body === undefined || body.body === null || body.body === "" ? "" : humanText(body.body, app, 20_000);
   const owner = claim(app, s.id, "commit", ["drafted"]);
   if (owner === null) throw new OrbitError("CONFLICT", "이 대화는 이미 맡겼거나 지금 다른 요청을 처리 중이에요");
   let workId: string;
@@ -158,5 +158,5 @@ route("POST", "/api/clarify/:id/commit", async ({ app, params, body, person, act
     if (!(e instanceof OrbitError)) throw e;
     delegate = { runId: null, status: "not-started", hold: e.message, error: { code: e.code, message: e.message } };
   }
-  return { session: viewOf(getSession(app, s.id)), workItemId: w.id, delegate, note: SANDBOX_NOTE };
+  return { session: viewOf(app, getSession(app, s.id)), workItemId: w.id, delegate, note: SANDBOX_NOTE };
 });

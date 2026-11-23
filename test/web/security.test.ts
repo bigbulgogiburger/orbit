@@ -7,6 +7,7 @@ import test, { after } from "node:test";
 import { all } from "../../src/core/db.ts";
 import { addPerson, listProjects } from "../../src/org/projects.ts";
 import { mintLoginToken } from "../../src/web/auth.ts";
+import { route } from "../../src/web/router.ts";
 import { startWeb } from "../../src/web/server.ts";
 import { tmp } from "../runner/helpers.ts";
 import { type Res, assertSecHeaders, call, cleanup, client, clock, login, memApp, serve } from "./helpers.ts";
@@ -20,6 +21,39 @@ async function world(now?: () => Date) {
   const ws = await serve(app);
   return { app, owner, other, ws };
 }
+
+route("POST", "/api/orb413-diagnostic", ({ body }) => { throw new Error(String(body.text)); });
+
+test("ORB-413 unexpected web errors mask pasted Orbit credentials before stderr", async (t) => {
+  const { app, owner, ws } = await world();
+  const session = await login(app, ws, owner.id);
+  const pendingLogin = mintLoginToken(app, owner.id);
+  const logs: string[] = [];
+  t.mock.method(process.stderr, "write", (chunk: unknown) => { logs.push(String(chunk)); return true; });
+  const failure = await client(ws, session).post("/api/orb413-diagnostic", { text: `${session.cookie} ${pendingLogin} ${session.csrf}` });
+  assert.equal(failure.status, 500, failure.text);
+  assert.ok(logs.join("").includes(`orbit_sid_${ws.port}=*** *** ***`));
+  for (const value of [session.cookie.split("=")[1]!, pendingLogin, session.csrf]) {
+    assert.equal(logs.join("").includes(value) || failure.text.includes(value), false, "웹 진단에 인증 값이 남았다");
+  }
+});
+
+test("RVP13-10 redacting another session's secret does not extend its idle lifetime", async (t) => {
+  const c = clock();
+  const { app, owner, other, ws } = await world(c.now);
+  const busy = client(ws, await login(app, ws, owner.id));
+  const idle = await login(app, ws, other.id);
+  const logs: string[] = [];
+  t.mock.method(process.stderr, "write", (chunk: unknown) => { logs.push(String(chunk)); return true; });
+  c.advance(11 * 3600_000);
+  const result = await busy.post("/api/orb413-diagnostic", { text: `other session: ${idle.csrf}` });
+  assert.equal(result.status, 500);
+  assert.ok(logs.join("").includes("other session: ***"));
+  assert.equal(logs.join("").includes(idle.csrf), false);
+  c.advance(3600_000 + 1);
+  assert.equal((await busy.get("/api/session")).status, 200);
+  assert.equal((await client(ws, idle).get("/api/session")).status, 401);
+});
 
 test("startWeb: 루프백이 아닌 주소에는 띄우지 않는다", async () => {
   const app = memApp();

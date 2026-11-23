@@ -80,6 +80,7 @@ export type Source = {
   cli?: CliStatus | null;
   connection: {
     kind: string;
+    auth?: { kind: string; name?: string };
     sshPath?: string;
     sudo?: boolean;
     target?: { alias?: string; host?: string; port?: number; user?: string;
@@ -238,6 +239,11 @@ function AddSource({ done, vault, guides, onNotice }: {
     if (step < 3) {
       setStep(step + 1);
       return;
+    }
+    if (f.kind === "ssh" && f.mode !== "alias" && f.auth === "password" && f.user?.trim() === f.password) {
+      setF((prev) => ({ ...prev, user: "" }));
+      setStep(2);
+      return showErrors({ user: "사용자 이름과 SSH 비밀번호가 같아요. 서버의 사용자 이름을 적어 주세요" });
     }
     setBusy(true);
     setError("");
@@ -664,8 +670,12 @@ function SourceSettings({ source, reload, open, onToggle }: {
           </Field>
         </details>
         {!original?.alias && (<>
-          <Field label="사용자 이름" htmlFor={id("user")}>
-            <Input id={id("user")} value={user} onChange={e => setUser(e.target.value)} />
+          <Field label="사용자 이름" htmlFor={id("user")}
+            help={original?.user === ""
+              ? "저장된 사용자 이름을 가렸어요. 바꾸려면 서버의 사용자 이름을 입력해 주세요"
+              : undefined}>
+            <Input {...fieldAria(id("user"), { help: original?.user === "" })}
+              value={user} onChange={e => setUser(e.target.value)} />
           </Field>
           <Field label="인증 방식" htmlFor={id("auth")} help="저장된 키와 비밀번호는 시크릿 저장소에서 가져와요.">
             <NativeSelect id={id("auth")} className="w-full" value={auth} onChange={e => setAuth(e.target.value)}>
@@ -712,7 +722,9 @@ function SourceSettings({ source, reload, open, onToggle }: {
           onAct={() => api("PATCH",
             `/api/observe/sources/${enc(source.id)}`, {
               sshPath, sudo,
-              ...(!original?.alias ? { target: { ...original, user, auth: {
+              ...(!original?.alias ? { target: {
+                host: original?.host, port: original?.port,
+                ...(user !== "" || original?.user !== "" ? { user } : {}), auth: {
                 kind: auth,
                 ...(auth === "key-file" ? { path: keyPath, passphrase } : {}),
                 ...(auth === "key-content" ? { passphrase } : {}),
@@ -809,13 +821,18 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   const now = useNow(); // 다음 읽기 글을 시각에 맞춰 다시 그린다(r1 J5-2)
   const next = nextReadLine(s, now);
   const blocked = s.status === "unreadable" || s.status === "stopped";
+  const profileHidden = s.connection.kind === "cloudwatch" &&
+    s.connection.auth?.kind === "profile" && s.connection.auth.name === "";
   const hostBand = !!s.pendingHost && !sameFingerprint(s);
   /** 띠의 「…열기」— 펼침과 그 설정을 열고 그 자리로. */
-  const openFix = (where: "settings" | "secrets") => {
+  const openFix = (where: "settings" | "secrets", focusUser = false) => {
     setMore(true);
     if (where === "settings") setSettings(true);
-    requestAnimationFrame(() => document.getElementById(`source-${where}-${s.id}`)
-      ?.scrollIntoView({ block: "nearest" }));
+    requestAnimationFrame(() => {
+      const section = document.getElementById(`source-${where}-${s.id}`);
+      section?.scrollIntoView({ block: "nearest" });
+      if (focusUser) section?.querySelector<HTMLElement>('input[id$="-user"]')?.focus();
+    });
   };
   const readNow = (label: string, variant: "outline" | "default" = "outline") => (
     <ActionButton size="sm" variant={variant} disabled={probeWhy !== null || reading}
@@ -911,7 +928,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
             )}
           </Notice>
         )}
-        {!hostBand && blocked && s.problem && (() => {
+        {!hostBand && (blocked || profileHidden) && s.problem && (() => {
           // 코드 접두는 본문에서 떼어 작은 표지로, 예산·멈춤이면 풀러 가는 길(ORB-314 H-17)
           const pr = sourceProblem(s.problem, s.projectId);
           const nx = unreadableNext(s.problemNext, isOwner, s.connection.kind === "ssh");
@@ -942,7 +959,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
             </Notice>
           );
         })()}
-        <CliNotice cli={s.cli ?? null} />
+        <CliNotice cli={s.cli ?? null}
+          said={s.cli?.profileMissing === true && s.cli.state === "found"} />
       </div>
       <details className="border-t border-border" open={more}
         onToggle={(e) => setMore(e.currentTarget.open)}>
@@ -988,7 +1006,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
           {isOwner && (
             <div id={`source-secrets-${s.id}`}>
               <ObserveSecrets sourceId={s.id} present={s.secretPresent ?? {}}
-                problems={s.secretProblems} vault={vault} reload={reload} />
+                problems={s.secretProblems} vault={vault} reload={reload}
+                fixSshUser={() => openFix("settings", true)} />
             </div>
           )}
         </div>

@@ -7,6 +7,7 @@
 import { PLAIN_HTTP_WARNING, type PlainHttp, isLoopbackHost, plainHttpOf } from "../core/url.ts";
 import { MODEL_KEY_NAMES, SUBSCRIPTION_TOKEN_NAMES, maskSecrets, outputMasker, secretValues } from "../runner/secrets.ts";
 import { brainEnv } from "./env.ts";
+import { hasModelAddressSecrets, modelAddress, MODEL_ADDRESS_FORMAT, MODEL_ADDRESS_SECRET } from "./address.ts";
 import { authOf, brainKey, brainSecretValues } from "./auth.ts";
 import { type ToolContext, type ToolSpec, callTool, toolSpecs } from "./orbit-tools.ts";
 import { denialTally } from "./denials.ts";
@@ -49,14 +50,9 @@ export function orbitConfig(p: Pick<BrainProfile, "model" | "envAllow" | "option
   const api = o.api ?? "anthropic";
   if (api !== "anthropic" && api !== "openai") return { error: "api 는 anthropic·openai 중 하나" };
   const baseUrl = o.baseUrl ?? (api === "anthropic" ? "https://api.anthropic.com" : "https://api.openai.com");
-  if (typeof baseUrl !== "string" || baseUrl.length > 300) return { error: "baseUrl 은 300자 이하 주소" };
-  let u: URL;
-  try {
-    u = new URL(baseUrl);
-  } catch {
-    return { error: "baseUrl 이 주소 모양이 아니에요" };
-  }
-  if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username !== "" || u.password !== "" || u.search !== "" || u.hash !== "") return { error: "baseUrl 은 http(s) 주소만(사용자 정보·질의 없이)" };
+  const u = typeof baseUrl === "string" ? modelAddress(baseUrl) : null;
+  if (typeof baseUrl !== "string" || u === null) return { error: MODEL_ADDRESS_FORMAT };
+  if (hasModelAddressSecrets(baseUrl, u)) return { error: MODEL_ADDRESS_SECRET };
   if (o.allowPlainHttp !== undefined && typeof o.allowPlainHttp !== "boolean") return { error: "allowPlainHttp 는 참·거짓" };
   const plainHttp = plainHttpOf(u, o.allowPlainHttp === true) ?? "blocked";
   if (plainHttp === "blocked")

@@ -8,10 +8,11 @@ import { audit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, intIn, oneOfValue, text } from "../core/errors.ts";
 import { forwardBlockReason, MODEL_KEY_NAMES, outputMasker, SUBSCRIPTION_TOKEN_NAMES, subscriptionTokenAllowed } from "../runner/secrets.ts";
+import { hasModelAddressSecrets, keepDisplayedAddress, modelAddress, MODEL_ADDRESS_FORMAT, MODEL_ADDRESS_SECRET } from "./address.ts";
 import { authOf, brainSecretValues, keyDestination, keyEnvOf, withBrainKey } from "./auth.ts";
 import { migrateLegacyBrains } from "./migration.ts";
 import { brainKeyPresence, storedBrainKey, withBrainSecrets } from "./secrets.ts";
-import { loginStatus } from "./login.ts";
+import { LOGIN_LIMITS, loginCheck } from "./login.ts";
 import { brainEnv } from "./env.ts";
 import { recordCodexTrust, watchCodexTrust } from "./codex-trust.ts";
 import { BARE_COMMAND, type CommandWrap, SAFE_ARG, commandWrapScope } from "./stream.ts";
@@ -46,9 +47,14 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 /** 사용자 프로필을 엄격히 검사한다. 모르는 키·안전하지 않은 값은 통째로 거절. */
 export function parseProfile(v: unknown): BrainProfile {
+  return readProfile(v, false);
+}
+
+function readProfile(v: unknown, stored: boolean): BrainProfile {
   if (!isObj(v)) throw new OrbitError("BAD_INPUT", "모델 프로필은 객체여야 해요");
   const allowed = ["name", "kind", "label", "model", "cli", "envAllow", "auth", "permission", "timeoutSec", "inactivitySec", "location", "options", "windowsSandbox"];
-  for (const k of Object.keys(v)) if (!allowed.includes(k)) throw new OrbitError("BAD_INPUT", `모델 프로필의 모르는 키: ${k}`);
+  const unknownField = Object.keys(v).findIndex(k => !allowed.includes(k));
+  if (unknownField !== -1) throw new OrbitError("BAD_INPUT", `모델 프로필의 ${unknownField + 1}번째 칸을 확인해 주세요 - API 키는 시크릿 저장소에 넣어 주세요`);
   const name = text(v.name, "모델 이름", { max: 40 });
   if (!NAME.test(name)) throw new OrbitError("BAD_INPUT", "모델 이름은 영어 소문자로 시작하는 1~40자");
   const kind = oneOfValue(v.kind, BRAIN_KINDS, "모델 종류");
@@ -61,8 +67,8 @@ export function parseProfile(v: unknown): BrainProfile {
   if (cli !== null && !BARE_COMMAND.test(cli) && !(SAFE_ARG.test(cli) && /^([A-Za-z]:\\|\/)/.test(cli))) throw new OrbitError("BAD_INPUT", "실행 파일은 이름만 또는 절대 경로");
   const envIn = v.envAllow ?? [];
   if (!Array.isArray(envIn) || envIn.length > 8) throw new OrbitError("BAD_INPUT", "envAllow 는 8개 이하 변수 이름 목록");
-  const envAllow = envIn.map((n) => {
-    if (typeof n !== "string" || !ENV_NAME.test(n)) throw new OrbitError("BAD_INPUT", `변수 이름 모양이 아니에요: ${String(n)}`);
+  const envAllow = envIn.map((n, i) => {
+    if (typeof n !== "string" || !ENV_NAME.test(n)) throw new OrbitError("BAD_INPUT", `${i + 1}번째 변수 이름을 확인해 주세요 - API 키는 시크릿 저장소에 넣어 주세요`);
     return n;
   });
   const permission = v.permission === undefined ? "read-only" : oneOfValue(v.permission, ["read-only", "workspace-write"] as const, "권한");
@@ -71,6 +77,12 @@ export function parseProfile(v: unknown): BrainProfile {
   const location = v.location === undefined ? "local" : text(v.location, "실행 환경", { max: 40 });
   const options = v.options === undefined ? {} : v.options;
   if (!isObj(options) || JSON.stringify(options).length > 4000) throw new OrbitError("BAD_INPUT", "options 는 4KB 이하 객체");
+  if (!stored && options.baseUrl != null) {
+    const raw = options.baseUrl;
+    const url = typeof raw === "string" ? modelAddress(raw) : null;
+    if (typeof raw !== "string" || url === null) throw new OrbitError("BAD_INPUT", MODEL_ADDRESS_FORMAT);
+    if (hasModelAddressSecrets(raw, url)) throw new OrbitError("BAD_INPUT", MODEL_ADDRESS_SECRET);
+  }
   if (kind === "orbit" && typeof options.keyEnv === "string" && SUBSCRIPTION_TOKEN_NAMES.has(options.keyEnv.toUpperCase())) throw new OrbitError("BAD_INPUT", forwardBlockReason(options.keyEnv)!);
   let auth = authOf({ kind, envAllow });
   if (v.auth !== undefined) {
@@ -79,9 +91,9 @@ export function parseProfile(v: unknown): BrainProfile {
     if (v.auth.env !== undefined && (auth.mode !== "vault-key" || v.auth.env !== keyEnvOf({ kind, options }))) throw new OrbitError("BAD_INPUT", "API 키 환경변수 이름은 종류마다 고정되어 있어요");
   }
   if (auth.mode === "cli-login" && kind !== "claude-code" && kind !== "codex") throw new OrbitError("BAD_INPUT", "이 PC 로그인은 Claude Code·Codex 만 쓸 수 있어요");
-  for (const n of envAllow) {
-    const blocked = forwardBlockReason(n);
-    if (blocked !== null && !subscriptionTokenAllowed(n, { kind, mode: auth.mode })) throw new OrbitError("BAD_INPUT", blocked);
+  for (const [i, n] of envAllow.entries()) {
+    const blocked = forwardBlockReason(n, false);
+    if (blocked !== null && !subscriptionTokenAllowed(n, { kind, mode: auth.mode })) throw new OrbitError("BAD_INPUT", `${i + 1}번째 변수 이름을 확인해 주세요 - ${blocked}`);
   }
   if (kind === "orbit" && auth.mode === "env" && options.keyEnv !== undefined &&
       (typeof options.keyEnv !== "string" || !MODEL_KEY_NAMES.has(options.keyEnv) || !envAllow.includes(options.keyEnv))) throw new OrbitError("BAD_INPUT", "keyEnv는 envAllow에 있는 모델 제공자 키 이름이어야 해요");
@@ -105,7 +117,7 @@ function storedProfile(raw: string, name: string): BrainProfile {
   const invalidEnvKey = p.kind === "orbit" && auth.mode === "env" && options.keyEnv !== undefined && (typeof options.keyEnv !== "string" || !MODEL_KEY_NAMES.has(options.keyEnv) || !envAllow.includes(options.keyEnv));
   if (invalidEnvKey || typeof options.keyEnv === "string" && SUBSCRIPTION_TOKEN_NAMES.has(options.keyEnv.toUpperCase())) delete options.keyEnv;
   // 옛 Claude 구독 이름은 추론한 env 방식으로 유지하고, 다른 종류의 이름·맞지 않는 keyEnv는 걸러 읽는다.
-  return parseProfile({ ...v, name, auth, options, envAllow });
+  return readProfile({ ...v, name, auth, options, envAllow }, true);
 }
 
 export function listBrains(app: App): BrainProfile[] {
@@ -145,15 +157,17 @@ export function brainExists(app: App, name: string): boolean {
   catch (e) { if (e instanceof OrbitError && e.code === "NOT_FOUND") return false; throw e; }
 }
 
+export type BrainSaveOptions = { createOnly?: boolean; preserveDisplayedAddress?: boolean };
 /** opts.createOnly(ORB-196 R2): 같은 이름이 있으면 409 — 이 tx 안에서 존재 확인과 INSERT … DO NOTHING 을 함께 해 사이에 끼어들 틈이 없다. 감사·키 정리도 없다. */
-export function saveBrain(app: App, input: unknown, actor: string, detachedKey?: (ref: string) => void, opts: { createOnly?: boolean } = {}): BrainProfile {
+export function saveBrain(app: App, input: unknown, actor: string, detachedKey?: (ref: string) => void, opts: BrainSaveOptions = {}): BrainProfile {
   ensureBrains(app);
-  const p = parseProfile(input);
-  if (p.kind === "fake" && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "시험용 모델은 개발 모드에서만 쓸 수 있어요");
+  const parsed = parseProfile(input);
+  if (parsed.kind === "fake" && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "시험용 모델은 개발 모드에서만 쓸 수 있어요");
   let removed: string | null = null;
   const saved = tx(app.db, () => {
-    const row = one<{ profile: string; key_ref: string | null; updated_at: string }>(app.db, "SELECT profile, key_ref, updated_at FROM brains WHERE name = ?", p.name);
+    const row = one<{ profile: string; key_ref: string | null; updated_at: string }>(app.db, "SELECT profile, key_ref, updated_at FROM brains WHERE name = ?", parsed.name);
     if (opts.createOnly) {
+      const p = parsed;
       if (row || brainExists(app, p.name)) throw new OrbitError("CONFLICT", BRAIN_EXISTS);
       const at = nextBrainTimestamp(app, undefined);
       const { builtin: _b, ...stored } = p;
@@ -162,7 +176,8 @@ export function saveBrain(app: App, input: unknown, actor: string, detachedKey?:
       app.bus.emit("brain", { id: p.name });
       return getBrain(app, p.name);
     }
-    const before = row ? storedProfile(row.profile, p.name) : undefined;
+    const before = row ? storedProfile(row.profile, parsed.name) : undefined;
+    const p = opts.preserveDisplayedAddress ? keepDisplayedAddress(parsed, before) : parsed;
     const clear = !!row?.key_ref && (authOf(p).mode !== "vault-key" || !before || keyDestination(before) !== keyDestination(p));
     if (clear && !detachedKey) throw new OrbitError("CONFLICT", "시크릿 저장소 키를 정리하는 모델 저장 경로를 사용해 주세요");
     const at = nextBrainTimestamp(app, row?.updated_at);
@@ -332,7 +347,9 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
   return { ...r, log, providerStopped: stopped };
 }
 
-const probeCache = new Map<string, { probe: BrainProbe; at: number }>(); // at = 이 데몬 시계(app.now)로 잰 검진 시각
+// at = 이 데몬 시계(app.now)로 잰 검진 시각(유효 시간) · seq = 시작 순번(겹친 확인의 앞뒤 - 시계를 고쳐도 뒤집히지 않게, #377)
+const probeCache = new Map<string, { probe: BrainProbe; at: number; seq: number }>();
+let probeStarts = 0;
 /**
  * 저장된 두뇌 줄의 세대 — 고친 시각(설정·키 바꾸기마다 올라감)과 금고 키 참조 이름(비밀 값 아님). 기본 제공 두뇌는 줄이 없어 null.
  * 키만 바꿔도, 지우고 같은 설정으로 다시 만들어도 달라진다(ORB-272).
@@ -352,7 +369,7 @@ export const probeGen = (app: App, name: string): string => createHash("sha256")
 
 // 사람이 누른 마지막 연결 확인(ORB-272) — 이 데몬이 켜져 있는 동안만 기억한다(새로 고침 뒤에도 '됨').
 // 데몬을 다시 켜면 환경변수·CLI 로그인이 달라졌을 수 있어 '확인 필요'로 돌아간다(fail-closed). 상태·시각·지문만, 비밀 값 없음.
-type LastProbe = { print: string; status: BrainProbe["status"]; at: string };
+type LastProbe = { print: string; status: BrainProbe["status"]; at: string; seq: number };
 const lastProbes = new WeakMap<App, Map<string, LastProbe>>();
 // 이 데몬에서 그 이름의 두뇌를 지운 횟수 — 같은 시각(ms)에 같은 설정으로 다시 만들어 줄 세대가 같아져도, 지우기 전에 시작한 확인을 가려낸다.
 const deletions = new WeakMap<App, Map<string, number>>();
@@ -367,16 +384,22 @@ function forgetProbe(app: App, name: string): void {
   d.set(name, (d.get(name) ?? 0) + 1);
 }
 
-/** 연결 확인을 시작할 때 잡아 두는 표 — 줄 세대 + 지운 횟수. 끝났을 때 같아야 결과를 남긴다. */
-export const probeTicket = (app: App, name: string): string => JSON.stringify({ stamp: probeStamp(app, name), deleted: deletions.get(app)?.get(name) ?? 0 });
+const ticketBase = (app: App, name: string) => ({ stamp: probeStamp(app, name), deleted: deletions.get(app)?.get(name) ?? 0 });
+let probeSeq = 0;
+/** 연결 확인을 시작할 때 잡아 두는 표 — 줄 세대 + 지운 횟수 + 시작 순번. 끝났을 때 세대·지운 횟수가 같아야 결과를 남긴다. */
+export const probeTicket = (app: App, name: string): string => JSON.stringify({ ...ticketBase(app, name), seq: ++probeSeq });
 
 /**
  * 사람이 누른 연결 확인 결과를 남긴다. ticket 은 확인을 시작할 때 잡은 표(probeTicket) —
  * 확인하는 동안 설정·키가 바뀌었거나 지우고 다시 만들었으면 그 결과는 지금 두뇌의 증거가 아니라 남기지 않는다.
+ * 같은 두뇌의 확인이 겹치면 늦게 시작한 쪽이 지금에 가깝다 - 먼저 시작해 늦게 끝난 확인은 그 결과를 덮지 않는다(#377).
  */
 export function recordProbe(app: App, profile: BrainProfile, probe: BrainProbe, ticket: string): boolean {
-  if (probeTicket(app, profile.name) !== ticket) return false;
-  mapOf(lastProbes, app).set(profile.name, { print: probePrint(profile, probe.keyPresent, probeStamp(app, profile.name)), status: probe.status, at: probe.at });
+  const t = JSON.parse(ticket) as { stamp: unknown; deleted: unknown; seq: number };
+  if (JSON.stringify({ stamp: t.stamp, deleted: t.deleted }) !== JSON.stringify(ticketBase(app, profile.name))) return false;
+  const prev = lastProbes.get(app)?.get(profile.name);
+  if (prev !== undefined && prev.seq > t.seq) return false;
+  mapOf(lastProbes, app).set(profile.name, { print: probePrint(profile, probe.keyPresent, probeStamp(app, profile.name)), status: probe.status, at: probe.at, seq: t.seq });
   return true;
 }
 
@@ -397,6 +420,7 @@ export async function probeBrain(app: App, profile: BrainProfile, force = false,
   const key = `${app.bootId}:${profile.name}:${JSON.stringify(profile)}`;
   const cached = probeCache.get(key);
   const now = app.now().getTime();
+  const started = ++probeStarts;
   const age = cached === undefined ? Infinity : now - cached.at;
   const fresh = cached !== undefined && !force && age >= 0 && age < PROBE_TTL_MS;
   if (fresh && authOf(profile).mode === "cli-login") return cached.probe;
@@ -405,17 +429,25 @@ export async function probeBrain(app: App, profile: BrainProfile, force = false,
     a === undefined
       ? { status: "fail", checks: [{ code: "NO_ADAPTER", level: "error", message: `이 모델 종류의 어댑터가 아직 없어요: ${profile.kind}` }], version: null, at: app.now().toISOString() }
       : await runForApp(app, () => a.probe(profile, app.env));
-  if (!fresh) probeCache.set(key, { probe: p, at: now });
   const auth = authOf(profile);
+  // 기억은 늦게 시작한 확인이 이긴다 - 먼저 시작해 늦게 끝난 확인이 더 새 결과를 덮지 않게(#377).
+  const remember = (probe: BrainProbe): void => {
+    const cur = probeCache.get(key);
+    if (cur === undefined || cur.seq < started) probeCache.set(key, { probe, at: now, seq: started });
+  };
+  // CLI 로그인 방식은 로그인까지 본 결과만 기억한다 - 설치 검사만 끝난 '통과'를 다른 호출이 그 사이에 읽지 않게(#377).
+  if (!fresh && auth.mode !== "cli-login") remember(p);
   if (auth.mode === "vault-key") {
     const present = knownKeyPresent ?? await brainKeyPresence(app, profile.name);
     const level = present === true ? "info" : present === false ? "error" : "warn";
     return { ...p, keyPresent: present, status: p.status === "fail" || present === false ? "fail" : present === null ? "warn" : p.status, checks: [...p.checks, { code: "API_KEY", level, message: present === true ? "OS 자격 증명 저장소에 API 키가 있어요" : present === false ? "OS 자격 증명 저장소에 API 키를 넣어 주세요" : "OS 자격 증명 저장소의 API 키를 확인하지 못했어요" }] };
   }
   if (auth.mode !== "cli-login") return p;
-  const login = await loginStatus(profile, app.env);
+  const { login, slow } = await loginCheck(profile, app.env);
   const level = login.status === "logged-in" ? "info" : login.status === "logged-out" ? "error" : "warn";
-  const result: BrainProbe = { ...p, login, status: p.status === "fail" || login.status === "logged-out" ? "fail" : login.status === "unknown" ? "warn" : p.status, checks: [...p.checks, { code: "CLI_LOGIN", level, message: login.status === "logged-in" ? "이 PC 의 CLI 에 로그인되어 있어요" : login.status === "logged-out" ? `터미널에서 \`${profile.kind === "codex" ? "codex" : "claude"}\` 를 열어 로그인하세요` : "CLI 로그인 상태를 확인하지 못했어요" }] };
-  probeCache.set(key, { probe: result, at: now });
+  // 늦은 답은 모름 그대로(주의) - 바쁜 PC 에서 생길 수 있다는 것과 다음 행동만 말한다(#377).
+  const unknownText = slow ? `로그인 확인이 ${LOGIN_LIMITS.timeoutSec}초 안에 끝나지 않아 로그인 상태를 확인하지 못했어요 - PC 가 바쁘면 늦을 수 있어요. 잠시 뒤 다시 확인해 주세요` : "CLI 로그인 상태를 확인하지 못했어요";
+  const result: BrainProbe = { ...p, login, status: p.status === "fail" || login.status === "logged-out" ? "fail" : login.status === "unknown" ? "warn" : p.status, checks: [...p.checks, { code: "CLI_LOGIN", level, message: login.status === "logged-in" ? "이 PC 의 CLI 에 로그인되어 있어요" : login.status === "logged-out" ? `터미널에서 \`${profile.kind === "codex" ? "codex" : "claude"}\` 를 열어 로그인하세요` : unknownText }] };
+  remember(result);
   return result;
 }

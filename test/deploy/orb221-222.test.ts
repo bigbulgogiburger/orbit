@@ -101,17 +101,17 @@ test("ORB-221 reject: 모양이 다른 detail 은 체크리스트로 지어내�
   assert.equal(checksOf(null), null);
 });
 
-test("ORB-222 같은 프로젝트에 같은 이름(공백·대소문자 무시)의 대상은 두 번 만들 수 없다 - 다른 프로젝트는 된다", () => {
+test("ORB-222 같은 프로젝트에 같은 이름(공백·대소문자 무시)의 대상은 두 번 만들 수 없다 - 다른 프로젝트는 된다", async () => {
   const app = memApp({ vault: createMemoryVault() });
   const owner = addPerson(app, { name: "owner" }, "test");
   const p = createProject(app, { name: "a" }, "test");
   const q = createProject(app, { name: "b" }, "test");
   const input = (projectId: string, name: string) => ({ name, projectId, endpoint: "https://jenkins.example.com", job: "release", transport: { kind: "https" }, parameters: {} });
-  createTarget(app, input(p.id, "e2e-jenkins"), owner.id);
+  await createTarget(app, input(p.id, "e2e-jenkins"), owner.id);
   for (const name of ["e2e-jenkins", " E2E-Jenkins "]) {
-    assert.throws(() => createTarget(app, input(p.id, name), owner.id), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT", name);
+    await assert.rejects(createTarget(app, input(p.id, name), owner.id), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT", name);
   }
-  createTarget(app, input(q.id, "e2e-jenkins"), owner.id);
+  await createTarget(app, input(q.id, "e2e-jenkins"), owner.id);
   assert.equal(targets(app, p.id).length, 1);
   assert.equal(targets(app, q.id).length, 1);
 });
@@ -178,7 +178,7 @@ test("ORB-221 대상 확인 응답에 조건 목록이 붙는다", async () => {
 
 const errMessage = (r: { json: unknown }) => String((r.json as { error: { message: string } }).error.message);
 
-test("ORB-222 한 번도 쓰이지 않은 대상은 완전히 지운다 - 시크릿 저장소의 사용자 이름·토큰도 지우고, 감사에는 id·이름만", async () => {
+test("ORB-222 한 번도 쓰이지 않은 대상은 금고까지 지운다 - 감사에는 대상과 프로젝트 ID를 남긴다", async () => {
   const w = await world();
   try {
     const ws = await serve(w.app);
@@ -194,7 +194,8 @@ test("ORB-222 한 번도 쓰이지 않은 대상은 완전히 지운다 - 시크
     assert.equal(await w.app.vault.get(`deploy/${t.id}/username`), null, "시크릿 저장소에 사용자 이름이 남았다");
     const rows = all<{ actor: string; detail: string }>(w.app.db, "SELECT actor, detail FROM audit WHERE action='deploy.target.delete' AND subject=?", t.id);
     assert.equal(rows.length, 1);
-    assert.deepEqual(JSON.parse(rows[0]!.detail), { name: t.name, projectId: t.projectId });
+    assert.equal(rows[0]!.actor, "person:" + w.owner.id);
+    assert.deepEqual(JSON.parse(rows[0]!.detail), { projectId: t.projectId });
     const dump = JSON.stringify(all(w.app.db, "SELECT * FROM audit"));
     assert.ok(!dump.includes(TOKEN) && !dump.includes("jenkins-user"), "감사에 비밀 값이 들어갔다");
     // 지운 대상의 이름은 다시 쓸 수 있다.
@@ -218,7 +219,7 @@ test("ORB-222 reject: 배포 카드를 받은 대상·배포 기록이 있는 �
     const listed = await api.get(`/api/deploy/targets?projectId=${w.project.id}`);
     assert.equal((listed.json as { targets: { id: string; used: boolean }[] }).targets.find((x) => x.id === t.id)?.used, true);
     // 끝난 배포 기록만 있는 대상(카드 원장 없이)도, 진행 중 배포가 있는 대상도 거절.
-    const other = createTarget(w.app, { name: "other", projectId: w.project.id, endpoint: "https://jenkins.example.com", job: "release", transport: { kind: "https" }, parameters: {} }, w.owner.id);
+    const other = await createTarget(w.app, { name: "other", projectId: w.project.id, endpoint: "https://jenkins.example.com", job: "release", transport: { kind: "https" }, parameters: {} }, w.owner.id);
     for (const unresolved of [0, 1]) {
       run(w.app.db, "DELETE FROM deployments WHERE target_id=?", other.id);
       run(w.app.db, "INSERT INTO deployments (id, approval_id, card_id, version, target_id, unresolved, data) VALUES (?, ?, 'card-y', ?, ?, ?, '{}')", "dep-y" + unresolved, "apr-y" + unresolved, 1 + unresolved, other.id, unresolved);

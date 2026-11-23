@@ -169,18 +169,23 @@ async function sendOne(app: App, r: Row): Promise<{ out: WriteOutcome; values: s
 /** 바깥 응답의 이슈 주소 — http(s)·비밀이 비치지 않음·그 트래커의 출처일 때만 남긴다(Codex r1: 응답에 토큰을 비춘 주소). 아니면 버린다(키는 남음). */
 function issueUrl(app: App, r: Row, url: string | null, values: string[]): string | null {
   const u = safeUrl(url);
-  if (u === null || maskOf(app, values)(u) !== u) return null; // GUARD:orb236-url-secret
-  let t: ReturnType<typeof getTracker>;
-  try { t = getTracker(app, r.tracker_id); } catch { return null; }
-  const origin = t.kind === "github" ? GITHUB_WEB_ORIGIN : new URL(t.config.baseUrl as string).origin;
-  try { return new URL(u).origin === origin ? u : null; } catch { return null; }
+  if (u === null) return null;
+  try {
+    if (maskOf(app, values)(u) !== u) return null; // GUARD:orb236-url-secret
+    const t = getTracker(app, r.tracker_id);
+    const origin = t.kind === "github" ? GITHUB_WEB_ORIGIN : new URL(t.config.baseUrl as string).origin;
+    return new URL(u).origin === origin ? u : null;
+  } catch {
+    // We can record the successful creation even if we cannot verify its URL.
+    return null;
+  }
 }
 
 function record(app: App, r: Row, out: WriteOutcome, values: string[]): void {
   const at = app.now().toISOString();
   const w = one<{ project_id: string; title: string }>(app.db, "SELECT project_id, title FROM work_items WHERE id = ?", r.work_item_id);
   if (out.ok) {
-    run(app.db, "UPDATE tracker_exports SET status = 'created', external_number = ?, external_key = ?, url = ?, reason = NULL, at = ? WHERE work_item_id = ? AND tracker_id = ?", out.number, out.key, out.ok ? issueUrl(app, r, out.url, values) : null, at, r.work_item_id, r.tracker_id);
+    run(app.db, "UPDATE tracker_exports SET status = 'created', external_number = ?, external_key = ?, url = ?, reason = NULL, at = ? WHERE work_item_id = ? AND tracker_id = ?", out.number, out.key, issueUrl(app, r, out.url, values), at, r.work_item_id, r.tracker_id);
     audit(app, "tracker", "tracker.export", r.work_item_id, { trackerId: r.tracker_id, key: out.key });
   } else {
     const status: ExportStatus = out.sent ? "unknown" : "failed";

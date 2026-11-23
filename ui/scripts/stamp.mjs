@@ -1,6 +1,6 @@
 // 빌드 도장 — ui 소스 해시(source)와 빌드 결과 web/ 해시(output)를 web/.build-stamp 에 JSON 으로 적는다(점 파일이라 서버가 내주지 않는다).
 // test/web/ui-bundle.test.ts 가 같은 규칙으로 둘 다 다시 계산해 비교한다 — 소스를 고치고 빌드를 잊거나, 번들을 손으로 바꾸면 실패한다.
-// source: ui/ 아래 모든 파일(node_modules·점으로 시작하는 이름 제외) · 경로는 / 로 · 경로 순서대로 · 내용의 CRLF 는 LF 로.
+// source: ui/ 아래 파일과 공용 검증기 · node_modules·점으로 시작하는 이름 제외 · 경로는 / 로 · 내용의 CRLF 는 LF 로.
 // output: web/ 아래 모든 파일(.build-stamp 만 제외) · 경로는 / 로 · 경로 순서대로 · 텍스트 확장자만 CRLF 를 LF 로, 나머지(woff2…)는 바이트 그대로.
 // 파일마다 `${경로}\0${sha256(내용)}\n` 을 이어 붙여 다시 sha256.
 //   node scripts/stamp.mjs            도장을 새로 적는다(빌드 끝에) — ui/ 에 git 이 추적하지 않는 파일(무시된 것 포함)이 있으면 적지 않고 종료 코드 1
@@ -42,9 +42,9 @@ function treeHash(root, files, isText) {
 const sourceFiles = () => walk(UI, (name) => name === "node_modules" || name.startsWith("."));
 
 export function sourceHash() {
-  // 화면 밖의 공용 검증기도 번들 입력이다. 시험용 최소 사본에는 이 파일이 없다.
-  const shared = join(UI, "..", "src", "core", "orb-look.ts");
-  return treeHash(UI, [...sourceFiles(), ...(existsSync(shared) ? [shared] : [])], () => true);
+  // 화면 밖의 공용 검증기도 번들 입력이다. 시험용 최소 사본에는 이 파일들이 없다.
+  const shared = ["core/orb-look.ts", "brains/address.ts"].map(path => join(UI, "..", "src", path)).filter(existsSync);
+  return treeHash(UI, [...sourceFiles(), ...shared], () => true);
 }
 
 /**

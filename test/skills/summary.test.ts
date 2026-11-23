@@ -322,6 +322,19 @@ test("reject: 요약 중에 데몬이 죽은 뒤 - 요청 줄이 '진행 중'에
   endRun(w.app, live.id, { status: "cancelled", outcome: "test-cleanup" });
 });
 
+test("FX14b RVS-2 masks the legacy issue in a skill summary prompt", async () => {
+  const w = await world();
+  brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
+  const d = delegated(w, "fake-skill");
+  const csrf = "C".repeat(32);
+  run(w.app.db, "UPDATE work_items SET body = ? WHERE id = ?", `legacy body x-orbit-csrf: ${csrf}`, d.workItemId);
+  const result = await requestSkillProposal(w.app, d.id, "person:owner");
+  assert.equal(result.outcome, "proposed");
+  const prompt = seen.at(-1)!.prompt;
+  assert.equal(prompt.includes(csrf), false);
+  assert.ok(prompt.includes("legacy body x-orbit-csrf: ***"));
+});
+
 test("reject: 요약 지시에 비밀을 넣지 않는다 - 이슈 글·run 요약의 토큰 모양·환경 비밀 값은 모델에게 보내기 전에 가린다", async () => {
   const secret = "zq-summary-secret-5d1e";
   const w = await world({ ...ENV, MY_SERVICE_TOKEN: secret });

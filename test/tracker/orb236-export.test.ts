@@ -17,6 +17,7 @@ import { OFF_REASON, kick, markerOf, recoverExports } from "../../src/tracker/ex
 import { setTrackerSecret } from "../../src/tracker/secrets.ts";
 import { addTracker, getTracker, removeTracker, syncTracker, trackerInfoOfWork, updateTracker } from "../../src/tracker/tracker.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
+import { mintLoginToken } from "../../src/web/auth.ts";
 import { cleanupAll } from "../runner/helpers.ts";
 import { type Mock, type Seen, dumpDb, gitlabMock, project, trackerApp } from "./helpers.ts";
 
@@ -179,6 +180,35 @@ test("ORB-236 만들기 대화 이슈 → GitLab 이슈(사람이 확인한 제�
   assert.deepEqual(trackerInfoOfWork(a, w.id).exports.map((e) => [e.status, e.externalKey]), [["created", "#3"]]);
 });
 
+test("ORB-413 tracker export masks current and unregistered Orbit credentials in legacy titles and summaries", async () => {
+  const a = appOf();
+  const m = await jira();
+  const t = jiraTracker(a, m.base);
+  const pendingLogin = mintLoginToken(a, "test");
+  const cookie = "a".repeat(32);
+  const csrf = "b".repeat(32);
+  const linkToken = "c".repeat(32);
+  const rawTitle = `토큰을 넣어 주세요 ${pendingLogin} /login?t=${linkToken}`;
+  const rawLabel = `orbit_sid_4747=${cookie} X-Orbit-CSRF: ${csrf}`;
+  tx(a.db, () => {
+    const work = createWork(a, { projectId: t.projectId, title: "이슈" }, "test");
+    const observation = createWork(a, { projectId: t.projectId, title: "관측" }, "test");
+    // A pending export can reference rows written before Orbit could sanitize them on input.
+    run(a.db, "UPDATE work_items SET title = ? WHERE id = ?", rawTitle, work.id);
+    run(a.db, "UPDATE work_items SET labels = ? WHERE id = ?", JSON.stringify([rawLabel]), observation.id);
+    exportNewWork(a, work.id, "chat");
+    exportNewWork(a, observation.id, "observe");
+  });
+  await kick(a);
+  const sent = posts(m).map((p) => p.body);
+  assert.equal(sent.length, 2);
+  for (const value of [pendingLogin, linkToken, cookie, csrf]) {
+    assert.equal(sent.some((body) => body.includes(value)), false, "트래커 요청에 Orbit 인증 값이 남았다");
+  }
+  assert.ok(sent[0]!.includes("토큰을 넣어 주세요 *** /login?t=***"));
+  assert.ok(description(posts(m)[1]!).includes("orbit_sid_4747=*** X-Orbit-CSRF: ***"));
+});
+
 test("ORB-236 GitHub(시크릿 저장소 토큰): POST repos/<repo>/issues 하나 - 응답 번호·주소를 단다", async () => {
   const a = appOf();
   const m = await gitlabMock((s) => s.method === "POST" && new URL(s.url, "http://x").pathname === "/repos/o/app/issues"
@@ -311,6 +341,44 @@ test("ORB-236 reject: 응답 주소에 비밀이 비치거나 그 트래커가 �
   assert.equal(foreign.url, null, "다른 출처 주소를 남겼다");
   const ok = await make(`${m.base}/grp/app/-/issues/3`);
   assert.equal(ok.url, `${m.base}/grp/app/-/issues/3`);
+});
+
+test("RVP13-5 a post-send credential lookup failure drops only the issue URL", async () => {
+  const a = appOf();
+  const projectPath = "grp/" + "p".repeat(32);
+  let sent = false;
+  let failures = 0;
+  const m = await gitlabMock((s) => {
+    if (s.method !== "POST") return { status: 404 };
+    sent = true;
+    return { status: 201, body: { id: 70, iid: 7, web_url: `${m.base}/${projectPath}/-/issues/7` } };
+  });
+  mocks.push(m);
+  let t = addTracker(a, { projectId: project(a, "주소 조회 실패"), kind: "gitlab", baseUrl: m.base, projectPath, tokenEnv: "ORBIT_GL_TOKEN" }, "test");
+  t = updateTracker(a, t.id, t.version, { exportNew: true }, "test");
+  mintLoginToken(a, "test");
+  const prepare = a.db.prepare;
+  a.db.prepare = function (sql) {
+    if (sent && /SELECT token_hash FROM web_tokens/.test(sql)) {
+      failures++;
+      throw new Error("fixture login hash lookup failure");
+    }
+    return prepare.call(this, sql);
+  };
+  const w = createWork(a, { projectId: t.projectId, title: "issue" }, "test");
+  try {
+    exportNewWork(a, w.id, "chat");
+    await kick(a);
+    assert.equal(failures, 1);
+    const result = trackerInfoOfWork(a, w.id).exports[0];
+    assert.deepEqual([result?.status, result?.externalKey, result?.url, result?.reason], ["created", "#7", null, null]);
+    recoverExports(a);
+    await kick(a);
+    assert.equal(posts(m).length, 1);
+    assert.equal(trackerInfoOfWork(a, w.id).exports[0]?.status, "created");
+  } finally {
+    a.db.prepare = prepare;
+  }
 });
 
 test("ORB-236 reject: 시크릿 저장소에서 인증을 읽는 사이 스위치를 끄면 보내지 않는다(바깥 요청 바로 앞에서 다시 봄)", async () => {

@@ -1,5 +1,6 @@
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { all, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, text } from "../core/errors.ts";
 import { getAgent } from "../org/agents.ts";
@@ -7,10 +8,10 @@ import { getPerson, getProject } from "../org/projects.ts";
 import { notify } from "../notify/notify.ts";
 import { childEnv, outputMasker } from "../runner/secrets.ts";
 import { resolveExecutable } from "../runner/proc.ts";
-import { authOutcome, type CliProblemCode, type CliRun, type CliStatus, cliStatus } from "./cli-guide.ts";
+import { authOutcome, AWS_PROFILE_MISSING, canSaveAwsProfile, CLI_TEXT, type CliProblemCode, type CliRun, type CliStatus, cliStatus, publicAwsProfile } from "./cli-guide.ts";
 import { CLOUD_CLI } from "./template.ts";
-import { actionWords, bad, only, parseConnection, word } from "./commands.ts";
-import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, vaultReady,
+import { actionWords, bad, obj, only, parseConnection, word } from "./commands.ts";
+import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, VAULT_TOOL_MISSING_TEXT, vaultReady,
   withSourceSecrets, type SecretField } from "./secrets.ts";
 import type { Action, Incident, Source, Template } from "./types.ts";
 import { metricConfig } from "./metrics.ts";
@@ -23,6 +24,7 @@ export function ensureObserve(app: App): void {
      CREATE TABLE observe_diagnostics (id TEXT PRIMARY KEY, work_item_id TEXT NOT NULL, source_id TEXT NOT NULL, run_id TEXT, status TEXT NOT NULL, data TEXT NOT NULL);
      CREATE UNIQUE INDEX observe_one_diagnosis ON observe_diagnostics(work_item_id) WHERE status = 'running';`,
     "ALTER TABLE observe_sources ADD COLUMN tick_error TEXT",
+    "ALTER TABLE observe_sources ADD COLUMN password_ref INTEGER",
   ]);
   migrate(app.db, "observe-templates", [
     `CREATE TABLE observe_templates (id TEXT PRIMARY KEY, source_id TEXT NOT NULL, version INTEGER NOT NULL, spec TEXT NOT NULL, hash TEXT NOT NULL,
@@ -60,6 +62,78 @@ export function listSourceIds(app: App, projectId?: string): string[] {
   ensureObserve(app);
   return all<{ id: string }>(app.db, `SELECT id FROM observe_sources ${projectId !== undefined ? "WHERE project_id = ?" : ""} ORDER BY id LIMIT 500`, ...(projectId !== undefined ? [projectId] : [])).map(r => r.id);
 }
+
+const sshUser = (c: Source["connection"]): string | undefined => c.kind === "ssh" && "user" in c.target ? c.target.user : undefined;
+const sshAuth = (c: Source["connection"]): string | undefined => c.kind === "ssh" && "auth" in c.target ? c.target.auth.kind : undefined;
+
+const vaultToolMissing = Symbol("vault_tool_missing");
+type SshPassword = string | null | undefined | typeof vaultToolMissing;
+async function readSshPassword(app: App, id: string): Promise<SshPassword> {
+  try { return await app.vault.get(secretRef(id, "password")); }
+  catch (error) {
+    return error instanceof OrbitError && error.detail.reason === "vault_tool_missing" ? vaultToolMissing : undefined;
+  }
+}
+/** A lookup is a snapshot. Restoring the vault after the DB can bring a password back. */
+async function sshPassword(app: App, id: string, options: { visibleUser?: string; needsPassword?: boolean } = {}): Promise<SshPassword> {
+  const row = one<{ password_ref: number | null; user: string | null; auth: string | null }>(app.db,
+    `SELECT password_ref, json_extract(data, '$.connection.target.user') AS user,
+      json_extract(data, '$.connection.target.auth.kind') AS auth FROM observe_sources WHERE id = ?`, id);
+  // An earlier response may have captured the old user before it was corrected and its password rotated.
+  if (!row || (options.visibleUser !== undefined && row.user !== options.visibleUser)) return undefined;
+  const needsPassword = row.auth === "password" || options.needsPassword === true;
+  if (row.password_ref === 0 && !needsPassword) return null;
+  const password = await readSshPassword(app, id);
+  if (password === vaultToolMissing && row.password_ref === null && !needsPassword &&
+      (row.auth === "agent" || row.auth === "key-file")) return null;
+  return password;
+}
+function assertSshPasswordReadable(password: SshPassword): asserts password is string | null {
+  if (password === undefined || password === vaultToolMissing) {
+    const message = password === vaultToolMissing ? VAULT_TOOL_MISSING_TEXT
+      : "OS 자격 증명 저장소를 읽지 못해 확인할 수 없어요 - 잠시 뒤 다시 저장해 주세요";
+    throw new OrbitError("HOLD", message, { next: "secrets" });
+  }
+}
+function assertSshUser(user: string | undefined, password: string | null): void {
+  if (user !== undefined && user === password) {
+    throw new OrbitError("BAD_INPUT", "사용자 이름에는 SSH 비밀번호를 넣을 수 없어요 - 비밀번호는 시크릿 저장소에 넣어 주세요");
+  }
+}
+async function assertSshPasswordCanChange(app: App, s: Source): Promise<void> {
+  const password = await sshPassword(app, s.id);
+  assertSshPasswordReadable(password);
+  if (password !== null && sshUser(s.connection) === password) {
+    throw new OrbitError("CONFLICT", "사용자 칸에 비밀번호가 들어 있어요. 먼저 사용자 이름을 고쳐 주세요", { field: "user" });
+  }
+}
+function maskSshUser<T extends Source>(s: T, password: SshPassword): T {
+  const c = s.connection;
+  if (c.kind !== "ssh" || !("user" in c.target)) return s;
+  if (password === null || typeof password === "string" && c.target.user !== password) return s;
+  return { ...s, connection: { ...c, target: { ...c.target, user: "" } } };
+}
+function missingCloudProfile(c: Source["connection"], problem: string | null): boolean {
+  return c.kind === "cloudwatch" && c.auth.kind === "profile" && problem?.startsWith(AWS_PROFILE_MISSING) === true;
+}
+function publicCloudProfile<T extends Source>(s: T, profile: string | null): T {
+  const c = s.connection;
+  if (c.kind !== "cloudwatch" || c.auth.kind !== "profile") return s;
+  if (profile !== null) return missingCloudProfile(c, s.problem)
+    ? { ...s, problem: `${AWS_PROFILE_MISSING}. 이 PC의 AWS 설정에서 ${profile} 프로필을 확인해 주세요` } : s;
+  const problem = missingCloudProfile(c, s.problem) ? `${AWS_PROFILE_MISSING}. ${CLI_TEXT.profileHidden}`
+    : s.problem && !s.problem.includes(c.auth.name) ? `${s.problem} ${CLI_TEXT.profileHidden}` : CLI_TEXT.profileHidden;
+  return { ...s, problem, connection: { ...c, auth: { kind: "profile", name: "" } } };
+}
+const profileOf = (app: App, c: Source["connection"]): string | null =>
+  c.kind === "cloudwatch" && c.auth.kind === "profile" ? publicAwsProfile(app, c.auth.name) : null;
+
+export async function publicSource<T extends Source>(app: App, s: T): Promise<T> {
+  const user = sshUser(s.connection);
+  if (user === undefined) return publicCloudProfile(s, profileOf(app, s.connection));
+  return withSourceSecrets(app, s.id, async () => maskSshUser(s, await sshPassword(app, s.id, { visibleUser: user })));
+}
+
 export async function addSource(app: App, input: Record<string, unknown>, personId: string): Promise<Source> {
   owner(app, personId); // credentials and arbitrary egress are host-wide configuration
   ensureObserve(app);
@@ -68,6 +142,9 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   const agent = getAgent(app, word(input.agentId));
   if (agent.projectId !== projectId || agent.status !== "active") return bad();
   const connection = parseConnection(input.connection);
+  if (connection.kind === "cloudwatch" && connection.auth.kind === "profile" && !canSaveAwsProfile(app, connection.auth.name)) {
+    throw new OrbitError("BAD_INPUT", "프로필 이름이 비밀처럼 보여요. AWS 설정에 있는 프로필 이름을 넣어 주세요");
+  }
   validateSshProgram(app, connection);
   if (input.metrics !== undefined && connection.kind !== "ssh") return bad("수치 감시 - SSH 소스만 지원");
   const metrics = connection.kind === "ssh" ? metricConfig(input.metrics) : undefined;
@@ -77,13 +154,16 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   if (input.autoDiagnose !== undefined && typeof input.autoDiagnose !== "boolean") return bad();
   if (fieldsFor(connection).length) await vaultReady(app);
   const id = newId("obs", app.now());
+  const password = sshAuth(connection) === "password" ? await readSshPassword(app, id) : null;
+  assertSshPasswordReadable(password);
+  assertSshUser(sshUser(connection), password);
   const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, ...(metrics ? { metrics } : {}), errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
   tx(app.db, () => {
-    run(app.db, "INSERT INTO observe_sources (id, project_id, data) VALUES (?, ?, ?)", id, projectId, JSON.stringify(s));
+    run(app.db, "INSERT INTO observe_sources (id, project_id, data, password_ref) VALUES (?, ?, ?, ?)", id, projectId, JSON.stringify(s), password === null ? 0 : null);
     audit(app, `person:${personId}`, "observe.add", id, { projectId });
     app.bus.emit("observe", { id, projectId });
   });
-  return s;
+  return publicCloudProfile(s, profileOf(app, connection));
 }
 /**
  * 실행 한 건을 원천에 남긴다(ORB-144) — 인증 결과가 드러난 실행은 lastAuth, 틀 버전을 돌린 실행은 그 버전의 programRuns.
@@ -110,10 +190,14 @@ export function cliEvidence(s: Pick<Source, "lastAuth" | "programRuns">, tpl: Pi
  * 원천의 CLI 안내(ORB-144) — DB 읽기와 fs 찾기만(자식·네트워크 없음). cli-template 은 켜진 틀, 없으면 가장 최근 적용된 틀의
  * 실행 파일로 찾고(승인 전 틀의 경로는 건드리지 않는다 — 그때는 CLI 이름으로만), 근거는 cliEvidence 가 고른다(자격 = 인증까지 간 실행, 실행 파일 = 같은 버전의 실행).
  */
-export function cliStatusOf(app: App, s: Source, env: Record<string, string>): CliStatus | null {
+export function cliStatusOf(app: App, s: Source, env: Record<string, string>, profile = profileOf(app, s.connection)): CliStatus | null {
   const c = s.connection;
   if (c.kind === "cloudwatch") {
-    return cliStatus({ cli: "aws", program: null, profile: c.auth.kind === "profile" ? c.auth.name : null, auth: c.auth.kind, lastProblem: cliEvidence(s, null).lastProblem }, env);
+    const missing = missingCloudProfile(c, s.problem);
+    const status = cliStatus({ cli: "aws", program: null, profile, auth: c.auth.kind, lastProblem: missing ? null : cliEvidence(s, null).lastProblem }, env);
+    if (!status || c.auth.kind !== "profile") return status;
+    if (profile === null) return { ...status, loginCommand: null };
+    return missing ? { ...status, profileMissing: true } : status;
   }
   if (c.kind !== "cli-template") return null;
   const cli = CLOUD_CLI[c.cloud];
@@ -132,11 +216,19 @@ export async function sourcePresence(app: App, s: Source): Promise<Source & {
   return withSourceSecrets(app, s.id, async () => {
     const secretPresent: Partial<Record<SecretField, boolean | null>> = {};
     const secretProblems: Partial<Record<SecretField, "vault_read_failed">> = {};
+    const user = sshUser(s.connection);
+    const password = user === undefined ? null : await sshPassword(app, s.id, { visibleUser: user });
     for (const field of sourceFields(app, s)) {
-      try { secretPresent[field] = await app.vault.get(secretRef(s.id, field)) !== null; }
+      try {
+        if (field === "password") {
+          secretPresent[field] = password === null ? false : typeof password === "string" ? true : null;
+          if (secretPresent[field] === null) secretProblems[field] = "vault_read_failed";
+        } else secretPresent[field] = await app.vault.get(secretRef(s.id, field)) !== null;
+      }
       catch { secretPresent[field] = null; secretProblems[field] = "vault_read_failed"; }
     }
-    return { ...s, secretPresent, secretProblems, cli: cliStatusOf(app, s, childEnv(app.env)) };
+    const profile = profileOf(app, s.connection);
+    return { ...publicCloudProfile(maskSshUser(s, password), profile), secretPresent, secretProblems, cli: cliStatusOf(app, s, childEnv(app.env), profile) };
   });
 }
 function sourceFields(app: App, s: Source): SecretField[] {
@@ -154,11 +246,17 @@ export async function setSourceSecret(app: App, id: string, field: unknown, valu
   return withSourceSecrets(app, id, async () => {
     const s = getSource(app, id); const f = fieldOf(app, s, field);
     validateSecret(f, value);
+    if (f === "password") await assertSshPasswordCanChange(app, s);
+    if (f === "password" && value === sshUser(s.connection)) {
+      throw new OrbitError("BAD_INPUT", "사용자 이름과 SSH 비밀번호가 같아요 - 연결 설정에 사용자 이름을 먼저 고쳐 쓰고, 비밀번호는 시크릿 저장소에 넣어 주세요");
+    }
     const publicConfig = JSON.stringify([s, ...all(app.db, "SELECT spec FROM observe_templates WHERE source_id = ?", id)]);
     if (outputMasker([value])(publicConfig) !== publicConfig) return bad();
     await vaultReady(app);
+    owner(app, personId);
     try { await app.vault.set(secretRef(id, f), value); }
     catch { throw new OrbitError("HOLD", "시크릿 저장소에 인증을 저장하지 못했어요"); }
+    if (f === "password") run(app.db, "UPDATE observe_sources SET password_ref = 1 WHERE id = ?", id);
     audit(app, `person:${personId}`, "observe.secret.set", id, { field: f });
     app.bus.emit("observe", { id, projectId: s.projectId });
     return { field: f, present: true };
@@ -168,8 +266,11 @@ export async function clearSourceSecret(app: App, id: string, field: unknown, pe
   owner(app, personId);
   return withSourceSecrets(app, id, async () => {
     const s = getSource(app, id); const f = fieldOf(app, s, field);
+    if (f === "password") await assertSshPasswordCanChange(app, s);
+    owner(app, personId);
     try { await app.vault.delete(secretRef(id, f)); }
     catch { throw new OrbitError("HOLD", "시크릿 저장소에서 인증을 지우지 못했어요"); }
+    if (f === "password") run(app.db, "UPDATE observe_sources SET password_ref = 0 WHERE id = ?", id);
     audit(app, `person:${personId}`, "observe.secret.clear", id, { field: f });
     app.bus.emit("observe", { id, projectId: s.projectId });
     return { field: f, present: false };
@@ -219,26 +320,54 @@ export function sourceReading(app: App, id: string): boolean {
   const row = one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", id);
   return !!row?.busy_run && !!one(app.db, "SELECT 1 FROM runs WHERE id = ? AND status = 'running'", row.busy_run);
 }
-export function configureSsh(app: App, id: string, patch: Record<string, unknown>, personId: string): Source {
+export async function configureSsh(app: App, id: string, patch: Record<string, unknown>, personId: string): Promise<Source> {
   owner(app, personId);
   only(patch, ["sshPath", "sudo", "target", "log", "metrics"]);
+  return withSourceSecrets(app, id, async () => {
+    const current = editableSshSource(app, id);
+    const { metrics, ...connectionPatch } = patch;
+    const target = current.connection.target;
+    if ("user" in target && connectionPatch.target !== undefined) {
+      const next = obj(connectionPatch.target);
+      // The settings form omits a hidden user while editing other fields for the same host.
+      if (!Object.hasOwn(next, "user") && next.host === target.host && next.port === target.port) {
+        connectionPatch.target = { ...next, user: target.user };
+      }
+    }
+    const connection = parseConnection({ ...current.connection, ...connectionPatch });
+    validateSshProgram(app, connection);
+    const user = sshUser(connection);
+    const userChanged = user !== sshUser(current.connection);
+    if (userChanged || sshAuth(connection) !== sshAuth(current.connection)) {
+      const password = await sshPassword(app, id, { needsPassword: sshAuth(connection) === "password" });
+      assertSshPasswordReadable(password);
+      if (userChanged) assertSshUser(user, password);
+    }
+    // 금고를 기다리는 동안 읽기가 끝나거나 시작할 수 있다. 최신 소스만 고친다.
+    owner(app, personId);
+    const s = editableSshSource(app, id);
+    if (JSON.stringify(s.connection) !== JSON.stringify(current.connection)) {
+      throw new OrbitError("CONFLICT", "다른 곳에서 연결 설정을 먼저 고쳤어요 - 다시 읽고 저장해 주세요");
+    }
+    const changedHost = sshHostIdentity(s.connection) !== sshHostIdentity(connection);
+    const changedTarget = JSON.stringify(s.connection.target) !== JSON.stringify(connection.kind === "ssh" ? connection.target : null);
+    const changedLog = JSON.stringify(s.connection.log) !== JSON.stringify(connection.kind === "ssh" ? connection.log : null);
+    if (changedHost) { s.hostKey = null; s.pendingHost = null; }
+    if (changedTarget || changedLog) s.cursor = { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] };
+    const updated: Source = { ...s, connection };
+    if (metrics !== undefined) updated.metrics = metricConfig(metrics);
+    delete updated.metricState; // a new threshold/connection starts a new observation window
+    saveSource(app, updated);
+    audit(app, `person:${personId}`, "observe.ssh-config", id, { fields: Object.keys(patch) });
+    return updated;
+  });
+}
+
+function editableSshSource(app: App, id: string): Source & { connection: Extract<Source["connection"], { kind: "ssh" }> } {
   const s = getSource(app, id);
   if (s.connection.kind !== "ssh") return bad();
   if (sourceReading(app, id)) throw new OrbitError("CONFLICT", "읽는 중에는 연결 설정을 바꿀 수 없어요. 끝난 뒤 다시 저장하세요");
-  const { metrics, ...connectionPatch } = patch;
-  const connection = parseConnection({ ...s.connection, ...connectionPatch });
-  validateSshProgram(app, connection);
-  const changedHost = sshHostIdentity(s.connection) !== sshHostIdentity(connection);
-  const changedTarget = JSON.stringify(s.connection.target) !== JSON.stringify(connection.kind === "ssh" ? connection.target : null);
-  const changedLog = JSON.stringify(s.connection.log) !== JSON.stringify(connection.kind === "ssh" ? connection.log : null);
-  if (changedHost) { s.hostKey = null; s.pendingHost = null; }
-  if (changedTarget || changedLog) s.cursor = { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] };
-  s.connection = connection;
-  if (metrics !== undefined) s.metrics = metricConfig(metrics);
-  delete s.metricState; // a new threshold/connection starts a new observation window
-  saveSource(app, s);
-  audit(app, `person:${personId}`, "observe.ssh-config", id, { fields: Object.keys(patch) });
-  return s;
+  return { ...s, connection: s.connection };
 }
 export function setAction(app: App, sourceId: string, input: Record<string, unknown>, personId: string): Action {
   owner(app, personId);
@@ -288,7 +417,11 @@ export function openIssuesBySource(app: App, projectId: string): Map<string, Sou
         out.set(sourceId, cur);
       }
     }
-    return new Map([...out].map(([id, v]) => [id, { open: v.open, latest: v.latest, ids: v.ids }]));
+    return new Map([...out].map(([id, v]) => [id, {
+      open: v.open,
+      latest: v.latest && { id: v.latest.id, title: maskOrbitAuth(app, v.latest.title) },
+      ids: v.ids,
+    }]));
   } catch { return null; } // No damaged row or raw exception text crosses the list boundary.
 }
 export function incidentFor(app: App, workId: string): Incident | null {

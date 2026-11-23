@@ -2,6 +2,7 @@
 // 데몬이 떠 있어도 같은 DB(WAL)를 함께 쓰고, 바꾼 것은 이벤트로 남아 웹 화면에 바로 보인다.
 import { userInfo } from "node:os";
 import { getBrain, listBrains, probeBrain } from "../brains/index.ts";
+import { publicBrainProfile } from "../brains/address.ts";
 import { authOf } from "../brains/auth.ts";
 import { brainKeyPresence, clearBrainKey, deleteBrainWithSecrets, saveBrainWithSecrets, setBrainKey } from "../brains/secrets.ts";
 import { readSecretLine } from "./secret-input.ts";
@@ -11,7 +12,7 @@ import { createAgent, listAgents, setAgentStatus } from "../org/agents.ts";
 import { createGoal, goalTree, type GoalProgress } from "../org/goals.ts";
 import { addPerson, createProject, getProject, listPeople, syncProjects } from "../org/projects.ts";
 import { WORK_STATUSES } from "../org/schema.ts";
-import { type WorkStatus, createWork, listWork, transitionWork } from "../org/work.ts";
+import { type WorkStatus, createWork, listWork, maskWorkText, transitionWork, workTextMasker } from "../org/work.ts";
 import { EXIT, type Io, UsageError, missingArgument, parseArgs, str } from "./common.ts";
 import { commandOf } from "./registry.ts";
 
@@ -60,8 +61,8 @@ export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | 
   // 기능 모듈이 이 묶음에 하위 명령을 더할 수 있다 — 등록부의 "<묶음>-<하위>" 이름(예: work-delegate, ORB-12).
   const ext = sub === undefined || SUBS[group].includes(sub) ? undefined : commandOf(`${group}-${sub}`);
   if (ext !== undefined) return await ext.run(undefined, rest, io, home);
-  if (sub === undefined || !SUBS[group].includes(sub)) throw new UsageError(`모르는 명령: ${group} ${sub ?? ""}`.trim());
-  const p = parseArgs(rest, { values: ["mode", "role", "project", "brain", "title", "parent", "status", "goal", "priority", "kind", ...(group === "brain" ? ["auth", "model", "env", "label", "cli", "permission", "location", "options", "timeout", "inactivity"] : [])], bools: ["json"], maxPos: 2 });
+  if (sub === undefined || !SUBS[group].includes(sub)) throw new UsageError(group === "brain" ? "모르는 명령: 모델 명령을 확인해 주세요" : `모르는 명령: ${group} ${sub ?? ""}`.trim());
+  const p = parseArgs(rest, { values: ["mode", "role", "project", "brain", "title", "parent", "status", "goal", "priority", "kind", ...(group === "brain" ? ["auth", "model", "env", "label", "cli", "permission", "location", "options", "timeout", "inactivity"] : [])], bools: ["json"], maxPos: 2, hideInput: group === "brain" });
   const json = p.flags.json === true;
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   const need = (i: number, what: string): string => {
@@ -130,7 +131,7 @@ export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | 
       case "work list": {
         const st = str(p.flags.status);
         if (st !== undefined && !(WORK_STATUSES as readonly string[]).includes(st)) throw new UsageError(`상태는 ${WORK_STATUSES.join("·")}`);
-        const xs = listWork(app, { projectId: str(p.flags.project), status: st as WorkStatus | undefined });
+        const xs = listWork(app, { projectId: str(p.flags.project), status: st as WorkStatus | undefined }).map(workTextMasker(app));
         show({ items: xs }, xs.length === 0 ? "이슈가 없다" : xs.map((w) => `${w.id}  [${w.status}] ${w.priority} ${w.title}`).join("\n"));
         return EXIT.ok;
       }
@@ -141,11 +142,11 @@ export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | 
       }
       case "work move": {
         const w = transitionWork(app, need(0, "이슈 id"), need(1, "상태"), actor);
-        show({ item: w }, `${w.id}: ${w.status}`);
+        show({ item: maskWorkText(app, w) }, `${w.id}: ${w.status}`);
         return EXIT.ok;
       }
       case "brain list": {
-        const bs = await Promise.all(listBrains(app).map(async (b) => ({ ...b, auth: authOf(b), keyPresent: authOf(b).mode === "vault-key" ? await brainKeyPresence(app, b.name) : null })));
+        const bs = await Promise.all(listBrains(app).map(async (b) => ({ ...publicBrainProfile(b), auth: authOf(b), keyPresent: authOf(b).mode === "vault-key" ? await brainKeyPresence(app, b.name) : null })));
         show({ brains: bs }, bs.length === 0 ? "모델을 골라 주세요 - orbit brain add" : bs.map((b) => `${b.name}  [${b.kind}·${b.auth.mode}] ${b.label}${b.auth.mode === "vault-key" ? ` · 키 ${b.keyPresent === true ? "있음" : b.keyPresent === false ? "없음" : "확인 불가"}` : ""}`).join("\n"));
         return EXIT.ok;
       }

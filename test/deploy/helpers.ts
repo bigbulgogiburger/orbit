@@ -76,7 +76,7 @@ export async function world(tls?: {key:Buffer;cert:Buffer}, disk = false, opts: 
       close: async () => { state.closes++; },
     };
   }};
-  let target = createTarget(app, { name: "test Jenkins", projectId: p.id, endpoint, job: "release", transport: { kind: "https" }, parameters: {} }, owner.id);
+  let target = await createTarget(app, { name: "test Jenkins", projectId: p.id, endpoint, job: "release", transport: { kind: "https" }, parameters: {} }, owner.id);
   await setSecret(app, target.id, "username", "jenkins-user", owner.id);
   await setSecret(app, target.id, "token", TOKEN, owner.id);
   target = await verifyTarget(app, target.id, getTarget(app, target.id).version, owner.id, transport);

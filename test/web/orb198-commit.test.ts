@@ -3,18 +3,319 @@
 // 본문에 담당·자동 시작 같은 칸(400), 비밀 원문이 DB·감사·run·일감 본문에 남는 것.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
+import { type Approval, approvalViewHash, issueApproval } from "../../src/approvals/approvals.ts";
 import { createBudget, usageOfBudget } from "../../src/budget/budget.ts";
-import { all, one } from "../../src/core/db.ts";
-import { ensureClarify } from "../../src/clarify/store.ts";
-import { delegationDone } from "../../src/delegate/index.ts";
+import { all, one, run } from "../../src/core/db.ts";
+import { createSession, ensureClarify, saveSession } from "../../src/clarify/store.ts";
+import { delegationDone, proposeDelegateStart } from "../../src/delegate/index.ts";
+import { DELEGATE_START, START_OPTIONS, snapshotFor } from "../../src/delegate/start-card.ts";
+import type { Notification } from "../../src/notify/notify.ts";
+import { updateAgent } from "../../src/org/agents.ts";
 import { addPerson } from "../../src/org/projects.ts";
 import { listRuns } from "../../src/org/runs.ts";
-import { getWork } from "../../src/org/work.ts";
-import { ask } from "../clarify/helpers.ts";
+import { createWork, getWork } from "../../src/org/work.ts";
+import { mintLoginToken } from "../../src/web/auth.ts";
+import { ask, seen } from "../clarify/helpers.ts";
 import { GOOD_FILL, answer, workDraft, workWorld } from "../clarify/work-helpers.ts";
 import { call, cleanup, client, login, serve } from "./helpers.ts";
 
 after(cleanup);
+
+test("RVP13-1 legacy chat is masked in detail, list and the next model prompt", async () => {
+  const w = await web();
+  const actor = `person:${w.owner.id}`;
+  const session = createSession(w.app, { purpose: "work", projectId: w.project.id, agentId: w.agent.id, brain: "reader" }, actor);
+  const token = mintLoginToken(w.app, w.owner.id);
+  const shaped = "L".repeat(32);
+  session.asked = 4;
+  session.chat = [{ role: "human", text: `old chat: ${token}` }];
+  session.slots = { goal: `old goal: http://localhost:4747/login?t=${shaped}` };
+  assert.equal(saveSession(w.app, session, null), true);
+  const stored = () => one<{ data: string }>(w.app.db, "SELECT data FROM clarify_sessions WHERE id = ?", session.id)!.data;
+  const before = stored();
+  const path = `/api/clarify/${session.id}`;
+  for (const response of [
+    await w.o.get(path),
+    await w.o.get(`/api/clarify?purpose=work&agentId=${w.agent.id}`),
+  ]) {
+    assert.equal(response.status, 200);
+    assert.match(response.text, /old chat: \*\*\*/);
+    assert.match(response.text, /old goal: http:\/\/localhost:4747\/login\?t=\*\*\*/);
+    assert.equal(response.text.includes(token) || response.text.includes(shaped), false);
+  }
+  assert.equal(stored(), before);
+  const count = seen.length;
+  const next = await w.o.post(`${path}/turn`, { text: "next message" });
+  assert.equal(next.status, 200);
+  assert.equal(seen.length, count + 1);
+  const prompt = seen.at(-1)!.prompt;
+  assert.match(prompt, /old chat: \*\*\*/);
+  assert.match(prompt, /old goal: http:\/\/localhost:4747\/login\?t=\*\*\*/);
+  assert.match(prompt, /next message/);
+  assert.equal(prompt.includes(token) || prompt.includes(shaped), false);
+  const saved = JSON.parse(stored()) as { chat: { text: string; summary?: boolean }[]; slots: { goal: string } };
+  assert.equal(saved.chat[0]?.text === session.chat[0]!.text && saved.slots.goal === session.slots.goal, true, "the next turn preserves stored history");
+  const summary = saved.chat.find((line) => line.summary);
+  assert.ok(summary);
+  assert.equal(summary.text.includes(shaped), false, "a new summary copied a credential from a legacy slot");
+});
+
+for (const surface of ["detail", "lists", "delegate", "priority"] as const) {
+  test(`RVP13-1 legacy issue text is masked at ${surface}`, async () => {
+    const w = await web();
+    const token = mintLoginToken(w.app, w.owner.id);
+    const shaped = "C".repeat(32);
+    const item = createWork(w.app, { projectId: w.project.id, title: "placeholder", assigneeAgentId: w.agent.id }, "test");
+    const title = `legacy title: ${token}`;
+    const body = `legacy body: x-orbit-csrf: ${shaped}`;
+    run(w.app.db, "UPDATE work_items SET title = ?, body = ? WHERE id = ?", title, body, item.id);
+    const path = `/api/work/${item.id}`;
+    const stored = () => one<{ title: string; body: string; priority: string }>(w.app.db, "SELECT title, body, priority FROM work_items WHERE id = ?", item.id);
+    const before = stored();
+    let text: string;
+    if (surface === "detail") {
+      updateAgent(w.app, w.agent.id, w.agent.version, { autoPickup: true }, "test");
+      const next = createWork(w.app, { projectId: w.project.id, title: "Earlier in the queue", priority: "P1" }, "test");
+      run(w.app.db, "UPDATE work_items SET title = ? WHERE id = ?", `earlier issue: ${token}`, next.id);
+      const result = await w.o.get(path);
+      assert.equal(result.status, 200);
+      const detail = result.json as { pickup: { after: { id: string; title: string } } };
+      assert.equal(detail.pickup.after.id, next.id);
+      assert.equal(detail.pickup.after.title.includes(token), false, "the next issue's title leaked a credential in the detail response");
+      assert.equal(detail.pickup.after.title, "earlier issue: ***");
+      text = result.text;
+      assert.deepEqual(stored(), before);
+    } else if (surface === "lists") {
+      const items = await w.o.get(`/api/work?projectId=${w.project.id}`);
+      const project = await w.o.get(`/api/projects/${w.project.id}`);
+      assert.equal(items.status, 200);
+      assert.equal(project.status, 200);
+      for (const response of [items, project]) {
+        assert.equal(response.text.includes(token) || response.text.includes(shaped), false);
+        assert.match(response.text, /legacy title: \*\*\*/);
+        assert.match(response.text, /legacy body: x-orbit-csrf: \*\*\*/);
+      }
+      assert.deepEqual(stored(), before);
+      text = items.text;
+    } else if (surface === "delegate") {
+      const count = seen.length;
+      const result = await w.o.post(`${path}/delegate`, { version: item.version });
+      assert.equal(result.status, 200);
+      const started = result.json as { runId: string; status: string };
+      assert.equal(started.status, "running");
+      await settle(started.runId);
+      assert.equal(seen.length, count + 1);
+      text = seen.at(-1)!.prompt;
+      assert.deepEqual(stored(), before);
+    } else {
+      const result = await w.o.patch(path, { version: item.version, priority: "P2" });
+      assert.equal(result.status, 200);
+      const row = stored()!;
+      assert.equal(row.priority, "P2");
+      assert.equal(row.title === title && row.body === body, true, "priority patch rewrote the stored issue text");
+      text = result.text;
+    }
+    assert.equal(text.includes(token) || text.includes(shaped), false);
+    assert.match(text, /legacy title: \*\*\*/);
+    assert.match(text, /legacy body: x-orbit-csrf: \*\*\*/);
+  });
+}
+
+for (const field of ["assigneeAgentId", "title", "body"] as const) {
+  test(`RVU-6b patching ${field} masks the response and writes only the requested issue text`, async () => {
+    const w = await web();
+    const item = createWork(w.app, { projectId: w.project.id, title: "placeholder" }, "test");
+    const legacyTitle = `Legacy title /login?t=${"L".repeat(32)}`;
+    const legacyBody = `Legacy body x-orbit-csrf: required\n/login?t=${"B".repeat(32)}`;
+    run(w.app.db, "UPDATE work_items SET title = ?, body = ? WHERE id = ?", legacyTitle, legacyBody, item.id);
+    w.app.db.exec(`
+      CREATE TEMP TABLE work_text_updates (field TEXT);
+      CREATE TEMP TRIGGER watch_work_title AFTER UPDATE OF title ON work_items
+        BEGIN INSERT INTO work_text_updates VALUES ('title'); END;
+      CREATE TEMP TRIGGER watch_work_body AFTER UPDATE OF body ON work_items
+        BEGIN INSERT INTO work_text_updates VALUES ('body'); END;
+    `);
+
+    const changedText = `Edited text /login?t=${"N".repeat(32)}`;
+    const maskedEdit = "Edited text /login?t=***";
+    const assignee = field === "assigneeAgentId" ? w.agent.id : null;
+    const result = await w.o.patch(`/api/work/${item.id}`, {
+      version: item.version,
+      [field]: field === "assigneeAgentId" ? assignee : changedText,
+    });
+
+    assert.equal(result.status, 200, result.text);
+    const stored = getWork(w.app, item.id);
+    assert.deepEqual(
+      { title: stored.title, body: stored.body, assignee: stored.assigneeAgentId, version: stored.version },
+      {
+        title: field === "title" ? maskedEdit : legacyTitle,
+        body: field === "body" ? maskedEdit : legacyBody,
+        assignee,
+        version: item.version + 1,
+      },
+    );
+    const writtenFields = all<{ field: string }>(w.app.db, "SELECT field FROM work_text_updates").map((row) => row.field);
+    assert.deepEqual(writtenFields, field === "assigneeAgentId" ? [] : [field]);
+    assert.deepEqual(result.json, {
+      ...stored,
+      title: field === "title" ? maskedEdit : "Legacy title /login?t=***",
+      body: field === "body" ? maskedEdit : "Legacy body x-orbit-csrf: required\n/login?t=***",
+    });
+  });
+}
+
+for (const surface of ["transition", "attention", "start card"] as const) {
+  test(`FX14b RVS-2 masks legacy issue credentials in ${surface}`, async () => {
+    const w = await web();
+    const values = ["L".repeat(32), "C".repeat(32), "H".repeat(32)];
+    const [link, cookie, csrf] = values;
+    const title = `old title /login?t=${link} orbit_sid_4747=${cookie} x-orbit-csrf: ${csrf}`;
+    const body = `old body\nhttp://localhost:4747/login?t=${link}\norbit_sid_4747=${cookie}\nx-orbit-csrf: ${csrf}`;
+    const maskedTitle = "old title /login?t=*** orbit_sid_4747=*** x-orbit-csrf: ***";
+    const maskedBody = "old body\nhttp://localhost:4747/login?t=***\norbit_sid_4747=***\nx-orbit-csrf: ***";
+    const item = createWork(w.app, { projectId: w.project.id, title: "placeholder", assigneeAgentId: w.agent.id }, "test");
+    run(w.app.db, "UPDATE work_items SET title = ?, body = ? WHERE id = ?", title, body, item.id);
+    const path = `/api/work/${item.id}`;
+    if (surface === "transition") {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await w.o.post(`${path}/transition`, { status: "blocked" });
+        assert.equal(response.status, 200);
+        for (const value of values) assert.equal(response.text.includes(value), false, "transition leaked an Orbit credential");
+        assert.deepEqual(response.json, { ...getWork(w.app, item.id), title: maskedTitle, body: maskedBody });
+        assert.equal(getWork(w.app, item.id).version, item.version + 1);
+      }
+    } else if (surface === "attention") {
+      const ordinary = createWork(w.app, { projectId: w.project.id, title: "ordinary blocked issue" }, "test");
+      run(w.app.db, "UPDATE work_items SET status = 'blocked' WHERE id IN (?, ?)", item.id, ordinary.id);
+      const response = await w.o.get("/api/attention");
+      assert.equal(response.status, 200);
+      for (const value of values) assert.equal(response.text.includes(value), false, "attention leaked an Orbit credential");
+      const { items } = response.json as { items: { kind: string; href: string; title: string; workOrigin?: string }[] };
+      const issue = items.find((entry) => entry.href === `#/work/${item.id}`);
+      assert.equal(issue?.kind, "blocked");
+      assert.equal(issue?.workOrigin, "ordinary");
+      assert.equal(issue?.title, `${w.project.name} · ${maskedTitle}`);
+      assert.equal(items.find((entry) => entry.href === `#/work/${ordinary.id}`)?.title, `${w.project.name} · ordinary blocked issue`);
+    } else {
+      const { approval } = proposeDelegateStart(w.app, { workItemId: item.id, actor: w.actor });
+      assert.ok(approval);
+      const response = await w.o.get(`/api/approvals/${approval.id}`);
+      assert.equal(response.status, 200);
+      for (const value of values) assert.equal(response.text.includes(value), false, "new start card leaked an Orbit credential");
+      assert.ok(approval.body.includes(maskedTitle));
+      const stored = one<{ title: string; body: string }>(w.app.db, "SELECT title, body FROM approvals WHERE id = ?", approval.id)!;
+      for (const value of values) assert.equal((stored.title + stored.body).includes(value), false, "new start card stored an Orbit credential");
+    }
+    const stored = getWork(w.app, item.id);
+    assert.equal(stored.title === title && stored.body === body, true, "the legacy issue text changed in storage");
+  });
+}
+
+test("FX14b RVS-2 masks already stored issue notices in the feed and notification list", async () => {
+  const w = await web();
+  const work = createWork(w.app, { projectId: w.project.id, title: "old issue" }, "test");
+  const cookie = "C".repeat(32);
+  const csrf = "H".repeat(32);
+  const title = `old issue orbit_sid_4747=${cookie}`;
+  const body = `old detail x-orbit-csrf: ${csrf}`;
+  run(w.app.db, "INSERT INTO notifications (id, project_id, kind, severity, title, body, ref, at) VALUES (?, ?, 'delegate.held', 'warn', ?, ?, ?, ?)",
+    "ntf-legacy", w.project.id, title, body, `#/work/${work.id}`, w.app.now().toISOString());
+  for (const path of ["/api/notifications", "/api/attention"]) {
+    const response = await w.o.get(path);
+    assert.equal(response.status, 200);
+    assert.equal(response.text.includes(cookie) || response.text.includes(csrf), false, `legacy issue notice leaked credentials at ${path}`);
+    assert.ok(response.text.includes("old issue orbit_sid_4747=***"));
+    assert.ok(response.text.includes("old detail x-orbit-csrf: ***"));
+  }
+  const saved = one<{ title: string; body: string }>(w.app.db, "SELECT title, body FROM notifications WHERE id = ?", "ntf-legacy");
+  assert.equal(saved?.title === title && saved?.body === body, true, "the legacy notice changed in storage");
+});
+
+test("FX15b RVT-4 masks legacy start-card summaries while preserving the issued decision", async (t) => {
+  const w = await web();
+  const link = "L".repeat(32);
+  const cookie = "C".repeat(32);
+  const csrf = "H".repeat(32);
+  const bare = mintLoginToken(w.app, w.owner.id);
+  const raw = `/login?t=${link} orbit_sid_4747=${cookie} x-orbit-csrf: ${csrf} ${bare}`;
+  const masked = "/login?t=*** orbit_sid_4747=*** x-orbit-csrf: *** ***";
+  const item = createWork(w.app, { projectId: w.project.id, title: "old issue", assigneeAgentId: w.agent.id }, "test");
+  const { snap } = snapshotFor(w.app, item.id);
+  const legacy = issueApproval(w.app, {
+    kind: DELEGATE_START, subjectKey: item.id, projectId: w.project.id, title: `Start ${raw}`, body: `Issued body ${raw}`,
+    options: START_OPTIONS, recommend: "approve", payload: { ...snap }, createdBy: w.actor,
+  });
+  const ordinary = createWork(w.app, { projectId: w.project.id, title: `ordinary issue ${"a".repeat(32)}`, assigneeAgentId: w.agent.id }, "test");
+  const { approval: plain } = proposeDelegateStart(w.app, { workItemId: ordinary.id, actor: w.actor });
+  assert.ok(plain);
+  const href = `#/approvals/${legacy.id}`;
+  const path = `/api/approvals/${legacy.id}`;
+  const dedupeKey = `approval:${legacy.id}`;
+  const noticeBody = `Ordinary notice detail\n${raw}`;
+  run(w.app.db, "UPDATE notifications SET body = ? WHERE dedupe_key = ?", noticeBody, dedupeKey);
+
+  const readMasked = async (path: string) => {
+    const prepare = w.app.db.prepare;
+    let hashReads = 0;
+    w.app.db.prepare = function (sql) {
+      if (sql.includes("SELECT token_hash FROM web_tokens")) hashReads++;
+      return prepare.call(this, sql);
+    };
+    try {
+      const response = await w.o.get(path);
+      assert.equal(response.status, 200);
+      assert.equal([link, cookie, csrf, bare].some((value) => response.text.includes(value)), false, `${path} exposed a fixture credential`);
+      assert.equal(hashReads, 1, `${path} should read login hashes once`);
+      return response.json;
+    } finally {
+      w.app.db.prepare = prepare;
+    }
+  };
+  const home = async (kind: "decide" | "apply") => {
+    const { items } = await readMasked("/api/attention") as { items: { kind: string; href: string; title: string }[] };
+    const row = items.find((entry) => entry.href === href);
+    assert.equal(row?.kind, kind);
+    assert.equal(row?.title, `Start ${masked}`);
+    assert.equal(items.find((entry) => entry.href === `#/approvals/${plain.id}`)?.title, plain.title);
+  };
+  await t.test("home masks the card waiting for an answer", () => home("decide"));
+  await t.test("notification list masks the title and body with one login-hash read", async () => {
+    const { notifications } = await readMasked("/api/notifications") as { notifications: Notification[] };
+    const notice = notifications.find((n) => n.dedupeKey === dedupeKey);
+    const ordinaryNotice = notifications.find((n) => n.dedupeKey === `approval:${plain.id}`);
+    assert.equal(notice?.title, `결정 카드: Start ${masked}`);
+    assert.equal(notice?.body, `Ordinary notice detail\n${masked}`);
+    assert.equal(notice?.ref, href);
+    assert.equal(ordinaryNotice?.title, `결정 카드: ${plain.title}`);
+    assert.equal(ordinaryNotice?.body, "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정돼요.");
+  });
+  await t.test("answer has no effect until apply and the issued hash remains valid", async (t) => {
+    const detail = await w.o.get(path);
+    assert.equal(detail.status, 200);
+    const shown = detail.json as Approval;
+    assert.equal(shown.viewHash, legacy.viewHash);
+    assert.equal(approvalViewHash(shown), legacy.viewHash);
+    assert.equal((await w.o.post(`${path}/apply`)).status, 409);
+    assert.equal((await w.o.post(`${path}/answer`, { answer: "approve", seenViewHash: `sha256:${"0".repeat(64)}` })).status, 409);
+    const answer = await w.o.post(`${path}/answer`, { answer: "approve", seenViewHash: shown.viewHash });
+    assert.equal(answer.status, 200);
+    assert.equal((answer.json as Approval).status, "answered");
+    const queued = () => all<{ work_item_id: string }>(w.app.db, "SELECT work_item_id FROM delegate_queue WHERE approval_id = ?", legacy.id);
+    assert.deepEqual(queued(), []);
+    await t.test("home masks the card waiting for apply", () => home("apply"));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const apply = await w.o.post(`${path}/apply`);
+      assert.equal(apply.status, 200);
+      assert.equal((apply.json as Approval).status, "applied");
+      assert.deepEqual(queued().map((row) => row.work_item_id), [item.id]);
+    }
+  });
+  const savedCard = one<{ title: string; body: string; view_hash: string }>(w.app.db, "SELECT title, body, view_hash FROM approvals WHERE id = ?", legacy.id);
+  assert.ok(savedCard?.title === legacy.title && savedCard.body === legacy.body && savedCard.view_hash === legacy.viewHash);
+  const savedNotice = one<{ title: string; body: string }>(w.app.db, "SELECT title, body FROM notifications WHERE dedupe_key = ?", dedupeKey);
+  assert.ok(savedNotice?.title === `결정 카드: ${legacy.title}` && savedNotice.body === noticeBody);
+});
 
 type View = { id: string; status: string; asked: number; turns: number; draft: { title: string; body: string; kind: string; priority: string } | null; workItemId: string | null; repo: { read: boolean; reason: string | null } | null };
 type Turn = { session: View; result: string };
@@ -172,4 +473,49 @@ test("ORB-198-secrets 사람 글·위임 본문의 비밀은 DB·감사·run·�
     ...all<{ title: string; body: string }>(w.app.db, "SELECT title, body FROM work_items").map((x) => x.title + x.body),
   ].join("\n");
   assert.equal(dump.includes(token), false, "비밀 원문이 남았다");
+});
+
+test("ORB-413 current Orbit credentials are masked in work chat, commits, and direct issue writes", async () => {
+  const w = await web({ reply: workDraft({ title: "t" }, GOOD_FILL) });
+  const other = await login(w.app, w.ws, w.owner.id);
+  const pendingLogin = mintLoginToken(w.app, w.owner.id);
+  const sid = other.cookie.split("=")[1]!;
+  const plain = "토큰을 넣어 주세요";
+  const values = [pendingLogin, sid, other.csrf];
+  // A login hash matches a complete base64url run. Live session values can
+  // also be recognized inside a longer run because their exact values are in memory.
+  const raw = `${plain} prefix(${pendingLogin})suffix prefix-${sid}-suffix prefix-${other.csrf}-suffix`;
+  const expected = `${plain} prefix(***)suffix prefix-***-suffix prefix-***-suffix`;
+  const start = await w.o.post("/api/clarify", { purpose: "work", agentId: w.agent.id, text: raw });
+  assert.equal(start.status, 200, start.text);
+  assert.ok(start.text.includes(expected), "대화 응답에서 현재 인증 값을 가리지 않았다");
+  const { id } = (start.json as Turn).session;
+  const committed = await w.o.post(`/api/clarify/${id}/commit`, { title: raw, body: raw });
+  assert.equal(committed.status, 200, committed.text);
+  const result = committed.json as Commit;
+  await settle(result.delegate.runId);
+  const item = await w.o.get(`/api/work/${result.workItemId}`);
+  assert.equal(item.status, 200, item.text);
+  assert.equal((item.json as { title: string }).title === expected, true, "이슈 읽기 응답에서 가림 또는 일반 글이 바뀌었다");
+
+  const created = await w.o.post("/api/work", { projectId: w.project.id, title: raw, body: raw });
+  assert.equal(created.status, 200, created.text);
+  const direct = created.json as { id: string; version: number; title: string; body: string };
+  assert.equal(direct.title === expected && direct.body === expected, true, "직접 만든 이슈의 제목·본문이 가려지지 않았다");
+  const updated = await w.o.patch(`/api/work/${direct.id}`, { version: direct.version, title: `${raw}!`, body: `${raw}!` });
+  assert.equal(updated.status, 200, updated.text);
+  const edit = updated.json as { title: string; body: string };
+  assert.equal(edit.title === `${expected}!` && edit.body === `${expected}!`, true, "수정한 이슈의 제목·본문이 가려지지 않았다");
+
+  const dump = JSON.stringify([
+    all(w.app.db, "SELECT data FROM clarify_sessions"),
+    all(w.app.db, "SELECT title, body FROM work_items"),
+    all(w.app.db, "SELECT detail FROM audit"),
+    all(w.app.db, "SELECT * FROM runs"),
+  ]);
+  for (const secret of values) {
+    for (const surface of [start.text, committed.text, item.text, created.text, updated.text, dump]) {
+      assert.equal(surface.includes(secret), false, "현재 Orbit 인증 값이 저장 또는 응답에 남았다");
+    }
+  }
 });

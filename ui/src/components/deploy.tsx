@@ -9,7 +9,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, del, enc, post } from "@/lib/api";
 import { DEPLOY_PAGE, deploymentView, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, failureHelp, transportText } from "@/lib/deploy-text";
-import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, DEPLOY_FORM_ID, deployFormHref, deploySettingsHref, deployTargetEditorId, openDeployForm, pickTarget, targetOffConfirm } from "@/lib/deploy-guide";
+import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, DEPLOY_FORM_ID, deployFormHref, deploySettingsHref, deployTargetEditorId, looksLikeJenkinsToken, matchesJenkinsToken, openDeployForm, pickTarget, someParameterValue, targetOffConfirm } from "@/lib/deploy-guide";
 export { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "@/lib/deploy-guide";
 import { deployAddId, deployListId, deployNeed, deployOffId, deploySpotId, deployTargetsEmpty } from "@/lib/empty";
 import { DEPLOY_REQUEST_CONFIRM, secretDeleteConfirm } from "@/lib/confirm";
@@ -25,12 +25,24 @@ type DeployActionVariant = "default" | "outline";
 function SecretInput({ target, field, reload, onBusyChange, actionVariant }: {target:DeployTarget;field:"token"|"username";reload:()=>void;onBusyChange:(busy:boolean)=>void;actionVariant:DeployActionVariant}) {
  const id=useId(),pending=useRef(false),[value,setValue]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false);
  const ask=secretDeleteConfirm(field==="token"?"Jenkins API 토큰":"Jenkins 사용자 이름");
- return <form className="space-y-2" aria-busy={busy} onSubmit={async e=>{e.preventDefault();if(pending.current)return;pending.current=true;const secret=value;setValue("");setBusy(true);onBusyChange(true);setSaved(false);setError("");try{await api("PUT","/api/deploy/targets/"+enc(target.id)+"/secret",{field,value:secret});setSaved(true);reload();}catch{setError("저장하지 못했어요 - 시크릿 저장소 상태를 확인한 뒤 다시 입력해 주세요");}finally{pending.current=false;setBusy(false);onBusyChange(false);}}}>
+ return <form className="space-y-2" aria-busy={busy} onSubmit={async e=>{
+  e.preventDefault();if(pending.current)return;
+  if(field==="token"&&value&&someParameterValue(target.parameters,parameter=>matchesJenkinsToken(parameter,value))){
+   setValue("");
+   setError("파라미터에 이 토큰이 들어 있어요. 연결 설정에서 먼저 빼 주세요");
+   document.getElementById(id)?.focus();
+   return;
+  }
+  pending.current=true;const secret=value;setValue("");setBusy(true);onBusyChange(true);setSaved(false);setError("");
+  try{await api("PUT","/api/deploy/targets/"+enc(target.id)+"/secret",{field,value:secret});setSaved(true);reload();}
+  catch(e){setError(e instanceof ApiError&&(e.code==="BAD_INPUT"||e.code==="HOLD")?e.message:"저장하지 못했어요 - 시크릿 저장소 상태를 확인한 뒤 다시 입력해 주세요");}
+  finally{pending.current=false;setBusy(false);onBusyChange(false);}
+ }}>
   <label className="block text-sm" htmlFor={id}>{field==="token"?"Jenkins API 토큰":"Jenkins 사용자 이름"} · {target.secrets[field]===null?"확인 불가":target.secrets[field]?"있음":"없음"}</label>
-  <div className="flex gap-2"><Input id={id} type="password" autoComplete="new-password" required value={value} onChange={e=>{setValue(e.target.value);setSaved(false);setError("");}} aria-label={field==="token"?"새 Jenkins API 토큰":"새 Jenkins 사용자 이름"}/>
+  <div className="flex gap-2"><Input id={id} aria-invalid={!!error} aria-describedby={error?id+"-error":undefined} type="password" autoComplete="new-password" required value={value} onChange={e=>{setValue(e.target.value);setSaved(false);setError("");}} aria-label={field==="token"?"새 Jenkins API 토큰":"새 Jenkins 사용자 이름"}/>
    <Button type="submit" size="sm" variant={actionVariant} disabled={busy}>{busy?"저장 중…":"저장"}</Button>
    {target.secrets[field]&&<ActionButton size="sm" variant="ghost" disabled={busy} disabledReason="저장 중… 끝나면 지울 수 있어요" busyLabel="지우는 중…" onBusyChange={onBusyChange} confirmTitle={ask.title} confirm={ask.body} confirmLabel={ask.label} danger onAct={()=>del("/api/deploy/targets/"+enc(target.id)+"/secret?field="+field)} after={reload}>지우기</ActionButton>}
-  </div>{busy?<p role="status" className="text-xs text-muted-foreground">저장 중… 끝나면 대상을 확인할 수 있어요.</p>:saved&&<p role="status" className="text-xs text-muted-foreground">저장했어요. 다음: 대상 확인·사용</p>}{error&&<p role="alert" className="text-sm text-destructive">{error}</p>}
+  </div>{busy?<p role="status" className="text-xs text-muted-foreground">저장 중… 끝나면 대상을 확인할 수 있어요.</p>:saved&&<p role="status" className="text-xs text-muted-foreground">저장했어요. 다음: 대상 확인·사용</p>}{error&&<p id={id+"-error"} role="alert" className="text-sm text-destructive">{error}</p>}
  </form>;
 }
 /** 처음 연결하는 사람용 Jenkins job 준비 안내(ORB-221) — 필요한 것·토큰·Freestyle 순서·Pipeline 예시(복사). */
@@ -112,8 +124,23 @@ function TargetEditor({projectId,target,reload,onSaved,actionVariant}:{projectId
  return <details id={target?deployTargetEditorId(target.id):deployAddId(projectId)} className={target?"rounded-lg border p-3":"rounded-lg p-0 open:border open:p-3"}>{target?<summary className="cursor-pointer text-sm font-medium">연결 설정 바꾸기</summary>:<summary className="sr-only" tabIndex={-1} aria-hidden="true">배포 대상 추가</summary>}
  {!target&&<div className="flex items-center justify-between gap-2"><b className="text-sm">새 배포 대상</b><Button type="button" variant="ghost" size="sm" onClick={e=>{const d=e.currentTarget.closest("details");if(d)d.open=false;}}>닫기</Button></div>}
  <form className={DEPLOY_FORM} noValidate onChangeCapture={e=>setFields(v=>new Map(v).set((e.target as HTMLElement).id,""))} onSubmit={async e=>{e.preventDefault();if(busy)return;const invalid=validateDeployForm(e.currentTarget,blank);if(jobWhy!==null){if(invalid.size===0)document.getElementById(id+"job")?.focus();invalid.set(id+"job",jobWhy);}setFields(invalid);if(invalid.size)return;setError("");setSaved(false);setBusy(true);try{
-   const parameters:unknown=JSON.parse(rules);await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},parameters,artifact:artifact||null,...(target?{version:target.version}:{})});setSaved(true);onSaved?.();reload();
-  }catch(e){setError(e instanceof SyntaxError?RULES_JSON_ERROR:e instanceof Error?e.message:"저장 실패");if(e instanceof SyntaxError)document.getElementById(id+"rules")?.focus();}finally{setBusy(false);}}}>
+   const parameters:unknown=JSON.parse(rules);
+   const rulesChanged=!target||JSON.stringify(parameters)!==JSON.stringify(target.parameters);
+   if(rulesChanged&&someParameterValue(parameters,looksLikeJenkinsToken)){
+    setFields(new Map<string,string>().set(id+"rules","파라미터에 Jenkins 토큰이 들어 있어요. 토큰은 시크릿 저장소 칸에 넣어 주세요"));
+    document.getElementById(id+"rules")?.focus();
+    return;
+   }
+   await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},...(rulesChanged?{parameters}:{}),artifact:artifact||null,...(target?{version:target.version}:{})});setSaved(true);onSaved?.();reload();
+  }catch(e){
+    if(e instanceof ApiError&&(e.detail as {field?:string}|undefined)?.field==="parameters"){
+      setFields(new Map<string,string>().set(id+"rules",e.message));
+      document.getElementById(id+"rules")?.focus();
+    }else{
+      setError(e instanceof SyntaxError?RULES_JSON_ERROR:e instanceof Error?e.message:"저장 실패");
+      if(e instanceof SyntaxError)document.getElementById(id+"rules")?.focus();
+    }
+  }finally{setBusy(false);}}}>
   {!target&&<JenkinsGuide/>}
   <Field label="대상 이름" htmlFor={id+"name"} required error={fields.get(id+"name")}><Input {...fieldAria(id+"name",{required:true,error:fields.get(id+"name")})} required value={name} onChange={e=>setName(e.target.value)}/></Field>
   <Field label="연결 방식" htmlFor={id+"kind"}><select {...fieldAria(id+"kind")} className={SELECT_CLASS} value={kind} onChange={e=>setKind(e.target.value as "https"|"ssh-tunnel")}><option value="https">HTTPS</option><option value="ssh-tunnel">등록 SSH 소스의 터널</option></select></Field>

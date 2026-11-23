@@ -1,5 +1,6 @@
 // 하트비트 한눈에 — ESTOP·틱 상태·프로젝트별 "누가 제어 중"(담당 에이전트·지금 도는 run·마지막 깨움·막힘)·최근 wake.
 import type { App } from "../core/app.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { one } from "../core/db.ts";
 import { locationEngineOf } from "../core/hooks.ts";
 import { leadOf } from "../org/agents.ts";
@@ -78,5 +79,6 @@ export function heartbeatOverview(app: App, o: { limit?: number } = {}): Heartbe
       cooldownUntil: s.cooldownUntil,
     };
   });
-  return { estop: estopState(app.home), tick: tickInfo(app), projects, wakes: listWakes(app, { limit: o.limit ?? 50 }) };
+  const wakes = listWakes(app, { limit: o.limit ?? 50 }).map((w) => w.work === "pickup" ? { ...w, reason: maskOrbitAuth(app, w.reason) } : w);
+  return { estop: estopState(app.home), tick: tickInfo(app), projects, wakes };
 }

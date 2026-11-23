@@ -2,6 +2,7 @@
 // 체크아웃: 조건부 UPDATE 한 줄이 1행을 바꿨을 때만 내 것이다 — 두 run 이 동시에 집어도 하나만 성공한다(같은 일 두 번 방지).
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { maskOrbitAuth, orbitAuthMasker } from "../core/auth-secrets.ts";
 import { all, jsonCol, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, oneOfValue, optText, text } from "../core/errors.ts";
 import { PRIORITIES, WORK_KINDS, WORK_SOURCES, WORK_STATUSES, ensureOrg } from "./schema.ts";
@@ -84,6 +85,16 @@ export function getWork(app: App, id: string): WorkItem {
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM work_items WHERE id = ?", id);
   if (r === undefined) throw new OrbitError("NOT_FOUND", `이슈가 없어요: ${id}`);
   return toWork(r);
+}
+
+/** Shield legacy issue text when presenting it or using it as model input. */
+export function maskWorkText(app: App, work: WorkItem): WorkItem {
+  return workTextMasker(app)(work);
+}
+
+export function workTextMasker(app: App): (work: WorkItem) => WorkItem {
+  const mask = orbitAuthMasker(app);
+  return (work) => ({ ...work, title: mask(work.title), body: mask(work.body) });
 }
 
 /** 제목·우선순위 수정과 무관하게 이슈를 막힘으로 보낸 마지막 감사 사건을 읽는다. */
@@ -201,12 +212,16 @@ function labelsOf(v: unknown): string[] {
 export function createWork(app: App, input: WorkInput, actor: string): WorkItem {
   ensureOrg(app);
   const projectId = idOf(input.projectId, "프로젝트");
-  const title = text(input.title, "이슈 제목", { max: 200 });
-  const body = optText(input.body, "본문", { max: 20_000, multiline: true }) ?? "";
+  let title = text(input.title, "이슈 제목", { max: 200 });
+  let body = optText(input.body, "본문", { max: 20_000, multiline: true }) ?? "";
   const kind = input.kind === undefined ? "task" : oneOfValue(input.kind, WORK_KINDS, "종류");
   const priority = input.priority === undefined ? "P3" : oneOfValue(input.priority, PRIORITIES, "우선순위");
   const status = input.status === undefined ? "todo" : oneOfValue(input.status, ["backlog", "todo"] as const, "처음 상태");
   const source = input.source === undefined ? "local" : oneOfValue(input.source, WORK_SOURCES, "출처");
+  if (source === "local") {
+    title = maskOrbitAuth(app, title);
+    body = maskOrbitAuth(app, body);
+  }
   const externalRef = optText(input.externalRef, "외부 참조", { max: 200 });
   const goalId = optId(input.goalId, "목표");
   const parentId = optId(input.parentId, "상위 이슈");
@@ -249,14 +264,23 @@ export function createWork(app: App, input: WorkInput, actor: string): WorkItem 
 
 /** 사람이 고치는 칸(제목·본문·우선순위·목표·담당·라벨·기한). 상태는 transition 으로만. version 을 맞춰야 한다. */
 export function updateWork(app: App, id: string, version: number, patch: Record<string, unknown>, actor: string): WorkItem {
-  ensureOrg(app);
+  const cur = getWork(app, id);
+  const checkVersion = (actual: number) => {
+    if (actual !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: actual });
+  };
+  checkVersion(cur.version);
+  // 트래커에서 가져온 일감(source≠local)의 제목·본문은 트래커가 원본이다(D-007·명세 §5.4) — Orbit 에서는 고치지 않는다.
+  if (cur.source !== "local" && ((patch.title !== undefined && patch.title !== cur.title) || (patch.body !== undefined && patch.body !== cur.body))) throw new OrbitError("FORBIDDEN", "트래커에서 가져온 이슈의 제목·본문은 트래커에서 고치세요");
+  const updateTitle = cur.source === "local" && patch.title !== undefined;
+  const updateBody = cur.source === "local" && patch.body !== undefined;
+  // Prepare the response before taking the write lock. Omitted text stays in storage as-is.
+  const mask = orbitAuthMasker(app);
+  const title = mask(updateTitle ? text(patch.title, "이슈 제목", { max: 200 }) : cur.title);
+  const body = mask(updateBody ? optText(patch.body, "본문", { max: 20_000, multiline: true }) ?? "" : cur.body);
   return tx(app.db, () => {
-    const cur = getWork(app, id);
-    if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: cur.version });
-    // 트래커에서 가져온 일감(source≠local)의 제목·본문은 트래커가 원본이다(D-007·명세 §5.4) — Orbit 에서는 고치지 않는다.
-    if (cur.source !== "local" && ((patch.title !== undefined && patch.title !== cur.title) || (patch.body !== undefined && patch.body !== cur.body))) throw new OrbitError("FORBIDDEN", "트래커에서 가져온 이슈의 제목·본문은 트래커에서 고치세요");
-    const title = patch.title === undefined ? cur.title : text(patch.title, "이슈 제목", { max: 200 });
-    const body = patch.body === undefined ? cur.body : (optText(patch.body, "본문", { max: 20_000, multiline: true }) ?? "");
+    const current = one<{ version: number }>(app.db, "SELECT version FROM work_items WHERE id = ?", id);
+    if (current === undefined) throw new OrbitError("NOT_FOUND", `이슈가 없어요: ${id}`);
+    checkVersion(current.version);
     const priority = patch.priority === undefined ? cur.priority : oneOfValue(patch.priority, PRIORITIES, "우선순위");
     const goalId = patch.goalId === undefined ? cur.goalId : optId(patch.goalId, "목표");
     const assignee = patch.assigneeAgentId === undefined ? cur.assigneeAgentId : optId(patch.assigneeAgentId, "담당 에이전트");
@@ -267,14 +291,16 @@ export function updateWork(app: App, id: string, version: number, patch: Record<
     if (assignee !== null && one(app.db, "SELECT 1 FROM agents WHERE id = ? AND status <> 'retired'", assignee) === undefined) throw new OrbitError("NOT_FOUND", `담당 에이전트가 없어요: ${assignee}`);
     const n = run(
       app.db,
-      `UPDATE work_items SET title = ?, body = ?, priority = ?, goal_id = ?, assignee_agent_id = ?, labels = ?, sla_respond_by = ?, sla_resolve_by = ?, updated_at = ?, version = version + 1
+      `UPDATE work_items SET ${updateTitle ? "title = ?, " : ""}${updateBody ? "body = ?, " : ""}
+       priority = ?, goal_id = ?, assignee_agent_id = ?, labels = ?, sla_respond_by = ?, sla_resolve_by = ?, updated_at = ?, version = version + 1
        WHERE id = ? AND version = ?`,
-      title, body, priority, goalId, assignee, JSON.stringify(labels), slaRespondBy, slaResolveBy, app.now().toISOString(), id, version,
+      ...(updateTitle ? [title] : []), ...(updateBody ? [body] : []),
+      priority, goalId, assignee, JSON.stringify(labels), slaRespondBy, slaResolveBy, app.now().toISOString(), id, version,
     );
     if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요");
     audit(app, actor, "work.update", id, { fields: Object.keys(patch) });
     app.bus.emit("work", { id, projectId: cur.projectId });
-    return getWork(app, id);
+    return { ...getWork(app, id), title, body };
   });
 }
 

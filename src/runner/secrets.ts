@@ -65,11 +65,12 @@ export function subscriptionTokenAllowed(name: string, receiver: { kind: string;
   if (!SUBSCRIPTION_TOKEN_NAMES.has(name.toUpperCase())) return false;
   return "kind" in receiver ? receiver.kind === "claude-code" && receiver.mode === "env" : /^claude(?:\.exe|\.cmd)?$/i.test(receiver.cli.split(/[\\/]/).at(-1) ?? "");
 }
-export function forwardBlockReason(name: string): string | null {
+export function forwardBlockReason(name: string, includeName = true): string | null {
   const n = name.toUpperCase();
+  const prefix = includeName ? `${name}: ` : "";
   if (SUBSCRIPTION_TOKEN_NAMES.has(n)) return "구독 로그인 토큰은 Claude Code 모델·리뷰 에이전트에만 넘길 수 있어요";
-  if (HOST_OR_ORBIT.test(n)) return `${name}: 호스트·Orbit·클라우드·메신저 인증 값은 모델·검사 프로그램에 넘기지 않아요 - 모델 제공자 키 이름(예: ANTHROPIC_API_KEY·OPENAI_API_KEY)을 적어 주세요`;
-  if (isSecretName(n) && !MODEL_KEY_NAMES.has(n)) return `${name}: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있어요`;
+  if (HOST_OR_ORBIT.test(n)) return `${prefix}호스트·Orbit·클라우드·메신저 인증 값은 모델·검사 프로그램에 넘기지 않아요 - 모델 제공자 키 이름(예: ANTHROPIC_API_KEY·OPENAI_API_KEY)을 적어 주세요`;
+  if (isSecretName(n) && !MODEL_KEY_NAMES.has(n)) return `${prefix}비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있어요`;
   return null;
 }
 
@@ -95,8 +96,8 @@ export function childEnv(parent: NodeJS.ProcessEnv): Record<string, string> {
 }
 
 /** 부모 환경에서 비밀로 의심되는 값들(로그에서 가릴 대상). */
-export function secretValues(parent: NodeJS.ProcessEnv): string[] {
-  const out = new Set<string>();
+export function secretValues(parent: NodeJS.ProcessEnv, registered: readonly string[] = []): string[] {
+  const out = new Set(registered);
   for (const [name, value] of Object.entries(parent)) {
     if (value !== undefined && value.length >= MIN_SECRET_LENGTH && !UNINTERESTING.test(value) && isSecretName(name)) out.add(value);
   }
@@ -111,6 +112,7 @@ const TOKEN_SHAPES: readonly RegExp[] = [
   /sk-[A-Za-z0-9_-]{20,}/g,
   /AKIA[0-9A-Z]{16}/g,
   /xox[baprs]-[A-Za-z0-9-]{10,}/g,
+  /\bbot[0-9]{6,}:[A-Za-z0-9_-]{30,}/g,
   /Bearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
 ];
 
@@ -137,10 +139,12 @@ export function maskSecrets(text: string, values: readonly string[]): string {
   return maskForms(text, all);
 }
 
+export const MASKED_SECRET = "***";
+
 function maskForms(text: string, forms: readonly string[]): string {
   let out = text;
-  for (const v of [...forms].sort((a, b) => b.length - a.length)) if (v !== "") out = out.split(v).join("***");
-  for (const re of TOKEN_SHAPES) out = out.replace(re, "***");
+  for (const v of [...forms].sort((a, b) => b.length - a.length)) if (v !== "") out = out.split(v).join(MASKED_SECRET);
+  for (const re of TOKEN_SHAPES) out = out.replace(re, MASKED_SECRET);
   return out;
 }
 
