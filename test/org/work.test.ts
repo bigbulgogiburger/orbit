@@ -7,12 +7,13 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import { type App } from "../../src/core/app.ts";
 import { makeApp } from "../helpers/app.ts";
-import { type Db, one, openDb, run } from "../../src/core/db.ts";
+import { type Db, inTx, one, openDb, run } from "../../src/core/db.ts";
 import { OrbitError } from "../../src/core/errors.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { createProject } from "../../src/org/projects.ts";
 import { ensureOrg } from "../../src/org/schema.ts";
 import { MAX_DELEGATION_DEPTH, TRANSITIONS, type WorkStatus, checkoutWork, createWork, finishCheckout, getWork, listWork, transitionWork, updateWork } from "../../src/org/work.ts";
+import { mintLoginToken } from "../../src/web/auth.ts";
 import { actionsOf, orgApp, throwsCode } from "./helpers.ts";
 
 const homes: string[] = [];
@@ -284,6 +285,45 @@ test("reject: updateWork 는 낡은 version 을 CONFLICT 로 막고 지금 versi
   }
   assert.equal(getWork(app, w.id).title, "화면 A");
 });
+
+for (const mode of ["long run", "exact token", "concurrent edit"] as const) {
+  test(`RVP13-8 updateWork redaction handles ${mode} without holding the write lock`, () => {
+    const { app, P } = setup();
+    const w = createWork(app, { projectId: P, title: "Issue" }, "test");
+    const token = mintLoginToken(app, "test");
+    const long = "x".repeat(9984) + token + "x".repeat(9984);
+    const prepare = app.db.prepare;
+    const lookups: boolean[] = [];
+    app.db.prepare = function (sql) {
+      if (sql.includes("SELECT token_hash FROM web_tokens")) {
+        lookups.push(inTx(app.db));
+        if (mode === "concurrent edit") {
+          prepare.call(this, "UPDATE work_items SET title = 'Concurrent', version = version + 1 WHERE id = ?").run(w.id);
+        }
+      }
+      return prepare.call(this, sql);
+    };
+    try {
+      if (mode === "long run") {
+        const updated = updateWork(app, w.id, w.version, { body: long }, "test");
+        assert.deepEqual(lookups, []);
+        assert.equal(updated.body === long, true);
+      } else if (mode === "exact token") {
+        const updated = updateWork(app, w.id, w.version, { body: `Standalone: (${token})` }, "test");
+        assert.deepEqual(lookups, [false]);
+        assert.equal(updated.body, "Standalone: (***)");
+      } else {
+        assert.throws(() => updateWork(app, w.id, w.version, { body: token }, "test"),
+          (e) => e instanceof OrbitError && e.code === "CONFLICT" && e.detail.version === w.version + 1);
+        assert.deepEqual(lookups, [false]);
+        const current = getWork(app, w.id);
+        assert.deepEqual([current.title, current.body, current.version], ["Concurrent", "", w.version + 1]);
+      }
+    } finally {
+      app.db.prepare = prepare;
+    }
+  });
+}
 
 test("listWork: 우선순위 순(P1 먼저)으로, 상태·프로젝트로 거른다", () => {
   const { app, P, Q, agent } = setup();
