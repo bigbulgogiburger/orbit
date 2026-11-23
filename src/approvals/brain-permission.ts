@@ -12,6 +12,7 @@ import { brainFingerprint, getBrain, saveBrain } from "../brains/registry.ts";
 import type { BrainDenial, BrainProfile } from "../brains/types.ts";
 import { type App, developmentMode } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { all, jsonCol } from "../core/db.ts";
 import { onRunEnded } from "../core/hooks.ts";
 import { OrbitError } from "../core/errors.ts";
@@ -92,7 +93,7 @@ function bodyOf(app: App, p: BrainProfile, r: Run, agents: Agent[], denials: Bra
   let workTitle = "(이슈 기록 없음)";
   if (r.workItemId !== null) {
     try {
-      workTitle = line(getWork(app, r.workItemId).title, 120) || "(제목 없음)";
+      workTitle = line(maskOrbitAuth(app, getWork(app, r.workItemId).title), 120) || "(제목 없음)";
     } catch {
       workTitle = r.workItemId;
     }

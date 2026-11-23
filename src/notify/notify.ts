@@ -2,6 +2,7 @@
 // 메신저·webhook 같은 창구는 registerDeliverer 로 끼운다(기본 없음). 같은 dedupeKey 는 한 번만 남는다(같은 경보 반복 방지).
 // 배송 결과는 sent·ambiguous·refused·failed 로 따로 남기고, ambiguous(보냈는지 모름)는 다시 보내지 않는다.
 import { type App, newId } from "../core/app.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { afterCommit, all, migrate, one, run } from "../core/db.ts";
 import { runForApp, shuttingDown, trackBackground } from "../core/drain.ts";
 import { OrbitError, oneOfValue, optText, text } from "../core/errors.ts";
@@ -43,16 +44,22 @@ export function ensureNotify(app: App): void {
 }
 
 const KIND = /^[a-z][a-z0-9._-]{0,39}$/;
+// These notices may contain issue text copied by an older version.
+const ISSUE_NOTICE_KINDS = new Set(["delegate.ready", "delegate.held", "heartbeat.pickup", "sla.warn", "sla.breach"]);
 
 function toNotification(app: App, r: Record<string, unknown>): Notification {
   const id = String(r.id);
+  const kind = String(r.kind);
+  const title = String(r.title);
+  const body = String(r.body);
+  const issueText = ISSUE_NOTICE_KINDS.has(kind);
   return {
     id,
     projectId: r.project_id === null ? null : String(r.project_id),
-    kind: String(r.kind),
+    kind,
     severity: String(r.severity) as Severity,
-    title: String(r.title),
-    body: String(r.body),
+    title: issueText ? maskOrbitAuth(app, title) : title,
+    body: issueText ? maskOrbitAuth(app, body) : body,
     ref: r.ref === null ? null : String(r.ref),
     dedupeKey: r.dedupe_key === null ? null : String(r.dedupe_key),
     at: String(r.at),

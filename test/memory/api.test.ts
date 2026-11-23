@@ -2,6 +2,7 @@
 // 다른 프로젝트 owner·구성원 아닌 approver·viewer 는 403 이고 아무것도 남지 않는다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
+import { run } from "../../src/core/db.ts";
 import { searchMemory } from "../../src/memory/memory.ts";
 import { addPerson } from "../../src/org/projects.ts";
 import type { Project } from "../../src/org/projects.ts";
@@ -77,6 +78,21 @@ test("reject: 인계 문서는 대상(프로젝트·이슈)이 속한 프로젝�
   assert.equal(h2.latest.body, "다음: 스테이징 배포");
   assert.equal((await c.put(`/api/handoff/work/${w.id}`, { body: "이슈 인계" })).status, 200);
   assert.equal((await c.put(`/api/handoff/project/${alpha.id}`, { body: "가".repeat(8193) })).status, 400, "24KB 상한");
+});
+
+test("FX14b RVS-2 masks a legacy issue title before storing its handoff", async () => {
+  const { app, c, alpha } = await world();
+  const created = await c.post("/api/work", { projectId: alpha.id, title: "placeholder" });
+  assert.equal(created.status, 200);
+  const work = created.json as WorkItem;
+  const cookie = "C".repeat(32);
+  run(app.db, "UPDATE work_items SET title = ? WHERE id = ?", `legacy work orbit_sid_4747=${cookie}`, work.id);
+  const response = await c.put(`/api/handoff/work/${work.id}`, { body: "next action" });
+  assert.equal(response.status, 200);
+  const { latest } = response.json as { latest: { title: string; body: string } };
+  assert.equal(latest.title.includes(cookie), false);
+  assert.equal(latest.title, "handoff 문서 - legacy work orbit_sid_4747=***");
+  assert.equal(latest.body, "next action");
 });
 
 test("reject: 모르는 종류로 거르면 400 - 조용히 버리고 '전부'를 돌려주지 않는다", async () => {

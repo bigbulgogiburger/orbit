@@ -146,7 +146,7 @@ function workOfRange(app: Parameters<typeof getWork>[0], projectId: string, root
   if (run === undefined || typeof run.workItemId !== "string") return null;
   try {
     const w = getWork(app, run.workItemId);
-    return w.projectId === projectId ? { id: w.id, title: w.title } : null;
+    return w.projectId === projectId ? { id: w.id, title: maskOrbitAuth(app, w.title) } : null;
   } catch {
     return null;
   }
@@ -257,7 +257,9 @@ route("GET", "/api/work/:id", ({ app, params }) => {
   return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup, blockedBy };
 });
 route("PATCH", "/api/work/:id", asWorkApprover(({ app, params, body, actor }) => updateWork(app, params.id as string, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor)));
-route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, actor }) => transitionWork(app, params.id as string, body.status, actor)));
+route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, actor }) =>
+  maskWorkText(app, transitionWork(app, params.id as string, body.status, actor)),
+));
 
 // ── run ──
 /** 실행 기록 거르기 — status=failed,held(쉼표), hide=observe-read 또는 observe-read-succeeded. 모르는 값은 거절한다. */

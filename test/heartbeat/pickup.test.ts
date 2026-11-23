@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { applyApproval, listApprovals, receiveApproval } from "../../src/approvals/approvals.ts";
 import { REQUIRED_ADMISSIONS, type WorkerRequest, type WorkerResult, hasAdmission, registerAdmission, workerOf } from "../../src/core/hooks.ts";
-import { MAX_RETRIES, STUCK_HOLD, listWakes, reconcile, retryDelayMs, streakOf } from "../../src/heartbeat/index.ts";
+import { MAX_RETRIES, STUCK_HOLD, heartbeatOverview, listWakes, reconcile, retryDelayMs, streakOf } from "../../src/heartbeat/index.ts";
 import type { WorkerLookup } from "../../src/heartbeat/reconcile.ts";
 import { listNotifications } from "../../src/notify/notify.ts";
 import { getAgent } from "../../src/org/agents.ts";
@@ -50,6 +50,27 @@ test("이슈 집기: 일꾼(위임)이 없으면 skipped(no-worker) + info 알�
   const n = listNotifications(w.app, { projectId: w.project.id }).find((x) => x.kind === "heartbeat.pickup");
   assert.equal(n?.severity, "info");
   for (const id of [top.id, low.id]) assert.deepEqual([getWork(w.app, id).status, getWork(w.app, id).assigneeAgentId], ["todo", null], "담당을 바꿨다");
+});
+
+test("FX14b RVS-2 masks legacy issue text before storing wake reasons and notices", async () => {
+  const w = world({ agent: { autoPickup: true } });
+  const item = createWork(w.app, { projectId: w.project.id, title: "placeholder" }, "test");
+  const cookie = "C".repeat(32);
+  const title = `legacy pickup orbit_sid_4747=${cookie}`;
+  w.app.db.prepare("UPDATE work_items SET title = ? WHERE id = ?").run(title, item.id);
+  await tickNone(w.app);
+  const wake = listWakes(w.app).find((row) => row.work === "pickup")!;
+  const notice = w.app.db.prepare("SELECT body FROM notifications WHERE kind = 'heartbeat.pickup'").get()!;
+  assert.deepEqual(
+    [wake.reason.includes(cookie), String(notice.body).includes(cookie)],
+    [false, false],
+    "pickup wake or notice stored an Orbit credential",
+  );
+  assert.match(wake.reason, /legacy pickup orbit_sid_4747=\*\*\*/);
+  w.app.db.prepare("UPDATE wakes SET reason = ? WHERE id = ?").run(title, wake.id);
+  const shown = heartbeatOverview(w.app).wakes.find((row) => row.id === wake.id);
+  assert.equal(shown?.reason, "legacy pickup orbit_sid_4747=***");
+  assert.equal(listWakes(w.app).find((row) => row.id === wake.id)?.reason === title, true);
 });
 
 test("ORB-373 이슈 집기: 일꾼이 있으면 위임하고 결과만 wake에 적는다 - 같은 이슈·같은 version은 다시 위임하지 않는다", async () => {

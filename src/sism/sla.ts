@@ -3,13 +3,14 @@
 // 하트비트 틱 작업 "sla" 가 기한의 75% 가 지나면 주의(warn), 넘기면 긴급(urgent) 알림을 한 번씩 낸다. 완료·취소된 일감은 보지 않는다.
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { all, jsonCol, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, oneOfValue, optText, text } from "../core/errors.ts";
 import { registerTickTask } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { getProject } from "../org/projects.ts";
 import { PRIORITIES } from "../org/schema.ts";
-import { type Priority, type WorkItem, createWork, getWork } from "../org/work.ts";
+import { type Priority, type WorkItem, createWork, getWork, maskWorkText } from "../org/work.ts";
 import { type SlaClock, type SlaPolicy, findCustomer, getSlaPolicy } from "./customers.ts";
 import { SM_KINDS, ensureSism } from "./schema.ts";
 import { utc } from "./time.ts";
@@ -124,7 +125,7 @@ function toRequest(app: App, r: Record<string, unknown>, now: Date): SmRequest {
     projectName: String(r.project_name ?? ""),
     customerId: r.customer_id === null ? null : String(r.customer_id),
     customerName: r.customer_name === null || r.customer_name === undefined ? null : String(r.customer_name),
-    title: w.title,
+    title: maskOrbitAuth(app, w.title),
     kind: w.kind,
     priority: w.priority,
     status: w.status,
@@ -229,16 +230,17 @@ export function respondWork(app: App, workItemId: string, actor: string): { item
   ensureSism(app);
   return tx(app.db, () => {
     const w = getWork(app, workItemId);
-    if (w.respondedAt !== null) return { item: w, already: true };
+    if (w.respondedAt !== null) return { item: maskWorkText(app, w), already: true };
     if (w.status === "cancelled") throw new OrbitError("CONFLICT", "취소된 이슈에는 응답을 기록하지 않아요");
     const at = app.now().toISOString();
     const n = run(app.db, "UPDATE work_items SET responded_at = ?, updated_at = ?, version = version + 1 WHERE id = ? AND responded_at IS NULL", at, at, w.id);
-    if (n !== 1) return { item: getWork(app, w.id), already: true };
+    if (n !== 1) return { item: maskWorkText(app, getWork(app, w.id)), already: true };
+    const item = maskWorkText(app, getWork(app, w.id));
     run(app.db, "INSERT INTO sla_events (work_item_id, kind, target, deadline, warn_at, at) VALUES (?, 'responded', 'respond', ?, NULL, ?)", w.id, w.slaRespondBy, at);
     audit(app, actor, "sism.respond", w.id, { deadline: w.slaRespondBy });
     app.bus.emit("work", { id: w.id, projectId: w.projectId });
     app.bus.emit("sism", { id: w.id, projectId: w.projectId });
-    return { item: getWork(app, w.id), already: false };
+    return { item, already: false };
   });
 }
 
@@ -285,11 +287,12 @@ export function slaTick(app: App, now: Date): { warned: number; breached: number
         const ins = run(app.db, "INSERT OR IGNORE INTO sla_events (work_item_id, kind, target, deadline, warn_at, at) VALUES (?, ?, ?, ?, NULL, ?)", w.id, state, target, deadline, now.toISOString());
         if (ins !== 1) continue;
         const what = TARGET_TEXT[target];
+        const title = maskOrbitAuth(app, w.title).slice(0, 150);
         notify(app, {
           projectId: w.projectId,
           kind: state === "warn" ? "sla.warn" : "sla.breach",
           severity: state === "warn" ? "warn" : "urgent",
-          title: state === "warn" ? `SLA ${what} 기한 임박(75% 지남) - ${w.title.slice(0, 150)}` : `SLA ${what} 기한 넘김 - ${w.title.slice(0, 150)}`,
+          title: state === "warn" ? `SLA ${what} 기한 임박(75% 지남) - ${title}` : `SLA ${what} 기한 넘김 - ${title}`,
           body: `${what} 기한: ${utc(deadline)} (UTC)\n우선순위 ${w.priority}`,
           ref: `#/work/${w.id}`,
           dedupeKey: `sla:${w.id}:${target}:${state}:${deadline}`,

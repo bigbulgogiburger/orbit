@@ -150,6 +150,27 @@ test("ORB-194-B: 위임이 끝나면 후보 카드가 홈 결정에 세어지고
   assert.deepEqual(await attentionAsync(w.app, w.owner), a);
 });
 
+test("FX14b RVS-2 masks the legacy issue title beside a candidate card", async () => {
+  const w = await candidateWorld();
+  const cookie = "C".repeat(32);
+  const legacy = `candidate issue orbit_sid_4747=${cookie}`;
+  w.app.db.prepare("UPDATE work_items SET title = ? WHERE id = ?").run(legacy, w.work.id);
+  const ws = await serve(w.app);
+  const api = client(ws, await login(w.app, ws, w.owner.id));
+  const query = `?head=${w.head}&base=${w.base}`;
+  const path = `/api/projects/${w.project.id}/repos/${w.root}/card${query}`;
+  const detail = await api.get(path);
+  const home = await api.get("/api/attention");
+  assert.equal(detail.status, 200);
+  assert.equal(home.status, 200);
+  const shown = "candidate issue orbit_sid_4747=***";
+  assert.deepEqual((detail.json as { work: unknown }).work, { id: w.work.id, title: shown });
+  const row = (home.json as { items: AttentionItem[] }).items.find((i) => i.href.endsWith(query));
+  assert.equal(row?.kind, "decide");
+  assert.equal(row?.title.endsWith(` · ${shown}`), true, "home candidate title leaked a credential");
+  assert.equal(w.app.db.prepare("SELECT title FROM work_items WHERE id = ?").get(w.work.id)?.title === legacy, true);
+});
+
 // 리뷰 4차: 화면의 오브 기분이 '최근 실행 60건' 창에 기대서, 다른 실행이 쌓이면 같은 자료인데 '쉬는 중'으로 뒤집혔다.
 test("후보 줄은 그 후보를 만든 에이전트를 싣는다(agentId) - 처음과 비동기 길이 같고, 후보가 아닌 줄에는 붙지 않는다", async () => {
   const w = await candidateWorld();
