@@ -213,6 +213,52 @@ test("FX17-2 a secret fixed value blocks issuance and directs the owner to the r
   } finally { await w.close(); }
 });
 
+test("FX18-2 a secret in stored choices blocks issuance for both displayed choices", async t => {
+  const w = await jenkinsWorld();
+  try {
+    const ws = await serve(w.app);
+    const api = client(ws, await login(w.app, ws, w.owner.id));
+    const target = getTarget(w.app, w.target.id);
+    for (const [kind, secret] of [["current token", TOKEN], ["generated token shape", "11" + "a1".repeat(16)]] as const) {
+      target.parameters = { CHANNEL: { kind: "enum", values: [secret, "***"] } };
+      saveTarget(w.app, target);
+      const listed = await api.get(`/api/deploy/targets?projectId=${w.project.id}`);
+      assert.equal(listed.status, 200);
+      assert.ok(!listed.text.includes(secret));
+      const [shown] = (listed.json as { targets: Target[] }).targets;
+      const channel = shown?.parameters.CHANNEL;
+      assert.equal(channel?.kind, "enum");
+      assert.deepEqual(channel.values, ["***", "***"]);
+      for (const [choice, value] of channel.values.entries()) {
+        await t.test(`${kind}: ${choice === 0 ? "default" : "second"} choice`, async () => {
+          const input = { root: w.root, branch: w.branch, reason: "fixture", parameters: { CHANNEL: value } };
+          await assert.rejects(requestCard(w.app, target.id, input, w.owner.id, w.transport),
+            (error: Error) => /SECRET_IN_CARD.*허용 파라미터 규칙에 토큰이 들어 있어요.*규칙에서 빼 주세요/.test(error.message) &&
+              !error.message.includes(secret));
+        });
+      }
+    }
+    assert.equal(one(w.app.db, "SELECT 1 FROM deploy_intents"), undefined);
+    assert.equal(one(w.app.db, "SELECT 1 FROM approvals WHERE kind = 'deploy'"), undefined);
+    assert.equal(w.state.posts, 0);
+  } finally { await w.close(); }
+});
+
+test("FX18-2 public choices, including literal stars, still issue the chosen value", async () => {
+  const w = await jenkinsWorld();
+  try {
+    const target = getTarget(w.app, w.target.id);
+    target.parameters = { CHANNEL: { kind: "enum", values: ["stable", "***"] } };
+    saveTarget(w.app, target);
+    for (const value of ["stable", "***"]) {
+      const input = { root: w.root, branch: w.branch, reason: "fixture", parameters: { CHANNEL: value } };
+      const card = await requestCard(w.app, target.id, input, w.owner.id, w.transport);
+      assert.ok(card.body.split("\n").includes(`CHANNEL = ${JSON.stringify(value)}`));
+    }
+    assert.equal(w.state.posts, 0);
+  } finally { await w.close(); }
+});
+
 test("ORB-412 rejects an exact short token while allowing ordinary words containing it", async () => {
   const w = await world();
   assert.equal((await w.set("token", "prod")).status, 200);

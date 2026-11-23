@@ -119,8 +119,8 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
   try { const remoteUrl = await tryGitAsync(repo.path, ["remote", "get-url", base.remote]); if (remoteUrl.status === 0) repositoryKeysUrl = deployKeySettings(remoteUrl.stdout.trim()); }
   catch { /* An unavailable optional settings link is not a deployment failure. */ }
   const c = await credentials(app, t.id);
-  if (someParameterValue(t.parameters, retainedRuleTokenMatcher(t)) ||
-      Object.values(t.parameters).some(rule => rule.kind === "fixed" && (c.matchesToken(rule.value) || looksLikeJenkinsToken(rule.value)))) {
+  const retained = retainedRuleTokenMatcher(t);
+  if (someParameterValue(t.parameters, value => c.matchesToken(value) || looksLikeJenkinsToken(value) || retained(value))) {
     fail("SECRET_IN_CARD: 허용 파라미터 규칙에 토큰이 들어 있어요 - 규칙에서 빼 주세요");
   }
   const identity=pinnedTransportIdentity(app,t,t.transportIdentity);
