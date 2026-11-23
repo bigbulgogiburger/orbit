@@ -3,6 +3,7 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import type { Approval } from "../../src/approvals/approvals.ts";
+import { run } from "../../src/core/db.ts";
 import { addPerson, createProject, getProject, setMember } from "../../src/org/projects.ts";
 import { getWork, listWork } from "../../src/org/work.ts";
 import { type Customer, type SlaPolicy, type SmRequest, type TimeEntry, getTimeEntry, listCustomers, listSlaPolicies, listTimeEntries } from "../../src/sism/index.ts";
@@ -98,6 +99,36 @@ test("요청 접수·응답: 그 프로젝트의 결정 권한이 있어야 한�
   assert.equal(ok.status, 200);
   assert.equal((ok.json as { already: boolean }).already, false);
   assert.ok(getWork(w.app, out.item.id).respondedAt !== null);
+});
+
+test("FX14b RVS-2 masks legacy issue text returned by SLA requests and respond", async () => {
+  const app = memApp();
+  const owner = addPerson(app, { name: "Owner" }, "test");
+  const project = createProject(app, { name: "Project", mode: "sm" }, "test");
+  const ws = await serve(app);
+  const api = client(ws, await login(app, ws, owner.id));
+  const created = await api.post("/api/sism/requests", { projectId: project.id, kind: "incident", priority: "P1", title: "placeholder" });
+  assert.equal(created.status, 200);
+  const { item } = created.json as { item: WorkItem };
+  const cookie = "C".repeat(32);
+  const csrf = "H".repeat(32);
+  const title = `compatibility request orbit_sid_4747=${cookie}`;
+  const body = `requested service x-orbit-csrf: ${csrf}`;
+  run(app.db, "UPDATE work_items SET title = ?, body = ? WHERE id = ?", title, body, item.id);
+  const list = await api.get(`/api/sism/requests?projectId=${project.id}`);
+  assert.equal(list.status, 200);
+  assert.equal(list.text.includes(cookie), false, "SLA list leaked a credential");
+  assert.equal((list.json as { requests: SmRequest[] }).requests[0]?.title, "compatibility request orbit_sid_4747=***");
+  for (const already of [false, true]) {
+    const response = await api.post(`/api/work/${item.id}/respond`);
+    assert.equal(response.status, 200);
+    assert.equal(response.text.includes(cookie) || response.text.includes(csrf), false, "SLA response leaked a credential");
+    assert.deepEqual(response.json, {
+      already, item: { ...getWork(app, item.id), title: "compatibility request orbit_sid_4747=***", body: "requested service x-orbit-csrf: ***" },
+    });
+  }
+  const saved = getWork(app, item.id);
+  assert.equal(saved.title === title && saved.body === body, true, "SLA response rewrote the legacy text");
 });
 
 test("공수: 내 공수는 결정 권한으로, 남의 공수는 프로젝트 관리자만 - 확정 카드는 승인 카드 API 로 답·적용해야 확정", async () => {

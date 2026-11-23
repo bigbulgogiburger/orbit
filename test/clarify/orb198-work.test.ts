@@ -11,9 +11,10 @@ import { all, one } from "../../src/core/db.ts";
 import { OrbitError } from "../../src/core/errors.ts";
 import { clarifyDraft, clarifyTurn, parseReply, readToolCall, startWorkClarify } from "../../src/clarify/engine.ts";
 import { NEEDS_CHECK, WORK_PURPOSE, type WorkDraft, purposeOf } from "../../src/clarify/purposes.ts";
-import { MAX_TURNS } from "../../src/clarify/store.ts";
+import { MAX_TURNS, createSession, saveSession } from "../../src/clarify/store.ts";
 import { listRuns } from "../../src/org/runs.ts";
 import { git } from "../../src/runner/git.ts";
+import { mintLoginToken } from "../../src/web/auth.ts";
 import { cleanup } from "../web/helpers.ts";
 import { tmp } from "../runner/helpers.ts";
 import { ask, files, seen } from "./helpers.ts";
@@ -130,6 +131,34 @@ test("ORB-198-work 40턴 상한 - 답만 이어져도 모델 턴 40번에서 멈
   const lim = one<{ detail: string }>(w.app.db, "SELECT detail FROM audit WHERE action = 'clarify.result' ORDER BY id DESC LIMIT 1")!;
   assert.match(lim.detail, /"code":"turn-limit"/);
 });
+
+for (const branch of ["turn limit", "model failure"] as const) {
+  test(`FX14b RVS-8 masks stored fallback drafts after ${branch}`, async () => {
+    const w = await workWorld({ options: { scenario: "fail" } });
+    const session = createSession(w.app, { purpose: "work", projectId: w.project.id, agentId: w.agent.id, brain: "reader" }, w.actor);
+    const token = mintLoginToken(w.app, w.owner.id);
+    const cookie = "C".repeat(32);
+    const csrf = "H".repeat(32);
+    session.turns = branch === "turn limit" ? MAX_TURNS : 0;
+    session.slots = { goal: `legacy goal ${token}`, done: `legacy done orbit_sid_4747=${cookie} x-orbit-csrf: ${csrf}` };
+    assert.equal(saveSession(w.app, session, null), true);
+    const before = seen.length;
+    const result = await clarifyDraft(w.app, session.id, w.actor);
+    assert.equal(result.result, "fallback-draft");
+    assert.equal(seen.length - before, branch === "turn limit" ? 0 : 1);
+    const row = one<{ data: string; status: string }>(w.app.db, "SELECT data, status FROM clarify_sessions WHERE id = ?", session.id)!;
+    assert.equal(row.status, "drafted");
+    const { slots, draft } = JSON.parse(row.data) as { slots: typeof session.slots; draft: WorkDraft };
+    assert.equal(slots.goal === session.slots.goal && slots.done === session.slots.done, true, "legacy slots were rewritten");
+    for (const value of [token, cookie, csrf]) {
+      assert.equal(JSON.stringify(result.session).includes(value), false, "fallback response leaked an Orbit credential");
+      assert.equal(JSON.stringify(draft).includes(value), false, "persisted draft contains an Orbit credential");
+    }
+    assert.equal(draft.title, "legacy goal ***");
+    assert.match(draft.body, /legacy goal \*\*\*/);
+    assert.match(draft.body, /legacy done orbit_sid_4747=\*\*\* x-orbit-csrf: \*\*\*/);
+  });
+}
 
 test("ORB-198-work 쓰레기 답 21번(목적 work) - 멈추지 않고 20번에서 서버 초안, 요약은 5·10·15, [지금 초안 만들기]는 언제든", async () => {
   const w = await workWorld({ reply: "이건 JSON 이 아니다 garbage-fragment-xyz" });

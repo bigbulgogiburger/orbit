@@ -73,6 +73,18 @@ test("ORB-200-① 바탕: 쓰기 거부가 있는 위임 run 이 끝나면 권�
   assert.equal(storedPermission(w), "read-only", "발급만으로 권한이 바뀌었다");
 });
 
+test("FX14b RVS-2 masks legacy issue titles before hashing a new permission card", () => {
+  const w = base();
+  const csrf = "C".repeat(32);
+  const title = `legacy evidence x-orbit-csrf: ${csrf}`;
+  run(w.app.db, "UPDATE work_items SET title = ? WHERE id = ?", title, w.work.id);
+  endedRun(w);
+  const card = cards(w)[0]!;
+  assert.equal(card.body.includes(csrf), false);
+  assert.ok(card.body.includes("legacy evidence x-orbit-csrf: ***"));
+  assert.equal(one<{ title: string }>(w.app.db, "SELECT title FROM work_items WHERE id = ?", w.work.id)?.title === title, true);
+});
+
 test("ORB-200-① 실제 위임: 읽기 전용 fake(deny) 위임이 끝나면 run 에 거부·지문이 남고 요청 1장 - 같은 run 으로 다시 불러도 늘지 않는다", async () => {
   const w = base();
   const out = await delegate(w.app, { workItemId: w.work.id, actor: "person:test", trigger: "human" });

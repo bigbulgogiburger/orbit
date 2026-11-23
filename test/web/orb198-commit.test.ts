@@ -6,7 +6,7 @@ import test, { after } from "node:test";
 import { createBudget, usageOfBudget } from "../../src/budget/budget.ts";
 import { all, one, run } from "../../src/core/db.ts";
 import { createSession, ensureClarify, saveSession } from "../../src/clarify/store.ts";
-import { delegationDone } from "../../src/delegate/index.ts";
+import { delegationDone, proposeDelegateStart } from "../../src/delegate/index.ts";
 import { updateAgent } from "../../src/org/agents.ts";
 import { addPerson } from "../../src/org/projects.ts";
 import { listRuns } from "../../src/org/runs.ts";
@@ -116,6 +116,73 @@ for (const surface of ["detail", "lists", "delegate", "priority"] as const) {
     assert.match(text, /legacy body: x-orbit-csrf: \*\*\*/);
   });
 }
+
+for (const surface of ["transition", "attention", "start card"] as const) {
+  test(`FX14b RVS-2 masks legacy issue credentials in ${surface}`, async () => {
+    const w = await web();
+    const values = ["L".repeat(32), "C".repeat(32), "H".repeat(32)];
+    const [link, cookie, csrf] = values;
+    const title = `old title /login?t=${link} orbit_sid_4747=${cookie} x-orbit-csrf: ${csrf}`;
+    const body = `old body\nhttp://localhost:4747/login?t=${link}\norbit_sid_4747=${cookie}\nx-orbit-csrf: ${csrf}`;
+    const maskedTitle = "old title /login?t=*** orbit_sid_4747=*** x-orbit-csrf: ***";
+    const maskedBody = "old body\nhttp://localhost:4747/login?t=***\norbit_sid_4747=***\nx-orbit-csrf: ***";
+    const item = createWork(w.app, { projectId: w.project.id, title: "placeholder", assigneeAgentId: w.agent.id }, "test");
+    run(w.app.db, "UPDATE work_items SET title = ?, body = ? WHERE id = ?", title, body, item.id);
+    const path = `/api/work/${item.id}`;
+    if (surface === "transition") {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const response = await w.o.post(`${path}/transition`, { status: "blocked" });
+        assert.equal(response.status, 200);
+        for (const value of values) assert.equal(response.text.includes(value), false, "transition leaked an Orbit credential");
+        assert.deepEqual(response.json, { ...getWork(w.app, item.id), title: maskedTitle, body: maskedBody });
+        assert.equal(getWork(w.app, item.id).version, item.version + 1);
+      }
+    } else if (surface === "attention") {
+      const ordinary = createWork(w.app, { projectId: w.project.id, title: "ordinary blocked issue" }, "test");
+      run(w.app.db, "UPDATE work_items SET status = 'blocked' WHERE id IN (?, ?)", item.id, ordinary.id);
+      const response = await w.o.get("/api/attention");
+      assert.equal(response.status, 200);
+      for (const value of values) assert.equal(response.text.includes(value), false, "attention leaked an Orbit credential");
+      const { items } = response.json as { items: { kind: string; href: string; title: string; workOrigin?: string }[] };
+      const issue = items.find((entry) => entry.href === `#/work/${item.id}`);
+      assert.equal(issue?.kind, "blocked");
+      assert.equal(issue?.workOrigin, "ordinary");
+      assert.equal(issue?.title, `${w.project.name} · ${maskedTitle}`);
+      assert.equal(items.find((entry) => entry.href === `#/work/${ordinary.id}`)?.title, `${w.project.name} · ordinary blocked issue`);
+    } else {
+      const { approval } = proposeDelegateStart(w.app, { workItemId: item.id, actor: w.actor });
+      assert.ok(approval);
+      const response = await w.o.get(`/api/approvals/${approval.id}`);
+      assert.equal(response.status, 200);
+      for (const value of values) assert.equal(response.text.includes(value), false, "new start card leaked an Orbit credential");
+      assert.ok(approval.body.includes(maskedTitle));
+      const stored = one<{ title: string; body: string }>(w.app.db, "SELECT title, body FROM approvals WHERE id = ?", approval.id)!;
+      for (const value of values) assert.equal((stored.title + stored.body).includes(value), false, "new start card stored an Orbit credential");
+    }
+    const stored = getWork(w.app, item.id);
+    assert.equal(stored.title === title && stored.body === body, true, "the legacy issue text changed in storage");
+  });
+}
+
+test("FX14b RVS-2 masks already stored issue notices in the feed and notification list", async () => {
+  const w = await web();
+  const work = createWork(w.app, { projectId: w.project.id, title: "old issue" }, "test");
+  const cookie = "C".repeat(32);
+  const csrf = "H".repeat(32);
+  const title = `old issue orbit_sid_4747=${cookie}`;
+  const body = `old detail x-orbit-csrf: ${csrf}`;
+  run(w.app.db, "INSERT INTO notifications (id, project_id, kind, severity, title, body, ref, at) VALUES (?, ?, 'delegate.held', 'warn', ?, ?, ?, ?)",
+    "ntf-legacy", w.project.id, title, body, `#/work/${work.id}`, w.app.now().toISOString());
+  for (const path of ["/api/notifications", "/api/attention"]) {
+    const response = await w.o.get(path);
+    assert.equal(response.status, 200);
+    assert.equal(response.text.includes(cookie) || response.text.includes(csrf), false, `legacy issue notice leaked credentials at ${path}`);
+    assert.ok(response.text.includes("old issue orbit_sid_4747=***"));
+    assert.ok(response.text.includes("old detail x-orbit-csrf: ***"));
+  }
+  const saved = one<{ title: string; body: string }>(w.app.db, "SELECT title, body FROM notifications WHERE id = ?", "ntf-legacy");
+  assert.equal(saved?.title === title && saved?.body === body, true, "the legacy notice changed in storage");
+});
 
 type View = { id: string; status: string; asked: number; turns: number; draft: { title: string; body: string; kind: string; priority: string } | null; workItemId: string | null; repo: { read: boolean; reason: string | null } | null };
 type Turn = { session: View; result: string };

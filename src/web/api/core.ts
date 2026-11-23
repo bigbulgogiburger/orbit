@@ -22,7 +22,7 @@ import { unattendedView } from "../../heartbeat/gates.ts";
 import { getSource, openIssuesBySource } from "../../observe/store.ts";
 import { agentRunStates, endRun, hasSuccessfulObserveReads, listRunPage, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
-import { type WorkFilter, type WorkStatus, createWork, getWork, listWork, maskWorkText, transitionWork, updateWork, workBlockedBy, workCounts } from "../../org/work.ts";
+import { type WorkFilter, type WorkStatus, createWork, getWork, listWork, maskWorkText, transitionWork, updateWork, workBlockedBy, workCounts, workTextMasker } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
@@ -146,7 +146,7 @@ function workOfRange(app: Parameters<typeof getWork>[0], projectId: string, root
   if (run === undefined || typeof run.workItemId !== "string") return null;
   try {
     const w = getWork(app, run.workItemId);
-    return w.projectId === projectId ? { id: w.id, title: w.title } : null;
+    return w.projectId === projectId ? { id: w.id, title: maskOrbitAuth(app, w.title) } : null;
   } catch {
     return null;
   }
@@ -215,7 +215,7 @@ route("POST", "/api/goals/:id/status", ({ app, params, body, actor, person }) =>
   return setGoalStatus(app, params.id as string, body.status, actor);
 });
 function listWorkForView(app: App, filter: WorkFilter) {
-  return listWork(app, filter).map((work) => maskWorkText(app, work));
+  return listWork(app, filter).map(workTextMasker(app));
 }
 
 route("GET", "/api/work", ({ app, query }) => {
@@ -257,7 +257,9 @@ route("GET", "/api/work/:id", ({ app, params }) => {
   return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup, blockedBy };
 });
 route("PATCH", "/api/work/:id", asWorkApprover(({ app, params, body, actor }) => updateWork(app, params.id as string, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor)));
-route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, actor }) => transitionWork(app, params.id as string, body.status, actor)));
+route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, actor }) =>
+  maskWorkText(app, transitionWork(app, params.id as string, body.status, actor)),
+));
 
 // ── run ──
 /** 실행 기록 거르기 — status=failed,held(쉼표), hide=observe-read 또는 observe-read-succeeded. 모르는 값은 거절한다. */

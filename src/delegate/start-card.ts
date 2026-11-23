@@ -10,6 +10,7 @@ import { type Approval, type ApprovalOption, approvalViewHash, cardIdFor, ensure
 import { getBrain } from "../brains/index.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { josa } from "../core/josa.ts";
 import { all, one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
@@ -155,11 +156,12 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
   if (pendingFor(app, o.workItemId)) return { outcome: "queued", approval: null };
   const { snap, work, agent, repo } = snapshotFor(app, o.workItemId, o.agentId);
   const project = getProject(app, work.projectId);
-  const workTitle = clean(work.title, 120);
+  const safeTitle = maskOrbitAuth(app, work.title);
+  const workTitle = clean(safeTitle, 120);
   const title = clean(`${project.name}: '${workTitle}'${josa(workTitle, "을", "를")} ${agent.name} 에게 위임할까요?`, 200);
   const body = [
     // 사람 말로(ORB-291 S74) — 영어 종류·'v1' 대신 우선순위·종류·몇 번째 판
-    `이슈: ${clean(work.title, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${work.version}번째 판)`,
+    `이슈: ${clean(safeTitle, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${work.version}번째 판)`,
     `담당 에이전트: ${agent.name} · 모델: ${snap.brain}`,
     `저장소: ${repo.name} · 기본 브랜치 ${repo.branch} 의 커밋 ${snap.baseCommit.slice(0, 12)} 에서 시작`,
     `출처: ${clean(originText(work), 120)} · 만든 이: ${clean(creatorName(app, work.createdBy), 80)}`,

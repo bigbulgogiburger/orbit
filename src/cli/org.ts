@@ -12,7 +12,7 @@ import { createAgent, listAgents, setAgentStatus } from "../org/agents.ts";
 import { createGoal, goalTree, type GoalProgress } from "../org/goals.ts";
 import { addPerson, createProject, getProject, listPeople, syncProjects } from "../org/projects.ts";
 import { WORK_STATUSES } from "../org/schema.ts";
-import { type WorkStatus, createWork, listWork, transitionWork } from "../org/work.ts";
+import { type WorkStatus, createWork, listWork, maskWorkText, transitionWork, workTextMasker } from "../org/work.ts";
 import { EXIT, type Io, UsageError, missingArgument, parseArgs, str } from "./common.ts";
 import { commandOf } from "./registry.ts";
 
@@ -131,7 +131,7 @@ export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | 
       case "work list": {
         const st = str(p.flags.status);
         if (st !== undefined && !(WORK_STATUSES as readonly string[]).includes(st)) throw new UsageError(`상태는 ${WORK_STATUSES.join("·")}`);
-        const xs = listWork(app, { projectId: str(p.flags.project), status: st as WorkStatus | undefined });
+        const xs = listWork(app, { projectId: str(p.flags.project), status: st as WorkStatus | undefined }).map(workTextMasker(app));
         show({ items: xs }, xs.length === 0 ? "이슈가 없다" : xs.map((w) => `${w.id}  [${w.status}] ${w.priority} ${w.title}`).join("\n"));
         return EXIT.ok;
       }
@@ -142,7 +142,7 @@ export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | 
       }
       case "work move": {
         const w = transitionWork(app, need(0, "이슈 id"), need(1, "상태"), actor);
-        show({ item: w }, `${w.id}: ${w.status}`);
+        show({ item: maskWorkText(app, w) }, `${w.id}: ${w.status}`);
         return EXIT.ok;
       }
       case "brain list": {

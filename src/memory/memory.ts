@@ -10,6 +10,7 @@ import { type Approval, approvalDeadlinePassed, approvalEffectLive, approvalMemo
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { afterCommit, all, migrate, one, run, tx } from "../core/db.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { OrbitError, isId, oneOfValue, text } from "../core/errors.ts";
 import { type ContextPart, onRunEnded, registerContext, registerTickTask } from "../core/hooks.ts";
 import { getProject } from "../org/projects.ts";
@@ -469,7 +470,8 @@ export function putHandoff(app: App, scope: unknown, id: unknown, i: { body: unk
   if (Buffer.byteLength(body, "utf8") > HANDOFF_MAX_BYTES) throw new OrbitError("BAD_INPUT", `handoff 문서는 ${HANDOFF_MAX_BYTES / 1024}KB 이하여야 해요`);
   const cur = getHandoff(app, t.scope, t.targetId);
   if (i.baseId !== undefined && i.baseId !== null && i.baseId !== (cur.latest?.id ?? "")) throw new OrbitError("CONFLICT", "그 사이 handoff 문서의 새 판이 생겼어요 - 새로 읽고 고치세요");
-  addMemory(app, { projectId: t.projectId, kind: "handoff", title: `handoff 문서 - ${t.label}`, body, ref: handoffRef(t.scope, t.targetId), workItemId: t.workItemId }, actor);
+  const label = t.scope === "work" ? maskOrbitAuth(app, t.label) : t.label;
+  addMemory(app, { projectId: t.projectId, kind: "handoff", title: `handoff 문서 - ${label}`, body, ref: handoffRef(t.scope, t.targetId), workItemId: t.workItemId }, actor);
   return getHandoff(app, t.scope, t.targetId);
 }
 
@@ -586,7 +588,7 @@ const ERROR_LINE = /error|exception|fatal|panic|traceback|fail|denied|refused|ti
 function workBodyOf(app: App, workItemId: string | null): string {
   if (workItemId === null) return "";
   try {
-    const masked = maskFor(app)(getWork(app, workItemId).body); // GUARD:orb187-mask-then-cut
+    const masked = maskFor(app)(maskOrbitAuth(app, getWork(app, workItemId).body)); // GUARD:orb187-mask-then-cut
     const errors = masked.split("\n").flatMap((line) => {
       const l = line.trim();
       const m = ERROR_LINE.exec(l);
@@ -607,7 +609,7 @@ const RUN_STATUS_LABEL: Readonly<Record<string, string>> = { succeeded: "성공"
 function workTitleOf(app: App, workItemId: string | null): string {
   if (workItemId === null) return "";
   try {
-    return [...maskFor(app)(getWork(app, workItemId).title)].slice(0, 80).join(""); // GUARD:orb187-mask-then-cut — 자른 뒤 가리면 비밀 앞부분이 남는다
+    return [...maskFor(app)(maskOrbitAuth(app, getWork(app, workItemId).title))].slice(0, 80).join(""); // GUARD:orb187-mask-then-cut — 자른 뒤 가리면 비밀 앞부분이 남는다
   } catch {
     return "";
   }

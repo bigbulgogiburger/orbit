@@ -21,7 +21,7 @@ import { runForApp, shutdownSignal, shuttingDown } from "../core/drain.ts";
 import { registerService } from "../daemon/services.ts";
 import { getProject } from "../org/projects.ts";
 import { type Run, endRun, getRun, startRun, touchRun } from "../org/runs.ts";
-import { getWork } from "../org/work.ts";
+import { getWork, maskWorkText } from "../org/work.ts";
 import { commonDir } from "../runner/git.ts";
 import { outputMasker, secretValues } from "../runner/secrets.ts";
 import { loadReceipts, storeFor } from "../runner/store.ts";
@@ -168,7 +168,7 @@ function promptFor(app: App, r: Run): string {
   let work = "";
   if (r.workItemId !== null) {
     try {
-      const w = getWork(app, r.workItemId);
+      const w = maskWorkText(app, getWork(app, r.workItemId));
       work = mask(`${w.title}\n\n${w.body}`).slice(0, 8000);
     } catch {
       work = "";
