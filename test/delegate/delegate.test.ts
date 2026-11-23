@@ -9,7 +9,7 @@ import { join } from "node:path";
 import test, { after } from "node:test";
 import { saveBrain } from "../../src/brains/index.ts";
 import { cancelDelegate, beginDelegate, delegate, delegationDone, promptFor, sweepLeftoverWorktrees } from "../../src/delegate/index.ts";
-import { all } from "../../src/core/db.ts";
+import { all, one, run } from "../../src/core/db.ts";
 import { OrbitError } from "../../src/core/errors.ts";
 import { checkoutWork, getWork } from "../../src/org/work.ts";
 import { endRun, listRuns, startRun } from "../../src/org/runs.ts";
@@ -284,6 +284,8 @@ test("reject: 모델이 끝났다고 했지만 바뀐 파일이 없다(ok) - 보
 
 test("reject: 사전 검사가 막으면 run 은 보류(이유 기록)이고 이슈는 할 일로 남는다 - 작업공간도 모델도 없다", async () => {
   const w = world();
+  const legacyTitle = `기존 이슈 x-orbit-csrf: required /login?t=${"L".repeat(32)}`;
+  run(w.app.db, "UPDATE work_items SET title = ? WHERE id = ?", legacyTitle, w.work.id);
   gate.block = (r) => r.kind === "delegate";
   try {
     const s = (await beginDelegate(w.app, human(w.work.id)));
@@ -298,6 +300,13 @@ test("reject: 사전 검사가 막으면 run 은 보류(이유 기록)이고 이
     const wi = getWork(w.app, w.work.id);
     assert.equal(wi.status, "todo");
     assert.equal(wi.checkoutRunId, null);
+    assert.equal(wi.title, legacyTitle);
+    const notice = one<{ title: string; body: string; code: string }>(w.app.db,
+      "SELECT title, body, code FROM notifications WHERE kind = 'delegate.held' AND dedupe_key = ?", `delegate:${s.runId}`);
+    assert.ok(notice, "위임 보류 알림을 저장했다");
+    assert.equal(notice.title, "위임 보류: 기존 이슈 x-orbit-csrf: required /login?t=***");
+    assert.equal(notice.body, "사전 검사에서 막혔어요 - 시험이 막았다");
+    assert.equal(notice.code, "TEST_GATE");
     assert.deepEqual(leftoverWorktrees(w), []);
   } finally {
     gate.block = null;

@@ -112,11 +112,56 @@ for (const surface of ["detail", "lists", "delegate", "priority"] as const) {
       assert.equal(result.status, 200);
       const row = stored()!;
       assert.equal(row.priority, "P2");
-      text = JSON.stringify({ response: result.json, row });
+      assert.equal(row.title === title && row.body === body, true, "priority patch rewrote the stored issue text");
+      text = result.text;
     }
     assert.equal(text.includes(token) || text.includes(shaped), false);
     assert.match(text, /legacy title: \*\*\*/);
     assert.match(text, /legacy body: x-orbit-csrf: \*\*\*/);
+  });
+}
+
+for (const field of ["assigneeAgentId", "title", "body"] as const) {
+  test(`RVU-6b patching ${field} masks the response and writes only the requested issue text`, async () => {
+    const w = await web();
+    const item = createWork(w.app, { projectId: w.project.id, title: "placeholder" }, "test");
+    const legacyTitle = `Legacy title /login?t=${"L".repeat(32)}`;
+    const legacyBody = `Legacy body x-orbit-csrf: required\n/login?t=${"B".repeat(32)}`;
+    run(w.app.db, "UPDATE work_items SET title = ?, body = ? WHERE id = ?", legacyTitle, legacyBody, item.id);
+    w.app.db.exec(`
+      CREATE TEMP TABLE work_text_updates (field TEXT);
+      CREATE TEMP TRIGGER watch_work_title AFTER UPDATE OF title ON work_items
+        BEGIN INSERT INTO work_text_updates VALUES ('title'); END;
+      CREATE TEMP TRIGGER watch_work_body AFTER UPDATE OF body ON work_items
+        BEGIN INSERT INTO work_text_updates VALUES ('body'); END;
+    `);
+
+    const changedText = `Edited text /login?t=${"N".repeat(32)}`;
+    const maskedEdit = "Edited text /login?t=***";
+    const assignee = field === "assigneeAgentId" ? w.agent.id : null;
+    const result = await w.o.patch(`/api/work/${item.id}`, {
+      version: item.version,
+      [field]: field === "assigneeAgentId" ? assignee : changedText,
+    });
+
+    assert.equal(result.status, 200, result.text);
+    const stored = getWork(w.app, item.id);
+    assert.deepEqual(
+      { title: stored.title, body: stored.body, assignee: stored.assigneeAgentId, version: stored.version },
+      {
+        title: field === "title" ? maskedEdit : legacyTitle,
+        body: field === "body" ? maskedEdit : legacyBody,
+        assignee,
+        version: item.version + 1,
+      },
+    );
+    const writtenFields = all<{ field: string }>(w.app.db, "SELECT field FROM work_text_updates").map((row) => row.field);
+    assert.deepEqual(writtenFields, field === "assigneeAgentId" ? [] : [field]);
+    assert.deepEqual(result.json, {
+      ...stored,
+      title: field === "title" ? maskedEdit : "Legacy title /login?t=***",
+      body: field === "body" ? maskedEdit : "Legacy body x-orbit-csrf: required\n/login?t=***",
+    });
   });
 }
 
