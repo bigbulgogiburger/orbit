@@ -238,18 +238,19 @@ test("ORB-346 ESTOP reset preserves a later source edited while an earlier sourc
 test("ORB-346 metric completion preserves source metadata changed during numeric reads", async () => {
   const w = await world();
   const pendingHost = { key: "ssh-ed25519 AAAApending", fingerprint: "pending-during-read" };
-  const pendingSaved = Promise.withResolvers<void>();
+  let markPendingSaved!: () => void;
+  const pendingSaved = new Promise<void>(resolve => { markPendingSaved = resolve; });
   let cpuReads = 0;
   injectTool(w.app, async (_tool, args) => {
     const command = args.at(-1)!;
-    if (command.includes("'tail'")) await pendingSaved.promise;
+    if (command.includes("'tail'")) await pendingSaved;
     let stdout = "";
     if (command.includes("/proc/stat")) {
       if (cpuReads === 0) {
         const latest = getSource(w.app, w.source.id);
         latest.pendingHost = pendingHost;
         saveSource(w.app, latest);
-        pendingSaved.resolve();
+        markPendingSaved();
       }
       stdout = stat(++cpuReads * 95, cpuReads * 5);
     }
@@ -301,9 +302,10 @@ function toolResult(stdout: string, exitCode = 0, stderr = ""): Awaited<ReturnTy
 
 test("OB1d RVX-1 retries only the SSH reads rejected by a server that admits one connection", async () => {
   const w = await world();
-  const firstWave = Promise.withResolvers<void>();
+  let finishFirstWave!: () => void;
+  const firstWave = new Promise<void>(resolve => { finishFirstWave = resolve; });
   const timeout = new AbortController();
-  const initial = Promise.race([firstWave.promise, setTimeout(8000, undefined, { signal: timeout.signal })]);
+  const initial = Promise.race([firstWave, setTimeout(8000, undefined, { signal: timeout.signal })]);
   const calls: { command: string; cwd: string; start: number; finish: number; rejected: boolean; active: number }[] = [];
   let active = 0;
   let cpu = 0;
@@ -311,7 +313,7 @@ test("OB1d RVX-1 retries only the SSH reads rejected by a server that admits one
     const command = args.at(-1)!;
     const call = { command, cwd, start: performance.now(), finish: 0, rejected: active > 0, active: ++active };
     calls.push(call);
-    if (calls.length === 4) firstWave.resolve();
+    if (calls.length === 4) finishFirstWave();
     // Keep the first connection authenticating while the other initial connections arrive.
     if (calls.length <= 4) await initial;
     else {
@@ -378,14 +380,15 @@ test("OB1d RVX-1 does not retry classified SSH failures and bounds unknown failu
 
 test("OB1d RVX-1 checks ESTOP before launching a serial retry", async () => {
   const w = await world();
-  const firstWave = Promise.withResolvers<void>();
+  let finishFirstWave!: () => void;
+  const firstWave = new Promise<void>(resolve => { finishFirstWave = resolve; });
   const timeout = new AbortController();
-  const initial = Promise.race([firstWave.promise, setTimeout(8000, undefined, { signal: timeout.signal })]);
+  const initial = Promise.race([firstWave, setTimeout(8000, undefined, { signal: timeout.signal })]);
   let calls = 0;
   injectTool(w.app, async (_cli, args) => {
     if (++calls === 4) {
       setEstop(w.app, { on: true, by: "test" });
-      firstWave.resolve();
+      finishFirstWave();
     }
     await initial;
     return args.at(-1)!.includes("/proc/stat") ? toolResult("", 255, "kex_exchange_identification: read: Connection reset") : toolResult("");
