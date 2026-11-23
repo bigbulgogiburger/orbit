@@ -3,7 +3,7 @@
 import { listApprovals } from "../approvals/approvals.ts";
 import { budgetNoticeLive } from "../budget/budget.ts";
 import type { App } from "../core/app.ts";
-import { maskOrbitAuth } from "../core/auth-secrets.ts";
+import { orbitAuthMasker } from "../core/auth-secrets.ts";
 import { listAgents } from "../org/agents.ts";
 import { type Person, type Project, type ProjectRepo, canApprove, listProjects } from "../org/projects.ts";
 import { type Run, listRuns } from "../org/runs.ts";
@@ -256,6 +256,7 @@ function liveNotice(app: App): (n: Notification) => boolean {
 
 function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Project, r: ProjectRepo) => RepoCards): Attention {
   const items: AttentionItem[] = [];
+  const mask = orbitAuthMasker(app);
   const push = (kind: AttentionKind, i: Omit<AttentionItem, "kind" | "mark">): void => {
     items.push({ kind, mark: MARK[kind], ...i });
   };
@@ -295,7 +296,7 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
       // 제목은 해시 대신 이슈 제목(ORB-369 J6-1: 해시만으로는 어느 이슈의 결정인지 몰랐다). 같은 제목이 또 나오면 둘째부터 짧은 해시를 끝에 붙여 가른다.
       const seen = new Set<string>();
       for (const { c, cs } of candidates) {
-        const plain = `${title} · ${maskOrbitAuth(app, c.workTitle)}`;
+        const plain = `${title} · ${mask(c.workTitle)}`;
         const label = seen.has(plain) ? `${plain} · ${c.head.slice(0, 7)}` : plain;
         seen.add(plain);
         const candidateHref = `${href}?head=${c.head}&base=${c.base}`;
@@ -305,7 +306,7 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
     }
     for (const w of listWork(app, { projectId: p.id, status: "blocked", limit: 20, withOrigin: true })) {
       push("blocked", {
-        title: `${p.name} · ${maskOrbitAuth(app, w.title)}`, why: "이슈가 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt,
+        title: `${p.name} · ${mask(w.title)}`, why: "이슈가 막혔어요", projectId: p.id, href: `#/work/${w.id}`, at: w.updatedAt,
         workOrigin: w.workOrigin ?? "unknown",
       });
     }

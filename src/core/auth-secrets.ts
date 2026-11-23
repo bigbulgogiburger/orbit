@@ -31,26 +31,38 @@ export function registerSessionSecrets(app: App, source: SessionSecrets): () => 
   return () => { sources.delete(source); };
 }
 
-/** The CLI may mint links in a different process. Match against the shared hashes without storing raw links. */
-function loginSecretsIn(app: App, candidates: string[]): string[] {
-  if (!one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'web_tokens'")) return [];
+/** The CLI may mint links in a different process, so read the shared hashes. */
+function activeLoginHashes(app: App): ReadonlySet<string> {
+  if (!one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'web_tokens'")) return new Set();
   const rows = all<{ token_hash: string }>(app.db, "SELECT token_hash FROM web_tokens WHERE used_at IS NULL AND expires_at >= ?", app.now().toISOString());
-  if (rows.length === 0) return [];
-  const hashes = new Set(rows.map((row) => row.token_hash));
-  return [...new Set(candidates)].filter((token) => hashes.has(loginTokenHash(token)));
+  return new Set(rows.map((row) => row.token_hash));
+}
+
+/** Use one masker per synchronous response. Read login hashes only on the first candidate. */
+export function orbitAuthMasker(app: App): (text: string) => string {
+  let hashes: ReadonlySet<string> | undefined;
+  return (text) => {
+    let out = text;
+    for (const re of authShapes) out = out.replace(re, `$1${MASKED_SECRET}`);
+    const runs = out.match(tokenRuns);
+    if (!runs) return out;
+    // Only a complete run can be a pasted login token. Live session values are
+    // already available in memory and can still be matched inside a longer run.
+    const candidates = runs.filter((word) => word.length === TOKEN_LENGTH);
+    const values: string[] = [];
+    if (candidates.length > 0) {
+      const active = hashes ??= activeLoginHashes(app);
+      if (active.size > 0) {
+        for (const candidate of new Set(candidates)) if (active.has(loginTokenHash(candidate))) values.push(candidate);
+      }
+    }
+    for (const source of sessionSecrets.get(app) ?? []) {
+      for (const value of source()) if (out.includes(value)) values.push(value);
+    }
+    return values.length > 0 ? outputMasker(values)(out) : out;
+  };
 }
 
 export function maskOrbitAuth(app: App, text: string): string {
-  let out = text;
-  for (const re of authShapes) out = out.replace(re, `$1${MASKED_SECRET}`);
-  const runs = out.match(tokenRuns);
-  if (!runs) return out;
-  // Only a complete run can be a pasted login token. Live session values are
-  // already available in memory and can still be matched inside a longer run.
-  const candidates = runs.filter((word) => word.length === TOKEN_LENGTH);
-  const values = candidates.length === 0 ? [] : loginSecretsIn(app, candidates);
-  for (const source of sessionSecrets.get(app) ?? []) {
-    for (const value of source()) if (out.includes(value)) values.push(value);
-  }
-  return values.length > 0 ? outputMasker(values)(out) : out;
+  return orbitAuthMasker(app)(text);
 }

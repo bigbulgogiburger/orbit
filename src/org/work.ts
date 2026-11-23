@@ -2,7 +2,7 @@
 // 체크아웃: 조건부 UPDATE 한 줄이 1행을 바꿨을 때만 내 것이다 — 두 run 이 동시에 집어도 하나만 성공한다(같은 일 두 번 방지).
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
-import { maskOrbitAuth } from "../core/auth-secrets.ts";
+import { maskOrbitAuth, orbitAuthMasker } from "../core/auth-secrets.ts";
 import { all, jsonCol, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, oneOfValue, optText, text } from "../core/errors.ts";
 import { PRIORITIES, WORK_KINDS, WORK_SOURCES, WORK_STATUSES, ensureOrg } from "./schema.ts";
@@ -89,7 +89,12 @@ export function getWork(app: App, id: string): WorkItem {
 
 /** Shield legacy issue text when presenting it or using it as model input. */
 export function maskWorkText(app: App, work: WorkItem): WorkItem {
-  return { ...work, title: maskOrbitAuth(app, work.title), body: maskOrbitAuth(app, work.body) };
+  return workTextMasker(app)(work);
+}
+
+export function workTextMasker(app: App): (work: WorkItem) => WorkItem {
+  const mask = orbitAuthMasker(app);
+  return (work) => ({ ...work, title: mask(work.title), body: mask(work.body) });
 }
 
 /** 제목·우선순위 수정과 무관하게 이슈를 막힘으로 보낸 마지막 감사 사건을 읽는다. */

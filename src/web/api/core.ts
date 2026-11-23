@@ -22,7 +22,7 @@ import { unattendedView } from "../../heartbeat/gates.ts";
 import { getSource, openIssuesBySource } from "../../observe/store.ts";
 import { agentRunStates, endRun, hasSuccessfulObserveReads, listRunPage, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
-import { type WorkFilter, type WorkStatus, createWork, getWork, listWork, maskWorkText, transitionWork, updateWork, workBlockedBy, workCounts } from "../../org/work.ts";
+import { type WorkFilter, type WorkStatus, createWork, getWork, listWork, maskWorkText, transitionWork, updateWork, workBlockedBy, workCounts, workTextMasker } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
@@ -215,7 +215,7 @@ route("POST", "/api/goals/:id/status", ({ app, params, body, actor, person }) =>
   return setGoalStatus(app, params.id as string, body.status, actor);
 });
 function listWorkForView(app: App, filter: WorkFilter) {
-  return listWork(app, filter).map((work) => maskWorkText(app, work));
+  return listWork(app, filter).map(workTextMasker(app));
 }
 
 route("GET", "/api/work", ({ app, query }) => {
