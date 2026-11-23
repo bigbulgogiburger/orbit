@@ -203,7 +203,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
         const fence = cliExternalFence(home, io.env, trust);
         let o: Awaited<ReturnType<typeof runCheck>>;
         try {
-          o = await runCheck({ repoDir, home, env: io.env, base: str(p.flags.base), head: str(p.flags.head), now: io.now, admit: fence.admit });
+          o = await runCheck({ repoDir, home, env: io.env, app: fence.app, base: str(p.flags.base), head: str(p.flags.head), now: io.now, admit: fence.admit });
         } finally {
           fence.close();
         }

@@ -451,7 +451,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
         throw new OrbitError("HOLD", `${adm.code}: ${adm.reason}`);
       }
     };
-    const chk = await runCheck({ repoDir: c.repo.path, home: app.home, env: app.env, head: commit, base: c.base, now: app.now, wrap: pick.wrap, admit: outside, readContext: (o) => readContextOff(app, o), beforeLaunch });
+    const chk = await runCheck({ repoDir: c.repo.path, home: app.home, env: app.env, app, head: commit, base: c.base, now: app.now, wrap: pick.wrap, admit: outside, readContext: (o) => readContextOff(app, o), beforeLaunch });
     audit(app, c.actor, "delegate.check", c.runId, { outcome: chk.kind });
     app.bus.emit("receipt", { projectId: w.projectId });
     if (chk.kind === "refused") return finish("held", "check-refused", "blocked", { summary: "후보를 검사하지 못했어요", error: `${chk.code}: ${chk.message}` });

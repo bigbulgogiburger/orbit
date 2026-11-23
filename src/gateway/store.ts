@@ -274,13 +274,20 @@ export function secretPresent(app: App, ch: Channel): boolean {
 }
 
 /** 창구 비밀 값을 읽는다. 없으면 null — 부르는 쪽이 failed("비밀 환경변수 없음")로 남긴다. */
-export function secretOf(app: App, ch: Channel): string | null {
+export function secretOf(app: App, ch: Pick<Channel, "secretEnv">): string | null {
   if (ch.secretEnv === null) return null;
   try {
     return readSecret(ch.secretEnv, app.env);
   } catch {
     return null;
   }
+}
+
+/** Read current channel secrets for redaction, including disabled channels that can appear in older logs. */
+export function channelSecretValues(app: App): string[] {
+  if (!one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'channels'")) return [];
+  const names = all<{ secret_env: string }>(app.db, "SELECT DISTINCT secret_env FROM channels WHERE secret_env IS NOT NULL");
+  return names.map(({ secret_env }) => secretOf(app, { secretEnv: secret_env })).filter((v): v is string => v !== null && v.length >= 4);
 }
 
 /**

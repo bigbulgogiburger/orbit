@@ -14,6 +14,7 @@ import { getWork, listWork, transitionWork } from "../../src/org/work.ts";
 import { childEnv } from "../../src/runner/secrets.ts";
 import { runArgv } from "../../src/runner/proc.ts";
 import { contextFor, operationsWake, runTickTasks } from "../../src/core/hooks.ts";
+import { createChannel } from "../../src/gateway/store.ts";
 import { OrbitError } from "../../src/core/errors.ts";
 import { endRun, getRun, startRun } from "../../src/org/runs.ts";
 import { all, one, run } from "../../src/core/db.ts";
@@ -451,6 +452,28 @@ test("R1-2 remote secrets are masked before persistence, context and diagnosis",
     }
     assert.match(data, /가림/);
   } finally { registerAdapter(original); }
+});
+
+test("ORB-415 observation masks configured channel values and unknown Telegram URL tokens before storing snippets", async () => {
+  const w = world();
+  const configured = "1234567890:MockObserveChannelSecretABCD12345678";
+  const unknown = "9876543210:DifferentUnknownObserveSecret6789012";
+  w.app.env.ORBIT_TG = configured;
+  createChannel(w.app, { kind: "telegram", name: "observe fixture", config: { chatId: "123" }, secretEnv: "ORBIT_TG" }, "test");
+  const s = await w.source();
+  const ordinary = "ERROR bot status failed";
+  w.fixture(`${w.app.now().toISOString()} ${ordinary} raw ${configured} https://api.telegram.org/bot${configured}/getMe https://api.telegram.org/bot${unknown}/getMe\n`);
+  assert.equal((await readSource(w.app, s.id)).status, "ok");
+  const work = listWork(w.app)[0]!;
+  const snippet = incidentFor(w.app, work.id)!.snippet;
+  const stored = JSON.stringify([all(w.app.db, "SELECT * FROM observe_incidents"), listWork(w.app)]);
+  for (const secret of [configured, unknown]) {
+    assert.equal(snippet.includes(secret) || stored.includes(secret), false, "관측 조각에 Telegram 토큰이 남았다");
+  }
+  assert.ok(snippet.includes(ordinary));
+  assert.ok(snippet.includes("raw ***"));
+  assert.ok(snippet.includes("https://api.telegram.org/***/getMe"));
+  assert.equal(w.calls().some((call) => Object.hasOwn(call.env, "ORBIT_TG")), false, "관측 자식에 채널 비밀을 넘겼다");
 });
 test("R1-3 CloudWatch diagnosis is unpriced and blocks the next USD admission", async () => {
   for (const scope of ["global", "project", "agent"] as const) {
