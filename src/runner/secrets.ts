@@ -65,11 +65,12 @@ export function subscriptionTokenAllowed(name: string, receiver: { kind: string;
   if (!SUBSCRIPTION_TOKEN_NAMES.has(name.toUpperCase())) return false;
   return "kind" in receiver ? receiver.kind === "claude-code" && receiver.mode === "env" : /^claude(?:\.exe|\.cmd)?$/i.test(receiver.cli.split(/[\\/]/).at(-1) ?? "");
 }
-export function forwardBlockReason(name: string): string | null {
+export function forwardBlockReason(name: string, includeName = true): string | null {
   const n = name.toUpperCase();
+  const prefix = includeName ? `${name}: ` : "";
   if (SUBSCRIPTION_TOKEN_NAMES.has(n)) return "구독 로그인 토큰은 Claude Code 모델·리뷰 에이전트에만 넘길 수 있어요";
-  if (HOST_OR_ORBIT.test(n)) return `${name}: 호스트·Orbit·클라우드·메신저 인증 값은 모델·검사 프로그램에 넘기지 않아요 - 모델 제공자 키 이름(예: ANTHROPIC_API_KEY·OPENAI_API_KEY)을 적어 주세요`;
-  if (isSecretName(n) && !MODEL_KEY_NAMES.has(n)) return `${name}: 비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있어요`;
+  if (HOST_OR_ORBIT.test(n)) return `${prefix}호스트·Orbit·클라우드·메신저 인증 값은 모델·검사 프로그램에 넘기지 않아요 - 모델 제공자 키 이름(예: ANTHROPIC_API_KEY·OPENAI_API_KEY)을 적어 주세요`;
+  if (isSecretName(n) && !MODEL_KEY_NAMES.has(n)) return `${prefix}비밀 모양 이름은 모델 제공자 키(예: ANTHROPIC_API_KEY)만 넘길 수 있어요`;
   return null;
 }
 

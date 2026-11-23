@@ -61,8 +61,8 @@ export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | 
   // 기능 모듈이 이 묶음에 하위 명령을 더할 수 있다 — 등록부의 "<묶음>-<하위>" 이름(예: work-delegate, ORB-12).
   const ext = sub === undefined || SUBS[group].includes(sub) ? undefined : commandOf(`${group}-${sub}`);
   if (ext !== undefined) return await ext.run(undefined, rest, io, home);
-  if (sub === undefined || !SUBS[group].includes(sub)) throw new UsageError(`모르는 명령: ${group} ${sub ?? ""}`.trim());
-  const p = parseArgs(rest, { values: ["mode", "role", "project", "brain", "title", "parent", "status", "goal", "priority", "kind", ...(group === "brain" ? ["auth", "model", "env", "label", "cli", "permission", "location", "options", "timeout", "inactivity"] : [])], bools: ["json"], maxPos: 2 });
+  if (sub === undefined || !SUBS[group].includes(sub)) throw new UsageError(group === "brain" ? "모르는 명령: 모델 명령을 확인해 주세요" : `모르는 명령: ${group} ${sub ?? ""}`.trim());
+  const p = parseArgs(rest, { values: ["mode", "role", "project", "brain", "title", "parent", "status", "goal", "priority", "kind", ...(group === "brain" ? ["auth", "model", "env", "label", "cli", "permission", "location", "options", "timeout", "inactivity"] : [])], bools: ["json"], maxPos: 2, hideInput: group === "brain" });
   const json = p.flags.json === true;
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   const need = (i: number, what: string): string => {

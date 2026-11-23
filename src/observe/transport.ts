@@ -253,8 +253,8 @@ export async function scanHost(app: App, id: string, personId: string, expected?
   }
   if (want !== null) {
     if (fingerprint !== want) { // GUARD:orb220-compare
-      audit(app, `person:${personId}`, "observe.host.mismatch", id, { expected: want, received: fingerprint });
-      throw new OrbitError("HOLD", `받은 서버 지문(${fingerprint})이 넣은 지문(${want})과 달라 저장하지 않았어요 - 주소가 맞는지, 지문을 어디서 받았는지 다시 확인하세요`);
+      audit(app, `person:${personId}`, "observe.host.mismatch", id, { received: fingerprint });
+      throw new OrbitError("HOLD", `받은 서버 지문(${fingerprint})이 넣은 지문과 달라 저장하지 않았어요 - 주소가 맞는지, 지문을 어디서 받았는지 다시 확인해 주세요`);
     }
     trustHost(fresh, { key, fingerprint });
     audit(app, `person:${personId}`, "observe.host.confirm", id, { fingerprint, how: "expected" });

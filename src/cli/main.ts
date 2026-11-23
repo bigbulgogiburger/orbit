@@ -374,7 +374,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       const mine = group === undefined ? null : groupUsage(group);
       // 묶음 이름만 쳤다(orbit memory) - 모르는 명령이 아니라 '무엇을 할지'가 빠진 것이다. 그 묶음에서 할 수 있는 것을 바로 보인다.
       if (sub === undefined && mine !== null) io.err(`${e.message.startsWith("모르는 명령:") ? `orbit ${group} 뒤에 할 일을 적어 주세요.` : e.message}\n\n${mine}`);
-      else io.err(unknown ? unknownCommandText(`모르는 명령: ${argv.join(" ")}`, argv) : `${e.message}\n\n${mine ?? usage()}`);
+      else io.err(unknown ? unknownCommandText(group === "brain" ? "모르는 명령: 모델 명령을 확인해 주세요" : `모르는 명령: ${argv.join(" ")}`, argv) : `${e.message}\n\n${mine ?? usage()}`);
       return EXIT.usage;
     }
     if (e instanceof GitError || e instanceof ConfigError || e instanceof PolicyError || e instanceof Error) {

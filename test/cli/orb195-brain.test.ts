@@ -50,3 +50,35 @@ test("ORB-195-cli-key: injected hidden input only; argument misuse never reflect
     assert.ok(!JSON.stringify([term.out, term.err]).includes(FAKE_KEY));
   } finally { app.db.close(); }
 });
+
+test("ORB-412 model CLI errors identify the field or argument without repeating its text", async () => {
+  const term = terminal(tmpDir("orbit-412-cli-"));
+  const fixture = "orb412-cli-fixture";
+  const add = ["brain", "add", "fixture", "--kind", "codex", "--auth", "env"];
+  const rejected = await term.invoke(...add, "--env", `PLAIN,${fixture}`);
+  assert.equal(rejected.code, 2);
+  assert.match(rejected.err, /2번째.*변수 이름.*시크릿 저장소/);
+  assert.ok(!rejected.err.includes(fixture));
+  assert.equal((await term.invoke(...add)).code, 0);
+  const edit = await term.invoke("brain", "edit", "fixture", "--env", fixture);
+  assert.equal(edit.code, 2);
+  assert.match(edit.err, /1번째.*변수 이름/);
+  assert.ok(!edit.err.includes(fixture));
+  assert.deepEqual(JSON.parse((await term.invoke("brain", "list", "--json")).out).brains[0].envAllow, []);
+});
+
+test("ORB-412 model CLI usage errors omit pasted options and positional arguments", async () => {
+  const term = terminal(tmpDir("orbit-412-cli-"));
+  const fixture = "orb412-cli-usage-fixture";
+  for (const args of [
+    ["brain", "add", "fixture", `--${fixture}`],
+    ["brain", "add", "fixture", "--env", `--${fixture}`],
+    ["brain", "add", "fixture", "extra", fixture],
+    ["brain", fixture, "--env", fixture],
+  ]) {
+    const result = await term.invoke(...args);
+    assert.equal(result.code, 64);
+    assert.ok(!result.err.includes(fixture));
+    assert.match(result.err, /orbit (?:brain|help brain)/);
+  }
+});

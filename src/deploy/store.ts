@@ -107,7 +107,7 @@ const nameKey = (name: string): string => name.trim().normalize("NFC").toLowerCa
 /** 같은 프로젝트 안 같은 이름(앞뒤 공백·대소문자 무시, 꺼진 대상 포함)이 있으면 거절한다(ORB-222). exceptId 는 이름을 바꾸는 대상 자신. */
 export function assertNameFree(app: App, projectId: string, name: string, exceptId?: string): void {
   const taken = targets(app, projectId).find(t => t.id !== exceptId && nameKey(t.name) === nameKey(name));
-  if (taken) throw new OrbitError("CONFLICT", `이 프로젝트에 '${taken.name}' 이름의 배포 대상이 이미 있어요${taken.archived ? "(꺼진 대상)" : ""} - 그 대상을 쓰거나 다른 이름을 정해 주세요`);
+  if (taken) throw new OrbitError("CONFLICT", `이 프로젝트에 같은 이름의 배포 대상이 이미 있어요${taken.archived ? "(꺼진 대상)" : ""} - 그 대상을 쓰거나 다른 이름을 정해 주세요`);
 }
 export function targetHash(app: App, t: Target): string {
   const tunnel = t.transport.kind === "ssh-tunnel" ? deployTunnelProvider()?.snapshot(app, t.transport.sourceId, t.projectId) : null;

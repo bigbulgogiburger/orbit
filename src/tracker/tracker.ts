@@ -277,7 +277,7 @@ function toTracker(app: App, r: Record<string, unknown>): Tracker {
 export function getTracker(app: App, id: string): Tracker {
   ensureTracker(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM trackers WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `트래커가 없어요: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", "트래커가 없어요 - 목록에서 트래커를 다시 골라 주세요");
   return toTracker(app, r);
 }
 
@@ -362,7 +362,7 @@ export function addTracker(app: App, input: TrackerInput, actor: string): Tracke
   const id = newId("trk", app.now());
   const at = app.now().toISOString();
   return tx(app.db, () => {
-    if (one(app.db, "SELECT 1 FROM trackers WHERE project_id = ? AND source_key = ?", projectId, sourceKey) !== undefined) throw new OrbitError("CONFLICT", `이 프로젝트에는 같은 ${KIND_NAME[kind]} 트래커(${sourceKey.slice(sourceKey.indexOf(":") + 1)})가 이미 붙어 있어요 - 트래커 목록의 그 줄을 써 주세요`);
+    if (one(app.db, "SELECT 1 FROM trackers WHERE project_id = ? AND source_key = ?", projectId, sourceKey) !== undefined) throw new OrbitError("CONFLICT", `이 프로젝트에는 같은 ${KIND_NAME[kind]} 트래커가 이미 붙어 있어요 - 트래커 목록의 그 줄을 써 주세요`);
     run(
       app.db,
       "INSERT INTO trackers (id, project_id, kind, auth, source_key, config, token_env, email_env, interval_min, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -383,7 +383,8 @@ export function updateTracker(app: App, id: string, version: number, patch: Reco
   return tx(app.db, () => {
     const cur = getTracker(app, id);
     if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: cur.version });
-    for (const k of Object.keys(patch)) if (!["version", "tokenEnv", "emailEnv", "intervalMin", "allowPlainHttp", "exportNew"].includes(k)) throw new OrbitError("BAD_INPUT", `고칠 수 없는 칸이에요: ${k}`);
+    const unknownField = Object.keys(patch).findIndex(k => !["version", "tokenEnv", "emailEnv", "intervalMin", "allowPlainHttp", "exportNew"].includes(k));
+    if (unknownField !== -1) throw new OrbitError("BAD_INPUT", `${unknownField + 1}번째 칸은 트래커 설정에서 바꿀 수 없어요 - 토큰 값은 시크릿 저장소에 넣어 주세요`);
     if (cur.auth === "token" && (patch.tokenEnv !== undefined || patch.emailEnv !== undefined)) throw new OrbitError("BAD_INPUT", "토큰 입력 트래커의 인증은 비밀 바꾸기·지우기로 관리하세요");
     if (patch.tokenEnv !== undefined && cur.kind === "github" && !absent(patch.tokenEnv)) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 자체 로그인을 써요 - 토큰 이름을 적지 않아요");
     const tokenEnv = patch.tokenEnv === undefined ? cur.tokenEnv : tokenEnvOf(patch.tokenEnv);

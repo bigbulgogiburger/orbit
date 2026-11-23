@@ -40,6 +40,7 @@ test("ORB-412 rejects unsafe model addresses before creating or changing a profi
     assert.equal((await owner.post("/api/brains", { ...profile, options: { baseUrl } })).status, 400);
     assert.equal(stored(), previous);
   }
+  assert.equal((await owner.post("/api/brains", { ...profile, options: { baseUrl: null } })).status, 200, "null keeps the provider default");
 });
 
 test("ORB-412 lists old model addresses without user info, query or fragment", async () => {
@@ -54,4 +55,9 @@ test("ORB-412 lists old model addresses without user info, query or fragment", a
   const brain = (response.json as { brains: BrainProfile[] }).brains.find((b) => b.name === name);
   assert.equal(brain?.options.baseUrl, address);
   assert.ok(one<{ profile: string }>(app.db, "SELECT profile FROM brains WHERE name = ?", name)?.profile.includes(legacy));
+  const probe = await owner.post(`/api/brains/${name}/probe`);
+  assert.equal(probe.status, 200);
+  assert.equal((probe.json as { status: string }).status, "fail");
+  assert.match(probe.text, /사용자 정보·질의·조각/);
+  assert.ok(!probe.text.includes(fixture));
 });

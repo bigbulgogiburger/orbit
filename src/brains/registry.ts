@@ -53,7 +53,8 @@ export function parseProfile(v: unknown): BrainProfile {
 function readProfile(v: unknown, stored: boolean): BrainProfile {
   if (!isObj(v)) throw new OrbitError("BAD_INPUT", "모델 프로필은 객체여야 해요");
   const allowed = ["name", "kind", "label", "model", "cli", "envAllow", "auth", "permission", "timeoutSec", "inactivitySec", "location", "options", "windowsSandbox"];
-  for (const k of Object.keys(v)) if (!allowed.includes(k)) throw new OrbitError("BAD_INPUT", `모델 프로필의 모르는 키: ${k}`);
+  const unknownField = Object.keys(v).findIndex(k => !allowed.includes(k));
+  if (unknownField !== -1) throw new OrbitError("BAD_INPUT", `모델 프로필의 ${unknownField + 1}번째 칸을 확인해 주세요 - API 키는 시크릿 저장소에 넣어 주세요`);
   const name = text(v.name, "모델 이름", { max: 40 });
   if (!NAME.test(name)) throw new OrbitError("BAD_INPUT", "모델 이름은 영어 소문자로 시작하는 1~40자");
   const kind = oneOfValue(v.kind, BRAIN_KINDS, "모델 종류");
@@ -66,8 +67,8 @@ function readProfile(v: unknown, stored: boolean): BrainProfile {
   if (cli !== null && !BARE_COMMAND.test(cli) && !(SAFE_ARG.test(cli) && /^([A-Za-z]:\\|\/)/.test(cli))) throw new OrbitError("BAD_INPUT", "실행 파일은 이름만 또는 절대 경로");
   const envIn = v.envAllow ?? [];
   if (!Array.isArray(envIn) || envIn.length > 8) throw new OrbitError("BAD_INPUT", "envAllow 는 8개 이하 변수 이름 목록");
-  const envAllow = envIn.map((n) => {
-    if (typeof n !== "string" || !ENV_NAME.test(n)) throw new OrbitError("BAD_INPUT", `변수 이름 모양이 아니에요: ${String(n)}`);
+  const envAllow = envIn.map((n, i) => {
+    if (typeof n !== "string" || !ENV_NAME.test(n)) throw new OrbitError("BAD_INPUT", `${i + 1}번째 변수 이름을 확인해 주세요 - API 키는 시크릿 저장소에 넣어 주세요`);
     return n;
   });
   const permission = v.permission === undefined ? "read-only" : oneOfValue(v.permission, ["read-only", "workspace-write"] as const, "권한");
@@ -76,7 +77,7 @@ function readProfile(v: unknown, stored: boolean): BrainProfile {
   const location = v.location === undefined ? "local" : text(v.location, "실행 환경", { max: 40 });
   const options = v.options === undefined ? {} : v.options;
   if (!isObj(options) || JSON.stringify(options).length > 4000) throw new OrbitError("BAD_INPUT", "options 는 4KB 이하 객체");
-  if (!stored && kind === "orbit" && options.baseUrl !== undefined) {
+  if (!stored && kind === "orbit" && options.baseUrl != null) {
     const raw = options.baseUrl;
     const url = typeof raw === "string" ? modelAddress(raw) : null;
     if (typeof raw !== "string" || url === null) throw new OrbitError("BAD_INPUT", MODEL_ADDRESS_FORMAT);
@@ -90,9 +91,9 @@ function readProfile(v: unknown, stored: boolean): BrainProfile {
     if (v.auth.env !== undefined && (auth.mode !== "vault-key" || v.auth.env !== keyEnvOf({ kind, options }))) throw new OrbitError("BAD_INPUT", "API 키 환경변수 이름은 종류마다 고정되어 있어요");
   }
   if (auth.mode === "cli-login" && kind !== "claude-code" && kind !== "codex") throw new OrbitError("BAD_INPUT", "이 PC 로그인은 Claude Code·Codex 만 쓸 수 있어요");
-  for (const n of envAllow) {
-    const blocked = forwardBlockReason(n);
-    if (blocked !== null && !subscriptionTokenAllowed(n, { kind, mode: auth.mode })) throw new OrbitError("BAD_INPUT", blocked);
+  for (const [i, n] of envAllow.entries()) {
+    const blocked = forwardBlockReason(n, false);
+    if (blocked !== null && !subscriptionTokenAllowed(n, { kind, mode: auth.mode })) throw new OrbitError("BAD_INPUT", `${i + 1}번째 변수 이름을 확인해 주세요 - ${blocked}`);
   }
   if (kind === "orbit" && auth.mode === "env" && options.keyEnv !== undefined &&
       (typeof options.keyEnv !== "string" || !MODEL_KEY_NAMES.has(options.keyEnv) || !envAllow.includes(options.keyEnv))) throw new OrbitError("BAD_INPUT", "keyEnv는 envAllow에 있는 모델 제공자 키 이름이어야 해요");

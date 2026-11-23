@@ -53,13 +53,13 @@ test("ORB-220 matching known fingerprint is saved as the confirmed host key with
 
 test("ORB-220 mismatching known fingerprint is held, nothing is saved, and the mismatch is audited", async () => {
   const w = await world();
-  await assert.rejects(scanHost(w.app, w.source.id, w.owner.id, OTHER), (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && e.message.includes(RECEIVED) && e.message.includes(OTHER));
+  await assert.rejects(scanHost(w.app, w.source.id, w.owner.id, OTHER), (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && e.message.includes(RECEIVED) && !e.message.includes(OTHER));
   const s = getSource(w.app, w.source.id);
   assert.equal(s.hostKey, null);
   assert.equal(s.pendingHost, null);
   const audit = w.audits("observe.host.mismatch");
   assert.equal(audit.length, 1);
-  assert.deepEqual(JSON.parse(audit[0]!.detail), { expected: OTHER, received: RECEIVED });
+  assert.deepEqual(JSON.parse(audit[0]!.detail), { received: RECEIVED });
   assert.equal(w.audits("observe.host.confirm").length, 0);
 });
 
