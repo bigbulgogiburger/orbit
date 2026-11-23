@@ -105,7 +105,7 @@ export function profileMissing(stderr: string): boolean {
   return /config profile \([^)\r\n]*\) could not be found/i.test(stderr);
 }
 
-/** Retain the existing input rules for profiles with recognized secret forms. */
+/** Compare whole secret forms on input. Ordinary profile names can share a fragment. */
 export function canSaveAwsProfile(app: App, name: string): boolean {
   if (!/^[A-Za-z0-9_.@+-]{1,64}$/.test(name) || /^(?:ASIA[0-9A-Z]{16}|[A-Za-z0-9+]{40,})$/.test(name)) return false;
   const values = secretValues(app.env, registeredSecretValues(app));

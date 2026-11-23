@@ -24,7 +24,7 @@ export function fieldsFor(c: Connection, spec?: TemplateSpec): SecretField[] {
       ? ["passphrase" as const] : []),
   ];
 }
-export const VAULT_TOOL_MISSING_TEXT = "금고 도구를 찾지 못했어요. 이 PC에 도구를 설치하고 Orbit을 다시 시작해 주세요";
+export const VAULT_TOOL_MISSING_TEXT = "시크릿 저장소 도구를 찾지 못했어요. 이 PC에 도구를 설치하고 Orbit을 다시 시작해 주세요";
 export async function vaultReady(app: App): Promise<void> {
   let status: VaultStatus | undefined;
   try { status = await app.vault.status(); } catch { /* fixed error only */ }
