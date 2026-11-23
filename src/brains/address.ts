@@ -4,12 +4,17 @@ export const MODEL_ADDRESS_FORMAT = "주소는 http:// 또는 https:// 로 시�
 export const MODEL_ADDRESS_SECRET = "주소는 사용자 정보·질의·조각 없이 적어 주세요 - API 키는 시크릿 저장소에 넣어 주세요";
 
 export function modelAddress(raw: string): URL | null {
-  if (raw.length > 300 || !/^https?:\/\/[^/?#\s\\][^\s\\]*$/i.test(raw)) return null;
-  try { return new URL(raw); } catch { return null; }
+  if (raw.length > 300) return null;
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" || url.protocol === "http:" ? url : null;
+  } catch { return null; }
 }
 
 export function hasModelAddressSecrets(raw: string, url: URL): boolean {
-  return url.search !== "" || url.hash !== "" || /^https?:\/\/[^/\\]*@/i.test(raw) || url.username !== "" || url.password !== "";
+  // URL drops an empty user-info marker, so check the original authority too.
+  const authority = /^[\x00-\x20]*https?:[/\\]*([^/\\?#]*)/i.exec(raw.replace(/[\t\r\n]/g, ""))?.[1];
+  return url.search !== "" || url.hash !== "" || url.username !== "" || url.password !== "" || authority?.includes("@") === true;
 }
 
 type AddressWarning = "query" | "hidden";
