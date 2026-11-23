@@ -250,7 +250,7 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
   }
   const brain = clarifyBrain(app, s0.brain);
   const profile = noToolProfile(brain);
-  const human = text === null ? null : humanText(text, app.env);
+  const human = text === null ? null : humanText(text, app);
   // 점유에는 주인이 있다(ORB-197 R1) — 이 턴만의 토큰. 대화 저장·점유 풀기는 이 토큰이 아직 점유 주인일 때만 된다.
   const owner = claimTurn(app, s0, draftNow, receivedAt);
   const work = runForApp(app, async (): Promise<{ session: SessionView; result: TurnResult }> => {
@@ -454,10 +454,10 @@ export async function startWorkClarify(app: App, o: { agentId: string; brain: un
   const w = o.existing ?? null;
   if (w && w.projectId !== agent.projectId) throw new OrbitError("FORBIDDEN", "요청과 같은 프로젝트의 에이전트를 골라 주세요");
   if (w && (w.source !== "local" || !["todo", "backlog", "blocked"].includes(w.status))) throw new OrbitError("CONFLICT", "진행 전인 로컬 이슈만 Grilling으로 정리할 수 있어요");
-  const refinement = w ? { version: w.version, title: humanText(w.title, app.env, 200), body: w.body ? humanText(w.body, app.env, 20_000) : "", kind: w.kind, priority: w.priority } : null;
+  const refinement = w ? { version: w.version, title: humanText(w.title, app, 200), body: w.body ? humanText(w.body, app, 20_000) : "", kind: w.kind, priority: w.priority } : null;
   const { brain, note } = workBrain(app, agent.brain, o.brain);
   const text = w ? "이 요청을 Grilling으로 정리해 주세요." : o.text;
-  humanText(text, app.env);
+  humanText(text, app);
   const s = createSession(app, { purpose: "work", projectId: agent.projectId, agentId: agent.id, brain: brain.name, brainNote: note, ...(w ? { workItemId: w.id, refinement } : {}) }, actor);
   audit(app, actor, "clarify.start", s.id, { purpose: "work", projectId: agent.projectId, agentId: agent.id });
   return turn(app, s.id, text as string, false, actor, receivedAt);
@@ -469,7 +469,7 @@ export async function startClarify(app: App, o: { purpose: unknown; projectId: s
   // 일감 대화는 이 길로 열지 않는다 — 에이전트와 시작한다(startWorkClarify). 두뇌 부름·대화 0.
   if (p.id !== "agent") throw new OrbitError("HOLD", "이슈 대화는 에이전트 화면에서 그 에이전트와 시작해요");
   const b = clarifyBrain(app, o.brain);
-  humanText(o.text, app.env); // 대화를 만들기 전에 모양을 본다
+  humanText(o.text, app); // 대화를 만들기 전에 모양을 본다
   const s = createSession(app, { purpose: p.id, projectId: o.projectId, brain: b.name }, actor);
   audit(app, actor, "clarify.start", s.id, { purpose: p.id, projectId: o.projectId });
   return turn(app, s.id, o.text as string, false, actor, receivedAt);

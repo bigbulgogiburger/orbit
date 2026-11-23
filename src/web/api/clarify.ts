@@ -95,8 +95,8 @@ route("POST", "/api/clarify/:id/apply", ({ app, params, body, person, actor }) =
   if (Object.keys(body).some((k) => !["title", "body", "priority", "version"].includes(k))) throw new OrbitError("BAD_INPUT", "제목·본문·우선순위·version 만 반영할 수 있어요");
   const version = intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER);
   if (version !== s.refinement.version) throw new OrbitError("CONFLICT", "대화를 시작한 뒤 이슈가 바뀌었어요 - 새 대화에서 다시 확인해 주세요");
-  const title = humanText(body.title, app.env, 200);
-  const text = body.body === "" ? "" : humanText(body.body, app.env, 20_000);
+  const title = humanText(body.title, app, 200);
+  const text = body.body === "" ? "" : humanText(body.body, app, 20_000);
   const owner = claim(app, s.id, "apply", ["drafted"]);
   if (!owner) throw new OrbitError("CONFLICT", "초안이 나온 대화만 한 번 반영할 수 있어요");
   let item: ReturnType<typeof getWork>;
@@ -131,8 +131,8 @@ route("POST", "/api/clarify/:id/commit", async ({ app, params, body, person, act
   if (s.status !== "drafted") throw new OrbitError("CONFLICT", "초안이 나온 대화만 위임할 수 있어요(이미 맡겼거나 닫혔거나 아직 대화 중)");
   if (s.projectId === null || s.agentId === null) throw new OrbitError("CONFLICT", "에이전트·프로젝트가 없는 대화예요");
   // 사람 글이라도 비밀은 가린다(대화 글과 같은 규칙) — 일감 본문에 원문 비밀이 남지 않게.
-  const title = humanText(body.title, app.env, 200);
-  const text = body.body === undefined || body.body === null || body.body === "" ? "" : humanText(body.body, app.env, 20_000);
+  const title = humanText(body.title, app, 200);
+  const text = body.body === undefined || body.body === null || body.body === "" ? "" : humanText(body.body, app, 20_000);
   const owner = claim(app, s.id, "commit", ["drafted"]);
   if (owner === null) throw new OrbitError("CONFLICT", "이 대화는 이미 맡겼거나 지금 다른 요청을 처리 중이에요");
   let workId: string;

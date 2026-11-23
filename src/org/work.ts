@@ -2,6 +2,7 @@
 // 체크아웃: 조건부 UPDATE 한 줄이 1행을 바꿨을 때만 내 것이다 — 두 run 이 동시에 집어도 하나만 성공한다(같은 일 두 번 방지).
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { all, jsonCol, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, oneOfValue, optText, text } from "../core/errors.ts";
 import { PRIORITIES, WORK_KINDS, WORK_SOURCES, WORK_STATUSES, ensureOrg } from "./schema.ts";
@@ -201,12 +202,16 @@ function labelsOf(v: unknown): string[] {
 export function createWork(app: App, input: WorkInput, actor: string): WorkItem {
   ensureOrg(app);
   const projectId = idOf(input.projectId, "프로젝트");
-  const title = text(input.title, "이슈 제목", { max: 200 });
-  const body = optText(input.body, "본문", { max: 20_000, multiline: true }) ?? "";
+  let title = text(input.title, "이슈 제목", { max: 200 });
+  let body = optText(input.body, "본문", { max: 20_000, multiline: true }) ?? "";
   const kind = input.kind === undefined ? "task" : oneOfValue(input.kind, WORK_KINDS, "종류");
   const priority = input.priority === undefined ? "P3" : oneOfValue(input.priority, PRIORITIES, "우선순위");
   const status = input.status === undefined ? "todo" : oneOfValue(input.status, ["backlog", "todo"] as const, "처음 상태");
   const source = input.source === undefined ? "local" : oneOfValue(input.source, WORK_SOURCES, "출처");
+  if (source === "local") {
+    title = maskOrbitAuth(app, title);
+    body = maskOrbitAuth(app, body);
+  }
   const externalRef = optText(input.externalRef, "외부 참조", { max: 200 });
   const goalId = optId(input.goalId, "목표");
   const parentId = optId(input.parentId, "상위 이슈");
@@ -255,8 +260,8 @@ export function updateWork(app: App, id: string, version: number, patch: Record<
     if (cur.version !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: cur.version });
     // 트래커에서 가져온 일감(source≠local)의 제목·본문은 트래커가 원본이다(D-007·명세 §5.4) — Orbit 에서는 고치지 않는다.
     if (cur.source !== "local" && ((patch.title !== undefined && patch.title !== cur.title) || (patch.body !== undefined && patch.body !== cur.body))) throw new OrbitError("FORBIDDEN", "트래커에서 가져온 이슈의 제목·본문은 트래커에서 고치세요");
-    const title = patch.title === undefined ? cur.title : text(patch.title, "이슈 제목", { max: 200 });
-    const body = patch.body === undefined ? cur.body : (optText(patch.body, "본문", { max: 20_000, multiline: true }) ?? "");
+    const title = patch.title === undefined || cur.source !== "local" ? cur.title : maskOrbitAuth(app, text(patch.title, "이슈 제목", { max: 200 }));
+    const body = patch.body === undefined || cur.source !== "local" ? cur.body : maskOrbitAuth(app, optText(patch.body, "본문", { max: 20_000, multiline: true }) ?? "");
     const priority = patch.priority === undefined ? cur.priority : oneOfValue(patch.priority, PRIORITIES, "우선순위");
     const goalId = patch.goalId === undefined ? cur.goalId : optId(patch.goalId, "목표");
     const assignee = patch.assigneeAgentId === undefined ? cur.assigneeAgentId : optId(patch.assigneeAgentId, "담당 에이전트");

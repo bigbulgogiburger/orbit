@@ -1,5 +1,7 @@
 // 되묻기 장치(ORB-197)의 글·두뇌 답 검사. 두뇌 답은 자료다 — 온전한 JSON 한 덩어리를 모르는 키 없이 검사한 뒤에만 받는다.
 // 스킬 만들기(src/skills/draft-format.ts)·관측 틀 대화(src/observe/template-draft-format.ts)와 같은 규칙의 자기 복사본이다(기능 모듈끼리 import 하지 않는다).
+import type { App } from "../core/app.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { OrbitError } from "../core/errors.ts";
 import { outputMasker, secretValues } from "../runner/secrets.ts";
 
@@ -9,11 +11,11 @@ function bad(s: string): never { throw new OrbitError("BAD_INPUT", s); }
 const UNSAFE = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩]/;
 
 /** 사람 글 — 모양·크기를 보고 비밀(등록된 값·토큰 모양)을 가린 뒤 돌려준다. 저장·지시문에는 이 값만 쓴다. */
-export function humanText(input: unknown, env: NodeJS.ProcessEnv, max = 8000): string {
+export function humanText(input: unknown, app: App, max = 8000): string {
   if (typeof input !== "string") bad("글로 적어 주세요");
   const s = input.replace(/\r\n/g, "\n");
   if (!s.trim() || s.length > max || UNSAFE.test(s)) bad(`글의 모양·크기를 확인하세요(1~${max}자)`);
-  return outputMasker(secretValues(env))(s);
+  return outputMasker(secretValues(app.env))(maskOrbitAuth(app, s));
 }
 
 /** 두뇌가 낸 글 — 모양·크기가 맞고 비밀이 섞이지 않았을 때만. 섞였으면 가리지 않고 거절한다(형식 오류 → 서버 대체 동작). */

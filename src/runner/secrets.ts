@@ -137,10 +137,12 @@ export function maskSecrets(text: string, values: readonly string[]): string {
   return maskForms(text, all);
 }
 
+export const MASKED_SECRET = "***";
+
 function maskForms(text: string, forms: readonly string[]): string {
   let out = text;
-  for (const v of [...forms].sort((a, b) => b.length - a.length)) if (v !== "") out = out.split(v).join("***");
-  for (const re of TOKEN_SHAPES) out = out.replace(re, "***");
+  for (const v of [...forms].sort((a, b) => b.length - a.length)) if (v !== "") out = out.split(v).join(MASKED_SECRET);
+  for (const re of TOKEN_SHAPES) out = out.replace(re, MASKED_SECRET);
   return out;
 }
 

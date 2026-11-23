@@ -17,6 +17,7 @@ import { OFF_REASON, kick, markerOf, recoverExports } from "../../src/tracker/ex
 import { setTrackerSecret } from "../../src/tracker/secrets.ts";
 import { addTracker, getTracker, removeTracker, syncTracker, trackerInfoOfWork, updateTracker } from "../../src/tracker/tracker.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
+import { mintLoginToken } from "../../src/web/auth.ts";
 import { cleanupAll } from "../runner/helpers.ts";
 import { type Mock, type Seen, dumpDb, gitlabMock, project, trackerApp } from "./helpers.ts";
 
@@ -177,6 +178,35 @@ test("ORB-236 만들기 대화 이슈 → GitLab 이슈(사람이 확인한 제�
   for (const leak of [LOG_PERSON, LOG_SECRET]) assert.equal(sent.description.includes(leak), false, "이슈 본문이 트래커로 나갔다");
   assert.match(sent.description, /Orbit 만들기 대화/);
   assert.deepEqual(trackerInfoOfWork(a, w.id).exports.map((e) => [e.status, e.externalKey]), [["created", "#3"]]);
+});
+
+test("ORB-413 tracker export masks current and unregistered Orbit credentials in legacy titles and summaries", async () => {
+  const a = appOf();
+  const m = await jira();
+  const t = jiraTracker(a, m.base);
+  const pendingLogin = mintLoginToken(a, "test");
+  const cookie = "a".repeat(32);
+  const csrf = "b".repeat(32);
+  const linkToken = "c".repeat(32);
+  const rawTitle = `토큰을 넣어 주세요 ${pendingLogin} /login?t=${linkToken}`;
+  const rawLabel = `orbit_sid_4747=${cookie} X-Orbit-CSRF: ${csrf}`;
+  tx(a.db, () => {
+    const work = createWork(a, { projectId: t.projectId, title: "이슈" }, "test");
+    const observation = createWork(a, { projectId: t.projectId, title: "관측" }, "test");
+    // A pending export can reference rows written before Orbit could sanitize them on input.
+    run(a.db, "UPDATE work_items SET title = ? WHERE id = ?", rawTitle, work.id);
+    run(a.db, "UPDATE work_items SET labels = ? WHERE id = ?", JSON.stringify([rawLabel]), observation.id);
+    exportNewWork(a, work.id, "chat");
+    exportNewWork(a, observation.id, "observe");
+  });
+  await kick(a);
+  const sent = posts(m).map((p) => p.body);
+  assert.equal(sent.length, 2);
+  for (const value of [pendingLogin, linkToken, cookie, csrf]) {
+    assert.equal(sent.some((body) => body.includes(value)), false, "트래커 요청에 Orbit 인증 값이 남았다");
+  }
+  assert.ok(sent[0]!.includes("토큰을 넣어 주세요 *** /login?t=***"));
+  assert.ok(description(posts(m)[1]!).includes("orbit_sid_4747=*** X-Orbit-CSRF: ***"));
 });
 
 test("ORB-236 GitHub(시크릿 저장소 토큰): POST repos/<repo>/issues 하나 - 응답 번호·주소를 단다", async () => {
