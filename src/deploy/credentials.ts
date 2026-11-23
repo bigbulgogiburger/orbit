@@ -145,23 +145,25 @@ const parameterHidden = (target: Target, secrets: Pick<TargetSecrets, "known" | 
 export function restoreMaskedParameters(parameters: TargetSpec["parameters"], target: Target, secrets: TargetSecrets): TargetSpec["parameters"] {
   const shownMask = parameterMask(secrets.matches);
   const isMask = (value: string) => value === PARAMETER_MASK || value === shownMask;
+  const wasHidden = (value: string) => parameterHidden(target, secrets, value);
   const supplied = { ...parameters };
   for (const [name, rule] of Object.entries(parameters)) {
     const prior = target.parameters[name];
-    if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value)) {
+    if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value) && wasHidden(prior.value)) {
       rule.value = prior.value;
       delete supplied[name];
     }
-    if (rule.kind === "enum" && rule.values.some(isMask)) {
-      if (prior?.kind !== "enum" || prior.values.length !== rule.values.length ||
-          prior.values.some((saved, index) =>
-            isMask(rule.values[index]!) !== (isMask(saved) || parameterHidden(target, secrets, saved)))) {
+    if (rule.kind === "enum" && prior?.kind === "enum" && rule.values.some(isMask)) {
+      const hidden = prior.values.map(wasHidden);
+      if (!hidden.some(Boolean)) continue;
+      if (prior.values.length !== rule.values.length ||
+          hidden.some((masked, index) => masked && !isMask(rule.values[index]!))) {
         throw new OrbitError("BAD_INPUT",
           "가린 값이 있는 선택지는 가린 줄을 그대로 두고 고쳐요. 바꾸려면 가린 값까지 모두 실제 값으로 다시 넣어 주세요",
           { field: "parameters" });
       }
-      supplied[name] = { kind: "enum", values: rule.values.filter(value => !isMask(value)) };
-      rule.values = rule.values.map((value, index) => isMask(value) ? prior.values[index]! : value);
+      supplied[name] = { kind: "enum", values: rule.values.filter((_value, index) => !hidden[index]) };
+      rule.values = rule.values.map((value, index) => hidden[index] ? prior.values[index]! : value);
     }
   }
   assertUniqueEnumValues(parameters);

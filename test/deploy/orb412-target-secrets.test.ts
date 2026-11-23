@@ -276,7 +276,9 @@ test("ORB-412 holds parameter changes when the vault is unreadable and preserves
   assert.deepEqual((patched.json as Target).parameters, target!.parameters);
   assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, parameters);
   w.fixVault();
-  assert.equal((await w.update(target!.parameters)).status, 400, "a stale mask cannot be assigned to a now-visible slot");
+  const duplicate = await w.update(target!.parameters);
+  assert.equal(duplicate.status, 400);
+  assert.match(duplicate.text, /같은 선택값은 한 번만/);
   assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, parameters);
 });
 
@@ -396,10 +398,10 @@ test("FX16a-4 an unreadable old token can be replaced and the locked deployment 
     const api = client(ws, await login(w.app, ws, w.owner.id));
     const put = (value: string) => api.put(`/api/deploy/targets/${t.id}/secret`, { field: "token", value });
     const conflicting = await put("stable");
+    assert.equal(conflicting.status, 400, conflicting.text);
     assert.equal(await vault.get(ref), TOKEN);
     const rotated = await put("new-fixture-token");
     assert.equal(rotated.status, 200, rotated.text);
-    assert.equal(conflicting.status, 400, conflicting.text);
     assert.equal(await w.app.vault.get(ref), "new-fixture-token");
     assert.equal(settingsLocked(w.app, t.id), true);
 
@@ -428,6 +430,53 @@ test("FX16a-4 token replacement skips the old token read without values and stil
   assert.equal((await w.set("token", "new-fixture-token")).status, 200);
   assert.equal(await w.memory.get(secretRef(w.target.id, "token")), "new-fixture-token");
   assert.equal(w.reads.filter(ref => ref === secretRef(w.target.id, "token")).length, 0);
+});
+
+test("FX16a-5 a public fixed value can be edited to literal stars and appears on the next card", async () => {
+  const w = await jenkinsWorld();
+  try {
+    const t = getTarget(w.app, w.target.id);
+    t.parameters = { FILTER: { kind: "fixed", value: "release-*" } };
+    saveTarget(w.app, t);
+    w.state.xml = w.state.xml.replace("</parameterDefinitions>",
+      "<hudson.model.StringParameterDefinition><name>FILTER</name></hudson.model.StringParameterDefinition></parameterDefinitions>");
+    const ws = await serve(w.app);
+    const api = client(ws, await login(w.app, ws, w.owner.id));
+    const parameters = { FILTER: { kind: "fixed", value: "***" } };
+    const saved = await api.patch(`/api/deploy/targets/${t.id}`, { version: t.version, parameters });
+    assert.equal(saved.status, 200, saved.text);
+    assert.deepEqual((saved.json as Target).parameters, parameters);
+    const current = getTarget(w.app, t.id);
+    assert.deepEqual(current.parameters, parameters);
+    await verifyTarget(w.app, t.id, current.version, w.owner.id, w.transport);
+    const card = await w.card();
+    assert.ok(card.body.split("\n").includes('FILTER = "***"'));
+    assert.ok(!card.body.includes("release-*"));
+    assert.equal(w.state.posts, 0);
+  } finally { await w.close(); }
+});
+
+test("FX16a-5 only hidden slots are restored when a public enum value becomes literal stars", async () => {
+  const w = await world();
+  const generated = "11" + "a1".repeat(16);
+  run(w.app.db, "UPDATE deploy_targets SET data = json_set(data, '$.parameters', json(?)) WHERE id = ?", JSON.stringify({
+    FIXED: { kind: "fixed", value: generated }, CHOICE: { kind: "enum", values: [generated, "public"] },
+    PUBLIC: { kind: "enum", values: ["stable", "canary"] },
+  }), w.target.id);
+  const [shown] = ((await w.list()).json as { targets: Target[] }).targets;
+  assert.deepEqual(shown?.parameters, {
+    FIXED: { kind: "fixed", value: "***" }, CHOICE: { kind: "enum", values: ["***", "public"] },
+    PUBLIC: { kind: "enum", values: ["stable", "canary"] },
+  } satisfies Target["parameters"]);
+  const response = await w.update({ ...shown!.parameters,
+    CHOICE: { kind: "enum", values: ["***", "***"] }, PUBLIC: { kind: "enum", values: ["***", "canary"] },
+  });
+  assert.equal(response.status, 200, response.text);
+  assert.ok(!response.text.includes(generated));
+  assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, {
+    FIXED: { kind: "fixed", value: generated }, CHOICE: { kind: "enum", values: [generated, "***"] },
+    PUBLIC: { kind: "enum", values: ["***", "canary"] },
+  });
 });
 
 test("ORB-412 keeps legacy parameters masked when target deletion only clears one credential", async () => {
