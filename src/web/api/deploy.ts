@@ -59,10 +59,10 @@ route("PATCH","/api/deploy/targets/:id",c=>{
         if(input.projectId!==undefined&&input.projectId!==t.projectId)throw new OrbitError("BAD_INPUT","대상의 프로젝트는 바꿀 수 없어요");
         if(typeof input.name==="string"&&input.name.trim()!==t.name.trim())assertNameFree(c.app,t.projectId,input.name,t.id);
         const next=parseSpec({...spec,...input});
-        if (input.parameters !== undefined) restoreMaskedParameters(next.parameters, t.parameters, secrets);
+        const supplied = input.parameters === undefined ? next.parameters : restoreMaskedParameters(next.parameters, t, secrets);
         if (JSON.stringify(next.parameters) !== JSON.stringify(t.parameters)) {
           if (!secrets.known) holdVaultCheck();
-          assertPublicParameters(next.parameters, secrets.matches);
+          assertPublicParameters(supplied, secrets.matches);
         }
         Object.assign(t,next);t.configHash=null;delete t.configParts;delete t.configUnread;t.enabled=false;
         if(!settingsLocked(c.app,t.id))assertTunnelSource(c.app,t); // 잠긴 대상은 saveTarget 이 설정 변경을 거절한다

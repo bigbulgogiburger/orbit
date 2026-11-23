@@ -132,7 +132,15 @@ function TargetEditor({projectId,target,reload,onSaved,actionVariant}:{projectId
     return;
    }
    await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},...(rulesChanged?{parameters}:{}),artifact:artifact||null,...(target?{version:target.version}:{})});setSaved(true);onSaved?.();reload();
-  }catch(e){setError(e instanceof SyntaxError?RULES_JSON_ERROR:e instanceof Error?e.message:"저장 실패");if(e instanceof SyntaxError)document.getElementById(id+"rules")?.focus();}finally{setBusy(false);}}}>
+  }catch(e){
+    if(e instanceof ApiError&&(e.detail as {field?:string}|undefined)?.field==="parameters"){
+      setFields(new Map<string,string>().set(id+"rules",e.message));
+      document.getElementById(id+"rules")?.focus();
+    }else{
+      setError(e instanceof SyntaxError?RULES_JSON_ERROR:e instanceof Error?e.message:"저장 실패");
+      if(e instanceof SyntaxError)document.getElementById(id+"rules")?.focus();
+    }
+  }finally{setBusy(false);}}}>
   {!target&&<JenkinsGuide/>}
   <Field label="대상 이름" htmlFor={id+"name"} required error={fields.get(id+"name")}><Input {...fieldAria(id+"name",{required:true,error:fields.get(id+"name")})} required value={name} onChange={e=>setName(e.target.value)}/></Field>
   <Field label="연결 방식" htmlFor={id+"kind"}><select {...fieldAria(id+"kind")} className={SELECT_CLASS} value={kind} onChange={e=>setKind(e.target.value as "https"|"ssh-tunnel")}><option value="https">HTTPS</option><option value="ssh-tunnel">등록 SSH 소스의 터널</option></select></Field>

@@ -108,6 +108,7 @@ export async function createTarget(app: App, input: Record<string, unknown>, per
   owner(app, personId);
   ensureDeploy(app);
   const spec = parseSpec(input);
+  assertUniqueEnumValues(spec.parameters);
   const t: Target = { ...spec, id: newId("dpt", app.now()), version: 1, credentialRevision: 0, configHash: null, enabled: false };
   const hasValues = Object.values(spec.parameters).some(rule => rule.kind === "fixed" || rule.kind === "enum");
   const secrets = hasValues ? await targetSecretSnapshot(app, t.id) : null;
@@ -127,23 +128,48 @@ export async function createTarget(app: App, input: Record<string, unknown>, per
   return secrets ? publicTarget(t, secrets) : t;
 }
 
-export function restoreMaskedParameters(parameters: TargetSpec["parameters"], previous: TargetSpec["parameters"], secrets: TargetSecrets): void {
-  const isMask = (value: string) => value === PARAMETER_MASK || value === parameterMask(secrets.matches);
-  for (const [name, rule] of Object.entries(parameters)) {
-    const prior = previous[name];
-    if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value)) rule.value = prior.value;
-    if (rule.kind === "enum" && prior?.kind === "enum" && rule.values.some(isMask)) {
-      if (rule.values.length !== prior.values.length) {
-        throw new OrbitError("BAD_INPUT", "가린 선택값의 자리를 확인할 수 없어요 - 선택값을 모두 직접 적어 주세요");
-      }
-      rule.values = rule.values.map((value, index) => isMask(value) ? prior.values[index]! : value);
+function assertUniqueEnumValues(parameters: TargetSpec["parameters"]): void {
+  for (const rule of Object.values(parameters)) {
+    if (rule.kind === "enum" && new Set(rule.values).size !== rule.values.length) {
+      throw new OrbitError("BAD_INPUT", "같은 선택값은 한 번만 적어 주세요", { field: "parameters" });
     }
   }
 }
 
+const parameterHidden = (target: Target, secrets: Pick<TargetSecrets, "known" | "matches">, value: string): boolean =>
+  !!target.deleting || !secrets.known || secrets.matches(value) || looksLikeJenkinsToken(value);
+
+/** Restore only verified placeholders and return the submitted values that still need a secret check. */
+export function restoreMaskedParameters(parameters: TargetSpec["parameters"], target: Target, secrets: TargetSecrets): TargetSpec["parameters"] {
+  const shownMask = parameterMask(secrets.matches);
+  const isMask = (value: string) => value === PARAMETER_MASK || value === shownMask;
+  const supplied = { ...parameters };
+  for (const [name, rule] of Object.entries(parameters)) {
+    const prior = target.parameters[name];
+    if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value)) {
+      rule.value = prior.value;
+      delete supplied[name];
+    }
+    if (rule.kind === "enum") {
+      const values: string[] = [];
+      rule.values = rule.values.map((value, index) => {
+        if (!isMask(value)) { values.push(value); return value; }
+        const saved = prior?.kind === "enum" && prior.values.length === rule.values.length ? prior.values[index] : undefined;
+        if (saved === undefined || (saved !== value && !parameterHidden(target, secrets, saved))) {
+          throw new OrbitError("BAD_INPUT", "가린 값이 있는 선택지는 순서를 바꿀 수 없어요. 가린 값을 실제 값으로 다시 넣어 주세요", { field: "parameters" });
+        }
+        return saved;
+      });
+      supplied[name] = { kind: "enum", values };
+    }
+  }
+  assertUniqueEnumValues(parameters);
+  return supplied;
+}
+
 export function publicTarget<T extends Target>(target: T, secrets: Pick<TargetSecrets, "known" | "matches">): T {
   const hidden = parameterMask(secrets.matches);
-  const mask = (value: string) => target.deleting || !secrets.known || secrets.matches(value) || looksLikeJenkinsToken(value) ? hidden : value;
+  const mask = (value: string) => parameterHidden(target, secrets, value) ? hidden : value;
   const parameters = Object.fromEntries(Object.entries(target.parameters).map(([name, rule]) => [
     name, rule.kind === "fixed" ? { ...rule, value: mask(rule.value) }
       : rule.kind === "enum" ? { ...rule, values: rule.values.map(mask) } : rule,

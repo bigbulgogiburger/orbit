@@ -254,8 +254,39 @@ test("ORB-412 holds parameter changes when the vault is unreadable and preserves
   assert.deepEqual((patched.json as Target).parameters, target!.parameters);
   assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, parameters);
   w.fixVault();
-  assert.equal((await w.update(target!.parameters)).status, 200, "a stale masked form after vault recovery also preserves values");
+  assert.equal((await w.update(target!.parameters)).status, 400, "a stale mask cannot be assigned to a now-visible slot");
   assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, parameters);
+});
+
+test("FX14a-2 preserves masked enum slots and rejects reorder and duplicates", async () => {
+  const w = await world();
+  const generated = "11" + "a1".repeat(16);
+  run(w.app.db, "UPDATE deploy_targets SET data = json_set(data, '$.parameters', json(?)) WHERE id = ?", JSON.stringify({
+    VALUE: { kind: "enum", values: [generated, "latest"] },
+  }), w.target.id);
+  const previous = w.stored();
+  const shown = ((await w.list()).json as { targets: Target[] }).targets[0]!.parameters;
+  assert.deepEqual(shown.VALUE, { kind: "enum", values: ["***", "latest"] });
+  for (const value of ["latest", "previous"]) {
+    const reordered = await w.update({ VALUE: { kind: "enum", values: [value, "***"] } });
+    assert.equal(reordered.status, 400);
+    assert.match(reordered.text, /순서를 바꿀 수 없어요/);
+    assert.equal((reordered.json as { error: { detail: { field: string } } }).error.detail.field, "parameters");
+    assert.equal(w.stored(), previous);
+  }
+  assert.equal((await w.update(shown)).status, 200);
+  const updated = await w.update({ VALUE: { kind: "enum", values: ["***", "stable"] } });
+  assert.equal(updated.status, 200);
+  assert.ok(!updated.text.includes(generated));
+  assert.deepEqual((JSON.parse(w.stored()) as Target).parameters.VALUE, { kind: "enum", values: [generated, "stable"] });
+  const saved = w.stored();
+  const duplicate = { VALUE: { kind: "enum" as const, values: ["stable", "stable"] } };
+  for (const rejected of [await w.update(duplicate), await w.api.post("/api/deploy/targets", { ...w.spec, name: "new target", parameters: duplicate })]) {
+    assert.equal(rejected.status, 400);
+    assert.match(rejected.text, /같은.*한 번/);
+    assert.equal((rejected.json as { error: { detail: { field: string } } }).error.detail.field, "parameters");
+  }
+  assert.equal(w.stored(), saved);
 });
 
 test("ORB-412 protects an old token in both the PATCH response and credential rotation", async () => {
