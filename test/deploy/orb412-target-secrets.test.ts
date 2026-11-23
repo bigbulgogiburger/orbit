@@ -236,6 +236,43 @@ test("ORB-412 blocks later token registration when parameters already contain it
   assert.equal(await w.memory.get(secretRef(w.target.id, "token")), "other-fixture-token");
 });
 
+test("FX17-1 public fixed values round-trip through a vault outage and recovery", async () => {
+  const w = await world();
+  assert.equal((await w.set("token", token)).status, 200);
+  const parameters: Target["parameters"] = {
+    FILTER: { kind: "fixed", value: "release-*" }, CHANNEL: { kind: "fixed", value: "stable" },
+  };
+  assert.equal((await w.update(parameters)).status, 200);
+  w.breakVault();
+  const listed = await w.list();
+  assert.equal(listed.status, 200);
+  const [shown] = (listed.json as { targets: Target[] }).targets;
+  w.fixVault();
+  const saved = await w.api.patch(w.path, { version: shown!.version, parameters: {
+    ...shown!.parameters, CHANNEL: { kind: "fixed", value: "canary" },
+  } });
+  const expected = { ...parameters, CHANNEL: { kind: "fixed", value: "canary" } };
+  assert.equal(saved.status, 200, saved.text);
+  assert.deepEqual(getTarget(w.app, w.target.id).parameters, expected);
+  assert.deepEqual(shown!.parameters, parameters);
+  assert.deepEqual((saved.json as Target).parameters, expected);
+});
+
+test("FX17-1 an unreadable vault still masks generated token shapes", async () => {
+  const w = await world();
+  const generated = "11" + "a1".repeat(16);
+  run(w.app.db, "UPDATE deploy_targets SET data = json_set(data, '$.parameters', json(?)) WHERE id = ?", JSON.stringify({
+    FIXED: { kind: "fixed", value: generated }, CHOICE: { kind: "enum", values: ["stable", `prefix-${generated}`] },
+  }), w.target.id);
+  w.breakVault();
+  const listed = await w.list();
+  assert.equal(listed.status, 200);
+  assert.ok(!listed.text.includes(generated));
+  assert.deepEqual((listed.json as { targets: Target[] }).targets[0]?.parameters, {
+    FIXED: { kind: "fixed", value: "***" }, CHOICE: { kind: "enum", values: ["stable", "***"] },
+  });
+});
+
 test("ORB-412 masks only matching legacy Jenkins parameter values in a member list", async () => {
   const w = await world();
   assert.equal((await w.set("username", username)).status, 200);
@@ -479,12 +516,13 @@ test("FX16a-5 only hidden slots are restored when a public enum value becomes li
   });
 });
 
-test("ORB-412 keeps legacy parameters masked when target deletion only clears one credential", async () => {
+test("FX17-1 partial deletion masks only the values matching the remaining token", async () => {
   const w = await world();
   assert.equal((await w.set("username", username)).status, 200);
   assert.equal((await w.set("token", token)).status, 200);
   run(w.app.db, "UPDATE deploy_targets SET data = json_set(data, '$.parameters', json(?)) WHERE id = ?", JSON.stringify({
     VALUE: { kind: "fixed", value: forms[3] },
+    CHOICE: { kind: "enum", values: ["stable", `Basic ${forms[3]}`, `${username}:${token}`, forms[4]] },
   }), w.target.id);
   w.failTokenDeletion();
   const version = (JSON.parse(w.stored()) as Target).version;
@@ -495,4 +533,7 @@ test("ORB-412 keeps legacy parameters masked when target deletion only clears on
   const listed = await w.list();
   assert.equal(listed.status, 200);
   assert.ok(!listed.text.includes(forms[3]!));
+  assert.deepEqual((listed.json as { targets: Target[] }).targets[0]?.parameters, {
+    VALUE: { kind: "fixed", value: "***" }, CHOICE: { kind: "enum", values: ["stable", "***", "***", "***"] },
+  });
 });
