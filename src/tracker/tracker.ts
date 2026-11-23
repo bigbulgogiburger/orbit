@@ -793,7 +793,7 @@ async function syncTrackerWork(app: App, id: string, actor: string): Promise<Syn
     const o = got.outcome;
     if (!o.ok) return fail(o.status, o.code, o.message);
     // 서버가 인증을 이슈·URL·라벨에 반사해도 DB 전체·감사·알림에 남기지 않는다.
-    o.issues = o.issues.map((i) => ({ ...i, title: cleanTitle(mask(i.title)), body: cleanBody(bodyMask(bodyText(i.body))), labels: cleanLabels(i.labels.map(mask)), url: i.url === null ? null : mask(i.url), ...(i.assignee == null ? {} : { assignee: cleanTitle(mask(i.assignee)) }) }));
+    o.issues = o.issues.map((i) => ({ ...i, title: cleanTitle(mask(i.title)), body: cleanBody(bodyMask(maskOrbitAuth(app, bodyText(i.body)))), labels: cleanLabels(i.labels.map(mask)), url: i.url === null ? null : mask(i.url), ...(i.assignee == null ? {} : { assignee: cleanTitle(mask(i.assignee)) }) }));
     const c: Counts = { created: 0, updated: 0, closed: 0, reopened: 0, unchanged: 0 };
     const gone = new OrbitError("CONFLICT", "가져오는 사이 트래커가 떨어졌어요");
     try {
