@@ -111,7 +111,7 @@ const TOKEN_SHAPES: readonly RegExp[] = [
   /sk-[A-Za-z0-9_-]{20,}/g,
   /AKIA[0-9A-Z]{16}/g,
   /xox[baprs]-[A-Za-z0-9-]{10,}/g,
-  /\bbot[0-9]+:[A-Za-z0-9_-]{20,}/g,
+  /\bbot[0-9]{6,}:[A-Za-z0-9_-]{30,}/g,
   /Bearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
 ];
 
