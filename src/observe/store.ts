@@ -76,6 +76,13 @@ function assertSshUser(user: string | undefined, password: string | null | undef
     throw new OrbitError("BAD_INPUT", "사용자 이름에는 SSH 비밀번호를 넣을 수 없어요 - 비밀번호는 시크릿 저장소에 넣어 주세요");
   }
 }
+async function assertSshPasswordCanChange(app: App, s: Source): Promise<void> {
+  const password = await sshPassword(app, s.id);
+  if (password === undefined) holdSshPasswordCheck();
+  if (password !== null && sshUser(s.connection) === password) {
+    throw new OrbitError("CONFLICT", "사용자 칸에 비밀번호가 들어 있어요. 먼저 사용자 이름을 고쳐 주세요", { field: "user" });
+  }
+}
 function maskSshUser<T extends Source>(s: T, password: string | null | undefined): T {
   const c = s.connection;
   if (c.kind !== "ssh" || !("user" in c.target) || password !== undefined && c.target.user !== password) return s;
@@ -202,6 +209,7 @@ export async function setSourceSecret(app: App, id: string, field: unknown, valu
   return withSourceSecrets(app, id, async () => {
     const s = getSource(app, id); const f = fieldOf(app, s, field);
     validateSecret(f, value);
+    if (f === "password") await assertSshPasswordCanChange(app, s);
     if (f === "password" && value === sshUser(s.connection)) {
       throw new OrbitError("BAD_INPUT", "사용자 이름과 SSH 비밀번호가 같아요 - 연결 설정에 사용자 이름을 먼저 고쳐 쓰고, 비밀번호는 시크릿 저장소에 넣어 주세요");
     }
@@ -219,6 +227,7 @@ export async function clearSourceSecret(app: App, id: string, field: unknown, pe
   owner(app, personId);
   return withSourceSecrets(app, id, async () => {
     const s = getSource(app, id); const f = fieldOf(app, s, field);
+    if (f === "password") await assertSshPasswordCanChange(app, s);
     try { await app.vault.delete(secretRef(id, f)); }
     catch { throw new OrbitError("HOLD", "시크릿 저장소에서 인증을 지우지 못했어요"); }
     audit(app, `person:${personId}`, "observe.secret.clear", id, { field: f });

@@ -816,11 +816,14 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   const blocked = s.status === "unreadable" || s.status === "stopped";
   const hostBand = !!s.pendingHost && !sameFingerprint(s);
   /** 띠의 「…열기」— 펼침과 그 설정을 열고 그 자리로. */
-  const openFix = (where: "settings" | "secrets") => {
+  const openFix = (where: "settings" | "secrets", focusUser = false) => {
     setMore(true);
     if (where === "settings") setSettings(true);
-    requestAnimationFrame(() => document.getElementById(`source-${where}-${s.id}`)
-      ?.scrollIntoView({ block: "nearest" }));
+    requestAnimationFrame(() => {
+      const section = document.getElementById(`source-${where}-${s.id}`);
+      section?.scrollIntoView({ block: "nearest" });
+      if (focusUser) section?.querySelector<HTMLElement>('input[id$="-user"]')?.focus();
+    });
   };
   const readNow = (label: string, variant: "outline" | "default" = "outline") => (
     <ActionButton size="sm" variant={variant} disabled={probeWhy !== null || reading}
@@ -993,7 +996,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
           {isOwner && (
             <div id={`source-secrets-${s.id}`}>
               <ObserveSecrets sourceId={s.id} present={s.secretPresent ?? {}}
-                problems={s.secretProblems} vault={vault} reload={reload} />
+                problems={s.secretProblems} vault={vault} reload={reload}
+                fixSshUser={() => openFix("settings", true)} />
             </div>
           )}
         </div>

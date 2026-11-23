@@ -49,6 +49,32 @@ test("ORB-412 rejects an SSH username equal to the same source password when edi
   assert.equal((await w.api.patch(path, { target: { ...target, user: "newoperator" } })).status, 200);
 });
 
+for (const operation of ["rotate", "clear"] as const) {
+  test(`FX14a-3 holds SSH password ${operation} while a legacy username contains it`, async () => {
+    const vault = createMemoryVault();
+    const w = await world(vault);
+    const { id } = (await w.create(target.user)).json as Source;
+    const path = `/api/observe/sources/${id}`;
+    assert.equal((await w.api.put(`${path}/secret`, { field: "password", value: password })).status, 200);
+    run(w.app.db, "UPDATE observe_sources SET data = json_set(data, '$.connection.target.user', ?) WHERE id = ?", password, id);
+    const replacement = "ReplacementQ7P9D8Other";
+    const change = () => operation === "rotate" ? w.api.put(`${path}/secret`, { field: "password", value: replacement }) : w.api.del(`${path}/secret?field=password`);
+    const before = one<{ n: number }>(w.app.db, "SELECT count(*) AS n FROM audit WHERE subject = ?", id);
+    const held = await change();
+    assert.equal(held.status, 409);
+    assert.match(held.text, /사용자.*비밀번호.*사용자 이름을 고쳐/);
+    assert.equal((held.json as { error: { detail: { field: string } } }).error.detail.field, "user");
+    assert.ok(!held.text.includes(password));
+    assert.equal(await vault.get(secretRef(id, "password")), password);
+    assert.ok(!(await w.api.get("/api/observe/sources")).text.includes(password));
+    assert.deepEqual(one(w.app.db, "SELECT count(*) AS n FROM audit WHERE subject = ?", id), before);
+    assert.equal((await w.api.patch(path, { target: { ...target, user: "operator-fixed" } })).status, 200);
+    assert.equal((await change()).status, 200);
+    assert.equal(await vault.get(secretRef(id, "password")), operation === "clear" ? null : replacement);
+    assert.ok(!(await w.api.get("/api/observe/sources")).text.includes(password));
+  });
+}
+
 test("ORB-412 hides a legacy SSH password in source responses and still saves threshold changes", async () => {
   const memory = createMemoryVault();
   const w = await world(memory);
