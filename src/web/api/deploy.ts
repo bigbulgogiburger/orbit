@@ -6,7 +6,7 @@ import { OrbitError, intIn, text } from "../../core/errors.ts";
 import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
 import { assertNameFree, assertTunnelSource, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, openCards, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault, lastVerify } from "../../deploy/store.ts";
-import { assertPublicParameters, clearSecret, createTarget, holdVaultCheck, publicTarget, restoreMaskedParameters, serialTarget, setSecret, targetSecretSnapshot } from "../../deploy/credentials.ts";
+import { assertPublicParameters, clearSecret, createTarget, holdVaultCheck, keepRetiredTokenSlots, publicTarget, restoreMaskedParameters, retainedRuleTokenMatcher, serialTarget, setSecret, targetSecretSnapshot } from "../../deploy/credentials.ts";
 import { approve } from "../../deploy/card.ts";
 import { execute, requestCard, verifyTarget, reconcile, releaseUnknown, deleteTarget } from "../../deploy/operations.ts";
 import { deploymentTransport } from "../../deploy/transport.ts";
@@ -54,15 +54,18 @@ route("PATCH","/api/deploy/targets/:id",c=>{
         t.enabled=false;
       }
       else {
-        const {id:_id,version:_v,credentialRevision:_cr,configHash:_hash,configParts:_parts,configUnread:_unread,enabled:_on,transportIdentity:_pin,archived:_off,deleting:_del,...spec}=t;
+        const {id:_id,version:_v,credentialRevision:_cr,configHash:_hash,configParts:_parts,configUnread:_unread,enabled:_on,transportIdentity:_pin,archived:_off,deleting:_del,retiredTokenSlots:_slots,...spec}=t;
         const {version:_version,...input}=c.body;
         if(input.projectId!==undefined&&input.projectId!==t.projectId)throw new OrbitError("BAD_INPUT","대상의 프로젝트는 바꿀 수 없어요");
         if(typeof input.name==="string"&&input.name.trim()!==t.name.trim())assertNameFree(c.app,t.projectId,input.name,t.id);
         const next=parseSpec({...spec,...input});
-        const supplied = input.parameters === undefined ? next.parameters : restoreMaskedParameters(next.parameters, t, secrets.matches);
+        const retained = retainedRuleTokenMatcher(t);
+        const matches = (value: string) => secrets.matches(value) || retained(value);
+        const supplied = input.parameters === undefined ? next.parameters : restoreMaskedParameters(next.parameters, t, matches);
         if (JSON.stringify(next.parameters) !== JSON.stringify(t.parameters)) {
           if (!secrets.known) holdVaultCheck();
-          assertPublicParameters(supplied, secrets.matches);
+          assertPublicParameters(supplied, matches);
+          keepRetiredTokenSlots(t, next.parameters);
         }
         Object.assign(t,next);t.configHash=null;delete t.configParts;delete t.configUnread;t.enabled=false;
         if(!settingsLocked(c.app,t.id))assertTunnelSource(c.app,t); // 잠긴 대상은 saveTarget 이 설정 변경을 거절한다

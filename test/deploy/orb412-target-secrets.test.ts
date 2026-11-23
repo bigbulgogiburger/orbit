@@ -488,6 +488,87 @@ test("FX16a-4 an unreadable old token can be replaced and the locked deployment 
   } finally { await w.close(); }
 });
 
+for (const [operation, tokenKind, oldToken] of [
+  ["replace", "legacy", "d4".repeat(16)], ["delete", "legacy", "d4".repeat(16)], ["replace", "generated", "11" + "a1".repeat(16)],
+] as const) {
+  test(`FX18-1 ${operation} a ${tokenKind} token retained in locked rules without losing GET recovery`, async () => {
+    const w = await jenkinsWorld();
+    try {
+      const replacement = "fx18-mock-replacement";
+      const target = getTarget(w.app, w.target.id);
+      target.parameters = { CHANNEL: { kind: "enum", values: ["stable", "d4".repeat(16)] } };
+      saveTarget(w.app, target);
+      w.state.xml = w.state.xml.replace("</parameterDefinitions>",
+        "<hudson.model.StringParameterDefinition><name>CHANNEL</name></hudson.model.StringParameterDefinition></parameterDefinitions>");
+      await verifyTarget(w.app, target.id, target.version, w.owner.id, w.transport);
+      const input = { root: w.root, branch: w.branch, reason: "fixture", parameters: { CHANNEL: "stable" } };
+      const card = await requestCard(w.app, target.id, input, w.owner.id, w.transport);
+      w.answer(card);
+      w.state.queueStatus = 401;
+      const d = await execute(w.app, card.id, w.owner.id, { version: card.version, seenViewHash: card.viewHash }, () => {}, w.transport);
+      assert.equal(d.status, "unknown");
+      assert.equal(settingsLocked(w.app, target.id), true);
+      assert.equal(w.state.posts, 1);
+
+      // Reconstruct the old target after reserving its deployment, independent of today's card guard.
+      const ref = secretRef(target.id, "token");
+      target.parameters = { CHANNEL: { kind: "enum", values: ["stable", oldToken] } };
+      run(w.app.db, "UPDATE deploy_targets SET data = json_set(data, '$.parameters', json(?)) WHERE id = ?", JSON.stringify(target.parameters), target.id);
+      await w.app.vault.set(ref, oldToken);
+      const ws = await serve(w.app);
+      const api = client(ws, await login(w.app, ws, w.owner.id));
+      const path = `/api/deploy/targets/${target.id}`;
+      const updateRules = (values: string[]) => api.patch(path, {
+        version: getTarget(w.app, target.id).version, parameters: { CHANNEL: { kind: "enum", values } },
+      });
+      const setToken = (value: string) => api.put(`${path}/secret`, { field: "token", value });
+      const list = () => api.get(`/api/deploy/targets?projectId=${w.project.id}`);
+      const locked = await updateRules(["stable"]);
+      assert.equal(locked.status, 409, locked.text);
+      assert.match(locked.text, /TARGET_SETTINGS_LOCKED/);
+      assert.equal((await setToken("stable")).status, 400, "the new token still cannot match a rule");
+      assert.equal(await w.app.vault.get(ref), oldToken);
+
+      const before = { gets: w.state.gets, posts: w.state.posts };
+      const changed = operation === "delete" ? await api.del(`${path}/secret?field=token`) : await setToken(replacement);
+      assert.equal(changed.status, 200, changed.text);
+      assert.equal(await w.app.vault.get(ref), operation === "delete" ? null : replacement);
+      assert.deepEqual(getTarget(w.app, target.id).parameters, target.parameters);
+      assert.equal(settingsLocked(w.app, target.id), true);
+      const audit = one<{ detail: string }>(w.app.db, "SELECT detail FROM audit WHERE subject = ? AND action = ? ORDER BY id DESC LIMIT 1",
+        target.id, operation === "delete" ? "deploy.secret.clear" : "deploy.secret.set");
+      assert.deepEqual(JSON.parse(audit!.detail), { field: "token", retainedRuleToken: "옛 토큰이 규칙에 남음" });
+
+      const obscured = async () => {
+        const response = await list();
+        assert.equal(response.status, 200, response.text);
+        assert.ok(!response.text.includes(oldToken), "the old value remains masked after changing the vault");
+        assert.ok(!response.text.includes("retiredTokenSlots"));
+        assert.deepEqual((response.json as { targets: Target[] }).targets[0]?.parameters.CHANNEL, { kind: "enum", values: ["stable", "***"] });
+      };
+      await obscured();
+      if (operation === "delete") assert.equal((await setToken(replacement)).status, 200);
+      w.state.queueStatus = 200;
+      assert.equal((await reconcile(w.app, d.id, w.owner.id, w.transport)).status, "succeeded");
+      assert.equal(settingsLocked(w.app, target.id), false);
+      assert.ok(w.state.gets > before.gets);
+      assert.deepEqual(w.state.auth.slice(-2), Array(2).fill("Basic " + Buffer.from(`jenkins-user:${replacement}`).toString("base64")));
+      assert.equal(w.state.posts - before.posts, 0);
+      const verified = await verifyTarget(w.app, target.id, getTarget(w.app, target.id).version, w.owner.id, w.transport);
+      assert.deepEqual(verified.parameters.CHANNEL, { kind: "enum", values: ["stable", "***"] });
+      await assert.rejects(requestCard(w.app, target.id, input, w.owner.id, w.transport), /SECRET_IN_CARD.*규칙에서 빼 주세요/);
+      const kept = await updateRules(["canary", "***"]);
+      assert.equal(kept.status, 200, kept.text);
+      assert.ok(!kept.text.includes(oldToken));
+      assert.deepEqual(getTarget(w.app, target.id).parameters.CHANNEL, { kind: "enum", values: ["canary", oldToken] });
+      assert.equal((await updateRules(["stable", "canary"])).status, 200);
+      assert.equal(getTarget(w.app, target.id).retiredTokenSlots, undefined);
+      await verifyTarget(w.app, target.id, getTarget(w.app, target.id).version, w.owner.id, w.transport);
+      assert.match((await requestCard(w.app, target.id, input, w.owner.id, w.transport)).body, /CHANNEL = "stable"/);
+    } finally { await w.close(); }
+  });
+}
+
 test("FX16a-4 token replacement skips the old token read without values and still reports a failed write", async () => {
   const w = await world();
   assert.equal((await w.set("token", token)).status, 200);

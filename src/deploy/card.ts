@@ -10,8 +10,8 @@ import { storeFor } from "../runner/store.ts";
 import { readDeployEvidence } from "../runner/deploy-evidence.ts";
 import { deployKeySettings } from "./failure.ts";
 import { outputMasker } from "../runner/secrets.ts";
-import { credentials } from "./credentials.ts";
-import { looksLikeJenkinsToken } from "./parameter-secrets.ts";
+import { credentials, retainedRuleTokenMatcher } from "./credentials.ts";
+import { looksLikeJenkinsToken, someParameterValue } from "./parameter-secrets.ts";
 import { assertTransportIdentity, ensureDeploy, fail, getTarget, hash, pinnedTransportIdentity, targetHash, only } from "./store.ts";
 import { DEPLOY_GAPS, TRANSPORT_LABEL, type DeployIntent, type Target } from "./types.ts";
 const refPart = (v: unknown): string => {
@@ -119,7 +119,8 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
   try { const remoteUrl = await tryGitAsync(repo.path, ["remote", "get-url", base.remote]); if (remoteUrl.status === 0) repositoryKeysUrl = deployKeySettings(remoteUrl.stdout.trim()); }
   catch { /* An unavailable optional settings link is not a deployment failure. */ }
   const c = await credentials(app, t.id);
-  if (Object.values(t.parameters).some(rule => rule.kind === "fixed" && (c.matchesToken(rule.value) || looksLikeJenkinsToken(rule.value)))) {
+  if (someParameterValue(t.parameters, retainedRuleTokenMatcher(t)) ||
+      Object.values(t.parameters).some(rule => rule.kind === "fixed" && (c.matchesToken(rule.value) || looksLikeJenkinsToken(rule.value)))) {
     fail("SECRET_IN_CARD: 허용 파라미터 규칙에 토큰이 들어 있어요 - 규칙에서 빼 주세요");
   }
   const identity=pinnedTransportIdentity(app,t,t.transportIdentity);
