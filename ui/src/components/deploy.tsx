@@ -127,7 +127,7 @@ function TargetEditor({projectId,target,reload,onSaved,actionVariant}:{projectId
    const parameters:unknown=JSON.parse(rules);
    const rulesChanged=!target||JSON.stringify(parameters)!==JSON.stringify(target.parameters);
    if(rulesChanged&&someParameterValue(parameters,looksLikeJenkinsToken)){
-    setFields(new Map([[id+"rules","파라미터에 Jenkins 토큰이 들어 있어요. 토큰은 시크릿 저장소 칸에 넣어 주세요"]]));
+    setFields(new Map<string,string>().set(id+"rules","파라미터에 Jenkins 토큰이 들어 있어요. 토큰은 시크릿 저장소 칸에 넣어 주세요"));
     document.getElementById(id+"rules")?.focus();
     return;
    }
