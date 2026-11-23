@@ -274,8 +274,10 @@ test("ORB-413 current Orbit credentials are masked in work chat, commits, and di
   const sid = other.cookie.split("=")[1]!;
   const plain = "토큰을 넣어 주세요";
   const values = [pendingLogin, sid, other.csrf];
-  const raw = `${plain} ${values.map((v) => `prefix-${v}-suffix`).join(" ")}`;
-  const expected = `${plain} ${values.map(() => "prefix-***-suffix").join(" ")}`;
+  // A login hash matches a complete base64url run. Live session values can
+  // also be recognized inside a longer run because their exact values are in memory.
+  const raw = `${plain} prefix(${pendingLogin})suffix prefix-${sid}-suffix prefix-${other.csrf}-suffix`;
+  const expected = `${plain} prefix(***)suffix prefix-***-suffix prefix-***-suffix`;
   const start = await w.o.post("/api/clarify", { purpose: "work", agentId: w.agent.id, text: raw });
   assert.equal(start.status, 200, start.text);
   assert.ok(start.text.includes(expected), "대화 응답에서 현재 인증 값을 가리지 않았다");
