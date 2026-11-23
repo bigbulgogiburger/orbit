@@ -5,7 +5,7 @@ import { brainRetired, brainRunInfo, getBrain, lastProbeOf, listBrains, probeBra
 import { authOf, keyEnvOf, MODEL_SUGGESTIONS } from "../../brains/auth.ts";
 import { brainKeyPresence, clearBrainKey, deleteBrainWithSecrets, saveBrainWithSecrets, setBrainKey } from "../../brains/secrets.ts";
 import { detectBrains } from "../../brains/detect.ts";
-import { developmentMode } from "../../core/app.ts";
+import { type App, developmentMode } from "../../core/app.ts";
 import { suggestOrbLook } from "../../brains/orb-look.ts";
 import { probeReadOnly, readOnlyStatus, withProbeSlot } from "../../brains/readonly-probe.ts";
 import { audit, listAudit } from "../../core/audit.ts";
@@ -20,7 +20,7 @@ import { unattendedView } from "../../heartbeat/gates.ts";
 import { getSource, openIssuesBySource } from "../../observe/store.ts";
 import { agentRunStates, endRun, hasSuccessfulObserveReads, listRunPage, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
-import { type WorkStatus, createWork, getWork, listWork, maskWorkText, transitionWork, updateWork, workBlockedBy, workCounts } from "../../org/work.ts";
+import { type WorkFilter, type WorkStatus, createWork, getWork, listWork, maskWorkText, transitionWork, updateWork, workBlockedBy, workCounts } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
@@ -101,7 +101,7 @@ route("GET", "/api/projects/:id", ({ app, params, person }) => {
   // runsHidObserveReads: 뺀 것이 하나라도 있으면 true - 화면은 그때만 뺐다고 말한다
   // unattended(ORB-300): 무인 실행 안내를 입장 규칙 그대로 — 격리 장소가 있는지, 자동 검사·무인 맡기기(두뇌 장소까지)가 각각 열리는지
   // 이슈는 열린 것만 읽는다 - 끝난 것이 상한(200)을 먼저 채워 열린 이슈가 '없어요'로 보이지 않게(RV3-M1)
-  return { project: p, members: listMembers(app, p.id), canManageMembers: canManageProject(app, person.id, p.id), agents: listAgents(app, { projectId: p.id }), runs: listRuns(app, { projectId: p.id, hideSuccessfulObserveReads: true, limit: 30 }), runsHidObserveReads: hasSuccessfulObserveReads(app, p.id), work: listWork(app, { projectId: p.id, status: ["backlog", "todo", "in_progress", "in_review", "blocked"], limit: 200 }), approvals: listApprovals(app, { projectId: p.id, status: ["open", "answered"] }), unattended: unattendedView(app, p.id, leadOf(app, p.id)?.brain ?? null) };
+  return { project: p, members: listMembers(app, p.id), canManageMembers: canManageProject(app, person.id, p.id), agents: listAgents(app, { projectId: p.id }), runs: listRuns(app, { projectId: p.id, hideSuccessfulObserveReads: true, limit: 30 }), runsHidObserveReads: hasSuccessfulObserveReads(app, p.id), work: listWorkForView(app, { projectId: p.id, status: ["backlog", "todo", "in_progress", "in_review", "blocked"], limit: 200 }), approvals: listApprovals(app, { projectId: p.id, status: ["open", "answered"] }), unattended: unattendedView(app, p.id, leadOf(app, p.id)?.brain ?? null) };
 });
 route("PATCH", "/api/projects/:id", ({ app, params, body, actor, person }) => {
   mustManage(app, person, params.id as string);
@@ -212,6 +212,10 @@ route("POST", "/api/goals/:id/status", ({ app, params, body, actor, person }) =>
   mustApprove(app, person, null);
   return setGoalStatus(app, params.id as string, body.status, actor);
 });
+function listWorkForView(app: App, filter: WorkFilter) {
+  return listWork(app, filter).map((work) => maskWorkText(app, work));
+}
+
 route("GET", "/api/work", ({ app, query }) => {
   const st = query.getAll("status").filter((s): s is WorkStatus => (WORK_STATUSES as readonly string[]).includes(s));
   // subgoals=1 — 목표의 하위 목표 일감까지(목표 진척 숫자와 같은 범위). 거르기는 상한(500) 전에 서버가 한다(ORB-257 Codex r1).
@@ -228,9 +232,9 @@ route("GET", "/api/work", ({ app, query }) => {
     if (bySource === null) throw new OrbitError("UNAVAILABLE", "이 소스의 열린 이슈를 확인하지 못했어요");
     const open = (st.length > 0 ? st : WORK_STATUSES).filter((status) => status !== "done" && status !== "cancelled");
     const ids = bySource.get(id)?.ids ?? [];
-    return { items: open.length === 0 ? [] : listWork(app, { ...shape, projectId: source.projectId, status: open, ids }) };
+    return { items: open.length === 0 ? [] : listWorkForView(app, { ...shape, projectId: source.projectId, status: open, ids }) };
   }
-  return { items: listWork(app, { ...shape, projectId, status: st.length > 0 ? st : undefined, monitoring: query.get("monitoring") === "1" }), ...(query.size === 0 ? { counts: workCounts(app) } : {}) };
+  return { items: listWorkForView(app, { ...shape, projectId, status: st.length > 0 ? st : undefined, monitoring: query.get("monitoring") === "1" }), ...(query.size === 0 ? { counts: workCounts(app) } : {}) };
 });
 // 일감은 그 프로젝트의 결정 권한(전체 owner·프로젝트 owner·approver)이 있는 사람만 만들고 고친다.
 route("POST", "/api/work", ({ app, body, actor, person }) => {

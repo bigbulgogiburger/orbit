@@ -352,11 +352,11 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
       let reply: Reply | null = null;
       if (!mustHold(res) && !toolUsed && res.finalText.trim() !== "") {
         recordTurnStage(app, s, owner, "validate");
-        try { reply = parseReply(res.finalText, p, s.slots, mode, app.env); } catch { reply = null; }
+        try { reply = parseReply(res.finalText, p, maskStoredText(app, s.slots), mode, app.env); } catch { reply = null; }
       }
       if (reply === null) {
         endRun(app, runId, { status: "failed", outcome: "rejected", error: code === "copy-changed" ? "되묻기 모델이 코드 사본을 바꿔 답을 버렸어요" : toolUsed ? "되묻기 모델이 허용 밖 도구를 불러 답을 버렸어요" : "되묻기 모델 답의 형식·비밀·완료 조건을 확인하지 못했어요", ...cost });
-        result = fallback(s, p, mode, runId);
+        result = fallback(app, s, p, mode, runId);
       } else {
         endRun(app, runId, { status: "succeeded", outcome: "completed", summary: CLARIFY_TURN_DONE, ...cost });
         Object.assign(s.slots, reply.fill);
@@ -388,7 +388,7 @@ async function turn(app: App, id: string, text: string | null, draftNow: boolean
     }
     function finish(): void {
       if ((result === "asked" || result === "fallback-ask") && s.asked % SUMMARY_EVERY === 0 && s.asked < MAX_ASK) {
-        s.chat.push({ role: "assistant", text: `지금까지 정한 내용(질문 ${s.asked}/${MAX_ASK})\n${summaryOf(p, s.slots)}`, summary: true });
+        s.chat.push({ role: "assistant", text: `지금까지 정한 내용(질문 ${s.asked}/${MAX_ASK})\n${summaryOf(p, maskStoredText(app, s.slots))}`, summary: true });
       }
       // 아직 점유 주인일 때만 쓴다 — 점유를 잃은 턴(죽은 프로세스 복구 등)의 결과가 나중 턴의 대화를 덮지 않는다.
       const written = saveSession(app, s, owner);
@@ -413,7 +413,7 @@ async function limitDraft(app: App, initial: Session, p: ClarifyPurpose, actor: 
     app.bus.emit("clarify", { id, projectId: projectId ?? undefined });
     const s = getSession(app, id);
     recordTurnStage(app, s, owner, "fallback-draft");
-    s.draft = p.fallbackDraft(s.slots);
+    s.draft = p.fallbackDraft(maskStoredText(app, s.slots));
     s.status = "drafted";
     s.chat.push({ role: "assistant", text: `모델 턴 ${MAX_TURNS}번에 닿아 지금까지 정한 내용으로 초안을 만들었어요. 확인하고 고쳐 주세요.`, fallback: true });
     written = saveSession(app, s, owner);
@@ -426,14 +426,14 @@ async function limitDraft(app: App, initial: Session, p: ClarifyPurpose, actor: 
 }
 
 /** 두뇌 답을 받지 못했을 때 —질문 단계면 첫 빈 필수 칸의 미리 적은 질문(자유 입력), 초안 단계·20번·빈칸 없음이면 칸 값으로 초안. */
-function fallback(s: Session, p: ClarifyPurpose, mode: "ask" | "draft", runId: string): TurnResult {
+function fallback(app: App, s: Session, p: ClarifyPurpose, mode: "ask" | "draft", runId: string): TurnResult {
   const gap = missingRequired(p, s.slots)[0];
   if (mode === "ask" && gap !== undefined && s.asked < MAX_ASK) {
     s.asked += 1;
     s.chat.push({ role: "assistant", text: gap.ask, fallback: true, slot: gap.key, runId });
     return "fallback-ask";
   }
-  s.draft = p.fallbackDraft(s.slots);
+  s.draft = p.fallbackDraft(maskStoredText(app, s.slots));
   s.status = "drafted";
   s.chat.push({ role: "assistant", text: s.draft.notes, fallback: true, runId });
   return "fallback-draft";

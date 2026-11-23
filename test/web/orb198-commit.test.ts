@@ -23,6 +23,7 @@ test("RVP13-1 legacy chat is masked in detail, list and the next model prompt", 
   const session = createSession(w.app, { purpose: "work", projectId: w.project.id, agentId: w.agent.id, brain: "reader" }, actor);
   const token = mintLoginToken(w.app, w.owner.id);
   const shaped = "L".repeat(32);
+  session.asked = 4;
   session.chat = [{ role: "human", text: `old chat: ${token}` }];
   session.slots = { goal: `old goal: http://localhost:4747/login?t=${shaped}` };
   assert.equal(saveSession(w.app, session, null), true);
@@ -48,10 +49,14 @@ test("RVP13-1 legacy chat is masked in detail, list and the next model prompt", 
   assert.match(prompt, /old goal: http:\/\/localhost:4747\/login\?t=\*\*\*/);
   assert.match(prompt, /next message/);
   assert.equal(prompt.includes(token) || prompt.includes(shaped), false);
-  assert.ok(stored().includes(token) && stored().includes(shaped), "the next turn preserves stored history");
+  const saved = JSON.parse(stored()) as { chat: { text: string; summary?: boolean }[]; slots: { goal: string } };
+  assert.equal(saved.chat[0]?.text === session.chat[0]!.text && saved.slots.goal === session.slots.goal, true, "the next turn preserves stored history");
+  const summary = saved.chat.find((line) => line.summary);
+  assert.ok(summary);
+  assert.equal(summary.text.includes(shaped), false, "a new summary copied a credential from a legacy slot");
 });
 
-for (const surface of ["detail", "delegate", "priority"] as const) {
+for (const surface of ["detail", "lists", "delegate", "priority"] as const) {
   test(`RVP13-1 legacy issue text is masked at ${surface}`, async () => {
     const w = await web();
     const token = mintLoginToken(w.app, w.owner.id);
@@ -61,7 +66,7 @@ for (const surface of ["detail", "delegate", "priority"] as const) {
     const body = `legacy body: x-orbit-csrf: ${shaped}`;
     run(w.app.db, "UPDATE work_items SET title = ?, body = ? WHERE id = ?", title, body, item.id);
     const path = `/api/work/${item.id}`;
-    const stored = () => one(w.app.db, "SELECT title, body, priority FROM work_items WHERE id = ?", item.id);
+    const stored = () => one<{ title: string; body: string; priority: string }>(w.app.db, "SELECT title, body, priority FROM work_items WHERE id = ?", item.id);
     const before = stored();
     let text: string;
     if (surface === "detail") {
@@ -69,6 +74,18 @@ for (const surface of ["detail", "delegate", "priority"] as const) {
       assert.equal(result.status, 200);
       text = result.text;
       assert.deepEqual(stored(), before);
+    } else if (surface === "lists") {
+      const items = await w.o.get(`/api/work?projectId=${w.project.id}`);
+      const project = await w.o.get(`/api/projects/${w.project.id}`);
+      assert.equal(items.status, 200);
+      assert.equal(project.status, 200);
+      for (const response of [items, project]) {
+        assert.equal(response.text.includes(token) || response.text.includes(shaped), false);
+        assert.match(response.text, /legacy title: \*\*\*/);
+        assert.match(response.text, /legacy body: x-orbit-csrf: \*\*\*/);
+      }
+      assert.deepEqual(stored(), before);
+      text = items.text;
     } else if (surface === "delegate") {
       const count = seen.length;
       const result = await w.o.post(`${path}/delegate`, { version: item.version });
