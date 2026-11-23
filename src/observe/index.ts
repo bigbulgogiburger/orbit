@@ -214,6 +214,8 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     if (probe) current.lastProbeAt = at;
     else { current.cursor = s.cursor; current.lastReadAt = at; current.lastAttemptAt = s.lastAttemptAt; }
     current.status = "ok"; current.problem = null; current.problemCode = null; current.problemNext = null;
+    // 저장 지문으로 SSH 가 끝까지 성공했다 = 서버가 아직 그 키를 가졌다. 대조용으로 받아 둔 지문은 낡았으니 지운다(신뢰 키는 그대로).
+    if (s.connection.kind === "ssh") current.pendingHost = null;
     if (!probe) current.catchingUp = catchingUp;
     if (s.connection.kind !== "ssh") recordRun(current, { at, templateId, outcome: "ran" });
     beforeRead();

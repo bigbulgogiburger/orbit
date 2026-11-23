@@ -172,6 +172,30 @@ test("OB1b owner rescans a pinned host without reading logs and only confirmatio
   assert.equal(listWork(w.app).length, 0);
 });
 
+// 실서버 확인(2026-11-23): 키를 바꿨다 되돌리면 받아 둔 지문이 남아, 읽기는 되는데 화면이 "지문을 확인해야 읽을 수 있어요" 와 옛 지문을 보였다.
+// 저장 지문으로 SSH 가 끝까지 성공하면 서버가 아직 그 키를 가졌다는 증명이라, 대조용으로 받아 둔 지문만 지운다(신뢰 키는 그대로).
+test("OB1c successful SSH with the pinned key clears a stale received fingerprint, failures keep it", async () => {
+  const w = await world();
+  createBudget(w.app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
+  const pinned = (await scanHost(w.app, w.source.id, w.owner.id, RECEIVED)).hostKey!;
+  const stale = { key: `ssh-ed25519 ${"C".repeat(68)}`, fingerprint: OTHER };
+  saveSource(w.app, { ...getSource(w.app, w.source.id), pendingHost: stale });
+
+  w.setFixture({ stderr: "Host key verification failed.", exitCode: 255 });
+  assert.equal((await readSource(w.app, w.source.id)).status, "unreadable");
+  assert.deepEqual(getSource(w.app, w.source.id).pendingHost, stale);
+
+  w.setFixture({ stdout: "" });
+  assert.equal((await readSource(w.app, w.source.id, true)).status, "ok");
+  assert.equal(getSource(w.app, w.source.id).pendingHost, null);
+  assert.deepEqual(getSource(w.app, w.source.id).hostKey, pinned);
+
+  saveSource(w.app, { ...getSource(w.app, w.source.id), pendingHost: stale });
+  assert.equal((await readSource(w.app, w.source.id)).status, "ok");
+  assert.equal(getSource(w.app, w.source.id).pendingHost, null);
+  assert.deepEqual(getSource(w.app, w.source.id).hostKey, pinned);
+});
+
 test("ORB-220 matching known fingerprint is saved as the confirmed host key without a second click", async () => {
   const w = await world();
   const s = await scanHost(w.app, w.source.id, w.owner.id, RECEIVED);
