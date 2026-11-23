@@ -347,7 +347,7 @@ export function savedProbe(b: Brain): { status: BrainProbe["status"]; at: string
   return { status, at: typeof at === "string" ? at : null };
 }
 
-const DISPLAY_ONLY = ["builtin", "keyPresent", "unsupported", "lastProbe", "probeGen"] as const; // lastProbe·probeGen 은 서버가 목록에 붙이는 연결 확인 칸(ORB-272)
+const DISPLAY_ONLY = ["builtin", "keyPresent", "unsupported", "lastProbe", "probeGen", "baseUrlWarning"] as const;
 
 /** 저장된 두뇌에서 화면용 칸을 뗀 프로필 — 이 화면에 없는 칸(cli·envAllow·location·options…)을 다시 보내 잃지 않게 한다. */
 export function storedProfile(b: Brain): Record<string, unknown> {

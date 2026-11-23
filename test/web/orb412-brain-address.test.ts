@@ -91,3 +91,26 @@ test("ORB-412 lists old model addresses without user info, query or fragment", a
   assert.match(probe.text, /사용자 정보·질의·조각/);
   assert.ok(!probe.text.includes(fixture));
 });
+
+test("FX16a-1 the model endpoint ignores list metadata and still rejects unknown settings", async () => {
+  const { app, owner } = await world();
+  const name = "older-client";
+  const profile = { name, kind: "orbit", model: "fixture", options: { baseUrl: address } };
+  assert.equal((await owner.post("/api/brains", profile)).status, 200);
+  const legacy = `${address}?key=${fixture}`;
+  run(app.db, "UPDATE brains SET profile = json_set(profile, '$.options.baseUrl', ?) WHERE name = ?", legacy, name);
+  const list = await owner.get("/api/brains");
+  const displayed = (list.json as { brains: (BrainProfile & { baseUrlWarning?: string })[] }).brains.find(b => b.name === name)!;
+  assert.equal(displayed.baseUrlWarning, "query");
+  const readStored = () => one<{ profile: string }>(app.db, "SELECT profile FROM brains WHERE name = ?", name)!.profile;
+  const saved = await owner.post("/api/brains", { ...displayed, label: "Updated" });
+  assert.equal(saved.status, 200, saved.text);
+  const stored = readStored();
+  assert.equal((JSON.parse(stored) as BrainProfile).options.baseUrl, legacy);
+  for (const key of ["keyPresent", "unsupported", "lastProbe", "probeGen", "baseUrlWarning"]) {
+    assert.equal(Object.hasOwn(JSON.parse(stored), key), false, key);
+  }
+  assert.ok(!saved.text.includes(fixture));
+  assert.equal((await owner.post("/api/brains", { ...displayed, unknownSetting: true })).status, 400);
+  assert.equal(readStored(), stored);
+});
