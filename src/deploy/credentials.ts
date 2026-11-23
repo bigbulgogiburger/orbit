@@ -21,19 +21,25 @@ export function serialTarget<T>(id: string, fn: () => Promise<T>): Promise<T> {
   void tail.then(() => { if (chains.get(id) === tail) chains.delete(id); });
   return next;
 }
-function notDeleting(app: App, id: string): void { if (getTarget(app, id).deleting) fail("TARGET_DELETING"); }
+function notDeleting(app: App, id: string): Target {
+  const target = getTarget(app, id);
+  if (target.deleting) fail("TARGET_DELETING");
+  return target;
+}
 export const setSecret = (app: App, id: string, field: unknown, value: unknown, personId: string): Promise<void> => serialTarget(id, () => setSecretNow(app, id, field, value, personId));
 export const clearSecret = (app: App, id: string, field: unknown, personId: string): Promise<void> => serialTarget(id, () => clearSecretNow(app, id, field, personId));
 async function setSecretNow(app: App, id: string, field: unknown, value: unknown, personId: string): Promise<void> {
-  owner(app, personId); notDeleting(app, id); const f = fieldOf(field);
+  owner(app, personId); const { parameters } = notDeleting(app, id); const f = fieldOf(field);
   if (typeof value !== "string" || value.length < 1 || value.length > 1023 || /[\x00\r\n]/.test(value) || f === "username" && value.includes(":")) throw new OrbitError("BAD_INPUT", "시크릿 저장소 값 형식 오류");
-  const current = await targetSecretSnapshot(app, id);
-  if (!current.known || f === "token" && current.username === undefined) holdVaultCheck();
-  const parameters = getTarget(app, id).parameters;
-  if (value !== current[f]) assertCurrentTokenAbsent(parameters, current);
-  const token = f === "token" ? value : current.token;
-  const username = f === "username" ? value : current.username;
-  if (token) assertPublicParameters(parameters, tokenMatcher(token, username ?? null));
+  if (f === "username" || someParameterValue(parameters, () => true)) {
+    const current = await targetSecretSnapshot(app, id);
+    // A damaged old token may be replaced. The new token still needs its username to check all forms.
+    if (f === "token" ? current.username === undefined : !current.known) holdVaultCheck();
+    if (current.token && value !== current[f]) assertCurrentTokenAbsent(parameters, current);
+    const token = f === "token" ? value : current.token;
+    const username = f === "username" ? value : current.username;
+    if (token) assertPublicParameters(parameters, tokenMatcher(token, username ?? null));
+  }
   try { await app.vault.set(secretRef(id, f), value); } catch { fail("VAULT_UNAVAILABLE"); }
   tx(app.db, () => { notDeleting(app, id); const t = getTarget(app, id); t.credentialRevision++; t.version++; t.enabled = false; saveTarget(app, t); audit(app, "person:" + personId, "deploy.secret.set", id, { field: f }); });
 }
@@ -109,13 +115,9 @@ export async function createTarget(app: App, input: Record<string, unknown>, per
   ensureDeploy(app);
   const spec = parseSpec(input);
   assertUniqueEnumValues(spec.parameters);
+  // A new target ID has no registered credential. The token shape check needs no vault.
+  assertPublicParameters(spec.parameters, () => false);
   const t: Target = { ...spec, id: newId("dpt", app.now()), version: 1, credentialRevision: 0, configHash: null, enabled: false };
-  const hasValues = Object.values(spec.parameters).some(rule => rule.kind === "fixed" || rule.kind === "enum");
-  const secrets = hasValues ? await targetSecretSnapshot(app, t.id) : null;
-  if (secrets) {
-    if (!secrets.known) holdVaultCheck();
-    assertPublicParameters(spec.parameters, secrets.matches);
-  }
   tx(app.db, () => {
     owner(app, personId);
     getProject(app, spec.projectId);
@@ -125,7 +127,7 @@ export async function createTarget(app: App, input: Record<string, unknown>, per
     app.bus.emit("deploy", { id: t.id, projectId: t.projectId });
   });
   audit(app, "person:" + personId, "deploy.target", t.id, { version: t.version });
-  return secrets ? publicTarget(t, secrets) : t;
+  return t;
 }
 
 function assertUniqueEnumValues(parameters: TargetSpec["parameters"]): void {
@@ -143,23 +145,25 @@ const parameterHidden = (target: Target, secrets: Pick<TargetSecrets, "known" | 
 export function restoreMaskedParameters(parameters: TargetSpec["parameters"], target: Target, secrets: TargetSecrets): TargetSpec["parameters"] {
   const shownMask = parameterMask(secrets.matches);
   const isMask = (value: string) => value === PARAMETER_MASK || value === shownMask;
+  const wasHidden = (value: string) => parameterHidden(target, secrets, value);
   const supplied = { ...parameters };
   for (const [name, rule] of Object.entries(parameters)) {
     const prior = target.parameters[name];
-    if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value)) {
+    if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value) && wasHidden(prior.value)) {
       rule.value = prior.value;
       delete supplied[name];
     }
-    if (rule.kind === "enum" && rule.values.some(isMask)) {
-      if (prior?.kind !== "enum" || prior.values.length !== rule.values.length ||
-          prior.values.some((saved, index) =>
-            isMask(rule.values[index]!) !== (isMask(saved) || parameterHidden(target, secrets, saved)))) {
+    if (rule.kind === "enum" && prior?.kind === "enum" && rule.values.some(isMask)) {
+      const hidden = prior.values.map(wasHidden);
+      if (!hidden.some(Boolean)) continue;
+      if (prior.values.length !== rule.values.length ||
+          hidden.some((masked, index) => masked && !isMask(rule.values[index]!))) {
         throw new OrbitError("BAD_INPUT",
           "가린 값이 있는 선택지는 가린 줄을 그대로 두고 고쳐요. 바꾸려면 가린 값까지 모두 실제 값으로 다시 넣어 주세요",
           { field: "parameters" });
       }
-      supplied[name] = { kind: "enum", values: rule.values.filter(value => !isMask(value)) };
-      rule.values = rule.values.map((value, index) => isMask(value) ? prior.values[index]! : value);
+      supplied[name] = { kind: "enum", values: rule.values.filter((_value, index) => !hidden[index]) };
+      rule.values = rule.values.map((value, index) => hidden[index] ? prior.values[index]! : value);
     }
   }
   assertUniqueEnumValues(parameters);

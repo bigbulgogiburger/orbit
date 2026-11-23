@@ -6,9 +6,9 @@ import type { Target } from "../../src/deploy/types.ts";
 import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { cleanup, client, login, memApp, serve } from "../web/helpers.ts";
-import { world as jenkinsWorld } from "./helpers.ts";
+import { TOKEN, world as jenkinsWorld } from "./helpers.ts";
 import { execute, reconcile, requestCard, verifyTarget } from "../../src/deploy/operations.ts";
-import { getTarget, saveTarget } from "../../src/deploy/store.ts";
+import { getTarget, saveTarget, settingsLocked } from "../../src/deploy/store.ts";
 import { looksLikeJenkinsToken } from "../../ui/src/lib/deploy-guide.ts";
 
 after(cleanup);
@@ -20,13 +20,12 @@ const forms = [token, Buffer.from(token).toString("base64"), encodeURIComponent(
 
 async function world() {
   const memory = createMemoryVault();
+  const reads: string[] = [];
   let unreadable = false;
-  let existingTokenRef: string | undefined;
-  let existingToken = false;
   let deletionFails = false;
   const vault = { ...memory, get: (ref: string) => {
-    if (unreadable && ref.endsWith("/token")) throw new Error(token);
-    if (existingToken && ref.endsWith("/token")) { existingTokenRef = ref; return Promise.resolve(token); }
+    reads.push(ref);
+    if (unreadable) throw new Error(token);
     return memory.get(ref);
   }, delete: async (ref: string) => {
     if (deletionFails && ref.endsWith("/token")) throw new Error(token);
@@ -50,22 +49,45 @@ async function world() {
   const set = (field: string, value: string) => api.put(`${path}/secret`, { field, value });
   const list = () => reader.get(`/api/deploy/targets?projectId=${project.id}`);
   return { app, api, memory, spec, target, stored, update, set, list, breakVault: () => { unreadable = true; },
-    fixVault: () => { unreadable = false; }, path, failTokenDeletion: () => { deletionFails = true; },
-    useExistingToken: () => { existingToken = true; }, existingTokenRef: () => existingTokenRef };
+    fixVault: () => { unreadable = false; }, path, failTokenDeletion: () => { deletionFails = true; }, reads };
 }
 
-test("ORB-412 checks a generated target's credential ref before creating fixed parameters", async () => {
+test("FX16a-3 new targets can save normal rules without querying the unavailable vault", async () => {
   const w = await world();
-  w.useExistingToken();
+  w.breakVault();
+  w.reads.length = 0;
+  const parameters = { CHANNEL: { kind: "fixed", value: "stable" } };
+  const created = await w.api.post("/api/deploy/targets", { ...w.spec, name: "draft", parameters });
+  assert.equal(created.status, 200, created.text);
+  const { id } = created.json as Target;
+  const target = getTarget(w.app, id);
+  assert.equal(target.enabled, false);
+  assert.equal(target.credentialRevision, 0);
+  assert.deepEqual(target.parameters, parameters);
+  assert.deepEqual((created.json as Target).parameters, parameters);
+
+  const generated = "11" + "a1".repeat(16);
   const response = await w.api.post("/api/deploy/targets", {
-    ...w.spec, name: "other", parameters: { VALUE: { kind: "fixed", value: token } },
+    ...w.spec, name: "other", parameters: { CHANNEL: { kind: "fixed", value: generated } },
   });
   assert.equal(response.status, 400);
   assert.match(response.text, /시크릿 저장소/);
+  assert.ok(!response.text.includes(generated));
+  assert.equal(one<{ count: number }>(w.app.db, "SELECT count(*) AS count FROM deploy_targets")?.count, 2);
+  assert.deepEqual(w.reads, []);
+});
+
+test("FX16a-3 a vault outage still blocks new rules on a credentialed target", async () => {
+  const w = await world();
+  assert.equal((await w.set("username", username)).status, 200);
+  assert.equal((await w.set("token", token)).status, 200);
+  const previous = w.stored();
+  w.breakVault();
+  const response = await w.update({ CHANNEL: { kind: "fixed", value: "stable" } });
+  assert.equal(response.status, 409);
+  assert.match(response.text, /OS 자격 증명 저장소/);
   assert.ok(!response.text.includes(token));
-  assert.match(w.existingTokenRef() ?? "", /^deploy\/dpt-[a-z0-9-]+\/token$/);
-  assert.notEqual(w.existingTokenRef(), secretRef(w.target.id, "token"));
-  assert.equal(one<{ count: number }>(w.app.db, "SELECT count(*) AS count FROM deploy_targets")?.count, 1);
+  assert.equal(w.stored(), previous);
 });
 
 test("ORB-412 keeps a Jenkins-generated token out of the first rules save on an empty target", async () => {
@@ -254,7 +276,9 @@ test("ORB-412 holds parameter changes when the vault is unreadable and preserves
   assert.deepEqual((patched.json as Target).parameters, target!.parameters);
   assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, parameters);
   w.fixVault();
-  assert.equal((await w.update(target!.parameters)).status, 400, "a stale mask cannot be assigned to a now-visible slot");
+  const duplicate = await w.update(target!.parameters);
+  assert.equal(duplicate.status, 400);
+  assert.match(duplicate.text, /같은 선택값은 한 번만/);
   assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, parameters);
 });
 
@@ -344,6 +368,115 @@ test("ORB-412 protects an old token in both the PATCH response and credential ro
   assert.equal((await w.update({ VALUE: { kind: "fixed", value: "public" } })).status, 200);
   assert.equal((await w.set("token", "rotated-token")).status, 200);
   assert.equal((await w.api.del(`${w.path}/secret?field=token`)).status, 200);
+});
+
+test("FX16a-4 an unreadable old token can be replaced and the locked deployment reconciled by GET", async () => {
+  const w = await jenkinsWorld();
+  try {
+    const t = getTarget(w.app, w.target.id);
+    t.parameters = { CHANNEL: { kind: "fixed", value: "stable" } };
+    saveTarget(w.app, t);
+    w.state.xml = w.state.xml.replace("</parameterDefinitions>",
+      "<hudson.model.StringParameterDefinition><name>CHANNEL</name></hudson.model.StringParameterDefinition></parameterDefinitions>");
+    await verifyTarget(w.app, t.id, t.version, w.owner.id, w.transport);
+    const card = await w.card();
+    w.answer(card);
+    w.state.queueStatus = 401;
+    const d = await execute(w.app, card.id, w.owner.id, { version: card.version, seenViewHash: card.viewHash }, () => {}, w.transport);
+    assert.equal(d.status, "unknown");
+    assert.equal(settingsLocked(w.app, t.id), true);
+    assert.equal(w.state.posts, 1);
+
+    const vault = w.app.vault;
+    const ref = secretRef(t.id, "token");
+    w.app.vault = { ...vault, get: async key => {
+      const value = await vault.get(key);
+      if (key === ref && value === TOKEN) throw new Error("unreadable fixture item");
+      return value;
+    } };
+    const ws = await serve(w.app);
+    const api = client(ws, await login(w.app, ws, w.owner.id));
+    const put = (value: string) => api.put(`/api/deploy/targets/${t.id}/secret`, { field: "token", value });
+    const conflicting = await put("stable");
+    assert.equal(conflicting.status, 400, conflicting.text);
+    assert.equal(await vault.get(ref), TOKEN);
+    const rotated = await put("new-fixture-token");
+    assert.equal(rotated.status, 200, rotated.text);
+    assert.equal(await w.app.vault.get(ref), "new-fixture-token");
+    assert.equal(settingsLocked(w.app, t.id), true);
+
+    const before = { gets: w.state.gets, posts: w.state.posts };
+    w.state.queueStatus = 200;
+    assert.equal((await reconcile(w.app, d.id, w.owner.id, w.transport)).status, "succeeded");
+    assert.equal(settingsLocked(w.app, t.id), false);
+    assert.ok(w.state.gets > before.gets);
+    assert.equal(w.state.posts - before.posts, 0);
+  } finally { await w.close(); }
+});
+
+test("FX16a-4 token replacement skips the old token read without values and still reports a failed write", async () => {
+  const w = await world();
+  assert.equal((await w.set("token", token)).status, 200);
+  w.reads.length = 0;
+  const vault = w.app.vault;
+  w.app.vault = { ...vault, set: async () => { throw new Error("write failed"); } };
+  const previous = w.stored();
+  const failed = await w.set("token", "new-fixture-token");
+  assert.equal(failed.status, 409, failed.text);
+  assert.match(failed.text, /VAULT_UNAVAILABLE/);
+  assert.equal(w.stored(), previous);
+  assert.equal(await w.memory.get(secretRef(w.target.id, "token")), token);
+  w.app.vault = vault;
+  assert.equal((await w.set("token", "new-fixture-token")).status, 200);
+  assert.equal(await w.memory.get(secretRef(w.target.id, "token")), "new-fixture-token");
+  assert.equal(w.reads.filter(ref => ref === secretRef(w.target.id, "token")).length, 0);
+});
+
+test("FX16a-5 a public fixed value can be edited to literal stars and appears on the next card", async () => {
+  const w = await jenkinsWorld();
+  try {
+    const t = getTarget(w.app, w.target.id);
+    t.parameters = { FILTER: { kind: "fixed", value: "release-*" } };
+    saveTarget(w.app, t);
+    w.state.xml = w.state.xml.replace("</parameterDefinitions>",
+      "<hudson.model.StringParameterDefinition><name>FILTER</name></hudson.model.StringParameterDefinition></parameterDefinitions>");
+    const ws = await serve(w.app);
+    const api = client(ws, await login(w.app, ws, w.owner.id));
+    const parameters = { FILTER: { kind: "fixed", value: "***" } };
+    const saved = await api.patch(`/api/deploy/targets/${t.id}`, { version: t.version, parameters });
+    assert.equal(saved.status, 200, saved.text);
+    assert.deepEqual((saved.json as Target).parameters, parameters);
+    const current = getTarget(w.app, t.id);
+    assert.deepEqual(current.parameters, parameters);
+    await verifyTarget(w.app, t.id, current.version, w.owner.id, w.transport);
+    const card = await w.card();
+    assert.ok(card.body.split("\n").includes('FILTER = "***"'));
+    assert.ok(!card.body.includes("release-*"));
+    assert.equal(w.state.posts, 0);
+  } finally { await w.close(); }
+});
+
+test("FX16a-5 only hidden slots are restored when a public enum value becomes literal stars", async () => {
+  const w = await world();
+  const generated = "11" + "a1".repeat(16);
+  run(w.app.db, "UPDATE deploy_targets SET data = json_set(data, '$.parameters', json(?)) WHERE id = ?", JSON.stringify({
+    FIXED: { kind: "fixed", value: generated }, CHOICE: { kind: "enum", values: [generated, "public"] },
+    PUBLIC: { kind: "enum", values: ["stable", "canary"] },
+  }), w.target.id);
+  const [shown] = ((await w.list()).json as { targets: Target[] }).targets;
+  assert.deepEqual(shown?.parameters, {
+    FIXED: { kind: "fixed", value: "***" }, CHOICE: { kind: "enum", values: ["***", "public"] },
+    PUBLIC: { kind: "enum", values: ["stable", "canary"] },
+  } satisfies Target["parameters"]);
+  const response = await w.update({ ...shown!.parameters,
+    CHOICE: { kind: "enum", values: ["***", "***"] }, PUBLIC: { kind: "enum", values: ["***", "canary"] },
+  });
+  assert.equal(response.status, 200, response.text);
+  assert.ok(!response.text.includes(generated));
+  assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, {
+    FIXED: { kind: "fixed", value: generated }, CHOICE: { kind: "enum", values: [generated, "***"] },
+    PUBLIC: { kind: "enum", values: ["***", "canary"] },
+  });
 });
 
 test("ORB-412 keeps legacy parameters masked when target deletion only clears one credential", async () => {

@@ -124,7 +124,7 @@ test("FX15a-3 a legacy agent source stays editable when the OS vault tool is mis
   assert.equal((unavailable.json as { sources: { connection: { target: { user: string } } }[] }).sources[0]?.connection.target.user, "");
   const transient = await w.api.patch(path, { target: { ...target, user: "key-operator", auth: agent } });
   assert.equal(transient.status, 409);
-  assert.doesNotMatch(transient.text, /금고 도구를 찾지 못했어요/);
+  assert.doesNotMatch(transient.text, /시크릿 저장소 도구를 찾지 못했어요/);
 
   w.app.vault = createVault({ home: w.app.home, platform: "linux", find: () => null });
   const listed = await w.api.get("/api/observe/sources");
@@ -138,7 +138,7 @@ test("FX15a-3 a legacy agent source stays editable when the OS vault tool is mis
   assert.equal(one<{ password_ref: number | null }>(w.app.db, "SELECT password_ref FROM observe_sources WHERE id = ?", id)?.password_ref, null);
   const switchToPassword = await w.api.patch(path, { target });
   assert.equal(switchToPassword.status, 409);
-  assert.match(switchToPassword.text, /금고 도구를 찾지 못했어요.*도구를 설치/);
+  assert.match(switchToPassword.text, /시크릿 저장소 도구를 찾지 못했어요.*도구를 설치/);
 });
 
 test("FX15a-3 SSH password lookups leave metadata alone across a vault restore", async () => {
@@ -214,12 +214,12 @@ test("FX15a-3 a registered SSH password or password auth still holds when the OS
   for (const id of [registered, passwordAuth, newPasswordAuth]) {
     const rejected = await w.api.patch(`/api/observe/sources/${id}`, { target: { ...target, user: "changed", auth: agent } });
     assert.equal(rejected.status, 409);
-    assert.match(rejected.text, /금고 도구를 찾지 못했어요.*도구를 설치/);
+    assert.match(rejected.text, /시크릿 저장소 도구를 찾지 못했어요.*도구를 설치/);
     assert.equal((rejected.json as { error: { code: string } }).error.code, "HOLD");
   }
   const createHeld = await w.create("other-operator");
   assert.equal(createHeld.status, 409);
-  assert.match(createHeld.text, /금고 도구를 찾지 못했어요.*Orbit을 다시 시작/);
+  assert.match(createHeld.text, /시크릿 저장소 도구를 찾지 못했어요.*Orbit을 다시 시작/);
   const listed = await w.api.get("/api/observe/sources");
   assert.equal(listed.status, 200);
   assert.doesNotMatch(listed.text, /"user":"(?:operator|password-operator|new-password-operator)"/);

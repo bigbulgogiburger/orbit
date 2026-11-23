@@ -5,7 +5,7 @@ import { fieldParts } from "../helpers/field-parts.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
-import test from "node:test";
+import test, { after } from "node:test";
 import * as confirmLib from "../../ui/src/lib/confirm.ts";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
@@ -19,6 +19,12 @@ import { permissions, permitMock } from "../helpers/permit-mock.ts";
 import type { Brain, BrainProbe } from "../../ui/src/lib/types.ts";
 import { parseProfile } from "../../src/brains/registry.ts";
 import { orbitConfig } from "../../src/brains/orbit.ts";
+import { one, run } from "../../src/core/db.ts";
+import { addPerson } from "../../src/org/projects.ts";
+import { createMemoryVault } from "../../src/vault/index.ts";
+import { cleanup, client, login, memApp, serve } from "./helpers.ts";
+
+after(cleanup);
 
 const FAKE_KEY = "fake-key-for-test-0000";
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
@@ -734,7 +740,7 @@ test("ORB-412 API 직접 주소의 사용자 정보·질의·조각은 주소 �
   const fixture = "orb412-form-fixture";
   for (const value of [
     `https://llm.example/v1?key=${fixture}`, `https://account:${fixture}@llm.example/v1`,
-    `https://llm.example/v1#${fixture}`, "https://llm.example/v1?", "https://llm.example/v1#", "https://@llm.example/v1",
+    `https://llm.example/v1#${fixture}`, "https://@llm.example/v1",
   ]) {
     const f = formOf();
     f.radio("orbit").props.onChange();
@@ -746,6 +752,18 @@ test("ORB-412 API 직접 주소의 사용자 정보·질의·조각은 주소 �
     const error = f.inputs().find((n) => n.props.id === "id-base-error");
     assert.match(text(error), /시크릿 저장소/);
     assert.ok(!text(error).includes(fixture));
+  }
+});
+
+test("FX16a-2 the model editor submits addresses with empty query or fragment delimiters", async () => {
+  for (const suffix of ["?", "#", "?#"]) {
+    const value = `https://llm.example/v1${suffix}`;
+    const f = formOf();
+    f.radio("orbit").props.onChange();
+    f.inputs().find(n => n.props.id === "id-base")!.props.onChange({ target: { value } });
+    f.typeKey(FAKE_KEY);
+    await f.submit();
+    assert.equal(f.calls[0]?.body.options.baseUrl, value);
   }
 });
 
@@ -762,6 +780,53 @@ test("ORB-412 model editor explains a hidden query and only marks deliberate add
   url().props.onChange({ target: { value: address } });
   await changed.submit();
   assert.equal(changed.calls[0]!.body.replaceBaseUrl, true);
+});
+
+test("FX16a-1 rendered model edits send only profile fields and save over HTTP", async () => {
+  const app = memApp({ vault: createMemoryVault() });
+  const ws = await serve(app);
+  const owner = addPerson(app, { name: "owner" }, "test");
+  const api = client(ws, await login(app, ws, owner.id));
+  const name = "legacy";
+  const address = "https://llm.example.invalid/v1";
+  const legacy = `${address}?key=fixture-only`;
+  const profile = { name, kind: "orbit", model: "fixture", auth: { mode: "vault-key" }, options: { api: "openai", baseUrl: address } };
+  assert.equal((await api.post("/api/brains", profile)).status, 200);
+  assert.equal((await api.put(`/api/brains/${name}/key`, { value: FAKE_KEY })).status, 200);
+  run(app.db, "UPDATE brains SET profile = json_set(profile, '$.options.baseUrl', ?) WHERE name = ?", legacy, name);
+  const readStored = () => one<{ profile: string; key_ref: string | null }>(app.db, "SELECT * FROM brains WHERE name = ?", name)!;
+  const ref = readStored().key_ref;
+  assert.ok(ref);
+  const list = await api.get("/api/brains");
+  const stored = (list.json as { brains: Brain[] }).brains.find(b => b.name === name)!;
+  assert.equal(stored.baseUrlWarning, "query");
+
+  const f = formOf({ stored });
+  f.inputs().find(n => n.props.id === "id-label")!.props.onChange({ target: { value: "Edited description" } });
+  await f.submit();
+  assert.deepEqual(f.calls.map(c => [c.method, c.path]), [["POST", "/api/brains"]]);
+  const request = f.calls[0]!;
+  const response = await api.post(request.path, request.body);
+  assert.equal(response.status, 200, response.text);
+  for (const key of ["builtin", "keyPresent", "unsupported", "lastProbe", "probeGen", "baseUrlWarning"]) {
+    assert.equal(Object.hasOwn(request.body, key), false, key);
+  }
+  assert.equal(JSON.parse(readStored().profile).label, "Edited description");
+  assert.equal(JSON.parse(readStored().profile).options.baseUrl, legacy);
+  assert.equal(readStored().key_ref, ref);
+  assert.equal(await app.vault.get(ref), FAKE_KEY);
+
+  const replace = formOf({ stored });
+  const input = () => replace.inputs().find(n => n.props.id === "id-base")!;
+  input().props.onChange({ target: { value: "" } });
+  input().props.onChange({ target: { value: address } });
+  await replace.submit();
+  const change = replace.calls[0]!;
+  assert.equal(change.body.replaceBaseUrl, true);
+  assert.equal(Object.hasOwn(change.body, "baseUrlWarning"), false);
+  assert.equal((await api.post(change.path, change.body)).status, 200);
+  assert.equal(JSON.parse(readStored().profile).options.baseUrl, address);
+  assert.equal(readStored().key_ref, null);
 });
 
 test("O2 empty required model name reports a field error before sending", async () => {

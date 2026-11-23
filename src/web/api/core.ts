@@ -319,7 +319,12 @@ route("GET", "/api/brains/detect", async ({ app, person }) => {
 route("POST", "/api/brains", async ({ app, body, actor, person }) => {
   mustOwner(person, "모델 설정");
   // createOnly(ORB-196 R2): true 면 같은 이름이 없을 때만 만든다(있으면 409, 기존 행 그대로). 없거나 false 면 #195 계약 그대로(같은 이름 = 고치기).
-  const { createOnly, replaceBaseUrl, ...profile } = body;
+  const {
+    createOnly, replaceBaseUrl,
+    builtin: _builtin, keyPresent: _keyPresent, unsupported: _unsupported,
+    lastProbe: _lastProbe, probeGen: _probeGen, baseUrlWarning: _baseUrlWarning,
+    ...profile
+  } = body;
   if (createOnly !== undefined && typeof createOnly !== "boolean") throw new OrbitError("BAD_INPUT", "createOnly 는 true·false 만 받아요");
   if (replaceBaseUrl !== undefined && typeof replaceBaseUrl !== "boolean") throw new OrbitError("BAD_INPUT", "주소 변경 여부는 true·false 만 받아요");
   const saved = await saveBrainWithSecrets(app, profile, actor, { createOnly: createOnly === true, preserveDisplayedAddress: replaceBaseUrl !== true });

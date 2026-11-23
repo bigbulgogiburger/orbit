@@ -23,7 +23,7 @@ route("GET","/api/deploy/targets",async c=>{
       if(!one(c.app.db,"SELECT 1 FROM deploy_targets WHERE id=?",id))return;
       const t=getTarget(c.app,id);
       const secrets=await targetSecretSnapshot(c.app,id);
-      return {...publicTarget(t,secrets),settingsLocked:settingsLocked(c.app,id),openCards:openCards(c.app,id),used:targetUsed(c.app,id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,id),secrets:secrets.presence,credentialRefs:{token:"deploy/"+id+"/token",username:"deploy/"+id+"/username"}};
+      return {...publicTarget(t,secrets),settingsLocked:settingsLocked(c.app,id),openCards:openCards(c.app,t.id),used:targetUsed(c.app,id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,t.id),secrets:secrets.presence,credentialRefs:{token:"deploy/"+id+"/token",username:"deploy/"+id+"/username"}};
     });
     if(item)result.push(item);
   }

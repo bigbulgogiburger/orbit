@@ -313,7 +313,7 @@ export function brainFormProblem(c: BrainFormCheck): string | null {
   if (raw !== "") {
     const url = URL.parse(raw);
     if (raw.length > 300 || !/^https?:\/\/[^/?#\s\\][^\s\\]*$/i.test(raw) || url === null) return "주소는 http:// 또는 https:// 로 시작하는 300자 이하 주소를 써 주세요";
-    if (/[?#]/.test(raw) || /^https?:\/\/[^/\\]*@/i.test(raw) || url.username !== "" || url.password !== "") {
+    if (url.search !== "" || url.hash !== "" || /^https?:\/\/[^/\\]*@/i.test(raw) || url.username !== "" || url.password !== "") {
       return "주소는 사용자 정보·질의·조각 없이 적어 주세요 - API 키는 시크릿 저장소에 넣어 주세요";
     }
   }
@@ -347,7 +347,7 @@ export function savedProbe(b: Brain): { status: BrainProbe["status"]; at: string
   return { status, at: typeof at === "string" ? at : null };
 }
 
-const DISPLAY_ONLY = ["builtin", "keyPresent", "unsupported", "lastProbe", "probeGen"] as const; // lastProbe·probeGen 은 서버가 목록에 붙이는 연결 확인 칸(ORB-272)
+const DISPLAY_ONLY = ["builtin", "keyPresent", "unsupported", "lastProbe", "probeGen", "baseUrlWarning"] as const;
 
 /** 저장된 두뇌에서 화면용 칸을 뗀 프로필 — 이 화면에 없는 칸(cli·envAllow·location·options…)을 다시 보내 잃지 않게 한다. */
 export function storedProfile(b: Brain): Record<string, unknown> {
