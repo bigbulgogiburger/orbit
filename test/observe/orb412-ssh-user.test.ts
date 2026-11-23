@@ -24,9 +24,9 @@ async function world(vault: Vault = createMemoryVault()) {
   createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   const ws = await serve(app);
   const api = client(ws, await login(app, ws, owner.id));
-  const create = (user: string) => api.post("/api/observe/sources", {
+  const create = (user: string, auth = target.auth) => api.post("/api/observe/sources", {
     name: "fixture", projectId: project.id, agentId: agent.id,
-    connection: { kind: "ssh", target: { ...target, user }, log: { kind: "journalctl", service: "app", since: new Date().toISOString() } },
+    connection: { kind: "ssh", target: { ...target, user, auth }, log: { kind: "journalctl", service: "app", since: new Date().toISOString() } },
   });
   return { app, api, create };
 }
@@ -49,10 +49,72 @@ test("ORB-412 rejects an SSH username equal to the same source password when edi
   assert.equal((await w.api.patch(path, { target: { ...target, user: "newoperator" } })).status, 200);
 });
 
+for (const operation of ["rotate", "clear"] as const) {
+  test(`FX14a-3 holds SSH password ${operation} while a legacy username contains it`, async () => {
+    const vault = createMemoryVault();
+    const w = await world(vault);
+    const { id } = (await w.create(target.user)).json as Source;
+    const path = `/api/observe/sources/${id}`;
+    assert.equal((await w.api.put(`${path}/secret`, { field: "password", value: password })).status, 200);
+    run(w.app.db, "UPDATE observe_sources SET data = json_set(data, '$.connection.target.user', ?) WHERE id = ?", password, id);
+    const replacement = "ReplacementQ7P9D8Other";
+    const change = () => operation === "rotate" ? w.api.put(`${path}/secret`, { field: "password", value: replacement }) : w.api.del(`${path}/secret?field=password`);
+    const before = one<{ n: number }>(w.app.db, "SELECT count(*) AS n FROM audit WHERE subject = ?", id);
+    const held = await change();
+    assert.equal(held.status, 409);
+    assert.match(held.text, /사용자.*비밀번호.*사용자 이름을 고쳐/);
+    assert.equal((held.json as { error: { detail: { field: string } } }).error.detail.field, "user");
+    assert.ok(!held.text.includes(password));
+    assert.equal(await vault.get(secretRef(id, "password")), password);
+    assert.ok(!(await w.api.get("/api/observe/sources")).text.includes(password));
+    assert.deepEqual(one(w.app.db, "SELECT count(*) AS n FROM audit WHERE subject = ?", id), before);
+    assert.equal((await w.api.patch(path, { target: { ...target, user: "operator-fixed" } })).status, 200);
+    assert.equal((await change()).status, 200);
+    assert.equal(await vault.get(secretRef(id, "password")), operation === "clear" ? null : replacement);
+    assert.ok(!(await w.api.get("/api/observe/sources")).text.includes(password));
+  });
+}
+
+test("FX14a-4 edits and lists SSH sources without password refs when the vault is unavailable", async () => {
+  const memory = createMemoryVault();
+  let available = true;
+  let passwordReads = 0;
+  const w = await world({ ...memory, get: async ref => {
+    if (ref.endsWith("/password")) passwordReads++;
+    if (!available) throw new Error("fixture vault unavailable");
+    return memory.get(ref);
+  } });
+  const created = await w.create("password-operator");
+  assert.equal(created.status, 200);
+  const passwordPath = `/api/observe/sources/${(created.json as Source).id}`;
+  assert.equal((await w.api.put(`${passwordPath}/secret`, { field: "password", value: password })).status, 200);
+  assert.equal((await w.api.patch(passwordPath, { target: { ...target, user: "password-operator", auth: { kind: "agent" } } })).status, 200);
+  available = false;
+  passwordReads = 0;
+  const agent = await w.create("agent-operator", { kind: "agent" });
+  assert.equal(agent.status, 200);
+  const { id } = agent.json as Source;
+  const saved = await w.api.patch(`/api/observe/sources/${id}`, { target: { ...target, user: "key-operator", auth: { kind: "key-file", path: "/tmp/orbit-key", passphrase: false } } });
+  assert.equal(saved.status, 200);
+  assert.equal(passwordReads, 0);
+  const held = await w.api.patch(passwordPath, { target: { ...target, user: "changed", auth: { kind: "agent" } } });
+  assert.equal(held.status, 409);
+  const listed = await w.api.get("/api/observe/sources");
+  assert.equal(listed.status, 200);
+  const sources = (listed.json as { sources: Source[] }).sources;
+  const user = (sourceId: string) => {
+    const c = sources.find(s => s.id === sourceId)?.connection;
+    return c?.kind === "ssh" && "user" in c.target ? c.target.user : null;
+  };
+  assert.equal(user((created.json as Source).id), "");
+  assert.equal(user(id), "key-operator");
+});
+
 test("ORB-412 hides a legacy SSH password in source responses and still saves threshold changes", async () => {
   const memory = createMemoryVault();
   const w = await world(memory);
   const { id } = (await w.create(password)).json as Source;
+  run(w.app.db, "UPDATE observe_sources SET password_ref = NULL WHERE id = ?", id);
   await memory.set(secretRef(id, "password"), password);
   const path = `/api/observe/sources/${id}`;
   injectTool(w.app, async () => ({
@@ -78,8 +140,8 @@ test("ORB-412 holds SSH user and authentication changes when reading the passwor
     return memory.get(ref);
   } });
   const { id } = (await w.create(target.user)).json as Source;
-  await memory.set(secretRef(id, "password"), password);
   const path = `/api/observe/sources/${id}`;
+  assert.equal((await w.api.put(`${path}/secret`, { field: "password", value: password })).status, 200);
   const stored = () => one<{ data: string }>(w.app.db, "SELECT data FROM observe_sources")!.data;
   const previous = stored();
   readable = false;
@@ -116,6 +178,7 @@ test("ORB-412 rechecks the source after a periodic read starts during a vault lo
   } });
   const { id } = (await w.create(target.user)).json as Source;
   const path = `/api/observe/sources/${id}`;
+  run(w.app.db, "UPDATE observe_sources SET password_ref = NULL WHERE id = ?", id);
   run(w.app.db, "UPDATE observe_sources SET data = json_set(data, '$.hostKey', json(?)) WHERE id = ?",
     JSON.stringify({ key: "test-key", fingerprint: "test-fingerprint" }), id);
   wait = true;

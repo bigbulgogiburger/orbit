@@ -3,8 +3,12 @@
 // CLI 는 파일을 찾기만 하고(실행·--version 금지), 로그인 상태는 직전 읽기·시험의 구조화된 실패 코드에서만 얻는다.
 // 링크는 화면에 보이는 글자일 뿐 Orbit 이 접속하지 않는다 — 설치·다운로드·실행 길은 없다.
 import { statSync } from "node:fs";
+import type { App } from "../core/app.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { OrbitError } from "../core/errors.ts";
+import { registeredSecretValues } from "../core/hooks.ts";
 import { resolveExecutable } from "../runner/proc.ts";
+import { maskSecrets, secretValues } from "../runner/secrets.ts";
 
 export type GuidedCli = "aws" | "az" | "gcloud";
 // keys = 금고 키 거절, permission = 인증은 됐고 IAM·역할 권한 없음 — 둘 다 로그인 명령으로는 못 고친다.
@@ -47,6 +51,7 @@ export const CLI_GUIDE: Readonly<Record<GuidedCli, { installUrl: string; login: 
 export const OFFICIAL_DOC_HOSTS = ["docs.aws.amazon.com", "learn.microsoft.com", "cloud.google.com"] as const;
 
 export const isGuidedCli = (cli: string): cli is GuidedCli => Object.hasOwn(CLI_GUIDE, cli);
+export const AWS_PROFILE_MISSING = "못 읽음 - AWS 프로필을 찾지 못했어요";
 /** 안내 링크 허용 검사 — https 이고 공식 문서 호스트일 때만. */
 export function officialDocUrl(url: string): boolean {
   try {
@@ -66,7 +71,8 @@ export const CLI_TEXT = {
   sso: "AWS SSO(IAM Identity Center) 세션이 만료됐어요 - aws login 이 아니라 aws sso login 으로 다시 로그인하세요",
   // default 방식이 넘긴 이 PC 환경변수 키 — CLI 는 환경변수 키를 로그인한 프로필보다 먼저 쓰므로 aws login 으로는 못 고친다(Codex 델타8).
   envKeys: "이 PC 환경변수의 AWS 키(AWS_ACCESS_KEY_ID)가 거절됐거나 만료됐어요 - 환경변수 키가 로그인보다 먼저 쓰여서 aws login 으로는 고쳐지지 않아요. 환경변수를 확인하세요",
-  profile: "못 읽음 - AWS 프로필을 찾지 못했어요. 이 PC 의 AWS 설정(~/.aws/config)과 소스의 프로필 이름을 확인해 주세요",
+  profile: `${AWS_PROFILE_MISSING}. 이 PC 의 AWS 설정(~/.aws/config)과 소스의 프로필 이름을 확인해 주세요`,
+  profileHidden: "프로필 이름이 비밀처럼 보여 숨겼어요. 올바른 프로필 이름으로 소스를 다시 만들어 주세요",
   permission: "읽기 권한이 없어요 - 로그인·키는 받아들여졌지만 이 로그를 읽을 IAM·역할 권한(예: logs:FilterLogEvents)이 없어요. 권한 정책을 확인하세요",
   unknown: "템플릿의 python 진입점을 정하면 확인해요",
   module: "python 모듈 진입점(-m)은 실행하지 않고는 설치 여부를 알 수 없어요 - 시험 읽기 ③ 응답에서 확인해요",
@@ -99,6 +105,13 @@ export function profileMissing(stderr: string): boolean {
   return /config profile \([^)\r\n]*\) could not be found/i.test(stderr);
 }
 
+/** Profile names can also appear in a command meant for copy and paste. */
+export function publicAwsProfile(app: App, name: string): string | null {
+  if (!/^[A-Za-z0-9_.@+-]{1,64}$/.test(name) || /^(?:ASIA[0-9A-Z]{16}|[A-Za-z0-9+]{40,})$/.test(name)) return null;
+  const values = secretValues(app.env, registeredSecretValues(app));
+  return maskSecrets(name, values) === name && maskOrbitAuth(app, name) === name ? name : null;
+}
+
 /** python 진입점의 모듈·라이브러리가 없다(예: azure.cli 미설치) — CLI 없음과 같은 안내를 준다(Codex 델타). */
 export function moduleMissing(stderr: string): boolean {
   return /ModuleNotFoundError|No module named/i.test(stderr);
@@ -129,6 +142,7 @@ export function findCli(program: { exe: string; prefix: string[] }, env: Record<
 export type CliStatus = {
   cli: GuidedCli; state: "found" | "missing" | "unknown"; path: string | null;
   installUrl: string; loginCommand: string | null; loginNeeded: boolean; keysRejected: boolean; message: string;
+  profileMissing?: boolean;
 };
 
 /** 원천 하나의 CLI 안내 — aws·az·gcloud 밖이면 null(표시 안 함). 자식·네트워크 없이 fs 찾기만. */

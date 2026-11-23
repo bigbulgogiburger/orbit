@@ -11,6 +11,7 @@ import { readDeployEvidence } from "../runner/deploy-evidence.ts";
 import { deployKeySettings } from "./failure.ts";
 import { outputMasker } from "../runner/secrets.ts";
 import { credentials } from "./credentials.ts";
+import { looksLikeJenkinsToken, parameterMask, PARAMETER_MASK } from "./parameter-secrets.ts";
 import { assertTransportIdentity, ensureDeploy, fail, getTarget, hash, pinnedTransportIdentity, targetHash, only } from "./store.ts";
 import { DEPLOY_GAPS, TRANSPORT_LABEL, type DeployIntent, type Target } from "./types.ts";
 const refPart = (v: unknown): string => {
@@ -91,13 +92,13 @@ export function admission(app: App, projectId: string, runId?: string): void {
   const a = admit(app, { kind: "deploy", trigger: "human", projectId, agentId: null, runId });
   if (!a.ok) fail(a.code);
 }
-export function parameters(t: Target, input: unknown): Record<string, string> {
+export function parameters(t: Target, input: unknown, masked = PARAMETER_MASK): Record<string, string> {
   if (!input || typeof input !== "object" || Array.isArray(input)) throw new OrbitError("BAD_INPUT", "배포 파라미터 객체 필요");
   const v = input as Record<string, unknown>; only(v, Object.keys(t.parameters));
   const out: Record<string, string> = {};
   for (const [name, r] of Object.entries(t.parameters).sort(([a],[b]) => a.localeCompare(b))) {
     const x = r.kind === "fixed" ? r.value : v[name];
-    if (r.kind === "fixed" && v[name] !== undefined && v[name] !== r.value) fail("FIXED_PARAMETER_CHANGED");
+    if (r.kind === "fixed" && v[name] !== undefined && v[name] !== r.value && v[name] !== PARAMETER_MASK && v[name] !== masked) fail("FIXED_PARAMETER_CHANGED");
     if (typeof x !== "string" || /[\x00-\x1f]/.test(x) || x.length > 500 ||
       r.kind === "enum" && !r.values.includes(x) || r.kind === "string" && x.length > r.max ||
       r.kind === "integer" && (!/^-?\d+$/.test(x) || !Number.isSafeInteger(Number(x)) || Number(x) < r.min || Number(x) > r.max)) throw new OrbitError("BAD_INPUT", "배포 파라미터 값 오류");
@@ -122,12 +123,12 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
   const extra = input.evidence === "검사·리뷰·머지 증거 미제공" ? undefined : input.evidence;
   const i: DeployIntent = { ...base, ...git, targetId: t.id, targetHash: targetHash(app, t), transportIdentity:identity, deploymentId: newId("dpl", app.now()),
     ...(repositoryKeysUrl ? { repositoryKeysUrl } : {}),
-    parameters: parameters(t, input.parameters ?? {}), reason: text(input.reason, "이유", { max: 400 }), evidence: recorded + "\n추가 자료: " + text(extra ?? "없음", "증거(미검증 자료)", { max: 1200 }) };
+    parameters: parameters(t, input.parameters ?? {}, parameterMask(c.matchesToken)), reason: text(input.reason, "이유", { max: 400 }), evidence: recorded + "\n추가 자료: " + text(extra ?? "없음", "증거(미검증 자료)", { max: 1200 }) };
   i.parameters.ORBIT_DEPLOYMENT_ID = i.deploymentId; i.parameters.ORBIT_COMMIT = i.commit;
   const mask = outputMasker(c.tokenValues); // GUARD:deploy-r1-public-username
   const hasSecretValue = (value: unknown): boolean => typeof value === "string" ? mask(value) !== value :
     value !== null && typeof value === "object" && Object.values(value).some(hasSecretValue); // GUARD:deploy-r1-value-only
-  if (hasSecretValue(i)) fail("SECRET_IN_CARD");
+  if (hasSecretValue(i) || Object.values(i.parameters).some(looksLikeJenkinsToken)) fail("SECRET_IN_CARD");
   return tx(app.db, () => {
     if (targetHash(app, getTarget(app, t.id)) !== i.targetHash) fail("SETTINGS_CHANGED");
     assertTransportIdentity(app,t,identity);

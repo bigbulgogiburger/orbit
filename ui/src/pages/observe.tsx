@@ -669,8 +669,12 @@ function SourceSettings({ source, reload, open, onToggle }: {
           </Field>
         </details>
         {!original?.alias && (<>
-          <Field label="사용자 이름" htmlFor={id("user")} help={original?.user === "" ? "저장된 사용자 이름을 가렸어요. 바꾸려면 서버의 사용자 이름을 입력해 주세요" : undefined}>
-            <Input {...fieldAria(id("user"), { help: original?.user === "" })} value={user} onChange={e => setUser(e.target.value)} />
+          <Field label="사용자 이름" htmlFor={id("user")}
+            help={original?.user === ""
+              ? "저장된 사용자 이름을 가렸어요. 바꾸려면 서버의 사용자 이름을 입력해 주세요"
+              : undefined}>
+            <Input {...fieldAria(id("user"), { help: original?.user === "" })}
+              value={user} onChange={e => setUser(e.target.value)} />
           </Field>
           <Field label="인증 방식" htmlFor={id("auth")} help="저장된 키와 비밀번호는 시크릿 저장소에서 가져와요.">
             <NativeSelect id={id("auth")} className="w-full" value={auth} onChange={e => setAuth(e.target.value)}>
@@ -717,7 +721,9 @@ function SourceSettings({ source, reload, open, onToggle }: {
           onAct={() => api("PATCH",
             `/api/observe/sources/${enc(source.id)}`, {
               sshPath, sudo,
-              ...(!original?.alias ? { target: { host: original?.host, port: original?.port, ...(user !== "" || original?.user !== "" ? { user } : {}), auth: {
+              ...(!original?.alias ? { target: {
+                host: original?.host, port: original?.port,
+                ...(user !== "" || original?.user !== "" ? { user } : {}), auth: {
                 kind: auth,
                 ...(auth === "key-file" ? { path: keyPath, passphrase } : {}),
                 ...(auth === "key-content" ? { passphrase } : {}),
@@ -816,11 +822,14 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   const blocked = s.status === "unreadable" || s.status === "stopped";
   const hostBand = !!s.pendingHost && !sameFingerprint(s);
   /** 띠의 「…열기」— 펼침과 그 설정을 열고 그 자리로. */
-  const openFix = (where: "settings" | "secrets") => {
+  const openFix = (where: "settings" | "secrets", focusUser = false) => {
     setMore(true);
     if (where === "settings") setSettings(true);
-    requestAnimationFrame(() => document.getElementById(`source-${where}-${s.id}`)
-      ?.scrollIntoView({ block: "nearest" }));
+    requestAnimationFrame(() => {
+      const section = document.getElementById(`source-${where}-${s.id}`);
+      section?.scrollIntoView({ block: "nearest" });
+      if (focusUser) section?.querySelector<HTMLElement>('input[id$="-user"]')?.focus();
+    });
   };
   const readNow = (label: string, variant: "outline" | "default" = "outline") => (
     <ActionButton size="sm" variant={variant} disabled={probeWhy !== null || reading}
@@ -947,7 +956,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
             </Notice>
           );
         })()}
-        <CliNotice cli={s.cli ?? null} />
+        <CliNotice cli={s.cli ?? null}
+          said={s.cli?.profileMissing === true && s.cli.state === "found"} />
       </div>
       <details className="border-t border-border" open={more}
         onToggle={(e) => setMore(e.currentTarget.open)}>
@@ -993,7 +1003,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
           {isOwner && (
             <div id={`source-secrets-${s.id}`}>
               <ObserveSecrets sourceId={s.id} present={s.secretPresent ?? {}}
-                problems={s.secretProblems} vault={vault} reload={reload} />
+                problems={s.secretProblems} vault={vault} reload={reload}
+                fixSshUser={() => openFix("settings", true)} />
             </div>
           )}
         </div>
