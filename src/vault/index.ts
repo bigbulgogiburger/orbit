@@ -8,7 +8,8 @@ import { childEnv } from "../runner/secrets.ts";
 import { OrbitError } from "../core/errors.ts";
 import { powershellEnv } from "../runner/powershell.ts";
 
-export type VaultStatus = { ok: true; backend: "dpapi" | "keychain" | "secret-service" | "memory" } | { ok: false; reason: string };
+export type VaultStatus = { ok: true; backend: "dpapi" | "keychain" | "secret-service" | "memory" }
+  | { ok: false; reason: string; reasonCode?: "vault_tool_missing" };
 export type Vault = {
   status(): Promise<VaultStatus>;
   set(ref: string, value: string): Promise<void>;
@@ -16,7 +17,10 @@ export type Vault = {
   delete(ref: string): Promise<void>;
 };
 export const VAULT_MAX_BYTES = 64 * 1024;
-const unavailable = (missing = false): OrbitError => new OrbitError("UNAVAILABLE", missing ? "OS 자격 증명 저장소 도구를 찾지 못했어요 - 도구를 설치하거나 환경변수 이름 방식(GitHub 은 gh 로그인)을 써 주세요" : "OS 자격 증명 저장소의 응답이 늦거나 잠겨 있어 지금 작업을 마치지 못했어요. 잠시 뒤 다시 시도해 주세요");
+const unavailable = (missing = false): OrbitError => missing
+  ? new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소 도구를 찾지 못했어요 - 도구를 설치하거나 환경변수 이름 방식(GitHub 은 gh 로그인)을 써 주세요",
+    { reason: "vault_tool_missing" })
+  : new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소의 응답이 늦거나 잠겨 있어 지금 작업을 마치지 못했어요. 잠시 뒤 다시 시도해 주세요");
 export function validateRef(ref: string): void {
   if (typeof ref !== "string" || ref.length > 160 || !/^[a-z0-9_-]+(?:\/[a-z0-9_-]+)*$/.test(ref))
     throw new OrbitError("BAD_INPUT", "시크릿 저장소 ref 는 160자 이하 소문자·숫자·/_- 이름이어야 해요");
@@ -174,7 +178,7 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
     return next;
   };
   const status = async (): Promise<VaultStatus> => {
-    if (file === null) return { ok: false, reason: unavailable(true).message };
+    if (file === null) return { ok: false, reason: unavailable(true).message, reasonCode: "vault_tool_missing" };
     if (failedAt !== null) {
       if (holding()) return { ok: false, reason: unavailable().message };
       failedAt = null;
@@ -192,7 +196,7 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
     validateRef(ref);
     if (value !== undefined) validateValue(value);
     const current = await status();
-    if (!current.ok) throw new OrbitError("UNAVAILABLE", current.reason);
+    if (!current.ok) throw unavailable(current.reasonCode === "vault_tool_missing");
     try {
       const r = await invoke(op, ref, value);
       const missing = backend === "dpapi" ? r.code === 3 : backend === "keychain" ? r.code === 44 : r.code === 1 && r.stderr.trim() === "";

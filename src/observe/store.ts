@@ -11,7 +11,7 @@ import { resolveExecutable } from "../runner/proc.ts";
 import { authOutcome, AWS_PROFILE_MISSING, CLI_TEXT, type CliProblemCode, type CliRun, type CliStatus, cliStatus, publicAwsProfile } from "./cli-guide.ts";
 import { CLOUD_CLI } from "./template.ts";
 import { actionWords, bad, obj, only, parseConnection, word } from "./commands.ts";
-import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, vaultReady,
+import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, VAULT_TOOL_MISSING_TEXT, vaultReady,
   withSourceSecrets, type SecretField } from "./secrets.ts";
 import type { Action, Incident, Source, Template } from "./types.ts";
 import { metricConfig } from "./metrics.ts";
@@ -66,41 +66,51 @@ export function listSourceIds(app: App, projectId?: string): string[] {
 const sshUser = (c: Source["connection"]): string | undefined => c.kind === "ssh" && "user" in c.target ? c.target.user : undefined;
 const sshAuth = (c: Source["connection"]): string | undefined => c.kind === "ssh" && "auth" in c.target ? c.target.auth.kind : undefined;
 
-async function readSshPassword(app: App, id: string): Promise<string | null | undefined> {
+const vaultToolMissing = Symbol("vault_tool_missing");
+type SshPassword = string | null | undefined | typeof vaultToolMissing;
+async function readSshPassword(app: App, id: string): Promise<SshPassword> {
   try { return await app.vault.get(secretRef(id, "password")); }
-  catch { return undefined; }
-}
-/** Null metadata means the source predates registration tracking. A failed read leaves it unknown. */
-async function sshPassword(app: App, id: string, visibleUser?: string): Promise<string | null | undefined> {
-  const row = one<{ password_ref: number | null; user: string | null }>(app.db,
-    "SELECT password_ref, json_extract(data, '$.connection.target.user') AS user FROM observe_sources WHERE id = ?", id);
-  // An earlier response may have captured the old user before it was corrected and its password rotated.
-  if (!row || (visibleUser !== undefined && row.user !== visibleUser)) return undefined;
-  if (row.password_ref === 0) return null;
-  const password = await readSshPassword(app, id);
-  if (row.password_ref === null && password !== undefined) {
-    run(app.db, "UPDATE observe_sources SET password_ref = ? WHERE id = ? AND password_ref IS NULL", Number(password !== null), id);
+  catch (error) {
+    return error instanceof OrbitError && error.detail.reason === "vault_tool_missing" ? vaultToolMissing : undefined;
   }
+}
+/** A lookup is a snapshot. Restoring the vault after the DB can bring a password back. */
+async function sshPassword(app: App, id: string, options: { visibleUser?: string; needsPassword?: boolean } = {}): Promise<SshPassword> {
+  const row = one<{ password_ref: number | null; user: string | null; auth: string | null }>(app.db,
+    `SELECT password_ref, json_extract(data, '$.connection.target.user') AS user,
+      json_extract(data, '$.connection.target.auth.kind') AS auth FROM observe_sources WHERE id = ?`, id);
+  // An earlier response may have captured the old user before it was corrected and its password rotated.
+  if (!row || (options.visibleUser !== undefined && row.user !== options.visibleUser)) return undefined;
+  const needsPassword = row.auth === "password" || options.needsPassword === true;
+  if (row.password_ref === 0 && !needsPassword) return null;
+  const password = await readSshPassword(app, id);
+  if (password === vaultToolMissing && row.password_ref === null && !needsPassword &&
+      (row.auth === "agent" || row.auth === "key-file")) return null;
   return password;
 }
-function holdSshPasswordCheck(): never {
-  throw new OrbitError("HOLD", "OS 자격 증명 저장소를 읽지 못해 확인할 수 없어요 - 잠시 뒤 다시 저장해 주세요", { next: "secrets" });
+function assertSshPasswordReadable(password: SshPassword): asserts password is string | null {
+  if (password === undefined || password === vaultToolMissing) {
+    const message = password === vaultToolMissing ? VAULT_TOOL_MISSING_TEXT
+      : "OS 자격 증명 저장소를 읽지 못해 확인할 수 없어요 - 잠시 뒤 다시 저장해 주세요";
+    throw new OrbitError("HOLD", message, { next: "secrets" });
+  }
 }
-function assertSshUser(user: string | undefined, password: string | null | undefined): void {
+function assertSshUser(user: string | undefined, password: string | null): void {
   if (user !== undefined && user === password) {
     throw new OrbitError("BAD_INPUT", "사용자 이름에는 SSH 비밀번호를 넣을 수 없어요 - 비밀번호는 시크릿 저장소에 넣어 주세요");
   }
 }
 async function assertSshPasswordCanChange(app: App, s: Source): Promise<void> {
   const password = await sshPassword(app, s.id);
-  if (password === undefined) holdSshPasswordCheck();
+  assertSshPasswordReadable(password);
   if (password !== null && sshUser(s.connection) === password) {
     throw new OrbitError("CONFLICT", "사용자 칸에 비밀번호가 들어 있어요. 먼저 사용자 이름을 고쳐 주세요", { field: "user" });
   }
 }
-function maskSshUser<T extends Source>(s: T, password: string | null | undefined): T {
+function maskSshUser<T extends Source>(s: T, password: SshPassword): T {
   const c = s.connection;
-  if (c.kind !== "ssh" || !("user" in c.target) || password !== undefined && c.target.user !== password) return s;
+  if (c.kind !== "ssh" || !("user" in c.target)) return s;
+  if (password === null || typeof password === "string" && c.target.user !== password) return s;
   return { ...s, connection: { ...c, target: { ...c.target, user: "" } } };
 }
 function missingCloudProfile(c: Source["connection"], problem: string | null): boolean {
@@ -121,7 +131,7 @@ const profileOf = (app: App, c: Source["connection"]): string | null =>
 export async function publicSource<T extends Source>(app: App, s: T): Promise<T> {
   const user = sshUser(s.connection);
   if (user === undefined) return publicCloudProfile(s, profileOf(app, s.connection));
-  return withSourceSecrets(app, s.id, async () => maskSshUser(s, await sshPassword(app, s.id, user)));
+  return withSourceSecrets(app, s.id, async () => maskSshUser(s, await sshPassword(app, s.id, { visibleUser: user })));
 }
 
 export async function addSource(app: App, input: Record<string, unknown>, personId: string): Promise<Source> {
@@ -145,11 +155,11 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   if (fieldsFor(connection).length) await vaultReady(app);
   const id = newId("obs", app.now());
   const password = sshAuth(connection) === "password" ? await readSshPassword(app, id) : null;
-  if (password === undefined) holdSshPasswordCheck();
+  assertSshPasswordReadable(password);
   assertSshUser(sshUser(connection), password);
   const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, ...(metrics ? { metrics } : {}), errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
   tx(app.db, () => {
-    run(app.db, "INSERT INTO observe_sources (id, project_id, data, password_ref) VALUES (?, ?, ?, ?)", id, projectId, JSON.stringify(s), Number(password !== null));
+    run(app.db, "INSERT INTO observe_sources (id, project_id, data, password_ref) VALUES (?, ?, ?, ?)", id, projectId, JSON.stringify(s), password === null ? 0 : null);
     audit(app, `person:${personId}`, "observe.add", id, { projectId });
     app.bus.emit("observe", { id, projectId });
   });
@@ -207,12 +217,12 @@ export async function sourcePresence(app: App, s: Source): Promise<Source & {
     const secretPresent: Partial<Record<SecretField, boolean | null>> = {};
     const secretProblems: Partial<Record<SecretField, "vault_read_failed">> = {};
     const user = sshUser(s.connection);
-    const password = user === undefined ? null : await sshPassword(app, s.id, user);
+    const password = user === undefined ? null : await sshPassword(app, s.id, { visibleUser: user });
     for (const field of sourceFields(app, s)) {
       try {
         if (field === "password") {
-          secretPresent[field] = password === undefined ? null : password !== null;
-          if (password === undefined) secretProblems[field] = "vault_read_failed";
+          secretPresent[field] = password === null ? false : typeof password === "string" ? true : null;
+          if (secretPresent[field] === null) secretProblems[field] = "vault_read_failed";
         } else secretPresent[field] = await app.vault.get(secretRef(s.id, field)) !== null;
       }
       catch { secretPresent[field] = null; secretProblems[field] = "vault_read_failed"; }
@@ -244,10 +254,9 @@ export async function setSourceSecret(app: App, id: string, field: unknown, valu
     if (outputMasker([value])(publicConfig) !== publicConfig) return bad();
     await vaultReady(app);
     owner(app, personId);
-    // Keep checking after an interrupted write, even if the vault operation could not report success.
-    if (f === "password") run(app.db, "UPDATE observe_sources SET password_ref = 1 WHERE id = ?", id);
     try { await app.vault.set(secretRef(id, f), value); }
     catch { throw new OrbitError("HOLD", "시크릿 저장소에 인증을 저장하지 못했어요"); }
+    if (f === "password") run(app.db, "UPDATE observe_sources SET password_ref = 1 WHERE id = ?", id);
     audit(app, `person:${personId}`, "observe.secret.set", id, { field: f });
     app.bus.emit("observe", { id, projectId: s.projectId });
     return { field: f, present: true };
@@ -330,8 +339,8 @@ export async function configureSsh(app: App, id: string, patch: Record<string, u
     const user = sshUser(connection);
     const userChanged = user !== sshUser(current.connection);
     if (userChanged || sshAuth(connection) !== sshAuth(current.connection)) {
-      const password = await sshPassword(app, id);
-      if (password === undefined) holdSshPasswordCheck();
+      const password = await sshPassword(app, id, { needsPassword: sshAuth(connection) === "password" });
+      assertSshPasswordReadable(password);
       if (userChanged) assertSshUser(user, password);
     }
     // 금고를 기다리는 동안 읽기가 끝나거나 시작할 수 있다. 최신 소스만 고친다.
