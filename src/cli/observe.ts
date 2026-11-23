@@ -62,7 +62,7 @@ registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) 
       if (verb === "remove") { await removeSource(app, id, person.id); return show({ ok: true }); }
       if (verb === "configure") {
         const sudo = str(p.flags.sudo); if (sudo && sudo !== "on" && sudo !== "off") throw new UsageError("--sudo on|off");
-        return show(configureSsh(app, id, { ...(p.flags["ssh-path"] ? { sshPath: str(p.flags["ssh-path"]) } : {}), ...(sudo ? { sudo: sudo === "on" } : {}) }, person.id));
+        return show(await configureSsh(app, id, { ...(p.flags["ssh-path"] ? { sshPath: str(p.flags["ssh-path"]) } : {}), ...(sudo ? { sudo: sudo === "on" } : {}) }, person.id));
       }
     }
     if (sub === "action" && verb === "set") return show(setAction(app, id, { name: str(p.flags.name), kind: str(p.flags.kind), target: str(p.flags.target) }, person.id));

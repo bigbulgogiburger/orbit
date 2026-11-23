@@ -73,19 +73,19 @@ test("ORB-341 save rejects key and nonexistent executable paths; accepts an exec
   const w = await world();
   for (const path of [join(w.app.home, "key.pem"), join(w.app.home, "ssh.exe")]) {
     await assert.rejects(addSource(w.app, { ...w.input, connection: { ...w.input.connection, sshPath: path } }, w.owner.id), /SSH 실행 파일/);
-    assert.throws(() => configureSsh(w.app, w.source.id, { sshPath: path }, w.owner.id), /SSH 실행 파일/);
+    await assert.rejects(configureSsh(w.app, w.source.id, { sshPath: path }, w.owner.id), /SSH 실행 파일/);
   }
   const exe = join(w.app.home, process.platform === "win32" ? "ssh.exe" : "ssh");
   writeFileSync(exe, "fixture"); chmodSync(exe, 0o700);
-  assert.equal(configureSsh(w.app, w.source.id, { sshPath: exe }, w.owner.id).connection.kind, "ssh");
+  assert.equal((await configureSsh(w.app, w.source.id, { sshPath: exe }, w.owner.id)).connection.kind, "ssh");
 });
 test("ORB-341 editing authentication and log keeps host trust; changing host clears trust", async () => {
   const w = await world();
   await scanHost(w.app, w.source.id, w.owner.id, FP);
-  const changed = configureSsh(w.app, w.source.id, { target: { ...w.input.connection.target, user: "other" },
+  const changed = await configureSsh(w.app, w.source.id, { target: { ...w.input.connection.target, user: "other" },
     log: { kind: "tail", path: "/var/log/app.log", lines: 20 } }, w.owner.id);
   assert.equal(changed.hostKey?.fingerprint, FP);
-  const moved = configureSsh(w.app, w.source.id, { target: { ...w.input.connection.target, host: "other.internal" } }, w.owner.id);
+  const moved = await configureSsh(w.app, w.source.id, { target: { ...w.input.connection.target, host: "other.internal" } }, w.owner.id);
   assert.equal(moved.hostKey, null);
   assert.equal(moved.pendingHost, null);
 });
@@ -96,10 +96,10 @@ test("ORB-341 changing only the SSH user resets log cursors while preserving hos
   const oldCursor = { since: "2026-01-01T00:00:00Z", seen: ["old-event"], seenTimes: { "old-event": 1 } };
   source.cursor = oldCursor;
   saveSource(w.app, source);
-  const unchanged = configureSsh(w.app, source.id, { target: w.input.connection.target }, w.owner.id);
+  const unchanged = await configureSsh(w.app, source.id, { target: w.input.connection.target }, w.owner.id);
   assert.deepEqual(unchanged.cursor, oldCursor);
   const before = w.app.now().getTime();
-  const changed = configureSsh(w.app, source.id, { target: { ...w.input.connection.target, user: "other" } }, w.owner.id);
+  const changed = await configureSsh(w.app, source.id, { target: { ...w.input.connection.target, user: "other" } }, w.owner.id);
   assert.deepEqual(changed.cursor, { since: changed.cursor.since, seen: [] });
   assert.ok(Date.parse(changed.cursor.since) >= before - 300_000);
   assert.ok(Date.parse(changed.cursor.since) <= w.app.now().getTime() - 300_000);
@@ -152,7 +152,7 @@ test("ORB-341 reading state prevents duplicate remote reads and rejects connecti
     assert.equal(second.status, 200);
     assert.equal((second.json as { reading: boolean }).reading, true);
     assert.equal(calls, 1);
-    assert.throws(() => configureSsh(w.app, w.source.id, { sudo: true }, w.owner.id), /읽는 중/);
+    await assert.rejects(configureSsh(w.app, w.source.id, { sudo: true }, w.owner.id), /읽는 중/);
   } finally { finish(); }
   assert.equal((await first).status, 200);
   assert.equal(calls, 5);
@@ -175,7 +175,7 @@ test("ORB-341 diagnosis readiness opens only for applied unattended permission",
 test("ORB-341 changing host during a fingerprint scan never trusts the previous host", async () => {
   const w = await world();
   injectTool(w.app, async () => {
-    configureSsh(w.app, w.source.id, { target: { ...w.input.connection.target, host: "other.internal" } }, w.owner.id);
+    await configureSsh(w.app, w.source.id, { target: { ...w.input.connection.target, host: "other.internal" } }, w.owner.id);
     const stdout = `example.internal ssh-ed25519 ${KEY}\n`;
     return { started: true, exitCode: 0, stdout, stderr: "", timedOut: false, truncated: false, bytes: Buffer.from(stdout) };
   });
