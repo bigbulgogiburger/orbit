@@ -7,10 +7,30 @@ import { routeAgent } from "../../observe/group.ts";
 import { bad, iso, obj, word } from "../../observe/commands.ts";
 import { listSources, openIssuesBySource, type SourceIssues } from "../../observe/store.ts";
 import { PROBLEM_NEXT } from "../../observe/types.ts";
+import type { CliProblemCode } from "../../observe/cli-guide.ts";
 import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSourceIds, nextReadAt, proposeAction, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { connectSource, sourceReading } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";
 import { type Ctx, route } from "../router.ts";
+
+const CLI_PROBLEMS: readonly CliProblemCode[] = ["cli-missing", "login", "sso", "keys", "permission"];
+/**
+ * 목록 응답은 화면(모니터링 · 배포 칸 · 명령 템플릿)이 읽는 필드만 골라 만든다(#360). 저장 행을 그대로 펼치면 모양 검사를 통과한
+ * 손상 행의 남은 필드(읽기 위치 `cursor` · 서버 키 원문 · 합성 값)가 응답에 실린다. 서버 키는 지문만, 수치 감시는 SSH 의 정규화된 값만.
+ */
+function listedSource(s: Awaited<ReturnType<typeof sourcePresence>>) {
+  const host = (h: { fingerprint: string } | null) => (h === null ? null : { fingerprint: h.fingerprint });
+  return {
+    id: s.id, projectId: s.projectId, name: s.name, agentId: s.agentId, autoDiagnose: s.autoDiagnose, connection: s.connection,
+    status: s.status, ...(s.catchingUp === undefined ? {} : { catchingUp: s.catchingUp }), problem: s.problem,
+    problemNext: s.problemNext ?? null, problemCode: s.problemCode !== undefined && s.problemCode !== null && CLI_PROBLEMS.includes(s.problemCode) ? s.problemCode : null,
+    // 서버 지문은 SSH 소스에서만 뜻이 있다 - 다른 종류에 남은 지문이 SSH 확인 안내를 켜지 않게.
+    lastReadAt: s.lastReadAt ?? null, lastProbeAt: s.lastProbeAt ?? null,
+    hostKey: s.connection.kind === "ssh" ? host(s.hostKey) : null, pendingHost: s.connection.kind === "ssh" ? host(s.pendingHost) : null,
+    ...(s.connection.kind === "ssh" && s.metrics !== undefined ? { metrics: s.metrics } : {}),
+    secretPresent: s.secretPresent, secretProblems: s.secretProblems, cli: s.cli,
+  };
+}
 
 function approve(c: Ctx, projectId: string): void {
   if (!canApprove(c.app, c.person.id, projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 결정 권한이 없어요");
@@ -34,7 +54,7 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
   for (const id of listSourceIds(app, projectId)) {
     try {
       const s = getSource(app, id);
-      // getSource reparses the connection; validate the other fields before spreading a stored row.
+      // getSource reparses the connection; validate the other fields, then copy only the listed ones (listedSource).
       if (word(s.id) !== id || (projectId !== undefined && s.projectId !== projectId)) bad();
       getProject(app, word(s.projectId));
       if (getAgent(app, word(s.agentId)).projectId !== s.projectId) bad();
@@ -52,7 +72,7 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
       if (typeof s.errorPattern !== "string" || s.errorPattern.length > 256) bad("에러 정규식");
       try { new RegExp(s.errorPattern); } catch { bad("에러 정규식"); }
       const presence = await sourcePresence(app, s);
-      sources.push({ ...presence, nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, reading: sourceReading(app, s.id), assignment: routeAgent(app, s.projectId, s.agentId), diagnosisReady: diagnosisReady(app, s.agentId), issues: issuesOf(s) });
+      sources.push({ ...listedSource(presence), nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, reading: sourceReading(app, s.id), assignment: routeAgent(app, s.projectId, s.agentId), diagnosisReady: diagnosisReady(app, s.agentId), issues: issuesOf(s) });
     } catch { skipped++; } // No damaged settings or raw exception text crosses the list boundary.
   }
   // A later vault lookup can yield after earlier rows were collected. Recheck all identities without awaiting.

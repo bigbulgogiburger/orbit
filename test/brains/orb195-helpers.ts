@@ -49,22 +49,28 @@ export function recordingVault() {
   } };
 }
 export type Trace = { args: string[]; keys: string[] };
-export function modelFixture(kind: "claude-code" | "codex", login: "in" | "out" | "bad" = "in", diagnosis = false) {
+/** login "slow" = 로그인된 CLI 가 3.2초 뒤에 답한다(예전 3초 상한을 넘는 바쁜 PC, #377). setLogin 으로 다음 확인의 답·지연을 바꿀 수 있다. */
+export function modelFixture(kind: "claude-code" | "codex", login: "in" | "out" | "bad" | "slow" = "in", diagnosis = false) {
   const cwd = tmpDir("orbit-195-model-");
   const trace = join(cwd, "trace.jsonl");
   const script = join(cwd, "model.mjs");
-  const source = `import {appendFileSync} from 'node:fs';
+  const control = join(cwd, "login.json");
+  const source = `import {appendFileSync,readFileSync} from 'node:fs';
 const args=process.argv.slice(2);
 const names=['ANTHROPIC_API_KEY','OPENAI_API_KEY','CODEX_API_KEY','CLAUDE_CODE_OAUTH_TOKEN','ANTHROPIC_AUTH_TOKEN'];
 const keys=names.filter(n=>process.env[n]!==undefined);
+let ctl=null;try{ctl=JSON.parse(readFileSync(${JSON.stringify(control)},'utf8'))}catch{}
 appendFileSync(${JSON.stringify(trace)},JSON.stringify({args,keys})+'\\n');
 if(args.includes('--version')){console.log('fixture 1.0');process.exit(0)}
 if(args.includes('features')){console.log('apps stable false');process.exit(0)}
 if(args.includes('mcp')){console.log('[]');process.exit(0)}
 if(args.includes('status')){
- if(${JSON.stringify(login)}==='bad')console.log('broken output');
- else if(${JSON.stringify(kind)}==='codex'){console.log(${JSON.stringify(login)}==='in'?'Logged in using ChatGPT':'Not logged in');if(${JSON.stringify(login)}==='out')process.exitCode=1}
- else console.log(JSON.stringify({loggedIn:${JSON.stringify(login)}==='in',authMethod:'claude.ai',email:'private-person@example.invalid',orgName:'private-fixture-org',id:'private-fixture-id'}));
+ const delay=ctl?ctl.delayMs:${JSON.stringify(login === "slow" ? 3200 : 0)};
+ if(delay>0)await new Promise(r=>setTimeout(r,delay));
+ const state=ctl?ctl.state:${JSON.stringify(login === "slow" ? "in" : login)};
+ if(state==='bad')console.log('broken output');
+ else if(${JSON.stringify(kind)}==='codex'){console.log(state==='in'?'Logged in using ChatGPT':'Not logged in');if(state==='out')process.exitCode=1}
+ else console.log(JSON.stringify({loggedIn:state==='in',authMethod:'claude.ai',email:'private-person@example.invalid',orgName:'private-fixture-org',id:'private-fixture-id'}));
 }else{
  let input='';for await(const c of process.stdin)input+=c;
  const name=${JSON.stringify(kind === "codex" ? "CODEX_API_KEY" : "ANTHROPIC_API_KEY")};
@@ -81,5 +87,7 @@ if(args.includes('status')){
   const traces = (): Trace[] => {
     try { return readFileSync(trace, "utf8").trim().split("\n").filter(Boolean).map((s) => JSON.parse(s) as Trace); } catch { return []; }
   };
-  return { cwd, cli, traces };
+  /** 이 뒤에 시작하는 로그인 확인의 답을 바꾼다. 가짜 CLI 는 답을 읽은 뒤에 흔적을 남기므로, 흔적이 보인 확인은 시작할 때 읽은 답 그대로다. */
+  const setLogin = (state: "in" | "out" | "bad", delayMs = 0): void => writeFileSync(control, JSON.stringify({ state, delayMs }));
+  return { cwd, cli, traces, setLogin };
 }

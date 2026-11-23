@@ -11,7 +11,7 @@ import { forwardBlockReason, MODEL_KEY_NAMES, outputMasker, SUBSCRIPTION_TOKEN_N
 import { authOf, brainSecretValues, keyDestination, keyEnvOf, withBrainKey } from "./auth.ts";
 import { migrateLegacyBrains } from "./migration.ts";
 import { brainKeyPresence, storedBrainKey, withBrainSecrets } from "./secrets.ts";
-import { loginStatus } from "./login.ts";
+import { LOGIN_LIMITS, loginCheck } from "./login.ts";
 import { brainEnv } from "./env.ts";
 import { recordCodexTrust, watchCodexTrust } from "./codex-trust.ts";
 import { BARE_COMMAND, type CommandWrap, SAFE_ARG, commandWrapScope } from "./stream.ts";
@@ -332,7 +332,9 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
   return { ...r, log, providerStopped: stopped };
 }
 
-const probeCache = new Map<string, { probe: BrainProbe; at: number }>(); // at = 이 데몬 시계(app.now)로 잰 검진 시각
+// at = 이 데몬 시계(app.now)로 잰 검진 시각(유효 시간) · seq = 시작 순번(겹친 확인의 앞뒤 - 시계를 고쳐도 뒤집히지 않게, #377)
+const probeCache = new Map<string, { probe: BrainProbe; at: number; seq: number }>();
+let probeStarts = 0;
 /**
  * 저장된 두뇌 줄의 세대 — 고친 시각(설정·키 바꾸기마다 올라감)과 금고 키 참조 이름(비밀 값 아님). 기본 제공 두뇌는 줄이 없어 null.
  * 키만 바꿔도, 지우고 같은 설정으로 다시 만들어도 달라진다(ORB-272).
@@ -352,7 +354,7 @@ export const probeGen = (app: App, name: string): string => createHash("sha256")
 
 // 사람이 누른 마지막 연결 확인(ORB-272) — 이 데몬이 켜져 있는 동안만 기억한다(새로 고침 뒤에도 '됨').
 // 데몬을 다시 켜면 환경변수·CLI 로그인이 달라졌을 수 있어 '확인 필요'로 돌아간다(fail-closed). 상태·시각·지문만, 비밀 값 없음.
-type LastProbe = { print: string; status: BrainProbe["status"]; at: string };
+type LastProbe = { print: string; status: BrainProbe["status"]; at: string; seq: number };
 const lastProbes = new WeakMap<App, Map<string, LastProbe>>();
 // 이 데몬에서 그 이름의 두뇌를 지운 횟수 — 같은 시각(ms)에 같은 설정으로 다시 만들어 줄 세대가 같아져도, 지우기 전에 시작한 확인을 가려낸다.
 const deletions = new WeakMap<App, Map<string, number>>();
@@ -367,16 +369,22 @@ function forgetProbe(app: App, name: string): void {
   d.set(name, (d.get(name) ?? 0) + 1);
 }
 
-/** 연결 확인을 시작할 때 잡아 두는 표 — 줄 세대 + 지운 횟수. 끝났을 때 같아야 결과를 남긴다. */
-export const probeTicket = (app: App, name: string): string => JSON.stringify({ stamp: probeStamp(app, name), deleted: deletions.get(app)?.get(name) ?? 0 });
+const ticketBase = (app: App, name: string) => ({ stamp: probeStamp(app, name), deleted: deletions.get(app)?.get(name) ?? 0 });
+let probeSeq = 0;
+/** 연결 확인을 시작할 때 잡아 두는 표 — 줄 세대 + 지운 횟수 + 시작 순번. 끝났을 때 세대·지운 횟수가 같아야 결과를 남긴다. */
+export const probeTicket = (app: App, name: string): string => JSON.stringify({ ...ticketBase(app, name), seq: ++probeSeq });
 
 /**
  * 사람이 누른 연결 확인 결과를 남긴다. ticket 은 확인을 시작할 때 잡은 표(probeTicket) —
  * 확인하는 동안 설정·키가 바뀌었거나 지우고 다시 만들었으면 그 결과는 지금 두뇌의 증거가 아니라 남기지 않는다.
+ * 같은 두뇌의 확인이 겹치면 늦게 시작한 쪽이 지금에 가깝다 - 먼저 시작해 늦게 끝난 확인은 그 결과를 덮지 않는다(#377).
  */
 export function recordProbe(app: App, profile: BrainProfile, probe: BrainProbe, ticket: string): boolean {
-  if (probeTicket(app, profile.name) !== ticket) return false;
-  mapOf(lastProbes, app).set(profile.name, { print: probePrint(profile, probe.keyPresent, probeStamp(app, profile.name)), status: probe.status, at: probe.at });
+  const t = JSON.parse(ticket) as { stamp: unknown; deleted: unknown; seq: number };
+  if (JSON.stringify({ stamp: t.stamp, deleted: t.deleted }) !== JSON.stringify(ticketBase(app, profile.name))) return false;
+  const prev = lastProbes.get(app)?.get(profile.name);
+  if (prev !== undefined && prev.seq > t.seq) return false;
+  mapOf(lastProbes, app).set(profile.name, { print: probePrint(profile, probe.keyPresent, probeStamp(app, profile.name)), status: probe.status, at: probe.at, seq: t.seq });
   return true;
 }
 
@@ -397,6 +405,7 @@ export async function probeBrain(app: App, profile: BrainProfile, force = false,
   const key = `${app.bootId}:${profile.name}:${JSON.stringify(profile)}`;
   const cached = probeCache.get(key);
   const now = app.now().getTime();
+  const started = ++probeStarts;
   const age = cached === undefined ? Infinity : now - cached.at;
   const fresh = cached !== undefined && !force && age >= 0 && age < PROBE_TTL_MS;
   if (fresh && authOf(profile).mode === "cli-login") return cached.probe;
@@ -405,17 +414,25 @@ export async function probeBrain(app: App, profile: BrainProfile, force = false,
     a === undefined
       ? { status: "fail", checks: [{ code: "NO_ADAPTER", level: "error", message: `이 모델 종류의 어댑터가 아직 없어요: ${profile.kind}` }], version: null, at: app.now().toISOString() }
       : await runForApp(app, () => a.probe(profile, app.env));
-  if (!fresh) probeCache.set(key, { probe: p, at: now });
   const auth = authOf(profile);
+  // 기억은 늦게 시작한 확인이 이긴다 - 먼저 시작해 늦게 끝난 확인이 더 새 결과를 덮지 않게(#377).
+  const remember = (probe: BrainProbe): void => {
+    const cur = probeCache.get(key);
+    if (cur === undefined || cur.seq < started) probeCache.set(key, { probe, at: now, seq: started });
+  };
+  // CLI 로그인 방식은 로그인까지 본 결과만 기억한다 - 설치 검사만 끝난 '통과'를 다른 호출이 그 사이에 읽지 않게(#377).
+  if (!fresh && auth.mode !== "cli-login") remember(p);
   if (auth.mode === "vault-key") {
     const present = knownKeyPresent ?? await brainKeyPresence(app, profile.name);
     const level = present === true ? "info" : present === false ? "error" : "warn";
     return { ...p, keyPresent: present, status: p.status === "fail" || present === false ? "fail" : present === null ? "warn" : p.status, checks: [...p.checks, { code: "API_KEY", level, message: present === true ? "OS 자격 증명 저장소에 API 키가 있어요" : present === false ? "OS 자격 증명 저장소에 API 키를 넣어 주세요" : "OS 자격 증명 저장소의 API 키를 확인하지 못했어요" }] };
   }
   if (auth.mode !== "cli-login") return p;
-  const login = await loginStatus(profile, app.env);
+  const { login, slow } = await loginCheck(profile, app.env);
   const level = login.status === "logged-in" ? "info" : login.status === "logged-out" ? "error" : "warn";
-  const result: BrainProbe = { ...p, login, status: p.status === "fail" || login.status === "logged-out" ? "fail" : login.status === "unknown" ? "warn" : p.status, checks: [...p.checks, { code: "CLI_LOGIN", level, message: login.status === "logged-in" ? "이 PC 의 CLI 에 로그인되어 있어요" : login.status === "logged-out" ? `터미널에서 \`${profile.kind === "codex" ? "codex" : "claude"}\` 를 열어 로그인하세요` : "CLI 로그인 상태를 확인하지 못했어요" }] };
-  probeCache.set(key, { probe: result, at: now });
+  // 늦은 답은 모름 그대로(주의) - 바쁜 PC 에서 생길 수 있다는 것과 다음 행동만 말한다(#377).
+  const unknownText = slow ? `로그인 확인이 ${LOGIN_LIMITS.timeoutSec}초 안에 끝나지 않아 로그인 상태를 확인하지 못했어요 - PC 가 바쁘면 늦을 수 있어요. 잠시 뒤 다시 확인해 주세요` : "CLI 로그인 상태를 확인하지 못했어요";
+  const result: BrainProbe = { ...p, login, status: p.status === "fail" || login.status === "logged-out" ? "fail" : login.status === "unknown" ? "warn" : p.status, checks: [...p.checks, { code: "CLI_LOGIN", level, message: login.status === "logged-in" ? "이 PC 의 CLI 에 로그인되어 있어요" : login.status === "logged-out" ? `터미널에서 \`${profile.kind === "codex" ? "codex" : "claude"}\` 를 열어 로그인하세요` : unknownText }] };
+  remember(result);
   return result;
 }
