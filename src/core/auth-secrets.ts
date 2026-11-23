@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import type { App } from "./app.ts";
 import { all, one } from "./db.ts";
-import { MASKED_SECRET, maskSecrets } from "../runner/secrets.ts";
+import { MASKED_SECRET, outputMasker } from "../runner/secrets.ts";
 
 export const LOGIN_PATH = "/login";
 export const LOGIN_TOKEN_PARAM = "t";
@@ -52,5 +52,5 @@ export function maskOrbitAuth(app: App, text: string): string {
   for (const source of sessionSecrets.get(app) ?? []) {
     for (const value of source()) if (out.includes(value)) values.push(value);
   }
-  return values.length > 0 ? maskSecrets(out, values) : out;
+  return values.length > 0 ? outputMasker(values)(out) : out;
 }
