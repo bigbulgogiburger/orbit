@@ -92,12 +92,13 @@ const nodes = (v: unknown): Node[] => Array.isArray(v) ? v.flatMap(nodes) : v &&
 function requestHarness(queries: Record<string, unknown> = {}) {
   const states: any[] = []; let index = 0;
   const sent: unknown[] = [];
+  const focused: string[] = [];
   const module = { exports: {} as Record<string, any> };
   const jsx = (type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children });
   const names = new Proxy({}, { get: (_t, key) => key === "__esModule" ? false : String(key) });
   runInNewContext(transformSync(source()+"\nexport { RequestCard, TargetEditor };", { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, jsx, Fragment: "Fragment", URLSearchParams,
-    document: { getElementById: () => null },
+    document: { getElementById: (id: string) => ({ focus: () => focused.push(id) }) },
     require(n: string) {
       if (n === "react") return { useId: () => "request-", useRef: (v: unknown) => ({ current: v }), useEffect() {}, useState(v: any) { const k = index++; if (!(k in states)) states[k] = typeof v === "function" ? v() : v; return [states[k], (next: any) => states[k] = typeof next === "function" ? next(states[k]) : next]; } };
       if (n === "@/components/common") return new Proxy({ Field: "Field", fieldAria } as Record<string, unknown>, { get: (t, k) => k === "__esModule" ? false : t[String(k)] ?? String(k) });
@@ -115,7 +116,7 @@ function requestHarness(queries: Record<string, unknown> = {}) {
     },
   });
   return {
-    sent, validate: module.exports.validateDeployForm,
+    sent, focused, validate: module.exports.validateDeployForm,
     render(props: Record<string, unknown>) { index=0; return module.exports.RequestCard({ projectId: "p", targets: [{ id: "t", name: "대상", enabled: true, parameters: {} }], defaultId: null, pendingTargets: new Set(), readingTargets: false, ...props }); },
     renderTarget(props: Record<string, unknown> = {}) { index=0; return module.exports.TargetEditor({ projectId: "p", reload() {}, ...props }); },
     renderPanel(props: Record<string, unknown> = {}) { index=0; return module.exports.DeployPanel({ projectId: "p", ...props }); },
@@ -222,6 +223,7 @@ test("ORB-412 target editor blocks a Jenkins token shape and skips unchanged mas
   await submit();
   assert.equal(h.sent.length, 1);
   assert.match(field().props.error, /Jenkins 토큰/);
+  assert.deepEqual(h.focused, [field().props.htmlFor]);
 });
 
 test("DA-4 확인창은 세 항목 이하이고 한 번 요청·응답 모름 규칙을 담는다", () => {
