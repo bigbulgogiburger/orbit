@@ -7,6 +7,7 @@ import { createBudget, usageOfBudget } from "../../src/budget/budget.ts";
 import { all, one, run } from "../../src/core/db.ts";
 import { createSession, ensureClarify, saveSession } from "../../src/clarify/store.ts";
 import { delegationDone } from "../../src/delegate/index.ts";
+import { updateAgent } from "../../src/org/agents.ts";
 import { addPerson } from "../../src/org/projects.ts";
 import { listRuns } from "../../src/org/runs.ts";
 import { createWork, getWork } from "../../src/org/work.ts";
@@ -70,8 +71,15 @@ for (const surface of ["detail", "lists", "delegate", "priority"] as const) {
     const before = stored();
     let text: string;
     if (surface === "detail") {
+      updateAgent(w.app, w.agent.id, w.agent.version, { autoPickup: true }, "test");
+      const next = createWork(w.app, { projectId: w.project.id, title: "Earlier in the queue", priority: "P1" }, "test");
+      run(w.app.db, "UPDATE work_items SET title = ? WHERE id = ?", `earlier issue: ${token}`, next.id);
       const result = await w.o.get(path);
       assert.equal(result.status, 200);
+      const detail = result.json as { pickup: { after: { id: string; title: string } } };
+      assert.equal(detail.pickup.after.id, next.id);
+      assert.equal(detail.pickup.after.title.includes(token), false, "the next issue's title leaked a credential in the detail response");
+      assert.equal(detail.pickup.after.title, "earlier issue: ***");
       text = result.text;
       assert.deepEqual(stored(), before);
     } else if (surface === "lists") {

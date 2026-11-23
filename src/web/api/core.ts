@@ -9,6 +9,7 @@ import { type App, developmentMode } from "../../core/app.ts";
 import { suggestOrbLook } from "../../brains/orb-look.ts";
 import { probeReadOnly, readOnlyStatus, withProbeSlot } from "../../brains/readonly-probe.ts";
 import { audit, listAudit } from "../../core/audit.ts";
+import { maskOrbitAuth } from "../../core/auth-secrets.ts";
 import { tx } from "../../core/db.ts";
 import { admit } from "../../core/hooks.ts";
 import { OrbitError, idOf, intIn, text } from "../../core/errors.ts";
@@ -250,7 +251,9 @@ route("GET", "/api/work/:id", ({ app, params }) => {
   const w = maskWorkText(app, getWork(app, idOf(params.id, "이슈")));
   const blockedBy = w.status === "blocked" ? workBlockedBy(app, w.id) : null;
   // pickup(ORB-300): 리드가 스스로 집는지·왜 안 집는지 — 안 집으면 화면이 「담당에게 맡기기」 길을 보인다
-  return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup: pickupStatus(app, w), blockedBy };
+  const pickup = pickupStatus(app, w);
+  if (pickup?.after) pickup.after.title = maskOrbitAuth(app, pickup.after.title);
+  return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup, blockedBy };
 });
 route("PATCH", "/api/work/:id", asWorkApprover(({ app, params, body, actor }) => updateWork(app, params.id as string, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor)));
 route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, actor }) => transitionWork(app, params.id as string, body.status, actor)));
