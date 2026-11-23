@@ -5,7 +5,7 @@ import { OrbitError } from "../core/errors.ts";
 import { getProject } from "../org/projects.ts";
 import { assertNameFree, assertTunnelSource, ensureDeploy, getTarget, owner, parseSpec, saveTarget, fail } from "./store.ts";
 import type { Target, TargetSpec } from "./types.ts";
-import { looksLikeJenkinsToken, matchesJenkinsToken, someParameterValue } from "./parameter-secrets.ts";
+import { looksLikeJenkinsToken, matchesJenkinsToken, parameterMask, PARAMETER_MASK, someParameterValue } from "./parameter-secrets.ts";
 export type SecretField = "token" | "username";
 export const secretRef = (id: string, field: SecretField): string => "deploy/" + id + "/" + field;
 function fieldOf(v: unknown): SecretField {
@@ -127,9 +127,8 @@ export async function createTarget(app: App, input: Record<string, unknown>, per
   return secrets ? publicTarget(t, secrets) : t;
 }
 
-const MASK = "***";
 export function restoreMaskedParameters(parameters: TargetSpec["parameters"], previous: TargetSpec["parameters"], secrets: TargetSecrets): void {
-  const isMask = (value: string) => value === MASK || value === "" && secrets.matches(MASK);
+  const isMask = (value: string) => value === PARAMETER_MASK || value === parameterMask(secrets.matches);
   for (const [name, rule] of Object.entries(parameters)) {
     const prior = previous[name];
     if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value)) rule.value = prior.value;
@@ -143,7 +142,7 @@ export function restoreMaskedParameters(parameters: TargetSpec["parameters"], pr
 }
 
 export function publicTarget<T extends Target>(target: T, secrets: Pick<TargetSecrets, "known" | "matches">): T {
-  const hidden = secrets.matches(MASK) ? "" : MASK;
+  const hidden = parameterMask(secrets.matches);
   const mask = (value: string) => target.deleting || !secrets.known || secrets.matches(value) || looksLikeJenkinsToken(value) ? hidden : value;
   const parameters = Object.fromEntries(Object.entries(target.parameters).map(([name, rule]) => [
     name, rule.kind === "fixed" ? { ...rule, value: mask(rule.value) }

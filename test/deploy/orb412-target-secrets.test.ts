@@ -6,6 +6,10 @@ import type { Target } from "../../src/deploy/types.ts";
 import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { cleanup, client, login, memApp, serve } from "../web/helpers.ts";
+import { world as jenkinsWorld } from "./helpers.ts";
+import { execute, reconcile, requestCard, verifyTarget } from "../../src/deploy/operations.ts";
+import { getTarget, saveTarget } from "../../src/deploy/store.ts";
+import { looksLikeJenkinsToken } from "../../ui/src/lib/deploy-guide.ts";
 
 after(cleanup);
 
@@ -67,17 +71,14 @@ test("ORB-412 checks a generated target's credential ref before creating fixed p
 test("ORB-412 keeps a Jenkins-generated token out of the first rules save on an empty target", async () => {
   const w = await world();
   const generated = "11" + "a1".repeat(16);
-  const legacy = "b2".repeat(16);
   const spec = { ...w.spec, name: "new target" };
   for (const parameters of [
     { FIXED: { kind: "fixed", value: generated } },
     { CHOICE: { kind: "enum", values: ["public", `prefix-${generated}-suffix`] } },
-    { FIXED: { kind: "fixed", value: legacy } },
   ]) {
     const rejected = await w.api.post("/api/deploy/targets", { ...spec, parameters });
     assert.equal(rejected.status, 400);
     assert.ok(!rejected.text.includes(generated));
-    assert.ok(!rejected.text.includes(legacy));
     assert.ok(!(await w.list()).text.includes(generated));
     assert.equal(one<{ count: number }>(w.app.db, "SELECT count(*) AS count FROM deploy_targets")?.count, 1);
   }
@@ -90,6 +91,82 @@ test("ORB-412 keeps a Jenkins-generated token out of the first rules save on an 
   assert.equal(saved.status, 200);
   assert.equal(await w.memory.get(secretRef(id, "token")), generated);
   assert.ok(!(await w.list()).text.includes(generated));
+});
+
+test("FX14a-1 a 32-digit checksum stays visible and supports issuance and GET-only recovery", async () => {
+  const w = await jenkinsWorld();
+  try {
+    const checksum = "b2".repeat(16);
+    const t = getTarget(w.app, w.target.id);
+    t.parameters = { CHECKSUM: { kind: "fixed", value: checksum } };
+    saveTarget(w.app, t);
+    w.state.xml = w.state.xml.replace("</parameterDefinitions>", "<hudson.model.StringParameterDefinition><name>CHECKSUM</name></hudson.model.StringParameterDefinition></parameterDefinitions>");
+    const ws = await serve(w.app);
+    const api = client(ws, await login(w.app, ws, w.owner.id));
+    const listed = await api.get(`/api/deploy/targets?projectId=${w.project.id}`);
+    assert.equal(listed.status, 200);
+    const [row] = (listed.json as { targets: Target[] }).targets;
+    assert.deepEqual(row?.parameters, t.parameters);
+    const verified = await verifyTarget(w.app, t.id, t.version, w.owner.id, w.transport);
+    assert.deepEqual(verified.parameters, t.parameters);
+    const input = { root: w.root, branch: w.branch, reason: "fixture" };
+    await assert.rejects(requestCard(w.app, t.id, { ...input, parameters: { CHECKSUM: "changed" } }, w.owner.id, w.transport), /FIXED_PARAMETER_CHANGED/);
+    const a = await requestCard(w.app, t.id, { ...input, parameters: { CHECKSUM: "***" } }, w.owner.id, w.transport);
+    assert.match(a.body, new RegExp(checksum));
+    const card = await requestCard(w.app, t.id, { ...input, parameters: { CHECKSUM: checksum } }, w.owner.id, w.transport);
+    w.answer(card);
+    w.state.queueStatus = 401;
+    const d = await execute(w.app, card.id, w.owner.id, { version: card.version, seenViewHash: card.viewHash }, () => {}, w.transport);
+    assert.equal(d.status, "unknown");
+    assert.equal((await api.put(`/api/deploy/targets/${t.id}/secret`, { field: "token", value: "c3".repeat(16) })).status, 200);
+    w.state.queueStatus = 200;
+    assert.equal((await reconcile(w.app, d.id, w.owner.id, w.transport)).status, "succeeded");
+    assert.equal(w.state.posts, 1);
+  } finally { await w.close(); }
+});
+
+test("FX14a-1 recognizes generated shapes and an actual registered legacy token", async () => {
+  const w = await world();
+  const legacy = "d4".repeat(16);
+  const generated = "11" + "a1".repeat(16);
+  assert.equal(looksLikeJenkinsToken(legacy), false);
+  assert.equal(looksLikeJenkinsToken(generated), true);
+  const parameters: Target["parameters"] = { VALUE: { kind: "enum", values: [legacy, "latest"] } };
+  assert.equal((await w.update(parameters)).status, 200);
+  const prior = w.stored();
+  const rejected = await w.set("token", legacy);
+  assert.equal(rejected.status, 400);
+  assert.ok(!rejected.text.includes(legacy));
+  assert.equal(await w.memory.get(secretRef(w.target.id, "token")), null);
+  assert.equal(w.stored(), prior);
+  assert.equal((await w.update({})).status, 200);
+  assert.equal((await w.set("token", legacy)).status, 200);
+  assert.equal((await w.update(parameters)).status, 400);
+  run(w.app.db, "UPDATE deploy_targets SET data = json_set(data, '$.parameters', json(?)) WHERE id = ?", JSON.stringify({
+    VALUE: { kind: "enum", values: [legacy, `prefix-${generated}-suffix`, "latest"] },
+  }), w.target.id);
+  const listed = await w.list();
+  const [row] = (listed.json as { targets: Target[] }).targets;
+  assert.deepEqual(row?.parameters.VALUE, { kind: "enum", values: ["***", "***", "latest"] });
+  for (const secret of [legacy, generated]) assert.ok(!listed.text.includes(secret));
+});
+
+test("FX14a-1 a masked fixed credential cannot enter a deployment card", async () => {
+  const w = await jenkinsWorld();
+  try {
+    const legacy = "d4".repeat(16);
+    const { id } = w.target;
+    const secrets = [legacy, "11" + "a1".repeat(16)];
+    await w.app.vault.set(secretRef(id, "token"), legacy);
+    for (const secret of secrets) {
+      const t = getTarget(w.app, id);
+      t.parameters = { PIN: { kind: "fixed", value: secret } };
+      saveTarget(w.app, t);
+      await assert.rejects(requestCard(w.app, id, { root: w.root, branch: w.branch, reason: "fixture", parameters: { PIN: "***" } }, w.owner.id, w.transport), /SECRET_IN_CARD/);
+    }
+    assert.equal(one(w.app.db, "SELECT 1 FROM deploy_intents"), undefined);
+    assert.equal(w.state.posts, 0);
+  } finally { await w.close(); }
 });
 
 test("ORB-412 rejects an exact short token while allowing ordinary words containing it", async () => {
