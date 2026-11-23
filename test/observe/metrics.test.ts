@@ -399,6 +399,50 @@ test("OB1d RVX-1 checks ESTOP before launching a serial retry", async () => {
   } finally { timeout.abort(); }
 });
 
+test("OB1d RVX-2 a classified metric SSH failure reaches source, run and notification while retaining logs", async () => {
+  for (const [diagnostic, message, next, invalidMemory] of [
+    ["Host key verification failed.", /서버 지문이 확인한 값과 달라요.*지문을 다시 받아 대조/, "host-changed", false],
+    ["operator@example.internal: Permission denied (publickey).", /서버가 이 인증을 받지 않았어요.*공개 열쇠/, "connection", true],
+  ] as const) {
+    const w = await world();
+    const healthy = await readSource(w.app, w.source.id);
+    assert.ok(healthy.metricState);
+    w.tick();
+
+    let cpuCalls = 0;
+    injectTool(w.app, async (_cli, args) => {
+      const command = args.at(-1)!;
+      if (command.includes("/proc/stat")) return ++cpuCalls === 1
+        ? toolResult(stat(95, 5)) : toolResult("", 255, `${diagnostic}\nprivate-stderr-fixture`);
+      if (command.includes("/proc/meminfo")) return toolResult(invalidMemory ? "unparseable" : "MemTotal: 1000 kB\nMemAvailable: 500 kB\n");
+      if (command.includes("'df'")) return toolResult("Filesystem 1024-blocks Used Available Capacity Mounted on\n/dev/a 100 20 80 20% /\n");
+      return toolResult("ERROR application unavailable\n");
+    });
+
+    const result = await readSource(w.app, w.source.id);
+    assert.equal(cpuCalls, 2);
+    assert.equal(result.status, "unreadable");
+    assert.equal(result.problemNext, next);
+    assert.match(result.problem ?? "", message);
+    assert.equal(result.readResult, undefined);
+    assert.equal(result.metricState, undefined);
+    assert.deepEqual(result.hostKey, w.source.hostKey);
+    assert.equal(result.lastReadAt, w.app.now().toISOString());
+    assert.equal(result.cursor.seen.length, 1);
+    const [issue] = listWork(w.app);
+    assert.ok(issue);
+    const failed = listRuns(w.app).find(r => r.status === "failed");
+    assert.equal(failed?.error, result.problem);
+    assert.match(failed?.summary ?? "", /로그 읽기 완료/);
+    assert.deepEqual(failed?.refs.issueIds, [issue.id]);
+    const alerts = listNotifications(w.app).filter(n => n.kind === "observe.unreadable");
+    assert.equal(alerts.length, 1);
+    assert.match(alerts[0]!.body, message);
+    assert.equal(alerts[0]!.ref, "#/observe");
+    assert.doesNotMatch(JSON.stringify([result.problem, failed, alerts]), /private-stderr-fixture|example\.internal|operator/);
+  }
+});
+
 test("ORB-420 overlaps four SSH commands, then samples CPU again one second after the first", async (t) => {
   const w = await world();
   // Make serial SSH delay dominate the real Windows private-directory setup cost.

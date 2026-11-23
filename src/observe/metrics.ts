@@ -52,7 +52,8 @@ export function diskUsage(raw: string): number {
     return m ? percent(Number(m[1])) : unreadable();
   }));
 }
-export function readSshWithMetrics(app: App, s: Source, credentials: CredentialSnapshot, beforeRead: () => void, readLog: () => Promise<string>): { log: Promise<string>; metrics: Promise<MetricSample> } {
+type MetricRead = { sample: MetricSample; failure?: never } | { sample?: never; failure: SshClientFailure | null };
+export function readSshWithMetrics(app: App, s: Source, credentials: CredentialSnapshot, beforeRead: () => void, readLog: () => Promise<string>): { log: Promise<string>; metrics: Promise<MetricRead> } {
   const read = (kind: "cpu-stat" | "memory-info" | "disk-usage") => sshRead(app, s, readWords({ kind }), credentials, [0], beforeRead);
   const initial = [readLog(), read("cpu-stat"), read("memory-info"), read("disk-usage")] as const;
   let serial: Promise<unknown> = Promise.allSettled(initial);
@@ -75,10 +76,21 @@ export function readSshWithMetrics(app: App, s: Source, credentials: CredentialS
     return cpuUsage(first, await read("cpu-stat"));
   });
   const reads = [cpu, memory.then(memoryUsage), disk.then(diskUsage)] as const;
-  const metrics = Promise.all(reads).then(([cpu, memory, disk]) => ({ cpu, memory, disk })).catch(async (error: unknown) => {
-    // Keep the source busy until each SSH call has cleaned up its own credentials.
-    await Promise.allSettled(reads);
-    throw error;
+  // Wait for cleanup even on failure. A classified SSH reason takes precedence over a co-occurring parse failure.
+  const metrics = Promise.allSettled(reads).then((results): MetricRead => {
+    const [cpu, memory, disk] = results;
+    if (cpu.status === "fulfilled" && memory.status === "fulfilled" && disk.status === "fulfilled") {
+      return { sample: { cpu: cpu.value, memory: memory.value, disk: disk.value } };
+    }
+    let failure: SshClientFailure | null = null;
+    for (const result of results) {
+      if (result.status !== "rejected") continue;
+      const reason: unknown = result.reason;
+      if (!(reason instanceof SshClientFailure) || !reason.classified) continue;
+      if (reason.detail.next === "host-changed") return { failure: reason };
+      failure ??= reason;
+    }
+    return { failure };
   });
   return { log, metrics };
 }

@@ -19,7 +19,6 @@ import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } f
 import { enabledTemplate } from "./template-card.ts";
 import { PROBLEM_NEXT, type ProblemNext, type ReadResult, type Source } from "./types.ts";
 import { advanceMetrics, metricPiece, readSshWithMetrics } from "./metrics.ts";
-import type { MetricSample } from "./types.ts";
 
 export * from "./store.ts";
 export * from "./transport.ts";
@@ -78,7 +77,7 @@ const intervalOf = (app: App, s: Source): number => {
 export async function readSource(app: App, id: string, probe = false, trigger: "human" | "auto" = "human"): Promise<Source & { readResult?: ReadResult }> {
   const s = getSource(app, id);
   let runId: string | null = null;
-  let metricRead: Promise<MetricSample | null> | undefined;
+  let metricRead: ReturnType<typeof readSshWithMetrics>["metrics"] | undefined;
   // CLI evidence for the guidance (ORB-144): which version ran, and whether the CLI already answered.
   let templateId: string | null = null; let cliAnswered = false;
   try {
@@ -121,7 +120,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       const readLog = () => sshRead(app, s, logWords, credentials, [0], beforeRead, text => { display = text; }, undefined,
         since => { prefixSince = since; catchingUp = true; });
       const batch = !probe && s.metrics?.enabled ? readSshWithMetrics(app, s, credentials, beforeRead, readLog) : undefined;
-      metricRead = batch?.metrics.catch(() => null);
+      metricRead = batch?.metrics;
       const raw = await (batch?.log ?? readLog());
       // Line windows let tail snapshots dedupe old occurrences while still detecting appended copies.
       const pieces = await errorsIn(raw, s, display, true);
@@ -233,8 +232,9 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       if (!probe) touchRun(app, runId!, { refs: { issueIds: issueIds() } });
     });
     // Retain the logs and their cursor before using the independent numeric result.
-    const metrics = metricRead ? await metricRead : undefined;
-    const metricFailed = metrics === null;
+    const metricOutcome = metricRead ? await metricRead : undefined;
+    const metrics = metricOutcome?.sample;
+    const metricFailed = metricOutcome !== undefined && metrics === undefined;
     if (metricFailed) beforeRead(); // admission/ESTOP failures still take the outer failure path
     const metricAt = app.now().toISOString();
     const tickMs = tickIntervalSec(app.env) * 1000;
@@ -252,10 +252,10 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       saveSource(app, latest);
       if (metricResult?.exceeded.length) touchRun(app, runId!, { refs: { issueIds: issueIds() } });
     });
-    const metricProblem = "못 읽음 - 로그 수집은 완료했지만 서버 수치를 확인하지 못했어요";
+    const metricProblem = metricOutcome?.failure?.message ?? "못 읽음 - 로그 수집은 완료했지만 서버 수치를 확인하지 못했어요";
     const summary = metricFailed ? "로그 읽기 완료 · 수치 읽기에 실패했어요" : catchingUp ? "밀린 로그 따라잡는 중" : metrics ? `고정 읽기 완료 · CPU ${metrics.cpu}% · 메모리 ${metrics.memory}% · 디스크 ${metrics.disk}%` : "고정 읽기 명령 완료";
     endRun(app, runId!, { status: metricFailed ? "failed" : "succeeded", outcome: metricFailed ? "unreadable" : probe ? "observe-probed" : "observed", summary, ...(metricFailed ? { error: metricProblem } : {}), usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
-    const result = metricFailed ? unreadable(app, latest, metricProblem, null, undefined, false, "retry") : latest;
+    const result = metricFailed ? unreadable(app, latest, metricProblem, null, undefined, false, problemNextOf(metricOutcome?.failure) ?? "retry") : latest;
     for (const { workId, count, metric } of created) {
       notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: ${metric ? "수치 초과" : "에러"} 이슈`, body: metric ? "수치와 임계값·담당 선택 근거를 이슈에서 보세요." : "가린 로그 조각과 담당 선택 근거를 이슈에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
       if (s.autoDiagnose) await diagnose(app, workId, id, "auto");
