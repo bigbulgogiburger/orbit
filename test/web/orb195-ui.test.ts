@@ -749,6 +749,21 @@ test("ORB-412 API 직접 주소의 사용자 정보·질의·조각은 주소 �
   }
 });
 
+test("ORB-412 model editor explains a hidden query and only marks deliberate address replacement", async () => {
+  const address = "https://llm.example.invalid/v1";
+  const stored = brain({ kind: "orbit", auth: { mode: "vault-key" }, keyPresent: true, options: { baseUrl: address }, baseUrlWarning: "query" });
+  const unchanged = formOf({ stored });
+  assert.match(text(unchanged.render()), /저장된 주소에 질의가 있어/);
+  await unchanged.submit();
+  assert.equal(unchanged.calls[0]!.body.replaceBaseUrl, undefined);
+  const changed = formOf({ stored });
+  const url = () => changed.inputs().find(n => n.props.id === "id-base")!;
+  url().props.onChange({ target: { value: "" } });
+  url().props.onChange({ target: { value: address } });
+  await changed.submit();
+  assert.equal(changed.calls[0]!.body.replaceBaseUrl, true);
+});
+
 test("O2 empty required model name reports a field error before sending", async () => {
   const f = formOf();
   assert.equal(f.inputs().find((n) => n.type === "form")!.props.noValidate, true);

@@ -3,6 +3,8 @@ import { after, test } from "node:test";
 import { main } from "../../src/cli/main.ts";
 import { brainKeyCommand } from "../../src/cli/org.ts";
 import { saveBrain } from "../../src/brains/index.ts";
+import { run } from "../../src/core/db.ts";
+import { openApp } from "../../src/daemon/daemon.ts";
 import { cleanupDirs, tmpDir } from "../brains/helpers.ts";
 import { FAKE_KEY, productionApp } from "../brains/orb195-helpers.ts";
 
@@ -81,4 +83,26 @@ test("ORB-412 model CLI usage errors omit pasted options and positional argument
     assert.ok(!result.err.includes(fixture));
     assert.match(result.err, /orbit (?:brain|help brain)/);
   }
+});
+
+test("ORB-412 CLI kind changes validate an inherited legacy address", async () => {
+  const home = tmpDir("orbit-412-address-");
+  const term = terminal(home);
+  assert.equal((await term.invoke("brain", "add", "legacy", "--kind", "orbit", "--auth", "env")).code, 0);
+  const fixture = "orb412-cli-address-fixture";
+  const app = openApp(home, term.io.env);
+  try {
+    run(app.db, "UPDATE brains SET profile = json_set(profile, '$.options.baseUrl', ?) WHERE name = 'legacy'",
+      `https://llm.example.invalid/v1?key=${fixture}`);
+  } finally { app.db.close(); }
+  const edit = await term.invoke("brain", "edit", "legacy", "--kind", "codex", "--auth", "cli-login", "--json");
+  assert.equal(edit.code, 2);
+  assert.match(edit.err, /시크릿 저장소/);
+  assert.ok(!JSON.stringify(edit).includes(fixture));
+  const list = await term.invoke("brain", "list", "--json");
+  assert.ok(!list.out.includes(fixture));
+  assert.equal(JSON.parse(list.out).brains[0].kind, "orbit");
+  const repaired = await term.invoke("brain", "edit", "legacy", "--kind", "codex", "--auth", "cli-login", "--options", "{}", "--json");
+  assert.equal(repaired.code, 0);
+  assert.equal(JSON.parse(repaired.out).brain.kind, "codex");
 });

@@ -8,7 +8,7 @@ import { audit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, intIn, oneOfValue, text } from "../core/errors.ts";
 import { forwardBlockReason, MODEL_KEY_NAMES, outputMasker, SUBSCRIPTION_TOKEN_NAMES, subscriptionTokenAllowed } from "../runner/secrets.ts";
-import { hasModelAddressSecrets, modelAddress, MODEL_ADDRESS_FORMAT, MODEL_ADDRESS_SECRET } from "./address.ts";
+import { hasModelAddressSecrets, keepDisplayedAddress, modelAddress, MODEL_ADDRESS_FORMAT, MODEL_ADDRESS_SECRET } from "./address.ts";
 import { authOf, brainSecretValues, keyDestination, keyEnvOf, withBrainKey } from "./auth.ts";
 import { migrateLegacyBrains } from "./migration.ts";
 import { brainKeyPresence, storedBrainKey, withBrainSecrets } from "./secrets.ts";
@@ -77,7 +77,7 @@ function readProfile(v: unknown, stored: boolean): BrainProfile {
   const location = v.location === undefined ? "local" : text(v.location, "실행 환경", { max: 40 });
   const options = v.options === undefined ? {} : v.options;
   if (!isObj(options) || JSON.stringify(options).length > 4000) throw new OrbitError("BAD_INPUT", "options 는 4KB 이하 객체");
-  if (!stored && kind === "orbit" && options.baseUrl != null) {
+  if (!stored && options.baseUrl != null) {
     const raw = options.baseUrl;
     const url = typeof raw === "string" ? modelAddress(raw) : null;
     if (typeof raw !== "string" || url === null) throw new OrbitError("BAD_INPUT", MODEL_ADDRESS_FORMAT);
@@ -157,15 +157,17 @@ export function brainExists(app: App, name: string): boolean {
   catch (e) { if (e instanceof OrbitError && e.code === "NOT_FOUND") return false; throw e; }
 }
 
+export type BrainSaveOptions = { createOnly?: boolean; preserveDisplayedAddress?: boolean };
 /** opts.createOnly(ORB-196 R2): 같은 이름이 있으면 409 — 이 tx 안에서 존재 확인과 INSERT … DO NOTHING 을 함께 해 사이에 끼어들 틈이 없다. 감사·키 정리도 없다. */
-export function saveBrain(app: App, input: unknown, actor: string, detachedKey?: (ref: string) => void, opts: { createOnly?: boolean } = {}): BrainProfile {
+export function saveBrain(app: App, input: unknown, actor: string, detachedKey?: (ref: string) => void, opts: BrainSaveOptions = {}): BrainProfile {
   ensureBrains(app);
-  const p = parseProfile(input);
-  if (p.kind === "fake" && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "시험용 모델은 개발 모드에서만 쓸 수 있어요");
+  const parsed = parseProfile(input);
+  if (parsed.kind === "fake" && !developmentMode(app)) throw new OrbitError("BAD_INPUT", "시험용 모델은 개발 모드에서만 쓸 수 있어요");
   let removed: string | null = null;
   const saved = tx(app.db, () => {
-    const row = one<{ profile: string; key_ref: string | null; updated_at: string }>(app.db, "SELECT profile, key_ref, updated_at FROM brains WHERE name = ?", p.name);
+    const row = one<{ profile: string; key_ref: string | null; updated_at: string }>(app.db, "SELECT profile, key_ref, updated_at FROM brains WHERE name = ?", parsed.name);
     if (opts.createOnly) {
+      const p = parsed;
       if (row || brainExists(app, p.name)) throw new OrbitError("CONFLICT", BRAIN_EXISTS);
       const at = nextBrainTimestamp(app, undefined);
       const { builtin: _b, ...stored } = p;
@@ -174,7 +176,8 @@ export function saveBrain(app: App, input: unknown, actor: string, detachedKey?:
       app.bus.emit("brain", { id: p.name });
       return getBrain(app, p.name);
     }
-    const before = row ? storedProfile(row.profile, p.name) : undefined;
+    const before = row ? storedProfile(row.profile, parsed.name) : undefined;
+    const p = opts.preserveDisplayedAddress ? keepDisplayedAddress(parsed, before) : parsed;
     const clear = !!row?.key_ref && (authOf(p).mode !== "vault-key" || !before || keyDestination(before) !== keyDestination(p));
     if (clear && !detachedKey) throw new OrbitError("CONFLICT", "시크릿 저장소 키를 정리하는 모델 저장 경로를 사용해 주세요");
     const at = nextBrainTimestamp(app, row?.updated_at);
