@@ -43,10 +43,12 @@ const parts = new Proxy({
   fieldAria: (id: string) => ({ id }),
 } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? part });
 
+type RenderAction = { children: unknown; onAct: () => Promise<unknown>; after?: (result: unknown) => void };
 function render(file: string, name: string, props: Record<string, unknown>, o: {
   sources?: unknown[]; agents?: unknown[]; projects?: unknown[]; role?: string; states?: unknown[];
   clock?: { useNow: () => number; When: unknown };
-  onForm?: (submit: () => void) => void; onPost?: () => void;
+  onForm?: (submit: () => void) => void; onPost?: (...args: unknown[]) => unknown;
+  onAction?: (action: RenderAction) => void; onReload?: () => void;
 } = {}) {
   const module = { exports: {} as Record<string, unknown> };
   let at = 0;
@@ -67,16 +69,25 @@ function render(file: string, name: string, props: Record<string, unknown>, o: {
           return runtime.jsxs(type, args, key);
         } };
       }
-      if (key === "@/hooks/use-api") return { useNow: o.clock?.useNow ?? Date.now, useApi: (url: string | null) => ({ reload() {}, data: url === "/api/observe/sources" ? { sources: o.sources ?? [] } : undefined }) };
+      if (key === "@/hooks/use-api") return { useNow: o.clock?.useNow ?? Date.now, useApi: (url: string | null) => ({ reload: () => o.onReload?.(), data: url === "/api/observe/sources" ? { sources: o.sources ?? [] } : undefined }) };
       if (key === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: o.projects ?? [project], agents: o.agents ?? [ops], projectOf: () => project }) };
       if (key === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null }) };
       if (key === "@/lib/store") return { sessionStore: {}, useStore: () => ({ person: { id: "owner", role: o.role ?? "owner" } }), bumpChange() {} };
-      if (key === "@/lib/api") return { enc: encodeURIComponent, post: async () => { o.onPost?.(); throw new Error("test request"); } };
+      if (key === "@/lib/api") return { enc: encodeURIComponent, post: async (...args: unknown[]) => {
+        if (!o.onPost) throw new Error("test request");
+        return o.onPost(...args);
+      } };
       if (key === "@/pages/observe-template") return { CLOUD_NAMES: {}, CLOUD_CLI: {}, CliNotice: () => null, ReadOnlyCloudHelp: () => null, TemplateSourceSummary: () => null };
       if (key === "@/components/observe-metrics") return { defaultMetrics: () => ({}), MetricFields: () => null, MetricSettings: () => null, MetricSummary: () => null };
-      if (key === "@/components/common" && o.clock) {
-        const { When } = o.clock;
-        return new Proxy(parts, { get: (p, k) => k === "When" ? When : Reflect.get(p, k) });
+      if (key === "@/components/common" && (o.clock || o.onAction)) {
+        return new Proxy(parts, { get: (p, k) => {
+          if (k === "When" && o.clock) return o.clock.When;
+          if (k === "ActionButton" && o.onAction) return (action: RenderAction) => {
+            o.onAction!(action);
+            return React.createElement(Reflect.get(p, k), action);
+          };
+          return Reflect.get(p, k);
+        } });
       }
       if (key.startsWith("@/components/")) return parts;
       if (key.startsWith("@/lib/")) return req(new URL(`../../ui/src/${key.slice(2)}.ts`, import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
@@ -226,7 +237,7 @@ test("ORB-367 못 읽음 띠: 이유 + 다음 길 - 다시 하면 풀리는 실�
   assert.equal(unreadableNext("connection", true, true).retry, true);
   assert.equal(unreadableNext(null, true, true).retry, true, "모르는 실패(옛 행)는 글 그대로 + 다시 읽기");
   // 연결 설정 칸은 SSH 소스에만 있다 - SSH 가 아닌 소스의 connection·settings 는 모름과 같게(review2 O1-1).
-  for (const next of ["connection", "settings"] as const) for (const owner of [true, false]) {
+  for (const next of ["connection", "settings", "host-changed"] as const) for (const owner of [true, false]) {
     assert.deepEqual(unreadableNext(next, owner, false), { hint: "", retry: true, open: null }, `SSH 가 아닌 소스 ${next}(owner ${owner})`);
   }
   assert.equal(unreadableNext("secrets", true, false).open, "secrets", "인증 칸은 모든 소스에 있다");
@@ -248,6 +259,43 @@ test("ORB-367 못 읽음 띠: 이유 + 다음 길 - 다시 하면 풀리는 실�
     assert.match(html, /<aside>[\s\S]*지금 다시 읽기[\s\S]*<\/aside>/, `${problemNext}: 띠에 다시 읽는 길이 남는다`);
     assert.doesNotMatch(html, /연결 설정 열기|연결 설정을 고쳐|서버 주소·사용자·인증|연결 설정 확인을 부탁/, `${problemNext}: SSH 용 길·글`);
   }
+});
+
+test("OB1b fingerprint recovery offers a scan only to the owner and reuses the pending-host confirmation", async () => {
+  const ownerHint = "서버 관리자에게 바뀐 이유를 확인한 뒤, 지문을 다시 받아 대조해 주세요.";
+  const viewerHint = "전체 owner 에게 서버 지문 확인을 부탁하세요.";
+  assert.deepEqual(unreadableNext("host-changed", true, true), { hint: ownerHint, retry: false, open: null, scanHost: true });
+  assert.deepEqual(unreadableNext("host-changed", false, true), { hint: viewerHint, retry: false, open: null });
+  const changed = { ...base, status: "unreadable", problem: "못 읽음 - 서버 지문이 확인한 값과 달라요.", problemNext: "host-changed" };
+  const afterScan = { ...changed, pendingHost: { fingerprint: "SHA256:replacement" } };
+  const actions: RenderAction[] = [];
+  const posts: unknown[][] = [];
+  let reloads = 0;
+  const owner = render("pages/observe.tsx", "ObservePage", {}, {
+    sources: [changed], onAction: action => actions.push(action),
+    onPost: (...args) => { posts.push(args); return afterScan; }, onReload: () => { reloads++; },
+  });
+  assert.ok(owner.includes(ownerHint));
+  assert.match(owner, /<aside>[\s\S]*<button>지문 다시 받기<\/button>[\s\S]*<\/aside>/);
+  assert.doesNotMatch(owner, /지금 다시 읽기|받은 지문:/);
+  assert.equal(posts.length, 0, "render must not scan");
+  const scan = actions.find(action => action.children === "지문 다시 받기");
+  assert.ok(scan);
+  scan.after?.(await scan.onAct());
+  assert.deepEqual(posts, [["/api/observe/sources/src-1/scan-host"]]);
+  assert.equal(reloads, 1);
+
+  for (const role of ["viewer", "approver"]) {
+    const other = render("pages/observe.tsx", "ObservePage", {}, { sources: [changed], role });
+    assert.ok(other.includes(viewerHint));
+    assert.doesNotMatch(other, /지문 다시 받기|지금 다시 읽기/);
+  }
+  const pending = render("pages/observe.tsx", "ObservePage", {}, { sources: [afterScan] });
+  assert.match(pending, /받은 지문:[\s\S]*SHA256:replacement[\s\S]*<button>맞아요, 읽기<\/button>/);
+  assert.doesNotMatch(pending, /지문 다시 받기|지금 다시 읽기/);
+  const unchanged = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...changed, pendingHost: changed.hostKey }] });
+  assert.match(unchanged, /받은 지문이 확인된 지문과 같아요/);
+  assert.doesNotMatch(unchanged, /맞아요, 읽기/);
 });
 
 test("ORB-367 자동 진단 조건은 띠가 아니라 요약 아래 한 줄 - 꺼진 소스에는 경고를 보이지 않는다", () => {

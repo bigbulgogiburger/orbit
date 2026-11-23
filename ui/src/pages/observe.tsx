@@ -933,8 +933,18 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
           const pr = sourceProblem(s.problem, s.projectId);
           const nx = unreadableNext(s.problemNext, isOwner, s.connection.kind === "ssh");
           const retry = s.status === "unreadable" && pr.steps.length === 0 && nx.retry && !s.problemCode;
+          const action = s.status === "unreadable" && nx.scanHost ? (
+            <ActionButton size="sm" variant="outline" disabled={reading}
+              disabledReason={reading ? "읽기가 끝나면 지문을 다시 받을 수 있어요" : null}
+              busyLabel="지문 받는 중…"
+              onAct={() => post(`/api/observe/sources/${enc(s.id)}/scan-host`)}
+              ok="서버 지문을 받았어요"
+              after={reload}>
+              지문 다시 받기
+            </ActionButton>
+          ) : retry ? readNow("지금 다시 읽기") : undefined;
           return (
-            <Notice tone="warn" action={retry ? readNow("지금 다시 읽기") : undefined}>
+            <Notice tone="warn" action={action}>
               {pr.text.replace(/^못 읽음 [—-] /, "")}
               {nx.hint && <> {nx.hint}</>}
               {nx.open && (
