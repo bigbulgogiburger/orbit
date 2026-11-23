@@ -9,15 +9,16 @@ import { applyApproval, getApproval, issueApproval, receiveApproval, registerApp
 import { type App, makeApp, newId } from "../../src/core/app.ts";
 import { ensureAudit } from "../../src/core/audit.ts";
 import { Bus } from "../../src/core/bus.ts";
-import { openDb, run } from "../../src/core/db.ts";
+import { one, openDb, run } from "../../src/core/db.ts";
 import { contextFor } from "../../src/core/hooks.ts";
 import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
 import { KIND_LABEL, LIKE_WINDOW, MAX_BODY, MAX_RESULTS, addMemory, addNote, collectDecisions, decisionStillEffective, ensureMemory, getHandoff, memoryFile, putHandoff, rebuildMemoryIndex, searchMemory } from "../../src/memory/memory.ts";
 import { addPerson, createProject, getProject } from "../../src/org/projects.ts";
 import { endRun, ensureRuns, startRun } from "../../src/org/runs.ts";
 import { ensureOrg } from "../../src/org/schema.ts";
-import { createWork } from "../../src/org/work.ts";
+import { createWork, getWork } from "../../src/org/work.ts";
 import { getSkill, proposeSkill, retireSkill, revertSkill } from "../../src/skills/skills.ts";
+import { mintLoginToken } from "../../src/web/auth.ts";
 import { throwsCode } from "../org/helpers.ts";
 import { cleanupAll, tmp } from "../runner/helpers.ts";
 
@@ -292,6 +293,34 @@ test("run 이 끝나면 요약(run) 메모리, 실패·보류면 실패 원인(f
   assert.equal(fails.results.length, 1);
   assert.equal(fails.results[0]?.ref, bad.id);
   assert.equal(searchMemory(app, { projectId: a, q: "프로젝트 없는" }).results.length, 0);
+});
+
+test("FX15b RVT-9 masks Orbit auth copied from a legacy issue before saving failure memory", () => {
+  const { app, a, owner } = world();
+  const bare = mintLoginToken(app, owner);
+  const link = "L".repeat(32);
+  const cookie = "C".repeat(32);
+  const csrf = "H".repeat(32);
+  const title = `Legacy issue ${bare}`;
+  const body = `TypeError: ordinary detail /login?t=${link} orbit_sid_4747=${cookie} x-orbit-csrf: ${csrf}`;
+  const item = createWork(app, { projectId: a, kind: "incident", title: "old issue" }, "test");
+  run(app.db, "UPDATE work_items SET title = ?, body = ? WHERE id = ?", title, body, item.id);
+  const failed = startRun(app, { kind: "manual", projectId: a, workItemId: item.id });
+  endRun(app, failed.id, { status: "failed", outcome: "observe-action", error: "ordinary failure" });
+
+  const records = readFileSync(memoryFile(app, a), "utf8").trimEnd().split("\n")
+    .map((line) => JSON.parse(line) as { kind: string; title: string; body: string; ref: string })
+    .filter((m) => m.kind === "failure" && m.ref === failed.id);
+  assert.equal(records.length, 1);
+  const saved = records[0]!;
+  assert.equal(saved.title.includes(bare) || saved.body.includes(bare), false, "legacy title leaked into the failure memory file");
+  assert.equal([link, cookie, csrf].some((value) => saved.body.includes(value)), false, "legacy body leaked into the failure memory file");
+  assert.ok(saved.title.startsWith("Legacy issue *** - "));
+  assert.ok(saved.body.includes("이슈: Legacy issue ***\n이슈 내용:\nTypeError: ordinary detail /login?t=*** orbit_sid_4747=*** x-orbit-csrf: ***"));
+  const index = one<{ title: string; body: string }>(app.db, "SELECT title, body FROM memories WHERE project_id = ? AND kind = 'failure' AND ref = ?", a, failed.id);
+  assert.ok(index?.title === saved.title && index.body === saved.body, "failure memory index differs from the saved record");
+  const old = getWork(app, item.id);
+  assert.ok(old.title === title && old.body === body, "the legacy issue changed in storage");
 });
 
 test("ORB-262 모니터링 이슈가 실패로 끝나면 그 에러 낱말(TypeError)로 실패 메모리를 찾는다 - 이슈 내용은 가린 뒤 · run 종류·결과는 한국어", () => {

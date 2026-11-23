@@ -3,10 +3,13 @@
 // 본문에 담당·자동 시작 같은 칸(400), 비밀 원문이 DB·감사·run·일감 본문에 남는 것.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
+import { type Approval, approvalViewHash, issueApproval } from "../../src/approvals/approvals.ts";
 import { createBudget, usageOfBudget } from "../../src/budget/budget.ts";
 import { all, one, run } from "../../src/core/db.ts";
 import { createSession, ensureClarify, saveSession } from "../../src/clarify/store.ts";
 import { delegationDone, proposeDelegateStart } from "../../src/delegate/index.ts";
+import { DELEGATE_START, START_OPTIONS, snapshotFor } from "../../src/delegate/start-card.ts";
+import type { Notification } from "../../src/notify/notify.ts";
 import { updateAgent } from "../../src/org/agents.ts";
 import { addPerson } from "../../src/org/projects.ts";
 import { listRuns } from "../../src/org/runs.ts";
@@ -182,6 +185,91 @@ test("FX14b RVS-2 masks already stored issue notices in the feed and notificatio
   }
   const saved = one<{ title: string; body: string }>(w.app.db, "SELECT title, body FROM notifications WHERE id = ?", "ntf-legacy");
   assert.equal(saved?.title === title && saved?.body === body, true, "the legacy notice changed in storage");
+});
+
+test("FX15b RVT-4 masks legacy start-card summaries while preserving the issued decision", async (t) => {
+  const w = await web();
+  const link = "L".repeat(32);
+  const cookie = "C".repeat(32);
+  const csrf = "H".repeat(32);
+  const bare = mintLoginToken(w.app, w.owner.id);
+  const raw = `/login?t=${link} orbit_sid_4747=${cookie} x-orbit-csrf: ${csrf} ${bare}`;
+  const masked = "/login?t=*** orbit_sid_4747=*** x-orbit-csrf: *** ***";
+  const item = createWork(w.app, { projectId: w.project.id, title: "old issue", assigneeAgentId: w.agent.id }, "test");
+  const { snap } = snapshotFor(w.app, item.id);
+  const legacy = issueApproval(w.app, {
+    kind: DELEGATE_START, subjectKey: item.id, projectId: w.project.id, title: `Start ${raw}`, body: `Issued body ${raw}`,
+    options: START_OPTIONS, recommend: "approve", payload: { ...snap }, createdBy: w.actor,
+  });
+  const ordinary = createWork(w.app, { projectId: w.project.id, title: `ordinary issue ${"a".repeat(32)}`, assigneeAgentId: w.agent.id }, "test");
+  const { approval: plain } = proposeDelegateStart(w.app, { workItemId: ordinary.id, actor: w.actor });
+  assert.ok(plain);
+  const href = `#/approvals/${legacy.id}`;
+  const path = `/api/approvals/${legacy.id}`;
+  const dedupeKey = `approval:${legacy.id}`;
+  const noticeBody = `Ordinary notice detail\n${raw}`;
+  run(w.app.db, "UPDATE notifications SET body = ? WHERE dedupe_key = ?", noticeBody, dedupeKey);
+
+  const readMasked = async (path: string) => {
+    const prepare = w.app.db.prepare;
+    let hashReads = 0;
+    w.app.db.prepare = function (sql) {
+      if (sql.includes("SELECT token_hash FROM web_tokens")) hashReads++;
+      return prepare.call(this, sql);
+    };
+    try {
+      const response = await w.o.get(path);
+      assert.equal(response.status, 200);
+      assert.equal([link, cookie, csrf, bare].some((value) => response.text.includes(value)), false, `${path} exposed a fixture credential`);
+      assert.equal(hashReads, 1, `${path} should read login hashes once`);
+      return response.json;
+    } finally {
+      w.app.db.prepare = prepare;
+    }
+  };
+  const home = async (kind: "decide" | "apply") => {
+    const { items } = await readMasked("/api/attention") as { items: { kind: string; href: string; title: string }[] };
+    const row = items.find((entry) => entry.href === href);
+    assert.equal(row?.kind, kind);
+    assert.equal(row?.title, `Start ${masked}`);
+    assert.equal(items.find((entry) => entry.href === `#/approvals/${plain.id}`)?.title, plain.title);
+  };
+  await t.test("home masks the card waiting for an answer", () => home("decide"));
+  await t.test("notification list masks the title and body with one login-hash read", async () => {
+    const { notifications } = await readMasked("/api/notifications") as { notifications: Notification[] };
+    const notice = notifications.find((n) => n.dedupeKey === dedupeKey);
+    const ordinaryNotice = notifications.find((n) => n.dedupeKey === `approval:${plain.id}`);
+    assert.equal(notice?.title, `결정 카드: Start ${masked}`);
+    assert.equal(notice?.body, `Ordinary notice detail\n${masked}`);
+    assert.equal(notice?.ref, href);
+    assert.equal(ordinaryNotice?.title, `결정 카드: ${plain.title}`);
+    assert.equal(ordinaryNotice?.body, "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정돼요.");
+  });
+  await t.test("answer has no effect until apply and the issued hash remains valid", async (t) => {
+    const detail = await w.o.get(path);
+    assert.equal(detail.status, 200);
+    const shown = detail.json as Approval;
+    assert.equal(shown.viewHash, legacy.viewHash);
+    assert.equal(approvalViewHash(shown), legacy.viewHash);
+    assert.equal((await w.o.post(`${path}/apply`)).status, 409);
+    assert.equal((await w.o.post(`${path}/answer`, { answer: "approve", seenViewHash: `sha256:${"0".repeat(64)}` })).status, 409);
+    const answer = await w.o.post(`${path}/answer`, { answer: "approve", seenViewHash: shown.viewHash });
+    assert.equal(answer.status, 200);
+    assert.equal((answer.json as Approval).status, "answered");
+    const queued = () => all<{ work_item_id: string }>(w.app.db, "SELECT work_item_id FROM delegate_queue WHERE approval_id = ?", legacy.id);
+    assert.deepEqual(queued(), []);
+    await t.test("home masks the card waiting for apply", () => home("apply"));
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const apply = await w.o.post(`${path}/apply`);
+      assert.equal(apply.status, 200);
+      assert.equal((apply.json as Approval).status, "applied");
+      assert.deepEqual(queued().map((row) => row.work_item_id), [item.id]);
+    }
+  });
+  const savedCard = one<{ title: string; body: string; view_hash: string }>(w.app.db, "SELECT title, body, view_hash FROM approvals WHERE id = ?", legacy.id);
+  assert.ok(savedCard?.title === legacy.title && savedCard.body === legacy.body && savedCard.view_hash === legacy.viewHash);
+  const savedNotice = one<{ title: string; body: string }>(w.app.db, "SELECT title, body FROM notifications WHERE dedupe_key = ?", dedupeKey);
+  assert.ok(savedNotice?.title === `결정 카드: ${legacy.title}` && savedNotice.body === noticeBody);
 });
 
 type View = { id: string; status: string; asked: number; turns: number; draft: { title: string; body: string; kind: string; priority: string } | null; workItemId: string | null; repo: { read: boolean; reason: string | null } | null };

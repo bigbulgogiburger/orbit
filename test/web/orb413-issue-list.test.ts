@@ -45,13 +45,21 @@ test("FX14b ORB-413 list responses query login hashes once and refresh them for 
     assert.ok(list.every((item) => item.title === "Issue ***" && item.body === `Details *** ${ordinary}`));
     const listQueries = { ...queries };
 
-    assert.equal(consumeLoginToken(app, first), owner.id);
+    // Minting prunes used hashes. Consume after minting so the used hash is still present.
     const issuedLater = mintLoginToken(app, owner.id);
-    setText(`Issue ${issuedLater}`, `Details ${first} ${stillActive} ${ordinary}`);
+    assert.equal(consumeLoginToken(app, first), owner.id);
+    setText(`Issue ${issuedLater}`, `Details ${first} ${stillActive} ${ordinary} /login?t=${first}`);
+    const expectedBody = `Details ${first} *** ${ordinary} /login?t=***`;
+    const refreshedList = await read(listPath, "items");
+    assert.equal(refreshedList.length, 500);
+    assert.ok(refreshedList.every((item) => item.title === "Issue ***"), "the same work list did not mask the newly issued token");
+    assert.ok(refreshedList.every((item) => item.body === expectedBody), "the same work list should preserve the used bare token and mask the explicit link");
+    const refreshQueries = { ...queries };
     const detail = await read(`/api/projects/${project.id}`, "work");
     assert.equal(detail.length, 200);
-    assert.ok(detail.every((item) => item.title === "Issue ***" && item.body === `Details ${first} *** ${ordinary}`));
-    assert.deepEqual({ list: listQueries, project: queries }, { list: { table: 1, hashes: 1 }, project: { table: 1, hashes: 1 } });
+    assert.ok(detail.every((item) => item.title === "Issue ***" && item.body === expectedBody));
+    const once = { table: 1, hashes: 1 };
+    assert.deepEqual({ list: listQueries, refreshedList: refreshQueries, project: queries }, { list: once, refreshedList: once, project: once });
   } finally {
     app.db.prepare = prepare;
   }
