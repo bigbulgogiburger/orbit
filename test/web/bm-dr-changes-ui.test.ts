@@ -18,6 +18,7 @@ function screen(get: (path: string) => Promise<unknown>, extra: Record<string, u
   const source = readFileSync(new URL("../../ui/src/components/repo-changes.tsx", import.meta.url), "utf8");
   runInNewContext(transformSync(source, { loader: "tsx", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Fragment: "Fragment",
+    navigator: { clipboard: { writeText: async (value: string) => { clipboardWrites.push(value); } } },
     jsx: (type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "react") return {
@@ -34,6 +35,7 @@ function screen(get: (path: string) => Promise<unknown>, extra: Record<string, u
   return { render: () => { cursor = 0; return module.exports.RepoChanges(props); }, effects: () => { for (const f of effects.splice(0)) f(); }, exports: module.exports };
 }
 const settle = () => new Promise(resolve => setImmediate(resolve));
+const clipboardWrites: string[] = [];
 
 test("DR: small patch starts expanded and same range redraw never rereads", async () => {
   const calls: string[] = [];
@@ -228,4 +230,54 @@ test("DR: 두 덩이 patch 의 본문 - 둘째 덩이의 머리도 빼고, 두 �
   const { patchBodyLines } = screen(async () => fixture()).exports;
   const raw = ["diff --git a/f b/f", "deleted file mode 100644", "index 1111111..0000000", "--- a/f", "+++ /dev/null", "@@ -1,2 +0,0 @@", "-first", "--- a removed line that starts with two dashes", "diff --git a/f b/f", "new file mode 120000", "index 0000000..2222222", "--- /dev/null", "+++ b/f", "@@ -0,0 +1 @@", "+target", "\\ No newline at end of file"].join("\n");
   assert.deepEqual([...patchBodyLines(raw)], ["@@ -1,2 +0,0 @@", "-first", "--- a removed line that starts with two dashes", "@@ -0,0 +1 @@", "+target", "\\ No newline at end of file"]);
+});
+
+test("ORB-411: 가린 줄이 있는 patch 는 그 파일 칸에서 가린 줄 수·이유·전체를 보는 길을 말하고, 없으면 말하지 않는다", async () => {
+  const draw = async (patch: unknown, path?: string) => {
+    const s = screen(async path => path.includes("/patch") ? patch : fixture(true));
+    s.render(); s.effects(); await settle();
+    nodes(s.render()).find(n => n.type === "button")!.props.onClick(); await settle();
+    const node = nodes(s.render()).find(n => typeof n.type === "function" && n.type.name === "Patch")!;
+    return nodes((node.type as (p: unknown) => unknown)(path === undefined ? node.props : { ...node.props, path }));
+  };
+  // 화면에 보이는 명령과 복사하는 명령은 늘 같다(RVQ-4)
+  const shownAndCopied = async (note: ReturnType<typeof nodes>[number]) => {
+    const shown = text(nodes(note).find(n => n.type === "code")!);
+    const copy = nodes(note).find(n => n.type === "Button")!;
+    clipboardWrites.length = 0;
+    copy.props.onClick(); await settle();
+    assert.deepEqual(clipboardWrites, [shown], "화면 명령과 복사한 명령이 달라요");
+    return shown;
+  };
+  // 수는 서버가 센 masked 를 쓴다 - 값만 가린 줄('PASSWORD=[가림]')도 서버가 세어 준다(RVK-3)
+  const masked = await draw({ text: "@@ -1,3 +1,3 @@\n [가림: 문맥 미확인]\n-PASSWORD=[가림]\n+PASSWORD=[가림]\n+visible", binary: false, truncated: false, masked: 3 });
+  const note = masked.find(n => n.props["data-testid"] === "patch-masked");
+  assert.ok(note, "가린 줄이 있으면 안내가 보여요");
+  assert.match(text(note), /가린 줄 3개/);
+  assert.match(text(note), /이 화면에서만 숨겼어요/);
+  // 숨은 방향 글자가 든 경로는 명령에 넣지 않는다 - 전체 diff 명령만 복사하고 이유를 말한다(보안 점검 2026-11-23, RVK-6 의 뜻은 그대로: 보이는 글과 복사하는 글이 같고 숨은 글자를 붙여 넣지 않는다)
+  const base = `git diff ${"a".repeat(12)}..${"b".repeat(12)}`;
+  assert.ok(!text(note).includes("‮"), "숨은 방향 글자가 화면 명령에 그대로 나오면 안 돼요");
+  assert.match(text(note), /경로에 특수 문자가 있어 명령에는 넣지 않았어요/);
+  assert.equal(await shownAndCopied(note), base);
+  // 안전한 경로는 큰따옴표로 넣고 그 파일만 보는 명령을 보이고 복사한다
+  const safe = (await draw({ text: "@@ -1 +1 @@\n-[가림]\n+[가림]", binary: false, truncated: false, masked: 2 }, "config/release notes.toml")).find(n => n.props["data-testid"] === "patch-masked")!;
+  assert.match(text(safe), /이 파일 전체는 터미널에서 봐요/);
+  assert.equal(await shownAndCopied(safe), `${base} -- "config/release notes.toml"`);
+  // 서버가 가리지 않았으면(원문에 '[가림' 글자가 있어도) 말하지 않는다(RVK-5)
+  const plainPatch = await draw({ text: "@@ -1 +1 @@\n-old\n+[가림: 예시]", binary: false, truncated: false });
+  assert.equal(plainPatch.some(n => n.props["data-testid"] === "patch-masked"), false);
+});
+
+test("ORB-411: 붙여 넣을 명령의 경로 - 안전한 글자만 든 경로는 큰따옴표로 넣고, 셸 특수 문자·숨은 글자가 든 경로는 넣지 않는다", () => {
+  const s = screen(async () => fixture());
+  assert.equal(s.exports.pathArg("src/cart.js"), "\"src/cart.js\"");
+  assert.equal(s.exports.pathArg("docs/release notes-v2+1@x.md"), "\"docs/release notes-v2+1@x.md\"");
+  assert.equal(s.exports.pathArg("문서/설정.md"), "\"문서/설정.md\"");
+  // 어느 셸에서든 명령이 될 수 있는 글자: 따옴표(bash·PowerShell 탈출) · & | ; $ ( ) ` (cmd·PowerShell) · % ! ^ (cmd) · 숨은 방향 글자 · 줄바꿈 · 옵션처럼 보이는 앞의 -
+  // 화면과 복사가 달라 보일 경로: 겹친·앞뒤 띄어쓰기(RVQ-2) · 글자로 분류되지만 보이지 않는 한글 채움 문자(RVQ-3)
+  for (const bad of ["docs/it's notes.md", "a&calc.js", "a|b.js", "a;rm.js", "$(calc).js", "a`b`.js", "a(1).js", "a‮.js", "a\nb.js", "--output=x", "-draft.toml", "a\"b.js", "a%PATH%.js", "a^b.js", "a!b.js",
+    "config/QA  settings.toml", " lead.js", "trail.js ", "a\tb.js", "config/QAㅤsettings.toml"]) {
+    assert.equal(s.exports.pathArg(bad), null, `명령에 넣으면 안 되는 경로: ${JSON.stringify(bad)}`);
+  }
 });

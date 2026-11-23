@@ -12,7 +12,7 @@
 //    makeGit: 명령 전에 <src>/.GIT 폴더를 만든다(.git 이 없던 작업공간에 컨테이너가 .git 을 심는 흉내 — 대소문자 다른 이름).
 //  · docker rm -f <이름> — 이미 끝나 지워진 컨테이너처럼 "No such container"(1). rmFails 면 지우지 못함(1).
 //  · ssh … <dest> -- <말…> — 원격 대신 이 PC 에서 돌린다. 원격 경로 앞머리는 map 으로 이 PC 폴더로 바꾸고, `env -C <dir>` 는 그 폴더에서 돈다.
-//    원격의 `mkdir -m 700 <경로>` 는 새 폴더를 만들고(이미 있으면 실패), `dd of=<경로>` 는 stdin 을 그 파일에 쓰고, `rm -f|-rf <경로…>` 는 지운다(원격 POSIX 도구 흉내). hangOn: 이 낱말이 든 원격 명령은 답하지 않는다(무응답).
+//    원격의 `mkdir -m 700 <경로>` 는 새 폴더를 만들고(이미 있으면 실패), `dd of=<경로>` 는 stdin 을 그 파일에 쓰고, `rm -f|-rf <경로…>` 는 지운다(원격 POSIX 도구 흉내). hangOn: 이 낱말이 든 원격 명령은 답하지 않는다(무응답). hangOnReadyFile 은 그 명령에 닿았을 때 남긴다.
 //    hangAfter: 이 낱말이 든 원격 명령은 돌리되 끝나도 답하지 않는다(원격은 했는데 답을 못 받음, #60). hangAfterReadyFile 은 명령과 선택한 잠금이 성공한 뒤 남긴다.
 //    `test -e <경로>` 는 있으면 0·없으면 1.
 //    lockAfterAdd: worktree add 가 끝난 뒤 그 worktree 를 initializing 으로 잠가 둔다(만들다 죽은 git 흉내).
@@ -153,7 +153,11 @@ if (tool === "docker") {
     process.stderr.write(`ssh: connect to host ${argv[i]} port 22: Connection refused\n`);
     process.exit(255);
   }
-  if (typeof s.hangOn === "string" && remoteCmd.includes(s.hangOn)) setTimeout(() => process.exit(0), 600_000);
+  if (typeof s.hangOn === "string" && remoteCmd.includes(s.hangOn)) {
+    // 시험 전제 확인 - 앞 단계가 먼저 시간 초과로 끝나지 않고 정말 이 명령에서 멈췄는지.
+    if (typeof s.hangOnReadyFile === "string") writeFileSync(s.hangOnReadyFile, "reached");
+    setTimeout(() => process.exit(0), 600_000);
+  }
   else {
     const map = (w) => {
       for (const [from, to] of s.map ?? []) if (w === from || w.startsWith(`${from}/`)) return to + w.slice(from.length);

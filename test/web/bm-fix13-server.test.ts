@@ -572,3 +572,140 @@ test("RV1-7: 여섯째 후보의 읽기 거절은 대기열을 깨지 않고 표
   assert.match(gap.why, /변경을 읽지 못했어요/);
   assert.doesNotMatch(gap.why, /fixture worker rejection/);
 });
+
+test("ORB-411: 코드·문서 파일은 식이 키 자리에 와도 끝까지 가리지 않고, 비밀 이름 줄·개인 키·모르는 확장자는 계속 가린다", async () => {
+  const code = [
+    '"use strict";',
+    "function subtotal(items) {",
+    "  return items.reduce((sum, it) => sum + it.price * it.qty, 0);",
+    "}",
+    'const body = fetch(url, { method: "POST" });',
+    "export const onEvent: (e: Event) => void = () => {};",
+    "items.map((x) =>",
+    "  x.id);",
+    ...Array<string>(4).fill("// filler"),
+  ];
+  const tail = (last: string) => [...code, last, ""].join("\n");
+  const secretBody = "fixture-code-secret-body";
+  const keyBody = "fixture-code-private-key-body";
+  const withSecret = (last: string) => ["const apiToken = `", secretBody, "`;", "const visible = 1;", last, ""].join("\n");
+  const withKey = (last: string) => ['const pem = "', "-----BEGIN PRIVATE KEY-----", keyBody, "-----END PRIVATE KEY-----", '";', last, ""].join("\n");
+  const prose = (last: string) => ["# 메모", "`items.map((x) => x.id)` 는 화살표예요.", 'fetch(url, { method: "POST" }) 도 보여요.', "", last, ""].join("\n");
+  const h = await changesWorld({
+    "src/cart.js": tail("module.exports = { subtotal, shippingFee };"),
+    "src/api.ts": tail("export { body, shippingFee };"),
+    "docs/notes.md": prose("새 줄이에요."),
+    "src/secret.js": withSecret("module.exports = { a, b };"),
+    "src/key.ts": withKey("export { pem, b };"),
+    "notes.backup": tail("module.exports = { subtotal, shippingFee };"),
+  }, {
+    "src/cart.js": tail("module.exports = { subtotal };"),
+    "src/api.ts": tail("export { body };"),
+    "docs/notes.md": prose("옛 줄이에요."),
+    "src/secret.js": withSecret("module.exports = { a };"),
+    "src/key.ts": withKey("export { pem };"),
+    "notes.backup": tail("module.exports = { subtotal };"),
+  });
+  const read = async (path: string) => {
+    const response = await h.own.get(h.patch(path));
+    assert.equal(response.status, 200, path);
+    return (response.json as { text: string }).text;
+  };
+  for (const [path, added] of [["src/cart.js", "+module.exports = { subtotal, shippingFee };"], ["src/api.ts", "+export { body, shippingFee };"], ["docs/notes.md", "+새 줄이에요."]] as const) {
+    const patch = await read(path);
+    assert.ok(patch.includes(added), `${path}: 바뀐 줄이 보여야 해요`);
+    assert.ok(!patch.includes("[가림:"), `${path}: 비밀이 없는 코드·문서 줄은 가리지 않아요`);
+  }
+  const secret = await read("src/secret.js");
+  assert.ok(secret.includes("+module.exports = { a, b };"));
+  assert.ok(!secret.includes(secretBody), "비밀 이름 대입의 여러 줄 값은 코드 파일에서도 가려요");
+  assert.match(secret, /\[가림: 설정 비밀\]/);
+  const key = await read("src/key.ts");
+  assert.ok(!key.includes(keyBody), "개인 키는 코드 파일에서도 가려요");
+  assert.match(key, /\[가림: 개인 키\]/);
+  const unknown = await read("notes.backup");
+  assert.ok(!unknown.includes("shippingFee"), "모르는 확장자는 지금처럼 키를 못 읽는 줄 아래를 가려요");
+  assert.match(unknown, /\[가림: 문맥 미확인\]/);
+  const summary = await h.own.get(h.url);
+  assert.ok(!summary.text.includes(secretBody) && !summary.text.includes(keyBody));
+});
+
+test("ORB-411(RVK): 설정 형식 이름·비밀 이름으로 끝나는 식·따옴표 해시 키는 코드 파일에서도 가리고, 가린 줄 수를 서버가 센다", async () => {
+  const v = (side: string) => ({
+    "deploy/.ENV.JS": ['APP_VALUES[0]="', `fixture-env-js-${side}`, '"', "DISPLAY=ordinary", ""].join("\n"),
+    "src/config.js": ["function configure(config) {", "  config.accounts[0].password = `", `fixture-indexed-${side}`, "`;", "}", ""].join("\n"),
+    "src/rocket.php": ["<?php", "$config = [", "  'password' => \"", `fixture-php-${side}`, "\",", "];", ""].join("\n"),
+    "src/arrow.js": ["tokens.forEach(token => {", "  if (user.password === input) {", "    run();", "  }", "});", `const step = "${side}";`, ""].join("\n"),
+    "settings.env": [`PASSWORD=fixture-env-${side}`, "DISPLAY=ordinary", ""].join("\n"),
+    "docs/literal.md": ["# 가림 표기", "", side === "after" ? "[가림: 예시]" : "예시 없음", ""].join("\n"),
+  });
+  const h = await changesWorld(v("after"), v("before"));
+  const read = async (path: string) => {
+    const response = await h.own.get(h.patch(path));
+    assert.equal(response.status, 200, path);
+    return response.json as { text: string; masked?: number };
+  };
+  for (const path of ["deploy/.ENV.JS", "src/config.js", "src/rocket.php", "settings.env"]) {
+    const patch = await read(path);
+    for (const side of ["before", "after"]) assert.ok(!patch.text.includes(`-${side}`), `${path}: ${side} 값이 보이면 안 돼요`);
+    assert.ok((patch.masked ?? 0) >= 2, `${path}: 바뀐 두 줄을 가렸다고 세야 해요 (${patch.masked})`);
+  }
+  assert.match((await read("settings.env")).text, / DISPLAY=ordinary/);
+  const arrow = await read("src/arrow.js");
+  // 화살표·비교 줄은 여러 줄 비밀 블록을 열지 않아요 - 아래 문맥과 바뀐 줄이 보여요
+  // (그 줄이 @@ 머리의 함수 문맥에 들어가면 줄 단위 값 가리개가 값만 가려요 - 본문 줄이 아니라 세지 않아요)
+  assert.ok(arrow.text.includes('+const step = "after";') && arrow.text.includes("     run();"));
+  assert.ok(!/\[가림: /.test(arrow.text), "줄 전체 가림(문맥 미확인·설정 비밀)은 없어요");
+  assert.equal(arrow.masked, undefined);
+  const literal = await read("docs/literal.md");
+  assert.ok(literal.text.includes("+[가림: 예시]"));
+  assert.equal(literal.masked, undefined, "원문에 든 '[가림' 글자는 서버가 가린 줄이 아니에요");
+});
+
+test("ORB-411(RVM-6): 코드 파일의 복합 대입(??= ||= +=)도 비밀 이름이면 여러 줄·한 줄 값을 가리고, 평범한 이름은 보인다", async () => {
+  const v = (side: string) => ({
+    "src/env.ts": ["process.env.JENKINS_TOKEN ??= `", `fixture-compound-${side}`, "`;", "const ready = true;", ""].join("\n"),
+    "src/mix.ts": [`settings.apiToken ||= "fixture-or-${side}";`, ""].join("\n"),
+    "src/add.ts": ["secret.password += `", `fixture-plus-${side}`, "`;", ""].join("\n"),
+    "src/plain.ts": ["message += `", `plain-text-${side}`, "`;", ""].join("\n"),
+    // RVN-2: PHP 문자열 이어 붙이기 대입 · RVN-4: 중첩 제네릭을 닫는 >> 는 시프트 대입이 아니에요
+    "src/config.php": ["<?php", "$config->password .= \"", `fixture-php-concat-${side}`, "\";", ""].join("\n"),
+    "src/labels.ts": ["import type { Token } from \"./lexer\";", `type CacheLabel<T extends Set<Token>> = \`cache-${side}-\${string}\`;`, ""].join("\n"),
+  });
+  const h = await changesWorld(v("after"), v("before"));
+  const read = async (path: string) => {
+    const response = await h.own.get(h.patch(path));
+    assert.equal(response.status, 200, path);
+    return response.json as { text: string; masked?: number };
+  };
+  for (const path of ["src/env.ts", "src/mix.ts", "src/add.ts", "src/config.php"]) {
+    const patch = await read(path);
+    for (const side of ["before", "after"]) assert.ok(!patch.text.includes(`-${side}`), `${path}: ${side} 값이 보이면 안 돼요`);
+    assert.ok((patch.masked ?? 0) >= 2, `${path}: 바뀐 두 줄을 가렸다고 세야 해요 (${patch.masked})`);
+  }
+  const plain = await read("src/plain.ts");
+  assert.ok(plain.text.includes("+plain-text-after") && plain.text.includes("-plain-text-before"), "비밀 이름이 아닌 복합 대입은 보여요");
+  assert.equal(plain.masked, undefined);
+  const labels = await read("src/labels.ts");
+  assert.ok(labels.text.includes("+type CacheLabel<T extends Set<Token>> = `cache-after-${string}`;"), "제네릭 타입 선언을 비밀 대입으로 가렸어요");
+  assert.equal(labels.masked, undefined);
+});
+
+test("ORB-411(RVK-9): 작은 변경의 요약 응답에 실린 patch 도 코드 파일 비밀은 가리고 평범한 코드는 보인다", async () => {
+  const secret = (last: string) => ["const apiToken = `", "fixture-inline-secret-body", "`;", "const visible = 1;", last, ""].join("\n");
+  const cart = (last: string) => ["function subtotal(items) {", "  return items.reduce((sum, it) => sum + it.price, 0);", "}", last, ""].join("\n");
+  const h = await changesWorld({ "src/secret.js": secret("module.exports = { a, b };"), "src/cart.js": cart("module.exports = { subtotal, fee };") },
+    { "src/secret.js": secret("module.exports = { a };"), "src/cart.js": cart("module.exports = { subtotal };") });
+  const summary = await h.own.get(h.url);
+  assert.equal(summary.status, 200);
+  const { files } = summary.json as { files: { path: string; patch?: { text: string; masked?: number } }[] };
+  const inline = files.find(f => f.path === "src/secret.js")?.patch;
+  assert.ok(inline, "작은 변경은 요약에 patch 를 싣는다");
+  assert.ok(!summary.text.includes("fixture-inline-secret-body"));
+  assert.match(inline.text, /\[가림: 설정 비밀\]/);
+  assert.ok((inline.masked ?? 0) > 0);
+  const code = files.find(f => f.path === "src/cart.js")?.patch;
+  assert.ok(code, "작은 변경은 평범한 코드 파일의 patch 도 싣는다");
+  assert.ok(code.text.includes("+module.exports = { subtotal, fee };") && code.text.includes("sum + it.price"));
+  assert.equal(code.masked, undefined);
+});
