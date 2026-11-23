@@ -1,5 +1,6 @@
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { all, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, text } from "../core/errors.ts";
 import { getAgent } from "../org/agents.ts";
@@ -407,7 +408,11 @@ export function openIssuesBySource(app: App, projectId: string): Map<string, Sou
         out.set(sourceId, cur);
       }
     }
-    return new Map([...out].map(([id, v]) => [id, { open: v.open, latest: v.latest, ids: v.ids }]));
+    return new Map([...out].map(([id, v]) => [id, {
+      open: v.open,
+      latest: v.latest && { id: v.latest.id, title: maskOrbitAuth(app, v.latest.title) },
+      ids: v.ids,
+    }]));
   } catch { return null; } // No damaged row or raw exception text crosses the list boundary.
 }
 export function incidentFor(app: App, workId: string): Incident | null {
