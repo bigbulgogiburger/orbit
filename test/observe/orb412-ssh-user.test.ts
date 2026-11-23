@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { after, test } from "node:test";
-import { one } from "../../src/core/db.ts";
+import { createBudget } from "../../src/budget/budget.ts";
+import { one, run } from "../../src/core/db.ts";
+import { injectTool, observeTick, sourceReading } from "../../src/observe/index.ts";
 import { secretRef } from "../../src/observe/secrets.ts";
 import type { Source } from "../../src/observe/types.ts";
 import { createAgent } from "../../src/org/agents.ts";
@@ -18,6 +21,7 @@ async function world(vault: Vault = createMemoryVault()) {
   const owner = addPerson(app, { name: "owner" }, "test");
   const project = createProject(app, { name: "fixture" }, "test");
   const agent = createAgent(app, { name: "monitor", role: "ops", projectId: project.id }, "test");
+  createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   const ws = await serve(app);
   const api = client(ws, await login(app, ws, owner.id));
   const create = (user: string) => api.post("/api/observe/sources", {
@@ -43,6 +47,98 @@ test("ORB-412 rejects an SSH username equal to the same source password when edi
   assert.equal(list.status, 200);
   assert.ok(!list.text.includes(password));
   assert.equal((await w.api.patch(path, { target: { ...target, user: "newoperator" } })).status, 200);
+});
+
+test("ORB-412 hides a legacy SSH password in source responses and still saves threshold changes", async () => {
+  const memory = createMemoryVault();
+  const w = await world(memory);
+  const { id } = (await w.create(password)).json as Source;
+  await memory.set(secretRef(id, "password"), password);
+  const path = `/api/observe/sources/${id}`;
+  injectTool(w.app, async () => ({
+    started: true, exitCode: 0, stdout: "example.invalid ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\n",
+    stderr: "", timedOut: false, truncated: false, bytes: Buffer.alloc(0),
+  }));
+  const list = await w.api.get("/api/observe/sources");
+  const connected = await w.api.post(`${path}/connect`, {});
+  const saved = await w.api.patch(path, { metrics: { enabled: true, cpuPercent: 80, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } });
+  for (const response of [list, connected, saved]) {
+    assert.equal(response.status, 200);
+    assert.ok(!response.text.includes(password));
+  }
+  assert.equal((saved.json as Source).metrics?.cpuPercent, 80);
+  assert.equal(one<{ user: string }>(w.app.db, "SELECT json_extract(data, '$.connection.target.user') AS user FROM observe_sources")?.user, password);
+});
+
+test("ORB-412 holds SSH user and authentication changes when reading the password fails", async () => {
+  const memory = createMemoryVault();
+  let readable = true;
+  const w = await world({ ...memory, get: async ref => {
+    if (!readable && ref.endsWith("/password")) throw new Error(password);
+    return memory.get(ref);
+  } });
+  const { id } = (await w.create(target.user)).json as Source;
+  await memory.set(secretRef(id, "password"), password);
+  const path = `/api/observe/sources/${id}`;
+  const stored = () => one<{ data: string }>(w.app.db, "SELECT data FROM observe_sources")!.data;
+  const previous = stored();
+  readable = false;
+  for (const next of [
+    { ...target, auth: { kind: "agent" } },
+    { ...target, user: password, auth: { kind: "agent" } },
+    { ...target, user: "another-user" },
+  ]) {
+    const rejected = await w.api.patch(path, { target: next });
+    assert.equal(rejected.status, 409);
+    assert.match(rejected.text, /OS 자격 증명 저장소/);
+    assert.ok(!rejected.text.includes(password));
+    assert.equal(stored(), previous);
+  }
+  const saved = await w.api.patch(path, { metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } });
+  assert.equal(saved.status, 200);
+  assert.equal((saved.json as Source).metrics?.enabled, false);
+});
+
+test("ORB-412 rechecks the source after a periodic read starts during a vault lookup", async () => {
+  const memory = createMemoryVault();
+  let entered!: () => void;
+  let release!: (password: null) => void;
+  const enteredLookup = new Promise<void>(resolve => { entered = resolve; });
+  const releaseLookup = new Promise<null>(resolve => { release = resolve; });
+  let wait = false;
+  const w = await world({ ...memory, get: ref => {
+    if (wait && ref.endsWith("/password")) {
+      wait = false;
+      entered();
+      return releaseLookup;
+    }
+    return memory.get(ref);
+  } });
+  const { id } = (await w.create(target.user)).json as Source;
+  const path = `/api/observe/sources/${id}`;
+  run(w.app.db, "UPDATE observe_sources SET data = json_set(data, '$.hostKey', json(?)) WHERE id = ?",
+    JSON.stringify({ key: "test-key", fingerprint: "test-fingerprint" }), id);
+  wait = true;
+  const save = w.api.patch(path, { target: { ...target, user: "other-user" } });
+  let tick: ReturnType<typeof observeTick> | undefined;
+  try {
+    await Promise.race([enteredLookup, save.then(response => assert.fail(`PATCH completed before vault lookup (${response.status})`))]);
+    tick = observeTick(w.app);
+    assert.equal(sourceReading(w.app, id), true);
+  } finally {
+    release(null);
+    await tick;
+  }
+  const response = await save;
+  assert.equal(response.status, 409);
+  assert.match(response.text, /읽는 중/);
+  assert.equal(one<{ user: string }>(w.app.db, "SELECT json_extract(data, '$.connection.target.user') AS user FROM observe_sources")?.user, target.user);
+});
+
+test("ORB-412 checks both SSH wizard fields before the source POST", () => {
+  const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
+  const submit = ui.slice(ui.indexOf("const submit = async"), ui.indexOf("created = true"));
+  assert.match(submit, /f\.user\?\.trim\(\) === f\.password[\s\S]*?showErrors\(\{ user:[\s\S]*?post<Source>/);
 });
 
 test("ORB-412 checks the password ref for the generated source ID before creating", async () => {

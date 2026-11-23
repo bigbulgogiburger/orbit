@@ -7,9 +7,9 @@ import { getPerson, getProject } from "../org/projects.ts";
 import { notify } from "../notify/notify.ts";
 import { childEnv, outputMasker } from "../runner/secrets.ts";
 import { resolveExecutable } from "../runner/proc.ts";
-import { authOutcome, type CliProblemCode, type CliRun, type CliStatus, cliStatus } from "./cli-guide.ts";
+import { authOutcome, CLI_TEXT, type CliProblemCode, type CliRun, type CliStatus, cliStatus } from "./cli-guide.ts";
 import { CLOUD_CLI } from "./template.ts";
-import { actionWords, bad, only, parseConnection, word } from "./commands.ts";
+import { actionWords, bad, obj, only, parseConnection, word } from "./commands.ts";
 import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, vaultReady,
   withSourceSecrets, type SecretField } from "./secrets.ts";
 import type { Action, Incident, Source, Template } from "./types.ts";
@@ -62,16 +62,36 @@ export function listSourceIds(app: App, projectId?: string): string[] {
 }
 
 const sshUser = (c: Source["connection"]): string | undefined => c.kind === "ssh" && "user" in c.target ? c.target.user : undefined;
+const sshAuth = (c: Source["connection"]): string | undefined => c.kind === "ssh" && "auth" in c.target ? c.target.auth.kind : undefined;
 
-async function checkSshUser(app: App, id: string, c: Source["connection"]): Promise<void> {
-  if (c.kind !== "ssh" || !("user" in c.target)) return;
-  let password: string | null;
-  try { password = await app.vault.get(secretRef(id, "password")); }
-  catch {
-    if (c.target.auth.kind === "password") throw new OrbitError("HOLD", "SSH 비밀번호를 확인하지 못했어요 - 시크릿 저장소를 확인해 주세요", { next: "secrets" });
-    return; // 비밀번호를 쓰지 않는 SSH 연결은 금고 없이 설정할 수 있다.
+async function sshPassword(app: App, id: string): Promise<string | null | undefined> {
+  try { return await app.vault.get(secretRef(id, "password")); }
+  catch { return undefined; }
+}
+function holdSshPasswordCheck(): never {
+  throw new OrbitError("HOLD", "OS 자격 증명 저장소를 읽지 못해 확인할 수 없어요 - 잠시 뒤 다시 저장해 주세요", { next: "secrets" });
+}
+function assertSshUser(user: string | undefined, password: string | null | undefined): void {
+  if (user !== undefined && user === password) {
+    throw new OrbitError("BAD_INPUT", "사용자 이름에는 SSH 비밀번호를 넣을 수 없어요 - 비밀번호는 시크릿 저장소에 넣어 주세요");
   }
-  if (c.target.user === password) throw new OrbitError("BAD_INPUT", "사용자 이름에는 SSH 비밀번호를 넣을 수 없어요 - 비밀번호는 시크릿 저장소에 넣어 주세요");
+}
+function maskSshUser<T extends Source>(s: T, password: string | null | undefined): T {
+  const c = s.connection;
+  if (c.kind !== "ssh" || !("user" in c.target) || password !== undefined && c.target.user !== password) return s;
+  return { ...s, connection: { ...c, target: { ...c.target, user: "" } } };
+}
+function missingCloudProfile(c: Source["connection"], problem: string | null): boolean {
+  return c.kind === "cloudwatch" && c.auth.kind === "profile" && problem?.startsWith("못 읽음 - AWS 프로필을 찾지 못했어요") === true;
+}
+function maskMissingCloudProfile<T extends Source>(s: T): T {
+  const c = s.connection;
+  if (c.kind !== "cloudwatch" || c.auth.kind !== "profile" || !missingCloudProfile(c, s.problem)) return s;
+  return { ...s, problem: CLI_TEXT.profile, connection: { ...c, auth: { kind: "profile", name: "" } } };
+}
+export async function publicSource<T extends Source>(app: App, s: T): Promise<T> {
+  if (sshUser(s.connection) === undefined) return maskMissingCloudProfile(s);
+  return withSourceSecrets(app, s.id, async () => maskSshUser(s, await sshPassword(app, s.id)));
 }
 
 export async function addSource(app: App, input: Record<string, unknown>, personId: string): Promise<Source> {
@@ -91,7 +111,12 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   if (input.autoDiagnose !== undefined && typeof input.autoDiagnose !== "boolean") return bad();
   if (fieldsFor(connection).length) await vaultReady(app);
   const id = newId("obs", app.now());
-  await checkSshUser(app, id, connection);
+  const user = sshUser(connection);
+  if (user !== undefined) {
+    const password = await sshPassword(app, id);
+    if (password === undefined && sshAuth(connection) === "password") holdSshPasswordCheck();
+    assertSshUser(user, password);
+  }
   const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, ...(metrics ? { metrics } : {}), errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
   tx(app.db, () => {
     run(app.db, "INSERT INTO observe_sources (id, project_id, data) VALUES (?, ?, ?)", id, projectId, JSON.stringify(s));
@@ -128,7 +153,9 @@ export function cliEvidence(s: Pick<Source, "lastAuth" | "programRuns">, tpl: Pi
 export function cliStatusOf(app: App, s: Source, env: Record<string, string>): CliStatus | null {
   const c = s.connection;
   if (c.kind === "cloudwatch") {
-    return cliStatus({ cli: "aws", program: null, profile: c.auth.kind === "profile" ? c.auth.name : null, auth: c.auth.kind, lastProblem: cliEvidence(s, null).lastProblem }, env);
+    const missing = missingCloudProfile(c, s.problem);
+    const status = cliStatus({ cli: "aws", program: null, profile: c.auth.kind === "profile" && !missing ? c.auth.name : null, auth: c.auth.kind, lastProblem: missing ? null : cliEvidence(s, null).lastProblem }, env);
+    return missing && status ? { ...status, loginCommand: null } : status;
   }
   if (c.kind !== "cli-template") return null;
   const cli = CLOUD_CLI[c.cloud];
@@ -147,11 +174,17 @@ export async function sourcePresence(app: App, s: Source): Promise<Source & {
   return withSourceSecrets(app, s.id, async () => {
     const secretPresent: Partial<Record<SecretField, boolean | null>> = {};
     const secretProblems: Partial<Record<SecretField, "vault_read_failed">> = {};
+    const password = sshUser(s.connection) === undefined ? null : await sshPassword(app, s.id);
     for (const field of sourceFields(app, s)) {
-      try { secretPresent[field] = await app.vault.get(secretRef(s.id, field)) !== null; }
+      try {
+        if (field === "password") {
+          secretPresent[field] = password === undefined ? null : password !== null;
+          if (password === undefined) secretProblems[field] = "vault_read_failed";
+        } else secretPresent[field] = await app.vault.get(secretRef(s.id, field)) !== null;
+      }
       catch { secretPresent[field] = null; secretProblems[field] = "vault_read_failed"; }
     }
-    return { ...s, secretPresent, secretProblems, cli: cliStatusOf(app, s, childEnv(app.env)) };
+    return { ...maskMissingCloudProfile(maskSshUser(s, password)), secretPresent, secretProblems, cli: cliStatusOf(app, s, childEnv(app.env)) };
   });
 }
 function sourceFields(app: App, s: Source): SecretField[] {
@@ -243,9 +276,23 @@ export async function configureSsh(app: App, id: string, patch: Record<string, u
   return withSourceSecrets(app, id, async () => {
     const current = editableSshSource(app, id);
     const { metrics, ...connectionPatch } = patch;
+    const target = current.connection.target;
+    if ("user" in target && connectionPatch.target !== undefined) {
+      const next = obj(connectionPatch.target);
+      // The settings form omits a hidden user while editing other fields for the same host.
+      if (!Object.hasOwn(next, "user") && next.host === target.host && next.port === target.port) {
+        connectionPatch.target = { ...next, user: target.user };
+      }
+    }
     const connection = parseConnection({ ...current.connection, ...connectionPatch });
     validateSshProgram(app, connection);
-    await checkSshUser(app, id, connection);
+    const user = sshUser(connection);
+    const userChanged = user !== sshUser(current.connection);
+    if (userChanged || sshAuth(connection) !== sshAuth(current.connection)) {
+      const password = await sshPassword(app, id);
+      if (password === undefined) holdSshPasswordCheck();
+      if (userChanged) assertSshUser(user, password);
+    }
     // 금고를 기다리는 동안 읽기가 끝나거나 시작할 수 있다. 최신 소스만 고친다.
     owner(app, personId);
     const s = editableSshSource(app, id);

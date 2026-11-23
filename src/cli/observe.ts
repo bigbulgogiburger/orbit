@@ -3,7 +3,7 @@ import type { App } from "../core/app.ts";
 import { OrbitError, isId } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { localPerson } from "../daemon/client.ts";
-import { actionsFor, addSource, clearSourceSecret, configureSsh, confirmHost, getSource, listSources, observeTick, owner, readSource, removeSource, scanHost, setAction, setSourceSecret } from "../observe/index.ts";
+import { actionsFor, addSource, clearSourceSecret, configureSsh, confirmHost, getSource, listSources, observeTick, owner, publicSource, readSource, removeSource, scanHost, setAction, setSourceSecret, type Source } from "../observe/index.ts";
 import { fieldsFor, SECRET_FIELDS, vaultReady, type SecretField } from "../observe/secrets.ts";
 import { readSecretLine } from "./secret-input.ts";
 import { EXIT, type Io, UsageError, humanAtTerminal, parseArgs, str } from "./common.ts";
@@ -42,9 +42,14 @@ registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) 
   const app = openApp(home, io.env);
   try {
     const show = (x: unknown): number => { io.out(`${JSON.stringify(x, null, 2)}\n`); return EXIT.ok; };
-    if (sub === "tick") return show(await observeTick(app));
+    const visible = async (sources: Source[]): Promise<Source[]> => {
+      const result: Source[] = [];
+      for (const source of sources) result.push(await publicSource(app, source));
+      return result;
+    };
+    if (sub === "tick") return show(await visible(await observeTick(app)));
     const verb = p.pos[0]; const id = p.pos[1] ?? "";
-    if (sub === "source" && verb === "list") return show({ sources: listSources(app) });
+    if (sub === "source" && verb === "list") return show({ sources: await visible(listSources(app)) });
     if (sub === "action" && verb === "list") return show({ actions: actionsFor(app, id) });
     // Configuration and trust can never be delegated by passing a claimed actor name.
     if (!humanAtTerminal(io)) throw new OrbitError("FORBIDDEN", "모니터링 설정·지문 확인은 사람이 터미널에서 직접 하세요");
@@ -56,13 +61,13 @@ registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) 
         if (input.secrets) throw new OrbitError("BAD_INPUT", "비밀 값은 파일·argv 대신 웹의 시크릿 저장소 입력 칸에서 넣으세요");
         return show(await addSource(app, input, person.id));
       }
-      if (verb === "probe") return show(await readSource(app, id, true));
-      if (verb === "scan-host") return show(await scanHost(app, id, person.id, str(p.flags.expect)));
-      if (verb === "confirm-host") return show(confirmHost(app, id, str(p.flags.fingerprint), person.id));
+      if (verb === "probe") return show(await publicSource(app, await readSource(app, id, true)));
+      if (verb === "scan-host") return show(await publicSource(app, await scanHost(app, id, person.id, str(p.flags.expect))));
+      if (verb === "confirm-host") return show(await publicSource(app, confirmHost(app, id, str(p.flags.fingerprint), person.id)));
       if (verb === "remove") { await removeSource(app, id, person.id); return show({ ok: true }); }
       if (verb === "configure") {
         const sudo = str(p.flags.sudo); if (sudo && sudo !== "on" && sudo !== "off") throw new UsageError("--sudo on|off");
-        return show(await configureSsh(app, id, { ...(p.flags["ssh-path"] ? { sshPath: str(p.flags["ssh-path"]) } : {}), ...(sudo ? { sudo: sudo === "on" } : {}) }, person.id));
+        return show(await publicSource(app, await configureSsh(app, id, { ...(p.flags["ssh-path"] ? { sshPath: str(p.flags["ssh-path"]) } : {}), ...(sudo ? { sudo: sudo === "on" } : {}) }, person.id)));
       }
     }
     if (sub === "action" && verb === "set") return show(setAction(app, id, { name: str(p.flags.name), kind: str(p.flags.kind), target: str(p.flags.target) }, person.id));

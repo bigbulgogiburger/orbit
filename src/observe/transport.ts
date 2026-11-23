@@ -291,7 +291,7 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
   const raw = await invoke(app, "aws", args, env);
   // Classify private stderr by fixed credential signatures only; the stderr text itself is never retained.
   // 없는 프로필(ORB-292 S52) — '종료 코드 255' 대신 무엇이 없는지. stderr 는 고정 서명 판정에만 쓴다.
-  if (raw.started && profileMissing(raw.stderr)) throw new OrbitError("HOLD", CLI_TEXT.profile(c.auth.kind === "profile" ? c.auth.name : undefined));
+  if (raw.started && profileMissing(raw.stderr)) throw new OrbitError("HOLD", CLI_TEXT.profile);
   if (raw.started && permissionDenied(raw.stderr)) throw new CliProblemError("permission", CLI_TEXT.permission);
   // Key-based credentials (vault keys, or this PC's env keys passed by the default mode) cannot be fixed by `aws login`.
   const envKeys = c.auth.kind === "default" && !!credentials.defaults.AWS_ACCESS_KEY_ID;
@@ -341,7 +341,7 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
     // Inspect private stderr for fixed credential signatures; never retain the private text. null = the CLI answered (exit 0).
     const problemOf = (r: ArgvResult): TemplateReadError | null => {
       if (r.started && isGuidedCli(spec.cli) && moduleMissing(r.stderr)) return new TemplateReadError("response", CLI_TEXT.missing(spec.cli), "cli-missing");
-      if (spec.cli === "aws" && r.started && profileMissing(r.stderr)) return new TemplateReadError("credentials", CLI_TEXT.profile());
+      if (spec.cli === "aws" && r.started && profileMissing(r.stderr)) return new TemplateReadError("credentials", CLI_TEXT.profile);
       if (permissionDenied(r.stderr)) return new TemplateReadError("credentials", CLI_TEXT.permission, "permission");
       if (loginFailed(r.stderr)) return keyAuth ? new TemplateReadError("credentials", CLI_TEXT.keys, "keys") : spec.cli === "aws" && ssoExpired(r.stderr) ? new TemplateReadError("credentials", CLI_TEXT.sso, "sso") : envKeys ? new TemplateReadError("credentials", CLI_TEXT.envKeys, "keys") : new TemplateReadError("credentials", CLI_TEXT.login(), "login");
       if (!r.started) return new TemplateReadError("response", "CLI 실행을 시작하지 못했어요"); // found but not launched: no evidence
