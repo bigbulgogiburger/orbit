@@ -18,7 +18,7 @@ import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
 import { type Run, type RunRefs, type RunStatus, endRun, getRun, releaseEndedCheckouts, startRun, touchRun } from "../org/runs.ts";
-import { type WorkItem, type WorkStatus, checkoutWork, finishCheckout, getWork } from "../org/work.ts";
+import { type WorkItem, type WorkStatus, checkoutWork, finishCheckout, getWork, maskWorkText } from "../org/work.ts";
 import { runCheck } from "../runner/check.ts";
 import { STATUS_NAME } from "../runner/status.ts";
 import { commonDir, resolveCommit, resolveCommitAsync, treeOf, treeOfAsync, tryGit as tryGitSync, tryGitAsync } from "../runner/git.ts";
@@ -204,6 +204,7 @@ export async function beginDelegate(app: App, i: DelegateInput): Promise<Started
   // 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드 위에서는 위임하지 않는다 — 두뇌가 그 코드를 작업공간에서 돌릴 수 있고, 후보 검사도 그 코드를 돌린다.
   const ext = await externalHeadOf(app, { repoRoot: repo.root, commit: base, tree: await treeOfAsync(repo.path, base) }); // GUARD:orb79-external-await
   if (ext !== null) throw new OrbitError("HOLD", `base 가 바깥 변경 ${ext.display} 의 코드예요 - 위임은 바깥 코드 위에서 돌지 않아요(머지됐으면 그 바깥 변경을 '다시 읽기' 하세요)`);
+  const work = maskWorkText(app, w0);
   const branch = `orbit/${w0.id}`;
   // 착수 카드로 시작한 위임인가 — 카드 id 하나가 원천이다(검사 직전 무인 실행 조건을 본다, ORB-145).
   const startCard = typeof i.approvalId === "string" && i.approvalId !== "";
@@ -233,14 +234,14 @@ export async function beginDelegate(app: App, i: DelegateInput): Promise<Started
   });
   if (started.hold !== null) {
     // 알림 글에는 코드(BUDGET_HARD·no_isolated_executor: …)를 빼고 이유만 — 코드는 알림의 code 칸으로 따로(notify 의 splitReason, ORB-291)
-    tell(app, w0, started.run.id, "warn", `위임 보류: ${w0.title}`, `사전 검사에서 막혔어요 - ${started.hold}`);
+    tell(app, work, started.run.id, "warn", `위임 보류: ${work.title}`, `사전 검사에서 막혔어요 - ${started.hold}`);
     return { runId: started.run.id, status: "held", hold: started.hold, done: Promise.resolve(outcomeOf(app, started.run.id)) };
   }
   const ctrl = new AbortController();
   const runId = started.run.id;
   // 끝(done)은 거절되지 않는다 — 기록하다 실패해도(DB 가 닫힘 등) 데몬에 처리 안 된 거절이 남지 않게 마지막 모습만 돌려준다.
   const signal = AbortSignal.any([ctrl.signal, shutdownSignal(app)]);
-  const done = runForApp(app, () => flow(app, { runId, workId: w0.id, agent, repo, base, branch, actor: i.actor, trigger: i.trigger, startCard, signal }))
+  const done = runForApp(app, () => flow(app, { runId, work, agent, repo, base, branch, actor: i.actor, trigger: i.trigger, startCard, signal }))
     .catch((e: unknown): DelegateOutcome => {
       try {
         return outcomeOf(app, runId);
@@ -279,13 +280,13 @@ export async function cancelDelegate(app: App, runId: string, actor: string, wai
 
 // ── 실행(비동기) ──
 
-type FlowCtx = { runId: string; workId: string; agent: Agent; repo: RepoChoice; base: string; branch: string; actor: string; trigger: "human" | "auto"; /** 적용된 착수 카드로 시작했는가(approvalId 있음) — 검사 직전 무인 실행 조건을 본다(ORB-145). */ startCard: boolean; signal: AbortSignal };
+type FlowCtx = { runId: string; work: WorkItem; agent: Agent; repo: RepoChoice; base: string; branch: string; actor: string; trigger: "human" | "auto"; /** 적용된 착수 카드로 시작했는가(approvalId 있음) — 검사 직전 무인 실행 조건을 본다(ORB-145). */ startCard: boolean; signal: AbortSignal };
 
 /** 두뇌 결과가 HOLD 일 때 일감을 어디로 — 다시 해 볼 만한 일시 실패는 할 일, 그 밖은 막힘(사람이 봐야 함). */
 const TEMPORARY = new Set(["timeout", "inactivity", "crash", "unavailable"]);
 
 async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
-  const w = getWork(app, c.workId);
+  const w = c.work;
   let br: BrainRun | null = null;
   // 이 run 안에서 부른 리뷰 에이전트의 사용량 — 위임 run 의 원장 줄에 두뇌 사용량과 함께 센다(모르면 전체가 모름).
   let rvSpend: ReviewSpend | null = null;

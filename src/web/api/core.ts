@@ -20,7 +20,7 @@ import { unattendedView } from "../../heartbeat/gates.ts";
 import { getSource, openIssuesBySource } from "../../observe/store.ts";
 import { agentRunStates, endRun, hasSuccessfulObserveReads, listRunPage, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
-import { type WorkStatus, createWork, getWork, listWork, transitionWork, updateWork, workBlockedBy, workCounts } from "../../org/work.ts";
+import { type WorkStatus, createWork, getWork, listWork, maskWorkText, transitionWork, updateWork, workBlockedBy, workCounts } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
@@ -243,7 +243,7 @@ const asWorkApprover = (h: Handler): Handler => (c) => {
   return h(c);
 };
 route("GET", "/api/work/:id", ({ app, params }) => {
-  const w = getWork(app, idOf(params.id, "이슈"));
+  const w = maskWorkText(app, getWork(app, idOf(params.id, "이슈")));
   const blockedBy = w.status === "blocked" ? workBlockedBy(app, w.id) : null;
   // pickup(ORB-300): 리드가 스스로 집는지·왜 안 집는지 — 안 집으면 화면이 「담당에게 맡기기」 길을 보인다
   return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup: pickupStatus(app, w), blockedBy };

@@ -4,18 +4,93 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createBudget, usageOfBudget } from "../../src/budget/budget.ts";
-import { all, one } from "../../src/core/db.ts";
-import { ensureClarify } from "../../src/clarify/store.ts";
+import { all, one, run } from "../../src/core/db.ts";
+import { createSession, ensureClarify, saveSession } from "../../src/clarify/store.ts";
 import { delegationDone } from "../../src/delegate/index.ts";
 import { addPerson } from "../../src/org/projects.ts";
 import { listRuns } from "../../src/org/runs.ts";
-import { getWork } from "../../src/org/work.ts";
+import { createWork, getWork } from "../../src/org/work.ts";
 import { mintLoginToken } from "../../src/web/auth.ts";
-import { ask } from "../clarify/helpers.ts";
+import { ask, seen } from "../clarify/helpers.ts";
 import { GOOD_FILL, answer, workDraft, workWorld } from "../clarify/work-helpers.ts";
 import { call, cleanup, client, login, serve } from "./helpers.ts";
 
 after(cleanup);
+
+test("RVP13-1 legacy chat is masked in detail, list and the next model prompt", async () => {
+  const w = await web();
+  const actor = `person:${w.owner.id}`;
+  const session = createSession(w.app, { purpose: "work", projectId: w.project.id, agentId: w.agent.id, brain: "reader" }, actor);
+  const token = mintLoginToken(w.app, w.owner.id);
+  const shaped = "L".repeat(32);
+  session.chat = [{ role: "human", text: `old chat: ${token}` }];
+  session.slots = { goal: `old goal: http://localhost:4747/login?t=${shaped}` };
+  assert.equal(saveSession(w.app, session, null), true);
+  const stored = () => one<{ data: string }>(w.app.db, "SELECT data FROM clarify_sessions WHERE id = ?", session.id)!.data;
+  const before = stored();
+  const path = `/api/clarify/${session.id}`;
+  for (const response of [
+    await w.o.get(path),
+    await w.o.get(`/api/clarify?purpose=work&agentId=${w.agent.id}`),
+  ]) {
+    assert.equal(response.status, 200);
+    assert.match(response.text, /old chat: \*\*\*/);
+    assert.match(response.text, /old goal: http:\/\/localhost:4747\/login\?t=\*\*\*/);
+    assert.equal(response.text.includes(token) || response.text.includes(shaped), false);
+  }
+  assert.equal(stored(), before);
+  const count = seen.length;
+  const next = await w.o.post(`${path}/turn`, { text: "next message" });
+  assert.equal(next.status, 200);
+  assert.equal(seen.length, count + 1);
+  const prompt = seen.at(-1)!.prompt;
+  assert.match(prompt, /old chat: \*\*\*/);
+  assert.match(prompt, /old goal: http:\/\/localhost:4747\/login\?t=\*\*\*/);
+  assert.match(prompt, /next message/);
+  assert.equal(prompt.includes(token) || prompt.includes(shaped), false);
+  assert.ok(stored().includes(token) && stored().includes(shaped), "the next turn preserves stored history");
+});
+
+for (const surface of ["detail", "delegate", "priority"] as const) {
+  test(`RVP13-1 legacy issue text is masked at ${surface}`, async () => {
+    const w = await web();
+    const token = mintLoginToken(w.app, w.owner.id);
+    const shaped = "C".repeat(32);
+    const item = createWork(w.app, { projectId: w.project.id, title: "placeholder", assigneeAgentId: w.agent.id }, "test");
+    const title = `legacy title: ${token}`;
+    const body = `legacy body: x-orbit-csrf: ${shaped}`;
+    run(w.app.db, "UPDATE work_items SET title = ?, body = ? WHERE id = ?", title, body, item.id);
+    const path = `/api/work/${item.id}`;
+    const stored = () => one(w.app.db, "SELECT title, body, priority FROM work_items WHERE id = ?", item.id);
+    const before = stored();
+    let text: string;
+    if (surface === "detail") {
+      const result = await w.o.get(path);
+      assert.equal(result.status, 200);
+      text = result.text;
+      assert.deepEqual(stored(), before);
+    } else if (surface === "delegate") {
+      const count = seen.length;
+      const result = await w.o.post(`${path}/delegate`, { version: item.version });
+      assert.equal(result.status, 200);
+      const started = result.json as { runId: string; status: string };
+      assert.equal(started.status, "running");
+      await settle(started.runId);
+      assert.equal(seen.length, count + 1);
+      text = seen.at(-1)!.prompt;
+      assert.deepEqual(stored(), before);
+    } else {
+      const result = await w.o.patch(path, { version: item.version, priority: "P2" });
+      assert.equal(result.status, 200);
+      const row = stored()!;
+      assert.equal(row.priority, "P2");
+      text = JSON.stringify({ response: result.json, row });
+    }
+    assert.equal(text.includes(token) || text.includes(shaped), false);
+    assert.match(text, /legacy title: \*\*\*/);
+    assert.match(text, /legacy body: x-orbit-csrf: \*\*\*/);
+  });
+}
 
 type View = { id: string; status: string; asked: number; turns: number; draft: { title: string; body: string; kind: string; priority: string } | null; workItemId: string | null; repo: { read: boolean; reason: string | null } | null };
 type Turn = { session: View; result: string };
