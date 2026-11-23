@@ -2,7 +2,7 @@
 // 메신저·webhook 같은 창구는 registerDeliverer 로 끼운다(기본 없음). 같은 dedupeKey 는 한 번만 남는다(같은 경보 반복 방지).
 // 배송 결과는 sent·ambiguous·refused·failed 로 따로 남기고, ambiguous(보냈는지 모름)는 다시 보내지 않는다.
 import { type App, newId } from "../core/app.ts";
-import { maskOrbitAuth } from "../core/auth-secrets.ts";
+import { orbitAuthMasker } from "../core/auth-secrets.ts";
 import { afterCommit, all, migrate, one, run } from "../core/db.ts";
 import { runForApp, shuttingDown, trackBackground } from "../core/drain.ts";
 import { OrbitError, oneOfValue, optText, text } from "../core/errors.ts";
@@ -45,9 +45,9 @@ export function ensureNotify(app: App): void {
 
 const KIND = /^[a-z][a-z0-9._-]{0,39}$/;
 // These notices may contain issue text copied by an older version.
-const ISSUE_NOTICE_KINDS = new Set(["delegate.ready", "delegate.held", "heartbeat.pickup", "sla.warn", "sla.breach"]);
+const ISSUE_NOTICE_KINDS = new Set(["approval.new", "delegate.ready", "delegate.held", "heartbeat.pickup", "sla.warn", "sla.breach"]);
 
-function toNotification(app: App, r: Record<string, unknown>): Notification {
+function toNotification(app: App, r: Record<string, unknown>, mask = orbitAuthMasker(app)): Notification {
   const id = String(r.id);
   const kind = String(r.kind);
   const title = String(r.title);
@@ -58,8 +58,8 @@ function toNotification(app: App, r: Record<string, unknown>): Notification {
     projectId: r.project_id === null ? null : String(r.project_id),
     kind,
     severity: String(r.severity) as Severity,
-    title: issueText ? maskOrbitAuth(app, title) : title,
-    body: issueText ? maskOrbitAuth(app, body) : body,
+    title: issueText ? mask(title) : title,
+    body: issueText ? mask(body) : body,
     ref: r.ref === null ? null : String(r.ref),
     dedupeKey: r.dedupe_key === null ? null : String(r.dedupe_key),
     at: String(r.at),
@@ -160,7 +160,11 @@ export function getNotification(app: App, id: string): Notification {
 }
 
 /** offset 을 주면 쪽 나누기 — 같은 시각 줄은 rowid 로 순서를 고정해 쪽 사이에 빠지거나 겹치지 않는다(ORB-324). */
-export function listNotifications(app: App, f: { projectId?: string; unread?: boolean; minSeverity?: Severity; limit?: number; offset?: number } = {}): Notification[] {
+export function listNotifications(
+  app: App,
+  f: { projectId?: string; unread?: boolean; minSeverity?: Severity; limit?: number; offset?: number } = {},
+  mask = orbitAuthMasker(app),
+): Notification[] {
   ensureNotify(app);
   const where: string[] = [];
   const args: (string | number)[] = [];
@@ -171,7 +175,8 @@ export function listNotifications(app: App, f: { projectId?: string; unread?: bo
   const limit = Math.min(Math.max(f.limit ?? 100, 1), 500);
   const paged = f.offset !== undefined;
   const offset = paged ? Math.max(Math.trunc(f.offset ?? 0), 0) : 0;
-  return all<Record<string, unknown>>(app.db, `SELECT * FROM notifications ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY at DESC${paged ? ", rowid DESC" : ""} LIMIT ?${paged ? " OFFSET ?" : ""}`, ...args, limit, ...(paged ? [offset] : [])).map((r) => toNotification(app, r));
+  const rows = all<Record<string, unknown>>(app.db, `SELECT * FROM notifications ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY at DESC${paged ? ", rowid DESC" : ""} LIMIT ?${paged ? " OFFSET ?" : ""}`, ...args, limit, ...(paged ? [offset] : []));
+  return rows.map((r) => toNotification(app, r, mask));
 }
 
 export function markRead(app: App, id: string | "all"): number {
