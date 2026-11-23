@@ -669,8 +669,12 @@ function SourceSettings({ source, reload, open, onToggle }: {
           </Field>
         </details>
         {!original?.alias && (<>
-          <Field label="사용자 이름" htmlFor={id("user")} help={original?.user === "" ? "저장된 사용자 이름을 가렸어요. 바꾸려면 서버의 사용자 이름을 입력해 주세요" : undefined}>
-            <Input {...fieldAria(id("user"), { help: original?.user === "" })} value={user} onChange={e => setUser(e.target.value)} />
+          <Field label="사용자 이름" htmlFor={id("user")}
+            help={original?.user === ""
+              ? "저장된 사용자 이름을 가렸어요. 바꾸려면 서버의 사용자 이름을 입력해 주세요"
+              : undefined}>
+            <Input {...fieldAria(id("user"), { help: original?.user === "" })}
+              value={user} onChange={e => setUser(e.target.value)} />
           </Field>
           <Field label="인증 방식" htmlFor={id("auth")} help="저장된 키와 비밀번호는 시크릿 저장소에서 가져와요.">
             <NativeSelect id={id("auth")} className="w-full" value={auth} onChange={e => setAuth(e.target.value)}>
@@ -717,7 +721,9 @@ function SourceSettings({ source, reload, open, onToggle }: {
           onAct={() => api("PATCH",
             `/api/observe/sources/${enc(source.id)}`, {
               sshPath, sudo,
-              ...(!original?.alias ? { target: { host: original?.host, port: original?.port, ...(user !== "" || original?.user !== "" ? { user } : {}), auth: {
+              ...(!original?.alias ? { target: {
+                host: original?.host, port: original?.port,
+                ...(user !== "" || original?.user !== "" ? { user } : {}), auth: {
                 kind: auth,
                 ...(auth === "key-file" ? { path: keyPath, passphrase } : {}),
                 ...(auth === "key-content" ? { passphrase } : {}),
