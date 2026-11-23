@@ -33,6 +33,7 @@ test("ORB-413 unregistered Orbit credential shapes are masked in builder chat", 
   for (const surface of [start.text, dump]) {
     assert.ok(surface.includes(plain), "Orbit 인증 이름과 무관한 글이 바뀌었다");
     assert.ok(surface.includes("/login?t=***"), "미등록 로그인 링크가 가려지지 않았다");
+    assert.equal(surface.includes(values[0]!), false, "절대 루프백 로그인 주소의 토큰이 남았다");
     assert.equal(surface.includes(relative), false, "상대 Orbit 로그인 링크의 값이 남았다");
     assert.ok(surface.includes(preview), "짧은 상대 로그인 예시가 바뀌었다");
     assert.ok(surface.includes(longExample), "Orbit 토큰 길이보다 긴 상대 로그인 예시가 바뀌었다");
