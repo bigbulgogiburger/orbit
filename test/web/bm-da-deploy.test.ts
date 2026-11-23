@@ -11,6 +11,7 @@ import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import { DEPLOY_REQUEST_CONFIRM } from "../../ui/src/lib/confirm.ts";
 import { fieldAria } from "../helpers/field-mock.ts";
+import { ApiError } from "../../ui/src/lib/api.ts";
 import { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "../../ui/src/lib/deploy-guide.ts";
 
 const source = () => readFileSync(new URL("../../ui/src/components/deploy.tsx", import.meta.url), "utf8");
@@ -89,7 +90,7 @@ test("DA-4 배포 칸은 접지 않고 카드 받는 양식만 접는다, 이유
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 const nodes = (v: unknown): Node[] => Array.isArray(v) ? v.flatMap(nodes) : v && typeof v === "object" && "children" in v ? [v as Node, ...(v as Node).children.flatMap(nodes)] : [];
-function requestHarness(queries: Record<string, unknown> = {}) {
+function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiError) {
   const states: any[] = []; let index = 0;
   const sent: unknown[] = [];
   const focused: string[] = [];
@@ -111,7 +112,11 @@ function requestHarness(queries: Record<string, unknown> = {}) {
       if (n === "@/lib/plain") return plain;
       if (n === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => ({ repos: [{ rootCommit: "root", name: "저장소" }] }) }) };
       if (n === "@/hooks/use-api") return { useApi: (path: string | null) => (path !== null && queries[path]) || { data: undefined, reload() {} } };
-      if (n === "@/lib/api") return { enc: encodeURIComponent, post: (...args: unknown[]) => { sent.push(args); return Promise.resolve({}); }, api: (...args: unknown[]) => { sent.push(args); return Promise.resolve({}); } };
+      if (n === "@/lib/api") return {
+        ApiError, enc: encodeURIComponent,
+        post: (...args: unknown[]) => { sent.push(args); return Promise.resolve({}); },
+        api: async (...args: unknown[]) => { sent.push(args); if (apiError) throw apiError; return {}; },
+      };
       return names;
     },
   });
@@ -224,6 +229,28 @@ test("ORB-412 target editor blocks a Jenkins token shape and skips unchanged mas
   assert.equal(h.sent.length, 1);
   assert.match(field().props.error, /Jenkins 토큰/);
   assert.deepEqual(h.focused, [field().props.htmlFor]);
+});
+
+test("FX15a-2 target editor shows a server rejection under the rules and focuses the textarea", async () => {
+  const message = "가린 값이 있는 선택지는 가린 줄을 그대로 두고 고쳐요. 바꾸려면 가린 값까지 모두 실제 값으로 다시 넣어 주세요";
+  const h = requestHarness({}, new ApiError(400, { code: "BAD_INPUT", message, detail: { field: "parameters" } }));
+  const target = { id: "t", name: "target", version: 1, endpoint: "https://ci.example.invalid", job: "job",
+    transport: { kind: "https" }, parameters: { SAMPLE: { kind: "enum", values: ["***", "***", "latest"] } } };
+  const tree = () => nodes(h.renderTarget({ target }));
+  const field = () => tree().find(n => n.type === "Field" && n.props.htmlFor === "request-rules")!;
+  const textarea = () => nodes(field()).find(n => n.type === "Textarea")!;
+  const parameters = { SAMPLE: { kind: "enum", values: ["latest", "***", "stable"] } };
+  textarea().props.onChange({ target: { value: JSON.stringify(parameters) } });
+  assert.equal(field().props.error, undefined);
+  await tree().find(n => n.type === "form")!.props.onSubmit({ preventDefault() {}, currentTarget: { querySelectorAll: () => [] } });
+  assert.deepEqual(JSON.parse(JSON.stringify(h.sent)), [[
+    "PATCH", "/api/deploy/targets/t", { name: "target", projectId: "p", endpoint: target.endpoint, job: target.job,
+      transport: target.transport, parameters, artifact: null, version: 1 },
+  ]]);
+  assert.deepEqual(h.focused, [textarea().props.id]);
+  assert.equal(field().props.error, message);
+  assert.equal(textarea().props["aria-invalid"], true);
+  assert.ok(!tree().some(n => n.props.role === "alert" || n.props.role === "status"));
 });
 
 test("DA-4 확인창은 세 항목 이하이고 한 번 요청·응답 모름 규칙을 담는다", () => {
