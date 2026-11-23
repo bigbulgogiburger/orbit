@@ -7,7 +7,7 @@ import { getPerson, getProject } from "../org/projects.ts";
 import { notify } from "../notify/notify.ts";
 import { childEnv, outputMasker } from "../runner/secrets.ts";
 import { resolveExecutable } from "../runner/proc.ts";
-import { authOutcome, CLI_TEXT, type CliProblemCode, type CliRun, type CliStatus, cliStatus } from "./cli-guide.ts";
+import { authOutcome, AWS_PROFILE_MISSING, CLI_TEXT, type CliProblemCode, type CliRun, type CliStatus, cliStatus, publicAwsProfile } from "./cli-guide.ts";
 import { CLOUD_CLI } from "./template.ts";
 import { actionWords, bad, obj, only, parseConnection, word } from "./commands.ts";
 import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, vaultReady,
@@ -103,16 +103,23 @@ function maskSshUser<T extends Source>(s: T, password: string | null | undefined
   return { ...s, connection: { ...c, target: { ...c.target, user: "" } } };
 }
 function missingCloudProfile(c: Source["connection"], problem: string | null): boolean {
-  return c.kind === "cloudwatch" && c.auth.kind === "profile" && problem?.startsWith("못 읽음 - AWS 프로필을 찾지 못했어요") === true;
+  return c.kind === "cloudwatch" && c.auth.kind === "profile" && problem?.startsWith(AWS_PROFILE_MISSING) === true;
 }
-function maskMissingCloudProfile<T extends Source>(s: T): T {
+function publicCloudProfile<T extends Source>(s: T, profile: string | null): T {
   const c = s.connection;
-  if (c.kind !== "cloudwatch" || c.auth.kind !== "profile" || !missingCloudProfile(c, s.problem)) return s;
-  return { ...s, problem: CLI_TEXT.profile, connection: { ...c, auth: { kind: "profile", name: "" } } };
+  if (c.kind !== "cloudwatch" || c.auth.kind !== "profile") return s;
+  if (profile !== null) return missingCloudProfile(c, s.problem)
+    ? { ...s, problem: `${AWS_PROFILE_MISSING}. 이 PC의 AWS 설정에서 ${profile} 프로필을 확인해 주세요` } : s;
+  const problem = missingCloudProfile(c, s.problem) ? `${AWS_PROFILE_MISSING}. ${CLI_TEXT.profileHidden}`
+    : s.problem && !s.problem.includes(c.auth.name) ? `${s.problem} ${CLI_TEXT.profileHidden}` : CLI_TEXT.profileHidden;
+  return { ...s, problem, connection: { ...c, auth: { kind: "profile", name: "" } } };
 }
+const profileOf = (app: App, c: Source["connection"]): string | null =>
+  c.kind === "cloudwatch" && c.auth.kind === "profile" ? publicAwsProfile(app, c.auth.name) : null;
+
 export async function publicSource<T extends Source>(app: App, s: T): Promise<T> {
   const user = sshUser(s.connection);
-  if (user === undefined) return maskMissingCloudProfile(s);
+  if (user === undefined) return publicCloudProfile(s, profileOf(app, s.connection));
   return withSourceSecrets(app, s.id, async () => maskSshUser(s, await sshPassword(app, s.id, user)));
 }
 
@@ -124,6 +131,9 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   const agent = getAgent(app, word(input.agentId));
   if (agent.projectId !== projectId || agent.status !== "active") return bad();
   const connection = parseConnection(input.connection);
+  if (connection.kind === "cloudwatch" && connection.auth.kind === "profile" && profileOf(app, connection) === null) {
+    throw new OrbitError("BAD_INPUT", "프로필 이름이 비밀처럼 보여요. AWS 설정에 있는 프로필 이름을 넣어 주세요");
+  }
   validateSshProgram(app, connection);
   if (input.metrics !== undefined && connection.kind !== "ssh") return bad("수치 감시 - SSH 소스만 지원");
   const metrics = connection.kind === "ssh" ? metricConfig(input.metrics) : undefined;
@@ -169,12 +179,14 @@ export function cliEvidence(s: Pick<Source, "lastAuth" | "programRuns">, tpl: Pi
  * 원천의 CLI 안내(ORB-144) — DB 읽기와 fs 찾기만(자식·네트워크 없음). cli-template 은 켜진 틀, 없으면 가장 최근 적용된 틀의
  * 실행 파일로 찾고(승인 전 틀의 경로는 건드리지 않는다 — 그때는 CLI 이름으로만), 근거는 cliEvidence 가 고른다(자격 = 인증까지 간 실행, 실행 파일 = 같은 버전의 실행).
  */
-export function cliStatusOf(app: App, s: Source, env: Record<string, string>): CliStatus | null {
+export function cliStatusOf(app: App, s: Source, env: Record<string, string>, profile = profileOf(app, s.connection)): CliStatus | null {
   const c = s.connection;
   if (c.kind === "cloudwatch") {
     const missing = missingCloudProfile(c, s.problem);
-    const status = cliStatus({ cli: "aws", program: null, profile: c.auth.kind === "profile" && !missing ? c.auth.name : null, auth: c.auth.kind, lastProblem: missing ? null : cliEvidence(s, null).lastProblem }, env);
-    return missing && status ? { ...status, loginCommand: null } : status;
+    const status = cliStatus({ cli: "aws", program: null, profile, auth: c.auth.kind, lastProblem: missing ? null : cliEvidence(s, null).lastProblem }, env);
+    if (!status || c.auth.kind !== "profile") return status;
+    if (profile === null) return { ...status, loginCommand: null };
+    return missing ? { ...status, profileMissing: true } : status;
   }
   if (c.kind !== "cli-template") return null;
   const cli = CLOUD_CLI[c.cloud];
@@ -204,7 +216,8 @@ export async function sourcePresence(app: App, s: Source): Promise<Source & {
       }
       catch { secretPresent[field] = null; secretProblems[field] = "vault_read_failed"; }
     }
-    return { ...maskMissingCloudProfile(maskSshUser(s, password)), secretPresent, secretProblems, cli: cliStatusOf(app, s, childEnv(app.env)) };
+    const profile = profileOf(app, s.connection);
+    return { ...publicCloudProfile(maskSshUser(s, password), profile), secretPresent, secretProblems, cli: cliStatusOf(app, s, childEnv(app.env), profile) };
   });
 }
 function sourceFields(app: App, s: Source): SecretField[] {

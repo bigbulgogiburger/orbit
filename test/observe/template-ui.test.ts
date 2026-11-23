@@ -359,6 +359,14 @@ test("CliNotice: 로그인 필요면 로그인 명령만, 찾았고 문제 없�
   }
 });
 
+test("FX14a-5 shows the profile login command when AWS CLI is installed", () => {
+  const cli = cliStatus({ state: "found", path: "C:\\aws.exe", loginNeeded: false,
+    profileMissing: true, loginCommand: "aws login --profile prod-readonly" });
+  const html = render("CliNotice", { cli, said: true });
+  assert.match(html, /aws login --profile prod-readonly/);
+  assert.doesNotMatch(html, /공식 설치 문서/);
+});
+
 test("CliNotice: 알 수 없음은 info 문구만, 키 방식 자격 실패(명령 없음)는 복사 버튼이 없다", () => {
   const unknown = render("CliNotice", { cli: cliStatus({ state: "unknown", message: "템플릿의 python 진입점을 정하면 확인해요" }) });
   assert.match(unknown, /템플릿의 python 진입점을 정하면 확인해요/);

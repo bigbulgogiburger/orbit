@@ -39,6 +39,7 @@ export const CLOUD_CLI: Record<string, string> = { aws: "aws", azure: "az", gcp:
 export type CliStatus = {
   cli: string; state: "found" | "missing" | "unknown"; path: string | null; installUrl: string;
   loginCommand: string | null; loginNeeded: boolean; keysRejected?: boolean; message: string;
+  profileMissing?: boolean;
 };
 export type CliGuides = Record<"aws" | "az" | "gcloud", { installUrl: string; loginCommand: string; ssoLoginCommand?: string }>;
 
@@ -62,8 +63,8 @@ export function CliNotice({ cli, said = false }: { cli: CliStatus | null | undef
   if (!cli) return null;
   if (cli.state === "unknown" && !cli.loginNeeded && !cli.keysRejected) return <Notice tone="info">{cli.message}</Notice>;
   const missing = cli.state === "missing";
-  if (!missing && !cli.loginNeeded && !cli.keysRejected) return null;
-  const kind = missing ? "missing" : cli.loginNeeded ? "login" : "keys";
+  if (!missing && !cli.loginNeeded && !cli.keysRejected && !cli.profileMissing) return null;
+  const kind = missing ? "missing" : cli.loginNeeded || cli.profileMissing ? "login" : "keys";
   return <Notice tone="warn">
     <div className="min-w-0 space-y-2 break-words" data-cli-notice={kind}>
       {!said && <p>{cli.message}</p>}

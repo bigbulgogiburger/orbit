@@ -950,7 +950,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
             </Notice>
           );
         })()}
-        <CliNotice cli={s.cli ?? null} />
+        <CliNotice cli={s.cli ?? null}
+          said={s.cli?.profileMissing === true && s.cli.state === "found"} />
       </div>
       <details className="border-t border-border" open={more}
         onToggle={(e) => setMore(e.currentTarget.open)}>
