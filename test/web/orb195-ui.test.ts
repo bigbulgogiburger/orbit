@@ -736,11 +736,13 @@ test("ORB-195-UI API 직접을 고르면 형식·주소 칸이 나오고 options
   assert.deepEqual(f.calls[0]!.body.options, { api: "openai", baseUrl: "https://llm.example/v1" });
 });
 
-test("ORB-412 API 직접 주소의 사용자 정보·질의·조각은 주소 칸에서 거절해요", async () => {
+test("FX18-3 ORB-412 API 직접 주소의 사용자 정보·질의·조각은 주소 칸에서 거절해요", async () => {
   const fixture = "orb412-form-fixture";
   for (const value of [
     `https://llm.example/v1?key=${fixture}`, `https://account:${fixture}@llm.example/v1`,
     `https://llm.example/v1#${fixture}`, "https://@llm.example/v1",
+    `https:///llm.example/v1?key=${fixture}`, `https:///account:${fixture}@llm.example/v1`,
+    `https:///llm.example/v1#${fixture}`, "https:///@llm.example/v1",
   ]) {
     const f = formOf();
     f.radio("orbit").props.onChange();
@@ -753,6 +755,36 @@ test("ORB-412 API 직접 주소의 사용자 정보·질의·조각은 주소 �
     assert.match(text(error), /시크릿 저장소/);
     assert.ok(!text(error).includes(fixture));
   }
+});
+
+test("FX18-3 editing just the description of a saved model with three slashes submits and saves", async () => {
+  const app = memApp({ vault: createMemoryVault() });
+  const ws = await serve(app);
+  const owner = addPerson(app, { name: "owner" }, "test");
+  const api = client(ws, await login(app, ws, owner.id));
+  const name = "legacy-three-slashes";
+  const address = "https:///llm.example.invalid/v1";
+  const profile = { name, kind: "orbit", model: "fixture", auth: { mode: "vault-key" }, options: { api: "openai", baseUrl: address } };
+  assert.equal((await api.post("/api/brains", profile)).status, 200);
+  assert.equal((await api.put(`/api/brains/${name}/key`, { value: FAKE_KEY })).status, 200);
+  const listed = await api.get("/api/brains");
+  assert.equal(listed.status, 200);
+  const stored = (listed.json as { brains: Brain[] }).brains.find(b => b.name === name)!;
+  assert.equal(stored.options?.baseUrl, address);
+  assert.equal(stored.baseUrlWarning, undefined);
+
+  const f = formOf({ stored });
+  f.inputs().find(n => n.props.id === "id-label")!.props.onChange({ target: { value: "Edited description" } });
+  await f.submit();
+  assert.deepEqual(f.calls.map(c => [c.method, c.path]), [["POST", "/api/brains"]]);
+  const request = f.calls[0]!;
+  assert.equal(request.body.options.baseUrl, address);
+  const saved = await api.post(request.path, request.body);
+  assert.equal(saved.status, 200, saved.text);
+  const row = one<{ profile: string; key_ref: string }>(app.db, "SELECT profile, key_ref FROM brains WHERE name = ?", name)!;
+  assert.equal(JSON.parse(row.profile).label, "Edited description");
+  assert.equal(JSON.parse(row.profile).options.baseUrl, address);
+  assert.equal(await app.vault.get(row.key_ref), FAKE_KEY);
 });
 
 test("FX16a-2 the model editor submits addresses with empty query or fragment delimiters", async () => {

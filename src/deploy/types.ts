@@ -8,6 +8,8 @@ export type TargetSpec = {
 /** deleting: 완전 삭제가 시작됐지만 금고 정리가 끝나지 않은 대상(ORB-222) — 확인·카드·설정 변경·금고 넣기를 받지 않고, 다시 지우기만 된다.
  * archived: 화면에서 "끈" 대상(ORB-222) — 확인·카드 발급을 받지 않고 목록에서 접힌다. 지우지 않는다(이력 보존). 켜져 있으면 칸이 없다(옛 대상의 정체 해시가 바뀌지 않게). */
 export type Target = TargetSpec & { id: string; version: number; credentialRevision: number; configHash: string | null; enabled: boolean; transportIdentity?: string; archived?: true; deleting?: true;
+  /** Server-only positions of known old credentials still in legacy rules. */
+  retiredTokenSlots?: { name: string; index: number }[];
   /** 대상 확인 때 고정한 job 정의의 칸별 지문(ORB-232). 이전 판 대상에는 없다. */
   configParts?: Record<string, string>;
   /** config.xml 을 읽을 권한(ExtendedRead)이 없어 파라미터 이름만 확인했다(ORB-235). */

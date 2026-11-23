@@ -3,8 +3,8 @@ import { audit } from "../core/audit.ts";
 import { run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { getProject } from "../org/projects.ts";
-import { assertNameFree, assertTunnelSource, ensureDeploy, getTarget, owner, parseSpec, saveTarget, fail } from "./store.ts";
-import type { Target, TargetSpec } from "./types.ts";
+import { assertNameFree, assertTunnelSource, ensureDeploy, getTarget, owner, parseSpec, saveTarget, settingsLocked, fail } from "./store.ts";
+import type { ParameterRule, Target, TargetSpec } from "./types.ts";
 import { looksLikeJenkinsToken, matchesJenkinsToken, parameterMask, PARAMETER_MASK, someParameterValue } from "./parameter-secrets.ts";
 export type SecretField = "token" | "username";
 export const secretRef = (id: string, field: SecretField): string => "deploy/" + id + "/" + field;
@@ -29,27 +29,39 @@ function notDeleting(app: App, id: string): Target {
 export const setSecret = (app: App, id: string, field: unknown, value: unknown, personId: string): Promise<void> => serialTarget(id, () => setSecretNow(app, id, field, value, personId));
 export const clearSecret = (app: App, id: string, field: unknown, personId: string): Promise<void> => serialTarget(id, () => clearSecretNow(app, id, field, personId));
 async function setSecretNow(app: App, id: string, field: unknown, value: unknown, personId: string): Promise<void> {
-  owner(app, personId); const { parameters } = notDeleting(app, id); const f = fieldOf(field);
+  owner(app, personId); const target = notDeleting(app, id); const { parameters } = target; const f = fieldOf(field);
   if (typeof value !== "string" || value.length < 1 || value.length > 1023 || /[\x00\r\n]/.test(value) || f === "username" && value.includes(":")) throw new OrbitError("BAD_INPUT", "시크릿 저장소 값 형식 오류");
+  let retained = false;
   if (f === "username" || someParameterValue(parameters, () => true)) {
     const current = await targetSecretSnapshot(app, id);
     // A damaged old token may be replaced. The new token still needs its username to check all forms.
     if (f === "token" ? current.username === undefined : !current.known) holdVaultCheck();
-    if (current.token && value !== current[f]) assertCurrentTokenAbsent(parameters, current);
+    retained = value !== current[f] && canRetainCurrentToken(app, target, f, current);
     const token = f === "token" ? value : current.token;
     const username = f === "username" ? value : current.username;
-    if (token) assertPublicParameters(parameters, tokenMatcher(token, username ?? null));
+    const knownRetired = retainedRuleTokenMatcher(target);
+    if (token) assertPublicParameters(parameters, tokenMatcher(token, username ?? null),
+      ruleValue => knownRetired(ruleValue) || retained && current.matches(ruleValue));
+    if (retained) rememberCurrentTokenSlots(app, id, current.matches);
   }
   try { await app.vault.set(secretRef(id, f), value); } catch { fail("VAULT_UNAVAILABLE"); }
-  tx(app.db, () => { notDeleting(app, id); const t = getTarget(app, id); t.credentialRevision++; t.version++; t.enabled = false; saveTarget(app, t); audit(app, "person:" + personId, "deploy.secret.set", id, { field: f }); });
+  finishSecretChange(app, id, f, personId, "deploy.secret.set", retained);
 }
 async function clearSecretNow(app: App, id: string, field: unknown, personId: string): Promise<void> {
-  owner(app, personId); notDeleting(app, id); const f = fieldOf(field);
+  owner(app, personId); const target = notDeleting(app, id); const f = fieldOf(field);
   const current = await targetSecretSnapshot(app, id);
   if (!current.known) holdVaultCheck();
-  assertCurrentTokenAbsent(getTarget(app, id).parameters, current);
+  const retained = canRetainCurrentToken(app, target, f, current);
+  if (retained) rememberCurrentTokenSlots(app, id, current.matches);
   try { await app.vault.delete(secretRef(id, f)); } catch { fail("VAULT_UNAVAILABLE"); }
-  tx(app.db, () => { notDeleting(app, id); const t = getTarget(app, id); t.credentialRevision++; t.version++; t.enabled = false; saveTarget(app, t); audit(app, "person:" + personId, "deploy.secret.clear", id, { field: f }); });
+  finishSecretChange(app, id, f, personId, "deploy.secret.clear", retained);
+}
+function finishSecretChange(app: App, id: string, field: SecretField, personId: string, action: string, retained: boolean): void {
+  tx(app.db, () => {
+    const t = notDeleting(app, id);
+    t.credentialRevision++; t.version++; t.enabled = false; saveTarget(app, t);
+    audit(app, "person:" + personId, action, id, { field, ...(retained ? { retainedRuleToken: "옛 토큰이 규칙에 남음" } : {}) });
+  });
 }
 function credentialForms(token: string, username: string | null): string[] {
   const basic = Buffer.from((username ?? "") + ":" + token).toString("base64");
@@ -110,16 +122,45 @@ export function holdVaultCheck(): never {
   throw new OrbitError("HOLD", "OS 자격 증명 저장소를 읽지 못해 확인할 수 없어요 - 잠시 뒤 다시 저장해 주세요");
 }
 
-function assertCurrentTokenAbsent(parameters: TargetSpec["parameters"], secrets: TargetSecrets): void {
-  if (someParameterValue(parameters, secrets.matches)) {
+function canRetainCurrentToken(app: App, target: Target, field: SecretField, secrets: TargetSecrets): boolean {
+  if (!someParameterValue(target.parameters, secrets.matches)) return false;
+  if (field !== "token" || !settingsLocked(app, target.id)) {
     throw new OrbitError("BAD_INPUT", "파라미터에 지금 토큰이 들어 있어요 - 먼저 빼 주세요");
+  }
+  return true;
+}
+
+export function assertPublicParameters(parameters: TargetSpec["parameters"], matches: (value: string) => boolean, allowRetainedShape?: (value: string) => boolean): void {
+  if (someParameterValue(parameters, value => matches(value) || looksLikeJenkinsToken(value) && !allowRetainedShape?.(value))) {
+    throw new OrbitError("BAD_INPUT", "고정값·선택값에는 Jenkins 토큰을 넣을 수 없어요 - 토큰은 시크릿 저장소에 넣고 파라미터에는 일반 값만 적어 주세요");
   }
 }
 
-export function assertPublicParameters(parameters: TargetSpec["parameters"], matches: (value: string) => boolean): void {
-  if (someParameterValue(parameters, value => matches(value) || looksLikeJenkinsToken(value))) {
-    throw new OrbitError("BAD_INPUT", "고정값·선택값에는 Jenkins 토큰을 넣을 수 없어요 - 토큰은 시크릿 저장소에 넣고 파라미터에는 일반 값만 적어 주세요");
-  }
+const ruleValues = (rule: ParameterRule | undefined): readonly string[] =>
+  rule?.kind === "fixed" ? [rule.value] : rule?.kind === "enum" ? rule.values : [];
+
+export function retainedRuleTokenMatcher(target: Target): (value: string) => boolean {
+  const values = new Set(target.retiredTokenSlots?.map(({ name, index }) => ruleValues(target.parameters[name])[index]));
+  return value => values.has(value);
+}
+
+function updateRetiredTokenSlots(target: Target, parameters: TargetSpec["parameters"], matches: (value: string) => boolean): void {
+  const slots = Object.entries(parameters).flatMap(([name, rule]) =>
+    ruleValues(rule).flatMap((value, index) => matches(value) ? [{ name, index }] : []));
+  if (slots.length) target.retiredTokenSlots = slots;
+  else delete target.retiredTokenSlots;
+}
+
+export function keepRetiredTokenSlots(target: Target, parameters: TargetSpec["parameters"]): void {
+  if (target.retiredTokenSlots) updateRetiredTokenSlots(target, parameters, retainedRuleTokenMatcher(target));
+}
+
+function rememberCurrentTokenSlots(app: App, id: string, matches: (value: string) => boolean): void {
+  // Persist positions before the vault value disappears so a partial write cannot expose an old value.
+  const target = getTarget(app, id);
+  const retained = retainedRuleTokenMatcher(target);
+  updateRetiredTokenSlots(target, target.parameters, value => retained(value) || matches(value));
+  saveTarget(app, target);
 }
 
 export async function createTarget(app: App, input: Record<string, unknown>, personId: string): Promise<Target> {
@@ -183,11 +224,15 @@ export function restoreMaskedParameters(parameters: TargetSpec["parameters"], ta
 }
 
 export function publicTarget<T extends Target>(target: T, matches: TargetSecrets["matches"]): T {
-  const hidden = parameterMask(matches);
-  const mask = (value: string) => parameterHidden(matches, value) ? hidden : value;
+  const retained = retainedRuleTokenMatcher(target);
+  const matchesKnownToken = (value: string) => matches(value) || retained(value);
+  const hidden = parameterMask(matchesKnownToken);
+  const mask = (value: string) => parameterHidden(matchesKnownToken, value) ? hidden : value;
   const parameters = Object.fromEntries(Object.entries(target.parameters).map(([name, rule]) => [
     name, rule.kind === "fixed" ? { ...rule, value: mask(rule.value) }
       : rule.kind === "enum" ? { ...rule, values: rule.values.map(mask) } : rule,
   ]));
-  return { ...target, parameters };
+  const result = { ...target, parameters };
+  delete result.retiredTokenSlots;
+  return result;
 }

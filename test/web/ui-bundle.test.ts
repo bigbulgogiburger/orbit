@@ -429,7 +429,10 @@ function treeHash(entries: Entry[], isText: (rel: string) => boolean): string {
   return h.digest("hex");
 }
 const entriesOf = (root: string, skip: (name: string, path: string) => boolean): Entry[] => walk(root, skip).map((p) => ({ rel: relOf(root, p), bytes: readFileSync(p) }));
-const sourceEntries = () => [...entriesOf(UI, noHidden), { rel: "../src/core/orb-look.ts", bytes: readFileSync(join(ROOT, "src/core/orb-look.ts")) }];
+const sourceEntries = () => [
+  ...entriesOf(UI, noHidden),
+  ...["src/core/orb-look.ts", "src/brains/address.ts"].map(rel => ({ rel: "../" + rel, bytes: readFileSync(join(ROOT, rel)) })),
+];
 const outputEntries = () => entriesOf(WEB, (_, p) => p === join(WEB, ".build-stamp"));
 const sourceHash = (e: Entry[]) => treeHash(e, () => true);
 const outputHash = (e: Entry[]) => treeHash(e, (rel) => TEXT.test(rel));
@@ -477,6 +480,28 @@ test("ORB212 R1: 표준 입력에서 빌드 도장을 import하면 실행하지 
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, "");
     assert.equal(existsSync(join(top, "web", ".build-stamp")), false);
+  } finally { rmSync(top, { recursive: true, force: true }); }
+});
+
+test("FX18-3 changing the shared model address validator changes the UI source stamp", () => {
+  const top = mkdtempSync(join(tmpdir(), "orbit-stamp-address-"));
+  try {
+    const script = join(top, "ui", "scripts", "stamp.mjs");
+    const address = join(top, "src", "brains", "address.ts");
+    mkdirSync(join(top, "ui", "scripts"), { recursive: true });
+    mkdirSync(join(top, "src", "brains"), { recursive: true });
+    writeFileSync(script, readFileSync(join(UI, "scripts", "stamp.mjs")));
+    const getHash = () => {
+      const input = `console.log((await import(${JSON.stringify(pathToFileURL(script).href)})).sourceHash());`;
+      const result = spawnSync(process.execPath, ["--input-type=module", "-"], { cwd: top, input, encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /^[0-9a-f]{64}\r?\n$/);
+      return result.stdout;
+    };
+    writeFileSync(address, "export {}\n");
+    const before = getHash();
+    writeFileSync(address, "export const changed = true;\n");
+    assert.notEqual(getHash(), before);
   } finally { rmSync(top, { recursive: true, force: true }); }
 });
 
