@@ -133,18 +133,18 @@ test("ORB-346 probe does not sample/count; unreadable resets continuity; owner c
   w.fail(false); w.tick(5);
   await readSource(w.app, w.source.id);
   assert.equal(listWork(w.app).length, 0);
-  configureSsh(w.app, w.source.id, { metrics: { ...config, enabled: false } }, w.owner.id);
+  await configureSsh(w.app, w.source.id, { metrics: { ...config, enabled: false } }, w.owner.id);
   w.calls.length = 0; w.tick();
   assert.equal((await readSource(w.app, w.source.id)).status, "ok");
   assert.equal(w.calls.length, 1);
   const viewer = addPerson(w.app, { name: "viewer", role: "viewer" }, "test");
-  assert.throws(() => configureSsh(w.app, w.source.id, { metrics: config }, viewer.id), /owner/);
+  await assert.rejects(configureSsh(w.app, w.source.id, { metrics: config }, viewer.id), /owner/);
 });
 
 test("ORB-346 10-second heartbeat with 30-second daemon ticks alerts once after ten minutes at 99%", async () => {
   const w = await world({ heartbeatSec: 10, cpuPercent: 99 });
   w.app.env.ORBIT_TICK_SEC = "30";
-  configureSsh(w.app, w.source.id, { metrics: { ...config, durationMinutes: 10 } }, w.owner.id);
+  await configureSsh(w.app, w.source.id, { metrics: { ...config, durationMinutes: 10 } }, w.owner.id);
   for (let tick = 0; tick <= 20; tick++) {
     await observeTick(w.app);
     if (tick < 20) assert.equal(listWork(w.app).length, 0);
@@ -164,7 +164,7 @@ test("ORB-346 10-second heartbeat with 30-second daemon ticks alerts once after 
 test("ORB-346 configured daemon cadence also bounds metric continuity", async () => {
   const w = await world({ heartbeatSec: 10 });
   w.app.env.ORBIT_TICK_SEC = "90";
-  configureSsh(w.app, w.source.id, { metrics: { ...config, durationMinutes: 1 } }, w.owner.id);
+  await configureSsh(w.app, w.source.id, { metrics: { ...config, durationMinutes: 1 } }, w.owner.id);
   await observeTick(w.app);
   w.tick(1.5);
   await observeTick(w.app);
@@ -215,7 +215,7 @@ test("ORB-346 ESTOP reset preserves a later source edited while an earlier sourc
   let expected;
   try {
     await entered;
-    expected = configureSsh(w.app, later.id, { metrics: { ...config, enabled: false, cpuPercent: 85, durationMinutes: 7 },
+    expected = await configureSsh(w.app, later.id, { metrics: { ...config, enabled: false, cpuPercent: 85, durationMinutes: 7 },
       target: { alias: "edited-host" }, log: { kind: "tail", path: "/logs/edited", lines: 25 } }, w.owner.id);
     setEstop(w.app, { on: true, by: "test" });
   } finally { release(); }

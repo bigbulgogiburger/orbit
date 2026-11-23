@@ -21,7 +21,7 @@ export function missingArgument(label: string): UsageError {
 }
 
 export type Parsed = { pos: string[]; flags: Record<string, string | true> };
-export type Spec = { values: readonly string[]; bools: readonly string[]; maxPos: number };
+export type Spec = { values: readonly string[]; bools: readonly string[]; maxPos: number; hideInput?: boolean };
 
 export function parseArgs(args: readonly string[], spec: Spec): Parsed {
   const out: Parsed = { pos: [], flags: {} };
@@ -42,11 +42,11 @@ export function parseArgs(args: readonly string[], spec: Spec): Parsed {
       const v = eq !== -1 ? a.slice(eq + 1) : args[++i];
       if (v === undefined || v === "") throw new UsageError(`--${name} 값이 없다`);
       // 다음 옵션을 값으로 먹지 않는다. 값이 -- 로 시작해야 하면 --${name}=값 꼴로 쓴다.
-      if (eq === -1 && v.startsWith("--")) throw new UsageError(`--${name} 값이 없다(다음 옵션 ${v} 이 따라온다)`);
+      if (eq === -1 && v.startsWith("--")) throw new UsageError(spec.hideInput ? `--${name} 값을 적어 주세요` : `--${name} 값이 없다(다음 옵션 ${v} 이 따라온다)`);
       out.flags[name] = v;
-    } else throw new UsageError(`모르는 옵션: ${a}`);
+    } else throw new UsageError(spec.hideInput ? `${i + 1}번째 인자의 옵션을 확인해 주세요` : `모르는 옵션: ${a}`);
   }
-  if (out.pos.length > spec.maxPos) throw new UsageError(`필요 없는 인자: ${out.pos.slice(spec.maxPos).join(" ")}`);
+  if (out.pos.length > spec.maxPos) throw new UsageError(spec.hideInput ? `위치 인자는 ${spec.maxPos}개까지 적을 수 있어요` : `필요 없는 인자: ${out.pos.slice(spec.maxPos).join(" ")}`);
   return out;
 }
 

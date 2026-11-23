@@ -309,7 +309,14 @@ export function brainFormProblem(c: BrainFormCheck): string | null {
   }
   const t = c.timeout.trim();
   if (t !== "" && (!/^[0-9]+$/.test(t) || Number(t) <= 0)) return "제한 시간은 1 이상의 숫자로 적어 주세요";
-  if (c.baseUrl.trim() !== "" && !/^https?:\/\/\S+$/i.test(c.baseUrl.trim())) return "주소는 http:// 또는 https:// 로 시작해야 해요";
+  const raw = c.baseUrl.trim();
+  if (raw !== "") {
+    const url = URL.parse(raw);
+    if (raw.length > 300 || !/^https?:\/\/[^/?#\s\\][^\s\\]*$/i.test(raw) || url === null) return "주소는 http:// 또는 https:// 로 시작하는 300자 이하 주소를 써 주세요";
+    if (/[?#]/.test(raw) || /^https?:\/\/[^/\\]*@/i.test(raw) || url.username !== "" || url.password !== "") {
+      return "주소는 사용자 정보·질의·조각 없이 적어 주세요 - API 키는 시크릿 저장소에 넣어 주세요";
+    }
+  }
   return null;
 }
 

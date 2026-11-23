@@ -129,13 +129,13 @@ test("ORB-269 연결 확인 문장 고르기(순수): 403·5xx·네트워크·gh
   assert.equal(githubProbeOf("o/n", "token", { ok: false, code: "VAULT_READ", message: "x" }, null, at).cause, "vault");
 });
 
-test("ORB-269 같은 트래커를 또 붙이면 해요체 + 내부 키 접두 없이", () => {
+test("ORB-269 같은 트래커를 또 붙이면 해요체 + 원본 키 없이", () => {
   const app = trackerApp(); apps.push(app);
   const p = project(app);
   addTracker(app, { projectId: p, kind: "github", auth: "gh", repo: "o/n" }, "test");
   assert.throws(() => addTracker(app, { projectId: p, kind: "github", auth: "gh", repo: "o/n" }, "test"), (e: Error) => {
-    assert.match(e.message, /^이 프로젝트에는 같은 GitHub 트래커\(o\/n\)가 이미 붙어 있어요/);
-    assert.doesNotMatch(e.message, /github:/);
+    assert.match(e.message, /^이 프로젝트에는 같은 GitHub 트래커가 이미 붙어 있어요/);
+    assert.doesNotMatch(e.message, /github:|o\/n/);
     return true;
   });
 });

@@ -193,7 +193,7 @@ test("ORB-318 모두 멈춤 중 진단 건너뜀: 같은 이슈·소스에 같�
 test("sudo prefix and selected absolute executable; bad permissions and sudo prompt are unreadable", async () => {
   const w = world(); const s = await w.source();
   const selected = "C:\\Program Files\\Git\\usr\\bin\\ssh.exe";
-  configureSsh(w.app, s.id, { sudo: true, sshPath: selected }, w.owner.id);
+  await configureSsh(w.app, s.id, { sudo: true, sshPath: selected }, w.owner.id);
   await readSource(w.app, s.id);
   const c = w.calls().at(-1)!;
   assert.equal(c.tool, selected); assert.match(c.args.at(-1)!, /^'sudo' '-n' 'docker' 'logs'/);
@@ -206,13 +206,13 @@ test("sudo prefix and selected absolute executable; bad permissions and sudo pro
   assert.equal(denied.problem, "못 읽음 - sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)");
   w.fixture("", { stderr: "Load key: bad permissions", exitCode: 255 });
   assert.match((await readSource(w.app, s.id)).problem!, /다른 계정/);
-  assert.throws(() => configureSsh(w.app, s.id, { sshPath: "ssh.exe" }, w.owner.id));
+  await assert.rejects(configureSsh(w.app, s.id, { sshPath: "ssh.exe" }, w.owner.id));
 });
 test("sudo on/off binds exact read, diagnosis and both approved action commands", async () => {
   for (const sudo of [false, true]) {
     const w = world(); const s = await w.source();
     assert.equal(s.connection.kind === "ssh" && s.connection.sudo, false);
-    if (sudo) configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
+    if (sudo) await configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
     const prefix = sudo ? "'sudo' '-n' " : "";
     assert.equal((await readSource(w.app, s.id)).status, "ok");
     assert.equal(w.calls().at(-1)!.args.at(-1), `${prefix}'docker' 'logs' '--timestamps' '--since' '${s.cursor.since}' 'app-backend'`);
@@ -313,7 +313,7 @@ test("diagnosis obeys D-024, returns bounded read data to brain and one checkout
   assert.match(contextFor(w.app, { projectId: w.project.id, agentId: w.ops.id, workItemId: work.id, query: "" }).text, /자료.*observe/);
 });
 test("all diagnosis commands validated before first child; AWS actions rejected; snippets <=50 lines", async () => {
-  const w = world(); const s = await w.source(); configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
+  const w = world(); const s = await w.source(); await configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
   await readSource(w.app, s.id); const work = listWork(w.app)[0]!; w.local();
   const beforeRejected = w.calls().length;
   await assert.rejects(addSource(w.app, { ...w.input, connection: { ...w.connection, sudo: true, log: { kind: "shell", command: "id" } } }, w.owner.id));
@@ -362,12 +362,12 @@ test("action template/host changes invalidate approval; AWS write path and non-o
   setAction(w.app, s.id, { name: "restart", kind: "docker-restart", target: "app-backend" }, w.owner.id);
   const c = proposeAction(w.app, s.id, work.id, "restart", "why", "test");
   receiveApproval(w.app, { id: c.id, answer: "approve", personId: w.owner.id, seenViewHash: c.viewHash, channel: "web", identityVerified: true });
-  applyApproval(w.app, c.id, "test"); configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
+  applyApproval(w.app, c.id, "test"); await configureSsh(w.app, s.id, { sudo: true }, w.owner.id);
   await assert.rejects(executeAction(w.app, c.id), /바뀌었어요/);
   const aws = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "default" } } }, w.owner.id);
   assert.throws(() => setAction(w.app, aws.id, { name: "restart", kind: "docker-restart", target: "app" }, w.owner.id), /AWS/);
   const viewer = addPerson(w.app, { name: "보기", role: "viewer" }, "test");
-  assert.throws(() => configureSsh(w.app, s.id, { sudo: false }, viewer.id), /owner/);
+  await assert.rejects(configureSsh(w.app, s.id, { sudo: false }, viewer.id), /owner/);
 });
 test("Windows temporary key ACL and actual loopback SSH with a fake key have no bad-permissions error", { skip: process.platform !== "win32" }, async () => {
   const { privateDirectory, protectKey, removePrivate } = await import("../../src/observe/credentials.ts");

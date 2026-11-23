@@ -6,7 +6,7 @@ import { OrbitError } from "../core/errors.ts";
 import { applyApproval, getApproval } from "../approvals/approvals.ts";
 import { endRun, startRun } from "../org/runs.ts";
 import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCard } from "./card.ts";
-import { credentials, secretRef, serialTarget } from "./credentials.ts";
+import { credentials, publicTarget, secretRef, serialTarget } from "./credentials.ts";
 import { assertTransportIdentity, deployment, dropDefault, ensureDeploy, targetUsed, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, recordVerify, saveTarget, targetHash } from "./store.ts";
 import { Jenkins } from "./jenkins.ts";
 import { changedParts, legacyPinned, staleJobConfig, type JobConfig } from "./job-config.ts";
@@ -15,7 +15,7 @@ function safeReason(e: unknown): string {
   const s = e instanceof OrbitError ? e.message.split(":")[0]! : "TRANSPORT_OUTCOME_UNKNOWN";
   return /^[A-Z_]{3,60}$/.test(s) ? s : "DEPLOYMENT_UNKNOWN"; // GUARD:deploy-secret-output
 }
-async function client(app: App, t: Target, transport: DeploymentTransport, expected?:string): Promise<{ connection: DeploymentConnection; api: Jenkins; identity:string }> {
+async function client(app: App, t: Target, transport: DeploymentTransport, expected?:string): Promise<{ connection: DeploymentConnection; api: Jenkins; identity:string; tokenValues: string[] }> {
   const identity=pinnedTransportIdentity(app,t,expected);
   const c = await credentials(app, t.id);
   assertTransportIdentity(app,t,identity);
@@ -25,7 +25,7 @@ async function client(app: App, t: Target, transport: DeploymentTransport, expec
     assertTransportIdentity(app,t,identity);
     return raw.request(method,path,auth,body,()=>{beforeSend?.();assertTransportIdentity(app,t,identity);}); // GUARD:deploy-r3-send-bind
   }};
-  return { connection, identity, api: new Jenkins(connection, t, c.authorization) };
+  return { connection, identity, api: new Jenkins(connection, t, c.authorization), tokenValues: c.tokenValues };
 }
 /** 대상 확인 때 고정한 job 정의와 지금이 같아야 한다 — 다르면 바뀐 칸 이름과 다음 길을 담아 막는다(ORB-232). */
 function sameJobConfig(t: Target, now: JobConfig): void {
@@ -62,7 +62,7 @@ export async function verifyTarget(app: App, id: string, version: number, person
   }
 }
 async function verifyOnce(app: App, id: string, t: Target, personId: string, transport: DeploymentTransport): Promise<Target & { checks: JobCheck[] }> {
-  const { connection, api, identity } = await client(app, t, transport);
+  const { connection, api, identity, tokenValues } = await client(app, t, transport);
   try {
     const { config, checks } = await api.inspect();
     const saved = tx(app.db, () => {
@@ -73,7 +73,7 @@ async function verifyOnce(app: App, id: string, t: Target, personId: string, tra
       assertTransportIdentity(app,cur,identity);
       cur.transportIdentity=identity;cur.configHash = config.hash; cur.configParts = config.parts; cur.configUnread = config.unread; cur.enabled = true; cur.version++; saveTarget(app, cur); return cur;
     });
-    return { ...saved, checks };
+    return { ...publicTarget(saved, tokenValues), checks };
   } finally { await connection.close(); }
 }
 export async function requestCard(app: App, id: string, input: Record<string, unknown>, personId: string, transport: DeploymentTransport) {

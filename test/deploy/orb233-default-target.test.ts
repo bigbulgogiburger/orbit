@@ -16,7 +16,7 @@ after(cleanup);
 type W = Awaited<ReturnType<typeof world>>;
 /** world 의 Jenkins 로 두 번째 대상을 만들고 확인까지 마친다. */
 async function second(w: W, name = "운영 Jenkins") {
-  const t = createTarget(w.app, { name, projectId: w.project.id, endpoint: w.target.endpoint, job: "release", transport: { kind: "https" }, parameters: {} }, w.owner.id);
+  const t = await createTarget(w.app, { name, projectId: w.project.id, endpoint: w.target.endpoint, job: "release", transport: { kind: "https" }, parameters: {} }, w.owner.id);
   await setSecret(w.app, t.id, "username", "jenkins-user", w.owner.id);
   await setSecret(w.app, t.id, "token", TOKEN, w.owner.id);
   return verifyTarget(w.app, t.id, getTarget(w.app, t.id).version, w.owner.id, w.transport);
@@ -52,7 +52,7 @@ test("ORB-233 reject: 확인 전·꺼진·다른 프로젝트 대상은 기본�
   try {
     const ws = await serve(w.app);
     const api = client(ws, await login(w.app, ws, w.owner.id));
-    const fresh = createTarget(w.app, { name: "확인 전", projectId: w.project.id, endpoint: "https://jenkins.example.com", job: "release", transport: { kind: "https" }, parameters: {} }, w.owner.id);
+    const fresh = await createTarget(w.app, { name: "확인 전", projectId: w.project.id, endpoint: "https://jenkins.example.com", job: "release", transport: { kind: "https" }, parameters: {} }, w.owner.id);
     const r1 = await api.put("/api/deploy/default", { projectId: w.project.id, targetId: fresh.id });
     assert.equal(r1.status, 409); assert.match(msg(r1), /TARGET_NOT_READY/);
     const other = createProject(w.app, { name: "다른 프로젝트" }, "test");

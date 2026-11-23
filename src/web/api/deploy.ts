@@ -5,8 +5,8 @@ import { audit } from "../../core/audit.ts";
 import { OrbitError, intIn, text } from "../../core/errors.ts";
 import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
-import { assertNameFree, assertTunnelSource, createTarget, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, openCards, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault, lastVerify } from "../../deploy/store.ts";
-import { setSecret, clearSecret, presence } from "../../deploy/credentials.ts";
+import { assertNameFree, assertTunnelSource, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, openCards, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault, lastVerify } from "../../deploy/store.ts";
+import { assertPublicParameters, clearSecret, createTarget, publicTarget, serialTarget, setSecret, targetSecretSnapshot } from "../../deploy/credentials.ts";
 import { approve } from "../../deploy/card.ts";
 import { execute, requestCard, verifyTarget, reconcile, releaseUnknown, deleteTarget } from "../../deploy/operations.ts";
 import { deploymentTransport } from "../../deploy/transport.ts";
@@ -17,40 +17,57 @@ route("GET","/api/deploy/targets",async c=>{
   const projectId=c.query.get("projectId")??undefined;
   if(!projectId&&c.person.role!=="owner")throw new OrbitError("FORBIDDEN","프로젝트를 지정해 주세요");
   if(projectId)read(c,projectId);
-  const result=[];for(const t of targets(c.app,projectId))result.push({...t,settingsLocked:settingsLocked(c.app,t.id),openCards:openCards(c.app,t.id),used:targetUsed(c.app,t.id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,t.id),secrets:await presence(c.app,t.id),credentialRefs:{token:"deploy/"+t.id+"/token",username:"deploy/"+t.id+"/username"}});
+  const result=[];
+  for(const {id} of targets(c.app,projectId)) {
+    const item=await serialTarget(id, async () => {
+      if(!one(c.app.db,"SELECT 1 FROM deploy_targets WHERE id=?",id))return;
+      const t=getTarget(c.app,id);
+      const secrets=await targetSecretSnapshot(c.app,id);
+      return {...publicTarget(t,secrets.forms,secrets.known),settingsLocked:settingsLocked(c.app,id),openCards:openCards(c.app,id),used:targetUsed(c.app,id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,id),secrets:secrets.presence,credentialRefs:{token:"deploy/"+id+"/token",username:"deploy/"+id+"/username"}};
+    });
+    if(item)result.push(item);
+  }
   return {targets:result,defaultTargetId:projectId?defaultTarget(c.app,projectId):null,canApprove:projectId?canApprove(c.app,c.person.id,projectId):false,canConfigure:c.person.role==="owner"};
 });
 route("POST","/api/deploy/targets",c=>createTarget(c.app,c.body,c.person.id));
 route("PATCH","/api/deploy/targets/:id",c=>{
   owner(c.app,c.person.id);
-  const t=getTarget(c.app,c.params.id!);const version=intIn(c.body.version,"version",1,Number.MAX_SAFE_INTEGER);
-  return tx(c.app.db,()=>{
-    if(t.version!==version)fail("SETTINGS_CHANGED");
-    if(t.deleting)fail("TARGET_DELETING"); // 지우는 중인 대상은 다시 지우기만
-    if(c.body.enabled===false){
-      only(c.body,["version","enabled"]);
-      if(settingsLocked(c.app,t.id))fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 사용자 이름·토큰만 바꿀 수 있어요."); // GUARD:deploy-r2-disable-lock
-      t.enabled=false;
-    }
-    else if(typeof c.body.archived==="boolean"){
-      // 끄기·다시 켜기(ORB-222) — 지우지 않는다. 끄면 확인·카드 발급을 받지 않고, 다시 켜도 대상 확인을 새로 해야 쓸 수 있다.
-      only(c.body,["version","archived"]);
-      if(settingsLocked(c.app,t.id))fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 끝나거나 결과 모름을 확인한 뒤 꺼 주세요.");
-      if(c.body.archived){t.archived=true;dropDefault(c.app,t,c.actor,"archived");}else delete t.archived;
-      t.enabled=false;
-    }
-    else {
-      const {id:_id,version:_v,credentialRevision:_cr,configHash:_hash,configParts:_parts,configUnread:_unread,enabled:_on,transportIdentity:_pin,archived:_off,deleting:_del,...spec}=t;
-      const {version:_version,...input}=c.body;
-      if(input.projectId!==undefined&&input.projectId!==t.projectId)throw new OrbitError("BAD_INPUT","대상의 프로젝트는 바꿀 수 없어요");
-      if(typeof input.name==="string"&&input.name.trim()!==t.name.trim())assertNameFree(c.app,t.projectId,input.name,t.id);
-      Object.assign(t,parseSpec({...spec,...input}));t.configHash=null;delete t.configParts;delete t.configUnread;t.enabled=false;
-      if(!settingsLocked(c.app,t.id))assertTunnelSource(c.app,t); // 잠긴 대상은 saveTarget 이 설정 변경을 거절한다
-      if(!settingsLocked(c.app,t.id))delete t.transportIdentity;
-    }
-    t.version++;saveTarget(c.app,t);
-    audit(c.app,c.actor,"deploy.target.update",t.id,{version:t.version,fields:Object.keys(c.body).filter(k=>k!=="version")}); // 필드 이름만 — 값은 넣지 않는다(D-003)
-    return t;
+  const id=c.params.id!;const version=intIn(c.body.version,"version",1,Number.MAX_SAFE_INTEGER);
+  return serialTarget(id,async()=>{
+    getTarget(c.app,id);
+    const secrets=await targetSecretSnapshot(c.app,id);
+    return tx(c.app.db,()=>{
+      owner(c.app,c.person.id);
+      const t=getTarget(c.app,id);
+      if(t.version!==version)fail("SETTINGS_CHANGED");
+      if(t.deleting)fail("TARGET_DELETING"); // 지우는 중인 대상은 다시 지우기만
+      if(c.body.enabled===false){
+        only(c.body,["version","enabled"]);
+        if(settingsLocked(c.app,t.id))fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 사용자 이름·토큰만 바꿀 수 있어요."); // GUARD:deploy-r2-disable-lock
+        t.enabled=false;
+      }
+      else if(typeof c.body.archived==="boolean"){
+        // 끄기·다시 켜기(ORB-222) — 지우지 않는다. 끄면 확인·카드 발급을 받지 않고, 다시 켜도 대상 확인을 새로 해야 쓸 수 있다.
+        only(c.body,["version","archived"]);
+        if (settingsLocked(c.app,t.id)) fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 끝나거나 결과 모름을 확인한 뒤 꺼 주세요.");
+        if(c.body.archived){t.archived=true;dropDefault(c.app,t,c.actor,"archived");}else delete t.archived;
+        t.enabled=false;
+      }
+      else {
+        const {id:_id,version:_v,credentialRevision:_cr,configHash:_hash,configParts:_parts,configUnread:_unread,enabled:_on,transportIdentity:_pin,archived:_off,deleting:_del,...spec}=t;
+        const {version:_version,...input}=c.body;
+        if(input.projectId!==undefined&&input.projectId!==t.projectId)throw new OrbitError("BAD_INPUT","대상의 프로젝트는 바꿀 수 없어요");
+        if(typeof input.name==="string"&&input.name.trim()!==t.name.trim())assertNameFree(c.app,t.projectId,input.name,t.id);
+        const next=parseSpec({...spec,...input});
+        assertPublicParameters(next.parameters,secrets.forms);
+        Object.assign(t,next);t.configHash=null;delete t.configParts;delete t.configUnread;t.enabled=false;
+        if(!settingsLocked(c.app,t.id))assertTunnelSource(c.app,t); // 잠긴 대상은 saveTarget 이 설정 변경을 거절한다
+        if(!settingsLocked(c.app,t.id))delete t.transportIdentity;
+      }
+      t.version++;saveTarget(c.app,t);
+      audit(c.app,c.actor,"deploy.target.update",t.id,{version:t.version,fields:Object.keys(c.body).filter(k=>k!=="version")}); // 필드 이름만 — 값은 넣지 않는다(D-003)
+      return publicTarget(t,secrets.forms,secrets.known);
+    });
   });
 });
 route("PUT","/api/deploy/default",c=>{

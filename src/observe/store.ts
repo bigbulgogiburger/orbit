@@ -60,6 +60,20 @@ export function listSourceIds(app: App, projectId?: string): string[] {
   ensureObserve(app);
   return all<{ id: string }>(app.db, `SELECT id FROM observe_sources ${projectId !== undefined ? "WHERE project_id = ?" : ""} ORDER BY id LIMIT 500`, ...(projectId !== undefined ? [projectId] : [])).map(r => r.id);
 }
+
+const sshUser = (c: Source["connection"]): string | undefined => c.kind === "ssh" && "user" in c.target ? c.target.user : undefined;
+
+async function checkSshUser(app: App, id: string, c: Source["connection"]): Promise<void> {
+  if (c.kind !== "ssh" || !("user" in c.target)) return;
+  let password: string | null;
+  try { password = await app.vault.get(secretRef(id, "password")); }
+  catch {
+    if (c.target.auth.kind === "password") throw new OrbitError("HOLD", "SSH 비밀번호를 확인하지 못했어요 - 시크릿 저장소를 확인해 주세요", { next: "secrets" });
+    return; // 비밀번호를 쓰지 않는 SSH 연결은 금고 없이 설정할 수 있다.
+  }
+  if (c.target.user === password) throw new OrbitError("BAD_INPUT", "사용자 이름에는 SSH 비밀번호를 넣을 수 없어요 - 비밀번호는 시크릿 저장소에 넣어 주세요");
+}
+
 export async function addSource(app: App, input: Record<string, unknown>, personId: string): Promise<Source> {
   owner(app, personId); // credentials and arbitrary egress are host-wide configuration
   ensureObserve(app);
@@ -77,6 +91,7 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   if (input.autoDiagnose !== undefined && typeof input.autoDiagnose !== "boolean") return bad();
   if (fieldsFor(connection).length) await vaultReady(app);
   const id = newId("obs", app.now());
+  await checkSshUser(app, id, connection);
   const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, ...(metrics ? { metrics } : {}), errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
   tx(app.db, () => {
     run(app.db, "INSERT INTO observe_sources (id, project_id, data) VALUES (?, ?, ?)", id, projectId, JSON.stringify(s));
@@ -154,6 +169,9 @@ export async function setSourceSecret(app: App, id: string, field: unknown, valu
   return withSourceSecrets(app, id, async () => {
     const s = getSource(app, id); const f = fieldOf(app, s, field);
     validateSecret(f, value);
+    if (f === "password" && value === sshUser(s.connection)) {
+      throw new OrbitError("BAD_INPUT", "사용자 이름과 SSH 비밀번호가 같아요 - 연결 설정에 사용자 이름을 먼저 고쳐 쓰고, 비밀번호는 시크릿 저장소에 넣어 주세요");
+    }
     const publicConfig = JSON.stringify([s, ...all(app.db, "SELECT spec FROM observe_templates WHERE source_id = ?", id)]);
     if (outputMasker([value])(publicConfig) !== publicConfig) return bad();
     await vaultReady(app);
@@ -219,26 +237,40 @@ export function sourceReading(app: App, id: string): boolean {
   const row = one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", id);
   return !!row?.busy_run && !!one(app.db, "SELECT 1 FROM runs WHERE id = ? AND status = 'running'", row.busy_run);
 }
-export function configureSsh(app: App, id: string, patch: Record<string, unknown>, personId: string): Source {
+export async function configureSsh(app: App, id: string, patch: Record<string, unknown>, personId: string): Promise<Source> {
   owner(app, personId);
   only(patch, ["sshPath", "sudo", "target", "log", "metrics"]);
+  return withSourceSecrets(app, id, async () => {
+    const current = editableSshSource(app, id);
+    const { metrics, ...connectionPatch } = patch;
+    const connection = parseConnection({ ...current.connection, ...connectionPatch });
+    validateSshProgram(app, connection);
+    await checkSshUser(app, id, connection);
+    // 금고를 기다리는 동안 읽기가 끝나거나 시작할 수 있다. 최신 소스만 고친다.
+    owner(app, personId);
+    const s = editableSshSource(app, id);
+    if (JSON.stringify(s.connection) !== JSON.stringify(current.connection)) {
+      throw new OrbitError("CONFLICT", "다른 곳에서 연결 설정을 먼저 고쳤어요 - 다시 읽고 저장해 주세요");
+    }
+    const changedHost = sshHostIdentity(s.connection) !== sshHostIdentity(connection);
+    const changedTarget = JSON.stringify(s.connection.target) !== JSON.stringify(connection.kind === "ssh" ? connection.target : null);
+    const changedLog = JSON.stringify(s.connection.log) !== JSON.stringify(connection.kind === "ssh" ? connection.log : null);
+    if (changedHost) { s.hostKey = null; s.pendingHost = null; }
+    if (changedTarget || changedLog) s.cursor = { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] };
+    const updated: Source = { ...s, connection };
+    if (metrics !== undefined) updated.metrics = metricConfig(metrics);
+    delete updated.metricState; // a new threshold/connection starts a new observation window
+    saveSource(app, updated);
+    audit(app, `person:${personId}`, "observe.ssh-config", id, { fields: Object.keys(patch) });
+    return updated;
+  });
+}
+
+function editableSshSource(app: App, id: string): Source & { connection: Extract<Source["connection"], { kind: "ssh" }> } {
   const s = getSource(app, id);
   if (s.connection.kind !== "ssh") return bad();
   if (sourceReading(app, id)) throw new OrbitError("CONFLICT", "읽는 중에는 연결 설정을 바꿀 수 없어요. 끝난 뒤 다시 저장하세요");
-  const { metrics, ...connectionPatch } = patch;
-  const connection = parseConnection({ ...s.connection, ...connectionPatch });
-  validateSshProgram(app, connection);
-  const changedHost = sshHostIdentity(s.connection) !== sshHostIdentity(connection);
-  const changedTarget = JSON.stringify(s.connection.target) !== JSON.stringify(connection.kind === "ssh" ? connection.target : null);
-  const changedLog = JSON.stringify(s.connection.log) !== JSON.stringify(connection.kind === "ssh" ? connection.log : null);
-  if (changedHost) { s.hostKey = null; s.pendingHost = null; }
-  if (changedTarget || changedLog) s.cursor = { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] };
-  s.connection = connection;
-  if (metrics !== undefined) s.metrics = metricConfig(metrics);
-  delete s.metricState; // a new threshold/connection starts a new observation window
-  saveSource(app, s);
-  audit(app, `person:${personId}`, "observe.ssh-config", id, { fields: Object.keys(patch) });
-  return s;
+  return { ...s, connection: s.connection };
 }
 export function setAction(app: App, sourceId: string, input: Record<string, unknown>, personId: string): Action {
   owner(app, personId);
