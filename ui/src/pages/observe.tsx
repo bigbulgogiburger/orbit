@@ -823,7 +823,11 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   const blocked = s.status === "unreadable" || s.status === "stopped";
   const profileHidden = s.connection.kind === "cloudwatch" &&
     s.connection.auth?.kind === "profile" && s.connection.auth.name === "";
-  const hostBand = !!s.pendingHost && !sameFingerprint(s);
+  const matchingFingerprint = !!s.pendingHost && sameFingerprint(s);
+  const hostBand = !!s.pendingHost && !matchingFingerprint;
+  const fingerprintNeedsReview = s.connection.kind === "ssh" && s.status === "unreadable" &&
+    s.problemNext === "host-changed" && !matchingFingerprint;
+  const readWhy = fingerprintNeedsReview ? "서버 지문을 먼저 다시 확인해야 해요" : probeWhy;
   /** 띠의 「…열기」— 펼침과 그 설정을 열고 그 자리로. */
   const openFix = (where: "settings" | "secrets", focusUser = false) => {
     setMore(true);
@@ -835,8 +839,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
     });
   };
   const readNow = (label: string, variant: "outline" | "default" = "outline") => (
-    <ActionButton size="sm" variant={variant} disabled={probeWhy !== null || reading}
-      disabledReason={probeWhy}
+    <ActionButton size="sm" variant={variant} disabled={readWhy !== null || reading}
+      disabledReason={readWhy}
       onAct={() => connect(s, true)}
       ok={r => !r.hostKey && s.connection.kind === "ssh"
         ? { text: "서버 지문을 대조한 뒤 아래에서 확인하세요", tone: "warn" as const }
@@ -874,7 +878,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
             )}
           </span>
         )}
-        {s.connection.kind !== "cli-template" && <span className="ml-auto">{readNow("지금 읽기")}</span>}
+        {s.connection.kind !== "cli-template" && <div className="ml-auto">{readNow("지금 읽기")}</div>}
       </div>
       <div className="min-w-0 space-y-2 px-3 pb-3 break-words empty:hidden">
         {(missingSecrets || unknownSecrets) && (
@@ -901,7 +905,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
             <a href="#/org" className="underline">조직에서 담당과 보고 대상 설정</a>
           </p>
         )}
-        {s.pendingHost && sameFingerprint(s) && (
+        {matchingFingerprint && (
           <p className={LINE}>
             <span aria-hidden="true">✓</span> 받은 지문이 확인된 지문과 같아요 - 다시 확인하지 않아도 돼요.
           </p>

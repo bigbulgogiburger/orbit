@@ -43,7 +43,7 @@ const parts = new Proxy({
   fieldAria: (id: string) => ({ id }),
 } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? part });
 
-type RenderAction = { children: unknown; onAct: () => Promise<unknown>; after?: (result: unknown) => void };
+type RenderAction = { children: unknown; disabled?: boolean; disabledReason?: string | null; onAct: () => Promise<unknown>; after?: (result: unknown) => void };
 function render(file: string, name: string, props: Record<string, unknown>, o: {
   sources?: unknown[]; agents?: unknown[]; projects?: unknown[]; role?: string; states?: unknown[];
   clock?: { useNow: () => number; When: unknown };
@@ -296,6 +296,26 @@ test("OB1b fingerprint recovery offers a scan only to the owner and reuses the p
   const unchanged = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...changed, pendingHost: changed.hostKey }] });
   assert.match(unchanged, /받은 지문이 확인된 지문과 같아요/);
   assert.doesNotMatch(unchanged, /맞아요, 읽기/);
+});
+
+test("OB1d RVX MINOR disables the summary read while the SSH fingerprint needs rechecking", () => {
+  const changed = { ...base, status: "unreadable", problem: "못 읽음 - 서버 지문이 확인한 값과 달라요.", problemNext: "host-changed" };
+  for (const [source, disabled] of [
+    [changed, true],
+    [{ ...changed, pendingHost: { fingerprint: "SHA256:replacement" } }, true],
+    [{ ...changed, pendingHost: changed.hostKey }, false],
+    [{ ...changed, problemNext: "connection" }, false],
+    [{ ...base, pendingHost: undefined }, false],
+    [base, false],
+  ] as const) {
+    const actions: RenderAction[] = [];
+    const html = render("pages/observe.tsx", "ObservePage", {}, { sources: [source], onAction: a => actions.push(a) });
+    const read = actions.find(a => a.children === "지금 읽기");
+    assert.ok(read);
+    assert.equal(read.disabled, disabled);
+    assert.equal(read.disabledReason, disabled ? "서버 지문을 먼저 다시 확인해야 해요" : null);
+    assert.ok(html.indexOf("지금 읽기") < html.indexOf("설정과 시험"));
+  }
 });
 
 test("ORB-367 자동 진단 조건은 띠가 아니라 요약 아래 한 줄 - 꺼진 소스에는 경고를 보이지 않는다", () => {
