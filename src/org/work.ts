@@ -271,8 +271,12 @@ export function updateWork(app: App, id: string, version: number, patch: Record<
   checkVersion(cur.version);
   // 트래커에서 가져온 일감(source≠local)의 제목·본문은 트래커가 원본이다(D-007·명세 §5.4) — Orbit 에서는 고치지 않는다.
   if (cur.source !== "local" && ((patch.title !== undefined && patch.title !== cur.title) || (patch.body !== undefined && patch.body !== cur.body))) throw new OrbitError("FORBIDDEN", "트래커에서 가져온 이슈의 제목·본문은 트래커에서 고치세요");
-  const title = maskOrbitAuth(app, patch.title === undefined || cur.source !== "local" ? cur.title : text(patch.title, "이슈 제목", { max: 200 }));
-  const body = maskOrbitAuth(app, patch.body === undefined || cur.source !== "local" ? cur.body : optText(patch.body, "본문", { max: 20_000, multiline: true }) ?? "");
+  const updateTitle = cur.source === "local" && patch.title !== undefined;
+  const updateBody = cur.source === "local" && patch.body !== undefined;
+  // Prepare the response before taking the write lock. Omitted text stays in storage as-is.
+  const mask = orbitAuthMasker(app);
+  const title = mask(updateTitle ? text(patch.title, "이슈 제목", { max: 200 }) : cur.title);
+  const body = mask(updateBody ? optText(patch.body, "본문", { max: 20_000, multiline: true }) ?? "" : cur.body);
   return tx(app.db, () => {
     const current = one<{ version: number }>(app.db, "SELECT version FROM work_items WHERE id = ?", id);
     if (current === undefined) throw new OrbitError("NOT_FOUND", `이슈가 없어요: ${id}`);
@@ -287,14 +291,16 @@ export function updateWork(app: App, id: string, version: number, patch: Record<
     if (assignee !== null && one(app.db, "SELECT 1 FROM agents WHERE id = ? AND status <> 'retired'", assignee) === undefined) throw new OrbitError("NOT_FOUND", `담당 에이전트가 없어요: ${assignee}`);
     const n = run(
       app.db,
-      `UPDATE work_items SET title = ?, body = ?, priority = ?, goal_id = ?, assignee_agent_id = ?, labels = ?, sla_respond_by = ?, sla_resolve_by = ?, updated_at = ?, version = version + 1
+      `UPDATE work_items SET ${updateTitle ? "title = ?, " : ""}${updateBody ? "body = ?, " : ""}
+       priority = ?, goal_id = ?, assignee_agent_id = ?, labels = ?, sla_respond_by = ?, sla_resolve_by = ?, updated_at = ?, version = version + 1
        WHERE id = ? AND version = ?`,
-      title, body, priority, goalId, assignee, JSON.stringify(labels), slaRespondBy, slaResolveBy, app.now().toISOString(), id, version,
+      ...(updateTitle ? [title] : []), ...(updateBody ? [body] : []),
+      priority, goalId, assignee, JSON.stringify(labels), slaRespondBy, slaResolveBy, app.now().toISOString(), id, version,
     );
     if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요");
     audit(app, actor, "work.update", id, { fields: Object.keys(patch) });
     app.bus.emit("work", { id, projectId: cur.projectId });
-    return getWork(app, id);
+    return { ...getWork(app, id), title, body };
   });
 }
 
