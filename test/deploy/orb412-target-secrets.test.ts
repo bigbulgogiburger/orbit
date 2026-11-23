@@ -6,9 +6,9 @@ import type { Target } from "../../src/deploy/types.ts";
 import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { cleanup, client, login, memApp, serve } from "../web/helpers.ts";
-import { world as jenkinsWorld } from "./helpers.ts";
+import { TOKEN, world as jenkinsWorld } from "./helpers.ts";
 import { execute, reconcile, requestCard, verifyTarget } from "../../src/deploy/operations.ts";
-import { getTarget, saveTarget } from "../../src/deploy/store.ts";
+import { getTarget, saveTarget, settingsLocked } from "../../src/deploy/store.ts";
 import { looksLikeJenkinsToken } from "../../ui/src/lib/deploy-guide.ts";
 
 after(cleanup);
@@ -366,6 +366,68 @@ test("ORB-412 protects an old token in both the PATCH response and credential ro
   assert.equal((await w.update({ VALUE: { kind: "fixed", value: "public" } })).status, 200);
   assert.equal((await w.set("token", "rotated-token")).status, 200);
   assert.equal((await w.api.del(`${w.path}/secret?field=token`)).status, 200);
+});
+
+test("FX16a-4 an unreadable old token can be replaced and the locked deployment reconciled by GET", async () => {
+  const w = await jenkinsWorld();
+  try {
+    const t = getTarget(w.app, w.target.id);
+    t.parameters = { CHANNEL: { kind: "fixed", value: "stable" } };
+    saveTarget(w.app, t);
+    w.state.xml = w.state.xml.replace("</parameterDefinitions>",
+      "<hudson.model.StringParameterDefinition><name>CHANNEL</name></hudson.model.StringParameterDefinition></parameterDefinitions>");
+    await verifyTarget(w.app, t.id, t.version, w.owner.id, w.transport);
+    const card = await w.card();
+    w.answer(card);
+    w.state.queueStatus = 401;
+    const d = await execute(w.app, card.id, w.owner.id, { version: card.version, seenViewHash: card.viewHash }, () => {}, w.transport);
+    assert.equal(d.status, "unknown");
+    assert.equal(settingsLocked(w.app, t.id), true);
+    assert.equal(w.state.posts, 1);
+
+    const vault = w.app.vault;
+    const ref = secretRef(t.id, "token");
+    w.app.vault = { ...vault, get: async key => {
+      const value = await vault.get(key);
+      if (key === ref && value === TOKEN) throw new Error("unreadable fixture item");
+      return value;
+    } };
+    const ws = await serve(w.app);
+    const api = client(ws, await login(w.app, ws, w.owner.id));
+    const put = (value: string) => api.put(`/api/deploy/targets/${t.id}/secret`, { field: "token", value });
+    const conflicting = await put("stable");
+    assert.equal(await vault.get(ref), TOKEN);
+    const rotated = await put("new-fixture-token");
+    assert.equal(rotated.status, 200, rotated.text);
+    assert.equal(conflicting.status, 400, conflicting.text);
+    assert.equal(await w.app.vault.get(ref), "new-fixture-token");
+    assert.equal(settingsLocked(w.app, t.id), true);
+
+    const before = { gets: w.state.gets, posts: w.state.posts };
+    w.state.queueStatus = 200;
+    assert.equal((await reconcile(w.app, d.id, w.owner.id, w.transport)).status, "succeeded");
+    assert.equal(settingsLocked(w.app, t.id), false);
+    assert.ok(w.state.gets > before.gets);
+    assert.equal(w.state.posts - before.posts, 0);
+  } finally { await w.close(); }
+});
+
+test("FX16a-4 token replacement skips the old token read without values and still reports a failed write", async () => {
+  const w = await world();
+  assert.equal((await w.set("token", token)).status, 200);
+  w.reads.length = 0;
+  const vault = w.app.vault;
+  w.app.vault = { ...vault, set: async () => { throw new Error("write failed"); } };
+  const previous = w.stored();
+  const failed = await w.set("token", "new-fixture-token");
+  assert.equal(failed.status, 409, failed.text);
+  assert.match(failed.text, /VAULT_UNAVAILABLE/);
+  assert.equal(w.stored(), previous);
+  assert.equal(await w.memory.get(secretRef(w.target.id, "token")), token);
+  w.app.vault = vault;
+  assert.equal((await w.set("token", "new-fixture-token")).status, 200);
+  assert.equal(await w.memory.get(secretRef(w.target.id, "token")), "new-fixture-token");
+  assert.equal(w.reads.filter(ref => ref === secretRef(w.target.id, "token")).length, 0);
 });
 
 test("ORB-412 keeps legacy parameters masked when target deletion only clears one credential", async () => {

@@ -21,19 +21,25 @@ export function serialTarget<T>(id: string, fn: () => Promise<T>): Promise<T> {
   void tail.then(() => { if (chains.get(id) === tail) chains.delete(id); });
   return next;
 }
-function notDeleting(app: App, id: string): void { if (getTarget(app, id).deleting) fail("TARGET_DELETING"); }
+function notDeleting(app: App, id: string): Target {
+  const target = getTarget(app, id);
+  if (target.deleting) fail("TARGET_DELETING");
+  return target;
+}
 export const setSecret = (app: App, id: string, field: unknown, value: unknown, personId: string): Promise<void> => serialTarget(id, () => setSecretNow(app, id, field, value, personId));
 export const clearSecret = (app: App, id: string, field: unknown, personId: string): Promise<void> => serialTarget(id, () => clearSecretNow(app, id, field, personId));
 async function setSecretNow(app: App, id: string, field: unknown, value: unknown, personId: string): Promise<void> {
-  owner(app, personId); notDeleting(app, id); const f = fieldOf(field);
+  owner(app, personId); const { parameters } = notDeleting(app, id); const f = fieldOf(field);
   if (typeof value !== "string" || value.length < 1 || value.length > 1023 || /[\x00\r\n]/.test(value) || f === "username" && value.includes(":")) throw new OrbitError("BAD_INPUT", "시크릿 저장소 값 형식 오류");
-  const current = await targetSecretSnapshot(app, id);
-  if (!current.known || f === "token" && current.username === undefined) holdVaultCheck();
-  const parameters = getTarget(app, id).parameters;
-  if (value !== current[f]) assertCurrentTokenAbsent(parameters, current);
-  const token = f === "token" ? value : current.token;
-  const username = f === "username" ? value : current.username;
-  if (token) assertPublicParameters(parameters, tokenMatcher(token, username ?? null));
+  if (f === "username" || someParameterValue(parameters, () => true)) {
+    const current = await targetSecretSnapshot(app, id);
+    // A damaged old token may be replaced. The new token still needs its username to check all forms.
+    if (f === "token" ? current.username === undefined : !current.known) holdVaultCheck();
+    if (current.token && value !== current[f]) assertCurrentTokenAbsent(parameters, current);
+    const token = f === "token" ? value : current.token;
+    const username = f === "username" ? value : current.username;
+    if (token) assertPublicParameters(parameters, tokenMatcher(token, username ?? null));
+  }
   try { await app.vault.set(secretRef(id, f), value); } catch { fail("VAULT_UNAVAILABLE"); }
   tx(app.db, () => { notDeleting(app, id); const t = getTarget(app, id); t.credentialRevision++; t.version++; t.enabled = false; saveTarget(app, t); audit(app, "person:" + personId, "deploy.secret.set", id, { field: f }); });
 }
