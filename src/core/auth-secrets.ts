@@ -15,11 +15,16 @@ const TOKEN_CHARS = "[A-Za-z0-9_-]";
 const tokenRuns = new RegExp(`${TOKEN_CHARS}{${TOKEN_LENGTH},}`, "g");
 // Explicit Orbit fields can also contain a clipped token copied from another surface.
 const authShapes = [
-  new RegExp(`(?<![\\w./%-])(http://(?:127\\.0\\.0\\.1|localhost|\\[::1\\])(?::[0-9]{1,5})?${LOGIN_PATH}\\?${LOGIN_TOKEN_PARAM}=)${TOKEN_CHARS}+`, "g"),
-  new RegExp(`(?<![\\w./%-])(${LOGIN_PATH}\\?${LOGIN_TOKEN_PARAM}=)${TOKEN_CHARS}{${TOKEN_LENGTH}}(?!${TOKEN_CHARS})`, "g"),
-  new RegExp(`(?<![\\w.-])(${SESSION_COOKIE_PREFIX}[0-9]+[ \\t]*=[ \\t]*)${TOKEN_CHARS}+`, "g"),
-  new RegExp(`(?<![\\w.-])(${CSRF_HEADER}:[ \\t]*)${TOKEN_CHARS}+`, "gi"),
+  new RegExp(`(?<![\\w./%-])(http://(?:127\\.0\\.0\\.1|localhost|\\[::1\\])(?::[0-9]{1,5})?${LOGIN_PATH}\\?${LOGIN_TOKEN_PARAM}=)(${TOKEN_CHARS}+)`, "g"),
+  new RegExp(`(?<![\\w./%-])(${LOGIN_PATH}\\?${LOGIN_TOKEN_PARAM}=)(${TOKEN_CHARS}{1,${TOKEN_LENGTH}})(?!${TOKEN_CHARS})`, "g"),
+  new RegExp(`(?<![\\w.-])(${SESSION_COOKIE_PREFIX}[0-9]+[ \\t]*=[ \\t]*)(${TOKEN_CHARS}+)`, "g"),
+  new RegExp(`(?<![\\w.-])(${CSRF_HEADER}:[ \\t]*)(${TOKEN_CHARS}+)`, "gi"),
 ];
+
+function maskAuthShape(match: string, prefix: string, token: string): string {
+  const looksLikeToken = token.length >= 16 || (token.length >= 6 && /[A-Za-z]/.test(token) && /[0-9]/.test(token));
+  return looksLikeToken ? `${prefix}${MASKED_SECRET}` : match;
+}
 
 type SessionSecrets = () => Iterable<string>;
 const sessionSecrets = new WeakMap<App, Set<SessionSecrets>>();
@@ -43,7 +48,7 @@ export function orbitAuthMasker(app: App): (text: string) => string {
   let hashes: ReadonlySet<string> | undefined;
   return (text) => {
     let out = text;
-    for (const re of authShapes) out = out.replace(re, `$1${MASKED_SECRET}`);
+    for (const re of authShapes) out = out.replace(re, maskAuthShape);
     const runs = out.match(tokenRuns);
     if (!runs) return out;
     // Only a complete run can be a pasted login token. Live session values are

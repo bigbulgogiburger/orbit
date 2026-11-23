@@ -21,7 +21,7 @@ test("ORB-413 unregistered Orbit credential shapes are masked in builder chat", 
   saveBrain(w.app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: DRAFT } }, "test");
   const ws = await serve(w.app);
   const o = client(ws, await login(w.app, ws, w.owner.id));
-  const values = ["a".repeat(32), "cookie-fixture", "csrf-fixture"];
+  const values = ["a".repeat(32), "cookie-fixtur3", "csrf-fixtur3"];
   const relative = "r".repeat(32);
   const preview = "/login?t=preview";
   const longExample = `/login?t=${"p".repeat(33)}`;
