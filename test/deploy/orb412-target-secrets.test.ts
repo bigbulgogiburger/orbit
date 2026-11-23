@@ -312,11 +312,14 @@ test("ORB-412 masks only matching legacy Jenkins parameter values in a member li
   assert.equal(w.stored(), previous);
 });
 
-test("ORB-412 holds parameter changes when the vault is unreadable and preserves echoed masked values", async () => {
+test("FX17-3 an unreadable vault preserves unchanged rules and holds real edits", async () => {
   const w = await world();
   assert.equal((await w.set("token", token)).status, 200);
-  const parameters: Target["parameters"] = { FIXED: { kind: "fixed", value: "public" }, CHOICE: { kind: "enum", values: ["blue", "green"] } };
-  assert.equal((await w.update(parameters)).status, 200);
+  const generated = "11" + "a1".repeat(16);
+  const parameters: Target["parameters"] = {
+    FIXED: { kind: "fixed", value: "public" }, CHOICE: { kind: "enum", values: ["blue", generated] },
+  };
+  run(w.app.db, "UPDATE deploy_targets SET data = json_set(data, '$.parameters', json(?)) WHERE id = ?", JSON.stringify(parameters), w.target.id);
   const previous = w.stored();
   w.breakVault();
   const rejected = await w.update({ VALUE: { kind: "fixed", value: token } });
@@ -327,18 +330,30 @@ test("ORB-412 holds parameter changes when the vault is unreadable and preserves
   const response = await w.list();
   assert.equal(response.status, 200);
   assert.ok(!response.text.includes(token));
+  assert.ok(!response.text.includes(generated));
   const [target] = (response.json as { targets: (Target & { secrets: { token: null } })[] }).targets;
   assert.equal(target?.secrets.token, null);
-  assert.deepEqual(target?.parameters, { FIXED: { kind: "fixed", value: "***" }, CHOICE: { kind: "enum", values: ["***", "***"] } });
+  const displayed: Target["parameters"] = {
+    FIXED: { kind: "fixed", value: "public" }, CHOICE: { kind: "enum", values: ["blue", "***"] },
+  };
+  assert.deepEqual(target?.parameters, displayed);
+  const literal = { ...target!.parameters, FIXED: { kind: "fixed", value: "***" } } satisfies Target["parameters"];
+  const held = await w.update(literal);
+  assert.equal(held.status, 409, held.text);
+  assert.equal(w.stored(), previous);
   const patched = await w.api.patch(w.path, { version: target!.version, name: "renamed", parameters: target!.parameters });
   assert.equal(patched.status, 200);
+  assert.ok(!patched.text.includes(generated));
   assert.deepEqual((patched.json as Target).parameters, target!.parameters);
   assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, parameters);
   w.fixVault();
-  const duplicate = await w.update(target!.parameters);
+  const duplicate = await w.update({ ...target!.parameters, CHOICE: { kind: "enum", values: ["blue", "blue"] } });
   assert.equal(duplicate.status, 400);
   assert.match(duplicate.text, /같은 선택값은 한 번만/);
   assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, parameters);
+  const saved = await w.update(literal);
+  assert.equal(saved.status, 200, saved.text);
+  assert.deepEqual((JSON.parse(w.stored()) as Target).parameters, { ...parameters, FIXED: literal.FIXED });
 });
 
 test("FX14a-2 preserves masked enum slots and rejects reorder and duplicates", async () => {

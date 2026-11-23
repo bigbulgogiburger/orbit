@@ -59,7 +59,7 @@ route("PATCH","/api/deploy/targets/:id",c=>{
         if(input.projectId!==undefined&&input.projectId!==t.projectId)throw new OrbitError("BAD_INPUT","대상의 프로젝트는 바꿀 수 없어요");
         if(typeof input.name==="string"&&input.name.trim()!==t.name.trim())assertNameFree(c.app,t.projectId,input.name,t.id);
         const next=parseSpec({...spec,...input});
-        const supplied = input.parameters === undefined ? next.parameters : restoreMaskedParameters(next.parameters, t, secrets);
+        const supplied = input.parameters === undefined ? next.parameters : restoreMaskedParameters(next.parameters, t, secrets.matches);
         if (JSON.stringify(next.parameters) !== JSON.stringify(t.parameters)) {
           if (!secrets.known) holdVaultCheck();
           assertPublicParameters(supplied, secrets.matches);

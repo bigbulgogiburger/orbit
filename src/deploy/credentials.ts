@@ -154,19 +154,19 @@ const parameterHidden = (matches: TargetSecrets["matches"], value: string): bool
   matches(value) || looksLikeJenkinsToken(value);
 
 /** Restore only verified placeholders and return the submitted values that still need a secret check. */
-export function restoreMaskedParameters(parameters: TargetSpec["parameters"], target: Target, secrets: TargetSecrets): TargetSpec["parameters"] {
-  const shownMask = parameterMask(secrets.matches);
+export function restoreMaskedParameters(parameters: TargetSpec["parameters"], target: Target, matches: TargetSecrets["matches"]): TargetSpec["parameters"] {
+  const shownMask = parameterMask(matches);
   const isMask = (value: string) => value === PARAMETER_MASK || value === shownMask;
-  const wasHidden = (value: string) => parameterHidden(secrets.matches, value);
+  const isHidden = (value: string) => parameterHidden(matches, value);
   const supplied = { ...parameters };
   for (const [name, rule] of Object.entries(parameters)) {
     const prior = target.parameters[name];
-    if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value) && wasHidden(prior.value)) {
+    if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value) && isHidden(prior.value)) {
       rule.value = prior.value;
       delete supplied[name];
     }
     if (rule.kind === "enum" && prior?.kind === "enum" && rule.values.some(isMask)) {
-      const hidden = prior.values.map(wasHidden);
+      const hidden = prior.values.map(isHidden);
       if (!hidden.some(Boolean)) continue;
       if (prior.values.length !== rule.values.length ||
           hidden.some((masked, index) => masked && !isMask(rule.values[index]!))) {
