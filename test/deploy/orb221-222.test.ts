@@ -101,17 +101,17 @@ test("ORB-221 reject: 모양이 다른 detail 은 체크리스트로 지어내�
   assert.equal(checksOf(null), null);
 });
 
-test("ORB-222 같은 프로젝트에 같은 이름(공백·대소문자 무시)의 대상은 두 번 만들 수 없다 - 다른 프로젝트는 된다", () => {
+test("ORB-222 같은 프로젝트에 같은 이름(공백·대소문자 무시)의 대상은 두 번 만들 수 없다 - 다른 프로젝트는 된다", async () => {
   const app = memApp({ vault: createMemoryVault() });
   const owner = addPerson(app, { name: "owner" }, "test");
   const p = createProject(app, { name: "a" }, "test");
   const q = createProject(app, { name: "b" }, "test");
   const input = (projectId: string, name: string) => ({ name, projectId, endpoint: "https://jenkins.example.com", job: "release", transport: { kind: "https" }, parameters: {} });
-  createTarget(app, input(p.id, "e2e-jenkins"), owner.id);
+  await createTarget(app, input(p.id, "e2e-jenkins"), owner.id);
   for (const name of ["e2e-jenkins", " E2E-Jenkins "]) {
-    assert.throws(() => createTarget(app, input(p.id, name), owner.id), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT", name);
+    await assert.rejects(createTarget(app, input(p.id, name), owner.id), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT", name);
   }
-  createTarget(app, input(q.id, "e2e-jenkins"), owner.id);
+  await createTarget(app, input(q.id, "e2e-jenkins"), owner.id);
   assert.equal(targets(app, p.id).length, 1);
   assert.equal(targets(app, q.id).length, 1);
 });
@@ -218,7 +218,7 @@ test("ORB-222 reject: 배포 카드를 받은 대상·배포 기록이 있는 �
     const listed = await api.get(`/api/deploy/targets?projectId=${w.project.id}`);
     assert.equal((listed.json as { targets: { id: string; used: boolean }[] }).targets.find((x) => x.id === t.id)?.used, true);
     // 끝난 배포 기록만 있는 대상(카드 원장 없이)도, 진행 중 배포가 있는 대상도 거절.
-    const other = createTarget(w.app, { name: "other", projectId: w.project.id, endpoint: "https://jenkins.example.com", job: "release", transport: { kind: "https" }, parameters: {} }, w.owner.id);
+    const other = await createTarget(w.app, { name: "other", projectId: w.project.id, endpoint: "https://jenkins.example.com", job: "release", transport: { kind: "https" }, parameters: {} }, w.owner.id);
     for (const unresolved of [0, 1]) {
       run(w.app.db, "DELETE FROM deployments WHERE target_id=?", other.id);
       run(w.app.db, "INSERT INTO deployments (id, approval_id, card_id, version, target_id, unresolved, data) VALUES (?, ?, 'card-y', ?, ?, ?, '{}')", "dep-y" + unresolved, "apr-y" + unresolved, 1 + unresolved, other.id, unresolved);

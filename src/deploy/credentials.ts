@@ -1,8 +1,10 @@
-import type { App } from "../core/app.ts";
+import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
-import { tx } from "../core/db.ts";
+import { run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
-import { getTarget, owner, saveTarget, fail } from "./store.ts";
+import { getProject } from "../org/projects.ts";
+import { assertNameFree, assertTunnelSource, ensureDeploy, getTarget, owner, parseSpec, saveTarget, fail } from "./store.ts";
+import type { Target, TargetSpec } from "./types.ts";
 export type SecretField = "token" | "username";
 export const secretRef = (id: string, field: SecretField): string => "deploy/" + id + "/" + field;
 function fieldOf(v: unknown): SecretField {
@@ -24,6 +26,9 @@ export const clearSecret = (app: App, id: string, field: unknown, personId: stri
 async function setSecretNow(app: App, id: string, field: unknown, value: unknown, personId: string): Promise<void> {
   owner(app, personId); notDeleting(app, id); const f = fieldOf(field);
   if (typeof value !== "string" || value.length < 1 || value.length > 1023 || /[\x00\r\n]/.test(value) || f === "username" && value.includes(":")) throw new OrbitError("BAD_INPUT", "시크릿 저장소 값 형식 오류");
+  const token = f === "token" ? value : await readSetting(app, id, "token");
+  const username = f === "username" ? value : await readSetting(app, id, "username");
+  if (token) assertPublicParameters(getTarget(app, id).parameters, credentialForms(token, username ?? null));
   try { await app.vault.set(secretRef(id, f), value); } catch { fail("VAULT_UNAVAILABLE"); }
   tx(app.db, () => { notDeleting(app, id); const t = getTarget(app, id); t.credentialRevision++; t.version++; t.enabled = false; saveTarget(app, t); audit(app, "person:" + personId, "deploy.secret.set", id, { field: f }); });
 }
@@ -32,18 +37,77 @@ async function clearSecretNow(app: App, id: string, field: unknown, personId: st
   try { await app.vault.delete(secretRef(id, f)); } catch { fail("VAULT_UNAVAILABLE"); }
   tx(app.db, () => { notDeleting(app, id); const t = getTarget(app, id); t.credentialRevision++; t.version++; t.enabled = false; saveTarget(app, t); audit(app, "person:" + personId, "deploy.secret.clear", id, { field: f }); });
 }
+function credentialForms(token: string, username: string | null): string[] {
+  const basic = Buffer.from((username ?? "") + ":" + token).toString("base64");
+  const tokenValues = [token, Buffer.from(token).toString("base64"), ...(username ? [basic, username + ":" + token] : [])];
+  const forms = [...new Set(tokenValues.flatMap(v => [v, encodeURIComponent(v)]))]; // GUARD:deploy-r1-token-forms
+  return forms;
+}
+
 export async function credentials(app: App, id: string): Promise<{ authorization: string; values: string[]; tokenValues: string[] }> {
   try {
     const username = await app.vault.get(secretRef(id, "username")), token = await app.vault.get(secretRef(id, "token"));
     if (!username || !token || /[\x00\r\n:]/.test(username) || /[\x00\r\n]/.test(token)) fail("CREDENTIALS_MISSING");
     const basic = Buffer.from(username + ":" + token).toString("base64");
-    const tokenValues = [token, Buffer.from(token).toString("base64"), basic, username + ":" + token];
-    const forms = [...new Set(tokenValues.flatMap(v => [v, encodeURIComponent(v)]))]; // GUARD:deploy-r1-token-forms
+    const forms = credentialForms(token, username);
     return { authorization: "Basic " + basic, values: [username, ...forms], tokenValues: forms };
   } catch (e) { if (e instanceof OrbitError && e.message === "CREDENTIALS_MISSING") throw e; return fail("CREDENTIALS_UNAVAILABLE"); }
 }
+
+async function readSetting(app: App, id: string, field: SecretField): Promise<string | null | undefined> {
+  try { return await app.vault.get(secretRef(id, field)); } catch { return undefined; }
+}
+
+const present = (value: string | null | undefined): boolean | null => value === undefined ? null : !!value;
+
 export async function presence(app: App, id: string): Promise<{ token: boolean | null; username: boolean | null }> {
-  const out: { token: boolean | null; username: boolean | null } = { token: null, username: null };
-  for (const f of ["token", "username"] as const) try { out[f] = !!await app.vault.get(secretRef(id, f)); } catch { /* unknown is not absent */ }
-  return out;
+  return { token: present(await readSetting(app, id, "token")), username: present(await readSetting(app, id, "username")) };
+}
+
+export async function targetSecretSnapshot(app: App, id: string) {
+  const token = await readSetting(app, id, "token"), username = await readSetting(app, id, "username");
+  return {
+    presence: { token: present(token), username: present(username) },
+    forms: token ? credentialForms(token, username ?? null) : [],
+    known: token !== undefined && (!token || username !== undefined),
+  };
+}
+
+const containsForm = (value: string, forms: readonly string[]): boolean => forms.some(form => value.includes(form));
+
+export function assertPublicParameters(parameters: TargetSpec["parameters"], forms: readonly string[]): void {
+  const contains = (value: string) => containsForm(value, forms);
+  if (Object.values(parameters).some(rule => rule.kind === "fixed" ? contains(rule.value) : rule.kind === "enum" && rule.values.some(contains))) {
+    throw new OrbitError("BAD_INPUT", "고정값·선택값에는 Jenkins 토큰을 넣을 수 없어요 - 토큰은 시크릿 저장소에 넣고 파라미터에는 일반 값만 적어 주세요");
+  }
+}
+
+export async function createTarget(app: App, input: Record<string, unknown>, personId: string): Promise<Target> {
+  owner(app, personId);
+  ensureDeploy(app);
+  const spec = parseSpec(input);
+  const t: Target = { ...spec, id: newId("dpt", app.now()), version: 1, credentialRevision: 0, configHash: null, enabled: false };
+  const hasValues = Object.values(spec.parameters).some(rule => rule.kind === "fixed" || rule.kind === "enum");
+  const secrets = hasValues ? await targetSecretSnapshot(app, t.id) : null;
+  if (secrets) assertPublicParameters(spec.parameters, secrets.forms);
+  tx(app.db, () => {
+    owner(app, personId);
+    getProject(app, spec.projectId);
+    assertTunnelSource(app, spec);
+    assertNameFree(app, spec.projectId, spec.name);
+    run(app.db, "INSERT INTO deploy_targets VALUES (?,?)", t.id, JSON.stringify(t));
+    app.bus.emit("deploy", { id: t.id, projectId: t.projectId });
+  });
+  audit(app, "person:" + personId, "deploy.target", t.id, { version: t.version });
+  return secrets ? publicTarget(t, secrets.forms, secrets.known) : t;
+}
+
+export function publicTarget<T extends Target>(target: T, forms: readonly string[], known = true): T {
+  const hidden = containsForm("***", forms) ? "" : "***";
+  const mask = (value: string) => !known || containsForm(value, forms) ? hidden : value;
+  const parameters = Object.fromEntries(Object.entries(target.parameters).map(([name, rule]) => [
+    name, rule.kind === "fixed" ? { ...rule, value: mask(rule.value) }
+      : rule.kind === "enum" ? { ...rule, values: rule.values.map(mask) } : rule,
+  ]));
+  return { ...target, parameters };
 }

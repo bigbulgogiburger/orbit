@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { type App, newId } from "../core/app.ts";
+import type { App } from "../core/app.ts";
 import { all, migrate, one, run, tx } from "../core/db.ts";
 import { audit } from "../core/audit.ts";
 import { OrbitError, text } from "../core/errors.ts";
@@ -108,14 +108,6 @@ const nameKey = (name: string): string => name.trim().normalize("NFC").toLowerCa
 export function assertNameFree(app: App, projectId: string, name: string, exceptId?: string): void {
   const taken = targets(app, projectId).find(t => t.id !== exceptId && nameKey(t.name) === nameKey(name));
   if (taken) throw new OrbitError("CONFLICT", `이 프로젝트에 '${taken.name}' 이름의 배포 대상이 이미 있어요${taken.archived ? "(꺼진 대상)" : ""} - 그 대상을 쓰거나 다른 이름을 정해 주세요`);
-}
-export function createTarget(app: App, input: Record<string, unknown>, personId: string): Target {
-  owner(app, personId); ensureDeploy(app); const spec = parseSpec(input); getProject(app, spec.projectId);
-  assertTunnelSource(app, spec);
-  const t: Target = { ...spec, id: newId("dpt", app.now()), version: 1, credentialRevision: 0, configHash: null, enabled: false };
-  // 이름 확인과 저장을 한 덩어리로 — 저장을 두 번 눌러도 둘째는 CONFLICT(ORB-222).
-  tx(app.db, () => { assertNameFree(app, spec.projectId, spec.name); saveTarget(app, t); });
-  audit(app, "person:" + personId, "deploy.target", t.id, { version: t.version }); return t;
 }
 export function targetHash(app: App, t: Target): string {
   const tunnel = t.transport.kind === "ssh-tunnel" ? deployTunnelProvider()?.snapshot(app, t.transport.sourceId, t.projectId) : null;

@@ -10,7 +10,8 @@ import { saveBrain } from "../../src/brains/registry.ts";
 import { main } from "../../src/cli/main.ts";
 import { doctorReport, doctorText, registryOf } from "../../src/cli/doctor.ts";
 import { createLocation } from "../../src/exec/index.ts";
-import { createTarget, saveTarget } from "../../src/deploy/store.ts";
+import { createTarget } from "../../src/deploy/credentials.ts";
+import { saveTarget } from "../../src/deploy/store.ts";
 import { createChannel, updateChannel } from "../../src/gateway/store.ts";
 import { addPerson, addRepo, createProject, listProjects } from "../../src/org/projects.ts";
 import { approveRepo } from "../../src/runner/repos.ts";
@@ -144,14 +145,14 @@ test("ORB-373 doctor distinguishes missing credentials, unreadable vault entries
   const channel = createChannel(app, { kind: "slack", name: "켜진 채널", config: {}, secretEnv: "ORBIT_DOC_SLACK" }, "test");
   updateChannel(app, channel.id, { enabled: true }, "test");
   createChannel(app, { kind: "slack", name: "꺼진 채널", config: {}, secretEnv: "ORBIT_DOC_SLACK" }, "test");
-  const target = (name: string, enabled: boolean) => {
-    const item = createTarget(app, { name, projectId: project.id, endpoint: "https://ci.example.test", job: "release", transport: { kind: "https" } }, owner.id);
+  const target = async (name: string, enabled: boolean) => {
+    const item = await createTarget(app, { name, projectId: project.id, endpoint: "https://ci.example.test", job: "release", transport: { kind: "https" } }, owner.id);
     saveTarget(app, { ...item, enabled });
     return item;
   };
-  const missing = target("토큰 없음", true);
-  const unreadable = target("저장소 읽기 실패", true);
-  const disabled = target("꺼진 배포", false);
+  const missing = await target("토큰 없음", true);
+  const unreadable = await target("저장소 읽기 실패", true);
+  const disabled = await target("꺼진 배포", false);
   const get = vault.get;
   const value = "vault-value-not-for-doctor";
   for (const t of [missing, unreadable]) await vault.set(`deploy/${t.id}/username`, value);

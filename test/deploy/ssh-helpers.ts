@@ -3,8 +3,8 @@ import {createAgent} from "../../src/org/agents.ts";
 import {addSource,getSource,saveSource} from "../../src/observe/store.ts";
 import {confirmHost} from "../../src/observe/transport.ts";
 import {deployTunnelProvider} from "../../src/core/hooks.ts";
-import {createTarget,getTarget} from "../../src/deploy/store.ts";
-import {setSecret} from "../../src/deploy/credentials.ts";
+import {getTarget} from "../../src/deploy/store.ts";
+import {createTarget,setSecret} from "../../src/deploy/credentials.ts";
 import {requestCard,verifyTarget} from "../../src/deploy/operations.ts";
 import {deploymentTransport} from "../../src/deploy/transport.ts";
 export async function sshWorld(){
@@ -18,7 +18,7 @@ export async function sshWorld(){
   s.pendingHost={key:"ssh-ed25519 ZmFrZS1vbGQ=",fingerprint:"SHA256:original"};saveSource(w.app,s);confirmHost(w.app,s.id,s.pendingHost.fingerprint,w.owner.id);
   const endpoint=w.target.endpoint.replace("https:","http:");w.state.replyOrigin=endpoint;
   provider.open=async()=>{opens++;return {origin:endpoint,alive:()=>true,close:async()=>{closes++;}};};
-  let target=createTarget(w.app,{name:"SSH Jenkins",projectId:w.project.id,endpoint,job:"release",transport:{kind:"ssh-tunnel",sourceId:s.id},parameters:{}},w.owner.id);
+  let target=await createTarget(w.app,{name:"SSH Jenkins",projectId:w.project.id,endpoint,job:"release",transport:{kind:"ssh-tunnel",sourceId:s.id},parameters:{}},w.owner.id);
   await setSecret(w.app,target.id,"username","jenkins-user",w.owner.id);await setSecret(w.app,target.id,"token",TOKEN,w.owner.id);
   target=await verifyTarget(w.app,target.id,getTarget(w.app,target.id).version,w.owner.id,deploymentTransport);
   const card=()=>requestCard(w.app,target.id,{root:w.root,branch:w.branch,remote:"origin",reason:"fixture SSH deploy",parameters:{}},w.owner.id,deploymentTransport);
