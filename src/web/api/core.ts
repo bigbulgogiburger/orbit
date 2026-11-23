@@ -2,6 +2,7 @@
 import { listApprovals, answerByOf, applyApproval, blockedAnswers, canAnswerApproval, getApproval, receiveApproval } from "../../approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../approvals/kinds.ts";
 import { brainRetired, brainRunInfo, getBrain, lastProbeOf, listBrains, probeBrain, probeGen, probeTicket, recordProbe } from "../../brains/index.ts";
+import { publicBrainProfile } from "../../brains/address.ts";
 import { authOf, keyEnvOf, MODEL_SUGGESTIONS } from "../../brains/auth.ts";
 import { brainKeyPresence, clearBrainKey, deleteBrainWithSecrets, saveBrainWithSecrets, setBrainKey } from "../../brains/secrets.ts";
 import { detectBrains } from "../../brains/detect.ts";
@@ -277,7 +278,7 @@ route("GET", "/api/brains", async ({ app }) => {
   const brains = await Promise.all(listBrains(app).map(async (b) => {
     const keyPresent = authOf(b).mode === "vault-key" ? await brainKeyPresence(app, b.name) : null;
     // lastProbe(ORB-272): 지금 설정에서 사람이 마지막으로 누른 연결 확인 — 설정이 바뀌었으면 null
-    return { ...b, auth: authOf(b), keyPresent, lastProbe: lastProbeOf(app, b, keyPresent), probeGen: probeGen(app, b.name) };
+    return { ...publicBrainProfile(b), auth: authOf(b), keyPresent, lastProbe: lastProbeOf(app, b, keyPresent), probeGen: probeGen(app, b.name) };
   }));
   // 읽기 전용 프로필마다 마지막 확인 결과(없으면 null) — current 가 false 면 지문이 바뀌어 효력이 없다. 지문의 --version 은 이벤트 루프를 막지 않게 함께 기다린다.
   const ro = brains.filter((b) => b.permission === "read-only" && !b.unsupported);

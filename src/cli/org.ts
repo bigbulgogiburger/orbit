@@ -2,6 +2,7 @@
 // 데몬이 떠 있어도 같은 DB(WAL)를 함께 쓰고, 바꾼 것은 이벤트로 남아 웹 화면에 바로 보인다.
 import { userInfo } from "node:os";
 import { getBrain, listBrains, probeBrain } from "../brains/index.ts";
+import { publicBrainProfile } from "../brains/address.ts";
 import { authOf } from "../brains/auth.ts";
 import { brainKeyPresence, clearBrainKey, deleteBrainWithSecrets, saveBrainWithSecrets, setBrainKey } from "../brains/secrets.ts";
 import { readSecretLine } from "./secret-input.ts";
@@ -145,7 +146,7 @@ export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | 
         return EXIT.ok;
       }
       case "brain list": {
-        const bs = await Promise.all(listBrains(app).map(async (b) => ({ ...b, auth: authOf(b), keyPresent: authOf(b).mode === "vault-key" ? await brainKeyPresence(app, b.name) : null })));
+        const bs = await Promise.all(listBrains(app).map(async (b) => ({ ...publicBrainProfile(b), auth: authOf(b), keyPresent: authOf(b).mode === "vault-key" ? await brainKeyPresence(app, b.name) : null })));
         show({ brains: bs }, bs.length === 0 ? "모델을 골라 주세요 - orbit brain add" : bs.map((b) => `${b.name}  [${b.kind}·${b.auth.mode}] ${b.label}${b.auth.mode === "vault-key" ? ` · 키 ${b.keyPresent === true ? "있음" : b.keyPresent === false ? "없음" : "확인 불가"}` : ""}`).join("\n"));
         return EXIT.ok;
       }

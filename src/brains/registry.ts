@@ -8,6 +8,7 @@ import { audit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, intIn, oneOfValue, text } from "../core/errors.ts";
 import { forwardBlockReason, MODEL_KEY_NAMES, outputMasker, SUBSCRIPTION_TOKEN_NAMES, subscriptionTokenAllowed } from "../runner/secrets.ts";
+import { hasModelAddressSecrets, modelAddress, MODEL_ADDRESS_FORMAT, MODEL_ADDRESS_SECRET } from "./address.ts";
 import { authOf, brainSecretValues, keyDestination, keyEnvOf, withBrainKey } from "./auth.ts";
 import { migrateLegacyBrains } from "./migration.ts";
 import { brainKeyPresence, storedBrainKey, withBrainSecrets } from "./secrets.ts";
@@ -46,6 +47,10 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 /** 사용자 프로필을 엄격히 검사한다. 모르는 키·안전하지 않은 값은 통째로 거절. */
 export function parseProfile(v: unknown): BrainProfile {
+  return readProfile(v, false);
+}
+
+function readProfile(v: unknown, stored: boolean): BrainProfile {
   if (!isObj(v)) throw new OrbitError("BAD_INPUT", "모델 프로필은 객체여야 해요");
   const allowed = ["name", "kind", "label", "model", "cli", "envAllow", "auth", "permission", "timeoutSec", "inactivitySec", "location", "options", "windowsSandbox"];
   for (const k of Object.keys(v)) if (!allowed.includes(k)) throw new OrbitError("BAD_INPUT", `모델 프로필의 모르는 키: ${k}`);
@@ -71,6 +76,12 @@ export function parseProfile(v: unknown): BrainProfile {
   const location = v.location === undefined ? "local" : text(v.location, "실행 환경", { max: 40 });
   const options = v.options === undefined ? {} : v.options;
   if (!isObj(options) || JSON.stringify(options).length > 4000) throw new OrbitError("BAD_INPUT", "options 는 4KB 이하 객체");
+  if (!stored && kind === "orbit" && options.baseUrl !== undefined) {
+    const raw = options.baseUrl;
+    const url = typeof raw === "string" ? modelAddress(raw) : null;
+    if (typeof raw !== "string" || url === null) throw new OrbitError("BAD_INPUT", MODEL_ADDRESS_FORMAT);
+    if (hasModelAddressSecrets(raw, url)) throw new OrbitError("BAD_INPUT", MODEL_ADDRESS_SECRET);
+  }
   if (kind === "orbit" && typeof options.keyEnv === "string" && SUBSCRIPTION_TOKEN_NAMES.has(options.keyEnv.toUpperCase())) throw new OrbitError("BAD_INPUT", forwardBlockReason(options.keyEnv)!);
   let auth = authOf({ kind, envAllow });
   if (v.auth !== undefined) {
@@ -105,7 +116,7 @@ function storedProfile(raw: string, name: string): BrainProfile {
   const invalidEnvKey = p.kind === "orbit" && auth.mode === "env" && options.keyEnv !== undefined && (typeof options.keyEnv !== "string" || !MODEL_KEY_NAMES.has(options.keyEnv) || !envAllow.includes(options.keyEnv));
   if (invalidEnvKey || typeof options.keyEnv === "string" && SUBSCRIPTION_TOKEN_NAMES.has(options.keyEnv.toUpperCase())) delete options.keyEnv;
   // 옛 Claude 구독 이름은 추론한 env 방식으로 유지하고, 다른 종류의 이름·맞지 않는 keyEnv는 걸러 읽는다.
-  return parseProfile({ ...v, name, auth, options, envAllow });
+  return readProfile({ ...v, name, auth, options, envAllow }, true);
 }
 
 export function listBrains(app: App): BrainProfile[] {
