@@ -44,6 +44,29 @@ test("expired queue without a matching build stays unknown and reconcile discove
   assert.equal(unresolved(w,d.id),0);assert.equal(w.state.posts,1);
  }finally{await w.close();}
 });
+test("ORB-412 allows a short token overlapping a normal parameter during GET-only reconciliation", async () => {
+  const w = await world();
+  try {
+    const t = getTarget(w.app, w.target.id);
+    t.parameters = { STAGE: { kind: "fixed", value: "production" } };
+    saveTarget(w.app, t);
+    w.state.paramNames.push("STAGE");
+    w.state.xml = w.state.xml.replace("</parameterDefinitions>", "<hudson.model.StringParameterDefinition><name>STAGE</name></hudson.model.StringParameterDefinition></parameterDefinitions>");
+    await verifyTarget(w.app, t.id, t.version, w.owner.id, w.transport);
+    const card = await w.card();
+    w.answer(card);
+    w.state.queueStatus = 401;
+    const d = await execute(w.app, card.id, w.owner.id, seen(card), () => {}, w.transport);
+    assert.equal(d.status, "unknown");
+    assert.equal(unresolved(w, d.id), 1);
+    await assert.doesNotReject(setSecret(w.app, t.id, "token", "prod", w.owner.id));
+    assert.deepEqual(getTarget(w.app, t.id).parameters, t.parameters);
+    w.state.queueStatus = 200;
+    assert.equal((await reconcile(w.app, d.id, w.owner.id, w.transport)).status, "succeeded");
+    assert.equal(unresolved(w, d.id), 0);
+    assert.equal(w.state.posts, 1);
+  } finally { await w.close(); }
+});
 for(const field of ["reason","parameter"] as const)test("base64 token in "+field+" cannot enter a card or any product record",async()=>{
  const w=await world();try{
   const marker=Buffer.from(TOKEN).toString("base64"),t=getTarget(w.app,w.target.id);

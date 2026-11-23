@@ -6,7 +6,7 @@ import { OrbitError, intIn, text } from "../../core/errors.ts";
 import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
 import { assertNameFree, assertTunnelSource, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, openCards, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault, lastVerify } from "../../deploy/store.ts";
-import { assertPublicParameters, clearSecret, createTarget, publicTarget, serialTarget, setSecret, targetSecretSnapshot } from "../../deploy/credentials.ts";
+import { assertPublicParameters, clearSecret, createTarget, holdVaultCheck, publicTarget, restoreMaskedParameters, serialTarget, setSecret, targetSecretSnapshot } from "../../deploy/credentials.ts";
 import { approve } from "../../deploy/card.ts";
 import { execute, requestCard, verifyTarget, reconcile, releaseUnknown, deleteTarget } from "../../deploy/operations.ts";
 import { deploymentTransport } from "../../deploy/transport.ts";
@@ -23,7 +23,7 @@ route("GET","/api/deploy/targets",async c=>{
       if(!one(c.app.db,"SELECT 1 FROM deploy_targets WHERE id=?",id))return;
       const t=getTarget(c.app,id);
       const secrets=await targetSecretSnapshot(c.app,id);
-      return {...publicTarget(t,secrets.forms,secrets.known),settingsLocked:settingsLocked(c.app,id),openCards:openCards(c.app,id),used:targetUsed(c.app,id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,id),secrets:secrets.presence,credentialRefs:{token:"deploy/"+id+"/token",username:"deploy/"+id+"/username"}};
+      return {...publicTarget(t,secrets),settingsLocked:settingsLocked(c.app,id),openCards:openCards(c.app,id),used:targetUsed(c.app,id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,id),secrets:secrets.presence,credentialRefs:{token:"deploy/"+id+"/token",username:"deploy/"+id+"/username"}};
     });
     if(item)result.push(item);
   }
@@ -59,14 +59,18 @@ route("PATCH","/api/deploy/targets/:id",c=>{
         if(input.projectId!==undefined&&input.projectId!==t.projectId)throw new OrbitError("BAD_INPUT","대상의 프로젝트는 바꿀 수 없어요");
         if(typeof input.name==="string"&&input.name.trim()!==t.name.trim())assertNameFree(c.app,t.projectId,input.name,t.id);
         const next=parseSpec({...spec,...input});
-        assertPublicParameters(next.parameters,secrets.forms);
+        if (input.parameters !== undefined) restoreMaskedParameters(next.parameters, t.parameters, secrets);
+        if (JSON.stringify(next.parameters) !== JSON.stringify(t.parameters)) {
+          if (!secrets.known) holdVaultCheck();
+          assertPublicParameters(next.parameters, secrets.matches);
+        }
         Object.assign(t,next);t.configHash=null;delete t.configParts;delete t.configUnread;t.enabled=false;
         if(!settingsLocked(c.app,t.id))assertTunnelSource(c.app,t); // 잠긴 대상은 saveTarget 이 설정 변경을 거절한다
         if(!settingsLocked(c.app,t.id))delete t.transportIdentity;
       }
       t.version++;saveTarget(c.app,t);
       audit(c.app,c.actor,"deploy.target.update",t.id,{version:t.version,fields:Object.keys(c.body).filter(k=>k!=="version")}); // 필드 이름만 — 값은 넣지 않는다(D-003)
-      return publicTarget(t,secrets.forms,secrets.known);
+      return publicTarget(t,secrets);
     });
   });
 });
