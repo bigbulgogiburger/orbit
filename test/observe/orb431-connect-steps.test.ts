@@ -14,10 +14,11 @@ import { all } from "../../src/core/db.ts";
 import { getLocation } from "../../src/exec/index.ts";
 import { prepareSshPin } from "../../src/exec/ssh-pin.ts";
 import { getSource, injectTool } from "../../src/observe/index.ts";
-import { saveSource } from "../../src/observe/store.ts";
+import { incidentFor, saveSource } from "../../src/observe/store.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, addRepo, createProject, setMember } from "../../src/org/projects.ts";
+import { getWork, transitionWork } from "../../src/org/work.ts";
 import { git } from "../../src/runner/git.ts";
 import { fakeBin } from "../exec/helpers.ts";
 import { cleanupAll, commit, initRepo, tmp } from "../runner/helpers.ts";
@@ -265,7 +266,7 @@ test("S4 FIN2 D3-4 a changed metric host key reports saved issues and a retry do
   const incidentNotices = () => all(w.app.db, "SELECT id FROM notifications WHERE project_id = ? AND kind = ?", w.project.id, "observe.incident");
   const [issue] = issues();
   assert.ok(issue);
-  assert.deepEqual(error.detail, { reason: "metrics-host-changed", next: "host-changed", created: 1, issueIds: [issue.id] });
+  assert.deepEqual(error.detail, { reason: "metrics-host-changed", next: "host-changed", created: 1, updated: 0, issueIds: [issue.id] });
   assert.doesNotMatch(partial.text, /Host key verification failed|checkout could not load the order record/);
   assert.ok(!partial.text.includes(key));
   const saved = getSource(w.app, w.id);
@@ -288,6 +289,52 @@ test("S4 FIN2 D3-4 a changed metric host key reports saved issues and a retry do
   assert.equal(getSource(w.app, w.id).setupPending, undefined);
   assert.deepEqual(issues(), [issue]);
   assert.equal(incidentNotices().length, 1);
+});
+
+test("S4 FIN3 D4-2 reports the existing issue that a partial save reopens", async t => {
+  const w = await fixture(t, undefined, false, true);
+  const log = "ERROR checkout could not load the order record\n";
+  let failMetric = false;
+  injectTool(w.app, async (cli, args) => {
+    const command = args.at(-1)!;
+    const changed = failMetric && command.includes("/proc/meminfo");
+    if (cli === "ssh") assert.ok(args.includes("StrictHostKeyChecking=yes"));
+    const stdout = cli === "ssh-keyscan" ? `fixture ssh-ed25519 ${key}\n`
+      : command.startsWith("'tail'") ? log : "";
+    return { started: true, exitCode: changed ? 255 : 0, stdout, stderr: changed ? "Host key verification failed.\n" : "",
+      timedOut: false, truncated: false, bytes: Buffer.from(stdout) };
+  });
+  const trial = { steps: true, read: true, expectedFingerprint: fingerprint };
+  assert.equal(((await w.api.post(w.path + "/probe", trial)).json as Reply).steps[4]?.state, "ok");
+  const original = await w.api.post(w.path + "/finish-setup");
+  assert.equal(original.status, 200, original.text);
+  const { readResult } = original.json as { readResult: { created: number; issueIds: string[] } };
+  assert.equal(readResult.created, 1);
+  const [issueId] = readResult.issueIds;
+  assert.ok(issueId);
+  assert.equal(transitionWork(w.app, issueId, "cancelled", w.owner.id).status, "cancelled");
+  const notices = () => all<{ ref: string }>(w.app.db, "SELECT ref FROM notifications WHERE project_id = ? AND kind = ?", w.project.id, "observe.incident").map(row => row.ref);
+  const issueRef = `#/work/${issueId}`;
+  assert.deepEqual(notices(), [issueRef]);
+
+  const source = getSource(w.app, w.id);
+  const draft = await w.api.post("/api/observe/sources", { projectId: source.projectId, agentId: source.agentId, name: "follow-up", setupPending: true,
+    connection: { ...source.connection, log: { kind: "tail", path: "/var/log/follow-up.log", lines: 5 } }, metrics: { ...source.metrics, enabled: true } });
+  assert.equal(draft.status, 200, draft.text);
+  const { id } = draft.json as { id: string };
+  const path = `/api/observe/sources/${id}`;
+  assert.equal(((await w.api.post(path + "/probe", trial)).json as Reply).steps[4]?.state, "ok");
+  failMetric = true;
+  const partial = await w.api.post(path + "/finish-setup");
+  assert.equal(partial.status, 409, partial.text);
+  assert.deepEqual((partial.json as { error: { detail: unknown } }).error.detail,
+    { reason: "metrics-host-changed", next: "host-changed", created: 0, updated: 1, issueIds: [issueId] });
+  assert.doesNotMatch(partial.text, /checkout could not load the order record|follow-up\.log/);
+  assert.equal(getSource(w.app, id).setupPending, true);
+  assert.equal(getWork(w.app, issueId).status, "todo");
+  assert.equal(incidentFor(w.app, issueId)?.count, 2);
+  assert.deepEqual(incidentFor(w.app, issueId)?.sourceIds, [w.id, id]);
+  assert.deepEqual(notices(), [issueRef, issueRef]);
 });
 
 test("S4 fix4 Windows-style keyscan returns its first key in about six seconds", { timeout: 40_000 }, async t => {
