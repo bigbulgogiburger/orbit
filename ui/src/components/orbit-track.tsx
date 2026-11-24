@@ -12,7 +12,9 @@ export type OrbitTrackProps = {
 };
 
 export function OrbitTrack({ steps, variant = "track", size = 22, agent, live }: OrbitTrackProps) {
-  if (steps.length === 0) return <span className="ot-single">단계를 확인 못 했어요</span>;
+  const noStage = live === "ended" || live === "failed" || live === "cancelled" || live === "held" || live === "waiting"
+    ? "단계 기록 없음" : "단계를 확인 못 했어요";
+  if (steps.length === 0) return <span className="ot-single">{noStage}</span>;
   if (steps.length === 1 && variant !== "mini") {
     return <span className="ot-single">{steps[0]!.label} 한 단계만 하는 실행</span>;
   }
@@ -20,7 +22,7 @@ export function OrbitTrack({ steps, variant = "track", size = 22, agent, live }:
   const completed = steps.findLastIndex(step => step.state === "done");
   const index = current < 0 ? completed : current;
   const fill = steps.length > 1 ? Math.round(100 * Math.max(0, index) / (steps.length - 1)) : 0;
-  const label = index < 0 ? "단계를 확인 못 했어요" : `진행 ${index + 1}/${steps.length} · ${steps[index]!.label}`;
+  const label = index < 0 ? noStage : `진행 ${index + 1}/${steps.length} · ${steps[index]!.label}`;
   const labels = variant === "labels";
 
   if (variant === "mini") {

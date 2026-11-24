@@ -20,11 +20,11 @@ import { useDir } from "@/hooks/use-directory";
 import { enc, get, post } from "@/lib/api";
 import { FIX_LABEL, checkFailText, gapText, gapView, headerPrimary, isNoPolicy } from "@/lib/check-help";
 import { ANSWERED_ELSEWHERE, type AnswerMark, type RepoRange, aiReviewTitle, answeredElsewhere, decideWhy, noDecisionOf, priorAnswerNote, cardStatusOf, cardStatusText, gitApplyTargetOf, gitApplyText, needIssue, openCardLead, recommendVisible, otherBadgeKey, rangeUrl, repoRangeOf, staleText, versionBadgeKey, versionLine, waitingCards } from "@/lib/decision";
-import { type GateRefusal, type MergeGate, type MergeResult, MERGED_NOW_MS, branchName, gateForCard, keepMergedNow, mergedCardState, canSubmitMerge, nothingToMerge, shownGate, keepRefusal, refusalFor, type GateRefusals } from "@/lib/merge-gate";
+import { type GateRefusal, type MergeGate, type MergeResult, MERGED_NOW_MS, branchName, gateForCard, keepMergedNow, mergedCardState, gateReasonText, canSubmitMerge, nothingToMerge, shownGate, keepRefusal, refusalFor, type GateRefusals } from "@/lib/merge-gate";
 import { focusSection } from "@/lib/focus-section";
 import { WHY_VIEWER, WHY_VIEWER_ACTION } from "@/lib/permissions";
 import { ANSWER, recommendLine, STATE } from "@/lib/labels";
-import { bumpChange, mergeRequests, sessionStore, toast, useStore, withMergeRequest } from "@/lib/store";
+import { bumpChange, mergeRequests, sessionChangeStore, sessionStore, toast, useStore, withMergeRequest } from "@/lib/store";
 import type { AuditEntry, CardState, ProjectDetail } from "@/lib/types";
 
 function confirmationEvidenceOf(view: CardState["view"]): ConfirmationEvidence | undefined {
@@ -98,6 +98,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const prov = useApi<Provenance>(rangeUrl(`${base}/provenance`, range));
   const err = proj.error ?? card.error;
   const session = useStore(sessionStore);
+  const sessionChanged = useStore(sessionChangeStore) !== null;
   // 검사·AI 리뷰·카드 받기·답·적용은 이 프로젝트의 결정 권한(서버 asApprover)이 있는 사람만 — 꺼짐 + 이유 한 줄(ORB-244).
   const viewer = session?.person.role === "viewer";
   const why = viewer ? WHY_VIEWER_ACTION : decideWhy(session?.person ?? null, proj.data?.members);
@@ -364,8 +365,9 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
         || r === "STALE" && resolvesApprovalStale
         || (r === "NO_REVIEW" || r === "AI_REVIEW_FAILED") && action.requiresHumanReview)
       && executableGate.blockers.every(b => b.code === "NO_APPLIED_APPROVAL");
+    const holdReason = executableGate?.explain[0];
     const mergeBlock = !executableGate ? gate.error ? "merge 판정을 읽지 못했어요. 다시 읽어 주세요." : "merge 판정을 확인하고 있어요."
-      : executableGate.verdict === "HOLD" && !resolvesHold ? executableGate.explain[0]?.text ?? "merge 게이트에서 보류 이유를 확인해 주세요." : null;
+      : executableGate.verdict === "HOLD" && !resolvesHold ? holdReason ? gateReasonText(holdReason) : "merge 게이트에서 보류 이유를 확인해 주세요." : null;
     const merge = { step: "execute", text: action.requiresHumanReview ? `읽은 범위를 기록하고 ${branch} 에 합쳐요` : `${branch} 에 합쳐요` } as const;
     return {
       label,
@@ -419,6 +421,9 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     : approved || serverApproved ? "승인은 적용됐어요. merge 게이트의 남은 이유를 확인해 주세요." : stText.detail;
   const cardStatusKey = mergeReady && !approved ? "PASS" : st.kind === "void" ? "VOID"
     : latest && (st.kind === "open" || st.kind === "answered" || st.kind === "effective" || st.kind === "recorded") ? versionBadgeKey(latest) : undefined;
+  const primaryChoice = choice(decisionAnswer, applyTarget ? "이어서 적용" : `승인하고 ${branch} 에 merge`, mergeAnswer);
+  const openCardReady = canAnswer && supersededApproval && resolvesApprovalStale && gateDecision?.answer === "approve"
+    && !!c.viewHash && !sessionChanged && !ownsDecision && blocked === null && primaryChoice.disabledReason === null;
   const decisionActions = <section id="decision-card" tabIndex={-1} aria-label="결정 카드" className="space-y-3 min-w-0">
     {canIssue && issueButton}
     {prior && <p className="text-[13px] text-muted-foreground">{prior}</p>}
@@ -439,7 +444,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
         { label: "push", state: pushedNow ? "done" : merged ? "now" : "next" },
         { label: "배포", state: "next" },
       ]}
-      primary={{ ...choice(decisionAnswer, applyTarget ? "이어서 적용" : `승인하고 ${branch} 에 merge`, mergeAnswer), confirm: mergeAnswer ? confirmMerge : undefined }}
+      primary={{ ...primaryChoice, confirm: mergeAnswer ? confirmMerge : undefined }}
       defer={canAnswer && v.options.some(o => o.answer === "hold") ? choice("hold", "보류", false) : undefined}
       reject={canAnswer && v.options.some(o => o.answer === "reject") ? choice("reject", "거절", false) : undefined}
       applyOnly={mergeAnswer && (canAnswer || applyTarget) ? choice("approve", "merge는 나중에 · 승인만 적용해 두기", false) : undefined}
@@ -490,7 +495,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
         <RepoChanges base={base} head={v.head} from={v.base} onSummary={setChangeTotals} />
       </div>
       <div className="order-3 min-w-0 space-y-7 min-[960px]:col-start-1 min-[960px]:row-start-2">
-        <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} decisionHere={ownsDecision || (latest !== undefined && !hideReady && !serverApproved)} confirmedMerge={combined} fixes={gateFixes} onPushReady={setPushReady} onMerged={rememberMerge} settling={settling} mergeInProgress={mergeRequest !== undefined} merging={merging} onPushed={setPushedNow} onRefusal={takeRefusal} refusal={refusal} onPushBusy={setPushing} targets={targets} />
+        <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} decisionHere={ownsDecision || (latest !== undefined && !hideReady && !serverApproved)} confirmedMerge={combined} openCardReady={openCardReady} fixes={gateFixes} onPushReady={setPushReady} onMerged={rememberMerge} settling={settling} mergeInProgress={mergeRequest !== undefined} merging={merging} onPushed={setPushedNow} onRefusal={takeRefusal} refusal={refusal} onPushBusy={setPushing} targets={targets} />
         {merged && deployPanel}
         <ProvenancePanel p={prov.data} />
         <Section title="카드 버전"><ListGroup empty={<EmptyState compact title={noDecision !== null ? "결정 카드가 없어요" : "이 변경의 결정 카드를 아직 받지 않았어요"} hint={noDecision !== null ? "결정할 것이 없는 변경이라 카드를 받지 않아요." : "답하기에서 결정 카드를 받아 주세요."}

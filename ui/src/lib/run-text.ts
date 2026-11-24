@@ -86,7 +86,7 @@ const ADMISSION: Record<string, string> = {
   BUDGET_UNPRICED: "가격을 모르는 사용량이 이번 예산 집계 기간에 있어 시작하지 않았어요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
   BUDGET_UNSETTLED: "아직 끝나지 않았거나 사용량을 못 센 실행이 있어요. 예산에서 실행 상태를 확인해 주세요.",
   BUDGET_RESERVED: "지금 도는 실행까지 세면 실행 횟수 한도가 차서 시작하지 않았어요. 예산 화면에서 한도를 확인해 주세요.",
-  BUDGET_SPARE: "실행 횟수 한도 직전이라 자동 일(스킬 요약)을 건너뛰었어요 - 남은 자리는 위임에 남겨 뒀어요. 요약이 필요하면 스킬 화면에서 직접 요청해 주세요.",
+  BUDGET_SPARE: "실행 횟수 한도 때문에 스킬 요약을 건너뛰었어요. 남은 횟수는 사람이 시작하는 위임에 남겨 둬요. 요약이 필요하면 스킬 화면에서 직접 요청해 주세요.",
   BUDGET_UNKNOWN_USAGE: "사용량을 모르는 실행이 이번 예산 집계 기간에 있어 시작하지 않았어요. 예산 화면에서 확인해 주세요.",
   BUDGET_UNAVAILABLE: "예산을 읽지 못해 시작하지 않았어요. 잠시 뒤 다시 해 주세요.",
   // 사람 없이 이 PC 에서 코드를 돌릴 조건이 없음(ORB-291 Z-24) — 다음 길은 nextSteps(실행 장소·무인 허용 카드)
@@ -126,7 +126,7 @@ function codeText(code: string, deploy = false): string | null {
 export const outcomeLabel = (code: string): string => (isCode(code) ? (codeText(code) ?? "다른 결과") : code);
 
 /** 실행 줄 글 — 본문(text)은 늘 한국어 문장, 원래 코드는 code·reasonCode(작은 표지)로만. hash 는 변경을 담은 커밋이며 별도 고정폭 칸에 보인다. */
-export type RunLine = { text: string; code: string | null; reason: string | null; reasonCode: string | null; hash?: string };
+export type RunLine = { text: string; code: string | null; reason: string | null; reasonCode: string | null; detail?: string; hash?: string };
 
 /** 예전 위임 요약의 검사·리뷰·카드 정보를 읽는다. 커밋은 본문과 별도로 보인다. */
 const CANDIDATE = /^후보 ([0-9a-f]{7,40}) · 검사 ([A-Z_]+|통과|보류|실패|미검증|미실행|오래됨)( · 리뷰 (?:있음|없음))?( · 결정 카드 v\d+)?(.*)$/;
@@ -260,7 +260,10 @@ function runLineRaw(r: R): RunLine {
   }
   if (rawReason === "") return { text, code, reason: null, reasonCode: null };
   if (r.kind === "skill-summary") {
-    const skill = skillSummaryReason(rawReason);
+    const skill = skillSummaryReason(outcome === "BUDGET_SPARE" && !rawReason.startsWith("BUDGET_SPARE:") ? `BUDGET_SPARE: ${rawReason}` : rawReason);
+    if (skill.code === "BUDGET_SPARE") {
+      return { text: ADMISSION.BUDGET_SPARE!, code: skill.code, reason: null, reasonCode: null, detail: skill.detail };
+    }
     const lead = text.replace(/\.?$/, ".");
     if (skill.text === lead || skill.text.startsWith(`${lead} `)) {
       return { text, code, reason: skill.text.slice(lead.length).trim() || null, reasonCode: skill.code ?? (isCode(outcome) ? outcome : null) };
@@ -298,6 +301,13 @@ export function reviewBadge(r: Pick<R, "kind" | "status" | "outcome">, text: str
   const outcome = (r.outcome ?? "").trim();
   if (REVIEW_STATES.has(outcome)) return outcome;
   return /지적 없음/.test(text) ? "NO_FINDINGS" : "UNKNOWN";
+}
+
+/** 실행 줄 공통 표지. 위임 자체가 끝났어도 후보 검사가 실패했으면 검사 결과를 보여요. */
+export function runBadge(r: R, text: string): string {
+  if (r.status === "succeeded" && r.kind === "delegate" && r.outcome === "candidate"
+    && (r.refs?.checkState === "FAILED" || text.startsWith("검사 실패."))) return "check-failed";
+  return reviewBadge(r, text) ?? r.status;
 }
 
 export const runHeadWraps = (r: Pick<R, "status" | "outcome"> & Partial<Pick<R, "kind">>): boolean => r.status === "held" || r.status === "failed" || r.status === "cancelled"

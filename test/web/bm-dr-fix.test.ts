@@ -13,11 +13,13 @@ import * as checkHelp from "../../ui/src/lib/check-help.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import * as permissions from "../../ui/src/lib/permissions.ts";
 import { createOneAct } from "../../ui/src/lib/one-act.ts";
+import { STALE_OWN_ANSWER_TEXT } from "../../src/merge/gate.ts";
 import { mergeNow } from "../../src/merge/merge.ts";
 import { runCheck } from "../../src/runner/check.ts";
 import { runReview } from "../../src/runner/review.ts";
 import { answerGitCard, applyGitCard, cardState, issueGitCard } from "../../src/web/gitcards.ts";
 import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
+import { activityRender } from "../helpers/activity-render.ts";
 import { renderPanel } from "../helpers/merge-gate-render.ts";
 import { decide, gateOf, mergeWorld, oidOf, web } from "../merge/helpers.ts";
 import { commit } from "../runner/helpers.ts";
@@ -29,7 +31,7 @@ const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.
 const flat = (n: any): any[] => (Array.isArray(n) ? n.flatMap(flat) : n === null || typeof n !== "object" ? [] : [n, ...(n.children ?? []).flatMap(flat)]);
 const textOf = (n: any): string => (Array.isArray(n) ? n.map(textOf).join("") : n === null || n === undefined || typeof n === "boolean" ? "" : typeof n !== "object" ? String(n) : (n.children ?? []).map(textOf).join(""));
 
-type Opts = { card?: Record<string, unknown>; role?: string; gate?: unknown; gateRefreshing?: boolean; gateError?: Error; noPolicy?: boolean; changeTotals?: unknown; io?: act.DecisionIo };
+type Opts = { card?: Record<string, unknown>; role?: string; sessionChanged?: boolean; gate?: unknown; gateRefreshing?: boolean; gateError?: Error; noPolicy?: boolean; changeTotals?: unknown; io?: act.DecisionIo };
 function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
   const card = { available: true, cardId: "card", viewHash: "view", view, latest: null, versions: [], ...o.card };
   const module = { exports: {} as Record<string, any> };
@@ -58,9 +60,9 @@ function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: o.io?.post ?? (async () => ({})) };
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
       if (name === "@/lib/labels") return { recommendLine, ANSWER: { approve: "승인", reject: "거절", hold: "보류" }, STATE: {} };
-      if (name === "@/lib/store") return { bumpChange() {}, toast() {}, mergeRequests: "merges", sessionStore: {},
+      if (name === "@/lib/store") return { bumpChange() {}, toast() {}, mergeRequests: "merges", sessionStore: {}, sessionChangeStore: "session-change",
         withMergeRequest: (_path: string, _seen: unknown, run: () => unknown) => run(),
-        useStore: (key: unknown) => key === "merges" ? new Map() : { person: { id: "p", role: o.role ?? "owner" } } };
+        useStore: (key: unknown) => key === "merges" ? new Map() : key === "session-change" ? o.sessionChanged ?? null : { person: { id: "p", role: o.role ?? "owner" } } };
       return names;
     },
   });
@@ -151,13 +153,15 @@ for (const renew of [false, true]) test(renew
 test("RF1 D3-1 only a confirmed card remedy can clear approval STALE", () => {
   const card = { latest: 1, versions: [ver({ state: "OPEN", answer: null })] };
   const approval = { cardId: "card", answer: null, pending: null, effective: false };
-  const stale = { code: "STALE", fix: "card", text: "새 카드를 받아 다시 정해 주세요." };
-  const gate = { verdict: "HOLD", reasons: ["STALE"], blockers: [], explain: [stale], head: VIEW.head, base: VIEW.base,
+  const stale = { code: "STALE", fix: "card", text: "새 카드를 받아 다시 정해 주세요." } as const;
+  const gate: mergeGate.MergeGate = { verdict: "HOLD", reasons: ["STALE"], blockers: [], explain: [stale], head: VIEW.head, base: VIEW.base,
     headTree: VIEW.tree, gateHash: "gate", targetRef: "refs/heads/main", targetOid: VIEW.base, resultTree: "result", checkedOut: null,
-    evidence: { decision: approval, check: { state: "PASS", receiptId: "check" } } };
-  const reason = (overrides: object, currentCard = card) => flat(renderRepo(VIEW, { card: currentCard, gate: { ...gate, ...overrides } }))
+    evidence: { decision: approval, check: { state: "PASS", label: "통과", receiptId: "check" },
+      ai: { state: "NO_FINDINGS", label: "지적 없음", reviewId: "review", reason: null }, humanReviews: [], openFindings: [] },
+    projectId: "project", changeId: "change", policy: null, requiredScopes: [], branches: [], recentMerges: [], notes: [] };
+  const reason = (overrides: object, currentCard: Record<string, unknown> = card) => flat(renderRepo(VIEW, { card: currentCard, gate: { ...gate, ...overrides } }))
     .find(n => n.type === "DecidePanel").props.primary.disabledReason;
-  const withApproval = (value: object) => ({ evidence: { ...gate.evidence, decision: { ...approval, ...value } } });
+  const withApproval = (value: object) => ({ evidence: { ...gate.evidence!, decision: { ...approval, ...value } } });
   for (const unresolved of [withApproval({ answer: "approve" }), withApproval({ pending: undefined }), withApproval({ cardId: "other-card" }),
     { explain: [{ ...stale, fix: undefined }] }, { reasons: ["STALE", "REQUIRED_FINDING_OPEN"] }]) {
     assert.ok(reason(unresolved), JSON.stringify(unresolved));
@@ -168,6 +172,23 @@ test("RF1 D3-1 only a confirmed card remedy can clear approval STALE", () => {
     ver({ version: 3, state: "OPEN", answer: null }),
   ] };
   assert.ok(reason(withApproval({ answer: "approve" }), openRenewal), "a prior applied version is still active");
+  const superseded = { latest: 3, versions: openRenewal.versions.filter(v => v.version !== 2) };
+  const sameApproval = withApproval({ answer: "approve" });
+  assert.equal(reason(sameApproval, superseded), null, "an applied and superseded approval allows a confirmed new version");
+  assert.ok(reason(sameApproval, { ...superseded, invalid: ["2.json"] }), "an unreadable card file could contain a competing applied version");
+
+  const staleGate: mergeGate.MergeGate = { ...gate, ...sameApproval, explain: [{ ...stale, text: STALE_OWN_ANSWER_TEXT }] };
+  const staleText = (opts: Opts, g = staleGate) => {
+    const panel = flat(renderRepo(VIEW, { card: superseded, gate: g, ...opts })).find(n => n.type === "MergeGatePanel").props;
+    const view = renderPanel(g, [], async () => ({}), false, { openCardReady: panel.openCardReady });
+    return textOf(flat(view.tree).find(n => n.props["aria-label"] === "보류 이유"));
+  };
+  assert.match(staleText({}), /앞선 승인은 효력을 잃었어요\. 새 카드가 열려 있으니 아래에서 다시 정해 주세요\./);
+  for (const opts of [{ role: "viewer" }, { sessionChanged: true }, { card: openRenewal }, { card: { ...superseded, invalid: ["2.json"] } }, { card: { ...superseded, viewHash: "changed" } }]) {
+    assert.ok(staleText(opts).includes(STALE_OWN_ANSWER_TEXT), "주 단추가 꺼져 있으면 서버 이유를 보존해요");
+  }
+  const otherReason = "다른 변경에서 받은 승인이 낡았어요.";
+  assert.ok(staleText({}, { ...staleGate, explain: [{ ...stale, text: otherReason }] }).includes(otherReason));
   const pending = withApproval({ answer: "approve", pending: "approve" });
   assert.ok(reason(pending, { latest: 1, versions: [ver({ identityVerified: false })] }), "unverified approval");
   assert.equal(reason(pending, { latest: 1, versions: [ver({})] }), null);
@@ -195,8 +216,8 @@ test("RF1 M3-1 keeps cached HOLD reasons and remedies while refreshing without s
     get: async <T>() => ({}) as T,
     post: async <T>(path: string) => { writes.push(path.split("/").at(-1)!); return {} as T; },
   };
-  const view = (refreshing: boolean) => {
-    const repo = renderRepo(VIEW, { gate, gateRefreshing: refreshing, io });
+  const view = (refreshing: boolean, role = "owner") => {
+    const repo = renderRepo(VIEW, { gate, gateRefreshing: refreshing, io, role });
     const panel = flat(repo).find(n => n.type === "MergeGatePanel").props;
     return flat(renderPanel(gate, [undefined, "처리 이유"], io.post, refreshing, { fixes: panel.fixes }).tree);
   };
@@ -217,6 +238,20 @@ test("RF1 M3-1 keeps cached HOLD reasons and remedies while refreshing without s
   for (const ready of flat(list(initial)).filter(n => n.type === "ActionButton")) {
     assert.equal(ready.props.disabled, false);
     await ready.props.onAct(null);
+  }
+  assert.deepEqual(writes, ["check", "review"]);
+  const viewerRemedies = flat(list(view(false, "viewer"))).filter(n => n.type === "ActionButton");
+  assert.deepEqual(Array.from(viewerRemedies, n => textOf(n).trim()), ["검사 실행", "AI 리뷰"]);
+  const render = activityRender(Date.now(), { components: ["common"], mocks: { "@/lib/store": { useStore: () => null } } });
+  for (const button of viewerRemedies) {
+    const html = render("ActionButton", { ...button.props, children: textOf(button) });
+    const tag = /<button\b[^>]*>/.exec(html)?.[0] ?? "";
+    assert.match(tag, /\bdisabled=""/);
+    const reason = /aria-describedby="([^"]+)"/.exec(tag)?.[1];
+    assert.ok(reason);
+    assert.ok(html.includes(`id="${reason}"`));
+    assert.match(html, />보기만 할 수 있어요\.<\/p>/);
+    await assert.rejects(button.props.onAct(null), { message: permissions.WHY_VIEWER_ACTION });
   }
   assert.deepEqual(writes, ["check", "review"]);
   for (const unread of [renderPanel(undefined, [], io.post), renderPanel(gate, [], io.post, false, { error: new Error("read failed") })]) {

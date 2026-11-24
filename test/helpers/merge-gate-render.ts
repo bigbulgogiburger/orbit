@@ -10,7 +10,7 @@ const source = readFileSync(new URL("../../ui/src/components/merge-gate.tsx", im
 
 /** 머지 게이트 칸을 진짜 소스로 그린다(React 없이 — jsx 를 객체로). useState 는 순서대로 미리 준 값. */
 export function renderPanel(gate: mergeGate.MergeGate | undefined, states: unknown[], post: (path: string, body: unknown) => Promise<unknown>, refreshing = false,
-  { error = null, settling = false, fixes }: { error?: Error | null; settling?: boolean; fixes?: Record<string, unknown> } = {}) {
+  { error = null, settling = false, fixes, openCardReady }: { error?: Error | null; settling?: boolean; fixes?: Record<string, unknown>; openCardReady?: boolean } = {}) {
   const module = { exports: {} as Record<string, any> };
   const sets: unknown[][] = Array.from({ length: 8 }, () => []);
   let i = 0;
@@ -33,6 +33,6 @@ export function renderPanel(gate: mergeGate.MergeGate | undefined, states: unkno
       return names;
     },
   });
-  const tree = module.exports.MergeGatePanel({ base: "/api/x", settling, fixes, gate: { data: gate, error, refreshing, reload: () => reloads.push(1) }, setTarget() {} });
+  const tree = module.exports.MergeGatePanel({ base: "/api/x", settling, fixes, openCardReady, gate: { data: gate, error, refreshing, reload: () => reloads.push(1) }, setTarget() {} });
   return { tree, sets, reloads };
 }

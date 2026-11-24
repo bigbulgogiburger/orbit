@@ -53,9 +53,9 @@ export function gapView(g: string): { text: string; code: string | null } {
   if ((m = /^검사 영수증이 오래됐다\((.+?)\) — 'orbit check run' 을 다시 해야 한다$/.exec(g))) return { text: `검사 기록이 오래됐어요${why(m[1]!)} - ${RUN_CHECK}`, code: m[1]! === "?" ? null : m[1]! };
   if (/^검사 영수증이 없다 — 'orbit check run' 이 필요하다$/.test(g)) return { text: `검사 기록이 없어요 - ${RUN_CHECK}`, code: null };
   if ((m = /^AI 리뷰가 오래됐다\((.+?)\)$/.exec(g))) return { text: `AI 리뷰가 오래됐어요${why(m[1]!)} - 「AI 리뷰」를 다시 돌려 주세요`, code: m[1]! === "?" ? null : m[1]! };
-  if (g === "AI 리뷰가 없다 — 머지 게이트는 AI 리뷰나 사람 검토 기록을 요구한다") return { text: "AI 리뷰가 없어요 - 머지 게이트는 AI 리뷰나 사람 검토 기록이 있어야 해요", code: null };
+  if (g === "AI 리뷰가 없다 — 머지 게이트는 AI 리뷰나 사람 검토 기록을 요구한다") return { text: "AI 리뷰가 없어요. merge 게이트에는 AI 리뷰나 사람 검토 기록이 필요해요.", code: null };
   if ((m = /^AI 리뷰가 실패·중단됐다(.*)$/.exec(g))) return { text: `AI 리뷰가 실패·중단됐어요${m[1]}`, code: null };
-  if ((m = /^검사는 통과했지만 보류 이유가 있다: (.+)$/.exec(g))) return { text: "검사는 통과했지만 보류 이유가 있어요 - 아래 머지 게이트의 이유 줄을 봐 주세요", code: m[1]! };
+  if ((m = /^검사는 통과했지만 보류 이유가 있다: (.+)$/.exec(g))) return { text: "검사는 통과했지만 보류 이유가 있어요. 아래 merge 게이트에서 이유를 확인해 주세요.", code: m[1]! };
   if ((m = /^검사 결과를 믿을 수 없다\(미검증\): (.+)$/.exec(g))) return { text: `검사 결과를 믿을 수 없어요(미검증) - ${RUN_CHECK}`, code: m[1]! };
   if ((m = /^검사가 실행되지 못했다: (.+)$/.exec(g))) return { text: `검사가 실행되지 못했어요 - ${RUN_CHECK}`, code: m[1]! };
   if ((m = /^(.*)AI 리뷰 상태를 알 수 없다$/.exec(g))) return { text: `${m[1]}AI 리뷰 상태를 알 수 없어요`, code: null };
@@ -104,7 +104,8 @@ export function humanApproveWhy(check: { state: string; receiptId: string | null
 /** 「병합」이 꺼진 이유를 눈에 보이게(title 만이 아니라). */
 export const MERGE_OFF_TEXT = "판정이 통과일 때만 합칠 수 있어요 - 위 보류 이유를 먼저 풀어 주세요";
 /** 합칠 것이 없는 변경(head 가 이미 대상 가지에 있음)의 「병합」 꺼짐 이유 — 위 '풀지 않아도 돼요'와 엇갈리지 않게 풀라고 하지 않는다(ORB-328 1~4). */
-export const nothingMergeText = (branch: string): string => `합칠 것이 없어요 - head 가 이미 ${branch} branch 에 들어 있어요`;
+export const endCommitInTargetText = (branch: string): string => `끝 커밋이 이미 ${branch} branch에 들어 있어요.`;
+export const nothingMergeText = (branch: string): string => `합칠 것이 없어요. ${endCommitInTargetText(branch)}`;
 
 /** 실패 이름 칸 머리 — 보이는 수와 전체 수(상한을 넘으면 그렇다고). 이름을 못 찾았으면 로그로 안내. */
 export function failuresHead(shown: number, total: number): string {

@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { fieldName, invalidWhy } from "../../ui/src/lib/form-why.ts";
 import { waitsOn } from "../../ui/src/lib/pickup.ts";
-import { reviewBadge } from "../../ui/src/lib/run-text.ts";
+import { runBadge } from "../../ui/src/lib/run-text.ts";
 import { START_MODE } from "../../ui/src/lib/setup.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -116,12 +116,12 @@ test("이슈 대화: 예시를 누르면 초점이 첫 말 칸으로 가고(단�
 test("홈: 없는 곳을 가리키지 않고, 끝난 AI 리뷰를 초록 '성공'으로 그리지 않는다", () => {
   const home = ui("pages/home.tsx");
   assert.match(home, /const where = hiddenWhere\(hidden, showNews && filter !== "run"\);/, "Run 기록 거르기에서는 알림 줄이 아래에 없다");
-  assert.match(home, /if \(item\.run\) return <StateBadge k=\{reviewBadge\(item\.run, runLine\(item\.run\)\.text\) \?\? item\.run\.status\} \/>;/);
-  assert.match(home, /r\.status === "succeeded" \? \(reviewBadge\(r, line\.text\) === null \? "ok" : "info"\)/);
+  assert.match(home, /const runState = runBadge\(r, line\.text\);/);
+  assert.match(home, /if \(item\.runState\) return <StateBadge k=\{item\.runState\} \/>;/);
   // '지적 없음'은 승인이 아니다 - 끝난 리뷰는 리뷰 결과 표지로
-  assert.equal(reviewBadge({ kind: "review", status: "succeeded", outcome: "NO_FINDINGS" }, ""), "NO_FINDINGS");
-  assert.equal(reviewBadge({ kind: "review", status: "succeeded", outcome: null }, "뜻 모를 답"), "UNKNOWN", "모르는 리뷰 결과는 성공이 아니다");
-  assert.equal(reviewBadge({ kind: "delegate", status: "succeeded", outcome: null }, ""), null);
+  assert.equal(runBadge({ kind: "review", status: "succeeded", outcome: "NO_FINDINGS" }, ""), "NO_FINDINGS");
+  assert.equal(runBadge({ kind: "review", status: "succeeded", outcome: null }, "뜻 모를 답"), "UNKNOWN", "모르는 리뷰 결과는 성공이 아니다");
+  assert.equal(runBadge({ kind: "delegate", status: "succeeded", outcome: null }, ""), "succeeded");
   // 결정·막힘 줄은 왜 지금인지가 한 줄에서 잘리지 않는다
   assert.match(home, /<span className=\{wrap \? "line-clamp-2 break-words" : "block truncate"\} title=\{metaText\}>/);
 });

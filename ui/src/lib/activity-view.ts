@@ -130,7 +130,7 @@ export function activityView(run: ActivityRun, now: number, { connected, outcome
     const result = time === null ? "걸린 시간 모름" : `${time} 걸렸어요`;
     const sub = key === "ended" || key === "waiting" ? result : failureReason(key, outcome, modelResult);
     return {
-      ...base, stage: key === "waiting" ? "결정 카드가 준비됐어요" : stageName ? main : "단계 기록 없음",
+      ...base, stage: key === "waiting" ? "결정 카드가 준비됐어요" : !stageName ? "단계 기록 없음" : key === "ended" ? null : main,
       stageElapsed: null, last: note(sub), ...version(main, sub, main),
     };
   }

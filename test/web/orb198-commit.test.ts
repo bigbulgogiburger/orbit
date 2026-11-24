@@ -288,7 +288,7 @@ test("FX15b RVT-4 masks legacy start-card summaries while preserving the issued 
     assert.equal(notice?.body, `Ordinary notice detail\n${masked}`);
     assert.equal(notice?.ref, href);
     assert.equal(ordinaryNotice?.title, `승인 카드: ${plain.title}`); // ORB-432: 새 알림은 승인 카드라 부른다(옛 빌드 알림은 화면 noticeText 가 바꿔 보인다)
-    assert.equal(ordinaryNotice?.body, "승인 카드에서 답한 뒤 「적용」을 눌러 주세요.");
+    assert.equal(ordinaryNotice?.body, "승인 카드에서 내용을 보고 정해 주세요.");
   });
   await t.test("answer has no effect until apply and the issued hash remains valid", async (t) => {
     const detail = await w.o.get(path);

@@ -42,12 +42,12 @@ export function RunLine({ run, variant = "band", ...options }: RunLineProps) {
   const project = run.project?.name;
   const kind = run.stage === "diagnosis" ? "모니터링 진단" : runKindLabel(run);
   const issue = run.issue?.title ?? kind;
-  const steps = runOrbitSteps(run.kind, run.stage, view.state);
+  const steps = run.status !== "running" && run.stage === null && view.state !== "waiting" ? [] : runOrbitSteps(run.kind, run.stage, view.state);
   const props = { run, ...options };
   const orb = (size: number) => <span className="rl-orb">
     <Mascot seed={run.agent?.id ?? "orbit"} look={run.agent?.look} mood={view.mood} size={size} />
   </span>;
-  const track = <OrbitTrack steps={steps} variant={variant === "hero" ? "labels" : "track"}
+  const track = (steps.length > 0 || run.status === "running") && <OrbitTrack steps={steps} variant={variant === "hero" ? "labels" : "track"}
     agent={run.agent} live={view.state} size={variant === "hero" ? 26 : variant === "row" ? 18 : 22} />;
   const dots = steps.length > 0 && <OrbitTrack steps={steps} variant="mini" live={view.state} />;
 
@@ -67,18 +67,18 @@ export function RunLine({ run, variant = "band", ...options }: RunLineProps) {
   const lastIsDuration = view.state === "waiting" || view.state === "ended";
   const needsNext = variant === "band" && (view.state === "failed" || view.state === "held");
   const now = <span className="rl-now">
-    <span className="rl-stage" title={view.stage}>
+    {(view.stage !== null || dots) && <span className="rl-stage" title={view.stage ?? undefined}>
       {view.stage}
       {variant === "band" && <span className="rl-track-inline">{dots}
         {view.stageElapsed && <>· <ActivityTimeText {...props} field="stageElapsed" /></>}
       </span>}
-    </span>
-    <span className="rl-last" data-error={view.last.kind === "error" || undefined}>
+    </span>}
+    {!lastIsDuration && <span className="rl-last" data-error={view.last.kind === "error" || undefined}>
       {Icon && <Icon size={14} aria-hidden="true" />}
       {view.last.target ? <span className="rl-verb">{view.last.text}</span>
-        : <span aria-hidden={lastIsDuration || undefined}>{view.last.text}</span>}
+        : <span>{view.last.text}</span>}
       {view.last.target && <span className="rl-target" title={view.last.target}>{view.last.target}</span>}
-    </span>
+    </span>}
     {needsNext && <span className="rl-next">{run.issue ? "이슈 보기" : "실행 기록 보기"} →</span>}
   </span>;
   const pulse = <span className="rl-pulse"><LivePulse {...props} hideSub={needsNext} /></span>;

@@ -27,7 +27,7 @@ export function activityRender(now: number, options: {
   const module = { exports: {} as Record<string, unknown> };
   runInNewContext(outputFiles[0]!.text, {
     module, exports: module.exports, Date: class extends Date { static override now() { return now; } },
-    document: { addEventListener() {} }, setInterval() {},
+    document: { addEventListener() {} }, setInterval() {}, URLSearchParams,
     require(name: string) {
       if (Object.hasOwn(options.mocks ?? {}, name)) return options.mocks![name];
       if (name === "@/hooks/use-api" || name === "@/lib/store") return {};

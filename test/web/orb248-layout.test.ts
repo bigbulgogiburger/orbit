@@ -78,9 +78,9 @@ test("ORB-248 커밋 칩: 이름표와 값이 한 덩어리(Labeled, 줄바꿈 �
   assert.match(r, /<IdChip id=\{v\.policy\.fingerprint\}/);
   assert.doesNotMatch(r, /<span>head<\/span>\s*<IdChip/);
   const g = ui("components/merge-gate.tsx");
-  for (const [l, v] of [["← head", "head"], ["base", "base"]] as const) assert.match(g, new RegExp(`<Labeled label="${l}" className="ml-1"><IdChip id=\\{g\\.${v}\\}`), l);
+  for (const [l, v] of [["끝 커밋", "head"], ["시작 커밋", "base"]] as const) assert.match(g, new RegExp(`<Labeled label="${l}" className="ml-1"><IdChip id=\\{g\\.${v}\\}`), l);
   assert.match(g, /<Labeled label=\{`\$\{branch\} 끝`\}><IdChip id=\{g\.targetOid\}/);
-  assert.match(g, /<Labeled label="합친 tree" className="ml-1">\{g\.resultTree \?/);
+  assert.match(g, /<Labeled label="합친 결과" className="ml-1">\{g\.resultTree \?/);
 });
 
 test("ORB-248 배포 줄: queue·build 는 글자 중간에서 끊기지 않는다(덩어리마다 줄바꿈 금지, 긴 id 만 아무 데서나)", () => {

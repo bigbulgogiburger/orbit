@@ -248,6 +248,11 @@ test("ORB-253 카드 미확인 항목의 터미널 안내는 화면 단추 기�
   // ORB-290 S36: 해요체 + 문장 속 코드는 떼어 작은 표지(code)로 — 터미널 안내는 「검사 실행」 단추로.
   assert.equal(checkHelp.gapText("검사 영수증이 오래됐다(STALE_TREE) — 'orbit check run' 을 다시 해야 한다"), "검사 기록이 오래됐어요 - 새 커밋이 와서 변경 내용(tree)이 바뀌었어요 - 「검사 실행」을 눌러 주세요(터미널에서는 orbit check run)");
   assert.equal(checkHelp.gapView("검사 영수증이 오래됐다(STALE_TREE) — 'orbit check run' 을 다시 해야 한다").code, "STALE_TREE");
+  assert.equal(checkHelp.gapView("AI 리뷰가 없다 — 머지 게이트는 AI 리뷰나 사람 검토 기록을 요구한다").text,
+    "AI 리뷰가 없어요. merge 게이트에는 AI 리뷰나 사람 검토 기록이 필요해요.");
+  assert.deepEqual(checkHelp.gapView("검사는 통과했지만 보류 이유가 있다: NO_REVIEW"), {
+    text: "검사는 통과했지만 보류 이유가 있어요. 아래 merge 게이트에서 이유를 확인해 주세요.", code: "NO_REVIEW",
+  });
   assert.equal(checkHelp.gapText("검사 영수증이 없다 — 'orbit check run' 이 필요하다"), "검사 기록이 없어요 - 「검사 실행」을 눌러 주세요(터미널에서는 orbit check run)");
   assert.equal(checkHelp.gapText("AI 리뷰가 오래됐다"), "AI 리뷰가 오래됐다", "모르는 글은 그대로");
   assert.match(ui("pages/repo.tsx"), /title=\{gapText\(g\)\}/);
