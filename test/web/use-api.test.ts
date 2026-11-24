@@ -85,6 +85,7 @@ test("activity background rechecks share one request and failure retains the las
   const other = sibling.render(path);
   assert.equal(typeof first.readAt, "number");
   assert.equal(first.readAt, other.readAt);
+  h.advance(1000);
   first.recheck();
   other.recheck();
   h.render(path);
@@ -94,7 +95,8 @@ test("activity background rechecks share one request and failure retains the las
   await settle();
   assert.equal(h.render(path).readAt, first.readAt);
   assert.equal(sibling.render(path).error?.message, "background read failed");
-  assert.equal(typeof h.render(path).attemptAt, "number");
+  assert.equal(h.render(path).attemptAt, first.readAt! + 1000);
+  assert.equal(sibling.render(path).readAt, first.readAt);
 });
 
 test("같은 path: 뒤 신호가 대기 중이어도 앞 요청의 새 응답을 적용하고, 끝나면 신호 뒤 요청의 응답으로 바꾼다", async () => {

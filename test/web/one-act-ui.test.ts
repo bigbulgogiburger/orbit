@@ -177,7 +177,7 @@ test("RF1 B1: merge 확인 창은 직접 읽었다는 체크와 범위를 받을
 });
 
 test("RF1 B7: 다른 경로에서 merge된 변경은 이 카드의 완료로 보여 주지 않아요", async () => {
-  const reason = "이 변경은 이미 대상 branch 에 들어가 있어요. 이 카드로 한 일은 아니에요.";
+  const reason = "이 변경은 이미 대상 branch 에 들어가 있어요. 이 카드로 한 일인지는 확인하지 못했어요.";
   const h = harness({
     receive: async () => "lost", apply: async () => assert.fail("적용 요청"),
     read: async () => ({ reached: "unreadable", feedback: { text: reason } }),

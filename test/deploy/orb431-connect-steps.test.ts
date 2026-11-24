@@ -50,9 +50,11 @@ test("Jenkins verify projects four rule types, strips secret values, and only us
       define("hudson.model.StringParameterDefinition", "NOTE", "<defaultValue>ready &amp; waiting</defaultValue>"),
       define("example.IntegerParameterDefinition", "COUNT", "<defaultValue>3</defaultValue>"),
       define("hudson.model.PasswordParameterDefinition", "PASSWORD", `<defaultValue>${secret}</defaultValue><choices><string>${secret}</string></choices>`),
+      define("com.cloudbees.plugins.credentials.CredentialsParameterDefinition", "DEPLOY_AUTH", `<defaultValue>${secret}</defaultValue>`),
       define("hudson.model.StringParameterDefinition", "PLAIN", `<defaultValue>${token}</defaultValue>`),
       ...["DB_PASSWD", "PWD", "APP_PASS", "SIGNING_KEY"].map(name =>
         define("hudson.model.StringParameterDefinition", name, `<defaultValue>${secret}</defaultValue>`)),
+      define("hudson.model.StringParameterDefinition", "CACHE_KEY", "<defaultValue>v1</defaultValue>"),
       define("hudson.model.StringParameterDefinition", "BYPASS", "<defaultValue>no</defaultValue>"),
       define("hudson.model.ChoiceParameterDefinition", "REGION", `<choices><string>${token}</string><string>seoul</string></choices>`),
     ].join("");
@@ -66,8 +68,8 @@ test("Jenkins verify projects four rule types, strips secret values, and only us
     assert.deepEqual(result.verification.parameters.filter(p => !p.name.startsWith("ORBIT_")), [
       { name: "DRY_RUN", type: "fixed", default: "true" }, { name: "ENV", type: "enum", choices: ["staging", "prod"], default: "staging" },
       { name: "NOTE", type: "string", default: "ready & waiting" }, { name: "COUNT", type: "integer", default: "3" },
-      { name: "PASSWORD", type: "secret" }, { name: "PLAIN", type: "string" },
-      ...["DB_PASSWD", "PWD", "APP_PASS", "SIGNING_KEY"].map(name => ({ name, type: "secret" })),
+      { name: "PASSWORD", type: "secret" }, { name: "DEPLOY_AUTH", type: "secret" }, { name: "PLAIN", type: "string" },
+      ...["DB_PASSWD", "PWD", "APP_PASS", "SIGNING_KEY", "CACHE_KEY"].map(name => ({ name, type: "string", defaultHidden: true })),
       { name: "BYPASS", type: "string", default: "no" }, { name: "REGION", type: "enum", choices: ["seoul"] },
     ]);
     for (const raw of [token, secret, "discarded raw Jenkins body"]) assert.ok(!JSON.stringify(result).includes(raw));

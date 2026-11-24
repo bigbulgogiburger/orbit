@@ -152,10 +152,12 @@ export function jobParameters(body: string, root: string, visible: (value: strin
     if (!name || !PARAMETER_NAME.test(name) || !visible(name)) continue;
     if (names.has(name)) return null;
     names.add(name);
-    if (SECRET_PARAMETER.test(tag) || SECRET_PARAMETER.test(name)) { result.push({ name, type: "secret" }); continue; }
     const kind = tag.split(".").at(-1)!;
-    if (!Object.hasOwn(PARAMETER_TYPES, kind)) continue;
-    const type = PARAMETER_TYPES[kind]!;
+    const type = Object.hasOwn(PARAMETER_TYPES, kind) ? PARAMETER_TYPES[kind] : undefined;
+    const nameLooksSecret = SECRET_PARAMETER.test(name);
+    if (SECRET_PARAMETER.test(tag) || (nameLooksSecret && type !== "string")) { result.push({ name, type: "secret" }); continue; }
+    if (type === undefined) continue;
+    if (nameLooksSecret) { result.push({ name, type, defaultHidden: true }); continue; }
     let defaultValue = scalar(namedChild(block, tag, "defaultValue"), "defaultValue");
     let choices: string[] | undefined;
     if (type === "enum") {
