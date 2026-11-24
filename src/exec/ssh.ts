@@ -22,6 +22,7 @@ import { assertActive, cleanupForApp, cleanupWork, runForApp } from "../core/dra
 import { type ArgvResult, runArgv } from "../runner/proc.ts";
 import { childEnv, maskedShort, outputMasker, secretValues } from "../runner/secrets.ts";
 import { outputMask } from "./output.ts";
+import { prepareSshPin } from "./ssh-pin.ts";
 import { type ExecLocation, type SshConfig, findLocation } from "./store.ts";
 import { type Command, remoteWords, remoteWorktree, sshBase, wrapCommand } from "./wrap.ts";
 
@@ -96,9 +97,10 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
   let created = false;
   /** worktree 만들기가 장소 고장(시간 초과·연결 끊김)으로 끝났다 — 원격에서는 만들어졌을 수 있다(#60). */
   let unsure = false;
+  let pin: Awaited<ReturnType<typeof prepareSshPin>> = null;
 
   const remote = (words: string[], o: { maxBytes?: number; input?: Buffer } = {}): Promise<ArgvResult> =>
-    runArgv(exe, [...sshBase(cfg), "--", ...remoteWords(words)], { cwd: tmpdir(), env, timeoutSec: SSH_LIMITS.stepTimeoutSec, maxBytes: o.maxBytes ?? 1024 * 1024, ...(o.input === undefined ? {} : { input: o.input }) });
+    runArgv(exe, [...(pin?.args ?? []), ...sshBase(cfg), "--", ...remoteWords(words)], { cwd: tmpdir(), env, timeoutSec: SSH_LIMITS.stepTimeoutSec, maxBytes: o.maxBytes ?? 1024 * 1024, ...(o.input === undefined ? {} : { input: o.input }) });
   const infra = (r: ArgvResult): string | null =>
     !r.started ? diagnostic(r, "ssh 를 띄우지 못했어요 - ") : r.timedOut ? mask(`원격이 ${SSH_LIMITS.stepTimeoutSec}초 안에 답하지 않았어요(장소 고장)`) : r.exitCode === 255 ? diagnostic(r, "원격 연결 실패(장소 고장) - ") : null;
   const gitAt = (at: string, ...args: string[]): string[] => ["git", "-C", at, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args];
@@ -123,6 +125,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
     const dirty = await tryGitAsync(cwd, ["status", "--porcelain", "--untracked-files=all"]);
     if (dirty.status !== 0 || dirty.stdout.trim() !== "") return hold("작업 폴더가 깨끗하지 않아요 - 원격으로 옮길 수 없는 변경이 섞여요", false);
     base = h;
+    pin = await prepareSshPin(app, loc);
     // ① 원격 저장소에 base 가 있는가
     let r = await remote(gitAt(cfg.remoteRoot, "cat-file", "-t", h));
     const broke = infra(r);
@@ -180,7 +183,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
   const wrap = (c: Command): Command => {
     if (!created) throw new OrbitError("HOLD", "원격 작업공간을 준비하기 전에 모델을 띄우려 했어요");
     if (resolve(c.cwd) !== key) throw new OrbitError("HOLD", "준비한 작업공간이 아닌 폴더를 원격으로 넘기려 했어요");
-    return { ...wrapCommand(loc, c, { remoteDir: dir, placed }), cli: exe };
+    return { ...wrapCommand(loc, c, { remoteDir: dir, placed, ...(pin ? { sshPinArgs: pin.args } : {}) }), cli: exe };
   };
 
   /** ④ 원격 변경 → 패치(바이트 그대로) → 작업 폴더 index. 문제면 이유. */
@@ -253,6 +256,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
         } catch (e) { issues.push(`원격 정리 중 오류: ${errorText(e)}`); }
         issues.push(`원격 worktree 만들기가 끊겨 원격에 남았는지 확인할 수 없어요(${dir}${removed ? " - 있던 것은 지웠어요" : ""}) - 원격 git 이 늦게 만들거나 잠긴 관리 항목이 남을 수 있어요(원격에서 git worktree list·.git/worktrees 확인)`);
       }
+      if (pin) try { await pin.close(); } catch { issues.push("이 PC 에 만든 서버 확인 파일을 지우지 못했어요"); }
       report.cleaned = issues.length === 0;
       report.notes.push(...issues.map(mask));
       save();

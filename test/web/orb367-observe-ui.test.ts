@@ -12,6 +12,7 @@ import * as format from "../../ui/src/lib/format.ts";
 import { routeAgent } from "../../src/observe/group.ts";
 import { createAgent, listAgents } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
+import { connectPasteForTest } from "../helpers/connect-paste.ts";
 import { cleanup, memApp } from "./helpers.ts";
 
 test.after(cleanup);
@@ -19,6 +20,7 @@ test.after(cleanup);
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
 const { renderToStaticMarkup } = req("react-dom/server");
+const connectPaste = connectPasteForTest(req);
 const read = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
 const project = { id: "p1", name: "운영 프로젝트", archived: false };
@@ -78,6 +80,7 @@ function render(file: string, name: string, props: Record<string, unknown>, o: {
         return o.onPost(...args);
       } };
       if (key === "@/pages/observe-template") return { CLOUD_NAMES: {}, CLOUD_CLI: {}, CliNotice: () => null, ReadOnlyCloudHelp: () => null, TemplateSourceSummary: () => null };
+      if (key === "@/components/connect-paste") return connectPaste;
       if (key === "@/components/observe-metrics") return { defaultMetrics: () => ({}), MetricFields: () => null, MetricSettings: () => null, MetricSummary: () => null };
       if (key === "@/components/common" && (o.clock || o.onAction)) {
         return new Proxy(parts, { get: (p, k) => {

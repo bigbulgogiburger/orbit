@@ -4,11 +4,13 @@ import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
+import { connectPasteForTest } from "../helpers/connect-paste.ts";
 import { fieldAria } from "../helpers/field-mock.ts";
 
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
 const { renderToStaticMarkup } = req("react-dom/server");
+const connectPaste = connectPasteForTest(req);
 const project = { id: "project", name: "운영 프로젝트", mode: "sm", archived: false, repos: [{ id: "repo" }] };
 const source = { id: "source", projectId: project.id, agentId: "ops", name: "정상 SSH 소스", status: "ok", catchingUp: true,
   lastReadAt: new Date().toISOString(), problem: null, pendingHost: null, hostKey: { fingerprint: "fixture" },
@@ -39,6 +41,7 @@ function render(file: string, name: string, props: Record<string, unknown>, role
       if (key === "@/lib/store") return { sessionStore: {}, useStore: () => ({ person: { id: "owner", role } }), bumpChange() {}, openCreate() {} };
       if (key === "@/lib/api") return { enc: encodeURIComponent };
       if (key === "@/pages/observe-template") return { CLOUD_NAMES: {}, CLOUD_CLI: {}, CliNotice: () => null };
+      if (key === "@/components/connect-paste") return connectPaste;
       if (key.startsWith("@/components/")) return parts;
       if (key.startsWith("@/lib/")) return req(new URL(`../../ui/src/${key.slice(2)}.ts`, import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
       if (key === "lucide-react") return new Proxy({}, { get: () => () => null });
