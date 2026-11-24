@@ -122,9 +122,12 @@ test("ORB-341 web connect is authorized, strict and returns reading state and ne
 });
 test("ORB-341 UI defaults, advanced SSH path, diagnosis prerequisite and manual collection are visible", () => {
   const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
-  assert.match(ui, /auth: "key-file"/); assert.match(ui, /log: "journalctl"/);
-  assert.match(ui, /<summary[^>]*>고급 설정<\/summary>[\s\S]*?input\("sshPath"/);
-  assert.doesNotMatch(ui, /"리드가 진단 시작"/);
+  const wizard = readFileSync(new URL("../../ui/src/pages/observe-wizard.tsx", import.meta.url), "utf8");
+  assert.match(wizard, /auth: t\?\.auth\?\.kind \?\? "key-file"/);
+  assert.match(wizard, /log: log\?\.kind \?\? "journalctl"/);
+  assert.match(wizard, /<summary[^>]*>SSH 실행 파일 정하기<\/summary>[\s\S]*?input\("sshPath"/);
+  assert.match(wizard, /f\.auto === "on" && ready\.data\?\.ok !== true[\s\S]*무인 실행 조건을 확인해 주세요/);
+  assert.doesNotMatch(ui + wizard, /"리드가 진단 시작"/);
   assert.match(ui, /지금 읽기/); assert.match(ui, /읽는 중…/);
   assert.match(ui, /icacls/); assert.match(ui, /diagnosisReady/);
 });

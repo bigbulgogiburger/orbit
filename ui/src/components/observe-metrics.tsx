@@ -1,7 +1,7 @@
-import { ActionButton } from "@/components/common";
+import { ActionButton, Field, fieldAria } from "@/components/common";
 import { Input } from "@/components/ui/input";
 import { api, enc } from "@/lib/api";
-import { useState } from "react";
+import { useId, useState } from "react";
 
 export type MetricConfig = {
   enabled: boolean;
@@ -14,31 +14,44 @@ export const defaultMetrics = (): MetricConfig => ({
   enabled: true, cpuPercent: 90, memoryPercent: 90,
   diskPercent: 90, durationMinutes: 5,
 });
-export function MetricFields({ value, onChange }: {
+const limits = [
+  ["cpuPercent", "CPU %", "90", "CPU 사용률이 이 값을 넘으면 살펴봐요.", 100],
+  ["memoryPercent", "메모리 %", "90", "메모리 사용률이 이 값을 넘으면 살펴봐요.", 100],
+  ["diskPercent", "디스크 %", "90", "가장 많이 찬 파일 시스템을 기준으로 봐요.", 100],
+  ["durationMinutes", "지속 분", "5", "이 시간만큼 이어지면 이슈를 만들어요.", 60],
+] as const;
+export function metricWizardErrors(value: MetricConfig) {
+  return Object.fromEntries(limits.flatMap(([key, , , , max]) =>
+    Number.isInteger(value[key]) && value[key] >= 1 && value[key] <= max ? [] : [[key, `1~${max} 사이 숫자를 넣어 주세요.`]]));
+}
+
+export function MetricFields({ value, onChange, wizardIds }: {
   value: MetricConfig;
   onChange: (next: MetricConfig) => void;
+  wizardIds?: (key: string) => string;
 }) {
+  const id = useId();
+  const errors = wizardIds ? metricWizardErrors(value) : {};
   return (
     <fieldset className="grid min-w-0 gap-3 sm:col-span-2">
       <legend className="mb-2 text-[13px] font-medium">수치 감시 임계값</legend>
       <label className="flex items-center gap-2 text-sm">
         <input type="checkbox" checked={value.enabled}
-          onChange={(e) => onChange({ ...value, enabled: e.target.checked })} />
+          onChange={(e) => onChange({ ...value, enabled: e.target.checked, ...(!e.target.checked && wizardIds
+            ? Object.fromEntries(limits.filter(([key]) => errors[key]).map(([key]) => [key, defaultMetrics()[key]])) : {}) })} />
         SSH 수치 감시 켜기
       </label>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {([
-          ["cpuPercent", "CPU %"], ["memoryPercent", "메모리 %"],
-          ["diskPercent", "디스크 %"], ["durationMinutes", "지속 분"],
-        ] as const).map(([key, label]) => (
-          <label key={key} className="grid min-w-0 gap-1.5 text-sm">
-            <span className="text-[13px] font-medium">{label}</span>
-            <Input type="number" min={1} step={1}
-              max={key === "durationMinutes" ? 1440 : 100}
+        {limits.map(([key, label, example, help, max]) => {
+          const htmlFor = wizardIds?.(key) ?? id + "-" + key;
+          const hint = wizardIds ? help : undefined;
+          return <Field key={key} label={label} htmlFor={htmlFor} help={hint} error={errors[key]}>
+            <Input {...fieldAria(htmlFor, { help: hint, error: errors[key] })} type="number" min={1} step={1}
+              placeholder={example} max={!wizardIds && key === "durationMinutes" ? 1440 : max}
               disabled={!value.enabled} value={value[key]}
               onChange={(e) => onChange({ ...value, [key]: Number(e.target.value) })} />
-          </label>
-        ))}
+          </Field>;
+        })}
       </div>
       <p className="text-xs text-muted-foreground">
         Linux 서버에서 고정 읽기 명령으로 확인해요. 임계값 초과가 이어지면

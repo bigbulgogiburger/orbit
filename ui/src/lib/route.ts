@@ -26,9 +26,11 @@ const ROUTES: [string, string][] = [
   ["skills", "/skills"],
   ["skillDraft", "/skills/drafts/:id"],
   ["exec", "/exec"],
+  ["execAdd", "/exec/new"],
   ["channels", "/channels"],
   ["trackers", "/trackers"],
   ["observe", "/observe"],
+  ["observeAdd", "/observe/new"],
 ];
 
 /** decodeURIComponent 가 못 읽으면(URIError) null. */

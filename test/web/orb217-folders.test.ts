@@ -143,7 +143,7 @@ test("ORB-241 후속(S030·S103): 모니터링 SSH 실행 파일 자리글도 �
   const { sshPathExample } = await import("../../ui/src/lib/folders.ts");
   assert.equal(sshPathExample("win32"), "C:\\Program Files\\Git\\usr\\bin\\ssh.exe");
   for (const p of ["darwin", "linux", undefined]) assert.equal(sshPathExample(p), "/usr/bin/ssh", String(p));
-  const o = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
-  assert.match(o, /input\("sshPath", "SSH 실행 파일 \(비우면 PATH 의 ssh\)",\n\s+"text", sshPathExample\(session\?\.platform\),/); // ORB-367: 뒤에 도움말 한 줄이 붙는다
+  const o = readFileSync(new URL("../../ui/src/pages/observe-wizard.tsx", import.meta.url), "utf8");
+  assert.match(o, /input\("sshPath", "SSH 실행 파일", sshPathExample\(session\?\.platform\),/);
   assert.doesNotMatch(o, /Program Files/, "Windows 경로가 고정 자리글로 남았다");
 });

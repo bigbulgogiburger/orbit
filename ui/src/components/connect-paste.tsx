@@ -52,13 +52,16 @@ export function useConnectPaste(
     apply(Object.fromEntries(original.map(change => [change.field, change.before])));
     setPreview(null);
   };
+  const insert = (field: string, text: string, parse: PasteParser) => {
+    if (text) show(field, parse(text) ?? { fields: {}, notes: ["붙여 넣은 글을 알아보지 못했어요. 이 칸에 맞는 값을 넣어 주세요."] }, false, "");
+  };
   const bind = (field: string, parse: PasteParser) => ({
     onFocus: () => { focused.current = { field, value: current(field) }; },
     onPaste: (e: ClipboardEvent<InputField>) => {
       const text = e.clipboardData.getData("text/plain");
       if (!text) return;
       e.preventDefault();
-      show(field, parse(text) ?? { fields: {}, notes: ["붙여 넣은 글을 알아보지 못했어요. 이 칸에 맞는 값을 넣어 주세요."] }, false, "");
+      insert(field, text, parse);
     },
     onBlur: (e: FocusEvent<InputField>) => {
       const text = e.currentTarget.value;
@@ -77,7 +80,7 @@ export function useConnectPaste(
     show(field, plan, true, "");
     return true;
   };
-  return { bind, guard, edit, reset, preview, undo };
+  return { bind, insert, guard, edit, reset, preview, undo };
 }
 
 export function ConnectPastePreview({ field, paste }: { field: string; paste: ReturnType<typeof useConnectPaste> }) {

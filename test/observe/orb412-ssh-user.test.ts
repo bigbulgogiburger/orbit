@@ -322,9 +322,9 @@ test("ORB-412 rechecks the source after a periodic read starts during a vault lo
 });
 
 test("ORB-412 checks both SSH wizard fields before the source POST", () => {
-  const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
-  const submit = ui.slice(ui.indexOf("const submit = async"), ui.indexOf("created = true"));
-  assert.match(submit, /f\.user\?\.trim\(\) === f\.password[\s\S]*?showErrors\(\{ user:[\s\S]*?post<Source>/);
+  const ui = readFileSync(new URL("../../ui/src/pages/observe-wizard.tsx", import.meta.url), "utf8");
+  const submit = ui.slice(ui.indexOf("const start ="), ui.indexOf("const edit ="));
+  assert.match(submit, /f\.user!\.trim\(\) === f\.password[\s\S]*user: "", password: ""[\s\S]*missing\.user[\s\S]*showErrors\(missing, 1\); return;[\s\S]*post<Source>/);
 });
 
 test("ORB-412 checks the password ref for the generated source ID before creating", async () => {

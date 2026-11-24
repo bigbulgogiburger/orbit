@@ -98,7 +98,7 @@ export function diagnoseToast(d: DiagnoseReply): { text: string; tone: "ok" | "w
 /** 관측 원천 카드의 진단 시작 방식 한 줄(ORB-300) — 만들 때 고른 「리드가 진단 시작」과 같은 말. 값을 모르면 사람 단추 쪽(자동이라 말하지 않는다). */
 export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
   return autoDiagnose === true
-    ? "진단 시작: 새 에러를 보면 자동으로 - 격리 실행 환경이나 적용된 무인 허용 카드가 있어야 돌아요"
+    ? "진단은 새 에러를 볼 때 저절로 시작해요. 무인 실행 조건이 있어야 돌아요."
     : "진단 시작: 사람이 이슈에서 진단 단추를 누를 때";
 }
 

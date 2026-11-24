@@ -130,7 +130,7 @@ function labelClashes(src: string): { clashes: { label: string; aria: string }[]
   return { clashes, fields, dynamic };
 }
 // 의도한 예외 - 이유와 함께. 줄마다 하나씩 있는 고르기 상자라 칸 이름은 눈에서 숨기고(sr-only) 낭독 이름에 그 줄의 프로젝트 이름을 넣는다.
-const CLASH_OK: Readonly<Record<string, readonly string[]>> = { "pages/exec.tsx": ["바꿀 장소"] };
+const CLASH_OK: Readonly<Record<string, readonly string[]>> = { "pages/exec.tsx": ["바꿀 실행 환경"] };
 test("칸 이름: 보이는 칸 이름(Field label)을 품지 않는 aria-label 을 또 주지 않는다 - 전체 화면 소스", () => {
   assert.deepEqual(labelClashes('<Field label="가" htmlFor="x"><Input aria-label="나" /></Field>').clashes, [{ label: "가", aria: "나" }], "약하게 만든 사본이 걸리지 않는다");
   assert.deepEqual(labelClashes('<Field key="k" htmlFor="x" label="가"><Input aria-label="나" /></Field>').clashes, [{ label: "가", aria: "나" }], "label 이 첫 속성이 아닌 칸을 건너뛴다");
