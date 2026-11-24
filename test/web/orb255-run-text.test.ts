@@ -11,6 +11,15 @@ import { DEPLOY_STATE, STATE, TARGET_STATE } from "../../ui/src/lib/labels.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 
 const { deployReasonLine, deployRetryable, isCode, outcomeLabel, runKindLabel, runLine } = runText;
+
+test("S4 fix3 timeout in a connection test describes the test, while a model timeout stays model-specific", () => {
+  for (const error of ["timeout", "hostkey-timeout"]) {
+    const row = runLine({ kind: "manual", status: "failed", outcome: "unreadable", error, refs: { observe: true, operation: "probe" } });
+    assert.match(row.reason ?? "", /서버.*시간/);
+    assert.doesNotMatch(row.reason ?? "", /모델/);
+  }
+  assert.match(runLine({ kind: "delegate", status: "failed", error: "timeout" }).reason ?? "", /모델/);
+});
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 /** 사람에게 보이는 본문에 남으면 안 되는 영어 코드 모양 — 대문자_대문자, 또는 띄어쓰기 없는 소문자 결과 코드. */
 const ENGLISH_CODE = /\b[A-Z]{2,}_[A-Z_]+\b|\b(unreadable|deploy-[a-z]+|observe-[a-z]+|lease-expired|check-refused|weird_thing)\b/;

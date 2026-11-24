@@ -75,6 +75,17 @@ const intervalOf = (app: App, s: Source): number => {
   const heartbeat = getAgent(app, s.agentId).heartbeatSec;
   return Math.max(10, s.connection.kind === "ssh" && s.metrics?.enabled ? Math.min(60, heartbeat) : heartbeat) * 1000;
 };
+type ProbeProgress = { step: SshProbe["steps"][number]["step"]; started: number; personId: string };
+const probeProgress = new WeakMap<App, Map<string, ProbeProgress>>();
+
+export function sshProbeProgress(app: App, id: string, personId: string) {
+  owner(app, personId);
+  const progress = probeProgress.get(app)?.get(id);
+  return progress?.personId === personId
+    ? { step: progress.step, ms: Math.round(performance.now() - progress.started) }
+    : { step: null, ms: 0 };
+}
+
 export async function probeSshSource(app: App, id: string, personId: string, input: Record<string, unknown>) {
   owner(app, personId);
   only(input, ["steps", "read", "expectedFingerprint"]);
@@ -82,7 +93,17 @@ export async function probeSshSource(app: App, id: string, personId: string, inp
   if (getSource(app, id).connection.kind !== "ssh") return bad();
   const expected = input.expectedFingerprint === undefined ? null : normalizeFingerprint(input.expectedFingerprint);
   const steps = pendingProbeSteps();
-  await readSource(app, id, true, "human", { personId, read: input.read !== false, expected, steps });
+  const active = probeProgress.get(app) ?? new Map<string, ProbeProgress>();
+  probeProgress.set(app, active);
+  let progress: ProbeProgress | undefined;
+  try {
+    await readSource(app, id, true, "human", { personId, read: input.read !== false, expected, steps, onStep: step => {
+      progress = { step, started: performance.now(), personId };
+      active.set(id, progress);
+    } });
+  } finally {
+    if (active.get(id) === progress) active.delete(id);
+  }
   return { steps };
 }
 /** 읽은 뒤의 소스 — 끝까지 읽은 정기·지금 읽기(probe 아님)에만 readResult 를 붙인다. 실패·probe·이미 읽는 중에는 없다(모르는 수를 0 으로 말하지 않는다). */

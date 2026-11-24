@@ -7,7 +7,7 @@ import { readWords } from "./commands.ts";
 import { checkKeyFile } from "./key-file.ts";
 import { loadCredentials } from "./secrets.ts";
 import { getSource, owner, saveSource, sshHostIdentity } from "./store.ts";
-import { confirmHost, scanSshHostKey, sshAddress, sshRead } from "./transport.ts";
+import { confirmHost, scanSshHostKey, SSH_HOST_SCAN_SEC, sshAddress, sshRead } from "./transport.ts";
 import { PROBLEM_NEXT, type ProblemNext, type Source } from "./types.ts";
 
 export const SSH_PROBE_STEPS = ["resolve", "tcp", "hostkey", "auth", "read"] as const;
@@ -19,7 +19,7 @@ export type SshProbeStep = {
   problemNext: ProblemNext | null;
   hostKey?: { algorithm: "ED25519"; fingerprint: string };
 };
-export type SshProbe = { personId: string; read: boolean; expected: string | null; steps: SshProbeStep[] };
+export type SshProbe = { personId: string; read: boolean; expected: string | null; steps: SshProbeStep[]; onStep?: (step: SshProbeStep["step"]) => void };
 
 export const pendingProbeSteps = (): SshProbeStep[] => SSH_PROBE_STEPS.map(step => ({ step, state: "skipped", ms: 0, reason: "previous-blocked", problemNext: null }));
 export const admissionBlocked = (row: SshProbeStep): void => {
@@ -42,7 +42,7 @@ function testPort(host: string, port: number, ms: number): Promise<void> {
   });
 }
 
-const REASONS = new Set(["timeout", "host-unconfirmed", "host-changed", "fingerprint-mismatch", "key-missing", "key-unreadable", "key-format", "key-unverified"]);
+const REASONS = new Set(["timeout", "hostkey-timeout", "host-unconfirmed", "host-changed", "fingerprint-mismatch", "key-missing", "key-unreadable", "key-format", "key-unverified"]);
 
 /** Read-only evidence on the same lock/admission path as readSource(probe). Only a public key fingerprint can leave this function. */
 export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe, admitted: () => void): Promise<void> {
@@ -73,6 +73,7 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
     const row = probe.steps[index]!;
     const start = performance.now();
     deadline = Math.min(endAt, start + limitMs);
+    probe.onStep?.(row.step);
     try {
       fresh();
       await task(row);
@@ -82,7 +83,8 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
     } catch (e) {
       const detail = e instanceof OrbitError ? e.detail : {};
       const specific = runOutcomeOf(e) === "login" ? "auth-rejected" : typeof detail.reason === "string" && REASONS.has(detail.reason) ? detail.reason : undefined;
-      const reason = detail.admission ? "admission-blocked" : specific ?? (detail.next === "host-changed" ? "host-changed" : fallback);
+      const reason = detail.admission ? "admission-blocked" : row.step === "hostkey" && specific === "timeout" ? "hostkey-timeout"
+        : specific ?? (detail.next === "host-changed" ? "host-changed" : fallback);
       const problemNext = PROBLEM_NEXT.find(value => value === detail.next) ?? next;
       const known = !!(specific || detail.admission || detail.next === "host-changed" || typeof detail.serverExit === "number") || index < 2;
       Object.assign(row, { state: known ? "blocked" : "unknown", reason, problemNext });
@@ -97,8 +99,9 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
     await waitFor(dns.lookup(address.host), remaining());
   })) return;
   if (!await check(1, 5_000, "tcp-failed", "connection", async () => testPort(address.host, address.port, remaining()))) return;
-  if (!await check(2, 12_000, "hostkey-unverified", "host", async row => {
-    const received = await scanSshHostKey(app, address, timeoutSec());
+  if (!await check(2, SSH_HOST_SCAN_SEC * 1000, "hostkey-unverified", "host", async row => {
+    const received = await scanSshHostKey(app, address, Math.max(1, Math.floor(remaining() / 1000)),
+      source.connection.kind === "ssh" ? source.connection.sshPath : undefined);
     const current = fresh();
     row.hostKey = { algorithm: "ED25519", fingerprint: received.fingerprint };
     const saved = current.hostKey;
@@ -121,7 +124,9 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
       saveSource(app, current);
     }
   })) return;
-  if (!await check(3, 32_000, "auth-unverified", "secrets", async () => {
+  // A slow key scan must not consume the time reserved for a requested log read.
+  const authLimit = probe.read ? Math.min(32_000, endAt - performance.now() - 15_000) : 32_000;
+  if (!await check(3, authLimit, "auth-unverified", "secrets", async () => {
     await waitFor(checkKeyFile(source.connection), remaining());
     credentials = await waitFor(loadCredentials(app, source), remaining());
     try {

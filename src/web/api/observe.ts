@@ -9,7 +9,7 @@ import { listSources, openIssuesBySource, type SourceIssues } from "../../observ
 import { PROBLEM_NEXT, type Source } from "../../observe/types.ts";
 import type { CliProblemCode } from "../../observe/cli-guide.ts";
 import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSourceIds, nextReadAt, proposeAction, publicSource, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
-import { connectSource, owner, probeSshSource, sourceReading } from "../../observe/index.ts";
+import { connectSource, owner, probeSshSource, sourceReading, sshProbeProgress } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";
 import { type Ctx, route } from "../router.ts";
 
@@ -108,6 +108,7 @@ route("POST", "/api/observe/sources/:id/scan-host", async (c) => {
 });
 route("POST", "/api/observe/sources/:id/confirm-host", (c) => publicConnection(c.app, confirmHost(c.app, c.params.id!, c.body.fingerprint, c.person.id)));
 // 확인(probe)은 연결만 본다 — 응답에 다음 정기 읽기 시각을 실어 화면이 "에러는 정기 읽기에 모아요" 를 말하게 한다(ORB-259).
+route("GET", "/api/observe/sources/:id/probe", c => sshProbeProgress(c.app, c.params.id!, c.person.id));
 route("POST", "/api/observe/sources/:id/probe", async (c) => {
   if (c.body.steps === true) return probeSshSource(c.app, c.params.id!, c.person.id, c.body);
   const s = getSource(c.app, c.params.id!); approve(c, s.projectId);

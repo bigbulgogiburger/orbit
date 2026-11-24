@@ -1,12 +1,14 @@
 // 실행 장소 API(ORB-33) — 목록·만들기·지우기·검진은 이 PC 전체 설정이라 전체 owner 만, 프로젝트에 장소 고르기는 그 프로젝트의 관리자(canManageProject)만.
 // 장소를 고르는 것은 무인 실행을 여는 일(docker = 격리)이라 "viewer 아님" 만으로 통과시키지 않는다.
+import { createHash } from "node:crypto";
 import { OrbitError, text } from "../../core/errors.ts";
 import { type ExecLocation, createLocation, deleteLocation, doctorLocation, getLocation, isolatedLocationOf, lastDoctor, lastLocationDoctor, listLocations, projectsUsing, setProjectLocation, sshCopyPin, switchDockerContext } from "../../exec/index.ts";
-import { parseSshConfig, type SshConfig } from "../../exec/store.ts";
+import { rememberLocationDoctor } from "../../exec/doctor.ts";
+import { parseSshConfig, type SshConfig, type SshCopyPin } from "../../exec/store.ts";
 import { previewSshLocation } from "../../exec/ssh-preview.ts";
 import { getSource, owner } from "../../observe/store.ts";
-import { normalizeFingerprint, scanSshHostKey, sshAliasAddress } from "../../observe/transport.ts";
-import { type Person, canManageProject, getProject, listProjects } from "../../org/projects.ts";
+import { normalizeFingerprint, scanSshHostKey, SSH_HOST_SCAN_SEC, sshAliasAddress } from "../../observe/transport.ts";
+import { type Person, type Project, canManageProject, getProject, listProjects } from "../../org/projects.ts";
 import { type Ctx, route } from "../router.ts";
 
 function mustOwner(person: Person, what: string): void {
@@ -57,7 +59,7 @@ function savedServer(app: Ctx["app"], selection: Record<string, unknown>) {
 async function scanExecHost(app: Ctx["app"], config: SshConfig) {
   const address = config.user !== null ? { host: config.host, port: config.port ?? 22 } :
     await sshAliasAddress(app, config.host, undefined, 5);
-  return scanSshHostKey(app, { host: address.host, port: config.port ?? address.port }, 12);
+  return scanSshHostKey(app, { host: address.host, port: config.port ?? address.port }, SSH_HOST_SCAN_SEC);
 }
 
 async function checkedExecHost(app: Ctx["app"], config: SshConfig, value: unknown) {
@@ -65,6 +67,39 @@ async function checkedExecHost(app: Ctx["app"], config: SshConfig, value: unknow
   const pin = await scanExecHost(app, config);
   if (pin.fingerprint !== expected) throw new OrbitError("HOLD", "서버가 보낸 값이 확인한 값과 달라요. 서버를 다시 확인해 주세요", { reason: "fingerprint-mismatch" });
   return pin;
+}
+
+// One recent server-side result per owner, scoped to the exact tested settings and pin.
+type CommitPreview = { binding: string; missingAt: number | null };
+const commitPreviews = new WeakMap<Ctx["app"], Map<string, CommitPreview>>();
+const previewBinding = (config: SshConfig, pin: SshCopyPin, projectId: string | null) =>
+  createHash("sha256").update(JSON.stringify([config, pin.key, pin.fingerprint, pin.identityFile, projectId])).digest("hex");
+
+async function testExecSsh(app: Ctx["app"], personId: string, config: SshConfig, pin: SshCopyPin, project: Project | null) {
+  const previews = commitPreviews.get(app) ?? new Map<string, CommitPreview>();
+  commitPreviews.set(app, previews);
+  const evidence: CommitPreview = { binding: previewBinding(config, pin, project?.id ?? null), missingAt: null };
+  previews.set(personId, evidence);
+  try {
+    const result = await previewSshLocation(app, config, pin, project?.repos.length === 1 ? project.repos[0]?.path : undefined);
+    if (result.connected && result.git && result.hasCommit === false) evidence.missingAt = performance.now();
+    return result;
+  } finally {
+    if (evidence.missingAt === null && previews.get(personId) === evidence) previews.delete(personId);
+  }
+}
+
+function savedExecSsh(app: Ctx["app"], personId: string, loc: ExecLocation, config: SshConfig, pin: SshCopyPin, projectId: string | null) {
+  const previews = commitPreviews.get(app);
+  const evidence = previews?.get(personId);
+  if (evidence?.missingAt != null && evidence.binding === previewBinding(config, pin, projectId)) {
+    previews?.delete(personId);
+    if (performance.now() - evidence.missingAt < 10 * 60_000) rememberLocationDoctor(app, loc, {
+      location: loc.name, kind: loc.kind, ok: true, reason: null, tool: null, warnings: [], suggestContext: null,
+      detail: null, at: app.now().toISOString(), commitMissing: true,
+    });
+  }
+  return view(app, loc);
 }
 
 route("POST", "/api/exec-locations/ssh-host", async ({ app, person, body }) => {
@@ -78,7 +113,7 @@ route("POST", "/api/exec-locations/ssh-preview", async ({ app, person, body }) =
   mustOwner(person, "실행 환경 시험");
   if (Object.hasOwn(body, "sourceId")) {
     const { project, config, pin } = savedServer(app, body);
-    return previewSshLocation(app, parseSshConfig(config), pin, project.repos.length === 1 ? project.repos[0]?.path : undefined);
+    return testExecSsh(app, person.id, parseSshConfig(config), pin, project);
   }
   const { fingerprint, projectId, ...fields } = body;
   const config = parseSshConfig(fields);
@@ -86,7 +121,7 @@ route("POST", "/api/exec-locations/ssh-preview", async ({ app, person, body }) =
   if (project?.archived) throw new OrbitError("HOLD", "보관한 프로젝트의 서버는 시험할 수 없어요");
   const pin = await checkedExecHost(app, config, fingerprint);
   owner(app, person.id);
-  return previewSshLocation(app, config, pin, project?.repos.length === 1 ? project.repos[0]?.path : undefined);
+  return testExecSsh(app, person.id, config, pin, project);
 });
 
 route("POST", "/api/exec-locations", async ({ app, body, actor, person }) => {
@@ -94,15 +129,18 @@ route("POST", "/api/exec-locations", async ({ app, body, actor, person }) => {
   if (body.kind === "ssh" && body.config && typeof body.config === "object" && !Array.isArray(body.config)) {
     const selection = body.config as Record<string, unknown>;
     if (Object.hasOwn(selection, "sourceId")) {
-      const { config, pin } = savedServer(app, selection);
-      return view(app, createLocation(app, { ...body, config }, actor, pin));
+      const { config, pin, project } = savedServer(app, selection);
+      const parsed = parseSshConfig(config);
+      return savedExecSsh(app, person.id, createLocation(app, { ...body, config }, actor, pin), parsed, pin, project.id);
     }
     if (Object.hasOwn(selection, "fingerprint")) {
       const { fingerprint, ...fields } = selection;
       const config = parseSshConfig(fields);
       const pin = await checkedExecHost(app, config, fingerprint);
       owner(app, person.id);
-      return view(app, createLocation(app, { ...body, config }, actor, pin));
+      const { previewProjectId, ...location } = body;
+      const projectId = previewProjectId === undefined ? null : text(previewProjectId, "프로젝트", { max: 80 });
+      return savedExecSsh(app, person.id, createLocation(app, { ...location, config }, actor, pin), config, pin, projectId);
     }
   }
   return view(app, createLocation(app, body, actor)); // 모르는 칸(isolated 등)은 통째로 거절 — 격리는 종류로만 정한다

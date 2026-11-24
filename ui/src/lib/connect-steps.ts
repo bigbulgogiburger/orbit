@@ -22,7 +22,7 @@ const sshCopy = new Map<string, Copy>([
   ["host-unconfirmed", { text: "처음 붙는 서버예요.", next: "처음 붙는 서버라서 맞는 서버인지 한 번만 확인해요. 다음부터는 묻지 않아요.", action: "맞아요, 계속" }],
   ["host-changed", { text: "저장한 지문과 달라요.", next: "서버를 다시 만들었거나 다른 서버일 수 있어요. 관리자에게 확인해 주세요.", action: "서버 다시 확인" }],
   ["fingerprint-mismatch", { text: "서버가 보낸 값이 붙여 넣은 값과 달라요.", next: "주소가 맞는지, 값을 어느 인스턴스에서 받았는지 확인해 주세요.", action: "주소 고치기" }],
-  ["key-missing", { text: "이 PC에서 키 파일을 찾지 못했어요.", next: "AWS에서 받은 .pem 파일이 어디 있는지 확인해 주세요.", action: "키 파일 경로 고치기" }],
+  ["key-missing", { text: "이 PC에서 키 파일을 찾지 못했어요.", next: "~/.ssh/나 .pem 파일을 내려받은 폴더를 찾아보세요.", action: "키 파일 경로 고치기" }],
   ["key-unreadable", { text: "키 파일을 읽을 권한을 확인해 주세요.", next: "이 PC에서 키 파일을 내 계정만 읽을 수 있게 해 주세요.", action: "키 파일 경로 고치기" }],
   ["key-format", { text: "개인 키 파일 모양이 아니에요.", next: "공개 키(.pub) 대신 개인 키 파일을 골라 주세요.", action: "키 파일 경로 고치기" }],
   ["key-unverified", { text: "이 PC에서 키 파일을 확인하지 못했어요.", action: "키 파일 경로 고치기" }],
@@ -30,6 +30,7 @@ const sshCopy = new Map<string, Copy>([
   ["read-rejected", { text: "로그를 읽지 못했어요.", next: "sudo로 읽기를 켜거나 이 계정이 읽을 수 있는 로그를 골라 주세요.", action: "읽을 로그 고치기" }],
   ["admission-blocked", { text: "연결 시험이 멈췄어요.", next: "프로젝트의 실행 상태와 예산을 확인해 주세요.", action: "다시 시험" }],
   ["timeout", { text: "시간 안에 응답을 받지 못했어요.", action: "다시 시험" }],
+  ["hostkey-timeout", { text: "서버가 값을 보내기 전에 시간이 다 됐어요.", action: "다시 시험" }],
 ]);
 
 function rowState(step: Step): ConnectStepRow["state"] {

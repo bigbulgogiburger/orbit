@@ -57,7 +57,7 @@ export function sshPaste(text: string, mode: "observe" | "alias" | "exec", keyFi
   }
   if (ssh.port !== undefined) fields.port = String(ssh.port);
   if (ssh.identityFile) {
-    if (mode === "exec") notes.push("키 파일은 이 PC의 SSH 설정이나 ssh-agent에서 골라 주세요.");
+    if (mode === "exec") notes.push("이 PC의 SSH 설정을 써요. 키 파일 경로는 실행 환경에 넣지 않아요. ~/.ssh/config에 이 Host를 넣어 두거나, 모니터링에서 서버를 붙인 뒤 여기서 골라 주세요.");
     else if (!keyFile) notes.push("고른 인증 방식을 유지했어요. 키 파일을 쓰려면 인증 방식을 바꿔 주세요.");
     else if (keyPath.test(ssh.identityFile)) fields.path = ssh.identityFile;
     else notes.push("키 파일은 이 PC의 절대 경로를 적어 주세요.");
