@@ -41,7 +41,7 @@ export function jenkinsRows(steps: readonly JenkinsVerifyStep[] | null, busy: bo
       : state === "fail" || state === "unknown" ? fix[0] : undefined;
     const next = state === "fail" || state === "unknown" ? manual && step === "parameters"
       ? "job 에서 보낼 값을 다음 단계에 직접 써 주세요." : fix[1] : undefined;
-    return { step, label: stages[step][0], state, ms: item?.ms, detail, next };
+    return { step, reason: item?.reason, label: stages[step][0], state, ms: item?.ms, detail, next };
   });
 }
 

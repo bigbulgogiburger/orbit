@@ -21,10 +21,13 @@ test("RF1 N2: 이름만 비밀처럼 보이는 문자열은 기본값을 가리�
     <StringParameterDefinition><name>DB_PASSWD</name><defaultValue>sample-password</defaultValue></StringParameterDefinition>
     <StringParameterDefinition><name>BYPASS</name><defaultValue>shown-candidate</defaultValue></StringParameterDefinition>
     <PasswordParameterDefinition><name>AUTH</name><defaultValue>declared-secret</defaultValue></PasswordParameterDefinition>
+    <BooleanParameterDefinition><name>SKIP_PASS</name><defaultValue>true</defaultValue></BooleanParameterDefinition>
+    <ChoiceParameterDefinition><name>SORT_KEY</name><choices><string>date</string><string>name</string><string>${"11" + "a".repeat(32)}</string></choices></ChoiceParameterDefinition>
     </parameterDefinitions></hudson.model.ParametersDefinitionProperty></properties></project>`, "project", () => true);
   assert.deepEqual(definitions, [
     { name: "CACHE_KEY", type: "string", defaultHidden: true }, { name: "DB_PASSWD", type: "string", defaultHidden: true },
     { name: "BYPASS", type: "string", default: "shown-candidate" }, { name: "AUTH", type: "secret" },
+    { name: "SKIP_PASS", type: "fixed", default: "true" }, { name: "SORT_KEY", type: "enum", choices: ["date", "name"], default: "date" },
   ]);
   assert.ok(definitions);
   type Node = { type: string; props: Record<string, any>; children: unknown[] };
@@ -49,7 +52,7 @@ test("RF1 N2: 이름만 비밀처럼 보이는 문자열은 기본값을 가리�
   let drafts: Drafts = {};
   const render = () => nodes(module.exports.ParamTable({ definitions, drafts, change: next => { drafts = next; }, disabled: false }));
   const dump = JSON.stringify(render());
-  assert.doesNotMatch(dump, /"v1"|sample-password|declared-secret/);
+  assert.doesNotMatch(dump, /"v1"|sample-password|declared-secret|11a{32}/);
   assert.match(dump, /shown-candidate/);
   assert.match(dump, /ORBIT_COMMIT/);
   assert.equal(render().filter(row => row.props.role === "row" && JSON.stringify(row).includes("이름이 비밀처럼 보여 기본값을 가렸어요")).length, 2);
@@ -68,6 +71,13 @@ test("RF1 N2: 이름만 비밀처럼 보이는 문자열은 기본값을 가리�
     assert.equal(rules()?.[name], undefined);
     assert.ok(wizard.readWizardRules(JSON.stringify({ [name]: { kind: "fixed", value: "11" + "a".repeat(32) } }), definitions).error);
   }
+  for (const [name, kind] of [["SKIP_PASS", "fixed"], ["SORT_KEY", "enum"]]) {
+    const select = render().find(n => n.props["aria-label"] === `${name} 보낼 값`)!;
+    select.props.onChange({ target: { value: kind } });
+  }
+  assert.deepEqual(wizard.readWizardRules(module.exports.tableRules(definitions, drafts), definitions).rules, {
+    SKIP_PASS: { kind: "fixed", value: "true" }, SORT_KEY: { kind: "enum", values: ["date", "name"] },
+  });
 });
 
 test("S5 table rules survive the real server parser and card value resolver", () => {

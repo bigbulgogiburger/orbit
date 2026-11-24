@@ -465,7 +465,7 @@ export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
         <summary className="min-h-6 cursor-pointer text-sm">{card.data.title}</summary>
         <Prose className="mt-2 text-xs" text={card.data.body}/>
       </details>
-      <ApprovalDecision key={card.data.id+":"+card.data.version} card={card.data} targetName={target?.name} estop={estop}
+      <ApprovalDecision key={card.data.id} card={card.data} targetName={target?.name} estop={estop}
         refresh={refresh} onDeployment={setDeployment}/>
       {(deployment||card.data.status==="applied")&&<DeployApproval a={card.data} initial={deployment} allowRequest={false}/>}
     </>}

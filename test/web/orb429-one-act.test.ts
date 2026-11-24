@@ -161,6 +161,7 @@ for (const outcome of ["merge", "human-review", "hold"]) test(`두 번 눌러 �
   let reviewed = false;
   const { calls, io } = network(path => {
     if (!path.includes("/merge-gate")) return current;
+    if (!current.versions?.[0]?.answer) return startGate;
     if (humanReview && !reviewed) return {
       ...gate, verdict: "HOLD", reasons: ["NO_REVIEW"], gateHash: "gate-without-review",
       evidence: { ...gate.evidence!, check: { ...gate.evidence!.check, receiptId: "check" } },
@@ -183,7 +184,7 @@ for (const outcome of ["merge", "human-review", "hold"]) test(`두 번 눌러 �
     return { newOid: "new", gateHash: "gate-after-apply", targetRef: gate.targetRef, head: gate.head, base: gate.base };
   });
   const machine = createOneAct(() => {});
-  const startGate: MergeGate = humanReview ? { ...gate, reasons: ["NO_REVIEW"], verdict: "HOLD",
+  const startGate: MergeGate = humanReview ? { ...gate, gateHash: "gate-without-review", reasons: ["NO_REVIEW"], verdict: "HOLD",
     evidence: { ...gate.evidence!, check: { ...gate.evidence!.check, receiptId: "check" } } } : gate;
   await machine.press(hash, repoAction({ base, card, range: {}, answer: "approve", current: () => current, merge: startGate,
   }, io), true);
@@ -210,6 +211,28 @@ for (const outcome of ["merge", "human-review", "hold"]) test(`두 번 눌러 �
   } else {
     assert.equal((calls.at(-1)?.body as { seenGateHash: string }).seenGateHash, "gate-after-apply");
     assert.equal(machine.state.status, "done");
+  }
+});
+
+test("RF1 F1 a stale answer response or changed gate before the first write records zero effects", async () => {
+  const view = { head: "head", base: "base", tree: "tree" } as NonNullable<CardState["view"]>;
+  const card: CardState = { available: true, cardId: "card", latest: 1, view, viewHash: hash, versions: [
+    { version: 1, state: "OPEN", answer: null, fresh: true, issuedViewHash: hash } as CardVersion,
+  ] };
+  const gate = { ...view, headTree: "tree", gateHash: "seen-gate", targetRef: "refs/heads/main", reasons: [] } as unknown as MergeGate;
+  for (const gateMoved of [false, true]) {
+    let effects = 0;
+    const { calls, io } = network(path => path.includes("/merge-gate") ? { ...gate, gateHash: gateMoved ? "new-gate" : gate.gateHash } : card, path => {
+      if (path.endsWith("/answer")) throw new ApiError(409, { code: "CONFLICT", message: "VIEW_CHANGED: 카드 근거가 바뀌었어요." });
+      effects++;
+      assert.fail("a later write escaped the stale rejection");
+    });
+    const machine = createOneAct(() => {});
+    await machine.press(hash, repoAction({ base: "/repo", card, range: {}, answer: "approve", current: () => card, merge: gate }, io), true);
+    await machine.confirm(hash);
+    assert.equal(machine.state.status, "stale");
+    assert.equal(effects, 0);
+    assert.deepEqual(calls, gateMoved ? [] : [{ path: "/repo/card/answer", body: { answer: "approve", cardId: "card", version: 1, seenViewHash: hash } }]);
   }
 });
 

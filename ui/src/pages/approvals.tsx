@@ -198,7 +198,7 @@ export function ApprovalPage({ id }: { id: string }) {
 
         </section>
         <aside className="order-1 min-w-0 space-y-7 min-[960px]:order-2">
-          <ApprovalDecision key={`${a.id}:${a.version}`} card={a} estop={dir.attention?.summary?.estop} refresh={refresh}
+          <ApprovalDecision key={a.id} card={a} estop={dir.attention?.summary?.estop} refresh={refresh}
             onReceipt={trackReceipt} onStateChange={state => setDecision({ id, state })} onDeployment={setDeployment} />
         <Section title="기록">
           <KV

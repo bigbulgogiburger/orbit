@@ -14,7 +14,7 @@ export type DecisionIo = { get: typeof get; post: typeof post };
 const transport: DecisionIo = { get, post };
 const changed: OneActWriteResult = { status: "stale", feedback: { text: "카드의 답이나 확인한 내용이 바뀌었어요." } };
 const forbidden: OneActWriteResult = { status: "failed", feedback: { text: "지금 이 카드를 적용할 권한을 확인하지 못했어요." } };
-const gateChanged: OneActWriteResult = { status: "hold", feedback: { text: "합칠 대상이나 변경 내용이 바뀌었어요. 머지 게이트에서 확인해 주세요." } };
+const gateChanged: OneActWriteResult = { status: "stale", feedback: { text: "합칠 대상이나 변경 내용이 바뀌었어요. 머지 게이트에서 확인해 주세요." } };
 const alreadyMerged = "이 변경은 이미 대상 branch 에 들어가 있어요.";
 const mergeUnconfirmed = { text: `${alreadyMerged} 이 카드로 한 일인지는 확인하지 못했어요.` };
 const blockedBy = (text: string | null | undefined): OneActWriteResult | null => text ? { status: "failed", feedback: { text } } : null;
@@ -31,7 +31,7 @@ function refused(error: unknown, merge = false, deployment?: Approval): OneActWr
   }) : [];
   const steps = deploySteps.length > 0 ? deploySteps : follow?.kind === "go" ? [{ text: follow.label, href: follow.href }] : view.steps;
   const expired = error.detail !== null && typeof error.detail === "object" && "expired" in error.detail && error.detail.expired === true;
-  const status = isStaleConflict(error) || expired ? (merge ? "hold" : "stale") : merge && error.code === "HOLD" ? "hold" : "failed";
+  const status = isStaleConflict(error) || expired ? "stale" : merge && error.code === "HOLD" ? "hold" : "failed";
   return { status, feedback: { text: view.text, steps } };
 }
 
@@ -220,10 +220,25 @@ export function repoAction({ base, card, range, answer, current, merge, currentT
     const g = await readGate();
     return targetStillShown() ? g : undefined;
   };
+  let checkedInitialGate = false;
+  const checkInitialGate = async (): Promise<OneActWriteResult | null> => {
+    if (!merge || checkedInitialGate) return null;
+    try {
+      if ((await gateOf())?.gateHash !== merge.gateHash) { refresh?.(); return gateChanged; }
+      checkedInitialGate = true;
+      return null;
+    } catch {
+      return blockedBy("merge 판정을 읽지 못했어요. 다시 읽어 주세요.");
+    }
+  };
   const fresh = async () => await io.get<CardState>(cardPath);
   return {
     ...(requiresHumanReview ? { requiresHumanReview: true } : {}),
     receive: latestVersion(card)?.answer === answer ? "already-received" : async seen => {
+      if (merge) {
+        const gateBlock = await checkInitialGate();
+        if (gateBlock) return gateBlock;
+      }
       if (!same(current(), seen) || cardStatusOf(latestVersion(current()), seen.seenViewHash).kind !== "open") return changed;
       const reason = blockedBy(why?.());
       if (reason) return reason;
@@ -243,6 +258,10 @@ export function repoAction({ base, card, range, answer, current, merge, currentT
         if (!same(current(), seen)) { refresh?.(); return changed; }
         const c = await fresh();
         const v = latestVersion(c);
+        if (merge && !checkedInitialGate) {
+          const gateBlock = await checkInitialGate();
+          if (gateBlock) return gateBlock;
+        }
         if (!same(current(), seen) || !same(c, seen) || v?.answer !== answer || v.fresh !== true) { refresh?.(); return changed; }
         const reason = blockedBy(why?.());
         if (reason) return reason;

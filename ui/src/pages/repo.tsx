@@ -121,8 +121,9 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     && (lastDecision.status === "sending" && lastDecision.step === "execute"
       || (lastDecision.status === "lost" || lastDecision.status === "unreadable") && lastDecision.completed.includes("apply")
       || lastDecision.status === "done" && lastDecision.completed.includes("execute"));
-  const keepDecision = confirmationOpen || keepMergeResult;
-  const decisionState = decision?.key === decisionKey || keepMergeResult ? lastDecision : undefined;
+  const keepDecision = confirmationOpen || keepMergeResult || decision?.path === cardPath &&
+    (lastDecision?.status === "sending" || lastDecision?.status === "stale");
+  const decisionState = decision?.key === decisionKey || keepDecision ? lastDecision : undefined;
   const ownsDecision = confirmationOpen || (!!decisionState && decisionState.status !== "ready" &&
     (decisionState.status !== "done" || decisionState.completed.includes("execute")));
   useEffect(() => {
@@ -277,7 +278,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const stText = cardStatusText(st);
   const approved = isEffective(latest) && latest?.answer === "approve";
   const gateView = shownGate(gate.data, refusal);
-  const serverApproved = gate.error === null && !gate.refreshing && gateView?.evidence?.decision?.effective === true;
+  const serverApproved = gate.error === null && gateView?.evidence?.decision?.effective === true;
   const mergeReady = mergeRequest === undefined && gate.error === null && canSubmitMerge(gateView, gate.refreshing, settling);
   const waiting = waitingCards(c.others);
   const past = (c.others ?? []).filter(o => !waiting.includes(o));
@@ -315,7 +316,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   </ActionButton>;
   const prior = st.kind === "none" ? priorAnswerNote(c.others, v.base) : null;
   const applyTarget = noDecision !== null ? null : gitApplyTargetOf(c.cardId, latest);
-  const executableGate = gate.error === null && !gate.refreshing ? gateView ?? undefined : undefined;
+  const executableGate = gate.error === null ? gateView ?? undefined : undefined;
   const branch = branchName(executableGate?.targetRef ?? (target || "main"));
   const decisionAnswer = applyTarget?.answer ?? "approve";
   const mergeAnswer = decisionAnswer === "approve";
@@ -340,6 +341,14 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       onApplied: () => rememberTime("applied"),
       refresh: () => { refresh(); gateRead.reload(); },
     });
+    // 승인 적용과 사람 검토는 이 확인 창에서 이어서 할 수 있다.
+    const resolvesHold = executableGate?.verdict === "HOLD" && !refusal && !!executableGate.evidence
+      && executableGate.reasons.length > 0
+      && executableGate.reasons.every(r => r === "NO_APPROVAL" || r === "AI_NOT_APPROVAL"
+        || (r === "NO_REVIEW" || r === "AI_REVIEW_FAILED") && action.requiresHumanReview)
+      && executableGate.blockers.every(b => b.code === "NO_APPLIED_APPROVAL");
+    const mergeBlock = !executableGate ? gate.error ? "merge 판정을 읽지 못했어요. 다시 읽어 주세요." : "merge 판정을 확인하고 있어요."
+      : executableGate.verdict === "HOLD" && !resolvesHold ? executableGate.explain[0]?.text ?? "merge 게이트에서 보류 이유를 확인해 주세요." : null;
     const merge = { step: "execute", text: action.requiresHumanReview ? `읽은 범위를 기록하고 ${branch} 에 합쳐요` : `${branch} 에 합쳐요` } as const;
     return {
       label,
@@ -347,7 +356,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
         : execute ? { title: `${branch} 에 merge 했어요.` } : undefined,
       plan: execute ? (applyTarget ? [apply, merge] : [record, apply, merge]) : (applyTarget ? [apply] : [record, apply]),
       executeOnly: execute ? { label: `${branch} 에 merge`, confirm: confirmMerge } : undefined,
-      disabledReason: execute && !executableGate ? gate.error ? "merge 판정을 읽지 못했어요. 다시 읽어 주세요." : "merge 판정을 확인하고 있어요." : null,
+      disabledReason: execute ? mergeBlock : null,
       action,
     };
   };
@@ -402,7 +411,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     </div>}
     {(latest || keepDecision) && <DecidePanel key={keepDecision ? decision!.key : decisionKey}
       viewHash={c.viewHash ?? null} confirmationId={confirmationIdOf(c, confirmationTarget)} hideReady={hideReady}
-      confirmationEvidence={confirmationEvidenceOf(v)} confirmationPending={card.refreshing || gate.refreshing} checkConfirmation={checkConfirmation}
+      confirmationGateHash={matchedGate?.gateHash} confirmationEvidence={confirmationEvidenceOf(v)}
+      confirmationPending={card.refreshing || gate.refreshing} checkConfirmation={checkConfirmation}
       onReviewChange={() => { refresh(); gateRead.reload(); requestAnimationFrame(() => focusSection("decision-card")); }}
       disabledReason={blocked}
       canReleaseStop={session?.person.role === "owner" && blocked === ESTOP_DECISION_REASON}

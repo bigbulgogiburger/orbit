@@ -120,7 +120,7 @@ export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, 
   const primary = choice(answer, primaryLabel, false);
   const record = observed?.id === card.id && observed.version === card.version && !card.appliedAt ? observed : card;
   return <section id="answer-card" tabIndex={-1} aria-label="답하기">
-    <DecidePanel viewHash={card.viewHash} hideReady={card.status === "applied"}
+    <DecidePanel viewHash={card.viewHash} confirmationId={JSON.stringify([card.id, card.cardId, card.version])} hideReady={card.status === "applied"}
       primary={{ ...primary, confirm: followUp }} disabledReason={session?.person.role === "viewer" ? primary.disabledReason : undefined}
       canReleaseStop={session?.person.role === "owner" && primary.disabledReason === ESTOP_DECISION_REASON}
       defer={defer} reject={reject}

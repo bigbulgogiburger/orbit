@@ -17,7 +17,7 @@ const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.
 const flat = (n: any): any[] => (Array.isArray(n) ? n.flatMap(flat) : n === null || typeof n !== "object" ? [] : [n, ...(n.children ?? []).flatMap(flat)]);
 const textOf = (n: any): string => (Array.isArray(n) ? n.map(textOf).join("") : n === null || n === undefined || typeof n === "boolean" ? "" : typeof n !== "object" ? String(n) : (n.children ?? []).map(textOf).join(""));
 
-type Opts = { card?: Record<string, unknown>; role?: string; gate?: unknown; noPolicy?: boolean; changeTotals?: unknown };
+type Opts = { card?: Record<string, unknown>; role?: string; gate?: unknown; gateRefreshing?: boolean; gateError?: Error; noPolicy?: boolean; changeTotals?: unknown };
 function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
   const card = { available: true, cardId: "card", viewHash: "view", view, latest: null, versions: [], ...o.card };
   const module = { exports: {} as Record<string, any> };
@@ -38,7 +38,9 @@ function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
       if (name === "@/lib/card-text") return cardText;
       if (name === "@/lib/plain") return plain;
       if (name === "@/components/card-answers") return cardAnswers(jsx);
-      if (name === "@/hooks/use-api") return { useApi: (path: string | null) => ({ error: null, reload() {}, data: path === null ? undefined : path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : path.includes("merge-gate") ? o.gate : { project: { id: "project", name: "프로젝트", repos: [] }, members: [] } }) };
+      if (name === "@/hooks/use-api") return { useApi: (path: string | null) => path?.includes("merge-gate")
+        ? { data: o.gate, refreshing: o.gateRefreshing ?? false, error: o.gateError ?? null, reload() {} }
+        : { error: null, reload() {}, data: path === null ? undefined : path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : { project: { id: "project", name: "프로젝트", repos: [] }, members: [] } } };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
@@ -57,6 +59,23 @@ const VIEW = {
 const ver = (over: Record<string, unknown>) => ({ version: 1, state: "ANSWERED", answer: "approve", answeredBy: "앨리스", identityVerified: true, applied: false, fresh: true, staleReason: null, expiredReason: null, issuedViewHash: "view", ...over });
 const strip = (tree: unknown) => flat(tree).find((x) => x.type === "StatusStrip");
 const aiRow = (tree: unknown) => flat(tree).find((x) => x.type === "ListRow" && x.props.title === "AI 리뷰");
+
+test("RF1 F1 the repo retains a matched gate during refresh and blocks missing, failed and held gates", () => {
+  const card = { latest: 1, versions: [ver({ state: "OPEN", answer: null })] };
+  const gate = { verdict: "PASS", reasons: [], blockers: [], explain: [], head: VIEW.head, base: VIEW.base,
+    headTree: VIEW.tree, gateHash: "gate", targetRef: "refs/heads/main", targetOid: VIEW.base, resultTree: "result", checkedOut: null,
+    evidence: { decision: { effective: true }, check: { state: "PASS", receiptId: "check" } } };
+  const decide = (opts: Opts) => flat(renderRepo(VIEW, { card, ...opts })).find(x => x.type === "DecidePanel").props;
+  assert.equal(decide({ gate, gateRefreshing: true }).primary.disabledReason, null);
+  assert.equal(decide({ gate, gateRefreshing: true }).confirmationGateHash, "gate");
+  assert.match(decide({ gateRefreshing: true }).primary.disabledReason, /확인하고 있어요/);
+  assert.match(decide({ gate, gateError: new Error("read") }).primary.disabledReason, /읽지 못했어요/);
+  assert.match(decide({ gate: { ...gate, verdict: "HOLD", reasons: ["REQUIRED_FINDING_OPEN"], explain: [{ text: "필수 지적을 확인해 주세요." }] } }).primary.disabledReason, /필수 지적/);
+  const awaitingReview = { ...gate, verdict: "HOLD", reasons: ["NO_APPROVAL", "NO_REVIEW"],
+    evidence: { ...gate.evidence, decision: { effective: false } } };
+  assert.equal(decide({ gate: awaitingReview, gateRefreshing: true }).primary.disabledReason, null);
+  assert.equal(decide({ gate: awaitingReview }).primary.action.requiresHumanReview, true);
+});
 
 test("fix1 DR-1: AI 리뷰 줄의 지적 수는 FINDINGS·NO_FINDINGS 일 때만 - 오래됨·실패·미실행은 0건으로 말하지 않는다", () => {
   assert.equal(aiRow(renderRepo(VIEW)).props.meta, "지적 3개 · 필수 1개 열림");
@@ -115,7 +134,7 @@ test("fix1 DR-8·TEXT-2: 변경을 못 읽은 화면은 제목도 못 읽었다�
 
 test("fix1 REMOVED-3: 승인을 적용했고 merge 전인데 지금 merge 할 수 없으면 상태 줄에 merge 게이트로 가는 단추", () => {
   const applied = { card: { latest: 1, versions: [ver({ state: "APPLIED", applied: true })] } };
-  const blocked = renderRepo(VIEW, { ...applied, gate: { verdict: "HOLD", reasons: ["CHECKS_MISSING"], evidence: null, blockers: [{ code: "CHECKS_MISSING" }], head: VIEW.head, base: VIEW.base, headTree: VIEW.tree, gateHash: "checked", targetRef: "refs/heads/main", targetOid: "t", resultTree: null, checkedOut: null } });
+  const blocked = renderRepo(VIEW, { ...applied, gate: { verdict: "HOLD", reasons: ["CHECKS_MISSING"], evidence: null, blockers: [{ code: "CHECKS_MISSING" }], explain: [], head: VIEW.head, base: VIEW.base, headTree: VIEW.tree, gateHash: "checked", targetRef: "refs/heads/main", targetOid: "t", resultTree: null, checkedOut: null } });
   const action = strip(blocked).props.action;
   assert.equal(action?.type, "Button");
   assert.equal(textOf(action), "merge 게이트 보기");

@@ -143,8 +143,8 @@ export function createOneAct(onChange: (state: OneActState) => void) {
     update({ status: "done", completed });
   }
 
-  function cardChanged(viewHash: string | null) {
-    if (state.status === "stale" && viewHash && attempt && viewHash !== attempt.frozen.v.seenViewHash) {
+  function cardChanged(viewHash: string | null, identityChanged = false) {
+    if (state.status === "stale" && viewHash && attempt && (identityChanged || viewHash !== attempt.frozen.v.seenViewHash)) {
       ready();
       return;
     }
