@@ -8,6 +8,7 @@ import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import * as confirm from "../../ui/src/lib/confirm.ts";
 import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
 import * as deployText from "../../ui/src/lib/deploy-text.ts";
+import * as deployWizard from "../../ui/src/lib/deploy-wizard.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
@@ -15,6 +16,7 @@ import * as format from "../../ui/src/lib/format.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as notePage from "../../ui/src/lib/note-page.ts";
+import * as pasteConnect from "../../ui/src/lib/paste-connect.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import * as route from "../../ui/src/lib/route.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
@@ -234,8 +236,10 @@ function deployPanel({ settings = false, history = true, hasRepo = true, actionV
 } = {}) {
   const target = { id: "t", name: "대상", enabled: true, parameters: {}, transport: { kind: "https" }, secrets: {}, revisions: {} };
   const view = load("components/deploy.tsx", {
+    "@/components/connect-paste": load("components/connect-paste.tsx", { "@/lib/paste-connect": pasteConnect }),
     "@/components/common": fields, "@/lib/confirm": confirm, "@/lib/concurrent": concurrent,
-    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/form-why": formWhy,
+    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": deployWizard,
+    "@/lib/form-why": formWhy, "@/lib/paste-connect": pasteConnect,
     "@/hooks/use-directory": { useDir: () => ({ projectOf: () => ({ repos: hasRepo ? [{ rootCommit: "r", name: "저장소" }] : [] }) }) },
     "@/hooks/use-api": { useApi: (p: string | null) => ({ data: p?.startsWith("/api/deploy/targets?") ? { targets: [target], canApprove, canConfigure: true } : undefined, reload: noop }) },
     "@/lib/store": { useStore: () => ({ person: { role: "owner" } }) },
@@ -250,6 +254,8 @@ test("Y19b 프로젝트·이슈 배포의 제출과 저장은 테두리형이고
     assert.ok(rendered.some(n => text(n) === "내용을 고정하고 카드 받기" && n.props.variant === "outline"));
     assert.equal(rendered.filter(n => variantOf(n) === "default").length, 0, "상세 배포 구역에 채운 단추가 남았다");
     if (opts.settings) {
+      const add = nodes(site).filter(n => n.type === "a" && n.props.id === "deploy-add-p");
+      assert.deepEqual(add.map(n => [text(n).trim(), n.props.href]), [["배포 대상 추가", "#/projects/p?deploy=add&step=1"]]);
       assert.match(rendered.map(text).join("|"), /연결 정보 저장/);
       assert.equal(rendered.filter(n => text(n) === "저장").length, 2, "사용자 이름·토큰 저장");
     }
