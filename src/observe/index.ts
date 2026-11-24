@@ -365,11 +365,11 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: ${metric ? "수치 초과" : "에러"} 이슈`, body: metric ? "수치와 임계값·담당 선택 근거를 이슈에서 보세요." : "가린 로그 조각과 담당 선택 근거를 이슈에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
       if (s.autoDiagnose) await diagnose(app, workId, id, "auto");
     }
+    const updated = [...addedIds].filter((w) => !madeIds.has(w)).length;
     if (setupHostChanged) throw new OrbitError("HOLD", "로그는 읽었어요. CPU · 메모리 · 디스크 수치는 읽지 못했어요.", {
-      reason: "metrics-host-changed", next: "host-changed", created: madeIds.size, issueIds: [...madeIds],
+      reason: "metrics-host-changed", next: "host-changed", created: madeIds.size, updated, issueIds: issueIds(),
     });
     if (probe || metricFailed) return result;
-    const updated = [...addedIds].filter((w) => !madeIds.has(w)).length;
     // more: 밀린 로그를 따라잡는 중이거나 CloudWatch 의 다음 쪽이 남았다 — 이번 범위에 없다고 "새 에러 없음"이라 말하지 않게.
     const lines = s.connection.kind === "ssh" && s.connection.log.kind === "tail" ? s.connection.log.lines : undefined;
     return { ...result, readResult: { created: madeIds.size, updated, issueIds: issueIds(), more: catchingUp || !!result.cursor.token, ...(lines === undefined ? {} : { lines }) } };

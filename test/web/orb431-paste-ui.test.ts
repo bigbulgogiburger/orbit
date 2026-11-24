@@ -630,10 +630,15 @@ test("S4 FIN D2-3 metric key change reports the successful log and sends the use
   assert.ok(!ui.nodes.some(n => n.type === "Button" && n.children.includes("연결 저장")));
 });
 
-test("S4 FIN2 D3-4 keeps created issues visible after a partial save and retry", async t => {
+test("S4 FIN3 D4-2 keeps created and updated issues visible after a partial save and retry", async t => {
+  const created = "이슈 1건을 만들었어요";
+  const updated = "이미 있는 이슈 1건에 횟수를 더했어요";
   for (const scenario of [
-    { label: "no new errors", readResult: { created: 0, updated: 0, lines: 5, more: false, issueIds: [] }, total: 1 },
-    { label: "one new issue and an update to the earlier issue", readResult: { created: 1, updated: 1, lines: 5, more: false, issueIds: ["work-new", "work-first"] }, total: 2 },
+    { label: "created issue, no new errors on retry", first: [1, 0], retry: [0, 0], retryIds: [], partial: created, completion: created },
+    { label: "new issue and one more occurrence on retry", first: [1, 0], retry: [1, 1], retryIds: ["work-new", "work-first"], partial: created, completion: "이슈 2건을 만들었어요" },
+    { label: "updated issue, no new errors on retry", first: [0, 1], retry: [0, 0], retryIds: [], partial: updated, completion: updated },
+    { label: "updated issue counted again and a new issue on retry", first: [0, 1], retry: [1, 1], retryIds: ["work-new", "work-first"], partial: updated,
+      completion: "이슈 1건을 만들고, " + updated },
   ]) await t.test(scenario.label, async () => {
     const fp = "SHA256:" + "E".repeat(43);
     let saves = 0;
@@ -642,9 +647,9 @@ test("S4 FIN2 D3-4 keeps created issues visible after a partial save and retry",
         if (path.endsWith("/probe")) return stepReply(true, body.read);
         if (path.endsWith("/finish-setup")) {
           if (++saves === 1) throw new ApiError(409, { code: "HOLD", message: "로그는 읽었어요. CPU · 메모리 · 디스크 수치는 읽지 못했어요.",
-            detail: { reason: "metrics-host-changed", next: "host-changed", created: 1, issueIds: ["work-first"] } });
+            detail: { reason: "metrics-host-changed", next: "host-changed", created: scenario.first[0], updated: scenario.first[1], issueIds: ["work-first"] } });
           return { id: "src", name: "fixture", agentId: "a", projectId: "test", hostKey: { fingerprint: fp },
-            lastReadAt: new Date(1).toISOString(), readResult: scenario.readResult };
+            lastReadAt: new Date(1).toISOString(), readResult: { created: scenario.retry[0], updated: scenario.retry[1], lines: 5, more: false, issueIds: scenario.retryIds } };
         }
         return { id: "src", name: "fixture", projectId: "test", connection: body.connection };
       },
@@ -662,7 +667,7 @@ test("S4 FIN2 D3-4 keeps created issues visible after a partial save and retry",
     await ui.settle();
     assert.match(shown(), /수치는 읽지 못했어요/);
     assert.doesNotMatch(shown(), /연결을 마쳤어요/);
-    assert.ok(shown().includes("이슈 1건을 만들었어요"), "partial save shows the persisted issue count");
+    assert.ok(shown().includes(scenario.partial), "partial save shows the persisted issue count");
     assert.equal(issueLink()?.props.href, "#/work/work-first");
     assert.equal(issueLink()?.props.target, "_blank", "opening the issue keeps the setup draft in this tab");
     ui.click("서버 다시 확인");
@@ -672,9 +677,10 @@ test("S4 FIN2 D3-4 keeps created issues visible after a partial save and retry",
     ui.click("연결 저장");
     await ui.settle();
     assert.match(shown(), /연결을 마쳤어요/);
-    assert.ok(shown().includes(`이슈 ${scenario.total}건을 만들었어요`), "completion includes earlier issues once");
-    assert.doesNotMatch(shown(), /새 에러가 없어요|횟수를 더했어요/);
-    assert.equal(issueLink()?.props.href, scenario.total === 1 ? "#/work/work-first" : "#/work?project=test&monitoring=1&sourceId=src");
+    assert.ok(shown().includes(scenario.completion), "completion includes earlier issues once");
+    assert.doesNotMatch(shown(), /새 에러가 없어요/);
+    if (!scenario.completion.includes(updated)) assert.doesNotMatch(shown(), /횟수를 더했어요/);
+    assert.equal(issueLink()?.props.href, scenario.retryIds.length === 0 ? "#/work/work-first" : "#/work?project=test&monitoring=1&sourceId=src");
   });
 });
 

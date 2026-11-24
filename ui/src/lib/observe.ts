@@ -146,18 +146,22 @@ export function issuesLine(issues: SourceIssues | undefined): string | null {
   return issues.open === 0 ? "열린 이슈 없음" : `만든 이슈: 열린 ${issues.open}건`;
 }
 
-/** 서버의 issueIds 는 새 이슈부터 담는다. 앞 시도에서 만든 이슈를 다시 읽었다면 만든 수에만 센다. */
-export function includeEarlierCreatedIssues(earlier: readonly string[], latest?: ReadResult): ReadResult | undefined {
-  if (earlier.length === 0) return latest;
-  if (!latest) return { created: earlier.length, updated: 0, more: false, issueIds: [...earlier] };
-  const ids = latest.issueIds ?? [];
-  const createdIds = ids.slice(0, latest.created);
-  const earlierIds = new Set(earlier);
+/** issueIds 는 새 이슈부터 담는다. 같은 이슈는 한 번만 세고, 새 이슈로 만든 적이 있으면 만든 수에 넣는다. */
+export function mergeSetupReadResults(earlier: ReadResult | undefined, latest: ReadResult): ReadResult {
+  if (!earlier) return latest;
+  const earlierIds = earlier.issueIds ?? [];
+  const latestIds = latest.issueIds ?? [];
+  const earlierCreated = earlierIds.slice(0, earlier.created);
+  const latestCreated = latestIds.slice(0, latest.created);
+  const earlierUpdated = earlierIds.slice(earlier.created);
+  const latestUpdated = latestIds.slice(latest.created);
+  const createdIds = new Set([...earlierCreated, ...latestCreated]);
+  const updatedIds = [...new Set([...earlierUpdated, ...latestUpdated])].filter(id => !createdIds.has(id));
   return {
     ...latest,
-    created: latest.created + earlier.length - createdIds.filter(id => earlierIds.has(id)).length,
-    updated: latest.updated - ids.slice(latest.created).filter(id => earlierIds.has(id)).length,
-    issueIds: [...new Set([...earlier, ...ids])],
+    created: createdIds.size + (earlier.created - earlierCreated.length) + (latest.created - latestCreated.length),
+    updated: updatedIds.length + (earlier.updated - earlierUpdated.length) + (latest.updated - latestUpdated.length),
+    issueIds: [...createdIds, ...updatedIds],
   };
 }
 

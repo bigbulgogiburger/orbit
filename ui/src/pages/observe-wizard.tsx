@@ -20,7 +20,7 @@ import { go } from "@/hooks/use-route";
 import { ApiError, api, del, enc, get, post } from "@/lib/api";
 import { observeNeed } from "@/lib/empty";
 import { workListHref } from "@/lib/goal-work";
-import { defaultMonitorAgent, includeEarlierCreatedIssues, monitorCandidates, readIssueHref, readResultText, type ReadResult } from "@/lib/observe";
+import { defaultMonitorAgent, mergeSetupReadResults, monitorCandidates, readIssueHref, readResultText, type ReadResult } from "@/lib/observe";
 import { fieldProblem } from "@/lib/observe-add";
 import { sshPathExample } from "@/lib/folders";
 import { pastedServer, probeRequest, serverRows } from "@/lib/server-wizard";
@@ -127,7 +127,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const [progress, setProgress] = useState<ProbeProgress | null>(null);
   const [readMs, setReadMs] = useState(0);
   const [readFailure, setReadFailure] = useState<{ stage: "read" | "finish"; timedOut: boolean; metricsHostChanged?: string; savedRead?: ReadResult } | null>(null);
-  const [earlierIssues, setEarlierIssues] = useState<{ sourceId: string; ids: string[] } | null>(null);
+  const [earlierRead, setEarlierRead] = useState<{ sourceId: string; read: ReadResult } | null>(null);
   const [hostTimeouts, setHostTimeouts] = useState(0);
   const [notice, setNotice] = useState("");
   const [announcement, announce] = useState("");
@@ -252,18 +252,17 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
     try { await task(); }
     catch (error) {
       let message = credentialsPending?.() ? "로그인에 쓸 값을 다시 넣어 주세요." : "";
-      const detail = error instanceof ApiError ? error.detail as { field?: string; reason?: string; created?: number; issueIds?: string[] } | undefined : undefined;
+      const detail = error instanceof ApiError ? error.detail as ({ field?: string; reason?: string } & Partial<Pick<ReadResult, "created" | "updated" | "issueIds">>) | undefined : undefined;
       const mapped = error instanceof ApiError ? fieldProblem(error.message) : null;
       if (detail?.field === "path" && error instanceof ApiError) showErrors({ path: error.message }, 1);
       else if (detail?.field === "name") showErrors({ name: "같은 이름의 서버가 있어요. 다른 이름을 써 주세요." }, 3);
       else if (mapped) showErrors({ [mapped.key]: mapped.text }, ["target", "lines"].includes(mapped.key) ? 3 : 1);
       else if (stage === "read" || stage === "finish") {
         const metricsHostChanged = detail?.reason === "metrics-host-changed" && error instanceof ApiError ? error.message : undefined;
-        const savedRead = metricsHostChanged && detail?.created !== undefined && detail.created > 0
-          ? { created: detail.created, updated: 0, more: false, issueIds: detail.issueIds } : undefined;
-        if (id && savedRead?.issueIds?.length) {
-          const ids = savedRead.issueIds;
-          setEarlierIssues(previous => ({ sourceId: id, ids: [...new Set([...(previous?.sourceId === id ? previous.ids : []), ...ids])] }));
+        const { created = 0, updated = 0, issueIds } = detail ?? {};
+        const savedRead = metricsHostChanged && created + updated > 0 ? { created, updated, issueIds, more: false } : undefined;
+        if (id && savedRead) {
+          setEarlierRead(previous => ({ sourceId: id, read: mergeSetupReadResults(previous?.sourceId === id ? previous.read : undefined, savedRead) }));
         }
         setReadFailure({ stage, timedOut: error instanceof ReadTimeout || detail?.reason === "timeout", metricsHostChanged, savedRead });
       }
@@ -506,13 +505,13 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
     bumpChange();
   };
   const issuesHref = workListHref({ projectId: result?.projectId ?? f.projectId, monitoring: true, sourceId: result?.id ?? id });
-  const earlierIds = earlierIssues && earlierIssues.sourceId === result?.id ? earlierIssues.ids : [];
-  const completionRead = includeEarlierCreatedIssues(earlierIds, result?.readResult);
+  const earlier = earlierRead && earlierRead.sourceId === result?.id ? earlierRead.read : undefined;
+  const completionRead = result?.readResult ? mergeSetupReadResults(earlier, result.readResult) : earlier;
   const readingText = (readResult: ReadResult) => readResultText({ status: "ok", problem: null, readResult }, issuesHref, go).text;
   const summary: ConnectedRow[] = result ? [
     { label: "서버 확인", state: result.hostKey ? "ok" : "unknown", detail: result.hostKey ? "확인한 서버예요." : "확인 결과를 읽지 못했어요." },
     { label: "첫 읽기", state: result.lastReadAt ? "ok" : "unknown", detail: completionRead
-      ? <>{readingText(completionRead)}{earlierIds.length > 0 && <> <a href={readIssueHref(completionRead, issuesHref)} className="underline">이슈 보기</a></>}</>
+      ? <>{readingText(completionRead)}{earlier && <> <a href={readIssueHref(completionRead, issuesHref)} className="underline">이슈 보기</a></>}</>
       : result.lastReadAt ? <When iso={result.lastReadAt} /> : "읽기 결과를 확인하지 못했어요." },
     { label: "서버 수치", state: result.sample ? "ok" : "unknown", detail: result.sample
       ? `CPU ${result.sample.cpu}% · 메모리 ${result.sample.memory}% · 디스크 ${result.sample.disk}%`
