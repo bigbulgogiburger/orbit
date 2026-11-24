@@ -1,0 +1,230 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { cn } from "cn";
+import { Button } from "@/components/ui/button";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Notice, Why } from "@/components/common";
+import { OrbitTrack, type OrbitTrackProps } from "@/components/orbit-track";
+import { createOneAct, type OneActAction, type OneActState, type OneActStep } from "@/lib/one-act";
+import type { ConfirmText } from "@/lib/confirm";
+import { SESSION_CHANGED_REASON } from "@/lib/session-change";
+import { sessionChangeStore, useStore } from "@/lib/store";
+
+type PlanLine = { step: OneActStep; text: ReactNode };
+type Plan = readonly [PlanLine] | readonly [PlanLine, PlanLine] | readonly [PlanLine, PlanLine, PlanLine];
+type Choice = { label: string; plan: Plan; action: OneActAction; busyLabel?: string };
+type ResultStatus = Exclude<OneActState["status"], "ready" | "confirming" | "sending">;
+type ResultCopy = { title: string; detail?: string };
+
+type OneActProps = {
+  viewHash: string | null;
+  primary: Choice & { confirm?: ConfirmText };
+  defer?: Choice;
+  reject?: Choice;
+  applyOnly?: Choice;
+  disabledReason?: string | null;
+  recommendation?: { label: string; reason: string };
+  resultCopy?: Partial<Record<ResultStatus, ResultCopy>>;
+  resultActions?: (state: OneActState) => ReactNode;
+};
+
+const RESULT_COPY: Record<ResultStatus, ResultCopy> = {
+  done: { title: "선택한 일을 마쳤어요." },
+  stale: { title: "카드가 바뀌어서 멈췄어요.", detail: "바뀐 내용을 보고 다시 정해 주세요." },
+  hold: { title: "여기서 멈췄어요.", detail: "막힌 이유를 확인해 주세요." },
+  partial: { title: "답만 기록됐어요.", detail: "바뀐 게 없는지 다시 확인한 뒤 적용할 수 있어요." },
+  lost: { title: "응답이 끊겼어요.", detail: "어디까지 됐는지 다시 읽고 있어요." },
+  unreadable: { title: "어디까지 됐는지 확인하지 못했어요.", detail: "다시 읽기로 확인해 주세요." },
+  failed: { title: "선택한 일을 마치지 못했어요." },
+};
+const APPLIED_PARTIAL_COPY = { title: "답을 적용했어요.", detail: "그다음 일의 결과는 아직 확인하지 못했어요." };
+const CHANGED_PARTIAL_COPY = { title: "답만 기록됐어요.", detail: "카드가 바뀌었어요. 바뀐 내용을 보고 다시 정해 주세요." };
+const UNCERTAIN_PARTIAL_COPY = { title: "답이 기록됐어요.", detail: "그다음 일의 결과는 아직 확인하지 못했어요." };
+
+function PlanList({ plan, state }: { plan: readonly PlanLine[]; state?: OneActState }) {
+  return (
+    <ol className="space-y-1.5">
+      {plan.map(({ step, text }, index) => {
+        const complete = state?.completed.includes(step);
+        const current = state?.status === "sending" && state.step === step;
+        const failed = (state?.status === "stale" || state?.status === "hold" || state?.status === "failed") && state.step === step;
+        return (
+          <li key={index} aria-current={current ? "step" : undefined} className="flex items-start gap-2 text-[13px] leading-[18px]">
+            <span aria-hidden="true" className={cn("flex size-[18px] shrink-0 items-center justify-center rounded-full border border-current text-xs text-muted-foreground",
+              complete && "text-ok", current && "bg-live-soft text-live", failed && "text-bad")}>
+              {complete ? "✓" : failed ? "×" : index + 1}
+            </span>
+            <span className="sr-only">{complete ? "마쳤어요. " : failed ? "멈췄어요. " : ""}</span>
+            <span className="min-w-0 wrap-break-word">{text}</span>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** 같은 카드의 내용을 다시 읽는 동안 이 부품을 유지한다. 새 카드에는 새 부품을 쓴다. */
+export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledReason, recommendation, resultCopy, resultActions }: OneActProps) {
+  const [state, setState] = useState<OneActState>({ status: "ready", completed: [] });
+  const [machine] = useState(() => createOneAct(setState));
+  const [selection, setSelection] = useState<{ choice: Choice; confirm?: ConfirmText } | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const reasonId = useId();
+  const opener = useRef<HTMLButtonElement>(null);
+  const resumeButton = useRef<HTMLButtonElement>(null);
+  const resultRef = useRef<HTMLDivElement>(null);
+  const sessionChanged = useStore(sessionChangeStore) !== null;
+  const reason = sessionChanged ? SESSION_CHANGED_REASON : disabledReason ?? (!viewHash ? "카드를 다시 읽어 주세요." : null);
+  const ready = state.status === "ready";
+  const asking = state.status === "confirming";
+  const sending = state.status === "sending";
+  const busy = sending || state.status === "lost";
+  const choice = ready ? primary : selection?.choice ?? primary;
+  const confirm = selection?.confirm;
+  const resumeChanged = state.status === "partial" && state.canResume && !machine.canResume(viewHash);
+  const partialCopy = state.status === "partial" && (
+    state.completed.includes("apply") ? APPLIED_PARTIAL_COPY
+      : resumeChanged ? CHANGED_PARTIAL_COPY : !state.canResume ? UNCERTAIN_PARTIAL_COPY : null
+  );
+  const status = state.status;
+  const copy = status === "ready" || status === "confirming" || status === "sending"
+    ? undefined : resultCopy?.[status] ?? (partialCopy || RESULT_COPY[status]);
+
+  useLayoutEffect(() => machine.cardChanged(viewHash), [machine, viewHash]);
+  useLayoutEffect(() => {
+    if (!copy || !resultRef.current) return;
+    if (document.activeElement === document.body || document.activeElement === opener.current) {
+      resultRef.current.focus();
+    }
+  }, [copy]);
+  useEffect(() => {
+    setElapsed(0);
+    if (!sending) return;
+    const start = Date.now();
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - start) / 1000)), 1000);
+    return () => clearInterval(timer);
+  }, [sending]);
+
+  function press(next: Choice, button: HTMLButtonElement, config?: ConfirmText) {
+    if (reason || machine.state.status !== "ready") return;
+    opener.current = button;
+    setSelection({ choice: next, confirm: config });
+    void machine.press(viewHash, next.action, config !== undefined);
+  }
+
+  const completed = new Set(state.completed);
+  const remaining = choice.plan.filter(line => !completed.has(line.step));
+  return (
+    <div className="min-w-0 space-y-2">
+      {(ready || asking) && recommendation && (
+        <div className="space-y-1 pb-1.5">
+          <p className="text-sm font-semibold">추천 {recommendation.label}</p>
+          <p className="text-[13px] leading-[18px] text-muted-foreground">{recommendation.reason}</p>
+        </div>
+      )}
+      {state.status !== "done" && <div className="space-y-1.5 rounded-lg bg-muted px-3 py-2.5">
+        <p className="text-xs text-muted-foreground">누르면 이렇게 돼요</p>
+        <PlanList plan={choice.plan} state={state} />
+      </div>}
+      {(ready || asking || sending) && (
+        <Button type="button" size="lg" className="h-10 w-full whitespace-normal aria-disabled:opacity-50"
+          disabled={Boolean(reason)} aria-disabled={sending || undefined} aria-busy={sending || undefined}
+          aria-describedby={reason ? reasonId : undefined} aria-haspopup={primary.confirm ? "dialog" : undefined}
+          onClick={e => press(primary, e.currentTarget, primary.confirm)}>
+          {sending ? choice.busyLabel ?? "보내는 중…" : primary.label}
+          {sending && elapsed >= 2 && <span aria-hidden="true" className="tnum inline-block w-[5ch] shrink-0 text-right">{elapsed}초</span>}
+        </Button>
+      )}
+      {sending && <p role="status" className="text-xs text-muted-foreground">보냈어요. 이제는 멈출 수 없어서 결과를 기다려요.</p>}
+      {ready && (defer || reject) && (
+        <div className="flex gap-2">
+          {[defer, reject].map(item => item && (
+            <Button key={item.label} type="button" variant="outline" className="min-w-0 flex-1 whitespace-normal"
+              disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined}
+              onClick={e => press(item, e.currentTarget)}>{item.label}</Button>
+          ))}
+        </div>
+      )}
+      {ready && applyOnly && (
+        <Button type="button" variant="link" className="h-auto p-0 text-left text-xs whitespace-normal"
+          disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined}
+          onClick={e => press(applyOnly, e.currentTarget)}>{applyOnly.label}</Button>
+      )}
+      {ready && (defer || reject) && <p className="text-xs text-muted-foreground">보류 · 거절은 바로 기록돼요. 되돌리려면 새 카드로 다시 정해요.</p>}
+      <Why id={reasonId} why={reason} />
+      {copy && (
+        <div ref={resultRef} tabIndex={-1} className={cn("space-y-2 rounded-lg p-3 text-sm",
+          state.status === "done" ? "bg-ok-soft" : state.status === "failed" ? "bg-bad-soft" : state.status === "lost" ? "bg-muted" : "bg-warn-soft")}>
+          <div role={state.status === "stale" || state.status === "failed" ? "alert" : "status"}>
+            <p className="font-semibold">{copy.title}</p>
+            {copy.detail && <p className="text-muted-foreground">{copy.detail}</p>}
+          </div>
+          {state.status === "partial" && state.canResume && !resumeChanged && (
+            <Button ref={resumeButton} type="button" size="sm" disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined}
+              aria-haspopup={confirm ? "dialog" : undefined}
+              onClick={e => {
+                if (reason) return;
+                opener.current = e.currentTarget;
+                void machine.resume(viewHash, confirm !== undefined);
+              }}>이어서 적용</Button>
+          )}
+          {!sessionChanged && (state.status === "partial" || state.status === "unreadable") && (
+            <Button type="button" variant="outline" size="sm" onClick={() => void machine.readAgain()}>다시 읽기</Button>
+          )}
+          {!busy && resultActions?.(state)}
+        </div>
+      )}
+      {confirm && (
+        <AlertDialog open={asking} onOpenChange={open => { if (!open) machine.cancel(); }}>
+          <AlertDialogContent className="w-[calc(100%-2rem)] gap-3 rounded-[10px] p-4 data-[size=default]:max-w-[440px] min-[480px]:p-5 data-[size=default]:sm:max-w-[440px]"
+            onCloseAutoFocus={e => {
+              e.preventDefault();
+              const canceled = machine.state.status === "ready" || machine.state.status === "partial";
+              const previous = opener.current?.isConnected ? opener.current : resumeButton.current;
+              const target = canceled ? previous ?? resultRef.current : resultRef.current;
+              target?.focus();
+            }}>
+            <AlertDialogHeader className="gap-2 text-left">
+              <AlertDialogTitle>{confirm.title}</AlertDialogTitle>
+              <AlertDialogDescription className="text-pretty">{confirm.body}</AlertDialogDescription>
+            </AlertDialogHeader>
+            <div className="rounded-lg bg-muted px-3 py-2.5"><PlanList plan={remaining} /></div>
+            {asking && state.changed && <Notice tone="warn">
+              <b>카드가 바뀌어서 멈췄어요.</b> 아무것도 보내지 않았어요. 닫고 바뀐 내용을 확인해 주세요.
+            </Notice>}
+            {reason && <Why why={reason} />}
+            <AlertDialogFooter className="grid grid-cols-2 min-[480px]:flex min-[480px]:justify-end">
+              <AlertDialogCancel>{asking && state.changed ? "닫기" : "취소"}</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" disabled={Boolean(reason) || !asking || state.changed}
+                onClick={e => {
+                  if (reason || machine.state.status !== "confirming" || machine.state.changed) {
+                    e.preventDefault();
+                    return;
+                  }
+                  machine.cardChanged(viewHash);
+                  if (machine.state.changed) e.preventDefault();
+                  else void machine.confirm(viewHash);
+                }}>{confirm.label}</AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+    </div>
+  );
+}
+
+export function DecidePanel({ path, ...action }: OneActProps & { path?: OrbitTrackProps["steps"] }) {
+  return (
+    <section aria-label="결정" className="surface min-w-0 space-y-3.5 rounded-[10px] p-4 min-[960px]:sticky min-[960px]:top-[72px] min-[960px]:w-[340px]">
+      {path && (
+        <div className="space-y-1.5 border-b pb-2">
+          <p className="text-xs text-muted-foreground">이 변경이 지나는 길</p>
+          <OrbitTrack steps={path} variant="labels" />
+        </div>
+      )}
+      <OneAct {...action} />
+    </section>
+  );
+}

@@ -27,6 +27,7 @@ import { NEED_PROJECT, type Need, type NeedAction, agentAction } from "@/lib/emp
 import { usePermit } from "@/hooks/use-permit";
 import { errorView, type NextStep } from "@/lib/plain";
 import { focusSection } from "@/lib/focus-section";
+import { confirmationChanged, freezeConfirmation, type FrozenConfirmation } from "@/lib/confirm";
 
 /** 긴 id — 고정폭 칩, 말줄임, 마우스를 올리면 전체, 누르면 복사. */
 export function IdChip({ id, className, max = "9rem" }: { id: string | null | undefined; className?: string; max?: string }) {
@@ -530,7 +531,7 @@ export function ActionButton<T, F = undefined>({
   }, [busy]);
   const [result, setResult] = useState<{ text: string; tone: ToastTone; steps?: NextStep[] } | null>(null);
   const [asking, setAsking] = useState(false);
-  const [frozen, setFrozen] = useState<{ v: F } | null>(null);
+  const [frozen, setFrozen] = useState<FrozenConfirmation<F> | null>(null);
   const whyRef = useRef<string | null>(null);
   if (whyRef.current === null) whyRef.current = `act-why-${++whySeq}`;
   const whyId = whyRef.current;
@@ -544,8 +545,7 @@ export function ActionButton<T, F = undefined>({
     returnFocus.current = null;
     if (restore) requestAnimationFrame(() => restore());
   }, []);
-  const take = (): F => (freeze ? freeze() : (undefined as F));
-  const stale = frozen !== null && changed !== undefined && changed(frozen.v);
+  const stale = confirmationChanged(frozen, changed);
   const run = async (v: F) => {
     if (running.current) return;
     running.current = true;
@@ -594,8 +594,9 @@ export function ActionButton<T, F = undefined>({
         onClick={(e) => {
           if (busy || running.current || off) return;
           returnFocus.current = actionFocusReturn(e.currentTarget, ++actionSequence, inputSeq);
-          if (!confirm) return void run(take());
-          setFrozen({ v: take() });
+          const snapshot = freezeConfirmation(freeze);
+          if (!confirm) return void run(snapshot.v);
+          setFrozen(snapshot);
           setAsking(true);
         }}
       >

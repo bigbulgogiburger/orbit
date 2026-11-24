@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import { confirmationChanged, freezeConfirmation } from "../../ui/src/lib/confirm.ts";
 
 const source = readFileSync(new URL("../../ui/src/components/ui/sidebar.tsx", import.meta.url), "utf8");
 const commonSource = readFileSync(new URL("../../ui/src/components/common.tsx", import.meta.url), "utf8");
@@ -88,6 +89,7 @@ function harness() {
       if (name === "@/components/common") return common.exports;
       if (name === "@/hooks/use-mobile") return { useIsMobile: () => isMobile, useIsNarrow: () => true };
       if (name === "cn") return { cn: () => "" };
+      if (name === "@/lib/confirm") return { confirmationChanged, freezeConfirmation };
       if (name === "@/lib/store") return { toast() {}, sessionChangeStore: {}, useStore: () => null }; // 세션 변경 띠 없음
       if (name === "class-variance-authority") return { cva: () => () => "" };
       return new Proxy({}, { get: (_, key) => String(key) });
