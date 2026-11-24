@@ -14,7 +14,13 @@ import { sessionChangeStore, useStore } from "@/lib/store";
 
 type PlanLine = { step: OneActStep; text: ReactNode };
 type Plan = readonly [PlanLine] | readonly [PlanLine, PlanLine] | readonly [PlanLine, PlanLine, PlanLine];
-type Choice = { label: string; plan: Plan; action: OneActAction; busyLabel?: string };
+type Choice = {
+  label: string;
+  plan: Plan;
+  action: OneActAction;
+  busyLabel?: string;
+  executeOnly?: { label: string; confirm: ConfirmText };
+};
 type ResultStatus = Exclude<OneActState["status"], "ready" | "confirming" | "sending">;
 type ResultCopy = { title: string; detail?: string };
 
@@ -37,9 +43,12 @@ const RESULT_COPY: Record<ResultStatus, ResultCopy> = {
   partial: { title: "답만 기록됐어요.", detail: "바뀐 게 없는지 다시 확인한 뒤 적용할 수 있어요." },
   lost: { title: "응답이 끊겼어요.", detail: "어디까지 됐는지 다시 읽고 있어요." },
   unreadable: { title: "어디까지 됐는지 확인하지 못했어요.", detail: "다시 읽기로 확인해 주세요." },
-  failed: { title: "선택한 일을 마치지 못했어요." },
+  failed: { title: "선택한 일을 마치지 못했어요.", detail: "다시 읽어 지금 할 수 있는지 확인해 주세요." },
 };
+const NOT_RECORDED_COPY: ResultCopy = { title: "기록되지 않았어요. 카드를 확인하고 다시 눌러 주세요." };
+const CAN_EXECUTE_COPY = { title: "답을 적용했어요.", detail: "실행 전이에요. 확인한 뒤 실행할 수 있어요." };
 const APPLIED_PARTIAL_COPY = { title: "답을 적용했어요.", detail: "그다음 일의 결과는 아직 확인하지 못했어요." };
+const APPLIED_CHANGED_COPY = { title: "답을 적용했어요.", detail: "카드가 바뀌었어요. 바뀐 내용을 확인해 주세요." };
 const CHANGED_PARTIAL_COPY = { title: "답만 기록됐어요.", detail: "카드가 바뀌었어요. 바뀐 내용을 보고 다시 정해 주세요." };
 const UNCERTAIN_PARTIAL_COPY = { title: "답이 기록됐어요.", detail: "그다음 일의 결과는 아직 확인하지 못했어요." };
 
@@ -80,19 +89,29 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
   const ready = state.status === "ready";
   const asking = state.status === "confirming";
   const sending = state.status === "sending";
-  const busy = sending || state.status === "lost";
+  const status = state.status;
+  const refusal = status === "stale" || status === "hold" || status === "failed" ? state : null;
+  const checking = refusal?.checking === true;
+  const busy = sending || status === "lost" || checking;
   const choice = ready ? primary : selection?.choice ?? primary;
   const confirm = selection?.confirm;
-  const resumeChanged = state.status === "partial" && state.canResume && !machine.canResume(viewHash);
-  const partialCopy = state.status === "partial" && (
-    state.completed.includes("apply") ? APPLIED_PARTIAL_COPY
-      : resumeChanged ? CHANGED_PARTIAL_COPY : !state.canResume ? UNCERTAIN_PARTIAL_COPY : null
-  );
-  const status = state.status;
-  const copy = status === "ready" || status === "confirming" || status === "sending"
-    ? undefined : resultCopy?.[status] ?? (partialCopy || RESULT_COPY[status]);
+  const canResume = machine.canResume(viewHash);
+  const resumeChanged = state.status === "partial" && state.canResume && !canResume;
+  const canExecute = machine.canExecute(viewHash);
+  const execution = canExecute ? choice.executeOnly : undefined;
+  let partialCopy: ResultCopy | undefined;
+  if (state.status === "partial") {
+    if (execution) partialCopy = CAN_EXECUTE_COPY;
+    else if (state.canExecute && !canExecute) partialCopy = APPLIED_CHANGED_COPY;
+    else if (state.completed.includes("apply")) partialCopy = APPLIED_PARTIAL_COPY;
+    else if (resumeChanged) partialCopy = CHANGED_PARTIAL_COPY;
+    else if (!state.canResume) partialCopy = UNCERTAIN_PARTIAL_COPY;
+  }
+  const copy = status === "ready" ? state.notice === "not-recorded" ? NOT_RECORDED_COPY : undefined
+    : status === "confirming" || status === "sending" ? undefined
+      : resultCopy?.[status] ?? partialCopy ?? RESULT_COPY[status];
 
-  useLayoutEffect(() => machine.cardChanged(viewHash), [machine, viewHash]);
+  useLayoutEffect(() => machine.cardChanged(viewHash), [machine, viewHash, status]);
   useLayoutEffect(() => {
     if (!copy || !resultRef.current) return;
     if (document.activeElement === document.body || document.activeElement === opener.current) {
@@ -159,9 +178,12 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
           state.status === "done" ? "bg-ok-soft" : state.status === "failed" ? "bg-bad-soft" : state.status === "lost" ? "bg-muted" : "bg-warn-soft")}>
           <div role={state.status === "stale" || state.status === "failed" ? "alert" : "status"}>
             <p className="font-semibold">{copy.title}</p>
-            {copy.detail && <p className="text-muted-foreground">{copy.detail}</p>}
+            {refusal
+              ? <Why why={refusal.feedback?.text ?? copy.detail} />
+              : copy.detail && <p className="text-muted-foreground">{copy.detail}</p>}
           </div>
-          {state.status === "partial" && state.canResume && !resumeChanged && (
+          {refusal?.feedback?.steps?.map(step => <a key={step.href} href={step.href} className="mr-2 underline">{step.text}</a>)}
+          {canResume && (
             <Button ref={resumeButton} type="button" size="sm" disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined}
               aria-haspopup={confirm ? "dialog" : undefined}
               onClick={e => {
@@ -170,10 +192,23 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
                 void machine.resume(viewHash, confirm !== undefined);
               }}>이어서 적용</Button>
           )}
-          {!sessionChanged && (state.status === "partial" || state.status === "unreadable") && (
-            <Button type="button" variant="outline" size="sm" onClick={() => void machine.readAgain()}>다시 읽기</Button>
+          {execution && (
+            <Button ref={resumeButton} type="button" size="lg" className="w-full whitespace-normal"
+              disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined} aria-haspopup="dialog"
+              onClick={e => {
+                if (reason || !machine.canExecute(viewHash)) return;
+                opener.current = e.currentTarget;
+                setSelection({ choice, confirm: execution.confirm });
+                machine.continueExecution(viewHash);
+              }}>{execution.label}</Button>
           )}
-          {!busy && resultActions?.(state)}
+          {!sessionChanged && (refusal || state.status === "partial" || state.status === "unreadable") && (
+            <Button type="button" variant="outline" size="sm" disabled={checking} aria-busy={checking || undefined}
+              onClick={() => void machine.readAgain()}>
+              {checking ? "읽는 중…" : state.status === "stale" ? "바뀐 내용 보기" : "다시 읽기"}
+            </Button>
+          )}
+          {!busy && (refusal || status === "done" || canResume || execution) && resultActions?.(state)}
         </div>
       )}
       {confirm && (

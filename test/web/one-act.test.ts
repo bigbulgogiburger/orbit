@@ -182,3 +182,122 @@ test("다시 읽기 실패 후에도 같은 요청을 다시 보내지 않아요
   await machine.press(seen, action, false);
   assert.deepEqual(calls.map(x => x.step), ["receive"]);
 });
+
+test("기록 없음이 확인되면 안내와 함께 돌아가고 사람이 다시 누를 때 새 해시를 잡아요", async () => {
+  const { machine, action, calls } = setup({ stop: "receive", outcome: "disconnect", read: "none", execute: false });
+  await machine.press(seen, action, false);
+  assert.deepEqual(machine.state, { status: "ready", completed: [], notice: "not-recorded" });
+  assert.deepEqual(calls.map(x => x.step), ["receive", "read"]);
+  await machine.press("newly-read-view", action, true);
+  machine.cancel();
+  assert.deepEqual(machine.state, { status: "ready", completed: [], notice: "not-recorded" });
+  await machine.press("newly-read-view", action, true);
+  await machine.confirm("newly-read-view");
+  assert.deepEqual(calls.map(x => [x.step, x.view.seenViewHash]), [
+    ["receive", seen], ["read", seen], ["receive", "newly-read-view"], ["apply", "newly-read-view"],
+  ]);
+});
+
+test("접수를 확인한 뒤에 기록 없음이 오면 다시 쓸 수 있게 하지 않아요", async () => {
+  const { machine, action, calls } = setup({ stop: "apply", outcome: "lost", read: "none" });
+  await machine.press(seen, action, false);
+  assert.deepEqual(machine.state, { status: "unreadable", completed: ["receive"] });
+  await machine.press(seen, action, false);
+  assert.deepEqual(calls.map(x => x.step), ["receive", "apply", "read"]);
+});
+
+test("실행 안 됨을 확인한 뒤 실제 실행 단추와 확인을 눌러야 실행만 한 번 보내요", async () => {
+  const { machine, action, calls, setRead } = setup({ stop: "execute", outcome: "lost", read: "apply" });
+  await machine.press(seen, action, false);
+  await machine.continueExecution(seen);
+  assert.deepEqual(machine.state, { status: "partial", completed: ["receive", "apply"], canResume: false });
+  setRead("execute-not-started");
+  await machine.readAgain();
+  assert.deepEqual(machine.state, { status: "partial", completed: ["receive", "apply"], canResume: false, canExecute: true });
+  await machine.continueExecution("new-card");
+  assert.deepEqual(calls.map(x => x.step), ["receive", "apply", "execute", "read", "read"]);
+  await machine.continueExecution(seen);
+  machine.cardChanged("new-card");
+  await machine.confirm(seen);
+  assert.equal(calls.length, 5);
+  machine.cancel();
+  await machine.continueExecution(seen);
+  assert.equal(calls.length, 5);
+  await Promise.all([machine.confirm(seen), machine.confirm(seen)]);
+  assert.deepEqual(calls.map(x => x.step), ["receive", "apply", "execute", "read", "read", "execute"]);
+  assert.equal(machine.state.status, "done");
+});
+
+test("배포에서 적용이나 실행 없음이 읽혀도 기존 결과를 다시 읽는 경로만 남겨요", async () => {
+  const { machine, action, calls } = setup({ stop: "apply", outcome: "lost", read: "execute-not-started" });
+  await machine.press(seen, { ...action, execute: "with-apply" }, false);
+  await machine.continueExecution(seen);
+  await machine.confirm(seen);
+  assert.deepEqual(machine.state, { status: "partial", completed: ["receive", "apply"], canResume: false });
+  assert.deepEqual(calls.map(x => x.step), ["receive", "apply", "read"]);
+});
+
+test("낡은 결과는 현재 카드가 비거나 같은 동안 남고 새 버전을 읽으면 늦은 조회를 버려요", async () => {
+  const { machine, action, calls } = setup({ stop: "apply", outcome: "stale", execute: false });
+  let finishRead!: (value: OneActReadResult) => void;
+  await machine.press(seen, { ...action, read: () => new Promise(resolve => { finishRead = resolve; }) }, false);
+  const pending = machine.readAgain();
+  machine.cardChanged(null);
+  machine.cardChanged(seen);
+  assert.equal(String(machine.state.status), "stale");
+  machine.cardChanged("next-version");
+  assert.deepEqual(machine.state, { status: "ready", completed: [] });
+  await machine.press("next-version", action, true);
+  finishRead("unreadable");
+  await pending;
+  assert.deepEqual(machine.state, { status: "confirming", changed: false, completed: [] });
+  assert.deepEqual(calls.map(x => x.step), ["receive", "apply"]);
+  await machine.confirm("next-version");
+  assert.equal(calls.at(-1)?.view.seenViewHash, "next-version");
+});
+
+test("분명한 거절은 이유를 남기고 조건이 풀렸음을 읽은 뒤에만 다시 시작할 수 있어요", async () => {
+  const { machine, action, calls, setRead } = setup({ stop: "receive", outcome: "failed", read: "none", execute: false });
+  const feedback = { text: "모두 멈춤 중이에요.", steps: [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }] };
+  await machine.press(seen, { ...action, receive: async () => ({ status: "failed", feedback }) }, false);
+  const failed = { status: "failed", step: "receive", completed: [], feedback };
+  assert.deepEqual(machine.state, failed);
+  await machine.readAgain();
+  assert.deepEqual(machine.state, failed);
+  setRead({ reached: "none", canRetry: false });
+  await machine.readAgain();
+  assert.deepEqual(machine.state, failed);
+  setRead({ reached: "none", canRetry: true });
+  await machine.readAgain();
+  assert.deepEqual(machine.state, { status: "ready", completed: [] });
+  assert.deepEqual(calls.map(x => x.step), ["read", "read", "read"]);
+  await machine.press(seen, action, true);
+  assert.equal(machine.state.status, "confirming");
+});
+
+test("권한이 풀린 접수 카드는 기존 답으로 적용만 이어가요", async () => {
+  const { machine, action, calls } = setup({
+    stop: "apply", outcome: "failed", read: { reached: "receive", canRetry: true }, execute: false,
+  });
+  await machine.press(seen, action, false);
+  await machine.readAgain();
+  assert.deepEqual(machine.state, { status: "partial", completed: ["receive"], canResume: true });
+  await machine.resume(seen, false);
+  assert.deepEqual(calls.map(x => x.step), ["receive", "apply", "read", "apply"]);
+});
+
+test("머지 게이트가 풀렸고 실행 안 됨도 확인한 뒤에 실행만 다시 고를 수 있어요", async () => {
+  const { machine, action, calls, setRead } = setup({ stop: "execute", outcome: "hold", read: "execute-not-started" });
+  await machine.press(seen, action, false);
+  await machine.readAgain();
+  assert.deepEqual(machine.state, { status: "hold", step: "execute", completed: ["receive", "apply"] });
+  setRead({ reached: "apply", canRetry: true });
+  await machine.readAgain();
+  assert.equal(String(machine.state.status), "hold");
+  setRead({ reached: "execute-not-started", canRetry: true });
+  await machine.readAgain();
+  assert.deepEqual(machine.state, { status: "partial", completed: ["receive", "apply"], canResume: false, canExecute: true });
+  await machine.continueExecution(seen);
+  await machine.confirm(seen);
+  assert.deepEqual(calls.map(x => x.step), ["receive", "apply", "execute", "read", "read", "read", "execute"]);
+});
