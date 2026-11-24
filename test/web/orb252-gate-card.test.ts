@@ -229,7 +229,7 @@ test("ORB-252 화면: 거절이 걸린 동안(같은 판정 해시) 칸은 보�
   assert.equal(mergeButton(fresh.tree).props.disabled, false);
 });
 
-test("ORB-252 화면: 사람 검토 기록 요청도 같은 거절 처리, merge 뒤엔 '빨리 감기로 맞춰요' 안내를 보이지 않고 조사는 'branch 가'", () => {
+test("ORB-252 화면: 사람 검토 기록 요청도 같은 거절 처리, merge 뒤엔 '새 커밋으로 맞춰요' 안내를 보이지 않고 조사는 'branch 가'", () => {
   const s = ui("components/merge-gate.tsx");
   assert.match(s, /guard\(f, post\(`\$\{base\}\/human-review`/);
   assert.match(s, /guard\(f, post<MergeResult>\(`\$\{base\}\/merge`/);

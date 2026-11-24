@@ -131,7 +131,7 @@ test("X19 X4 스킬 사유·행동 링크·원값은 떨어져 보이고 계산�
   assert.match(readFileSync(new URL("../../src/brains/fake.ts", import.meta.url), "utf8"), /emptyRun\("failed", "시험용 모델이 실패를 보고했어요"\)/);
   assert.doesNotMatch(ui("lib/plain.ts"), /보고했다/);
   const failed = renderToStaticMarkup(h(ReasonLine, { reason: "모델 결과가 완료가 아니에요(failed): 시험용 모델이 실패를 보고했어요" }));
-  assert.match(failed, /모델 결과가 완료가 아니에요\. 시험용 모델이 실패를 보고했어요/);
+  assert.match(failed, /모델이 요약을 끝내지 못했어요\. 시험용 모델이 실패를 보고했어요/);
   assert.match(failed, /title="[^"]*"[^>]*>failed<\/span>/);
   assert.doesNotMatch(failed, /\(failed\)|보고했다/);
   assert.match(source, /<ListRow[^\n]*className="[^"]*list-row-stack-sm[^"]*"[^\n]*title=\{s\.name\}/);

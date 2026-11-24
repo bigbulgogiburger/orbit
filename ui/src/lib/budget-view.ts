@@ -99,6 +99,6 @@ export function policyBlocks(p: { state: string; hardStop: boolean; unlimited: b
 export function blockedUnknownText(state: string): string | null {
   if (state === "unpriced") return "가격을 모르는 사용량이 이번 집계 기간에 있어 새 위임이 막혀요 - 모르는 금액을 0원으로 치지 않아요. 어떤 실행인지는 아래 '비용 원장'에서 확인해 주세요. 집계 기간이 끝나면 풀려요.";
   if (state === "unknown-usage") return "사용량을 모르는 실행이 이번 집계 기간에 있어 새 위임이 막혀요 - 0으로 치지 않아요. 집계 기간이 끝나야 풀려요. 지금 돌리려면 '한도에서 멈춤'을 끄거나 토큰 대신 실행 횟수·걸린 시간 예산을 써 주세요.";
-  if (state === "unsettled") return "아직 정산 전인 실행이 있어 사용량을 셀 수 없어서 새 위임이 막혀요. 도는 실행이 끝나 원장에 들어가면 풀려요.";
+  if (state === "unsettled") return "사용량을 아직 못 센 실행이 있어 새 위임이 막혀요. 실행이 끝나 사용량이 기록되면 이 제한이 풀려요.";
   return null;
 }

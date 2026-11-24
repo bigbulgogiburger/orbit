@@ -78,7 +78,7 @@ test("ORB-145 reject: 착수 카드 위임 - 격리 실행 환경도 적용된 �
   assert.equal(r.refs.trigger, "human");
   assert.deepEqual([r.status, r.outcome], ["held", "admission:no_isolated_executor"]);
   assert.equal(r.refs.receiptIds, undefined, "무인 조건 없이 후보를 검사했다(검사 기록이 생겼다)");
-  assert.match(String(r.summary), /후보 브랜치는 남아 있어요/);
+  assert.match(String(r.summary), /변경을 담은 branch는 남아 있어요/);
   assert.match(String(r.error), /no_isolated_executor/);
   assert.equal(typeof r.refs.commit, "string");
   assert.equal(refOf(w.dir, `refs/heads/orbit/${w.work.id}`), r.refs.commit, "후보 커밋 ref 가 남지 않았다");
@@ -113,7 +113,8 @@ test("ORB-145 reject: 착수 카드 위임이 도는 중 ESTOP 이 켜지면 후
   const r = getRun(w.app, o.runId);
   assert.deepEqual([r.status, r.outcome], ["held", "admission:ESTOP"]);
   assert.equal(r.refs.receiptIds, undefined, "ESTOP 중에 후보를 검사했다");
-  assert.match(String(r.error), /사람이 시작한 위임도/); // ORB-291 보이는 말
+  assert.match(String(r.error), /^ESTOP: 모두 멈춤 중이에요\. 하트비트에서 상태를 확인해 주세요\./);
+  assert.match(r.summary, /검사 직전에 멈췄어요/); // ORB-291 보이는 말
   assert.equal(refOf(w.dir, `refs/heads/orbit/${w.work.id}`), r.refs.commit, "후보 커밋 ref 가 남지 않았다");
   assert.equal(getWork(w.app, w.work.id).status, "blocked");
 });
@@ -125,7 +126,7 @@ test("ORB-145 reject: ESTOP 중 사람이 직접 위임한 위임(웹 위임과 
   const s = (await beginDelegate(w.app, { workItemId: w.work.id, actor: `person:${w.owner.id}`, trigger: "human", reason: "웹에서 사람이 위임" }));
   await s.done;
   assert.equal(s.status, "held");
-  assert.match(String(s.hold), /^ESTOP: /);
+  assert.match(String(s.hold), /^ESTOP: 모두 멈춤 중이라 위임을 시작하지 않았어요\./);
   const r = getRun(w.app, s.runId);
   assert.deepEqual([r.status, r.outcome], ["held", "admission:ESTOP"]);
   assert.equal(getWork(w.app, w.work.id).status, "todo");

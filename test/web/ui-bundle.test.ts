@@ -776,7 +776,7 @@ test("효력: 정책이 바뀐(fresh:false) 적용은 상태와 무관하게 '�
   assert.equal(versionBadgeKey(hold), "RECORDED");
   assert.doesNotMatch(versionLine(hold), /효력 있음/);
   assert.equal(needIssue(cardStatusOf(hold, "H1")), true);
-  assert.match(cardStatusText(cardStatusOf(ver({ state: "APPLIED", answer: "reject", applied: true }), "H1")).detail, /거절로 막아요/);
+  assert.match(cardStatusText(cardStatusOf(ver({ state: "APPLIED", answer: "reject", applied: true }), "H1")).detail, /'거절' \(v1\)\. 지금 변경·정책 그대로라 merge 게이트가 이 변경의 merge를 막아요\./);
   // 다른 변경(tree)의 적용은 여기서 '적용됨'으로 보이지 않는다
   assert.equal(otherBadgeKey("APPLIED"), "ELSEWHERE");
   assert.equal(cardStatusOf(ver({}), "H1").kind, "open");
@@ -817,7 +817,7 @@ test("적용 확인창 문구: 무엇이 켜지는지와 접수한 사람 - 무�
   const g = gitApplyTargetOf("card-A", ver({ state: "ANSWERED", answer: "reject", answeredBy: "kim" }));
   assert.ok(g !== null);
   assert.match(gitApplyText(g), /kim 님이 '거절'/);
-  assert.match(gitApplyText(g), /거절로 막아요/);
+  assert.match(gitApplyText(g), /적용하면 merge 게이트가 이 변경의 merge를 막아요\. 적용할 때 변경·정책이 그대로인지 다시 확인해요\./);
   assert.equal(gitApplyTargetOf("card-A", ver({ state: "ANSWERED", answer: "approve", fresh: false, staleReason: "STALE_POLICY" })), null, "낡은 답은 적용 버튼 자체가 없다");
   assert.equal(gitApplyTargetOf("card-A", ver({ state: "APPLIED", applied: true })), null);
 });

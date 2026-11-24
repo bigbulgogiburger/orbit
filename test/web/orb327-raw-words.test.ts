@@ -30,8 +30,8 @@ test("ORB-327 ①~④ 검사 결과는 글 안에서 낱말로 - 후보 요약·
     assert.equal(`[${v}]`, STATUS_LABEL[k as keyof typeof STATUS_LABEL], "낱말이 표지와 다른 말이다");
   }
   const delegate = src("delegate/delegate.ts");
-  assert.match(delegate, /· 검사 \$\{STATUS_NAME\[chk\.status\.state\]\}/); // GUARD:orb327-candidate-name
-  assert.doesNotMatch(delegate, /· 검사 \$\{chk\.status\.state\}/);
+  assert.match(delegate, /검사 \$\{STATUS_NAME\[chk\.status\.state\]\}\./); // GUARD:orb327-candidate-name
+  assert.doesNotMatch(delegate, /검사 \$\{chk\.status\.state\}/);
   const reconcile = src("heartbeat/reconcile.ts");
   assert.match(reconcile, /STATUS_NAME\[state as StatusState\]/); // GUARD:orb327-watch-name
   assert.doesNotMatch(reconcile, /STATUS_LABEL/);
@@ -39,7 +39,7 @@ test("ORB-327 ①~④ 검사 결과는 글 안에서 낱말로 - 후보 요약·
   assert.doesNotMatch(src("web/provenance.ts"), /통과가 아니에요: \$\{v\.checks\.label\}/);
   // 화면은 새 꼴(낱말)도 후보 줄로 읽어 해시를 고정폭으로 — 옛 꼴(원값)도 그대로
   assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 93556060f527 · 검사 통과 · 결정 카드 v1", error: null }).hash, "93556060f527");
-  assert.equal(candidateText("후보 93556060f527 · 검사 통과 · 결정 카드 v1"), "후보 93556060f527 · 검사 통과 · 결정 카드 v1");
+  assert.equal(candidateText("후보 93556060f527 · 검사 통과 · 결정 카드 v1"), "검사 통과. 결정 카드에서 변경을 보고 정해 주세요.");
   assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 93556060f527 · 검사 PASS · 결정 카드 v1", error: null }).hash, "93556060f527");
 });
 
@@ -116,13 +116,16 @@ test("ORB-327 ⑪⑫ 표지(ESTOP)가 따로 붙는 문장에는 '모두 멈춤(
     const code = src(f).split("\n").filter((l) => !/^\s*(\/\/|\/?\*)/.test(l)).join("\n");
     assert.doesNotMatch(code, /모두 멈춤\(ESTOP\)/, f);
   }
-  for (const f of ["lib/run-text.ts", "lib/deploy-text.ts", "lib/clarify.ts", "pages/work.tsx"]) assert.doesNotMatch(ui(f), /"[^"]*모두 멈춤\(ESTOP\)[^"]*"/, f);
+  for (const f of ["lib/run-text.ts", "lib/deploy-text.ts", "lib/clarify.ts", "pages/work.tsx"]) {
+    const code = ui(f).replace(/^\s*"[^"\n]+":/gm, "");
+    assert.doesNotMatch(code, /"[^"]*모두 멈춤\(ESTOP\)[^"]*"/, f);
+  }
   // 표지 없이 혼자 보이는 기록용 글(되묻기 실행 error)은 원어를 둔다 — 기록·검색에서 모두 멈춤 때문임을 알아보게
   assert.match(heldRunError("ESTOP"), /ESTOP/);
   // 풀이 한 번은 남긴다
   assert.match(ui("pages/heartbeat.tsx"), /모두 멈춤 중/);
   assert.match(ui("pages/heartbeat.tsx"), /code=\{o\.estop\.on \? "ESTOP" : null\}/);
-  assert.match(src("heartbeat/estop.ts"), /title: "모두 멈춤\(ESTOP\) - /);
+  assert.match(src("heartbeat/estop.ts"), /title: "모두 멈춤을 켰어요\. 새 자동 실행을 시작하지 않아요\."/);
 });
 
 test("ORB-327 ⑬⑭ 예산 화면: 원장 빈 상태 'run' 대신 '실행' · 정책 없음 띠와 빈 상태가 같은 말을 두 번 하지 않음 · 지우기 확인창 '예산 미설정' 대신 쉬운 말", () => {

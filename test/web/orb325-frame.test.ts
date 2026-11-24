@@ -59,6 +59,8 @@ test("ORB-325 3 실행 기록 보류·실패 줄: 이유 문장은 말줄임으�
   assert.equal(runHeadWraps({ status: "cancelled" }), true);
   assert.equal(runHeadWraps({ status: "succeeded" }), false, "성공 줄의 긴 요약은 한 줄 말줄임 그대로");
   assert.equal(runHeadWraps({ status: "running" }), false);
+  assert.equal(runHeadWraps({ status: "succeeded", kind: "review" }), true);
+  assert.equal(runHeadWraps({ status: "succeeded", kind: "delegate", outcome: "candidate" }), true);
   const r = ui("pages/runs.tsx");
   assert.match(r, /const wrap = runHeadWraps\(r\);/);
   assert.match(r, /<span className=\{wrap \? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0\.5" : "flex min-w-0 items-center gap-2"\}>/);

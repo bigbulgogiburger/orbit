@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { noticeSummary } from "../../src/delegate/delegate.ts";
+import { candidateText } from "../../ui/src/lib/run-text.ts";
 import { receiptConfirmText, subjectParts, type SubjectPart } from "../../ui/src/lib/card-text.ts";
 import { appliedLineText } from "../../ui/src/lib/decision.ts";
 import { ATTENTION, STATE } from "../../ui/src/lib/labels.ts";
@@ -66,10 +66,10 @@ test("ORB-326 7 홈 '적용 대기' 표지는 승인 화면과 같은 꼴, 새 �
   assert.equal(ATTENTION.apply!.sym, STATE.ANSWERED!.sym);
   assert.equal(ATTENTION.apply!.label, STATE.ANSWERED!.text);
   assert.notEqual(ATTENTION.apply!.sym, "✓", "적용 전 카드에 성공 기호(✓)");
-  assert.equal(noticeSummary("후보 9cc69ce4e4ff · 검사 PASS · 결정 카드 v1"), "후보 9cc69ce4e4ff · 검사 통과 · 결정 카드 v1");
-  assert.equal(noticeSummary("후보 9cc69ce4e4ff · 검사 FAILED · 리뷰 있음 · 결정 카드 v2"), "후보 9cc69ce4e4ff · 검사 실패 · 리뷰 있음 · 결정 카드 v2");
-  assert.equal(noticeSummary("후보 9cc69ce4e4ff · 검사 WEIRD"), "후보 9cc69ce4e4ff · 검사 WEIRD", "모르는 코드를 지어냈다");
-  assert.match(read("src/delegate/delegate.ts"), /`후보가 준비됐어요: \$\{w\.title\}`, `\$\{noticeSummary\(o\.summary\)\}\. /);
+  assert.equal(candidateText("후보 9cc69ce4e4ff · 검사 PASS · 결정 카드 v1"), "검사 통과. 결정 카드에서 변경을 보고 정해 주세요.");
+  assert.equal(candidateText("후보 9cc69ce4e4ff · 검사 FAILED · 리뷰 있음 · 결정 카드 v2"), "검사 실패. AI 리뷰 기록이 있어요. 결정 카드에서 변경을 보고 정해 주세요.");
+  assert.equal(candidateText("후보 9cc69ce4e4ff · 검사 WEIRD"), "검사 WEIRD.", "모르는 코드를 지어냈다");
+  assert.match(read("src/delegate/delegate.ts"), /`변경이 준비됐어요: \$\{w\.title\}`, o\.summary/);
 });
 
 test("ORB-326 8 적용된 카드 결과 줄: 표지가 말한 답 이름(켜기·한도 올리고 재개)을 되풀이하지 않고 괄호 덧말만", () => {

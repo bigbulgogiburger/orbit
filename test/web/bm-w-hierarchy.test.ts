@@ -77,7 +77,10 @@ test("W1 머리 다음 상태 줄에 막힌 이유와 직접 되돌리기가 있
   assert.ok(strip, "상태 줄이 없다");
   assert.match(text(strip), /모델이 일을 마치지 못했어요.*할 일.*다시 위임/);
   assert.doesNotMatch(text(strip), /failed/);
-  assert.equal(strip.props.code, "failed");
+  assert.equal(strip.props.code, null, "원인 코드를 보이는 표지로 되풀이하지 않아요");
+  const reason = nodes(strip).find(n => n.type === "span" && n.props.title === "failed");
+  assert.ok(reason, "문의할 원인 코드는 이유의 풍선말에 남아요");
+  assert.match(text(reason), /모델이 일을 마치지 못했어요/);
   assert.ok(nodes(strip.props.action).some((n) => n.type === "ActionButton" && !n.props.disabled));
   assert.ok(all.indexOf(strip) < all.findIndex((n) => n.type === "Section" && n.props.title === "내용"));
   assert.ok(all.some((n) => n.type === "ExistingWorkChat"));

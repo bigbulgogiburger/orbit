@@ -5,7 +5,7 @@ import { sshStepRows } from "../../ui/src/lib/connect-steps.ts";
 import { JENKINS_NEEDS } from "../../ui/src/lib/deploy-guide.ts";
 import { doctorReasonText } from "../../ui/src/lib/exec-doctor.ts";
 import { diagnoseStartText, probeResult, sourceProblem } from "../../ui/src/lib/observe.ts";
-import { bannedHits } from "./orb432-voice.test.ts";
+import { bannedHits } from "../helpers/voice.ts";
 
 const ui = (file: string): string => readFileSync(new URL(`../../ui/src/${file}`, import.meta.url), "utf8");
 

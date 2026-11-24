@@ -154,7 +154,7 @@ test("ORB-183-wiring: 이미 답이 접수된 공수 카드는 받았다고 하�
   assert.match(s, /a\.status === "open" \? "카드를 받았어요[^"]*" : \{ text: "이미 답이 접수된 카드예요[^"]*", tone: "info" \}/);
 });
 test("ORB-183-wiring: 적용됨은 초록 면이 아니라 배지 + 글이고, 승인이 아니면 초록 배지도 아니다", () => {
-  for (const [answer, tone, label] of [["approve", "ok", "적용됨 · 시작"], ["hold", "warn", "적용됨 · 보류"], ["reject", "warn", "거절됨"]] as const) {
+  for (const [answer, tone, label] of [["approve", "ok", "적용됨 · 시작"], ["hold", "warn", "적용됨 · 보류"], ["reject", "warn", "거절했어요"]] as const) {
     const view = nodes(renderApproval(card({ status: "applied", answer, applyResult: "적용 결과" })));
     const strips = view.filter((n) => n.type === "StatusStrip");
     assert.equal(strips.length, 1);
@@ -414,7 +414,10 @@ test("ORB-187-role: 전체 무제한은 owner 만", () => {
 test("ORB-187-role: 저장소 답·적용·카드 받기는 viewer 에게 비활성 + 이유", () => {
   // ORB-244: viewer 만이 아니라 결정 권한(decideWhy — viewer 는 WHY_VIEWER)으로 끄고, 이유는 title 과 눈에 보이는 줄(Why) 둘 다.
   const s = ui("pages/repo.tsx");
-  assert.match(s, /const why = decideWhy\(session\?\.person \?\? null, proj\.data\?\.members\);/);
+  assert.match(s, /const viewer = session\?\.person\.role === "viewer";/);
+  assert.match(s, /const why = viewer \? WHY_VIEWER_ACTION : decideWhy\(session\?\.person \?\? null, proj\.data\?\.members\);/);
+  assert.match(s, /meta=\{viewer && <Why why=\{WHY_VIEWER\} \/>\}/);
+  assert.equal(permissions.WHY_VIEWER_ACTION, "보기만 할 수 있어요.");
   const panel = ui("components/one-act.tsx");
   assert.match(s, /<DecidePanel[^]*?disabledReason=\{blocked\}/);
   assert.match(s, /const viewBlock = why \?\? rangeProblem/);
@@ -422,8 +425,10 @@ test("ORB-187-role: 저장소 답·적용·카드 받기는 viewer 에게 비활
   assert.match(panel, /disabled=\{Boolean\(primaryReason\)\}[^]*?<Why id=\{reasonId\} why=\{activeReason\}/);
   const element = (name: string) => { const at = s.indexOf(`const ${name} = `); assert.ok(at >= 0, name); return s.slice(at, s.indexOf("</ActionButton>", at)); };
   for (const name of ["checkButton", "reviewButton"]) {
-    assert.match(element(name), /disabled=\{why !== null\}/);
-    assert.match(element(name), /disabledReason=\{why\}/);
+    assert.match(element(name), /disabledReason = why\) =>/);
+    assert.match(element(name), /disabled=\{disabledReason !== null\}/);
+    assert.match(element(name), /disabledReason=\{disabledReason\}/);
+    assert.match(element(name), /disabledReason !== null \? Promise.reject/);
   }
   assert.match(s, /activateGate\("merge"\)\} disabled=\{why !== null\}/, "상태 줄 merge 도 같은 권한");
   assert.match(s, /activateGate\("push"\)\} disabled=\{why !== null\}/, "상태 줄 push 도 같은 권한");
@@ -490,9 +495,10 @@ test("ORB-187-look: 모델 배지·예산 칩에 기호가 있다", () => {
   assert.match(b, /<span aria-hidden="true">\{key\.sym\}<\/span> \{key\.text\}/);
   const m = ui("pages/budget.tsx");
   // 정책 칩: 가격 모름·사용량 모름·정산 전 실행·구독이 각각 기호(aria-hidden)와 그 건수로 그려진다(기준선 단언의 뜻 - 그린 결과는 bm-o3-render)
-  for (const text of ["가격 모름", "사용량 모름", "정산 전 실행", "구독"]) assert.match(m, new RegExp(`aria-hidden="true">[^<]+</span> ${text} \\{p\\.`), text);
+  for (const text of ["가격 모름", "사용량 모름", "사용량을 아직 못 센 실행", "구독"]) assert.match(m, new RegExp(`aria-hidden="true">[^<]+</span> ${text} \\{p\\.`), text);
   // 서버가 막는 모름 상태의 표지는 '막힘'·bad 그대로 - 노랑 '확인 못 한 비용 있음'으로 덮지 않는다(TESTS2-2)
-  for (const k of ["unpriced", "\"unknown-usage\"", "unsettled"]) assert.match(m, new RegExp(`\\n {2}${k}: \\{ sym: "[^"]+", text: "[^"]+ - 막힘", tone: "bad" \\},`), k);
+  for (const k of ["unpriced", "\"unknown-usage\""]) assert.match(m, new RegExp(`\\n {2}${k}: \\{ sym: "[^"]+", text: "[^"]+ - 막힘", tone: "bad" \\},`), k);
+  assert.match(m, /unsettled: \{ sym: "◇", text: "사용량을 아직 못 센 실행으로 막혔어요", tone: "bad" \}/);
   assert.match(m, /badges=\{<><StateBadge k=\{badge\} table=\{POLICY_BADGE\} \/>/);
   assert.doesNotMatch(m, /unpriced: \{ sym: "\?", text: "확인 못 한 비용 있음"/, "막는 상태 표지를 경고로 덮어쓴다");
   assert.match(m, /\{COST_SYM\[e\.status\] \?\? "\?"\}/);

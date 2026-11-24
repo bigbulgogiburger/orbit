@@ -173,7 +173,9 @@ test("ORB-145 ESTOP: 사람 위임 입장(stage start)·검사 직전(stage chec
   for (const [stage, card] of [[undefined, undefined], ["start", true], ["start", false], ["check", true], ["check", false]] as const) {
     const a = admit(w.app, human(w.project.id, stage, card));
     assert.equal(a.ok === false && a.code, "ESTOP", `사람 위임(${stage}/${card})이 ESTOP 을 지나갔다`);
-    assert.match(a.ok === false ? a.reason : "", /사람이 시작한 위임도/); // ORB-291·ORB-340: 보이는 말은 '위임'(옛 '맡기기' 아님)
+    const expected = stage === "check" ? /^모두 멈춤 중이에요\./ : /^모두 멈춤 중이라 위임을 시작하지 않았어요\./;
+    assert.match(a.ok === false ? a.reason : "", expected);
+    assert.match(a.ok === false ? a.reason : "", /하트비트에서 상태를 확인해 주세요\./);
     assert.doesNotMatch(a.ok === false ? a.reason : "", /맡기기/);
   }
   // 자동 일의 이유 문구는 그대로다.

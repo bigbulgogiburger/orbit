@@ -9,7 +9,7 @@ import { deployErrorText, transportText } from "../../ui/src/lib/deploy-text.ts"
 import { approvalDecisionWhy } from "../../ui/src/lib/one-act-card.ts";
 import { cardBadge } from "../../ui/src/lib/skills.ts";
 import type { Approval } from "../../ui/src/lib/types.ts";
-import { bannedHits } from "./orb432-voice.test.ts";
+import { bannedHits } from "../helpers/voice.ts";
 import { memApp } from "./helpers.ts";
 
 const ui = (path: string) => readFileSync(new URL(`../../ui/src/${path}`, import.meta.url), "utf8");
@@ -117,7 +117,7 @@ test("승인 카드와 배포 설정에서 기한·번호·실행·대상 정보
   assert.match(approvals, /a\.appliedAt \? <When iso=\{a\.appliedAt\} prefix="적용 "/);
   assert.match(approvals, /문의할 때 쓰는 번호/);
   assert.match(approvals, /근거가 된 실행 \{ids.length\}개/);
-  assert.deepEqual(cardBadge({ status: "applied", answer: "reject" }), { sym: "✕", text: "거절됨", tone: "warn" });
+  assert.deepEqual(cardBadge({ status: "applied", answer: "reject" }), { sym: "✕", text: "거절했어요", tone: "warn" });
   const deploy = ui("components/deploy.tsx");
   assert.match(deploy, /보낼 매개변수 규칙\(JSON\)/);
   assert.match(deploy, /<option value="ssh-tunnel">\{SSH_TUNNEL_LABEL\}<\/option>/);

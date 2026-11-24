@@ -3,6 +3,8 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
+import { bannedHits } from "../helpers/voice.ts";
+export { bannedHits } from "../helpers/voice.ts";
 import { DEFAULT_OPTIONS, applyApproval, issueApproval, receiveApproval, registerApprovalKind } from "../../src/approvals/approvals.ts";
 import { CHECK_CONDITION_NOTE, START_OPTIONS } from "../../src/delegate/start-card.ts";
 import { addPerson } from "../../src/org/projects.ts";
@@ -93,7 +95,7 @@ test("ORB-432 F2 승인 카드 새 알림은 '승인 카드:'로 - 옛 알림의
   assert.deepEqual(noticeText(old), { title: "승인 카드: 공수 확정", body: "승인 카드에서 답한 뒤 「적용」을 눌러 주세요." });
   assert.equal(n?.body, "승인 카드에서 답한 뒤 「적용」을 눌러 주세요.", "새 알림과 옛 알림이 같은 글로 보인다");
   assert.deepEqual(noticeText({ ...old, kind: "delegate.held" }), { title: old.title, body: old.body }, "다른 종류의 알림은 건드리지 않는다(머지 결정 카드 알림 등)");
-  assert.match(ui("pages/home.tsx"), /title: noticeText\(n\)\.title,/);
+  assert.match(ui("pages/home.tsx"), /const copy = noticeText\(n\);[\s\S]*const copy = feedNotice\(n\);[\s\S]*title: copy\.title,/);
 });
 
 test("ORB-432 F1 · F4 같은 것은 한 이름으로: 이 PC 무인 실행 허용 · 모두 멈춤 · 추천 · 효력 · 단추 · 실행 환경", () => {
@@ -235,7 +237,7 @@ test("ORB-432 F4 무인 실행 조건: 상태 한 문장 + 다음 행동 - 서�
   const hb = code("pages/heartbeat.tsx");
   assert.match(hb, /no_isolated_executor: "무인 실행 조건이 없어 건너뛰었어요\. 검사는 사람이 시작해 주세요\."/);
   assert.match(hb, /NO_UNATTENDED_TEXT = "무인 실행 조건이 없어요\. 새 변경은 알리기만 하고 검사는 사람이 시작해요\."/);
-  assert.match(code("lib/run-text.ts"), /no_isolated_executor: "무인 실행 조건이 없어 시작하지 않았어요\. /);
+  assert.match(code("lib/run-text.ts"), /no_isolated_executor: "무인 실행 조건이 없어요\. 실행 환경을 docker로 정하거나 이 PC 무인 실행을 허용해 주세요\."/);
   assert.doesNotMatch(hb + code("lib/run-text.ts"), /격리 실행 환경도|누르세요/);
 });
 
@@ -245,7 +247,9 @@ test("ORB-432 F9 · F10 · F11 · F12 다음 행동 · 원값 · 풍선말", () 
   assert.match(ESTOP_BAND_PAST, /같은 질문을 다시 보내 주세요$/, "대화 띠는 '다시 보내' 로 바꿔 쓴다(치환이 빗나가면 안 된다)");
   const gitlab = readFileSync(new URL("../../src/tracker/gitlab.ts", import.meta.url), "utf8");
   assert.match(gitlab, /GitLab 이 토큰을 받지 않았어요\(\$\{res\.status\}\)\. 트래커 화면에서 토큰 환경변수 이름과 토큰 권한을 확인해 주세요\./);
-  assert.match(readFileSync(new URL("../../src/exec/doctor.ts", import.meta.url), "utf8"), /설치 안 됨 - PATH 에서 \$\{tool\} 실행 파일을 찾지 못했어요\. .*다시 눌러 주세요/);
+  const doctor = readFileSync(new URL("../../src/exec/doctor.ts", import.meta.url), "utf8");
+  assert.match(doctor, /이 PC에서 \$\{tool\} 실행 파일을 찾지 못했어요\. \$\{tool\}\$\{josa\(tool, "을", "를"\)\} 설치하고 Orbit을 다시 띄워 주세요\. 실행 환경에서 「연결 확인」을 눌러 주세요\./);
+  assert.match(doctor, /if \(!r\.started\) return no\(missingTool\(tool\)\);/);
   // F9: 사람처럼 말하지 않기 · 토큰 두 값의 뜻
   assert.match(readFileSync(new URL("../../src/org/runs.ts", import.meta.url), "utf8"), /"실행이 끝났다는 신호 없이 멈췄어요\. 결과는 쓰지 않고 실패로 닫았어요\."/);
   assert.match(code("pages/runs.tsx"), /토큰 입력 \{num\(r\.usage\.in\)\} · 출력 \{num\(r\.usage\.out\)\}/);
@@ -262,26 +266,7 @@ test("ORB-432 F9 · F10 · F11 · F12 다음 행동 · 원값 · 풍선말", () 
 
 // ── F15 금지 낱말(ORB-291 hold-text 방식) - 화면 글(주석 아닌 줄의 문자열 · JSX 글)에 옛 이름 · 긴 줄표가 다시 들어오면 알린다 ──
 // 빼는 것: A2 레인 파일(observe · exec · deploy - 미룬 글), 바꿔 보이기 표의 열쇠(옛 서버 글 그대로여야 한다), 정규식 · DB 고정 표지(ESTOP_WAIT).
-const BANNED: [string, RegExp][] = [["장소(→ 실행 환경)", /(?<![저보])장소/], ["비상 정지(→ 모두 멈춤)", /비상 정지/], ["권장(→ 추천)", /권장/], ["문장 안 머지(→ merge, '머지 게이트'만 그대로)", /머지(?! 게이트)/], ["긴 줄표(—)", /—/]];
 const LANE_A2 = /^pages\/(observe|exec)\.tsx$|^components\/deploy\.tsx$|^lib\/observe\.ts$|^components\/ui\//;
-export function bannedHits(rel: string, text: string): string[] {
-  const hits: string[] = [];
-  text.split(/\r?\n/).forEach((line, i) => {
-    if (/^\s*(\/\/|\/\*|\*|\{\/\*)/.test(line) || /const (ESTOP_WAIT|RUN_SANDBOX_NOTES) = /.test(line) || /RegExp\(|for \(const sep of/.test(line)) return;
-    const body = line.replace(/ \/\/ .*$/, "");
-    if (/^\s*[가-힣]/.test(body)) { // 따옴표 없는 JSX 글 줄(예: approvals.tsx 의 접수 안내) - 줄 전체가 화면 글
-      for (const [name, re] of BANNED) if (re.test(body)) hits.push(`${rel}:${i + 1} ${name} ${body.trim().slice(0, 60)}`);
-      return;
-    }
-    for (const m of body.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?|`(?:[^`\\]|\\.)*`|>[^<>{}]+</g)) {
-      const key = m[1] !== undefined && body.slice(0, m.index).trim() === ""; // 표의 열쇠("옛 글": 새 글) - 줄 맨 앞일 때만(삼항식 ? "a" : "b" 의 앞 글은 화면 글)
-      const stored = /(===|!==)\s*$/.test(body.slice(0, m.index)); // 저장된 옛 서버 글과 맞춰 보는 비교(바꾸면 옛 기록을 못 알아본다)
-      if (key || stored) continue;
-      for (const [name, re] of BANNED) if (re.test(m[0])) hits.push(`${rel}:${i + 1} ${name} ${m[0].slice(0, 60)}`);
-    }
-  });
-  return hits;
-}
 test("ORB-432 F15 화면 글에 금지 낱말이 없다 - 장소 · 비상 정지 · 권장 · 문장 안 머지 · 긴 줄표", () => {
   const root = new URL("../../ui/src/", import.meta.url);
   const files: string[] = [];
@@ -316,16 +301,19 @@ test("ORB-432 기준서 50개 남은 것 - 읽는 사람을 '사람'이라 부�
   assert.match(changes, /비밀이거나 비밀인지 확인하지 못한 줄은 이 화면에서만 가려요\./); // 31번
   assert.doesNotMatch(changes, /가림은 이 화면에만 적용돼요/);
   const repo = code("pages/repo.tsx");
-  assert.match(repo, /이 카드는 base 와 head 두 커밋 사이의 변경만 다뤄요\./); // 32번
+  assert.match(repo, /이 카드는 시작과 끝 커밋 사이의 변경만 다뤄요\./); // 32번
   assert.doesNotMatch(repo, /그 두 커밋 사이로 와요|알려진 미확인 항목 없음/); // 32 · 33번
   assert.match(repo, /title="따로 확인할 항목이 없어요"/);
   assert.match(code("components/provenance.tsx"), /note="Orbit 이 이 변경으로 직접 돌린 검사예요\. 판정 규칙을 통과한 것만 통과로 쳐요\."/); // 34번
   assert.match(code("components/merge-gate.tsx"), /검사 통과, 리뷰, 지적 처리, 승인 적용이 모두 지금 변경과 정책 기준이에요\./); // 36번
   const decision = code("lib/decision.ts");
   assert.doesNotMatch(decision, /머지 게이트의 입력/); // 35번과 같은 말씨
-  assert.match(decision, /적용해도 머지 게이트가 '사람 승인'으로 세지 않아요/);
+  assert.match(decision, /적용해도 merge 게이트가 '사람 승인'으로 세지 않아요/);
   assert.match(code("pages/heartbeat.tsx"), /<Section title="프로젝트별 담당"/); // 46번
-  assert.equal(JENKINS_NEEDS[0], "job 에 문자열 매개변수 ORBIT_DEPLOYMENT_ID 와 ORBIT_COMMIT 이 하나씩 있어요. 선택·텍스트 매개변수는 안 돼요."); // 49번
+  assert.deepEqual(JENKINS_NEEDS.slice(0, 2), [
+    "job에 ORBIT_DEPLOYMENT_ID와 ORBIT_COMMIT을 하나씩 추가해 주세요.",
+    "두 이름에는 문자열 매개변수를 써 주세요. 선택이나 텍스트는 안 돼요.",
+  ]); // 49번
   assert.doesNotMatch(code("lib/deploy-guide.ts"), /파라미터 ORBIT_/);
 });
 

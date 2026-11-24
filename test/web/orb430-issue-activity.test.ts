@@ -41,7 +41,7 @@ test("strip renders the real state, explanation, and stop emphasis for active, q
     { data: run(), connected: true, state: "active", strong: "모델이 변경을 만들고 있어요.", reason: /마지막 움직임 8초 전/, motion: true },
     { data: run({ lastProgressAt: at(-30) }), connected: true, state: "quiet", strong: "모델이 변경을 만들고 있어요.", reason: /30초째 새 움직임이 없어요/, motion: false },
     { data: run({ lastProgressAt: at(-120) }), connected: true, state: "long-quiet", strong: "2분 넘게 새 움직임이 없어요.", reason: /실행은 아직 끝나지 않았어요/, motion: false },
-    { data: run({ stage: "check", lastProgressAt: at(-120) }), connected: true, state: "busy", strong: "후보 커밋을 검사하고 있어요.", reason: /PC 에서 돌리는 단계/, motion: false },
+    { data: run({ stage: "check", lastProgressAt: at(-120) }), connected: true, state: "busy", strong: "에이전트가 만든 변경을 검사하고 있어요.", reason: /PC 에서 돌리는 단계/, motion: false },
     { data: run({ stage: "card" }), connected: true, state: "busy", strong: "결정 카드를 준비하고 있어요.", reason: /PC 에서 돌리는 단계/, motion: false },
     { data: run({ stage: "check", lastProgressAt: null }), connected: true, state: "unknown", strong: "지금 상태를 확인하지 못했어요.", reason: /마지막 신호 시각을 못 읽었어요/, motion: false },
     { data: run({ stageStartedAt: at(-2) }), connected: true, state: "unknown", strong: "지금 상태를 확인하지 못했어요.", reason: /이 PC 시계와 맞지 않아요/, motion: false },

@@ -12,7 +12,7 @@ import type { OneActState } from "@/lib/one-act";
 import { reasonText } from "@/lib/card-text";
 import { RepoChanges } from "@/components/repo-changes";
 import { MergeGatePanel } from "@/components/merge-gate";
-import { isEffective } from "@/lib/decision";
+import { hasSupersededApproval, isEffective } from "@/lib/decision";
 import { Button } from "@/components/ui/button";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
 import { useApi } from "@/hooks/use-api";
@@ -22,6 +22,7 @@ import { FIX_LABEL, checkFailText, gapText, gapView, headerPrimary, isNoPolicy }
 import { ANSWERED_ELSEWHERE, type AnswerMark, type RepoRange, aiReviewTitle, answeredElsewhere, decideWhy, noDecisionOf, priorAnswerNote, cardStatusOf, cardStatusText, gitApplyTargetOf, gitApplyText, needIssue, openCardLead, recommendVisible, otherBadgeKey, rangeUrl, repoRangeOf, staleText, versionBadgeKey, versionLine, waitingCards } from "@/lib/decision";
 import { type GateRefusal, type MergeGate, type MergeResult, MERGED_NOW_MS, branchName, gateForCard, keepMergedNow, mergedCardState, canSubmitMerge, nothingToMerge, shownGate, keepRefusal, refusalFor, type GateRefusals } from "@/lib/merge-gate";
 import { focusSection } from "@/lib/focus-section";
+import { WHY_VIEWER, WHY_VIEWER_ACTION } from "@/lib/permissions";
 import { ANSWER, recommendLine, STATE } from "@/lib/labels";
 import { bumpChange, mergeRequests, sessionStore, toast, useStore, withMergeRequest } from "@/lib/store";
 import type { AuditEntry, CardState, ProjectDetail } from "@/lib/types";
@@ -98,7 +99,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const err = proj.error ?? card.error;
   const session = useStore(sessionStore);
   // 검사·AI 리뷰·카드 받기·답·적용은 이 프로젝트의 결정 권한(서버 asApprover)이 있는 사람만 — 꺼짐 + 이유 한 줄(ORB-244).
-  const why = decideWhy(session?.person ?? null, proj.data?.members);
+  const viewer = session?.person.role === "viewer";
+  const why = viewer ? WHY_VIEWER_ACTION : decideWhy(session?.person ?? null, proj.data?.members);
   // 다른 곳(다른 탭·터미널)에서 먼저 답하면 열려 있던 답·확인창이 말없이 사라진다 — 알림 한 줄(ORB-252 E-10). 내가 보낸 답은 알리지 않는다.
   const sentByMe = useRef(false);
   const lastMark = useRef<AnswerMark | null>(null);
@@ -206,7 +208,9 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   );
   // 「검사 실행」·「AI 리뷰」 — 머리 단추와 게이트 보류 이유 줄의 '푸는 길' 이 같은 단추를 쓴다(ORB-253).
   // primary: 머리에서 다음 할 일이면 채운 단추로(ORB-290 C-15) — 게이트 이유 줄의 작은 단추는 늘 테두리.
+  const checkHelp = "이 변경을 임시 작업 폴더에 꺼내 내 PC 권한으로 검사해요.";
   const checkButton = (small = false, primary = false, disabledReason = why) => (
+    <div className="min-w-0 max-w-60 space-y-1">
     <ActionButton
       variant={primary ? "default" : "outline"}
       size={small ? "sm" : undefined}
@@ -221,14 +225,15 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       }}
       disabled={disabledReason !== null}
       disabledReason={disabledReason}
-      title={"확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사해요"}
       confirmTitle={external === null ? "검사를 실행할까요?" : "바깥 변경 코드를 이 PC 에서 돌릴까요?"}
-      confirm={external === null ? "이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행해요. 계속할까요?" : externalConfirmText(external, prov.data?.head)}
+      confirm={external === null ? "이 변경을 임시 작업 폴더에 꺼내요. 저장소의 검사 명령을 내 PC 권한으로 실행해요." : externalConfirmText(external, prov.data?.head)}
       confirmLabel={external === null ? "검사 실행" : "믿고 검사 실행"}
       danger={external !== null}
     >
       <FlaskConical /> {FIX_LABEL.check}
     </ActionButton>
+    {disabledReason === null && !small && <Why why={checkHelp} />}
+    </div>
   );
   const reviewButton = (small = false, primary = false, disabledReason = why) => (
     <ActionButton
@@ -290,13 +295,14 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     const href = r.head === undefined ? undefined : rangeUrl(page, r);
     const attention = dir.attention?.items.find(i => i.href === href);
     return <ListRow key={`${o.cardId}-${o.version}`} href={href} title={attention?.title ?? "다른 변경의 결정 카드"} wrapTitle
-      meta={<span>{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} - 이 변경에는 효력 없음` : "답 없음"}{o.tree === v?.tree && " · 같은 내용 · base 다름"}</span>}
+      meta={<span>{o.answer ? `답: ${ANSWER[o.answer] ?? o.answer} - 이 변경에는 효력 없음` : "답 없음"}{o.tree === v?.tree && " · 변경 내용 같음 · 시작 커밋 다름"}</span>}
       badges={<><StateBadge k={otherBadgeKey(o.state)} /><span className="text-xs">v{o.version}</span></>} time={<When iso={o.at} />}
       action={<IdChip id={o.head} max="6rem" />} />;
   })}</ListGroup>;
   const title = settling ? "merge 했어요" : !c.available || !v ? "변경을 읽지 못했어요" : merged ? "merge 했어요" : noDecision === "empty" ? "바뀐 것이 없어요" : latest === undefined && !serverApproved ? "아직 결정 카드를 받지 않았어요" : "이 변경을 merge 해도 될까요?";
   const header = (showCheck = true) => <PageHeader crumbs={[{ label: "프로젝트", href: "#/projects" }, { label: project.name, href: `#/projects/${enc(project.id)}` }, { label: repo?.name ?? "저장소" }]}
     title={title} description={v ? <>{asked && <><a href={`#/work/${enc(asked.id)}`} className="font-medium text-foreground underline underline-offset-2">{asked.title}</a> · </>}{changeTotals === "failed" ? "파일 확인 못 함" : changeTotals ? `파일 ${changeTotals.files}개` : "파일 확인 중"}</> : "변경을 읽고 결정 카드를 받아요."}
+    meta={viewer && <Why why={WHY_VIEWER} />}
     actions={<>{showCheck && !nothingHere && checkButton()}{!nothingHere && reviewButton()}</>} />;
   const deployPanel = <DeployPanel projectId={id} root={root} actionVariant="outline" />;
   if (!c.available || !v) return <div className="space-y-7">{header()}
@@ -321,10 +327,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const applyTarget = noDecision !== null ? null : gitApplyTargetOf(c.cardId, latest);
   const executableGate = gate.error === null ? gateView ?? undefined : undefined;
   const gateDecision = executableGate?.evidence?.decision;
-  const appliedVersions = c.versions?.filter(v => v.applied === true) ?? [];
-  const supersededApproval = st.kind === "open" && !c.invalid?.length
-    && appliedVersions.some(v => v.answer === "approve")
-    && appliedVersions.every(v => v.state === "SUPERSEDED" && v.version < st.version);
+  const supersededApproval = st.kind === "open" && !c.invalid?.length && hasSupersededApproval(c.versions, st.version);
   // 서버의 카드 복구 표시와 현재 카드의 열린 답 또는 확인된 적용 대기를 함께 본다.
   const resolvesApprovalStale = gateDecision !== undefined && gateDecision.cardId === c.cardId && gateDecision.effective === false
     && executableGate?.explain.some(row => row.code === "STALE" && row.fix === "card")
@@ -444,7 +447,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       onStateChange={state => setDecision({ key: decisionKey, path: cardPath, head: v.head, state })}
       resultDetails={latest && timesFor(latest)}
       resultActions={state => <>
-        {state.status === "hold" && jump("merge-gate", "머지 게이트에서 이유 보기")}
+        {state.status === "hold" && jump("merge-gate", "merge 게이트에서 이유 보기")}
         {state.status === "done" && state.completed.includes("execute") && jump("repo-push", "원격으로 push")}
       </>}
     />}
@@ -467,17 +470,17 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
         </div>
         <details className="order-4 min-w-0 space-y-3 rounded-lg border p-4">
           <summary className="min-h-6 cursor-pointer text-sm font-medium">자세히 · 변경 속성</summary>
-          <KV rows={[["저장소 경로", repo?.path ? <IdChip id={repo.path} /> : "확인 못 함"], ["base", <IdChip id={v.base} />], ["head", <IdChip id={v.head} />], ["tree", <IdChip id={v.tree} />], [v.policy.source === "user-pinned" ? "고정한 정책" : "base 의 정책", <IdChip id={v.policy.fingerprint} />], ["물은 사람", lead?.name ?? "Orbit"], ["카드 버전", c.latest ? `v${c.latest}` : "아직 받지 않음"]]} />
-          <details><summary className="min-h-6 cursor-pointer text-sm font-medium">효력 자세히</summary><p className="text-sm">같은 내용의 커밋은 답이 이어져요. 판정은 실제 git 객체 기준이며 replace 바꿔치기를 따르지 않아요. Orbit 밖에서 직접 merge 한 결과까지 보장하지 않아요.</p></details>
+          <KV rows={[["저장소 경로", repo?.path ? <IdChip id={repo.path} /> : "확인 못 함"], ["시작 커밋", <IdChip id={v.base} />], ["끝 커밋", <IdChip id={v.head} />], ["변경 내용 식별자", <IdChip id={v.tree} />], [v.policy.source === "user-pinned" ? "고정한 정책" : "시작 커밋의 정책", <IdChip id={v.policy.fingerprint} />], ["물은 사람", lead?.name ?? "Orbit"], ["카드 버전", c.latest ? `v${c.latest}` : "아직 받지 않음"]]} />
+          <details><summary className="min-h-6 cursor-pointer text-sm font-medium">효력 자세히</summary><p className="text-sm">같은 내용의 커밋은 답이 이어져요. 판정은 git이 실제로 가진 내용으로 해요. git replace로 바꾼 내용은 보지 않아요. Orbit 밖에서 직접 merge 한 결과까지 보장하지 않아요.</p></details>
         </details>
       </aside>
       <div className="order-2 min-w-0 space-y-7 min-[960px]:col-start-1 min-[960px]:row-start-1">
-        {range.head !== undefined && <div className="space-y-1 text-[13px] text-muted-foreground"><p>이 카드는 정해 둔 커밋 범위만 다뤄요. <a href={page} className="text-primary hover:underline">지금 변경 보기</a></p><details><summary className="min-h-6 cursor-pointer">이 범위는 어디서 오나요?</summary><Why why="이 카드는 base 와 head 두 커밋 사이의 변경만 다뤄요. 두 커밋은 카드를 연 곳에서 정해져요. 위임 변경, 하트비트가 본 새 커밋, 트래커의 바깥 변경(PR·MR) 중 하나예요. 검사 · 답 · 적용 · merge 판정도 이 범위만 봐요. 다른 변경에는 이 답이 쓰이지 않아요." /></details></div>}
+        {range.head !== undefined && <div className="space-y-1 text-[13px] text-muted-foreground"><p>이 카드는 정해 둔 커밋 범위만 다뤄요. <a href={page} className="text-primary hover:underline">지금 변경 보기</a></p><details><summary className="min-h-6 cursor-pointer">이 범위는 어디서 오나요?</summary><Why why="이 카드는 시작과 끝 커밋 사이의 변경만 다뤄요. 두 커밋은 카드를 연 곳에서 정해져요. 위임 변경, 하트비트가 본 새 커밋, 트래커의 바깥 변경(PR·MR) 중 하나예요. 검사 · 답 · 적용 · merge 판정도 이 범위만 봐요. 다른 변경에는 이 답이 쓰이지 않아요." /></details></div>}
         <Section title="확인된 것과 못 본 것">
           <ListGroup>
             <ListRow title="검사" icon={<FlaskConical className="size-4" />} badges={<StateBadge k={v.checks.state} />} meta={[v.checks.counts, ...v.checks.reasons].filter(Boolean).join(" · ")} action={<Button size="sm" variant="ghost" onClick={() => focusSection("provenance")}>근거</Button>} />
             <ListRow title="AI 리뷰" icon={<ScanEye className="size-4" />} badges={reviewing ? undefined : <StateBadge k={v.ai.state} />} meta={reviewing ? "AI 리뷰 근거를 다시 읽고 있어요" : aiMeta} />
-            <ListRow title="확인한 범위" icon={<span aria-hidden="true">✓</span>} meta={v.checkedScope.length ? v.checkedScope.join(" · ") : "확인한 범위가 없어요"} />
+            <ListRow title="검사가 확인한 범위" icon={<span aria-hidden="true">✓</span>} meta={v.checkedScope.length ? v.checkedScope.join(" · ") : "확인한 범위가 없어요"} />
             {noDecision === null && v.gaps.map(g => <ListRow key={g} title={gapText(g)} wrapTitle icon={<span aria-hidden="true">◇</span>} tone="warn" badges={<CodeHint code={gapView(g).code} />} />)}
             {noDecision === null && v.gaps.length === 0 && <ListRow title="따로 확인할 항목이 없어요" icon={<span aria-hidden="true">?</span>} />}
           </ListGroup>

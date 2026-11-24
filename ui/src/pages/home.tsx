@@ -22,7 +22,7 @@ import { setupDone, showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref, parseHash, withQuery } from "@/lib/route";
 import { ATTENTION, noticeText, recommendLine, SEVERITY, STATE, type StateMeta, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
-import { codeIn, hideCodes, isCode, reviewBadge, runKindLabel, runLine, runNewsTitle } from "@/lib/run-text";
+import { appendRunReason, candidateText, codeIn, hideCodes, isCode, reviewBadge, runKindLabel, runLine, runNewsTitle, storedReasonText } from "@/lib/run-text";
 import { holdText } from "@/pages/org";
 import { type EstopCtx, josa, liftSteps, nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
@@ -96,7 +96,7 @@ function attentionBody(i: AttentionItem, estopNow?: boolean): string {
   // 예산 미설정 경보(#/budget)는 서버 글이 이미 이유 + 할 일이다
   if (i.run && i.href !== "#/budget") {
     const l = runLine(i.run, estopNow);
-    return `${i.run.status === "failed" ? "실패" : "보류"}: ${l.text}${l.reason ? ` - ${l.reason}` : ""}`;
+    return appendRunReason(`${i.run.status === "failed" ? "실패" : "보류"}: ${l.text}`, l.reason);
   }
   if (i.code !== undefined) {
     const t = staleTextKnown(i.code);
@@ -189,6 +189,38 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
   };
 }
 
+function feedNotice(n: Notification): { title: string; body: string } {
+  const copy = noticeText(n);
+  const first = copy.body.split("\n")[0] ?? "";
+  let body = storedReasonText(first);
+  switch (n.kind) {
+    case "delegate.ready":
+      return { title: copy.title.replace(/^후보가 준비됐어요: /, "변경이 준비됐어요: "), body: candidateText(body) };
+    case "delegate.held":
+      body = body.replace(/^사전 검사에서 막혔어요 - /, "시작 전 확인에서 멈췄어요. ")
+        .replace(/^모델이 일을 마치지 못했어요\([a-z-]+\)(?: - |$)/, "모델이 일을 마치지 못했어요. ")
+        .replace(/모두 멈춤 중이에요 - 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요$/, "모두 멈춤 중이에요. 하트비트에서 상태를 확인해 주세요.");
+      break;
+    case "heartbeat.watch":
+      return { title: copy.title.replace(/: 변경 감지 - 무인 검사 조건이 없어 검사하지 않았어요$/, ": 새 커밋을 봤어요. 무인 실행 조건이 없어 검사는 사람이 시작해요.")
+        .replace(/: 변경 감지 - 자동 검사를 시작하지 않았어요$/, ": 새 커밋을 봤어요. 자동 검사는 시작하지 않았어요."), body };
+    case "heartbeat.estop":
+      if (copy.title === "모두 멈춤(ESTOP) - 새 자동 실행을 시작하지 않아요") {
+        return { title: "모두 멈춤을 켰어요. 새 자동 실행을 시작하지 않아요.", body };
+      }
+      break;
+    case "heartbeat.reaped":
+      if (copy.title === "실행 하나가 끝을 알리지 못하고 사라졌어요") {
+        return { title: "실행이 끝났다는 신호 없이 멈췄어요.", body: "결과는 쓰지 않고 실패로 닫았어요." };
+      }
+      break;
+    case "tracker.sync":
+      if (first === "GitLab 에 연결하지 못했어요") body = "GitLab에 연결하지 못했어요. 트래커 화면에서 주소와 연결 상태를 확인해 주세요.";
+      break;
+  }
+  return { title: copy.title, body };
+}
+
 function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): FeedItem[] {
   const att = dir.attention?.items ?? [];
   const { monitoringHrefs, noteIds } = feedSkips(dir, att, notes);
@@ -200,6 +232,9 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
     if (n.ref && monitoringHrefs.has(n.ref)) continue;
     const sev = SEVERITY[n.severity]!;
     const href = inAppHref(n.ref);
+    const copy = feedNotice(n);
+    const steps = stepsOf(n.code ?? codeIn(n.body), n.projectId, href, estop);
+    if (n.kind === "tracker.sync" && href === "#/trackers" && n.severity === "warn") steps.push({ text: "트래커 보기", href });
     items.push({
       key: `n-${n.id}`,
       group: "news",
@@ -210,11 +245,11 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
       at: n.at,
       author: authorFor(dir, n.projectId, href),
       projectId: n.projectId,
-      title: noticeText(n).title,
-      body: hideCodes(noticeText(n).body.split("\n")[0] ?? ""), // 코드 앞머리는 뗌(ORB-255) · 빈 본문에 종류 코드를 그리지 않음(ORB-314)
+      title: copy.title,
+      body: copy.body,
       href,
       code: n.code ?? codeIn(n.body),
-      steps: stepsOf(n.code ?? codeIn(n.body), n.projectId, href, estop),
+      steps,
       unread: n.readAt === null,
       notificationId: n.id,
     });
@@ -236,7 +271,7 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
       author: agent ? { kind: "agent", agent } : { kind: "system" },
       projectId: r.projectId,
       title: runNewsTitle(what, r.status),
-      body: line.reason ? `${line.text} - ${line.reason}` : line.text,
+      body: appendRunReason(line.text, line.reason),
       href: r.agentId ? `#/agents/${encodeURIComponent(r.agentId)}` : "#/runs",
       run: r,
     });
@@ -600,7 +635,7 @@ export function HomePage() {
               : heading.count === null && waitingNote !== null ? "확인할 일이 있어요"
                 : <>{heading.text}{heading.count !== null && <span className={cn("tnum", decideRows.length > 0 && "text-primary")}>{heading.count}건</span>}{heading.tail}</>}
           description={changed ? undefined : attFailed || (emptyUnconfirmed && monitoringFailed) ? "기다리는 일을 확인하지 못했어요. 다시 읽어 주세요."
-            : queueLoading ? "기다리는 일을 확인하는 중이에요." : waitingNote ?? <>{activitySummary}{flagged > 0 && <> 막힌 일은 {flagged}건이에요.</>}</>}
+            : queueLoading ? "기다리는 일을 확인하는 중이에요." : waitingNote ?? <>{activitySummary}{flagged > 0 && <> 막혔거나 확인할 일이 {flagged}건 있어요.</>}</>}
         />
         <div className="flex flex-wrap gap-2" role="group" aria-label="홈 거르기">
           <FeedChip f="decide" filter={filter} setFilter={setFilter} label="결정" value={num(c.decide + c.apply)} symbol="◆" />

@@ -98,7 +98,7 @@ export async function request(url: string, token: string | null, o: { method?: "
   } catch (e) {
     if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 신호로 GitLab 요청을 중단했어요" };
     const name = (e as Error).name;
-    return name === "TimeoutError" || name === "AbortError" ? { ok: false, code: "TIMEOUT", message: "GitLab 이 시간 안에 답하지 않았어요" } : { ok: false, code: "NETWORK", message: "GitLab 에 연결하지 못했어요" };
+    return name === "TimeoutError" || name === "AbortError" ? { ok: false, code: "TIMEOUT", message: "GitLab 이 시간 안에 답하지 않았어요" } : { ok: false, code: "NETWORK", message: "GitLab에 연결하지 못했어요. 트래커 화면에서 주소와 연결 상태를 확인해 주세요." };
   }
   if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
     await res.body?.cancel().catch(() => {});

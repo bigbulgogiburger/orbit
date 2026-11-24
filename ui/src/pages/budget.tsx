@@ -74,7 +74,7 @@ const POLICY_STATE: Record<string, StateMeta> = {
   // 서버가 새 위임을 막는 모름 상태(BLOCKING_UNKNOWN) - 셋 다 '막힘'·bad. 왜·어떻게 풀리는지는 펼친 안내(blockedUnknownText)에.
   unpriced: { sym: "?", text: "가격 모름 - 막힘", tone: "bad" },
   "unknown-usage": { sym: "?", text: "사용량 모름 - 막힘", tone: "bad" },
-  unsettled: { sym: "◇", text: "정산 전 실행 - 막힘", tone: "bad" },
+  unsettled: { sym: "◇", text: "사용량을 아직 못 센 실행으로 막혔어요", tone: "bad" },
 };
 /** 정책 줄 표지 - 서버 상태 표에 더해: 표에 없는 상태(모름)와, '한도에서 멈춤'이 꺼져 막지는 않는 모름 상태. */
 const POLICY_BADGE: Record<string, StateMeta> = {
@@ -172,7 +172,7 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
         <div className="flex flex-wrap gap-1.5 text-xs">
           {p.unpriced > 0 && <Tone tone="warn"><span aria-hidden="true">?</span> 가격 모름 {p.unpriced}건</Tone>}
           {p.unknownUsage > 0 && <Tone tone="warn"><span aria-hidden="true">?</span> 사용량 모름 {p.unknownUsage}건</Tone>}
-          {p.unsettledRuns > 0 && <Tone tone="info"><span aria-hidden="true">◇</span> 정산 전 실행 {p.unsettledRuns}건</Tone>}
+          {p.unsettledRuns > 0 && <Tone tone="info"><span aria-hidden="true">◇</span> 사용량을 아직 못 센 실행 {p.unsettledRuns}건</Tone>}
           {p.subscription > 0 && <Tone tone="brand"><span aria-hidden="true">↻</span> 구독 {p.subscription}건(금액 합계와 따로)</Tone>}
         </div>
       )}
@@ -520,7 +520,7 @@ export function BudgetPage() {
         meta={
           <>
             {stopped > 0 && <Tone tone="bad">■ 멈춘 예산 {stopped}</Tone>}
-            {o.unsettledRuns > 0 && <Tone tone="info">◇ 정산 전 실행 {o.unsettledRuns}</Tone>}
+            {o.unsettledRuns > 0 && <Tone tone="info">◇ 사용량을 아직 못 센 실행 {o.unsettledRuns}건</Tone>}
             {(o.deploys?.month ?? 0) > 0 && <Tone tone="muted" title="배포는 모델을 부르지 않아 예산에 세지 않아요">↑ 이번 달 배포 {o.deploys?.month} · 예산 밖(참고)</Tone>}
             <Tone tone="muted">
               <Gauge className="size-3" aria-hidden="true" /> {o.month.key}

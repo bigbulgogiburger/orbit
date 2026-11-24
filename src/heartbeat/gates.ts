@@ -87,7 +87,10 @@ registerAdmission("estop", (app, r) => {
   if (!s.on) return { ok: true };
   if (s.broken) return { ok: false, code: "ESTOP", reason: s.problem ?? "모두 멈춤 표시를 읽지 못해 멈춘 것으로 봐요" };
   const humanDelegate = r.kind === "delegate" && r.trigger !== "auto";
-  return { ok: false, code: "ESTOP", reason: humanDelegate ? "모두 멈춤 중이에요 - 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요" : r.trigger !== "auto" ? "모두 멈춤 중이에요 - 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)" : "모두 멈춤 중이에요 - 새 자동 실행을 시작하지 않아요" }; // ORB-291 S07: 사람이 누른 진단을 '자동'이라 하지 않는다
+  const reason = humanDelegate
+    ? r.stage === "check" ? "모두 멈춤 중이에요. 하트비트에서 상태를 확인해 주세요." : "모두 멈춤 중이라 위임을 시작하지 않았어요. 하트비트에서 상태를 확인해 주세요."
+    : r.trigger !== "auto" ? "모두 멈춤 중이에요 - 사람이 누른 일도 새로 시작하지 않아요(하트비트에서 풀 수 있어요)" : "모두 멈춤 중이에요 - 새 자동 실행을 시작하지 않아요"; // ORB-291 S07
+  return { ok: false, code: "ESTOP", reason };
 });
 
 // 무인 실행 조건 — 자동(auto)으로 시작하는 감시(검사)·위임·루틴(custom)에 건다. 리뷰(저장소를 주지 않음)는 대상이 아니다.

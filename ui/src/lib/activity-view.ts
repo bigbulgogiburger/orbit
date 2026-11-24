@@ -16,7 +16,7 @@ export function activityRunResult(run: { outcome: string | null; summary: string
   const summary = withoutSandboxNote(run.summary ?? "");
   if (summary === "모델이 끝났는지(자식 프로세스가 멈췄는지) 확인하지 못했어요") return { outcome, modelResult: "stop-unknown" };
   const result = outcome.slice("brain:".length);
-  if (summary === `모델이 일을 마치지 못했어요(${result})` && ["failed", "crash", "timeout", "inactivity", "unparseable"].includes(result)) {
+  if ((summary === "모델이 일을 마치지 못했어요." || summary === `모델이 일을 마치지 못했어요(${result})`) && ["failed", "crash", "timeout", "inactivity", "unparseable"].includes(result)) {
     return { outcome, modelResult: "failed" };
   }
   return { outcome };
@@ -25,7 +25,7 @@ export function activityRunResult(run: { outcome: string | null; summary: string
 const stages: Record<ActivityStage, { label: string; text: string }> = {
   brain: { label: "모델", text: "변경을 만드는 중" },
   check: { label: "검사", text: "검사하는 중" },
-  review: { label: "리뷰", text: "AI 리뷰 중" },
+  review: { label: "AI 리뷰", text: "AI 리뷰 중" },
   card: { label: "결정 카드", text: "결정 카드 만드는 중" },
   diagnosis: { label: "진단", text: "진단하는 중" },
   done: { label: "끝", text: "실행이 끝났어요" },
@@ -110,7 +110,7 @@ export function activityView(run: ActivityRun, now: number, { connected, outcome
   const stageName = run.stage && stages[run.stage]?.label;
   const stage = run.stage && stages[run.stage]?.text || unknownStage;
   const stageTime = elapsed(run.stageStartedAt ?? (run.stage === "brain" ? run.startedAt : null), now);
-  const stageElapsed = stageName && stageTime ? `${stageName} ${stageTime}째` : null;
+  const stageElapsed = stageName && stageTime ? `${run.stage === "brain" ? "모델 단계" : stageName} ${stageTime}째` : null;
   const version = (
     main: string, sub: string | null, mini: string,
     detail = { main, sub }, stream = main,
@@ -130,7 +130,7 @@ export function activityView(run: ActivityRun, now: number, { connected, outcome
     const result = time === null ? "걸린 시간 모름" : `${time} 걸렸어요`;
     const sub = key === "ended" || key === "waiting" ? result : failureReason(key, outcome, modelResult);
     return {
-      ...base, stage: key === "waiting" ? "결정 카드가 준비됐어요" : main,
+      ...base, stage: key === "waiting" ? "결정 카드가 준비됐어요" : stageName ? main : "단계 기록 없음",
       stageElapsed: null, last: note(sub), ...version(main, sub, main),
     };
   }
@@ -174,10 +174,10 @@ export function activityView(run: ActivityRun, now: number, { connected, outcome
     ? version(quiet, `아직 실행 중 · ${stageTimeText}`, `${name} · ${age}째 조용`, {
       main: stageSentence, sub: `${age}째 새 움직임이 없어요. 모델이 생각하거나 긴 명령을 돌릴 때 이래요.`,
     }, `${quiet} · 아직 실행 중이에요`)
-    : version(quiet, `끝나지 않았어요 · ${stageTimeText}`, `${name} · ${age}째 조용`, {
+    : version(quiet, `아직 실행 중 · ${stageTimeText}`, `${name} · ${age}째 조용`, {
       main: `${age} 넘게 새 움직임이 없어요.`,
       sub: "실행은 아직 끝나지 않았어요. 더 기다리거나, 멈추고 다시 위임할 수 있어요.",
-    }, `${age}째 새 움직임이 없어요 · 끝나지는 않았어요`)) };
+    }, `${age}째 새 움직임이 없어요 · 아직 실행 중이에요`)) };
 }
 
 type View = ReturnType<typeof activityView>;

@@ -99,7 +99,7 @@ export function hostGaps(hc: HostChange): string[] {
   const notRun = hc.evidence.filter((r) => r.result === "not-run").map((r) => r.scope[0] ?? "?");
   if (notRun.length > 0) out.push(`${hc.display}: 돌지 않은(건너뜀·취소) 호스트 검사 - ${notRun.join(", ")}`);
   // 호스트의 필수 검사 목록(보호 규칙)은 읽지 않는다 — 요구되는 검사가 여기 다 있는지는 모른다.
-  out.push(`${hc.display}: 호스트가 머지에 요구하는 검사 목록(보호 규칙)은 읽지 않았어요 - 필요한 검사가 여기 다 있는지 몰라요`);
+  out.push(`${hc.display}: merge에 필요한 검사 목록은 읽지 않았어요. 이 기록에 필요한 검사가 다 있는지 몰라요.`);
   for (const n of hc.notes) out.push(`${hc.display}: ${n}`);
   if (hc.crossRepo === true) out.push(`${hc.display}: 다른 저장소(fork)에서 온 변경이에요 - 이 PC 에서 돌리려면 사람이 확인해야 해요`);
   return out;
@@ -145,7 +145,7 @@ export async function provenanceOf(app: App, path: string, repoRoot: string, hea
   const missing: string[] = [];
   for (const m of matches) {
     if (!m.current) {
-      missing.push(`이 head 는 ${m.change.display} 의 옛 head 다 - 그 변경은 이제 ${m.change.head === null ? "(모름)" : short(m.change.head)} 를 가리켜요(호스트 보고는 새 head 것이라 이 범위의 근거가 아니에요)`);
+      missing.push(`여기 나온 커밋은 ${m.change.display}의 이전 커밋이에요. ${m.change.head === null ? "현재 커밋을 확인하지 못했어요." : `현재 커밋은 ${short(m.change.head)}이에요.`} GitHub·GitLab 기록은 이 범위에 쓰지 않아요.`);
       continue;
     }
     const views = evidenceViews(m.change, cur);
@@ -155,7 +155,7 @@ export async function provenanceOf(app: App, path: string, repoRoot: string, hea
     if (failed.length > 0) missing.push(`${m.change.display}: 호스트가 실패라고 보고한 검사 - ${failed.join(", ")}`);
     missing.push(...hostGaps(m.change));
   }
-  if (matches.length === 0) missing.push("호스트 보고 없음 - 이 범위에 받은 바깥 변경(PR·MR)이 없어요");
+  if (matches.length === 0) missing.push("이 범위에는 GitHub·GitLab에서 받은 변경(PR·MR)이 없어요.");
 
   let self: Provenance["self"] = null;
   let ai: Provenance["ai"] = null;

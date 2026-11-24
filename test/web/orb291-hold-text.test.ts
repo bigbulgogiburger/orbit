@@ -54,11 +54,11 @@ test("ORB-291 사유마다 그 일로 가는 단추 - 무인 조건 없음·예�
   assert.deepEqual(nextSteps("ESTOP").map((x) => x.href), ["#/heartbeat"]);
   const home = read("ui/src/pages/home.tsx");
   assert.match(home, /code: n\.code \?\? codeIn\(n\.body\),/);
-  assert.match(home, /steps: stepsOf\(n\.code \?\? codeIn\(n\.body\), n\.projectId, href, estop\),/);
+  assert.match(home, /const steps = stepsOf\(n\.code \?\? codeIn\(n\.body\), n\.projectId, href, estop\);[\s\S]*\n\s+steps,/);
   assert.match(home, /\{item\.steps\?\.map\(\(x\) =>/);
   const work = read("ui/src/pages/work.tsx");
   assert.match(work, /<HoldSteps code=\{holdCode\(r\.outcome, r\.error\)\} projectId=\{w\.projectId\} \/>/);
-  assert.match(work, /if \(o\.startsWith\("admission:"\)\) return "사전 검사에서 막혔어요";/, "제목에 코드를 붙였다");
+  assert.match(work, /if \(o\.startsWith\("admission:"\)\) return "시작 전 확인에서 멈췄어요";/, "제목에 코드를 붙였다");
 });
 
 test("ORB-291 S07·S08·S53·S74·Z-31 작은 문구 - 사람이 누른 일·멈춤 중 다음 읽기·모델 예·착수 카드·예산 창 끝 시각", () => {

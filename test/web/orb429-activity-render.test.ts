@@ -21,7 +21,7 @@ test("band row shows who, where, what, latest activity and time in reading order
   const labels = ["backend-dev", "shop-api", "API 주문 내역 요약 추가", "변경을 만드는 중", "읽었어요", "summary.test.ts", "움직이는 중"];
   const positions = labels.map(label => html.indexOf(label));
   assert.ok(positions.every((p, i) => p >= 0 && (i === 0 || p > positions[i - 1]!)), String(positions));
-  assert.match(html, /aria-hidden="true">\d+초 전 움직임 · 모델 4분째/);
+  assert.match(html, /aria-hidden="true">\d+초 전 움직임 · 모델 단계 4분째/);
   assert.match(html, /^<a href="#\/work\/w%20%2F1"/);
   assert.doesNotMatch(html, /샌드박스|효력|\sstyle=/);
 });

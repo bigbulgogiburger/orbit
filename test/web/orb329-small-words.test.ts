@@ -168,9 +168,9 @@ test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는
 test("ORB-329 덧붙임 2 하트비트 '격리 실행 환경 · docker 엔진 확인 전' 줄에 헬스 체크하러 가는 길", () => {
   const h = read("ui/src/pages/heartbeat.tsx");
   assert.match(h, /o\.projects\.some\(\(c\) => c\.unattended\.isolated && c\.dockerEngine !== true\)/);
-  assert.match(h, /session\?\.person\.role === "owner" \? <>\{ISOLATED_CHECK_TEXT\} <a href="#\/exec"[^>]*>실행 환경에서 헬스 체크하기<\/a><\/> : ISOLATED_CHECK_ASK/);
-  assert.match(h, /export const ISOLATED_CHECK_ASK = "[^"]*전체 owner 가 해요\. 전체 owner 에게 부탁해 주세요\."/); // ORB-432: 높임 대상이 흐린 '그분께' 대신 누구인지(기준서 문장 모양)
-  assert.match(h, /export const ISOLATED_CHECK_TEXT = "실행 환경 화면에서 「헬스 체크」를 누르면 docker 엔진을 확인해요/);
+  assert.match(h, /session\?\.person\.role === "owner" \? <>\{ISOLATED_CHECK_TEXT\} <a href="#\/exec"[^>]*>실행 환경 보기<\/a><\/> : ISOLATED_CHECK_ASK/);
+  assert.match(h, /export const ISOLATED_CHECK_ASK = "[^"]*전체 owner에게 연결 확인을 부탁해 주세요\."/); // ORB-432: 높임 대상이 흐린 '그분께' 대신 누구인지(기준서 문장 모양)
+  assert.match(h, /export const ISOLATED_CHECK_TEXT = "실행 환경에서 docker 엔진 연결을 확인해 주세요/);
 });
 
 test("ORB-329 덧붙임 3 담당 칸 '앞 이슈 … 다음 차례': 앞에 여럿이면 몇 개인지", () => {

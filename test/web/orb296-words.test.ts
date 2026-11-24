@@ -116,8 +116,8 @@ test("ORB-296 Z-34 홈 피드 답 이름·권장은 한국어 - 'approve'·'hold
 });
 
 test("ORB-296 S16·S47·H-21 새 글은 해요체, 역할 이름은 한국어 뜻 + 괄호 원래 이름", () => {
-  assert.equal(answererText("approve", "p1"), "이 프로젝트에서 결정할 수 있는 사람(owner·approver)·전체 관리자(owner)");
-  assert.equal(answererText("manage", null), "전체 관리자(owner)");
+  assert.equal(answererText("approve", "p1"), "이 프로젝트에서 결정할 수 있는 사람(owner·approver)·전체 owner");
+  assert.equal(answererText("manage", null), "전체 owner");
   assert.equal(applierText("time-confirm", null), "결정할 수 있는 사람(owner·approver)");
   for (const t of [answererText("approve", "p1"), answererText("manage", "p1"), applierText("x", "p1")]) assert.match(t, /^(이 프로젝트|전체|결정)/, "영어 역할명이 앞에 온다");
   const sd = ui("pages/skill-draft.tsx");
