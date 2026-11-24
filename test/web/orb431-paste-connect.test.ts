@@ -65,6 +65,23 @@ test("ORB-431 Jenkins URLs split nested jobs and discard suffixes, views and inv
     assert.equal(parseJenkinsUrl(input), null, input);
 });
 
+test("S4 fix3 recognizes algorithms on either side of an AWS fingerprint without relabeling another key", () => {
+  const value = (letter: string) => "SHA256:" + letter.repeat(43);
+  assert.deepEqual(findHostFingerprints([
+    `[ 4.2] cloud-init: ED25519 ${value("E")}`,
+    `256 ${value("F")} hostname (ED25519)`,
+    `ec2: ssh-rsa ${value("R")}`,
+    `ec2: (ECDSA) ${value("C")}`,
+    `[ 6.2] ED25519 host key fingerprint: ${value("G")}`,
+    `ED25519 ${value("X")} (RSA)`,
+  ].join("\n")), {
+    fingerprints: [
+      { algorithm: "ED25519", fingerprint: value("E") }, { algorithm: "ED25519", fingerprint: value("F") },
+      { algorithm: "RSA", fingerprint: value("R") }, { algorithm: "ECDSA", fingerprint: value("C") }, { algorithm: "ED25519", fingerprint: value("G") },
+    ], legacyMd5: false,
+  });
+});
+
 test("ORB-431 fingerprints recognize EC2 and ssh-keygen output without retaining comments or MD5 values", () => {
   const r = findHostFingerprints([
     "-----BEGIN SSH HOST KEY FINGERPRINTS-----",

@@ -5,7 +5,7 @@ import { enc, type ApiError } from "@/lib/api";
 import { effectText, reasonText } from "@/lib/card-text";
 import { applyRoleBlock } from "@/lib/decision";
 import { ANSWER, recommendLine } from "@/lib/labels";
-import { approvalAction, approvalDecisionWhy, observeBudgetBlock, type ObserveBudgetPolicy } from "@/lib/one-act-card";
+import { approvalAction, approvalDecisionWhy, ESTOP_DECISION_REASON, observeBudgetBlock, type ObserveBudgetPolicy } from "@/lib/one-act-card";
 import type { OneActState, OneActWriteResult } from "@/lib/one-act";
 import { answererText, applierText } from "@/lib/permissions";
 import { sessionStore, showFail, useStore } from "@/lib/store";
@@ -118,6 +118,7 @@ export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, 
   return <section id="answer-card" tabIndex={-1} aria-label="답하기">
     <DecidePanel viewHash={card.viewHash} hideReady={card.status === "applied"}
       primary={{ ...primary, confirm: followUp }} disabledReason={session?.person.role === "viewer" ? primary.disabledReason : undefined}
+      canReleaseStop={session?.person.role === "owner" && primary.disabledReason === ESTOP_DECISION_REASON}
       defer={defer} reject={reject}
       applyOnly={observe && card.status === "open" ? choice("approve", "승인만 해 두기 · 실행은 나중에", true) : undefined}
       recommendation={card.status === "open" && card.recommend

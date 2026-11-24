@@ -6,7 +6,6 @@ import { AppSidebar, navLabelOf } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { CreateDialogs } from "@/components/create-dialogs";
 import { PageHeader } from "@/components/common";
-import { DeployWizardPage } from "@/components/deploy-wizard";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { SessionBanner } from "@/components/session-banner";
 import { Toaster } from "@/components/toaster";
@@ -87,9 +86,7 @@ function pageOf(r: RouteMatch): ReactNode {
     case "projects":
       return <ProjectsPage />;
     case "project":
-      return r.query.get("deploy") === "add"
-        ? <DeployWizardPage projectId={p.id!} targetId={r.query.get("deployTarget")} requestedStep={r.query.get("step")} />
-        : <ProjectPage id={p.id!} />;
+      return <ProjectPage id={p.id!} query={r.query} />;
     case "repo":
       return <RepoPage id={p.id!} root={p.root!} range={repoRangeOf(r.query.get("head"), r.query.get("base"))} rangeProblem={rangeProblemOf(r.query.get("head"), r.query.get("base"))} initialTarget={branchOk(r.query.get("target")) ? r.query.get("target")! : ""} />;
     case "work":
@@ -166,8 +163,7 @@ export function App() {
     main?.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
   }, [route.path]);
-  const viewKey = route.name === "observeAdd" || route.name === "execAdd" ? route.path
-    : route.name === "project" && route.query.get("deploy") === "add" ? route.path + "?deploy=add"
+  const viewKey = route.name === "observeAdd" || route.name === "execAdd" || route.name === "project" ? route.path
     : route.path + "?" + route.query.toString();
   return (
     <TooltipProvider delayDuration={250}>

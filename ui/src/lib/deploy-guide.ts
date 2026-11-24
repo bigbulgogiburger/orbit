@@ -1,6 +1,8 @@
 // 배포 대상(Jenkins) 처음 연결 안내와 "대상 확인" 결과 문장(ORB-221). 화면 문구는 여기 한 곳 — 서버는 조건 id·상태만 보낸다(src/deploy/jenkins.ts jobChecks).
-import type { JobCheck } from "./types.ts";
+import type { DeployTarget, JobCheck } from "./types.ts";
 export { looksLikeJenkinsToken, matchesJenkinsToken, someParameterValue } from "../../../src/deploy/parameter-secrets.ts";
+
+export type DeployTargetList = { targets: DeployTarget[]; defaultTargetId: string | null; canApprove: boolean; canConfigure: boolean };
 
 /** 카드 받는 양식의 접힘(결정 권한이 있을 때만 있다). 배포 칸 자체(deploy-panel)는 접지 않는다. */
 export const DEPLOY_FORM_ID = "deploy-card-form";
@@ -75,7 +77,12 @@ export const JENKINSFILE_EXAMPLE = `pipeline {
 
 export const PIPELINE_FIRST_RUN = "Pipeline 은 Jenkinsfile 의 parameters 가 첫 빌드가 끝나야 job 설정에 들어가요. 저장한 뒤 Jenkins 에서 '지금 빌드'를 한 번 눌러 주세요(실패해도 괜찮아요). 그 전에 '대상 확인'을 하면 파라미터가 없다고 나와요.";
 
-export const ARTIFACT_HINT = "앱이 정말 그 커밋으로 도는지 보는 칸이에요. 빌드가 끝나면 이 경로의 artifact 를 읽어 {\"commit\":\"<40자>\"} 가 배포한 커밋과 같은지 봐요. 비우면 'Jenkins 빌드 성공 · 앱 검증 미설정' - 빌드는 그 커밋으로 됐지만 앱이 그 커밋으로 도는지는 모른다는 뜻이에요. 예: orbit-deploy.json";
+export const ARTIFACT_HINT = "배포한 커밋으로 앱이 도는지 확인할 때 써요.";
+export const ARTIFACT_DETAILS = [
+  '빌드가 끝나면 이 경로의 artifact 를 읽어서 {"commit":"<40자>"} 가 배포한 커밋과 같은지 봐요.',
+  "비우면 빌드가 성공했는지만 확인해요.",
+];
+export const APP_CHECK_UNSET = "앱 확인은 아직 안 정했어요.";
 
 /** 완전 삭제(ORB-222 덧붙임) — 한 번도 쓰이지 않은 대상만. 쓰인 대상은 이력 보존을 위해 끄기만. */
 /** 카드 받기 폼의 대상(ORB-233): 사람이 고른 것(selected — 아직 안 건드렸으면 null) → 기본 → 쓸 수 있는 대상이 하나뿐이면 그것 → 그 밖엔 없음. 첫 번째를 말없이 고르지 않는다. */

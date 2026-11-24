@@ -60,7 +60,10 @@ function harness(src = source, o: { doc?: boolean } = {}) {
       throw new Error(`Unexpected import: ${name}`);
     },
   });
-  const useApi = module.exports.useApi as (path: string | null) => { data: unknown; error: Error | null; loading: boolean; refreshing: boolean; reload: () => void; readOrder?: number };
+  const useApi = module.exports.useApi as (path: string | null) => {
+    data: unknown; error: Error | null; loading: boolean; refreshing: boolean; reload: () => void;
+    readOrder?: number; readAt?: number; attemptAt?: number; recheck: () => void;
+  };
   /** 훅 하나 — 같은 모듈(나눠 쓰기 상태)을 쓴다. */
   const mount = () => {
     const me = { slots: [] as unknown[], effects: [] as { deps: unknown[]; setup: () => (() => void) | undefined; cleanup?: (() => void) | undefined }[], pending: [] as (() => void)[], slot: 0, effect: 0 };
@@ -102,6 +105,30 @@ test("RVE-3 공유 GET의 읽기 순서는 예약이나 완료 시점이 아닌 
   assert.equal(sibling.render("/card", 0).readOrder, first);
   h.requests[1]!.resolve("after"); await settle();
   assert.ok(h.render("/card", 1).readOrder! > otherRead);
+});
+
+test("activity background rechecks share one request and failure retains the last successful read time", async () => {
+  const h = harness();
+  const sibling = h.mount();
+  const path = "/api/activity";
+  h.render(path);
+  sibling.render(path);
+  h.requests[0]!.resolve({ runs: [] });
+  await settle();
+  const first = h.render(path);
+  const other = sibling.render(path);
+  assert.equal(typeof first.readAt, "number");
+  assert.equal(first.readAt, other.readAt);
+  first.recheck();
+  other.recheck();
+  h.render(path);
+  sibling.render(path);
+  assert.equal(h.requests.length, 2);
+  h.requests[1]!.reject(new Error("background read failed"));
+  await settle();
+  assert.equal(h.render(path).readAt, first.readAt);
+  assert.equal(sibling.render(path).error?.message, "background read failed");
+  assert.equal(typeof h.render(path).attemptAt, "number");
 });
 
 test("같은 path: 뒤 신호가 대기 중이어도 앞 요청의 새 응답을 적용하고, 끝나면 신호 뒤 요청의 응답으로 바꾼다", async () => {

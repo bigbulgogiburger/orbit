@@ -20,6 +20,7 @@ export function pastedServer(text: string, keyFile: boolean, mode: "observe" | "
   const usesHome = mode === "observe" && keyFile && !!fields.host && !!path && /^~\/[A-Za-z0-9_. /-]{1,390}$/.test(path);
   if (usesHome) fields.path = path;
   const notes = [...(plan?.notes ?? []).filter(note => !usesHome || !note.includes("절대 경로")), ...known?.notes ?? []];
+  if (mode === "exec" && !path && plan && Object.keys(plan.fields).length) notes.push("직접 입력은 이 PC의 SSH 설정을 써요.");
   if (fields.fingerprint) notes.push("서버 지문도 같이 붙여 넣었어요. 연결 시험에서 서버가 보낸 값과 같으면 따로 묻지 않아요.");
   return { fields, notes };
 }

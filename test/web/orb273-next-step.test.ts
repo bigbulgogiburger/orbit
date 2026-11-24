@@ -119,7 +119,7 @@ test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 - 문장
   assert.match(d, /catch\(e\)\{setChecks\(checksOf\(e\)\);reload\(\);throw e;\}/);
   assert.match(d, /catch\(e\)\{cardError\(e\);reload\(\);\}finally\{pending\.current=false;setBusy\(false\);\}/);
   assert.match(d, /const cardError=\(e:unknown\)=>\{setError\(e instanceof Error\?e\.message:/);
-  assert.match(d, /<p className="text-xs break-keep \[overflow-wrap:anywhere\]">\{t\.endpoint\} · \{t\.job\} · \{transportText\(t\.transport,sourceNames\)\}<\/p>\n\s+<LastVerifyLine t=\{t\}\/>/);
+  assert.match(d, /연결 \{transportText\(t\.transport,sourceNames\)\} · \{t\.endpoint\} · 로그인 정보 \{loginStatus\} · job \{t\.job\}[^<]*\n[^\n]*\n\s+<\/p>\s+<LastVerifyLine t=\{t\}\/>/);
   assert.match(d, /function LastVerifyLine[\s\S]{0,300}마지막 확인 실패 - \{fail\.text\}/);
   // 순수 함수만 떼어 실제로 부른다(React 없이)
   const fnSrc = /export function verifyFailLine[\s\S]*?\n\}\n/.exec(d)?.[0];

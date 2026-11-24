@@ -492,7 +492,7 @@ export function HomePage() {
   const [noteLimit, setNoteLimit] = useState(NOTE_PAGE);
   const notes = useApi<{ notifications: Notification[] }>(notesQuery(noteLimit));
   const feedRuns = useApi<{ runs: Run[] }>("/api/runs?limit=60&hide=observe-read-succeeded");
-  const outcomes = useMemo(() => new Map(feedRuns.data?.runs.map(run => [run.id, run.outcome])), [feedRuns.data]);
+  const outcomes = useMemo(() => new Map(feedRuns.data?.runs.map(({ id, outcome, summary }) => [id, { outcome, summary }])), [feedRuns.data]);
   const channels = useApi<{ channels: { enabled: boolean; today: { nonUrgentSent: number; cap: number } }[] }>("/api/channels");
   const liveChannels = channels.data?.channels.filter((c) => c.enabled) ?? [];
   // 고른 탭은 주소(?feed=)에 남긴다 — 「열어 보기」 뒤 뒤로가기로 돌아와도 같은 탭(ORB-262).

@@ -110,7 +110,8 @@ test("배포 칸: 구성원인지 읽는 중에도 칸 제목이 먼저 - 구성
   assert.ok(d.indexOf(" if(readable instanceof Error)return <Section") < d.indexOf(" if(!q.data)return readable!==false?"), "읽기 실패가 '읽는 중' 갈래로 먼저 샌다");
   assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^\n]*<p role="status"[^>]*>배포 대상을 읽는 중이에요…<\/p><\/Section>:null;/);
   // 모르는 동안(undefined)에는 배포 API 를 부르지 않는다 - 구성원이 아닌 사람의 화면이 403 을 내지 않게
-  assert.equal(d.match(/useApi<[^\n]+>\(readable===true/g)?.length, 4, "배포 API 네 곳(대상·기록·소스·카드의 기록)이 모두 '읽을 수 있음'일 때만");
+  assert.match(d, /const localTargets=useApi<DeployTargetList>\(!targetRead&&readable===true\?"\/api\/deploy\/targets\?projectId="\+enc\(projectId\):null\);/);
+  assert.equal(d.match(/useApi<[^\n]+>\(readable===true/g)?.length, 3, "기록·소스·카드의 기록은 모두 '읽을 수 있음'일 때만");
   for (const component of ["DeployResultBadge", "DeployApproval"]) {
     const at = d.indexOf(`export function ${component}`);
     assert.ok(at >= 0 && d.slice(at).split("\n")[1]?.trim() === "const {readable,q}=useApprovalDeployments(a.projectId);");
@@ -182,7 +183,7 @@ test("상세 화면 틀: 프로젝트·에이전트 상세는 머리 아래 첫 
   const p = ui("pages/projects.tsx");
   assert.doesNotMatch(p, /<p className="flex flex-wrap gap-2 text-xs">프로젝트 id/, "속성이 설정 상자 끝의 맨 글로 남았다");
   // 프로젝트: 첫 단은 기다리는 결정·이슈·배포 대상까지
-  const deploy = p.indexOf('<DeployPanel projectId={p.id} settings actionVariant="outline" />');
+  const deploy = p.indexOf('<DeployPanel projectId={p.id} settings actionVariant="outline" targetRead={targets} />');
   assert.ok(p.indexOf(GRID) < deploy && deploy < p.indexOf('aria-label="프로젝트 속성"'), "배포 대상이 첫 단 밖에 있다");
   // 상자 안 상자: 배포 카드 받기의 '먼저 할 일' 띠를 테두리 상자로 한 번 더 감싸지 않는다
   assert.match(ui("components/deploy.tsx"), /return need\?<div id=\{DEPLOY_FORM_ID\} tabIndex=\{-1\} className="min-w-0 space-y-2"><h3 className="text-sm font-medium">배포 카드 받기<\/h3><NeedBox need=\{need\}\/><\/div>/);

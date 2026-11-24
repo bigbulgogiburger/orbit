@@ -16,6 +16,7 @@ import {
   MetricSettings, MetricSummary, type MetricConfig,
 } from "@/components/observe-metrics";
 import { observeSourceDeleteConfirm } from "@/lib/confirm";
+import { OBSERVE_DECISION_TEXT } from "@/lib/card-text";
 import { workListHref } from "@/lib/goal-work";
 import { useApi, useNow } from "@/hooks/use-api";
 import { usePermit } from "@/hooks/use-permit";
@@ -499,6 +500,25 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   );
 }
 
+function PendingSource({ s, isOwner, reload }: { s: Source; isOwner: boolean; reload: () => void }) {
+  const target = s.connection.kind === "ssh" ? s.connection.target : null;
+  const host = target && "host" in target ? target.host : null;
+  const name = host && target && "user" in target && (!s.name.trim() || s.name === host.slice(0, 80))
+    ? `${target.user}@${host.includes(":") ? `[${host}]` : host}:${target.port}` : s.name;
+  return <div className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
+    <span className="text-sm font-medium [overflow-wrap:anywhere]">{name}</span>
+    <StateBadge k="setupPending" table={SOURCE_BADGE} />
+    {isOwner && <div className="flex flex-wrap items-center gap-2">
+      <Button asChild variant="outline" size="sm">
+        <a href={`#/observe/new?step=2&source=${enc(s.id)}`}>이어서 붙이기</a>
+      </Button>
+      <ActionButton variant="ghost" className="text-bad" danger size="sm"
+        confirmTitle="붙이던 서버를 지울까요?" confirm="붙이던 설정과 보관한 인증 정보를 지워요."
+        confirmLabel="지우기" onAct={() => del(`/api/observe/sources/${enc(s.id)}`)} after={reload}>지우기</ActionButton>
+    </div>}
+  </div>;
+}
+
 export function ObservePage() {
   const q = useApi<{ sources: Source[]; skipped?: number; cliGuides?: CliGuides }>("/api/observe/sources");
   const vault = useApi<VaultStatus>("/api/vault/status");
@@ -539,13 +559,7 @@ export function ObservePage() {
       ) : (
         <ListGroup aria-label="모니터링 소스">
           {q.data.sources.map((s) => s.setupPending ? (
-            <div key={s.id} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
-              <span className="text-sm font-medium [overflow-wrap:anywhere]">{s.name}</span>
-              <Tone tone="info">붙이는 중</Tone>
-              {isOwner && <Button asChild variant="outline" size="sm">
-                <a href={`#/observe/new?step=2&source=${enc(s.id)}`}>이어서 붙이기</a>
-              </Button>}
-            </div>
+            <PendingSource key={s.id} s={s} isOwner={isOwner} reload={q.reload} />
           ) : (
             <SourceItem key={s.id} s={s} isOwner={isOwner} vault={vault.data}
               busy={reading[s.id] === true} connect={connect}
@@ -686,8 +700,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
           );
         })}
         <p className="text-sm">
-          행동을 바꾸려면 정확한 명령을 카드에서 보고 승인·적용해야 해요.
-          적용 뒤 카드의 '한 번 실행' 을 눌러야 실행돼요.
+          {OBSERVE_DECISION_TEXT}
         </p>
         <div className="flex flex-wrap gap-2">
           {d.actions.map((a) => (

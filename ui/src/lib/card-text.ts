@@ -31,6 +31,15 @@ export function cardBodyView(body: string): { rows: [string, string][]; rest: st
 
 type ApprovalBodyView = ReturnType<typeof cardBodyView> & { files?: string[][] };
 const START_SANDBOX_LINE = "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요.";
+export const OBSERVE_DECISION_TEXT = "「승인하고 지금 한 번 실행」을 누르면 승인을 적용하고 서버에서 한 번만 실행해요. 「승인만 해 두기」를 누르면 실행은 나중에 따로 눌러요.";
+const OBSERVE_RULES = "모두 멈춤·예산을 다시 확인해요. 배포 권한은 없고 AWS 는 읽기만 해요.";
+const OLD_OBSERVE_FOOTER = "\n\n승인을 적용한 뒤 사람이 '한 번 실행' 을 누르면 한 번만 실행해요. " + OBSERVE_RULES;
+const OLD_OBSERVE_APPLIED = "사람 승인이 적용됐어요. 아직 실행하지 않았어요 - 카드의 '한 번 실행' 을 누르면 모두 멈춤·예산을 다시 보고 한 번만 실행해요.";
+
+export function applyResultText(kind: string | undefined, text: string): string {
+  return kind === "observe-action" && text === OLD_OBSERVE_APPLIED
+    ? "사람 승인을 적용했어요. 실행 결과는 이 카드에서 확인해 주세요." : text;
+}
 /** 스킬 카드 본문의 파일 목록 머리 - 새 카드는 "── 파일 목록 ──", 옛 카드는 옛 머리(ORB-432). 둘 다 읽는다. */
 const FILE_HEADERS = ["── 파일 목록 ──", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──"];
 
@@ -98,7 +107,9 @@ export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
     extracted.add(end);
   }
   // 착수 카드 본문의 샌드박스 고지(서버 SANDBOX_NOTE - 확인값 입력이라 서버 글은 그대로)를 한 말씨로(ORB-432 F3)
-  const rest = lines.filter((_line, i) => !extracted.has(i)).map((l) => (kind === "delegate-start" && l === START_SANDBOX_LINE ? SANDBOX_TEXT : l)).join("\n");
+  const rawRest = lines.filter((_line, i) => !extracted.has(i)).map((l) => (kind === "delegate-start" && l === START_SANDBOX_LINE ? SANDBOX_TEXT : l)).join("\n");
+  const rest = kind === "observe-action" && rawRest.endsWith(OLD_OBSERVE_FOOTER)
+    ? rawRest.slice(0, -OLD_OBSERVE_FOOTER.length) + "\n\n" + OBSERVE_DECISION_TEXT + " " + OBSERVE_RULES : rawRest;
   return files.length ? { rows, files, rest } : { rows, rest };
 }
 

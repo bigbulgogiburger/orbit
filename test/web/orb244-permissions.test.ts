@@ -131,7 +131,7 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   const one = ui("components/one-act.tsx");
   assert.match(one, /const activeReason = ready \? primaryReason/);
   assert.match(one, /disabled=\{Boolean\(primaryReason\)\}/);
-  assert.match(one, /<\/Button>\s*\)\}\s*<Why id=\{reasonId\} why=\{activeReason\} \/>/);
+  assert.match(one, /<\/Button>\s*\)\}\s*<Why id=\{reasonId\} why=\{activeReason\} className="text-sm text-foreground" \/>/);
   const org = ui("pages/org.tsx");
   assert.match(org, /!q\.data\.canManageLook \? \(\n\s+<Why /, "멈추기·은퇴는 관리 권한 없으면 숨김 + 이유");
   // 이미 배포된(또는 기록을 못 읽는) 카드에 요청 단추를 그리지 않는다

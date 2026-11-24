@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseHash } from "../../ui/src/lib/route.ts";
 import { pastedServer, probeRequest, serverChoices, serverRows } from "../../ui/src/lib/server-wizard.ts";
@@ -18,6 +19,25 @@ test("S4 login and read requests only send a fingerprint supplied in advance", (
   assert.deepEqual(probeRequest(false, ""), { steps: true, read: false });
   assert.deepEqual(probeRequest(false, fingerprint), { steps: true, read: false, expectedFingerprint: fingerprint });
   assert.deepEqual(probeRequest(true, ""), { steps: true, read: true });
+});
+
+test("S4 fix3 direct execution paste explains where to prepare its key and drops the pasted key path", () => {
+  const keyPath = "/fixture/do-not-copy.pem";
+  const result = pastedServer(`Host ship\n HostName fixture.invalid\n IdentityFile ${keyPath}`, false, "exec");
+  assert.equal(result?.fields.host, "fixture.invalid");
+  assert.equal(result?.fields.path, undefined);
+  assert.doesNotMatch(JSON.stringify(result), /do-not-copy/);
+  assert.match(result!.notes.join(" "), /이 PC의 SSH 설정/);
+  assert.match(result!.notes.join(" "), /키 파일 경로는 실행 환경에 넣지 않아요.*~\/\.ssh\/config.*모니터링/);
+});
+
+test("S4 fix3 gives concrete help for source types, private keys, sudo and the remote Git directory", () => {
+  const source = (file: string) => readFileSync(new URL(`../../ui/src/pages/${file}.tsx`, import.meta.url), "utf8");
+  const monitor = source("observe-wizard");
+  for (const help of [/서버에서 서비스나 파일의 로그/, /AWS 로그 그룹의 로그/, /이 PC의 클라우드 CLI로 로그/, /개인 키 파일을 여는 암호/, /~\/\.ssh\/나 .pem 파일을 내려받은 폴더/, /비밀번호 없는 sudo -n/]) {
+    assert.match(monitor, help);
+  }
+  assert.match(source("exec-add"), /폴더가 없다면 서버에 저장소를 clone/);
 });
 
 test("S4 distinct failures supply their own recovery and unknown stays unverified", () => {

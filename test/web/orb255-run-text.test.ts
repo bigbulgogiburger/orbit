@@ -11,6 +11,15 @@ import { DEPLOY_STATE, STATE, TARGET_STATE } from "../../ui/src/lib/labels.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 
 const { deployReasonLine, deployRetryable, isCode, outcomeLabel, runKindLabel, runLine } = runText;
+
+test("S4 fix3 timeout in a connection test describes the test, while a model timeout stays model-specific", () => {
+  for (const error of ["timeout", "hostkey-timeout"]) {
+    const row = runLine({ kind: "manual", status: "failed", outcome: "unreadable", error, refs: { observe: true, operation: "probe" } });
+    assert.match(row.reason ?? "", /서버.*시간/);
+    assert.doesNotMatch(row.reason ?? "", /모델/);
+  }
+  assert.match(runLine({ kind: "delegate", status: "failed", error: "timeout" }).reason ?? "", /모델/);
+});
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 /** 사람에게 보이는 본문에 남으면 안 되는 영어 코드 모양 — 대문자_대문자, 또는 띄어쓰기 없는 소문자 결과 코드. */
 const ENGLISH_CODE = /\b[A-Z]{2,}_[A-Z_]+\b|\b(unreadable|deploy-[a-z]+|observe-[a-z]+|lease-expired|check-refused|weird_thing)\b/;
@@ -125,7 +134,7 @@ test("ORB-255 배포 기록: 상태 표지는 기호 + 글자, 이유는 문장 
   assert.match(d, /<StatusStrip tone=\{view\.tone\} label=\{view\.label\} icon=\{<span aria-hidden="true">\{view\.symbol\}/);
   assert.match(d, /code=\{view\.calm\?undefined:why\.code\}/);
   assert.match(d, /deployRetryable\(d\.status\)&&[^\n]*href=\{deployFormHref\(d\.projectId,d\.targetId\)\}>새 배포 카드 받기<\/a>/);
-  assert.match(d, /<StateBadge k=\{t\.enabled\?"enabled":"unverified"\} table=\{TARGET_STATE\}\/>/);
+  assert.match(d, /<StateBadge k=\{confirmed\?"enabled":"unverified"\} table=\{TARGET_STATE\}\/>/);
   assert.match(d, /<StateBadge k="archived" table=\{TARGET_STATE\}\/>/);
   assert.match(d, /sym=\{ok:"✓",bad:"✕",warn:"!",muted:"○"\}/, "대상 확인 체크리스트 표지에 기호가 없다");
 });

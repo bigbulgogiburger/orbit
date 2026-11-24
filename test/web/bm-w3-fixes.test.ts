@@ -140,7 +140,7 @@ test("하트비트: 풍선말(title)로만 있던 사실을 줄에 쓰고, 막�
 
 test("배포 칸·승인 화면·목표: 줄이면서 빠진 사실과 가리킬 곳", () => {
   const deploy = ui("components/deploy.tsx");
-  assert.match(deploy, /\},\[q\.data!==undefined,projectId,deployRoute,dir\.ready\]\);/, "프로젝트 목록이 늦게 읽히면 양식 자리를 다시 열지 않는다");
+  assert.match(deploy, /\},\[q\.data!==undefined,projectId,deployRoute,dir\.ready,linkReady,waitingForLink\]\);/, "프로젝트 목록이 늦게 읽혀 도착했고 대상도 준비되면 양식 자리를 다시 연다");
   assert.match(ui("pages/goals.tsx"), /aria-expanded=\{open\} aria-controls=\{open \? detailId : undefined\}/);
   assert.match(ui("pages/goals.tsx"), /\{open && <div id=\{detailId\}/);
   // 보이는 칸 이름(Field label)과 다른 aria-label 을 두지 않는다 - 이름이 둘이면 화면 낭독기와 눈이 다른 이름을 듣는다

@@ -12,9 +12,9 @@ export function Connected({ title, description, avatar, rows, actions }: {
 }) {
   return (
     <div className="min-w-0 space-y-5">
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-3">
         {avatar}
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1 basis-44">
           <h2 tabIndex={-1} className="text-lg font-semibold break-words">{title}</h2>
           {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
         </div>

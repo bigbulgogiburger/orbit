@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ConnectWizard } from "@/components/connect-wizard";
 import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
-import { FingerprintMatch } from "@/components/fingerprint-match";
+import { FingerprintMatch, fingerprintPreview } from "@/components/fingerprint-match";
 import { ServerPick } from "@/components/server-pick";
 import { ServerChoice, ServerInput } from "@/components/server-fields";
 import { StepTest, type StepTestRow } from "@/components/step-test";
@@ -141,7 +141,8 @@ function SshLocation({ query }: { query: URLSearchParams }) {
   const save = () => withRequest(async () => {
     if (!preview?.connected || !preview.git || direct && !confirmed || !direct && !chosen) return;
     try {
-      await post(base, { kind: "ssh", name: f.name.trim(), config: { ...configs(), ...(direct ? { fingerprint: confirmed } : {}) } });
+      await post(base, { kind: "ssh", name: f.name.trim(), ...(direct && project ? { previewProjectId: project } : {}),
+        config: { ...configs(), ...(direct ? { fingerprint: confirmed } : {}) } });
       if (active.current) done(f.name.trim());
     } catch (error) {
       if (!(error instanceof ApiError && error.status === 409 && error.message.startsWith("같은 이름의"))) throw error;
@@ -151,6 +152,7 @@ function SshLocation({ query }: { query: URLSearchParams }) {
     }
   });
   const commitMissing = preview?.connected && preview.git && preview.hasCommit === false;
+  const monitorHref = `#/observe/new?step=1${project ? "&project=" + enc(project) : ""}`;
   const retryCommit = () => withRequest(async () => {
     setPreview(null);
     move(2);
@@ -159,7 +161,13 @@ function SshLocation({ query }: { query: URLSearchParams }) {
   });
   const rows: StepTestRow[] = [
     { step: "auth", label: "접속", state: preview ? preview.connected ? "ok" : "fail" : busy && (!direct || !!confirmed) ? "run" : "wait",
-      ms: preview?.ms, detail: preview ? preview.connected ? "확인한 서버로 들어갔어요." : "서버에 들어가지 못했어요. 계정과 SSH 키를 확인해 주세요." : undefined },
+      ms: preview?.ms, detail: preview ? preview.connected ? "확인한 서버로 들어갔어요." : "서버에 들어가지 못했어요. 계정과 SSH 키를 확인해 주세요." : undefined,
+      controls: direct && preview && !preview.connected && <div className="space-y-2">
+        <a href={monitorHref} className="text-primary underline">모니터링에서 서버 붙이기</a>
+        <details><summary className="min-h-6 cursor-pointer text-primary underline">이 PC의 SSH 설정 안내</summary>
+          <p>이 PC의 <code>~/.ssh/config</code>에 Host와 IdentityFile을 정한 뒤 호스트 칸에 그 Host 별칭을 써 주세요. ssh-agent에 키를 올려서도 접속할 수 있어요.</p>
+        </details>
+      </div> },
     { step: "git", label: "git 있음", state: preview?.connected ? preview.git ? "ok" : "fail" : preview ? "skip" : "wait",
       detail: preview?.connected && !preview.git ? "이 경로에 git 저장소가 없어요." : undefined },
     { step: "commit", label: "같은 커밋", state: !preview ? "wait" : !preview.connected || !preview.git ? "skip"
@@ -178,7 +186,7 @@ function SshLocation({ query }: { query: URLSearchParams }) {
       : pinChanged ? "서버가 보낸 값이 확인한 값과 달라요." : host ? comparison === "different" ? "서버가 보낸 값이 붙여 넣은 값과 달라요."
       : "처음 붙는 서버라서 맞는 서버인지 한 번만 확인해요. 다음부터는 묻지 않아요." : undefined,
     next: host && !confirmed && <div className="space-y-1">
-      <p className="font-mono text-xs break-all">{host.algorithm} · {host.fingerprint}</p>
+      <p className="font-mono text-xs">{host.algorithm} · {fingerprintPreview(host.fingerprint)}</p>
       <FingerprintMatch {...host} onCompared={setComparison} />
     </div>,
     action: host && !confirmed && comparison !== "different" && <Button size="sm" disabled={busy} onClick={() => {
@@ -193,8 +201,9 @@ function SshLocation({ query }: { query: URLSearchParams }) {
   const sourceWhy = !direct && !chosen ? q.error ? "서버 목록을 읽지 못했어요. 다시 읽거나 직접 주소를 써 주세요."
     : !q.data ? "서버 목록을 읽고 있어요." : "확인한 서버를 골라 주세요." : undefined;
   const parser = (text: string) => pastedServer(text, false, "exec");
-  return <ConnectWizard steps={stages} step={step} title={step === 1 ? "어디서 모델을 돌릴까요?" : step === 2 ? "실행 환경을 시험해요" : "실행 환경을 저장할까요?"}
-    description={step === 1 ? "이미 붙인 서버를 고르면 주소와 계정을 가져와요. 서버 확인도 다시 묻지 않아요." : undefined}
+  return <ConnectWizard steps={stages} step={step} title={step === 1 ? "어디서 모델을 돌릴까요?" : step === 2 ? "실행 환경을 시험해요" : commitMissing ? "저장할 수 있어요" : "실행 환경을 저장할까요?"}
+    description={step === 1 ? "이미 붙인 서버를 고르면 주소와 계정을 가져와요. 서버 확인도 다시 묻지 않아요."
+      : step === 3 && commitMissing ? "이 커밋을 서버가 받으면 실행할 수 있어요." : undefined}
     back={{ label: step === 1 ? "나중에 하기" : "이전", disabled: busy, onClick: () => step === 1 ? go("#/exec") : move(1) }}
     next={step === 1 ? { label: "시험하기", reason: busy ? "시험 결과를 기다리고 있어요." : sourceWhy, onClick: start }
       : step === 3 ? { label: "실행 환경 저장", reason: busy ? "실행 환경을 저장하고 있어요." : !direct && !chosen ? "모니터링에서 서버를 다시 확인해 주세요." : undefined,
@@ -209,7 +218,7 @@ function SshLocation({ query }: { query: URLSearchParams }) {
         {manual ? "등록된 서버에서 고르기" : "주소를 직접 쓸게요"}
       </Button></div>}
       {direct && <>
-        {manual && <a href={`#/observe/new?step=1${project ? "&project=" + enc(project) : ""}`} className="text-sm text-primary underline">모니터링에서 서버 먼저 붙이기</a>}
+        {manual && <a href={monitorHref} className="text-sm text-primary underline">모니터링에서 서버 먼저 붙이기</a>}
         <Field label="호스트" htmlFor={fid("host")} help="서버 주소를 쓰거나 ssh 명령을 붙여 넣어요." error={errors.host} required>
           <Input {...fieldAria(fid("host"), { help: true, error: errors.host, required: true })} value={f.host} placeholder="build.example.com"
             {...paste.bind("host", parser)} onChange={event => {
@@ -225,11 +234,12 @@ function SshLocation({ query }: { query: URLSearchParams }) {
       </>}
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         {input("name", "실행 환경 이름", "aws-ops", "영어 소문자로 시작하는 2~40자예요. 프로젝트 설정에서 이 이름으로 골라요.", true)}
-        {input("remoteRoot", "원격 저장소 경로", "/srv/shop-api", "이 서버에 같은 저장소를 clone 해 둔 곳이에요.", true)}
+        {input("remoteRoot", "원격 저장소 경로", "/srv/shop-api", "폴더가 없다면 서버에 저장소를 clone해요. 커밋이 없으면 git fetch를 해요.", true)}
       </div>
       <Notice tone="warn">모델만 원격에서 돌고 검사는 이 PC에서 돌아요. 격리된 실행 환경이 아니에요.</Notice>
     </fieldset> : <>
-      <StepTest rows={rows} listRef={testList} announcement={announce || (busy ? "실행 환경을 시험하고 있어요." : preview?.connected && preview.git ? "원격 저장소를 확인했어요." : "")} />
+      <StepTest rows={rows} listRef={testList} announcement={announce || (busy ? "실행 환경을 시험하고 있어요."
+        : commitMissing ? "저장할 수 있어요. 이 커밋을 서버가 받으면 실행할 수 있어요." : preview?.connected && preview.git ? "원격 저장소를 확인했어요." : "")} />
       {step === 2 && !busy && (preview || notice) && <div><Button variant="outline" onClick={() => move(1)}>설정 고치기</Button></div>}
     </>}
     {notice && <p role="alert" className="text-sm text-bad">{notice}</p>}

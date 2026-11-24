@@ -122,6 +122,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
                   : <StateBadge k={review ?? r.status} />}
               </span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={20} className="text-xs font-medium text-foreground" />}
+                {live?.project?.name && <span className="rl-project max-w-full truncate" title={live.project.name}>{live.project.name}</span>}
                 {r.brain && <span>모델 {r.brain}</span>}
                 {r.usage && <span className="tnum">토큰 입력 {num(r.usage.in)} · 출력 {num(r.usage.out)}</span>}
                 <span className="tnum">{cost}</span><IdChip id={r.id} max="6rem" className="min-h-6" />

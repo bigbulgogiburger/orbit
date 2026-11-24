@@ -10,10 +10,12 @@ const source = readFileSync(new URL("../../ui/src/components/one-act.tsx", impor
 const { code } = transformSync(source, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" });
 type Node = { type: string; props: Record<string, any>; children: (Node | string)[] };
 
-function harness(primaryAction: oneAct.OneActAction) {
+function harness(primaryAction: oneAct.OneActAction, sourceText = source) {
   const slots: unknown[] = [];
   let hook = 0;
   let pendingLayout: (() => void)[] = [];
+  const timeouts = new Map<number, { delay: number; run: () => void }>();
+  let timerId = 0;
   let tree: Node;
   const react = {
     useState(initial: unknown) {
@@ -24,11 +26,22 @@ function harness(primaryAction: oneAct.OneActAction) {
     useRef(initial: unknown) { return react.useState({ current: initial })[0]; },
     useId: () => "why",
     useLayoutEffect(run: () => void) { pendingLayout.push(run); },
-    useEffect() {},
+    useEffect(run: () => (() => void) | undefined, deps: unknown[]) {
+      const i = hook++;
+      const before = slots[i] as { deps: unknown[]; cleanup?: () => void } | undefined;
+      if (before && deps.every((v, index) => Object.is(v, before.deps[index]))) return;
+      pendingLayout.push(() => {
+        before?.cleanup?.();
+        slots[i] = { deps, cleanup: run() };
+      });
+    },
   };
   const module = { exports: {} as { OneAct: (props: unknown) => Node } };
-  runInNewContext(code, {
+  runInNewContext(sourceText === source ? code : transformSync(sourceText, { loader: "tsx", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Fragment: "Fragment",
+    setInterval, clearInterval,
+    setTimeout: (run: () => void, delay: number) => { timeouts.set(++timerId, { run, delay }); return timerId; },
+    clearTimeout: (id: number) => timeouts.delete(id),
     jsx: (type: string, props: Node["props"] | null, ...children: Node["children"]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "react") return react;
@@ -77,7 +90,7 @@ function harness(primaryAction: oneAct.OneActAction) {
     render();
   }
   render();
-  return { props, render, click, find };
+  return { props, render, click, find, timeouts };
 }
 
 test("기록 없음 안내와 새 시도가 함께 보여요", async () => {
@@ -85,6 +98,80 @@ test("기록 없음 안내와 새 시도가 함께 보여요", async () => {
   await h.click("Button", "승인하고 main 에 merge");
   assert.ok(h.find("p", "기록되지 않았어요. 카드를 확인하고 다시 눌러 주세요."));
   assert.ok(h.find("Button", "승인하고 main 에 merge"));
+});
+
+const mergeConfirm = { title: "main 에 merge 할까요?", body: "되돌릴 수 없어요.", label: "merge" };
+
+async function assertChangedConfirm(sourceText = source) {
+  let writes = 0;
+  const h = harness({ receive: async () => { writes++; return "ok"; }, apply: async () => "ok", read: async () => "none" }, sourceText);
+  Object.assign(h.props.primary, { confirm: mergeConfirm });
+  const old = { scope: "range", checks: "check-1", review: "review-1" };
+  Object.assign(h.props, { confirmationEvidence: old });
+  h.render();
+  await h.click("Button", "승인하고 main 에 merge");
+  Object.assign(h.props.primary, { disabledReason: "merge 판정을 확인하고 있어요." });
+  Object.assign(h.props, { confirmationPending: true, confirmationEvidence: { ...old, review: "review-2" }, viewHash: "next-view" });
+  h.render();
+  const confirm = h.find("AlertDialogAction", "merge")!;
+  assert.equal(confirm.props.disabled, true);
+  // A queued click must be safe even when the browser already had an old enabled control.
+  let prevented = false;
+  confirm.props.onClick({ preventDefault() { prevented = true; } });
+  await new Promise(setImmediate);
+  assert.equal(writes, 0);
+  assert.equal(prevented, true);
+  assert.ok(h.find("b", "카드가 바뀌어서 멈췄어요."));
+  assert.ok(h.find("p", "AI 리뷰나 사람 검토 기록이 바뀌었어요."));
+  assert.ok(h.find("AlertDialogCancel", "바뀐 내용 보기"));
+}
+
+test("다시 읽는 중에 해시가 달라져도 확인 창이 즉시 바뀐 이유를 보여요", () => assertChangedConfirm());
+
+test("게이트 읽기가 밀려도 별도 카드 읽기에서 확인한 변경은 바로 보여요", async () => {
+  const h = harness({ receive: async () => { assert.fail("낡은 보내기가 실행됐어요."); }, apply: async () => "ok", read: async () => "none" });
+  Object.assign(h.props.primary, { confirm: mergeConfirm });
+  Object.assign(h.props, { confirmationEvidence: { scope: "range", checks: "before", review: "review" },
+    checkConfirmation: async () => ({ viewHash: "fresh", evidence: { scope: "range", checks: "after", review: "review" } }) });
+  h.render();
+  await h.click("Button", "승인하고 main 에 merge");
+  Object.assign(h.props, { confirmationPending: true });
+  h.render();
+  await new Promise(setImmediate);
+  h.render();
+  assert.ok(h.find("b", "카드가 바뀌어서 멈췄어요."));
+  assert.ok(h.find("p", "검사 기록이나 정책이 바뀌었어요."));
+  assert.equal(h.props.viewHash, "current-view");
+  assert.equal(h.find("AlertDialogAction", "merge")?.props.disabled, true);
+});
+
+test("약화 사본 두 개는 변경 안내와 낡은 요청 차단 시험에서 각각 실패해요", async () => {
+  const waits = source.replace("{changed && <Notice", "{!confirmationPending && changed && <Notice");
+  assert.notEqual(waits, source);
+  await assert.rejects(assertChangedConfirm(waits), assert.AssertionError);
+
+  const writes = source
+    .replace("useLayoutEffect(() => machine.cardChanged(confirmHash), [machine, confirmHash, status]);", "")
+    .replace(/onClick=\{e => \{\s*if \(confirmBlocked[^]*?else void machine\.confirm\(confirmHash\);/, "onClick={e => { void machine.confirm(seen?.viewHash ?? null);");
+  assert.notEqual(writes, waits);
+  assert.match(writes, /void machine\.confirm\(seen\?\.viewHash/);
+  await assert.rejects(assertChangedConfirm(writes), /1 !== 0/);
+});
+
+test("같은 해시를 오래 확인하면 닫고 다시 열 길을 보여요", async () => {
+  const h = harness({ receive: async () => "ok", apply: async () => "ok", read: async () => "none" });
+  Object.assign(h.props.primary, { confirm: mergeConfirm });
+  h.render();
+  await h.click("Button", "승인하고 main 에 merge");
+  Object.assign(h.props, { confirmationPending: true });
+  h.render();
+  const timer = [...h.timeouts.values()].find(entry => entry.delay === 8000);
+  assert.ok(timer);
+  timer.run();
+  h.render();
+  assert.ok(h.find("p", "확인이 오래 걸려요. 닫고 카드를 다시 열어 주세요."));
+  assert.ok(h.find("AlertDialogCancel", "닫기"));
+  assert.equal(h.find("AlertDialogAction", "merge")?.props.disabled, true);
 });
 
 test("실행이 막혀도 승인만 고른 답은 이어서 적용할 수 있어요", async () => {

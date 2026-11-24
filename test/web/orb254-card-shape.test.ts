@@ -59,8 +59,9 @@ test("ORB-254 두 카드는 공용 결정 판, 같은 추천 형식과 보류·�
   for (const s of [repo, appr]) {
     assert.doesNotMatch(s, /approveLast\(|sm:grid-cols-3/);
     assert.match(s, /min-\[960px\]:grid-cols-\[minmax\(0,1fr\)_340px\]/);
-    assert.match(s, /<aside className="order-1/);
   }
+  assert.match(appr, /<aside className="order-1/);
+  assert.match(repo, /<aside className="contents min-\[960px\]:block[^]*?<div className="order-1 [^"]+">\s*\{decisionActions\}/);
   assert.match(appr, /focusSection\("answer-card"\)/);
   assert.match(repo, /canAnswer \|\| canIssue \? <Button[^]*?focusSection\("decision-card"\)/);
   assert.match(repo, /const canIssue = noDecision === null && needIssue\(st\) && st\.kind !== "open" && st\.kind !== "view-changed";/);

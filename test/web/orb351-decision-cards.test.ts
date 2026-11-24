@@ -330,6 +330,41 @@ test("ORB-351 연속 근거 변경: 먼저 시작한 발급 응답이 늦게 와
   await new Promise((resolve) => setImmediate(resolve));
 });
 
+test("ORB-429 확인 중에는 기존 창을 유지하고 변경을 알아도 그 창에서 자동 발급하지 않아요", async () => {
+  const initial = card();
+  initial.viewHash = version.issuedViewHash!;
+  const view = repo({ c: initial });
+  const original = choices(view.render())!;
+  original.onStateChange({ status: "confirming", changed: false, completed: [] });
+  view.setCard(card());
+  const changed = choices(view.render())!;
+  view.effects();
+  await Promise.resolve();
+  assert.equal(changed.key, original.key);
+  assert.notEqual(changed.viewHash, original.viewHash);
+  assert.deepEqual(view.requests, []);
+
+  const next = card();
+  next.latest = 2;
+  next.versions = [{ ...version, version: 2, issuedViewHash: next.viewHash! }];
+  view.setCard(next);
+  const stillOpen = choices(view.render())!;
+  assert.equal(stillOpen.key, original.key);
+  assert.notEqual(stillOpen.confirmationId, original.confirmationId);
+  stillOpen.onStateChange({ status: "ready", completed: [] });
+  assert.notEqual(choices(view.render())?.key, original.key);
+});
+
+test("ORB-429 검사 범위가 채워져도 같은 커밋의 변경 범위로 보지 않아요", () => {
+  const initial = card();
+  const view = repo({ c: initial });
+  const before = choices(view.render())!.confirmationEvidence;
+  view.setCard({ ...initial, view: { ...initial.view!, checkedScope: ["test"] } });
+  const after = choices(view.render())!.confirmationEvidence;
+  assert.equal(after.scope, before.scope);
+  assert.notEqual(after.checks, before.checks);
+});
+
 test("ORB-351 자동 발급 제한: viewer·카드 없음·확인 불가·접수·적용·빈 변경·잘못된 범위는 자동 발급하지 않는다", () => {
   const cases: Parameters<typeof repo>[0][] = [{ role: "viewer" }, { rangeProblem: "주소 범위를 읽지 못했어요" }];
   for (const change of [

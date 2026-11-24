@@ -45,8 +45,10 @@ function connect() {
       }
     } catch { /* 형식을 못 읽어도 아래 공통 다시 읽기는 계속한다. */ }
     // 여러 변경이 한꺼번에 와도 한 번만 다시 읽는다.
-    clearTimeout(timer);
-    timer = setTimeout(bumpChange, 250);
+    timer ??= setTimeout(() => {
+      timer = undefined;
+      bumpChange();
+    }, 250);
   });
   es.addEventListener("error", () => {
     liveStore.set("off");
