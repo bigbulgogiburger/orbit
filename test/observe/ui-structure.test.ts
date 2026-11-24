@@ -3,7 +3,6 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { diagnoseToast, diagnosisNote, nextReadText, probeResult, sourceState, DIAG_STATE, SOURCE_STATE } from "../../ui/src/lib/observe.ts";
 import { actionLine, actionSaveBlocked, fieldProblem, sameFingerprint } from "../../ui/src/lib/observe-add.ts";
-import { OBSERVE_DECISION_TEXT } from "../../ui/src/lib/card-text.ts";
 
 test("R1-6 observation UI is separate and its conditions fit readable lines", () => {
   const page = new URL("../../ui/src/pages/observe.tsx", import.meta.url);
@@ -26,7 +25,8 @@ test("ORB-182-ui readable badge carries a symbol and the note explains the one-t
   assert.match(lib, /SOURCE_BADGE: Record<string, StateMeta> = \{\s*\.\.\.SOURCE_STATE,/);
   assert.match(lib, /return sourceState\(s\);/);
   assert.match(ui, /<p className="text-sm">\s*\{OBSERVE_DECISION_TEXT\}\s*<\/p>/);
-  assert.equal(OBSERVE_DECISION_TEXT, "「승인하고 지금 한 번 실행」을 누르면 승인을 적용하고 서버에서 한 번만 실행해요. 「승인만 해 두기」를 누르면 실행은 나중에 따로 눌러요.");
+  const cardText = readFileSync(new URL("../../ui/src/lib/card-text.ts", import.meta.url), "utf8");
+  assert.match(cardText, /^export const OBSERVE_DECISION_TEXT = "「승인하고 지금 한 번 실행」을 누르면 승인을 적용하고 서버에서 한 번만 실행해요\. 「승인만 해 두기」를 누르면 실행은 나중에 따로 눌러요\.";$/m);
 });
 
 // ORB-259 — 관측 화면 문구: 확인 결과·원천 표지·진단 표지는 사람 말로(상태 원값을 그대로 내지 않음)
