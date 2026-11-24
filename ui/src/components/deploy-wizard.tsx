@@ -16,6 +16,7 @@ import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, enc, post } from "@/lib/api";
 import { jenkinsPaste } from "@/lib/connect-paste-fields";
 import { APP_CHECK_UNSET, ARTIFACT_HINT, checksOf, deployFormHref, deploySettingsHref, type DeployTargetList } from "@/lib/deploy-guide";
+import { PARAM_RULES_EXAMPLE, PARAM_RULES_HELP } from "@/lib/deploy-rules-help";
 import { deployErrorText } from "@/lib/deploy-text";
 import { DEPLOY_OWNER_REASON, deployWizardHref, draftCredentialsStillMatch, jenkinsProof, jenkinsRows, jenkinsTokenLink, readWizardRules, trimJenkinsCredential } from "@/lib/deploy-wizard";
 import { jobPathWhy } from "@/lib/form-why";
@@ -124,6 +125,7 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
   const definitions = proofMode === "table" ? proof!.verification.parameters : null;
   const rulesText = manual ?? (definitions ? tableRules(definitions, drafts) : "{}");
   const rules = readWizardRules(rulesText, definitions);
+  const ruleCount = completed ? Object.keys(completed.parameters).length : 0;
   const artifactError = artifact.trim() && !artifact.trim().split("/").every(part => /^[A-Za-z0-9_.-]+$/.test(part) && part !== "." && part !== "..")
     ? "artifact 안의 상대 경로를 써 주세요. 예를 들어 orbit-deploy.json 이에요." : undefined;
   const maxStep = completed ? 4 : proofMode ? 3 : !addressWhy ? 2 : 1;
@@ -349,9 +351,11 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
       {!definitions && <Notice tone="warn">매개변수 정의를 읽지 못했어요. 아래 칸에 보낼 값을 정해 주세요.</Notice>}
       <details className="min-w-0 rounded-lg border p-3 text-sm" open={!definitions || openRules} onToggle={e => setOpenRules(e.currentTarget.open)}>
         <summary className="cursor-pointer font-medium">보낼 값을 JSON 으로 직접 쓰기</summary>
-        <Field label="매개변수 규칙 (JSON)" htmlFor={id + "rules"} error={rules.error} help="고정값·고르기·글·수의 규칙을 쓸 수 있어요.">
+        <Field label="매개변수 규칙 (JSON)" htmlFor={id + "rules"} error={rules.error}
+          help={PARAM_RULES_HELP.map(line => <span key={line} className="block">{line}</span>)}>
           <Textarea {...fieldAria(id + "rules", { error: rules.error, help: true })} className="mt-2 font-mono" value={rulesText} disabled={busy} onChange={e => setManual(e.target.value)} />
         </Field>
+        <pre className="mt-2 min-w-0 overflow-x-auto rounded-md border bg-background p-2 font-mono text-xs">{PARAM_RULES_EXAMPLE}</pre>
         {definitions && manual !== null && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setManual(null)}>표로 다시 정하기</Button>}
       </details>
       <div className="min-w-0 space-y-2">
@@ -367,9 +371,11 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
         rows={[
           { label: "연결", state: "ok", detail: <>{completed.transport.kind === "https" ? "HTTPS" : "SSH 터널"} · {completed.endpoint}</> },
           { label: "로그인", state: "ok", detail: "토큰이 시크릿 저장소에 있어요." },
-          { label: "job", state: "ok", detail: <>{completed.job} · 매개변수 {Object.keys(completed.parameters).length}개 규칙을 정했어요.</> },
+          { label: "job", state: "ok", detail: ruleCount === 0
+            ? `${completed.job} · 보낼 값은 ORBIT_COMMIT과 ORBIT_DEPLOYMENT_ID 둘이에요.`
+            : `${completed.job} · 매개변수 ${ruleCount}개의 규칙을 정했어요.` },
           ...(completed.configUnread || proofMode === "manual" ? [{ label: "매개변수 정의", state: "unknown" as const, detail: "Jenkins 에서 정의를 읽지 못했어요." }] : []),
-          { label: "앱 확인", state: completed.artifact ? "wait" : "unknown", detail: completed.artifact ?? APP_CHECK_UNSET },
+          { label: "앱 확인", state: completed.artifact ? "wait" : "off", detail: completed.artifact ?? APP_CHECK_UNSET },
         ]}
         actions={<><Button asChild variant="outline"><a href={deploySettingsHref(projectId, completed.id)}>설정 다시 보기</a></Button><Button asChild><a href={deployFormHref(projectId, completed.id)}>배포 카드 받기</a></Button></>} />
     </ConnectWizard>}

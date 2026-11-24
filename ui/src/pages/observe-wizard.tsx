@@ -23,6 +23,7 @@ import { workListHref } from "@/lib/goal-work";
 import { defaultMonitorAgent, mergeSetupReadResults, monitorCandidates, readIssueHref, readResultText, type ReadResult } from "@/lib/observe";
 import { fieldProblem } from "@/lib/observe-add";
 import { sshPathExample } from "@/lib/folders";
+import { josa } from "@/lib/plain";
 import { pastedServer, probeRequest, serverRows } from "@/lib/server-wizard";
 import { sshFailureCopy, type SshProbeStep } from "@/lib/connect-steps";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
@@ -115,6 +116,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const requested = query.get("project");
   const project = projects.find(p => p.id === requested)?.id ?? (projects.length === 1 ? projects[0]!.id : "");
   const [f, setF] = useState(() => formFor(initial, project, defaultMonitorAgent(dir.agents, project)));
+  const projectName = projects.find(p => p.id === f.projectId)?.name;
   const [metrics, setMetrics] = useState(() => initial?.metrics ?? defaultMetrics());
   const [source, setSource] = useState(initial);
   const [result, setResult] = useState<Finish | null>(() => initial && !initial.setupPending ? { ...initial, metricsEnabled: initial.metrics?.enabled } : null);
@@ -141,6 +143,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const editFocus = useRef<{ field: string; step: number } | null>(null);
   const page = useRef<HTMLDivElement>(null);
   const exitFocus = useRef<HTMLElement | null>(null);
+  const keepDraft = useRef<HTMLButtonElement>(null);
   const uid = useId();
   const fid = (key: string) => uid + "-" + key;
   const id = source?.id;
@@ -632,7 +635,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
         <LogCommandHint log={f.log!} target={f.target!} lines={f.lines!} />
         <details className="space-y-3" open={(!!errors.regex || Object.keys(metricWizardErrors(metrics)).some(key => !!errors[key])) || undefined}>
           <summary className="cursor-pointer text-sm font-medium">더 정하기</summary>
-          <Why why={projects.find(p => p.id === f.projectId)?.name && `프로젝트는 ${projects.find(p => p.id === f.projectId)!.name}예요.`} />
+          <Why why={projectName && `프로젝트는 ${projectName}${josa(projectName, "이에요", "예요")}.`} />
           <MetricFields value={metrics} wizardIds={fid} onChange={value => { setMetrics(value); setReadFailure(null); setRows(old => old.filter(row => row.step !== "read")); }} />
           {select("sudo", "sudo로 읽기", [["off", "끔 (기본)"], ["on", "켬 (NOPASSWD만)"]], "계정이 로그를 읽지 못할 때 켜요. 서버가 비밀번호 없는 sudo -n을 허용해야 해요.")}
           {input("regex", "더 잡을 에러 패턴(정규식)", "PaymentTimeout|card declined", "기본 규칙에 더해요. 최대 256자예요.")}
@@ -657,15 +660,16 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
       {notice && <p role="alert" className="text-sm text-bad">{notice}</p>}
     </ConnectWizard>
     {exit && <AlertDialog open onOpenChange={v => { if (!v && !pending.current) setExit(null); }}>
-      <AlertDialogContent onCloseAutoFocus={event => { event.preventDefault(); exitFocus.current?.focus(); }}>
+      <AlertDialogContent onOpenAutoFocus={event => { event.preventDefault(); keepDraft.current?.focus(); }}
+        onCloseAutoFocus={event => { event.preventDefault(); exitFocus.current?.focus(); }}>
         <AlertDialogHeader>
-          <AlertDialogTitle>붙이던 서버를 지울까요?</AlertDialogTitle>
+          <AlertDialogTitle>붙이던 서버를 남겨 둘까요?</AlertDialogTitle>
           <AlertDialogDescription>남겨 두면 모니터링 목록에서 이어서 붙일 수 있어요.</AlertDialogDescription>
         </AlertDialogHeader>
         {exitProblem && <p role="alert" className="text-sm text-bad">{exitProblem}</p>}
-        <AlertDialogFooter>
+        <AlertDialogFooter className="flex-col">
+          <Button ref={keepDraft} disabled={!!running} onClick={() => goAway(exit)}>남겨 두기</Button>
           <AlertDialogCancel disabled={!!running}>계속 붙이기</AlertDialogCancel>
-          <Button variant="outline" disabled={!!running} onClick={() => goAway(exit)}>남겨 두기</Button>
           <Button variant="destructive" disabled={!!running} onClick={() => {
             if (!id || pending.current) return;
             pending.current = true;

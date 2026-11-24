@@ -102,7 +102,7 @@ test("ORB-367 소스 요약 줄: 상태·이름·대상·마지막 읽기·다�
   const fold = html.indexOf("설정과 시험");
   assert.ok(html.indexOf("지금 읽기") > 0 && html.indexOf("지금 읽기") < fold, "지금 읽기가 접힘 안에 들어갔다");
   // 맨 위 규칙 띠는 없다 - 접힘 안의 설명으로
-  assert.ok(html.indexOf("SSH 는 지문을 확인한 서버만 읽어요") > html.indexOf("무엇을 읽고 무엇을 남기나요?"));
+  assert.ok(html.indexOf("SSH 는 처음 붙을 때 확인한 서버만 읽어요") > html.indexOf("무엇을 읽고 무엇을 남기나요?"));
 });
 
 test("ORB-384 같은 소스 응답에서 시계 틱만으로 다음 읽기와 마지막 읽기 글이 바뀐다", () => {

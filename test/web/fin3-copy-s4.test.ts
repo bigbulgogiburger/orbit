@@ -41,6 +41,11 @@ test("S4 FIN3 copy uses setup instructions and reads older results in the same v
   assert.match(ui("pages/exec-add.tsx"), /서버에서 git clone으로 받아 둔 저장소 폴더예요\. 커밋이 없으면 서버에서 git fetch를 해 주세요\./);
 });
 
+test("FIN4 D5-4 and B4 explain the permission limit and how Jenkins must check out the commit", () => {
+  assert.ok(JENKINS_NEEDS.includes("Git에서 ${ORBIT_COMMIT}을 받아 빌드하도록 설정해 주세요."));
+  assert.match(JENKINS_NEEDS.join("\n"), /job 설정 변경을 확인하려면 Job\/ExtendedRead[^\n]*\n이 권한이 없으면 매개변수 이름만 확인해요\.\njob 설정이 바뀌었는지는 확인하지 않아요\./);
+});
+
 test("S4 FIN3 copy keeps retired words out of the assigned screens", () => {
   const files = ["pages/observe.tsx", "pages/observe-wizard.tsx", "pages/observe-cloud-add.tsx", "components/observe-agent-help.tsx",
     "pages/exec.tsx", "pages/exec-add.tsx", "components/deploy-wizard.tsx", "lib/observe.ts", "lib/connect-steps.ts", "lib/deploy-guide.ts", "lib/exec-doctor.ts"];
