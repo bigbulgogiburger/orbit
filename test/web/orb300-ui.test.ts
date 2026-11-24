@@ -15,7 +15,7 @@ import { cleanup, client, login, serve } from "./helpers.ts";
 after(cleanup);
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
-test("ORB-300 API: 프로젝트 상세의 unattended 는 docker 격리 장소를 '있음'으로, 이슈 상세의 pickup 은 직속 담당 이슈를 '리드가 집음'으로", async () => {
+test("ORB-300 API: 프로젝트 상세의 unattended 는 docker 격리 실행 환경을 '있음'으로, 이슈 상세의 pickup 은 직속 담당 이슈를 '리드가 집음'으로", async () => {
   const w = world({ agent: { autoPickup: true, brain: "fake" } });
   createLocation(w.app, { kind: "docker", name: "box", config: { image: "node:22" } }, "test");
   setProjectLocation(w.app, w.project.id, "box", "test");
@@ -24,7 +24,7 @@ test("ORB-300 API: 프로젝트 상세의 unattended 는 docker 격리 장소를
   const ws = await serve(w.app);
   const c = client(ws, await login(w.app, ws, w.owner.id));
   const p = (await c.get(`/api/projects/${w.project.id}`)).json as { unattended?: { isolated: boolean; checks: { ok: boolean }; delegate: { ok: boolean; reason: string } } };
-  assert.equal(p.unattended?.isolated, true, "docker 격리 장소 프로젝트인데 격리 장소가 없다고 말한다");
+  assert.equal(p.unattended?.isolated, true, "docker 격리 실행 환경 프로젝트인데 격리 실행 환경이 없다고 말한다");
   assert.equal(p.unattended?.checks.ok, true);
   assert.equal(p.unattended?.delegate.ok, false);
   assert.match(p.unattended?.delegate.reason ?? "", /모델이 이 PC 에서 돌아요/);

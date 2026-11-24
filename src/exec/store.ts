@@ -152,7 +152,7 @@ export function setDockerContext(app: App, key: string, context: string, actor: 
   ensureExec(app);
   return tx(app.db, () => {
     const loc = getLocation(app, key);
-    if (loc.kind !== "docker") throw new OrbitError("BAD_INPUT", "docker 장소만 엔진(context)을 바꿀 수 있어요");
+    if (loc.kind !== "docker") throw new OrbitError("BAD_INPUT", "docker 실행 환경만 엔진(context)을 바꿀 수 있어요");
     const config = parseDockerConfig({ ...loc.config, context });
     run(app.db, "UPDATE exec_locations SET config = ? WHERE id = ? AND kind = 'docker'", JSON.stringify(config), loc.id);
     audit(app, actor, "exec.context", loc.id, { from: loc.config.context, to: config.context });

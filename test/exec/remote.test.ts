@@ -134,7 +134,7 @@ test("reject: ssh 위임 - 원격 연결 실패(255)는 장소 고장으로 HOLD
   const r1 = await delegate(down.app, { workItemId: down.work.id, actor: "test", trigger: "human" });
   assert.equal(r1.status, "held");
   assert.equal(r1.outcome, "brain:unavailable", `${r1.outcome} ${r1.hold ?? ""}`);
-  assert.match(r1.hold ?? "", /장소 고장/, "사람이 보는 이유에 장소 고장이 없다");
+  assert.match(r1.hold ?? "", /실행 환경 고장/, "사람이 보는 이유에 실행 환경 고장이 없다"); // ORB-432: '장소' → '실행 환경'
   assert.equal(r1.workStatus, "todo", "다시 해 볼 만한 고장인데 이슈를 막았다");
   assert.equal(r1.refs.commit, undefined);
   assert.deepEqual(receiptsOf(down.local), []);

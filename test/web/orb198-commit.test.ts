@@ -284,11 +284,11 @@ test("FX15b RVT-4 masks legacy start-card summaries while preserving the issued 
     const { notifications } = await readMasked("/api/notifications") as { notifications: Notification[] };
     const notice = notifications.find((n) => n.dedupeKey === dedupeKey);
     const ordinaryNotice = notifications.find((n) => n.dedupeKey === `approval:${plain.id}`);
-    assert.equal(notice?.title, `결정 카드: Start ${masked}`);
+    assert.equal(notice?.title, `승인 카드: Start ${masked}`); // ORB-432: 알림 제목 결정 카드 → 승인 카드(이 카드는 지금 코드로 발급)
     assert.equal(notice?.body, `Ordinary notice detail\n${masked}`);
     assert.equal(notice?.ref, href);
-    assert.equal(ordinaryNotice?.title, `결정 카드: ${plain.title}`);
-    assert.equal(ordinaryNotice?.body, "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정돼요.");
+    assert.equal(ordinaryNotice?.title, `승인 카드: ${plain.title}`); // ORB-432: 새 알림은 승인 카드라 부른다(옛 빌드 알림은 화면 noticeText 가 바꿔 보인다)
+    assert.equal(ordinaryNotice?.body, "승인 카드에서 답한 뒤 「적용」을 눌러 주세요.");
   });
   await t.test("answer has no effect until apply and the issued hash remains valid", async (t) => {
     const detail = await w.o.get(path);
@@ -314,7 +314,7 @@ test("FX15b RVT-4 masks legacy start-card summaries while preserving the issued 
   const savedCard = one<{ title: string; body: string; view_hash: string }>(w.app.db, "SELECT title, body, view_hash FROM approvals WHERE id = ?", legacy.id);
   assert.ok(savedCard?.title === legacy.title && savedCard.body === legacy.body && savedCard.view_hash === legacy.viewHash);
   const savedNotice = one<{ title: string; body: string }>(w.app.db, "SELECT title, body FROM notifications WHERE dedupe_key = ?", dedupeKey);
-  assert.ok(savedNotice?.title === `결정 카드: ${legacy.title}` && savedNotice.body === noticeBody);
+  assert.ok(savedNotice?.title === `승인 카드: ${legacy.title}` && savedNotice.body === noticeBody); // ORB-432: 발급 때 제목 그대로 - 읽기가 저장 글을 바꾸지 않는다
 });
 
 type View = { id: string; status: string; asked: number; turns: number; draft: { title: string; body: string; kind: string; priority: string } | null; workItemId: string | null; repo: { read: boolean; reason: string | null } | null };

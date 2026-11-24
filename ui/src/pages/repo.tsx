@@ -345,7 +345,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     {noPolicy && <NoPolicyHelp />}
     <div className="grid min-w-0 items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
       <div className="order-1 min-w-0 space-y-7 lg:col-start-1 lg:row-start-1">
-        {range.head !== undefined && <div className="space-y-1 text-[13px] text-muted-foreground"><p>이 카드는 정해 둔 커밋 범위만 다뤄요. <a href={page} className="text-primary hover:underline">지금 변경 보기</a></p><details><summary className="min-h-6 cursor-pointer">이 범위는 어디서 오나요?</summary><Why why="에이전트가 위임으로 만든 변경, 하트비트가 본 새 커밋, 트래커의 바깥 변경(PR·MR)에서 열면 그 두 커밋 사이로 와요. 검사·답·적용·merge 판정도 이 범위만 다뤄요 - 다른 변경에는 답이 이어지지 않아요." /></details></div>}
+        {range.head !== undefined && <div className="space-y-1 text-[13px] text-muted-foreground"><p>이 카드는 정해 둔 커밋 범위만 다뤄요. <a href={page} className="text-primary hover:underline">지금 변경 보기</a></p><details><summary className="min-h-6 cursor-pointer">이 범위는 어디서 오나요?</summary><Why why="이 카드는 base 와 head 두 커밋 사이의 변경만 다뤄요. 두 커밋은 카드를 연 곳에서 정해져요. 위임 변경, 하트비트가 본 새 커밋, 트래커의 바깥 변경(PR·MR) 중 하나예요. 검사 · 답 · 적용 · merge 판정도 이 범위만 봐요. 다른 변경에는 이 답이 쓰이지 않아요." /></details></div>}
         <RepoChanges base={base} head={v.head} from={v.base} onSummary={setChangeTotals} />
         <Section title="확인된 것과 못 본 것">
           <ListGroup>
@@ -353,8 +353,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
             <ListRow title="AI 리뷰" icon={<ScanEye className="size-4" />} badges={reviewing ? undefined : <StateBadge k={v.ai.state} />} meta={reviewing ? "AI 리뷰 근거를 다시 읽고 있어요" : aiMeta} />
             <ListRow title="확인한 범위" icon={<span aria-hidden="true">✓</span>} meta={v.checkedScope.length ? v.checkedScope.join(" · ") : "확인한 범위가 없어요"} />
             {noDecision === null && v.gaps.map(g => <ListRow key={g} title={gapText(g)} wrapTitle icon={<span aria-hidden="true">◇</span>} tone="warn" badges={<CodeHint code={gapView(g).code} />} />)}
-            {noDecision === null && v.gaps.length === 0 && <ListRow title="알려진 미확인 항목 없음" icon={<span aria-hidden="true">?</span>} />}
-            {!reviewing && noDecision === null && recommendVisible(st) && <ListRow title={`추천: ${ANSWER[v.recommend.answer] ?? v.recommend.answer}`} meta={reasonText(v.recommend.reason)} wrapTitle />}
+            {noDecision === null && v.gaps.length === 0 && <ListRow title="따로 확인할 항목이 없어요" icon={<span aria-hidden="true">?</span>} />}
+            {!reviewing && noDecision === null && recommendVisible(st) && <ListRow title={`추천: ${ANSWER[v.recommend.answer] ?? v.recommend.answer}`} meta={reasonText(v.recommend.reason, v.ai)} wrapTitle />}
           </ListGroup>
           {!reviewing && <Findings findings={v.ai.findings} />}
           {(v.humans ?? []).length > 0 && <ListGroup title="사람 검토 기록">{(v.humans ?? []).map(h => <ListRow key={`${h.reviewer}-${h.at}`} title={h.reviewer} meta={`${h.verdict === "reject" ? "거절" : "검토함"} · ${h.checkedScope}${h.identityVerified ? "" : " · 신원 확인 안 됨"}`} time={<When iso={h.at} />} />)}</ListGroup>}

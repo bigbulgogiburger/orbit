@@ -19,10 +19,10 @@ import { BUDGET_DEFAULT_LIMIT, BUDGET_LIMIT_HINT, CLI_NAME, DETECT_LABEL, LIST_U
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, DetectedBrain } from "@/lib/types";
 import { josa } from "@/lib/plain";
+import { SANDBOX_TEXT } from "@/lib/run-text";
 import { agentAction } from "@/lib/empty";
 
 const OWNER_ONLY = "전체 owner 가 할 수 있어요 - owner 에게 부탁해 주세요.";
-const SANDBOX = "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 계정 권한으로 돌아요.";
 const STATE_CHIP: Record<StepState, { text: string; tone: ToneName }> = {
   done: { text: "됨", tone: "ok" },
   todo: { text: "할 일", tone: "warn" },
@@ -209,7 +209,7 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
                           <ActionButton
                             size="sm"
                             confirmTitle={`${label} 로 연결할까요?`}
-                            confirm={`이 PC 에 로그인된 ${label}${josa(label, "을", "를")} 모델로 만들어요. 권한은 고치기까지(작업공간 안)예요. ${SANDBOX}`}
+                            confirm={`이 PC 에 로그인된 ${label}${josa(label, "을", "를")} 모델로 만들어요. 권한은 고치기까지(작업공간 안)예요. ${SANDBOX_TEXT}`}
                             confirmLabel="연결"
                             disabled={taken === null}
                             title={taken === null ? LIST_UNREAD : undefined}

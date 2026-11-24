@@ -143,7 +143,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
 
     // 연결해 온 폴더는 검사 도중 수정될 수 있다(막을 수 없다) — 전후 지문을 비교해 바뀌면 낯선 파일로 기록한다.
     const before = new Map<string, Map<string, string>>();
-    if (opts.wrap !== undefined && policy.borrow.length > 0) notes.push(`실행 환경 안에서는 연결 폴더를 붙이지 않았어요(${policy.borrow.join(", ")}) - 장소가 이 PC 폴더에 닿지 않게`);
+    if (opts.wrap !== undefined && policy.borrow.length > 0) notes.push(`실행 환경 안에서는 연결 폴더를 붙이지 않았어요(${policy.borrow.join(", ")}) - 실행 환경이 이 PC 폴더에 닿지 않게`);
     for (const name of opts.wrap === undefined ? policy.borrow : []) {
       const src = join(ctx.top, name);
       const dest = join(wt, name);
@@ -175,13 +175,13 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       } finally {
         // 실행 직전 중단·예외도 이미 준비한 장소의 정리를 건너뛰지 않는다.
         try { afterProblem = w.after === undefined ? null : await cleanupWork(() => w.after!()); }
-        catch (e) { afterProblem = `장소 정리 중 오류: ${mask(String((e as Error).message ?? e))}`; }
+        catch (e) { afterProblem = `실행 환경 정리 중 오류: ${mask(String((e as Error).message ?? e))}`; }
       }
-      if (r.started && r.exitCode === 125) notes.push(`실행 환경 고장일 수 있어요(${w.cli} 종료 코드 125 - 명령이 돌기 전에 장소가 실패): ${cmd.name}`);
+      if (r.started && r.exitCode === 125) notes.push(`실행 환경 고장일 수 있어요(${w.cli} 종료 코드 125 - 명령이 돌기 전에 실행 환경이 실패): ${cmd.name}`);
       results.push({ cmd, r, version: "unknown" });
       // 정리(after)는 늘 시도하되, 시간 초과로 끊은 장소 클라이언트가 끝났는지 모르면 정리 결과를 믿지 않는다 —
       // 살아 있는 클라이언트가 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있다(#59 r3).
-      placeProblem = afterProblem ?? (r.timedOut && r.note !== undefined ? `${r.note} - 장소 클라이언트가 살아 있으면 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있어요` : null);
+      placeProblem = afterProblem ?? (r.timedOut && r.note !== undefined ? `${r.note} - 실행 환경 클라이언트(docker 등)가 살아 있으면 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있어요` : null);
       if (placeProblem !== null) {
         notes.push(`실행 환경 문제 - 남은 명령을 돌리지 않고 책상을 이 PC 의 git 으로 읽지 않았어요: ${placeProblem}`);
         break;

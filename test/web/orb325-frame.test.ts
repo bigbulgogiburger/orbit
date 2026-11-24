@@ -70,7 +70,7 @@ test("ORB-325 3 실행 기록 보류·실패 줄: 이유 문장은 말줄임으�
 
 test("ORB-325 4·5 예산 사건 줄: 이름·지표를 말줄임으로 자르지 않는다('uat-budg…'·'전체 · 실…') - 좁으면 다음 줄로", () => {
   const b = ui("pages/budget.tsx");
-  const row = b.slice(b.indexOf('<ListGroup aria-label="예산 사건"'), b.indexOf('<Section title="이번 달 합계"'));
+  const row = b.slice(b.indexOf('<ListGroup aria-label="예산 멈춤 기록"'), b.indexOf('<Section title="이번 달 합계"'));
   assert.match(row, /<ListRow key=\{i\.id\} wrapTitle/);
   assert.match(row, /title=\{`\$\{i\.scopeName\}\$\{i\.metric \? ` · \$\{METRIC\[i\.metric\]\}` : ""\}`\}/);
   assert.doesNotMatch(row, /truncate/, "사건 이름 칸이 다시 말줄임");

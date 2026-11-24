@@ -443,7 +443,7 @@ test("reject: 모델이 실패하면 변경을 옮기지 않고 HOLD - 그래도
   const f = sshWorld({ fail: true });
   const down = await runOnSsh(f.app, { location: "far", runId: "run-1", base: f.base, candidateDir: f.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
   assert.deepEqual([down.outcome, down.infraFailed], ["hold", true]);
-  assert.match(down.reason ?? "", /장소 고장/);
+  assert.match(down.reason ?? "", /실행 환경 고장/); // ORB-432: '장소' → '실행 환경'
   // 후보 폴더가 base 가 아니거나 더러우면 시작도 하지 않는다.
   const dirty = await runOnSsh(w.app, { location: "far", runId: "run-1", base: "0".repeat(40), candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
   assert.match(dirty.reason ?? "", /base 커밋에 있지 않아요/);

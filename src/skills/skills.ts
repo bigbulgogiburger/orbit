@@ -160,9 +160,9 @@ export type ProposeInput = { text?: unknown; files?: unknown; scope: unknown; pr
 export type Proposal = { skill: Skill; approval: Approval; reused: boolean };
 
 const OPTIONS: readonly ApprovalOption[] = [
-  { answer: "approve", label: "켜기", effect: "적용할 때 기준 판과 제안 바이트가 그대로인지 다시 확인하고 켭니다. 같은 이름의 옛 판은 은퇴합니다." },
-  { answer: "reject", label: "거절", effect: "거절로 기록합니다. 스킬은 켜지지 않습니다." },
-  { answer: "hold", label: "보류", effect: "보류로만 기록합니다. 스킬은 켜지지 않습니다." },
+  { answer: "approve", label: "켜기", effect: "적용할 때 기준 판과 제안한 스킬 파일 내용이 그대로인지 다시 확인하고 켜요. 같은 이름의 이전 판은 꺼져요." }, // ORB-432: 새 카드부터(옛 카드는 화면 표)
+  { answer: "reject", label: "거절", effect: "거절로 기록해요. 스킬은 켜지지 않아요." },
+  { answer: "hold", label: "보류", effect: "보류로만 기록해요. 스킬은 켜지지 않아요." },
 ];
 
 function packageApprovalBody(lines: string[], pack: SkillPackage): string {
@@ -172,7 +172,7 @@ function packageApprovalBody(lines: string[], pack: SkillPackage): string {
   const clip = (s: string): string => s.length > 300 ? `${s.slice(0, 300)}…` : s;
   const head = [...lines, ...(license ? [`라이선스: ${clip(license)}`] : []), ...(allowedTools ? [`allowed-tools: ${clip(allowedTools)} - 글로 보관만, Orbit 은 이 권한을 주지 않아요`] : []),
     ...(metadata ? [`metadata: ${clip(Object.entries(metadata).map(([k, v]) => `${k}=${v}`).join(", "))}`] : []),
-    "", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──"].join("\n");
+    "", "── 파일 목록 ──"].join("\n"); // ORB-432: 새 카드부터. 화면은 옛 머리도 읽는다(card-text FILE_HEADERS)
   const tail = [...(hasScripts ? ["실행 코드: Orbit 은 실행하지 않아요"] : []), "", "── SKILL.md 미리보기 ──"].join("\n");
   // 규격상 긴 경로 31개도 정상이다 — 미리보기 몫(1000자)을 남기고 목록이 넘치면 개수로 알린다.
   // 숨겨도 되는 건 주입·실행 어느 쪽도 아닌 파일뿐이다. SKILL.md·실행 코드·참고 글(두뇌 자료) 이름이 다 안 들어가면 카드를 만들지 않는다(ORB-138).

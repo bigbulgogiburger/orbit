@@ -212,6 +212,10 @@ export async function attentionAsync(app: App, person: Person, read: ReadCard = 
 }
 
 /** 정책 없는 저장소(ORB-253) — 원문 코드 대신 무엇을 하면 되는지. 자세한 안내·예시는 저장소 화면에. */
+/** 결정 카드 질문(src/runner/card.ts - 카드 화면 해시에 든 글이라 그대로 둔다)을 홈 피드에서는 지금 말로(ORB-432 머지 → merge). 모르는 질문은 그대로. */
+const QUESTION: Readonly<Record<string, string>> = { "이 변경을 머지해도 되는지 정해 주세요": "이 변경을 merge 할지 정해 주세요" };
+export const questionText = (q: string): string => (Object.hasOwn(QUESTION, q) ? QUESTION[q]! : q);
+
 export const NO_POLICY_WHY = "검사 규칙(.orbit/policy.json)이 없어요 - 저장소 화면에서 만드는 법과 예시를 보세요";
 
 /** 본문이 빈 알림의 이유 줄 — 종류 원값(heartbeat.estop) 대신 쉬운 말(ORB-324). */
@@ -272,7 +276,7 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
         else if (mayDecide) push("decide", { title, why: "증거가 모였어요 - 결정 카드를 받으세요", projectId: p.id, href, at: null, ...from });
         return;
       }
-      if (latest.state === "OPEN" && latest.fresh && mayDecide) push("decide", { title, why: s.view?.question ?? "결정해 주세요", projectId: p.id, href, at: null, ...from });
+      if (latest.state === "OPEN" && latest.fresh && mayDecide) push("decide", { title, why: questionText(s.view?.question ?? "결정해 주세요"), projectId: p.id, href, at: null, ...from });
       else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title, why: latest.answer === "approve" && latest.identityVerified !== true ? `${latest.answeredBy ?? "?"} 님이 ${answered("approve")} 답했어요 - 신원을 확인하지 못한 답이라 적용해도 승인 효력이 없어요` : `${latest.answeredBy ?? "?"} 님이 ${answered(latest.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: p.id, href, at: null, ...from });
       else if (latest.state === "EXPIRED" || !latest.fresh) push("gap", { title, why: "변경이 바뀌어 옛 카드가 만료됐어요 - 새 카드가 필요해요", ...codeOf(latest.staleReason ?? latest.expiredReason), projectId: p.id, href, at: null, ...from });
     };

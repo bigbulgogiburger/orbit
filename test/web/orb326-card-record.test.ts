@@ -23,8 +23,8 @@ test("ORB-326 1 스킬 켜기 카드 대상: 'skill · skl-…' 대신 '스킬 �
 
 test("ORB-326 2 예산 한도 카드 대상: 사건 id 대신 예산 이름·지표, 꼴이 다르면 id 칩", () => {
   const ps = subjectParts({ kind: "budget-raise", subjectKey: "bin-mwii6qmq-84565d40", title: "uat-budget: 예산 한도에 닿았어요 - 실행 횟수 하루", payload: {} }, nameOf);
-  assert.equal(shown(ps), "uat-budget · 실행 횟수 하루 사건");
-  assert.equal(shown(subjectParts({ kind: "budget-raise", subjectKey: "bin-mwii6qmq-84565d40", title: "다른 제목", payload: {} }, nameOf)), "예산 사건 · [bin-mwii6qmq-84565d40]");
+  assert.equal(shown(ps), "uat-budget · 실행 횟수 하루 멈춤"); // ORB-432: 예산 '사건' → '멈춤'
+  assert.equal(shown(subjectParts({ kind: "budget-raise", subjectKey: "bin-mwii6qmq-84565d40", title: "다른 제목", payload: {} }, nameOf)), "예산 멈춤 · [bin-mwii6qmq-84565d40]");
 });
 
 test("ORB-326 3 모니터링 행동 카드 대상: 이슈 제목·소스 이름·행동 이름(원문 id 는 아는 이름이 없을 때만 칩)", () => {
@@ -83,7 +83,7 @@ test("ORB-326 8 적용된 카드 결과 줄: 표지가 말한 답 이름(켜기�
 
 test("ORB-326 9·10 거절 접수 확인창: '효력이 생겨요' 와 '효과는 없어요' 가 엇갈리지 않는다", () => {
   const t = receiptConfirmText("reject", "거절로 기록합니다. 효과는 없습니다.");
-  assert.equal(t, "접수만으로는 아직 확정이 아니에요 - '적용'을 눌러야 거절이 확정돼요. 거절로 기록해요. 효과는 없어요.");
+  assert.equal(t, "접수만으로는 아직 확정이 아니에요 - '적용'을 눌러야 거절이 확정돼요. 거절로 기록해요. 이 카드의 요청은 실행하지 않아요."); // ORB-432: '효과는 없어요' 대신 무엇을 안 하는지
   assert.doesNotMatch(t, /효력이|생겨요/);
   // 승인은 그대로 '적용해야 효력이 생겨요'
   assert.match(receiptConfirmText("approve", "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다."), /^접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요\./);

@@ -212,7 +212,7 @@ export function ProjectPage({ id }: { id: string }) {
   const permit = usePermit();
   const q = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
   const targets = useApi<{ targets: { id: string; enabled: boolean; archived?: true; deleting?: true }[]; canApprove: boolean }>(`/api/deploy/targets?projectId=${enc(id)}`);
-  if (q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>프로젝트를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "프로젝트 목록으로", href: "#/projects" }} /></>;
+  if (q.error) return <>{!errorView(q.error).notFound && <StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>프로젝트를 읽지 못했어요.</StatusStrip>}<ErrorState error={q.error} onRetry={q.reload} back={{ text: "프로젝트 목록으로", href: "#/projects" }} /></>;
   if (!q.data) return <><StatusStrip tone="muted" label="읽는 중">프로젝트를 가져오고 있어요.</StatusStrip><PageSkeleton /></>;
   const d = q.data;
   const p = d.project;
@@ -335,4 +335,4 @@ export function ProjectPage({ id }: { id: string }) {
 }
 
 import { DeployPanel, openDeployForm } from "@/components/deploy";
-import { josa } from "@/lib/plain";
+import { errorView, josa } from "@/lib/plain";

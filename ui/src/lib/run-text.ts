@@ -61,8 +61,8 @@ const OUTCOME: Record<string, string> = {
   "no-command": "실행할 명령이 없었어요",
   transient: "잠깐 실패해 다시 해 볼게요",
   "transient:hold": "여러 번 실패해 보류했어요",
-  orphaned: "실행하던 프로그램이 사라져 기록을 닫았어요",
-  "lease-expired": "실행이 끝을 알리지 않아 기록을 닫았어요",
+  orphaned: "실행하던 프로그램이 사라졌어요",
+  "lease-expired": "실행이 끝났다는 신호 없이 멈췄어요",
   observed: "서버를 읽었어요",
   "observe-probed": "서버 연결을 확인했어요",
   unreadable: "서버를 읽지 못했어요",
@@ -82,14 +82,14 @@ const ADMISSION: Record<string, string> = {
   ESTOP: "모두 멈춤 중이라 시작하지 않았어요. 하트비트 화면에서 모두 멈춤을 푼 뒤 다시 해 주세요.",
   BUDGET_UNSET: "예산이 정해지지 않아 시작하지 않았어요. 예산 화면에서 한도를 정하거나 '무제한'을 골라 주세요.",
   BUDGET_HARD: "예산 한도에 닿아 시작하지 않았어요. 예산 화면에서 사용량을 보고 한도를 올리는 카드로 다시 열어 주세요.",
-  BUDGET_UNPRICED: "가격을 모르는 사용량이 지금 예산 창에 있어 시작하지 않았어요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
+  BUDGET_UNPRICED: "가격을 모르는 사용량이 이번 예산 집계 기간에 있어 시작하지 않았어요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
   BUDGET_UNSETTLED: "아직 끝나지 않았거나 정산되지 않은 실행이 있어 시작하지 않았어요. 그 실행이 끝난 뒤 다시 해 주세요.",
   BUDGET_RESERVED: "지금 도는 실행까지 세면 실행 횟수 한도가 차서 시작하지 않았어요. 예산 화면에서 한도를 확인해 주세요.",
   BUDGET_SPARE: "실행 횟수 한도 직전이라 자동 일(스킬 요약)을 건너뛰었어요 - 남은 자리는 위임에 남겨 뒀어요. 요약이 필요하면 스킬 화면에서 직접 요청해 주세요.",
-  BUDGET_UNKNOWN_USAGE: "사용량을 모르는 실행이 이 예산 창에 있어 시작하지 않았어요. 예산 화면에서 확인해 주세요.",
+  BUDGET_UNKNOWN_USAGE: "사용량을 모르는 실행이 이번 예산 집계 기간에 있어 시작하지 않았어요. 예산 화면에서 확인해 주세요.",
   BUDGET_UNAVAILABLE: "예산을 읽지 못해 시작하지 않았어요. 잠시 뒤 다시 해 주세요.",
   // 사람 없이 이 PC 에서 코드를 돌릴 조건이 없음(ORB-291 Z-24) — 다음 길은 nextSteps(실행 장소·무인 허용 카드)
-  no_isolated_executor: "격리 실행 환경도, 적용된 무인 로컬 실행 허용 카드도 없어 시작하지 않았어요. 실행 환경을 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요.",
+  no_isolated_executor: "무인 실행 조건이 없어 시작하지 않았어요. 실행 환경을 docker 로 정하거나 이 PC 무인 실행을 허용해 주세요.",
 };
 
 const BY_STATUS: Record<string, string> = { running: "도는 중이에요", succeeded: "끝났어요", failed: "실패했어요", cancelled: "취소됐어요", held: "보류됐어요" };
@@ -153,15 +153,35 @@ const OLD_SAID: Readonly<Record<string, string>> = {
   "입장 검사에서 막혔다 — 일감은 할 일로 남는다": "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요",
   "후보 작업공간(worktree)은 보안 샌드박스가 아니다 — 두뇌는 내 OS 계정 권한으로 돈다": "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요",
 };
+/** 실행 요약 끝에 옛 빌드가 붙인 결과 원값 - 문장에서 걷고 표지로(ORB-432 F9). */
+const STORED_OUTCOME_SUFFIX = /\s*\((failed|cancelled|timeout|unavailable|rejected)\)(?=\s*(?:[.!]|$))/;
+/** 옛 서버가 남긴 이유 글 → 지금 서버 글(저장 글은 그대로, 보일 때만). 열쇠는 옛 글 그대로. */
+const OLD_REASON: Readonly<Record<string, string>> = {
+  "실행이 끝을 알리지 못하고 사라졌어요 - 결과를 믿지 않아요": "실행이 끝났다는 신호 없이 멈췄어요. 결과는 쓰지 않고 실패로 닫았어요.",
+};
+/** 샌드박스 고지(ORB-432 F3) - 착수 카드 · 이슈 위임 칸 · 첫 세팅에서 이 말로 한 번씩 보인다. 실행 줄(홈 · 실행 기록 · 이슈 기록)에서는 뺀다. */
+export const SANDBOX_TEXT = "작업 폴더(worktree)는 보안 샌드박스가 아니에요. 모델은 내 계정 권한으로 돌아요.";
+/** 서버가 위임 실행 요약에 붙이는 고지(src/delegate/delegate.ts SANDBOX_NOTE)와 옛 빌드가 저장한 같은 고지. */
+const RUN_SANDBOX_NOTES = ["worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요", "후보 작업공간(worktree)은 보안 샌드박스가 아니다 — 두뇌는 내 OS 계정 권한으로 돈다"];
+/** 실행 요약에서 샌드박스 고지를 걷는다(고지만 있으면 빈 글). 저장된 글은 그대로 두고 보일 때만. 모르는 글은 그대로. */
+export function withoutSandboxNote(summary: string): string {
+  const s = summary.trim();
+  for (const n of RUN_SANDBOX_NOTES) {
+    if (s === n) return "";
+    for (const sep of [" - ", " — "]) if (s.endsWith(sep + n)) return s.slice(0, -(sep.length + n.length)).trim();
+  }
+  return s;
+}
 const OLD_SKILL = /^스킬 (\S+) v(\d+) 을 제안(?:했다 — 승인 카드를 적용해야 켜진다|했어요 [—-] 승인 카드를 적용해야 켜져요)$/;
 export function storedSummaryText(summary: string): string {
-  const s = summary.trim();
+  const s = withoutSandboxNote(summary); // ORB-432 F3: 실행 줄에서는 샌드박스 고지를 뺀다
+  if (s === "") return "";
   // ORB-320 의 뜻이 어려운 옛 요약 표와 이 표를 같이 본다 — 상속 이름(constructor 등)은 표에 없는 글(ORB-255)
   const said = own(OLD_SUMMARY, s) ?? own(OLD_SAID, s);
   if (said !== undefined) return said; // GUARD:orb315-old-said
   const skill = OLD_SKILL.exec(s);
   if (skill !== null) return `스킬 ${skill[1]} v${skill[2]}${josa(`v${skill[2]}`, "을", "를")} 제안했어요 - 승인 카드를 적용해야 켜져요`;
-  return summary;
+  return s === summary.trim() ? summary : s;
 }
 
 /**
@@ -189,7 +209,7 @@ export function runLine(r: R, estopNow?: boolean): RunLine {
 }
 
 function runLineRaw(r: R): RunLine {
-  const summary = (r.summary ?? "").trim();
+  const summary = withoutSandboxNote(r.summary ?? ""); // ORB-432 F3: 고지만 있던 줄은 상태 글로
   const outcome = (r.outcome ?? "").trim();
   const failedish = r.status === "failed" || r.status === "cancelled" || r.status === "held";
   const deploy = r.refs?.deploy === true;
@@ -199,7 +219,12 @@ function runLineRaw(r: R): RunLine {
   let code: string | null = null;
   const cand = candidateLine(summary);
   if (cand !== null && !failedish) return { text: cand.text, code: null, reason: null, reasonCode: null, hash: cand.hash };
-  if (summary !== "" && !isCode(summary)) text = hideCodes(storedSummaryText(summary));
+  if (summary !== "" && !isCode(summary)) {
+    // ORB-432 F9: 옛 요약 끝 '(failed)' 같은 원값은 문장에서 걷고 줄 끝 표지로(홈 · 실행 기록 · 이슈 기록 같은 줄)
+    const suffix = STORED_OUTCOME_SUFFIX.exec(summary);
+    text = hideCodes(storedSummaryText(suffix === null ? summary : summary.replace(STORED_OUTCOME_SUFFIX, "")));
+    if (suffix !== null) code = suffix[1]!;
+  }
   else {
     // 배포 run 은 summary 에 Jenkins 사유 코드, outcome 에 deploy-<상태> 가 있다 — 사유 문장을 먼저, 없으면 상태 문장.
     code = summary !== "" ? summary : outcome !== "" ? outcome : null;
@@ -219,7 +244,8 @@ function runLineRaw(r: R): RunLine {
     // 모두 멈춤으로 막힌 실행은 결과 문장('모두 멈춤 중이라 시작하지 않았어요 …')과 서버 이유('모두 멈춤 중이에요 — …')가 같은 말 — 지난 일로 한 번만, 표지도 하나(ORB-324)
     if (head !== null && head[1] === "ESTOP" && code === "ESTOP") return { text, code, reason: null, reasonCode: null }; // GUARD:orb324-estop-once
     // 머리가 이미 '서버를 읽지 못했어요'면 이유의 '못 읽음 — ' 앞머리는 같은 말 — 떼고 이유만(ORB-317 S102)
-    const reason = code === "unreadable" ? hideCodes(rawReason).replace(/^못 읽음 [—-] /, "") : hideCodes(rawReason); // GUARD:orb317-unreadable-once
+    const said = code === "unreadable" ? hideCodes(rawReason).replace(/^못 읽음 [—-] /, "") : hideCodes(own(OLD_REASON, rawReason) ?? rawReason); // GUARD:orb317-unreadable-once
+    const reason = said.startsWith(`${text}. `) ? said.slice(text.length + 2) : said; // ORB-432 F9: 머리 글과 같은 첫 문장은 한 번만
     return { text, code, reason, reasonCode: head ? head[1]! : null };
   }
   return { text, code, reason: say(rawReason) ?? "이유를 코드로만 남겼어요", reasonCode: rawReason };

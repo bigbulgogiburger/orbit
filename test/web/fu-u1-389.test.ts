@@ -19,10 +19,12 @@ test("ORB-389: failed clarification links depend on context and unsupported outc
 });
 
 test("ORB-389: the common worktree warning retains the permission warning", () => {
-  const page = ui("pages/runs.tsx");
-  assert.match(page, /worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요/);
-  assert.match(page, /r\.kind === "delegate" && typeof r\.summary === "string" && \(r\.summary === WORKTREE_NOTE \|\| r\.summary\.endsWith\(WORKTREE_SUFFIX\)\)/);
-  assert.match(page, /<Notice tone="warn">\{WORKTREE_NOTE\}<\/Notice>/);
+  // ORB-432 F3: 고지는 실행 기록에서 빠지고 착수 카드 · 이슈 위임 칸 · 첫 세팅에 한 말씨로 - 그 말이 권한 경고를 그대로 담는다
+  const runText = ui("lib/run-text.ts");
+  assert.match(runText, /export const SANDBOX_TEXT = "작업 폴더\(worktree\)는 보안 샌드박스가 아니에요\. 모델은 내 계정 권한으로 돌아요\.";/);
+  assert.match(ui("pages/work.tsx"), /\{SANDBOX_TEXT\}/);
+  assert.match(ui("components/first-setup.tsx"), /\$\{SANDBOX_TEXT\}/);
+  assert.match(ui("pages/runs.tsx"), /const line = runLine\(r, estop\?\.now\);/);
 });
 
 test("ORB-389: the viewer empty budget points to an authorized action", () => {

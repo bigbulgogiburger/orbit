@@ -79,19 +79,19 @@ test("ORB-288 S72·S62 - wake lines: a pickup that raised a start card says so w
   assert.equal(proposed.text, "착수 카드를 냈어요 - 결정을 기다려요");
   assert.deepEqual(proposed.link, { text: "착수 카드 보기", href: "#/work/wi1" });
   assert.equal(proposed.code, "proposed", "원값은 작은 표지로만");
-  const held = wakeLine({ ...base, outcome: "held:hold", error: "no_isolated_executor: 격리 실행 환경도 무인 허용 카드도 없어요" });
+  const held = wakeLine({ ...base, outcome: "held:hold", error: "no_isolated_executor: 격리 실행 환경도 이 PC 무인 실행 허용 카드도 없어요" });
   assert.equal(held.state, "held");
   assert.equal(isHeldOutcome("held:hold"), true);
   assert.equal(held.text, "보류했어요 - 이유가 풀리면 다시 집어요");
-  assert.equal(held.reason, "격리 실행 환경도 무인 허용 카드도 없어요");
+  assert.equal(held.reason, "격리 실행 환경도 이 PC 무인 실행 허용 카드도 없어요");
   assert.equal(held.reasonCode, "no_isolated_executor");
   assert.ok(held.steps.some((s) => s.href === "#/exec"), "풀러 갈 길이 없다");
   assert.equal(held.code, "held:hold");
   // 막힘을 풀면 서버가 옛 기록을 'held:hold:reset' 으로 바꾼다(resetHeldPickups) — 여전히 보류 이력이다(Codex r1).
-  const reset = wakeLine({ ...base, outcome: "held:hold:reset", error: "no_isolated_executor: 격리 실행 환경도 무인 허용 카드도 없어요" });
+  const reset = wakeLine({ ...base, outcome: "held:hold:reset", error: "no_isolated_executor: 격리 실행 환경도 이 PC 무인 실행 허용 카드도 없어요" });
   assert.equal(reset.state, "held");
   assert.equal(reset.text, "보류했어요 - 그 뒤 멈춤을 풀어 다시 집어요");
-  assert.equal(reset.reason, "격리 실행 환경도 무인 허용 카드도 없어요");
+  assert.equal(reset.reason, "격리 실행 환경도 이 PC 무인 실행 허용 카드도 없어요");
   assert.deepEqual(reset.link, { text: "이슈 보기", href: "#/work/wi1" });
   assert.equal(isHeldOutcome("skipped:hold:reset"), true);
   for (const o of ["proposed", "holder", "x:holdout", "held:hold:again", "transient"]) assert.equal(isHeldOutcome(o), false, o);

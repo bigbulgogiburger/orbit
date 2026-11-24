@@ -109,8 +109,8 @@ test("ORB-314 예산 화면 - 계속 멈춤 정책은 '창이 끝나면', soft �
   // 계속 멈춤 이유는 keptStoppedWhy 로(ORB-330 — 한도 0 이면 창이 끝나도 안 풀린다는 말로 갈림). 한도 > 0 문장은 그대로
   assert.match(page, /disabledReason=\{keptNote \? keptStoppedWhy\("delete", p\.limit\) :/);
   assert.match(page, /keptNote \? keptStoppedWhy\("hardStop", p\.limit\) :/);
-  assert.equal(keptStoppedWhy("delete", 3), "계속 멈춤으로 정한 동안은 지우지 못해요 - 창이 끝나 풀린 뒤에 지울 수 있어요");
-  assert.match(keptStoppedWhy("hardStop", 3), /^멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 - 계속 멈춤으로 정해 창이 끝나면 풀려요/);
+  assert.equal(keptStoppedWhy("delete", 3), "계속 멈춤으로 정한 동안은 지우지 못해요 - 집계 기간이 끝나 풀린 뒤에 지울 수 있어요"); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
+  assert.match(keptStoppedWhy("hardStop", 3), /^멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 - 계속 멈춤으로 정해 집계 기간이 끝나면 풀려요/);
   assert.match(page, /모델을 부르는 일\(위임·리뷰\)과 모니터링 읽기는 예산 안에서만 시작해요/);
   // ORB-312 2 가 soft·hard 원어를 쉬운 말로 바꿨다 — 관측 읽기도 멈춘다는 말은 그대로 본다
   assert.match(page, /한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요/);
@@ -159,7 +159,7 @@ test("ORB-314 재확인 5·7·8 서버 안내에 'ESTOP' 원어 대신 '모두 �
 test("ORB-314 재확인 6 홈 알림 - 본문이 빈 알림에 종류 코드(heartbeat.estop)를 대신 그리지 않는다", () => {
   const home = ui("pages/home.tsx");
   assert.doesNotMatch(home, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \|\| n\.kind\)/);
-  assert.match(home, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \?\? ""\)/);
+  assert.match(home, /body: hideCodes\(noticeText\(n\)\.body\.split\("\\n"\)\[0\] \?\? ""\)/);
 });
 
 test("ORB-314 재확인 7 예산 한도 올리기 카드 - 확인창 제목·적용 표지가 답 이름('한도 올리고 재개')으로", () => {

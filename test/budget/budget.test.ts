@@ -261,7 +261,7 @@ test("창 넘김: 하루 창은 UTC 자정에 바뀌고, 틱이 지난 창의 �
   assert.equal(inc.resolution, "window");
   assert.equal(w.notes("info").length, 1);
   assert.throws(() => applyApproval(w.app, card.id, "test"), /적용 직전 확인에 걸려 카드를 만료했어요/);
-  assert.equal(getApproval(w.app, card.id).expiredReason, "사건이 이미 풀렸어요");
+  assert.equal(getApproval(w.app, card.id).expiredReason, "이 멈춤은 이미 풀렸어요"); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
   assert.equal(rollWindows(w.app, w.c.now()), 0, "두 번 풀었다");
 });
 
@@ -479,7 +479,7 @@ test("사용량 모름 알림의 미확인 항목 - 정책을 나중에 만들�
   // 창이 넘어가도 한도 0 은 다시 멈춘다 — '멈춤이 풀렸어요'라고 알리지 않는다
   d.c.advance(86_400);
   rollWindows(d.app, d.c.now());
-  const rolled = d.notes("info").filter((n) => n.title.includes("창이 넘어"));
+  const rolled = d.notes("info").filter((n) => n.title.includes("다음 집계 기간이 시작")); // ORB-432: 예산 '창' → '집계 기간'
   assert.equal(rolled.length, 1);
   assert.doesNotMatch(rolled[0]?.title ?? "", /풀렸어요/, "한도 0 인데 창 넘김에 풀렸다고 알렸다");
   assert.equal(codeOf(budgetAdmission(d.app, d.req())), "BUDGET_HARD");
@@ -685,9 +685,9 @@ test("ORB-185 '계속 멈춤' 적용 뒤: 입장 거절·예산 화면이 카드
   const { w, note } = keptWorld("reject");
   const a = budgetAdmission(w.app, w.req());
   assert.equal(codeOf(a), "BUDGET_HARD");
-  assert.match(whyNot(a), /계속 멈춤으로 정해서 창이 끝나는 2026-10-14 0시\(UTC\)에 풀려요/);
+  assert.match(whyNot(a), /계속 멈춤으로 정해서 집계 기간이 끝나는 2026-10-14 0시\(UTC\)에 풀려요/); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
   assert.doesNotMatch(whyNot(a), /승인 카드/);
-  assert.equal(note(), "계속 멈춤으로 정해서 창이 끝나는 2026-10-14 0시(UTC)에 풀려요.");
+  assert.equal(note(), "계속 멈춤으로 정해서 집계 기간이 끝나는 2026-10-14 0시(UTC)에 풀려요.");
 });
 
 test("ORB-185 '보류' 적용 뒤에도 새 카드가 없으니 카드로 보내지 않는다 - 문구는 답별로", () => {

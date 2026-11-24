@@ -134,7 +134,7 @@ test("Y2 홈 머리와 사이드바는 같은 볼 일 수를 표시하고 알림
   const count = ready.badges.find(n => String(n.props["aria-label"]).startsWith("볼 일"));
   assert.equal(text(count), "3");
   assert.equal(count?.props["aria-label"], "볼 일 3건");
-  assert.match(headline(ready), /사람이 볼 일이 3건/);
+  assert.match(headline(ready), /확인할 일이 3건/);
   assert.doesNotMatch(headline(directory({}, undefined)), /[0-9]+건/);
   assert.doesNotMatch(headline(directory(reads, "/api/attention")), /[0-9]+건/);
   assert.doesNotMatch(headline(directory(reads, undefined, true)), /[0-9]+건/);
@@ -147,16 +147,16 @@ test("ORB-402-21 홈 숫자는 대기열 출처로만 가르고 모니터링 묶
   const homeBadge = (d: ReturnType<typeof directory>) => d.badges.find(n => String(n.props["aria-label"]).startsWith("볼 일"));
   const loading = directory(withoutMonitoring);
   assert.equal(text(homeBadge(loading)), "3");
-  assert.match(headline(loading), /사람이 볼 일이 3건/);
+  assert.match(headline(loading), /확인할 일이 3건/);
   const failed = directory(reads, monitoringPath);
   assert.equal(text(homeBadge(failed)), "3");
-  assert.match(headline(failed), /사람이 볼 일이 3건/);
+  assert.match(headline(failed), /확인할 일이 3건/);
   const failedPage = nodes(home(failed.mocks).HomePage());
   assert.match(failedPage.map(text).join(" "), /확인하지 못했어요.*다시 읽기/);
   // 일반 이슈 읽기 실패도 결정 수를 가리지 않는다.
   const workFailed = directory(reads, "/api/work");
   assert.equal(text(homeBadge(workFailed)), "3");
-  assert.match(headline(workFailed), /사람이 볼 일이 3건/);
+  assert.match(headline(workFailed), /확인할 일이 3건/);
 });
 
 function projectPage(mocks: Record<string, unknown>, agents: unknown[] = [lead]) {
@@ -308,8 +308,8 @@ test("Y19b 두 상세 대화는 시작·Grilling·전송·초안 제출을 테�
   for (const component of ["AgentWorkChat", "ExistingWorkChat"] as const) {
     const refine = component === "ExistingWorkChat" ? refinement : undefined;
     const views = [
-      [draw(component, []), [refine ? "Grilling으로 정리" : "대화 시작"]],
-      [draw(component, [{ ...openChat, refinement: refine }]), ["보내기", "그대로(권장)"]],
+      [draw(component, []), [refine ? "질문으로 이슈 다듬기" : "대화 시작"]],
+      [draw(component, [{ ...openChat, refinement: refine }]), ["보내기", "그대로(추천)"]],
       [draw(component, [{ ...openChat, status: "drafted", draft, refinement: refine }]), [refine ? "같은 이슈에 저장" : "위임"]],
     ] as const;
     for (const [actions, labels] of views) {
@@ -320,5 +320,5 @@ test("Y19b 두 상세 대화는 시작·Grilling·전송·초안 제출을 테�
   }
   const standalone = buttons(chat.ClarifyChat({ session: openChat, onSend: noop }));
   assert.ok(standalone.some(n => text(n).trim() === "보내기" && variantOf(n) === "default"));
-  assert.ok(standalone.some(n => text(n).trim() === "그대로(권장)" && variantOf(n) === "default"));
+  assert.ok(standalone.some(n => text(n).trim() === "그대로(추천)" && variantOf(n) === "default"));
 });

@@ -149,7 +149,7 @@ export function AgentPage({ id }: { id: string }) {
   if (!q.data) return <><StatusStrip tone="muted" label="읽는 중">에이전트 상태를 가져오고 있어요.</StatusStrip><PageSkeleton /></>;
   const { agent: a, runs } = q.data;
   const lead = a.role === "lead"; // GUARD:orb153-role
-  const pickupHint = a.status === "retired" ? "은퇴해서 이 설정은 효과가 없어요" : "담당 에이전트만 쓸 수 있는 설정이에요";
+  const pickupHint = a.status === "retired" ? "은퇴해서 이 설정은 작동하지 않아요" : "담당 에이전트만 쓸 수 있는 설정이에요";
   const mood = dir.moodOf(a);
   const project = dir.projectOf(a.projectId);
   const refresh = () => { q.reload(); dir.reloadAttention?.(); bumpChange(); };
@@ -560,7 +560,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
               {profilesBroken
                 ? "리뷰 프로필 목록을 읽지 못해 지금은 AI 리뷰 모델을 바꿀 수 없어요."
                 : review === ""
-                  ? "안 고르면 AI 리뷰 없이 돌아요 - 머지는 사람 검토 기록이 있어야 열려요."
+                  ? "안 고르면 AI 리뷰 없이 돌아요 - merge 는 사람 검토 기록이 있어야 할 수 있어요."
                   : "위임한 변경은 이 모델이 고정 diff 를 읽기만 해요."}
             </p>
           </div>

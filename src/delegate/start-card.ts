@@ -26,6 +26,7 @@ export const DELEGATE_START = "delegate-start";
 
 export type StartSnapshot = { agentId: string; workItemId: string; workVersion: number; baseCommit: string; brain: string; brainFingerprint: string; repoRoot: string };
 
+// 선택지 글은 착수 카드 확인값의 입력이다 - 바꾸면 사람이 이미 거절한 카드를 다시 조른다(proposeDelegateStart). 화면 글은 card-text 표가 바꿔 보인다(ORB-432).
 export const START_OPTIONS: readonly ApprovalOption[] = [
   { answer: "approve", label: "시작", effect: "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작합니다." },
   { answer: "reject", label: "거절", effect: "거절로 기록합니다. 시작하지 않습니다." },
@@ -34,6 +35,7 @@ export const START_OPTIONS: readonly ApprovalOption[] = [
 
 // 카드 본문의 고지(ORB-145) — 정적 문구다. 프로젝트 장소를 여기서 읽지 않는다(장소가 바뀔 때마다 카드 해시가 바뀌지 않게).
 // 착수 카드는 두뇌 실행 승인이지 모델이 쓴 코드를 이 PC 에서 돌리라는 승인이 아니다 — 후보 검사는 검사 직전에 무인 실행 조건을 본다.
+// 착수 카드 본문에 들어가 카드 확인값(view hash)의 입력이다 - 바꾸면 이미 거절한 착수 카드를 다시 조른다(179-181줄). 글을 고치려면 화면에서 바꿔 보인다(ORB-432).
 export const CHECK_CONDITION_NOTE = "격리 실행 환경이 있으면 그 안에서, 적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서 검사해요. 둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요.";
 /** 일감 종류의 사람 말(화면 ui/src/lib/labels.ts WORK_KIND 와 같은 말). */
 const KIND_TEXT: Readonly<Record<string, string>> = { task: "작업", incident: "장애", change: "변경 요청", inquiry: "문의", routine: "정기 점검", alert: "알림" };

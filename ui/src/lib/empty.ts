@@ -130,7 +130,7 @@ export function homeWaitingCount(items: readonly AttentionItem[]): number {
 export function homeLead(s: { loading: boolean; failed: boolean; total: number; agents: number }): string {
   if (s.loading) return "확인하는 중이에요.";
   if (s.failed) return "기다리는 일을 확인하지 못했어요.";
-  return s.total > 0 ? `사람이 볼 일이 ${s.total}건 있어요.` : quietLead(s.agents);
+  return s.total > 0 ? `확인할 일이 ${s.total}건 있어요.` : quietLead(s.agents);
 }
 
 /**

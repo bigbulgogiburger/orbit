@@ -189,7 +189,7 @@ test("ORB-349 UI offers Grilling on existing requests and builder selection with
   assert.match(work, /aria-label="위임할 에이전트"/);
   assert.match(work, /agentId: agent\?\.id/);
   assert.match(work, /agentId: f.agentId/);
-  assert.match(chat, /Grilling으로 정리/);
+  assert.match(chat, /질문으로 이슈 다듬기/);
   assert.match(chat, /workItemId: work.id/);
   assert.match(chat, /\/apply/);
 });

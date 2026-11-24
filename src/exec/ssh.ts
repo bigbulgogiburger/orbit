@@ -100,7 +100,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
   const remote = (words: string[], o: { maxBytes?: number; input?: Buffer } = {}): Promise<ArgvResult> =>
     runArgv(exe, [...sshBase(cfg), "--", ...remoteWords(words)], { cwd: tmpdir(), env, timeoutSec: SSH_LIMITS.stepTimeoutSec, maxBytes: o.maxBytes ?? 1024 * 1024, ...(o.input === undefined ? {} : { input: o.input }) });
   const infra = (r: ArgvResult): string | null =>
-    !r.started ? diagnostic(r, "ssh 를 띄우지 못했어요 - ") : r.timedOut ? mask(`원격이 ${SSH_LIMITS.stepTimeoutSec}초 안에 답하지 않았어요(장소 고장)`) : r.exitCode === 255 ? diagnostic(r, "원격 연결 실패(장소 고장) - ") : null;
+    !r.started ? diagnostic(r, "ssh 를 띄우지 못했어요 - ") : r.timedOut ? mask(`원격이 ${SSH_LIMITS.stepTimeoutSec}초 안에 답하지 않았어요(실행 환경 고장)`) : r.exitCode === 255 ? diagnostic(r, "원격 연결 실패(실행 환경 고장) - ") : null;
   const gitAt = (at: string, ...args: string[]): string[] => ["git", "-C", at, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args];
   const hold = (reason: string, temporary: boolean): { hold: string; temporary: boolean } => {
     report.reason = mask(reason);

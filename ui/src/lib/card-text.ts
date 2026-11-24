@@ -3,7 +3,7 @@
 // 모르는 글은 그대로 둔다(지어내지 않는다).
 import { deployErrorText } from "./deploy-text.ts";
 import { deployFormHref } from "./deploy-guide.ts";
-import { hideCodes, isCode } from "./run-text.ts";
+import { SANDBOX_TEXT, hideCodes, isCode } from "./run-text.ts";
 
 /** 저장된 본문과 지문은 그대로 두고, 긴 해시가 차지할 표시 자리만 나눈다. */
 export function bodyHashParts(text: string): SubjectPart[] {
@@ -30,7 +30,9 @@ export function cardBodyView(body: string): { rows: [string, string][]; rest: st
 }
 
 type ApprovalBodyView = ReturnType<typeof cardBodyView> & { files?: string[][] };
-const FILE_HEADER = "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──";
+const START_SANDBOX_LINE = "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요.";
+/** 스킬 카드 본문의 파일 목록 머리 - 새 카드는 "── 파일 목록 ──", 옛 카드는 옛 머리(ORB-432). 둘 다 읽는다. */
+const FILE_HEADERS = ["── 파일 목록 ──", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──"];
 
 /** 카드 본문에서 형식을 확인한 값만 꺼낸다. 이전 형식은 본문 전체를 돌려준다. */
 export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
@@ -57,7 +59,7 @@ export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
     : kind === "observe-action" ? ["호스트", "서버 지문", "정확한 명령"]
     : kind === "observe-template" ? ["실행 파일", "고정 해시"]
     : kind === "skill-activate" ? ["설명", "범위", "출처", "제안 해시"] : [];
-  const end = kind === "skill-activate" ? lines.indexOf(FILE_HEADER)
+  const end = kind === "skill-activate" ? lines.findIndex((l) => FILE_HEADERS.includes(l))
     : kind === "observe-template" ? lines.indexOf("정적 검사(거르기):") : fields.length;
   if (fields.length === 0 || end < fields.length || !lines[0]?.startsWith(`${fields[0]}: `)) return fallback;
   if (kind === "delegate-start" || kind === "observe-action") {
@@ -95,30 +97,33 @@ export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
     if (files.length === 0) return fallback;
     extracted.add(end);
   }
-  const rest = lines.filter((_line, i) => !extracted.has(i)).join("\n");
+  // 착수 카드 본문의 샌드박스 고지(서버 SANDBOX_NOTE - 확인값 입력이라 서버 글은 그대로)를 한 말씨로(ORB-432 F3)
+  const rest = lines.filter((_line, i) => !extracted.has(i)).map((l) => (kind === "delegate-start" && l === START_SANDBOX_LINE ? SANDBOX_TEXT : l)).join("\n");
   return files.length ? { rows, files, rest } : { rows, rest };
 }
 
 const EFFECT: Readonly<Record<string, string>> = {
   "승인으로 접수하고, 적용할 때 변경이 그대로인지 다시 확인합니다. 이것은 이 tree·정책에 대한 사람의 승인 기록이며 머지를 허용하는 것이 아닙니다(머지해도 되는지는 머지 게이트가 따로 판정합니다).":
-    "승인으로 접수하고, 적용할 때 변경이 그대로인지 다시 확인해요. 이 tree·정책에 대한 사람의 승인 기록이고 머지를 허용하는 것은 아니에요(머지해도 되는지는 머지 게이트가 따로 판정해요).",
+    "승인으로 접수해요. 적용할 때 변경이 그대로인지 다시 확인해요. 승인은 merge 조건 중 하나이고, merge 할 수 있는지는 머지 게이트가 따로 봐요.",
   "거절로 접수합니다. 이 tree 는 머지 게이트가 거절로 막습니다. 뒤집으려면 같은 사람이 새 카드 버전에서 승인해야 합니다.":
-    "거절로 접수해요. 이 tree 는 머지 게이트가 거절로 막아요. 뒤집으려면 같은 사람이 새 카드 버전에서 승인해야 해요.",
+    "거절로 접수해요. 이 변경은 merge 할 수 없게 막혀요. 바꾸려면 같은 사람이 새 카드 버전에서 승인해야 해요.",
   "보류로만 기록합니다. 승인도 거절도 아니라 효력이 없습니다. 이 카드 버전에는 더 답할 수 없고, 다시 정하려면 새 버전을 받으세요.":
     "보류로만 기록해요. 승인도 거절도 아니라 효력이 없어요. 이 카드 버전에는 더 답할 수 없고, 다시 정하려면 새 버전을 받아 주세요.",
-  // 승인 카드 선택지(서버 기본·종류별) — 카드 화면 해시에 든 글이라 화면에서만 바꿔 보인다
-  "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다.": "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 내요.",
-  "거절로 기록합니다. 효과는 없습니다.": "거절로 기록해요. 효과는 없어요.",
+  // 승인 카드 선택지(서버 기본·종류별) — 옛 카드에 저장된 글(카드 화면 해시에 든 글)이라 화면에서만 바꿔 보인다. 값 = 새 카드의 서버 글(ORB-432). 착수 카드는 서버 글을 두므로 늘 이 표를 거친다
+  "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다.": "적용하면 조건을 다시 확인한 뒤 바로 반영해요.",
+  "거절로 기록합니다. 효과는 없습니다.": "거절로 기록해요. 이 카드의 요청은 실행하지 않아요.",
   "보류로만 기록합니다. 다시 정하려면 새 카드를 받으세요.": "보류로만 기록해요. 다시 정하려면 새 카드를 받아 주세요.",
-  "적용할 때 기준 판과 제안 바이트가 그대로인지 다시 확인하고 켭니다. 같은 이름의 옛 판은 은퇴합니다.": "적용할 때 기준 판과 제안한 스킬 파일 내용이 그대로인지 다시 확인하고 켜요. 같은 이름의 옛 판은 은퇴해요.",
+  "적용할 때 기준 판과 제안 바이트가 그대로인지 다시 확인하고 켭니다. 같은 이름의 옛 판은 은퇴합니다.": "적용할 때 기준 판과 제안한 스킬 파일 내용이 그대로인지 다시 확인하고 켜요. 같은 이름의 이전 판은 꺼져요.",
   "거절로 기록합니다. 스킬은 켜지지 않습니다.": "거절로 기록해요. 스킬은 켜지지 않아요.",
   "보류로만 기록합니다. 스킬은 켜지지 않습니다.": "보류로만 기록해요. 스킬은 켜지지 않아요.",
-  "멈춤을 풀고 실패 횟수를 0 으로 돌립니다. 다음 틱부터 다시 돕니다.": "멈춤을 풀고 실패 횟수를 0 으로 돌려요. 다음 틱부터 다시 돌아요.",
+  "멈춤을 풀고 실패 횟수를 0 으로 돌립니다. 다음 틱부터 다시 돕니다.": "멈춤을 풀고 실패 횟수를 0 으로 돌려요. 다음 정기 확인부터 다시 돌아요.",
   "그대로 멈춰 둡니다(기록만). 풀려면 새 카드를 받거나 에이전트 화면에서 풉니다.": "그대로 멈춰 둬요(기록만). 풀려면 새 카드를 받거나 에이전트 화면에서 풀어 주세요.",
-  "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작합니다.": "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작해요.",
+  "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작합니다.": "적용하면 다음 정기 확인 때 이 카드 내용 그대로 위임을 시작해요.",
   "거절로 기록합니다. 시작하지 않습니다.": "거절로 기록해요. 시작하지 않아요.",
   "보류로만 기록합니다. 시작하지 않습니다.": "보류로만 기록해요. 시작하지 않아요.",
-  "적용 직전에 조건을 다시 보고, 맞으면 이 예산의 한도만 바꾸고 이 사건만 풉니다.": "적용 직전에 조건을 다시 보고, 맞으면 이 예산의 한도만 바꾸고 이 사건만 풀어요.",
+  "적용 직전에 조건을 다시 보고, 맞으면 이 예산의 한도만 바꾸고 이 사건만 풉니다.": "적용 직전에 조건을 다시 확인해요. 맞으면 이 예산의 한도만 올리고 이번 멈춤만 풀어요.",
+  "기록만 해요. 창이 넘어가면 저절로 풀려요.": "기록만 해요. 다음 집계 기간이 시작되면 저절로 풀려요.",
+  "기록만 해요. 한도가 0 이라 창이 넘어가도 저절로 풀리지 않아요.": "기록만 해요. 한도가 0 이라 다음 집계 기간이 시작돼도 저절로 풀리지 않아요.",
   "보류로만 기록합니다.": "보류로만 기록해요.",
 };
 
@@ -163,7 +168,7 @@ export function subjectParts(a: SubjectCard, nameOf: (id: string) => string | nu
     case "budget-raise": {
       // 제목 '<예산 이름>: 예산 한도에 닿았어요 — <지표> <창>' 에서 이름·지표만 빌린다(서버가 쓴 꼴이 아니면 id 칩).
       const m = /^(.+): 예산 한도에 닿았어요 [—-] (.+)$/.exec(title);
-      return m ? [{ text: m[1]! }, { text: `${m[2]!} 사건` }] : [{ text: "예산 사건" }, { text: key, id: true }];
+      return m ? [{ text: m[1]! }, { text: `${m[2]!} 멈춤` }] : [{ text: "예산 멈춤" }, { text: key, id: true }];
     }
     case "observe-action": {
       // subjectKey = <일감 id>:<원천 id>:<행동 이름> — 원천 이름은 제목 '<원천 이름>: <행동> 실행할까요?' 앞부분
@@ -214,21 +219,25 @@ export function effectText(effect: string): string {
   return EFFECT[effect] ?? effect;
 }
 
-/** 결정 카드 추천 이유(해요체). */
-export function reasonText(reason: string): string {
+/** 결정 카드 추천 이유(해요체). 같은 카드의 AI 리뷰(`ai`)를 받으면 지적이 있는 카드에 'AI 지적 없음'이라 말하지 않는다(ORB-432). */
+export function reasonText(reason: string, ai?: { total: number }): string {
   if (reason === "검사가 실패했다") return "검사가 실패했어요";
   const finding = /^열린 필수 지적이 (\d+)건 있다$/.exec(reason);
   if (finding) return `열린 필수 지적이 ${finding[1]}건 있어요`;
   const gaps = /^빈틈이 (\d+)개 있다 — 먼저 메우세요$/.exec(reason);
   if (gaps) return `미확인 항목이 ${gaps[1]}개 있어요 - 먼저 확인해 주세요`;
-  if (reason === "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요") return "검사 통과·미확인 항목 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정해 주세요";
-  if (reason === "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요") return "검사 통과·사람 검토 기록 있음·미확인 항목 없음. 그래도 내용을 직접 보고 정해 주세요";
+  if (reason === "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요") {
+    return ai !== undefined && ai.total > 0
+      ? `검사를 통과했고 열린 필수 지적은 없어요. AI 지적 ${ai.total}개는 내용을 직접 보고 정해 주세요`
+      : "검사를 통과했고 따로 확인할 항목이 없어요. AI 리뷰 결과만으로 정하지 말고 내용을 직접 보고 정해 주세요";
+  }
+  if (reason === "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요") return "검사를 통과했고 사람 검토 기록이 있어요. 따로 확인할 항목이 없어요. 그래도 내용을 직접 보고 정해 주세요";
   return reason;
 }
 
 /** 승인 카드 종류 표지 — 요청 방향에 맞게(무인 로컬 실행 '끄기' 요청을 '허용' 이라 부르지 않는다). */
 export function kindLabel(kind: string, payload: Record<string, unknown> | null | undefined, table: Readonly<Record<string, string>>): string {
-  if (kind === "unattended-local" && payload?.allow === false) return "무인 로컬 실행 끄기";
+  if (kind === "unattended-local" && payload?.allow === false) return "이 PC 무인 실행 끄기";
   return table[kind] ?? "다른 종류 카드";
 }
 

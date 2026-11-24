@@ -85,7 +85,7 @@ export function ClarifyChat({
                   <Button key={k} type="button" size="sm" variant={k === c.question!.recommended ? actionVariant : "outline"} className="h-auto justify-start whitespace-normal rounded-lg py-1.5 text-left" disabled={waiting || stuck} onClick={() => send(o.label)}>
                     <span className="min-w-0">
                       <span className="font-medium">{o.label}</span>
-                      {k === c.question!.recommended && <span className="ml-1.5 text-xs opacity-80">(권장)</span>}
+                      {k === c.question!.recommended && <span className="ml-1.5 text-xs opacity-80">(추천)</span>}
                       <span className="block text-xs opacity-80">{o.description}</span>
                     </span>
                   </Button>

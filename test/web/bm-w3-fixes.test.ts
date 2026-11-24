@@ -102,15 +102,15 @@ test("이슈 대화: 예시를 누르면 초점이 첫 말 칸으로 가고(단�
   assert.match(chat, /onClick=\{\(\) => \{ setText\(ex\); document\.getElementById\(firstId\)\?\.focus\(\); \}\}/);
   assert.match(chat, /<Textarea \{\.\.\.fieldAria\(firstId\)\}/, "초점을 옮길 칸의 id 가 firstId 가 아니다");
   assert.doesNotMatch(chat, /onClick=\{\(\) => \{ setText\(ex\);[^}]*(send|start|post)\(/, "예시를 누르는 것만으로 보내면 안 된다");
-  assert.match(chat, /<Section title=\{titled \? "Grilling으로 정리" : undefined\} description=\{titled \? WORK_CHAT_NOTE : undefined\}>/);
+  assert.match(chat, /<Section title=\{titled \? "질문으로 이슈 다듬기" : undefined\} description=\{titled \? WORK_CHAT_NOTE : undefined\}>/);
   assert.match(chat, /\{!titled && <p className="[^"]*">\{WORK_CHAT_NOTE\}<\/p>\}/, "제목을 숨길 때 설명까지 사라진다");
   const work = ui("pages/work.tsx");
-  assert.match(work, /<summary className="[^"]*">Grilling으로 정리<\/summary><div className="mt-3"><ExistingWorkChat titled=\{false\} /);
+  assert.match(work, /<summary className="[^"]*">질문으로 이슈 다듬기<\/summary><div className="mt-3"><ExistingWorkChat titled=\{false\} /);
   // 이슈 상세의 말: 가져갈 쪽과 이슈의 담당을 섞지 않는다 · 통용어는 그대로 · 역할 원값은 표의 말로
   assert.match(work, /가져갈 에이전트: <AgentChip id=\{pickup\.by\}/);
   assert.match(work, /\["버전", <span className="tnum">v\{w\.version\}<\/span>\]/);
   assert.doesNotMatch(work, /고친 판/);
-  assert.match(work, /\{a\.name\} · \{ROLE\[a\.role\] \?\? a\.role\}<\/NativeSelectOption>/);
+  assert.match(work, /\{a\.name\} · \{roleName\(a\.role\)\}<\/NativeSelectOption>/); // ORB-432: 같은 ROLE 표를 roleName 한 곳에서
 });
 
 test("홈: 없는 곳을 가리키지 않고, 끝난 AI 리뷰를 초록 '성공'으로 그리지 않는다", () => {

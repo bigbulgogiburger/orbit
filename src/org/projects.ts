@@ -210,7 +210,7 @@ export function updateProject(app: App, id: string, patch: Record<string, unknow
     const loc = patch.execLocation === undefined ? cur.execLocation : text(patch.execLocation, "실행 환경", { max: 40 });
     const badLoc = loc === cur.execLocation ? null : locationProblem(app, loc); // 없는 실행 장소 이름은 400(ORB-33 이 검사를 끼운다)
     if (badLoc !== null) throw new OrbitError("BAD_INPUT", badLoc);
-    if (patch.allowUnattendedLocal !== undefined) throw new OrbitError("FORBIDDEN", "무인 로컬 실행 허용은 결정 카드로만 켜요");
+    if (patch.allowUnattendedLocal !== undefined) throw new OrbitError("FORBIDDEN", "이 PC 무인 실행 허용은 승인 카드로만 켜요");
     run(
       app.db,
       "UPDATE projects SET name = ?, mode = ?, watch_branches = ?, customer_id = ?, archived = ?, exec_location = ?, updated_at = ? WHERE id = ?",
