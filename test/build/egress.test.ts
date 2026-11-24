@@ -15,6 +15,7 @@ const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
 const ALLOWED: Readonly<Record<string, string>> = {
   "deploy/transport.ts": "사람이 고정한 Jenkins HTTPS 또는 소유한 loopback SSH 터널만",
   "observe/deploy-tunnel.ts": "사용자가 등록한 SSH 소스의 loopback 포트 예약만",
+  "observe/probe.ts": "전체 owner가 연결 시험을 시작할 때만 설정한 SSH 주소의 이름 조회와 인증 없는 TCP 연결 확인",
   "brains/orbit.ts": "Orbit 모델 - 사람이 만든 프로필의 모델 API 로만",
   "gateway/http.ts": "알림 채널 - 사람이 켠 알림 채널로만",
   "tracker/gitlab.ts": "GitLab 트래커 - 사람이 붙인 트래커로만",

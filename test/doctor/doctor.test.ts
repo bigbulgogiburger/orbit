@@ -119,6 +119,12 @@ test("사람이 켠 것만 목록에: 켠 webhook·GitLab 트래커·Orbit 모�
   addTracker(app, { projectId: p.id, kind: "gitlab", baseUrl: "https://gitlab.example.test", projectPath: "g/p", tokenEnv: "ORBIT_DOC_GL" }, "t");
   saveBrain(app, { name: "my-orbit", kind: "orbit", envAllow: ["ANTHROPIC_API_KEY"], model: "m", options: { api: "anthropic", baseUrl: "https://llm.example.test" } }, "t");
   createLocation(app, { kind: "ssh", name: "far", config: { host: "build.example.test", remoteRoot: "/srv/repo" } }, "t");
+  const owner = addPerson(app, { name: "주인" }, "t");
+  const agent = createAgent(app, { name: "watcher", role: "lead", projectId: p.id }, "t");
+  await addSource(app, { projectId: p.id, agentId: agent.id, name: "ssh-logs", connection: {
+    kind: "ssh", target: { host: "logs.example.test", port: 2222, user: "watcher", auth: { kind: "agent" } },
+    log: { kind: "tail", path: "/var/log/app", lines: 5 },
+  } }, owner.id);
 
   const r = await doctorReport(app, home, env);
   const to = (what: RegExp) => r.egress.filter((e) => what.test(e.what)).map((e) => e.to);
@@ -126,6 +132,9 @@ test("사람이 켠 것만 목록에: 켠 webhook·GitLab 트래커·Orbit 모�
   assert.deepEqual(to(/트래커/), ["gitlab.example.test"]);
   assert.deepEqual(to(/Orbit 모델 my-orbit/), ["llm.example.test"]);
   assert.deepEqual(to(/ssh 실행 환경/), ["build.example.test"]);
+  const monitoring = r.egress.find((e) => e.what === "모니터링 소스 ssh-logs");
+  assert.equal(monitoring?.to, "logs.example.test:2222 (사용자가 정한 곳만)");
+  assert.match(monitoring?.when ?? "", /전체 owner가 연결 시험을 누르면 이 PC에서 이름을 찾고 SSH 포트의 TCP 연결을 확인해요/);
   const all = `${JSON.stringify(r)}\n${doctorText(r)}`;
   for (const [name, value] of Object.entries(SECRETS)) {
     assert.equal(all.includes(value), false, `${name} 의 값이 보고서에 나왔다`);

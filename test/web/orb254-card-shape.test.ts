@@ -53,7 +53,7 @@ test("ORB-254 두 카드는 공용 결정 판, 같은 추천 형식과 보류·�
   for (const s of [repo, choices]) assert.match(s, /recommendLine\(ANSWER\[/);
   assert.match(shared, /recommendation\.label/);
   assert.match(shared, /recommendation\.reason/);
-  assert.match(shared, /\[defer, reject\]\.map/);
+  assert.match(shared, /\[defer, reject\]\.map\(\(item, index\)/);
   assert.match(shared, /onClick=\{e => press\(item, index === 0 \? "defer" : "reject", e\.currentTarget\)\}/, "보류·거절은 확인 없이 한 번");
   assert.match(shared, /<PlanList plan=\{remaining\}/, "확인 창은 같은 계획을 보여 준다");
   for (const s of [repo, appr]) {

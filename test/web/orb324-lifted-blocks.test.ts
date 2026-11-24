@@ -18,7 +18,7 @@ import { liftSteps, nextSteps } from "../../ui/src/lib/plain.ts";
 import { ESTOP_REASON_PAST, ESTOP_RUN_PAST, runLine, runSteps } from "../../ui/src/lib/run-text.ts";
 import { TEST_ESTOP_LIFTED, heldReasonView } from "../../ui/src/lib/skill-draft.ts";
 import { cleanup, clock, memApp } from "./helpers.ts";
-import { att, home, textOf } from "./home-render.ts";
+import { att, home, queueLinks, textOf } from "./home-render.ts";
 
 after(cleanup);
 
@@ -115,10 +115,13 @@ test("ORB-324 ① 홈 피드: 알림 칸과 겹친 '내 차례' 줄은 알림 id
     { ...att("blocked", href, "중복되는 알림"), notificationId: note.id, why: "서버가 채운 이유" },
     { ...att("blocked", href, "같은 주소의 별도 알림"), notificationId: "other-note" },
   ];
-  const rows = home({ dir: { attention: { items, summary: { running: 0 } } }, notes: [note] })
-    .filter((n) => n.type === "ListRow" && n.props.href === href);
-  assert.deepEqual(rows.map((n) => n.props.title).sort(), ["같은 주소의 별도 알림", "표시할 알림"]);
-  assert.doesNotMatch(textOf(rows.find((n) => n.props.title === note.title)?.props.meta), /observe\.cleanup/);
+  const page = home({ dir: { attention: { items, summary: { running: 0 } } }, notes: [note] });
+  const queue = page.filter((n) => n.type === "span" && n.props.className === "d-title");
+  assert.deepEqual(queue.map(textOf), ["같은 주소의 별도 알림"]);
+  assert.deepEqual(queueLinks(page).map((n) => n.props.href), [href]);
+  const news = page.filter((n) => n.type === "ListRow" && n.props.href === href);
+  assert.deepEqual(news.map((n) => n.props.title), ["표시할 알림"]);
+  assert.doesNotMatch(textOf(news[0]!.props.meta), /observe\.cleanup/);
 });
 
 test("ORB-324 ③ 스킬 시험 칸: 모두 멈춤으로 막힌 지난 시험이 지금 풀렸으면 지난 일로 말하고 '풀러 가기'를 없앤다 - 지금 켜져 있거나 모르면 예전처럼", () => {

@@ -52,7 +52,10 @@ test("목록 줄(Row)은 출처 칩을 그린다 - 들여온 이슈를 목록에
   const { Row, SourceChip } = load();
   const w = work("github", "github:o/n#3");
   const row = Row({ w, projectName: "알파" });
-  const chip = row.props.badges.children.find((c: any) => c && typeof c === "object" && c.type === SourceChip);
+  assert.equal(row.type, "ListRow");
+  const badges = row.props.badges.children.find((c: Node | null) => c?.type === "span" && c.props.className === "contents");
+  assert.ok(badges, "목록 줄에 우선순위와 출처를 담는 칸이 없다");
+  const chip = badges.children.find((c: Node | null) => c?.type === SourceChip);
   assert.ok(chip, "목록 줄에 출처 칩이 없다");
   assert.equal(chip.props.w, w);
 });

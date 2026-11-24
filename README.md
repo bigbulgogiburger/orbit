@@ -165,6 +165,8 @@ journalctl은 `--output=json --all --utc`로 읽어 MESSAGE와 발생 시각을 
 
 CLI: `orbit observe source add --config <공개 JSON 파일>`, `source list|probe|scan-host|confirm-host|configure|remove`, `orbit observe tick`, `orbit observe action list|set` (`orbit observe --help`). 비밀은 웹의 시크릿 저장소 칸 또는 `orbit observe source secret set|clear <id> --field password|key|passphrase|access-id|secret-key`를 씁니다. 값은 숨김 입력이나 표준 입력으로만 받으며, 키 내용은 PEM 여러 줄을 지원합니다. 파일·argv 값은 받지 않습니다. `orbit doctor` 에서 SSH 후보 버전과 사용자가 정한 SSH 대상·CloudWatch 리전 logs 를 봅니다. 모니터링이 직접 보내는 통신은 이 사용자 지정 주소로만 갑니다. 다만 진단을 켜면 비밀을 가린 로그 조각과 앞 라운드 읽기 결과가 모델 CLI 로 넘어가고, 그 CLI 는 자기 모델 제공자로 보냅니다(접속 정보와 시크릿 저장소 값은 모델에 주지 않습니다). 같은 가린 조각은 그 이슈에서 도는 다른 실행(run)의 맥락(자료)에도 들어갑니다. 실제 서버 UAT 는 별도이고 CloudWatch 는 가짜 aws 시험 범위입니다.
 
+웹에서 전체 owner가 SSH 연결 시험을 누르면 이 PC의 이름 조회로 주소를 찾고 사용자가 설정한 SSH 포트의 TCP 연결을 확인합니다. 포트 시험에는 인증 정보를 보내지 않습니다.
+
 ## Jenkins 배포 요청
 
 프로젝트의 “배포 대상”에서 전체 owner가 연결 초안을 저장하고 사용자 이름/API 토큰을 OS 자격 증명 저장소에 넣은 뒤 “대상 확인·사용”을 누릅니다. Jenkins에는 config.xml을 읽을 ExtendedRead 권한과 문자열 파라미터 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT이 필요합니다. 토큰은 다시 표시하지 않습니다.

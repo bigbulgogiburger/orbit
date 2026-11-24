@@ -117,7 +117,8 @@ test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 
   for (const attention of [undefined, { items: [{ projectId: "p", kind: "decide", title: "바뀐 내용", why: "검토해 주세요", href: "#/projects/p/repos/r?head=b&base=a" }] }]) {
     const tree = screen("pages/projects.tsx", {
       "@/hooks/use-directory": { useDir: () => ({ attention, moodOf: () => "idle", agentOf: () => undefined, projectOf: () => project, leadOf: () => undefined }) },
-      "@/hooks/use-api": { useApi: (path: string) => ({ data: path.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [work], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+      "@/hooks/use-permit": { usePermit: () => ({ person: { id: "owner", role: "owner" }, why: () => null, estop: {} }) },
+      "@/hooks/use-api": { useApi: (path: string | null) => ({ data: path === null ? undefined : path.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [work], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
     })("ProjectPage", { id: "p" });
     const all = nodes(tree);
     const ix = (title: string) => all.findIndex((n) => n.type === "Section" && n.props.title === title);
@@ -134,7 +135,7 @@ test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 
       assert.doesNotMatch(text(strip), /없어요|0건/);
       const failed = nodes(screen("pages/projects.tsx", {
         "@/hooks/use-directory": { useDir: () => ({ attention, attentionError: new Error("못 읽음"), moodOf: () => "idle", agentOf: () => undefined }) },
-        "@/hooks/use-api": { useApi: (path: string) => ({ data: path.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [work], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+        "@/hooks/use-api": { useApi: (path: string | null) => ({ data: path === null ? undefined : { project, agents: [], work: [work], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
       })("ProjectPage", { id: "p" })).find((n) => n.type === "StatusStrip")!;
       assert.equal(failed.props.label, "확인 못 함");
       assert.doesNotMatch(text(failed), /없어요|0건/);
@@ -261,7 +262,7 @@ test("W4·W6 이전 Directory 값이 남아 있어도 결정 재읽기 실패를
     const draw = (attentionStale: boolean) => {
       const asked: (string | null)[] = [];
       const render = screen(file!, {
-        "@/hooks/use-api": { useApi: (p: string | null) => { asked.push(p); return { data: p?.startsWith("/api/deploy") ? { targets: [], canApprove: false } : { project, agent: a, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }; } },
+        "@/hooks/use-api": { useApi: (p: string | null) => { asked.push(p); return { data: p === null ? undefined : p.startsWith("/api/deploy") ? { targets: [], canApprove: false } : { project, agent: a, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }; } },
         "@/hooks/use-directory": { MOOD_TEXT: { idle: "쉬는 중" }, useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, attentionError: null, attentionStale, moodOf: () => "idle", work: [], agents: [], ready: true }) },
       });
       const strip = nodes(render(name!, { id: "p" })).find((n) => n.type === "StatusStrip")!;
@@ -281,7 +282,8 @@ test("W4 배포 입구는 공개 도우미를 한 번 부르고 권한·대상�
   for (const canApprove of [true, false, undefined]) {
     const render = screen("pages/projects.tsx", {
       "@/components/deploy": { DeployPanel: "DeployPanel", openDeployForm: () => opened++ },
-      "@/hooks/use-api": { useApi: (p: string) => ({ data: p.startsWith("/api/deploy") ? { targets: [{ id: "target", enabled: true }], canApprove } : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+      "@/hooks/use-permit": { usePermit: () => ({ person: { id: "owner", role: "owner" }, why: () => null, estop: {} }) },
+      "@/hooks/use-api": { useApi: (p: string | null) => ({ data: p === null ? undefined : p.startsWith("/api/deploy") ? { targets: [{ id: "target", enabled: true }], canApprove } : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
     });
     const header = nodes(render("ProjectPage", { id: "p" })).find((n) => n.type === "PageHeader")!;
     const button = nodes(header.props.actions).find((n) => n.type === "Button" && text(n) === "배포")!;

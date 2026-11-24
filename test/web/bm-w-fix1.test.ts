@@ -540,7 +540,7 @@ function projectPage(decideWhy: string | null) {
   return nodes(screen("pages/projects.tsx", {
     "@/components/deploy": { DeployPanel: "DeployPanel", openDeployForm() {} },
     "@/hooks/use-permit": { usePermit: () => ({ why: (k: string) => (k === "decide" ? decideWhy : null), estop: {} }) },
-    "@/hooks/use-api": { useApi: (p: string) => ({ data: p.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+    "@/hooks/use-api": { useApi: (p: string | null) => ({ data: p === null ? undefined : p.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
   })("ProjectPage", { id: "p" }));
 }
 
