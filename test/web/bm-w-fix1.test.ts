@@ -347,7 +347,7 @@ test("W-3 검토 중인데 후보 범위를 모르면 검토 중 문장과 위�
   assert.match(text(stripOf(workPage({ status: "backlog" }, [])("WorkItemPage", { id: "w" }))), /아직 할 일로 옮기지 않았어요/);
 });
 
-test("RF1 F2 candidate reads show pending, unknown or the decision link", () => {
+test("RF1 D3-3 and D3-5 keep the last candidate result while refreshing and warn on read failure", () => {
   const render = (runRead: { data?: unknown; loading: boolean; refreshing: boolean; error: Error | null }) =>
     stripOf(workPage({}, [], {
       "@/hooks/use-api": { useNow: () => 0, useApi: (path: string) => ({
@@ -357,17 +357,26 @@ test("RF1 F2 candidate reads show pending, unknown or the decision link", () => 
     })("WorkItemPage", { id: "w" }));
   const empty = { runs: [], startCards: [], queue: [] };
   const settled = { data: empty, loading: false, refreshing: false, error: null };
-  for (const pending of [{ ...settled, data: undefined, loading: true }, { ...settled, refreshing: true }]) {
-    const strip = render(pending);
-    assert.match(text(strip), /바뀐 내용의 범위를 읽고 있어요/);
-    assert.doesNotMatch(text(strip), /확인하지 못했어요/);
-    assert.equal(strip.props.tone, "muted");
-    assert.equal(strip.props.state, undefined);
+  const initial = { ...settled, data: undefined, loading: true };
+  const pending = render(initial);
+  assert.match(text(pending), /바뀐 내용의 범위를 읽고 있어요/);
+  assert.doesNotMatch(text(pending), /확인하지 못했어요/);
+  assert.equal(pending.props.tone, "muted");
+  assert.equal(pending.props.state, undefined);
+  for (const refreshing of [false, true]) {
+    const unknown = render({ ...settled, refreshing });
+    assert.match(text(unknown), /바뀐 내용의 범위를 확인하지 못했어요/);
+    assert.equal(unknown.props.state, "in_review");
+    assert.equal(unknown.props.tone, "warn");
   }
-  assert.match(text(render(settled)), /바뀐 내용의 범위를 확인하지 못했어요/);
-  const failed = render({ ...settled, refreshing: true, error: new Error("read failed") });
-  assert.match(text(failed), /확인하지 못했어요/);
-  assert.doesNotMatch(text(failed), /읽고 있어요/);
+  for (const read of [initial, { ...settled, refreshing: true }]) {
+    const failed = render({ ...read, error: new Error("read failed") });
+    assert.match(text(failed), /확인하지 못했어요/);
+    assert.doesNotMatch(text(failed), /읽고 있어요/);
+    assert.equal(failed.props.tone, "warn");
+    assert.equal(failed.props.icon, "?");
+    assert.equal(failed.props.state, undefined);
+  }
   const candidate = run({ status: "succeeded", outcome: "candidate", refs: { repoRoot: "repo", commit: "a".repeat(40), base: "b".repeat(40) } });
   const ready = render({ ...settled, data: { ...empty, runs: [candidate] }, refreshing: true });
   assert.match(text(ready), /에이전트가 일을 끝냈어요/);

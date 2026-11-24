@@ -12,12 +12,13 @@ import { NO_POLICY_STEPS } from "../../ui/src/lib/check-help.ts";
 import { SKILL_AGAIN, errorNext, isStaleConflict } from "../../ui/src/lib/concurrent.ts";
 import { appVerificationText, transportText } from "../../ui/src/lib/deploy-text.ts";
 import { deployTargetsEmpty } from "../../ui/src/lib/empty.ts";
-import { gateChangedText } from "../../ui/src/lib/merge-gate.ts";
+import { gateChangedText, type MergeGate } from "../../ui/src/lib/merge-gate.ts";
 import { josa } from "../../ui/src/lib/plain.ts";
 import { deployReasonLine, runLine } from "../../ui/src/lib/run-text.ts";
 import { world } from "../deploy/helpers.ts";
+import { renderPanel } from "../helpers/merge-gate-render.ts";
 import { cleanup } from "./helpers.ts";
-import { att, chips, chipValue, home, queueLinks } from "./home-render.ts";
+import { att, chips, chipValue, home, queueLinks, textOf, type Node } from "./home-render.ts";
 
 after(cleanup);
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
@@ -40,12 +41,31 @@ test("ORB-317 1·2 승인 접수 확인창: '다시 확인'을 한 번만 말하
   assert.match(read("ui/src/components/one-act.tsx"), /press\(item, index === 0 \? "defer" : "reject", e\.currentTarget\)/);
 });
 
-test("ORB-317 3 merge 확인창: 바뀐 것은 '카드'가 아니라 merge 판정 - 이유(대상 branch 움직임)를 말하고 해요체", () => {
-  const moved = gateChangedText({ verdict: "HOLD", reasons: ["TARGET_MOVED"], explain: [{ code: "TARGET_MOVED", text: "대상 branch 가 이 변경의 base 에서 움직였어요 - 대상 branch 를 먼저 이 변경에 합치고 다시 검사하세요" }] });
+test("ORB-317 3 merge 확인창은 멈춤과 바뀐 대상 branch의 이유를 함께 보여 준다", async () => {
+  const targetRef = "refs/heads/main";
+  const gate: MergeGate = {
+    verdict: "HOLD", reasons: ["TARGET_MOVED"],
+    explain: [{ code: "TARGET_MOVED", text: "대상 branch 가 이 변경의 base 에서 움직였어요 - 대상 branch 를 먼저 이 변경에 합치고 다시 검사하세요" }],
+    targetRef, branches: [targetRef], targetOid: "a".repeat(40), head: "b".repeat(40), base: "c".repeat(40),
+    headTree: "d".repeat(40), resultTree: "e".repeat(40), gateHash: "new-gate", projectId: "p", changeId: "change",
+    blockers: [], notes: [], policy: null, requiredScopes: [], evidence: null, checkedOut: null, recentMerges: [],
+  };
+  const moved = gateChangedText(gate);
   assert.equal(moved, "merge 판정이 바뀌었어요 - 그 사이 대상 branch 가 움직였어요. 닫고 바뀐 판정을 확인해 주세요.");
   assert.doesNotMatch(moved, /카드/);
   assert.match(gateChangedText({ verdict: "HOLD", reasons: ["NO_REVIEW"], explain: [{ code: "NO_REVIEW", text: "AI 리뷰가 없어요." }] }), /- AI 리뷰가 없어요\. 닫고/);
-  assert.match(read("ui/src/components/merge-gate.tsx"), /staleNote=\{gateChangedText\(g\)\}/);
+  const { tree } = renderPanel(gate, [], async () => assert.fail("바뀐 판정으로 merge를 요청했다"));
+  const find = (item: unknown): Node | undefined => {
+    if (Array.isArray(item)) return item.map(find).find(Boolean);
+    if (!item || typeof item !== "object" || !("children" in item)) return undefined;
+    const node = item as Node;
+    return node.type === "ActionButton" && node.props.confirmLabel === "merge" ? node : find(node.children);
+  };
+  const action = find(tree)!;
+  const seen = { ...action.props.freeze(), gateHash: "seen-gate" };
+  assert.equal(action.props.changed(seen), true);
+  assert.equal(textOf(action.props.staleNote), `카드가 바뀌어서 멈췄어요. ${moved}`);
+  await assert.rejects(action.props.onAct(seen), /대상 branch 가 움직였어요/);
   assert.doesNotMatch(read("ui/src/components/common.tsx"), /닫고 새 내용을 확인하세요/);
 });
 

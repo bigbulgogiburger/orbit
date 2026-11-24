@@ -317,6 +317,12 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const prior = st.kind === "none" ? priorAnswerNote(c.others, v.base) : null;
   const applyTarget = noDecision !== null ? null : gitApplyTargetOf(c.cardId, latest);
   const executableGate = gate.error === null ? gateView ?? undefined : undefined;
+  const gateDecision = executableGate?.evidence?.decision;
+  // 서버의 카드 복구 표시와 현재 카드의 열린 답 또는 확인된 적용 대기를 함께 본다.
+  const resolvesApprovalStale = gateDecision !== undefined && gateDecision.cardId === c.cardId && gateDecision.effective === false
+    && executableGate?.explain.some(row => row.code === "STALE" && row.fix === "card")
+    && (canAnswer && gateDecision.answer === null && gateDecision.pending === null
+      || gateDecision.pending === "approve" && applyTarget?.answer === "approve" && applyTarget.identityVerified);
   const branch = branchName(executableGate?.targetRef ?? (target || "main"));
   const decisionAnswer = applyTarget?.answer ?? "approve";
   const mergeAnswer = decisionAnswer === "approve";
@@ -345,6 +351,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     const resolvesHold = executableGate?.verdict === "HOLD" && !refusal && !!executableGate.evidence
       && executableGate.reasons.length > 0
       && executableGate.reasons.every(r => r === "NO_APPROVAL" || r === "AI_NOT_APPROVAL"
+        || r === "STALE" && resolvesApprovalStale
         || (r === "NO_REVIEW" || r === "AI_REVIEW_FAILED") && action.requiresHumanReview)
       && executableGate.blockers.every(b => b.code === "NO_APPLIED_APPROVAL");
     const mergeBlock = !executableGate ? gate.error ? "merge 판정을 읽지 못했어요. 다시 읽어 주세요." : "merge 판정을 확인하고 있어요."

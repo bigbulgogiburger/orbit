@@ -153,8 +153,8 @@ test("ORB-194-C: 합친 상태에서도 merge 단추는 꺼져 있고, 판정 �
 test("ORB-194-C: 칸 맨 위는 합친 상태를 먼저 보이고(merge commit·시각), 경고는 접힌 보조 정보로 내린다", () => {
   const s = read("ui/src/components/merge-gate.tsx");
   assert.match(s, /const merged = mergedStateOf\(g\);/);
-  assert.match(s, /gate\.refreshing \? "판정을 기다려요" : merged \|\| settling \? "합쳤어요" : pass \? "합쳐도 돼요" : nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/, "방금 끝낸 요청과 서버 기록이 없으면 현재 판정을 표시");
-  assert.match(s, /k=\{gate\.refreshing \? "HOLD" : merged \|\| settling \? "succeeded" : pass \? "PASS" : "HOLD"\}/);
+  assert.match(s, /merged \|\| settling \? "합쳤어요" : pass \? "합쳐도 돼요" : nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/, "방금 끝낸 요청과 서버 기록이 없으면 현재 판정을 표시");
+  assert.match(s, /k=\{merged \|\| settling \? "succeeded" : pass \? "PASS" : "HOLD"\}/);
   assert.match(s, /<IdChip id=\{merged\.newOid\}/);
   assert.match(s, /<When iso=\{merged\.at\}/);
   // 병합 기록이 있으면 접고, 합칠 것이 없는 변경(기록 없음)도 접는다(ORB-318) — 그 밖에는 그대로 펼친다
