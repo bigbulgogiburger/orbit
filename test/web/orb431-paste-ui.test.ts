@@ -9,6 +9,7 @@ import * as empty from "../../ui/src/lib/empty.ts";
 import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
 import * as deployText from "../../ui/src/lib/deploy-text.ts";
 import * as folders from "../../ui/src/lib/folders.ts";
+import * as goalWork from "../../ui/src/lib/goal-work.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import * as wizard from "../../ui/src/lib/deploy-wizard.ts";
@@ -51,7 +52,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     cloneElement: (node: Node, props: Node["props"]): Node => ({ ...node, props: { ...node.props, ...props } }),
   };
   const mocks: Record<string, unknown> = {
-    react, "@/lib/observe": observe, "@/lib/observe-add": observeAdd, "@/lib/form-why": formWhy, "@/lib/plain": plain, "@/lib/empty": empty,
+    react, "@/lib/observe": observe, "@/lib/observe-add": observeAdd, "@/lib/form-why": formWhy, "@/lib/plain": plain, "@/lib/empty": empty, "@/lib/goal-work": goalWork,
     "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": wizard,
     "@/lib/store": { useStore: () => null, bumpChange() {}, toast() {} }, "@/lib/folders": folders,
     "@/lib/api": { ApiError, enc: encodeURIComponent, post: async (path: string, body: unknown) => options.onPost?.(path, body),
@@ -627,6 +628,54 @@ test("S4 FIN D2-3 metric key change reports the successful log and sends the use
   assert.equal(writes.filter(w => w.path.endsWith("/confirm-host")).length, 0);
   assert.match(shown(), /로그인 · 건너뜀/);
   assert.ok(!ui.nodes.some(n => n.type === "Button" && n.children.includes("연결 저장")));
+});
+
+test("S4 FIN2 D3-4 keeps created issues visible after a partial save and retry", async t => {
+  for (const scenario of [
+    { label: "no new errors", readResult: { created: 0, updated: 0, lines: 5, more: false, issueIds: [] }, total: 1 },
+    { label: "one new issue and an update to the earlier issue", readResult: { created: 1, updated: 1, lines: 5, more: false, issueIds: ["work-new", "work-first"] }, total: 2 },
+  ]) await t.test(scenario.label, async () => {
+    const fp = "SHA256:" + "E".repeat(43);
+    let saves = 0;
+    const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } }, {
+      onPost: (path, body) => {
+        if (path.endsWith("/probe")) return stepReply(true, body.read);
+        if (path.endsWith("/finish-setup")) {
+          if (++saves === 1) throw new ApiError(409, { code: "HOLD", message: "로그는 읽었어요. CPU · 메모리 · 디스크 수치는 읽지 못했어요.",
+            detail: { reason: "metrics-host-changed", next: "host-changed", created: 1, issueIds: ["work-first"] } });
+          return { id: "src", name: "fixture", agentId: "a", projectId: "test", hostKey: { fingerprint: fp },
+            lastReadAt: new Date(1).toISOString(), readResult: scenario.readResult };
+        }
+        return { id: "src", name: "fixture", projectId: "test", connection: body.connection };
+      },
+      onApi: () => ({}),
+    });
+    const shown = () => ui.nodes.map(textOf).join(" ");
+    const issueLink = () => ui.nodes.find(n => n.type === "a" && n.children.includes("이슈 보기"));
+    ui.paste(pasteLabel, `ssh -i /fixture/mock.pem deploy@fixture.invalid\n256 ${fp} (ED25519)`);
+    ui.click("연결 시험하기");
+    await ui.settle();
+    ui.change("서비스 이름", "shop");
+    ui.click("읽어 보기");
+    await ui.settle();
+    ui.click("연결 저장");
+    await ui.settle();
+    assert.match(shown(), /수치는 읽지 못했어요/);
+    assert.doesNotMatch(shown(), /연결을 마쳤어요/);
+    assert.ok(shown().includes("이슈 1건을 만들었어요"), "partial save shows the persisted issue count");
+    assert.equal(issueLink()?.props.href, "#/work/work-first");
+    assert.equal(issueLink()?.props.target, "_blank", "opening the issue keeps the setup draft in this tab");
+    ui.click("서버 다시 확인");
+    await ui.settle();
+    ui.click("읽어 보기");
+    await ui.settle();
+    ui.click("연결 저장");
+    await ui.settle();
+    assert.match(shown(), /연결을 마쳤어요/);
+    assert.ok(shown().includes(`이슈 ${scenario.total}건을 만들었어요`), "completion includes earlier issues once");
+    assert.doesNotMatch(shown(), /새 에러가 없어요|횟수를 더했어요/);
+    assert.equal(issueLink()?.props.href, scenario.total === 1 ? "#/work/work-first" : "#/work?project=test&monitoring=1&sourceId=src");
+  });
 });
 
 test("RF2 clears SSH credentials during a pending create, patch or vault write and asks for them again on failure", async () => {

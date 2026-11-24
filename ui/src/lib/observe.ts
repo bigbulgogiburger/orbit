@@ -146,16 +146,36 @@ export function issuesLine(issues: SourceIssues | undefined): string | null {
   return issues.open === 0 ? "열린 이슈 없음" : `만든 이슈: 열린 ${issues.open}건`;
 }
 
+/** 서버의 issueIds 는 새 이슈부터 담는다. 앞 시도에서 만든 이슈를 다시 읽었다면 만든 수에만 센다. */
+export function includeEarlierCreatedIssues(earlier: readonly string[], latest?: ReadResult): ReadResult | undefined {
+  if (earlier.length === 0) return latest;
+  if (!latest) return { created: earlier.length, updated: 0, more: false, issueIds: [...earlier] };
+  const ids = latest.issueIds ?? [];
+  const createdIds = ids.slice(0, latest.created);
+  const earlierIds = new Set(earlier);
+  return {
+    ...latest,
+    created: latest.created + earlier.length - createdIds.filter(id => earlierIds.has(id)).length,
+    updated: latest.updated - ids.slice(latest.created).filter(id => earlierIds.has(id)).length,
+    issueIds: [...new Set([...earlier, ...ids])],
+  };
+}
+
+export function readIssueHref({ created, updated, issueIds }: ReadResult, issuesHref: string): string {
+  const directId = created + updated === 1 && Array.isArray(issueIds) && issueIds.length === 1 ? issueIds[0] : undefined;
+  return typeof directId === "string" && directId !== "" ? `#/work/${encodeURIComponent(directId)}` : issuesHref;
+}
+
 /**
  * 「지금 읽기」가 끝난 뒤 결과 글(ORB-367). 서버가 수를 줬을 때만 "만들었어요·더했어요·새 에러가 없어요" 를 말하고,
  * 만든 수는 에러 이슈와 수치 초과 이슈를 함께 센 것이라 종류에 묶이지 않게 "이슈 N건" 으로 말한다(review2 O1-4).
  * 못 읽음·지문 대기·이미 읽는 중·옛 서버(수 없음)는 probeResult 로 넘긴다(모르는 것을 "없음"으로 말하지 않는다).
  */
 export function readResultText(r: ProbeReply & { readResult?: ReadResult; hostKey?: unknown; pendingHost?: unknown; reading?: boolean }, issuesHref: string, go: (href: string) => void, now = Date.now()): { text: string; tone: "ok" | "warn" | "bad"; action?: { label: string; run: () => void } } {
-  if (r.reading === true || r.status !== "ok" || r.readResult === undefined) return probeResult(r, now);
-  const { created, updated, more, lines, issueIds } = r.readResult;
-  const directId = created + updated === 1 && Array.isArray(issueIds) && issueIds.length === 1 ? issueIds[0] : undefined;
-  const view = { label: "이슈 보기", run: () => go(typeof directId === "string" && directId !== "" ? `#/work/${encodeURIComponent(directId)}` : issuesHref) };
+  const { readResult } = r;
+  if (r.reading === true || r.status !== "ok" || readResult === undefined) return probeResult(r, now);
+  const { created, updated, more, lines } = readResult;
+  const view = { label: "이슈 보기", run: () => go(readIssueHref(readResult, issuesHref)) };
   if (created > 0 && updated > 0) return { text: `이슈 ${created}건을 만들고, 이미 있는 이슈 ${updated}건에 횟수를 더했어요`, tone: "ok", action: view };
   if (created > 0) return { text: `이슈 ${created}건을 만들었어요`, tone: "ok", action: view };
   if (updated > 0) return { text: `이미 있는 이슈 ${updated}건에 횟수를 더했어요`, tone: "ok", action: view };

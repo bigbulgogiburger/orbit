@@ -236,20 +236,22 @@ test("S4 FIN D2-1 a deadline between the log and setup writes leaves no first-re
   assert.equal(incidentNotices().length, 1);
 });
 
-test("S4 FIN D2-3 changed host key in a metric read reports the log that actually succeeded", async t => {
+test("S4 FIN2 D3-4 a changed metric host key reports saved issues and a retry does not create them again", async t => {
   const w = await fixture(t, undefined, false, true);
   const metrics = { enabled: true, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 };
   assert.equal((await w.api.patch(w.path, { metrics })).status, 200);
   const trial = await w.api.post(w.path + "/probe", { steps: true, read: true, expectedFingerprint: fingerprint });
   assert.equal((trial.json as Reply).steps[4]?.state, "ok");
   let failLog = false;
+  let failMetric = true;
   let cpu = 10;
   injectTool(w.app, async (cli, args) => {
     assert.equal(cli, "ssh");
     assert.ok(args.includes("StrictHostKeyChecking=yes"));
     const command = args.at(-1)!;
-    const changed = command.includes("/proc/meminfo") || (failLog && command.startsWith("'tail'"));
+    const changed = (failMetric && command.includes("/proc/meminfo")) || (failLog && command.startsWith("'tail'"));
     const stdout = changed ? "" : command.includes("/proc/stat") ? `cpu ${++cpu} 0 0 ${cpu}\n`
+      : command.includes("/proc/meminfo") ? "MemTotal: 100 kB\nMemAvailable: 80 kB\n"
       : command.startsWith("'df'") ? "Filesystem 1024-blocks Used Available Capacity Mounted on\nroot 100 30 70 30% /\n"
       : "ERROR checkout could not load the order record\n";
     const stderr = changed ? "Host key verification failed.\n" : "";
@@ -259,19 +261,33 @@ test("S4 FIN D2-3 changed host key in a metric read reports the log that actuall
   assert.equal(partial.status, 409, partial.text);
   const { error } = partial.json as { error: { message: string; detail: unknown } };
   assert.equal(error.message, "로그는 읽었어요. CPU · 메모리 · 디스크 수치는 읽지 못했어요.");
-  assert.deepEqual(error.detail, { reason: "metrics-host-changed", next: "host-changed" });
-  assert.ok(!partial.text.includes("Host key verification failed") && !partial.text.includes(key));
+  const issues = () => all<{ id: string }>(w.app.db, "SELECT id FROM work_items WHERE project_id = ?", w.project.id);
+  const incidentNotices = () => all(w.app.db, "SELECT id FROM notifications WHERE project_id = ? AND kind = ?", w.project.id, "observe.incident");
+  const [issue] = issues();
+  assert.ok(issue);
+  assert.deepEqual(error.detail, { reason: "metrics-host-changed", next: "host-changed", created: 1, issueIds: [issue.id] });
+  assert.doesNotMatch(partial.text, /Host key verification failed|checkout could not load the order record/);
+  assert.ok(!partial.text.includes(key));
   const saved = getSource(w.app, w.id);
   assert.equal(saved.setupPending, true);
   assert.equal(saved.problemNext, "host-changed");
   assert.equal(saved.hostKey?.fingerprint, fingerprint);
   assert.ok(saved.lastReadAt);
-  assert.equal(all(w.app.db, "SELECT id FROM work_items WHERE project_id = ?", w.project.id).length, 1);
+  assert.deepEqual(issues(), [issue]);
+  assert.equal(incidentNotices().length, 1);
   failLog = true;
   const rejected = await w.api.post(w.path + "/finish-setup");
   assert.equal(rejected.status, 409);
   assert.doesNotMatch(rejected.text, /로그는 읽었어요|metrics-host-changed/);
   assert.equal(getSource(w.app, w.id).setupPending, true);
+  failLog = false;
+  failMetric = false;
+  const retry = await w.api.post(w.path + "/finish-setup");
+  assert.equal(retry.status, 200, retry.text);
+  assert.deepEqual((retry.json as { readResult: unknown }).readResult, { created: 0, updated: 0, issueIds: [], more: false, lines: 5 });
+  assert.equal(getSource(w.app, w.id).setupPending, undefined);
+  assert.deepEqual(issues(), [issue]);
+  assert.equal(incidentNotices().length, 1);
 });
 
 test("S4 fix4 Windows-style keyscan returns its first key in about six seconds", { timeout: 40_000 }, async t => {
