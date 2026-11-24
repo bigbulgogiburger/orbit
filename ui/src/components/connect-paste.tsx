@@ -39,11 +39,10 @@ export function useConnectPaste(
       } else different.push(label);
     }
     if (changes.length) apply(Object.fromEntries(changes.map(change => [change.field, change.after])));
-    const text = [
-      ...(filled.length ? ["이렇게 알아들었어요: " + filled.join(" · ")] : []),
-      ...(different.length ? [different.join(" · ") + " 값이 달라요. 입력한 값을 유지했어요."] : []),
-      ...plan.notes,
-    ].join(" ");
+    const messages = [];
+    if (filled.length) messages.push(`이렇게 알아들었어요: ${filled.join(" · ")}`);
+    if (different.length) messages.push(`${different.join(" · ")} 값이 달라요. 입력한 값을 유지했어요.`);
+    const text = messages.concat(plan.notes).join(" ");
     setPreview({ field, text, changes });
   };
   const undo = () => {

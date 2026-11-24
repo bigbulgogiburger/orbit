@@ -139,8 +139,8 @@ test("ORB-316 재확인 4 머지 게이트 열린 필수 지적: 꺼진 「고�
 test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요' 전문은 노란 상자에 한 번 - 단추 아래는 위 「그 정책 고치기」를 가리키는 짧은 말", () => {
   const b = ui("pages/budget.tsx");
   assert.match(b, /\[dup !== null, BUDGET_DUP_WHY\]\);/);
-  assert.equal((b.match(/같은 범위·지표·창의 정책이 이미 있어요/g) ?? []).length, 1, "같은 경고 문장이 두 번");
-  assert.doesNotMatch(BUDGET_DUP_WHY, /같은 범위·지표·창의 정책/);
+  assert.equal((b.match(/같은 범위·지표·집계 기간의 정책이 이미 있어요/g) ?? []).length, 1, "같은 경고 문장이 두 번"); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
+  assert.doesNotMatch(BUDGET_DUP_WHY, /같은 범위·지표·(창|집계 기간)의 정책/);
   assert.match(BUDGET_DUP_WHY, /「그 정책 고치기」/);
   assert.ok(b.includes("그 정책 고치기\n"), "단추 아래 말이 가리키는 단추 이름이 상자에 없다");
 });

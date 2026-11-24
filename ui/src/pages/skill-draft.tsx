@@ -189,12 +189,12 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
         {detail.chat.length === 0 && <EmptyState compact title="아직 대화가 없어요" hint="아래 칸에 어떤 일을 돕는 스킬이 필요한지 적고 「보내기」를 누르면 AI 가 되물어요." />}
         {detail.chat.map((m, i) => <article key={i} className={`rounded-lg p-3 ${m.role === "human" ? "ml-6 bg-muted/60" : "mr-6 bg-muted"}`}><b className="text-xs">{m.role === "human" ? "사람" : "AI"}{chatTag(m)}</b><p className="mt-1 whitespace-pre-wrap break-words text-sm">{chatText(m)}</p>
           {m.question && i < detail.chat.length - 1 && <div className="mt-2 rounded-lg border bg-background/60 p-2 text-sm" aria-label="답한 질문"><p className="font-medium break-words">AI 가 물어요: {m.question.text}</p>
-            <ul className="mt-1 space-y-0.5 text-xs">{m.question.options.map((o, k) => <li key={k} className="break-words">{answeredLabel(detail.chat, i) === o.label ? "✓ " : "· "}{o.label}{k === m.question!.recommended ? " (권장)" : ""}{answeredLabel(detail.chat, i) === o.label ? " - 고른 답" : ""}</li>)}</ul></div>}
+            <ul className="mt-1 space-y-0.5 text-xs">{m.question.options.map((o, k) => <li key={k} className="break-words">{answeredLabel(detail.chat, i) === o.label ? "✓ " : "· "}{o.label}{k === m.question!.recommended ? " (추천)" : ""}{answeredLabel(detail.chat, i) === o.label ? " - 고른 답" : ""}</li>)}</ul></div>}
           {m.rejected && m.runId && <a className="mt-1 block break-all text-xs text-primary hover:underline" href={`#/runs?run=${enc(m.runId)}`}>실행 기록 보기</a>}</article>)}
         {latestQuestion && <fieldset className="space-y-2 rounded-lg border p-3" aria-label="질문 카드" disabled={disabled}>
           <legend className="text-sm font-medium">{latestQuestion.text}</legend>
           <Why why={draftButtonWhy(lockWhy, closed)} />
-          {latestQuestion.options.map((o, i) => <ActionButton key={i} size="sm" variant="outline" className="h-auto w-full justify-start whitespace-normal text-left" disabled={lockWhy !== null} onAct={() => send(o.label)} ok={outcome} after={(r) => { if (keepMessage(r)) setMessage(o.label); refresh(); }}>{o.label}{i === latestQuestion.recommended ? " (권장)" : ""} · {o.description}</ActionButton>)}
+          {latestQuestion.options.map((o, i) => <ActionButton key={i} size="sm" variant="outline" className="h-auto w-full justify-start whitespace-normal text-left" disabled={lockWhy !== null} onAct={() => send(o.label)} ok={outcome} after={(r) => { if (keepMessage(r)) setMessage(o.label); refresh(); }}>{o.label}{i === latestQuestion.recommended ? " (추천)" : ""} · {o.description}</ActionButton>)}
           <Button size="sm" variant="ghost" onClick={() => document.getElementById("draft-message")?.focus()}>직접 입력</Button>
         </fieldset>}
         {d.busy && <p role="status">{d.busy === "test" ? "시험·채점 중이에요" : "답을 만들고 있어요"}</p>}

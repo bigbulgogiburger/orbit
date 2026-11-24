@@ -73,7 +73,7 @@ async function checkToolWork(app: App, tool: ExecTool, docker: Pick<DockerConfig
   const r = await runArgv(tool, args, { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
   const text = maskedOutput(r, values);
   const no = (reason: string): ToolDoctor => ({ tool, ok: false, version: null, reason: mask(reason), at: at() });
-  if (!r.started) return no(`설치 안 됨 - PATH 에서 ${tool} 실행 파일을 찾지 못했어요`);
+  if (!r.started) return no(`설치 안 됨 - PATH 에서 ${tool} 실행 파일을 찾지 못했어요. ${tool} 을 설치한 뒤 Orbit 데몬을 다시 띄우고 헬스 체크를 다시 눌러 주세요`); // ORB-432 F11: 다음 행동
   if (r.timedOut) return no(`${DOCTOR_TIMEOUT_SEC}초 안에 답이 없어요`);
   if (tool === "docker") {
     const v = firstLine(text.stdout, values);
@@ -150,7 +150,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
     }
     if (loc.config.brainNetwork === "bridge") warnings.push(BRIDGE_WARNING);
     const set = Object.keys(app.env).filter((k) => IGNORED_DOCKER_ENV.includes(k.toUpperCase()) && (app.env[k] ?? "") !== "");
-    if (set.length > 0) warnings.push(`데몬 환경의 ${set.join("·")} 는 docker 에 넘기지 않아요 - 다른 엔진을 쓰려면 이 장소의 context 칸에 그 이름을 적으세요(이 PC 엔진만 쓸 수 있어요)`);
+    if (set.length > 0) warnings.push(`데몬 환경의 ${set.join("·")} 는 docker 에 넘기지 않아요 - 다른 엔진을 쓰려면 이 실행 환경의 context 칸에 그 이름을 적어 주세요. 이 PC 엔진만 쓸 수 있어요`);
   } else {
     tool = await checkTool(app, "ssh");
     record(app, tool);
@@ -172,7 +172,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
           : sshProblem(text.stderr);
         if (!pin) sshDetail = detailText(text.stderr, values);
       } else if (r.exitCode !== 0) {
-        reason = firstLine(`원격 저장소(${loc.config.remoteRoot})를 찾지 못했어요 - 이 장소의 원격 경로가 맞는지, 그 자리에 git 저장소가 있는지 확인해 주세요`, values);
+        reason = firstLine(`원격 저장소(${loc.config.remoteRoot})를 찾지 못했어요 - 이 실행 환경의 원격 경로가 맞는지, 그 자리에 git 저장소가 있는지 확인해 주세요`, values);
         if (!pin) sshDetail = detailText(text.stderr || `종료 코드 ${String(r.exitCode)}`, values);
       }
     }
@@ -197,7 +197,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
  */
 export function sshProblem(stderr: string): string {
   const s = stderr.toLowerCase();
-  if (s.includes("could not resolve hostname") || s.includes("name or service not known") || s.includes("nodename nor servname")) return "원격 호스트 이름을 찾지 못했어요 - 이 장소의 호스트 이름(또는 ~/.ssh/config 별칭)이 맞는지 확인해 주세요";
+  if (s.includes("could not resolve hostname") || s.includes("name or service not known") || s.includes("nodename nor servname")) return "원격 호스트 이름을 찾지 못했어요 - 이 실행 환경의 호스트 이름(또는 ~/.ssh/config 별칭)이 맞는지 확인해 주세요";
   if (s.includes("host key verification failed") || s.includes("remote host identification has changed")) return "원격 서버의 지문을 확인하지 못했어요 - 터미널에서 한 번 ssh 로 접속해 지문을 확인·등록해 주세요";
   if (s.includes("permission denied")) return "원격이 접속을 거절했어요 - 이 PC 의 ssh 키가 원격 계정에 등록돼 있는지 확인해 주세요";
   if (s.includes("connection refused") || s.includes("timed out") || s.includes("no route to host") || s.includes("network is unreachable")) return "원격의 ssh 포트에 닿지 못했어요 - 서버가 켜져 있는지, 포트·방화벽이 맞는지 확인해 주세요";
@@ -212,7 +212,7 @@ export async function switchDockerContext(app: App, key: string, context: unknow
   return runForApp(app, async () => {
     assertActive(app);
     const loc = getLocation(app, key);
-    if (loc.kind !== "docker") throw new OrbitError("BAD_INPUT", "docker 장소만 엔진(context)을 바꿀 수 있어요");
+    if (loc.kind !== "docker") throw new OrbitError("BAD_INPUT", "docker 실행 환경만 엔진(context)을 바꿀 수 있어요");
     if (typeof context !== "string" || context === "" || context === "default") throw new OrbitError("BAD_INPUT", "바꿀 docker context 이름을 주세요(default 말고)");
     const values = secretValues(app.env);
     const r = await runArgv("docker", contextInspectArgs(context), { cwd: tmpdir(), env: childEnv(app.env), timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });

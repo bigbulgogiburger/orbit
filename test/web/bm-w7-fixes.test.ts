@@ -148,7 +148,7 @@ test("목표·예산·출처별 근거: 줄이면서 사실을 빼지 않는다"
   assert.match(b, /badges=\{i\.resolvedAt \? <Tone tone="muted"><span aria-hidden="true">✓<\/span> 풀림<\/Tone> : <><StateBadge k=\{i\.level\} table=\{INCIDENT_STATE\} \/>\{i\.level === "hard" && <CodeHint code="BUDGET_HARD" \/>\}<\/>\}/);
   // 풀린 줄의 시각은 풀린 때다 - 연 때를 '풀림' 옆에 두면 그때 풀린 것처럼 읽힌다
   assert.match(b, /time=\{<When iso=\{i\.resolvedAt \?\? i\.openedAt\} \/>\}/);
-  assert.match(b, /i\.resolvedAt \? .\$\{INCIDENT_STATE\[i\.level\]\?\.text \?\? "사건"\} → \$\{RESOLUTION\[i\.resolution \?\? ""\] \?\? "풀림"\}. : "열림"/);
+  assert.match(b, /i\.resolvedAt \? .\$\{INCIDENT_STATE\[i\.level\]\?\.text \?\? "멈춤"\} → \$\{RESOLUTION\[i\.resolution \?\? ""\] \?\? "풀림"\}. : "열림"/);
   // 출처별 근거: 가운데 칸(상태 표지)이 폭 0 으로 눌려 글이 한 글자씩 쪼개지지 않게 바닥 폭
   assert.match(ui("components/provenance.tsx"), /<div className="min-w-40 flex-1 space-y-1\.5">\{children\}<\/div>/);
 });

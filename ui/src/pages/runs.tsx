@@ -51,13 +51,7 @@ function rowSteps(r: Run, line: RunLine, estop?: EstopCtx): NextStep[] {
   return steps.length > 0 || r.status !== "held" || code === undefined ? steps : liftSteps(nextSteps(code, r.projectId), estop);
 }
 
-const WORKTREE_NOTE = "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요";
-const WORKTREE_SUFFIX = " - " + WORKTREE_NOTE;
 const STORED_OUTCOME_SUFFIX = /\s*\((failed|cancelled|timeout|unavailable|rejected)\)(?=\s*(?:[.!]|$))/;
-
-function hasWorktreeNote(r: Run): boolean {
-  return r.kind === "delegate" && typeof r.summary === "string" && (r.summary === WORKTREE_NOTE || r.summary.endsWith(WORKTREE_SUFFIX));
-}
 
 /** 실행 줄 — 늘 두 줄(위: 종류 + 요약, 아래: 에이전트·모델·토큰·비용·id). 한 줄에 두면 긴 요약이 덧붙임을 폭 0 으로 눌러 칩이 세로로 쌓였다(가로 스크롤 없음). */
 /** estop: 모두 멈춤 맥락(ORB-324) — 부모 화면이 usePermit().estop 을 넘긴다. 없으면 예전처럼(저장된 글·길 그대로). */
@@ -81,14 +75,12 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
   const marked = numbered || new Set(rowWarnings.map((warnings) => [...warnings.values()].flat().join("·"))).size > 1;
   return (
     <div className="space-y-2">
-    {runs.some(hasWorktreeNote) && <Notice tone="warn">{WORKTREE_NOTE}</Notice>}
+    {/* 샌드박스 고지는 착수 카드 · 이슈 위임 칸 · 첫 세팅에서 한 번씩 - 실행 줄 · 실행 기록에서는 뺀다(ORB-432 F3, runLine 이 요약에서 걷는다) */}
     {[...safety].map(([text, warning]) => <Notice key={text} tone="warn"><span>{numbered && `경고 ${warning.number} · `}{[...warning.roles].join("·")} · {text}</span> <a href="#/exec" className="inline-flex min-h-6 items-center underline">실행 환경 보기</a></Notice>)}
     <ListGroup aria-label="실행 기록">
       {runs.map((r, i) => {
         const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? "확인 못 함");
-        const line = hasWorktreeNote(r)
-          ? runLine({ ...r, summary: r.summary === WORKTREE_NOTE ? "" : r.summary.slice(0, -WORKTREE_SUFFIX.length) }, estop?.now)
-          : runLine(r, estop?.now);
+        const line = runLine(r, estop?.now);
         const legacyOutcome = STORED_OUTCOME_SUFFIX.exec(line.text);
         const admission = r.outcome === "admission:ESTOP" && estop?.now === false ? undefined : /^admission:(\S+)$/.exec(r.outcome ?? "")?.[1];
         const inquiryCode = (line.reasonCode ?? line.code ?? admission ?? legacyOutcome?.[1])?.replace(/^admission:/, "");
@@ -119,7 +111,7 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
               </span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={20} className="text-xs font-medium text-foreground" />}
                 {r.brain && <span>모델 {r.brain}</span>}
-                {r.usage && <span className="tnum">토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}
+                {r.usage && <span className="tnum">토큰 입력 {num(r.usage.in)} · 출력 {num(r.usage.out)}</span>}
                 <span className="tnum">{cost}</span><IdChip id={r.id} max="6rem" className="min-h-6" />
               </span>} time={<When iso={r.startedAt} className="text-xs" />}
               action={change ? <Button size="sm" variant="ghost" asChild><a href={change}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button size="sm" variant="ghost" asChild><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />

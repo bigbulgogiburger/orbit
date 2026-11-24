@@ -75,8 +75,8 @@ export function unattendedOf(app: App, projectId: string | null): Unattended {
   const isolated = isolatedLocation(app, p.execLocation);
   const allowLocal = p.allowUnattendedLocal;
   if (isolated) return { ok: true, isolated, allowLocal, reason: "격리 실행 환경에서 돌아요" };
-  if (allowLocal) return { ok: true, isolated, allowLocal, reason: "무인 로컬 실행 허용 카드가 적용됐어요(격리 아님)" };
-  return { ok: false, isolated, allowLocal, reason: "격리 실행 환경도, 적용된 무인 로컬 실행 허용 카드도 없어요 - 실행 환경을 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요" };
+  if (allowLocal) return { ok: true, isolated, allowLocal, reason: "이 PC 무인 실행 허용 카드가 적용됐어요(격리 아님)" };
+  return { ok: false, isolated, allowLocal, reason: "무인 실행 조건이 없어요. 실행 환경을 docker 로 정하거나 이 PC 무인 실행을 허용해 주세요." }; // ORB-432 F4: 상태 → 다음 행동, 한 이름
 }
 
 // ESTOP — 자동 일, 위임(사람이 시작한 것도 — 새 시작과 진행 중 후보 검사 직전, ORB-145), 관측·오브 제안을 막는다.
@@ -106,9 +106,9 @@ export function unattendedAdmission(app: App, r: AdmissionRequest): Admission {
   // 여기부터는 격리 장소 덕에 열린 경우 — 격리 장소(docker)가 감싸는 것은 검사(watch)뿐이다.
   // 위임은 두뇌가 작업 사본을 고치므로 두뇌 자신도 격리 장소에서 돌아야 하고(검사는 프로젝트 장소가 감싼다), 정책 명령 루틴은 늘 이 PC 에서 돈다.
   if ((r.kind === "delegate" || r.kind === "observe-diagnose") && !isolatedLocation(app, brainLocationOf(app, r.brain))) {
-    return { ok: false, code: NO_ISOLATED, reason: "모델이 이 PC 에서 돌아요 - 무인 위임은 모델의 실행 환경도 격리 장소이거나 무인 로컬 실행 허용 카드가 있어야 해요" };
+    return { ok: false, code: NO_ISOLATED, reason: "모델이 이 PC 에서 돌아요 - 무인 위임은 모델의 실행 환경도 격리 실행 환경이거나 이 PC 무인 실행 허용 카드가 있어야 해요" };
   }
-  if (r.kind === "routine") return { ok: false, code: NO_ISOLATED, reason: "정책 명령 루틴은 이 PC 에서 돌아요 - 격리 장소만으로는 열지 않고 무인 로컬 실행 허용 카드가 있어야 해요" };
+  if (r.kind === "routine") return { ok: false, code: NO_ISOLATED, reason: "정책 명령 루틴은 이 PC 에서 돌아요 - 격리 실행 환경만으로는 열지 않고 이 PC 무인 실행 허용 카드가 있어야 해요" };
   return { ok: true };
 }
 registerAdmission("unattended", unattendedAdmission);
@@ -125,8 +125,8 @@ export function unattendedView(app: App, projectId: string, leadBrain: string | 
   return {
     isolated: u.isolated,
     allowLocal: u.allowLocal,
-    checks: say(unattendedAdmission(app, { ...base, kind: "watch" }), u.allowLocal ? "무인 로컬 실행 허용 카드로 자동 검사가 열려요" : "격리 실행 환경이 검사를 감싸 자동 검사가 열려요"),
-    delegate: say(unattendedAdmission(app, { ...base, kind: "delegate", brain: leadBrain }), u.allowLocal ? "무인 로컬 실행 허용 카드로 무인 위임·진단이 열려요" : "모델도 격리 장소에서 돌아 무인 위임·진단이 열려요"),
+    checks: say(unattendedAdmission(app, { ...base, kind: "watch" }), u.allowLocal ? "이 PC 무인 실행 허용 카드로 자동 검사가 열려요" : "격리 실행 환경이 검사를 감싸 자동 검사가 열려요"),
+    delegate: say(unattendedAdmission(app, { ...base, kind: "delegate", brain: leadBrain }), u.allowLocal ? "이 PC 무인 실행 허용 카드로 무인 위임·진단이 열려요" : "모델도 격리 실행 환경에서 돌아 무인 위임·진단이 열려요"),
   };
 }
 
@@ -200,8 +200,8 @@ export function raiseStuck(app: App, projectId: string, agentId: string, strikes
         "다시 시도를 고르면 멈춤을 풀고 실패 횟수를 0 으로 돌려요. 멈춤을 고르면 그대로 멈춰 둬요.",
       ].join("\n"),
       options: [
-        { answer: "approve", label: "다시 시도", effect: "멈춤을 풀고 실패 횟수를 0 으로 돌립니다. 다음 틱부터 다시 돕니다." },
-        { answer: "reject", label: "멈춤", effect: "그대로 멈춰 둡니다(기록만). 풀려면 새 카드를 받거나 에이전트 화면에서 풉니다." },
+        { answer: "approve", label: "다시 시도", effect: "멈춤을 풀고 실패 횟수를 0 으로 돌려요. 다음 정기 확인부터 다시 돌아요." }, // ORB-432: 새 카드부터(옛 카드는 화면 표)
+        { answer: "reject", label: "멈춤", effect: "그대로 멈춰 둬요(기록만). 풀려면 새 카드를 받거나 에이전트 화면에서 풀어 주세요." },
       ],
       recommend: null,
       payload: { projectId, agentId, holdId, runId, incidentId: incident.id },

@@ -156,7 +156,7 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
   const runTest = async () => {
     if (pending.current || loginWhy || addressWhy || needsReload) return;
     const values = { username: trimJenkinsCredential(username.current?.value ?? ""), token: trimJenkinsCredential(token.current?.value ?? "") };
-    if (/[\x00\r\n:]/.test(values.username) || /[\x00\r\n]/.test(values.token) || (!values.username && (changedHost || !usableCredentials.username)) || (!values.token && (changedHost || !usableCredentials.token))) {
+    if (/[\0\r\n:]/.test(values.username) || /[\0\r\n]/.test(values.token) || (!values.username && (changedHost || !usableCredentials.username)) || (!values.token && (changedHost || !usableCredentials.token))) {
       setError("사용자 이름과 토큰을 한 줄씩 넣어 주세요.");
       return;
     }
@@ -235,7 +235,7 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
         onPaste={e => {
           e.preventDefault();
           const value = trimJenkinsCredential(e.clipboardData.getData("text/plain"));
-          const allowed = value.length > 0 && value.length <= 1023 && !/[\x00\r\n]/.test(value);
+          const allowed = value.length > 0 && value.length <= 1023 && !/[\0\r\n]/.test(value);
           e.currentTarget.value = allowed ? value : "";
           setEntered(prev => ({ ...prev, [field]: allowed }));
           if (proof) forgetProof();

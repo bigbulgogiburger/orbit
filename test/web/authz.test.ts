@@ -153,7 +153,7 @@ test("ORB-196-authz: 모델 찾기(GET /api/brains/detect)는 전체 owner 만 -
   assert.equal((await call(ws.port, "/api/brains/detect")).status, 401);
 });
 
-test("reject: 무인 로컬 실행 허용 카드는 그 프로젝트 owner 만 내고 답한다 - approver 가 내거나 답하면 403, 무인 허용은 그대로(Codex r1)", async () => {
+test("reject: 이 PC 무인 실행 허용 카드는 그 프로젝트 owner 만 내고 답한다 - approver 가 내거나 답하면 403, 무인 허용은 그대로(Codex r1)", async () => {
   const { app, a, c, b, alpha } = await world();
   assert.equal((await c.post(`/api/projects/${alpha.id}/unattended`, {})).status, 403, "프로젝트 approver 가 무인 실행 카드를 냈다");
   assert.equal((await b.post(`/api/projects/${alpha.id}/unattended`, {})).status, 403, "구성원 아닌 사람이 무인 실행 카드를 냈다");

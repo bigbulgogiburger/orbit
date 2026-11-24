@@ -31,7 +31,7 @@ export function WorkDraftCard({ draft, chat, slotLabels, onCommit, refine = fals
   };
   return (
     <div className="space-y-3 rounded-lg border p-3" data-testid="work-draft">
-      <p className="text-sm font-medium">{refine ? "정리 결과를 확인하고 같은 이슈에 저장해 주세요. 저장한 뒤 위임할 에이전트를 고를 수 있어요." : "이슈 초안 - 확인하고 고친 뒤 [위임]를 눌러 주세요. 담당은 이 에이전트예요."}</p>
+      <p className="text-sm font-medium">{refine ? "정리 결과를 확인하고 같은 이슈에 저장해 주세요. 저장한 뒤 위임할 에이전트를 고를 수 있어요." : "이슈 초안 - 확인하고 고친 뒤 「위임」을 눌러 주세요. 담당은 이 에이전트예요."}</p>
       {notes && <Prose text={notes} className="text-xs text-muted-foreground" />}
       {draft.missing.length > 0 && <Notice tone="warn">확인 필요: {draft.missing.map((k) => slotLabels[k] ?? k).join(", ")}</Notice>}
       <label className="block space-y-1 text-xs font-medium">

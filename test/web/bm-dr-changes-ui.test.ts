@@ -48,8 +48,8 @@ test("DR: small patch starts expanded and same range redraw never rereads", asyn
   const row = nodes(tree).find(n => n.type === "button");
   assert.equal(row?.props["aria-expanded"], true);
   assert.match(text(tree), /<U\+202E>/);
-  assert.match(text(tree), /가림은 이 화면에만 적용돼요/);
-  assert.match(text(tree), /터미널의 git diff와 AI 리뷰의 diff 입력에는 같은 파일 내용이 들어갈 수 있어요/);
+  assert.match(text(tree), /비밀이거나 비밀인지 확인하지 못한 줄은 이 화면에서만 가려요/);
+  assert.match(text(tree), /터미널의 git diff와 AI 리뷰의 diff 입력에는 원래 내용이 들어갈 수 있어요/);
   for (let i = 0; i < 4; i++) { s.render(); s.effects(); }
   assert.equal(calls.length, 1);
 });

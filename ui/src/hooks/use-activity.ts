@@ -44,7 +44,7 @@ export function useActivityClock<T extends string | number | boolean | null>(sel
 }
 
 export function useVisibleActivity(runs: readonly ActivityRun[]): readonly ActivityRun[] {
-  const visible = useActivityClock(now => runs.map(run => activityVisible(run, now) ? "1" : "0").join(""));
+  const visible = useActivityClock(now => runs.reduce((key, run) => key + (activityVisible(run, now) ? "1" : "0"), ""));
   return useMemo(() => runs.filter((_, i) => visible[i] === "1"), [runs, visible]);
 }
 

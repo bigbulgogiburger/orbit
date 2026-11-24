@@ -96,11 +96,11 @@ test("ORB-273 하트비트: 무인 꺼짐 이유는 글(title 아님) + 「실�
   assert.doesNotMatch(row, /<a href="#\/exec"/, "모든 프로젝트가 쓰는 실행 환경 링크는 위 안내에 한 번만");
   assert.match(h, /showEnvironment && <a href="#\/exec"[^>]*>실행 환경<\/a>/);
   assert.match(row, /<a href="#\/projects\/prj-off"[^>]*>무인 실행 허용 요청<\/a>/, "프로젝트 줄에 그 프로젝트의 무인 실행 허용 요청 길이 없다");
-  assert.doesNotMatch(draw(ControlRow, { c: { ...off, unattended: { ...off.unattended, isolated: true }, dockerEngine: true }, onChanged() {} }), /무인 실행 허용 요청/, "격리 장소가 있는데 요청 길을 보인다");
+  assert.doesNotMatch(draw(ControlRow, { c: { ...off, unattended: { ...off.unattended, isolated: true }, dockerEngine: true }, onChanged() {} }), /무인 실행 허용 요청/, "격리 실행 환경이 있는데 요청 길을 보인다");
   // 건너뛴 깨움(no_isolated_executor): 이유 글과 같은 길이 펼치지 않아도(details 밖) 보인다
   const skipped = { id: "wk-1", agentId: null, projectId: "prj-off", source: "commit", work: "check", reason: "새 커밋", status: "skipped", coalesced: 0, runId: null, skipReason: "no_isolated_executor", outcome: null, error: null, attempt: 1, trigger: "auto", at: new Date().toISOString() };
   const visible = draw(WakeRow, { w: skipped }).replace(/<details[\s\S]*?<\/details>/g, "");
-  assert.match(visible, /격리 실행 환경도 무인 허용 카드도 없어요/);
+  assert.match(visible, /무인 실행 조건이 없어 건너뛰었어요/); // ORB-432 F4: 무인 실행 조건 한 문장 + 다음 행동
   assert.match(visible, /<a href="#\/exec"[^>]*>실행 환경<\/a>/);
   assert.match(visible, /<a href="#\/projects\/prj-off"[^>]*>무인 실행 허용 요청<\/a>/, "건너뛴 깨움에 같은 길이 없다");
   assert.match(src("heartbeat/reconcile.ts"), /body: `\$\{adm\.reason\}\\n\$\{t\.branch\} 에 새 커밋/);

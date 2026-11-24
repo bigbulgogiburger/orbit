@@ -84,7 +84,7 @@ test("ORB-363 묶음 순서는 일의 순서 - 결정(결정 대기 → 접수�
   assert.equal(labels.STATE.answered!.text, "접수됨 · 적용 대기");
   // 숫자 셋은 같은 피드에서 센다(ORB-317) · 머리 부제의 수도 같다
   assert.deepEqual(n.filter((x) => x.type === "Stat").map((s) => s.props.value), [2, 1, 2]);
-  assert.match(subtitle(n), /사람이 볼 일이 3건 있어요\./);
+  assert.match(subtitle(n), /확인할 일이 3건 있어요\./);
 });
 
 test("ORB-402 홈 숫자 상자를 같은 높이로 채우고 실행 기록 탭 이름을 맞춘다", () => {
@@ -113,7 +113,7 @@ test("ORB-402 늦게 받은 알림은 볼 일 수를 바꾸지 않고 알림 링
   const note = { id: "n1", title: "급한 알림", body: "확인해 주세요", ref: "#/agents/a1", severity: "warn", readAt: null };
   for (const notes of [[], [note]]) {
     const n = home({ dir, notes });
-    assert.match(subtitle(n), /사람이 볼 일이 1건/);
+    assert.match(subtitle(n), /확인할 일이 1건/);
     assert.equal(n.filter((x) => x.type === "Stat")[1]!.props.value, 1);
     assert.equal(n.filter((x) => x.type === "ListRow" && x.props.title === urgent.title && x.props.href === urgent.href).length, 1);
     if (notes.length) assert.equal(n.find((x) => x.type === "ListRow" && x.props.title === urgent.title)!.props.wrapTitle, true);
@@ -236,7 +236,7 @@ test("ORB-363 정한 예산을 한 줄로 - 지어내지 않는다", () => {
 test("ORB-363 머리 부제 - 읽는 중·못 읽음·N건·없음을 다른 말로", () => {
   assert.equal(empty.homeLead({ loading: true, failed: false, total: 0, agents: 1 }), "확인하는 중이에요.");
   assert.equal(empty.homeLead({ loading: false, failed: true, total: 0, agents: 1 }), "기다리는 일을 확인하지 못했어요.");
-  assert.equal(empty.homeLead({ loading: false, failed: false, total: 29, agents: 1 }), "사람이 볼 일이 29건 있어요.");
+  assert.equal(empty.homeLead({ loading: false, failed: false, total: 29, agents: 1 }), "확인할 일이 29건 있어요.");
   assert.equal(empty.homeLead({ loading: false, failed: false, total: 0, agents: 0 }), empty.quietLead(0));
   for (const s of [empty.homeLead({ loading: false, failed: false, total: 29, agents: 1 }), empty.quietLead(0), empty.quietLead(2)]) assert.ok(s.length <= 80, s);
   assert.equal(empty.homeQuiet({ firstSetup: true, setupDone: false, projects: 0, workLoaded: false, work: 0 }), "none");
@@ -406,7 +406,7 @@ test("ORB-402-21 uses the attention origin even when both separately loaded list
   assert.deepEqual(links("막힘·확인 필요"), ["#/work/ordinary"]);
   assert.deepEqual(links("출처 확인이 필요한 이슈"), ["#/work/unknown", "#/work/legacy"]);
   assert.deepEqual(links("모니터링이 만든 이슈"), ["#/work/new-monitor"]);
-  assert.match(subtitle(page), /사람이 볼 일이 1건/);
+  assert.match(subtitle(page), /확인할 일이 1건/);
   const unknownOnly = home({ dir: { attention: { ...base, items: [rows[2]] } } });
   assert.match(subtitle(unknownOnly), /출처를 확인하지 못한 이슈/);
   assert.doesNotMatch(subtitle(unknownOnly), /0건|없어요/);

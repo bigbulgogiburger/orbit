@@ -72,7 +72,7 @@ const WAKE_STATE: Record<string, StateMeta> = {
   failed: { sym: "✕", text: "실패", tone: "bad" },
 };
 const SKIP: Record<string, string> = {
-  no_isolated_executor: "격리 실행 환경도 무인 허용 카드도 없어요 - 검사는 사람이 누르세요",
+  no_isolated_executor: "무인 실행 조건이 없어 건너뛰었어요. 검사는 사람이 시작해 주세요.",
   no_project: "프로젝트가 없어졌어요",
   ESTOP: "모두 멈춤 중이라 건너뛰었어요",
   superseded: "더 새 변경이 와서 건너뛰었어요",
@@ -91,20 +91,20 @@ const KIND: Record<string, string> = { deps: "의존성", secrets: "비밀 스�
 
 export function unattendedTone(u: Unattended, dockerEngine: boolean | null | undefined): { tone: ToneName; sym: string; text: string } {
   // 격리 배지는 docker 엔진이 되는 것이 확인됐을 때만 — 안 되면 경고, 모르면 확인 전으로 보인다(모름을 통과처럼 보이지 않는다).
-  if (u.isolated && dockerEngine === true) return { tone: "ok", sym: "◆", text: "격리 장소에서 무인 실행" };
-  if (u.isolated && dockerEngine === false) return { tone: "warn", sym: "!", text: "docker 엔진이 안 돼요 - 격리 장소에서 못 돌아요" };
-  if (u.isolated) return { tone: "muted", sym: "?", text: "격리 장소 · docker 엔진 확인 전" };
-  if (u.allowLocal) return { tone: "warn", sym: "!", text: "무인 로컬 실행 허용(격리 아님)" };
+  if (u.isolated && dockerEngine === true) return { tone: "ok", sym: "◆", text: "격리 실행 환경에서 무인 실행" };
+  if (u.isolated && dockerEngine === false) return { tone: "warn", sym: "!", text: "docker 엔진이 안 돼요 - 격리 실행 환경에서 못 돌아요" };
+  if (u.isolated) return { tone: "muted", sym: "?", text: "격리 실행 환경 · docker 엔진 확인 전" };
+  if (u.allowLocal) return { tone: "warn", sym: "!", text: "이 PC 무인 실행 허용(격리 아님)" };
   return { tone: "muted", sym: "○", text: "무인 실행 꺼짐 · 변경은 알림만" };
 }
 
 /** 격리 장소인데 docker 엔진을 아직 모르거나 안 될 때 할 일(ORB-329 덧붙임 2) — 실행 장소 화면의 「검진」이 엔진을 확인한다. */
-export const ISOLATED_CHECK_TEXT = "실행 환경 화면에서 「헬스 체크」를 누르면 docker 엔진을 확인해요 - 되면 '격리 장소에서 무인 실행'으로 바뀌어요.";
+export const ISOLATED_CHECK_TEXT = "실행 환경 화면에서 「헬스 체크」를 누르면 docker 엔진을 확인해요 - 되면 '격리 실행 환경에서 무인 실행'으로 바뀌어요.";
 /** 검진은 전체 owner 만 된다(서버 mustOwner) — 그 밖의 사람에게는 누구에게 부탁할지(Codex 델타). */
-export const ISOLATED_CHECK_ASK = "docker 엔진을 아직 확인하지 않았어요 - 실행 환경 헬스 체크는 전체 owner 가 해요. 그분께 부탁해 주세요.";
+export const ISOLATED_CHECK_ASK = "docker 엔진을 아직 확인하지 않았어요 - 실행 환경 헬스 체크는 전체 owner 가 해요. 전체 owner 에게 부탁해 주세요.";
 
 /** 격리 장소도 무인 허용도 없을 때 할 일(ORB-273 — 이유가 title 에만 있었다): 글 + 「실행 장소」·「무인 실행 허용 요청」(그 프로젝트 화면). */
-export const NO_UNATTENDED_TEXT = "격리 실행 환경도, 적용된 무인 로컬 실행 허용 카드도 없어요 - 새 변경은 알리기만 하고 검사는 사람이 눌러요.";
+export const NO_UNATTENDED_TEXT = "무인 실행 조건이 없어요. 새 변경은 알리기만 하고 검사는 사람이 시작해요.";
 export function NoUnattendedNext({ projectId, showEnvironment = true }: { projectId: string | null; showEnvironment?: boolean }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -160,7 +160,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
     <section className="surface flex flex-col gap-4 p-5 sm:flex-row sm:items-end">
       <div className="min-w-0 flex-1">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <Power className="size-4 text-muted-foreground" aria-hidden="true" /> 비상 정지
+          <Power className="size-4 text-muted-foreground" aria-hidden="true" /> 모두 멈춤
         </h2>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">누르면 이 PC 의 Orbit 이 새 자동 실행·위임(사람이 시작한 것도)·배포를 바로 멈춰요. 「다시 돌리기」를 누르면 다시 돌아요.</p>
         <Field label="멈추는 이유(선택)" htmlFor="estop-reason">
@@ -293,7 +293,7 @@ function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
         <PowerActionButton enabled={r.enabled}
           disabled={routineWhy !== null}
           onAct={() => api("PATCH", `/api/routines/${enc(r.id)}`, { enabled: !r.enabled })}
-          confirm={!r.enabled && r.kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요. 무인 실행 조건(격리 장소·허용 카드)이 있을 때만 돌아요." : undefined}
+          confirm={!r.enabled && r.kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요. 무인 실행 조건(격리 실행 환경·허용 카드)이 있을 때만 돌아요." : undefined}
           confirmLabel="켜기"
           ok={r.enabled ? "껐어요" : "켰어요"}
           after={onChanged}
@@ -374,7 +374,7 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
       <ActionButton
         variant="outline"
         onAct={() => post("/api/routines", { projectId, kind, schedule: schedule.trim(), ...(kind === "custom" ? { command } : {}) })}
-        confirm={kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요(보안 샌드박스 아님). 무인 실행 조건(격리 장소·허용 카드)이 있을 때만 돌아요." : undefined}
+        confirm={kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요(보안 샌드박스 아님). 무인 실행 조건(격리 실행 환경·허용 카드)이 있을 때만 돌아요." : undefined}
         confirmLabel="추가"
         ok="정기 점검을 추가했어요"
         after={onChanged}
@@ -471,7 +471,7 @@ export function HeartbeatPage() {
           지난 확인에서 오류가 있었어요: {last.errors.join(" / ")}
         </Notice>
       )}
-      <Section title="누가 제어 중" description="프로젝트마다 담당 에이전트 하나가 지켜봐요. 담당이 없거나 쉬는 중이면 지켜보지 않아요.">
+      <Section title="프로젝트별 담당" description="프로젝트마다 담당 에이전트 하나가 지켜봐요. 담당이 없거나 쉬는 중이면 지켜보지 않아요.">
         {o.projects.length === 0 ? (
           <EmptyState compact title="아직 지켜볼 프로젝트가 없어요" hint="저장소를 붙이고 담당 에이전트를 두면 여기서 돌기 시작해요." action={<span className="secondary-actions contents"><NeedButtons actions={NEED_PROJECT.actions} /></span>} />
         ) : (

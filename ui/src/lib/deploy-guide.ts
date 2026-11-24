@@ -26,7 +26,7 @@ export function openDeployForm(doc: Pick<Document, "getElementById"> = document)
 
 /** 처음 연결하는 사람이 job 에 갖춰야 할 것 — 화면 체크리스트. */
 export const JENKINS_NEEDS: readonly string[] = [
-  "job 에 문자열 파라미터 ORBIT_DEPLOYMENT_ID 와 ORBIT_COMMIT 이 각각 하나씩 있어요(종류는 '문자열 매개변수' - 선택·텍스트 매개변수는 안 돼요).",
+  "job 에 문자열 매개변수 ORBIT_DEPLOYMENT_ID 와 ORBIT_COMMIT 이 하나씩 있어요. 선택·텍스트 매개변수는 안 돼요.",
   "Git 으로 ${ORBIT_COMMIT} 커밋을 받아 빌드해요 - 그래야 Jenkins 가 '이 커밋으로 빌드했다'(lastBuiltRevision)를 알려 줘 Orbit 이 맞는 커밋인지 확인해요.",
   "토큰을 만든 Jenkins 사용자에게 전체 읽기(Overall/Read)·job 읽기(Job/Read)·job 설정 읽기(Job/ExtendedRead - config.xml)·빌드(Job/Build) 권한이 있어요.",
   "(선택) 배포한 앱이 실제로 도는 커밋을 {\"commit\":\"<40자>\"} 모양 JSON 파일로 남기고 artifact 로 보관해요.",
@@ -96,8 +96,8 @@ export function targetOffConfirm(openCards: number): string {
 
 const CHECK_TEXT: Record<JobCheck["id"], { label: string; fix: string }> = {
   "repository-access": { label: "Jenkins 의 저장소 읽기 권한", fix: "Jenkins 의 SSH 공개 키를 저장소 배포 키로 등록했는지 또는 job 의 저장소 자격이 맞는지 직접 확인해 주세요." },
-  "param:ORBIT_DEPLOYMENT_ID": { label: "문자열 파라미터 ORBIT_DEPLOYMENT_ID", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_DEPLOYMENT_ID 를 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },
-  "param:ORBIT_COMMIT": { label: "문자열 파라미터 ORBIT_COMMIT", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_COMMIT 을 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },
+  "param:ORBIT_DEPLOYMENT_ID": { label: "문자열 매개변수 ORBIT_DEPLOYMENT_ID", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_DEPLOYMENT_ID 를 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },
+  "param:ORBIT_COMMIT": { label: "문자열 매개변수 ORBIT_COMMIT", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_COMMIT 을 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },
   "git:ORBIT_COMMIT": { label: "빌드가 ORBIT_COMMIT 커밋을 받음(Git)", fix: "Git Branch Specifier 를 ${ORBIT_COMMIT} 으로(Pipeline 은 checkout 의 branches 에 params.ORBIT_COMMIT) 바꿔 주세요. 안 하면 배포 결과가 '빌드 커밋 확인 못 함'이 돼요." },
   artifact: { label: "앱 확인 artifact 보관", fix: "빌드가 artifact 칸의 파일을 보관(archiveArtifacts · Archive the artifacts)하는지 확인해 주세요. 안 하면 '앱 자료 미확인'이 돼요." },
 };

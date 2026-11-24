@@ -292,7 +292,7 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
                     freeze={() => run.id}
                     onAct={(id) => post<{ outcome: string; reason?: string }>(`/api/runs/${enc(id)}/skill-proposal`, {})}
                     confirmTitle="이 실행에서 스킬을 제안받을까요?"
-                    confirm="이 위임의 기록(저장소 말고 이슈·요약·증거 id)을 모델에게 보내 '다시 쓸 만한 절차' 요약을 부탁해요. 별도 실행(스킬 요약)이라 예산 사전 검사를 거치고 비용이 따로 쌓여요(사람이 누른 일이라 비상 정지로는 막지 않아요 - 자동 요약만 멈춰요). 결과는 제안일 뿐 - 승인 카드를 적용해야 켜져요."
+                    confirm="이 위임의 기록(저장소 말고 이슈·요약·증거 id)을 모델에게 보내 '다시 쓸 만한 절차' 요약을 부탁해요. 별도 실행(스킬 요약)이라 예산 사전 검사를 거치고 비용이 따로 쌓여요. 사람이 누른 일이라 모두 멈춤으로는 막지 않아요(자동 요약만 멈춰요). 결과는 제안이고, 승인 카드를 적용해야 켜져요."
                     confirmLabel="요약 부탁"
                     ok={(r) => (r.outcome === "proposed" ? "스킬을 제안했어요 - 카드를 확인하세요" : heldToast(r.reason ?? r.outcome, "제안하지 못했어요"))}
                     after={onChange}

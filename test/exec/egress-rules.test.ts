@@ -48,7 +48,7 @@ for (const mode of ["context-error", "remote-engine", "remote-scheme"] as const)
 });
 
 test("reject: ORB95 r4 A SSH masks a composed infrastructure reason without changing its classification", async () => {
-  const secret = "원격 연결 실패(장소 고장) - ssh: connect to host fake.invalid port 22: Connection refused";
+  const secret = "원격 연결 실패(실행 환경 고장) - ssh: connect to host fake.invalid port 22: Connection refused";
   const bin = fakeBin(["ssh"], { ssh: { fail: true } });
   const db = openDb(":memory:");
   try {

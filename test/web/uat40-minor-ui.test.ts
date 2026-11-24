@@ -108,7 +108,7 @@ test("ORB-153 create labels automatic pickup as project lead only and start as t
   // 리뷰 H-1·PINT-3: 서버 사실대로 - 스스로 가져오기만 담당 에이전트만 효과가 있고(pickupProject 는 리드만),
   // 바로 시작은 담당이 가져온 이슈를 맡은 에이전트의 설정으로 정한다(start-card 일꾼이 pickupWorker 의 autoStart 를 읽는다).
   assert.equal(html.split("담당 에이전트만").length - 1, 1, "스스로 가져오기에만 '담당 에이전트만'이 붙어야 한다");
-  assert.match(html, /새 이슈를 스스로 가져와요[^(]*\(담당 에이전트만 효과가 있어요\.\)/);
+  assert.match(html, /새 이슈를 스스로 가져와요[^(]*\(담당 에이전트만 작동하는 설정이에요\.\)/); // ORB-432: '효과' → '작동'
   assert.match(html, /그 이슈를 맡은 에이전트\(담당 자신이나 담당의 직속\)의 이 설정으로 정해요/);
   // 바로 시작은 결정 권한(approver·owner)이 있는 사람이 Orbit 에서 만든 이슈만 - 그 밖(트래커 포함)은 승인을 묻는다(autoStartSource)
   assert.match(html, /Orbit 에서 결정 권한이 있는 사람이 만든 이슈만 바로 시작하고, 그 밖의 이슈\(트래커에서 가져온 것 포함\)는 승인을 물어요/);

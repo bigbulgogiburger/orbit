@@ -131,7 +131,7 @@ test("git 카드: 증거가 모이면 decide → 발급 후 decide(질문) → �
   assert.deepEqual((await repoItems(viewer)), [], "viewer 에게 git 결정이 왔다");
 
   (await issueGitCard(app, s.dir, "t"));
-  assert.deepEqual((await repoItems(owner)).map((i) => [i.kind, i.why]), [["decide", "이 변경을 머지해도 되는지 정해 주세요"]]);
+  assert.deepEqual((await repoItems(owner)).map((i) => [i.kind, i.why]), [["decide", "이 변경을 merge 할지 정해 주세요"]] /* ORB-432: 카드 글(해시)은 그대로, 홈 피드에서만 새 말 */);
   assert.deepEqual((await repoItems(viewer)), []);
 
   const st = (await cardState(app, s.dir));

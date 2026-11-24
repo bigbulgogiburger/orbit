@@ -29,7 +29,7 @@ test("변경 감시: 처음 틱은 기준만 잡고, 새 커밋이 오면 무인
   const [wk] = listWakes(w.app, { projectId: w.project.id });
   assert.deepEqual([wk?.source, wk?.work, wk?.status, wk?.skipReason, wk?.trigger], ["change", "watch", "skipped", "no_isolated_executor", "auto"]);
   assert.equal(wk?.target.head, head);
-  assert.match(wk?.error ?? "", /실행 환경을 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요/, "건너뛴 이유가 화면에 보일 글로 남지 않았다"); // ORB-291 S53: 다음 길을 말한다
+  assert.match(wk?.error ?? "", /무인 실행 조건이 없어요\. 실행 환경을 docker 로 정하거나 이 PC 무인 실행을 허용해 주세요/, "건너뛴 이유가 화면에 보일 글로 남지 않았다"); // ORB-291 S53: 다음 길을 말한다
   assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), [], "무인 조건 없이 검사 run 이 생겼다");
   const n = listNotifications(w.app, { projectId: w.project.id }).find((x) => x.kind === "heartbeat.watch");
   assert.equal(n?.severity, "warn");
@@ -40,7 +40,7 @@ test("변경 감시: 처음 틱은 기준만 잡고, 새 커밋이 오면 무인
   assert.equal(listWakes(w.app, { projectId: w.project.id }).length, 1);
 });
 
-test("reject: 접수만 된(적용 안 된) 무인 허용 카드로는 자동 검사를 하지 않는다", async () => {
+test("reject: 접수만 된(적용 안 된) 이 PC 무인 실행 허용 카드로는 자동 검사를 하지 않는다", async () => {
   const w = world();
   unattendedCard(w, false);
   await reconcile(w.app);

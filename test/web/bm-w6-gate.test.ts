@@ -56,7 +56,7 @@ test("결정 화면: 위임 후보의 범위면 그 이슈 이름을 머리에 �
   const r = ui("pages/repo.tsx");
   assert.match(r, /const asked = c\.work \?\? null;/);
   assert.match(r, /description=\{v \? <>\{asked && <><a href=[^>]*>\{asked\.title\}<\/a> · <\/>\}\{changeTotals === "failed" \? "파일 확인 못 함"/);
-  assert.match(r, /에이전트가 위임으로 만든 변경, 하트비트가 본 새 커밋, 트래커의 바깥 변경\(PR·MR\)에서 열면/);
+  assert.match(r, /<Why why="[^"]*두 커밋은 카드를 연 곳에서 정해져요\. 위임 변경, 하트비트가 본 새 커밋, 트래커의 바깥 변경\(PR·MR\) 중 하나예요\./);
 });
 
 test("실행 기록·하트비트·설정·첫 세팅: 같은 상태는 같은 이름으로, 줄이면서 사실을 빼지 않는다", () => {

@@ -15,7 +15,9 @@ export function ServerPick({ sources, projectId, selected, onSelect }: {
       {choices.map(({ source, why }, index) => {
         const reason = group + "-" + index;
         const target = source.connection.target;
-        const address = target?.alias ?? (target?.host && [target.user && target.user + "@", target.host, target.port && " · " + target.port].filter(Boolean).join(""));
+        const user = target?.user ? `${target.user}@` : "";
+        const port = target?.port ? ` · ${target.port}` : "";
+        const address = target?.alias ?? (target?.host && `${user}${target.host}${port}`);
         return <label key={source.id}
           className="grid min-w-0 grid-cols-[1rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1 rounded-lg border bg-card p-3 has-checked:border-primary has-checked:ring-1 has-checked:ring-inset has-checked:ring-primary sm:grid-cols-[1rem_minmax(0,1fr)_auto]">
           <input type="radio" name={group} disabled={why !== null} checked={selected === source.id}

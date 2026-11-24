@@ -127,6 +127,8 @@ export const PRIORITY: Record<string, { text: string; tone: ToneName }> = {
 
 export const MODE: Record<string, string> = { general: "일반", si: "SI(구축)", sm: "SM(운영)" };
 export const ROLE: Record<string, string> = { lead: "담당", builder: "구현", reviewer: "리뷰", qa: "QA", ops: "운영" };
+/** 에이전트 역할 원값 → 화면 이름. 한 화면의 두 고르기 칸이 같은 이름을 쓰게 한 곳에서(ORB-432). 표에 없으면 원값 그대로. */
+export const roleName = (role: string): string => (Object.hasOwn(ROLE, role) ? ROLE[role]! : role);
 export const PERSON_ROLE: Record<string, string> = { owner: "전체 owner(전체 설정 관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
 /** 프로젝트 구성원 역할 — 전체 owner 와 헷갈리지 않게 '프로젝트 owner'(ORB-244). */
 export const MEMBER_ROLE: Record<string, string> = { owner: "프로젝트 owner(관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
@@ -152,9 +154,18 @@ export const TARGET_STATE: Record<string, StateMeta> = {
 };
 export const COST_STATUS: Record<string, string> = { reported: "보고됨", estimated: "추정", unpriced: "가격 모름", subscription: "구독", none: "비용 없음" };
 export const ANSWER: Record<string, string> = { approve: "승인", reject: "거절", hold: "보류" };
+/** 홈 피드의 서버 글 '권장: <답>'을 승인 카드 목록과 같은 '추천: <답>'으로(ORB-432). 서버는 한글 답 이름을, 옛 빌드는 영어 원값을 보낸다. */
+/** 승인 카드 새 알림(approval.new): 옛 빌드가 저장한 제목 '결정 카드: …'과 본문을 지금 말로(ORB-432). 저장된 글은 그대로 두고 화면에서만 바꿔 보인다. */
+const OLD_APPROVAL_NOTICE_BODY = "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정돼요.";
+export const APPROVAL_NOTICE_BODY = "승인 카드에서 답한 뒤 「적용」을 눌러 주세요.";
+export function noticeText(n: { kind: string; title: string; body: string }): { title: string; body: string } {
+  if (n.kind !== "approval.new") return { title: n.title, body: n.body };
+  return { title: n.title.startsWith("결정 카드: ") ? `승인 카드: ${n.title.slice("결정 카드: ".length)}` : n.title, body: n.body === OLD_APPROVAL_NOTICE_BODY ? APPROVAL_NOTICE_BODY : n.body };
+}
+export const recommendLine = (body: string): string => body.replace(/^권장: (.+)$/, (_, a: string) => `추천: ${Object.hasOwn(ANSWER, a) ? ANSWER[a] : a}`);
 /** 승인 카드 종류(registerApprovalKind 전부) — 모르는 값은 코드를 그대로 보이지 않는다. */
 export const APPROVAL_KIND: Record<string, string> = {
-  "unattended-local": "무인 로컬 실행 허용",
+  "unattended-local": "이 PC 무인 실행 허용",
   "budget-raise": "예산 한도 올리고 재개",
   "delegate-start": "위임 착수",
   deploy: "Jenkins 배포 요청",

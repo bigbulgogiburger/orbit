@@ -26,7 +26,7 @@ const times = (s: string, re: RegExp): number => (s.match(new RegExp(re.source, 
 test("ORB-317 1·2 승인 접수 확인창: '다시 확인'을 한 번만 말하고, 보류는 '적용해야 생겨요'를 붙이지 않는다", () => {
   const approve = receiptConfirmText("approve", "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다.");
   assert.equal(times(approve, /다시 확인/), 1, approve);
-  assert.match(approve, /^접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요\. 접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 내요\.$/);
+  assert.match(approve, /^접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요\. 적용하면 조건을 다시 확인한 뒤 바로 반영해요\.$/); // ORB-432: 입력(옛 서버 글)은 그대로, 화면 글만 새 글
   const skill = receiptConfirmText("approve", "적용할 때 기준 판과 제안 바이트가 그대로인지 다시 확인하고 켭니다. 같은 이름의 옛 판은 은퇴합니다.");
   assert.equal(times(skill, /다시 확인/), 1, skill);
   // 효과 글이 다시 확인을 말하지 않으면 공통 안내가 말한다

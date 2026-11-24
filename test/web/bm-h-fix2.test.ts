@@ -58,11 +58,11 @@ test("리뷰 H-1·PINT-3·H-7 화면 글이 서버 사실과 같다 - 짧은 해
   const { START_MODE, ROLE_DOES } = setup;
   const P = labels.WORK_START_LABELS.pickup;
   // (가) 스스로 가져오기만 '담당 에이전트만'
-  assert.match(START_MODE.pickupHint, /담당 에이전트만 효과가 있어요/);
-  assert.match(START_MODE.notLead, /스스로 가져오기는 담당만 효과가 있어요/);
+  assert.match(START_MODE.pickupHint, /담당 에이전트만 작동하는 설정이에요/); // ORB-432: '효과' → '작동'(카드 답의 효력과 섞지 않음)
+  assert.match(START_MODE.notLead, /스스로 가져오기는 담당에게만 작동해요/);
   // (나) 바로 시작은 담당이 아니어도 효과가 있다 - '효과가 없어요'·'담당 에이전트만'이라고 하지 않는다
-  assert.doesNotMatch(START_MODE.notLead, /효과가 없어요/);
-  assert.match(START_MODE.notLead, /바로 시작은 이 에이전트가 담당의 직속일 때, 담당이 이 에이전트의 이슈를 가져오면 효과가 있어요/); // 서버 pickupCovers: 담당 없음·담당 자신·담당의 직속이 맡은 이슈만 가져간다
+  assert.doesNotMatch(START_MODE.notLead, /작동하지 않아요|효과가 없어요/);
+  assert.match(START_MODE.notLead, /바로 시작은 이 에이전트가 담당의 직속일 때, 담당이 이 에이전트의 이슈를 가져오면 작동해요/); // 서버 pickupCovers: 담당 없음·담당 자신·담당의 직속이 맡은 이슈만 가져간다
   assert.doesNotMatch(START_MODE.startHint, /담당 에이전트만/);
   assert.match(START_MODE.startHint, /그 이슈를 맡은 에이전트\(담당 자신이나 담당의 직속\)의 이 설정으로 정해요/);
   // (다) 결정 권한이 있는 사람이 만든 이슈만 · 그 밖(트래커 포함)은 승인
@@ -131,7 +131,7 @@ test("리뷰 H-6 역할 원값 표지의 툴팁은 '역할 원값' - 원인 코�
     assert.equal(hints[0]!.props.title, "역할 원값", `${r}: 역할 값에 원인 코드 툴팁`);
     // 담당이 아니면 두 선택이 언제 효과가 있는지 말한다(효과가 없다고 하지 않는다)
     const line = textOf(role.pick(r, () => {}));
-    if (r === "lead") assert.doesNotMatch(line, /담당만 효과가 있어요/);
+    if (r === "lead") assert.doesNotMatch(line, /담당에게만 작동해요|담당만 효과가 있어요/);
     else assert.ok(line.includes(setup.START_MODE.notLead), r);
   }
   assert.match(src("ui/src/components/agent-builder.tsx"), /\{ROLE\[value\]\}\n\s*<CodeHint code=\{value\} title="역할 원값" \/>/);
