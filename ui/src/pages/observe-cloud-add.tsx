@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { ConnectWizard } from "@/components/connect-wizard";
 import { ErrorState, NeedBox, Notice, PageHeader, PageSkeleton } from "@/components/common";
+import { ObserveAgentHelp } from "@/components/observe-agent-help";
 import { ServerChoice, ServerInput } from "@/components/server-fields";
 import { CLOUD_NAMES, ReadOnlyCloudHelp, type CliGuides } from "./observe-template";
 import { useApi } from "@/hooks/use-api";
@@ -92,7 +93,10 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
       {step === 1 ? <>
         {input("name", "이름", "주문 API 운영 서버", "목록과 알림에 이 이름으로 보여요.", true)}
         {projects.length > 0 && choice("project", "프로젝트", [["", "고르세요"], ...projects.map(p => [p.id, p.name] as [string, string])])}
-        {!!f.project && choice("agent", "맡을 에이전트", [["", "고르세요"], ...agents.map(a => [a.id, a.name] as [string, string])], "새 에러 이슈를 이 에이전트에게 맡겨요.")}
+        {!!f.project && <>
+          {choice("agent", "맡을 에이전트", [["", "고르세요"], ...agents.map(a => [a.id, a.name] as [string, string])], "새 에러 이슈는 이 에이전트가 담당해요.")}
+          <ObserveAgentHelp />
+        </>}
         {need && <NeedBox need={need} />}
         {kind === "cloudwatch" ? <>
           {input("region", "AWS 리전", "ap-northeast-2", "로그 그룹이 있는 리전이에요.", true)}

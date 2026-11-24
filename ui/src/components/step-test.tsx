@@ -20,7 +20,7 @@ const states: Record<StepTestState, string> = {
 
 function StepMark({ state }: { state: StepTestState }) {
   const Icon = state === "ok" ? Check : state === "fail" ? X : state === "run" ? LoaderCircle : state === "skip" ? Minus : Circle;
-  const color = state === "ok" ? "bg-ok text-white" : state === "fail" ? "bg-bad text-white"
+  const color = state === "ok" ? "bg-ok text-background" : state === "fail" ? "bg-bad text-background"
     : state === "ask" ? "text-primary" : state === "run" ? "text-[var(--live)]" : "text-subtle-foreground";
   return <span aria-hidden className={`grid size-5 shrink-0 place-items-center rounded-full ${color}`}><Icon className="size-3" /></span>;
 }

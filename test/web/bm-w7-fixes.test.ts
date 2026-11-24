@@ -310,11 +310,19 @@ test("상세 화면(에이전트·프로젝트)은 결정 목록을 따로 다�
 });
 
 test("모니터링: '모니터링 에이전트가 멈추면' 안내는 서버 규칙 그대로 - 이미 만든 이슈는 옮기지 않고, 받을 에이전트가 없으면 비워 둔다", () => {
-  const o = ui("pages/observe.tsx");
+  const ssh = ui("pages/observe-wizard.tsx");
+  const cloud = ui("pages/observe-cloud-add.tsx");
+  assert.match(ssh, /const agentField = \(\) => <>\s*\{select\("agentId"[\s\S]*?\{!!f\.projectId && <ObserveAgentHelp \/>\}/);
+  assert.match(ssh, /aria-label="읽을 로그 설정"[\s\S]*?\{agentField\(\)\}/);
+  assert.match(cloud, /\{!!f\.project && <>\s*\{choice\("agent"[^\n]*\n\s*<ObserveAgentHelp \/>/);
+  const o = ui("components/observe-agent-help.tsx");
   assert.match(o, /<summary className="cursor-pointer">모니터링 에이전트가 멈추면 새 이슈는 누구에게 가나요\?<\/summary>/);
   assert.match(o, /이 소스의 모니터링 에이전트가 일할 수 없으면\(멈춤·은퇴·멈춤 사유\), 새 에러 이슈는 프로젝트 담당\(lead\) 바로 아래의 운영 에이전트에게 먼저 가고,\s+없으면 바로 아래의 구현 에이전트에게 가요\./);
   assert.match(o, /둘 다 없거나 담당이 일할 수 없으면 맡은 에이전트 없이 만들어져 사람이 고르기를 기다려요\. 이미 만든 이슈의 담당은 바뀌지 않아요\./);
-  assert.doesNotMatch(o, /이슈를 맡은 에이전트가 멈추면/, "열린 이슈가 다른 에이전트에게 넘어간다고 말한다(서버는 옮기지 않는다)");
+  assert.match(o, /보고 대상은 <a href="#\/org" className="underline">조직의 에이전트 설정<\/a>에서 바꿀 수 있어요\./);
+  for (const page of [ui("pages/observe.tsx"), ssh, cloud, o]) {
+    assert.doesNotMatch(page, /이슈를 맡은 에이전트가 멈추면/, "열린 이슈가 다른 에이전트에게 넘어간다고 말한다(서버는 옮기지 않는다)");
+  }
   // 글이 기대는 서버 규칙(src/observe/group.ts routeAgent): 소스의 에이전트가 일할 수 있으면 그 에이전트, 아니면 활성 담당의 직속 ops → builder, 없으면 담당 없음
   const g = readFileSync(new URL("../../src/observe/group.ts", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(g, /const assigned = listAgents\(app, \{ projectId \}\)\.find\(a => a\.id === sourceAgentId && canWork\(a\)\);/);

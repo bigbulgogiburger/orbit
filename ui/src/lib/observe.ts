@@ -177,7 +177,8 @@ export function unreadableNext(next: ProblemNext | null | undefined, isOwner: bo
     case "host": return { hint: "서버 지문을 확인해야 읽을 수 있어요 - 「지금 읽기」로 지문을 받아 대조해 주세요.", retry: false, open: null };
     case "host-changed": return isOwner
       ? {
-        hint: "받은 지문은 대조용으로만 들어와요. 확인하기 전에는 확인된 지문이 바뀌지 않아요.", // #427 이유 글을 되풀이하지 않는다
+        // #427 이유 글을 되풀이하지 않는다
+        hint: "받은 지문은 대조용으로만 들어와요. 확인하기 전에는 확인된 지문이 바뀌지 않아요.",
         retry: false, open: null, scanHost: true,
       }
       : { hint: "전체 owner 에게 서버 지문 확인을 부탁하세요.", retry: false, open: null };
