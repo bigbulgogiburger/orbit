@@ -134,7 +134,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
   return { nodes, field, paste, change, focus, blur, undo, click, settle, render, location };
 }
 
-const common = ["lib/paste-connect.ts", "lib/connect-paste-fields.ts", "components/connect-paste.tsx"];
+const common = ["lib/route.ts", "lib/paste-connect.ts", "lib/connect-paste-fields.ts", "components/connect-paste.tsx"];
 const jenkins = ["components/deploy-wizard.tsx", "components/connect-wizard.tsx", "components/step-test.tsx", "components/connected.tsx", "components/param-table.tsx", ...common];
 const existingTarget = { id: "old", transport: { kind: "https" }, parameters: {} };
 const wizardParts = ["lib/server-wizard.ts", "lib/connect-steps.ts", "components/connect-wizard.tsx", "components/server-fields.tsx", "components/step-test.tsx", ...common];

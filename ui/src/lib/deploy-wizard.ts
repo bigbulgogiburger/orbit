@@ -53,7 +53,8 @@ export function jenkinsProof(verification: JenkinsVerification["verification"] |
 
 export const RESERVED_JENKINS_PARAMETERS = ["ORBIT_COMMIT", "ORBIT_DEPLOYMENT_ID"] as const;
 const validName = (name: string) => /^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(name) && !name.startsWith("ORBIT_");
-const validValue = (value: unknown): value is string => typeof value === "string" && value.length <= 200 && !/[\x00-\x1f]/.test(value) && !looksLikeJenkinsToken(value);
+const validValue = (value: unknown): value is string =>
+  typeof value === "string" && value.length <= 200 && ![...value].some(char => char.charCodeAt(0) < 32) && !looksLikeJenkinsToken(value);
 export const tableChoices = (definition: JobParameter): string[] =>
   definition.type === "enum" ? (definition.choices ?? []).filter(validValue) : definition.type === "fixed" ? ["true", "false"] : [];
 
