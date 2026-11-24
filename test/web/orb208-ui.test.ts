@@ -5,13 +5,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { runInNewContext } from "node:vm";
-import { transformSync } from "esbuild";
 import * as api from "../../ui/src/lib/api.ts";
 import * as brains from "../../ui/src/lib/brains.ts";
 import * as clarify from "../../ui/src/lib/clarify.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
+import { apiHarness } from "../helpers/use-api-mock.ts";
 
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
@@ -156,56 +155,15 @@ test("ORB-208-refresh useApi 는 refreshing 을 더하고, 머지 게이트 머�
   assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, gate\.refreshing, settling\)/);
 });
 
-/** 진짜 useApi 를 작은 React 대역으로 돌린다(use-api.test.ts 와 같은 방식) — 요청 완료 순서는 시험이 정한다. */
-function apiHarness() {
-  const slots: unknown[] = [];
-  const effects: { deps: unknown[]; cleanup?: (() => void) | undefined }[] = [];
-  const pending: (() => void)[] = [];
-  const requests: { resolve: (v: unknown) => void; reject: (e: unknown) => void }[] = [];
-  let slot = 0;
-  let effect = 0;
-  let tick = 0;
-  class ApiError extends Error { status = 500; }
-  const react = {
-    useState(initial: unknown) { const i = slot++; if (!(i in slots)) slots[i] = initial; return [slots[i], (v: unknown) => { slots[i] = typeof v === "function" ? (v as (x: unknown) => unknown)(slots[i]) : v; }]; },
-    useRef(initial: unknown) { const i = slot++; if (!(i in slots)) slots[i] = { current: initial }; return slots[i]; },
-    useCallback(fn: unknown) { return fn; },
-    useEffect(fn: () => (() => void) | undefined, deps: unknown[]) {
-      const i = effect++;
-      const prev = effects[i];
-      if (!prev || deps.some((v, n) => !Object.is(v, prev.deps[n]))) pending.push(() => { prev?.cleanup?.(); effects[i] = { deps, cleanup: fn() }; });
-    },
-  };
-  const module = { exports: {} as Record<string, unknown> };
-  runInNewContext(transformSync(ui("hooks/use-api.ts"), { loader: "ts", format: "cjs" }).code, {
-    module, exports: module.exports, Error, setInterval() {},
-    require(name: string) {
-      if (name === "react") return react;
-      if (name === "@/lib/api") return { ApiError, get: () => new Promise((resolve, reject) => requests.push({ resolve, reject })) };
-      if (name === "@/lib/store") return { changeStore: {}, sessionChangeStore: { get: () => null }, useStore: () => tick };
-      throw new Error(`Unexpected import: ${name}`);
-    },
-  });
-  const useApi = module.exports.useApi as (p: string | null) => { data: unknown; loading: boolean; refreshing: boolean };
-  return {
-    requests,
-    render(path: string | null = "/gate", nextTick = tick) {
-      slot = 0; effect = 0; tick = nextTick;
-      const r = useApi(path);
-      for (const f of pending.splice(0)) f();
-      return r;
-    },
-  };
-}
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 test("ORB-208-refresh useApi.refreshing - 처음 읽기는 loading(refreshing 아님), 데이터를 둔 채 다시 읽는 동안만 true, 끝나면 false", async () => {
   const h = apiHarness();
-  const first = h.render();
+  const first = h.render("/gate");
   assert.equal(first.loading, true);
   assert.equal(first.refreshing, false);
   h.requests[0]!.resolve("판정 1"); await settle();
-  assert.equal(h.render().refreshing, false);
+  assert.equal(h.render("/gate").refreshing, false);
   h.render("/gate", 1); // 서버가 "바뀌었다" — 다시 읽기 시작
   const during = h.render("/gate", 1);
   assert.equal(during.data, "판정 1", "다시 읽는 동안 보던 데이터를 비웠다");

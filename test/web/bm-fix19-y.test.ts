@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import { ApiError } from "../../ui/src/lib/api.ts";
 import * as clarify from "../../ui/src/lib/clarify.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import * as confirm from "../../ui/src/lib/confirm.ts";
@@ -48,7 +49,7 @@ function load(path: string, mocks: Record<string, unknown> = {}) {
     }),
     "@/lib/decision": decision, "@/lib/empty": empty, "@/lib/feed-motion": feedMotion, "@/lib/format": format,
     "@/lib/labels": labels, "@/lib/note-page": notePage, "@/lib/pickup": pickup, "@/lib/plain": plain, "@/lib/route": route,
-    "@/lib/run-text": runText, "@/lib/setup": setup, "@/lib/api": { enc: encodeURIComponent },
+    "@/lib/run-text": runText, "@/lib/setup": setup, "@/lib/api": { ApiError, enc: encodeURIComponent },
     "@/lib/session-change": { rolesForMe: () => ({ roles: null, foreign: false }) },
     "@/lib/store": { useStore: () => null, sessionStore: "session", sessionChangeStore: "changed" },
     ...mocks,
