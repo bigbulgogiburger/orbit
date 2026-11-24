@@ -142,8 +142,8 @@ test("ORB-252 거절 판단: GATE_CHANGED·TARGET_MOVED 는 코드 접두 없는
   assert.match(t, /판정이 바뀌었어요/);
   assert.doesNotMatch(refusalText("TARGET_MOVED: refs/heads/main 가 그 사이 움직였어요 - 바꾸지 않았다. 새로 고쳐 다시 판정하세요"), /TARGET_MOVED/);
   assert.doesNotMatch(refusalText("RECHECK_REQUIRED: 합친 결과 tree 가 판정 때와 달라요"), /RECHECK_REQUIRED/);
-  assert.match(refusalText("머지 게이트가 보류다: NO_REVIEW"), /보류예요/);
-  assert.match(refusalText("머지 게이트가 보류예요: NO_REVIEW"), /보류예요/);
+  assert.equal(refusalText("머지 게이트가 보류다: NO_REVIEW"), "merge 게이트가 보류예요. 합치지 않았어요. 판정을 다시 읽었어요.");
+  assert.equal(refusalText("머지 게이트가 보류예요: NO_REVIEW"), "merge 게이트가 보류예요. 합치지 않았어요. 판정을 다시 읽었어요.");
   assert.match(refusalText("모르는 거절"), /^모르는 거절 - 판정을 다시 읽었어요$/);
 
   const r = { hash: PASS.gateHash, text: t };

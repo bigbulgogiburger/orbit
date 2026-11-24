@@ -64,7 +64,7 @@ test("ORB-325 3 실행 기록 보류·실패 줄: 이유 문장은 말줄임으�
   const r = ui("pages/runs.tsx");
   assert.match(r, /const wrap = runHeadWraps\(r\);/);
   assert.match(r, /<span className=\{wrap \? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0\.5" : "flex min-w-0 items-center gap-2"\}>/);
-  assert.match(r, /<span className=\{wrap \? "min-w-0 flex-\[1_1_12rem\] break-keep text-sm text-muted-foreground \[overflow-wrap:anywhere\]" : "truncate text-sm text-muted-foreground"\} title=\{wrap \? undefined : text\}>/);
+  assert.match(r, /<span className=\{wrap \? "min-w-0 flex-\[1_1_12rem\] break-keep text-sm text-muted-foreground \[overflow-wrap:anywhere\]" : "truncate text-sm text-muted-foreground"\} title=\{line\.detail \?\? \(wrap \? undefined : text\)\}>/);
   assert.doesNotMatch(r, /<span className="truncate text-sm text-muted-foreground" title=\{(?:line\.)?text\}>/, "모든 줄을 말줄임 - 보류 이유가 '예' 한 글자로");
 });
 

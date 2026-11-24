@@ -222,7 +222,7 @@ export function issueApproval(app: App, i: IssueInput): Approval {
         kind: "approval.new",
         severity: "warn",
         title: `승인 카드: ${title}`.slice(0, 200), // ORB-432: 승인 카드를 '결정 카드'라 부르지 않는다(옛 알림은 화면 noticeText 가 바꿔 보인다)
-        body: "승인 카드에서 답한 뒤 「적용」을 눌러 주세요.",
+        body: "승인 카드에서 내용을 보고 정해 주세요.",
         ref: `#/approvals/${id}`,
         dedupeKey: `approval:${id}`,
       });

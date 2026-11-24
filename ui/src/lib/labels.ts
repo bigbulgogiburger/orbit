@@ -31,6 +31,7 @@ export const STATE: Record<string, StateMeta> = {
   superseded: { sym: "↻", text: "대체됨", tone: "muted" },
   running: { sym: "●", text: "실행 중", tone: "info" },
   succeeded: { sym: "✓", text: "성공", tone: "ok" },
+  "check-failed": { sym: "✕", text: "검사 실패", tone: "bad" },
   failed: { sym: "✕", text: "실패", tone: "bad" },
   cancelled: { sym: "○", text: "취소", tone: "muted" },
   held: { sym: "◇", text: "보류", tone: "warn" },
@@ -157,10 +158,11 @@ export const ANSWER: Record<string, string> = { approve: "승인", reject: "거�
 /** 홈 피드의 서버 글 '권장: <답>'을 승인 카드 목록과 같은 '추천: <답>'으로(ORB-432). 서버는 한글 답 이름을, 옛 빌드는 영어 원값을 보낸다. */
 /** 승인 카드 새 알림(approval.new): 옛 빌드가 저장한 제목 '결정 카드: …'과 본문을 지금 말로(ORB-432). 저장된 글은 그대로 두고 화면에서만 바꿔 보인다. */
 const OLD_APPROVAL_NOTICE_BODY = "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정돼요.";
-export const APPROVAL_NOTICE_BODY = "승인 카드에서 답한 뒤 「적용」을 눌러 주세요.";
+const PRE_ONE_ACT_NOTICE_BODY = "승인 카드에서 답한 뒤 「적용」을 눌러 주세요.";
+export const APPROVAL_NOTICE_BODY = "승인 카드에서 내용을 보고 정해 주세요.";
 export function noticeText(n: { kind: string; title: string; body: string }): { title: string; body: string } {
   if (n.kind !== "approval.new") return { title: n.title, body: n.body };
-  return { title: n.title.startsWith("결정 카드: ") ? `승인 카드: ${n.title.slice("결정 카드: ".length)}` : n.title, body: n.body === OLD_APPROVAL_NOTICE_BODY ? APPROVAL_NOTICE_BODY : n.body };
+  return { title: n.title.startsWith("결정 카드: ") ? `승인 카드: ${n.title.slice("결정 카드: ".length)}` : n.title, body: n.body === OLD_APPROVAL_NOTICE_BODY || n.body === PRE_ONE_ACT_NOTICE_BODY ? APPROVAL_NOTICE_BODY : n.body };
 }
 export const recommendLine = (body: string): string => body.replace(/^권장: (.+)$/, (_, a: string) => `추천: ${Object.hasOwn(ANSWER, a) ? ANSWER[a] : a}`);
 /** 승인 카드 종류(registerApprovalKind 전부) — 모르는 값은 코드를 그대로 보이지 않는다. */

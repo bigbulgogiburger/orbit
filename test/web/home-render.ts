@@ -36,17 +36,17 @@ function dirOf(o: DirOver = {}) {
   };
 }
 
-export function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?: unknown[]; reads?: string[]; brainResult?: unknown; responses?: Record<string, unknown>; viewer?: boolean; setFeed?: (feed: string) => void; activity?: { runs: ActivityRun[]; connected: boolean; error?: Error; loading?: boolean; disconnected?: boolean; data?: unknown }; source?: string } = {}) {
-  const module = { exports: {} as Record<string, any> };
+type HomeOptions = { dir?: DirOver; feed?: string; runs?: unknown[]; notes?: unknown[]; reads?: string[]; brainResult?: unknown; responses?: Record<string, unknown>; viewer?: boolean; setFeed?: (feed: string) => void; activity?: { runs: ActivityRun[]; connected: boolean; error?: Error; loading?: boolean; disconnected?: boolean; data?: unknown }; source?: string };
+
+function homeMocks(o: HomeOptions, now = Date.now()): Record<string, unknown> {
   const dir = dirOf(o.dir);
-  const mocks: Record<string, unknown> = {
-    react: { useMemo: (fn: () => unknown) => fn(), useState: (v: unknown) => [v, () => {}] },
+  return {
     "@/hooks/use-directory": { useDir: () => dir, MOOD_TEXT: { idle: "쉬는 중" } },
     "@/hooks/use-permit": { usePermit: () => ({ estop: {}, why: () => o.viewer ? "보기만 할 수 있어요" : null, whyCreate: () => o.viewer ? "보기만 할 수 있어요" : null, canCreate: () => !o.viewer }) },
     "@/hooks/use-route": { useQueryState: () => [o.feed ?? "all", o.setFeed ?? (() => {})] },
     "@/hooks/use-activity": { useActivity: () => ({ ...knownActivity, ...o.activity }) },
     "@/components/live-band": { LiveBand: "LiveBand" },
-    "@/hooks/use-api": { useApi: (p: string | null) => {
+    "@/hooks/use-api": { useNow: () => now, useApi: (p: string | null) => {
       if (p !== null) o.reads?.push(p);
       if (p === "/api/brains") return o.brainResult ?? ready({ brains: [] });
       if (p !== null && Object.hasOwn(o.responses ?? {}, p)) return ready(o.responses?.[p]);
@@ -55,6 +55,19 @@ export function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?
       return ready({ channels: [] });
     } },
     "@/lib/store": { useStore: () => null, bumpChange() {}, openCreate() {} },
+  };
+}
+
+export function homeHtml(now: number, o: HomeOptions) {
+  return activityRender(now, { components: ["../pages/home", "ui/tooltip"], wrapper: "TooltipProvider",
+    mocks: { ...homeMocks(o, now), "@/components/live-band": { LiveBand: () => null } } })("HomePage", {});
+}
+
+export function home(o: HomeOptions = {}) {
+  const module = { exports: {} as Record<string, any> };
+  const mocks: Record<string, unknown> = {
+    ...homeMocks(o),
+    react: { useMemo: (fn: () => unknown) => fn(), useState: (v: unknown) => [v, () => {}] },
     "@/lib/labels": labels, "@/lib/run-text": runText, "@/lib/plain": plain, "@/lib/empty": empty, "@/lib/route": route, "@/lib/setup": setup,
     "@/lib/format": format, "@/lib/decision": decision, "@/lib/feed-motion": feedMotion, "@/lib/note-page": notePage,
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },

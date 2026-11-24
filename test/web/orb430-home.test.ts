@@ -126,7 +126,7 @@ test("S6 moves all six counts to chips, queue headers, and the activity band", (
   assert.equal(nodes.some(n => n.type === "StateBadge" && n.props.text === "결정 대기 1"), true);
   assert.equal(nodes.some(n => n.type === "StateBadge" && n.props.text === "적용 대기 2"), true);
   assert.match(textOf(nodes.find(n => n.type === "ListGroup" && n.props.title === "막힘·확인 필요")?.props.action), /막힘 3 · 미확인 4 · 경고 5/);
-  assert.match(liveHtml(now, nodes.find(n => n.type === "LiveBand")!), /실행 중 6개/);
+  assert.match(liveHtml(now, nodes.find(n => n.type === "LiveBand")!), /class="lb-count">실행 중 6<\/span>/);
 });
 
 test("S6 decision rows are links for viewers and distinguish receipt from effective approval", () => {

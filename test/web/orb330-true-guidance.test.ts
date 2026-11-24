@@ -21,7 +21,7 @@ test("ORB-330 ①② 실행 환경 머리: docker 는 자동 검사, 무인 위�
   assert.match(note, /이 PC 무인 실행을 허용하면 이 PC에서도 자동으로 실행돼요\./);
   assert.match(note, /격리는 실행 환경 종류에 따라 정해져요\./);
   assert.doesNotMatch(note, /docker 에 둔 프로젝트만/);
-  assert.match(page, /<summary[^>]*>자동 실행 조건<\/summary>\s*<ul[^>]*>\{EXEC_AUTO_NOTE\.map/);
+  assert.match(page, /<summary[^>]*>무인 실행 조건<\/summary>\s*<ul[^>]*>\{EXEC_AUTO_NOTE\.map/);
   assert.match(page, /자동 검사는 네트워크 없이 docker 안에서 돌아요\. \$\{DOCKER_MODEL_NOTE\}/);
   assert.match(page, /자동 검사와 위임, 진단은 이 PC 무인 실행을 허용해야 해요\./);
   // 같은 화면 확인창·무인 허용 카드와 같은 말

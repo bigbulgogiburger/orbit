@@ -36,18 +36,31 @@ test("missing labels get safe fallbacks and a disconnected row has no moving orb
   assert.doesNotMatch(html, /data-mood="working"|class="[^"]*\btick\b|rl-project/);
 });
 
-test("live band has one status region, an empty state, and counts only running rows", () => {
+test("live band counts running and recent rows and distinguishes recent-only from empty", () => {
   const ended = { ...run, id: "run-ended", status: "succeeded", stage: "done", endedAt: at(-5) };
   const html = render("LiveBand", { runs: [ended], connected: true });
-  assert.match(html, /지금 일하는 에이전트가 없어요\. 이슈를 맡기면 여기에 한 줄씩 보여요\./);
-  assert.match(html, /href="#\/work">이슈 보기/);
-  assert.match(html, /끝났어요/);
+  assert.match(html, /class="lb-count">방금 끝남 1<\/span>/);
+  assert.match(html, /지금 도는 일은 없어요\. 아래는 방금 끝난 일이에요\./);
+  assert.doesNotMatch(html, /실행 중 0|지금 일하는 에이전트가 없어요|href="#\/work">이슈 보기/);
+  assert.equal([...html.matchAll(/끝났어요/g)].length, 1);
+  assert.equal([...html.matchAll(/4분 걸렸어요/g)].length, 1);
+  assert.doesNotMatch(html, /단계를 확인 못 했어요/);
+  const unknownStage = render("LiveBand", { runs: [{ ...ended, kind: "manual", stage: null }], connected: true });
+  assert.match(unknownStage, /단계 기록 없음/);
+  assert.doesNotMatch(unknownStage, /단계를 확인 못 했어요/);
+  const empty = render("LiveBand", { runs: [], connected: true });
+  assert.match(empty, /지금 일하는 에이전트가 없어요\. 이슈를 맡기면 여기에 한 줄씩 보여요\./);
+  assert.match(empty, /href="#\/work">이슈 보기/);
+  assert.doesNotMatch(empty, /lb-count|아래는 방금 끝난 일이에요/);
   assert.equal(html.match(/role="status"/g)?.length, 1);
   const many = Array.from({ length: 6 }, (_, i) => ({ ...run, id: `run-${i}` }));
   const overflow = render("LiveBand", { runs: many, connected: true });
-  assert.match(overflow, /실행 중 6개/);
+  assert.match(overflow, /class="lb-count">실행 중 6<\/span>/);
+  assert.doesNotMatch(overflow, /방금 끝남 0/);
   assert.match(overflow, /\+1명 더 보기/);
   const mixed = render("LiveBand", { runs: [ended, ...many.slice(0, 2)], connected: true });
+  assert.match(mixed, /class="lb-count">실행 중 2 · 방금 끝남 1<\/span>/);
+  assert.doesNotMatch(mixed, /지금 도는 일은 없어요|지금 일하는 에이전트가 없어요/);
   assert.ok(mixed.indexOf("끝났어요") > mixed.lastIndexOf("움직이는 중"));
 });
 
@@ -59,6 +72,8 @@ test("orbit track reads progress and uses data attributes for four and five step
   assert.match(render("OrbitTrack", { steps: steps.slice(0, 4) }), /data-fill="33"/);
   assert.doesNotMatch(html, /\sstyle=/);
   assert.match(render("OrbitTrack", { steps: [{ label: "리뷰", state: "now" }] }), /리뷰 한 단계만 하는 실행/);
+  assert.match(render("OrbitTrack", { steps: [], live: "ended" }), /단계 기록 없음/);
+  assert.match(render("OrbitTrack", { steps: steps.map(step => ({ ...step, state: "next" })), live: "failed" }), /aria-label="단계 기록 없음"/);
 });
 
 test("activity components use CSS tokens, finite motion and reduced-motion paths", () => {

@@ -56,7 +56,7 @@ function SecretInput({ target, field, reload, onBusyChange, actionVariant }: {ta
 /** 처음 연결하는 사람용 Jenkins job 준비 안내(ORB-221) — 필요한 것·토큰·Freestyle 순서·Pipeline 예시(복사). */
 export function JenkinsGuide() {
  const [copied,setCopied]=useState("");
- return <details className="rounded-md border bg-muted/30 p-3 text-sm"><summary className="cursor-pointer font-medium">Jenkins 준비하기 - 처음 연결하면 먼저 읽어 주세요</summary>
+ return <details className="min-w-0 rounded-md border bg-muted/30 p-3 text-sm"><summary className="cursor-pointer font-medium">Jenkins 준비하기 - 처음 연결하면 먼저 읽어 주세요</summary>
   <div className="mt-2 space-y-3">
    <div><p className="font-medium">job 에 필요한 것</p><ul className="list-disc space-y-1 pl-5">{JENKINS_NEEDS.map(x=><li key={x}>{x}</li>)}</ul></div>
    <p>{TOKEN_HOW}</p>
@@ -69,7 +69,7 @@ export function JenkinsGuide() {
 /** 대상 확인 결과 체크리스트(ORB-221) — 된 것 / 빠진 것 / 고치는 법을 한 번에. */
 export function CheckList({checks}:{checks:readonly JobCheck[]}) {
  const tone={ok:"ok",bad:"bad",warn:"warn",muted:"muted"} as const,sym={ok:"✓",bad:"✕",warn:"!",muted:"○"} as const; // 색만으로 구분하지 않게 기호도(ORB-255)
- return <ul aria-label="대상 확인 결과" className="space-y-1 text-sm">{checkLines(checks).map(c=><li key={c.id}><div className="flex flex-wrap items-center gap-2"><Tone tone={tone[c.tone]}><span aria-hidden="true">{sym[c.tone]}</span>{c.state}</Tone><span>{c.label}{c.required?"":" (추천)"}</span></div>{c.fix&&<p className="pl-2 text-xs text-muted-foreground">{c.fix}</p>}</li>)}</ul>;
+ return <ul aria-label="대상 확인 결과" className="space-y-1 text-sm">{checkLines(checks).map(c=><li key={c.id}><div className="flex flex-wrap items-center gap-2"><Tone tone={tone[c.tone]}><span aria-hidden="true">{sym[c.tone]}</span>{c.state}</Tone><span>{c.label}{c.required||c.tone==="muted"?"":" (추천)"}</span></div>{c.fix&&<p className="pl-2 text-xs text-muted-foreground">{c.fix}</p>}</li>)}</ul>;
 }
 /** 기본 배포 대상 정하기·풀기(ORB-233) — 켜지고 확인된 대상만. 끄거나 지우면 서버가 기본에서 뺀다. */
 function DefaultButton({t,projectId,isDefault,reload}:{t:DeployTarget;projectId:string;isDefault:boolean;reload:()=>void}){

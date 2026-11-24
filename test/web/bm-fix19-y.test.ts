@@ -8,6 +8,7 @@ import * as clarify from "../../ui/src/lib/clarify.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import * as confirm from "../../ui/src/lib/confirm.ts";
 import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
+import * as deployRulesHelp from "../../ui/src/lib/deploy-rules-help.ts";
 import * as deployText from "../../ui/src/lib/deploy-text.ts";
 import * as deployWizard from "../../ui/src/lib/deploy-wizard.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
@@ -262,7 +263,7 @@ function deployPanel({ settings = false, history = true, hasRepo = true, actionV
   const view = load("components/deploy.tsx", {
     "@/components/connect-paste": load("components/connect-paste.tsx", { "@/lib/paste-connect": pasteConnect }),
     "@/components/common": fields, "@/lib/confirm": confirm, "@/lib/concurrent": concurrent,
-    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": deployWizard,
+    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-rules-help": deployRulesHelp, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": deployWizard,
     "@/lib/form-why": formWhy, "@/lib/paste-connect": pasteConnect,
     "@/hooks/use-directory": { useDir: () => ({ projectOf: () => ({ repos: hasRepo ? [{ rootCommit: "r", name: "저장소" }] : [] }) }) },
     "@/hooks/use-api": { useApi: (p: string | null) => ({ data: p?.startsWith("/api/deploy/targets?") ? { targets: [target], canApprove, canConfigure: true } : undefined, reload: noop }) },

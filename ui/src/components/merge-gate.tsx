@@ -13,12 +13,12 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, get, post } from "@/lib/api";
-import { type GateFix, MERGE_OFF_TEXT, fixOf, humanApproveWhy, nothingMergeText } from "@/lib/check-help";
+import { type GateFix, MERGE_OFF_TEXT, endCommitInTargetText, fixOf, humanApproveWhy, nothingMergeText } from "@/lib/check-help";
 import { firstWhy } from "@/lib/form-why";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
 import { josa, ro } from "@/lib/plain";
-import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, MERGE_IN_PROGRESS_TEXT, MERGING_TEXT, activeRefusal, branchName, canSubmitMerge, canPush, canShowPush, gateChangedText, gateChips, humanReviewBody, mergeBody, mergedStateOf, needsHuman, nothingToMerge, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
+import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, MERGE_IN_PROGRESS_TEXT, MERGING_TEXT, activeRefusal, branchName, canSubmitMerge, canPush, canShowPush, gateChangedText, gateChips, gateReasonText, humanReviewBody, mergeBody, mergedStateOf, needsHuman, nothingToMerge, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
 import { bumpChange, sessionStore, useStore, withMergeRequest } from "@/lib/store";
 import type { ProjectMember } from "@/lib/types";
 
@@ -28,7 +28,7 @@ const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 - �
 export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
 // fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
-export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeInProgress = false, merging = false, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, onPushBusy, refusal: heldRefusal, targets, decisionHere = false, confirmedMerge }: { decisionHere?: boolean; confirmedMerge?: MergeResult; /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; settling?: boolean; mergeInProgress?: boolean; merging?: boolean; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void; targets?: Pick<MergeGate, "targetRef" | "branches"> & { holdReasons: MergeGate["explain"] } }) {
+export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeInProgress = false, merging = false, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, onPushBusy, refusal: heldRefusal, targets, decisionHere = false, confirmedMerge, openCardReady = false }: { openCardReady?: boolean; decisionHere?: boolean; confirmedMerge?: MergeResult; /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; settling?: boolean; mergeInProgress?: boolean; merging?: boolean; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void; targets?: Pick<MergeGate, "targetRef" | "branches"> & { holdReasons: MergeGate["explain"] } }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [lastResult, setLast] = useState<MergeResult | null>(null);
@@ -95,7 +95,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
         {holds.length > 0 ? <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
           <StateBadge k="HOLD" />
           <ul aria-label="보류 이유" className="mt-1 space-y-1 text-sm">
-            {holds.map(({ code, text }) => <li key={`${code}-${text}`}>{text}</li>)}
+            {holds.map(row => <li key={`${row.code}-${row.text}`}>{gateReasonText(row)}</li>)}
           </ul>
         </Notice> : <div className="flex flex-wrap items-center gap-2">
           <StateBadge k="HOLD" />
@@ -156,7 +156,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
                     ◇
                   </span>
                   <span className="min-w-0 flex-1 break-words">
-                    {x.text}
+                    {gateReasonText(x, openCardReady)}
                     {/* 서버가 '단추 없음'을 고른 줄(대상 가지가 움직임) — 「검사 실행」 대신 실제로 푸는 명령 한 줄(ORB-328 6) */}
                     {x.fix === "none" && (
                       <span className="mt-1 block text-xs text-muted-foreground" data-testid="target-moved-step">
@@ -315,9 +315,9 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
 
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2 text-xs text-muted-foreground">
           <Labeled label={`${branch} 끝`}><IdChip id={g.targetOid} max="7rem" /></Labeled>
-          <Labeled label="← head" className="ml-1"><IdChip id={g.head} max="7rem" /></Labeled>
-          <Labeled label="base" className="ml-1"><IdChip id={g.base} max="7rem" /></Labeled>
-          <Labeled label="합친 tree" className="ml-1">{g.resultTree ? <IdChip id={g.resultTree} max="7rem" /> : <Tone tone="warn">모름</Tone>}</Labeled>
+          <Labeled label="끝 커밋" className="ml-1"><IdChip id={g.head} max="7rem" /></Labeled>
+          <Labeled label="시작 커밋" className="ml-1"><IdChip id={g.base} max="7rem" /></Labeled>
+          <Labeled label="합친 결과" className="ml-1">{g.resultTree ? <IdChip id={g.resultTree} max="7rem" /> : <Tone tone="warn">모름</Tone>}</Labeled>
         </div>
 
         {merged ? (
@@ -328,7 +328,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
         ) : nothing ? (
           <>
             <Notice tone="info" icon={<CircleCheck className="size-4" />}>
-              <b>합칠 것이 없어요</b> - head 가 이미 {branch} 에 들어 있어요. 검사·리뷰를 다시 하지 않아도 돼요. 새 커밋이 오면 그 변경으로 다시 판정해요.
+              <b>합칠 것이 없어요</b>. {endCommitInTargetText(branch)} 검사·리뷰를 다시 하지 않아도 돼요. 새 커밋이 오면 그 변경으로 다시 판정해요.
             </Notice>
             <details className="rounded-lg p-4 ring-1 ring-border" data-testid="nothing-to-merge">
               <summary className="min-h-6 cursor-pointer text-sm font-semibold text-pretty">판정에 남은 안내 {g.explain.length}개 - 합칠 것이 없어 풀지 않아도 돼요</summary>

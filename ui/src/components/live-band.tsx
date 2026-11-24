@@ -28,6 +28,7 @@ export function LiveBand({ runs, connected, disconnected, loading, error, onRetr
   const visible = useVisibleActivity(runs);
   const running = visible.filter(run => run.status === "running");
   const recent = visible.filter(run => run.status !== "running");
+  const count = [running.length > 0 && `실행 중 ${running.length}`, recent.length > 0 && `방금 끝남 ${recent.length}`].filter(Boolean).join(" · ");
   const ordered = [...running, ...recent];
   const first = ordered.slice(0, LIMIT);
   const rest = ordered.slice(LIMIT);
@@ -41,7 +42,7 @@ export function LiveBand({ runs, connected, disconnected, loading, error, onRetr
   return <section className="live-band" aria-labelledby={titleId}>
     <header className="lb-head">
       <h2 id={titleId}>지금 · 방금 끝난 일</h2>
-      {state === null && !disconnected && <span className="lb-count"><span aria-hidden="true">{running.length}</span><span className="sr-only">실행 중 {running.length}개</span></span>}
+      {state === null && !disconnected && count && <span className="lb-count">{count}</span>}
       {disconnected && <span className="text-xs text-warn">실시간 끊김</span>}
       <span className="lb-hint">줄을 누르면 그 이슈로 가요</span>
       <a href="#/runs">실행 기록 →</a>
@@ -50,7 +51,10 @@ export function LiveBand({ runs, connected, disconnected, loading, error, onRetr
       <p>{state}</p>
       {error && onRetry && <button type="button" className="text-primary hover:underline" onClick={onRetry}>다시 읽기</button>}
     </div>}
-    {state === null && !disconnected && running.length === 0 && <div className="lb-empty">
+    {state === null && !disconnected && running.length === 0 && recent.length > 0 && <div className="lb-empty">
+      <p>지금 도는 일은 없어요. 아래는 방금 끝난 일이에요.</p>
+    </div>}
+    {state === null && !disconnected && ordered.length === 0 && <div className="lb-empty">
       <p>지금 일하는 에이전트가 없어요. 이슈를 맡기면 여기에 한 줄씩 보여요.</p>
       <a href="#/work">이슈 보기</a>
     </div>}

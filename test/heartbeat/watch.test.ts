@@ -40,6 +40,18 @@ test("변경 감시: 처음 틱은 기준만 잡고, 새 커밋이 오면 무인
   assert.equal(listWakes(w.app, { projectId: w.project.id }).length, 1);
 });
 
+test("회수 알림의 링크가 회수된 실행을 열어요", async () => {
+  let now = new Date("2026-11-25T00:00:00.000Z");
+  const w = world({ now: () => now });
+  const expired = startRun(w.app, { kind: "watch", projectId: w.project.id, leaseSec: 60 });
+  now = new Date(now.getTime() + 61_000);
+  const tick = await reconcile(w.app);
+  assert.equal(tick.reaped, 1);
+  const note = listNotifications(w.app, { projectId: w.project.id }).find(n => n.kind === "heartbeat.reaped");
+  assert.equal(note?.ref, `#/runs?run=${expired.id}`);
+  assert.equal(listRuns(w.app, { projectId: w.project.id }).find(r => r.id === expired.id)?.outcome, "lease-expired");
+});
+
 test("reject: 접수만 된(적용 안 된) 이 PC 무인 실행 허용 카드로는 자동 검사를 하지 않는다", async () => {
   const w = world();
   unattendedCard(w, false);

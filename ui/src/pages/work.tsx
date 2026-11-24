@@ -34,7 +34,7 @@ import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-ti
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 import { errorView, heldToast, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
-import { SANDBOX_TEXT, candidateText, delegateStage, storedReasonText, summaryBesideHead } from "@/lib/run-text";
+import { SANDBOX_TEXT, candidateText, delegateStage, runBadge, storedReasonText, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
 
@@ -487,7 +487,7 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true
   return (
     <li className="space-y-1.5 rounded-md px-3 py-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        <StateBadge k={r.status} />
+        <StateBadge k={runBadge(r, summary)} />
         <span className="min-w-0 flex-1 break-words text-sm font-medium" title={brainCode === "failed" ? brainCode : outcomeText(r.outcome)}>
           {outcomeText(r.outcome)}
         </span>

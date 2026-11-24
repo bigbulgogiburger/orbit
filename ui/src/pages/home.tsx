@@ -22,7 +22,7 @@ import { setupDone, showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref, parseHash, withQuery } from "@/lib/route";
 import { ATTENTION, noticeText, recommendLine, SEVERITY, STATE, type StateMeta, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
-import { appendRunReason, candidateText, codeIn, hideCodes, isCode, reviewBadge, runKindLabel, runLine, runNewsTitle, storedReasonText } from "@/lib/run-text";
+import { appendRunReason, candidateText, codeIn, hideCodes, isCode, runBadge, runKindLabel, runLine, runNewsTitle, storedReasonText } from "@/lib/run-text";
 import { holdText } from "@/pages/org";
 import { type EstopCtx, josa, liftSteps, nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
@@ -52,6 +52,8 @@ type FeedItem = {
   attKind?: AttentionItem["kind"];
   decisionKind?: "merge" | "deploy" | "server" | "skill" | "approval";
   run?: Run;
+  runState?: string;
+  detail?: string;
   /** 막힘 사유 코드(작은 표지)와 그 사유를 풀러 가는 길(ORB-291) — 본문에는 코드를 두지 않는다. */
   code?: string | null;
   steps?: NextStep[];
@@ -92,11 +94,10 @@ function attentionHoldCodes(i: AttentionItem): string[] | null {
 }
 
 /** 경보 카드 본문 — 결과 코드(rejected·unreadable)·낡음 코드(STALE_UNKNOWN)를 본문에 두지 않는다(ORB-255 Z-24). */
-function attentionBody(i: AttentionItem, estopNow?: boolean): string {
+function attentionBody(i: AttentionItem, line = i.run ? runLine(i.run) : undefined): string {
   // 예산 미설정 경보(#/budget)는 서버 글이 이미 이유 + 할 일이다
-  if (i.run && i.href !== "#/budget") {
-    const l = runLine(i.run, estopNow);
-    return appendRunReason(`${i.run.status === "failed" ? "실패" : "보류"}: ${l.text}`, l.reason);
+  if (i.run && line && i.href !== "#/budget") {
+    return appendRunReason(`${i.run.status === "failed" ? "실패" : "보류"}: ${line.text}`, line.reason);
   }
   if (i.code !== undefined) {
     const t = staleTextKnown(i.code);
@@ -162,12 +163,13 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
   const meta = ATTENTION[i.kind]!;
   const href = inAppHref(i.href);
   // 실행 보류의 사유 코드는 표지와 다음 길에 쓴다(ORB-291).
-  const code = i.run ? (runLine(i.run).reasonCode ?? codeIn(i.run.outcome) ?? codeIn(i.run.error)) : (attentionHoldCodes(i)?.find(isCode) ?? codeIn(i.why));
+  const line = i.run ? runLine(i.run, estop?.now) : undefined;
+  const code = i.run ? (line?.reasonCode ?? codeIn(i.run.outcome) ?? codeIn(i.run.error)) : (attentionHoldCodes(i)?.find(isCode) ?? codeIn(i.why));
   const decision = i.kind === "decide" || i.kind === "apply";
   const route = decision && href ? parseHash(href) : null;
   const kind = route?.name === "approval" ? i.cardKind : null;
   const title = attentionTitle(i);
-  const body = recommendLine(attentionBody(i, estop?.now));
+  const body = recommendLine(attentionBody(i, line));
   return {
     key: `att-${idx}-${i.href}`,
     group: "attention",
@@ -184,12 +186,13 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
       : kind === "observe-action" ? "server" : kind === "skill-activate" ? "skill" : "approval",
     href,
     notificationId: i.notificationId,
+    detail: line?.detail,
     code,
     steps: stepsOf(code, i.projectId, href, estop),
   };
 }
 
-function feedNotice(n: Notification): { title: string; body: string } {
+function feedNotice(n: Notification): { title: string; body: string; href?: string } {
   const copy = noticeText(n);
   const first = copy.body.split("\n")[0] ?? "";
   let body = storedReasonText(first);
@@ -211,7 +214,9 @@ function feedNotice(n: Notification): { title: string; body: string } {
       break;
     case "heartbeat.reaped":
       if (copy.title === "실행 하나가 끝을 알리지 못하고 사라졌어요") {
-        return { title: "실행이 끝났다는 신호 없이 멈췄어요.", body: "결과는 쓰지 않고 실패로 닫았어요." };
+        const runId = /^\S+ run (run-[a-z0-9-]+) [—-] 결과를 믿지 않아요\(실패로 닫음\)\.$/.exec(first)?.[1];
+        return { title: "실행이 끝났다는 신호 없이 멈췄어요.", body: "결과는 쓰지 않고 실패로 닫았어요.",
+          href: runId ? `#/runs?run=${encodeURIComponent(runId)}` : undefined };
       }
       break;
     case "tracker.sync":
@@ -231,8 +236,8 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
   for (const n of notes) {
     if (n.ref && monitoringHrefs.has(n.ref)) continue;
     const sev = SEVERITY[n.severity]!;
-    const href = inAppHref(n.ref);
     const copy = feedNotice(n);
+    const href = copy.href ?? inAppHref(n.ref);
     const steps = stepsOf(n.code ?? codeIn(n.body), n.projectId, href, estop);
     if (n.kind === "tracker.sync" && href === "#/trackers" && n.severity === "warn") steps.push({ text: "트래커 보기", href });
     items.push({
@@ -261,12 +266,13 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
     const agent = dir.agentOf(r.agentId);
     const what = runKindLabel(r);
     const line = runLine(r, estop?.now); // 결과 코드(unreadable·JENKINS_FAILURE…)를 본문에 그대로 두지 않는다(ORB-255)
+    const runState = runBadge(r, line.text);
     items.push({
       key: `r-${r.id}`,
       group: "news",
       filter: "run",
       label: r.status === "running" ? "일하는 중" : "실행 결과",
-      tone: r.status === "running" ? "info" : r.status === "succeeded" ? (reviewBadge(r, line.text) === null ? "ok" : "info") : r.status === "failed" ? "bad" : "muted",
+      tone: STATE[runState]?.tone ?? "muted",
       at: r.endedAt ?? r.startedAt,
       author: agent ? { kind: "agent", agent } : { kind: "system" },
       projectId: r.projectId,
@@ -274,6 +280,8 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
       body: appendRunReason(line.text, line.reason),
       href: r.agentId ? `#/agents/${encodeURIComponent(r.agentId)}` : "#/runs",
       run: r,
+      runState,
+      detail: line.detail,
     });
   }
   const news = items.filter((i) => i.group === "news").sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
@@ -286,7 +294,7 @@ const authorKey = (it: FeedItem): string => (it.author.kind === "agent" ? it.aut
 function RowBadge({ item }: { item: FeedItem }) {
   if (item.attKind === "decide") return <StateBadge k="open" />;
   if (item.attKind === "apply") return <StateBadge k="answered" />;
-  if (item.run) return <StateBadge k={reviewBadge(item.run, runLine(item.run).text) ?? item.run.status} />; // 끝난 AI 리뷰는 '성공'이 아니라 리뷰 결과로('지적 없음'은 승인이 아니다)
+  if (item.runState) return <StateBadge k={item.runState} />;
   return <Tone tone={item.tone}>{item.sym && <span aria-hidden="true">{item.sym}</span>}{item.label}</Tone>;
 }
 
@@ -308,7 +316,7 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
   const where = project && !item.title.startsWith(project.name) ? project.name : null;
   // 실행 비용은 문장이 아니라 덧붙임 끝 작은 글(값이 있을 때만, 예전 글 그대로)
   const cost = item.run && item.run.costUsd !== null ? `비용 $${item.run.costUsd.toFixed(4)}` : null;
-  const metaText = [who, where, item.body ? localizeTimes(item.body) : null, cost].filter(Boolean).join(" · ");
+  const metaText = [who, where, item.body ? localizeTimes(item.body) : null, cost].filter(Boolean).join(" · ") + (item.detail ? `\n${item.detail}` : "");
   const canRead = Boolean(canChange && item.unread && item.notificationId);
   return (
     <div>
@@ -415,7 +423,7 @@ function DecisionRow({ item, primary = false, readOnly = false }: { item: FeedIt
         {who}
       </span>
       {project && !item.title.startsWith(project) && <span>{project}</span>}
-      {recommendation ? <span className="text-ok">✓ 추천 승인</span> : body && <span>{localizeTimes(body)}</span>}
+      {recommendation ? <span className="text-ok">✓ 추천 승인</span> : body && <span title={item.detail}>{localizeTimes(body)}</span>}
     </span>
     <div className="d-end">
       <span className="d-status">

@@ -73,7 +73,9 @@ test("ORB-328 1~4 합칠 것이 없는 변경: 꺼진 「merge」 이유는 '합
   const nothing = renderGate({ blockers: [{ code: "ALREADY_MERGED", message: "이미 들어 있어요" }] });
   assert.ok(byId(nothing, "nothing-to-merge"), "합칠 것이 없는 게이트가 아니다(시험 전제)");
   const off = byId(nothing, "merge-off");
-  assert.equal(text(off), checkHelp.nothingMergeText("main"));
+  assert.equal(text(off), "합칠 것이 없어요. 끝 커밋이 이미 main branch에 들어 있어요.");
+  assert.ok(text(nothing).includes("끝 커밋이 이미 main branch에 들어 있어요. 검사·리뷰를 다시 하지 않아도 돼요."));
+  assert.doesNotMatch(text(nothing), /head 가 이미/);
   assert.equal(text(off).includes("풀어 주세요"), false, "위 '풀지 않아도 돼요'와 반대 말");
   const merge = nodes(nothing).find((n) => n.type === "ActionButton" && text(n).includes("merge"))!;
   assert.equal(merge.props.disabled, true, "판정 조건(canMerge)은 그대로");
@@ -85,6 +87,14 @@ test("ORB-328 1~4 합칠 것이 없는 변경: 꺼진 「merge」 이유는 '합
   const hold = renderGate({});
   assert.equal(text(byId(hold, "merge-off")), checkHelp.MERGE_OFF_TEXT);
   assert.ok(text(hold).includes("다른 작업 폴더에 열려 있어요"), "보통 보류에서는 체크아웃 안내가 남는다");
+});
+
+test("FIN4 RF1 열린 필수 지적의 보류 이유에서 처리할 두 답을 안내해요", () => {
+  const code = "REQUIRED_FINDING_OPEN";
+  const tree = renderGate({ reasons: [code], explain: [{ code, text: reasonText(code, null) }] });
+  const reasons = nodes(tree).find(n => n.props["aria-label"] === "보류 이유");
+  assert.match(text(reasons), /열린 필수 지적이 있어요\. ‘고쳤음’이나 ‘수용’으로 처리해 주세요\./);
+  assert.doesNotMatch(text(reasons), /처리하세요/);
 });
 
 test("ORB-328 5·6 대상 branch 움직임: TARGET_MOVED 도 같은 한 문장 - 사람 검토 칸은 위 줄을 가리키기만, 「검사 실행」 대신 합치는 명령", () => {

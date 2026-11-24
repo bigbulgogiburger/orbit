@@ -138,7 +138,9 @@ test("ORB-315 재확인 T073: 위임 기록은 오류와 요약을 둘 다 보�
   assert.match(work, /const summary = candidateText\(r\.summary \?\? ""\);\s*const besideHead = r\.error && summary \? summaryBesideHead\(summary, outcomeText\(r\.outcome\)\) : null;/);
   assert.match(work, /\{besideHead !== null && <p[^>]*>\{localizeDayStarts\(besideHead\)\}<\/p>\}/);
   // Codex d2: 머리와 앞머리만 같으면 뒤 설명은 남긴다 — 같은 말만 빼고, 다른 말은 그대로
-  assert.equal(summaryBesideHead("시작 전 확인에서 멈췄어요. 이슈는 할 일로 남아요.", "시작 전 확인에서 멈췄어요"), "이슈는 할 일로 남아요.", "뒤 설명까지 숨겼다");
+  for (const sep of [". ", " — "]) {
+    assert.equal(summaryBesideHead(`시작 전 확인에서 멈췄어요${sep}이슈는 할 일로 남아요.`, "시작 전 확인에서 멈췄어요"), "이슈는 할 일로 남아요.", "뒤 설명까지 숨겼다");
+  }
   assert.equal(summaryBesideHead("사전 검사에서 막혔어요", "사전 검사에서 막혔어요 - 예산"), null, "같은 말을 두 번 보인다");
   assert.equal(summaryBesideHead("후보 브랜치는 남아 있어요", "검사 직전 보류"), "후보 브랜치는 남아 있어요");
   assert.equal(summaryBesideHead("사전 검사에서 막혔어요요약", "사전 검사에서 막혔어요"), "사전 검사에서 막혔어요요약", "낱말 중간에서 잘랐다");

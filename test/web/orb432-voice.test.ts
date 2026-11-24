@@ -92,8 +92,10 @@ test("ORB-432 F2 승인 카드 새 알림은 '승인 카드:'로 - 옛 알림의
   assert.doesNotMatch(n?.body ?? "", /Orbit 웹의|하세요/, "웹 안에서 'Orbit 웹의', 명령형 '-하세요'를 쓰지 않는다");
   // 옛 빌드가 저장한 알림 - 글은 그대로, 보일 때만 지금 말로
   const old = { kind: "approval.new", title: "결정 카드: 공수 확정", body: "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정돼요." };
-  assert.deepEqual(noticeText(old), { title: "승인 카드: 공수 확정", body: "승인 카드에서 답한 뒤 「적용」을 눌러 주세요." });
-  assert.equal(n?.body, "승인 카드에서 답한 뒤 「적용」을 눌러 주세요.", "새 알림과 옛 알림이 같은 글로 보인다");
+  const expected = { title: "승인 카드: 공수 확정", body: "승인 카드에서 내용을 보고 정해 주세요." };
+  assert.deepEqual(noticeText(old), expected);
+  assert.deepEqual(noticeText({ ...old, title: expected.title, body: "승인 카드에서 답한 뒤 「적용」을 눌러 주세요." }), expected);
+  assert.equal(n?.body, expected.body, "새 알림과 옛 두 알림이 같은 글로 보인다");
   assert.deepEqual(noticeText({ ...old, kind: "delegate.held" }), { title: old.title, body: old.body }, "다른 종류의 알림은 건드리지 않는다(머지 결정 카드 알림 등)");
   assert.match(ui("pages/home.tsx"), /const copy = noticeText\(n\);[\s\S]*const copy = feedNotice\(n\);[\s\S]*title: copy\.title,/);
 });

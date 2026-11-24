@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { activityRender } from "../helpers/activity-render.ts";
 import { bannedHits } from "../helpers/voice.ts";
-import { att, home, src, subtitle, textOf } from "./home-render.ts";
+import { att, home, homeHtml, src, subtitle, textOf } from "./home-render.ts";
 import { approvalDecisionWhy } from "../../ui/src/lib/one-act-card.ts";
 import { runLine, storedSummaryText } from "../../ui/src/lib/run-text.ts";
 import { cardBadge } from "../../ui/src/lib/skills.ts";
@@ -14,6 +14,13 @@ const base = {
   status: "succeeded", usage: null, costUsd: null, costStatus: "none",
   error: null, startedAt: iso, endedAt: iso,
 };
+
+// Read the rendered badge cell. Its symbol is inside a separate, aria-hidden span.
+const badgeCells = (html: string) => [...html.matchAll(/data-list-row-end=""[^>]*>([\s\S]*?)<span data-list-row-time=/g)].map(match => match[1]!);
+function assertCheckFailedBadge(cell: string) {
+  assert.match(cell, /<span aria-hidden="true">✕<\/span>검사 실패<\/span>/);
+  assert.doesNotMatch(cell, /성공/);
+}
 
 test("FIN3 RF1 실행 줄 360px: 검사 실패와 AI 지적은 말줄임 없이 줄을 바꿔 보인다", () => {
   const runs = [
@@ -38,9 +45,51 @@ test("FIN3 RF1 실행 줄 360px: 검사 실패와 AI 지적은 말줄임 없이 
     assert.match(summary[1]!, /overflow-wrap:anywhere/);
     assert.match(summary[2]!, expected);
     assert.doesNotMatch(summary[1]!, /text-ellipsis|\btruncate\b/);
-    assert.doesNotMatch(row, /✓ 성공/);
+    if (i < 2) assertCheckFailedBadge(badgeCells(row)[0]!);
+    else assert.match(badgeCells(row)[0]!, /지적 있음/);
   }
   assert.match(rows[0]!, /커밋 <code[^>]*>cf862a597f22<\/code>/);
+  const news = homeHtml(now, { feed: "run", runs });
+  const badges = badgeCells(news);
+  assert.equal(badges.length, 3);
+  for (const cell of badges.slice(0, 2)) assertCheckFailedBadge(cell);
+  assert.match(badges[2]!, /지적 있음/);
+  assert.doesNotMatch(badges[2]!, /성공/);
+});
+
+test("FIN4 RF1 홈 막힘과 실행 기록의 예산 보류 줄은 계산식을 풍선말로만 보여요", () => {
+  const detail = "shop-api 실행 횟수 하루(UTC): 사용 6 + 도는 0 / 6";
+  const reason = `실행 횟수 한도 직전이라 자동 일을 건너뛰었어요(${detail}) - 남은 자리는 사람이 시작하는 위임에 남겨 둬요`;
+  const budget = { ...base, id: "run-spare", kind: "skill-summary", status: "held", outcome: "BUDGET_SPARE",
+    summary: "시작 전 확인에서 멈춰 요약하지 않았어요", error: reason };
+  const now = Date.parse(iso);
+  const alert = { ...att("alert", "#/runs", "스킬 요약"), run: budget, why: reason };
+  const homePage = homeHtml(now, { feed: "alert", dir: { attention: { items: [alert], summary: { running: 0 } } } });
+  const render = activityRender(now, { components: ["../pages/runs", "ui/tooltip"], wrapper: "TooltipProvider",
+    mocks: { "@/hooks/use-api": { useNow: () => now } } });
+  // RunsPage와 프로젝트 최근 실행이 이 컴포넌트를 그려요.
+  const runRows = render("RunRows", { runs: [budget], showAgent: false });
+  for (const html of [homePage, runRows]) {
+    assert.match(html, /실행 횟수 한도 때문에 스킬 요약을 건너뛰었어요\. 남은 횟수는 사람이 시작하는 위임에 남겨 둬요\./);
+    const titles = [...html.matchAll(/\btitle="([^"]*)"/g)].map(match => match[1]);
+    assert.ok(titles.some(title => title?.includes(detail)), "정확한 계산은 풍선말에 남아요");
+    assert.doesNotMatch(html.replace(/<[^>]*>/g, ""), /사용 6 \+ 도는 0 \/ 6|시작 전 확인에서 멈춰 요약하지 않았어요/);
+    assert.match(html, /href="#\/budget"[^>]*>예산 보기/);
+  }
+});
+
+test("FIN4 RF1 홈의 옛 회수 알림도 그 실행을 여는 링크가 돼요", () => {
+  const old = { id: "n-old", kind: "heartbeat.reaped", severity: "warn", title: "실행 하나가 끝을 알리지 못하고 사라졌어요",
+    body: "delegate run run-mwv6oazm-abcd1234 - 결과를 믿지 않아요(실패로 닫음).", projectId: null, ref: "#/runs", at: iso, readAt: iso };
+  const current = { ...old, id: "n-new", title: "실행이 끝났다는 신호 없이 멈췄어요.", body: "결과는 쓰지 않고 실패로 닫았어요.",
+    ref: "#/runs?run=run-current" };
+  const older = { ...old, id: "n-older", body: old.body.replace("run-mwv6oazm-abcd1234 - ", "run-earlier — ") };
+  const html = homeHtml(Date.parse(iso), { feed: "notice", notes: [old, older, current] });
+  assert.match(html, /href="#\/runs\?run=run-mwv6oazm-abcd1234"/);
+  assert.match(html, /href="#\/runs\?run=run-current"/);
+  assert.match(html, /href="#\/runs\?run=run-earlier"/);
+  assert.match(html, /결과는 쓰지 않고 실패로 닫았어요\./);
+  assert.doesNotMatch(html, /delegate run|결과를 믿지 않아요/);
 });
 
 test("FIN3 RF1 홈에는 확인할 일의 합계와 GitLab 연결을 확인할 길이 함께 보인다", () => {
@@ -82,6 +131,7 @@ test("FIN3 RF1 화면 문구에 이미 걷어낸 낱말이 돌아오지 않는�
     "pages/home.tsx", "pages/work.tsx", "pages/repo.tsx", "pages/runs.tsx", "pages/heartbeat.tsx", "pages/budget.tsx",
     "components/live-band.tsx", "components/merge-gate.tsx", "components/provenance.tsx",
     "lib/activity-view.ts", "lib/decision.ts", "lib/one-act-card.ts", "lib/permissions.ts",
+    "lib/check-help.ts", "lib/merge-gate.ts", "lib/card-text.ts",
     "lib/run-text.ts", "lib/plain.ts", "lib/labels.ts", "lib/skills.ts", "lib/budget-view.ts",
   ];
   const removed: [string, RegExp][] = [

@@ -19,7 +19,7 @@ import { COST_STATUS } from "@/lib/labels";
 import { DEFAULT_RUN_FILTER, type RunFilter, runsQuery } from "@/lib/run-filter";
 import { runChangeStore, sessionChangeStore } from "@/lib/store";
 import { runsEmpty, runsListEmpty } from "@/lib/empty";
-import { type RunLine, reviewBadge, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
+import { type RunLine, runBadge, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
 import type { ActivityRun } from "@/lib/activity";
@@ -99,9 +99,6 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
         const kind = runKindLabel(r);
         const prefix = text.startsWith(`${kind}를 `) ? `${kind}를 ` : `${kind} `;
         const summary = text === kind ? "" : text.startsWith(prefix) ? text.slice(prefix.length) : text;
-        const review = reviewBadge(r, line.text);
-        const checkFailed = r.status === "succeeded" && r.kind === "delegate" && r.outcome === "candidate"
-          && (r.refs.checkState === "FAILED" || text.startsWith("검사 실패."));
         const commit = line.hash;
         const change = r.projectId && typeof r.refs.repoRoot === "string" && r.refs.repoRoot !== ""
           ? candidateCardHref(`#/projects/${enc(r.projectId)}/repos/${enc(r.refs.repoRoot)}`, typeof r.refs.commit === "string" ? r.refs.commit : null, typeof r.refs.base === "string" ? r.refs.base : null) : null;
@@ -112,7 +109,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
               {/* 보류·실패 줄의 이유 문장은 접어서 다 보인다 — 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게(ORB-325 3) */}
               <span className={wrap ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" : "flex min-w-0 items-center gap-2"}>
                 <span className="shrink-0 text-sm font-medium">{kind}</span>{" "}
-                <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={wrap ? undefined : text}>
+                <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={line.detail ?? (wrap ? undefined : text)}>
                   {summary}
                 </span>
                 {!line.reason && <CodeHint code={inquiryCode} />}
@@ -122,8 +119,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
                   <Tone key={warning} tone="warn"><span aria-hidden="true">▲</span> 격리 약함 · {roles.join("·")}{numbered && ` · 경고 ${safety.get(warning)!.number}`}</Tone>
                 ))}
                 {live ? <span className="work-live-status"><LiveRunLine run={live} connected={connected} variant="row" /></span>
-                  : checkFailed ? <Tone tone="bad"><span aria-hidden="true">✕</span> 검사 실패</Tone>
-                  : <StateBadge k={review ?? r.status} />}
+                  : <StateBadge k={runBadge(r, line.text)} />}
               </span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={20} className="text-xs font-medium text-foreground" />}
                 {live?.project?.name && <span className="rl-project max-w-full truncate" title={live.project.name}>{live.project.name}</span>}

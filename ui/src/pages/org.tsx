@@ -16,7 +16,7 @@ import { ActivityStatus } from "@/components/live-pulse";
 import { RunLine } from "@/components/run-line";
 import { useActivity } from "@/hooks/use-activity";
 import type { ActivityRun } from "@/lib/activity";
-import { delegateStage, runKindLabel, runLine, runSteps, reviewBadge } from "@/lib/run-text";
+import { delegateStage, runKindLabel, runLine, runSteps, runBadge } from "@/lib/run-text";
 import { candidateRunHref, waitsOn, WORK_START_LABELS } from "@/lib/pickup";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS, STATE, roleName, type StateMeta } from "@/lib/labels";
@@ -356,7 +356,7 @@ export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
     const next = href ? { href, label: "바뀐 내용 보기" } : r.workItemId ? { href: `#/work/${enc(r.workItemId)}`, label: "이슈 보기" } : null;
     return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 hover:underline">
       <span className="shrink-0">{runKindLabel(r)}</span>{" "}
-      <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">{line.text}</span>
+      <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]" title={line.detail}>{line.text}</span>
     </a>} wrapTitle
       meta={<span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
         <CodeHint code={line.code} /><CodeHint code={commit} title="변경을 담은 커밋" />
@@ -368,7 +368,7 @@ export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
         {typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}
         {typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}
       </span>}
-      badges={<StateBadge k={reviewBadge(r, line.text) ?? r.status} />}
+      badges={<StateBadge k={runBadge(r, line.text)} />}
       time={<span className="inline-flex max-w-full flex-wrap items-center justify-end gap-x-2 gap-y-1"><When iso={r.startedAt} /><IdChip id={r.id} className="min-h-6" /></span>}
       action={next ? <span className="px-3 pb-2 sm:pb-0 sm:pt-2"><Button asChild size="sm" variant="outline"><a href={next.href}>{next.label}</a></Button></span> : undefined} />;
   };

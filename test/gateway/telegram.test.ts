@@ -362,6 +362,7 @@ test("통합: 승인 카드를 내면 새 카드 알림(approval.new)이 저절�
   const kb = (msg.reply_markup as { inline_keyboard: { text: string; callback_data?: string }[][] }).inline_keyboard;
   assert.equal(kb[0]![0]!.text, "보류");
   assert.match(String(msg.text), /자동 알림 카드/);
+  assert.match(String(msg.text), /승인 카드에서 내용을 보고 정해 주세요\./);
   assert.doesNotMatch(String(msg.text), /SECRET-BODY/, "카드 본문이 메신저로 나갔다");
   const r = await tap(w, 777, kb[0]![0]!.callback_data!);
   assert.match(r.text, /보류로 접수됨/);
