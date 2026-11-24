@@ -16,6 +16,7 @@ import {
   MetricSettings, MetricSummary, type MetricConfig,
 } from "@/components/observe-metrics";
 import { observeSourceDeleteConfirm } from "@/lib/confirm";
+import { OBSERVE_DECISION_TEXT } from "@/lib/card-text";
 import { workListHref } from "@/lib/goal-work";
 import { useApi, useNow } from "@/hooks/use-api";
 import { usePermit } from "@/hooks/use-permit";
@@ -686,8 +687,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
           );
         })}
         <p className="text-sm">
-          행동을 바꾸려면 정확한 명령을 카드에서 보고 승인·적용해야 해요.
-          적용 뒤 카드의 '한 번 실행' 을 눌러야 실행돼요.
+          {OBSERVE_DECISION_TEXT}
         </p>
         <div className="flex flex-wrap gap-2">
           {d.actions.map((a) => (

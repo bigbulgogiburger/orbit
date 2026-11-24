@@ -16,6 +16,7 @@ const changed: OneActWriteResult = { status: "stale", feedback: { text: "카드�
 const forbidden: OneActWriteResult = { status: "failed", feedback: { text: "지금 이 카드를 적용할 권한을 확인하지 못했어요." } };
 const gateChanged: OneActWriteResult = { status: "hold", feedback: { text: "합칠 대상이나 변경 내용이 바뀌었어요. 머지 게이트에서 확인해 주세요." } };
 const blockedBy = (text: string | null | undefined): OneActWriteResult | null => text ? { status: "failed", feedback: { text } } : null;
+export const ESTOP_DECISION_REASON = "모두 멈춤 중이에요. 풀린 뒤 다시 눌러 주세요.";
 
 function refused(error: unknown, merge = false, deployment?: Approval): OneActWriteResult {
   if (!(error instanceof ApiError) || error.status >= 500) return "lost";
@@ -57,7 +58,7 @@ export function approvalDecisionWhy(card: Approval, answer: string, conditions: 
   if (card.canApply !== true || (card.status === "open" && card.canAnswer !== true)) return "이 카드를 결정할 권한이 없어요.";
   if (card.status === "open" && card.blockedAnswers?.[answer]) return card.blockedAnswers[answer]!;
   if (answer === "approve" && !conditions.applyOnly && (card.kind === "observe-action" || card.kind === "deploy")) {
-    if (conditions.estop === true) return "모두 멈춤 중이에요. 풀린 뒤 다시 눌러 주세요.";
+    if (conditions.estop === true) return ESTOP_DECISION_REASON;
     if (card.kind === "observe-action" && conditions.executionBlock) return conditions.executionBlock;
   }
   return null;

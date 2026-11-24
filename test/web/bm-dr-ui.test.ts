@@ -30,13 +30,13 @@ test("DR: decision header, strip, changed lines, sticky answers and deployment r
   assert.match(s, /이 변경을 merge 해도 될까요/);
   assert.match(s, /<StatusStrip/);
   assert.ok(s.indexOf("<StatusStrip", s.indexOf("return <div")) < s.indexOf("{decisionActions}"));
-  assert.match(s, /min-\[960px\]:sticky min-\[960px\]:top-\[72px\]/);
+  assert.match(s, /min-\[960px\]:data-\[merged=false\]:sticky min-\[960px\]:top-\[72px\]/);
   assert.match(s, /<RepoChanges/);
   assert.match(s, /<DeployPanel/);
   assert.match(s, /<DecidePanel[^]*?defer=\{canAnswer[^]*?reject=\{canAnswer/);
   assert.match(s, /repoAction\(\{/);
   assert.match(src("lib/one-act-card.ts"), /gitAnswerBody\(answer, \{[^]*?viewHash: seen\.seenViewHash/);
-  assert.match(src("components/one-act.tsx"), /\[defer, reject\][^]*?onClick=\{e => press\(item, e.currentTarget\)\}/);
+  assert.match(src("components/one-act.tsx"), /\[defer, reject\][^]*?onClick=\{e => press\(item, index === 0 \? "defer" : "reject", e\.currentTarget\)\}/);
   assert.match(src("components/merge-gate.tsx"), /<NextUp/);
 });
 test("DR: diff is immutable read separate from SSE, accessible and errors are explicit", () => {

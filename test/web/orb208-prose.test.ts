@@ -44,7 +44,7 @@ test("일감과 서식이 있는 승인 카드 본문만 Markdown으로 그리�
   const approval = ui("pages/approvals.tsx");
   assert.match(approval, /approvalBodyView\(a\.kind, a\.body\)/);
   assert.match(approval, /const literal = a\.kind === "observe-action" \? view\.rest : null/);
-  assert.match(approval, /literal === null \? <Markdown text=\{cardTimes\(a\.kind, view\.rest\)\} \/> : <Prose text=\{literal\} \/>/);
+  assert.match(approval, /literal === null \? <Markdown text=\{cardTimes\(a\.kind, summary\)\} \/> : <Prose text=\{literal\} \/>/);
   assert.match(ui("components/clarify-chat.tsx"), /<Prose/);
   assert.doesNotMatch(ui("components/markdown.tsx"), /dangerouslySetInnerHTML|innerHTML|<style/);
 });

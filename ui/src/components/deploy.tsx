@@ -388,6 +388,7 @@ export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
   &&push.data.localBranch===targetRef&&push.data.branch===targetRef?push.data.remote:null;
  const reason=targets.data?.canApprove!==true?"이 배포 카드를 받을 권한이 없어요."
   :estop===true?"모두 멈춤 중이에요. 풀린 뒤 다시 눌러 주세요."
+    :(push.loading||push.refreshing)?"원격에 올라간 커밋을 확인하고 있어요."
     :remote===null?(pushed?"원격에 있는 커밋을 다시 확인해 주세요.":"이 커밋을 원격으로 push한 뒤 배포 카드를 받을 수 있어요."):null;
  const refresh=()=>{card.reload();bumpChange();};
  const accept=(a:Approval)=>{setIssued(a);bumpChange();};
