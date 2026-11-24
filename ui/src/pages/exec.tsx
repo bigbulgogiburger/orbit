@@ -4,7 +4,7 @@
 // 만들기·지우기·검진은 이 PC 전체 설정이라 owner 만, 프로젝트에 장소 고르기는 그 프로젝트의 관리자만(서버가 다시 막는다).
 import { useState } from "react";
 import { Container, Globe, Laptop, Plus, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
-import { newerDoctor, toolVerdict } from "@/lib/exec-doctor";
+import { doctorReasonText, newerDoctor, toolVerdict } from "@/lib/exec-doctor";
 import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, ListGroup, ListRow, Field, fieldAria, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { execDeleteConfirm } from "@/lib/confirm";
@@ -17,8 +17,14 @@ import { bumpChange, sessionStore, useStore } from "@/lib/store";
 
 /** 고른 장소가 지금과 같아 꺼진 「바꾸기」의 이유(ORB-316 J-31 — 예전엔 마우스를 올려야 보였다). */
 export const EXEC_SAME_WHY = "지금 실행 환경과 같아요 - 다른 실행 환경을 고르면 바꿀 수 있어요";
+const DOCKER_MODEL_NOTE = "자동 위임과 진단은 모델도 docker에서 돌아야 해요.";
 /** 자동 실행이 열리는 조건(ORB-330 ①②) - 머리 설명을 한 줄로 줄이면서 접힌 안내로 옮겼다. 사실은 그대로 둔다. */
-export const EXEC_AUTO_NOTE = "docker 에 둔 프로젝트는 사람 없는 자동 검사가 열려요. 무인 위임 · 진단은 모델의 실행 환경도 격리여야 열려요. 이 PC 무인 실행을 허용하면 이 PC 에서도 열려요. 격리는 종류로 정하고, 사람이 고르는 칸이 아니에요.";
+export const EXEC_AUTO_NOTE = [
+  "프로젝트의 실행 환경이 docker면 자동 검사를 해요.",
+  DOCKER_MODEL_NOTE,
+  "이 PC 무인 실행을 허용하면 이 PC에서도 자동으로 실행돼요.",
+  "격리는 실행 환경 종류에 따라 정해져요.",
+];
 
 type Kind = "local" | "docker" | "ssh";
 type Location = {
@@ -106,7 +112,7 @@ function SuggestContext({ l, context, onDone }: { l: Location; context: string; 
             confirmTitle="이 엔진으로 바꿀까요?"
             confirm={`실행 환경 ${l.name} 의 docker 엔진을 '${context}' 로 바꿔요. 이미지·네트워크 설정은 그대로예요. 이 PC 의 엔진인지 바꾸기 직전에 다시 확인해요.`}
             confirmLabel="바꾸기"
-            ok="엔진을 바꿨어요 - 다시 헬스 체크했어요"
+            ok="엔진을 바꿨어요. 아래에서 연결 결과를 확인해 주세요."
             onAct={async () => {
               await post(`/api/exec-locations/${enc(l.id)}/context`, { context });
               return post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {});
@@ -134,11 +140,11 @@ function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null })
       <div className="flex flex-wrap items-center gap-2">
         <b className="text-sm">{tool} 프로그램</b>
         {/* 프로그램이 이 PC 에 있는지만 — 원격·엔진에 닿는지는 아래 장소 검진(ORB-249 감사 J-32: 'ssh ✓ 사용 가능'과 원격 실패가 함께 보여 헷갈렸다) */}
-        {d === null ? <Tone tone="muted"><span aria-hidden="true">○</span> 아직 헬스 체크 안 함</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} text={toolVerdict(d)} />}
+        {d === null ? <Tone tone="muted"><span aria-hidden="true">○</span> 아직 연결 확인 전</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} text={toolVerdict(d)} />}
         {d && <When iso={d.at} className="ml-auto text-xs" />}
       </div>
       {d?.version && <p className="truncate font-mono text-xs text-muted-foreground" title={d.version}>{d.version}</p>}
-      {d && !d.ok && d.reason && <p className="text-xs break-words text-bad">{d.reason}</p>}
+      {d && !d.ok && d.reason && <p className="text-xs break-words text-bad">{doctorReasonText(d.reason)}</p>}
       {d && !d.ok && <DoctorDetail text={d.detail} />}
     </li>
   );
@@ -160,11 +166,11 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
             : <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone>}
           {doc?.commitMissing && <StateBadge k="HOLD" text="커밋 받기 전 실행 대기" />}{bridged(l) && <BridgeBadge />}
         </>}
-        action={owner && !l.builtin ? <ActionButton size="sm" variant="outline" onAct={() => post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {})} after={setDoc}><Stethoscope /> 헬스 체크</ActionButton> : undefined} />
-      {/* 헬스 체크 실패의 이유와 고치는 길은 펼치지 않아도 줄 바로 아래에(저장된 실패도 같다) */}
+        action={owner && !l.builtin ? <ActionButton size="sm" variant="outline" onAct={() => post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {})} after={setDoc}><Stethoscope /> 연결 확인</ActionButton> : undefined} />
+      {/* 연결 확인 실패의 이유와 고치는 길은 펼치지 않아도 줄 바로 아래에(저장된 실패도 같다) */}
       {doc && !doc.ok && (doc.reason || (owner && doc.suggestContext)) && (
         <div className="space-y-2 px-3 pb-2 text-sm">
-          {doc.reason && <p role="status" className="break-words text-bad">{doc.reason}</p>}
+          {doc.reason && <p role="status" className="break-words text-bad">{doctorReasonText(doc.reason)}</p>}
           {doc && !doc.ok && owner && doc.suggestContext && <SuggestContext l={l} context={doc.suggestContext} onDone={setDoc} />}
         </div>
       )}
@@ -189,10 +195,10 @@ function ProjectLocation({ p, locations, manageWhy, quiet, onChange }: { p: Proj
     target === undefined
       ? ""
       : target.isolated
-        ? `검사가 컨테이너(네트워크 없음) 안에서 돌고, 사람 없는 자동 검사(하트비트)가 열려요. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요.${bridged(target) ? " 이 실행 환경을 고른 모델은 네트워크에 나가요(bridge)." : ""}`
+        ? `자동 검사는 네트워크 없이 docker 안에서 돌아요. ${DOCKER_MODEL_NOTE}${bridged(target) ? " 이 실행 환경을 고른 모델은 네트워크에 나가요(bridge)." : ""}`
         : target.kind === "ssh"
-          ? "검사는 이 PC 에서 돌아요(격리 아님 - 자동 실행은 열리지 않아요). 모델의 실행 환경을 이 실행 환경으로 고르면 그 모델은 원격에서 돌아요."
-          : "이 PC 에서 돌아요. 격리되어 있지 않아서 이 PC 무인 실행을 허용해야 자동 실행이 열려요.";
+          ? "검사는 이 PC에서 돌아요. 자동 검사를 하려면 이 PC 무인 실행을 허용해 주세요. 모델에 이 실행 환경을 지정하면 모델은 원격에서 돌아요."
+          : "검사는 이 PC에서 돌아요. 자동 검사와 위임, 진단은 이 PC 무인 실행을 허용해야 해요.";
   return (
     <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink" title={<a href={`#/projects/${encodeURIComponent(p.id)}`} title={p.name} className="inline-flex min-h-6 items-center hover:underline">{p.name}</a>}
       meta={current?.name ?? "확인 못 함"}
@@ -259,11 +265,14 @@ export function ExecPage() {
           </Button> : undefined
         }
       />
-      <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">자동 실행이 열리는 조건</summary><Why why={EXEC_AUTO_NOTE} /></details>
+      <details className="text-xs text-muted-foreground">
+        <summary className="min-h-6 cursor-pointer">자동 실행 조건</summary>
+        <ul className="list-disc space-y-1 ps-4">{EXEC_AUTO_NOTE.map(line => <li key={line}>{line}</li>)}</ul>
+      </details>
       <ListGroup title="등록된 실행 환경" count={locations.length} aria-label="등록된 실행 환경">
         {locations.map((l) => <LocationRow key={l.id + JSON.stringify(l.config)} l={l} owner={owner} onChange={refresh} />)}
       </ListGroup>
-      <Section title="도구 헬스 체크" description="프로그램 설치 여부와 실행 환경의 연결 결과를 따로 확인해요.">
+      <Section title="도구 연결 확인" description="프로그램 설치 여부와 실행 환경의 연결 결과를 따로 확인해요.">
         {/* 위 실행 환경 목록과 같은 모양(테두리 상자 하나 + 선으로 나눈 줄) - 회색 상자 두 개에 상태색 글을 올리지 않는다 */}
         <ul className="surface divide-y divide-border overflow-hidden"><ToolCard tool="docker" d={doctor.docker} /><ToolCard tool="ssh" d={doctor.ssh} /></ul>
       </Section>

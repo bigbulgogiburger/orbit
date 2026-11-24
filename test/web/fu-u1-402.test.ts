@@ -61,5 +61,5 @@ test("ORB-402 47: the shared empty state owns clear-filter copy and control", ()
 
 test("ORB-402 37: page-wide execution guidance follows the heading", () => {
   const page = ui("pages/exec.tsx").split("export function ExecPage")[1]!;
-  assert.match(page, /<PageHeader[\s\S]*?\/>\s*<details[^>]*><summary[^>]*>자동 실행이 열리는 조건<\/summary><Why why=\{EXEC_AUTO_NOTE\}/);
+  assert.match(page, /<PageHeader[\s\S]*?\/>\s*<details[^>]*>\s*<summary[^>]*>자동 실행 조건<\/summary>\s*<ul[^>]*>\{EXEC_AUTO_NOTE\.map/);
 });

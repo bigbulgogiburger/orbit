@@ -273,7 +273,7 @@ test("ORB-144 reject: ESTOP arriving right after the CLI answered still records 
   injectTool(w.app, async () => { setEstop(w.app, { on: true, by: "test" }); return { started: true, exitCode: 0, stdout, stderr: "", timedOut: false, truncated: false, bytes: Buffer.from(stdout) }; });
   try {
     const stopped = await readSource(w.app, w.s.id);
-    assert.equal(stopped.status, "stopped", "모두 멈춤은 못 읽음이 아니라 멈춤(ORB-259)"); assert.match(stopped.problem!, /ESTOP/);
+    assert.equal(stopped.status, "stopped", "모두 멈춤은 못 읽음이 아니라 멈춤(ORB-259)"); assert.equal(stopped.problem, "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.");
     assert.equal(stopped.lastAuth?.outcome, "ran"); assert.equal(loginNeeded(), false);
   } finally { setEstop(w.app, { on: false, by: "test" }); }
 });
@@ -318,7 +318,7 @@ test("ORB-259 reject: ESTOP arriving with AWS page 2 makes the read 'stopped', n
   try {
     const r = await readSource(w.app, w.s.id);
     assert.equal(calls, 2);
-    assert.equal(r.status, "stopped"); assert.match(r.problem!, /모두 멈춤\(ESTOP\) 중이에요/);
+    assert.equal(r.status, "stopped"); assert.equal(r.problem, "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.");
     assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0);
   } finally { setEstop(w.app, { on: false, by: "test" }); }
 });

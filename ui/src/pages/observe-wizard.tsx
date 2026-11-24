@@ -447,6 +447,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           </details>
           <Button variant="outline" size="sm" onClick={() => edit(targetField, 1, row.text)}>주소 고치기</Button>
         </div> : (row.state === "fail" || row.state === "unknown") && <div className="flex flex-wrap gap-2">
+          {row.link && <Button asChild size="sm" variant="outline"><a href={row.link.href} target="_blank" rel="noopener">{row.link.text}</a></Button>}
           {!retry && row.action && <Button size="sm" variant="outline" onClick={() => edit(editKey, key === "read" ? 3 : 1, row.text)} disabled={!!running}>{row.action}</Button>}
           {key !== "read" && <Button size="sm" variant="outline" onClick={rerun} disabled={!!running}>다시 시험</Button>}
           {row.reason === "hostkey-timeout" && hostTimeouts > 2 && <>
@@ -466,8 +467,8 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
       ? "서버 안의 절대 경로를 넣어 주세요. / 로 시작해요." : "읽을 대상을 넣어 주세요.";
     if (f.log === "tail" && (!/^\d+$/.test(f.lines!) || Number(f.lines) < 1 || Number(f.lines) > 1000)) invalid.lines = "1~1000 사이 숫자를 넣어 주세요.";
     Object.assign(invalid, metricWizardErrors(metrics));
-    if (f.regex!.length > 256) invalid.regex = "256자 안에 에러 무늬를 써 주세요.";
-    try { new RegExp(f.regex!); } catch { invalid.regex = "무늬를 읽지 못했어요. 괄호와 | 짝을 확인해 주세요."; }
+    if (f.regex!.length > 256) invalid.regex = "정규식을 256자 이내로 써 주세요.";
+    try { new RegExp(f.regex!); } catch { invalid.regex = "정규식을 읽지 못했어요. 괄호와 | 위치를 확인해 주세요."; }
     if (Object.keys(invalid).length) { showErrors(invalid, 3); return; }
     setRecovery(null);
     runReading("read", async deadline => {
@@ -634,8 +635,8 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           <Why why={projects.find(p => p.id === f.projectId)?.name && `프로젝트는 ${projects.find(p => p.id === f.projectId)!.name}예요.`} />
           <MetricFields value={metrics} wizardIds={fid} onChange={value => { setMetrics(value); setReadFailure(null); setRows(old => old.filter(row => row.step !== "read")); }} />
           {select("sudo", "sudo로 읽기", [["off", "끔 (기본)"], ["on", "켬 (NOPASSWD만)"]], "계정이 로그를 읽지 못할 때 켜요. 서버가 비밀번호 없는 sudo -n을 허용해야 해요.")}
-          {input("regex", "더 잡을 에러 무늬", "PaymentTimeout|card declined", "기본 규칙에 더해요. 최대 256자예요.")}
-          {select("auto", "진단 시작", [["off", "사람이 진단 단추를 누를 때"], ["on", "무인 실행 조건이 있으면 새 에러를 볼 때 자동 진단"]],
+          {input("regex", "더 잡을 에러 패턴(정규식)", "PaymentTimeout|card declined", "기본 규칙에 더해요. 최대 256자예요.")}
+          {select("auto", "진단 시작", [["off", "이슈 화면에서 진단 단추를 누를 때"], ["on", "무인 실행 조건이 있으면 새 에러를 볼 때 자동 진단"]],
             <>진단하면 가린 로그 일부가 모델(Claude Code·Codex 등)을 거쳐 그 모델 제공자에게 가요.
               {f.auto === "on" && ready.data?.ok !== true && <> 무인 실행 조건을 확인해 주세요.
                 {" "}<a href={`#/projects/${enc(f.projectId!)}`} className="underline">프로젝트 실행 환경과 무인 실행 설정</a>

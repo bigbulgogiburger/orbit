@@ -99,8 +99,8 @@ test("ORB-249 화면: 도구 설치와 실행 환경 연결은 별도 표지로 
   assert.equal(toolVerdict({ ok: true, reason: null }), "이 PC 에 있음");
   assert.equal(toolVerdict({ ok: false, reason: "설치 안 됨 - PATH 에서 ssh 실행 파일을 찾지 못했어요" }), "쓸 수 없음");
   assert.match(src, /<StateBadge k=\{doc\.ok \? "pass" : "fail"\} text=\{locationVerdict\(doc\)\} \/>/);
-  assert.match(src, /<Stethoscope \/> 헬스 체크<\/ActionButton>/);
-  assert.match(src, /\{doc\.reason && <p role="status"[^>]*>\{doc\.reason\}<\/p>\}/);
+  assert.match(src, /<Stethoscope \/> 연결 확인<\/ActionButton>/);
+  assert.match(src, /\{doc\.reason && <p role="status"[^>]*>\{doctorReasonText\(doc\.reason\)\}<\/p>\}/);
   assert.match(src, /\{doc && !doc\.ok && <DoctorDetail text=\{doc\.detail\} \/>\}/, "실행 환경 헬스 체크 원문(자세히)이 화면에 없다");
 });
 

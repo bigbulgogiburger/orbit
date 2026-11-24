@@ -249,7 +249,7 @@ function SshLocation({ query }: { query: URLSearchParams }) {
       </>}
       <div className="grid min-w-0 gap-3 sm:grid-cols-2">
         {input("name", "실행 환경 이름", "aws-ops", "영어 소문자로 시작하는 2~40자예요. 프로젝트 설정에서 이 이름으로 골라요.", true)}
-        {input("remoteRoot", "원격 저장소 경로", "/srv/shop-api", "폴더가 없다면 서버에 저장소를 clone해요. 커밋이 없으면 git fetch를 해요.", true)}
+        {input("remoteRoot", "원격 저장소 경로", "/srv/shop-api", "서버에서 git clone으로 받아 둔 저장소 폴더예요. 커밋이 없으면 서버에서 git fetch를 해 주세요.", true)}
       </div>
       <Notice tone="warn">모델만 원격에서 돌고 검사는 이 PC에서 돌아요. 격리된 실행 환경이 아니에요.</Notice>
     </fieldset> : <>

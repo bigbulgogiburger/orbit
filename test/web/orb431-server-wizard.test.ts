@@ -37,7 +37,7 @@ test("S4 fix3 gives concrete help for source types, private keys, sudo and the r
   for (const help of [/서버에서 서비스나 파일의 로그/, /AWS 로그 그룹의 로그/, /이 PC의 클라우드 CLI로 로그/, /개인 키 파일을 여는 암호/, /~\/\.ssh\/나 .pem 파일을 내려받은 폴더/, /비밀번호 없는 sudo -n/]) {
     assert.match(monitor, help);
   }
-  assert.match(source("exec-add"), /폴더가 없다면 서버에 저장소를 clone/);
+  assert.match(source("exec-add"), /서버에서 git clone으로 받아 둔 저장소 폴더예요\. 커밋이 없으면 서버에서 git fetch를 해 주세요\./);
 });
 
 test("S4 distinct failures supply their own recovery and unknown stays unverified", () => {

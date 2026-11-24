@@ -32,7 +32,7 @@ export * from "./template-verify.ts";
 export * from "./cli-guide.ts";
 
 /** 모두 멈춤(ESTOP)으로 막힌 읽기(ORB-259) — 못 읽음이 아니라 멈춤. 못 읽음 알림을 보내지 않는다. */
-export const STOPPED_TEXT = "모두 멈춤(ESTOP) 중이에요 - 하트비트에서 풀 수 있어요";
+export const STOPPED_TEXT = "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.";
 /** 입장 검사 거절 — 코드를 detail 에 실어 ESTOP 을 '멈춤'으로 나눈다. */
 const refused = (a: { code: string; reason: string }): OrbitError => new OrbitError("HOLD", `${a.code}: ${a.reason}`, { admission: a.code });
 /** 알림 제목이 이미 '…: 못 읽음' 이라 본문 앞머리 '못 읽음 — ' 는 떼고 이유만(ORB-329 7 — 홈 경보·실행 줄의 ORB-317 과 같은 꼴). 원천의 problem 원문은 그대로. */
@@ -150,7 +150,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     tx(app.db, () => {
       const busy = one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", id)?.busy_run;
       if (busy && getRun(app, busy).status === "running") throw new OrbitError("CONFLICT", "이미 읽는 중이에요");
-      if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) throw new OrbitError("HOLD", "프로젝트 또는 모니터링 에이전트가 멈춰 있어요");
+      if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) throw new OrbitError("HOLD", "프로젝트 또는 모니터링 에이전트가 멈춰 있어요", { admission: "stopped" });
       const admission = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId });
       if (!admission.ok) throw refused(admission);
       // Metrics add four bounded SSH reads (and per-read authentication/ACL preparation).
@@ -379,7 +379,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     if (metricRead) await metricRead;
     if (sshProbe) {
       if (runId === null && e instanceof OrbitError && e.code === "HOLD") {
-        admissionBlocked(sshProbe.steps[0]!);
+        admissionBlocked(sshProbe.steps[0]!, e.detail.admission);
         return s;
       }
       if (runId !== null) endRun(app, runId, { status: "failed", outcome: "unreadable", error: "probe-unverified", costStatus: "none" });

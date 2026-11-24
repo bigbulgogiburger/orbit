@@ -14,18 +14,17 @@ test("ORB-330 ①② 실행 환경 머리: docker 는 자동 검사, 무인 위�
   assert.notEqual(head, "");
   assert.doesNotMatch(head, /docker 에 둔 프로젝트만/);
   assert.equal(head, "모델과 검사를 어디서 돌릴지 정해요.");
-  // 머리를 한 줄로 줄이면서 세 사실은 '자동 실행이 열리는 조건' 접힘으로 옮겼다 - 확인창(effect) 글만으로 통과하지 않게 그 자리를 고정한다(리뷰 3차)
-  const note = /export const EXEC_AUTO_NOTE = "([^"]+)"/.exec(page)?.[1] ?? "";
-  assert.match(note, /docker 에 둔 프로젝트는 사람 없는 자동 검사가 열려요/);
-  assert.match(note, /무인 위임 · 진단은 모델의 실행 환경도 격리여야 열려요\. 이 PC 무인 실행을 허용하면 이 PC 에서도 열려요\./);
-  assert.match(note, /격리는 종류로 정하고, 사람이 고르는 칸이 아니에요/);
+  const note = /export const EXEC_AUTO_NOTE = \[([^\]]+)\]/.exec(page)?.[1] ?? "";
+  assert.match(note, /프로젝트의 실행 환경이 docker면 자동 검사를 해요\./);
+  assert.match(note, /DOCKER_MODEL_NOTE/);
+  assert.match(page, /const DOCKER_MODEL_NOTE = "자동 위임과 진단은 모델도 docker에서 돌아야 해요\."/);
+  assert.match(note, /이 PC 무인 실행을 허용하면 이 PC에서도 자동으로 실행돼요\./);
+  assert.match(note, /격리는 실행 환경 종류에 따라 정해져요\./);
   assert.doesNotMatch(note, /docker 에 둔 프로젝트만/);
-  assert.match(page, /<summary[^>]*>자동 실행이 열리는 조건<\/summary><Why why=\{EXEC_AUTO_NOTE\} \/>/);
-  assert.match(page, /사람 없는 자동 검사\(하트비트\)가 열려요/);
-  assert.match(page, /무인 위임·진단은 모델의 실행 환경도 격리여야 열려요/);
-  assert.match(page, /격리되어 있지 않아서 이 PC 무인 실행을 허용해야 자동 실행이 열려요\./);
+  assert.match(page, /<summary[^>]*>자동 실행 조건<\/summary>\s*<ul[^>]*>\{EXEC_AUTO_NOTE\.map/);
+  assert.match(page, /자동 검사는 네트워크 없이 docker 안에서 돌아요\. \$\{DOCKER_MODEL_NOTE\}/);
+  assert.match(page, /자동 검사와 위임, 진단은 이 PC 무인 실행을 허용해야 해요\./);
   // 같은 화면 확인창·무인 허용 카드와 같은 말
-  assert.match(page, /무인 위임·진단은 모델의 실행 환경도 격리여야 열려요/);
   assert.match(src("approvals/kinds.ts"), /무인 위임·진단은 모델의 실행 환경도 격리여야 열려요/);
   // 규칙 자체(입장 검사)가 머리 말과 같다: 허용 카드면 모두 열림 · 격리 장소면 맡기기·진단은 두뇌 장소도 격리여야
   const gates = src("heartbeat/gates.ts");

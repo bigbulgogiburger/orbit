@@ -1,10 +1,12 @@
 import type { JenkinsVerifyStep, JobParameter } from "../../../src/deploy/types.ts";
+import { nextSteps, type NextStep } from "./plain.ts";
 import type { SshProbeStep } from "./types.ts";
 
 export type { JenkinsVerifyStep, JobParameter, SshProbeStep };
 
 type Step = SshProbeStep | JenkinsVerifyStep;
-type Copy = { text: string; next?: string; action?: string };
+type SshProbeAdmission = NonNullable<SshProbeStep["admission"]>;
+type Copy = { text: string; next?: string; action?: string; link?: NextStep };
 export type ConnectStepRow<T extends Step = Step> = Copy & {
   step: T["step"];
   label: string;
@@ -29,14 +31,28 @@ const sshCopy = new Map<string, Copy>([
   ["key-unverified", { text: "이 PC에서 키 파일을 확인하지 못했어요.", action: "키 파일 경로 고치기" }],
   ["auth-rejected", { text: "서버가 이 로그인 정보를 받지 않았어요.", next: "사용자 이름과 서버에 등록한 키 또는 비밀번호를 확인해 주세요.", action: "로그인 정보 고치기" }],
   ["read-rejected", { text: "로그를 읽지 못했어요.", next: "sudo로 읽기를 켜거나 이 계정이 읽을 수 있는 로그를 골라 주세요.", action: "읽을 로그 고치기" }],
-  ["admission-blocked", { text: "연결 시험이 멈췄어요.", next: "프로젝트의 실행 상태와 예산을 확인해 주세요.", action: "다시 시험" }],
+  ["admission-blocked", { text: "연결을 시험하지 못했어요.", next: "이유를 확인하지 못했어요. 잠시 뒤 다시 시험해 주세요.", action: "다시 시험" }],
   ["hostkey-unverified", unverified], ["auth-unverified", unverified], ["probe-unverified", unverified],
   ["timeout", { text: "서버 연결 시험 시간이 다 됐어요.", action: "다시 시험" }],
   ["hostkey-timeout", { text: "서버가 값을 보내기 전에 시간이 다 됐어요.",
     next: "짧은 시간에 여러 번 시험하면 서버가 잠시 연결을 받지 않을 수 있어요. 1분쯤 뒤에 다시 시험해 주세요.", action: "다시 시험" }],
 ]);
 
-export function sshFailureCopy(reason: string): Copy | undefined {
+const admissionCopy: Record<SshProbeAdmission, string> = {
+  BUDGET_HARD: "예산 한도에 닿았어요.",
+  BUDGET_UNSET: "예산을 아직 정하지 않았어요.",
+  BUDGET_RESERVED: "진행 중인 실행까지 세면 예산 한도가 차요.",
+  BUDGET_UNSETTLED: "진행 중인 실행의 사용량을 아직 셀 수 없어요.",
+  BUDGET_UNKNOWN_USAGE: "확인하지 못한 사용량이 있어요.",
+  BUDGET_UNPRICED: "비용을 확인하지 못한 사용량이 있어요.",
+  ESTOP: "모두 멈춤 중이에요.",
+  stopped: "프로젝트나 모니터링 에이전트가 멈춰 있어요. 프로젝트와 담당 설정을 확인해 주세요.",
+};
+
+export function sshFailureCopy(reason: string, admission?: SshProbeAdmission): Copy | undefined {
+  if (reason === "admission-blocked" && admission && Object.hasOwn(admissionCopy, admission)) {
+    return { text: "연결을 시험하지 못했어요.", next: admissionCopy[admission], action: "다시 시험", link: nextSteps(admission, null)[0] };
+  }
   return sshCopy.get(reason === "dns-failed" ? "resolve-failed" : reason);
 }
 
@@ -54,7 +70,7 @@ export function sshStepRows(steps: readonly SshProbeStep[], port?: number): Conn
     const copy = state === "ok" ? { text: sshSuccess[step.step] }
       : state === "skip" ? { text: step.reason === "read-not-requested" ? "읽을 로그를 고르면 시험해요."
         : step.reason === "host-unconfirmed" ? "서버를 확인하면 시험해요." : skipped }
-        : step.state === "unknown" ? unverified : sshFailureCopy(step.reason) ?? unverified;
+        : step.state === "unknown" ? unverified : sshFailureCopy(step.reason, step.admission) ?? unverified;
     return { step: step.step, label, state, ms: step.ms, problemNext: step.problemNext,
       ...(step.hostKey ? { hostKey: step.hostKey } : {}), ...copy };
   });

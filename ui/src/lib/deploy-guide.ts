@@ -28,10 +28,15 @@ export function openDeployForm(doc: Pick<Document, "getElementById"> = document)
 
 /** 처음 연결하는 사람이 job 에 갖춰야 할 것 — 화면 체크리스트. */
 export const JENKINS_NEEDS: readonly string[] = [
-  "job 에 문자열 매개변수 ORBIT_DEPLOYMENT_ID 와 ORBIT_COMMIT 이 하나씩 있어요. 선택·텍스트 매개변수는 안 돼요.",
-  "Git 으로 ${ORBIT_COMMIT} 커밋을 받아 빌드해요 - 그래야 Jenkins 가 '이 커밋으로 빌드했다'(lastBuiltRevision)를 알려 줘 Orbit 이 맞는 커밋인지 확인해요.",
-  "토큰을 만든 Jenkins 사용자에게 전체 읽기(Overall/Read)·job 읽기(Job/Read)·job 설정 읽기(Job/ExtendedRead - config.xml)·빌드(Job/Build) 권한이 있어요.",
-  "(선택) 배포한 앱이 실제로 도는 커밋을 {\"commit\":\"<40자>\"} 모양 JSON 파일로 남기고 artifact 로 보관해요.",
+  "job에 ORBIT_DEPLOYMENT_ID와 ORBIT_COMMIT을 하나씩 추가해 주세요.",
+  "두 이름에는 문자열 매개변수를 써 주세요. 선택이나 텍스트는 안 돼요.",
+  "Git에서 ${ORBIT_COMMIT}을 받아 빌드하도록 설정해 주세요.",
+  "Jenkins가 사용한 커밋을 알려 주면 Orbit에서 배포 요청과 대조해요.",
+  "토큰을 만든 사용자에게 Overall/Read, Job/Read, Job/Build 권한을 주세요.",
+  "매개변수 종류까지 확인하려면 Job/ExtendedRead 권한도 주세요.",
+  "이 권한이 없으면 매개변수 이름만 확인해요.",
+  '(선택) 앱이 쓰는 커밋을 {"commit":"<40자>"} 형식으로 남겨 주세요.',
+  "그 파일을 Jenkins 빌드 결과물로 보관해 주세요.",
 ];
 
 export const TOKEN_HOW = "토큰 만들기: Jenkins 오른쪽 위 사용자 이름 → Security(또는 설정) → API Token → Add new Token. 만든 값은 한 번만 보이니 바로 아래 '시크릿 저장소'에 넣어 주세요. 사용자 이름은 그 Jenkins 로그인 아이디예요.";
@@ -75,7 +80,7 @@ export const JENKINSFILE_EXAMPLE = `pipeline {
   }
 }`;
 
-export const PIPELINE_FIRST_RUN = "Pipeline 은 Jenkinsfile 의 parameters 가 첫 빌드가 끝나야 job 설정에 들어가요. 저장한 뒤 Jenkins 에서 '지금 빌드'를 한 번 눌러 주세요(실패해도 괜찮아요). 그 전에 '대상 확인'을 하면 파라미터가 없다고 나와요.";
+export const PIPELINE_FIRST_RUN = "Pipeline은 첫 빌드에서 매개변수를 job에 등록해요. 대상 확인 전에 Jenkins에서 「지금 빌드」를 한 번 눌러 주세요.";
 
 export const ARTIFACT_HINT = "배포한 커밋으로 앱이 도는지 확인할 때 써요.";
 export const ARTIFACT_DETAILS = [
