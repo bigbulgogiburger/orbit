@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { ConnectWizard } from "@/components/connect-wizard";
 import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
 import { FingerprintMatch, fingerprintPreview } from "@/components/fingerprint-match";
@@ -67,14 +67,23 @@ function SshLocation({ query }: { query: URLSearchParams }) {
     return () => { active.current = false; };
   }, []);
   const testList = useRef<HTMLOListElement>(null);
+  const focusPathOnReturn = useRef(false);
   const uid = useId();
   const fid = (key: string) => uid + "-" + key;
+  const remoteRootId = fid("remoteRoot");
   const q = useApi<{ sources: Source[] }>(project ? `/api/observe/sources?projectId=${enc(project)}` : null);
   const sources = q.data?.sources ?? [];
   const choices = serverChoices(sources, project);
   const direct = manual || !project || q.data !== undefined && choices.length === 0;
   const chosen = choices.find(entry => entry.source.id === selection && !entry.why)?.source;
   const step = query.get("step") === "3" && preview ? 3 : query.get("step") === "2" && (host || preview || busy || notice) ? 2 : 1;
+  useLayoutEffect(() => {
+    if (step !== 1 || !focusPathOnReturn.current) return;
+    const field = document.getElementById(remoteRootId);
+    if (!field) return;
+    focusPathOnReturn.current = false;
+    field.focus();
+  }, [step, remoteRootId]);
   const move = (next: number) => {
     if (!active.current) return;
     const to = new URLSearchParams({ kind: "ssh", step: String(next) });
@@ -173,8 +182,8 @@ function SshLocation({ query }: { query: URLSearchParams }) {
       detail: missingGit ? "이 경로에 git 저장소가 없어요." : undefined,
       next: missingGit ? "서버에서 이 저장소를 받아 둔 폴더를 적어 주세요. 아직 없으면 서버에서 git clone으로 먼저 받아 주세요." : undefined,
       controls: missingGit && <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+        focusPathOnReturn.current = true;
         move(1);
-        requestAnimationFrame(() => document.getElementById(fid("remoteRoot"))?.focus());
       }}>경로 고치기</Button> },
     { step: "commit", label: "같은 커밋", state: !preview ? "wait" : !preview.connected || !preview.git ? "skip"
       : preview.hasCommit === null ? "unknown" : preview.hasCommit ? "ok" : "fail",
