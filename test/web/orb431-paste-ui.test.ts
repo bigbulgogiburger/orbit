@@ -6,12 +6,15 @@ import { loose, ready, src, type Node } from "./home-render.ts";
 import * as observe from "../../ui/src/lib/observe.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
+import * as deployText from "../../ui/src/lib/deploy-text.ts";
 import * as folders from "../../ui/src/lib/folders.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import * as wizard from "../../ui/src/lib/deploy-wizard.ts";
+import { ApiError } from "../../ui/src/lib/api.ts";
 
 type StateSetter = (value: unknown | ((old: unknown) => unknown)) => void;
-function mount(files: string[], entry: string, props: Record<string, unknown> = {}) {
+function mount(files: string[], entry: string, props: Record<string, unknown> = {}, overrides: Record<string, unknown> = {}) {
   const contexts = new Map<string, { slots: unknown[]; index: number }>();
   let current = { slots: [] as unknown[], index: 0 };
   const react = {
@@ -28,22 +31,25 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
   };
   const mocks: Record<string, unknown> = {
     react, "@/lib/observe": observe, "@/lib/form-why": formWhy, "@/lib/plain": plain, "@/lib/empty": empty,
-    "@/lib/deploy-guide": deployGuide, "@/lib/store": { useStore: () => null }, "@/lib/folders": folders,
+    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": wizard,
+    "@/lib/store": { useStore: () => null, bumpChange() {} }, "@/lib/folders": folders,
     "@/lib/api": { enc: encodeURIComponent },
     "@/components/observe-metrics": { defaultMetrics: () => ({ enabled: true }) },
     "@/hooks/use-directory": { useDir: () => ({ projects: [{ id: "test", name: "test" }], agents: [{ id: "a", projectId: "test", name: "monitor", status: "active", role: "ops" }] }) },
     "@/hooks/use-api": { useApi: () => ready(undefined) },
     "@/components/common": { ...loose, Field: "Field", fieldAria: (id: string) => ({ id }) },
     cn: { cn: () => "" },
+    ...overrides,
   };
   const aliases = Object.fromEntries(files.map((file) => ["@/" + file.replace(/\.(ts|tsx)$/, ""), file]));
   const modules = new Map<string, Record<string, any>>();
+  const location = { hash: "" };
   const load = (file: string) => {
     if (modules.has(file)) return modules.get(file)!;
     const module = { exports: {} as Record<string, any> };
     const code = src(file) + (file === files[0] ? "\nexport { " + entry + " };" : "");
     runInNewContext(transformSync(code, { loader: file.endsWith(".tsx") ? "tsx" : "ts", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
-      module, exports: module.exports, Fragment: "Fragment", URL, console,
+      module, exports: module.exports, Fragment: "Fragment", URL, console, location, history: { replaceState() {} },
       requestAnimationFrame() {},
       jsx: (type: Node["type"], props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
       require: (name: string) => {
@@ -68,6 +74,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
         return walk(n.type({ ...n.props, children: n.children }), path + ".render");
       }
       nodes.push(n);
+      if (n.props.ref && !n.props.ref.current && (n.type === "Input" || n.type === "Textarea")) n.props.ref.current = { value: "", focus() {} };
       walk(n.children, path);
     };
     walk({ type: load(files[0]!)[entry], props, children: [] }, "root");
@@ -81,7 +88,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
   };
   const paste = (label: string, text: string) => {
     let stopped = false;
-    field(label).onPaste({ clipboardData: { getData: () => text }, preventDefault: () => { stopped = true; } });
+    field(label).onPaste({ currentTarget: field(label).ref?.current ?? { value: "" }, clipboardData: { getData: () => text }, preventDefault: () => { stopped = true; } });
     assert.equal(stopped, true, "handled paste must suppress raw insertion");
     render();
   };
@@ -106,10 +113,12 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     render();
   };
   render();
-  return { nodes, field, paste, change, focus, blur, undo, advance, render };
+  return { nodes, field, paste, change, focus, blur, undo, advance, render, location };
 }
 
 const common = ["lib/paste-connect.ts", "lib/connect-paste-fields.ts", "components/connect-paste.tsx"];
+const jenkins = ["components/deploy-wizard.tsx", "components/connect-wizard.tsx", "components/step-test.tsx", "components/connected.tsx", "components/param-table.tsx", ...common];
+const existingTarget = { id: "old", transport: { kind: "https" }, parameters: {} };
 test("ORB-431 monitoring paste fills empty fields, preserves manual fields, undoes and clears switched log errors", () => {
   const ui = mount(["pages/observe.tsx", ...common], "AddSource", { onNotice() {} });
   ui.nodes.find(n => n.type === "Button" && n.children.includes(" 소스 추가"))!.props.onClick();
@@ -148,7 +157,7 @@ test("ORB-431 monitoring paste fills empty fields, preserves manual fields, undo
 });
 
 test("ORB-431 Jenkins paste strips credentials, leaves manual job intact and undoes safely", () => {
-  const ui = mount(["components/deploy.tsx", ...common], "TargetEditor", { projectId: "test" });
+  const ui = mount(["components/deploy.tsx", ...common], "TargetEditor", { projectId: "test", target: existingTarget });
   ui.change("고정 job", "manual");
   ui.paste("Jenkins 주소", "https://credential-user:credential-token@jenkins.example/ci/job/app/build");
   assert.equal(ui.field("Jenkins 주소").value, "https://jenkins.example/ci");
@@ -173,7 +182,7 @@ test("ORB-431 SSH execution form applies and undoes a host block", () => {
 });
 
 test("ORB-431 blur normalizes a typed Jenkins job URL and undo preserves later edits", () => {
-  const ui = mount(["components/deploy.tsx", ...common], "TargetEditor", { projectId: "test" });
+  const ui = mount(["components/deploy.tsx", ...common], "TargetEditor", { projectId: "test", target: existingTarget });
   ui.focus("Jenkins 주소");
   ui.change("Jenkins 주소", "https://jenkins.example/ci/job/folder/job/app/configure");
   ui.blur("Jenkins 주소");
@@ -183,4 +192,83 @@ test("ORB-431 blur normalizes a typed Jenkins job URL and undo preserves later e
   ui.undo();
   assert.equal(ui.field("Jenkins 주소").value, "");
   assert.equal(ui.field("고정 job").value, "manual");
+});
+
+test("S5 wizard handles a credential-bearing job URL and one click runs draft → vault → read-only test", async () => {
+  const calls: { method: string; path: string; body: Record<string, unknown> }[] = [];
+  const props = { projectId: "test", requestedStep: "1", back: "#/projects/test" };
+  const io = async (method: string, path: string, body: Record<string, unknown>) => {
+    calls.push({ method, path, body });
+    if (method === "PUT") return { version: Number(body.version) + 1 };
+    if (path.endsWith("/verify")) return {
+      checks: [], verification: { configHash: "fingerprint", parameters: [{ name: "PASSWORD", type: "secret" }], steps: ["reach", "auth", "job", "parameters"].map(step => ({ step, state: "ok", reason: "ok" })) },
+    };
+    return { ...body, id: "target", version: 1, parameters: {}, artifact: null };
+  };
+  const ui = mount(jenkins, "DeployWizard", props, { "@/lib/api": { enc: encodeURIComponent, api: io, post: (path: string, body: Record<string, unknown>) => io("POST", path, body) } });
+  const button = (label: string) => ui.nodes.find(n => n.type === "Button" && n.children.includes(label))!;
+  ui.paste("job 주소 붙여 넣기", "https://url-user:url-token@ci.example/job/a/job/b/?private=value");
+  assert.equal(ui.field("Jenkins 주소").value, "https://ci.example");
+  assert.equal(ui.field("job").value, "a/b");
+  assert.match(JSON.stringify(ui.nodes), /주소에 든 로그인 정보는 지웠어요/);
+  assert.doesNotMatch(JSON.stringify(ui.nodes), /url-user|url-token|private=value/);
+  ui.change("대상 이름", "staging");
+  button("로그인 정보 넣기").props.onClick();
+  assert.match(ui.location.hash, /step=2/);
+  props.requestedStep = "2";
+  ui.render();
+  ui.paste("Jenkins 사용자 이름", " deploy-user ");
+  ui.paste("API 토큰", " \r\n vault-only-credential \n ");
+  const field = ui.field("API 토큰");
+  assert.equal(field.type, "password");
+  const testButton = button("연결 시험");
+  assert.equal(testButton.props.disabled, false);
+  testButton.props.onClick();
+  testButton.props.onClick(); // A queued duplicate click must not re-create the target.
+  assert.equal(field.ref.current.value, "");
+  await new Promise<void>(resolve => setImmediate(resolve));
+  ui.render();
+  assert.deepEqual(calls.map(c => [c.method, c.path]), [["POST", "/api/deploy/targets"], ["PUT", "/api/deploy/targets/target/secret"], ["PUT", "/api/deploy/targets/target/secret"], ["POST", "/api/deploy/targets/target/verify"]]);
+  assert.deepEqual({ ...calls[2]!.body }, { field: "token", value: "vault-only-credential", version: 2 });
+  assert.deepEqual({ ...calls[3]!.body }, { version: 3, preview: true });
+  assert.doesNotMatch(JSON.stringify(ui.nodes), /vault-only-credential|deploy-user/);
+  assert.equal(ui.nodes.filter(n => n.props["data-state"] === "ok").length, 4);
+  assert.ok(button("보낼 값 정하기"));
+  props.requestedStep = "3";
+  ui.render();
+  const secret = ui.nodes.find(n => n.props.role === "row" && JSON.stringify(n).includes("PASSWORD"));
+  assert.ok(secret);
+  assert.doesNotMatch(JSON.stringify(secret), /"type":"(Input|select|Textarea)"/);
+});
+
+test("S5 vault failure clears the input and stops before verify without showing raw errors", async () => {
+  const props = { projectId: "test", requestedStep: "1", back: "#/projects/test" };
+  const calls: string[] = [];
+  const ui = mount(jenkins, "DeployWizard", props, { "@/lib/api": {
+    ApiError, enc: encodeURIComponent,
+    async post(path: string, body: Record<string, unknown>) {
+      calls.push(path);
+      return { ...body, id: "target", version: 1, parameters: {}, artifact: null };
+    },
+    async api(_method: string, path: string, body: Record<string, unknown>) {
+      calls.push(path);
+      if (body.field === "token") throw new ApiError(409, { code: "HOLD", message: "VAULT_UNAVAILABLE: fake-private-token" });
+      return { version: 2 };
+    },
+  } });
+  ui.paste("job 주소 붙여 넣기", "https://ci.example/job/example/");
+  ui.change("대상 이름", "staging");
+  props.requestedStep = "2";
+  ui.render();
+  ui.paste("Jenkins 사용자 이름", "fixture-user");
+  ui.paste("API 토큰", "fake-private-token");
+  ui.nodes.find(n => n.type === "Button" && n.children.includes("연결 시험"))!.props.onClick();
+  await new Promise<void>(resolve => setImmediate(resolve));
+  ui.render();
+  assert.deepEqual(calls, ["/api/deploy/targets", "/api/deploy/targets/target/secret", "/api/deploy/targets/target/secret"]);
+  assert.match(JSON.stringify(ui.nodes), /시크릿 저장소를 쓸 수 없어요/);
+  assert.doesNotMatch(JSON.stringify(ui.nodes), /fake-private-token|보낼 값 정하기/);
+  assert.equal(ui.field("API 토큰").ref.current.value, "");
+  assert.equal(ui.nodes.filter(n => n.props["data-state"] === "ok").length, 0);
+  assert.equal(ui.nodes.filter(n => n.props["data-state"] === "fail").length, 1);
 });

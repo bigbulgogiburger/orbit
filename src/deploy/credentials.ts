@@ -26,10 +26,11 @@ function notDeleting(app: App, id: string): Target {
   if (target.deleting) fail("TARGET_DELETING");
   return target;
 }
-export const setSecret = (app: App, id: string, field: unknown, value: unknown, personId: string): Promise<void> => serialTarget(id, () => setSecretNow(app, id, field, value, personId));
+export const setSecret = (app: App, id: string, field: unknown, value: unknown, personId: string, version?: number): Promise<number> => serialTarget(id, () => setSecretNow(app, id, field, value, personId, version));
 export const clearSecret = (app: App, id: string, field: unknown, personId: string): Promise<void> => serialTarget(id, () => clearSecretNow(app, id, field, personId));
-async function setSecretNow(app: App, id: string, field: unknown, value: unknown, personId: string): Promise<void> {
+async function setSecretNow(app: App, id: string, field: unknown, value: unknown, personId: string, version?: number): Promise<number> {
   owner(app, personId); const target = notDeleting(app, id); const { parameters } = target; const f = fieldOf(field);
+  if (version !== undefined && target.version !== version) fail("SETTINGS_CHANGED");
   if (typeof value !== "string" || value.length < 1 || value.length > 1023 || /[\x00\r\n]/.test(value) || f === "username" && value.includes(":")) throw new OrbitError("BAD_INPUT", "시크릿 저장소 값 형식 오류");
   let retained = false;
   if (f === "username" || someParameterValue(parameters, () => true)) {
@@ -45,7 +46,7 @@ async function setSecretNow(app: App, id: string, field: unknown, value: unknown
     if (retained) rememberCurrentTokenSlots(app, id, current.matches);
   }
   try { await app.vault.set(secretRef(id, f), value); } catch { fail("VAULT_UNAVAILABLE"); }
-  finishSecretChange(app, id, f, personId, "deploy.secret.set", retained);
+  return finishSecretChange(app, id, f, personId, "deploy.secret.set", retained);
 }
 async function clearSecretNow(app: App, id: string, field: unknown, personId: string): Promise<void> {
   owner(app, personId); const target = notDeleting(app, id); const f = fieldOf(field);
@@ -56,11 +57,12 @@ async function clearSecretNow(app: App, id: string, field: unknown, personId: st
   try { await app.vault.delete(secretRef(id, f)); } catch { fail("VAULT_UNAVAILABLE"); }
   finishSecretChange(app, id, f, personId, "deploy.secret.clear", retained);
 }
-function finishSecretChange(app: App, id: string, field: SecretField, personId: string, action: string, retained: boolean): void {
-  tx(app.db, () => {
+function finishSecretChange(app: App, id: string, field: SecretField, personId: string, action: string, retained: boolean): number {
+  return tx(app.db, () => {
     const t = notDeleting(app, id);
     t.credentialRevision++; t.version++; t.enabled = false; saveTarget(app, t);
     audit(app, "person:" + personId, action, id, { field, ...(retained ? { retainedRuleToken: "옛 토큰이 규칙에 남음" } : {}) });
+    return t.version;
   });
 }
 function credentialForms(token: string, username: string | null): string[] {
