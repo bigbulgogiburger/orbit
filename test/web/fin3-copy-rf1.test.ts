@@ -58,12 +58,12 @@ test("FIN3 RF1 홈에는 확인할 일의 합계와 GitLab 연결을 확인할 �
 });
 
 test("FIN3 RF1 이미 끝난 카드와 기한 경과를 구분하고 실제로 적용된 답을 보인다", () => {
-  const card = { status: "expired", expiredReason: "work-changed", expiresAt: "2026-11-26T00:00:00.000Z" } as Approval;
+  const card = { kind: "delegate-start", status: "expired", expiredReason: "카드를 낸 뒤 이슈가 바뀌었어요", expiresAt: "2026-11-26T00:00:00.000Z" } as Approval;
   const now = Date.parse(iso);
-  assert.match(approvalDecisionWhy(card, "approve", { now }) ?? "", /^이 카드는 끝났어요/);
-  assert.match(approvalDecisionWhy({ ...card, expiredReason: "deadline" }, "approve", { now }) ?? "", /기한이 지났어요/);
+  assert.equal(approvalDecisionWhy(card, "approve", { now }), "카드를 낸 뒤 이슈가 바뀌었어요");
+  assert.match(approvalDecisionWhy({ ...card, expiredReason: "deadline" }, "approve", { now }) ?? "", /^답할 기한이 지나 만료됐어요/);
   assert.match(approvalDecisionWhy({ ...card, status: "open", expiresAt: "invalid" }, "approve", { now }) ?? "", /기한을 확인하지 못했어요/);
-  assert.match(approvalDecisionWhy({ ...card, status: "superseded", expiresAt: "2026-11-24T00:00:00.000Z" }, "approve", { now }) ?? "", /^카드가 바뀌었어요/);
+  assert.match(approvalDecisionWhy({ ...card, status: "superseded", expiresAt: "2026-11-24T00:00:00.000Z" }, "approve", { now }) ?? "", /^카드 내용이 바뀌어 새 판으로 대체됐어요/);
   assert.equal(cardBadge({ status: "answered", answer: "approve", kind: "time-confirm" }), null);
   assert.equal(cardBadge({ status: "applied", answer: "reject", kind: "skill-activate" })?.text, "거절했어요");
   assert.equal(cardBadge({ status: "applied", answer: "approve", kind: "skill-activate" })?.text, "켰어요");

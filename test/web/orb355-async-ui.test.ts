@@ -89,7 +89,7 @@ test("ORB-412 token entry blocks matching fixed and enum values before sending",
     assert.equal(requests, 0);
     assert.equal(s.all("Input")[0]!.props.value, "");
     assert.equal(s.all("Input")[0]!.props["aria-invalid"], true);
-    assert.match(JSON.stringify(s.all("p").find(n => n.props.role === "alert")?.children), /파라미터에 이 토큰/);
+    assert.match(JSON.stringify(s.all("p").find(n => n.props.role === "alert")?.children), /매개변수에 이 토큰/);
   }
 });
 

@@ -195,7 +195,7 @@ test("조용한 상태 표지의 기호: 꺼짐·은퇴·아직 안 함·확인 
   assert.match(ui("lib/skills.ts"), /retired: \{ label: "꺼짐", sym: "○", tone: "muted" \}/);
   assert.match(ui("pages/heartbeat.tsx"), /return \{ tone: "muted", sym: "○", text: "무인 실행 꺼짐 · 변경은 알림만" \};/);
   assert.match(ui("pages/exec.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 확인 전<\/Tone>/);
-  assert.match(ui("pages/exec.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 아직 헬스 체크 안 함<\/Tone>/);
+  assert.match(ui("pages/exec.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 아직 연결 확인 전<\/Tone>/);
   assert.match(ui("pages/trackers.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 확인 전<\/Tone>/);
   for (const f of ["pages/exec.tsx", "pages/trackers.tsx", "pages/heartbeat.tsx"]) assert.doesNotMatch(ui(f), /<Tone tone="muted">- |sym: "-"/, f);
   // 실행·이슈 취소는 ORB-390의 ○. SLA는 서버 보고서와 함께 바꿀 때까지 두 표가 동일해야 한다.
@@ -318,8 +318,10 @@ test("모니터링: '모니터링 에이전트가 멈추면' 안내는 서버 �
   assert.match(cloud, /\{!!f\.project && <>\s*\{choice\("agent"[^\n]*\n\s*<ObserveAgentHelp \/>/);
   const o = ui("components/observe-agent-help.tsx");
   assert.match(o, /<summary className="cursor-pointer">모니터링 에이전트가 멈추면 새 이슈는 누구에게 가나요\?<\/summary>/);
-  assert.match(o, /이 소스의 모니터링 에이전트가 일할 수 없으면\(멈춤·은퇴·멈춤 사유\), 새 에러 이슈는 프로젝트 담당\(lead\) 바로 아래의 운영 에이전트에게 먼저 가고,\s+없으면 바로 아래의 구현 에이전트에게 가요\./);
-  assert.match(o, /둘 다 없거나 담당이 일할 수 없으면 맡은 에이전트 없이 만들어져 사람이 고르기를 기다려요\. 이미 만든 이슈의 담당은 바뀌지 않아요\./);
+  assert.match(o, /모니터링 에이전트가 일할 수 없으면 프로젝트 담당 바로 아래에서 새 담당을 찾아요\./);
+  assert.match(o, /<li>일할 수 있는 운영 에이전트에게 먼저 맡겨요\.<\/li>\s*<li>없으면 일할 수 있는 구현 에이전트에게 맡겨요\./);
+  assert.match(o, /프로젝트 담당이 일할 수 없거나 맡을 에이전트가 없으면 담당을 비워 둬요\. 이슈에서 직접 골라 주세요\./);
+  assert.match(o, /이미 만든 이슈의 담당은 그대로예요\./);
   assert.match(o, /보고 대상은 <a href="#\/org" className="underline">조직의 에이전트 설정<\/a>에서 바꿀 수 있어요\./);
   for (const page of [ui("pages/observe.tsx"), ssh, cloud, o]) {
     assert.doesNotMatch(page, /이슈를 맡은 에이전트가 멈추면/, "열린 이슈가 다른 에이전트에게 넘어간다고 말한다(서버는 옮기지 않는다)");

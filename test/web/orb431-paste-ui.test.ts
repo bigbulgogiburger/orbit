@@ -630,6 +630,25 @@ test("S4 FIN D2-3 metric key change reports the successful log and sends the use
   assert.ok(!ui.nodes.some(n => n.type === "Button" && n.children.includes("연결 저장")));
 });
 
+test("S4 FIN3 copy shows the budget link without advancing a blocked SSH wizard", async () => {
+  const steps = ["resolve", "tcp", "hostkey", "auth", "read"].map(step => step === "resolve"
+    ? { step, state: "blocked", reason: "admission-blocked", admission: "BUDGET_HARD", ms: 0, problemNext: "retry" }
+    : { step, state: "skipped", reason: "previous-blocked", ms: 0, problemNext: null });
+  const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } }, {
+    onPost: (path, body) => path.endsWith("/probe") ? { steps } : { id: "src", name: "fixture", projectId: "test", connection: body.connection },
+  });
+  ui.paste(pasteLabel, "ssh -i /fixture/mock.pem deploy@fixture.invalid");
+  ui.click("연결 시험하기");
+  await ui.settle();
+  const shown = ui.nodes.map(textOf).join(" ");
+  assert.match(shown, /연결을 시험하지 못했어요\./);
+  assert.match(shown, /예산 한도에 닿았어요\./);
+  const link = ui.nodes.find(n => n.type === "a" && n.children.includes("예산 보기"));
+  assert.equal(link?.props.href, "#/budget");
+  assert.equal(link?.props.target, "_blank");
+  assert.equal(ui.nodes.find(n => n.type === "Button" && n.children.includes("읽을 것 고르기"))?.props.disabled, true);
+});
+
 test("S4 FIN3 D4-2 keeps created and updated issues visible after a partial save and retry", async t => {
   const created = "이슈 1건을 만들었어요";
   const updated = "이미 있는 이슈 1건에 횟수를 더했어요";

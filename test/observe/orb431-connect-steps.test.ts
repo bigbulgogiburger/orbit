@@ -563,7 +563,7 @@ test("S4 fix3 a saved SSH location shows its verified missing commit without ano
 });
 
 const stepIds = ["resolve", "tcp", "hostkey", "auth", "read"];
-type Reply = { steps: { step: string; state: string; reason: string; ms: number; hostKey?: { fingerprint: string } }[] };
+type Reply = { steps: { step: string; state: string; reason: string; ms: number; admission?: string; hostKey?: { fingerprint: string } }[] };
 
 for (const [scenario, stop, reason, children] of [
   ["address missing", 0, "resolve-failed", []], ["port closed", 1, "tcp-failed", []],
@@ -598,6 +598,19 @@ for (const [scenario, stop, reason, children] of [
   });
 }
 
+test("S4 FIN3 copy reports reaching the budget limit before the SSH test", async t => {
+  const w = await fixture(t);
+  createBudget(w.app, { scope: "project", scopeId: w.project.id, metric: "runs", window: "day", limit: 0 }, "test");
+  const blocked = await w.api.post(w.path + "/probe", { steps: true });
+  assert.equal(blocked.status, 200, blocked.text);
+  const [first, ...later] = (blocked.json as Reply).steps;
+  assert.equal(first?.state, "blocked");
+  assert.equal(first?.reason, "admission-blocked");
+  assert.equal(first?.admission, "BUDGET_HARD");
+  assert.ok(later.every(step => step.state === "skipped"));
+  assert.deepEqual(w.calls, []);
+});
+
 test("SSH steps: owner-only, one at a time, and stopped before network when ESTOP is on", async t => {
   const w = await fixture(t);
   for (const role of ["viewer", "approver"] as const) {
@@ -610,6 +623,7 @@ test("SSH steps: owner-only, one at a time, and stopped before network when ESTO
   setEstop(w.app, { on: true, by: "test" });
   const stopped = await w.api.post(w.path + "/probe", { steps: true });
   assert.equal((stopped.json as Reply).steps[0]?.reason, "admission-blocked");
+  assert.equal((stopped.json as Reply).steps[0]?.admission, "ESTOP");
   assert.deepEqual(w.calls, []);
   setEstop(w.app, { on: false, by: "test" });
   let entered!: () => void;

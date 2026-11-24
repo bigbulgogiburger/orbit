@@ -453,7 +453,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
           {s.connection.kind === "ssh" && <MetricSummary config={s.metrics} />}
           {s.hostKey && (
             <p className="text-xs break-all">
-              확인된 서버 지문: <span className="font-mono">{s.hostKey.fingerprint}</span>
+              서버 확인됨: <span className="font-mono">{s.hostKey.fingerprint}</span>
             </p>
           )}
           {s.lastProbeAt && <p className={LINE}>연결 확인: <When iso={s.lastProbeAt} /></p>}

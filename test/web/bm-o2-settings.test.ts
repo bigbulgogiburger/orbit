@@ -149,7 +149,7 @@ test("O2 location row distinguishes unchecked, failed and nonisolated", () => {
     assert.match(JSON.stringify(badges), /"isolated":false/);
     if (lastDoctor === null) assert.match(text(badges), /확인 전/);
     else assert.match(JSON.stringify(badges), /"k":"fail"/);
-    assert.match(text(row.props.action), /헬스 체크/);
+    assert.match(text(row.props.action), /연결 확인/);
   }
 });
 

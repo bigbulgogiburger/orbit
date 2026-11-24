@@ -22,7 +22,6 @@ import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { ANSWERED_ELSEWHERE, type AnswerWatch, type ApprovalMark, WATCH0, watchDone, watchMark, watchSent } from "@/lib/concurrent";
 import type { Approval, Deployment, ObserveExecution } from "@/lib/types";
 
-/** 카드 상태 표지 — 적용된 카드는 답과 함께(✓ 적용됨 · 승인 / ✕ 적용됨 · 거절 / ◇ 적용됨 · 보류, 스킬 카드와 같은 모양 — ORB-289 S15). */
 /** 기록 칸 '대상' — 이름 조각은 글, 모르는 id 는 고정폭 칩(ORB-326). 원문은 풍선으로 남긴다. */
 function SubjectLine({ a }: { a: Approval }) {
   const dir = useDir();
@@ -67,7 +66,7 @@ function OpenCard({ a }: { a: Approval }) {
     title={a.title}
     meta={<>{project?.name ?? "전사"} · {kindLabel(a.kind, a.payload, APPROVAL_KIND)}</>}
     badges={<><StateBadge k={a.status} />{a.recommend && <Tone tone="muted"><Lightbulb className="size-3" aria-hidden="true" /> 추천 {ANSWER[a.recommend] ?? a.recommend}</Tone>}</>}
-    time={<When iso={a.expiresAt ?? a.appliedAt ?? a.createdAt} />} />;
+    time={a.expiresAt ? <When iso={a.expiresAt} prefix="기한 " /> : <When iso={a.createdAt} prefix="만든 때 " />} />;
 }
 
 export function ApprovalsPage() {
@@ -98,7 +97,8 @@ export function ApprovalsPage() {
             icon={<Mascot seed="orbit" system size={20} />}
             meta={kindLabel(a.kind, a.payload, APPROVAL_KIND)}
             badges={<><CardState a={a} />{a.kind === "deploy" && a.status === "applied" && a.answer === "approve" && <DeployResultBadge a={a} />}</>}
-            time={<When iso={a.appliedAt ?? a.createdAt} />} />)}
+            time={a.appliedAt ? <When iso={a.appliedAt} prefix="적용 " />
+              : a.answeredAt ? <When iso={a.answeredAt} prefix="접수 " /> : <When iso={a.createdAt} prefix="만든 때 " />} />)}
         </ListGroup>
       </Section>
     </div>
@@ -215,12 +215,12 @@ export function ApprovalPage({ id }: { id: string }) {
           />
           {/* 결정에는 쓰지 않는 문의·감사용 값은 접어 둔다 - 지우지 않는다(r1 J4-1: 풀이 없는 번호·지문). 답은 서버가 본문 지문에 그대로 묶는다 */}
           <details className="mt-3 text-sm">
-            <summary className="min-h-6 cursor-pointer text-muted-foreground">번호와 지문 - 문의·감사할 때 써요</summary>
+            <summary className="min-h-6 cursor-pointer text-muted-foreground">문의할 때 쓰는 번호</summary>
             <KV
               rows={[
               ["카드 번호", <span title={a.id}><IdChip id={a.id} /></span>],
-              ["카드 묶음 번호", <span title={a.cardId}><IdChip id={a.cardId} /></span>],
-              ["본 화면 지문", <span title={a.viewHash}><IdChip id={a.viewHash} max="12ch" /></span>],
+              ["같은 요청의 공통 번호", <span title={a.cardId}><IdChip id={a.cardId} /></span>],
+              ["본 카드 내용의 확인값", <span title={a.viewHash}><IdChip id={a.viewHash} max="12ch" /></span>],
               ["버전", <span className="tnum">v{a.version}</span>],
               ]}
             />
@@ -252,7 +252,7 @@ function cardTimes(kind: string, text: string): string {
  * 모니터링 행동의 자유 입력 이유는 기호와 줄바꿈을 그대로 보여 준다.
  */
 function CardBody({ a }: { a: Approval }) {
-  const view = approvalBodyView(a.kind, a.body);
+  const view = approvalBodyView(a.kind, a.body, a.payload);
   const literal = a.kind === "observe-action" ? view.rest : null;
   const skill = a.kind === "skill-activate";
   const tech = (row: [string, string]) => skill && row[0] === "제안 해시";
@@ -263,9 +263,11 @@ function CardBody({ a }: { a: Approval }) {
     : <Fragment key={i}>{part.text}</Fragment>);
   const rows = (items: [string, string][]) => items.length > 0 && <KV rows={items.map(([key, value]) => [key, <span className="whitespace-pre-wrap break-words">{hashText(value)}</span>])} />;
   const technicalRows = rows(view.rows.filter(tech));
-  const files = view.files && <div className="max-w-full overflow-x-auto"><table className="w-full text-left text-xs">
-      <caption className="sr-only">파일 목록(경로 · 크기 · sha256 앞 12자)</caption>
-      <thead><tr><th scope="col" className="min-w-24">경로</th><th scope="col" className="pr-2">바이트</th><th scope="col" className="whitespace-nowrap pr-2">sha256 앞 12자</th><th scope="col" className="whitespace-nowrap">종류</th></tr></thead>
+  const files = view.files && <div className="max-w-full space-y-2 overflow-x-auto">
+    <p className="text-xs text-muted-foreground">확인값으로 파일 내용이 같은지 비교해요. SHA-256의 앞 12자만 보여요.</p>
+    <table className="w-full text-left text-xs">
+      <caption className="sr-only">파일 목록</caption>
+      <thead><tr><th scope="col" className="min-w-24">경로</th><th scope="col" className="pr-2">크기</th><th scope="col" className="whitespace-nowrap pr-2">파일 내용 확인값</th><th scope="col" className="whitespace-nowrap">종류</th></tr></thead>
       <tbody>{view.files.map(([path, size, hash, role], i) =>
         <tr key={i} className="border-t border-border align-top [&>td]:py-1 [&>td]:pr-2">
           <td className="whitespace-pre-wrap break-words">{path}</td><td>{size}</td><td className="whitespace-nowrap font-mono">{hash}</td><td>{role}</td>
@@ -283,7 +285,6 @@ function CardBody({ a }: { a: Approval }) {
   </div>;
 }
 
-/** 근거 run(ORB-200) — 서버가 승인 요청에 실은 run id 만 보인다(run 상세 화면은 없다 — 실행 목록으로 간다). 두뇌 글은 싣지 않는다. */
 /**
  * 서버 행동 카드의 실행(ORB-250) — 실행 기록이 있으면 상태 표지·결과·실행 기록 링크를 보이고 단추 대신 "이미 한 번 실행했어요".
  * 기록을 아직 못 읽었으면 단추를 켜지 않는다(이미 실행한 카드를 다시 누르게 하지 않게).
@@ -319,6 +320,7 @@ function ObserveRun({ a, exec, failed, refresh, deciding, why }: { a: Approval; 
   );
 }
 
+/** 서버가 승인 요청에 실은 실행 번호만 보여요(ORB-200). */
 function EvidenceRuns({ a }: { a: Approval }) {
   const p = a.payload ?? {};
   const ids = (a.kind === "brain-permission" ? [p.evidenceRunId] : Array.isArray(p.evidenceRunIds) ? p.evidenceRunIds : [])
@@ -326,8 +328,8 @@ function EvidenceRuns({ a }: { a: Approval }) {
     .slice(0, 10);
   if (ids.length === 0) return null;
   return (
-    <div className="mt-4 rounded-lg border px-4 py-3 text-sm" aria-label="근거 run">
-      <p className="font-medium">근거 run {ids.length}개</p>
+    <div className="mt-4 rounded-lg border px-4 py-3 text-sm" aria-label="근거가 된 실행">
+      <p className="font-medium">근거가 된 실행 {ids.length}개</p>
       <ul className="mt-2 space-y-1.5">
         {ids.map((id) => (
           <li key={id} className="flex min-w-0 flex-wrap items-center gap-2">

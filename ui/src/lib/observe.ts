@@ -4,6 +4,9 @@ import type { StateMeta } from "./labels.ts";
 import { heldToast, nextSteps, ro, splitCode, type NextStep } from "./plain.ts";
 import type { Approval } from "./types.ts";
 
+const STOPPED_TEXT = "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.";
+const storedProblemText = (text: string): string => text === "모두 멈춤(ESTOP) 중이에요 - 하트비트에서 풀 수 있어요" ? STOPPED_TEXT : text;
+
 /** 원천 표지 — '읽었어요' 는 정기 읽기가 한 번이라도 됐을 때만(확인(probe)은 에러를 모으지 않는다). */
 export const SOURCE_STATE: Record<string, StateMeta> = {
   ok: { sym: "✓", text: "읽었어요", tone: "ok" },
@@ -24,7 +27,7 @@ export function sourceState(s: { status: string; lastReadAt: string | null; prob
 /** 원천 경고 칸(ORB-314) — 코드 접두는 떼어 작은 표지로, 막힘 코드면 풀러 가는 길. */
 export function sourceProblem(problem: string, projectId: string | null | undefined): { text: string; code: string | null; steps: NextStep[] } {
   const { code, text } = splitCode(problem);
-  return { text, code, steps: nextSteps(code, projectId) };
+  return { text: storedProblemText(text), code, steps: nextSteps(code, projectId) };
 }
 
 /** 다음 정기 읽기를 사람 말로 — 이미 지났거나 1분 안이면 "곧". */
@@ -60,7 +63,7 @@ export function probeResult(r: ProbeReply, now = Date.now()): { text: string; to
     const when = nextReadText(r.nextReadAt, now);
     return { text: `연결을 확인했어요 - 에러는 정기 읽기${when ? `(다음: ${when})` : ""}에 모아요`, tone: "ok" };
   }
-  if (r.status === "stopped") return { text: r.problem ?? "모두 멈춤(ESTOP) 중이에요 - 하트비트에서 풀 수 있어요", tone: "warn" };
+  if (r.status === "stopped") return { text: r.problem === null ? STOPPED_TEXT : storedProblemText(r.problem), tone: "warn" };
   // #427 지문 바뀜은 아래 띠가 이유와 다음 길을 말한다 - 결과 줄은 같은 글을 되풀이하지 않는다
   if (r.status === "unreadable" && r.problemNext === "host-changed") return { text: "못 읽음 - 서버 지문이 확인한 값과 달라요. 아래 안내를 봐 주세요", tone: "warn" };
   // 코드 접두는 떼고, 예산·멈춤이면 풀러 가는 단추(ORB-314 H-17)
@@ -99,7 +102,7 @@ export function diagnoseToast(d: DiagnoseReply): { text: string; tone: "ok" | "w
 export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
   return autoDiagnose === true
     ? "진단은 새 에러를 볼 때 저절로 시작해요. 무인 실행 조건이 있어야 돌아요."
-    : "진단 시작: 사람이 이슈에서 진단 단추를 누를 때";
+    : "진단은 이슈 화면에서 「진단」을 누를 때 시작해요.";
 }
 
 // ── ORB-367 에러에서 이슈까지 가는 길 ────────────────────────────────────────

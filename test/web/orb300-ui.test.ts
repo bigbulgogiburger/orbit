@@ -76,7 +76,7 @@ test("ORB-300 6 모두 멈춤 안내: 'ESTOP 파일'·'설정 폴더' 같은 내
 
 test("ORB-300 7 모니터링 소스 카드: 진단 시작 방식 한 줄 - 자동이면 조건까지, 아니면(모름 포함) 사람 단추", () => {
   assert.equal(diagnoseStartText(true), "진단은 새 에러를 볼 때 저절로 시작해요. 무인 실행 조건이 있어야 돌아요.");
-  assert.equal(diagnoseStartText(false), "진단 시작: 사람이 이슈에서 진단 단추를 누를 때");
+  assert.equal(diagnoseStartText(false), "진단은 이슈 화면에서 「진단」을 누를 때 시작해요.");
   assert.equal(diagnoseStartText(undefined), diagnoseStartText(false), "값을 모르는데 자동이라 말했다");
   assert.match(read("ui/src/pages/observe.tsx"), /data-testid="diagnose-start">\s*\{diagnoseStartText\(s\.autoDiagnose\)\}/);
 });

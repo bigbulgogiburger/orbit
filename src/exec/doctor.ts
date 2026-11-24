@@ -8,6 +8,7 @@ import { assertActive, runForApp } from "../core/drain.ts";
 import { audit } from "../core/audit.ts";
 import { all, run } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
+import { josa } from "../core/josa.ts";
 import { runArgv } from "../runner/proc.ts";
 import { childEnv, outputMasker, secretValues } from "../runner/secrets.ts";
 import { maskedOutput, outputMask } from "./output.ts";
@@ -17,6 +18,8 @@ import { prepareSshPin } from "./ssh-pin.ts";
 
 export const EXEC_TOOLS = ["docker", "ssh"] as const;
 export type ExecTool = (typeof EXEC_TOOLS)[number];
+const missingTool = (tool: ExecTool): string =>
+  `이 PC에서 ${tool} 실행 파일을 찾지 못했어요. ${tool}${josa(tool, "을", "를")} 설치하고 Orbit을 다시 띄워 주세요. 실행 환경에서 「연결 확인」을 눌러 주세요.`;
 /** detail: 실패했을 때 docker 가 낸 원문(가린 뒤, 화면의 접힌 '자세히') — 표에는 남기지 않는다(지금 검진에만). */
 export type ToolDoctor = { tool: ExecTool; ok: boolean; version: string | null; reason: string | null; at: string; detail?: string | null; unreachable?: true };
 /**
@@ -80,7 +83,7 @@ async function checkToolWork(app: App, tool: ExecTool, docker: Pick<DockerConfig
   const r = await runArgv(tool, args, { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
   const text = maskedOutput(r, values);
   const no = (reason: string): ToolDoctor => ({ tool, ok: false, version: null, reason: mask(reason), at: at() });
-  if (!r.started) return no(`설치 안 됨 - PATH 에서 ${tool} 실행 파일을 찾지 못했어요. ${tool} 을 설치한 뒤 Orbit 데몬을 다시 띄우고 헬스 체크를 다시 눌러 주세요`); // ORB-432 F11: 다음 행동
+  if (!r.started) return no(missingTool(tool)); // ORB-432 F11: 다음 행동
   if (r.timedOut) return { ...no(`${DOCTOR_TIMEOUT_SEC}초 안에 답이 없어요`), ...(tool === "docker" ? { unreachable: true } : {}) };
   if (tool === "docker") {
     const v = firstLine(text.stdout, values);
@@ -149,7 +152,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
     // context 를 고른 장소는 그 엔진이 이 PC 인지 먼저 본다(엔진 메타데이터만 읽는 로컬 명령) — 원격 엔진이면 그쪽에 접속(version)하지도 않는다.
     if (loc.config.context !== null) {
       const r = await runArgv("docker", contextInspectArgs(loc.config.context), { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
-      reason = !r.started ? "설치 안 됨 - docker 를 PATH 에서 찾지 못했어요" : engineProblem(loc.config.context, { ok: !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr }, outputMask(r, values));
+      reason = !r.started ? missingTool("docker") : engineProblem(loc.config.context, { ok: !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr }, outputMask(r, values));
     }
     tool = reason === null ? await checkTool(app, "docker", loc.config) : { tool: "docker", ok: false, version: null, reason, at: app.now().toISOString() };
     unreachable = tool.unreachable;
@@ -235,7 +238,7 @@ export async function switchDockerContext(app: App, key: string, context: unknow
     if (typeof context !== "string" || context === "" || context === "default") throw new OrbitError("BAD_INPUT", "바꿀 docker context 이름을 주세요(default 말고)");
     const values = secretValues(app.env);
     const r = await runArgv("docker", contextInspectArgs(context), { cwd: tmpdir(), env: childEnv(app.env), timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
-    const problem = !r.started ? "설치 안 됨 - docker 를 PATH 에서 찾지 못했어요" : engineProblem(context, { ok: !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr }, outputMask(r, values));
+    const problem = !r.started ? missingTool("docker") : engineProblem(context, { ok: !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr }, outputMask(r, values));
     if (problem !== null) throw new OrbitError("HOLD", `이 context 로 바꾸지 않았어요 - ${outputMasker(values)(problem)}`);
     return setDockerContext(app, loc.id, context, actor);
   });

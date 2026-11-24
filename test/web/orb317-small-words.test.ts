@@ -206,7 +206,7 @@ test("ORB-315 재확인(이 branch 에서) - 스킬 켜기 효과 글에 '제안
   assert.equal(appVerificationText("앱 검증 대기 · 실측 대기", "failed"), "");
   assert.equal(appVerificationText("앱 자료의 커밋 일치", "succeeded"), "앱 자료의 커밋 일치");
   assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "src-1" }, new Map([["src-1", "e2e-server"]])), "SSH 터널 · 소스 e2e-server");
-  assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "gone" }, new Map()), "SSH 터널(등록 SSH 소스)", "모르는 소스 이름을 지어냈다");
+  assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "gone" }, new Map()), "붙인 서버를 거쳐서 (SSH 터널)", "모르는 소스 이름을 지어냈다");
   const deploy = read("ui/src/components/deploy.tsx");
   assert.match(deploy, /\{transportText\(t\.transport,sourceNames\)\}/);
   assert.doesNotMatch(deploy, /<span className="min-w-0 break-all">\{d\.id\}<\/span>/);

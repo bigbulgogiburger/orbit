@@ -247,7 +247,9 @@ test("ORB-432 F9 · F10 · F11 · F12 다음 행동 · 원값 · 풍선말", () 
   assert.match(ESTOP_BAND_PAST, /같은 질문을 다시 보내 주세요$/, "대화 띠는 '다시 보내' 로 바꿔 쓴다(치환이 빗나가면 안 된다)");
   const gitlab = readFileSync(new URL("../../src/tracker/gitlab.ts", import.meta.url), "utf8");
   assert.match(gitlab, /GitLab 이 토큰을 받지 않았어요\(\$\{res\.status\}\)\. 트래커 화면에서 토큰 환경변수 이름과 토큰 권한을 확인해 주세요\./);
-  assert.match(readFileSync(new URL("../../src/exec/doctor.ts", import.meta.url), "utf8"), /설치 안 됨 - PATH 에서 \$\{tool\} 실행 파일을 찾지 못했어요\. .*다시 눌러 주세요/);
+  const doctor = readFileSync(new URL("../../src/exec/doctor.ts", import.meta.url), "utf8");
+  assert.match(doctor, /이 PC에서 \$\{tool\} 실행 파일을 찾지 못했어요\. \$\{tool\}\$\{josa\(tool, "을", "를"\)\} 설치하고 Orbit을 다시 띄워 주세요\. 실행 환경에서 「연결 확인」을 눌러 주세요\./);
+  assert.match(doctor, /if \(!r\.started\) return no\(missingTool\(tool\)\);/);
   // F9: 사람처럼 말하지 않기 · 토큰 두 값의 뜻
   assert.match(readFileSync(new URL("../../src/org/runs.ts", import.meta.url), "utf8"), /"실행이 끝났다는 신호 없이 멈췄어요\. 결과는 쓰지 않고 실패로 닫았어요\."/);
   assert.match(code("pages/runs.tsx"), /토큰 입력 \{num\(r\.usage\.in\)\} · 출력 \{num\(r\.usage\.out\)\}/);
@@ -308,7 +310,10 @@ test("ORB-432 기준서 50개 남은 것 - 읽는 사람을 '사람'이라 부�
   assert.doesNotMatch(decision, /머지 게이트의 입력/); // 35번과 같은 말씨
   assert.match(decision, /적용해도 merge 게이트가 '사람 승인'으로 세지 않아요/);
   assert.match(code("pages/heartbeat.tsx"), /<Section title="프로젝트별 담당"/); // 46번
-  assert.equal(JENKINS_NEEDS[0], "job 에 문자열 매개변수 ORBIT_DEPLOYMENT_ID 와 ORBIT_COMMIT 이 하나씩 있어요. 선택·텍스트 매개변수는 안 돼요."); // 49번
+  assert.deepEqual(JENKINS_NEEDS.slice(0, 2), [
+    "job에 ORBIT_DEPLOYMENT_ID와 ORBIT_COMMIT을 하나씩 추가해 주세요.",
+    "두 이름에는 문자열 매개변수를 써 주세요. 선택이나 텍스트는 안 돼요.",
+  ]); // 49번
   assert.doesNotMatch(code("lib/deploy-guide.ts"), /파라미터 ORBIT_/);
 });
 

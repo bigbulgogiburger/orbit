@@ -36,7 +36,7 @@ test("ORB-259 probe toast says errors are gathered by regular reads; stopped/unr
   assert.equal(ok.tone, "ok"); assert.equal(ok.text, "연결을 확인했어요 - 에러는 정기 읽기(다음: 5분 뒤)에 모아요");
   assert.equal(probeResult({ status: "ok", problem: null, nextReadAt: "2026-11-15T01:00:20.000Z" }, now).text, "연결을 확인했어요 - 에러는 정기 읽기(다음: 곧)에 모아요");
   assert.equal(probeResult({ status: "ok", problem: null }, now).text, "연결을 확인했어요 - 에러는 정기 읽기에 모아요");
-  assert.match(probeResult({ status: "stopped", problem: null }, now).text, /모두 멈춤\(ESTOP\) 중이에요/);
+  assert.equal(probeResult({ status: "stopped", problem: null }, now).text, "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.");
   assert.equal(probeResult({ status: "unreadable", problem: "못 읽음 - 호스트 키 확인 전" }, now).text, "연결을 확인하지 못했어요 - 못 읽음 - 호스트 키 확인 전");
   assert.equal(nextReadText(null, now), null); assert.equal(nextReadText("엉망", now), null);
 });
