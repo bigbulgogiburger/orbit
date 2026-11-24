@@ -89,10 +89,10 @@
 }
 
 .al-icon { width: 14px; height: 14px; color: var(--muted-foreground); }
-.al-text { display: flex; gap: 8px; align-items: baseline; min-width: 0; }
+.al-text { display: flex; flex-wrap: wrap; gap: 0 8px; align-items: baseline; min-width: 0; }
 .al-verb { flex: none; }
 .issue-activity-target { font-family: var(--font-mono); font-variant-ligatures: none; }
-.al-target { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.al-target { max-width: 100%; overflow-wrap: anywhere; }
 .act-line[data-k="error"] :is(.al-icon, .al-verb) { color: var(--bad); }
 .act-line.is-now { color: var(--muted-foreground); font-weight: 500; }
 .act-stream:is([data-live="long-quiet"], [data-live="unknown"]) .is-now { color: var(--warn); }
@@ -155,8 +155,12 @@
 }
 
 @container (width < 320px) {
-  .work-live-status > .run-line--row { grid-template: "now pulse" / minmax(0, 1fr) minmax(0, 1fr); }
+  .work-live-status > .run-line--row { grid-template: "stage" "last" "pulse" / minmax(0, 1fr); }
   .work-live-status .rl-track { display: none; }
+  .work-live-status .rl-now { display: contents; }
+  .work-live-status .rl-stage { grid-area: stage; }
+  .work-live-status .rl-last { grid-area: last; }
+  .work-live-status .rl-pulse, .work-live-status .pulse { justify-self: start; justify-items: start; text-align: left; }
 }
 
 @media (width < 560px) {

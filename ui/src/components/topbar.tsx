@@ -39,7 +39,7 @@ function LivePill() {
     return () => clearTimeout(t);
   }, [tick]);
   const on = live === "on";
-  const text = on ? (flash ? "방금 갱신" : "실시간") : live === "connecting" ? "연결 중" : "다시 연결 중";
+  const text = on ? (flash ? "방금 갱신" : "실시간") : live === "connecting" ? "연결 중" : "끊김";
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -55,8 +55,8 @@ function LivePill() {
           <span className="relative flex size-2" aria-hidden="true">
             <span className={cn("relative inline-flex size-2 rounded-full", on ? "bg-ok" : "bg-warn")} />
           </span>
-          <span className="hidden sm:inline">{text}</span>
-          <span className="sr-only sm:hidden">{text}</span>
+          <span className={on ? "hidden sm:inline" : undefined}>{text}</span>
+          {on && <span className="sr-only sm:hidden">{text}</span>}
         </span>
       </TooltipTrigger>
       <TooltipContent>{on ? "변경이 생기면 화면이 바로 바뀌어요" : "데몬과 다시 이어지는 중이에요"}</TooltipContent>

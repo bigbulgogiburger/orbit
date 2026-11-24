@@ -19,13 +19,13 @@ import type { ActivityRun } from "@/lib/activity";
 import { delegateStage, runKindLabel, runLine, runSteps, reviewBadge } from "@/lib/run-text";
 import { candidateRunHref, waitsOn, WORK_START_LABELS } from "@/lib/pickup";
 import { num, usd } from "@/lib/format";
-import { COST_STATUS, roleName } from "@/lib/labels";
+import { COST_STATUS, STATE, roleName, type StateMeta } from "@/lib/labels";
 import { AgentWorkChat } from "@/components/work-chat";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { WHY_MANAGE, WHY_NO_PROJECT_MANAGE } from "@/lib/permissions";
-import { api, del, enc, post } from "@/lib/api";
+import { ApiError, api, del, enc, post } from "@/lib/api";
 import { AGENT_NEED_BRAIN, BRAIN_LINK, NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, brainPickText, canChatWithoutTools, pickableBrains, readBrains } from "@/lib/brains";
 import { canMakeAgent, START_MODE } from "@/lib/setup";
 import { retireConfirm } from "@/lib/confirm";
@@ -34,6 +34,7 @@ import type { Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
 import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
 
 const RE_PICK_BRAIN = "모델을 다시 골라 주세요";
+const AGENT_STATE: Record<string, StateMeta> = { ...STATE, active: { sym: "◇", text: "켜짐", tone: "muted" } };
 /** 멈춤 사유 코드의 사람 말(리뷰 W-2) - 서버가 거는 사유는 지금 heartbeat-stuck 하나다(src/heartbeat/gates.ts STUCK_HOLD). 모르는 코드는 뜻을 지어내지 않는다. */
 const HOLD_TEXT: Record<string, string> = { "heartbeat-stuck": "같은 일이 계속 끝나지 못해 멈췄어요" };
 export const holdText = (code: string): string => Object.hasOwn(HOLD_TEXT, code) ? HOLD_TEXT[code]! : "멈춤 사유를 확인하지 못했어요";
@@ -54,7 +55,7 @@ function NodeCard({ n, brains, activityByAgent, connected }: { n: OrgNode; brain
     icon={live ? undefined : <Mascot look={n.look} seed={n.id} mood={mood} size={24} />}
     className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:has-[>[data-list-row-action]:empty]:grid-cols-1 max-sm:[&>[data-list-row-action]]:min-w-0 max-sm:[&>[data-list-row-action]]:max-w-28"
     meta={`${n.title ? `${n.title} · ` : ""}${project?.name ?? "전사"} · 모델 ${n.brain}${live ? "" : ` · ${MOOD_TEXT[mood]}`}${brainGone(brains, n.brain) ? ` · ${RE_PICK_BRAIN}` : ""}`}
-    badges={<><Tone tone="muted">{roleName(n.role)}</Tone><StateBadge k={n.holds.length > 0 ? "held" : n.status} /></>}
+    badges={<><Tone tone="muted">{roleName(n.role)}</Tone><StateBadge k={n.holds.length > 0 ? "held" : n.status} table={AGENT_STATE} /></>}
     action={n.status !== "retired" ? (
       <ActionButton className="relative" size="sm" variant="ghost" disabled={why !== null} disabledReason={why} onAct={() => post(`/api/agents/${enc(n.id)}/status`, { status: active ? "paused" : "active" })} after={() => bumpChange()}>
         {active ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
@@ -162,7 +163,8 @@ export function AgentPage({ id }: { id: string }) {
   const brainList = useApi<BrainList>("/api/brains");
   const hasChat = Boolean(!q.error && q.data?.agent.projectId && q.data.agent.status !== "retired");
   const chatList = useApi<{ sessions: unknown[]; canChat: boolean }>(hasChat ? `/api/clarify?purpose=work&agentId=${enc(id)}&refinement=0` : null);
-  if (q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>에이전트 상태를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "에이전트·조직도로", href: "#/org" }} /></>;
+  const unavailable = q.error && q.error instanceof ApiError && (q.error.status === 403 || q.error.status === 404);
+  if ((!q.data || unavailable) && q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>에이전트 상태를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "에이전트·조직도로", href: "#/org" }} /></>;
   if (!q.data) return <><StatusStrip tone="muted" label="읽는 중">에이전트 상태를 가져오고 있어요.</StatusStrip><PageSkeleton /></>;
   const { agent: a, runs } = q.data;
   const lead = a.role === "lead"; // GUARD:orb153-role
@@ -216,6 +218,7 @@ export function AgentPage({ id }: { id: string }) {
     </Section>
   );
   return <div className="space-y-7">
+      {q.error && <StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>지금 에이전트 상태를 읽지 못했어요. 마지막으로 읽은 내용을 보여요.</StatusStrip>}
       <PageHeader
         crumbs={[{ label: "에이전트·조직도", href: "#/org" }]}
         title={a.name}
@@ -223,7 +226,7 @@ export function AgentPage({ id }: { id: string }) {
           <>
             {/* 오브 그림은 제목 왼쪽이 아니라 상태 줄 맨 앞 — 이동 경로·제목이 다른 상세 화면과 같은 자리에서 시작한다(ORB-295 Z-22). 큰 그림은 아래 '오브 꾸미기' 칸 */}
             {!live && <Mascot look={a.look} seed={a.id} mood={mood} size={56} label={`${a.name} - ${MOOD_TEXT[mood]}`} />}
-            <StateBadge k={a.holds.length > 0 ? "held" : a.status} />
+            <StateBadge k={a.holds.length > 0 ? "held" : a.status} table={AGENT_STATE} />
             {!live && mood !== "retired" && <span className="font-medium text-foreground">{MOOD_TEXT[mood]}</span>}
             <span>
               · {roleName(a.role)}

@@ -12,9 +12,10 @@ export function ActivityTimeText({ run, connected, outcome, field, spoken }: Liv
   return <><span aria-hidden="true">{text}</span>{spoken && <span className="sr-only">{spoken}</span>}</>;
 }
 
-export function LivePulse({ run, connected, outcome }: LivePulseProps) {
+export function LivePulse({ run, hideSub, ...options }: LivePulseProps & { hideSub?: boolean }) {
+  const { connected } = options;
   useActivityClock(now => activityViewKey(run, now, connected));
-  const view = activityView(run, Date.now(), { connected, outcome });
+  const view = activityView(run, Date.now(), options);
   const [pulseAt, setPulseAt] = useState<string | null>(null);
   const previous = useRef(run.lastProgressAt);
   const signal = run.lastProgressAt;
@@ -39,7 +40,7 @@ export function LivePulse({ run, connected, outcome }: LivePulseProps) {
       </span>
       {timedMain ? <ActivityTimeText run={run} connected={connected} field="main" spoken={view.state === "quiet" ? "지금은 조용해요." : "오랫동안 조용해요."} /> : view.main}
     </span>
-    {view.sub && <span className="p-sub">
+    {!hideSub && view.sub && <span className="p-sub">
       {timedSub ? <ActivityTimeText run={run} connected={connected} field="sub" spoken={spokenSub} />
         : view.state === "ended" || view.state === "waiting" ? <span aria-hidden="true">{view.sub}</span> : view.sub}
     </span>}

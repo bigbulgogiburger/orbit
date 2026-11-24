@@ -43,9 +43,9 @@ test("strip renders the real state, explanation, and stop emphasis for active, q
     { data: run({ lastProgressAt: at(-120) }), connected: true, state: "long-quiet", strong: "2분 넘게 새 움직임이 없어요.", reason: /실행은 아직 끝나지 않았어요/, motion: false },
     { data: run({ stage: "check", lastProgressAt: at(-120) }), connected: true, state: "busy", strong: "후보 커밋을 검사하고 있어요.", reason: /PC 에서 돌리는 단계/, motion: false },
     { data: run({ stage: "card" }), connected: true, state: "busy", strong: "결정 카드를 준비하고 있어요.", reason: /PC 에서 돌리는 단계/, motion: false },
-    { data: run({ stage: "check", lastProgressAt: null }), connected: true, state: "unknown", strong: "지금 움직임을 확인하지 못했어요.", reason: /마지막 신호 시각을 못 읽었어요/, motion: false },
-    { data: run({ stageStartedAt: at(-2) }), connected: true, state: "unknown", strong: "지금 움직임을 확인하지 못했어요.", reason: /이 PC 시계와 맞지 않아요/, motion: false },
-    { data: run(), connected: false, state: "unknown", strong: "지금 움직임을 확인하지 못했어요.", reason: /실시간 연결이 끊겼어요/, motion: false },
+    { data: run({ stage: "check", lastProgressAt: null }), connected: true, state: "unknown", strong: "지금 상태를 확인하지 못했어요.", reason: /마지막 신호 시각을 못 읽었어요/, motion: false },
+    { data: run({ stageStartedAt: at(-2) }), connected: true, state: "unknown", strong: "지금 상태를 확인하지 못했어요.", reason: /이 PC 시계와 맞지 않아요/, motion: false },
+    { data: run(), connected: false, state: "unknown", strong: "지금 상태를 확인하지 못했어요.", reason: /최근 활동을 다시 읽어야 해요/, motion: false },
   ];
   for (const { data, connected, state, strong, reason, motion } of cases) {
     const strip = render("LiveStrip", { run: data, connected, live: true });
@@ -87,7 +87,7 @@ test("finished runs keep a collapsed history for less than two minutes and inter
   assert.match(recent, /<details><summary[^>]*>활동 1줄 보기/);
   assert.match(recent, /data-dot="wait"/);
   assert.match(recent, /✓ 모델/);
-  assert.doesNotMatch(recent, /실시간 멈춤/);
+  assert.doesNotMatch(recent, /실시간 갱신 멈추기/);
   const expired = render("ActivityStream", { run: { ...ended, endedAt: at(-120) }, connected: true });
   assert.match(expired, /자세한 활동 줄은 끝나고 2분 동안만 보여요/);
   assert.doesNotMatch(expired, /done\.ts|<details>/);
@@ -158,26 +158,31 @@ test("pause freezes the rows and stage, accumulates new displayable lines over t
   }
   const first = Array.from({ length: 50 }, (_, i) => entry(i - 115, `old-${i}.ts`));
   assert.match(html(run({ activities: first })), /aria-pressed="false"/);
-  clicks.get("실시간 멈춤")!();
+  const pause = clicks.get("실시간 갱신 멈추기");
+  assert.ok(pause);
+  pause();
   assert.match(html(run({ activities: first })), /aria-pressed="true"/);
   const next = [...first.slice(3), entry(-60, "new-one.ts"), entry(-59, "nobody", "progress"), entry(-59, "new-two.ts")];
   const paused = html(run({ activities: next }));
-  assert.match(paused, /멈춘 사이 새 움직임 2개/);
+  assert.match(paused, /실시간 갱신 다시 켜기/);
+  assert.match(paused, /멈춘 사이 2줄/);
   assert.match(paused, /old-49\.ts/);
   assert.doesNotMatch(paused, /new-one\.ts|new-two\.ts/);
   const later = [...next.slice(1), entry(-58, "new-three.ts")];
   const checked = run({ activities: later, stage: "check", stageStartedAt: at(-57) });
   const frozen = html(checked);
-  assert.match(frozen, /멈춘 사이 새 움직임 3개/);
+  assert.match(frozen, /멈춘 사이 3줄/);
   assert.match(frozen, /data-s="now"[\s\S]*?class="ag-name">모델<\/span>/);
-  assert.match(html(checked), /멈춘 사이 새 움직임 3개/);
+  assert.match(html(checked), /멈춘 사이 3줄/);
   const last = Array.from({ length: 50 }, (_, i) => entry(-56 + i, `more-${i}.ts`));
   const review = run({ activities: last, stage: "review", stageStartedAt: at(-57) });
-  assert.match(html(review), /멈춘 사이 새 움직임 53개/);
-  clicks.get("이어 보기")!();
+  assert.match(html(review), /멈춘 사이 53줄/);
+  const resume = clicks.get("실시간 갱신 다시 켜기");
+  assert.ok(resume);
+  resume();
   const resumed = html(review);
   assert.match(resumed, /more-49\.ts/);
-  assert.doesNotMatch(resumed, /old-49\.ts|멈춘 사이 새 움직임/);
+  assert.doesNotMatch(resumed, /old-49\.ts|멈춘 사이 \d+줄/);
   clicks.get("앞의 44줄 보기")!();
   const expanded = html(review);
   assert.equal((expanded.match(/data-k="/g) ?? []).length, 50);
@@ -189,12 +194,12 @@ test("360px component CSS keeps shrinkable columns and wrapped controls while ma
   const shared = readFileSync(new URL("../../ui/src/index.css", import.meta.url), "utf8");
   assert.match(css, /@media \(width < 560px\)[\s\S]*?36px minmax\(0, 1fr\)[\s\S]*?\.ot-label[^{]*\{[^}]*display: none/);
   assert.match(css, /\.act-line\s*\{[^}]*grid-template-columns: 64px 16px minmax\(0, 1fr\)/);
-  assert.match(css, /\.al-target\s*\{[^}]*text-overflow: ellipsis/);
+  assert.match(css, /\.al-target\s*\{[^}]*max-width: 100%[^}]*overflow-wrap: anywhere/);
   assert.match(css, /\.ls-actions\s*\{[^}]*flex-wrap: wrap/);
   assert.match(css, /\.work-detail-columns\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
   assert.match(css, /@media \(width >= 960px\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\) 280px/);
   assert.match(css, /\.work-live-row > a\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
-  assert.match(css, /@container \(width < 320px\)[\s\S]*?"now pulse" \/ minmax\(0, 1fr\) minmax\(0, 1fr\)/);
+  assert.match(css, /@container \(width < 320px\)[\s\S]*?"stage" "last" "pulse" \/ minmax\(0, 1fr\)/);
   assert.match(css, /\[data-dot="warn-diamond"\][^{]*\{[^}]*rotate\(45deg\)/);
   assert.match(css, /\[data-dot="fail"\][^{]*\{[^}]*border-radius: 1px/);
   assert.match(css, /\[data-dot="unknown"\][^{]*\{[^}]*inset[^}]*--warn/);

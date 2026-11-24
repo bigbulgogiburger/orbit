@@ -54,6 +54,48 @@ test("S6 R2: failure, missing signal, long silence and SSE disconnect do not cla
   assert.match(band({}), /지금 일하는 에이전트가 없어요/);
 });
 
+test("S8 home classifies a model failure from the matching execution and labels the issue link", () => {
+  const failed = running("failed", { status: "held", stage: "done", endedAt: at(-1) });
+  const held = running("held", { status: "held", stage: "done", endedAt: at(-2) });
+  const unknown = running("unknown", { status: "failed", stage: "done", endedAt: at(-3) });
+  const stopping = running("stopping", { status: "held", stage: "done", endedAt: at(-4) });
+  const sandboxNote = " - worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요";
+  const records = [
+    { id: "stopping", outcome: "brain:failed", summary: "모델이 끝났는지(자식 프로세스가 멈췄는지) 확인하지 못했어요" + sandboxNote },
+    { id: "failed", outcome: "brain:failed", summary: "모델이 일을 마치지 못했어요(failed)" + sandboxNote },
+    { id: "unknown", outcome: "fixture-raw-secret", summary: null },
+    { id: "held", outcome: "admission:BUDGET_HARD", summary: null },
+  ].map(record => ({ ...record, kind: "delegate", status: record.id === "unknown" ? "failed" : "held", refs: {}, startedAt: at(-8) }));
+  const band = home({ runs: records, activity: { runs: [failed, held, unknown, stopping], connected: true } }).find(n => n.type === "LiveBand")!;
+  const rows = liveHtml(now, band).match(/<a[^>]+run-line--band.*?<\/a>/g) ?? [];
+  assert.equal(rows.length, 4);
+  assert.match(rows[0]!, /실패했어요.*모델이 일을 마치지 못했어요.*이슈 보기/);
+  assert.doesNotMatch(rows[0]!, /보류됐어요|brain:failed/);
+  assert.match(rows[1]!, /보류됐어요.*예산 한도에 닿아.*이슈 보기/);
+  assert.match(rows[2]!, /실패 이유를 확인 못 했어요/);
+  assert.doesNotMatch(rows[2]!, /fixture-raw-secret/);
+  assert.match(rows[3]!, /보류됐어요.*모델 실행이 끝났는지 확인하지 못했어요/);
+  assert.doesNotMatch(rows[3]!, /실패했어요/);
+});
+
+test("S8 compact activity keeps the filename, project chip and disconnected label readable", () => {
+  const css = src("index.css");
+  assert.match(css, /\.rl-verb\s*\{[^}]*min-width:\s*0/);
+  assert.match(css, /\.rl-project-inline\s*\{[^}]*white-space:\s*nowrap/);
+  assert.match(src("components/issue-activity.css"), /\.al-text\s*\{[^}]*flex-wrap:\s*wrap/);
+  assert.match(src("components/topbar.tsx"), /on \? "hidden sm:inline" : undefined/);
+  assert.match(src("pages/runs.tsx"), /live\?\.project\?\.name[^\n]*rl-project/);
+});
+
+test("S8 organization labels enabled agents and heartbeat links to active delegations", () => {
+  assert.match(src("pages/org.tsx"), /active:\s*\{\s*sym:\s*"◇",\s*text:\s*"켜짐",\s*tone:\s*"muted"/);
+  assert.match(src("pages/heartbeat.tsx"), /status === "running" && run.kind === "delegate"/);
+  assert.match(src("pages/heartbeat.tsx"), /href="#\/"[^>]*>지금 일하는 중/);
+  assert.match(src("pages/org.tsx"), /if \(\(!q.data \|\| unavailable\) && q.error\)/);
+  assert.match(src("pages/heartbeat.tsx"), /if \(!q.data\) return q.error \?/);
+  assert.match(src("pages/heartbeat.tsx"), /!routines \? \(rq.error \?/);
+});
+
 test("S6 header, three chip counts, and feed links use the displayed queue and the activity API", () => {
   const render = (items: unknown[], runs: ActivityRun[] = []) => home({ dir: { attention: attention(items, runs.length) }, activity: { runs, connected: true } });
   const n = render([decision, blocked], [running("one")]);

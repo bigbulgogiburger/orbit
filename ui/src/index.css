@@ -476,9 +476,11 @@
 .rl-last, .rl-sub { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 12px; line-height: 16px; color: var(--muted-foreground); }
 .rl-last svg { flex: none; }
 .rl-last[data-error="true"] { color: var(--bad); }
-.rl-target { min-width: 0; font-family: var(--font-mono); font-variant-ligatures: none; color: var(--foreground); }
-.run-line--row .rl-stage, .rl-target { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.run-line--row .rl-last { overflow: hidden; white-space: nowrap; }
+.rl-last:has(.rl-target) { flex-wrap: wrap; row-gap: 0; }
+.rl-verb { min-width: 0; }
+.rl-target { max-width: 100%; overflow-wrap: anywhere; font-family: var(--font-mono); font-variant-ligatures: none; color: var(--foreground); }
+.run-line--row .rl-stage { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rl-next { font-size: 12px; color: var(--primary); }
 .rl-pulse { grid-area: pulse; justify-self: end; min-width: 0; text-align: right; }
 .run-line--mini .rl-name { font-size: 13px; line-height: 18px; font-weight: 500; }
 .rl-track-inline, .rl-project-inline { display: none; }
@@ -500,7 +502,7 @@
   }
   .run-line--band .rl-orb svg { width: 28px; height: 28px; }
   .run-line--band .rl-project, .run-line--band .rl-track { display: none; }
-  .run-line--band .rl-project-inline { display: inline; }
+  .run-line--band .rl-project-inline { display: inline-block; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: bottom; }
   .run-line--band .rl-issue { white-space: normal; }
   .run-line--band .rl-track-inline {
     display: inline-flex;

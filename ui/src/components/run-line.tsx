@@ -33,16 +33,17 @@ export function runOrbitSteps(kind: string, stage: ActivityStage | null, state: 
 
 export type RunLineProps = LivePulseProps & { variant?: "band" | "row" | "mini" | "hero" };
 
-export function RunLine({ run, connected, outcome, variant = "band" }: RunLineProps) {
+export function RunLine({ run, variant = "band", ...options }: RunLineProps) {
+  const { connected } = options;
   useActivityClock(now => activityViewKey(run, now, connected));
-  const view = activityView(run, Date.now(), { connected, outcome });
+  const view = activityView(run, Date.now(), options);
   if (!view.visible) return null;
   const name = run.agent?.name ?? "이름 모름";
   const project = run.project?.name;
   const kind = run.stage === "diagnosis" ? "모니터링 진단" : runKindLabel(run);
   const issue = run.issue?.title ?? kind;
   const steps = runOrbitSteps(run.kind, run.stage, view.state);
-  const props = { run, connected, outcome };
+  const props = { run, ...options };
   const orb = (size: number) => <span className="rl-orb">
     <Mascot seed={run.agent?.id ?? "orbit"} look={run.agent?.look} mood={view.mood} size={size} />
   </span>;
@@ -64,6 +65,7 @@ export function RunLine({ run, connected, outcome, variant = "band" }: RunLinePr
 
   const Icon = view.last.kind === null ? null : activityIcon[view.last.kind];
   const lastIsDuration = view.state === "waiting" || view.state === "ended";
+  const needsNext = variant === "band" && (view.state === "failed" || view.state === "held");
   const now = <span className="rl-now">
     <span className="rl-stage" title={view.stage}>
       {view.stage}
@@ -73,11 +75,13 @@ export function RunLine({ run, connected, outcome, variant = "band" }: RunLinePr
     </span>
     <span className="rl-last" data-error={view.last.kind === "error" || undefined}>
       {Icon && <Icon size={14} aria-hidden="true" />}
-      {lastIsDuration ? <span aria-hidden="true">{view.last.text}</span> : view.last.text}
+      {view.last.target ? <span className="rl-verb">{view.last.text}</span>
+        : <span aria-hidden={lastIsDuration || undefined}>{view.last.text}</span>}
       {view.last.target && <span className="rl-target" title={view.last.target}>{view.last.target}</span>}
     </span>
+    {needsNext && <span className="rl-next">{run.issue ? "이슈 보기" : "실행 기록 보기"} →</span>}
   </span>;
-  const pulse = <span className="rl-pulse"><LivePulse {...props} /></span>;
+  const pulse = <span className="rl-pulse"><LivePulse {...props} hideSub={needsNext} /></span>;
 
   if (variant === "row") return <span className="run-line run-line--row"><span className="rl-track">{track}</span>{now}{pulse}</span>;
   const who = <span className="rl-who">
@@ -85,7 +89,7 @@ export function RunLine({ run, connected, outcome, variant = "band" }: RunLinePr
       <span title={name}>{name}</span>
       {project && <span className="rl-project" title={project}>{project}</span>}
     </span>
-    <span className="rl-issue" title={issue}>{issue}{project && <span className="rl-project-inline"> · {project}</span>}</span>
+    <span className="rl-issue" title={issue}>{issue}{project && <> <span className="rl-project-inline">· {project}</span></>}</span>
   </span>;
   if (variant === "hero") return <span className="run-line run-line--hero">
     {orb(40)}{who}<span className="rl-track">{track}</span>{now}{pulse}
