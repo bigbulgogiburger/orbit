@@ -74,7 +74,7 @@ test("fix1 DR-2: 접수 상태 줄은 답 종류·신원을 가른다 - 미확�
   const verified = detail({});
   assert.match(verified, /아직 효력은 없어요 - 적용해야 생겨요/);
   const unverified = detail({ identityVerified: false });
-  assert.match(unverified, /신원을 확인하지 못한 답이라 적용해도 머지 게이트의 입력\(승인\)이 되지 않아요/);
+  assert.match(unverified, /신원을 확인하지 못한 답이라 적용해도 머지 게이트가 '사람 승인'으로 세지 않아요/);
   assert.doesNotMatch(unverified, /적용해야 (효력이 )?생겨요/);
   const hold = detail({ answer: "hold" });
   assert.match(hold, /효력 없이 기록만 남아요/);

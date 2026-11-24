@@ -8,7 +8,7 @@ const missing = "이 PC 에서 키 파일을 찾지 못했어요";
 const unreadable = "키 파일을 읽을 권한이 없어요";
 const notPrivate = "개인 키 파일 모양이 아니에요(공개 키 .pub 를 고르셨나요?)";
 const next: ProblemNext = "settings";
-const keyError = (message: string) => new OrbitError("HOLD", message, { next, field: "path" });
+const keyError = (message: string, reason = "key-unverified") => new OrbitError("HOLD", message, { next, field: "path", reason });
 
 const envelopes = ["", "OPENSSH ", "RSA ", "DSA ", "EC ", "ENCRYPTED "].map((type) => ({
   header: Buffer.from("-----BEGIN " + type + "PRIVATE KEY-----"),
@@ -66,17 +66,17 @@ export async function checkKeyFile(connection: Connection): Promise<void> {
   if (connection.kind !== "ssh" || "alias" in connection.target || connection.target.auth.kind !== "key-file") return;
   const { path } = connection.target.auth;
   // Do not open a Windows UNC or device path just to produce a diagnostic.
-  if (process.platform === "win32" && networkPath(path)) throw keyError(missing);
+  if (process.platform === "win32" && networkPath(path)) throw keyError(missing, "key-missing");
   try {
-    if (!(await fs.stat(path)).isFile()) throw keyError(notPrivate);
+    if (!(await fs.stat(path)).isFile()) throw keyError(notPrivate, "key-format");
     const file = await fs.open(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
     const sample = Buffer.alloc(sampleBytes);
     try {
       const stat = await file.stat();
-      if (!stat.isFile()) throw keyError(notPrivate);
+      if (!stat.isFile()) throw keyError(notPrivate, "key-format");
       const header = await readHeader(file, sample);
       if (!header || !(await hasFooter(file, sample, header.footer, stat.size, header.bodyOffset))) {
-        throw keyError(notPrivate);
+        throw keyError(notPrivate, "key-format");
       }
     } finally {
       sample.fill(0);
@@ -85,9 +85,9 @@ export async function checkKeyFile(connection: Connection): Promise<void> {
   } catch (e) {
     if (e instanceof OrbitError) throw e;
     const code = (e as NodeJS.ErrnoException).code;
-    if (code === "ENOENT" || code === "ENOTDIR") throw keyError(missing);
-    if (code === "EACCES" || code === "EPERM") throw keyError(unreadable);
-    if (code === "EISDIR") throw keyError(notPrivate);
+    if (code === "ENOENT" || code === "ENOTDIR") throw keyError(missing, "key-missing");
+    if (code === "EACCES" || code === "EPERM") throw keyError(unreadable, "key-unreadable");
+    if (code === "EISDIR") throw keyError(notPrivate, "key-format");
     throw keyError("키 파일을 확인하지 못했어요. 연결 설정에서 키 파일을 확인해 주세요.");
   }
 }

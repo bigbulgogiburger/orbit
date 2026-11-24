@@ -24,7 +24,7 @@ test("ORB-194-A: 신원 확인된 승인만 '효력 있음' - 확인 못 했거�
     assert.match(text.detail, /신원을 확인하지 못한 답이라/);
     assert.match(text.detail, /머지 게이트/);
     assert.equal(text.tone, "warn");
-    assert.doesNotMatch(JSON.stringify(text), /효력 있음|입력\(승인\)이 돼요/);
+    assert.doesNotMatch(JSON.stringify(text), /효력 있음|입력\(승인\)이 돼요|'사람 승인' 조건이 채워져요/); // ORB-432: 새 긍정 글도
     assert.equal(decision.needIssue(decision.cardStatusOf(v, "H1")), true, "다시 정하려면 새 카드");
     assert.equal(decision.versionBadgeKey(v), "VOID");
     assert.match(decision.versionLine(v), /신원 미확인/);
@@ -62,8 +62,8 @@ test("ORB-194-A: 신원 미확인 답을 적용하는 확인창·알림·접수 
   assert.ok(target !== null);
   const dialog = decision.gitApplyText(target);
   assert.match(dialog, /신원을 확인하지 못한 답이라/);
-  assert.doesNotMatch(dialog, /입력\(승인\)이 돼요/);
-  assert.match(decision.gitApplyText({ ...target, identityVerified: true }), /입력\(승인\)이 돼요/, "대조: 확인된 답은 그대로");
+  assert.doesNotMatch(dialog, /입력\(승인\)이 돼요|'사람 승인' 조건이 채워져요/);
+  assert.match(decision.gitApplyText({ ...target, identityVerified: true }), /'사람 승인' 조건이 채워져요/, "대조: 확인된 답은 그대로"); // ORB-432 기준서 35번
 
   const status = decision.cardStatusText(decision.cardStatusOf(answered, "H1"));
   assert.match(status.detail, /신원을 확인하지 못한 답이라/);

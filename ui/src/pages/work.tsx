@@ -18,15 +18,15 @@ import { ExistingWorkChat } from "@/components/work-chat";
 import { candidateCardHref } from "@/lib/decision";
 import { absTime, deadlineText, localizeDayStarts, localizeTimes } from "@/lib/format";
 import { WORK_LIST_CAP, findGoal, workApiPath, workListCapped, workListHref } from "@/lib/goal-work";
-import { otherActorName, PRIORITY, ROLE, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
+import { otherActorName, PRIORITY, roleName, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
 import { PERMISSION_REQUEST_LINK, WATCH_HOLD_LINK, isBudgetUnset, watchHoldHref, writeDeniedNote } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Goal, Run, WorkDetail, WorkItem } from "@/lib/types";
 import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-title";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
-import { heldToast, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
-import { candidateText, delegateStage, summaryBesideHead } from "@/lib/run-text";
+import { errorView, heldToast, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
+import { SANDBOX_TEXT, candidateText, delegateStage, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
 
@@ -365,7 +365,6 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
             <span className="block">- 모델({agent?.brain ?? "?"})이 worktree 에서 코드를 고쳐요</span>
             <span className="block">- 고친 뒤 검사·리뷰를 돌리고 결정 카드를 만들어요</span>
             <span className="block">- merge 는 직접 해요</span>
-            <span className="block">- 주의: 모델은 내 PC 권한으로 실행돼요(샌드박스 아님)</span>
           </>}
           confirmLabel="위임"
           onAct={async (f) => {
@@ -397,7 +396,7 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
         <label className="block space-y-1 text-sm font-medium">위임할 에이전트
           <NativeSelect aria-label="위임할 에이전트" value={agent?.id ?? ""} onChange={(e) => onPickAgent(e.target.value)}>
             {!agent && <NativeSelectOption value="">에이전트 선택</NativeSelectOption>}
-            {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {ROLE[a.role] ?? a.role}</NativeSelectOption>)}
+            {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {roleName(a.role)}</NativeSelectOption>)}
           </NativeSelect>
         </label>
         {agent && (
@@ -407,7 +406,7 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
           </div>
         )}
         <Notice tone="warn" icon={<ShieldAlert className="size-4" aria-hidden="true" />}>
-          worktree 는 <b>샌드박스가 아니에요</b>. 모델은 내 계정 권한으로 실행돼요.
+          {SANDBOX_TEXT}
         </Notice>
         {showAction && <div id={DELEGATE_START_ID} tabIndex={-1} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">{action}</div>}
         {isBudgetUnset(lastHold) && <BudgetUnsetNote />}
@@ -459,7 +458,7 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false }: { r: Delegate
       </div>
       {/* 요약(무슨 일이 있었는지)과 오류(왜)가 둘 다 있으면 둘 다 — 오류만 보이면 '후보 브랜치는 남아 있어요' 같은 요약이 가려졌다(ORB-315 재확인 T073) */}
       {besideHead !== null && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(besideHead)}</p>}
-      {(r.error || r.summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(plainText(r.error ?? candidateText(r.summary ?? "")))}</p>}
+      {(r.error || (r.summary && candidateText(r.summary))) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(plainText(r.error ?? candidateText(r.summary ?? "")))}</p>}
       {r.status === "held" && !isBudgetUnset(r.outcome) && <HoldSteps code={holdCode(r.outcome, r.error)} projectId={w.projectId} />}
       {r.status === "held" && isBudgetUnset(r.outcome) && <BudgetUnsetNote />}
       {!permissionAbove && <WriteDeniedNotice note={writeDeniedNote(r)} />}
@@ -545,7 +544,7 @@ function DelegateRuns({ w, v, reload, className }: { w: WorkDetail; v: DelegateV
       ))}
       {waiting.length > 0 && (
         <Notice tone="info" icon={<Bot className="size-4" aria-hidden="true" />}>
-          {waiting.some((x) => x.result === ESTOP_WAIT) ? "착수 카드가 적용됐지만 모두 멈춤 중이라 시작하지 않아요 - 풀면 다음 틱에 시작해요." : "착수 카드가 적용됐어요 - 다음 하트비트 틱에 시작해요."}
+          {waiting.some((x) => x.result === ESTOP_WAIT) ? "착수 카드가 적용됐지만 모두 멈춤 중이라 시작하지 않아요. 모두 멈춤을 풀면 다음 정기 확인 때 시작해요." : "착수 카드가 적용됐어요. 다음 정기 확인 때 시작해요."}
         </Notice>
       )}
       {[...pendingPermissions].map(([runId, note]) => <WriteDeniedNotice key={runId} note={note} />)}
@@ -592,7 +591,7 @@ function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
             {pickupAheadText(pickup.after.ahead)}
           </>
         ) : (
-          "다음 틱에 가져가요(이 이슈의 담당은 그대로)"
+          "다음 정기 확인 때 가져가요(이 이슈의 담당은 그대로)"
         )}
       </span>
     );
@@ -639,7 +638,7 @@ export function WorkItemPage({ id }: { id: string }) {
   const q = useApi<WorkDetail>(`/api/work/${enc(id)}`);
   const d = useApi<DelegateView>(`/api/work/${enc(id)}/runs`);
   const permit = usePermit();
-  if (q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>이슈 상태를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "이슈 목록으로", href: "#/work" }} /></>;
+  if (q.error) return <>{!errorView(q.error).notFound && <StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>이슈 상태를 읽지 못했어요.</StatusStrip>}<ErrorState error={q.error} onRetry={q.reload} back={{ text: "이슈 목록으로", href: "#/work" }} /></>;
   if (!q.data) return <><StatusStrip tone="muted" label="읽는 중">이슈 상태를 가져오고 있어요.</StatusStrip><PageSkeleton /></>;
   const w = q.data;
   const pickedDelegate = delegateChoice?.workId === w.id ? delegateChoice.agentId : "";
@@ -726,7 +725,7 @@ export function WorkItemPage({ id }: { id: string }) {
           {d.error ? <ErrorState error={d.error} onRetry={d.reload} /> : d.data ? <DelegateRuns w={w} v={d.data} reload={d.reload} /> : <ListSkeleton rows={3} />}
           <MadeByChat workId={w.id} />
           {/* 진행 중인 정리 대화가 있거나 예산 화면에서 돌아왔으면 열어 둔다(ExistingWorkChat 의 onActive) - 사람이 여닫으면 그 값을 따른다(리뷰 W-5) */}
-          <details open={chatOpen} onToggle={(e) => { const open = e.currentTarget.open; setChatFold((c) => (c?.workId === w.id && c.open === open ? c : { workId: w.id, open })); }} className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Grilling으로 정리</summary><div className="mt-3"><ExistingWorkChat titled={false} key={w.id} work={w} onSaved={q.reload} onActive={() => setChatFold((c) => (c?.workId === w.id ? c : { workId: w.id, open: true }))} /></div></details>
+          <details open={chatOpen} onToggle={(e) => { const open = e.currentTarget.open; setChatFold((c) => (c?.workId === w.id && c.open === open ? c : { workId: w.id, open })); }} className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">질문으로 이슈 다듬기</summary><div className="mt-3"><ExistingWorkChat titled={false} key={w.id} work={w} onSaved={q.reload} onActive={() => setChatFold((c) => (c?.workId === w.id ? c : { workId: w.id, open: true }))} /></div></details>
           <DeployPanel projectId={w.projectId} history={false} actionVariant="outline" />
           <Section title="상태 바꾸기" description="진행 중으로는 담당 에이전트만 옮길 수 있어요.">
             {w.status === "in_progress" ? <p className="text-sm text-muted-foreground">진행 중에는 이곳에서 상태를 바꿀 수 없어요.</p> : <div className="flex flex-wrap gap-2">

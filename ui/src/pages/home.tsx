@@ -19,7 +19,7 @@ import { post } from "@/lib/api";
 import { greeting, localizeTimes } from "@/lib/format";
 import { setupDone, showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref, parseHash, withQuery } from "@/lib/route";
-import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
+import { ATTENTION, MODE, noticeText, recommendLine, SEVERITY, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
 import { codeIn, hideCodes, isCode, reviewBadge, runKindLabel, runLine, runNewsTitle } from "@/lib/run-text";
 import { holdText } from "@/pages/org";
@@ -172,7 +172,7 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
     at: i.at,
     author: authorFor(dir, i.projectId, href, i.by),
     projectId: i.projectId,
-    ...titledByWhy(attentionTitle(i), attentionBody(i, estop?.now).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`), dir.projectOf(i.projectId)?.name),
+    ...titledByWhy(attentionTitle(i), recommendLine(attentionBody(i, estop?.now)), dir.projectOf(i.projectId)?.name),
     href,
     notificationId: i.notificationId,
     code,
@@ -201,8 +201,8 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
       at: n.at,
       author: authorFor(dir, n.projectId, href),
       projectId: n.projectId,
-      title: n.title,
-      body: hideCodes(n.body.split("\n")[0] ?? ""), // 코드 앞머리는 뗌(ORB-255) · 빈 본문에 종류 코드를 그리지 않음(ORB-314)
+      title: noticeText(n).title,
+      body: hideCodes(noticeText(n).body.split("\n")[0] ?? ""), // 코드 앞머리는 뗌(ORB-255) · 빈 본문에 종류 코드를 그리지 않음(ORB-314)
       href,
       code: n.code ?? codeIn(n.body),
       steps: stepsOf(n.code ?? codeIn(n.body), n.projectId, href, estop),
@@ -514,7 +514,7 @@ export function HomePage() {
                   <div className="surface">
                     <EmptyState
                       title="아직 프로젝트가 없어요"
-                      hint="저장소를 붙이면 담당 에이전트가 새 변경·이슈·기한을 지켜보고, 사람이 볼 일만 여기로 가져와요."
+                      hint="저장소를 붙이면 담당 에이전트가 새 변경·이슈·기한을 지켜보고, 확인할 일만 여기로 가져와요."
                       action={
                         permit.canCreate("repo") ? (
                           <Button onClick={() => openCreate("repo")}>

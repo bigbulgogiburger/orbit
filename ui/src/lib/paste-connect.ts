@@ -1,15 +1,32 @@
+import { safeDecode } from "./route.ts";
+
 // Clipboard text is data. These readers never execute it or return the original text.
 export const PASTE_LIMIT = 64 * 1024;
 export type PasteError = { error: "private-key" | "too-long" };
 type Parsed<T> = T | PasteError | null;
 
-const invisible = /[\u00ad\u115f\u1160\u180e\u200b-\u200f\u202a-\u202e\u2060-\u206f\u3164\ufeff\uffa0]/g;
+const invisiblePoints = new Set([0x00ad, 0x115f, 0x1160, 0x180e, 0x3164, 0xfeff, 0xffa0]);
+function stripInvisible(text: string): string {
+  return text.replace(/\P{ASCII}/gu, char => {
+    const code = char.charCodeAt(0);
+    return invisiblePoints.has(code) || (code >= 0x200b && code <= 0x200f) ||
+      (code >= 0x202a && code <= 0x202e) || (code >= 0x2060 && code <= 0x206f) ? "" : char;
+  });
+}
+
+function hasControl(text: string, allowed = ""): boolean {
+  for (const [char] of text.matchAll(/\p{Cc}/gu)) {
+    if (!allowed.includes(char)) return true;
+  }
+  return false;
+}
+
 export function hasJenkinsCredentials(text: string): boolean {
-  return text.length <= PASTE_LIMIT && /^https?:[\/\\]*[^/?#]*@/i.test(text.replace(invisible, "").trim());
+  return text.length <= PASTE_LIMIT && /^https?:[\/\\]*[^/?#]*@/i.test(stripInvisible(text).trim());
 }
 export function pasteError(text: string): PasteError | null {
   if (text.length > PASTE_LIMIT) return { error: "too-long" };
-  if (/-----BEGIN[ \t]+(?:[A-Z0-9]+[ \t]+)*PRIVATE[ \t]+KEY-----/i.test(text.replace(invisible, ""))) return { error: "private-key" };
+  if (/-----BEGIN[ \t]+(?:[A-Z0-9]+[ \t]+)*PRIVATE[ \t]+KEY-----/i.test(stripInvisible(text))) return { error: "private-key" };
   return null;
 }
 
@@ -52,7 +69,7 @@ function hostOf(text: string): string | undefined {
   if (hostWord.test(text)) return text;
   const v6 = /^\[([0-9a-f:.]+)\]$/i.exec(text)?.[1];
   if (!v6) return undefined;
-  try { new URL("http://[" + v6 + "]"); return v6; } catch { return undefined; }
+  try { new URL(`http://[${v6}]`); return v6; } catch { return undefined; }
 }
 
 function destination(text: string, allowPort = false): (SshFields & { host: string }) | null {
@@ -68,7 +85,7 @@ function destination(text: string, allowPort = false): (SshFields & { host: stri
 function setField(fields: SshFields, key: string, value: string): boolean {
   switch (key) {
     case "hostname": {
-      const host = hostOf(value.includes(":") && !value.startsWith("[") ? "[" + value + "]" : value);
+      const host = hostOf(value.includes(":") && !value.startsWith("[") ? `[${value}]` : value);
       if (!host || (fields.host !== undefined && fields.host !== host)) return false;
       fields.host = host;
       return true;
@@ -136,7 +153,7 @@ export function parseSshCommand(text: string): Parsed<SshCommand> {
   const error = pasteError(text);
   if (error) return error;
   const line = text.trim();
-  if (/[\r\n\u0000-\u0008\u000b-\u001f\u007f-\u009f]/.test(line)) return null;
+  if (hasControl(line, "\t")) return null;
   const tokens = words(line);
   if (!tokens?.length) return null;
   const unknownOptions = new Set<string>();
@@ -210,7 +227,7 @@ export function parseSshCommand(text: string): Parsed<SshCommand> {
 export function parseSshConfig(text: string): Parsed<SshConfig> {
   const error = pasteError(text);
   if (error) return error;
-  if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/.test(text)) return null;
+  if (hasControl(text, "\t\r\n")) return null;
   const hosts: SshHost[] = [];
   const aliases = new Set<string>();
   const unsupported = new Set<string>();
@@ -265,16 +282,20 @@ const blueJobRoutes = new Set(["activity", "branches", "pull-requests", "detail"
 export function parseJenkinsUrl(text: string): Parsed<JenkinsAddress> {
   const error = pasteError(text);
   if (error) return error;
-  const value = text.replace(invisible, "").trim();
-  if (/[\r\n\t\\\u0000-\u001f\u007f-\u009f]/.test(value)) return null;
+  const value = stripInvisible(text).trim();
+  if (value.includes("\\") || hasControl(value)) return null;
   const shape = /^https?:\/\/[^/?#\s]+(\/[^?#]*)?(?:[?#].*)?$/i.exec(value);
   if (!shape) return null;
   try {
     const address = new URL(value);
     const path = (shape[1] ?? "").replace(/^\/|\/$/g, "");
     const rawParts = path ? path.split("/") : [];
-    const parts = rawParts.map(part => decodeURIComponent(part));
-    if (parts.some(part => !part || part === "." || part === ".." || /[\\\u0000-\u001f\u007f-\u009f]/.test(part))) return null;
+    const parts: string[] = [];
+    for (const rawPart of rawParts) {
+      const part = safeDecode(rawPart);
+      if (!part || part === "." || part === ".." || part.includes("\\") || hasControl(part)) return null;
+      parts.push(part);
+    }
     const view = parts.indexOf("view");
     const blue = parts.findIndex((part, i) => part === "blue" && parts[i + 1] === "organizations");
     const firstJob = parts.indexOf("job");

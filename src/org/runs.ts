@@ -316,7 +316,7 @@ export function reapRuns(app: App): Run[] {
     // 내 실행의 run 은 임대가 끝나야, 다른 실행의 run 은 주인 프로세스가 죽었을 때만 거둔다.
     if (!foreignBoot && !leaseOver) continue;
     if (foreignBoot && r.pid !== process.pid && pidAlive(r.pid)) continue;
-    if (endRun(app, r.id, { status: "failed", outcome: foreignBoot ? "orphaned" : "lease-expired", error: "실행이 끝을 알리지 못하고 사라졌어요 - 결과를 믿지 않아요" })) {
+    if (endRun(app, r.id, { status: "failed", outcome: foreignBoot ? "orphaned" : "lease-expired", error: "실행이 끝났다는 신호 없이 멈췄어요. 결과는 쓰지 않고 실패로 닫았어요." })) { // ORB-432 F9: 사람처럼 말하지 않고 한 일을
       reaped.push(getRun(app, r.id));
     }
   }

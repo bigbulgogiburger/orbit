@@ -118,6 +118,8 @@ export type WrapOptions = {
   queryDir?: string | null;
   /** 이미 그 장소로 옮긴 인자(그대로 둔다). */
   placed?: ReadonlySet<string>;
+  /** 확인된 서버에서 복사한 SSH 장소의 세션 고정 옵션. */
+  sshPinArgs?: readonly string[];
 };
 
 /**
@@ -135,7 +137,7 @@ export function wrapCommand(loc: ExecLocation, c: Command, o: WrapOptions = {}):
     out = { cli: "docker", args: dockerArgs(loc.config, c.cwd, inner, { name: o.name ?? containerName(), network: bridge ? "bridge" : "none", gitMount: o.gitMount ?? true, queryDir: o.queryDir, envNames: bridge ? BRIDGE_ENV : [] }), cwd: tmpdir() };
   } else {
     const dir = o.remoteDir ?? remoteWorktree(loc.config, basename(c.cwd));
-    out = { cli: "ssh", args: [...sshBase(loc.config), "--", ...remoteWords(["env", "-C", dir, c.cli, ...placeArgs(c.args, c.cwd, dir, "원격", o.placed)])], cwd: tmpdir() };
+    out = { cli: "ssh", args: [...(o.sshPinArgs ?? []), ...sshBase(loc.config), "--", ...remoteWords(["env", "-C", dir, c.cli, ...placeArgs(c.args, c.cwd, dir, "원격", o.placed)])], cwd: tmpdir() };
   }
   assertSafeArgs(out.cli, out.args);
   return out;

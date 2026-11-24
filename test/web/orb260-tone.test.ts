@@ -104,7 +104,7 @@ test("ORB-260 nextSteps: 막힘 코드별 다음 길 - 예산·하트비트·실
   assert.deepEqual(plain.nextSteps("ESTOP"), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
   assert.deepEqual(plain.nextSteps("no_isolated_executor", "p 1"), [
     { text: "실행 환경 정하기", href: "#/exec" },
-    { text: "프로젝트에서 무인 실행 허용 요청", href: "#/projects/p%201" },
+    { text: "이 PC 무인 실행 허용 요청", href: "#/projects/p%201" },
   ]);
   for (const c of ["HOLD", "CONFLICT", "FORBIDDEN", "", null, undefined]) assert.deepEqual(plain.nextSteps(c), [], String(c));
 });
@@ -198,7 +198,7 @@ test("ORB-260 배선: 오류 상자는 errorView 를 쓰고, 없는 이슈·승�
   assert.match(read("ui/src/pages/approvals.tsx"), /back=\{\{ text: "승인 카드 목록으로", href: "#\/approvals" \}\}/);
   assert.match(read("ui/src/pages/work.tsx"), /heldToast\(r\.hold\)/);
   assert.match(read("ui/src/pages/work.tsx"), /plainText\(r\.error \?\? candidateText\(r\.summary \?\? ""\)\)/); // ORB-315 요약 검사 이름표도 거친다
-  assert.match(read("ui/src/pages/home.tsx"), /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \?\? ""\)/, "홈 피드 코드 숨기기는 ORB-255 hideCodes 가 맡는다");
+  assert.match(read("ui/src/pages/home.tsx"), /body: hideCodes\(noticeText\(n\)\.body\.split\("\\n"\)\[0\] \?\? ""\)/, "홈 피드 코드 숨기기는 ORB-255 hideCodes 가 맡는다");
 });
 
 test("ORB-260 서버: 승인 카드 적용 직전 확인에 걸리면 '카드가 낡아' 가 아니라 만료됐다는 말과 진짜 이유", () => {

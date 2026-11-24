@@ -102,15 +102,15 @@ test("이슈 대화: 예시를 누르면 초점이 첫 말 칸으로 가고(단�
   assert.match(chat, /onClick=\{\(\) => \{ setText\(ex\); document\.getElementById\(firstId\)\?\.focus\(\); \}\}/);
   assert.match(chat, /<Textarea \{\.\.\.fieldAria\(firstId\)\}/, "초점을 옮길 칸의 id 가 firstId 가 아니다");
   assert.doesNotMatch(chat, /onClick=\{\(\) => \{ setText\(ex\);[^}]*(send|start|post)\(/, "예시를 누르는 것만으로 보내면 안 된다");
-  assert.match(chat, /<Section title=\{titled \? "Grilling으로 정리" : undefined\} description=\{titled \? WORK_CHAT_NOTE : undefined\}>/);
+  assert.match(chat, /<Section title=\{titled \? "질문으로 이슈 다듬기" : undefined\} description=\{titled \? WORK_CHAT_NOTE : undefined\}>/);
   assert.match(chat, /\{!titled && <p className="[^"]*">\{WORK_CHAT_NOTE\}<\/p>\}/, "제목을 숨길 때 설명까지 사라진다");
   const work = ui("pages/work.tsx");
-  assert.match(work, /<summary className="[^"]*">Grilling으로 정리<\/summary><div className="mt-3"><ExistingWorkChat titled=\{false\} /);
+  assert.match(work, /<summary className="[^"]*">질문으로 이슈 다듬기<\/summary><div className="mt-3"><ExistingWorkChat titled=\{false\} /);
   // 이슈 상세의 말: 가져갈 쪽과 이슈의 담당을 섞지 않는다 · 통용어는 그대로 · 역할 원값은 표의 말로
   assert.match(work, /가져갈 에이전트: <AgentChip id=\{pickup\.by\}/);
   assert.match(work, /\["버전", <span className="tnum">v\{w\.version\}<\/span>\]/);
   assert.doesNotMatch(work, /고친 판/);
-  assert.match(work, /\{a\.name\} · \{ROLE\[a\.role\] \?\? a\.role\}<\/NativeSelectOption>/);
+  assert.match(work, /\{a\.name\} · \{roleName\(a\.role\)\}<\/NativeSelectOption>/); // ORB-432: 같은 ROLE 표를 roleName 한 곳에서
 });
 
 test("홈: 없는 곳을 가리키지 않고, 끝난 AI 리뷰를 초록 '성공'으로 그리지 않는다", () => {
@@ -165,9 +165,9 @@ test("색 띠(Notice) 안의 글 링크는 띠의 글색 + 밑줄이다 - 브랜
 
 test("실행 환경·모델·메모리: 한 줄로 줄이면서 사실을 빠뜨리지 않는다", () => {
   const exec = ui("pages/exec.tsx");
-  assert.match(exec, /hint: "검사는 늘 네트워크 없음\. claude·codex 같은 클라우드 모델은 bridge 여야 모델 API 에 닿아요\."/);
+  assert.match(ui("pages/exec-add.tsx"), /hint: "모델이 클라우드 API를 쓰면 bridge를 골라 주세요\. 검사는 늘 네트워크 없이 돌아요\."/);
   // 목록 줄 안의 칸 이름은 화면 낭독기에만 - 줄마다 같은 이름이 줄 위로 삐져나오지 않는다. 이름 자체는 남는다(aria-label 도 그대로)
-  assert.match(exec, /<Field label="바꿀 장소" htmlFor=\{`project-location-\$\{p\.id\}`\} className="\[&>label\]:sr-only">/);
+  assert.match(exec, /<Field label="바꿀 실행 환경" htmlFor=\{`project-location-\$\{p\.id\}`\} className="\[&>label\]:sr-only">/);
   assert.match(exec, /aria-label=\{`실행 환경 - \$\{p\.name\}`\}/);
   const dialog = ui("components/brain-dialog.tsx");
   assert.match(dialog, /help="Orbit 을 띄운 터미널의 이 변수를 이 모델에게만 넘겨요\. 값은 저장하지 않아요\."/);

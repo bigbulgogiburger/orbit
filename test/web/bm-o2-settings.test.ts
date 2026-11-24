@@ -344,7 +344,7 @@ test("O2-4 channel row shows one failure badge for missing secret, button pollin
   const badgesOf = (ch: Record<string, unknown>) => screen("pages/channels.tsx", "ChannelCard", { ch: { ...ok, ...ch }, owner: true, people: [], onChange() {} }).nodes().find((n) => n.type === "ListRow")!.props.badges as Node;
   assert.equal(text(badgesOf({})).trim(), "● 켜짐", "정상 채널에 문제 표지가 붙었다");
   assert.match(text(badgesOf({ secretPresent: false })), /✕ 비밀 값 없음/);
-  assert.match(text(badgesOf({ pollError: "getUpdates 401" })), /✕ 버튼 받기 오류/);
+  assert.match(text(badgesOf({ pollError: "getUpdates 401" })), /✕ 단추 받기 오류/); // ORB-432: 버튼 → 단추
   assert.match(text(badgesOf({ last: { status: "failed", detail: "", at: "" } })), /✕ 마지막 배송 실패/);
   const unknown = badgesOf({ last: { status: "ambiguous", detail: "", at: "" } });
   assert.match(text(unknown), /마지막 배송 모름/);

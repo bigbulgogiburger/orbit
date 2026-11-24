@@ -56,7 +56,7 @@ test("ORB-254 두 카드가 같은 부품을 같은 자리에 쓴다 - 적용 �
   assert.match(src("ui/src/components/card-answers.tsx"), /<div className="flex flex-wrap items-start justify-end gap-2" data-testid="apply-row">/);
   // 추천: 같은 부품
   assert.match(repo, /recommendVisible\(st\) && <ListRow/);
-  assert.match(repo, /reasonText\(v\.recommend\.reason\)/);
+  assert.match(repo, /reasonText\(v\.recommend\.reason, v\.ai\)/); // ORB-432: 같은 카드의 AI 리뷰를 같이 넘긴다
   assert.match(src("ui/src/components/card-answers.tsx"), /recommend === o\.answer && <Tone/);
   assert.doesNotMatch(appr, /<b>추천: <\/b>/, "승인 카드에 옛 '추천: 보류' 맨 글이 남았다");
   // 답: 같은 부품(각자 grid·approveLast 를 따로 쓰지 않는다)
@@ -105,7 +105,8 @@ test("ORB-254 카드 안 말투 해요체 - 서버 결정 카드 선택지 효�
     }
   };
   walk(new URL("../../src/", import.meta.url));
-  assert.ok(all.size >= 15, `시험 전제: 효과 글 ${all.size}개`);
+  // ORB-432: 승인 카드는 새 카드부터 해요체로 써서 합니다체 효과 글은 확인값에 묶인 결정 카드(3) · 착수 카드(3)만 남는다. 옛 카드 글은 orb432-voice 가 표로 본다.
+  assert.ok(all.size >= 6, `시험 전제: 효과 글 ${all.size}개`);
   for (const e of all) assert.doesNotMatch(cardText.effectText(e), /니다/, e);
   assert.equal(cardText.reasonText("검사가 실패했다"), "검사가 실패했어요");
   assert.equal(cardText.reasonText("열린 필수 지적이 3건 있다"), "열린 필수 지적이 3건 있어요");
@@ -116,7 +117,7 @@ test("ORB-254 카드 안 말투 해요체 - 서버 결정 카드 선택지 효�
   assert.match(card, /reason: checks\.state === "FAILED" \? "검사가 실패했다" : aiView\.requiredOpen > 0 \? `열린 필수 지적이 \$\{aiView\.requiredOpen\}건 있다` : `\$\{humanRejects\[0\]!\.reviewer\.name\} 님이 사람 검토에서 거절했어요`/);
   // 묶음 B2: ORB-252 가 더한 추천 이유(사람 검토 기록 있음)도 해요체로
   assert.match(card, /"검사 통과·사람 검토 기록 있음·빈틈 없음\. 그래도 내용을 직접 보고 정하세요"/);
-  assert.equal(cardText.reasonText("검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요"), "검사 통과·사람 검토 기록 있음·미확인 항목 없음. 그래도 내용을 직접 보고 정해 주세요");
+  assert.equal(cardText.reasonText("검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요"), "검사를 통과했고 사람 검토 기록이 있어요. 따로 확인할 항목이 없어요. 그래도 내용을 직접 보고 정해 주세요");
   assert.match(card, /reason: `빈틈이 \$\{gaps\.length\}개 있다 — 먼저 메우세요`/);
   // 확인창의 효과 글도 해요체로
   // ORB-317: 확인창 본문은 receiptConfirmText(같은 말 두 번 없이) — 그 안에서 효과 글은 effectText 를 지난다
@@ -126,8 +127,8 @@ test("ORB-254 카드 안 말투 해요체 - 서버 결정 카드 선택지 효�
 });
 
 test("ORB-254 승인 카드: 종류 표지는 요청 방향대로, 무인 실행 카드 본문 해요체, 적용 확인창은 누른 낱말, 적용 뒤 본문은 그때 상황이라고", () => {
-  assert.equal(cardText.kindLabel("unattended-local", { allow: false }, APPROVAL_KIND), "무인 로컬 실행 끄기");
-  assert.equal(cardText.kindLabel("unattended-local", { allow: true }, APPROVAL_KIND), "무인 로컬 실행 허용");
+  assert.equal(cardText.kindLabel("unattended-local", { allow: false }, APPROVAL_KIND), "이 PC 무인 실행 끄기");
+  assert.equal(cardText.kindLabel("unattended-local", { allow: true }, APPROVAL_KIND), "이 PC 무인 실행 허용");
   assert.equal(cardText.kindLabel("budget-raise", {}, APPROVAL_KIND), "예산 한도 올리고 재개");
   assert.equal(cardText.kindLabel("모름", {}, APPROVAL_KIND), "다른 종류 카드");
   assert.equal((src("ui/src/pages/approvals.tsx").match(/kindLabel\(a\.kind, a\.payload, APPROVAL_KIND\)/g) ?? []).length, 3, "목록·열린 카드·상세 모두");

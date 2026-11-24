@@ -68,7 +68,7 @@ async function tickAndSettle(w: W): Promise<DelegateOutcome[]> {
   return done;
 }
 
-test("ORB-145 reject: 착수 카드 위임 - 격리 장소도 적용된 허용 카드도 없으면 후보를 검사하지 않고 held·admission:no_isolated_executor, 후보 브랜치는 남고 알림 1건", async () => {
+test("ORB-145 reject: 착수 카드 위임 - 격리 실행 환경도 적용된 허용 카드도 없으면 후보를 검사하지 않고 held·admission:no_isolated_executor, 후보 브랜치는 남고 알림 1건", async () => {
   const w = world();
   const a = applyStartCard(w);
   const [o] = await tickAndSettle(w);
@@ -88,7 +88,7 @@ test("ORB-145 reject: 착수 카드 위임 - 격리 장소도 적용된 허용 �
   assert.equal(getWork(w.app, w.work.id).status, "blocked");
 });
 
-test("ORB-145 무인 로컬 실행 허용 카드가 적용돼 있으면 착수 카드 위임의 후보 검사가 돌아 검사 기록이 생긴다", async () => {
+test("ORB-145 이 PC 무인 실행 허용 카드가 적용돼 있으면 착수 카드 위임의 후보 검사가 돌아 검사 기록이 생긴다", async () => {
   const w = world();
   allowLocal(w);
   applyStartCard(w);

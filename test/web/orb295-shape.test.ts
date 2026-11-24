@@ -23,7 +23,7 @@ test("ORB-295 Z-23·S55 소스 지우기 확인창은 다른 되돌릴 수 없�
   assert.match(btn, /confirmLabel=\{observeSourceDeleteConfirm\(s\.name\)\.label\}/);
   assert.doesNotMatch(obs, /소스 제거|confirm="소스 연결과 시크릿 저장소 인증을 지워요/, "옛 '확인해 주세요·계속' 확인창이 남았다");
   // 2026-11 디자인 기준(ORB-367): 조작 부품에 알약(rounded-full)을 붙이지 않는다 - 아이콘을 가진 「소스 추가」라는 뜻은 그대로
-  assert.match(obs, /<Button onClick=\{\(\) => \{ onNotice\(""\); close\(true\); \}\}><Plus \/> 소스 추가<\/Button>/, "「소스 추가」만 아이콘이 없다");
+  assert.match(obs, /<a href="#\/observe\/new\?step=1"><Plus \/> 소스 추가<\/a>/, "「소스 추가」에는 시작 링크와 아이콘이 있어요");
 });
 
 test("ORB-295 J-36·S17 머리: 주 단추 크기는 PageHeader 한 곳에서 32px, 제목과 단추를 나란히 두는 것은 넓은 화면부터", () => {

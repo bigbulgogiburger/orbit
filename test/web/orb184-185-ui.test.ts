@@ -410,7 +410,7 @@ test("ORB-185 reject: owner 가 아니면 다시 돌리기 버튼이 없다", ()
 test("ORB-185 격리 배지는 docker 엔진이 확인됐을 때만 뜬다", () => {
   const { unattendedTone } = estopMod("owner");
   const iso = { ok: true, isolated: true, allowLocal: false, reason: "" };
-  assert.equal(unattendedTone(iso, true).text, "격리 장소에서 무인 실행");
+  assert.equal(unattendedTone(iso, true).text, "격리 실행 환경에서 무인 실행");
   assert.equal(unattendedTone(iso, true).tone, "ok");
   const bad = unattendedTone(iso, false);
   assert.equal(bad.tone, "warn");
@@ -420,11 +420,11 @@ test("ORB-185 격리 배지는 docker 엔진이 확인됐을 때만 뜬다", () 
   assert.match(unknown.text, /docker 엔진 확인 전/);
 });
 
-test("ORB-185 reject: 엔진 값이 없거나 거짓이면 '격리 장소에서 무인 실행' 이라 말하지 않는다 · 격리 아닌 쪽은 그대로", () => {
+test("ORB-185 reject: 엔진 값이 없거나 거짓이면 '격리 실행 환경에서 무인 실행' 이라 말하지 않는다 · 격리 아닌 쪽은 그대로", () => {
   const { unattendedTone } = estopMod("owner");
   const iso = { ok: true, isolated: true, allowLocal: false, reason: "" };
-  for (const engine of [false, null, undefined]) assert.doesNotMatch(unattendedTone(iso, engine).text, /^격리 장소에서 무인 실행$/);
-  assert.equal(unattendedTone({ ok: true, isolated: false, allowLocal: true, reason: "" }, true).text, "무인 로컬 실행 허용(격리 아님)");
+  for (const engine of [false, null, undefined]) assert.doesNotMatch(unattendedTone(iso, engine).text, /^격리 실행 환경에서 무인 실행$/);
+  assert.equal(unattendedTone({ ok: true, isolated: false, allowLocal: true, reason: "" }, true).text, "이 PC 무인 실행 허용(격리 아님)");
   assert.equal(unattendedTone({ ok: false, isolated: false, allowLocal: false, reason: "" }, null).text, "무인 실행 꺼짐 · 변경은 알림만");
 });
 

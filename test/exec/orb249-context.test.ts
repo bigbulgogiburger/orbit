@@ -75,7 +75,7 @@ test("ORB-249 reject: 원격 context(tcp·ssh·다른 PC 파이프)는 제안하
   const loc = getLocation(app, "box");
   assert.equal(loc.kind === "docker" && loc.config.context, null, "원격 context 로 바뀌었다");
   createLocation(app, { kind: "ssh", name: "far-ssh", config: { host: "build.example.invalid", remoteRoot: "/srv/r" } }, "test");
-  await assert.rejects(switchDockerContext(app, "far-ssh", "desktop-linux", "test"), /docker 장소만/);
+  await assert.rejects(switchDockerContext(app, "far-ssh", "desktop-linux", "test"), /docker 실행 환경만/); // ORB-432: '장소' → '실행 환경'
 });
 
 test("ORB-249 헬스 체크: default 엔진이 되면 제안 없음 · context 를 고른 장소는 목록을 읽지 않는다", async () => {

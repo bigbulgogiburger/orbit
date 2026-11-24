@@ -7,7 +7,7 @@ import "./brain-permission.ts"; // 권한 넓히기(ORB-200) — 뼈대 승인 �
 // 무인 로컬 실행 허용 — 하트비트가 사람 없이 이 PC 에서 검사(=저장소 코드 실행)·위임을 돌려도 되는가.
 // 격리 실행 장소가 없을 때 이 카드가 적용돼야만 무인 실행이 열린다(G4: 자동 검사는 사실상 원격 코드 실행).
 registerApprovalKind("unattended-local", {
-  label: "무인 로컬 실행 허용",
+  label: "이 PC 무인 실행 허용",
   // 사람 없이 이 PC 에서 코드를 돌리게 하는 프로젝트 설정 — 그 프로젝트 owner 만 답한다(approver 가 카드로 켜지 못하게).
   answerBy: "manage",
   staleReason: (app, a) => {

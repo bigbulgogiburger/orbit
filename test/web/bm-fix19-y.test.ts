@@ -8,6 +8,7 @@ import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import * as confirm from "../../ui/src/lib/confirm.ts";
 import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
 import * as deployText from "../../ui/src/lib/deploy-text.ts";
+import * as deployWizard from "../../ui/src/lib/deploy-wizard.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
@@ -15,6 +16,7 @@ import * as format from "../../ui/src/lib/format.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as notePage from "../../ui/src/lib/note-page.ts";
+import * as pasteConnect from "../../ui/src/lib/paste-connect.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import * as route from "../../ui/src/lib/route.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
@@ -136,7 +138,7 @@ test("Y2 홈 머리와 사이드바는 같은 볼 일 수를 표시하고 알림
   const count = ready.badges.find(n => String(n.props["aria-label"]).startsWith("볼 일"));
   assert.equal(text(count), "3");
   assert.equal(count?.props["aria-label"], "볼 일 3건");
-  assert.match(headline(ready), /사람이 볼 일이 3건/);
+  assert.match(headline(ready), /확인할 일이 3건/);
   assert.doesNotMatch(headline(directory({}, undefined)), /[0-9]+건/);
   assert.doesNotMatch(headline(directory(reads, "/api/attention")), /[0-9]+건/);
   assert.doesNotMatch(headline(directory(reads, undefined, true)), /[0-9]+건/);
@@ -149,16 +151,16 @@ test("ORB-402-21 홈 숫자는 대기열 출처로만 가르고 모니터링 묶
   const homeBadge = (d: ReturnType<typeof directory>) => d.badges.find(n => String(n.props["aria-label"]).startsWith("볼 일"));
   const loading = directory(withoutMonitoring);
   assert.equal(text(homeBadge(loading)), "3");
-  assert.match(headline(loading), /사람이 볼 일이 3건/);
+  assert.match(headline(loading), /확인할 일이 3건/);
   const failed = directory(reads, monitoringPath);
   assert.equal(text(homeBadge(failed)), "3");
-  assert.match(headline(failed), /사람이 볼 일이 3건/);
+  assert.match(headline(failed), /확인할 일이 3건/);
   const failedPage = nodes(home(failed.mocks).HomePage());
   assert.match(failedPage.map(text).join(" "), /확인하지 못했어요.*다시 읽기/);
   // 일반 이슈 읽기 실패도 결정 수를 가리지 않는다.
   const workFailed = directory(reads, "/api/work");
   assert.equal(text(homeBadge(workFailed)), "3");
-  assert.match(headline(workFailed), /사람이 볼 일이 3건/);
+  assert.match(headline(workFailed), /확인할 일이 3건/);
 });
 
 function projectPage(mocks: Record<string, unknown>, agents: unknown[] = [lead]) {
@@ -236,8 +238,10 @@ function deployPanel({ settings = false, history = true, hasRepo = true, actionV
 } = {}) {
   const target = { id: "t", name: "대상", enabled: true, parameters: {}, transport: { kind: "https" }, secrets: {}, revisions: {} };
   const view = load("components/deploy.tsx", {
+    "@/components/connect-paste": load("components/connect-paste.tsx", { "@/lib/paste-connect": pasteConnect }),
     "@/components/common": fields, "@/lib/confirm": confirm, "@/lib/concurrent": concurrent,
-    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/form-why": formWhy,
+    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": deployWizard,
+    "@/lib/form-why": formWhy, "@/lib/paste-connect": pasteConnect,
     "@/hooks/use-directory": { useDir: () => ({ projectOf: () => ({ repos: hasRepo ? [{ rootCommit: "r", name: "저장소" }] : [] }) }) },
     "@/hooks/use-api": { useApi: (p: string | null) => ({ data: p?.startsWith("/api/deploy/targets?") ? { targets: [target], canApprove, canConfigure: true } : undefined, reload: noop }) },
     "@/lib/store": { useStore: () => ({ person: { role: "owner" } }) },
@@ -252,6 +256,8 @@ test("Y19b 프로젝트·이슈 배포의 제출과 저장은 테두리형이고
     assert.ok(rendered.some(n => text(n) === "내용을 고정하고 카드 받기" && n.props.variant === "outline"));
     assert.equal(rendered.filter(n => variantOf(n) === "default").length, 0, "상세 배포 구역에 채운 단추가 남았다");
     if (opts.settings) {
+      const add = nodes(site).filter(n => n.type === "a" && n.props.id === "deploy-add-p");
+      assert.deepEqual(add.map(n => [text(n).trim(), n.props.href]), [["배포 대상 추가", "#/projects/p?deploy=add&step=1"]]);
       assert.match(rendered.map(text).join("|"), /연결 정보 저장/);
       assert.equal(rendered.filter(n => text(n) === "저장").length, 2, "사용자 이름·토큰 저장");
     }
@@ -310,8 +316,8 @@ test("Y19b 두 상세 대화는 시작·Grilling·전송·초안 제출을 테�
   for (const component of ["AgentWorkChat", "ExistingWorkChat"] as const) {
     const refine = component === "ExistingWorkChat" ? refinement : undefined;
     const views = [
-      [draw(component, []), [refine ? "Grilling으로 정리" : "대화 시작"]],
-      [draw(component, [{ ...openChat, refinement: refine }]), ["보내기", "그대로(권장)"]],
+      [draw(component, []), [refine ? "질문으로 이슈 다듬기" : "대화 시작"]],
+      [draw(component, [{ ...openChat, refinement: refine }]), ["보내기", "그대로(추천)"]],
       [draw(component, [{ ...openChat, status: "drafted", draft, refinement: refine }]), [refine ? "같은 이슈에 저장" : "위임"]],
     ] as const;
     for (const [actions, labels] of views) {
@@ -322,5 +328,5 @@ test("Y19b 두 상세 대화는 시작·Grilling·전송·초안 제출을 테�
   }
   const standalone = buttons(chat.ClarifyChat({ session: openChat, onSend: noop }));
   assert.ok(standalone.some(n => text(n).trim() === "보내기" && variantOf(n) === "default"));
-  assert.ok(standalone.some(n => text(n).trim() === "그대로(권장)" && variantOf(n) === "default"));
+  assert.ok(standalone.some(n => text(n).trim() === "그대로(추천)" && variantOf(n) === "default"));
 });

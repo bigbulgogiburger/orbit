@@ -6,6 +6,7 @@
 // 이 둘과 주석·XML 선언·태그 사이 공백만 빼고(태그 안 속성만 — 글자·CDATA 는 그대로), 나머지 맨 위 칸(파라미터 properties·SCM·빌드 단계·게시 단계·파이프라인 definition 등)은
 // 칸마다 지문을 남긴다 — 모르는 칸은 빼지 않는다(fail-closed). 달라지면 막는 대신 바뀐 칸 이름을 보여 준다.
 import { hash } from "./store.ts";
+import type { JobParameter } from "./types.ts";
 
 // legacy — ORB-232 이전 판 지문(config.xml 몸 통째 해시). 저장된 지문이 그 판이면 이것과만 견줄 수 있다(ORB-297).
 export type JobConfig = { hash: string; parts: Record<string, string>; unread: boolean; legacy?: string };
@@ -108,6 +109,70 @@ export function jobDefinition(body: string, root: string): JobConfig | null {
   }
   const rootTag = /^<[^>]*>/.exec(clean.slice(clean.indexOf("<" + root)))?.[0] ?? root;
   return { hash: hash({ root: rootTag, parts }), parts, unread: false };
+}
+
+const namedChild = (xml: string, root: string, name: string): string | undefined => {
+  const matches = topLevel(xml, root)?.filter(([tag]) => tag === name);
+  return matches?.length === 1 ? matches[0]![1] : undefined;
+};
+
+function scalar(xml: string | undefined, tag: string): string | undefined {
+  if (xml === undefined) return;
+  const match = new RegExp(`^<${tag}(?:\\s[^>]*)?>([^<]*)</${tag}>$`).exec(xml);
+  if (!match) return xml === `<${tag}/>` ? "" : undefined;
+  const value = match[1]!;
+  if (/&(?!amp;|lt;|gt;|quot;|apos;)/.test(value)) return;
+  const entities: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+  return value.replace(/&(amp|lt|gt|quot|apos);/g, (_, name: string) => entities[name]!);
+}
+
+const PARAMETER_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,79}$/;
+const SECRET_PARAMETER = /password|passphrase|secret|credential|token|private.?key|authentication|api.?key|access.?key/i;
+const PARAMETER_TYPES: Readonly<Record<string, Exclude<JobParameter["type"], "secret">>> = {
+  BooleanParameterDefinition: "fixed", ChoiceParameterDefinition: "enum", StringParameterDefinition: "string",
+  TextParameterDefinition: "string", IntegerParameterDefinition: "integer", IntParameterDefinition: "integer",
+};
+
+/** Extract only the standard parameter-definition property. Unknown plugins and unverified values stay out of the response. */
+export function jobParameters(body: string, root: string, visible: (value: string) => boolean): JobParameter[] | null {
+  const xml = canonical(body);
+  const properties = namedChild(xml, root, "properties");
+  const propertyTag = "hudson.model.ParametersDefinitionProperty";
+  const property = properties && namedChild(properties, "properties", propertyTag);
+  const definitions = property && namedChild(property, propertyTag, "parameterDefinitions");
+  const blocks = definitions && topLevel(definitions, "parameterDefinitions");
+  if (!blocks || blocks.length > 200) return null;
+  const result: JobParameter[] = [];
+  const names = new Set<string>();
+  const valueAllowed = (value: string) => value.length <= 1024 && !/[\p{Cc}\p{Cf}]/u.test(value) && visible(value);
+  for (const [tag, block] of blocks) {
+    if (!/^[\w.$-]+$/.test(tag)) return null;
+    const name = scalar(namedChild(block, tag, "name"), "name");
+    if (!name || !PARAMETER_NAME.test(name) || !visible(name)) continue;
+    if (names.has(name)) return null;
+    names.add(name);
+    if (SECRET_PARAMETER.test(tag) || SECRET_PARAMETER.test(name)) { result.push({ name, type: "secret" }); continue; }
+    const kind = tag.split(".").at(-1)!;
+    if (!Object.hasOwn(PARAMETER_TYPES, kind)) continue;
+    const type = PARAMETER_TYPES[kind]!;
+    let defaultValue = scalar(namedChild(block, tag, "defaultValue"), "defaultValue");
+    let choices: string[] | undefined;
+    if (type === "enum") {
+      const list = namedChild(block, tag, "choices");
+      const array = list && namedChild(list, "choices", "a");
+      const items = array ? topLevel(array, "a") : list ? topLevel(list, "choices") : null;
+      if (items && items.length <= 200 && items.every(([child]) => child === "string")) {
+        const values = items.map(([, raw]) => scalar(raw, "string"));
+        choices = [...new Set(values.filter((value): value is string => value !== undefined && valueAllowed(value)))];
+        defaultValue ??= values[0];
+        if (defaultValue !== undefined && !choices.includes(defaultValue)) defaultValue = undefined;
+      } else defaultValue = undefined;
+    }
+    if (type === "fixed" && defaultValue !== "true" && defaultValue !== "false" ||
+        type === "integer" && (defaultValue === undefined || !/^-?\d+$/.test(defaultValue) || !Number.isSafeInteger(Number(defaultValue)))) defaultValue = undefined;
+    result.push({ name, type, ...(choices?.length ? { choices } : {}), ...(defaultValue !== undefined && valueAllowed(defaultValue) ? { default: defaultValue } : {}) });
+  }
+  return result;
 }
 
 /** 저장한 지문과 지금 지문을 비교해 바뀐 칸 이름들(화면 이름, 중복 없이). 같으면 []. */

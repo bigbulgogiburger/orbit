@@ -59,7 +59,7 @@ test("ORB-302 6 답할 수 없는 사람의 승인 카드 안내: 답할 수 있
   assert.doesNotMatch(a, /나는 이 카드에 답할 권한이 없어요/);
   const line = a.slice(a.indexOf("답할 수 있는 사람: {answererText("), a.indexOf("</p>", a.indexOf("답할 수 있는 사람: {answererText(")));
   assert.equal(line.match(/answererText\(/g)?.length, 1, "목록을 두 번 되풀이한다");
-  assert.match(line, /\{a\.canAnswer !== true && " - 이 카드에는 답할 수 없어요\. 답이 필요하면 그분께 부탁해 주세요\."\}/);
+  assert.match(line, /\{a\.canAnswer !== true && " - 이 카드에는 답할 수 없어요\. 답이 필요하면 답할 수 있는 사람에게 부탁해 주세요\."\}/); // ORB-432: 높임 대상이 흐린 '그분께' 대신(기준서 문장 모양)
 });
 
 test("ORB-302 7 모델 카드: 꺼진 단추의 이유는 그 단추 바로 아래 하나만 - 카드 끝에서 읽기 전용 이유를 다시 그리지 않는다", () => {

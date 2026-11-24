@@ -406,7 +406,7 @@ test("O3b-4 스킬 후보 막힘 이유: 프로젝트와 같이 묶여 '무인 �
   assert.match(out, /run-b1[\s\S]*data-skill-candidate-reason/);
   assert.doesNotMatch(notices[1]!, /run-a[12]/);
   for (const n of notices) {
-    assert.match(n, /프로젝트에서 무인 실행 허용 요청/);
+    assert.match(n, /이 PC 무인 실행 허용 요청/);
     assert.match(n, /#\/exec/);
     assert.doesNotMatch(n.replace(/<code data-code="true">[^<]*<\/code>/g, ""), /no_isolated_executor:/, "이유 글에 코드 접두가 남았다");
   }
@@ -434,7 +434,7 @@ test("O3a 정책 렌더: 지표와 상관없는 모름 건수(실행 횟수 정�
   const [unlimited, unlimitedDetail] = policyParts(mod, policy({ ...runs, unlimited: true, state: "unlimited", used: 2, limit: 0, remaining: null }));
   assert.match(unlimited, /data-state="unlimited"[^>]*>무제한</);
   assert.match(unlimited, /2회 \/ 무제한/);
-  assert.match(unlimitedDetail, /무제한 - 이번 창 사용 2회/);
+  assert.match(unlimitedDetail, /무제한 - 이번 기간 사용 2회/); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
   assert.doesNotMatch(unlimitedDetail, /남음 확인 못 함/);
   // 서버 상태가 모름이 아닌데 모르는 비용만 있으면 정보 표지 하나를 덧붙인다 - 서버 표지(여유)는 그대로
   const [extra] = policyParts(mod, policy({ metric: "runs", state: "ok", used: 1, limit: 5, remaining: 4, unpriced: 1 }));
@@ -521,7 +521,7 @@ test("O3a 하트비트 줄: 깨움의 실행 ID 는 늘 보이고, 격리 표지
   assert.match(done, /<code data-id="true">run-77<\/code>/, "이유가 없는 깨움에서 실행 ID 가 안 보인다");
   const c = { id: "prj-1", name: "결제", repos: 1, watchBranches: ["main"], lead: null, unattended: { ok: true, isolated: true, allowLocal: false, reason: "" }, dockerEngine: true, currentRun: null, lastWakeAt: null, strikes: 0, cooldownUntil: null };
   const texts = [true, false, null].map((dockerEngine) => html(ControlRow, { c: { ...c, dockerEngine }, onChanged: noop }));
-  assert.match(texts[0]!, /격리 장소에서 무인 실행/);
+  assert.match(texts[0]!, /격리 실행 환경에서 무인 실행/);
   assert.match(texts[1]!, /docker 엔진이 안 돼요/);
   assert.match(texts[2]!, /docker 엔진 확인 전/);
   assert.equal(new Set(texts.map((t) => /data-tone="(\w+)"/.exec(t)?.[1])).size, 3, "세 경우가 같은 표지로 합쳐졌다");
