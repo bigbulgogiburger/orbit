@@ -2,6 +2,7 @@
 // 어느 두뇌가 그 장소에서 도는지는 두뇌 프로필의 location 이 정한다(하트비트 무인 위임 검사·착수 카드 지문도 그 칸을 본다). 프로젝트의 장소는 검사 자리를 정한다.
 // 격리(isolated)는 사람이 고르는 칸이 아니라 종류로 정한다 — 하트비트가 이 칸을 읽어 사람 없는 자동 실행을 연다(거짓 1 은 fail-open).
 // 그래서 DB 도 CHECK 로 "docker ⇔ isolated = 1" 을 한 번 더 막는다. 표에는 local 줄이 없다(가상).
+import { createHash } from "node:crypto";
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
@@ -18,6 +19,7 @@ export type ExecKind = (typeof EXEC_KINDS)[number];
  */
 export type DockerConfig = { image: string; network: "none"; brainNetwork: "none" | "bridge"; context: string | null };
 export type SshConfig = { host: string; user: string | null; port: number | null; remoteRoot: string };
+export type SshCopyPin = { key: string; fingerprint: string; identityFile?: string };
 
 export type ExecLocation =
   | { id: "local"; kind: "local"; name: "local"; config: Record<string, never>; isolated: false; createdAt: null; builtin: true }
@@ -35,6 +37,7 @@ export function ensureExec(app: App): void {
        created_at TEXT NOT NULL,
        CHECK ((kind = 'docker') = (isolated = 1)));
      CREATE TABLE exec_doctor (tool TEXT PRIMARY KEY, ok INTEGER NOT NULL, version TEXT, reason TEXT, at TEXT NOT NULL);`,
+    "ALTER TABLE exec_locations ADD COLUMN ssh_pin TEXT",
   ]);
 }
 
@@ -125,19 +128,38 @@ export function projectsUsing(app: App, loc: ExecLocation): Project[] {
   return listProjects(app, { includeArchived: true }).filter((p) => p.execLocation === loc.name || p.execLocation === loc.id);
 }
 
-export function createLocation(app: App, input: unknown, actor: string): ExecLocation {
+function checkedPin(pin: unknown): SshCopyPin {
+  if (!isObj(pin) || typeof pin.key !== "string" || !/^ssh-ed25519 [A-Za-z0-9+/]{68}$/.test(pin.key)) throw new OrbitError("HOLD", "확인한 서버 열쇠를 읽지 못했어요");
+  const fingerprint = "SHA256:" + createHash("sha256").update(Buffer.from(pin.key.slice("ssh-ed25519 ".length), "base64")).digest("base64").replace(/=+$/, "");
+  if (fingerprint !== pin.fingerprint) throw new OrbitError("HOLD", "확인한 서버 열쇠와 지문이 달라요");
+  const identityFile = pin.identityFile;
+  if (identityFile !== undefined && (typeof identityFile !== "string" || !/^(?:[A-Za-z]:[\\/]|\/)[A-Za-z0-9_., /\\:-]{1,250}$/.test(identityFile) || /[\\/]$/.test(identityFile))) {
+    throw new OrbitError("HOLD", "이 키 파일 경로를 실행 환경에서 쓸 수 없어요");
+  }
+  return { key: pin.key, fingerprint, ...(identityFile === undefined ? {} : { identityFile }) };
+}
+
+export function sshCopyPin(app: App, id: string): SshCopyPin | null {
+  const row = one<{ ssh_pin: string | null }>(app.db, "SELECT ssh_pin FROM exec_locations WHERE id = ?", id);
+  if (!row) throw new OrbitError("HOLD", "실행 환경을 찾지 못했어요");
+  return row.ssh_pin === null ? null : checkedPin(jsonCol(row.ssh_pin, null));
+}
+
+export function createLocation(app: App, input: unknown, actor: string, sshPin?: SshCopyPin): ExecLocation {
   ensureExec(app);
   if (!isObj(input)) throw new OrbitError("BAD_INPUT", "실행 환경은 객체여야 해요");
   onlyKeys(input, ["kind", "name", "config"], "실행 환경");
   const kind = oneOfValue(input.kind, ["ssh", "docker"] as const, "실행 환경 종류");
   const name = parseName(input.name);
   const config = kind === "docker" ? parseDockerConfig(input.config) : parseSshConfig(input.config);
+  const pin = kind === "ssh" && sshPin !== undefined ? checkedPin(sshPin) : null;
   // 격리는 종류로 정한다: docker = 두뇌·검사 둘 다 컨테이너 안(1), ssh = 검사는 이 PC(0).
   const isolated = kind === "docker" ? 1 : 0;
   const id = newId("exl", app.now());
   return tx(app.db, () => {
     if (one(app.db, "SELECT 1 FROM exec_locations WHERE name = ?", name) !== undefined) throw new OrbitError("CONFLICT", `같은 이름의 실행 환경이 있어요: ${name}`);
-    run(app.db, "INSERT INTO exec_locations (id, kind, name, config, isolated, created_at) VALUES (?, ?, ?, ?, ?, ?)", id, kind, name, JSON.stringify(config), isolated, app.now().toISOString());
+    run(app.db, "INSERT INTO exec_locations (id, kind, name, config, isolated, created_at, ssh_pin) VALUES (?, ?, ?, ?, ?, ?, ?)",
+      id, kind, name, JSON.stringify(config), isolated, app.now().toISOString(), pin === null ? null : JSON.stringify(pin));
     audit(app, actor, "exec.create", id, { kind, name, isolated: isolated === 1, ...(kind === "docker" ? { brainNetwork: (config as DockerConfig).brainNetwork, context: (config as DockerConfig).context } : {}) });
     app.bus.emit("exec", { id });
     return getLocation(app, id);

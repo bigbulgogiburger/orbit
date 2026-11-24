@@ -13,13 +13,14 @@ import { bad, only, readWords } from "./commands.ts";
 import { collect, errorsIn, errorsInMessages, hash } from "./group.ts";
 import { diagnose } from "./operations.ts";
 import { loadCredentials } from "./secrets.ts";
-import { ensureObserve, getSource, incidentFor, recordRun, saveSource } from "./store.ts";
-import { cloudRead, confirmHost, scanHost, sshRead, TemplateReadError, templateRead } from "./transport.ts";
+import { ensureObserve, getSource, incidentFor, owner, recordRun, saveSource } from "./store.ts";
+import { cloudRead, confirmHost, normalizeFingerprint, scanHost, sshRead, TemplateReadError, templateRead } from "./transport.ts";
 import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
 import { enabledTemplate } from "./template-card.ts";
 import { PROBLEM_NEXT, type ProblemNext, type ReadResult, type Source } from "./types.ts";
 import { advanceMetrics, metricPiece, readSshWithMetrics } from "./metrics.ts";
 import { checkKeyFile } from "./key-file.ts";
+import { admissionBlocked, inspectSshSteps, pendingProbeSteps, type SshProbe } from "./probe.ts";
 
 export * from "./store.ts";
 export * from "./transport.ts";
@@ -74,8 +75,18 @@ const intervalOf = (app: App, s: Source): number => {
   const heartbeat = getAgent(app, s.agentId).heartbeatSec;
   return Math.max(10, s.connection.kind === "ssh" && s.metrics?.enabled ? Math.min(60, heartbeat) : heartbeat) * 1000;
 };
+export async function probeSshSource(app: App, id: string, personId: string, input: Record<string, unknown>) {
+  owner(app, personId);
+  only(input, ["steps", "read", "expectedFingerprint"]);
+  if (input.read !== undefined && typeof input.read !== "boolean") return bad();
+  if (getSource(app, id).connection.kind !== "ssh") return bad();
+  const expected = input.expectedFingerprint === undefined ? null : normalizeFingerprint(input.expectedFingerprint);
+  const steps = pendingProbeSteps();
+  await readSource(app, id, true, "human", { personId, read: input.read !== false, expected, steps });
+  return { steps };
+}
 /** 읽은 뒤의 소스 — 끝까지 읽은 정기·지금 읽기(probe 아님)에만 readResult 를 붙인다. 실패·probe·이미 읽는 중에는 없다(모르는 수를 0 으로 말하지 않는다). */
-export async function readSource(app: App, id: string, probe = false, trigger: "human" | "auto" = "human"): Promise<Source & { readResult?: ReadResult }> {
+export async function readSource(app: App, id: string, probe = false, trigger: "human" | "auto" = "human", sshProbe?: SshProbe): Promise<Source & { readResult?: ReadResult }> {
   const s = getSource(app, id);
   let runId: string | null = null;
   let metricRead: ReturnType<typeof readSshWithMetrics>["metrics"] | undefined;
@@ -94,16 +105,33 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       runId = r.id;
       run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, id);
     });
-    s.lastAttemptAt = app.now().toISOString();
     const tpl = s.connection.kind === "cli-template" ? enabledTemplate(app, id) : undefined;
-    templateId = tpl?.id ?? null;
-    await checkKeyFile(s.connection);
-    const credentials = await loadCredentials(app, s, tpl?.spec);
     const beforeRead = (): void => {
       const a = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId, runId });
       if (!a.ok) throw refused(a);
       if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 - 켜진 템플릿이 바뀌었어요");
     };
+    if (sshProbe) {
+      await inspectSshSteps(app, s, sshProbe, () => {
+        if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) {
+          throw new OrbitError("HOLD", "프로젝트 또는 모니터링 에이전트가 멈춰 있어요", { admission: "stopped" });
+        }
+        beforeRead();
+      });
+      const current = getSource(app, id);
+      const terminal = sshProbe.steps.find(step => step.state === "blocked" || step.state === "unknown");
+      if (!terminal && sshProbe.read) {
+        current.lastProbeAt = app.now().toISOString();
+        saveSource(app, current);
+      }
+      endRun(app, runId!, { status: terminal ? "failed" : "succeeded", outcome: terminal ? "unreadable" : "observe-probed",
+        ...(terminal ? { error: terminal.reason } : {}), usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: "none" });
+      return current;
+    }
+    s.lastAttemptAt = app.now().toISOString();
+    templateId = tpl?.id ?? null;
+    await checkKeyFile(s.connection);
+    const credentials = await loadCredentials(app, s, tpl?.spec);
     const events: { id: string; text: string; at: string; displayText?: string; legacyId?: string }[] = [];
     let catchingUp = false;
     const cursor = structuredClone(s.cursor);
@@ -269,6 +297,14 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     return { ...result, readResult: { created: madeIds.size, updated, issueIds: issueIds(), more: catchingUp || !!result.cursor.token, ...(lines === undefined ? {} : { lines }) } };
   } catch (e) {
     if (metricRead) await metricRead;
+    if (sshProbe) {
+      if (runId === null && e instanceof OrbitError && e.code === "HOLD") {
+        admissionBlocked(sshProbe.steps[0]!);
+        return s;
+      }
+      if (runId !== null) endRun(app, runId, { status: "failed", outcome: "unreadable", error: "probe-unverified", costStatus: "none" });
+      throw e instanceof OrbitError && e.code === "CONFLICT" ? e : new OrbitError("HOLD", "연결 시험 결과를 확인하지 못했어요");
+    }
     if (e instanceof OrbitError && e.code === "CONFLICT" && runId === null) return getSource(app, id);
     // Only fixed, trusted errors can be persisted. Never persist subprocess/vault exception text.
     const message = e instanceof OrbitError ? e.message : "못 읽음 - 소스 또는 인증 처리 실패";

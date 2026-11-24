@@ -16,6 +16,14 @@ export type Target = TargetSpec & { id: string; version: number; credentialRevis
   configUnread?: boolean };
 /** 대상 확인에서 본 job 조건 하나(ORB-221). 서버는 id·상태만 보내고 문장은 화면이 정한다. required 가 아닌 것은 권장 — 확인 실패로 만들지 않는다. */
 export type JobCheck = { id: "param:ORBIT_DEPLOYMENT_ID" | "param:ORBIT_COMMIT" | "git:ORBIT_COMMIT" | "artifact" | "repository-access"; status: "ok" | "missing" | "unknown" | "off"; required: boolean };
+export type JobParameter = { name: string; type: ParameterRule["kind"]; choices?: string[]; default?: string } | { name: string; type: "secret" };
+export type JenkinsVerifyStep = {
+  step: "reach" | "auth" | "job" | "parameters";
+  state: "ok" | "blocked" | "skipped" | "unknown";
+  ms: number | null;
+  reason: "ok" | "unreachable" | "credentials-missing" | "auth-rejected" | "job-not-found" | "required-parameters-missing" | "unverified" | "previous-blocked";
+};
+export type JenkinsVerification = Target & { checks: JobCheck[]; verification: { steps: JenkinsVerifyStep[]; parameters: JobParameter[] } };
 export type HttpReply = { status: number; location?: string; body: string };
 export type DeploymentConnection = {
   request(method: "GET" | "POST", path: string, authorization: string, body?: string, beforeSend?: () => void): Promise<HttpReply>;

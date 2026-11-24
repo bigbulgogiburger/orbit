@@ -13,6 +13,7 @@ import { childEnv, outputMasker, secretValues } from "../runner/secrets.ts";
 import { maskedOutput, outputMask } from "./output.ts";
 import { type DockerConfig, type ExecLocation, ensureExec, getLocation, setDockerContext } from "./store.ts";
 import { contextInspectArgs, contextListArgs, dockerHead, engineProblem, localContexts, remoteWords, sshBase } from "./wrap.ts";
+import { prepareSshPin } from "./ssh-pin.ts";
 
 export const EXEC_TOOLS = ["docker", "ssh"] as const;
 export type ExecTool = (typeof EXEC_TOOLS)[number];
@@ -156,16 +157,23 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
     warnings.push("격리 아님 - 모델만 원격에서 돌고 검사는 이 PC 에서 돌아요");
     if (tool.ok) {
       // 원격에 실제로 닿고 원격 저장소가 있는가 — 위임 때와 같은 앞머리(BatchMode)·같은 말 규칙.
-      const r = await runArgv("ssh", [...sshBase(loc.config), "--", ...remoteWords(["git", "-C", loc.config.remoteRoot, "rev-parse", "--git-dir"])], { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
+      const pin = await prepareSshPin(app, loc);
+      const r = await (async () => {
+        try {
+          return await runArgv("ssh", [...(pin?.args ?? []), ...sshBase(loc.config), "--", ...remoteWords(["git", "-C", loc.config.remoteRoot, "rev-parse", "--git-dir"])], { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
+        } finally { await pin?.close(); }
+      })();
       const text = maskedOutput(r, values);
       // 요약은 해요체 한국어 + 다음 길, ssh 원문은 detail(화면의 접힌 '자세히') — ORB-249 감사 J-32
       if (!r.started || r.timedOut) reason = `원격이 ${DOCTOR_TIMEOUT_SEC}초 안에 답하지 않았어요 - 호스트 이름·포트·방화벽을 확인해 주세요`;
       else if (r.exitCode === 255) {
-        reason = sshProblem(text.stderr);
-        sshDetail = detailText(text.stderr, values);
+        reason = pin && /host key verification failed|remote host identification has changed/i.test(text.stderr)
+          ? "확인한 서버와 달라요. 모니터링에서 서버를 확인하고 실행 환경을 다시 만들어 주세요."
+          : sshProblem(text.stderr);
+        if (!pin) sshDetail = detailText(text.stderr, values);
       } else if (r.exitCode !== 0) {
         reason = firstLine(`원격 저장소(${loc.config.remoteRoot})를 찾지 못했어요 - 이 장소의 원격 경로가 맞는지, 그 자리에 git 저장소가 있는지 확인해 주세요`, values);
-        sshDetail = detailText(text.stderr || `종료 코드 ${String(r.exitCode)}`, values);
+        if (!pin) sshDetail = detailText(text.stderr || `종료 코드 ${String(r.exitCode)}`, values);
       }
     }
   }

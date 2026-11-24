@@ -2,20 +2,23 @@ import type { App } from "../core/app.ts";
 import { all, inTx, one, run, tx } from "../core/db.ts";
 import { audit } from "../core/audit.ts";
 import { assertActive, shutdownSignal } from "../core/drain.ts";
+import { orbitAuthMasker } from "../core/auth-secrets.ts";
 import { OrbitError } from "../core/errors.ts";
 import { applyApproval, getApproval } from "../approvals/approvals.ts";
 import { endRun, startRun } from "../org/runs.ts";
 import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCard } from "./card.ts";
-import { credentials, publicTarget, secretRef, serialTarget } from "./credentials.ts";
+import { credentials, publicTarget, retainedRuleTokenMatcher, secretRef, serialTarget } from "./credentials.ts";
 import { assertTransportIdentity, deployment, dropDefault, ensureDeploy, targetUsed, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, recordVerify, saveTarget, targetHash } from "./store.ts";
 import { Jenkins } from "./jenkins.ts";
+import { looksLikeJenkinsToken } from "./parameter-secrets.ts";
 import { changedParts, legacyPinned, staleJobConfig, type JobConfig } from "./job-config.ts";
-import type { Target, DeploymentTransport, Deployment, DeploymentConnection, JobCheck } from "./types.ts";
+import { outputMasker, secretValues, SECRET_ASSIGNMENT_KEY } from "../runner/secrets.ts";
+import type { Target, DeploymentTransport, Deployment, DeploymentConnection, JenkinsVerification, JenkinsVerifyStep } from "./types.ts";
 function safeReason(e: unknown): string {
   const s = e instanceof OrbitError ? e.message.split(":")[0]! : "TRANSPORT_OUTCOME_UNKNOWN";
   return /^[A-Z_]{3,60}$/.test(s) ? s : "DEPLOYMENT_UNKNOWN"; // GUARD:deploy-secret-output
 }
-async function client(app: App, t: Target, transport: DeploymentTransport, expected?:string): Promise<{ connection: DeploymentConnection; api: Jenkins; identity:string; matchesToken: (value: string) => boolean }> {
+async function client(app: App, t: Target, transport: DeploymentTransport, expected?:string) {
   const identity=pinnedTransportIdentity(app,t,expected);
   const c = await credentials(app, t.id);
   assertTransportIdentity(app,t,identity);
@@ -25,7 +28,7 @@ async function client(app: App, t: Target, transport: DeploymentTransport, expec
     assertTransportIdentity(app,t,identity);
     return raw.request(method,path,auth,body,()=>{beforeSend?.();assertTransportIdentity(app,t,identity);}); // GUARD:deploy-r3-send-bind
   }};
-  return { connection, identity, api: new Jenkins(connection, t, c.authorization), matchesToken: c.matchesToken };
+  return { connection, identity, api: new Jenkins(connection, t, c.authorization), matchesToken: c.matchesToken, values: c.values };
 }
 /** 대상 확인 때 고정한 job 정의와 지금이 같아야 한다 — 다르면 바뀐 칸 이름과 다음 길을 담아 막는다(ORB-232). */
 function sameJobConfig(t: Target, now: JobConfig): void {
@@ -46,25 +49,60 @@ function migrateLegacyPin(app: App, t: Target, now: JobConfig): Target {
     return cur;
   });
 }
-export async function verifyTarget(app: App, id: string, version: number, personId: string, transport: DeploymentTransport): Promise<Target & { checks: JobCheck[] }> {
+type VerifyTrace = { responseMs: number | null; configRead: boolean };
+
+function verifySteps(trace: VerifyTrace, reason?: string, parametersKnown = false): JenkinsVerifyStep[] {
+  const steps = (["reach", "auth", "job", "parameters"] as const).map((step): JenkinsVerifyStep => ({ step, state: "unknown", ms: null, reason: "unverified" }));
+  const [reach, auth, job, parameters] = steps as [JenkinsVerifyStep, JenkinsVerifyStep, JenkinsVerifyStep, JenkinsVerifyStep];
+  const ok = (row: JenkinsVerifyStep) => { row.state = "ok"; row.reason = "ok"; };
+  const stop = (at: number, reason: JenkinsVerifyStep["reason"]) => {
+    Object.assign(steps[at]!, { state: "blocked", reason });
+    for (const row of steps.slice(at + 1)) Object.assign(row, { state: "skipped", reason: "previous-blocked" });
+  };
+  if (trace.responseMs !== null) { ok(reach); reach.ms = trace.responseMs; }
+  if (trace.configRead || reason === "RESERVED_PARAMETER_UNDECLARED") { ok(auth); ok(job); }
+  switch (reason) {
+    case "JENKINS_UNREACHABLE": if (trace.responseMs === null) stop(0, "unreachable"); break;
+    case "CREDENTIALS_MISSING": case "CREDENTIALS_UNAVAILABLE": stop(1, "credentials-missing"); break;
+    case "AUTH_REJECTED": stop(1, "auth-rejected"); break;
+    case "JOB_NOT_FOUND": stop(2, "job-not-found"); break;
+    case "RESERVED_PARAMETER_UNDECLARED": stop(3, "required-parameters-missing"); break;
+    case undefined: if (parametersKnown) ok(parameters); break;
+  }
+  return steps;
+}
+
+export async function verifyTarget(app: App, id: string, version: number, personId: string, transport: DeploymentTransport): Promise<JenkinsVerification> {
   owner(app, personId); const t = getTarget(app, id); if (t.version !== version) fail("SETTINGS_CHANGED");
   if (t.archived) fail("TARGET_ARCHIVED");
   if (t.deleting) fail("TARGET_DELETING");
   // 연결·인증·job 확인의 성패를 대상 칸에 남긴다(ORB-273 — 4초 알림만으로 사라지지 않게). 위의 버전·꺼짐 거절은 확인이 아니라 남기지 않는다.
+  const trace: VerifyTrace = { responseMs: null, configRead: false };
   try {
-    const r = await verifyOnce(app, id, t, personId, transport);
+    const r = await verifyOnce(app, id, t, personId, transport, trace);
     recordVerify(app, id, true);
     app.bus.emit("deploy", { id, projectId: t.projectId }); // 앞의 저장 알림보다 늦게 남은 성공 기록도 다시 읽게(Codex r2)
     return r;
   } catch (e) {
     try { recordVerify(app, id, false, e); app.bus.emit("deploy", { id, projectId: t.projectId }); } catch { /* 기록 실패가 원래 오류를 가리지 않게 */ }
+    if (e instanceof OrbitError && e.code === "HOLD") throw new OrbitError(e.code, e.message, { ...e.detail, steps: verifySteps(trace, safeReason(e)) });
     throw e;
   }
 }
-async function verifyOnce(app: App, id: string, t: Target, personId: string, transport: DeploymentTransport): Promise<Target & { checks: JobCheck[] }> {
-  const { connection, api, identity, matchesToken } = await client(app, t, transport);
+const secretAssignment = new RegExp(`${SECRET_ASSIGNMENT_KEY}["']?\\s*(?:[=:]|=>)`, "i");
+async function verifyOnce(app: App, id: string, t: Target, personId: string, transport: DeploymentTransport, trace: VerifyTrace): Promise<JenkinsVerification> {
+  const { connection, api, identity, matchesToken, values } = await client(app, t, transport);
   try {
-    const { config, checks } = await api.inspect();
+    const started = performance.now();
+    const maskAuth = orbitAuthMasker(app);
+    const mask = outputMasker([...values, ...secretValues(app.env)]);
+    const matchesRetired = retainedRuleTokenMatcher(t);
+    const { config, checks, parameters } = await api.inspect({
+      onResponse: () => { trace.responseMs = Math.round(performance.now() - started); },
+      visible: value => !matchesToken(value) && !matchesRetired(value) && !looksLikeJenkinsToken(value) && !secretAssignment.test(value) &&
+        !/-----BEGIN [A-Z ]*PRIVATE KEY-----|https?:\/\/[^/\s]*@/i.test(value) && mask(maskAuth(value)) === value,
+    });
+    trace.configRead = true; // A successful ORB-235 fallback proves job access, while the definitions remain unknown.
     const saved = tx(app.db, () => {
       owner(app, personId); const cur = getTarget(app, id);
       if (cur.version !== t.version) fail("SETTINGS_CHANGED");
@@ -73,7 +111,7 @@ async function verifyOnce(app: App, id: string, t: Target, personId: string, tra
       assertTransportIdentity(app,cur,identity);
       cur.transportIdentity=identity;cur.configHash = config.hash; cur.configParts = config.parts; cur.configUnread = config.unread; cur.enabled = true; cur.version++; saveTarget(app, cur); return cur;
     });
-    return { ...publicTarget(saved, matchesToken), checks };
+    return { ...publicTarget(saved, matchesToken), checks, verification: { steps: verifySteps(trace, undefined, parameters != null), parameters: parameters ?? [] } };
   } finally { await connection.close(); }
 }
 export async function requestCard(app: App, id: string, input: Record<string, unknown>, personId: string, transport: DeploymentTransport) {
