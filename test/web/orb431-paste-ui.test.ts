@@ -322,7 +322,7 @@ test("S4 fix3 recovery focuses the failing input and keeps the reason until anot
   }
 });
 
-test("S4 fix3 the host key row shows progress and offers SSH tool settings on the third timeout", async () => {
+test("S4 the host key row shows both scans and offers SSH tool settings on the third timeout", async () => {
   const draft = { id: "src", projectId: "test", name: "fixture", agentId: "a", setupPending: true,
     connection: { kind: "ssh", target: { host: "fixture.invalid", user: "runner", port: 22, auth: { kind: "agent" } }, log: { kind: "journalctl" } } };
   const timedOut = stepReply(false);
@@ -330,8 +330,9 @@ test("S4 fix3 the host key row shows progress and offers SSH tool settings on th
   let settleFirst!: (value: typeof timedOut) => void;
   const first = new Promise<typeof timedOut>(resolve => { settleFirst = resolve; });
   let calls = 0;
+  let retrying = false;
   const ui = mount(monitorFiles, "ObserveWizard", { initial: draft, query: new URLSearchParams("step=2&source=src") }, {
-    onGet: () => ({ step: "hostkey", ms: 4000 }),
+    onGet: () => retrying ? { step: "hostkey", ms: 6100, retrying: true } : { step: "hostkey", ms: 4000 },
     onPost: () => ++calls === 1 ? first : timedOut,
   });
   try {
@@ -342,6 +343,11 @@ test("S4 fix3 the host key row shows progress and offers SSH tool settings on th
     const waiting = ui.nodes.find(n => n.type === "li" && n.props["data-state"] === "run");
     assert.ok(row);
     assert.match(textOf(waiting), /서버 확인.*4\.0초.*서버가 보내는 값을 기다리는 중이에요/);
+    retrying = true;
+    await new Promise(resolve => setTimeout(resolve, 800));
+    ui.render();
+    const retry = ui.nodes.find(n => n.type === "li" && n.props["data-state"] === "run");
+    assert.match(textOf(retry), /서버 확인.*6\.1초.*서버가 천천히 답해요\. 조금 더 기다려요\./);
   } finally { settleFirst(timedOut); await ui.settle(); }
   assert.match(ui.nodes.map(textOf).join(" "), /서버가 값을 보내기 전에 시간이 다 됐어요/);
   for (let attempt = 1; attempt < 3; attempt++) {

@@ -75,14 +75,14 @@ const intervalOf = (app: App, s: Source): number => {
   const heartbeat = getAgent(app, s.agentId).heartbeatSec;
   return Math.max(10, s.connection.kind === "ssh" && s.metrics?.enabled ? Math.min(60, heartbeat) : heartbeat) * 1000;
 };
-type ProbeProgress = { step: SshProbe["steps"][number]["step"]; started: number; personId: string };
+type ProbeProgress = { step: SshProbe["steps"][number]["step"]; started: number; personId: string; retrying?: true };
 const probeProgress = new WeakMap<App, Map<string, ProbeProgress>>();
 
 export function sshProbeProgress(app: App, id: string, personId: string) {
   owner(app, personId);
   const progress = probeProgress.get(app)?.get(id);
   return progress?.personId === personId
-    ? { step: progress.step, ms: Math.round(performance.now() - progress.started) }
+    ? { step: progress.step, ms: Math.round(performance.now() - progress.started), ...(progress.retrying ? { retrying: true } : {}) }
     : { step: null, ms: 0 };
 }
 
@@ -97,9 +97,12 @@ export async function probeSshSource(app: App, id: string, personId: string, inp
   probeProgress.set(app, active);
   let progress: ProbeProgress | undefined;
   try {
-    await readSource(app, id, true, "human", { personId, read: input.read !== false, expected, steps, onStep: step => {
-      progress = { step, started: performance.now(), personId };
-      active.set(id, progress);
+    await readSource(app, id, true, "human", { personId, read: input.read !== false, expected, steps, onStep: (step, retrying) => {
+      if (retrying && progress?.step === step) progress.retrying = true;
+      else {
+        progress = { step, started: performance.now(), personId };
+        active.set(id, progress);
+      }
     } });
   } finally {
     if (active.get(id) === progress) active.delete(id);

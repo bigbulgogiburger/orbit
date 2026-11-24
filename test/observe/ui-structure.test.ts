@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import test from "node:test";
 import { diagnoseToast, diagnosisNote, nextReadText, probeResult, sourceState, DIAG_STATE, SOURCE_STATE } from "../../ui/src/lib/observe.ts";
 import { actionLine, actionSaveBlocked, fieldProblem, sameFingerprint } from "../../ui/src/lib/observe-add.ts";
+import { OBSERVE_DECISION_TEXT } from "../../ui/src/lib/card-text.ts";
 
 test("R1-6 observation UI is separate and its conditions fit readable lines", () => {
   const page = new URL("../../ui/src/pages/observe.tsx", import.meta.url);
@@ -24,7 +25,8 @@ test("ORB-182-ui readable badge carries a symbol and the note explains the one-t
   assert.match(lib, /ok: \{ sym: "✓", text: "읽었어요", tone: "ok" \}/);
   assert.match(lib, /SOURCE_BADGE: Record<string, StateMeta> = \{\s*\.\.\.SOURCE_STATE,/);
   assert.match(lib, /return sourceState\(s\);/);
-  assert.match(ui, /적용 뒤 카드의 '한 번 실행' 을 눌러야 실행돼요/);
+  assert.match(ui, /<p className="text-sm">\s*\{OBSERVE_DECISION_TEXT\}\s*<\/p>/);
+  assert.equal(OBSERVE_DECISION_TEXT, "「승인하고 지금 한 번 실행」을 누르면 승인을 적용하고 서버에서 한 번만 실행해요. 「승인만 해 두기」를 누르면 실행은 나중에 따로 눌러요.");
 });
 
 // ORB-259 — 관측 화면 문구: 확인 결과·원천 표지·진단 표지는 사람 말로(상태 원값을 그대로 내지 않음)
@@ -91,9 +93,11 @@ test("ORB-270 칸 이름이 있는 저장 거절은 그 단계·칸으로 - 해�
   assert.match(ui, /if \(mapped\) showErrors\(\{ \[mapped\.key\]: mapped\.text \}, \["target", "lines"\]\.includes\(mapped\.key\) \? 3 : 1\);/);
   assert.match(ui, /else setNotice\("요청 결과를 확인하지 못했어요/);
   // ORB-367: 칸 아래 오류는 공용 Field 의 error(role="alert") 로 그 칸에 묶인다
-  assert.match(ui, /<ServerInput\s+id=\{fid\(key\)\}[\s\S]*error=\{errors\[key\]\}/);
+  assert.match(ui, /const fieldError = \(key: string\) => errors\[key\] \?\? \(recovery\?\.field === key \? recovery\.reason : undefined\);/);
+  assert.match(ui, /<ServerInput\s+id=\{fid\(key\)\}[^\n]*\r?\n\s+onChange=\{value => change\(key, value\)\} error=\{fieldError\(key\)\}/);
   const field = readFileSync(new URL("../../ui/src/components/server-fields.tsx", import.meta.url), "utf8");
   assert.match(field, /<Field label=\{label\} htmlFor=\{htmlFor\} help=\{help\} error=\{error\} required=\{required\}>/);
+  assert.match(field, /fieldAria\(htmlFor, \{ help, error, required \}\)/);
 });
 test("ORB-270 액션 템플릿 목록은 고를 때 보인 이름 · 저장 단추가 꺼진 이유 · 저장 뒤 칸 비움+알림", () => {
   assert.equal(actionLine({ name: "UAT-restart", kind: "systemctl-restart", target: "orbit-e2e-app" }), "UAT-restart: 서비스 재시작 · orbit-e2e-app");

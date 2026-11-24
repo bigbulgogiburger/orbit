@@ -7,7 +7,7 @@ import { rememberLocationDoctor } from "../../exec/doctor.ts";
 import { parseSshConfig, type SshConfig, type SshCopyPin } from "../../exec/store.ts";
 import { previewSshLocation } from "../../exec/ssh-preview.ts";
 import { getSource, owner } from "../../observe/store.ts";
-import { normalizeFingerprint, scanSshHostKey, SSH_HOST_SCAN_SEC, sshAliasAddress } from "../../observe/transport.ts";
+import { normalizeFingerprint, scanSshHostKey, sshAliasAddress } from "../../observe/transport.ts";
 import { type Person, type Project, canManageProject, getProject, listProjects } from "../../org/projects.ts";
 import { type Ctx, route } from "../router.ts";
 
@@ -59,7 +59,7 @@ function savedServer(app: Ctx["app"], selection: Record<string, unknown>) {
 async function scanExecHost(app: Ctx["app"], config: SshConfig) {
   const address = config.user !== null ? { host: config.host, port: config.port ?? 22 } :
     await sshAliasAddress(app, config.host, undefined, 5);
-  return scanSshHostKey(app, { host: address.host, port: config.port ?? address.port }, SSH_HOST_SCAN_SEC);
+  return scanSshHostKey(app, { host: address.host, port: config.port ?? address.port });
 }
 
 async function checkedExecHost(app: Ctx["app"], config: SshConfig, value: unknown) {

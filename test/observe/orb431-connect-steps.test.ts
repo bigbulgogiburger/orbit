@@ -7,11 +7,13 @@ import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test, { after, type TestContext } from "node:test";
+import { setTimeout as delay } from "node:timers/promises";
 import { createBudget } from "../../src/budget/budget.ts";
 import { listAudit } from "../../src/core/audit.ts";
 import { getLocation } from "../../src/exec/index.ts";
 import { prepareSshPin } from "../../src/exec/ssh-pin.ts";
 import { getSource, injectTool } from "../../src/observe/index.ts";
+import { saveSource } from "../../src/observe/store.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, addRepo, createProject, setMember } from "../../src/org/projects.ts";
@@ -26,6 +28,12 @@ const key = "AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
 const changedKey = key.slice(0, -3) + "BAA";
 const fingerprint = "SHA256:" + createHash("sha256").update(Buffer.from(key, "base64")).digest("base64").replace(/=+$/, "");
 const marker = "raw-fixture-reply password=private-fixture-value";
+
+function deferred() {
+  let resolve!: () => void;
+  const promise = new Promise<void>(done => { resolve = done; });
+  return { promise, resolve };
+}
 
 async function fixture(t: TestContext, host = "127.0.0.1", closed = false, pending = false) {
   const app = memApp();
@@ -101,46 +109,128 @@ test("S4 unfinished sources survive reload without regular reads and finish only
   assert.equal(((await disposable.api.get("/api/observe/sources")).json as { sources: unknown[] }).sources.length, 0);
 });
 
-test("S4 fix3 a slow keyscan fits the new limit while a timed out scan stays unconfirmed and skips login", async t => {
+test("S4 fix4 Windows-style keyscan returns its first key in about six seconds", { timeout: 40_000 }, async t => {
+  const w = await fixture(t);
+  const scanLimits: number[] = [];
+  injectTool(w.app, async (cli, args) => {
+    assert.equal(cli, "ssh-keyscan");
+    const limit = Number(args[args.indexOf("-T") + 1]);
+    scanLimits.push(limit);
+    await delay(limit * 1000 + 700);
+    const stdout = `fixture ssh-ed25519 ${key}\n`;
+    return { started: true, exitCode: 0, stdout, stderr: "", timedOut: false, truncated: false, bytes: Buffer.from(stdout) };
+  });
+  const reply = await w.api.post(w.path + "/probe", { steps: true, read: true });
+  const row = (reply.json as Reply).steps[2]!;
+  t.diagnostic(`hostkey ${row.ms}ms, -T=${scanLimits.join(",")}`);
+  assert.equal(row.reason, "host-unconfirmed");
+  assert.ok(row.ms >= 5000 && row.ms < 7500, `host key elapsed ${row.ms}ms`);
+  assert.deepEqual(scanLimits, [5]);
+});
+
+test("S4 fix4 an eight-second server gets one longer scan without login before confirmation", async t => {
   const w = await fixture(t);
   const path = w.path + "/probe";
-  let release!: () => void;
-  let enter!: () => void;
-  const later = new Promise<void>(resolve => { release = resolve; });
-  const entered = new Promise<void>(resolve => { enter = resolve; });
-  let delaySec = 14;
-  const calls: string[] = [];
-  let scanBudget = 0;
+  const first = deferred();
+  const second = deferred();
+  const releaseFirst = deferred();
+  const releaseSecond = deferred();
+  const clock = performance.now.bind(performance);
+  let elapsed = 0;
+  t.mock.method(performance, "now", () => clock() + elapsed);
+  const scans: { limit: number; cap: number }[] = [];
   injectTool(w.app, async (cli, args, opts) => {
-    calls.push(cli);
-    scanBudget = Number(args[args.indexOf("-T") + 1]);
-    enter();
-    await later;
-    const timedOut = delaySec > opts.timeoutSec || delaySec > scanBudget;
-    const stdout = timedOut ? "" : `fixture ssh-ed25519 ${key}\n`;
-    return { started: true, exitCode: timedOut ? "unknown" : 0, stdout, stderr: marker, timedOut, truncated: false, bytes: Buffer.from(stdout) };
+    assert.equal(cli, "ssh-keyscan");
+    const limit = Number(args[args.indexOf("-T") + 1]);
+    scans.push({ limit, cap: opts.timeoutSec });
+    if (scans.length === 1) { first.resolve(); await releaseFirst.promise; }
+    else { second.resolve(); await releaseSecond.promise; }
+    const hasKey = Math.min(limit, opts.timeoutSec) >= 8;
+    elapsed += (hasKey ? 8 : limit) * 1000;
+    const stdout = hasKey ? `fixture ssh-ed25519 ${key}\n` : "# fixture banner\n";
+    return { started: true, exitCode: hasKey ? 0 : 1, stdout, stderr: marker, timedOut: false, truncated: false, bytes: Buffer.from(stdout) };
   });
-  const reply = w.api.post(path, { steps: true, read: false });
+  const reply = w.api.post(path, { steps: true, read: true });
   try {
-    await entered;
+    await Promise.race([first.promise, reply]);
     const progress = await w.api.get(path);
     assert.equal(progress.status, 200, progress.text);
-    assert.equal((progress.json as { step: string }).step, "hostkey");
+    const initial = progress.json as { step: string; ms: number; retrying?: true };
+    assert.equal(initial.step, "hostkey");
+    assert.equal(initial.retrying, undefined);
     assert.ok(!progress.text.includes(key) && !progress.text.includes(marker));
+    releaseFirst.resolve();
+    await Promise.race([second.promise, reply]);
+    const retried = (await w.api.get(path)).json as typeof initial;
+    assert.equal(retried.step, "hostkey");
+    assert.equal(retried.retrying, true);
+    assert.ok(retried.ms >= initial.ms + 5000);
     const viewer = await w.as(addPerson(w.app, { name: "viewer", role: "viewer" }, "test"));
     assert.equal((await viewer.get(path)).status, 403);
-  } finally { release(); await reply; }
+  } finally { releaseFirst.resolve(); releaseSecond.resolve(); await reply; }
   const slow = (await reply).json as Reply;
   assert.equal(slow.steps[2]?.reason, "host-unconfirmed");
-  assert.ok(scanBudget >= 25 && scanBudget <= 30, String(scanBudget));
-  delaySec = 35;
-  const expired = (await w.api.post(path, { steps: true, read: true })).json as Reply;
-  assert.equal(expired.steps[2]?.reason, "hostkey-timeout");
-  assert.equal(expired.steps[2]?.state, "blocked");
-  assert.deepEqual(expired.steps.slice(3).map(s => s.state), ["skipped", "skipped"]);
+  assert.equal(slow.steps[2]?.hostKey?.fingerprint, fingerprint);
+  assert.deepEqual(slow.steps.slice(3).map(s => s.state), ["skipped", "skipped"]);
   assert.equal(getSource(w.app, w.id).hostKey, null);
-  assert.deepEqual(calls, ["ssh-keyscan", "ssh-keyscan"]);
+  assert.equal(getSource(w.app, w.id).pendingHost?.fingerprint, fingerprint);
+  assert.equal(scans[0]?.limit, 5);
+  assert.ok(scans[1]!.limit >= 16 && scans[1]!.limit <= 20);
+  assert.ok(scans.reduce((sum, s) => sum + s.cap, 0) <= 30);
   assert.deepEqual((await w.api.get(path)).json, { step: null, ms: 0 });
+});
+
+test("S4 fix4 only an empty timeout gets a second scan and changed sources stop before it", async t => {
+  const w = await fixture(t);
+  const path = w.path + "/probe";
+  for (const scenario of ["silent", "early-error", "partial-key", "changed"]) {
+    let scans = 0;
+    injectTool(w.app, async cli => {
+      assert.equal(cli, "ssh-keyscan");
+      scans++;
+      if (scenario === "changed") {
+        const source = getSource(w.app, w.id);
+        assert.ok(source.connection.kind === "ssh" && "host" in source.connection.target);
+        source.connection.target.port = source.connection.target.port === 65535 ? 65534 : 65535;
+        saveSource(w.app, source);
+      }
+      const timedOut = scenario !== "early-error";
+      const stdout = scenario === "partial-key" ? `fixture ssh-ed25519 ${key}\n` : "";
+      return { started: true, exitCode: timedOut ? "unknown" : 1, stdout, stderr: "", timedOut, truncated: false, bytes: Buffer.from(stdout) };
+    });
+    const { steps } = (await w.api.post(path, { steps: true, read: true })).json as Reply;
+    assert.equal(steps[2]?.reason, scenario === "changed" ? "host-changed" : scenario === "early-error" ? "hostkey-unverified" : "hostkey-timeout", scenario);
+    assert.deepEqual(steps.slice(3).map(s => s.state), ["skipped", "skipped"], scenario);
+    assert.equal(scans, scenario === "silent" ? 2 : 1, scenario);
+    assert.equal(getSource(w.app, w.id).hostKey, null);
+    assert.equal(getSource(w.app, w.id).pendingHost, null);
+  }
+});
+
+test("S4 fix4 legacy rescans and execution host checks share the time budget", async t => {
+  const w = await fixture(t);
+  const scans: { limit: number; cap: number; end: number }[] = [];
+  let now = Math.round(performance.now());
+  t.mock.method(performance, "now", () => now);
+  injectTool(w.app, async (cli, args, opts) => {
+    assert.equal(cli, "ssh-keyscan");
+    const limit = Number(args[args.indexOf("-T") + 1]);
+    scans.push({ limit, cap: opts.timeoutSec, end: performance.now() + opts.timeoutSec * 1000 });
+    now += opts.timeoutSec * 1000 + 6000;
+    return { started: true, exitCode: "unknown", stdout: "", stderr: "", timedOut: true, truncated: false, bytes: Buffer.alloc(0) };
+  });
+  const routes = [[w.path + "/scan-host", {}], ["/api/exec-locations/ssh-host", { host: "127.0.0.1", user: "operator", port: w.port, remoteRoot: "/srv/app" }]] as const;
+  for (const [path, body] of routes) {
+    scans.length = 0;
+    const started = performance.now();
+    const reply = await w.api.post(path, body);
+    assert.equal(reply.status, 409, reply.text);
+    assert.match(reply.text, /hostkey-timeout/);
+    assert.equal(scans[0]?.limit, 5);
+    assert.ok(scans[1]!.limit > 8 && scans[1]!.limit <= 20);
+    assert.ok(scans.reduce((sum, s) => sum + s.cap, 0) <= 30);
+    assert.ok(scans[1]!.end + 6000 - started <= 30_000);
+  }
 });
 
 test("S4 fix3 a configured SSH executable selects its sibling keyscan, falling back to PATH if absent", async t => {

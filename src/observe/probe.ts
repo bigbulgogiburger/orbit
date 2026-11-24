@@ -19,7 +19,7 @@ export type SshProbeStep = {
   problemNext: ProblemNext | null;
   hostKey?: { algorithm: "ED25519"; fingerprint: string };
 };
-export type SshProbe = { personId: string; read: boolean; expected: string | null; steps: SshProbeStep[]; onStep?: (step: SshProbeStep["step"]) => void };
+export type SshProbe = { personId: string; read: boolean; expected: string | null; steps: SshProbeStep[]; onStep?: (step: SshProbeStep["step"], retrying?: true) => void };
 
 export const pendingProbeSteps = (): SshProbeStep[] => SSH_PROBE_STEPS.map(step => ({ step, state: "skipped", ms: 0, reason: "previous-blocked", problemNext: null }));
 export const admissionBlocked = (row: SshProbeStep): void => {
@@ -100,8 +100,10 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
   })) return;
   if (!await check(1, 5_000, "tcp-failed", "connection", async () => testPort(address.host, address.port, remaining()))) return;
   if (!await check(2, SSH_HOST_SCAN_SEC * 1000, "hostkey-unverified", "host", async row => {
-    const received = await scanSshHostKey(app, address, Math.max(1, Math.floor(remaining() / 1000)),
-      source.connection.kind === "ssh" ? source.connection.sshPath : undefined);
+    const received = await scanSshHostKey(app, address, {
+      deadline, sshPath: source.connection.kind === "ssh" ? source.connection.sshPath : undefined,
+      beforeRetry: () => { fresh(); probe.onStep?.(row.step, true); },
+    });
     const current = fresh();
     row.hostKey = { algorithm: "ED25519", fingerprint: received.fingerprint };
     const saved = current.hostKey;
