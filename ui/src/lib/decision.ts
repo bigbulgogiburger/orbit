@@ -2,6 +2,7 @@
 // 1) 확인창을 여는 순간 본 카드를 얼려 두고 그것으로만 보낸다. 열린 사이 카드가 바뀌면 확인을 막는다.
 // 2) "효력 있음"은 적용됐고 지금도 최신(fresh)이고 답한 사람의 신원이 확인됐을 때만. 아니면 상태와 무관하게 "효력 없음".
 import { ANSWER } from "./labels.ts";
+import { applyResultText } from "./card-text.ts";
 import { WHY_DECIDE, WHY_UNKNOWN, WHY_VIEWER } from "./permissions.ts";
 import { josa, ro } from "./plain.ts";
 
@@ -370,9 +371,9 @@ export function approvalApplyTargetOf(a: ApprovalLike | undefined): ApprovalAppl
  * 적용된 카드 결과 줄의 글 — 상태 표지(✓ 적용됨 · 켜기/한도 올리고 재개/거절 …)가 이미 답 이름을 말하므로 되풀이하지 않는다(ORB-317 T015 · ORB-326 8).
  * 표지가 떼어 낸 끝 괄호 덧말(새 한도: 1회)만 남긴다.
  */
-export function appliedLineText(a: { answer: string | null; options?: readonly { answer: string; label: string }[]; applyResult?: string | null }, showResult: boolean): string {
+export function appliedLineText(a: { kind?: string; answer: string | null; options?: readonly { answer: string; label: string }[]; applyResult?: string | null }, showResult: boolean): string {
   const extra = /\(([^()]*)\)$/.exec(chosenLabel(a))?.[1]?.trim() || null; // GUARD:orb326-applied-once
-  const parts = [extra, showResult && a.applyResult ? a.applyResult : null].filter((x): x is string => x !== null);
+  const parts = [extra, showResult && a.applyResult ? applyResultText(a.kind, a.applyResult) : null].filter((x): x is string => x !== null);
   return parts.join(" · ");
 }
 

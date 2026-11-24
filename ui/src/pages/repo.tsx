@@ -5,9 +5,9 @@ import { ChevronDown, FlaskConical, ScanEye, ShieldAlert, Sparkles } from "lucid
 import { cn } from "cn";
 import { ActionButton, CodeHint, EmptyState, ErrorState, IdChip, KV, ListGroup, ListRow, LongText, Notice, PageHeader, PageSkeleton, Section, StateBadge, StatusStrip, Tone, Why, When, toastTone } from "@/components/common";
 import { NoPolicyHelp } from "@/components/check-help";
-import { DecidePanel, type OneActChoice } from "@/components/one-act";
+import { DecidePanel, type ConfirmationEvidence, type OneActChoice } from "@/components/one-act";
 import { DecisionTimes } from "@/components/approval-decision";
-import { repoAction } from "@/lib/one-act-card";
+import { ESTOP_DECISION_REASON, repoAction } from "@/lib/one-act-card";
 import type { OneActState } from "@/lib/one-act";
 import { reasonText } from "@/lib/card-text";
 import { RepoChanges } from "@/components/repo-changes";
@@ -17,7 +17,7 @@ import { Button } from "@/components/ui/button";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
-import { enc, post } from "@/lib/api";
+import { enc, get, post } from "@/lib/api";
 import { FIX_LABEL, checkFailText, gapText, gapView, headerPrimary, humanApproveWhy, isNoPolicy } from "@/lib/check-help";
 import { ANSWERED_ELSEWHERE, type AnswerMark, type RepoRange, aiReviewTitle, answeredElsewhere, decideWhy, noDecisionOf, priorAnswerNote, cardStatusOf, cardStatusText, gitApplyTargetOf, gitApplyText, needIssue, openCardLead, recommendVisible, otherBadgeKey, rangeUrl, repoRangeOf, staleText, versionBadgeKey, versionLine, waitingCards } from "@/lib/decision";
 import { type GateRefusal, type MergeGate, type MergeResult, MERGED_NOW_MS, branchName, gateForCard, keepMergedNow, mergedCardState, canSubmitMerge, needsHuman, nothingToMerge, shownGate, keepRefusal, refusalFor, type GateRefusals } from "@/lib/merge-gate";
@@ -25,6 +25,18 @@ import { focusSection } from "@/lib/focus-section";
 import { ANSWER, recommendLine, STATE } from "@/lib/labels";
 import { bumpChange, mergeRequests, sessionStore, toast, useStore, withMergeRequest } from "@/lib/store";
 import type { AuditEntry, CardState, ProjectDetail } from "@/lib/types";
+
+function confirmationEvidenceOf(view: CardState["view"]): ConfirmationEvidence | undefined {
+  if (!view) return;
+  return {
+    scope: JSON.stringify([view.base, view.head, view.tree]),
+    checks: JSON.stringify([view.checks, view.checkedScope, view.policy]),
+    review: JSON.stringify([view.ai, view.humans ?? []]),
+  };
+}
+
+const confirmationIdOf = (card: CardState, targetRef: string | undefined): string => JSON.stringify([targetRef, card.cardId, card.latest]);
+
 function Findings({ findings }: { findings: { id: string; required: boolean; text: string }[] }) {
   const [open, setOpen] = useState(false);
   if (findings.length === 0) return null;
@@ -64,7 +76,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const [priorReviewEvidence, setPriorReviewEvidence] = useState<CardState | null>(null);
   // 머리의 파일 수 - null 은 읽는 중, "failed" 는 못 읽음(실패를 진행 중으로 보이지 않는다). 커밋 수는 서버가 주지 않아 쓰지 않는다.
   const [changeTotals, setChangeTotals] = useState<{ files: number; added: number; deleted: number } | "failed" | null>(null);
-  const card = useApi<CardState>(rangeUrl(`${base}/card`, range));
+  const cardPath = rangeUrl(`${base}/card`, range);
+  const card = useApi<CardState>(cardPath);
   const cardView = card.data?.available ? card.data.view : undefined;
   const gateRange = cardView && repoRangeOf(cardView.head, cardView.base);
   const gateRead = useApi<MergeGate>(gateRange?.head ? rangeUrl(target === "" ? `${base}/merge-gate` : `${base}/merge-gate?target=${enc(target)}`, gateRange) : null);
@@ -93,15 +106,16 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const applyAudit = useApi<{ entries: AuditEntry[] }>(cd?.cardId && cd.versions?.some(v => v.applied)
     ? "/api/audit?subject=" + enc(cd.cardId) : null);
   const decisionKey = `${base}:${cd?.cardId ?? ""}:${cd?.latest ?? ""}`;
-  const viewBlock = why ?? rangeProblem ?? (dir.attention?.summary?.estop === true ? "모두 멈춤 중이에요. 풀린 뒤 다시 눌러 주세요." : null);
+  const viewBlock = why ?? rangeProblem ?? (dir.attention?.summary?.estop === true ? ESTOP_DECISION_REASON : null);
   const live = useRef({ card: cd, target: matchedGate?.targetRef, why: viewBlock });
   live.current = { card: cd, target: matchedGate?.targetRef, why: viewBlock };
-  const [decision, setDecision] = useState<{ key: string; state: OneActState }>();
+  const [decision, setDecision] = useState<{ key: string; path: string; state: OneActState }>();
   const [combinedMerge, setCombinedMerge] = useState<MergeResult>();
   const [decisionTimes, setDecisionTimes] = useState<{ key: string; received?: string; applied?: string }>();
   const decisionState = decision?.key === decisionKey ? decision.state : undefined;
-  const ownsDecision = !!decisionState && decisionState.status !== "ready" &&
-    (decisionState.status !== "done" || decisionState.completed.includes("execute"));
+  const confirmationOpen = decision?.path === cardPath && decision.state.status === "confirming";
+  const ownsDecision = confirmationOpen || (!!decisionState && decisionState.status !== "ready" &&
+    (decisionState.status !== "done" || decisionState.completed.includes("execute")));
   useEffect(() => {
     if (priorReviewEvidence !== null && cd !== undefined && cd !== priorReviewEvidence && !card.refreshing) {
       setPriorReviewEvidence(null);
@@ -110,7 +124,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const nowLatest = cd?.versions?.find((x) => x.version === cd.latest);
   // 답하지 않은 카드의 검사·리뷰 근거가 바뀐 경우만 자동 발급한다. 접수·적용된 답이나 모르는 최신성은 건드리지 않는다.
   const renewalKey = why === null && err === null && rangeProblem === null && cd?.available && cd.view && cd.cardId && cd.viewHash && nowLatest?.issuedViewHash &&
-    noDecisionOf(cd.view, mergedCardState(gate.data, cd.view, gate.error !== null) !== null) === null && cardStatusOf(nowLatest, cd.viewHash).kind === "view-changed"
+    noDecisionOf(cd.view, mergedCardState(gate.data, cd.view, gate.error !== null) !== null) === null && cardStatusOf(nowLatest, cd.viewHash).kind === "view-changed" && !confirmationOpen
     ? JSON.stringify([base, range.head, range.base, cd.cardId, cd.latest, cd.viewHash]) : null;
   const renewalAttempt = useRef<string | null>(null);
   const [renewal, setRenewal] = useState<{ key: string; pending: boolean; failed: boolean } | null>(null);
@@ -313,7 +327,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       done: answer !== "approve" ? { title: answer === "hold" ? "보류를 기록했어요." : "선택한 답을 기록했어요.", tone: "warn" } : undefined,
       plan: execute ? (applyTarget ? [apply, merge] : [record, apply, merge]) : (applyTarget ? [apply] : [record, apply]),
       executeOnly: execute ? { label: `${branch} 에 merge`, confirm: confirmMerge } : undefined,
-      disabledReason: execute && !executableGate ? "merge 판정을 확인하고 있어요." : null,
+      disabledReason: execute && !executableGate ? gate.error ? "merge 판정을 읽지 못했어요. 다시 읽어 주세요." : "merge 판정을 확인하고 있어요." : null,
       action: repoAction({
         base, card: c, range, answer, merge: execute ? executableGate : undefined, humanScope, current: () => live.current.card,
         currentTarget: () => live.current.target, why: () => live.current.why,
@@ -337,6 +351,11 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       observed={(!version.answeredAt && !!local?.received) || (!at && !!local?.applied)} />;
   };
   const combined = combinedMerge?.targetRef === gateView?.targetRef && (settling || merged?.newOid === combinedMerge?.newOid) ? combinedMerge : undefined;
+  const confirmationTarget = target || gateRead.data?.targetRef;
+  const checkConfirmation = async () => {
+    const next = await get<CardState>(cardPath);
+    return { viewHash: next.viewHash ?? null, id: confirmationIdOf(next, confirmationTarget), evidence: confirmationEvidenceOf(next.view) };
+  };
   // 아래와 같은 확인창을 연다. 확인 단계·얼린 판정·거절 처리를 중복 구현하지 않는다.
   const activateGate = (kind: "merge" | "push") => { document.querySelector<HTMLButtonElement>(`[data-repo-action="${kind}"] button`)?.click(); };
   const moving = merging || pushing;
@@ -372,8 +391,12 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       <p className="text-sm font-semibold">추천 {recommendLine(ANSWER[v.recommend.answer] ?? v.recommend.answer)}</p>
       <p className="text-xs text-muted-foreground">{reasonText(v.recommend.reason, v.ai)}</p>
     </div>}
-    {latest && <DecidePanel key={decisionKey} viewHash={c.viewHash ?? null} confirmationId={gateView?.targetRef ?? target} hideReady={hideReady}
+    {(latest || confirmationOpen) && <DecidePanel key={confirmationOpen ? decision.key : decisionKey}
+      viewHash={c.viewHash ?? null} confirmationId={confirmationIdOf(c, confirmationTarget)} hideReady={hideReady}
+      confirmationEvidence={confirmationEvidenceOf(v)} confirmationPending={card.refreshing || gate.refreshing} checkConfirmation={checkConfirmation}
+      onReviewChange={() => { refresh(); gateRead.reload(); requestAnimationFrame(() => focusSection("decision-card")); }}
       disabledReason={blocked}
+      canReleaseStop={session?.person.role === "owner" && blocked === ESTOP_DECISION_REASON}
       path={[
         { label: "결정", state: approved ? "done" : "now" },
         { label: "merge", state: merged || settling ? "done" : approved ? "now" : "next" },
@@ -386,8 +409,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       applyOnly={mergeAnswer && (canAnswer || applyTarget) ? choice("approve", "merge는 나중에 · 승인만 적용해 두기", false) : undefined}
       recommendation={!reviewing && recommendVisible(st) ? { label: recommendLine(ANSWER[v.recommend.answer] ?? v.recommend.answer), reason: reasonText(v.recommend.reason, v.ai) } : undefined}
       resultCopy={decisionState?.status === "done" && decisionState.completed.includes("execute") ? { done: { title: `${branch} 에 merge 했어요.` } } : undefined}
-      onStateChange={state => setDecision({ key: decisionKey, state })}
-      resultDetails={timesFor(latest)}
+      onStateChange={state => setDecision({ key: decisionKey, path: cardPath, state })}
+      resultDetails={latest && timesFor(latest)}
       resultActions={state => <>
         {state.status === "hold" && jump("merge-gate", "머지 게이트에서 이유 보기")}
         {state.status === "done" && state.completed.includes("execute") && jump("repo-push", "원격으로 push")}
@@ -395,7 +418,6 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     />}
     {noDecision === null && st.kind === "view-changed" && <div className="space-y-2" data-testid="card-answer-recovery"><Why why={renewing ? "근거가 바뀌어 새 카드를 자동으로 받고 있어요" : renewal?.key === renewalKey && renewal.failed ? "새 카드를 자동으로 받지 못했어요 - 새 카드로 다시 답해 주세요" : "검사·리뷰 근거가 바뀌어 승인할 수 없어요 - 새 카드로 다시 답해 주세요"} />{issueButton}</div>}
     <p className="text-[13px] text-muted-foreground">적용한 답만 효력이 있어요. 변경 내용이나 정책이 바뀌면 답이 만료돼요.</p>
-    <details><summary className="min-h-6 cursor-pointer text-xs text-muted-foreground">효력 자세히</summary><Why why="같은 내용의 커밋은 답이 이어져요. 판정은 실제 git 객체 기준이며 replace 바꿔치기를 따르지 않아요. Orbit 밖에서 직접 merge 한 결과까지 보장하지 않아요." /></details>
   </section>;
   return <div className="space-y-7 min-w-0">
     {header(primaryCheck === null || statusAction !== primaryCheck)}
@@ -404,9 +426,21 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     {waiting.length > 0 && <Section id="waiting-changes" title="결정을 기다리는 변경">{otherRows(waiting)}</Section>}
     {noPolicy && <NoPolicyHelp />}
     <div className="grid min-w-0 items-start gap-7 min-[960px]:grid-cols-[minmax(0,1fr)_340px]">
+      <aside className="contents min-[960px]:block min-[960px]:space-y-7 min-[960px]:col-start-2 min-[960px]:row-start-1 min-[960px]:row-span-2 min-[960px]:data-[merged=false]:sticky min-[960px]:top-[72px]" data-merged={Boolean(merged || combined)}>
+        <div className="order-1 min-w-0 space-y-7">
+          {decisionActions}
+          {(merged || combined) && <FollowOnDeploy key={merged?.newOid ?? combined?.newOid} projectId={id} root={root}
+            targetRef={merged?.targetRef ?? combined!.targetRef} commit={merged?.newOid ?? combined!.newOid}
+            pushed={pushedNow === (merged?.newOid ?? combined?.newOid)} estop={dir.attention?.summary?.estop} />}
+        </div>
+        <details className="order-4 min-w-0 space-y-3 rounded-lg border p-4">
+          <summary className="min-h-6 cursor-pointer text-sm font-medium">자세히 · 변경 속성</summary>
+          <KV rows={[["저장소 경로", repo?.path ? <IdChip id={repo.path} /> : "확인 못 함"], ["base", <IdChip id={v.base} />], ["head", <IdChip id={v.head} />], ["tree", <IdChip id={v.tree} />], [v.policy.source === "user-pinned" ? "고정한 정책" : "base 의 정책", <IdChip id={v.policy.fingerprint} />], ["물은 사람", lead?.name ?? "Orbit"], ["카드 버전", c.latest ? `v${c.latest}` : "아직 받지 않음"]]} />
+          <details><summary className="min-h-6 cursor-pointer text-sm font-medium">효력 자세히</summary><p className="text-sm">같은 내용의 커밋은 답이 이어져요. 판정은 실제 git 객체 기준이며 replace 바꿔치기를 따르지 않아요. Orbit 밖에서 직접 merge 한 결과까지 보장하지 않아요.</p></details>
+        </details>
+      </aside>
       <div className="order-2 min-w-0 space-y-7 min-[960px]:col-start-1 min-[960px]:row-start-1">
         {range.head !== undefined && <div className="space-y-1 text-[13px] text-muted-foreground"><p>이 카드는 정해 둔 커밋 범위만 다뤄요. <a href={page} className="text-primary hover:underline">지금 변경 보기</a></p><details><summary className="min-h-6 cursor-pointer">이 범위는 어디서 오나요?</summary><Why why="이 카드는 base 와 head 두 커밋 사이의 변경만 다뤄요. 두 커밋은 카드를 연 곳에서 정해져요. 위임 변경, 하트비트가 본 새 커밋, 트래커의 바깥 변경(PR·MR) 중 하나예요. 검사 · 답 · 적용 · merge 판정도 이 범위만 봐요. 다른 변경에는 이 답이 쓰이지 않아요." /></details></div>}
-        <RepoChanges base={base} head={v.head} from={v.base} onSummary={setChangeTotals} />
         <Section title="확인된 것과 못 본 것">
           <ListGroup>
             <ListRow title="검사" icon={<FlaskConical className="size-4" />} badges={<StateBadge k={v.checks.state} />} meta={[v.checks.counts, ...v.checks.reasons].filter(Boolean).join(" · ")} action={<Button size="sm" variant="ghost" onClick={() => focusSection("provenance")}>근거</Button>} />
@@ -418,14 +452,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
           {!reviewing && <Findings findings={v.ai.findings} />}
           {(v.humans ?? []).length > 0 && <ListGroup title="사람 검토 기록">{(v.humans ?? []).map(h => <ListRow key={`${h.reviewer}-${h.at}`} title={h.reviewer} meta={`${h.verdict === "reject" ? "거절" : "검토함"} · ${h.checkedScope}${h.identityVerified ? "" : " · 신원 확인 안 됨"}`} time={<When iso={h.at} />} />)}</ListGroup>}
         </Section>
+        <RepoChanges base={base} head={v.head} from={v.base} onSummary={setChangeTotals} />
       </div>
-      <aside className="order-1 min-w-0 space-y-7 min-[960px]:col-start-2 min-[960px]:row-start-1 min-[960px]:row-span-2 min-[960px]:sticky min-[960px]:top-[72px]">
-        {decisionActions}
-        {(merged || combined) && <FollowOnDeploy key={merged?.newOid ?? combined?.newOid} projectId={id} root={root}
-          targetRef={merged?.targetRef ?? combined!.targetRef} commit={merged?.newOid ?? combined!.newOid}
-          pushed={pushedNow === (merged?.newOid ?? combined?.newOid)} estop={dir.attention?.summary?.estop} />}
-        <Section title="변경 속성"><KV rows={[["저장소 경로", repo?.path ? <IdChip id={repo.path} /> : "확인 못 함"], ["base", <IdChip id={v.base} />], ["head", <IdChip id={v.head} />], ["tree", <IdChip id={v.tree} />], [v.policy.source === "user-pinned" ? "고정한 정책" : "base 의 정책", <IdChip id={v.policy.fingerprint} />], ["물은 사람", lead?.name ?? "Orbit"], ["카드 버전", c.latest ? `v${c.latest}` : "아직 받지 않음"]]} /></Section>
-      </aside>
       <div className="order-3 min-w-0 space-y-7 min-[960px]:col-start-1 min-[960px]:row-start-2">
         <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} decisionHere={ownsDecision || (latest !== undefined && !hideReady && !serverApproved)} confirmedMerge={combined} fixes={gateFixes} onPushReady={setPushReady} onMerged={rememberMerge} settling={settling} mergeInProgress={mergeRequest !== undefined} merging={merging} onPushed={setPushedNow} onRefusal={takeRefusal} refusal={refusal} onPushBusy={setPushing} targets={targets} />
         {merged && deployPanel}

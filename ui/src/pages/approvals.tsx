@@ -254,20 +254,32 @@ function cardTimes(kind: string, text: string): string {
 function CardBody({ a }: { a: Approval }) {
   const view = approvalBodyView(a.kind, a.body);
   const literal = a.kind === "observe-action" ? view.rest : null;
+  const skill = a.kind === "skill-activate";
+  const tech = (row: [string, string]) => skill && row[0] === "제안 해시";
+  const previewAt = skill ? view.rest.indexOf("── SKILL.md 미리보기 ──") : -1;
+  const summary = previewAt < 0 ? view.rest : view.rest.slice(0, previewAt).trimEnd();
   const hashText = (value: string) => bodyHashParts(value).map((part, i) => part.id
     ? <span key={i} title={part.text}><IdChip id={part.text} max="12ch" /></span>
     : <Fragment key={i}>{part.text}</Fragment>);
-  return <div className="max-w-[72ch] space-y-4 text-sm">
-    {view.rows.length > 0 && <KV rows={view.rows.map(([key, value]) => [key, <span className="whitespace-pre-wrap break-words">{hashText(value)}</span>])} />}
-    {view.files && <table className="w-full table-fixed text-left text-xs">
+  const rows = (items: [string, string][]) => items.length > 0 && <KV rows={items.map(([key, value]) => [key, <span className="whitespace-pre-wrap break-words">{hashText(value)}</span>])} />;
+  const technicalRows = rows(view.rows.filter(tech));
+  const files = view.files && <div className="max-w-full overflow-x-auto"><table className="w-full text-left text-xs">
       <caption className="sr-only">파일 목록(경로 · 크기 · sha256 앞 12자)</caption>
-      <thead><tr><th scope="col" className="w-2/5">경로</th><th scope="col">바이트</th><th scope="col">sha256 앞 12자</th><th scope="col">종류</th></tr></thead>
+      <thead><tr><th scope="col" className="min-w-24">경로</th><th scope="col" className="pr-2">바이트</th><th scope="col" className="whitespace-nowrap pr-2">sha256 앞 12자</th><th scope="col" className="whitespace-nowrap">종류</th></tr></thead>
       <tbody>{view.files.map(([path, size, hash, role], i) =>
-        <tr key={i} className="border-t border-border align-top [&>td]:py-1 [&>td]:[overflow-wrap:anywhere]">
-          <td className="whitespace-pre-wrap">{path}</td><td>{size}</td><td className="font-mono">{hash}</td><td>{role}</td>
+        <tr key={i} className="border-t border-border align-top [&>td]:py-1 [&>td]:pr-2">
+          <td className="whitespace-pre-wrap break-words">{path}</td><td>{size}</td><td className="whitespace-nowrap font-mono">{hash}</td><td>{role}</td>
         </tr>)}</tbody>
-    </table>}
-    {literal === null ? <Markdown text={cardTimes(a.kind, view.rest)} /> : <Prose text={literal} />}
+    </table></div>;
+  return <div className="max-w-[72ch] space-y-4 text-sm">
+    {rows(view.rows.filter(row => !tech(row)))}
+    {literal === null ? <Markdown text={cardTimes(a.kind, summary)} /> : <Prose text={literal} />}
+    {(technicalRows || files || previewAt >= 0) && <details className="min-w-0 space-y-3 rounded-lg border p-3">
+      <summary className="min-h-6 cursor-pointer text-sm font-medium">자세히</summary>
+      {technicalRows}
+      {files}
+      {previewAt >= 0 && <Markdown text={view.rest.slice(previewAt)} />}
+    </details>}
   </div>;
 }
 

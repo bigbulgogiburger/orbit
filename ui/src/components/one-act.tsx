@@ -26,6 +26,8 @@ export type OneActChoice = {
 type ResultStatus = Exclude<OneActState["status"], "ready" | "confirming" | "sending">;
 type ResultCopy = { title: string; detail?: string; tone?: "ok" | "warn" };
 type ChoiceSlot = "primary" | "defer" | "reject" | "applyOnly";
+export type ConfirmationEvidence = { scope: string; checks: string; review: string };
+type ConfirmationView = { viewHash: string | null; id?: string; evidence?: ConfirmationEvidence };
 
 type OneActProps = {
   viewHash: string | null;
@@ -35,6 +37,11 @@ type OneActProps = {
   applyOnly?: OneActChoice;
   hideReady?: boolean;
   confirmationId?: string;
+  confirmationEvidence?: ConfirmationEvidence;
+  confirmationPending?: boolean;
+  checkConfirmation?: () => Promise<ConfirmationView>;
+  onReviewChange?: () => void;
+  canReleaseStop?: boolean;
   onStateChange?: (state: OneActState) => void;
   disabledReason?: string | null;
   recommendation?: { label: string; reason: string };
@@ -59,6 +66,20 @@ const APPLIED_PARTIAL_COPY = { title: "답을 적용했어요.", detail: "그다
 const APPLIED_CHANGED_COPY = { title: "답을 적용했어요.", detail: "카드가 바뀌었어요. 바뀐 내용을 확인해 주세요." };
 const CHANGED_PARTIAL_COPY = { title: "답만 기록됐어요.", detail: "카드가 바뀌었어요. 바뀐 내용을 보고 다시 정해 주세요." };
 const UNCERTAIN_PARTIAL_COPY = { title: "답이 기록됐어요.", detail: "그다음 일의 결과는 아직 확인하지 못했어요." };
+const CONFIRM_WAIT_MS = 8000;
+
+function evidenceChange(before: ConfirmationView | undefined, after: ConfirmationView): string {
+  if (before?.evidence && after.evidence) {
+    const { scope, checks, review } = before.evidence;
+    if (scope !== after.evidence.scope) return "변경 범위가 바뀌었어요.";
+    const checked = checks !== after.evidence.checks;
+    const reviewed = review !== after.evidence.review;
+    if (checked && reviewed) return "검사와 리뷰 기록이 바뀌었어요.";
+    if (checked) return "검사 기록이나 정책이 바뀌었어요.";
+    if (reviewed) return "AI 리뷰나 사람 검토 기록이 바뀌었어요.";
+  }
+  return before?.id !== after.id ? "카드의 버전이나 merge 대상이 바뀌었어요." : "카드에 담긴 근거가 바뀌었어요.";
+}
 
 function PlanList({ plan, state }: { plan: readonly PlanLine[]; state?: OneActState }) {
   return (
@@ -83,15 +104,24 @@ function PlanList({ plan, state }: { plan: readonly PlanLine[]; state?: OneActSt
 }
 
 /** 같은 카드의 내용을 다시 읽는 동안 이 부품을 유지한다. 새 카드에는 새 부품을 쓴다. */
-export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledReason, recommendation, resultCopy, resultDetails, resultActions, onResultShown, hideReady, confirmationId, onStateChange }: OneActProps) {
+export function OneAct({
+  viewHash, primary, defer, reject, applyOnly, disabledReason, recommendation, resultCopy, resultDetails, resultActions,
+  onResultShown, hideReady, confirmationId, confirmationEvidence, confirmationPending = false, checkConfirmation, onReviewChange,
+  canReleaseStop, onStateChange,
+}: OneActProps) {
   const [state, setState] = useState<OneActState>({ status: "ready", completed: [] });
   const [machine] = useState(() => createOneAct(next => { setState(next); onStateChange?.(next); }));
-  const [selection, setSelection] = useState<{ slot: ChoiceSlot; choice: OneActChoice; confirm?: ConfirmText; context?: string } | null>(null);
+  const [selection, setSelection] = useState<{ slot: ChoiceSlot; choice: OneActChoice; confirm?: ConfirmText; seen: ConfirmationView } | null>(null);
+  const [checkedView, setCheckedView] = useState<ConfirmationView>();
+  const [slowConfirmation, setSlowConfirmation] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const reasonId = useId();
   const opener = useRef<HTMLButtonElement>(null);
   const resumeButton = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
+  const viewChangeClicked = useRef(false);
+  const checkLatest = useRef(checkConfirmation);
+  checkLatest.current = checkConfirmation;
   const sessionChanged = useStore(sessionChangeStore) !== null;
   const reason = sessionChanged ? SESSION_CHANGED_REASON : disabledReason ?? (!viewHash ? "카드를 다시 읽어 주세요." : null);
   const ready = state.status === "ready";
@@ -106,7 +136,13 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
   const primaryReason = reason ?? primary.disabledReason;
   const selectedChoice = selection && { primary, defer, reject, applyOnly }[selection.slot];
   const activeReason = ready ? primaryReason : reason ?? (selectedChoice ?? choice).disabledReason;
-  const confirmHash = asking && selection?.context !== confirmationId ? null : viewHash;
+  const currentView: ConfirmationView = { viewHash, id: confirmationId, evidence: confirmationEvidence };
+  const seen = selection?.seen;
+  const reviewView = asking && checkedView ? checkedView : currentView;
+  const identityChanged = asking && reviewView.id !== undefined && seen?.id !== reviewView.id;
+  const confirmHash = asking ? identityChanged ? null : reviewView.viewHash ?? seen?.viewHash ?? null : viewHash;
+  const changed = asking && (state.changed || identityChanged || (reviewView.viewHash !== null && seen?.viewHash !== reviewView.viewHash));
+  const confirmBlocked = changed || confirmationPending || !viewHash || Boolean(activeReason);
   const canResume = machine.canResume(viewHash);
   const resumeChanged = state.status === "partial" && state.canResume && !canResume;
   const canExecute = machine.canExecute(viewHash);
@@ -124,6 +160,22 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
       : (status === "done" ? choice.done : undefined) ?? resultCopy?.[status] ?? partialCopy ?? RESULT_COPY[status];
 
   useLayoutEffect(() => machine.cardChanged(confirmHash), [machine, confirmHash, status]);
+  useEffect(() => {
+    if (!asking || changed || !confirmationPending) {
+      setSlowConfirmation(false);
+      return;
+    }
+    const timer = setTimeout(() => setSlowConfirmation(true), CONFIRM_WAIT_MS);
+    return () => clearTimeout(timer);
+  }, [asking, changed, confirmationPending]);
+  useEffect(() => {
+    if (!asking || changed || !confirmationPending || !checkLatest.current) return;
+    let open = true;
+    void checkLatest.current().then(next => {
+      if (open && next.viewHash && (next.viewHash !== seen?.viewHash || next.id !== seen?.id)) setCheckedView(next);
+    }, () => {});
+    return () => { open = false; };
+  }, [asking, changed, confirmationPending, seen]);
   useLayoutEffect(() => {
     if (!copy || !resultRef.current) return;
     if (document.activeElement === document.body || document.activeElement === opener.current) {
@@ -144,7 +196,8 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
   function press(next: OneActChoice, slot: ChoiceSlot, button: HTMLButtonElement, config?: ConfirmText) {
     if (reason || next.disabledReason || machine.state.status !== "ready") return;
     opener.current = button;
-    setSelection({ slot, choice: next, confirm: config, context: confirmationId });
+    setCheckedView(undefined);
+    setSelection({ slot, choice: next, confirm: config, seen: currentView });
     void machine.press(viewHash, next.action, config !== undefined);
   }
 
@@ -172,7 +225,8 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
           {sending && elapsed >= 2 && <span aria-hidden="true" className="tnum inline-block w-[5ch] shrink-0 text-right">{elapsed}초</span>}
         </Button>
       )}
-      <Why id={reasonId} why={activeReason} />
+      <Why id={reasonId} why={activeReason} className="text-sm text-foreground" />
+      {activeReason && canReleaseStop && <a href="#/heartbeat" className="text-sm font-medium text-primary underline">하트비트에서 풀기</a>}
       {sending && <p role="status" className="text-xs text-muted-foreground">보냈어요. 이제는 멈출 수 없어서 결과를 기다려요.</p>}
       {ready && (defer || reject) && (
         <div className="flex gap-2">
@@ -207,7 +261,8 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
               onClick={e => {
                 if (activeReason) return;
                 opener.current = e.currentTarget;
-                setSelection({ slot: selection?.slot ?? "primary", choice, confirm, context: confirmationId });
+                setCheckedView(undefined);
+                setSelection({ slot: selection?.slot ?? "primary", choice, confirm, seen: currentView });
                 void machine.resume(viewHash, confirm !== undefined);
               }}>이어서 적용</Button>
           )}
@@ -217,7 +272,8 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
               onClick={e => {
                 if (activeReason || !machine.canExecute(viewHash)) return;
                 opener.current = e.currentTarget;
-                setSelection({ slot: selection?.slot ?? "primary", choice, confirm: execution.confirm, context: confirmationId });
+                setCheckedView(undefined);
+                setSelection({ slot: selection?.slot ?? "primary", choice, confirm: execution.confirm, seen: currentView });
                 machine.continueExecution(viewHash);
               }}>{execution.label}</Button>
           )}
@@ -236,6 +292,10 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
           <AlertDialogContent className="w-[calc(100%-2rem)] gap-3 rounded-[10px] p-4 data-[size=default]:max-w-[440px] min-[480px]:p-5 data-[size=default]:sm:max-w-[440px]"
             onCloseAutoFocus={e => {
               e.preventDefault();
+              if (viewChangeClicked.current) {
+                viewChangeClicked.current = false;
+                return;
+              }
               const canceled = machine.state.status === "ready" || machine.state.status === "partial";
               const previous = opener.current?.isConnected ? opener.current : resumeButton.current;
               const target = canceled ? previous ?? resultRef.current : resultRef.current;
@@ -246,15 +306,20 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
               <AlertDialogDescription className="text-pretty">{confirm.body}</AlertDialogDescription>
             </AlertDialogHeader>
             <div className="rounded-lg bg-muted px-3 py-2.5"><PlanList plan={remaining} /></div>
-            {asking && state.changed && <Notice tone="warn">
-              <b>카드가 바뀌어서 멈췄어요.</b> 아무것도 보내지 않았어요. 닫고 바뀐 내용을 확인해 주세요.
+            {changed && <Notice tone="warn">
+              <b>카드가 바뀌어서 멈췄어요.</b>
+              <p>{evidenceChange(seen, reviewView)}</p>
             </Notice>}
-            {activeReason && <Why why={activeReason} />}
+            {!changed && (slowConfirmation ? <p role="status" className="text-sm">확인이 오래 걸려요. 닫고 카드를 다시 열어 주세요.</p>
+              : <Why why={activeReason} />)}
             <AlertDialogFooter className="grid grid-cols-2 min-[480px]:flex min-[480px]:justify-end">
-              <AlertDialogCancel>{asking && state.changed ? "닫기" : "취소"}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" disabled={Boolean(activeReason) || !asking || state.changed}
+              <AlertDialogCancel onClick={changed && onReviewChange ? () => {
+                viewChangeClicked.current = true;
+                onReviewChange();
+              } : undefined}>{changed ? "바뀐 내용 보기" : slowConfirmation ? "닫기" : "취소"}</AlertDialogCancel>
+              <AlertDialogAction variant="destructive" disabled={!asking || confirmBlocked}
                 onClick={e => {
-                  if (activeReason || machine.state.status !== "confirming" || machine.state.changed) {
+                  if (confirmBlocked || machine.state.status !== "confirming" || machine.state.changed) {
                     e.preventDefault();
                     return;
                   }
