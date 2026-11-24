@@ -23,7 +23,7 @@ export type JenkinsVerifyStep = {
   ms: number | null;
   reason: "ok" | "unreachable" | "credentials-missing" | "auth-rejected" | "job-not-found" | "required-parameters-missing" | "unverified" | "previous-blocked";
 };
-export type JenkinsVerification = Target & { checks: JobCheck[]; verification: { steps: JenkinsVerifyStep[]; parameters: JobParameter[] } };
+export type JenkinsVerification = Target & { checks: JobCheck[]; verification: { steps: JenkinsVerifyStep[]; parameters: JobParameter[]; configHash?: string } };
 export type HttpReply = { status: number; location?: string; body: string };
 export type DeploymentConnection = {
   request(method: "GET" | "POST", path: string, authorization: string, body?: string, beforeSend?: () => void): Promise<HttpReply>;

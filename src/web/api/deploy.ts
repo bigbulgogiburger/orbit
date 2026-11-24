@@ -84,9 +84,20 @@ route("PUT","/api/deploy/default",c=>{
 });
 route("DELETE","/api/deploy/targets/:id",c=>deleteTarget(c.app,c.params.id!,intIn(Number(c.query.get("version")),"version",1,Number.MAX_SAFE_INTEGER),c.person.id));
 route("POST","/api/deploy/targets/:id/verify",c=>{
-  only(c.body,["version"]);return verifyTarget(c.app,c.params.id!,intIn(c.body.version,"version",1,Number.MAX_SAFE_INTEGER),c.person.id,deploymentTransport);
+  only(c.body,["version","preview","expectedConfigHash"]);
+  const {preview,expectedConfigHash}=c.body;
+  if (preview !== undefined && (preview !== true || expectedConfigHash !== undefined) ||
+      expectedConfigHash !== undefined && (typeof expectedConfigHash !== "string" || !/^sha256:[a-f0-9]{64}$/.test(expectedConfigHash))) {
+    throw new OrbitError("BAD_INPUT","연결 시험을 다시 해 주세요.");
+  }
+  return verifyTarget(c.app,c.params.id!,intIn(c.body.version,"version",1,Number.MAX_SAFE_INTEGER),c.person.id,deploymentTransport,{preview,expectedConfigHash});
 });
-route("PUT","/api/deploy/targets/:id/secret",async c=>{only(c.body,["field","value"]);await setSecret(c.app,c.params.id!,c.body.field,c.body.value,c.person.id);return {ok:true};});
+route("PUT","/api/deploy/targets/:id/secret",async c=>{
+  only(c.body,["field","value","version"]);
+  const version=c.body.version===undefined ? undefined : intIn(c.body.version,"version",1,Number.MAX_SAFE_INTEGER);
+  const next=await setSecret(c.app,c.params.id!,c.body.field,c.body.value,c.person.id,version);
+  return version===undefined ? {ok:true} : {ok:true,version:next};
+});
 route("DELETE","/api/deploy/targets/:id/secret",async c=>{await clearSecret(c.app,c.params.id!,c.query.get("field"),c.person.id);return {ok:true};});
 route("POST","/api/deploy/targets/:id/cards",c=>requestCard(c.app,c.params.id!,c.body,c.person.id,deploymentTransport));
 route("GET","/api/deploy/deployments",c=>{
