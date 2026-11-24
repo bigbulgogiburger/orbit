@@ -206,20 +206,21 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   );
   // 「검사 실행」·「AI 리뷰」 — 머리 단추와 게이트 보류 이유 줄의 '푸는 길' 이 같은 단추를 쓴다(ORB-253).
   // primary: 머리에서 다음 할 일이면 채운 단추로(ORB-290 C-15) — 게이트 이유 줄의 작은 단추는 늘 테두리.
-  const checkButton = (small = false, primary = false) => (
+  const checkButton = (small = false, primary = false, disabledReason = why) => (
     <ActionButton
       variant={primary ? "default" : "outline"}
       size={small ? "sm" : undefined}
       className="min-h-8"
       freeze={() => (external === null ? null : (prov.data?.head ?? null))}
-      onAct={(trust: string | null) => post<{ outcome: string; status?: string; receiptId?: string; message?: string; code?: string }>(`${base}/check`, { ...range, ...(trust === null ? {} : { trustExternal: trust }) })}
+      onAct={(trust: string | null) => disabledReason !== null ? Promise.reject(new Error(disabledReason))
+        : post<{ outcome: string; status?: string; receiptId?: string; message?: string; code?: string }>(`${base}/check`, { ...range, ...(trust === null ? {} : { trustExternal: trust }) })}
       ok={(r) => (r.outcome === "receipt" ? { text: `검사 끝 - ${STATE[r.status ?? ""]?.text ?? r.status} (검사 기록 ${r.receiptId})`, tone: toastTone(STATE[r.status ?? ""]?.tone) } : { text: checkFailText(r.message), tone: "warn" })}
       after={(r) => {
         setNoPolicy(r.outcome !== "receipt" && isNoPolicy(r.code, r.message));
         refresh();
       }}
-      disabled={why !== null}
-      disabledReason={why}
+      disabled={disabledReason !== null}
+      disabledReason={disabledReason}
       title={"확정한 tree 를 임시 worktree 에서 내 PC 권한으로 검사해요"}
       confirmTitle={external === null ? "검사를 실행할까요?" : "바깥 변경 코드를 이 PC 에서 돌릴까요?"}
       confirm={external === null ? "이 저장소의 검사 명령(정책)을 내 PC 권한으로 실행해요. 계속할까요?" : externalConfirmText(external, prov.data?.head)}
@@ -229,20 +230,21 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       <FlaskConical /> {FIX_LABEL.check}
     </ActionButton>
   );
-  const reviewButton = (small = false, primary = false) => (
+  const reviewButton = (small = false, primary = false, disabledReason = why) => (
     <ActionButton
       variant={primary ? "default" : "outline"}
       size={small ? "sm" : undefined}
       className="min-h-8"
-      onAct={() => post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
+      onAct={() => disabledReason !== null ? Promise.reject(new Error(disabledReason))
+        : post<{ outcome: string; state?: string; message?: string }>(`${base}/review`, { ...range })}
       busyLabel="AI 리뷰 중…"
       after={(r) => {
         if (r.outcome === "review") setPriorReviewEvidence(c);
         else toast(`리뷰 못 함: ${r.message ?? "이유를 확인하지 못했어요"}`, "warn");
         refresh();
       }}
-      disabled={why !== null}
-      disabledReason={why}
+      disabled={disabledReason !== null}
+      disabledReason={disabledReason}
       title={aiReviewTitle(c.view?.ai.state)}
     >
       <Sparkles /> {FIX_LABEL.review}
@@ -255,9 +257,10 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       {label}
     </button>
   );
+  const gateFixBlock = why ?? (gate.refreshing ? "merge 판정을 확인하고 있어요." : null);
   const gateFixes = {
-    check: checkButton(true),
-    review: reviewButton(true),
+    check: checkButton(true, false, gateFixBlock),
+    review: reviewButton(true, false, gateFixBlock),
     card: jump("decision-card", FIX_LABEL.card),
     findings: jump("open-findings", FIX_LABEL.findings),
   };
@@ -318,10 +321,14 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const applyTarget = noDecision !== null ? null : gitApplyTargetOf(c.cardId, latest);
   const executableGate = gate.error === null ? gateView ?? undefined : undefined;
   const gateDecision = executableGate?.evidence?.decision;
+  const appliedVersions = c.versions?.filter(v => v.applied === true) ?? [];
+  const supersededApproval = st.kind === "open" && !c.invalid?.length
+    && appliedVersions.some(v => v.answer === "approve")
+    && appliedVersions.every(v => v.state === "SUPERSEDED" && v.version < st.version);
   // 서버의 카드 복구 표시와 현재 카드의 열린 답 또는 확인된 적용 대기를 함께 본다.
   const resolvesApprovalStale = gateDecision !== undefined && gateDecision.cardId === c.cardId && gateDecision.effective === false
     && executableGate?.explain.some(row => row.code === "STALE" && row.fix === "card")
-    && (canAnswer && gateDecision.answer === null && gateDecision.pending === null
+    && (canAnswer && gateDecision.pending === null && (gateDecision.answer === null || (gateDecision.answer === "approve" && supersededApproval))
       || gateDecision.pending === "approve" && applyTarget?.answer === "approve" && applyTarget.identityVerified);
   const branch = branchName(executableGate?.targetRef ?? (target || "main"));
   const decisionAnswer = applyTarget?.answer ?? "approve";

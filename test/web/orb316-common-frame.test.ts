@@ -130,10 +130,10 @@ test("ORB-316 재확인 4 머지 게이트 열린 필수 지적: 꺼진 「고�
   const g = ui("components/merge-gate.tsx");
   assert.match(g, /export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";/);
   assert.match(g, /const resolveWhy = firstWhy\(why, \[reason\.trim\(\) === "", FINDING_REASON_WHY\]\);/);
-  const box = g.slice(g.indexOf('id="open-findings"'), g.indexOf("{needsHuman(g) && ("));
+  const box = g.slice(g.indexOf('id="open-findings"'), g.indexOf("{!gate.refreshing && needsHuman(g)"));
   assert.match(box, /disabled=\{resolveWhy !== null\}/);
   assert.doesNotMatch(box, /disabled=\{reason\.trim\(\) === "" \|\| why !== null\}/, "이유 없이 꺼진다");
-  assert.match(box, /<\/ul>\n\s*<Why id="findings-why" why=\{resolveWhy\} className="text-right" \/>/, "이유 줄이 지적 목록 아래 오른쪽에 없다");
+  assert.match(box, /<\/ul>\n\s*\{!gate\.refreshing && <Why id="findings-why" why=\{resolveWhy\} className="text-right" \/>\}/, "이유 줄이 지적 목록 아래 오른쪽에 없다");
 });
 
 test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요' 전문은 노란 상자에 한 번 - 단추 아래는 위 「그 정책 고치기」를 가리키는 짧은 말", () => {

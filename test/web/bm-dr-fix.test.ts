@@ -17,6 +17,7 @@ import { runCheck } from "../../src/runner/check.ts";
 import { runReview } from "../../src/runner/review.ts";
 import { answerGitCard, applyGitCard, cardState, issueGitCard } from "../../src/web/gitcards.ts";
 import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
+import { renderPanel } from "../helpers/merge-gate-render.ts";
 import { decide, gateOf, mergeWorld, oidOf, web } from "../merge/helpers.ts";
 import { commit } from "../runner/helpers.ts";
 import { cleanup } from "./helpers.ts";
@@ -52,7 +53,7 @@ function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
         ? { data: o.gate, refreshing: o.gateRefreshing ?? false, error: o.gateError ?? null, reload() {} }
         : { error: null, reload() {}, data: path === null ? undefined : path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : { project: { id: "project", name: "프로젝트", repos: [] }, members: [] } } };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
-      if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
+      if (name === "@/lib/api") return { enc: encodeURIComponent, post: o.io?.post ?? (async () => ({})) };
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
       if (name === "@/lib/labels") return { recommendLine, ANSWER: { approve: "승인", reject: "거절", hold: "보류" }, STATE: {} };
       if (name === "@/lib/store") return { bumpChange() {}, toast() {}, mergeRequests: "merges", sessionStore: {},
@@ -72,16 +73,20 @@ const ver = (over: Record<string, unknown>) => ({ version: 1, state: "ANSWERED",
 const strip = (tree: unknown) => flat(tree).find((x) => x.type === "StatusStrip");
 const aiRow = (tree: unknown) => flat(tree).find((x) => x.type === "ListRow" && x.props.title === "AI 리뷰");
 
-test("RF1 D3-1 approves, applies and merges a second change with the real STALE gate", async () => {
+for (const renew of [false, true]) test(renew
+  ? "RF1 D4-1 approves, applies and merges the renewed card with the real STALE gate"
+  : "RF1 D3-1 approves, applies and merges a second change with the real STALE gate", async () => {
   const w = await mergeWorld();
   await decide(w);
   const base = w.s.base;
-  const head = commit(w.path, { "second.txt": "second\n" }, "second");
+  const head = renew ? w.s.head : commit(w.path, { "second.txt": "second\n" }, "second");
   const range = { head, base };
   const run = { repoDir: w.path, home: w.s.home, env: { ...process.env }, ...range };
-  await runCheck(run);
-  await runReview(run);
-  await issueGitCard(w.app, w.path, w.owner.id, range);
+  if (!renew) {
+    await runCheck(run);
+    await runReview(run);
+  }
+  await issueGitCard(w.app, w.path, w.owner.id, { ...range, renew });
   const read = () => cardState(w.app, w.path, head, base);
   const assess = () => gateOf(w, range);
   const card = await read();
@@ -89,6 +94,13 @@ test("RF1 D3-1 approves, applies and merges a second change with the real STALE 
   assert.equal(gate.verdict, "HOLD");
   assert.deepEqual(gate.reasons, ["STALE"]);
   assert.equal(gate.explain[0]?.fix, "card");
+  if (renew) {
+    assert.equal(gate.evidence?.decision.answer, "approve");
+    assert.equal(gate.evidence?.decision.pending, null);
+    assert.deepEqual(card.versions?.map(v => [v.version, v.state, v.applied, v.fresh]), [
+      [1, "SUPERSEDED", true, false], [2, "OPEN", false, true],
+    ]);
+  }
   let pendingPanel: ReturnType<typeof renderRepo> | undefined;
   const writes: string[] = [];
   const io: act.DecisionIo = {
@@ -141,12 +153,72 @@ test("RF1 D3-1 only a confirmed card remedy can clear approval STALE", () => {
   const gate = { verdict: "HOLD", reasons: ["STALE"], blockers: [], explain: [stale], head: VIEW.head, base: VIEW.base,
     headTree: VIEW.tree, gateHash: "gate", targetRef: "refs/heads/main", targetOid: VIEW.base, resultTree: "result", checkedOut: null,
     evidence: { decision: approval, check: { state: "PASS", receiptId: "check" } } };
-  const reason = (overrides: object) => flat(renderRepo(VIEW, { card, gate: { ...gate, ...overrides } }))
+  const reason = (overrides: object, currentCard = card) => flat(renderRepo(VIEW, { card: currentCard, gate: { ...gate, ...overrides } }))
     .find(n => n.type === "DecidePanel").props.primary.disabledReason;
   const withApproval = (value: object) => ({ evidence: { ...gate.evidence, decision: { ...approval, ...value } } });
   for (const unresolved of [withApproval({ answer: "approve" }), withApproval({ pending: undefined }), withApproval({ cardId: "other-card" }),
     { explain: [{ ...stale, fix: undefined }] }, { reasons: ["STALE", "REQUIRED_FINDING_OPEN"] }]) {
     assert.ok(reason(unresolved), JSON.stringify(unresolved));
+  }
+  const openRenewal = { latest: 3, versions: [
+    ver({ state: "SUPERSEDED", applied: true, fresh: false }),
+    ver({ version: 2, state: "APPLIED", applied: true }),
+    ver({ version: 3, state: "OPEN", answer: null }),
+  ] };
+  assert.ok(reason(withApproval({ answer: "approve" }), openRenewal), "a prior applied version is still active");
+  const pending = withApproval({ answer: "approve", pending: "approve" });
+  assert.ok(reason(pending, { latest: 1, versions: [ver({ identityVerified: false })] }), "unverified approval");
+  assert.equal(reason(pending, { latest: 1, versions: [ver({})] }), null);
+});
+
+test("RF1 M3-1 keeps cached HOLD reasons and remedies while refreshing without stale writes", async () => {
+  const reasons = ["NO_EVIDENCE", "NO_REVIEW", "REQUIRED_FINDING_OPEN"];
+  const gate: mergeGate.MergeGate = {
+    verdict: "HOLD", reasons, explain: [
+      { code: reasons[0]!, text: "검사 기록이 없어요." },
+      { code: reasons[1]!, text: "AI 리뷰가 없어요." },
+      { code: reasons[2]!, text: "필수 지적을 확인해 주세요." },
+    ],
+    blockers: [], notes: [], head: VIEW.head, base: VIEW.base, headTree: VIEW.tree,
+    targetRef: "refs/heads/main", targetOid: VIEW.base, resultTree: VIEW.tree, gateHash: "gate",
+    projectId: "project", changeId: "change", policy: null, requiredScopes: [], checkedOut: null, recentMerges: [], branches: ["refs/heads/main"],
+    evidence: {
+      check: { state: "NOT_RUN", label: "", receiptId: null }, ai: { state: "NOT_RUN", label: "", reviewId: null, reason: null },
+      decision: { cardId: "card", answer: null, effective: false }, humanReviews: [],
+      openFindings: [{ reviewId: "review", findingId: "finding", text: "필수 지적" }],
+    },
+  };
+  const writes: string[] = [];
+  const io: act.DecisionIo = {
+    get: async <T>() => ({}) as T,
+    post: async <T>(path: string) => { writes.push(path.split("/").at(-1)!); return {} as T; },
+  };
+  const view = (refreshing: boolean) => {
+    const repo = renderRepo(VIEW, { gate, gateRefreshing: refreshing, io });
+    const panel = flat(repo).find(n => n.type === "MergeGatePanel").props;
+    return flat(renderPanel(gate, [undefined, "처리 이유"], io.post, refreshing, { fixes: panel.fixes }).tree);
+  };
+  const list = (nodes: any[]) => nodes.find(n => n.props["aria-label"] === "보류 이유");
+  const initial = view(false), pending = view(true);
+  assert.ok(list(pending));
+  assert.equal(textOf(list(pending)), textOf(list(initial)));
+  const remedies = flat(list(pending)).filter(n => n.type === "ActionButton");
+  assert.equal(remedies.length, 2);
+  for (const remedy of remedies) {
+    assert.equal(remedy.props.disabled, true);
+    await assert.rejects(remedy.props.onAct(null));
+  }
+  assert.deepEqual(writes, []);
+  assert.ok(pending.some(n => n.props.id === "open-findings"), "the findings link still has a destination");
+  assert.ok(flat(list(pending)).some(n => n.type === "button" && textOf(n) === checkHelp.FIX_LABEL.findings));
+  assert.equal(pending.filter(n => n.props.confirmLabel === "처리" || n.props.confirmLabel === "기록").length, 0);
+  for (const ready of flat(list(initial)).filter(n => n.type === "ActionButton")) {
+    assert.equal(ready.props.disabled, false);
+    await ready.props.onAct(null);
+  }
+  assert.deepEqual(writes, ["check", "review"]);
+  for (const unread of [renderPanel(undefined, [], io.post), renderPanel(gate, [], io.post, false, { error: new Error("read failed") })]) {
+    assert.equal(list(flat(unread.tree)), undefined);
   }
 });
 
