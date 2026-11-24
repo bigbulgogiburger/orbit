@@ -239,7 +239,7 @@ test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 단추 - 아�
   // 저장소 화면이 실제 단추를 넘긴다
   const repo = ui("pages/repo.tsx");
   assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\}[^>]*? fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{rememberMerge\}[^>]*\/>/);
-  assert.match(repo, /check: checkButton\(true\),\n\s+review: reviewButton\(true\),\n\s+card: jump\("decision-card", FIX_LABEL\.card\),\n\s+findings: jump\("open-findings", FIX_LABEL\.findings\),/);
+  assert.match(repo, /check: checkButton\(true, false, gateFixBlock\),\n\s+review: reviewButton\(true, false, gateFixBlock\),\n\s+card: jump\("decision-card", FIX_LABEL\.card\),\n\s+findings: jump\("open-findings", FIX_LABEL\.findings\),/);
   assert.match(ui("components/merge-gate.tsx"), /<div id="open-findings" /, "지적 칸에 옮겨 갈 자리가 없다");
   assert.match(repo, /<section id="decision-card" /);
 });

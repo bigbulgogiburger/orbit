@@ -181,13 +181,13 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <ShieldAlert className="size-4 text-warn" aria-hidden="true" /> 열린 필수 지적
               </h3>
-              <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="처리 이유(예: 다음 이슈에서 고침 · 의도한 동작)" maxLength={300} aria-label="처리 이유" />
+              {!gate.refreshing && <Input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="처리 이유(예: 다음 이슈에서 고침 · 의도한 동작)" maxLength={300} aria-label="처리 이유" />}
               <ul className="space-y-2">
                 {ev.openFindings.map((f) => (
                   <li key={`${f.reviewId}-${f.findingId}`} className="flex flex-wrap items-center gap-2 text-sm">
                     <Tone tone="bad">필수</Tone>
                     <LongText text={f.text} className="flex-1" />
-                    {(["fixed", "accepted"] as const).map((kind) => (
+                    {!gate.refreshing && (["fixed", "accepted"] as const).map((kind) => (
                       <ActionButton
                         key={kind}
                         size="sm"
@@ -210,11 +210,11 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
                   </li>
                 ))}
               </ul>
-              <Why id="findings-why" why={resolveWhy} className="text-right" />
+              {!gate.refreshing && <Why id="findings-why" why={resolveWhy} className="text-right" />}
             </div>
           )}
 
-          {needsHuman(g) && !nothing && (
+          {!gate.refreshing && needsHuman(g) && !nothing && (
             <div className="space-y-2 rounded-lg p-4 ring-1 ring-border">
               <h3 className="flex items-center gap-2 text-sm font-semibold">
                 <UserCheck className="size-4 text-primary" aria-hidden="true" /> 사람 검토 기록
@@ -320,7 +320,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
           <Labeled label="합친 tree" className="ml-1">{g.resultTree ? <IdChip id={g.resultTree} max="7rem" /> : <Tone tone="warn">모름</Tone>}</Labeled>
         </div>
 
-        {gate.refreshing ? null : merged ? (
+        {merged ? (
           <details className="rounded-lg p-4 ring-1 ring-border">
             <summary className="min-h-6 cursor-pointer text-sm font-semibold text-pretty">합친 뒤에 남은 안내 {g.explain.length}개 - 이미 합친 변경이라 다시 합칠 수 없어요</summary>
             <div className="mt-3 space-y-5">{warnings}</div>
