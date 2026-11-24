@@ -108,6 +108,11 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
       if (n === "@/lib/deploy-text") return deployText;
       if (n === "@/lib/empty") return empty;
       if (n === "@/lib/form-why") return formWhy;
+      if (n === "@/components/connect-paste") return {
+        useConnectPaste: () => ({ bind: () => ({}), guard: () => false, edit() {}, reset() {} }),
+        ConnectPastePreview: "ConnectPastePreview",
+      }; // The ORB-431 render tests drive clipboard and blur events with the real component.
+      if (n === "@/lib/paste-connect") return { hasJenkinsCredentials: () => false };
       if (n === "@/lib/concurrent") return concurrent;
       if (n === "@/lib/plain") return plain;
       if (n === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => ({ repos: [{ rootCommit: "root", name: "저장소" }] }) }) };

@@ -3,6 +3,7 @@ import { ActionButton, EmptyState, ErrorState, Field, fieldAria, SELECT_CLASS, F
 import { Plus } from "lucide-react";
 import { focusSection } from "@/lib/focus-section";
 import { Button } from "@/components/ui/button";
+import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi } from "@/hooks/use-api";
@@ -18,6 +19,8 @@ import { lostTargetName, lostTargetText } from "@/lib/concurrent";
 import { TARGET_STATE } from "@/lib/labels";
 import { deployReasonLine, deployRetryable } from "@/lib/run-text";
 import { JOB_FIX_WHY, firstWhy, jobPathWhy, missingWhy } from "@/lib/form-why";
+import { jenkinsPaste } from "@/lib/connect-paste-fields";
+import { hasJenkinsCredentials } from "@/lib/paste-connect";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval, DeployTarget, Deployment, JobCheck, ProjectMember } from "@/lib/types";
 
@@ -111,6 +114,15 @@ function TargetEditor({projectId,target,reload,onSaved,actionVariant}:{projectId
  [source,setSource]=useState(target?.transport.kind==="ssh-tunnel"?target.transport.sourceId:""),
  [rules,setRules]=useState(JSON.stringify(target?.parameters??{},null,2)),[artifact,setArtifact]=useState(target?.artifact??""),
  [error,setError]=useState(""),[busy,setBusy]=useState(false),[fields,setFields]=useState<ReadonlyMap<string,string>>(new Map());
+ const paste=useConnectPaste({endpoint,job}, applied=>{
+   if(applied.endpoint!==undefined)setEndpoint(applied.endpoint);
+   if(applied.job!==undefined)setJob(applied.job);
+   setFields(prev=>{
+     const next=new Map(prev);
+     for(const field of Object.keys(applied))next.delete(id+field);
+     return next;
+   });
+ },{endpoint:"Jenkins 주소",job:"고정 job"});
  const sources=useApi<{sources:{id:string;name:string;connection:{kind:string}}[];skipped?:number}>(kind==="ssh-tunnel"?"/api/observe/sources?projectId="+enc(projectId):null);
  useEffect(()=>{const ssh=sources.data?.sources.filter(s=>s.connection.kind==="ssh");if(source===""&&ssh?.length===1)setSource(ssh[0]!.id);},[sources.data,source]);
  // 브라우저 기본 풍선 대신 앱 안내(ORB-265) — 빈 필수 칸·job 경로 규칙을 저장 단추 아래 한 줄로
@@ -131,7 +143,7 @@ function TargetEditor({projectId,target,reload,onSaved,actionVariant}:{projectId
     document.getElementById(id+"rules")?.focus();
     return;
    }
-   await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},...(rulesChanged?{parameters}:{}),artifact:artifact||null,...(target?{version:target.version}:{})});setSaved(true);onSaved?.();reload();
+   await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},...(rulesChanged?{parameters}:{}),artifact:artifact||null,...(target?{version:target.version}:{})});paste.reset();setSaved(true);onSaved?.();reload();
   }catch(e){
     if(e instanceof ApiError&&(e.detail as {field?:string}|undefined)?.field==="parameters"){
       setFields(new Map<string,string>().set(id+"rules",e.message));
@@ -145,8 +157,15 @@ function TargetEditor({projectId,target,reload,onSaved,actionVariant}:{projectId
   <Field label="대상 이름" htmlFor={id+"name"} required error={fields.get(id+"name")}><Input {...fieldAria(id+"name",{required:true,error:fields.get(id+"name")})} required value={name} onChange={e=>setName(e.target.value)}/></Field>
   <Field label="연결 방식" htmlFor={id+"kind"}><select {...fieldAria(id+"kind")} className={SELECT_CLASS} value={kind} onChange={e=>setKind(e.target.value as "https"|"ssh-tunnel")}><option value="https">HTTPS</option><option value="ssh-tunnel">등록 SSH 소스의 터널</option></select></Field>
   {kind==="ssh-tunnel"&&<Field label="SSH 소스" htmlFor={id+"source"} required error={fields.get(id+"source")}><select {...fieldAria(id+"source",{required:true,error:fields.get(id+"source")})} className={SELECT_CLASS} required value={source} onChange={e=>setSource(e.target.value)}><option value="">소스 선택</option>{sources.data?.sources.filter(s=>s.connection.kind==="ssh").map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>}
-  <Field label="Jenkins 주소" htmlFor={id+"endpoint"} required error={fields.get(id+"endpoint")}><Input {...fieldAria(id+"endpoint",{required:true,error:fields.get(id+"endpoint")})} required value={endpoint} onChange={e=>setEndpoint(e.target.value)} placeholder={kind==="https"?"https://…":"http://127.0.0.1:원격포트"}/></Field>
-  <Field label="고정 job" htmlFor={id+"job"} required error={fields.get(id+"job")||jobWhy}><Input {...fieldAria(id+"job",{required:true,error:fields.get(id+"job")||jobWhy})} required value={job} onChange={e=>setJob(e.target.value)} placeholder="folder/job"/></Field>
+  <Field label="Jenkins 주소" htmlFor={id+"endpoint"} required error={fields.get(id+"endpoint")}>
+    <Input {...fieldAria(id+"endpoint",{required:true,error:fields.get(id+"endpoint")})} {...paste.bind("endpoint",jenkinsPaste)}
+      required value={endpoint} onChange={e=>{
+        const value=e.target.value;
+        if(!paste.guard("endpoint",value,jenkinsPaste,hasJenkinsCredentials(value))){paste.edit("endpoint");setEndpoint(value);}
+      }} placeholder={kind==="https"?"https://…":"http://127.0.0.1:원격포트"}/>
+    <ConnectPastePreview field="endpoint" paste={paste}/>
+  </Field>
+  <Field label="고정 job" htmlFor={id+"job"} required error={fields.get(id+"job")||jobWhy}><Input {...fieldAria(id+"job",{required:true,error:fields.get(id+"job")||jobWhy})} required value={job} onChange={e=>{paste.edit("job");setJob(e.target.value);}} placeholder="folder/job"/></Field>
   <Field label="허용 파라미터 규칙(JSON)" htmlFor={id+"rules"} error={error===RULES_JSON_ERROR?error:fields.get(id+"rules")} help="규칙: fixed(value), enum(values), string(max), integer(min/max). ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT은 자동으로 붙어요."><Textarea {...fieldAria(id+"rules",{help:true,error:error===RULES_JSON_ERROR?error:fields.get(id+"rules")})} value={rules} onChange={e=>{setRules(e.target.value);if(error===RULES_JSON_ERROR)setError("");}}/></Field>
   <Field label="앱 검증 artifact 경로" htmlFor={id+"artifact"} help={ARTIFACT_HINT}><Input {...fieldAria(id+"artifact",{help:true})} value={artifact} onChange={e=>setArtifact(e.target.value)} placeholder="orbit-deploy.json"/></Field>
   <FormActions><Button type="submit" variant={actionVariant} disabled={busy} aria-describedby={saveWhy?id+"save-why":undefined}>{busy?"저장 중…":"연결 정보 저장"}</Button><Why id={id+"save-why"} why={saveWhy}/></FormActions>{saved&&<p role="status" className="text-xs text-muted-foreground">연결 정보를 저장했어요. 다음: 사용자 이름·토큰 입력</p>}{error&&error!==RULES_JSON_ERROR&&<p role="alert" className="text-sm text-destructive">{error}</p>}
