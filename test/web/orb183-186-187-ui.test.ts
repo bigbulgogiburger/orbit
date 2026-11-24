@@ -1,3 +1,4 @@
+import { approvalDecision } from "../helpers/approval-decision-mock.ts";
 // ORB-183·186·187 화면 시험 — 알림 색, 좁은 폭·긴 이름, 글·권한·표시·동작. 순수 함수는 직접 부르고, 배선은 소스를 읽거나 vm 에서 그려 본다.
 import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
 import assert from "node:assert/strict";
@@ -36,6 +37,7 @@ function renderApproval(a: Record<string, unknown>, role = "approver", exec?: { 
       if (name === "@/lib/decision") return decision;
       if (name === "@/lib/skills") return { cardBadge };
       if (name === "@/lib/approvals") return approvals;
+      if (name === "@/components/approval-decision") return { ...names, useObserveExecutionBlock: () => ({ reason: null }) };
       if (name === "@/lib/labels") return labels;
       if (name === "@/lib/format") return format; // ORB-271 승인 카드 본문 시각(localizeTimes)
       if (name === "@/lib/route") return { RUN_ID_RE };
@@ -72,6 +74,9 @@ const card = (over: Record<string, unknown> = {}) => ({
   status: "open", answer: null, answeredByName: null, identityVerified: null, channel: null, answeredAt: null, appliedAt: null, applyResult: null, expiresAt: null, expiredReason: null, createdBy: "system", createdAt: "2026-11-01T00:00:00Z",
   ...over,
 });
+
+const approvalPanel = (a: Record<string, unknown>, role = "approver") =>
+  nodes(approvalDecision(a, role)).find(n => n.type === "DecidePanel")!.props;
 
 // ── 알림 색 ──
 
@@ -115,26 +120,23 @@ test("ORB-183-tone: 고른 낱말은 선택지에서, 없으면 사전에서", (
 
 // ── 알림 배선 ──
 
-test("ORB-183-wiring: 승인 카드 접수 단추는 누른 낱말로 warn 알림을 낸다", () => {
-  // 답의 표시 순서와 독립적으로 시작 단추를 검사한다.
-  const start = buttons(renderApproval(card({ canAnswer: true }))).find((b) => textOf(b) === "시작");
-  assert.ok(start);
-  assert.deepEqual(start!.props.ok(), decision.receiptToast("시작"));
+test("ORB-183-wiring: 접수와 적용은 별도 단계이고 보류를 승인 완료로 칠하지 않는다", () => {
+  const open = approvalPanel(card({ canAnswer: true, canApply: true }));
+  assert.deepEqual(Array.from(open.primary.plan, (line: { step: string }) => line.step), ["receive", "apply"]);
+  assert.equal(open.primary.done, undefined);
+  assert.equal(open.defer.done.tone, "warn");
+  assert.match(open.defer.done.title, /보류/);
+  const answered = approvalPanel(card({ status: "answered", answer: "hold", canApply: true }));
+  assert.equal(answered.primary.action.receive, "already-received");
+  assert.equal(answered.primary.done.tone, "warn");
+  assert.doesNotMatch(answered.primary.done.title, /승인/);
 });
-test("ORB-183-wiring: 승인 카드 적용 단추 - 승인만 ok, 보류는 warn", () => {
-  const [approve] = buttons(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "나" })));
-  assert.equal(approve!.props.ok({}).tone, "ok");
-  assert.match(approve!.props.ok({}).text, /'시작'/);
-  const [hold] = buttons(renderApproval(card({ status: "answered", answer: "hold", answeredByName: "나" })));
-  assert.equal(hold!.props.ok({}).tone, "warn");
-  assert.match(hold!.props.ok({}).text, /승인 효력은 없어요/);
-});
-test("ORB-183-wiring: 저장소 카드도 같은 함수를 쓴다", () => {
+test("ORB-183-wiring: 저장소 카드도 접수·적용을 나누고 승인 외의 완료는 경고로 보여요", () => {
   const s = ui("pages/repo.tsx");
-  assert.match(s, /ok=\{\(\) => receiptToast\(o\.label\)\}/);
-  assert.match(s, /gitApplyToast\(applyTarget, chosenLabel\(\{ options: v\.options, answer: applyTarget\.answer \}\), r\.already\)/);
-  assert.doesNotMatch(s, /ok="접수했어요/);
-  assert.doesNotMatch(s, /"적용했어요 - 이제 효력이 있어요"/);
+  assert.match(s, /action: repoAction\(\{/);
+  assert.match(s, /step: "receive"/);
+  assert.match(s, /step: "apply"/);
+  assert.match(s, /done: answer !== "approve"[^\n]*tone: "warn"/);
 });
 test("ORB-183-wiring: 요청 받기는 SLA 를 계산했을 때만 성공 문구를 낸다", () => {
   const s = ui("pages/sism.tsx");
@@ -349,7 +351,7 @@ test("ORB-187-text: 7일 기한은 조금 지나도 '7일 뒤'", () => {
 });
 test("ORB-187-text: '지적 없음' 문구는 실제 NO_FINDINGS 일 때만", () => {
   // ORB-244: 결정 권한이 없으면 그 이유가 먼저, 아니면 지금처럼 AI 리뷰 상태 글.
-  assert.match(ui("pages/repo.tsx"), /title=\{why \?\? aiReviewTitle\(c\.view\?\.ai\.state\)\}/);
+  assert.match(ui("pages/repo.tsx"), /title=\{aiReviewTitle\(c\.view\?\.ai\.state\)\}/);
   assert.match(decision.aiReviewTitle("NO_FINDINGS"), /지적 없음은 승인이 아니에요/);
   for (const s of ["FINDINGS", "UNKNOWN", null, undefined]) assert.doesNotMatch(decision.aiReviewTitle(s), /지적 없음/);
   assert.match(ui("components/provenance.tsx"), /p\.ai\?\.state === "NO_FINDINGS" \? "[^"]*'지적 없음'도 승인이 아니에요\." : "[^"]*"/);
@@ -367,33 +369,29 @@ test("ORB-187-text: 머지 게이트 검사 상태는 STATE 표 글자(대괄호
 
 // ── 권한 단추 ──
 
-test("ORB-187-role: canAnswer 가 없으면 답 단추는 비활성(fail-closed)", () => {
-  for (const b of buttons(renderApproval(card()))) assert.equal(b.props.disabled, true);
-  for (const b of buttons(renderApproval(card({ canAnswer: false })))) assert.equal(b.props.disabled, true);
-  assert.match(textOf(renderApproval(card())), /이 카드에는 답할 수 없어요/); // ORB-302: '나는'·목록 되풀이 없이
+test("ORB-187-role: canAnswer 가 없거나 false면 답 단추는 비활성", () => {
+  for (const canAnswer of [false, undefined]) {
+    const panel = approvalPanel(card({ canAnswer, canApply: true }));
+    assert.match(panel.primary.disabledReason, /권한/);
+    assert.match(panel.defer.disabledReason, /권한/);
+  }
 });
-test("ORB-187-role: canAnswer 가 true 일 때만 답 단추가 살아 있다", () => {
-  const bs = buttons(renderApproval(card({ canAnswer: true })));
-  assert.equal(bs.length, 2);
-  for (const b of bs) assert.equal(b.props.disabled, false);
+test("ORB-187-role: canAnswer 와 canApply 모두 true일 때 답 단추가 살아 있다", () => {
+  const panel = approvalPanel(card({ canAnswer: true, canApply: true }));
+  assert.equal(panel.primary.disabledReason, null);
+  assert.equal(panel.defer.disabledReason, null);
 });
 test("ORB-187-role: 서버가 막은 선택지만 비활성 + 이유, 나머지는 살아 있다", () => {
-  const [one, two] = buttons(renderApproval(card({ canAnswer: true, blockedAnswers: { approve: "자기 공수는 다른 승인자가 확정해요" } })));
-  const byAnswer = [one!, two!];
-  const approve = byAnswer.find((b) => textOf(b) === "시작")!;
-  const other = byAnswer.find((b) => textOf(b) !== "시작")!;
-  assert.equal(approve.props.disabled, true);
-  assert.equal(approve.props.title, "자기 공수는 다른 승인자가 확정해요");
-  assert.equal(other.props.disabled, false);
+  const panel = approvalPanel(card({ canAnswer: true, canApply: true, blockedAnswers: { approve: "자기 공수는 다른 승인자가 확정해요" } }));
+  assert.equal(panel.primary.disabledReason, "자기 공수는 다른 승인자가 확정해요");
+  assert.equal(panel.defer.disabledReason, null);
 });
-test("ORB-187-role: viewer 는 적용 단추도 비활성 + 이유", () => {
-  const a = card({ status: "answered", answer: "approve", answeredByName: "나", canApply: true });
-  const [v] = buttons(renderApproval(a, "viewer"));
-  assert.equal(v!.props.disabled, true);
-  // ORB-244: 이유 뒤에 누구에게 부탁할지가 붙는다(앞은 그대로 보기만 계정 이유).
-  assert.ok(String(v!.props.title).startsWith(labels.VIEW_ONLY_REASON), String(v!.props.title));
-  assert.match(String(v!.props.title), /에게 부탁해 주세요/);
-  assert.equal(buttons(renderApproval(a, "approver"))[0]!.props.disabled, false);
+test("ORB-187-role: viewer 는 이어서 적용도 비활성 + 부탁할 사람", () => {
+  const a = card({ status: "answered", answer: "approve", canApply: true });
+  const { primary } = approvalPanel(a, "viewer");
+  assert.equal(primary.label, "이어서 적용");
+  assert.match(primary.disabledReason, /보기만.*에게 부탁해 주세요/);
+  assert.equal(approvalPanel(a, "approver").primary.disabledReason, null);
 });
 test("ORB-187-role: 하트비트의 모두 멈춤·지금 한 바퀴는 viewer 에게 비활성", () => {
   const s = ui("pages/heartbeat.tsx");
@@ -417,15 +415,21 @@ test("ORB-187-role: 저장소 답·적용·카드 받기는 viewer 에게 비활
   // ORB-244: viewer 만이 아니라 결정 권한(decideWhy — viewer 는 WHY_VIEWER)으로 끄고, 이유는 title 과 눈에 보이는 줄(Why) 둘 다.
   const s = ui("pages/repo.tsx");
   assert.match(s, /const why = decideWhy\(session\?\.person \?\? null, proj\.data\?\.members\);/);
-  assert.match(s, /disabled=\{!canAnswer \|\| why !== null\}\n\s+title=\{why \?\? undefined\}/);
-  // 단추마다 그 정의(const xButton = … 첫 </ActionButton>) 안에서 따로 본다 - 한 단추의 차단이 빠지면 다음 단추까지 이어 붙어 개수가 맞는 일이 없게.
+  const panel = ui("components/one-act.tsx");
+  assert.match(s, /<DecidePanel[^]*?disabledReason=\{blocked\}/);
+  assert.match(s, /const viewBlock = why \?\? rangeProblem/);
+  assert.match(s, /const blocked = viewBlock \?\?/);
+  assert.match(panel, /disabled=\{Boolean\(primaryReason\)\}[^]*?<Why id=\{reasonId\} why=\{activeReason\}/);
   const element = (name: string) => { const at = s.indexOf(`const ${name} = `); assert.ok(at >= 0, name); return s.slice(at, s.indexOf("</ActionButton>", at)); };
-  for (const name of ["checkButton", "reviewButton", "applyButton"]) assert.ok(element(name).includes("disabled={why !== null}"), `${name} 가 결정 권한으로 차단되지 않는다`);
+  for (const name of ["checkButton", "reviewButton"]) {
+    assert.match(element(name), /disabled=\{why !== null\}/);
+    assert.match(element(name), /disabledReason=\{why\}/);
+  }
   assert.match(s, /activateGate\("merge"\)\} disabled=\{why !== null\}/, "상태 줄 merge 도 같은 권한");
   assert.match(s, /activateGate\("push"\)\} disabled=\{why !== null\}/, "상태 줄 push 도 같은 권한");
   assert.equal(s.split("disabled={why !== null || renewing}").length - 1, 1, "카드 받기는 권한 없음·자동 발급 중 모두 차단");
-  assert.ok(s.split("<Why why={why}").length - 1 >= 3, "머리 검사·리뷰, 적용 단추 곁, 답 선택지 곁 각각에 권한 이유가 없다");
-  assert.match(s, /\{applyButton\(\)\}\{applyTarget !== null && <Why why=\{why\} \/>\}<\/ApplyRow>/, "적용 단추 곁(접수됨·적용 대기)에 보이는 이유가 없다");
+  assert.match(s, /disabled=\{why !== null \|\| renewing\} disabledReason=\{why\}/);
+  assert.match(panel, /disabled=\{Boolean\(reason \?\? item\.disabledReason\)\}/);
 });
 test("ORB-187-role: 배포 읽기는 owner·구성원일 때만 부른다(403 콘솔 오류 없음)", () => {
   const s = ui("components/deploy.tsx");
@@ -523,14 +527,13 @@ test("ORB-187-behavior: 홈은 켜진 알림 채널이 있을 때만 오늘 알�
   assert.match(s, /오늘 알림 발송 \{liveChannels\.reduce\(\(n, c\) => n \+ c\.today\.nonUrgentSent, 0\)\}\/\{liveChannels\.reduce\(\(n, c\) => n \+ c\.today\.cap, 0\)\}/);
 });
 
-test("ORB-187-role: 적용 권한(canApply)이 없으면 적용 단추는 비활성 + 이유, true 일 때만 살아 있다", () => {
-  const applyOf = (o: Record<string, unknown>) => buttons(renderApproval(card({ status: "answered", answer: "approve", answeredByName: "승인자", answeredAt: "2026-11-09T00:00:00.000Z", ...o }))).find((b) => b.props.confirmTitle !== undefined)!;
-  assert.equal(applyOf({ canApply: false }).props.disabled, true);
-  assert.match(String(applyOf({ canApply: false }).props.title), /적용할 권한이 없어요/);
-  assert.equal(applyOf({}).props.disabled, true, "canApply 가 없으면 비활성(fail-closed)");
-  assert.equal(applyOf({ canApply: true }).props.disabled, false);
+test("ORB-187-role: 적용 권한(canApply)을 확인할 때만 이어서 적용한다", () => {
+  const applyOf = (canApply: unknown) => approvalPanel(card({ status: "answered", answer: "approve", canApply })).primary;
+  assert.match(applyOf(false).disabledReason, /권한이 없어요/);
+  assert.match(applyOf(undefined).disabledReason, /권한이 없어요/);
+  assert.equal(applyOf(true).disabledReason, null);
+  assert.equal(applyOf(true).action.receive, "already-received");
 });
-
 test("ORB-187-behavior: 요청·공수 화면의 프로젝트 기본값도 새 프로젝트로 저절로 바뀌지 않는다", () => {
   const s = ui("pages/sism.tsx");
   assert.doesNotMatch(s, /projectOpts\[0\]/);
@@ -550,9 +553,9 @@ const observeRun = (tree: Node): Node | null => {
 };
 test("ORB-250 실행 기록이 없으면 한 번 실행 단추 · 적용 문구 그대로", () => {
   const tree = renderApproval(observeCard(), "approver", { data: { execution: null }, error: null });
-  const run = observeRun(tree);
-  assert.ok(run !== null && run.type === "ActionButton");
-  assert.match(textOf(run), /승인한 행동 한 번 실행·결과 확인/);
+  const run = nodes(observeRun(tree)).find(n => n.type === "ActionButton");
+  assert.ok(run);
+  assert.match(textOf(run), /지금 한 번 실행/);
   assert.equal(run.props.ok, labels.actionRunToast, "누른 직후 결과 알림이 없다");
   assert.match(textOf(tree), /아직 실행하지 않았어요/);
 });

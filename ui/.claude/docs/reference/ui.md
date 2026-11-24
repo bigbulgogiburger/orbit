@@ -42,7 +42,10 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 - 서버 오류는 `ApiError{status, code, detail}` — 메시지는 서버 `error.message`(한국어)를 그대로 쓴다(`ErrorState`·`ActionButton` 토스트). 분기가 필요하면 `code` 로 가른다. 카드 신선도 사유 글만 `decision.ts` `staleText` 가 code 에서 만든다
 
 ### 결정·승인 카드 (`lib/decision.ts` — 순수 함수, 시험이 직접 import)
-- 답 본문은 사람이 **본** 카드에 묶는다: `gitAnswerBody`·`approvalAnswerBody` 가 `seenViewHash`(+`cardId`·`version`)를 함께 보낸다. 화면이 다시 그려져 카드가 바뀌었으면(`changedSince`) 서버가 `VIEW_CHANGED` 로 거절한다
+- `DecidePanel`과 `OneAct`의 한 선택으로 접수 → 적용 → 선택한 실행을 잇는다. 접수와 적용은 기존 서버 경로와 별도 기록을 사용한다. 두 호출은 누를 때 본 `seenViewHash`를 함께 보내고, 적용 전에 다시 읽은 카드와 비교한다. 머지 게이트는 적용 뒤 판정을 다시 읽고 사람이 본 대상과 범위를 확인한다.
+- merge·Jenkins 배포·서버 명령은 계획과 되돌릴 수 없는 효과를 한 확인 창에서 보여 준다. 보류·거절·스킬 켜기와 승인만 적용하는 길은 바로 진행한다. 원격 push와 merge 뒤 배포에는 별도 선택이 필요하다.
+- 응답이 끊기면 카드·결정·실행 기록을 다시 읽는다. 접수만 확인되면 적용을 이어갈 수 있다. 적용과 미실행을 확인한 별도 실행에는 실행 단추를 제공한다. 결과 모름에서는 조회만 제공한다. 서버는 적용 직전에 최신성과 권한을 다시 검사한다.
+- 결과와 카드 기록에 접수 시각과 적용 시각을 따로 표시한다. 저장소 카드는 답의 시각과 같은 카드·버전의 웹 적용 감사 시각을 보여 준다.
 - 효력 표시는 `isEffective`(적용된 답)만 "승인됨". 접수만 된 답·기록만 남은 답(`isRecordOnly`)·AI "지적 없음"을 승인처럼 보이게 하지 않는다
 - 카드 상태 글(`cardStatusOf`·`cardStatusText`)과 버전 줄(`versionLine`)은 여기서만 만든다 — 페이지마다 다시 만들지 않는다
 

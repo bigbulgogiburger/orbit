@@ -6,6 +6,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { chipValue, knownActivity } from "./home-render.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
+import * as act from "../../ui/src/lib/one-act-card.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
@@ -80,7 +81,7 @@ function screen(file: string, component: string, mocks: Record<string, unknown>)
   const modules: Record<string, unknown> = {
     react, "@/lib/api": { enc: encodeURIComponent }, "@/lib/labels": labels, "@/lib/empty": empty,
     "@/lib/plain": plain, "@/lib/format": format, "@/lib/merge-gate": merge, "@/lib/check-help": checkHelp,
-    "@/lib/decision": decision, "@/lib/form-why": formWhy, "@/lib/note-page": notePage,
+    "@/lib/decision": decision, "@/lib/one-act-card": act, "@/lib/form-why": formWhy, "@/lib/note-page": notePage,
     "@/lib/route": route, "@/lib/setup": setup, "@/lib/feed-motion": feedMotion, "@/lib/run-text": runText,
     cn: { cn: (...values: unknown[]) => values.filter(Boolean).join(" ") },
     ...mocks,
@@ -292,7 +293,7 @@ test("FX 2: 다른 branch의 진행 표시는 숨기고 같은 저장소의 두 
     "@/lib/api": api, "@/lib/store": store, "@/components/provenance": { externalOf: () => null },
     "@/lib/card-text": { reasonText: (v: string) => v },
     "@/hooks/use-directory": { useDir: () => ({ leadOf: () => null }) },
-    "@/hooks/use-api": { useApi: (path: string) => path.includes("/merge-gate") ? path.includes("target=") ? q2 : q1
+    "@/hooks/use-api": { useApi: (path: string | null) => path === null ? loaded(undefined) : path.includes("/merge-gate") ? path.includes("target=") ? q2 : q1
       : loaded(path.includes("/card") ? card : path.includes("/provenance") ? undefined : { project, members: [] }) },
   });
   const panel = screen("components/merge-gate.tsx", "MergeGatePanel", { "@/lib/api": api, "@/lib/store": store });

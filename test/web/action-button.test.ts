@@ -10,7 +10,7 @@ import { transformSync } from "esbuild";
 import { STATE } from "../../ui/src/lib/labels.ts";
 import { heldToast } from "../../ui/src/lib/plain.ts";
 import { errorView } from "../../ui/src/lib/plain.ts";
-import { CLOSE_CHAT_CONFIRM, brainDeleteConfirm, builderDirty, closeAsk, objectParticle, retireConfirm, secretDeleteConfirm, type CloseEvent } from "../../ui/src/lib/confirm.ts";
+import { CLOSE_CHAT_CONFIRM, brainDeleteConfirm, builderDirty, closeAsk, confirmationChanged, freezeConfirmation, objectParticle, retireConfirm, secretDeleteConfirm, type CloseEvent } from "../../ui/src/lib/confirm.ts";
 
 const source = readFileSync(new URL("../../ui/src/components/common.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
@@ -252,6 +252,7 @@ function harness(shared?: any, withListGroup = false) {
       if (name === "react") return new Proxy({}, { get: (_, key) => runtime.hooks[key] });
       if (name === "cn") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
       if (name === "@/lib/plain") return { errorView };
+      if (name === "@/lib/confirm") return { confirmationChanged, freezeConfirmation };
       if (name === "@/lib/store") return { toast: (...args: unknown[]) => messages.push(args), failToast: (e: unknown) => messages.push([e instanceof Error ? e.message : String(e), "bad"]), sessionChangeStore: SESSION_CHANGE_STORE, useStore: (st: unknown) => (st === SESSION_CHANGE_STORE ? sessionChanged : null) };
       if (name === "@/lib/session-change") return { SESSION_CHANGED_REASON: "다른 탭에서 로그인이 바뀌었어요 - 새로 고침해 주세요" };
       return new Proxy({}, { get: (_, key) => String(key) });

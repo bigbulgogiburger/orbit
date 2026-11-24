@@ -311,7 +311,7 @@ test("ORB-432 기준서 50개 남은 것 - 읽는 사람을 '사람'이라 부�
   const items = Array.from({ length: 29 }, (_, i) => att("decide", `#/approvals/${i}`, `카드 ${i}`));
   assert.equal(headline(home({ dir: { attention: { items } } })), "결정 29건이 기다려요");
   assert.doesNotMatch(code("pages/home.tsx"), /사람이 볼 일/);
-  assert.match(code("pages/approvals.tsx"), /답하면 접수만 돼요\. 「적용」을 눌러야 효력이 생겨요\./); // 18번
+  assert.match(code("pages/approvals.tsx"), /선택한 답은 접수한 뒤 적용해요\. 적용해야 효력이 생겨요\./); // 18번
   const changes = code("components/repo-changes.tsx");
   assert.match(changes, /비밀이거나 비밀인지 확인하지 못한 줄은 이 화면에서만 가려요\./); // 31번
   assert.doesNotMatch(changes, /가림은 이 화면에만 적용돼요/);

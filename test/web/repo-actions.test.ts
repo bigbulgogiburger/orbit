@@ -6,6 +6,8 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
+import * as act from "../../ui/src/lib/one-act-card.ts";
+import { recommendLine } from "../../ui/src/lib/labels.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
 
@@ -31,6 +33,7 @@ function render(state = "none", src = source) {
       if (name === "react") return { useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {} };
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name === "@/lib/decision") return decision;
+      if (name === "@/lib/one-act-card") return act;
       if (name === "@/lib/merge-gate") return mergeGate;
       if (name === "@/lib/check-help") return checkHelp;
       if (name === "@/lib/card-text") return cardText;
@@ -39,7 +42,7 @@ function render(state = "none", src = source) {
       if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
-      if (name === "@/lib/labels") return { ANSWER: {}, STATE: {} };
+      if (name === "@/lib/labels") return { recommendLine, ANSWER: {}, STATE: {} };
       if (name === "@/lib/format") return { short: (v: string) => v };
       if (name === "@/lib/store") return { bumpChange() {}, mergeRequests: "merges", sessionStore: {}, useStore: (key: unknown) => key === "merges" ? new Map() : { person: { role: "owner" } } };
       return names;
@@ -65,12 +68,12 @@ function assertFirst(src = source) {
 }
 test("저장소 카드의 첫 줄에 다음 행동이 있다", () => assertFirst());
 test("reject: 행동 줄을 미확인 항목 뒤로 돌린 원본 밖 사본은 구조 시험에 실패한다", () => {
-  const start = source.indexOf("<ApplyRow>");
-  const end = source.indexOf("</ApplyRow>", start) + "</ApplyRow>".length;
-  assert.ok(start >= 0 && end > start);
-  const block = source.slice(start, end);
-  const weak = source.slice(0, start) + source.slice(end);
-  const moved = weak.replace("</section></Section>", block + "</section></Section>");
+  const block = "{canIssue && issueButton}";
+  assert.ok(source.includes(block));
+  const weak = source.replace(block, "");
+  const after = "적용한 답만 효력이 있어요. 변경 내용이나 정책이 바뀌면 답이 만료돼요.</p>";
+  assert.ok(weak.includes(after));
+  const moved = weak.replace(after, after + block);
   assert.notEqual(moved, source);
   assert.throws(() => assertFirst(moved), assert.AssertionError);
 });

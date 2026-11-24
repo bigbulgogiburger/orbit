@@ -74,7 +74,7 @@ test("ORB-194-A: 신원 미확인 답을 적용하는 확인창·알림·접수 
   assert.doesNotMatch(toast.text, /이제 효력이 있어요/);
   assert.deepEqual(decision.gitApplyToast({ ...target, identityVerified: true }, "승인", false), decision.applyToast("approve", "승인", false), "대조: 확인된 답은 기존 알림");
   assert.deepEqual(decision.gitApplyToast(target, "승인", true), decision.applyToast("approve", "승인", true), "이미 적용은 기존 알림");
-  assert.match(read("ui/src/pages/repo.tsx"), /ok=\{\(r\) => gitApplyToast\(applyTarget, chosenLabel\(\{ options: v\.options, answer: applyTarget\.answer \}\), r\.already\)\}/);
+  assert.match(read("ui/src/lib/one-act-card.ts"), /canSubmitMerge\(g, false, false\)/);
 });
 
 // ── B. 위임 후보 카드 링크 ──

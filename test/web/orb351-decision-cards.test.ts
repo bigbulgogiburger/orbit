@@ -5,6 +5,8 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
+import * as act from "../../ui/src/lib/one-act-card.ts";
+import { recommendLine } from "../../ui/src/lib/labels.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
@@ -31,6 +33,7 @@ const card = (): CardState => ({
 });
 const nodes = (n: unknown): Node[] => Array.isArray(n) ? n.flatMap(nodes) : n !== null && typeof n === "object" && "children" in n ? [n as Node, ...nodes((n as Node).children)] : [];
 const textOf = (n: unknown): string => Array.isArray(n) ? n.map(textOf).join("") : n !== null && typeof n === "object" && "children" in n ? textOf((n as Node).children) : typeof n === "string" || typeof n === "number" ? String(n) : "";
+const choices = (n: unknown) => nodes(n).find(x => x.type === "DecidePanel")?.props;
 const buttons = (n: unknown) => nodes(n).filter((x) => x.type === "ActionButton");
 
 /** 프레임워크 대신 훅 저장소와 효과 실행만 대역. 화면·카드 답 부품·판정 함수는 실제 코드다. */
@@ -52,6 +55,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       };
       if (n === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (n === "@/lib/decision") return decision;
+      if (n === "@/lib/one-act-card") return act;
       if (n === "@/lib/card-text") return cardText;
       if (n === "@/lib/merge-gate") return mergeGate;
       if (n === "@/lib/check-help") return checkHelp;
@@ -64,7 +68,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (n === "@/lib/store") return { bumpChange() {}, toast() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }) };
       if (n === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
-      if (n === "@/lib/labels") return { ANSWER: {}, STATE: {} };
+      if (n === "@/lib/labels") return { recommendLine, ANSWER: {}, STATE: {} };
       return names;
     },
   });
@@ -246,7 +250,7 @@ test("ORB-351 맡기기 기록: 결정 카드 id 자체가 그 후보 head·base
 test("ORB-351 AI 리뷰 뒤: 화면을 열면 같은 범위의 card issue를 한 번만 호출하고 새 카드에서 답을 다시 받는다", async () => {
   const view = repo();
   const old = view.render();
-  assert.equal(buttons(old).find((n) => textOf(n) === "승인")?.props.disabled, true);
+  assert.match(choices(old)?.disabledReason, /바뀌/);
   view.effects();
   await Promise.resolve();
   assert.equal(view.requests.length, 1);
@@ -260,9 +264,11 @@ test("ORB-351 AI 리뷰 뒤: 화면을 열면 같은 범위의 card issue를 한
   fresh.versions = [{ ...version }, { ...version, version: 2, issuedViewHash: fresh.viewHash ?? null }];
   view.setCard(fresh);
   const updated = view.render();
-  const approve = buttons(updated).find((n) => textOf(n) === "승인");
-  assert.equal(approve?.props.disabled, false);
-  assert.equal(approve?.props.freeze().version, 2);
+  const freshChoices = choices(updated)!;
+  assert.equal(freshChoices.disabledReason, null);
+  assert.equal(freshChoices.applyOnly.disabledReason, null);
+  assert.equal(freshChoices.viewHash, fresh.viewHash);
+  assert.match(freshChoices.key, /:card-1:2$/);
   assert.equal(fresh.versions[1]?.answer, null);
   assert.ok(view.requests.every((r) => r.path.endsWith("/issue")), "자동으로 답하거나 적용했다");
 });
@@ -276,7 +282,7 @@ test("ORB-351 자동 발급 실패: 꺼진 승인 곁에 이유와 수동 새 �
   assert.ok(recovery, "승인 단추 곁에 복구 안내가 없다");
   assert.match(nodes(recovery).find((n) => n.type === "Why")?.props.why ?? "", /새 카드.*자동.*못/);
   assert.match(textOf(recovery), /새 카드 받기/);
-  assert.equal(buttons(tree).find((n) => textOf(n) === "승인")?.props.disabled, true);
+  assert.match(choices(tree)?.disabledReason, /바뀌/);
   assert.equal(view.requests.length, 1);
   const retry = buttons(recovery).find((n) => textOf(n) === "새 카드 받기");
   assert.equal(retry?.props.disabled, false);
@@ -286,21 +292,25 @@ test("ORB-351 열린 확인창: v1을 보고 열었어도 리뷰 뒤와 v2 발�
   const initial = card();
   initial.viewHash = version.issuedViewHash!;
   const view = repo({ c: initial });
-  const first = buttons(view.render()).find((n) => textOf(n) === "승인");
-  const frozen = first?.props.freeze();
-  assert.equal(frozen.version, 1);
+  const first = choices(view.render())!;
+  const frozen = { seenViewHash: first.viewHash };
+  const receive = first.applyOnly.action.receive;
+  assert.match(first.key, /:card-1:1$/);
+  assert.equal(frozen.seenViewHash, "before-review");
   view.setCard(card());
-  const stale = buttons(view.render()).find((n) => textOf(n) === "승인");
-  assert.equal(stale?.props.changed(frozen), true);
+  assert.match(choices(view.render())?.disabledReason, /바뀌/);
+  assert.equal((await receive(frozen)).status, "stale");
   view.effects();
   await Promise.resolve();
   const fresh = card();
   fresh.latest = 2;
   fresh.versions = [{ ...version, version: 2, issuedViewHash: fresh.viewHash! }];
   view.setCard(fresh);
-  const next = buttons(view.render()).find((n) => textOf(n) === "승인");
-  assert.equal(next?.props.changed(frozen), true, "새 카드를 안 본 채 v1 확인창에서 승인할 수 있다");
-  assert.equal(next?.props.freeze().version, 2);
+  const next = choices(view.render())!;
+  assert.equal((await receive(frozen)).status, "stale", "새 카드를 안 본 채 v1 확인창에서 승인할 수 있다");
+  assert.match(next.key, /:card-1:2$/);
+  assert.notEqual(next.viewHash, frozen.seenViewHash);
+  assert.ok(view.requests.every(r => r.path.endsWith("/issue")));
 });
 
 test("ORB-351 연속 근거 변경: 먼저 시작한 발급 응답이 늦게 와도 다음 발급 중 수동 버튼을 켜지 않는다", async () => {

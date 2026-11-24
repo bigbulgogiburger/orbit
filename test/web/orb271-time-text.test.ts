@@ -74,8 +74,11 @@ test("ORB-271 화면 자리: 이슈 상세 기한·본문, 홈 알림 본문, �
   assert.match(a, /<Markdown text=\{cardTimes\(a\.kind, view\.rest\)\} \/>/);
   assert.match(a, /기한: <When iso=\{a\.expiresAt\} \/>/);
   assert.match(a, /\["만든 이",[\s\S]{0,140}<When iso=\{a\.createdAt\}/);
-  assert.match(a, /\["답한 때", <When iso=\{a\.answeredAt\} \/>\]/);
-  assert.match(a, /\["적용한 때", <When iso=\{a\.appliedAt\} \/>\]/);
+  assert.match(a, /<DecisionTimes received=\{a\.answeredAt\} applied=\{a\.appliedAt\} \/>/);
+  const result = ui("components/approval-decision.tsx");
+  assert.match(result, /접수 <time dateTime=\{received\}>\{format\(received\)\}/);
+  assert.match(result, /적용 <time dateTime=\{applied\}>\{format\(applied\)\}/);
+  assert.match(result, /toLocaleTimeString\("en-GB", \{ hourCycle: "h23" \}\)/);
   assert.match(ui("components/common.tsx"), /export function When\([\s\S]{0,850}<time dateTime=\{iso\}[^>]*tabIndex=\{0\}[\s\S]{0,220}<TooltipContent>\{absTime\(iso\)\}/);
   const approvedAt = "2026-11-14T21:23:00Z";
   assert.equal(absTime(approvedAt), new Date(approvedAt).toLocaleString("ko-KR", { dateStyle: "medium", timeStyle: "medium" }));

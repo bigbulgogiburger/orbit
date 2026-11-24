@@ -117,7 +117,7 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   assert.match(repo, /<MergeGatePanel [^>]*why=\{why\}/);
   const gate = ui("components/merge-gate.tsx");
   assert.match(gate, /disabled=\{scope\.trim\(\) === "" \|\| why !== null \|\| \(v === "approve" && approveWhy !== null\)\}/, "사람 검토 기록");
-  assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-md px-6"\n\s+disabled=\{!mergeReady\}/, "merge");
+  assert.match(gate, /\{why === null && !decisionHere && \(\s+<ActionButton\n\s+className="rounded-md px-6"\n\s+disabled=\{!mergeReady\}/, "merge");
   assert.match(gate, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, gate\.refreshing, settling\);/);
   // 묶음 B2: 권한 이유(why)가 없으면 ORB-253 의 판정 보류 이유 줄(merge-off)을 보인다 — 어느 쪽이든 눈에 보이는 줄
   assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!mergeReady && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{merging \? MERGING_TEXT : mergeInProgress \? MERGE_IN_PROGRESS_TEXT : settling \? "[^"]+" : gate.refreshing \? "[^"]+" : nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "merge 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
@@ -125,8 +125,13 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   assert.match(brains, /disabled=\{unsupported \|\| probeWhy !== null\}/, "연결 확인");
   assert.match(brains, /disabled=\{!owner\}\n\s+title=\{owner \? undefined : READONLY_PROBE_OWNER\}/, "읽기 전용 확인");
   const appr = ui("pages/approvals.tsx");
-  assert.match(appr, /답할 수 있는 사람: \{answererText\(a\.answerBy, a\.projectId\)\}/);
-  assert.match(appr, /<Why why=\{applyWhy\}/);
+  assert.match(appr, /<ApprovalDecision[^]*?card=\{a\}/);
+  const decision = ui("components/approval-decision.tsx");
+  assert.match(decision, /disabledReason: !value \? [^:]+ : reasonFor\(card, value, applyOnly, now\)/);
+  const one = ui("components/one-act.tsx");
+  assert.match(one, /const activeReason = ready \? primaryReason/);
+  assert.match(one, /disabled=\{Boolean\(primaryReason\)\}/);
+  assert.match(one, /<\/Button>\s*\)\}\s*<Why id=\{reasonId\} why=\{activeReason\} \/>/);
   const org = ui("pages/org.tsx");
   assert.match(org, /!q\.data\.canManageLook \? \(\n\s+<Why /, "멈추기·은퇴는 관리 권한 없으면 숨김 + 이유");
   // 이미 배포된(또는 기록을 못 읽는) 카드에 요청 단추를 그리지 않는다

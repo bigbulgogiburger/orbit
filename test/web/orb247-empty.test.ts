@@ -77,7 +77,7 @@ test("ORB-247 이슈 만들기·배포 카드 받기: 고를 것이 없으면 �
   const d = ui("components/deploy.tsx");
   assert.match(d, /const need=deployNeed\(usable\.length,targets\.filter\(t=>!t\.archived\)\.length,project\?\.repos\.length\?\?0,projectId,\{offTargets:targets\.filter\(t=>t\.archived\)\.length,here,manage:canConfigure\}\);/);
   // 먼저 할 일이 있으면 양식(접힘) 대신 NeedBox - 양식이 아니라 접지 않는다
-  assert.match(d, /return need\?<div id=\{DEPLOY_FORM_ID\} tabIndex=\{-1\} className="min-w-0 space-y-2"><h3 className="text-sm font-medium">배포 카드 받기<\/h3><NeedBox need=\{need\}\/><\/div>\n\s*:<details id=\{DEPLOY_FORM_ID\}[^\n]*<form/);
+  assert.match(d, /return need\?<div id=\{DEPLOY_FORM_ID\} tabIndex=\{-1\} className="min-w-0 space-y-2"><h3 className="text-sm font-medium">배포 카드 받기<\/h3><NeedBox need=\{need\}\/><\/div>\n\s*:<details id=\{follow\?undefined:DEPLOY_FORM_ID\}[^\n]*<form/);
   // 배포 대상 칸 빈 상태는 꺼진 대상 수를 아는 deployTargetsEmpty 로(ORB-317 G-13) — 대상이 정말 없을 때의 글은 그대로
   assert.match(d, /<EmptyState compact \{\.\.\.deployTargetsEmpty\(q\.data\.targets\.filter\(t=>t\.archived\)\.length,q\.data\.canConfigure\)\}\/>/);
   assert.match(ui("lib/empty.ts"), /return \{ title: "아직 배포 대상이 없어요"/);

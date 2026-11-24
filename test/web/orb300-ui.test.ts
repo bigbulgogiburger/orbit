@@ -58,10 +58,13 @@ test("ORB-300 Z-09·Z-38 배선: 카드 받기 칸은 막힘 코드로 다음 �
   const deploy = read("ui/src/components/deploy.tsx");
   assert.match(deploy, /setErrorCode\(e instanceof ApiError\?e\.hint:null\)/);
   assert.match(deploy, /deployNextSteps\(errorCode,\{projectId,repoRoot:rootCommit,merged:errorDetail\}\)/);
-  const approvals = read("ui/src/pages/approvals.tsx");
-  assert.match(approvals, /\/api\/deploy\/cards\/\$\{enc\(f\.id\)\}\/apply`[^]*?\.then\(\(r\) => \{ setApplyFail\(null\); return r; \}, \(e: unknown\) => \{ setApplyFail\(/);
-  assert.match(approvals, /data-testid="deploy-apply-fail"/);
-  assert.match(approvals, /deployNextSteps\(applyFail\.code\)/);
+  const action = read("ui/src/lib/one-act-card.ts");
+  assert.match(action, /\/api\/deploy\/cards\/[\s\S]*\/apply[\s\S]*catch \(e\)[\s\S]*refused\(e, false, mode === "deploy" \? card : undefined\)/);
+  assert.match(action, /deployNextSteps\(error\.hint, \{/);
+  const result = read("ui/src/components/one-act.tsx");
+  assert.match(result, /state\.status === "failed" \? "alert"/);
+  assert.match(result, /refusal\?\.feedback\?\.steps\?\.map/);
+  assert.match(result, /state\.status === "done" && copy\.tone !== "warn"/);
 });
 
 test("ORB-300 6 모두 멈춤 안내: 'ESTOP 파일'·'설정 폴더' 같은 내부 말이 없고, 멈춤 확인창에 '배포도 멈춰요'", () => {

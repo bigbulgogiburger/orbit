@@ -9,6 +9,17 @@ export const topicParticle = (word: string): string => josa(word, "은", "는");
 
 export type ConfirmText = { title: string; body: string; label: string };
 
+export type FrozenConfirmation<F> = Readonly<{ v: F }>;
+
+/** 확인 창을 여는 순간(창이 없으면 실행 단추를 누른 순간)의 값을 잡아 둔다. */
+export function freezeConfirmation<F>(take?: () => F): FrozenConfirmation<F> {
+  return { v: take ? take() : (undefined as F) };
+}
+
+export function confirmationChanged<F>(frozen: FrozenConfirmation<F> | null, changed?: (value: F) => boolean): boolean {
+  return frozen !== null && changed !== undefined && changed(frozen.v);
+}
+
 export const DEPLOY_REQUEST_CONFIRM: ConfirmText = {
   title: "이 배포를 요청할까요?",
   body: "카드에 고정한 커밋·job·파라미터로 보내요.\nJenkins 에 한 번만 요청해요.\n응답이 사라지면 다시 보내지 않고 '모름'으로 남겨요.",

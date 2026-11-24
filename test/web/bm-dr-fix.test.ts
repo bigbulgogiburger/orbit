@@ -5,6 +5,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import * as act from "../../ui/src/lib/one-act-card.ts";
+import { recommendLine } from "../../ui/src/lib/labels.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
@@ -30,6 +32,7 @@ function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
       if (name === "react") return { useState: (v: unknown) => { const at = n++; return [at in initial ? initial[at] : v, () => {}]; }, useRef: (v: unknown) => ({ current: v }), useEffect: () => {} };
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name === "@/lib/decision") return decision;
+      if (name === "@/lib/one-act-card") return act;
       if (name === "@/lib/merge-gate") return mergeGate;
       if (name === "@/lib/check-help") return checkHelp;
       if (name === "@/lib/card-text") return cardText;
@@ -39,7 +42,7 @@ function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
       if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
-      if (name === "@/lib/labels") return { ANSWER: { approve: "승인", reject: "거절", hold: "보류" }, STATE: {} };
+      if (name === "@/lib/labels") return { recommendLine, ANSWER: { approve: "승인", reject: "거절", hold: "보류" }, STATE: {} };
       if (name === "@/lib/store") return { bumpChange() {}, toast() {}, mergeRequests: "merges", sessionStore: {}, useStore: (key: unknown) => key === "merges" ? new Map() : { person: { id: "p", role: o.role ?? "owner" } } };
       return names;
     },
@@ -112,7 +115,7 @@ test("fix1 DR-8·TEXT-2: 변경을 못 읽은 화면은 제목도 못 읽었다�
 
 test("fix1 REMOVED-3: 승인을 적용했고 merge 전인데 지금 merge 할 수 없으면 상태 줄에 merge 게이트로 가는 단추", () => {
   const applied = { card: { latest: 1, versions: [ver({ state: "APPLIED", applied: true })] } };
-  const blocked = renderRepo(VIEW, { ...applied, gate: { verdict: "HOLD", blockers: [{ code: "CHECKS_MISSING" }], head: VIEW.head, base: VIEW.base, headTree: VIEW.tree, gateHash: "checked", targetRef: "refs/heads/main", targetOid: "t", resultTree: null, checkedOut: null } });
+  const blocked = renderRepo(VIEW, { ...applied, gate: { verdict: "HOLD", reasons: ["CHECKS_MISSING"], evidence: null, blockers: [{ code: "CHECKS_MISSING" }], head: VIEW.head, base: VIEW.base, headTree: VIEW.tree, gateHash: "checked", targetRef: "refs/heads/main", targetOid: "t", resultTree: null, checkedOut: null } });
   const action = strip(blocked).props.action;
   assert.equal(action?.type, "Button");
   assert.equal(textOf(action), "merge 게이트 보기");
@@ -123,13 +126,9 @@ test("fix1 REMOVED-3: 승인을 적용했고 merge 전인데 지금 merge 할 �
 
 test("fix1 TESTS-4: 접수됨(적용 대기)에서 결정 권한이 없으면 적용 단추 곁에 보이는 이유", () => {
   const tree = renderRepo(VIEW, { role: "viewer", card: { latest: 1, versions: [ver({})] } });
-  const isApplyRow = (x: any) => typeof x.type === "function" && x.type.name === "ApplyRow";
-  const row = flat(tree).find(isApplyRow);
-  assert.ok(row, "ApplyRow 가 없다");
-  const apply = flat(row).find((x) => x.type === "ActionButton" && textOf(x) === "적용하기");
-  assert.equal(apply?.props.disabled, true, "적용 단추가 결정 권한으로 꺼지지 않았다");
-  assert.ok(flat(row).some((x) => x.type === "Why" && typeof x.props.why === "string" && x.props.why.length > 0), "적용 단추 곁에 이유가 없다");
-  // owner 는 이유 줄이 없다
-  const own = flat(renderRepo(VIEW, { card: { latest: 1, versions: [ver({})] } })).find(isApplyRow);
-  assert.ok(!flat(own).some((x) => x.type === "Why" && x.props.why));
+  const apply = (screen: unknown) => flat(screen).find(x => x.type === "DecidePanel")!;
+  const viewer = apply(tree);
+  assert.equal(viewer.props.primary.label, "이어서 적용");
+  assert.match(viewer.props.disabledReason, /보기만/);
+  assert.equal(apply(renderRepo(VIEW, { card: { latest: 1, versions: [ver({})] } })).props.disabledReason, null);
 });

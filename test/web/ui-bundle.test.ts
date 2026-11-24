@@ -626,19 +626,30 @@ test("저장소 화면 범위(?head=&base=): 커밋 id 둘 다 있어야 그 범
 test("화면 소스: 저장소 화면·머지 게이트는 주소의 범위(range)로 읽고 보낸다 - 하트비트 카드(이전 머리 → 새 커밋)에 답·적용·merge 할 수 있게", () => {
   const src = (rel: string) => (runtimeSources().find((f) => f.rel === rel) as { text: string }).text;
   const missing = (text: string, calls: readonly string[]) => calls.filter((c) => !text.split("\n").some((l) => l.includes(`\${base}/${c}`) && /\brange\b/.test(l)));
-  assert.deepEqual(missing(src("src/pages/repo.tsx"), ["card`", "check`", "review`", "card/issue", "card/answer", "card/apply"]), [], "범위 없이 기본 변경으로 가는 저장소 요청");
+  assert.deepEqual(missing(src("src/pages/repo.tsx"), ["card`", "check`", "review`", "card/issue"]), [], "범위 없이 기본 변경으로 가는 저장소 요청");
   // ORB-208: 게이트 읽기는 부모로 올렸고 같은 상태를 아래 패널과 공유한다.
   const repo = src("src/pages/repo.tsx");
   const scopedGate = (text: string) => text.split("\n").some((line) => line.includes("${base}/merge-gate") && /rangeUrl\([^\n]+, gateRange\)/.test(line));
   assert.match(repo, /const gateRange = cardView && repoRangeOf\(cardView\.head, cardView\.base\)/);
   assert.ok(scopedGate(repo), "표시 중인 카드 범위 없이 기본 변경을 판정하는 머지 게이트");
-  assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\} fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{rememberMerge\} settling=\{settling\}[^>]*\/>/, "게이트 상태를 아래 패널과 공유하지 않는다");
+  const panel = repo.match(/<MergeGatePanel\b[^>]*\/>/)?.[0] ?? "";
+  for (const prop of ["base={base}", "gate={gate}", "setTarget={setTarget}", "why={why}", "fixes={gateFixes}",
+    "onPushReady={setPushReady}", "onMerged={rememberMerge}", "settling={settling}"]) {
+    assert.ok(panel.includes(prop), `게이트 상태를 아래 패널과 공유하지 않아요. 빠진 값은 ${prop}`);
+  }
   assert.doesNotMatch(src("src/components/merge-gate.tsx"), /useApi<MergeGate>/, "같은 게이트를 두 번 조회한다");
   const weakGate = repo.split("\n").map((l) => l.includes("${base}/merge-gate") ? l.replace(", gateRange)", ")") : l).join("\n");
   assert.equal(scopedGate(weakGate), false, "게이트 범위를 뺀 사본도 걸린다");
   assert.match(src("src/app.tsx"), /<RepoPage[^>]*range=\{repoRangeOf\(r\.query\.get\("head"\), r\.query\.get\("base"\)\)\}/, "주소의 head·base 를 저장소 화면에 넘기지 않는다");
-  const weak = src("src/pages/repo.tsx").replace(/,?\s*\.\.\.range/g, "");
-  assert.ok(missing(weak, ["card/answer"]).length > 0, "범위를 뺀 사본은 걸린다");
+  const flow = src("src/lib/one-act-card.ts");
+  const scopedWrites = (text: string) => ["answer", "apply"].every(op =>
+    new RegExp('/card/' + op + '", \\{[^}]*?(?:\\}[^}]*?)?\\.\\.\\.range,\\s*\\}\\);').test(text));
+  assert.match(flow, /rangeUrl\(base \+ "\/card", range\)/);
+  assert.match(flow, /rangeUrl\(base \+ "\/merge-gate\?target=" \+ enc\(merge\.targetRef\), \{ head: merge\.head [^\n]+ base: merge\.base/);
+  assert.ok(scopedWrites(flow), "접수·적용에서 카드 범위를 보낸다");
+  const weak = flow.replace(/, \.\.\.range/g, ",");
+  assert.notEqual(weak, flow);
+  assert.equal(scopedWrites(weak), false, "범위를 뺀 사본은 걸린다");
   // 범위 링크는 하트비트만이 아니라 바깥 변경(host-changes)에서도 온다 — 안내가 출처를 하트비트로 못박으면 거짓말이다(UAT18)
   assert.match(src("src/components/host-changes.tsx"), /rangeUrl\(/, "바깥 변경이 범위 링크를 만든다는 전제가 깨졌다");
   const notice = (text: string) => (text.match(/이 카드는 정해 둔 커밋 범위만 다뤄요\.[^]*?<\/details>/) ?? [""])[0]; // ORB-366: 굵은 안내 상자 → 한 줄 + 접힌 설명. 두 출처는 접힌 설명에 그대로 있어야 한다
@@ -703,35 +714,39 @@ test("reject: 다른 tree 의 카드 B 가 버전·답·접수자까지 같아�
   assert.equal(gitAnswerBody("approve", sa).cardId, "card-A");
 });
 
-test("화면 소스: 답·적용 버튼은 모두 확인창(confirm)·얼리기(freeze)·바뀜 막기(changed)를 쓰고, 보낼 때 지금 카드 값을 읽지 않는다", () => {
-  const blocks = (src: string) => [...src.matchAll(/<ActionButton\b[\s\S]*?<\/ActionButton>/g)].map((m) => m[0]).filter((b) => /\/(?:card\/)?(?:answer|apply)`/.test(b));
-  const problems = (src: string) =>
-    blocks(src).flatMap((b) => {
-      const out: string[] = [];
-      for (const need of ["confirm=", "freeze=", "changed="]) if (!b.includes(need)) out.push(`${need} 없음`);
-      const act = /onAct=\{([\s\S]*?)\}\n/.exec(b)?.[1] ?? "";
-      if (/\b(?:c|a)\.(?:viewHash|cardId)\b|\bc\.latest\b|\blatest\.version\b/.test(act)) out.push("onAct 가 지금 카드 값을 읽음");
-      return out;
-    });
-  for (const page of ["src/pages/repo.tsx", "src/pages/approvals.tsx"]) {
-    const src = read(join(UI, page));
-    assert.ok(blocks(src).length >= 2, `${page}: 답·적용 버튼을 찾았다`);
-    assert.deepEqual(problems(src), [], page);
-  }
-  // reject: 얼리기를 빼거나, 확인창을 빼거나, 보낼 때 지금 해시를 읽는 사본.
-  // 사본이 원문과 같으면(바꿀 자리를 못 찾음) 반례가 죽은 것이라 그것부터 실패로 본다 - 소스 모양이 바뀌어도 반례가 말없이 죽지 않게.
-  const weak = (src: string, from: string | RegExp, to: string): string => {
+test("화면 소스: 한 확인 창에서 얼린 해시로 답과 적용, 바뀐 카드에는 보내지 않아요", () => {
+  const adapter = read(join(UI, "src/lib/one-act-card.ts"));
+  const machine = read(join(UI, "src/lib/one-act.ts"));
+  const panel = read(join(UI, "src/components/one-act.tsx"));
+  const approval = read(join(UI, "src/components/approval-decision.tsx"));
+  const repo = read(join(UI, "src/pages/repo.tsx"));
+  const adapterChecks = [
+    /"\/answer", \{ answer, \.\.\.seen \}/,
+    /"\/apply", seen\)/,
+    /"\/apply", \{ version: card\.version, \.\.\.seen \}/,
+    /viewHash: seen\.seenViewHash \}\), \.\.\.range/,
+    /cardId: card\.cardId, version: card\.latest, \.\.\.seen, \.\.\.range/,
+    /if \(!same\(current\(\), seen\) \|\| !same\(c, seen\)/,
+  ];
+  const checks = (source: string, patterns: RegExp[]) => patterns.filter(pattern => !pattern.test(source));
+  assert.deepEqual(checks(adapter, adapterChecks), []);
+  assert.match(machine, /await write\(frozen\.v\)/);
+  assert.match(machine, /confirmationChanged\(attempt\?\.frozen/);
+  const dialogChecks = [/<AlertDialog open=\{asking\}/, /machine\.cardChanged\(confirmHash\);/, /machine\.confirm\(confirmHash\)/];
+  assert.deepEqual(checks(panel, dialogChecks), []);
+  const approveConfirm = [/primary=\{\{ \.\.\.primary, confirm: followUp \}\}/];
+  assert.deepEqual(checks(approval, approveConfirm), []);
+  assert.match(repo, /confirm: mergeAnswer \? confirmMerge : undefined/);
+  const weak = (src: string, from: string, to: string): string => {
     const out = src.replace(from, to);
-    assert.notEqual(out, src, `반례 사본이 원문과 같다 - 바꿀 자리를 못 찾았다: ${String(from)}`);
+    assert.notEqual(out, src, "반례 사본이 원문과 같다");
     return out;
   };
-  const repo = read(join(UI, "src/pages/repo.tsx"));
-  assert.notDeepEqual(problems(weak(repo, "freeze={seenNow}", "")), []);
-  assert.notDeepEqual(problems(weak(repo, /confirmTitle="이 답을 적용할까요\?"\s*confirm=\{gitApplyText\(applyTarget\)\}/, "")), []);
-  assert.notDeepEqual(problems(weak(repo, "gitAnswerBody(o.answer, f)", "{ answer: o.answer, seenViewHash: c.viewHash, version: c.latest }")), []);
-  assert.notDeepEqual(problems(weak(repo, "gitApplyBody(f)", "{ cardId: c.cardId, version: f.version }")), []);
-  const appr = read(join(UI, "src/pages/approvals.tsx"));
-  assert.notDeepEqual(problems(weak(appr, /confirmTitle=\{applyText\.title\}\s*confirm=\{applyText\.text\}/, "")), []);
+  assert.notDeepEqual(checks(weak(adapter, "viewHash: seen.seenViewHash", "viewHash: current().viewHash"), adapterChecks), []);
+  assert.notDeepEqual(checks(weak(adapter, "version: card.latest, ...seen", "version: current().latest"), adapterChecks), []);
+  assert.notDeepEqual(checks(weak(adapter, "{ answer, ...seen }", "{ answer, seenViewHash: a.viewHash }"), adapterChecks), []);
+  assert.notDeepEqual(checks(weak(panel, "machine.cardChanged(confirmHash);", ""), dialogChecks), []);
+  assert.notDeepEqual(checks(weak(approval, "primary={{ ...primary, confirm: followUp }}", "primary={primary}"), approveConfirm), []);
 });
 
 test("효력: 정책이 바뀐(fresh:false) 적용은 상태와 무관하게 '효력 없음' - 효력 있음은 APPLIED·applied·fresh 셋 다일 때만", () => {
