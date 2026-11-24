@@ -156,14 +156,18 @@ test("a global agent on a project is visible and a candidate waits only while it
   const issue = createWork(app, { projectId: project.id, title: "결정 대기" }, `person:${owner.id}`);
   const run = startRun(app, { kind: "delegate", projectId: project.id, agentId: agent.id, workItemId: issue.id });
   const web = await serve(app);
-  const api = client(web, await login(app, web, owner.id));
+  const session = await login(app, web, owner.id);
+  const api = client(web, session);
   const row = async () => (await read(api)).find(r => r.id === run.id)!;
   assert.equal((await row()).agent?.id, agent.id);
   assert.equal((await row()).waitingForHuman, false);
 
   assert.ok(checkoutWork(app, issue.id, run.id, agent.id));
+  const stream = await sse(web.port, { cookie: session.cookie });
   finishCheckout(app, issue.id, run.id, "in_review", "test");
   endRun(app, run.id, { status: "succeeded", outcome: "candidate" });
+  const notified = (topic: string, id: string) => stream.events.some(e => e.data.topic === topic && e.data.id === id);
+  await stream.waitFor(() => notified("work", issue.id) && notified("run", run.id));
   assert.equal((await row()).waitingForHuman, true);
   transitionWork(app, issue.id, "done", `person:${owner.id}`);
   assert.equal((await row()).waitingForHuman, false);

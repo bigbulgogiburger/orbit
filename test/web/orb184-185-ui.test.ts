@@ -424,7 +424,11 @@ test("ORB-185 격리 배지는 docker 엔진이 확인됐을 때만 뜬다", () 
 test("ORB-185 reject: 엔진 값이 없거나 거짓이면 '격리 실행 환경에서 무인 실행' 이라 말하지 않는다 · 격리 아닌 쪽은 그대로", () => {
   const { unattendedTone } = estopMod("owner");
   const iso = { ok: true, isolated: true, allowLocal: false, reason: "" };
-  for (const engine of [false, null, undefined]) assert.doesNotMatch(unattendedTone(iso, engine).text, /^격리 실행 환경에서 무인 실행$/);
+  for (const engine of [false, null, undefined]) {
+    const badge = unattendedTone(iso, engine);
+    assert.notEqual(badge.tone, "ok");
+    assert.doesNotMatch(badge.text, /격리 (?:실행 환경|장소)에서 무인 실행/);
+  }
   assert.equal(unattendedTone({ ok: true, isolated: false, allowLocal: true, reason: "" }, true).text, "이 PC 무인 실행 허용(격리 아님)");
   assert.equal(unattendedTone({ ok: false, isolated: false, allowLocal: false, reason: "" }, null).text, "무인 실행 꺼짐 · 변경은 알림만");
 });

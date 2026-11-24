@@ -31,8 +31,8 @@ test("ORB-249 sshProblem: ssh 원문마다 해요체 한 줄 + 다음 길 - 영�
     ["ssh: connect to host b port 22: Connection refused", /ssh 포트에 닿지 못했어요 - .*포트·방화벽/],
     ["ssh: connect to host b port 22: Operation timed out", /ssh 포트에 닿지 못했어요/],
     ["Host key verification failed.", /지문을 확인하지 못했어요 - .*터미널에서 한 번 ssh 로 접속/],
-    ["kex_exchange_identification: read: Connection reset by peer", /원격에 닿지 못했어요 - '자세히'에서/],
-    ["", /원격에 닿지 못했어요/],
+    ["kex_exchange_identification: read: Connection reset by peer", /원격 연결을 확인하지 못했어요 - '자세히'에서/],
+    ["", /원격 연결을 확인하지 못했어요 - 서버 설정을 확인한 뒤 다시 시험해 주세요/],
   ];
   for (const [stderr, want] of cases) {
     const s = sshProblem(stderr);
@@ -62,15 +62,33 @@ test("ORB-249 doctorLocation(ssh): 닿지 못함·원격 저장소 없음 - reas
 
   const missing = await doctorLocation(app, "nowhere", "test");
   assert.equal(missing.ok, false);
+  assert.equal(missing.unreachable, undefined);
   assert.match(missing.reason ?? "", /원격 저장소\(\/srv\/r\/missing\)를 찾지 못했어요 - .*원격 경로가 맞는지/);
   assert.ok((missing.detail ?? "").length > 0, "원격 저장소가 없는데 원문(자세히)이 없다");
 
   bin.set({ ssh: { fail: true } });
   const down = await doctorLocation(app, "far", "test");
   assert.equal(down.ok, false);
+  assert.equal(down.unreachable, true);
   assert.match(down.reason ?? "", /ssh 포트에 닿지 못했어요 - /);
   assert.doesNotMatch(down.reason ?? "", /Connection refused/, "요약에 ssh 원문이 그대로 있다");
   assert.match(down.detail ?? "", /Connection refused/, "ssh 원문이 '자세히'에 없다");
+
+  const key = "AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const fingerprint = "SHA256:" + createHash("sha256").update(Buffer.from(key, "base64")).digest("base64").replace(/=+$/, "");
+  createLocation(app, { kind: "ssh", name: "pinned", config: { host: "build.example.invalid", remoteRoot: "/srv/r/repo" } },
+    "test", { key: "ssh-ed25519 " + key, fingerprint });
+  for (const [failure, expected] of [
+    ["Host key verification failed.", /확인한 서버와 달라요/],
+    ["dev@build: Permission denied (publickey).", /접속을 거절했어요/],
+    ["ssh exited unexpectedly", /연결을 확인하지 못했어요/],
+  ] as const) {
+    bin.set({ ssh: { failure } });
+    const result = await doctorLocation(app, "pinned", "test");
+    assert.equal(result.ok, false);
+    assert.equal(result.unreachable, undefined);
+    assert.match(result.reason ?? "", expected);
+  }
 });
 
 test("ORB-249 화면: 도구 설치와 실행 환경 연결은 별도 표지로 보이고 헬스 체크 실패 이유를 표시한다", () => {
@@ -80,10 +98,7 @@ test("ORB-249 화면: 도구 설치와 실행 환경 연결은 별도 표지로 
   assert.match(src, /<StateBadge k=\{d\.ok \? "pass" : "fail"\} text=\{toolVerdict\(d\)\} \/>/);
   assert.equal(toolVerdict({ ok: true, reason: null }), "이 PC 에 있음");
   assert.equal(toolVerdict({ ok: false, reason: "설치 안 됨 - PATH 에서 ssh 실행 파일을 찾지 못했어요" }), "쓸 수 없음");
-  assert.match(src, /\{doc \? <StateBadge k=\{doc\.ok \? "pass" : "fail"\} text=\{locationVerdict\(l\.kind, doc\.ok\)\} \/> : <Tone tone="muted"><span aria-hidden="true">○<\/span> 확인 전<\/Tone>\}/);
-  assert.match(src, /kind === "ssh" \? \(ok \? "원격 연결 됨" : "원격에 닿지 못했어요"\)/);
-  assert.match(src, /kind === "docker" \? \(ok \? "엔진 연결 됨" : "엔진에 닿지 못했어요"\)/);
-  assert.doesNotMatch(src, /"원격에 닿지 못함"|"엔진에 닿지 못함"/);
+  assert.match(src, /<StateBadge k=\{doc\.ok \? "pass" : "fail"\} text=\{locationVerdict\(doc\)\} \/>/);
   assert.match(src, /<Stethoscope \/> 헬스 체크<\/ActionButton>/);
   assert.match(src, /\{doc\.reason && <p role="status"[^>]*>\{doc\.reason\}<\/p>\}/);
   assert.match(src, /\{doc && !doc\.ok && <DoctorDetail text=\{doc\.detail\} \/>\}/, "실행 환경 헬스 체크 원문(자세히)이 화면에 없다");

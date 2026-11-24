@@ -6,7 +6,7 @@ import { cardStatusOf, gitAnswerBody, isEffective, rangeUrl, type RepoRange } fr
 import { deployNextSteps } from "./deploy-text.ts";
 import { actionResultBody } from "./labels.ts";
 import { canSubmitMerge, gateForCard, humanReviewBody, mergeBody, mergedStateOf, needsHuman, seenGateOf, type MergeGate, type MergeResult, type SeenGate } from "./merge-gate.ts";
-import type { OneActAction, OneActReadResult, OneActWriteResult, SeenView } from "./one-act.ts";
+import { humanReviewWhy, type OneActAction, type OneActReadResult, type OneActWriteResult, type SeenView } from "./one-act.ts";
 import { errorView } from "./plain.ts";
 import type { Approval, CardState, Deployment, ObserveExecution } from "./types.ts";
 
@@ -15,6 +15,8 @@ const transport: DecisionIo = { get, post };
 const changed: OneActWriteResult = { status: "stale", feedback: { text: "카드의 답이나 확인한 내용이 바뀌었어요." } };
 const forbidden: OneActWriteResult = { status: "failed", feedback: { text: "지금 이 카드를 적용할 권한을 확인하지 못했어요." } };
 const gateChanged: OneActWriteResult = { status: "hold", feedback: { text: "합칠 대상이나 변경 내용이 바뀌었어요. 머지 게이트에서 확인해 주세요." } };
+const alreadyMerged = "이 변경은 이미 대상 branch 에 들어가 있어요.";
+const mergedElsewhere = { text: `${alreadyMerged} 이 카드로 한 일은 아니에요.` };
 const blockedBy = (text: string | null | undefined): OneActWriteResult | null => text ? { status: "failed", feedback: { text } } : null;
 export const ESTOP_DECISION_REASON = "모두 멈춤 중이에요. 풀린 뒤 다시 눌러 주세요.";
 
@@ -184,14 +186,13 @@ const reviewBasis = (g: MergeGate, ownReview?: string) => JSON.stringify([
   g.evidence?.humanReviews.filter(review => review.id !== ownReview),
 ]);
 
-export function repoAction({ base, card, range, answer, current, merge, humanScope, currentTarget, why, withMerge, onMerge, onReceipt, onApplied, refresh }: {
+export function repoAction({ base, card, range, answer, current, merge, currentTarget, why, withMerge, onMerge, onReceipt, onApplied, refresh }: {
   base: string;
   card: CardState;
   range: RepoRange;
   answer: string;
   current: () => CardState | undefined;
   merge?: MergeGate;
-  humanScope?: string;
   currentTarget?: () => string | undefined;
   why?: () => string | null;
   withMerge?: (seen: SeenGate, run: () => Promise<MergeResult>) => Promise<MergeResult>;
@@ -201,6 +202,7 @@ export function repoAction({ base, card, range, answer, current, merge, humanSco
   refresh?: () => void;
 }, io: DecisionIo = transport): OneActAction {
   const cardPath = rangeUrl(base + "/card", range);
+  const requiresHumanReview = needsHuman(merge) && humanApproveWhy(merge?.evidence?.check) === null;
   const gatePath = merge && rangeUrl(base + "/merge-gate?target=" + enc(merge.targetRef), { head: merge.head ?? undefined, base: merge.base ?? undefined });
   let mergeUncertain = false;
   const sameCard = (c: CardState | undefined) => !!c?.available && c.cardId === card.cardId && c.latest === card.latest
@@ -213,6 +215,7 @@ export function repoAction({ base, card, range, answer, current, merge, humanSco
   };
   const fresh = async () => await io.get<CardState>(cardPath);
   return {
+    ...(requiresHumanReview ? { requiresHumanReview: true } : {}),
     receive: latestVersion(card)?.answer === answer ? "already-received" : async seen => {
       if (!same(current(), seen) || cardStatusOf(latestVersion(current()), seen.seenViewHash).kind !== "open") return changed;
       const reason = blockedBy(why?.());
@@ -247,16 +250,18 @@ export function repoAction({ base, card, range, answer, current, merge, humanSco
         return "ok";
       } catch (e) { return refused(e); }
     },
-    execute: merge ? async seen => {
+    execute: merge ? async (seen, review) => {
       try {
         let g = await gateOf();
         if (!same(current(), seen)) { refresh?.(); return changed; }
         const reason = blockedBy(why?.());
         if (reason) return reason;
-        if (g && mergedStateOf(g)) { refresh?.(); return "ok"; }
+        if (mergedStateOf(g)) { refresh?.(); return { status: "hold", feedback: { text: alreadyMerged } }; }
         if (!g || reviewBasis(merge) !== reviewBasis(g) || (currentTarget && currentTarget() !== merge.targetRef)) { refresh?.(); return gateChanged; }
-        if (humanScope && needsHuman(merge) && needsHuman(g) && humanApproveWhy(g.evidence?.check) === null) {
-          const receipt = await io.post<{ id: string }>(base + "/human-review", humanReviewBody(seenGateOf(g)!, "approve", humanScope));
+        if (requiresHumanReview && needsHuman(g) && humanApproveWhy(g.evidence?.check) === null) {
+          const reviewBlock = blockedBy(humanReviewWhy(review));
+          if (reviewBlock) return reviewBlock;
+          const receipt = await io.post<{ id: string }>(base + "/human-review", humanReviewBody(seenGateOf(g)!, "approve", review!.scope));
           const after = await gateOf();
           if (!receipt?.id || !after || !after.evidence?.humanReviews.some(r =>
             r.id === receipt.id && r.fresh && r.identityVerified && r.verdict === "approve")) return "lost";
@@ -289,12 +294,15 @@ export function repoAction({ base, card, range, answer, current, merge, humanSco
       refresh?.();
       const v = latestVersion(c);
       const currentMatches = same(c, seen);
+      const g = merge ? await gateOf().catch(() => undefined) : undefined;
+      if (mergedStateOf(g)) {
+        return currentMatches && v?.answer === answer && isEffective(v)
+          ? "execute" : { reached: "unreadable", feedback: mergedElsewhere };
+      }
       if (currentMatches && v?.fresh) {
         if (v.state === "OPEN" && v.answer === null) return { reached: "none", canRetry: !why?.() };
         if (v.state === "ANSWERED" && v.answer === answer && !v.applied) return { reached: "receive", canRetry: !why?.() };
       }
-      const g = merge ? await gateOf().catch(() => undefined) : undefined;
-      if (mergedStateOf(g)) return "execute";
       if (!currentMatches || v?.answer !== answer || !v.fresh || !v.applied) return "unreadable";
       if (!merge) return "apply";
       if (!isEffective(v) || !g || mergeUncertain) return "apply";

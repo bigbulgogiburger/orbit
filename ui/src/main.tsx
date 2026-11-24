@@ -9,7 +9,7 @@ import { isLoginPath } from "./lib/login-text";
 import { ApiError, get, readSession, setCsrf, setMutationBlock, setOnSessionChanged, setOnUnauthed, setReaderBlock } from "./lib/api";
 import { SESSION_CHANGED_REASON, checkSessionChange, foreignReader, showForeignReader, submitBlocked } from "./lib/session-change";
 import { applyTheme, bumpChange, liveStore, runChangeStore, sessionChangeStore, sessionStore, toast } from "./lib/store";
-import { nextReadOrder } from "./hooks/use-api";
+import { bumpActivity, nextReadOrder } from "./hooks/use-api";
 import type { SessionChange } from "./lib/session-change";
 import type { Session } from "./lib/types";
 import { installRequiredHint } from "./lib/required-hint";
@@ -33,21 +33,30 @@ function showLogin() {
 function connect() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sessionCheck: ReturnType<typeof setTimeout> | undefined;
+  let refreshAll = false;
   es = new EventSource("/api/events");
   es.addEventListener("open", () => liveStore.set("on"));
   es.addEventListener("change", (event) => {
+    let activityOnly = false;
     try {
       const change: unknown = JSON.parse(event.data);
-      if (typeof change === "object" && change !== null && "topic" in change && change.topic === "run") {
-        const id = "id" in change && typeof change.id === "string" ? change.id : null;
-        const projectId = "projectId" in change && typeof change.projectId === "string" && change.projectId !== "" ? change.projectId : null;
-        runChangeStore.set({ id, projectId, order: nextReadOrder() });
+      if (typeof change === "object" && change !== null && "topic" in change) {
+        activityOnly = change.topic === "activity";
+        if (change.topic === "run") {
+          const id = "id" in change && typeof change.id === "string" ? change.id : null;
+          const projectId = "projectId" in change && typeof change.projectId === "string" && change.projectId !== "" ? change.projectId : null;
+          runChangeStore.set({ id, projectId, order: nextReadOrder() });
+        }
       }
     } catch { /* 형식을 못 읽어도 아래 공통 다시 읽기는 계속한다. */ }
-    // 여러 변경이 한꺼번에 와도 한 번만 다시 읽는다.
+    // 첫 알림부터 250ms 동안 모은다. 다른 주제가 섞이면 활동까지 한 번에 다시 읽는다.
+    refreshAll ||= !activityOnly;
     timer ??= setTimeout(() => {
       timer = undefined;
-      bumpChange();
+      const all = refreshAll;
+      refreshAll = false;
+      if (all) bumpChange();
+      else bumpActivity();
     }, 250);
   });
   es.addEventListener("error", () => {

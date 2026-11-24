@@ -2,12 +2,22 @@ import { confirmationChanged, freezeConfirmation, type FrozenConfirmation } from
 import type { NextStep } from "./plain.ts";
 
 export type SeenView = Readonly<{ seenViewHash: string }>;
+export type HumanReview = Readonly<{ read: boolean; scope: string }>;
+export const HUMAN_REVIEW_SCOPE_MAX = 200;
+
+export function humanReviewWhy(review: HumanReview | undefined): string | null {
+  if (review?.read !== true) return "변경을 직접 읽었는지 확인해 주세요.";
+  if (review.scope.trim() === "") return "읽은 범위를 적어 주세요.";
+  if (review.scope.length > HUMAN_REVIEW_SCOPE_MAX) return "읽은 범위를 200자 안으로 적어 주세요.";
+  return null;
+}
+
 export type OneActStep = "receive" | "apply" | "execute";
 type Refusal = "stale" | "hold" | "failed";
 type Feedback = { text: string; steps?: readonly NextStep[] };
 export type OneActWriteResult = "ok" | "lost" | Refusal | { status: Refusal; feedback: Feedback };
 type Observation = OneActStep | "none" | "execute-not-started" | "unreadable";
-type Read = { reached: Observation; canRetry?: boolean };
+type Read = { reached: Observation; canRetry?: boolean; feedback?: Feedback };
 export type OneActReadResult = Observation | Read;
 type Write = (view: SeenView) => Promise<OneActWriteResult>;
 
@@ -16,7 +26,8 @@ export type OneActAction = Readonly<{
   /** 답의 효력을 확인했을 때 "ok"를 반환한다. */
   apply: Write;
   /** "with-apply"는 기존 배포 경로에 쓴다. 적용과 요청 결과를 둘 다 확인하면 "ok"를 반환한다. */
-  execute?: Write | "with-apply";
+  execute?: ((view: SeenView, review?: HumanReview) => Promise<OneActWriteResult>) | "with-apply";
+  requiresHumanReview?: true;
   /**
    * 같은 카드 버전·답·행동의 기록을 조회한다. "none"은 답의 기록이 없음을 확인한 결과다.
    * "apply"는 효력 확인까지, "execute-not-started"는 대기·진행 중 실행도 없다는 근거까지 필요하다.
@@ -27,7 +38,8 @@ export type OneActAction = Readonly<{
 
 export type OneActState = { readonly completed: readonly OneActStep[] } & (
   | { status: "ready"; notice?: "not-recorded" }
-  | { status: "lost" | "done" | "unreadable" }
+  | { status: "lost" | "done" }
+  | { status: "unreadable"; feedback?: Feedback }
   | { status: "confirming"; changed: boolean }
   | { status: "sending"; step: OneActStep }
   | { status: Refusal; step: OneActStep; feedback?: Feedback; checking?: true }
@@ -38,6 +50,7 @@ type Attempt = {
   frozen: FrozenConfirmation<SeenView>;
   action: OneActAction;
   previous: Extract<OneActState, { status: "ready" | "partial" }>;
+  review?: HumanReview;
   interruptedAt?: OneActStep;
 };
 
@@ -67,12 +80,12 @@ export function createOneAct(onChange: (state: OneActState) => void) {
     }
   }
 
-  function readState(current: Attempt, step: OneActStep, completed: readonly OneActStep[], { reached, canRetry }: Read): OneActState {
+  function readState(current: Attempt, step: OneActStep, completed: readonly OneActStep[], { reached, canRetry, feedback }: Read): OneActState {
     if (reached === "none" && completed.length === 0) return { status: "ready", completed: [], notice: "not-recorded" };
     const count = reached === "none" || reached === "unreadable" ? 0
       : reached === "execute-not-started" ? 2 : STEPS.indexOf(reached) + 1;
     if (count === 0 || count < completed.length) {
-      return { status: "unreadable", completed };
+      return { status: "unreadable", completed, ...(feedback ? { feedback } : {}) };
     }
     const required = current.action.execute ? 3 : 2;
     const observed = STEPS.slice(0, Math.min(count, required));
@@ -94,10 +107,11 @@ export function createOneAct(onChange: (state: OneActState) => void) {
 
   async function send(current: Attempt) {
     const { action, frozen, previous } = current;
+    const { execute } = action;
     const writes: readonly [OneActStep, Write | undefined][] = [
       ["receive", typeof action.receive === "function" ? action.receive : undefined],
       ["apply", action.apply],
-      ["execute", typeof action.execute === "function" ? action.execute : undefined],
+      ["execute", typeof execute === "function" ? view => execute(view, current.review) : undefined],
     ];
     let completed: readonly OneActStep[] = action.receive === "already-received" && previous.completed.length === 0
       ? ["receive"] : previous.completed;
@@ -157,12 +171,14 @@ export function createOneAct(onChange: (state: OneActState) => void) {
     async press(viewHash: string | null, action: OneActAction, confirm: boolean) {
       if (state.status !== "ready" || !viewHash) return;
       attempt = { frozen: freezeConfirmation(() => Object.freeze({ seenViewHash: viewHash })), action, previous: state };
-      if (confirm) update({ status: "confirming", changed: false, completed: [] });
+      if (confirm || action.requiresHumanReview) update({ status: "confirming", changed: false, completed: [] });
       else await send(attempt);
     },
-    async confirm(viewHash: string | null) {
+    async confirm(viewHash: string | null, review?: HumanReview) {
       cardChanged(viewHash);
       if (state.status !== "confirming" || state.changed || attempt === null) return;
+      if (attempt.action.requiresHumanReview && humanReviewWhy(review) !== null) return;
+      attempt.review = review && Object.freeze({ ...review });
       await send(attempt);
     },
     cancel() {
@@ -171,7 +187,7 @@ export function createOneAct(onChange: (state: OneActState) => void) {
     async resume(viewHash: string | null, confirm: boolean) {
       if (state.status !== "partial" || attempt === null || !canResume(viewHash)) return;
       attempt = { ...attempt, previous: state };
-      if (confirm) update({ status: "confirming", changed: false, completed: state.completed });
+      if (confirm || attempt.action.requiresHumanReview) update({ status: "confirming", changed: false, completed: state.completed });
       else await send(attempt);
     },
     continueExecution(viewHash: string | null) {

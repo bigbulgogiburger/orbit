@@ -149,6 +149,10 @@ if (tool === "docker") {
     process.exit(2);
   }
   const remoteCmd = argv.slice(i + 2);
+  if (typeof s.failure === "string") {
+    process.stderr.write(s.failure + "\n");
+    process.exit(255);
+  }
   if (s.fail === true || (typeof s.failOn === "string" && remoteCmd.includes(s.failOn))) {
     process.stderr.write(`ssh: connect to host ${argv[i]} port 22: Connection refused\n`);
     process.exit(255);

@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as oneAct from "../../ui/src/lib/one-act.ts";
 import { errorView } from "../../ui/src/lib/plain.ts";
+import { apiHarness } from "../helpers/use-api-mock.ts";
 
 const source = readFileSync(new URL("../../ui/src/components/one-act.tsx", import.meta.url), "utf8");
 const { code } = transformSync(source, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" });
@@ -21,7 +22,7 @@ function harness(primaryAction: oneAct.OneActAction, sourceText = source) {
     useState(initial: unknown) {
       const i = hook++;
       if (!(i in slots)) slots[i] = typeof initial === "function" ? initial() : initial;
-      return [slots[i], (next: unknown) => { slots[i] = next; }];
+      return [slots[i], (next: unknown) => { slots[i] = typeof next === "function" ? next(slots[i]) : next; }];
     },
     useRef(initial: unknown) { return react.useState({ current: initial })[0]; },
     useId: () => "why",
@@ -102,6 +103,91 @@ test("기록 없음 안내와 새 시도가 함께 보여요", async () => {
 
 const mergeConfirm = { title: "main 에 merge 할까요?", body: "되돌릴 수 없어요.", label: "merge" };
 
+test("RF1 B2: 활동 알림이 와도 열린 merge 확인 단추가 그대로 켜져 있어요", async () => {
+  const api = apiHarness();
+  const gatePath = "/api/projects/p/repos/r/merge-gate", cardPath = "/api/projects/p/repos/r/card";
+  const gate = api.mount(), card = api.mount();
+  gate.render(gatePath); card.render(cardPath);
+  for (const req of api.requests) req.resolve({});
+  await new Promise(setImmediate);
+
+  let writes = 0;
+  const h = harness({ receive: async () => { writes++; return "ok"; }, apply: async () => "ok", read: async () => "none" });
+  Object.assign(h.props.primary, { confirm: mergeConfirm });
+  h.render();
+  await h.click("Button", "승인하고 main 에 merge");
+  for (let second = 1; second <= 20; second++) {
+    api.advance(1000);
+    api.bumpActivity!();
+    const confirmationPending = card.render(cardPath).refreshing || gate.render(gatePath).refreshing;
+    Object.assign(h.props, { confirmationPending });
+    h.render();
+    assert.equal(h.find("AlertDialogAction", "merge")?.props.disabled, false);
+  }
+  assert.equal(api.requests.length, 2);
+  assert.equal(writes, 0);
+  await h.click("AlertDialogAction", "merge");
+  assert.equal(writes, 1);
+});
+
+test("RF1 B1: merge 확인 창은 직접 읽었다는 체크와 범위를 받을 때까지 보내지 않아요", async () => {
+  const writes: unknown[] = [];
+  const h = harness({
+    requiresHumanReview: true,
+    receive: async () => { writes.push("receive"); return "ok"; },
+    apply: async () => { writes.push("apply"); return "ok"; },
+    execute: async (_seen, review) => { writes.push(review); return "ok"; },
+    read: async () => "none",
+  });
+  Object.assign(h.props.primary, { confirm: mergeConfirm });
+  h.render();
+  await h.click("Button", "승인하고 main 에 merge");
+  const check = h.find("Checkbox")!;
+  const scope = h.find("Input")!;
+  assert.equal(check.props.checked, false);
+  assert.equal(scope.props.value, "");
+  assert.equal(scope.props.maxLength, 200);
+  assert.ok(h.find("Why", "변경을 직접 읽었는지 확인해 주세요."));
+  const confirm = () => h.find("AlertDialogAction", "merge")!;
+  const blocked = () => {
+    assert.equal(confirm().props.disabled, true);
+    confirm().props.onClick({ preventDefault() {} });
+    assert.deepEqual(writes, []);
+  };
+  blocked();
+  check.props.onCheckedChange(true);
+  h.render();
+  blocked();
+  assert.ok(h.find("Why", "읽은 범위를 적어 주세요."));
+  const text = "diff와 검사 결과를 읽었어요";
+  scope.props.onChange({ target: { value: text } });
+  h.render();
+  assert.equal(confirm().props.disabled, false);
+  // 취소 뒤 다시 열면 이전 확인이 다음 시도에 섞이지 않아요.
+  h.find("AlertDialog")!.props.onOpenChange(false);
+  h.render();
+  await h.click("Button", "승인하고 main 에 merge");
+  assert.equal(h.find("Checkbox")!.props.checked, false);
+  assert.equal(h.find("Input")!.props.value, "");
+  h.find("Checkbox")!.props.onCheckedChange(true);
+  h.find("Input")!.props.onChange({ target: { value: text } });
+  h.render();
+  await h.click("AlertDialogAction", "merge");
+  assert.deepEqual(JSON.parse(JSON.stringify(writes)), ["receive", "apply", { read: true, scope: text }]);
+});
+
+test("RF1 B7: 다른 경로에서 merge된 변경은 이 카드의 완료로 보여 주지 않아요", async () => {
+  const reason = "이 변경은 이미 대상 branch 에 들어가 있어요. 이 카드로 한 일은 아니에요.";
+  const h = harness({
+    receive: async () => "lost", apply: async () => assert.fail("적용 요청"),
+    read: async () => ({ reached: "unreadable", feedback: { text: reason } }),
+  });
+  await h.click("Button", "승인하고 main 에 merge");
+  assert.ok(h.find("p", reason));
+  assert.equal(h.find("span", "✓"), undefined);
+  assert.ok(h.find("Button", "다시 읽기"));
+});
+
 async function assertChangedConfirm(sourceText = source) {
   let writes = 0;
   const h = harness({ receive: async () => { writes++; return "ok"; }, apply: async () => "ok", read: async () => "none" }, sourceText);
@@ -152,7 +238,7 @@ test("약화 사본 두 개는 변경 안내와 낡은 요청 차단 시험에�
 
   const writes = source
     .replace("useLayoutEffect(() => machine.cardChanged(confirmHash), [machine, confirmHash, status]);", "")
-    .replace(/onClick=\{e => \{\s*if \(confirmBlocked[^]*?else void machine\.confirm\(confirmHash\);/, "onClick={e => { void machine.confirm(seen?.viewHash ?? null);");
+    .replace(/onClick=\{e => \{\s*if \(confirmBlocked[^]*?else void machine\.confirm\(confirmHash,[^;]+\);/, "onClick={e => { void machine.confirm(seen?.viewHash ?? null);");
   assert.notEqual(writes, waits);
   assert.match(writes, /void machine\.confirm\(seen\?\.viewHash/);
   await assert.rejects(assertChangedConfirm(writes), /1 !== 0/);

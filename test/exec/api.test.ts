@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { main } from "../../src/cli/main.ts";
 import { listAudit } from "../../src/core/audit.ts";
-import { type ExecLocation, findLocation, listLocations } from "../../src/exec/index.ts";
+import { type ExecLocation, createLocation, findLocation, listLocations } from "../../src/exec/index.ts";
+import { prepareSshPin } from "../../src/exec/ssh-pin.ts";
 import { type Person, addPerson, createProject, getProject, setMember } from "../../src/org/projects.ts";
 import { tmp } from "../runner/helpers.ts";
 import { cleanup, client, login, memApp, serve } from "../web/helpers.ts";
@@ -31,6 +32,28 @@ async function world() {
 }
 
 type Overview = { locations: (ExecLocation & { usedBy: { id: string; name: string }[] })[]; doctor: Record<string, unknown>; projects: { id: string; execLocation: string; kind: string | null; isolated: boolean; known: boolean }[] };
+
+test("RF2 a damaged SSH pin leaves the locations list and owner deletion usable, but execution still holds", async () => {
+  const { app, owner, viewer, as } = await world();
+  const config = { host: "fixture.invalid", remoteRoot: "/srv/repo" };
+  const broken = createLocation(app, { name: "broken-pin", kind: "ssh", config }, owner.id);
+  const legacy = createLocation(app, { name: "legacy-ssh", kind: "ssh", config }, owner.id);
+  assert.equal(broken.kind, "ssh");
+  app.db.prepare("UPDATE exec_locations SET ssh_pin = ? WHERE id = ?").run('{"key":"damaged fixture"}', broken.id);
+  const api = await as(owner);
+  const list = await api.get("/api/exec-locations");
+  assert.equal(list.status, 200);
+  const locations = (list.json as { locations: { id: string; hostKeyUnreadable?: boolean; hostKey?: unknown }[] }).locations;
+  const row = locations.find(l => l.id === broken.id);
+  assert.equal(row?.hostKeyUnreadable, true);
+  assert.equal(row?.hostKey, undefined);
+  assert.ok(locations.some(l => l.id === legacy.id && l.hostKeyUnreadable === undefined));
+  assert.doesNotMatch(list.text, /damaged fixture/);
+  await assert.rejects(prepareSshPin(app, broken), { code: "HOLD" });
+  assert.equal((await (await as(viewer)).del(`/api/exec-locations/${broken.id}`)).status, 403);
+  assert.equal((await api.del(`/api/exec-locations/${broken.id}`)).status, 200);
+  assert.equal(findLocation(app, broken.id), null);
+});
 
 test("owner: 만들기(docker 격리·ssh 격리 아님) → 목록 → 프로젝트에 고르기 → 쓰는 중이면 지우기 409 → 바꾼 뒤 지우기", async () => {
   const { app, owner, p, as } = await world();

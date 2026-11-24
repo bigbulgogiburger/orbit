@@ -91,7 +91,7 @@ test("ORB-270 칸 이름이 있는 저장 거절은 그 단계·칸으로 - 해�
   assert.equal(fieldProblem("모니터링 설정 또는 명령의 모양이 허용 목록과 맞지 않아요"), null);
   const ui = readFileSync(new URL("../../ui/src/pages/observe-wizard.tsx", import.meta.url), "utf8");
   assert.match(ui, /if \(mapped\) showErrors\(\{ \[mapped\.key\]: mapped\.text \}, \["target", "lines"\]\.includes\(mapped\.key\) \? 3 : 1\);/);
-  assert.match(ui, /else setNotice\("요청 결과를 확인하지 못했어요/);
+  assert.match(ui, /else if \(!message\) message = "요청 결과를 확인하지 못했어요[^"]*";\s*setNotice\(message\);/);
   // ORB-367: 칸 아래 오류는 공용 Field 의 error(role="alert") 로 그 칸에 묶인다
   assert.match(ui, /const fieldError = \(key: string\) => errors\[key\] \?\? \(recovery\?\.field === key \? recovery\.reason : undefined\);/);
   assert.match(ui, /<ServerInput\s+id=\{fid\(key\)\}[^\n]*\r?\n\s+onChange=\{value => change\(key, value\)\} error=\{fieldError\(key\)\}/);

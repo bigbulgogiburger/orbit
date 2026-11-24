@@ -3,7 +3,7 @@ import test from "node:test";
 import { ApiError } from "../../ui/src/lib/api.ts";
 import { createOneAct } from "../../ui/src/lib/one-act.ts";
 import { approvalAction, approvalDecisionWhy, observeBudgetBlock, repoAction, type DecisionIo } from "../../ui/src/lib/one-act-card.ts";
-import type { Approval, CardState } from "../../ui/src/lib/types.ts";
+import type { Approval, CardState, CardVersion } from "../../ui/src/lib/types.ts";
 import type { MergeGate } from "../../ui/src/lib/merge-gate.ts";
 
 const time = "2026-11-24T00:00:00Z";
@@ -186,9 +186,22 @@ for (const outcome of ["merge", "human-review", "hold"]) test(`두 번 눌러 �
   const startGate: MergeGate = humanReview ? { ...gate, reasons: ["NO_REVIEW"], verdict: "HOLD",
     evidence: { ...gate.evidence!, check: { ...gate.evidence!.check, receiptId: "check" } } } : gate;
   await machine.press(hash, repoAction({ base, card, range: {}, answer: "approve", current: () => current, merge: startGate,
-    humanScope: humanReview ? "변경 전체(diff)를 직접 읽었어요" : undefined }, io), true);
+  }, io), true);
   assert.equal(calls.length, 0);
-  await machine.confirm(hash);
+  if (humanReview) {
+    const scope = "변경 전체와 회귀 시험 결과를 읽었어요";
+    for (const review of [undefined, { read: false, scope }, { read: true, scope: "" }, { read: true, scope: "  " },
+      { read: true, scope: "x".repeat(201) }]) {
+      await machine.confirm(hash, review);
+      assert.equal(machine.state.status, "confirming");
+      assert.deepEqual(calls, []);
+    }
+    await machine.confirm(hash, { read: true, scope });
+    assert.equal((calls.find(call => call.path.endsWith("/human-review"))?.body as { checkedScope: string }).checkedScope, scope);
+    assert.deepEqual(calls.slice(0, 2).map(call => Object.keys(call.body as object).sort()), [
+      ["answer", "cardId", "seenViewHash", "version"], ["cardId", "seenViewHash", "version"],
+    ]);
+  } else await machine.confirm(hash);
   assert.deepEqual(calls.map(w => w.path), ["/repo/card/answer", "/repo/card/apply", ...(humanReview ? ["/repo/human-review"] : []), ...(held ? [] : ["/repo/merge"])]);
   assert.equal((calls[1]?.body as { seenViewHash: string }).seenViewHash, hash);
   if (held) {
@@ -198,6 +211,41 @@ for (const outcome of ["merge", "human-review", "hold"]) test(`두 번 눌러 �
     assert.equal((calls.at(-1)?.body as { seenGateHash: string }).seenGateHash, "gate-after-apply");
     assert.equal(machine.state.status, "done");
   }
+});
+
+test("RF1 B7: 이미 merge된 변경을 다시 읽을 때 같은 카드의 효력부터 확인해요", async () => {
+  const version: CardVersion = { version: 1, state: "APPLIED", answer: "approve", fresh: true, applied: true, identityVerified: true,
+    answeredBy: "reviewer", expiredReason: null, staleReason: null, issuedViewHash: hash };
+  const view = { head: "head", base: "base", tree: "tree" } as NonNullable<CardState["view"]>;
+  const card = { available: true, cardId: "card", latest: 1, viewHash: hash, view, versions: [version] } as CardState;
+  const gate: MergeGate = {
+    head: view.head, base: view.base, headTree: view.tree, targetOid: view.base,
+    gateHash: "merged-gate", targetRef: "refs/heads/main", verdict: "HOLD", reasons: [], evidence: null,
+    blockers: [{ code: "ALREADY_MERGED", message: "이미 합친 변경이에요" }],
+    mergedRecord: { targetRef: "refs/heads/main", newOid: "new", at: time },
+    checkedOut: null, explain: [], notes: [], projectId: "project", resultTree: null, changeId: "change",
+    policy: null, requiredScopes: [], branches: ["refs/heads/main"], recentMerges: [],
+  };
+  let current = card;
+  const { calls, io } = network(path => path.includes("/merge-gate") ? gate : current, () => assert.fail("다시 읽는 중에 썼어요"));
+  const action = repoAction({ base: "/repo", card, range: {}, answer: "approve", current: () => current, merge: gate }, io);
+  const seen = { seenViewHash: hash };
+  const reason = "이 변경은 이미 대상 branch 에 들어가 있어요. 이 카드로 한 일은 아니에요.";
+  assert.equal(await action.read(seen), "execute");
+  for (const latest of [
+    { ...version, state: "OPEN", answer: null, applied: false },
+    { ...version, state: "ANSWERED", applied: false },
+    { ...version, state: "ANSWERED" },
+    { ...version, identityVerified: false },
+    { ...version, fresh: false },
+    { ...version, answer: "reject" },
+  ] as const) {
+    current = { ...card, versions: [latest] };
+    assert.deepEqual(await action.read(seen), { reached: "unreadable", feedback: { text: reason } });
+  }
+  current = { ...card, viewHash: "other-view" };
+  assert.deepEqual(await action.read(seen), { reached: "unreadable", feedback: { text: reason } });
+  assert.equal(calls.length, 0);
 });
 
 test("확정 거절 뒤는 상태를 다시 읽기 전까지 다시 보내지 않아요", async () => {

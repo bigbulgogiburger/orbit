@@ -392,6 +392,37 @@ test("REMOVED-5 location doctor failure: reason and the fix button show without 
   assert.equal(walk(viewer.render()).some((n) => fnName(n) === "SuggestContext"), false, "엔진 바꾸기는 전체 owner 에게만");
 });
 
+test("RF2 doctor badge reports reachability only for connection failures", () => {
+  const badge = (kind: string, reason: string, unreachable?: true) => {
+    const l = { id: "exec", name: "exec", kind, config: {}, usedBy: [], lastDoctor: { kind, ok: false, reason, unreachable } };
+    const row = screen("pages/exec.tsx", "LocationRow", { l, owner: true, onChange() {} }).nodes().find(n => n.type === "ListRow")!;
+    return walk(row.props.badges).find(n => n.type === "StateBadge")?.props.text ?? "";
+  };
+  for (const [kind, reason] of [
+    ["ssh", "원격 저장소를 찾지 못했어요"], ["ssh", "확인한 서버와 달라요"], ["ssh", "설치 안 됨"],
+    ["ssh", "로그인 정보를 받지 않았어요"], ["docker", "설치 안 됨"], ["docker", "원격 엔진은 쓸 수 없어요"],
+  ] as const) {
+    const text = badge(kind, reason);
+    assert.doesNotMatch(text, /닿지 못/, reason);
+    assert.equal(text, "확인에 실패했어요", reason);
+  }
+  assert.match(badge("ssh", "포트를 확인해 주세요", true), /원격에 닿지 못/);
+  assert.match(badge("docker", "엔진이 꺼져 있어요", true), /엔진에 닿지 못/);
+});
+
+test("RF2 a row with an unreadable server key shows its warning and owner delete control", () => {
+  const l = { id: "broken", name: "broken", kind: "ssh", config: {}, usedBy: [], hostKeyUnreadable: true,
+    lastDoctor: { kind: "ssh", ok: true, reason: null } };
+  const ui = screen("pages/exec.tsx", "LocationRow", { l, owner: true, onChange() {} });
+  const row = ui.nodes().find(n => n.type === "ListRow")!;
+  const badges = walk(row.props.badges).filter(n => n.type === "StateBadge");
+  assert.ok(badges.some(n => n.props.text === "서버 열쇠를 읽지 못했어요"));
+  assert.ok(!badges.some(n => n.props.k === "pass"));
+  row.props.onClick();
+  const expanded = ui.nodes().find(n => n.props.hidden === false)!;
+  assert.ok(walk(expanded).some(n => n.type === "ActionButton" && text(n).includes("지우기")));
+});
+
 test("TEXT-5 execution environment keeps developer terms docker·ssh·bridge·docker context", () => {
   const e = source("pages/exec.tsx");
   const wizard = source("pages/exec-add.tsx");

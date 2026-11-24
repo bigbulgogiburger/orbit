@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { OrbitError } from "../../src/core/errors.ts";
 import { setSecret } from "../../src/deploy/credentials.ts";
+import { jobParameters } from "../../src/deploy/job-config.ts";
 import { verifyTarget } from "../../src/deploy/operations.ts";
 import { getTarget, lastVerify, saveTarget } from "../../src/deploy/store.ts";
 import { addPerson } from "../../src/org/projects.ts";
@@ -50,6 +51,10 @@ test("Jenkins verify projects four rule types, strips secret values, and only us
       define("example.IntegerParameterDefinition", "COUNT", "<defaultValue>3</defaultValue>"),
       define("hudson.model.PasswordParameterDefinition", "PASSWORD", `<defaultValue>${secret}</defaultValue><choices><string>${secret}</string></choices>`),
       define("hudson.model.StringParameterDefinition", "PLAIN", `<defaultValue>${token}</defaultValue>`),
+      ...["DB_PASSWD", "PWD", "APP_PASS", "SIGNING_KEY"].map(name =>
+        define("hudson.model.StringParameterDefinition", name, `<defaultValue>${secret}</defaultValue>`)),
+      define("hudson.model.StringParameterDefinition", "BYPASS", "<defaultValue>no</defaultValue>"),
+      define("hudson.model.ChoiceParameterDefinition", "REGION", `<choices><string>${token}</string><string>seoul</string></choices>`),
     ].join("");
     w.state.xml = `<project><description>discarded raw Jenkins body</description><properties><hudson.model.ParametersDefinitionProperty><parameterDefinitions>${definitions}</parameterDefinitions></hudson.model.ParametersDefinitionProperty></properties></project>`;
     const gets = w.state.gets;
@@ -62,9 +67,22 @@ test("Jenkins verify projects four rule types, strips secret values, and only us
       { name: "DRY_RUN", type: "fixed", default: "true" }, { name: "ENV", type: "enum", choices: ["staging", "prod"], default: "staging" },
       { name: "NOTE", type: "string", default: "ready & waiting" }, { name: "COUNT", type: "integer", default: "3" },
       { name: "PASSWORD", type: "secret" }, { name: "PLAIN", type: "string" },
+      ...["DB_PASSWD", "PWD", "APP_PASS", "SIGNING_KEY"].map(name => ({ name, type: "secret" })),
+      { name: "BYPASS", type: "string", default: "no" }, { name: "REGION", type: "enum", choices: ["seoul"] },
     ]);
     for (const raw of [token, secret, "discarded raw Jenkins body"]) assert.ok(!JSON.stringify(result).includes(raw));
   } finally { await w.close(); }
+});
+
+test("RF2 job parameter definitions exclude token-shaped defaults and choices at the response boundary", () => {
+  const token = "11" + "c".repeat(32);
+  const xml = `<project><properties><hudson.model.ParametersDefinitionProperty><parameterDefinitions>
+    <StringParameterDefinition><name>LABEL</name><defaultValue>note: ${token}</defaultValue></StringParameterDefinition>
+    <ChoiceParameterDefinition><name>ENV</name><choices><string>${token}</string><string>staging</string></choices></ChoiceParameterDefinition>
+    </parameterDefinitions></hudson.model.ParametersDefinitionProperty></properties></project>`;
+  assert.deepEqual(jobParameters(xml, "project", () => true), [
+    { name: "LABEL", type: "string" }, { name: "ENV", type: "enum", choices: ["staging"] },
+  ]);
 });
 
 test("Jenkins verify reports denied authentication, missing job, or unread definitions with fixed stage states", async () => {

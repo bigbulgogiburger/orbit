@@ -135,14 +135,21 @@ test("S6 decision rows are links for viewers and distinguish receipt from effect
   const received = att("apply", "#/approvals/c2", "접수된 카드");
   const nodes = home({ viewer: true, dir: { attention: { ...attention([received]), readOnlyDecisions: [open] } } });
   const rows = decisionRows(nodes);
-  assert.deepEqual(decisionLinks(nodes).map(r => r.props.href), [open.href, received.href]);
-  assert.match(textOf(rows[0]), /‘청구 안내’를 merge 할까요\?/);
+  assert.deepEqual(decisionLinks(nodes).map(r => r.props.href), [received.href, open.href]);
+  assert.deepEqual(decisionLinks(nodes).map(r => textOf(r)), ["이어서 적용", "보기"]);
+  assert.match(textOf(rows[1]), /‘청구 안내’를 merge 할까요\?/);
+  assert.equal(nodes.find(n => n.type === "ListGroup" && n.props.title === "결정")?.props.count, 1);
+  assert.equal(nodes.find(n => n.type === "ListGroup" && n.props.title === "볼 수 있는 결정")?.props.count, 1);
+  assert.match(headline(nodes), /1건/);
+  const onlyReadOnly = home({ viewer: true, dir: { attention: { ...attention([]), readOnlyDecisions: [open] } } });
+  assert.deepEqual(decisionLinks(onlyReadOnly).map(r => textOf(r)), ["보기"]);
+  assert.doesNotMatch(headline(onlyReadOnly), /결정.*1건/);
   assert.match(textOf(decisionRows(home({ dir: { attention: attention([{ ...open, title: "새 작업" }]) } }))[0]), /‘새 작업’을 merge 할까요\?/);
   assert.equal(isEffective(last), false);
   assert.equal(isEffective({ ...last, applied: true }), false, "적용 플래그만으로 효력이 생기면 안 된다");
   assert.equal(isEffective({ ...last, state: "APPLIED", applied: true }), true);
   assert.ok(nodes.some(n => n.type === "StateBadge" && n.props.k === "answered"));
-  assert.doesNotMatch(textOf(rows[1]), /효력 있음|검사 .*통과|리뷰 지적/);
+  assert.doesNotMatch(textOf(rows[0]), /효력 있음|검사 .*통과|리뷰 지적/);
   for (const row of rows) assert.doesNotMatch(JSON.stringify(row.children), /"type":"(?:button|ActionButton)"/);
 });
 

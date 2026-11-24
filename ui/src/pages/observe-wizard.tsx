@@ -242,20 +242,22 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const needsVault = f.mode !== "alias" && (f.auth === "key-content" || f.auth === "password" || !!f.passphrase);
   const vaultWhy = needsVault && !vault?.ok ? "이 PC의 시크릿 저장소를 쓸 수 없어요. 키 파일 경로나 ssh-agent를 써 주세요." : undefined;
 
-  const handle = async (stage: string, task: () => Promise<void>) => {
+  const handle = async (stage: string, task: () => Promise<void>, credentialsPending?: () => boolean) => {
     if (pending.current) return;
     pending.current = true;
     setRunning(stage);
     setNotice("");
     try { await task(); }
     catch (error) {
+      let message = credentialsPending?.() ? "로그인에 쓸 값을 다시 넣어 주세요." : "";
       const detail = error instanceof ApiError ? error.detail as { field?: string; reason?: string } | undefined : undefined;
       const mapped = error instanceof ApiError ? fieldProblem(error.message) : null;
       if (detail?.field === "path" && error instanceof ApiError) showErrors({ path: error.message }, 1);
       else if (detail?.field === "name") showErrors({ name: "같은 이름의 서버가 있어요. 다른 이름을 써 주세요." }, 3);
       else if (mapped) showErrors({ [mapped.key]: mapped.text }, ["target", "lines"].includes(mapped.key) ? 3 : 1);
       else if (stage === "read" || stage === "finish") setReadFailure({ stage, timedOut: error instanceof ReadTimeout || detail?.reason === "timeout" });
-      else setNotice("요청 결과를 확인하지 못했어요. 잠시 뒤 다시 시험해 주세요.");
+      else if (!message) message = "요청 결과를 확인하지 못했어요. 잠시 뒤 다시 시험해 주세요.";
+      setNotice(message);
     } finally { pending.current = false; setRunning(null); announce(""); }
   };
   const pollProgress = (path: string, accepts: (step: NonNullable<ProbeProgress["step"]>) => boolean) => {
@@ -282,7 +284,8 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
       finally { clearInterval(timer); }
     });
   };
-  const probe = async (sourceId: string, read: boolean, supplied = f.fingerprint ?? "", deadline?: number) => {
+  const probe = async (sourceId: string, read: boolean, supplied = f.fingerprint ?? "",
+    confirmed?: { fingerprint: string; compared: boolean }, deadline?: number) => {
     const path = sourcePath(sourceId) + "/probe";
     setErrors({});
     setRecovery(null);
@@ -291,6 +294,8 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
     let answer: { steps: readonly SshProbeStep[] };
     try { answer = await (deadline === undefined ? send() : waitForRead(send, deadline)); }
     finally { stop(); }
+    setComparison(null);
+    if (!read) setHostEvidence("");
     if (!Array.isArray(answer?.steps) || answer.steps.length !== testSteps.length ||
         answer.steps.some((row, i) => row?.step !== testSteps[i]?.[0] || !["ok", "blocked", "skipped", "unknown"].includes(row.state))) {
       setRows([]);
@@ -300,7 +305,12 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
     setHostTimeouts(n => answer.steps.some(row => row.step === "hostkey" && row.reason === "hostkey-timeout") ? n + 1 : 0);
     const checked = answer.steps.find(r => r.step === "hostkey" && r.state === "ok")?.hostKey;
     if (checked) setSource(old => old && { ...old, hostKey: { fingerprint: checked.fingerprint } });
-    if (!read && supplied && checked) setHostEvidence("붙여 넣은 지문과 같아요.");
+    if (!read && checked) {
+      if (supplied && checked.fingerprint === supplied) setHostEvidence("붙여 넣은 지문과 같아요.");
+      else if (confirmed && checked.fingerprint === confirmed.fingerprint) {
+        setHostEvidence(confirmed.compared ? "붙여 넣은 값과 같아요." : "처음 붙을 때 확인했어요.");
+      }
+    }
     if (!read && answer.steps.some(r => r.step === "auth" && r.state === "ok")) goStep(3, sourceId);
     else if (!read) requestAnimationFrame(() => testList.current?.focus());
   };
@@ -337,7 +347,12 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
     if (!agents.some(a => a.id === f.agentId)) missing.agentId = "맡을 에이전트를 골라 주세요.";
     if (Object.keys(missing).length) { showErrors(missing, 1); return; }
     setRecovery(null);
+    const secrets = f.mode === "alias" ? [] : credentials.filter(key => !!f[key] &&
+      (key === "key" ? f.auth === "key-content" : key === "password" ? f.auth === "password" : ["key-file", "key-content"].includes(f.auth!)))
+      .map(key => [key, f[key]!] as const);
+    let stored = 0;
     void handle("resolve", async () => {
+      setF(old => ({ ...old, key: "", password: "", passphrase: "" }));
       const hasPassphrase = !!f.passphrase || sameAuth && !!previousAuth?.passphrase;
       const auth = f.auth === "key-file" ? { kind: f.auth, path: f.path!.trim(), passphrase: hasPassphrase }
         : f.auth === "key-content" ? { kind: f.auth, passphrase: hasPassphrase } : { kind: f.auth };
@@ -359,16 +374,14 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
         setSource(old => old && { ...old, connection: changed.connection, hostKey: changed.hostKey, pendingHost: changed.pendingHost });
       }
       savedTarget.current = signature;
-      const secretFields = f.mode === "alias" ? [] : credentials.filter(key => !!f[key] &&
-        (key === "key" ? f.auth === "key-content" : key === "password" ? f.auth === "password" : ["key-file", "key-content"].includes(f.auth!)));
-      for (const key of secretFields) {
-        await api("PUT", sourcePath(saved.id) + "/secret", { field: key, value: f[key] });
-        setF(old => ({ ...old, [key]: "" }));
+      for (const [key, value] of secrets) {
+        await api("PUT", sourcePath(saved.id) + "/secret", { field: key, value });
+        stored++;
         setSource(old => old && { ...old, secretPresent: { ...old.secretPresent, [key]: true } });
       }
       goStep(2, saved.id);
       await probe(saved.id, false);
-    });
+    }, () => stored < secrets.length);
   };
 
   const edit = (field: string, editStep: number, reason: string) => {
@@ -392,7 +405,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           next: <div className="space-y-1">
             {mismatch && <p>주소가 맞는지, 값을 어느 인스턴스에서 받았는지 확인해 주세요.</p>}
             <p className="font-mono text-xs">{algorithm} · {fingerprintPreview(fingerprint)}</p>
-            <FingerprintMatch algorithm={algorithm} fingerprint={fingerprint} onCompared={setComparison} />
+            <FingerprintMatch key={fingerprint} algorithm={algorithm} fingerprint={fingerprint} onCompared={setComparison} />
             {mismatch && <Button variant="outline" size="sm" onClick={() => edit(targetField, 1, "서버가 보낸 값이 붙여 넣은 값과 달라요.")}>주소 고치기</Button>}
           </div>,
           action: !mismatch ? <Button size="sm" disabled={!!running || !id} onClick={() => {
@@ -400,9 +413,8 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
             testList.current?.focus();
             void handle("auth", async () => {
               await post(sourcePath(id) + "/confirm-host", { fingerprint });
-              setHostEvidence(comparison === "same" ? "붙여 넣은 값과 같아요." : "처음 붙을 때 확인했어요.");
               announce("서버를 확인했어요. 로그인을 시험해요.");
-              await probe(id, false, "");
+              await probe(id, false, "", { fingerprint, compared: comparison === "same" });
             });
           }}>맞아요, 계속</Button> : undefined,
         };
@@ -456,7 +468,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
         log, sudo: f.sudo === "on", metrics,
         setup: { name: f.name!.trim(), agentId: f.agentId, autoDiagnose: f.auto === "on", ...(f.regex ? { errorPattern: f.regex } : {}) },
       }), deadline);
-      await probe(id, true, "", deadline);
+      await probe(id, true, "", undefined, deadline);
     });
   };
 

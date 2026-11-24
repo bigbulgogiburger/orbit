@@ -22,6 +22,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
   const contexts = new Map<string, { slots: unknown[]; index: number }>();
   const focused: string[] = [];
   const frames: (() => void)[] = [];
+  let nextId = 0;
   let current = { slots: [] as unknown[], index: 0 };
   const react = {
     useState: (initial: unknown): [unknown, StateSetter] => {
@@ -33,14 +34,14 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     useRef: (initial: unknown) => react.useState(() => ({ current: initial }))[0],
     useEffect() {},
     useLayoutEffect() {},
-    useId: () => "field-",
+    useId: () => react.useState(() => `field-${++nextId}`)[0],
     cloneElement: (node: Node, props: Node["props"]): Node => ({ ...node, props: { ...node.props, ...props } }),
   };
   const mocks: Record<string, unknown> = {
     react, "@/lib/observe": observe, "@/lib/form-why": formWhy, "@/lib/plain": plain, "@/lib/empty": empty,
     "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": wizard,
     "@/lib/store": { useStore: () => null, bumpChange() {}, toast() {} }, "@/lib/folders": folders,
-    "@/lib/api": { ApiError: Error, enc: encodeURIComponent, post: async (path: string, body: unknown) => options.onPost?.(path, body),
+    "@/lib/api": { ApiError, enc: encodeURIComponent, post: async (path: string, body: unknown) => options.onPost?.(path, body),
       get: async (path: string) => options.onGet?.(path),
       api: async (method: string, path: string, body: unknown) => options.onApi?.(method, path, body) },
     "@/components/observe-metrics": { defaultMetrics: () => ({ enabled: true }), metricWizardErrors: () => ({}) },
@@ -87,6 +88,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
       if (!node || typeof node !== "object" || !("children" in node)) return;
       const n = node as Node;
       if (typeof n.type === "function") {
+        if (n.props.key !== undefined) path += "." + n.props.key;
         if (!contexts.has(path)) contexts.set(path, { slots: [], index: 0 });
         current = contexts.get(path)!;
         current.index = 0;
@@ -486,6 +488,96 @@ test("S4 fix5 a pasted matching fingerprint finishes the read and recovers a del
   await ui.settle();
   assert.match(text(), /fixture 연결을 마쳤어요/);
   assert.match(text(), /CPU 10%.*메모리 20%.*디스크 30%/);
+});
+
+test("RF2 clears SSH credentials during a pending create, patch or vault write and asks for them again on failure", async () => {
+  for (const stage of ["POST", "PATCH", "PUT"]) {
+    const kind = stage === "PATCH" ? "key-content" : "password";
+    const label = kind === "password" ? "SSH 비밀번호" : "개인 키 내용";
+    const secret = kind === "password" ? "fixture-ssh-password" : "fixture-key-content";
+    const draft = { id: "src", name: "fixture", projectId: "test", setupPending: true,
+      connection: { kind: "ssh", target: { host: "fixture.invalid", user: "reader", port: 22, auth: { kind } }, log: { kind: "journalctl" } } };
+    let pendingStage = "";
+    let rejectWrite!: (error: Error) => void;
+    const wait = new Promise<never>((_, reject) => { rejectWrite = reject; });
+    const ui = mount(monitorFiles, "ObserveWizard", {
+      query: new URLSearchParams("step=1"), vault: { ok: true }, ...(stage === "PATCH" ? { initial: draft } : {}),
+    }, {
+      onPost: (path, body) => {
+        assert.equal(path, "/api/observe/sources");
+        assert.ok(!JSON.stringify(body).includes(secret));
+        if (stage === "POST") pendingStage = "POST";
+        return stage === "POST" ? wait : draft;
+      },
+      onApi: (method, path, body) => {
+        assert.equal(method, stage);
+        if (method === "PUT") {
+          assert.ok(path.endsWith("/secret"));
+          assert.equal(body.value, secret);
+        } else assert.ok(!JSON.stringify(body).includes(secret));
+        pendingStage = method;
+        return wait;
+      },
+    });
+    if (stage !== "PATCH") {
+      ui.click("칸에 직접 쓸게요");
+      ui.change("서버 주소", "fixture.invalid");
+      ui.change("사용자 이름", "reader");
+      ui.change("로그인 방법", kind);
+    }
+    ui.change(label, secret);
+    ui.click("연결 시험하기");
+    await ui.settle();
+    try {
+      assert.equal(pendingStage, stage, "the request is still pending");
+      assert.equal(ui.field(label).value, "", stage);
+    }
+    finally {
+      rejectWrite(new Error("fixture write failed"));
+      await ui.settle();
+    }
+    assert.equal(ui.field(label).value, "", stage);
+    assert.match(ui.nodes.map(textOf).join(" "), /다시 넣어 주세요/, stage);
+  }
+});
+
+test("RF2 retesting the server with a new key discards the old fingerprint comparison", async () => {
+  const a = "SHA256:" + "E".repeat(43);
+  const b = "SHA256:" + "B".repeat(43);
+  let fingerprint = a;
+  const confirmed: string[] = [];
+  const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } }, {
+    onPost: (path, body) => {
+      if (path.endsWith("/confirm-host")) { confirmed.push(body.fingerprint); return {}; }
+      if (path.endsWith("/probe")) {
+        const reply = stepReply(confirmed.length > 0);
+        reply.steps[2]!.hostKey!.fingerprint = fingerprint;
+        return reply;
+      }
+      return { id: "src", name: "fixture", projectId: "test", connection: body.connection };
+    },
+  });
+  ui.paste(pasteLabel, "ssh -i /fixture/key.pem reader@fixture.invalid");
+  ui.click("연결 시험하기");
+  await ui.settle();
+  const field = "서버 관리자나 AWS 가 알려 준 지문";
+  ui.paste(field, a);
+  const visible = () => ui.nodes.map(textOf).join(" ");
+  assert.match(visible(), /붙여 넣은 값과 서버가 보낸 값이 같아요/);
+  ui.click("이전");
+  fingerprint = b;
+  ui.click("연결 시험하기");
+  await ui.settle();
+  assert.equal(ui.field(field).value, "");
+  assert.doesNotMatch(visible(), /같아요/);
+  assert.match(visible(), new RegExp(b));
+  assert.deepEqual(confirmed, []);
+  ui.click("맞아요, 계속");
+  await ui.settle();
+  assert.deepEqual(confirmed, [b]);
+  ui.click("이전");
+  assert.match(visible(), /처음 붙을 때 확인했어요/);
+  assert.doesNotMatch(visible(), /붙여 넣은 값과 같아요/);
 });
 
 test("ORB-412 SSH wizard returns focus to the user error and makes no write for duplicate credentials", () => {
