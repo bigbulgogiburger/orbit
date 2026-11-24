@@ -46,6 +46,11 @@ test("Jenkins verify projects four rule types, strips secret values, and only us
       define("hudson.model.StringParameterDefinition", "ORBIT_DEPLOYMENT_ID", ""),
       define("hudson.model.StringParameterDefinition", "ORBIT_COMMIT", ""),
       define("hudson.model.BooleanParameterDefinition", "DRY_RUN", "<defaultValue>true</defaultValue>"),
+      define("hudson.model.BooleanParameterDefinition", "SKIP_PASS", "<defaultValue>false</defaultValue>"),
+      define("hudson.model.BooleanParameterDefinition", "UNSAFE_KEY", `<defaultValue>${token}</defaultValue>`),
+      define("example.credentials.IntegerParameterDefinition", "KEY_COUNT", "<defaultValue>2</defaultValue>"),
+      define("hudson.model.ChoiceParameterDefinition", "SORT_KEY", `<choices><string>${token}</string><string>date</string><string>name</string></choices>`),
+      define("hudson.model.ChoiceParameterDefinition", "FILTER_KEY", "<choices><string>new</string><string>old</string></choices>"),
       define("hudson.model.ChoiceParameterDefinition", "ENV", '<choices class="java.util.Arrays$ArrayList"><a class="string-array"><string>staging</string><string>prod</string></a></choices>'),
       define("hudson.model.StringParameterDefinition", "NOTE", "<defaultValue>ready &amp; waiting</defaultValue>"),
       define("example.IntegerParameterDefinition", "COUNT", "<defaultValue>3</defaultValue>"),
@@ -66,7 +71,11 @@ test("Jenkins verify projects four rule types, strips secret values, and only us
     assert.deepEqual(result.verification.steps.map(s => [s.step, s.state]), [["reach", "ok"], ["auth", "ok"], ["job", "ok"], ["parameters", "ok"]]);
     assert.deepEqual(result.parameters, w.target.parameters, "configured send rules retain their original field");
     assert.deepEqual(result.verification.parameters.filter(p => !p.name.startsWith("ORBIT_")), [
-      { name: "DRY_RUN", type: "fixed", default: "true" }, { name: "ENV", type: "enum", choices: ["staging", "prod"], default: "staging" },
+      { name: "DRY_RUN", type: "fixed", default: "true" }, { name: "SKIP_PASS", type: "fixed", default: "false" },
+      { name: "UNSAFE_KEY", type: "fixed" }, { name: "KEY_COUNT", type: "integer", default: "2" },
+      { name: "SORT_KEY", type: "enum", choices: ["date", "name"] },
+      { name: "FILTER_KEY", type: "enum", choices: ["new", "old"], default: "new" },
+      { name: "ENV", type: "enum", choices: ["staging", "prod"], default: "staging" },
       { name: "NOTE", type: "string", default: "ready & waiting" }, { name: "COUNT", type: "integer", default: "3" },
       { name: "PASSWORD", type: "secret" }, { name: "DEPLOY_AUTH", type: "secret" }, { name: "PLAIN", type: "string" },
       ...["DB_PASSWD", "PWD", "APP_PASS", "SIGNING_KEY", "CACHE_KEY"].map(name => ({ name, type: "string", defaultHidden: true })),

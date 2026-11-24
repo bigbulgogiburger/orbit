@@ -29,7 +29,7 @@ type ResultStatus = Exclude<OneActState["status"], "ready" | "confirming" | "sen
 type ResultCopy = { title: string; detail?: string; tone?: "ok" | "warn" };
 type ChoiceSlot = "primary" | "defer" | "reject" | "applyOnly";
 export type ConfirmationEvidence = { scope: string; checks: string; review: string };
-type ConfirmationView = { viewHash: string | null; id?: string; evidence?: ConfirmationEvidence };
+type ConfirmationView = { viewHash: string | null; id?: string; gateHash?: string; evidence?: ConfirmationEvidence };
 
 type OneActProps = {
   viewHash: string | null;
@@ -39,6 +39,7 @@ type OneActProps = {
   applyOnly?: OneActChoice;
   hideReady?: boolean;
   confirmationId?: string;
+  confirmationGateHash?: string;
   confirmationEvidence?: ConfirmationEvidence;
   confirmationPending?: boolean;
   checkConfirmation?: () => Promise<ConfirmationView>;
@@ -68,8 +69,13 @@ const APPLIED_PARTIAL_COPY = { title: "답을 적용했어요.", detail: "그다
 const APPLIED_CHANGED_COPY = { title: "답을 적용했어요.", detail: "카드가 바뀌었어요. 바뀐 내용을 확인해 주세요." };
 const CHANGED_PARTIAL_COPY = { title: "답만 기록됐어요.", detail: "카드가 바뀌었어요. 바뀐 내용을 보고 다시 정해 주세요." };
 const UNCERTAIN_PARTIAL_COPY = { title: "답이 기록됐어요.", detail: "그다음 일의 결과는 아직 확인하지 못했어요." };
-const CONFIRM_WAIT_MS = 8000;
 const EMPTY_REVIEW: HumanReview = { read: false, scope: "" };
+
+function viewChanged(before: ConfirmationView | undefined, after: ConfirmationView): boolean {
+  return (after.viewHash !== null && before?.viewHash !== after.viewHash) ||
+    (after.id !== undefined && before?.id !== after.id) ||
+    (after.gateHash !== undefined && before?.gateHash !== after.gateHash);
+}
 
 function evidenceChange(before: ConfirmationView | undefined, after: ConfirmationView): string {
   if (before?.evidence && after.evidence) {
@@ -81,7 +87,9 @@ function evidenceChange(before: ConfirmationView | undefined, after: Confirmatio
     if (checked) return "검사 기록이나 정책이 바뀌었어요.";
     if (reviewed) return "AI 리뷰나 사람 검토 기록이 바뀌었어요.";
   }
-  return before?.id !== after.id ? "카드의 버전이나 merge 대상이 바뀌었어요." : "카드에 담긴 근거가 바뀌었어요.";
+  if (after.id !== undefined && before?.id !== after.id) return "카드의 버전이나 merge 대상이 바뀌었어요.";
+  if (after.gateHash !== undefined && before?.gateHash !== after.gateHash) return "merge 판정이 바뀌었어요.";
+  return "카드에 담긴 근거가 바뀌었어요.";
 }
 
 function PlanList({ plan, state }: { plan: readonly PlanLine[]; state?: OneActState }) {
@@ -109,14 +117,14 @@ function PlanList({ plan, state }: { plan: readonly PlanLine[]; state?: OneActSt
 /** 같은 카드의 내용을 다시 읽는 동안 이 부품을 유지한다. 새 카드에는 새 부품을 쓴다. */
 export function OneAct({
   viewHash, primary, defer, reject, applyOnly, disabledReason, recommendation, resultCopy, resultDetails, resultActions,
-  onResultShown, hideReady, confirmationId, confirmationEvidence, confirmationPending = false, checkConfirmation, onReviewChange,
+  onResultShown, hideReady, confirmationId, confirmationGateHash, confirmationEvidence, confirmationPending = false, checkConfirmation, onReviewChange,
   canReleaseStop, onStateChange,
 }: OneActProps) {
   const [state, setState] = useState<OneActState>({ status: "ready", completed: [] });
   const [machine] = useState(() => createOneAct(next => { setState(next); onStateChange?.(next); }));
   const [selection, setSelection] = useState<{ slot: ChoiceSlot; choice: OneActChoice; confirm?: ConfirmText; seen: ConfirmationView } | null>(null);
   const [checkedView, setCheckedView] = useState<ConfirmationView>();
-  const [slowConfirmation, setSlowConfirmation] = useState(false);
+  const [readingStale, setReadingStale] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [humanReview, setHumanReview] = useState(EMPTY_REVIEW);
   const reasonId = useId();
@@ -141,15 +149,16 @@ export function OneAct({
   const primaryReason = reason ?? primary.disabledReason;
   const selectedChoice = selection && { primary, defer, reject, applyOnly }[selection.slot];
   const activeReason = ready ? primaryReason : reason ?? (selectedChoice ?? choice).disabledReason;
-  const currentView: ConfirmationView = { viewHash, id: confirmationId, evidence: confirmationEvidence };
+  const currentView: ConfirmationView = { viewHash, id: confirmationId, gateHash: confirmationGateHash, evidence: confirmationEvidence };
   const seen = selection?.seen;
   const reviewView = asking && checkedView ? checkedView : currentView;
-  const identityChanged = asking && reviewView.id !== undefined && seen?.id !== reviewView.id;
-  const confirmHash = asking ? identityChanged ? null : reviewView.viewHash ?? seen?.viewHash ?? null : viewHash;
-  const changed = asking && (state.changed || identityChanged || (reviewView.viewHash !== null && seen?.viewHash !== reviewView.viewHash));
+  const changed = asking && (state.changed || viewChanged(seen, reviewView));
+  const staleAwaitingRead = status === "stale" && confirm !== undefined && !readingStale;
+  const confirmHash = asking ? changed ? null : seen?.viewHash ?? null : staleAwaitingRead ? null : viewHash;
+  const refreshedIdentity = readingStale && viewChanged(seen, currentView);
   const needsReview = choice.action.requiresHumanReview === true;
   const reviewReason = needsReview ? humanReviewWhy(humanReview) : null;
-  const confirmBlocked = changed || confirmationPending || !viewHash || Boolean(activeReason || reviewReason);
+  const confirmBlocked = changed || !viewHash || Boolean(activeReason || reviewReason);
   const canResume = machine.canResume(viewHash);
   const resumeChanged = state.status === "partial" && state.canResume && !canResume;
   const canExecute = machine.canExecute(viewHash);
@@ -167,20 +176,12 @@ export function OneAct({
       : status === "unreadable" && state.feedback ? { title: state.feedback.text } :
         (status === "done" ? choice.done : undefined) ?? resultCopy?.[status] ?? partialCopy ?? RESULT_COPY[status];
 
-  useLayoutEffect(() => machine.cardChanged(confirmHash), [machine, confirmHash, status]);
-  useEffect(() => {
-    if (!asking || changed || !confirmationPending) {
-      setSlowConfirmation(false);
-      return;
-    }
-    const timer = setTimeout(() => setSlowConfirmation(true), CONFIRM_WAIT_MS);
-    return () => clearTimeout(timer);
-  }, [asking, changed, confirmationPending]);
+  useLayoutEffect(() => machine.cardChanged(confirmHash, refreshedIdentity), [machine, confirmHash, refreshedIdentity, status]);
   useEffect(() => {
     if (!asking || changed || !confirmationPending || !checkLatest.current) return;
     let open = true;
     void checkLatest.current().then(next => {
-      if (open && next.viewHash && (next.viewHash !== seen?.viewHash || next.id !== seen?.id)) setCheckedView(next);
+      if (open && next.viewHash && viewChanged(seen, next)) setCheckedView(next);
     }, () => {});
     return () => { open = false; };
   }, [asking, changed, confirmationPending, seen]);
@@ -205,6 +206,7 @@ export function OneAct({
     if (reason || next.disabledReason || machine.state.status !== "ready") return;
     opener.current = button;
     setCheckedView(undefined);
+    setReadingStale(false);
     setHumanReview(EMPTY_REVIEW);
     setSelection({ slot, choice: next, confirm: config, seen: currentView });
     void machine.press(viewHash, next.action, config !== undefined);
@@ -290,7 +292,10 @@ export function OneAct({
           )}
           {!sessionChanged && (refusal || state.status === "partial" || state.status === "unreadable") && (
             <Button type="button" variant="outline" size="sm" disabled={checking} aria-busy={checking || undefined}
-              onClick={() => void machine.readAgain()}>
+              onClick={() => {
+                if (state.status === "stale") setReadingStale(true);
+                void machine.readAgain();
+              }}>
               {checking ? "읽는 중…" : state.status === "stale" ? "바뀐 내용 보기" : "다시 읽기"}
             </Button>
           )}
@@ -334,15 +339,14 @@ export function OneAct({
               <b>카드가 바뀌어서 멈췄어요.</b>
               <p>{evidenceChange(seen, reviewView)}</p>
             </Notice>}
-            {!changed && (slowConfirmation ? <p role="status" className="text-sm">확인이 오래 걸려요. 닫고 카드를 다시 열어 주세요.</p>
-              : <Why id={reviewId + "-reason"} why={activeReason ?? reviewReason} />)}
+            {!changed && <Why id={reviewId + "-reason"} why={activeReason ?? reviewReason} />}
             <AlertDialogFooter className="grid grid-cols-2 min-[480px]:flex min-[480px]:justify-end">
               <AlertDialogCancel onClick={changed && onReviewChange ? () => {
                 viewChangeClicked.current = true;
                 onReviewChange();
-              } : undefined}>{changed ? "바뀐 내용 보기" : slowConfirmation ? "닫기" : "취소"}</AlertDialogCancel>
+              } : undefined}>{changed ? "바뀐 내용 보기" : "취소"}</AlertDialogCancel>
               <AlertDialogAction variant="destructive" disabled={!asking || confirmBlocked}
-                aria-describedby={reviewReason && !changed && !slowConfirmation ? reviewId + "-reason" : undefined}
+                aria-describedby={!changed && (activeReason || reviewReason) ? reviewId + "-reason" : undefined}
                 onClick={e => {
                   if (confirmBlocked || machine.state.status !== "confirming" || machine.state.changed) {
                     e.preventDefault();

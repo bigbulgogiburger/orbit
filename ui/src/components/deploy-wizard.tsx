@@ -98,6 +98,7 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
   const active = useRef(true);
   const pending = useRef(false);
   const heading = useRef<HTMLDivElement>(null);
+  const addressFocus = useRef<"endpoint" | "job" | null>(null);
   useEffect(() => { active.current = true; return () => { active.current = false; }; }, []);
 
   const paste = useConnectPaste({ endpoint, job }, fields => {
@@ -129,8 +130,12 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
   const step = completed ? 4 : Math.min(/^[1-4]$/.test(requestedStep ?? "") ? Number(requestedStep) : 1, maxStep);
   useEffect(() => {
     window.scrollTo(0, 0);
-    heading.current?.focus({ preventScroll: true });
-  }, [step]);
+    const field = step === 1 && addressFocus.current;
+    if (field) {
+      addressFocus.current = null;
+      document.getElementById(id + field)?.focus();
+    } else heading.current?.focus({ preventScroll: true });
+  }, [id, step]);
   useEffect(() => { if (step !== 2) setEntered({ username: false, token: false }); }, [step]);
 
   const go = (next: number) => { location.hash = deployWizardHref(projectId, next, draft?.id); };
@@ -258,9 +263,16 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
   const backAction = { label: "이전", onClick: () => go(step - 1), disabled: busy };
   const resultRows = jenkinsRows(rows, busy, proofMode === "manual").map(row => {
     if (row.state !== "fail" && (row.state !== "unknown" || row.step !== "parameters" || proofMode)) return row;
-    const fix = row.step === "reach" || row.step === "job" ? () => go(1) : () => token.current?.focus();
+    const missingJob = row.reason === "job-not-found";
+    const fix = () => {
+      if (row.step === "auth") token.current?.focus();
+      else {
+        addressFocus.current = missingJob ? "job" : "endpoint";
+        go(1);
+      }
+    };
     return { ...row, controls: <>
-      {row.step !== "parameters" && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={fix}>{row.step === "auth" ? "토큰 다시 넣기" : "주소 고치기"}</Button>}
+      {row.step !== "parameters" && <Button type="button" size="sm" variant="outline" disabled={busy} onClick={fix}>{row.step === "auth" ? "토큰 다시 넣기" : missingJob ? "job 주소 고치기" : "주소 고치기"}</Button>}
       <Button type="button" size="sm" variant="outline" disabled={!!(proofBusy || loginWhy)} onClick={() => void runTest()}>다시 시험</Button>
     </> };
   });

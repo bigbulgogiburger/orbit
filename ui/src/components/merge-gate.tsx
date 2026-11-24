@@ -47,7 +47,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
     gate.reload();
     bumpChange();
   };
-  const guard = <T,>(f: SeenGate, p: Promise<T>): Promise<T> =>
+  const guard = <T,>(f: SeenGate, p: Promise<T>, merge = false): Promise<T> =>
     p.catch((e: unknown) => {
       // 거절 코드(GATE_CHANGED: …)는 화면 글에서 떼어지므로 원문(raw)으로 고른다(ORB-260).
       const m = (e as { raw?: unknown } | null)?.raw || (e as { message?: unknown } | null)?.message;
@@ -56,7 +56,8 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
       if (!message.startsWith("MERGE_IN_PROGRESS: ")) updateRefusal({ hash: f.gateHash, text });
       refresh();
       // 글만 바꾸고 status·code 는 지킨다 — 409 면 공통 알림의 「새로 읽기」 단추가 그대로 붙는다(묶음 B2: ORB-256)
-      const out: Error & { status?: unknown; code?: unknown } = new Error(text);
+      const changed = merge && /^(GATE_CHANGED|TARGET_MOVED):/.test(message);
+      const out: Error & { status?: unknown; code?: unknown } = new Error(changed ? `카드가 바뀌어서 멈췄어요. ${text}` : text);
       if (e !== null && typeof e === "object") {
         out.status = (e as { status?: unknown }).status;
         out.code = (e as { code?: unknown }).code;
@@ -108,7 +109,9 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
   const latestResult = confirmedMerge ?? lastResult;
   const last = latestResult && latestResult.targetRef === g.targetRef &&
     (settling || latestResult.newOid === merged?.newOid) ? latestResult : null;
-  const mergeReady = !mergeInProgress && canSubmitMerge(g, gate.refreshing, settling);
+  const mergeReady = !mergeInProgress && canSubmitMerge(g, false, settling);
+  const mergeSeen = () => seenGateOf(g);
+  const mergeChanged = (f: SeenGate | null) => changedSince(f, mergeSeen());
   const branch = branchName(g.targetRef);
   const ev = g.evidence;
   // 사람 검토 '검토함'은 이 변경의 최신 검사 영수증이 있어야 서버가 받는다 — 없으면 미리 끄고 이유와 「검사 실행」을 보인다(ORB-253).
@@ -374,10 +377,15 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
             variant="outline"
             busyLabel="merge 중…"
             progressing={merging}
-            freeze={seenNow}
-            changed={changed}
-            staleNote={gateChangedText(g)}
-            onAct={(f) => (f === null || changed(f) ? stale() : withMergeRequest(base, f, () => guard(f, post<MergeResult>(`${base}/merge`, mergeBody(f)))))}
+            freeze={mergeSeen}
+            changed={mergeChanged}
+            staleNote={<>카드가 바뀌어서 멈췄어요. {gateChangedText(g)}</>}
+            onAct={f => {
+              if (f === null) return stale();
+              if (mergeChanged(f)) return Promise.reject(new Error(`카드가 바뀌어서 멈췄어요. ${gateChangedText(g)}`));
+              if (!canSubmitMerge(g, false, settling)) return stale();
+              return withMergeRequest(base, f, () => guard(f, post<MergeResult>(`${base}/merge`, mergeBody(f)), true));
+            }}
             confirmTitle={`${branch} 에 합칠까요?`}
             confirm={`head ${short(g.head, 10)} 를 ${branch} 에 합쳐요(merge 커밋을 새로 만들어요). 누르면 서버가 판정을 다시 하고, 그 사이 바뀌었으면 합치지 않아요.`}
             confirmLabel="merge"

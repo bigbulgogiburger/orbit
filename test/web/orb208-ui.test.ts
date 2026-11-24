@@ -144,7 +144,7 @@ test("ORB-208-enter enterAction - Enter 보내기 · Shift+Enter 줄바꿈 · �
 
 // ── 8 게이트 다시 읽는 중 ──
 
-test("ORB-208-refresh useApi 는 refreshing 을 더하고, 머지 게이트 머리에 '다시 확인 중…' - merge 버튼 조건은 그대로", () => {
+test("ORB-208-refresh 머지 게이트의 다시 확인 안내와 마지막으로 읽은 판정으로 merge 버튼을 그린다", () => {
   const hook = ui("hooks/use-api.ts");
   assert.match(hook, /refreshing: boolean/);
   assert.match(hook, /const refreshing = path !== null && data !== undefined && inflight\.path === path && inflight\.settled < inflight\.started;/);
@@ -152,7 +152,7 @@ test("ORB-208-refresh useApi 는 refreshing 을 더하고, 머지 게이트 머�
   assert.match(s, /\{gate\.refreshing && \(/);
   assert.match(s, /다시 확인 중…/);
   assert.match(s, /disabled=\{!mergeReady\}/, "merge 단추가 판정에 연동되지 않았다");
-  assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, gate\.refreshing, settling\)/);
+  assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, false, settling\)/);
 });
 
 const settle = () => new Promise<void>((resolve) => setImmediate(resolve));

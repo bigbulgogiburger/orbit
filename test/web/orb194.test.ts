@@ -159,7 +159,7 @@ test("ORB-194-C: 칸 맨 위는 합친 상태를 먼저 보이고(merge commit·
   assert.match(s, /<When iso=\{merged\.at\}/);
   // 병합 기록이 있으면 접고, 합칠 것이 없는 변경(기록 없음)도 접는다(ORB-318) — 그 밖에는 그대로 펼친다
   assert.match(s, /\{gate\.refreshing \? null : merged \? \(\s*<details(?![^>]*\bopen\b)[^>]*>\s*<summary[^>]*>[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*\) : nothing \? \([\s\S]*?<details(?![^>]*\bopen\b)[^>]*data-testid="nothing-to-merge"[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*<\/>\s*\) : \(\s*warnings\s*\)\}/);
-  assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, gate\.refreshing, settling\);/);
+  assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, false, settling\);/);
   assert.match(s, /disabled=\{!mergeReady\}/, "merge 단추가 현재 판정에 연결된다");
   const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(s)?.[1] ?? "";
   assert.match(summary, /합친 뒤에 남은 안내/);

@@ -159,7 +159,7 @@ test("ORB-252 거절 판단: GATE_CHANGED·TARGET_MOVED 는 코드 접두 없는
 });
 
 /** 머지 게이트 칸을 진짜 소스로 그린다(React 없이 — jsx 를 객체로). useState 는 순서대로 미리 준 값. */
-function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, body: unknown) => Promise<unknown>) {
+function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, body: unknown) => Promise<unknown>, refreshing = false) {
   const module = { exports: {} as Record<string, any> };
   const sets: unknown[][] = Array.from({ length: 8 }, () => []);
   let i = 0;
@@ -182,7 +182,7 @@ function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, bo
       return names;
     },
   });
-  const tree = module.exports.MergeGatePanel({ base: "/api/x", gate: { data: gate, error: null, refreshing: false, reload: () => reloads.push(1) }, setTarget() {} });
+  const tree = module.exports.MergeGatePanel({ base: "/api/x", gate: { data: gate, error: null, refreshing, reload: () => reloads.push(1) }, setTarget() {} });
   return { tree, sets, reloads };
 }
 const flat = (n: any): any[] => (Array.isArray(n) ? n.flatMap(flat) : n === null || typeof n !== "object" ? [] : [n, ...(n.children ?? []).flatMap(flat)]);
@@ -190,6 +190,25 @@ const textOf = (n: any): string => (Array.isArray(n) ? n.map(textOf).join("") : 
 const mergeButton = (tree: any) => flat(tree).find((n) => n.type === "ActionButton" && n.props.confirmLabel === "merge");
 // MergeGatePanel 의 useState 순서: scope, reason, last, refusal
 const REFUSAL_SLOT = 3;
+
+test("RF1 F1 direct merge retains the seen gate during refresh and surfaces a stale server refusal", async () => {
+  const writes: unknown[] = [];
+  const post = async (_path: string, body: unknown) => {
+    writes.push(body);
+    throw Object.assign(new Error("GATE_CHANGED: 그 사이 판정이 바뀌었어요."), { status: 409 });
+  };
+  const before = mergeButton(renderPanel(PASS, [], post).tree);
+  const frozen = before.props.freeze();
+  const pending = mergeButton(renderPanel(PASS, [], post, true).tree);
+  assert.equal(pending.props.disabled, false);
+  assert.equal(pending.props.changed(frozen), false);
+  await assert.rejects(pending.props.onAct(frozen), /카드가 바뀌어서 멈췄어요/);
+  assert.deepEqual(writes, [{ head: PASS.head, base: PASS.base, target: PASS.targetRef, seenGateHash: PASS.gateHash }]);
+  const moved = mergeButton(renderPanel({ ...PASS, gateHash: "new" }, [], post).tree);
+  assert.equal(moved.props.changed(frozen), true);
+  await assert.rejects(moved.props.onAct(frozen), /카드가 바뀌어서 멈췄어요/);
+  assert.equal(writes.length, 1);
+});
 
 test("ORB-252 화면: 「merge」이 GATE_CHANGED 로 거절되면 그 판정으로 거절을 기억하고 곧바로 다시 읽는다 - 알림은 한국어 이유만", async () => {
   const { tree, sets, reloads } = renderPanel(PASS, [], async () => {

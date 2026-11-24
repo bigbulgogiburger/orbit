@@ -19,10 +19,12 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
   projects?: unknown[]; sources?: unknown[]; onPost?: (path: string, body: any) => unknown; onApi?: (method: string, path: string, body: any) => unknown;
   onGet?: (path: string) => unknown;
   overrides?: Record<string, unknown>;
+  runEffects?: boolean;
 } = {}) {
   const contexts = new Map<string, { slots: unknown[]; index: number }>();
   const focused: string[] = [];
   const frames: (() => void)[] = [];
+  const effects: (() => void)[] = [];
   let nextId = 0;
   let current = { slots: [] as unknown[], index: 0 };
   const react = {
@@ -33,7 +35,14 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
       return [slots[index], (next) => { slots[index] = typeof next === "function" ? next(slots[index]) : next; }];
     },
     useRef: (initial: unknown) => react.useState(() => ({ current: initial }))[0],
-    useEffect() {},
+    useEffect(run: () => (() => void) | void, deps: unknown[]) {
+      if (!options.runEffects) return;
+      const [before, set] = react.useState(undefined);
+      const previous = before as { deps: unknown[]; cleanup?: () => void } | undefined;
+      if (!previous || deps.some((value, i) => !Object.is(previous.deps[i], value))) {
+        effects.push(() => { previous?.cleanup?.(); set({ deps, cleanup: run() }); });
+      }
+    },
     useLayoutEffect() {},
     useId: () => react.useState(() => `field-${++nextId}`)[0],
     cloneElement: (node: Node, props: Node["props"]): Node => ({ ...node, props: { ...node.props, ...props } }),
@@ -69,6 +78,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     const code = src(file) + (file === files[0] ? `\nexport { ${entry} as testEntry };` : "");
     runInNewContext(transformSync(code, { loader: file.endsWith(".tsx") ? "tsx" : "ts", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
       module, exports: module.exports, Fragment: "Fragment", URL, URLSearchParams, console, location,
+      window: { scrollTo() {} },
       document: { getElementById: (id: string) => nodes.some(n => n.props.id === id) ? { focus: () => focused.push(id) } : null },
       history: { replaceState() {} }, setInterval, clearInterval, setTimeout, clearTimeout, Date,
       requestAnimationFrame(callback: () => void) { frames.push(callback); },
@@ -100,6 +110,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
       walk(n.children, path);
     };
     walk({ type: load(files[0]!).testEntry, props, children: [] }, "root");
+    for (const effect of effects.splice(0)) effect();
     for (const frame of frames.splice(0)) frame();
   };
   const field = (label: string) => {
@@ -813,4 +824,30 @@ test("S5 vault failure clears the input and stops before verify without showing 
   assert.equal(ui.field("API 토큰").ref.current.value, "");
   assert.equal(ui.nodes.filter(n => n.props["data-state"] === "ok").length, 0);
   assert.equal(ui.nodes.filter(n => n.props["data-state"] === "fail").length, 1);
+});
+
+test("RF1 F3 missing job recovery opens step one and focuses the job path", async () => {
+  for (const [step, reason, label, field] of [
+    ["job", "job-not-found", "job 주소 고치기", "job"],
+    ["reach", "unreachable", "주소 고치기", "Jenkins 주소"],
+  ]) {
+    const props = { projectId: "test", requestedStep: "2", back: "#/projects/test", initialTarget: {
+      ...existingTarget, name: "staging", endpoint: "https://ci.example", job: "old",
+      version: 3, credentialRevision: 2, configHash: null, secrets: { username: true, token: true },
+    } };
+    let tested = 0;
+    const ui = mount(jenkins, "DeployWizard", props, { runEffects: true, onPost: () => {
+      tested++;
+      throw new ApiError(409, { code: "HOLD", message: "시험을 마치지 못했어요.", detail: { steps: [{ step, state: "blocked", reason }] } });
+    } });
+    ui.click("연결 시험");
+    await ui.settle();
+    assert.ok(ui.nodes.some(n => n.type === "Button" && textOf(n) === "다시 시험"));
+    ui.click(label!);
+    assert.match(ui.location.hash, /step=1/);
+    props.requestedStep = "1";
+    ui.render();
+    assert.equal(ui.focused.at(-1), ui.field(field!).id);
+    assert.equal(tested, 1);
+  }
 });

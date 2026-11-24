@@ -15,8 +15,6 @@ function harness(primaryAction: oneAct.OneActAction, sourceText = source) {
   const slots: unknown[] = [];
   let hook = 0;
   let pendingLayout: (() => void)[] = [];
-  const timeouts = new Map<number, { delay: number; run: () => void }>();
-  let timerId = 0;
   let tree: Node;
   const react = {
     useState(initial: unknown) {
@@ -41,8 +39,6 @@ function harness(primaryAction: oneAct.OneActAction, sourceText = source) {
   runInNewContext(sourceText === source ? code : transformSync(sourceText, { loader: "tsx", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Fragment: "Fragment",
     setInterval, clearInterval,
-    setTimeout: (run: () => void, delay: number) => { timeouts.set(++timerId, { run, delay }); return timerId; },
-    clearTimeout: (id: number) => timeouts.delete(id),
     jsx: (type: string, props: Node["props"] | null, ...children: Node["children"]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "react") return react;
@@ -91,7 +87,7 @@ function harness(primaryAction: oneAct.OneActAction, sourceText = source) {
     render();
   }
   render();
-  return { props, render, click, find, timeouts };
+  return { props, render, click, find };
 }
 
 test("기록 없음 안내와 새 시도가 함께 보여요", async () => {
@@ -237,27 +233,112 @@ test("약화 사본 두 개는 변경 안내와 낡은 요청 차단 시험에�
   await assert.rejects(assertChangedConfirm(waits), assert.AssertionError);
 
   const writes = source
-    .replace("useLayoutEffect(() => machine.cardChanged(confirmHash), [machine, confirmHash, status]);", "")
+    .replace(/useLayoutEffect\(\(\) => machine\.cardChanged\(confirmHash,[^;]+;/, "")
     .replace(/onClick=\{e => \{\s*if \(confirmBlocked[^]*?else void machine\.confirm\(confirmHash,[^;]+\);/, "onClick={e => { void machine.confirm(seen?.viewHash ?? null);");
   assert.notEqual(writes, waits);
   assert.match(writes, /void machine\.confirm\(seen\?\.viewHash/);
   await assert.rejects(assertChangedConfirm(writes), /1 !== 0/);
 });
 
-test("같은 해시를 오래 확인하면 닫고 다시 열 길을 보여요", async () => {
-  const h = harness({ receive: async () => "ok", apply: async () => "ok", read: async () => "none" });
+test("RF1 F1 pending refresh leaves a reviewed confirmation enabled for six seconds", async () => {
+  const api = apiHarness();
+  const card = api.mount();
+  const path = "/api/projects/p/repos/r/card";
+  card.render(path);
+  api.requests[0]!.resolve({});
+  await new Promise(setImmediate);
+  const writes: unknown[] = [];
+  const h = harness({ requiresHumanReview: true, receive: async seen => { writes.push(seen); return "ok"; }, apply: async () => "ok", read: async () => "none" });
   Object.assign(h.props.primary, { confirm: mergeConfirm });
   h.render();
   await h.click("Button", "승인하고 main 에 merge");
-  Object.assign(h.props, { confirmationPending: true });
+  h.find("Checkbox")!.props.onCheckedChange(true);
+  h.find("Input")!.props.onChange({ target: { value: "변경과 검사 결과" } });
+  card.render(path, 1);
+  assert.equal(api.requests.length, 2);
+  for (let second = 0; second <= 6; second++) {
+    const read = card.render(path, 1);
+    assert.equal(read.refreshing, true);
+    Object.assign(h.props, { confirmationPending: read.refreshing });
+    h.render();
+    assert.equal(h.find("AlertDialogAction", "merge")?.props.disabled, false);
+    api.advance(1000);
+  }
+  await h.click("AlertDialogAction", "merge");
+  assert.deepEqual(writes, [{ seenViewHash: "current-view" }]);
+});
+
+test("RF1 F1 changed gate hash blocks even when card id, version and view stay the same", async () => {
+  const h = harness({ receive: async () => { assert.fail("stale merge wrote"); }, apply: async () => "ok", read: async () => "none" });
+  Object.assign(h.props.primary, { confirm: mergeConfirm });
+  Object.assign(h.props, { confirmationId: "card:1", confirmationGateHash: "gate-before" });
   h.render();
-  const timer = [...h.timeouts.values()].find(entry => entry.delay === 8000);
-  assert.ok(timer);
-  timer.run();
+  await h.click("Button", "승인하고 main 에 merge");
+  Object.assign(h.props, { confirmationGateHash: "gate-after" });
   h.render();
-  assert.ok(h.find("p", "확인이 오래 걸려요. 닫고 카드를 다시 열어 주세요."));
-  assert.ok(h.find("AlertDialogCancel", "닫기"));
   assert.equal(h.find("AlertDialogAction", "merge")?.props.disabled, true);
+  assert.ok(h.find("b", "카드가 바뀌어서 멈췄어요."));
+  assert.ok(h.find("p", "merge 판정이 바뀌었어요."));
+});
+
+test("RF1 F1 a failed read blocks the open confirmation and its click handler", async () => {
+  let writes = 0;
+  const h = harness({ receive: async () => { writes++; return "ok"; }, apply: async () => "ok", read: async () => "none" });
+  Object.assign(h.props.primary, { confirm: mergeConfirm });
+  Object.assign(h.props, { viewHash: null });
+  h.render();
+  assert.equal(h.find("Button", "승인하고 main 에 merge")?.props.disabled, true);
+  Object.assign(h.props, { viewHash: "current-view" });
+  h.render();
+  await h.click("Button", "승인하고 main 에 merge");
+  Object.assign(h.props, { disabledReason: "카드를 읽지 못했어요. 다시 읽어 주세요." });
+  h.render();
+  const button = h.find("AlertDialogAction", "merge")!;
+  assert.equal(button.props.disabled, true);
+  button.props.onClick({ preventDefault() {} });
+  await new Promise(setImmediate);
+  assert.equal(writes, 0);
+});
+
+test("RF1 F1 stale write feedback remains visible even when refresh already found another gate", async () => {
+  const h = harness({
+    receive: async () => {
+      Object.assign(h.props, { confirmationGateHash: "new-gate", viewHash: "new-view" });
+      return { status: "stale", feedback: { text: "서버 판정이 달라졌어요." } };
+    },
+    apply: async () => { assert.fail("stale approval was applied"); },
+    read: async () => "unreadable",
+  });
+  Object.assign(h.props.primary, { confirm: mergeConfirm });
+  Object.assign(h.props, { confirmationPending: true, confirmationGateHash: "old-gate" });
+  h.render();
+  await h.click("Button", "승인하고 main 에 merge");
+  await h.click("AlertDialogAction", "merge");
+  h.render();
+  assert.ok(h.find("p", "카드가 바뀌어서 멈췄어요."));
+  await h.click("Button", "바뀐 내용 보기");
+  h.render();
+  assert.ok(h.find("Button", "승인하고 main 에 merge"));
+});
+
+test("RF1 F1 rereading a stale gate can recover even when the view hash stays the same", async () => {
+  const h = harness({
+    receive: async () => "stale",
+    apply: async () => { assert.fail("stale approval was applied"); },
+    read: async () => {
+      Object.assign(h.props, { confirmationGateHash: "gate-new" });
+      return "unreadable";
+    },
+  });
+  Object.assign(h.props.primary, { confirm: mergeConfirm });
+  Object.assign(h.props, { confirmationGateHash: "gate-old" });
+  h.render();
+  await h.click("Button", "승인하고 main 에 merge");
+  await h.click("AlertDialogAction", "merge");
+  assert.ok(h.find("p", "카드가 바뀌어서 멈췄어요."));
+  await h.click("Button", "바뀐 내용 보기");
+  h.render();
+  assert.ok(h.find("Button", "승인하고 main 에 merge"));
 });
 
 test("실행이 막혀도 승인만 고른 답은 이어서 적용할 수 있어요", async () => {

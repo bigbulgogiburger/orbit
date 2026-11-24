@@ -156,7 +156,8 @@ test("RVE-1 merge 행동과 확인값은 화면의 head·base·tree와 현재 �
   }
   view.setGate(next);
   view.setCard(nextCard, true);
-  assert.deepEqual(paint().enabled, [false, false]);
+  assert.deepEqual(paint().enabled, [false, true]);
+  assert.equal(paint().action!.props.changed(frozen), true);
   view.setCard(nextCard);
   const fresh = paint();
   assert.deepEqual(fresh.enabled, [true, true]);

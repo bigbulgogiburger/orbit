@@ -347,6 +347,34 @@ test("W-3 검토 중인데 후보 범위를 모르면 검토 중 문장과 위�
   assert.match(text(stripOf(workPage({ status: "backlog" }, [])("WorkItemPage", { id: "w" }))), /아직 할 일로 옮기지 않았어요/);
 });
 
+test("RF1 F2 candidate reads show pending, unknown or the decision link", () => {
+  const render = (runRead: { data?: unknown; loading: boolean; refreshing: boolean; error: Error | null }) =>
+    stripOf(workPage({}, [], {
+      "@/hooks/use-api": { useNow: () => 0, useApi: (path: string) => ({
+        ...(path.endsWith("/runs") ? runRead : { data: path.startsWith("/api/clarify") ? { sessions: [] } : { ...work, status: "in_review" }, error: null }),
+        reload() {},
+      }) },
+    })("WorkItemPage", { id: "w" }));
+  const empty = { runs: [], startCards: [], queue: [] };
+  const settled = { data: empty, loading: false, refreshing: false, error: null };
+  for (const pending of [{ ...settled, data: undefined, loading: true }, { ...settled, refreshing: true }]) {
+    const strip = render(pending);
+    assert.match(text(strip), /바뀐 내용의 범위를 읽고 있어요/);
+    assert.doesNotMatch(text(strip), /확인하지 못했어요/);
+    assert.equal(strip.props.tone, "muted");
+    assert.equal(strip.props.state, undefined);
+  }
+  assert.match(text(render(settled)), /바뀐 내용의 범위를 확인하지 못했어요/);
+  const failed = render({ ...settled, refreshing: true, error: new Error("read failed") });
+  assert.match(text(failed), /확인하지 못했어요/);
+  assert.doesNotMatch(text(failed), /읽고 있어요/);
+  const candidate = run({ status: "succeeded", outcome: "candidate", refs: { repoRoot: "repo", commit: "a".repeat(40), base: "b".repeat(40) } });
+  const ready = render({ ...settled, data: { ...empty, runs: [candidate] }, refreshing: true });
+  assert.match(text(ready), /에이전트가 일을 끝냈어요/);
+  assert.equal(ready.props.state, "in_review");
+  assert.equal(text(ready.props.action), "바뀐 내용 보고 정하기");
+});
+
 test("ORB-402-8 상태 줄의 위임 단추로 받은 예산 보류는 이유와 '지금 정하기'를 한 곳에 보여 준다", () => {
   const render = workPage({ status: "todo" }, []);
   const first = nodes(render("WorkItemPage", { id: "w" }));

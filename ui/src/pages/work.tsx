@@ -740,7 +740,8 @@ export function WorkItemPage({ id }: { id: string }) {
   const range = candidate && candidateRoot
     ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(candidateRoot)}`, strOf(candidate.refs.commit), strOf(candidate.refs.base)) : null;
   const step = blockingRun ? nextSteps(code, w.projectId)[0] : undefined;
-  const unknown = !WORK[w.status] || !d.data || !!d.error;
+  const candidatePending = w.status === "in_review" && !range && !d.error && (d.loading || d.refreshing);
+  const unknown = !WORK[w.status] || (!d.data && !candidatePending) || !!d.error;
   const label = unknown ? "확인 못 함" : WORK[w.status]!.text;
   // 이유 글 뒤에 마침표를 붙여 쓴다 - 이유가 문장(마침표로 끝남)이면 마침표가 겹치지 않게 끝의 것을 뗀다
   const reason = (cause?.outcome ? outcomeText(cause.outcome) : cause?.error ? plainText(cause.error) : "이유를 확인하지 못했어요").replace(/[.\s]+$/, "");
@@ -768,6 +769,7 @@ export function WorkItemPage({ id }: { id: string }) {
   const statusText = unknown ? "지금 상태를 확인하지 못했어요. 다시 읽어 주세요."
     : w.status === "blocked" ? blockedText
     : w.status === "in_review" && range ? "에이전트가 일을 끝냈어요. 바뀐 내용을 보고 정해 주세요."
+    : candidatePending ? "검토 중이에요. 바뀐 내용의 범위를 읽고 있어요."
     : w.status === "in_progress" ? delegateStage(activeRun) + " 진행 신호를 확인하지 못했어요."
     : w.status === "done" ? "끝났어요."
     : w.status === "cancelled" ? "취소한 이슈예요."
@@ -795,7 +797,9 @@ export function WorkItemPage({ id }: { id: string }) {
       {live ? <LiveStrip run={live} connected={activity.connected} live={!d.error && activeRun?.status === "running" && activeRun.live === true} reload={refresh} />
       : interrupted && finishedActivity ? <LiveStrip run={finishedActivity} connected={activity.connected} outcome={interrupted.outcome} onReassign={() => focusSection(DELEGATE_START_ID)} />
       : <div className={candidate ? "work-result" : undefined}>
-      <StatusStrip className={candidate ? "work-result-strip" : undefined} tone={unknown ? "warn" : WORK[w.status]!.tone} label={label} state={unknown ? undefined : w.status} table={WORK} icon={unknown ? "?" : WORK[w.status]!.sym} code={showCode ? code : null} action={statusAction}>
+      <StatusStrip className={candidate ? "work-result-strip" : undefined} tone={candidatePending ? "muted" : unknown ? "warn" : WORK[w.status]!.tone}
+        label={label} state={unknown || candidatePending ? undefined : w.status} table={WORK} icon={candidatePending ? undefined : unknown ? "?" : WORK[w.status]!.sym}
+        code={showCode ? code : null} action={statusAction}>
         {w.status === "in_review" && range ? <><strong>에이전트가 일을 끝냈어요.</strong> 바뀐 내용을 보고 정해 주세요.</> : statusText}
         {budgetHold && <a href="#/budget" className="ml-2 inline-flex min-h-6 items-center text-xs font-medium underline">지금 정하기</a>}
         {watchHref && <a href={watchHref} className="ml-2 inline-flex min-h-6 items-center text-xs font-medium underline">{WATCH_HOLD_LINK}</a>}
