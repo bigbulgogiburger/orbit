@@ -50,7 +50,7 @@ export function ConnectWizard({ steps, step, title, description, children, next,
             <div className="grid gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {back && <Button type="button" variant="ghost" onClick={back.onClick} disabled={back.disabled}>{back.label}</Button>}
-                {next && <Button type="button" className="ml-auto" variant={next.reason ? "outline" : "default"}
+                {next && <Button type="button" className="ml-auto disabled:text-muted-foreground disabled:opacity-100" variant={next.reason ? "outline" : "default"}
                   disabled={!!next.reason} aria-describedby={nextHint ? reasonId : undefined} onClick={next.onClick}>
                   {next.label} <ArrowRight aria-hidden />
                 </Button>}

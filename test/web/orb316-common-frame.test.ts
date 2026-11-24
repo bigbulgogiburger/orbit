@@ -29,7 +29,7 @@ test("ORB-316 1·3 배포 기록 줄: 고정폭은 id·번호에만, 한국어 �
 
 test("ORB-316 1 배포 대상 줄: 360 폭에서 낱말 가운데서 꺾지 않는다('SS / H 터널') - 긴 주소만 넘칠 때 아무 데서나", () => {
   const d = ui("components/deploy.tsx");
-  const line = /<p className="([^"]*)">\{t\.endpoint\} · \{t\.job\} · \{transportText\(/.exec(d); // 묶음 B5: 운반 이름표는 ORB-317 transportText
+  const line = /<p className="([^"]*)">\s*연결 \{transportText\(t\.transport,sourceNames\)\} · \{t\.endpoint\} · 로그인 정보 \{loginStatus\} · job \{t\.job\}/.exec(d);
   assert.ok(line, "대상 줄을 찾지 못했다");
   assert.doesNotMatch(line[1]!, /break-all/, "break-all 은 '터널'·'SSH' 가운데서도 꺾는다");
   assert.match(line[1]!, /break-keep/);
@@ -43,8 +43,8 @@ test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대
   assert.doesNotMatch(panel, /<p className="text-sm text-muted-foreground">사람이 적용한 카드로/, "설명이 본문 크기 문단으로 남았다");
   assert.match(panel, /const addHead=settings&&\(q\.data\.canConfigure\s*\? <Button asChild variant="ghost" size="sm"><a id=\{deployAddId\(projectId\)\} href=\{deployWizardHref\(projectId\)\}><Plus\/> 배포 대상 추가<\/a><\/Button>/);
   assert.match(panel, /disabled aria-describedby="deploy-add-why"[^\n]*<Why id="deploy-add-why" why=\{DEPLOY_OWNER_REASON\}/);
-  assert.match(d, /<details id=\{deployTargetEditorId\(target\.id\)\}/);
-  assert.match(ui("app.tsx"), /get\("deploy"\) === "add"\s*\? <DeployWizardPage/);
+  assert.match(d, /<details id=\{deployTargetEditorId\(t\.id\)\}/);
+  assert.match(ui("pages/projects.tsx"), /get\("deploy"\) === "add" && [^\n]+\{\s+return <DeployWizardPage/);
 });
 
 test("ORB-316 8 배포 대상 추가: job 안내는 칸 아래 한 번, 단추 아래 이유 줄은 FormActions 로 오른쪽", () => {

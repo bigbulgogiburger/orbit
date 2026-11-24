@@ -32,7 +32,8 @@ test("배포 칸: 읽는 중에도 칸 제목과 읽는 중이라는 말이 먼�
   assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^\n]*<p role="status"[^>]*>배포 대상을 읽는 중이에요…<\/p><\/Section>:null;/);
   assert.doesNotMatch(d, /if\(!q\.data\)return null;/, "읽는 동안 배포 칸이 통째로 없다");
   // 읽기 실패는 여전히 그 말이 먼저다(읽는 중으로 숨기지 않는다)
-  assert.ok(d.indexOf("if(q.error)return <Notice") >= 0 && d.indexOf("if(q.error)return <Notice") < d.indexOf("if(!q.data)return readable!==false?"));
+  const firstReadError = d.indexOf("if(q.error&&(!q.data||");
+  assert.ok(firstReadError >= 0 && firstReadError < d.indexOf("if(!q.data)return readable!==false?"));
 });
 
 test("결정 화면: merge 를 방금 끝냈으면 판정을 다시 읽기 전에도 맨 위 띠가 옛 [merge 하기]를 보이지 않는다 - 표시만, 서버가 성공으로 답한 것만", () => {

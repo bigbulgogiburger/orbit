@@ -91,8 +91,9 @@ test("DA-4 배포 칸은 접지 않고 카드 받는 양식만 접는다, 이유
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 const nodes = (v: unknown): Node[] => Array.isArray(v) ? v.flatMap(nodes) : v && typeof v === "object" && "children" in v ? [v as Node, ...(v as Node).children.flatMap(nodes)] : [];
-function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiError) {
+function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiError, route?: { hash: string; settings: Set<string> }) {
   const states: any[] = []; let index = 0;
+  const effects: (() => void)[] = [];
   const sent: unknown[] = [];
   const focused: string[] = [];
   const module = { exports: {} as Record<string, any> };
@@ -100,9 +101,18 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
   const names = new Proxy({}, { get: (_t, key) => key === "__esModule" ? false : String(key) });
   runInNewContext(transformSync(source()+"\nexport { RequestCard, TargetEditor };", { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, jsx, Fragment: "Fragment", URLSearchParams,
-    document: { getElementById: (id: string) => ({ focus: () => focused.push(id) }) },
+    location: { hash: route?.hash ?? "" }, window: { addEventListener() {}, removeEventListener() {} },
+    document: { getElementById: (id: string) => !route || route.settings.has(id) ? ({ focus: () => focused.push(id) }) : null },
     require(n: string) {
-      if (n === "react") return { useId: () => "request-", useRef: (v: unknown) => ({ current: v }), useEffect() {}, useState(v: any) { const k = index++; if (!(k in states)) states[k] = typeof v === "function" ? v() : v; return [states[k], (next: any) => states[k] = typeof next === "function" ? next(states[k]) : next]; } };
+      if (n === "react") return { useId: () => "request-", useRef: (v: unknown) => ({ current: v }),
+        useEffect(run: () => void, deps: readonly unknown[]) {
+          if (!route) return;
+          const previous = states[index];
+          states[index++] = deps;
+          if (!previous || deps.some((v, i) => !Object.is(v, previous[i]))) effects.push(run);
+        },
+        useState(v: any) { const k = index++; if (!(k in states)) states[k] = typeof v === "function" ? v() : v; return [states[k], (next: any) => states[k] = typeof next === "function" ? next(states[k]) : next]; } };
+      if (n === "@/lib/focus-section") return { focusSection: (id: string) => { focused.push(id); } };
       if (n === "@/components/common") return new Proxy({ Field: "Field", fieldAria } as Record<string, unknown>, { get: (t, k) => k === "__esModule" ? false : t[String(k)] ?? String(k) });
       if (n === "@/lib/store") return { useStore: () => ({ person: { id: "owner", role: "owner" } }), bumpChange() {}, sessionStore: {} };
       if (n === "@/lib/deploy-guide") return guide;
@@ -131,7 +141,12 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
     sent, focused, validate: module.exports.validateDeployForm,
     render(props: Record<string, unknown>) { index=0; return module.exports.RequestCard({ projectId: "p", targets: [{ id: "t", name: "대상", enabled: true, parameters: {} }], defaultId: null, pendingTargets: new Set(), readingTargets: false, ...props }); },
     renderTarget(props: Record<string, unknown> = {}) { index=0; return module.exports.TargetEditor({ projectId: "p", reload() {}, target: { id: "t", version: 1, transport: { kind: "https" }, parameters: {} }, ...props }); },
-    renderPanel(props: Record<string, unknown> = {}) { index=0; return module.exports.DeployPanel({ projectId: "p", ...props }); },
+    renderPanel(props: Record<string, unknown> = {}) {
+      index=0;
+      const tree = module.exports.DeployPanel({ projectId: "p", ...props });
+      for (const run of effects.splice(0)) run();
+      return tree;
+    },
   };
 }
 
@@ -156,7 +171,57 @@ test("DA-4 실제 요청 양식은 대상 미리 고름·빈 이유·이름 연�
 });
 
 const fn = (n: Node, name: string) => typeof n.type === "function" && n.type.name === name;
-test("DA-1·REMOVED-2 배포 칸은 접지 않는다 - 기록 읽기 오류·실패 기록·대상 설정은 늘 보이고 카드 받는 양식만 접힌다", () => {
+
+test("S5 fix1 shows a card link or one resume action and keeps management inside closed settings", () => {
+  const checked = { id: "checked", name: "확인한 대상", enabled: true, configHash: "hash", parameters: {}, credentialRevision: 1, secrets: { username: true, token: null },
+    transport: { kind: "https" }, endpoint: "https://ci.example.invalid", job: "folder/job", lastVerify: { ok: true, at: "2026-11-24T01:02:03Z" }, version: 3 };
+  const draft = { ...checked, id: "draft", name: "붙이던 대상", enabled: false, configHash: null, lastVerify: null };
+  for (const [canConfigure, canApprove] of [[true, true], [false, true], [false, false]] as const) {
+    const q = { data: { targets: [checked, draft], defaultTargetId: null, canApprove, canConfigure }, reload() {}, refreshing: true };
+    const tree = requestHarness({ "/api/deploy/targets?projectId=p": q }).renderPanel({ settings: true });
+    const all = nodes(tree);
+    const visible = (node: unknown): Node[] => Array.isArray(node) ? node.flatMap(visible) : node && typeof node === "object" && "children" in node
+      ? [node as Node, ...((node as Node).type === "details" && !(node as Node).props.open ? (node as Node).children.slice(0, 1) : (node as Node).children).flatMap(visible)] : [];
+    const shown = visible(tree);
+    assert.equal(shown.filter(n => fn(n, "SecretInput") || fn(n, "VerifyTarget") || fn(n, "DeleteTarget")).length, 0);
+    assert.equal(shown.filter(n => n.type === "a" && n.props.href === "#/projects/p?deploy=1&deployTarget=checked").length, canApprove ? 1 : 0);
+    assert.equal(shown.filter(n => n.type === "a" && n.props.href === deployWizard.deployWizardHref("p", 2, "draft")).length, canConfigure ? 1 : 0);
+    assert.equal(shown.some(n => n.type === "When" && n.props.iso === checked.lastVerify.at), true);
+    const lines = shown.filter(n => n.type === "p").map(n => n.children.filter(c => typeof c === "string").join(""));
+    assert.ok(lines.some(line => line.includes("로그인 정보 확인 불가")));
+    assert.ok(lines.some(line => line.includes("갱신 중")));
+    assert.equal(all.filter(n => n.type === "summary" && n.children.includes("설정")).length, canConfigure ? 2 : 0);
+    assert.equal(all.filter(n => fn(n, "SecretInput")).length, canConfigure ? 4 : 0);
+    assert.equal(all.filter(n => fn(n, "DeleteTarget")).length, canConfigure ? 2 : 0);
+  }
+});
+
+test("S5 fix1 retains the loaded targets on a failed refresh but does not let them disappear or verify with stale data", () => {
+  const data = { targets: [{ id: "t", name: "마지막으로 본 대상", enabled: true, configHash: "hash", secrets: {}, transport: { kind: "https" } }], canConfigure: true, canApprove: true };
+  const tree = requestHarness({ "/api/deploy/targets?projectId=p": { data, error: new Error("fixture refresh failure"), reload() {}, refreshing: false } }).renderPanel({ settings: true });
+  const all = nodes(tree);
+  assert.ok(all.some(n => n.type === "b" && n.children.includes("마지막으로 본 대상")));
+  assert.equal(all.find(n => fn(n, "VerifyTarget"))?.props.disabled, true);
+  assert.equal(all.find(n => fn(n, "RequestCard"))?.props.readingTargets, true);
+  const denied = requestHarness({ "/api/deploy/targets?projectId=p": { data, error: new ApiError(403), reload() {}, refreshing: false } }).renderPanel({ settings: true });
+  assert.doesNotMatch(JSON.stringify(denied), /마지막으로 본 대상/);
+  assert.equal(nodes(denied).some(n => fn(n, "RequestCard")), false);
+});
+
+test("S5 fix1 opens linked settings once a target arrives during refresh", () => {
+  const targets: unknown[] = [];
+  const route = { hash: "#/projects/p?deploy=target&deployTarget=t", settings: new Set<string>() };
+  const q = { data: { targets, canConfigure: true, canApprove: true }, refreshing: true };
+  const h = requestHarness({ "/api/deploy/targets?projectId=p": q }, undefined, route);
+  h.renderPanel({ settings: true });
+  assert.deepEqual(h.focused, [], "대상 조회가 끝나기 전에 목록 제목으로 초점을 보내지 않는다");
+  targets.push({ id: "t", name: "조회한 대상", transport: { kind: "https" }, secrets: {} });
+  route.settings.add(guide.deployTargetEditorId("t"));
+  h.renderPanel({ settings: true });
+  assert.deepEqual(h.focused, [guide.deployTargetEditorId("t")]);
+});
+
+test("DA-1·REMOVED-2 배포 칸은 접지 않는다 - 목록과 기록 오류는 바로 보이고 대상 관리는 별도로 접힌다", () => {
   const target = { id: "t", name: "대상", enabled: true, parameters: {}, archived: false, credentialRevision: 1, secrets: {}, transport: { kind: "https" }, endpoint: "https://ci.example.invalid", job: "job", version: 1 };
   const targets = (o: Record<string, unknown> = {}) => ({ data: { targets: [target], defaultTargetId: null, canApprove: true, canConfigure: true, ...o }, reload() {}, refreshing: false });
   const failedRow = { id: "d1", status: "failed", reason: "JENKINS_FAILURE", appVerification: "", projectId: "p", targetId: "t" };
@@ -165,11 +230,16 @@ test("DA-1·REMOVED-2 배포 칸은 접지 않는다 - 기록 읽기 오류·실
       const tree = requestHarness({ "/api/deploy/targets?projectId=p": targets(), "/api/deploy/deployments?projectId=p": deployments }).renderPanel({ settings }) as Node;
       assert.equal(tree.type, "Section"); assert.equal(tree.props.id, "deploy-panel"); assert.equal(tree.props.title, settings ? "배포 대상" : "배포");
       const all = nodes(tree);
-      assert.equal(all.some(n => n.type === "details" || n.type === "summary"), false, "배포 칸 자체가 다시 접혔다");
+      const folds = all.filter(n => n.type === "details");
+      assert.equal(folds.length, settings ? 1 : 0);
+      if (settings) {
+        assert.equal(folds[0]?.props.id, guide.deployTargetEditorId(target.id));
+        assert.equal(!!folds[0]?.props.open, false);
+        assert.ok(nodes(folds[0]).some(n => fn(n, "TargetEditor")), "설정 접힘 안에 대상 편집기가 보이지 않는다");
+      }
       assert.equal(all.filter(n => fn(n, "RequestCard")).length, 1);
       if (deployments.error) assert.equal(all.filter(n => n.type === "ErrorState").length, 1, "기록을 못 읽은 것이 보이지 않는다");
       else assert.equal(all.filter(n => fn(n, "DeploymentStatus")).length, 1, "실패 기록이 보이지 않는다");
-      if (settings) assert.ok(all.some(n => fn(n, "TargetEditor")), "대상 설정이 보이지 않는다");
     }
   }
   // 결정 권한이 없으면 양식이 없으니 접힘도 「배포 카드 받기」 글도 없다

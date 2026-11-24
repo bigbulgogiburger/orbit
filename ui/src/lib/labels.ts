@@ -146,10 +146,10 @@ export const DEPLOY_STATE: Record<string, StateMeta> = {
   unknown: { sym: "?", text: "모름 · 재전송하지 않음", tone: "warn" },
   held: { sym: "◇", text: "보류", tone: "warn" },
 };
-/** 배포 대상 상태(ORB-255) — 확인됨·설정 확인 필요·꺼짐. */
+/** 배포 대상 상태(ORB-255). 서버 상태와 화면 문구는 따로 둔다. */
 export const TARGET_STATE: Record<string, StateMeta> = {
   enabled: { sym: "✓", text: "확인됨", tone: "ok" },
-  unverified: { sym: "!", text: "설정 확인 필요", tone: "warn" },
+  unverified: { sym: "!", text: "연결 시험이 남았어요", tone: "warn" },
   archived: { sym: "○", text: "꺼짐", tone: "muted" },
 };
 export const COST_STATUS: Record<string, string> = { reported: "보고됨", estimated: "추정", unpriced: "가격 모름", subscription: "구독", none: "비용 없음" };
