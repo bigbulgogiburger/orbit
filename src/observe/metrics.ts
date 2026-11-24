@@ -53,8 +53,10 @@ export function diskUsage(raw: string): number {
   }));
 }
 type MetricRead = { sample: MetricSample; failure?: never } | { sample?: never; failure: SshClientFailure | null };
-export function readSshWithMetrics(app: App, s: Source, credentials: CredentialSnapshot, beforeRead: () => void, readLog: () => Promise<string>): { log: Promise<string>; metrics: Promise<MetricRead> } {
-  const read = (kind: "cpu-stat" | "memory-info" | "disk-usage") => sshRead(app, s, readWords({ kind }), credentials, [0], beforeRead);
+export function readSshWithMetrics(app: App, s: Source, credentials: CredentialSnapshot, beforeRead: () => void, readLog: () => Promise<string>,
+  limits?: { timeoutSec: () => number }): { log: Promise<string>; metrics: Promise<MetricRead> } {
+  const read = (kind: "cpu-stat" | "memory-info" | "disk-usage") => sshRead(app, s, readWords({ kind }), credentials, [0], beforeRead,
+    undefined, undefined, undefined, limits);
   const initial = [readLog(), read("cpu-stat"), read("memory-info"), read("disk-usage")] as const;
   let serial: Promise<unknown> = Promise.allSettled(initial);
   const retry = (attempt: Promise<string>, start: () => Promise<string>) => attempt.catch((error: unknown) => {

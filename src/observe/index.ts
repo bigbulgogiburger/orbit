@@ -20,7 +20,7 @@ import { enabledTemplate } from "./template-card.ts";
 import { PROBLEM_NEXT, type ProblemNext, type ReadResult, type Source } from "./types.ts";
 import { advanceMetrics, metricPiece, readSshWithMetrics } from "./metrics.ts";
 import { checkKeyFile } from "./key-file.ts";
-import { admissionBlocked, inspectSshSteps, pendingProbeSteps, type SshProbe } from "./probe.ts";
+import { admissionBlocked, inspectSshSteps, pendingProbeSteps, SSH_SETUP_LIMIT_MS, type SshProbe, waitForSsh } from "./probe.ts";
 
 export * from "./store.ts";
 export * from "./transport.ts";
@@ -75,7 +75,9 @@ const intervalOf = (app: App, s: Source): number => {
   const heartbeat = getAgent(app, s.agentId).heartbeatSec;
   return Math.max(10, s.connection.kind === "ssh" && s.metrics?.enabled ? Math.min(60, heartbeat) : heartbeat) * 1000;
 };
-type ProbeProgress = { step: SshProbe["steps"][number]["step"]; started: number; personId: string; retrying?: true };
+type FinishStep = "save-log" | "save-metrics";
+type ProgressStep = SshProbe["steps"][number]["step"] | FinishStep;
+type ProbeProgress = { step: ProgressStep; started: number; personId: string; retrying?: true };
 const probeProgress = new WeakMap<App, Map<string, ProbeProgress>>();
 
 export function sshProbeProgress(app: App, id: string, personId: string) {
@@ -86,6 +88,22 @@ export function sshProbeProgress(app: App, id: string, personId: string) {
     : { step: null, ms: 0 };
 }
 
+async function trackSshProgress<T>(app: App, id: string, personId: string, work: (onStep: (step: ProgressStep, retrying?: true) => void) => Promise<T>): Promise<T> {
+  const active = probeProgress.get(app) ?? new Map<string, ProbeProgress>();
+  probeProgress.set(app, active);
+  let progress: ProbeProgress | undefined;
+  try {
+    return await work((step, retrying) => {
+      if (retrying && progress?.step === step) progress.retrying = true;
+      else {
+        progress = { step, started: performance.now(), personId };
+        active.set(id, progress);
+      }
+    });
+  } finally {
+    if (active.get(id) === progress) active.delete(id);
+  }
+}
 export async function probeSshSource(app: App, id: string, personId: string, input: Record<string, unknown>) {
   owner(app, personId);
   only(input, ["steps", "read", "expectedFingerprint"]);
@@ -93,24 +111,16 @@ export async function probeSshSource(app: App, id: string, personId: string, inp
   if (getSource(app, id).connection.kind !== "ssh") return bad();
   const expected = input.expectedFingerprint === undefined ? null : normalizeFingerprint(input.expectedFingerprint);
   const steps = pendingProbeSteps();
-  const active = probeProgress.get(app) ?? new Map<string, ProbeProgress>();
-  probeProgress.set(app, active);
-  let progress: ProbeProgress | undefined;
-  try {
-    await readSource(app, id, true, "human", { personId, read: input.read !== false, expected, steps, onStep: (step, retrying) => {
-      if (retrying && progress?.step === step) progress.retrying = true;
-      else {
-        progress = { step, started: performance.now(), personId };
-        active.set(id, progress);
-      }
-    } });
-  } finally {
-    if (active.get(id) === progress) active.delete(id);
-  }
+  await trackSshProgress(app, id, personId, onStep => readSource(app, id, true, "human", { personId, read: input.read !== false, expected, steps, onStep }));
   return { steps };
 }
+export function finishSshSource(app: App, id: string, personId: string) {
+  owner(app, personId);
+  return trackSshProgress(app, id, personId, onStep => readSource(app, id, false, "human", undefined, onStep));
+}
 /** 읽은 뒤의 소스 — 끝까지 읽은 정기·지금 읽기(probe 아님)에만 readResult 를 붙인다. 실패·probe·이미 읽는 중에는 없다(모르는 수를 0 으로 말하지 않는다). */
-export async function readSource(app: App, id: string, probe = false, trigger: "human" | "auto" = "human", sshProbe?: SshProbe, finishSetup = false): Promise<Source & { readResult?: ReadResult }> {
+export async function readSource(app: App, id: string, probe = false, trigger: "human" | "auto" = "human", sshProbe?: SshProbe,
+  finishSetup?: (step: FinishStep) => void): Promise<Source & { readResult?: ReadResult }> {
   const s = getSource(app, id);
   if (finishSetup && !s.setupPending) {
     if (s.connection.kind !== "ssh" || !s.hostKey || !s.lastReadAt) throw new OrbitError("HOLD", "서버 연결을 마친 기록이 없어요");
@@ -120,6 +130,18 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     throw new OrbitError("HOLD", "서버를 확인하고 로그 읽기 시험을 끝내 주세요");
   }
   if (finishSetup) checkSetupName(app, s);
+  const finishDeadline = finishSetup ? performance.now() + SSH_SETUP_LIMIT_MS : 0;
+  const finishTimeout = () => new OrbitError("HOLD", "첫 읽기를 시간 안에 마치지 못했어요.", { reason: "timeout", next: "retry" });
+  const remaining = () => {
+    const ms = finishDeadline - performance.now();
+    if (ms <= 0) throw finishTimeout();
+    return ms;
+  };
+  const limits = finishSetup && { timeoutSec: () => {
+    const sec = remaining() / 1000 - 6; // Windows process shutdown and exit confirmation.
+    if (sec <= 0) throw finishTimeout();
+    return Math.min(20, sec);
+  } };
   let runId: string | null = null;
   let metricRead: ReturnType<typeof readSshWithMetrics>["metrics"] | undefined;
   // CLI evidence for the guidance (ORB-144): which version ran, and whether the CLI already answered.
@@ -139,6 +161,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     });
     const tpl = s.connection.kind === "cli-template" ? enabledTemplate(app, id) : undefined;
     const beforeRead = (): void => {
+      if (finishSetup) remaining();
       const a = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId, runId });
       if (!a.ok) throw refused(a);
       if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 - 켜진 템플릿이 바뀌었어요");
@@ -162,8 +185,11 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     }
     s.lastAttemptAt = app.now().toISOString();
     templateId = tpl?.id ?? null;
-    await checkKeyFile(s.connection);
-    const credentials = await loadCredentials(app, s, tpl?.spec);
+    finishSetup?.("save-log");
+    const checkKey = checkKeyFile(s.connection);
+    await (finishSetup ? waitForSsh(checkKey, remaining()) : checkKey);
+    const load = loadCredentials(app, s, tpl?.spec);
+    const credentials = await (finishSetup ? waitForSsh(load, remaining()) : load);
     const events: { id: string; text: string; at: string; displayText?: string; legacyId?: string }[] = [];
     let catchingUp = false;
     const cursor = structuredClone(s.cursor);
@@ -180,8 +206,8 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       let prefixSince: string | undefined;
       const logWords = readWords(cmd, true);
       const readLog = () => sshRead(app, s, logWords, credentials, [0], beforeRead, text => { display = text; }, undefined,
-        since => { prefixSince = since; catchingUp = true; });
-      const batch = !probe && s.metrics?.enabled ? readSshWithMetrics(app, s, credentials, beforeRead, readLog) : undefined;
+        since => { prefixSince = since; catchingUp = true; }, limits);
+      const batch = !probe && s.metrics?.enabled ? readSshWithMetrics(app, s, credentials, beforeRead, readLog, limits) : undefined;
       metricRead = batch?.metrics;
       const raw = await (batch?.log ?? readLog());
       // Line windows let tail snapshots dedupe old occurrences while still detecting appended copies.
@@ -271,12 +297,17 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       } else cursor.seen = cursor.seen.slice(-4000);
       s.cursor = cursor;
     }
+    // A draft cannot be scheduled until its first read has finished, including any active metric reads.
+    let setupMetrics: Awaited<typeof metricRead>;
+    if (finishSetup && metricRead) {
+      finishSetup("save-metrics");
+      setupMetrics = await metricRead;
+    }
     const current = getSource(app, id);
     const at = app.now().toISOString();
     // 확인(probe)은 연결만 본다 — 에러를 모으지 않으니 '마지막으로 읽은 때'·정기 읽기 일정을 바꾸지 않는다(ORB-259).
     if (probe) current.lastProbeAt = at;
     else { current.cursor = s.cursor; current.lastReadAt = at; current.lastAttemptAt = s.lastAttemptAt; }
-    if (finishSetup) delete current.setupPending;
     current.status = "ok"; current.problem = null; current.problemCode = null; current.problemNext = null;
     // 저장 지문으로 읽기 전에 받아 둔 대조 지문만 지운다. 읽는 동안 새로 받은 지문은 보존한다.
     if (s.connection.kind === "ssh" && s.pendingHost && current.pendingHost?.fingerprint === s.pendingHost.fingerprint &&
@@ -296,7 +327,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       if (!probe) touchRun(app, runId!, { refs: { issueIds: issueIds() } });
     });
     // Retain the logs and their cursor before using the independent numeric result.
-    const metricOutcome = metricRead ? await metricRead : undefined;
+    const metricOutcome = setupMetrics ?? (metricRead ? await metricRead : undefined);
     const metrics = metricOutcome?.sample;
     const metricFailed = metricOutcome !== undefined && metrics === undefined;
     if (metricFailed) beforeRead(); // admission/ESTOP failures still take the outer failure path
@@ -308,6 +339,10 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     if (metricResult) latest.metricState = metricResult.state;
     beforeRead();
     tx(app.db, () => {
+      if (finishSetup && metricOutcome?.failure?.detail.next !== "host-changed") {
+        checkSetupName(app, latest);
+        delete latest.setupPending;
+      }
       for (const name of metricResult?.exceeded ?? []) {
         const c = collect(app, s, metricPiece(s, name, metrics!, s.metrics!, metricAt), metricAt, credentials.values);
         if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count, metric: true });
@@ -364,7 +399,9 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       saveSource(app, current);
       return current;
     }
-    return unreadable(app, s, message, code, outcome && s.connection.kind !== "ssh" ? { templateId, outcome } : undefined, probe, problemNextOf(e));
+    const failure = unreadable(app, s, message, code, outcome && s.connection.kind !== "ssh" ? { templateId, outcome } : undefined, probe, problemNextOf(e));
+    if (finishSetup && e instanceof OrbitError && e.detail.reason === "timeout") throw finishTimeout();
+    return failure;
   } finally {
     if (runId !== null) run(app.db, "UPDATE observe_sources SET busy_run = NULL WHERE id = ? AND busy_run = ?", id, runId);
   }

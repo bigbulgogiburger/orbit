@@ -16,6 +16,7 @@ export type ConnectStepRow<T extends Step = Step> = Copy & {
 
 const sshLabels = { resolve: "주소 찾기", tcp: "포트", hostkey: "서버 확인", auth: "로그인", read: "로그 읽기" };
 const sshSuccess = { resolve: "주소를 찾았어요.", tcp: "열려 있어요.", hostkey: "확인한 서버예요.", auth: "서버에 로그인했어요.", read: "로그를 읽었어요." };
+const unverified = { text: "이 단계의 결과를 확인하지 못했어요.", action: "다시 시험" };
 const sshCopy = new Map<string, Copy>([
   ["resolve-failed", { text: "이 주소를 찾지 못했어요.", next: "주소에 오타가 없는지 확인해 주세요. 사내망 주소면 이 PC가 그 망에 붙어 있어야 해요.", action: "주소 고치기" }],
   ["tcp-failed", { text: "SSH 포트에 닿지 않았어요.", next: "서버 방화벽이나 AWS 보안 그룹이 이 PC의 접속을 허용하는지 확인해 주세요.", action: "포트 고치기" }],
@@ -29,9 +30,15 @@ const sshCopy = new Map<string, Copy>([
   ["auth-rejected", { text: "서버가 이 로그인 정보를 받지 않았어요.", next: "사용자 이름과 서버에 등록한 키 또는 비밀번호를 확인해 주세요.", action: "로그인 정보 고치기" }],
   ["read-rejected", { text: "로그를 읽지 못했어요.", next: "sudo로 읽기를 켜거나 이 계정이 읽을 수 있는 로그를 골라 주세요.", action: "읽을 로그 고치기" }],
   ["admission-blocked", { text: "연결 시험이 멈췄어요.", next: "프로젝트의 실행 상태와 예산을 확인해 주세요.", action: "다시 시험" }],
-  ["timeout", { text: "시간 안에 응답을 받지 못했어요.", action: "다시 시험" }],
-  ["hostkey-timeout", { text: "서버가 값을 보내기 전에 시간이 다 됐어요.", action: "다시 시험" }],
+  ["hostkey-unverified", unverified], ["auth-unverified", unverified], ["probe-unverified", unverified],
+  ["timeout", { text: "서버 연결 시험 시간이 다 됐어요.", action: "다시 시험" }],
+  ["hostkey-timeout", { text: "서버가 값을 보내기 전에 시간이 다 됐어요.",
+    next: "짧은 시간에 여러 번 시험하면 서버가 잠시 연결을 받지 않을 수 있어요. 1분쯤 뒤에 다시 시험해 주세요.", action: "다시 시험" }],
 ]);
+
+export function sshFailureCopy(reason: string): Copy | undefined {
+  return sshCopy.get(reason === "dns-failed" ? "resolve-failed" : reason);
+}
 
 function rowState(step: Step): ConnectStepRow["state"] {
   if (step.state === "ok") return "ok";
@@ -40,8 +47,6 @@ function rowState(step: Step): ConnectStepRow["state"] {
 }
 
 const skipped = "앞 단계가 막혀서 하지 않았어요.";
-const unverified = { text: "이 단계의 결과를 확인하지 못했어요.", action: "다시 시험" };
-
 export function sshStepRows(steps: readonly SshProbeStep[], port?: number): ConnectStepRow<SshProbeStep>[] {
   return steps.map(step => {
     const state = rowState(step);
@@ -49,7 +54,7 @@ export function sshStepRows(steps: readonly SshProbeStep[], port?: number): Conn
     const copy = state === "ok" ? { text: sshSuccess[step.step] }
       : state === "skip" ? { text: step.reason === "read-not-requested" ? "읽을 로그를 고르면 시험해요."
         : step.reason === "host-unconfirmed" ? "서버를 확인하면 시험해요." : skipped }
-        : step.state === "unknown" ? unverified : sshCopy.get(step.reason) ?? unverified;
+        : step.state === "unknown" ? unverified : sshFailureCopy(step.reason) ?? unverified;
     return { step: step.step, label, state, ms: step.ms, problemNext: step.problemNext,
       ...(step.hostKey ? { hostKey: step.hostKey } : {}), ...copy };
   });

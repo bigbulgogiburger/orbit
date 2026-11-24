@@ -9,6 +9,7 @@ import { transformSync } from "esbuild";
 import * as clarify from "../../ui/src/lib/clarify.ts";
 import { DEPLOY_STATE, STATE, TARGET_STATE } from "../../ui/src/lib/labels.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
+import { sshStepRows, type SshProbeStep } from "../../ui/src/lib/connect-steps.ts";
 
 const { deployReasonLine, deployRetryable, isCode, outcomeLabel, runKindLabel, runLine } = runText;
 
@@ -19,6 +20,20 @@ test("S4 fix3 timeout in a connection test describes the test, while a model tim
     assert.doesNotMatch(row.reason ?? "", /모델/);
   }
   assert.match(runLine({ kind: "delegate", status: "failed", error: "timeout" }).reason ?? "", /모델/);
+});
+
+test("S4 fix5 recent connection failures use the wizard's SSH reasons", () => {
+  const explain = (error: string) => runLine({ kind: "manual", status: "failed", outcome: "unreadable", error, refs: { observe: true, operation: "probe" } });
+  for (const [step, reason] of [["resolve", "dns-failed"], ["tcp", "tcp-failed"], ["hostkey", "hostkey-timeout"],
+    ["hostkey", "host-unconfirmed"], ["hostkey", "host-changed"], ["hostkey", "fingerprint-mismatch"],
+    ["auth", "auth-rejected"], ["auth", "key-missing"], ["read", "read-rejected"], ["read", "timeout"]] as const) {
+    const row: SshProbeStep = { step, state: "blocked", reason, ms: 0, problemNext: null };
+    assert.equal(explain(reason).reason, sshStepRows([row])[0]?.text, reason);
+  }
+  assert.equal(explain("tcp-failed").reason, "SSH 포트에 닿지 않았어요.");
+  assert.equal(explain("unknown-ssh-code").reason, "이유를 코드로만 남겼어요");
+  assert.equal(explain("unknown-ssh-code").reasonCode, "unknown-ssh-code");
+  assert.match(sshStepRows([{ step: "hostkey", state: "blocked", reason: "hostkey-timeout", ms: 0, problemNext: "retry" }])[0]?.next ?? "", /1분쯤 뒤/);
 });
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 /** 사람에게 보이는 본문에 남으면 안 되는 영어 코드 모양 — 대문자_대문자, 또는 띄어쓰기 없는 소문자 결과 코드. */
