@@ -41,9 +41,10 @@ test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대
   const panel = d.slice(d.indexOf("export function DeployPanel"));
   assert.doesNotMatch(panel, /<details id="deploy-panel"/, "배포 칸 전체가 접혔다(DA-1)"); assert.match(panel, /<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요\." action=\{addHead\}>/);
   assert.doesNotMatch(panel, /<p className="text-sm text-muted-foreground">사람이 적용한 카드로/, "설명이 본문 크기 문단으로 남았다");
-  assert.match(panel, /const addHead=settings&&q\.data\.canConfigure\?<Button variant="ghost" size="sm"\s+onClick=\{\(\)=>focusSection\(deployAddId\(projectId\)\)\}><Plus\/> 배포 대상 추가<\/Button>:undefined;/);
-  // 머리 단추가 펼칠 양식의 id 는 그 양식(TargetEditor details)의 id 와 같다
-  assert.match(d, /<details id=\{target\?deployTargetEditorId\(target\.id\):deployAddId\(projectId\)\}/);
+  assert.match(panel, /const addHead=settings&&\(q\.data\.canConfigure\s*\? <Button asChild variant="ghost" size="sm"><a id=\{deployAddId\(projectId\)\} href=\{deployWizardHref\(projectId\)\}><Plus\/> 배포 대상 추가<\/a><\/Button>/);
+  assert.match(panel, /disabled aria-describedby="deploy-add-why"[^\n]*<Why id="deploy-add-why" why=\{DEPLOY_OWNER_REASON\}/);
+  assert.match(d, /<details id=\{deployTargetEditorId\(target\.id\)\}/);
+  assert.match(ui("app.tsx"), /get\("deploy"\) === "add"\s*\? <DeployWizardPage/);
 });
 
 test("ORB-316 8 배포 대상 추가: job 안내는 칸 아래 한 번, 단추 아래 이유 줄은 FormActions 로 오른쪽", () => {

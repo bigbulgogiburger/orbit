@@ -1,11 +1,39 @@
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { OrbitError } from "../../src/core/errors.ts";
+import { setSecret } from "../../src/deploy/credentials.ts";
 import { verifyTarget } from "../../src/deploy/operations.ts";
+import { getTarget, lastVerify, saveTarget } from "../../src/deploy/store.ts";
+import { addPerson } from "../../src/org/projects.ts";
 import { cleanup } from "../web/helpers.ts";
 import { world } from "./helpers.ts";
 
 after(cleanup);
+
+test("Jenkins wizard preview leaves a draft disabled and final confirmation binds the inspected job", async () => {
+  const w = await world();
+  try {
+    const draft = { ...getTarget(w.app, w.target.id), configHash: null, enabled: false };
+    saveTarget(w.app, draft);
+    const previousVerify = lastVerify(w.app, draft.id);
+    for (const role of ["viewer", "approver"] as const) {
+      const actor = addPerson(w.app, { name: role, role }, "test");
+      await assert.rejects(verifyTarget(w.app, draft.id, draft.version, actor.id, w.transport, { preview: true }), { code: "FORBIDDEN" });
+    }
+    await assert.rejects(setSecret(w.app, draft.id, "token", "superseded", w.owner.id, draft.version - 1), /SETTINGS_CHANGED/);
+    const preview = await verifyTarget(w.app, draft.id, draft.version, w.owner.id, w.transport, { preview: true });
+    assert.ok(preview.verification.configHash);
+    assert.equal(preview.verification.steps[3]?.state, "ok");
+    assert.deepEqual(getTarget(w.app, draft.id), draft);
+    assert.deepEqual(lastVerify(w.app, draft.id), previousVerify);
+    await assert.rejects(verifyTarget(w.app, draft.id, draft.version, w.owner.id, w.transport, { expectedConfigHash: "sha256:" + "a".repeat(64) }), /STALE_JOB_CONFIG/);
+    assert.deepEqual(getTarget(w.app, draft.id), draft);
+    const final = await verifyTarget(w.app, draft.id, draft.version, w.owner.id, w.transport, { expectedConfigHash: preview.verification.configHash });
+    assert.equal(final.enabled, true);
+    assert.equal(final.version, draft.version + 1);
+    assert.equal(w.state.posts, 0);
+  } finally { await w.close(); }
+});
 
 test("Jenkins verify projects four rule types, strips secret values, and only uses the existing GET", async () => {
   const w = await world();

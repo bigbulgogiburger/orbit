@@ -11,6 +11,7 @@ import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, del, enc, post } from "@/lib/api";
 import { DEPLOY_PAGE, deploymentView, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, failureHelp, transportText } from "@/lib/deploy-text";
 import { ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, DEPLOY_FORM_ID, deployFormHref, deploySettingsHref, deployTargetEditorId, looksLikeJenkinsToken, matchesJenkinsToken, openDeployForm, pickTarget, someParameterValue, targetOffConfirm } from "@/lib/deploy-guide";
+import { DEPLOY_OWNER_REASON, deployWizardHref } from "@/lib/deploy-wizard";
 export { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "@/lib/deploy-guide";
 import { deployAddId, deployListId, deployNeed, deployOffId, deploySpotId, deployTargetsEmpty } from "@/lib/empty";
 import { DEPLOY_REQUEST_CONFIRM, secretDeleteConfirm } from "@/lib/confirm";
@@ -49,7 +50,7 @@ function SecretInput({ target, field, reload, onBusyChange, actionVariant }: {ta
  </form>;
 }
 /** 처음 연결하는 사람용 Jenkins job 준비 안내(ORB-221) — 필요한 것·토큰·Freestyle 순서·Pipeline 예시(복사). */
-function JenkinsGuide() {
+export function JenkinsGuide() {
  const [copied,setCopied]=useState("");
  return <details className="rounded-md border bg-muted/30 p-3 text-sm"><summary className="cursor-pointer font-medium">Jenkins 준비하기 - 처음 연결하면 먼저 읽어 주세요</summary>
   <div className="mt-2 space-y-3">
@@ -108,11 +109,11 @@ export function validateDeployForm(form: HTMLFormElement, blank: ReadonlySet<str
 }
 /** 규칙 칸 JSON 오류 — 그 칸을 고치면 바로 지운다(ORB-297 S09: 고친 뒤에도 빨간 글이 남았다). */
 export const RULES_JSON_ERROR="파라미터 규칙 JSON을 확인해 주세요";
-function TargetEditor({projectId,target,reload,onSaved,actionVariant}:{projectId:string;target?:DeployTarget;reload:()=>void;onSaved?:()=>void;actionVariant:DeployActionVariant}) {
- const id=useId(),[saved,setSaved]=useState(false),[name,setName]=useState(target?.name??""),[endpoint,setEndpoint]=useState(target?.endpoint??""),
- [job,setJob]=useState(target?.job??""),[kind,setKind]=useState(target?.transport.kind??"https"),
- [source,setSource]=useState(target?.transport.kind==="ssh-tunnel"?target.transport.sourceId:""),
- [rules,setRules]=useState(JSON.stringify(target?.parameters??{},null,2)),[artifact,setArtifact]=useState(target?.artifact??""),
+function TargetEditor({projectId,target,reload,actionVariant}:{projectId:string;target:DeployTarget;reload:()=>void;actionVariant:DeployActionVariant}) {
+ const id=useId(),[saved,setSaved]=useState(false),[name,setName]=useState(target.name??""),[endpoint,setEndpoint]=useState(target.endpoint??""),
+ [job,setJob]=useState(target.job??""),[kind,setKind]=useState(target.transport.kind),
+ [source,setSource]=useState(target.transport.kind==="ssh-tunnel"?target.transport.sourceId:""),
+ [rules,setRules]=useState(JSON.stringify(target.parameters,null,2)),[artifact,setArtifact]=useState(target.artifact??""),
  [error,setError]=useState(""),[busy,setBusy]=useState(false),[fields,setFields]=useState<ReadonlyMap<string,string>>(new Map());
  const paste=useConnectPaste({endpoint,job}, applied=>{
    if(applied.endpoint!==undefined)setEndpoint(applied.endpoint);
@@ -132,18 +133,16 @@ function TargetEditor({projectId,target,reload,onSaved,actionVariant}:{projectId
  const saveWhy=firstWhy(missing,jobWhy===null?null:JOB_FIX_WHY);
  // 공백만 넣은 필수 칸도 저장 전에 막는다(기준선의 trim 기준 - 브라우저 required 는 공백을 값으로 친다)
  const blank=new Set(([["name",name],["endpoint",endpoint],["job",job],...(kind==="ssh-tunnel"?[["source",source]]:[])] as [string,string][]).filter(([,v])=>v.trim()==="").map(([k])=>id+k));
- // 새 대상 양식의 입구는 칸 머리 「배포 대상 추가」 하나 — 접힘 제목은 숨기고 펼친 양식 안에 닫기(ORB-329 1·2). 펼친 뒤에만 테두리.
- return <details id={target?deployTargetEditorId(target.id):deployAddId(projectId)} className={target?"rounded-lg border p-3":"rounded-lg p-0 open:border open:p-3"}>{target?<summary className="cursor-pointer text-sm font-medium">연결 설정 바꾸기</summary>:<summary className="sr-only" tabIndex={-1} aria-hidden="true">배포 대상 추가</summary>}
- {!target&&<div className="flex items-center justify-between gap-2"><b className="text-sm">새 배포 대상</b><Button type="button" variant="ghost" size="sm" onClick={e=>{const d=e.currentTarget.closest("details");if(d)d.open=false;}}>닫기</Button></div>}
+ return <details id={deployTargetEditorId(target.id)} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">연결 설정 바꾸기</summary>
  <form className={DEPLOY_FORM} noValidate onChangeCapture={e=>setFields(v=>new Map(v).set((e.target as HTMLElement).id,""))} onSubmit={async e=>{e.preventDefault();if(busy)return;const invalid=validateDeployForm(e.currentTarget,blank);if(jobWhy!==null){if(invalid.size===0)document.getElementById(id+"job")?.focus();invalid.set(id+"job",jobWhy);}setFields(invalid);if(invalid.size)return;setError("");setSaved(false);setBusy(true);try{
    const parameters:unknown=JSON.parse(rules);
-   const rulesChanged=!target||JSON.stringify(parameters)!==JSON.stringify(target.parameters);
+   const rulesChanged=JSON.stringify(parameters)!==JSON.stringify(target.parameters);
    if(rulesChanged&&someParameterValue(parameters,looksLikeJenkinsToken)){
     setFields(new Map<string,string>().set(id+"rules","파라미터에 Jenkins 토큰이 들어 있어요. 토큰은 시크릿 저장소 칸에 넣어 주세요"));
     document.getElementById(id+"rules")?.focus();
     return;
    }
-   await api(target?"PATCH":"POST",target?"/api/deploy/targets/"+enc(target.id):"/api/deploy/targets",{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},...(rulesChanged?{parameters}:{}),artifact:artifact||null,...(target?{version:target.version}:{})});paste.reset();setSaved(true);onSaved?.();reload();
+   await api("PATCH","/api/deploy/targets/"+enc(target.id),{name,projectId,endpoint,job,transport:kind==="https"?{kind}:{kind,sourceId:source},...(rulesChanged?{parameters}:{}),artifact:artifact||null,version:target.version});paste.reset();setSaved(true);reload();
   }catch(e){
     if(e instanceof ApiError&&(e.detail as {field?:string}|undefined)?.field==="parameters"){
       setFields(new Map<string,string>().set(id+"rules",e.message));
@@ -153,7 +152,6 @@ function TargetEditor({projectId,target,reload,onSaved,actionVariant}:{projectId
       if(e instanceof SyntaxError)document.getElementById(id+"rules")?.focus();
     }
   }finally{setBusy(false);}}}>
-  {!target&&<JenkinsGuide/>}
   <Field label="대상 이름" htmlFor={id+"name"} required error={fields.get(id+"name")}><Input {...fieldAria(id+"name",{required:true,error:fields.get(id+"name")})} required value={name} onChange={e=>setName(e.target.value)}/></Field>
   <Field label="연결 방식" htmlFor={id+"kind"}><select {...fieldAria(id+"kind")} className={SELECT_CLASS} value={kind} onChange={e=>setKind(e.target.value as "https"|"ssh-tunnel")}><option value="https">HTTPS</option><option value="ssh-tunnel">등록 SSH 소스의 터널</option></select></Field>
   {kind==="ssh-tunnel"&&<Field label="SSH 소스" htmlFor={id+"source"} required error={fields.get(id+"source")}><select {...fieldAria(id+"source",{required:true,error:fields.get(id+"source")})} className={SELECT_CLASS} required value={source} onChange={e=>setSource(e.target.value)}><option value="">소스 선택</option>{sources.data?.sources.filter(s=>s.connection.kind==="ssh").map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>}
@@ -271,7 +269,7 @@ function useDeployReadable(projectId:string|null|undefined):boolean|undefined|Er
 }
 /** history=false — 이 자리와 이어지지 않은 지난 배포 기록은 그리지 않는다(일감 상세, ORB-255). 기록은 프로젝트 화면에 있다. */
 export function DeployPanel({projectId,root,settings=false,history=true,actionVariant="default"}:{projectId:string;root?:string;settings?:boolean;history?:boolean;actionVariant?:DeployActionVariant}) {
- const readable=useDeployReadable(projectId),[fresh,setFresh]=useState(0),[shownRows,setShownRows]=useState(DEPLOY_PAGE),dir=useDir();
+ const readable=useDeployReadable(projectId),[shownRows,setShownRows]=useState(DEPLOY_PAGE),dir=useDir();
  const q=useApi<{targets:DeployTarget[];defaultTargetId:string|null;canApprove:boolean;canConfigure:boolean}>(readable===true?"/api/deploy/targets?projectId="+enc(projectId):null);
  const d=useApi<{deployments:Deployment[]}>(readable===true&&history?"/api/deploy/deployments?projectId="+enc(projectId):null);
  const src=useApi<{sources:{id:string;name:string}[];skipped?:number}>(readable===true&&settings?"/api/observe/sources?projectId="+enc(projectId):null);
@@ -302,15 +300,16 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
  // 읽는 중에도 칸 제목은 먼저 보인다 - 느리게 뜨는 동안 칸이 통째로 없으면 '배포가 어디 있는지'가 화면에 없어 다른 길을 찾아 헤맨다(예행 측정 J4·J7).
  // 구성원인지 아직 읽는 중(undefined)일 때도 같다. 읽을 수 없다고 확인된 사람(false)에게만 칸 자체가 없다
  if(!q.data)return readable!==false?<Section id="deploy-panel" title={settings?"배포 대상":"배포"} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요."><p role="status" className="text-xs text-muted-foreground">배포 대상을 읽는 중이에요…</p></Section>:null;
- // 칸 머리 틀(ORB-316 G-31) — 저장소·에이전트 칸처럼 설명은 제목 아래 작은 부제, 대상 추가는 머리 오른쪽 단추(누르면 아래 양식을 펼쳐 첫 칸으로)
- const addHead=settings&&q.data.canConfigure?<Button variant="ghost" size="sm"  onClick={()=>focusSection(deployAddId(projectId))}><Plus/> 배포 대상 추가</Button>:undefined;
+ const addHead=settings&&(q.data.canConfigure
+  ? <Button asChild variant="ghost" size="sm"><a id={deployAddId(projectId)} href={deployWizardHref(projectId)}><Plus/> 배포 대상 추가</a></Button>
+  : <div className="grid justify-items-start gap-1 sm:justify-items-end"><Button variant="outline" size="sm" disabled aria-describedby="deploy-add-why"><Plus/> 배포 대상 추가</Button><Why id="deploy-add-why" why={DEPLOY_OWNER_REASON}/></div>);
  // 배포 칸은 접지 않는다 - 대상 목록·대상 설정·배포 기록·읽기 오류·실패 기록은 늘 보이고, 카드 받는 양식만 RequestCard 안에서 접힌다.
  return <Section id="deploy-panel" title={settings?"배포 대상":"배포"} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요." action={addHead}><div className={actionVariant==="outline"?"space-y-4 secondary-actions":"space-y-4"}>
   {!!src.data?.skipped&&<Notice tone="warn">설정을 읽지 못한 소스 {src.data.skipped}개는 목록에서 건너뛰었어요.</Notice>}
   {settings&&!q.data.targets.some(t=>!t.archived)&&<EmptyState compact {...deployTargetsEmpty(q.data.targets.filter(t=>t.archived).length,q.data.canConfigure)}/>}
-  {settings&&q.data.canConfigure&&<><Notice tone="info">연결 저장 → 사용자 이름·토큰 입력 → 대상 확인 순서예요. 계정에 Jenkins ExtendedRead 권한이 있으면 job 설정(config.xml)이 바뀐 것까지 확인하고, 없으면 파라미터 이름만 확인하고 진행해요.</Notice><TargetEditor key={"new:"+fresh} projectId={projectId} reload={reload} actionVariant={actionVariant} onSaved={()=>setFresh(n=>n+1)}/></>}
   {settings&&q.data.targets.filter(t=>!t.archived).map(t=><div key={t.id} id={t.id===q.data!.targets.find(x=>!x.archived)?.id?deployListId(projectId):undefined} tabIndex={-1} className="space-y-3 rounded-lg border p-4 outline-none"><div className="flex flex-wrap gap-2"><b>{t.name}</b><StateBadge k={t.enabled?"enabled":"unverified"} table={TARGET_STATE}/>{t.enabled&&t.configUnread&&<Tone tone="warn">job 설정 못 읽음 · 확인 없이 보냄</Tone>}{t.id===q.data!.defaultTargetId&&<Tone tone="ok">기본</Tone>}</div><p className="text-xs break-keep [overflow-wrap:anywhere]">{t.endpoint} · {t.job} · {transportText(t.transport,sourceNames)}</p>
    <LastVerifyLine t={t}/>
+   {q.data!.canConfigure&&!t.enabled&&!t.settingsLocked&&!t.deleting&&<p className="text-sm"><a className="underline underline-offset-2" href={deployWizardHref(projectId,2,t.id)}>이어서 붙이기</a></p>}
    {t.transportIdentityChanged&&<Notice tone="warn">연결 방식 정체가 바뀌어 조정할 수 없어요. {t.settingsLocked?"전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":"연결 설정을 저장한 뒤 대상을 다시 확인해 주세요."}</Notice>}
    {q.data!.canConfigure&&<>{t.settingsLocked?<Notice tone="warn">진행 중이거나 결과를 모르는 배포가 있어 연결 설정은 잠겨 있어요. 연결 방식 정체가 같으면 사용자 이름·토큰을 바꾸고 상태를 다시 확인할 수 있어요.</Notice>:<TargetEditor key={t.id+":"+t.version} projectId={projectId} target={t} reload={reload} actionVariant={actionVariant}/>}<fieldset disabled={pendingTargets.has(t.id)||readingTargets} className="space-y-3"><SecretInput target={t} field="username" reload={()=>secretReload(t)} onBusyChange={busy=>targetBusy(t.id,busy)} actionVariant={actionVariant}/><SecretInput target={t} field="token" reload={()=>secretReload(t)} onBusyChange={busy=>targetBusy(t.id,busy)} actionVariant={actionVariant}/></fieldset><div className="flex flex-wrap items-start gap-2"><VerifyTarget t={t} reload={reload} disabled={pendingTargets.has(t.id)||readingTargets} onBusyChange={busy=>targetBusy(t.id,busy)}/><ActionButton variant="ghost" size="sm" disabled={t.settingsLocked} disabledReason="진행 중이거나 결과를 모르는 배포가 있어 끌 수 없어요" confirmTitle={`배포 대상 ${t.name}${josa(t.name,"을","를")} 끌까요?`} confirm={targetOffConfirm(t.openCards??0)} confirmLabel="끄기" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:true})} after={reload}>끄기</ActionButton><DeleteTarget t={t} reload={reload}/><DefaultButton t={t} projectId={projectId} isDefault={t.id===q.data!.defaultTargetId} reload={reload}/></div></>}
   </div>)}

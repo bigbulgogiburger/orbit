@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import * as deployWizard from "../../ui/src/lib/deploy-wizard.ts";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
@@ -105,6 +106,7 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
       if (n === "@/components/common") return new Proxy({ Field: "Field", fieldAria } as Record<string, unknown>, { get: (t, k) => k === "__esModule" ? false : t[String(k)] ?? String(k) });
       if (n === "@/lib/store") return { useStore: () => ({ person: { id: "owner", role: "owner" } }), bumpChange() {}, sessionStore: {} };
       if (n === "@/lib/deploy-guide") return guide;
+      if (n === "@/lib/deploy-wizard") return deployWizard;
       if (n === "@/lib/deploy-text") return deployText;
       if (n === "@/lib/empty") return empty;
       if (n === "@/lib/form-why") return formWhy;
@@ -128,7 +130,7 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
   return {
     sent, focused, validate: module.exports.validateDeployForm,
     render(props: Record<string, unknown>) { index=0; return module.exports.RequestCard({ projectId: "p", targets: [{ id: "t", name: "대상", enabled: true, parameters: {} }], defaultId: null, pendingTargets: new Set(), readingTargets: false, ...props }); },
-    renderTarget(props: Record<string, unknown> = {}) { index=0; return module.exports.TargetEditor({ projectId: "p", reload() {}, ...props }); },
+    renderTarget(props: Record<string, unknown> = {}) { index=0; return module.exports.TargetEditor({ projectId: "p", reload() {}, target: { id: "t", version: 1, transport: { kind: "https" }, parameters: {} }, ...props }); },
     renderPanel(props: Record<string, unknown> = {}) { index=0; return module.exports.DeployPanel({ projectId: "p", ...props }); },
   };
 }
@@ -173,6 +175,13 @@ test("DA-1·REMOVED-2 배포 칸은 접지 않는다 - 기록 읽기 오류·실
   // 결정 권한이 없으면 양식이 없으니 접힘도 「배포 카드 받기」 글도 없다
   const viewer = requestHarness({ "/api/deploy/targets?projectId=p": targets({ canApprove: false, canConfigure: false }), "/api/deploy/deployments?projectId=p": { data: { deployments: [failedRow] }, reload() {} } }).renderPanel();
   assert.equal(nodes(viewer).some(n => fn(n, "RequestCard")), false);
+  for (const canApprove of [false, true]) {
+    const readonly = requestHarness({ "/api/deploy/targets?projectId=p": targets({ canApprove, canConfigure: false }) }).renderPanel({ settings: true }) as Node;
+    const actions = nodes(readonly.props.action);
+    assert.ok(actions.some(n => n.type === "Button" && n.props.disabled === true && n.props["aria-describedby"] === "deploy-add-why"));
+    assert.ok(actions.some(n => n.type === "Why" && n.props.id === "deploy-add-why" && n.props.why === deployWizard.DEPLOY_OWNER_REASON));
+    assert.equal(nodes(readonly).some(n => fn(n, "TargetEditor")), false);
+  }
   assert.doesNotMatch(JSON.stringify(viewer), /배포 카드 받기/);
   assert.equal(nodes(viewer).filter(n => fn(n, "DeploymentStatus")).length, 1);
 });
@@ -196,7 +205,7 @@ test("DA-2 카드 받는 양식은 「배포 카드 받기」 접힘 안, 먼저
   assert.match(source(), /else if\(spot!==null\)focusSection\(document\.getElementById\(spot\)\?spot:"deploy-panel"\);/);
 });
 
-test("DA-5 대상 저장: 공백만 넣은 필수 칸은 POST 없이 그 칸 아래 오류와 초점, 고치면 보낸다", async () => {
+test("DA-5 기존 대상 저장: 공백만 넣은 필수 칸은 PATCH 없이 그 칸 아래 오류와 초점, 고치면 보낸다", async () => {
   const h = requestHarness();
   const field = (label: string) => nodes(h.renderTarget()).find(n => n.type === "Field" && n.props.label === label)!;
   const input = (label: string) => nodes(field(label)).find(n => n.type === "Input")!;
@@ -215,6 +224,7 @@ test("DA-5 대상 저장: 공백만 넣은 필수 칸은 POST 없이 그 칸 아
   input("대상 이름").props.onChange({ target: { value: "운영" } });
   await submit();
   assert.equal(h.sent.length, 1);
+  assert.equal((h.sent[0] as unknown[])[0], "PATCH");
 });
 
 test("ORB-412 target editor blocks a Jenkins token shape and skips unchanged masked rules", async () => {

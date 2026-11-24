@@ -15,10 +15,10 @@ const count = (s: string, needle: string): number => s.split(needle).length - 1;
 
 test("ORB-329 1·2 배포 대상 칸: 「배포 대상 추가」 입구는 칸 머리 하나, 빈 상태 '아직 배포 대상이 없어요'는 한 번", () => {
   const d = read("ui/src/components/deploy.tsx");
-  // 새 대상 양식의 접힘 제목은 숨김(입구가 아니다) — 보이는 '배포 대상 추가' 글은 머리 단추 하나
-  assert.match(d, /<summary className="sr-only" tabIndex=\{-1\} aria-hidden="true">배포 대상 추가<\/summary>/);
-  assert.doesNotMatch(d, /\{target\?"연결 설정 바꾸기":"배포 대상 추가"\}/, "옛 접힘 줄 '▶ 배포 대상 추가'가 남았다");
-  assert.equal(count(d, "<Plus/> 배포 대상 추가"), 1);
+  // 머리에는 owner용 링크와 그 외 역할의 꺼진 단추 중 하나만 보여요.
+  assert.match(d, /const addHead=settings&&\(q\.data\.canConfigure\s*\? [^\n]*href=\{deployWizardHref\(projectId\)\}[^\n]*배포 대상 추가[^\n]*\n\s*: [^\n]*disabled[^\n]*배포 대상 추가/);
+  assert.doesNotMatch(d, /<summary[^>]*>배포 대상 추가<\/summary>/, "옛 접힘 줄 '▶ 배포 대상 추가'가 남았다");
+  assert.equal(count(d, "href={deployWizardHref(projectId)}"), 1);
   // 이 칸에서 켜진 대상이 없으면 카드 받기 칸(같은 '아직 배포 대상이 없어요' + 세 번째 입구)을 그리지 않는다
   assert.match(d, /q\.data\.canApprove&&!\(settings&&!q\.data\.targets\.some\(t=>!t\.archived\)&&\(dir\.projectOf\(projectId\)\?\.repos\.length\?\?0\)>0\)&&<RequestCard/);
   // 빈 상태 안내는 실제 입구(칸 머리)를 가리킨다 — '아래'에 있던 접힘 줄은 없다

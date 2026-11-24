@@ -64,7 +64,7 @@ function verifySteps(trace: VerifyTrace, reason?: string, parametersKnown = fals
   switch (reason) {
     case "JENKINS_UNREACHABLE": if (trace.responseMs === null) stop(0, "unreachable"); break;
     case "CREDENTIALS_MISSING": case "CREDENTIALS_UNAVAILABLE": stop(1, "credentials-missing"); break;
-    case "AUTH_REJECTED": stop(1, "auth-rejected"); break;
+    case "AUTH_REJECTED": case "PERMISSION_DENIED_OR_TOKEN_REVOKED": stop(1, "auth-rejected"); break;
     case "JOB_NOT_FOUND": stop(2, "job-not-found"); break;
     case "RESERVED_PARAMETER_UNDECLARED": stop(3, "required-parameters-missing"); break;
     case undefined: if (parametersKnown) ok(parameters); break;
@@ -72,27 +72,36 @@ function verifySteps(trace: VerifyTrace, reason?: string, parametersKnown = fals
   return steps;
 }
 
-export async function verifyTarget(app: App, id: string, version: number, personId: string, transport: DeploymentTransport): Promise<JenkinsVerification> {
+type VerifyOptions = { preview?: true; expectedConfigHash?: string };
+
+export async function verifyTarget(app: App, id: string, version: number, personId: string, transport: DeploymentTransport, options: VerifyOptions = {}): Promise<JenkinsVerification> {
   owner(app, personId); const t = getTarget(app, id); if (t.version !== version) fail("SETTINGS_CHANGED");
   if (t.archived) fail("TARGET_ARCHIVED");
   if (t.deleting) fail("TARGET_DELETING");
   // 연결·인증·job 확인의 성패를 대상 칸에 남긴다(ORB-273 — 4초 알림만으로 사라지지 않게). 위의 버전·꺼짐 거절은 확인이 아니라 남기지 않는다.
   const trace: VerifyTrace = { responseMs: null, configRead: false };
   try {
-    const r = await verifyOnce(app, id, t, personId, transport, trace);
+    const r = await verifyOnce(app, id, t, personId, transport, trace, options);
+    if (options.preview) return r;
     recordVerify(app, id, true);
     app.bus.emit("deploy", { id, projectId: t.projectId }); // 앞의 저장 알림보다 늦게 남은 성공 기록도 다시 읽게(Codex r2)
     return r;
   } catch (e) {
-    try { recordVerify(app, id, false, e); app.bus.emit("deploy", { id, projectId: t.projectId }); } catch { /* 기록 실패가 원래 오류를 가리지 않게 */ }
+    if (!options.preview) {
+      try { recordVerify(app, id, false, e); app.bus.emit("deploy", { id, projectId: t.projectId }); } catch { /* 기록 실패가 원래 오류를 가리지 않게 */ }
+    }
     if (e instanceof OrbitError && e.code === "HOLD") throw new OrbitError(e.code, e.message, { ...e.detail, steps: verifySteps(trace, safeReason(e)) });
     throw e;
   }
 }
 const secretAssignment = new RegExp(`${SECRET_ASSIGNMENT_KEY}["']?\\s*(?:[=:]|=>)`, "i");
-async function verifyOnce(app: App, id: string, t: Target, personId: string, transport: DeploymentTransport, trace: VerifyTrace): Promise<JenkinsVerification> {
+async function verifyOnce(app: App, id: string, t: Target, personId: string, transport: DeploymentTransport, trace: VerifyTrace, options: VerifyOptions): Promise<JenkinsVerification> {
   const { connection, api, identity, matchesToken, values } = await client(app, t, transport);
   try {
+    if (options.preview || options.expectedConfigHash !== undefined) {
+      owner(app, personId);
+      if (getTarget(app, id).version !== t.version) fail("SETTINGS_CHANGED");
+    }
     const started = performance.now();
     const maskAuth = orbitAuthMasker(app);
     const mask = outputMasker([...values, ...secretValues(app.env)]);
@@ -103,15 +112,17 @@ async function verifyOnce(app: App, id: string, t: Target, personId: string, tra
         !/-----BEGIN [A-Z ]*PRIVATE KEY-----|https?:\/\/[^/\s]*@/i.test(value) && mask(maskAuth(value)) === value,
     });
     trace.configRead = true; // A successful ORB-235 fallback proves job access, while the definitions remain unknown.
+    if (options.expectedConfigHash !== undefined && options.expectedConfigHash !== config.hash) fail("STALE_JOB_CONFIG");
     const saved = tx(app.db, () => {
       owner(app, personId); const cur = getTarget(app, id);
       if (cur.version !== t.version) fail("SETTINGS_CHANGED");
       if (cur.archived) fail("TARGET_ARCHIVED");
       if (cur.deleting) fail("TARGET_DELETING");
       assertTransportIdentity(app,cur,identity);
+      if (options.preview) return cur;
       cur.transportIdentity=identity;cur.configHash = config.hash; cur.configParts = config.parts; cur.configUnread = config.unread; cur.enabled = true; cur.version++; saveTarget(app, cur); return cur;
     });
-    return { ...publicTarget(saved, matchesToken), checks, verification: { steps: verifySteps(trace, undefined, parameters != null), parameters: parameters ?? [] } };
+    return { ...publicTarget(saved, matchesToken), checks, verification: { steps: verifySteps(trace, undefined, parameters != null), parameters: parameters ?? [], ...(options.preview ? { configHash: config.hash } : {}) } };
   } finally { await connection.close(); }
 }
 export async function requestCard(app: App, id: string, input: Record<string, unknown>, personId: string, transport: DeploymentTransport) {

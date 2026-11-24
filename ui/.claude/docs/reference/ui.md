@@ -91,6 +91,7 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 
 ### 배포 화면 (ORB-168, 구 web-api.md)
 ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 화면이 공유한다. token은 password 입력·저장 전 비우기·있음/없음/확인 불가만 보여 준다. 카드에 전문 파라미터와 고정 commit/tree를 표시하고 “적용하고 배포 요청” 확인창을 사용한다. Jenkins 빌드 성공/앱 검증 대기/미설정/실측 대기를 구별한다.
+- 배포 대상 추가는 해시 길(`?deploy=add&step=…`)의 페이지 마법사다. 주소를 붙여 넣고 로그인 정보를 넣은 뒤 한 번 눌러 확인 전 저장 → 시크릿 저장소 → 읽기 시험을 잇는다. 보낼 값은 표에서 정하고 매개변수 정의를 읽지 못하면 `직접 쓰기`에서 정한다. 최종 저장과 재확인 뒤에 배포 카드에 쓸 수 있다. 확인 전 대상은 배포 대상 목록에서 이어서 붙이거나 지울 수 있다. 기존 대상 수정은 접힌 양식에서 한다.
 - 서버 쪽 흐름은 [deploy.md](../../../../.claude/docs/reference/deploy.md)
 
 ## 빌드 (구 build-config.md · web-api.md)
