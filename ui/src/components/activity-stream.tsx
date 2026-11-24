@@ -127,12 +127,11 @@ function RunActivityStream({ run, connected, outcome }: LivePulseProps) {
     <div className="as-head">
       <h2 ref={heading} tabIndex={-1}>{running ? "지금 하는 일" : "한 일"}</h2>
       {(running || paused !== null) && <Button ref={pauseButton} type="button" size="sm" variant="ghost" aria-pressed={paused !== null} onClick={toggle}>
-        <Pause aria-hidden="true" /> 실시간 멈춤
+        <Pause aria-hidden="true" /> {paused ? "실시간 갱신 다시 켜기" : "실시간 갱신 멈추기"}
       </Button>}
     </div>
     {paused && <div className="act-paused">
-      <Pause size={14} aria-hidden="true" /> <span>멈춤 · 멈춘 사이 새 움직임 {feed.count}개</span>
-      <Button type="button" variant="outline" size="sm" onClick={toggle}>이어 보기</Button>
+      <Pause size={14} aria-hidden="true" /> <span>멈춘 사이 {feed.count}줄</span>
     </div>}
     <ol className="act-stream" data-live={view.state} data-paused={paused !== null || undefined}>
       {steps.map(step => {

@@ -96,7 +96,7 @@ test("ORB-296 S12·G-31·Z-21·S13·S14·S16 배포: 연결 방식·대기열·�
   const d = ui("components/deploy.tsx");
   // ORB-317: 운반 이름표는 deploy-text.ts(transportText — SSH 터널이면 원천 이름까지)로 옮김
   assert.match(ui("lib/deploy-text.ts"), /const TRANSPORT_TEXT: Readonly<Record<string, string>> = \{ https: "HTTPS", "ssh-tunnel": "SSH 터널\(등록 SSH 소스\)" \};/, "화면 이름표가 서버와 다르다");
-  assert.match(d, /\{t\.endpoint\} · \{t\.job\} · \{transportText\(t\.transport,sourceNames\)\}/);
+  assert.match(d, /연결 \{transportText\(t\.transport,sourceNames\)\} · \{t\.endpoint\} · 로그인 정보 \{loginStatus\} · job \{t\.job\}/);
   assert.match(d, />대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}/); // ORB-317: 기록 id 를 본문에서 빼 대기열이 줄 맨 앞
   assert.match(d, /· 빌드 \{d\.buildNumber==null\?"미확인":<span className="font-mono">#\{d\.buildNumber\}<\/span>\}/);
   assert.doesNotMatch(d, />· (queue|build) \{/);

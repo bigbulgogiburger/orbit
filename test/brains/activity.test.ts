@@ -77,3 +77,23 @@ test("100 simultaneous model events retain 50 rows and coalesce to a single cont
   t.mock.timers.tick(120_000);
   assert.deepEqual(runActivity(app, run.id).rows, []);
 });
+
+test("the final activity inside each notification window reaches the trailing Bus change", (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const time = clock();
+  const app = memApp({ now: time.now });
+  const run = startRun(app, { kind: "delegate" });
+  const record = recordRunActivity(app, run);
+  const notified: (string | undefined)[] = [];
+  app.bus.on(() => notified.push(runActivity(app, run.id).rows.at(-1)?.at));
+  for (let window = 0; window < 2; window++) {
+    record({ kind: "text", text: "", at: "ignored" });
+    t.mock.timers.tick(999);
+    time.advance(999);
+    record({ kind: "usage", text: "", at: "ignored" });
+    assert.equal(notified.length, window);
+    t.mock.timers.tick(1);
+    assert.equal(notified.length, window + 1);
+    assert.equal(notified.at(-1), time.now().toISOString());
+  }
+});

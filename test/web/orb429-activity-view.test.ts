@@ -1,7 +1,15 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import type { ActivityRun } from "../../ui/src/lib/activity.ts";
-import { activityView, activityViewKey, activityAnnouncement } from "../../ui/src/lib/activity-view.ts";
+import { activityEntryView, activityView, activityViewKey, activityAnnouncement } from "../../ui/src/lib/activity-view.ts";
+
+test("activity labels hide internal tool names and retain real file basenames", () => {
+  const at = "2026-11-24T05:00:00.000Z";
+  assert.equal(activityEntryView({ at, kind: "command", target: "command_execution" })?.target, null);
+  assert.equal(activityEntryView({ at, kind: "tool", target: "file_change" })?.target, null);
+  assert.equal(activityEntryView({ at, kind: "write", target: "file_change" })?.target, null);
+  assert.equal(activityEntryView({ at, kind: "read", target: "example.ts" })?.target, "example.ts");
+});
 
 const start = Date.parse("2026-11-24T05:00:00.000Z");
 const at = (seconds: number) => new Date(start + seconds * 1000).toISOString();
@@ -48,7 +56,7 @@ test("missing, reversed and disconnected timing never looks active or busy", () 
     [{ lastProgressAt: "not-a-time" }, true, "마지막 신호 시각을 못 읽었어요"],
     [{ stageStartedAt: at(245), stage: "card" }, true, "이 PC 시계와 맞지 않아요"],
     [{ lastProgressAt: at(250) }, true, "이 PC 시계와 맞지 않아요"],
-    [{}, false, "실시간 연결이 끊겼어요"],
+    [{}, false, "최근 활동을 다시 읽어야 해요"],
   ] as const) {
     const actual = view(246, patch, connected);
     assert.deepEqual([actual.state, actual.main, actual.sub, actual.mini, actual.mood],

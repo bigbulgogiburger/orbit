@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ExternalLink } from "lucide-react";
-import { CheckList, JenkinsGuide } from "@/components/deploy";
+import { ArtifactHelp, CheckList, JenkinsGuide } from "@/components/deploy";
 import { Connected } from "@/components/connected";
 import { ConnectWizard } from "@/components/connect-wizard";
 import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
@@ -11,11 +11,11 @@ import { StepTest } from "@/components/step-test";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useApi } from "@/hooks/use-api";
+import { useApi, type ApiState } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, enc, post } from "@/lib/api";
 import { jenkinsPaste } from "@/lib/connect-paste-fields";
-import { ARTIFACT_HINT, checksOf, deployFormHref, deploySettingsHref } from "@/lib/deploy-guide";
+import { APP_CHECK_UNSET, ARTIFACT_HINT, checksOf, deployFormHref, deploySettingsHref, type DeployTargetList } from "@/lib/deploy-guide";
 import { deployErrorText } from "@/lib/deploy-text";
 import { DEPLOY_OWNER_REASON, deployWizardHref, draftCredentialsStillMatch, jenkinsProof, jenkinsRows, jenkinsTokenLink, readWizardRules, trimJenkinsCredential } from "@/lib/deploy-wizard";
 import { jobPathWhy } from "@/lib/form-why";
@@ -50,17 +50,18 @@ function wizardError(error: unknown, fallback: string) {
   return fallback;
 }
 
-export function DeployWizardPage({ projectId, targetId, requestedStep }: { projectId: string; targetId: string | null; requestedStep: string | null }) {
+export function DeployWizardPage({ projectId, targetId, requestedStep, readable, targets }: { projectId: string; targetId: string | null; requestedStep: string | null; readable: boolean | undefined; targets: ApiState<DeployTargetList> }) {
   const dir = useDir();
   // A new target adds its id to the URL in place. Only a target named when this page was opened is a resume.
   const [resumeId] = useState(targetId);
-  const targets = useApi<{ targets: DeployTarget[]; canConfigure: boolean }>(`${TARGETS}?projectId=${enc(projectId)}`);
   const back = `#/projects/${enc(projectId)}?deploy=panel`;
   const project = dir.projectOf(projectId);
   const target = targets.data?.targets.find(t => t.id === resumeId);
   return <div className="min-w-0 space-y-7">
     <PageHeader title="Jenkins 붙이기" crumbs={[{ label: "프로젝트", href: "#/projects" }, { label: project?.name ?? "프로젝트 상세", href: back }, { label: "배포 대상" }]} />
-    {targets.error && !targets.data ? <ErrorState error={targets.error} onRetry={targets.reload} /> : !targets.data ? <p role="status" className="text-sm text-muted-foreground">배포 대상을 읽고 있어요.</p>
+    {readable === false ? <Notice tone="warn">{DEPLOY_OWNER_REASON}</Notice>
+      : targets.error && (!targets.data || (targets.error instanceof ApiError && [401, 403, 404].includes(targets.error.status)))
+      ? <ErrorState error={targets.error} onRetry={targets.reload} /> : !targets.data ? <p role="status" className="text-sm text-muted-foreground">배포 대상을 읽고 있어요.</p>
       : !targets.data.canConfigure ? <Notice tone="warn">{DEPLOY_OWNER_REASON}</Notice>
       : resumeId && !target ? <Notice tone="warn">이 배포 대상을 이어서 붙일 수 없어요. <a className="underline" href={back}>배포 대상 목록</a>에서 상태를 확인해 주세요.</Notice>
       : <DeployWizard projectId={projectId} initialTarget={target} requestedStep={requestedStep} back={back} />}
@@ -224,8 +225,12 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
     const input = field === "token" ? token : username;
     const current = presence[field];
     const required = changedHost || !usableCredentials[field];
+    const aria = fieldAria(id + field, { help: true, required });
+    const accountId = id + "token-account";
     return <Field label={label} htmlFor={id + field} required={required} help={help}>
-      <Input ref={input} {...fieldAria(id + field, { help: true, required })} type={field === "token" ? "password" : "text"} autoComplete={field === "token" ? "new-password" : "off"}
+      {field === "token" && <p id={accountId} className="mb-1 text-xs text-muted-foreground">토큰을 만든 계정의 사용자 이름과 짝이에요.</p>}
+      <Input ref={input} {...aria} aria-describedby={field === "token" ? `${accountId} ${aria["aria-describedby"]}` : aria["aria-describedby"]}
+        type={field === "token" ? "password" : "text"} autoComplete={field === "token" ? "new-password" : "off"}
         maxLength={1023} disabled={busy} placeholder={field === "username" ? "deploy-bot" : undefined}
         onChange={e => {
           const hasValue = !!trimJenkinsCredential(e.target.value);
@@ -329,17 +334,20 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
       description="카드에 고정해서, 승인한 값 그대로만 보내요."
       back={backAction} next={{ label: "배포 대상 저장", reason: busy ? "배포 대상을 저장하고 있어요." : needsReload ? "배포 대상 목록에서 다시 열어 주세요." : rules.error ?? artifactError, onClick: () => void save() }}>
       {definitions && <ParamTable definitions={definitions} drafts={drafts} change={setDrafts} disabled={busy || manual !== null} />}
-      {!definitions && <Notice tone="warn">매개변수 정의를 읽지 못했어요. 「직접 쓰기」에서 보낼 값을 정해 주세요.</Notice>}
+      {!definitions && <Notice tone="warn">매개변수 정의를 읽지 못했어요. 아래 칸에 보낼 값을 정해 주세요.</Notice>}
       <details className="min-w-0 rounded-lg border p-3 text-sm" open={!definitions || openRules} onToggle={e => setOpenRules(e.currentTarget.open)}>
-        <summary className="cursor-pointer font-medium">직접 쓰기</summary>
+        <summary className="cursor-pointer font-medium">보낼 값을 JSON 으로 직접 쓰기</summary>
         <Field label="매개변수 규칙 (JSON)" htmlFor={id + "rules"} error={rules.error} help="고정값·고르기·글·수의 규칙을 쓸 수 있어요.">
           <Textarea {...fieldAria(id + "rules", { error: rules.error, help: true })} className="mt-2 font-mono" value={rulesText} disabled={busy} onChange={e => setManual(e.target.value)} />
         </Field>
         {definitions && manual !== null && <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setManual(null)}>표로 다시 정하기</Button>}
       </details>
-      <Field label="앱 확인 파일" htmlFor={id + "artifact"} error={artifactError} help={ARTIFACT_HINT}>
-        <Input {...fieldAria(id + "artifact", { help: true, error: artifactError })} value={artifact} maxLength={200} disabled={busy} onChange={e => setArtifact(e.target.value)} placeholder="orbit-deploy.json" />
-      </Field>
+      <div className="min-w-0 space-y-2">
+        <Field label="앱 확인 파일" htmlFor={id + "artifact"} error={artifactError} help={ARTIFACT_HINT}>
+          <Input {...fieldAria(id + "artifact", { help: true, error: artifactError })} value={artifact} maxLength={200} disabled={busy} onChange={e => setArtifact(e.target.value)} placeholder="orbit-deploy.json" />
+        </Field>
+        <ArtifactHelp />
+      </div>
     </ConnectWizard>}
     {step === 4 && completed && <ConnectWizard steps={STEPS} step={4} title="연결 설정을 마쳤어요">
       <Connected title={`${completed.name} 배포 대상을 붙였어요`} description="이제 merge 한 커밋으로 배포 카드를 받을 수 있어요."
@@ -349,7 +357,7 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
           { label: "로그인", state: "ok", detail: "토큰이 시크릿 저장소에 있어요." },
           { label: "job", state: "ok", detail: <>{completed.job} · 매개변수 {Object.keys(completed.parameters).length}개 규칙을 정했어요.</> },
           ...(completed.configUnread || proofMode === "manual" ? [{ label: "매개변수 정의", state: "unknown" as const, detail: "Jenkins 에서 정의를 읽지 못했어요." }] : []),
-          { label: "앱 확인", state: completed.artifact ? "wait" : "unknown", detail: completed.artifact ?? "정하지 않았어요. 빌드 성공까지만 확인해요." },
+          { label: "앱 확인", state: completed.artifact ? "wait" : "unknown", detail: completed.artifact ?? APP_CHECK_UNSET },
         ]}
         actions={<><Button asChild variant="outline"><a href={deploySettingsHref(projectId, completed.id)}>설정 다시 보기</a></Button><Button asChild><a href={deployFormHref(projectId, completed.id)}>배포 카드 받기</a></Button></>} />
     </ConnectWizard>}

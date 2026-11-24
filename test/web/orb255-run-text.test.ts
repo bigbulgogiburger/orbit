@@ -125,7 +125,7 @@ test("ORB-255 배포 기록: 상태 표지는 기호 + 글자, 이유는 문장 
   assert.match(d, /<StatusStrip tone=\{view\.tone\} label=\{view\.label\} icon=\{<span aria-hidden="true">\{view\.symbol\}/);
   assert.match(d, /code=\{view\.calm\?undefined:why\.code\}/);
   assert.match(d, /deployRetryable\(d\.status\)&&[^\n]*href=\{deployFormHref\(d\.projectId,d\.targetId\)\}>새 배포 카드 받기<\/a>/);
-  assert.match(d, /<StateBadge k=\{t\.enabled\?"enabled":"unverified"\} table=\{TARGET_STATE\}\/>/);
+  assert.match(d, /<StateBadge k=\{confirmed\?"enabled":"unverified"\} table=\{TARGET_STATE\}\/>/);
   assert.match(d, /<StateBadge k="archived" table=\{TARGET_STATE\}\/>/);
   assert.match(d, /sym=\{ok:"✓",bad:"✕",warn:"!",muted:"○"\}/, "대상 확인 체크리스트 표지에 기호가 없다");
 });

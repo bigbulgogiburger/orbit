@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, Field, FormActions, IdChip, ListGroup, ListRow, StatusStrip, NeedBox, NeedButtons, Notice, PageHeader, PageSkeleton, PowerActionButton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { NEED_PROJECT, routineNeed } from "@/lib/empty";
+import { useActivity } from "@/hooks/use-activity";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
@@ -393,6 +394,8 @@ export function HeartbeatPage() {
   const viewer = session === null || session.person.role === "viewer";
   const q = useApi<Overview>("/api/heartbeat");
   const rq = useApi<{ routines: Routine[] }>("/api/routines");
+  const activity = useActivity();
+  const delegations = activity.connected ? activity.runs.filter(run => run.status === "running" && run.kind === "delegate").length : 0;
   const [adding, setAdding] = useState(false);
   const dir = useDir();
   const permit = usePermit();
@@ -403,21 +406,10 @@ export function HeartbeatPage() {
     rq.reload();
     bumpChange();
   };
-  const err = q.error ?? rq.error;
-  if (err)
-    return (
-      <ErrorState
-        error={err}
-        onRetry={() => {
-          q.reload();
-          rq.reload();
-        }}
-      />
-    );
-  if (!q.data || !rq.data) return <PageSkeleton />;
+  if (!q.data) return q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : <PageSkeleton />;
   const o = q.data;
   const last = o.tick.last;
-  const routines = rq.data.routines;
+  const routines = rq.data?.routines;
   return (
     <div className="space-y-7">
       <PageHeader
@@ -444,6 +436,8 @@ export function HeartbeatPage() {
           </FormActions>
         }
       />
+      {q.error && <StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>지금 하트비트 상태를 읽지 못했어요. 마지막으로 읽은 내용을 보여요.</StatusStrip>}
+      {delegations > 0 && <a href="#/" className="block text-sm text-primary hover:underline">지금 일하는 중 {delegations}건 → 홈</a>}
       {/* 모두 멈춤 중에도 「지금 한 번 살피기」는 남는다 - 틱은 돌되 자동 깨우기는 건너뛰고 사람이 직접 깨운 것만 처리한다(서버 reconcile 의 claimDue) */}
       <StatusStrip tone={o.estop.on ? "bad" : o.tick.running ? "info" : "muted"} label={o.estop.on ? "모두 멈춤" : o.tick.running ? "돌고 있음" : "쉬는 중"}
         code={o.estop.on ? "ESTOP" : null}
@@ -497,7 +491,8 @@ export function HeartbeatPage() {
       >
         <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">일정 시간대 안내</summary><Why why="정기 점검 일정은 UTC 기준이에요. 다음 확인 시각은 이 PC 시간대로 보여요." /></details>
         <Why id="routine-why" why={addRoutineWhy} className="px-3 pb-2" />
-        {routines.length === 0 && !adding ? (
+        {rq.error && routines && <StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={rq.reload}>다시 읽기</Button>}>정기 점검을 다시 읽지 못했어요. 마지막으로 읽은 내용을 보여요.</StatusStrip>}
+        {!routines ? (rq.error ? <ErrorState error={rq.error} onRetry={rq.reload} /> : <PageSkeleton />) : routines.length === 0 && !adding ? (
           <EmptyState compact title="정기 점검이 없어요" hint="매주 의존성·비밀·문서를 살펴보게 해 보세요." action={<Button size="sm" variant="outline" className="rounded-md" disabled={addRoutineWhy !== null} aria-describedby={addRoutineWhy ? "routine-why" : undefined} onClick={() => { setAdding(true); setTimeout(() => jumpToForm("routines"), 0); }}><CalendarClock /> 점검 추가</Button>} />
         ) : (
           <ListGroup>

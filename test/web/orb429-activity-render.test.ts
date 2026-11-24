@@ -32,7 +32,7 @@ test("missing labels get safe fallbacks and a disconnected row has no moving orb
     connected: false,
   });
   assert.match(html, /href="#\/runs\?run=run-a123"/);
-  for (const label of ["이름 모름", "모니터링 진단", "마지막 활동 모름", "확인 못 함", "실시간 연결이 끊겼어요"]) assert.ok(html.includes(label), label);
+  for (const label of ["이름 모름", "모니터링 진단", "마지막 활동 모름", "확인 못 함", "최근 활동을 다시 읽어야 해요"]) assert.ok(html.includes(label), label);
   assert.doesNotMatch(html, /data-mood="working"|class="[^"]*\btick\b|rl-project/);
 });
 

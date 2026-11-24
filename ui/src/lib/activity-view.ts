@@ -1,13 +1,26 @@
 import { activityStageText, activityTiming, activityVisible } from "./activity.ts";
 import type { ActivityEntry, ActivityKind, ActivityRun, ActivityStage, ActivityState } from "./activity.ts";
-import { isCode, outcomeLabel } from "./run-text.ts";
+import { isCode, outcomeLabel, withoutSandboxNote } from "./run-text.ts";
 
 export type ActivityViewState = ActivityState | "busy" | "waiting" | "ended" | "failed" | "cancelled" | "held";
 export type ActivityViewOptions = {
   connected: boolean;
   /** Optional outcome from the same run in the execution record. Only known codes are rendered. */
   outcome?: string | null;
+  modelResult?: "failed" | "stop-unknown";
 };
+
+export function activityRunResult(run: { outcome: string | null; summary: string | null }): Omit<ActivityViewOptions, "connected"> {
+  const { outcome } = run;
+  if (!outcome?.startsWith("brain:")) return { outcome };
+  const summary = withoutSandboxNote(run.summary ?? "");
+  if (summary === "모델이 끝났는지(자식 프로세스가 멈췄는지) 확인하지 못했어요") return { outcome, modelResult: "stop-unknown" };
+  const result = outcome.slice("brain:".length);
+  if (summary === `모델이 일을 마치지 못했어요(${result})` && ["failed", "crash", "timeout", "inactivity", "unparseable"].includes(result)) {
+    return { outcome, modelResult: "failed" };
+  }
+  return { outcome };
+}
 
 const stages: Record<ActivityStage, { label: string; text: string }> = {
   brain: { label: "모델", text: "변경을 만드는 중" },
@@ -47,7 +60,9 @@ export function activityEntryView(entry: ActivityEntry) {
   if (entry.kind === "progress") return null;
   return {
     kind: entry.kind, text: verbs[entry.kind],
-    target: entry.kind === "text" || entry.kind === "start" ? null : entry.target,
+    target: entry.kind === "text" || entry.kind === "start"
+      || entry.kind === "command"
+      || (entry.kind !== "read" && entry.target === "file_change") ? null : entry.target,
   };
 }
 
@@ -76,16 +91,22 @@ export function activityViewKey(run: ActivityRun, now: number, connected: boolea
   return `${activityVisible(run, now)}:${viewState(run, now, connected)}`;
 }
 
-function failureReason(state: "failed" | "cancelled" | "held", outcome: string | null | undefined): string {
+function failureReason(state: "failed" | "cancelled" | "held", outcome: string | null | undefined, modelResult: ActivityViewOptions["modelResult"]): string {
   if (state === "failed" && outcome === "orphaned") return "Orbit 이 다시 켜지면서 끊겼어요";
-  const reason = outcome && isCode(outcome) ? outcomeLabel(outcome) : null;
+  if (modelResult === "stop-unknown") return "모델 실행이 끝났는지 확인하지 못했어요";
+  if (outcome === "brain:failed") return "모델이 일을 마치지 못했어요";
+  const code = outcome?.startsWith("brain:")
+    ? ["crash", "timeout", "inactivity", "unparseable", "unavailable"].find(value => outcome === `brain:${value}`)
+    : outcome;
+  const reason = code && isCode(code) ? outcomeLabel(code) : null;
   if (reason && reason !== "다른 결과" && reason !== terminal[state]) return reason;
   return state === "failed" ? "실패 이유를 확인 못 했어요" : "이유를 확인 못 했어요";
 }
 
-export function activityView(run: ActivityRun, now: number, { connected, outcome }: ActivityViewOptions) {
+export function activityView(run: ActivityRun, now: number, { connected, outcome, modelResult }: ActivityViewOptions) {
   const timing = activityTiming(run, now);
-  const state = viewState(run, now, connected, timing);
+  const current = viewState(run, now, connected, timing);
+  const state = current === "held" && modelResult === "failed" ? "failed" : current;
   const stageName = run.stage && stages[run.stage]?.label;
   const stage = run.stage && stages[run.stage]?.text || unknownStage;
   const stageTime = elapsed(run.stageStartedAt ?? (run.stage === "brain" ? run.startedAt : null), now);
@@ -107,7 +128,7 @@ export function activityView(run: ActivityRun, now: number, { connected, outcome
     const main = terminal[key];
     const time = elapsed(run.startedAt, timestamp(run.endedAt), true);
     const result = time === null ? "걸린 시간 모름" : `${time} 걸렸어요`;
-    const sub = key === "ended" || key === "waiting" ? result : failureReason(key, outcome);
+    const sub = key === "ended" || key === "waiting" ? result : failureReason(key, outcome, modelResult);
     return {
       ...base, stage: key === "waiting" ? "결정 카드가 준비됐어요" : main,
       stageElapsed: null, last: note(sub), ...version(main, sub, main),
@@ -116,13 +137,13 @@ export function activityView(run: ActivityRun, now: number, { connected, outcome
 
   if (state === "unknown") {
     const times = [run.startedAt, run.stageStartedAt ?? run.startedAt, run.lastProgressAt];
-    const reason = !connected ? "실시간 연결이 끊겼어요" : times.some(value => !Number.isFinite(timestamp(value)))
+    const reason = !connected ? "최근 활동을 다시 읽어야 해요" : times.some(value => !Number.isFinite(timestamp(value)))
       ? "마지막 신호 시각을 못 읽었어요" : "이 PC 시계와 맞지 않아요";
     return {
       ...base, stageElapsed: null, last: run.stage === "check" || run.stage === "card" ? note(busyNote) : base.last,
       ...version("확인 못 함", reason, "움직임 확인 못 함", {
-        main: "지금 움직임을 확인하지 못했어요.",
-        sub: `${reason}.${connected ? "" : " 다시 연결되면 바로 이어서 보여 드려요."}`,
+        main: "지금 상태를 확인하지 못했어요.",
+        sub: `${reason}.`,
       }, `움직임을 확인 못 했어요 · ${reason}`),
     };
   }

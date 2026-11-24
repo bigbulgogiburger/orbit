@@ -128,7 +128,9 @@ test("ORB-292 S30 칸으로 가기: 접힌 「배포 대상 추가」를 펼치�
   log.length = 0;
   focusSection("없음", doc);
   assert.deepEqual(log, []);
-  assert.match(read("ui/src/components/deploy.tsx"), /<details id=\{deployTargetEditorId\(target\.id\)\}/);
+  const deploy = read("ui/src/components/deploy.tsx");
+  assert.match(deploy, /<details id=\{deployTargetEditorId\(t\.id\)\}/);
+  assert.match(deploy, /const id=deployTargetEditorId\(selectedTargetId\);\s*focusSection\(document\.getElementById\(id\)\?id:"deploy-panel"\);/);
 });
 
 // ── 담당 중복 (B-25) ──

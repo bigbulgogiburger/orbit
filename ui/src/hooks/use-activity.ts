@@ -1,13 +1,19 @@
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
-import { useApi } from "@/hooks/use-api";
+import { nextReadOrder, useApi } from "@/hooks/use-api";
 import { liveStore, sessionChangeStore, useStore } from "@/lib/store";
 import { activityVisible, type ActivityResponse, type ActivityRun } from "@/lib/activity";
 import { activityViewKey } from "@/lib/activity-view";
 
 const noRuns: ActivityRun[] = [];
 const unreadable = new Error("활동 목록을 확인하지 못했어요.");
+const RECHECK_MS = 10_000;
+const READ_MAX_AGE_MS = 12_000;
 const subscribers = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | undefined;
+
+function recentRead(at: number | undefined, now: number, limit: number) {
+  return at !== undefined && now >= at && now - at < limit;
+}
 
 function tick() {
   if (document.hidden) return;
@@ -67,14 +73,23 @@ export function useActivity() {
   useEffect(() => {
     if (live !== "on" || !disconnected.current || sessionChanged) return;
     disconnected.current = false;
+    needsReadAfter.current = nextReadOrder();
     reload();
   }, [live, reload, sessionChanged]);
 
   const valid = Array.isArray(api.data?.runs);
   const error = api.error ?? (api.data !== undefined && !valid ? unreadable : null);
-  const connected = live === "on" && !sessionChanged && valid && error === null
-    && (needsReadAfter.current === null || (readOrder ?? 0) > needsReadAfter.current);
   const rows = !sessionChanged && valid ? api.data!.runs : noRuns;
+  const running = rows.some(run => run.status === "running");
+  const fresh = useActivityClock(now => !running || recentRead(api.readAt, now, READ_MAX_AGE_MS));
+  // Give an ordinary background read time to finish before marking the last snapshot unknown.
+  const shouldRecheck = useActivityClock(now => running && !document.hidden && !api.refreshing
+    && !recentRead(api.readAt, now, RECHECK_MS) && !recentRead(api.attemptAt, now, RECHECK_MS));
+  useEffect(() => {
+    if (shouldRecheck) api.recheck();
+  }, [shouldRecheck, api.recheck]);
+  const connected = live === "on" && !sessionChanged && valid && error === null && fresh
+    && (needsReadAfter.current === null || (readOrder ?? 0) > needsReadAfter.current);
   const transitionKey = useActivityClock(now => rows.map(run => activityViewKey(run, now, connected)).join("|"));
   const runs = useVisibleActivity(rows);
   return { ...api, error, connected, disconnected: live === "off", runs, transitionKey };
