@@ -72,6 +72,7 @@ function screen(file: string, exported: string, props: object, useApi: (path: st
   const imports: Record<string, unknown> = {
     react: { useState: (value: unknown) => [value, () => {}] },
     "@/hooks/use-api": { useApi },
+    "@/hooks/use-activity": { useActivity: () => ({ runs: [], connected: false }) },
     "@/hooks/use-directory": { useDir: () => ({}) },
     "@/hooks/use-permit": { usePermit: () => ({ why: () => null }) },
     "@/lib/api": { enc: encodeURIComponent },

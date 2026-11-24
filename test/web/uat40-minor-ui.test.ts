@@ -8,7 +8,9 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
+import { roleName } from "../../ui/src/lib/labels.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
+import { connectPasteMock } from "../helpers/connect-paste-mock.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import type { Agent } from "../../src/org/agents.ts";
 import { cleanup, client, login, memApp, serve } from "./helpers.ts";
@@ -47,19 +49,21 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
       if (key === "@/components/mascot") return { Mascot: () => null, paletteOf: () => ({ deep: "blue" }) };
       if (key === "@/hooks/use-directory") return { useDir: () => dir, MOOD_TEXT: { idle: "대기" } };
       if (key === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (path: string) => ({ data: data[path] ?? (path === "/api/brains" ? { brains: [] } : undefined), reload: noOp }) };
+      if (key === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (key === "@/lib/store") return { useStore: () => ({ person: { role: "owner" } }), sessionStore: {}, bumpChange: noOp };
       if (key === "@/lib/permissions") return permissions;
       if (key === "@/hooks/use-permit") return permitMock({ useStore: () => ({ person: { role: "owner" } }) }, { useDir: () => dir });
       if (key === "@/lib/api") return { enc: encodeURIComponent };
       if (key === "@/lib/brains") return brainsLib;
       if (key === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
-      if (key === "@/lib/labels") return { ROLE: {}, MODE: {}, WORK_KIND: {}, BRAIN_KIND: {} };
+      if (key === "@/lib/labels") return { ROLE: {}, MODE: {}, WORK_KIND: {}, BRAIN_KIND: {}, roleName };
       if (key === "cn") return { cn: () => "" };
       if (key === "lucide-react") return new Proxy({}, { get: () => () => null });
       if (key === "@/pages/observe-template") return { CLOUD_CLI: {}, CLOUD_NAMES: {} };
       if (key === "@/components/observe-metrics") return new Proxy({ // 수치 감시 칸(ORB-346)은 대역, 기본값은 진짜와 같은 모양
         defaultMetrics: () => ({ enabled: true, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 }),
       } as Record<string, unknown>, { get: (o, k: string) => o[k] ?? part });
+      if (key === "@/components/connect-paste") return connectPasteMock;
       if (key.startsWith("@/")) return parts;
       if (key.endsWith("orb-look.ts")) return { parseOrbLook: () => null };
       return req(key);
