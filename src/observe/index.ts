@@ -366,7 +366,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       if (s.autoDiagnose) await diagnose(app, workId, id, "auto");
     }
     if (setupHostChanged) throw new OrbitError("HOLD", "로그는 읽었어요. CPU · 메모리 · 디스크 수치는 읽지 못했어요.", {
-      reason: "metrics-host-changed", next: "host-changed",
+      reason: "metrics-host-changed", next: "host-changed", created: madeIds.size, issueIds: [...madeIds],
     });
     if (probe || metricFailed) return result;
     const updated = [...addedIds].filter((w) => !madeIds.has(w)).length;
