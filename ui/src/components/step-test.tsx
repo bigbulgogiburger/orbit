@@ -5,7 +5,7 @@ export type StepTestState = "wait" | "run" | "ok" | "ask" | "fail" | "skip" | "u
 export type StepTestRow = {
   step: string;
   label: string;
-  subtitle?: string;
+  subtitle?: ReactNode;
   state: StepTestState;
   ms?: number | null;
   detail?: ReactNode;

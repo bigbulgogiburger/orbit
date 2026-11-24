@@ -85,7 +85,7 @@ test("ORB-152 auto diagnosis choice shows provider disclosure in the source form
     const form = src(file);
     const choice = form.slice(form.indexOf(`{${field}("auto", "진단 시작"`));
     assert.ok(choice.startsWith(`{${field}("auto", "진단 시작"`));
-    assert.match(choice, /\["on", "새 에러(?:를 보면|가 생기면) 자동 진단"\]/);
+    assert.match(choice, /\["on", "무인 실행 조건이 있으면 새 에러를 볼 때 자동 진단"\]/);
     const end = choice.indexOf(notice.exec(choice)?.[0] ?? "missing");
     assert.ok(end !== -1 && end < 250, "공개 안내가 자동 진단 칸에 보여요");
   }

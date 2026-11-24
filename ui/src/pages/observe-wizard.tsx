@@ -76,7 +76,7 @@ export function ObserveAddPage({ query }: { query: URLSearchParams }) {
   const vault = useApi<VaultStatus>(session?.person.role === "owner" ? "/api/vault/status" : null);
   const kind = query.get("kind");
   if (!session || !dir.ready) return <PageSkeleton />;
-  if (session.person.role !== "owner") return <div className="space-y-5">
+  if (session.person.role !== "owner") return <div className="space-y-7">
     <PageHeader title="서버 붙이기" crumbs={[{ label: "모니터링", href: "#/observe" }]} />
     <Notice>이 PC의 전체 owner가 서버를 붙일 수 있어요.</Notice>
   </div>;
@@ -502,7 +502,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           <MetricFields value={metrics} wizardIds={fid} onChange={value => { setMetrics(value); setRows(old => old.filter(row => row.step !== "read")); }} />
           {select("sudo", "sudo로 읽기", [["off", "끔 (기본)"], ["on", "켬 (NOPASSWD만)"]], "로그를 root만 읽을 수 있을 때 켜요. sudo 비밀번호는 받지 않아요.")}
           {input("regex", "더 잡을 에러 무늬", "PaymentTimeout|card declined", "기본 규칙에 더해요. 최대 256자예요.")}
-          {select("auto", "진단 시작", [["off", "사람이 진단 단추를 누를 때"], ["on", "새 에러를 보면 자동 진단"]],
+          {select("auto", "진단 시작", [["off", "사람이 진단 단추를 누를 때"], ["on", "무인 실행 조건이 있으면 새 에러를 볼 때 자동 진단"]],
             <>진단하면 가린 로그 일부가 모델(Claude Code·Codex 등)을 거쳐 그 모델 제공자에게 가요.
               {f.auto === "on" && ready.data?.ok !== true && <> 무인 실행 조건을 확인해 주세요.
                 {" "}<a href={`#/projects/${enc(f.projectId!)}`} className="underline">프로젝트 실행 환경과 무인 실행 설정</a>

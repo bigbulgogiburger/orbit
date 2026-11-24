@@ -66,7 +66,7 @@ test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) - 양식�
     }
     assert.match(src, new RegExp(`<Section[^>]*\\bid="${id}"`), `${page}: 양식 칸에 id=${id} 가 없다`);
   }
-  assert.match(headerOf(ui("pages/exec.tsx")), /actions=[\s\S]*<Button asChild[\s\S]*<a href="#\/exec\/new"><Plus \/> 장소 만들기/);
+  assert.match(headerOf(ui("pages/exec.tsx")), /actions=[\s\S]*<Button asChild[\s\S]*<a href="#\/exec\/new"><Plus \/> 실행 환경 만들기/);
   assert.match(ui("lib/route.ts"), /\["execAdd", "\/exec\/new"\]/);
   assert.match(ui("app.tsx"), /case "execAdd": return <ExecAddPage query=\{r\.query\} \/>/);
   assert.match(ui("app.tsx"), /getElementById\("view"\)[\s\S]*main\?\.focus\(\{ preventScroll: true \}\)/);

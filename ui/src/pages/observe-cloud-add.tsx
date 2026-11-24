@@ -113,7 +113,7 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
           {input("secret", "비밀 접근 키", "", "시크릿 저장소에만 저장해요.", true, "password")}
         </>}
         {input("regex", "더 잡을 에러 무늬", "PaymentTimeout|card declined", "기본 규칙에 더해요. 최대 256자예요.")}
-        {choice("auto", "진단 시작", [["off", "사람이 진단 단추를 누를 때"], ["on", "새 에러가 생기면 자동 진단"]],
+        {choice("auto", "진단 시작", [["off", "사람이 진단 단추를 누를 때"], ["on", "무인 실행 조건이 있으면 새 에러를 볼 때 자동 진단"]],
           "진단하면 가린 로그 일부가 모델(Claude Code·Codex 등)을 거쳐 그 모델 제공자에게 가요. 자동 진단에는 실행 조건이 필요해요.")}
       </>}
       {errors.form && <p role="alert" className="text-sm text-bad">{errors.form}</p>}

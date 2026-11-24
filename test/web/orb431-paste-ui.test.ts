@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
-import { loose, ready, src, type Node } from "./home-render.ts";
+import { loose, ready, src, textOf, type Node } from "./home-render.ts";
 import * as observe from "../../ui/src/lib/observe.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
@@ -12,7 +12,7 @@ import * as plain from "../../ui/src/lib/plain.ts";
 
 type StateSetter = (value: unknown | ((old: unknown) => unknown)) => void;
 function mount(files: string[], entry: string, props: Record<string, unknown> = {}, options: {
-  projects?: unknown[]; onPost?: (path: string, body: any) => unknown; onApi?: (method: string, path: string, body: any) => unknown;
+  projects?: unknown[]; sources?: unknown[]; onPost?: (path: string, body: any) => unknown; onApi?: (method: string, path: string, body: any) => unknown;
 } = {}) {
   const contexts = new Map<string, { slots: unknown[]; index: number }>();
   let current = { slots: [] as unknown[], index: 0 };
@@ -31,12 +31,12 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
   };
   const mocks: Record<string, unknown> = {
     react, "@/lib/observe": observe, "@/lib/form-why": formWhy, "@/lib/plain": plain, "@/lib/empty": empty,
-    "@/lib/deploy-guide": deployGuide, "@/lib/store": { useStore: () => null, bumpChange() {} }, "@/lib/folders": folders,
+    "@/lib/deploy-guide": deployGuide, "@/lib/store": { useStore: () => null, bumpChange() {}, toast() {} }, "@/lib/folders": folders,
     "@/lib/api": { ApiError: Error, enc: encodeURIComponent, post: async (path: string, body: unknown) => options.onPost?.(path, body),
       api: async (method: string, path: string, body: unknown) => options.onApi?.(method, path, body) },
     "@/components/observe-metrics": { defaultMetrics: () => ({ enabled: true }), metricWizardErrors: () => ({}) },
     "@/hooks/use-directory": { useDir: () => ({ projects: options.projects ?? [{ id: "test", name: "test" }], agents: [{ id: "a", projectId: "test", name: "monitor", status: "active", role: "ops" }] }) },
-    "@/hooks/use-api": { useApi: (path: string) => ready(path?.startsWith("/api/observe/sources") ? { sources: [] } : undefined) },
+    "@/hooks/use-api": { useApi: (path: string) => ready(path?.startsWith("/api/observe/sources") ? { sources: options.sources ?? [] } : undefined) },
     "@/hooks/use-route": { go: (href: string) => {
       const query = props.query as URLSearchParams | undefined;
       if (!query) return;
@@ -129,6 +129,95 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
 const common = ["lib/paste-connect.ts", "lib/connect-paste-fields.ts", "components/connect-paste.tsx"];
 const wizardParts = ["lib/server-wizard.ts", "lib/connect-steps.ts", "components/connect-wizard.tsx", "components/server-fields.tsx", "components/step-test.tsx", ...common];
 const monitorFiles = ["pages/observe-wizard.tsx", ...wizardParts];
+const execSource = { id: "source", projectId: "test", name: "monitor", hostKey: { fingerprint: "SHA256:" + "E".repeat(43) },
+  pendingHost: null, connection: { kind: "ssh", target: { host: "example.internal", user: "deploy", auth: { kind: "agent" } } } };
+function mountExec(onPost: (path: string, body: any) => unknown) {
+  const ui = mount(["pages/exec-add.tsx", ...wizardParts], "SshLocation", {
+    query: new URLSearchParams("kind=ssh&project=test&source=source"),
+  }, { sources: [execSource], onPost });
+  ui.change("실행 환경 이름", "remote-test");
+  ui.change("원격 저장소 경로", "/srv/test");
+  ui.click("시험하기");
+  return ui;
+}
+
+test("S4 missing remote commit is blocked in its row but can be saved and retested", async () => {
+  const writes: { path: string; body: any }[] = [];
+  let present = false;
+  const ui = mountExec((path, body) => {
+    writes.push({ path, body });
+    return path.endsWith("/ssh-preview")
+      ? { connected: true, git: true, hasCommit: present, commitShort: present ? "e4f7678" : null, ms: 9 }
+      : { id: "remote-test" };
+  });
+  const row = () => ui.nodes.find(n => n.type === "li" && textOf(n).includes("같은 커밋"));
+  const warning = "저장은 되지만, 이 커밋을 서버가 받기 전에는 이 환경에서 실행이 시작되지 않아요.";
+  await ui.settle();
+  assert.equal(row()?.props["data-state"], "fail");
+  assert.match(textOf(row()), /이 커밋이 원격 저장소에 없어요\.\s*서버에서 git fetch 를 한 뒤 다시 시험해 주세요\./);
+  const save = ui.nodes.find(n => n.type === "Button" && n.children.includes("실행 환경 저장"));
+  assert.ok(save && !save.props.disabled);
+  assert.ok(save.props["aria-describedby"]);
+  assert.equal(textOf(ui.nodes.find(n => n.props.id === save.props["aria-describedby"] && n.type === "p")), warning);
+  ui.click("다시 시험");
+  await ui.settle();
+  assert.equal(row()?.props["data-state"], "fail");
+  ui.click("실행 환경 저장");
+  await ui.settle();
+  assert.deepEqual(writes.map(w => w.path), ["/api/exec-locations/ssh-preview", "/api/exec-locations/ssh-preview", "/api/exec-locations"]);
+  assert.equal(writes[2]?.body.config.sourceId, execSource.id);
+  assert.equal(Object.hasOwn(writes[0]!.body, "commitShort"), false);
+
+  const recheck = mountExec(() => ({ connected: true, git: true, hasCommit: present, commitShort: present ? "e4f7678" : null, ms: 9 }));
+  await recheck.settle();
+  present = true;
+  recheck.click("다시 시험");
+  await recheck.settle();
+  const verified = recheck.nodes.find(n => n.type === "li" && textOf(n).includes("같은 커밋"));
+  assert.equal(verified?.props["data-state"], "ok");
+  assert.match(textOf(verified), /같은 커밋 · e4f7678 을 찾았어요/);
+  assert.doesNotMatch(JSON.stringify(recheck.nodes), /이 환경에서 실행이 시작되지 않아요/);
+});
+
+test("S4 an unverified commit permits saving while connection and repository failures still block saving", async () => {
+  for (const [connected, git] of [[true, true], [true, false], [false, false]]) {
+    const ui = mountExec(() => ({ connected, git, hasCommit: null, commitShort: null, ms: 9 }));
+    await ui.settle();
+    const save = ui.nodes.find(n => n.type === "Button" && n.children.includes("실행 환경 저장"));
+    assert.equal(!!save && !save.props.disabled, connected && git);
+    const record = ui.nodes.find(n => n.type === "li" && textOf(n).includes("같은 커밋"));
+    assert.equal(record?.props["data-state"], git ? "unknown" : "skip");
+  }
+});
+
+test("S4 a direct SSH preview sends the selected project only after fingerprint confirmation", async () => {
+  const writes: { path: string; body: any }[] = [];
+  const fingerprint = execSource.hostKey.fingerprint;
+  const ui = mount(["pages/exec-add.tsx", ...wizardParts], "SshLocation", {
+    query: new URLSearchParams("kind=ssh&project=test"),
+  }, { onPost: (path, body) => {
+    writes.push({ path, body });
+    if (path.endsWith("/ssh-host")) return { algorithm: "ED25519", fingerprint };
+    return { connected: true, git: true, hasCommit: true, commitShort: "e4f7678", ms: 9 };
+  } });
+  ui.change("호스트", "example.internal");
+  ui.change("실행 환경 이름", "direct-test");
+  ui.change("원격 저장소 경로", "/srv/test");
+  ui.click("시험하기");
+  await ui.settle();
+  assert.deepEqual(writes.map(w => w.path), ["/api/exec-locations/ssh-host"]);
+  assert.equal(Object.hasOwn(writes[0]!.body, "projectId"), false);
+  ui.click("맞아요, 계속");
+  await ui.settle();
+  assert.equal(writes[1]?.path, "/api/exec-locations/ssh-preview");
+  assert.equal(writes[1]?.body.projectId, "test");
+  assert.equal(writes[1]?.body.fingerprint, fingerprint);
+  ui.click("실행 환경 저장");
+  await ui.settle();
+  assert.equal(writes[2]?.path, "/api/exec-locations");
+  assert.equal(Object.hasOwn(writes[2]!.body.config, "projectId"), false);
+});
+
 const pasteLabel = "가지고 있는 것을 붙여 넣어 주세요 (선택)";
 const stepReply = (confirmed: boolean, read = false) => ({ steps: ["resolve", "tcp", "hostkey", "auth", "read"].map((step, i) => ({
   step, ms: 5, problemNext: null,

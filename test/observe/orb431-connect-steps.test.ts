@@ -14,10 +14,14 @@ import { prepareSshPin } from "../../src/exec/ssh-pin.ts";
 import { getSource, injectTool } from "../../src/observe/index.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
 import { createAgent } from "../../src/org/agents.ts";
-import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
+import { addPerson, addRepo, createProject, setMember } from "../../src/org/projects.ts";
+import { git } from "../../src/runner/git.ts";
+import { fakeBin } from "../exec/helpers.ts";
+import { cleanupAll, initRepo, tmp } from "../runner/helpers.ts";
 import { cleanup, client, login, memApp, serve } from "../web/helpers.ts";
 
 after(cleanup);
+after(cleanupAll);
 const key = "AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const changedKey = key.slice(0, -3) + "BAA";
 const fingerprint = "SHA256:" + createHash("sha256").update(Buffer.from(key, "base64")).digest("base64").replace(/=+$/, "");
@@ -105,6 +109,8 @@ test("S4 execution direct address gets a public fingerprint without logging in a
   const viewer = await w.as(addPerson(w.app, { name: "viewer", role: "viewer" }, "test"));
   assert.equal((await viewer.post(path + "/ssh-host", config)).status, 403);
   assert.equal((await w.api.post(path + "/ssh-preview", config)).status, 400);
+  assert.equal((await w.api.post(path + "/ssh-preview", { ...config, fingerprint, oid: "a".repeat(40) })).status, 400);
+  assert.equal((await w.api.post(path + "/ssh-preview", { sourceId: w.id, projectId: w.project.id, remoteRoot: config.remoteRoot, oid: "a".repeat(40) })).status, 400);
   assert.deepEqual(w.calls, []);
   const scan = await w.api.post(path + "/ssh-host", config);
   assert.equal(scan.status, 200, scan.text);
@@ -120,6 +126,32 @@ test("S4 execution direct address gets a public fingerprint without logging in a
   assert.equal(created.status, 200, created.text);
   assert.deepEqual((created.json as { hostKey: unknown }).hostKey, { fingerprint });
   assert.ok(w.calls.every(stage => stage === "hostkey"));
+});
+
+test("S4 SSH preview selects the local HEAD from the chosen project's sole repository", async t => {
+  const w = await fixture(t);
+  await w.confirm();
+  const { dir, head } = initRepo({ "app.txt": "initial\n" });
+  const remote = tmp("orbit-s4-api-preview-");
+  git(remote, ["clone", "-q", dir, join(remote, "app")]);
+  const bin = fakeBin(["ssh"], { ssh: { map: [["/srv", remote]] } });
+  w.app.env = bin.env(w.app.env);
+  addRepo(w.app, { repoDir: dir, projectId: w.project.id, actor: "test" });
+  const path = "/api/exec-locations/ssh-preview";
+  const common = { projectId: w.project.id, remoteRoot: "/srv/app", fingerprint };
+  const direct = { host: "127.0.0.1", user: "operator", port: w.port, ...common };
+  for (const config of [direct, { ...common, sourceId: w.id }]) {
+    const r = await w.api.post(path, config);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual({ ...(r.json as object), ms: null }, { connected: true, git: true, hasCommit: true, commitShort: head.slice(0, 7), ms: null });
+  }
+
+  const second = initRepo({ "other.txt": "second\n" });
+  addRepo(w.app, { repoDir: second.dir, projectId: w.project.id, actor: "test" });
+  const ambiguous = await w.api.post(path, direct);
+  assert.equal(ambiguous.status, 200, ambiguous.text);
+  assert.deepEqual({ ...(ambiguous.json as object), ms: null }, { connected: true, git: true, hasCommit: null, commitShort: null, ms: null });
+  assert.equal(bin.calls().filter(call => call.argv.includes("cat-file")).length, 2);
 });
 
 const stepIds = ["resolve", "tcp", "hostkey", "auth", "read"];

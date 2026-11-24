@@ -42,7 +42,7 @@ function DockerLocation() {
 
 const stages = ["서버 고르기", "시험", "저장"];
 type Host = { algorithm: string; fingerprint: string };
-type Preview = { connected: boolean; git: boolean; sameCommit: boolean | null; ms: number };
+type Preview = { connected: boolean; git: boolean; hasCommit: boolean | null; commitShort: string | null; ms: number };
 
 function SshLocation({ query }: { query: URLSearchParams }) {
   const dir = useDir();
@@ -109,12 +109,17 @@ function SshLocation({ query }: { query: URLSearchParams }) {
     }).finally(() => { pending.current = false; setBusy(false); setAnnounce(""); });
   };
   const check = async (fingerprint?: string) => {
-    const answer = await post<Preview>(base + "/ssh-preview", { ...configs(), ...(fingerprint ? { fingerprint } : {}) });
+    const answer = await post<Preview>(base + "/ssh-preview", {
+      ...configs(), ...(direct && project ? { projectId: project } : {}), ...(fingerprint ? { fingerprint } : {}),
+    });
     if (!answer || typeof answer.connected !== "boolean" || typeof answer.git !== "boolean" ||
-      (answer.sameCommit !== null && typeof answer.sameCommit !== "boolean")) throw new Error("Missing execution environment test results");
+      (answer.hasCommit !== null && typeof answer.hasCommit !== "boolean") ||
+      (answer.hasCommit === true && (typeof answer.commitShort !== "string" || !/^[0-9a-f]{7}$/.test(answer.commitShort)))) {
+      throw new Error("Missing execution environment test results");
+    }
     if (fingerprint) setConfirmed(fingerprint);
     setPreview(answer);
-    if (answer.connected && answer.git && answer.sameCommit !== false) move(3);
+    if (answer.connected && answer.git) move(3);
   };
   const start = () => {
     const invalid: Record<string, string> = {};
@@ -134,7 +139,7 @@ function SshLocation({ query }: { query: URLSearchParams }) {
     });
   };
   const save = () => withRequest(async () => {
-    if (!preview?.connected || !preview.git || preview.sameCommit === false || direct && !confirmed || !direct && !chosen) return;
+    if (!preview?.connected || !preview.git || direct && !confirmed || !direct && !chosen) return;
     try {
       await post(base, { kind: "ssh", name: f.name.trim(), config: { ...configs(), ...(direct ? { fingerprint: confirmed } : {}) } });
       if (active.current) done(f.name.trim());
@@ -145,15 +150,26 @@ function SshLocation({ query }: { query: URLSearchParams }) {
       requestAnimationFrame(() => document.getElementById(fid("name"))?.focus());
     }
   });
+  const commitMissing = preview?.connected && preview.git && preview.hasCommit === false;
+  const retryCommit = () => withRequest(async () => {
+    setPreview(null);
+    move(2);
+    await check(direct ? confirmed : undefined);
+    requestAnimationFrame(() => testList.current?.focus());
+  });
   const rows: StepTestRow[] = [
     { step: "auth", label: "접속", state: preview ? preview.connected ? "ok" : "fail" : busy && (!direct || !!confirmed) ? "run" : "wait",
       ms: preview?.ms, detail: preview ? preview.connected ? "확인한 서버로 들어갔어요." : "서버에 들어가지 못했어요. 계정과 SSH 키를 확인해 주세요." : undefined },
     { step: "git", label: "git 있음", state: preview?.connected ? preview.git ? "ok" : "fail" : preview ? "skip" : "wait",
-      detail: preview?.connected && !preview.git ? "원격 경로에서 커밋이 있는 Git 저장소를 찾지 못했어요." : undefined },
-    { step: "commit", label: "같은 커밋", state: !preview ? "wait" : !preview.git ? "skip"
-      : preview.sameCommit === null ? "unknown" : preview.sameCommit ? "ok" : "fail",
-      detail: preview?.git ? preview.sameCommit === null ? "비교할 프로젝트 저장소가 하나로 정해지면 확인할 수 있어요."
-        : preview.sameCommit ? "이 PC와 같은 커밋을 확인했어요." : "이 PC와 원격 저장소의 커밋이 달라요. 원격 경로를 확인해 주세요." : undefined },
+      detail: preview?.connected && !preview.git ? "이 경로에 git 저장소가 없어요." : undefined },
+    { step: "commit", label: "같은 커밋", state: !preview ? "wait" : !preview.connected || !preview.git ? "skip"
+      : preview.hasCommit === null ? "unknown" : preview.hasCommit ? "ok" : "fail",
+      subtitle: preview?.hasCommit ? <><code>{preview.commitShort}</code> 을 찾았어요</> : undefined,
+      detail: commitMissing ? "이 커밋이 원격 저장소에 없어요."
+        : preview?.connected && preview.git && preview.hasCommit === null ? "이 PC의 커밋을 확인하지 못했어요." : undefined,
+      next: commitMissing ? "서버에서 git fetch 를 한 뒤 다시 시험해 주세요." : undefined,
+      controls: commitMissing && <Button size="sm" variant="outline" disabled={busy || !direct && !chosen}
+        onClick={retryCommit}>다시 시험</Button> },
   ];
   if (direct) rows.unshift({ step: "hostkey", label: "서버 확인",
     state: confirmed ? "ok" : comparison === "different" || pinChanged ? "fail" : busy ? "run" : host ? "ask" : notice ? "unknown" : "wait",
@@ -181,7 +197,8 @@ function SshLocation({ query }: { query: URLSearchParams }) {
     description={step === 1 ? "이미 붙인 서버를 고르면 주소와 계정을 가져와요. 서버 확인도 다시 묻지 않아요." : undefined}
     back={{ label: step === 1 ? "나중에 하기" : "이전", disabled: busy, onClick: () => step === 1 ? go("#/exec") : move(1) }}
     next={step === 1 ? { label: "시험하기", reason: busy ? "시험 결과를 기다리고 있어요." : sourceWhy, onClick: start }
-      : step === 3 ? { label: "실행 환경 저장", reason: busy ? "실행 환경을 저장하고 있어요." : !direct && !chosen ? "모니터링에서 서버를 다시 확인해 주세요." : undefined, onClick: save }
+      : step === 3 ? { label: "실행 환경 저장", reason: busy ? "실행 환경을 저장하고 있어요." : !direct && !chosen ? "모니터링에서 서버를 다시 확인해 주세요." : undefined,
+        note: commitMissing ? "저장은 되지만, 이 커밋을 서버가 받기 전에는 이 환경에서 실행이 시작되지 않아요." : undefined, onClick: save }
       : undefined}>
     {step === 1 ? <fieldset className="grid min-w-0 gap-5" disabled={busy} aria-label="실행 환경 설정">
       {projects.length > 0 && <ServerChoice label="프로젝트" value={project} options={projects.map(p => [p.id, p.name])}
@@ -212,7 +229,7 @@ function SshLocation({ query }: { query: URLSearchParams }) {
       </div>
       <Notice tone="warn">모델만 원격에서 돌고 검사는 이 PC에서 돌아요. 격리된 실행 환경이 아니에요.</Notice>
     </fieldset> : <>
-      <StepTest rows={rows} listRef={testList} announcement={announce || (busy ? "실행 환경을 시험하고 있어요." : preview?.git ? "원격 저장소를 확인했어요." : "")} />
+      <StepTest rows={rows} listRef={testList} announcement={announce || (busy ? "실행 환경을 시험하고 있어요." : preview?.connected && preview.git ? "원격 저장소를 확인했어요." : "")} />
       {step === 2 && !busy && (preview || notice) && <div><Button variant="outline" onClick={() => move(1)}>설정 고치기</Button></div>}
     </>}
     {notice && <p role="alert" className="text-sm text-bad">{notice}</p>}

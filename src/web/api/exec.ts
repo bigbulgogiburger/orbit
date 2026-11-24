@@ -80,11 +80,13 @@ route("POST", "/api/exec-locations/ssh-preview", async ({ app, person, body }) =
     const { project, config, pin } = savedServer(app, body);
     return previewSshLocation(app, parseSshConfig(config), pin, project.repos.length === 1 ? project.repos[0]?.path : undefined);
   }
-  const { fingerprint, ...fields } = body;
+  const { fingerprint, projectId, ...fields } = body;
   const config = parseSshConfig(fields);
+  const project = projectId === undefined ? null : getProject(app, text(projectId, "프로젝트", { max: 80 }));
+  if (project?.archived) throw new OrbitError("HOLD", "보관한 프로젝트의 서버는 시험할 수 없어요");
   const pin = await checkedExecHost(app, config, fingerprint);
   owner(app, person.id);
-  return previewSshLocation(app, config, pin);
+  return previewSshLocation(app, config, pin, project?.repos.length === 1 ? project.repos[0]?.path : undefined);
 });
 
 route("POST", "/api/exec-locations", async ({ app, body, actor, person }) => {

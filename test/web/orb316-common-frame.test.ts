@@ -116,9 +116,9 @@ test("ORB-316 9 새 예산 정책: 꺼진 「만들기」 이유는 FormActions 
   assert.doesNotMatch(b, /<div className="mt-4 flex flex-wrap justify-end gap-y-1\.5">\n\s*<ActionButton/, "FormActions 아닌 div - 이유가 폼 왼쪽 끝으로 떨어진다");
 });
 
-test("ORB-316 10 실행 환경 「바꾸기」: 지금 장소와 같아 꺼지면 이유가 눈에 보이는 한 줄(단추 아래 오른쪽) - title 에만 두지 않는다", () => {
+test("ORB-316 10 실행 환경 「바꾸기」: 지금 실행 환경과 같아 꺼지면 이유가 눈에 보이는 한 줄(단추 아래 오른쪽) - title 에만 두지 않는다", () => {
   const e = ui("pages/exec.tsx");
-  assert.match(e, /export const EXEC_SAME_WHY = "지금 장소와 같아요 - 다른 장소를 고르면 바꿀 수 있어요";/);
+  assert.match(e, /export const EXEC_SAME_WHY = "지금 실행 환경과 같아요 - 다른 실행 환경을 고르면 바꿀 수 있어요";/);
   assert.match(e, /projects\.length > 0 && <p[^>]*>\{locations\.length < 2 \? "고를 다른 실행 환경이 없어요 - 먼저 실행 환경을 만들어 주세요" : EXEC_SAME_WHY\}/);
   assert.doesNotMatch(e, /title=\{pick === p\.execLocation \?/, "이유가 마우스 올림(title)에만 있다");
   // ORB-318 S124 로 viewer 이유가 앞에 붙었다 — 같은 disabledReason 이 FormActions 안에 있는지 본다

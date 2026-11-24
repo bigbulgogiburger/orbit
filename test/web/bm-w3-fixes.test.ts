@@ -165,9 +165,9 @@ test("색 띠(Notice) 안의 글 링크는 띠의 글색 + 밑줄이다 - 브랜
 
 test("실행 환경·모델·메모리: 한 줄로 줄이면서 사실을 빠뜨리지 않는다", () => {
   const exec = ui("pages/exec.tsx");
-  assert.match(exec, /hint: "검사는 늘 네트워크 없음\. claude·codex 같은 클라우드 모델은 bridge 여야 모델 API 에 닿아요\."/);
+  assert.match(ui("pages/exec-add.tsx"), /hint: "모델이 클라우드 API를 쓰면 bridge를 골라 주세요\. 검사는 늘 네트워크 없이 돌아요\."/);
   // 목록 줄 안의 칸 이름은 화면 낭독기에만 - 줄마다 같은 이름이 줄 위로 삐져나오지 않는다. 이름 자체는 남는다(aria-label 도 그대로)
-  assert.match(exec, /<Field label="바꿀 장소" htmlFor=\{`project-location-\$\{p\.id\}`\} className="\[&>label\]:sr-only">/);
+  assert.match(exec, /<Field label="바꿀 실행 환경" htmlFor=\{`project-location-\$\{p\.id\}`\} className="\[&>label\]:sr-only">/);
   assert.match(exec, /aria-label=\{`실행 환경 - \$\{p\.name\}`\}/);
   const dialog = ui("components/brain-dialog.tsx");
   assert.match(dialog, /help="Orbit 을 띄운 터미널의 이 변수를 이 모델에게만 넘겨요\. 값은 저장하지 않아요\."/);

@@ -2,7 +2,7 @@ import { useId, type ReactNode } from "react";
 import { ArrowRight, Check } from "lucide-react";
 import { Button } from "./ui/button";
 
-type NextAction = { label: string; onClick: () => void; reason?: string };
+type NextAction = { label: string; onClick: () => void; reason?: string; note?: string };
 type BackAction = { label: string; onClick: () => void; disabled?: boolean };
 
 export function ConnectWizard({ steps, step, title, description, children, next, back }: {
@@ -16,6 +16,7 @@ export function ConnectWizard({ steps, step, title, description, children, next,
 }) {
   const reasonId = useId();
   const headingId = useId();
+  const nextHint = next?.reason ?? next?.note;
   return (
     <div className="@container min-w-0">
       <div className="grid min-w-0 gap-7 @[900px]:grid-cols-[200px_minmax(0,720px)]">
@@ -50,11 +51,11 @@ export function ConnectWizard({ steps, step, title, description, children, next,
               <div className="flex flex-wrap items-center justify-between gap-2">
                 {back && <Button type="button" variant="ghost" onClick={back.onClick} disabled={back.disabled}>{back.label}</Button>}
                 {next && <Button type="button" className="ml-auto" variant={next.reason ? "outline" : "default"}
-                  disabled={!!next.reason} aria-describedby={next.reason ? reasonId : undefined} onClick={next.onClick}>
+                  disabled={!!next.reason} aria-describedby={nextHint ? reasonId : undefined} onClick={next.onClick}>
                   {next.label} <ArrowRight aria-hidden />
                 </Button>}
               </div>
-              {next?.reason && <p id={reasonId} className="text-right text-[13px] text-muted-foreground">{next.reason}</p>}
+              {nextHint && <p id={reasonId} className="text-right text-[13px] text-muted-foreground">{nextHint}</p>}
             </div>
           )}
         </section>
