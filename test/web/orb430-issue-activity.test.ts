@@ -96,7 +96,7 @@ test("finished runs keep a collapsed history for less than two minutes and inter
   assert.doesNotMatch(render("ActivityStream", { run: unknown, connected: true }), /data-dot="wait"/);
   const failed = { ...ended, status: "failed", waitingForHuman: false };
   const cut = render("LiveStrip", { run: failed, connected: true, outcome: "orphaned", onReassign() {} });
-  assert.match(cut, /이 실행은 끊겼어요.[\s\S]*Orbit 이 다시 켜지면서[\s\S]*다시 맡기기/);
+  assert.match(cut, /이 실행은 끊겼어요.[\s\S]*Orbit 이 다시 켜지면서[\s\S]*다시 위임하기/);
 });
 
 test("the current stage shows six displayable rows and earlier stages and rows are capped at 50", () => {
@@ -191,6 +191,10 @@ test("360px component CSS keeps shrinkable columns and wrapped controls while ma
   assert.match(css, /\.act-line\s*\{[^}]*grid-template-columns: 64px 16px minmax\(0, 1fr\)/);
   assert.match(css, /\.al-target\s*\{[^}]*text-overflow: ellipsis/);
   assert.match(css, /\.ls-actions\s*\{[^}]*flex-wrap: wrap/);
+  assert.match(css, /\.work-detail-columns\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(css, /@media \(width >= 960px\)[\s\S]*?grid-template-columns: minmax\(0, 1fr\) 280px/);
+  assert.match(css, /\.work-live-row > a\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/);
+  assert.match(css, /@container \(width < 320px\)[\s\S]*?"now pulse" \/ minmax\(0, 1fr\) minmax\(0, 1fr\)/);
   assert.match(css, /\[data-dot="warn-diamond"\][^{]*\{[^}]*rotate\(45deg\)/);
   assert.match(css, /\[data-dot="fail"\][^{]*\{[^}]*border-radius: 1px/);
   assert.match(css, /\[data-dot="unknown"\][^{]*\{[^}]*inset[^}]*--warn/);

@@ -138,6 +138,7 @@ function render(file: string, exportName: string, props: Record<string, unknown>
     module, exports: module.exports, Fragment: "Fragment", localStorage: { getItem: () => "list", setItem() {} },
     jsx(type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
     require(name: string) {
+      if (name === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (name === "@/components/common") return new Proxy({}, { get: (_, key) => {
         if (key === "ListGroup") return (p: any) => ({ type: "ul", props: { "aria-label": p["aria-label"] }, children: p.children });
         if (key === "ListRow") return (p: any) => ({ type: p.href ? "a" : "div", props: { href: p.href }, children: [p.title, p.meta, p.badges, p.action] });

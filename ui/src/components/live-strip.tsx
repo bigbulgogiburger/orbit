@@ -63,7 +63,7 @@ export function LiveStrip({ run, connected, outcome, live, reload, reviewHref, r
     if (view.state === "failed" && outcome === "orphaned") {
       const disabledReason = why ?? reassignDisabledReason;
       return <StatusStrip tone="bad" label="끊김" icon="✕" action={onReassign ? <>
-        <Button type="button" size="sm" onClick={onReassign} disabled={Boolean(disabledReason)}>다시 맡기기</Button>
+        <Button type="button" size="sm" onClick={onReassign} disabled={Boolean(disabledReason)}>다시 위임하기</Button>
         <Why why={disabledReason} />
       </> : record}>
         <strong>이 실행은 끊겼어요.</strong> Orbit 이 다시 켜지면서 모델과 연결이 끊겼어요. 이슈는 할 일로 돌아갔어요.

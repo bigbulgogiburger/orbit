@@ -12,10 +12,14 @@ import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
 import { instructionsErrorText, isConflict, openWorkSession, readSession, remainingChars, syncInstructions, type ClarifySession } from "@/lib/clarify";
 import { OrbitHero } from "@/components/orbit-hero";
 import { Mascot } from "@/components/mascot";
+import { ActivityStatus } from "@/components/live-pulse";
+import { RunLine } from "@/components/run-line";
+import { useActivity } from "@/hooks/use-activity";
+import type { ActivityRun } from "@/lib/activity";
 import { delegateStage, runKindLabel, runLine, runSteps, reviewBadge } from "@/lib/run-text";
 import { candidateRunHref, waitsOn, WORK_START_LABELS } from "@/lib/pickup";
 import { num, usd } from "@/lib/format";
-import { COST_STATUS } from "@/lib/labels";
+import { COST_STATUS, roleName } from "@/lib/labels";
 import { AgentWorkChat } from "@/components/work-chat";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
@@ -25,7 +29,6 @@ import { api, del, enc, post } from "@/lib/api";
 import { AGENT_NEED_BRAIN, BRAIN_LINK, NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, brainPickText, canChatWithoutTools, pickableBrains, readBrains } from "@/lib/brains";
 import { canMakeAgent, START_MODE } from "@/lib/setup";
 import { retireConfirm } from "@/lib/confirm";
-import { ROLE } from "@/lib/labels";
 import { bumpChange, openCreate, toast } from "@/lib/store";
 import type { Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
 import { parseOrbLook, type OrbLook } from "../../../src/core/orb-look.ts";
@@ -35,17 +38,23 @@ const RE_PICK_BRAIN = "모델을 다시 골라 주세요";
 const HOLD_TEXT: Record<string, string> = { "heartbeat-stuck": "같은 일이 계속 끝나지 못해 멈췄어요" };
 export const holdText = (code: string): string => Object.hasOwn(HOLD_TEXT, code) ? HOLD_TEXT[code]! : "멈춤 사유를 확인하지 못했어요";
 
-function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) {
+type OrgActivity = { activityByAgent: ReadonlyMap<string, ActivityRun>; connected: boolean };
+
+function NodeCard({ n, brains, activityByAgent, connected }: { n: OrgNode; brains: BrainList | undefined } & OrgActivity) {
   const dir = useDir();
   const permit = usePermit();
-  const mood = dir.moodOf(n);
+  const savedMood = dir.moodOf(n);
+  const mood = savedMood === "working" ? "unknown" : savedMood;
   const project = dir.projectOf(n.projectId);
   const why = permit.why("manage", n.projectId);
   const active = n.status === "active";
-  return <ListRow href={`#/agents/${enc(n.id)}`} title={n.name} icon={<Mascot look={n.look} seed={n.id} mood={mood} size={24} />}
+  const run = activityByAgent.get(n.id);
+  const live = active && n.holds.length === 0 && (n.projectId === null || run?.project?.id === n.projectId) ? run : undefined;
+  return <ListRow href={`#/agents/${enc(n.id)}`} title={live ? <RunLine run={live} connected={connected} variant="mini" /> : n.name} titleText={n.name}
+    icon={live ? undefined : <Mascot look={n.look} seed={n.id} mood={mood} size={24} />}
     className="max-sm:grid max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:has-[>[data-list-row-action]:empty]:grid-cols-1 max-sm:[&>[data-list-row-action]]:min-w-0 max-sm:[&>[data-list-row-action]]:max-w-28"
-    meta={`${n.title ? `${n.title} · ` : ""}${project?.name ?? "전사"} · 모델 ${n.brain} · ${MOOD_TEXT[mood]}${brainGone(brains, n.brain) ? ` · ${RE_PICK_BRAIN}` : ""}`}
-    badges={<><Tone tone="muted">{ROLE[n.role] ?? n.role}</Tone><StateBadge k={n.holds.length > 0 ? "held" : n.status} /></>}
+    meta={`${n.title ? `${n.title} · ` : ""}${project?.name ?? "전사"} · 모델 ${n.brain}${live ? "" : ` · ${MOOD_TEXT[mood]}`}${brainGone(brains, n.brain) ? ` · ${RE_PICK_BRAIN}` : ""}`}
+    badges={<><Tone tone="muted">{roleName(n.role)}</Tone><StateBadge k={n.holds.length > 0 ? "held" : n.status} /></>}
     action={n.status !== "retired" ? (
       <ActionButton className="relative" size="sm" variant="ghost" disabled={why !== null} disabledReason={why} onAct={() => post(`/api/agents/${enc(n.id)}/status`, { status: active ? "paused" : "active" })} after={() => bumpChange()}>
         {active ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
@@ -55,13 +64,13 @@ function NodeCard({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) 
 }
 
 /** 조직도 한 갈래 - 에이전트 줄과 그에게 보고하는 에이전트의 중첩 목록. 보고 관계가 보조 기술에도 목록 계층으로 전해진다(리뷰 W-6). */
-function Branch({ n, brains }: { n: OrgNode; brains: BrainList | undefined }) {
-  return <div className="min-w-0"><NodeCard n={n} brains={brains} />{n.reports.length > 0 && <Tree nodes={n.reports} boss={n.name} brains={brains} />}</div>;
+function Branch({ n, brains, ...activity }: { n: OrgNode; brains: BrainList | undefined } & OrgActivity) {
+  return <div className="min-w-0"><NodeCard n={n} brains={brains} {...activity} />{n.reports.length > 0 && <Tree nodes={n.reports} boss={n.name} brains={brains} {...activity} />}</div>;
 }
 
-function Tree({ nodes, boss, brains }: { nodes: OrgNode[]; boss: string; brains: BrainList | undefined }) {
+function Tree({ nodes, boss, brains, ...activity }: { nodes: OrgNode[]; boss: string; brains: BrainList | undefined } & OrgActivity) {
   return <ul role="list" aria-label={`${boss}에게 보고하는 에이전트`} className="ml-3 border-l border-border pl-2 sm:ml-4">
-    {nodes.map((n) => <li key={n.id} className="min-w-0 border-t border-border"><Branch n={n} brains={brains} /></li>)}
+    {nodes.map((n) => <li key={n.id} className="min-w-0 border-t border-border"><Branch n={n} brains={brains} {...activity} /></li>)}
   </ul>;
 }
 
@@ -70,6 +79,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
   const [orbitOpen, setOrbitOpen] = useState(false);
   const q = useApi<{ roots: OrgNode[] }>("/api/org");
   const brains = useApi<BrainList>("/api/brains");
+  const activity = useActivity();
   const permit = usePermit();
   const agentWhy = permit.whyCreate("agent"); // ORB-244 — 위 막대·⌘K 와 같은 판단
   // 옛 화면의 "#/org?project=…" 링크 — 그 프로젝트로 미리 골라 둔 만들기 창을 연다.
@@ -79,6 +89,11 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const roots = q.data.roots;
+  const activityByAgent = new Map<string, ActivityRun>();
+  for (const run of activity.runs) {
+    const id = run.agent?.id;
+    if (id && run.status === "running" && !activityByAgent.has(id)) activityByAgent.set(id, run);
+  }
   const noBrain = brains.error === null && brains.data !== undefined && !canMakeAgent(brains.data);
   return (
     <div className="space-y-6">
@@ -106,6 +121,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
           )
         }
       />
+      <ActivityStatus runs={[...activityByAgent.values()]} connected={activity.connected} />
       {roots.length > 0 && <details open={orbitOpen} onToggle={(e) => setOrbitOpen(e.currentTarget.open)} className="min-w-0"><summary className="cursor-pointer text-xs text-muted-foreground">에이전트 궤도</summary><div className="flex max-h-[200px] justify-center overflow-hidden"><OrbitHero me="나" agents={dir.agents.filter((a) => a.status !== "retired")} moodOf={dir.moodOf} size={180} /></div></details>}
       {roots.length === 0 ? (
         <div className="surface">
@@ -113,7 +129,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
           <AgentEmpty compact={false} why={agentWhy === null ? null : ""} hint="담당 에이전트를 만들면 프로젝트 주위를 돌며 대신 지켜봐요." />
         </div>
       ) : (
-        <ListGroup aria-label="에이전트 조직도">{roots.map((n) => <Branch key={n.id} n={n} brains={brains.data} />)}</ListGroup>
+        <ListGroup aria-label="에이전트 조직도">{roots.map((n) => <Branch key={n.id} n={n} brains={brains.data} activityByAgent={activityByAgent} connected={activity.connected} />)}</ListGroup>
       )}
     </div>
   );
@@ -142,6 +158,7 @@ export function AgentPage({ id }: { id: string }) {
   const dir = useDir();
   const permit = usePermit();
   const q = useApi<{ agent: Agent; runs: Run[]; canManageLook: boolean; reviewBrainKnown: boolean | null; brainRetired?: boolean }>(`/api/agents/${enc(id)}`);
+  const activity = useActivity();
   const brainList = useApi<BrainList>("/api/brains");
   const hasChat = Boolean(!q.error && q.data?.agent.projectId && q.data.agent.status !== "retired");
   const chatList = useApi<{ sessions: unknown[]; canChat: boolean }>(hasChat ? `/api/clarify?purpose=work&agentId=${enc(id)}&refinement=0` : null);
@@ -150,10 +167,14 @@ export function AgentPage({ id }: { id: string }) {
   const { agent: a, runs } = q.data;
   const lead = a.role === "lead"; // GUARD:orb153-role
   const pickupHint = a.status === "retired" ? "은퇴해서 이 설정은 작동하지 않아요" : "담당 에이전트만 쓸 수 있는 설정이에요";
-  const mood = dir.moodOf(a);
+  const savedMood = dir.moodOf(a);
+  const mood = savedMood === "working" ? "unknown" : savedMood;
   const project = dir.projectOf(a.projectId);
   const refresh = () => { q.reload(); dir.reloadAttention?.(); bumpChange(); };
   const running = runs.find((r) => r.status === "running");
+  const live = a.status === "active" && a.holds.length === 0 && running
+    ? activity.runs.find(run => run.id === running.id && run.status === "running" && run.agent?.id === a.id
+      && (run.project?.id ?? null) === running.projectId) : undefined;
   const runningWork = running?.workItemId ? dir.work.find((w) => w.id === running.workItemId) : null;
   const waiting = dir.attention?.items.find((i) => (i.kind === "decide" || i.kind === "apply") && waitsOn(a, i));
   // 결정 목록을 아직 읽는 중(자료도 오류도 없음) - 읽기에 실패한 것과 다르다. 실패했을 때만 '확인 못 함'이다
@@ -201,11 +222,11 @@ export function AgentPage({ id }: { id: string }) {
         meta={
           <>
             {/* 오브 그림은 제목 왼쪽이 아니라 상태 줄 맨 앞 — 이동 경로·제목이 다른 상세 화면과 같은 자리에서 시작한다(ORB-295 Z-22). 큰 그림은 아래 '오브 꾸미기' 칸 */}
-            <Mascot look={a.look} seed={a.id} mood={mood} size={56} label={`${a.name} - ${MOOD_TEXT[mood]}`} />
+            {!live && <Mascot look={a.look} seed={a.id} mood={mood} size={56} label={`${a.name} - ${MOOD_TEXT[mood]}`} />}
             <StateBadge k={a.holds.length > 0 ? "held" : a.status} />
-            {mood !== "retired" && <span className="font-medium text-foreground">{MOOD_TEXT[mood]}</span>}
+            {!live && mood !== "retired" && <span className="font-medium text-foreground">{MOOD_TEXT[mood]}</span>}
             <span>
-              · {ROLE[a.role] ?? a.role}
+              · {roleName(a.role)}
               {a.title ? ` · ${a.title}` : ""}
             </span>
           </>
@@ -248,7 +269,9 @@ export function AgentPage({ id }: { id: string }) {
           </>
         }
       />
-      <StatusStrip state={lastFailed ? "failed" : undefined} tone={reading ? "muted" : unknown || a.holds.length > 0 || a.status === "paused" ? "warn" : "info"} label={reading ? "읽는 중" : unknown ? "확인 못 함" : a.status === "retired" ? "은퇴" : a.status === "paused" ? "멈춤" : running ? "일하는 중" : waiting || a.holds.length > 0 ? "사람을 기다려요" : "쉬는 중"} code={a.holds[0]} action={statusAction}>{message}</StatusStrip>
+      <StatusStrip state={lastFailed ? "failed" : undefined} tone={reading ? "muted" : unknown || a.holds.length > 0 || a.status === "paused" ? "warn" : "info"} label={reading ? "읽는 중" : unknown ? "확인 못 함" : a.status === "retired" ? "은퇴" : a.status === "paused" ? "멈춤" : running && !live ? "일하는 중" : live ? "실행 중" : waiting || a.holds.length > 0 ? "사람을 기다려요" : "쉬는 중"} code={a.holds[0]} action={statusAction}>
+        {live && !unknown ? <RunLine run={live} connected={activity.connected} variant="mini" /> : message}
+      </StatusStrip>
       {a.role === "ops" && a.status !== "retired" && <Notice tone="info">서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.<Button asChild size="sm" variant="outline" className="ml-2"><a href="#/observe">모니터링 소스 추가</a></Button></Notice>}
       {/* 머리 아래 첫 단: 본문 + 오른쪽 곁칸(속성). 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭 - 곁칸 옆에 두면 1280px 에서 실행 줄이 서너 줄로 접힌다. 1024px 아래에서는 속성이 첫 묶음 바로 아래로 온다 */}
       <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
