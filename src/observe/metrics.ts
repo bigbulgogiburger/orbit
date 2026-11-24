@@ -3,7 +3,7 @@ import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
 import { bad, integer, obj, only, readWords } from "./commands.ts";
 import { hash, type ErrorPiece } from "./group.ts";
-import { sshRead } from "./transport.ts";
+import { SshClientFailure, sshRead } from "./transport.ts";
 import type { CredentialSnapshot } from "./secrets.ts";
 import type { MetricConfig, MetricName, MetricSample, MetricState, Source } from "./types.ts";
 
@@ -52,14 +52,47 @@ export function diskUsage(raw: string): number {
     return m ? percent(Number(m[1])) : unreadable();
   }));
 }
-export async function readMetrics(app: App, s: Source, credentials: CredentialSnapshot, beforeRead: () => void): Promise<MetricSample> {
+type MetricRead = { sample: MetricSample; failure?: never } | { sample?: never; failure: SshClientFailure | null };
+export function readSshWithMetrics(app: App, s: Source, credentials: CredentialSnapshot, beforeRead: () => void, readLog: () => Promise<string>): { log: Promise<string>; metrics: Promise<MetricRead> } {
   const read = (kind: "cpu-stat" | "memory-info" | "disk-usage") => sshRead(app, s, readWords({ kind }), credentials, [0], beforeRead);
-  const first = await read("cpu-stat");
-  const memory = memoryUsage(await read("memory-info"));
-  const disk = diskUsage(await read("disk-usage"));
-  // Wait on this PC; never send a shell expression or sleep command to the server.
-  await setTimeout(1000);
-  return { cpu: cpuUsage(first, await read("cpu-stat")), memory, disk };
+  const initial = [readLog(), read("cpu-stat"), read("memory-info"), read("disk-usage")] as const;
+  let serial: Promise<unknown> = Promise.allSettled(initial);
+  const retry = (attempt: Promise<string>, start: () => Promise<string>) => attempt.catch((error: unknown) => {
+    if (!(error instanceof SshClientFailure) || error.classified) throw error;
+    // Some servers drop excess SSH handshakes. Retry only the affected reads, after the initial connections close.
+    const next = serial.then(start);
+    serial = next.catch(() => undefined);
+    return next;
+  });
+  const log = retry(initial[0], readLog);
+  const firstCpu = retry(initial[1], () => read("cpu-stat"));
+  const memory = retry(initial[2], () => read("memory-info"));
+  const disk = retry(initial[3], () => read("disk-usage"));
+  const firstWave = Promise.allSettled([log, firstCpu, memory, disk]);
+  const cpu = firstCpu.then(async first => {
+    await setTimeout(1000);
+    // The second sample must not compete with either the initial reads or their serial retries.
+    await firstWave;
+    return cpuUsage(first, await read("cpu-stat"));
+  });
+  const reads = [cpu, memory.then(memoryUsage), disk.then(diskUsage)] as const;
+  // Wait for cleanup even on failure. A classified SSH reason takes precedence over a co-occurring parse failure.
+  const metrics = Promise.allSettled(reads).then((results): MetricRead => {
+    const [cpu, memory, disk] = results;
+    if (cpu.status === "fulfilled" && memory.status === "fulfilled" && disk.status === "fulfilled") {
+      return { sample: { cpu: cpu.value, memory: memory.value, disk: disk.value } };
+    }
+    let failure: SshClientFailure | null = null;
+    for (const result of results) {
+      if (result.status !== "rejected") continue;
+      const reason: unknown = result.reason;
+      if (!(reason instanceof SshClientFailure) || !reason.classified) continue;
+      if (reason.detail.next === "host-changed") return { failure: reason };
+      failure ??= reason;
+    }
+    return { failure };
+  });
+  return { log, metrics };
 }
 /** Only observed consecutive samples count. Unknown reads and gaps break continuity. */
 export function advanceMetrics(config: MetricConfig, previous: MetricState | undefined, sample: MetricSample, at: string, intervalMs: number): { state: MetricState; exceeded: MetricName[] } {

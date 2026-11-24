@@ -136,7 +136,8 @@ test("ORB-341 reading state prevents duplicate remote reads and rejects connecti
   const release = new Promise<void>(resolve => { finish = resolve; });
   let calls = 0;
   injectTool(w.app, async (_cli, args) => {
-    calls++; entered(); await release;
+    // #420: 지표가 켜진 읽기는 첫 묶음(로그 · 첫 cpu · 메모리 · 디스크) 4개를 함께 띄운다 - 묶음이 다 들어온 뒤에 겹친 요청을 본다.
+    calls++; if (calls === 4) entered(); await release;
     const stdout = w.output(args);
     return { started: true, exitCode: 0, stdout, stderr: "", timedOut: false,
       truncated: false, bytes: Buffer.from(stdout) };
@@ -151,7 +152,8 @@ test("ORB-341 reading state prevents duplicate remote reads and rejects connecti
     const second = await c.post(path, { read: true });
     assert.equal(second.status, 200);
     assert.equal((second.json as { reading: boolean }).reading, true);
-    assert.equal(calls, 1);
+    await new Promise(resolve => setTimeout(resolve, 50)); // 겹친 요청이 원격 읽기를 띄웠다면 여기서 보인다
+    assert.equal(calls, 4); // 겹친 요청은 원격 읽기를 더 띄우지 않는다(첫 묶음 그대로)
     await assert.rejects(configureSsh(w.app, w.source.id, { sudo: true }, w.owner.id), /읽는 중/);
   } finally { finish(); }
   assert.equal((await first).status, 200);

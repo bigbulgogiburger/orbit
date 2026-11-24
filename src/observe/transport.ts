@@ -79,14 +79,55 @@ export function safeLog(raw: string, secrets: string[], onMasked?: (text: string
 }
 /** 사람이 넣은 ssh 실행 파일을 띄우지 못함(ORB-292 H-17) — 설치 문제('ssh CLI 필요')가 아니라 연결 설정의 경로 문제다. */
 export const SSH_PATH_MISSING = "못 읽음 - 넣은 SSH 실행 파일 경로를 찾지 못했어요. 연결 설정의 'SSH 실행 파일' 경로를 확인하거나, 비워 두면 이 PC 의 ssh 를 써요";
+export class SshClientFailure extends OrbitError {
+  readonly classified: boolean;
+  constructor(message: string, next: "connection" | "host-changed", classified: boolean) {
+    super("HOLD", message, { next });
+    this.classified = classified;
+  }
+}
 function checked(r: ArgvResult, cli: string, remoteRead = false, customPath?: string | null): ArgvResult {
   if (!r.started && isGuidedCli(cli)) throw new CliProblemError("cli-missing", CLI_TEXT.missing(cli)); // GUARD:cli-missing
   if (!r.started && customPath) throw new OrbitError("HOLD", SSH_PATH_MISSING, { next: "settings" });
   if (!r.started) throw new OrbitError("HOLD", `못 읽음 - ${cli} CLI 필요`);
   if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.", { next: "settings" });
   if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)", { next: "settings" });
-  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) throw new OrbitError("HOLD", `못 읽음 - 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`, { ...(remoteRead ? serverAnswer(r) : {}), ...nextOf(r, cli) }); // OBSERVE_FAIL_CLOSED
+  const failure = sshFailure(r, cli);
+  if (failure) {
+    const next = failure.next ?? "connection";
+    throw remoteRead && cli === "ssh" ? new SshClientFailure(failure.message, next, true) : new OrbitError("HOLD", failure.message, { next });
+  }
+  if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) {
+    const message = `못 읽음 - 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`;
+    if (remoteRead && cli === "ssh" && r.exitCode === 255 && !r.timedOut && !r.truncated && !r.note)
+      throw new SshClientFailure(message, "connection", false);
+    throw new OrbitError("HOLD", message, { ...(remoteRead ? serverAnswer(r) : {}), ...nextOf(r, cli) }); // OBSERVE_FAIL_CLOSED
+  }
   return r;
+}
+/** Copy only fixed guidance. Remote command exits and incomplete captures are not client diagnostics. */
+function sshFailure(r: ArgvResult, cli: string): { message: string; next?: "host-changed" } | undefined {
+  if (r.timedOut || r.truncated || r.note) return;
+  const ssh = cli === "ssh" && r.exitCode === 255;
+  // ssh-keyscan runs no remote command and normally exits 1 when it finds no key.
+  const scan = cli === "ssh-keyscan" && (r.exitCode === 1 || r.exitCode === 255);
+  if (!ssh && !scan) return;
+  const { stderr } = r;
+  if (ssh && /^(?:(?:@+[ \t]+)?(?:WARNING: )?REMOTE HOST IDENTIFICATION HAS CHANGED!?(?:[ \t]+@+)?|Host key verification failed\.?)\r?$/m.test(stderr))
+    return {
+      message: "못 읽음 - 서버 지문이 확인한 값과 달라요. 서버를 다시 설치했거나 열쇠를 바꿨는지 서버 관리자에게 확인하세요. 맞으면 지문을 다시 받아 대조해 주세요.",
+      next: "host-changed",
+    };
+  if (ssh && /^(?:[^\s@]+@\S+: )?Permission denied \([^\r\n()]*\)\.?\r?$/m.test(stderr))
+    return { message: "못 읽음 - 서버가 이 인증을 받지 않았어요. 사용자 이름과 서버에 등록한 공개 열쇠 또는 비밀번호를 확인해 주세요." };
+  if (/^(?:ssh: )?Could not resolve hostname \S+: /m.test(stderr) || (scan && /^getaddrinfo \S+: /m.test(stderr)))
+    return { message: "못 읽음 - 서버 주소를 찾지 못했어요. 서버 주소나 SSH 별칭이 맞는지 확인해 주세요." };
+  const network = /^(?:ssh: connect to host \S+ port \d+: |connect \(\S+\): )?(Connection timed out|Operation timed out|Connection refused)\r?$/m.exec(stderr);
+  if (network?.[1] === "Connection refused")
+    return { message: "못 읽음 - 서버가 연결을 거절했어요. SSH가 켜져 있고 포트가 맞는지 확인해 주세요." };
+  const handshakeTimedOut = ssh && /^(?:Connection timed out during banner exchange|Connection to \S+ port \d+ timed out)\r?$/m.test(stderr);
+  if (network || handshakeTimedOut)
+    return { message: "못 읽음 - 서버에 닿지 않아요. 주소와 포트를 확인해 주세요. 방화벽이나 클라우드 보안 그룹이 이 PC의 접속을 허용하는지도 확인해 주세요." };
 }
 /**
  * 서버가 원격 명령을 끝까지 돌리고 종료 코드로 거절·실패를 알렸는지(ORB-162) — 그때만 serverExit 를 붙인다.

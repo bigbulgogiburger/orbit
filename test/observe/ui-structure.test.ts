@@ -74,9 +74,10 @@ test("ORB-270 받은 지문이 확인된 지문과 같으면 다시 확인을 �
   assert.equal(sameFingerprint({ pendingHost: null, hostKey: { fingerprint: fp } }), false);
   const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
   // ORB-367: 같으면 띠가 아니라 한 줄 상태(띠는 막힌 것만) · 다를 때만 확인 단추가 든 띠
-  assert.match(ui, /\{s\.pendingHost && sameFingerprint\(s\) && \(\s*<p className=\{LINE\}>/);
+  assert.match(ui, /const matchingFingerprint = !!s\.pendingHost && sameFingerprint\(s\);/);
+  assert.match(ui, /\{matchingFingerprint && \(\s*<p className=\{LINE\}>/);
   assert.match(ui, /받은 지문이 확인된 지문과 같아요/);
-  assert.match(ui, /const hostBand = !!s\.pendingHost && !sameFingerprint\(s\);/);
+  assert.match(ui, /const hostBand = !!s\.pendingHost && !matchingFingerprint;/);
   assert.match(ui, /\{hostBand && \(\s*<Notice tone="warn">/, "저장 단추는 다를 때만");
 });
 test("ORB-270 칸 이름이 있는 저장 거절은 그 단계·칸으로 - 해요체, 모르는 칸은 맨 아래 그대로", () => {

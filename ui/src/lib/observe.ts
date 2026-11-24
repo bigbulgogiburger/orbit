@@ -107,7 +107,7 @@ export type ReadResult = { created: number; updated: number; more: boolean; line
 /** 소스가 만든 열린 이슈(서버 SourceIssues) — null 은 모름(손상 행), 숫자를 쓰지 않는다. */
 export type SourceIssues = { open: number; latest: { id: string; title: string } | null } | null;
 /** 못 읽음의 다음 길(서버 PROBLEM_NEXT). 없으면 옛 행·모르는 실패. */
-export type ProblemNext = "retry" | "connection" | "host" | "secrets" | "settings";
+export type ProblemNext = "retry" | "connection" | "host" | "host-changed" | "secrets" | "settings";
 
 /** 소스 표지 — 읽는 중·쉬는 중(모두 멈춤)을 서버 상태보다 먼저. 나머지는 sourceState 그대로. */
 export const SOURCE_BADGE: Record<string, StateMeta> = {
@@ -164,15 +164,21 @@ export function readResultText(r: ProbeReply & { readResult?: ReadResult; hostKe
 /**
  * 못 읽음 띠의 다음 길(ORB-367) — 이유 한 문장 옆에 무엇을 하면 되는지. 서버가 붙인 problemNext 와 소스 종류로만 가른다(문구 맞추기 없음).
  * retry·connection·모름은 [지금 다시 읽기], settings·secrets·connection 은 그 설정을 여는 길(전체 owner 만 고칠 수 있다).
- * 연결 설정 칸은 SSH 소스에만 있다 - SSH 가 아닌 소스의 connection·settings 는 모름과 같게(글 그대로 + 다시 읽기, 연결 설정 길·SSH 용 글 없음, review2 O1-1).
+ * 연결 설정과 지문 다시 받기는 SSH 소스에만 있다. 다른 소스에 이 값이 오면 모르는 다음 길로 처리한다.
  */
-export type UnreadableNext = { hint: string; retry: boolean; open: "settings" | "secrets" | null };
+export type UnreadableNext = { hint: string; retry: boolean; open: "settings" | "secrets" | null; scanHost?: true };
 export function unreadableNext(next: ProblemNext | null | undefined, isOwner: boolean, ssh: boolean): UnreadableNext {
-  if (!ssh && (next === "connection" || next === "settings")) next = null; // GUARD:o1-1-ssh-only-settings
+  if (!ssh && (next === "connection" || next === "settings" || next === "host-changed")) next = null; // GUARD:o1-1-ssh-only-settings
   switch (next) {
     case "retry": return { hint: "다음 정기 읽기 때 다시 시도해요.", retry: true, open: null };
     case "connection": return { hint: isOwner ? "서버 주소·사용자·인증을 확인하거나 다시 읽어 보세요." : "다시 읽어 보고, 계속되면 전체 owner 에게 연결 설정 확인을 부탁하세요.", retry: true, open: isOwner ? "settings" : null };
     case "host": return { hint: "서버 지문을 확인해야 읽을 수 있어요 - 「지금 읽기」로 지문을 받아 대조해 주세요.", retry: false, open: null };
+    case "host-changed": return isOwner
+      ? {
+        hint: "서버 관리자에게 바뀐 이유를 확인한 뒤, 지문을 다시 받아 대조해 주세요.",
+        retry: false, open: null, scanHost: true,
+      }
+      : { hint: "전체 owner 에게 서버 지문 확인을 부탁하세요.", retry: false, open: null };
     case "secrets": return { hint: isOwner ? "시크릿 저장소의 인증을 확인해 주세요." : "전체 owner 에게 인증 확인을 부탁하세요.", retry: false, open: isOwner ? "secrets" : null };
     case "settings": return { hint: isOwner ? "연결 설정을 고쳐 주세요." : "전체 owner 에게 연결 설정 확인을 부탁하세요.", retry: false, open: isOwner ? "settings" : null };
     default: return { hint: "", retry: true, open: null };
