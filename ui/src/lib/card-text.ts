@@ -1,7 +1,7 @@
 // 결정 카드·승인 카드에 보이는 글을 해요체로(ORB-254) — React 없는 순수 함수, 시험이 직접 부른다.
 // 결정 카드의 선택지 효과·추천 이유는 서버 카드 화면(해시)에 든 글이라 서버 글을 바꾸지 않고 화면에서만 바꿔 보인다.
 // 모르는 글은 그대로 둔다(지어내지 않는다).
-import { deployErrorText } from "./deploy-text.ts";
+import { deployErrorText, SSH_TUNNEL_LABEL } from "./deploy-text.ts";
 import { deployFormHref } from "./deploy-guide.ts";
 import { SANDBOX_TEXT, hideCodes, isCode } from "./run-text.ts";
 
@@ -19,18 +19,102 @@ export function bodyHashParts(text: string): SubjectPart[] {
   return parts;
 }
 
-/** 현재 배포 본문의 알려진 다섯 줄만 표로 읽는다. 옛 모양은 통째로 남긴다. */
-export function cardBodyView(body: string): { rows: [string, string][]; rest: string } {
+const DEPLOY_FIELDS = {
+  "프로젝트": "프로젝트", "대상": "대상", "연결 방식": "연결 방식", "고정 커밋": "고정 커밋",
+  "고정 tree": "고정한 변경 내용",
+};
+const DEPLOY_BODY_LINES: Record<string, string> = {
+  "보낼 파라미터 전문(비밀 없음):": "Jenkins에 보낼 매개변수(비밀 없음):",
+  "SSH 터널(등록 SSH 소스)": SSH_TUNNEL_LABEL,
+  "주의: 이 Jenkins 계정은 job 설정(config.xml)을 읽을 권한(ExtendedRead)이 없어, job 정의가 바뀌었는지 확인하지 않고 보내요. 파라미터 이름(ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT)만 확인했어요.":
+    "이 계정으로는 Jenkins job 설정을 읽을 수 없어요. job 설정 변경 여부는 확인하지 않고 보내요. 필수 매개변수 두 개의 이름만 확인했어요.",
+  "같은 tree 의 Orbit 기록(자료만, 승인 효력 없음):": "같은 변경 내용의 Orbit 기록이에요. 승인 효력은 없어요.",
+  "적용된 머지 결정 기록 없음": "적용된 merge 결정 기록이 없어요.",
+  "기한 20분 · 적용된 카드로 한 번만 요청해요. 머지 승인과 배포 승인은 별개예요.":
+    "카드 기한은 20분이에요. 적용된 카드로 한 번만 요청해요. merge 승인과 배포 승인은 별개예요.",
+  "config.xml 밖의 스크립트·의존성 내용은 확인하지 못해요. Jenkins·클라우드 과금은 Orbit 원장 밖이에요.":
+    "config.xml 밖의 스크립트와 의존성은 확인하지 못해요. Jenkins와 클라우드 요금은 Orbit 예산에 잡히지 않아요.",
+};
+
+const lineCopy = (table: Record<string, string>, line: string): string => Object.hasOwn(table, line) ? table[line]! : line;
+
+function deployRecordText(evidence: string): string {
+  const divider = evidence.indexOf("\n추가 자료: ");
+  if (divider < 0) return evidence;
+  const records = evidence.slice(0, divider).split("\n").map(line => {
+    const counts = /^적용된 머지 결정 기록 (\d+)건\(승인 (\d+), 거절 (\d+), 그 밖 (\d+); 과거 자료, 현재 효력은 다시 확인해야 해요\)$/.exec(line);
+    return counts ? `적용된 merge 결정 ${counts[1]}건(승인 ${counts[2]}, 거절 ${counts[3]}, 그 밖 ${counts[4]}).\n지금도 효력이 있는지 다시 확인해 주세요.`
+      : lineCopy(DEPLOY_BODY_LINES, line);
+  });
+  const extra = evidence.slice(divider + "\n추가 자료: ".length);
+  return records.join("\n") + (extra === "없음" ? "\n\n추가 자료가 없어요." : `\n\n추가 자료(확인하지 않았어요): ${extra}`);
+}
+
+/** 배포 본문의 알려진 다섯 줄만 표로 읽고, 저장된 자유 글은 payload와 대조해 그대로 보여 준다. */
+export function cardBodyView(body: string, payload?: Record<string, unknown> | null): { rows: [string, string][]; rest: string } {
   const lines = body.split("\n");
-  const keys = ["프로젝트", "대상", "연결 방식", "고정 커밋", "고정 tree"];
-  if (!keys.every((key, i) => lines[i]?.startsWith(`${key}: `)) || (lines.length > keys.length && lines[keys.length] !== "")) {
+  const fields = Object.entries(DEPLOY_FIELDS);
+  if (!fields.every(([key], i) => lines[i]?.startsWith(`${key}: `)) || (lines.length > fields.length && lines[fields.length] !== "")) {
     return { rows: [], rest: body };
   }
-  return { rows: keys.map((key, i) => [key, lines[i]!.slice(key.length + 2)]), rest: lines.slice(5).join("\n") };
+  const rows: [string, string][] = fields.map(([key, label], i) => {
+    const value = lines[i]!.slice(key.length + 2);
+    return [label, key === "연결 방식" ? lineCopy(DEPLOY_BODY_LINES, value) : value];
+  });
+  const rest = lines.slice(fields.length).join("\n");
+  const { reason, evidence } = payload ?? {};
+  if (typeof reason !== "string" || typeof evidence !== "string") return { rows, rest };
+  const envelope = `\n\n이유(자료): ${reason}\n증거와 미확인 항목(미검증 자료): ${evidence}\n\n`;
+  const at = rest.indexOf(envelope);
+  if (at < 0) return { rows, rest };
+  const before = rest.slice(0, at).split("\n").map(line => lineCopy(DEPLOY_BODY_LINES, line)).join("\n");
+  const after = rest.slice(at + envelope.length).split("\n").map(line => lineCopy(DEPLOY_BODY_LINES, line)).join("\n");
+  return { rows, rest: `${before}\n\n배포 이유: ${reason}\n\n참고 기록\n${deployRecordText(evidence)}\n\n${after}` };
 }
 
 type ApprovalBodyView = ReturnType<typeof cardBodyView> & { files?: string[][] };
-const START_SANDBOX_LINE = "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요.";
+const START_BODY_LINES: Record<string, string> = {
+  "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요.": SANDBOX_TEXT,
+  "시작하면 모델이 worktree에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요.":
+    "모델이 worktree에서 파일을 고쳐요. Orbit이 변경을 커밋하고 검사·리뷰를 거쳐 결정 카드를 만들어요. merge는 하지 않아요.",
+  "후보 검사: 격리 실행 환경이 있으면 그 안에서, 적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서 검사해요. 둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요.":
+    "docker 실행 환경이 있으면 그 안에서 검사해요. 이 PC 무인 실행을 허용했으면 이 PC에서 검사해요. 둘 다 없으면 검사하지 않고 보류한 뒤 알려요.",
+};
+const UNATTENDED_BODY_LINES: Record<string, string> = {
+  "검사 명령은 저장소 코드(head)를 내 권한으로 실행해요 - worktree 는 보안 샌드박스가 아니에요.":
+    "검사는 저장소 코드를 내 계정 권한으로 실행해요. " + SANDBOX_TEXT,
+  "격리 실행 환경(docker)을 붙이면 이 허용 없이도 자동 검사는 돼요. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요. ssh 는 모델만 원격이고 검사는 이 PC 라 격리가 아니에요.":
+    "docker 실행 환경이 있으면 이 허용 없이도 자동 검사를 해요.\n이 허용 없이 자동 위임이나 진단을 하려면 모델도 docker에서 돌아야 해요.\n프로젝트에 SSH 실행 환경을 붙여도 검사는 이 PC에서 해요.",
+};
+const TIME_BODY_LINES: Record<string, string> = {
+  "확정하면 이 기록들은 고칠 수 없고, 바로잡을 일은 정정 기록으로 새로 써요. 월 합계·M/M·보고서는 확정한 기록만 세요.":
+    "확정한 기록은 고칠 수 없어요. 바로잡을 일은 정정 기록으로 새로 써요. 월 합계, 인월(M/M), 보고서에는 확정한 기록만 들어가요.",
+  "자기 공수는 자기가 확정하지 않아요 - 승인해도 답한 사람의 기록은 남겨 두고, 다른 승인자가 다음 카드로 확정해요.":
+    "내 공수는 내가 확정할 수 없어요. 승인하면 다른 사람의 기록만 확정돼요. 내 기록은 다른 승인자가 다음 카드에서 확정해요.",
+};
+
+function budgetBodyCheck(line: string): string {
+  const check = /^적용 직전에 다시 봐요: 정책이 그 사이 바뀌지 않았는지 · 새 한도가 지금 사용량보다 큰지 · 정산 안 된 run 이 없는지( · 가격 모르는 사용량이 없는지| · 사용량을 모르는 run 이 없는지)?\. 하나라도 아니면 카드는 만료돼요\.$/.exec(line);
+  if (!check) return line;
+  const extra = check[1]?.includes("가격") ? "모든 사용량의 요금을 아는지도 확인해요. "
+    : check[1] ? "모든 실행의 토큰 사용량을 아는지도 확인해요. " : "";
+  return "적용 직전에 세 가지를 다시 봐요. 정책이 그대로인지, 새 한도가 지금 사용량보다 큰지, 사용량을 다 셌는지예요. " + extra + "하나라도 맞지 않으면 카드는 만료돼요.";
+}
+
+const BUDGET_EXPIRY: Record<string, string> = {
+  "정산 안 된 run 이 있어요": "사용량을 아직 못 센 실행이 있어요.",
+  "사용량을 모르는 run 이 남아 있어요": "토큰 사용량을 확인하지 못한 실행이 있어요.",
+};
+
+export function approvalExpiryText(kind: string | undefined, reason: string): string {
+  if (kind !== "budget-raise") return reason;
+  const reply = /^(?:적용 직전 확인에 걸려 카드를 만료했어요\(효력 없음\)|적용할 수 없는 상태예요\(expired\)): /.exec(reason);
+  const detail = reply === null ? reason : reason.slice(reply[0].length);
+  const shown = lineCopy(BUDGET_EXPIRY, detail);
+  if (shown === detail) return reason;
+  return reply === null ? shown : `카드가 만료돼 적용할 수 없어요. ${shown}`;
+}
+
 export const OBSERVE_DECISION_TEXT = "「승인하고 지금 한 번 실행」을 누르면 승인을 적용하고 서버에서 한 번만 실행해요. 「승인만 해 두기」를 누르면 실행은 나중에 따로 눌러요.";
 const OBSERVE_RULES = "모두 멈춤·예산을 다시 확인해요. 배포 권한은 없고 AWS 는 읽기만 해요.";
 const OLD_OBSERVE_FOOTER = "\n\n승인을 적용한 뒤 사람이 '한 번 실행' 을 누르면 한 번만 실행해요. " + OBSERVE_RULES;
@@ -44,23 +128,23 @@ export function applyResultText(kind: string | undefined, text: string): string 
 const FILE_HEADERS = ["── 파일 목록 ──", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──"];
 
 /** 카드 본문에서 형식을 확인한 값만 꺼낸다. 이전 형식은 본문 전체를 돌려준다. */
-export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
+export function approvalBodyView(kind: string, body: string, payload?: Record<string, unknown> | null): ApprovalBodyView {
   const fallback = { rows: [], rest: body };
-  if (kind === "deploy") return cardBodyView(body);
+  if (kind === "deploy") return cardBodyView(body, payload);
   const lines = body.split("\n");
+  if (kind === "time-confirm") return { rows: [], rest: lines.map((line, i) => i === 1 || i === 2 ? lineCopy(TIME_BODY_LINES, line) : line).join("\n") };
   if (kind === "budget-raise") {
     const used = /^지금 사용 (.+) \/ 한도 (.+) - 새 위임이 멈춰 있어요\.$/.exec(lines[0] ?? "");
     const next = /^'한도 올리고 재개'를 적용하면 이 예산의 한도를 올리고\(새 한도: ([^)]+)\)/.exec(lines[1] ?? "");
     const metric = /^(?:\$[\d,.]+|[\d,.]+\s*(?:회|토큰|분)?)$/;
     if (!used || !next || ![used[1]!, used[2]!, next[1]!].every(v => metric.test(v))) return fallback;
-    // 수치와 함께 저장된 적용 조건은 문장째 남긴다.
-    return { rows: [["지금 사용", used[1]!], ["한도", used[2]!], ["새 한도", next[1]!]], rest: body };
+    return { rows: [["지금 사용", used[1]!], ["한도", used[2]!], ["새 한도", next[1]!]], rest: lines.map((line, i) => i === 2 ? budgetBodyCheck(line) : line).join("\n") };
   }
   if (kind === "unattended-local") {
     const first = lines[0] ?? "";
     const on = "켜면 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령을 돌리고 모델에게 일을 위임해요.";
     const off = "끄면 담당 에이전트는 변화 감지·알림까지만 하고, 코드 실행은 사람이 누를 때만 해요.";
-    return first === on || first === off ? { rows: [["적용 후", first]], rest: lines.slice(1).join("\n") } : fallback;
+    return first === on || first === off ? { rows: [["적용 후", first]], rest: lines.slice(1).map(line => lineCopy(UNATTENDED_BODY_LINES, line)).join("\n") } : fallback;
   }
   // 자유 글은 줄 경계를 확정할 수 있는 곳까지만 표로 읽는다.
   // 모니터링 이유와 그 아래 안내는 글 전체를 본문에 둔다.
@@ -90,7 +174,8 @@ export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
     const index = matches[0]!;
     const value = header[index]!.slice(prefix.length);
     if (value.trim() === "") return fallback;
-    rows.push([key, value]);
+    const runSummary = kind === "skill-activate" && key === "출처" ? /^run (run-[A-Za-z0-9-]{1,80}) 의 요약\(모델이 쓴 글 - 자료일 뿐\)$/.exec(value) : null;
+    rows.push([key, runSummary ? `실행 ${runSummary[1]}의 요약이에요. 모델이 쓴 참고 자료예요.` : value]);
     extracted.add(index);
   }
   const files: string[][] = [];
@@ -106,8 +191,17 @@ export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
     if (files.length === 0) return fallback;
     extracted.add(end);
   }
-  // 착수 카드 본문의 샌드박스 고지(서버 SANDBOX_NOTE - 확인값 입력이라 서버 글은 그대로)를 한 말씨로(ORB-432 F3)
-  const rawRest = lines.filter((_line, i) => !extracted.has(i)).map((l) => (kind === "delegate-start" && l === START_SANDBOX_LINE ? SANDBOX_TEXT : l)).join("\n");
+  const rawRest = lines.flatMap((line, i) => {
+    if (extracted.has(i)) return [];
+    if (kind === "delegate-start" && i >= fields.length + 1 && i >= lines.length - 5) return [lineCopy(START_BODY_LINES, line)];
+    if (kind === "skill-activate" && i === 2 && line === "처음 만드는 스킬이에요(적용할 때 그 사이 같은 이름이 켜졌으면 만료).") {
+      return ["처음 만드는 스킬이에요. 적용 전에 같은 이름의 스킬이 켜지면 이 카드는 만료돼요."];
+    }
+    if (kind === "skill-activate" && i === 4 && lines[3]?.startsWith("출처: ")) {
+      return [line.replace(/^근거 run (\d+)개: /, "근거가 된 실행 $1개: ")];
+    }
+    return [line];
+  }).join("\n");
   const rest = kind === "observe-action" && rawRest.endsWith(OLD_OBSERVE_FOOTER)
     ? rawRest.slice(0, -OLD_OBSERVE_FOOTER.length) + "\n\n" + OBSERVE_DECISION_TEXT + " " + OBSERVE_RULES : rawRest;
   return files.length ? { rows, files, rest } : { rows, rest };
@@ -299,5 +393,6 @@ export function endedCardView(a: EndedCard, newer: { id: string } | null = null)
     return { title: "만료", text, code, next: again };
   }
   if (code !== null) return { title: "만료", text: "조건이 바뀌어 만료됐어요 - 다시 정하려면 새 카드를 받아 주세요.", code, next: again };
-  return { title: "만료", text: reason === "" ? "만료됐어요 - 다시 정하려면 새 카드를 받아 주세요." : hideCodes(reason), code: null, next: again };
+  const shownReason = approvalExpiryText(a.kind, reason);
+  return { title: "만료", text: shownReason === "" ? "만료됐어요 - 다시 정하려면 새 카드를 받아 주세요." : hideCodes(shownReason), code: null, next: again };
 }

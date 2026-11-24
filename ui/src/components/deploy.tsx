@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, del, enc, post } from "@/lib/api";
-import { DEPLOY_PAGE, deploymentView, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, failureHelp, transportText } from "@/lib/deploy-text";
+import { DEPLOY_PAGE, deploymentView, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, failureHelp, SSH_TUNNEL_LABEL, transportText } from "@/lib/deploy-text";
 import { APP_CHECK_UNSET, ARTIFACT_DETAILS, ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, DEPLOY_FORM_ID, deployFormHref, deploySettingsHref, deployTargetEditorId, looksLikeJenkinsToken, matchesJenkinsToken, openDeployForm, pickTarget, someParameterValue, targetOffConfirm, type DeployTargetList } from "@/lib/deploy-guide";
 import { DEPLOY_OWNER_REASON, deployWizardHref } from "@/lib/deploy-wizard";
 export { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "@/lib/deploy-guide";
@@ -35,7 +35,7 @@ function SecretInput({ target, field, reload, onBusyChange, actionVariant }: {ta
   e.preventDefault();if(pending.current)return;
   if(field==="token"&&value&&someParameterValue(target.parameters,parameter=>matchesJenkinsToken(parameter,value))){
    setValue("");
-   setError("파라미터에 이 토큰이 들어 있어요. 연결 설정에서 먼저 빼 주세요");
+   setError("매개변수에 이 토큰이 들어 있어요. 연결 설정에서 먼저 빼 주세요.");
    document.getElementById(id)?.focus();
    return;
   }
@@ -67,7 +67,7 @@ export function JenkinsGuide() {
 /** 대상 확인 결과 체크리스트(ORB-221) — 된 것 / 빠진 것 / 고치는 법을 한 번에. */
 export function CheckList({checks}:{checks:readonly JobCheck[]}) {
  const tone={ok:"ok",bad:"bad",warn:"warn",muted:"muted"} as const,sym={ok:"✓",bad:"✕",warn:"!",muted:"○"} as const; // 색만으로 구분하지 않게 기호도(ORB-255)
- return <ul aria-label="대상 확인 결과" className="space-y-1 text-sm">{checkLines(checks).map(c=><li key={c.id}><div className="flex flex-wrap items-center gap-2"><Tone tone={tone[c.tone]}><span aria-hidden="true">{sym[c.tone]}</span>{c.state}</Tone><span>{c.label}{c.required?"":" (권장)"}</span></div>{c.fix&&<p className="pl-2 text-xs text-muted-foreground">{c.fix}</p>}</li>)}</ul>;
+ return <ul aria-label="대상 확인 결과" className="space-y-1 text-sm">{checkLines(checks).map(c=><li key={c.id}><div className="flex flex-wrap items-center gap-2"><Tone tone={tone[c.tone]}><span aria-hidden="true">{sym[c.tone]}</span>{c.state}</Tone><span>{c.label}{c.required?"":" (추천)"}</span></div>{c.fix&&<p className="pl-2 text-xs text-muted-foreground">{c.fix}</p>}</li>)}</ul>;
 }
 /** 기본 배포 대상 정하기·풀기(ORB-233) — 켜지고 확인된 대상만. 끄거나 지우면 서버가 기본에서 뺀다. */
 function DefaultButton({t,projectId,isDefault,reload}:{t:DeployTarget;projectId:string;isDefault:boolean;reload:()=>void}){
@@ -117,7 +117,7 @@ export function validateDeployForm(form: HTMLFormElement, blank: ReadonlySet<str
  return new Map(bad.map((field):[string,string]=>[field.id,field.validity.valueMissing||blank.has(field.id)?"필수 칸이에요 - 값을 입력하거나 골라 주세요.":"값을 확인하고 칸의 규칙에 맞게 고쳐 주세요."]));
 }
 /** 규칙 칸 JSON 오류 — 그 칸을 고치면 바로 지운다(ORB-297 S09: 고친 뒤에도 빨간 글이 남았다). */
-export const RULES_JSON_ERROR="파라미터 규칙 JSON을 확인해 주세요";
+export const RULES_JSON_ERROR="매개변수 규칙 JSON을 확인해 주세요.";
 function TargetEditor({projectId,target,reload,actionVariant}:{projectId:string;target:DeployTarget;reload:()=>void;actionVariant:DeployActionVariant}) {
  const id=useId(),[saved,setSaved]=useState(false),[name,setName]=useState(target.name??""),[endpoint,setEndpoint]=useState(target.endpoint??""),
  [job,setJob]=useState(target.job??""),[kind,setKind]=useState(target.transport.kind),
@@ -146,7 +146,7 @@ function TargetEditor({projectId,target,reload,actionVariant}:{projectId:string;
    const parameters:unknown=JSON.parse(rules);
    const rulesChanged=JSON.stringify(parameters)!==JSON.stringify(target.parameters);
    if(rulesChanged&&someParameterValue(parameters,looksLikeJenkinsToken)){
-    setFields(new Map<string,string>().set(id+"rules","파라미터에 Jenkins 토큰이 들어 있어요. 토큰은 시크릿 저장소 칸에 넣어 주세요"));
+    setFields(new Map<string,string>().set(id+"rules","매개변수에 Jenkins 토큰이 들어 있어요. 토큰은 시크릿 저장소 칸에 넣어 주세요."));
     document.getElementById(id+"rules")?.focus();
     return;
    }
@@ -161,8 +161,8 @@ function TargetEditor({projectId,target,reload,actionVariant}:{projectId:string;
     }
   }finally{setBusy(false);}}}>
   <Field label="대상 이름" htmlFor={id+"name"} required error={fields.get(id+"name")}><Input {...fieldAria(id+"name",{required:true,error:fields.get(id+"name")})} required value={name} onChange={e=>setName(e.target.value)}/></Field>
-  <Field label="연결 방식" htmlFor={id+"kind"}><select {...fieldAria(id+"kind")} className={SELECT_CLASS} value={kind} onChange={e=>setKind(e.target.value as "https"|"ssh-tunnel")}><option value="https">HTTPS</option><option value="ssh-tunnel">등록 SSH 소스의 터널</option></select></Field>
-  {kind==="ssh-tunnel"&&<Field label="SSH 소스" htmlFor={id+"source"} required error={fields.get(id+"source")}><select {...fieldAria(id+"source",{required:true,error:fields.get(id+"source")})} className={SELECT_CLASS} required value={source} onChange={e=>setSource(e.target.value)}><option value="">소스 선택</option>{sources.data?.sources.filter(s=>s.connection.kind==="ssh").map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>}
+  <Field label="연결 방식" htmlFor={id+"kind"}><select {...fieldAria(id+"kind")} className={SELECT_CLASS} value={kind} onChange={e=>setKind(e.target.value as "https"|"ssh-tunnel")}><option value="https">HTTPS</option><option value="ssh-tunnel">{SSH_TUNNEL_LABEL}</option></select></Field>
+  {kind==="ssh-tunnel"&&<Field label="붙인 서버" htmlFor={id+"source"} required error={fields.get(id+"source")}><select {...fieldAria(id+"source",{required:true,error:fields.get(id+"source")})} className={SELECT_CLASS} required value={source} onChange={e=>setSource(e.target.value)}><option value="">서버 선택</option>{sources.data?.sources.filter(s=>s.connection.kind==="ssh").map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>}
   <Field label="Jenkins 주소" htmlFor={id+"endpoint"} required error={fields.get(id+"endpoint")}>
     <Input {...fieldAria(id+"endpoint",{required:true,error:fields.get(id+"endpoint")})} {...paste.bind("endpoint",jenkinsPaste)}
       required value={endpoint} onChange={e=>{
@@ -172,7 +172,12 @@ function TargetEditor({projectId,target,reload,actionVariant}:{projectId:string;
     <ConnectPastePreview field="endpoint" paste={paste}/>
   </Field>
   <Field label="고정 job" htmlFor={id+"job"} required error={fields.get(id+"job")||jobWhy}><Input {...fieldAria(id+"job",{required:true,error:fields.get(id+"job")||jobWhy})} required value={job} onChange={e=>{paste.edit("job");setJob(e.target.value);}} placeholder="folder/job"/></Field>
-  <Field label="허용 파라미터 규칙(JSON)" htmlFor={id+"rules"} error={error===RULES_JSON_ERROR?error:fields.get(id+"rules")} help="규칙: fixed(value), enum(values), string(max), integer(min/max). ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT은 자동으로 붙어요."><Textarea {...fieldAria(id+"rules",{help:true,error:error===RULES_JSON_ERROR?error:fields.get(id+"rules")})} value={rules} onChange={e=>{setRules(e.target.value);if(error===RULES_JSON_ERROR)setError("");}}/></Field>
+  <Field label="보낼 매개변수 규칙(JSON)" htmlFor={id+"rules"} error={error===RULES_JSON_ERROR?error:fields.get(id+"rules")} help={<>
+    <span className="block">fixed(value)와 enum(values)를 쓸 수 있어요.</span>
+    <span className="block">string(max)와 integer(min/max)도 쓸 수 있어요.</span>
+    <span className="block">ORBIT_DEPLOYMENT_ID와 ORBIT_COMMIT은 자동으로 붙어요.</span>
+    <span className="block">예시는 「배포 대상 추가」에서 볼 수 있어요.</span>
+  </>}><Textarea {...fieldAria(id+"rules",{help:true,error:error===RULES_JSON_ERROR?error:fields.get(id+"rules")})} value={rules} onChange={e=>{setRules(e.target.value);if(error===RULES_JSON_ERROR)setError("");}}/></Field>
   <Field label="앱 확인 파일" htmlFor={id+"artifact"} help={ARTIFACT_HINT}><Input {...fieldAria(id+"artifact",{help:true})} value={artifact} onChange={e=>setArtifact(e.target.value)} placeholder="orbit-deploy.json"/></Field>
   <ArtifactHelp/>
   <FormActions><Button type="submit" variant={actionVariant} disabled={busy} aria-describedby={saveWhy?id+"save-why":undefined}>{busy?"저장 중…":"연결 정보 저장"}</Button><Why id={id+"save-why"} why={saveWhy}/></FormActions>{saved&&<p role="status" className="text-xs text-muted-foreground">연결 정보를 저장했어요. 연결 시험이 남았어요.</p>}{error&&error!==RULES_JSON_ERROR&&<p role="alert" className="text-sm text-destructive">{error}</p>}
@@ -198,7 +203,7 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,
   if(!target)return;
   const parameters=Object.fromEntries(Object.entries(target.parameters).filter(([,rule])=>!follow||rule.kind!=="fixed")
    .map(([name,r])=>[name,r.kind==="fixed"?r.value:values[name]??(r.kind==="enum"?r.values[0]:"")]));
-  const a=await post<Approval>("/api/deploy/targets/"+enc(target.id)+"/cards",{root:follow?root:rootCommit,branch:follow?.branch??branch,remote:follow?.remote??remote,reason,evidence:evidence||"검사·리뷰·머지 증거 미제공",parameters});
+  const a=await post<Approval>("/api/deploy/targets/"+enc(target.id)+"/cards",{root:follow?root:rootCommit,branch:follow?.branch??branch,remote:follow?.remote??remote,reason,evidence:evidence||undefined,parameters});
   if(follow){
    if(a?.payload?.commit!==follow.commit)throw new Error("그 사이 branch가 바뀌었어요. 합친 커밋을 다시 확인해 주세요.");
    follow.accept(a);
@@ -220,7 +225,7 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,
   <div className="grid gap-3 sm:grid-cols-2"><Field label="배포 branch" htmlFor={id+"branch"} required error={fields.get(id+"branch")}><Input {...fieldAria(id+"branch",{required:true,error:fields.get(id+"branch")})} required readOnly={!!follow} value={follow?.branch??branch} onChange={e=>setBranch(e.target.value)}/></Field><Field label="원격 추적 이름" htmlFor={id+"remote"} required help="git 원격 이름이에요. 배포할 커밋이 이 PC 가 마지막으로 받아 온(fetch) 그 원격의 branch 에 들어 있는지 확인해요. 보통은 기본값 그대로 두면 돼요." error={fields.get(id+"remote")}><Input {...fieldAria(id+"remote",{required:true,help:true,error:fields.get(id+"remote")})} required readOnly={!!follow} value={follow?.remote??remote} onChange={e=>setRemote(e.target.value)}/></Field></div>
   {target&&Object.entries(target.parameters).map(([name,r])=><Field key={name} label={name} htmlFor={id+"param-"+name} required error={fields.get(id+"param-"+name)}>{r.kind==="enum"?<select {...fieldAria(id+"param-"+name,{required:true,error:fields.get(id+"param-"+name)})} required className={SELECT_CLASS} value={values[name]??r.values[0]} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))}>{r.values.map(v=><option key={v}>{v}</option>)}</select>:<Input {...fieldAria(id+"param-"+name,{required:true,error:fields.get(id+"param-"+name)})} required readOnly={r.kind==="fixed"} type={r.kind==="integer"?"number":"text"} min={r.kind==="integer"?r.min:undefined} max={r.kind==="integer"?r.max:undefined} maxLength={r.kind==="string"?r.max:undefined} value={r.kind==="fixed"?r.value:values[name]??""} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))}/>}</Field>)}
   <Field label="배포 이유" htmlFor={id+"reason"} required error={fields.get(id+"reason")}><Textarea {...fieldAria(id+"reason",{required:true,error:fields.get(id+"reason")})} required value={reason} onChange={e=>setReason(e.target.value)}/></Field>
-  <Field label="검사·리뷰·머지 증거와 미확인 항목" htmlFor={id+"evidence"}><Textarea {...fieldAria(id+"evidence")} value={evidence} onChange={e=>setEvidence(e.target.value)}/></Field>
+  <Field label="참고할 검사·리뷰·merge 기록이나 확인하지 못한 내용" htmlFor={id+"evidence"}><Textarea {...fieldAria(id+"evidence")} value={evidence} onChange={e=>setEvidence(e.target.value)}/></Field>
   <Button disabled={busy||blocked} type="submit" variant={actionVariant}>{busy?"받는 중…":"내용을 고정하고 카드 받기"}</Button>
   {(busy||blocked)&&<p role="status" className="text-xs text-muted-foreground">{busy?"배포 카드를 받는 중… 원격과 Jenkins 설정을 확인하고 있어요"
    :targetReadError?"배포 대상을 확인하지 못했어요. 다시 읽어 주세요.":"대상 저장·확인 결과를 읽는 중… 끝나면 카드를 받을 수 있어요"}</p>}
@@ -350,10 +355,12 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
      <b>{t.name}</b>{t.deleting?<Tone tone="warn">지우는 중</Tone>:<StateBadge k={confirmed?"enabled":"unverified"} table={TARGET_STATE}/>}
      {t.enabled&&t.configUnread&&<Tone tone="warn">job 설정을 끝까지 읽지 못했어요</Tone>}{isDefault&&<Tone tone="ok">기본</Tone>}
     </div>
-    <p className="text-xs break-keep leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
-     연결 {transportText(t.transport,sourceNames)} · {t.endpoint} · 로그인 정보 {loginStatus} · job {t.job}
-     {confirmed&&<> · 마지막 확인 {t.lastVerify?.ok?<When iso={t.lastVerify.at}/>:"시각을 알 수 없어요"}{!t.artifact&&<> · {APP_CHECK_UNSET}</>}</>}
-    </p>
+    <div className="space-y-1 text-xs break-keep leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+     <p>연결 {transportText(t.transport,sourceNames)} · 로그인 정보 {loginStatus}</p>
+     <p>연결 주소 {t.endpoint}</p>
+     <p>Jenkins job {t.job}</p>
+     {confirmed&&<p>마지막 확인 {t.lastVerify?.ok?<When iso={t.lastVerify.at}/>:"시각을 알 수 없어요"}{!t.artifact&&<> · {APP_CHECK_UNSET}</>}</p>}
+    </div>
     <LastVerifyLine t={t}/>
     {t.transportIdentityChanged&&<Notice tone="warn">연결 방식 정체가 바뀌어 조정할 수 없어요. {t.settingsLocked?"전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":"연결 설정을 저장한 뒤 대상을 다시 확인해 주세요."}</Notice>}
     {confirmed&&q.data!.canApprove&&<Button asChild variant="outline" size="sm"><a href={cardHref} onClick={()=>{if(location.hash===cardHref)openDeployForm();}}>배포 카드 받기</a></Button>}

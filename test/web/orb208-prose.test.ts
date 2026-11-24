@@ -42,7 +42,7 @@ test("링크·이미지는 바깥 요청 없이 문자", () => { const r = rende
 test("일감과 서식이 있는 승인 카드 본문만 Markdown으로 그리고 대화의 Prose는 유지한다", () => {
   assert.match(ui("pages/work.tsx"), /<Markdown text=\{localizeTimes\(w\.body\)\}/);
   const approval = ui("pages/approvals.tsx");
-  assert.match(approval, /approvalBodyView\(a\.kind, a\.body\)/);
+  assert.match(approval, /approvalBodyView\(a\.kind, a\.body, a\.payload\)/);
   assert.match(approval, /const literal = a\.kind === "observe-action" \? view\.rest : null/);
   assert.match(approval, /literal === null \? <Markdown text=\{cardTimes\(a\.kind, summary\)\} \/> : <Prose text=\{literal\} \/>/);
   assert.match(ui("components/clarify-chat.tsx"), /<Prose/);

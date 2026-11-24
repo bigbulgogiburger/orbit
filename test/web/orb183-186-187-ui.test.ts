@@ -154,7 +154,7 @@ test("ORB-183-wiring: 이미 답이 접수된 공수 카드는 받았다고 하�
   assert.match(s, /a\.status === "open" \? "카드를 받았어요[^"]*" : \{ text: "이미 답이 접수된 카드예요[^"]*", tone: "info" \}/);
 });
 test("ORB-183-wiring: 적용됨은 초록 면이 아니라 배지 + 글이고, 승인이 아니면 초록 배지도 아니다", () => {
-  for (const [answer, tone, label] of [["approve", "ok", "적용됨 · 시작"], ["hold", "warn", "적용됨 · 보류"], ["reject", "warn", "적용됨 · 거절"]] as const) {
+  for (const [answer, tone, label] of [["approve", "ok", "적용됨 · 시작"], ["hold", "warn", "적용됨 · 보류"], ["reject", "warn", "거절됨"]] as const) {
     const view = nodes(renderApproval(card({ status: "applied", answer, applyResult: "적용 결과" })));
     const strips = view.filter((n) => n.type === "StatusStrip");
     assert.equal(strips.length, 1);

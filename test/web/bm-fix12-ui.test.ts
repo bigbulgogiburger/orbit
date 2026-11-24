@@ -86,8 +86,8 @@ test("r1 J4-2·J7-2: 실행 단추 뒤 초점을 돌릴 때 복사 칩을 건너
 test("r1 J4-1: 기록 칸 - 배포 번호는 번호만, 감사용 번호·지문은 접어 둔다(지우지 않는다)", () => {
   const page = read("ui/src/pages/approvals.tsx");
   assert.match(page, /const shown = a\.kind === "deploy" && parts\.some\(\(p\) => p\.id\) \? parts\.filter\(\(p\) => p\.id\) : parts;/);
-  assert.match(page, /<summary[^>]*>번호와 지문 - 문의·감사할 때 써요<\/summary>/);
-  for (const row of ["카드 번호", "카드 묶음 번호", "본 화면 지문", "버전"]) assert.ok(page.includes(`["${row}",`), row);
+  assert.match(page, /<summary[^>]*>문의할 때 쓰는 번호<\/summary>/);
+  for (const row of ["카드 번호", "같은 요청의 공통 번호", "본 카드 내용의 확인값", "버전"]) assert.ok(page.includes(`["${row}",`), row);
 });
 
 test("RV1-1(화면): 이름을 가린 파일은 내용을 읽으러 가지 않고 까닭을 말한다", () => {

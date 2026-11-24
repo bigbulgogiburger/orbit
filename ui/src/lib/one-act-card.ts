@@ -1,5 +1,6 @@
 import { ApiError, enc, get, post } from "./api.ts";
 import { policyBlocks } from "./budget-view.ts";
+import { approvalExpiryText, endedCardView } from "./card-text.ts";
 import { humanApproveWhy } from "./check-help.ts";
 import { errorNext, isStaleConflict } from "./concurrent.ts";
 import { cardStatusOf, gitAnswerBody, isEffective, rangeUrl, repoRangeOf, type RepoRange } from "./decision.ts";
@@ -24,15 +25,17 @@ function refused(error: unknown, merge = false, deployment?: Approval): OneActWr
   if (!(error instanceof ApiError) || error.status >= 500) return "lost";
   const view = errorView(error);
   const follow = errorNext(error);
+  const { detail } = error;
   const deploySteps = deployment ? deployNextSteps(error.hint, {
     projectId: deployment.projectId ?? undefined,
     repoRoot: typeof deployment.payload?.root === "string" ? deployment.payload.root : undefined,
-    merged: error.detail,
+    merged: detail,
   }) : [];
   const steps = deploySteps.length > 0 ? deploySteps : follow?.kind === "go" ? [{ text: follow.label, href: follow.href }] : view.steps;
-  const expired = error.detail !== null && typeof error.detail === "object" && "expired" in error.detail && error.detail.expired === true;
+  const expired = detail !== null && typeof detail === "object" && "expired" in detail && detail.expired === true;
   const status = isStaleConflict(error) || expired ? "stale" : merge && error.code === "HOLD" ? "hold" : "failed";
-  return { status, feedback: { text: view.text, steps } };
+  const kind = expired && "kind" in detail && typeof detail.kind === "string" ? detail.kind : undefined;
+  return { status, feedback: { text: approvalExpiryText(kind, view.text), steps } };
 }
 
 type ApprovalMode = "deploy" | "observe";
@@ -54,8 +57,10 @@ export function observeBudgetBlock(policies: readonly ObserveBudgetPolicy[], pro
 
 export function approvalDecisionWhy(card: Approval, answer: string, conditions: ApprovalConditions): string | null {
   if (conditions.viewer) return "보기만 할 수 있어요.";
-  if (card.status === "expired" || (card.expiresAt && !(Date.parse(card.expiresAt) > conditions.now))) return "카드 기한이 지났어요. 새 카드를 받아 주세요.";
-  if (card.status === "superseded" || !card.viewHash) return "카드가 바뀌었어요. 새 카드에서 답해 주세요.";
+  const ended = endedCardView(card);
+  if (ended !== null) return ended.text;
+  if (card.expiresAt && !(Date.parse(card.expiresAt) > conditions.now)) return "카드 기한이 지났어요. 새 카드를 받아 주세요.";
+  if (!card.viewHash) return "카드가 바뀌었어요. 새 카드에서 답해 주세요.";
   if (conditions.roleBlock) return conditions.roleBlock;
   if (card.canApply !== true || (card.status === "open" && card.canAnswer !== true)) return "이 카드를 결정할 권한이 없어요.";
   if (card.status === "open" && card.blockedAnswers?.[answer]) return card.blockedAnswers[answer]!;
