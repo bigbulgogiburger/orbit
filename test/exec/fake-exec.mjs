@@ -141,7 +141,7 @@ if (tool === "docker") {
   let i = 0;
   for (; i < argv.length; i++) {
     const a = argv[i];
-    if (a === "-o" || a === "-p") i++;
+    if (a === "-o" || a === "-p" || a === "-F" || a === "-i") i++;
     else if (!a.startsWith("-")) break;
   }
   if (argv[i + 1] !== "--") {

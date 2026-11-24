@@ -128,7 +128,7 @@ export function projectsUsing(app: App, loc: ExecLocation): Project[] {
   return listProjects(app, { includeArchived: true }).filter((p) => p.execLocation === loc.name || p.execLocation === loc.id);
 }
 
-function checkedPin(pin: unknown): SshCopyPin {
+export function checkedPin(pin: unknown): SshCopyPin {
   if (!isObj(pin) || typeof pin.key !== "string" || !/^ssh-ed25519 [A-Za-z0-9+/]{68}$/.test(pin.key)) throw new OrbitError("HOLD", "확인한 서버 열쇠를 읽지 못했어요");
   const fingerprint = "SHA256:" + createHash("sha256").update(Buffer.from(pin.key.slice("ssh-ed25519 ".length), "base64")).digest("base64").replace(/=+$/, "");
   if (fingerprint !== pin.fingerprint) throw new OrbitError("HOLD", "확인한 서버 열쇠와 지문이 달라요");

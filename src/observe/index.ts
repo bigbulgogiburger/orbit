@@ -13,7 +13,7 @@ import { bad, only, readWords } from "./commands.ts";
 import { collect, errorsIn, errorsInMessages, hash } from "./group.ts";
 import { diagnose } from "./operations.ts";
 import { loadCredentials } from "./secrets.ts";
-import { ensureObserve, getSource, incidentFor, owner, recordRun, saveSource } from "./store.ts";
+import { checkSetupName, ensureObserve, getSource, incidentFor, owner, recordRun, saveSource } from "./store.ts";
 import { cloudRead, confirmHost, normalizeFingerprint, scanHost, sshRead, TemplateReadError, templateRead } from "./transport.ts";
 import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
 import { enabledTemplate } from "./template-card.ts";
@@ -86,8 +86,16 @@ export async function probeSshSource(app: App, id: string, personId: string, inp
   return { steps };
 }
 /** 읽은 뒤의 소스 — 끝까지 읽은 정기·지금 읽기(probe 아님)에만 readResult 를 붙인다. 실패·probe·이미 읽는 중에는 없다(모르는 수를 0 으로 말하지 않는다). */
-export async function readSource(app: App, id: string, probe = false, trigger: "human" | "auto" = "human", sshProbe?: SshProbe): Promise<Source & { readResult?: ReadResult }> {
+export async function readSource(app: App, id: string, probe = false, trigger: "human" | "auto" = "human", sshProbe?: SshProbe, finishSetup = false): Promise<Source & { readResult?: ReadResult }> {
   const s = getSource(app, id);
+  if (finishSetup && !s.setupPending) {
+    if (s.connection.kind !== "ssh" || !s.hostKey || !s.lastReadAt) throw new OrbitError("HOLD", "서버 연결을 마친 기록이 없어요");
+    return s;
+  }
+  if (s.setupPending && !sshProbe && (!finishSetup || !s.hostKey || !s.lastProbeAt || s.pendingHost)) {
+    throw new OrbitError("HOLD", "서버를 확인하고 로그 읽기 시험을 끝내 주세요");
+  }
+  if (finishSetup) checkSetupName(app, s);
   let runId: string | null = null;
   let metricRead: ReturnType<typeof readSshWithMetrics>["metrics"] | undefined;
   // CLI evidence for the guidance (ORB-144): which version ran, and whether the CLI already answered.
@@ -120,8 +128,8 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       });
       const current = getSource(app, id);
       const terminal = sshProbe.steps.find(step => step.state === "blocked" || step.state === "unknown");
-      if (!terminal && sshProbe.read) {
-        current.lastProbeAt = app.now().toISOString();
+      if (sshProbe.read && (!terminal || current.setupPending && current.lastProbeAt)) {
+        current.lastProbeAt = terminal ? null : app.now().toISOString();
         saveSource(app, current);
       }
       endRun(app, runId!, { status: terminal ? "failed" : "succeeded", outcome: terminal ? "unreadable" : "observe-probed",
@@ -244,6 +252,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     // 확인(probe)은 연결만 본다 — 에러를 모으지 않으니 '마지막으로 읽은 때'·정기 읽기 일정을 바꾸지 않는다(ORB-259).
     if (probe) current.lastProbeAt = at;
     else { current.cursor = s.cursor; current.lastReadAt = at; current.lastAttemptAt = s.lastAttemptAt; }
+    if (finishSetup) delete current.setupPending;
     current.status = "ok"; current.problem = null; current.problemCode = null; current.problemNext = null;
     // 저장 지문으로 읽기 전에 받아 둔 대조 지문만 지운다. 읽는 동안 새로 받은 지문은 보존한다.
     if (s.connection.kind === "ssh" && s.pendingHost && current.pendingHost?.fingerprint === s.pendingHost.fingerprint &&
@@ -252,6 +261,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     if (s.connection.kind !== "ssh") recordRun(current, { at, templateId, outcome: "ran" });
     beforeRead();
     tx(app.db, () => {
+      if (finishSetup) checkSetupName(app, current);
       for (const e of pending) {
         const c = collect(app, s, e.piece, e.at, credentials.values);
         if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count });
@@ -305,7 +315,14 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       if (runId !== null) endRun(app, runId, { status: "failed", outcome: "unreadable", error: "probe-unverified", costStatus: "none" });
       throw e instanceof OrbitError && e.code === "CONFLICT" ? e : new OrbitError("HOLD", "연결 시험 결과를 확인하지 못했어요");
     }
-    if (e instanceof OrbitError && e.code === "CONFLICT" && runId === null) return getSource(app, id);
+    if (e instanceof OrbitError && e.code === "CONFLICT" && runId === null) {
+      if (finishSetup) throw e;
+      return getSource(app, id);
+    }
+    if (finishSetup && e instanceof OrbitError && e.code === "CONFLICT" && e.detail.field === "name") {
+      endRun(app, runId!, { status: "failed", outcome: "unreadable", error: "setup-name-conflict", costStatus: "none" });
+      throw e;
+    }
     // Only fixed, trusted errors can be persisted. Never persist subprocess/vault exception text.
     const message = e instanceof OrbitError ? e.message : "못 읽음 - 소스 또는 인증 처리 실패";
     if (runId !== null) endRun(app, runId, { status: "failed", outcome: "unreadable", error: message, usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
@@ -332,7 +349,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
 const awaitingHostKey = (s: Source): boolean => s.connection.kind === "ssh" && !s.hostKey;
 /** 다음 정기 읽기 시각(ORB-259·346) — 마지막 시도 + intervalOf. 정기 읽기 대상이 아니면 null. */
 export function nextReadAt(app: App, s: Source): string | null {
-  if (awaitingHostKey(s)) return null;
+  if (s.setupPending || awaitingHostKey(s)) return null;
   if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) return null;
   const interval = intervalOf(app, s);
   const due = s.lastAttemptAt ? Date.parse(s.lastAttemptAt) + interval : app.now().getTime();
@@ -351,7 +368,7 @@ export async function observeTick(app: App): Promise<Source[]> {
         delete s.metricState;
         saveSource(app, s);
       }
-      if (awaitingHostKey(s)) continue;
+      if (s.setupPending || awaitingHostKey(s)) continue;
       if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) continue;
       const interval = intervalOf(app, s);
       if (s.lastAttemptAt && app.now().getTime() - Date.parse(s.lastAttemptAt) < interval) continue;

@@ -89,13 +89,13 @@ test("ORB-325 7 에이전트 만들기 '설명해서 만들기' 탭: 꺼진 「�
   assert.doesNotMatch(a, /<div className="flex flex-wrap items-center justify-end gap-2">\n\s*<ActionButton className="rounded-full px-5"/, "이유 줄이 text-align start 로 창 왼쪽 끝에");
 });
 
-test("ORB-325 8 실행 환경 '새 장소' 양식: 340px 곁 칸에서 한 열 - 이미지·docker context 예시 글이 잘리지 않는다", () => {
-  const e = ui("pages/exec.tsx");
-  const add = e.slice(e.indexOf("function AddLocation"), e.indexOf("export function ExecPage"));
-  assert.doesNotMatch(e, /lg:grid-cols-\[minmax\(0,1fr\)_340px\]/, "만들기 양식은 목록 아래 전체 폭이어야 한다");
-  assert.match(e, /adding && <Section variant="boxed" title="새 장소" id="new-location"/);
-  assert.equal((add.match(/<SpecForm\n/g) ?? []).length, 2);
-  assert.doesNotMatch(add, /columns=\{2\}/, "곁 칸에서 두 열 - 칸이 140px 로 좁아 예시가 잘린다");
+test("ORB-325 8 실행 환경 전체 페이지 양식은 좁은 폭에서 한 열로 예시를 보여 준다", () => {
+  const add = ui("pages/exec-add.tsx");
+  assert.match(add, /function DockerLocation\(\)[\s\S]*<ConnectWizard[\s\S]*<SpecForm[\s\S]*node:22-bookworm[\s\S]*docker context/);
+  assert.match(add, /grid min-w-0 gap-3 sm:grid-cols-2[\s\S]*원격 저장소 경로/);
+  assert.doesNotMatch(add, /columns=\{2\}|340px/);
+  const wizard = ui("components/connect-wizard.tsx");
+  assert.match(wizard, /grid min-w-0 gap-7 @\[900px\]:grid-cols-\[200px_minmax\(0,720px\)\]/);
 });
 
 test("ORB-325 8·9 고정폭 입력칸의 한국어 자리표시 글은 비례 글꼴 - 고정폭은 값(id·번호·주소)에만", () => {

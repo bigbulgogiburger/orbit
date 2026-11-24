@@ -1,6 +1,6 @@
 import {
   findHostFingerprints, parseJenkinsUrl, parseSshCommand, parseSshConfig, type PasteError, type SshFields,
-} from "./paste-connect";
+} from "./paste-connect.ts";
 
 export type PastePlan = { fields: Record<string, string>; notes: string[] };
 export type PasteParser = (text: string) => PastePlan | null;

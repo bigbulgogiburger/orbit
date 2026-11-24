@@ -14,16 +14,20 @@ import { prepareSshPin } from "../../src/exec/ssh-pin.ts";
 import { getSource, injectTool } from "../../src/observe/index.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
 import { createAgent } from "../../src/org/agents.ts";
-import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
+import { addPerson, addRepo, createProject, setMember } from "../../src/org/projects.ts";
+import { git } from "../../src/runner/git.ts";
+import { fakeBin } from "../exec/helpers.ts";
+import { cleanupAll, initRepo, tmp } from "../runner/helpers.ts";
 import { cleanup, client, login, memApp, serve } from "../web/helpers.ts";
 
 after(cleanup);
+after(cleanupAll);
 const key = "AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const changedKey = key.slice(0, -3) + "BAA";
 const fingerprint = "SHA256:" + createHash("sha256").update(Buffer.from(key, "base64")).digest("base64").replace(/=+$/, "");
 const marker = "raw-fixture-reply password=private-fixture-value";
 
-async function fixture(t: TestContext, host = "127.0.0.1", closed = false) {
+async function fixture(t: TestContext, host = "127.0.0.1", closed = false, pending = false) {
   const app = memApp();
   const owner = addPerson(app, { name: "owner" }, "test");
   const project = createProject(app, { name: "fixture" }, "test");
@@ -40,7 +44,8 @@ async function fixture(t: TestContext, host = "127.0.0.1", closed = false) {
   const ws = await serve(app);
   const as = async (person: { id: string }) => client(ws, await login(app, ws, person.id));
   const api = await as(owner);
-  const saved = await api.post("/api/observe/sources", { projectId: project.id, agentId: agent.id, name: "server", connection: {
+  const saved = await api.post("/api/observe/sources", { projectId: project.id, agentId: agent.id, name: "server",
+    ...(pending ? { setupPending: true, metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } } : {}), connection: {
     kind: "ssh", target: { host, user: "operator", port, auth: { kind: "key-file", path: keyPath, passphrase: false } }, log: { kind: "tail", path: "/var/log/app", lines: 5 },
   } });
   assert.equal(saved.status, 200, saved.text);
@@ -66,6 +71,88 @@ async function fixture(t: TestContext, host = "127.0.0.1", closed = false) {
   };
   return { app, owner, project, port, path, id, keyPath, api, as, calls, state, confirm };
 }
+
+test("S4 unfinished sources survive reload without regular reads and finish only after a successful log test", async t => {
+  const w = await fixture(t, undefined, false, true);
+  await w.confirm();
+  const status = async () => ((await w.api.get("/api/observe/sources")).json as {
+    sources: { setupPending?: boolean; nextReadAt: string | null; lastReadAt: string | null }[];
+  }).sources[0]!;
+  assert.equal((await status()).setupPending, true);
+  assert.equal((await status()).nextReadAt, null);
+  assert.equal((await w.api.post(w.path + "/finish-setup")).status, 409);
+  assert.equal((await w.api.post(w.path + "/connect", { read: true })).status, 409);
+  assert.deepEqual(w.calls, []);
+  assert.equal((await w.api.post(w.path + "/probe", { steps: true, read: true })).status, 200);
+  assert.equal((await w.api.patch(w.path, { log: { kind: "tail", path: "/var/log/new", lines: 10 } })).status, 200);
+  assert.equal((await w.api.post(w.path + "/finish-setup")).status, 409, "editing the log invalidates its trial");
+  assert.equal((await w.api.post(w.path + "/probe", { steps: true, read: true })).status, 200);
+  const complete = await w.api.post(w.path + "/finish-setup");
+  assert.equal(complete.status, 200, complete.text);
+  assert.equal((await status()).setupPending, undefined);
+  assert.ok((await status()).lastReadAt);
+  assert.ok((await status()).nextReadAt);
+  const calls = w.calls.length;
+  assert.equal((await w.api.post(w.path + "/finish-setup")).status, 200);
+  assert.equal(w.calls.length, calls);
+
+  const disposable = await fixture(t, undefined, false, true);
+  assert.equal((await disposable.api.del(disposable.path)).status, 200);
+  assert.equal(((await disposable.api.get("/api/observe/sources")).json as { sources: unknown[] }).sources.length, 0);
+});
+
+test("S4 execution direct address gets a public fingerprint without logging in and rejects a changed key before saving", async t => {
+  const w = await fixture(t);
+  const { port } = w;
+  const path = "/api/exec-locations";
+  const config = { host: "127.0.0.1", user: "operator", port, remoteRoot: "/srv/app" };
+  const viewer = await w.as(addPerson(w.app, { name: "viewer", role: "viewer" }, "test"));
+  assert.equal((await viewer.post(path + "/ssh-host", config)).status, 403);
+  assert.equal((await w.api.post(path + "/ssh-preview", config)).status, 400);
+  assert.equal((await w.api.post(path + "/ssh-preview", { ...config, fingerprint, oid: "a".repeat(40) })).status, 400);
+  assert.equal((await w.api.post(path + "/ssh-preview", { sourceId: w.id, projectId: w.project.id, remoteRoot: config.remoteRoot, oid: "a".repeat(40) })).status, 400);
+  assert.deepEqual(w.calls, []);
+  const scan = await w.api.post(path + "/ssh-host", config);
+  assert.equal(scan.status, 200, scan.text);
+  assert.deepEqual(scan.json, { algorithm: "ED25519", fingerprint });
+  assert.deepEqual(w.calls, ["hostkey"]);
+  assert.ok(!scan.text.includes(marker) && !scan.text.includes(key));
+  const body = { kind: "ssh", name: "direct-ssh", config: { ...config, fingerprint } };
+  w.state.key = changedKey;
+  assert.equal((await w.api.post(path, body)).status, 409);
+  assert.ok(!((await w.api.get(path)).text.includes("direct-ssh")));
+  w.state.key = key;
+  const created = await w.api.post(path, body);
+  assert.equal(created.status, 200, created.text);
+  assert.deepEqual((created.json as { hostKey: unknown }).hostKey, { fingerprint });
+  assert.ok(w.calls.every(stage => stage === "hostkey"));
+});
+
+test("S4 SSH preview selects the local HEAD from the chosen project's sole repository", async t => {
+  const w = await fixture(t);
+  await w.confirm();
+  const { dir, head } = initRepo({ "app.txt": "initial\n" });
+  const remote = tmp("orbit-s4-api-preview-");
+  git(remote, ["clone", "-q", dir, join(remote, "app")]);
+  const bin = fakeBin(["ssh"], { ssh: { map: [["/srv", remote]] } });
+  w.app.env = bin.env(w.app.env);
+  addRepo(w.app, { repoDir: dir, projectId: w.project.id, actor: "test" });
+  const path = "/api/exec-locations/ssh-preview";
+  const common = { projectId: w.project.id, remoteRoot: "/srv/app", fingerprint };
+  const direct = { host: "127.0.0.1", user: "operator", port: w.port, ...common };
+  for (const config of [direct, { ...common, sourceId: w.id }]) {
+    const r = await w.api.post(path, config);
+    assert.equal(r.status, 200, r.text);
+    assert.deepEqual({ ...(r.json as object), ms: null }, { connected: true, git: true, hasCommit: true, commitShort: head.slice(0, 7), ms: null });
+  }
+
+  const second = initRepo({ "other.txt": "second\n" });
+  addRepo(w.app, { repoDir: second.dir, projectId: w.project.id, actor: "test" });
+  const ambiguous = await w.api.post(path, direct);
+  assert.equal(ambiguous.status, 200, ambiguous.text);
+  assert.deepEqual({ ...(ambiguous.json as object), ms: null }, { connected: true, git: true, hasCommit: null, commitShort: null, ms: null });
+  assert.equal(bin.calls().filter(call => call.argv.includes("cat-file")).length, 2);
+});
 
 const stepIds = ["resolve", "tcp", "hostkey", "auth", "read"];
 type Reply = { steps: { step: string; state: string; reason: string; ms: number; hostKey?: { fingerprint: string } }[] };

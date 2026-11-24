@@ -4,10 +4,13 @@ import { basename, join } from "node:path";
 import { SAFE_ARG } from "../brains/stream.ts";
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
-import { sshCopyPin, type ExecLocation } from "./store.ts";
+import { checkedPin, sshCopyPin, type ExecLocation, type SshCopyPin } from "./store.ts";
 
-export async function prepareSshPin(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>): Promise<{ args: string[]; close: () => Promise<void> } | null> {
-  const pin = sshCopyPin(app, loc.id);
+type SshLocation = Extract<ExecLocation, { kind: "ssh" }>;
+export function prepareSshPin(app: App, loc: Pick<SshLocation, "config">, pin: SshCopyPin): Promise<{ args: string[]; close: () => Promise<void> }>;
+export function prepareSshPin(app: App, loc: SshLocation): Promise<{ args: string[]; close: () => Promise<void> } | null>;
+export async function prepareSshPin(app: App, loc: Pick<SshLocation, "config"> & { id?: string }, supplied?: SshCopyPin): Promise<{ args: string[]; close: () => Promise<void> } | null> {
+  const pin = supplied ? checkedPin(supplied) : sshCopyPin(app, loc.id!);
   if (pin === null) return null;
   const dir = await mkdtemp(join(tmpdir(), "orbit-known-"));
   const close = () => rm(dir, { recursive: true, force: true });
