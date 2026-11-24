@@ -126,6 +126,13 @@ export function isRecordOnly(v: Applied | undefined): boolean {
   return appliedFresh(v) && v.answer !== "approve" && v.answer !== "reject";
 }
 
+/** 새 판에서 답할 수 있도록 이전에 적용한 승인이 모두 대체됐는지 본다. */
+export function hasSupersededApproval(versions: readonly VersionLike[] | undefined, nextVersion: number): boolean {
+  const applied = versions?.filter(v => v.applied === true) ?? [];
+  return applied.some(v => v.answer === "approve")
+    && applied.every(v => v.state === "SUPERSEDED" && v.version < nextVersion);
+}
+
 export type CardStatus =
   | { kind: "none" }
   | { kind: "void"; reason: string; answered: boolean }

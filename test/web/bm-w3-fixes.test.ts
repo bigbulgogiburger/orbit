@@ -128,7 +128,7 @@ test("홈: 없는 곳을 가리키지 않고, 끝난 AI 리뷰를 초록 '성공
 
 test("하트비트: 풍선말(title)로만 있던 사실을 줄에 쓰고, 막힘·실패의 이유와 풀 길은 접지 않는다", () => {
   const h = ui("pages/heartbeat.tsx");
-  assert.match(h, /<span>저장소 \{c\.repos\}개 · \{c\.watchBranches\.length > 0 \? `\$\{c\.watchBranches\.join\(", "\)\} 지켜봄` : "지켜보는 branch 없음"\}<\/span>/);
+  assert.ok(h.includes('<span>{c.repos === 0 ? "저장소 없음 · 지켜볼 branch 없음" : `저장소 ${c.repos}개 · ${c.watchBranches.length > 0 ? `지켜보는 branch ${c.watchBranches.join(", ")}` : "지켜볼 branch 없음"}`}</span>'));
   assert.match(h, /도는 중\$\{c\.strikes > 0 \? ` · 연속 실패 \$\{c\.strikes\}` : ""\}/, "실행 중에는 연속 실패가 보이지 않는다");
   assert.match(h, /\$\{absTime\(c\.cooldownUntil!\)\}까지 쉬는 중/);
   assert.match(h, /\(w\.status === "failed" \|\| line\.state === "held" \|\| line\.steps\.length > 0\n\s*\? <div className="px-3 pb-2 text-xs">/);

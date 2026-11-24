@@ -1622,7 +1622,10 @@ test("ORB-259 감사(I-17) 모두 멈춤 동안 정기 읽기가 여러 번 돌�
   assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0);
   // 모두 멈춤을 켰다는 알림(heartbeat.estop) 하나만 — 관측이 원천마다 더 쌓지 않는다.
   assert.deepEqual(listNotifications(w.app).filter((n) => n.kind.startsWith("observe.")).map((n) => n.kind), []);
-  assert.equal(listNotifications(w.app).filter((n) => /ESTOP/.test(`${n.title} ${n.body}`)).length, 1);
+  const stopNotes = listNotifications(w.app).filter(n => n.kind === "heartbeat.estop" || /ESTOP/.test(`${n.title} ${n.body}`));
+  assert.deepEqual(stopNotes.map(({ kind, title }) => ({ kind, title })), [
+    { kind: "heartbeat.estop", title: "모두 멈춤을 켰어요. 새 자동 실행을 시작하지 않아요." },
+  ]);
 });
 // ── ORB-270 — ssh 클라이언트 자신의 경고 줄은 관측 자료가 아니다 ──
 const PQ_NOTICE = ["** WARNING: connection is not using a post-quantum key exchange algorithm.", '** This session may be vulnerable to "store now, decrypt later" attacks.', "** The server may need to be upgraded. See https://openssh.com/pq.html"];

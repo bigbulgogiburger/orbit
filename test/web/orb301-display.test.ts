@@ -112,7 +112,10 @@ test("ORB-301 - a diagnosis a person pressed is recorded as a human wake ('사�
   }
   assert.deepEqual(wakeWho({ source: "tracker", work: "pickup", trigger: "auto", target: { workItemId: "w" } }), { source: "트래커", work: "이슈 집기" });
   assert.match(ui("pages/heartbeat.tsx"), /meta=\{<span[^>]*>\{who\.source\}/);
-  assert.match(ui("pages/heartbeat.tsx"), /title=\{`\$\{who\.work\} · \$\{hideCodes\(w\.reason\)\}/);
+  const heartbeat = ui("pages/heartbeat.tsx");
+  assert.match(heartbeat, /const reason = hideCodes\(w\.reason\);/);
+  assert.ok(heartbeat.includes('const title = reason.startsWith(`${who.work}:`) || reason === who.work ? reason : `${who.work} · ${reason}`;'));
+  assert.match(heartbeat, /<ListRow title=\{title\} titleText=\{title\}/);
 });
 
 test("ORB-301 - home news title follows the run status (a stopped delegation is not '마쳤어요'); one chip for 막힘·미확인 항목·알림; tree wording on the decision card", () => {

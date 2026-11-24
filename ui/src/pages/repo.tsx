@@ -12,7 +12,7 @@ import type { OneActState } from "@/lib/one-act";
 import { reasonText } from "@/lib/card-text";
 import { RepoChanges } from "@/components/repo-changes";
 import { MergeGatePanel } from "@/components/merge-gate";
-import { isEffective } from "@/lib/decision";
+import { hasSupersededApproval, isEffective } from "@/lib/decision";
 import { Button } from "@/components/ui/button";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
 import { useApi } from "@/hooks/use-api";
@@ -327,10 +327,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const applyTarget = noDecision !== null ? null : gitApplyTargetOf(c.cardId, latest);
   const executableGate = gate.error === null ? gateView ?? undefined : undefined;
   const gateDecision = executableGate?.evidence?.decision;
-  const appliedVersions = c.versions?.filter(v => v.applied === true) ?? [];
-  const supersededApproval = st.kind === "open" && !c.invalid?.length
-    && appliedVersions.some(v => v.answer === "approve")
-    && appliedVersions.every(v => v.state === "SUPERSEDED" && v.version < st.version);
+  const supersededApproval = st.kind === "open" && !c.invalid?.length && hasSupersededApproval(c.versions, st.version);
   // 서버의 카드 복구 표시와 현재 카드의 열린 답 또는 확인된 적용 대기를 함께 본다.
   const resolvesApprovalStale = gateDecision !== undefined && gateDecision.cardId === c.cardId && gateDecision.effective === false
     && executableGate?.explain.some(row => row.code === "STALE" && row.fix === "card")
