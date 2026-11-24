@@ -35,12 +35,16 @@ import { SkillDraftPage } from "@/pages/skill-draft";
 import { SkillsPage } from "@/pages/skills";
 import { SismPage } from "@/pages/sism";
 import { ExecPage } from "@/pages/exec";
+import { ExecAddPage } from "@/pages/exec-add";
 import { ChannelsPage } from "@/pages/channels";
 import { TrackersPage } from "@/pages/trackers";
 import { ObservePage } from "@/pages/observe";
+import { ObserveAddPage } from "@/pages/observe-wizard";
 import { ObserveTemplatePage } from "@/pages/observe-template";
 
 const TITLES: Record<string, string> = {
+  observeAdd: "모니터링",
+  execAdd: "실행 환경",
   home: "홈",
   approval: "승인 카드",
   project: "프로젝트",
@@ -72,6 +76,7 @@ function pageOf(r: RouteMatch): ReactNode {
     case "observe": return r.query.get("source")
       ? <ObserveTemplatePage sourceId={r.query.get("source")!} draftId={r.query.get("draft")} />
       : <ObservePage />;
+    case "observeAdd": return <ObserveAddPage query={r.query} />;
     case "home":
       return <HomePage />;
     case "approvals":
@@ -114,6 +119,7 @@ function pageOf(r: RouteMatch): ReactNode {
       return <SismPage tab={r.query.get("tab") ?? ""} />;
     case "exec":
       return <ExecPage />;
+    case "execAdd": return <ExecAddPage query={r.query} />;
     case "channels":
       return <ChannelsPage />;
     case "trackers":
@@ -176,7 +182,7 @@ export function App() {
             <SessionBanner />
             <Topbar title={title} />
             <main id="view" tabIndex={-1} className="relative z-[1] mx-auto w-full max-w-[1280px] flex-1 px-4 pt-6 pb-16 outline-none lg:px-6">
-              <div key={route.path + "?" + route.query.toString()}>
+              <div key={route.name === "observeAdd" || route.name === "execAdd" ? route.path : route.path + "?" + route.query.toString()}>
                 <ErrorBoundary>{pageOf(route)}</ErrorBoundary>
               </div>
             </main>

@@ -9,7 +9,7 @@ import { listSources, openIssuesBySource, type SourceIssues } from "../../observ
 import { PROBLEM_NEXT, type Source } from "../../observe/types.ts";
 import type { CliProblemCode } from "../../observe/cli-guide.ts";
 import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSourceIds, nextReadAt, proposeAction, publicSource, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
-import { connectSource, probeSshSource, sourceReading } from "../../observe/index.ts";
+import { connectSource, owner, probeSshSource, sourceReading } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";
 import { type Ctx, route } from "../router.ts";
 
@@ -26,6 +26,7 @@ function listedSource(s: Awaited<ReturnType<typeof sourcePresence>>) {
   return {
     id: s.id, projectId: s.projectId, name: s.name, agentId: s.agentId, autoDiagnose: s.autoDiagnose, connection: s.connection,
     status: s.status, ...(s.catchingUp === undefined ? {} : { catchingUp: s.catchingUp }), problem: s.problem,
+    ...(s.setupPending === true ? { setupPending: true } : {}),
     problemNext: s.problemNext ?? null, problemCode: s.problemCode !== undefined && s.problemCode !== null && CLI_PROBLEMS.includes(s.problemCode) ? s.problemCode : null,
     // 서버 지문은 SSH 소스에서만 뜻이 있다 - 다른 종류에 남은 지문이 SSH 확인 안내를 켜지 않게.
     lastReadAt: s.lastReadAt ?? null, lastProbeAt: s.lastProbeAt ?? null,
@@ -112,6 +113,16 @@ route("POST", "/api/observe/sources/:id/probe", async (c) => {
   const s = getSource(c.app, c.params.id!); approve(c, s.projectId);
   const r = await readSource(c.app, s.id, true);
   return { ...await publicSource(c.app, r), nextReadAt: nextReadAt(c.app, r) };
+});
+route("POST", "/api/observe/sources/:id/finish-setup", async c => {
+  owner(c.app, c.person.id);
+  const id = c.params.id!;
+  const source = await readSource(c.app, id, false, "human", undefined, true);
+  if (source.setupPending) throw new OrbitError("HOLD", "첫 로그를 읽지 못했어요. 읽기 시험을 다시 해 주세요");
+  const { name, agentId, projectId, hostKey, lastReadAt, readResult, metrics, metricState } = source;
+  return { id, name, agentId, projectId, hostKey: fingerprintOnly(hostKey), lastReadAt, readResult,
+    metricsEnabled: metrics?.enabled, sample: metricState?.last ?? null,
+    nextReadAt: estopState(c.app.home).on ? null : nextReadAt(c.app, source) };
 });
 route("GET", "/api/observe/sources/:id/actions", (c) => ({ actions: actionsFor(c.app, c.params.id!) })); // 지운 원천은 빈 목록(ORB-182)
 route("POST", "/api/observe/sources/:id/actions", (c) => setAction(c.app, c.params.id!, c.body, c.person.id));

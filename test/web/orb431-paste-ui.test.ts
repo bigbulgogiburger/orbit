@@ -11,7 +11,9 @@ import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 
 type StateSetter = (value: unknown | ((old: unknown) => unknown)) => void;
-function mount(files: string[], entry: string, props: Record<string, unknown> = {}) {
+function mount(files: string[], entry: string, props: Record<string, unknown> = {}, options: {
+  projects?: unknown[]; onPost?: (path: string, body: any) => unknown; onApi?: (method: string, path: string, body: any) => unknown;
+} = {}) {
   const contexts = new Map<string, { slots: unknown[]; index: number }>();
   let current = { slots: [] as unknown[], index: 0 };
   const react = {
@@ -23,17 +25,27 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     },
     useRef: (initial: unknown) => react.useState(() => ({ current: initial }))[0],
     useEffect() {},
+    useLayoutEffect() {},
     useId: () => "field-",
     cloneElement: (node: Node, props: Node["props"]): Node => ({ ...node, props: { ...node.props, ...props } }),
   };
   const mocks: Record<string, unknown> = {
     react, "@/lib/observe": observe, "@/lib/form-why": formWhy, "@/lib/plain": plain, "@/lib/empty": empty,
-    "@/lib/deploy-guide": deployGuide, "@/lib/store": { useStore: () => null }, "@/lib/folders": folders,
-    "@/lib/api": { enc: encodeURIComponent },
-    "@/components/observe-metrics": { defaultMetrics: () => ({ enabled: true }) },
-    "@/hooks/use-directory": { useDir: () => ({ projects: [{ id: "test", name: "test" }], agents: [{ id: "a", projectId: "test", name: "monitor", status: "active", role: "ops" }] }) },
-    "@/hooks/use-api": { useApi: () => ready(undefined) },
-    "@/components/common": { ...loose, Field: "Field", fieldAria: (id: string) => ({ id }) },
+    "@/lib/deploy-guide": deployGuide, "@/lib/store": { useStore: () => null, bumpChange() {} }, "@/lib/folders": folders,
+    "@/lib/api": { ApiError: Error, enc: encodeURIComponent, post: async (path: string, body: unknown) => options.onPost?.(path, body),
+      api: async (method: string, path: string, body: unknown) => options.onApi?.(method, path, body) },
+    "@/components/observe-metrics": { defaultMetrics: () => ({ enabled: true }), metricWizardErrors: () => ({}) },
+    "@/hooks/use-directory": { useDir: () => ({ projects: options.projects ?? [{ id: "test", name: "test" }], agents: [{ id: "a", projectId: "test", name: "monitor", status: "active", role: "ops" }] }) },
+    "@/hooks/use-api": { useApi: (path: string) => ready(path?.startsWith("/api/observe/sources") ? { sources: [] } : undefined) },
+    "@/hooks/use-route": { go: (href: string) => {
+      const query = props.query as URLSearchParams | undefined;
+      if (!query) return;
+      for (const key of Array.from(query.keys())) query.delete(key);
+      for (const [key, value] of new URLSearchParams(href.split("?")[1])) query.set(key, value);
+    } },
+    "@/components/common": { ...loose, Field: "Field", fieldAria: (id: string, options: { error?: string; required?: boolean } = {}) => ({
+      id, "aria-invalid": !!options.error, "aria-required": !!options.required,
+    }) },
     cn: { cn: () => "" },
   };
   const aliases = Object.fromEntries(files.map((file) => ["@/" + file.replace(/\.(ts|tsx)$/, ""), file]));
@@ -41,13 +53,14 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
   const load = (file: string) => {
     if (modules.has(file)) return modules.get(file)!;
     const module = { exports: {} as Record<string, any> };
-    const code = src(file) + (file === files[0] ? "\nexport { " + entry + " };" : "");
+    const code = src(file) + (file === files[0] && !src(file).includes("export function " + entry) ? "\nexport { " + entry + " };" : "");
     runInNewContext(transformSync(code, { loader: file.endsWith(".tsx") ? "tsx" : "ts", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
-      module, exports: module.exports, Fragment: "Fragment", URL, console,
+      module, exports: module.exports, Fragment: "Fragment", URL, URLSearchParams, console,
+      document: { getElementById() {} }, history: { replaceState() {} },
       requestAnimationFrame() {},
       jsx: (type: Node["type"], props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
       require: (name: string) => {
-        const key = name.startsWith("./") ? "@/" + file.slice(0, file.lastIndexOf("/") + 1) + name.slice(2) : name;
+        const key = name.startsWith("./") ? "@/" + file.slice(0, file.lastIndexOf("/") + 1) + name.slice(2).replace(/\.tsx?$/, "") : name;
         return mocks[key] ?? (aliases[key] ? load(aliases[key]) : loose);
       },
     });
@@ -101,23 +114,39 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     button.props.onClick();
     render();
   };
-  const advance = () => {
-    nodes.find(n => n.type === "form")!.props.onSubmit({ preventDefault() {} });
+  const click = (label: string) => {
+    const button = nodes.find(n => n.type === "Button" && n.children.includes(label));
+    assert.ok(button, "button exists: " + label);
+    assert.ok(!button.props.disabled, "button is active: " + label);
+    button.props.onClick();
     render();
   };
+  const settle = async () => { await new Promise<void>(resolve => setImmediate(resolve)); render(); };
   render();
-  return { nodes, field, paste, change, focus, blur, undo, advance, render };
+  return { nodes, field, paste, change, focus, blur, undo, click, settle, render };
 }
 
 const common = ["lib/paste-connect.ts", "lib/connect-paste-fields.ts", "components/connect-paste.tsx"];
-test("ORB-431 monitoring paste fills empty fields, preserves manual fields, undoes and clears switched log errors", () => {
-  const ui = mount(["pages/observe.tsx", ...common], "AddSource", { onNotice() {} });
-  ui.nodes.find(n => n.type === "Button" && n.children.includes(" 소스 추가"))!.props.onClick();
-  ui.render();
-  ui.change("소스 이름", "fixture");
-  ui.advance();
+const wizardParts = ["lib/server-wizard.ts", "lib/connect-steps.ts", "components/connect-wizard.tsx", "components/server-fields.tsx", "components/step-test.tsx", ...common];
+const monitorFiles = ["pages/observe-wizard.tsx", ...wizardParts];
+const pasteLabel = "가지고 있는 것을 붙여 넣어 주세요 (선택)";
+const stepReply = (confirmed: boolean, read = false) => ({ steps: ["resolve", "tcp", "hostkey", "auth", "read"].map((step, i) => ({
+  step, ms: 5, problemNext: null,
+  state: i < 2 || confirmed && (i < 4 || read) ? "ok" : i === 2 ? "blocked" : "skipped",
+  reason: i < 2 || confirmed && (i < 4 || read) ? "ok" : confirmed ? "read-not-requested" : "host-unconfirmed",
+  ...(i === 2 ? { hostKey: { algorithm: "ED25519", fingerprint: "SHA256:" + "E".repeat(43) } } : {}),
+})) });
+test("ORB-431 monitoring paste fills empty fields, preserves manual fields, undoes and clears switched log errors", async () => {
+  const wrote: { path: string; body: any }[] = [];
+  const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } }, {
+    onPost: (path, body) => {
+      wrote.push({ path, body });
+      return path.endsWith("/probe") ? stepReply(true) : { id: "src", name: "fixture", projectId: "test", connection: body.connection };
+    },
+  });
+  ui.click("칸에 직접 쓸게요");
   ui.change("사용자 이름", "manual");
-  ui.paste("서버 주소", "ssh -i /home/dev/key.pem -p 2200 deploy@example.internal");
+  ui.paste(pasteLabel, "ssh -i /home/dev/key.pem -p 2200 deploy@example.internal");
   assert.equal(ui.field("서버 주소").value, "example.internal");
   assert.equal(ui.field("포트").value, "2200");
   assert.equal(ui.field("사용자 이름").value, "manual");
@@ -128,23 +157,94 @@ test("ORB-431 monitoring paste fills empty fields, preserves manual fields, undo
   assert.equal(ui.field("포트").value, "22");
   assert.equal(ui.field("사용자 이름").value, "manual");
   ui.change("연결 방식", "alias");
-  ui.paste("Host 별칭", "Host jumpbox\n HostName j.example");
+  ui.paste(pasteLabel, "Host jumpbox\n HostName j.example");
   assert.equal(ui.field("Host 별칭").value, "jumpbox");
-  ui.advance();
-  assert.match(JSON.stringify(ui.nodes), /서비스 이름을 넣어 주세요/);
-  ui.change("로그 읽기", "docker-logs");
-  assert.doesNotMatch(JSON.stringify(ui.nodes), /서비스 이름을 넣어 주세요/);
-  ui.change("컨테이너 이름", "app");
-  ui.advance();
   const fp = "SHA256:" + "E".repeat(43);
-  ui.paste("알고 있는 서버 지문 (선택)", "3072 SHA256:" + "R".repeat(43) + " host (RSA)\n256 " + fp + " host (ED25519)");
-  assert.equal(ui.field("알고 있는 서버 지문 (선택)").value, fp);
+  const fingerprint = "3072 SHA256:" + "R".repeat(43) + " host (RSA)\n256 " + fp + " host (ED25519)";
+  ui.paste(pasteLabel, fingerprint);
+  assert.match(JSON.stringify(ui.nodes), /서버 지문도 같이 붙여 넣었어요/);
   ui.undo();
-  assert.equal(ui.field("알고 있는 서버 지문 (선택)").value, "");
-  ui.paste("알고 있는 서버 지문 (선택)", "-----BEGIN RSA PRIVATE KEY-----\nprivate-fixture\n-----END RSA PRIVATE KEY-----");
-  assert.equal(ui.field("알고 있는 서버 지문 (선택)").value, "");
+  assert.doesNotMatch(JSON.stringify(ui.nodes), /서버 지문도 같이 붙여 넣었어요/);
+  ui.paste(pasteLabel, "-----BEGIN RSA PRIVATE KEY-----\nprivate-fixture\n-----END RSA PRIVATE KEY-----");
+  assert.equal(ui.field(pasteLabel).value, "");
   assert.match(JSON.stringify(ui.nodes), /키 내용은 여기에 붙이지 마세요/);
   assert.doesNotMatch(JSON.stringify(ui.nodes), /private-fixture/);
+  ui.paste(pasteLabel, fingerprint);
+  ui.click("연결 시험하기");
+  await ui.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(wrote.find(w => w.path.endsWith("/probe"))?.body)), { steps: true, read: false, expectedFingerprint: fp });
+  assert.equal(wrote.filter(w => w.path.endsWith("/confirm-host")).length, 0);
+  ui.click("읽어 보기");
+  assert.match(JSON.stringify(ui.nodes), /읽을 대상을 넣어 주세요/);
+  ui.change("로그 읽기", "docker-logs");
+  assert.doesNotMatch(JSON.stringify(ui.nodes), /읽을 대상을 넣어 주세요/);
+  assert.ok(ui.field("컨테이너 이름"));
+});
+
+test("S4 manual confirmation sends one confirmation and never echoes the received key into expectedFingerprint", async () => {
+  const writes: { path: string; body: any }[] = [];
+  let verified = false;
+  const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } }, {
+    onPost: (path, body) => {
+      writes.push({ path, body });
+      if (path.endsWith("/probe")) return stepReply(verified, body.read);
+      if (path.endsWith("/confirm-host")) { verified = true; return {}; }
+      return { id: "src", name: "fixture", projectId: "test", connection: body.connection };
+    },
+    onApi: () => ({}),
+  });
+  ui.paste(pasteLabel, "ssh -i /home/dev/key.pem deploy@example.internal");
+  ui.click("연결 시험하기");
+  await ui.settle();
+  assert.deepEqual(writes.map(w => w.path), ["/api/observe/sources", "/api/observe/sources/src/probe"]);
+  assert.equal(writes[1]!.body.read, false);
+  assert.ok(!Object.hasOwn(writes[1]!.body, "expectedFingerprint"));
+  const blocked = ui.nodes.find(n => n.type === "Button" && n.children.includes("읽을 것 고르기"));
+  assert.equal(blocked?.props.disabled, true);
+  ui.click("맞아요, 계속");
+  await ui.settle();
+  assert.deepEqual(writes.slice(2).map(w => w.path), ["/api/observe/sources/src/confirm-host", "/api/observe/sources/src/probe"]);
+  assert.equal(writes[2]!.body.fingerprint, "SHA256:" + "E".repeat(43));
+  assert.ok(!Object.hasOwn(writes[3]!.body, "expectedFingerprint"));
+  ui.change("서비스 이름", "shop");
+  ui.change("진단 시작", "on");
+  assert.match(JSON.stringify(ui.nodes), /진단하면 가린 로그 일부가 모델\(Claude Code·Codex 등\)을 거쳐 그 모델 제공자에게 가요/);
+  assert.match(JSON.stringify(ui.nodes), /무인 실행 조건을 확인해 주세요/);
+  ui.click("읽어 보기");
+  await ui.settle();
+  assert.equal(writes.at(-1)?.body.read, true);
+});
+
+test("ORB-412 SSH wizard returns focus to the user error and makes no write for duplicate credentials", () => {
+  const password = "fixture-password-as-user";
+  let writes = 0;
+  const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } },
+    { onPost: () => { writes++; }, onApi: () => { writes++; } });
+  ui.click("칸에 직접 쓸게요");
+  ui.change("서버 주소", "example.invalid");
+  ui.change("로그인 방법", "password");
+  ui.change("사용자 이름", password);
+  ui.change("SSH 비밀번호", password);
+  ui.click("연결 시험하기");
+  assert.equal(writes, 0);
+  assert.equal(ui.field("사용자 이름").value, "");
+  assert.equal(ui.field("SSH 비밀번호").value, "");
+  assert.match(JSON.stringify(ui.nodes), /사용자 이름과 SSH 비밀번호가 같아요/);
+  assert.doesNotMatch(JSON.stringify(ui.nodes), new RegExp(password));
+});
+
+test("ORB-367 required fields have local validation and project selection explains the disabled monitor agent", () => {
+  const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1") },
+    { projects: [{ id: "test", name: "test" }, { id: "other", name: "other" }] });
+  assert.equal(ui.field("맡을 에이전트").disabled, true);
+  assert.match(JSON.stringify(ui.nodes), /프로젝트를 먼저 골라 주세요/);
+  ui.click("칸에 직접 쓸게요");
+  ui.click("연결 시험하기");
+  assert.equal(ui.field("서버 주소")["aria-required"], true);
+  assert.equal(ui.field("서버 주소")["aria-invalid"], true);
+  assert.equal(ui.field("맡을 에이전트")["aria-invalid"], true);
+  assert.match(JSON.stringify(ui.nodes), /서버 주소를 넣어 주세요/);
+  assert.match(JSON.stringify(ui.nodes), /맡을 에이전트를 골라 주세요/);
 });
 
 test("ORB-431 Jenkins paste strips credentials, leaves manual job intact and undoes safely", () => {
@@ -161,7 +261,7 @@ test("ORB-431 Jenkins paste strips credentials, leaves manual job intact and und
 });
 
 test("ORB-431 SSH execution form applies and undoes a host block", () => {
-  const ui = mount(["pages/exec.tsx", "components/spec-form.tsx", ...common], "AddLocation");
+  const ui = mount(["pages/exec-add.tsx", ...wizardParts], "SshLocation", { query: new URLSearchParams("kind=ssh") });
   ui.paste("호스트", "Host build\n HostName build.example\n User runner\n Port 2200");
   assert.equal(ui.field("호스트").value, "build.example");
   assert.equal(ui.field("사용자").value, "runner");

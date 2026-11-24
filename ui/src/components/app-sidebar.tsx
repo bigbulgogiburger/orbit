@@ -46,7 +46,7 @@ export const NAV: Group[] = [
       { key: "goals", label: "목표", href: "#/goals", icon: Target, routes: ["goals"] },
       { key: "sism", label: "SI/SM", href: "#/sism", icon: Headset, routes: ["sism"] },
       { key: "trackers", label: "트래커", href: "#/trackers", icon: Ticket, routes: ["trackers"] },
-      { key: "observe", label: "모니터링", href: "#/observe", icon: Activity, routes: ["observe"] },
+      { key: "observe", label: "모니터링", href: "#/observe", icon: Activity, routes: ["observe", "observeAdd"] },
     ],
   },
   {
@@ -65,7 +65,7 @@ export const NAV: Group[] = [
     items: [
       { key: "settings", label: "사람·기록", href: "#/settings", icon: Users, routes: ["settings"] },
       { key: "budget", label: "예산", href: "#/budget", icon: Wallet, routes: ["budget"] },
-      { key: "exec", label: "실행 환경", href: "#/exec", icon: Server, routes: ["exec"] },
+      { key: "exec", label: "실행 환경", href: "#/exec", icon: Server, routes: ["exec", "execAdd"] },
       { key: "channels", label: "알림 채널", href: "#/channels", icon: Send, routes: ["channels"] },
     ],
   },

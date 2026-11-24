@@ -8,7 +8,7 @@ type BackAction = { label: string; onClick: () => void; disabled?: boolean };
 export function ConnectWizard({ steps, step, title, description, children, next, back }: {
   steps: readonly string[];
   step: number;
-  title: string;
+  title?: string;
   description?: ReactNode;
   children?: ReactNode;
   next?: NextAction;
@@ -39,11 +39,11 @@ export function ConnectWizard({ steps, step, title, description, children, next,
             {steps.map((name, i) => <span key={name} className={`h-1 min-w-0 flex-1 rounded ${i + 1 < step ? "bg-ok" : i + 1 === step ? "bg-primary" : "bg-[var(--track-line)]"}`} />)}
           </div>
         </div>
-        <section aria-labelledby={headingId} className="grid min-w-0 content-start gap-5">
-          <div>
-            <h2 id={headingId} className="text-lg leading-[26px] font-semibold break-words">{title}</h2>
+        <section aria-labelledby={title ? headingId : undefined} aria-label={title ? undefined : steps[step - 1]} className="grid min-w-0 content-start gap-5">
+          {(title || description) && <div>
+            {title && <h2 id={headingId} tabIndex={-1} className="text-lg leading-[26px] font-semibold break-words">{title}</h2>}
             {description && <p className="mt-1 text-sm text-pretty text-muted-foreground">{description}</p>}
-          </div>
+          </div>}
           {children}
           {(back || next) && (
             <div className="grid gap-2">

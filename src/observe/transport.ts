@@ -275,13 +275,16 @@ export function normalizeFingerprint(value: unknown): string {
   if (!/^[A-Za-z0-9+/]{43}$/.test(body)) return bad("서버 지문(SHA256:… 43자)");
   return `SHA256:${body}`;
 }
+export async function sshAliasAddress(app: App, alias: string, sshPath?: string, timeoutSec?: number): Promise<{ host: string; port: number }> {
+  const r = checked(await invoke(app, sshPath ?? "ssh", ["-G", "-o", "PermitLocalCommand=no", "--", alias],
+    childEnv(app.env), app.home, timeoutSec), "ssh", false, sshPath);
+  return { host: word(/^hostname (.+)$/m.exec(r.stdout)?.[1], /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/),
+    port: integer(Number(/^port (\d+)$/m.exec(r.stdout)?.[1]), 1, 65535) };
+}
 export async function sshAddress(app: App, s: Source, timeoutSec?: number): Promise<{ host: string; port: number }> {
   if (s.connection.kind !== "ssh") return bad();
   const t = s.connection.target;
-  if ("alias" in t) {
-    const r = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-G", "-o", "PermitLocalCommand=no", "--", t.alias], childEnv(app.env), app.home, timeoutSec), "ssh", false, s.connection.sshPath);
-    return { host: word(/^hostname (.+)$/m.exec(r.stdout)?.[1], /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/), port: integer(Number(/^port (\d+)$/m.exec(r.stdout)?.[1]), 1, 65535) };
-  }
+  if ("alias" in t) return sshAliasAddress(app, t.alias, s.connection.sshPath, timeoutSec);
   return { host: t.host, port: t.port };
 }
 

@@ -8,6 +8,8 @@ import { openDb } from "../../src/core/db.ts";
 import { bootstrap } from "../../src/daemon/daemon.ts";
 import { createLocation, doctorLocation } from "../../src/exec/index.ts";
 import { sshProblem } from "../../src/exec/doctor.ts";
+import { previewSshLocation } from "../../src/exec/ssh-preview.ts";
+import { createHash } from "node:crypto";
 import { makeApp } from "../helpers/app.ts";
 import { git } from "../../src/runner/git.ts";
 import { cleanupAll, initRepo, tmp } from "../runner/helpers.ts";
@@ -82,4 +84,24 @@ test("ORB-249 화면: 도구 표는 'ssh 프로그램 · 이 PC 에 있음', 장
   assert.match(src, /kind === "ssh" \? \(ok \? "원격 연결 됨" : "원격 헬스 체크 실패"\)/, "닿았는데 저장소만 없을 때도 '닿지 못함'이라 한다");
   assert.doesNotMatch(src, /"원격에 닿지 못함"|"엔진에 닿지 못함"/);
   assert.match(src, /\{doc && !doc\.ok && <DoctorDetail text=\{doc\.detail\} \/>\}/, "장소 헬스 체크 원문(자세히)이 화면에 없다");
+});
+
+test("S4 SSH preview tests the repository with the strict pin and only returns commit evidence", async () => {
+  const bin = fakeBin(["ssh"]);
+  const db = openDb(":memory:");
+  dbs.push(db);
+  const app = makeApp({ home: tmp("orbit-s4-preview-"), db, env: bin.env() });
+  const { dir } = initRepo({ "a.txt": "a\n" });
+  const remote = tmp("orbit-s4-repository-");
+  git(remote, ["clone", "-q", dir, join(remote, "app")]);
+  bin.set({ ssh: { map: [["/srv/s4", remote]] } });
+  const key = "AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+  const pin = { key: "ssh-ed25519 " + key, fingerprint: "SHA256:" + createHash("sha256").update(Buffer.from(key, "base64")).digest("base64url").replace(/-/g, "+").replace(/_/g, "/") };
+  const config = { host: "build.example.invalid", user: "dev", port: 22, remoteRoot: "/srv/s4/app" };
+  const result = await previewSshLocation(app, config, pin, dir);
+  assert.deepEqual({ ...result, ms: null }, { connected: true, git: true, sameCommit: true, ms: null });
+  assert.deepEqual(bin.calls().map(call => [call.tool, call.argv.includes("StrictHostKeyChecking=yes")]), [["ssh", true]]);
+  assert.equal((await previewSshLocation(app, config, pin)).sameCommit, null);
+  await assert.rejects(previewSshLocation(app, config, { ...pin, key: pin.key + "\nextra" }, dir), /열쇠를 읽지 못했어요/);
+  assert.equal(bin.calls().length, 2);
 });

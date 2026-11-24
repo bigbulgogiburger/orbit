@@ -5,18 +5,15 @@
 import { useState } from "react";
 import { Container, Globe, Laptop, Plus, Server, ShieldAlert, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { newerDoctor, toolVerdict } from "@/lib/exec-doctor";
-import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, ListGroup, ListRow, Field, fieldAria, Section, StateBadge, Tone, When, Why, WRAP_TABS, jumpToForm } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, Notice, PageHeader, PageSkeleton, ListGroup, ListRow, Field, fieldAria, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { NEED_PROJECT } from "@/lib/empty";
 import { execDeleteConfirm } from "@/lib/confirm";
-import { SpecForm } from "@/components/spec-form";
-import { sshPaste } from "@/lib/connect-paste-fields";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useApi } from "@/hooks/use-api";
 import { usePermit } from "@/hooks/use-permit";
 import { del, enc, post } from "@/lib/api";
-import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
+import { bumpChange, sessionStore, useStore } from "@/lib/store";
 
 /** 고른 장소가 지금과 같아 꺼진 「바꾸기」의 이유(ORB-316 J-31 — 예전엔 마우스를 올려야 보였다). */
 export const EXEC_SAME_WHY = "지금 장소와 같아요 - 다른 장소를 고르면 바꿀 수 있어요";
@@ -227,60 +224,9 @@ function ProjectLocation({ p, locations, manageWhy, quiet, onChange }: { p: Proj
   );
 }
 
-function AddLocation({ onDone }: { onDone: () => void }) {
-  const create = async (body: unknown, name: string) => {
-    await post("/api/exec-locations", body);
-    toast(`만들었어요: ${name}`, "ok");
-    onDone();
-  };
-  return (
-    <Tabs defaultValue="docker" className="gap-4">
-      <TabsList className={WRAP_TABS}>
-        <TabsTrigger value="docker">docker · 격리</TabsTrigger>
-        <TabsTrigger value="ssh">ssh · 원격 모델</TabsTrigger>
-      </TabsList>
-      <TabsContent value="docker" className="space-y-3">
-        <SpecForm
-          submitLabel="장소 저장"
-          fields={[
-            { name: "name", label: "이름", placeholder: "box", required: true, mono: true, hint: "영어 소문자로 시작하는 2~40자" },
-            { name: "image", label: "이미지", hint: "검사는 컨테이너 안에서 네트워크 없이 돌아요", placeholder: "node:22-bookworm", required: true, mono: true },
-            {
-              name: "brainNetwork",
-              label: "모델 네트워크",
-              type: "select",
-              options: [
-                ["none", "없음(기본)"],
-                ["bridge", "bridge - 모델이 바깥에 나감"],
-              ],
-              hint: "검사는 늘 네트워크 없음. claude·codex 같은 클라우드 모델은 bridge 여야 모델 API 에 닿아요.",
-            },
-            { name: "context", label: "docker context", placeholder: "비우면 default(이 PC)", mono: true, hint: "Colima·Docker Desktop 등 다른 이 PC 엔진" },
-          ]}
-          onSubmit={async (v) => create({ kind: "docker", name: v.name, config: { image: v.image, brainNetwork: v.brainNetwork, context: v.context } }, String(v.name))}
-        />
-      </TabsContent>
-      <TabsContent value="ssh" className="space-y-3">
-        <SpecForm
-          submitLabel="장소 저장"
-          fields={[
-            { name: "name", label: "이름", placeholder: "build-box", required: true, mono: true },
-            { name: "host", label: "호스트", hint: "모델만 원격에서 돌고 검사는 이 PC 에서 돌아요. 격리는 아니에요", placeholder: "build.example.com", required: true, mono: true, paste: text => sshPaste(text, "exec") },
-            { name: "user", label: "사용자", placeholder: "dev", mono: true },
-            { name: "port", label: "포트", type: "number", placeholder: "22" },
-            { name: "remoteRoot", label: "원격 저장소 경로", hint: "같은 commit 이 있는 저장소와 비밀번호 질문 없는 접속이 필요해요", placeholder: "/srv/repo", required: true, mono: true, wide: true },
-          ]}
-          onSubmit={async (v) => create({ kind: "ssh", name: v.name, config: { host: v.host, user: v.user, port: v.port, remoteRoot: v.remoteRoot } }, String(v.name))}
-        />
-      </TabsContent>
-    </Tabs>
-  );
-}
-
 export function ExecPage() {
   const session = useStore(sessionStore);
   const permit = usePermit();
-  const [adding, setAdding] = useState(false);
   const q = useApi<Overview>("/api/exec-locations");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data || !session) return <PageSkeleton />;
@@ -300,11 +246,9 @@ export function ExecPage() {
         title="실행 환경"
         description="모델과 검사를 어디서 돌릴지 정해요."
         actions={
-          owner ? (
-            <Button size="sm" variant={adding ? "outline" : "default"} className="rounded-md" onClick={() => { setAdding(true); requestAnimationFrame(() => jumpToForm("new-location")); }}>
-              <Plus /> 장소 만들기
-            </Button>
-          ) : undefined
+          owner ? <Button asChild size="sm" className="rounded-md">
+            <a href="#/exec/new"><Plus /> 장소 만들기</a>
+          </Button> : undefined
         }
       />
       <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">자동 실행이 열리는 조건</summary><Why why={EXEC_AUTO_NOTE} /></details>
@@ -321,7 +265,6 @@ export function ExecPage() {
         {projects.length === 0 ? <EmptyState title="프로젝트가 아직 없어요" hint="저장소를 붙이면 실행 환경을 고를 수 있어요." action={<span className="secondary-actions contents"><NeedButtons actions={NEED_PROJECT.actions} /></span>} /> :
           <ListGroup aria-label="프로젝트별 실행 환경" className="[--list-row-action-width:21rem]">{projects.map((p, i) => <ProjectLocation key={`${p.id}:${p.execLocation}`} p={p} locations={locations} manageWhy={manageWhys[i]!} quiet={sharedWhy !== null} onChange={refresh} />)}</ListGroup>}
       </Section>
-      {owner && adding && <Section variant="boxed" title="새 장소" id="new-location"><AddLocation onDone={() => { setAdding(false); refresh(); }} /></Section>}
       {!owner && <Why why="실행 환경은 이 PC 전체 설정이라 전체 owner 만 만들고 지워요." />}
     </div>
   );

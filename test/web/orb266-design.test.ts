@@ -48,10 +48,10 @@ test("ORB-266 위 막대 제목 = 사이드바 이름, 사이드바 아이콘은
 });
 
 test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) - 양식이 본문에 있으면 jumpToForm 으로 그 칸에 초점, 칸 머리의 투명 '추가' 없음", () => {
-  for (const [page, id] of [["pages/exec.tsx", "new-location"], ["pages/trackers.tsx", "add-tracker"], ["pages/heartbeat.tsx", "routines"], ["pages/budget.tsx", "new-policy"], ["pages/skills.tsx", "skill-draft"], ["pages/memory.tsx", "memo-new"]] as const) {
+  for (const [page, id] of [["pages/trackers.tsx", "add-tracker"], ["pages/heartbeat.tsx", "routines"], ["pages/budget.tsx", "new-policy"], ["pages/skills.tsx", "skill-draft"], ["pages/memory.tsx", "memo-new"]] as const) {
     const src = ui(page);
     const head = headerOf(src);
-    if (page === "pages/exec.tsx" || page === "pages/trackers.tsx") {
+    if (page === "pages/trackers.tsx") {
       assert.match(head, /actions=[\s\S]*<Button[\s\S]*setAdding\(true\)/);
       assert.match(head, new RegExp(`jumpToForm\\("${id}"\\)`));
       assert.match(src, /adding && <Section variant="boxed"/);
@@ -66,6 +66,10 @@ test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) - 양식�
     }
     assert.match(src, new RegExp(`<Section[^>]*\\bid="${id}"`), `${page}: 양식 칸에 id=${id} 가 없다`);
   }
+  assert.match(headerOf(ui("pages/exec.tsx")), /actions=[\s\S]*<Button asChild[\s\S]*<a href="#\/exec\/new"><Plus \/> 장소 만들기/);
+  assert.match(ui("lib/route.ts"), /\["execAdd", "\/exec\/new"\]/);
+  assert.match(ui("app.tsx"), /case "execAdd": return <ExecAddPage query=\{r\.query\} \/>/);
+  assert.match(ui("app.tsx"), /getElementById\("view"\)[\s\S]*main\?\.focus\(\{ preventScroll: true \}\)/);
   const hb = ui("pages/heartbeat.tsx");
   assert.doesNotMatch(hb, /variant="ghost"[^>]*>\s*<CalendarClock \/> \{adding \? "닫기" : "점검 추가"\}/, "하트비트 '점검 추가'가 아직 칸 머리 투명 단추다");
   const st = ui("pages/settings.tsx");

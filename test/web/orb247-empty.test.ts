@@ -58,18 +58,18 @@ test("ORB-247 홈 머리·에이전트 단추: 에이전트 0 이면 '지켜보�
   assert.match(ui("components/first-setup.tsx"), /<Step n=\{4\} icon=\{Bot\} title="첫 에이전트" state="todo">/);
 });
 
-test("ORB-247 소스 추가 1단계: 고를 것이 없으면 칸 대신 NeedBox, 「다음」은 꺼지고 이유(바로 위 NeedBox 글)", () => {
-  const o = ui("pages/observe.tsx");
-  assert.match(o, /const need = step === 1 \? observeNeed\(dir\.projects, dir\.agents, f\.projectId \?\? ""\) : null;/);
-  // ORB-367: 프로젝트가 없으면 칸 대신 NeedBox(이유 글 + 만들기)이고 「다음」은 꺼진다. 프로젝트는 있는데 에이전트가 없으면
-  // 담당 칸 아래 같은 만들기 단추 + 「다음」을 누르면 칸 아래 이유 - 두 경우 모두 먼저 할 일로 가는 단추가 보인다.
-  assert.match(o, /\{noProject \? <NeedBox need=\{need!\} before=\{\(\) => close\(false\)\} \/> : \(<>/);
-  assert.match(o, /\{need !== null && \(\s*<div className="flex flex-wrap gap-2">\s*<NeedButtons actions=\{need\.actions\} before=\{\(\) => close\(false\)\} \/>/);
-  assert.match(o, /<Button type="submit" disabled=\{busy \|\| noProject \|\|/);
-  assert.match(o, /"이 프로젝트에 에이전트가 없어요 - 아래에서 먼저 만들어 주세요"/);
-  // 빈 상태는 EmptyState + (owner) 원천 더하기
-  assert.match(o, /title="아직 모니터링 소스가 없어요"[\s\S]{0,400}action=\{isOwner \? <AddSource /);
-  assert.equal(/<Section title="아직 소스가 없어요">/.test(o), false);
+test("ORB-247 프로젝트가 없으면 먼저 만드는 길을 보이고 연결 시험을 끈다", () => {
+  const wizard = ui("pages/observe-wizard.tsx");
+  assert.match(wizard, /const missingSetup = observeNeed\(projects, dir\.agents, f\.projectId!\)/);
+  assert.match(wizard, /projects\.length > 0 && select\("projectId"/);
+  assert.match(wizard, /projects\.length > 0 && \(!f\.agentId \|\| step === 3\) && agentField\(\)/);
+  assert.match(wizard, /\{missingSetup && <NeedBox need=\{missingSetup\}/);
+  assert.match(wizard, /next=\{step === 1 \? \{ label: "연결 시험하기", reason: [\s\S]*!projects\.length \? "프로젝트를 먼저 만들면 서버를 붙일 수 있어요\."/);
+  assert.match(wizard, /이 프로젝트에 담당 에이전트가 없어요/);
+  const page = ui("pages/observe.tsx");
+  assert.match(page, /actions=\{isOwner \? <Button asChild><a href="#\/observe\/new\?step=1"/);
+  assert.match(page, /<EmptyState\s+title="아직 모니터링 소스가 없어요"/);
+  assert.doesNotMatch(page, /<Section title="아직 소스가 없어요">/);
 });
 
 test("ORB-247 이슈 만들기·배포 카드 받기: 고를 것이 없으면 칸 대신 먼저 할 일(같은 창에서 그 만들기로)", () => {
