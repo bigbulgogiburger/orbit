@@ -7,6 +7,7 @@ import * as observe from "../../ui/src/lib/observe.ts";
 import * as observeAdd from "../../ui/src/lib/observe-add.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
+import * as deployRulesHelp from "../../ui/src/lib/deploy-rules-help.ts";
 import * as deployText from "../../ui/src/lib/deploy-text.ts";
 import * as folders from "../../ui/src/lib/folders.ts";
 import * as goalWork from "../../ui/src/lib/goal-work.ts";
@@ -53,7 +54,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
   };
   const mocks: Record<string, unknown> = {
     react, "@/lib/observe": observe, "@/lib/observe-add": observeAdd, "@/lib/form-why": formWhy, "@/lib/plain": plain, "@/lib/empty": empty, "@/lib/goal-work": goalWork,
-    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": wizard,
+    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": wizard, "@/lib/deploy-rules-help": deployRulesHelp,
     "@/lib/store": { useStore: () => null, bumpChange() {}, toast() {} }, "@/lib/folders": folders,
     "@/lib/api": { ApiError, enc: encodeURIComponent, post: async (path: string, body: unknown) => options.onPost?.(path, body),
       get: async (path: string) => options.onGet?.(path),

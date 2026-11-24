@@ -42,7 +42,9 @@ test("요청 → 승인 접수 → 적용 순서에서 '적용'해야만 켜진�
   assert.equal(w.allowed(), false, "접수만으로 켜졌다");
   const done = applyApproval(w.app, a.id, "test");
   assert.equal(done.status, "applied");
-  assert.equal(done.applyResult, "무인 로컬 실행을 켰어요");
+  assert.equal(done.applyResult, "이 PC 무인 실행을 허용했어요");
+  assert.equal(done.body, a.body);
+  assert.equal(done.viewHash, a.viewHash);
   assert.equal(w.allowed(), true);
   assert.equal(approvedFor(w.app, "unattended-local", `${w.project.id}:on`)?.id, a.id);
 });
@@ -107,7 +109,7 @@ test("켜기와 끄기는 서로 다른 카드다 - 끄기 승인을 적용하�
   applyApproval(w.app, on.id, "test");
   assert.equal(w.allowed(), true);
   w.answer(off, "approve");
-  assert.equal(applyApproval(w.app, off.id, "test").applyResult, "무인 로컬 실행을 껐어요");
+  assert.equal(applyApproval(w.app, off.id, "test").applyResult, "이 PC 무인 실행 허용을 껐어요");
   assert.equal(w.allowed(), false);
 });
 

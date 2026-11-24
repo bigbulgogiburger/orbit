@@ -28,7 +28,7 @@ registerApprovalKind("unattended-local", {
   apply: (app, a, actor) => {
     const allow = a.payload.allow !== false;
     setUnattendedLocal(app, String(a.payload.projectId), allow, actor);
-    return allow ? "무인 로컬 실행을 켰어요" : "무인 로컬 실행을 껐어요";
+    return allow ? "이 PC 무인 실행을 허용했어요" : "이 PC 무인 실행 허용을 껐어요";
   },
   // 켜기·끄기는 주제(subjectKey)가 달라 서로를 대체하지 않는다 — 지금 프로젝트 상태가 이 결정과 같을 때만 효력이 있다.
   effectLive: (app, a) => getProject(app, String(a.payload.projectId)).allowUnattendedLocal === (a.payload.allow !== false),

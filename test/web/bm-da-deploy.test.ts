@@ -5,7 +5,10 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as deployText from "../../ui/src/lib/deploy-text.ts";
+import * as cardText from "../../ui/src/lib/card-text.ts";
+import * as format from "../../ui/src/lib/format.ts";
 import * as guide from "../../ui/src/lib/deploy-guide.ts";
+import * as deployRulesHelp from "../../ui/src/lib/deploy-rules-help.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
@@ -16,6 +19,9 @@ import { fieldAria } from "../helpers/field-mock.ts";
 import { apiHarness } from "../helpers/use-api-mock.ts";
 import { ApiError } from "../../ui/src/lib/api.ts";
 import { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "../../ui/src/lib/deploy-guide.ts";
+import { parseSpec } from "../../src/deploy/store.ts";
+import { parameters } from "../../src/deploy/card.ts";
+import type { Target } from "../../src/deploy/types.ts";
 
 const source = () => readFileSync(new URL("../../ui/src/components/deploy.tsx", import.meta.url), "utf8");
 const view = (fields: Record<string, unknown>) => (deployText as any).deploymentView({ status: "succeeded", reason: "JENKINS_SUCCESS_APP_PENDING", appVerification: "앱 검증 미설정", queueId: 1, buildNumber: 2, ...fields });
@@ -120,6 +126,16 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
       if (n === "@/lib/deploy-guide") return guide;
       if (n === "@/lib/deploy-wizard") return deployWizard;
       if (n === "@/lib/deploy-text") return deployText;
+      if (n === "@/components/card-body") {
+        const body = { exports: {} };
+        const src = readFileSync(new URL("../../ui/src/components/card-body.tsx", import.meta.url), "utf8");
+        runInNewContext(transformSync(src, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+          module: body, exports: body.exports, jsx, Fragment: "Fragment",
+          require: (path: string) => path === "@/lib/card-text" ? cardText : path === "@/lib/format" ? format : names,
+        });
+        return body.exports;
+      }
+      if (n === "@/lib/deploy-rules-help") return deployRulesHelp;
       if (n === "@/lib/merge-gate") return { branchName };
       if (n === "@/lib/empty") return empty;
       if (n === "@/lib/form-why") return formWhy;
@@ -134,7 +150,7 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
       if (n === "@/hooks/use-api") return { useApi: (path: string | null) => (path !== null && queries[path]) || { data: undefined, reload() {} } };
       if (n === "@/lib/api") return {
         ApiError, enc: encodeURIComponent,
-        post: (...args: unknown[]) => { sent.push(args); return Promise.resolve({}); },
+        post: (...args: unknown[]) => { sent.push(args); return Promise.resolve(queries[`POST ${String(args[0])}`] ?? {}); },
         api: async (...args: unknown[]) => { sent.push(args); if (apiError) throw apiError; return {}; },
       };
       return names;
@@ -178,6 +194,49 @@ test("DA-4 실제 요청 양식은 대상 미리 고름·빈 이유·이름 연�
 });
 
 const fn = (n: Node, name: string) => typeof n.type === "function" && n.type.name === name;
+
+test("FIN4 S3 1: merge 뒤 발급된 배포 카드는 새 글을 그리고 결정에는 원래 카드를 넘겨요", async () => {
+  const reason = "배포 이유의 첫 줄\n`원문`과 2026-11-25T00:00:00Z";
+  const evidence = "같은 tree 의 Orbit 기록(자료만, 승인 효력 없음):\n검사 1건(통과 1, 실패 0, 미실행 0, 모름 0)\nAI 리뷰 1건(실패·중단·미실행 0, 지적 0건, 지적 없음도 승인이 아니에요)\n적용된 머지 결정 기록 1건(승인 1, 거절 0, 그 밖 0; 과거 자료, 현재 효력은 다시 확인해야 해요)\n추가 자료: 요청자가 쓴 줄";
+  const body = `프로젝트: 예시\n대상: 시험\n연결 방식: HTTPS\n고정 커밋: abc\n고정 tree: def\n\n보낼 파라미터 전문(비밀 없음):\nNOTE = "값"\n\n이유(자료): ${reason}\n증거와 미확인 항목(미검증 자료): ${evidence}\n\n기한 20분 · 적용된 카드로 한 번만 요청해요. 머지 승인과 배포 승인은 별개예요.\nconfig.xml 밖의 스크립트·의존성 내용은 확인하지 못해요. Jenkins·클라우드 과금은 Orbit 원장 밖이에요.`;
+  const card = Object.freeze({ id: "issued", projectId: "p", kind: "deploy", status: "open", title: "시험 카드", body,
+    viewHash: "stored-hash", payload: Object.freeze({ commit: "merged", reason, evidence }) });
+  const h = requestHarness({
+    "/api/deploy/targets?projectId=p": { error: null, data: { canApprove: true, targets: [{ id: "stage", name: "시험", enabled: true, parameters: {} }] } },
+    "/api/projects/p/repos/root/push": { error: null, data: { state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin" } },
+    "POST /api/deploy/targets/stage/cards": card,
+    "/api/approvals/issued": { error: null, data: card },
+  });
+  const issue = nodes(h.renderFollow()).find(n => n.type === "ActionButton")!;
+  issue.props.after(await issue.props.onAct());
+  const flow = nodes(h.renderFollow());
+  const cardBody = flow.find(n => fn(n, "CardBody"));
+  const bodyNodes = cardBody ? nodes((cardBody.type as (props: unknown) => unknown)(cardBody.props)) : flow;
+  const shown = bodyNodes.map(n => n.props.text ?? n.props.rows?.map(([label]: [string]) => label).join("\n") ?? "").join("\n");
+  assert.doesNotMatch(shown, /고정 tree|파라미터|원장 밖|머지 결정/);
+  for (const copy of ["고정한 변경 내용", "Jenkins에 보낼 매개변수", "Orbit 예산에 잡히지 않아요", "적용된 merge 결정 1건(승인 1", reason]) assert.ok(shown.includes(copy), copy);
+  assert.ok(bodyNodes.some(n => n.type === "Prose" && n.props.text.includes(reason)), "요청자 글은 서식 해석 없이 그대로 표시해요");
+  assert.equal(flow.find(n => n.type === "ApprovalDecision")?.props.card, card);
+  assert.equal(card.viewHash, "stored-hash");
+  assert.equal(card.body, body);
+  assert.equal(h.sent.length, 1, "카드 발급만 했어요");
+});
+
+test("FIN4 S3 4: 설정 칸에서 네 규칙의 예시를 바로 읽고 서버가 그 모양을 받아요", () => {
+  const form = nodes(requestHarness().renderTarget());
+  const rules = form.find(n => n.type === "Field" && n.props.label === "보낼 매개변수 규칙(JSON)")!;
+  const help = nodes(rules.props.help);
+  assert.ok(help.some(n => n.children.includes("값마다 규칙을 하나 정해요. fixed 는 값 고정, enum 은 고르기, string 은 글(최대 길이), integer 는 수(최소 · 최대)예요.")));
+  assert.ok(help.some(n => n.children.includes("ORBIT_DEPLOYMENT_ID와 ORBIT_COMMIT은 자동으로 붙어요.")));
+  assert.doesNotMatch(JSON.stringify(rules.props.help), /예시는 「배포 대상 추가」/);
+  const code = help.find(n => n.type === "code")!;
+  assert.ok(code);
+  assert.ok(help.some(n => /overflow-x-auto/.test(n.props.className ?? "") && nodes(n).includes(code)));
+  const example = JSON.parse(String(code.children[0]));
+  const target = parseSpec({ name: "예시", projectId: "p", transport: { kind: "https" }, endpoint: "https://ci.example.invalid", job: "folder/job", parameters: example });
+  assert.deepEqual(parameters(target as Target, { COLOR: "blue", NOTE: "메모", COUNT: "5" }), { COLOR: "blue", COUNT: "5", NOTE: "메모", REGION: "ap-northeast-2" });
+  assert.throws(() => parameters(target as Target, { COLOR: "red", NOTE: "메모", COUNT: "6" }), /배포 파라미터 값 오류/);
+});
 
 test("RF1 MC: merge 뒤 배포 대상 읽기가 늦으면 이유와 다시 읽기를 보여 줘요", () => {
   let retries = 0;

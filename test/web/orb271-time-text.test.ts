@@ -68,10 +68,12 @@ test("ORB-271 화면 자리: 이슈 상세 기한·본문, 홈 알림 본문, �
   assert.match(w, /<Markdown text=\{localizeTimes\(w\.body\)\} \/>/);
   assert.match(ui("pages/home.tsx"), /\{localizeTimes\(item\.body\)\}/);
   const a = ui("pages/approvals.tsx");
+  const cardBody = ui("components/card-body.tsx");
   // 본문 추출에는 원문을 쓴다. 화면 서식과 별도 시각 필드는 표시할 때 현지 시각으로 읽는다.
-  assert.match(a, /approvalBodyView\(a\.kind, a\.body, a\.payload\)/);
-  assert.match(a, /function cardTimes\(kind: string, text: string\): string \{[\s\S]*?return localizeTimes\(text\);\n\}/);
-  assert.match(a, /<Markdown text=\{cardTimes\(a\.kind, summary\)\} \/>/);
+  assert.match(a, /<CardBody a=\{a\} \/>/);
+  assert.match(cardBody, /approvalBodyView\(a\.kind, a\.body, a\.payload\)/);
+  assert.match(cardBody, /function cardTimes\(kind: string, text: string\): string \{[\s\S]*?return localizeTimes\(text\);\n\}/);
+  assert.match(cardBody, /<Markdown text=\{cardTimes\(a\.kind, summary\)\} \/>/);
   assert.match(a, /기한: <When iso=\{a\.expiresAt\} \/>/);
   assert.match(a, /\["만든 이",[\s\S]{0,140}<When iso=\{a\.createdAt\}/);
   assert.match(a, /<DecisionTimes received=\{a\.answeredAt\} applied=\{a\.appliedAt\} \/>/);
