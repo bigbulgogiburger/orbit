@@ -11,6 +11,7 @@ export type SshProbeStep = {
   ms: number;
   reason: string;
   problemNext: ProblemNext | null;
+  admission?: "BUDGET_HARD" | "BUDGET_UNSET" | "BUDGET_RESERVED" | "BUDGET_UNSETTLED" | "BUDGET_UNKNOWN_USAGE" | "BUDGET_UNPRICED" | "ESTOP" | "stopped";
   hostKey?: { algorithm: "ED25519"; fingerprint: string };
 };
 /** 저장소 붙이기의 폴더 찾기(ORB-217) — src/web/folders.ts 의 FolderList. */

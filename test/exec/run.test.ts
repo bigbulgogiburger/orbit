@@ -69,14 +69,15 @@ const brain = (o: Partial<BrainProfile>): BrainProfile => ({
 
 // ── doctor ──────────────────────────────────────────────
 
-test("doctor: docker·ssh 가 없으면 '사용 불가 - 설치 안 됨', 헬스 체크 전에는 null(가능으로 보이지 않는다)", async () => {
+test("doctor: docker·ssh 가 없으면 설치와 연결 확인을 안내하고 확인 전에는 null", async () => {
   const app = appWith(bareEnv());
   assert.deepEqual(lastDoctor(app), { docker: null, ssh: null });
   const d = await doctorTool(app, "docker", "test");
   assert.equal(d.ok, false);
-  assert.match(d.reason ?? "", /설치 안 됨/);
+  assert.equal(d.reason, "이 PC에서 docker 실행 파일을 찾지 못했어요. docker를 설치하고 Orbit을 다시 띄워 주세요. 실행 환경에서 「연결 확인」을 눌러 주세요.");
   const s = await doctorTool(app, "ssh", "test");
   assert.equal(s.ok, false);
+  assert.equal(s.reason, "이 PC에서 ssh 실행 파일을 찾지 못했어요. ssh를 설치하고 Orbit을 다시 띄워 주세요. 실행 환경에서 「연결 확인」을 눌러 주세요.");
   assert.equal(lastDoctor(app).docker?.ok, false);
   createLocation(app, { kind: "docker", name: "box", config: { image: "node:22" } }, "t");
   const loc = await doctorLocation(app, "box", "test");

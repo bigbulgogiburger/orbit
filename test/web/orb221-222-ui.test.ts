@@ -58,7 +58,8 @@ test("ORB-221 새 배포 대상 마법사 로그인 단계에만 Jenkins 준비 
   assert.doesNotMatch(src, /<JenkinsGuide\s*\/>/);
   assert.match(src, /navigator\.clipboard\?\.writeText\(JENKINSFILE_EXAMPLE\)/);
   const needs = JENKINS_NEEDS.join("\n");
-  for (const must of ["ORBIT_DEPLOYMENT_ID", "ORBIT_COMMIT", "lastBuiltRevision", "ExtendedRead", "Job/Build", "{\"commit\":\"<40자>\"}"]) assert.ok(needs.includes(must), must);
+  for (const must of ["ORBIT_DEPLOYMENT_ID", "ORBIT_COMMIT", "ExtendedRead", "Job/Build", "{\"commit\":\"<40자>\"}"]) assert.ok(needs.includes(must), must);
+  assert.match(needs, /Jenkins가 사용한 커밋을 알려 주면 Orbit에서 배포 요청과 대조해요\./);
   assert.match(TOKEN_HOW, /API Token/);
   assert.match(PIPELINE_FIRST_RUN, /첫 빌드/);
   for (const must of ["string(name: 'ORBIT_DEPLOYMENT_ID'", "string(name: 'ORBIT_COMMIT'", "params.ORBIT_COMMIT", "archiveArtifacts"]) assert.ok(JENKINSFILE_EXAMPLE.includes(must), must);

@@ -147,7 +147,9 @@ test("ORB-318 T070·T086 확인창·카드 문구는 실행 환경을 본다 - d
   const kinds = read("src/approvals/kinds.ts");
   assert.doesNotMatch(kinds, /이 허용 없이도 무인 실행이 돼요/, "docker 만으로 무인 위임·진단까지 열린다고 한다");
   assert.match(kinds, /무인 위임·진단은 모델의 실행 환경도 격리여야 열려요/);
-  assert.match(read("ui/src/pages/exec.tsx"), /사람 없는 자동 검사\(하트비트\)가 열려요\. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요\./);
+  const exec = read("ui/src/pages/exec.tsx");
+  assert.match(exec, /const DOCKER_MODEL_NOTE = "자동 위임과 진단은 모델도 docker에서 돌아야 해요\."/);
+  assert.match(exec, /자동 검사는 네트워크 없이 docker 안에서 돌아요\. \$\{DOCKER_MODEL_NOTE\}/);
 });
 
 test("ORB-318 S135 '모델을 Claude Code 로 바꾼 뒤' 링크: 같은 화면이면 모델 고르기 칸으로 옮긴다", () => {

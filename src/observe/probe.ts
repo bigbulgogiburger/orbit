@@ -12,19 +12,23 @@ import { PROBLEM_NEXT, type ProblemNext, type Source } from "./types.ts";
 
 export const SSH_PROBE_STEPS = ["resolve", "tcp", "hostkey", "auth", "read"] as const;
 export const SSH_SETUP_LIMIT_MS = 75_000;
+const SSH_ADMISSIONS = ["BUDGET_HARD", "BUDGET_UNSET", "BUDGET_RESERVED", "BUDGET_UNSETTLED", "BUDGET_UNKNOWN_USAGE", "BUDGET_UNPRICED", "ESTOP", "stopped"] as const;
+export type SshProbeAdmission = (typeof SSH_ADMISSIONS)[number];
 export type SshProbeStep = {
   step: typeof SSH_PROBE_STEPS[number];
   state: "ok" | "blocked" | "skipped" | "unknown";
   ms: number;
   reason: string;
   problemNext: ProblemNext | null;
+  admission?: SshProbeAdmission;
   hostKey?: { algorithm: "ED25519"; fingerprint: string };
 };
 export type SshProbe = { personId: string; read: boolean; expected: string | null; steps: SshProbeStep[]; onStep?: (step: SshProbeStep["step"], retrying?: true) => void };
 
 export const pendingProbeSteps = (): SshProbeStep[] => SSH_PROBE_STEPS.map(step => ({ step, state: "skipped", ms: 0, reason: "previous-blocked", problemNext: null }));
-export const admissionBlocked = (row: SshProbeStep): void => {
-  Object.assign(row, { state: "blocked", reason: "admission-blocked", problemNext: "retry" });
+export const admissionBlocked = (row: SshProbeStep, code: unknown, problemNext: ProblemNext = "retry"): void => {
+  const admission = SSH_ADMISSIONS.find(value => value === code);
+  Object.assign(row, { state: "blocked", reason: "admission-blocked", problemNext, ...(admission ? { admission } : {}) });
 };
 
 const timeout = () => new OrbitError("HOLD", "연결 시험 시간이 지났어요", { reason: "timeout", next: "retry" });
@@ -88,7 +92,8 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
         : specific ?? (detail.next === "host-changed" ? "host-changed" : fallback);
       const problemNext = PROBLEM_NEXT.find(value => value === detail.next) ?? next;
       const known = !!(specific || detail.admission || detail.next === "host-changed" || typeof detail.serverExit === "number") || index < 2;
-      Object.assign(row, { state: known ? "blocked" : "unknown", reason, problemNext });
+      if (detail.admission) admissionBlocked(row, detail.admission, problemNext);
+      else Object.assign(row, { state: known ? "blocked" : "unknown", reason, problemNext });
       if (reason === "host-unconfirmed") for (const later of probe.steps.slice(index + 1)) later.reason = reason;
       return false;
     } finally { row.ms = Math.round(performance.now() - start); }
