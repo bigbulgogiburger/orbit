@@ -60,6 +60,11 @@ export class Sessions {
     s.lastSeen = t;
     return s;
   }
+  /** Stream delivery checks expiry without counting a server push as a visit. */
+  isLive(sid: string): boolean {
+    const session = this.byId.get(sid);
+    return session !== undefined && isLive(session, this.now());
+  }
   *secretValues(): IterableIterator<string> {
     const t = this.now();
     for (const s of this.byId.values()) {

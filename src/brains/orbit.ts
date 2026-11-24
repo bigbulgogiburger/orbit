@@ -11,6 +11,7 @@ import { hasModelAddressSecrets, modelAddress, MODEL_ADDRESS_FORMAT, MODEL_ADDRE
 import { authOf, brainKey, brainSecretValues } from "./auth.ts";
 import { type ToolContext, type ToolSpec, callTool, toolSpecs } from "./orbit-tools.ts";
 import { denialTally } from "./denials.ts";
+import { type ActivityTool, activityTool } from "./activity.ts";
 import type { BrainAdapter } from "./registry.ts";
 import { cutEvidence, publicBrainProbe } from "./output.ts";
 import { BARE_COMMAND } from "./stream.ts";
@@ -296,7 +297,7 @@ export const orbitAdapter: BrainAdapter = {
     const values = [...brainSecretValues(env, p), ...(key === undefined || key.length < 4 ? [] : [key])];
     const mask = (s: string): string => maskSecrets(s, values);
     const publish = outputMasker(values);
-    const emit = (kind: BrainEvent["kind"], text: string, max = Infinity, raw = cutEvidence(text, max)): void => {
+    const emit = (kind: BrainEvent["kind"], text: string, max = Infinity, raw = cutEvidence(text, max), tool?: ActivityTool): void => {
       task.onEvidence?.({ kind, ...raw });
       events++;
       const t = cutEvidence(mask(text).trim(), max).rawText;
@@ -304,7 +305,7 @@ export const orbitAdapter: BrainAdapter = {
         evs.push(cutEvidence(mask(`[${kind}] ${text}`), max + kind.length + 3).rawText);
         evLen += t.length + 12;
       }
-      task.onEvent?.({ kind, text: publish(t), at: new Date().toISOString() });
+      task.onEvent?.({ kind, text: publish(t), at: new Date().toISOString(), ...(tool === undefined ? {} : { activityTool: tool }) });
     };
     const end = (outcome: BrainRun["outcome"], error: string | null, o: { finalText?: string; errorFamily?: BrainRun["errorFamily"] } = {}): BrainRun => ({
       outcome,
@@ -419,7 +420,9 @@ export const orbitAdapter: BrainAdapter = {
         streak = k === lastKey ? streak + 1 : 1;
         lastKey = k;
         if (streak >= 3) return end("failed", `반복: 같은 도구(${shownName(call.name)})를 같은 인자로 3번 연속 불렀어요`);
-        emit("tool", summary(shownName(call.name), call.input), 200);
+        const name = shownName(call.name);
+        const path = isObj(call.input) ? call.input.path : undefined;
+        emit("tool", summary(name, call.input), 200, undefined, activityTool(name, path, publish));
         const r = await callTool(ctx, call.name, call.input);
         if (r.orphan === true) orphan = true;
         if (r.denied === true) tally.add(call.name);
