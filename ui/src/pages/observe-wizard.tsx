@@ -31,13 +31,14 @@ import { ObserveCloudAdd } from "./observe-cloud-add";
 
 const steps = ["붙여 넣기", "연결 시험", "읽을 것", "끝"];
 const testSteps = [["resolve", "주소 찾기"], ["tcp", "포트"], ["hostkey", "서버 확인"], ["auth", "로그인"], ["read", "로그 읽기"]] as const;
-type ProbeProgress = { step: SshProbeStep["step"] | null; ms: number };
+type ProbeProgress = { step: SshProbeStep["step"] | null; ms: number; retrying?: true };
 const probeRows = (running: string | null, progress: ProbeProgress | null): StepTestRow[] => {
   const at = testSteps.findIndex(([key]) => key === progress?.step);
+  const hostWait = progress?.retrying ? "서버가 천천히 답해요. 조금 더 기다려요." : "서버가 보내는 값을 기다리는 중이에요.";
   return testSteps.map(([step, label], index) => ({
     step, label, state: step === (progress?.step ?? running) ? "run" : index < at ? "ok" : "wait",
     ms: step === progress?.step ? progress.ms : undefined,
-    detail: step === "hostkey" && step === progress?.step ? "서버가 보내는 값을 기다리는 중이에요."
+    detail: step === "hostkey" && step === progress?.step ? hostWait
       : step === "read" && at < 4 ? "읽을 로그를 고르면 시험해요." : undefined,
   }));
 };
