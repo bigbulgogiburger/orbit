@@ -96,7 +96,7 @@ export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, 
     const selectedEffect = card.options.find(option => option.answer === value)?.effect;
     const apply = { step: "apply", text: mode === "deploy" ? "커밋과 배포 설정을 다시 확인해요"
       : skill && value === "approve" ? "꾸러미가 그대로면 스킬을 켜요"
-        : timeConfirm && value === "approve" ? "이 카드에 나온 공수 기록만 확정해요"
+        : timeConfirm && value === "approve" ? "이 카드에서 승인한 사람의 기록을 뺀 뒤 남은 기록을 확정해요."
         : mode === undefined && selectedEffect ? effectText(selectedEffect) : "조건이 그대로면 답을 적용해요" } as const;
     const effect = { step: "execute", text: mode === "deploy" ? "Jenkins에 한 번 요청해요" : "서버 명령을 한 번 실행해요" } as const;
     return {

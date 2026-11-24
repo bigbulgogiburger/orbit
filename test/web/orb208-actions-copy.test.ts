@@ -53,7 +53,7 @@ test("서버 옵션 배열은 그대로", () => { const before = JSON.stringify(
 test("긴 본문에도 결정 판은 한 묶음이고 좁은 폭에서 먼저 보여요", () => {
   const r = page({ body: "긴 본문\n".repeat(100) }).tree;
   assert.equal(r.filter(n => n.type === "ApprovalDecision").length, 1);
-  assert.ok(r.some(n => n.type === "Markdown"));
+  assert.ok(r.some(n => n.type === "CardBody"));
   const aside = r.find(n => n.type === "aside")!;
   assert.match(aside.props.className, /order-1/);
 });
@@ -68,6 +68,8 @@ test("RF1 B3: 공수 확정은 승인할 때만 확인 창을 열어요", () => 
     const p = panel({ kind: "time-confirm", status, answer: status === "answered" ? "approve" : null });
     assert.equal(p.primary.confirm?.label, "확정");
     assert.match(p.primary.confirm?.body, /확정한 공수 기록은 고칠 수 없어요/);
+    assert.equal(p.primary.plan.find((step: { step: string }) => step.step === "apply")?.text,
+      "이 카드에서 승인한 사람의 기록을 뺀 뒤 남은 기록을 확정해요.");
     assert.equal(p.defer?.confirm, undefined);
     assert.equal(p.reject?.confirm, undefined);
   }
@@ -119,7 +121,7 @@ test("막힌 답에는 이유가 있고 사용 가능한 답과 본 해시는 �
   assert.equal(p.reject.disabledReason, null);
   assert.equal(p.viewHash, "hash");
 });
-test("이미 발급한 본문은 글자를 고치지 않음", () => { const r = page(); assert.equal(r.tree.find(n => n.type === "Markdown")!.props.text, r.a.body); assert.doesNotMatch(ui("lib/approvals.ts"), /replace|입니다|습니다/); });
+test("이미 발급한 본문은 글자를 고치지 않음", () => { const r = page(); assert.equal(r.tree.find(n => n.type === "CardBody")!.props.a.body, r.a.body); assert.doesNotMatch(ui("lib/approvals.ts"), /replace|입니다|습니다/); });
 // ORB-255: '맡기기' 한 낱말로 — 실행 기록만 덮어쓰던 것을 공용 표(labels)로 옮겼다. 서버 kind 값(delegate)은 그대로.
 test("지정 화면의 위임 글, 공용 kind는 그대로", () => { assert.match(ui("pages/work.tsx"), /title="위임 기록"/); assert.match(ui("pages/runs.tsx"), /runKindLabel\(r\)/); assert.match(ui("lib/labels.ts"), /delegate: "위임"/); });
 test("권한 적용은 여전히 전체 owner 전용", () => {

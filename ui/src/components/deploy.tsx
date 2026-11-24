@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ActionButton, EmptyState, ErrorState, Field, fieldAria, SELECT_CLASS, FormActions, NeedBox, Notice, Prose, Section, StateBadge, StatusStrip, Tone, When, Why } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, Field, fieldAria, SELECT_CLASS, FormActions, NeedBox, Notice, Section, StateBadge, StatusStrip, Tone, When, Why } from "@/components/common";
 import { Plus } from "lucide-react";
 import { focusSection } from "@/lib/focus-section";
 import { Button } from "@/components/ui/button";
 import { ApprovalDecision } from "@/components/approval-decision";
+import { CardBody } from "@/components/card-body";
 import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,6 +14,7 @@ import { ApiError, api, del, enc, post } from "@/lib/api";
 import { DEPLOY_PAGE, deploymentView, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, failureHelp, SSH_TUNNEL_LABEL, transportText } from "@/lib/deploy-text";
 import { APP_CHECK_UNSET, ARTIFACT_DETAILS, ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, DEPLOY_FORM_ID, deployFormHref, deploySettingsHref, deployTargetEditorId, looksLikeJenkinsToken, matchesJenkinsToken, openDeployForm, pickTarget, someParameterValue, targetOffConfirm, type DeployTargetList } from "@/lib/deploy-guide";
 import { DEPLOY_OWNER_REASON, deployWizardHref } from "@/lib/deploy-wizard";
+import { PARAM_RULES_EXAMPLE, PARAM_RULES_HELP } from "@/lib/deploy-rules-help";
 export { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "@/lib/deploy-guide";
 import { deployAddId, deployListId, deployNeed, deployOffId, deploySpotId, deployTargetsEmpty } from "@/lib/empty";
 import { DEPLOY_REQUEST_CONFIRM, secretDeleteConfirm } from "@/lib/confirm";
@@ -173,10 +175,8 @@ function TargetEditor({projectId,target,reload,actionVariant}:{projectId:string;
   </Field>
   <Field label="고정 job" htmlFor={id+"job"} required error={fields.get(id+"job")||jobWhy}><Input {...fieldAria(id+"job",{required:true,error:fields.get(id+"job")||jobWhy})} required value={job} onChange={e=>{paste.edit("job");setJob(e.target.value);}} placeholder="folder/job"/></Field>
   <Field label="보낼 매개변수 규칙(JSON)" htmlFor={id+"rules"} error={error===RULES_JSON_ERROR?error:fields.get(id+"rules")} help={<>
-    <span className="block">fixed(value)와 enum(values)를 쓸 수 있어요.</span>
-    <span className="block">string(max)와 integer(min/max)도 쓸 수 있어요.</span>
-    <span className="block">ORBIT_DEPLOYMENT_ID와 ORBIT_COMMIT은 자동으로 붙어요.</span>
-    <span className="block">예시는 「배포 대상 추가」에서 볼 수 있어요.</span>
+    {PARAM_RULES_HELP.map(line => <span key={line} className="block">{line}</span>)}
+    <span className="block max-w-full overflow-x-auto whitespace-pre"><code className="font-mono">{PARAM_RULES_EXAMPLE}</code></span>
   </>}><Textarea {...fieldAria(id+"rules",{help:true,error:error===RULES_JSON_ERROR?error:fields.get(id+"rules")})} value={rules} onChange={e=>{setRules(e.target.value);if(error===RULES_JSON_ERROR)setError("");}}/></Field>
   <Field label="앱 확인 파일" htmlFor={id+"artifact"} help={ARTIFACT_HINT}><Input {...fieldAria(id+"artifact",{help:true})} value={artifact} onChange={e=>setArtifact(e.target.value)} placeholder="orbit-deploy.json"/></Field>
   <ArtifactHelp/>
@@ -470,7 +470,7 @@ export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
     :!matches?<Notice tone="warn">합친 커밋의 배포 카드를 확인하지 못했어요. 승인 카드에서 확인해 주세요.</Notice>:<>
       <details open>
         <summary className="min-h-6 cursor-pointer text-sm">{card.data.title}</summary>
-        <Prose className="mt-2 text-xs" text={card.data.body}/>
+        <div className="mt-2"><CardBody a={card.data}/></div>
       </details>
       <ApprovalDecision key={card.data.id} card={card.data} targetName={target?.name} estop={estop}
         refresh={refresh} onDeployment={setDeployment}/>

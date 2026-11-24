@@ -23,12 +23,17 @@ const DEPLOY_FIELDS = {
   "프로젝트": "프로젝트", "대상": "대상", "연결 방식": "연결 방식", "고정 커밋": "고정 커밋",
   "고정 tree": "고정한 변경 내용",
 };
+const DEPLOY_RECORDS_HEADER = "같은 tree 의 Orbit 기록(자료만, 승인 효력 없음):";
+const DEPLOY_RECORDS_UNREADABLE = "Orbit 기록을 읽지 못했어요(미확인 자료, 승인 효력 없음).";
+const DEPLOY_MERGE_COUNTS = /^적용된 머지 결정 기록 (\d+)건\(승인 (\d+), 거절 (\d+), 그 밖 (\d+); 과거 자료, 현재 효력은 다시 확인해야 해요\)$/;
 const DEPLOY_BODY_LINES: Record<string, string> = {
   "보낼 파라미터 전문(비밀 없음):": "Jenkins에 보낼 매개변수(비밀 없음):",
   "SSH 터널(등록 SSH 소스)": SSH_TUNNEL_LABEL,
   "주의: 이 Jenkins 계정은 job 설정(config.xml)을 읽을 권한(ExtendedRead)이 없어, job 정의가 바뀌었는지 확인하지 않고 보내요. 파라미터 이름(ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT)만 확인했어요.":
     "이 계정으로는 Jenkins job 설정을 읽을 수 없어요. job 설정 변경 여부는 확인하지 않고 보내요. 필수 매개변수 두 개의 이름만 확인했어요.",
-  "같은 tree 의 Orbit 기록(자료만, 승인 효력 없음):": "같은 변경 내용의 Orbit 기록이에요. 승인 효력은 없어요.",
+  [DEPLOY_RECORDS_HEADER]: "같은 변경 내용의 Orbit 기록이에요. 승인 효력은 없어요.",
+  "검사 기록 없음": "검사 기록이 없어요.",
+  "AI 리뷰 기록 없음": "AI 리뷰 기록이 없어요.",
   "적용된 머지 결정 기록 없음": "적용된 merge 결정 기록이 없어요.",
   "기한 20분 · 적용된 카드로 한 번만 요청해요. 머지 승인과 배포 승인은 별개예요.":
     "카드 기한은 20분이에요. 적용된 카드로 한 번만 요청해요. merge 승인과 배포 승인은 별개예요.",
@@ -39,19 +44,30 @@ const DEPLOY_BODY_LINES: Record<string, string> = {
 const lineCopy = (table: Record<string, string>, line: string): string => Object.hasOwn(table, line) ? table[line]! : line;
 
 function deployRecordText(evidence: string): string {
-  const divider = evidence.indexOf("\n추가 자료: ");
-  if (divider < 0) return evidence;
-  const records = evidence.slice(0, divider).split("\n").map(line => {
-    const counts = /^적용된 머지 결정 기록 (\d+)건\(승인 (\d+), 거절 (\d+), 그 밖 (\d+); 과거 자료, 현재 효력은 다시 확인해야 해요\)$/.exec(line);
+  const separator = "\n추가 자료: ";
+  const divider = evidence.indexOf(separator);
+  const records = divider < 0 ? [] : evidence.slice(0, divider).split("\n");
+  const [heading, checks, reviews, merges, unread] = records;
+  // 옛 본문은 증거 전체가 자유 입력이다. 구분 줄이나 머리글만으로 Orbit 기록이라 보지 않는다.
+  const known = records.length === 1 && heading === DEPLOY_RECORDS_UNREADABLE ||
+    (records.length === 4 || (records.length === 5 && unread === "읽지 못한 기록이 있어요. 연결된 기록이 전부라고 확인할 수 없어요.")) &&
+    heading === DEPLOY_RECORDS_HEADER &&
+    /^(?:검사 기록 없음|검사 \d+건\(통과 \d+, 실패 \d+, 미실행 \d+, 모름 \d+\))$/.test(checks ?? "") &&
+    /^(?:AI 리뷰 기록 없음|AI 리뷰 \d+건\(실패·중단·미실행 \d+, 지적 \d+건, 지적 없음도 승인이 아니에요\))$/.test(reviews ?? "") &&
+    (merges === "적용된 머지 결정 기록 없음" || DEPLOY_MERGE_COUNTS.test(merges ?? ""));
+  if (!known) return `추가 자료(확인하지 않았어요): ${evidence}`;
+  const shown = records.map(line => {
+    const counts = DEPLOY_MERGE_COUNTS.exec(line);
     return counts ? `적용된 merge 결정 ${counts[1]}건(승인 ${counts[2]}, 거절 ${counts[3]}, 그 밖 ${counts[4]}).\n지금도 효력이 있는지 다시 확인해 주세요.`
       : lineCopy(DEPLOY_BODY_LINES, line);
   });
-  const extra = evidence.slice(divider + "\n추가 자료: ".length);
-  return records.join("\n") + (extra === "없음" ? "\n\n추가 자료가 없어요." : `\n\n추가 자료(확인하지 않았어요): ${extra}`);
+  const extra = evidence.slice(divider + separator.length);
+  const extraText = extra === "없음" ? "추가 자료가 없어요." : `추가 자료(확인하지 않았어요): ${extra}`;
+  return `참고 기록\n${shown.join("\n")}\n\n${extraText}`;
 }
 
 /** 배포 본문의 알려진 다섯 줄만 표로 읽고, 저장된 자유 글은 payload와 대조해 그대로 보여 준다. */
-export function cardBodyView(body: string, payload?: Record<string, unknown> | null): { rows: [string, string][]; rest: string } {
+export function cardBodyView(body: string, payload?: Record<string, unknown> | null): { rows: [string, string][]; rest: string; literal?: true } {
   const lines = body.split("\n");
   const fields = Object.entries(DEPLOY_FIELDS);
   if (!fields.every(([key], i) => lines[i]?.startsWith(`${key}: `)) || (lines.length > fields.length && lines[fields.length] !== "")) {
@@ -69,7 +85,7 @@ export function cardBodyView(body: string, payload?: Record<string, unknown> | n
   if (at < 0) return { rows, rest };
   const before = rest.slice(0, at).split("\n").map(line => lineCopy(DEPLOY_BODY_LINES, line)).join("\n");
   const after = rest.slice(at + envelope.length).split("\n").map(line => lineCopy(DEPLOY_BODY_LINES, line)).join("\n");
-  return { rows, rest: `${before}\n\n배포 이유: ${reason}\n\n참고 기록\n${deployRecordText(evidence)}\n\n${after}` };
+  return { rows, literal: true, rest: `${before}\n\n배포 이유: ${reason}\n\n${deployRecordText(evidence)}\n\n${after}` };
 }
 
 type ApprovalBodyView = ReturnType<typeof cardBodyView> & { files?: string[][] };
@@ -79,6 +95,10 @@ const START_BODY_LINES: Record<string, string> = {
     "모델이 worktree에서 파일을 고쳐요. Orbit이 변경을 커밋하고 검사·리뷰를 거쳐 결정 카드를 만들어요. merge는 하지 않아요.",
   "후보 검사: 격리 실행 환경이 있으면 그 안에서, 적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서 검사해요. 둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요.":
     "docker 실행 환경이 있으면 그 안에서 검사해요. 이 PC 무인 실행을 허용했으면 이 PC에서 검사해요. 둘 다 없으면 검사하지 않고 보류한 뒤 알려요.",
+  "모두 멈춤이 켜지면 이 위임은 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.":
+    "모두 멈춤이 켜지면 이 위임은 시작하지 않아요. 이미 돌고 있으면 검사 전에 멈춰요.",
+  "카드를 낸 뒤 이슈·담당·모델 프로필·기본 브랜치가 바뀌면 이 카드는 낡아 적용되지 않아요.":
+    "카드를 낸 뒤 이슈, 담당, 모델 프로필 또는 기본 branch가 바뀌면 이 카드는 낡아 적용되지 않아요.",
 };
 const UNATTENDED_BODY_LINES: Record<string, string> = {
   "검사 명령은 저장소 코드(head)를 내 권한으로 실행해요 - worktree 는 보안 샌드박스가 아니에요.":
@@ -119,8 +139,13 @@ export const OBSERVE_DECISION_TEXT = "「승인하고 지금 한 번 실행」�
 const OBSERVE_RULES = "모두 멈춤·예산을 다시 확인해요. 배포 권한은 없고 AWS 는 읽기만 해요.";
 const OLD_OBSERVE_FOOTER = "\n\n승인을 적용한 뒤 사람이 '한 번 실행' 을 누르면 한 번만 실행해요. " + OBSERVE_RULES;
 const OLD_OBSERVE_APPLIED = "사람 승인이 적용됐어요. 아직 실행하지 않았어요 - 카드의 '한 번 실행' 을 누르면 모두 멈춤·예산을 다시 보고 한 번만 실행해요.";
+const UNATTENDED_APPLIED: Record<string, string> = {
+  "무인 로컬 실행을 켰어요": "이 PC 무인 실행을 허용했어요",
+  "무인 로컬 실행을 껐어요": "이 PC 무인 실행 허용을 껐어요",
+};
 
 export function applyResultText(kind: string | undefined, text: string): string {
+  if (kind === "unattended-local") return lineCopy(UNATTENDED_APPLIED, text);
   return kind === "observe-action" && text === OLD_OBSERVE_APPLIED
     ? "사람 승인을 적용했어요. 실행 결과는 이 카드에서 확인해 주세요." : text;
 }
@@ -172,7 +197,9 @@ export function approvalBodyView(kind: string, body: string, payload?: Record<st
     const matches = header.flatMap((line, i) => line.startsWith(prefix) ? [i] : []);
     if (matches.length !== 1) return fallback;
     const index = matches[0]!;
-    const value = header[index]!.slice(prefix.length);
+    const raw = header[index]!.slice(prefix.length);
+    const value = kind === "delegate-start" && key === "저장소"
+      ? raw.replace(/^(.+ · )기본 브랜치 (\S+ 의 커밋 [a-f0-9]{12} 에서 시작)$/, "$1기본 branch $2") : raw;
     if (value.trim() === "") return fallback;
     const runSummary = kind === "skill-activate" && key === "출처" ? /^run (run-[A-Za-z0-9-]{1,80}) 의 요약\(모델이 쓴 글 - 자료일 뿐\)$/.exec(value) : null;
     rows.push([key, runSummary ? `실행 ${runSummary[1]}의 요약이에요. 모델이 쓴 참고 자료예요.` : value]);
