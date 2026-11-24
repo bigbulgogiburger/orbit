@@ -143,7 +143,9 @@ test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 
       const group = all.find((n) => n.type === "ListGroup" && n.props.title === "기다리는 결정")!;
       const shared = nodes(group.children).find((n) => typeof n.type === "function");
       assert.ok(typeof shared?.type === "function");
-      assert.ok(nodes(shared.type(shared.props)).some((n) => n.type === "ListRow" && n.props.href === attention.items[0]!.href && n.props.title === "바뀐 내용"));
+      const row = nodes(shared.type(shared.props)).find(n => n.props.className === "d-row");
+      assert.match(text(row), /바뀐 내용/);
+      assert.ok(nodes(row?.children).some(n => n.type === "a" && n.props.href === attention.items[0]!.href));
     }
   }
 });

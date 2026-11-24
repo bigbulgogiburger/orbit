@@ -44,13 +44,11 @@ test("ORB-325 1·10 머리 바로 아래 이유 줄(p)은 단추들 아래 오�
   formActionsAround(ui("pages/heartbeat.tsx"), "<CalendarClock /> 점검 추가");
 });
 
-test("ORB-325 2 홈 요약 숫자: 좁은 폭(세 칸 격자)에서도 칸 테두리 안에 - 이름은 짧게, 칸은 글 길이만큼 넓어지지 않는다", () => {
-  // ORB-363: 요약 칩(SummaryPill)이 숫자(Stat) 셋으로 바뀌었다. 뜻은 같다 - 좁은 폭에서 이름·덧붙임이 칸 밖으로 넘치지 않는다.
+test("ORB-325 2 홈 거르기 칩은 좁은 폭에서 줄바꿈하고 짧은 이름과 개수만 보여요", () => {
   const h = ui("pages/home.tsx");
-  const stat = h.slice(h.indexOf("function StatFilter"), h.indexOf("/** 모니터링이 만든 이슈"));
-  assert.match(stat, /<div onClickCapture=\{go\} className=\{cn\("min-w-0 rounded-lg sm:w-44"/, "칸(격자 칸)이 글 길이만큼 넓어진다");
-  assert.match(h, /<div className="-mt-3 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="기다리는 일 요약">/);
-  assert.doesNotMatch(h, /label=\{`[^`]*\$\{/, "숫자 이름에 수를 이어 붙인 긴 글('막힘·미확인 항목 15 · 알림 55')이 남았다");
+  assert.match(ui("index.css"), /\.home-chip \{[^}]+display: inline-flex;[^}]+min-height: 32px;/);
+  assert.match(h, /<div className="flex flex-wrap gap-2" role="group" aria-label="홈 거르기">/);
+  assert.doesNotMatch(h, /<FeedChip[^\n]+\slabel=\{`[^`]*\$\{/, "칩 이름 안에 개수와 분류가 겹치면 줄이 넓어진다");
   // 덧붙임(hint)은 Stat 이 한 줄 말줄임 + title 로 그린다(공용 부품)
   assert.match(ui("components/common.tsx"), /<span className="min-w-0 truncate text-xs text-subtle-foreground" title=\{typeof hint === "string" \? hint : undefined\}>\{hint\}<\/span>/);
 });

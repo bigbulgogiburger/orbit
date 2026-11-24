@@ -107,7 +107,7 @@ test("ORB-326 덧붙임 1 홈 소식: 사람이 받은 카드의 '누가'는 리
     cleanup();
   }
   const home = read("ui/src/pages/home.tsx");
-  assert.match(home, /author: authorFor\(dir, i\.projectId, href, i\.by\),/);
+  assert.match(home, /author: authorFor\(dir, i\.projectId, href, i\.by \?\? \(i\.agentId \? `agent:\$\{i\.agentId\}` : undefined\)\),/);
   // 사람이 낸 카드면 리드를 짐작하기 전에 그 사람으로
   assert.match(home, /const who = by \? dir\.actor\(by\) : null;[^\n]*\n\s*if \(who\?\.kind === "person" && who\.id\) return \{ kind: "person", id: who\.id, name: who\.name \};/);
   assert.ok(home.indexOf('if (who?.kind === "person"') < home.indexOf("const lead = dir.leadOf(projectId);"));

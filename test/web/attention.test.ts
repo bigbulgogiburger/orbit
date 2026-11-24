@@ -72,6 +72,14 @@ test("승인 카드: 열린 카드는 답할 수 있는 사람(owner·구성원 
   assert.deepEqual((await decideOf(outsider)), [], "구성원이 아닌 approver 에게 이 프로젝트 결정이 왔다");
   assert.equal((await decideOf(owner))[0]?.mark, "◆ 결정");
   assert.match((await decideOf(owner))[0]?.why ?? "", /권장: 보류/);
+  const ws = await serve(app);
+  const viewApi = client(ws, await login(app, ws, viewer.id));
+  const feed = await viewApi.get("/api/attention");
+  assert.equal(feed.status, 200);
+  assert.deepEqual((feed.json as { readOnlyDecisions: AttentionItem[] }).readOnlyDecisions.map(i => i.href), [`#/approvals/${card.id}`]);
+  assert.equal((await viewApi.get(`/api/approvals/${card.id}`)).status, 200);
+  assert.equal((await viewApi.post(`/api/approvals/${card.id}/answer`, { answer: "approve", seenViewHash: card.viewHash })).status, 403);
+  assert.equal((await viewApi.post(`/api/approvals/${card.id}/apply`, {})).status, 403);
 
   receiveApproval(app, { id: card.id, answer: "approve", personId: owner.id, seenViewHash: card.viewHash, channel: "web", identityVerified: true });
   for (const who of [owner, viewer, outsider]) {
@@ -129,10 +137,12 @@ test("git 카드: 증거가 모이면 decide → 발급 후 decide(질문) → �
 
   assert.deepEqual((await repoItems(owner)).map((i) => [i.kind, i.why]), [["decide", "증거가 모였어요 - 결정 카드를 받으세요"]]);
   assert.deepEqual((await repoItems(viewer)), [], "viewer 에게 git 결정이 왔다");
+  assert.equal((await attention(app, viewer)).readOnlyDecisions, undefined, "발급 전의 카드는 열람 줄이 아니다");
 
   (await issueGitCard(app, s.dir, "t"));
   assert.deepEqual((await repoItems(owner)).map((i) => [i.kind, i.why]), [["decide", "이 변경을 merge 할지 정해 주세요"]] /* ORB-432: 카드 글(해시)은 그대로, 홈 피드에서만 새 말 */);
   assert.deepEqual((await repoItems(viewer)), []);
+  assert.deepEqual((await attention(app, viewer)).readOnlyDecisions?.map(i => [i.kind, i.why]), [["decide", "이 변경을 merge 할지 정해 주세요"]]);
 
   const st = (await cardState(app, s.dir));
   (await answerGitCard(app, p.id, s.dir, owner, { answer: "approve", seenViewHash: st.viewHash, cardId: st.cardId }));

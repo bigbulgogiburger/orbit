@@ -5,6 +5,7 @@ import { activityVisible, type ActivityResponse, type ActivityRun } from "@/lib/
 import { activityViewKey } from "@/lib/activity-view";
 
 const noRuns: ActivityRun[] = [];
+const unreadable = new Error("활동 목록을 확인하지 못했어요.");
 const subscribers = new Set<() => void>();
 let timer: ReturnType<typeof setInterval> | undefined;
 
@@ -69,10 +70,12 @@ export function useActivity() {
     reload();
   }, [live, reload, sessionChanged]);
 
-  const connected = live === "on" && !sessionChanged && api.error === null
+  const valid = Array.isArray(api.data?.runs);
+  const error = api.error ?? (api.data !== undefined && !valid ? unreadable : null);
+  const connected = live === "on" && !sessionChanged && valid && error === null
     && (needsReadAfter.current === null || (readOrder ?? 0) > needsReadAfter.current);
-  const rows = sessionChanged ? noRuns : api.data?.runs ?? noRuns;
+  const rows = !sessionChanged && valid ? api.data!.runs : noRuns;
   const transitionKey = useActivityClock(now => rows.map(run => activityViewKey(run, now, connected)).join("|"));
   const runs = useVisibleActivity(rows);
-  return { ...api, connected, runs, transitionKey };
+  return { ...api, error, connected, disconnected: live === "off", runs, transitionKey };
 }

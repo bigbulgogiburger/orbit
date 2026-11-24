@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import { chipValue, knownActivity } from "./home-render.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
@@ -256,6 +257,7 @@ function home(dir: object) {
     "@/hooks/use-permit": { usePermit: () => ({ why: () => null, whyCreate: () => null }) },
     "@/hooks/use-api": { useApi: () => loaded({ channels: [], runs: [], notifications: [] }) },
     "@/hooks/use-route": { useQueryState: () => ["all", noop] },
+    "@/hooks/use-activity": { useActivity: () => knownActivity },
     "@/lib/store": { useStore: () => null },
   }).render();
 }
@@ -336,11 +338,13 @@ test("FX 2: 다른 branch의 진행 표시는 숨기고 같은 저장소의 두 
 
 test("OD4·RV3-B5: 오래된 대기열이면 결정 숫자와 적용 대기 보조 글을 함께 숨겨요", () => {
   const attention = { items: [{ kind: "apply", projectId: project.id, href: "#/approvals/a", title: "카드", why: "답 접수" }], summary: { running: 0 } };
-  const stat = (attentionStale: boolean) => home({ attention, attentionStale }).find((n) => n.type === "Stat")!.props;
-  assert.equal(stat(false).value, 1);
-  assert.equal(stat(false).hint, "적용 대기 1");
-  assert.equal(stat(true).value, null);
-  assert.equal(stat(true).hint, undefined);
+  const view = (attentionStale: boolean) => home({ attention, attentionStale });
+  const chip = (nodes: Node[]) => nodes.find(n => n.props["data-feed"] === "decide")!;
+  const hint = (view: Node[]) => nodes(view.find(n => n.type === "ListGroup" && n.props.title === "결정")?.props.action).find(n => n.type === "StateBadge" && n.props.k === "answered")?.props.text;
+  assert.equal(chipValue(chip(view(false))), 1);
+  assert.equal(hint(view(false)), "적용 대기 1");
+  assert.equal(chipValue(chip(view(true))), null);
+  assert.equal(hint(view(true)), undefined);
 });
 
 test("RV3-M3: 모니터링 세부 목록을 기다리거나 못 읽어도 아는 수와 모두 보기 길이 남아요", () => {

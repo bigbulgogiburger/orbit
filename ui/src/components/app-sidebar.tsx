@@ -1,5 +1,5 @@
 // 왼쪽 사이드바 — 묶음(오늘·일·조직·설정)과 개수 뱃지, 담당 에이전트 미니 목록, 내 정보.
-// 좁은 화면(768px 아래)에서는 shadcn Sidebar 가 시트(Sheet)로 바뀐다.
+// 1024px 아래에서는 같은 메뉴가 서랍에 들어간다.
 import type { ComponentType, ReactNode } from "react";
 import { Activity, Bot, BrainCircuit, FolderGit2, Headset, HeartPulse, History, House, ListTodo, Lock, NotebookPen, Send, Server, Sparkles, Stamp, Target, Users, Wallet } from "lucide-react";
 import { Ticket } from "lucide-react";
@@ -19,11 +19,16 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 import { OrbitLogo } from "@/components/brand";
+import { When } from "@/components/common";
 import { Mascot, PersonAvatar } from "@/components/mascot";
+import { RunLine } from "@/components/run-line";
+import { useActivity } from "@/hooks/use-activity";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { useRoute } from "@/hooks/use-route";
 import { homeWaitingCount } from "@/lib/empty";
 import { PERSON_ROLE } from "@/lib/labels";
+import { waitsOn } from "@/lib/pickup";
+import type { ActivityRun } from "@/lib/activity";
 import { sessionChangeStore, sessionStore, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
 
@@ -99,7 +104,8 @@ export function AppSidebar() {
   const changed = useStore(sessionChangeStore) !== null;
   const { setOpenMobile, isMobile } = useSidebar();
   const att = dir.countReady.attention ? dir.attention : undefined;
-  const waiting = att === undefined ? undefined : homeWaitingCount(att.items);
+  const queue = [...att?.items ?? [], ...att?.readOnlyDecisions ?? []];
+  const waiting = att === undefined ? undefined : homeWaitingCount(queue);
   const approvalCount = dir.countReady.approvals ? dir.approvals.length : undefined;
   const blockedWork = dir.countReady.work ? dir.workCounts?.blocked ?? dir.work.filter((w) => w.status === "blocked").length : undefined;
   const openWork = dir.countReady.work ? dir.workCounts?.open ?? dir.work.filter((w) => w.status !== "done" && w.status !== "cancelled").length : undefined;
@@ -112,7 +118,7 @@ export function AppSidebar() {
     org: <Count n={heldAgents} tone="muted" label={`멈춘 에이전트 ${heldAgents}`} />,
     runs: <Count n={att?.summary.running} tone="muted" label={`실행 중 ${att?.summary.running}건`} />,
   };
-  const crew = dir.agents.filter((a) => a.status !== "retired").slice(0, 6);
+  const crew = changed ? [] : dir.agents.filter((a) => a.status !== "retired").slice(0, 6);
   const close = () => {
     if (isMobile) setOpenMobile(false);
   };
@@ -165,31 +171,7 @@ export function AppSidebar() {
             </SidebarMenu>
           </SidebarGroup>
         ))}
-        {crew.length > 0 && (
-          <SidebarGroup className="py-1 group-data-[collapsible=icon]:hidden">
-            <SidebarGroupLabel className="text-xs font-medium text-subtle-foreground">담당 에이전트</SidebarGroupLabel>
-            <ul className="flex flex-col gap-0.5">
-              {crew.map((a) => {
-                const mood = dir.moodOf(a);
-                return (
-                  <li key={a.id}>
-                    <a
-                      href={`#/agents/${encodeURIComponent(a.id)}`}
-                      onClick={close}
-                      className="flex items-center gap-2.5 rounded-md px-2 py-1.5 text-[13px] leading-[18px] transition-colors hover:bg-sidebar-accent"
-                    >
-                      <Mascot look={a.look} seed={a.id} mood={mood} size={28} />
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium" title={a.name}>{a.name}</span>
-                        <span className="block truncate text-xs text-muted-foreground" title={MOOD_TEXT[mood]}>{MOOD_TEXT[mood]}</span>
-                      </span>
-                    </a>
-                  </li>
-                );
-              })}
-            </ul>
-          </SidebarGroup>
-        )}
+        {crew.length > 0 && <SidebarCrew crew={crew} close={close} />}
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border">
         {session && (
@@ -212,4 +194,45 @@ export function AppSidebar() {
       <SidebarRail />
     </Sidebar>
   );
+}
+
+function SidebarCrew({ crew, close }: { crew: ReturnType<typeof useDir>["agents"]; close: () => void }) {
+  const dir = useDir();
+  const activity = useActivity();
+  const byAgent = new Map<string, ActivityRun>();
+  const checks = new Map<string, string>();
+  for (const run of activity.runs) {
+    if (run.agent && run.status === "running" && !byAgent.has(run.agent.id)) byAgent.set(run.agent.id, run);
+  }
+  for (const run of dir.runs) {
+    if (run.agentId && run.kind === "watch" && run.status === "succeeded" && run.endedAt && run.endedAt > (checks.get(run.agentId) ?? "")) {
+      checks.set(run.agentId, run.endedAt);
+    }
+  }
+  return <SidebarGroup className="py-1 group-data-[collapsible=icon]:hidden">
+    <SidebarGroupLabel className="text-xs font-medium text-subtle-foreground">담당 에이전트</SidebarGroupLabel>
+    <ul className="flex flex-col gap-0.5">
+      {crew.map(a => {
+        const run = byAgent.get(a.id);
+        const mood = dir.moodOf(a);
+        const face = mood === "working" ? "unknown" : mood;
+        const waiting = mood === "waiting" && !dir.attentionStale
+          ? dir.attention?.items.filter(i => i.kind === "decide" && waitsOn(a, i)).length : undefined;
+        const label = mood === "working" ? "움직임 확인 못 함" : waiting ? `결정을 기다려요 · ${waiting}건` : MOOD_TEXT[face];
+        const checked = mood === "idle" ? checks.get(a.id) : undefined;
+        return <li key={a.id}>
+          <a href={`#/agents/${encodeURIComponent(a.id)}`} onClick={close} className="block rounded-md hover:bg-sidebar-accent">
+            {run ? <RunLine run={run} connected={activity.connected} variant="mini" /> : <span className="run-line run-line--mini">
+              <span className="rl-orb mascot-still"><Mascot look={a.look} seed={a.id} mood={face} size={24} /></span>
+              <span className="rl-who">
+                <span className="rl-name"><span title={a.name}>{a.name}</span></span>
+                <span className="rl-sub">{label}{checked && <> · <When iso={checked} /> 점검</>}</span>
+              </span>
+            </span>}
+          </a>
+        </li>;
+      })}
+    </ul>
+    <a href="#/org" onClick={close} className="mx-2 mt-1 inline-flex min-h-6 items-center text-xs text-primary hover:underline">모두 보기</a>
+  </SidebarGroup>;
 }

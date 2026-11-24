@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
+import { knownActivity } from "./home-render.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
@@ -20,6 +21,7 @@ function render(feed: Record<string, unknown>, notes: Record<string, unknown> = 
     "@/hooks/use-directory": { useDir: () => dir },
     "@/hooks/use-permit": { usePermit: () => ({ estop: {}, why: () => null, whyCreate: () => null, canCreate: () => true }) },
     "@/hooks/use-route": { useQueryState: () => ["run", () => {}] },
+    "@/hooks/use-activity": { useActivity: () => knownActivity },
     "@/hooks/use-api": { useApi: (p: string) => p.startsWith("/api/runs?") ? feed : p.startsWith("/api/notifications") ? notes : ready({ channels: [] }) },
     "@/lib/store": { useStore: () => null },
     "@/lib/setup": { showFirstSetup: () => false, setupDone: () => false },
