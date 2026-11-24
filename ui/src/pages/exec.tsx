@@ -9,6 +9,7 @@ import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons,
 import { NEED_PROJECT } from "@/lib/empty";
 import { execDeleteConfirm } from "@/lib/confirm";
 import { SpecForm } from "@/components/spec-form";
+import { sshPaste } from "@/lib/connect-paste-fields";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -264,7 +265,7 @@ function AddLocation({ onDone }: { onDone: () => void }) {
           submitLabel="장소 저장"
           fields={[
             { name: "name", label: "이름", placeholder: "build-box", required: true, mono: true },
-            { name: "host", label: "호스트", hint: "모델만 원격에서 돌고 검사는 이 PC 에서 돌아요. 격리는 아니에요", placeholder: "build.example.com", required: true, mono: true },
+            { name: "host", label: "호스트", hint: "모델만 원격에서 돌고 검사는 이 PC 에서 돌아요. 격리는 아니에요", placeholder: "build.example.com", required: true, mono: true, paste: text => sshPaste(text, "exec") },
             { name: "user", label: "사용자", placeholder: "dev", mono: true },
             { name: "port", label: "포트", type: "number", placeholder: "22" },
             { name: "remoteRoot", label: "원격 저장소 경로", hint: "같은 commit 이 있는 저장소와 비밀번호 질문 없는 접속이 필요해요", placeholder: "/srv/repo", required: true, mono: true, wide: true },

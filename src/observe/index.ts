@@ -19,6 +19,7 @@ import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } f
 import { enabledTemplate } from "./template-card.ts";
 import { PROBLEM_NEXT, type ProblemNext, type ReadResult, type Source } from "./types.ts";
 import { advanceMetrics, metricPiece, readSshWithMetrics } from "./metrics.ts";
+import { checkKeyFile } from "./key-file.ts";
 
 export * from "./store.ts";
 export * from "./transport.ts";
@@ -96,6 +97,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     s.lastAttemptAt = app.now().toISOString();
     const tpl = s.connection.kind === "cli-template" ? enabledTemplate(app, id) : undefined;
     templateId = tpl?.id ?? null;
+    await checkKeyFile(s.connection);
     const credentials = await loadCredentials(app, s, tpl?.spec);
     const beforeRead = (): void => {
       const a = admit(app, { kind: "observe", trigger: "auto", agentId: s.agentId, projectId: s.projectId, runId });

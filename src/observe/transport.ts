@@ -14,6 +14,7 @@ import type { CredentialSnapshot } from "./secrets.ts";
 import { boundedLines, logPrefix, maskJournal, MAX_LOG_BYTES } from "./group.ts";
 import type { Source } from "./types.ts";
 import type { Template } from "./types.ts";
+import { checkKeyFile } from "./key-file.ts";
 import { CLOUD_CLI, fillSlots, hasProfile, KEY_ENV, parseOutput, parseOutputPage, requireTemplate, templateHash, type SlotValues } from "./template.ts";
 import { appliedTemplate } from "./template-card.ts";
 import { AWS_PROFILE_MISSING, CLI_TEXT, CliProblemError, type CliProblemCode, isGuidedCli, loginFailed, moduleMissing, permissionDenied, profileMissing, publicAwsProfile, runOutcomeOf, ssoExpired, tagRun } from "./cli-guide.ts";
@@ -276,6 +277,8 @@ export async function scanHost(app: App, id: string, personId: string, expected?
   const want = expected === undefined || expected === null || expected === "" ? null : normalizeFingerprint(expected);
   const s = getSource(app, id);
   if (s.connection.kind !== "ssh") return bad();
+  await checkKeyFile(s.connection);
+  owner(app, personId);
   const t = s.connection.target;
   let host: string; let port: number;
   if ("alias" in t) {
