@@ -208,6 +208,7 @@ ${frame.slice(frame.indexOf("// ── 목록 줄·지금 상태 줄·칸·숫�
       if (id.startsWith("@/components/ui/")) return new Proxy({}, { get: () => button });
       if (id === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => undefined, agentOf: () => undefined }) };
       if (id === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null, projectsFor: () => [] }) };
+      if (id === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (id === "@/hooks/use-api") return { useApi: () => ({ data: undefined, error: null, reload() {} }) };
       if (id === "@/lib/store") return { sessionStore: {}, useStore: () => null, bumpChange() {} };
       if (id.startsWith("@/lib/")) return uiReq(fileURLToPath(new URL(`../../ui/src/${id.slice(2)}.ts`, import.meta.url)));

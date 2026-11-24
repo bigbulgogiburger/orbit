@@ -114,7 +114,7 @@ test("RV5: 프로젝트 상세의 저장소 붙이기는 머리와 설정 중 �
   ] as const) {
     const creates: unknown[][] = [];
     const view = screen("pages/projects.tsx", "ProjectPage", {
-      "@/hooks/use-api": { useApi: (path: string) => loaded(path.startsWith("/api/deploy/") ? { targets: [] } : { project, agents, approvals, work: [], runs: [], members: [] }) },
+      "@/hooks/use-api": { useApi: (path: string | null) => loaded(path === null ? undefined : path.startsWith("/api/deploy/") ? { targets: [] } : { project, agents, approvals, work: [], runs: [], members: [] }) },
       "@/hooks/use-directory": { useDir: () => ({ attention, people: [], projectOf: () => project, leadOf: () => undefined }) },
       "@/hooks/use-permit": { usePermit: () => ({ why: () => allowed ? null : "권한이 없어요" }) },
       "@/lib/store": { openCreate: (kind: string, options: { projectId: string }) => creates.push([kind, { ...options }]) },

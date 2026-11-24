@@ -80,7 +80,8 @@ test("FX9 SSE: 잘못된 change 데이터도 공통 다시 읽기를 예약한�
       onChange({ data });
       assert.deepEqual([...timers.keys()], [previousId + 1]);
       onChange({ data });
-      assert.deepEqual([...timers.keys()], [previousId + 2], "the second signal replaces the first timer");
+      assert.deepEqual([...timers.keys()], [previousId + 1], "the second signal must not postpone the first refresh");
+      assert.equal(timerId, previousId + 1, "a burst schedules one refresh");
       assert.equal(reads, before);
       const callback = timers.get(timerId)!;
       timers.delete(timerId);

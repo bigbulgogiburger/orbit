@@ -66,6 +66,8 @@ test("ORB-358 명령 팔레트의 프로젝트별 배포 항목은 실제 배포
   const source = read("components/command-palette.tsx");
   assert.match(source, /heading="배포"/); assert.match(source, /배포 deployment/);
   assert.match(source, /deploy=1/);
-  assert.match(read("components/deploy.tsx"), /id="deploy-panel"/);
-  assert.match(read("components/deploy.tsx"), /get\("deploy"\)===\"1\"/);
+  const deploy = read("components/deploy.tsx");
+  assert.match(deploy, /id="deploy-panel"/);
+  assert.match(deploy, /const routeQuery=new URLSearchParams\(deployRoute\.split\("\?"\)\[1\]\);\s+const deploySpot=routeQuery\.get\("deploy"\);/);
+  assert.match(deploy, /if\(deploySpot==="1"\)openDeployForm\(\);/);
 });
