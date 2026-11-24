@@ -152,6 +152,7 @@ function SshLocation({ query }: { query: URLSearchParams }) {
     }
   });
   const commitMissing = preview?.connected && preview.git && preview.hasCommit === false;
+  const missingGit = preview?.connected && !preview.git;
   const monitorHref = `#/observe/new?step=1${project ? "&project=" + enc(project) : ""}`;
   const retryCommit = () => withRequest(async () => {
     setPreview(null);
@@ -169,7 +170,12 @@ function SshLocation({ query }: { query: URLSearchParams }) {
         </details>
       </div> },
     { step: "git", label: "git 있음", state: preview?.connected ? preview.git ? "ok" : "fail" : preview ? "skip" : "wait",
-      detail: preview?.connected && !preview.git ? "이 경로에 git 저장소가 없어요." : undefined },
+      detail: missingGit ? "이 경로에 git 저장소가 없어요." : undefined,
+      next: missingGit ? "서버에서 이 저장소를 받아 둔 폴더를 적어 주세요. 아직 없으면 서버에서 git clone으로 먼저 받아 주세요." : undefined,
+      controls: missingGit && <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+        move(1);
+        requestAnimationFrame(() => document.getElementById(fid("remoteRoot"))?.focus());
+      }}>경로 고치기</Button> },
     { step: "commit", label: "같은 커밋", state: !preview ? "wait" : !preview.connected || !preview.git ? "skip"
       : preview.hasCommit === null ? "unknown" : preview.hasCommit ? "ok" : "fail",
       subtitle: preview?.hasCommit ? <><code>{preview.commitShort}</code> 을 찾았어요</> : undefined,
@@ -240,7 +246,7 @@ function SshLocation({ query }: { query: URLSearchParams }) {
     </fieldset> : <>
       <StepTest rows={rows} listRef={testList} announcement={announce || (busy ? "실행 환경을 시험하고 있어요."
         : commitMissing ? "저장할 수 있어요. 이 커밋을 서버가 받으면 실행할 수 있어요." : preview?.connected && preview.git ? "원격 저장소를 확인했어요." : "")} />
-      {step === 2 && !busy && (preview || notice) && <div><Button variant="outline" onClick={() => move(1)}>설정 고치기</Button></div>}
+      {step === 2 && !busy && !missingGit && (preview || notice) && <div><Button variant="outline" onClick={() => move(1)}>설정 고치기</Button></div>}
     </>}
     {notice && <p role="alert" className="text-sm text-bad">{notice}</p>}
   </ConnectWizard>;
