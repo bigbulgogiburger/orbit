@@ -72,9 +72,10 @@ test("ORB-299 H-19 모니터링: 연결·읽기 확인·진단·행동 카드 �
   // ORB-367: 소스 한 건이 SourceItem 으로 — 읽는 중(서버 s.reading 또는 이 화면이 보낸 요청 busy)을 한 값으로 묶었다. 이유는 그 단추 바로 아래(disabledReason).
   assert.match(o, /const reading = s\.reading === true \|\| busy;/);
   assert.match(o, /busy=\{reading\[s\.id\] === true\}/);
-  for (const marker of ["onAct={() => connect(s)}", "onAct={() => connect(s, true)}"]) {
-    assert.match(buttonWith(o, marker), /disabled=\{probeWhy !== null \|\| reading\}\s*disabledReason=\{probeWhy\}/, marker);
-  }
+  assert.match(buttonWith(o, "onAct={() => connect(s)}"), /disabled=\{probeWhy !== null \|\| reading\}\s*disabledReason=\{probeWhy\}/);
+  // #419: 「지금 읽기」는 지문 다시 확인 중에도 꺼진다 - 이유는 권한(probeWhy)이 먼저.
+  assert.match(buttonWith(o, "onAct={() => connect(s, true)}"), /disabled=\{readWhy !== null \|\| reading\}\s*disabledReason=\{readWhy\}/);
+  assert.match(o, /const readWhy = probeWhy \?\? \(fingerprintNeedsReview \? "서버 지문을 먼저 다시 확인해야 해요" : null\);/);
   assert.match(o, /const probeWhy = permit\.why\("decide", s\.projectId\) \?\? \(/);
   const actDef = /const actWhy = usePermit\(\)\.why\("decide", projectId\);/;
   gated(o, "/diagnose`", "actWhy", actDef);

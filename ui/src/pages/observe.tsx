@@ -823,7 +823,12 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   const blocked = s.status === "unreadable" || s.status === "stopped";
   const profileHidden = s.connection.kind === "cloudwatch" &&
     s.connection.auth?.kind === "profile" && s.connection.auth.name === "";
-  const hostBand = !!s.pendingHost && !sameFingerprint(s);
+  const matchingFingerprint = !!s.pendingHost && sameFingerprint(s);
+  const hostBand = !!s.pendingHost && !matchingFingerprint;
+  const fingerprintNeedsReview = s.connection.kind === "ssh" && s.status === "unreadable" &&
+    s.problemNext === "host-changed" && !matchingFingerprint;
+  // 권한 이유가 먼저 - 읽을 권한이 없는 사람에게 지문 확인을 먼저 권하지 않는다(ORB-299).
+  const readWhy = probeWhy ?? (fingerprintNeedsReview ? "서버 지문을 먼저 다시 확인해야 해요" : null);
   /** 띠의 「…열기」— 펼침과 그 설정을 열고 그 자리로. */
   const openFix = (where: "settings" | "secrets", focusUser = false) => {
     setMore(true);
@@ -835,8 +840,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
     });
   };
   const readNow = (label: string, variant: "outline" | "default" = "outline") => (
-    <ActionButton size="sm" variant={variant} disabled={probeWhy !== null || reading}
-      disabledReason={probeWhy}
+    <ActionButton size="sm" variant={variant} disabled={readWhy !== null || reading}
+      disabledReason={readWhy}
       onAct={() => connect(s, true)}
       ok={r => !r.hostKey && s.connection.kind === "ssh"
         ? { text: "서버 지문을 대조한 뒤 아래에서 확인하세요", tone: "warn" as const }
@@ -874,7 +879,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
             )}
           </span>
         )}
-        {s.connection.kind !== "cli-template" && <span className="ml-auto">{readNow("지금 읽기")}</span>}
+        {s.connection.kind !== "cli-template" && <div className="ml-auto">{readNow("지금 읽기")}</div>}
       </div>
       <div className="min-w-0 space-y-2 px-3 pb-3 break-words empty:hidden">
         {(missingSecrets || unknownSecrets) && (
@@ -901,7 +906,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
             <a href="#/org" className="underline">조직에서 담당과 보고 대상 설정</a>
           </p>
         )}
-        {s.pendingHost && sameFingerprint(s) && (
+        {matchingFingerprint && (
           <p className={LINE}>
             <span aria-hidden="true">✓</span> 받은 지문이 확인된 지문과 같아요 - 다시 확인하지 않아도 돼요.
           </p>
@@ -933,8 +938,18 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
           const pr = sourceProblem(s.problem, s.projectId);
           const nx = unreadableNext(s.problemNext, isOwner, s.connection.kind === "ssh");
           const retry = s.status === "unreadable" && pr.steps.length === 0 && nx.retry && !s.problemCode;
+          const action = s.status === "unreadable" && nx.scanHost ? (
+            <ActionButton size="sm" variant="outline" disabled={reading}
+              disabledReason={reading ? "읽기가 끝나면 지문을 다시 받을 수 있어요" : null}
+              busyLabel="지문 받는 중…"
+              onAct={() => post(`/api/observe/sources/${enc(s.id)}/scan-host`)}
+              ok="서버 지문을 받았어요"
+              after={reload}>
+              지문 다시 받기
+            </ActionButton>
+          ) : retry ? readNow("지금 다시 읽기") : undefined;
           return (
-            <Notice tone="warn" action={retry ? readNow("지금 다시 읽기") : undefined}>
+            <Notice tone="warn" action={action}>
               {pr.text.replace(/^못 읽음 [—-] /, "")}
               {nx.hint && <> {nx.hint}</>}
               {nx.open && (
