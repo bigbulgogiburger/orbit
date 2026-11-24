@@ -11,6 +11,7 @@ import { confirmHost, scanSshHostKey, SSH_HOST_SCAN_SEC, sshAddress, sshRead } f
 import { PROBLEM_NEXT, type ProblemNext, type Source } from "./types.ts";
 
 export const SSH_PROBE_STEPS = ["resolve", "tcp", "hostkey", "auth", "read"] as const;
+export const SSH_SETUP_LIMIT_MS = 75_000;
 export type SshProbeStep = {
   step: typeof SSH_PROBE_STEPS[number];
   state: "ok" | "blocked" | "skipped" | "unknown";
@@ -27,7 +28,7 @@ export const admissionBlocked = (row: SshProbeStep): void => {
 };
 
 const timeout = () => new OrbitError("HOLD", "연결 시험 시간이 지났어요", { reason: "timeout", next: "retry" });
-function waitFor<T>(work: Promise<T>, ms: number): Promise<T> {
+export function waitForSsh<T>(work: Promise<T>, ms: number): Promise<T> {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(timeout()), ms);
     work.then(resolve, reject).finally(() => clearTimeout(timer));
@@ -49,7 +50,7 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
   let source = initial;
   let address: Awaited<ReturnType<typeof sshAddress>>;
   let credentials: Awaited<ReturnType<typeof loadCredentials>>;
-  const endAt = performance.now() + 75_000;
+  const endAt = performance.now() + SSH_SETUP_LIMIT_MS;
   let deadline = endAt;
   const remaining = (): number => {
     const ms = Math.floor(deadline - performance.now());
@@ -96,7 +97,7 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
   if (!await check(0, 5_000, "resolve-failed", "connection", async () => {
     address = await sshAddress(app, source, timeoutSec());
     fresh();
-    await waitFor(dns.lookup(address.host), remaining());
+    await waitForSsh(dns.lookup(address.host), remaining());
   })) return;
   if (!await check(1, 5_000, "tcp-failed", "connection", async () => testPort(address.host, address.port, remaining()))) return;
   if (!await check(2, SSH_HOST_SCAN_SEC * 1000, "hostkey-unverified", "host", async row => {
@@ -129,8 +130,8 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
   // A slow key scan must not consume the time reserved for a requested log read.
   const authLimit = probe.read ? Math.min(32_000, endAt - performance.now() - 15_000) : 32_000;
   if (!await check(3, authLimit, "auth-unverified", "secrets", async () => {
-    await waitFor(checkKeyFile(source.connection), remaining());
-    credentials = await waitFor(loadCredentials(app, source), remaining());
+    await waitForSsh(checkKeyFile(source.connection), remaining());
+    credentials = await waitForSsh(loadCredentials(app, source), remaining());
     try {
       await sshRead(app, source, ["true"], credentials, [0], fresh, undefined, undefined, undefined, { loginOnly: true, timeoutSec });
     } catch (e) {

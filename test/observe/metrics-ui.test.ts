@@ -14,7 +14,7 @@ test("ORB-346 source creation and settings share labelled metric fields and CSRF
   assert.match(wizard, /<MetricFields value=\{metrics\} wizardIds=\{fid\}/);
   assert.match(page, /<MetricSettings sourceId=\{source.id\}/);
   assert.match(page, /s\.connection.kind === "ssh" && <MetricSummary/);
-  assert.match(wizard, /await api\("PATCH", sourcePath\(id\), \{\s*log, sudo: f\.sudo === "on", metrics/);
+  assert.match(wizard, /await waitForRead\(\(\) => api\("PATCH", sourcePath\(id\), \{\s*log, sudo: f\.sudo === "on", metrics/);
   assert.match(wizard, /Object.assign\(invalid, metricWizardErrors\(metrics\)\)/);
   assert.doesNotMatch(component, /fetch\(|—|dangerouslySetInnerHTML/);
 });

@@ -68,7 +68,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     runInNewContext(transformSync(code, { loader: file.endsWith(".tsx") ? "tsx" : "ts", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
       module, exports: module.exports, Fragment: "Fragment", URL, URLSearchParams, console, location,
       document: { getElementById: (id: string) => nodes.some(n => n.props.id === id) ? { focus: () => focused.push(id) } : null },
-      history: { replaceState() {} }, setInterval, clearInterval,
+      history: { replaceState() {} }, setInterval, clearInterval, setTimeout, clearTimeout, Date,
       requestAnimationFrame(callback: () => void) { frames.push(callback); },
       jsx: (type: Node["type"], props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
       require: (name: string) => {
@@ -144,7 +144,7 @@ const common = ["lib/route.ts", "lib/paste-connect.ts", "lib/connect-paste-field
 const jenkins = ["components/deploy-wizard.tsx", "components/connect-wizard.tsx", "components/step-test.tsx", "components/connected.tsx", "components/param-table.tsx", ...common];
 const existingTarget = { id: "old", transport: { kind: "https" }, parameters: {} };
 const wizardParts = ["lib/server-wizard.ts", "lib/connect-steps.ts", "components/connect-wizard.tsx", "components/server-fields.tsx", "components/step-test.tsx", "components/fingerprint-match.tsx", ...common];
-const monitorFiles = ["pages/observe-wizard.tsx", ...wizardParts];
+const monitorFiles = ["pages/observe-wizard.tsx", "components/connected.tsx", ...wizardParts];
 const execSource = { id: "source", projectId: "test", name: "monitor", hostKey: { fingerprint: "SHA256:" + "E".repeat(43) },
   pendingHost: null, connection: { kind: "ssh", target: { host: "example.internal", user: "deploy", auth: { kind: "agent" } } } };
 function mountExec(onPost: (path: string, body: any) => unknown) {
@@ -436,6 +436,56 @@ test("S4 manual confirmation sends one confirmation and never echoes the receive
   ui.click("읽어 보기");
   await ui.settle();
   assert.equal(writes.at(-1)?.body.read, true);
+});
+
+test("S4 fix5 a pasted matching fingerprint finishes the read and recovers a delayed save", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+  const fp = "SHA256:" + "E".repeat(43);
+  const writes: { path: string; body: any }[] = [];
+  let resolveOldSave!: (value: unknown) => void;
+  const oldSave = new Promise<unknown>(resolve => { resolveOldSave = resolve; });
+  let saves = 0;
+  const finished = { id: "src", name: "fixture", agentId: "a", projectId: "test", hostKey: { fingerprint: fp }, lastReadAt: new Date(1).toISOString(),
+    metricsEnabled: true, sample: { cpu: 10, memory: 20, disk: 30 } };
+  const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } }, {
+    onPost: (path, body) => {
+      writes.push({ path, body });
+      if (path.endsWith("/probe")) return stepReply(true, body.read);
+      if (path.endsWith("/finish-setup")) return ++saves === 1 ? oldSave : finished;
+      return { id: "src", name: "fixture", projectId: "test", connection: body.connection };
+    },
+    onApi: () => ({}),
+    onGet: path => path.endsWith("/probe") ? { step: "save-metrics", ms: 650 } : { sources: [] },
+  });
+  const text = () => ui.nodes.map(textOf).join(" ");
+  ui.paste(pasteLabel, `ssh -i /fixture/mock.pem deploy@fixture.invalid\n256 ${fp} (ED25519)`);
+  ui.click("연결 시험하기");
+  await ui.settle();
+  assert.equal(writes[1]!.body.expectedFingerprint, fp);
+  assert.equal(writes[1]!.body.read, false);
+  ui.change("서비스 이름", "shop");
+  ui.click("읽어 보기");
+  await ui.settle();
+  assert.equal(writes[2]!.body.read, true);
+  assert.equal(writes.some(w => w.path.endsWith("/confirm-host")), false);
+  assert.match(text(), /로그를 읽었어요/);
+  ui.click("연결 저장");
+  t.mock.timers.tick(1000);
+  await ui.settle();
+  assert.match(text(), /CPU·메모리·디스크 수치를 기다리고 있어요/);
+  assert.match(text(), /1\.0초/);
+  assert.doesNotMatch(text(), /로그를 읽었어요|로그를 읽고 있어요/);
+  assert.equal(ui.nodes.find(n => n.type === "Button" && n.children.includes("연결 저장"))?.props.disabled, true);
+  t.mock.timers.tick(75_000);
+  await ui.settle();
+  assert.match(text(), /시간 안에.*마치지 못했어요/);
+  resolveOldSave(finished);
+  await ui.settle();
+  assert.doesNotMatch(text(), /연결을 마쳤어요/, "a late reply does not jump away from the retry");
+  ui.click("다시 읽기");
+  await ui.settle();
+  assert.match(text(), /fixture 연결을 마쳤어요/);
+  assert.match(text(), /CPU 10%.*메모리 20%.*디스크 30%/);
 });
 
 test("ORB-412 SSH wizard returns focus to the user error and makes no write for duplicate credentials", () => {

@@ -9,7 +9,7 @@ import { listSources, openIssuesBySource, type SourceIssues } from "../../observ
 import { PROBLEM_NEXT, type Source } from "../../observe/types.ts";
 import type { CliProblemCode } from "../../observe/cli-guide.ts";
 import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSourceIds, nextReadAt, proposeAction, publicSource, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
-import { connectSource, owner, probeSshSource, sourceReading, sshProbeProgress } from "../../observe/index.ts";
+import { connectSource, finishSshSource, owner, probeSshSource, sourceReading, sshProbeProgress } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";
 import { type Ctx, route } from "../router.ts";
 
@@ -116,9 +116,8 @@ route("POST", "/api/observe/sources/:id/probe", async (c) => {
   return { ...await publicSource(c.app, r), nextReadAt: nextReadAt(c.app, r) };
 });
 route("POST", "/api/observe/sources/:id/finish-setup", async c => {
-  owner(c.app, c.person.id);
   const id = c.params.id!;
-  const source = await readSource(c.app, id, false, "human", undefined, true);
+  const source = await finishSshSource(c.app, id, c.person.id);
   if (source.setupPending) throw new OrbitError("HOLD", "첫 로그를 읽지 못했어요. 읽기 시험을 다시 해 주세요");
   const { name, agentId, projectId, hostKey, lastReadAt, readResult, metrics, metricState } = source;
   return { id, name, agentId, projectId, hostKey: fingerprintOnly(hostKey), lastReadAt, readResult,

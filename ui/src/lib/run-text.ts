@@ -1,6 +1,7 @@
 // 실행 기록 글(ORB-255) — 서버는 결과·사유를 코드(JENKINS_FAILURE·unreadable…)로 남긴다. 화면은 여기서 한국어 문장으로 바꾸고
 // 원래 코드는 작은 보조 표지로만 보인다(문의할 때 쓰도록). React 없는 순수 함수(시험이 직접 import).
 import { runKindText } from "./clarify.ts";
+import { sshFailureCopy } from "./connect-steps.ts";
 import { deployErrorText } from "./deploy-text.ts";
 import { localizeDayStarts } from "./format.ts";
 import { josa } from "./plain.ts";
@@ -214,8 +215,7 @@ function runLineRaw(r: R): RunLine {
   const failedish = r.status === "failed" || r.status === "cancelled" || r.status === "held";
   const deploy = r.refs?.deploy === true;
   const connectionTest = r.refs?.observe === true && r.refs.operation === "probe";
-  const say = (c: string): string | null => connectionTest && c === "hostkey-timeout" ? "서버가 값을 보내기 전에 시간이 다 됐어요."
-    : connectionTest && c === "timeout" ? "서버 연결 시험 시간이 다 됐어요." : codeText(c, deploy);
+  const say = (c: string): string | null => (connectionTest ? sshFailureCopy(c)?.text : undefined) ?? codeText(c, deploy);
   const rawReason = failedish ? (r.error ?? "").trim() : "";
   let text: string;
   let code: string | null = null;

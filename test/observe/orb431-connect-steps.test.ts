@@ -109,6 +109,88 @@ test("S4 unfinished sources survive reload without regular reads and finish only
   assert.equal(((await disposable.api.get("/api/observe/sources")).json as { sources: unknown[] }).sources.length, 0);
 });
 
+test("S4 fix5 pasted and manual confirmation run the same log trial and expose the later metric wait", async t => {
+  for (const paste of [true, false]) {
+    const w = await fixture(t, undefined, false, true);
+    const probe = w.path + "/probe";
+    const first = (await w.api.post(probe, { steps: true, read: false, ...(paste ? { expectedFingerprint: fingerprint } : {}) })).json as Reply;
+    assert.equal(first.steps[2]?.reason, paste ? "ok" : "host-unconfirmed");
+    if (!paste) {
+      assert.deepEqual(w.calls, ["hostkey"]);
+      assert.equal((await w.api.post(w.path + "/confirm-host", { fingerprint })).status, 200);
+      assert.equal((await w.api.post(probe, { steps: true, read: false })).status, 200);
+    }
+    const metrics = { enabled: true, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 };
+    assert.equal((await w.api.patch(w.path, { metrics })).status, 200);
+    const trial = (await w.api.post(probe, { steps: true, read: true })).json as Reply;
+    assert.equal(trial.steps[4]?.state, "ok");
+    assert.equal(getSource(w.app, w.id).lastReadAt, null);
+
+    const letDiskFinish = deferred();
+    const logStarted = deferred();
+    const letLogFinish = deferred();
+    let cpu = 0;
+    const commands: string[] = [];
+    injectTool(w.app, async (cli, args) => {
+      assert.equal(cli, "ssh");
+      const command = args.at(-1)!;
+      commands.push(command);
+      if (command.startsWith("'tail'")) { logStarted.resolve(); await letLogFinish.promise; }
+      if (command.startsWith("'df'")) await letDiskFinish.promise;
+      const stdout = command.includes("/proc/stat") ? `cpu ${10 + ++cpu} 0 0 ${99 + cpu}\n`
+        : command.includes("/proc/meminfo") ? "MemTotal: 100 kB\nMemAvailable: 80 kB\n"
+        : command.startsWith("'df'") ? "Filesystem 1024-blocks Used Available Capacity Mounted on\nroot 100 30 70 30% /\n" : marker;
+      return { started: true, exitCode: 0, stdout, stderr: "", timedOut: false, truncated: false, bytes: Buffer.from(stdout) };
+    });
+    const saving = w.api.post(w.path + "/finish-setup");
+    try {
+      await Promise.race([logStarted.promise, saving]);
+      assert.equal(((await w.api.get(probe)).json as { step: string }).step, "save-log");
+      letLogFinish.resolve();
+      let progress;
+      for (let count = 0; count < 30; count++) {
+        progress = (await w.api.get(probe)).json as { step: string; ms: number };
+        if (progress.step === "save-metrics") break;
+        await delay(10);
+      }
+      assert.equal(progress?.step, "save-metrics");
+      assert.equal(getSource(w.app, w.id).setupPending, true, "the draft stays pending while save is in progress");
+      assert.equal(getSource(w.app, w.id).lastReadAt, null);
+    } finally { letLogFinish.resolve(); letDiskFinish.resolve(); await saving; }
+    const response = await saving;
+    assert.equal(response.status, 200, response.text);
+    const complete = response.json as { lastReadAt?: string; sample?: { cpu: number; memory: number; disk: number } };
+    assert.ok(complete.lastReadAt);
+    assert.deepEqual(complete.sample && [complete.sample.cpu, complete.sample.memory, complete.sample.disk], [50, 20, 30]);
+    assert.equal(getSource(w.app, w.id).setupPending, undefined);
+    assert.equal(commands.filter(c => c.includes("/proc/stat")).length, 2);
+    assert.deepEqual((await w.api.get(probe)).json, { step: null, ms: 0 });
+  }
+});
+
+test("S4 fix5 a first log read over the save deadline leaves the draft retryable", async t => {
+  const w = await fixture(t, undefined, false, true);
+  const probe = await w.api.post(w.path + "/probe", { steps: true, read: true, expectedFingerprint: fingerprint });
+  assert.equal((probe.json as Reply).steps[4]?.state, "ok");
+  let now = performance.now();
+  t.mock.method(performance, "now", () => now);
+  let expire = true;
+  injectTool(w.app, async (cli, args) => {
+    assert.equal(cli, "ssh");
+    assert.match(args.at(-1)!, /tail/);
+    if (expire) now += 75_000;
+    return { started: true, exitCode: 0, stdout: marker, stderr: "", timedOut: false, truncated: false, bytes: Buffer.from(marker) };
+  });
+  const stopped = await w.api.post(w.path + "/finish-setup");
+  assert.equal(stopped.status, 409, stopped.text);
+  assert.match(stopped.text, /timeout/);
+  assert.equal(getSource(w.app, w.id).setupPending, true);
+  assert.equal(getSource(w.app, w.id).lastReadAt, null);
+  expire = false;
+  assert.equal((await w.api.post(w.path + "/finish-setup")).status, 200);
+  assert.equal(getSource(w.app, w.id).setupPending, undefined);
+});
+
 test("S4 fix4 Windows-style keyscan returns its first key in about six seconds", { timeout: 40_000 }, async t => {
   const w = await fixture(t);
   const scanLimits: number[] = [];
