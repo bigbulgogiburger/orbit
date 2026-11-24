@@ -5,11 +5,12 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { activityVisible, type ActivityRun } from "../../ui/src/lib/activity.ts";
 import { activityViewKey } from "../../ui/src/lib/activity-view.ts";
+import { apiHarness } from "../helpers/use-api-mock.ts";
 
 const source = readFileSync(new URL("../../ui/src/hooks/use-activity.ts", import.meta.url), "utf8");
 const code = transformSync(source, { loader: "ts", format: "cjs" }).code;
 
-function fixture() {
+function fixture(readApi?: () => ReturnType<ReturnType<typeof apiHarness>["render"]>) {
   const start = Date.parse("2026-11-24T05:00:00.000Z");
   const at = (seconds: number) => new Date(start + seconds * 1000).toISOString();
   const run: ActivityRun = {
@@ -68,7 +69,7 @@ function fixture() {
             return prev;
           },
         };
-        case "@/hooks/use-api": return { nextReadOrder: () => ++order, useApi(path: string) { assert.equal(path, "/api/activity"); return api; } };
+        case "@/hooks/use-api": return { nextReadOrder: () => ++order, useApi(path: string) { assert.equal(path, "/api/activity"); return readApi?.() ?? api; } };
         case "@/lib/store": return { liveStore, sessionChangeStore, useStore: (store: symbol) => store === liveStore ? live : sessionChanged };
         case "@/lib/activity": return { activityVisible };
         case "@/lib/activity-view": return { activityViewKey };
@@ -86,7 +87,7 @@ function fixture() {
     return result;
   };
   return {
-    draw, api, cleanups,
+    draw, api, cleanups, start, run,
     setLive(value: string) { live = value; },
     changeSession() { sessionChanged = {}; },
     clock(seconds: number, fresh = false) {
@@ -185,6 +186,45 @@ test("hidden activity waits until visible and terminal or empty lists never poll
   assert.equal(f.rechecks(), 1);
 });
 
+test("RF1 MC: 실행 중에 활동 알림이 빠져도 10초에 다시 읽고 12초 안에 완료해요", async () => {
+  const h = apiHarness();
+  const activityPath = "/api/activity";
+  const otherPath = "/api/slow-page";
+  const other = h.mount();
+  const f = fixture(() => h.render(activityPath));
+  h.advance(f.start);
+  other.render(otherPath); // 다른 화면의 읽기는 일부러 끝내지 않아요.
+  f.draw(true);
+  h.of(activityPath)[0]!.resolve({ runs: [f.run] });
+  await new Promise(setImmediate);
+  f.draw();
+  let completedAt = 0;
+  let maxGap = 0;
+  let completed = 1;
+  const started: number[] = [];
+  for (let second = 1; second <= 34; second++) {
+    h.advance(1000);
+    if (second <= 3) h.bumpActivity!();
+    f.clock(second);
+    f.draw();
+    // recheck를 예약한 렌더 뒤 useApi의 읽기 효과가 시작돼요.
+    f.draw();
+    const pending = h.of(activityPath);
+    if (pending.length > started.length + 1) started.push(second);
+    if (pending.length > completed && (second <= 3 || [14, 24, 34].includes(second))) {
+      pending[completed++]!.resolve({ runs: [f.run] });
+      await new Promise(setImmediate);
+      maxGap = Math.max(maxGap, second - completedAt);
+      completedAt = second;
+    }
+    assert.equal(f.draw().connected, true, `${second}초에 활동 상태가 모름으로 바뀌었어요`);
+  }
+  assert.equal(completed, 7);
+  assert.equal(maxGap, 11);
+  assert.deepEqual(started, [1, 2, 3, 13, 23, 33]);
+  assert.equal(h.of(otherPath).length, 1);
+  f.cleanups.forEach(cleanup => cleanup());
+});
 test("a sustained SSE burst cannot postpone the first shared activity read", () => {
   const main = readFileSync(new URL("../../ui/src/main.tsx", import.meta.url), "utf8");
   const connect = main.slice(main.indexOf("function connect()"), main.indexOf("/** 다른 탭에서 로그인이 바뀐 옛 탭"));
@@ -193,10 +233,12 @@ test("a sustained SSE burst cannot postpone the first shared activity read", () 
   let now = 0;
   let timerId = 0;
   const reads: number[] = [];
+  const globalReads: number[] = [];
   runInNewContext(transformSync(connect, { loader: "ts" }).code + "\nconnect()", {
     es: null,
     EventSource: class { addEventListener(name: string, fn: (event: { data: string }) => void) { events.set(name, fn); } },
-    bumpChange: () => reads.push(now),
+    bumpActivity: () => reads.push(now),
+    bumpChange: () => globalReads.push(now),
     setTimeout(cb: () => void, ms: number) { timers.set(++timerId, { at: now + ms, cb }); return timerId; },
     clearTimeout(id: number) { timers.delete(id); },
   });
@@ -213,6 +255,15 @@ test("a sustained SSE burst cannot postpone the first shared activity read", () 
   assert.deepEqual(reads, [250, 500, 750]);
   advance(1000);
   assert.deepEqual(reads, [250, 500, 750, 1000]);
+  assert.deepEqual(globalReads, [], "activity 신호 20개가 전역 다시 읽기를 일으켰어요");
+  for (const topics of [["activity", "work"], ["card", "activity"], ["project"]]) {
+    const firstSignalAt = now;
+    for (const topic of topics) events.get("change")!({ data: JSON.stringify({ topic }) });
+    advance(firstSignalAt + 250);
+    assert.equal(globalReads.at(-1), now);
+  }
+  assert.deepEqual(globalReads, [1250, 1500, 1750]);
+  assert.deepEqual(reads, [250, 500, 750, 1000], "전역 신호가 있으면 활동만 따로 다시 읽지 않아요");
 });
 
 test("activity treats an omitted run list as unreadable and a read empty list as known empty", () => {

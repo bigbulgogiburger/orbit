@@ -732,7 +732,7 @@ test("화면 소스: 한 확인 창에서 얼린 해시로 답과 적용, 바뀐
   assert.deepEqual(checks(adapter, adapterChecks), []);
   assert.match(machine, /await write\(frozen\.v\)/);
   assert.match(machine, /confirmationChanged\(attempt\?\.frozen/);
-  const dialogChecks = [/<AlertDialog open=\{asking\}/, /machine\.cardChanged\(confirmHash\);/, /machine\.confirm\(confirmHash\)/];
+  const dialogChecks = [/<AlertDialog open=\{asking\}/, /machine\.cardChanged\(confirmHash\);/, /machine\.confirm\(confirmHash, needsReview \? humanReview : undefined\)/];
   assert.deepEqual(checks(panel, dialogChecks), []);
   const approveConfirm = [/primary=\{\{ \.\.\.primary, confirm: followUp \}\}/];
   assert.deepEqual(checks(approval, approveConfirm), []);

@@ -48,7 +48,8 @@ function sidebar(data: Partial<typeof loaded>, errors: string[] = []) {
   return { nodes, nav: module.exports.NAV, badges: nodes.filter(n => n.type === "SidebarMenuBadge") };
 }
 const loaded = {
-  "/api/attention": { items: [{ kind: "decide", href: "#/approvals/a" }, { kind: "blocked", href: "#/work/b" }], summary: { projects: 3, running: 1 } },
+  "/api/attention": { items: [{ kind: "decide", href: "#/approvals/a" }, { kind: "blocked", href: "#/work/b" }],
+    summary: { projects: 3, running: 1 }, readOnlyDecisions: undefined as { kind: string; href: string }[] | undefined },
   "/api/approvals?status=open&status=answered": { approvals: [{}, {}] },
   "/api/work": { items: [], counts: { open: 502, blocked: 7 } },
   "/api/agents?all=1": { agents: [{ status: "active", holds: ["budget"] }] },
@@ -58,7 +59,7 @@ test("ORB-362 shell: sidebar counts hide before loading and on failure, includin
   assert.equal(sidebar({}).badges.length, 0);
   assert.equal(sidebar(loaded).badges.length, 6);
   assert.equal(sidebar(loaded, Object.keys(loaded)).badges.length, 0);
-  assert.equal(sidebar({ "/api/attention": { items: [], summary: { projects: 0, running: 0 } }, "/api/approvals?status=open&status=answered": { approvals: [] }, "/api/work": { items: [], counts: { open: 0, blocked: 0 } }, "/api/agents?all=1": { agents: [] } }).badges.length, 0);
+  assert.equal(sidebar({ "/api/attention": { items: [], summary: { projects: 0, running: 0 }, readOnlyDecisions: undefined }, "/api/approvals?status=open&status=answered": { approvals: [] }, "/api/work": { items: [], counts: { open: 0, blocked: 0 } }, "/api/agents?all=1": { agents: [] } }).badges.length, 0);
 });
 
 test("ORB-362 shell: counts are tabular 12px numbers, only home and approvals have primary color", () => {
@@ -71,6 +72,15 @@ test("ORB-362 shell: counts are tabular 12px numbers, only home and approvals ha
   const work = badges.find(b => String(b.props["aria-label"]).includes("열린 이슈"))!;
   assert.equal(work.children.at(-1), 502);
   assert.match(work.props["aria-label"], /막힌 이슈 7건/);
+});
+
+test("RF1 B4: sidebar counts only actionable items even when the viewer can open decisions", () => {
+  const base = loaded["/api/attention"];
+  const readOnlyDecisions = [{ kind: "decide", href: "#/approvals/read" }];
+  const waiting = (items: typeof base.items) => sidebar({ "/api/attention": { ...base, items, readOnlyDecisions } })
+    .badges.find(b => /^볼 일/.test(b.props["aria-label"]));
+  assert.equal(waiting([]), undefined);
+  assert.equal(waiting(base.items)?.props["aria-label"], "볼 일 1건");
 });
 
 test("ORB-362 shell: navigation labels and order are preserved", () => {

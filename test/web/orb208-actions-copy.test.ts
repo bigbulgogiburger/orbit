@@ -37,6 +37,7 @@ import * as labels from "../../ui/src/lib/labels.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
+import { createOneAct } from "../../ui/src/lib/one-act.ts";
 const opts = [{ answer: "approve", label: "승인", effect: "넓혀요" }, { answer: "reject", label: "거절", effect: "거절해요" }, { answer: "hold", label: "보류", effect: "기다려요" }];
 function page(fields: Record<string, unknown> = {}, role = "owner") {
  const sent: any[] = []; const a = { id: "a", cardId: "c", viewHash: "hash", version: 1, status: "open", title: "제목", body: "## 옛 요청입니다\n- 그대로입니다", options: opts, canAnswer: true, canApply: true, kind: "brain-permission", payload: {}, ...fields };
@@ -61,6 +62,42 @@ test("추천 보류와 주 승인, 보류·거절을 다 확인할 수 있어요
   assert.equal(p.recommendation.label, "보류");
   assert.equal(p.primary.label, "승인하고 적용");
   assert.equal(p.defer.label, "보류"); assert.equal(p.reject.label, "거절");
+});
+test("RF1 B3: 공수 확정은 승인할 때만 확인 창을 열어요", () => {
+  for (const status of ["open", "answered"]) {
+    const p = panel({ kind: "time-confirm", status, answer: status === "answered" ? "approve" : null });
+    assert.equal(p.primary.confirm?.label, "확정");
+    assert.match(p.primary.confirm?.body, /확정한 공수 기록은 고칠 수 없어요/);
+    assert.equal(p.defer?.confirm, undefined);
+    assert.equal(p.reject?.confirm, undefined);
+  }
+  for (const answer of ["hold", "reject"]) {
+    assert.equal(panel({ kind: "time-confirm", status: "answered", answer }).primary.confirm, undefined);
+  }
+  assert.equal(panel({ kind: "skill-activate" }).primary.confirm, undefined);
+});
+test("RF1 B3: 공수 확정 창을 취소하면 요청이 없고 확인하면 접수와 적용을 한 번씩 보내요", async () => {
+  const { a } = page({ kind: "time-confirm" });
+  const calls: { path: string; body: unknown }[] = [];
+  let live = { ...a, answer: null as string | null };
+  const panel = nodes(approvalDecision(a, "owner", {
+    get: async <T>() => live as T,
+    post: async <T>(path: string, body?: unknown) => {
+      calls.push({ path, body });
+      live = { ...live, answer: "approve", status: path.endsWith("/answer") ? "answered" : "applied" };
+      return live as T;
+    },
+  })).find(n => n.type === "DecidePanel")!.props;
+  const machine = createOneAct(() => {});
+  await machine.press(panel.viewHash, panel.primary.action, !!panel.primary.confirm);
+  assert.equal(machine.state.status, "confirming");
+  machine.cancel();
+  assert.equal(calls.length, 0);
+  await machine.press(panel.viewHash, panel.primary.action, !!panel.primary.confirm);
+  assert.equal(calls.length, 0);
+  await machine.confirm(panel.viewHash);
+  assert.deepEqual(calls.map(c => c.path), ["/api/approvals/a/answer", "/api/approvals/a/apply"]);
+  assert.equal(machine.state.status, "done");
 });
 test("답 권한 없음·모름은 모든 답 차단", () => {
   for (const canAnswer of [false, undefined]) {
