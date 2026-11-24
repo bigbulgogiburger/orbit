@@ -2,10 +2,36 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { ARTIFACT_HINT, JENKINSFILE_EXAMPLE, JENKINS_NEEDS, PIPELINE_FIRST_RUN, TOKEN_HOW } from "../../ui/src/lib/deploy-guide.ts";
+import { ARTIFACT_DETAILS, ARTIFACT_HINT, JENKINSFILE_EXAMPLE, JENKINS_NEEDS, PIPELINE_FIRST_RUN, TOKEN_HOW } from "../../ui/src/lib/deploy-guide.ts";
 
 const src = readFileSync(new URL("../../ui/src/components/deploy.tsx", import.meta.url), "utf8");
 const wizard = readFileSync(new URL("../../ui/src/components/deploy-wizard.tsx", import.meta.url), "utf8");
+
+test("S5 fix1 keeps the project target read alive across the wizard, list and target settings", () => {
+  const app = readFileSync(new URL("../../ui/src/app.tsx", import.meta.url), "utf8");
+  const project = readFileSync(new URL("../../ui/src/pages/projects.tsx", import.meta.url), "utf8");
+  assert.match(app, /const viewKey = [^\n]*route\.name === "project"[^\n]*\? route\.path/);
+  assert.match(project, /const deployReadable = permit\.person\?\.role === "owner" \|\| q\.data\?\.members\.some\(member => member\.personId === permit\.person\?\.id\);/);
+  assert.match(project, /useApi<DeployTargetList>\(deployReadable \? `\/api\/deploy\/targets\?projectId=\$\{enc\(id\)\}` : null\)/);
+  assert.match(project, /<DeployWizardPage[^>]*targets=\{targets\}/);
+  assert.match(project, /\{deployReadable && <DeployPanel[^>]*targetRead=\{targets\}/);
+  assert.match(wizard, /readable === false \? <Notice tone="warn">\{DEPLOY_OWNER_REASON\}<\/Notice>/);
+});
+
+test("S5 fix1 explains which account matches the token and keeps the long artifact instructions folded", () => {
+  assert.match(wizard, /토큰을 만든 계정의 사용자 이름과 짝이에요\./);
+  assert.match(wizard, /<summary[^>]*>보낼 값을 JSON 으로 직접 쓰기<\/summary>/);
+  assert.match(wizard, /<Field label="앱 확인 파일"[^>]*help=\{ARTIFACT_HINT\}[\s\S]*?<\/Field>\s*<ArtifactHelp\s*\/>/);
+  assert.match(src, /<summary[^>]*>더 알아보기<\/summary>/);
+  assert.equal(ARTIFACT_HINT.split(". ").length, 1);
+});
+
+test("S5 fix1 disabled wizard action uses the theme text token at full opacity and describes its reason", () => {
+  const layout = readFileSync(new URL("../../ui/src/components/connect-wizard.tsx", import.meta.url), "utf8");
+  assert.match(layout, /className="ml-auto disabled:text-muted-foreground disabled:opacity-100"/);
+  assert.match(layout, /aria-describedby=\{nextHint \? reasonId : undefined\}/);
+  assert.match(layout, /<p id=\{reasonId\}[^>]*>\{nextHint\}<\/p>/);
+});
 
 test("ORB-222 새 대상 저장 성공 뒤에만 끝 화면으로 가고 새 마법사 링크는 빈 양식을 연다", () => {
   assert.match(wizard, /const final = await post<JenkinsVerification>[^\n]+expectedConfigHash[^\n]+;\s*if \(!active\.current\) return;\s*setCompleted\(final\);\s*setDraft\(final\);\s*bumpChange\(\);\s*go\(4\);\s*\} catch/);
@@ -16,12 +42,12 @@ test("ORB-222 새 대상 저장 성공 뒤에만 끝 화면으로 가고 새 마
 });
 
 test("ORB-222 대상마다 '끄기'(전체 owner·잠금이면 못 누름), 꺼진 대상은 기본 목록에서 빠지고 '꺼진 대상' 접힘에 '다시 켜기'", () => {
-  assert.match(src, /q\.data\.targets\.filter\(t=>!t\.archived\)\.map\(t=>/);
+  assert.match(src, /q\.data\.targets\.filter\(t=>!t\.archived\)\.map\(\(t,index\)=>/);
   assert.match(src, /disabled=\{t\.settingsLocked\}[^>]*confirmLabel="끄기" onAct=\{\(\)=>api\("PATCH","\/api\/deploy\/targets\/"\+enc\(t\.id\),\{version:t\.version,archived:true\}\)\}/);
   assert.match(src, /<summary className="cursor-pointer text-sm font-medium">꺼진 대상 \{q\.data\.targets\.filter\(t=>t\.archived\)\.length\}개<\/summary>/);
   assert.match(src, /\{version:t\.version,archived:false\}\)\} after=\{reload\}>다시 켜기</);
   // 끄기 버튼은 설정 권한(canConfigure) 블록 안에만 있다.
-  const block = src.slice(src.indexOf("q.data!.canConfigure&&<>"), src.indexOf("꺼진 대상 {"));
+  const block = src.slice(src.indexOf("q.data!.canConfigure&&<details id={deployTargetEditorId(t.id)}"), src.indexOf("꺼진 대상 {"));
   assert.match(block, /archived:true/);
   // 배포 카드 받기는 켜지고 확인된 대상만.
   assert.match(src, /const usable=targets\.filter\(t=>t\.enabled&&!t\.archived&&!t\.deleting\);/);
@@ -38,13 +64,15 @@ test("ORB-221 새 배포 대상 마법사 로그인 단계에만 Jenkins 준비 
   for (const must of ["string(name: 'ORBIT_DEPLOYMENT_ID'", "string(name: 'ORBIT_COMMIT'", "params.ORBIT_COMMIT", "archiveArtifacts"]) assert.ok(JENKINSFILE_EXAMPLE.includes(must), must);
 });
 
-test("ORB-221 artifact 칸 옆에 무엇을 확인하는지·비우면 무엇을 모르게 되는지·예시 JSON", () => {
-  assert.match(src, /<Field label="앱 검증 artifact 경로" htmlFor=\{id\+"artifact"\} help=\{ARTIFACT_HINT\}/);
+test("ORB-221 앱 확인 파일 칸은 용도를 설명하고, 펼치면 비울 때의 결과와 예시 JSON을 보여요", () => {
+  assert.match(src, /<Field label="앱 확인 파일" htmlFor=\{id\+"artifact"\} help=\{ARTIFACT_HINT\}/);
   assert.match(src, /fieldAria\(id\+"artifact",\{help:true\}\)/);
   assert.match(wizard, /<Field label="앱 확인 파일"[^>]*help=\{ARTIFACT_HINT\}/);
-  assert.match(ARTIFACT_HINT, /비우면/);
-  assert.match(ARTIFACT_HINT, /앱 검증 미설정/);
-  assert.ok(ARTIFACT_HINT.includes("{\"commit\":\"<40자>\"}"));
+  assert.match(ARTIFACT_HINT, /배포한 커밋으로 앱이 도는지/);
+  assert.match(src, /<\/Field>\s*<ArtifactHelp\/>/);
+  assert.match(src, /ARTIFACT_DETAILS\.map\(line=><p key=\{line\}>\{line\}<\/p>\)/);
+  assert.ok(ARTIFACT_DETAILS.some(line => line.includes("비우면 빌드가 성공했는지만 확인")));
+  assert.ok(ARTIFACT_DETAILS.some(line => line.includes("{\"commit\":\"<40자>\"}")));
 });
 
 test("ORB-221 대상 확인 버튼은 성공·실패 모두 조건 목록을 체크리스트로 그린다", () => {
@@ -61,7 +89,7 @@ test("ORB-222 한 번도 쓰이지 않은 대상만 '완전히 지우기'(확인
   assert.match(fn, /if\(t\.used\)return <span[^>]*>\{TARGET_KEEP_NOTE\}<\/span>;/, "쓰인 대상에 지우기 버튼을 보인다");
   assert.match(fn, /disabled=\{t\.settingsLocked\} confirm=\{TARGET_DELETE_CONFIRM\} confirmLabel="완전히 지우기" onAct=\{\(\)=>del\("\/api\/deploy\/targets\/"\+enc\(t\.id\)\+"\?version="\+t\.version\)\}/);
   // 켜진 대상 목록(설정 권한 블록 안)과 꺼진 대상 접힘 둘 다에 있다.
-  const block = src.slice(src.indexOf("q.data!.canConfigure&&<>"), src.indexOf("꺼진 대상 {"));
+  const block = src.slice(src.indexOf("q.data!.canConfigure&&<details id={deployTargetEditorId(t.id)}"), src.indexOf("꺼진 대상 {"));
   assert.match(block, /<DeleteTarget t=\{t\} reload=\{reload\}\/>/);
   assert.match(src, /다시 켜기<\/ActionButton>\}\{q\.data!\.canConfigure&&<DeleteTarget t=\{t\} reload=\{reload\}\/>\}/);
   for (const must of ["사용자 이름·토큰도 함께 지워져요", "되돌릴 수 없어요", "배포 카드나 배포 기록이 없는 대상만"]) assert.ok(TARGET_DELETE_CONFIRM.includes(must), must);

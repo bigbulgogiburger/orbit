@@ -102,7 +102,7 @@ export function deployNeed(usableTargets: number, liveTargets: number, repos: nu
   if (repos === 0) return { text: "먼저 이 프로젝트에 저장소가 필요해요 - 배포 카드는 저장소의 확정 커밋을 고정해요.", actions: [{ label: "저장소 붙이기", create: "repo", preset: { projectId } }] };
   if (liveTargets === 0 && (o.offTargets ?? 0) > 0) return { text: `켜진 배포 대상이 없어요 - ${where}에서 꺼진 대상을 다시 켜고 대상 확인을 해 주세요.`, actions: [go("꺼진 대상 보기", "off")] };
   if (liveTargets === 0) return { text: `아직 배포 대상이 없어요 - ${where}에서 Jenkins 배포 대상을 먼저 추가해 주세요.`, actions: [go("배포 대상 추가", "add")] };
-  if (usableTargets === 0) return { text: `쓸 수 있는 배포 대상이 없어요 - ${where}에서 대상을 확인(대상 확인·사용)해 주세요.`, actions: [go(o.here === true ? "배포 대상 보기" : "배포 대상 보러 가기", "list")] };
+  if (usableTargets === 0) return { text: `연결을 확인한 배포 대상이 없어요. ${where}에서 이어서 붙이거나 설정에서 연결을 다시 확인해 주세요.`, actions: [go(o.here === true ? "배포 대상 보기" : "배포 대상 보러 가기", "list")] };
   return null;
 }
 

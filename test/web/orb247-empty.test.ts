@@ -43,7 +43,7 @@ test("ORB-247 workNeed·deployNeed: 고를 것이 없을 때만 먼저 할 일 -
   assert.match(deployNeed(0, 0, 1, "p 1")?.text ?? "", /배포 대상이 없어요/);
   // 다른 화면이면 프로젝트 화면의 배포 대상 칸 그 자리로(맨 위가 아니라 칸을 펼치고 초점, DA-2)
   assert.equal(deployNeed(0, 0, 1, "p 1")?.actions[0]?.href, "#/projects/p%201?deploy=add");
-  assert.match(deployNeed(0, 2, 1, "p 1")?.text ?? "", /쓸 수 있는 배포 대상이 없어요/);
+  assert.match(deployNeed(0, 2, 1, "p 1")?.text ?? "", /연결을 확인한 배포 대상이 없어요.*이어서 붙이거나 설정에서 연결을 다시 확인/);
   assert.equal(deployNeed(1, 2, 1, "p 1"), null);
 });
 

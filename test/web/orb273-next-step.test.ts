@@ -34,9 +34,10 @@ test("ORB-273 마지막 대상 확인: 실패 이유는 코드만 남고(원문�
 
 test("ORB-273 서버 연결: 대상 확인 성패를 기록(버전·꺼짐 거절 전에는 기록 안 함) · 목록 API 에 lastVerify · 대상 지우면 같이 지움", () => {
   const ops = src("deploy/operations.ts");
-  assert.match(ops, /if \(t\.deleting\) fail\("TARGET_DELETING"\);\n[^\n]*\n\s+try \{\n\s+const r = await verifyOnce\(app, id, t, personId, transport\);\n\s+recordVerify\(app, id, true\);\n\s+app\.bus\.emit\("deploy", \{ id, projectId: t\.projectId \}\);/);
+  const verify = ops.slice(ops.indexOf("export async function verifyTarget("), ops.indexOf("const secretAssignment"));
+  assert.match(verify, /if \(t\.version !== version\) fail\("SETTINGS_CHANGED"\);\s+if \(t\.archived\) fail\("TARGET_ARCHIVED"\);\s+if \(t\.deleting\) fail\("TARGET_DELETING"\);[\s\S]*?try \{\s+const r = await verifyOnce\(app, id, t, personId, transport, trace, options\);\s+if \(options\.preview\) return r;\s+recordVerify\(app, id, true\);\s+app\.bus\.emit\("deploy", \{ id, projectId: t\.projectId \}\);/);
   // 실패 기록은 화면이 다시 읽게 알린다(Codex r1 MAJOR — 실패 뒤 대상 줄이 안 바뀌었다)
-  assert.match(ops, /catch \(e\) \{\n\s+try \{ recordVerify\(app, id, false, e\); app\.bus\.emit\("deploy", \{ id, projectId: t\.projectId \}\); \} catch \{[^}]*\}\n\s+throw e;/);
+  assert.match(verify, /catch \(e\) \{\s+if \(!options\.preview\) \{\s+try \{ recordVerify\(app, id, false, e\); app\.bus\.emit\("deploy", \{ id, projectId: t\.projectId \}\); \} catch \{[^}]*\}\s+\}[\s\S]*?throw e;/);
   assert.match(ops, /DELETE FROM deploy_targets WHERE id=\?", id\);\n\s+run\(app\.db, "DELETE FROM deploy_verifications WHERE target_id=\?", id\);/);
   assert.match(src("web/api/deploy.ts"), /lastVerify:lastVerify\(c\.app,t\.id\)/);
 });
@@ -47,7 +48,7 @@ test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 - 문장
   assert.match(d, /catch\(e\)\{setChecks\(checksOf\(e\)\);reload\(\);throw e;\}/);
   assert.match(d, /catch\(e\)\{cardError\(e\);reload\(\);\}finally\{pending\.current=false;setBusy\(false\);\}/);
   assert.match(d, /const cardError=\(e:unknown\)=>\{setError\(e instanceof Error\?e\.message:/);
-  assert.match(d, /<p className="text-xs break-keep \[overflow-wrap:anywhere\]">\{t\.endpoint\} · \{t\.job\} · \{transportText\(t\.transport,sourceNames\)\}<\/p>\n\s+<LastVerifyLine t=\{t\}\/>/);
+  assert.match(d, /연결 \{transportText\(t\.transport,sourceNames\)\} · \{t\.endpoint\} · 로그인 정보 \{loginStatus\} · job \{t\.job\}[^<]*\n[^\n]*\n\s+<\/p>\s+<LastVerifyLine t=\{t\}\/>/);
   assert.match(d, /function LastVerifyLine[\s\S]{0,300}마지막 확인 실패 - \{fail\.text\}/);
   // 순수 함수만 떼어 실제로 부른다(React 없이)
   const fnSrc = /export function verifyFailLine[\s\S]*?\n\}\n/.exec(d)?.[0];

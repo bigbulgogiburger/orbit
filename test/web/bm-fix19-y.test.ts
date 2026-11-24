@@ -167,13 +167,28 @@ test("ORB-402-21 홈 숫자는 대기열 출처로만 가르고 모니터링 묶
   assert.equal(queueCount(homeView(workFailed)), "3");
 });
 
-function projectPage(mocks: Record<string, unknown>, agents: unknown[] = [lead]) {
+function projectPage(mocks: Record<string, unknown>, agents: unknown[] = [lead], member = true) {
+  const person = { id: "reader", role: "member" };
+  const requests: string[] = [];
   const page = load("pages/projects.tsx", {
     ...mocks, "@/pages/home": home(mocks), "@/pages/org": { holdText: (s: string) => s },
-    "@/hooks/use-api": { useApi: (p: string) => ({ data: p.startsWith("/api/projects/") ? { project, agents, approvals: [], runs: [], work: [] } : undefined }) },
+    "@/hooks/use-permit": { usePermit: () => ({ person, why: () => null }) },
+    "@/hooks/use-api": { useApi: (p: string | null) => {
+      if (p) requests.push(p);
+      const members = member ? [{ personId: person.id, role: "viewer" }] : [];
+      return { data: p?.startsWith("/api/projects/") ? { project, members, agents, approvals: [], runs: [], work: [] } : undefined };
+    } },
   });
-  return nodes(page.ProjectPage({ id: "p" }));
+  const view = nodes(page.ProjectPage({ id: "p" }));
+  assert.equal(requests.includes("/api/deploy/targets?projectId=p"), member);
+  return view;
 }
+
+test("S5 fix1 only reads and shows the project deployment panel for a project member", () => {
+  const { mocks } = directory();
+  assert.ok(projectPage(mocks).some(node => node.type === "DeployPanel"));
+  assert.equal(projectPage(mocks, [lead], false).some(node => node.type === "DeployPanel"), false);
+});
 
 test("Y3 프로젝트 결정 줄은 홈과 같은 표지와 시각을 오른쪽에 보여 준다", () => {
   const { mocks } = directory();
@@ -270,7 +285,7 @@ test("Y19b 프로젝트·이슈 배포의 제출과 저장은 테두리형이고
   }
   assert.ok(buttons(deployPanel()).some(n => text(n) === "내용을 고정하고 카드 받기" && variantOf(n) === "default"));
   assert.equal(nodes(deployPanel({ history: false, actionVariant: "outline", canApprove: false })).some(n => n.props.id === deployGuide.DEPLOY_FORM_ID), false);
-  assert.match(src("pages/projects.tsx"), /<DeployPanel projectId=\{p\.id\} settings actionVariant="outline" \/>/);
+  assert.match(src("pages/projects.tsx"), /<DeployPanel projectId=\{p\.id\} settings actionVariant="outline" targetRead=\{targets\} \/>/);
   assert.match(src("pages/work.tsx"), /<DeployPanel projectId=\{w\.projectId\} history=\{false\} actionVariant="outline" \/>/);
 });
 
