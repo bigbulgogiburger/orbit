@@ -8,21 +8,27 @@ const requireUi = createRequire(ui("package.json"));
 
 // Keep the TSX harness in a VM as in settings-frame. Use the UI's installed React
 // for HTML and ARIA assertions, and stub only the app's network/SSE boundary.
-export function activityRender(now: number) {
+export function activityRender(now: number, options: {
+  components?: readonly string[];
+  mocks?: Record<string, unknown>;
+} = {}) {
   const { outputFiles } = buildSync({
     absWorkingDir: ui(""), tsconfig: ui("tsconfig.json"),
     stdin: {
-      contents: ["run-line", "live-band", "live-pulse", "orbit-track"]
+      contents: (options.components ?? ["run-line", "live-band", "live-pulse", "orbit-track"])
         .map(name => `export * from "./src/components/${name}.tsx";`).join("\n"),
       resolveDir: ui(""),
     },
     bundle: true, write: false, platform: "node", format: "cjs",
-    external: ["react", "cn", "lucide-react", "@/hooks/use-api", "@/lib/store"],
+    external: ["react", "cn", "lucide-react", "radix-ui", "class-variance-authority", "@/hooks/use-api", "@/lib/store", ...Object.keys(options.mocks ?? {})],
+    loader: { ".css": "empty" },
   });
   const module = { exports: {} as Record<string, unknown> };
   runInNewContext(outputFiles[0]!.text, {
     module, exports: module.exports, Date: class extends Date { static override now() { return now; } },
+    document: { addEventListener() {} },
     require(name: string) {
+      if (Object.hasOwn(options.mocks ?? {}, name)) return options.mocks![name];
       if (name === "@/hooks/use-api" || name === "@/lib/store") return {};
       return requireUi(name);
     },

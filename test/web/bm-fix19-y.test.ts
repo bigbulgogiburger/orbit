@@ -22,6 +22,7 @@ import * as route from "../../ui/src/lib/route.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 import { fieldAria } from "../helpers/field-mock.ts";
+import { connectPasteMock } from "../helpers/connect-paste-mock.ts";
 
 const src = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const noop = () => {};
@@ -35,6 +36,7 @@ function load(path: string, mocks: Record<string, unknown> = {}) {
       useId: () => "field", useRef: (current: unknown) => ({ current }),
       useState: (initial: unknown) => [typeof initial === "function" ? initial() : initial, noop],
     },
+    "@/components/connect-paste": connectPasteMock,
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
     "@/hooks/use-route": { useRoute: () => ({ name: "home" }), useQueryState: () => ["all", noop] },
     "@/hooks/use-permit": { usePermit: () => ({ why: () => null }) },

@@ -87,6 +87,7 @@ test("ORB-362 frame pins: all UI files converge on the same rules after the scre
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
     "@/hooks/use-directory": { useDir: () => ({ ...dir, projectOf: (id: string) => dir.projects.find(p => p.id === id) }) },
     "@/hooks/use-api": { useApi: (path: string) => ({ data: path === "/api/goals" ? { roots: [] } : items === undefined ? undefined : { items }, error: null }) },
+    "@/hooks/use-activity": { useActivity: () => ({ runs: [], connected: false }) },
     "@/components/create-dialogs": { flatGoals: () => [] },
     "@/lib/empty": empty, "@/lib/goal-work": goalWork, "@/lib/labels": labels,
     "@/lib/api": { enc: encodeURIComponent },
