@@ -156,7 +156,7 @@ export function cardStatusOf(latest: VersionLike | undefined, viewHash: string |
 export type StatusText = { tone: "info" | "warn" | "ok" | "brand"; title: string; detail: string };
 
 /** 신원 미확인 승인의 이유 한 줄 — 게이트가 IDENTITY_UNVERIFIED 로 막는 것과 같은 말. */
-const UNVERIFIED_APPROVE = "신원을 확인하지 못한 답이라 적용해도 머지 게이트가 '사람 승인'으로 세지 않아요.";
+const UNVERIFIED_APPROVE = "신원을 확인하지 못한 답이라 적용해도 merge 게이트가 '사람 승인'으로 세지 않아요.";
 
 const answerName = (a: string | null) => (a === null ? "?" : (ANSWER[a] ?? a));
 
@@ -174,8 +174,8 @@ export function cardStatusText(s: CardStatus): StatusText {
         title: "적용됨 · 효력 있음",
         detail:
           s.answer === "reject"
-            ? `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 머지 게이트가 이 tree 를 거절로 막아요.${s.identityVerified ? "" : " 신원을 확인하지 못한 답이지만 거절은 안전을 위해 그대로 막아요."}`
-            : `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 이 변경의 '사람 승인' 조건이 채워졌어요. merge 할 수 있는지는 머지 게이트가 따로 봐요.`,
+            ? `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 merge 게이트가 이 변경의 merge를 막아요.${s.identityVerified ? "" : " 신원을 확인하지 못한 답이지만 거절은 안전을 위해 그대로 막아요."}`
+            : `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 이 변경의 '사람 승인' 조건이 채워졌어요. merge 할 수 있는지는 merge 게이트가 따로 봐요.`,
       };
     case "unverified":
       return { tone: "warn", title: "적용됨 · 효력 없음", detail: `'${answerName(s.answer)}' (v${s.version})은 ${UNVERIFIED_APPROVE} 다시 정하려면 새 카드를 받아 화면에서 답해 주세요.` };
@@ -300,10 +300,10 @@ export function gitApplyText(t: GitApplyTarget): string {
   const what =
     t.answer === "approve"
       ? t.identityVerified
-        ? "적용하면 이 변경의 '사람 승인' 조건이 채워져요. merge 할 수 있는지는 머지 게이트가 따로 봐요."
+        ? "적용하면 이 변경의 '사람 승인' 조건이 채워져요. merge 할 수 있는지는 merge 게이트가 따로 봐요."
         : UNVERIFIED_APPROVE
       : t.answer === "reject"
-        ? "적용하면 머지 게이트가 이 tree 를 거절로 막아요."
+        ? "적용하면 merge 게이트가 이 변경의 merge를 막아요."
         : "보류는 승인도 거절도 아니라 효력 없이 기록만 남아요.";
   return `${who} ${what} 적용할 때 변경·정책이 그대로인지 다시 확인해요.`;
 }

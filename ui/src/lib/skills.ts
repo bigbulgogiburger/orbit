@@ -1,7 +1,7 @@
 // 스킬 화면의 표지 판정(ORB-263) — 순수 함수. 거절을 적용한 제안이 '제안'·'✓ 적용됨'(초록)으로만 보이지 않게.
 import type { ToneName } from "./labels.ts";
 
-type CardLike = { status: string; answer: string | null; options?: readonly { answer: string; label: string }[] | null } | null;
+type CardLike = { kind?: string; status: string; answer: string | null; options?: readonly { answer: string; label: string }[] | null } | null;
 type SkillLike = { status: "proposed" | "active" | "retired"; activatedAt: string | null; card: CardLike };
 export type SkillTab = "active" | "proposed" | "retired";
 export type SkillStateKey = SkillTab | "rejected";
@@ -21,13 +21,16 @@ export const skillStateOf = (s: SkillLike): SkillStateKey => (rejectedSkill(s) ?
 export const skillTabOf = (s: SkillLike): SkillTab => (rejectedSkill(s) ? "retired" : s.status);
 export const REJECTED_NOTE = "거절됐어요 - 다시 켜려면 새로 제안해 주세요.";
 
-/** 카드 표지 — 적용된 카드는 답과 함께(✓ 적용됨 · 승인 / ✕ 적용됨 · 거절 / ◇ 적용됨 · 보류). 그 밖의 상태는 null(공통 표지 그대로). */
+/** 적용된 카드의 답과 효력을 함께 보인다. 나머지 상태는 공통 표지를 쓴다. */
 export function cardBadge(card: CardLike): { sym: string; text: string; tone: ToneName } | null {
   if (card === null || card.status !== "applied") return null;
   // 카드가 선택지 이름을 주면 그 이름으로(ORB-314 재확인 7 — 예산 카드는 '적용됨 · 한도 올리고 재개'), 끝 괄호 덧말은 뗀다.
   const own = card.options?.find((o) => o.answer === card.answer)?.label.replace(/\s*\([^()]*\)$/, "");
   const name = (fallback: string) => `적용됨 · ${own || fallback}`;
-  if (card.answer === "approve") return { sym: "✓", text: name("승인"), tone: "ok" };
-  if (card.answer === "reject") return { sym: "✕", text: name("거절"), tone: "warn" };
+  if (card.answer === "approve") {
+    const text = card.kind === "skill-activate" ? "켰어요" : card.kind === "time-confirm" ? "확정했어요" : name("승인");
+    return { sym: "✓", text, tone: "ok" };
+  }
+  if (card.answer === "reject") return { sym: "✕", text: !own || own === "거절" ? "거절했어요" : name("거절"), tone: "warn" };
   return { sym: "◇", text: card.answer === "hold" ? name("보류") : own ? name("") : "적용됨", tone: "warn" };
 }

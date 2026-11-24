@@ -11,6 +11,7 @@ import * as decision from "../../ui/src/lib/decision.ts";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import * as permissions from "../../ui/src/lib/permissions.ts";
 import { createOneAct } from "../../ui/src/lib/one-act.ts";
 import { mergeNow } from "../../src/merge/merge.ts";
 import { runCheck } from "../../src/runner/check.ts";
@@ -48,6 +49,7 @@ function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
       if (name === "@/lib/check-help") return checkHelp;
       if (name === "@/lib/card-text") return cardText;
       if (name === "@/lib/plain") return plain;
+      if (name === "@/lib/permissions") return permissions;
       if (name === "@/components/card-answers") return cardAnswers(jsx);
       if (name === "@/hooks/use-api") return { useApi: (path: string | null) => path?.includes("merge-gate")
         ? { data: o.gate, refreshing: o.gateRefreshing ?? false, error: o.gateError ?? null, reload() {} }
@@ -258,7 +260,7 @@ test("fix1 DR-2: 접수 상태 줄은 답 종류·신원을 가른다 - 미확�
   const verified = detail({});
   assert.match(verified, /아직 효력은 없어요 - 적용해야 생겨요/);
   const unverified = detail({ identityVerified: false });
-  assert.match(unverified, /신원을 확인하지 못한 답이라 적용해도 머지 게이트가 '사람 승인'으로 세지 않아요/);
+  assert.match(unverified, /신원을 확인하지 못한 답이라 적용해도 merge 게이트가 '사람 승인'으로 세지 않아요/);
   assert.doesNotMatch(unverified, /적용해야 (효력이 )?생겨요/);
   const hold = detail({ answer: "hold" });
   assert.match(hold, /효력 없이 기록만 남아요/);

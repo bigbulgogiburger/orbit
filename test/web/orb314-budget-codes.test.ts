@@ -85,12 +85,12 @@ test("ORB-314 I-04 대화 초안 「위임」 보류 - 알림 본문에 코드 �
 test("ORB-314 K-50 메모리 목록 - '결과: admission:BUDGET_HARD' 는 문장으로, 코드는 작은 표지·다음 길", () => {
   const v = memoryBodyView("종류: 위임 · 상태: 보류 · 결과: admission:BUDGET_HARD · 모델: codex\n오류: 예산 한도에 닿아 시작하지 않았어요");
   assert.doesNotMatch(v.text, /admission:|BUDGET_HARD/);
-  assert.match(v.text, /결과: 사전 검사에서 막혔어요 · 모델: codex/);
+  assert.match(v.text, /결과: 시작 전 확인에서 멈췄어요 · 모델: codex/);
   assert.equal(v.code, "BUDGET_HARD");
   assert.deepEqual(memoryBodyView("결과: completed"), { text: "결과: completed", code: null });
   // 스킬 요약 보류는 outcome 이 접두 없는 코드(src/skills/summary.ts) — 같은 문장·표지·다음 길(Codex r1)
   const skill = memoryBodyView("종류: 스킬 요약 · 상태: 보류 · 결과: BUDGET_HARD · 모델: codex");
-  assert.equal(skill.text, "종류: 스킬 요약 · 상태: 보류 · 결과: 사전 검사에서 막혔어요 · 모델: codex");
+  assert.equal(skill.text, "종류: 스킬 요약 · 상태: 보류 · 결과: 시작 전 확인에서 멈췄어요 · 모델: codex");
   assert.equal(skill.code, "BUDGET_HARD");
   assert.deepEqual(memoryBodyView("결과: ESTOP").code, "ESTOP");
   // 다음 길이 없는 코드 모양 낱말·더 긴 낱말의 앞부분은 건드리지 않는다
@@ -140,7 +140,7 @@ test("ORB-314 재확인 1·3·4 같은 기한은 한 꼴 - 보류 알림·스킬
 });
 
 test("ORB-314 재확인 5·7·8 서버 안내에 'ESTOP' 원어 대신 '모두 멈춤' - 위임 보류·예산 카드·모니터링 행동 카드", () => {
-  assert.match(src("delegate/delegate.ts"), /사전 검사\(모두 멈춤·무인 실행 조건 등\)/);
+  assert.match(src("delegate/delegate.ts"), /검사 직전에 멈췄어요\. 변경을 담은 branch는 남아 있어요\./);
   assert.doesNotMatch(src("delegate/delegate.ts"), /사전 검사\(ESTOP·/);
   const ops = src("observe/operations.ts");
   assert.doesNotMatch(ops, /[^(]ESTOP·예산/);
@@ -159,7 +159,8 @@ test("ORB-314 재확인 5·7·8 서버 안내에 'ESTOP' 원어 대신 '모두 �
 test("ORB-314 재확인 6 홈 알림 - 본문이 빈 알림에 종류 코드(heartbeat.estop)를 대신 그리지 않는다", () => {
   const home = ui("pages/home.tsx");
   assert.doesNotMatch(home, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \|\| n\.kind\)/);
-  assert.match(home, /body: hideCodes\(noticeText\(n\)\.body\.split\("\\n"\)\[0\] \?\? ""\)/);
+  assert.match(home, /const first = copy\.body\.split\("\\n"\)\[0\] \?\? "";\s*let body = storedReasonText\(first\);/);
+  assert.match(home, /const copy = feedNotice\(n\);[\s\S]*body: copy\.body,/);
 });
 
 test("ORB-314 재확인 7 예산 한도 올리기 카드 - 확인창 제목·적용 표지가 답 이름('한도 올리고 재개')으로", () => {

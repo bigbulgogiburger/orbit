@@ -40,7 +40,7 @@ export function LiveBand({ runs, connected, disconnected, loading, error, onRetr
 
   return <section className="live-band" aria-labelledby={titleId}>
     <header className="lb-head">
-      <h2 id={titleId}>지금 일하는 중</h2>
+      <h2 id={titleId}>지금 · 방금 끝난 일</h2>
       {state === null && !disconnected && <span className="lb-count"><span aria-hidden="true">{running.length}</span><span className="sr-only">실행 중 {running.length}개</span></span>}
       {disconnected && <span className="text-xs text-warn">실시간 끊김</span>}
       <span className="lb-hint">줄을 누르면 그 이슈로 가요</span>

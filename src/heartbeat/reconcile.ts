@@ -298,7 +298,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       projectId: p.id,
       kind: "heartbeat.watch",
       severity: "warn",
-      title: adm.code === "no_isolated_executor" ? `${p.name}: 변경 감지 - 무인 검사 조건이 없어 검사하지 않았어요` : `${p.name}: 변경 감지 - 자동 검사를 시작하지 않았어요`,
+      title: adm.code === "no_isolated_executor" ? `${p.name}: 새 커밋을 봤어요. 무인 실행 조건이 없어 검사는 사람이 시작해요.` : `${p.name}: 새 커밋을 봤어요. 자동 검사는 시작하지 않았어요.`,
       // 막힌 이유를 첫 줄에(ORB-273 — 홈 피드는 본문 첫 줄만 보인다)
       body: `${adm.reason}\n${t.branch} 에 새 커밋 ${t.head.slice(0, 12)}.`,
       ref: `#/projects/${p.id}/repos/${repo.rootCommit}`,
@@ -632,7 +632,7 @@ export async function reconcile(app: App, now: Date = app.now(), opts: { workerO
   step("run 회수", () => {
     for (const r of reapRuns(app)) {
       rep.reaped++;
-      say(app, { projectId: r.projectId, kind: "heartbeat.reaped", severity: "warn", title: "실행 하나가 끝을 알리지 못하고 사라졌어요", body: `${r.kind} run ${r.id} - 결과를 믿지 않아요(실패로 닫음).`, ref: "#/runs", dedupeKey: `hb:reaped:${r.id}` });
+      say(app, { projectId: r.projectId, kind: "heartbeat.reaped", severity: "warn", title: "실행이 끝났다는 신호 없이 멈췄어요.", body: "결과는 쓰지 않고 실패로 닫았어요.", ref: "#/runs", dedupeKey: `hb:reaped:${r.id}` });
     }
   });
   step("위임 종료", () => {

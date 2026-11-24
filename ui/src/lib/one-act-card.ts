@@ -14,7 +14,7 @@ export type DecisionIo = { get: typeof get; post: typeof post };
 const transport: DecisionIo = { get, post };
 const changed: OneActWriteResult = { status: "stale", feedback: { text: "카드의 답이나 확인한 내용이 바뀌었어요." } };
 const forbidden: OneActWriteResult = { status: "failed", feedback: { text: "지금 이 카드를 적용할 권한을 확인하지 못했어요." } };
-const gateChanged: OneActWriteResult = { status: "stale", feedback: { text: "합칠 대상이나 변경 내용이 바뀌었어요. 머지 게이트에서 확인해 주세요." } };
+const gateChanged: OneActWriteResult = { status: "stale", feedback: { text: "합칠 대상이나 변경 내용이 바뀌었어요. merge 게이트에서 확인해 주세요." } };
 const alreadyMerged = "이 변경은 이미 대상 branch 에 들어가 있어요.";
 const mergeUnconfirmed = { text: `${alreadyMerged} 이 카드로 한 일인지는 확인하지 못했어요.` };
 const blockedBy = (text: string | null | undefined): OneActWriteResult | null => text ? { status: "failed", feedback: { text } } : null;
@@ -54,8 +54,19 @@ export function observeBudgetBlock(policies: readonly ObserveBudgetPolicy[], pro
 
 export function approvalDecisionWhy(card: Approval, answer: string, conditions: ApprovalConditions): string | null {
   if (conditions.viewer) return "보기만 할 수 있어요.";
-  if (card.status === "expired" || (card.expiresAt && !(Date.parse(card.expiresAt) > conditions.now))) return "카드 기한이 지났어요. 새 카드를 받아 주세요.";
-  if (card.status === "superseded" || !card.viewHash) return "카드가 바뀌었어요. 새 카드에서 답해 주세요.";
+  const deadlineReason = "카드 기한이 지났어요. 새 카드를 받아 주세요.";
+  if (card.status === "expired") {
+    return card.expiredReason === "deadline" || card.expiredReason === "CARD_EXPIRED"
+      ? deadlineReason : "이 카드는 끝났어요. 위에서 이유를 확인해 주세요.";
+  }
+  if (card.status === "superseded") return "카드가 바뀌었어요. 새 카드에서 답해 주세요.";
+  if (card.expiresAt) {
+    const expires = Date.parse(card.expiresAt);
+    if (!(expires > conditions.now)) {
+      return expires <= conditions.now ? deadlineReason : "카드 기한을 확인하지 못했어요. 카드를 다시 읽어 주세요.";
+    }
+  }
+  if (!card.viewHash) return "카드가 바뀌었어요. 새 카드에서 답해 주세요.";
   if (conditions.roleBlock) return conditions.roleBlock;
   if (card.canApply !== true || (card.status === "open" && card.canAnswer !== true)) return "이 카드를 결정할 권한이 없어요.";
   if (card.status === "open" && card.blockedAnswers?.[answer]) return card.blockedAnswers[answer]!;
@@ -298,7 +309,7 @@ export function repoAction({ base, card, range, answer, current, merge, currentT
         }
         if (!canSubmitMerge(g, false, false)) {
           refresh?.();
-          return { status: "hold", feedback: { text: g.explain[0]?.text ?? "머지 게이트의 보류 이유를 확인해 주세요." } };
+          return { status: "hold", feedback: { text: g.explain[0]?.text ?? "merge 게이트의 보류 이유를 확인해 주세요." } };
         }
         const gate = seenGateOf(g)!;
         mergeUncertain = true;

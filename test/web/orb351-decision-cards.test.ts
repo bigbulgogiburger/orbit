@@ -14,6 +14,7 @@ import * as setup from "../../ui/src/lib/setup.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import * as runText from "../../ui/src/lib/run-text.ts";
 import { STATE } from "../../ui/src/lib/labels.ts";
 import type { CardState, CardVersion } from "../../ui/src/lib/types.ts";
 
@@ -61,6 +62,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/lib/check-help") return checkHelp;
       if (n === "@/lib/setup") return setup;
       if (n === "@/lib/plain") return plain;
+      if (n === "@/lib/run-text") return runText;
       if (n === "@/lib/format") return format;
       if (n === "@/lib/form-why") return formWhy;
       if (n === "@/components/provenance") return { ...names, externalOf: () => null };

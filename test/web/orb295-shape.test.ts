@@ -80,15 +80,15 @@ test("ORB-295 S18 workTitleView: 모니터링 이슈는 경로를 맨 앞으로 
 
 test("ORB-295 Z-15 위임 후보 줄: 검사 결과는 한국어, 해시는 고정폭 - 모르는 상태·실패 줄은 바꾸지 않는다", () => {
   const ok = runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 b2b7fbf3eaaa · 검사 PASS · 결정 카드 v1", error: null });
-  assert.deepEqual(ok, { text: "후보 b2b7fbf3eaaa · 검사 통과 · 결정 카드 v1", code: null, reason: null, reasonCode: null, hash: "b2b7fbf3eaaa" });
-  assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 b2b7fbf3eaaa · 검사 FAILED · 리뷰 있음 · 결정 카드 v2", error: null }).text, "후보 b2b7fbf3eaaa · 검사 실패 · 리뷰 있음 · 결정 카드 v2");
-  assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 b2b7fbf3eaaa · 검사 WEIRD_X · 결정 카드 v1", error: null }).text, "후보 b2b7fbf3eaaa · 검사 WEIRD_X · 결정 카드 v1", "모르는 상태를 추측해 바꿨다");
+  assert.deepEqual(ok, { text: "검사 통과. 결정 카드에서 변경을 보고 정해 주세요.", code: null, reason: null, reasonCode: null, hash: "b2b7fbf3eaaa" });
+  assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 b2b7fbf3eaaa · 검사 FAILED · 리뷰 있음 · 결정 카드 v2", error: null }).text, "검사 실패. AI 리뷰 기록이 있어요. 결정 카드에서 변경을 보고 정해 주세요.");
+  assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 b2b7fbf3eaaa · 검사 WEIRD_X · 결정 카드 v1", error: null }).text, "검사 WEIRD_X. 결정 카드에서 변경을 보고 정해 주세요.", "모르는 상태를 추측해 바꿨다");
   assert.equal(runLine({ kind: "delegate", status: "failed", outcome: "x", summary: "후보 b2b7fbf3eaaa · 검사 PASS", error: "boom" }).hash, undefined, "실패 줄을 후보 줄로 바꿨다");
   const runs = ui("pages/runs.tsx");
   // O3b-3: run id 칩은 모든 줄에 그대로(다른 화면의 run id 와 대조), 해시는 글 안의 고정폭 표지로 따로 - Z-15 본래 모양
   assert.match(runs, /<IdChip id=\{r\.id\}/);
   assert.doesNotMatch(runs, /<IdChip id=\{line\.hash/, "run id 칩 자리에 커밋 해시");
-  assert.match(runs, /line\.hash \? summary\.split\(line\.hash\)\.flatMap\(\(part, i\) => \(i === 0 \? \[part\] : \[<code key=\{i\} className="font-mono text-xs">\{line\.hash\}<\/code>, part\]\)\) : summary/);
+  assert.match(runs, /commit && <span>커밋 <code className="font-mono text-xs">\{commit\}<\/code><\/span>/);
 });
 
 test("ORB-295 S19·H-21·S01·S28 안내 문장은 비례 글꼴, 다크에서 흰 스크롤 띠 없음", () => {

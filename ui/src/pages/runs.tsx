@@ -97,8 +97,12 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
         const text = legacyOutcome === null ? line.text : line.text.replace(STORED_OUTCOME_SUFFIX, "");
         const wrap = runHeadWraps(r);
         const kind = runKindLabel(r);
-        const summary = text.startsWith(kind) ? text.slice(kind.length).trim() : text;
+        const prefix = text.startsWith(`${kind}를 `) ? `${kind}를 ` : `${kind} `;
+        const summary = text === kind ? "" : text.startsWith(prefix) ? text.slice(prefix.length) : text;
         const review = reviewBadge(r, line.text);
+        const checkFailed = r.status === "succeeded" && r.kind === "delegate" && r.outcome === "candidate"
+          && (r.refs.checkState === "FAILED" || text.startsWith("검사 실패."));
+        const commit = line.hash;
         const change = r.projectId && typeof r.refs.repoRoot === "string" && r.refs.repoRoot !== ""
           ? candidateCardHref(`#/projects/${enc(r.projectId)}/repos/${enc(r.refs.repoRoot)}`, typeof r.refs.commit === "string" ? r.refs.commit : null, typeof r.refs.base === "string" ? r.refs.base : null) : null;
         return (
@@ -109,8 +113,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
               <span className={wrap ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" : "flex min-w-0 items-center gap-2"}>
                 <span className="shrink-0 text-sm font-medium">{kind}</span>{" "}
                 <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={wrap ? undefined : text}>
-                  {/* 커밋 해시는 고정폭(ORB-295 Z-15) — 글의 나머지는 비례 글꼴. run id 칩은 meta 에 따로 늘 남는다 */}
-                  {line.hash ? summary.split(line.hash).flatMap((part, i) => (i === 0 ? [part] : [<code key={i} className="font-mono text-xs">{line.hash}</code>, part])) : summary}
+                  {summary}
                 </span>
                 {!line.reason && <CodeHint code={inquiryCode} />}
               </span>
@@ -119,11 +122,13 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
                   <Tone key={warning} tone="warn"><span aria-hidden="true">▲</span> 격리 약함 · {roles.join("·")}{numbered && ` · 경고 ${safety.get(warning)!.number}`}</Tone>
                 ))}
                 {live ? <span className="work-live-status"><LiveRunLine run={live} connected={connected} variant="row" /></span>
+                  : checkFailed ? <Tone tone="bad"><span aria-hidden="true">✕</span> 검사 실패</Tone>
                   : <StateBadge k={review ?? r.status} />}
               </span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={20} className="text-xs font-medium text-foreground" />}
                 {live?.project?.name && <span className="rl-project max-w-full truncate" title={live.project.name}>{live.project.name}</span>}
                 {r.brain && <span>모델 {r.brain}</span>}
+                {commit && <span>커밋 <code className="font-mono text-xs">{commit}</code></span>}
                 {r.usage && <span className="tnum">토큰 입력 {num(r.usage.in)} · 출력 {num(r.usage.out)}</span>}
                 <span className="tnum">{cost}</span><IdChip id={r.id} max="6rem" className="min-h-6" />
               </span>} className={live ? "run-live-row" : undefined} time={<When iso={r.startedAt} className="text-xs" />}

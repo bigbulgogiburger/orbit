@@ -15,7 +15,8 @@ export type MyRoles = Readonly<Record<string, string>> | null | undefined;
  */
 export type PermAction = "change" | "owner" | "createProject" | "decide" | "manage";
 
-export const WHY_VIEWER = "보기만 할 수 있는 계정이에요 - 바꾸려면 전체 owner 에게 역할을 부탁해 주세요";
+export const WHY_VIEWER = "보기만 할 수 있는 계정이에요. 바꾸려면 전체 owner에게 역할을 부탁해 주세요.";
+export const WHY_VIEWER_ACTION = "보기만 할 수 있어요.";
 export const WHY_OWNER = "전체 owner 만 할 수 있어요 - owner 에게 부탁해 주세요";
 export const WHY_NO_PROJECT_MANAGE = "프로젝트를 정하지 않은 일(새 프로젝트로 붙이기 등)은 전체 owner 만 할 수 있어요 - owner 에게 부탁해 주세요";
 export const WHY_MANAGE = "이 프로젝트를 관리하는 사람(프로젝트 owner·전체 owner)만 할 수 있어요 - 그분께 부탁해 주세요";
@@ -80,7 +81,7 @@ export function canCreate(what: CreateWhat, person: PermPerson | null | undefine
 
 /** 승인 카드에 답할 수 있는 사람(서버 canAnswerApproval·mayManage 와 같은 뜻) — 카드에 늘 보인다. 종류를 모르면 결정 권한으로 읽는다. */
 // 역할 이름은 한국어 뜻을 앞에, 원래 역할(owner·approver)은 괄호로 — 설정 화면 역할표(labels PERSON_ROLE·MEMBER_ROLE)와 같은 말(ORB-296 S16)
-const WHOLE_OWNER = "전체 관리자(owner)";
+const WHOLE_OWNER = "전체 owner";
 const DECIDERS = "결정할 수 있는 사람(owner·approver)";
 export function answererText(answerBy: "approve" | "manage" | undefined, projectId: string | null): string {
   if (answerBy === "manage") return projectId === null ? WHOLE_OWNER : `이 프로젝트 관리자(프로젝트 owner)·${WHOLE_OWNER}`;

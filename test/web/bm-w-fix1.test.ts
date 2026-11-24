@@ -272,8 +272,8 @@ test("ORB-430 issue and run rows attach live activity without borrowing another 
 test("ORB-375 현재 checkout의 실행 단계만 표시하고 완료를 추정하지 않는다", () => {
   for (const [stage, expected] of [
     ["brain", /모델이 변경을 만들고/],
-    ["check", /후보 커밋을 검사하고/],
-    ["review", /AI 리뷰 단계/],
+    ["check", /에이전트가 만든 변경을 검사하고/],
+    ["review", /AI가 리뷰하고/],
     ["card", /결정 카드를 준비하고/],
     ["done", /확인하지 못했어요/],
     [undefined, /확인하지 못했어요/],
@@ -312,17 +312,17 @@ test("ORB-381 이슈 상세의 만든 이: 사람·에이전트 이름과 터미
 test("W-3 막힘의 이유는 최근 실행이 보류·실패일 때만 그 실행에서 - 후보를 만든 실행이면 원인을 지어내지 않는다", () => {
   const candidate = run({ status: "succeeded", outcome: "candidate" });
   const strip = stripOf(workPage({ status: "blocked" }, [candidate])("WorkItemPage", { id: "w" }));
-  assert.match(text(strip), /막혔어요 - 이유를 확인하지 못했어요/);
-  assert.doesNotMatch(text(strip), /후보 준비됨|결정 카드에서 정해요/);
+  assert.match(text(strip), /막혔어요\. 이유를 확인하지 못했어요/);
+  assert.doesNotMatch(text(strip), /변경이 준비됐어요|결정 카드에서 정해요/);
   assert.equal(strip.props.code, null);
   // 막힘 사건이 그 성공 실행을 가리켜도(정상 API 에선 없지만) 보류·실패가 아니면 원인으로 쓰지 않는다(RV7)
   const pointed = stripOf(workPage({ status: "blocked", blockedBy: { kind: "run", runId: "run" } }, [candidate])("WorkItemPage", { id: "w" }));
-  assert.match(text(pointed), /막혔어요 - 이유를 확인하지 못했어요/);
-  assert.doesNotMatch(text(pointed), /후보 준비됨|결정 카드에서 정해요/);
+  assert.match(text(pointed), /막혔어요\. 이유를 확인하지 못했어요/);
+  assert.doesNotMatch(text(pointed), /변경이 준비됐어요|결정 카드에서 정해요/);
   assert.equal(pointed.props.code, null);
   // 실제로 보류된 실행이면 그 이유·코드를 쓴다
   const held = stripOf(workPage({ status: "blocked", blockedBy: { kind: "run", runId: "run" } }, [run({ status: "held", outcome: "admission:no_isolated_executor" })])("WorkItemPage", { id: "w" }));
-  assert.match(text(held), /막혔어요 - 사전 검사에서 막혔어요/);
+  assert.match(text(held), /막혔어요\. 시작 전 확인에서 멈췄어요/);
   assert.equal(held.props.code, "no_isolated_executor");
 });
 

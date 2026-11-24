@@ -106,7 +106,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
   const [open, setOpen] = useState(false);
   const state = skillStateOf(s);
   const st = SKILL_STATE[state];
-  const badge = cardBadge(s.card);
+  const badge = cardBadge(s.card && { ...s.card, kind: "skill-activate" });
   const project = dir.projectOf(s.projectId);
   const cardExpired = s.status === "proposed" && s.card !== null && (s.card.status === "expired" || s.card.status === "superseded");
   const detailId = useId();

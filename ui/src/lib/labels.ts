@@ -133,7 +133,7 @@ export const PERSON_ROLE: Record<string, string> = { owner: "전체 owner(전체
 /** 프로젝트 구성원 역할 — 전체 owner 와 헷갈리지 않게 '프로젝트 owner'(ORB-244). */
 export const MEMBER_ROLE: Record<string, string> = { owner: "프로젝트 owner(관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
 export const BRAIN_KIND: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", orbit: "API 직접", fake: "가짜(시험용)" };
-export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약", review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 템플릿 만들기" };
+export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "사람이 시작", "skill-summary": "스킬 요약", review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 템플릿 만들기" };
 /** 배포 상태(ORB-255) — 색만으로 구분하지 않게 기호 + 글자. 서버 Deployment.status 전부. */
 export const DEPLOY_STATE: Record<string, StateMeta> = {
   reserved: { sym: "○", text: "요청 준비", tone: "info" },

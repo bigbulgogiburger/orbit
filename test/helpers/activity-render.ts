@@ -10,6 +10,7 @@ const requireUi = createRequire(ui("package.json"));
 // for HTML and ARIA assertions, and stub only the app's network/SSE boundary.
 export function activityRender(now: number, options: {
   components?: readonly string[];
+  wrapper?: string;
   mocks?: Record<string, unknown>;
 } = {}) {
   const { outputFiles } = buildSync({
@@ -26,7 +27,7 @@ export function activityRender(now: number, options: {
   const module = { exports: {} as Record<string, unknown> };
   runInNewContext(outputFiles[0]!.text, {
     module, exports: module.exports, Date: class extends Date { static override now() { return now; } },
-    document: { addEventListener() {} },
+    document: { addEventListener() {} }, setInterval() {},
     require(name: string) {
       if (Object.hasOwn(options.mocks ?? {}, name)) return options.mocks![name];
       if (name === "@/hooks/use-api" || name === "@/lib/store") return {};
@@ -35,5 +36,8 @@ export function activityRender(now: number, options: {
   });
   const { createElement } = requireUi("react");
   const { renderToStaticMarkup } = requireUi("react-dom/server");
-  return (name: string, props: object): string => renderToStaticMarkup(createElement(module.exports[name], props));
+  return (name: string, props: object): string => {
+    const element = createElement(module.exports[name], props);
+    return renderToStaticMarkup(options.wrapper ? createElement(module.exports[options.wrapper], null, element) : element);
+  };
 }

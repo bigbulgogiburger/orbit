@@ -34,7 +34,7 @@ import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-ti
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 import { errorView, heldToast, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
-import { SANDBOX_TEXT, candidateText, delegateStage, summaryBesideHead } from "@/lib/run-text";
+import { SANDBOX_TEXT, candidateText, delegateStage, storedReasonText, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
 
@@ -304,14 +304,14 @@ type DelegateView = {
 };
 
 const OUTCOME: Record<string, string> = {
-  candidate: "후보 준비됨 · 결정 카드에서 정해요",
+  candidate: "변경이 준비됐어요",
   "no-change": "바뀐 파일이 없어요",
   cancelled: "사람이 멈췄어요",
   "brain-missing": "모델을 찾지 못했어요",
-  "brain-unavailable": "모델 헬스 체크를 통과하지 못했어요",
-  "worktree-failed": "worktree 를 못 만들었어요",
-  "commit-failed": "후보를 커밋하지 못했어요",
-  "check-refused": "후보를 검사하지 못했어요",
+  "brain-unavailable": "모델 연결을 확인하지 못했어요",
+  "worktree-failed": "위임할 작업 폴더를 만들지 못했어요",
+  "commit-failed": "바뀐 내용을 커밋하지 못했어요",
+  "check-refused": "바뀐 내용을 검사하지 못했어요",
   "card-failed": "결정 카드를 못 만들었어요",
   "brain-git": "모델이 스스로 커밋했어요 - 커밋은 Orbit 만 해요",
   error: "예상하지 못한 오류",
@@ -321,7 +321,7 @@ function outcomeText(o: string | null): string {
   if (!o) return "진행 중";
   if (isBudgetUnset(o)) return "예산이 정해지지 않아 막혔어요";
   // 코드는 제목에 두지 않는다 — 아래 이유 줄의 작은 표지와 다음 길로(ORB-291 S03)
-  if (o.startsWith("admission:")) return "사전 검사에서 막혔어요";
+  if (o.startsWith("admission:")) return "시작 전 확인에서 멈췄어요";
   if (o.startsWith("brain:")) return "모델이 일을 마치지 못했어요";
   return OUTCOME[o] ?? "결과를 확인하지 못했어요";
 }
@@ -367,14 +367,17 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
   const agents = dir.agents.filter((a) => a.status !== "retired" && (a.projectId === w.projectId || a.projectId === null));
   const repos = project?.repos.length ?? 0;
   // 맡기기는 그 프로젝트의 결정 권한(서버 delegate mustApprove 와 같은 판정) — 없으면 누르기 전에 이유(ORB-299 Z-35·H-19)
-  const decideWhy = usePermit().why("decide", w.projectId);
+  const permit = usePermit();
+  const decideWhy = permit.why("decide", w.projectId);
+  const noRepo = dir.ready && repos === 0;
+  const repoHref = `#/projects/${enc(w.projectId)}`;
   const why =
     decideWhy ?? (w.status !== "todo"
       ? `'할 일' 상태일 때만 위임할 수 있어요 - 지금은 '${WORK[w.status]?.text ?? "다른"}' 상태예요.` // GUARD:orb315-todo-word
-      : !agent
-        ? "맡을 담당 에이전트가 없어요 - 프로젝트 담당을 먼저 정하세요. 에이전트 대화창에서 일을 말하고 '위임'을 눌러도 돼요."
-        : dir.ready && repos === 0
-          ? "저장소가 없는 프로젝트예요 - 위임할 코드가 없어요."
+      : noRepo
+        ? "이 프로젝트에는 저장소가 없어 위임할 수 없어요. 저장소를 붙이면 위임할 수 있어요."
+        : !agent
+          ? "담당 에이전트가 없어요. 프로젝트에서 담당을 정해 주세요. 에이전트 대화에서 일을 말한 뒤 「위임」을 눌러도 돼요."
           : repos > 1
             ? "저장소가 여럿이에요 - 지금은 CLI(orbit work delegate --repo)로 골라 위임해 주세요."
             : null);
@@ -416,9 +419,12 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
           <Bot /> 담당에게 위임
         </ActionButton>
   );
-  if (compact) return <div id={DELEGATE_START_ID} tabIndex={-1}>{action}</div>;
+  const repoStep = noRepo && <a href={repoHref} className="inline-flex min-h-6 items-center text-xs text-primary underline">
+    {permit.why("manage", w.projectId) === null ? "프로젝트에서 저장소 붙이기" : "프로젝트에서 저장소 보기"}
+  </a>;
+  if (compact) return <div id={DELEGATE_START_ID} tabIndex={-1}>{action}{repoStep}</div>;
   return (
-    <Section title="담당에게 위임" description="모델이 후보를 만들어요. 판정은 검사·리뷰·결정 카드로 해요.">
+    <Section title="담당에게 위임" description={noRepo ? undefined : "에이전트가 변경을 만들어요. 검사와 AI 리뷰 기록은 결정 카드에서 확인해요."}>
       <div className="space-y-3">
         <label className="block space-y-1 text-sm font-medium">위임할 에이전트
           <NativeSelect aria-label="위임할 에이전트" value={agent?.id ?? ""} onChange={(e) => onPickAgent(e.target.value)}>
@@ -436,6 +442,7 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
           {SANDBOX_TEXT}
         </Notice>
         {showAction && <div id={DELEGATE_START_ID} tabIndex={-1} className="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring">{action}</div>}
+        {showAction && repoStep}
         {isBudgetUnset(lastHold) && <BudgetUnsetNote />}
         {watchHoldHref(lastHold, w.projectId) && (
           <Notice tone="warn">
@@ -469,7 +476,9 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true
   const rangeHref = commit && root ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(root)}`, commit, strOf(r.refs.base)) : null;
   const cardHref = cards.length > 0 ? rangeHref : null;
   const candidateHref = cards.length === 0 && r.status !== "running" ? rangeHref : null; // GUARD:orb315-candidate-link
-  const besideHead = r.error && r.summary ? summaryBesideHead(candidateText(r.summary), outcomeText(r.outcome)) : null;
+  const summary = candidateText(r.summary ?? "");
+  const besideHead = r.error && summary ? summaryBesideHead(summary, outcomeText(r.outcome)) : null;
+  const brainCode = r.outcome?.startsWith("brain:") ? r.outcome.slice(6) : null;
   const chips: [string, string, typeof Receipt][] = [
     ...idsOf(r.refs.receiptIds).map((x): [string, string, typeof Receipt] => ["검사 기록", x, Receipt]),
     ...idsOf(r.refs.reviewIds).map((x): [string, string, typeof Receipt] => ["리뷰", x, ScanSearch]),
@@ -479,15 +488,15 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true
     <li className="space-y-1.5 rounded-md px-3 py-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <StateBadge k={r.status} />
-        <span className="min-w-0 flex-1 break-words text-sm font-medium" title={outcomeText(r.outcome)}>
+        <span className="min-w-0 flex-1 break-words text-sm font-medium" title={brainCode === "failed" ? brainCode : outcomeText(r.outcome)}>
           {outcomeText(r.outcome)}
         </span>
-        <CodeHint code={r.outcome?.startsWith("brain:") ? r.outcome.slice(6) : null} />
+        <CodeHint code={brainCode === "failed" ? null : brainCode} />
         <When iso={r.startedAt} className="text-xs" />
       </div>
       {/* 요약(무슨 일이 있었는지)과 오류(왜)가 둘 다 있으면 둘 다 — 오류만 보이면 '후보 브랜치는 남아 있어요' 같은 요약이 가려졌다(ORB-315 재확인 T073) */}
       {besideHead !== null && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(besideHead)}</p>}
-      {(r.error || (r.summary && candidateText(r.summary))) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(plainText(r.error ?? candidateText(r.summary ?? "")))}</p>}
+      {(r.error || summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(r.error ? storedReasonText(r.error) : summary)}</p>}
       {r.status === "held" && !isBudgetUnset(r.outcome) && <HoldSteps code={holdCode(r.outcome, r.error)} projectId={w.projectId} />}
       {r.status === "held" && isBudgetUnset(r.outcome) && <BudgetUnsetNote />}
       {!permissionAbove && <WriteDeniedNotice note={writeDeniedNote(r)} />}
@@ -499,12 +508,12 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true
         <span>{r.refs.trigger === "auto" ? "하트비트가 시작" : "사람이 시작"}</span>
         {commit && (
           <span className="inline-flex items-center gap-1">
-            <GitCommitHorizontal className="size-3" aria-hidden="true" /> 후보 <IdChip id={commit} max="6rem" className="h-5" />
+            <GitCommitHorizontal className="size-3" aria-hidden="true" /> 커밋 <IdChip id={commit} max="6rem" className="h-5" />
           </span>
         )}
         {tree && (
           <span className="inline-flex items-center gap-1">
-            변경 내용(tree) <IdChip id={tree} max="6rem" className="h-5" />
+            변경 내용 식별자 <IdChip id={tree} max="6rem" className="h-5" />
           </span>
         )}
         {chips.map(([label, x, Icon]) => (
@@ -518,7 +527,7 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true
         ))}
         {candidateHref !== null && (
           <a href={candidateHref} className="font-medium text-foreground hover:underline">
-            저장소에서 후보 변경 보기
+            저장소에서 바뀐 내용 보기
           </a>
         )}
         <IdChip id={r.id} max="6rem" className="h-5" />
@@ -762,10 +771,10 @@ export function WorkItemPage({ id }: { id: string }) {
   const pastHold = cause?.status === "held" ? cause : undefined;
   const budgetHold = showTopDelegate && isBudgetUnset(lastHold ?? pastHold?.outcome);
   const watchHref = showTopDelegate && !budgetHold ? watchHoldHref(lastHold ?? pastHold?.error, w.projectId) : null;
-  const blockedText = blockingRun ? `막혔어요 - ${reason}. ${step ? "원인을 푼 뒤 할 일로 되돌리고 다시 위임해요." : "할 일로 되돌린 뒤 다시 위임해요."}`
+  const blockedText = blockingRun ? `막혔어요. ${reason}. ${step ? "원인을 푼 뒤 할 일로 되돌리고 다시 위임해요." : "할 일로 되돌린 뒤 다시 위임해요."}`
     : blockedBy?.kind === "manual" ? "막힌 까닭이 기록되지 않았어요. 할 일로 되돌린 뒤 다시 위임해요."
     : cause ? `막힌 까닭을 확인하지 못했어요. 최근 위임 기록 - ${reason}.`
-    : "막혔어요 - 이유를 확인하지 못했어요. 할 일로 되돌린 뒤 다시 위임해요.";
+    : "막혔어요. 이유를 확인하지 못했어요. 할 일로 되돌린 뒤 다시 위임해요.";
   const statusText = unknown ? "지금 상태를 확인하지 못했어요. 다시 읽어 주세요."
     : w.status === "blocked" ? blockedText
     : w.status === "in_review" && range ? "에이전트가 일을 끝냈어요. 바뀐 내용을 보고 정해 주세요."
@@ -799,8 +808,8 @@ export function WorkItemPage({ id }: { id: string }) {
       : <div className={candidate ? "work-result" : undefined}>
       <StatusStrip className={candidate ? "work-result-strip" : undefined} tone={candidatePending ? "muted" : unknown ? "warn" : WORK[w.status]!.tone}
         label={label} state={unknown || candidatePending ? undefined : w.status} table={WORK} icon={candidatePending ? undefined : unknown ? "?" : WORK[w.status]!.sym}
-        code={showCode ? code : null} action={statusAction}>
-        {w.status === "in_review" && range ? <><strong>에이전트가 일을 끝냈어요.</strong> 바뀐 내용을 보고 정해 주세요.</> : statusText}
+        code={showCode && code !== "failed" ? code : null} action={statusAction}>
+        {w.status === "in_review" && range ? <><strong>에이전트가 일을 끝냈어요.</strong> 바뀐 내용을 보고 정해 주세요.</>  : <span title={showCode && code === "failed" ? code : undefined}>{statusText}</span>}
         {budgetHold && <a href="#/budget" className="ml-2 inline-flex min-h-6 items-center text-xs font-medium underline">지금 정하기</a>}
         {watchHref && <a href={watchHref} className="ml-2 inline-flex min-h-6 items-center text-xs font-medium underline">{WATCH_HOLD_LINK}</a>}
         {!unknown && w.status === "blocked" && (step || next.includes("todo")) && <button type="button" className="ml-2 min-h-6 text-xs text-primary underline" onClick={openDelegateRuns}>위임 기록 보기</button>}

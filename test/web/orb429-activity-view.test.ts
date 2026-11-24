@@ -24,10 +24,10 @@ const view = (seconds: number, patch: Partial<ActivityRun> = {}, connected = tru
 
 test("activity view follows 29/30/119/120-second boundaries and uses the last visible activity", () => {
   const cases = [
-    [29, "active", "움직이는 중", "29초 전 움직임 · 모델 4분째", "모델 · 29초 전"],
-    [30, "quiet", "30초째 조용해요", "아직 실행 중 · 모델 4분째", "모델 · 30초째 조용"],
-    [119, "quiet", "1분 59초째 조용해요", "아직 실행 중 · 모델 5분째", "모델 · 1분 59초째 조용"],
-    [120, "long-quiet", "2분째 조용해요", "끝나지 않았어요 · 모델 6분째", "모델 · 2분째 조용"],
+    [29, "active", "움직이는 중", "29초 전 움직임 · 모델 단계 4분째", "모델 · 29초 전"],
+    [30, "quiet", "30초째 조용해요", "아직 실행 중 · 모델 단계 4분째", "모델 · 30초째 조용"],
+    [119, "quiet", "1분 59초째 조용해요", "아직 실행 중 · 모델 단계 5분째", "모델 · 1분 59초째 조용"],
+    [120, "long-quiet", "2분째 조용해요", "아직 실행 중 · 모델 단계 6분째", "모델 · 2분째 조용"],
   ] as const;
   for (const [seconds, state, main, sub, mini] of cases) {
     const actual = view(240 + seconds);

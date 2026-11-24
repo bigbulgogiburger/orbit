@@ -69,7 +69,7 @@ test("ORB-318 T059·S109 합칠 것이 없는 변경: 판정은 보류 그대로
   const m = read("ui/src/components/merge-gate.tsx");
   assert.match(m, /const nothing = nothingToMerge\(g\);\n\s*const fixFor = \(code: string, fix\?: GateFix \| "none"\): ReactNode => \{\n\s*if \(nothing \|\| fix === "none"\) return null;/, "합칠 것이 없는데 「검사 실행」·「AI 리뷰」를 줄마다 단다");
   assert.match(m, /\) : nothing \? \(\n\s*<>\n\s*<Notice tone="info"[^]*?<b>합칠 것이 없어요<\/b>[^]*?data-testid="nothing-to-merge"[^]*?\{warnings\}/, "남은 안내를 접지 않고 늘어놓는다");
-  assert.match(m, /\{needsHuman\(g\) && !nothing && \(/, "합칠 것이 없는데 사람 검토 칸이 「검사 실행」을 권한다");
+  assert.match(m, /\{!gate\.refreshing && needsHuman\(g\) && !nothing && \(/, "합칠 것이 없는데 사람 검토 칸이 「검사 실행」을 권한다");
   assert.match(m, /nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/);
   const repo = read("ui/src/pages/repo.tsx");
   assert.match(repo, /const nothingHere = noDecision !== null \|\| \(gate\.error === null && nothingToMerge\(gate\.data\)\);/);

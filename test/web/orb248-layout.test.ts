@@ -71,7 +71,9 @@ test("ORB-248 커밋 칩: 이름표와 값이 한 덩어리(Labeled, 줄바꿈 �
   assert.match(labeled, /<span className="min-w-0 truncate" title=\{typeof label === "string" \? label : undefined\}>\{label\}<\/span>/);
   assert.equal(/shrink-0">\{label\}/.test(labeled), false);
   const r = ui("pages/repo.tsx");
-  for (const l of ["base", "head", "tree"]) assert.ok(r.includes(`["${l}", <IdChip id={v.${l}} />]`), l);
+  for (const [label, ref] of [["시작 커밋", "base"], ["끝 커밋", "head"], ["변경 내용 식별자", "tree"]] as const) {
+    assert.ok(r.includes(`["${label}", <IdChip id={v.${ref}} />]`), label);
+  }
   assert.match(r, /<KV rows=/);
   assert.match(r, /<IdChip id=\{v\.policy\.fingerprint\}/);
   assert.doesNotMatch(r, /<span>head<\/span>\s*<IdChip/);

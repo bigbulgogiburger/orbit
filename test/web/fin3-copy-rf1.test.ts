@@ -1,0 +1,95 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { activityRender } from "../helpers/activity-render.ts";
+import { bannedHits } from "../helpers/voice.ts";
+import { att, home, src, subtitle, textOf } from "./home-render.ts";
+import { approvalDecisionWhy } from "../../ui/src/lib/one-act-card.ts";
+import { runLine, storedSummaryText } from "../../ui/src/lib/run-text.ts";
+import { cardBadge } from "../../ui/src/lib/skills.ts";
+import type { Approval } from "../../ui/src/lib/types.ts";
+
+const iso = "2026-11-25T00:00:00.000Z";
+const base = {
+  projectId: null, workItemId: null, agentId: null, brain: null, refs: {},
+  status: "succeeded", usage: null, costUsd: null, costStatus: "none",
+  error: null, startedAt: iso, endedAt: iso,
+};
+
+test("FIN3 RF1 실행 줄 360px: 검사 실패와 AI 지적은 말줄임 없이 줄을 바꿔 보인다", () => {
+  const runs = [
+    { ...base, id: "run-old-candidate", kind: "delegate", outcome: "candidate",
+      summary: "후보 cf862a597f22 · 검사 FAILED · 리뷰 있음 · 결정 카드 v1" },
+    { ...base, id: "run-new-candidate", kind: "delegate", outcome: "candidate", refs: { checkState: "FAILED" },
+      summary: "검사 실패. AI 리뷰 지적 2개예요. 결정 카드에서 변경을 보고 정해 주세요." },
+    { ...base, id: "run-review", kind: "review", outcome: "FINDINGS",
+      summary: "AI 리뷰를 마쳤어요. 변경에 확인할 부분이 있어요. AI 리뷰 지적 3개예요." },
+  ];
+  const now = Date.parse(iso);
+  const render = activityRender(now, { components: ["../pages/runs", "ui/tooltip"], wrapper: "TooltipProvider",
+    mocks: { "@/hooks/use-api": { useNow: () => now } } });
+  const html = render("RunRows", { runs, showAgent: false });
+  const rows = [...html.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map(match => match[1]!);
+  assert.equal(rows.length, 3);
+  for (const [i, expected] of [/검사 실패\. AI 리뷰 기록이 있어요/, /검사 실패\. AI 리뷰 지적 2개/, /AI 리뷰 지적 3개/].entries()) {
+    const row = rows[i]!;
+    assert.match(row, /flex-wrap items-center/);
+    const summary = /<span class="([^"]*break-keep[^"]*)">([^<]*)<\/span>/.exec(row);
+    assert.ok(summary, "본문을 줄바꿈하는 칸이 있어요");
+    assert.match(summary[1]!, /overflow-wrap:anywhere/);
+    assert.match(summary[2]!, expected);
+    assert.doesNotMatch(summary[1]!, /text-ellipsis|\btruncate\b/);
+    assert.doesNotMatch(row, /✓ 성공/);
+  }
+  assert.match(rows[0]!, /커밋 <code[^>]*>cf862a597f22<\/code>/);
+});
+
+test("FIN3 RF1 홈에는 확인할 일의 합계와 GitLab 연결을 확인할 길이 함께 보인다", () => {
+  const page = home({
+    dir: { attention: { items: [
+      att("blocked", "#/agents/a1", "막힌 일"),
+      att("alert", "#/trackers", "연결 확인"),
+    ], summary: { projects: 1, agents: 1, running: 1 } } },
+    notes: [{ id: "n1", kind: "tracker.sync", severity: "warn", title: "트래커 가져오기 실패: shop-api",
+      body: "GitLab 에 연결하지 못했어요\n이슈는 그대로 둬요.", projectId: "p", ref: "#/trackers", at: iso, readAt: null }],
+  });
+  assert.match(subtitle(page), /막혔거나 확인할 일이 2건 있어요/);
+  assert.ok(page.some(node => textOf(node).includes("트래커 화면에서 주소와 연결 상태를 확인해 주세요.")));
+  assert.ok(page.some(node => node.type === "a" && node.props.href === "#/trackers" && textOf(node) === "트래커 보기"));
+});
+
+test("FIN3 RF1 이미 끝난 카드와 기한 경과를 구분하고 실제로 적용된 답을 보인다", () => {
+  const card = { status: "expired", expiredReason: "work-changed", expiresAt: "2026-11-26T00:00:00.000Z" } as Approval;
+  const now = Date.parse(iso);
+  assert.match(approvalDecisionWhy(card, "approve", { now }) ?? "", /^이 카드는 끝났어요/);
+  assert.match(approvalDecisionWhy({ ...card, expiredReason: "deadline" }, "approve", { now }) ?? "", /기한이 지났어요/);
+  assert.match(approvalDecisionWhy({ ...card, status: "open", expiresAt: "invalid" }, "approve", { now }) ?? "", /기한을 확인하지 못했어요/);
+  assert.match(approvalDecisionWhy({ ...card, status: "superseded", expiresAt: "2026-11-24T00:00:00.000Z" }, "approve", { now }) ?? "", /^카드가 바뀌었어요/);
+  assert.equal(cardBadge({ status: "answered", answer: "approve", kind: "time-confirm" }), null);
+  assert.equal(cardBadge({ status: "applied", answer: "reject", kind: "skill-activate" })?.text, "거절했어요");
+  assert.equal(cardBadge({ status: "applied", answer: "approve", kind: "skill-activate" })?.text, "켰어요");
+  assert.equal(cardBadge({ status: "applied", answer: "approve", kind: "time-confirm" })?.text, "확정했어요");
+});
+
+test("FIN3 RF1 옛 요약 실패 이유의 코드는 기록에 남고 화면에는 원인이 보인다", () => {
+  const line = runLine({ kind: "skill-summary", status: "held", outcome: "failed", summary: "모델이 요약을 끝내지 못했어요",
+    error: "모델 결과가 완료가 아니에요(failed): 모델이 오류를 보고했어요." });
+  assert.deepEqual(line, { text: "모델이 요약을 끝내지 못했어요", reason: "모델이 오류를 보고했어요.", code: null, reasonCode: "failed" });
+  assert.equal(storedSummaryText("모델 헬스 체크를 통과하지 못했어요(fail)"), "모델 연결을 확인하지 못했어요.");
+});
+
+test("FIN3 RF1 화면 문구에 이미 걷어낸 낱말이 돌아오지 않는다", () => {
+  const files = [
+    "pages/home.tsx", "pages/work.tsx", "pages/repo.tsx", "pages/runs.tsx", "pages/heartbeat.tsx", "pages/budget.tsx",
+    "components/live-band.tsx", "components/merge-gate.tsx", "components/provenance.tsx",
+    "lib/activity-view.ts", "lib/decision.ts", "lib/one-act-card.ts", "lib/permissions.ts",
+    "lib/run-text.ts", "lib/plain.ts", "lib/labels.ts", "lib/skills.ts", "lib/budget-view.ts",
+  ];
+  const removed: [string, RegExp][] = [
+    ["merge 게이트", /머지 게이트/], ["전체 owner", /전체 관리자\(owner\)/], ["무인 실행 조건", /무인 검사 조건/],
+    ["사용량", /정산 전/], ["연결 확인", /헬스 체크/], ["시작 전 확인", /사전 검사에서 막혔어요/], ["변경", /모델이 후보를|확정한 tree/],
+    ["출처", /호스트 보고/], ["새 커밋", /빨리 감기/], ["요약 실패", /모델 결과가 완료가 아니에요/],
+  ];
+  assert.deepEqual(files.flatMap(file => bannedHits(file, src(file), removed)), []);
+  assert.equal(bannedHits("x.tsx", 'title="정산 전 실행 1건"', removed).length, 1);
+  assert.equal(bannedHits("x.tsx", '  "사전 검사에서 막혔어요": "시작 전 확인에서 멈췄어요."', removed).length, 0);
+});

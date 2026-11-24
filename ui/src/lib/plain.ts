@@ -39,7 +39,7 @@ export function skillSummaryReason(message: string): { code: string | null; text
   const outcome = /^모델 결과가 완료가 아니에요\(([a-z][a-z0-9_-]*)\)(?:: ([\s\S]*))?$/.exec(text);
   if (outcome) {
     const reason = outcome[2];
-    return { code: code ?? outcome[1]!, text: reason ? `모델 결과가 완료가 아니에요. ${reason}` : "모델 결과가 완료가 아니에요." };
+    return { code: code ?? outcome[1]!, text: reason ? `모델이 요약을 끝내지 못했어요. ${reason}` : "모델이 요약을 끝내지 못했어요." };
   }
   return { code, text };
 }
@@ -209,7 +209,7 @@ export function memoryBodyView(body: string): { text: string; code: string | nul
   const text = shown.replace(/결과: (admission:)?([A-Za-z][A-Za-z0-9_]{1,59})(?![A-Za-z0-9_:-])/g, (all, adm: string | undefined, c: string) => {
     if (adm === undefined && nextSteps(c).length === 0) return all;
     code ??= c;
-    return "결과: 사전 검사에서 막혔어요";
+    return "결과: 시작 전 확인에서 멈췄어요";
   });
   return { text, code };
 }

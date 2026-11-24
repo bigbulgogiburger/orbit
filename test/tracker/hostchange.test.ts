@@ -173,7 +173,7 @@ test("출처별 근거: 호스트 '성공'은 미입증 주장(실행 수·실�
     for (const why of ["몇 개가 실제로 돌고", "누가 어디서 돌렸는지", "가려진 실패가 없는지", "어떤 검사 규칙으로"]) assert.ok(u.includes(why), `${why} 가 미입증 이유에 없다: ${u}`);
   }
   const miss = p.missing.join("\n");
-  for (const want of [/아직 도는 중이거나 결과를 모르는 호스트 검사 - lint/, /보호 규칙/, /이 PC 직접 검사 없음/, /AI 리뷰 없음/, /적용된 사람 결정 없음/]) assert.match(miss, want);
+  for (const want of [/아직 도는 중이거나 결과를 모르는 호스트 검사 - lint/, /merge에 필요한 검사 목록은 읽지 않았어요\. 이 기록에 필요한 검사가 다 있는지 몰라요\./, /이 PC 직접 검사 없음/, /AI 리뷰 없음/, /적용된 사람 결정 없음/]) assert.match(miss, want);
   assert.deepEqual([p.self?.state, p.ai?.reviewId, p.human?.applied], ["NOT_RUN", null, null]);
   // 이 PC 에서 직접 검사하면(신뢰를 준 사람이) 직접 검사 칸은 통과, 호스트 보고는 여전히 미입증
   const c = await checkNow(app, s.dir, "test", { head: s.head, base: s.base, trustExternal: s.head });
@@ -186,7 +186,7 @@ test("출처별 근거: 호스트 '성공'은 미입증 주장(실행 수·실�
   const p3 = await provenanceOf(app, s.dir, root, s.base, s.base);
   assert.deepEqual(p3.host.changes, []);
   assert.equal(p3.external, null);
-  assert.ok(p3.missing.some((x) => x.startsWith("호스트 보고 없음")));
+  assert.ok(p3.missing.some((x) => x === "이 범위에는 GitHub·GitLab에서 받은 변경(PR·MR)이 없어요."));
 });
 
 test("head 가 이 PC 에 없으면 묶지 않는다 - Orbit 은 받아 오지 않고, 원격 이름을 설정에서 찾아 칠 명령을 글자로만 보인다(gh 는 api GET 만)", async () => {
@@ -222,7 +222,7 @@ test("PR head 가 움직이면: 다시 읽기가 headMoved·새 head 의 보고�
   const old = await provenanceOf(app, s.dir, root, s.head, s.base);
   assert.deepEqual(old.host.changes.map((c) => c.current), [false]);
   assert.deepEqual(old.host.evidence, [], "옛 head 범위에 새 head 의 보고를 붙였다");
-  assert.ok(old.missing.some((x) => x.includes("옛 head")), old.missing.join("\n"));
+  assert.ok(old.missing.some((x) => x.includes("이전 커밋이에요")), old.missing.join("\n"));
 });
 
 test("머지됐다고 알린 변경의 지금 head 는 이 PC 의 base branch 에 들어 있을 때만 바깥 코드로 치지 않는다(스쿼시한 같은 tree 도) - 그 branch 에 없으면·옛 head 는 그대로 바깥", async () => {
@@ -313,7 +313,7 @@ test("위임은 바깥 변경의 코드 위에서 시작하지 않는다 - base 
   const hc = await importHostChange(w.app, t.id, 4, "test");
   await assert.rejects(
     async () => (await beginDelegate(w.app, { workItemId: w.work.id, actor: "person:test", trigger: "human" })),
-    (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && /바깥 변경 o\/n#4 의 코드예요/.test(e.message),
+    (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && /시작 커밋에 바깥 변경 o\/n#4의 코드가 있어 위임하지 않았어요/.test(e.message),
   );
   assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), [], "바깥 코드 위에서 위임 run 이 생겼다");
   gh.setApi("repos/o/n/pulls/4", ghPull(4, w.base, w.base, { merged: true }));
@@ -392,7 +392,7 @@ test("API 권한: 받기·다시 읽기·지우기는 그 프로젝트 canApprov
   assert.equal(((await v.get(`/api/trackers/${t.id}/changes`)).json as { changes: HostChange[] }).changes.length, 1);
   const detail = await v.get(`/api/host-changes/${hc.id}`);
   assert.equal(detail.status, 200);
-  assert.ok((detail.json as { gaps: string[] }).gaps.some((g) => g.includes("보호 규칙")));
+  assert.ok((detail.json as { gaps: string[] }).gaps.some((g) => g.includes("merge에 필요한 검사 목록은 읽지 않았어요")));
   const prov = await v.get(`/api/projects/${project.id}/repos/${root}/provenance?head=${s.head}&base=${s.base}`);
   assert.equal(prov.status, 200, prov.text);
   assert.deepEqual((prov.json as Provenance).host.changes.map((c) => c.id), [hc.id]);
@@ -468,7 +468,7 @@ test("CLI: orbit change add·list·show·refresh·remove - 그리고 orbit check
   const show = await orbit("change", "show", hc.id);
   assert.match(show.out, /호스트 보고\(읽기만 - 승인이 아니다\)/);
   assert.match(show.out, /✓ 성공 {2}ci\/test/);
-  assert.match(show.out, /빠졌을 수 있는 것:[\s\S]*보호 규칙/);
+  assert.match(show.out, /빠졌을 수 있는 것:[\s\S]*merge에 필요한 검사 목록은 읽지 않았어요/);
   assert.equal((await orbit("change", "add", t.id, "https://github.com/x/y/pull/7")).code, 1, "다른 저장소 PR 이 CLI 로 들어왔다");
   const no = await orbit("check", "run", "--head", s.head, "--base", s.base);
   assert.equal(no.code, 2, no.out + no.err);

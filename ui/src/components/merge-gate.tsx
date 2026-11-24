@@ -81,7 +81,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
 
   if (gate.error) {
     return (
-      <Section title="머지 게이트">
+      <Section title="merge 게이트">
         <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
           <StateBadge k="HOLD" /> 판정을 읽지 못했어요 - {gate.error.message}
         </Notice>
@@ -91,7 +91,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
   if (!g) {
     const holds = targets?.holdReasons ?? [];
     return (
-      <Section id="merge-gate" title="머지 게이트">
+      <Section id="merge-gate" title="merge 게이트">
         {holds.length > 0 ? <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
           <StateBadge k="HOLD" />
           <ul aria-label="보류 이유" className="mt-1 space-y-1 text-sm">
@@ -281,7 +281,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
   );
 
   return (
-    <section id="merge-gate" tabIndex={-1} className="min-w-0" aria-label="머지 게이트">
+    <section id="merge-gate" tabIndex={-1} className="min-w-0" aria-label="merge 게이트">
 
       <div className="min-w-0 space-y-5">
         {!decisionHere && <div className="[&_ol]:flex-wrap [&_li]:min-w-fit [&_li]:shrink-0"><ActionProgress steps={[{key:"decision",label:"1 결정"},{key:"merge",label:"2 merge"},{key:"push",label:"3 push"},{key:"deploy",label:"4 배포"}]} current={pushed!==null&&pushed===(merged?.newOid??last?.newOid)?"deploy":merged||last?"push":g.evidence?.decision.effective?"merge":"decision"}/></div>}
@@ -289,7 +289,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
           <Mascot seed="merge-gate" system mood={pass || merged ? "idle" : "waiting"} size={44} />
           <div className="min-w-0 flex-[1_1_16rem]">
             <p className="text-xs font-semibold tracking-wide text-muted-foreground">
-              머지 게이트 · merge 직전에 다시 판정해요
+              merge 게이트 · merge 직전에 다시 판정해요
               {gate.refreshing && (
                 <span className="ml-2 font-normal" role="status" data-testid="gate-refreshing">
                   다시 확인 중…
@@ -355,7 +355,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
           <Notice tone={g.checkedOut.clean ? "info" : "warn"} icon={<span aria-hidden="true">{g.checkedOut.clean ? "↻" : "▲"}</span>}>
             {g.checkedOut.clean ? (
               <>
-                <b>{branch}</b> branch 가 다른 작업 폴더에 체크아웃돼 있어요 - merge 하면 그 폴더도 빨리 감기로 맞춰요.
+                <b>{branch}</b> branch 가 다른 작업 폴더에 열려 있어요. merge 하면 그 폴더도 새 커밋으로 맞춰요.
               </>
             ) : (
               <>

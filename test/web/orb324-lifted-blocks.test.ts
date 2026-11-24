@@ -245,13 +245,13 @@ test("ORB-324 댓글 1 풀린 모두 멈춤: 대화 띠·실행 줄은 그때 �
   // 맡기기 입장 거절(Codex d1): 결과 'admission:ESTOP' · 이유는 코드 없는 문장 — 요약은 그대로, 이유만 그때 일로
   const adm = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요", error: "모두 멈춤(ESTOP) 중이에요 - 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요", refs: {} };
   const admPast = runLine(adm, false);
-  assert.equal(admPast.text, "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요");
+  assert.equal(admPast.text, "시작 전 확인에서 멈췄어요. 이슈는 할 일로 남아요.");
   assert.equal(admPast.reason, ESTOP_REASON_PAST);
   assert.doesNotMatch(runLine(adm, true).reason ?? "", /그때/);
   // 후보를 만든 뒤 검사 직전 멈춤(Codex d1): '후보 브랜치는 남아 있어요' 요약을 지우지 않는다
   const cand = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "검사 직전 사전 검사(모두 멈춤·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 - 후보 브랜치는 남아 있어요", error: "ESTOP: 모두 멈춤(ESTOP) 중이에요 - 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요", refs: {} };
   const candPast = runLine(cand, false);
-  assert.match(candPast.text, /후보 브랜치는 남아 있어요/);
+  assert.match(candPast.text, /변경을 담은 branch는 남아 있어요/);
   assert.equal(candPast.reason, ESTOP_REASON_PAST);
   assert.equal(candPast.reasonCode, null);
 

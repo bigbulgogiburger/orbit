@@ -22,7 +22,7 @@ test("ORB-194-A: 신원 확인된 승인만 '효력 있음' - 확인 못 했거�
     const text = decision.cardStatusText(decision.cardStatusOf(v, "H1"));
     assert.equal(text.title, "적용됨 · 효력 없음", String(identityVerified));
     assert.match(text.detail, /신원을 확인하지 못한 답이라/);
-    assert.match(text.detail, /머지 게이트/);
+    assert.match(text.detail, /merge 게이트/);
     assert.equal(text.tone, "warn");
     assert.doesNotMatch(JSON.stringify(text), /효력 있음|입력\(승인\)이 돼요|'사람 승인' 조건이 채워져요/); // ORB-432: 새 긍정 글도
     assert.equal(decision.needIssue(decision.cardStatusOf(v, "H1")), true, "다시 정하려면 새 카드");
@@ -40,7 +40,7 @@ test("ORB-194-A: 신원 미확인 거절은 게이트처럼 효력 있음(막음
     assert.equal(status.kind, "effective", String(identityVerified));
     const text = decision.cardStatusText(status);
     assert.equal(text.title, "적용됨 · 효력 있음");
-    assert.match(text.detail, /머지 게이트가 이 tree 를 거절로 막아요/);
+    assert.match(text.detail, /merge 게이트가 이 변경의 merge를 막아요/);
     assert.match(text.detail, /신원을 확인하지 못한 답이지만 거절은 안전을 위해 그대로 막아요/);
     assert.equal(decision.needIssue(status), true);
     assert.equal(decision.versionBadgeKey(v), "APPLIED");

@@ -352,14 +352,14 @@ export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
   const row = (r: Run) => {
     const line = runLine(r, estop?.now);
     const href = candidateRunHref(r, agent.projectId);
-    const title = line.hash ? line.text.replace(`후보 ${line.hash}`, "후보 준비됨") : line.text;
+    const commit = line.hash;
     const next = href ? { href, label: "바뀐 내용 보기" } : r.workItemId ? { href: `#/work/${enc(r.workItemId)}`, label: "이슈 보기" } : null;
     return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 hover:underline">
       <span className="shrink-0">{runKindLabel(r)}</span>{" "}
-      <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">{title}</span>
+      <span className="min-w-0 flex-[1_1_12rem] [overflow-wrap:anywhere]">{line.text}</span>
     </a>} wrapTitle
       meta={<span className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <CodeHint code={line.code} /><CodeHint code={line.hash} title="후보 커밋 해시" />
+        <CodeHint code={line.code} /><CodeHint code={commit} title="변경을 담은 커밋" />
         {line.reason && <span className="basis-full">{line.reason} <CodeHint code={line.reasonCode} /></span>}
         {runSteps(r, line, estop).map((x) => <a key={x.href} href={x.href} className="text-primary hover:underline">{x.text}</a>)}
         {r.brain && <span>모델 {r.brain}</span>}

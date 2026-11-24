@@ -283,7 +283,7 @@ test("ORB-196-ui-unset: 이슈 실행 줄이 예산 미설정 보류면 이유�
   const other = row("admission:ESTOP", "모두 멈춤(ESTOP) 중");
   assert.ok(!nodes(other).some((n) => n.type === "a" && n.props.href === "#/budget"));
   // ORB-291: 제목에 코드를 붙이지 않고(코드는 작은 표지) 사유의 다음 길을 단다
-  assert.match(text(other), /사전 검사에서 막혔어요/);
+  assert.match(text(other), /시작 전 확인에서 멈췄어요/);
   assert.doesNotMatch(text(other), /막혔어요 \(ESTOP\)/);
   assert.match(text(other), /하트비트에서 모두 멈춤 풀기/);
 });

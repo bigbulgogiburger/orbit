@@ -80,11 +80,11 @@ test("ORB-328 1~4 합칠 것이 없는 변경: 꺼진 「merge」 이유는 '합
   const actionRow = nodes(nothing).find((n) => n.props["data-repo-action"] === "merge");
   assert.ok(actionRow);
   assert.deepEqual(nodes(actionRow).filter((n) => n.props["data-testid"] === "merge-off").map(text), [checkHelp.nothingMergeText("main")]);
-  assert.equal(text(nothing).includes("다른 작업 폴더에 체크아웃돼 있어요"), false, "합칠 것이 없는데 'merge 하면 그 폴더도 맞춰요'");
+  assert.equal(text(nothing).includes("다른 작업 폴더에 열려 있어요"), false, "합칠 것이 없는데 'merge 하면 그 폴더도 맞춰요'");
   // 보통 보류는 그대로 — 풀어야 할 이유가 있다
   const hold = renderGate({});
   assert.equal(text(byId(hold, "merge-off")), checkHelp.MERGE_OFF_TEXT);
-  assert.ok(text(hold).includes("다른 작업 폴더에 체크아웃돼 있어요"), "보통 보류에서는 체크아웃 안내가 남는다");
+  assert.ok(text(hold).includes("다른 작업 폴더에 열려 있어요"), "보통 보류에서는 체크아웃 안내가 남는다");
 });
 
 test("ORB-328 5·6 대상 branch 움직임: TARGET_MOVED 도 같은 한 문장 - 사람 검토 칸은 위 줄을 가리키기만, 「검사 실행」 대신 합치는 명령", () => {
@@ -137,7 +137,7 @@ test("ORB-328 7 다른 변경 카드: 설명은 실제 거르기(다른 base 도
   const r = ui("pages/repo.tsx");
   assert.match(r, /title="결정을 기다리는 변경"/);
   assert.match(r, /지난 변경/);
-  assert.match(r, /o\.tree === v\?\.tree && " · 같은 내용 · base 다름"/);
+  assert.match(r, /o\.tree === v\?\.tree && " · 변경 내용 같음 · 시작 커밋 다름"/);
   assert.match(r, /이 변경에는 효력 없음/);
 
 });

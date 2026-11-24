@@ -44,7 +44,7 @@ test("S6 R2: failure, missing signal, long silence and SSE disconnect do not cla
   const unknown = band({ activity: { runs: rows, connected: true } });
   assert.match(unknown, /확인 못 함/);
   assert.match(unknown, /3분째 조용해요/);
-  assert.match(unknown, /끝나지 않았어요/);
+  assert.match(unknown, /아직 실행 중/);
   const failed = band({ activity: { runs: [], connected: false, error: new Error("secret fixture") } });
   assert.match(failed, /활동을 확인하지 못했어요/);
   assert.doesNotMatch(failed, /없어요|secret fixture/);
@@ -90,7 +90,7 @@ test("S8 compact activity keeps the filename, project chip and disconnected labe
 test("S8 organization labels enabled agents and heartbeat links to active delegations", () => {
   assert.match(src("pages/org.tsx"), /active:\s*\{\s*sym:\s*"◇",\s*text:\s*"켜짐",\s*tone:\s*"muted"/);
   assert.match(src("pages/heartbeat.tsx"), /status === "running" && run.kind === "delegate"/);
-  assert.match(src("pages/heartbeat.tsx"), /href="#\/"[^>]*>지금 일하는 중/);
+  assert.match(src("pages/heartbeat.tsx"), /href="#\/"[^>]*>지금 · 방금 끝난 일/);
   assert.match(src("pages/org.tsx"), /if \(\(!q.data \|\| unavailable\) && q.error\)/);
   assert.match(src("pages/heartbeat.tsx"), /if \(!q.data\) return q.error \?/);
   assert.match(src("pages/heartbeat.tsx"), /!routines \? \(rq.error \?/);
@@ -100,9 +100,9 @@ test("S6 header, three chip counts, and feed links use the displayed queue and t
   const render = (items: unknown[], runs: ActivityRun[] = []) => home({ dir: { attention: attention(items, runs.length) }, activity: { runs, connected: true } });
   const n = render([decision, blocked], [running("one")]);
   assert.equal(headline(n), "결정 1건이 기다려요");
-  assert.equal(subtitle(n), "에이전트 1명이 일하는 중이에요. 막힌 일은 1건이에요.");
+  assert.equal(subtitle(n), "에이전트 1명이 일하는 중이에요. 막혔거나 확인할 일이 1건 있어요.");
   assert.equal(headline(render([blocked])), "막힌 일이 1건 있어요");
-  assert.equal(subtitle(render([blocked])), "지금 일하는 에이전트는 없어요. 막힌 일은 1건이에요.");
+  assert.equal(subtitle(render([blocked])), "지금 일하는 에이전트는 없어요. 막혔거나 확인할 일이 1건 있어요.");
   assert.equal(headline(render([])), "지금 정할 일이 없어요");
   assert.equal(subtitle(render([], [running("one")])), "에이전트 1명이 일하는 중이에요.");
   assert.deepEqual(chips(n).map(c => [c.props.href, c.props["aria-pressed"], textOf(c)]), [
