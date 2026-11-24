@@ -36,7 +36,7 @@ export function nextReadText(nextReadAt: string | null | undefined, now = Date.n
 }
 
 /** 서버 POST /api/observe/sources/:id/probe 응답. */
-export type ProbeReply = { status: string; problem: string | null; nextReadAt?: string | null };
+export type ProbeReply = { status: string; problem: string | null; nextReadAt?: string | null; problemNext?: string | null };
 /** 서버 POST /api/observe/work/:id/diagnose 응답. */
 export type DiagnoseReply = { status: string; data: { summary: string } };
 
@@ -61,6 +61,8 @@ export function probeResult(r: ProbeReply, now = Date.now()): { text: string; to
     return { text: `연결을 확인했어요 - 에러는 정기 읽기${when ? `(다음: ${when})` : ""}에 모아요`, tone: "ok" };
   }
   if (r.status === "stopped") return { text: r.problem ?? "모두 멈춤(ESTOP) 중이에요 - 하트비트에서 풀 수 있어요", tone: "warn" };
+  // #427 지문 바뀜은 아래 띠가 이유와 다음 길을 말한다 - 결과 줄은 같은 글을 되풀이하지 않는다
+  if (r.status === "unreadable" && r.problemNext === "host-changed") return { text: "못 읽음 - 서버 지문이 확인한 값과 달라요. 아래 안내를 봐 주세요", tone: "warn" };
   // 코드 접두는 떼고, 예산·멈춤이면 풀러 가는 단추(ORB-314 H-17)
   return heldToast(r.problem ?? "이유를 알 수 없어요", "연결을 확인하지 못했어요", " - ");
 }
@@ -175,7 +177,7 @@ export function unreadableNext(next: ProblemNext | null | undefined, isOwner: bo
     case "host": return { hint: "서버 지문을 확인해야 읽을 수 있어요 - 「지금 읽기」로 지문을 받아 대조해 주세요.", retry: false, open: null };
     case "host-changed": return isOwner
       ? {
-        hint: "서버 관리자에게 바뀐 이유를 확인한 뒤, 지문을 다시 받아 대조해 주세요.",
+        hint: "받은 지문은 대조용으로만 들어와요. 확인하기 전에는 확인된 지문이 바뀌지 않아요.", // #427 이유 글을 되풀이하지 않는다
         retry: false, open: null, scanHost: true,
       }
       : { hint: "전체 owner 에게 서버 지문 확인을 부탁하세요.", retry: false, open: null };

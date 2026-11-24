@@ -75,7 +75,8 @@ test("ORB-299 H-19 모니터링: 연결·읽기 확인·진단·행동 카드 �
   assert.match(buttonWith(o, "onAct={() => connect(s)}"), /disabled=\{probeWhy !== null \|\| reading\}\s*disabledReason=\{probeWhy\}/);
   // #419: 「지금 읽기」는 지문 다시 확인 중에도 꺼진다 - 이유는 권한(probeWhy)이 먼저.
   assert.match(buttonWith(o, "onAct={() => connect(s, true)}"), /disabled=\{readWhy !== null \|\| reading\}\s*disabledReason=\{readWhy\}/);
-  assert.match(o, /const readWhy = probeWhy \?\? \(fingerprintNeedsReview \? "서버 지문을 먼저 다시 확인해야 해요" : null\);/);
+  // #427: 지문 이유도 확인할 수 있는 사람(owner)과 없는 사람을 나눈다.
+  assert.match(o, /const readWhy = probeWhy \?\? \(fingerprintNeedsReview\s*\? \(isOwner \? "서버 지문을 먼저 다시 확인해야 해요" : "전체 owner 가 서버 지문을 다시 확인해야 해요"\) : null\);/);
   assert.match(o, /const probeWhy = permit\.why\("decide", s\.projectId\) \?\? \(/);
   const actDef = /const actWhy = usePermit\(\)\.why\("decide", projectId\);/;
   gated(o, "/diagnose`", "actWhy", actDef);
