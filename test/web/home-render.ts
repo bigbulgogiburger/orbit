@@ -12,10 +12,13 @@ import * as decision from "../../ui/src/lib/decision.ts";
 import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
 import * as notePage from "../../ui/src/lib/note-page.ts";
 import * as brains from "../../ui/src/lib/brains.ts";
+import type { ActivityRun } from "../../ui/src/lib/activity.ts";
+import { activityRender } from "../helpers/activity-render.ts";
 
 export type Node = { type: any; props: Record<string, any>; children: unknown[] };
 export const src = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 export const ready = (data: unknown) => ({ data, loading: false, error: null, refreshing: false, reload() {} });
+export const knownActivity = { ...ready({ runs: [] }), runs: [], connected: true };
 export const loose = new Proxy({}, { get: (_, k) => (k === "__esModule" ? false : String(k)) });
 
 export type DirOver = Record<string, unknown>;
@@ -33,14 +36,16 @@ function dirOf(o: DirOver = {}) {
   };
 }
 
-export function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?: unknown[]; reads?: string[]; brainResult?: unknown; responses?: Record<string, unknown> } = {}) {
+export function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?: unknown[]; reads?: string[]; brainResult?: unknown; responses?: Record<string, unknown>; viewer?: boolean; setFeed?: (feed: string) => void; activity?: { runs: ActivityRun[]; connected: boolean; error?: Error; loading?: boolean; disconnected?: boolean; data?: unknown }; source?: string } = {}) {
   const module = { exports: {} as Record<string, any> };
   const dir = dirOf(o.dir);
   const mocks: Record<string, unknown> = {
     react: { useMemo: (fn: () => unknown) => fn(), useState: (v: unknown) => [v, () => {}] },
     "@/hooks/use-directory": { useDir: () => dir, MOOD_TEXT: { idle: "쉬는 중" } },
-    "@/hooks/use-permit": { usePermit: () => ({ estop: {}, why: () => null, whyCreate: () => null, canCreate: () => true }) },
-    "@/hooks/use-route": { useQueryState: () => [o.feed ?? "all", () => {}] },
+    "@/hooks/use-permit": { usePermit: () => ({ estop: {}, why: () => o.viewer ? "보기만 할 수 있어요" : null, whyCreate: () => o.viewer ? "보기만 할 수 있어요" : null, canCreate: () => !o.viewer }) },
+    "@/hooks/use-route": { useQueryState: () => [o.feed ?? "all", o.setFeed ?? (() => {})] },
+    "@/hooks/use-activity": { useActivity: () => ({ ...knownActivity, ...o.activity }) },
+    "@/components/live-band": { LiveBand: "LiveBand" },
     "@/hooks/use-api": { useApi: (p: string | null) => {
       if (p !== null) o.reads?.push(p);
       if (p === "/api/brains") return o.brainResult ?? ready({ brains: [] });
@@ -54,7 +59,7 @@ export function home(o: { dir?: DirOver; feed?: string; runs?: unknown[]; notes?
     "@/lib/format": format, "@/lib/decision": decision, "@/lib/feed-motion": feedMotion, "@/lib/note-page": notePage,
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
   };
-  runInNewContext(transformSync(src("pages/home.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+  runInNewContext(transformSync(o.source ?? src("pages/home.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
     module, exports: module.exports, Fragment: "Fragment",
     jsx: (type: unknown, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require: (name: string) => mocks[name] ?? loose,
@@ -77,8 +82,22 @@ export const textOf = (v: any): string => {
   if (typeof v === "object" && "children" in v) return typeof v.type === "function" ? textOf(v.type({ ...v.props, children: v.children })) : v.children.map(textOf).join("");
   return String(v);
 };
-export const allText = (nodes: Node[]) => nodes.map((n) => n.children.filter((c) => typeof c === "string" || typeof c === "number").join("")).join(" ");
+export const allText = (nodes: Node[]) => nodes.map((n) => {
+  if (n.type === "PageHeader" && typeof n.props.description === "string") return n.props.description;
+  return n.children.filter((c) => typeof c === "string" || typeof c === "number").join("");
+}).join(" ");
 export const subtitle = (nodes: Node[]) => textOf(nodes.find((n) => n.type === "PageHeader")!.props.description);
+export const headline = (nodes: Node[]) => textOf(nodes.find((n) => n.type === "PageHeader")!.props.title);
+export const chips = (nodes: Node[]) => nodes.filter(n => n.props["aria-pressed"] !== undefined);
+export const chipValue = (chip: Node) => {
+  const counter = chip.children.at(-1) as Node;
+  return counter.props["aria-label"] === "읽는 중" ? undefined : counter.props["aria-label"] === "확인 못 함" ? null : Number(textOf(counter));
+};
+export const queueLinks = (nodes: Node[]) => nodes.filter(n => n.type === "a" && n.props["data-queue-action"] !== undefined);
+export const decisionLinks = (nodes: Node[]) => queueLinks(nodes).filter(n => ["decide", "apply"].includes(n.props["data-queue-action"]));
+export const decisionRows = (nodes: Node[]) => nodes.filter(n => n.props.className === "d-row" && ["decide", "apply"].includes(n.props["data-queue-kind"]));
+export const queueTotal = (nodes: Node[]) => textOf(nodes.find(n => /^기다리는 일 \d+건$/.test(n.props["aria-label"] ?? "")) ?? null);
+export const liveHtml = (now: number, band: Node) => activityRender(now)("LiveBand", band.props);
 
 export const att = (kind: string, href: string, title: string) => ({
   kind, href, title, why: "왜 지금인지", projectId: "p", at: "2026-11-19T00:00:00Z", mark: "",

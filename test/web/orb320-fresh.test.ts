@@ -125,7 +125,9 @@ test("ORB-320 9 홈 미확인 항목 카드 - 제목이 프로젝트 이름과 �
   // 이름이 다르면(저장소 이름이 붙은 제목 등) 그대로
   assert.deepEqual(titledByWhy("p · repo", "미확인 항목 1개 - x", "p"), { title: "p · repo", body: "미확인 항목 1개 - x" });
   assert.deepEqual(titledByWhy("p", "", "p"), { title: "p", body: "" });
-  assert.match(ui("pages/home.tsx"), /\.\.\.titledByWhy\(attentionTitle\(i\), recommendLine\(attentionBody\(i, estop\?\.now\)\)[^\n]*dir\.projectOf\(i\.projectId\)\?\.name\),/); // ORB-432 F7: 홈 '권장:' 줄을 recommendLine 으로
+  const home = ui("pages/home.tsx");
+  assert.match(home, /const title = attentionTitle\(i\);\s+const body = recommendLine\(attentionBody\(i, estop\?\.now\)\);/);
+  assert.match(home, /decision \? \{ title, body \} : titledByWhy\(title, body, dir\.projectOf\(i\.projectId\)\?\.name\)/);
 });
 
 test("ORB-320 10·11 모델 0개 - 양식 「만들기」의 이유는 진짜 막힌 이유(모델 없음)", () => {

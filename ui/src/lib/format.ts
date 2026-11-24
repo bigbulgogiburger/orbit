@@ -26,15 +26,6 @@ export function absTime(iso: string | null | undefined): string {
 
 export const short = (s: string | null | undefined, n = 10): string => (typeof s === "string" ? s.slice(0, n) : "");
 
-export function greeting(d = new Date()): string {
-  const h = d.getHours();
-  if (h < 5) return "늦은 밤이에요";
-  if (h < 11) return "좋은 아침이에요";
-  if (h < 17) return "좋은 오후예요";
-  if (h < 21) return "좋은 저녁이에요";
-  return "편안한 밤이에요";
-}
-
 /** 문자열 → 0..2^32 (FNV-1a). 색·모양 고르기에만 쓴다. */
 export function hash(s: string): number {
   let h = 0x811c9dc5;

@@ -27,7 +27,7 @@ export async function attentionWithDecisionTimes(app: App, person: Person): Prom
       for (const { c, cs } of entry.candidates) remember(rangeHref(c.head, c.base), cs);
     }
   }
-  for (const row of result.items) {
+  for (const row of [...result.items, ...result.readOnlyDecisions ?? []]) {
     if (row.at !== null || (row.kind !== "decide" && row.kind !== "apply")) continue;
     const state = states.get(row.href);
     const latest = state?.available ? state.versions?.find((v) => v.version === state.latest) : undefined;

@@ -13,7 +13,8 @@ import * as plain from "../../ui/src/lib/plain.ts";
 import * as route from "../../ui/src/lib/route.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
-import { NEED_PROJECT, agentAction, deployNeed, observeNeed, quietLead, workNeed } from "../../ui/src/lib/empty.ts";
+import { NEED_PROJECT, agentAction, deployNeed, observeNeed, workNeed } from "../../ui/src/lib/empty.ts";
+import { knownActivity } from "./home-render.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const brain = (name: string) => ({ name, kind: "claude-code", label: name, model: null, permission: "workspace-write", timeoutSec: 900 });
@@ -47,9 +48,6 @@ test("ORB-247 workNeed·deployNeed: 고를 것이 없을 때만 먼저 할 일 -
 });
 
 test("ORB-247 홈 머리·에이전트 단추: 에이전트 0 이면 '지켜보고 있어요' 대신 첫 세팅 안내 · 모델이 없으면 에이전트 만들기 대신 모델 연결(첫 세팅 ④와 같은 기준)", () => {
-  assert.match(quietLead(0), /첫 세팅/);
-  assert.equal(/지켜보고 있어요/.test(quietLead(0)), false);
-  assert.match(quietLead(3), /지켜보고 있어요/);
   assert.deepEqual(agentAction({ brains: [] }).action, { label: "모델 연결하러 가기", href: "#/brains" });
   assert.ok(agentAction({ brains: [] }).hint);
   assert.deepEqual(agentAction({ brains: [brain("a")] }, "p1"), { action: { label: "에이전트 만들기", create: "agent", preset: { projectId: "p1" } }, hint: null });
@@ -132,8 +130,9 @@ test("ORB-247 빈 상태 안의 단추: 알림 채널·실행 환경·하트비�
     "@/hooks/use-directory": { useDir: () => dir, MOOD_TEXT: { idle: "쉬는 중" } },
     "@/hooks/use-permit": { usePermit: () => ({ whyCreate: (k: string) => k === "agent" ? why : null, canCreate: () => true }) },
     "@/hooks/use-route": { useQueryState: () => ["all", () => {}] },
+    "@/hooks/use-activity": { useActivity: () => knownActivity },
     "@/hooks/use-api": { useApi: (path: string | null) => path === "/api/brains" ? brainList : { error: null } },
-    "@/lib/store": { useStore: () => null }, "@/lib/format": { greeting: () => "안녕하세요" },
+    "@/lib/store": { useStore: () => null },
     "@/lib/empty": empty, "@/lib/setup": setup, "@/lib/note-page": notePage, "@/lib/labels": labels,
     "@/lib/plain": plain, "@/lib/route": route, "@/lib/run-text": runText, "@/lib/feed-motion": feedMotion,
   };
@@ -150,12 +149,14 @@ test("ORB-247 빈 상태 안의 단추: 알림 채널·실행 환경·하트비�
   assert.ok(action);
   assert.equal(action.props.brains, brainList);
   assert.equal(action.props.why, null);
-  assert.match(subtitle(), /첫 세팅/);
+  assert.ok(render().some(n => n.type === "FirstSetup"));
+  assert.match(subtitle(), /지금 일하는 에이전트는 없어요/);
   assert.doesNotMatch(subtitle(), /지켜보고 있어요/);
   why = "에이전트를 만들 권한이 없어요";
   assert.equal(render().find(n => n.type === "HomeAgentEmpty")?.props.why, why);
   dir = { ...initialDir, agents };
-  assert.match(subtitle(), /지켜보고 있어요/);
+  assert.match(subtitle(), /지금 일하는 에이전트는 없어요/);
+  assert.equal(render().some(n => n.type === "FirstSetup"), false);
   assert.equal(render().some(n => n.type === "HomeAgentEmpty"), false);
   dir = { ...initialDir, ready: false };
   assert.match(subtitle(), /확인하는 중/);
