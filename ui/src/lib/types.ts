@@ -204,6 +204,7 @@ export type CardVersion = {
   fresh: boolean;
   staleReason: string | null;
   issuedViewHash: string | null;
+  answeredAt?: string;
 };
 export type CardState = {
   available: boolean;

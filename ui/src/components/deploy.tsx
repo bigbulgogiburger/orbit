@@ -1,8 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { ActionButton, EmptyState, ErrorState, Field, fieldAria, SELECT_CLASS, FormActions, NeedBox, Notice, Section, StateBadge, StatusStrip, Tone, When, Why } from "@/components/common";
+import { ActionButton, EmptyState, ErrorState, Field, fieldAria, SELECT_CLASS, FormActions, NeedBox, Notice, Prose, Section, StateBadge, StatusStrip, Tone, When, Why } from "@/components/common";
 import { Plus } from "lucide-react";
 import { focusSection } from "@/lib/focus-section";
 import { Button } from "@/components/ui/button";
+import { ApprovalDecision } from "@/components/approval-decision";
 import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -18,6 +19,7 @@ import { DEPLOY_REQUEST_CONFIRM, secretDeleteConfirm } from "@/lib/confirm";
 import { josa } from "@/lib/plain";
 import { lostTargetName, lostTargetText } from "@/lib/concurrent";
 import { TARGET_STATE } from "@/lib/labels";
+import { branchName, type PushPreview } from "@/lib/merge-gate";
 import { deployReasonLine, deployRetryable } from "@/lib/run-text";
 import { JOB_FIX_WHY, firstWhy, jobPathWhy, missingWhy } from "@/lib/form-why";
 import { jenkinsPaste } from "@/lib/connect-paste-fields";
@@ -169,7 +171,9 @@ function TargetEditor({projectId,target,reload,actionVariant}:{projectId:string;
   <FormActions><Button type="submit" variant={actionVariant} disabled={busy} aria-describedby={saveWhy?id+"save-why":undefined}>{busy?"저장 중…":"연결 정보 저장"}</Button><Why id={id+"save-why"} why={saveWhy}/></FormActions>{saved&&<p role="status" className="text-xs text-muted-foreground">연결 정보를 저장했어요. 다음: 사용자 이름·토큰 입력</p>}{error&&error!==RULES_JSON_ERROR&&<p role="alert" className="text-sm text-destructive">{error}</p>}
  </form></details>;
 }
-function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,pendingTargets,readingTargets,selectedTargetId,actionVariant}:{projectId:string;targets:DeployTarget[];defaultId:string|null;root?:string;canConfigure:boolean;here:boolean;reload:()=>void;pendingTargets:ReadonlySet<string>;readingTargets:boolean;selectedTargetId?:string|null;actionVariant:DeployActionVariant}) {
+type FollowDeploy = { branch: string; remote: string; commit: string; accept: (card: Approval) => void };
+
+function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,pendingTargets,readingTargets,selectedTargetId,actionVariant,follow}:{projectId:string;targets:DeployTarget[];defaultId:string|null;root?:string;canConfigure:boolean;here:boolean;reload:()=>void;pendingTargets:ReadonlySet<string>;readingTargets:boolean;selectedTargetId?:string|null;actionVariant:DeployActionVariant;follow?:FollowDeploy}) {
  const pending=useRef(false),formRef=useRef<HTMLFormElement>(null);
  const dir=useDir(),id=useId(),[selected,setSelected]=useState<string|null>(selectedTargetId??null),[repo,setRepo]=useState(root??""),[branch,setBranch]=useState("main"),[remote,setRemote]=useState("origin"),[reason,setReason]=useState(""),[evidence,setEvidence]=useState(""),[values,setValues]=useState<Record<string,string>>({}),[error,setError]=useState(""),[errorCode,setErrorCode]=useState<string|null>(null),[errorDetail,setErrorDetail]=useState<unknown>(null),[stale,setStale]=useState(false),[busy,setBusy]=useState(false),[fields,setFields]=useState<ReadonlyMap<string,string>>(new Map());
  useEffect(()=>{if(selectedTargetId){setSelected(selectedTargetId);setValues({});}},[selectedTargetId]);
@@ -185,8 +189,14 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,
  const reconfirm=async()=>{if(!target||pending.current||blocked||!formRef.current)return;const invalid=validateDeployForm(formRef.current);setFields(invalid);if(invalid.size)return;pending.current=true;setBusy(true);setError("");setStale(false);try{await post("/api/deploy/targets/"+enc(target.id)+"/verify",{version:target.version});await requestCard();reload();}catch(e){cardError(e);reload();}finally{pending.current=false;setBusy(false);}};
  const requestCard=async()=>{
   if(!target)return;
-  const parameters=Object.fromEntries(Object.entries(target.parameters).map(([name,r])=>[name,r.kind==="fixed"?r.value:values[name]??(r.kind==="enum"?r.values[0]:"")]));
-  const a=await post<Approval>("/api/deploy/targets/"+enc(target.id)+"/cards",{root:rootCommit,branch,remote,reason,evidence:evidence||"검사·리뷰·머지 증거 미제공",parameters});location.hash="#/approvals/"+enc(a.id);bumpChange();
+  const parameters=Object.fromEntries(Object.entries(target.parameters).filter(([,rule])=>!follow||rule.kind!=="fixed")
+   .map(([name,r])=>[name,r.kind==="fixed"?r.value:values[name]??(r.kind==="enum"?r.values[0]:"")]));
+  const a=await post<Approval>("/api/deploy/targets/"+enc(target.id)+"/cards",{root:follow?root:rootCommit,branch:follow?.branch??branch,remote:follow?.remote??remote,reason,evidence:evidence||"검사·리뷰·머지 증거 미제공",parameters});
+  if(follow){
+   if(a?.payload?.commit!==follow.commit)throw new Error("그 사이 branch가 바뀌었어요. 합친 커밋을 다시 확인해 주세요.");
+   follow.accept(a);
+  }else location.hash="#/approvals/"+enc(a.id);
+  bumpChange();
  };
  const cardError=(e:unknown)=>{setError(e instanceof Error?e.message:"카드 발급 실패");setErrorCode(e instanceof ApiError?e.hint:null);setErrorDetail(e instanceof ApiError?e.detail:null);setStale(e instanceof ApiError&&e.raw.startsWith("STALE_JOB_CONFIG"));};
  // 고를 대상·저장소가 없으면 칸 대신 먼저 할 일 + 갈 곳(ORB-247 G-33 — 칸은 다 열리고 단추만 이유 없이 꺼져 있었다)
@@ -194,13 +204,13 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,
  const need=deployNeed(usable.length,targets.filter(t=>!t.archived).length,project?.repos.length??0,projectId,{offTargets:targets.filter(t=>t.archived).length,here,manage:canConfigure});
  // 카드 받는 양식만 접는다(요약 「배포 카드 받기」). 먼저 할 일(NeedBox)은 양식이 아니라 펼쳐 둔다. openDeployForm·deploy=1 이 접힘을 펴고 첫 칸에 초점.
  return need?<div id={DEPLOY_FORM_ID} tabIndex={-1} className="min-w-0 space-y-2"><h3 className="text-sm font-medium">배포 카드 받기</h3><NeedBox need={need}/></div>
- :<details id={DEPLOY_FORM_ID} className="min-w-0 rounded-lg border p-3"><summary className="cursor-pointer rounded-md text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring">배포 카드 받기<span className="ml-2 text-xs font-normal text-muted-foreground">커밋과 이유를 고정하고 배포를 요청해요.</span></summary><form ref={formRef} className={DEPLOY_FORM} aria-busy={busy} noValidate onChangeCapture={e=>setFields(v=>new Map(v).set((e.target as HTMLElement).id,""))} onSubmit={async e=>{e.preventDefault();if(pending.current||blocked)return;const invalid=validateDeployForm(e.currentTarget);setFields(invalid);if(invalid.size||!target)return;pending.current=true;setBusy(true);setError("");setStale(false);try{
+ :<details id={follow?undefined:DEPLOY_FORM_ID} open={follow?true:undefined} className="min-w-0 rounded-lg border p-3"><summary className="cursor-pointer rounded-md text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring">배포 카드 받기<span className="ml-2 text-xs font-normal text-muted-foreground">커밋과 이유를 고정하고 배포를 요청해요.</span></summary><form ref={formRef} className={DEPLOY_FORM} aria-busy={busy} noValidate onChangeCapture={e=>setFields(v=>new Map(v).set((e.target as HTMLElement).id,""))} onSubmit={async e=>{e.preventDefault();if(pending.current||blocked)return;const invalid=validateDeployForm(e.currentTarget);setFields(invalid);if(invalid.size||!target)return;pending.current=true;setBusy(true);setError("");setStale(false);try{
   await requestCard();
  }catch(e){cardError(e);}finally{pending.current=false;setBusy(false);}}}>
   <Field label="배포 대상" htmlFor={id+"target"} required error={fields.get(id+"target")} help={!target&&usable.length>1?DEFAULT_PICK_HINT:undefined}><select {...fieldAria(id+"target",{required:true,error:fields.get(id+"target"),help:!target&&usable.length>1})} required className={SELECT_CLASS} value={target?.id??""} onChange={e=>{setSelected(e.target.value);setValues({});}}><option value="">대상 선택</option>{usable.map(t=><option key={t.id} value={t.id}>{t.name}{t.id===defaultId?" (기본)":""}</option>)}</select></Field>
   {lost!==null&&<p role="status" className="text-xs text-warn" data-testid="lost-target">{lostTargetText(lost)}</p>}
-  <Field label="저장소" htmlFor={id+"repo"} required error={fields.get(id+"repo")}><select {...fieldAria(id+"repo",{required:true,error:fields.get(id+"repo")})} className={SELECT_CLASS} required value={rootCommit??""} onChange={e=>setRepo(e.target.value)}>{project?.repos.map(r=><option key={r.rootCommit} value={r.rootCommit}>{r.name}</option>)}</select></Field>
-  <div className="grid gap-3 sm:grid-cols-2"><Field label="배포 branch" htmlFor={id+"branch"} required error={fields.get(id+"branch")}><Input {...fieldAria(id+"branch",{required:true,error:fields.get(id+"branch")})} required value={branch} onChange={e=>setBranch(e.target.value)}/></Field><Field label="원격 추적 이름" htmlFor={id+"remote"} required help="git 원격 이름이에요. 배포할 커밋이 이 PC 가 마지막으로 받아 온(fetch) 그 원격의 branch 에 들어 있는지 확인해요. 보통은 기본값 그대로 두면 돼요." error={fields.get(id+"remote")}><Input {...fieldAria(id+"remote",{required:true,help:true,error:fields.get(id+"remote")})} required value={remote} onChange={e=>setRemote(e.target.value)}/></Field></div>
+  {!follow&&<Field label="저장소" htmlFor={id+"repo"} required error={fields.get(id+"repo")}><select {...fieldAria(id+"repo",{required:true,error:fields.get(id+"repo")})} className={SELECT_CLASS} required value={rootCommit??""} onChange={e=>setRepo(e.target.value)}>{project?.repos.map(r=><option key={r.rootCommit} value={r.rootCommit}>{r.name}</option>)}</select></Field>}
+  <div className="grid gap-3 sm:grid-cols-2"><Field label="배포 branch" htmlFor={id+"branch"} required error={fields.get(id+"branch")}><Input {...fieldAria(id+"branch",{required:true,error:fields.get(id+"branch")})} required readOnly={!!follow} value={follow?.branch??branch} onChange={e=>setBranch(e.target.value)}/></Field><Field label="원격 추적 이름" htmlFor={id+"remote"} required help="git 원격 이름이에요. 배포할 커밋이 이 PC 가 마지막으로 받아 온(fetch) 그 원격의 branch 에 들어 있는지 확인해요. 보통은 기본값 그대로 두면 돼요." error={fields.get(id+"remote")}><Input {...fieldAria(id+"remote",{required:true,help:true,error:fields.get(id+"remote")})} required readOnly={!!follow} value={follow?.remote??remote} onChange={e=>setRemote(e.target.value)}/></Field></div>
   {target&&Object.entries(target.parameters).map(([name,r])=><Field key={name} label={name} htmlFor={id+"param-"+name} required error={fields.get(id+"param-"+name)}>{r.kind==="enum"?<select {...fieldAria(id+"param-"+name,{required:true,error:fields.get(id+"param-"+name)})} required className={SELECT_CLASS} value={values[name]??r.values[0]} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))}>{r.values.map(v=><option key={v}>{v}</option>)}</select>:<Input {...fieldAria(id+"param-"+name,{required:true,error:fields.get(id+"param-"+name)})} required readOnly={r.kind==="fixed"} type={r.kind==="integer"?"number":"text"} min={r.kind==="integer"?r.min:undefined} max={r.kind==="integer"?r.max:undefined} maxLength={r.kind==="string"?r.max:undefined} value={r.kind==="fixed"?r.value:values[name]??""} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))}/>}</Field>)}
   <Field label="배포 이유" htmlFor={id+"reason"} required error={fields.get(id+"reason")}><Textarea {...fieldAria(id+"reason",{required:true,error:fields.get(id+"reason")})} required value={reason} onChange={e=>setReason(e.target.value)}/></Field>
   <Field label="검사·리뷰·머지 증거와 미확인 항목" htmlFor={id+"evidence"}><Textarea {...fieldAria(id+"evidence")} value={evidence} onChange={e=>setEvidence(e.target.value)}/></Field>
@@ -216,13 +226,13 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,
 function DeployProgress({view}:{view:ReturnType<typeof deploymentView>}) {
  const symbols={done:"✓",current:"●",failed:"✕",skipped:"-",pending:"○"};
  const tones={done:"text-ok",current:"text-info",failed:"text-bad",skipped:"text-warn",pending:"text-subtle-foreground"};
- return <div aria-label="배포 진행" className="min-w-0 space-y-2">
+ return <div aria-label="배포 진행" className="min-w-0 space-y-2 rounded-lg bg-muted px-3 py-2.5">
   <p className="flex min-w-0 flex-wrap items-center gap-2 text-xs" role="status">
    {view.moving&&<span aria-label="진행 중" className="size-3 animate-spin rounded-full border-2 border-current border-r-transparent"/>}
    {view.current===null?"현재 단계 확인 못 함":`${view.current+1}/6 · ${view.steps[view.current]!.label}`}
   </p>
   <progress className="block h-1 w-full accent-primary" max={view.steps.length} value={view.current===null?undefined:view.steps.filter(step=>step.state==="done").length} aria-label="확인한 배포 단계"/>
-  <ol className="hidden min-w-0 grid-cols-6 gap-2 md:grid">{view.steps.map(step=><li key={step.label} aria-current={step.state==="current"||step.state==="failed"?"step":undefined} className={"min-w-0 break-words text-xs "+tones[step.state]}>
+  <ol className="grid min-w-0 gap-1.5">{view.steps.map(step=><li key={step.label} aria-current={step.state==="current"||step.state==="failed"?"step":undefined} className={"min-w-0 break-words text-xs "+tones[step.state]}>
    <span aria-hidden="true">{symbols[step.state]} </span>{step.label}<span className="sr-only"> · {step.state==="failed"?"실패":step.state==="done"?"확인함":step.state==="current"?"현재 단계":step.state==="skipped"?"건너뜀":"미확인"}</span>
   </li>)}</ol>
  </div>;
@@ -339,9 +349,9 @@ export function DeployResultBadge({a}:{a:Approval}) {
  return <Tone tone="warn">배포 결과 확인 못 함</Tone>;
 }
 
-export function DeployApproval({a}:{a:Approval}) {
+export function DeployApproval({a,allowRequest=true,initial}:{a:Approval;allowRequest?:boolean;initial?:Deployment}) {
  const {readable,q}=useApprovalDeployments(a.projectId);
- const d=q.data?.deployments.find(d=>d.approvalId===a.id);
+ const d=q.data?.deployments.find(d=>d.approvalId===a.id)??(initial?.approvalId===a.id?initial:undefined);
  // ORB-244: 배포 기록을 읽어 이 카드의 배포가 아직 없을 때만, 그리고 결정 권한이 있을 때만 요청 단추를 그린다.
  // 기록을 못 읽는 사람(구성원 아님)·읽는 중에는 단추 대신 상태 글 — 이미 보낸 배포를 안 보낸 것처럼 보이지 않게.
  const approved=a.status==="applied"&&a.answer==="approve";
@@ -352,7 +362,69 @@ export function DeployApproval({a}:{a:Approval}) {
   :!readable?<p className="text-xs text-muted-foreground">배포 상태는 이 프로젝트 구성원·전체 owner 만 볼 수 있어요 - 구성원에게 물어봐 주세요.</p>
   :q.error?<ErrorState error={q.error} onRetry={q.reload}/>
   :q.data===undefined?<p className="text-xs text-muted-foreground">배포 기록을 읽는 중이에요…</p>
+  :!allowRequest?null
   :a.canApply!==true?<Why why="아직 배포 요청을 보내지 않았어요. 요청은 이 프로젝트의 결정 권한(프로젝트 owner·approver, 전체 owner)이 있는 사람이 보내요 - 그분께 부탁해 주세요."/>
   :<ActionButton freeze={()=>({id:a.id,version:a.version,viewHash:a.viewHash})} changed={f=>f===null||f.id!==a.id||f.version!==a.version||f.viewHash!==a.viewHash} busyLabel="요청 중…" onAct={f=>f?post("/api/deploy/cards/"+enc(f.id)+"/apply",{version:f.version,seenViewHash:f.viewHash}):Promise.reject(new Error("카드를 다시 읽어 주세요"))} after={q.reload} confirmTitle={DEPLOY_REQUEST_CONFIRM.title} confirm={DEPLOY_REQUEST_CONFIRM.body} confirmLabel={DEPLOY_REQUEST_CONFIRM.label}>승인한 배포 요청</ActionButton>;
  return <div className="mt-4 space-y-3">{status}</div>; // '머지 승인과 배포 승인은 별개예요'는 카드 본문에 이미 있다(ORB-296 S16 — 같은 문장 두 번)
+}
+
+export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
+ projectId:string;root:string;targetRef:string;commit:string;pushed:boolean;estop?:boolean;
+}) {
+ const readable=useDeployReadable(projectId);
+ const targets=useApi<{targets:DeployTarget[];defaultTargetId:string|null;canApprove:boolean;canConfigure:boolean}>(
+  readable===true?"/api/deploy/targets?projectId="+enc(projectId):null,
+ );
+ const [selected,setSelected]=useState<string>();
+ const [issued,setIssued]=useState<Approval>();
+ const [deployment,setDeployment]=useState<Deployment>();
+ const card=useApi<Approval>(issued?"/api/approvals/"+enc(issued.id):null);
+ const heading=useRef<HTMLHeadingElement>(null);
+ useEffect(()=>{if(issued)heading.current?.focus();},[issued]);
+ const push=useApi<PushPreview>(targets.data?.canApprove?"/api/projects/"+enc(projectId)+"/repos/"+enc(root)+"/push":null);
+ const available=targets.data?.targets.filter(t=>t.enabled&&!t.archived&&!t.deleting)??[];
+ const target=available.find(t=>t.id===selected);
+ const remote=push.error===null&&!push.refreshing&&push.data?.state==="up-to-date"&&push.data.sha===commit
+  &&push.data.localBranch===targetRef&&push.data.branch===targetRef?push.data.remote:null;
+ const reason=targets.data?.canApprove!==true?"이 배포 카드를 받을 권한이 없어요."
+  :estop===true?"모두 멈춤 중이에요. 풀린 뒤 다시 눌러 주세요."
+    :remote===null?(pushed?"원격에 있는 커밋을 다시 확인해 주세요.":"이 커밋을 원격으로 push한 뒤 배포 카드를 받을 수 있어요."):null;
+ const refresh=()=>{card.reload();bumpChange();};
+ const accept=(a:Approval)=>{setIssued(a);bumpChange();};
+ const branch=branchName(targetRef);
+ const issue=async(t:DeployTarget, origin:string)=>{
+  const a=await post<Approval>("/api/deploy/targets/"+enc(t.id)+"/cards",{
+   root,branch,remote:origin,parameters:{},reason:`${branch}에 합친 변경을 배포해요.`,
+  });
+  if(a?.payload?.commit!==commit)throw new Error("그 사이 branch가 바뀌었어요. 합친 커밋을 다시 확인해 주세요.");
+  return a;
+ };
+ if(available.length===0&&!issued)return null;
+ const matches=card.data?.id===issued?.id&&card.data?.kind==="deploy"&&card.data.projectId===projectId&&card.data.payload?.commit===commit;
+ return <section aria-label="이어서 배포" className="surface min-w-0 space-y-3 rounded-[10px] p-4">
+  <h3 ref={heading} tabIndex={-1} className="text-sm font-semibold">{issued?"이어서 배포할 대상":"이어서 배포할까요?"}</h3>
+  {issued ? <>
+   {card.error?<ErrorState error={card.error} onRetry={card.reload}/>:!card.data?<p role="status" className="text-xs">배포 카드를 읽고 있어요.</p>
+    :!matches?<Notice tone="warn">합친 커밋의 배포 카드를 확인하지 못했어요. 승인 카드에서 확인해 주세요.</Notice>:<>
+      <details open>
+        <summary className="min-h-6 cursor-pointer text-sm">{card.data.title}</summary>
+        <Prose className="mt-2 text-xs" text={card.data.body}/>
+      </details>
+      <ApprovalDecision key={card.data.id+":"+card.data.version} card={card.data} targetName={target?.name} estop={estop}
+        refresh={refresh} onDeployment={setDeployment}/>
+      {(deployment||card.data.status==="applied")&&<DeployApproval a={card.data} initial={deployment} allowRequest={false}/>}
+    </>}
+  </> : target&&remote&&reason===null ? <RequestCard projectId={projectId} targets={[target]} defaultId={target.id} root={root}
+    canConfigure={targets.data?.canConfigure===true} here={false} reload={targets.reload} pendingTargets={new Set()}
+    readingTargets={targets.refreshing} selectedTargetId={target.id} actionVariant="outline" follow={{branch,remote,commit,accept}}/>
+   : <>
+    <p className="text-xs text-muted-foreground">merge와 배포를 따로 정해요.</p>
+    {available.map(t=>Object.values(t.parameters).every(rule=>rule.kind==="fixed")
+     ? <ActionButton key={t.id} variant="outline" disabled={reason!==null} disabledReason={reason}
+       onAct={()=>remote===null?Promise.reject(new Error("원격에 있는 커밋을 다시 확인해 주세요.")):issue(t,remote)}
+       after={a=>{setSelected(t.id);accept(a);}}>{t.name} 배포 카드 받기</ActionButton>
+     : <div key={t.id}><Button type="button" variant="outline" disabled={reason!==null} onClick={()=>setSelected(t.id)}>{t.name} 배포 카드 받기</Button><Why why={reason}/></div>)}
+    {reason&&targets.data?.canApprove&&<Button type="button" variant="link" size="sm" onClick={push.reload}>원격 다시 읽기</Button>}
+   </>}
+ </section>;
 }

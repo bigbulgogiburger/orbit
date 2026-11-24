@@ -139,7 +139,9 @@ test("ORB-256 다른 곳에서 먼저 답한 승인 카드 - 열려 있던 같�
   const page = ui("pages/approvals.tsx");
   assert.match(page, /const r = watchMark\(watch\.current, mark\);\n\s+watch\.current = r\.state;\n\s+if \(r\.notify\) toast\(ANSWERED_ELSEWHERE, "warn"\);/);
   assert.match(page, /watch\.current = watchSent\(watch\.current, \{ id: a\.id, version: a\.version, status: "open" \}\);/);
-  assert.match(page, /\} finally \{\n\s+const d = watchDone\(watch\.current, ok\);\n\s+watch\.current = d\.state;\n\s+if \(d\.notify\) toast\(ANSWERED_ELSEWHERE, "warn"\);/);
+  assert.match(page, /const trackReceipt =[\s\S]*watchSent\(watch\.current, \{ id: a\.id, version: a\.version, status: "open" \}\)[\s\S]*watchDone\(watch\.current, ok === true\)[\s\S]*if \(next\.notify\) toast\(ANSWERED_ELSEWHERE, "warn"\)/);
+  assert.match(page, /onReceipt=\{trackReceipt\}/);
+  assert.match(ui("lib/one-act-card.ts"), /onReceipt\?\.\(true\);[\s\S]*\/answer[\s\S]*finally \{ onReceipt\?\.\(false, ok\); \}/);
 });
 
 test("ORB-256 고르던 배포 대상이 다른 곳에서 꺼지면 단추가 이유 없이 꺼지지 않게 한 줄", () => {

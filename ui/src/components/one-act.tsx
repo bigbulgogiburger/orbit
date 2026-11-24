@@ -14,26 +14,34 @@ import { sessionChangeStore, useStore } from "@/lib/store";
 
 type PlanLine = { step: OneActStep; text: ReactNode };
 type Plan = readonly [PlanLine] | readonly [PlanLine, PlanLine] | readonly [PlanLine, PlanLine, PlanLine];
-type Choice = {
+export type OneActChoice = {
   label: string;
   plan: Plan;
   action: OneActAction;
   busyLabel?: string;
+  disabledReason?: string | null;
+  done?: ResultCopy;
   executeOnly?: { label: string; confirm: ConfirmText };
 };
 type ResultStatus = Exclude<OneActState["status"], "ready" | "confirming" | "sending">;
-type ResultCopy = { title: string; detail?: string };
+type ResultCopy = { title: string; detail?: string; tone?: "ok" | "warn" };
+type ChoiceSlot = "primary" | "defer" | "reject" | "applyOnly";
 
 type OneActProps = {
   viewHash: string | null;
-  primary: Choice & { confirm?: ConfirmText };
-  defer?: Choice;
-  reject?: Choice;
-  applyOnly?: Choice;
+  primary: OneActChoice & { confirm?: ConfirmText };
+  defer?: OneActChoice;
+  reject?: OneActChoice;
+  applyOnly?: OneActChoice;
+  hideReady?: boolean;
+  confirmationId?: string;
+  onStateChange?: (state: OneActState) => void;
   disabledReason?: string | null;
   recommendation?: { label: string; reason: string };
   resultCopy?: Partial<Record<ResultStatus, ResultCopy>>;
+  resultDetails?: ReactNode;
   resultActions?: (state: OneActState) => ReactNode;
+  onResultShown?: (state: OneActState) => void;
 };
 
 const RESULT_COPY: Record<ResultStatus, ResultCopy> = {
@@ -75,10 +83,10 @@ function PlanList({ plan, state }: { plan: readonly PlanLine[]; state?: OneActSt
 }
 
 /** 같은 카드의 내용을 다시 읽는 동안 이 부품을 유지한다. 새 카드에는 새 부품을 쓴다. */
-export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledReason, recommendation, resultCopy, resultActions }: OneActProps) {
+export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledReason, recommendation, resultCopy, resultDetails, resultActions, onResultShown, hideReady, confirmationId, onStateChange }: OneActProps) {
   const [state, setState] = useState<OneActState>({ status: "ready", completed: [] });
-  const [machine] = useState(() => createOneAct(setState));
-  const [selection, setSelection] = useState<{ choice: Choice; confirm?: ConfirmText } | null>(null);
+  const [machine] = useState(() => createOneAct(next => { setState(next); onStateChange?.(next); }));
+  const [selection, setSelection] = useState<{ slot: ChoiceSlot; choice: OneActChoice; confirm?: ConfirmText; context?: string } | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const reasonId = useId();
   const opener = useRef<HTMLButtonElement>(null);
@@ -95,6 +103,10 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
   const busy = sending || status === "lost" || checking;
   const choice = ready ? primary : selection?.choice ?? primary;
   const confirm = selection?.confirm;
+  const primaryReason = reason ?? primary.disabledReason;
+  const selectedChoice = selection && { primary, defer, reject, applyOnly }[selection.slot];
+  const activeReason = ready ? primaryReason : reason ?? (selectedChoice ?? choice).disabledReason;
+  const confirmHash = asking && selection?.context !== confirmationId ? null : viewHash;
   const canResume = machine.canResume(viewHash);
   const resumeChanged = state.status === "partial" && state.canResume && !canResume;
   const canExecute = machine.canExecute(viewHash);
@@ -109,15 +121,18 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
   }
   const copy = status === "ready" ? state.notice === "not-recorded" ? NOT_RECORDED_COPY : undefined
     : status === "confirming" || status === "sending" ? undefined
-      : resultCopy?.[status] ?? partialCopy ?? RESULT_COPY[status];
+      : (status === "done" ? choice.done : undefined) ?? resultCopy?.[status] ?? partialCopy ?? RESULT_COPY[status];
 
-  useLayoutEffect(() => machine.cardChanged(viewHash), [machine, viewHash, status]);
+  useLayoutEffect(() => machine.cardChanged(confirmHash), [machine, confirmHash, status]);
   useLayoutEffect(() => {
     if (!copy || !resultRef.current) return;
     if (document.activeElement === document.body || document.activeElement === opener.current) {
       resultRef.current.focus();
     }
   }, [copy]);
+  useLayoutEffect(() => {
+    if (copy && resultRef.current) onResultShown?.(state);
+  }, [copy, state, onResultShown]);
   useEffect(() => {
     setElapsed(0);
     if (!sending) return;
@@ -126,15 +141,16 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
     return () => clearInterval(timer);
   }, [sending]);
 
-  function press(next: Choice, button: HTMLButtonElement, config?: ConfirmText) {
-    if (reason || machine.state.status !== "ready") return;
+  function press(next: OneActChoice, slot: ChoiceSlot, button: HTMLButtonElement, config?: ConfirmText) {
+    if (reason || next.disabledReason || machine.state.status !== "ready") return;
     opener.current = button;
-    setSelection({ choice: next, confirm: config });
+    setSelection({ slot, choice: next, confirm: config, context: confirmationId });
     void machine.press(viewHash, next.action, config !== undefined);
   }
 
   const completed = new Set(state.completed);
   const remaining = choice.plan.filter(line => !completed.has(line.step));
+  if (hideReady && ready && !copy) return null;
   return (
     <div className="min-w-0 space-y-2">
       {(ready || asking) && recommendation && (
@@ -149,33 +165,35 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
       </div>}
       {(ready || asking || sending) && (
         <Button type="button" size="lg" className="h-10 w-full whitespace-normal aria-disabled:opacity-50"
-          disabled={Boolean(reason)} aria-disabled={sending || undefined} aria-busy={sending || undefined}
-          aria-describedby={reason ? reasonId : undefined} aria-haspopup={primary.confirm ? "dialog" : undefined}
-          onClick={e => press(primary, e.currentTarget, primary.confirm)}>
+          disabled={Boolean(primaryReason)} aria-disabled={sending || undefined} aria-busy={sending || undefined}
+          aria-describedby={primaryReason ? reasonId : undefined} aria-haspopup={primary.confirm ? "dialog" : undefined}
+          onClick={e => press(primary, "primary", e.currentTarget, primary.confirm)}>
           {sending ? choice.busyLabel ?? "보내는 중…" : primary.label}
           {sending && elapsed >= 2 && <span aria-hidden="true" className="tnum inline-block w-[5ch] shrink-0 text-right">{elapsed}초</span>}
         </Button>
       )}
+      <Why id={reasonId} why={activeReason} />
       {sending && <p role="status" className="text-xs text-muted-foreground">보냈어요. 이제는 멈출 수 없어서 결과를 기다려요.</p>}
       {ready && (defer || reject) && (
         <div className="flex gap-2">
-          {[defer, reject].map(item => item && (
-            <Button key={item.label} type="button" variant="outline" className="min-w-0 flex-1 whitespace-normal"
-              disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined}
-              onClick={e => press(item, e.currentTarget)}>{item.label}</Button>
-          ))}
+          {[defer, reject].map((item, index) => item && <div key={item.label} className="min-w-0 flex-1">
+            <Button type="button" variant="outline" className="w-full whitespace-normal"
+              disabled={Boolean(reason ?? item.disabledReason)} aria-describedby={reason ? reasonId : item.disabledReason ? reasonId + index : undefined}
+              onClick={e => press(item, index === 0 ? "defer" : "reject", e.currentTarget)}>{item.label}</Button>
+            {!reason && <Why id={reasonId + index} why={item.disabledReason}/>}
+          </div>)}
         </div>
       )}
       {ready && applyOnly && (
         <Button type="button" variant="link" className="h-auto p-0 text-left text-xs whitespace-normal"
-          disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined}
-          onClick={e => press(applyOnly, e.currentTarget)}>{applyOnly.label}</Button>
+          disabled={Boolean(reason ?? applyOnly.disabledReason)} aria-describedby={reason ? reasonId : applyOnly.disabledReason ? reasonId + "-apply" : undefined}
+          onClick={e => press(applyOnly, "applyOnly", e.currentTarget)}>{applyOnly.label}</Button>
       )}
+      {ready && !reason && applyOnly && <Why id={reasonId + "-apply"} why={applyOnly.disabledReason}/>}
       {ready && (defer || reject) && <p className="text-xs text-muted-foreground">보류 · 거절은 바로 기록돼요. 되돌리려면 새 카드로 다시 정해요.</p>}
-      <Why id={reasonId} why={reason} />
       {copy && (
         <div ref={resultRef} tabIndex={-1} className={cn("space-y-2 rounded-lg p-3 text-sm",
-          state.status === "done" ? "bg-ok-soft" : state.status === "failed" ? "bg-bad-soft" : state.status === "lost" ? "bg-muted" : "bg-warn-soft")}>
+          state.status === "done" && copy.tone !== "warn" ? "bg-ok-soft" : state.status === "failed" ? "bg-bad-soft" : state.status === "lost" ? "bg-muted" : "bg-warn-soft")}>
           <div role={state.status === "stale" || state.status === "failed" ? "alert" : "status"}>
             <p className="font-semibold">{copy.title}</p>
             {refusal
@@ -184,21 +202,22 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
           </div>
           {refusal?.feedback?.steps?.map(step => <a key={step.href} href={step.href} className="mr-2 underline">{step.text}</a>)}
           {canResume && (
-            <Button ref={resumeButton} type="button" size="sm" disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined}
+            <Button ref={resumeButton} type="button" size="sm" disabled={Boolean(activeReason)} aria-describedby={activeReason ? reasonId : undefined}
               aria-haspopup={confirm ? "dialog" : undefined}
               onClick={e => {
-                if (reason) return;
+                if (activeReason) return;
                 opener.current = e.currentTarget;
+                setSelection({ slot: selection?.slot ?? "primary", choice, confirm, context: confirmationId });
                 void machine.resume(viewHash, confirm !== undefined);
               }}>이어서 적용</Button>
           )}
           {execution && (
             <Button ref={resumeButton} type="button" size="lg" className="w-full whitespace-normal"
-              disabled={Boolean(reason)} aria-describedby={reason ? reasonId : undefined} aria-haspopup="dialog"
+              disabled={Boolean(activeReason)} aria-describedby={activeReason ? reasonId : undefined} aria-haspopup="dialog"
               onClick={e => {
-                if (reason || !machine.canExecute(viewHash)) return;
+                if (activeReason || !machine.canExecute(viewHash)) return;
                 opener.current = e.currentTarget;
-                setSelection({ choice, confirm: execution.confirm });
+                setSelection({ slot: selection?.slot ?? "primary", choice, confirm: execution.confirm, context: confirmationId });
                 machine.continueExecution(viewHash);
               }}>{execution.label}</Button>
           )}
@@ -208,6 +227,7 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
               {checking ? "읽는 중…" : state.status === "stale" ? "바뀐 내용 보기" : "다시 읽기"}
             </Button>
           )}
+          {resultDetails}
           {!busy && (refusal || status === "done" || canResume || execution) && resultActions?.(state)}
         </div>
       )}
@@ -229,18 +249,18 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
             {asking && state.changed && <Notice tone="warn">
               <b>카드가 바뀌어서 멈췄어요.</b> 아무것도 보내지 않았어요. 닫고 바뀐 내용을 확인해 주세요.
             </Notice>}
-            {reason && <Why why={reason} />}
+            {activeReason && <Why why={activeReason} />}
             <AlertDialogFooter className="grid grid-cols-2 min-[480px]:flex min-[480px]:justify-end">
               <AlertDialogCancel>{asking && state.changed ? "닫기" : "취소"}</AlertDialogCancel>
-              <AlertDialogAction variant="destructive" disabled={Boolean(reason) || !asking || state.changed}
+              <AlertDialogAction variant="destructive" disabled={Boolean(activeReason) || !asking || state.changed}
                 onClick={e => {
-                  if (reason || machine.state.status !== "confirming" || machine.state.changed) {
+                  if (activeReason || machine.state.status !== "confirming" || machine.state.changed) {
                     e.preventDefault();
                     return;
                   }
-                  machine.cardChanged(viewHash);
+                  machine.cardChanged(confirmHash);
                   if (machine.state.changed) e.preventDefault();
-                  else void machine.confirm(viewHash);
+                  else void machine.confirm(confirmHash);
                 }}>{confirm.label}</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>
@@ -252,7 +272,7 @@ export function OneAct({ viewHash, primary, defer, reject, applyOnly, disabledRe
 
 export function DecidePanel({ path, ...action }: OneActProps & { path?: OrbitTrackProps["steps"] }) {
   return (
-    <section aria-label="결정" className="surface min-w-0 space-y-3.5 rounded-[10px] p-4 min-[960px]:sticky min-[960px]:top-[72px] min-[960px]:w-[340px]">
+    <section aria-label="결정" className="surface min-w-0 space-y-3.5 rounded-[10px] p-4 empty:hidden min-[960px]:sticky min-[960px]:top-[72px] min-[960px]:w-[340px]">
       {path && (
         <div className="space-y-1.5 border-b pb-2">
           <p className="text-xs text-muted-foreground">이 변경이 지나는 길</p>

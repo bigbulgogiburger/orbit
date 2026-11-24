@@ -91,7 +91,10 @@ test("ORB-315 8 명령 템플릿 고정 카드: 본문은 사람이 읽는 줄(J
 });
 
 test("ORB-315 2 끝난 카드: 추천 상자는 아직 답을 받는 카드에만", () => {
-  const s=read("ui/src/pages/approvals.tsx"); const at=s.indexOf('{isOpen && <section id="answer-card" tabIndex={-1} aria-label="답하기"'); assert.ok(at>0); const answers=s.slice(at,s.indexOf('</section>}',at)); assert.match(answers, /answerOptions\(a\.options, a\.recommend, /); assert.equal(s.split("answerOptions(").length - 1, 1, "답하기 구역 밖에서도 추천을 그린다"); assert.match(read("ui/src/components/card-answers.tsx"), /recommend === o\.answer && <Tone/);
+  const decision = read("ui/src/components/approval-decision.tsx");
+  assert.match(decision, /recommendation=\{card\.status === "open" && card\.recommend/);
+  assert.equal(decision.match(/recommendLine\(/g)?.length, 1);
+  assert.match(read("ui/src/components/one-act.tsx"), /\(ready \|\| asking\) && recommendation/);
 });
 
 test("ORB-315 9 명령 템플릿: Windows 진입점 안내는 Windows 데몬일 때만(세션 platform) · 만들기 대화 AI 답은 해요체 지시", () => {

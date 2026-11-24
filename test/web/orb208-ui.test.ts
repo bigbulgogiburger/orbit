@@ -52,10 +52,10 @@ test("ORB-208-role applyRoleBlock - 권한 넓히기는 전체 owner 만, 다른
   assert.equal(decision.applyRoleBlock("brain-permission", "owner"), null);
   for (const role of ["approver", "viewer", null, undefined]) assert.equal(decision.applyRoleBlock("brain-permission", role), "전체 owner 만 적용할 수 있어요", String(role));
   for (const kind of ["delegate-start", "deploy", "unattended-local"]) assert.equal(decision.applyRoleBlock(kind, "approver"), null, kind);
-  const s = ui("pages/approvals.tsx");
-  assert.match(s, /const roleBlock = applyRoleBlock\(a\.kind, session\?\.person\.role\);/);
-  assert.match(s, /disabled=\{viewer \|\| a\.canApply !== true \|\| roleBlock !== null\}/);
-  assert.match(s, /roleBlock !== null \? roleBlock/); assert.match(s, /applyWhy && applyTarget !== null && <Why why=\{applyWhy\}/);
+  const s = ui("components/approval-decision.tsx");
+  assert.match(s, /roleBlock: applyRoleBlock\(a\.kind, live\.current\.role\)/);
+  assert.match(s, /disabledReason: !value [^\n]*reasonFor/);
+  assert.match(ui("lib/one-act-card.ts"), /if \(conditions\.roleBlock\) return conditions\.roleBlock/);
 });
 
 // ── 3 viewer 의 일감 대화 ──

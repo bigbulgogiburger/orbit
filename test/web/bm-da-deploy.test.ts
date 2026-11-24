@@ -73,7 +73,7 @@ test("DA-4 재발급 주소는 대상을 싣고, 카드 받는 양식 접힘을 
   const s = source();
   assert.match(s, /openDeployForm\(\)/);
   assert.match(s, /addEventListener\("hashchange"/);
-  assert.match(s, /<details id=\{DEPLOY_FORM_ID\}/);
+  assert.match(s, /<details id=\{follow\?undefined:DEPLOY_FORM_ID\}/);
 });
 
 test("DA-4 배포 칸은 접지 않고 카드 받는 양식만 접는다, 이유와 대상 설정의 모든 칸에 Field 이름과 오류 연결", () => {

@@ -28,7 +28,7 @@ test("방금 끝낸 merge 기억은 같은 읽기 응답에만 쓰고 새 응답
   assert.match(r, /if \(!keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)\) \{ setMergedNow\(null\); return; \}/);
   assert.match(r, /setTimeout\(\(\) => setMergedNow\(null\), Math\.max\(0, mergedNow\.until - Date\.now\(\)\)\)/);
   assert.match(r, /until: Date\.now\(\) \+ MERGED_NOW_MS \}\)/);
-  assert.equal(r.split("setMergedNow(").length - 1, 3, "기억을 넣는 곳은 merge 가 끝난 자리 하나, 지우는 곳은 효과 안 둘");
+  assert.equal(r.split("setMergedNow(").length - 1, 4, "기존 merge와 결정 판 성공 때만 기억하고 효과 안에서만 지운다");
   assert.match(r, /const matchedGate = gateForCard\(gateRead\.data, cardView\);\s+const gate = \{\s+\.\.\.gateRead,\s+data: matchedGate,/);
   assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null &&\s+keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)/);
 });

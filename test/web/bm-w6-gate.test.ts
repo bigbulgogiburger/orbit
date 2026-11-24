@@ -45,7 +45,7 @@ test("결정 화면: merge 를 방금 끝냈으면 판정을 다시 읽기 전�
   assert.match(r, /if \(gate\.data\?\.gateHash === r\.gateHash && gate\.data\.targetRef === r\.targetRef\) setMergedNow\(\{ before: gate\.data, until: Date\.now\(\) \+ MERGED_NOW_MS \}\)/);
   assert.match(r, /const matchedGate = gateForCard\(gateRead\.data, cardView\);\s+const gate = \{\s+\.\.\.gateRead,\s+data: matchedGate,/);
   assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null &&\s+keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)/);
-  assert.match(r, /: settling \? null\s+: mergeReady \?/, "끝난 merge 의 단추가 띠에 남는다");
+  assert.match(r, /: settling \? null\s+: mergeReady && !ownsDecision \?/, "끝난 merge 의 단추가 띠에 남는다");
   assert.match(r, /: settling \? "merge 했어요\. 화면을 새로 읽고 있어요\." : merged \?/);
   assert.match(r, /: settling \? "merge 됨" : gate\.error \? "확인 못 함" : merged \? "merge 됨"/);
   assert.match(r, /const approved = isEffective\(latest\) && latest\?\.answer === "approve"/);

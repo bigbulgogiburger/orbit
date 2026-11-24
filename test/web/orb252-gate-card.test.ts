@@ -9,6 +9,8 @@ import { transformSync } from "esbuild";
 import { REASON_TEXT, reasonText } from "../../src/merge/gate.ts";
 import { recordHumanReview } from "../../src/merge/merge.ts";
 import { cardState, issueGitCard } from "../../src/web/gitcards.ts";
+import * as act from "../../ui/src/lib/one-act-card.ts";
+import { recommendLine } from "../../ui/src/lib/labels.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
@@ -107,7 +109,7 @@ test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 - �
   // 이미 답·적용된 카드에서는 화면이 추천을 숨긴다 — 게이트와 엇갈린 추천을 보이지 않게
   for (const kind of ["effective", "answered", "unverified", "recorded"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), false, kind);
   for (const kind of ["none", "open", "view-changed"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), true, kind);
-  assert.match(ui("pages/repo.tsx"), /\{!reviewing && noDecision === null && recommendVisible\(st\) && <ListRow /);
+  assert.match(ui("pages/repo.tsx"), /recommendation=\{!reviewing && recommendVisible\(st\) \?/);
 });
 
 test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면이 옛 판과 같다 - 칸도 문구도 그대로라 열린 카드의 화면 해시가 바뀌지 않는다", async () => {
@@ -266,6 +268,7 @@ function renderRepo(view: Record<string, unknown>, extra: Record<string, unknown
       if (name === "react") return { useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {} };
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name === "@/lib/decision") return decision;
+      if (name === "@/lib/one-act-card") return act;
       if (name === "@/lib/merge-gate") return mergeGate;
       if (name === "@/lib/check-help") return checkHelp; // 묶음 B2: ORB-253
       if (name === "@/lib/card-text") return cardText; // 묶음 B2: ORB-254
@@ -274,7 +277,7 @@ function renderRepo(view: Record<string, unknown>, extra: Record<string, unknown
       if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
-      if (name === "@/lib/labels") return { ANSWER: {}, STATE: {} };
+      if (name === "@/lib/labels") return { recommendLine, ANSWER: {}, STATE: {} };
       if (name === "@/lib/format") return { short: (v: string) => v };
       if (name === "@/lib/store") return { bumpChange() {}, toast() {}, mergeRequests: "merges", sessionStore: {}, useStore: (key: unknown) => key === "merges" ? new Map() : { person: { role: "owner" } } };
       return names;
@@ -331,7 +334,8 @@ test("ORB-252 E-10: 열린 카드가 내가 보내지 않은 사이 답해지면
   const s = ui("pages/repo.tsx");
   assert.match(s, /if \(answeredElsewhere\(lastMark\.current, nowMark, sentByMe\.current\)\) toast\(ANSWERED_ELSEWHERE, "warn"\);/);
   assert.match(s, /answered: nowLatest !== undefined && nowLatest\.answer !== null/, "알림을 답이 아닌 카드 상태(열림)로 정한다");
-  assert.match(s, /sentByMe\.current = true;\n\s+return post\(`\$\{base\}\/card\/answer`/);
+  assert.match(s, /onReceipt: ok => \{ sentByMe\.current = ok !== false/);
+  assert.match(ui("lib/one-act-card.ts"), /onReceipt\?\.\(null\);[\s\S]*\/card\/answer[\s\S]*finally \{ onReceipt\?\.\(ok\); \}/);
 });
 
 test("ORB-252 C-14: 주소의 base 가 커밋 id 가 아니면(base=main) 말없이 버리지 않고 안내 - 범위는 기본으로", () => {

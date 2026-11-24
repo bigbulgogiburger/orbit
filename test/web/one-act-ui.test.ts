@@ -87,6 +87,22 @@ test("기록 없음 안내와 새 시도가 함께 보여요", async () => {
   assert.ok(h.find("Button", "승인하고 main 에 merge"));
 });
 
+test("실행이 막혀도 승인만 고른 답은 이어서 적용할 수 있어요", async () => {
+  const h = harness({ receive: async () => "ok", apply: async () => "ok", read: async () => "none" });
+  Object.assign(h.props.primary, { disabledReason: "서버 명령의 예산이 모자라요." });
+  let applies = 0;
+  Object.assign(h.props, { applyOnly: {
+    label: "승인만 해 두기",
+    plan: h.props.primary.plan.slice(0, 2),
+    action: { receive: async () => "lost", apply: async () => { applies += 1; return "ok"; }, read: async () => "receive" },
+  } });
+  h.render();
+  assert.equal(h.find("Button", "승인하고 main 에 merge")?.props.disabled, true);
+  await h.click("Button", "승인만 해 두기");
+  await h.click("Button", "이어서 적용");
+  assert.equal(applies, 1);
+});
+
 test("실행 전용 단추는 미실행 확인 뒤에만 나오고 확인 창에서 실행만 보내요", async () => {
   const calls: string[] = [];
   let reached: oneAct.OneActReadResult = "apply";

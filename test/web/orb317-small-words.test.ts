@@ -33,7 +33,11 @@ test("ORB-317 1·2 승인 접수 확인창: '다시 확인'을 한 번만 말하
   assert.equal(times(receiptConfirmText("approve", "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작합니다."), /다시 확인/), 1);
   const hold = receiptConfirmText("hold", "보류로만 기록합니다. 스킬은 켜지지 않습니다.");
   assert.equal(hold, "보류로만 기록해요. 스킬은 켜지지 않아요.");
-  assert.match(read("ui/src/pages/approvals.tsx"), /confirm=\{receiptConfirmText\(o\.answer, o\.effect\)\}/);
+  const panel = read("ui/src/components/approval-decision.tsx");
+  assert.match(panel, /selectedEffect \? effectText\(selectedEffect\) : "조건이 그대로면 답을 적용해요"/);
+  assert.match(panel, /defer = .*choice\("hold", "보류", true\)/);
+  assert.match(panel, /reject = .*choice\("reject", "거절", true\)/);
+  assert.match(read("ui/src/components/one-act.tsx"), /press\(item, index === 0 \? "defer" : "reject", e\.currentTarget\)/);
 });
 
 test("ORB-317 3 merge 확인창: 바뀐 것은 '카드'가 아니라 merge 판정 - 이유(대상 branch 움직임)를 말하고 해요체", () => {

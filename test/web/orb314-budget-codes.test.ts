@@ -183,22 +183,16 @@ test("ORB-314 재확인 9·10·Z-38 모두 멈춤 중 배포 거절 - 코드만 
   assert.deepEqual(deployNextSteps(e.hint, { projectId: "p", repoRoot: "r" }), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
   assert.match(ui("components/deploy.tsx"), /setErrorCode\(e instanceof ApiError\?e\.hint:null\)/);
   assert.match(ui("components/deploy.tsx"), /deployNextSteps\(errorCode,/);
-  assert.match(ui("pages/approvals.tsx"), /deployNextSteps\(applyFail\.code\)/);
-  // 코드 모양이 아닌 글은 지어내지 않는다
+  assert.match(ui("lib/one-act-card.ts"), /deployNextSteps\(error\.hint,/);
   assert.equal(new ApiError(400, { message: "Bad thing" }).hint, null);
-  const page = ui("pages/approvals.tsx");
-  // 오류 줄은 적용 칸 밖(요청 중 만료돼도 남음)이고 지금 카드의 줄만 그린다 — Codex d3(되살림, d6)
-  const fail = page.indexOf('data-testid="deploy-apply-fail"');
-  assert.ok(page.lastIndexOf("</ApplyRow>") >= 0 && fail > page.lastIndexOf("</ApplyRow>"), "오류 줄이 적용 칸(applyTarget) 안에 있다 - 만료되면 사라진다");
-  assert.match(page, /\{applyFail !== null && applyFail\.id === id && \(/);
-  // 알림은 미뤄 두고, 그 거절(번호)을 그린 줄이 실제로 커밋됐을 때만 버린다 — 오류 상자·뼈대·화면 떠남·옛 줄이면 띄운다(Codex d3~d6)
-  assert.match(page, /if \(showing\.current === id && e instanceof ApiError && !isStaleConflict\(e\)\) \{ markShownFail\(e\); pendingFail\.current\.push\(\{ e, seq: failSeq\.current \}\); \}/);
-  assert.match(page, /setApplyFail\(\{ id, seq: \+\+failSeq\.current, text:/);
-  assert.match(page, /<p ref=\{failLine\} data-seq=\{applyFail\.seq\} role="alert" data-testid="deploy-apply-fail"/);
-  assert.match(page, /const v = pendingFailVerdict\(p\.seq, lineSeq\);\n\s+if \(v === "show"\) showFail\(p\.e\);\n\s+return v === "wait";/);
-  assert.match(page, /showing\.current = null;\n\s+const left = pendingFail\.current;\n\s+pendingFail\.current = \[\];\n\s+for \(const p of left\) showFail\(p\.e\);/);
-  const check = page.indexOf("if (pendingFail.current.length === 0) return;");
-  assert.ok(check >= 0 && check < page.indexOf("if (q.error) return <ErrorState"), "줄 확인이 없거나 조기 반환 뒤라 오류 화면에서 돌지 않는다");
+  const decision = ui("components/approval-decision.tsx");
+  const result = ui("components/one-act.tsx");
+  assert.match(ui("pages/approvals.tsx"), /<ApprovalDecision key=\{[^}]+[\s\S]{0,350}onDeployment=\{setDeployment\}/);
+  assert.match(decision, /if \(mounted\.current\) pendingRefusal\.current = \{ error, feedback \};\s+else showFail\(error\)/);
+  assert.match(decision, /pendingRefusal\.current\?\.feedback === state\.feedback\) pendingRefusal\.current = undefined/);
+  assert.match(decision, /mounted\.current = false;[\s\S]{0,200}if \(pending\) showFail\(pending\.error\)/);
+  assert.match(result, /if \(copy && resultRef\.current\) onResultShown\?\.\(state\)/);
+  assert.match(result, /state\.status === "failed" \? "alert"/);
   // 판정 표: 줄 없음 → 띄움 · 같은 번호 → 버림 · 옛 줄(새 상태 아직) → 기다림 · 더 새 줄(밀린 거절) → 띄움
   assert.equal(pendingFailVerdict(2, null), "show", "오류 상자·뼈대로 그렸는데 알림을 버렸다");
   assert.equal(pendingFailVerdict(2, 2), "drop");

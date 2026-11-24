@@ -310,7 +310,7 @@ test("ORB-432 F15 화면 글에 금지 낱말이 없다 - 장소 · 비상 정�
 test("ORB-432 기준서 50개 남은 것 - 읽는 사람을 '사람'이라 부르지 않기 · 명사 서술 · 무엇을 가렸는지 · 이중 부정 · 내부 구조 말", () => {
   assert.equal(homeLead({ loading: false, failed: false, total: 29, agents: 1 }), "확인할 일이 29건 있어요."); // 2번
   assert.doesNotMatch(code("pages/home.tsx"), /사람이 볼 일/);
-  assert.match(code("pages/approvals.tsx"), /답하면 접수만 돼요\. 「적용」을 눌러야 효력이 생겨요\./); // 18번
+  assert.match(code("pages/approvals.tsx"), /선택한 답은 접수한 뒤 적용해요\. 적용해야 효력이 생겨요\./); // 18번
   const changes = code("components/repo-changes.tsx");
   assert.match(changes, /비밀이거나 비밀인지 확인하지 못한 줄은 이 화면에서만 가려요\./); // 31번
   assert.doesNotMatch(changes, /가림은 이 화면에만 적용돼요/);
