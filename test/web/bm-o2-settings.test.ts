@@ -25,12 +25,24 @@ for (const page of pages) {
   });
 }
 test("O2 creation forms are opened from one header action", () => {
-  for (const page of ["trackers", "channels", "exec"]) {
+  const legacyColumns = /grid-cols-\[minmax\(0,1fr\)_(?:340|360)px\]/;
+  for (const page of ["trackers", "channels"]) {
     const text = source(`pages/${page}.tsx`);
     assert.match(text, /adding &&/);
     assert.match(text, /variant="boxed"/);
-    assert.doesNotMatch(text, /grid-cols-\[minmax\(0,1fr\)_(?:340|360)px\]/);
+    assert.doesNotMatch(text, legacyColumns);
   }
+  const exec = source("pages/exec.tsx");
+  const header = exec.slice(exec.indexOf("<PageHeader"), exec.indexOf("<details", exec.indexOf("<PageHeader")));
+  assert.match(header, /actions=\{\s*owner \? <Button asChild[^>]*>\s*<a href="#\/exec\/new"><Plus \/> 실행 환경 만들기<\/a>\s*<\/Button> : undefined\s*\}/);
+  assert.equal([...exec.matchAll(/href="#\/exec\/new"/g)].length, 1);
+  assert.doesNotMatch(exec, /adding &&|<SpecForm/);
+  assert.doesNotMatch(exec, legacyColumns);
+  assert.match(source("app.tsx"), /case "execAdd": return <ExecAddPage query=\{r\.query\} \/>/);
+  const wizard = source("pages/exec-add.tsx");
+  assert.match(wizard, /<ConnectWizard[\s\S]*?<SpecForm/);
+  assert.match(wizard, /\{ssh \? <SshLocation query=\{query\} \/> : <DockerLocation \/>\}/);
+  assert.doesNotMatch(wizard, legacyColumns);
 });
 test("O2 model form uses named fields and advanced settings", () => {
   const text = source("components/brain-dialog.tsx");
@@ -382,12 +394,13 @@ test("REMOVED-5 location doctor failure: reason and the fix button show without 
 
 test("TEXT-5 execution environment keeps developer terms docker·ssh·bridge·docker context", () => {
   const e = source("pages/exec.tsx");
+  const wizard = source("pages/exec-add.tsx");
   assert.match(e, /const KIND_TEXT: Record<Kind, string> = \{ local: "이 PC", docker: "컨테이너\(docker\)", ssh: "원격\(ssh\)" \};/);
-  assert.match(e, /<TabsTrigger value="docker">docker · 격리<\/TabsTrigger>/);
-  assert.match(e, /<TabsTrigger value="ssh">ssh · 원격 모델<\/TabsTrigger>/);
-  assert.match(e, /\["bridge", "bridge - 모델이 바깥에 나감"\]/);
-  assert.match(e, /\{ name: "context", label: "docker context", placeholder: "비우면 default\(이 PC\)"/);
-  assert.doesNotMatch(e, /컨테이너 엔진|"허용 - 모델/);
+  assert.match(wizard, /<a href="#\/exec\/new\?kind=docker"[^>]*>docker · 격리<\/a>/);
+  assert.match(wizard, /<a href="#\/exec\/new\?kind=ssh"[^>]*>ssh · 원격 모델<\/a>/);
+  assert.match(wizard, /\["bridge", "bridge - 모델이 바깥에 나감"\]/);
+  assert.match(wizard, /\{ name: "context", label: "docker context", placeholder: "비우면 default\(이 PC\)"/);
+  for (const page of [e, wizard]) assert.doesNotMatch(page, /컨테이너 엔진|"허용 - 모델/);
 });
 
 test("O2-8 model form: a timeout error inside the folded advanced settings opens the fold and focuses the field", async () => {

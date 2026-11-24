@@ -11,6 +11,7 @@ import { Connected, type ConnectedRow } from "@/components/connected";
 import { FingerprintMatch } from "@/components/fingerprint-match";
 import { ServerChoice, ServerInput } from "@/components/server-fields";
 import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
+import { ObserveAgentHelp } from "@/components/observe-agent-help";
 import { MetricFields, defaultMetrics, metricWizardErrors } from "@/components/observe-metrics";
 import { LogCommandHint } from "@/components/log-command-hint";
 import { useApi } from "@/hooks/use-api";
@@ -238,10 +239,12 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
     if (!read && answer.steps.some(r => r.step === "auth" && r.state === "ok")) goStep(3, sourceId);
     else if (!read) requestAnimationFrame(() => testList.current?.focus());
   };
-  const agentField = () => select("agentId", "맡을 에이전트",
-    [["", "고르세요"], ...agents.map(a => [a.id, a.name] as const)],
-    !f.projectId ? "프로젝트를 먼저 골라 주세요." : agents.length ? "새 에러 이슈를 이 에이전트에게 맡겨요."
-      : "이 프로젝트에 담당 에이전트가 없어요.", !f.projectId);
+  const agentField = () => <>
+    {select("agentId", "맡을 에이전트", [["", "고르세요"], ...agents.map(a => [a.id, a.name] as const)],
+      !f.projectId ? "프로젝트를 먼저 골라 주세요." : agents.length ? "새 에러 이슈는 이 에이전트가 담당해요."
+        : "이 프로젝트에 담당 에이전트가 없어요.", !f.projectId)}
+    {!!f.projectId && <ObserveAgentHelp />}
+  </>;
   const setupFields = () => <>
     {projects.length > 0 && select("projectId", "프로젝트", [["", "고르세요"], ...projects.map(p => [p.id, p.name] as const)],
       "이 프로젝트에서 서버와 로그를 함께 봐요.", !!id)}

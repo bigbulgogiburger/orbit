@@ -27,7 +27,7 @@ export function ConnectWizard({ steps, step, title, description, children, next,
                 ? "flex items-center gap-2.5 rounded-md bg-accent px-2.5 py-2 text-sm font-medium text-accent-foreground"
                 : "flex items-center gap-2.5 px-2.5 py-2 text-sm text-muted-foreground"}>
               <span className={`grid size-6 shrink-0 place-items-center rounded-full border text-xs ${i + 1 < step
-                ? "border-ok bg-ok text-white" : i + 1 === step ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground"}`}>
+                ? "border-ok bg-ok text-background" : i + 1 === step ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground"}`}>
                 {i + 1 < step ? <><Check className="size-4" aria-hidden /><span className="sr-only">완료</span></> : i + 1}
               </span>
               {name}

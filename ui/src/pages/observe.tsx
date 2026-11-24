@@ -290,9 +290,9 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   const hostBand = !!s.pendingHost && !matchingFingerprint;
   const fingerprintNeedsReview = s.connection.kind === "ssh" && s.status === "unreadable" &&
     s.problemNext === "host-changed" && !matchingFingerprint;
-  // 권한 이유가 먼저 - 읽을 권한이 없는 사람에게 지문 확인을 먼저 권하지 않는다(ORB-299).
+  // 권한 이유가 먼저 - 읽을 권한이 없는 사람에게 지문 확인을 먼저 권하지 않는다(ORB-299, #427).
   const readWhy = probeWhy ?? (fingerprintNeedsReview
-    ? (isOwner ? "서버 지문을 먼저 다시 확인해야 해요" : "전체 owner 가 서버 지문을 다시 확인해야 해요") : null); // #427
+    ? (isOwner ? "서버 지문을 먼저 다시 확인해야 해요" : "전체 owner 가 서버 지문을 다시 확인해야 해요") : null);
   /** 띠의 「…열기」— 펼침과 그 설정을 열고 그 자리로. */
   const openFix = (where: "settings" | "secrets", focusUser = false) => {
     setMore(true);
