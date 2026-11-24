@@ -36,7 +36,7 @@ test("DR: decision header, strip, changed lines, sticky answers and deployment r
   assert.match(s, /<DecidePanel[^]*?defer=\{canAnswer[^]*?reject=\{canAnswer/);
   assert.match(s, /repoAction\(\{/);
   assert.match(src("lib/one-act-card.ts"), /gitAnswerBody\(answer, \{[^]*?viewHash: seen\.seenViewHash/);
-  assert.match(src("components/one-act.tsx"), /\[defer, reject\][^]*?onClick=\{e => press\(item, e.currentTarget\)\}/);
+  assert.match(src("components/one-act.tsx"), /\[defer, reject\]\.map\(\(item, index\)[^]*?onClick=\{e => press\(item, index === 0 \? "defer" : "reject", e\.currentTarget\)\}/);
   assert.match(src("components/merge-gate.tsx"), /<NextUp/);
 });
 test("DR: diff is immutable read separate from SSE, accessible and errors are explicit", () => {

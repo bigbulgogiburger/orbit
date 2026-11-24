@@ -80,6 +80,7 @@ function page(name: string, extras = "", data: Record<string, unknown> = {}, rol
       if (id === "react") return { ...React, useState: (initial: unknown) => { const index = stateIndex++; const [value] = React.useState(index in seed ? seed[index] : initial); return [value, (next: unknown) => stateChanges.push({ index, value: next })]; } };
       if (id === "@/components/common") return common;
       if (id === "@/hooks/use-api") return { useApi: (path: string) => ({ data: data[path], error: null, loading: false, reload: noop }) };
+      if (id === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (id === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [], agents: [], work: [], agentOf: noop, projectOf: noop }) };
       if (id === "@/hooks/use-permit") return { usePermit: () => ({ why: () => role === "viewer" ? "보기만 할 수 있어요" : null, projectsFor: () => [], estop: { now: false, canLift: role === "owner" } }) };
       if (id === "@/hooks/use-route") return { go: noop, useQueryState: (_: string, initial: string) => React.useState(initial) };

@@ -95,7 +95,7 @@ test("401 → failed·경고 알림, 토큰 값은 DB 어디에도(트래커·�
   deny = true;
   const r = await syncTracker(app, t.id, "test");
   assert.equal(r.status, "failed");
-  assert.match(r.message, /인증 실패\(401\)/);
+  assert.equal(r.message, "GitLab 이 토큰을 받지 않았어요(401). 트래커 화면에서 토큰 환경변수 이름과 토큰 권한을 확인해 주세요.");
   const warn = listNotifications(app).find((n) => n.kind === "tracker.sync");
   assert.ok(warn !== undefined, "401 이 알림으로 남지 않았다");
   assert.equal(warn.severity, "warn");

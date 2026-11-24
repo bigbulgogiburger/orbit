@@ -192,6 +192,14 @@ test("상자 안 목록은 bare, 머리는 아래 여백 없음 - 상자 안 상
     const s = ui(f);
     for (let j = s.indexOf("<PageHeader"); j >= 0; j = s.indexOf("<PageHeader", j + 1)) {
       headers++;
+      if (f === "pages/home.tsx") {
+        // 머리와 거르기 칩이 한 묶음이고, 그 묶음과 활동 띠 사이에 구역 간격을 둔다.
+        const inner = wrapper(s, j);
+        assert.equal(inner.trim(), '<div className="space-y-4">');
+        assert.match(wrapper(s, j - inner.length), /^<div className="home-page space-y-6 sm:space-y-7">\s*$/);
+        assert.match(s.slice(j), /^<PageHeader\b[^]*?aria-label="홈 거르기"[^]*?<\/div>\s*<\/div>\s*\{showBand && !changed && <LiveBand/);
+        continue;
+      }
       const held = /const (\w+) = (?:\([^()]*\) => |\()?\s*$/.exec(s.slice(Math.max(0, j - 64), j));
       if (held === null) { assert.match(wrapper(s, j), SPACED, `${f}: 머리를 감싼 틀에 구역 간격이 없다`); continue; }
       // 변수에 담아 여러 갈래에서 쓰는 머리 - 쓰는 자리마다 그 바로 앞의 틀을 본다

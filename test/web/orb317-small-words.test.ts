@@ -17,7 +17,7 @@ import { josa } from "../../ui/src/lib/plain.ts";
 import { deployReasonLine, runLine } from "../../ui/src/lib/run-text.ts";
 import { world } from "../deploy/helpers.ts";
 import { cleanup } from "./helpers.ts";
-import { att, home, textOf } from "./home-render.ts";
+import { att, chips, chipValue, home, queueLinks } from "./home-render.ts";
 
 after(cleanup);
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
@@ -91,17 +91,22 @@ test("ORB-317 9·10 홈 요약 칩은 탭과 같은 피드에서 세고, 실행 
   ];
   const dir = { attention: { items, counts: { decide: 80, apply: 80, blocked: 80, gap: 80, alert: 80 }, summary: { running: 0 } } };
   const notes = [{ id: "n1", kind: "system", severity: "urgent", ref: "#/agents/a1", title: "소식", body: "", at: new Date().toISOString(), readAt: null }];
+  const allChips = chips(home({ dir, notes }));
   for (const [feed, label, expected] of [["decide", "결정", items.slice(0, 2)], ["alert", "막힘·확인 필요", items.slice(2, 5)]] as const) {
     const page = home({ dir, notes, feed });
-    const rows = page.filter((n) => n.type === "ListRow" && expected.some((item) => item.href === n.props.href));
+    const rows = queueLinks(page);
     assert.deepEqual(rows.map((n) => n.props.href), expected.map((item) => item.href));
-    const selected = page.find((n) => n.type === "Stat" && textOf(n.props.label).startsWith(label));
-    assert.equal(selected?.props.href, "#/");
-    assert.equal(selected?.props.value, rows.length);
+    const selected = chips(page).find((n) => n.props["data-feed"] === feed);
+    assert.ok(selected);
+    assert.equal(selected.props["aria-pressed"], true);
+    assert.equal(selected.props.href, "#/");
+    assert.equal(chipValue(selected), rows.length);
     const group = page.find((n) => n.type === "ListGroup" && n.props.title === label);
     assert.equal(group?.props.count, rows.length);
-    const chip = home({ dir, notes }).find((n) => n.type === "Stat" && n.props.href === `#/?feed=${feed}`);
-    assert.equal(chip?.props.value, rows.length);
+    const chip = allChips.find((n) => n.props.href === `#/?feed=${feed}`);
+    assert.ok(chip);
+    assert.equal(chip.props["aria-pressed"], false);
+    assert.equal(chipValue(chip), rows.length);
   }
   assert.match(read("ui/src/pages/runs.tsx"), /✕ 실패 \{failed\} · 보이는 \{runs\.length\}건 중/);
 });

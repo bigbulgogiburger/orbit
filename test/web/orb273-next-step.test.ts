@@ -10,12 +10,15 @@ import test from "node:test";
 import { transformSync } from "esbuild";
 import { openDb } from "../../src/core/db.ts";
 import { makeApp } from "../../src/core/app.ts";
-import { ensureDeploy, lastVerify, recordVerify } from "../../src/deploy/store.ts";
-import { tmp, cleanupAll } from "../runner/helpers.ts";
+import { verifyTarget } from "../../src/deploy/operations.ts";
+import { ensureDeploy, getTarget, lastVerify, recordVerify, saveTarget, type LastVerify } from "../../src/deploy/store.ts";
+import { world } from "../deploy/helpers.ts";
+import { tmp } from "../runner/helpers.ts";
+import { cleanup, client, login, serve } from "./helpers.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const src = (p: string): string => readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
-test.after(cleanupAll);
+test.after(cleanup);
 
 test("ORB-273 마지막 대상 확인: 실패 이유는 코드만 남고(원문·비밀 없음) 다음 확인이 덮는다", () => {
   const app = makeApp({ home: tmp("orb273-"), db: openDb(":memory:") });
@@ -32,13 +35,82 @@ test("ORB-273 마지막 대상 확인: 실패 이유는 코드만 남고(원문�
   app.db.close();
 });
 
-test("ORB-273 서버 연결: 대상 확인 성패를 기록(버전·꺼짐 거절 전에는 기록 안 함) · 목록 API 에 lastVerify · 대상 지우면 같이 지움", () => {
-  const ops = src("deploy/operations.ts");
-  assert.match(ops, /if \(t\.deleting\) fail\("TARGET_DELETING"\);\n[^\n]*\n\s+try \{\n\s+const r = await verifyOnce\(app, id, t, personId, transport\);\n\s+recordVerify\(app, id, true\);\n\s+app\.bus\.emit\("deploy", \{ id, projectId: t\.projectId \}\);/);
-  // 실패 기록은 화면이 다시 읽게 알린다(Codex r1 MAJOR — 실패 뒤 대상 줄이 안 바뀌었다)
-  assert.match(ops, /catch \(e\) \{\n\s+try \{ recordVerify\(app, id, false, e\); app\.bus\.emit\("deploy", \{ id, projectId: t\.projectId \}\); \} catch \{[^}]*\}\n\s+throw e;/);
-  assert.match(ops, /DELETE FROM deploy_targets WHERE id=\?", id\);\n\s+run\(app\.db, "DELETE FROM deploy_verifications WHERE target_id=\?", id\);/);
-  assert.match(src("web/api/deploy.ts"), /lastVerify:lastVerify\(c\.app,t\.id\)/);
+test("ORB-273 대상 확인 성패는 기록과 새로 읽기 신호에 남고, 사전 거절과 미리보기에는 남지 않아요", async () => {
+  const { app, owner, project, target: { id, version }, transport, state, close } = await world();
+  const notifications: (LastVerify | null)[] = [];
+  const unsubscribe = app.bus.on(event => {
+    if (event.topic === "deploy" && event.id === id && event.projectId === project.id) {
+      notifications.push(lastVerify(app, id));
+    }
+  });
+  try {
+    const initial = lastVerify(app, id);
+    assert.ok(initial?.ok);
+    const draft = { ...getTarget(app, id), enabled: false, configHash: null };
+    saveTarget(app, draft);
+    const verify = (options?: Parameters<typeof verifyTarget>[5]) => verifyTarget(app, id, version, owner.id, transport, options);
+    const gets = state.gets;
+    const rejectBeforeVerify = async (version: number, message: string) => {
+      notifications.length = 0;
+      await assert.rejects(verifyTarget(app, id, version, owner.id, transport), { code: "HOLD", message });
+      assert.deepEqual(lastVerify(app, id), initial);
+      assert.deepEqual(notifications, []);
+    };
+    await rejectBeforeVerify(version - 1, "SETTINGS_CHANGED");
+    saveTarget(app, { ...draft, archived: true });
+    await rejectBeforeVerify(version, "TARGET_ARCHIVED");
+    saveTarget(app, { ...draft, deleting: true });
+    await rejectBeforeVerify(version, "TARGET_DELETING");
+    saveTarget(app, draft);
+    assert.equal(state.gets, gets);
+    notifications.length = 0;
+
+    state.configStatus = 401;
+    const authFailure = { code: "HOLD", message: "AUTH_REJECTED" };
+    await assert.rejects(verify({ preview: true }), authFailure);
+    assert.deepEqual(lastVerify(app, id), initial);
+    assert.deepEqual(notifications, []);
+    await assert.rejects(verify(), authFailure);
+    const failed = lastVerify(app, id);
+    assert.deepEqual(failed, { at: failed?.at, ok: false, reason: "AUTH_REJECTED" });
+    assert.deepEqual(notifications, [failed], "실패 기록을 저장한 뒤 다시 읽게 알린다");
+    const ws = await serve(app);
+    const api = client(ws, await login(app, ws, owner.id));
+    const listed = await api.get("/api/deploy/targets?projectId=" + project.id);
+    assert.equal(listed.status, 200);
+    const rows = (listed.json as { targets: { id: string; lastVerify: LastVerify | null }[] }).targets;
+    assert.deepEqual(rows.find(row => row.id === id)?.lastVerify, failed);
+
+    state.configStatus = 200;
+    const preview = await verify({ preview: true });
+    assert.deepEqual(getTarget(app, id), draft);
+    assert.deepEqual(lastVerify(app, id), failed);
+    assert.deepEqual(notifications, [failed]);
+    const configHash = preview.verification.configHash;
+    assert.ok(configHash);
+    const staleHash = "sha256:" + "0".repeat(64);
+    assert.notEqual(staleHash, configHash);
+    await assert.rejects(verify({ expectedConfigHash: staleHash }), { code: "HOLD", message: "STALE_JOB_CONFIG" });
+    const stale = lastVerify(app, id);
+    assert.deepEqual(stale, { at: stale?.at, ok: false, reason: "STALE_JOB_CONFIG" });
+    assert.deepEqual(getTarget(app, id), draft);
+    assert.deepEqual(notifications, [failed, stale]);
+    const final = await verify({ expectedConfigHash: configHash });
+    assert.equal(final.enabled, true);
+    assert.equal(final.version, version + 1);
+    const success = lastVerify(app, id);
+    assert.deepEqual(success, { at: success?.at, ok: true, reason: "" });
+    assert.deepEqual(notifications.at(-1), success, "성공 기록을 저장한 뒤 다시 읽게 알린다");
+    assert.equal(state.posts, 0);
+
+    const deleted = await api.del("/api/deploy/targets/" + id + "?version=" + final.version);
+    assert.equal(deleted.status, 200);
+    assert.equal(lastVerify(app, id), null);
+    assert.throws(() => getTarget(app, id), { code: "NOT_FOUND" });
+  } finally {
+    unsubscribe();
+    await close();
+  }
 });
 
 test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 - 문장 + 자격이면 고칠 칸 · 모르는 코드도 한국어", async () => {
