@@ -10,6 +10,7 @@ import test, { after, type TestContext } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import { createBudget } from "../../src/budget/budget.ts";
 import { listAudit } from "../../src/core/audit.ts";
+import { all } from "../../src/core/db.ts";
 import { getLocation } from "../../src/exec/index.ts";
 import { prepareSshPin } from "../../src/exec/ssh-pin.ts";
 import { getSource, injectTool } from "../../src/observe/index.ts";
@@ -189,6 +190,88 @@ test("S4 fix5 a first log read over the save deadline leaves the draft retryable
   expire = false;
   assert.equal((await w.api.post(w.path + "/finish-setup")).status, 200);
   assert.equal(getSource(w.app, w.id).setupPending, undefined);
+});
+
+test("S4 FIN D2-1 a deadline between the log and setup writes leaves no first-read results", async t => {
+  const w = await fixture(t, undefined, false, true);
+  const trial = await w.api.post(w.path + "/probe", { steps: true, read: true, expectedFingerprint: fingerprint });
+  assert.equal((trial.json as Reply).steps[4]?.state, "ok");
+  const initial = getSource(w.app, w.id);
+  let now = performance.now();
+  t.mock.method(performance, "now", () => now);
+  const prepare = w.app.db.prepare.bind(w.app.db);
+  let jumped = false;
+  t.mock.method(w.app.db, "prepare", (sql: string) => {
+    const stmt = prepare(sql);
+    // Advance the reviewer's clock at the first log issue write, before the later setup check.
+    if (!jumped && /^\s*INSERT INTO work_items\b/.test(sql)) {
+      jumped = true;
+      now += 75_000;
+    }
+    return stmt;
+  });
+  const stdout = "ERROR checkout could not load the order record\n";
+  injectTool(w.app, async (cli, args) => {
+    assert.equal(cli, "ssh");
+    assert.match(args.at(-1)!, /tail/);
+    return { started: true, exitCode: 0, stdout, stderr: "", timedOut: false, truncated: false, bytes: Buffer.from(stdout) };
+  });
+  const issues = () => all(w.app.db, "SELECT id FROM work_items WHERE project_id = ?", w.project.id);
+  const incidentNotices = () => all(w.app.db, "SELECT id FROM notifications WHERE project_id = ? AND kind = ?", w.project.id, "observe.incident");
+  const expired = await w.api.post(w.path + "/finish-setup");
+  assert.ok(jumped, "the fake clock advanced while a real log issue was being written");
+  assert.equal(expired.status, 409, expired.text);
+  assert.equal((expired.json as { error: { detail: { reason: string } } }).error.detail.reason, "timeout");
+  const stopped = getSource(w.app, w.id);
+  assert.equal(stopped.setupPending, true);
+  assert.equal(stopped.lastReadAt, null);
+  assert.deepEqual(stopped.cursor, initial.cursor);
+  assert.deepEqual(issues(), []);
+  assert.deepEqual(incidentNotices(), []);
+  const retried = await w.api.post(w.path + "/finish-setup");
+  assert.equal(retried.status, 200, retried.text);
+  assert.equal((retried.json as { readResult: { created: number } }).readResult.created, 1);
+  assert.equal(getSource(w.app, w.id).setupPending, undefined);
+  assert.equal(issues().length, 1);
+  assert.equal(incidentNotices().length, 1);
+});
+
+test("S4 FIN D2-3 changed host key in a metric read reports the log that actually succeeded", async t => {
+  const w = await fixture(t, undefined, false, true);
+  const metrics = { enabled: true, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 };
+  assert.equal((await w.api.patch(w.path, { metrics })).status, 200);
+  const trial = await w.api.post(w.path + "/probe", { steps: true, read: true, expectedFingerprint: fingerprint });
+  assert.equal((trial.json as Reply).steps[4]?.state, "ok");
+  let failLog = false;
+  let cpu = 10;
+  injectTool(w.app, async (cli, args) => {
+    assert.equal(cli, "ssh");
+    assert.ok(args.includes("StrictHostKeyChecking=yes"));
+    const command = args.at(-1)!;
+    const changed = command.includes("/proc/meminfo") || (failLog && command.startsWith("'tail'"));
+    const stdout = changed ? "" : command.includes("/proc/stat") ? `cpu ${++cpu} 0 0 ${cpu}\n`
+      : command.startsWith("'df'") ? "Filesystem 1024-blocks Used Available Capacity Mounted on\nroot 100 30 70 30% /\n"
+      : "ERROR checkout could not load the order record\n";
+    const stderr = changed ? "Host key verification failed.\n" : "";
+    return { started: true, exitCode: changed ? 255 : 0, stdout, stderr, timedOut: false, truncated: false, bytes: Buffer.from(stdout) };
+  });
+  const partial = await w.api.post(w.path + "/finish-setup");
+  assert.equal(partial.status, 409, partial.text);
+  const { error } = partial.json as { error: { message: string; detail: unknown } };
+  assert.equal(error.message, "로그는 읽었어요. CPU · 메모리 · 디스크 수치는 읽지 못했어요.");
+  assert.deepEqual(error.detail, { reason: "metrics-host-changed", next: "host-changed" });
+  assert.ok(!partial.text.includes("Host key verification failed") && !partial.text.includes(key));
+  const saved = getSource(w.app, w.id);
+  assert.equal(saved.setupPending, true);
+  assert.equal(saved.problemNext, "host-changed");
+  assert.equal(saved.hostKey?.fingerprint, fingerprint);
+  assert.ok(saved.lastReadAt);
+  assert.equal(all(w.app.db, "SELECT id FROM work_items WHERE project_id = ?", w.project.id).length, 1);
+  failLog = true;
+  const rejected = await w.api.post(w.path + "/finish-setup");
+  assert.equal(rejected.status, 409);
+  assert.doesNotMatch(rejected.text, /로그는 읽었어요|metrics-host-changed/);
+  assert.equal(getSource(w.app, w.id).setupPending, true);
 });
 
 test("S4 fix4 Windows-style keyscan returns its first key in about six seconds", { timeout: 40_000 }, async t => {

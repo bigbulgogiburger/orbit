@@ -23,7 +23,7 @@ import { defaultMonitorAgent, monitorCandidates, readResultText, type ReadResult
 import { fieldProblem } from "@/lib/observe-add";
 import { sshPathExample } from "@/lib/folders";
 import { pastedServer, probeRequest, serverRows } from "@/lib/server-wizard";
-import type { SshProbeStep } from "@/lib/connect-steps";
+import { sshFailureCopy, type SshProbeStep } from "@/lib/connect-steps";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { VaultStatus } from "@/components/observe-secrets";
 import type { Source } from "./observe";
@@ -125,7 +125,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const [running, setRunning] = useState<string | null>(null);
   const [progress, setProgress] = useState<ProbeProgress | null>(null);
   const [readMs, setReadMs] = useState(0);
-  const [readFailure, setReadFailure] = useState<{ stage: "read" | "finish"; timedOut: boolean } | null>(null);
+  const [readFailure, setReadFailure] = useState<{ stage: "read" | "finish"; timedOut: boolean; metricsHostChanged?: string } | null>(null);
   const [hostTimeouts, setHostTimeouts] = useState(0);
   const [notice, setNotice] = useState("");
   const [announcement, announce] = useState("");
@@ -226,7 +226,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   }, { host: "서버 주소", alias: "Host 별칭", user: "사용자 이름", port: "포트", path: "키 파일 경로", fingerprint: "서버 지문" }, { port: "22" });
   const change = (key: string, value: string) => { paste.edit(key); update({ [key]: value }); };
   const fieldError = (key: string) => errors[key] ?? (recovery?.field === key ? recovery.reason : undefined);
-  const input = (key: string, label: string, placeholder: string, help: string, options: { type?: string; required?: boolean; secretKey?: boolean } = {}) => <ServerInput
+  const input = (key: string, label: string, placeholder: string, help: string, options: { type?: string; required?: boolean; secretKey?: boolean; keepHelpOnError?: boolean } = {}) => <ServerInput
     id={fid(key)} label={label} placeholder={placeholder} help={help} value={f[key] ?? ""}
     onChange={value => change(key, value)} error={fieldError(key)} {...options} />;
   const select = (key: string, label: string, options: readonly (readonly [string, string])[], help?: ReactNode, disabled?: boolean) => <ServerChoice
@@ -255,7 +255,10 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
       if (detail?.field === "path" && error instanceof ApiError) showErrors({ path: error.message }, 1);
       else if (detail?.field === "name") showErrors({ name: "같은 이름의 서버가 있어요. 다른 이름을 써 주세요." }, 3);
       else if (mapped) showErrors({ [mapped.key]: mapped.text }, ["target", "lines"].includes(mapped.key) ? 3 : 1);
-      else if (stage === "read" || stage === "finish") setReadFailure({ stage, timedOut: error instanceof ReadTimeout || detail?.reason === "timeout" });
+      else if (stage === "read" || stage === "finish") setReadFailure({
+        stage, timedOut: error instanceof ReadTimeout || detail?.reason === "timeout",
+        metricsHostChanged: detail?.reason === "metrics-host-changed" && error instanceof ApiError ? error.message : undefined,
+      });
       else if (!message) message = "요청 결과를 확인하지 못했어요. 잠시 뒤 다시 시험해 주세요.";
       setNotice(message);
     } finally { pending.current = false; setRunning(null); announce(""); }
@@ -483,7 +486,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
     }
     catch (error) {
       const detail = error instanceof ApiError ? error.detail as { field?: string; reason?: string } | undefined : undefined;
-      if (error instanceof ReadTimeout || detail?.reason === "timeout" || detail?.field === "name") throw error;
+      if (error instanceof ReadTimeout || detail?.reason === "timeout" || detail?.reason === "metrics-host-changed" || detail?.field === "name") throw error;
       const latest = await waitForRead(() => get<{ sources: Source[] }>(`/api/observe/sources?projectId=${enc(f.projectId!)}`), deadline).catch(() => null);
       const complete = latest?.sources.find(s => s.id === sourceId && !s.setupPending && s.hostKey && s.lastReadAt);
       if (!complete) throw error;
@@ -508,13 +511,16 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const reading = running === "read" || running === "finish";
   const failedRead = testRows.find(row => row.step === "read" && (row.state === "fail" || row.state === "unknown"));
   const readyToSave = tested("read") && !readFailure;
+  const metricsHostChanged = readFailure?.metricsHostChanged;
+  const hostChanged = metricsHostChanged ? sshFailureCopy("host-changed") : undefined;
   const readRow: StepTestRow = reading ? { step: "read", label: "로그 읽기", state: "run", ms: readMs,
     detail: progress?.step === "save-metrics" ? "CPU·메모리·디스크 수치를 기다리고 있어요."
       : running === "finish" ? "저장할 첫 로그를 읽고 있어요."
       : progress?.step === "read" ? "서버가 로그를 보내기를 기다리고 있어요."
       : progress ? "로그를 읽기 전에 서버 연결을 확인하고 있어요." : "읽을 로그 설정을 확인하고 있어요.",
-  } : readFailure ? { step: "read", label: "로그 읽기", state: "fail", ms: readMs,
-    detail: readFailure.timedOut ? "시간 안에 읽기를 마치지 못했어요." : "서버에서 읽기 결과를 받지 못했어요.",
+  } : readFailure ? { step: "read", label: metricsHostChanged ? "서버 수치" : "로그 읽기", state: "fail", ms: readMs,
+    detail: metricsHostChanged ?? (readFailure.timedOut ? "시간 안에 읽기를 마치지 못했어요." : "서버에서 읽기 결과를 받지 못했어요."),
+    next: hostChanged && <>{hostChanged.text} {hostChanged.next}</>,
   } : testRows.find(row => row.step === "read" && row.state !== "skip") ?? {
     step: "read", state: "wait", label: "로그 읽기", detail: "읽어 보기를 누르면 저장하기 전에 한 번 읽어요.",
   };
@@ -531,9 +537,17 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
         (!projects.length ? "프로젝트를 먼저 만들면 서버를 붙일 수 있어요." : undefined), onClick: start }
         : step === 2 ? { label: "읽을 것 고르기", reason: !tested("auth") || running ? "로그인까지 되면 다음으로 가요." : undefined,
           onClick: () => goStep(3) }
-          : step === 3 ? { label: readyToSave ? "연결 저장" : readFailure || failedRead ? "다시 읽기" : "읽어 보기",
+          : step === 3 ? { label: readyToSave ? "연결 저장" : metricsHostChanged ? "서버 다시 확인" : readFailure || failedRead ? "다시 읽기" : "읽어 보기",
             reason: running === "finish" ? "첫 읽기를 끝내면 연결이 저장돼요." : running ? "읽기 시험이 끝나면 연결을 저장할 수 있어요." : undefined,
-            onClick: () => id && (readyToSave || readFailure?.stage === "finish") ? runReading("finish", deadline => finish(id, deadline)) : read() } : undefined}>
+            onClick: () => {
+              if (id && metricsHostChanged) {
+                setRows([]);
+                setReadFailure(null);
+                goStep(2);
+                void handle("resolve", () => probe(id, false, ""));
+              } else if (id && (readyToSave || readFailure?.stage === "finish")) runReading("finish", deadline => finish(id, deadline));
+              else read();
+            } } : undefined}>
       {step === 1 && <fieldset className="grid min-w-0 gap-5" disabled={!!running} aria-label="서버 연결 정보">
         {!id && <ul className="grid gap-3 sm:grid-cols-3">
           <li className="space-y-1"><Button variant="secondary" aria-pressed="true">SSH 서버</Button>
@@ -566,7 +580,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           {f.mode !== "alias" && <>
             {select("auth", "로그인 방법", [["key-file", "키 파일 경로"], ["agent", "ssh-agent"], ["key-content", "시크릿 저장소에 개인 키 저장"], ["password", "시크릿 저장소에 비밀번호 저장"]],
               "키 내용과 비밀번호는 시크릿 저장소에만 저장해요.")}
-            {f.auth === "key-file" && input("path", "키 파일 경로", "~/.ssh/shop-ops.pem", "~/.ssh/나 .pem 파일을 내려받은 폴더에서 개인 키를 찾아요.", { required: true })}
+            {f.auth === "key-file" && input("path", "키 파일 경로", "~/.ssh/shop-ops.pem", "~/.ssh/나 .pem 파일을 내려받은 폴더에서 개인 키를 찾아요.", { required: true, keepHelpOnError: true })}
             {f.auth === "key-content" && input("key", "개인 키 내용", "", "시크릿 저장소에만 저장해요.", { required: !savedSecret("key"), secretKey: true })}
             {f.auth === "password" && input("password", "SSH 비밀번호", "", "시크릿 저장소에만 저장해요.", { required: !savedSecret("password"), type: "password" })}
             {["key-file", "key-content"].includes(f.auth!) && <details className="space-y-2" open={!!errors.passphrase || undefined}>
@@ -615,7 +629,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
             </>)}
         </details>
         <StepTest rows={[readRow]} listRef={testList}
-          announcement={reading ? "읽는 중이에요." : readRow.state === "fail" ? "읽지 못했어요." : readRow.state === "ok" ? "읽기 시험을 마쳤어요." : ""} />
+          announcement={reading ? "읽는 중이에요." : metricsHostChanged ?? (readRow.state === "fail" ? "읽지 못했어요." : readRow.state === "ok" ? "읽기 시험을 마쳤어요." : "")} />
       </fieldset>}
       {result && <Connected title={`${result.name} 연결을 마쳤어요`} avatar={<AgentChip id={result.agentId} size={48} wrapName />}
         description="맡은 에이전트가 로그를 읽고 같은 에러를 이슈 하나로 묶어요." rows={summary}

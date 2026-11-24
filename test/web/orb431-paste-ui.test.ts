@@ -4,6 +4,7 @@ import test from "node:test";
 import { transformSync } from "esbuild";
 import { loose, ready, src, textOf, type Node } from "./home-render.ts";
 import * as observe from "../../ui/src/lib/observe.ts";
+import * as observeAdd from "../../ui/src/lib/observe-add.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
 import * as deployText from "../../ui/src/lib/deploy-text.ts";
@@ -38,7 +39,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     cloneElement: (node: Node, props: Node["props"]): Node => ({ ...node, props: { ...node.props, ...props } }),
   };
   const mocks: Record<string, unknown> = {
-    react, "@/lib/observe": observe, "@/lib/form-why": formWhy, "@/lib/plain": plain, "@/lib/empty": empty,
+    react, "@/lib/observe": observe, "@/lib/observe-add": observeAdd, "@/lib/form-why": formWhy, "@/lib/plain": plain, "@/lib/empty": empty,
     "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": wizard,
     "@/lib/store": { useStore: () => null, bumpChange() {}, toast() {} }, "@/lib/folders": folders,
     "@/lib/api": { ApiError, enc: encodeURIComponent, post: async (path: string, body: unknown) => options.onPost?.(path, body),
@@ -158,6 +159,31 @@ function mountExec(onPost: (path: string, body: any) => unknown) {
   ui.click("시험하기");
   return ui;
 }
+
+test("S4 FIN F4 a registered server without Git offers the path field from the failed row", async () => {
+  const writes: { path: string; body: any }[] = [];
+  const ui = mountExec((path, body) => {
+    writes.push({ path, body });
+    return { connected: true, git: body.remoteRoot === "/srv/checked-out", hasCommit: null, commitShort: null, ms: 15 };
+  });
+  await ui.settle();
+  const failed = ui.nodes.find(n => n.type === "li" && textOf(n).includes("이 경로에 git 저장소가 없어요."));
+  assert.equal(failed?.props["data-state"], "fail");
+  assert.match(textOf(failed), /서버에서 이 저장소를 받아 둔 폴더를 적어 주세요.*git clone/);
+  assert.match(textOf(failed), /경로 고치기/);
+  assert.ok(!ui.nodes.some(n => n.type === "Button" && n.children.includes("실행 환경 저장")));
+  assert.deepEqual(writes.map(w => w.path), ["/api/exec-locations/ssh-preview"]);
+  ui.click("경로 고치기");
+  assert.equal(ui.focused.at(-1), ui.field("원격 저장소 경로").id);
+  assert.equal(ui.field("원격 저장소 경로").value, "/srv/test");
+  assert.equal(writes.length, 1);
+  ui.change("원격 저장소 경로", "/srv/checked-out");
+  ui.click("시험하기");
+  await ui.settle();
+  assert.equal(writes[1]?.body.sourceId, execSource.id);
+  assert.equal(writes[1]?.body.remoteRoot, "/srv/checked-out");
+  assert.ok(ui.nodes.some(n => n.type === "Button" && n.children.includes("실행 환경 저장") && !n.props.disabled));
+});
 
 test("S4 missing remote commit is blocked in its row but can be saved and retested", async () => {
   const writes: { path: string; body: any }[] = [];
@@ -324,6 +350,24 @@ test("S4 fix3 recovery focuses the failing input and keeps the reason until anot
   }
 });
 
+test("S4 FIN F5 a missing key keeps the common locations next to the input error", async () => {
+  const errorMessage = "이 PC 에서 키 파일을 찾지 못했어요";
+  const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } }, {
+    onPost: () => { throw new ApiError(409, { code: "HOLD", message: errorMessage, detail: { field: "path", reason: "key-missing" } }); },
+  });
+  ui.paste(pasteLabel, "ssh -i /fixture/missing.pem reader@fixture.invalid");
+  ui.click("연결 시험하기");
+  await ui.settle();
+  const input = ui.field("키 파일 경로");
+  const group = ui.nodes.find(n => n.type === "Field" && n.props.htmlFor === input.id);
+  assert.equal(group?.props.error, errorMessage);
+  assert.match(textOf(group), /~\/\.ssh\/나 \.pem 파일을 내려받은 폴더/);
+  const describedBy = input["aria-describedby"]?.split(" ");
+  assert.deepEqual(describedBy, [`${input.id}-error`, `${input.id}-help`]);
+  assert.ok(ui.nodes.some(n => n.props.id === `${input.id}-help` && textOf(n).includes("~/.ssh/")));
+  assert.equal(ui.focused.at(-1), input.id);
+});
+
 test("S4 the host key row shows both scans and offers SSH tool settings on the third timeout", async () => {
   const draft = { id: "src", projectId: "test", name: "fixture", agentId: "a", setupPending: true,
     connection: { kind: "ssh", target: { host: "fixture.invalid", user: "runner", port: 22, auth: { kind: "agent" } }, log: { kind: "journalctl" } } };
@@ -488,6 +532,48 @@ test("S4 fix5 a pasted matching fingerprint finishes the read and recovers a del
   await ui.settle();
   assert.match(text(), /fixture 연결을 마쳤어요/);
   assert.match(text(), /CPU 10%.*메모리 20%.*디스크 30%/);
+});
+
+test("S4 FIN D2-3 metric key change reports the successful log and sends the user back to server confirmation", async () => {
+  const fp = "SHA256:" + "E".repeat(43);
+  const writes: { path: string; body: any }[] = [];
+  let changed = false;
+  const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } }, {
+    onPost: (path, body) => {
+      writes.push({ path, body });
+      if (path.endsWith("/finish-setup")) {
+        changed = true;
+        throw new ApiError(409, { code: "HOLD", message: "로그는 읽었어요. CPU · 메모리 · 디스크 수치는 읽지 못했어요.",
+          detail: { reason: "metrics-host-changed", next: "host-changed" } });
+      }
+      if (path.endsWith("/probe")) {
+        const reply = stepReply(!changed, body.read);
+        if (changed) Object.assign(reply.steps[2]!, { reason: "host-changed", hostKey: { algorithm: "ED25519", fingerprint: "SHA256:" + "R".repeat(43) } });
+        return reply;
+      }
+      return { id: "src", name: "fixture", projectId: "test", connection: body.connection };
+    },
+    onApi: () => ({}),
+  });
+  ui.paste(pasteLabel, `ssh -i /fixture/mock.pem deploy@fixture.invalid\n256 ${fp} (ED25519)`);
+  ui.click("연결 시험하기");
+  await ui.settle();
+  ui.change("서비스 이름", "shop");
+  ui.click("읽어 보기");
+  await ui.settle();
+  ui.click("연결 저장");
+  await ui.settle();
+  const shown = () => ui.nodes.map(textOf).join(" ");
+  assert.match(shown(), /로그는 읽었어요\. CPU · 메모리 · 디스크 수치는 읽지 못했어요\./);
+  assert.match(shown(), /저장한 지문과 달라요/);
+  assert.doesNotMatch(shown(), /연결을 마쳤어요|서버에서 읽기 결과를 받지 못했어요/);
+  ui.click("서버 다시 확인");
+  await ui.settle();
+  assert.deepEqual(JSON.parse(JSON.stringify(writes.at(-1)?.body)), { steps: true, read: false });
+  assert.equal(writes.filter(w => w.path.endsWith("/finish-setup")).length, 1);
+  assert.equal(writes.filter(w => w.path.endsWith("/confirm-host")).length, 0);
+  assert.match(shown(), /로그인 · 건너뜀/);
+  assert.ok(!ui.nodes.some(n => n.type === "Button" && n.children.includes("연결 저장")));
 });
 
 test("RF2 clears SSH credentials during a pending create, patch or vault write and asks for them again on failure", async () => {

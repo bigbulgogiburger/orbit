@@ -314,34 +314,40 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       current.hostKey?.key === s.hostKey?.key) current.pendingHost = null;
     if (!probe) current.catchingUp = catchingUp;
     if (s.connection.kind !== "ssh") recordRun(current, { at, templateId, outcome: "ran" });
-    beforeRead();
-    tx(app.db, () => {
-      if (finishSetup) checkSetupName(app, current);
+    const collectLog = () => {
       for (const e of pending) {
         const c = collect(app, s, e.piece, e.at, credentials.values);
         if (c.created || c.reopened) created.push({ workId: c.incident.workItemId, count: c.incident.count });
         tally(c);
       }
-      saveSource(app, current);
-      // 로그와 결과를 함께 저장한다. 이후 독립 수치 읽기가 실패해도 이때 반영한 이슈는 실행 기록에 남는다.
-      if (!probe) touchRun(app, runId!, { refs: { issueIds: issueIds() } });
-    });
-    // Retain the logs and their cursor before using the independent numeric result.
+    };
+    if (!finishSetup) {
+      beforeRead();
+      tx(app.db, () => {
+        collectLog();
+        saveSource(app, current);
+        // 정기 읽기의 로그와 이슈는 독립 수치 읽기가 실패해도 보존한다.
+        if (!probe) touchRun(app, runId!, { refs: { issueIds: issueIds() } });
+      });
+    }
     const metricOutcome = setupMetrics ?? (metricRead ? await metricRead : undefined);
     const metrics = metricOutcome?.sample;
     const metricFailed = metricOutcome !== undefined && metrics === undefined;
+    const setupHostChanged = finishSetup && metricOutcome?.failure?.detail.next === "host-changed";
     if (metricFailed) beforeRead(); // admission/ESTOP failures still take the outer failure path
     const metricAt = app.now().toISOString();
     const tickMs = tickIntervalSec(app.env) * 1000;
     const readingInterval = Math.ceil(intervalOf(app, s) / tickMs) * tickMs;
-    const latest = getSource(app, id);
+    const latest = finishSetup ? current : getSource(app, id);
     const metricResult = metrics && s.metrics ? advanceMetrics(s.metrics, latest.metricState, metrics, metricAt, readingInterval) : undefined;
     if (metricResult) latest.metricState = metricResult.state;
     beforeRead();
     tx(app.db, () => {
-      if (finishSetup && metricOutcome?.failure?.detail.next !== "host-changed") {
+      if (finishSetup) {
         checkSetupName(app, latest);
-        delete latest.setupPending;
+        collectLog();
+        beforeRead();
+        if (!setupHostChanged) delete latest.setupPending;
       }
       for (const name of metricResult?.exceeded ?? []) {
         const c = collect(app, s, metricPiece(s, name, metrics!, s.metrics!, metricAt), metricAt, credentials.values);
@@ -349,7 +355,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
         tally(c);
       }
       saveSource(app, latest);
-      if (metricResult?.exceeded.length) touchRun(app, runId!, { refs: { issueIds: issueIds() } });
+      if (finishSetup || metricResult?.exceeded.length) touchRun(app, runId!, { refs: { issueIds: issueIds() } });
     });
     const metricProblem = metricOutcome?.failure?.message ?? "못 읽음 - 로그 수집은 완료했지만 서버 수치를 확인하지 못했어요";
     const summary = metricFailed ? "로그 읽기 완료 · 수치 읽기에 실패했어요" : catchingUp ? "밀린 로그 따라잡는 중" : metrics ? `고정 읽기 완료 · CPU ${metrics.cpu}% · 메모리 ${metrics.memory}% · 디스크 ${metrics.disk}%` : "고정 읽기 명령 완료";
@@ -359,12 +365,17 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: ${metric ? "수치 초과" : "에러"} 이슈`, body: metric ? "수치와 임계값·담당 선택 근거를 이슈에서 보세요." : "가린 로그 조각과 담당 선택 근거를 이슈에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
       if (s.autoDiagnose) await diagnose(app, workId, id, "auto");
     }
+    if (setupHostChanged) throw new OrbitError("HOLD", "로그는 읽었어요. CPU · 메모리 · 디스크 수치는 읽지 못했어요.", {
+      reason: "metrics-host-changed", next: "host-changed",
+    });
     if (probe || metricFailed) return result;
     const updated = [...addedIds].filter((w) => !madeIds.has(w)).length;
     // more: 밀린 로그를 따라잡는 중이거나 CloudWatch 의 다음 쪽이 남았다 — 이번 범위에 없다고 "새 에러 없음"이라 말하지 않게.
     const lines = s.connection.kind === "ssh" && s.connection.log.kind === "tail" ? s.connection.log.lines : undefined;
     return { ...result, readResult: { created: madeIds.size, updated, issueIds: issueIds(), more: catchingUp || !!result.cursor.token, ...(lines === undefined ? {} : { lines }) } };
   } catch (e) {
+    // The verified log and failed metric run have already been recorded.
+    if (finishSetup && e instanceof OrbitError && e.detail.reason === "metrics-host-changed") throw e;
     if (metricRead) await metricRead;
     if (sshProbe) {
       if (runId === null && e instanceof OrbitError && e.code === "HOLD") {
