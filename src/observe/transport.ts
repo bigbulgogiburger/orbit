@@ -289,20 +289,35 @@ export async function sshAddress(app: App, s: Source, timeoutSec?: number): Prom
 }
 
 export const SSH_HOST_SCAN_SEC = 30;
-export async function scanSshHostKey(app: App, { host, port }: { host: string; port: number }, timeoutSec?: number, sshPath?: string): Promise<NonNullable<Source["hostKey"]>> {
+export async function scanSshHostKey(app: App, { host, port }: { host: string; port: number },
+  { deadline = performance.now() + SSH_HOST_SCAN_SEC * 1000, sshPath, beforeRetry }: { deadline?: number; sshPath?: string; beforeRetry?: () => void } = {},
+): Promise<NonNullable<Source["hostKey"]>> {
   const env = childEnv(app.env);
   const name = "ssh-keyscan";
   const sibling = sshPath && isAbsolute(sshPath) ? join(dirname(sshPath), process.platform === "win32" ? `${name}.exe` : name) : null;
   const cli = sibling && resolveExecutable(sibling, env) ? sibling : name;
-  // Leave room for Windows ssh-keyscan to exit after its internal timeout.
-  const limit = timeoutSec === undefined ? 10 : Math.max(1, timeoutSec - 3);
-  const began = performance.now();
-  const raw = await invoke(app, cli, ["-T", String(limit), "-p", String(port), "-t", "ed25519", "--", host], env, app.home, timeoutSec);
-  if (raw.timedOut || (raw.started && raw.exitCode === 1 && !raw.stdout.trim() && performance.now() - began >= limit * 1000)) {
-    throw new OrbitError("HOLD", "서버가 값을 보내기 전에 시간이 다 됐어요.", { reason: "hostkey-timeout", next: "retry" });
+  const timeout = () => new OrbitError("HOLD", "서버가 값을 보내기 전에 시간이 다 됐어요.", { reason: "hostkey-timeout", next: "retry" });
+  async function scan(maxSec: number) {
+    const began = performance.now();
+    // Windows runArgv can spend 5s stopping the process tree and 1s confirming exit.
+    const timeoutSec = Math.min(maxSec + 2, (deadline - began) / 1000 - 6);
+    // Windows keyscan may return a key shortly after -T elapses.
+    const limit = Math.min(maxSec, Math.floor(timeoutSec - 1));
+    if (limit < 1) throw timeout();
+    const raw = await invoke(app, cli, ["-T", String(limit), "-p", String(port), "-t", "ed25519", "--", host], env, app.home, timeoutSec);
+    const keyLines = raw.stdout.split(/\r?\n/).filter(line => !line.startsWith("#") && line.trim());
+    const noKey = keyLines.length === 0;
+    const timedOut = raw.timedOut || (raw.started && raw.exitCode === 1 && noKey && performance.now() - began >= limit * 1000);
+    return { raw, keyLines, timedOut, canRetry: timedOut && noKey && !raw.truncated && !raw.note };
   }
-  const r = checked(raw, name);
-  const keys = [...new Set(r.stdout.split(/\r?\n/).filter((l) => !l.startsWith("#") && l.trim()).map((l) => l.trim().split(/\s+/).slice(1).join(" ")))];
+  let result = await scan(5);
+  if (result.canRetry) {
+    beforeRetry?.();
+    result = await scan(20);
+  }
+  if (result.timedOut) throw timeout();
+  checked(result.raw, name);
+  const keys = [...new Set(result.keyLines.map(line => line.trim().split(/\s+/).slice(1).join(" ")))];
   if (keys.length !== 1 || !/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}$/.test(keys[0] ?? "")) throw new OrbitError("HOLD", "서버 지문을 하나로 확인하지 못했어요");
   const key = keys[0]!;
   return { key, fingerprint: `SHA256:${createHash("sha256").update(Buffer.from(key.split(" ")[1]!, "base64")).digest("base64").replace(/=+$/, "")}` };
@@ -316,21 +331,27 @@ export async function scanHost(app: App, id: string, personId: string, expected?
   if (s.connection.kind !== "ssh") return bad();
   await checkKeyFile(s.connection);
   owner(app, personId);
-  const { key, fingerprint } = await scanSshHostKey(app, await sshAddress(app, s), undefined, s.connection.sshPath);
-  const fresh = getSource(app, id);
-  if (sshHostIdentity(fresh.connection) !== sshHostIdentity(s.connection)) {
-    throw new OrbitError("CONFLICT", "지문을 받는 동안 서버 주소가 바뀌었어요. 연결 시험을 다시 하세요");
-  }
+  const sshPath = s.connection.sshPath;
+  const fresh = () => {
+    owner(app, personId);
+    const current = getSource(app, id);
+    if (current.connection.kind !== "ssh" || sshHostIdentity(current.connection) !== sshHostIdentity(s.connection) || current.connection.sshPath !== sshPath) {
+      throw new OrbitError("CONFLICT", "지문을 받는 동안 서버 주소가 바뀌었어요. 연결 시험을 다시 하세요");
+    }
+    return current;
+  };
+  const { key, fingerprint } = await scanSshHostKey(app, await sshAddress(app, s), { sshPath, beforeRetry: fresh });
+  const current = fresh();
   if (want !== null) {
     if (fingerprint !== want) { // GUARD:orb220-compare
       audit(app, `person:${personId}`, "observe.host.mismatch", id, { received: fingerprint });
       throw new OrbitError("HOLD", `받은 서버 지문(${fingerprint})이 넣은 지문과 달라 저장하지 않았어요 - 주소가 맞는지, 지문을 어디서 받았는지 다시 확인해 주세요`);
     }
-    trustHost(fresh, { key, fingerprint });
+    trustHost(current, { key, fingerprint });
     audit(app, `person:${personId}`, "observe.host.confirm", id, { fingerprint, how: "expected" });
-    saveSource(app, fresh); return fresh;
+    saveSource(app, current); return current;
   }
-  fresh.pendingHost = { key, fingerprint }; saveSource(app, fresh); return fresh;
+  current.pendingHost = { key, fingerprint }; saveSource(app, current); return current;
 }
 function trustHost(s: Source, host: { key: string; fingerprint: string }): void {
   s.hostKey = host; s.pendingHost = null;
