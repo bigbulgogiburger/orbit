@@ -342,11 +342,16 @@ export function findHostFingerprints(text: string): Parsed<HostFingerprints> {
   let legacyMd5 = false;
   for (const raw of text.split(/\r?\n/)) {
     const line = raw.trim();
-    const entry = /^(?:\d+[ \t]+)?(SHA256:[A-Za-z0-9+/]{43}=?|(?:MD5:)?(?:[0-9a-f]{2}:){15}[0-9a-f]{2})(?:[ \t]+(\S.*))?$/i.exec(line);
-    if (!entry) continue;
-    const algorithm = entry[2] === undefined ? null :
-      /(?:^|[ \t])\((ED25519|ECDSA|RSA)\)$/i.exec(entry[2])?.[1]?.toUpperCase() as Fingerprint["algorithm"] | undefined;
-    if (algorithm === undefined) continue;
+    const entries = [...line.matchAll(/(?:^|[\s(])(SHA256:[A-Za-z0-9+/]{43}=?|(?:MD5:)?(?:[0-9a-f]{2}:){15}[0-9a-f]{2})(?=$|[\s)])/gi)];
+    if (entries.length !== 1) continue;
+    const entry = entries[0]!;
+    const before = line.slice(0, entry.index).trim();
+    const after = line.slice(entry.index + entry[0].length).trim();
+    const labels = new Set([...`${before} ${after}`.matchAll(/(?<![\w.-])(?:ssh-)?(ED25519|ECDSA|RSA)(?:-sha2-\w+)?(?![\w.-])/gi)]
+      .map(match => match[1]!.toUpperCase() as NonNullable<Fingerprint["algorithm"]>));
+    if (labels.size > 1) continue;
+    const algorithm = labels.values().next().value ?? null;
+    if (algorithm === null && (!/^(?:\d+)?$/.test(before) || after)) continue;
     if (!/^SHA256:/i.test(entry[1]!)) { legacyMd5 = true; continue; }
     const fingerprint = "SHA256:" + entry[1]!.slice(7).replace(/=$/, "");
     fingerprints.set(String(algorithm) + ":" + fingerprint, { algorithm, fingerprint });

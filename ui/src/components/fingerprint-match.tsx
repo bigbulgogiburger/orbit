@@ -3,6 +3,11 @@ import { Field, fieldAria } from "@/components/common";
 import { Textarea } from "@/components/ui/textarea";
 import { findHostFingerprints } from "@/lib/paste-connect";
 
+export function fingerprintPreview(fingerprint: string): string {
+  const end = fingerprint.startsWith("SHA256:") ? 19 : 12;
+  return fingerprint.length <= end + 6 ? fingerprint : `${fingerprint.slice(0, end)}…${fingerprint.slice(-6)}`;
+}
+
 export function FingerprintMatch({ algorithm, fingerprint, onCompared }: {
   algorithm: string;
   fingerprint: string;
@@ -33,6 +38,7 @@ export function FingerprintMatch({ algorithm, fingerprint, onCompared }: {
   return (
     <details className="space-y-2">
       <summary className="min-h-6 cursor-pointer text-xs font-medium text-primary">더 확실히 확인하기 (선택)</summary>
+      <p className="font-mono text-xs [overflow-wrap:anywhere]">{algorithm} · {fingerprint}</p>
       <Field label="서버 관리자나 AWS 가 알려 준 지문" htmlFor={id} help={help}>
         <Textarea {...fieldAria(id, { help })} className="min-h-0 w-full font-mono text-xs"
           rows={3} value="" placeholder="SHA256:… 한 줄, 또는 AWS 시스템 로그를 통째로"

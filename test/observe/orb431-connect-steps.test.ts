@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import dns from "node:dns/promises";
 import { once } from "node:events";
-import { readFile, writeFile, unlink } from "node:fs/promises";
+import { chmod, readFile, writeFile, unlink } from "node:fs/promises";
 import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +17,7 @@ import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, addRepo, createProject, setMember } from "../../src/org/projects.ts";
 import { git } from "../../src/runner/git.ts";
 import { fakeBin } from "../exec/helpers.ts";
-import { cleanupAll, initRepo, tmp } from "../runner/helpers.ts";
+import { cleanupAll, commit, initRepo, tmp } from "../runner/helpers.ts";
 import { cleanup, client, login, memApp, serve } from "../web/helpers.ts";
 
 after(cleanup);
@@ -54,8 +54,8 @@ async function fixture(t: TestContext, host = "127.0.0.1", closed = false, pendi
   const calls: string[] = [];
   const state = { key, reject: "", beforeScan: async () => {} };
   injectTool(app, async (cli, args, opts) => {
-    assert.ok(opts.timeoutSec <= 20);
     const stage = cli === "ssh-keyscan" ? "hostkey" : args.at(-1) === "'true'" ? "auth" : "read";
+    assert.ok(opts.timeoutSec <= (stage === "hostkey" ? 30 : 20));
     calls.push(stage);
     if (stage === "hostkey") await state.beforeScan();
     const stdout = stage === "hostkey" ? `# ${marker}\nfixture ssh-ed25519 ${state.key}\n` : marker;
@@ -99,6 +99,70 @@ test("S4 unfinished sources survive reload without regular reads and finish only
   const disposable = await fixture(t, undefined, false, true);
   assert.equal((await disposable.api.del(disposable.path)).status, 200);
   assert.equal(((await disposable.api.get("/api/observe/sources")).json as { sources: unknown[] }).sources.length, 0);
+});
+
+test("S4 fix3 a slow keyscan fits the new limit while a timed out scan stays unconfirmed and skips login", async t => {
+  const w = await fixture(t);
+  const path = w.path + "/probe";
+  let release!: () => void;
+  let enter!: () => void;
+  const later = new Promise<void>(resolve => { release = resolve; });
+  const entered = new Promise<void>(resolve => { enter = resolve; });
+  let delaySec = 14;
+  const calls: string[] = [];
+  let scanBudget = 0;
+  injectTool(w.app, async (cli, args, opts) => {
+    calls.push(cli);
+    scanBudget = Number(args[args.indexOf("-T") + 1]);
+    enter();
+    await later;
+    const timedOut = delaySec > opts.timeoutSec || delaySec > scanBudget;
+    const stdout = timedOut ? "" : `fixture ssh-ed25519 ${key}\n`;
+    return { started: true, exitCode: timedOut ? "unknown" : 0, stdout, stderr: marker, timedOut, truncated: false, bytes: Buffer.from(stdout) };
+  });
+  const reply = w.api.post(path, { steps: true, read: false });
+  try {
+    await entered;
+    const progress = await w.api.get(path);
+    assert.equal(progress.status, 200, progress.text);
+    assert.equal((progress.json as { step: string }).step, "hostkey");
+    assert.ok(!progress.text.includes(key) && !progress.text.includes(marker));
+    const viewer = await w.as(addPerson(w.app, { name: "viewer", role: "viewer" }, "test"));
+    assert.equal((await viewer.get(path)).status, 403);
+  } finally { release(); await reply; }
+  const slow = (await reply).json as Reply;
+  assert.equal(slow.steps[2]?.reason, "host-unconfirmed");
+  assert.ok(scanBudget >= 25 && scanBudget <= 30, String(scanBudget));
+  delaySec = 35;
+  const expired = (await w.api.post(path, { steps: true, read: true })).json as Reply;
+  assert.equal(expired.steps[2]?.reason, "hostkey-timeout");
+  assert.equal(expired.steps[2]?.state, "blocked");
+  assert.deepEqual(expired.steps.slice(3).map(s => s.state), ["skipped", "skipped"]);
+  assert.equal(getSource(w.app, w.id).hostKey, null);
+  assert.deepEqual(calls, ["ssh-keyscan", "ssh-keyscan"]);
+  assert.deepEqual((await w.api.get(path)).json, { step: null, ms: 0 });
+});
+
+test("S4 fix3 a configured SSH executable selects its sibling keyscan, falling back to PATH if absent", async t => {
+  const w = await fixture(t);
+  const suffix = process.platform === "win32" ? ".exe" : "";
+  const sshPath = join(w.app.home, "ssh" + suffix);
+  const sibling = join(w.app.home, "ssh-keyscan" + suffix);
+  await writeFile(sshPath, "mock tool");
+  await chmod(sshPath, 0o700);
+  assert.equal((await w.api.patch(w.path, { sshPath })).status, 200);
+  const calls: string[] = [];
+  injectTool(w.app, async cli => {
+    calls.push(cli);
+    const stdout = `fixture ssh-ed25519 ${key}\n`;
+    return { started: true, exitCode: 0, stdout, stderr: "", timedOut: false, truncated: false, bytes: Buffer.from(stdout) };
+  });
+  const input = { steps: true, read: false };
+  assert.equal((await w.api.post(w.path + "/probe", input)).status, 200);
+  await writeFile(sibling, "mock tool");
+  await chmod(sibling, 0o700);
+  assert.equal((await w.api.post(w.path + "/probe", input)).status, 200);
+  assert.deepEqual(calls, ["ssh-keyscan", sibling]);
 });
 
 test("S4 execution direct address gets a public fingerprint without logging in and rejects a changed key before saving", async t => {
@@ -152,6 +216,32 @@ test("S4 SSH preview selects the local HEAD from the chosen project's sole repos
   assert.equal(ambiguous.status, 200, ambiguous.text);
   assert.deepEqual({ ...(ambiguous.json as object), ms: null }, { connected: true, git: true, hasCommit: null, commitShort: null, ms: null });
   assert.equal(bin.calls().filter(call => call.argv.includes("cat-file")).length, 2);
+});
+
+test("S4 fix3 a saved SSH location shows its verified missing commit without another remote Git call", async t => {
+  const w = await fixture(t);
+  await w.confirm();
+  const { dir } = initRepo({ "app.txt": "initial\n" });
+  const remote = tmp("orbit-fix3-preview-");
+  git(remote, ["clone", "-q", "--no-hardlinks", dir, join(remote, "app")]);
+  commit(dir, { "app.txt": "local-only\n" });
+  const bin = fakeBin(["ssh"], { ssh: { map: [["/srv", remote]] } });
+  w.app.env = bin.env(w.app.env);
+  addRepo(w.app, { repoDir: dir, projectId: w.project.id, actor: "test" });
+  const path = "/api/exec-locations";
+  const config = { projectId: w.project.id, sourceId: w.id, fingerprint, remoteRoot: "/srv/app" };
+  const preview = await w.api.post(path + "/ssh-preview", config);
+  assert.equal(preview.status, 200, preview.text);
+  assert.equal((preview.json as { hasCommit: boolean }).hasCommit, false);
+  const seen = bin.calls().length;
+  const other = await w.api.post(path, { kind: "ssh", name: "other-root", config: { ...config, remoteRoot: "/srv/other" } });
+  assert.equal(other.status, 200, other.text);
+  assert.equal((other.json as { lastDoctor: unknown }).lastDoctor, null);
+  const create = await w.api.post(path, { kind: "ssh", name: "waiting-commit", config });
+  assert.equal(create.status, 200, create.text);
+  const overview = (await w.api.get(path)).json as { locations: { name: string; lastDoctor: { commitMissing?: boolean } | null }[] };
+  assert.equal(overview.locations.find(l => l.name === "waiting-commit")?.lastDoctor?.commitMissing, true);
+  assert.equal(bin.calls().length, seen);
 });
 
 const stepIds = ["resolve", "tcp", "hostkey", "auth", "read"];

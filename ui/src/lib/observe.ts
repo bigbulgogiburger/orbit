@@ -114,6 +114,7 @@ export type ProblemNext = "retry" | "connection" | "host" | "host-changed" | "se
 /** 소스 표지 — 읽는 중·쉬는 중(모두 멈춤)을 서버 상태보다 먼저. 나머지는 sourceState 그대로. */
 export const SOURCE_BADGE: Record<string, StateMeta> = {
   ...SOURCE_STATE,
+  setupPending: { sym: "○", text: "붙이는 중", tone: "info" },
   reading: { sym: "↻", text: "읽는 중", tone: "info" },
   paused: { sym: "⏸", text: "쉬는 중", tone: "muted" },
 };

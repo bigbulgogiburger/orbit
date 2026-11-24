@@ -36,7 +36,7 @@ type Location = {
 type ToolDoctor = { tool: "docker" | "ssh"; ok: boolean; version: string | null; reason: string | null; at: string; detail?: string | null };
 type ProjectRow = { id: string; name: string; execLocation: string; kind: Kind | null; isolated: boolean; known: boolean };
 type Overview = { locations: Location[]; doctor: { docker: ToolDoctor | null; ssh: ToolDoctor | null }; projects: ProjectRow[] };
-type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[]; suggestContext?: string | null; detail?: string | null; at?: string };
+type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[]; suggestContext?: string | null; detail?: string | null; at?: string; commitMissing?: true };
 const KIND_TEXT: Record<Kind, string> = { local: "이 PC", docker: "컨테이너(docker)", ssh: "원격(ssh)" };
 const KIND_ICON: Record<Kind, typeof Laptop> = { local: Laptop, docker: Container, ssh: Server };
 
@@ -151,7 +151,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
     <div className="min-w-0">
       <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<I className="size-4" />} title={<>{l.name}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={l.name} meta={`${KIND_TEXT[l.kind]} · 쓰는 프로젝트 ${l.usedBy.length}개`}
         onClick={() => setExpanded((v) => !v)}
-        badges={<><Isolation kind={l.kind} isolated={l.isolated} />{doc ? <StateBadge k={doc.ok ? "pass" : "fail"} text={locationVerdict(l.kind, doc.ok)} /> : <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone>}{bridged(l) && <BridgeBadge />}</>}
+        badges={<><Isolation kind={l.kind} isolated={l.isolated} />{doc ? <StateBadge k={doc.ok ? "pass" : "fail"} text={locationVerdict(l.kind, doc.ok)} /> : <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone>}{doc?.commitMissing && <StateBadge k="HOLD" text="커밋 받기 전 실행 대기" />}{bridged(l) && <BridgeBadge />}</>}
         action={owner && !l.builtin ? <ActionButton size="sm" variant="outline" onAct={() => post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {})} after={setDoc}><Stethoscope /> 헬스 체크</ActionButton> : undefined} />
       {/* 헬스 체크 실패의 이유와 고치는 길은 펼치지 않아도 줄 바로 아래에(저장된 실패도 같다) */}
       {doc && !doc.ok && (doc.reason || (owner && doc.suggestContext)) && (

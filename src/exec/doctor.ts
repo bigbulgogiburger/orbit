@@ -24,7 +24,7 @@ export type ToolDoctor = { tool: ExecTool; ok: boolean; version: string | null; 
  * suggestContext(ORB-249): context 를 비운 docker 장소가 default 엔진에 닿지 못했을 때, 이 PC 에 있는 다른 이 PC 엔진 context(맥 Docker Desktop 의 desktop-linux·colima 등).
  * 원격(tcp·ssh) context 는 제안하지 않는다. 없으면 null.
  */
-export type LocationDoctor = { location: string; kind: ExecLocation["kind"]; ok: boolean; reason: string | null; tool: ToolDoctor | null; warnings: string[]; suggestContext: string | null; detail: string | null; at?: string };
+export type LocationDoctor = { location: string; kind: ExecLocation["kind"]; ok: boolean; reason: string | null; tool: ToolDoctor | null; warnings: string[]; suggestContext: string | null; detail: string | null; at?: string; commitMissing?: true };
 
 // ORB-297 S61: 장소 검진 마지막 결과 — 이 데몬이 켜져 있는 동안만 기억한다(새로 고침 뒤에도 보이게, ORB-272 연결 확인과 같은 방식).
 // 데몬을 다시 켜면 엔진·네트워크가 달라졌을 수 있어 '아직 검진 안 함'으로 돌아간다. 검진을 시작할 때의 장소(id·종류·설정·만든 시각)
@@ -35,6 +35,13 @@ const locationPrint = (loc: ExecLocation): string => JSON.stringify({ id: loc.id
 export function lastLocationDoctor(app: App, loc: ExecLocation): LocationDoctor | null {
   const m = lastLocationDoctors.get(app)?.get(loc.id);
   return m && m.print === locationPrint(loc) ? m.result : null;
+}
+
+export function rememberLocationDoctor(app: App, loc: ExecLocation, result: LocationDoctor): void {
+  const m = lastLocationDoctors.get(app) ?? new Map<string, { print: string; result: LocationDoctor }>();
+  lastLocationDoctors.set(app, m);
+  m.set(loc.id, { print: locationPrint(loc), result });
+  app.bus.emit("exec", {});
 }
 
 export const DOCTOR_TIMEOUT_SEC = 20;
@@ -184,10 +191,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
   const problem = tool.ok ? reason : tool.reason;
   const detail = sshDetail ?? (tool.ok || reason !== null ? null : tool.detail ?? null);
   const result: LocationDoctor = { location: mask(loc.name), kind: loc.kind, ok, reason: problem === null ? null : mask(problem), tool, warnings: warnings.map(mask), suggestContext, detail: detail === null ? null : mask(detail), at: app.now().toISOString() };
-  const m = lastLocationDoctors.get(app) ?? new Map<string, { print: string; result: LocationDoctor }>();
-  lastLocationDoctors.set(app, m);
-  m.set(loc.id, { print: locationPrint(loc), result });
-  app.bus.emit("exec", {}); // 마지막 결과를 남긴 뒤에 알린다 — 화면이 다시 읽으면 이 결과가 보인다
+  rememberLocationDoctor(app, loc, result);
   return result;
 }
 

@@ -693,7 +693,7 @@ export function Actor({ actor, size = 22, className, link = true }: { actor: str
 }
 
 /** 에이전트 칩 — 마스코트 + 이름(링크). */
-export function AgentChip({ id, size = 24, className, showMood }: { id: string | null | undefined; size?: number; className?: string; showMood?: boolean }) {
+export function AgentChip({ id, size = 24, className, showMood, wrapName }: { id: string | null | undefined; size?: number; className?: string; showMood?: boolean; wrapName?: boolean }) {
   const dir = useDir();
   const a = dir.agentOf(id);
   if (!id) return <span className="text-muted-foreground">없음</span>;
@@ -710,9 +710,9 @@ export function AgentChip({ id, size = 24, className, showMood }: { id: string |
         <span className="text-xs font-normal whitespace-nowrap text-muted-foreground">· {MOOD_TEXT[mood]}</span>
       </a>
     ) : (
-      <a href={`#/agents/${encodeURIComponent(a.id)}`} className={cn("inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline", className)}>
+      <a href={`#/agents/${encodeURIComponent(a.id)}`} className={cn("inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline", wrapName && "max-w-full", className)}>
         <Mascot look={a.look} seed={a.id} mood={mood} size={size} />
-        <span className="truncate" title={a.name}>{a.name}</span>
+        <span className={wrapName ? "[overflow-wrap:anywhere]" : "truncate"} title={a.name}>{a.name}</span>
       </a>
     )
   );

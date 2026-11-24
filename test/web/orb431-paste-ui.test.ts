@@ -16,9 +16,12 @@ import { ApiError } from "../../ui/src/lib/api.ts";
 type StateSetter = (value: unknown | ((old: unknown) => unknown)) => void;
 function mount(files: string[], entry: string, props: Record<string, unknown> = {}, options: {
   projects?: unknown[]; sources?: unknown[]; onPost?: (path: string, body: any) => unknown; onApi?: (method: string, path: string, body: any) => unknown;
+  onGet?: (path: string) => unknown;
   overrides?: Record<string, unknown>;
 } = {}) {
   const contexts = new Map<string, { slots: unknown[]; index: number }>();
+  const focused: string[] = [];
+  const frames: (() => void)[] = [];
   let current = { slots: [] as unknown[], index: 0 };
   const react = {
     useState: (initial: unknown): [unknown, StateSetter] => {
@@ -38,6 +41,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": wizard,
     "@/lib/store": { useStore: () => null, bumpChange() {}, toast() {} }, "@/lib/folders": folders,
     "@/lib/api": { ApiError: Error, enc: encodeURIComponent, post: async (path: string, body: unknown) => options.onPost?.(path, body),
+      get: async (path: string) => options.onGet?.(path),
       api: async (method: string, path: string, body: unknown) => options.onApi?.(method, path, body) },
     "@/components/observe-metrics": { defaultMetrics: () => ({ enabled: true }), metricWizardErrors: () => ({}) },
     "@/hooks/use-directory": { useDir: () => ({ projects: options.projects ?? [{ id: "test", name: "test" }], agents: [{ id: "a", projectId: "test", name: "monitor", status: "active", role: "ops" }] }) },
@@ -48,7 +52,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
       for (const key of Array.from(query.keys())) query.delete(key);
       for (const [key, value] of new URLSearchParams(href.split("?")[1])) query.set(key, value);
     } },
-    "@/components/common": { ...loose, Field: "Field", fieldAria: (id: string, options: { error?: string; required?: boolean } = {}) => ({
+    "@/components/common": { ...loose, Field: "Field", StateBadge: "StateBadge", ActionButton: "ActionButton", fieldAria: (id: string, options: { error?: string; required?: boolean } = {}) => ({
       id, "aria-invalid": !!options.error, "aria-required": !!options.required,
     }) },
     cn: { cn: () => "" },
@@ -63,8 +67,9 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     const code = src(file) + (file === files[0] ? `\nexport { ${entry} as testEntry };` : "");
     runInNewContext(transformSync(code, { loader: file.endsWith(".tsx") ? "tsx" : "ts", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
       module, exports: module.exports, Fragment: "Fragment", URL, URLSearchParams, console, location,
-      document: { getElementById() {} }, history: { replaceState() {} },
-      requestAnimationFrame() {},
+      document: { getElementById: (id: string) => nodes.some(n => n.props.id === id) ? { focus: () => focused.push(id) } : null },
+      history: { replaceState() {} }, setInterval, clearInterval,
+      requestAnimationFrame(callback: () => void) { frames.push(callback); },
       jsx: (type: Node["type"], props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
       require: (name: string) => {
         const key = name.startsWith("./") ? "@/" + file.slice(0, file.lastIndexOf("/") + 1) + name.slice(2).replace(/\.tsx?$/, "") : name;
@@ -92,6 +97,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
       walk(n.children, path);
     };
     walk({ type: load(files[0]!).testEntry, props, children: [] }, "root");
+    for (const frame of frames.splice(0)) frame();
   };
   const field = (label: string) => {
     const group = nodes.find(n => n.type === "Field" && n.props.label === label);
@@ -131,13 +137,13 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
   };
   const settle = async () => { await new Promise<void>(resolve => setImmediate(resolve)); render(); };
   render();
-  return { nodes, field, paste, change, focus, blur, undo, click, settle, render, location };
+  return { nodes, field, paste, change, focus, blur, undo, click, settle, render, location, focused };
 }
 
 const common = ["lib/route.ts", "lib/paste-connect.ts", "lib/connect-paste-fields.ts", "components/connect-paste.tsx"];
 const jenkins = ["components/deploy-wizard.tsx", "components/connect-wizard.tsx", "components/step-test.tsx", "components/connected.tsx", "components/param-table.tsx", ...common];
 const existingTarget = { id: "old", transport: { kind: "https" }, parameters: {} };
-const wizardParts = ["lib/server-wizard.ts", "lib/connect-steps.ts", "components/connect-wizard.tsx", "components/server-fields.tsx", "components/step-test.tsx", ...common];
+const wizardParts = ["lib/server-wizard.ts", "lib/connect-steps.ts", "components/connect-wizard.tsx", "components/server-fields.tsx", "components/step-test.tsx", "components/fingerprint-match.tsx", ...common];
 const monitorFiles = ["pages/observe-wizard.tsx", ...wizardParts];
 const execSource = { id: "source", projectId: "test", name: "monitor", hostKey: { fingerprint: "SHA256:" + "E".repeat(43) },
   pendingHost: null, connection: { kind: "ssh", target: { host: "example.internal", user: "deploy", auth: { kind: "agent" } } } };
@@ -164,6 +170,7 @@ test("S4 missing remote commit is blocked in its row but can be saved and retest
   const warning = "저장은 되지만, 이 커밋을 서버가 받기 전에는 이 환경에서 실행이 시작되지 않아요.";
   await ui.settle();
   assert.equal(row()?.props["data-state"], "fail");
+  assert.match(ui.nodes.map(textOf).join(" "), /저장할 수 있어요.*이 커밋을 서버가 받으면 실행할 수 있어요/);
   assert.match(textOf(row()), /이 커밋이 원격 저장소에 없어요\.\s*서버에서 git fetch 를 한 뒤 다시 시험해 주세요\./);
   const save = ui.nodes.find(n => n.type === "Button" && n.children.includes("실행 환경 저장"));
   assert.ok(save && !save.props.disabled);
@@ -228,6 +235,23 @@ test("S4 a direct SSH preview sends the selected project only after fingerprint 
   assert.equal(Object.hasOwn(writes[2]!.body.config, "projectId"), false);
 });
 
+test("S4 fix3 a direct SSH login failure offers monitoring and local SSH settings inside the failed row", async () => {
+  const ui = mount(["pages/exec-add.tsx", ...wizardParts], "SshLocation", { query: new URLSearchParams("kind=ssh&project=test") }, {
+    onPost: path => path.endsWith("/ssh-host") ? { algorithm: "ED25519", fingerprint: execSource.hostKey.fingerprint }
+      : { connected: false, git: false, hasCommit: null, commitShort: null, ms: 9 },
+  });
+  ui.change("호스트", "fixture.invalid");
+  ui.change("실행 환경 이름", "direct-test");
+  ui.change("원격 저장소 경로", "/srv/test");
+  ui.click("시험하기");
+  await ui.settle();
+  ui.click("맞아요, 계속");
+  await ui.settle();
+  const row = ui.nodes.find(n => n.type === "li" && n.props["data-state"] === "fail" && textOf(n).includes("접속"));
+  assert.match(textOf(row), /모니터링에서 서버 붙이기.*이 PC의 SSH 설정 안내.*IdentityFile/);
+  assert.ok(ui.nodes.some(n => n.type === "a" && n.props.href === "#/observe/new?step=1&project=test"));
+});
+
 const pasteLabel = "가지고 있는 것을 붙여 넣어 주세요 (선택)";
 const stepReply = (confirmed: boolean, read = false) => ({ steps: ["resolve", "tcp", "hostkey", "auth", "read"].map((step, i) => ({
   step, ms: 5, problemNext: null,
@@ -235,6 +259,100 @@ const stepReply = (confirmed: boolean, read = false) => ({ steps: ["resolve", "t
   reason: i < 2 || confirmed && (i < 4 || read) ? "ok" : confirmed ? "read-not-requested" : "host-unconfirmed",
   ...(i === 2 ? { hostKey: { algorithm: "ED25519", fingerprint: "SHA256:" + "E".repeat(43) } } : {}),
 })) });
+
+test("S4 fix3 draft rows distinguish account and port and require confirmation before deletion", () => {
+  const draft = (user: string, port: number) => ({ id: user, setupPending: true, name: "fixture.invalid", connection: {
+    kind: "ssh", target: { host: "fixture.invalid", user, port, auth: { kind: "agent" } },
+  } });
+  for (const [user, port] of [["reader", 22], ["deploy", 2200]] as const) {
+    const row = mount(["pages/observe.tsx"], "PendingSource", { s: draft(user, port), isOwner: true, reload() {} });
+    const visible = row.nodes.map(textOf).join(" ");
+    assert.ok(visible.includes(`${user}@fixture.invalid:${port}`));
+    assert.ok(row.nodes.some(n => n.type === "StateBadge" && n.props.table[n.props.k]?.text === "붙이는 중"));
+    assert.ok(row.nodes.some(n => n.type === "a" && textOf(n) === "이어서 붙이기" && String(n.props.href).includes(user)));
+    assert.ok(row.nodes.some(n => n.type === "ActionButton" && textOf(n) === "지우기" && n.props.confirmTitle));
+  }
+});
+
+test("S4 fix3 fingerprint panel keeps the full value only inside its disclosure", () => {
+  const value = "SHA256:ABCDEFabcdef" + "x".repeat(25) + "klmnop";
+  const ui = mount(["components/fingerprint-match.tsx", ...common], "FingerprintMatch", { algorithm: "ED25519", fingerprint: value });
+  const disclosure = ui.nodes.find(n => n.type === "details");
+  assert.ok(textOf(disclosure).includes(value));
+  assert.equal(disclosure?.props.open, undefined);
+  assert.match(src("pages/observe-wizard.tsx"), /fingerprintPreview\(fingerprint\)/);
+  assert.doesNotMatch(src("pages/observe-wizard.tsx"), /\{algorithm\} · \{fingerprint\}/);
+  assert.match(src("pages/observe-wizard.tsx"), /<AgentChip id=\{result\.agentId\}[^>]*wrapName/);
+  assert.match(src("components/common.tsx"), /wrapName \? "\[overflow-wrap:anywhere\]" : "truncate"/);
+});
+
+test("S4 fix3 recovery focuses the failing input and keeps the reason until another test starts", async () => {
+  const draft = { id: "src", projectId: "test", name: "fixture", agentId: "a", setupPending: true, secretPresent: {},
+    connection: { kind: "ssh", target: { host: "fixture.invalid", user: "runner", port: 22,
+      auth: { kind: "key-file", path: "/fixture/monitor.pem" } }, log: { kind: "journalctl", service: "orbit-setup" } } };
+  for (const [index, reason, action, field, message, replacement] of [
+    [0, "resolve-failed", "주소 고치기", "서버 주소", "이 주소를 찾지 못했어요.", "fixed.invalid"],
+    [1, "tcp-failed", "포트 고치기", "포트", "SSH 포트에 닿지 않았어요.", "2200"],
+    [3, "auth-rejected", "로그인 정보 고치기", "사용자 이름", "서버가 이 로그인 정보를 받지 않았어요.", "deploy"],
+    [3, "key-unreadable", "키 파일 경로 고치기", "키 파일 경로", "키 파일을 읽을 권한을 확인해 주세요.", "/fixture/fixed.pem"],
+  ] as const) {
+    let blocked = true;
+    const ui = mount(monitorFiles, "ObserveWizard", { initial: draft, query: new URLSearchParams("step=2&source=src") }, {
+      onPost: () => {
+        const result = stepReply(true);
+        if (blocked) {
+          Object.assign(result.steps[index]!, { state: "blocked", reason });
+          for (const row of result.steps.slice(index + 1)) Object.assign(row, { state: "skipped", reason: "previous-blocked", hostKey: undefined });
+        }
+        return result;
+      },
+      onApi: () => draft,
+    });
+    ui.click("연결 시험하기");
+    await ui.settle();
+    ui.click(action);
+    assert.equal(ui.focused.at(-1), ui.field(field).id);
+    assert.equal(ui.nodes.find(n => n.type === "Field" && n.props.label === field)?.props.error, message);
+    ui.change(field, replacement);
+    assert.equal(ui.nodes.find(n => n.type === "Field" && n.props.label === field)?.props.error, message);
+    blocked = false;
+    ui.click("연결 시험하기");
+    await ui.settle();
+    assert.ok(!ui.nodes.map(textOf).join(" ").includes(message));
+  }
+});
+
+test("S4 fix3 the host key row shows progress and offers SSH tool settings on the third timeout", async () => {
+  const draft = { id: "src", projectId: "test", name: "fixture", agentId: "a", setupPending: true,
+    connection: { kind: "ssh", target: { host: "fixture.invalid", user: "runner", port: 22, auth: { kind: "agent" } }, log: { kind: "journalctl" } } };
+  const timedOut = stepReply(false);
+  Object.assign(timedOut.steps[2]!, { reason: "hostkey-timeout", hostKey: undefined });
+  let settleFirst!: (value: typeof timedOut) => void;
+  const first = new Promise<typeof timedOut>(resolve => { settleFirst = resolve; });
+  let calls = 0;
+  const ui = mount(monitorFiles, "ObserveWizard", { initial: draft, query: new URLSearchParams("step=2&source=src") }, {
+    onGet: () => ({ step: "hostkey", ms: 4000 }),
+    onPost: () => ++calls === 1 ? first : timedOut,
+  });
+  try {
+    ui.click("연결 시험하기");
+    await new Promise(resolve => setTimeout(resolve, 800));
+    const row = ui.nodes.find(n => n.type === "li" && textOf(n).includes("서버 확인"));
+    ui.render();
+    const waiting = ui.nodes.find(n => n.type === "li" && n.props["data-state"] === "run");
+    assert.ok(row);
+    assert.match(textOf(waiting), /서버 확인.*4\.0초.*서버가 보내는 값을 기다리는 중이에요/);
+  } finally { settleFirst(timedOut); await ui.settle(); }
+  assert.match(ui.nodes.map(textOf).join(" "), /서버가 값을 보내기 전에 시간이 다 됐어요/);
+  for (let attempt = 1; attempt < 3; attempt++) {
+    assert.ok(!ui.nodes.some(n => n.type === "Button" && textOf(n) === "SSH 실행 파일 정하기"));
+    ui.click("다시 시험");
+    await ui.settle();
+  }
+  ui.click("SSH 실행 파일 정하기");
+  assert.equal(ui.focused.at(-1), ui.field("SSH 실행 파일").id);
+  assert.ok(ui.nodes.some(n => n.type === "details" && n.props.open === true && textOf(n).includes("SSH 실행 파일 정하기")));
+});
 test("ORB-431 monitoring paste fills empty fields, preserves manual fields, undoes and clears switched log errors", async () => {
   const wrote: { path: string; body: any }[] = [];
   const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } }, {
