@@ -35,8 +35,7 @@ test("좁은 저장소는 결정과 근거 다음에 접힌 변경 속성을 보
 });
 
 test("스킬 개요와 기술 정보는 같은 카드에 남고 해시와 파일 표가 접혀 있어요", () => {
-  const s = ui("pages/approvals.tsx");
-  const body = s.slice(s.indexOf("function CardBody"), s.indexOf("function ObserveRun"));
+  const body = ui("components/card-body.tsx");
   assert.match(body, /a\.kind === "skill-activate"/);
   assert.match(body, /row\[0\] === "제안 해시"/);
   assert.match(body, /<details[^>]*>\s*<summary[^>]*>자세히<\/summary>[^]*?\{technicalRows\}[^]*?\{files\}[^]*?<\/details>/);

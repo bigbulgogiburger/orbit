@@ -41,10 +41,11 @@ test("HTML은 요소가 아닌 문자", () => { const r = render("<script>alert(
 test("링크·이미지는 바깥 요청 없이 문자", () => { const r = render("[링크](https://example.invalid) ![그림](https://example.invalid/a)"); assert.equal(r.some(x => x.type === "a" || x.type === "img"), false); assert.ok(text(r).includes("https://example.invalid")); });
 test("일감과 서식이 있는 승인 카드 본문만 Markdown으로 그리고 대화의 Prose는 유지한다", () => {
   assert.match(ui("pages/work.tsx"), /<Markdown text=\{localizeTimes\(w\.body\)\}/);
-  const approval = ui("pages/approvals.tsx");
+  assert.match(ui("pages/approvals.tsx"), /<CardBody a=\{a\} \/>/);
+  const approval = ui("components/card-body.tsx");
   assert.match(approval, /approvalBodyView\(a\.kind, a\.body, a\.payload\)/);
-  assert.match(approval, /const literal = a\.kind === "observe-action" \? view\.rest : null/);
-  assert.match(approval, /literal === null \? <Markdown text=\{cardTimes\(a\.kind, summary\)\} \/> : <Prose text=\{literal\} \/>/);
+  assert.match(approval, /const literal = a\.kind === "observe-action" \|\| view\.literal === true/);
+  assert.match(approval, /literal \? <Prose text=\{summary\} \/> : <Markdown text=\{cardTimes\(a\.kind, summary\)\} \/>/);
   assert.match(ui("components/clarify-chat.tsx"), /<Prose/);
   assert.doesNotMatch(ui("components/markdown.tsx"), /dangerouslySetInnerHTML|innerHTML|<style/);
 });
@@ -55,7 +56,7 @@ function cardBody(a: Record<string, unknown>) {
   const md = load("components/markdown.tsx", { "@/lib/markdown": { parseMarkdown, inlineParts } }).exports;
   const { Prose } = load("components/common.tsx").exports;
   const common = new Proxy({ Prose }, { get: (target, key) => key === "Prose" ? target.Prose : Reflect.get(loose, key) });
-  const page = load("pages/approvals.tsx", { "@/components/markdown": md, "@/components/common": common, "@/lib/card-text": cardText }, "\nexport { CardBody };");
+  const page = load("components/card-body.tsx", { "@/components/markdown": md, "@/components/common": common, "@/lib/card-text": cardText });
   const raw = page.render("CardBody", { a: { kind: "brain-permission", payload: {}, ...a } });
   return { raw, all: nodes(raw) };
 }
