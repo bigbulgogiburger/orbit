@@ -2,6 +2,7 @@
 // 불변식: 최종 결과 이벤트가 없거나 스트림이 잘리면 "unparseable", 완료가 아니거나 공급자가 멈췄는지 모르면 그 일은 HOLD.
 // 두뇌가 낸 글은 자료일 뿐이다 — 실행하지 않고, 비용·세션은 구조 이벤트에서만 읽는다(자연어에서 긁지 않는다).
 import type { CostStatus, Usage } from "../org/runs.ts";
+import type { ActivityTool } from "./activity.ts";
 
 export const BRAIN_KINDS = ["claude-code", "codex", "orbit", "fake"] as const;
 export type BrainKind = (typeof BRAIN_KINDS)[number];
@@ -73,7 +74,7 @@ export type BrainTask = {
   onSpawn?: (pid: number) => void;
 };
 
-export type BrainEvent = { kind: "init" | "text" | "tool" | "usage" | "error" | "other"; text: string; at: string };
+export type BrainEvent = { kind: "init" | "text" | "tool" | "usage" | "error" | "other"; text: string; at: string; activityTool?: ActivityTool };
 /** rawText 는 가리지 않은 기존 판정 범위이고, 범위를 넘은 원문은 truncated 로 표시한다. */
 export type BrainEvidence = { kind: BrainEvent["kind"]; rawText: string; truncated: boolean };
 

@@ -1,10 +1,12 @@
 // run — 담당 에이전트가 깨어나 "한 번 일한" 기록. 결과는 말이 아니라 영수증·리뷰·카드 id(refs)로만 주장한다.
 // 임대(leaseUntil + bootId + pid): 데몬이 죽거나 PC 가 잠들어도 임대가 끝나고 pid 가 없으면 회수(reap)한다.
 import { type App, newId } from "../core/app.ts";
+import { DELEGATE_STAGES } from "../core/activity-types.ts";
 import { audit } from "../core/audit.ts";
 import { afterCommit, all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { emitRunEnded } from "../core/hooks.ts";
+import { finishRunActivity, noteRunActivityStage } from "./run-activity.ts";
 
 // skill-summary(ORB-30): 위임이 끝난 뒤 스킬 요약을 위해 두뇌를 다시 부르는 별도 run — 자기 입장 검사·예산·비용 줄을 갖는다.
 // review: AI 리뷰 한 번(하트비트 자동 리뷰·웹 리뷰 버튼) — 리뷰 에이전트를 부르는 일이라 예산 원장에 한 run 으로 잡힌다.
@@ -116,6 +118,7 @@ export function ensureRuns(app: App): void {
      CREATE INDEX runs_status ON runs(status);`,
     `CREATE INDEX runs_agent_latest ON runs(agent_id, started_at);
      CREATE INDEX runs_agent_running ON runs(agent_id) WHERE status = 'running';`,
+    `CREATE INDEX runs_activity_ended ON runs(ended_at) WHERE status <> 'running';`,
   ]);
 }
 
@@ -173,11 +176,17 @@ export function touchRun(app: App, id: string, o: { leaseSec?: number; pid?: num
   const cur = getRun(app, id);
   if (cur.status !== "running") return;
   const lease = o.leaseSec === undefined ? cur.leaseUntil : new Date(app.now().getTime() + o.leaseSec * 1000).toISOString();
-  run(
+  const refs = { ...cur.refs, ...o.refs };
+  const stage = cur.kind === "delegate" && refs.stage !== cur.refs.stage ? DELEGATE_STAGES.find(stage => stage === refs.stage) : undefined;
+  const changed = run(
     app.db,
     "UPDATE runs SET lease_until = ?, pid = ?, summary = ?, refs = ?, log_path = ? WHERE id = ? AND status = 'running'",
-    lease, o.pid === undefined ? cur.pid : o.pid, o.summary ?? cur.summary, JSON.stringify({ ...cur.refs, ...(o.refs ?? {}) }), o.logPath ?? cur.logPath, id,
+    lease, o.pid === undefined ? cur.pid : o.pid, o.summary ?? cur.summary, JSON.stringify(refs), o.logPath ?? cur.logPath, id,
   );
+  if (changed === 1 && stage !== undefined) {
+    const startedAt = app.now().toISOString();
+    afterCommit(app.db, () => noteRunActivityStage(app, id, { kind: stage, startedAt }));
+  }
   app.bus.emit("run", { id, projectId: cur.projectId ?? undefined });
 }
 
@@ -195,6 +204,7 @@ export function endRun(app: App, id: string, e: RunEnd): boolean {
     e.costUsd ?? null, e.costStatus ?? "none", e.sessionKey ?? null, JSON.stringify({ ...cur.refs, ...(e.refs ?? {}) }), app.now().toISOString(), id,
   );
   if (changed === 1) {
+    afterCommit(app.db, () => finishRunActivity(app, id));
     audit(app, cur.agentId === null ? "system" : `agent:${cur.agentId}`, "run.end", id, { status: e.status, outcome: e.outcome });
     app.bus.emit("run", { id, projectId: cur.projectId ?? undefined });
     emitRunEnded(app, { runId: id });

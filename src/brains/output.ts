@@ -19,7 +19,11 @@ export const publicBrainRun = (run: BrainAdapter["run"]): BrainAdapter["run"] =>
   const finalText = key === null ? (s: string): string => s : outputMasker([key]);
   let finalSeen = false;
   const onFinalText = task.onFinalText === undefined ? undefined : (raw: string): void => { finalSeen = true; task.onFinalText?.(finalText(raw)); };
-  const r = await run(p, { ...task, onFinalText, onEvent: task.onEvent === undefined ? undefined : (e) => task.onEvent?.({ ...e, text: mask(e.text) }) }, env);
+  const r = await run(p, { ...task, onFinalText, onEvent: task.onEvent === undefined ? undefined : (e) => {
+    const tool = e.activityTool;
+    const activityTool = tool?.target != null && mask(tool.target) !== tool.target ? { ...tool, target: null } : tool;
+    task.onEvent?.({ ...e, text: mask(e.text), ...(activityTool === undefined ? {} : { activityTool }) });
+  } }, env);
   if (!finalSeen) task.onFinalText?.(finalText(r.finalText));
   return { ...r, finalText: mask(r.finalText), log: mask(r.log), error: r.error === null ? null : mask(r.error),
     sessionKey: r.sessionKey !== null && mask(r.sessionKey) === r.sessionKey ? r.sessionKey : null,

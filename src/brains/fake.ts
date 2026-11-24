@@ -1,19 +1,25 @@
 // 시험용 두뇌 — 실제 모델 없이 정해진 시나리오대로 움직인다(시험·데모·UAT 용). 화면에는 늘 "시험용"으로 보인다.
 // options.scenario: ok(답만) · edit(파일 고침) · fail(실패) · hang(무활동) · truncate(최종 결과 없음) · slow(지연 뒤 완료)
 //   · deny(쓰기를 시도했다가 거부당하고 아무것도 쓰지 않음 — 읽기 전용 확인 시험용)
+//   · steps(정해진 간격으로 읽기 신호, options.intervalMs · options.steps)
 // options.edits: [{path, content}] — 작업공간 안 상대 경로만. options.usdPerRun: 비용(예산 시험용, 기본 0.01).
 // options.reply: 완료 때 낼 최종 글(정해진 답이 필요한 시험 — 스킬 요약·만들기 등, 512KB 까지). 없으면 기본 문장.
 // options.replies: 지시문 안의 표식 → 고정 답. 첫 일치 항목을 쓰며, 없으면 reply 로 돌아간다.
 import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
+import { activityTool } from "./activity.ts";
 import type { BrainAdapter } from "./registry.ts";
 import { type BrainRun, emptyRun } from "./types.ts";
 
 const sleep = (ms: number, signal?: AbortSignal): Promise<boolean> =>
   new Promise((res) => {
     if (signal?.aborted === true) return res(false);
-    const t = setTimeout(() => res(true), ms);
-    signal?.addEventListener("abort", () => (clearTimeout(t), res(false)), { once: true });
+    const abort = (): void => { clearTimeout(t); res(false); };
+    const t = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      res(true);
+    }, ms);
+    signal?.addEventListener("abort", abort, { once: true });
   });
 
 /** `.git` 을 가리킬 수 있는 칸인가 — Windows 는 대소문자(`.GIT`)·끝 점/공백(`.git.`)·8.3 짧은 이름(`GIT~1`)도 같은 곳이다. */
@@ -60,7 +66,12 @@ export function insideWorkspace(cwd: string, rel: string): string | null {
   return abs;
 }
 
-const SCENARIOS: readonly string[] = ["ok", "edit", "fail", "hang", "truncate", "slow", "deny"];
+const SCENARIOS: readonly string[] = ["ok", "edit", "fail", "hang", "truncate", "slow", "deny", "steps"];
+
+function stepOption(value: unknown, fallback: number, min: number, max: number): number | null {
+  if (value === undefined) return fallback;
+  return typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : null;
+}
 
 export const fakeAdapter: BrainAdapter = {
   kind: "fake",
@@ -79,6 +90,23 @@ export const fakeAdapter: BrainAdapter = {
     if (scenario === "slow") {
       const ms = typeof p.options.delayMs === "number" ? p.options.delayMs : 1500;
       if (!(await sleep(ms, task.signal))) return { ...emptyRun("cancelled", "실행을 중단했어요"), providerStopped: true };
+    }
+    let stepEvents = 0;
+    if (scenario === "steps") {
+      const interval = stepOption(p.options.intervalMs, 1000, 10, 120_000);
+      const count = stepOption(p.options.steps, 5, 1, 120);
+      if (interval === null || count === null) return { ...emptyRun("failed", "시험용 모델의 진행 간격과 횟수를 확인해 주세요"), providerStopped: true };
+      const deadline = performance.now() + p.timeoutSec * 1000;
+      const idleLimit = p.inactivitySec * 1000;
+      for (let i = 0; i < count; i++) {
+        const remaining = deadline - performance.now();
+        if (!(await sleep(Math.min(interval, remaining, idleLimit), task.signal))) return { ...emptyRun("cancelled", "실행을 중단했어요"), providerStopped: true };
+        if (performance.now() >= deadline) return { ...emptyRun("timeout", "시험용 모델의 실행 시간이 지났어요"), providerStopped: true };
+        if (interval >= idleLimit) return { ...emptyRun("inactivity", "시험용 모델이 멈췄어요"), providerStopped: true };
+        const file = i % 2 === 0 ? "README.md" : "src/example.ts";
+        task.onEvent?.({ kind: "tool", text: `read ${file}`, at: now(), activityTool: activityTool("Read", file) });
+        stepEvents++;
+      }
     }
     if (scenario === "truncate") return { ...emptyRun("unparseable", "최종 결과를 받지 못했어요"), events: 3 };
     if (scenario === "fail") {
@@ -110,7 +138,7 @@ export const fakeAdapter: BrainAdapter = {
         mkdirSync(dirname(abs), { recursive: true });
         writeFileSync(abs, e.content);
         changed.push(e.path);
-        task.onEvent?.({ kind: "tool", text: `write ${e.path}`, at: now() });
+        task.onEvent?.({ kind: "tool", text: `write ${e.path}`, at: now(), activityTool: activityTool("Write", e.path) });
       }
     }
     // ORB-133: 지시문 표식별 고정 답 — 실제 모델 없이 만들기·시험·채점 시나리오를 재현한다.
@@ -125,7 +153,7 @@ export const fakeAdapter: BrainAdapter = {
       exitCode: 0,
       signal: null,
       finalText,
-      events: 3 + changed.length,
+      events: 3 + changed.length + stepEvents,
       usage: { in: 120, out: 30, cacheRead: 0, cacheWrite: 0 },
       usageComplete: true,
       cost: { usd, status: "estimated" },
