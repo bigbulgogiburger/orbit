@@ -15,7 +15,7 @@ import { cleanup, client, login, serve } from "./helpers.ts";
 after(cleanup);
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
 
-test("ORB-300 API: 프로젝트 상세의 unattended 는 docker 격리 장소를 '있음'으로, 이슈 상세의 pickup 은 직속 담당 이슈를 '리드가 집음'으로", async () => {
+test("ORB-300 API: 프로젝트 상세의 unattended 는 docker 격리 실행 환경을 '있음'으로, 이슈 상세의 pickup 은 직속 담당 이슈를 '리드가 집음'으로", async () => {
   const w = world({ agent: { autoPickup: true, brain: "fake" } });
   createLocation(w.app, { kind: "docker", name: "box", config: { image: "node:22" } }, "test");
   setProjectLocation(w.app, w.project.id, "box", "test");
@@ -24,7 +24,7 @@ test("ORB-300 API: 프로젝트 상세의 unattended 는 docker 격리 장소를
   const ws = await serve(w.app);
   const c = client(ws, await login(w.app, ws, w.owner.id));
   const p = (await c.get(`/api/projects/${w.project.id}`)).json as { unattended?: { isolated: boolean; checks: { ok: boolean }; delegate: { ok: boolean; reason: string } } };
-  assert.equal(p.unattended?.isolated, true, "docker 격리 장소 프로젝트인데 격리 장소가 없다고 말한다");
+  assert.equal(p.unattended?.isolated, true, "docker 격리 실행 환경 프로젝트인데 격리 실행 환경이 없다고 말한다");
   assert.equal(p.unattended?.checks.ok, true);
   assert.equal(p.unattended?.delegate.ok, false);
   assert.match(p.unattended?.delegate.reason ?? "", /모델이 이 PC 에서 돌아요/);
@@ -72,7 +72,7 @@ test("ORB-300 6 모두 멈춤 안내: 'ESTOP 파일'·'설정 폴더' 같은 내
 });
 
 test("ORB-300 7 모니터링 소스 카드: 진단 시작 방식 한 줄 - 자동이면 조건까지, 아니면(모름 포함) 사람 단추", () => {
-  assert.match(diagnoseStartText(true), /^진단 시작: 새 에러를 보면 자동으로 - 격리 실행 환경이나 적용된 무인 허용 카드/);
+  assert.equal(diagnoseStartText(true), "진단은 새 에러를 볼 때 저절로 시작해요. 무인 실행 조건이 있어야 돌아요.");
   assert.equal(diagnoseStartText(false), "진단 시작: 사람이 이슈에서 진단 단추를 누를 때");
   assert.equal(diagnoseStartText(undefined), diagnoseStartText(false), "값을 모르는데 자동이라 말했다");
   assert.match(read("ui/src/pages/observe.tsx"), /data-testid="diagnose-start">\s*\{diagnoseStartText\(s\.autoDiagnose\)\}/);

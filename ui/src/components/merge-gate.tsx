@@ -139,7 +139,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
 
           {g.explain.length === 0 ? (
             <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
-              <b>막는 이유가 없어요</b> - 필수 검사 통과 · 리뷰 · 지적 처리 · 적용된 승인이 모두 이 tree·정책에서 최신이에요.
+              <b>막는 이유가 없어요</b> - 검사 통과, 리뷰, 지적 처리, 승인 적용이 모두 지금 변경과 정책 기준이에요.
             </Notice>
           ) : (
             <ul className="space-y-1.5" aria-label="보류 이유">

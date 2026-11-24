@@ -154,8 +154,8 @@ test("ORB-269 알림 채널: 시험 발송이 배송 기록에 '시험' 줄 · �
   assert.match(c, /function DeliveryLog\(\{ ch \}: \{ ch: ChannelView \}\)/);
   assert.match(c, /if \(deliveries\.length === 0 && queued\.length === 0 && test === null\) return <EmptyState/);
   assert.match(c, /<Tone tone="info">시험<\/Tone>/);
-  assert.match(c, /<Field label="하루 비긴급 상한" htmlFor=\{`cap-\$\{ch\.id\}`\}/);
-  assert.doesNotMatch(c, /aria-label="하루 비긴급 상한"/, "이름표가 aria-label 에만");
+  assert.match(c, /<Field label="하루 알림 상한\(긴급 제외\)" htmlFor=\{`cap-\$\{ch\.id\}`\}/); // ORB-432 F12: 기준서 50번
+  assert.doesNotMatch(c, /aria-label="하루 (비긴급|알림) 상한/, "이름표가 aria-label 에만");
   assert.match(c, /!ch\.secretPresent && <span className="w-full text-xs text-bad">데몬 환경에 이 이름의 값이 없어요 - 지금 보내면 실패해요/);
   assert.match(c, /warnWhenChecked: "⚠ 켰어요/);
 });

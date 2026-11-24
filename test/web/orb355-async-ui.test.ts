@@ -7,6 +7,7 @@ import { transformSync } from "esbuild";
 import * as merge from "../../ui/src/lib/merge-gate.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as guide from "../../ui/src/lib/deploy-guide.ts";
+import * as deployWizard from "../../ui/src/lib/deploy-wizard.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
@@ -41,7 +42,7 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
       if(key==="@/hooks/use-api")return {useApi:(path:string)=>queries[path]??{data:undefined,reload:()=>{}}};
       if(key==="@/hooks/use-directory")return {useDir:()=>({projectOf:()=>({repos:[{rootCommit:"root",name:"repo"}]}),personName:()=>"person"})};
       if(key==="@/lib/store")return {useStore:()=>({person:{id:"owner",role:"owner"}}),bumpChange:()=>{}};
-      const libs:Record<string,unknown>={"merge-gate":merge,decision,"deploy-guide":guide,empty,concurrent,plain,confirm,"form-why":formWhy,"deploy-text":deployText,format,"check-help":checkHelp};
+      const libs:Record<string,unknown>={"merge-gate":merge,decision,"deploy-guide":guide,"deploy-wizard":deployWizard,empty,concurrent,plain,confirm,"form-why":formWhy,"deploy-text":deployText,format,"check-help":checkHelp};
       if(key.startsWith("@/lib/")&&libs[key.slice(6)])return libs[key.slice(6)];
       if(key==="cn")return {cn:()=>""};
       return parts;

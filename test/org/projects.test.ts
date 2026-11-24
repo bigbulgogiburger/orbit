@@ -338,7 +338,7 @@ test("syncProjects: 같은 저장소의 두 작업 폴더(본 폴더 + git workt
 
 // ── 고치기 ─────────────────────────────────────────────
 
-test("reject: updateProject 로는 무인 로컬 실행 허용을 켜지도 끄지도 못한다 - 같이 보낸 다른 칸도 바뀌지 않는다", () => {
+test("reject: updateProject 로는 이 PC 무인 실행 허용을 켜지도 끄지도 못한다 - 같이 보낸 다른 칸도 바뀌지 않는다", () => {
   const app = orgApp();
   const p = createProject(app, { name: "P" }, "x");
   throwsCode(() => updateProject(app, p.id, { allowUnattendedLocal: true }, "person:alice"), "FORBIDDEN", "켜기");

@@ -25,7 +25,7 @@ for (const [page, subtitle] of Object.entries(subtitles)) {
 }
 test("O3 하트비트: 상태 → 프로젝트 → 정기 점검 → 깨움 기록 → 비상 정지", () => {
   const s = source("heartbeat").split("export function HeartbeatPage")[1]!;
-  const positions = ["<StatusStrip", 'title="누가 제어 중"', 'title="정기 점검"', 'title={`최근 깨움', "<EstopPanel"].map((x) => s.indexOf(x));
+  const positions = ["<StatusStrip", 'title="프로젝트별 담당"', 'title="정기 점검"', 'title={`최근 깨움', "<EstopPanel"].map((x) => s.indexOf(x));
   assert.ok(positions.every((n) => n >= 0));
   assert.deepEqual([...positions].sort((a, b) => a - b), positions);
 });

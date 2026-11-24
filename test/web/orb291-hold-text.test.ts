@@ -14,7 +14,7 @@ import { cleanup, memApp } from "./helpers.ts";
 after(cleanup);
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const read = (p: string): string => readFileSync(join(root, p), "utf8").replaceAll("\r\n", "\n");
-const NO_ISO = "no_isolated_executor: 격리 실행 환경도, 적용된 무인 로컬 실행 허용 카드도 없어요 - 실행 환경을 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요";
+const NO_ISO = "no_isolated_executor: 격리 실행 환경도, 적용된 이 PC 무인 실행 허용 카드도 없어요 - 실행 환경을 정하거나 프로젝트에서 이 PC 무인 실행 허용 카드를 받아 주세요";
 
 test("ORB-291 Z-24 서버: 새 알림 본문에 사유 코드가 남지 않고 code 칸에 따로 - 맨 앞·'- ' 뒤 둘 다, 약어(SSH:)는 코드가 아니다", () => {
   assert.deepEqual(splitReason(`사전 검사에서 막혔어요 - ${NO_ISO}`), { body: `사전 검사에서 막혔어요 - ${NO_ISO.slice("no_isolated_executor: ".length)}`, code: "no_isolated_executor" });

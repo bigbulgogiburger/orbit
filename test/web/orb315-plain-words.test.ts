@@ -98,7 +98,7 @@ test("ORB-315 9 명령 템플릿: Windows 진입점 안내는 Windows 데몬일 
   const src = read("ui/src/pages/observe-template.tsx");
   assert.match(src, /const windows = platform === "win32";/);
   assert.match(src, /<ReadOnlyCloudHelp guides=\{guides\} platform=\{session\?\.platform\} \/>/);
-  assert.match(read("ui/src/pages/observe.tsx"), /<ReadOnlyCloudHelp guides=\{guides\} platform=\{session\?\.platform\} \/>/);
+  assert.match(read("ui/src/pages/observe-cloud-add.tsx"), /<ReadOnlyCloudHelp guides=\{q\.data\.cliGuides\} platform=\{session\?\.platform\} \/>/);
   for (const [cloud, auth] of [["aws", "cli-login"], ["azure", "cli-login"], ["ncp", "keys"]] as const)
     assert.match(templateInstructions(cloud, auth, "darwin"), /사람에게 보이는 말\(ask·notes\)은 해요체로 쓴다/, `${cloud} 지시에 해요체가 없다`);
 });

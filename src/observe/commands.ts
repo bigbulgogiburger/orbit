@@ -1,4 +1,6 @@
 import { OrbitError } from "../core/errors.ts";
+import { homedir } from "node:os";
+import { resolve } from "node:path";
 import type { Connection, ReadCommand } from "./types.ts";
 
 /** field 는 화면 칸 이름(고정 글자)만 받는다 — 입력 값은 오류에 싣지 않는다(ORB-182). */
@@ -94,13 +96,16 @@ export function parseConnection(input: unknown): Connection {
     if (t.alias !== undefined) { only(t, ["alias"]); target = { alias: word(t.alias, undefined, "Host 별칭") }; }
     else {
       only(t, ["host", "port", "user", "auth"]);
-      const a = obj(t.auth);
+      let a = obj(t.auth);
       // Validate paths as data passed to -i, never to a shell. A leading option is forbidden.
       if (a.kind === "agent" || a.kind === "password") { only(a, ["kind"]); }
       else if (a.kind === "key-file") {
         only(a, ["kind", "path", "passphrase"]);
-        word(a.path, /^(?:[A-Za-z]:[\\/]|\/)[A-Za-z0-9_. /\\:-]{1,390}$/, "키 파일 절대 경로");
+        const homePath = typeof a.path === "string" && /^~\/[A-Za-z0-9_. /-]{1,390}$/.test(a.path);
+        const path = word(homePath ? resolve(homedir(), String(a.path).slice(2)) : a.path,
+          /^(?:[A-Za-z]:[\\/]|\/)[A-Za-z0-9_. /\\:-]{1,390}$/, "키 파일 절대 경로");
         if (typeof a.passphrase !== "boolean") bad();
+        a = { ...a, path };
       } else if (a.kind === "key-content") { only(a, ["kind", "passphrase"]); if (typeof a.passphrase !== "boolean") bad(); }
       else return bad();
       target = { host: word(t.host, /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/, "서버 주소"), port: integer(t.port, 1, 65535, "포트"), user: word(t.user, /^[A-Za-z_][A-Za-z0-9_.-]{0,63}$/, "사용자 이름"), auth: a as unknown as import("./types.ts").SshAuth };

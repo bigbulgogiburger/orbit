@@ -138,11 +138,12 @@ export async function publicSource<T extends Source>(app: App, s: T): Promise<T>
 export async function addSource(app: App, input: Record<string, unknown>, personId: string): Promise<Source> {
   owner(app, personId); // credentials and arbitrary egress are host-wide configuration
   ensureObserve(app);
-  only(input, ["projectId", "name", "agentId", "autoDiagnose", "connection", "errorPattern", "metrics"]);
+  only(input, ["projectId", "name", "agentId", "autoDiagnose", "connection", "errorPattern", "metrics", "setupPending"]);
   const projectId = getProject(app, word(input.projectId)).id;
   const agent = getAgent(app, word(input.agentId));
   if (agent.projectId !== projectId || agent.status !== "active") return bad();
   const connection = parseConnection(input.connection);
+  if (input.setupPending !== undefined && (input.setupPending !== true || connection.kind !== "ssh")) return bad();
   if (connection.kind === "cloudwatch" && connection.auth.kind === "profile" && !canSaveAwsProfile(app, connection.auth.name)) {
     throw new OrbitError("BAD_INPUT", "프로필 이름이 비밀처럼 보여요. AWS 설정에 있는 프로필 이름을 넣어 주세요");
   }
@@ -160,6 +161,7 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   assertSshPasswordReadable(password);
   assertSshUser(sshUser(connection), password);
   const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, ...(metrics ? { metrics } : {}), errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
+  if (input.setupPending === true) s.setupPending = true;
   owner(app, personId);
   tx(app.db, () => {
     run(app.db, "INSERT INTO observe_sources (id, project_id, data, password_ref) VALUES (?, ?, ?, ?)", id, projectId, JSON.stringify(s), password === null ? 0 : null);
@@ -323,12 +325,18 @@ export function sourceReading(app: App, id: string): boolean {
   const row = one<{ busy_run: string | null }>(app.db, "SELECT busy_run FROM observe_sources WHERE id = ?", id);
   return !!row?.busy_run && !!one(app.db, "SELECT 1 FROM runs WHERE id = ? AND status = 'running'", row.busy_run);
 }
+export function checkSetupName(app: App, source: Pick<Source, "id" | "projectId" | "name">): void {
+  const taken = one(app.db, `SELECT 1 FROM observe_sources WHERE project_id = ? AND id != ? AND
+    CASE WHEN json_valid(data) THEN json_extract(data, '$.name') = ? AND json_extract(data, '$.setupPending') IS NOT TRUE ELSE 0 END LIMIT 1`,
+    source.projectId, source.id, source.name);
+  if (taken) throw new OrbitError("CONFLICT", "같은 이름의 서버가 있어요. 다른 이름을 써 주세요.", { field: "name" });
+}
 export async function configureSsh(app: App, id: string, patch: Record<string, unknown>, personId: string): Promise<Source> {
   owner(app, personId);
-  only(patch, ["sshPath", "sudo", "target", "log", "metrics"]);
+  only(patch, ["sshPath", "sudo", "target", "log", "metrics", "setup"]);
   return withSourceSecrets(app, id, async () => {
     const current = editableSshSource(app, id);
-    const { metrics, ...connectionPatch } = patch;
+    const { metrics, setup, ...connectionPatch } = patch;
     const target = current.connection.target;
     if ("user" in target && connectionPatch.target !== undefined) {
       const next = obj(connectionPatch.target);
@@ -340,6 +348,15 @@ export async function configureSsh(app: App, id: string, patch: Record<string, u
     const connection = parseConnection({ ...current.connection, ...connectionPatch });
     validateSshProgram(app, connection);
     await checkKeyFile(connection);
+    if (current.setupPending) {
+      const proposed = JSON.stringify({ connection, setup });
+      for (const field of fieldsFor(current.connection)) {
+        let value: string | null;
+        try { value = await app.vault.get(secretRef(id, field)); }
+        catch { throw new OrbitError("HOLD", "시크릿 저장소를 읽지 못했어요. 잠시 뒤 다시 시도해 주세요"); }
+        if (value && outputMasker([value])(proposed) !== proposed) return bad();
+      }
+    }
     const user = sshUser(connection);
     const userChanged = user !== sshUser(current.connection);
     if (userChanged || sshAuth(connection) !== sshAuth(current.connection)) {
@@ -359,6 +376,20 @@ export async function configureSsh(app: App, id: string, patch: Record<string, u
     if (changedHost) { s.hostKey = null; s.pendingHost = null; }
     if (changedTarget || changedLog) s.cursor = { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] };
     const updated: Source = { ...s, connection };
+    if (setup !== undefined) {
+      if (!s.setupPending) return bad();
+      const options = obj(setup);
+      only(options, ["name", "agentId", "autoDiagnose", "errorPattern"]);
+      const name = text(options.name, "소스 이름", { max: 80 });
+      const agent = getAgent(app, word(options.agentId));
+      if (agent.projectId !== s.projectId || agent.status !== "active" || typeof options.autoDiagnose !== "boolean") return bad();
+      const errorPattern = options.errorPattern ?? s.errorPattern;
+      if (typeof errorPattern !== "string" || errorPattern.length > 256) return bad("에러 정규식");
+      try { new RegExp(errorPattern); } catch { return bad("에러 정규식"); }
+      checkSetupName(app, { id, projectId: s.projectId, name });
+      Object.assign(updated, { name, agentId: agent.id, errorPattern, autoDiagnose: options.autoDiagnose });
+    }
+    if (s.setupPending) delete updated.lastProbeAt;
     if (metrics !== undefined) updated.metrics = metricConfig(metrics);
     delete updated.metricState; // a new threshold/connection starts a new observation window
     saveSource(app, updated);

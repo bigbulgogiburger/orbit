@@ -791,7 +791,7 @@ test("적용 확인창 문구: 무엇이 켜지는지와 접수한 사람 - 무�
   const rej = approvalApplyText(a({ answer: "reject" }));
   assert.match(rej.text, /기록만/);
   assert.doesNotMatch(rej.text, /켜져요/);
-  assert.match(approvalApplyText(a({ kind: "budget", title: "예산 올리기" })).text, /'예산 올리기' 결정의 효과/);
+  assert.match(approvalApplyText(a({ kind: "budget", title: "예산 올리기" })).text, /'예산 올리기' 결정의 효력/); // ORB-432: 효과 → 효력
   // 적용 대상 얼리기 — 접수된 카드만, 열린 사이 답·버전이 바뀌면 바뀜
   const t1 = approvalApplyTargetOf(a({}));
   assert.ok(t1 !== null);

@@ -96,7 +96,7 @@ export function deployNeed(usableTargets: number, liveTargets: number, repos: nu
   // 다른 화면이면 그 칸이 펼쳐져 보이는 주소로(프로젝트 화면 맨 위가 아니라 배포 대상 칸의 그 자리)
   const go = (label: string, spot: DeploySpot): NeedAction => {
     const focus = deploySpotId(projectId, spot)!;
-    return o.here === true ? { label, focus } : { label, href: deploySpotHref(projectId, spot) };
+    return o.here === true && spot !== "add" ? { label, focus } : { label, href: deploySpotHref(projectId, spot) };
   };
   const where = o.here === true ? "위 배포 대상 칸" : "프로젝트 화면의 배포 대상 칸";
   if (repos === 0) return { text: "먼저 이 프로젝트에 저장소가 필요해요 - 배포 카드는 저장소의 확정 커밋을 고정해요.", actions: [{ label: "저장소 붙이기", create: "repo", preset: { projectId } }] };
@@ -130,7 +130,7 @@ export function homeWaitingCount(items: readonly AttentionItem[]): number {
 export function homeLead(s: { loading: boolean; failed: boolean; total: number; agents: number }): string {
   if (s.loading) return "확인하는 중이에요.";
   if (s.failed) return "기다리는 일을 확인하지 못했어요.";
-  return s.total > 0 ? `사람이 볼 일이 ${s.total}건 있어요.` : quietLead(s.agents);
+  return s.total > 0 ? `확인할 일이 ${s.total}건 있어요.` : quietLead(s.agents);
 }
 
 /**

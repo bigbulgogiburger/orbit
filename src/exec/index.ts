@@ -59,7 +59,7 @@ registerCheckWrapper((app, projectId) => {
     }, { prepare });
   }
   // 표의 줄은 격리라고 말하는데(하트비트가 무인 실행을 열 수 있는데) 읽을 수 없는 줄이면 이 PC 로 넘어가 돌지 않는다.
-  if (loc === null && isolatedRows(app, projectId)) throw new OrbitError("HOLD", "실행 환경 설정을 읽지 못했어요 - 격리 장소 대신 이 PC 에서 검사하지 않아요");
+  if (loc === null && isolatedRows(app, projectId)) throw new OrbitError("HOLD", "실행 환경 설정을 읽지 못했어요 - 격리 실행 환경 대신 이 PC 에서 검사하지 않아요");
   return undefined;
 });
 

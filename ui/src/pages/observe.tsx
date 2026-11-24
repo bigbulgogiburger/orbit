@@ -1,50 +1,39 @@
 // 관측 원천 설정과 일감 자료(ORB-52).
-import { useId, useState, type ReactNode } from "react";
+import { useId, useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import {
-  ACTION_KIND, actionLine, actionSaveBlocked, fieldProblem, sameFingerprint, type FieldProblem,
+  ACTION_KIND, actionLine, actionSaveBlocked, sameFingerprint,
 } from "@/lib/observe-add";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
-  Dialog, DialogContent, DialogHeader,
-  DialogTitle, DialogDescription,
-} from "@/components/ui/dialog";
-import {
-  ActionButton, AgentChip, CodeHint, EmptyState, ErrorState, Field, ListGroup, NeedBox, NeedButtons,
+  ActionButton, AgentChip, CodeHint, EmptyState, ErrorState, Field, ListGroup,
   Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, IdChip, fieldAria,
 } from "@/components/common";
 import { LogCommandHint } from "@/components/log-command-hint";
-import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
-import { fingerprintPaste, sshPaste } from "@/lib/connect-paste-fields";
 import {
-  MetricFields, MetricSettings, MetricSummary, defaultMetrics, type MetricConfig,
+  MetricSettings, MetricSummary, type MetricConfig,
 } from "@/components/observe-metrics";
-import { observeNeed } from "@/lib/empty";
 import { observeSourceDeleteConfirm } from "@/lib/confirm";
-import { sshPathExample } from "@/lib/folders";
 import { workListHref } from "@/lib/goal-work";
-import { josa } from "@/lib/plain";
 import { useApi, useNow } from "@/hooks/use-api";
-import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import {
   ObserveSecrets, type SecretPresence, type SecretProblems, type VaultStatus,
 } from "@/components/observe-secrets";
-import { ApiError, api, del, enc, post } from "@/lib/api";
-import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import { api, del, enc, post } from "@/lib/api";
+import { sessionStore, useStore } from "@/lib/store";
 import { ACTION_RUN, actionResultBody, actionResultIsSentence } from "@/lib/labels";
 import {
-  DIAG_STATE, SOURCE_BADGE, defaultMonitorAgent, diagnoseStartText, diagnoseToast, diagnosisNote,
-  issuesLine, monitorCandidates, nextReadLine, probeResult, readResultText, readableResult,
+  DIAG_STATE, SOURCE_BADGE, diagnoseStartText, diagnoseToast, diagnosisNote,
+  issuesLine, nextReadLine, probeResult, readResultText, readableResult,
   sourceBadge, sourceProblem, unreadableNext,
   type DiagnoseReply, type ProblemNext, type ProbeReply, type ReadResult, type SourceIssues,
 } from "@/lib/observe";
 import type { Approval, ObserveExecution } from "@/lib/types";
 import {
-  CLOUD_CLI, CLOUD_NAMES, CliNotice, ReadOnlyCloudHelp, TemplateSourceSummary,
+  CLOUD_NAMES, CliNotice, TemplateSourceSummary,
   type CliGuides, type CliStatus,
 } from "@/pages/observe-template";
 
@@ -57,6 +46,7 @@ export type Source = {
   reading?: boolean;
   diagnosisReady?: { ok: boolean; reason?: string };
   status: string;
+  setupPending?: boolean;
   catchingUp?: boolean;
   problem: string | null;
   /** 못 읽음의 다음 길(ORB-367) — 옛 서버·옛 행은 없음. */
@@ -98,565 +88,9 @@ type Action = {
   kind: string;
   target: string;
 };
-type Form = Record<string, string>;
-
-const defaults = (): Form => ({
-  kind: "ssh", name: "", projectId: "", agentId: "",
-  mode: "host", host: "", port: "22", user: "", alias: "",
-  auth: "key-file", path: "", key: "", password: "", passphrase: "",
-  log: "journalctl", target: "", lines: "100",
-  awsAuth: "profile", profile: "", region: "ap-northeast-2",
-  group: "", pattern: "", access: "", secret: "",
-  sshPath: "", sudo: "off", auto: "off", regex: "",
-  cloud: "aws", templateAuth: "cli-login", fingerprint: "",
-});
-// 대조할 지문을 어디서 구하는지(ORB-220).
 const HOST_HINT = "서버 관리자에게 받거나, 서버에서 " +
   "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub 로 확인하세요. " +
   "AWS 콘솔 → EC2 인스턴스 → 작업 → 모니터링 및 문제 해결 → 시스템 로그 가져오기의 ED25519 지문과 대조하세요.";
-const SECRET_HELP = "시크릿 저장소에만 저장해요";
-const STEPS = ["종류", "연결", "인증"];
-
-/** 그 단계에서 꼭 채워야 하는 칸(ORB-367) — 이름은 칸 위 글과 같다. 고르기 칸은 "골라 주세요". */
-function requiredOf(f: Form, step: number): [string, string, "pick" | "type"][] {
-  if (step === 1) return [["name", "소스 이름", "type"], ["projectId", "프로젝트", "pick"],
-    ["agentId", "모니터링 에이전트", "pick"]];
-  if (step === 2 && f.kind === "ssh") {
-    const target = f.log === "tail" ? "서버 파일 절대 경로" : f.log === "journalctl" ? "서비스 이름" : "컨테이너 이름";
-    return [
-      ...(f.mode === "alias" ? [["alias", "Host 별칭", "type"] as [string, string, "type"]]
-        : [["host", "서버 주소", "type"], ["port", "포트", "type"], ["user", "사용자 이름", "type"]] as
-          [string, string, "type"][]),
-      ["target", target, "type"],
-      ...(f.log === "tail" ? [["lines", "읽을 줄 수", "type"] as [string, string, "type"]] : []),
-    ];
-  }
-  if (step === 2 && f.kind === "cloudwatch") return [["region", "AWS 리전", "type"], ["group", "로그 그룹", "type"]];
-  if (step !== 3) return [];
-  const keys: [string, string, "type"][] = [["access", "접근 키 ID", "type"], ["secret", "비밀 접근 키", "type"]];
-  if (f.kind === "ssh" && f.mode !== "alias") {
-    if (f.auth === "key-file") return [["path", "키 파일 절대 경로", "type"]];
-    if (f.auth === "key-content") return [["key", "개인 키 내용", "type"]];
-    if (f.auth === "password") return [["password", "SSH 비밀번호", "type"]];
-  }
-  if (f.kind === "cloudwatch" && f.awsAuth === "profile") return [["profile", "프로필 이름", "type"]];
-  if (f.kind === "cloudwatch" && f.awsAuth === "keys") return keys;
-  if (f.kind === "cli-template" && f.cloud === "aws" && f.templateAuth === "keys") return keys;
-  return [];
-}
-
-/** 원천 더하기 단추 + 창. 창 밖 경고(인증 저장 실패·지문 못 받음)는 머리 단추 자리가 아니라 머리 아래에 그리도록 onNotice 로 올린다(ORB-248). */
-function AddSource({ done, vault, guides, onNotice }: {
-  done: () => void;
-  vault: VaultStatus | undefined;
-  guides?: CliGuides;
-  onNotice: (text: string) => void;
-}) {
-  const dir = useDir();
-  const session = useStore(sessionStore);
-  const uid = useId();
-  const fid = (key: string) => `${uid}-${key}`;
-  // 프로젝트가 하나뿐이면 미리 고르고, 그 프로젝트의 담당도 서버 규칙대로 미리 고른다(ORB-367 — 누름을 늘리지 않는다).
-  const fresh = (): Form => {
-    const only = dir.projects.length === 1 ? dir.projects[0]!.id : "";
-    return { ...defaults(), projectId: only, agentId: only ? defaultMonitorAgent(dir.agents, only) : "" };
-  };
-  const [open, setOpen] = useState(false);
-  const [step, setStep] = useState(1);
-  const [f, setF] = useState(defaults);
-  const [metrics, setMetrics] = useState(defaultMetrics);
-  const [error, setError] = useState("");
-  const [fieldError, setFieldError] = useState<Record<string, string>>({});
-  const [busy, setBusy] = useState(false);
-  const paste = useConnectPaste(f, (fields) => {
-    setF(prev => ({ ...prev, ...fields }));
-    setFieldError(prev => Object.fromEntries(Object.entries(prev).filter(([key]) => !(key in fields))));
-  }, {
-    host: "서버 주소", alias: "Host 별칭", port: "포트", user: "사용자 이름",
-    path: "키 파일 절대 경로", fingerprint: "서버 지문",
-  }, { port: "22" });
-  const readiness = useApi<{ ok: boolean; reason?: string }>(
-    f.agentId ? `/api/observe/readiness/${enc(f.agentId)}` : null,
-  );
-  const needsVault = f.kind === "ssh"
-    ? f.mode !== "alias" && (["password", "key-content"].includes(f.auth!) ||
-      (f.auth === "key-file" && !!f.passphrase))
-    : f.kind === "cli-template"
-      ? f.cloud === "aws" && f.templateAuth === "keys"
-      : f.awsAuth === "keys";
-  const login = guides?.[CLOUD_CLI[f.cloud!] as keyof CliGuides]?.loginCommand;
-  // 프로젝트가 하나도 없으면 칸 대신 먼저 할 일 + 단추, 「다음」은 꺼 둔다(ORB-247 H-23)
-  const need = step === 1 ? observeNeed(dir.projects, dir.agents, f.projectId ?? "") : null;
-  const noProject = dir.projects.length === 0;
-  const candidates = monitorCandidates(dir.agents, f.projectId ?? "");
-  const required = new Set(requiredOf(f, step).map(([key]) => key));
-  const change = (key: string, value: string) => {
-    paste.edit(key);
-    setF((prev) => ({ ...prev, [key]: value }));
-    setFieldError((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) =>
-      k !== key && !(key === "log" && (k === "target" || k === "lines")))));
-  };
-  const close = (value: boolean) => {
-    if (busy) return;
-    paste.reset();
-    setOpen(value);
-    setF(fresh());
-    setMetrics(defaultMetrics());
-    setStep(1);
-    setError("");
-    setFieldError({});
-  };
-  /** 칸 아래 오류로 알리고 첫 오류 칸에 초점(ORB-367 — 화면 구석 알림만으로 알리지 않는다). */
-  const showErrors = (errors: Record<string, string>) => {
-    setFieldError(errors);
-    const first = Object.keys(errors)[0];
-    if (first) requestAnimationFrame(() => document.getElementById(fid(first))?.focus());
-  };
-  const missing = (): Record<string, string> => Object.fromEntries(requiredOf(f, step)
-    .filter(([key]) => !(f[key] ?? "").trim())
-    .map(([key, label, how]) => [key, key === "agentId" && f.projectId && candidates.length === 0
-      ? "이 프로젝트에 에이전트가 없어요 - 아래에서 먼저 만들어 주세요"
-      : `${label}${josa(label, "을", "를")} ${how === "pick" ? "골라" : "넣어"} 주세요`]));
-  const input = (
-    key: string, label: string,
-    type = "text", placeholder = "", help?: ReactNode,
-  ) => {
-    const parse = key === "host" || key === "alias" ?
-      (text: string) => sshPaste(text, key === "alias" ? "alias" : "observe", f.auth === "key-file") : undefined;
-    return (
-      <Field label={label} htmlFor={fid(key)} required={required.has(key)}
-        help={help} error={fieldError[key]}>
-        <Input
-          {...fieldAria(fid(key), { help, error: fieldError[key], required: required.has(key) })}
-          value={f[key]}
-          {...(parse && paste.bind(key, parse))}
-          onChange={(e) => {
-            if (!parse || !paste.guard(key, e.target.value, parse)) change(key, e.target.value);
-          }}
-          type={type}
-          placeholder={placeholder}
-          autoComplete="off"
-        />
-        {parse && <ConnectPastePreview field={key} paste={paste} />}
-      </Field>
-    );
-  };
-  const choice = (
-    key: string, label: string, options: [string, string][], help?: ReactNode,
-  ) => (
-    <Field label={label} htmlFor={fid(key)} help={help}>
-      <NativeSelect {...fieldAria(fid(key), { help })} className="w-full"
-        value={f[key]} onChange={(e) => change(key, e.target.value)}>
-        {options.map(([v, l]) => (
-          <NativeSelectOption key={v} value={v}>{l}</NativeSelectOption>
-        ))}
-      </NativeSelect>
-    </Field>
-  );
-  const submit = async () => {
-    const empty = missing();
-    if (Object.keys(empty).length > 0) return showErrors(empty);
-    if (step < 3) {
-      setStep(step + 1);
-      return;
-    }
-    if (f.kind === "ssh" && f.mode !== "alias" && f.auth === "password" && f.user?.trim() === f.password) {
-      setF((prev) => ({ ...prev, user: "" }));
-      setStep(2);
-      return showErrors({ user: "사용자 이름과 SSH 비밀번호가 같아요. 서버의 사용자 이름을 적어 주세요" });
-    }
-    setBusy(true);
-    setError("");
-    setFieldError({});
-    let created = false;
-    let hostStep = false;
-    const expected = f.kind === "ssh" ? f.fingerprint!.trim() : "";
-    try {
-      const secrets: Record<string, string> = {};
-      let connection: unknown;
-      if (f.kind === "ssh") {
-        if (f.mode !== "alias") {
-          if (f.auth === "password") secrets.password = f.password!;
-          if (f.auth === "key-content") secrets.key = f.key!;
-          if (["key-file", "key-content"].includes(f.auth!) && f.passphrase) {
-            secrets.passphrase = f.passphrase;
-          }
-        }
-        let auth: unknown = { kind: f.auth };
-        if (f.auth === "key-file") {
-          auth = { kind: f.auth, path: f.path, passphrase: !!f.passphrase };
-        } else if (f.auth === "key-content") {
-          auth = { kind: f.auth, passphrase: !!f.passphrase };
-        }
-        const since = new Date(Date.now() - 300_000).toISOString();
-        let log: unknown;
-        if (f.log === "tail") {
-          log = { kind: "tail", path: f.target, lines: Number(f.lines) };
-        } else if (f.log === "journalctl") {
-          log = { kind: f.log, service: f.target, since };
-        } else {
-          log = { kind: f.log, container: f.target, since };
-        }
-        connection = {
-          kind: "ssh",
-          ...(f.sshPath ? { sshPath: f.sshPath } : {}),
-          sudo: f.sudo === "on",
-          target: f.mode === "alias" ? { alias: f.alias } : {
-            host: f.host, port: Number(f.port), user: f.user, auth,
-          },
-          log,
-        };
-      } else if (f.kind === "cli-template") {
-        const kind = f.cloud === "aws" ? f.templateAuth : "cli-login";
-        if (kind === "keys") {
-          secrets["access-id"] = f.access!;
-          secrets["secret-key"] = f.secret!;
-        }
-        connection = { kind: "cli-template", cloud: f.cloud, auth: { kind } };
-      } else {
-        if (f.awsAuth === "keys") {
-          secrets["access-id"] = f.access!;
-          secrets["secret-key"] = f.secret!;
-        }
-        connection = {
-          kind: "cloudwatch", region: f.region,
-          group: f.group, pattern: f.pattern,
-          auth: f.awsAuth === "profile"
-            ? { kind: "profile", name: f.profile }
-            : { kind: f.awsAuth },
-        };
-      }
-      setF((prev) => ({ ...prev, key: "", password: "", passphrase: "",
-        access: "", secret: "" }));
-      const source = await post<Source>("/api/observe/sources", {
-        name: f.name, projectId: f.projectId, agentId: f.agentId,
-        autoDiagnose: f.auto === "on", errorPattern: f.regex,
-        ...(f.kind === "ssh" ? { metrics } : {}),
-        connection,
-      });
-      created = true;
-      for (const [field, value] of Object.entries(secrets)) {
-        await api("PUT", `/api/observe/sources/${enc(source.id)}/secret`,
-          { field, value });
-      }
-      if (f.kind === "ssh") {
-        // 저장 직후 지문을 받는다 — 넣은 지문이 있으면 서버가 대조해 같을 때만 저장(ORB-220).
-        hostStep = true;
-        await post(`/api/observe/sources/${enc(source.id)}/connect`,
-          expected ? { expectedFingerprint: expected } : {});
-      }
-      setBusy(false);
-      setOpen(false);
-      paste.reset();
-      setF(fresh());
-      setMetrics(defaultMetrics());
-      setStep(1);
-      done();
-      bumpChange();
-      if (f.kind === "cli-template") {
-        window.location.hash = `#/observe?source=${enc(source.id)}`;
-      }
-    } catch (e) {
-      const message = e instanceof Error ? e.message : "저장하지 못했어요";
-      if (created) {
-        setOpen(false);
-        paste.reset();
-        setF(fresh());
-        done();
-        bumpChange();
-        setStep(1);
-        if (!hostStep) {
-          onNotice(`소스는 만들었어요. 인증 저장 실패: ${message}. ` +
-            "닫은 뒤 소스의 시크릿 저장소 칸에서 인증을 넣으세요.");
-        } else if (expected) {
-          onNotice(`소스는 만들었어요. 서버 지문은 저장하지 않았어요: ${message}`);
-        } else {
-          onNotice(`소스는 만들었어요. 서버 지문을 받지 못했어요: ${message}. ` +
-            "소스의 연결 시험으로 다시 받으세요.");
-        }
-      } else {
-        // 칸 이름이 있는 거절은 그 단계로 돌아가 칸 아래에 보인다(ORB-270).
-        const problem: FieldProblem | null =
-          e instanceof ApiError && (e.detail as { field?: string } | undefined)?.field === "path"
-            ? { key: "path", step: 3, text: message } : fieldProblem(message);
-        if (problem) { showErrors({ [problem.key]: problem.text }); setStep(problem.step); } else setError(message);
-      }
-      setBusy(false);
-    }
-  };
-  const agentHelp = !f.projectId ? "프로젝트를 먼저 골라 주세요"
-    : candidates.length === 0 ? "이 프로젝트에 에이전트가 없어요" : "새 에러 이슈를 이 에이전트에게 배정해요.";
-  return (
-    <>
-      <Button onClick={() => { onNotice(""); close(true); }}><Plus /> 소스 추가</Button>
-      <Dialog open={open} onOpenChange={close}>
-        <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>모니터링 소스 추가</DialogTitle>
-            {/* 단계는 창 머리의 진행 줄로(ORB-367) — 비밀 안내는 3단계 그 칸의 도움말로 */}
-            <DialogDescription asChild>
-              <ol aria-label="단계" className="flex flex-wrap gap-x-3 gap-y-1 text-[13px] leading-[18px]">
-                {STEPS.map((name, i) => (
-                  <li key={name} aria-current={step === i + 1 ? "step" : undefined}
-                    className={step === i + 1 ? "font-medium text-foreground" : "text-muted-foreground"}>
-                    {i + 1}/3 {name}
-                  </li>
-                ))}
-              </ol>
-            </DialogDescription>
-          </DialogHeader>
-          <form
-            noValidate
-            className="grid min-w-0 gap-4"
-            onSubmit={(e) => { e.preventDefault(); void submit(); }}
-          >
-            {step === 1 && (
-              <>
-                {choice("kind", "종류", [
-                  ["ssh", "SSH 서버"],
-                  ["cloudwatch", "AWS CloudWatch (읽기만)"],
-                  ["cli-template", "클라우드 CLI(명령 템플릿)"],
-                ])}
-                {input("name", "소스 이름")}
-                {/* 프로젝트가 없으면 고르기 칸 대신 먼저 할 일만(고를 것이 없다) */}
-                {noProject ? <NeedBox need={need!} before={() => close(false)} /> : (<>
-                <Field label="프로젝트" htmlFor={fid("projectId")} required error={fieldError.projectId}>
-                  <NativeSelect className="w-full"
-                    {...fieldAria(fid("projectId"), { error: fieldError.projectId, required: true })}
-                    value={f.projectId}
-                    onChange={(e) => {
-                      change("projectId", e.target.value);
-                      change("agentId", defaultMonitorAgent(dir.agents, e.target.value));
-                    }}
-                  >
-                    <NativeSelectOption value="">고르세요</NativeSelectOption>
-                    {dir.projects.map((p) => (
-                      <NativeSelectOption key={p.id} value={p.id}>{p.name}</NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </Field>
-                <Field label="모니터링 에이전트" htmlFor={fid("agentId")} required
-                  help={agentHelp} error={fieldError.agentId}>
-                  <NativeSelect className="w-full" disabled={!f.projectId}
-                    {...fieldAria(fid("agentId"), { help: true, error: fieldError.agentId, required: true })}
-                    value={f.agentId}
-                    onChange={(e) => change("agentId", e.target.value)}
-                  >
-                    <NativeSelectOption value="">고르세요</NativeSelectOption>
-                    {candidates.map((a) => (
-                      <NativeSelectOption key={a.id} value={a.id}>{a.name}</NativeSelectOption>
-                    ))}
-                  </NativeSelect>
-                </Field>
-                {need !== null && (
-                  <div className="flex flex-wrap gap-2">
-                    <NeedButtons actions={need.actions} before={() => close(false)} />
-                  </div>
-                )}
-                <details className="text-xs text-muted-foreground">
-                  <summary className="cursor-pointer">모니터링 에이전트가 멈추면 새 이슈는 누구에게 가나요?</summary>
-                  <p className="mt-1 text-pretty">
-                    이 소스의 모니터링 에이전트가 일할 수 없으면(멈춤·은퇴·멈춤 사유), 새 에러 이슈는 프로젝트 담당(lead) 바로 아래의 운영 에이전트에게 먼저 가고,
-                    없으면 바로 아래의 구현 에이전트에게 가요.
-                    둘 다 없거나 담당이 일할 수 없으면 맡은 에이전트 없이 만들어져 사람이 고르기를 기다려요. 이미 만든 이슈의 담당은 바뀌지 않아요.
-                    보고 대상은 <a href="#/org" className="underline">조직의 에이전트 설정</a>에서 바꿀 수 있어요.
-                  </p>
-                </details>
-                </>)}
-              </>
-            )}
-            {step === 2 && f.kind === "ssh" && (
-              <>
-                {choice("mode", "연결 방식", [
-                  ["host", "주소·사용자 직접 입력"],
-                  ["alias", "SSH 설정의 Host 별칭"],
-                ])}
-                {f.mode === "alias" ? input("alias", "Host 별칭") : (
-                  <>
-                    {input("host", "서버 주소", "text", "example.internal")}
-                    {input("port", "포트", "number")}
-                    {input("user", "사용자 이름")}
-                  </>
-                )}
-                <details open={!!fieldError.sshPath || undefined}>
-                  <summary className="cursor-pointer text-sm">고급 설정</summary>
-                  {input("sshPath", "SSH 실행 파일 (비우면 PATH 의 ssh)",
-                    "text", sshPathExample(session?.platform),
-                    "ssh 또는 ssh.exe를 골라요. 개인 키는 인증 단계에 넣으세요.")}
-                </details>
-                {choice("sudo", "sudo -n 으로 실행", [
-                  ["off", "끔 (기본)"], ["on", "켬 (NOPASSWD 만)"],
-                ])}
-                {f.sudo === "on" && (
-                  <Notice tone="warn">
-                    허용된 읽기·진단·행동을 sudo 로 실행해요.
-                    서버의 NOPASSWD 권한이 필요하고 sudo 비밀번호는 받지 않아요.
-                  </Notice>
-                )}
-                {choice("log", "로그 읽기", [
-                  ["docker-logs", "docker logs (컨테이너 로그)"],
-                  ["journalctl", "journalctl (서비스 로그)"],
-                  ["tail", "tail (로그 파일 끝 읽기)"],
-                ])}
-                {input("target", f.log === "tail" ? "서버 파일 절대 경로" :
-                  f.log === "journalctl" ? "서비스 이름" : "컨테이너 이름")}
-                {f.log === "tail" &&
-                  input("lines", "읽을 줄 수 (1~1000)", "number")}
-                <LogCommandHint log={f.log ?? ""}
-                  target={f.target ?? ""} lines={f.lines ?? ""} />
-              </>
-            )}
-            {step === 2 && f.kind === "cloudwatch" && (
-              <>
-                {input("region", "AWS 리전")}
-                {input("group", "로그 그룹", "text", "", "AWS 는 읽기만 해요. 서버 변경·배포 기능은 없어요.")}
-                {input("pattern", "필터 패턴 (선택)")}
-              </>
-            )}
-            {step === 2 && f.kind === "cli-template" && (
-              <>
-                {choice("cloud", "클라우드", Object.entries(CLOUD_NAMES),
-                  "저장한 뒤 AI 와 대화로 명령 템플릿을 만들어요. 카드를 적용하고, 시험 읽기 6단계를 통과한 뒤 직접 켜야 정기적으로 읽어요.")}
-                <ReadOnlyCloudHelp guides={guides} platform={session?.platform} />
-              </>
-            )}
-            {step === 3 && (
-              <>
-                {f.kind === "ssh" && f.mode === "alias" && (
-                  <Notice>
-                    Host 별칭의 키·agent 설정을 사용해요.
-                    첫 연결 전 서버 지문 확인이 필요해요.
-                  </Notice>
-                )}
-                {f.kind === "ssh" && (
-                  <Field label="알고 있는 서버 지문 (선택)" htmlFor={fid("fingerprint")} error={fieldError.fingerprint}
-                    help="넣으면 받은 지문과 같을 때만 저장해요. 비우면 저장한 뒤 받은 지문을 보여 드려요. 받은 지문은 서버 관리자가 알려 준 지문과 직접 대조해 주세요.">
-                    {/* GUARD:orb160-space - 지문 대조 안내는 접지 않고 보이는 글로(review2 O1-2) */}
-                    {/* 붙여 넣은 지문 전체가 보이게 한 줄 전체 · 여러 줄 · 고정폭(ORB-367 Minor 5) */}
-                    <Textarea {...fieldAria(fid("fingerprint"), { help: true, error: fieldError.fingerprint })}
-                      rows={2} spellCheck={false} autoComplete="off" placeholder="SHA256:…"
-                      className="min-h-0 w-full font-mono text-[13px] break-all"
-                      {...paste.bind("fingerprint", fingerprintPaste)}
-                      value={f.fingerprint} onChange={(e) => {
-                        const value = e.target.value;
-                        if (!paste.guard("fingerprint", value, fingerprintPaste)) change("fingerprint", value);
-                      }} />
-                    <ConnectPastePreview field="fingerprint" paste={paste} />
-                  </Field>
-                )}
-                {f.kind === "ssh" && (
-                  <details className="text-xs text-muted-foreground">
-                    <summary className="cursor-pointer">지문은 어디서 구하나요?</summary>
-                    <p className="mt-1 text-pretty">{HOST_HINT}</p>
-                  </details>
-                )}
-                {f.kind === "ssh" && f.mode !== "alias" && (
-                  <>
-                    {choice("auth", "인증 방식", [
-                      ["agent", "ssh-agent"],
-                      ["key-file", "키 파일 경로"],
-                      ["key-content", "키 내용 붙여넣기"],
-                      ["password", "비밀번호"],
-                    ])}
-                    {f.auth === "key-file" &&
-                      input("path", "키 파일 절대 경로")}
-                    {f.auth === "key-content" && (
-                      <Field label="개인 키 내용" htmlFor={fid("key")} required help={SECRET_HELP} error={fieldError.key}>
-                        <Textarea
-                          {...fieldAria(fid("key"), { help: true, error: fieldError.key, required: true })}
-                          autoComplete="off"
-                          value={f.key}
-                          onChange={(e) => change("key", e.target.value)}
-                        />
-                      </Field>
-                    )}
-                    {f.auth === "password" &&
-                      input("password", "SSH 비밀번호", "password", "", SECRET_HELP)}
-                    {["key-file", "key-content"].includes(f.auth!) &&
-                      input("passphrase", "키 암호 (선택)", "password", "", SECRET_HELP)}
-                  </>
-                )}
-                {f.kind === "cloudwatch" && (
-                  <>
-                    {choice("awsAuth", "AWS 인증", [
-                      ["profile", "AWS 프로필 이름"],
-                      ["default", "기본 자격 (환경)"],
-                      ["keys", "접근 키 (시크릿 저장소)"],
-                    ])}
-                    {f.awsAuth === "profile" && input("profile", "프로필 이름")}
-                    {f.awsAuth === "keys" && (
-                      <>
-                        {input("access", "접근 키 ID", "password", "", SECRET_HELP)}
-                        {input("secret", "비밀 접근 키", "password", "", SECRET_HELP)}
-                      </>
-                    )}
-                  </>
-                )}
-                {f.kind === "cli-template" && (
-                  <>
-                    {f.cloud === "aws" ? choice("templateAuth", "명령 템플릿 자격 방식", [
-                      ["cli-login", "이 PC 의 CLI 자체 로그인"],
-                      ["keys", "접근 키 (OS 자격 증명 저장소)"],
-                    ]) : <Notice>
-                      이 클라우드는 이 PC 의 CLI 자체 로그인만 지원해요.
-                      {login && ` ${CLOUD_NAMES[f.cloud!]} 는 ${login} 으로 사람이 먼저 로그인하세요.`}
-                    </Notice>}
-                    {f.cloud === "aws" && f.templateAuth === "keys" && (
-                      <>
-                        {input("access", "접근 키 ID", "password", "", SECRET_HELP)}
-                        {input("secret", "비밀 접근 키", "password", "", SECRET_HELP)}
-                      </>
-                    )}
-                  </>
-                )}
-                {f.kind === "ssh" && <MetricFields value={metrics} onChange={setMetrics} />}
-                {input("regex", "에러 정규식 추가 (선택, 최대 256자)")}
-                {choice("auto", "담당 에이전트의 진단 시작", [
-                  ["off", "사람이 진단 버튼을 누를 때"],
-                  ["on", "새 에러를 보면 자동 진단 (격리 또는 적용된 무인 카드 필요)"],
-                ], f.auto !== "on" ? undefined : readiness.data?.ok
-                  ? "자동 진단 실행 조건을 충족해요. 예산과 모델 상태는 실행할 때 다시 확인해요."
-                  : <>{readiness.data?.reason ?? "자동 진단 실행 조건을 확인 중이에요."}
-                    {readiness.data && <a href={`#/projects/${enc(f.projectId ?? "")}`}
-                      className="ml-1 underline">프로젝트에서 실행 환경·무인 실행 허용 설정</a>}</>)}
-                <p className="text-xs text-muted-foreground">
-                  진단하면 가린 로그 일부가 모델(Claude Code·Codex 등)을 거쳐 그 모델 제공자에게 가요. {/* GUARD:orb152-auto */}
-                </p>
-                {needsVault && !vault?.ok && (
-                  <Notice tone="warn">
-                    시크릿 저장소 준비 안 됨: {vault?.reason ?? "시크릿 저장소 상태 확인 중"}
-                  </Notice>
-                )}
-              </>
-            )}
-            {error && (
-              <p role="alert" className="break-words text-sm text-destructive">
-                {error}
-              </p>
-            )}
-            {step === 3 && needsVault && !vault?.ok && (
-              <p className="text-right text-[13px] text-muted-foreground">시크릿 저장소가 준비되면 저장할 수 있어요</p>
-            )}
-            <div className="flex flex-wrap justify-end gap-2">
-              {step > 1 && (
-                <Button
-                  type="button" variant="outline" disabled={busy}
-                  onClick={() => { setFieldError({}); setStep(step - 1); }}
-                >
-                  이전
-                </Button>
-              )}
-              <Button type="submit" disabled={busy || noProject ||
-                (step === 3 && needsVault && !vault?.ok)}>
-                {busy ? "저장하는 중…" : step < 3 ? "다음" : "소스 저장"}
-              </Button>
-            </div>
-          </form>
-        </DialogContent>
-      </Dialog>
-    </>
-  );
-}
 
 function SourceSettings({ source, reload, open, onToggle }: {
   source: Source;
@@ -1070,7 +504,6 @@ export function ObservePage() {
   const vault = useApi<VaultStatus>("/api/vault/status");
   const session = useStore(sessionStore);
   const isOwner = session?.person.role === "owner";
-  const [addNotice, setAddNotice] = useState("");
   const [reading, setReading] = useState<Record<string, boolean>>({});
   const [readIntent, setReadIntent] = useState<Record<string, boolean>>({});
   const connect = async (s: Source, read = false, fingerprint?: string) => {
@@ -1088,10 +521,11 @@ export function ObservePage() {
       <PageHeader
         title="모니터링"
         description="서버 로그와 수치를 읽어 같은 에러를 이슈 하나로 묶어요."
-        actions={isOwner ? <AddSource done={q.reload}
-          vault={vault.data} guides={q.data.cliGuides} onNotice={setAddNotice} /> : undefined}
+        actions={isOwner ? <Button asChild><a href="#/observe/new?step=1"><Plus /> 소스 추가</a></Button> : <>
+          <Button disabled variant="outline" aria-describedby="observe-add-why"><Plus /> 소스 추가</Button>
+          <Why id="observe-add-why" why="이 PC의 전체 owner가 서버를 붙일 수 있어요." />
+        </>}
       />
-      {addNotice && <Notice tone="warn">{addNotice}</Notice>}
       {!!q.data.skipped && <Notice tone="warn">
         설정을 읽지 못한 소스 {q.data.skipped}개는 목록에서 건너뛰었어요.
       </Notice>}
@@ -1099,16 +533,20 @@ export function ObservePage() {
         <div className="surface">
           <EmptyState
             title="아직 모니터링 소스가 없어요"
-            hint={isOwner
-              ? "SSH 서버·CloudWatch·클라우드 CLI 의 로그를 연결하면, 같은 에러를 한 이슈로 묶어 모니터링 에이전트에게 위임해요."
-              : "모니터링 소스는 이 PC 의 전체 owner 가 추가해요."}
-            action={isOwner ? <AddSource done={q.reload}
-              vault={vault.data} guides={q.data.cliGuides} onNotice={setAddNotice} /> : undefined}
+            hint="SSH 서버, CloudWatch 또는 클라우드 CLI의 로그를 연결할 수 있어요."
           />
         </div>
       ) : (
         <ListGroup aria-label="모니터링 소스">
-          {q.data.sources.map((s) => (
+          {q.data.sources.map((s) => s.setupPending ? (
+            <div key={s.id} className="flex min-w-0 flex-wrap items-center gap-3 px-3 py-2.5">
+              <span className="text-sm font-medium [overflow-wrap:anywhere]">{s.name}</span>
+              <Tone tone="info">붙이는 중</Tone>
+              {isOwner && <Button asChild variant="outline" size="sm">
+                <a href={`#/observe/new?step=2&source=${enc(s.id)}`}>이어서 붙이기</a>
+              </Button>}
+            </div>
+          ) : (
             <SourceItem key={s.id} s={s} isOwner={isOwner} vault={vault.data}
               busy={reading[s.id] === true} connect={connect}
               readIntent={readIntent[s.id]} reload={q.reload} />

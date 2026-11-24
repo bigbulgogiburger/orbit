@@ -42,7 +42,7 @@ export const externalOf = (p: Provenance | undefined): HostChangeLink | null => 
 export const CHANGE_STATE: Record<HostChangeLink["state"], { text: string; tone: ToneName }> = {
   open: { text: "열림", tone: "info" },
   closed: { text: "닫힘", tone: "muted" },
-  merged: { text: "머지됨", tone: "ok" },
+  merged: { text: "merge 됨", tone: "ok" },
   unknown: { text: "상태 모름", tone: "muted" },
 };
 const RESULT: Record<string, { sym: string; tone: ToneName }> = { passed: { sym: "✓", tone: "ok" }, failed: { sym: "✕", tone: "bad" }, "not-run": { sym: "○", tone: "muted" }, unknown: { sym: "?", tone: "warn" } };
@@ -112,7 +112,7 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
               </>
             )}
           </Column>
-          <Column icon={<FlaskConical className="size-3.5" aria-hidden="true" />} title="이 PC 직접 검사" note="Orbit 이 이 tree 를 직접 돌린 검사 기록 - 계약 판정을 거친 것만 통과예요.">
+          <Column icon={<FlaskConical className="size-3.5" aria-hidden="true" />} title="이 PC 직접 검사" note="Orbit 이 이 변경으로 직접 돌린 검사예요. 판정 규칙을 통과한 것만 통과로 쳐요.">
             {p.self === null ? <span className="text-sm text-muted-foreground">볼 수 없음</span> : <StateBadge k={p.self.state} />}
             {p.self?.counts && <p className="tnum text-xs">{p.self.counts}</p>}
             {p.self && p.self.reasons.length > 0 && <p className="text-xs text-pretty text-muted-foreground">{p.self.reasons.join(", ")}</p>}

@@ -274,12 +274,15 @@ test("ORB-220 web scan-host takes only expectedFingerprint and returns 409 on mi
   assert.equal(getSource(w.app, w.source.id).hostKey?.fingerprint, RECEIVED);
 });
 
-test("ORB-220 create dialog has the optional known-fingerprint field, the how-to hint and scans right after saving", () => {
-  const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
-  // ORB-367: 공용 Field(이름 위·필수 표시 없음) + 붙여 넣은 값 전체가 보이는 여러 줄 고정폭 칸
-  assert.match(ui, /<Field label="알고 있는 서버 지문 \(선택\)" htmlFor=\{fid\("fingerprint"\)\}(?! required)/);
-  assert.match(ui, /rows=\{2\}[^>]*placeholder="SHA256:…"\s*className="min-h-0 w-full font-mono/);
-  assert.match(ui, /ssh-keygen -lf \/etc\/ssh\/ssh_host_ed25519_key\.pub/);
-  assert.match(ui, /connect`,\s*expected \? \{ expectedFingerprint: expected \} : \{\}\)/);
-  assert.match(ui, /서버 지문은 저장하지 않았어요/);
+test("ORB-220 creation wizard keeps fingerprint comparison optional and probes the saved source", () => {
+  const ui = readFileSync(new URL("../../ui/src/pages/observe-wizard.tsx", import.meta.url), "utf8");
+  const comparison = readFileSync(new URL("../../ui/src/components/fingerprint-match.tsx", import.meta.url), "utf8");
+  const steps = readFileSync(new URL("../../ui/src/lib/connect-steps.ts", import.meta.url), "utf8");
+  assert.match(comparison, /<details className="space-y-2">\s*<summary[^>]*>더 확실히 확인하기 \(선택\)/);
+  assert.match(comparison, /<Field label="서버 관리자나 AWS 가 알려 준 지문" htmlFor=\{id\} help=\{help\}>/);
+  assert.match(comparison, /className="min-h-0 w-full font-mono text-xs"\s*rows=\{3\}/);
+  assert.match(comparison, /ssh-keygen -lf \/etc\/ssh\/ssh_host_ed25519_key\.pub/);
+  assert.match(ui, /post<Source>\("\/api\/observe\/sources",[\s\S]*setupPending: true[\s\S]*await probe\(saved\.id, false\)/);
+  assert.match(ui, /supplied = f\.fingerprint \?\? ""[\s\S]*probeRequest\(read, supplied\)/);
+  assert.match(steps, /"fingerprint-mismatch", \{ text: "서버가 보낸 값이 붙여 넣은 값과 달라요\."/);
 });

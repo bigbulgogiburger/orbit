@@ -56,7 +56,7 @@ const DELIVERY: Record<string, StateMeta> = {
 };
 
 const KIND: Record<Kind, { label: string; hint: string; icon: typeof Send }> = {
-  telegram: { label: "Telegram", hint: "알림 + '보류' 버튼", icon: Send },
+  telegram: { label: "Telegram", hint: "알림 + '보류' 단추", icon: Send },
   slack: { label: "Slack", hint: "알림만(답 받기 없음)", icon: Hash },
   webhook: { label: "Webhook", hint: "JSON 으로 POST · 서명 선택", icon: Webhook },
 };
@@ -70,7 +70,7 @@ function channelHost(raw: string): string {
 /** 줄에 올릴 문제 표지 하나 - 펼치지 않아도 "보내면 실패하는" 채널을 알아보게. 비밀 없음 > 버튼 받기 오류 > 마지막 배송 > 시험 발송 순. */
 function channelProblem(ch: ChannelView): { tone: "bad" | "warn"; text: string; title?: string } | null {
   if (ch.secretEnv !== null && !ch.secretPresent) return { tone: "bad", text: "✕ 비밀 값 없음", title: "데몬 환경에 이 이름의 값이 없어요 - 지금 보내면 실패해요" };
-  if (ch.kind === "telegram" && ch.enabled && ch.pollError) return { tone: "bad", text: "✕ 버튼 받기 오류", title: ch.pollError };
+  if (ch.kind === "telegram" && ch.enabled && ch.pollError) return { tone: "bad", text: "✕ 단추 받기 오류", title: ch.pollError };
   const bad = (status: string | null | undefined, what: string) => {
     const m = status ? DELIVERY[status] : undefined;
     return m && (m.tone === "bad" || m.tone === "warn") ? { tone: m.tone, text: `${m.sym} ${what} ${m.text}` } : null;
@@ -91,7 +91,7 @@ const PLAIN_FIELD: FieldSpec = {
 
 function fieldsFor(kind: Kind): FieldSpec[] {
   const name: FieldSpec = { name: "name", label: "이름", required: true, hint: "꺼진 채로 만들어요. 시험 발송으로 확인한 뒤 켜세요.", placeholder: kind === "telegram" ? "내 텔레그램" : kind === "slack" ? "팀 채널" : "사내 수신기" };
-  const cap: FieldSpec = { name: "dailyCap", label: "하루 비긴급 상한", type: "number", value: "20", hint: "하루(UTC) 정보·주의 알림 상한이에요. 넘치면 하루 한 번 묶어 보내요. 긴급은 상한 밖." };
+  const cap: FieldSpec = { name: "dailyCap", label: "하루 알림 상한(긴급 제외)", type: "number", value: "20", hint: "하루(UTC) 정보·주의 알림 상한이에요. 넘치면 하루 한 번 묶어 보내요. 긴급 알림은 상한과 상관없이 보내요." };
   if (kind === "webhook")
     return [
       name,
@@ -172,10 +172,10 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
   return (
     <div className="space-y-2 rounded-lg bg-muted/50 p-3">
       <div className="flex items-center gap-1.5 text-xs font-semibold">
-        <UserPlus className="size-3.5" aria-hidden="true" /> 보류 버튼을 누를 수 있는 사람
+        <UserPlus className="size-3.5" aria-hidden="true" /> 보류 단추를 누를 수 있는 사람
       </div>
       {ch.allowList.length === 0 ? (
-        <p className="text-xs text-muted-foreground">아무도 없어요 - 허용 목록이 비면 메신저 버튼은 모두 거절돼요.</p>
+        <p className="text-xs text-muted-foreground">아무도 없어요 - 허용 목록이 비면 메신저 단추는 모두 거절돼요.</p>
       ) : (
         <ul className="space-y-1">
           {ch.allowList.map((e) => (
@@ -287,7 +287,7 @@ function CapEditor({ ch, onChange }: { ch: ChannelView; onChange: () => void }) 
   const ok = capWhy === null;
   return (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Field label="하루 비긴급 상한" htmlFor={`cap-${ch.id}`} error={badWhy}>
+      <Field label="하루 알림 상한(긴급 제외)" htmlFor={`cap-${ch.id}`} error={badWhy}>
       <Input {...fieldAria(`cap-${ch.id}`, { error: badWhy })} value={cap} onChange={(e) => setCap(e.target.value)} inputMode="numeric" className="h-7 w-16 text-center text-[13px] tnum" />
       </Field>
       <ActionButton size="sm" variant="ghost" className="rounded-md" disabled={!ok} disabledReason={capWhy} onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { config: { dailyCap: n } })} ok="상한을 바꿨어요" after={onChange}>
@@ -365,7 +365,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
         )}
         {ch.secretEnv !== null && !ch.secretPresent && <span className="w-full text-xs text-bad">데몬 환경에 이 이름의 값이 없어요 - 지금 보내면 실패해요. 'orbit up' 을 띄운 셸에 값을 넣고 다시 띄워 주세요.</span>}
         <Tone tone={full ? "warn" : "info"} className="tnum" title="오늘(UTC) 보낸 비긴급 알림 / 상한">
-          <BellRing className="size-3" aria-hidden="true" /> 오늘 {t.nonUrgentSent}/{t.cap}
+          <BellRing className="size-3" aria-hidden="true" /> 오늘 보낸 알림 {t.nonUrgentSent}/{t.cap}(긴급 제외)
         </Tone>
         {t.queued > 0 && <Tone tone="muted">묶음 대기 {t.queued}</Tone>}
         {t.urgentSent > 0 && <Tone tone="bad">긴급 {t.urgentSent}</Tone>}
@@ -398,7 +398,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
         )}
         {ch.kind === "telegram" && ch.enabled && (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground">버튼 받기</span>
+            <span className="text-xs text-muted-foreground">단추 받기</span>
             {ch.pollError ? <Tone tone="bad">✕ {ch.pollError}</Tone> : ch.polledAt ? <When iso={ch.polledAt} prefix="확인 " className="text-xs" /> : <span className="text-xs text-muted-foreground">데몬이 곧 시작해요</span>}
           </div>
         )}
@@ -435,7 +435,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
             className="ml-auto rounded-md text-bad hover:text-bad"
             onAct={() => del(`/api/channels/${enc(ch.id)}`)}
             confirmTitle="알림 채널을 지울까요?"
-            confirm={`알림 채널 '${ch.name}' 와 그 묶음 대기열·버튼 토큰을 지워요. 보낸 배송 기록은 알림에 남아요.`}
+            confirm={`알림 채널 '${ch.name}' 와 그 묶음 대기열·단추 토큰을 지워요. 보낸 배송 기록은 알림에 남아요.`}
             confirmLabel="지우기"
             danger
             ok={`알림 채널을 지웠어요: ${ch.name}` /* 실행 장소·트래커와 같은 끝 알림(ORB-329 15) */}

@@ -43,7 +43,7 @@ test("DA-1 merge 0건은 숨기고 큰 빈 상태는 하나, 접수와 적용 �
   const tree = list(0, []);
   assert.doesNotMatch(text(tree), /merge 결정/);
   assert.equal(nodes(tree).filter(n => n.type === "EmptyState" && !n.props.compact).length, 1);
-  assert.match(text(nodes(tree).find(n => n.type === "Notice")), /답은 접수예요\. 적용해야 효력이 생겨요\./);
+  assert.match(text(nodes(tree).find(n => n.type === "Notice")), /답하면 접수만 돼요\. 「적용」을 눌러야 효력이 생겨요\./);
 });
 
 test("DA-2 본문 해시는 표시 토큰만 나누고 저장된 글과 줄 순서를 보존한다", () => {

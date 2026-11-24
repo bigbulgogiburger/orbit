@@ -283,7 +283,7 @@ test("바깥 head 검사: 신뢰 없으면 EXTERNAL_HEAD 거절(검사 기록 �
   assert.equal((await externalHeadOf(app, { repoRoot: hc.bound?.repoRoot as string, commit: s.base, tree: treeOf(s.dir, s.base) })), null);
 });
 
-test("하트비트 자동 검사는 바깥 head 를 돌리지 않는다 - 무인 허용 카드가 적용돼 있어도 skipped(external_head) + 알림, 검사 기록 없음", async () => {
+test("하트비트 자동 검사는 바깥 head 를 돌리지 않는다 - 이 PC 무인 실행 허용 카드가 적용돼 있어도 skipped(external_head) + 알림, 검사 기록 없음", async () => {
   const w = hbWorld();
   unattendedCard(w);
   const gh = fakeGh();
@@ -491,7 +491,7 @@ test("CLI: orbit change add·list·show·refresh·remove - 그리고 orbit check
   after.db.close();
 });
 
-test("정기 점검(정책 명령)도 바깥 head 를 돌리지 않는다 - 감시 branch 머리가 받은 PR head 면 무인 허용 카드가 있어도 skipped(external_head) + 알림, run 없음(Codex r1)", async () => {
+test("정기 점검(정책 명령)도 바깥 head 를 돌리지 않는다 - 감시 branch 머리가 받은 PR head 면 이 PC 무인 실행 허용 카드가 있어도 skipped(external_head) + 알림, run 없음(Codex r1)", async () => {
   const c = clock(new Date("2026-10-13T09:00:00.000Z"));
   const w = hbWorld({ now: c.now });
   pinPolicy(w.home, w.root, policyText());

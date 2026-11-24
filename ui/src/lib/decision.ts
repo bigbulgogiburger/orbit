@@ -155,7 +155,7 @@ export function cardStatusOf(latest: VersionLike | undefined, viewHash: string |
 export type StatusText = { tone: "info" | "warn" | "ok" | "brand"; title: string; detail: string };
 
 /** 신원 미확인 승인의 이유 한 줄 — 게이트가 IDENTITY_UNVERIFIED 로 막는 것과 같은 말. */
-const UNVERIFIED_APPROVE = "신원을 확인하지 못한 답이라 적용해도 머지 게이트의 입력(승인)이 되지 않아요.";
+const UNVERIFIED_APPROVE = "신원을 확인하지 못한 답이라 적용해도 머지 게이트가 '사람 승인'으로 세지 않아요.";
 
 const answerName = (a: string | null) => (a === null ? "?" : (ANSWER[a] ?? a));
 
@@ -174,7 +174,7 @@ export function cardStatusText(s: CardStatus): StatusText {
         detail:
           s.answer === "reject"
             ? `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 머지 게이트가 이 tree 를 거절로 막아요.${s.identityVerified ? "" : " 신원을 확인하지 못한 답이지만 거절은 안전을 위해 그대로 막아요."}`
-            : `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 머지 게이트의 입력(승인)이 돼요 - 머지 허용은 게이트가 따로 판정해요.`,
+            : `'${answerName(s.answer)}' (v${s.version}). 지금 변경·정책 그대로라 이 변경의 '사람 승인' 조건이 채워졌어요. merge 할 수 있는지는 머지 게이트가 따로 봐요.`,
       };
     case "unverified":
       return { tone: "warn", title: "적용됨 · 효력 없음", detail: `'${answerName(s.answer)}' (v${s.version})은 ${UNVERIFIED_APPROVE} 다시 정하려면 새 카드를 받아 화면에서 답해 주세요.` };
@@ -299,7 +299,7 @@ export function gitApplyText(t: GitApplyTarget): string {
   const what =
     t.answer === "approve"
       ? t.identityVerified
-        ? "적용하면 이 tree 에 대한 머지 게이트의 입력(승인)이 돼요 - 머지 허용은 게이트가 따로 판정해요."
+        ? "적용하면 이 변경의 '사람 승인' 조건이 채워져요. merge 할 수 있는지는 머지 게이트가 따로 봐요."
         : UNVERIFIED_APPROVE
       : t.answer === "reject"
         ? "적용하면 머지 게이트가 이 tree 를 거절로 막아요."
@@ -394,7 +394,7 @@ export function approvalApplyText(a: ApprovalLike): { title: string; text: strin
         }
       : { title: "무인 로컬 실행을 끌까요?", text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 꺼져요 - 코드 실행은 사람이 누를 때만 해요. ${tail}` };
   }
-  return { title: asked, text: `${who} 적용하면 '${a.title}' 결정의 효과가 지금 생겨요. ${tail}` };
+  return { title: asked, text: `${who} 적용하면 '${a.title}' 결정의 효력이 지금 생겨요. ${tail}` };
 }
 
 // ── 역할로 끄는 버튼(ORB-208) — 표시용. 권한 검사는 서버가 한다(버튼을 꺼도 서버의 403 은 그대로). ──

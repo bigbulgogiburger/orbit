@@ -28,7 +28,7 @@ test("GET /api/heartbeat: ESTOP·틱·프로젝트별 담당 에이전트·무�
   const p = v.projects.find((x) => x.id === w.project.id);
   assert.deepEqual([p?.lead?.name, p?.unattended.ok, p?.currentRun, p?.strikes], [w.lead.name, false, null, 0]);
   // 이유에 다음 길이 있다(ORB-291 — 예전 '검사는 사람이 누르세요' 대신 무엇을 하면 풀리는지)
-  assert.match(p?.unattended.reason ?? "", /실행 환경을 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요/);
+  assert.match(p?.unattended.reason ?? "", /무인 실행 조건이 없어요\. 실행 환경을 docker 로 정하거나 이 PC 무인 실행을 허용해 주세요/); // ORB-432 F4: 무인 실행 조건 한 문장 + 다음 행동
   assert.deepEqual(v.wakes, []);
 });
 

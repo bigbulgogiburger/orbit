@@ -6,6 +6,7 @@ import { AppSidebar, navLabelOf } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { CreateDialogs } from "@/components/create-dialogs";
 import { PageHeader } from "@/components/common";
+import { DeployWizardPage } from "@/components/deploy-wizard";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { SessionBanner } from "@/components/session-banner";
 import { Toaster } from "@/components/toaster";
@@ -35,12 +36,16 @@ import { SkillDraftPage } from "@/pages/skill-draft";
 import { SkillsPage } from "@/pages/skills";
 import { SismPage } from "@/pages/sism";
 import { ExecPage } from "@/pages/exec";
+import { ExecAddPage } from "@/pages/exec-add";
 import { ChannelsPage } from "@/pages/channels";
 import { TrackersPage } from "@/pages/trackers";
 import { ObservePage } from "@/pages/observe";
+import { ObserveAddPage } from "@/pages/observe-wizard";
 import { ObserveTemplatePage } from "@/pages/observe-template";
 
 const TITLES: Record<string, string> = {
+  observeAdd: "모니터링",
+  execAdd: "실행 환경",
   home: "홈",
   approval: "승인 카드",
   project: "프로젝트",
@@ -72,6 +77,7 @@ function pageOf(r: RouteMatch): ReactNode {
     case "observe": return r.query.get("source")
       ? <ObserveTemplatePage sourceId={r.query.get("source")!} draftId={r.query.get("draft")} />
       : <ObservePage />;
+    case "observeAdd": return <ObserveAddPage query={r.query} />;
     case "home":
       return <HomePage />;
     case "approvals":
@@ -81,7 +87,9 @@ function pageOf(r: RouteMatch): ReactNode {
     case "projects":
       return <ProjectsPage />;
     case "project":
-      return <ProjectPage id={p.id!} />;
+      return r.query.get("deploy") === "add"
+        ? <DeployWizardPage projectId={p.id!} targetId={r.query.get("deployTarget")} requestedStep={r.query.get("step")} />
+        : <ProjectPage id={p.id!} />;
     case "repo":
       return <RepoPage id={p.id!} root={p.root!} range={repoRangeOf(r.query.get("head"), r.query.get("base"))} rangeProblem={rangeProblemOf(r.query.get("head"), r.query.get("base"))} initialTarget={branchOk(r.query.get("target")) ? r.query.get("target")! : ""} />;
     case "work":
@@ -114,6 +122,7 @@ function pageOf(r: RouteMatch): ReactNode {
       return <SismPage tab={r.query.get("tab") ?? ""} />;
     case "exec":
       return <ExecPage />;
+    case "execAdd": return <ExecAddPage query={r.query} />;
     case "channels":
       return <ChannelsPage />;
     case "trackers":
@@ -157,6 +166,9 @@ export function App() {
     main?.focus({ preventScroll: true });
     window.scrollTo({ top: 0 });
   }, [route.path]);
+  const viewKey = route.name === "observeAdd" || route.name === "execAdd" ? route.path
+    : route.name === "project" && route.query.get("deploy") === "add" ? route.path + "?deploy=add"
+    : route.path + "?" + route.query.toString();
   return (
     <TooltipProvider delayDuration={250}>
       <DirectoryProvider>
@@ -176,7 +188,7 @@ export function App() {
             <SessionBanner />
             <Topbar title={title} />
             <main id="view" tabIndex={-1} className="relative z-[1] mx-auto w-full max-w-[1280px] flex-1 px-4 pt-6 pb-16 outline-none lg:px-6">
-              <div key={route.path + "?" + route.query.toString()}>
+              <div key={viewKey}>
                 <ErrorBoundary>{pageOf(route)}</ErrorBoundary>
               </div>
             </main>

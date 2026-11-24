@@ -39,11 +39,10 @@ export function useConnectPaste(
       } else different.push(label);
     }
     if (changes.length) apply(Object.fromEntries(changes.map(change => [change.field, change.after])));
-    const text = [
-      ...(filled.length ? ["이렇게 알아들었어요: " + filled.join(" · ")] : []),
-      ...(different.length ? [different.join(" · ") + " 값이 달라요. 입력한 값을 유지했어요."] : []),
-      ...plan.notes,
-    ].join(" ");
+    const messages = [];
+    if (filled.length) messages.push(`이렇게 알아들었어요: ${filled.join(" · ")}`);
+    if (different.length) messages.push(`${different.join(" · ")} 값이 달라요. 입력한 값을 유지했어요.`);
+    const text = messages.concat(plan.notes).join(" ");
     setPreview({ field, text, changes });
   };
   const undo = () => {
@@ -52,13 +51,16 @@ export function useConnectPaste(
     apply(Object.fromEntries(original.map(change => [change.field, change.before])));
     setPreview(null);
   };
+  const insert = (field: string, text: string, parse: PasteParser) => {
+    if (text) show(field, parse(text) ?? { fields: {}, notes: ["붙여 넣은 글을 알아보지 못했어요. 이 칸에 맞는 값을 넣어 주세요."] }, false, "");
+  };
   const bind = (field: string, parse: PasteParser) => ({
     onFocus: () => { focused.current = { field, value: current(field) }; },
     onPaste: (e: ClipboardEvent<InputField>) => {
       const text = e.clipboardData.getData("text/plain");
       if (!text) return;
       e.preventDefault();
-      show(field, parse(text) ?? { fields: {}, notes: ["붙여 넣은 글을 알아보지 못했어요. 이 칸에 맞는 값을 넣어 주세요."] }, false, "");
+      insert(field, text, parse);
     },
     onBlur: (e: FocusEvent<InputField>) => {
       const text = e.currentTarget.value;
@@ -77,7 +79,7 @@ export function useConnectPaste(
     show(field, plan, true, "");
     return true;
   };
-  return { bind, guard, edit, reset, preview, undo };
+  return { bind, insert, guard, edit, reset, preview, undo };
 }
 
 export function ConnectPastePreview({ field, paste }: { field: string; paste: ReturnType<typeof useConnectPaste> }) {

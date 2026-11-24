@@ -12,6 +12,7 @@ import * as format from "../../ui/src/lib/format.ts";
 import { routeAgent } from "../../src/observe/group.ts";
 import { createAgent, listAgents } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
+import { connectPasteForTest } from "../helpers/connect-paste.ts";
 import { cleanup, memApp } from "./helpers.ts";
 
 test.after(cleanup);
@@ -19,6 +20,7 @@ test.after(cleanup);
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
 const { renderToStaticMarkup } = req("react-dom/server");
+const connectPaste = connectPasteForTest(req);
 const read = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
 const project = { id: "p1", name: "운영 프로젝트", archived: false };
@@ -32,6 +34,7 @@ const base = {
 
 const part = ({ children, title, description }: Record<string, unknown>) => React.createElement("div", {}, title, description, children);
 const parts = new Proxy({
+  PageHeader: ({ title, description, actions }: Record<string, unknown>) => React.createElement("header", {}, title, description, actions),
   StateBadge: ({ k, table }: { k: string; table: Record<string, { text: string }> }) => React.createElement("span", { "data-badge": k }, table[k]?.text),
   Field: ({ label, help, error, children, required }: Record<string, unknown>) => React.createElement("div", { "data-field": String(label) },
     React.createElement("label", {}, label, required ? " 필수" : ""), children,
@@ -39,36 +42,22 @@ const parts = new Proxy({
   Notice: ({ children, action }: Record<string, unknown>) => React.createElement("aside", {}, children, action),
   ActionButton: ({ children, disabled }: Record<string, unknown>) => React.createElement("button", { disabled }, children),
   When: ({ iso }: { iso: string }) => React.createElement("time", {}, iso),
-  Why: () => null,
+  Why: ({ why }: { why?: string }) => why ? React.createElement("p", {}, why) : null,
+  Button: ({ children, disabled }: Record<string, unknown>) => React.createElement("button", { disabled }, children),
   fieldAria: (id: string) => ({ id }),
 } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? part });
 
 type RenderAction = { children: unknown; disabled?: boolean; disabledReason?: string | null; onAct: () => Promise<unknown>; after?: (result: unknown) => void };
 function render(file: string, name: string, props: Record<string, unknown>, o: {
-  sources?: unknown[]; agents?: unknown[]; projects?: unknown[]; role?: string; states?: unknown[];
+  sources?: unknown[]; agents?: unknown[]; projects?: unknown[]; role?: string;
   clock?: { useNow: () => number; When: unknown };
-  onForm?: (submit: () => void) => void; onPost?: (...args: unknown[]) => unknown;
+  onPost?: (...args: unknown[]) => unknown;
   onAction?: (action: RenderAction) => void; onReload?: () => void;
 } = {}) {
   const module = { exports: {} as Record<string, unknown> };
-  let at = 0;
-  const extra = name === "AddSource" ? "\nexport { AddSource };" : "";
-  runInNewContext(transformSync(read(file) + extra, { loader: "tsx", format: "cjs", jsx: "automatic" }).code, {
+  runInNewContext(transformSync(read(file), { loader: "tsx", format: "cjs", jsx: "automatic" }).code, {
     module, exports: module.exports, window: { location: { hash: "" } }, requestAnimationFrame() {},
     require(key: string) {
-      if (key === "react") return { ...React, useState: (init: unknown) => {
-        const i = at++;
-        return [o.states && i in o.states ? o.states[i] : typeof init === "function" ? (init as () => unknown)() : init, (next: unknown) => {
-          if (o.onForm && o.states) o.states[i] = typeof next === "function" ? next(o.states[i]) : next;
-        }];
-      } };
-      if (key === "react/jsx-runtime" && o.onForm) {
-        const runtime = req(key);
-        return { ...runtime, jsxs: (type: unknown, args: { onSubmit?: (event: unknown) => void }, key?: unknown) => {
-          if (type === "form" && args.onSubmit) o.onForm!(() => args.onSubmit!({ preventDefault() {} }));
-          return runtime.jsxs(type, args, key);
-        } };
-      }
       if (key === "@/hooks/use-api") return { useNow: o.clock?.useNow ?? Date.now, useApi: (url: string | null) => ({ reload: () => o.onReload?.(), data: url === "/api/observe/sources" ? { sources: o.sources ?? [] } : undefined }) };
       if (key === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: o.projects ?? [project], agents: o.agents ?? [ops], projectOf: () => project }) };
       if (key === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null }) };
@@ -78,6 +67,7 @@ function render(file: string, name: string, props: Record<string, unknown>, o: {
         return o.onPost(...args);
       } };
       if (key === "@/pages/observe-template") return { CLOUD_NAMES: {}, CLOUD_CLI: {}, CliNotice: () => null, ReadOnlyCloudHelp: () => null, TemplateSourceSummary: () => null };
+      if (key === "@/components/connect-paste") return connectPaste;
       if (key === "@/components/observe-metrics") return { defaultMetrics: () => ({}), MetricFields: () => null, MetricSettings: () => null, MetricSummary: () => null };
       if (key === "@/components/common" && (o.clock || o.onAction)) {
         return new Proxy(parts, { get: (p, k) => {
@@ -343,46 +333,17 @@ test("ORB-367 다음 읽기 한 줄: 서버 시각이 있고 읽을 수 있을 �
   assert.equal(sourceBadge({ status: "stopped", lastReadAt: "x", readPaused: true }), "stopped", "멈춤(모두 멈춤으로 읽기가 막힘)을 쉬는 중으로 가리지 않는다(review2 O1-3)");
 });
 
-test("ORB-367 소스 추가: 필수 칸은 '필수' 표시 · 빈 칸 오류는 그 칸 아래 · 프로젝트 전 담당 칸은 꺼지고 이유", () => {
-  // useState 차례: open, step, f, metrics, error, fieldError, busy
-  const empty = { kind: "ssh", name: "", projectId: "", agentId: "", auto: "off", log: "journalctl", mode: "host", sudo: "off" };
-  const html = render("pages/observe.tsx", "AddSource", { done() {}, vault: { ok: true }, onNotice() {} }, {
-    projects: [project, { id: "p2", name: "둘째" }], states: [true, 1, empty, {}, "", { name: "소스 이름을 넣어 주세요", agentId: "모니터링 에이전트를 골라 주세요" }],
-  });
-  assert.match(html, /data-field="소스 이름"><label>소스 이름(?:<!-- -->)? 필수<\/label><div><\/div><p role="alert">소스 이름을 넣어 주세요<\/p>/);
-  assert.match(html, /data-field="모니터링 에이전트"><label>모니터링 에이전트(?:<!-- -->)? 필수<\/label>[\s\S]*?<p role="alert">모니터링 에이전트를 골라 주세요<\/p>/);
-  assert.match(html, /<li aria-current="step"[^>]*>1(?:<!-- -->)?\/3 (?:<!-- -->)?종류<\/li>/);
-  assert.doesNotMatch(html, /비밀 값은 시크릿 저장소에만 보내요/, "부제의 비밀 안내는 3단계 칸 도움말로 옮겼다");
-  // 오류가 없으면 프로젝트를 먼저 고르라는 도움말
-  const before = render("pages/observe.tsx", "AddSource", { done() {}, vault: { ok: true }, onNotice() {} }, {
-    projects: [project, { id: "p2", name: "둘째" }], states: [true, 1, empty, {}, "", {}],
-  });
-  assert.match(before, /data-field="모니터링 에이전트">[\s\S]*?<p>프로젝트를 먼저 골라 주세요<\/p>/);
-  const src = read("pages/observe.tsx");
-  assert.match(src, /noValidate/, "브라우저 풍선이 칸 아래 오류보다 먼저 가로채지 않게");
-  assert.match(src, /if \(Object\.keys\(empty\)\.length > 0\) return showErrors\(empty\);/);
-  assert.match(src, /document\.getElementById\(fid\(first\)\)\?\.focus\(\)/, "첫 빈 칸으로 초점");
-  // 지문 칸: 한 줄 전체·여러 줄·고정폭
-  assert.match(src, /rows=\{2\}[^>]*className="min-h-0 w-full font-mono/);
-});
-
-test("ORB-412 SSH wizard returns to the user field and makes no write for duplicate credentials", () => {
-  const password = "fixture-password-as-user";
-  const states = [true, 3, { kind: "ssh", projectId: project.id, agentId: ops.id, name: "fixture",
-    mode: "host", host: "example.invalid", port: "22", user: password, auth: "password", password,
-    log: "journalctl", target: "app", fingerprint: "" }, {}, "", {}, false];
-  let submit!: () => void;
-  let posts = 0;
-  const draw = () => render("pages/observe.tsx", "AddSource", { done() {}, vault: { ok: true }, onNotice() {} },
-    { states, onForm: fn => { submit = fn; }, onPost: () => { posts++; } });
-  draw();
-  submit();
-  const html = draw();
-  assert.equal(posts, 0);
-  assert.equal(states[1], 2);
-  assert.equal((states[2] as { user: string }).user, "");
-  assert.match(html, /data-field="사용자 이름">[\s\S]*?<p role="alert">사용자 이름과 SSH 비밀번호가 같아요/);
-  assert.ok(!html.includes(password));
+test("S4 모니터링은 진행 중 서버를 보여 주고 owner만 다음에 이어서 붙여요", () => {
+  const pending = { ...base, setupPending: true };
+  const owner = render("pages/observe.tsx", "ObservePage", {}, { sources: [pending] });
+  assert.match(owner, /붙이는 중[\s\S]*href="#\/observe\/new\?step=2&amp;source=src-1">이어서 붙이기/);
+  assert.doesNotMatch(owner, /지금 읽기<\/button>/);
+  for (const role of ["viewer", "approver"]) {
+    const html = render("pages/observe.tsx", "ObservePage", {}, { sources: [pending], role });
+    assert.match(html, /<button [^>]*disabled[^>]*> 소스 추가<\/button>/);
+    assert.match(html, /이 PC의 전체 owner가 서버를 붙일 수 있어요/);
+    assert.doesNotMatch(html, /href="#\/observe\/new|이어서 붙이기/);
+  }
 });
 
 test("ORB-367 담당 미리 고르기: 후보가 하나면 그것, 여럿이면 서버 routeAgent 와 같은 규칙, 못 고르면 비움", () => {
@@ -401,8 +362,8 @@ test("ORB-367 담당 미리 고르기: 후보가 하나면 그것, 여럿이면 
   assert.equal(defaultMonitorAgent([{ ...ops, role: "builder", reportsTo: null }], "p1"), "agt-ops", "후보가 하나면 규칙과 상관없이 그것");
   assert.equal(defaultMonitorAgent([{ ...ops, reportsTo: null }, { ...ops, id: "agt-2", reportsTo: null }], "p1"), "", "리드가 없으면 짐작하지 않는다");
   assert.equal(defaultMonitorAgent([ops, { ...ops, id: "agt-2" }, { id: "agt-lead", name: "lead", role: "lead", projectId: "p1", reportsTo: null, status: "paused", holds: [] }], "p1"), "", "멈춘 리드면 비움");
-  const src = read("pages/observe.tsx");
-  assert.match(src, /change\("agentId", defaultMonitorAgent\(dir\.agents, e\.target\.value\)\);/);
+  const src = read("pages/observe-wizard.tsx");
+  assert.match(src, /agentId: defaultMonitorAgent\(dir\.agents, value\)/);
 });
 
 test("ORB-367 명령 템플릿 화면의 지금 상태 줄 - 그 판·그 해시의 6단계가 모두 ✓ 일 때만 통과로 말한다", () => {

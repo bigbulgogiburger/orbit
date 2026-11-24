@@ -86,7 +86,7 @@ export function ApprovalsPage() {
     <div className="space-y-7">
       <PageHeader title="승인 카드" description="에이전트가 올린 결정에 답하고 적용해요." />
       <Notice tone="info">
-        답은 접수예요. 적용해야 효력이 생겨요.
+        답하면 접수만 돼요. 「적용」을 눌러야 효력이 생겨요.
         {(mergeCards === undefined || mergeCards > 0) && <>
           {" "}merge 결정{mergeCards === undefined ? "은" : ` ${mergeCards}건은`} 저장소 화면에서 답해요. <a href="#/?feed=decide" className="font-medium text-primary hover:underline">홈의 결정 보기</a>
         </>}
@@ -258,7 +258,7 @@ export function ApprovalPage({ id }: { id: string }) {
             <h2 className="text-base font-semibold">답하기</h2>
             <p className="text-xs text-muted-foreground">
               답할 수 있는 사람: {answererText(a.answerBy, a.projectId)}
-              {a.canAnswer !== true && " - 이 카드에는 답할 수 없어요. 답이 필요하면 그분께 부탁해 주세요."}
+              {a.canAnswer !== true && " - 이 카드에는 답할 수 없어요. 답이 필요하면 답할 수 있는 사람에게 부탁해 주세요."}
             </p>
             {answerOptions(a.options, a.recommend, (o) => (
                   <ActionButton
@@ -354,7 +354,7 @@ function CardBody({ a }: { a: Approval }) {
   return <div className="max-w-[72ch] space-y-4 text-sm">
     {view.rows.length > 0 && <KV rows={view.rows.map(([key, value]) => [key, <span className="whitespace-pre-wrap break-words">{hashText(value)}</span>])} />}
     {view.files && <table className="w-full table-fixed text-left text-xs">
-      <caption className="sr-only">모든 파일 · 경로 | 바이트 | sha256 앞 12자</caption>
+      <caption className="sr-only">파일 목록(경로 · 크기 · sha256 앞 12자)</caption>
       <thead><tr><th scope="col" className="w-2/5">경로</th><th scope="col">바이트</th><th scope="col">sha256 앞 12자</th><th scope="col">종류</th></tr></thead>
       <tbody>{view.files.map(([path, size, hash, role], i) =>
         <tr key={i} className="border-t border-border align-top [&>td]:py-1 [&>td]:[overflow-wrap:anywhere]">

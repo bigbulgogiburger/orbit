@@ -5,13 +5,14 @@ import test from "node:test";
 import { ARTIFACT_HINT, JENKINSFILE_EXAMPLE, JENKINS_NEEDS, PIPELINE_FIRST_RUN, TOKEN_HOW } from "../../ui/src/lib/deploy-guide.ts";
 
 const src = readFileSync(new URL("../../ui/src/components/deploy.tsx", import.meta.url), "utf8");
+const wizard = readFileSync(new URL("../../ui/src/components/deploy-wizard.tsx", import.meta.url), "utf8");
 
-test("ORB-222 새 대상 저장에 성공하면 창을 닫고 값을 비운다 - 새 편집기를 열쇠(key)로 다시 만든다", () => {
-  assert.match(src, /onSaved\?\.\(\);reload\(\);/, "저장 성공 뒤 onSaved 를 부르지 않는다");
-  assert.match(src, /<TargetEditor key=\{"new:"\+fresh\} projectId=\{projectId\} reload=\{reload\} actionVariant=\{actionVariant\} onSaved=\{\(\)=>setFresh\(n=>n\+1\)\}\/>/);
-  // 저장 실패(CONFLICT 등)면 onSaved 를 부르지 않는다 — 같은 try 안, api 다음 줄이다.
-  const i = src.indexOf("onSaved?.();reload();");
-  assert.ok(src.lastIndexOf("try{", i) > src.lastIndexOf("catch(e)", i), "onSaved 가 try 밖에 있다");
+test("ORB-222 새 대상 저장 성공 뒤에만 끝 화면으로 가고 새 마법사 링크는 빈 양식을 연다", () => {
+  assert.match(wizard, /const final = await post<JenkinsVerification>[^\n]+expectedConfigHash[^\n]+;\s*if \(!active\.current\) return;\s*setCompleted\(final\);\s*setDraft\(final\);\s*bumpChange\(\);\s*go\(4\);\s*\} catch/);
+  assert.match(wizard, /step === 4 && completed && <ConnectWizard/);
+  assert.match(src, /href=\{deployWizardHref\(projectId\)\}><Plus\/> 배포 대상 추가/);
+  assert.match(wizard, /const \[name, setName\] = useState\(initialTarget\?\.name \?\? ""\);/);
+  assert.match(wizard, /token\.current\.value = "";[\s\S]*?const \{ version \}:/);
 });
 
 test("ORB-222 대상마다 '끄기'(전체 owner·잠금이면 못 누름), 꺼진 대상은 기본 목록에서 빠지고 '꺼진 대상' 접힘에 '다시 켜기'", () => {
@@ -26,8 +27,9 @@ test("ORB-222 대상마다 '끄기'(전체 owner·잠금이면 못 누름), 꺼�
   assert.match(src, /const usable=targets\.filter\(t=>t\.enabled&&!t\.archived&&!t\.deleting\);/);
 });
 
-test("ORB-221 배포 대상 추가 창에만 Jenkins 준비 안내 - 필요한 것·토큰·Freestyle·Pipeline 예시(복사)·첫 빌드 함정", () => {
-  assert.match(src, /\{!target&&<JenkinsGuide\/>\}/);
+test("ORB-221 새 배포 대상 마법사 로그인 단계에만 Jenkins 준비 안내 - 필요한 것·토큰·Freestyle·Pipeline 예시(복사)·첫 빌드 함정", () => {
+  assert.match(wizard, /step === 2 && <ConnectWizard[\s\S]+?<JenkinsGuide \/>/);
+  assert.doesNotMatch(src, /<JenkinsGuide\s*\/>/);
   assert.match(src, /navigator\.clipboard\?\.writeText\(JENKINSFILE_EXAMPLE\)/);
   const needs = JENKINS_NEEDS.join("\n");
   for (const must of ["ORBIT_DEPLOYMENT_ID", "ORBIT_COMMIT", "lastBuiltRevision", "ExtendedRead", "Job/Build", "{\"commit\":\"<40자>\"}"]) assert.ok(needs.includes(must), must);
@@ -39,6 +41,7 @@ test("ORB-221 배포 대상 추가 창에만 Jenkins 준비 안내 - 필요한 �
 test("ORB-221 artifact 칸 옆에 무엇을 확인하는지·비우면 무엇을 모르게 되는지·예시 JSON", () => {
   assert.match(src, /<Field label="앱 검증 artifact 경로" htmlFor=\{id\+"artifact"\} help=\{ARTIFACT_HINT\}/);
   assert.match(src, /fieldAria\(id\+"artifact",\{help:true\}\)/);
+  assert.match(wizard, /<Field label="앱 확인 파일"[^>]*help=\{ARTIFACT_HINT\}/);
   assert.match(ARTIFACT_HINT, /비우면/);
   assert.match(ARTIFACT_HINT, /앱 검증 미설정/);
   assert.ok(ARTIFACT_HINT.includes("{\"commit\":\"<40자>\"}"));
