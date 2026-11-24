@@ -133,7 +133,7 @@ test("ORB-183-wiring: 접수와 적용은 별도 단계이고 보류를 승인 �
 });
 test("ORB-183-wiring: 저장소 카드도 접수·적용을 나누고 승인 외의 완료는 경고로 보여요", () => {
   const s = ui("pages/repo.tsx");
-  assert.match(s, /action: repoAction\(\{/);
+  assert.match(s, /const action = repoAction\(\{[^]*?\}\);[^]*?\n      action,\n    \};/);
   assert.match(s, /step: "receive"/);
   assert.match(s, /step: "apply"/);
   assert.match(s, /done: answer !== "approve"[^\n]*tone: "warn"/);

@@ -63,6 +63,7 @@ export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, 
   const deploy = card.kind === "deploy" && answer === "approve";
   const observe = card.kind === "observe-action" && answer === "approve";
   const skill = card.kind === "skill-activate" && answer === "approve";
+  const timeConfirm = card.kind === "time-confirm" && answer === "approve";
   const { reason: executionBlock, retry } = useObserveExecutionBlock(card, observe && card.canApply === true && session?.person.role !== "viewer");
   const live = useRef({ card, estop, executionBlock, role: session?.person.role });
   live.current = { card, estop, executionBlock, role: session?.person.role };
@@ -72,6 +73,8 @@ export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, 
     label: "배포 요청", title: `${target}에 배포를 요청할까요?`, body: "배포 요청은 되돌릴 수 없어요.",
   } : observe ? {
     label: "한 번 실행", title: "지금 서버에서 한 번 실행할까요?", body: "서버 명령 실행은 되돌릴 수 없어요.",
+  } : timeConfirm ? {
+    label: "확정", title: "공수 기록을 확정할까요?", body: "확정한 공수 기록은 고칠 수 없어요.",
   } : undefined;
   const execLabel = observe ? "지금 한 번 실행" : "";
   const primaryLabel = card.status === "answered" ? "이어서 적용"
@@ -93,6 +96,7 @@ export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, 
     const selectedEffect = card.options.find(option => option.answer === value)?.effect;
     const apply = { step: "apply", text: mode === "deploy" ? "커밋과 배포 설정을 다시 확인해요"
       : skill && value === "approve" ? "꾸러미가 그대로면 스킬을 켜요"
+        : timeConfirm && value === "approve" ? "이 카드에 나온 공수 기록만 확정해요"
         : mode === undefined && selectedEffect ? effectText(selectedEffect) : "조건이 그대로면 답을 적용해요" } as const;
     const effect = { step: "execute", text: mode === "deploy" ? "Jenkins에 한 번 요청해요" : "서버 명령을 한 번 실행해요" } as const;
     return {

@@ -63,7 +63,7 @@ export const setReaderBlock = (f: (reader: string | null) => string | null) => {
   readerBlock = f;
 };
 
-export async function api<T = unknown>(method: string, path: string, body?: unknown, opts?: { anyReader?: boolean }): Promise<T> {
+export async function api<T = unknown>(method: string, path: string, body?: unknown, opts?: { anyReader?: boolean; signal?: AbortSignal }): Promise<T> {
   const mutating = method !== "GET";
   const blocked = mutating ? mutationBlock() : null;
   if (blocked !== null) throw new ApiError(403, { code: "SESSION_CHANGED", message: blocked });
@@ -74,7 +74,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   }
   let r: Response;
   try {
-    r = await fetch(path, { method, headers, credentials: "same-origin", body: mutating ? JSON.stringify(body ?? {}) : undefined });
+    r = await fetch(path, { method, headers, credentials: "same-origin", body: mutating ? JSON.stringify(body ?? {}) : undefined, signal: opts?.signal });
   } catch (e) {
     throw networkErrorOf(e);
   }
@@ -84,6 +84,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   try {
     v = await r.json();
   } catch {
+    if (r.ok) opts?.signal?.throwIfAborted();
     v = null;
   }
   if (r.status === 401) {
@@ -95,7 +96,7 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   return v as T;
 }
 
-export const get = <T = unknown>(p: string) => api<T>("GET", p);
+export const get = <T = unknown>(p: string, signal?: AbortSignal) => api<T>("GET", p, undefined, { signal });
 /** 지금 이 브라우저 쿠키의 세션 — 다른 탭에서 로그인이 바뀌었는지 보려고 읽으니 응답 주인 검사를 건너뛴다(ORB-276). */
 export const readSession = <T = unknown>() => api<T>("GET", "/api/session", undefined, { anyReader: true });
 export const post = <T = unknown>(p: string, b?: unknown) => api<T>("POST", p, b);

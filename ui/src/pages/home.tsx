@@ -190,7 +190,7 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
 }
 
 function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): FeedItem[] {
-  const att = [...dir.attention?.items ?? [], ...dir.attention?.readOnlyDecisions ?? []];
+  const att = dir.attention?.items ?? [];
   const { monitoringHrefs, noteIds } = feedSkips(dir, att, notes);
   const items = att
     .filter((i) => i.workOrigin !== "monitoring" && !unknownWorkOrigin(i))
@@ -353,12 +353,12 @@ function QueueBadge({ state, text }: { state: string; text?: string }) {
   return <StateBadge k={state} table={queueStates} className={cn("queue-badge", state === "open" && "queue-badge-open")} text={text} />;
 }
 
-function DecisionRow({ item, primary = false }: { item: FeedItem; primary?: boolean }) {
+function DecisionRow({ item, primary = false, readOnly = false }: { item: FeedItem; primary?: boolean; readOnly?: boolean }) {
   const dir = useDir();
   const kind = item.decisionKind;
   const Icon = kind ? decisionIcons[kind] : TriangleAlert;
   const state = item.attKind === "decide" ? "open" : item.attKind === "apply" ? "answered" : item.attKind ?? "alert";
-  const action = queueAction(item);
+  const action = readOnly ? (item.href ? { href: item.href, text: "보기" } : undefined) : queueAction(item);
   const author = item.author;
   const who = author.kind === "agent" ? author.agent.name : author.kind === "person" ? `${author.name} 님` : "Orbit";
   const project = dir.projectOf(item.projectId)?.name;
@@ -519,7 +519,8 @@ export function HomePage() {
   const attFailed = (att === undefined && dir.attentionError != null) || (att !== undefined && dir.attentionStale === true);
   const attLoading = att === undefined && !attFailed;
   const num = (n: number): number | null | undefined => (changed || attFailed ? null : attLoading ? undefined : n);
-  const waitingItems = changed || attFailed ? [] : [...att?.items ?? [], ...att?.readOnlyDecisions ?? []];
+  const waitingItems = changed || attFailed ? [] : att?.items ?? [];
+  const readOnlyDecisions = changed || attFailed ? [] : att?.readOnlyDecisions ?? [];
   const unknownRows = waitingItems.filter(unknownWorkOrigin).map((i, idx) => attentionFeedItem(i, idx, dir, estop));
   const waiting = decideRows.length + blockedRows.length + alertRows.length + unknownRows.length;
   const waitingCount = homeWaitingCount(waitingItems);
@@ -694,6 +695,14 @@ export function HomePage() {
             </section>
           )}
           {!showQueue && <MonitoringGroup waiting={waitingItems} />}
+          {showQueue && showDecisions && readOnlyDecisions.length > 0 && (
+            <ListGroup title="볼 수 있는 결정" count={readOnlyDecisions.length}>
+              {readOnlyDecisions.map((item, index) => {
+                const row = attentionFeedItem(item, index, dir, estop);
+                return <DecisionRow key={row.key} item={row} readOnly />;
+              })}
+            </ListGroup>
+          )}
 
           {filter === "all" && !changed && <>
             {(first || done) && <HomeSetup collapsed={collapsedSetup}>

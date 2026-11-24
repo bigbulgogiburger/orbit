@@ -18,9 +18,9 @@ import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } fro
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { enc, get, post } from "@/lib/api";
-import { FIX_LABEL, checkFailText, gapText, gapView, headerPrimary, humanApproveWhy, isNoPolicy } from "@/lib/check-help";
+import { FIX_LABEL, checkFailText, gapText, gapView, headerPrimary, isNoPolicy } from "@/lib/check-help";
 import { ANSWERED_ELSEWHERE, type AnswerMark, type RepoRange, aiReviewTitle, answeredElsewhere, decideWhy, noDecisionOf, priorAnswerNote, cardStatusOf, cardStatusText, gitApplyTargetOf, gitApplyText, needIssue, openCardLead, recommendVisible, otherBadgeKey, rangeUrl, repoRangeOf, staleText, versionBadgeKey, versionLine, waitingCards } from "@/lib/decision";
-import { type GateRefusal, type MergeGate, type MergeResult, MERGED_NOW_MS, branchName, gateForCard, keepMergedNow, mergedCardState, canSubmitMerge, needsHuman, nothingToMerge, shownGate, keepRefusal, refusalFor, type GateRefusals } from "@/lib/merge-gate";
+import { type GateRefusal, type MergeGate, type MergeResult, MERGED_NOW_MS, branchName, gateForCard, keepMergedNow, mergedCardState, canSubmitMerge, nothingToMerge, shownGate, keepRefusal, refusalFor, type GateRefusals } from "@/lib/merge-gate";
 import { focusSection } from "@/lib/focus-section";
 import { ANSWER, recommendLine, STATE } from "@/lib/labels";
 import { bumpChange, mergeRequests, sessionStore, toast, useStore, withMergeRequest } from "@/lib/store";
@@ -310,8 +310,6 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const branch = branchName(executableGate?.targetRef ?? (target || "main"));
   const decisionAnswer = applyTarget?.answer ?? "approve";
   const mergeAnswer = decisionAnswer === "approve";
-  const humanScope = needsHuman(executableGate) && humanApproveWhy(executableGate?.evidence?.check) === null
-    ? "변경 전체(diff)를 직접 읽었어요" : undefined;
   const hideReady = noDecision !== null || st.kind === "effective" || st.kind === "recorded";
   const blocked = viewBlock ?? (!hideReady && !canAnswer && applyTarget === null ? stText.detail : null);
   const confirmMerge = { title: `${branch} 에 merge 할까요?`, body: "merge는 되돌릴 수 없어요.", label: "merge" };
@@ -321,25 +319,26 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const choice = (answer: string, label: string, execute: boolean): OneActChoice => {
     const record = { step: "receive", text: answer === "approve" ? "승인을 기록해요" : "답을 기록해요" } as const;
     const apply = { step: "apply", text: "변경과 검사 기록이 그대로인지 확인하고 답을 적용해요" } as const;
-    const merge = { step: "execute", text: humanScope ? `변경 전체를 직접 읽은 기록을 남기고 ${branch} 에 합쳐요` : `${branch} 에 합쳐요` } as const;
+    const action = repoAction({
+      base, card: c, range, answer, merge: execute ? executableGate : undefined, current: () => live.current.card,
+      currentTarget: () => live.current.target, why: () => live.current.why,
+      withMerge: (seen, run) => withMergeRequest(base, seen, run),
+      onMerge: r => {
+        setCombinedMerge(r);
+        if (gate.data?.targetRef === r.targetRef) setMergedNow({ before: gate.data, until: Date.now() + MERGED_NOW_MS });
+      },
+      onReceipt: ok => { sentByMe.current = ok !== false; if (ok) rememberTime("received"); },
+      onApplied: () => rememberTime("applied"),
+      refresh: () => { refresh(); gateRead.reload(); },
+    });
+    const merge = { step: "execute", text: action.requiresHumanReview ? `읽은 범위를 기록하고 ${branch} 에 합쳐요` : `${branch} 에 합쳐요` } as const;
     return {
       label,
       done: answer !== "approve" ? { title: answer === "hold" ? "보류를 기록했어요." : "선택한 답을 기록했어요.", tone: "warn" } : undefined,
       plan: execute ? (applyTarget ? [apply, merge] : [record, apply, merge]) : (applyTarget ? [apply] : [record, apply]),
       executeOnly: execute ? { label: `${branch} 에 merge`, confirm: confirmMerge } : undefined,
       disabledReason: execute && !executableGate ? gate.error ? "merge 판정을 읽지 못했어요. 다시 읽어 주세요." : "merge 판정을 확인하고 있어요." : null,
-      action: repoAction({
-        base, card: c, range, answer, merge: execute ? executableGate : undefined, humanScope, current: () => live.current.card,
-        currentTarget: () => live.current.target, why: () => live.current.why,
-        withMerge: (seen, run) => withMergeRequest(base, seen, run),
-        onMerge: r => {
-          setCombinedMerge(r);
-          if (gate.data?.targetRef === r.targetRef) setMergedNow({ before: gate.data, until: Date.now() + MERGED_NOW_MS });
-        },
-        onReceipt: ok => { sentByMe.current = ok !== false; if (ok) rememberTime("received"); },
-        onApplied: () => rememberTime("applied"),
-        refresh: () => { refresh(); gateRead.reload(); },
-      }),
+      action,
     };
   };
   const recorded = decisionTimes?.key === decisionKey ? decisionTimes : undefined;

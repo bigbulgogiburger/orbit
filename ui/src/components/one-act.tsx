@@ -1,13 +1,15 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Notice, Why } from "@/components/common";
 import { OrbitTrack, type OrbitTrackProps } from "@/components/orbit-track";
-import { createOneAct, type OneActAction, type OneActState, type OneActStep } from "@/lib/one-act";
+import { createOneAct, HUMAN_REVIEW_SCOPE_MAX, humanReviewWhy, type HumanReview, type OneActAction, type OneActState, type OneActStep } from "@/lib/one-act";
 import type { ConfirmText } from "@/lib/confirm";
 import { SESSION_CHANGED_REASON } from "@/lib/session-change";
 import { sessionChangeStore, useStore } from "@/lib/store";
@@ -67,6 +69,7 @@ const APPLIED_CHANGED_COPY = { title: "답을 적용했어요.", detail: "카드
 const CHANGED_PARTIAL_COPY = { title: "답만 기록됐어요.", detail: "카드가 바뀌었어요. 바뀐 내용을 보고 다시 정해 주세요." };
 const UNCERTAIN_PARTIAL_COPY = { title: "답이 기록됐어요.", detail: "그다음 일의 결과는 아직 확인하지 못했어요." };
 const CONFIRM_WAIT_MS = 8000;
+const EMPTY_REVIEW: HumanReview = { read: false, scope: "" };
 
 function evidenceChange(before: ConfirmationView | undefined, after: ConfirmationView): string {
   if (before?.evidence && after.evidence) {
@@ -115,7 +118,9 @@ export function OneAct({
   const [checkedView, setCheckedView] = useState<ConfirmationView>();
   const [slowConfirmation, setSlowConfirmation] = useState(false);
   const [elapsed, setElapsed] = useState(0);
+  const [humanReview, setHumanReview] = useState(EMPTY_REVIEW);
   const reasonId = useId();
+  const reviewId = useId();
   const opener = useRef<HTMLButtonElement>(null);
   const resumeButton = useRef<HTMLButtonElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
@@ -142,7 +147,9 @@ export function OneAct({
   const identityChanged = asking && reviewView.id !== undefined && seen?.id !== reviewView.id;
   const confirmHash = asking ? identityChanged ? null : reviewView.viewHash ?? seen?.viewHash ?? null : viewHash;
   const changed = asking && (state.changed || identityChanged || (reviewView.viewHash !== null && seen?.viewHash !== reviewView.viewHash));
-  const confirmBlocked = changed || confirmationPending || !viewHash || Boolean(activeReason);
+  const needsReview = choice.action.requiresHumanReview === true;
+  const reviewReason = needsReview ? humanReviewWhy(humanReview) : null;
+  const confirmBlocked = changed || confirmationPending || !viewHash || Boolean(activeReason || reviewReason);
   const canResume = machine.canResume(viewHash);
   const resumeChanged = state.status === "partial" && state.canResume && !canResume;
   const canExecute = machine.canExecute(viewHash);
@@ -155,9 +162,10 @@ export function OneAct({
     else if (resumeChanged) partialCopy = CHANGED_PARTIAL_COPY;
     else if (!state.canResume) partialCopy = UNCERTAIN_PARTIAL_COPY;
   }
-  const copy = status === "ready" ? state.notice === "not-recorded" ? NOT_RECORDED_COPY : undefined
+  const copy: ResultCopy | undefined = status === "ready" ? state.notice === "not-recorded" ? NOT_RECORDED_COPY : undefined
     : status === "confirming" || status === "sending" ? undefined
-      : (status === "done" ? choice.done : undefined) ?? resultCopy?.[status] ?? partialCopy ?? RESULT_COPY[status];
+      : status === "unreadable" && state.feedback ? { title: state.feedback.text } :
+        (status === "done" ? choice.done : undefined) ?? resultCopy?.[status] ?? partialCopy ?? RESULT_COPY[status];
 
   useLayoutEffect(() => machine.cardChanged(confirmHash), [machine, confirmHash, status]);
   useEffect(() => {
@@ -197,6 +205,7 @@ export function OneAct({
     if (reason || next.disabledReason || machine.state.status !== "ready") return;
     opener.current = button;
     setCheckedView(undefined);
+    setHumanReview(EMPTY_REVIEW);
     setSelection({ slot, choice: next, confirm: config, seen: currentView });
     void machine.press(viewHash, next.action, config !== undefined);
   }
@@ -262,6 +271,7 @@ export function OneAct({
                 if (activeReason) return;
                 opener.current = e.currentTarget;
                 setCheckedView(undefined);
+                setHumanReview(EMPTY_REVIEW);
                 setSelection({ slot: selection?.slot ?? "primary", choice, confirm, seen: currentView });
                 void machine.resume(viewHash, confirm !== undefined);
               }}>이어서 적용</Button>
@@ -273,6 +283,7 @@ export function OneAct({
                 if (activeReason || !machine.canExecute(viewHash)) return;
                 opener.current = e.currentTarget;
                 setCheckedView(undefined);
+                setHumanReview(EMPTY_REVIEW);
                 setSelection({ slot: selection?.slot ?? "primary", choice, confirm: execution.confirm, seen: currentView });
                 machine.continueExecution(viewHash);
               }}>{execution.label}</Button>
@@ -306,18 +317,32 @@ export function OneAct({
               <AlertDialogDescription className="text-pretty">{confirm.body}</AlertDialogDescription>
             </AlertDialogHeader>
             <div className="rounded-lg bg-muted px-3 py-2.5"><PlanList plan={remaining} /></div>
+            {needsReview && !changed && <div className="space-y-2 text-sm">
+              <label htmlFor={reviewId + "-read"} className="flex min-h-8 items-center gap-2">
+                <Checkbox id={reviewId + "-read"} checked={humanReview.read}
+                  onCheckedChange={read => setHumanReview(previous => ({ ...previous, read: read === true }))} />
+                변경을 직접 읽었어요
+              </label>
+              <label htmlFor={reviewId + "-scope"} className="block">읽은 범위</label>
+              <Input id={reviewId + "-scope"} value={humanReview.scope} maxLength={HUMAN_REVIEW_SCOPE_MAX}
+                onChange={e => {
+                  const scope = e.target.value;
+                  setHumanReview(previous => ({ ...previous, scope }));
+                }} />
+            </div>}
             {changed && <Notice tone="warn">
               <b>카드가 바뀌어서 멈췄어요.</b>
               <p>{evidenceChange(seen, reviewView)}</p>
             </Notice>}
             {!changed && (slowConfirmation ? <p role="status" className="text-sm">확인이 오래 걸려요. 닫고 카드를 다시 열어 주세요.</p>
-              : <Why why={activeReason} />)}
+              : <Why id={reviewId + "-reason"} why={activeReason ?? reviewReason} />)}
             <AlertDialogFooter className="grid grid-cols-2 min-[480px]:flex min-[480px]:justify-end">
               <AlertDialogCancel onClick={changed && onReviewChange ? () => {
                 viewChangeClicked.current = true;
                 onReviewChange();
               } : undefined}>{changed ? "바뀐 내용 보기" : slowConfirmation ? "닫기" : "취소"}</AlertDialogCancel>
               <AlertDialogAction variant="destructive" disabled={!asking || confirmBlocked}
+                aria-describedby={reviewReason && !changed && !slowConfirmation ? reviewId + "-reason" : undefined}
                 onClick={e => {
                   if (confirmBlocked || machine.state.status !== "confirming" || machine.state.changed) {
                     e.preventDefault();
@@ -325,7 +350,7 @@ export function OneAct({
                   }
                   machine.cardChanged(confirmHash);
                   if (machine.state.changed) e.preventDefault();
-                  else void machine.confirm(confirmHash);
+                  else void machine.confirm(confirmHash, needsReview ? humanReview : undefined);
                 }}>{confirm.label}</AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

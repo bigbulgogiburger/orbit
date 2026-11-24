@@ -1,9 +1,9 @@
 // 읽기 훅 — 처음엔 skeleton, 서버가 "바뀌었다"를 알리면(SSE) 조용히 다시 읽는다(보던 데이터는 그대로 두고 바꿔 끼운다).
 // 같은 주소의 읽기는 화면 전체에서 나눠 쓰고, 끝나지 않은 요청 위에 새 요청을 쌓지 않는다(createReader, ORB-369).
 // React 가 폼 입력 상태를 따로 들고 있으므로, 다시 읽어도 쓰던 글은 지워지지 않는다.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, get } from "@/lib/api";
-import { changeStore, sessionChangeStore, useStore } from "@/lib/store";
+import { changeStore, sessionChangeStore } from "@/lib/store";
 
 /** refreshing: 보던 데이터를 둔 채 다시 읽는 중(ORB-208) — 처음 읽기(loading)와 따로. */
 export type ApiState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refreshing: boolean; reload: () => void; readOrder?: number };
@@ -80,7 +80,14 @@ export const nextReadOrder = () => ++readOrder;
 const reader = createReader(async (path) => {
   const order = nextReadOrder();
   const readAt = Date.now();
-  return { data: await get(path), readOrder: order, readAt };
+  const deadline = path === "/api/deploy/targets" || path.startsWith("/api/deploy/targets?") ? AbortSignal.timeout(8000) : undefined;
+  try {
+    const data = deadline ? await get(path, deadline) : await get(path);
+    return { data, readOrder: order, readAt };
+  } catch (error) {
+    if (deadline?.aborted && !(error instanceof ApiError)) throw new Error("배포 대상 응답이 늦어요.");
+    throw error;
+  }
 }, isHidden);
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
@@ -88,8 +95,27 @@ if (typeof document !== "undefined") {
   });
 }
 
+let activityTick = 0;
+const activitySubscribers = new Set<() => void>();
+
+export function bumpActivity() {
+  activityTick++;
+  for (const notify of activitySubscribers) notify();
+}
+
+// Activity also needs global changes, including run completion. Its reader epoch advances on either signal.
+const activityChange = {
+  get: () => changeStore.get() + activityTick,
+  subscribe(notify: () => void) {
+    activitySubscribers.add(notify);
+    const unsubscribe = changeStore.subscribe(notify);
+    return () => { activitySubscribers.delete(notify); unsubscribe(); };
+  },
+};
+
 export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number; attemptAt?: number; recheck: () => void } {
-  const tick = useStore(changeStore);
+  const signal = path === "/api/activity" ? activityChange : changeStore;
+  const tick = useSyncExternalStore(signal.subscribe, signal.get, signal.get);
   const [result, setResult] = useState<{
     path: string | null; data: T | undefined; error: ApiError | Error | null; readOrder?: number; readAt?: number;
   }>({ path: null, data: undefined, error: null });

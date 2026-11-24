@@ -10,8 +10,10 @@ import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import { branchName } from "../../ui/src/lib/merge-gate.ts";
 import { DEPLOY_REQUEST_CONFIRM } from "../../ui/src/lib/confirm.ts";
 import { fieldAria } from "../helpers/field-mock.ts";
+import { apiHarness } from "../helpers/use-api-mock.ts";
 import { ApiError } from "../../ui/src/lib/api.ts";
 import { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "../../ui/src/lib/deploy-guide.ts";
 
@@ -118,6 +120,7 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
       if (n === "@/lib/deploy-guide") return guide;
       if (n === "@/lib/deploy-wizard") return deployWizard;
       if (n === "@/lib/deploy-text") return deployText;
+      if (n === "@/lib/merge-gate") return { branchName };
       if (n === "@/lib/empty") return empty;
       if (n === "@/lib/form-why") return formWhy;
       if (n === "@/components/connect-paste") return {
@@ -147,6 +150,10 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
       for (const run of effects.splice(0)) run();
       return tree;
     },
+    renderFollow() {
+      index=0;
+      return module.exports.FollowOnDeploy({ projectId: "p", root: "root", targetRef: "refs/heads/main", commit: "merged", pushed: true });
+    },
   };
 }
 
@@ -172,6 +179,63 @@ test("DA-4 실제 요청 양식은 대상 미리 고름·빈 이유·이름 연�
 
 const fn = (n: Node, name: string) => typeof n.type === "function" && n.type.name === name;
 
+test("RF1 MC: merge 뒤 배포 대상 읽기가 늦으면 이유와 다시 읽기를 보여 줘요", () => {
+  let retries = 0;
+  const failed = { data: undefined, error: new Error("배포 대상 응답이 늦어요."), reload() { retries++; } };
+  const queries = { "/api/deploy/targets?projectId=p": failed };
+  const panel = nodes(requestHarness(queries).renderPanel({ root: "root" }));
+  const error = panel.find(n => n.type === "ErrorState");
+  assert.ok(error);
+  assert.equal(error.props.error, failed.error);
+  error.props.onRetry();
+  assert.equal(retries, 1);
+  assert.equal(panel.some(n => n.children.includes("배포 대상을 읽는 중이에요…")), false);
+
+  const follow = requestHarness({
+    "/api/deploy/targets?projectId=p": { ...failed, data: {
+      targets: [{ id: "staging", name: "Staging", enabled: true, parameters: {} }], canApprove: true,
+    } },
+    "/api/projects/p/repos/root/push": { error: null, data: {
+      state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin",
+    } },
+  });
+  assert.equal(nodes(follow.renderFollow()).find(n => n.type === "ActionButton")?.props.disabled, true);
+});
+
+test("RF1 MC: 1초마다 활동 알림이 와도 merge 뒤 두 배포 칸이 조회 한 번으로 열려요", async () => {
+  const h = apiHarness();
+  const targetPath = "/api/deploy/targets?projectId=p";
+  const activityPath = "/api/activity";
+  const panelRead = h.mount(), followRead = h.mount(), activity = h.mount();
+  const panel = requestHarness({ get [targetPath]() { return panelRead.render(targetPath); } });
+  const follow = requestHarness({
+    get [targetPath]() { return followRead.render(targetPath); },
+    "/api/projects/p/repos/root/push": { error: null, data: {
+      state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin",
+    } },
+  });
+  assert.ok(nodes(panel.renderPanel()).some(n => n.children.includes("배포 대상을 읽는 중이에요…")));
+  assert.equal(follow.renderFollow(), null);
+  activity.render(activityPath);
+  for (let second = 1; second <= 20; second++) {
+    h.advance(1000);
+    h.bumpActivity!();
+    activity.render(activityPath);
+    for (const req of h.of(activityPath)) req.resolve({ runs: [] });
+    if (second === 5) h.of(targetPath)[0]!.resolve({
+      targets: [{ id: "staging", name: "Staging", enabled: true, parameters: {} }], canApprove: true,
+    });
+    await new Promise(setImmediate);
+    assert.equal(h.of(targetPath).length, 1);
+    const currentPanel = nodes(panel.renderPanel({ root: "root" }));
+    const currentFollow = nodes(follow.renderFollow());
+    assert.equal(currentPanel.some(n => n.children.includes("배포 대상을 읽는 중이에요…")), second < 5);
+    if (second >= 5) {
+      assert.ok(currentFollow.some(n => n.type === "h3" && n.children.includes("이어서 배포할까요?")));
+      assert.equal(currentFollow.find(n => n.type === "ActionButton")?.props.disabled, false);
+    }
+  }
+});
 test("S5 fix1 shows a card link or one resume action and keeps management inside closed settings", () => {
   const checked = { id: "checked", name: "확인한 대상", enabled: true, configHash: "hash", parameters: {}, credentialRevision: 1, secrets: { username: true, token: null },
     transport: { kind: "https" }, endpoint: "https://ci.example.invalid", job: "folder/job", lastVerify: { ok: true, at: "2026-11-24T01:02:03Z" }, version: 3 };
