@@ -46,6 +46,7 @@ test("ORB-249 헬스 체크: default 소켓이 없고 desktop-linux 가 있으�
   assert.equal(before.ok, false);
   assert.equal(before.suggestContext, "desktop-linux");
   assert.match(before.reason ?? "", /^데몬 꺼짐 - 이 PC 의 기본 docker 엔진\(context default\)에 닿지 못했어요/);
+  assert.equal(before.unreachable, true);
   assert.equal(/Cannot connect|failed to connect|[A-Za-z]{12,}/.test(before.reason ?? ""), false, `요약에 영어 원문이 섞였다: ${before.reason}`);
   assert.match(before.detail ?? "", /Cannot connect to the Docker daemon at unix:\/\/\/var\/run\/docker\.sock\. Is the docker daemon running\?$/, "원문이 끝까지 오지 않았다");
   // 목록은 읽기만 — 제안한 엔진에 접속(version)하지 않았다

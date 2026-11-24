@@ -18,9 +18,19 @@ function mustOwner(person: Person, what: string): void {
 /** 화면에 보일 장소 한 줄 — 어느 프로젝트가 쓰는지와 함께. */
 // lastDoctor: 이 데몬에서 누른 마지막 장소 검진(ORB-297 S61 — 새로 고침 뒤에도 그대로, 설정이 바뀌면 null).
 const view = (app: Parameters<typeof listLocations>[0], loc: ExecLocation) => {
-  const pin = loc.kind === "ssh" ? sshCopyPin(app, loc.id) : null;
-  return { ...loc, ...(pin ? { hostKey: { fingerprint: pin.fingerprint } } : {}),
-    usedBy: projectsUsing(app, loc).map((p) => ({ id: p.id, name: p.name })), lastDoctor: lastLocationDoctor(app, loc) };
+  let hostKey: { fingerprint: string } | undefined;
+  let hostKeyUnreadable = false;
+  if (loc.kind === "ssh") {
+    try {
+      const pin = sshCopyPin(app, loc.id);
+      if (pin) hostKey = { fingerprint: pin.fingerprint };
+    } catch (error) {
+      if (!(error instanceof OrbitError && error.code === "HOLD")) throw error;
+      hostKeyUnreadable = true;
+    }
+  }
+  return { ...loc, ...(hostKey ? { hostKey } : {}), ...(hostKeyUnreadable ? { hostKeyUnreadable: true } : {}),
+    usedBy: projectsUsing(app, loc).map((p) => ({ id: p.id, name: p.name })), lastDoctor: hostKeyUnreadable ? null : lastLocationDoctor(app, loc) };
 };
 
 route("GET", "/api/exec-locations", ({ app }) => {

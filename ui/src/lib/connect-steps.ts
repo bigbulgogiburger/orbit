@@ -1,5 +1,5 @@
 import type { JenkinsVerifyStep, JobParameter } from "../../../src/deploy/types.ts";
-import type { SshProbeStep } from "../../../src/observe/probe.ts";
+import type { SshProbeStep } from "./types.ts";
 
 export type { JenkinsVerifyStep, JobParameter, SshProbeStep };
 

@@ -5,7 +5,7 @@ import { budgetNoticeLive } from "../budget/budget.ts";
 import type { App } from "../core/app.ts";
 import { orbitAuthMasker } from "../core/auth-secrets.ts";
 import { listAgents } from "../org/agents.ts";
-import { type Person, type Project, type ProjectRepo, canApprove, listProjects } from "../org/projects.ts";
+import { type Person, type Project, type ProjectRepo, canApprove, listProjects, myRolesOf } from "../org/projects.ts";
 import { type Run, listRuns } from "../org/runs.ts";
 import { type WorkOrigin, listWork } from "../org/work.ts";
 import { estopState } from "../heartbeat/index.ts";
@@ -262,15 +262,18 @@ function liveNotice(app: App): (n: Notification) => boolean {
 function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Project, r: ProjectRepo) => RepoCards): Attention {
   const items: AttentionItem[] = [];
   const readOnlyDecisions: AttentionItem[] = [];
+  const viewerMembership = person.role === "viewer" ? myRolesOf(app, person.id) : null;
   const mask = orbitAuthMasker(app);
   const push = (kind: AttentionKind, i: Omit<AttentionItem, "kind" | "mark">): void => {
     items.push({ kind, mark: MARK[kind], ...i });
   };
-  // Viewer can read issued cards through the same detail routes. Keep these out of the actionable queue.
+  // Read-only decision rows follow the same project membership scope as activity.
   const openCard = (mayDecide: boolean, i: Omit<AttentionItem, "kind" | "mark">): void => {
     const row = { ...i, title: mask(i.title), why: mask(i.why) };
     if (mayDecide) push("decide", row);
-    else if (person.role === "viewer") readOnlyDecisions.push({ ...row, kind: "decide", mark: MARK.decide });
+    else if (viewerMembership && i.projectId !== null && Object.hasOwn(viewerMembership, i.projectId)) {
+      readOnlyDecisions.push({ ...row, kind: "decide", mark: MARK.decide });
+    }
   };
 
   for (const p of projects) {

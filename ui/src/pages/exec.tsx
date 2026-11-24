@@ -32,11 +32,12 @@ type Location = {
   usedBy: { id: string; name: string }[];
   /** 이 데몬에서 누른 마지막 장소 검진(ORB-297 S61) — 설정이 바뀌었거나 데몬을 다시 켰으면 null */
   lastDoctor?: LocationDoctor | null;
+  hostKeyUnreadable?: true;
 };
 type ToolDoctor = { tool: "docker" | "ssh"; ok: boolean; version: string | null; reason: string | null; at: string; detail?: string | null };
 type ProjectRow = { id: string; name: string; execLocation: string; kind: Kind | null; isolated: boolean; known: boolean };
 type Overview = { locations: Location[]; doctor: { docker: ToolDoctor | null; ssh: ToolDoctor | null }; projects: ProjectRow[] };
-type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[]; suggestContext?: string | null; detail?: string | null; at?: string; commitMissing?: true };
+type LocationDoctor = { location: string; kind: Kind; ok: boolean; reason: string | null; warnings?: string[]; suggestContext?: string | null; detail?: string | null; at?: string; commitMissing?: true; unreachable?: true };
 const KIND_TEXT: Record<Kind, string> = { local: "이 PC", docker: "컨테이너(docker)", ssh: "원격(ssh)" };
 const KIND_ICON: Record<Kind, typeof Laptop> = { local: Laptop, docker: Container, ssh: Server };
 
@@ -120,10 +121,12 @@ function SuggestContext({ l, context, onDone }: { l: Location; context: string; 
   );
 }
 
-/** 장소 검진 결과 표지 글 — 무엇에 닿았는지(원격·엔진)를 말한다. 도구 표의 '이 PC 에 있음'과 헷갈리지 않게. */
-const locationVerdict = (kind: Kind, ok: boolean): string =>
-  // 구체적인 실패 이유와 다음 행동은 표지 아래에 표시한다.
-  kind === "ssh" ? (ok ? "원격 연결 됨" : "원격에 닿지 못했어요") : kind === "docker" ? (ok ? "엔진 연결 됨" : "엔진에 닿지 못했어요") : ok ? "쓸 수 있음" : "쓸 수 없음";
+function locationVerdict({ kind, ok, unreachable }: LocationDoctor): string {
+  if (ok) return kind === "ssh" ? "원격 연결 됨" : kind === "docker" ? "엔진 연결 됨" : "쓸 수 있음";
+  if (unreachable && kind === "ssh") return "원격에 닿지 못했어요";
+  if (unreachable && kind === "docker") return "엔진에 닿지 못했어요";
+  return "확인에 실패했어요";
+}
 
 function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null }) {
   return (
@@ -143,7 +146,7 @@ function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null })
 
 function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onChange: () => void }) {
   const [mine, setDoc] = useState<LocationDoctor | null>(null);
-  const doc = newerDoctor(mine, l.lastDoctor);
+  const doc = l.hostKeyUnreadable ? null : newerDoctor(mine, l.lastDoctor);
   const I = KIND_ICON[l.kind];
   const delAsk = execDeleteConfirm(l.name, l.usedBy.length);
   const [expanded, setExpanded] = useState(false);
@@ -151,7 +154,12 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
     <div className="min-w-0">
       <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<I className="size-4" />} title={<>{l.name}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={l.name} meta={`${KIND_TEXT[l.kind]} · 쓰는 프로젝트 ${l.usedBy.length}개`}
         onClick={() => setExpanded((v) => !v)}
-        badges={<><Isolation kind={l.kind} isolated={l.isolated} />{doc ? <StateBadge k={doc.ok ? "pass" : "fail"} text={locationVerdict(l.kind, doc.ok)} /> : <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone>}{doc?.commitMissing && <StateBadge k="HOLD" text="커밋 받기 전 실행 대기" />}{bridged(l) && <BridgeBadge />}</>}
+        badges={<><Isolation kind={l.kind} isolated={l.isolated} />
+          {l.hostKeyUnreadable ? <StateBadge k="HOLD" text="서버 열쇠를 읽지 못했어요" />
+            : doc ? <StateBadge k={doc.ok ? "pass" : "fail"} text={locationVerdict(doc)} />
+            : <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone>}
+          {doc?.commitMissing && <StateBadge k="HOLD" text="커밋 받기 전 실행 대기" />}{bridged(l) && <BridgeBadge />}
+        </>}
         action={owner && !l.builtin ? <ActionButton size="sm" variant="outline" onAct={() => post<LocationDoctor>(`/api/exec-locations/${enc(l.id)}/doctor`, {})} after={setDoc}><Stethoscope /> 헬스 체크</ActionButton> : undefined} />
       {/* 헬스 체크 실패의 이유와 고치는 길은 펼치지 않아도 줄 바로 아래에(저장된 실패도 같다) */}
       {doc && !doc.ok && (doc.reason || (owner && doc.suggestContext)) && (

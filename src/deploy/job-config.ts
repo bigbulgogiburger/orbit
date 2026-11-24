@@ -6,6 +6,7 @@
 // 이 둘과 주석·XML 선언·태그 사이 공백만 빼고(태그 안 속성만 — 글자·CDATA 는 그대로), 나머지 맨 위 칸(파라미터 properties·SCM·빌드 단계·게시 단계·파이프라인 definition 등)은
 // 칸마다 지문을 남긴다 — 모르는 칸은 빼지 않는다(fail-closed). 달라지면 막는 대신 바뀐 칸 이름을 보여 준다.
 import { hash } from "./store.ts";
+import { looksLikeJenkinsToken } from "./parameter-secrets.ts";
 import type { JobParameter } from "./types.ts";
 
 // legacy — ORB-232 이전 판 지문(config.xml 몸 통째 해시). 저장된 지문이 그 판이면 이것과만 견줄 수 있다(ORB-297).
@@ -127,7 +128,7 @@ function scalar(xml: string | undefined, tag: string): string | undefined {
 }
 
 const PARAMETER_NAME = /^[A-Za-z_][A-Za-z0-9_.-]{0,79}$/;
-const SECRET_PARAMETER = /password|passphrase|secret|credential|token|private.?key|authentication|api.?key|access.?key/i;
+const SECRET_PARAMETER = /pass(?:word|wd|phrase)|pwd|secret|credential|token|private.?key|authentication|api.?key|access.?key|(?:^|[_.-])(?:pass|key)(?:$|[_.-])/i;
 const PARAMETER_TYPES: Readonly<Record<string, Exclude<JobParameter["type"], "secret">>> = {
   BooleanParameterDefinition: "fixed", ChoiceParameterDefinition: "enum", StringParameterDefinition: "string",
   TextParameterDefinition: "string", IntegerParameterDefinition: "integer", IntParameterDefinition: "integer",
@@ -144,7 +145,7 @@ export function jobParameters(body: string, root: string, visible: (value: strin
   if (!blocks || blocks.length > 200) return null;
   const result: JobParameter[] = [];
   const names = new Set<string>();
-  const valueAllowed = (value: string) => value.length <= 1024 && !/[\p{Cc}\p{Cf}]/u.test(value) && visible(value);
+  const valueAllowed = (value: string) => value.length <= 1024 && !/[\p{Cc}\p{Cf}]/u.test(value) && !looksLikeJenkinsToken(value) && visible(value);
   for (const [tag, block] of blocks) {
     if (!/^[\w.$-]+$/.test(tag)) return null;
     const name = scalar(namedChild(block, tag, "name"), "name");
