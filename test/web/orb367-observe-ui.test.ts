@@ -6,7 +6,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
 import {
-  defaultMonitorAgent, issuesLine, nextReadLine, readResultText, sourceBadge, templateStage, unreadableNext,
+  defaultMonitorAgent, issuesLine, nextReadLine, probeResult, readResultText, sourceBadge, templateStage, unreadableNext,
 } from "../../ui/src/lib/observe.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import { routeAgent } from "../../src/observe/group.ts";
@@ -262,7 +262,7 @@ test("ORB-367 못 읽음 띠: 이유 + 다음 길 - 다시 하면 풀리는 실�
 });
 
 test("OB1b fingerprint recovery offers a scan only to the owner and reuses the pending-host confirmation", async () => {
-  const ownerHint = "서버 관리자에게 바뀐 이유를 확인한 뒤, 지문을 다시 받아 대조해 주세요.";
+  const ownerHint = "받은 지문은 대조용으로만 들어와요. 확인하기 전에는 확인된 지문이 바뀌지 않아요."; // #427 글 다듬기(이유 글을 되풀이하지 않음)
   const viewerHint = "전체 owner 에게 서버 지문 확인을 부탁하세요.";
   assert.deepEqual(unreadableNext("host-changed", true, true), { hint: ownerHint, retry: false, open: null, scanHost: true });
   assert.deepEqual(unreadableNext("host-changed", false, true), { hint: viewerHint, retry: false, open: null });
@@ -438,4 +438,44 @@ test("ORB-367 네 파일의 입력·고르기 칸은 모두 이름이 있다(lab
   for (const file of ["pages/observe.tsx", "pages/observe-template.tsx", "components/observe-secrets.tsx", "lib/observe.ts"]) {
     assert.doesNotMatch(read(file), /text-\[(9|10|10\.5|11|11\.5)px\]|rounded-(2xl|3xl|4xl|\[2[0-9]px\])|text-brand|bg-brand|\baurora\b|\blift\b|shadow-(soft|lift)|shadow-\[var|page-in|backdrop-blur|font-(bold|extrabold|black)|radial-gradient|linear-gradient/, file);
   }
+});
+
+// #427 실서버 · 실제 브라우저로 걸으며 나온 글 다듬기 - 막힘은 그대로, 글만.
+test("ORB-427 fingerprint change copy: no repeated guidance, saved and received side by side, non-owners told who confirms", () => {
+  const problem = "못 읽음 - 서버 지문이 확인한 값과 달라요. 서버를 다시 설치했거나 열쇠를 바꿨는지 서버 관리자에게 확인하세요. 맞으면 지문을 다시 받아 대조해 주세요.";
+  const hint = unreadableNext("host-changed", true, true).hint;
+  // 다음 행동 글은 이유 글이 말한 것을 되풀이하지 않는다 - 받은 지문이 어떻게 다뤄지는지만 더한다.
+  assert.doesNotMatch(hint, /서버 관리자|다시 받아 대조/);
+  assert.match(hint, /대조용으로만[\s\S]*확인하기 전에는 확인된 지문이 바뀌지 않아요/);
+  const changed = { ...base, status: "unreadable", problem, problemNext: "host-changed" };
+  const owner = render("pages/observe.tsx", "ObservePage", {}, { sources: [changed] });
+  assert.equal(owner.split("서버 관리자에게").length - 1, 1, "서버 관리자 안내는 한 번만");
+
+  // 확인된 지문이 있으면 확인된 지문과 받은 지문을 나란히 보여 준다.
+  const pending = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...changed, pendingHost: { fingerprint: "SHA256:replacement" } }] });
+  assert.match(pending, /서버가 보낸 지문이 확인된 지문과 달라요\. 서버 관리자가 알려준 새 지문과 대조한 뒤 확인하세요\./);
+  assert.match(pending, /확인된 지문: [\s\S]*SHA256:fixture[\s\S]*받은 지문: [\s\S]*SHA256:replacement[\s\S]*<button>맞아요, 읽기<\/button>/);
+  assert.doesNotMatch(pending, /확인은 전체 owner 가 해요/);
+  // 처음 등록(저장 지문 없음)은 받은 지문만.
+  const first = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...base, status: "new", hostKey: null, pendingHost: { fingerprint: "SHA256:first" } }] });
+  assert.match(first, /받은 지문:[\s\S]*SHA256:first/);
+  assert.doesNotMatch(first, /확인된 지문: |확인된 지문과 달라요/);
+  // 확인할 수 없는 사람에게는 누가 확인하는지.
+  for (const role of ["viewer", "approver"]) {
+    const other = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...changed, pendingHost: { fingerprint: "SHA256:replacement" } }], role });
+    assert.match(other, /확인은 전체 owner 가 해요/);
+    assert.doesNotMatch(other, /맞아요, 읽기|대조한 뒤 확인하세요/);
+    assert.match(other, /서버가 보낸 지문이 확인된 지문과 달라요\./);
+    const firstOther = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...base, status: "new", hostKey: null, pendingHost: { fingerprint: "SHA256:first" } }], role });
+    assert.doesNotMatch(firstOther, /대조한 뒤 확인하세요/);
+  }
+  // 지금 읽기 이유: 확인할 수 없는 approver 에게는 누가 확인하는지(viewer 는 권한 이유가 먼저).
+  for (const [role, why] of [["owner", "서버 지문을 먼저 다시 확인해야 해요"], ["approver", "전체 owner 가 서버 지문을 다시 확인해야 해요"]] as const) {
+    const actions: RenderAction[] = [];
+    render("pages/observe.tsx", "ObservePage", {}, { sources: [changed], role, onAction: a => actions.push(a) });
+    assert.equal(actions.find(a => a.children === "지금 읽기")?.disabledReason, why, role);
+  }
+  // 결과 줄은 띠의 글을 되풀이하지 않는다 - 지문 바뀜일 때만, 다른 못 읽음은 그대로.
+  assert.equal(probeResult({ status: "unreadable", problem, problemNext: "host-changed" }).text, "못 읽음 - 서버 지문이 확인한 값과 달라요. 아래 안내를 봐 주세요");
+  assert.equal(probeResult({ status: "unreadable", problem: "못 읽음 - 서버가 이 인증을 받지 않았어요.", problemNext: "connection" }).text, "연결을 확인하지 못했어요 - 못 읽음 - 서버가 이 인증을 받지 않았어요.");
 });

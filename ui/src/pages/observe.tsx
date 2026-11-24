@@ -828,7 +828,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   const fingerprintNeedsReview = s.connection.kind === "ssh" && s.status === "unreadable" &&
     s.problemNext === "host-changed" && !matchingFingerprint;
   // 권한 이유가 먼저 - 읽을 권한이 없는 사람에게 지문 확인을 먼저 권하지 않는다(ORB-299).
-  const readWhy = probeWhy ?? (fingerprintNeedsReview ? "서버 지문을 먼저 다시 확인해야 해요" : null);
+  const readWhy = probeWhy ?? (fingerprintNeedsReview
+    ? (isOwner ? "서버 지문을 먼저 다시 확인해야 해요" : "전체 owner 가 서버 지문을 다시 확인해야 해요") : null); // #427
   /** 띠의 「…열기」— 펼침과 그 설정을 열고 그 자리로. */
   const openFix = (where: "settings" | "secrets", focusUser = false) => {
     setMore(true);
@@ -914,8 +915,12 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
         {/* 띠는 하나 — 지금 막힌 것만. 지문 대기가 있으면 그 띠가 못 읽음을 대신한다(확인 전을 됨으로 그리지 않는다). */}
         {hostBand && (
           <Notice tone="warn">
-            <p>서버 지문을 확인해야 읽을 수 있어요. 서버 관리자가 알려준 지문과 대조한 뒤 확인하세요.</p>
+            {/* #427 확인된 지문이 있으면 바뀐 것 - 확인된 지문과 받은 지문을 나란히 두고 대조하게 한다. 확인할 수 없는 사람에게는 확인을 권하지 않는다 */}
+            <p>{(s.hostKey ? "서버가 보낸 지문이 확인된 지문과 달라요." : "서버 지문을 확인해야 읽을 수 있어요.") +
+              (isOwner ? ` 서버 관리자가 알려준 ${s.hostKey ? "새 지문" : "지문"}과 대조한 뒤 확인하세요.` : "")}</p>
+            {s.hostKey && <p className="mt-1 font-mono text-xs break-all">확인된 지문: {s.hostKey.fingerprint}</p>}
             <p className="mt-1 font-mono text-xs break-all">받은 지문: {s.pendingHost!.fingerprint}</p>
+            {!isOwner && <p className="mt-1 text-xs">확인은 전체 owner 가 해요.</p>}
             <details className="mt-1 text-xs">
               <summary className="cursor-pointer">지문은 어디서 구하나요?</summary>
               <p className="mt-1">{HOST_HINT}</p>
