@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
 import { fieldAria } from "../helpers/field-mock.ts";
+import { connectPasteMock } from "../helpers/connect-paste-mock.ts";
 
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
@@ -39,6 +40,7 @@ function render(file: string, name: string, props: Record<string, unknown>, role
       if (key === "@/lib/store") return { sessionStore: {}, useStore: () => ({ person: { id: "owner", role } }), bumpChange() {}, openCreate() {} };
       if (key === "@/lib/api") return { enc: encodeURIComponent };
       if (key === "@/pages/observe-template") return { CLOUD_NAMES: {}, CLOUD_CLI: {}, CliNotice: () => null };
+      if (key === "@/components/connect-paste") return connectPasteMock;
       if (key.startsWith("@/components/")) return parts;
       if (key.startsWith("@/lib/")) return req(new URL(`../../ui/src/${key.slice(2)}.ts`, import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
       if (key === "lucide-react") return new Proxy({}, { get: () => () => null });

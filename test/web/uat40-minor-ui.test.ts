@@ -9,6 +9,7 @@ import { transformSync } from "esbuild";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
+import { connectPasteMock } from "../helpers/connect-paste-mock.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import type { Agent } from "../../src/org/agents.ts";
 import { cleanup, client, login, memApp, serve } from "./helpers.ts";
@@ -60,6 +61,7 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
       if (key === "@/components/observe-metrics") return new Proxy({ // 수치 감시 칸(ORB-346)은 대역, 기본값은 진짜와 같은 모양
         defaultMetrics: () => ({ enabled: true, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 }),
       } as Record<string, unknown>, { get: (o, k: string) => o[k] ?? part });
+      if (key === "@/components/connect-paste") return connectPasteMock;
       if (key.startsWith("@/")) return parts;
       if (key.endsWith("orb-look.ts")) return { parseOrbLook: () => null };
       return req(key);

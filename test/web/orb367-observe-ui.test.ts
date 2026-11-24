@@ -1,5 +1,6 @@
 // ORB-367 모니터링 화면: 소스 추가 창(필수 칸·미리 고르기) · 소스 요약 줄(만든 이슈·다음 읽기·지금 읽기) · 읽기 결과 글 · 못 읽음의 다음 길 · 칸 이름.
 import assert from "node:assert/strict";
+import { connectPasteMock } from "../helpers/connect-paste-mock.ts";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
@@ -89,6 +90,7 @@ function render(file: string, name: string, props: Record<string, unknown>, o: {
           return Reflect.get(p, k);
         } });
       }
+      if (key === "@/components/connect-paste") return connectPasteMock;
       if (key.startsWith("@/components/")) return parts;
       if (key.startsWith("@/lib/")) return req(new URL(`../../ui/src/${key.slice(2)}.ts`, import.meta.url).pathname.replace(/^\/([A-Z]:)/, "$1"));
       if (key === "lucide-react") return new Proxy({}, { get: () => () => null });
