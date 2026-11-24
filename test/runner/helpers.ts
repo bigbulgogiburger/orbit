@@ -1,10 +1,11 @@
 // 러너 테스트 도우미 — 임시 git 저장소·가짜 TAP 출력·정책 파일을 만든다. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runCheck } from "../../src/runner/check.ts";
-import { GitError, git, toplevel } from "../../src/runner/git.ts";
+import { GitError, git, gitSpawns, invocation, toplevel } from "../../src/runner/git.ts";
 import { approveRepo, normalizePath, readConfig } from "../../src/runner/repos.ts";
 import { runReview } from "../../src/runner/review.ts";
 
@@ -36,7 +37,8 @@ export function write(dir: string, files: Record<string, string>): void {
  * 이 PC 의 실시간 백신 감시가 새 파일 생성을 잠깐 막는 것으로 보인다(재현 못 함 — 가설). 판정이 아니라 준비(픽스처)만 다시 시도한다.
  */
 const TRANSIENT_GIT = /insufficient permission for adding an object|failed to insert into database|unable to create temporary file/i;
-export const isTransientGitError = (e: unknown): boolean => e instanceof GitError && TRANSIENT_GIT.test(e.stderr);
+class SilentFixtureGitError extends GitError {}
+export const isTransientGitError = (e: unknown): boolean => e instanceof GitError && (e instanceof SilentFixtureGitError || TRANSIENT_GIT.test(e.stderr));
 
 /** fn 을 일시 오류일 때만 attempts 번까지 다시 부른다. 다른 오류·마지막 실패는 그대로 던진다. 다시 부를 때마다 한 줄 남긴다. */
 export function retryTransient<T>(fn: () => T, o: { attempts?: number; sleep?: (ms: number) => void; log?: (s: string) => void } = {}): T {
@@ -54,12 +56,27 @@ export function retryTransient<T>(fn: () => T, o: { attempts?: number; sleep?: (
   }
 }
 
+function writeFixtureGit(cwd: string, args: string[], configs?: string[]): void {
+  // tryGit은 종료 신호를 돌려주지 않는다. 시험의 add·commit에서만 원래 종료 결과를 읽는다(ORB-424).
+  const { full, env } = invocation(args, { configs });
+  gitSpawns.n++;
+  gitSpawns.sync?.push(args);
+  gitSpawns.calls?.push(args);
+  const result = spawnSync("git", full, { cwd, env, encoding: "utf8", windowsHide: true, maxBuffer: 256 * 1024 * 1024 });
+  if (result.status === 0 && !result.error) return;
+  const stderr = result.stderr ?? "";
+  if (!stderr.trim() && !result.error && (result.status !== null || result.signal !== null)) {
+    throw new SilentFixtureGitError(args, `(출력 없음) exit code=${result.status}, signal=${result.signal}`);
+  }
+  throw new GitError(args, stderr || result.error?.message || "");
+}
+
 export function commit(dir: string, files: Record<string, string>, message = "c"): string {
   write(dir, files);
   // add·commit 은 다시 해도 같은 결과다 — 개체 쓰기가 실패하면 index·ref 를 바꾸기 전에 멈춘다.
   retryTransient(() => {
-    git(dir, ["add", "-A"]);
-    git(dir, ["commit", "-q", "-m", message], { configs: IDENTITY });
+    writeFixtureGit(dir, ["add", "-A"]);
+    writeFixtureGit(dir, ["commit", "-q", "-m", message], IDENTITY);
   });
   return git(dir, ["rev-parse", "HEAD"]).trim();
 }

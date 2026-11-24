@@ -14,6 +14,7 @@ import type { CredentialSnapshot } from "./secrets.ts";
 import { boundedLines, logPrefix, maskJournal, MAX_LOG_BYTES } from "./group.ts";
 import type { Source } from "./types.ts";
 import type { Template } from "./types.ts";
+import { checkKeyFile } from "./key-file.ts";
 import { CLOUD_CLI, fillSlots, hasProfile, KEY_ENV, parseOutput, parseOutputPage, requireTemplate, templateHash, type SlotValues } from "./template.ts";
 import { appliedTemplate } from "./template-card.ts";
 import { AWS_PROFILE_MISSING, CLI_TEXT, CliProblemError, type CliProblemCode, isGuidedCli, loginFailed, moduleMissing, permissionDenied, profileMissing, publicAwsProfile, runOutcomeOf, ssoExpired, tagRun } from "./cli-guide.ts";
@@ -22,7 +23,7 @@ export type Tool = (cli: string, args: string[], o: { cwd: string; env: Record<s
 const tools = new WeakMap<App, Tool>();
 export const injectTool = (app: App, tool: Tool): void => { tools.set(app, tool); };
 const MAX_READ = 256 * 1024;
-const invoke = (app: App, cli: string, args: string[], env: Record<string, string>, cwd = app.home): Promise<ArgvResult> => (tools.get(app) ?? runArgv)(cli, args, { cwd, env, timeoutSec: 20, maxBytes: MAX_READ });
+const invoke = (app: App, cli: string, args: string[], env: Record<string, string>, cwd = app.home, timeoutSec = 20): Promise<ArgvResult> => (tools.get(app) ?? runArgv)(cli, args, { cwd, env, timeoutSec, maxBytes: MAX_READ });
 // 따옴표 값(닫는 따옴표가 없으면 줄 끝까지) · 줄 안 공백 · 구분자(= : => (Ruby), 값이 [ 로 시작하는 목록(Go 의 헤더 map)이면 [ 는 열쇠 쪽).
 const DQ = '"(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^"\\\\\\r\\n])*(?:"|(?=\\r?$))';
 const SQ = '\'(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^\'\\\\\\r\\n])*(?:\'|(?=\\r?$))';
@@ -90,23 +91,27 @@ function checked(r: ArgvResult, cli: string, remoteRead = false, customPath?: st
   if (!r.started && isGuidedCli(cli)) throw new CliProblemError("cli-missing", CLI_TEXT.missing(cli)); // GUARD:cli-missing
   if (!r.started && customPath) throw new OrbitError("HOLD", SSH_PATH_MISSING, { next: "settings" });
   if (!r.started) throw new OrbitError("HOLD", `못 읽음 - ${cli} CLI 필요`);
-  if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.", { next: "settings" });
+  if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.", { next: "settings", reason: "key-unreadable" });
   if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)", { next: "settings" });
   const failure = sshFailure(r, cli);
   if (failure) {
     const next = failure.next ?? "connection";
-    throw remoteRead && cli === "ssh" ? new SshClientFailure(failure.message, next, true) : new OrbitError("HOLD", failure.message, { next });
+    if (remoteRead && cli === "ssh") {
+      const error = new SshClientFailure(failure.message, next, true);
+      throw failure.authRejected ? tagRun(error, "login") : error;
+    }
+    throw new OrbitError("HOLD", failure.message, { next });
   }
   if (r.exitCode !== 0 || r.timedOut || r.truncated || r.note) {
     const message = `못 읽음 - 연결·권한·명령·출력 상한을 확인하세요${failTag(r)}`;
     if (remoteRead && cli === "ssh" && r.exitCode === 255 && !r.timedOut && !r.truncated && !r.note)
       throw new SshClientFailure(message, "connection", false);
-    throw new OrbitError("HOLD", message, { ...(remoteRead ? serverAnswer(r) : {}), ...nextOf(r, cli) }); // OBSERVE_FAIL_CLOSED
+    throw new OrbitError("HOLD", message, { ...(remoteRead ? serverAnswer(r) : {}), ...nextOf(r, cli), ...(r.timedOut ? { reason: "timeout" } : {}) }); // OBSERVE_FAIL_CLOSED
   }
   return r;
 }
 /** Copy only fixed guidance. Remote command exits and incomplete captures are not client diagnostics. */
-function sshFailure(r: ArgvResult, cli: string): { message: string; next?: "host-changed" } | undefined {
+function sshFailure(r: ArgvResult, cli: string): { message: string; next?: "host-changed"; authRejected?: true } | undefined {
   if (r.timedOut || r.truncated || r.note) return;
   const ssh = cli === "ssh" && r.exitCode === 255;
   // ssh-keyscan runs no remote command and normally exits 1 when it finds no key.
@@ -119,7 +124,7 @@ function sshFailure(r: ArgvResult, cli: string): { message: string; next?: "host
       next: "host-changed",
     };
   if (ssh && /^(?:[^\s@]+@\S+: )?Permission denied \([^\r\n()]*\)\.?\r?$/m.test(stderr))
-    return { message: "못 읽음 - 서버가 이 인증을 받지 않았어요. 사용자 이름과 서버에 등록한 공개 열쇠 또는 비밀번호를 확인해 주세요." };
+    return { message: "못 읽음 - 서버가 이 인증을 받지 않았어요. 사용자 이름과 서버에 등록한 공개 열쇠 또는 비밀번호를 확인해 주세요.", authRejected: true };
   if (/^(?:ssh: )?Could not resolve hostname \S+: /m.test(stderr) || (scan && /^getaddrinfo \S+: /m.test(stderr)))
     return { message: "못 읽음 - 서버 주소를 찾지 못했어요. 서버 주소나 SSH 별칭이 맞는지 확인해 주세요." };
   const network = /^(?:ssh: connect to host \S+ port \d+: |connect \(\S+\): )?(Connection timed out|Operation timed out|Connection refused)\r?$/m.exec(stderr);
@@ -174,7 +179,7 @@ const HOST_UNCONFIRMED = "못 읽음 - 서버 지문을 먼저 확인하세요";
 const HOST_UNCONFIRMED_OLD = "못 읽음 — 서버 지문을 먼저 확인하세요";
 /** 원격 명령을 띄운 직후의 사실(ORB-250) — 행동 결과가 "실행 안 함·실패·모름" 을 나누는 데만 쓴다. 서버 말은 가린 첫 줄만. */
 export type SshLaunch = { started: boolean; exitCode: number | "unknown"; timedOut: boolean; truncated: boolean; note: boolean; line: string };
-export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void, onLaunch?: (l: SshLaunch) => void, onPrefix?: (since: string) => void): Promise<string> {
+export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void, onLaunch?: (l: SshLaunch) => void, onPrefix?: (since: string) => void, probe?: { loginOnly?: boolean; timeoutSec: () => number }): Promise<string> {
   if (s.connection.kind !== "ssh") return bad();
   if (!s.hostKey) throw new OrbitError("HOLD", HOST_UNCONFIRMED, { next: "host" });
   const t = s.connection.target;
@@ -189,7 +194,11 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
     await writeFile(known, `orbit-${s.id} ${s.hostKey.key}\n`, { mode: 0o600 });
     const args = [...sshOptions, "-o", `UserKnownHostsFile=${known}`, "-o", "GlobalKnownHostsFile=none", "-o", `HostKeyAlias=orbit-${s.id}`];
     let target: string;
-    if ("alias" in t) { args.push("-o", "BatchMode=yes"); target = word(t.alias); }
+    if ("alias" in t) {
+      args.push("-o", "BatchMode=yes");
+      if (probe) args.push("-o", "KnownHostsCommand=none", "-o", "VerifyHostKeyDNS=no", "-o", "CheckHostIP=no");
+      target = word(t.alias);
+    }
     else {
       args.push("-F", "none", "-p", String(t.port), "-l", t.user);
       target = t.host;
@@ -206,7 +215,7 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
       }
       if (passValue !== null) {
         beforeLaunch?.();
-        const version = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-V"], childEnv(app.env)), "ssh", false, s.connection.sshPath);
+        const version = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-V"], childEnv(app.env), app.home, probe?.timeoutSec()), "ssh", false, s.connection.sshPath);
         const m = /OpenSSH(?:_for_Windows)?[_ ](\d+)\.(\d+)/.exec(version.stdout + version.stderr);
         if (!m || Number(m[1]) < 8 || (Number(m[1]) === 8 && Number(m[2]) < 4)) throw new OrbitError("HOLD", "못 읽음 - SSH_ASKPASS_REQUIRE 지원 OpenSSH 8.4 이상이 필요해요");
         pass = await askpass(app, dir, passValue);
@@ -214,9 +223,9 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
         args.push("-o", "BatchMode=no");
       } else args.push("-o", "BatchMode=yes", "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no");
     }
-    args.push("--", target, remote(s.connection.sudo ? ["sudo", "-n", ...words] : words));
+    args.push("--", target, remote(s.connection.sudo && !probe?.loginOnly ? ["sudo", "-n", ...words] : words));
     beforeLaunch?.();
-    const r = await invoke(app, s.connection.sshPath ?? "ssh", args, env, dir);
+    const r = await invoke(app, s.connection.sshPath ?? "ssh", args, env, dir, probe?.timeoutSec());
     if (onLaunch) {
       // 실행 사실은 가림이 실패해도 그대로 알린다(가림 예외가 "실행 안 함"으로 새지 않게). 가림은 전체 글에 한 뒤 첫 줄만 —
       // 첫 줄만 잘라 가리면 여러 줄 비밀 블록의 끝 표지를 잃는다. 가리지 못하면 서버 말을 싣지 않는다.
@@ -266,28 +275,33 @@ export function normalizeFingerprint(value: unknown): string {
   if (!/^[A-Za-z0-9+/]{43}$/.test(body)) return bad("서버 지문(SHA256:… 43자)");
   return `SHA256:${body}`;
 }
-/**
- * 서버 지문을 받는다. `expected`(사람이 서버 관리자 등에게서 받아 넣은 지문)가 있으면 기계가 대조해
- * 같을 때만 확인된 지문으로 바로 저장하고, 다르면 아무것도 저장하지 않고 HOLD 한다(ORB-220).
- * 없으면 지금처럼 받은 지문을 보여 주기만 하고(pendingHost), 사람이 confirmHost 로 확인해야 저장된다.
- */
+export async function sshAddress(app: App, s: Source, timeoutSec?: number): Promise<{ host: string; port: number }> {
+  if (s.connection.kind !== "ssh") return bad();
+  const t = s.connection.target;
+  if ("alias" in t) {
+    const r = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-G", "-o", "PermitLocalCommand=no", "--", t.alias], childEnv(app.env), app.home, timeoutSec), "ssh", false, s.connection.sshPath);
+    return { host: word(/^hostname (.+)$/m.exec(r.stdout)?.[1], /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/), port: integer(Number(/^port (\d+)$/m.exec(r.stdout)?.[1]), 1, 65535) };
+  }
+  return { host: t.host, port: t.port };
+}
+
+export async function scanSshHostKey(app: App, { host, port }: { host: string; port: number }, timeoutSec?: number): Promise<NonNullable<Source["hostKey"]>> {
+  const r = checked(await invoke(app, "ssh-keyscan", ["-T", String(Math.min(timeoutSec ?? 10, 10)), "-p", String(port), "-t", "ed25519", "--", host], childEnv(app.env), app.home, timeoutSec), "ssh-keyscan");
+  const keys = [...new Set(r.stdout.split(/\r?\n/).filter((l) => !l.startsWith("#") && l.trim()).map((l) => l.trim().split(/\s+/).slice(1).join(" ")))];
+  if (keys.length !== 1 || !/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}$/.test(keys[0] ?? "")) throw new OrbitError("HOLD", "서버 지문을 하나로 확인하지 못했어요");
+  const key = keys[0]!;
+  return { key, fingerprint: `SHA256:${createHash("sha256").update(Buffer.from(key.split(" ")[1]!, "base64")).digest("base64").replace(/=+$/, "")}` };
+}
+
+/** 사람이 넣은 지문과 맞으면 고정한다. 넣은 값이 없으면 confirmHost 가 대조할 지문만 보관한다. */
 export async function scanHost(app: App, id: string, personId: string, expected?: unknown): Promise<Source> {
   owner(app, personId);
   const want = expected === undefined || expected === null || expected === "" ? null : normalizeFingerprint(expected);
   const s = getSource(app, id);
   if (s.connection.kind !== "ssh") return bad();
-  const t = s.connection.target;
-  let host: string; let port: number;
-  if ("alias" in t) {
-    const r = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-G", "-o", "PermitLocalCommand=no", "--", t.alias], childEnv(app.env)), "ssh", false, s.connection.sshPath);
-    host = word(/^hostname (.+)$/m.exec(r.stdout)?.[1], /^[A-Za-z0-9][A-Za-z0-9.:-]{0,252}$/);
-    port = integer(Number(/^port (\d+)$/m.exec(r.stdout)?.[1]), 1, 65535);
-  } else { host = t.host; port = t.port; }
-  const r = checked(await invoke(app, "ssh-keyscan", ["-T", "10", "-p", String(port), "-t", "ed25519", "--", host], childEnv(app.env)), "ssh-keyscan");
-  const keys = [...new Set(r.stdout.split(/\r?\n/).filter((l) => !l.startsWith("#") && l.trim()).map((l) => l.trim().split(/\s+/).slice(1).join(" ")))];
-  if (keys.length !== 1 || !/^ssh-ed25519 [A-Za-z0-9+/]+={0,2}$/.test(keys[0] ?? "")) throw new OrbitError("HOLD", "서버 지문을 하나로 확인하지 못했어요");
-  const key = keys[0]!;
-  const fingerprint = `SHA256:${createHash("sha256").update(Buffer.from(key.split(" ")[1]!, "base64")).digest("base64").replace(/=+$/, "")}`;
+  await checkKeyFile(s.connection);
+  owner(app, personId);
+  const { key, fingerprint } = await scanSshHostKey(app, await sshAddress(app, s));
   const fresh = getSource(app, id);
   if (sshHostIdentity(fresh.connection) !== sshHostIdentity(s.connection)) {
     throw new OrbitError("CONFLICT", "지문을 받는 동안 서버 주소가 바뀌었어요. 연결 시험을 다시 하세요");

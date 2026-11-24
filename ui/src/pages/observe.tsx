@@ -17,6 +17,8 @@ import {
   Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, IdChip, fieldAria,
 } from "@/components/common";
 import { LogCommandHint } from "@/components/log-command-hint";
+import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
+import { fingerprintPaste, sshPaste } from "@/lib/connect-paste-fields";
 import {
   MetricFields, MetricSettings, MetricSummary, defaultMetrics, type MetricConfig,
 } from "@/components/observe-metrics";
@@ -31,7 +33,7 @@ import { usePermit } from "@/hooks/use-permit";
 import {
   ObserveSecrets, type SecretPresence, type SecretProblems, type VaultStatus,
 } from "@/components/observe-secrets";
-import { api, del, enc, post } from "@/lib/api";
+import { ApiError, api, del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { ACTION_RUN, actionResultBody, actionResultIsSentence } from "@/lib/labels";
 import {
@@ -166,6 +168,13 @@ function AddSource({ done, vault, guides, onNotice }: {
   const [error, setError] = useState("");
   const [fieldError, setFieldError] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const paste = useConnectPaste(f, (fields) => {
+    setF(prev => ({ ...prev, ...fields }));
+    setFieldError(prev => Object.fromEntries(Object.entries(prev).filter(([key]) => !(key in fields))));
+  }, {
+    host: "서버 주소", alias: "Host 별칭", port: "포트", user: "사용자 이름",
+    path: "키 파일 절대 경로", fingerprint: "서버 지문",
+  }, { port: "22" });
   const readiness = useApi<{ ok: boolean; reason?: string }>(
     f.agentId ? `/api/observe/readiness/${enc(f.agentId)}` : null,
   );
@@ -182,11 +191,14 @@ function AddSource({ done, vault, guides, onNotice }: {
   const candidates = monitorCandidates(dir.agents, f.projectId ?? "");
   const required = new Set(requiredOf(f, step).map(([key]) => key));
   const change = (key: string, value: string) => {
+    paste.edit(key);
     setF((prev) => ({ ...prev, [key]: value }));
-    setFieldError((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => k !== key)));
+    setFieldError((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) =>
+      k !== key && !(key === "log" && (k === "target" || k === "lines")))));
   };
   const close = (value: boolean) => {
     if (busy) return;
+    paste.reset();
     setOpen(value);
     setF(fresh());
     setMetrics(defaultMetrics());
@@ -208,19 +220,27 @@ function AddSource({ done, vault, guides, onNotice }: {
   const input = (
     key: string, label: string,
     type = "text", placeholder = "", help?: ReactNode,
-  ) => (
-    <Field label={label} htmlFor={fid(key)} required={required.has(key)}
-      help={help} error={fieldError[key]}>
-      <Input
-        {...fieldAria(fid(key), { help, error: fieldError[key], required: required.has(key) })}
-        value={f[key]}
-        onChange={(e) => change(key, e.target.value)}
-        type={type}
-        placeholder={placeholder}
-        autoComplete="off"
-      />
-    </Field>
-  );
+  ) => {
+    const parse = key === "host" || key === "alias" ?
+      (text: string) => sshPaste(text, key === "alias" ? "alias" : "observe", f.auth === "key-file") : undefined;
+    return (
+      <Field label={label} htmlFor={fid(key)} required={required.has(key)}
+        help={help} error={fieldError[key]}>
+        <Input
+          {...fieldAria(fid(key), { help, error: fieldError[key], required: required.has(key) })}
+          value={f[key]}
+          {...(parse && paste.bind(key, parse))}
+          onChange={(e) => {
+            if (!parse || !paste.guard(key, e.target.value, parse)) change(key, e.target.value);
+          }}
+          type={type}
+          placeholder={placeholder}
+          autoComplete="off"
+        />
+        {parse && <ConnectPastePreview field={key} paste={paste} />}
+      </Field>
+    );
+  };
   const choice = (
     key: string, label: string, options: [string, string][], help?: ReactNode,
   ) => (
@@ -327,6 +347,7 @@ function AddSource({ done, vault, guides, onNotice }: {
       }
       setBusy(false);
       setOpen(false);
+      paste.reset();
       setF(fresh());
       setMetrics(defaultMetrics());
       setStep(1);
@@ -339,6 +360,7 @@ function AddSource({ done, vault, guides, onNotice }: {
       const message = e instanceof Error ? e.message : "저장하지 못했어요";
       if (created) {
         setOpen(false);
+        paste.reset();
         setF(fresh());
         done();
         bumpChange();
@@ -354,7 +376,9 @@ function AddSource({ done, vault, guides, onNotice }: {
         }
       } else {
         // 칸 이름이 있는 거절은 그 단계로 돌아가 칸 아래에 보인다(ORB-270).
-        const problem: FieldProblem | null = fieldProblem(message);
+        const problem: FieldProblem | null =
+          e instanceof ApiError && (e.detail as { field?: string } | undefined)?.field === "path"
+            ? { key: "path", step: 3, text: message } : fieldProblem(message);
         if (problem) { showErrors({ [problem.key]: problem.text }); setStep(problem.step); } else setError(message);
       }
       setBusy(false);
@@ -512,7 +536,12 @@ function AddSource({ done, vault, guides, onNotice }: {
                     <Textarea {...fieldAria(fid("fingerprint"), { help: true, error: fieldError.fingerprint })}
                       rows={2} spellCheck={false} autoComplete="off" placeholder="SHA256:…"
                       className="min-h-0 w-full font-mono text-[13px] break-all"
-                      value={f.fingerprint} onChange={(e) => change("fingerprint", e.target.value)} />
+                      {...paste.bind("fingerprint", fingerprintPaste)}
+                      value={f.fingerprint} onChange={(e) => {
+                        const value = e.target.value;
+                        if (!paste.guard("fingerprint", value, fingerprintPaste)) change("fingerprint", value);
+                      }} />
+                    <ConnectPastePreview field="fingerprint" paste={paste} />
                   </Field>
                 )}
                 {f.kind === "ssh" && (
@@ -828,7 +857,8 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   const fingerprintNeedsReview = s.connection.kind === "ssh" && s.status === "unreadable" &&
     s.problemNext === "host-changed" && !matchingFingerprint;
   // 권한 이유가 먼저 - 읽을 권한이 없는 사람에게 지문 확인을 먼저 권하지 않는다(ORB-299).
-  const readWhy = probeWhy ?? (fingerprintNeedsReview ? "서버 지문을 먼저 다시 확인해야 해요" : null);
+  const readWhy = probeWhy ?? (fingerprintNeedsReview
+    ? (isOwner ? "서버 지문을 먼저 다시 확인해야 해요" : "전체 owner 가 서버 지문을 다시 확인해야 해요") : null); // #427
   /** 띠의 「…열기」— 펼침과 그 설정을 열고 그 자리로. */
   const openFix = (where: "settings" | "secrets", focusUser = false) => {
     setMore(true);
@@ -914,8 +944,12 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
         {/* 띠는 하나 — 지금 막힌 것만. 지문 대기가 있으면 그 띠가 못 읽음을 대신한다(확인 전을 됨으로 그리지 않는다). */}
         {hostBand && (
           <Notice tone="warn">
-            <p>서버 지문을 확인해야 읽을 수 있어요. 서버 관리자가 알려준 지문과 대조한 뒤 확인하세요.</p>
+            {/* #427 확인된 지문이 있으면 바뀐 것 - 확인된 지문과 받은 지문을 나란히 두고 대조하게 한다. 확인할 수 없는 사람에게는 확인을 권하지 않는다 */}
+            <p>{(s.hostKey ? "서버가 보낸 지문이 확인된 지문과 달라요." : "서버 지문을 확인해야 읽을 수 있어요.") +
+              (isOwner ? ` 서버 관리자가 알려준 ${s.hostKey ? "새 지문" : "지문"}과 대조한 뒤 확인하세요.` : "")}</p>
+            {s.hostKey && <p className="mt-1 font-mono text-xs break-all">확인된 지문: {s.hostKey.fingerprint}</p>}
             <p className="mt-1 font-mono text-xs break-all">받은 지문: {s.pendingHost!.fingerprint}</p>
+            {!isOwner && <p className="mt-1 text-xs">확인은 전체 owner 가 해요.</p>}
             <details className="mt-1 text-xs">
               <summary className="cursor-pointer">지문은 어디서 구하나요?</summary>
               <p className="mt-1">{HOST_HINT}</p>

@@ -1,0 +1,168 @@
+import { activityStageText, activityTiming, activityVisible } from "./activity.ts";
+import type { ActivityEntry, ActivityKind, ActivityRun, ActivityStage, ActivityState } from "./activity.ts";
+import { isCode, outcomeLabel } from "./run-text.ts";
+
+export type ActivityViewState = ActivityState | "busy" | "waiting" | "ended" | "failed" | "cancelled" | "held";
+export type ActivityViewOptions = {
+  connected: boolean;
+  /** Optional outcome from the same run in the execution record. Only known codes are rendered. */
+  outcome?: string | null;
+};
+
+const stages: Record<ActivityStage, { label: string; text: string }> = {
+  brain: { label: "모델", text: "변경을 만드는 중" },
+  check: { label: "검사", text: "검사하는 중" },
+  review: { label: "리뷰", text: "AI 리뷰 중" },
+  card: { label: "결정 카드", text: "결정 카드 만드는 중" },
+  diagnosis: { label: "진단", text: "진단하는 중" },
+  done: { label: "끝", text: "실행이 끝났어요" },
+};
+const terminal = { ended: "끝났어요", waiting: "결정을 기다려요", failed: "실패했어요", cancelled: "멈췄어요", held: "보류됐어요" } as const;
+const verbs: Record<Exclude<ActivityKind, "progress">, string> = {
+  start: "시작했어요", read: "읽었어요", write: "고쳤어요", command: "명령을 실행했어요",
+  tool: "도구를 썼어요", text: "글을 썼어요", error: "오류가 났어요",
+};
+const busyNote = "Orbit 이 이 PC 에서 돌리는 단계예요";
+const unknownStage = "단계를 확인 못 했어요";
+
+function timestamp(value: string | null): number {
+  const ms = value === null ? NaN : Date.parse(value);
+  return Number.isFinite(ms) && new Date(ms).toISOString() === value ? ms : NaN;
+}
+
+function duration(seconds: number, precise: boolean): string {
+  const minutes = Math.floor(seconds / 60);
+  const rest = seconds % 60;
+  if (minutes === 0) return `${rest}초`;
+  return precise && rest > 0 ? `${minutes}분 ${rest}초` : `${minutes}분`;
+}
+
+function elapsed(from: string | null, to: number, precise = false): string | null {
+  const seconds = Math.floor((to - timestamp(from)) / 1000);
+  return Number.isFinite(seconds) && seconds >= 0 ? duration(seconds, precise) : null;
+}
+
+/** A1 sends masked file/tool names only. Text and progress events never expose a payload. */
+export function activityEntryView(entry: ActivityEntry) {
+  if (entry.kind === "progress") return null;
+  return {
+    kind: entry.kind, text: verbs[entry.kind],
+    target: entry.kind === "text" || entry.kind === "start" ? null : entry.target,
+  };
+}
+
+function lastActivity(run: ActivityRun) {
+  const first = timestamp(run.stageStartedAt ?? run.startedAt);
+  const entry = run.activities.findLast(entry =>
+    timestamp(entry.at) >= first && entry.kind !== "start" && entry.kind !== "progress");
+  return entry ? activityEntryView(entry) : null;
+}
+
+function viewState(run: ActivityRun, now: number, connected: boolean, timing = activityTiming(run, now)): ActivityViewState {
+  switch (run.status) {
+    case "succeeded": return run.waitingForHuman === true ? "waiting" : "ended";
+    case "failed":
+    case "cancelled":
+    case "held": return run.status;
+    case "running":
+      if (!connected || timing.state === "unknown") return "unknown";
+      return run.stage === "check" || run.stage === "card" ? "busy" : timing.state;
+    default: return "unknown";
+  }
+}
+
+/** Clock-only changes that affect the row. Seconds in labels have their own subscriber. */
+export function activityViewKey(run: ActivityRun, now: number, connected: boolean): string {
+  return `${activityVisible(run, now)}:${viewState(run, now, connected)}`;
+}
+
+function failureReason(state: "failed" | "cancelled" | "held", outcome: string | null | undefined): string {
+  if (state === "failed" && outcome === "orphaned") return "Orbit 이 다시 켜지면서 끊겼어요";
+  const reason = outcome && isCode(outcome) ? outcomeLabel(outcome) : null;
+  if (reason && reason !== "다른 결과" && reason !== terminal[state]) return reason;
+  return state === "failed" ? "실패 이유를 확인 못 했어요" : "이유를 확인 못 했어요";
+}
+
+export function activityView(run: ActivityRun, now: number, { connected, outcome }: ActivityViewOptions) {
+  const timing = activityTiming(run, now);
+  const state = viewState(run, now, connected, timing);
+  const stageName = run.stage && stages[run.stage]?.label;
+  const stage = run.stage && stages[run.stage]?.text || unknownStage;
+  const stageTime = elapsed(run.stageStartedAt ?? (run.stage === "brain" ? run.startedAt : null), now);
+  const stageElapsed = stageName && stageTime ? `${stageName} ${stageTime}째` : null;
+  const version = (
+    main: string, sub: string | null, mini: string,
+    detail = { main, sub }, stream = main,
+  ) => ({ main, sub, mini, detail, stream });
+
+  const visible = activityVisible(run, now);
+  const mood = state === "active" ? "working" : state === "waiting" ? "waiting" : state === "failed" ? "error" : state === "unknown" ? "unknown" : "idle";
+  const stageSentence = activityStageText(run);
+  const last = lastActivity(run);
+  const note = (text: string) => ({ kind: null, text, target: null });
+  const base = { state, mood, visible, stage, stageElapsed, last: last ?? note("마지막 활동 모름") } as const;
+
+  if (state in terminal) {
+    const key = state as keyof typeof terminal;
+    const main = terminal[key];
+    const time = elapsed(run.startedAt, timestamp(run.endedAt), true);
+    const result = time === null ? "걸린 시간 모름" : `${time} 걸렸어요`;
+    const sub = key === "ended" || key === "waiting" ? result : failureReason(key, outcome);
+    return {
+      ...base, stage: key === "waiting" ? "결정 카드가 준비됐어요" : main,
+      stageElapsed: null, last: note(sub), ...version(main, sub, main),
+    };
+  }
+
+  if (state === "unknown") {
+    const times = [run.startedAt, run.stageStartedAt ?? run.startedAt, run.lastProgressAt];
+    const reason = !connected ? "실시간 연결이 끊겼어요" : times.some(value => !Number.isFinite(timestamp(value)))
+      ? "마지막 신호 시각을 못 읽었어요" : "이 PC 시계와 맞지 않아요";
+    return {
+      ...base, stageElapsed: null, last: run.stage === "check" || run.stage === "card" ? note(busyNote) : base.last,
+      ...version("확인 못 함", reason, "움직임 확인 못 함", {
+        main: "지금 움직임을 확인하지 못했어요.",
+        sub: `${reason}.${connected ? "" : " 다시 연결되면 바로 이어서 보여 드려요."}`,
+      }, `움직임을 확인 못 했어요 · ${reason}`),
+    };
+  }
+
+  if (state === "busy") {
+    const main = run.stage === "check" ? "검사 중" : "결정 카드 만드는 중";
+    return {
+      ...base, last: note(busyNote),
+      ...version(main, stageElapsed ?? "걸린 시간 모름", `${main} · ${stageTime ? `${stageTime}째` : "걸린 시간 모름"}`, {
+        main: stageSentence, sub: "Orbit 이 이 PC 에서 돌리는 단계라 모델 움직임이 없어요. 끝나면 다음 단계로 넘어가요.",
+      }, `${stageElapsed ?? main} · ${busyNote}`),
+    };
+  }
+
+  const seconds = timing.seconds ?? 0;
+  const age = duration(seconds, state !== "long-quiet");
+  const name = stageName ?? "단계 모름";
+  const stageTimeText = stageElapsed ?? "걸린 시간 모름";
+  if (state === "active") {
+    const ago = seconds === 0 ? "방금" : `${age} 전`;
+    return { ...base, ...version("움직이는 중", `${ago} 움직임 · ${stageTimeText}`, `${name} · ${ago}`, {
+      main: stageSentence,
+      sub: `마지막 움직임 ${ago}${last ? ` · ${last.text}${last.target ? ` ${last.target}` : ""}` : ""}`,
+    }, `움직이는 중 · ${ago}${last ? ` ${last.text}` : ""}`) };
+  }
+  const quiet = `${age}째 조용해요`;
+  return { ...base, ...(state === "quiet"
+    ? version(quiet, `아직 실행 중 · ${stageTimeText}`, `${name} · ${age}째 조용`, {
+      main: stageSentence, sub: `${age}째 새 움직임이 없어요. 모델이 생각하거나 긴 명령을 돌릴 때 이래요.`,
+    }, `${quiet} · 아직 실행 중이에요`)
+    : version(quiet, `끝나지 않았어요 · ${stageTimeText}`, `${name} · ${age}째 조용`, {
+      main: `${age} 넘게 새 움직임이 없어요.`,
+      sub: "실행은 아직 끝나지 않았어요. 더 기다리거나, 멈추고 다시 맡길 수 있어요.",
+    }, `${age}째 새 움직임이 없어요 · 끝나지는 않았어요`)) };
+}
+
+type View = ReturnType<typeof activityView>;
+export function activityAnnouncement(run: ActivityRun, before: Pick<View, "state" | "stage">, after: View): string | null {
+  const stateChanged = before.state !== after.state;
+  const text = stateChanged && (after.state === "quiet" || after.state === "long-quiet" || after.state === "unknown")
+    ? after.main : before.stage !== after.stage ? after.stage : null;
+  return text === null ? null : `${run.agent?.name ?? "이름 모름"}, ${text}`;
+}

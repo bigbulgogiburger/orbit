@@ -9,6 +9,7 @@ import { brainEvents, brainOutput, cutEvidence, publicBrainProbe, publicBrainRun
 import type { BrainAdapter } from "./registry.ts";
 import { type BrainEvidence, type BrainEvent, type BrainProbe, type BrainRun, emptyRun } from "./types.ts";
 import { denialTally } from "./denials.ts";
+import { activityTool } from "./activity.ts";
 import { childEnv as lookupEnv, maskedShort, maskSecrets, secretValues } from "../runner/secrets.ts";
 
 // 첫 글자는 영문·숫자 — `--resume --dangerously-skip-permissions` 처럼 세션 자리로 플래그가 들어오지 못하게(commander 는 --resume 값을 생략할 수 있어 다음 낱말을 플래그로 읽는다).
@@ -136,7 +137,7 @@ export function parseClaudeLine(line: string, acc: Acc, emit: (e: BrainEvent) =>
         } else c.lastTool = null;
         // 판정 전용 구조 원문(ORB-198 R1) — 표시용 글(text)은 잘리므로 경로 판정에 쓰지 않는다. 표시 이벤트보다 먼저 낸다.
         toolUse?.({ name, input: part.input });
-        publish({ kind: "tool", text, at }, { rawText, truncated });
+        publish({ kind: "tool", text, at, activityTool: activityTool(name, target, mask) }, { rawText, truncated });
       }
     }
   } else if (o.type === "user") {

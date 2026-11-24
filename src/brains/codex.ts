@@ -11,6 +11,7 @@ import { brainEvents, brainOutput, publicBrainProbe, publicBrainRun } from "./ou
 import type { BrainAdapter } from "./registry.ts";
 import { type BrainEvent, type BrainProbe, type BrainRun, type WindowsSandbox, emptyRun } from "./types.ts";
 import { denialTally } from "./denials.ts";
+import { activityTool } from "./activity.ts";
 
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}$/;
 
@@ -66,7 +67,7 @@ export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => 
       emit({ kind: "init", text: `thread ${acc.session ?? "?"}`, at });
       break;
     case "item.completed": {
-      const item = o.item as { type?: string; text?: string; message?: string; command?: string; status?: string; exit_code?: unknown; aggregated_output?: unknown } | undefined;
+      const item = o.item as { type?: string; text?: string; message?: string; command?: string; status?: string; exit_code?: unknown; aggregated_output?: unknown; changes?: { path?: unknown }[] } | undefined;
       const sandbox = codexSandboxFailure(item, mask);
       if (sandbox !== null && acc.sandboxFailure === undefined) {
         acc.sandboxFailure = sandbox;
@@ -78,7 +79,11 @@ export function parseCodexLine(line: string, acc: Acc, emit: (e: BrainEvent) => 
       } else if (item?.type === "error") emit({ kind: "other", text: mask(`경고: ${String(item.message ?? "")}`).slice(0, 304), at });
       // 추론 요약은 행동이 아니다 — 도구로 세면 도구 없이 돌린 대화(되묻기 등)의 정상 답까지 버린다. 본문은 싣지 않는다. 그 밖의 모르는 항목은 계속 도구로 센다.
       else if (item?.type === "reasoning") emit({ kind: "other", text: "생각 중", at });
-      else emit({ kind: "tool", text: String(item?.type ?? "item"), at });
+      else {
+        const name = String(item?.type ?? "item");
+        const path = name === "file_change" && Array.isArray(item?.changes) && item.changes.length === 1 ? item.changes[0]?.path : undefined;
+        emit({ kind: "tool", text: name, at, activityTool: activityTool(name, path, mask) });
+      }
       break;
     }
     case "turn.completed":

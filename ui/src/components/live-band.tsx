@@ -1,0 +1,50 @@
+import { useId, useState } from "react";
+import { useVisibleActivity } from "@/hooks/use-activity";
+import type { ActivityRun } from "@/lib/activity";
+import { ActivityStatus } from "./live-pulse";
+import { RunLine } from "./run-line";
+
+const LIMIT = 5;
+
+export type LiveBandProps = {
+  runs: readonly ActivityRun[];
+  connected: boolean;
+  /** Only use an outcome from the matching execution record. */
+  outcomes?: ReadonlyMap<string, string | null>;
+  /** Omit the local region if the screen already provides its own. */
+  announce?: boolean;
+};
+
+export function LiveBand({ runs, connected, outcomes, announce = true }: LiveBandProps) {
+  const [expanded, setExpanded] = useState(false);
+  const titleId = useId();
+  const moreId = useId();
+  const visible = useVisibleActivity(runs);
+  const running = visible.filter(run => run.status === "running");
+  const recent = visible.filter(run => run.status !== "running");
+  const ordered = [...running, ...recent];
+  const first = ordered.slice(0, LIMIT);
+  const rest = ordered.slice(LIMIT);
+  const rows = (items: readonly ActivityRun[]) => items.map(run =>
+    <li key={run.id}><RunLine run={run} connected={connected} outcome={outcomes?.get(run.id)} /></li>);
+
+  return <section className="live-band" aria-labelledby={titleId}>
+    <header className="lb-head">
+      <h2 id={titleId}>지금 일하는 중</h2>
+      <span className="lb-count"><span aria-hidden="true">{running.length}</span><span className="sr-only">실행 중 {running.length}개</span></span>
+      <span className="lb-hint">줄을 누르면 그 이슈로 가요</span>
+      <a href="#/runs">실행 기록 →</a>
+    </header>
+    {running.length === 0 && <div className="lb-empty">
+      <p>지금 일하는 에이전트가 없어요. 이슈를 맡기면 여기에 한 줄씩 보여요.</p>
+      <a href="#/work">이슈 보기</a>
+    </div>}
+    {first.length > 0 && <ul className="lb-rows">{rows(first)}</ul>}
+    {rest.length > 0 && <>
+      <button type="button" className="lb-more" aria-expanded={expanded} aria-controls={moreId}
+        onClick={() => setExpanded(value => !value)}>{expanded ? "접기" : `+${rest.length}명 더 보기`}</button>
+      <ul className="lb-rows" id={moreId} hidden={!expanded}>{rows(expanded ? rest : [])}</ul>
+    </>}
+    {announce && <ActivityStatus runs={visible} connected={connected} />}
+  </section>;
+}

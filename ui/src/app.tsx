@@ -6,6 +6,7 @@ import { AppSidebar, navLabelOf } from "@/components/app-sidebar";
 import { CommandPalette } from "@/components/command-palette";
 import { CreateDialogs } from "@/components/create-dialogs";
 import { PageHeader } from "@/components/common";
+import { DeployWizardPage } from "@/components/deploy-wizard";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { SessionBanner } from "@/components/session-banner";
 import { Toaster } from "@/components/toaster";
@@ -81,7 +82,9 @@ function pageOf(r: RouteMatch): ReactNode {
     case "projects":
       return <ProjectsPage />;
     case "project":
-      return <ProjectPage id={p.id!} />;
+      return r.query.get("deploy") === "add"
+        ? <DeployWizardPage projectId={p.id!} targetId={r.query.get("deployTarget")} requestedStep={r.query.get("step")} />
+        : <ProjectPage id={p.id!} />;
     case "repo":
       return <RepoPage id={p.id!} root={p.root!} range={repoRangeOf(r.query.get("head"), r.query.get("base"))} rangeProblem={rangeProblemOf(r.query.get("head"), r.query.get("base"))} initialTarget={branchOk(r.query.get("target")) ? r.query.get("target")! : ""} />;
     case "work":
@@ -176,7 +179,7 @@ export function App() {
             <SessionBanner />
             <Topbar title={title} />
             <main id="view" tabIndex={-1} className="relative z-[1] mx-auto w-full max-w-[1280px] flex-1 px-4 pt-6 pb-16 outline-none lg:px-6">
-              <div key={route.path + "?" + route.query.toString()}>
+              <div key={route.path + "?" + (route.name === "project" && route.query.get("deploy") === "add" ? "deploy=add" : route.query.toString())}>
                 <ErrorBoundary>{pageOf(route)}</ErrorBoundary>
               </div>
             </main>

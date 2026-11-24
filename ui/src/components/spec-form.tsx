@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { Field, fieldAria } from "@/components/common";
+import { ConnectPasteInput } from "@/components/connect-paste";
+import type { PasteParser } from "@/lib/connect-paste-fields";
 import { failToast } from "@/lib/store";
 import { josa } from "@/lib/plain";
 
@@ -30,6 +32,7 @@ export type FieldSpec = {
   advanced?: boolean;
   /** 칸 아래에 붙는 고르기 도구(예: 폴더 찾기, ORB-217) — 고른 값은 칸에 그대로 넣는다. */
   pick?: (value: string, set: (v: string) => void) => ReactNode;
+  paste?: PasteParser;
 };
 
 export type FormValues = Record<string, string | number | boolean | undefined>;
@@ -71,6 +74,7 @@ export function SpecForm({
   const [busy, setBusy] = useState(false);
   // 같은 순간 두 번 제출(빠른 두 번 클릭·엔터+클릭)을 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
   const pending = useRef(false);
+  const pasteRevision = useRef(0);
   const [fieldErr, setFieldErr] = useState<{ field: string; text: string } | null>(null);
   const set = (k: string, v: string | boolean) => {
     setVals((s) => ({ ...s, [k]: v }));
@@ -99,6 +103,7 @@ export function SpecForm({
     setBusy(true);
     try {
       await onSubmit(out);
+      pasteRevision.current++;
       setVals(init());
     } catch (err) {
       const fe = fieldError?.(err) ?? null; // GUARD:orb329-field-error
@@ -133,6 +138,19 @@ export function SpecForm({
                 </span>
               </label>
             );
+          // 고정폭은 값(id·주소)에만 — 한국어 자리표시 글은 비례 글꼴(#316 규칙, ORB-325 8·9).
+          const input = (
+            <Input
+              {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })}
+              autoFocus={f.name === firstField}
+              type={f.type === "number" ? "number" : "text"}
+              placeholder={f.placeholder}
+              required={f.required}
+              value={String(vals[f.name] ?? "")}
+              onChange={(e) => set(f.name, e.target.value)}
+              className={cn(f.mono && "font-mono text-[13px] placeholder:font-sans")}
+            />
+          );
           return (
             <Field key={f.name} label={f.label} htmlFor={id} required={f.required} help={f.hint} error={fieldErr?.field === f.name ? fieldErr.text : undefined} className={cn((f.wide || f.type === "textarea") && columns === 2 && "sm:col-span-2")}>
               {f.type === "select" ? (
@@ -145,19 +163,14 @@ export function SpecForm({
                 </NativeSelect>
               ) : f.type === "textarea" ? (
                 <Textarea {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })} autoFocus={f.name === firstField} rows={3} placeholder={f.placeholder} required={f.required} value={String(vals[f.name] ?? "")} onChange={(e) => set(f.name, e.target.value)} />
-              ) : (
-                // 고정폭은 값(id·주소)에만 — 한국어 자리표시 글은 비례 글꼴(#316 규칙, ORB-325 8·9)
-                <Input
-                  {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })}
-                  autoFocus={f.name === firstField}
-                  type={f.type === "number" ? "number" : "text"}
-                  placeholder={f.placeholder}
-                  required={f.required}
-                  value={String(vals[f.name] ?? "")}
-                  onChange={(e) => set(f.name, e.target.value)}
-                  className={cn(f.mono && "font-mono text-[13px] placeholder:font-sans")}
-                />
-              )}
+              ) : f.paste ? (
+                <ConnectPasteInput key={pasteRevision.current} input={input} field={f.name}
+                  parse={f.paste} values={vals} labels={Object.fromEntries(fields.map(field => [field.name, field.label]))}
+                  apply={patch => {
+                    setVals(prev => ({ ...prev, ...patch }));
+                    if (fieldErr && fieldErr.field in patch) setFieldErr(null);
+                  }} />
+              ) : input}
               {f.pick?.(String(vals[f.name] ?? ""), (v) => set(f.name, v))}
             </Field>
           );

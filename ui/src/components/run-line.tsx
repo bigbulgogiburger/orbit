@@ -1,0 +1,96 @@
+import { CircleAlert, FileText, MessageSquare, Pencil, Play, SlidersHorizontal, Terminal } from "lucide-react";
+import { useActivityClock } from "@/hooks/use-activity";
+import type { ActivityStage } from "@/lib/activity";
+import { activityView, activityViewKey } from "@/lib/activity-view";
+import { runKindLabel } from "@/lib/run-text";
+import { ActivityTimeText, LivePulse, type LivePulseProps } from "./live-pulse";
+import { Mascot } from "./mascot";
+import { OrbitTrack, type OrbitStep } from "./orbit-track";
+
+const delegateSteps = [
+  ["brain", "모델"], ["check", "검사"], ["review", "리뷰"], ["card", "결정 카드"], ["human", "사람"],
+] as const;
+const activityIcon = { start: Play, read: FileText, write: Pencil, command: Terminal, tool: SlidersHorizontal, text: MessageSquare, error: CircleAlert };
+
+export function runOrbitSteps(kind: string, stage: ActivityStage | null, state: ReturnType<typeof activityView>["state"]): OrbitStep[] {
+  if (kind === "delegate") {
+    const index = state === "waiting" ? 4 : state === "ended" ? 3 : delegateSteps.findIndex(([key]) => key === stage);
+    return delegateSteps.map(([, label], i) => ({
+      label,
+      state: i < index || (i === index && state === "ended") ? "done"
+        : i > index ? "next" : state === "waiting" ? "wait" : state === "failed" ? "fail"
+          : state === "held" || state === "cancelled" ? "skip" : "now",
+    }));
+  }
+  if (kind === "review" || stage === "diagnosis") {
+    return [{
+      label: kind === "review" ? "리뷰" : "진단",
+      state: state === "ended" ? "done" : state === "failed" ? "fail" : "now",
+    }];
+  }
+  return [];
+}
+
+export type RunLineProps = LivePulseProps & { variant?: "band" | "row" | "mini" | "hero" };
+
+export function RunLine({ run, connected, outcome, variant = "band" }: RunLineProps) {
+  useActivityClock(now => activityViewKey(run, now, connected));
+  const view = activityView(run, Date.now(), { connected, outcome });
+  if (!view.visible) return null;
+  const name = run.agent?.name ?? "이름 모름";
+  const project = run.project?.name;
+  const kind = run.stage === "diagnosis" ? "모니터링 진단" : runKindLabel(run);
+  const issue = run.issue?.title ?? kind;
+  const steps = runOrbitSteps(run.kind, run.stage, view.state);
+  const props = { run, connected, outcome };
+  const orb = (size: number) => <span className="rl-orb">
+    <Mascot seed={run.agent?.id ?? "orbit"} look={run.agent?.look} mood={view.mood} size={size} />
+  </span>;
+  const track = <OrbitTrack steps={steps} variant={variant === "hero" ? "labels" : "track"}
+    agent={run.agent} live={view.state} size={variant === "hero" ? 26 : variant === "row" ? 18 : 22} />;
+  const dots = steps.length > 0 && <OrbitTrack steps={steps} variant="mini" live={view.state} />;
+
+  if (variant === "mini") {
+    const staticText = ["unknown", "waiting", "ended", "failed", "cancelled", "held"].includes(view.state);
+    return <span className="run-line run-line--mini">
+      {orb(24)}
+      <span className="rl-who">
+        <span className="rl-name">{name}</span>
+        <span className="rl-sub">{dots}{staticText ? view.mini : <ActivityTimeText {...props} field="mini"
+          spoken={view.state === "quiet" ? "지금은 조용해요." : view.state === "long-quiet" ? "오랫동안 조용해요." : view.main} />}</span>
+      </span>
+    </span>;
+  }
+
+  const Icon = view.last.kind === null ? null : activityIcon[view.last.kind];
+  const lastIsDuration = view.state === "waiting" || view.state === "ended";
+  const now = <span className="rl-now">
+    <span className="rl-stage" title={view.stage}>
+      {view.stage}
+      {variant === "band" && <span className="rl-track-inline">{dots}
+        {view.stageElapsed && <>· <ActivityTimeText {...props} field="stageElapsed" /></>}
+      </span>}
+    </span>
+    <span className="rl-last" data-error={view.last.kind === "error" || undefined}>
+      {Icon && <Icon size={14} aria-hidden="true" />}
+      {lastIsDuration ? <span aria-hidden="true">{view.last.text}</span> : view.last.text}
+      {view.last.target && <span className="rl-target" title={view.last.target}>{view.last.target}</span>}
+    </span>
+  </span>;
+  const pulse = <span className="rl-pulse"><LivePulse {...props} /></span>;
+
+  if (variant === "row") return <span className="run-line run-line--row"><span className="rl-track">{track}</span>{now}{pulse}</span>;
+  const who = <span className="rl-who">
+    <span className="rl-name">
+      <span title={name}>{name}</span>
+      {project && <span className="rl-project" title={project}>{project}</span>}
+    </span>
+    <span className="rl-issue" title={issue}>{issue}{project && <span className="rl-project-inline"> · {project}</span>}</span>
+  </span>;
+  if (variant === "hero") return <span className="run-line run-line--hero">
+    {orb(40)}{who}<span className="rl-track">{track}</span>{now}{pulse}
+  </span>;
+
+  const href = run.issue ? `#/work/${encodeURIComponent(run.issue.id)}` : `#/runs?run=${encodeURIComponent(run.id)}`;
+  return <a href={href} className="run-line run-line--band">{orb(32)}{who}<span className="rl-track">{track}</span>{now}{pulse}</a>;
+}

@@ -15,6 +15,7 @@ import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, VAULT_TOOL_MISSING
   withSourceSecrets, type SecretField } from "./secrets.ts";
 import type { Action, Incident, Source, Template } from "./types.ts";
 import { metricConfig } from "./metrics.ts";
+import { checkKeyFile } from "./key-file.ts";
 export function ensureObserve(app: App): void {
   migrate(app.db, "observe", [
     `CREATE TABLE observe_sources (id TEXT PRIMARY KEY, project_id TEXT NOT NULL, data TEXT NOT NULL, busy_run TEXT);
@@ -152,12 +153,14 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   if (typeof errorPattern !== "string" || errorPattern.length > 256) return bad("에러 정규식");
   try { new RegExp(errorPattern); } catch { return bad("에러 정규식"); }
   if (input.autoDiagnose !== undefined && typeof input.autoDiagnose !== "boolean") return bad();
+  await checkKeyFile(connection);
   if (fieldsFor(connection).length) await vaultReady(app);
   const id = newId("obs", app.now());
   const password = sshAuth(connection) === "password" ? await readSshPassword(app, id) : null;
   assertSshPasswordReadable(password);
   assertSshUser(sshUser(connection), password);
   const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, ...(metrics ? { metrics } : {}), errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
+  owner(app, personId);
   tx(app.db, () => {
     run(app.db, "INSERT INTO observe_sources (id, project_id, data, password_ref) VALUES (?, ?, ?, ?)", id, projectId, JSON.stringify(s), password === null ? 0 : null);
     audit(app, `person:${personId}`, "observe.add", id, { projectId });
@@ -336,6 +339,7 @@ export async function configureSsh(app: App, id: string, patch: Record<string, u
     }
     const connection = parseConnection({ ...current.connection, ...connectionPatch });
     validateSshProgram(app, connection);
+    await checkKeyFile(connection);
     const user = sshUser(connection);
     const userChanged = user !== sshUser(current.connection);
     if (userChanged || sshAuth(connection) !== sshAuth(current.connection)) {
