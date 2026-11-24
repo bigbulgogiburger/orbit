@@ -79,7 +79,8 @@ let readOrder = 0;
 export const nextReadOrder = () => ++readOrder;
 const reader = createReader(async (path) => {
   const order = nextReadOrder();
-  return { data: await get(path), readOrder: order };
+  const readAt = Date.now();
+  return { data: await get(path), readOrder: order, readAt };
 }, isHidden);
 if (typeof document !== "undefined") {
   document.addEventListener("visibilitychange", () => {
@@ -87,17 +88,17 @@ if (typeof document !== "undefined") {
   });
 }
 
-export function useApi<T>(path: string | null): ApiState<T> {
+export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number; attemptAt?: number; recheck: () => void } {
   const tick = useStore(changeStore);
   const [result, setResult] = useState<{
-    path: string | null; data: T | undefined; error: ApiError | Error | null; readOrder?: number;
+    path: string | null; data: T | undefined; error: ApiError | Error | null; readOrder?: number; readAt?: number;
   }>({ path: null, data: undefined, error: null });
-  const [manual, setManual] = useState(0);
+  const [request, setRequest] = useState({ manual: 0 });
   const requests = useRef<{ started: number; applied: number; settled: number } | null>(null);
   // 지난번 읽기를 부른 값 — 이번 읽기가 신호인지 사람이 누른 것인지 가른다.
   const last = useRef<{ tick: number; manual: number } | null>(null);
   // 이 세대(path)에서 시작한 요청 수와 끝난(성공·실패·버림) 가장 늦은 요청 번호 — 다시 읽는 중인지 보이기만 한다.
-  const [inflight, setInflight] = useState<{ path: string | null; started: number; settled: number }>({ path: null, started: 0, settled: 0 });
+  const [inflight, setInflight] = useState<{ path: string | null; started: number; settled: number; attemptAt?: number }>({ path: null, started: 0, settled: 0 });
 
   useEffect(() => {
     // 길이 바뀌거나 화면을 떠나면 그 세대의 응답은 모두 버린다(같은 길로 돌아와도).
@@ -110,15 +111,16 @@ export function useApi<T>(path: string | null): ApiState<T> {
   useEffect(() => {
     const scope = requests.current;
     if (path === null || scope === null) return;
+    const { manual } = request;
     const prev = last.current;
     const kind: ReadKind = prev === null ? "mount" : manual !== prev.manual ? "manual" : tick !== prev.tick ? "signal" : "mount";
     last.current = { tick, manual };
     const started = ++scope.started;
-    setInflight({ path, started, settled: scope.settled });
+    setInflight({ path, started, settled: scope.settled, attemptAt: Date.now() });
     const settle = () => {
       if (requests.current !== scope) return;
       scope.settled = Math.max(scope.settled, started);
-      setInflight({ path, started: scope.started, settled: scope.settled });
+      setInflight(previous => ({ ...previous, settled: scope.settled }));
     };
     // 뒤 요청이 대기 중이어도 지금까지 적용한 응답보다 새로우면 바로 보여 준다.
     // 다른 탭에서 로그인이 바뀐 옛 탭(띠가 뜬 동안)은 새 결과를 넣지 않고 마지막에 본 값을 그대로 둔다(묶음 1) —
@@ -128,7 +130,7 @@ export function useApi<T>(path: string | null): ApiState<T> {
       scope.applied = started;
       return true;
     };
-    reader.read<{ data: T; readOrder: number }>(path, tick, kind).then(
+    reader.read<{ data: T; readOrder: number; readAt: number }>(path, tick, kind).then(
       (snapshot) => {
         settle();
         if (!apply()) return;
@@ -141,13 +143,16 @@ export function useApi<T>(path: string | null): ApiState<T> {
         setResult((previous) => ({ ...previous, path, error: e instanceof Error ? e : new Error(String(e)) }));
       },
     );
-  }, [path, tick, manual]);
+  }, [path, tick, request]);
 
-  const reload = useCallback(() => setManual((n) => n + 1), []);
+  const reload = useCallback(() => setRequest(({ manual }) => ({ manual: manual + 1 })), []);
+  // A background check can share a current request. A person pressing reload always queues a fresh read.
+  const recheck = useCallback(() => setRequest(request => ({ ...request })), []);
   // 효과가 돌기 전 첫 렌더에서도 다른 주소의 결과를 반환하지 않는다.
-  const { data, error, readOrder } = result.path === path ? result : { data: undefined, error: null, readOrder: undefined };
+  const { data, error, readOrder, readAt } = result.path === path ? result : { data: undefined, error: null, readOrder: undefined, readAt: undefined };
   const refreshing = path !== null && data !== undefined && inflight.path === path && inflight.settled < inflight.started;
-  return { data, error, loading: path !== null && data === undefined && error === null, refreshing, reload, readOrder };
+  return { data, error, loading: path !== null && data === undefined && error === null, refreshing, reload, readOrder, readAt,
+    attemptAt: inflight.path === path ? inflight.attemptAt : undefined, recheck };
 }
 
 /** 30초마다 다시 그려 "3분 전" 같은 상대 시각을 맞춘다. */

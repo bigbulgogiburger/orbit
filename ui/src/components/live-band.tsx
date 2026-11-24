@@ -1,6 +1,8 @@
 import { useId, useState } from "react";
 import { useVisibleActivity } from "@/hooks/use-activity";
 import type { ActivityRun } from "@/lib/activity";
+import { activityRunResult } from "@/lib/activity-view";
+import type { Run } from "@/lib/types";
 import { ActivityStatus } from "./live-pulse";
 import { RunLine } from "./run-line";
 
@@ -14,7 +16,7 @@ export type LiveBandProps = {
   error?: boolean;
   onRetry?: () => void;
   /** Only use an outcome from the matching execution record. */
-  outcomes?: ReadonlyMap<string, string | null>;
+  outcomes?: ReadonlyMap<string, Pick<Run, "outcome" | "summary">>;
   /** Omit the local region if the screen already provides its own. */
   announce?: boolean;
 };
@@ -31,8 +33,10 @@ export function LiveBand({ runs, connected, disconnected, loading, error, onRetr
   const rest = ordered.slice(LIMIT);
   const state = error ? "활동을 확인하지 못했어요." : disconnected ? null
     : loading ? "활동을 읽는 중이에요." : !connected ? "활동을 확인하는 중이에요." : null;
-  const rows = (items: readonly ActivityRun[]) => items.map(run =>
-    <li key={run.id}><RunLine run={run} connected={connected} outcome={outcomes?.get(run.id)} /></li>);
+  const rows = (items: readonly ActivityRun[]) => items.map(run => {
+    const record = outcomes?.get(run.id);
+    return <li key={run.id}><RunLine run={run} connected={connected} {...(record && activityRunResult(record))} /></li>;
+  });
 
   return <section className="live-band" aria-labelledby={titleId}>
     <header className="lb-head">
