@@ -55,6 +55,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/hooks/use-mobile") return { useIsNarrow: () => true };
       if (n === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (n === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null, estop: {} }) };
+      if (n === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (n === "@/hooks/use-directory") return { MOOD_TEXT: { idle: "쉬는 중" }, useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, moodOf: () => "idle", work: [], agents: [], ready: true }) };
       if (n === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       return names;
@@ -96,7 +97,7 @@ test("W1 모르는 상태·실행 읽기 실패·읽기 전은 확인 못 함이
   const strip = nodes(workScreen({ ...work, status: "in_review" }, v)).find((n) => n.type === "StatusStrip")!;
   const a = nodes(strip.props.action).find((n) => n.type === "a")!;
   assert.equal(a.props.href, `#/projects/p/repos/root?head=${"b".repeat(40)}&base=${"a".repeat(40)}`);
-  assert.equal(text(a), "바뀐 내용 보고 결정하기");
+  assert.equal(text(a), "바뀐 내용 보고 정하기");
 });
 test("W3 blocked의 상태 이름은 기호·색을 유지한 막힘이다", () => {
   assert.deepEqual(labels.WORK.blocked, { sym: "■", text: "막힘", tone: "bad" });
@@ -142,7 +143,9 @@ test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 
       const group = all.find((n) => n.type === "ListGroup" && n.props.title === "기다리는 결정")!;
       const shared = nodes(group.children).find((n) => typeof n.type === "function");
       assert.ok(typeof shared?.type === "function");
-      assert.ok(nodes(shared.type(shared.props)).some((n) => n.type === "ListRow" && n.props.href === attention.items[0]!.href && n.props.title === "바뀐 내용"));
+      const row = nodes(shared.type(shared.props)).find(n => n.props.className === "d-row");
+      assert.match(text(row), /바뀐 내용/);
+      assert.ok(nodes(row?.children).some(n => n.type === "a" && n.props.href === attention.items[0]!.href));
     }
   }
 });

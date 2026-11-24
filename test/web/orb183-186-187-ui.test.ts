@@ -195,7 +195,8 @@ test("ORB-186-layout: 머지 게이트 머리는 좁은 폭에서 세로로 쌓�
   assert.match(s, /<NativeSelect size="sm" className="min-w-0 max-w-full"/);
 });
 test("ORB-186-layout: 홈·프로젝트·승인 카드가 긴 이름에 늘어나지 않는다", () => {
-  assert.match(ui("pages/home.tsx"), /<aside className="min-w-0 space-y-6"/);
+  assert.match(ui("pages/home.tsx"), /<aside className="min-w-0"/);
+  assert.match(ui("index.css"), /\.home-cols \{[^}]+grid-template-columns: minmax\(0, 1fr\) 300px/);
   const p = ui("pages/projects.tsx");
   assert.match(p, /<ListRow key=\{p\.id\} href=\{`#\/projects\/\$\{enc\(p\.id\)\}`\} title=\{p\.name\}/);
   assert.match(p, /return <div className="min-w-0 space-y-7">/, "프로젝트 목록이 부모 폭을 늘리면 안 된다");

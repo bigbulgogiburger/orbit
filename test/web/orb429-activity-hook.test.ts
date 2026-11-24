@@ -28,7 +28,7 @@ function fixture() {
   let live = "on";
   let sessionChanged: object | null = null;
   let reloads = 0;
-  const api = { data: { runs: [run] }, error: null as Error | null, readOrder: 1, reload: () => { reloads++; } };
+  const api = { data: { runs: [run] } as { runs?: ActivityRun[] } | undefined, error: null as Error | null, readOrder: 1, reload: () => { reloads++; } };
   const refs: { current: unknown }[] = [];
   const deps: unknown[][] = [];
   let refIndex = 0;
@@ -39,7 +39,7 @@ function fixture() {
   let changes = 0;
   const liveStore = Symbol("live");
   const sessionChangeStore = Symbol("session");
-  const module = { exports: {} as { useActivity(): { connected: boolean; runs: ActivityRun[]; transitionKey: string } } };
+  const module = { exports: {} as { useActivity(): { connected: boolean; disconnected: boolean; error: Error | null; runs: ActivityRun[]; transitionKey: string } } };
   runInNewContext(code, {
     module, exports: module.exports, document, Date: { now: () => now },
     setInterval(cb: () => void, ms: number) { assert.equal(ms, 1000); assert.equal(interval, undefined); interval = cb; },
@@ -113,6 +113,7 @@ test("activity keeps stale rows unknown until a fresh read after reconnect", () 
   f.setLive("off");
   const offline = f.draw();
   assert.equal(offline.connected, false);
+  assert.equal(offline.disconnected, true);
   assert.equal(offline.runs.length, 1);
   f.setLive("on");
   assert.equal(f.draw().connected, false);
@@ -124,5 +125,17 @@ test("activity keeps stale rows unknown until a fresh read after reconnect", () 
   f.api.error = new Error("failed");
   assert.equal(f.draw().connected, false);
   f.changeSession();
+  assert.equal(f.draw().runs.length, 0);
+});
+
+test("activity treats an omitted run list as unreadable and a read empty list as known empty", () => {
+  const f = fixture();
+  f.api.data = {};
+  assert.equal(f.draw().connected, false);
+  assert.match(f.draw().error?.message ?? "", /활동 목록을 확인하지 못했어요/);
+  assert.equal(f.draw().runs.length, 0);
+  f.api.data = { runs: [] };
+  assert.equal(f.draw().connected, true);
+  assert.equal(f.draw().error, null);
   assert.equal(f.draw().runs.length, 0);
 });

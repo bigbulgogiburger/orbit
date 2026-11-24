@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
 import * as empty from "../../ui/src/lib/empty.ts";
+import { knownActivity } from "./home-render.ts";
 
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 type N = { type: any; props: Record<string, any>; children: any[] };
@@ -15,7 +16,7 @@ function sidebar(data: Partial<typeof loaded>, errors: string[] = []) {
     attention: data["/api/attention"],
     approvals: data["/api/approvals?status=open&status=answered"]?.approvals ?? [],
     work: data["/api/work"]?.items ?? [], workCounts: data["/api/work"]?.counts,
-    agents: data["/api/agents?all=1"]?.agents ?? [], moodOf: () => "idle",
+    agents: data["/api/agents?all=1"]?.agents ?? [], runs: [], moodOf: () => "idle",
     countReady: {
       attention: available("/api/attention"), approvals: available("/api/approvals?status=open&status=answered"),
       work: available("/api/work"), agents: available("/api/agents?all=1"),
@@ -23,12 +24,14 @@ function sidebar(data: Partial<typeof loaded>, errors: string[] = []) {
   };
   runInNewContext(transformSync(ui("components/app-sidebar.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx" }).code, {
     module, exports: module.exports,
+    Fragment: "Fragment",
     jsx: (type: any, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "cn") return { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") };
       if (name === "@/lib/store") return { useStore: () => null };
       if (name === "@/lib/empty") return empty;
       if (name === "@/hooks/use-route") return { useRoute: () => ({ name: "home" }) };
+      if (name === "@/hooks/use-activity") return { useActivity: () => knownActivity };
       if (name === "@/hooks/use-directory") return { useDir: () => dir, MOOD_TEXT: { idle: "쉬는 중" } };
       if (name === "@/components/ui/sidebar") return new Proxy({ useSidebar: () => ({ isMobile: false }) }, { get: (t, k) => k in t ? t[k as keyof typeof t] : String(k) });
       return loose;

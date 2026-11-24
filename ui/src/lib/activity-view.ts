@@ -155,7 +155,7 @@ export function activityView(run: ActivityRun, now: number, { connected, outcome
     }, `${quiet} · 아직 실행 중이에요`)
     : version(quiet, `끝나지 않았어요 · ${stageTimeText}`, `${name} · ${age}째 조용`, {
       main: `${age} 넘게 새 움직임이 없어요.`,
-      sub: "실행은 아직 끝나지 않았어요. 더 기다리거나, 멈추고 다시 맡길 수 있어요.",
+      sub: "실행은 아직 끝나지 않았어요. 더 기다리거나, 멈추고 다시 위임할 수 있어요.",
     }, `${age}째 새 움직임이 없어요 · 끝나지는 않았어요`)) };
 }
 

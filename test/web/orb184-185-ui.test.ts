@@ -14,7 +14,7 @@ import * as runText from "../../ui/src/lib/run-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as budgetView from "../../ui/src/lib/budget-view.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
-import { otherActorName, WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
+import { otherActorName, roleName, WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
 import * as clarifyLib from "../../ui/src/lib/clarify.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
@@ -48,6 +48,7 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
     jsx(type: unknown, props: Node["props"] | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
     Fragment: "Fragment",
     require(name: string) {
+      if (name === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (name === "react") return react;
       if (name === "@/components/common" && !(name in mocks)) return new Proxy(settingsFrame, { get: (target, key) => target[String(key)] ?? String(key) });
       if (name === "@/hooks/use-directory" && !(name in mocks)) return { useDir: () => ({ agentOf: () => undefined }) };
@@ -150,7 +151,7 @@ function agentPage(canManageLook: boolean, over: Record<string, unknown> = {}) {
     "@/hooks/use-api": apiOf({ "/api/agents/a1": { agent: a, runs: [], canManageLook, reviewBrainKnown: null }, "/api/brains": BRAINS }),
     "@/hooks/use-directory": { useDir: () => dirOf(), MOOD_TEXT: { idle: "대기" } },
     "@/components/mascot": { Mascot: "Mascot", paletteOf: () => ({ deep: "blue" }) },
-    "@/lib/labels": { ROLE: { lead: "담당" } },
+    "@/lib/labels": { roleName },
     "@/lib/brains": brainsLib,
     "@/lib/store": sessionOf("owner"),
   });

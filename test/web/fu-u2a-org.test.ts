@@ -54,6 +54,7 @@ function org({ runs = [run] as unknown[], sessions = [session] as unknown[], dir
     react: { useState: (v: unknown) => [v, () => {}], useEffect() {} },
     "@/hooks/use-directory": { useDir: () => ({ moodOf: () => "error", projectOf: () => ({ name: "shop" }), attention: { items: [] }, ...dir }), MOOD_TEXT: { error: "오류", waiting: "사람을 기다려요" } },
     "@/hooks/use-permit": { usePermit: () => ({ why: () => null, whyCreate: () => null }) },
+    "@/hooks/use-activity": { useActivity: () => ({ runs: [], connected: false }) },
     "@/hooks/use-api": { useApi: (p: string | null) => p === "/api/org" ? ready({ roots: [] }) : p?.startsWith("/api/agents/") ? ready({ agent, runs, canManageLook: true }) : p?.startsWith("/api/clarify?") ? ready({ sessions, canChat: true }) : ready(undefined) },
     "@/lib/brains": { brainGone: () => false },
     "@/lib/api": { enc: encodeURIComponent }, "@/lib/confirm": { retireConfirm: () => ({ title: "은퇴할까요?", lines: [], label: "은퇴" }) },
@@ -73,13 +74,13 @@ test("ORB-402-16 조직도 머리는 상세의 보고 대상 이름을 쓴다", 
 test("ORB-402 조직도 행의 동작 이름과 상태 이름이 다르고 좁은 폭의 동작 칸은 링크 옆에 있다", () => {
   const { NodeCard } = org();
   for (const [status, expected] of [["active", "멈추기"], ["paused", "다시 시작"]]) {
-    const row = NodeCard({ n: { ...agent, status }, brains: undefined });
+    const row = NodeCard({ n: { ...agent, status }, brains: undefined, activityByAgent: new Map(), connected: false });
     assert.match(text(row.props.action), new RegExp(`frontend-dev.*${expected}$`));
     assert.doesNotMatch(text(row.props.action), /멈춤$|활동$/);
     assert.match(row.props.className, /max-sm:grid-cols-\[minmax\(0,1fr\)_auto\]/);
     assert.equal(row.props.href, "#/agents/a");
   }
-  assert.equal(NodeCard({ n: { ...agent, status: "retired" } }).props.action, undefined);
+  assert.equal(NodeCard({ n: { ...agent, status: "retired" }, activityByAgent: new Map(), connected: false }).props.action, undefined);
 });
 
 test("ORB-374 마지막 되묻기 실패와 같은 실행의 대체 응답이 확인될 때만 대화 안내를 보인다", () => {

@@ -144,6 +144,7 @@ test("ORB-245 신원: 띠가 뜨면 사이드바·홈 인사가 옛 이름 대�
   const side = ui("components/app-sidebar.tsx");
   assert.match(side, /const changed = useStore\(sessionChangeStore\) !== null;/);
   assert.match(side, /\{changed \? IDENTITY_CHECK : session\.person\.name\}/);
-  assert.match(ui("pages/home.tsx"), /changed \? <>\{greeting\(\)\} - 로그인 \{IDENTITY_CHECK\}<\/>/);
+  assert.match(ui("pages/home.tsx"), /title=\{changed \? <>로그인 \{IDENTITY_CHECK\}<\/>/);
+  assert.doesNotMatch(ui("pages/home.tsx"), /greeting\(/);
   assert.equal(IDENTITY_CHECK, "확인 필요");
 });

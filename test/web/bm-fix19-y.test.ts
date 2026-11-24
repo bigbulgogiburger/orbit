@@ -16,12 +16,15 @@ import * as format from "../../ui/src/lib/format.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as notePage from "../../ui/src/lib/note-page.ts";
+import * as pickup from "../../ui/src/lib/pickup.ts";
 import * as pasteConnect from "../../ui/src/lib/paste-connect.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import * as route from "../../ui/src/lib/route.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 import { fieldAria } from "../helpers/field-mock.ts";
+import { connectPasteMock } from "../helpers/connect-paste-mock.ts";
+import { knownActivity } from "./home-render.ts";
 
 const src = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const noop = () => {};
@@ -35,14 +38,16 @@ function load(path: string, mocks: Record<string, unknown> = {}) {
       useId: () => "field", useRef: (current: unknown) => ({ current }),
       useState: (initial: unknown) => [typeof initial === "function" ? initial() : initial, noop],
     },
+    "@/components/connect-paste": connectPasteMock,
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
     "@/hooks/use-route": { useRoute: () => ({ name: "home" }), useQueryState: () => ["all", noop] },
+    "@/hooks/use-activity": { useActivity: () => knownActivity },
     "@/hooks/use-permit": { usePermit: () => ({ why: () => null }) },
     "@/components/ui/sidebar": new Proxy({ useSidebar: () => ({ isMobile: false }) }, {
       get: (target, key) => key === "useSidebar" ? target.useSidebar : String(key),
     }),
     "@/lib/decision": decision, "@/lib/empty": empty, "@/lib/feed-motion": feedMotion, "@/lib/format": format,
-    "@/lib/labels": labels, "@/lib/note-page": notePage, "@/lib/plain": plain, "@/lib/route": route,
+    "@/lib/labels": labels, "@/lib/note-page": notePage, "@/lib/pickup": pickup, "@/lib/plain": plain, "@/lib/route": route,
     "@/lib/run-text": runText, "@/lib/setup": setup, "@/lib/api": { enc: encodeURIComponent },
     "@/lib/session-change": { rolesForMe: () => ({ roles: null, foreign: false }) },
     "@/lib/store": { useStore: () => null, sessionStore: "session", sessionChangeStore: "changed" },
@@ -130,35 +135,36 @@ function home(mocks: Record<string, unknown>) {
   });
 }
 
-test("Y2 홈 머리와 사이드바는 같은 볼 일 수를 표시하고 알림과 별도 모니터링 묶음은 집계에서 뺀다", () => {
+const queueCount = (view: Node[]) => text(view.find(n => /^기다리는 일 \d+건$/.test(n.props["aria-label"] ?? "")));
+const homeView = (d: ReturnType<typeof directory>) => nodes(home(d.mocks).HomePage());
+
+test("Y2 홈 대기열 머리와 사이드바는 같은 수를 표시하고 알림과 별도 모니터링 묶음은 집계에서 뺀다", () => {
   const ready = directory();
-  const headline = (d: ReturnType<typeof directory>) => text(nodes(home(d.mocks).HomePage()).find(n => n.type === "PageHeader")?.props.description);
   const count = ready.badges.find(n => String(n.props["aria-label"]).startsWith("볼 일"));
   assert.equal(text(count), "3");
   assert.equal(count?.props["aria-label"], "볼 일 3건");
-  assert.match(headline(ready), /확인할 일이 3건/);
-  assert.doesNotMatch(headline(directory({}, undefined)), /[0-9]+건/);
-  assert.doesNotMatch(headline(directory(reads, "/api/attention")), /[0-9]+건/);
-  assert.doesNotMatch(headline(directory(reads, undefined, true)), /[0-9]+건/);
+  assert.equal(queueCount(homeView(ready)), "3");
+  assert.equal(queueCount(homeView(directory({}, undefined))), "");
+  assert.equal(queueCount(homeView(directory(reads, "/api/attention"))), "");
+  assert.equal(queueCount(homeView(directory(reads, undefined, true))), "");
 });
 
 test("ORB-402-21 홈 숫자는 대기열 출처로만 가르고 모니터링 묶음의 별도 오류를 알린다", () => {
   const monitoringPath = "/api/work?monitoring=1&status=backlog&status=todo&status=in_progress&status=in_review&status=blocked";
   const { [monitoringPath]: _m, ...withoutMonitoring } = reads;
-  const headline = (d: ReturnType<typeof directory>) => text(nodes(home(d.mocks).HomePage()).find(n => n.type === "PageHeader")?.props.description);
   const homeBadge = (d: ReturnType<typeof directory>) => d.badges.find(n => String(n.props["aria-label"]).startsWith("볼 일"));
   const loading = directory(withoutMonitoring);
   assert.equal(text(homeBadge(loading)), "3");
-  assert.match(headline(loading), /확인할 일이 3건/);
+  assert.equal(queueCount(homeView(loading)), "3");
   const failed = directory(reads, monitoringPath);
   assert.equal(text(homeBadge(failed)), "3");
-  assert.match(headline(failed), /확인할 일이 3건/);
+  assert.equal(queueCount(homeView(failed)), "3");
   const failedPage = nodes(home(failed.mocks).HomePage());
   assert.match(failedPage.map(text).join(" "), /확인하지 못했어요.*다시 읽기/);
   // 일반 이슈 읽기 실패도 결정 수를 가리지 않는다.
   const workFailed = directory(reads, "/api/work");
   assert.equal(text(homeBadge(workFailed)), "3");
-  assert.match(headline(workFailed), /확인할 일이 3건/);
+  assert.equal(queueCount(homeView(workFailed)), "3");
 });
 
 function projectPage(mocks: Record<string, unknown>, agents: unknown[] = [lead]) {
@@ -174,15 +180,17 @@ test("Y3 프로젝트 결정 줄은 홈과 같은 표지와 시각을 오른쪽�
   const projectRows = projectPage(mocks);
   const homeRows = nodes(home(mocks).HomePage());
   for (const [item, state] of [[card, "open"], [answered, "answered"]] as const) {
-    const row = (view: Node[]) => view.find(n => n.type === "ListRow" && n.props.href === item.href);
+    const row = (view: Node[]) => view.find(n => n.props.className === "d-row" && nodes(n.children).some(link => link.type === "a" && link.props.href === item.href));
     const projectRow = row(projectRows);
     const homeRow = row(homeRows);
     assert.ok(projectRow && homeRow);
-    assert.equal(projectRow.props.wrapTitle, true);
-    assert.equal(nodes(projectRow.props.badges).find(n => n.type === "StateBadge")?.props.k, state);
-    assert.equal(text(projectRow.props.meta), text(homeRow.props.meta));
-    assert.equal(projectRow.props.time?.props.iso, homeRow.props.time?.props.iso);
-    assert.equal(projectRow.props.time?.props.iso, item.at);
+    const end = (r: Node) => nodes(r.children).find(n => n.props.className === "d-end")!;
+    const meta = (r: Node) => nodes(r.children).find(n => n.props.className === "d-meta")!;
+    for (const r of [projectRow, homeRow]) {
+      assert.equal(nodes(end(r).children).find(n => n.type === "StateBadge")?.props.k, state);
+      assert.equal(nodes(end(r).children).find(n => n.type === "When")?.props.iso, item.at);
+    }
+    assert.equal(text(meta(projectRow)), text(meta(homeRow)));
   }
 });
 

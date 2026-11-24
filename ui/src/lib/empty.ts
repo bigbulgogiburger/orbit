@@ -106,31 +106,21 @@ export function deployNeed(usableTargets: number, liveTargets: number, repos: nu
   return null;
 }
 
-/** 홈 머리 한 줄(볼 일이 0건일 때) — 에이전트가 하나도 없으면 "지켜보고 있어요" 대신 첫 세팅 안내(ORB-247). 은퇴도 "있음"(첫 세팅과 같은 기준). */
-export const quietLead = (agents: number): string =>
-  agents === 0
-    ? "아직 에이전트가 없어요. 아래 첫 세팅부터 해요."
-    : "지금 기다리는 일이 없어요. 에이전트들이 지켜보고 있어요.";
-
 /** 옛 서버 응답과 모르는 출처의 이슈는 확인할 줄로 남긴다. */
 export const unknownWorkOrigin = (item: AttentionItem): boolean =>
   item.workOrigin === "unknown" ||
   (item.workOrigin !== "ordinary" && item.workOrigin !== "monitoring" &&
     item.kind === "blocked" && item.notificationId === undefined && item.href.startsWith("#/work/"));
 
-/** 홈 머리와 메뉴의 볼 일: 결정·적용과 막힘·확인 필요. 알림의 로딩·페이지 수와는 무관하다. */
+/** 홈 대기열과 메뉴의 볼 일: 결정·적용과 막힘·확인 필요. 알림의 로딩·페이지 수와는 무관하다. */
 export function homeWaitingCount(items: readonly AttentionItem[]): number {
   return items.filter((i) => i.notificationId === undefined && i.workOrigin !== "monitoring" && !unknownWorkOrigin(i)).length;
 }
 
-/**
- * 홈 머리 부제의 뒷말(ORB-363 H1) — 기다리는 수. 읽는 중이면 "확인하는 중", 못 읽었으면 "확인하지 못했어요"(0건이라고 쓰지 않는다).
- * total 은 사이드바와 같은 대기열에서 센 수.
- */
-export function homeLead(s: { loading: boolean; failed: boolean; total: number; agents: number }): string {
-  if (s.loading) return "확인하는 중이에요.";
-  if (s.failed) return "기다리는 일을 확인하지 못했어요.";
-  return s.total > 0 ? `확인할 일이 ${s.total}건 있어요.` : quietLead(s.agents);
+export function homeQueueHeading(decisions: number, blocked: number) {
+  if (decisions > 0) return { text: "결정 ", count: decisions, tail: "이 기다려요" };
+  if (blocked > 0) return { text: "막힌 일이 ", count: blocked, tail: " 있어요" };
+  return { text: "지금 정할 일이 없어요", count: null, tail: "" };
 }
 
 /**

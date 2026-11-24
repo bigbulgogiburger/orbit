@@ -201,6 +201,8 @@ const SERVER_SKIP_FNS: Readonly<Record<string, readonly string[]>> = {
 /** 화면에서 범위 밖 — 서버 고정 표지와 글자까지 같아야 하는 비교용 상수. */
 const UI_SKIP_FNS: Readonly<Record<string, readonly string[]>> = {
   "ui/src/pages/work.tsx": ["ESTOP_WAIT"],
+  // 저장된 실행 요약에서 고지만 걷어 내는 대조 문장과 구분자 배열.
+  "ui/src/lib/run-text.ts": ["RUN_SANDBOX_NOTES", "sep"],
 };
 
 export function oldTermHits(file: string, src: string, skip: [number, number][] = []): { hits: string[]; seen: number } {

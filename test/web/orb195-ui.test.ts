@@ -1219,7 +1219,7 @@ function orgOf() {
     "@/lib/brains": brains,
     "@/hooks/use-directory": { useDir: () => ({ moodOf: () => "idle", projectOf: () => null }), MOOD_TEXT: { idle: "대기" } },
     "@/components/mascot": { Mascot: "Mascot", paletteOf: () => ({}) },
-    "@/lib/labels": { ROLE: {} },
+    "@/lib/labels": { roleName: labels.roleName },
     "@/lib/api": { enc: encodeURIComponent },
     "@/lib/store": {},
     "@/hooks/use-api": {},
@@ -1240,8 +1240,9 @@ test("ORB-195-UI 에이전트 줄: 목록을 제대로 읽었을 때만 다시 �
 test("ORB-195-UI 에이전트 줄과 상세에 안내가 그려진다", () => {
   const { NodeCard } = orgOf();
   const n = { id: "1", name: "담당", role: "lead", title: null, projectId: null, brain: "gone", holds: [], status: "active", reports: [], look: null };
-  assert.match(NodeCard({ n, brains: { brains: [{ name: "x" }] } }).props.meta, /모델을 다시 골라 주세요/);
-  assert.doesNotMatch(NodeCard({ n, brains: undefined }).props.meta, /모델을 다시 골라 주세요/);
+  const activity = { activityByAgent: new Map(), connected: false };
+  assert.match(NodeCard({ n, brains: { brains: [{ name: "x" }] }, ...activity }).props.meta, /모델을 다시 골라 주세요/);
+  assert.doesNotMatch(NodeCard({ n, brains: undefined, ...activity }).props.meta, /모델을 다시 골라 주세요/);
   assert.match(ui("pages/org.tsx"), /brainGone\(brainList\.data, a\.brain\) && /);
 });
 
