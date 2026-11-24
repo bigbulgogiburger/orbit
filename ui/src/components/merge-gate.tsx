@@ -83,7 +83,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
     return (
       <Section title="머지 게이트">
         <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
-          판정을 읽지 못했어요 - {gate.error.message}
+          <StateBadge k="HOLD" /> 판정을 읽지 못했어요 - {gate.error.message}
         </Notice>
       </Section>
     );
@@ -97,14 +97,17 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
           <ul aria-label="보류 이유" className="mt-1 space-y-1 text-sm">
             {holds.map(({ code, text }) => <li key={`${code}-${text}`}>{text}</li>)}
           </ul>
-        </Notice> : <p role="status" className="text-sm text-muted-foreground">이 변경의 판정을 다시 읽고 있어요.</p>}
+        </Notice> : <div className="flex flex-wrap items-center gap-2">
+          <StateBadge k="HOLD" />
+          <p role="status" className="text-sm text-muted-foreground">이 변경의 판정을 다시 읽고 있어요.</p>
+        </div>}
         {targetSelect}
         {targets && <Button size="sm" variant="outline" onClick={gate.reload}>판정 다시 읽기</Button>}
       </Section>
     );
   }
 
-  const pass = canSubmitMerge(g, gate.refreshing, false);
+  const pass = canSubmitMerge(g, false, false);
   const merged = mergedStateOf(g);
   const latestResult = confirmedMerge ?? lastResult;
   const last = latestResult && latestResult.targetRef === g.targetRef &&
@@ -294,8 +297,8 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
               )}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2">
-              <h2 className="text-base leading-snug font-semibold">{gate.refreshing ? "판정을 기다려요" : merged || settling ? "합쳤어요" : pass ? "합쳐도 돼요" : nothing ? "합칠 것이 없어요" : "아직 합치면 안 돼요"}</h2>
-              <StateBadge k={gate.refreshing ? "HOLD" : merged || settling ? "succeeded" : pass ? "PASS" : "HOLD"} />
+              <h2 className="text-base leading-snug font-semibold">{merged || settling ? "합쳤어요" : pass ? "합쳐도 돼요" : nothing ? "합칠 것이 없어요" : "아직 합치면 안 돼요"}</h2>
+              <StateBadge k={merged || settling ? "succeeded" : pass ? "PASS" : "HOLD"} />
             </div>
             {merged ? (
               <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">

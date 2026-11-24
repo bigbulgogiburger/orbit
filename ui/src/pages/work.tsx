@@ -740,7 +740,7 @@ export function WorkItemPage({ id }: { id: string }) {
   const range = candidate && candidateRoot
     ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(candidateRoot)}`, strOf(candidate.refs.commit), strOf(candidate.refs.base)) : null;
   const step = blockingRun ? nextSteps(code, w.projectId)[0] : undefined;
-  const candidatePending = w.status === "in_review" && !range && !d.error && (d.loading || d.refreshing);
+  const candidatePending = w.status === "in_review" && !d.data && d.loading && !d.error;
   const unknown = !WORK[w.status] || (!d.data && !candidatePending) || !!d.error;
   const label = unknown ? "확인 못 함" : WORK[w.status]!.text;
   // 이유 글 뒤에 마침표를 붙여 쓴다 - 이유가 문장(마침표로 끝남)이면 마침표가 겹치지 않게 끝의 것을 뗀다

@@ -281,6 +281,28 @@ test("RF1 F1 changed gate hash blocks even when card id, version and view stay t
   assert.ok(h.find("p", "merge 판정이 바뀌었어요."));
 });
 
+test("RF1 D3-5 changing only the card version or merge target stops confirmation", async () => {
+  const id = JSON.stringify(["refs/heads/main", "card", 1]);
+  for (const changedId of [["refs/heads/main", "card", 2], ["refs/heads/release", "card", 1]]) {
+    let writes = 0;
+    const h = harness({ receive: async () => { writes++; return "ok"; }, apply: async () => "ok", read: async () => "none" });
+    Object.assign(h.props.primary, { confirm: mergeConfirm });
+    Object.assign(h.props, { confirmationId: id, confirmationGateHash: "same-gate" });
+    h.render();
+    await h.click("Button", "승인하고 main 에 merge");
+    assert.equal(h.find("AlertDialogAction", "merge")?.props.disabled, false);
+    Object.assign(h.props, { confirmationId: JSON.stringify(changedId) });
+    h.render();
+    const button = h.find("AlertDialogAction", "merge")!;
+    assert.equal(button.props.disabled, true);
+    assert.ok(h.find("b", "카드가 바뀌어서 멈췄어요."));
+    assert.ok(h.find("p", "카드의 버전이나 merge 대상이 바뀌었어요."));
+    button.props.onClick({ preventDefault() {} });
+    await new Promise(setImmediate);
+    assert.equal(writes, 0);
+  }
+});
+
 test("RF1 F1 a failed read blocks the open confirmation and its click handler", async () => {
   let writes = 0;
   const h = harness({ receive: async () => { writes++; return "ok"; }, apply: async () => "ok", read: async () => "none" });
