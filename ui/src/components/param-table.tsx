@@ -38,7 +38,8 @@ export function ParamTable({ definitions, drafts, change, disabled }: {
           const { name, type } = definition;
           const choices = tableChoices(definition);
           const fixedChoice = type === "fixed" || type === "enum";
-          const preferredChoice = type === "secret" ? undefined : definition.default;
+          const defaultHidden = type !== "secret" && definition.defaultHidden === true;
+          const preferredChoice = type === "secret" || defaultHidden ? undefined : definition.default;
           const draft = Object.hasOwn(drafts, name) ? drafts[name] : undefined;
           const set = (patch: RuleDraft) => change({ ...drafts, [name]: patch });
           const choose = (kind: string) => {
@@ -53,7 +54,10 @@ export function ParamTable({ definitions, drafts, change, disabled }: {
           };
           return <div role="row" key={name} className={`${columns} [overflow-wrap:anywhere]`}>
             <div role="rowheader"><p className="font-mono text-xs">{name}</p><p className="mt-0.5 text-xs text-muted-foreground">{types[type]}</p></div>
-            <div role="cell" className="font-mono text-xs">{type === "secret" ? "가렸어요" : definition.default || "없음"}</div>
+            <div role="cell" className="text-xs">
+              <span className="font-mono">{type === "secret" || defaultHidden ? "가렸어요" : definition.default || "없음"}</span>
+              {defaultHidden && <p className="mt-0.5 text-muted-foreground">이름이 비밀처럼 보여 기본값을 가렸어요.</p>}
+            </div>
             <div role="cell" className="min-w-0 space-y-2">
               {type === "secret" ? <p className="text-xs text-muted-foreground">비밀값은 Jenkins 에서 관리해요.</p> : <>
                 <select aria-label={`${name} 보낼 값`} className={`w-full ${SELECT_CLASS}`} value={draft?.kind ?? "omit"} disabled={disabled} onChange={e => choose(e.target.value)}>

@@ -230,7 +230,7 @@ test("RF1 B7: 이미 merge된 변경을 다시 읽을 때 같은 카드의 효�
   const { calls, io } = network(path => path.includes("/merge-gate") ? gate : current, () => assert.fail("다시 읽는 중에 썼어요"));
   const action = repoAction({ base: "/repo", card, range: {}, answer: "approve", current: () => current, merge: gate }, io);
   const seen = { seenViewHash: hash };
-  const reason = "이 변경은 이미 대상 branch 에 들어가 있어요. 이 카드로 한 일은 아니에요.";
+  const reason = "이 변경은 이미 대상 branch 에 들어가 있어요. 이 카드로 한 일인지는 확인하지 못했어요.";
   assert.equal(await action.read(seen), "execute");
   for (const latest of [
     { ...version, state: "OPEN", answer: null, applied: false },

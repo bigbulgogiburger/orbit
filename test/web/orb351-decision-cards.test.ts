@@ -355,6 +355,26 @@ test("ORB-429 확인 중에는 기존 창을 유지하고 변경을 알아도 �
   assert.notEqual(choices(view.render())?.key, original.key);
 });
 
+test("RF1 N1: 기본 범위가 빈 변경으로 바뀌어도 직전 merge 결과와 다시 읽을 자리가 남아요", () => {
+  const initial = card();
+  const view = repo({ c: initial });
+  const original = choices(view.render({}))!;
+  original.onStateChange({ status: "sending", step: "execute", completed: ["receive", "apply"] });
+  view.setCard({ ...initial, cardId: "empty", latest: 0, versions: [],
+    view: { ...initial.view!, base: initial.view!.head }, viewHash: "empty-view" });
+  const during = choices(view.render({}))!;
+  assert.equal(during.key, original.key);
+  assert.equal(during.hideReady, true);
+  original.onStateChange({ status: "unreadable", completed: ["receive", "apply"], feedback: { text: "결과를 확인하지 못했어요." } });
+  assert.equal(choices(view.render({}))?.key, original.key);
+  original.onStateChange({ status: "done", completed: ["receive", "apply", "execute"] });
+  assert.equal(choices(view.render({}))?.key, original.key);
+  assert.equal(original.primary.done.title, "main 에 merge 했어요.");
+  assert.equal(choices(view.render())?.key === original.key, false);
+  view.setCard({ ...initial, cardId: "other", latest: 0, versions: [], view: { ...initial.view!, head: H("e"), base: H("e") } });
+  assert.equal(choices(view.render({})), undefined);
+});
+
 test("ORB-429 검사 범위가 채워져도 같은 커밋의 변경 범위로 보지 않아요", () => {
   const initial = card();
   const view = repo({ c: initial });

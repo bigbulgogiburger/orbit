@@ -109,11 +109,20 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const viewBlock = why ?? rangeProblem ?? (dir.attention?.summary?.estop === true ? ESTOP_DECISION_REASON : null);
   const live = useRef({ card: cd, target: matchedGate?.targetRef, why: viewBlock });
   live.current = { card: cd, target: matchedGate?.targetRef, why: viewBlock };
-  const [decision, setDecision] = useState<{ key: string; path: string; state: OneActState }>();
+  const [decision, setDecision] = useState<{ key: string; path: string; head: string; state: OneActState }>();
   const [combinedMerge, setCombinedMerge] = useState<MergeResult>();
   const [decisionTimes, setDecisionTimes] = useState<{ key: string; received?: string; applied?: string }>();
-  const decisionState = decision?.key === decisionKey ? decision.state : undefined;
   const confirmationOpen = decision?.path === cardPath && decision.state.status === "confirming";
+  const lastDecision = decision?.state;
+  const emptyDefault = range.head === undefined && cd?.view !== undefined
+    && cd.view.head === cd.view.base && cd.view.head === decision?.head;
+  // A finished merge can empty the default range before its response or recovery read reaches the panel.
+  const keepMergeResult = decision?.path === cardPath && emptyDefault && lastDecision !== undefined
+    && (lastDecision.status === "sending" && lastDecision.step === "execute"
+      || (lastDecision.status === "lost" || lastDecision.status === "unreadable") && lastDecision.completed.includes("apply")
+      || lastDecision.status === "done" && lastDecision.completed.includes("execute"));
+  const keepDecision = confirmationOpen || keepMergeResult;
+  const decisionState = decision?.key === decisionKey || keepMergeResult ? lastDecision : undefined;
   const ownsDecision = confirmationOpen || (!!decisionState && decisionState.status !== "ready" &&
     (decisionState.status !== "done" || decisionState.completed.includes("execute")));
   useEffect(() => {
@@ -334,7 +343,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     const merge = { step: "execute", text: action.requiresHumanReview ? `읽은 범위를 기록하고 ${branch} 에 합쳐요` : `${branch} 에 합쳐요` } as const;
     return {
       label,
-      done: answer !== "approve" ? { title: answer === "hold" ? "보류를 기록했어요." : "선택한 답을 기록했어요.", tone: "warn" } : undefined,
+      done: answer !== "approve" ? { title: answer === "hold" ? "보류를 기록했어요." : "선택한 답을 기록했어요.", tone: "warn" }
+        : execute ? { title: `${branch} 에 merge 했어요.` } : undefined,
       plan: execute ? (applyTarget ? [apply, merge] : [record, apply, merge]) : (applyTarget ? [apply] : [record, apply]),
       executeOnly: execute ? { label: `${branch} 에 merge`, confirm: confirmMerge } : undefined,
       disabledReason: execute && !executableGate ? gate.error ? "merge 판정을 읽지 못했어요. 다시 읽어 주세요." : "merge 판정을 확인하고 있어요." : null,
@@ -390,7 +400,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       <p className="text-sm font-semibold">추천 {recommendLine(ANSWER[v.recommend.answer] ?? v.recommend.answer)}</p>
       <p className="text-xs text-muted-foreground">{reasonText(v.recommend.reason, v.ai)}</p>
     </div>}
-    {(latest || confirmationOpen) && <DecidePanel key={confirmationOpen ? decision.key : decisionKey}
+    {(latest || keepDecision) && <DecidePanel key={keepDecision ? decision!.key : decisionKey}
       viewHash={c.viewHash ?? null} confirmationId={confirmationIdOf(c, confirmationTarget)} hideReady={hideReady}
       confirmationEvidence={confirmationEvidenceOf(v)} confirmationPending={card.refreshing || gate.refreshing} checkConfirmation={checkConfirmation}
       onReviewChange={() => { refresh(); gateRead.reload(); requestAnimationFrame(() => focusSection("decision-card")); }}
@@ -407,8 +417,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       reject={canAnswer && v.options.some(o => o.answer === "reject") ? choice("reject", "거절", false) : undefined}
       applyOnly={mergeAnswer && (canAnswer || applyTarget) ? choice("approve", "merge는 나중에 · 승인만 적용해 두기", false) : undefined}
       recommendation={!reviewing && recommendVisible(st) ? { label: recommendLine(ANSWER[v.recommend.answer] ?? v.recommend.answer), reason: reasonText(v.recommend.reason, v.ai) } : undefined}
-      resultCopy={decisionState?.status === "done" && decisionState.completed.includes("execute") ? { done: { title: `${branch} 에 merge 했어요.` } } : undefined}
-      onStateChange={state => setDecision({ key: decisionKey, path: cardPath, state })}
+      onStateChange={state => setDecision({ key: decisionKey, path: cardPath, head: v.head, state })}
       resultDetails={latest && timesFor(latest)}
       resultActions={state => <>
         {state.status === "hold" && jump("merge-gate", "머지 게이트에서 이유 보기")}

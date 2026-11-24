@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
+import { ApiError } from "../../ui/src/lib/api.ts";
 import { connectPasteForTest } from "../helpers/connect-paste.ts";
 import { fieldAria } from "../helpers/field-mock.ts";
 
@@ -39,7 +40,7 @@ function render(file: string, name: string, props: Record<string, unknown>, role
       if (key === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [project], agents: [], projectOf: () => project, personName: () => "owner" }) };
       if (key === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null }) };
       if (key === "@/lib/store") return { sessionStore: {}, useStore: () => ({ person: { id: "owner", role } }), bumpChange() {}, openCreate() {} };
-      if (key === "@/lib/api") return { enc: encodeURIComponent };
+      if (key === "@/lib/api") return { ApiError, enc: encodeURIComponent };
       if (key === "@/pages/observe-template") return { CLOUD_NAMES: {}, CLOUD_CLI: {}, CliNotice: () => null };
       if (key === "@/components/connect-paste") return connectPaste;
       if (key.startsWith("@/components/")) return parts;

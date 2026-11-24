@@ -1,15 +1,74 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
+import { transformSync } from "esbuild";
 import { parseSpec } from "../../src/deploy/store.ts";
 import { parameters } from "../../src/deploy/card.ts";
+import { jobParameters } from "../../src/deploy/job-config.ts";
 import * as wizard from "../../ui/src/lib/deploy-wizard.ts";
-import type { JobParameter } from "../../src/deploy/types.ts";
+import type { JobParameter, ParameterRule, Target } from "../../src/deploy/types.ts";
 
 const definitions: JobParameter[] = [
   { name: "DRY_RUN", type: "fixed", default: "true" }, { name: "ENV", type: "enum", choices: ["stage", "prod"] },
   { name: "NOTE", type: "string" }, { name: "COUNT", type: "integer" }, { name: "PASSWORD", type: "secret" },
   { name: "ORBIT_COMMIT", type: "string" },
 ];
+
+test("RF1 N2: 이름만 비밀처럼 보이는 문자열은 기본값을 가리고 기존 규칙을 받을 수 있어요", () => {
+  const definitions = jobParameters(`<project><properties><hudson.model.ParametersDefinitionProperty><parameterDefinitions>
+    <StringParameterDefinition><name>CACHE_KEY</name><defaultValue>v1</defaultValue></StringParameterDefinition>
+    <StringParameterDefinition><name>DB_PASSWD</name><defaultValue>sample-password</defaultValue></StringParameterDefinition>
+    <StringParameterDefinition><name>BYPASS</name><defaultValue>shown-candidate</defaultValue></StringParameterDefinition>
+    <PasswordParameterDefinition><name>AUTH</name><defaultValue>declared-secret</defaultValue></PasswordParameterDefinition>
+    </parameterDefinitions></hudson.model.ParametersDefinitionProperty></properties></project>`, "project", () => true);
+  assert.deepEqual(definitions, [
+    { name: "CACHE_KEY", type: "string", defaultHidden: true }, { name: "DB_PASSWD", type: "string", defaultHidden: true },
+    { name: "BYPASS", type: "string", default: "shown-candidate" }, { name: "AUTH", type: "secret" },
+  ]);
+  assert.ok(definitions);
+  type Node = { type: string; props: Record<string, any>; children: unknown[] };
+  type Drafts = Record<string, { kind: ParameterRule["kind"]; value: string; min: string; max: string }>;
+  const module = { exports: {} as {
+    ParamTable(props: { definitions: JobParameter[]; drafts: Drafts; change: (next: Drafts) => void; disabled: boolean }): unknown;
+    tableRules(definitions: JobParameter[], drafts: Drafts): string;
+  } };
+  const source = readFileSync(new URL("../../ui/src/components/param-table.tsx", import.meta.url), "utf8");
+  runInNewContext(transformSync(source, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
+    module, exports: module.exports, Fragment: "Fragment",
+    jsx: (type: string, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
+    require(name: string) {
+      if (name === "@/lib/deploy-wizard") return wizard;
+      if (name === "@/components/common") return { SELECT_CLASS: "" };
+      if (name === "@/components/ui/input") return { Input: "Input" };
+      throw new Error(`Unexpected import: ${name}`);
+    },
+  });
+  const nodes = (value: unknown): Node[] => Array.isArray(value) ? value.flatMap(nodes)
+    : value && typeof value === "object" && "children" in value ? [value as Node, ...nodes((value as Node).children)] : [];
+  let drafts: Drafts = {};
+  const render = () => nodes(module.exports.ParamTable({ definitions, drafts, change: next => { drafts = next; }, disabled: false }));
+  const dump = JSON.stringify(render());
+  assert.doesNotMatch(dump, /"v1"|sample-password|declared-secret/);
+  assert.match(dump, /shown-candidate/);
+  assert.match(dump, /ORBIT_COMMIT/);
+  assert.equal(render().filter(row => row.props.role === "row" && JSON.stringify(row).includes("이름이 비밀처럼 보여 기본값을 가렸어요")).length, 2);
+  assert.equal(render().find(n => n.props["aria-label"] === "AUTH 보낼 값"), undefined);
+  for (const name of ["CACHE_KEY", "DB_PASSWD"]) {
+    const select = () => render().find(n => n.props["aria-label"] === `${name} 보낼 값`)!;
+    assert.deepEqual(nodes(select().children).map(n => n.props.value), ["omit", "fixed", "string"]);
+    select().props.onChange({ target: { value: "fixed" } });
+    render().find(n => n.props["aria-label"] === `${name} 늘 보낼 값`)!.props.onChange({ target: { value: "chosen" } });
+    const rules = (): Target["parameters"] | undefined =>
+      wizard.readWizardRules(module.exports.tableRules(definitions, drafts), definitions).rules;
+    assert.deepEqual(rules()?.[name], { kind: "fixed", value: "chosen" });
+    select().props.onChange({ target: { value: "string" } });
+    assert.deepEqual(rules()?.[name], { kind: "string", max: 200 });
+    select().props.onChange({ target: { value: "omit" } });
+    assert.equal(rules()?.[name], undefined);
+    assert.ok(wizard.readWizardRules(JSON.stringify({ [name]: { kind: "fixed", value: "11" + "a".repeat(32) } }), definitions).error);
+  }
+});
 
 test("S5 table rules survive the real server parser and card value resolver", () => {
   const raw = {
