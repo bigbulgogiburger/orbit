@@ -54,7 +54,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
   };
   const mocks: Record<string, unknown> = {
     react, "@/lib/observe": observe, "@/lib/observe-add": observeAdd, "@/lib/form-why": formWhy, "@/lib/plain": plain, "@/lib/empty": empty, "@/lib/goal-work": goalWork,
-    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": wizard, "@/lib/deploy-rules-help": deployRulesHelp,
+    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-rules-help": deployRulesHelp, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": wizard,
     "@/lib/store": { useStore: () => null, bumpChange() {}, toast() {} }, "@/lib/folders": folders,
     "@/lib/api": { ApiError, enc: encodeURIComponent, post: async (path: string, body: unknown) => options.onPost?.(path, body),
       get: async (path: string) => options.onGet?.(path),
@@ -72,7 +72,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
       if (options.deferRoute) routes.push(apply);
       else apply();
     } },
-    "@/components/common": { ...loose, Field: "Field", StateBadge: "StateBadge", ActionButton: "ActionButton", fieldAria: (id: string, options: { error?: string; required?: boolean } = {}) => ({
+    "@/components/common": { ...loose, Field: "Field", Why: "Why", StateBadge: "StateBadge", ActionButton: "ActionButton", fieldAria: (id: string, options: { error?: string; required?: boolean } = {}) => ({
       id, "aria-invalid": !!options.error, "aria-required": !!options.required,
     }) },
     cn: { cn: () => "" },
@@ -88,6 +88,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     runInNewContext(transformSync(code, { loader: file.endsWith(".tsx") ? "tsx" : "ts", format: "cjs", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
       module, exports: module.exports, Fragment: "Fragment", URL, URLSearchParams, console, location,
       window: { scrollTo() {} },
+      HTMLElement: class {},
       document: { getElementById: (id: string) => nodes.some(n => n.props.id === id) ? { focus: () => focused.push(id) } : null },
       history: { replaceState() {} }, setInterval, clearInterval, setTimeout, clearTimeout, Date,
       requestAnimationFrame(callback: () => void) { frames.push(callback); },
@@ -509,6 +510,7 @@ test("S4 manual confirmation sends one confirmation and never echoes the receive
   const writes: { path: string; body: any }[] = [];
   let verified = false;
   const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } }, {
+    projects: [{ id: "test", name: "서울" }],
     onPost: (path, body) => {
       writes.push({ path, body });
       if (path.endsWith("/probe")) return stepReply(verified, body.read);
@@ -530,6 +532,7 @@ test("S4 manual confirmation sends one confirmation and never echoes the receive
   assert.deepEqual(writes.slice(2).map(w => w.path), ["/api/observe/sources/src/confirm-host", "/api/observe/sources/src/probe"]);
   assert.equal(writes[2]!.body.fingerprint, "SHA256:" + "E".repeat(43));
   assert.ok(!Object.hasOwn(writes[3]!.body, "expectedFingerprint"));
+  assert.ok(ui.nodes.some(n => n.type === "Why" && n.props.why === "프로젝트는 서울이에요."));
   ui.change("서비스 이름", "shop");
   ui.change("진단 시작", "on");
   assert.match(JSON.stringify(ui.nodes), /진단하면 가린 로그 일부가 모델\(Claude Code·Codex 등\)을 거쳐 그 모델 제공자에게 가요/);
@@ -537,6 +540,27 @@ test("S4 manual confirmation sends one confirmation and never echoes the receive
   ui.click("읽어 보기");
   await ui.settle();
   assert.equal(writes.at(-1)?.body.read, true);
+});
+
+test("FIN4 leaving monitor setup defaults to keeping the draft, with deletion marked destructive", () => {
+  const draft = { ...execSource, setupPending: true, agentId: "a" };
+  const ui = mount(monitorFiles, "ObserveWizard", { initial: draft, query: new URLSearchParams("step=2&source=source") });
+  ui.click("나중에 하기");
+  const title = ui.nodes.find(n => n.type === "AlertDialogTitle");
+  assert.equal(textOf(title), "붙이던 서버를 남겨 둘까요?");
+  const footer = ui.nodes.find(n => n.type === "AlertDialogFooter");
+  assert.equal(footer?.props.className, "flex-col");
+  assert.deepEqual(footer?.children.map(textOf), ["남겨 두기", "계속 붙이기", "지우기"]);
+  const keep = ui.nodes.find(n => n.type === "Button" && textOf(n) === "남겨 두기");
+  const remove = ui.nodes.find(n => n.type === "Button" && textOf(n) === "지우기");
+  assert.equal(keep?.props.variant ?? "default", "default");
+  assert.equal(remove?.props.variant, "destructive");
+  let focused = false;
+  let prevented = false;
+  keep!.props.ref.current = { focus() { focused = true; } };
+  const dialog = ui.nodes.find(n => n.type === "AlertDialogContent");
+  dialog?.props.onOpenAutoFocus?.({ preventDefault() { prevented = true; } });
+  assert.ok(prevented && focused);
 });
 
 test("S4 fix5 a pasted matching fingerprint finishes the read and recovers a delayed save", async t => {
@@ -909,6 +933,57 @@ test("S5 wizard handles a credential-bearing job URL and one click runs draft �
   const secret = ui.nodes.find(n => n.props.role === "row" && JSON.stringify(n).includes("PASSWORD"));
   assert.ok(secret);
   assert.doesNotMatch(JSON.stringify(secret), /"type":"(Input|select|Textarea)"/);
+});
+
+test("FIN4 Jenkins completion distinguishes reserved-only jobs, jobs with rules, and app check opt-out", async t => {
+  for (const ruleCount of [0, 1]) await t.test(`${ruleCount} user rules`, async () => {
+    const props = { projectId: "test", requestedStep: "1", back: "#/projects/test" };
+    let target: Record<string, unknown>;
+    const io = async (method: string, path: string, body: Record<string, unknown>) => {
+      if (method === "PUT") return { version: Number(body.version) + 1 };
+      if (method === "PATCH") return target = { ...target, ...body };
+      if (path.endsWith("/verify")) return body.preview ? {
+        checks: [{ id: "artifact", status: "off", required: false }],
+        verification: { configHash: "proof", parameters: [{ name: "NOTE", type: "string" }],
+          steps: ["reach", "auth", "job", "parameters"].map(step => ({ step, state: "ok" })) },
+      } : target;
+      return target = { ...body, id: "target", version: 1, parameters: {}, artifact: null };
+    };
+    const ui = mount(jenkins, "DeployWizard", props, { overrides: { "@/lib/api": {
+      enc: encodeURIComponent, api: io, post: (path: string, body: Record<string, unknown>) => io("POST", path, body),
+    } } });
+    ui.paste("job 주소 붙여 넣기", "https://ci.example/job/release/");
+    ui.change("대상 이름", "staging");
+    props.requestedStep = "2";
+    ui.render();
+    ui.paste("Jenkins 사용자 이름", "fixture-user");
+    ui.paste("API 토큰", "fixture-token");
+    ui.click("연결 시험");
+    await ui.settle();
+    props.requestedStep = "3";
+    ui.render();
+    if (ruleCount) {
+      ui.change("매개변수 규칙 (JSON)", '{"NOTE":{"kind":"string","max":80}}');
+      ui.change("앱 확인 파일", "orbit-deploy.json");
+    }
+    ui.click("배포 대상 저장");
+    await ui.settle();
+    assert.match(ui.location.hash, /step=4/);
+    const rows = ui.nodes.find(n => n.type === "dl");
+    const row = (label: string) => {
+      const found = rows?.children.flat().find(n => textOf(n).includes(label));
+      assert.ok(found, label);
+      return textOf(found);
+    };
+    if (ruleCount) {
+      assert.match(row("job"), /release · 매개변수 1개의 규칙을 정했어요\./);
+      assert.match(row("앱 확인"), /예정 .*orbit-deploy\.json/);
+    } else {
+      assert.match(row("job"), /release · 보낼 값은 ORBIT_COMMIT과 ORBIT_DEPLOYMENT_ID 둘이에요\./);
+      assert.match(row("앱 확인"), /안 씀 .*앱 확인 안 함\(선택\)/);
+      assert.doesNotMatch(row("앱 확인"), /미확인/);
+    }
+  });
 });
 
 test("S5 vault failure clears the input and stops before verify without showing raw errors", async () => {

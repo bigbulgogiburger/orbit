@@ -266,7 +266,7 @@ export function ExecPage() {
         }
       />
       <details className="text-xs text-muted-foreground">
-        <summary className="min-h-6 cursor-pointer">자동 실행 조건</summary>
+        <summary className="min-h-6 cursor-pointer">무인 실행 조건</summary>
         <ul className="list-disc space-y-1 ps-4">{EXEC_AUTO_NOTE.map(line => <li key={line}>{line}</li>)}</ul>
       </details>
       <ListGroup title="등록된 실행 환경" count={locations.length} aria-label="등록된 실행 환경">

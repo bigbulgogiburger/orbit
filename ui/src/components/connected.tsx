@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { Check, Circle, Clock, X } from "lucide-react";
 
-export type ConnectedRow = { label: string; state: "ok" | "unknown" | "wait" | "fail"; detail: ReactNode };
+export type ConnectedRow = { label: string; state: "ok" | "unknown" | "wait" | "fail" | "off"; detail: ReactNode };
 
 export function Connected({ title, description, avatar, rows, actions }: {
   title: ReactNode;
@@ -22,7 +22,7 @@ export function Connected({ title, description, avatar, rows, actions }: {
       <dl className="divide-y divide-border rounded-lg border bg-card">
         {rows.map(({ label, state, detail }) => {
           const Icon = state === "ok" ? Check : state === "wait" ? Clock : state === "fail" ? X : Circle;
-          const status = { ok: "됨", wait: "예정", unknown: "미확인", fail: "막힘" }[state];
+          const status = { ok: "됨", wait: "예정", unknown: "미확인", fail: "막힘", off: "안 씀" }[state];
           return (
             <div key={label} className="grid min-w-0 grid-cols-[20px_minmax(0,1fr)] gap-x-2 gap-y-1 p-3 text-sm min-[560px]:grid-cols-[20px_92px_minmax(0,1fr)]">
               <dt className="col-span-2 flex gap-2">

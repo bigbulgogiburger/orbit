@@ -38,7 +38,9 @@ test("ORB-402 승인 카드의 프로젝트 링크는 최소 24px이고 말줄�
   for (const value of ["a.id", "a.cardId", "a.viewHash"]) {
     assert.ok(s.includes(`title={${value}}><IdChip id={${value}}`));
   }
-  assert.match(s, /max-w-\[72ch\] space-y-4 text-sm/);
+  assert.match(s, /import \{ CardBody \} from "@\/components\/card-body";/);
+  assert.match(s, /<CardBody a=\{a\} \/>/);
+  assert.match(read("components/card-body.tsx"), /max-w-\[72ch\] space-y-4 text-sm/);
 });
 
 test("ORB-402 프로젝트 결정의 부제가 항상 제목 아래에 있고 두 줄에 56px을 쓴다", () => {

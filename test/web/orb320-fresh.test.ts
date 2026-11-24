@@ -126,7 +126,8 @@ test("ORB-320 9 홈 미확인 항목 카드 - 제목이 프로젝트 이름과 �
   assert.deepEqual(titledByWhy("p · repo", "미확인 항목 1개 - x", "p"), { title: "p · repo", body: "미확인 항목 1개 - x" });
   assert.deepEqual(titledByWhy("p", "", "p"), { title: "p", body: "" });
   const home = ui("pages/home.tsx");
-  assert.match(home, /const title = attentionTitle\(i\);\s+const body = recommendLine\(attentionBody\(i, estop\?\.now\)\);/);
+  assert.match(home, /const line = i\.run \? runLine\(i\.run, estop\?\.now\) : undefined;/);
+  assert.match(home, /const title = attentionTitle\(i\);\s+const body = recommendLine\(attentionBody\(i, line\)\);/);
   assert.match(home, /decision \? \{ title, body \} : titledByWhy\(title, body, dir\.projectOf\(i\.projectId\)\?\.name\)/);
 });
 

@@ -2,7 +2,10 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { ARTIFACT_DETAILS, ARTIFACT_HINT, JENKINSFILE_EXAMPLE, JENKINS_NEEDS, PIPELINE_FIRST_RUN, TOKEN_HOW } from "../../ui/src/lib/deploy-guide.ts";
+import { APP_CHECK_UNSET, ARTIFACT_DETAILS, ARTIFACT_HINT, JENKINSFILE_EXAMPLE, JENKINS_NEEDS, PIPELINE_FIRST_RUN, TOKEN_HOW, checkLines } from "../../ui/src/lib/deploy-guide.ts";
+import { PARAM_RULES_EXAMPLE, PARAM_RULES_HELP } from "../../ui/src/lib/deploy-rules-help.ts";
+import { parseSpec } from "../../src/deploy/store.ts";
+import { parameters } from "../../src/deploy/card.ts";
 
 const src = readFileSync(new URL("../../ui/src/components/deploy.tsx", import.meta.url), "utf8");
 const wizard = readFileSync(new URL("../../ui/src/components/deploy-wizard.tsx", import.meta.url), "utf8");
@@ -74,6 +77,45 @@ test("ORB-221 앱 확인 파일 칸은 용도를 설명하고, 펼치면 비울 
   assert.match(src, /ARTIFACT_DETAILS\.map\(line=><p key=\{line\}>\{line\}<\/p>\)/);
   assert.ok(ARTIFACT_DETAILS.some(line => line.includes("비우면 빌드가 성공했는지만 확인")));
   assert.ok(ARTIFACT_DETAILS.some(line => line.includes("{\"commit\":\"<40자>\"}")));
+});
+
+test("FIN4 Jenkins setup shows the shared rule help and a valid, scrollable JSON example", () => {
+  assert.deepEqual(PARAM_RULES_HELP, [
+    "값마다 규칙을 하나 정해요. fixed 는 값 고정, enum 은 고르기, string 은 글(최대 길이), integer 는 수(최소 · 최대)예요.",
+    "ORBIT_DEPLOYMENT_ID와 ORBIT_COMMIT은 자동으로 붙어요.",
+  ]);
+  const rules = {
+    REGION: { kind: "fixed", value: "ap-northeast-2" }, COLOR: { kind: "enum", values: ["blue", "green"] },
+    NOTE: { kind: "string", max: 80 }, COUNT: { kind: "integer", min: 1, max: 5 },
+  };
+  assert.equal(PARAM_RULES_EXAMPLE, JSON.stringify(rules));
+  const saved = parseSpec({ name: "target", projectId: "project", endpoint: "https://ci.example", transport: { kind: "https" }, job: "release", parameters: JSON.parse(PARAM_RULES_EXAMPLE) });
+  assert.deepEqual(saved.parameters, rules);
+  assert.deepEqual(parameters(saved as Parameters<typeof parameters>[0], { COLOR: "blue", NOTE: "release", COUNT: "5" }),
+    { REGION: "ap-northeast-2", COLOR: "blue", NOTE: "release", COUNT: "5" });
+  assert.match(wizard, /help=\{PARAM_RULES_HELP\.map\(/);
+  assert.match(wizard, /<pre className="[^"]*overflow-x-auto[^"]*font-mono[^"]*">\{PARAM_RULES_EXAMPLE\}<\/pre>/);
+});
+
+test("FIN4 Jenkins setup points to the token field above and names repository credentials", () => {
+  assert.match(wizard, /credentialField\("token", "API 토큰"[\s\S]*?<JenkinsGuide \/>/);
+  assert.match(TOKEN_HOW, /위 「API 토큰」 칸에 넣어 주세요\. 토큰은 시크릿 저장소에만 둬요\./);
+  const [repository] = checkLines([{ id: "repository-access", status: "unknown", required: false }]);
+  assert.match(repository?.fix ?? "", /저장소 자격 증명\(Credentials\)/);
+});
+
+test("FIN4 Jenkins guide can shrink inside the wizard while its Pipeline code scrolls", () => {
+  assert.match(src, /<details className="[^"]*\bmin-w-0\b[^"]*"><summary[^>]*>Jenkins 준비하기/);
+  assert.match(src, /<pre className="[^"]*\boverflow-auto\b[^"]*">\{JENKINSFILE_EXAMPLE\}<\/pre>/);
+});
+
+test("FIN4 the checklist gives skipped app checks their own label and muted badge", () => {
+  const [off, unknown] = checkLines([{ id: "artifact", status: "off", required: false }, { id: "artifact", status: "unknown", required: false }]);
+  assert.equal(APP_CHECK_UNSET, "앱 확인 안 함(선택)");
+  assert.deepEqual(off, { id: "artifact", label: APP_CHECK_UNSET, state: "안 씀", tone: "muted", fix: null, required: false });
+  assert.match(unknown!.state, /^여기서 못 봄/);
+  assert.ok(unknown!.fix);
+  assert.match(src, /\{c\.label\}\{c\.required\|\|c\.tone==="muted"\?"":" \(추천\)"\}/);
 });
 
 test("ORB-221 대상 확인 버튼은 성공·실패 모두 조건 목록을 체크리스트로 그린다", () => {

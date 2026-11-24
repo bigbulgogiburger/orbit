@@ -571,7 +571,7 @@ export function ObservePage() {
       <details className="text-[13px] text-muted-foreground">
         <summary className="cursor-pointer">무엇을 읽고 무엇을 남기나요?</summary>
         <p className="mt-1 max-w-[72ch] text-pretty">
-          SSH 는 지문을 확인한 서버만 읽어요.
+          SSH 는 처음 붙을 때 확인한 서버만 읽어요.
           AWS CloudWatch 는 읽기만 하고 배포 권한은 없어요.
           로그는 비밀을 가린 최대 50줄 조각만 이슈에 남겨요.
           지금 읽기는 로그를 읽고 에러를 이슈로 모아요.
