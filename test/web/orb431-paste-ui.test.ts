@@ -20,11 +20,14 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
   onGet?: (path: string) => unknown;
   overrides?: Record<string, unknown>;
   runEffects?: boolean;
+  deferRoute?: boolean;
 } = {}) {
   const contexts = new Map<string, { slots: unknown[]; index: number }>();
   const focused: string[] = [];
   const frames: (() => void)[] = [];
   const effects: (() => void)[] = [];
+  const layoutEffects: (() => void)[] = [];
+  const routes: (() => void)[] = [];
   let nextId = 0;
   let current = { slots: [] as unknown[], index: 0 };
   const react = {
@@ -43,7 +46,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
         effects.push(() => { previous?.cleanup?.(); set({ deps, cleanup: run() }); });
       }
     },
-    useLayoutEffect() {},
+    useLayoutEffect(run: () => void) { if (options.deferRoute) layoutEffects.push(run); },
     useId: () => react.useState(() => `field-${++nextId}`)[0],
     cloneElement: (node: Node, props: Node["props"]): Node => ({ ...node, props: { ...node.props, ...props } }),
   };
@@ -60,8 +63,12 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     "@/hooks/use-route": { go: (href: string) => {
       const query = props.query as URLSearchParams | undefined;
       if (!query) return;
-      for (const key of Array.from(query.keys())) query.delete(key);
-      for (const [key, value] of new URLSearchParams(href.split("?")[1])) query.set(key, value);
+      const apply = () => {
+        for (const key of Array.from(query.keys())) query.delete(key);
+        for (const [key, value] of new URLSearchParams(href.split("?")[1])) query.set(key, value);
+      };
+      if (options.deferRoute) routes.push(apply);
+      else apply();
     } },
     "@/components/common": { ...loose, Field: "Field", StateBadge: "StateBadge", ActionButton: "ActionButton", fieldAria: (id: string, options: { error?: string; required?: boolean } = {}) => ({
       id, "aria-invalid": !!options.error, "aria-required": !!options.required,
@@ -110,6 +117,7 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
       walk(n.children, path);
     };
     walk({ type: load(files[0]!).testEntry, props, children: [] }, "root");
+    for (const effect of layoutEffects.splice(0)) effect();
     for (const effect of effects.splice(0)) effect();
     for (const frame of frames.splice(0)) frame();
   };
@@ -149,9 +157,10 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
     button.props.onClick();
     render();
   };
+  const commitRoute = () => { for (const apply of routes.splice(0)) apply(); render(); };
   const settle = async () => { await new Promise<void>(resolve => setImmediate(resolve)); render(); };
   render();
-  return { nodes, field, paste, change, focus, blur, undo, click, settle, render, location, focused };
+  return { nodes, field, paste, change, focus, blur, undo, click, settle, render, commitRoute, location, focused };
 }
 
 const common = ["lib/route.ts", "lib/paste-connect.ts", "lib/connect-paste-fields.ts", "components/connect-paste.tsx"];
@@ -161,22 +170,23 @@ const wizardParts = ["lib/server-wizard.ts", "lib/connect-steps.ts", "components
 const monitorFiles = ["pages/observe-wizard.tsx", "components/connected.tsx", ...wizardParts];
 const execSource = { id: "source", projectId: "test", name: "monitor", hostKey: { fingerprint: "SHA256:" + "E".repeat(43) },
   pendingHost: null, connection: { kind: "ssh", target: { host: "example.internal", user: "deploy", auth: { kind: "agent" } } } };
-function mountExec(onPost: (path: string, body: any) => unknown) {
+function mountExec(onPost: (path: string, body: any) => unknown, deferRoute = false) {
   const ui = mount(["pages/exec-add.tsx", ...wizardParts], "SshLocation", {
     query: new URLSearchParams("kind=ssh&project=test&source=source"),
-  }, { sources: [execSource], onPost });
+  }, { sources: [execSource], onPost, deferRoute });
   ui.change("실행 환경 이름", "remote-test");
   ui.change("원격 저장소 경로", "/srv/test");
   ui.click("시험하기");
   return ui;
 }
 
-test("S4 FIN F4 a registered server without Git offers the path field from the failed row", async () => {
+test("S4 fix6 a registered server focuses the Git path only after the settings route commits", async () => {
   const writes: { path: string; body: any }[] = [];
   const ui = mountExec((path, body) => {
     writes.push({ path, body });
     return { connected: true, git: body.remoteRoot === "/srv/checked-out", hasCommit: null, commitShort: null, ms: 15 };
-  });
+  }, true);
+  ui.commitRoute();
   await ui.settle();
   const failed = ui.nodes.find(n => n.type === "li" && textOf(n).includes("이 경로에 git 저장소가 없어요."));
   assert.equal(failed?.props["data-state"], "fail");
@@ -185,15 +195,47 @@ test("S4 FIN F4 a registered server without Git offers the path field from the f
   assert.ok(!ui.nodes.some(n => n.type === "Button" && n.children.includes("실행 환경 저장")));
   assert.deepEqual(writes.map(w => w.path), ["/api/exec-locations/ssh-preview"]);
   ui.click("경로 고치기");
+  assert.ok(ui.nodes.some(n => n.type === "li" && textOf(n).includes("이 경로에 git 저장소가 없어요.")));
+  assert.ok(!ui.nodes.some(n => n.type === "Field" && n.props.label === "원격 저장소 경로"));
+  assert.deepEqual(ui.focused, []);
+  ui.commitRoute();
   assert.equal(ui.focused.at(-1), ui.field("원격 저장소 경로").id);
   assert.equal(ui.field("원격 저장소 경로").value, "/srv/test");
   assert.equal(writes.length, 1);
+  ui.render();
+  assert.equal(ui.focused.length, 1);
   ui.change("원격 저장소 경로", "/srv/checked-out");
   ui.click("시험하기");
   await ui.settle();
+  ui.commitRoute();
   assert.equal(writes[1]?.body.sourceId, execSource.id);
   assert.equal(writes[1]?.body.remoteRoot, "/srv/checked-out");
   assert.ok(ui.nodes.some(n => n.type === "Button" && n.children.includes("실행 환경 저장") && !n.props.disabled));
+});
+
+test("S4 fix6 the direct SSH path uses the same focus after the settings route commits", async () => {
+  const writes: string[] = [];
+  const ui = mount(["pages/exec-add.tsx", ...wizardParts], "SshLocation", { query: new URLSearchParams("kind=ssh&project=test") }, {
+    deferRoute: true,
+    onPost: path => {
+      writes.push(path);
+      return path.endsWith("/ssh-host") ? { algorithm: "ED25519", fingerprint: execSource.hostKey.fingerprint }
+        : { connected: true, git: false, hasCommit: null, commitShort: null, ms: 15 };
+    },
+  });
+  ui.change("호스트", "fixture.invalid");
+  ui.change("실행 환경 이름", "remote-test");
+  ui.change("원격 저장소 경로", "/srv/test");
+  ui.click("시험하기");
+  ui.commitRoute();
+  await ui.settle();
+  ui.click("맞아요, 계속");
+  await ui.settle();
+  ui.click("경로 고치기");
+  assert.deepEqual(ui.focused, []);
+  ui.commitRoute();
+  assert.equal(ui.focused.at(-1), ui.field("원격 저장소 경로").id);
+  assert.deepEqual(writes, ["/api/exec-locations/ssh-host", "/api/exec-locations/ssh-preview"]);
 });
 
 test("S4 missing remote commit is blocked in its row but can be saved and retested", async () => {
