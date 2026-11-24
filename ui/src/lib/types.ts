@@ -1,7 +1,18 @@
 // 서버가 돌려주는 모양(src/org·src/approvals·src/web 의 타입을 화면에 필요한 만큼만 옮겼다).
 import type { OrbLook } from "../../../src/core/orb-look.ts";
+import type { ProblemNext } from "./observe.ts";
 export type Person = { id: string; name: string; role: "owner" | "approver" | "viewer"; createdAt: string };
 export type Session = { person: Person; csrf: string; version: string; bootId: string; now: string; platform?: string };
+
+/** SSH 연결 시험 응답의 단계 하나. */
+export type SshProbeStep = {
+  step: "resolve" | "tcp" | "hostkey" | "auth" | "read";
+  state: "ok" | "blocked" | "skipped" | "unknown";
+  ms: number;
+  reason: string;
+  problemNext: ProblemNext | null;
+  hostKey?: { algorithm: "ED25519"; fingerprint: string };
+};
 /** 저장소 붙이기의 폴더 찾기(ORB-217) — src/web/folders.ts 의 FolderList. */
 export type FolderList = {
   platform: string;

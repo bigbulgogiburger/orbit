@@ -66,8 +66,8 @@ test("ORB-297 S61 화면: 방금 누른 헬스 체크와 서버 메모리 중 �
   assert.equal(newerDoctor(b, a), b);
   assert.equal(newerDoctor(null, undefined), null);
   const page = readFileSync(new URL("../../ui/src/pages/exec.tsx", import.meta.url), "utf8");
-  assert.match(page, /const doc = newerDoctor\(mine, l\.lastDoctor\);/);
+  assert.match(page, /const doc = l\.hostKeyUnreadable \? null : newerDoctor\(mine, l\.lastDoctor\);/);
   assert.match(page, /<LocationRow key=\{l\.id \+ JSON\.stringify\(l\.config\)\}/);
   assert.match(page, /text=\{toolVerdict\(d\)\}/);
-  assert.match(readFileSync(new URL("../../src/web/api/exec.ts", import.meta.url), "utf8"), /lastDoctor: lastLocationDoctor\(app, loc\)/);
+  assert.match(readFileSync(new URL("../../src/web/api/exec.ts", import.meta.url), "utf8"), /lastDoctor: hostKeyUnreadable \? null : lastLocationDoctor\(app, loc\)/);
 });

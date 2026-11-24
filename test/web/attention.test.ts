@@ -74,6 +74,11 @@ test("승인 카드: 열린 카드는 답할 수 있는 사람(owner·구성원 
   assert.match((await decideOf(owner))[0]?.why ?? "", /권장: 보류/);
   const ws = await serve(app);
   const viewApi = client(ws, await login(app, ws, viewer.id));
+  const outsiderFeed = await viewApi.get("/api/attention");
+  assert.equal(outsiderFeed.status, 200);
+  assert.equal((outsiderFeed.json as { readOnlyDecisions?: AttentionItem[] }).readOnlyDecisions, undefined);
+  assert.doesNotMatch(outsiderFeed.text, new RegExp(card.id));
+  setMember(app, p.id, viewer.id, "viewer", "t");
   const feed = await viewApi.get("/api/attention");
   assert.equal(feed.status, 200);
   assert.deepEqual((feed.json as { readOnlyDecisions: AttentionItem[] }).readOnlyDecisions.map(i => i.href), [`#/approvals/${card.id}`]);
@@ -142,6 +147,8 @@ test("git 카드: 증거가 모이면 decide → 발급 후 decide(질문) → �
   (await issueGitCard(app, s.dir, "t"));
   assert.deepEqual((await repoItems(owner)).map((i) => [i.kind, i.why]), [["decide", "이 변경을 merge 할지 정해 주세요"]] /* ORB-432: 카드 글(해시)은 그대로, 홈 피드에서만 새 말 */);
   assert.deepEqual((await repoItems(viewer)), []);
+  assert.equal((await attention(app, viewer)).readOnlyDecisions, undefined, "구성원이 아닌 viewer 에게 저장소 카드가 왔다");
+  setMember(app, p.id, viewer.id, "viewer", "t");
   assert.deepEqual((await attention(app, viewer)).readOnlyDecisions?.map(i => [i.kind, i.why]), [["decide", "이 변경을 merge 할지 정해 주세요"]]);
 
   const st = (await cardState(app, s.dir));
