@@ -29,7 +29,7 @@ test("ORB-316 1·3 배포 기록 줄: 고정폭은 id·번호에만, 한국어 �
 
 test("ORB-316 1 배포 대상 줄: 360 폭에서 낱말 가운데서 꺾지 않는다('SS / H 터널') - 긴 주소만 넘칠 때 아무 데서나", () => {
   const d = ui("components/deploy.tsx");
-  const line = /<p className="([^"]*)">\s*연결 \{transportText\(t\.transport,sourceNames\)\} · \{t\.endpoint\} · 로그인 정보 \{loginStatus\} · job \{t\.job\}/.exec(d);
+  const line = /<div className="([^"]*)">\s*<p>연결 \{transportText\(t\.transport,sourceNames\)\} · 로그인 정보 \{loginStatus\}<\/p>\s*<p>연결 주소 \{t\.endpoint\}<\/p>/.exec(d);
   assert.ok(line, "대상 줄을 찾지 못했다");
   assert.doesNotMatch(line[1]!, /break-all/, "break-all 은 '터널'·'SSH' 가운데서도 꺾는다");
   assert.match(line[1]!, /break-keep/);

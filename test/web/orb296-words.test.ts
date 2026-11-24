@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
 import { LIMIT_UNIT, MS_PER_MIN, limitChangeText, limitForInput, limitToServer } from "../../ui/src/lib/budget-view.ts";
+import { transportText } from "../../ui/src/lib/deploy-text.ts";
 import { span } from "../../ui/src/lib/format.ts";
 import { SESSION_ENDED_NOTE } from "../../ui/src/lib/login-text.ts";
 import { answererText, applierText } from "../../ui/src/lib/permissions.ts";
@@ -94,9 +95,11 @@ test("ORB-296 S12·G-31·Z-21·S13·S14·S16 배포: 연결 방식·대기열·�
   assert.match(card, /배포 요청을 보내기 직전에 '모두 멈춤'인지 다시 확인해요/);
   for (const f of ["deploy/operations.ts", "deploy/jenkins.ts", "deploy/types.ts"]) assert.doesNotMatch(src(f), /실측 대기/, f);
   const d = ui("components/deploy.tsx");
-  // ORB-317: 운반 이름표는 deploy-text.ts(transportText — SSH 터널이면 원천 이름까지)로 옮김
-  assert.match(ui("lib/deploy-text.ts"), /const TRANSPORT_TEXT: Readonly<Record<string, string>> = \{ https: "HTTPS", "ssh-tunnel": "SSH 터널\(등록 SSH 소스\)" \};/, "화면 이름표가 서버와 다르다");
-  assert.match(d, /연결 \{transportText\(t\.transport,sourceNames\)\} · \{t\.endpoint\} · 로그인 정보 \{loginStatus\} · job \{t\.job\}/);
+  assert.equal(transportText({ kind: "https" }, new Map()), "HTTPS");
+  const wizardLabel = /<option value="ssh-tunnel">([^<]+)<\/option>/.exec(ui("components/deploy-wizard.tsx"))?.[1];
+  assert.equal(wizardLabel, "붙인 서버를 거쳐서 (SSH 터널)");
+  assert.equal(transportText({ kind: "ssh-tunnel" }, new Map()), wizardLabel);
+  assert.match(d, /<p>연결 \{transportText\(t\.transport,sourceNames\)\} · 로그인 정보 \{loginStatus\}<\/p>\s+<p>연결 주소 \{t\.endpoint\}<\/p>\s+<p>Jenkins job \{t\.job\}<\/p>/);
   assert.match(d, />대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}/); // ORB-317: 기록 id 를 본문에서 빼 대기열이 줄 맨 앞
   assert.match(d, /· 빌드 \{d\.buildNumber==null\?"미확인":<span className="font-mono">#\{d\.buildNumber\}<\/span>\}/);
   assert.doesNotMatch(d, />· (queue|build) \{/);

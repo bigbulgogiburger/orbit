@@ -38,7 +38,7 @@ test("ORB-326 4 배포 카드: 대상 배포 id 는 고정폭 칩, '카드' 줄�
   assert.deepEqual(ps, [{ text: "배포" }, { text: "dpl-mwif0exa-e0bcab20", id: true }]);
   const page = read("ui/src/pages/approvals.tsx");
   assert.match(page, /\["카드 번호", <span title=\{a\.id\}><IdChip id=\{a\.id\} \/><\/span>\]/, "'카드' 줄이 주소의 카드 id 가 아니다");
-  assert.match(page, /\["카드 묶음 번호", <span title=\{a\.cardId\}><IdChip id=\{a\.cardId\} \/><\/span>\]/);
+  assert.match(page, /\["같은 요청의 공통 번호", <span title=\{a\.cardId\}><IdChip id=\{a\.cardId\} \/><\/span>\]/);
   assert.doesNotMatch(page, /\["카드 번호", [^\n]*<IdChip id=\{a\.cardId\}/);
   // id 조각은 IdChip(고정폭)으로 그린다
   assert.match(page, /\{p\.id \? <IdChip id=\{p\.text\} \/> : /);

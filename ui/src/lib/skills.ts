@@ -21,13 +21,13 @@ export const skillStateOf = (s: SkillLike): SkillStateKey => (rejectedSkill(s) ?
 export const skillTabOf = (s: SkillLike): SkillTab => (rejectedSkill(s) ? "retired" : s.status);
 export const REJECTED_NOTE = "거절됐어요 - 다시 켜려면 새로 제안해 주세요.";
 
-/** 카드 표지 — 적용된 카드는 답과 함께(✓ 적용됨 · 승인 / ✕ 적용됨 · 거절 / ◇ 적용됨 · 보류). 그 밖의 상태는 null(공통 표지 그대로). */
+/** 적용된 카드의 결과 표지. 나머지 상태는 공통 표지를 쓴다. */
 export function cardBadge(card: CardLike): { sym: string; text: string; tone: ToneName } | null {
   if (card === null || card.status !== "applied") return null;
   // 카드가 선택지 이름을 주면 그 이름으로(ORB-314 재확인 7 — 예산 카드는 '적용됨 · 한도 올리고 재개'), 끝 괄호 덧말은 뗀다.
   const own = card.options?.find((o) => o.answer === card.answer)?.label.replace(/\s*\([^()]*\)$/, "");
   const name = (fallback: string) => `적용됨 · ${own || fallback}`;
   if (card.answer === "approve") return { sym: "✓", text: name("승인"), tone: "ok" };
-  if (card.answer === "reject") return { sym: "✕", text: name("거절"), tone: "warn" };
+  if (card.answer === "reject") return { sym: "✕", text: own && own !== "거절" ? `적용됨 · ${own}` : "거절됨", tone: "warn" };
   return { sym: "◇", text: card.answer === "hold" ? name("보류") : own ? name("") : "적용됨", tone: "warn" };
 }

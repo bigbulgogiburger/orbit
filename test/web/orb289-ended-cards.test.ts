@@ -83,7 +83,7 @@ test("ORB-289 approvals page - 기한 only while waiting, result/status above th
   const approve = cardBadge({ status: "applied", answer: "approve" });
   const reject = cardBadge({ status: "applied", answer: "reject" });
   assert.equal(approve?.text, "적용됨 · 승인");
-  assert.equal(reject?.text, "적용됨 · 거절");
+  assert.equal(reject?.text, "거절됨");
   assert.notEqual(approve?.tone, reject?.tone);
   assert.notEqual(approve?.sym, reject?.sym);
   // 같은 착수 카드를 대화 칸도 '착수 카드'로.
