@@ -257,3 +257,11 @@ test("ORB-253 카드 미확인 항목의 터미널 안내는 화면 버튼 기�
   assert.equal(checkHelp.gapText("AI 리뷰가 오래됐다"), "AI 리뷰가 오래됐다", "모르는 글은 그대로");
   assert.match(ui("pages/repo.tsx"), /title=\{gapText\(g\)\}/);
 });
+
+test("ORB-432 빈틈 '신원이 확인되지 않았어요' 는 화면에서만 - 로 - 서버 글(viewHash 입력)과 보내는 확인값은 그대로", () => {
+  const SERVER = "사람 검토 기록의 신원이 확인되지 않았어요 — 리뷰로 쓸 수 없어요";
+  assert.ok(readFileSync(new URL("../../src/runner/card.ts", import.meta.url), "utf8").includes(`gaps.push("${SERVER}")`), "카드 view 에 드는 서버 빈틈 글이 바뀌었다");
+  assert.deepEqual(checkHelp.gapView(SERVER), { text: "사람 검토 기록의 신원이 확인되지 않았어요 - 리뷰로 쓸 수 없어요", code: null });
+  const seen = { cardId: "card-000000000432", viewHash: "sha256:seen", version: 2 };
+  assert.deepEqual(decision.gitAnswerBody("hold", seen), { answer: "hold", cardId: "card-000000000432", seenViewHash: "sha256:seen", version: 2 }, "보내는 확인값은 본 화면 해시 그대로");
+});

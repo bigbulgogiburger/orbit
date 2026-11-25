@@ -60,6 +60,8 @@ export function gapView(g: string): { text: string; code: string | null } {
   if ((m = /^검사가 실행되지 못했다: (.+)$/.exec(g))) return { text: `검사가 실행되지 못했어요 - ${RUN_CHECK}`, code: m[1]! };
   if ((m = /^(.*)AI 리뷰 상태를 알 수 없다$/.exec(g))) return { text: `${m[1]}AI 리뷰 상태를 알 수 없어요`, code: null };
   if ((m = /^(.+) — 리뷰어를 바꿔도 가려지지 않는다$/.exec(g))) return { text: `${m[1]} - 리뷰어를 바꿔도 가려지지 않아요`, code: null };
+  // 서버 빈틈 글(src/runner/card.ts)은 카드 view 에 들어 viewHash 의 입력이라 그대로 둔다 - 화면에서만 - 로(ORB-432)
+  if (g === "사람 검토 기록의 신원이 확인되지 않았어요 — 리뷰로 쓸 수 없어요") return { text: "사람 검토 기록의 신원이 확인되지 않았어요 - 리뷰로 쓸 수 없어요", code: null };
   return { text: g, code: null };
 }
 

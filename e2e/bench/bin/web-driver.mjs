@@ -299,7 +299,7 @@ const commands = {
     if (p.err) throw new Error(p.err);
     meta.label = p.label;
     if (p.disabled) { meta.disabled = true; throw new Error("꺼진 단추: " + p.label); }
-    if (p.covered && opt !== "--force") throw new Error(`다른 요소에 가려짐(${p.by}) — ${p.label}. 그래도 누르려면 --force`);
+    if (p.covered && opt !== "--force") throw new Error(`다른 요소에 가려짐(${p.by}) - ${p.label}. 그래도 누르려면 --force`);
     const t0 = await evalJs(s, "__uat.now()");
     const st0 = await evalJs(s, "__uat.stamp()");
     const txt0 = await bodyText(s);
@@ -333,7 +333,7 @@ const commands = {
     await evalJs(s, PAGE_LIB);
     const txt0 = await bodyText(s);
     const r = await evalJs(s, `__uat.select(${JSON.stringify(q)}, ${JSON.stringify(v)})`);
-    if (!r) throw new Error("select 실패 — 네이티브 select 가 아니거나 그 항목이 없다(options 로 목록 확인, 아니면 click)");
+    if (!r) throw new Error("select 실패 - 네이티브 select 가 아니거나 그 항목이 없다(options 로 목록 확인, 아니면 click)");
     meta.label = r.label + " → " + r.option;
     await settle(s, null, 4000);
     return { selected: r.option, appeared: appeared(txt0, await bodyText(s)) };

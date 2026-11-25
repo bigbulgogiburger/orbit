@@ -110,7 +110,7 @@ install -d -m 755 -o jenkins -g jenkins "$JHOME/jobs/orbit-e2e-deploy"
 cat > "$JHOME/jobs/orbit-e2e-deploy/config.xml" <<EOF
 <?xml version='1.1' encoding='UTF-8'?>
 <project>
-  <description>orbit-e2e 시범 앱 배포 — Orbit 이 적용된 배포 카드로만 부른다</description>
+  <description>orbit-e2e 시범 앱 배포 - Orbit 이 적용된 배포 카드로만 부른다</description>
   <keepDependencies>false</keepDependencies>
   <properties>
     <hudson.model.ParametersDefinitionProperty>

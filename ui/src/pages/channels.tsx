@@ -16,7 +16,7 @@ import { api, del, enc, post } from "@/lib/api";
 import { SEVERITY, type StateMeta } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
-import { channelNameTaken, deliveryDetail } from "@/lib/channel-text";
+import { channelNameTaken, deliveryDetail, deliveryTitle } from "@/lib/channel-text";
 import type { Person } from "@/lib/types";
 
 type Kind = "telegram" | "slack" | "webhook";
@@ -251,7 +251,7 @@ function DeliveryLog({ ch }: { ch: ChannelView }) {
             <span className="truncate">시험 발송(마지막 한 번)</span>
           </span>
           <When iso={test.at} className="text-xs" />
-          {test.status !== "sent" && test.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={test.detail}>{deliveryDetail(test.status, test.detail)}</span>}
+          {test.status !== "sent" && test.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={deliveryTitle(test.detail)}>{deliveryDetail(test.status, test.detail)}</span>}
         </li>
       )}
       {queued.map((r) => (
@@ -271,7 +271,7 @@ function DeliveryLog({ ch }: { ch: ChannelView }) {
             {r.title}
           </span>
           <When iso={r.at} className="text-xs" />
-          {r.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={r.detail}>{deliveryDetail(r.status, r.detail)}</span>}
+          {r.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={deliveryTitle(r.detail)}>{deliveryDetail(r.status, r.detail)}</span>}
         </li>
       ))}
     </ul>
@@ -393,7 +393,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
             <span className="text-xs text-muted-foreground">시험 발송</span>
             <StateBadge k={ch.testStatus} table={DELIVERY} />
             <When iso={ch.testAt} className="text-xs" />
-            {ch.testStatus !== "sent" && ch.testDetail && <span className="w-full truncate text-xs text-muted-foreground" title={ch.testDetail}>{deliveryDetail(ch.testStatus, ch.testDetail)}</span>}
+            {ch.testStatus !== "sent" && ch.testDetail && <span className="w-full truncate text-xs text-muted-foreground" title={deliveryTitle(ch.testDetail)}>{deliveryDetail(ch.testStatus, ch.testDetail)}</span>}
           </div>
         )}
         {ch.kind === "telegram" && ch.enabled && (

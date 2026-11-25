@@ -50,7 +50,7 @@ test("ORB-302 4 초안 카드: 대화에 이미 보인 모델의 마지막 말�
   assert.match(ui("components/work-chat.tsx"), /draft=\{draft\}\n\s*chat=\{current\.chat\}/);
   for (const id of ["work", "agent"]) {
     const ins = purposeOf(id).instructions;
-    assert.match(ins, /해요체로 쓴다 — 예: '정리했어요'/, `${id} 대화 모델에게 말투를 정하지 않았다`);
+    assert.match(ins, /해요체로 쓴다 - 예: '정리했어요'/, `${id} 대화 모델에게 말투를 정하지 않았다`);
   }
 });
 

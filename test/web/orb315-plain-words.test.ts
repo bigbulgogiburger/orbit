@@ -186,7 +186,7 @@ test("ORB-315 재확인: 메모리 결정 줄 '적용: <ISO> - 설명'도 이 PC
 });
 
 test("ORB-315 재확인: 진단 지시는 AI 답을 해요체로 - Orbit 이 덧붙이는 말과 말투가 같다", () => {
-  assert.match(read("src/observe/operations.ts"), /"summary 와 action\.reason 은 해요체로 쓴다 — 예: '확인했어요'\('확인했습니다'·'확인했다'가 아니다\)\.", \/\/ [^\n]*GUARD:orb315-diag-haeyo/);
+  assert.match(read("src/observe/operations.ts"), /"summary 와 action\.reason 은 해요체로 쓴다 - 예: '확인했어요'\('확인했습니다'·'확인했다'가 아니다\)\.", \/\/ [^\n]*GUARD:orb315-diag-haeyo/);
   assert.equal(typeof diagnosisPrompt, "function");
 });
 

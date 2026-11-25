@@ -60,13 +60,13 @@ async function handle(req, res) {
   if (as !== undefined && !NAME_RE.test(as)) { res.writeHead(400).end("bad name"); return; }
   if (mode === "login") {
     const login = loginLink(HOMES[daemon], as);
-    if (!login) { console.log(`${stamp} login ${daemon} ${as ?? "-"} 실패`); res.writeHead(502, { "content-type": "text/plain; charset=utf-8" }).end("로그인 링크를 받지 못했다 — 데몬이 떠 있는지 확인"); return; }
+    if (!login) { console.log(`${stamp} login ${daemon} ${as ?? "-"} 실패`); res.writeHead(502, { "content-type": "text/plain; charset=utf-8" }).end("로그인 링크를 받지 못했다 - 데몬이 떠 있는지 확인"); return; }
     console.log(`${stamp} login ${daemon} ${as ?? "-"} 302`);
     res.writeHead(302, { Location: login, "Cache-Control": "no-store" }).end();
     return;
   }
   const s = await stableSession(daemon, as);
-  if (!s) { console.log(`${stamp} stable ${daemon} ${as ?? "-"} 실패`); res.writeHead(502, { "content-type": "text/plain; charset=utf-8" }).end("세션을 만들지 못했다 — 데몬이 떠 있는지 확인"); return; }
+  if (!s) { console.log(`${stamp} stable ${daemon} ${as ?? "-"} 실패`); res.writeHead(502, { "content-type": "text/plain; charset=utf-8" }).end("세션을 만들지 못했다 - 데몬이 떠 있는지 확인"); return; }
   console.log(`${stamp} stable ${daemon} ${as ?? "-"} 302`);
   res.writeHead(302, { "Set-Cookie": `orbit_sid_${s.port}=${s.sid}; HttpOnly; SameSite=Strict; Path=/`, Location: `http://127.0.0.1:${s.port}/`, "Cache-Control": "no-store" }).end();
 }

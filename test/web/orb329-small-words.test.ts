@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { unreadableBody } from "../../src/observe/index.ts";
 import { PROBE_NOT_YET, envRejectText } from "../../ui/src/lib/brains.ts";
-import { channelNameTaken, deliveryDetail } from "../../ui/src/lib/channel-text.ts";
+import { channelNameTaken, deliveryDetail, deliveryTitle } from "../../ui/src/lib/channel-text.ts";
 import { DEPLOY_PAGE, deployMoreText } from "../../ui/src/lib/deploy-text.ts";
 import { deployTargetsEmpty, onlyClosedWork, pickupAheadText, projectsEmptyHint } from "../../ui/src/lib/empty.ts";
 import { WHY_CREATE_SCOPED } from "../../ui/src/lib/permissions.ts";
@@ -67,6 +67,15 @@ test("ORB-329 9 알림 채널 시험 발송: '모름 · 다시 안 보냄' 옆�
   const c = read("ui/src/pages/channels.tsx");
   assert.match(c, /`시험 발송: \$\{DELIVERY\[r\.status\]\?\.text \?\? r\.status\} - \$\{deliveryDetail\(r\.status, r\.detail\)\}`/);
   assert.doesNotMatch(c, />\{(?:ch\.testDetail|test\.detail|r\.detail)\}</, "배송 기록·카드 줄이 원문 그대로");
+});
+
+test("ORB-432 배송 '보내는 중' 글은 화면(본문 · 풍선)에서만 - 로 - DB 에 저장 · 비교하는 서버 글은 그대로", () => {
+  const SAVED = "보내는 중 — 결과를 아직 몰라요(다시 보내지 않아요)";
+  assert.ok(read("src/gateway/deliver.ts").includes(`const IN_FLIGHT = "${SAVED}";`), "저장 · 비교하는 서버 글(IN_FLIGHT)이 바뀌었다");
+  assert.equal(deliveryDetail("ambiguous", SAVED), "보내는 중 - 결과를 아직 몰라요");
+  assert.equal(deliveryTitle(SAVED), "보내는 중 - 결과를 아직 몰라요(다시 보내지 않아요)");
+  assert.equal(deliveryTitle("연결이 끊겼어요 - 상대가 받았는지 몰라요"), "연결이 끊겼어요 - 상대가 받았는지 몰라요", "다른 글은 그대로");
+  assert.doesNotMatch(read("ui/src/pages/channels.tsx"), /title=\{(?:ch\.testDetail|test\.detail|r\.detail)\}/, "풍선에 저장된 원문(긴 줄표)이 그대로");
 });
 
 test("ORB-329 10·11·13 스킬 만들기: 모델 0 이면 빈 고르기 칸·두 번째 이유 없이, 모델 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴", () => {

@@ -427,7 +427,7 @@ test("ORB-162 ssh's own failure (exit 255) is not a server answer: held at once 
 });
 test("ORB-162 prompt: the SSH read list tells the brain that a failed read was refused and not to repeat it", async () => {
   const w = await world();
-  assert.match(diagnosisPrompt({}, w.source, []), /"읽지 못한 읽기" 는 서버가 거절했거나 실패한 읽기예요 — 같은 읽기를 다시 내지 말고/);
+  assert.match(diagnosisPrompt({}, w.source, []), /"읽지 못한 읽기" 는 서버가 거절했거나 실패한 읽기예요 - 같은 읽기를 다시 내지 말고/);
 });
 
 // ORB-164: 진단 ps 결과는 리눅스 커널 스레드(kthreadd 와 PPID 2)를 뺀 뒤 50줄 상한을 적용한다 — 서버 관문이 허용하는 명령은 그대로.

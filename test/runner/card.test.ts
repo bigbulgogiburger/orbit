@@ -47,7 +47,7 @@ test("정상 카드: 검사 통과 + AI 지적 없음 — 빈틈 없음이면 ap
   assert.equal(view.head, s.head);
   assert.equal(view.tree, git(s.dir, ["rev-parse", `${s.head}^{tree}`]).trim());
   const text = renderCard(view, progress());
-  assert.match(text, /\[지적 없음 · 승인 아님\] — 지적 없음은 승인이나 통과가 아닙니다/);
+  assert.match(text, /\[지적 없음 · 승인 아님\] - 지적 없음은 승인이나 통과가 아닙니다/);
   assert.match(text, /빈틈: 없음/);
 });
 
@@ -67,7 +67,7 @@ test("글자로 말한다: 상태·최신성·신원이 색 없이 글자·괄�
   const stale = renderCard(a.view, { ...progress("EXPIRED"), fresh: { fresh: false, reason: "STALE_TREE" }, expiredReason: "STALE_TREE" });
   assert.match(stale, /\[만료\]/);
   assert.match(stale, /\[오래됨: STALE_TREE\]/);
-  assert.match(stale, /만료: STALE_TREE — 새 버전을 발급받아 다시 정하세요/);
+  assert.match(stale, /만료: STALE_TREE - 새 버전을 발급받아 다시 정하세요/);
   const answered = renderCard(a.view, {
     ...progress("ANSWERED"),
     answer: { schemaVersion: 0, type: "answer-received", cardId: a.cardId, cardVersion: 1, target: a.target, answer: "approve", by: { name: "dhpyun", identityVerified: false }, channel: "cli", at: "2026-10-01T10:00:00.000Z", adapter: null },
@@ -209,7 +209,7 @@ test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게
   assert.notEqual(after.view.recommend.answer, "reject", "처리했는데 거절을 추천했다");
   assert.doesNotMatch(after.view.recommend.reason, /열린 필수 지적/);
   assert.match(renderCard(after.view, progress()), /- f1 \[필수\] 막아야 하는 문제 \(사람이 '수용'으로 처리\)/);
-  assert.notEqual(viewHash(after.view), viewHash(before.view), "처리 전후 카드 화면이 같다 — 옛 카드에 답이 들어간다");
+  assert.notEqual(viewHash(after.view), viewHash(before.view), "처리 전후 카드 화면이 같다 - 옛 카드에 답이 들어간다");
 
   const u = await cardScenario({ check: "pass", review: "required-only" });
   (await resolve(u, false));
@@ -223,6 +223,28 @@ test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게
   const broken = (await assess(bad));
   assert.match(broken.view.gaps.join("\n"), /읽지 못한 기록 1건: resolutions\/x\.y\.json/);
   assert.notEqual(broken.view.recommend.answer, "approve", "읽지 못한 처리 기록이 있는데 승인을 추천했다");
+});
+
+// ORB-432: renderCard 의 줄 이음은 터미널 글이라 - 로 쓴다. 확인값(viewHash)은 view 객체만 보니 그대로다.
+// 아래 해시는 줄 이음을 바꾸기 전에 잰 값이다 - 터미널 글을 바꿔도 같은 카드의 확인값이 바뀌지 않는다.
+const FIXED_VIEW: CardView = {
+  schemaVersion: 0, cardId: "card-000000000432", changeId: "chg-432", question: "이 변경을 merge 할지 정해 주세요", repo: "repo-432",
+  base: "b".repeat(40), head: "c".repeat(40), tree: "d".repeat(40), patchId: "e".repeat(40),
+  policy: { source: "base", fingerprint: `sha256:${"f".repeat(64)}` },
+  checks: { state: "FAILED", label: "[실패]", receiptId: "rcpt-432", reasons: ["test"], staleReason: "STALE_TREE", counts: null },
+  ai: { state: "NO_FINDINGS", label: "[지적 없음 · 승인 아님]", reviewId: "rv-432", total: 0, requiredOpen: 0, staleReason: "STALE_POLICY", reason: "리뷰 이유", findings: [] },
+  checkedScope: [], gaps: [], options: [{ answer: "hold", label: "보류", effect: "보류로만 기록합니다." }], recommend: { answer: "hold", reason: "추천 이유" },
+};
+
+test("ORB-432 renderCard 줄 이음은 - 이고, 같은 카드의 viewHash 는 줄 이음을 바꾸기 전과 같다", () => {
+  assert.equal(viewHash(FIXED_VIEW), "sha256:666c048db60d9e870f722246fc75b06fbfbc33117ed6028843a735fefc24c722");
+  const text = renderCard(FIXED_VIEW, { ...progress("EXPIRED"), expiredReason: "STALE_TREE" });
+  assert.match(text, /추천\(규칙 기반\): hold - 추천 이유/);
+  assert.match(text, /검사 \[실패\] - test - 오래된 이유 STALE_TREE/);
+  assert.match(text, /\[지적 없음 · 승인 아님\] - 지적 없음은 승인이나 통과가 아닙니다 - 리뷰 이유 - 오래된 이유 STALE_POLICY/);
+  assert.match(text, /hold - 보류로만 기록합니다\./);
+  assert.match(text, /만료: STALE_TREE - 새 버전을 발급받아 다시 정하세요/);
+  assert.doesNotMatch(text, /—/, "터미널 카드 글에 긴 줄표가 남았다");
 });
 
 export type { CardView };

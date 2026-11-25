@@ -56,7 +56,7 @@ export function ensureHome(home, opts = {}) {
 export function getHome(home) {
   homeDir(home);
   const h = readReg()[home];
-  if (!h) throw new Error(`등록 안 된 홈: ${home} — 먼저 daemon.mjs ${home} init --build base|after [--dev]`);
+  if (!h) throw new Error(`등록 안 된 홈: ${home} - 먼저 daemon.mjs ${home} init --build base|after [--dev]`);
   if (!Object.hasOwn(BUILDS, h.build) || !Number.isInteger(h.port) || h.port < FIRST_PORT || h.port > ports.daemonEnd) {
     throw new Error("runtime/homes.json의 빌드나 데몬 포트가 현재 설정 범위를 벗어납니다.");
   }

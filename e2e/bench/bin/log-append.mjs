@@ -30,7 +30,7 @@ if (args[0] === "--reset") {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(file, line);
   }
-  process.stdout.write(`RESET ${ROOT.replace(/\\/g, "/")} — app.log · journal/shop-api.log 에 INFO 한 줄\n`);
+  process.stdout.write(`RESET ${ROOT.replace(/\\/g, "/")} - app.log · journal/shop-api.log 에 INFO 한 줄\n`);
   process.exit(0);
 }
 const opt = (name, dflt) => { const i = args.indexOf(name); if (i < 0) return dflt; const v = args[i + 1]; args.splice(i, 2); return v; };

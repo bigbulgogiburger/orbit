@@ -172,7 +172,7 @@ const OLD = /두뇌|일감|관측|창구|금고|원천|실행 장소|검진|입�
 
 /** 서버에서 범위 밖인 것과 이유. 파일 통째 또는 함수·상수 이름. */
 const SERVER_SKIP_FILES: Readonly<Record<string, string>> = {
-  "src/runner/review-parse.ts": "AI 리뷰 지시문 — 지시문 해시가 리뷰 프로파일 지문에 든다",
+  "src/runner/review-parse.ts": "AI 리뷰 지시문 - 지시문 해시가 리뷰 프로파일 지문에 든다",
   "src/skills/draft-format.ts": "스킬 만들기 모델 지시문",
   "src/observe/template-draft-format.ts": "명령 템플릿 제안 모델 지시문",
   "src/clarify/format.ts": "되묻기 자료 블록(모델 지시문)",
@@ -217,7 +217,7 @@ export function oldTermHits(file: string, src: string, skip: [number, number][] 
     if (functional(src, g)) continue;
     seen++;
     const m = OLD.exec(t);
-    if (m) hits.push(`${file}:${src.slice(0, g.a).split("\n").length}: '${m[0]}' — ${t.trim().slice(0, 60)}`);
+    if (m) hits.push(`${file}:${src.slice(0, g.a).split("\n").length}: '${m[0]}' - ${t.trim().slice(0, 60)}`);
   }
   return { hits, seen };
 }
@@ -231,7 +231,7 @@ test("ORB-340 화면: ui/src 의 보이는 글에 옛 용어·긴 줄표(—)가
     hits.push(...r.hits);
     seen += r.seen;
   }
-  assert.ok(seen > 1500, `검사한 화면 글이 너무 적다(${seen}) — 검사기가 글을 못 찾고 있다`);
+  assert.ok(seen > 1500, `검사한 화면 글이 너무 적다(${seen}) - 검사기가 글을 못 찾고 있다`);
   assert.deepEqual(hits, []);
 });
 

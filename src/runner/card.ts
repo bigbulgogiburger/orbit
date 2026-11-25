@@ -230,15 +230,15 @@ export function renderCard(view: CardView, p: CardProgress): string {
   L.push("1) 해야 할 행동");
   L.push(`   ${view.question}`);
   L.push(`   선택: ${view.options.map((o) => `${o.answer}(${o.label})`).join(" · ")}`);
-  L.push(`   추천(규칙 기반): ${view.recommend.answer} — ${view.recommend.reason}`);
+  L.push(`   추천(규칙 기반): ${view.recommend.answer} - ${view.recommend.reason}`);
   L.push("2) 대상·최신성");
   L.push(`   저장소 ${view.repo} · base ${short(view.base)} → head ${short(view.head)} · tree ${short(view.tree)} · ${freshLabel}`);
   L.push(`   정책 ${view.policy.source === "user-pinned" ? "내가 고정한 정책" : "base 커밋의 정책"} (${view.policy.fingerprint.slice(0, 19)})`);
   L.push("3) 실패·미실행");
-  L.push(`   검사 ${view.checks.label}${view.checks.reasons.length > 0 ? ` — ${view.checks.reasons.join(", ")}` : ""}${view.checks.staleReason !== null ? ` — 오래된 이유 ${view.checks.staleReason}` : ""}`);
+  L.push(`   검사 ${view.checks.label}${view.checks.reasons.length > 0 ? ` - ${view.checks.reasons.join(", ")}` : ""}${view.checks.staleReason !== null ? ` - 오래된 이유 ${view.checks.staleReason}` : ""}`);
   if (view.checks.counts !== null) L.push(`   ${view.checks.counts}`);
   L.push("4) AI 지적");
-  L.push(`   ${view.ai.label}${view.ai.state === "NO_FINDINGS" ? " — 지적 없음은 승인이나 통과가 아닙니다" : ""}${view.ai.reason !== null ? ` — ${view.ai.reason}` : ""}${view.ai.staleReason !== null ? ` — 오래된 이유 ${view.ai.staleReason}` : ""}`);
+  L.push(`   ${view.ai.label}${view.ai.state === "NO_FINDINGS" ? " - 지적 없음은 승인이나 통과가 아닙니다" : ""}${view.ai.reason !== null ? ` - ${view.ai.reason}` : ""}${view.ai.staleReason !== null ? ` - 오래된 이유 ${view.ai.staleReason}` : ""}`);
   if (view.ai.total > 0) L.push(`   지적 ${view.ai.total}개 (필수 ${view.ai.requiredOpen}개 열림)`);
   for (const f of view.ai.findings) L.push(`   - ${f.id} ${f.required ? "[필수]" : "[제안]"} ${f.text}`);
   for (const h of view.humans ?? []) L.push(`   사람 검토: ${h.verdict === "approve" ? "검토함" : "거절"} · ${h.reviewer}(신원 ${h.identityVerified ? "확인됨" : "확인 안 됨"}) · ${h.checkedScope} · ${h.at}`);
@@ -250,10 +250,10 @@ export function renderCard(view: CardView, p: CardProgress): string {
     for (const g of view.gaps) L.push(`   - ${g}`);
   }
   L.push("6) 결정 효력");
-  for (const o of view.options) L.push(`   ${o.answer} — ${o.effect}`);
+  for (const o of view.options) L.push(`   ${o.answer} - ${o.effect}`);
   L.push("진행 상황 (접수와 적용은 따로 기록됩니다)");
   L.push(`   접수: ${p.answer === null ? "아직 없음" : `${p.answer.answer} · ${p.answer.by.name}(신원 ${p.answer.by.identityVerified === true ? "확인됨" : "확인 안 됨"}) · ${p.answer.channel} · ${p.answer.at}`}`);
   L.push(`   적용: ${p.applied === null ? "아직 안 됨" : `적용됨 · ${p.applied.at}`}`);
-  if (p.expiredReason !== null) L.push(`   만료: ${p.expiredReason} — 새 버전을 발급받아 다시 정하세요`);
+  if (p.expiredReason !== null) L.push(`   만료: ${p.expiredReason} - 새 버전을 발급받아 다시 정하세요`);
   return L.join("\n");
 }

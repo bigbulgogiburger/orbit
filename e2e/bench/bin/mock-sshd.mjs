@@ -87,7 +87,7 @@ if (cmd === "down") {
   const pid = ownsPort(readPid(), PORT) ? readPid() : serverPid(PORT);
   if (ownsPort(pid, PORT)) { process.kill(pid); rmSync(PID_FILE, { force: true }); console.log(`DOWN mock-sshd pid ${pid}`); }
   else if (!alive(pid)) { rmSync(PID_FILE, { force: true }); console.log("DOWN mock-sshd (떠 있지 않았다)"); }
-  else console.log(`DOWN mock-sshd: PID ${pid} 가 살아 있지만 ${HOST}:${PORT} 를 듣고 있지 않아 끄지 않았다(PID 파일 유지 — --port 를 맞춰 다시)`);
+  else console.log(`DOWN mock-sshd: PID ${pid} 가 살아 있지만 ${HOST}:${PORT} 를 듣고 있지 않아 끄지 않았다(PID 파일 유지 - --port 를 맞춰 다시)`);
   process.exit(0);
 }
 function sshDependency() {
@@ -108,7 +108,7 @@ if (cmd === "up") {
     await new Promise((r) => setTimeout(r, 250));
     if (await listening(PORT)) { console.log(`UP mock-sshd pid ${child.pid} ${HOST}:${PORT} user ${USER} ${fingerprint()}`); process.exit(0); }
   }
-  console.error("모의 SSH 서버가 뜨지 않았다 — " + LOG + " 를 본다");
+  console.error("모의 SSH 서버가 뜨지 않았다 - " + LOG + " 를 본다");
   process.exit(1);
 }
 if (cmd !== "run") { console.error("사용법: mock-sshd.mjs <up|down|status|fingerprint|run> [--port N]"); process.exit(2); }
