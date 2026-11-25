@@ -19,8 +19,9 @@ export type Vault = {
    * 여러 항목을 한 번에 읽는다(#435 - Windows 는 PowerShell 한 번). 결과는 refs 순서로 값 · null(없음) · undefined(읽지 못함, 확인 불가).
    * 읽지 못한 것을 없음으로 바꾸지 않는다. ref 모양이 틀리면 자식을 띄우기 전에 BAD_INPUT 으로 던지고, 그 밖에는 던지지 않는다.
    * 선택 칸이다 - 없는 금고(시험용 가짜 등)는 부르는 쪽이 get 을 차례로 부른다.
+   * stop: 참이면 더 읽지 않는다(#429 끊긴 요청). 항목마다 도구를 띄우는 OS 는 항목 사이마다 보고, 멈춘 뒤 못 읽은 칸은 확인 불가(undefined).
    */
-  getMany?(refs: readonly string[]): Promise<(string | null | undefined)[]>;
+  getMany?(refs: readonly string[], stop?: () => boolean): Promise<(string | null | undefined)[]>;
 };
 export const VAULT_MAX_BYTES = 64 * 1024;
 const unavailable = (missing = false): OrbitError => missing
@@ -101,20 +102,22 @@ try {
   if ($q.op -eq 'status') { exit 0 }
   # 여러 항목 읽기(#435): 한 줄에 하나씩 "<순번> ok <base64>" · "<순번> missing"(파일 없음) · "<순번> error"(그 밖 모든 실패).
   # 이름은 부모가 만든 sha256 hex 만 받는다. 한 항목의 실패가 다른 항목을 바꾸지 않는다.
+  # 단 항목 파일이 reparse point(링크)면 get 과 같이 통째 실패 - 부모가 30초 동안 닫는다(#435 리뷰, main 과 같음).
   if ($q.op -eq 'getMany') {
     $out = New-Object Text.StringBuilder
     $names = @($q.names)
     for ($i = 0; $i -lt $names.Count; $i++) {
       $line = 'error'
+      $box = @{ raw = $null; link = $false }
       try {
         $name = [string]$names[$i]
         if ($name -cnotmatch '^[a-f0-9]{64}$') { throw 'name' }
         $one = [IO.Path]::Combine($dir, $name + '.bin')
-        $box = @{ raw = $null }
-        Again { $box.raw = $null; if ([IO.File]::Exists($one)) { if (([IO.File]::GetAttributes($one) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { throw 'link' }; $box.raw = [IO.File]::ReadAllBytes($one) } }
+        Again { $box.raw = $null; if ([IO.File]::Exists($one)) { if (([IO.File]::GetAttributes($one) -band [IO.FileAttributes]::ReparsePoint) -ne 0) { $box.link = $true; throw 'link' }; $box.raw = [IO.File]::ReadAllBytes($one) } }
         if ($null -eq $box.raw) { $line = 'missing' }
         else { $line = 'ok ' + [Convert]::ToBase64String([Security.Cryptography.ProtectedData]::Unprotect($box.raw, $null, $scope)) }
       } catch { $line = 'error' }
+      if ($box.link) { throw 'link' }
       [void]$out.Append([string]$i).Append(' ').Append($line).Append("\`n")
     }
     [Console]::Out.Write($out.ToString())
@@ -220,7 +223,8 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
   const invoke = (op: string, ref = "", value?: string, refs?: readonly string[]): Promise<{ code: number; stdout: string; stderr: string }> => {
     // 줄을 서 있는 동안 앞 작업이 실패해 닫혔으면 자식을 띄우지 않는다.
     const next = tail.then(() => { if (holding()) throw unavailable(); return invokeNow(op, ref, value, refs); });
-    tail = next.catch(() => {});
+    // 줄 약속은 끝남만 잇는다 - 결과(읽은 값)를 다음 금고 호출까지 붙잡지 않게(#435 리뷰).
+    tail = next.then(() => undefined, () => undefined);
     return next;
   };
   const status = async (): Promise<VaultStatus> => {
@@ -262,16 +266,18 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
       throw unavailable();
     }
   };
-  const getMany = async (refs: readonly string[]): Promise<(string | null | undefined)[]> => {
+  const getMany = async (refs: readonly string[], stop?: () => boolean): Promise<(string | null | undefined)[]> => {
     for (const ref of refs) validateRef(ref); // 모양이 틀린 ref 는 자식을 띄우기 전에 BAD_INPUT
     if (refs.length === 0) return [];
     // keychain·secret-service 는 지금처럼 항목마다 한 번(같은 줄·같은 닫힘 규칙). 못 읽은 항목만 확인 불가.
+    // 항목 사이마다 stop 을 본다 - 끊긴 요청이 남은 항목의 도구를 띄우지 않게(#429 · #435 리뷰). 멈춘 뒤 칸은 확인 불가.
     if (backend !== "dpapi") {
       const out: (string | null | undefined)[] = [];
-      for (const ref of refs) out.push(await action("get", ref).catch(() => undefined));
+      for (const ref of refs) out.push(stop?.() ? undefined : await action("get", ref).catch(() => undefined));
       return out;
     }
     const unknown = () => refs.map(() => undefined);
+    if (stop?.()) return unknown();
     const current = await status();
     if (!current.ok) return unknown();
     try {

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { one, run } from "../../src/core/db.ts";
 import { secretRef } from "../../src/deploy/credentials.ts";
+import { PARAMETER_UNVERIFIED as HIDDEN } from "../../src/deploy/parameter-secrets.ts";
 import type { Target } from "../../src/deploy/types.ts";
 import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
@@ -322,7 +323,8 @@ test("FX17-1 public fixed values round-trip through a vault outage and recovery"
   const expected = { ...parameters, CHANNEL: { kind: "fixed", value: "canary" } };
   assert.equal(saved.status, 200, saved.text);
   assert.deepEqual(getTarget(w.app, w.target.id).parameters, expected);
-  assert.deepEqual(shown!.parameters, parameters);
+  // 토큰을 읽지 못한 동안은 값을 모두 가려요(#435 리뷰 4) - 가린 자리는 고칠 때 옛 값으로 돌아가 왕복은 그대로예요.
+  assert.deepEqual(shown!.parameters, { FILTER: { kind: "fixed", value: HIDDEN }, CHANNEL: { kind: "fixed", value: HIDDEN } });
   assert.deepEqual((saved.json as Target).parameters, expected);
 });
 
@@ -337,7 +339,7 @@ test("FX17-1 an unreadable vault still masks generated token shapes", async () =
   assert.equal(listed.status, 200);
   assert.ok(!listed.text.includes(generated));
   assert.deepEqual((listed.json as { targets: Target[] }).targets[0]?.parameters, {
-    FIXED: { kind: "fixed", value: "***" }, CHOICE: { kind: "enum", values: ["stable", "***"] },
+    FIXED: { kind: "fixed", value: HIDDEN }, CHOICE: { kind: "enum", values: [HIDDEN, HIDDEN] },
   });
 });
 
@@ -380,7 +382,7 @@ test("FX17-3 an unreadable vault preserves unchanged rules and holds real edits"
   const [target] = (response.json as { targets: (Target & { secrets: { token: null } })[] }).targets;
   assert.equal(target?.secrets.token, null);
   const displayed: Target["parameters"] = {
-    FIXED: { kind: "fixed", value: "public" }, CHOICE: { kind: "enum", values: ["blue", "***"] },
+    FIXED: { kind: "fixed", value: HIDDEN }, CHOICE: { kind: "enum", values: [HIDDEN, HIDDEN] },
   };
   assert.deepEqual(target?.parameters, displayed);
   const literal = { ...target!.parameters, FIXED: { kind: "fixed", value: "***" } } satisfies Target["parameters"];

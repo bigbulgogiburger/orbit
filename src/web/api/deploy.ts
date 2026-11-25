@@ -6,7 +6,7 @@ import { OrbitError, intIn, text } from "../../core/errors.ts";
 import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
 import { assertNameFree, assertTunnelSource, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, openCards, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault, lastVerify } from "../../deploy/store.ts";
-import { assertPublicParameters, clearSecret, createTarget, holdVaultCheck, keepRetiredTokenSlots, publicTarget, restoreMaskedParameters, retainedRuleTokenMatcher, serialTarget, serialTargets, setSecret, targetSecretSnapshot, targetSecretSnapshots } from "../../deploy/credentials.ts";
+import { assertPublicParameters, clearSecret, createTarget, holdVaultCheck, keepRetiredTokenSlots, restoreMaskedParameters, retainedRuleTokenMatcher, serialTarget, serialTargets, setSecret, shownTarget, targetSecretSnapshot, targetSecretSnapshots } from "../../deploy/credentials.ts";
 import { approve, gitSnapshot } from "../../deploy/card.ts";
 import { execute, requestCard, verifyTarget, reconcile, releaseUnknown, deleteTarget } from "../../deploy/operations.ts";
 import { deploymentTransport } from "../../deploy/transport.ts";
@@ -29,7 +29,7 @@ route("GET","/api/deploy/targets",async c=>{
     const secrets=await targetSecretSnapshots(c.app,live,gone);
     return live.filter(exists).map(id=>{
       const t=getTarget(c.app,id),s=secrets.get(id)!;
-      return {...publicTarget(t,s.matches),settingsLocked:settingsLocked(c.app,id),openCards:openCards(c.app,t.id),used:targetUsed(c.app,id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,t.id),secrets:s.presence,credentialRefs:{token:"deploy/"+id+"/token",username:"deploy/"+id+"/username"}};
+      return {...shownTarget(t,s),settingsLocked:settingsLocked(c.app,id),openCards:openCards(c.app,t.id),used:targetUsed(c.app,id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,t.id),secrets:s.presence,credentialRefs:{token:"deploy/"+id+"/token",username:"deploy/"+id+"/username"}};
     });
   });
   return {targets:result,defaultTargetId:projectId?defaultTarget(c.app,projectId):null,canApprove:projectId?canApprove(c.app,c.person.id,projectId):false,canConfigure:c.person.role==="owner"};
@@ -78,7 +78,7 @@ route("PATCH","/api/deploy/targets/:id",c=>{
       }
       t.version++;saveTarget(c.app,t);
       audit(c.app,c.actor,"deploy.target.update",t.id,{version:t.version,fields:Object.keys(c.body).filter(k=>k!=="version")}); // 필드 이름만 - 값은 넣지 않는다(D-003)
-      return publicTarget(t,secrets.matches);
+      return shownTarget(t,secrets);
     });
   });
 });
