@@ -21,6 +21,12 @@ export function serialTarget<T>(id: string, fn: () => Promise<T>): Promise<T> {
   void tail.then(() => { if (chains.get(id) === tail) chains.delete(id); });
   return next;
 }
+/** 여러 대상의 줄을 이름 순서로 모두 잡고 fn 을 부른다(#435 목록 읽기). 다른 길은 줄을 하나만 잡으니 순서만 같으면 서로 막히지 않는다. */
+export function serialTargets<T>(ids: readonly string[], fn: () => Promise<T>): Promise<T> {
+  const sorted = [...new Set(ids)].sort();
+  const step = (i: number): Promise<T> => i === sorted.length ? fn() : serialTarget(sorted[i]!, () => step(i + 1));
+  return step(0);
+}
 function notDeleting(app: App, id: string): Target {
   const target = getTarget(app, id);
   if (target.deleting) fail("TARGET_DELETING");
@@ -92,17 +98,43 @@ export async function presence(app: App, id: string): Promise<{ token: boolean |
   return { token: present(await readSetting(app, id, "token")), username: present(await readSetting(app, id, "username")) };
 }
 
-export async function targetSecretSnapshot(app: App, id: string) {
-  const token = await readSetting(app, id, "token"), username = await readSetting(app, id, "username");
-  return {
-    presence: { token: present(token), username: present(username) },
-    token, username,
-    matches: token ? tokenMatcher(token, username ?? null) : () => false,
-    known: token !== undefined && (!token || username !== undefined),
-  };
+type Read = string | null | undefined; // 값 · 없음 · 읽지 못함(확인 불가)
+const snapshotOf = (token: Read, username: Read) => ({
+  presence: { token: present(token), username: present(username) },
+  token, username,
+  matches: token ? tokenMatcher(token, username ?? null) : () => false,
+  known: token !== undefined && (!token || username !== undefined),
+});
+
+type TargetSecrets = ReturnType<typeof snapshotOf>;
+
+/**
+ * 여러 대상의 사용자 이름·토큰을 한 번에 읽는다(#435). 금고가 여러 개 읽기(getMany)를 가지면 금고 호출 한 번,
+ * 아니면 대상마다 차례로 읽고 대상 사이마다 stop 을 부른다. 읽지 못한 칸은 undefined 로 남는다(없음으로 바꾸지 않는다).
+ * 값은 이 요청의 결과에만 담고 따로 들고 있지 않는다.
+ */
+export async function targetSecretSnapshots(app: App, ids: readonly string[], stop?: () => void): Promise<Map<string, TargetSecrets>> {
+  const out = new Map<string, TargetSecrets>();
+  if (app.vault.getMany) {
+    stop?.();
+    const refs = ids.flatMap(id => [secretRef(id, "token"), secretRef(id, "username")]);
+    let values: Read[] = [];
+    try { values = await app.vault.getMany(refs); } catch { /* 모두 확인 불가 */ }
+    if (values.length !== refs.length) values = refs.map(() => undefined);
+    ids.forEach((id, i) => out.set(id, snapshotOf(values[2 * i], values[2 * i + 1])));
+    return out;
+  }
+  for (const id of ids) {
+    stop?.();
+    const token = await readSetting(app, id, "token"), username = await readSetting(app, id, "username");
+    out.set(id, snapshotOf(token, username));
+  }
+  return out;
 }
 
-type TargetSecrets = Awaited<ReturnType<typeof targetSecretSnapshot>>;
+export async function targetSecretSnapshot(app: App, id: string): Promise<TargetSecrets> {
+  return (await targetSecretSnapshots(app, [id])).get(id)!;
+}
 
 // A partial vault cleanup can remove the username while leaving the token readable.
 function containsBasicToken(value: string, token: string): boolean {
