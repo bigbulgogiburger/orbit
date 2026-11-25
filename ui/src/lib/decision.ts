@@ -386,7 +386,7 @@ export function appliedLineText(a: { kind?: string; answer: string | null; optio
 
 export function approvalApplyText(a: ApprovalLike): { title: string; text: string } {
   const who = `${a.answeredByName ?? "?"} 님이 '${chosenLabel(a)}'${ro(chosenLabel(a))} 접수한 답을 적용해요.`; // 누른 선택지 낱말(한도 올리고 재개·확정·켜기 …)
-  const tail = "적용할 때 서버가 기한·권한·최신 여부를 다시 확인해요.";
+  const tail = "적용할 때 서버가 기한·권한과 카드가 최신인지를 다시 확인해요.";
   // 제목은 누른 답 이름으로 - '켜기'·'한도 올리고 재개'로 답한 것을 제목에서 '승인'이라 부르지 않는다(ORB-317 S093·ORB-314 재확인 7). 괄호 덧말(새 한도 …)은 본문에.
   // 답이 아직 없는 카드(열린 카드도 화면이 미리 글을 만든다)는 이름이 없다 - 그때는 예전 제목(ORB-208 시험 카드)
   const label: string | undefined = a.answer ? chosenLabel(a) : undefined;

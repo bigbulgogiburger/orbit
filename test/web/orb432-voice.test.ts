@@ -134,6 +134,32 @@ test("ORB-432 화면 낱말은 「버튼」 - ui/src 의 어느 파일(주석 ·
   assert.deepEqual(hits, []);
 });
 
+// 서버 글도 화면과 터미널에 그대로 나온다(리뷰 D9 낮음 1 - 위 시험이 ui/src 만 봐서 src/web/api/core.ts 의 오류 글을 「단추」로 되돌려도 통과했다).
+// 옛 글을 읽어야 하는 자리(저장된 옛 카드 · 알림을 알아보는 표)가 생기면 파일 + 까닭을 이 표에 적는다 - 표에 없는 파일의 「단추」는 실패.
+const SRC_DANCHU_ALLOW: Record<string, string> = {};
+test("ORB-436 서버 글의 낱말도 「버튼」 - src 의 어느 파일(주석 포함)에도 「단추」가 없다(허용 목록의 파일 · 까닭만 예외)", () => {
+  const root = new URL("../../src/", import.meta.url);
+  const hits = new Map<string, number[]>();
+  let n = 0;
+  const walk = (dir: URL, rel: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) { walk(new URL(`${e.name}/`, dir), `${rel}${e.name}/`); continue; }
+      n++;
+      readFileSync(new URL(e.name, dir), "utf8").split(/\r?\n/).forEach((l, i) => {
+        if (l.includes("단추")) hits.set(`${rel}${e.name}`, [...(hits.get(`${rel}${e.name}`) ?? []), i + 1]);
+      });
+    }
+  };
+  walk(root, "");
+  assert.ok(n > 150, `시험 전제: 서버 파일 ${n}개`);
+  const unexpected = [...hits].filter(([file]) => !(file in SRC_DANCHU_ALLOW)).map(([file, lines]) => `${file}:${lines.join(",")}`);
+  assert.deepEqual(unexpected, [], "허용 목록에 없는 서버 파일에 「단추」가 있어요");
+  for (const [file, why] of Object.entries(SRC_DANCHU_ALLOW)) {
+    assert.ok(why.trim().length > 0, `${file}: 허용 까닭이 비었어요`);
+    assert.ok(hits.has(file), `${file}: 이제 「단추」가 없어요 - 허용 목록에서 빼 주세요`);
+  }
+});
+
 // 옛 빌드가 낸 승인 카드의 기본 선택지 글(카드 줄에 저장돼 있고 확인값의 입력이다)
 const OLD_DEFAULT = [
   { answer: "approve", label: "승인", effect: "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다." },
@@ -308,6 +334,17 @@ test("ORB-432 F15 화면 글에 금지 낱말이 없다 - 장소 · 비상 정�
   assert.equal(bannedHits("x.tsx", "        답하면 접수만 돼요. 머지하려면 「적용」을 눌러 주세요.").length, 1, "따옴표 없는 JSX 글 줄");
   assert.equal(bannedHits("x.tsx", "        저장소를 붙였어요.").length, 0, "'저장소'는 '장소'가 아니다");
   assert.equal(bannedHits("x.tsx", '  if (g === "옛 글 — 머지") return x;').length, 0, "저장된 옛 글과의 비교는 그대로");
+  // ORB-436: {식} 곁에 붙은 JSX 글도 화면 글이다(전에는 >…< 사이에 {식}이 있으면 그 줄 글을 통째로 건너뛰었다)
+  assert.equal(bannedHits("x.tsx", "      <p>대상 {name} 장소에서 돌아요</p>").length, 1, "{식} 뒤의 글");
+  assert.equal(bannedHits("x.tsx", "      <span>권장 {n}개 {x}</span>").length, 1, "{식} 앞의 글");
+  assert.equal(bannedHits("x.tsx", "      <p>{n}건 — 끝났어요</p>").length, 1, "{식} 곁의 긴 줄표");
+  assert.equal(bannedHits("x.tsx", "      {ok && <b>{a}</b>} 머지해도 돼요").length, 1, "줄 끝까지 이어지는 글");
+  assert.equal(bannedHits("x.tsx", "  } else { return 장소; }").length, 0, "한글이 든 코드 조각이 아니라 글만 - 식별자는 아니다");
+  assert.equal(bannedHits("x.tsx", '  const f = (d) => d.replace(/^옛 글 — 머지/, "새 글");').length, 0, "=> 뒤의 정규식(옛 글 알아보기)은 화면 글이 아니다");
+  assert.equal(bannedHits("x.tsx", '  const old = (d) => /^옛 글 — 머지/.test(d);').length, 0, "=> 의 > 는 태그 끝이 아니다");
+  assert.equal(bannedHits("x.tsx", '  if (x) { y } else s = s.replace(/옛 글 — 머지/, "새 글");').length, 0, "} 뒤의 정규식 리터럴은 글이 아니다");
+  assert.equal(bannedHits("x.tsx", '      <Why why={w} />저장소 {n}개').length, 0, "스스로 닫는 태그 뒤 글은 읽되 '저장소'는 '장소'가 아니다");
+  assert.equal(bannedHits("x.tsx", '      <Why why={w} />격리 장소 {n}개').length, 1, "스스로 닫는 태그 뒤 글");
   assert.equal(bannedHits("x.tsx", '  // 주석의 비상 정지').length, 0, "주석은 화면 글이 아니다");
 });
 

@@ -30,7 +30,7 @@ const DEPLOY_BODY_LINES: Record<string, string> = {
   "보낼 파라미터 전문(비밀 없음):": "Jenkins에 보낼 매개변수(비밀 없음):",
   "SSH 터널(등록 SSH 소스)": SSH_TUNNEL_LABEL,
   "주의: 이 Jenkins 계정은 job 설정(config.xml)을 읽을 권한(ExtendedRead)이 없어, job 정의가 바뀌었는지 확인하지 않고 보내요. 파라미터 이름(ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT)만 확인했어요.":
-    "이 계정으로는 Jenkins job 설정을 읽을 수 없어요. job 설정 변경 여부는 확인하지 않고 보내요. 필수 매개변수 두 개의 이름만 확인했어요.",
+    "이 계정으로는 Jenkins job 설정을 읽을 수 없어요. job 설정이 바뀌었는지는 확인하지 않고 보내요. 필수 매개변수 두 개의 이름만 확인했어요.",
   [DEPLOY_RECORDS_HEADER]: "같은 변경 내용의 Orbit 기록이에요. 승인 효력은 없어요.",
   "검사 기록 없음": "검사 기록이 없어요.",
   "AI 리뷰 기록 없음": "AI 리뷰 기록이 없어요.",
