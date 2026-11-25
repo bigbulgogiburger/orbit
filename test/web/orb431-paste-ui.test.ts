@@ -980,7 +980,9 @@ test("FIN4 Jenkins completion distinguishes reserved-only jobs, jobs with rules,
       assert.match(row("앱 확인"), /예정 .*orbit-deploy\.json/);
     } else {
       assert.match(row("job"), /release · 보낼 값은 ORBIT_COMMIT과 ORBIT_DEPLOYMENT_ID 둘이에요\./);
-      assert.match(row("앱 확인"), /안 씀 .*앱 확인 안 함\(선택\)/);
+      // #436 가 6: 줄 이름이 이미 「앱 확인」이고 표지가 「안 씀」이라 「앱 확인 안 함」을 되풀이하지 않고, 무엇을 확인하는지 말한다
+      assert.match(row("앱 확인"), /안 씀 .*쓰지 않아요\. 빌드가 성공했는지만 확인해요\./);
+      assert.doesNotMatch(row("앱 확인"), /앱 확인 안 함/);
       assert.doesNotMatch(row("앱 확인"), /미확인/);
     }
   });
