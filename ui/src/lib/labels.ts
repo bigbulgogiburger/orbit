@@ -32,6 +32,7 @@ export const STATE: Record<string, StateMeta> = {
   running: { sym: "●", text: "실행 중", tone: "info" },
   succeeded: { sym: "✓", text: "성공", tone: "ok" },
   "check-failed": { sym: "✕", text: "검사 실패", tone: "bad" },
+  "check-unknown": { sym: "?", text: "검사 미확인", tone: "warn" },
   failed: { sym: "✕", text: "실패", tone: "bad" },
   cancelled: { sym: "○", text: "취소", tone: "muted" },
   held: { sym: "◇", text: "보류", tone: "warn" },

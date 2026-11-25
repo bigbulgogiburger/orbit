@@ -7,7 +7,8 @@ import { changeStore, sessionChangeStore } from "@/lib/store";
 
 /** refreshing: 보던 데이터를 둔 채 다시 읽는 중(ORB-208) — 처음 읽기(loading)와 따로. */
 // F5: reading 은 이 주소의 읽기가 아직 끝나지 않았다(오류 뒤 다시 읽는 중도), slow 는 그 읽기가 평소보다 오래 걸린다(배포 대상만), readAt 은 지금 보이는 data 를 읽은 시각.
-export type ApiState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refreshing: boolean; reload: () => void; readOrder?: number; readAt?: number; reading?: boolean; slow?: boolean };
+// F6: reloading 은 사람이 누른 다시 읽기(manual)가 아직 끝나지 않았다 - 옛 오류는 그 읽기 동안만 가린다(신호로 도는 읽기는 가리지 않는다).
+export type ApiState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refreshing: boolean; reload: () => void; readOrder?: number; readAt?: number; reading?: boolean; reloading?: boolean; slow?: boolean };
 
 /** 읽기를 부른 까닭 — 처음 보이기·주소 바뀜(mount), 서버의 "바뀌었다"(signal), 사람이 누른 다시 읽기(manual). */
 export type ReadKind = "mount" | "signal" | "manual";
@@ -134,15 +135,15 @@ export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number;
     path: string | null; data: T | undefined; error: ApiError | Error | null; readOrder?: number; readAt?: number;
   }>({ path: null, data: undefined, error: null });
   const [request, setRequest] = useState({ manual: 0 });
-  const requests = useRef<{ started: number; applied: number; settled: number } | null>(null);
+  const requests = useRef<{ started: number; applied: number; settled: number; manual: number } | null>(null);
   // 지난번 읽기를 부른 값 — 이번 읽기가 신호인지 사람이 누른 것인지 가른다.
   const last = useRef<{ tick: number; manual: number } | null>(null);
   // 이 세대(path)에서 시작한 요청 수와 끝난(성공·실패·버림) 가장 늦은 요청 번호 — 다시 읽는 중인지 보이기만 한다.
-  const [inflight, setInflight] = useState<{ path: string | null; started: number; settled: number; attemptAt?: number }>({ path: null, started: 0, settled: 0 });
+  const [inflight, setInflight] = useState<{ path: string | null; started: number; settled: number; manual?: number; attemptAt?: number }>({ path: null, started: 0, settled: 0 });
 
   useEffect(() => {
     // 길이 바뀌거나 화면을 떠나면 그 세대의 응답은 모두 버린다(같은 길로 돌아와도).
-    requests.current = { started: 0, applied: 0, settled: 0 };
+    requests.current = { started: 0, applied: 0, settled: 0, manual: 0 };
     last.current = null;
     setResult({ path, data: undefined, error: null });
     return () => { requests.current = null; };
@@ -156,7 +157,8 @@ export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number;
     const kind: ReadKind = prev === null ? "mount" : manual !== prev.manual ? "manual" : tick !== prev.tick ? "signal" : "mount";
     last.current = { tick, manual };
     const started = ++scope.started;
-    setInflight({ path, started, settled: scope.settled, attemptAt: Date.now() });
+    if (kind === "manual") scope.manual = started;
+    setInflight({ path, started, settled: scope.settled, manual: scope.manual, attemptAt: Date.now() });
     const settle = () => {
       if (requests.current !== scope) return;
       scope.settled = Math.max(scope.settled, started);
@@ -192,6 +194,7 @@ export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number;
   const { data, error, readOrder, readAt } = result.path === path ? result : { data: undefined, error: null, readOrder: undefined, readAt: undefined };
   const reading = path !== null && inflight.path === path && inflight.settled < inflight.started;
   const refreshing = path !== null && data !== undefined && inflight.path === path && inflight.settled < inflight.started;
+  const reloading = reading && inflight.settled < (inflight.manual ?? 0);
   // 배포 대상 읽기가 늦으면(F5) 끊지 않고 '평소보다 오래 걸려요'만 알린다. 지금 도는 실제 요청의 시작부터 잰다.
   const since = path !== null && reading && isDeployTargets(path) ? reader.since(path) : undefined;
   const [, wake] = useState(0);
@@ -201,7 +204,7 @@ export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number;
     return () => clearTimeout(timer);
   }, [since]);
   const slow = since !== undefined && Date.now() - since >= DEPLOY_TARGETS_SLOW_MS;
-  return { data, error, loading: path !== null && data === undefined && error === null, refreshing, reading, slow, reload, readOrder, readAt,
+  return { data, error, loading: path !== null && data === undefined && error === null, refreshing, reading, reloading, slow, reload, readOrder, readAt,
     attemptAt: inflight.path === path ? inflight.attemptAt : undefined, recheck };
 }
 

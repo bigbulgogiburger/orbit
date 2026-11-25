@@ -30,7 +30,7 @@ import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { Approval, DeployTarget, Deployment, JobCheck, ProjectMember } from "@/lib/types";
 
 type DeployActionVariant = "default" | "outline";
-function SecretInput({ target, field, reload, onBusyChange, actionVariant }: {target:DeployTarget;field:"token"|"username";reload:()=>void;onBusyChange:(busy:boolean)=>void;actionVariant:DeployActionVariant}) {
+function SecretInput({ target, field, reload, onBusyChange, actionVariant, readFailed=false }: {target:DeployTarget;field:"token"|"username";reload:()=>void;onBusyChange:(busy:boolean)=>void;actionVariant:DeployActionVariant;readFailed?:boolean}) {
  const id=useId(),pending=useRef(false),[value,setValue]=useState(""),[error,setError]=useState(""),[busy,setBusy]=useState(false),[saved,setSaved]=useState(false);
  const ask=secretDeleteConfirm(field==="token"?"Jenkins API 토큰":"Jenkins 사용자 이름");
  return <form className="space-y-2" aria-busy={busy} onSubmit={async e=>{
@@ -49,7 +49,7 @@ function SecretInput({ target, field, reload, onBusyChange, actionVariant }: {ta
   <label className="block text-sm" htmlFor={id}>{field==="token"?"Jenkins API 토큰":"Jenkins 사용자 이름"} · {target.secrets[field]===null?"확인 불가":target.secrets[field]?"있음":"없음"}</label>
   <div className="flex gap-2"><Input id={id} aria-invalid={!!error} aria-describedby={error?id+"-error":undefined} type="password" autoComplete="new-password" required value={value} onChange={e=>{setValue(e.target.value);setSaved(false);setError("");}} aria-label={field==="token"?"새 Jenkins API 토큰":"새 Jenkins 사용자 이름"}/>
    <Button type="submit" size="sm" variant={actionVariant} disabled={busy}>{busy?"저장 중…":"저장"}</Button>
-   {target.secrets[field]&&<ActionButton size="sm" variant="ghost" disabled={busy} disabledReason="저장 중… 끝나면 지울 수 있어요" busyLabel="지우는 중…" onBusyChange={onBusyChange} confirmTitle={ask.title} confirm={ask.body} confirmLabel={ask.label} danger onAct={()=>del("/api/deploy/targets/"+enc(target.id)+"/secret?field="+field)} after={reload}>지우기</ActionButton>}
+   {target.secrets[field]&&<ActionButton size="sm" variant="ghost" disabled={busy||readFailed} disabledReason={busy?"저장 중… 끝나면 지울 수 있어요":null} busyLabel="지우는 중…" onBusyChange={onBusyChange} confirmTitle={ask.title} confirm={ask.body} confirmLabel={ask.label} danger onAct={()=>del("/api/deploy/targets/"+enc(target.id)+"/secret?field="+field)} after={reload}>지우기</ActionButton>}
   </div>{busy?<p role="status" className="text-xs text-muted-foreground">저장 중… 끝나면 대상을 확인할 수 있어요.</p>:saved&&<p role="status" className="text-xs text-muted-foreground">저장했어요. 연결을 다시 확인해 주세요.</p>}{error&&<p id={id+"-error"} role="alert" className="text-sm text-destructive">{error}</p>}
  </form>;
 }
@@ -78,9 +78,9 @@ function DefaultButton({t,projectId,isDefault,reload}:{t:DeployTarget;projectId:
  return <ActionButton variant="outline" size="sm" onAct={()=>api("PUT","/api/deploy/default",{projectId,targetId:t.id})} after={reload}>기본으로</ActionButton>;
 }
 /** 완전히 지우기 — 한 번도 쓰이지 않은 대상만(서버도 다시 확인). 쓰인 대상은 왜 못 지우는지만 보인다. */
-function DeleteTarget({t,reload}:{t:DeployTarget;reload:()=>void}){
+function DeleteTarget({t,reload,readFailed=false}:{t:DeployTarget;reload:()=>void;readFailed?:boolean}){
  if(t.used)return <span className="text-xs text-muted-foreground">{TARGET_KEEP_NOTE}</span>;
- return <>{t.deleting&&<span className="text-xs text-destructive">{TARGET_DELETING_NOTE}</span>}<ActionButton variant="ghost" size="sm" disabled={t.settingsLocked} confirm={TARGET_DELETE_CONFIRM} confirmLabel="완전히 지우기" onAct={()=>del("/api/deploy/targets/"+enc(t.id)+"?version="+t.version)} disabledReason="진행 중이거나 결과를 모르는 배포가 있어 지울 수 없어요" after={reload}>완전히 지우기</ActionButton></>;
+ return <>{t.deleting&&<span className="text-xs text-destructive">{TARGET_DELETING_NOTE}</span>}<ActionButton variant="ghost" size="sm" disabled={t.settingsLocked||readFailed} confirm={TARGET_DELETE_CONFIRM} confirmLabel="완전히 지우기" onAct={()=>del("/api/deploy/targets/"+enc(t.id)+"?version="+t.version)} disabledReason={t.settingsLocked?"진행 중이거나 결과를 모르는 배포가 있어 지울 수 없어요":null} after={reload}>완전히 지우기</ActionButton></>;
 }
 /** 마지막 대상 확인이 실패였으면 이유 + 고칠 곳을 칸에 남긴다(ORB-273 — 알림은 4초 뒤 사라진다). 성공·확인 전이면 아무것도 그리지 않는다. */
 export function verifyFailLine(v:{ok:boolean;reason:string}|null|undefined):{text:string;fix:string}|null{
@@ -337,7 +337,7 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
  // 읽는 중에도 칸 제목은 먼저 보인다 - 느리게 뜨는 동안 칸이 통째로 없으면 '배포가 어디 있는지'가 화면에 없어 다른 길을 찾아 헤맨다(예행 측정 J4·J7).
  // 구성원인지 아직 읽는 중(undefined)일 때도 같다. 읽을 수 없다고 확인된 사람(false)에게만 칸 자체가 없다
  if(!q.data)return readable!==false?<Section id="deploy-panel" title={settings?"배포 대상":"배포"} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요.">
-  {q.error&&!q.reading?<ErrorState error={q.error} onRetry={q.reload}/>:<p role="status" className="text-xs text-muted-foreground">{q.slow?TARGETS_SLOW:"배포 대상을 읽는 중이에요…"}</p>}
+  {q.error&&!q.reloading?<ErrorState error={q.error} onRetry={q.reload}/>:<p role="status" className="text-xs text-muted-foreground">{q.slow?TARGETS_SLOW:"배포 대상을 읽는 중이에요…"}</p>}
  </Section>:null;
  const addHead=settings&&(q.data.canConfigure
   ? <Button asChild variant="ghost" size="sm"><a id={deployAddId(projectId)} href={deployWizardHref(projectId)}><Plus/> 배포 대상 추가</a></Button>
@@ -378,19 +378,19 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
      <div className="mt-3 min-w-0 space-y-3 border-t pt-3">
       {t.settingsLocked?<Notice tone="warn">진행 중이거나 결과를 모르는 배포가 있어 연결 설정은 잠겨 있어요. 연결 방식 정체가 같으면 사용자 이름·토큰을 바꾸고 상태를 다시 확인할 수 있어요.</Notice>:<TargetEditor key={t.id+":"+t.version} projectId={projectId} target={t} reload={reload} actionVariant={actionVariant}/>}
       <fieldset disabled={blocked} className="min-w-0 space-y-3">
-       <SecretInput target={t} field="username" reload={()=>secretReload(t)} onBusyChange={busy=>targetBusy(t.id,busy)} actionVariant={actionVariant}/>
-       <SecretInput target={t} field="token" reload={()=>secretReload(t)} onBusyChange={busy=>targetBusy(t.id,busy)} actionVariant={actionVariant}/>
+       <SecretInput target={t} field="username" reload={()=>secretReload(t)} onBusyChange={busy=>targetBusy(t.id,busy)} actionVariant={actionVariant} readFailed={!!q.error}/>
+       <SecretInput target={t} field="token" reload={()=>secretReload(t)} onBusyChange={busy=>targetBusy(t.id,busy)} actionVariant={actionVariant} readFailed={!!q.error}/>
       </fieldset>
       <div className="flex flex-wrap items-start gap-2">
        <VerifyTarget t={t} reload={reload} disabled={blocked} readFailed={!!q.error} onBusyChange={busy=>targetBusy(t.id,busy)}/>
-       <ActionButton variant="ghost" size="sm" disabled={t.settingsLocked} disabledReason="진행 중이거나 결과를 모르는 배포가 있어 끌 수 없어요" confirmTitle={`배포 대상 ${t.name}${josa(t.name,"을","를")} 끌까요?`} confirm={targetOffConfirm(t.openCards??0)} confirmLabel="끄기" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:true})} after={reload}>끄기</ActionButton>
-       <DeleteTarget t={t} reload={reload}/><DefaultButton t={t} projectId={projectId} isDefault={isDefault} reload={reload}/>
+       <ActionButton variant="ghost" size="sm" disabled={t.settingsLocked||!!q.error} disabledReason={t.settingsLocked?"진행 중이거나 결과를 모르는 배포가 있어 끌 수 없어요":null} confirmTitle={`배포 대상 ${t.name}${josa(t.name,"을","를")} 끌까요?`} confirm={targetOffConfirm(t.openCards??0)} confirmLabel="끄기" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:true})} after={reload}>끄기</ActionButton>
+       <DeleteTarget t={t} reload={reload} readFailed={!!q.error}/><DefaultButton t={t} projectId={projectId} isDefault={isDefault} reload={reload}/>
       </div>
      </div>
     </details>}
    </div>;
   })}
-  {q.data.targets.some(t=>t.archived)&&<details id={deployOffId(projectId)} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">꺼진 대상 {q.data.targets.filter(t=>t.archived).length}개</summary><ul className="mt-2 space-y-2">{q.data.targets.filter(t=>t.archived).map(t=><li key={t.id} className="flex flex-wrap items-center gap-2 text-sm"><b>{t.name}</b><StateBadge k="archived" table={TARGET_STATE}/><span className="break-all text-xs text-muted-foreground">{t.endpoint} · {t.job}</span>{q.data!.canConfigure&&<ActionButton variant="outline" size="sm" disabled={t.settingsLocked} disabledReason="진행 중이거나 결과를 모르는 배포가 있어 다시 켤 수 없어요" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:false})} after={reload}>다시 켜기</ActionButton>}{q.data!.canConfigure&&<DeleteTarget t={t} reload={reload}/>}</li>)}</ul></details>}</fieldset>}
+  {q.data.targets.some(t=>t.archived)&&<details id={deployOffId(projectId)} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">꺼진 대상 {q.data.targets.filter(t=>t.archived).length}개</summary><ul className="mt-2 space-y-2">{q.data.targets.filter(t=>t.archived).map(t=><li key={t.id} className="flex flex-wrap items-center gap-2 text-sm"><b>{t.name}</b><StateBadge k="archived" table={TARGET_STATE}/><span className="break-all text-xs text-muted-foreground">{t.endpoint} · {t.job}</span>{q.data!.canConfigure&&<ActionButton variant="outline" size="sm" disabled={t.settingsLocked} disabledReason="진행 중이거나 결과를 모르는 배포가 있어 다시 켤 수 없어요" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:false})} after={reload}>다시 켜기</ActionButton>}{q.data!.canConfigure&&<DeleteTarget t={t} reload={reload} readFailed={!!q.error}/>}</li>)}</ul></details>}</fieldset>}
   {/* 이 칸(프로젝트 화면)에서 켜진 대상이 없으면 위 빈 상태가 이미 할 일을 말한다 — 카드 받기 칸이 같은 말을 또 하지 않게(ORB-329 2). 저장소가 없으면 그 안내는 카드 받기 칸에만 있어 남긴다 */}
   {q.data.canApprove&&!(settings&&!q.data.targets.some(t=>!t.archived)&&(dir.projectOf(projectId)?.repos.length??0)>0)&&<RequestCard pendingTargets={pendingTargets} readingTargets={readingTargets} targetReadError={!!q.error} selectedTargetId={selectedTargetId} projectId={projectId} targets={q.data.targets} defaultId={q.data.defaultTargetId} root={root} canConfigure={q.data.canConfigure} here={settings} reload={reload} actionVariant={actionVariant}/>}
   {!history&&<p className="text-xs text-muted-foreground">이 프로젝트의 배포 기록은 <a className="underline" href={"#/projects/"+enc(projectId)+"?deploy=panel"}>프로젝트 화면</a>에서 봐요.</p>}

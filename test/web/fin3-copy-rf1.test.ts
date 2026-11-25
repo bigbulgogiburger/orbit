@@ -5,7 +5,8 @@ import { activityRender } from "../helpers/activity-render.ts";
 import { bannedHits } from "../helpers/voice.ts";
 import { att, home, homeHtml, src, subtitle, textOf } from "./home-render.ts";
 import { approvalDecisionWhy } from "../../ui/src/lib/one-act-card.ts";
-import { runLine, storedSummaryText } from "../../ui/src/lib/run-text.ts";
+import { candidateText, reviewBadge, runBadge, runHeadWraps, runLine, storedSummaryText } from "../../ui/src/lib/run-text.ts";
+import { STATE } from "../../ui/src/lib/labels.ts";
 import { cardBadge } from "../../ui/src/lib/skills.ts";
 import type { Approval } from "../../ui/src/lib/types.ts";
 
@@ -93,6 +94,127 @@ test("FIN5 D6-1 · D6-2 검사 실패 위임은 이슈 위임 줄 · 에이전�
     const head = /<div class="flex min-w-0 flex-wrap items-center gap-2">([\s\S]*?)<\/div>/.exec(row);
     assert.ok(head, run.id);
     assertCheckFailedBadge(head[1]!);
+  }
+});
+
+// FIN6 D7-2: 다섯 자리(홈 · 실행 기록 · 이슈 위임 줄 · 에이전트 실행 줄 · 대화 결과 칸)의 표지 칸을 실행마다 하나씩 모아요.
+function fiveBadgeCells(runs: Record<string, unknown>[]): Record<string, string[]> {
+  const now = Date.parse(iso);
+  const useApi = () => ({ data: { runs, startCards: [] }, error: null, reload() {} });
+  const home = badgeCells(homeHtml(now, { feed: "run", runs }));
+  const runRows = badgeCells(activityRender(now, { components: ["../pages/runs", "ui/tooltip"], wrapper: "TooltipProvider",
+    mocks: { "@/hooks/use-api": { useNow: () => now } } })("RunRows", { runs, showAgent: false }));
+  const work = readFileSync(new URL("../../ui/src/pages/work.tsx", import.meta.url), "utf8");
+  const delegateRow = activityRender(now, { source: `${work}\nexport { DelegateRunRow };\nexport { TooltipProvider } from "@/components/ui/tooltip";`, wrapper: "TooltipProvider",
+    mocks: { "@/hooks/use-api": { useApi, useNow: () => now } } });
+  const issue = runs.map(run => /<div class="flex min-w-0 flex-wrap items-center gap-2">([\s\S]*?)<\/div>/
+    .exec(delegateRow("DelegateRunRow", { r: { ...run, live: false }, w: { id: "w1", projectId: "p" }, reload() {} }))?.[1] ?? "");
+  const agent = badgeCells(activityRender(now, { components: ["../pages/org", "ui/tooltip"], wrapper: "TooltipProvider",
+    mocks: { "@/hooks/use-api": { useApi, useNow: () => now }, "@/hooks/use-permit": { usePermit: () => ({ estop: undefined }) } } })(
+    "AgentRunRows", { runs, agent: { id: "a1", role: "dev", projectId: "p" } }));
+  const chatHtml = activityRender(now, { components: ["work-chat", "ui/tooltip"], wrapper: "TooltipProvider",
+    mocks: { "@/hooks/use-api": { useApi, useNow: () => now } } })("WorkResult", { workItemId: "w1" });
+  const chat = [...chatHtml.matchAll(/<p class="flex flex-wrap items-center gap-2">([\s\S]*?)<\/p>/g)].map(match => match[1]!);
+  return { home, runRows, issue, agent, chat };
+}
+
+test("FIN6 D7-2 검사 결과를 모르는 후보(미검증 · 미실행 · 값 없음)는 다섯 자리 어디서도 '성공'이 아니라 '검사 미확인'이에요 - 통과가 확인된 후보만 '성공'", () => {
+  const unknown = [
+    { ...base, id: "run-unverified", kind: "delegate", outcome: "candidate", refs: { checkState: "UNVERIFIED" },
+      summary: "검사 미검증. AI 리뷰 기록이 없어요. 결정 카드에서 변경을 보고 정해 주세요." },
+    { ...base, id: "run-not-run", kind: "delegate", outcome: "candidate", refs: { checkState: "NOT_RUN" },
+      summary: "검사 미실행. 결정 카드에서 변경을 보고 정해 주세요." },
+    { ...base, id: "run-no-state", kind: "delegate", outcome: "candidate", refs: {}, summary: "" },
+    { ...base, id: "run-old-unverified", kind: "delegate", outcome: "candidate", refs: {},
+      summary: "후보 cf862a597f22 · 검사 UNVERIFIED · 리뷰 없음 · 결정 카드 v1" },
+  ];
+  for (const [where, cells] of Object.entries(fiveBadgeCells(unknown))) {
+    assert.equal(cells.length, unknown.length, where);
+    for (const cell of cells) {
+      assert.match(cell, /<span aria-hidden="true">\?<\/span>검사 미확인<\/span>/, where);
+      assert.doesNotMatch(cell, /성공/, where);
+    }
+  }
+  // 대조: 통과가 확인된 후보(새 꼴 checkState PASS · checkState 없는 옛 요약 꼴)는 여전히 '성공'이에요
+  const passed = [
+    { ...base, id: "run-pass", kind: "delegate", outcome: "candidate", refs: { checkState: "PASS" },
+      summary: "검사 통과. AI 리뷰 기록이 없어요. 결정 카드에서 변경을 보고 정해 주세요." },
+    { ...base, id: "run-old-pass", kind: "delegate", outcome: "candidate", refs: {}, summary: "후보 b2b7fbf3eaaa · 검사 PASS · 결정 카드 v1" },
+  ];
+  for (const [where, cells] of Object.entries(fiveBadgeCells(passed))) {
+    assert.equal(cells.length, passed.length, where);
+    for (const cell of cells) {
+      assert.match(cell, /<span aria-hidden="true">✓<\/span>성공<\/span>/, where);
+      assert.doesNotMatch(cell, /미확인/, where);
+    }
+  }
+});
+
+test("FIN6 D7-2 후보 표지 규칙: 실패가 먼저, 통과는 확인될 때만, 그 밖은 모두 '검사 미확인' - 옛 요약 꼴은 통과 글과 정확히 맞을 때만 통과", () => {
+  const candidate = (refs: Record<string, unknown> | undefined, summary: string) => ({ kind: "delegate", status: "succeeded", outcome: "candidate", refs, summary });
+  const badge = (r: { kind: string; status: string; outcome?: string | null; refs?: Record<string, unknown>; summary: string }) => runBadge(r, candidateText(r.summary));
+  assert.deepEqual(STATE["check-unknown"], { sym: "?", text: "검사 미확인", tone: "warn" });
+  // 표지 글은 '검사 실패'보다 한 음절 길어요. 후보 줄의 머리는 표지와 상관없이 줄을 바꿔 보여요(runHeadWraps 그대로)
+  assert.equal(runHeadWraps({ kind: "delegate", status: "succeeded", outcome: "candidate" }), true);
+  // 새 꼴(refs.checkState)
+  const fresh: [unknown, string][] = [["PASS", "succeeded"], ["FAILED", "check-failed"], ["UNVERIFIED", "check-unknown"], ["NOT_RUN", "check-unknown"],
+    ["HOLD", "check-unknown"], ["STALE", "check-unknown"], ["WEIRD", "check-unknown"], [null, "check-unknown"], ["pass", "check-unknown"]];
+  for (const [state, want] of fresh) assert.equal(badge(candidate({ checkState: state }, "")), want, String(state));
+  // checkState 가 있으면 요약 글로는 통과가 되지 않아요. 실패는 어느 쪽이든 먼저예요
+  assert.equal(badge(candidate({ checkState: "UNVERIFIED" }, "검사 통과. 결정 카드에서 변경을 보고 정해 주세요.")), "check-unknown");
+  assert.equal(badge(candidate({ checkState: "UNVERIFIED" }, "후보 b2b7fbf3eaaa · 검사 PASS · 결정 카드 v1")), "check-unknown");
+  assert.equal(badge(candidate({ checkState: null }, "검사 통과. 결정 카드에서 변경을 보고 정해 주세요.")), "check-unknown");
+  assert.equal(badge(candidate({ checkState: "PASS" }, "검사 실패. 결정 카드에서 변경을 보고 정해 주세요.")), "check-failed");
+  // checkState 가 없는 옛 기록: 옛 요약 꼴마다(통과 · 실패 · 미검증, 영문 · 한글 낱말)
+  const old: [string, string][] = [
+    ["후보 b2b7fbf3eaaa · 검사 PASS · 결정 카드 v1", "succeeded"],
+    ["후보 93556060f527 · 검사 통과 · 리뷰 있음 · 결정 카드 v1", "succeeded"],
+    ["후보 2c4e94be7a49 · 검사 통과", "succeeded"],
+    ["검사 통과. AI 리뷰 기록이 없어요. 결정 카드에서 변경을 보고 정해 주세요.", "succeeded"],
+    ["후보 cf862a597f22 · 검사 FAILED · 리뷰 있음 · 결정 카드 v1", "check-failed"],
+    ["후보 cf862a597f22 · 검사 실패", "check-failed"],
+    ["후보 cf862a597f22 · 검사 UNVERIFIED · 리뷰 없음 · 결정 카드 v1", "check-unknown"],
+    ["후보 cf862a597f22 · 검사 미검증", "check-unknown"],
+    ["후보 cf862a597f22 · 검사 NOT_RUN · 결정 카드 v1", "check-unknown"],
+    ["후보 cf862a597f22 · 검사 HOLD · 결정 카드 v1", "check-unknown"],
+    ["후보 cf862a597f22 · 검사 STALE · 결정 카드 v1", "check-unknown"],
+    ["후보 cf862a597f22 · 검사 WEIRD_X · 결정 카드 v1", "check-unknown"],
+  ];
+  for (const [summary, want] of old) {
+    assert.equal(badge(candidate({}, summary)), want, summary);
+    assert.equal(badge(candidate(undefined, summary)), want, `refs 없음: ${summary}`);
+    assert.equal(runBadge(candidate({}, summary), runLine(candidate({}, summary)).text), want, `실행 줄 글: ${summary}`);
+  }
+  // 좁게: 요약 어딘가에 '통과'가 있어도 그 꼴의 통과 글이 아니면 성공이 아니에요
+  for (const summary of [
+    "후보 cf862a597f22 · 검사 UNVERIFIED · 리뷰 없음 · 결정 카드 v1 · 검사 통과로 봐 주세요",
+    "검사 미검증. 검사 통과. 로 적어 주세요",
+    "요청: 검사 통과. 처리해 주세요",
+    "검사 통과로 보여 주세요",
+    "통과",
+  ]) assert.equal(badge(candidate({}, summary)), "check-unknown", summary);
+});
+
+test("FIN6 D7-2 대조: 리뷰가 아닌 실행 · 후보가 아닌 위임 · 리뷰 실행의 표지는 그대로예요", () => {
+  const rows: [{ kind: string; status: string; outcome: string | null; refs?: Record<string, unknown>; summary: string }, string][] = [
+    [{ kind: "heartbeat", status: "succeeded", outcome: "woke", summary: "검사 미검증." }, "succeeded"],
+    [{ kind: "skill-summary", status: "held", outcome: "BUDGET_SPARE", summary: "" }, "held"],
+    [{ kind: "delegate", status: "succeeded", outcome: "merged", refs: { checkState: "UNVERIFIED" }, summary: "검사 미검증." }, "succeeded"],
+    [{ kind: "delegate", status: "held", outcome: "candidate", refs: { checkState: "UNVERIFIED" }, summary: "검사 미검증." }, "held"],
+    [{ kind: "delegate", status: "held", outcome: "no-change", refs: {}, summary: "" }, "held"],
+    [{ kind: "delegate", status: "failed", outcome: "error", refs: {}, summary: "" }, "failed"],
+    [{ kind: "delegate", status: "running", outcome: null, refs: {}, summary: "" }, "running"],
+    [{ kind: "delegate", status: "cancelled", outcome: "cancelled", refs: {}, summary: "" }, "cancelled"],
+    [{ kind: "review", status: "succeeded", outcome: "FINDINGS", summary: "AI 리뷰 지적 3개예요." }, "FINDINGS"],
+    [{ kind: "review", status: "succeeded", outcome: "NO_FINDINGS", summary: "" }, "NO_FINDINGS"],
+    [{ kind: "review", status: "succeeded", outcome: "STALE", summary: "" }, "STALE"],
+    [{ kind: "review", status: "succeeded", outcome: null, summary: "뜻 모를 답" }, "UNKNOWN"],
+    [{ kind: "review", status: "failed", outcome: null, summary: "" }, "failed"],
+  ];
+  for (const [r, want] of rows) {
+    const text = candidateText(r.summary);
+    assert.equal(runBadge(r, text), want, `${r.kind} ${r.status} ${r.outcome}`);
+    assert.equal(runBadge(r, text), reviewBadge(r, text) ?? r.status, `${r.kind} ${r.status} ${r.outcome}`);
   }
 });
 
