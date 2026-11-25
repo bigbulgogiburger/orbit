@@ -146,7 +146,7 @@ function ProbeView({ p }: { p: GitLabProbe | null }) {
         {p.gitRangeOnly === true && <Tone tone="warn">git 범위 경로만</Tone>}
         <When iso={p.at} className="text-xs" />
       </div>
-      <ul className="flex flex-wrap gap-1.5" aria-label="기능별 사용 가능 여부">
+      <ul className="flex flex-wrap gap-1.5" aria-label="기능마다 쓸 수 있는지">
         {CAP_TEXT.map(([k, label]) => {
           const c = p.caps[k];
           const m = CAP_MARK[c?.state ?? "unknown"];

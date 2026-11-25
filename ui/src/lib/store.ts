@@ -82,6 +82,21 @@ export function createChangeScope() {
     },
   };
 }
+// 배포 대상 목록을 다시 읽게 하는 알림만 센다(ORB-436 · 리뷰 7 의 D7-3). 배포 대상 한 번 읽기는 대상마다 금고를 읽어 몇 초에서 수십 초가 걸린다.
+// 실행 진행처럼 목록을 바꿀 수 없는 알림마다 다시 읽으면 읽기가 끝나기 전에 다음 읽기가 줄을 서서 '다시 읽는 중'이 끝나지 않고, 그동안 카드 받기와 「이어서 배포」가 꺼져 있었다.
+/**
+ * GET /api/deploy/targets 의 어느 칸도 바꿀 수 없는 알림 주제.
+ * 칸마다 그 값을 쓰는 서버 코드가 내는 주제를 따라가 골랐다:
+ * - 대상 · 비밀 있음/없음 · 마지막 확인 · 기본 대상 · 쓰인 적 · 설정 잠금(진행 중 배포) → deploy (src/deploy/*)
+ * - 열린 배포 카드 수 → approval (src/approvals/approvals.ts)
+ * - 연결 방식 정체(SSH 터널이 쓰는 서버) → observe
+ * - 카드 받을 권한 · 설정 권한 → project · person
+ * 그래서 아래 주제만 건너뛴다. 여기 없는 주제(위 다섯과 처음 보는 주제)는 읽는다 - 판단이 안 서면 읽는 쪽이다.
+ */
+export const DEPLOY_QUIET_TOPICS: ReadonlySet<string> = new Set([
+  "activity", "run", "work", "clarify", "sism", "tracker", "budget", "skill", "channel", "brain", "agent",
+  "review", "wake", "card", "routine", "receipt", "notification", "merge", "heartbeat", "goal", "memory",
+]);
 // 사이드바 · 지금 할 일의 "사람이 볼 것"(GET /api/attention)을 다시 읽게 하는 알림만 센다(#433 두 번째). attention 한 번 읽기는 저장소마다 카드를 계산해
 // 실행 중에는 그 읽기가 PC 와 판정 git 을 같이 느리게 했다. 그 목록을 바꿀 수 없는 알림 묶음에는 다시 읽지 않는다.
 /**
@@ -103,11 +118,11 @@ function quietBatch(batch: unknown, quiet: ReadonlySet<string>): boolean {
 }
 
 /**
- * 묶음 기록(위 createChangeScope 와 같은 꼴 · 같은 규칙). note(묶음, at) 는 전체 변경 번호를 at 으로 올리기 바로 전에 한 번 부른다.
+ * 묶음 기록(위 createChangeScope 와 같은 꼴 · 같은 규칙, #433 B-NOTES). note(묶음, at) 는 전체 변경 번호를 at 으로 올리기 바로 전에 한 번 부른다.
  * tick(전체 번호) = 그 읽기를 다시 하게 한(조용한 주제만 든 묶음이 아닌, 또는 모르는) 마지막 묶음의 전체 번호. 전체 번호와 같은 눈금이고 줄지 않는다.
- * 적지 않고 오른 전체 번호가 있으면 모름 - 다시 읽는다.
+ * 적지 않고 오른 전체 번호가 있으면 모름 - 다시 읽는다. quiet 를 주지 않으면 배포 대상의 조용한 주제(deployScope), attention 은 ATTENTION_QUIET_TOPICS 를 준다.
  */
-export function createQuietScope(quiet: ReadonlySet<string>) {
+export function createQuietScope(quiet: ReadonlySet<string> = DEPLOY_QUIET_TOPICS) {
   /** 마지막으로 적은 묶음의 전체 번호. */
   let noted = 0;
   /** 다시 읽게 한 마지막 묶음의 전체 번호. */
@@ -124,12 +139,14 @@ export function createQuietScope(quiet: ReadonlySet<string>) {
   };
 }
 const changeScope = createChangeScope();
+const deployScope = createQuietScope();
 const attentionScope = createQuietScope(ATTENTION_QUIET_TOPICS);
 /** batch: 이 다시 읽기를 부른 서버 알림 묶음(main.tsx, #433). 없거나 배열이 아니면 모름 - 저장소 읽기까지 모두 다시 읽는다. */
 export const bumpChange = (batch?: unknown) => {
   const at = changeStore.get() + 1;
   changeScope.note(batch, at);
-  attentionScope.note(batch, at); // #433: attention 은 그 목록을 바꿀 수 있는 묶음에만
+  deployScope.note(batch, at); // ORB-436 D7-3: 배포 대상 읽기는 그 목록을 바꿀 수 있는 묶음에만
+  attentionScope.note(batch, at); // ORB-433: attention 은 그 목록을 바꿀 수 있는 묶음에만
   changeStore.set(at);
 };
 const projectSignals = new Map<string, ChangeSignal>();
@@ -142,6 +159,8 @@ export function projectChange(projectId: string): ChangeSignal {
   }
   return s;
 }
+/** 배포 대상 목록 읽기 신호(ORB-436 · D7-3) - 실행 진행처럼 그 목록을 바꿀 수 없는 알림 묶음에는 오르지 않는다(위 DEPLOY_QUIET_TOPICS). 사람이 누른 다시 읽기 · 화면 동작 뒤 · 모르는 묶음에는 오른다. */
+export const deployChange: ChangeSignal = { get: () => deployScope.tick(changeStore.get()), subscribe: changeStore.subscribe };
 /** 사이드바 · 지금 할 일의 attention 읽기 신호(#433) - 그 목록을 바꿀 수 있는(또는 모르는) 알림 묶음에만 오른다. */
 export const attentionChange: ChangeSignal = { get: () => attentionScope.tick(changeStore.get()), subscribe: changeStore.subscribe };
 /** 실행 기록에서 첫 쪽으로 확인할 수 없는 변경을 찾는 신호. 읽기 순서와 같은 번호를 쓴다. */

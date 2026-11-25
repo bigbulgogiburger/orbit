@@ -6,7 +6,7 @@ import { errorNext, isStaleConflict } from "./concurrent.ts";
 import { cardStatusOf, gitAnswerBody, isEffective, rangeUrl, repoRangeOf, type RepoRange } from "./decision.ts";
 import { deployNextSteps } from "./deploy-text.ts";
 import { actionResultBody } from "./labels.ts";
-import { canSubmitMerge, gateForCard, humanReviewBody, mergeBody, mergedStateOf, needsHuman, seenGateOf, type MergeGate, type MergeResult, type SeenGate } from "./merge-gate.ts";
+import { canSubmitMerge, gateForCard, gateReasonText, humanReviewBody, mergeBody, mergedStateOf, needsHuman, seenGateOf, type MergeGate, type MergeResult, type SeenGate } from "./merge-gate.ts";
 import { humanReviewWhy, type OneActAction, type OneActReadResult, type OneActWriteResult, type SeenView } from "./one-act.ts";
 import { errorView } from "./plain.ts";
 import type { Approval, CardState, Deployment, ObserveExecution } from "./types.ts";
@@ -309,7 +309,7 @@ export function repoAction({ base, card, range, answer, current, merge, currentT
         }
         if (!canSubmitMerge(g, false, false)) {
           refresh?.();
-          return { status: "hold", feedback: { text: g.explain[0]?.text ?? "merge 게이트의 보류 이유를 확인해 주세요." } };
+          return { status: "hold", feedback: { text: g.explain[0] ? gateReasonText(g.explain[0]) : "merge 게이트의 보류 이유를 확인해 주세요." } }; // 서버 글은 보류 이유 표를 지나요(ORB-436 가 1)
         }
         const gate = seenGateOf(g)!;
         mergeUncertain = true;

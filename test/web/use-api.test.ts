@@ -85,7 +85,7 @@ test("F5 배포 대상 읽기는 60초에 끊고 오류와 다시 읽기를 보�
   const failed = h.render(path);
   assert.equal(failed.loading, false);
   assert.equal(failed.reading, false);
-  assert.match(failed.error?.message ?? "", /배포 대상 응답이 늦어요/);
+  assert.match(failed.error?.message ?? "", /배포 대상 응답을 60초 기다렸지만 오지 않아 멈췄어요/); // 걷기 8 의 5: 기다리기를 그만뒀다는 것을 말한다
   failed.reload();
   h.render(path); // 이 그리기의 효과가 새 요청을 보낸다
   const retry = h.render(path);
@@ -396,4 +396,136 @@ test("ORB-369 숨겨진 동안에도 사람이 누른 다시 읽기는 기다리
   h.doc.hidden = true;
   h.render().reload(); h.render();
   assert.equal(h.requests.length, 2);
+});
+
+// ── #436 나 · 걷기 8 덧붙임: 배포 대상 목록은 화면 전체가 주소마다 한 상태를 같이 쓰고, 그 목록을 바꿀 수 있는 알림에만 다시 읽는다 ──
+const TP = "/api/deploy/targets?projectId=p", TQ = "/api/deploy/targets?projectId=q";
+const TLIST = { targets: [{ id: "staging" }], canApprove: true };
+
+test("#436 걷기 8 의 2: 같은 목록을 읽는 두 자리는 한 상태 - 한쪽 「다시 읽기」 한 번(요청 한 번)으로 두 자리의 오류가 같이 풀려요", async () => {
+  const h = harness();
+  const a = h.mount(), b = h.mount();
+  a.render(TP); b.render(TP);
+  assert.equal(h.of(TP).length, 1);
+  h.advance(60_000); await settle();
+  assert.ok(a.render(TP).error, "첫 자리에 오류가 없어요");
+  assert.ok(b.render(TP).error, "둘째 자리에 오류가 없어요");
+  b.render(TP).reload();
+  b.render(TP); a.render(TP);
+  assert.equal(h.of(TP).length, 2, "다시 읽기 한 번에 요청 한 번");
+  assert.equal(a.render(TP).reloading, true, "누르지 않은 자리도 다시 읽는 중이에요");
+  assert.equal(a.render(TP).error !== null && !a.render(TP).reloading, false);
+  h.of(TP)[1]!.resolve(TLIST); await settle();
+  for (const x of [a, b]) {
+    const r = x.render(TP);
+    assert.equal(r.error, null);
+    assert.deepEqual(r.data, TLIST);
+    assert.equal(r.reading, false);
+  }
+});
+
+test("#436 걷기 8 의 1: 첫 읽기가 끊긴 뒤 아래 칸의 「다시 읽기」로 「이어서 배포」 자리도 같이 돌아와요 - 늦게 붙은 자리는 이미 읽은 목록을 같이 써요(요청 없음)", async () => {
+  const h = harness();
+  const panel = h.mount();
+  panel.render(TP);
+  h.advance(60_000); await settle();
+  const follow = h.mount();
+  assert.ok(follow.render(TP).error, "늦게 붙은 자리도 같은 실패를 봐요");
+  assert.equal(h.of(TP).length, 1, "늦게 붙은 자리가 새로 읽었어요");
+  panel.render(TP).reload(); panel.render(TP);
+  h.of(TP)[1]!.resolve(TLIST); await settle();
+  assert.deepEqual(follow.render(TP).data, TLIST, "아래 칸의 다시 읽기가 이어서 배포 자리에 닿지 않았어요");
+  const late = h.mount();
+  assert.deepEqual(late.render(TP).data, TLIST);
+  assert.equal(late.render(TP).reading, false);
+  assert.equal(h.of(TP).length, 2);
+});
+
+test("#436 D7-3: 실행 진행처럼 배포 대상을 바꿀 수 없는 알림에는 다시 읽지 않고, 바꿀 수 있는 알림은 도는 읽기를 끊지 않고 끝난 뒤 한 번만 더 읽어요", async () => {
+  const h = harness();
+  const a = h.mount();
+  a.render(TP); h.of(TP)[0]!.resolve(TLIST); await settle();
+  // 읽기 한 번보다 자주 오는 조용한 알림 - 전체 신호만 오르고 배포 대상 신호는 그대로
+  for (let tick = 1; tick <= 5; tick++) a.render(TP, tick, 0);
+  assert.equal(h.of(TP).length, 1, "조용한 알림에 배포 대상을 다시 읽었어요");
+  assert.equal(a.render(TP).reading, false, "다시 읽는 중이 끝나지 않아요");
+  // 배포 대상을 바꿀 수 있는 알림 - 한 번 읽어요. 도는 동안 더 와도 줄은 하나
+  a.render(TP, 6, 1);
+  assert.equal(h.of(TP).length, 2);
+  a.render(TP, 7, 2); a.render(TP, 8, 3);
+  assert.equal(h.of(TP).length, 2, "도는 읽기를 새 알림이 끊고 다시 시작했어요");
+  h.of(TP)[1]!.resolve(TLIST); await settle();
+  assert.equal(h.of(TP).length, 3, "끝난 뒤 한 번 더 읽지 않았어요");
+  h.of(TP)[2]!.resolve(TLIST); await settle();
+  assert.equal(a.render(TP).reading, false);
+  assert.equal(h.of(TP).length, 3);
+});
+
+test("#436 D8-1(R2): P 에서 누른 다시 읽기가 도는 중에 Q 로 옮기면 Q 는 '사람이 누른 다시 읽기'가 아니고, P 로 돌아와도 새 세대예요 - Q 의 60초 실패는 오류로 보여요", async () => {
+  const h = harness();
+  const a = h.mount();
+  a.render(TP); h.of(TP)[0]!.resolve(TLIST); await settle();
+  a.render(TP).reload(); a.render(TP);
+  assert.equal(a.render(TP).reloading, true, "P 에서 누른 다시 읽기가 돌아요");
+  assert.equal(a.render(TQ).reloading, false, "R2 q 첫 그리기: 다시 읽기 표시가 옮겨 왔어요");
+  assert.equal(a.render(TQ).reloading, false);
+  assert.equal(a.render(TP).reloading, false, "P 로 돌아왔는데 옛 다시 읽기 표시가 남았어요");
+  a.render(TQ); a.render(TQ);
+  h.advance(60_000); await settle();
+  const q = a.render(TQ);
+  assert.match(q.error?.message ?? "", /60초 기다렸지만/);
+  assert.equal(q.reloading, false, "Q 의 실패가 '다시 읽는 중'으로 가려졌어요");
+});
+
+test("#436 배포 대상 공유 읽기도 화면 종료 · 401 · 다른 탭 로그인 규칙은 다른 주소와 같아요", async () => {
+  const h = harness();
+  h.render(TP); h.unmount();
+  h.of(TP)[0]!.resolve(TLIST); await settle();
+  assert.equal(h.mount().render(TP).data, undefined, "떠난 자리의 응답이 남았어요");
+  const h2 = harness();
+  h2.render(TP); h2.of(TP)[0]!.reject(new h2.ApiError(401)); await settle();
+  assert.equal(h2.render(TP).error, null);
+  const h3 = harness();
+  h3.render(TP); h3.of(TP)[0]!.resolve(TLIST); await settle();
+  h3.changed.current = { personId: "other" };
+  h3.render(TP).reload(); h3.render(TP);
+  h3.of(TP)[1]!.resolve({ targets: [] }); await settle();
+  assert.deepEqual(h3.render(TP).data, TLIST, "다른 탭에서 로그인이 바뀐 뒤 새 결과를 넣었어요");
+});
+
+test("#436 걷기 8 의 2: 나눠 쓰는 목록이 바뀌면 누르지 않은 자리에도 알림이 가요(실제 React 는 이 알림으로만 다시 그려요) - 마지막 자리가 떠난 뒤에는 알림도 결과도 없어요", async () => {
+  const h = harness();
+  const a = h.mount(), b = h.mount();
+  a.render(TP); b.render(TP);
+  h.of(TP)[0]!.resolve(TLIST); await settle();
+  const afterFirst = b.notified();
+  assert.ok(afterFirst > 0, "첫 읽기 결과가 둘째 자리에 알려지지 않았어요");
+  a.render(TP).reload(); a.render(TP);
+  const onStart = b.notified();
+  assert.ok(onStart > afterFirst, "다시 읽기를 시작해도 누르지 않은 자리에 알림이 없어요");
+  h.of(TP)[1]!.resolve({ ...TLIST, targets: [] }); await settle();
+  assert.ok(b.notified() > onStart, "다시 읽은 결과가 누르지 않은 자리에 알려지지 않았어요");
+  // 둘 다 떠난 뒤 도는 읽기가 끝나도 아무 자리에도 알리지 않아요
+  a.render(TP).reload(); a.render(TP);
+  a.unmount(); b.unmount();
+  const gone = { a: a.notified(), b: b.notified() };
+  h.of(TP)[2]!.resolve(TLIST); await settle();
+  assert.deepEqual({ a: a.notified(), b: b.notified() }, gone);
+  assert.equal(h.mount().render(TP).data, undefined, "떠난 뒤 끝난 읽기가 남았어요");
+});
+
+// ORB-434: 일반 「배포 카드 받기」의 커밋 읽기(head)는 전체 신호로 돈다. 화면은 읽은 값이 있어야 제출을 켜므로, 알림이 잦아도 첫 읽기가 끝나면 값이 오고 다시 읽는 동안에도 값을 지녀야 한다(D7-3 처럼 계속 꺼지지 않게).
+// 다시 읽어 값이 바뀌면 화면은 처음 본 커밋을 지닌 채 「바뀌었어요(앞 → 뒤)」로 제출을 끈다(리뷰 C 중간 1, bm-da-deploy) - 다시 읽기는 바뀐 것을 알아채는 길이다.
+test("ORB-434 커밋 읽기(head)는 알림이 잦아도 첫 읽기가 끝나면 값을 주고, 그 뒤 다시 읽는 동안에도 값을 지녀요", async () => {
+  const h = harness();
+  const HP = "/api/deploy/targets/t/head?root=root&branch=main&remote=origin";
+  const head = { commit: "a".repeat(40), tree: "b".repeat(40) };
+  h.render(HP);
+  for (let tick = 1; tick <= 5; tick++) h.render(HP, tick);
+  assert.equal(h.of(HP).length, 1, "끝나지 않은 읽기 위에 새 읽기를 쌓았어요");
+  h.of(HP)[0]!.resolve(head); await settle();
+  const after = h.render(HP, 5);
+  assert.deepEqual(after.data, head, "알림이 잦아 첫 커밋 읽기가 값을 주지 못했어요");
+  for (let tick = 6; tick <= 10; tick++) assert.deepEqual(h.render(HP, tick).data, head, "다시 읽는 동안 커밋이 비었어요");
+  assert.ok(h.of(HP).length <= 3, `알림마다 새 읽기를 쌓았어요(${h.of(HP).length})`);
 });

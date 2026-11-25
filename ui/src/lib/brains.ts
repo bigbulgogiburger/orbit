@@ -109,6 +109,8 @@ const AUTH_CHIP: Record<BrainAuthMode, BrainChip> = {
 export function authChip(b: Brain): BrainChip {
   const mode = authModeOf(b);
   if (mode === null) return { sym: "?", text: "로그인 방식 확인 불가", tone: "warn" };
+  // 시험용 모델은 바깥 모델을 부르지 않아 로그인도 환경변수도 읽지 않는다 - '환경변수'라고 하면 무엇을 넣어야 하는지 찾게 된다(#436)
+  if (b.kind === "fake" && mode === "env" && envNameOf(b) === "") return { sym: "○", text: "로그인 필요 없음", tone: "muted" };
   // 환경변수 방식은 어떤 변수인지까지 - 「고치기」를 열지 않아도 보이게(ORB-320 13)
   const env = mode === "env" ? envNameOf(b) : "";
   return env !== "" ? { ...AUTH_CHIP[mode], text: `${AUTH_CHIP[mode].text} ${env}` } : AUTH_CHIP[mode];

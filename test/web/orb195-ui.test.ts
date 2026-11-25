@@ -969,7 +969,7 @@ test("ORB-195-UI 빈 목록: 안내 + 만들기 버튼 하나, 깨진 응답은 
 test("ORB-195-UI 화면 설명에 옛 모델 이름이 없고 fake 는 서버가 줄 때만 보인다", () => {
   assert.doesNotMatch(ui("pages/brains.tsx"), /b\.kind === "fake"|kind: "fake"/);
   assert.doesNotMatch(pageOf({ brains: [] }, "owner").html, /가짜/);
-  assert.match(pageOf({ brains: [brain({ kind: "fake", auth: { mode: "cli-login" } })] }, "owner").html, /가짜\(시험용\)/);
+  assert.match(pageOf({ brains: [brain({ kind: "fake", auth: { mode: "cli-login" } })] }, "owner").html, /시험용 모델/); // #436: 서버 이름표(시험용 모델(실제 모델 아님))와 같은 말
 });
 
 test("ORB-195-UI 지우기는 확인창을 거치고 서버 거절 문장을 ActionButton 알림에 맡긴다", async () => {

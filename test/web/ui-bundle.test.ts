@@ -797,9 +797,10 @@ test("화면 소스: repo 화면은 효력·적용 표시를 스스로 정하지
 test("적용 확인창 문구: 무엇이 켜지는지와 접수한 사람 - 무인 로컬 실행 켜기·끄기·승인 아닌 답·git 카드", () => {
   const a = (o: Partial<ApprovalLike>): ApprovalLike => ({ id: "apr-1", version: 1, kind: "unattended-local", title: "shop: 무인?", status: "answered", answer: "approve", answeredByName: "김하늘", answeredAt: "t1", payload: { allow: true }, ...o });
   const on = approvalApplyText(a({}));
-  assert.match(on.title, /무인 로컬 실행을 켤까요/);
+  assert.match(on.title, /이 PC 무인 실행을 허용할까요/); // #436: 종류 이름(이 PC 무인 실행 허용)과 같은 말
   assert.match(on.text, /김하늘 님이 '승인'/);
-  assert.match(on.text, /무인 로컬 실행이 켜져요/);
+  assert.match(on.text, /이 PC 무인 실행이 켜져요/);
+  assert.doesNotMatch(`${on.title} ${on.text} ${approvalApplyText(a({ payload: { allow: false } })).title}`, /무인 로컬 실행/);
   const off = approvalApplyText(a({ payload: { allow: false } }));
   assert.match(off.text, /꺼져요/);
   assert.doesNotMatch(off.text, /켜져요/);

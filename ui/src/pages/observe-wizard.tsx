@@ -465,7 +465,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           {key !== "read" && <Button size="sm" variant="outline" onClick={rerun} disabled={!!running}>다시 시험</Button>}
           {row.reason === "hostkey-timeout" && hostTimeouts > 2 && <>
             <Button size="sm" variant="outline" disabled={!!running} onClick={() => edit("sshPath", 1, row.text)}>SSH 실행 파일 정하기</Button>
-            <p className="basis-full">서버 지문을 받는 도구를 바꾸려면 다른 OpenSSH의 ssh 실행 파일을 골라 주세요.</p>
+            <p className="basis-full">계속 시간이 다 되면 ssh-keyscan이 같이 든 다른 OpenSSH의 ssh 실행 파일을 골라 주세요.</p>
           </>}
         </div>,
       };
@@ -618,7 +618,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           </>}
           <details className="space-y-2" open={!!fieldError("sshPath") || undefined}>
             <summary className="cursor-pointer text-sm">SSH 실행 파일 정하기</summary>
-            {input("sshPath", "SSH 실행 파일", sshPathExample(session?.platform), "비우면 이 PC의 PATH에서 ssh와 서버 지문을 받는 도구를 찾아요.")}
+            {input("sshPath", "SSH 실행 파일", sshPathExample(session?.platform), "비우면 이 PC의 PATH에서 ssh와 ssh-keyscan(서버 지문 받기)을 찾아요.")}
           </details>
         </>}
         {(!f.projectId || !f.agentId) && setupFields()}

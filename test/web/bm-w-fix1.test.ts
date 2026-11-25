@@ -608,3 +608,41 @@ test("W-8 양식 진행 문구의 조사는 josa 로 - '추가를'·'장소 저�
   assert.equal(line("장소 저장"), "장소 저장을 진행하는 중이에요…");
   assert.equal(line("만들기(꺼짐)"), "만들기(꺼짐)을 진행하는 중이에요…");
 });
+
+test("ORB-436 D8-2 이슈 화면: 같은 변경의 더 새 검사 기록을 위임 때 검사와 같이 보여요 - 통과 뒤 실패도, 실패 뒤 통과도, 다른 변경의 기록은 아니에요", () => {
+  const head = "a".repeat(40), base = "b".repeat(40), tree = "c".repeat(40);
+  let checkState = "FAILED";
+  let self: Record<string, unknown> | null = { state: "PASS", receiptId: "recheck", counts: "테스트 6개 중 통과 6 · 실패 0 · 건너뜀 0" };
+  let matchedHead = head;
+  const render = workPage({}, [], {
+    "@/hooks/use-api": { useApi: (path: string | null) => {
+      const record = run({ status: "succeeded", outcome: "candidate", kind: "delegate", startedAt: liveFixture.startedAt, endedAt: "2026-11-24T08:04:50.000Z",
+        refs: { repoRoot: base, commit: head, base, tree, checkState, receiptIds: ["check"] } });
+      const data = path?.endsWith("/runs") ? { runs: [record], startCards: [], queue: [] }
+        : path?.includes("/provenance?") ? { available: true, head: matchedHead, base, tree, self, ai: null }
+        : path?.includes("/changes?") ? { totals: { files: 2 } }
+        : { ...work, status: "in_review" };
+      return { data, error: null, reload() {} };
+    } },
+  });
+  const facts = () => {
+    const receipt = fnNamed(nodes(render("WorkItemPage", { id: "w" })), "CandidateReceipt")[0]!;
+    return text((receipt.type as (props: unknown) => unknown)(receipt.props));
+  };
+  // 위임 때 실패, 그 뒤 같은 변경을 다시 검사해 통과
+  assert.match(facts(), /위임 때 검사 실패.*위임 뒤 다시 검사 ✓ 통과/);
+  // 위임 때 통과, 그 뒤 다시 검사해 실패 - 반대쪽도 그대로 말해요
+  checkState = "PASS"; self = { state: "FAILED", receiptId: "recheck", counts: null };
+  assert.match(facts(), /위임 때 검사 통과.*위임 뒤 다시 검사 ✕ 실패/);
+  // 지금 판정이 위임 때 그 기록이면 더 말하지 않아요
+  self = { state: "PASS", receiptId: "check", counts: "테스트 6개 중 통과 6 · 실패 0 · 건너뜀 0" };
+  assert.match(facts(), /검사 6\/6 통과/);
+  assert.doesNotMatch(facts(), /위임 뒤|위임 때/);
+  // 기록이 없거나(null) 다른 변경이면 새 기록을 말하지 않아요
+  self = { state: "NOT_RUN", receiptId: null, counts: null };
+  assert.doesNotMatch(facts(), /위임 뒤/);
+  self = { state: "PASS", receiptId: "recheck", counts: null };
+  matchedHead = "d".repeat(40);
+  assert.doesNotMatch(facts(), /위임 뒤/);
+  assert.match(facts(), /위임 때 검사 통과/);
+});

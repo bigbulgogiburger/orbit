@@ -2,6 +2,12 @@ import { nextSteps, type NextStep } from "./plain.ts";
 import { DEPLOY_STATE, type ToneName } from "./labels.ts";
 import type { Deployment } from "./types.ts";
 
+/** 카드를 받는 사이 배포 branch 의 커밋이 바뀌어 멈춘 것(ORB-434, 서버 409 COMMIT_CHANGED) - 상태 · 이유 · 다음 행동. */
+export const COMMIT_CHANGED_TEXT = "그 사이 배포 branch 의 커밋이 바뀌어서 멈췄어요. 커밋을 다시 확인하고 카드를 받아 주세요.";
+/** 「이어서 배포」의 409 - 합친 커밋에 묶인 자리라 다시 읽어도 같은 요청뿐이다. 지금 커밋은 배포 칸에서 받는다. */
+export const FOLLOW_COMMIT_MOVED_TEXT = "합친 뒤 branch 가 더 움직였어요. 배포 칸에서 지금 커밋으로 카드를 받아 주세요.";
+/** 토큰을 확인하지 못해 서버가 규칙 값을 가린 대상(레인 A parametersHidden) - 대상 줄과 카드 받기 양식의 까닭. */
+export const PARAMS_HIDDEN_TEXT = "토큰을 확인하지 못해 값을 가렸어요. 잠시 뒤 다시 열어 주세요.";
 export type DeployStep = { label: string; state: "done" | "current" | "failed" | "skipped" | "pending" };
 /** 서버가 확인한 단계만 표시한다. 현재 단계를 모르면 앞 단계도 통과로 추정하지 않는다. */
 export function deploymentView(d: Pick<Deployment, "status" | "reason" | "appVerification">): {
@@ -91,6 +97,8 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
   COMMIT_NOT_ON_REMOTE: "고른 커밋이 원격에 올라가 있지 않아요. git push 한 뒤 카드를 새로 받아 주세요.",
   COMMIT_UNVERIFIED: "배포 branch 의 커밋을 읽지 못했어요. branch 이름과 저장소를 확인해 주세요.",
   STALE_COMMIT: "카드를 받은 뒤 배포 branch 의 커밋이 바뀌었어요. 배포 카드를 새로 받아 주세요.",
+  // ORB-434: 카드를 받을 때 보낸 커밋(사람이 보던 것)과 그 순간의 branch 커밋이 다르면 서버가 카드를 만들지 않고 멈춘다(409)
+  COMMIT_CHANGED: COMMIT_CHANGED_TEXT,
   REPO_NOT_IN_PROJECT: "고른 저장소가 이 프로젝트에 없어요. 저장소를 다시 골라 주세요.",
   PROJECT_ARCHIVED: "보관된 프로젝트라 배포하지 않아요. 프로젝트를 다시 열어 주세요.",
   PROJECT_REQUIRED: "프로젝트가 정해지지 않은 카드예요. 프로젝트 화면에서 배포 카드를 새로 받아 주세요.",
@@ -160,6 +168,8 @@ export function transportText(t: { kind: string; sourceId?: string }, names: Rea
 }
 
 const DEPLOY_DETAIL_TEXT: Record<string, string> = {
+  // ORB-434 서버 글(API-NOTES) - 화면 낱말(커밋)로
+  "그 사이 배포 branch 의 commit 이 바뀌어서 멈췄어요. 지금 commit 을 다시 확인하고 카드를 받아 주세요": COMMIT_CHANGED_TEXT,
   "배포 파라미터 객체 필요": "보낼 매개변수는 이름과 값이 있는 JSON 객체로 적어 주세요.",
   "배포 파라미터 값 오류": "보낼 매개변수 값이 규칙에 맞지 않아요. 값을 확인해 주세요.",
   "허용 파라미터 규칙에 토큰이 들어 있어요 - 규칙에서 빼 주세요": "매개변수 규칙에 토큰이 들어 있어요. 규칙에서 빼 주세요.",

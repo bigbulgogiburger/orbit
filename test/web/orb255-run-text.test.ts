@@ -7,7 +7,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as clarify from "../../ui/src/lib/clarify.ts";
-import { DEPLOY_STATE, noticeText, STATE, TARGET_STATE } from "../../ui/src/lib/labels.ts";
+import { cardTitleText, DEPLOY_STATE, noticeText, STATE, TARGET_STATE } from "../../ui/src/lib/labels.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import { sshStepRows, type SshProbeStep } from "../../ui/src/lib/connect-steps.ts";
 
@@ -169,7 +169,9 @@ test("ORB-255 상태 표지: 표에 없는 키는 '?' 없이 글자만 · 지난
   assert.match(ui("components/work-chat.tsx"), /<StateBadge k=\{s\.status === "saved" \? "done" : "cancelled"\} table=\{WORK\}/);
   assert.equal(STATE.done, undefined, "STATE 에 done 을 추가한 게 아니라 WORK 표를 쓴다");
   const g = ui("components/merge-gate.tsx");
-  assert.match(g, /<CodeHint code=\{x\.code\} className="hidden sm:inline" \/>/);
+  // #436: 보류 이유 옆이 아니라 접힌 「문의할 때 알려 줄 코드」 한 줄에 같은 보조 표지(CodeHint)로 모은다 - 사람 말이 먼저
+  assert.match(g, /<details[^>]*data-testid="gate-codes">\s*<summary[^>]*>문의할 때 알려 줄 코드<\/summary>[\s\S]*?<CodeHint key=\{code\} code=\{code\} \/>/);
+  assert.doesNotMatch(g, /<CodeHint code=\{x\.code\}/);
   assert.equal(/font-mono text-\[11px\] text-muted-foreground[^\n]*\{x\.code\}/.test(g), false);
   // 하트비트 깨우기 결과도 문장 + 코드 표지
   assert.equal(outcomeLabel("no-repo"), "점검할 저장소·브랜치가 없었어요");
@@ -288,7 +290,7 @@ test("ORB-255 Z-24 홈 피드(실제로 그림): run 알림 제목은 종류 이
   const code = transformSync(`${h.slice(start, end)}\nmodule.exports = { attentionTitle, attentionBody, feedNotice };`, { loader: "tsx", format: "cjs" }).code;
   const mod = { exports: {} as { attentionTitle: (i: unknown) => string; attentionBody: (i: unknown) => string; feedNotice: (n: unknown) => { body: string } } };
   runInNewContext(code, { module: mod, runKindLabel: runText.runKindLabel, runLine: runText.runLine, appendRunReason: runText.appendRunReason, hideCodes: runText.hideCodes, staleTextKnown: decision.staleTextKnown,
-    noticeText, storedReasonText: runText.storedReasonText });
+    noticeText, storedReasonText: runText.storedReasonText, statusOnlyText: runText.statusOnlyText, cardTitleText });
   const base = { kind: "alert", mark: "!", projectId: null, href: "#/runs", at: null };
   const runItem = { ...base, title: "run manual · c1", why: "실패: unreadable", run: { kind: "manual", status: "failed", outcome: "unreadable", summary: "", error: "SSH 연결이 끊겼어요", brain: "c1", refs: { observe: true, operation: "read" } } };
   assert.equal(mod.exports.attentionTitle(runItem), "모니터링 읽기 실행 · c1");

@@ -140,6 +140,8 @@ export type Approval = {
   payload?: Record<string, unknown>;
   status: "open" | "answered" | "applied" | "expired" | "superseded";
   answer: string | null;
+  /** 답한 사람 id - 서버가 카드를 그대로 펼쳐 싣는다. 공수 확인 창이 실제로 확정되는 수를 셀 때만 쓴다(#436) */
+  answeredBy?: string | null;
   answeredByName: string | null;
   identityVerified: boolean | null;
   channel: string | null;
@@ -167,6 +169,8 @@ export type Notification = {
   title: string;
   body: string;
   ref: string | null;
+  /** 같은 경보를 한 번만 남기는 열쇠(서버 notify.ts). 회수 알림은 hb:reaped:<run id> - 그 실행으로 잇는 데 쓴다(#436 가 19). 옛 서버는 없음. */
+  dedupeKey?: string | null;
   at: string;
   readAt: string | null;
   /** 막힘·보류 사유 코드(ORB-291) - 본문에는 없고 작은 표지·다음 길에만 쓴다. 예전 알림·옛 서버는 없음. */
@@ -247,7 +251,9 @@ export type DeployTarget = import("../../../src/deploy/types.ts").Target & {sett
   /** 이 대상으로 받아 둔 열린·접수된 배포 카드 수(ORB-318) - 끄면 만료된다. 옛 서버면 없음. */
   openCards?:number;transportIdentityChanged:boolean;secrets:{token:boolean|null;username:boolean|null};
   /** 마지막 대상 확인(ORB-273) - 실패 이유 코드는 다음 확인 전까지 남는다. 옛 서버면 없음. */
-  lastVerify?:import("../../../src/deploy/store.ts").LastVerify|null};
+  lastVerify?:import("../../../src/deploy/store.ts").LastVerify|null;
+  /** 토큰을 금고에서 읽지 못해 고정값 · 선택값을 모두 가렸다(API-NOTES 6절, 레인 A). 토큰을 읽었거나 옛 서버면 없음. */
+  parametersHidden?:"token-unverified"};
 export type Deployment = import("../../../src/deploy/types.ts").Deployment;
 export type JobCheck = import("../../../src/deploy/types.ts").JobCheck;
 

@@ -4,7 +4,7 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as cardText from "../../ui/src/lib/card-text.ts";
-import { APPROVAL_KIND, ANSWER } from "../../ui/src/lib/labels.ts";
+import { APPROVAL_KIND, ANSWER, cardTitleText } from "../../ui/src/lib/labels.ts";
 
 const source = () => readFileSync(new URL("../../ui/src/pages/approvals.tsx", import.meta.url), "utf8");
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
@@ -23,7 +23,7 @@ function list(mergeCount: number, approvals: Record<string, unknown>[]) {
       if (n === "@/hooks/use-api") return { useApi: (url: string) => ({ data: { approvals: url.includes("status=open") ? approvals : [] }, error: null }) };
       if (n === "@/lib/api") return { enc: encodeURIComponent };
       if (n === "@/lib/card-text") return cardText;
-      if (n === "@/lib/labels") return { APPROVAL_KIND, ANSWER };
+      if (n === "@/lib/labels") return { APPROVAL_KIND, ANSWER, cardTitleText };
       return names;
     },
   });
