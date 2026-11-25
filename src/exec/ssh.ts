@@ -102,7 +102,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
   const remote = (words: string[], o: { maxBytes?: number; input?: Buffer } = {}): Promise<ArgvResult> =>
     runArgv(exe, [...(pin?.args ?? []), ...sshBase(cfg), "--", ...remoteWords(words)], { cwd: tmpdir(), env, timeoutSec: SSH_LIMITS.stepTimeoutSec, maxBytes: o.maxBytes ?? 1024 * 1024, ...(o.input === undefined ? {} : { input: o.input }) });
   const infra = (r: ArgvResult): string | null =>
-    !r.started ? diagnostic(r, "ssh 를 띄우지 못했어요 - ") : r.timedOut ? mask(`원격이 ${SSH_LIMITS.stepTimeoutSec}초 안에 답하지 않았어요(실행 환경 고장)`) : r.exitCode === 255 ? diagnostic(r, "원격 연결 실패(실행 환경 고장) - ") : null;
+    !r.started ? diagnostic(r, "ssh 를 띄우지 못했어요 - ") : r.timedOut ? mask(`원격이 ${SSH_LIMITS.stepTimeoutSec}초 안에 답하지 않았어요. 실행 환경 고장이에요`) : r.exitCode === 255 ? diagnostic(r, "원격에 연결하지 못했어요. 실행 환경 고장이에요 - ") : null;
   const gitAt = (at: string, ...args: string[]): string[] => ["git", "-C", at, "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", ...args];
   const hold = (reason: string, temporary: boolean): { hold: string; temporary: boolean } => {
     report.reason = mask(reason);
@@ -136,7 +136,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
     // 이 확인은 자리를 예약하지 않는다 - 그 사이 같은 이름을 만드는 쪽은 remoteRoot 에 쓸 수 있는(이미 그 저장소를 맘대로 하는) 쪽으로 본다.
     r = await remote(["test", "-e", dir]);
     if (infra(r) !== null) return hold(infra(r) as string, true);
-    if (r.exitCode !== 1) return hold(`원격 worktree 자리가 이미 있어요(또는 확인하지 못했어요) - 우리가 만들지 않은 것은 쓰지도 지우지도 않아요: ${dir}`, false);
+    if (r.exitCode !== 1) return hold(`원격 worktree 자리가 이미 있거나 확인하지 못했어요. Orbit 이 만들지 않은 것은 쓰지도 지우지도 않아요: ${dir}`, false);
     r = await remote(gitAt(cfg.remoteRoot, "worktree", "add", "--detach", "--quiet", dir, h));
     const lost = infra(r);
     if (lost !== null) {
@@ -166,7 +166,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
       report.infraFailed = true;
       throw new OrbitError("HOLD", lost);
     }
-    if (mk.exitCode !== 0) throw new OrbitError("HOLD", diagnostic(mk, "원격에 지시 파일 폴더를 새로 만들지 못했어요(이미 있으면 쓰지 않아요) - "));
+    if (mk.exitCode !== 0) throw new OrbitError("HOLD", diagnostic(mk, "원격에 지시 파일 폴더를 새로 만들지 못했어요. 이미 있는 폴더에는 쓰지 않아요 - "));
     staged.push(box); // 쓰다 실패해도 지우러 간다
     const there = `${box}/${name}`;
     const r = await remote(["dd", `of=${there}`], { input: readFileSync(localFile), maxBytes: 64 * 1024 });
@@ -254,7 +254,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
           const rm = await remote(gitAt(cfg.remoteRoot, "worktree", "remove", "--force", "--force", dir));
           removed = rm.started && rm.exitCode === 0;
         } catch (e) { issues.push(`원격 정리 중 오류: ${errorText(e)}`); }
-        issues.push(`원격 worktree 만들기가 끊겨 원격에 남았는지 확인할 수 없어요(${dir}${removed ? " - 있던 것은 지웠어요" : ""}) - 원격 git 이 늦게 만들거나 잠긴 관리 항목이 남을 수 있어요(원격에서 git worktree list·.git/worktrees 확인)`);
+        issues.push(`원격 worktree 만들기가 끊겨서 원격에 남았는지 알 수 없어요${removed ? ". 있던 것은 지웠어요" : ""}. 원격 git 이 늦게 만들거나 잠긴 관리 항목이 남을 수 있어요. 원격에서 git worktree list 와 .git/worktrees 를 확인해 주세요: ${dir}`);
       }
       if (pin) try { await pin.close(); } catch { issues.push("이 PC 에 만든 서버 확인 파일을 지우지 못했어요"); }
       report.cleaned = issues.length === 0;

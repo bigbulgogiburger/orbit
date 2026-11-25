@@ -130,7 +130,7 @@ test("C-5 doctor 요약은 확인하지 못한 항목을 따로 세고, 있으�
   assert.match(ready, /^준비됐어요 - 막힌 것 0 · 확인할 것 0 · 확인 못 한 것 0$/);
 
   const r = report();
-  r.items.push({ section: "모델", name: "Codex 저장소 신뢰", level: "info", detail: "사용자 Codex trust 항목을 확인하지 못했다(설정 읽기 실패 또는 크기 상한 초과) - 자동 수정하지 않는다", unknown: true });
+  r.items.push({ section: "모델", name: "Codex 저장소 신뢰", level: "info", detail: "사용자 Codex trust 항목을 확인하지 못했어요. 설정을 읽지 못했거나 크기 상한을 넘었어요. 자동으로 고치지 않아요", unknown: true });
   const before = JSON.stringify(r);
   const line = doctorText(r).split("\n")[1]!;
   assert.doesNotMatch(line, /준비됐어요/);

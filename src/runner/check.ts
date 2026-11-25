@@ -181,13 +181,13 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       results.push({ cmd, r, version: "unknown" });
       // 정리(after)는 늘 시도하되, 시간 초과로 끊은 장소 클라이언트가 끝났는지 모르면 정리 결과를 믿지 않는다 -
       // 살아 있는 클라이언트가 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있다(#59 r3).
-      placeProblem = afterProblem ?? (r.timedOut && r.note !== undefined ? `${r.note} - 실행 환경 클라이언트(docker 등)가 살아 있으면 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있어요` : null);
+      placeProblem = afterProblem ?? (r.timedOut && r.note !== undefined ? `${r.note} - docker 같은 실행 환경 클라이언트가 아직 살아 있을 수 있어요. 그러면 정리한 뒤에 늦게 만든 컨테이너가 남을 수 있어요` : null);
       if (placeProblem !== null) {
         notes.push(`실행 환경 문제 - 남은 명령을 돌리지 않고 책상을 이 PC 의 git 으로 읽지 않았어요: ${placeProblem}`);
         break;
       }
     }
-    if (opts.wrap !== undefined) notes.push("실행 환경 안에서 검사했어요(이 PC 셸 없이)");
+    if (opts.wrap !== undefined) notes.push("이 PC 셸 없이 실행 환경 안에서 검사했어요");
 
     // 검사가 끝난 뒤 책상 상태: HEAD 가 그대로인가(검사 중 reset·커밋 차단), 낯선 파일, 연결한 폴더의 변경.
     const stray: string[] = [];
@@ -227,7 +227,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       tapRun === undefined || !tapRun.r.started
         ? ({ parsed: false, reason: "TAP 명령이 실행되지 못했어요" } as const)
         : tapRun.r.truncated
-          ? ({ parsed: false, reason: `TAP 출력이 ${maxBytes}바이트를 넘어 잘렸어요(뒤쪽 요약을 믿을 수 없어요)` } as const)
+          ? ({ parsed: false, reason: `TAP 출력이 ${maxBytes}바이트를 넘어 잘려서 뒤쪽 요약을 믿을 수 없어요` } as const)
           : parseTap(tapRun.r.stdout);
     const counts: ReportCounts | null = tap.parsed ? tap.counts : null;
     for (const x of results) if (x.r.truncated && x !== tapRun) notes.push(`출력이 잘렸어요: ${x.cmd.name}`);
@@ -280,7 +280,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       `저장소 ${ctx.repo.localName} 루트 ${ctx.repo.rootCommit}`,
       `head ${ctx.headCommit} tree ${ctx.headTree}`,
       `정책 ${contract.source} ${contract.fingerprint}`,
-      ...(opts.wrap === undefined ? [] : ["실행 환경: 감싼 실행(이 PC 셸 없이) - 도구 버전은 그 안의 것이라 적지 않음"]),
+      ...(opts.wrap === undefined ? [] : ["실행 환경: 감싼 실행. 이 PC 셸 없이 돌아서 도구 버전은 그 안의 것이라 적지 않았어요"]),
       ...(tap.parsed ? [] : [`TAP 해석 실패: ${mask(tap.reason)}`]),
       ...(strayMasked.length > 0 ? [`낯선 파일: ${strayMasked.join(", ")}`] : []),
       "",

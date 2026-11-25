@@ -5,7 +5,7 @@ import { OrbitError } from "../core/errors.ts";
 import { getProject } from "../org/projects.ts";
 import { assertNameFree, assertTunnelSource, ensureDeploy, getTarget, owner, parseSpec, saveTarget, settingsLocked, fail } from "./store.ts";
 import type { ParameterRule, Target, TargetSpec } from "./types.ts";
-import { looksLikeJenkinsToken, matchesJenkinsToken, parameterMask, PARAMETER_MASK, someParameterValue } from "./parameter-secrets.ts";
+import { looksLikeJenkinsToken, matchesJenkinsToken, parameterMask, PARAMETER_MASK, PARAMETER_UNVERIFIED, someParameterValue } from "./parameter-secrets.ts";
 export type SecretField = "token" | "username";
 export const secretRef = (id: string, field: SecretField): string => "deploy/" + id + "/" + field;
 function fieldOf(v: unknown): SecretField {
@@ -20,6 +20,12 @@ export function serialTarget<T>(id: string, fn: () => Promise<T>): Promise<T> {
   chains.set(id, tail);
   void tail.then(() => { if (chains.get(id) === tail) chains.delete(id); });
   return next;
+}
+/** 여러 대상의 줄을 이름 순서로 모두 잡고 fn 을 부른다(#435 목록 읽기). 다른 길은 줄을 하나만 잡으니 순서만 같으면 서로 막히지 않는다. */
+export function serialTargets<T>(ids: readonly string[], fn: () => Promise<T>): Promise<T> {
+  const sorted = [...new Set(ids)].sort();
+  const step = (i: number): Promise<T> => i === sorted.length ? fn() : serialTarget(sorted[i]!, () => step(i + 1));
+  return step(0);
 }
 function notDeleting(app: App, id: string): Target {
   const target = getTarget(app, id);
@@ -92,17 +98,51 @@ export async function presence(app: App, id: string): Promise<{ token: boolean |
   return { token: present(await readSetting(app, id, "token")), username: present(await readSetting(app, id, "username")) };
 }
 
-export async function targetSecretSnapshot(app: App, id: string) {
-  const token = await readSetting(app, id, "token"), username = await readSetting(app, id, "username");
-  return {
-    presence: { token: present(token), username: present(username) },
-    token, username,
-    matches: token ? tokenMatcher(token, username ?? null) : () => false,
-    known: token !== undefined && (!token || username !== undefined),
-  };
+type Read = string | null | undefined; // 값 · 없음 · 읽지 못함(확인 불가)
+const snapshotOf = (token: Read, username: Read) => ({
+  presence: { token: present(token), username: present(username) },
+  token, username,
+  matches: token ? tokenMatcher(token, username ?? null) : () => false,
+  known: token !== undefined && (!token || username !== undefined),
+});
+
+type TargetSecrets = ReturnType<typeof snapshotOf>;
+
+/**
+ * 여러 대상의 사용자 이름·토큰을 한 번에 읽는다(#435). 금고가 여러 개 읽기(getMany)를 가지면 금고 호출 한 번,
+ * 아니면 대상마다 차례로 읽고 대상 사이마다 stop 을 부른다. 읽지 못한 칸은 undefined 로 남는다(없음으로 바꾸지 않는다).
+ * 값은 이 요청의 결과에만 담고 따로 들고 있지 않는다.
+ */
+export async function targetSecretSnapshots(app: App, ids: readonly string[], stop?: () => void): Promise<Map<string, TargetSecrets>> {
+  const out = new Map<string, TargetSecrets>();
+  if (app.vault.getMany) {
+    stop?.();
+    const refs = ids.flatMap(id => [secretRef(id, "token"), secretRef(id, "username")]);
+    // 금고에는 던지지 않는 멈춤 확인만 넘기고(항목 사이마다 봄), 끊김은 읽은 뒤 여기서 다시 던진다 - 잘린 목록을 돌려주지 않게(#429 · #435 리뷰).
+    const halted = (): boolean => { try { stop?.(); return false; } catch { return true; } };
+    let values: Read[] = [];
+    try { values = await app.vault.getMany(refs, halted); } catch { /* 모두 확인 불가 */ }
+    stop?.();
+    if (values.length !== refs.length) values = refs.map(() => undefined);
+    ids.forEach((id, i) => out.set(id, snapshotOf(values[2 * i], values[2 * i + 1])));
+    return out;
+  }
+  for (const id of ids) {
+    stop?.();
+    const token = await readSetting(app, id, "token"), username = await readSetting(app, id, "username");
+    out.set(id, snapshotOf(token, username));
+  }
+  return out;
 }
 
-type TargetSecrets = Awaited<ReturnType<typeof targetSecretSnapshot>>;
+/**
+ * 쓰기 길(토큰 넣기 · 지우기 · 대상 고치기)의 읽기는 main 처럼 get 을 하나씩 부른다(#435 리뷰). 한 칸이라도 못 읽으면 금고가 잠깐(30초) 닫혀
+ * 뒤 칸도 확인 불가가 되고 그 쓰기는 HOLD 다 - 읽지 못한 것을 없음처럼 다루지 않는다. 칸 단위로 느슨한 것은 읽기만 하는 목록(targetSecretSnapshots)뿐.
+ */
+export async function targetSecretSnapshot(app: App, id: string): Promise<TargetSecrets> {
+  const token = await readSetting(app, id, "token"), username = await readSetting(app, id, "username");
+  return snapshotOf(token, username);
+}
 
 // A partial vault cleanup can remove the username while leaving the token readable.
 function containsBasicToken(value: string, token: string): boolean {
@@ -202,8 +242,26 @@ export function restoreMaskedParameters(parameters: TargetSpec["parameters"], ta
   const isMask = (value: string) => value === PARAMETER_MASK || value === shownMask;
   const isHidden = (value: string) => parameterHidden(matches, value);
   const supplied = { ...parameters };
+  const unverifiedSlot = () => new OrbitError("BAD_INPUT",
+    "토큰을 확인하지 못해 가린 값은 그 자리에 그대로 두고 고쳐요. 목록을 다시 읽은 뒤 고쳐 주세요", { field: "parameters" });
   for (const [name, rule] of Object.entries(parameters)) {
     const prior = target.parameters[name];
+    // 토큰을 확인하지 못해 가렸던 자리(#435 리뷰 4)는 금고 상태와 상관없이 그 자리의 옛 값을 그대로 둔다 - 옛 값은 이미 저장된 것이라 다시 검사하지 않는다.
+    if (rule.kind === "fixed" && rule.value === PARAMETER_UNVERIFIED) {
+      if (prior?.kind !== "fixed") throw unverifiedSlot();
+      rule.value = prior.value;
+      delete supplied[name];
+      continue;
+    }
+    if (rule.kind === "enum" && rule.values.includes(PARAMETER_UNVERIFIED)) {
+      if (prior?.kind !== "enum" || prior.values.length !== rule.values.length) throw unverifiedSlot();
+      const kept = rule.values.map(value => value === PARAMETER_UNVERIFIED);
+      rule.values = rule.values.map((value, index) => kept[index] ? prior.values[index]! : value);
+      const fresh = rule.values.filter((_value, index) => !kept[index]);
+      if (fresh.length) supplied[name] = { kind: "enum", values: fresh };
+      else delete supplied[name];
+      continue;
+    }
     if (rule.kind === "fixed" && prior?.kind === "fixed" && isMask(rule.value) && isHidden(prior.value)) {
       rule.value = prior.value;
       delete supplied[name];
@@ -237,4 +295,20 @@ export function publicTarget<T extends Target>(target: T, matches: TargetSecrets
   const result = { ...target, parameters };
   delete result.retiredTokenSlots;
   return result;
+}
+
+/**
+ * 화면 · API 로 보낼 대상(#435 리뷰 4). 토큰을 읽지 못했으면(확인 불가) 어느 값이 토큰과 같은지 모르니 고정값 · 선택값을 모두
+ * PARAMETER_UNVERIFIED 로 가리고 `parametersHidden: "token-unverified"` 를 붙인다 - 모름은 통과가 아니다.
+ */
+export function shownTarget<T extends Target>(target: T, secrets: Pick<TargetSecrets, "token" | "matches">): T & { parametersHidden?: "token-unverified" } {
+  const shown = publicTarget(target, secrets.matches);
+  if (secrets.token !== undefined) return shown;
+  let hidden = false;
+  const parameters = Object.fromEntries(Object.entries(shown.parameters).map(([name, rule]) => {
+    if (rule.kind === "fixed") { hidden = true; return [name, { ...rule, value: PARAMETER_UNVERIFIED }]; }
+    if (rule.kind === "enum") { hidden = true; return [name, { ...rule, values: rule.values.map(() => PARAMETER_UNVERIFIED) }]; }
+    return [name, rule];
+  }));
+  return hidden ? { ...shown, parameters, parametersHidden: "token-unverified" } : shown;
 }

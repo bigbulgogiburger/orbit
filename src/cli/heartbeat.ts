@@ -8,11 +8,11 @@ import { ROUTINE_LABEL, createRoutine, heartbeatOverview, listRoutines, setEstop
 import { EXIT, type Io, UsageError, missingArgument, humanAtTerminal, oneLine, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
-const USAGE = `  orbit heartbeat status [--json]                 ESTOP·마지막 틱·프로젝트별 담당 에이전트·최근 깨움(wake)
-  orbit heartbeat tick [--json]                   지금 한 바퀴(다른 틱이 돌면 건너뜀)
-  orbit heartbeat estop on [--reason 이유] | off   모두 멈춤(ORBIT_HOME/ESTOP 파일) 켜기·끄기
+const USAGE = `  orbit heartbeat status [--json]                 모두 멈춤 상태와 마지막 틱, 프로젝트별 담당 에이전트, 최근 깨움(wake)
+  orbit heartbeat tick [--json]                   지금 한 바퀴 돌기, 다른 틱이 돌고 있으면 건너뜀
+  orbit heartbeat estop on [--reason 이유] | off   모두 멈춤(ORBIT_HOME/ESTOP 파일) 켜고 끄기
   orbit heartbeat routine list [--project id] | add --project <id> --kind deps|secrets|docs|custom --schedule "<분 시 일 월 요일>" [--command 이름]
-  orbit heartbeat routine on|off <id>             정기 점검 켜기·끄기(UTC cron, 놓친 실행은 몰아 돌리지 않음)`;
+  orbit heartbeat routine on|off <id>             정기 점검 켜고 끄기(UTC cron, 놓친 실행은 몰아 돌리지 않음)`;
 
 function actorOf(): string {
   try {
@@ -46,7 +46,7 @@ async function heartbeatMain(sub: string | undefined, rest: readonly string[], i
       const r = await tick(app);
       // 틱이 시작한 위임·스킬 요약은 데몬이 아니라 이 프로세스가 돌린다 - DB 를 닫기 전에 끝까지 기다린다(안 그러면 도중에 끊겨 회수된다).
       const pending = pendingCount();
-      if (pending > 0) io.err(`틱이 시작한 일 ${pending}건이 끝나기를 기다립니다(이 창에서 끝까지 돌립니다)…\n`);
+      if (pending > 0) io.err(`틱이 시작한 일 ${pending}건을 이 창에서 끝까지 돌려요. 끝날 때까지 기다려 주세요…\n`);
       await awaitPending();
       if (!r.ok) {
         show(r, `건너뜀: ${r.reason}`);
@@ -60,7 +60,7 @@ async function heartbeatMain(sub: string | undefined, rest: readonly string[], i
       if (on !== "on" && on !== "off") throw new UsageError("heartbeat estop on|off");
       // 켜기(멈춤)는 누구나 - 안전한 쪽. 풀기는 이 PC 의 자동 실행을 다시 켜는 일이라 터미널의 사람만(자동화·두뇌·검사 자식은 못 푼다).
       if (on === "off" && !humanAtTerminal(io)) {
-        io.err("거절됨(NOT_INTERACTIVE): 모두 멈춤 풀기는 사람이 터미널에서 직접 해야 합니다(파이프·에이전트·검사 안에서는 받지 않습니다)\n");
+        io.err("거절됨(NOT_INTERACTIVE): 모두 멈춤은 사람이 터미널에서 직접 풀어야 해요. 파이프나 에이전트, 검사 안에서는 받지 않아요\n");
         return EXIT.refused;
       }
       const s = setEstop(app, { on: on === "on", by: actor, reason: str(p.flags.reason) });

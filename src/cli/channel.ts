@@ -8,11 +8,11 @@ import { CHANNEL_KINDS, type Channel, attentionToday, channelPlainHttp, createCh
 import { EXIT, type Io, UsageError, missingArgument, oneLine, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
-const USAGE = `  orbit channel list [--json]                     알림 채널 목록(종류·켜짐·오늘 비긴급 N/상한)
+const USAGE = `  orbit channel list [--json]                     알림 채널마다 종류와 켜짐, 오늘 보낸 비긴급 알림 N/상한
   orbit channel add <이름> --kind telegram|slack|webhook [--url 주소] [--chat 대화방id] [--api-base 주소] [--secret-env ORBIT_이름] [--cap N] [--allow-plain-http]
-  orbit channel plain-http <id> --on|--off        이 PC 밖 평문 http 주소로 보내기 허용(폐쇄망 등 꼭 필요할 때만 - 토큰·내용이 암호화 없이 나간다)
-  orbit channel enable|disable|remove|test <id>   켜기·끄기·지우기·시험 발송(비밀은 --secret-env 의 환경변수에서)
-  orbit channel allow <id> --telegram-user <숫자> --person <사람id>   메신저 사용자 = Orbit 사람(보류 버튼을 받을 사람)
+  orbit channel plain-http <id> --on|--off        폐쇄망처럼 꼭 필요할 때만 이 PC 밖 평문 http 주소로 보내기 허용 - 토큰과 내용이 암호화 없이 나감
+  orbit channel enable|disable|remove|test <id>   켜고 끄기와 지우기, --secret-env 환경변수의 비밀로 시험 발송
+  orbit channel allow <id> --telegram-user <숫자> --person <사람id>   메신저 사용자를 보류 버튼을 받을 Orbit 사람과 연결
   orbit channel disallow <id> --telegram-user <숫자>`;
 
 const SUBS = ["list", "add", "enable", "disable", "remove", "test", "allow", "disallow", "plain-http"] as const;

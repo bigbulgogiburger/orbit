@@ -8,10 +8,10 @@ import { openApp } from "../daemon/daemon.ts";
 import { EXIT, type Io, UsageError, missingArgument, humanAtTerminal, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
-const USAGE = `  orbit budget list [--json]                      예산 정책별 사용·남은 양·상태(창은 UTC)
+const USAGE = `  orbit budget list [--json]                      예산 정책별 쓴 양과 남은 양, 상태(UTC 기준)
   orbit budget set --scope global|project|agent [--id 대상] --metric runs|tokens|wall_ms|usd --window day|month
-                   (--limit N | --unlimited) [--soft 80] [--alert-only]   정책 만들기·고치기(사람이 터미널에서만)
-  orbit budget rm <정책 id>                       정책 지우기(사람이 터미널에서만)
+                   (--limit N | --unlimited) [--soft 80] [--alert-only]   정책 만들기·고치기는 사람이 터미널에서만
+  orbit budget rm <정책 id>                       정책 지우기는 사람이 터미널에서만
   orbit budget costs [--project id] [--agent id] [--json]   이번 달(UTC) 비용 원장`;
 
 const STATE_TEXT: Readonly<Record<BudgetView["state"], string>> = {
@@ -22,7 +22,7 @@ const STATE_TEXT: Readonly<Record<BudgetView["state"], string>> = {
   over: "한도 넘음(알림만)",
   unpriced: "가격 모름 - 막힘",
   "unknown-usage": "사용량 모름 - 창 끝까지 못 셈",
-  unsettled: "미정산 run - 막힘",
+  unsettled: "미정산 실행 - 막힘",
 };
 
 function actorOf(): string {
@@ -42,7 +42,7 @@ async function budgetMain(sub: string | undefined, rest: readonly string[], io: 
   const json = p.flags.json === true;
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   if ((sub === "set" || sub === "rm") && !humanAtTerminal(io)) {
-    io.err("거절됨: 예산은 사람이 터미널에서 직접 바꿔요 - 에이전트·파이프로는 바꾸지 않아요(웹 화면에서도 할 수 있어요)\n");
+    io.err("거절됨: 예산은 사람이 터미널에서 직접 바꿔요. 에이전트나 파이프로는 바꾸지 않아요. 웹 화면에서도 바꿀 수 있어요\n");
     return EXIT.refused;
   }
   const app = openApp(home, io.env);

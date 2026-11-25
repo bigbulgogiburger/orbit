@@ -117,7 +117,8 @@ test("홈: 없는 곳을 가리키지 않고, 끝난 AI 리뷰를 초록 '성공
   const home = ui("pages/home.tsx");
   assert.match(home, /const where = hiddenWhere\(hidden, showNews && filter !== "run"\);/, "Run 기록 거르기에서는 알림 줄이 아래에 없다");
   assert.match(home, /const runState = runBadge\(r, line\.text\);/);
-  assert.match(home, /if \(item\.runState\) return <StateBadge k=\{item\.runState\} \/>;/);
+  // ORB-436 D8-2: 표지 곁에 '위임 때'(검사 결과로 그린 줄만)
+  assert.match(home, /if \(item\.runState\) return <><StateBadge k=\{item\.runState\} \/>\{item\.run && checkWhen\(item\.run\) && /);
   // '지적 없음'은 승인이 아니다 - 끝난 리뷰는 리뷰 결과 표지로
   assert.equal(runBadge({ kind: "review", status: "succeeded", outcome: "NO_FINDINGS" }, ""), "NO_FINDINGS");
   assert.equal(runBadge({ kind: "review", status: "succeeded", outcome: null }, "뜻 모를 답"), "UNKNOWN", "모르는 리뷰 결과는 성공이 아니다");

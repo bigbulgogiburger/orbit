@@ -183,11 +183,12 @@ test("프로젝트 상세: 뺀 정기 읽기가 없으면 뺐다고 말하지 �
 
 test("ORB-297 S71 화면 - 정기 읽기 숨김과 실패·보류 선택을 커서에도 보낸다", () => {
   assert.equal(runsQuery(DEFAULT_RUN_FILTER), "/api/runs?limit=100&hide=observe-read");
-  assert.equal(runsQuery({ ...DEFAULT_RUN_FILTER, problemsOnly: true, hideObserveReads: false, limit: 200 }), "/api/runs?limit=200&status=failed%2Cheld");
-  assert.equal(runsQuery({ ...DEFAULT_RUN_FILTER, problemsOnly: true, limit: RUN_MAX + 100 }, "run 1"), "/api/runs?limit=1000&status=failed%2Cheld&hide=observe-read&before=run+1");
+  // ORB-436: 「문제만」은 위임 때 검사가 실패 · 미확인인 후보(성공 실행)도 받아 화면이 거른다 - 정기 읽기를 보일 때도 성공한 정기 읽기는 서버에서 뺀다
+  assert.equal(runsQuery({ ...DEFAULT_RUN_FILTER, problemsOnly: true, hideObserveReads: false, limit: 200 }), "/api/runs?limit=200&status=failed%2Cheld%2Csucceeded&hide=observe-read-succeeded");
+  assert.equal(runsQuery({ ...DEFAULT_RUN_FILTER, problemsOnly: true, limit: RUN_MAX + 100 }, "run 1"), "/api/runs?limit=1000&status=failed%2Cheld%2Csucceeded&hide=observe-read&before=run+1");
   const page = read("ui/src/pages/runs.tsx");
   assert.match(page, /const q = useApi<RunPage>\(runsQuery\(filter\)\);/);
-  assert.match(page, />실패·보류만<\/FilterChip>/);
+  assert.match(page, />문제만<\/FilterChip>/);
   assert.match(page, /<Checkbox checked=\{filter\.hideObserveReads\}[^\n]+\/>\s*모니터링 정기 읽기 숨기기\s*<\/label>/);
   assert.match(page, /get<unknown>\(runsQuery\(filter, cursor\)\)/);
   assert.match(page, /const \{ rows, nextCursor \} = readContinuation\(next, readOrder\);/);

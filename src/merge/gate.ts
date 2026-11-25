@@ -71,14 +71,14 @@ export type GateEvidence = {
 /** 계약 보류 이유 → 쉬운 말. */
 export const REASON_TEXT: Readonly<Record<HoldReason, string>> = {
   NO_EVIDENCE: "필수 검사를 통과한 검사 기록이 없어요 - 검사를 실행하세요",
-  OTHER_TREE: "검사한 tree 가 합친 결과 tree 와 달라요 - 대상 branch 를 먼저 이 변경에 합치고 다시 검사하세요",
+  OTHER_TREE: "검사한 코드와 합친 결과의 코드가 달라요 - 대상 branch 를 먼저 이 변경에 합치고 다시 검사하세요",
   POLICY_UNPROTECTED: "검사 정책이 보호된 곳(base 커밋·내가 고정한 정책)에서 오지 않았어요",
-  IDENTITY_UNVERIFIED: "신원이 확인되지 않은 기록이에요(검사 중 HEAD 가 바뀌었거나 신원 미확인 답)",
+  IDENTITY_UNVERIFIED: "신원이 확인되지 않은 기록이에요. 검사 중에 HEAD 가 바뀌었거나, 신원을 확인하지 못한 답이에요",
   NO_REPORT_OR_ZERO_RUN: "테스트 보고를 읽지 못했거나 실제로 돈 테스트가 모자라요",
-  MASKED_FAILURE: "가려진 실패가 있어요(종료 코드 0 인데 실패 흔적)",
+  MASKED_FAILURE: "가려진 실패가 있어요. 종료 코드는 0 인데 실패한 흔적이 남았어요",
   AI_NOT_APPROVAL: "AI 리뷰의 '지적 없음'은 승인이 아니에요 - 결정 카드에 사람이 승인하고 적용해야 해요",
   DIRTY_WORKTREE: "검사 중 낯선 파일이 생겼어요",
-  STALE: "이 변경에 맞는 기록이 아니에요(새 커밋·정책 변경 또는 다른 변경의 답) - 이 변경으로 검사·리뷰·결정을 다시 받아 주세요",
+  STALE: "이 변경에 맞는 기록이 아니에요. 새 커밋이나 정책 변경이 있었거나, 다른 변경에 준 답이에요 - 이 변경으로 검사와 리뷰, 결정을 다시 받아 주세요",
   AI_REVIEW_FAILED: "AI 리뷰가 실패·중단됐어요 - 다시 돌리거나 사람 검토 기록을 남기세요",
   REQUIRED_FINDING_OPEN: "열린 필수 지적이 있어요 - '고쳤음' 또는 '수용'으로 처리하세요",
   REJECTED: "거절된 결정이 있어요",
@@ -169,8 +169,9 @@ export type Range = { top: string; ctx: RepoContext; targetRef: string; targetTi
 /**
  * 판정할 범위를 다시 읽는다: 대상 가지의 지금 끝 · head · base(안 주면 대상 끝과 head 의 공통 조상) · 저장소 문맥.
  * 이 프로젝트의 저장소가 아니면 거절한다. 읽지 못한 것은 막힘으로 돌려준다.
+ * readOnly(판정 읽기 길만, #433): 여기서 고정한 top · head · base OID 를 저장소 문맥 읽기에 넘겨 같은 질문을 다시 하지 않는다. 쓰기 직전 판정은 넘기지 않는다.
  */
-export async function readRange(app: App, req: GateRequest): Promise<{ range: Range | null; top: string | null; targetRef: string; blockers: GateBlocker[]; head: string | null; base: string | null }> {
+export async function readRange(app: App, req: GateRequest, readOnly = false): Promise<{ range: Range | null; top: string | null; targetRef: string; blockers: GateBlocker[]; head: string | null; base: string | null }> {
   const roots = req.projectRepos ?? getProject(app, req.projectId).repos.map((r) => r.rootCommit);
   let top: string;
   try {
@@ -194,7 +195,7 @@ export async function readRange(app: App, req: GateRequest): Promise<{ range: Ra
     if (base === null) blockers.push({ code: "NO_BASE", message: "대상 branch 와 head 의 공통 조상이 없어요 - base 를 알려 주세요" });
   }
   if (blockers.length > 0 || targetTip === null || head === null || base === null) return { range: null, top, targetRef, blockers, head, base };
-  const read = (await readContext({ repoDir: top, home: app.home, head, base, includeDiff: true }));
+  const read = (await readContext({ repoDir: top, home: app.home, head, base, includeDiff: true, ...(readOnly ? { fixed: { top, head, base } } : {}) }));
   if (!read.ok) return { range: null, top, targetRef, blockers: [{ code: read.code, message: read.message }], head, base };
   if (!roots.includes(read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니에요");
   return { range: { top, ctx: read.ctx, targetRef, targetTip }, top, targetRef, blockers: [], head, base };
@@ -212,7 +213,7 @@ export type ExplainFacts = { aiFindings: boolean; cardApproved: boolean; anyAnsw
  * 대상 가지가 이 변경의 base 뒤로 움직여 합친 결과 tree 가 head tree 와 다를 때(ORB-318 S077) - head tree 를 방금 검사했어도 게이트는 합친 결과를 본다.
  * 「검사 실행」은 head tree 를 다시 검사할 뿐이라 풀리지 않으니 그 버튼을 권하지 않는다. 판정(HOLD)은 그대로다.
  */
-export const TARGET_MOVED_TEXT = "대상 branch 가 이 변경 뒤로 움직여, 합친 결과가 검사·리뷰한 tree 와 달라요 - 대상 branch 를 이 변경 branch 에 합쳐 새 커밋을 만든 뒤 그 변경으로 검사·리뷰해 주세요";
+export const TARGET_MOVED_TEXT = "대상 branch 가 이 변경 뒤로 움직여, 합친 결과가 검사·리뷰한 코드와 달라요 - 대상 branch 를 이 변경 branch 에 합쳐 새 커밋을 만든 뒤 그 변경으로 검사·리뷰해 주세요";
 
 /** 승인 쪽 STALE 문구(ORB-290) - 검사를 다시 하라고 하지 않는다. 판정(HOLD)은 그대로다. */
 export const STALE_PENDING_APPLY_TEXT = "이 변경의 결정 카드에 승인이 접수됐지만 아직 적용 전이에요 - 결정 카드에서 「적용」을 눌러야 효력이 생겨요";
@@ -230,9 +231,9 @@ export function reasonText(r: HoldReason, facts: ExplainFacts | null): string {
     // TARGET_MOVED 자신도 같은 사실이라 따로 한 줄 더 말하지 않는다(ORB-328 5·6 - 같은 말 두 줄).
     if ((r === "STALE" || r === "NO_EVIDENCE" || r === "OTHER_TREE" || r === "RECHECK_REQUIRED" || r === "TARGET_MOVED") && facts.targetMoved === true && facts.approvalStaleOnly !== true) return TARGET_MOVED_TEXT;
     if (r === "AI_NOT_APPROVAL" && facts.aiFindings) return "AI 리뷰가 끝났어요(지적 있음) - AI 리뷰는 승인이 아니에요. 결정 카드에 사람이 승인하고 적용해야 해요";
-    if (r === "RECHECK_REQUIRED" && !facts.cardApproved) return "합친 결과가 검사한 tree 와 달라져 다시 검사해야 해요";
+    if (r === "RECHECK_REQUIRED" && !facts.cardApproved) return "합친 결과가 검사한 코드와 달라져서 다시 검사해야 해요";
     if (r === "STALE" && facts.approvalStaleOnly === true) return facts.pendingAnswer === "approve" ? STALE_PENDING_APPLY_TEXT : facts.ownStale === true ? STALE_OWN_ANSWER_TEXT : STALE_OTHER_ANSWER_TEXT;
-    if (r === "STALE" && !facts.anyAnswer) return "이 변경에 맞는 기록이 아니에요(새 커밋·정책 변경) - 이 변경으로 검사·리뷰를 다시 받아 주세요";
+    if (r === "STALE" && !facts.anyAnswer) return "이 변경에 맞는 기록이 아니에요. 새 커밋이나 정책 변경이 있었어요 - 이 변경으로 검사와 리뷰를 다시 받아 주세요";
   }
   return REASON_TEXT[r];
 }
@@ -252,17 +253,19 @@ function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocke
   return rows.filter((x, i) => x.text !== TARGET_MOVED_TEXT || rows.findIndex((y) => y.text === TARGET_MOVED_TEXT) === i);
 }
 
-/** 판정 하나. 어떤 경우에도 던지지 않고(입력 모양·권한 오류 제외) HOLD 와 이유로 돌려준다. */
+/** 판정 하나(보여 주기만 하는 읽기 길 - 화면 GET · `orbit merge gate`). 어떤 경우에도 던지지 않고(입력 모양·권한 오류 제외) HOLD 와 이유로 돌려준다. */
 export async function mergeGate(app: App, req: GateRequest): Promise<GateResult> {
-  return (await judgeGate(app, req)).gate;
+  return (await judgeGate(app, req, true)).gate;
 }
 
 /**
  * 판정과, 그 판정에 쓴 범위(저장소 문맥)를 함께 돌려준다. 병합·사람 검토 기록은 이 범위를 그대로 써야 한다 -
  * 판정 뒤 저장소를 다시 읽으면(예: head 를 "HEAD" 로 줬는데 그 사이 커밋이 옴) 사람이 보지 않은 커밋에 기록이 붙을 수 있다.
+ * readOnly 는 읽기 길(mergeGate)만 켠다(#433): 이미 고정한 top · OID 를 다시 묻지 않고, 화면용 Git(판정 값에 안 들어감)을 함께 띄운다.
+ * 쓰기 직전 판정(merge.ts)은 끄고 부른다 - 질문 · 순서가 그대로다. 값과 판정 해시는 둘이 같다.
  */
-export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: GateResult; range: Range | null }> {
-  const rr = (await readRange(app, req));
+export async function judgeGate(app: App, req: GateRequest, readOnly = false): Promise<{ gate: GateResult; range: Range | null }> {
+  const rr = (await readRange(app, req, readOnly));
   const empty = async (blockers: GateBlocker[]): Promise<GateResult> => {
     const key = { projectId: req.projectId, targetRef: rr.targetRef, head: rr.head, base: rr.base, blockers: blockers.map((b) => b.code) };
     return {
@@ -451,7 +454,11 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     decision: { cardId, answer: lastApplied?.answer ?? null, effective: cardApproved, pending },
   };
 
-  const wt = (await checkedOutAt(ctx.top, targetRef));
+  // 화면용 Git - 읽기 길은 셋(worktree list → status · for-each-ref)을 함께 띄워 여기서 함께 기다린다. 쓰기 길은 지금처럼 차례로.
+  const shown = readOnly
+    ? (await Promise.all([checkedOutAt(ctx.top, targetRef).then(async (p) => (p === null ? null : { path: p, clean: (await isClean(p)) })), branchesOf(ctx.top)]))
+    : null;
+  const wt = shown === null ? (await checkedOutAt(ctx.top, targetRef)) : null;
   const recentMerges = loadMergeObservations(ctx.store)
     .items.filter((m) => sameRepo(m.repo, ctx.repo))
     .sort((a, b) => (a.at < b.at ? 1 : -1))
@@ -502,8 +509,8 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     policy: pol.ok ? { source: pol.value.contract.source, fingerprint: policyFp } : null,
     requiredScopes,
     evidence,
-    checkedOut: wt === null ? null : { path: wt, clean: (await isClean(wt)) },
-    branches: (await branchesOf(ctx.top)),
+    checkedOut: shown !== null ? shown[0] : wt === null ? null : { path: wt, clean: (await isClean(wt)) },
+    branches: shown !== null ? shown[1] : (await branchesOf(ctx.top)),
     recentMerges,
   };
   // 화면용 Git을 기다리는 사이의 변경도 옛 PASS로 내보내지 않는다. 요청 사이에는 기억하지 않는다.

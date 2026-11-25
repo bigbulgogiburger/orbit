@@ -43,7 +43,9 @@ test("S4 FIN3 copy uses setup instructions and reads older results in the same v
 
 test("FIN4 D5-4 and B4 explain the permission limit and how Jenkins must check out the commit", () => {
   assert.ok(JENKINS_NEEDS.includes("Git에서 ${ORBIT_COMMIT}을 받아 빌드하도록 설정해 주세요."));
-  assert.match(JENKINS_NEEDS.join("\n"), /job 설정 변경을 확인하려면 Job\/ExtendedRead[^\n]*\n이 권한이 없으면 매개변수 이름만 확인해요\.\njob 설정이 바뀌었는지는 확인하지 않아요\./);
+  assert.match(JENKINS_NEEDS.join("\n"), /job 설정 변경을 확인하려면 Job\/ExtendedRead[^\n]*\n이 권한이 없으면 job 설정 변경은 보지 못하고 매개변수 이름만 확인해요\./);
+  // #436: 설정 변경을 못 보는 것은 권한이 없을 때만이다 - 조건 없는 글머리로 따로 두지 않는다
+  assert.ok(!JENKINS_NEEDS.some(line => /^job 설정이 바뀌었는지/.test(line)), "조건 없이 읽히는 글머리가 남았다");
 });
 
 test("S4 FIN3 copy keeps retired words out of the assigned screens", () => {

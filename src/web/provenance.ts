@@ -13,7 +13,7 @@ import { cardStateOff } from "./offload.ts";
 
 /** 호스트 보고를 두고 Orbit 이 확인하지 못한 것 - 계약 판정 이유 → 사람 말(호스트 보고용). */
 const HOST_UNPROVEN: Partial<Record<HoldReason, string>> = {
-  OTHER_TREE: "이 PC 의 tree 와 맞춰 보지 못했어요",
+  OTHER_TREE: "이 PC 의 코드와 맞춰 보지 못했어요",
   POLICY_UNPROTECTED: "어떤 검사 규칙으로 돌았는지 몰라요",
   IDENTITY_UNVERIFIED: "누가 어디서 돌렸는지 확인하지 못했어요",
   NO_REPORT_OR_ZERO_RUN: "몇 개가 실제로 돌고 몇 개를 건너뛰었는지 몰라요",
@@ -97,7 +97,7 @@ export function hostGaps(hc: HostChange): string[] {
   const running = hc.evidence.filter((r) => r.result === "unknown").map((r) => r.scope[0] ?? "?");
   if (running.length > 0) out.push(`${hc.display}: 아직 도는 중이거나 결과를 모르는 호스트 검사 - ${running.join(", ")}`);
   const notRun = hc.evidence.filter((r) => r.result === "not-run").map((r) => r.scope[0] ?? "?");
-  if (notRun.length > 0) out.push(`${hc.display}: 돌지 않은(건너뜀·취소) 호스트 검사 - ${notRun.join(", ")}`);
+  if (notRun.length > 0) out.push(`${hc.display}: 건너뛰었거나 취소돼서 돌지 않은 호스트 검사 - ${notRun.join(", ")}`);
   // 호스트의 필수 검사 목록(보호 규칙)은 읽지 않는다 - 요구되는 검사가 여기 다 있는지는 모른다.
   out.push(`${hc.display}: merge에 필요한 검사 목록은 읽지 않았어요. 이 기록에 필요한 검사가 다 있는지 몰라요.`);
   for (const n of hc.notes) out.push(`${hc.display}: ${n}`);
@@ -166,7 +166,7 @@ export async function provenanceOf(app: App, path: string, repoRoot: string, hea
     if (v.checks.state === "NOT_RUN" && v.checks.receiptId === null) missing.push("이 PC 직접 검사 없음 - 이 범위를 Orbit 이 직접 검사한 검사 기록이 없어요");
     else if (v.checks.state !== "PASS") missing.push(`이 PC 직접 검사가 통과가 아니에요: ${STATUS_NAME[v.checks.state]}${v.checks.reasons.length === 0 ? "" : ` (${v.checks.reasons.join(", ")})`}`);
     ai = { state: v.ai.state, label: v.ai.label, reviewId: v.ai.reviewId, total: v.ai.total, requiredOpen: v.ai.requiredOpen, reason: v.ai.reason };
-    if (v.ai.reviewId === null) missing.push("AI 리뷰 없음 - 이 범위의 로컬 AI 리뷰가 없어요(있어도 승인이 아니에요)");
+    if (v.ai.reviewId === null) missing.push("AI 리뷰 없음 - 이 범위의 로컬 AI 리뷰가 없어요. AI 리뷰가 있어도 승인은 아니에요");
     else if (v.ai.state === "FAILED" || v.ai.state === "STALE" || v.ai.state === "UNKNOWN") missing.push(`AI 리뷰를 쓸 수 없어요: ${v.ai.label}`);
     const versions = cs.versions ?? [];
     const applied = versions.filter((x) => x.applied && x.fresh).sort((a, b) => b.version - a.version)[0];

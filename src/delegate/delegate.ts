@@ -64,7 +64,7 @@ export type RepoChoice = { root: string; path: string; name: string; branch: str
 export function repoFor(app: App, projectId: string, root?: string | null): RepoChoice {
   const p = getProject(app, projectId);
   if (p.archived) throw new OrbitError("CONFLICT", "보관된 프로젝트예요 - 위임하지 않아요");
-  if (p.repos.length === 0) throw new OrbitError("CONFLICT", "저장소가 없는 프로젝트예요 - 위임할 코드가 없어요(기록·SLA·공수만)");
+  if (p.repos.length === 0) throw new OrbitError("CONFLICT", "저장소가 없는 프로젝트라 위임할 코드가 없어요. 이 프로젝트는 기록과 SLA, 공수만 다뤄요");
   const r = root !== undefined && root !== null && root !== "" ? p.repos.find((x) => x.rootCommit === root) : p.repos.length === 1 ? p.repos[0] : undefined;
   if (r === undefined) throw new OrbitError(root ? "NOT_FOUND" : "BAD_INPUT", root ? "이 프로젝트에 붙은 저장소가 아니에요" : "저장소가 여럿이에요 - 위임할 저장소를 골라 주세요");
   return { root: r.rootCommit, path: r.path, name: r.name, branch: p.watchBranches[0] ?? "main" };
@@ -263,7 +263,7 @@ export async function cancelDelegate(app: App, runId: string, actor: string, wai
   const live = LIVE.get(runId);
   if (live === undefined) {
     const r = getRun(app, runId);
-    if (r.status !== "running") throw new OrbitError("CONFLICT", `이미 끝난 run 이에요(${r.status})`);
+    if (r.status !== "running") throw new OrbitError("CONFLICT", `이미 끝난 실행이에요(${r.status})`);
     throw new OrbitError("CONFLICT", "이 데몬이 돌리는 위임이 아니에요 - 멈출 수 없어요");
   }
   audit(app, actor, "delegate.cancel", runId);
@@ -379,7 +379,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     // 커밋은 Orbit 만 한다 - 두뇌가 스스로 커밋·브랜치 전환으로 HEAD 를 옮겼으면(내 git 신원·서명으로 남았을 수 있다) 후보로 받지 않는다.
     const moved = await tryGitAsync(wt, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
     if (moved.status !== 0 || moved.stdout.trim() !== c.base) {
-      return finish("held", "brain-git", "blocked", { summary: "모델이 작업공간의 HEAD 를 옮겼어요(스스로 커밋·브랜치 전환) - 커밋은 Orbit 만 해요", error: `HEAD ${clean(moved.stdout, 80) || "?"} ≠ base ${c.base}` });
+      return finish("held", "brain-git", "blocked", { summary: "모델이 스스로 커밋하거나 브랜치를 바꿔 작업공간의 HEAD 를 옮겼어요. 커밋은 Orbit 만 해요", error: `HEAD ${clean(moved.stdout, 80) || "?"} ≠ base ${c.base}` });
     }
 
     // 7. Orbit 이 후보를 커밋(Orbit 신원, 훅 없음). 바뀐 것이 없으면 보류.
@@ -444,7 +444,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       const adm = tx(app.db, () => {
         const current = admitCheck(); // GUARD:check-launch-admit
         const location = getProject(app, w.projectId).execLocation;
-        if (location !== pick.location) return { ok: false as const, code: "EXEC_LOCATION_CHANGED", reason: `검사 준비 중 프로젝트 실행 환경이 바뀌었어요(${pick.location} → ${location}) - 고른 장소와 지금 조건이 달라 후보를 검사하지 않았어요. 다시 위임하세요` };
+        if (location !== pick.location) return { ok: false as const, code: "EXEC_LOCATION_CHANGED", reason: `검사 준비 중에 프로젝트 실행 환경이 바뀌었어요(${pick.location} → ${location}). 처음 고른 실행 환경과 지금 조건이 달라서 후보를 검사하지 않았어요. 다시 위임하세요` };
         return current;
       });
       if (!adm.ok) {
@@ -584,7 +584,7 @@ export async function sweepLeftoverWorktrees(app: App): Promise<string[]> {
       try {
         renameSync(wt, target);
       } catch {
-        note(r, `${name}:busy`, "끝난 위임의 작업공간을 아직 어떤 프로세스가 쓰고 있어(이름을 바꿀 수 없어요) 남겨 둬요 - 그 프로세스가 끝나면 다음 틱에 치워요");
+        note(r, `${name}:busy`, "끝난 위임의 작업공간을 아직 다른 프로세스가 쓰고 있어서 이름을 바꿀 수 없어요. 그래서 남겨 두고, 그 프로세스가 끝나면 다음 틱에 치워요");
         continue;
       }
     }

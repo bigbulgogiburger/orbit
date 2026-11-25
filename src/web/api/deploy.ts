@@ -6,8 +6,8 @@ import { OrbitError, intIn, text } from "../../core/errors.ts";
 import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
 import { assertNameFree, assertTunnelSource, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, openCards, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault, lastVerify } from "../../deploy/store.ts";
-import { assertPublicParameters, clearSecret, createTarget, holdVaultCheck, keepRetiredTokenSlots, publicTarget, restoreMaskedParameters, retainedRuleTokenMatcher, serialTarget, setSecret, targetSecretSnapshot } from "../../deploy/credentials.ts";
-import { approve } from "../../deploy/card.ts";
+import { assertPublicParameters, clearSecret, createTarget, holdVaultCheck, keepRetiredTokenSlots, restoreMaskedParameters, retainedRuleTokenMatcher, serialTarget, serialTargets, setSecret, shownTarget, targetSecretSnapshot, targetSecretSnapshots } from "../../deploy/credentials.ts";
+import { approve, gitSnapshot } from "../../deploy/card.ts";
 import { execute, requestCard, verifyTarget, reconcile, releaseUnknown, deleteTarget } from "../../deploy/operations.ts";
 import { deploymentTransport } from "../../deploy/transport.ts";
 function read(c: Ctx, projectId: string): void {
@@ -17,19 +17,21 @@ route("GET","/api/deploy/targets",async c=>{
   const projectId=c.query.get("projectId")??undefined;
   if(!projectId&&c.person.role!=="owner")throw new OrbitError("FORBIDDEN","프로젝트를 지정해 주세요");
   if(projectId)read(c,projectId);
-  const result=[];
-  for(const {id} of targets(c.app,projectId)) {
-    const item=await serialTarget(id, async () => {
-      // 요청한 쪽이 끊겼으면(F5) 이 대상부터 금고를 읽지 않는다. 이미 시작한 대상의 읽기는 끝나게 두고, 잘린 목록은 돌려주지 않는다.
-      // 같은 대상 줄에서 기다리다 차례가 온 끊긴 요청도 여기서 멈춘다.
-      if(c.clientGone?.())throw new OrbitError("UNAVAILABLE","요청이 끊겨 배포 대상 읽기를 멈췄어요");
-      if(!one(c.app.db,"SELECT 1 FROM deploy_targets WHERE id=?",id))return;
-      const t=getTarget(c.app,id);
-      const secrets=await targetSecretSnapshot(c.app,id);
-      return {...publicTarget(t,secrets.matches),settingsLocked:settingsLocked(c.app,id),openCards:openCards(c.app,t.id),used:targetUsed(c.app,id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,t.id),secrets:secrets.presence,credentialRefs:{token:"deploy/"+id+"/token",username:"deploy/"+id+"/username"}};
+  const ids=targets(c.app,projectId).map(t=>t.id);
+  const exists=(id:string)=>!!one(c.app.db,"SELECT 1 FROM deploy_targets WHERE id=?",id);
+  // 요청한 쪽이 끊겼으면(F5) 금고를 새로 읽지 않는다. 이미 시작한 금고 읽기는 끝나게 두고, 잘린 목록은 돌려주지 않는다.
+  // 같은 대상 줄에서 기다리다 차례가 온 끊긴 요청도 여기서 멈춘다.
+  const gone=()=>{if(c.clientGone?.())throw new OrbitError("UNAVAILABLE","요청이 끊겨 배포 대상 읽기를 멈췄어요");};
+  // 모든 대상의 금고 칸을 금고 호출 한 번에 읽는다(#435). 그동안 대상 줄을 모두 잡아 두고 대상 줄은 금고를 읽은 뒤에 읽는다 -
+  // 토큰 바꾸기가 그 사이에 끼어 옛 토큰이 가려지지 않은 채 나가지 않게.
+  const result=await serialTargets(ids,async()=>{
+    const live=ids.filter(exists);
+    const secrets=await targetSecretSnapshots(c.app,live,gone);
+    return live.filter(exists).map(id=>{
+      const t=getTarget(c.app,id),s=secrets.get(id)!;
+      return {...shownTarget(t,s),settingsLocked:settingsLocked(c.app,id),openCards:openCards(c.app,t.id),used:targetUsed(c.app,id),transportIdentityChanged:transportIdentityChanged(c.app,t),lastVerify:lastVerify(c.app,t.id),secrets:s.presence,credentialRefs:{token:"deploy/"+id+"/token",username:"deploy/"+id+"/username"}};
     });
-    if(item)result.push(item);
-  }
+  });
   return {targets:result,defaultTargetId:projectId?defaultTarget(c.app,projectId):null,canApprove:projectId?canApprove(c.app,c.person.id,projectId):false,canConfigure:c.person.role==="owner"};
 });
 route("POST","/api/deploy/targets",c=>createTarget(c.app,c.body,c.person.id));
@@ -76,7 +78,7 @@ route("PATCH","/api/deploy/targets/:id",c=>{
       }
       t.version++;saveTarget(c.app,t);
       audit(c.app,c.actor,"deploy.target.update",t.id,{version:t.version,fields:Object.keys(c.body).filter(k=>k!=="version")}); // 필드 이름만 - 값은 넣지 않는다(D-003)
-      return publicTarget(t,secrets.matches);
+      return shownTarget(t,secrets);
     });
   });
 });
@@ -103,6 +105,11 @@ route("PUT","/api/deploy/targets/:id/secret",async c=>{
 });
 route("DELETE","/api/deploy/targets/:id/secret",async c=>{await clearSecret(c.app,c.params.id!,c.query.get("field"),c.person.id);return {ok:true};});
 route("POST","/api/deploy/targets/:id/cards",c=>requestCard(c.app,c.params.id!,c.body,c.person.id,deploymentTransport));
+// 카드 받기 양식이 사람에게 보여 줄 commit(#434) - 발급 때 고정할 바로 그 값(로컬 branch, 원격 추적 branch 에 들어 있음까지). 쓰기 없음, 발급과 같은 권한.
+route("GET","/api/deploy/targets/:id/head",c=>{
+  const t=getTarget(c.app,c.params.id!);approve(c.app,c.person.id,t.projectId);
+  return gitSnapshot(c.app,{projectId:t.projectId,root:text(c.query.get("root"),"저장소",{max:100}),branch:c.query.get("branch")??"",remote:c.query.get("remote")??"origin"});
+});
 route("GET","/api/deploy/deployments",c=>{
   const projectId=c.query.get("projectId")??undefined;if(projectId)read(c,projectId);else if(c.person.role!=="owner")throw new OrbitError("FORBIDDEN","프로젝트 필요");
   return {deployments:deployments(c.app,projectId)};

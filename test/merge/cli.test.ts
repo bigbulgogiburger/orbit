@@ -46,7 +46,7 @@ test("CLI: 승인 전 gate 는 1(보류), 카드 승인·적용 뒤 0 - 비대�
 
   const ok = await orbit(["merge", "run", "--gate", hash], s, true);
   assert.equal(ok.code, 0, ok.err);
-  assert.match(ok.out, /merge 했다/);
+  assert.match(ok.out, /merge 했어요/);
   assert.notEqual(mainOid(s), s.base);
   assert.equal(git(s.dir, ["rev-parse", `${mainOid(s)}^2`]).trim(), s.head);
 });

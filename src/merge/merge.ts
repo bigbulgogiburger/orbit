@@ -32,7 +32,7 @@ const HASH = /^sha256:[0-9a-f]{64}$/;
 export function mustBeHuman(app: App, person: Person | undefined, projectId: string, via: Via, what: string): Person {
   if (person === undefined || person === null || typeof person.id !== "string") throw new OrbitError("FORBIDDEN", `${what} - 사람만 할 수 있어요`);
   if (via?.channel !== "web" && via?.channel !== "cli") throw new OrbitError("FORBIDDEN", `${what} - 웹 화면이나 터미널에서만 할 수 있어요`);
-  if (via.channel === "cli" && via.interactive !== true) throw new OrbitError("FORBIDDEN", `NOT_INTERACTIVE: ${what} - 사람이 터미널에서 직접 해야 해요(파이프·에이전트가 돌린 명령은 받지 않아요)`);
+  if (via.channel === "cli" && via.interactive !== true) throw new OrbitError("FORBIDDEN", `NOT_INTERACTIVE: ${what} - 사람이 터미널에서 직접 해야 해요. 파이프나 에이전트가 돌린 명령은 받지 않아요`);
   const current = getPerson(app, person.id);
   if (current.role === "viewer") throw new OrbitError("FORBIDDEN", `보기만 할 수 있는 계정이라 할 수 없어요 - ${what}`);
   if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 결정 권한이 없어요`);
@@ -103,7 +103,7 @@ async function mergePrepared(app: App, req: MergeRequest, person: Person, seen: 
 
   // 대상 가지를 체크아웃한 작업 폴더가 있으면 - 더러우면 손대지 않고 거절, 깨끗하면 뒤에서 빨리 감기로 맞춘다.
   const wt = (await checkedOutAt(top, ref));
-  if (wt !== null && !(await isClean(wt))) throw new OrbitError("CONFLICT", `작업 폴더(${wt})가 ${ref} 를 체크아웃한 채 커밋 안 한 변경이 있어요 - 정리한 뒤 다시 하세요(작업 트리는 건드리지 않았어요)`);
+  if (wt !== null && !(await isClean(wt))) throw new OrbitError("CONFLICT", `작업 폴더(${wt})가 ${ref} 를 체크아웃한 채 커밋 안 한 변경이 있어요. 작업 트리는 건드리지 않았어요 - 정리한 뒤 다시 하세요`);
 
   const work = mkdtempSync(join(tmpdir(), "orbit-merge-"));
   const tmpWt = join(work, "w");
@@ -123,12 +123,12 @@ async function mergePrepared(app: App, req: MergeRequest, person: Person, seen: 
       const m = tryGitSync(tmpWt, ["merge", "--no-ff", "--no-edit", "--quiet", ...msg.flatMap((x) => ["-m", x]), head], { configs: [...ORBIT_IDENTITY, hooksOff, "merge.verifySignatures=false"] });
       if (m.status !== 0) {
         cleanupWork(() => tryGitSync(tmpWt, ["merge", "--abort"], { configs: [hooksOff] }));
-        throw new OrbitError("HOLD", "CONFLICT: 실제로 합치다 충돌이 났어요 - 다시 판정해야 해요(대상 branch 는 그대로예요)");
+        throw new OrbitError("HOLD", "CONFLICT: 실제로 합치다 충돌이 났어요 - 대상 branch 는 그대로예요. 다시 판정해야 해요");
       }
       newOid = (await tryGit(tmpWt, ["rev-parse", "HEAD"])).stdout.trim();
       mergedTree = (await tryGit(tmpWt, ["rev-parse", "HEAD^{tree}"])).stdout.trim();
       const parents = (await tryGit(tmpWt, ["rev-list", "--parents", "-n", "1", "HEAD"])).stdout.trim().split(/\s+/).slice(1);
-      if (mergedTree !== gate.resultTree) throw new OrbitError("HOLD", "RECHECK_REQUIRED: 합친 결과 tree 가 판정 때와 달라요 - 다시 판정해야 해요(대상 branch 는 그대로예요)");
+      if (mergedTree !== gate.resultTree) throw new OrbitError("HOLD", "RECHECK_REQUIRED: 합친 결과가 판정 때와 달라요 - 대상 branch 는 그대로예요. 다시 판정해야 해요");
       if (parents.length !== 2 || parents[0] !== old || parents[1] !== head) throw new OrbitError("HOLD", "합친 커밋의 부모가 예상과 달라요 - 대상 branch 는 그대로예요");
     } finally {
       // 병합 커밋은 저장소 객체로 남는다 - 임시 작업 폴더만 지운다.
@@ -288,7 +288,7 @@ export async function resolveFinding(app: App, req: ResolveRequest): Promise<{ r
   if (finding === undefined) throw new OrbitError("NOT_FOUND", "그런 지적이 없어요");
   if (finding.resolution !== null) throw new OrbitError("CONFLICT", "이미 처리된 지적이에요");
   const ok = saveResolution(store, { schemaVersion: 0, reviewId: review.id, findingId: finding.id, resolution: { kind, reason }, by: { name: person.name, identityVerified: true }, at: app.now().toISOString() });
-  if (!ok) throw new OrbitError("CONFLICT", "이미 처리된 지적이에요(먼저 남긴 처리가 그대로예요)");
+  if (!ok) throw new OrbitError("CONFLICT", "이미 처리된 지적이에요. 먼저 남긴 처리를 그대로 두었어요");
   audit(app, `person:${person.id}`, "merge.resolve", `review:${review.id}`, { projectId: req.projectId, findingId: finding.id, kind, channel: req.via.channel });
   app.bus.emit("review", { id: review.id, projectId: req.projectId });
   return { reviewId: review.id, findingId: finding.id, kind };

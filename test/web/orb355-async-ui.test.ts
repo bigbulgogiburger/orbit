@@ -56,6 +56,8 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
 function deferred<T>() { let resolve!:(value:T)=>void,reject!:(error:Error)=>void;const promise=new Promise<T>((a,b)=>{resolve=a;reject=b;});return {promise,resolve,reject}; }
 const target={id:"t",name:"target",version:1,credentialRevision:1,enabled:true,configHash:"hash",secrets:{username:true,token:true},parameters:{},transport:{kind:"https"},endpoint:"https://example.invalid",job:"job",projectId:"p"};
 const event={preventDefault(){},currentTarget:{querySelectorAll:()=>[]}};
+// ORB-434: 일반 「배포 카드 받기」는 배포할 커밋을 먼저 읽는다 - 읽은 커밋이 있어야 카드를 받는다
+const headRead={"/api/deploy/targets/t/head?root=root&branch=main&remote=origin":{data:{commit:"a".repeat(40),tree:"b".repeat(40)},error:null,reload:()=>{}}};
 
 test("ORB-355 비밀 저장은 이중 제출을 막고 입력을 즉시 비우며 끝·실패 후 잠금을 푼다",async()=>{
   const request=deferred<unknown>(),busy:boolean[]=[],sent:unknown[]=[];
@@ -112,7 +114,7 @@ test("ORB-355 대상 저장 중과 저장 후 재조회 중에는 확인·카드
 
 test("ORB-355 카드 받기는 지연·실패 동안 상태가 보이고 재시도할 수 있다",async()=>{
   const request=deferred<unknown>();let calls=0;
-  const s=screen("components/deploy.tsx","RequestCard",{projectId:"p",targets:[target],defaultId:"t",root:"root",pendingTargets:new Set(),readingTargets:false,canConfigure:true,here:false,reload:()=>{}},{post:()=>{calls++;return request.promise;}});
+  const s=screen("components/deploy.tsx","RequestCard",{projectId:"p",targets:[target],defaultId:"t",root:"root",pendingTargets:new Set(),readingTargets:false,canConfigure:true,here:false,reload:()=>{}},{post:()=>{calls++;return request.promise;}},headRead);
   const submit=s.all("form")[0]!.props.onSubmit;
   const a=submit(event),b=submit(event);assert.equal(calls,1);
   assert.match(JSON.stringify(s.render()),/받는 중…/);
@@ -127,7 +129,7 @@ test("ORB-355 카드 받기는 지연·실패 동안 상태가 보이고 재시�
 test("ORB-355 다시 확인하고 카드 받기도 필수 입력 검사를 거친다",async()=>{
   class Stale extends Error { raw="STALE_JOB_CONFIG";hint="STALE_JOB_CONFIG"; }
   let calls=0;
-  const s=screen("components/deploy.tsx","RequestCard",{projectId:"p",targets:[target],defaultId:"t",root:"root",pendingTargets:new Set(),readingTargets:false,canConfigure:true,here:false,reload:()=>{}},{ApiError:Stale,post:async()=>{calls++;throw new Stale("설정이 바뀌었어요");}});
+  const s=screen("components/deploy.tsx","RequestCard",{projectId:"p",targets:[target],defaultId:"t",root:"root",pendingTargets:new Set(),readingTargets:false,canConfigure:true,here:false,reload:()=>{}},{ApiError:Stale,post:async()=>{calls++;throw new Stale("설정이 바뀌었어요");}},headRead);
   await s.all("form")[0]!.props.onSubmit(event);
   const form=s.all("form")[0]!;
   assert.ok(form.props.ref,"다시 받기에서도 브라우저의 필수 입력 검사가 필요하다");

@@ -24,8 +24,8 @@ export const ORG_USAGE = `  orbit project list|show <id>|add <이름> [--mode ge
   orbit agent pause|resume <id>
   orbit goal list|add <제목> [--parent id] [--json]
   orbit work list [--project id] [--status 상태]|add <제목> --project <id> [--goal id] [--priority P1~P4] [--kind 종류]
-  orbit work move <id> <상태>                     (backlog·todo·in_review·blocked·done·cancelled)
-  orbit brain list|probe <이름> [--json]          Claude Code·Codex·API 직접 목록·연결 확인
+  orbit work move <id> <상태>                     상태는 backlog, todo, in_review, blocked, done, cancelled 중 하나
+  orbit brain list|probe <이름> [--json]          Claude Code와 Codex, API 직접 모델의 목록과 연결 확인
   orbit brain add|edit <이름> --kind claude-code|codex|orbit --auth cli-login|vault-key|env [--model 이름] [--env 이름,이름]
   orbit brain rm <이름>
   orbit brain key set|clear <이름>                키는 숨김 입력 또는 표준 입력 한 줄(인자 금지)`;
@@ -54,7 +54,7 @@ function goalLines(gs: readonly GoalProgress[], depth = 0): string[] {
 export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | undefined, rest: readonly string[], io: Io, home: string): Promise<number> {
   if (group === "brain" && sub === "key") {
     const [op, name] = rest;
-    if (rest.length !== 2 || op !== "set" && op !== "clear" || typeof name !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(name)) throw new UsageError("사용법: brain key set|clear <이름> - 비밀 값은 인자로 받지 않는다");
+    if (rest.length !== 2 || op !== "set" && op !== "clear" || typeof name !== "string" || !/^[a-z][a-z0-9_-]{0,39}$/.test(name)) throw new UsageError("사용법: brain key set|clear <이름>. 비밀 값은 인자로 받지 않아요");
     const app = openApp(home, io.env);
     try { return await brainKeyCommand(app, op, name, io); } finally { app.db.close(); }
   }
@@ -197,7 +197,7 @@ export async function brainKeyCommand(app: import("../core/app.ts").App, op: "se
   try {
     if (!/^[a-z][a-z0-9_-]{0,39}$/.test(name)) throw new OrbitError("BAD_INPUT", "모델 이름의 모양을 확인해 주세요");
     if (authOf(getBrain(app, name)).mode !== "vault-key") throw new OrbitError("BAD_INPUT", "API 키 넣기 방식을 먼저 골라 주세요");
-    if (op === "set" && !(await app.vault.status()).ok) throw new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소 사용 불가 - 환경변수 이름 방식을 사용하세요");
+    if (op === "set" && !(await app.vault.status()).ok) throw new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소를 쓸 수 없어요. 환경변수 이름 방식을 써 주세요");
     const result = op === "set" ? await setBrainKey(app, name, await readValue(), actorOf()) : await clearBrainKey(app, name, actorOf());
     io.out(`키: ${result.present ? "있음" : "없음"}\n`);
     return EXIT.ok;

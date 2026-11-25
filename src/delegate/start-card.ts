@@ -273,7 +273,7 @@ export function recoverStaleClaims(app: App): { restarted: string[]; recorded: s
   for (const r of rows) {
     const prior = one<{ id: string }>(app.db, "SELECT id FROM runs WHERE kind = 'delegate' AND json_extract(refs, '$.approvalId') = ? ORDER BY started_at LIMIT 1", r.approval_id);
     if (prior !== undefined) {
-      if (run(app.db, "UPDATE delegate_queue SET started_run_id = ?, result = ? WHERE approval_id = ? AND claimed_at = ? AND started_run_id IS NULL AND result IS NULL", prior.id, "시작함(집은 뒤 기록 전에 멈춰 회수로 적음)", r.approval_id, r.claimed_at) === 1) {
+      if (run(app.db, "UPDATE delegate_queue SET started_run_id = ?, result = ? WHERE approval_id = ? AND claimed_at = ? AND started_run_id IS NULL AND result IS NULL", prior.id, "시작함. 집은 뒤 기록하기 전에 멈춰서 회수할 때 적었어요", r.approval_id, r.claimed_at) === 1) {
         out.recorded.push(r.approval_id);
         audit(app, "system", "delegate.queue.recover", r.approval_id, { runId: prior.id });
       }

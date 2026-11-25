@@ -376,7 +376,7 @@ test("reject: 토큰 예산의 사용량 모름을 '기다리면 풀리는 미�
   const a = budgetAdmission(w.app, w.req({ agent: "a2" }));
   assert.equal(codeOf(a), "BUDGET_UNKNOWN_USAGE", "기다려도 안 풀리는 이유보다 도는 run 을 먼저 말했다");
   assert.ok(!a.ok);
-  assert.match(a.reason, /run 1건/);
+  assert.match(a.reason, /실행 1건/);
   assert.match(a.reason, /2026-10-14 0시\(UTC\)/, "창이 끝나는 때를 말하지 않았다");
   assert.match(a.reason, /알림만/, "지금 풀 방법을 말하지 않았다");
   assert.doesNotMatch(a.reason, /원장에 들어간 뒤 다시 시도/, "기다리면 풀린다고 안내했다");
@@ -398,7 +398,7 @@ test("사용량 모름으로 막는 토큰 예산은 알림 하나(같은 창에
   const w = world();
   w.budget({ metric: "tokens", limit: 1_000_000 });
   w.budget({ scope: "project", scopeId: w.p2.id, metric: "tokens", limit: 1_000_000, hardStop: false });
-  const unknownNotes = () => w.notes("warn").filter((n) => n.title.includes("사용량을 모르는 run"));
+  const unknownNotes = () => w.notes("warn").filter((n) => n.title.includes("사용량을 모르는 실행"));
   w.finish({ usage: null });
   w.finish({ usage: null });
   assert.equal(unknownNotes().length, 1, "막는 토큰 예산의 사용량 모름을 알리지 않았거나 run 마다 알렸다");
@@ -438,7 +438,7 @@ test("reject: 한도에 닿았는데 이 창에 사용량 모름이 있으면 '�
 });
 
 test("사용량 모름 알림의 미확인 항목 - 정책을 나중에 만들거나 멈춤으로 바꿔도 막을 때 알리고, hard 사건 중에는 쓸 수 없는 탈출구를 알리지 않고, 한도 0 은 '창이 끝나면 풀린다'고 하지 않는다", () => {
-  const unknownNotes = (w: ReturnType<typeof world>) => w.notes("warn").filter((n) => n.title.includes("사용량을 모르는 run"));
+  const unknownNotes = (w: ReturnType<typeof world>) => w.notes("warn").filter((n) => n.title.includes("사용량을 모르는 실행"));
   // ① 사용량 모름 run 이 원장에 있는 뒤에 정책을 만든다(원장 변화가 없어 평가가 돌지 않는다) - 막는 순간 알린다
   const a = world();
   a.finish({ usage: null });

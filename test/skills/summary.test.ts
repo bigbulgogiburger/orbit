@@ -261,11 +261,11 @@ test("reject: 대상이 아닌 run - 실패한 위임·위임 아닌 run 은 요
   brain(w.app, "fake-skill", { scenario: "ok", reply: SKILL });
   const failed = delegated(w, "fake-skill", { status: "failed" });
   assert.equal(getSkillRequest(w.app, failed.id), null);
-  await assert.rejects(requestSkillProposal(w.app, failed.id, "person:owner"), /성공한 위임 run/);
+  await assert.rejects(requestSkillProposal(w.app, failed.id, "person:owner"), /성공한 위임 실행/);
   const watch = startRun(w.app, { kind: "watch", projectId: w.projectId, brain: "fake-skill" });
   endRun(w.app, watch.id, { status: "succeeded", outcome: "ok", refs: { receiptIds: [w.receiptId] } });
   assert.equal(getSkillRequest(w.app, watch.id), null);
-  await assert.rejects(requestSkillProposal(w.app, watch.id, "person:owner"), /위임 run 만/);
+  await assert.rejects(requestSkillProposal(w.app, watch.id, "person:owner"), /위임 실행만/);
   delegated(w, "fake-skill"); // ORB-200: 자동 요청은 되풀이(2개째)부터 - 앞선 통과 run 하나
   const ghost = delegated(w, "fake-skill", { receiptIds: ["rcpt-ghost-0000"] });
   assert.equal(getSkillRequest(w.app, ghost.id)?.status, "queued");
@@ -313,7 +313,7 @@ test("reject: 요약 중에 데몬이 죽은 뒤 - 요청 줄이 '진행 중'에
   assert.equal(res.outcome, "proposed", res.reason ?? "회수된 요약 뒤 다시 요청이 막혔다");
   assert.notEqual(res.runId, orphan.id, "회수된 run 을 다시 썼다");
   assert.equal(getSkillRequest(w.app, dead.id)?.status, "done");
-  await assert.rejects(requestSkillProposal(w.app, busy.id, "person:owner"), /진행 중/, "다른 실행이 돌리는 요약을 겹쳐 시작했다");
+  await assert.rejects(requestSkillProposal(w.app, busy.id, "person:owner"), /돌고 있어요/, "다른 실행이 돌리는 요약을 겹쳐 시작했다");
   assert.equal(getSkillRequest(w.app, busy.id)?.status, "running");
   assert.equal(getSkillRequest(w.app, stuck.id)?.status, "failed");
   assert.match(String(getSkillRequest(w.app, stuck.id)?.reason), /시작하지 못한 채 멈췄어요/);

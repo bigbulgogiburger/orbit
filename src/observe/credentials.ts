@@ -34,7 +34,7 @@ export async function privateDirectory(app: App): Promise<string> {
   if (process.platform !== "win32") { await chmod(dir, 0o700); return dir; }
   const script = `$ErrorActionPreference='Stop'; $p=${psQuote(dir)}; $u=[Security.Principal.WindowsIdentity]::GetCurrent().User; $a=[IO.Directory]::GetAccessControl($p,[Security.AccessControl.AccessControlSections]::Access); $a.SetAccessRuleProtection($true,$false); $r=New-Object Security.AccessControl.FileSystemAccessRule($u,'FullControl','ContainerInherit,ObjectInherit','None','Allow'); $a.SetAccessRule($r); [IO.Directory]::SetAccessControl($p,$a)`;
   const r = await runArgv("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", script], { cwd: dir, env: powershellEnv(app.env, dir), timeoutSec: 15, maxBytes: 4000 });
-  if (!r.started || r.exitCode !== 0) { await rm(dir, { recursive: true, force: true }); throw new OrbitError("HOLD", "이 PC 의 임시 폴더를 준비하지 못했어요(바쁠 때 가끔 그래요)", { next: "retry" }); } // ORB-367 쉬운 말 · 다시 하면 풀릴 수 있음
+  if (!r.started || r.exitCode !== 0) { await rm(dir, { recursive: true, force: true }); throw new OrbitError("HOLD", "이 PC 의 임시 폴더를 준비하지 못했어요. PC 가 바쁠 때 가끔 그래요", { next: "retry" }); } // ORB-367 쉬운 말 · 다시 하면 풀릴 수 있음
   return dir;
 }
 export async function removePrivate(app: App, dir: string, projectId: string): Promise<void> {

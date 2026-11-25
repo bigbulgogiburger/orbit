@@ -1,6 +1,6 @@
 import { fingerprintPaste, sshPaste, type PastePlan } from "./connect-paste-fields.ts";
 import { parseSshCommand, parseSshConfig, pasteError } from "./paste-connect.ts";
-import { sshStepRows, type SshProbeStep } from "./connect-steps.ts";
+import { sshFailureCopy, sshStepRows, type SshProbeStep } from "./connect-steps.ts";
 
 export function pastedServer(text: string, keyFile: boolean, mode: "observe" | "exec" = "observe"): PastePlan | null {
   const error = pasteError(text);
@@ -33,6 +33,19 @@ export function serverRows(steps: readonly SshProbeStep[], port?: number) {
   return sshStepRows(steps, port).map((row, index) => ({
     ...row, reason: steps[index]!.reason, state: steps[index]!.state === "unknown" ? "unknown" as const : row.state,
   }));
+}
+
+/** 입장 막힘(예산 · 모두 멈춤 등)은 단계의 실패가 아니라 시험 전체의 이유(MD8 10) - 이유는 held 로 한 번, 막힌 단계부터는 '시험하지 않았어요'. */
+export function serverTestRows(steps: readonly SshProbeStep[], port?: number) {
+  const rows = serverRows(steps, port);
+  const at = steps.findIndex(step => step.reason === "admission-blocked");
+  const copy = at < 0 ? undefined : sshFailureCopy("admission-blocked", steps[at]!.admission);
+  if (!copy) return { rows, held: null };
+  return {
+    held: { text: copy.text, next: copy.next ?? "", ...(copy.link ? { link: copy.link } : {}) },
+    rows: rows.map((row, index) => index < at ? row
+      : { ...row, state: "skip" as const, text: "시험하지 않았어요.", next: undefined, action: undefined, link: undefined, ms: null }),
+  };
 }
 
 type PickSource = {

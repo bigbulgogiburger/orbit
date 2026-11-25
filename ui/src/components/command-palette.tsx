@@ -8,7 +8,7 @@ import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { post } from "@/lib/api";
-import { STATE } from "@/lib/labels";
+import { STATE, cardTitleText } from "@/lib/labels";
 import { WorkIcon } from "@/components/status-icon";
 import { bumpChange, openCreate, paletteReturnTo, paletteStore, setPalette, setTheme, toast, useStore } from "@/lib/store";
 import { focusBack } from "@/lib/focus-return";
@@ -134,7 +134,7 @@ export function CommandPalette() {
               {dir.approvals.map((a) => (
                 <CommandItem key={a.id} value={`승인 ${a.title} ${a.kind} ${a.id}`} onSelect={run(() => go(`#/approvals/${encodeURIComponent(a.id)}`))}>
                   <Stamp />
-                  <span className="truncate" title={a.title}>{a.title}</span>
+                  <span className="truncate" title={cardTitleText(a.title)}>{cardTitleText(a.title)}</span>
                   <CommandShortcut>{STATE[a.status]?.text}</CommandShortcut>
                 </CommandItem>
               ))}

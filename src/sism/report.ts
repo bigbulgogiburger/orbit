@@ -227,7 +227,7 @@ export function monthlyReport(app: App, i: { customerId: unknown; month: unknown
       resolvedChangeRequests,
       runs,
       approvals,
-      note: "실행 기록(run)에 묶인 커밋·검사 기록·카드와 적용된 승인 카드만 세요. 손으로 돌린 검사 기록은 저장소 화면(또는 orbit check list)에서 보세요.",
+      note: "실행 기록에 묶인 커밋과 검사 기록, 카드, 그리고 적용된 승인 카드만 세요. 손으로 돌린 검사 기록은 저장소 화면이나 orbit check list 에서 보세요.",
     },
     time: timeSummary(app, { month: r.month, projectIds }),
     cost: costOf(app, projectIds, r.fromIso, r.toIso),
@@ -252,12 +252,12 @@ const mins = (m: number | null): string => (m === null ? "없음" : fmtMinutes(M
 const usdText = (n: number): string => `$${n.toFixed(n >= 1 ? 2 : 4)}`;
 
 function rateLine(r: Rate): string {
-  return `지킴 ${r.met} · 놓침 ${r.missed} - 진행 중 ${r.pending}·기한 없음 ${r.noDeadline}·취소 ${r.closed} 는 분모에서 뺌`;
+  return `지킴 ${r.met} · 놓침 ${r.missed}. 진행 중 ${r.pending}건과 기한 없음 ${r.noDeadline}건, 취소 ${r.closed}건은 분모에서 뺐어요`;
 }
 
 /** 요청이 상한보다 많아 숫자를 일부만 셌을 때의 안내(없으면 빈 글). */
 const countsNote = (q: MonthlyReport["requests"]): string =>
-  q.countsTruncated ? `요청이 많아 앞의 ${q.counted}건만 셌어요 - 종류·우선순위·준수율·평균은 이 ${q.counted}건의 숫자예요(전체 ${q.total}건).` : "";
+  q.countsTruncated ? `요청이 많아 앞의 ${q.counted}건만 셌어요. 전체는 ${q.total}건이에요. 종류와 우선순위, 준수율, 평균은 이 ${q.counted}건으로 낸 숫자예요.` : "";
 
 /** 토큰 합계 안내 - 사용량을 모르는 줄은 합계에 넣지 않았다고 적는다. */
 const tokensNote = (k: CostSummary): string =>
@@ -288,7 +288,7 @@ export function renderReportHtml(r: MonthlyReport): string {
   const t = r.time;
   const parts: string[] = [];
   parts.push(`<header><h1>월간 운영 보고서</h1><p class="sub">${esc(c.name)} · ${esc(r.month)} · ${contract}${c.contact === "" ? "" : ` · 담당 ${esc(c.contact)}`}</p>
-<p class="note">모든 날짜·시각은 UTC 기준이에요(달의 경계도 UTC). 프로젝트: ${r.projects.length === 0 ? "없음" : r.projects.map((p) => esc(p.name)).join(", ")}</p></header>`);
+<p class="note">모든 날짜와 시각은 UTC 기준이에요. 달의 경계도 UTC 로 나눠요. 프로젝트: ${r.projects.length === 0 ? "없음" : r.projects.map((p) => esc(p.name)).join(", ")}</p></header>`);
   parts.push(`<section><h2>1. 요약</h2><div class="kpis">
 <div class="kpi">요청<b>${r.requests.total}건</b></div>
 <div class="kpi">응답 준수율<b>${pct(r.sla.respond)}</b></div>
@@ -306,7 +306,7 @@ ${PRIORITIES.map((p) => numRow(p, String(r.requests.byPriority[p]))).join("\n")}
 ${row(["기한", "준수율", "내역"], true)}
 ${row(["응답", pct(r.sla.respond), rateLine(r.sla.respond)])}
 ${row(["해결", pct(r.sla.resolve), rateLine(r.sla.resolve)])}
-</table><p class="note">준수율 = 지킴 ÷ (지킴 + 놓침). 기한 없는 요청은 분모에서 빼고 따로 적었어요. 기한이 아직 오지 않은 열린 요청은 "진행 중"입니다.</p></section>`);
+</table><p class="note">준수율은 지킨 건수를 지킨 건수와 놓친 건수의 합으로 나눈 값이에요. 기한 없는 요청은 분모에서 빼고 따로 적었어요. 기한이 아직 오지 않은 열린 요청은 "진행 중"으로 셌어요.</p></section>`);
   parts.push(`<section><h2>4. 평균 응답·해결 시간</h2><table>
 ${row(["", "평균", "건수"], true)}
 ${numRow("응답", mins(r.avg.respondMinutes), String(r.avg.respondedCount))}
@@ -319,10 +319,10 @@ ${r.changes.approvals.length === 0 ? "" : `<table>${row(["적용된 승인 카�
   parts.push(`<section><h2>6. 공수</h2><table>
 ${row(["", "시간", "건수"], true)}
 ${numRow("확정", fmtMinutes(t.confirmedMinutes), String(t.confirmedCount))}
-${numRow("미확정(추정 - 합계에 넣지 않음)", fmtMinutes(t.claimedMinutes), String(t.claimedCount))}
+${numRow("미확정(추정)", fmtMinutes(t.claimedMinutes), String(t.claimedCount))}
 </table><p>확정 M/M: <b>${t.mm}</b> (1 M/M = ${t.mmHours}시간)</p>
 ${t.byPerson.length === 0 ? "" : `<table>${row(["사람", "확정", "미확정(추정)", "M/M"], true)}${t.byPerson.map((p) => `<tr><td>${esc(p.name)}</td><td class="n">${fmtMinutes(p.confirmedMinutes)}</td><td class="n">${fmtMinutes(p.claimedMinutes)}</td><td class="n">${p.mm}</td></tr>`).join("")}</table>`}
-<p class="note">합계·M/M 은 "공수 확정" 카드로 확정한 기록만 세요.${t.pendingCorrections > 0 ? ` 아직 확정되지 않은 정정 기록 ${t.pendingCorrections}건이 있어요.` : ""}</p></section>`);
+<p class="note">합계·M/M 은 "공수 확정" 카드로 확정한 기록만 세요. 미확정 시간은 추정이라 합계에 넣지 않았어요.${t.pendingCorrections > 0 ? ` 아직 확정되지 않은 정정 기록 ${t.pendingCorrections}건이 있어요.` : ""}</p></section>`);
   const k = r.cost;
   parts.push(`<section><h2>7. 비용</h2>${
     k.available
@@ -367,13 +367,13 @@ export function renderReportMarkdown(r: MonthlyReport): string {
   L.push(`# 월간 운영 보고서 - ${mdText(c.name)} ${r.month}`, "");
   L.push(`- 계약: ${c.contractStart === null && c.contractEnd === null ? "미등록" : `${mdText(c.contractStart ?? "?")} ~ ${mdText(c.contractEnd ?? "?")}`}${c.contact === "" ? "" : ` · 담당 ${mdText(c.contact)}`}`);
   L.push(`- 프로젝트: ${r.projects.length === 0 ? "없음" : r.projects.map((p) => mdText(p.name)).join(", ")}`);
-  L.push("- 모든 날짜·시각은 **UTC** 기준이에요(달의 경계도 UTC).", "");
+  L.push("- 모든 날짜와 시각은 **UTC** 기준이에요. 달의 경계도 UTC 로 나눠요.", "");
   L.push("## 1. 요청 건수", "", "| 종류 | 건수 |", "|---|---:|", ...SM_KINDS.map((x) => `| ${KIND_TEXT[x] ?? x} | ${r.requests.byKind[x] ?? 0} |`), "");
   L.push("| 우선순위 | 건수 |", "|---|---:|", ...PRIORITIES.map((p) => `| ${p} | ${r.requests.byPriority[p]} |`), "");
   L.push(`합계 ${r.requests.total}건 · 열린 요청 ${r.requests.open}건 · 취소 ${r.requests.cancelled}건 · 계약 기간 밖 ${r.requests.outOfContract}건`, "");
   if (r.requests.countsTruncated) L.push(countsNote(r.requests), "");
   L.push("## 2. SLA 준수율", "", "| 기한 | 준수율 | 내역 |", "|---|---:|---|", `| 응답 | ${pct(r.sla.respond)} | ${rateLine(r.sla.respond)} |`, `| 해결 | ${pct(r.sla.resolve)} | ${rateLine(r.sla.resolve)} |`, "");
-  L.push("준수율 = 지킴 ÷ (지킴 + 놓침). 기한 없는 요청은 분모에서 빼고 따로 적었어요.", "");
+  L.push("준수율은 지킨 건수를 지킨 건수와 놓친 건수의 합으로 나눈 값이에요. 기한 없는 요청은 분모에서 빼고 따로 적었어요.", "");
   L.push("## 3. 평균 응답·해결 시간", "", "| | 평균 | 건수 |", "|---|---:|---:|", `| 응답 | ${mins(r.avg.respondMinutes)} | ${r.avg.respondedCount} |`, `| 해결 | ${mins(r.avg.resolveMinutes)} | ${r.avg.resolvedCount} |`, "");
   L.push("## 4. 처리한 변경", "", `이 달에 끝낸 변경 요청 ${r.changes.resolvedChangeRequests}건`, "");
   if (r.changes.runs.length > 0) {
@@ -383,8 +383,8 @@ export function renderReportMarkdown(r: MonthlyReport): string {
   }
   for (const a of r.changes.approvals) L.push(`- 적용된 승인 카드 ${mdText(a.id)} (${mdText(a.kind)}) ${mdText(a.title)}`);
   L.push("", mdText(r.changes.note), "");
-  L.push("## 5. 공수", "", "| | 시간 | 건수 |", "|---|---:|---:|", `| 확정 | ${fmtMinutes(t.confirmedMinutes)} | ${t.confirmedCount} |`, `| 미확정(추정 - 합계에 넣지 않음) | ${fmtMinutes(t.claimedMinutes)} | ${t.claimedCount} |`, "");
-  L.push(`확정 M/M: **${t.mm}** (1 M/M = ${t.mmHours}시간). 합계·M/M 은 "공수 확정" 카드로 확정한 기록만 세요.${t.pendingCorrections > 0 ? ` 아직 확정되지 않은 정정 기록 ${t.pendingCorrections}건이 있어요.` : ""}`, "");
+  L.push("## 5. 공수", "", "| | 시간 | 건수 |", "|---|---:|---:|", `| 확정 | ${fmtMinutes(t.confirmedMinutes)} | ${t.confirmedCount} |`, `| 미확정(추정) | ${fmtMinutes(t.claimedMinutes)} | ${t.claimedCount} |`, "");
+  L.push(`확정 M/M: **${t.mm}** (1 M/M = ${t.mmHours}시간). 합계·M/M 은 "공수 확정" 카드로 확정한 기록만 세요. 미확정 시간은 추정이라 합계에 넣지 않았어요.${t.pendingCorrections > 0 ? ` 아직 확정되지 않은 정정 기록 ${t.pendingCorrections}건이 있어요.` : ""}`, "");
   if (t.byPerson.length > 0) {
     L.push("| 사람 | 확정 | 미확정(추정) | M/M |", "|---|---:|---:|---:|");
     for (const p of t.byPerson) L.push(`| ${mdText(p.name)} | ${fmtMinutes(p.confirmedMinutes)} | ${fmtMinutes(p.claimedMinutes)} | ${p.mm} |`);

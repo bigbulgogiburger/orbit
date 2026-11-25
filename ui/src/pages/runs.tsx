@@ -19,7 +19,7 @@ import { COST_STATUS } from "@/lib/labels";
 import { DEFAULT_RUN_FILTER, type RunFilter, runsQuery } from "@/lib/run-filter";
 import { runChangeStore, sessionChangeStore } from "@/lib/store";
 import { runsEmpty, runsListEmpty } from "@/lib/empty";
-import { type RunLine, runBadge, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
+import { CHECK_WHEN_CLASS, PROBLEM_BADGES, type RunLine, checkWhen, runBadge, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
 import type { ActivityRun } from "@/lib/activity";
@@ -94,6 +94,8 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
         const legacyOutcome = STORED_OUTCOME_SUFFIX.exec(line.text);
         const admission = r.outcome === "admission:ESTOP" && estop?.now === false ? undefined : /^admission:(\S+)$/.exec(r.outcome ?? "")?.[1];
         const inquiryCode = (line.reasonCode ?? line.code ?? admission ?? legacyOutcome?.[1])?.replace(/^admission:/, "");
+        // 성공한 줄의 코드(JENKINS_SUCCESS_APP_PENDING 등)는 문의할 원인이 아니라 기록용이다 - 문장 옆이 아니라 아래 작은 기록 줄로(#436)
+        const quietCode = r.status === "succeeded" && !line.reason;
         const text = legacyOutcome === null ? line.text : line.text.replace(STORED_OUTCOME_SUFFIX, "");
         const wrap = runHeadWraps(r);
         const kind = runKindLabel(r);
@@ -112,7 +114,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
                 <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={line.detail ?? (wrap ? undefined : text)}>
                   {summary}
                 </span>
-                {!line.reason && <CodeHint code={inquiryCode} />}
+                {!line.reason && !quietCode && <CodeHint code={inquiryCode} />}
               </span>
               </span>} badges={<span className="contents">
                 {marked && [...rowWarnings[i]!].map(([warning, roles]) => (
@@ -120,6 +122,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
                 ))}
                 {live ? <span className="work-live-status"><LiveRunLine run={live} connected={connected} variant="row" /></span>
                   : <StateBadge k={runBadge(r, line.text)} />}
+                {!live && checkWhen(r) && <span className={CHECK_WHEN_CLASS} data-testid="check-when">{checkWhen(r)}</span>}
               </span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={20} className="text-xs font-medium text-foreground" />}
                 {live?.project?.name && <span className="rl-project max-w-full truncate" title={live.project.name}>{live.project.name}</span>}
@@ -131,6 +134,11 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
               action={change ? <Button size="sm" variant="ghost" asChild><a href={change}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button size="sm" variant="ghost" asChild><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />
               {/* 이유와 다음 길은 줄 글과 같은 안쪽 여백에 둔다(줄 왼쪽 끝에 붙지 않게). 둘 다 없으면 이 칸도 없다 */}
               <div className="px-3 pb-2 empty:hidden">
+              {/* 성공한 줄의 결과 코드는 문장 옆 · 메타 줄이 아니라 접힌 자리에(#436 가 15 - 가 16 의 지원 코드와 같은 꼴) */}
+              {quietCode && inquiryCode && <details className="text-xs text-muted-foreground" data-testid="run-code">
+                <summary className="min-h-6 w-fit cursor-pointer">문의할 때 알려 줄 코드</summary>
+                <p className="mt-1"><CodeHint code={inquiryCode} title="결과 코드 - 문의할 때 알려 주세요" /></p>
+              </details>}
               {line.reason && (
                 <p className={`whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere] ${r.status === "failed" ? "text-destructive" : "text-foreground"}`}>
                   {line.reason} <CodeHint code={inquiryCode} />
@@ -262,7 +270,12 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   }
   if (q.error && !current) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!page) return <PageSkeleton />;
-  const { runs, nextCursor } = page;
+  // 「문제만」은 서버가 실패 · 보류 · 성공 실행을 주고, 화면이 줄 표지(runBadge)와 같은 규칙으로 문제 줄만 남긴다(ORB-436) -
+  // 위임은 끝났어도 검사가 실패했거나 통과를 확인하지 못한 후보도 문제다. 쪽 · 이어 읽기 · 빈틈 확인은 서버가 준 줄 그대로 쓴다.
+  const { runs: readRuns, nextCursor } = page;
+  const runs = filter.problemsOnly ? readRuns.filter((r) => PROBLEM_BADGES.has(runBadge(r, runLine(r, estop?.now).text))) : readRuns;
+  // 읽은 쪽에 문제 줄이 없어도 더 읽을 기록이 남았으면 '없음'이라고 하지 않는다
+  const moreToRead = typeof nextCursor === "string" && nextCursor !== "";
   const displayedIds = new Set(runs.filter(run => run.status === "running").map(run => run.id));
   if (focus.asked && focus.id !== null) displayedIds.add(focus.id);
   const live = activity.runs.filter(run => run.status === "running" && displayedIds.has(run.id));
@@ -297,7 +310,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
           <div role="group" aria-label="실행 기록 거르기" className="flex flex-wrap items-center gap-1.5" data-testid="run-filter">
             <div role="group" aria-label="실행 결과" className="flex items-center gap-1">
               <FilterChip on={!filter.problemsOnly} onClick={() => set({ problemsOnly: false })}>전체 결과</FilterChip>
-              <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>실패·보류만</FilterChip>
+              <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>문제만</FilterChip>
             </div>
             <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 px-2.5 text-xs font-medium">
               <Checkbox checked={filter.hideObserveReads} onCheckedChange={(checked) => set({ hideObserveReads: checked === true })} />
@@ -308,12 +321,14 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
         }
        
       >
-        {runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
+        {runs.length === 0 && readRuns.length > 0 && moreToRead ? (
+          <p role="status" className="text-sm text-muted-foreground" data-testid="problems-none-yet">읽은 {readRuns.length}건에는 문제 실행이 없어요. 더 보기로 이전 기록을 확인해 주세요.</p>
+        ) : runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
           <EmptyState onClearFilters={() => set({ problemsOnly: false, hideObserveReads: false, projectId: undefined })} compact />
         ) : (
           <RunRows runs={runs} activities={activities} connected={activity.connected} estop={estop} />
         )}
-        {typeof nextCursor === "string" && nextCursor !== "" && (current !== null || !needsReread) ? (
+        {moreToRead && (current !== null || !needsReread) ? (
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
             <p role={current?.failed ? "alert" : "status"} className="text-xs text-muted-foreground">
               {current?.failed ? "이전 기록을 이어 읽지 못했어요." : "아직 더 읽을 기록이 있어요."}

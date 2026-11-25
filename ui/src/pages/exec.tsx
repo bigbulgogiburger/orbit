@@ -272,7 +272,7 @@ export function ExecPage() {
       <ListGroup title="등록된 실행 환경" count={locations.length} aria-label="등록된 실행 환경">
         {locations.map((l) => <LocationRow key={l.id + JSON.stringify(l.config)} l={l} owner={owner} onChange={refresh} />)}
       </ListGroup>
-      <Section title="도구 연결 확인" description="프로그램 설치 여부와 실행 환경의 연결 결과를 따로 확인해요.">
+      <Section title="도구 연결 확인" description="프로그램이 깔려 있는지와 실행 환경에 연결되는지를 따로 확인해요.">
         {/* 위 실행 환경 목록과 같은 모양(테두리 상자 하나 + 선으로 나눈 줄) - 회색 상자 두 개에 상태색 글을 올리지 않는다 */}
         <ul className="surface divide-y divide-border overflow-hidden"><ToolCard tool="docker" d={doctor.docker} /><ToolCard tool="ssh" d={doctor.ssh} /></ul>
       </Section>

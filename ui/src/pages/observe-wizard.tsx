@@ -24,7 +24,7 @@ import { defaultMonitorAgent, mergeSetupReadResults, monitorCandidates, readIssu
 import { fieldProblem } from "@/lib/observe-add";
 import { sshPathExample } from "@/lib/folders";
 import { josa } from "@/lib/plain";
-import { pastedServer, probeRequest, serverRows } from "@/lib/server-wizard";
+import { pastedServer, probeRequest, serverTestRows } from "@/lib/server-wizard";
 import { sshFailureCopy, type SshProbeStep } from "@/lib/connect-steps";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { VaultStatus } from "@/components/observe-secrets";
@@ -405,9 +405,19 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
     focus(field);
   };
   const rerun = () => { if (id) void handle("resolve", () => probe(id, step === 3)); };
+  // 입장 막힘(예산 · 모두 멈춤 등)은 단계 줄이 아니라 시험 위에 한 번 - 주소를 못 찾은 것처럼 읽히지 않게(MD8 10)
+  const serverTest = serverTestRows(rows, f.mode === "alias" ? undefined : Number(f.port));
+  const admissionHeld = running || progress ? null : serverTest.held;
+  const heldNotice = admissionHeld && <Notice tone="warn">
+    <p>{admissionHeld.text} {admissionHeld.next}</p>
+    <div className="mt-2 flex flex-wrap gap-2">
+      {admissionHeld.link && <Button asChild size="sm" variant="outline"><a href={admissionHeld.link.href} target="_blank" rel="noopener">{admissionHeld.link.text}</a></Button>}
+      <Button size="sm" variant="outline" onClick={rerun} disabled={!!running}>다시 시험</Button>
+    </div>
+  </Notice>;
   const renderRows = (): StepTestRow[] => {
     if (!rows.length || running === "resolve" || progress) return probeRows(running, progress);
-    return serverRows(rows, f.mode === "alias" ? undefined : Number(f.port)).map(row => {
+    return serverTest.rows.map(row => {
       const key = row.step;
       if (row.state === "need" && row.hostKey) {
         const { algorithm, fingerprint } = row.hostKey;
@@ -455,7 +465,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           {key !== "read" && <Button size="sm" variant="outline" onClick={rerun} disabled={!!running}>다시 시험</Button>}
           {row.reason === "hostkey-timeout" && hostTimeouts > 2 && <>
             <Button size="sm" variant="outline" disabled={!!running} onClick={() => edit("sshPath", 1, row.text)}>SSH 실행 파일 정하기</Button>
-            <p className="basis-full">서버 지문을 받는 도구를 바꾸려면 다른 OpenSSH의 ssh 실행 파일을 골라 주세요.</p>
+            <p className="basis-full">계속 시간이 다 되면 ssh-keyscan이 같이 든 다른 OpenSSH의 ssh 실행 파일을 골라 주세요.</p>
           </>}
         </div>,
       };
@@ -608,13 +618,14 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           </>}
           <details className="space-y-2" open={!!fieldError("sshPath") || undefined}>
             <summary className="cursor-pointer text-sm">SSH 실행 파일 정하기</summary>
-            {input("sshPath", "SSH 실행 파일", sshPathExample(session?.platform), "비우면 이 PC의 PATH에서 ssh와 서버 지문을 받는 도구를 찾아요.")}
+            {input("sshPath", "SSH 실행 파일", sshPathExample(session?.platform), "비우면 이 PC의 PATH에서 ssh와 ssh-keyscan(서버 지문 받기)을 찾아요.")}
           </details>
         </>}
         {(!f.projectId || !f.agentId) && setupFields()}
         {!!f.projectId && !!f.agentId && !id && <details className="space-y-3"><summary className="cursor-pointer text-sm">프로젝트와 담당 바꾸기</summary>{setupFields()}</details>}
       </fieldset>}
       {step === 2 && <>
+        {heldNotice}
         <StepTest rows={testRows} listRef={testList} announcement={announcement || (running ? "연결을 시험하고 있어요." : rows.length ? testRows.find(r => ["ask", "fail", "unknown"].includes(r.state))?.label : "")} />
         {!rows.length && !running && id && <div><Button onClick={rerun}>연결 시험하기</Button></div>}
         <div><Button variant="ghost" disabled={!!running} onClick={() => askToLeave("#/observe")}>나중에 하기</Button></div>
@@ -646,6 +657,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
               </>}
             </>)}
         </details>
+        {heldNotice}
         <StepTest rows={[readRow]} listRef={testList}
           announcement={reading ? "읽는 중이에요." : metricsHostChanged
             ? [metricsHostChanged, savedReadText].filter(Boolean).join(" ")

@@ -31,10 +31,10 @@ const USAGE = `  orbit sm customer list|add <이름> [--start YYYY-MM-DD] [--end
   orbit sm sla list|add <이름> [--p1 응답/해결(분)] [--p2 …] [--p3 …] [--p4 …] [--business-hours] [--utc-offset 분]
   orbit sm link <프로젝트 id> --customer <고객사 id|none>      프로젝트를 고객사에 연결
   orbit sm request <제목> --project <id> --kind incident|change|inquiry [--priority P1~P4] [--body 내용] [--reporter 이름]
-  orbit sm requests [--project id] [--customer id] [--all] [--json]   (기본은 열린 요청만)
+  orbit sm requests [--project id] [--customer id] [--all] [--json]   기본은 열린 요청만
   orbit sm respond <이슈 id>                       첫 응답을 기록
   orbit sm time add <분> --project <id> --by <이름> [--date YYYY-MM-DD] [--work 이슈id] [--note 메모]
-  orbit sm time list|confirm [--project id] [--month YYYY-MM] [--json]   confirm: "공수 확정" 카드를 냄(답·적용은 웹에서)
+  orbit sm time list|confirm [--project id] [--month YYYY-MM] [--json]   confirm: "공수 확정" 카드를 내고 답과 적용은 웹에서
   orbit sm report --customer <id> --month YYYY-MM [--format md|html|json] [--out 파일]   월간 운영 보고서(UTC 기준)`;
 
 /** 기본 SLA 시한(분) - 응답/해결. */
@@ -54,7 +54,7 @@ function targetOf(v: string | undefined, p: string): { respondMin: number; resol
     return { respondMin: d[0], resolveMin: d[1] };
   }
   const m = /^(\d{1,6})\/(\d{1,6})$/.exec(v);
-  if (m === null) throw new UsageError(`--${p.toLowerCase()} 는 응답분/해결분 꼴이어야 한다(예: 30/240)`);
+  if (m === null) throw new UsageError(`--${p.toLowerCase()} 는 응답분/해결분 꼴이어야 해요. 예: 30/240`);
   return { respondMin: Number(m[1]), resolveMin: Number(m[2]) };
 }
 
@@ -153,7 +153,7 @@ async function smMain(sub: string | undefined, rest: readonly string[], io: Io, 
       }
       case "time confirm": {
         const a = requestTimeConfirm(app, { projectId: flag("project", "프로젝트 id"), month: flag("month", "YYYY-MM") }, actor);
-        show({ approval: a }, `카드를 냈다: ${a.id} - ${a.title}\n  답·적용은 웹 화면의 승인 카드(#/approvals/${a.id})에서 하세요. 적용해야 확정됩니다.`);
+        show({ approval: a }, `카드를 냈어요: ${a.id} - ${a.title}\n  답과 적용은 웹 화면의 승인 카드(#/approvals/${a.id})에서 해 주세요. 적용해야 확정돼요.`);
         return EXIT.ok;
       }
       case "report": {

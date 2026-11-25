@@ -54,7 +54,7 @@ test("정상 카드: 검사 통과 + AI 지적 없음 - 빈틈 없음이면 appr
 test("고정 순서: 해야 할 행동 → 대상·최신성 → 실패·미실행 → AI 지적 → 확인 범위·빈틈 → 결정 효력 → 진행 상황, 접수와 적용은 따로 보인다", async () => {
   const s = await cardScenario({ check: "pass", review: "findings" });
   const text = renderCard((await assess(s)).view, progress());
-  const marks = ["1) 해야 할 행동", "2) 대상·최신성", "3) 실패·미실행", "4) AI 지적", "5) 확인 범위·빈틈", "6) 결정 효력", "진행 상황 (접수와 적용은 따로 기록됩니다)", "접수: 아직 없음", "적용: 아직 안 됨"];
+  const marks = ["1) 해야 할 행동", "2) 대상·최신성", "3) 실패·미실행", "4) AI 지적", "5) 확인 범위·빈틈", "6) 결정 효력", "진행 상황\n   접수와 적용은 따로 기록해요", "접수: 아직 없음", "적용: 아직 안 됨"];
   const at = marks.map((m) => text.indexOf(m));
   assert.ok(at.every((i) => i >= 0), `빠진 칸: ${marks.filter((_, i) => (at[i] as number) < 0).join(", ")}`);
   assert.deepEqual([...at].sort((a, b) => a - b), at, "칸 순서가 다르다");

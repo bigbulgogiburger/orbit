@@ -92,7 +92,7 @@ const COMMIT_KEYS = ["title", "body", "kind", "priority"];
 route("POST", "/api/clarify/:id/apply", ({ app, params, body, person, actor }) => {
   const s = sessionFor(app, person, params.id);
   if (s.purpose !== "work" || !s.refinement || !s.workItemId) throw new OrbitError("CONFLICT", "기존 이슈를 정리한 대화만 반영할 수 있어요");
-  if (Object.keys(body).some((k) => !["title", "body", "priority", "version"].includes(k))) throw new OrbitError("BAD_INPUT", "제목·본문·우선순위·version 만 반영할 수 있어요");
+  if (Object.keys(body).some((k) => !["title", "body", "priority", "version"].includes(k))) throw new OrbitError("BAD_INPUT", "반영할 수 있는 칸은 제목과 본문, 우선순위, version 이에요");
   const version = intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER);
   if (version !== s.refinement.version) throw new OrbitError("CONFLICT", "대화를 시작한 뒤 이슈가 바뀌었어요 - 새 대화에서 다시 확인해 주세요");
   const title = humanText(body.title, app, 200);
@@ -128,7 +128,7 @@ route("POST", "/api/clarify/:id/commit", async ({ app, params, body, person, act
   if (s.refinement !== null) throw new OrbitError("CONFLICT", "기존 이슈의 정리는 반영(apply)으로 저장해 주세요");
   const extra = Object.keys(body).filter((k) => !COMMIT_KEYS.includes(k));
   if (extra.length > 0) throw new OrbitError("BAD_INPUT", `위임에 받지 않는 칸이에요: ${extra.slice(0, 5).join(", ")}`);
-  if (s.status !== "drafted") throw new OrbitError("CONFLICT", "초안이 나온 대화만 위임할 수 있어요(이미 맡겼거나 닫혔거나 아직 대화 중)");
+  if (s.status !== "drafted") throw new OrbitError("CONFLICT", "초안이 나온 대화만 위임할 수 있어요. 이 대화는 이미 위임했거나 닫혔거나 아직 대화 중이에요");
   if (s.projectId === null || s.agentId === null) throw new OrbitError("CONFLICT", "에이전트·프로젝트가 없는 대화예요");
   // 사람 글이라도 비밀은 가린다(대화 글과 같은 규칙) - 일감 본문에 원문 비밀이 남지 않게.
   const title = humanText(body.title, app, 200);

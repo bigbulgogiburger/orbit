@@ -196,6 +196,6 @@ export function parseOutputPage(spec: TemplateSpec, stdout: string): { events: {
 }
 export function parseOutput(spec: TemplateSpec, stdout: string, requestedToken?: string): { id: string; text: string; at: string }[] {
   const page = parseOutputPage(spec, stdout);
-  if (page.next && !(spec.cli === "aws" && spec.args[1] === "get-log-events" && page.next === requestedToken)) hold("못 읽음 - 남은 페이지가 있어요(시간 창을 좁히거나 limit)");
+  if (page.next && !(spec.cli === "aws" && spec.args[1] === "get-log-events" && page.next === requestedToken)) hold("못 읽음 - 남은 페이지가 있어요. 시간 창을 좁히거나 limit 을 조정해 주세요");
   return page.events;
 }

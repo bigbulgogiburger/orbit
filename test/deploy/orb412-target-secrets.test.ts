@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { one, run } from "../../src/core/db.ts";
 import { secretRef } from "../../src/deploy/credentials.ts";
+import { PARAMETER_UNVERIFIED as HIDDEN } from "../../src/deploy/parameter-secrets.ts";
 import type { Target } from "../../src/deploy/types.ts";
 import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
@@ -131,7 +132,7 @@ test("FX14a-1 a 32-digit checksum stays visible and supports issuance and GET-on
     assert.deepEqual(row?.parameters, t.parameters);
     const verified = await verifyTarget(w.app, t.id, t.version, w.owner.id, w.transport);
     assert.deepEqual(verified.parameters, t.parameters);
-    const input = { root: w.root, branch: w.branch, reason: "fixture" };
+    const input = { root: w.root, branch: w.branch, expectedCommit: w.head(), reason: "fixture" };
     await assert.rejects(requestCard(w.app, t.id, { ...input, parameters: { CHECKSUM: "changed" } }, w.owner.id, w.transport), /FIXED_PARAMETER_CHANGED/);
     const card = await requestCard(w.app, t.id, { ...input, parameters: { CHECKSUM: checksum } }, w.owner.id, w.transport);
     assert.match(card.body, new RegExp(checksum));
@@ -178,7 +179,7 @@ test("FX17-2 only an exact public fixed value can enter a deployment card", asyn
     const t = getTarget(w.app, w.target.id);
     t.parameters = { FILTER: { kind: "fixed", value: "release-*" } };
     saveTarget(w.app, t);
-    const input = { root: w.root, branch: w.branch, reason: "fixture" };
+    const input = { root: w.root, branch: w.branch, expectedCommit: w.head(), reason: "fixture" };
     await assert.rejects(requestCard(w.app, t.id, { ...input, parameters: { FILTER: "***" } }, w.owner.id, w.transport), /FIXED_PARAMETER_CHANGED/);
     assert.equal(one(w.app.db, "SELECT 1 FROM deploy_intents"), undefined);
     const card = await requestCard(w.app, t.id, { ...input, parameters: { FILTER: "release-*" } }, w.owner.id, w.transport);
@@ -203,7 +204,7 @@ test("FX17-2 a secret fixed value blocks issuance and directs the owner to the r
         target.parameters = { PIN: { kind: "fixed", value: secret } };
         saveTarget(w.app, target);
         for (const parameters of [{ PIN: secret }, { PIN: mask }, {}]) {
-          await assert.rejects(requestCard(w.app, id, { root: w.root, branch: w.branch, reason: "fixture", parameters }, w.owner.id, w.transport),
+          await assert.rejects(requestCard(w.app, id, { root: w.root, branch: w.branch, expectedCommit: w.head(), reason: "fixture", parameters }, w.owner.id, w.transport),
             (error: Error) => /SECRET_IN_CARD.*규칙에서 빼 주세요/.test(error.message) && !error.message.includes(secret));
         }
       });
@@ -231,7 +232,7 @@ test("FX18-2 a secret in stored choices blocks issuance for both displayed choic
       assert.deepEqual(channel.values, ["***", "***"]);
       for (const [choice, value] of channel.values.entries()) {
         await t.test(`${kind}: ${choice === 0 ? "default" : "second"} choice`, async () => {
-          const input = { root: w.root, branch: w.branch, reason: "fixture", parameters: { CHANNEL: value } };
+          const input = { root: w.root, branch: w.branch, expectedCommit: w.head(), reason: "fixture", parameters: { CHANNEL: value } };
           await assert.rejects(requestCard(w.app, target.id, input, w.owner.id, w.transport),
             (error: Error) => /SECRET_IN_CARD.*허용 파라미터 규칙에 토큰이 들어 있어요.*규칙에서 빼 주세요/.test(error.message) &&
               !error.message.includes(secret));
@@ -251,7 +252,7 @@ test("FX18-2 public choices, including literal stars, still issue the chosen val
     target.parameters = { CHANNEL: { kind: "enum", values: ["stable", "***"] } };
     saveTarget(w.app, target);
     for (const value of ["stable", "***"]) {
-      const input = { root: w.root, branch: w.branch, reason: "fixture", parameters: { CHANNEL: value } };
+      const input = { root: w.root, branch: w.branch, expectedCommit: w.head(), reason: "fixture", parameters: { CHANNEL: value } };
       const card = await requestCard(w.app, target.id, input, w.owner.id, w.transport);
       assert.ok(card.body.split("\n").includes(`CHANNEL = ${JSON.stringify(value)}`));
     }
@@ -322,7 +323,8 @@ test("FX17-1 public fixed values round-trip through a vault outage and recovery"
   const expected = { ...parameters, CHANNEL: { kind: "fixed", value: "canary" } };
   assert.equal(saved.status, 200, saved.text);
   assert.deepEqual(getTarget(w.app, w.target.id).parameters, expected);
-  assert.deepEqual(shown!.parameters, parameters);
+  // 토큰을 읽지 못한 동안은 값을 모두 가려요(#435 리뷰 4) - 가린 자리는 고칠 때 옛 값으로 돌아가 왕복은 그대로예요.
+  assert.deepEqual(shown!.parameters, { FILTER: { kind: "fixed", value: HIDDEN }, CHANNEL: { kind: "fixed", value: HIDDEN } });
   assert.deepEqual((saved.json as Target).parameters, expected);
 });
 
@@ -337,7 +339,7 @@ test("FX17-1 an unreadable vault still masks generated token shapes", async () =
   assert.equal(listed.status, 200);
   assert.ok(!listed.text.includes(generated));
   assert.deepEqual((listed.json as { targets: Target[] }).targets[0]?.parameters, {
-    FIXED: { kind: "fixed", value: "***" }, CHOICE: { kind: "enum", values: ["stable", "***"] },
+    FIXED: { kind: "fixed", value: HIDDEN }, CHOICE: { kind: "enum", values: [HIDDEN, HIDDEN] },
   });
 });
 
@@ -380,7 +382,7 @@ test("FX17-3 an unreadable vault preserves unchanged rules and holds real edits"
   const [target] = (response.json as { targets: (Target & { secrets: { token: null } })[] }).targets;
   assert.equal(target?.secrets.token, null);
   const displayed: Target["parameters"] = {
-    FIXED: { kind: "fixed", value: "public" }, CHOICE: { kind: "enum", values: ["blue", "***"] },
+    FIXED: { kind: "fixed", value: HIDDEN }, CHOICE: { kind: "enum", values: [HIDDEN, HIDDEN] },
   };
   assert.deepEqual(target?.parameters, displayed);
   const literal = { ...target!.parameters, FIXED: { kind: "fixed", value: "***" } } satisfies Target["parameters"];
@@ -547,7 +549,7 @@ for (const [operation, tokenKind, oldToken] of [
       w.state.xml = w.state.xml.replace("</parameterDefinitions>",
         "<hudson.model.StringParameterDefinition><name>CHANNEL</name></hudson.model.StringParameterDefinition></parameterDefinitions>");
       await verifyTarget(w.app, target.id, target.version, w.owner.id, w.transport);
-      const input = { root: w.root, branch: w.branch, reason: "fixture", parameters: { CHANNEL: "stable" } };
+      const input = { root: w.root, branch: w.branch, expectedCommit: w.head(), reason: "fixture", parameters: { CHANNEL: "stable" } };
       const card = await requestCard(w.app, target.id, input, w.owner.id, w.transport);
       w.answer(card);
       w.state.queueStatus = 401;

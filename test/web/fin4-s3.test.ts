@@ -9,7 +9,8 @@ test("FIN4 S3 2: 착수 카드의 저장소 필드와 서버 안내만 바꿔 �
   const body = ["이슈: 확인", "담당 에이전트: Orbit", `저장소: ${repository}`, "출처: 직접", ESTOP_CARD_NOTE, "",
     "위임 안내", "작업 폴더 안내", "검사 안내", ESTOP_CARD_NOTE, stale].join("\n");
   const view = approvalBodyView("delegate-start", body);
-  assert.deepEqual(view.rows.at(-1), ["저장소", "시험 · 기본 브랜치 보존 · 기본 branch main 의 커밋 abcdef012345 에서 시작"]);
+  // ORB-436: 아래 줄('기본 branch가')과 같은 띄어쓰기 - 조사를 붙여 써요
+  assert.deepEqual(view.rows.at(-1), ["저장소", "시험 · 기본 브랜치 보존 · 기본 branch main의 커밋 abcdef012345에서 시작"]);
   assert.ok(view.rest.includes(`\n${ESTOP_CARD_NOTE}\n\n`), "같은 글을 쓴 요청자 메모는 보존해요");
   assert.match(view.rest, /이미 돌고 있으면 검사 전에 멈춰요\./);
   assert.match(view.rest, /기본 branch가 바뀌면 이 카드는 낡아 적용되지 않아요\./);

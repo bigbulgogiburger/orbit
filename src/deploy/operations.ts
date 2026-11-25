@@ -6,7 +6,7 @@ import { orbitAuthMasker } from "../core/auth-secrets.ts";
 import { OrbitError } from "../core/errors.ts";
 import { applyApproval, getApproval } from "../approvals/approvals.ts";
 import { endRun, startRun } from "../org/runs.ts";
-import { approve, admission, cardStale, finalGit, gitSnapshot, intentOf, issueCard } from "./card.ts";
+import { approve, admission, assertExpectedCommit, cardStale, finalGit, gitSnapshot, intentOf, issueCard } from "./card.ts";
 import { credentials, publicTarget, retainedRuleTokenMatcher, secretRef, serialTarget } from "./credentials.ts";
 import { assertTransportIdentity, deployment, dropDefault, ensureDeploy, targetUsed, fail, getTarget, jobIdentity, owner, pinnedTransportIdentity, record, recordVerify, saveTarget, targetHash } from "./store.ts";
 import { Jenkins } from "./jenkins.ts";
@@ -37,17 +37,17 @@ function sameJobConfig(t: Target, now: JobConfig): void {
 }
 /**
  * ORB-297 S11: 이전 판 지문(ORB-232 전 - 칸 정보 없음)이 지금 job 과 같으면(몸 통째 해시가 같음) 새 판 지문으로 한 번 다시 고정한다.
- * 형식만 옮긴다 - 같은지는 sameJobConfig 가 먼저 확인했다. 대상 판은 올리지 않고 감사에 남긴다. 다시 고정한 대상을 돌려준다.
+ * 형식만 옮긴다 - 같은지는 sameJobConfig 가 먼저 확인했다. 대상 판은 올리지 않고 감사에 남긴다.
+ * 다시 고정한 대상(아직 저장 전)과 저장 함수를 돌려준다. 저장은 카드를 쓰는 트랜잭션 안에서 한다 - 발급이 거절되면(#434 COMMIT_CHANGED 등) 아무것도 남지 않게.
  */
-function migrateLegacyPin(app: App, t: Target, now: JobConfig): Target {
-  if (!legacyPinned(t) || now.unread || now.legacy !== t.configHash) return t;
-  return tx(app.db, () => {
+function legacyPinMigration(app: App, t: Target, now: JobConfig): { target: Target; persist?: () => void } {
+  if (!legacyPinned(t) || now.unread || now.legacy !== t.configHash) return { target: t };
+  return { target: { ...t, configHash: now.hash, configParts: now.parts, configUnread: false }, persist: () => {
     const cur = getTarget(app, t.id);
-    if (cur.version !== t.version || !legacyPinned(cur) || cur.configHash !== now.legacy) return cur;
+    if (cur.version !== t.version || !legacyPinned(cur) || cur.configHash !== now.legacy) return; // 다른 요청이 먼저 옮겼거나 바뀜 - 대상 해시 대조가 가른다
     cur.configHash = now.hash; cur.configParts = now.parts; cur.configUnread = false; saveTarget(app, cur);
     audit(app, "system", "deploy.target.config.migrated", cur.id, { projectId: cur.projectId, reason: "지문 형식이 바뀌어 다시 확인했어요(job 그대로)" });
-    return cur;
-  });
+  } };
 }
 type VerifyTrace = { responseMs: number | null; configRead: boolean };
 
@@ -129,8 +129,10 @@ export async function requestCard(app: App, id: string, input: Record<string, un
   const t = getTarget(app, id); approve(app, personId, t.projectId);
   admission(app, t.projectId);
   if(!t.transportIdentity)fail("JOB_CONFIG_UNVERIFIED: 대상의 연결 방식 정체를 먼저 확인해 주세요");
+  // #434: 사람이 보던 commit 이 아니면 Jenkins 에 묻기 전에 멈춘다(쓰기 0건). 발급 안에서 한 번 더, 쓰기 직전에 또 한 번 본다.
+  await assertExpectedCommit(app, t.projectId, input);
   const { connection, api } = await client(app, t, transport);
-  try { const now = await api.config(); sameJobConfig(t, now); return await issueCard(app, migrateLegacyPin(app, t, now), input, personId); }
+  try { const now = await api.config(); sameJobConfig(t, now); const pin = legacyPinMigration(app, t, now); return await issueCard(app, pin.target, input, personId, pin.persist); }
   finally { await connection.close(); }
 }
 export async function execute(app: App, approvalId: string, personId: string, seen: { version: number; seenViewHash: string }, sessionLive: () => void, transport: DeploymentTransport, onStarted?: (d: Deployment) => void): Promise<Deployment> {

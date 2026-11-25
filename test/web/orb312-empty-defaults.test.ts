@@ -17,7 +17,8 @@ test("ORB-312 1 실행 기록: 전체가 0건이면 거르기와 상관없이 �
   assert.equal(runsListEmpty(3, true, 0), "rows");
   const r = ui("pages/runs.tsx");
   assert.match(r, /const any = useApi<\{ runs: Run\[\] \}>\(filtered && page\?\.runs\.length === 0 \? "\/api\/runs\?limit=1" : null\);/);
-  assert.match(r, /\{runsListEmpty\(runs\.length, filtered, any\.error === null \? any\.data\?\.runs\.length : undefined\) === "filtered" \? \(/);
+  // ORB-436: 「문제만」으로 걸러 읽은 쪽에 문제 줄이 없고 더 읽을 기록이 남았으면 그 말이 먼저 - 그 밖에는 같은 판정
+  assert.match(r, /\{runs\.length === 0 && readRuns\.length > 0 && moreToRead \? \([\s\S]*?\) : runsListEmpty\(runs\.length, filtered, any\.error === null \? any\.data\?\.runs\.length : undefined\) === "filtered" \? \(/);
   assert.doesNotMatch(r, /runs\.length === 0 && \(filter\.problemsOnly \|\| filter\.hideObserveReads\)/, "옛 판정(거르기만 보면 거르기 안내)이 남았다");
 });
 

@@ -34,7 +34,7 @@ import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-ti
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 import { errorView, heldToast, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
-import { SANDBOX_TEXT, candidateText, delegateStage, runBadge, storedReasonText, summaryBesideHead } from "@/lib/run-text";
+import { CHECK_WHEN_CLASS, SANDBOX_TEXT, candidateText, checkWhen, delegateStage, runBadge, storedReasonText, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
 
@@ -488,6 +488,7 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true
     <li className="space-y-1.5 rounded-md px-3 py-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <StateBadge k={runBadge(r, summary)} />
+        {checkWhen(r) && <span className={CHECK_WHEN_CLASS} data-testid="check-when">{checkWhen(r)}</span>}
         <span className="min-w-0 flex-1 break-words text-sm font-medium" title={brainCode === "failed" ? brainCode : outcomeText(r.outcome)}>
           {outcomeText(r.outcome)}
         </span>
@@ -687,6 +688,9 @@ function CandidateReceipt({ run, projectId }: { run: DelegateRun; projectId: str
   const checkText = check && idsOf(run.refs.receiptIds).length > 0
     && ["PASS", "HOLD", "FAILED", "UNVERIFIED", "NOT_RUN", "STALE"].includes(check) ? STATE[check]?.text : undefined;
   const tally = matchCheck && self.counts ? /^테스트 (\d+)개 중 통과 (\d+) · 실패 (\d+) · 건너뜀 (\d+)$/.exec(self.counts) : null;
+  // 같은 변경(위 proof 가 commit · base · tree 를 맞춘 것)의 더 새 검사 기록 - 위임 때 기록이 아닌 검사 기록이 지금 판정이면 같이 보인다(ORB-436 · D8-2).
+  // 통과든 실패든 그대로 - 위임 때 통과였어도 뒤에 실패했으면 그것을 말한다. 기록이 없으면(null) 말하지 않는다
+  const recheck = self?.receiptId && !idsOf(run.refs.receiptIds).includes(self.receiptId) ? STATE[self.state] : undefined;
   const allPassed = check === "PASS" && self?.state === "PASS" && tally && tally[1] !== "0"
     && tally[1] === tally[2] && tally[3] === "0" && tally[4] === "0";
   const ai = proof?.ai;
@@ -702,7 +706,8 @@ function CandidateReceipt({ run, projectId }: { run: DelegateRun; projectId: str
   const facts = [
     duration && <><strong>{duration}</strong> 걸렸어요</>,
     typeof files === "number" && Number.isSafeInteger(files) && files >= 0 && <>파일 {files}개 고침</>,
-    checkText && (allPassed ? <span className="text-ok">✓ 검사 {tally[2]}/{tally[1]} 통과</span> : <>검사 {checkText}</>),
+    checkText && (allPassed ? <span className="text-ok">✓ 검사 {tally[2]}/{tally[1]} 통과</span> : <>{matchCheck ? "" : "위임 때 "}검사 {checkText}</>),
+    recheck && <span data-testid="check-recheck">위임 뒤 다시 검사 {recheck.sym} {recheck.text}</span>,
     reviewCount !== null && <>AI 리뷰 지적 {reviewCount}개 (승인 아님)</>,
     typeof version === "number" && Number.isSafeInteger(version) && version > 0 && idsOf(run.refs.cardIds).length > 0 && <>결정 카드 v{version}</>,
   ].filter(Boolean);

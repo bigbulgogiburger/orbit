@@ -157,7 +157,7 @@ export async function startDaemon(o: { home: string; env?: NodeJS.ProcessEnv; po
     rmSync(join(home, STOP_FILE), { force: true });
     runStartupRecoveries(app);
     const reaped = reapRuns(app);
-    if (reaped.length > 0) log(`[orbit] 지난 실행에서 주인이 사라진 run ${reaped.length}건을 정리했어요`);
+    if (reaped.length > 0) log(`[orbit] 주인이 사라진 지난 실행 기록 ${reaped.length}건을 정리했어요`);
     syncProjects(app);
     sweepExpired(app);
     try {

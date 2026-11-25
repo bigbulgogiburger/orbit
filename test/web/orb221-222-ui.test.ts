@@ -46,7 +46,7 @@ test("ORB-222 새 대상 저장 성공 뒤에만 끝 화면으로 가고 새 마
 
 test("ORB-222 대상마다 '끄기'(전체 owner·잠금이면 못 누름), 꺼진 대상은 기본 목록에서 빠지고 '꺼진 대상' 접힘에 '다시 켜기'", () => {
   assert.match(src, /q\.data\.targets\.filter\(t=>!t\.archived\)\.map\(\(t,index\)=>/);
-  assert.match(src, /disabled=\{t\.settingsLocked\|\|!!q\.error\}[^>]*confirmLabel="끄기" onAct=\{\(\)=>api\("PATCH","\/api\/deploy\/targets\/"\+enc\(t\.id\),\{version:t\.version,archived:true\}\)\}/);
+  assert.match(src, /disabled=\{t\.settingsLocked\|\|!!q\.error\|\|rereading!==null\}[^>]*confirmLabel="끄기" onAct=\{\(\)=>api\("PATCH","\/api\/deploy\/targets\/"\+enc\(t\.id\),\{version:t\.version,archived:true\}\)\}/);
   assert.match(src, /<summary className="cursor-pointer text-sm font-medium">꺼진 대상 \{q\.data\.targets\.filter\(t=>t\.archived\)\.length\}개<\/summary>/);
   assert.match(src, /\{version:t\.version,archived:false\}\)\} after=\{reload\}>다시 켜기</);
   // 끄기 버튼은 설정 권한(canConfigure) 블록 안에만 있다.
@@ -99,7 +99,13 @@ test("FIN4 Jenkins setup shows the shared rule help and a valid, scrollable JSON
 
 test("FIN4 Jenkins setup points to the token field above and names repository credentials", () => {
   assert.match(wizard, /credentialField\("token", "API 토큰"[\s\S]*?<JenkinsGuide \/>/);
-  assert.match(TOKEN_HOW, /위 「API 토큰」 칸에 넣어 주세요\. 토큰은 시크릿 저장소에만 둬요\./);
+  assert.match(TOKEN_HOW, /위 「API 토큰」 칸에 넣어 주세요\./);
+  // 리뷰 C 낮음: 「토큰은 시크릿 저장소에만」은 로그인 단계 설명 한 곳에 남았어요 - 지운 단언 대신 그 자리를 못 박아요
+  assert.match(wizard, /\{step === 2 && <ConnectWizard steps=\{STEPS\} step=\{2\} title="Jenkins 에 로그인할 정보를 넣어 주세요" description="토큰은 시크릿 저장소에만 두고, 화면에는 저장 상태를 보여요\."/);
+  // #436: 토큰 만드는 길은 로그인 단계의 안내 띠 한 곳에서만 - 준비 안내 접힘(JenkinsGuide)에서 또 말하지 않는다
+  assert.equal((wizard.match(/\{TOKEN_HOW\}/g) ?? []).length, 1);
+  assert.doesNotMatch(src, /TOKEN_HOW|Add new Token/);
+  assert.doesNotMatch(wizard.replace("{TOKEN_HOW}", ""), /Add new Token/);
   const [repository] = checkLines([{ id: "repository-access", status: "unknown", required: false }]);
   assert.match(repository?.fix ?? "", /저장소 자격 증명\(Credentials\)/);
 });
@@ -112,7 +118,9 @@ test("FIN4 Jenkins guide can shrink inside the wizard while its Pipeline code sc
 test("FIN4 the checklist gives skipped app checks their own label and muted badge", () => {
   const [off, unknown] = checkLines([{ id: "artifact", status: "off", required: false }, { id: "artifact", status: "unknown", required: false }]);
   assert.equal(APP_CHECK_UNSET, "앱 확인 안 함(선택)");
-  assert.deepEqual(off, { id: "artifact", label: APP_CHECK_UNSET, state: "안 씀", tone: "muted", fix: null, required: false });
+  // #436: 표지가 '안 씀'을 말하니 이름은 칸 이름만 - 「○ 안 씀 · 앱 확인 안 함(선택)」처럼 같은 말을 두 번 하지 않는다
+  assert.deepEqual(off, { id: "artifact", label: "앱 확인 파일(선택)", state: "안 씀", tone: "muted", fix: null, required: false });
+  assert.doesNotMatch(off!.label, /안 함|안 씀/);
   assert.match(unknown!.state, /^여기서 못 봄/);
   assert.ok(unknown!.fix);
   assert.match(src, /\{c\.label\}\{c\.required\|\|c\.tone==="muted"\?"":" \(추천\)"\}/);
@@ -130,11 +138,11 @@ test("ORB-222 한 번도 쓰이지 않은 대상만 '완전히 지우기'(확인
   const { deployErrorText } = await import("../../ui/src/lib/deploy-text.ts");
   const fn = src.slice(src.indexOf("function DeleteTarget("), src.indexOf("function VerifyTarget("));
   assert.match(fn, /if\(t\.used\)return <span[^>]*>\{TARGET_KEEP_NOTE\}<\/span>;/, "쓰인 대상에 지우기 버튼을 보인다");
-  assert.match(fn, /disabled=\{t\.settingsLocked\|\|readFailed\} confirm=\{TARGET_DELETE_CONFIRM\} confirmLabel="완전히 지우기" onAct=\{\(\)=>del\("\/api\/deploy\/targets\/"\+enc\(t\.id\)\+"\?version="\+t\.version\)\}/);
+  assert.match(fn, /disabled=\{t\.settingsLocked\|\|readFailed\|\|rereading!==null\} confirm=\{TARGET_DELETE_CONFIRM\} confirmLabel="완전히 지우기" onAct=\{\(\)=>del\("\/api\/deploy\/targets\/"\+enc\(t\.id\)\+"\?version="\+t\.version\)\}/);
   // 켜진 대상 목록(설정 권한 블록 안)과 꺼진 대상 접힘 둘 다에 있다.
   const block = src.slice(src.indexOf("q.data!.canConfigure&&<details id={deployTargetEditorId(t.id)}"), src.indexOf("꺼진 대상 {"));
-  assert.match(block, /<DeleteTarget t=\{t\} reload=\{reload\} readFailed=\{!!q\.error\}\/>/);
-  assert.match(src, /다시 켜기<\/ActionButton>\}\{q\.data!\.canConfigure&&<DeleteTarget t=\{t\} reload=\{reload\} readFailed=\{!!q\.error\}\/>\}/);
+  assert.match(block, /<DeleteTarget t=\{t\} reload=\{reload\} readFailed=\{!!q\.error\} rereading=\{rereading\}\/>/);
+  assert.match(src, /다시 켜기<\/ActionButton>\}\{q\.data!\.canConfigure&&<DeleteTarget t=\{t\} reload=\{reload\} readFailed=\{!!q\.error\} rereading=\{rereading\}\/>\}/);
   for (const must of ["사용자 이름·토큰도 함께 지워져요", "되돌릴 수 없어요", "배포 카드나 배포 기록이 없는 대상만"]) assert.ok(TARGET_DELETE_CONFIRM.includes(must), must);
   assert.match(TARGET_KEEP_NOTE, /이력 보존/);
   assert.match(deployErrorText("TARGET_USED"), /끄기만/);

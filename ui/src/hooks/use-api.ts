@@ -3,7 +3,7 @@
 // React 가 폼 입력 상태를 따로 들고 있으므로, 다시 읽어도 쓰던 글은 지워지지 않는다.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, get } from "@/lib/api";
-import { changeStore, sessionChangeStore } from "@/lib/store";
+import { attentionChange, changeStore, deployChange, projectChange, sessionChangeStore } from "@/lib/store";
 
 /** refreshing: 보던 데이터를 둔 채 다시 읽는 중(ORB-208) - 처음 읽기(loading)와 따로. */
 // F5: reading 은 이 주소의 읽기가 아직 끝나지 않았다(오류 뒤 다시 읽는 중도), slow 는 그 읽기가 평소보다 오래 걸린다(배포 대상만), readAt 은 지금 보이는 data 를 읽은 시각.
@@ -92,6 +92,8 @@ export const DEPLOY_TARGETS_SLOW_MS = 8_000;
  * 넘으면 끊고 오류 + 「다시 읽기」. 서버는 끊긴 요청의 남은 대상을 읽지 않는다(src/web/api/deploy.ts).
  */
 export const DEPLOY_TARGETS_LIMIT_MS = 60_000;
+/** 60초 한도에 끊었을 때의 글 - '늦어요'는 아직 기다리는 것으로 읽혀서, 기다리기를 그만뒀다는 것을 말한다(#436 · 걷기 8 의 5). */
+export const DEPLOY_TARGETS_TIMEOUT_TEXT = "배포 대상 응답을 60초 기다렸지만 오지 않아 멈췄어요.";
 const reader = createReader(async (path) => {
   const order = nextReadOrder();
   const readAt = Date.now();
@@ -100,7 +102,7 @@ const reader = createReader(async (path) => {
     const data = deadline ? await get(path, deadline) : await get(path);
     return { data, readOrder: order, readAt };
   } catch (error) {
-    if (deadline?.aborted && !(error instanceof ApiError)) throw new Error("배포 대상 응답이 늦어요.");
+    if (deadline?.aborted && !(error instanceof ApiError)) throw new Error(DEPLOY_TARGETS_TIMEOUT_TEXT);
     throw error;
   }
 }, isHidden);
@@ -128,8 +130,21 @@ const activityChange = {
   },
 };
 
-export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number; attemptAt?: number; recheck: () => void } {
-  const signal = path === "/api/activity" ? activityChange : changeStore;
+type ApiResult<T> = ApiState<T> & { readAt?: number; attemptAt?: number; recheck: () => void };
+
+/**
+ * projectId: 그 프로젝트에 닿을 수 있는 알림 묶음에만 다시 읽는다(#433, 저장소 화면의 카드 · 판정 · 출처). 없으면 모든 변경에.
+ * 배포 대상 목록은 화면 전체가 한 상태를 같이 쓰고 늘 deployChange 로 읽는다(useSharedApi, ORB-436). 두 훅을 늘 같은 순서로 부르고 한쪽에는 null 을 준다.
+ */
+export function useApi<T>(path: string | null, projectId?: string): ApiResult<T> {
+  const sharedPath = path !== null && isDeployTargets(path) ? path : null;
+  const own = useOwnApi<T>(sharedPath === null ? path : null, projectId);
+  const shared = useSharedApi<T>(sharedPath);
+  return sharedPath === null ? own : shared;
+}
+
+function useOwnApi<T>(path: string | null, projectId?: string): ApiResult<T> {
+  const signal = projectId !== undefined ? projectChange(projectId) : path === "/api/activity" ? activityChange : path === "/api/attention" ? attentionChange : changeStore;
   const tick = useSyncExternalStore(signal.subscribe, signal.get, signal.get);
   const [result, setResult] = useState<{
     path: string | null; data: T | undefined; error: ApiError | Error | null; readOrder?: number; readAt?: number;
@@ -195,17 +210,118 @@ export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number;
   const reading = path !== null && inflight.path === path && inflight.settled < inflight.started;
   const refreshing = path !== null && data !== undefined && inflight.path === path && inflight.settled < inflight.started;
   const reloading = reading && inflight.settled < (inflight.manual ?? 0);
-  // 배포 대상 읽기가 늦으면(F5) 끊지 않고 '평소보다 오래 걸려요'만 알린다. 지금 도는 실제 요청의 시작부터 잰다.
-  const since = path !== null && reading && isDeployTargets(path) ? reader.since(path) : undefined;
+  const slow = useSlow(path !== null && reading && isDeployTargets(path) ? path : null);
+  return { data, error, loading: path !== null && data === undefined && error === null, refreshing, reading, reloading, slow, reload, readOrder, readAt,
+    attemptAt: inflight.path === path ? inflight.attemptAt : undefined, recheck };
+}
+
+/** 배포 대상 읽기가 늦으면(F5) 끊지 않고 '평소보다 오래 걸려요'만 알린다. 지금 도는 실제 요청의 시작부터 잰다. readingPath: 읽는 중인 배포 대상 주소, 아니면 null. */
+function useSlow(readingPath: string | null): boolean {
+  const since = readingPath !== null ? reader.since(readingPath) : undefined;
   const [, wake] = useState(0);
   useEffect(() => {
     if (since === undefined) return;
     const timer = setTimeout(() => wake((n) => n + 1), Math.max(0, since + DEPLOY_TARGETS_SLOW_MS - Date.now()));
     return () => clearTimeout(timer);
   }, [since]);
-  const slow = since !== undefined && Date.now() - since >= DEPLOY_TARGETS_SLOW_MS;
-  return { data, error, loading: path !== null && data === undefined && error === null, refreshing, reading, reloading, slow, reload, readOrder, readAt,
-    attemptAt: inflight.path === path ? inflight.attemptAt : undefined, recheck };
+  return since !== undefined && Date.now() - since >= DEPLOY_TARGETS_SLOW_MS;
+}
+
+/**
+ * 배포 대상 목록은 화면 전체가 주소마다 한 상태를 같이 쓴다(#436 · 걷기 8).
+ * 저장소 화면의 「이어서 배포」와 아래 배포 칸, 프로젝트 화면의 머리와 배포 칸이 같은 목록을 따로 읽으면
+ * 한쪽의 「다시 읽기」가 다른 쪽 오류를 풀지 않았고, 첫 읽기가 끊긴 뒤 한쪽은 다른 신호가 올 때까지 돌아오지 않았다.
+ * 그래서 읽은 값 · 오류 · 읽는 중 · 사람이 누른 다시 읽기 · 읽은 시각을 하나로 두고, 신호 하나에 읽기 한 번 · 「다시 읽기」 한 번에 요청 한 번이다.
+ * 마지막 자리가 떠나면 버린다 - 다시 오면 새로 읽고, 다른 프로젝트로 옮기면 사람이 누른 다시 읽기 표시도 같이 비워진다(D8-1).
+ */
+type SharedView = { data: unknown; error: ApiError | Error | null; readOrder?: number; readAt?: number; started: number; settled: number; manual: number; attemptAt?: number };
+type Shared = { view: SharedView; applied: number; tick: number | null; users: number };
+const EMPTY_VIEW: SharedView = { data: undefined, error: null, started: 0, settled: 0, manual: 0 };
+const shared = new Map<string, Shared>();
+const sharedListeners = new Map<string, Set<() => void>>();
+const notifyShared = (path: string) => { for (const notify of [...(sharedListeners.get(path) ?? [])]) notify(); };
+function publish(path: string, e: Shared, patch: Partial<SharedView>) {
+  e.view = { ...e.view, ...patch };
+  notifyShared(path);
+}
+/** 읽기 한 번 - 이 세대(e)가 아직 살아 있을 때만 결과를 넣는다. 늦게 끝난 옛 요청이 새 응답을 덮지 않는다(useOwnApi 와 같은 규칙). */
+function sharedRead(path: string, e: Shared, tick: number, kind: ReadKind) {
+  const started = e.view.started + 1;
+  publish(path, e, { started, manual: kind === "manual" ? started : e.view.manual, attemptAt: Date.now() });
+  const finish = (patch: Partial<SharedView> | null) => {
+    if (shared.get(path) !== e) return;
+    const settled = Math.max(e.view.settled, started);
+    // 다른 탭에서 로그인이 바뀐 옛 탭은 새 결과를 넣지 않는다(useOwnApi 와 같다). 401 은 화면 오류로 넣지 않는다.
+    const apply = patch !== null && started > e.applied && sessionChangeStore.get() === null;
+    if (apply) e.applied = started;
+    publish(path, e, apply ? { ...patch, settled } : { settled });
+  };
+  reader.read<{ data: unknown; readOrder: number; readAt: number }>(path, tick, kind).then(
+    (snapshot) => finish({ ...snapshot, error: null }),
+    (error: unknown) => finish(error instanceof ApiError && error.status === 401 ? null : { error: error instanceof Error ? error : new Error(String(error)) }),
+  );
+}
+
+function useSharedApi<T>(path: string | null): ApiResult<T> {
+  const signal = deployChange;
+  const tick = useSyncExternalStore(signal.subscribe, signal.get, signal.get);
+  const subscribe = useCallback((notify: () => void) => {
+    if (path === null) return () => {};
+    let set = sharedListeners.get(path);
+    if (set === undefined) sharedListeners.set(path, set = new Set());
+    const mine = set;
+    mine.add(notify);
+    return () => {
+      mine.delete(notify);
+      if (mine.size === 0 && sharedListeners.get(path) === mine) sharedListeners.delete(path);
+    };
+  }, [path]);
+  const snapshot = useCallback(() => (path === null ? EMPTY_VIEW : shared.get(path)?.view ?? EMPTY_VIEW), [path]);
+  const view = useSyncExternalStore(subscribe, snapshot, snapshot);
+  // 이 자리가 화면에 있는 동안 그 주소의 상태를 붙든다. 마지막 자리가 떠나면 버린다(StrictMode 의 효과 재시작도 새 세대 - 같은 요청은 나눠 쓴다).
+  useEffect(() => {
+    if (path === null) return;
+    let e = shared.get(path);
+    if (e === undefined) shared.set(path, e = { view: EMPTY_VIEW, applied: 0, tick: null, users: 0 });
+    e.users++;
+    const mine = e;
+    return () => {
+      mine.users--;
+      if (mine.users === 0 && shared.get(path) === mine) {
+        shared.delete(path);
+        notifyShared(path);
+      }
+    };
+  }, [path]);
+  // 처음 붙은 자리가 읽고, 신호 하나에는 먼저 본 자리가 한 번만 읽는다. 뒤에 붙은 자리는 이미 읽은(읽는) 값을 같이 쓴다.
+  useEffect(() => {
+    if (path === null) return;
+    const e = shared.get(path);
+    if (e === undefined) return;
+    if (e.tick === null) {
+      e.tick = tick;
+      sharedRead(path, e, tick, "mount");
+    } else if (tick > e.tick) {
+      e.tick = tick;
+      sharedRead(path, e, tick, "signal");
+    }
+  }, [path, tick]);
+  // 사람이 누른 다시 읽기는 늘 새 요청(진행 중이면 끝난 뒤 한 번 더). 어느 자리에서 눌러도 모든 자리가 같이 바뀐다.
+  const reload = useCallback(() => {
+    const e = path === null ? undefined : shared.get(path);
+    if (path !== null && e !== undefined) sharedRead(path, e, signal.get(), "manual");
+  }, [path, signal]);
+  // 배경 확인은 도는 요청을 같이 쓴다(useOwnApi 의 recheck 와 같다).
+  const recheck = useCallback(() => {
+    const e = path === null ? undefined : shared.get(path);
+    if (path !== null && e !== undefined) sharedRead(path, e, signal.get(), "mount");
+  }, [path, signal]);
+  const reading = path !== null && view.settled < view.started;
+  const data = view.data as T | undefined;
+  const slow = useSlow(reading ? path : null);
+  return { data, error: view.error, loading: path !== null && data === undefined && view.error === null,
+    refreshing: reading && data !== undefined, reading, reloading: reading && view.settled < view.manual, slow,
+    reload, readOrder: view.readOrder, readAt: view.readAt, attemptAt: view.attemptAt, recheck };
 }
 
 /** 30초마다 다시 그려 "3분 전" 같은 상대 시각을 맞춘다. */

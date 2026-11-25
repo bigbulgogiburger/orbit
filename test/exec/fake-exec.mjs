@@ -1,6 +1,6 @@
 // 시험용 가짜 docker·ssh(테스트 파일이 아니라 돌지 않는다). 받은 인자를 기록하고, 정해진 대로 흉내 낸다.
 // 사용: node fake-exec.mjs <docker|ssh|taskkill> <설정 JSON 경로> [실제 인자...]   (bin 폴더의 docker·ssh·taskkill(.exe) 가 이렇게 부른다)
-// 설정: { log, docker: { version, down, defaultDown, exitWith, rmFails, tamperGit, plantGit, makeGit, contexts, contextDelayMs, contextListArray, sawEnv }, ssh: { map: [[원격 앞머리, 이 PC 폴더]...], fail, home, hangOn, failOn } }
+// 설정: { log, docker: { version, down, defaultDown, exitWith, rmFails, tamperGit, plantGit, makeGit, contexts, contextDelayMs, contextListArray, sawEnv }, ssh: { map: [[원격 앞머리, 이 PC 폴더]...], fail, home, hangOn, failOn, noGit } }
 //  · docker [--context <c>] … - 앞머리 --context 는 기록만 하고 벗긴다. contexts: {이름: 엔진 주소} - `context inspect <c> --format …` 이 그 주소를 답한다(없으면 실패).
 //    defaultDown: default 엔진(/var/run/docker.sock)만 없다 - 다른 context 의 version 은 답한다(맥 Docker Desktop 흉내, ORB-249).
 //    `context ls --format json` 은 default(unix:///var/run/docker.sock)와 contexts 를 한 줄에 하나씩(docker 28) - contextListArray 면 배열 하나(옛 판).
@@ -152,6 +152,11 @@ if (tool === "docker") {
   if (typeof s.failure === "string") {
     process.stderr.write(s.failure + "\n");
     process.exit(255);
+  }
+  // noGit: 서버에 git 이 없는 흉내 - 로그인 셸이 명령을 못 찾으면 127 로 끝난다(MD8 시연 서버).
+  if (s.noGit === true && remoteCmd[0] === "git") {
+    process.stderr.write("bash: line 1: git: command not found\n");
+    process.exit(127);
   }
   if (s.fail === true || (typeof s.failOn === "string" && remoteCmd.includes(s.failOn))) {
     process.stderr.write(`ssh: connect to host ${argv[i]} port 22: Connection refused\n`);

@@ -42,7 +42,7 @@ export function parseArgs(args: readonly string[], spec: Spec): Parsed {
       const v = eq !== -1 ? a.slice(eq + 1) : args[++i];
       if (v === undefined || v === "") throw new UsageError(`--${name} 값이 없다`);
       // 다음 옵션을 값으로 먹지 않는다. 값이 -- 로 시작해야 하면 --${name}=값 꼴로 쓴다.
-      if (eq === -1 && v.startsWith("--")) throw new UsageError(spec.hideInput ? `--${name} 값을 적어 주세요` : `--${name} 값이 없다(다음 옵션 ${v} 이 따라온다)`);
+      if (eq === -1 && v.startsWith("--")) throw new UsageError(spec.hideInput ? `--${name} 값을 적어 주세요` : `--${name} 값이 없어요. 값 자리에 다음 옵션 ${v} 이 왔어요`);
       out.flags[name] = v;
     } else throw new UsageError(spec.hideInput ? `${i + 1}번째 인자의 옵션을 확인해 주세요` : `모르는 옵션: ${a}`);
   }

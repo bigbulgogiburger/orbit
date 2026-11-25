@@ -247,7 +247,7 @@ export function expireIfStale(store: Store, cardId: string, current: Current, no
 // ── 접수 ──
 
 export type ReceiveCode = "NO_CARD" | "NO_VERSION" | "CORRUPT" | "NOT_LATEST" | "EXPIRED" | "STALE" | "VIEW_CHANGED" | "BAD_ANSWER" | "ALREADY_ANSWERED";
-export const VIEW_CHANGED_MESSAGE = "답하는 사람이 본 화면이 발급 때 화면과 달라요(그새 검사·AI 리뷰 같은 증거가 바뀜). 새 카드 버전을 발급받아 다시 보세요";
+export const VIEW_CHANGED_MESSAGE = "답하는 사람이 본 화면이 발급 때와 달라요. 그새 검사나 AI 리뷰 같은 증거가 바뀌었어요. 새 카드 버전을 발급받아 다시 보세요";
 export type Refusal = { ok: false; code: ReceiveCode; message: string; reason?: StaleReason };
 
 export type ReceiveOptions = {
@@ -286,14 +286,14 @@ export function receiveAnswer(store: Store, o: ReceiveOptions): { ok: true; even
     return refuse("STALE", `카드를 발급한 뒤 변경이 바뀌었어요(${f.reason}). 새 버전을 발급받아 주세요`, f.reason);
   }
   if (v.stored === null || v.stored.hash !== o.seenViewHash) return refuse("VIEW_CHANGED", VIEW_CHANGED_MESSAGE);
-  if (!v.issued.options.includes(o.answer)) return refuse("BAD_ANSWER", `선택지에 없는 답이에요: ${o.answer} (선택지: ${v.issued.options.join(", ")})`);
-  if (v.answer !== null) return refuse("ALREADY_ANSWERED", "이 카드 버전은 이미 처리됐어요(답이 한 건 있어요). 마음을 바꾸려면 새 버전을 발급받아 주세요");
+  if (!v.issued.options.includes(o.answer)) return refuse("BAD_ANSWER", `선택지에 없는 답이에요: ${o.answer}. 고를 수 있는 답: ${v.issued.options.join(", ")}`);
+  if (v.answer !== null) return refuse("ALREADY_ANSWERED", "이 카드 버전에는 이미 답이 있어요. 마음을 바꾸려면 새 버전을 발급받아 주세요");
   const event: AnswerEvent = { schemaVersion: 0, type: "answer-received", cardId: rec.cardId, cardVersion: v.version, target: v.issued.target, answer: o.answer, by: o.by, channel: o.channel, at: o.now.toISOString(), adapter: null };
   parseDecisionEvent(event);
   o.beforeWrite?.();
   if (!exclusiveWrite(fileOf(store, rec.cardId, v.version, "answer"), jsonText(event), o.link)) {
     const seen = loadCard(store, rec.cardId)?.versions.find((x) => x.version === v.version)?.answer;
-    return refuse("ALREADY_ANSWERED", seen === undefined || seen === null ? "이 카드 버전은 이미 처리 중이에요(접수하다 멈춘 표식 .claim 이 남았을 수 있어요)" : "이 카드 버전은 방금 다른 쪽에서 먼저 처리됐어요(이미 처리됨)");
+    return refuse("ALREADY_ANSWERED", seen === undefined || seen === null ? "이 카드 버전은 이미 처리 중이에요. 접수하다 멈춘 표식 .claim 이 남았을 수 있어요" : "이 카드 버전은 방금 다른 쪽에서 먼저 처리됐어요");
   }
   // 확인과 기록 사이에 새 카드 버전이 나왔을 수 있다 - 기록은 대체된 버전의 이력으로 남고 게이트는 무시하지만, 호출자에게는 정직하게 알린다.
   const after = loadCard(store, rec.cardId);

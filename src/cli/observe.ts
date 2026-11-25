@@ -11,14 +11,14 @@ import { registerCommand } from "./registry.ts";
 
 const USAGE = `  orbit observe source add --config <JSON 파일>       공개 설정만; 비밀 인증은 별도 시크릿 저장소 입력
   orbit observe source secret set|clear <id> --field password|key|passphrase|access-id|secret-key
-                                                     숨김 입력 또는 표준 입력(키는 PEM 여러 줄); 값 인자 금지
+                                                     숨김 입력 또는 표준 입력, 키는 PEM 여러 줄도 받음; 값 인자 금지
   orbit observe source list|probe|scan-host|remove [id] [--json]
-  orbit observe source scan-host <id> --expect <SHA256:…> (알고 있는 지문과 같을 때만 바로 저장, 다르면 막음)
-  orbit observe source confirm-host <id> --fingerprint <SHA256:…> (사람이 터미널에서 확인)
-  orbit observe source configure <id> [--ssh-path <절대 경로>] [--sudo on|off] (전체 owner)
+  orbit observe source scan-host <id> --expect <SHA256:…>   알고 있는 지문과 같을 때만 바로 저장하고 다르면 막음
+  orbit observe source confirm-host <id> --fingerprint <SHA256:…>   사람이 터미널에서 확인
+  orbit observe source configure <id> [--ssh-path <절대 경로>] [--sudo on|off]   전체 owner 만
   orbit observe tick [--json]                          고정 읽기 명령 한 바퀴
   orbit observe action list <source-id>
-  orbit observe action set <source-id> --name <이름> --kind systemctl-restart|docker-restart --target <이름> (전체 owner)`;
+  orbit observe action set <source-id> --name <이름> --kind systemctl-restart|docker-restart --target <이름>   전체 owner 만`;
 export async function observeSecretCommand(app: App, op: "set" | "clear", id: string, field: SecretField, personId: string, io: Io, readValue = () => readSecretLine(process.stdin, io.err, { pem: field === "key" })): Promise<number> {
   if (!isId(id) || !id.startsWith("obs-")) throw new OrbitError("BAD_INPUT", "모니터링 소스 번호가 올바르지 않아요");
   if (io.env.ORBIT_BRAIN !== undefined || io.env.ORBIT_CHECK !== undefined) throw new OrbitError("FORBIDDEN", "모니터링 인증은 사람이 직접 입력하세요");
@@ -33,7 +33,7 @@ registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) 
   if (!sub || !["source", "tick", "action"].includes(sub)) throw new UsageError("observe source|tick|action 을 고르세요");
   if (sub === "source" && rest[0] === "secret") {
     const [, op, id, flag, field] = rest;
-    if ((op !== "set" && op !== "clear") || !isId(id) || !id.startsWith("obs-") || rest.length !== 5 || flag !== "--field" || !SECRET_FIELDS.includes(field as SecretField)) throw new UsageError("사용법: observe source secret set|clear <id> --field <칸> - 비밀 값은 인자로 받지 않는다");
+    if ((op !== "set" && op !== "clear") || !isId(id) || !id.startsWith("obs-") || rest.length !== 5 || flag !== "--field" || !SECRET_FIELDS.includes(field as SecretField)) throw new UsageError("사용법: observe source secret set|clear <id> --field <칸>. 비밀 값은 인자로 받지 않아요");
     const app = openApp(home, io.env);
     try { return await observeSecretCommand(app, op, id, field as SecretField, localPerson(app).id, io); }
     finally { app.db.close(); }

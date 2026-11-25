@@ -126,8 +126,8 @@ function commandFor(app: App, p: Project, kind: RoutineKind, v: unknown): string
     return null;
   }
   const name = text(v, "명령 이름", { max: 32 });
-  if (!CMD_NAME.test(name)) throw new OrbitError("BAD_INPUT", "명령 이름은 고정 정책의 commands[].name 모양이에요(소문자·숫자·-)");
-  if (!pinnedCommands(app, p).includes(name)) throw new OrbitError("BAD_INPUT", `고정한 정책에 없는 명령이에요: ${name} - 'orbit policy pin' 으로 고정한 정책의 명령만 쓸 수 있어요(임의 셸 금지)`);
+  if (!CMD_NAME.test(name)) throw new OrbitError("BAD_INPUT", "명령 이름은 고정 정책의 commands[].name 모양이에요. 소문자와 숫자, - 만 써요");
+  if (!pinnedCommands(app, p).includes(name)) throw new OrbitError("BAD_INPUT", `고정한 정책에 없는 명령이에요: ${name}. 'orbit policy pin' 으로 고정한 정책의 명령만 쓸 수 있어요. 아무 셸 명령이나 돌리지 않아요`);
   return name;
 }
 

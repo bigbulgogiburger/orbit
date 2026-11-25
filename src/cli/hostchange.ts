@@ -15,11 +15,11 @@ import { hostGaps } from "../web/provenance.ts";
 import { EXIT, type Io, UsageError, missingArgument, oneLine, parseArgs, short, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
-const USAGE = `  orbit change add <트래커 id> <번호|주소> [--json]   바깥 변경(PR·MR) 받기 - 그 트래커의 저장소 것만, 호스트에 읽기만 묻는다
+const USAGE = `  orbit change add <트래커 id> <번호|주소> [--json]   바깥 변경을 받아요. GitHub PR 이나 GitLab MR 중 그 트래커 저장소의 것만 받아요. 호스트에는 읽기만 물어요
   orbit change list [--tracker id] [--project id] [--json]
-  orbit change show <바깥 변경 id> [--json]          묶인 범위·호스트 보고·빠졌을 수 있는 것
-  orbit change refresh <바깥 변경 id> [--json]       다시 읽기(사람이 칠 때만)
-  orbit change remove <바깥 변경 id>                 지우기(이 PC 기록만)`;
+  orbit change show <바깥 변경 id> [--json]          묶인 범위와 호스트 보고, 빠졌을 수 있는 것을 봐요
+  orbit change refresh <바깥 변경 id> [--json]       다시 읽어요. 사람이 칠 때만 돼요
+  orbit change remove <바깥 변경 id>                 이 PC 기록만 지워요`;
 
 const RESULT_MARK: Record<string, string> = { passed: "✓ 성공", failed: "✕ 실패", "not-run": "- 안 돎", unknown: "? 모름" };
 const STATE_TEXT: Record<HostChange["state"], string> = { open: "열림", closed: "닫힘", merged: "머지됨", unknown: "상태 모름" };
@@ -47,7 +47,7 @@ function detail(hc: HostChange): string {
       : `  이 PC: ${hc.bound.repoName} 범위 ${short(hc.bound.base)}..${short(hc.head ?? "")} · tree ${short(hc.bound.headTree)}${hc.bound.baseFrom === "local" ? " · ⚠ base 는 이 PC branch 로 구함(호스트 범위와 다를 수 있음)" : ""}`,
   );
   if (hc.fetchHint !== null) out.push(`  직접 받으려면(Orbit 은 받아 오지 않는다): ${hc.fetchHint}`);
-  out.push("  호스트 보고(읽기만 - 승인이 아니다):");
+  out.push("  호스트 보고는 읽어 오기만 했어요. 승인이 아니에요:");
   if (hc.evidence.length === 0) out.push("    (없음)");
   for (const r of hc.evidence) out.push(`    ${RESULT_MARK[r.result] ?? r.result}  ${oneLine(r.scope[0] ?? "?", 80)}  [${r.adapter === undefined || r.adapter === null ? "?" : `${r.adapter.host} ${r.adapter.tool}`}]`);
   out.push("  빠졌을 수 있는 것:");
@@ -102,7 +102,7 @@ async function changeMain(sub: string | undefined, rest: readonly string[], io: 
       }
       case "remove": {
         removeHostChange(app, need(0, "바깥 변경 id"), actor);
-        show({ ok: true }, "지웠다(이 PC 기록만 - 호스트는 그대로)");
+        show({ ok: true }, "이 PC 의 기록만 지웠어요. 호스트는 그대로예요");
         return EXIT.ok;
       }
     }

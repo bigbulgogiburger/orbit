@@ -16,6 +16,7 @@ export type SkillFileRole = "skill" | "evals" | "reference" | "code" | "asset" |
 export type SkillFile = { path: string; content: string; size: number; sha256: string; role: SkillFileRole };
 // Agent Skills 규격(agentskills.io/specification)의 머리말 키. allowed-tools 는 글로 보관만 하고 어떤 권한도 주지 않는다.
 const HEAD_KEYS = ["name", "description", "compatibility", "license", "allowed-tools", "metadata"];
+const HEAD_KEYS_TEXT = "받는 키는 name, description, license, compatibility, allowed-tools 와 metadata 예요";
 const CODE_EXT = /\.(?:py|pyw|sh|bash|zsh|fish|ps1|psm1|bat|cmd|vbs|js|mjs|cjs|ts|mts|cts|jsx|tsx|rb|pl|php|lua|go|rs|java|kt|swift|c|cc|cpp|h|hpp|cs|r|jl|exe|dll|so|dylib)$/i;
 /** 규격은 아무 파일·폴더나 허용한다. 실행 코드(scripts/·실행 확장자·#!)와 assets/ 는 자료로 붙이지 않고, 폴더 안 문서 글만 참고 글이다. */
 export function skillFileRole(path: string, content = ""): SkillFileRole {
@@ -43,7 +44,7 @@ function yamlScalar(raw: string): string {
     if (!/^'(?:[^']|'')*'$/.test(v)) bad("YAML 작은따옴표 값을 읽지 못했어요");
     value = v.slice(1, -1).replace(/''/g, "'");
   } else {
-    if (v === "" || /^[\[\]{}&*!|>@`%?,:#-]/.test(v) || /:\s|\s#/.test(v) || /^(?:null|true|false|~|[-+]?\d+(?:\.\d+)?)$/i.test(v)) bad("YAML 값은 한 줄 문자열이어야 해요(여러 줄·앵커·태그 불가)");
+    if (v === "" || /^[\[\]{}&*!|>@`%?,:#-]/.test(v) || /:\s|\s#/.test(v) || /^(?:null|true|false|~|[-+]?\d+(?:\.\d+)?)$/i.test(v)) bad("YAML 값은 한 줄 문자열이어야 해요. 여러 줄 값이나 앵커, 태그는 쓸 수 없어요");
     value = v;
   }
   if (typeof value !== "string") bad("YAML 값은 문자열이어야 해요");
@@ -56,10 +57,11 @@ function yamlScalar(raw: string): string {
  */
 function unknownHeadKey(name: string, env: NodeJS.ProcessEnv): never {
   const raw = (name.length > 40 ? `${name.slice(0, 40)}…` : name).replace(/[^\p{L}\p{N}_.…-]/gu, "?");
-  let key = raw;
+  let key: string | null = raw;
   // 자르기 전 전체 키를 실제 환경 비밀로도 본다 - JSON 머리말은 \u 로 감춘 비밀이 해석 뒤에야 드러난다(묶음 리뷰).
-  try { noSecrets(name, env, ""); noSecrets(raw, env, ""); } catch { key = "(비밀처럼 보여 이름은 가렸어요)"; }
-  bad(`머리말에 받지 않는 키가 있어요: ${key} - 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요`);
+  try { noSecrets(name, env, ""); noSecrets(raw, env, ""); } catch { key = null; }
+  const head = key === null ? "머리말에 받지 않는 키가 있어요. 비밀처럼 보여서 키 이름은 가렸어요" : `머리말에 받지 않는 키가 있어요: ${key}`;
+  bad(`${head}. ${HEAD_KEYS_TEXT}`);
 }
 
 /** 1줄 문자열 값 + metadata(같은 깊이로 들여 쓴 '키: 값' 한 단)만인 YAML 부분집합. JSON 인용 또는 YAML 작은따옴표, 평문만 받는다. */
@@ -71,7 +73,7 @@ function yamlHead(raw: string, env: NodeJS.ProcessEnv): Record<string, string | 
     if (line.trim() === "" || /^#/.test(line)) continue;
     const m = /^([a-z-]+):[ \t]*(.*)$/.exec(line);
     const key = /^([^:\s]+):/.exec(line)?.[1] ?? "";
-    if (m === null && key === "") bad("머리말 줄은 '키: 값' 모양이어야 해요 - 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요");
+    if (m === null && key === "") bad(`머리말 줄은 '키: 값' 모양이어야 해요. ${HEAD_KEYS_TEXT}`);
     if (m === null || !HEAD_KEYS.includes(m[1]!)) unknownHeadKey(key, env);
     if (Object.hasOwn(out, m[1]!)) bad(`머리말에 같은 키가 두 번 있어요: ${m[1]} - 키마다 한 번만 적어 주세요`);
     if (m[1] !== "metadata") { out[m[1]!] = yamlScalar(m[2]!); continue; }
@@ -90,7 +92,7 @@ function yamlHead(raw: string, env: NodeJS.ProcessEnv): Record<string, string | 
 }
 
 function normalizedText(raw: unknown, path: string, env: NodeJS.ProcessEnv, max: number): string {
-  if (typeof raw !== "string") bad(`${path}: UTF-8 글 파일만 받아요(바이너리 불가)`);
+  if (typeof raw !== "string") bad(`${path}: UTF-8 글 파일만 받아요. 바이너리 파일은 안 돼요`);
   // JS 입력의 짝 없는 surrogate 도 UTF-8 왕복에서 손실되므로 거절한다.
   if (Buffer.from(raw, "utf8").toString("utf8") !== raw) bad(`${path}: 온전한 UTF-8 글이 아니에요`);
   const t = raw.replace(/\r\n/g, "\n");
@@ -228,12 +230,12 @@ export function readSkillPackage(path: string, env: NodeJS.ProcessEnv): SkillPac
   let total = 0;
   const read = (file: string, rel: string): void => {
     const st = lstatSync(file);
-    if (st.isSymbolicLink() || !st.isFile()) bad(`${rel}: 글 파일만 받아요(링크·정션 불가)`);
+    if (st.isSymbolicLink() || !st.isFile()) bad(`${rel}: 글 파일만 받아요. 링크나 정션은 안 돼요`);
     if (st.size > (rel === "SKILL.md" ? MAX_SKILL_BYTES : MAX_FILE_BYTES) || entries.length >= MAX_PACKAGE_FILES || total + st.size > MAX_PACKAGE_BYTES) bad("꾸러미 파일 수·바이트 한도를 넘었어요");
     const bytes = readFileSync(file);
     total += bytes.length;
     let content: string;
-    try { content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); } catch { bad(`${rel}: 온전한 UTF-8 글 파일이 아니에요(바이너리 불가)`); }
+    try { content = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes); } catch { bad(`${rel}: 온전한 UTF-8 글 파일이 아니에요. 바이너리 파일은 안 돼요`); }
     entries.push({ path: rel, content });
   };
   const walk = (dir: string, prefix: string): void => {

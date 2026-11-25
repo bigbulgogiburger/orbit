@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { DecidePanel, type OneActChoice } from "@/components/one-act";
 import { useApi, useNow } from "@/hooks/use-api";
 import { enc, type ApiError } from "@/lib/api";
-import { effectText, reasonText } from "@/lib/card-text";
+import { effectText, reasonText, timeConfirmText } from "@/lib/card-text";
 import { applyRoleBlock } from "@/lib/decision";
 import { ANSWER, recommendLine } from "@/lib/labels";
 import { approvalAction, approvalDecisionWhy, ESTOP_DECISION_REASON, observeBudgetBlock, type ObserveBudgetPolicy } from "@/lib/one-act-card";
@@ -74,7 +74,7 @@ export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, 
   } : observe ? {
     label: "한 번 실행", title: "지금 서버에서 한 번 실행할까요?", body: "서버 명령 실행은 되돌릴 수 없어요.",
   } : timeConfirm ? {
-    label: "확정", title: "공수 기록을 확정할까요?", body: "확정한 공수 기록은 고칠 수 없어요.",
+    label: "확정", title: "공수 기록을 확정할까요?", body: `${timeConfirmText(card.payload, card.status === "answered" ? card.answeredBy : session?.person.id, session?.person.id)}확정한 공수 기록은 고칠 수 없어요.`,
   } : undefined;
   const execLabel = observe ? "지금 한 번 실행" : "";
   const primaryLabel = card.status === "answered" ? "이어서 적용"

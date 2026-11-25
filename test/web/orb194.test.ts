@@ -161,7 +161,8 @@ test("ORB-194-C: 칸 맨 위는 합친 상태를 먼저 보이고(merge commit·
   assert.match(s, /\{merged \? \(\s*<details(?![^>]*\bopen\b)[^>]*>\s*<summary[^>]*>[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*\) : nothing \? \([\s\S]*?<details(?![^>]*\bopen\b)[^>]*data-testid="nothing-to-merge"[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*<\/>\s*\) : \(\s*warnings\s*\)\}/);
   assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, false, settling\);/);
   assert.match(s, /disabled=\{!mergeReady\}/, "merge 버튼이 현재 판정에 연결된다");
-  const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(s)?.[1] ?? "";
+  // 병합 기록이 있을 때 접는 칸의 제목 - 판정 코드 접힘(ORB-436, 그보다 위에 있다)이 아니라 {merged ? ( 뒤의 첫 접힘
+  const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(s.slice(s.indexOf("{merged ? (")))?.[1] ?? "";
   assert.match(summary, /합친 뒤에 남은 안내/);
 });
 

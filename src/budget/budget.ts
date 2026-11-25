@@ -404,8 +404,8 @@ function notifyUnknownUsage(app: App, b: Budget, u: ReturnType<typeof usageOfBud
     projectId: scopeProjectId(app, b),
     kind: "budget",
     severity: "warn",
-    title: `${scopeName(app, b)}: 사용량을 모르는 run 이 있어 토큰 예산이 새 위임을 막아요`,
-    body: `사용량을 모르는 run 은 0 토큰으로 치지 않아요 - 기다려도 이번 집계 기간이 끝나는 ${windowEndText(u)} 전에는 풀리지 않아요. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요.`,
+    title: `${scopeName(app, b)}: 사용량을 모르는 실행이 있어 토큰 예산이 새 위임을 막아요`,
+    body: `사용량을 모르는 실행은 0 토큰으로 치지 않아요. 그래서 기다려도 이번 집계 기간이 끝나는 ${windowEndText(u)} 전에는 풀리지 않아요. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요.`,
     ref: "#/budget",
     dedupeKey: `budget:${b.id}:${u.windowKey}:unknown-usage`,
   });
@@ -421,7 +421,7 @@ function hardReached(app: App, b: Budget, u: ReturnType<typeof usageOfBudget>, n
       kind: "budget",
       severity: "urgent",
       title: `${scopeName(app, b)}: 예산 한도에 닿아 새 위임을 멈췄어요`,
-      body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} - 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}. ${what === null ? "승인 카드에서 한도를 올리고 재개할 수 있어요." : `${what}을 모르는 run 이 이번 집계 기간에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 - ${stuckTail(b, u)}.`}`,
+      body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} - 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}. ${what === null ? "승인 카드에서 한도를 올리고 재개할 수 있어요." : `${what}을 모르는 실행이 이번 집계 기간에 있어서 지금은 한도를 올리는 카드도 적용되지 않아요. ${stuckTail(b, u)}.`}`,
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${wk}:hard:${incident.id}`,
     });
@@ -478,7 +478,7 @@ export function evaluateBudget(app: App, b: Budget, now: Date): void {
         projectId: pid,
         kind: "budget",
         severity: "urgent",
-        title: `${scopeName(app, b)}: 예산 한도를 넘었어요(알림만 하는 정책)`,
+        title: `${scopeName(app, b)}: 예산 한도를 넘었어요. 알림만 하는 정책이에요`,
         body: `${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]} - 사용 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)}. 이 정책은 멈추지 않고 알리기만 해요.`,
         ref: "#/budget",
         dedupeKey: `budget:${b.id}:${wk}:over`,
@@ -534,7 +534,7 @@ export function resolveAfterRepair(app: App, now: Date): number {
       kind: "budget",
       severity: "info",
       title: `${scopeName(app, b)}: 원장을 바로잡아 예산 멈춤이 풀렸어요`,
-      body: `모델을 쓰지 않은 run(모니터링 읽기·배포)이 예산 사용량으로 잘못 세어져 있었어요. 바로잡은 사용량은 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)} 이에요.`,
+      body: `모니터링 읽기나 배포처럼 모델을 쓰지 않은 실행이 예산 사용량에 잘못 들어가 있었어요. 바로잡은 사용량은 ${fmtMetric(b.metric, u.used)} / 한도 ${fmtMetric(b.metric, b.limit)} 이에요.`,
       ref: "#/budget",
       dedupeKey: `budget:${b.id}:${inc.windowKey}:ledger-fix:${inc.id}`,
     });
@@ -630,7 +630,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
     const open = openHardNow(app, b, now);
     // 모르는 값이 창에 있으면 카드로도 못 푼다 - 될 수 없는 길을 안내하지 않는다.
     const what = unknownInWindow(b, u);
-    const stuck = what === null ? null : `${what}을 모르는 run 이 이번 집계 기간에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 - ${stuckTail(b, u)}`;
+    const stuck = what === null ? null : `${what}을 모르는 실행이 이번 집계 기간에 있어서 지금은 한도를 올리는 카드도 적용되지 않아요. ${stuckTail(b, u)}`;
     if (open !== null) {
       ensureRaiseCard(app, open);
       const kept = keptStopped(app, open);
@@ -651,7 +651,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
       notifyUnknownUsage(app, b, u);
       return no(
         "BUDGET_UNKNOWN_USAGE",
-        `사용량을 모르는 run ${u.unknownUsage}건이 이번 집계 기간에 있어 토큰 사용량을 셀 수 없어요(${label(b)}). 0 으로 치지 않아서 집계 기간이 끝나는 ${windowEndText(u)} 전에는 풀리지 않아요. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요`,
+        `사용량을 모르는 실행 ${u.unknownUsage}건이 이번 집계 기간에 있어 토큰 사용량을 셀 수 없어요(${label(b)}). 0 으로 치지 않아서 집계 기간이 끝나는 ${windowEndText(u)} 전에는 풀리지 않아요. 지금 돌리려면 이 예산을 '알림만'으로 바꾸거나 토큰 대신 실행 횟수·걸린 시간 예산을 쓰세요`,
       );
     }
   }
@@ -663,9 +663,9 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
     const u = usage.get(b.id) as ReturnType<typeof usageOfBudget>;
     const pending = unsettledRuns(app, refOf(b), exclude).length;
     if (b.metric === "runs") {
-      if (u.used + pending + thisRun > b.limit) return no("BUDGET_RESERVED", `도는 run 까지 세면 실행 횟수 한도가 차요(${label(b)}: 사용 ${u.used} + 도는 ${pending} + 이번 ${thisRun} > ${b.limit})`);
+      if (u.used + pending + thisRun > b.limit) return no("BUDGET_RESERVED", `지금 도는 실행까지 세면 실행 횟수 한도가 차요(${label(b)}: 사용 ${u.used} + 도는 ${pending} + 이번 ${thisRun} > ${b.limit})`);
     } else if (pending > 0) {
-      return no("BUDGET_UNSETTLED", `정산 안 된 run 이 있어 ${METRIC_LABEL[b.metric]} 사용량을 몰라요(${label(b)}) - 끝나 원장에 들어간 뒤 다시 시도하세요`);
+      return no("BUDGET_UNSETTLED", `정산 안 된 실행이 있어 ${METRIC_LABEL[b.metric]} 사용량을 몰라요(${label(b)}). 실행이 끝나 원장에 들어간 뒤 다시 시도하세요`);
     }
   }
   return { ok: true };
@@ -722,7 +722,7 @@ registerApprovalKind("budget-raise", {
     run(app.db, "UPDATE budget_incidents SET resolved_at = ?, resolved_by = ?, resolution = 'raised', approval_id = ? WHERE id = ? AND resolved_at IS NULL", at, actor, a.id, p.incidentId);
     audit(app, actor, "budget.raise", b.id, { from: b.limit, to: p.newLimit, incidentId: p.incidentId, approvalId: a.id });
     app.bus.emit("budget", { id: b.id, projectId: scopeProjectId(app, b) ?? undefined });
-    return `한도를 올리고(새 한도: ${fmtMetric(b.metric, p.newLimit)}) 이 예산의 멈춤을 풀었어요`;
+    return `한도를 올리고 이 예산의 멈춤을 풀었어요. 새 한도는 ${fmtMetric(b.metric, p.newLimit)} 예요`;
   },
 });
 

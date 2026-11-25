@@ -21,7 +21,7 @@ export async function sshWorld(){
   let target=await createTarget(w.app,{name:"SSH Jenkins",projectId:w.project.id,endpoint,job:"release",transport:{kind:"ssh-tunnel",sourceId:s.id},parameters:{}},w.owner.id);
   await setSecret(w.app,target.id,"username","jenkins-user",w.owner.id);await setSecret(w.app,target.id,"token",TOKEN,w.owner.id);
   target=await verifyTarget(w.app,target.id,getTarget(w.app,target.id).version,w.owner.id,deploymentTransport);
-  const card=()=>requestCard(w.app,target.id,{root:w.root,branch:w.branch,remote:"origin",reason:"fixture SSH deploy",parameters:{}},w.owner.id,deploymentTransport);
+  const card=()=>requestCard(w.app,target.id,{root:w.root,branch:w.branch,remote:"origin",reason:"fixture SSH deploy",parameters:{},expectedCommit:w.head()},w.owner.id,deploymentTransport);
   return {...w,target,sourceId:s.id,card,transport:deploymentTransport,rawTransport:w.transport,changeHost,counts:()=>({opens,closes,auth:w.state.auth.length,posts:w.state.posts}),close:async()=>{provider.open=open;await w.close();}};
  }catch(e){provider.open=open;await w.close();throw e;}
 }

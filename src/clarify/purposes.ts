@@ -56,11 +56,11 @@ function agentInstructions(s: Slots): string {
 }
 
 const AGENT_SLOTS: Slot[] = [
-  { key: "name", label: "이름", required: true, max: 40, ask: "이 에이전트의 이름을 영어 소문자·숫자·- 로 정해 주세요(예: shop-lead).", accept: (v) => AGENT_NAME.test(v) },
+  { key: "name", label: "이름", required: true, max: 40, ask: "이 에이전트의 이름을 정해 주세요. 영어 소문자와 숫자, - 만 쓸 수 있어요. 예: shop-lead", accept: (v) => AGENT_NAME.test(v) },
   { key: "does", label: "할 일", required: true, max: 2000, ask: "이 에이전트가 맡을 일을 한두 문장으로 적어 주세요." },
   { key: "doesNot", label: "하지 말 일", required: true, max: 2000, ask: "이 에이전트가 하지 말아야 할 일이 있나요? 없으면 '없음'이라고 적어 주세요." },
   { key: "report", label: "보고 방식", required: true, max: 1000, ask: "일을 마치면 무엇을 어떻게 알려 주면 좋을까요?" },
-  { key: "role", label: "역할", required: false, max: 20, ask: "역할을 골라 주세요(lead·builder·reviewer·qa·ops).", accept: (v) => (AGENT_ROLES as readonly string[]).includes(v) },
+  { key: "role", label: "역할", required: false, max: 20, ask: "역할을 골라 주세요. lead, builder, reviewer, qa, ops 가운데 하나예요.", accept: (v) => (AGENT_ROLES as readonly string[]).includes(v) },
   { key: "title", label: "직함", required: false, max: 80, ask: "직함이 있으면 적어 주세요." },
 ];
 
@@ -127,7 +127,7 @@ const WORK_SLOTS: Slot[] = [
   { key: "scope", label: "범위", required: false, max: 2000, ask: "어디까지 손대면 되나요(범위)? 정해진 게 없으면 '없음'이라고 적어 주세요." },
   { key: "done", label: "완료 기준", required: true, max: 2000, ask: "어떻게 되면 끝났다고 볼까요(완료 기준)?" },
   { key: "constraints", label: "제약", required: false, max: 2000, ask: "지켜야 할 제약이 있나요? 없으면 '없음'이라고 적어 주세요." },
-  { key: "priority", label: "우선순위", required: false, max: 2, ask: "우선순위를 골라 주세요(P1·P2·P3·P4).", accept: (v) => (PRIORITIES as readonly string[]).includes(v) },
+  { key: "priority", label: "우선순위", required: false, max: 2, ask: "우선순위를 P1부터 P4 가운데 하나로 골라 주세요.", accept: (v) => (PRIORITIES as readonly string[]).includes(v) },
 ];
 const TITLE_MAX = 200;
 const BODY_MAX = 20_000; // src/org/work.ts 의 본문 상한

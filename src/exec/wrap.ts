@@ -161,7 +161,7 @@ export function engineProblem(context: string, r: { ok: boolean; stdout: string;
   if (!r.ok) return oneLine(`docker context ${context} 를 읽지 못했어요 - ${r.stderr || "출력 없음"}`, mask);
   const host = oneLine(r.stdout);
   if (host === "") return mask(`docker context ${context} 의 엔진 주소를 읽지 못했어요`);
-  if (!localEngine(host)) return oneLine(`원격 docker 엔진이에요(${mask(r.stdout).trim().split("://")[0] ?? "?"}://…) - 원격 엔진에는 이 PC 작업공간을 붙일 수 없어(-v) 돌리지 않아요`, mask);
+  if (!localEngine(host)) return oneLine(`원격 docker 엔진이에요(${mask(r.stdout).trim().split("://")[0] ?? "?"}://…). 원격 엔진에는 이 PC 작업공간을 -v 로 붙일 수 없어서 돌리지 않아요`, mask);
   return null;
 }
 
@@ -221,7 +221,7 @@ export function dockerCheckWrap(loc: Extract<ExecLocation, { kind: "docker" }>, 
     assertSafeArgs(cli, args.slice(0, -1));
     const s = seal;
     const after = async (): Promise<string | null> => {
-      if (!(await removeContainer(cli, name, env, head))) return mask("컨테이너를 지웠는지 확인하지 못했어요(끝난 뒤에도 돌며 책상에 쓸 수 있어요)");
+      if (!(await removeContainer(cli, name, env, head))) return mask("컨테이너를 지웠는지 확인하지 못했어요. 끝난 뒤에도 돌면서 작업 폴더에 쓸 수 있어요");
       const problem = sealBroken(s);
       return problem === null ? null : mask(problem);
     };

@@ -15,7 +15,7 @@ import { useApi, type ApiState } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, enc, post } from "@/lib/api";
 import { jenkinsPaste } from "@/lib/connect-paste-fields";
-import { APP_CHECK_UNSET, ARTIFACT_HINT, checksOf, deployFormHref, deploySettingsHref, type DeployTargetList } from "@/lib/deploy-guide";
+import { APP_CHECK_SKIPPED, ARTIFACT_HINT, TOKEN_HOW, checksOf, deployFormHref, deploySettingsHref, type DeployTargetList } from "@/lib/deploy-guide";
 import { PARAM_RULES_EXAMPLE, PARAM_RULES_HELP } from "@/lib/deploy-rules-help";
 import { deployErrorText } from "@/lib/deploy-text";
 import { DEPLOY_OWNER_REASON, deployWizardHref, draftCredentialsStillMatch, jenkinsProof, jenkinsRows, jenkinsTokenLink, readWizardRules, trimJenkinsCredential } from "@/lib/deploy-wizard";
@@ -61,8 +61,8 @@ export function DeployWizardPage({ projectId, targetId, requestedStep, readable,
   return <div className="min-w-0 space-y-7">
     <PageHeader title="Jenkins 붙이기" crumbs={[{ label: "프로젝트", href: "#/projects" }, { label: project?.name ?? "프로젝트 상세", href: back }, { label: "배포 대상" }]} />
     {readable === false ? <Notice tone="warn">{DEPLOY_OWNER_REASON}</Notice>
-      : targets.error && (!targets.data || (targets.error instanceof ApiError && [401, 403, 404].includes(targets.error.status)))
-      ? <ErrorState error={targets.error} onRetry={targets.reload} /> : !targets.data ? <p role="status" className="text-sm text-muted-foreground">배포 대상을 읽고 있어요.</p>
+      : targets.error && !targets.reloading && (!targets.data || (targets.error instanceof ApiError && [401, 403, 404].includes(targets.error.status)))
+      ? <ErrorState error={targets.error} onRetry={targets.reload} /> : !targets.data ? <p role="status" className="text-sm text-muted-foreground">{targets.slow ? "배포 대상을 읽고 있어요. 평소보다 오래 걸려요." : "배포 대상을 읽고 있어요."}</p>
       : !targets.data.canConfigure ? <Notice tone="warn">{DEPLOY_OWNER_REASON}</Notice>
       : resumeId && !target ? <Notice tone="warn">이 배포 대상을 이어서 붙일 수 없어요. <a className="underline" href={back}>배포 대상 목록</a>에서 상태를 확인해 주세요.</Notice>
       : <DeployWizard projectId={projectId} initialTarget={target} requestedStep={requestedStep} back={back} />}
@@ -337,7 +337,7 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
         {credentialField("token", "API 토큰", "앞뒤 빈칸과 줄바꿈은 지워서 저장해요.")}
       </div>
       <Notice tone="info" action={securityLink && <Button asChild variant="outline" size="sm"><a href={securityLink} target="_blank" rel="noopener noreferrer">토큰 만드는 곳 열기 <ExternalLink aria-hidden /></a></Button>}>
-        Jenkins 에서 내 이름 → Security → API Token → Add new Token 을 열어 주세요. 만든 토큰은 한 번만 보여요.
+        {TOKEN_HOW}
       </Notice>
       <StepTest rows={resultRows} announcement={busy ? "Jenkins 연결을 시험하고 있어요." : rows ? proofMode === "table" ? "연결 시험을 마쳤어요." : proofMode === "manual" ? "매개변수는 직접 정해 주세요." : "연결 시험에서 확인하지 못한 항목이 있어요." : undefined} />
       {checks && <details className="min-w-0 text-sm"><summary className="cursor-pointer">Jenkins 설정 확인 결과</summary><CheckList checks={checks} /></details>}
@@ -351,7 +351,7 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
       {!definitions && <Notice tone="warn">매개변수 정의를 읽지 못했어요. 아래 칸에 보낼 값을 정해 주세요.</Notice>}
       <details className="min-w-0 rounded-lg border p-3 text-sm" open={!definitions || openRules} onToggle={e => setOpenRules(e.currentTarget.open)}>
         <summary className="cursor-pointer font-medium">보낼 값을 JSON 으로 직접 쓰기</summary>
-        <Field label="매개변수 규칙 (JSON)" htmlFor={id + "rules"} error={rules.error}
+        <Field label="보낼 매개변수 규칙(JSON)" htmlFor={id + "rules"} error={rules.error}
           help={PARAM_RULES_HELP.map(line => <span key={line} className="block">{line}</span>)}>
           <Textarea {...fieldAria(id + "rules", { error: rules.error, help: true })} className="mt-2 font-mono" value={rulesText} disabled={busy} onChange={e => setManual(e.target.value)} />
         </Field>
@@ -375,7 +375,7 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
             ? `${completed.job} · 보낼 값은 ORBIT_COMMIT과 ORBIT_DEPLOYMENT_ID 둘이에요.`
             : `${completed.job} · 매개변수 ${ruleCount}개의 규칙을 정했어요.` },
           ...(completed.configUnread || proofMode === "manual" ? [{ label: "매개변수 정의", state: "unknown" as const, detail: "Jenkins 에서 정의를 읽지 못했어요." }] : []),
-          { label: "앱 확인", state: completed.artifact ? "wait" : "off", detail: completed.artifact ?? APP_CHECK_UNSET },
+          { label: "앱 확인", state: completed.artifact ? "wait" : "off", detail: completed.artifact ?? APP_CHECK_SKIPPED },
         ]}
         actions={<><Button asChild variant="outline"><a href={deploySettingsHref(projectId, completed.id)}>설정 다시 보기</a></Button><Button asChild><a href={deployFormHref(projectId, completed.id)}>배포 카드 받기</a></Button></>} />
     </ConnectWizard>}

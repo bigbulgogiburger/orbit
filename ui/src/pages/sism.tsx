@@ -14,7 +14,7 @@ import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { go, useQueryState } from "@/hooks/use-route";
 import { api, enc, get, post } from "@/lib/api";
-import { PRIORITY, WORK, WORK_KIND, type ToneName } from "@/lib/labels";
+import { PRIORITY, WORK, WORK_KIND, cardTitleText, type ToneName } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
 import { josa } from "@/lib/plain";
@@ -982,7 +982,7 @@ function ReportView({ r }: { r: Report }) {
             {r.changes.approvals.map((a) => (
               <li key={a.id}>
                 <a href={`#/approvals/${enc(a.id)}`} className="text-sm hover:underline">
-                  {a.title}
+                  {cardTitleText(a.title)}
                 </a>
               </li>
             ))}

@@ -123,6 +123,8 @@ test("INT-B1 ④ 옛 탭: 공통 Button 의 폼 제출 버튼(배포 카드 받�
       const module = { exports: {} as Record<string, unknown> };
       runInNewContext(code, {
         module, busy, blocked: false, saveWhy: null, id: "save", target: {}, rootCommit: "root", actionVariant: "outline",
+        needHead: false, // ORB-434: 커밋을 읽은 뒤 - 읽기 전에 꺼지는 것은 bm-da-deploy 의 ORB-434 시험이 본다
+        hidden: false, followMoved: false, // 리뷰 C2: 값을 가리지 않았고 이어서 배포 409 가 아닐 때 - 그 꺼짐은 bm-da-deploy 의 리뷰 C2 시험이 본다
         Button: (props: Record<string, unknown>) => renderButton(props, changed),
         jsx: (type: (props: Record<string, unknown>) => unknown, props: Record<string, unknown>, ...children: unknown[]) => type({ ...props, children }),
       });

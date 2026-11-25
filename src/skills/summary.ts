@@ -137,11 +137,11 @@ function repeatEvidence(app: App, r: Run, passed?: (x: Run) => boolean): string[
 
 /** 요약 대상이 아니면 그 이유(가벼운 것만 - 영수증 서랍은 시작할 때 본다). */
 function notEligible(r: Run): string | null {
-  if (r.kind !== "delegate") return "위임 run 만 스킬로 요약해요";
-  if (r.status !== "succeeded") return "성공한 위임 run 만 스킬로 요약해요";
-  if (r.projectId === null) return "프로젝트에 묶인 run 만 요약해요";
-  if (r.brain === null) return "모델 기록이 없는 run 이에요";
-  if (receiptIdsOf(r).length === 0) return "검사 기록이 없는 run 이에요";
+  if (r.kind !== "delegate") return "위임 실행만 스킬로 요약해요";
+  if (r.status !== "succeeded") return "성공한 위임 실행만 스킬로 요약해요";
+  if (r.projectId === null) return "프로젝트에 묶인 실행만 요약해요";
+  if (r.brain === null) return "모델 기록이 없는 실행이에요";
+  if (receiptIdsOf(r).length === 0) return "검사 기록이 없는 실행이에요";
   return null;
 }
 
@@ -222,7 +222,7 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
     // 통과 영수증을 먼저 보고 모은 뒤에 상한을 적용한다(R2). 같은 프로젝트·같은 에이전트는 SQL 이 고른다.
     const counted = repeatEvidence(app, src, (x) => hasPassedReceipt(app, x));
     if (!counted.includes(sourceRunId) || counted.length < REPEAT_MIN) {
-      const reason = `되풀이 근거가 모자라요 - 같은 에이전트의 통과한 위임 run 이 ${REPEAT_MIN}개 이상이어야 자동으로 요약해요(지금 ${counted.length}개)`;
+      const reason = `되풀이 근거가 모자라요. 같은 에이전트의 통과한 위임 실행이 ${REPEAT_MIN}개 이상이어야 자동으로 요약해요(지금 ${counted.length}개)`;
       settle(app, sourceRunId, "failed", { reason });
       return { outcome: "refused", runId: null, reason };
     }
@@ -321,8 +321,8 @@ export function recoverStaleRequests(app: App): number {
     let why: string | null = null;
     if (q.summary_run_id !== null) {
       const s = one<{ status: string; outcome: string | null }>(app.db, "SELECT status, outcome FROM runs WHERE id = ?", q.summary_run_id);
-      if (s === undefined) why = "요약 run 기록이 없어요";
-      else if (s.status !== "running") why = `요약 run 이 끝났는데(${s.status}${s.outcome ? ` · ${s.outcome}` : ""}) 요청이 정리되지 않았어요 - 실행이 도중에 멈췄어요. 다시 요청할 수 있어요`;
+      if (s === undefined) why = "요약 실행 기록이 없어요";
+      else if (s.status !== "running") why = `요약 실행이 끝났는데(${s.status}${s.outcome ? ` · ${s.outcome}` : ""}) 요청이 정리되지 않았어요. 실행이 도중에 멈췄어요. 다시 요청할 수 있어요`;
     } else if (q.updated_at < cutoff) why = "요약을 시작하지 못한 채 멈췄어요 - 다시 요청할 수 있어요";
     if (why === null) continue;
     if (run(app.db, "UPDATE skill_requests SET status = 'failed', reason = ?, updated_at = ? WHERE run_id = ? AND status = 'running'", why, now.toISOString(), q.run_id) === 1) {
@@ -352,7 +352,7 @@ export async function requestSkillProposal(app: App, runId: string, actor: strin
   });
   if (claimed !== 1) {
     const cur = getSkillRequest(app, runId);
-    throw new OrbitError("CONFLICT", cur?.status === "done" ? "이 run 에서 이미 스킬을 제안했어요 - 스킬 화면에서 카드를 보세요" : "이 run 의 스킬 요약이 이미 진행 중이에요");
+    throw new OrbitError("CONFLICT", cur?.status === "done" ? "이 실행에서 이미 스킬을 제안했어요. 스킬 화면에서 카드를 보세요" : "이 실행의 스킬 요약이 이미 돌고 있어요");
   }
   app.bus.emit("skill", { id: runId, projectId: src.projectId ?? undefined });
   return launch(app, runId, trigger, actor);

@@ -71,7 +71,7 @@ for(const field of ["reason","parameter"] as const)test("base64 token in "+field
  const w=await world();try{
   const marker=Buffer.from(TOKEN).toString("base64"),t=getTarget(w.app,w.target.id);
   t.parameters={COMMENT:{kind:"string",max:500}};t.version++;saveTarget(w.app,t);
-  await assert.rejects(requestCard(w.app,t.id,{root:w.root,branch:w.branch,remote:"origin",reason:field==="reason"?marker:"fixture",parameters:{COMMENT:field==="parameter"?marker:"public"}},w.owner.id,w.transport),/SECRET_IN_CARD/);
+  await assert.rejects(requestCard(w.app,t.id,{root:w.root,branch:w.branch,remote:"origin",reason:field==="reason"?marker:"fixture",parameters:{COMMENT:field==="parameter"?marker:"public"},expectedCommit:w.head()},w.owner.id,w.transport),/SECRET_IN_CARD/);
   for(const table of ["deploy_intents","approvals","audit","events","runs"]){assert.equal(JSON.stringify(all(w.app.db,"SELECT * FROM "+table)).includes(marker),false,table);}
   assert.equal(w.state.posts,0);
  }finally{await w.close();}
@@ -79,9 +79,9 @@ for(const field of ["reason","parameter"] as const)test("base64 token in "+field
 test("public username root is allowed in card values",async()=>{
  const w=await world();try{await setSecret(w.app,w.target.id,"username","root",w.owner.id);
   await verifyTarget(w.app,w.target.id,getTarget(w.app,w.target.id).version,w.owner.id,w.transport);
-  await assert.doesNotReject(async()=>{const a=await requestCard(w.app,w.target.id,{root:w.root,branch:w.branch,reason:"root 계정으로 모의 배포",parameters:{}},w.owner.id,w.transport);assert.ok(a.id);});
+  await assert.doesNotReject(async()=>{const a=await requestCard(w.app,w.target.id,{root:w.root,branch:w.branch,reason:"root 계정으로 모의 배포",parameters:{},expectedCommit:w.head()},w.owner.id,w.transport);assert.ok(a.id);});
   for(const secret of [TOKEN,Buffer.from("root:"+TOKEN).toString("base64")]){
-   await assert.rejects(requestCard(w.app,w.target.id,{root:w.root,branch:w.branch,reason:secret,parameters:{}},w.owner.id,w.transport),/SECRET_IN_CARD/);
+   await assert.rejects(requestCard(w.app,w.target.id,{root:w.root,branch:w.branch,reason:secret,parameters:{},expectedCommit:w.head()},w.owner.id,w.transport),/SECRET_IN_CARD/);
   }
   assert.equal(w.state.posts,0);
  }finally{await w.close();}
@@ -96,7 +96,7 @@ test("URL-encoded token values cannot enter card evidence",async()=>{
  const w=await world();try{const token="a+b/c?d=e&f:g";await setSecret(w.app,w.target.id,"token",token,w.owner.id);
   await verifyTarget(w.app,w.target.id,getTarget(w.app,w.target.id).version,w.owner.id,w.transport);
   const marker=encodeURIComponent(token);
-  await assert.rejects(requestCard(w.app,w.target.id,{root:w.root,branch:w.branch,reason:"fixture",evidence:marker,parameters:{}},w.owner.id,w.transport),/SECRET_IN_CARD/);
+  await assert.rejects(requestCard(w.app,w.target.id,{root:w.root,branch:w.branch,reason:"fixture",evidence:marker,parameters:{},expectedCommit:w.head()},w.owner.id,w.transport),/SECRET_IN_CARD/);
   for(const table of ["deploy_intents","approvals","audit","events"]){assert.equal(JSON.stringify(all(w.app.db,"SELECT * FROM "+table)).includes(marker),false,table);}
  }finally{await w.close();}
 });

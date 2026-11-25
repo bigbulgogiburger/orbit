@@ -137,7 +137,7 @@ export function pickupStatus(app: App, w: WorkItem): PickupStatus | null {
   if (!pickupCovers(app, lead, w)) return { by: null, why: `이 이슈에 배정된 에이전트가 프로젝트 담당 에이전트 ${lead.name} 의 직속이 아니에요` };
   ensureHeartbeat(app);
   if (pickupSpent(app, pickupCandidate(app, w.projectId, w))) // GUARD:orb319-status-spent
-    return { by: null, why: "이미 한 번 가져가 낸 착수 카드가 시작 없이 끝나(만료·거절·보류) 같은 내용으로는 다시 내지 않아요 - 이슈를 고치면 다시 가져가요" };
+    return { by: null, why: "이미 한 번 가져가서 낸 착수 카드가 시작 없이 끝났어요. 만료나 거절, 보류로 끝나서 같은 내용으로는 다시 내지 않아요. 이슈를 고치면 다시 가져가요" };
   const next = nextPickup(app, w.projectId, lead);
   if (next !== null && next.work.id !== w.id) {
     const ahead = pickupAhead(app, w.projectId, lead, w.id);

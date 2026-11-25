@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { IdChip, KV, Prose } from "@/components/common";
 import { Markdown } from "@/components/markdown";
-import { approvalBodyView, bodyHashParts } from "@/lib/card-text";
+import { approvalBodyView, bodyHashParts, bodyRewritten, rewrittenTitle } from "@/lib/card-text";
 import { localizeTimes } from "@/lib/format";
 import type { Approval } from "@/lib/types";
 
@@ -24,7 +24,9 @@ function cardTimes(kind: string, text: string): string {
  */
 export function CardBody({ a }: { a: Approval }) {
   const view = approvalBodyView(a.kind, a.body, a.payload);
-  const literal = a.kind === "observe-action" || view.literal === true;
+  const rawTitle = rewrittenTitle(a.title);
+  // 명령 틀 카드도 글자 그대로 그려요(리뷰 C2) - 인자의 역따옴표가 Markdown 코드 꾸밈으로 빠지면 사람이 승인하는 명령이 원문과 달라 보여요
+  const literal = a.kind === "observe-action" || a.kind === "observe-template" || view.literal === true;
   const skill = a.kind === "skill-activate";
   const tech = (row: [string, string]) => skill && row[0] === "제안 해시";
   const previewAt = skill ? view.rest.indexOf("── SKILL.md 미리보기 ──") : -1;
@@ -52,6 +54,12 @@ export function CardBody({ a }: { a: Approval }) {
       {technicalRows}
       {files}
       {previewAt >= 0 && <Markdown text={view.rest.slice(previewAt)} />}
+    </details>}
+    {(rawTitle !== null || bodyRewritten(a.body, view)) && <details className="min-w-0 space-y-2 rounded-lg border p-3" data-testid="card-raw">
+      <summary className="min-h-6 cursor-pointer text-sm font-medium">카드 원문 보기</summary>
+      <p className="text-xs text-muted-foreground">위 글은 읽기 쉽게 바꿔 보인 것이에요. 카드의 확인값은 이 원문에 묶여 있어요.</p>
+      {rawTitle !== null && <p className="break-words text-xs" data-testid="card-raw-title"><span className="text-muted-foreground">제목 원문: </span>{rawTitle}</p>}
+      <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs">{a.body}</pre>
     </details>}
   </div>;
 }

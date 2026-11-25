@@ -386,7 +386,7 @@ export function appliedLineText(a: { kind?: string; answer: string | null; optio
 
 export function approvalApplyText(a: ApprovalLike): { title: string; text: string } {
   const who = `${a.answeredByName ?? "?"} 님이 '${chosenLabel(a)}'${ro(chosenLabel(a))} 접수한 답을 적용해요.`; // 누른 선택지 낱말(한도 올리고 재개·확정·켜기 …)
-  const tail = "적용할 때 서버가 기한·권한·최신 여부를 다시 확인해요.";
+  const tail = "적용할 때 서버가 기한·권한과 카드가 최신인지를 다시 확인해요.";
   // 제목은 누른 답 이름으로 - '켜기'·'한도 올리고 재개'로 답한 것을 제목에서 '승인'이라 부르지 않는다(ORB-317 S093·ORB-314 재확인 7). 괄호 덧말(새 한도 …)은 본문에.
   // 답이 아직 없는 카드(열린 카드도 화면이 미리 글을 만든다)는 이름이 없다 - 그때는 예전 제목(ORB-208 시험 카드)
   const label: string | undefined = a.answer ? chosenLabel(a) : undefined;
@@ -397,10 +397,10 @@ export function approvalApplyText(a: ApprovalLike): { title: string; text: strin
     const allow = a.payload?.allow !== false;
     return allow
       ? {
-          title: "무인 로컬 실행을 켤까요?",
-          text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 켜져요 - 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령(저장소 코드)을 내 권한으로 돌리고 모델에게 일을 위임해요. ${tail}`,
+          title: "이 PC 무인 실행을 허용할까요?",
+          text: `${who} 적용하면 이 프로젝트에서 이 PC 무인 실행이 켜져요 - 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령(저장소 코드)을 내 권한으로 돌리고 모델에게 일을 위임해요. ${tail}`,
         }
-      : { title: "무인 로컬 실행을 끌까요?", text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 꺼져요 - 코드 실행은 사람이 누를 때만 해요. ${tail}` };
+      : { title: "이 PC 무인 실행 허용을 끌까요?", text: `${who} 적용하면 이 프로젝트의 이 PC 무인 실행이 꺼져요 - 코드 실행은 사람이 누를 때만 해요. ${tail}` };
   }
   return { title: asked, text: `${who} 적용하면 '${a.title}' 결정의 효력이 지금 생겨요. ${tail}` };
 }

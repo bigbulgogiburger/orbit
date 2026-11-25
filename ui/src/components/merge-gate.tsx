@@ -164,11 +164,17 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
                       </span>
                     )}
                   </span>
-                  <CodeHint code={x.code} className="hidden sm:inline" />
                   {fixFor(x.code, x.fix) !== null && <span className="shrink-0">{fixFor(x.code, x.fix)}</span>}
                 </li>
               ))}
             </ul>
+          )}
+          {/* 지원용 코드는 이유 줄 옆이 아니라 접힌 한 줄에 모은다 - 사람 말이 먼저, 코드는 문의할 때만(#436) */}
+          {g.explain.length > 0 && (
+            <details className="text-xs text-muted-foreground" data-testid="gate-codes">
+              <summary className="min-h-6 w-fit cursor-pointer">문의할 때 알려 줄 코드</summary>
+              <p className="mt-1 flex flex-wrap gap-x-3 gap-y-1">{[...new Set(g.explain.map((x) => x.code))].map((code) => <CodeHint key={code} code={code} />)}</p>
+            </details>
           )}
           {g.notes.map((n) => (
             <p key={n} className="text-xs text-pretty text-muted-foreground">
@@ -390,7 +396,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
               return withMergeRequest(base, f, () => guard(f, post<MergeResult>(`${base}/merge`, mergeBody(f)), true));
             }}
             confirmTitle={`${branch} 에 합칠까요?`}
-            confirm={`head ${short(g.head, 10)} 를 ${branch} 에 합쳐요(merge 커밋을 새로 만들어요). 누르면 서버가 판정을 다시 하고, 그 사이 바뀌었으면 합치지 않아요.`}
+            confirm={`끝 커밋(${short(g.head, 10)})을 ${branch} 에 합쳐요(merge 커밋을 새로 만들어요). 누르면 서버가 판정을 다시 하고, 그 사이 바뀌었으면 합치지 않아요.`}
             confirmLabel="merge"
             ok={(r) => `merge 했어요 - ${branchName(r.targetRef)} ← ${short(r.newOid, 10)}`}
             after={(r) => {
@@ -424,7 +430,8 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
         )}
 
         {last && pushed === null && <NextUp />}
-        {(merged || last) && <p className="text-sm">다음: push 미리 보기를 읽고 원격으로 올려 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("repo-push")}>push 칸으로</Button></p>}
+        {/* push 가 끝났거나 이미 올라가 있으면(PushBox 가 알린 커밋) push 안내를 하지 않는다 - 맨 위 띠의 '원격 branch에 커밋이 올라가 있어요'와 엇갈리지 않게(#436) */}
+        {(merged || last) && pushed !== (merged?.newOid ?? last?.newOid) && <p className="text-sm">다음: push 미리 보기를 읽고 원격으로 올려 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("repo-push")}>push 칸으로</Button></p>}
 
         {canShowPush(g, last) && <PushBox key={`${base}:${merged?.newOid??last?.newOid??""}`} base={base} projectId={g.projectId} mergeSha={merged?.newOid??last?.newOid??null} onPushed={(sha) => { setPushed(sha); onPushed?.(sha); }} onPushReady={onPushReady} onPushBusy={onPushBusy}/>}
 
@@ -560,7 +567,7 @@ function PushBox({ base, projectId, mergeSha, onPushed, onPushReady, onPushBusy 
       {sameMerge && <NextUp />}
       {pushedSha !== null && !sameMerge && <p className="text-sm">이 push는 화면에 열린 merge와 다른 커밋이에요. 해당 merge 화면에서 다음 단계를 확인해 주세요.</p>}
       {sameMerge && <p className="text-sm">다음: 배포 카드를 받아 주세요. <Button type="button" variant="link" size="sm" onClick={()=>openDeployForm()}>배포 칸으로</Button></p>}
-      {sameMerge && p?.state === "up-to-date" && <p className="text-xs text-pretty text-muted-foreground">배포 카드가 커밋이 원격에 없다고 하면, 저장소 폴더의 터미널에서 <code>git fetch {p.remote}</code>로 원격 정보를 갱신한 뒤 새 배포 카드를 받아 주세요.</p>}
+      {sameMerge && p?.state === "up-to-date" && <p className="text-xs text-pretty text-muted-foreground">배포 카드가 커밋이 원격에 없다고 하면, 저장소 폴더의 터미널에서 <code>git fetch {p.remote}</code>{ro(p.remote)} 원격 정보를 갱신한 뒤 새 배포 카드를 받아 주세요.</p>}
     </div>
   );
 }

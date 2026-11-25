@@ -138,9 +138,9 @@ export async function probeGitLab(o: { baseUrl: string; projectPath: string; tok
     }
   }
   const gitRangeOnly = gitRangeOnlyOf(api, serverVersion);
-  if (api === "v3") notes.push("이 Orbit 의 이슈 가져오기·댓글은 v4 경로만 불러요 - 이 서버에서는 가져오기가 안 돼요(호스트 없이 도는 git 범위 경로는 그대로)");
-  if (gitRangeOnly === true) notes.push(`GitLab 8.11 미만${serverVersion === null ? "일 수 있어요(버전을 알려 주지 않아요)" : "이에요"} - MR·파이프라인 연동을 약속하지 않아요. git 범위 경로로 검사·카드·머지 게이트를 써요`);
-  notes.push("쓰기 권한(댓글·상태 남기기)은 써 보지 않았어요 - 써 보면 서버에 흔적이 남아요");
+  if (api === "v3") notes.push("이 Orbit 의 이슈 가져오기와 댓글은 v4 경로만 불러요. 그래서 이 서버에서는 가져오기가 안 돼요. 호스트 없이 도는 git 범위 경로는 그대로 써요");
+  if (gitRangeOnly === true) notes.push(`GitLab 8.11 미만${serverVersion === null ? "일 수 있어요. 서버가 버전을 알려 주지 않아요" : "이에요"}. MR 과 파이프라인 연동은 약속하지 않아요. 검사와 카드, 머지 게이트는 git 범위 경로로 써요`);
+  notes.push("댓글이나 상태를 남기는 쓰기 권한은 써 보지 않았어요. 써 보면 서버에 흔적이 남아요");
   const p = project as Record<string, unknown> | null;
   if (api === "unknown" || p === null) {
     const why = `프로젝트를 읽지 못해 확인하지 못했어요${projectWhy === "" ? "" : ` - ${projectWhy}`}`;

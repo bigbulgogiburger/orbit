@@ -39,7 +39,130 @@ export type Live = "connecting" | "on" | "off";
 export const liveStore = createStore<Live>("connecting");
 /** 서버가 변경을 알릴 때마다 1 씩 오른다. 데이터 훅이 이 값을 보고 다시 읽는다. */
 export const changeStore = createStore(0);
-export const bumpChange = () => changeStore.set((n) => n + 1);
+
+// 알림 묶음이 어느 프로젝트에 닿는지 센다(#433). 저장소 화면의 카드 · 판정 · 출처는 그 프로젝트에 닿는 묶음에만 다시 읽는다 -
+// 다른 프로젝트의 실행 알림마다 다시 읽으면 읽는 동안 merge 버튼이 꺼지고 일꾼도 그 읽기로 바빠진다.
+// 한 저장소는 한 프로젝트에만 붙는다(서버 project_repos 의 기본 키가 루트 커밋). 그래서 다른 프로젝트 번호가 붙은 알림은 이 저장소의 git · 기록을 바꾸지 않는다.
+// 모르면 닿는 것으로 센다: 프로젝트 번호 없는 알림, 읽지 못한 알림(main.tsx 가 null 로 넘김), 묶음 없이 부른 다시 읽기(사람이 누른 「새로 읽기」 · 화면 동작 뒤).
+/** 알림 한 건 - 주제와 프로젝트 번호만(서버가 내용은 싣지 않는다). projectId 가 null 이면 모름. */
+export type ChangeNote = { topic: string; projectId: string | null };
+/** 다시 읽기 신호 - useSyncExternalStore 에 넘기는 모양. */
+export type ChangeSignal = { get: () => number; subscribe: (notify: () => void) => () => void };
+const isNote = (n: unknown): n is ChangeNote =>
+  typeof n === "object" && n !== null && typeof (n as ChangeNote).topic === "string" &&
+  ((n as ChangeNote).projectId === null || typeof (n as ChangeNote).projectId === "string");
+/**
+ * 묶음 기록. note(묶음, at) 는 전체 변경 번호를 at 으로 올리기 바로 전에 한 번 부른다.
+ * tick(프로젝트, 전체 번호) = 그 프로젝트에 닿은(또는 모르는) 마지막 묶음의 전체 번호. 전체 번호와 같은 눈금이라
+ * 같은 주소를 전체 신호로 읽는 화면과 나눠 써도 "진행 중인 읽기가 그 신호 뒤에 시작했나"(use-api 의 epoch 비교)가 맞다. 줄지 않는다.
+ * 적지 않고 오른 전체 번호가 있으면 모름 - 모든 프로젝트에 닿은 것으로 본다.
+ */
+export function createChangeScope() {
+  /** 마지막으로 적은 묶음의 전체 번호. */
+  let noted = 0;
+  /** 모든 프로젝트에 닿은(모르는) 마지막 묶음의 전체 번호. */
+  let lastAll = 0;
+  /** 프로젝트마다 닿은 마지막 묶음의 전체 번호. */
+  const last = new Map<string, number>();
+  return {
+    /** 배열이 아니거나 모르는 알림이 하나라도 있으면 모든 프로젝트에 닿은 것으로 적는다. activity 는 데이터 읽기에 닿지 않는다(main.tsx 와 같다). */
+    note(batch: unknown, at: number): void {
+      if (at - 1 > noted) lastAll = at - 1;
+      noted = at;
+      if (!Array.isArray(batch)) { lastAll = at; return; }
+      const projects = new Set<string>();
+      for (const n of batch as unknown[]) {
+        if (!isNote(n) || (n.topic !== "activity" && (n.projectId === null || n.projectId === ""))) { lastAll = at; return; }
+        if (n.topic !== "activity") projects.add(n.projectId as string);
+      }
+      for (const p of projects) last.set(p, at);
+    },
+    tick(projectId: string, total: number): number {
+      return total > noted ? total : Math.max(lastAll, last.get(projectId) ?? 0);
+    },
+  };
+}
+// 배포 대상 목록을 다시 읽게 하는 알림만 센다(ORB-436 · 리뷰 7 의 D7-3). 배포 대상 한 번 읽기는 대상마다 금고를 읽어 몇 초에서 수십 초가 걸린다.
+// 실행 진행처럼 목록을 바꿀 수 없는 알림마다 다시 읽으면 읽기가 끝나기 전에 다음 읽기가 줄을 서서 '다시 읽는 중'이 끝나지 않고, 그동안 카드 받기와 「이어서 배포」가 꺼져 있었다.
+/**
+ * GET /api/deploy/targets 의 어느 칸도 바꿀 수 없는 알림 주제.
+ * 칸마다 그 값을 쓰는 서버 코드가 내는 주제를 따라가 골랐다:
+ * - 대상 · 비밀 있음/없음 · 마지막 확인 · 기본 대상 · 쓰인 적 · 설정 잠금(진행 중 배포) → deploy (src/deploy/*)
+ * - 열린 배포 카드 수 → approval (src/approvals/approvals.ts)
+ * - 연결 방식 정체(SSH 터널이 쓰는 서버) → observe
+ * - 카드 받을 권한 · 설정 권한 → project · person
+ * 그래서 아래 주제만 건너뛴다. 여기 없는 주제(위 다섯과 처음 보는 주제)는 읽는다 - 판단이 안 서면 읽는 쪽이다.
+ */
+export const DEPLOY_QUIET_TOPICS: ReadonlySet<string> = new Set([
+  "activity", "run", "work", "clarify", "sism", "tracker", "budget", "skill", "channel", "brain", "agent",
+  "review", "wake", "card", "routine", "receipt", "notification", "merge", "heartbeat", "goal", "memory",
+]);
+// 사이드바 · 지금 할 일의 "사람이 볼 것"(GET /api/attention)을 다시 읽게 하는 알림만 센다(#433 두 번째). attention 한 번 읽기는 저장소마다 카드를 계산해
+// 실행 중에는 그 읽기가 PC 와 판정 git 을 같이 느리게 했다. 그 목록을 바꿀 수 없는 알림 묶음에는 다시 읽지 않는다.
+/**
+ * GET /api/attention 의 어느 칸도 바꿀 수 없는 알림 주제. attention 이 읽는 것마다 그 값을 쓰는 서버 코드가 내는 주제를 따라가 골랐다:
+ * - 알림(notify) → notification · 결정 카드(approvals) → approval · run → run · 일감(막힘 · 출처) → work · tracker
+ * - 에이전트 멈춤 → agent · 예산 알림 · 원장 → budget · ESTOP → heartbeat · 프로젝트 · 저장소 · 권한 → project · person
+ * - 저장소 카드(git · .git/orbit) → card · receipt · review · merge · project, 감시 · 위임 후보 → run · work
+ * 아래 주제를 내는 코드가 위 것을 쓸 때는 그 주제도 같이 낸다(일감 → work, 알림 → notification, 결정 카드 → approval).
+ * 그래서 아래 주제만 건너뛴다. 여기 없는 주제(위 것과 처음 보는 주제)는 읽는다 - 판단이 안 서면 읽는 쪽이다.
+ */
+export const ATTENTION_QUIET_TOPICS: ReadonlySet<string> = new Set([
+  "activity", "memory", "skill", "clarify", "channel", "goal", "routine", "wake", "exec", "deploy", "observe", "sism",
+]);
+
+/** 조용한 주제만 든 묶음인가 - 배열이 아니거나 비었거나(사람이 누른 다시 읽기 · 화면 동작 뒤 · 못 읽은 알림) 모르는 모양이 하나라도 있으면 아니다. */
+function quietBatch(batch: unknown, quiet: ReadonlySet<string>): boolean {
+  if (!Array.isArray(batch) || batch.length === 0) return false;
+  return (batch as unknown[]).every((n) => typeof n === "object" && n !== null && typeof (n as { topic?: unknown }).topic === "string" && quiet.has((n as { topic: string }).topic));
+}
+
+/**
+ * 묶음 기록(위 createChangeScope 와 같은 꼴 · 같은 규칙, #433 B-NOTES). note(묶음, at) 는 전체 변경 번호를 at 으로 올리기 바로 전에 한 번 부른다.
+ * tick(전체 번호) = 그 읽기를 다시 하게 한(조용한 주제만 든 묶음이 아닌, 또는 모르는) 마지막 묶음의 전체 번호. 전체 번호와 같은 눈금이고 줄지 않는다.
+ * 적지 않고 오른 전체 번호가 있으면 모름 - 다시 읽는다. quiet 를 주지 않으면 배포 대상의 조용한 주제(deployScope), attention 은 ATTENTION_QUIET_TOPICS 를 준다.
+ */
+export function createQuietScope(quiet: ReadonlySet<string> = DEPLOY_QUIET_TOPICS) {
+  /** 마지막으로 적은 묶음의 전체 번호. */
+  let noted = 0;
+  /** 다시 읽게 한 마지막 묶음의 전체 번호. */
+  let last = 0;
+  return {
+    note(batch: unknown, at: number): void {
+      if (at - 1 > noted) last = at - 1;
+      noted = at;
+      if (!quietBatch(batch, quiet)) last = at;
+    },
+    tick(total: number): number {
+      return total > noted ? total : last;
+    },
+  };
+}
+const changeScope = createChangeScope();
+const deployScope = createQuietScope();
+const attentionScope = createQuietScope(ATTENTION_QUIET_TOPICS);
+/** batch: 이 다시 읽기를 부른 서버 알림 묶음(main.tsx, #433). 없거나 배열이 아니면 모름 - 저장소 읽기까지 모두 다시 읽는다. */
+export const bumpChange = (batch?: unknown) => {
+  const at = changeStore.get() + 1;
+  changeScope.note(batch, at);
+  deployScope.note(batch, at); // ORB-436 D7-3: 배포 대상 읽기는 그 목록을 바꿀 수 있는 묶음에만
+  attentionScope.note(batch, at); // ORB-433: attention 은 그 목록을 바꿀 수 있는 묶음에만
+  changeStore.set(at);
+};
+const projectSignals = new Map<string, ChangeSignal>();
+/** 저장소 화면의 카드 · 판정 · 출처 읽기 신호(#433) - 그 프로젝트에 닿을 수 있는 알림 묶음에만 오른다. 프로젝트마다 같은 객체. */
+export function projectChange(projectId: string): ChangeSignal {
+  let s = projectSignals.get(projectId);
+  if (s === undefined) {
+    s = { get: () => changeScope.tick(projectId, changeStore.get()), subscribe: changeStore.subscribe };
+    projectSignals.set(projectId, s);
+  }
+  return s;
+}
+/** 배포 대상 목록 읽기 신호(ORB-436 · D7-3) - 실행 진행처럼 그 목록을 바꿀 수 없는 알림 묶음에는 오르지 않는다(위 DEPLOY_QUIET_TOPICS). 사람이 누른 다시 읽기 · 화면 동작 뒤 · 모르는 묶음에는 오른다. */
+export const deployChange: ChangeSignal = { get: () => deployScope.tick(changeStore.get()), subscribe: changeStore.subscribe };
+/** 사이드바 · 지금 할 일의 attention 읽기 신호(#433) - 그 목록을 바꿀 수 있는(또는 모르는) 알림 묶음에만 오른다. */
+export const attentionChange: ChangeSignal = { get: () => attentionScope.tick(changeStore.get()), subscribe: changeStore.subscribe };
 /** 실행 기록에서 첫 쪽으로 확인할 수 없는 변경을 찾는 신호. 읽기 순서와 같은 번호를 쓴다. */
 export const runChangeStore = createStore<{ id: string | null; projectId: string | null; order: number } | null>(null);
 

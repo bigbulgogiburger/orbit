@@ -129,7 +129,7 @@ export type AgentInput = {
 export function createAgent(app: App, input: AgentInput, actor: string): Agent {
   ensureOrg(app);
   const name = text(input.name, "에이전트 이름", { max: 40 });
-  if (!NAME.test(name)) throw new OrbitError("BAD_INPUT", "에이전트 이름은 영어 소문자·숫자·- 로 2~40자(첫 글자는 영어)");
+  if (!NAME.test(name)) throw new OrbitError("BAD_INPUT", "에이전트 이름은 영어 소문자로 시작해야 해요. 영어 소문자와 숫자, - 로 2~40자까지 써요");
   const role = input.role === undefined ? "lead" : oneOfValue(input.role, AGENT_ROLES, "역할");
   const projectId = input.projectId === undefined || input.projectId === null ? null : idOf(input.projectId, "프로젝트");
   const reportsTo = input.reportsTo === undefined || input.reportsTo === null || input.reportsTo === "" ? null : idOf(input.reportsTo, "보고 대상");

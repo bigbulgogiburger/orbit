@@ -106,7 +106,7 @@ export function ReadOnlyCloudHelp({ guides, platform }: { guides?: CliGuides; pl
         <li>GCP: roles/logging.viewer</li>
         <li>AWS: CloudWatchLogsReadOnlyAccess</li>
         <li>NCP: 읽기 서브 계정</li>
-        <li>NHN: 관리자에게 해당 로그의 읽기 권한을 확인하세요.</li>
+        <li>NHN: 이 로그를 읽을 권한이 있는지 관리자에게 물어봐 주세요.</li>
       </ul>
       <p>Azure·GCP 는 이 PC 에서 {guides ? <><code>{guides.az.loginCommand}</code> / <code>{guides.gcloud.loginCommand}</code></> : "CLI"} 으로 로그인한 방식만 지원해요. 로그인은 사람이 직접 하세요.</p>
       <p>AWS 에서 시크릿 저장소 키를 쓰면 그 읽기 자식에만 전달해요. 대화에 키·토큰·로그 본문을 붙이지 마세요.</p>

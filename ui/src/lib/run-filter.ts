@@ -5,10 +5,16 @@ export type RunFilter = { hideObserveReads: boolean; problemsOnly: boolean; limi
 export const RUN_PAGE = 100;
 export const RUN_MAX = 1000;
 export const DEFAULT_RUN_FILTER: RunFilter = { hideObserveReads: true, problemsOnly: false, limit: RUN_PAGE };
+/**
+ * 「문제만」(ORB-436): 실패 · 보류에 더해, 위임은 성공했지만 검사가 실패했거나 통과를 확인하지 못한 후보도 문제다.
+ * 서버는 실행 상태로만 거르므로 성공 실행까지 받고 화면이 줄 표지와 같은 규칙(run-text 의 PROBLEM_BADGES)으로 남긴다.
+ * 그때 성공한 모니터링 정기 읽기는 문제일 수 없어 서버에서 뺀다(observe-read-succeeded).
+ */
 export function runsQuery(f: RunFilter, before?: string): string {
   const q = new URLSearchParams({ limit: String(Math.min(f.limit, RUN_MAX)) });
-  if (f.problemsOnly) q.set("status", "failed,held");
+  if (f.problemsOnly) q.set("status", "failed,held,succeeded");
   if (f.hideObserveReads) q.set("hide", "observe-read");
+  else if (f.problemsOnly) q.set("hide", "observe-read-succeeded");
   if (f.projectId) q.set("projectId", f.projectId);
   if (before !== undefined) q.set("before", before);
   return "/api/runs?" + q.toString();

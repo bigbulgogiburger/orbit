@@ -29,6 +29,7 @@ function text(n: any): string {
   return typeof n === "object" ? text(n.children) : String(n);
 }
 import { inlineParts, parseMarkdown } from "../../ui/src/lib/markdown.ts";
+import { templateCardBody } from "../../src/observe/template-card.ts";
 const render = (text: string) => nodes(load("components/markdown.tsx", { "@/lib/markdown": { parseMarkdown, inlineParts } }).render("Markdown", { text }));
 test("빈 본문은 빈 블록", () => assert.deepEqual(parseMarkdown(""), []));
 // 본문 머리글은 화면 제목(h1) 아래로 한 단 내린다(ORB-263 - 한 화면에 h1 이 둘이 되지 않게). # → h2 … ###### → h6.
@@ -44,7 +45,7 @@ test("일감과 서식이 있는 승인 카드 본문만 Markdown으로 그리�
   assert.match(ui("pages/approvals.tsx"), /<CardBody a=\{a\} \/>/);
   const approval = ui("components/card-body.tsx");
   assert.match(approval, /approvalBodyView\(a\.kind, a\.body, a\.payload\)/);
-  assert.match(approval, /const literal = a\.kind === "observe-action" \|\| view\.literal === true/);
+  assert.match(approval, /const literal = a\.kind === "observe-action" \|\| a\.kind === "observe-template" \|\| view\.literal === true/); // 리뷰 C2: 명령 틀 카드도 글자 그대로
   assert.match(approval, /literal \? <Prose text=\{summary\} \/> : <Markdown text=\{cardTimes\(a\.kind, summary\)\} \/>/);
   assert.match(ui("components/clarify-chat.tsx"), /<Prose/);
   assert.doesNotMatch(ui("components/markdown.tsx"), /dangerouslySetInnerHTML|innerHTML|<style/);
@@ -148,4 +149,64 @@ test("ORB-325 11 인라인 코드(`확인 필요`)는 code 요소로 - 백틱 �
   // Codex r1: 굵게 안의 코드는 굵은 코드 - 굵게 구분자가 코드에 갈려 별표가 글자로 남지 않는다
   assert.deepEqual(inlineParts("**필수 `name` 값**"), [{ text: "필수 ", bold: true }, { text: "name", bold: true, code: true }, { text: " 값", bold: true }]);
   assert.equal(text(render("**필수 `name` 값**")).includes("*"), false);
+});
+
+// #436 · 리뷰 D5-2: 화면이 본문 글을 바꿔 보이면 서버 원문을 「카드 원문 보기」 접힘으로 같이 보인다(확인값은 원문에 묶여 있다). 줄을 표로 옮기기만 한 카드는 접힘이 없다.
+test("#436 바꿔 보인 승인 카드에는 원문 접힘이 있고 원문 글자는 그대로예요", () => {
+  const raw = (all: VNode[]) => all.find((n) => n.type === "details" && n.props["data-testid"] === "card-raw");
+  const start = "이슈: 점검\n담당 에이전트: 모델\n저장소: shop · 기본 브랜치 main 의 커밋 0123456789ab 에서 시작\n출처: 직접 입력\n\n본문";
+  const started = cardBody({ kind: "delegate-start", body: start });
+  assert.deepEqual(cardText.approvalBodyView("delegate-start", start).rows[2], ["저장소", "shop · 기본 branch main의 커밋 0123456789ab에서 시작"]);
+  const fold = raw(started.all);
+  assert.ok(fold, "바꿔 보인 착수 카드에 원문 접힘이 없다");
+  assert.equal(text(nodes(fold).find((n) => n.type === "summary")), "카드 원문 보기");
+  assert.equal(text(nodes(fold).find((n) => n.type === "pre")), start);
+  const time = "shop 의 2026-10 미확정 공수 2건(합계 1시간 30분)을 확정할까요?";
+  const confirm = cardBody({ kind: "time-confirm", body: time });
+  assert.ok(confirm.all.some((n) => text(n) === "shop의 2026-10 미확정 공수 2건(합계 1시간 30분)이 이 카드에 들어 있어요."));
+  assert.equal(text(nodes(raw(confirm.all)).find((n) => n.type === "pre")), time);
+  // 바꾼 글이 없는 카드(표로 옮기기만 · 그대로)는 접힘이 없다
+  assert.equal(raw(cardBody({ kind: "observe-action", body: "호스트: H\n서버 지문: F\n정확한 명령: C\n이유(자료): 점검" }).all), undefined);
+  assert.equal(raw(cardBody({ body: "## 넓어지는 범위\n- 읽기" }).all), undefined);
+  // 리뷰 C 낮음: 줄 순서만 바뀐 명령 틀 카드 · 「적용 후」 이름만 붙은 무인 끄기 카드는 바꾼 글이 아니에요(안내 글이 사실과 맞게)
+  const template = ["실행 파일: aws", "", "인자(한 줄이 인자 하나):", "1. ec2", "2. describe-instances", "", "고정 해시: abc", "",
+    "정적 검사(거르기):", "- ✓ 실행 파일 · 허용된 CLI", "", "거르기 결과예요 - 연결 확인은 적용 뒤 명령 템플릿 화면의 시험 읽기에서 해요. 적용만으로 실행하거나 켜지지 않아요."].join("\n");
+  assert.deepEqual(cardText.approvalBodyView("observe-template", template).rows, [["실행 파일", "aws"], ["고정 해시", "abc"]], "명령 틀 카드를 표로 옮겨요");
+  assert.equal(raw(cardBody({ kind: "observe-template", body: template }).all), undefined);
+  const off = "끄면 담당 에이전트는 변화 감지·알림까지만 하고, 코드 실행은 사람이 누를 때만 해요.";
+  assert.deepEqual(cardText.approvalBodyView("unattended-local", off).rows, [["적용 후", off]]);
+  assert.equal(raw(cardBody({ kind: "unattended-local", body: off }).all), undefined);
+  // 대조: 줄 글을 바꿔 보인 무인 켜기 카드는 접힘이 있어요
+  const on = ["켜면 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령을 돌리고 모델에게 일을 위임해요.",
+    "검사 명령은 저장소 코드(head)를 내 권한으로 실행해요 - worktree 는 보안 샌드박스가 아니에요."].join("\n");
+  assert.equal(text(nodes(raw(cardBody({ kind: "unattended-local", body: on }).all)).find((n) => n.type === "pre")), on);
+  // 제목을 바꿔 보였으면 본문이 그대로여도 접힘이 있고 원문 제목이 그 안에 있어요(제목도 확인값 입력)
+  const title = "shop: '점검'을 모델 에게 위임할까요?";
+  const titled = raw(cardBody({ kind: "observe-action", title, body: "호스트: H\n서버 지문: F\n정확한 명령: C\n이유(자료): 점검" }).all);
+  assert.ok(titled, "바꿔 보인 제목의 원문이 없어요");
+  assert.equal(text(nodes(titled).find((n) => n.props?.["data-testid"] === "card-raw-title")), `제목 원문: ${title}`);
+  assert.equal(raw(cardBody({ kind: "observe-action", title: "그대로인 제목", body: "호스트: H\n서버 지문: F\n정확한 명령: C\n이유(자료): 점검" }).all), undefined);
+  // 판단 규칙 자체: 보이는 줄이 원문에 없거나, 원문 줄이 화면에서 빠지면 바꾼 것 - 순서만 다르거나 값에 이름만 붙인 것은 아니에요
+  assert.equal(cardText.bodyRewritten("가\n나", { rows: [], rest: "가" }), true, "원문 줄이 빠졌는데 접힘이 없어요");
+  assert.equal(cardText.bodyRewritten("가", { rows: [], rest: "가\n다" }), true, "원문에 없는 줄이 보이는데 접힘이 없어요");
+  assert.equal(cardText.bodyRewritten("가\n나", { rows: [["이름", "나"]], rest: "가" }), false);
+  assert.equal(cardText.bodyRewritten("열쇠: 값\n나", { rows: [["열쇠", "값"]], rest: "나" }), false);
+});
+test("리뷰 C2 중간: 명령 틀 카드는 인자의 역따옴표까지 글자 그대로 보이고, 고정 해시도 줄이지 않아요", () => {
+  // 리뷰 프로브의 인자(정적 검사를 모두 지나요) - Markdown 으로 그리면 역따옴표 두 글자가 빠지고 ERROR 만 코드 꾸밈이 돼요
+  const arg = "`ERROR` timeout";
+  const hash = "3f".repeat(32);
+  const body = templateCardBody("aws", ["logs", "filter-log-events", "--log-group-name", "/app/api", "--filter-pattern", arg], hash,
+    { items: [{ rule: "program", ok: true, reason: "허용된 CLI" }] });
+  const { all } = cardBody({ kind: "observe-template", body });
+  const shown = all.find((n) => n.type === "div" && n.props.className?.includes("whitespace-pre-wrap"));
+  assert.ok(shown, "명령 틀 카드 본문이 글자 그대로(Prose) 그려지지 않아요");
+  assert.ok(text(shown).includes(`6. ${JSON.stringify(arg)}`), "승인하는 명령의 인자가 원문과 다르게 보여요");
+  assert.equal(all.some((n) => n.type === "code"), false, "인자 글자가 코드 꾸밈으로 바뀌어 보여요");
+  // 보이는 글이 원문 줄 그대로라 바꾼 글이 없어요 - 접힘이 있다면 그 안은 원문 전체
+  const fold = all.find((n) => n.type === "details" && n.props["data-testid"] === "card-raw");
+  assert.ok(fold === undefined || text(nodes(fold).find((n) => n.type === "pre")) === body);
+  // 고정 해시(64자 hex)는 IdChip 으로 줄이지 않고 표 칸에 그대로 둬요
+  assert.deepEqual(cardText.bodyHashParts(hash), [{ text: hash }]);
+  assert.deepEqual(all.find((n) => n.type === "KV")?.props.rows.map(([key]: [string]) => key), ["실행 파일", "고정 해시"]);
 });

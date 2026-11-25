@@ -349,7 +349,7 @@ export function finishCheckout(app: App, id: string, runId: string, outcome: "in
   // 상태와 감사 줄을 한 덩어리로 쓴다 - 다른 프로세스(CLI)의 전이가 사이에 끼면 '막힌 사건'(workBlockedBy)의 순서가 어긋난다(RV7)
   tx(app.db, () => {
     const n = run(app.db, "UPDATE work_items SET status = ?, checkout_run_id = NULL, updated_at = ?, version = version + 1 WHERE id = ? AND checkout_run_id = ?", outcome, at, id, runId);
-    if (n !== 1) throw new OrbitError("CONFLICT", "이 run 이 쥔 이슈가 아니에요");
+    if (n !== 1) throw new OrbitError("CONFLICT", "이 실행이 잡고 있는 이슈가 아니에요");
     audit(app, actor, "work.finish", id, { runId, outcome });
   });
   const w = getWork(app, id);

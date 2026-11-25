@@ -3,12 +3,13 @@
 import { createHash } from "node:crypto";
 import { OrbitError, text } from "../../core/errors.ts";
 import { type ExecLocation, createLocation, deleteLocation, doctorLocation, getLocation, isolatedLocationOf, lastDoctor, lastLocationDoctor, listLocations, projectsUsing, setProjectLocation, sshCopyPin, switchDockerContext } from "../../exec/index.ts";
-import { rememberLocationDoctor } from "../../exec/doctor.ts";
+import { DOCTOR_TIMEOUT_SEC, rememberLocationDoctor, SSH_NOT_ISOLATED } from "../../exec/doctor.ts";
 import { parseSshConfig, type SshConfig, type SshCopyPin } from "../../exec/store.ts";
 import { previewSshLocation } from "../../exec/ssh-preview.ts";
 import { getSource, owner } from "../../observe/store.ts";
 import { normalizeFingerprint, scanSshHostKey, sshAliasAddress } from "../../observe/transport.ts";
 import { type Person, type Project, canManageProject, getProject, listProjects } from "../../org/projects.ts";
+import { tryGitAsync } from "../../runner/git.ts";
 import { type Ctx, route } from "../router.ts";
 
 function mustOwner(person: Person, what: string): void {
@@ -80,7 +81,11 @@ async function checkedExecHost(app: Ctx["app"], config: SshConfig, value: unknow
 }
 
 // One recent server-side result per owner, scoped to the exact tested settings and pin.
-type CommitPreview = { binding: string; missingAt: number | null };
+// passed: 모두 통과한 시험(MD8 11) - 그때 원격에서 찾은 이 PC 의 HEAD 와 저장소 경로. 저장할 때 같은 commit 이면 목록 상태로 잇는다.
+type CommitPreview = { binding: string; missingAt: number | null; passed?: { at: number; head: string; path: string } };
+const PREVIEW_KEEP_MS = 10 * 60_000;
+// 기한은 App 의 시계로 잰다(시험이 시간을 넣을 수 있게). 벽시계라 거꾸로 가면(음수) 지난 것으로 본다.
+const fresh = (app: Ctx["app"], at: number) => { const age = app.now().getTime() - at; return age >= 0 && age < PREVIEW_KEEP_MS; };
 const commitPreviews = new WeakMap<Ctx["app"], Map<string, CommitPreview>>();
 const previewBinding = (config: SshConfig, pin: SshCopyPin, projectId: string | null) =>
   createHash("sha256").update(JSON.stringify([config, pin.key, pin.fingerprint, pin.identityFile, projectId])).digest("hex");
@@ -91,20 +96,38 @@ async function testExecSsh(app: Ctx["app"], personId: string, config: SshConfig,
   const evidence: CommitPreview = { binding: previewBinding(config, pin, project?.id ?? null), missingAt: null };
   previews.set(personId, evidence);
   try {
-    const result = await previewSshLocation(app, config, pin, project?.repos.length === 1 ? project.repos[0]?.path : undefined);
-    if (result.connected && result.git && result.hasCommit === false) evidence.missingAt = performance.now();
+    const path = project?.repos.length === 1 ? project.repos[0]?.path : undefined;
+    let head = "";
+    const result = await previewSshLocation(app, config, pin, path, (seen) => { head = seen; });
+    if (result.connected && result.git && result.hasCommit === false) evidence.missingAt = app.now().getTime();
+    else if (result.connected && result.git && result.hasCommit === true && path && head) evidence.passed = { at: app.now().getTime(), head, path };
     return result;
   } finally {
-    if (evidence.missingAt === null && previews.get(personId) === evidence) previews.delete(personId);
+    if (evidence.missingAt === null && !evidence.passed && previews.get(personId) === evidence) previews.delete(personId);
   }
 }
 
-function savedExecSsh(app: Ctx["app"], personId: string, loc: ExecLocation, config: SshConfig, pin: SshCopyPin, projectId: string | null) {
+async function savedExecSsh(app: Ctx["app"], personId: string, loc: ExecLocation, config: SshConfig, pin: SshCopyPin, projectId: string | null) {
   const previews = commitPreviews.get(app);
   const evidence = previews?.get(personId);
-  if (evidence?.missingAt != null && evidence.binding === previewBinding(config, pin, projectId)) {
+  const same = evidence?.binding === previewBinding(config, pin, projectId);
+  if (same && evidence?.passed) {
+    // 방금 통과한 시험(같은 서버 · 같은 경로 · 같은 commit)을 목록 상태로 잇는다. 근거는 서버의 기록뿐 - 화면이 보낸 값은 보지 않는다.
     previews?.delete(personId);
-    if (performance.now() - evidence.missingAt < 10 * 60_000) rememberLocationDoctor(app, loc, {
+    const { at, head, path } = evidence.passed;
+    try {
+      const repos = projectId === null ? [] : getProject(app, projectId).repos;
+      const local = fresh(app, at) && repos.length === 1 && repos[0]?.path === path
+        ? await tryGitAsync(path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { timeoutSec: DOCTOR_TIMEOUT_SEC }) : null;
+      if (local?.status === 0 && local.stdout.trim() === head) rememberLocationDoctor(app, loc, {
+        location: loc.name, kind: loc.kind, ok: true, reason: null, tool: null, warnings: [SSH_NOT_ISOLATED], suggestContext: null,
+        detail: null, at: app.now().toISOString(),
+      });
+    } catch { /* 다시 보지 못하면 잇지 않는다 - 목록은 '확인 전'(저장은 이미 끝났다) */ }
+  }
+  if (same && evidence?.missingAt != null) {
+    previews?.delete(personId);
+    if (fresh(app, evidence.missingAt)) rememberLocationDoctor(app, loc, {
       location: loc.name, kind: loc.kind, ok: true, reason: null, tool: null, warnings: [], suggestContext: null,
       detail: null, at: app.now().toISOString(), commitMissing: true,
     });
@@ -141,7 +164,7 @@ route("POST", "/api/exec-locations", async ({ app, body, actor, person }) => {
     if (Object.hasOwn(selection, "sourceId")) {
       const { config, pin, project } = savedServer(app, selection);
       const parsed = parseSshConfig(config);
-      return savedExecSsh(app, person.id, createLocation(app, { ...body, config }, actor, pin), parsed, pin, project.id);
+      return await savedExecSsh(app, person.id, createLocation(app, { ...body, config }, actor, pin), parsed, pin, project.id);
     }
     if (Object.hasOwn(selection, "fingerprint")) {
       const { fingerprint, ...fields } = selection;
@@ -150,7 +173,7 @@ route("POST", "/api/exec-locations", async ({ app, body, actor, person }) => {
       owner(app, person.id);
       const { previewProjectId, ...location } = body;
       const projectId = previewProjectId === undefined ? null : text(previewProjectId, "프로젝트", { max: 80 });
-      return savedExecSsh(app, person.id, createLocation(app, { ...location, config }, actor, pin), config, pin, projectId);
+      return await savedExecSsh(app, person.id, createLocation(app, { ...location, config }, actor, pin), config, pin, projectId);
     }
   }
   return view(app, createLocation(app, body, actor)); // 모르는 칸(isolated 등)은 통째로 거절 - 격리는 종류로만 정한다

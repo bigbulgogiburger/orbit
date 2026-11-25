@@ -104,7 +104,7 @@ const DAEMON_STOP = "daemon-stop";
 export const HUMAN_STOP_TEXT = "사람이 멈췄어요";
 const stopText = (signal: AbortSignal): string => (signal.reason === HUMAN_STOP ? HUMAN_STOP_TEXT : "데몬이 종료되며 멈췄어요");
 const humanStopEnd = (): RunEnd => ({ status: "cancelled", outcome: "stopped-by-person", summary: HUMAN_STOP_TEXT });
-const SHAPE_TEXT = "모델 답 모양이 맞지 않아 받지 않았어요 - 한 번 더 눌러 주세요(걸린 규칙은 실행 기록에 있어요)";
+const SHAPE_TEXT = "모델 답 모양이 맞지 않아 받지 않았어요. 한 번 더 눌러 주세요. 걸린 규칙은 실행 기록에 있어요";
 export function buildTurn(app: App, id: string, message: unknown, actor: string, improve = false): Promise<CallResult> {
   const original = getDraft(app, id);
   const human = safeText(improve ? feedbackMessage(app, original) : message, app.env, 24000);

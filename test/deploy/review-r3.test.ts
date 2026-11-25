@@ -61,7 +61,7 @@ test("SSH identity changes immediately before POST send no authenticated POST",a
 test("injected transport rechecks at authenticated send before card config GET",async()=>{
  const w=await sshWorld();try{const auth=w.state.auth.length;
   const transport={open:async(...args:Parameters<typeof w.rawTransport.open>)=>{const c=await w.rawTransport.open(...args);return {...c,request:(...input:Parameters<typeof c.request>)=>c.request(input[0],input[1],input[2],input[3],()=>{w.changeHost();input[4]?.();})};}};
-  let error:unknown;try{await requestCard(w.app,w.target.id,{root:w.root,branch:w.branch,reason:"fixture"},w.owner.id,transport);}catch(e){error=e;}
+  let error:unknown;try{await requestCard(w.app,w.target.id,{root:w.root,branch:w.branch,reason:"fixture",expectedCommit:w.head()},w.owner.id,transport);}catch(e){error=e;}
   assert.equal(w.state.auth.length,auth,"last callback must prevent actual authenticated GET");assert.match(String(error),/TRANSPORT_IDENTITY_CHANGED/);
  }finally{await w.close();}
 });
@@ -106,7 +106,7 @@ test("HTTPS origin edits are locked and a bypassed origin cannot open a connecti
   w.app.db.prepare("UPDATE deploy_targets SET data=? WHERE id=?").run(JSON.stringify(t),t.id);
   let opens=0;const transport={open:async(...args:Parameters<typeof w.transport.open>)=>{opens++;return w.transport.open(...args);}};
   const auth=w.state.auth.length;await assert.rejects(reconcile(w.app,d.id,w.owner.id,transport),/TRANSPORT_IDENTITY_CHANGED/);assert.equal(opens,0);assert.equal(w.state.auth.length,auth);
-  await assert.rejects(requestCard(w.app,t.id,{root:w.root,branch:w.branch,reason:"fixture"},w.owner.id,transport),/TRANSPORT_IDENTITY_CHANGED/);
+  await assert.rejects(requestCard(w.app,t.id,{root:w.root,branch:w.branch,reason:"fixture",expectedCommit:w.head()},w.owner.id,transport),/TRANSPORT_IDENTITY_CHANGED/);
   await assert.rejects(verifyTarget(w.app,t.id,t.version,w.owner.id,transport),/TRANSPORT_IDENTITY_CHANGED/);assert.equal(opens,0);assert.equal(w.state.auth.length,auth);
  }finally{await w.close();}
 });

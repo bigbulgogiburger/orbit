@@ -185,11 +185,11 @@ test("ORB-395: more uses the same filters, retries its cursor, and finishes only
   assert.deepEqual(ids(), [newer.id, first.id, second.id]);
   assert.match(render().text, /전체를 읽었어요/);
   assert.equal(button("더 보기"), undefined);
-  click("실패·보류만");
+  click("문제만");
   click("전체 결과");
   assert.deepEqual(ids(), [newer.id, first.id]);
   click("더 보기");
-  click("실패·보류만");
+  click("문제만");
   resolvePage({ runs: [{ ...oldRun, id: "run-too-late" }], nextCursor: null });
   await settle();
   assert.deepEqual(ids(), [first.id]);
@@ -298,7 +298,7 @@ test("FX8 오래된 실행이 늦게 실패하면 거른 목록을 처음부터 
   const settle = () => new Promise((done) => setImmediate(done));
 
   assert.deepEqual(ids(), [first.id, older.id, late.id]);
-  click("실패·보류만");
+  click("문제만");
   click("더 보기");
   await settle();
   assert.deepEqual(ids(), [first.id, older.id]);
@@ -347,7 +347,7 @@ test("FX9 첫 쪽을 새로 읽으면 거기서 확인한 변경 신호만 풀�
     responses[path] = { data: { runs, nextCursor: first.id }, readOrder };
   };
 
-  click("실패·보류만");
+  click("문제만");
   click("더 보기");
   await new Promise((done) => setImmediate(done));
   assert.match(render().text, /전체를 읽었어요/);
@@ -409,7 +409,7 @@ test("FX10-Runs 첫 쪽과 이어 읽은 쪽에 맞춰 프로젝트별 실행 �
       await new Promise((done) => setImmediate(done));
       assert.deepEqual(fetched, [runFilter.runsQuery(filter, first.id)]);
     };
-    click("실패·보류만");
+    click("문제만");
     assert.ok(button("더 보기"));
     if (loaded) {
       await readMore();
@@ -450,7 +450,7 @@ test("FX11-Runs 첫 더 보기 응답을 기다릴 때 같은 프로젝트의 �
     reload: () => {},
   });
   const button = (label: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === label);
-  (button("실패·보류만")!.props.onClick as () => void)();
+  (button("문제만")!.props.onClick as () => void)();
   (button("더 보기")!.props.onClick as () => void)();
   change = { id: "run-late-failure", projectId: project, order: ++order };
   notify();
@@ -564,4 +564,45 @@ test("ORB-312 1 실행 화면 렌더 - 전체가 0건이면 기본 거르기가 
   assert.ok(filtered.nodes.some((n) => n.type === "Button" && n.children.includes("거르기 풀기")), "거르기를 풀 수 없다");
   const unread = renderRuns({ asked: false, id: null }, { ...LIST, [ANY_PATH]: { error: new Error("못 읽음") } }).text;
   assert.match(unread, /조건에 맞는 것이 없어요/, "전체를 못 읽었으면 처음 빈 상태로 단정하지 않는다");
+});
+
+// ── ORB-436 다: 「문제만」은 실패 · 보류에 더해 위임 때 검사가 실패 · 미확인인 후보도 보여요 ──
+test("ORB-436 문제만: 서버는 성공 실행까지 주고 화면이 줄 표지로 걸러요 - 읽은 쪽에 문제가 없어도 더 읽을 기록이 있으면 '없음'이 아니라 더 보기예요", async () => {
+  const filter = { ...runFilter.DEFAULT_RUN_FILTER, problemsOnly: true };
+  const quiet = Array.from({ length: 100 }, (_, i) => ({ ...oldRun, id: `run-watch-${i}`, kind: "watch", status: "succeeded", outcome: "done", summary: "" }));
+  const unknown = { ...oldRun, id: "run-check-unknown", kind: "delegate", status: "succeeded", outcome: "candidate", summary: "", refs: {} };
+  const checkFailed = { ...oldRun, id: "run-check-failed", kind: "delegate", status: "succeeded", outcome: "candidate", summary: "", refs: { checkState: "FAILED" } };
+  const passed = { ...oldRun, id: "run-check-pass", kind: "delegate", status: "succeeded", outcome: "candidate", summary: "", refs: { checkState: "PASS" } };
+  const failed = { ...oldRun, id: "run-failed", status: "failed", summary: "실패" };
+  let resolvePage!: (data: unknown) => void;
+  const calls: string[] = [];
+  const responses = {
+    [runFilter.runsQuery(runFilter.DEFAULT_RUN_FILTER)]: { data: { runs: [], nextCursor: null }, readOrder: 1 },
+    [runFilter.runsQuery(filter)]: { data: { runs: quiet, nextCursor: "c1" }, readOrder: 2 },
+  };
+  const render = runsScreen({ asked: false, id: null }, responses, (path) => {
+    calls.push(path);
+    return new Promise((resolve) => { resolvePage = resolve; });
+  });
+  const button = (name: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === name);
+  (button("문제만")!.props.onClick as () => void)();
+  const empty = render();
+  assert.ok(empty.calls.includes(runFilter.runsQuery(filter)));
+  assert.equal(empty.nodes.filter((n) => n.type === "IdChip").length, 0, "성공한 정기 실행이 문제 줄로 남았어요");
+  assert.match(empty.text, /읽은 100건에는 문제 실행이 없어요/);
+  assert.equal(empty.nodes.some((n) => n.type === "EmptyState" || n.props?.["data-testid"] === "empty-state"), false, "더 읽을 기록이 있는데 비었다고 해요");
+  assert.doesNotMatch(empty.text, /조건에 맞는/);
+  (button("더 보기")!.props.onClick as () => void)();
+  assert.equal(new URL(calls[0]!, "http://localhost").searchParams.get("status"), "failed,held,succeeded");
+  resolvePage({ runs: [unknown, checkFailed, passed, failed], nextCursor: null });
+  await new Promise((done) => setImmediate(done));
+  const shown = render();
+  assert.deepEqual(shown.nodes.filter((n) => n.type === "IdChip").map((n) => n.props.id), [unknown.id, checkFailed.id, failed.id]);
+  const badges = shown.nodes.filter((n) => n.type === "StateBadge").map((n) => n.props.k);
+  assert.deepEqual(badges, ["check-unknown", "check-failed", "failed"]);
+  // 검사 표지 곁에는 '위임 때'가 보이는 글로 붙어요(D8-2) - 실패 줄에는 없어요
+  assert.equal(shown.nodes.filter((n) => n.props?.["data-testid"] === "check-when" && text(n) === "위임 때").length, 2);
+  // 머리의 실패 수는 보이는 줄 안의 수예요(서버가 준 성공 줄은 세지 않아요)
+  assert.match(text(shown.nodes.find((n) => n.type === "PageHeader")!.props.meta as never), /✕ 실패 1 · 보이는 3건 중/);
+  assert.doesNotMatch(shown.text, /문제 실행이 없어요/);
 });

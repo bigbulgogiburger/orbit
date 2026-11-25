@@ -52,7 +52,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
   // 답은 터미널에서 사람이 직접 칠 때만 신원 확인됨으로 접수한다. 파이프·에이전트가 돌린 명령은 접수하지 않는다(--unverified 로만 신원 미확인 접수).
   const verified = humanAtTerminal(io);
   if (sub === "answer" && !verified && p.flags.unverified !== true) {
-    return refuse("거절됨(NOT_INTERACTIVE): 답은 사람이 터미널에서 직접 해야 합니다(파이프·에이전트가 돌린 명령은 받지 않습니다). 도구·시험용이면 --unverified 를 주세요(신원 미확인 답은 머지 게이트가 보류합니다)");
+    return refuse("거절됨(NOT_INTERACTIVE): 답은 사람이 터미널에서 직접 해야 해요. 파이프나 에이전트가 돌린 명령은 받지 않아요. 도구나 시험용이면 --unverified 를 주세요. 신원을 확인하지 않은 답은 머지 게이트가 보류해요");
   }
 
   const repoDir = resolve(io.cwd, str(p.flags.repo) ?? ".");
@@ -115,7 +115,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
     const rec = loadCard(ctx.store, cardId);
     show(
       { outcome: r.kind, cardId, version: r.version, viewHash: hash, recommend: view.recommend, gaps: view.gaps },
-      [`${r.kind === "issued" ? "카드를 발급했다" : "같은 화면의 카드가 이미 있다"}: ${cardId} v${r.version}`, ...(rec === null ? [] : [renderCard(view, progressOf(rec, r.version))]), `다음: orbit card answer <approve|reject|hold>  (터미널에서 직접)`].join("\n"),
+      [`${r.kind === "issued" ? "카드를 발급했다" : "같은 화면의 카드가 이미 있다"}: ${cardId} v${r.version}`, ...(rec === null ? [] : [renderCard(view, progressOf(rec, r.version))]), `다음: 터미널에서 orbit card answer <approve|reject|hold> 를 직접 쳐 주세요`].join("\n"),
     );
     return EXIT.ok;
   }
@@ -128,7 +128,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
 
   if (sub === "show") {
     if (rec === null || rec.versions.length === 0) {
-      show({ cardId, issued: false, view, viewHash: hash, incomplete: rec?.incomplete.map((x) => x.version) ?? [] }, [`카드가 아직 발급되지 않았다(아래는 지금 증거로 만든 미리보기). 발급하려면 orbit card issue`, renderCard(view, { version: 0, state: "OPEN", fresh: { fresh: true }, answer: null, applied: null, expiredReason: null }), ...(pendingNote === null ? [] : [pendingNote])].join("\n"));
+      show({ cardId, issued: false, view, viewHash: hash, incomplete: rec?.incomplete.map((x) => x.version) ?? [] }, [`카드가 아직 발급되지 않았어요. 아래는 지금 증거로 만든 미리보기예요. 발급하려면 orbit card issue 를 쳐 주세요`, renderCard(view, { version: 0, state: "OPEN", fresh: { fresh: true }, answer: null, applied: null, expiredReason: null }), ...(pendingNote === null ? [] : [pendingNote])].join("\n"));
       return EXIT.ok;
     }
     const version = versionFlag === undefined ? rec.latest : Number(versionFlag);
@@ -137,7 +137,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
     const changed = stored !== null && stored !== undefined && stored.hash !== hash;
     show(
       { cardId, version, state: cardStateOf(rec, version), view, viewHash: hash, issuedViewHash: stored?.hash ?? null, viewChangedSinceIssue: changed, invalid: rec.invalid, incomplete: rec.incomplete.map((x) => x.version) },
-      [renderCard(view, progressOf(rec, version)), ...(changed ? ["알림: 발급 때 화면과 지금 증거가 다릅니다 - 이 버전에는 답할 수 없습니다. orbit card issue 로 새 버전을 받으세요"] : []), ...(pendingNote === null ? [] : [pendingNote])].join("\n"),
+      [renderCard(view, progressOf(rec, version)), ...(changed ? ["알림: 발급 때 화면과 지금 증거가 달라서 이 버전에는 답할 수 없어요. orbit card issue 로 새 버전을 받으세요"] : []), ...(pendingNote === null ? [] : [pendingNote])].join("\n"),
     );
     return EXIT.ok;
   }
@@ -168,10 +168,10 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
       show({ outcome: "refused", code: r.code, reason: r.reason ?? null, message: r.message, seenViewHash: hash }, `거절됨(${r.code}): ${r.message}`);
       return r.code === "NO_CARD" || r.code === "NO_VERSION" || r.code === "CORRUPT" ? EXIT.refused : EXIT.notPass;
     }
-    const note = "이것은 접수일 뿐입니다. 효력은 적용할 때 최신성을 다시 확인한 뒤 확정됩니다: orbit card apply";
+    const note = "이것은 접수일 뿐이에요. 적용할 때 최신인지 다시 확인한 뒤에 효력이 생겨요: orbit card apply";
     show(
       { outcome: "received", cardId, version, answer: r.event.answer, by: r.event.by, at: r.event.at, seenViewHash: hash, view, note },
-      [`접수했다: ${r.event.answer} (${name}, 신원 ${identityVerified ? "확인됨" : "확인 안 됨 - 머지 게이트가 보류합니다"})`, note].join("\n"),
+      [`접수했다: ${r.event.answer} (${name}, 신원 ${identityVerified ? "확인됨" : "확인 안 됨"})`, ...(identityVerified ? [] : ["신원을 확인하지 않은 답이라 머지 게이트가 보류해요"]), note].join("\n"),
     );
     return EXIT.ok;
   }
