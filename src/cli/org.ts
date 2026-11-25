@@ -1,4 +1,4 @@
-// orbit project·person·agent·goal·work·brain — 조직을 터미널에서 본다·더한다. 웹과 같은 함수·같은 규칙을 쓴다.
+// orbit project·person·agent·goal·work·brain - 조직을 터미널에서 본다·더한다. 웹과 같은 함수·같은 규칙을 쓴다.
 // 데몬이 떠 있어도 같은 DB(WAL)를 함께 쓰고, 바꾼 것은 이벤트로 남아 웹 화면에 바로 보인다.
 import { userInfo } from "node:os";
 import { getBrain, listBrains, probeBrain } from "../brains/index.ts";
@@ -58,7 +58,7 @@ export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | 
     const app = openApp(home, io.env);
     try { return await brainKeyCommand(app, op, name, io); } finally { app.db.close(); }
   }
-  // 기능 모듈이 이 묶음에 하위 명령을 더할 수 있다 — 등록부의 "<묶음>-<하위>" 이름(예: work-delegate, ORB-12).
+  // 기능 모듈이 이 묶음에 하위 명령을 더할 수 있다 - 등록부의 "<묶음>-<하위>" 이름(예: work-delegate, ORB-12).
   const ext = sub === undefined || SUBS[group].includes(sub) ? undefined : commandOf(`${group}-${sub}`);
   if (ext !== undefined) return await ext.run(undefined, rest, io, home);
   if (sub === undefined || !SUBS[group].includes(sub)) throw new UsageError(group === "brain" ? "모르는 명령: 모델 명령을 확인해 주세요" : `모르는 명령: ${group} ${sub ?? ""}`.trim());
@@ -97,7 +97,7 @@ export async function orgMain(group: (typeof ORG_GROUPS)[number], sub: string | 
       case "person add": {
         const role = str(p.flags.role);
         const x = addPerson(app, { name: need(0, "이름"), role }, actor);
-        // 첫 사람은 늘 owner 다(addPerson) — 다른 역할을 달라고 했으면 왜 다른지 알린다.
+        // 첫 사람은 늘 owner 다(addPerson) - 다른 역할을 달라고 했으면 왜 다른지 알린다.
         const note = role !== undefined && role !== x.role ? `첫 사람은 이 PC 의 owner 로 만든다(--role ${role} 은 두 번째 사람부터)` : null;
         show({ person: x, ...(note === null ? {} : { note }) }, `추가했다: ${x.id} ${x.name} [${x.role}]${note === null ? "" : `\n알림: ${note}`}`);
         return EXIT.ok;

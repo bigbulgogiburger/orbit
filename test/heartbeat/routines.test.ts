@@ -1,4 +1,4 @@
-// 정기 점검 — 만들기 검사(cron·고정 정책의 명령만), deps·secrets·docs 결과와 일감(중복 없음), 놓친 실행은 몰아 돌리지 않고 합치기(coalesced),
+// 정기 점검 - 만들기 검사(cron·고정 정책의 명령만), deps·secrets·docs 결과와 일감(중복 없음), 놓친 실행은 몰아 돌리지 않고 합치기(coalesced),
 // custom(정책 명령)은 코드 실행이라 무인 실행 조건을 따른다.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -50,7 +50,7 @@ test("deps·secrets·docs: 문제를 알림으로 남기고 이슈(kind routine)
   const secrets = createRoutine(w.app, { projectId: w.project.id, kind: "secrets", schedule: "* * * * *" }, "t");
   const docs = createRoutine(w.app, { projectId: w.project.id, kind: "docs", schedule: "* * * * *" }, "t");
   c.advance(61_000);
-  // 프로젝트당 동시 1 run — 세 점검은 틱마다 하나씩 돈다. 이력 훑기(log)·파일 목록(ls-files)은 데몬 스레드에서 동기로 부르지 않는다(#55).
+  // 프로젝트당 동시 1 run - 세 점검은 틱마다 하나씩 돈다. 이력 훑기(log)·파일 목록(ls-files)은 데몬 스레드에서 동기로 부르지 않는다(#55).
   const calls: string[][] = [];
   gitSpawns.sync = calls;
   try {
@@ -71,14 +71,14 @@ test("deps·secrets·docs: 문제를 알림으로 남기고 이슈(kind routine)
   assert.equal(works.length, 3);
   assert.ok(works.every((x) => x.createdBy === "heartbeat" && x.status === "todo"));
   assert.doesNotMatch(JSON.stringify(listNotifications(w.app, { projectId: w.project.id })), /ghp_a/, "비밀 값이 알림에 남았다");
-  // 다음 시각 — 같은 문제는 일감을 또 만들지 않는다.
+  // 다음 시각 - 같은 문제는 일감을 또 만들지 않는다.
   c.advance(61_000);
   for (let i = 0; i < 3; i++) await reconcile(w.app);
   assert.equal(listWork(w.app, { projectId: w.project.id, kind: "routine" }).length, 3, "같은 문제로 이슈를 또 만들었다");
 });
 
 test("deps·secrets·docs 점검은 데몬 스레드에서 동기 파일·git 을 부르지 않는다 - 점검 실행 부분 소스에 ~Sync( · tryGit( · git( 가 없다(주석도 안 됨, #55)", () => {
-  // 비밀 훑기는 파일을 수천 개(최대 32MB) 읽는다 — 동기 읽기로 되돌리면 그동안 데몬이 멈춘다. 행동 시험으로는 git 대기와 구별되지 않아 소스를 본다.
+  // 비밀 훑기는 파일을 수천 개(최대 32MB) 읽는다 - 동기 읽기로 되돌리면 그동안 데몬이 멈춘다. 행동 시험으로는 git 대기와 구별되지 않아 소스를 본다.
   const src = readFileSync(new URL("../../src/heartbeat/routines.ts", import.meta.url), "utf8");
   const from = src.indexOf("// ── 점검 실행 ──");
   const to = src.indexOf("export async function customCheck");
@@ -209,7 +209,7 @@ test("reject: 비밀 스캔은 토큰 모양의 파일 이름도 가린다 - 결
 test("reject: 비밀 스캔의 git 오류 글도 이 PC 의 비밀 값까지 가린 뒤에 자른다 - 200자 경계에 걸친 비밀 조각이 남지 않는다(Codex r4)", async () => {
   const w = world();
   const secret = `plain-secret-${"q".repeat(30)}`;
-  // ls-files 가 설정 값을 오류 글에 그대로 적는다 — 값의 앞 140자 뒤에 비밀이 오게 해 200자 절단 경계에 걸치게 한다.
+  // ls-files 가 설정 값을 오류 글에 그대로 적는다 - 값의 앞 140자 뒤에 비밀이 오게 해 200자 절단 경계에 걸치게 한다.
   const r = spawnSync("git", ["-C", w.dir, "config", "index.threads", `${"x".repeat(140)}${secret}`], { encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
   const out = await secretsCheck(w.dir, [secret]);

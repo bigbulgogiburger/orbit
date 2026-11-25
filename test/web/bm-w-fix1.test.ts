@@ -97,17 +97,17 @@ function workListHtml(props: Record<string, unknown>): string {
   return renderToStaticMarkup(h(mod.exports.WorkPage, { projectId: "", ...props }));
 }
 
-test("W-1 이슈 목록의 접힌 완료·취소 묶음은 머리·개수·펼치기 단추가 남고 줄만 숨는다(진짜 ListGroup)", () => {
+test("W-1 이슈 목록의 접힌 완료·취소 묶음은 머리·개수·펼치기 버튼이 남고 줄만 숨는다(진짜 ListGroup)", () => {
   const html = workListHtml({});
   // 펼친 묶음(할 일)의 줄은 보인다
   assert.match(html, /href="#\/work\/w-todo"/);
-  // 접힌 묶음 - 줄은 없고 머리와 펼치기 단추(aria-expanded=false)는 남는다
+  // 접힌 묶음 - 줄은 없고 머리와 펼치기 버튼(aria-expanded=false)은 남는다
   assert.doesNotMatch(html, /#\/work\/w-done|#\/work\/w-cxl/, "접힌 묶음의 줄이 보인다");
-  assert.match(html, /<button[^>]*aria-expanded="false"[^>]*aria-label="완료 펼치기"/, "접힌 완료 묶음의 펼치기 단추가 사라졌다");
-  assert.match(html, /<button[^>]*aria-expanded="false"[^>]*aria-label="취소 펼치기"/, "접힌 취소 묶음의 펼치기 단추가 사라졌다");
+  assert.match(html, /<button[^>]*aria-expanded="false"[^>]*aria-label="완료 펼치기"/, "접힌 완료 묶음의 펼치기 버튼이 사라졌다");
+  assert.match(html, /<button[^>]*aria-expanded="false"[^>]*aria-label="취소 펼치기"/, "접힌 취소 묶음의 펼치기 버튼이 사라졌다");
   assert.match(html, /<span>완료<\/span><\/span><span class="tnum[^"]*">2<\/span>/, "접힌 완료 묶음의 머리·개수가 없다");
   assert.match(html, /<span>취소<\/span><\/span><span class="tnum[^"]*">1<\/span>/, "접힌 취소 묶음의 머리·개수가 없다");
-  // 펼친 묶음의 단추는 접기다
+  // 펼친 묶음의 버튼은 접기다
   assert.match(html, /<button[^>]*aria-expanded="true"[^>]*aria-label="할 일 접기"/);
 });
 
@@ -384,16 +384,16 @@ test("RF1 D3-3 and D3-5 keep the last candidate result while refreshing and warn
   assert.equal(text(ready.props.action), "바뀐 내용 보고 정하기");
 });
 
-test("ORB-402-8 상태 줄의 위임 단추로 받은 예산 보류는 이유와 '지금 정하기'를 한 곳에 보여 준다", () => {
+test("ORB-402-8 상태 줄의 위임 버튼으로 받은 예산 보류는 이유와 '지금 정하기'를 한 곳에 보여 준다", () => {
   const render = workPage({ status: "todo" }, []);
   const first = nodes(render("WorkItemPage", { id: "w" }));
   const small = stripOf(first).props.action as Node;
   assert.equal(small.props.compact, true);
-  // 작은 단추의 위임 결과(보류)를 화면이 받는다
+  // 작은 버튼의 위임 결과(보류)를 화면이 받는다
   const action = nodes((small.type as (p: unknown) => unknown)(small.props)).find((n) => n.type === "ActionButton")!;
   action.props.after({ status: "held", hold: "BUDGET_UNSET: 예산이 없어요" });
   const again = nodes(render("WorkItemPage", { id: "w" }));
-  const boxes = [stripOf(again).props.action as Node, ...fnNamed(again, "DelegateBox")]; // 작은 단추는 상태 줄 action 속성 안
+  const boxes = [stripOf(again).props.action as Node, ...fnNamed(again, "DelegateBox")]; // 작은 버튼은 상태 줄 action 속성 안
   assert.equal(boxes.length, 2);
   const side = boxes.find((b) => b.props.compact !== true)!;
   const inside = nodes((side.type as (p: unknown) => unknown)(side.props));
@@ -401,7 +401,7 @@ test("ORB-402-8 상태 줄의 위임 단추로 받은 예산 보류는 이유와
   assert.match(text(strip), /위임이 보류됐어요.*예산이 정해지지 않아/);
   assert.equal(nodes(strip).filter((n) => n.type === "a" && n.props.href === "#/budget").length, 1);
   assert.equal(fnNamed(inside, "BudgetUnsetNote").length, 0, "곁칸에 같은 안내가 중복돼요");
-  assert.equal(side.props.showAction, false, "같은 위임 단추가 곁칸에도 있어요");
+  assert.equal(side.props.showAction, false, "같은 위임 버튼이 곁칸에도 있어요");
   // 다른 이슈로 옮기면 남기지 않는다
   const other = screen("pages/work.tsx", { "@/hooks/use-api": { useNow: () => 0, useApi: (p: string) => ({ data: p.endsWith("/runs") ? { runs: [], startCards: [], queue: [] } : { ...work, status: "todo", id: "w2" }, error: null, reload() {} }) } });
   assert.equal(fnNamed(nodes(other("WorkItemPage", { id: "w2" })), "DelegateBox")[0]!.props.lastHold, null);
@@ -540,18 +540,18 @@ test("W-2 멈춤 상태 문장은 사유가 있는 속성과 실제로 푸는 �
   const viewer = text(nodes(agentPage(false)).find((n) => n.type === "StatusStrip"));
   assert.match(viewer, /속성에서 사유를 보고/);
   assert.match(viewer, /이 프로젝트를 관리하는 사람에게 풀어 달라고 부탁해 주세요/);
-  assert.doesNotMatch(viewer, /멈춤 풀기/, "권한 없는 사람에게 없는 단추를 가리킨다");
+  assert.doesNotMatch(viewer, /멈춤 풀기/, "권한 없는 사람에게 없는 버튼을 가리킨다");
   const managerTree = agentPage(true);
   const manager = text(nodes(managerTree).find((n) => n.type === "StatusStrip"));
   assert.match(manager, /속성에서 사유를 보고 '멈춤 풀기'를 누를 수 있어요/);
-  // 가리킨 단추가 실제로 머리에 있다
+  // 가리킨 버튼이 실제로 머리에 있다
   const header = nodes(managerTree).find((n) => n.type === "PageHeader")!;
   assert.equal(nodes(header.props.actions).filter((n) => n.type === "ActionButton" && /멈춤 풀기/.test(text(n))).length, 2);
   // 전사 에이전트는 전체 owner 에게
   assert.match(text(nodes(agentPage(false, { ...agent, projectId: null })).find((n) => n.type === "StatusStrip")), /전체 owner에게 풀어 달라고 부탁해 주세요/);
 });
 
-test("W-6 조직도의 보고 관계는 중첩 목록으로 전해지고 줄 끝 단추 이름에 에이전트 이름이 있다", () => {
+test("W-6 조직도의 보고 관계는 중첩 목록으로 전해지고 줄 끝 버튼 이름에 에이전트 이름이 있다", () => {
   const roots = [{ id: "lead", name: "리드", role: "lead", status: "active", holds: [], projectId: "p", brain: "model", reports: [{ id: "dev", name: "개발", role: "developer", status: "paused", holds: [], projectId: "p", brain: "model", reports: [] }] }];
   const tree = expand(screen("pages/org.tsx", {
     "@/hooks/use-permit": { usePermit: () => ({ whyCreate: () => null, why: () => null }) },
@@ -566,8 +566,8 @@ test("W-6 조직도의 보고 관계는 중첩 목록으로 전해지고 줄 끝
   const items = sub.children.flat().filter((c) => (c as Node)?.type === "li") as Node[];
   assert.equal(items.length, 1);
   assert.equal(nodes(items[0]).find((n) => n.type === "ListRow")?.props.title, "개발");
-  // 줄 끝 단추 이름 = 에이전트 이름 + 행동
-  const actions = all.filter((n) => n.type === "ListRow").map((n) => n.props.action as Node); // 줄 끝 단추는 ListRow action 속성 안
+  // 줄 끝 버튼 이름 = 에이전트 이름 + 행동
+  const actions = all.filter((n) => n.type === "ListRow").map((n) => n.props.action as Node); // 줄 끝 버튼은 ListRow action 속성 안
   assert.deepEqual(actions.map((b) => [b.type, text(b)]), [["ActionButton", "리드 멈추기"], ["ActionButton", "개발 다시 시작"]]);
   assert.ok(nodes(actions[0]).some((n) => n.type === "span" && n.props.className === "sr-only" && text(n) === "리드 "), "이름은 화면 낭독기에만 더한다");
 });
@@ -581,13 +581,13 @@ function projectPage(decideWhy: string | null) {
   })("ProjectPage", { id: "p" }));
 }
 
-test("W-7 프로젝트 상세의 빈 이슈 안내는 머리의 이슈 단추가 있을 때만 그 단추를 가리킨다", () => {
+test("W-7 프로젝트 상세의 빈 이슈 안내는 머리의 이슈 버튼이 있을 때만 그 버튼을 가리킨다", () => {
   const issues = (all: Node[]) => all.find((n) => n.type === "Section" && n.props.title === "이슈")!;
   const viewer = projectPage("결정 권한이 없어요");
   assert.equal(text(nodes(issues(viewer)).find((n) => n.type === "ListGroup")!.props.empty), "열린 이슈가 없어요.");
   assert.equal(nodes(viewer.find((n) => n.type === "PageHeader")!.props.actions).some((n) => n.type === "Button" && /이슈/.test(text(n))), false);
   const owner = projectPage(null);
-  assert.match(text(nodes(issues(owner)).find((n) => n.type === "ListGroup")!.props.empty), /머리의 이슈 단추로 새 일을 만들 수 있어요/);
+  assert.match(text(nodes(issues(owner)).find((n) => n.type === "ListGroup")!.props.empty), /머리의 이슈 버튼으로 새 일을 만들 수 있어요/);
   assert.equal(nodes(owner.find((n) => n.type === "PageHeader")!.props.actions).some((n) => n.type === "Button" && /이슈/.test(text(n))), true);
 });
 

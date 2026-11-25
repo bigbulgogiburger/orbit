@@ -1,4 +1,4 @@
-// orbit up·open·down·status — 데몬(웹 + 서비스)을 띄우고, 브라우저 로그인 링크를 받고, 내린다.
+// orbit up·open·down·status - 데몬(웹 + 서비스)을 띄우고, 브라우저 로그인 링크를 받고, 내린다.
 // 종료 코드: 0 끝남 · 2 시작 못 함(데몬 없음·포트 문제) · 64 사용법.
 import { spawn } from "node:child_process";
 import { closeSync, existsSync, mkdirSync, openSync, writeFileSync } from "node:fs";
@@ -18,14 +18,14 @@ export const DAEMON_USAGE = `  orbit up [--port N] [--detach] [--open] [--json]
   orbit status [--json]                          떠 있는지·주소`;
 
 /**
- * 브라우저를 여는 자식은 Orbit 바깥 프로그램이다 — 허용 목록만 넘긴다(비밀 모양이 아닌 이름의 비밀도 있으니 막는 목록으로는 모자란다).
+ * 브라우저를 여는 자식은 Orbit 바깥 프로그램이다 - 허용 목록만 넘긴다(비밀 모양이 아닌 이름의 비밀도 있으니 막는 목록으로는 모자란다).
  * 검사 자식의 허용 목록(ENV_ALLOW)에 xdg-open 이 창을 여는 데 쓰는 화면·데스크톱 세션 변수를 더한다. 그래도 비밀 모양 이름은 뺀다.
  */
 const BROWSER_ENV: ReadonlySet<string> = new Set([
   ...ENV_ALLOW,
   "DISPLAY", "WAYLAND_DISPLAY", "XAUTHORITY", "DBUS_SESSION_BUS_ADDRESS", "BROWSER",
   "XDG_RUNTIME_DIR", "XDG_CURRENT_DESKTOP", "XDG_SESSION_TYPE", "XDG_SESSION_DESKTOP", "XDG_DATA_DIRS", "XDG_CONFIG_DIRS", "XDG_DATA_HOME", "XDG_CONFIG_HOME", "DESKTOP_SESSION",
-  // xdg-open 이 데스크톱을 알아보는 변수 — 빠지면 KDE 에서 kde-open5 대신 kfmclient 를 부르는 식으로 못 연다
+  // xdg-open 이 데스크톱을 알아보는 변수 - 빠지면 KDE 에서 kde-open5 대신 kfmclient 를 부르는 식으로 못 연다
   "KDE_SESSION_VERSION", "KDE_FULL_SESSION", "GNOME_DESKTOP_SESSION_ID", "MATE_DESKTOP_SESSION_ID", "WSL_DISTRO_NAME", "WSL_INTEROP",
   "__CF_USER_TEXT_ENCODING",
   "USER", "LOGNAME", "USERNAME", "SHELL",
@@ -67,7 +67,7 @@ export function daemonStatusText(info: Pick<DaemonInfo, "url" | "pid" | "started
   return `Orbit이 떠 있어요: ${info.url} (pid ${info.pid}, ${since})\n화면 열기: orbit open · 내리기: orbit down`;
 }
 
-/** 첫 세팅 안내는 up 에서만, 조건부로 — open·--as 는 세팅이 끝났거나 다른 사람의 링크일 수 있다. */
+/** 첫 세팅 안내는 up 에서만, 조건부로 - open·--as 는 세팅이 끝났거나 다른 사람의 링크일 수 있다. */
 export function daemonLoginText(link: string, firstRunHint = false): string {
   return `아래 링크를 브라우저에 붙여 넣으면 로그인돼요(한 번만, 10분 안에):\n  ${link}\n${firstRunHint ? "처음이면 화면의 첫 세팅 안내를 따라 주세요. " : ""}내리기: orbit down`;
 }
@@ -77,7 +77,7 @@ export function daemonUpText(url: string, link: string, mode: string, logFile?: 
 }
 
 /**
- * 내리기 신호 판정. 같은 신호가 곧바로 한 번 더 올 수 있다 — 터미널은 무리 전체에 보내고, POSIX 껍데기(bin/orbit.mjs)는
+ * 내리기 신호 판정. 같은 신호가 곧바로 한 번 더 올 수 있다 - 터미널은 무리 전체에 보내고, POSIX 껍데기(bin/orbit.mjs)는
  * 자기가 받은 신호를 자식에게 넘긴다. 첫 신호로 내리기 시작하고, 2초 안에 겹쳐 온 신호는 무시, 그 뒤에 또 오면 사람이 강제로 끄는 것.
  */
 export function signalGate(windowMs = 2000): (now: number) => "stop" | "ignore" | "force" {
@@ -139,7 +139,7 @@ export async function daemonMain(group: string, rest: readonly string[], io: Io,
   }
 
   // up
-  // --quiet: 뒤에서 띄운 자식 — 로그 파일에 로그인 링크를 남기지 않는다(링크는 부모가 따로 만든다).
+  // --quiet: 뒤에서 띄운 자식 - 로그 파일에 로그인 링크를 남기지 않는다(링크는 부모가 따로 만든다).
   const p = parseArgs(rest, { values: ["port"], bools: ["detach", "open", "json", "quiet"], maxPos: 0 });
   const port = portOf(str(p.flags.port));
   const json = p.flags.json === true;

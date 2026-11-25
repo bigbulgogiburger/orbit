@@ -50,12 +50,12 @@ export type Source = {
   setupPending?: boolean;
   catchingUp?: boolean;
   problem: string | null;
-  /** 못 읽음의 다음 길(ORB-367) — 옛 서버·옛 행은 없음. */
+  /** 못 읽음의 다음 길(ORB-367) - 옛 서버·옛 행은 없음. */
   problemNext?: ProblemNext | null;
-  /** CLI 문제 코드(ORB-144) — 있으면 CliNotice 가 설치·로그인 길을 말한다. */
+  /** CLI 문제 코드(ORB-144) - 있으면 CliNotice 가 설치·로그인 길을 말한다. */
   problemCode?: string | null;
   lastReadAt: string | null;
-  /** 마지막 '연결·읽기 확인' 성공(ORB-259) — 에러는 모으지 않는다. */
+  /** 마지막 '연결·읽기 확인' 성공(ORB-259) - 에러는 모으지 않는다. */
   lastProbeAt?: string | null;
   /** 다음 정기 읽기 시각(서버 계산, 정기 읽기 대상이 아니면 null). */
   nextReadAt?: string | null;
@@ -63,7 +63,7 @@ export type Source = {
   readPaused?: boolean;
   /** 새 에러를 보면 리드가 스스로 진단을 시작하는가(만들 때 고른 값). */
   autoDiagnose?: boolean;
-  /** 이 소스가 만든 열린 이슈(ORB-367) — null 은 모름, 옛 서버는 없음. */
+  /** 이 소스가 만든 열린 이슈(ORB-367) - null 은 모름, 옛 서버는 없음. */
   issues?: SourceIssues;
   metrics?: MetricConfig;
   pendingHost: { fingerprint: string } | null;
@@ -223,7 +223,7 @@ function SourceSettings({ source, reload, open, onToggle }: {
         <ActionButton
           variant="outline" disabled={actionSaveBlocked(name, target) !== null}
           disabledReason={actionSaveBlocked(name, target)}
-          // GUARD:orb317-action-trim — 사전 검사와 같은 값(앞뒤 공백 뗌)을 보낸다
+          // GUARD:orb317-action-trim - 사전 검사와 같은 값(앞뒤 공백 뗌)을 보낸다
           onAct={() => post(`/api/observe/sources/${enc(source.id)}/actions`,
             { name: name.trim(), kind, target: target.trim() })}
           after={() => { setName(""); setTarget(""); actions.reload(); }}
@@ -244,7 +244,7 @@ function SourceSettings({ source, reload, open, onToggle }: {
 const NOTE_CLASS = "whitespace-pre-wrap break-words text-xs text-pretty";
 const LINE = "text-[13px] leading-[18px] text-foreground";
 
-/** 소스 종류와 대상 한 마디 — 요약 줄의 덧붙임. */
+/** 소스 종류와 대상 한 마디 - 요약 줄의 덧붙임. */
 function kindLine(s: Source): string {
   if (s.connection.kind === "ssh") return `ssh ${s.connection.target?.alias ?? s.connection.target?.host}`;
   if (s.connection.kind === "cloudwatch") return `CloudWatch ${s.connection.group}`;
@@ -256,7 +256,7 @@ function kindLine(s: Source): string {
 
 type ConnectReply = Source & ProbeReply & { readResult?: ReadResult };
 
-/** 소스 한 건 — 맨 위 한 줄 요약(상태·이름·대상·마지막 읽기·만든 이슈·지금 읽기), 막힌 것 띠 하나, 나머지는 펼침 안(ORB-367). */
+/** 소스 한 건 - 맨 위 한 줄 요약(상태·이름·대상·마지막 읽기·만든 이슈·지금 읽기), 막힌 것 띠 하나, 나머지는 펼침 안(ORB-367). */
 function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   s: Source;
   isOwner: boolean;
@@ -294,7 +294,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   // 권한 이유가 먼저 - 읽을 권한이 없는 사람에게 지문 확인을 먼저 권하지 않는다(ORB-299, #427).
   const readWhy = probeWhy ?? (fingerprintNeedsReview
     ? (isOwner ? "서버 지문을 먼저 다시 확인해야 해요" : "전체 owner 가 서버 지문을 다시 확인해야 해요") : null);
-  /** 띠의 「…열기」— 펼침과 그 설정을 열고 그 자리로. */
+  /** 띠의 「…열기」- 펼침과 그 설정을 열고 그 자리로. */
   const openFix = (where: "settings" | "secrets", focusUser = false) => {
     setMore(true);
     if (where === "settings") setSettings(true);
@@ -376,7 +376,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
             <span aria-hidden="true">✓</span> 받은 지문이 확인된 지문과 같아요 - 다시 확인하지 않아도 돼요.
           </p>
         )}
-        {/* 띠는 하나 — 지금 막힌 것만. 지문 대기가 있으면 그 띠가 못 읽음을 대신한다(확인 전을 됨으로 그리지 않는다). */}
+        {/* 띠는 하나 - 지금 막힌 것만. 지문 대기가 있으면 그 띠가 못 읽음을 대신한다(확인 전을 됨으로 그리지 않는다). */}
         {hostBand && (
           <Notice tone="warn">
             {/* #427 확인된 지문이 있으면 바뀐 것 - 확인된 지문과 받은 지문을 나란히 두고 대조하게 한다. 확인할 수 없는 사람에게는 확인을 권하지 않는다 */}
@@ -593,7 +593,7 @@ type WorkObservation = {
   diagnoses: {
     id: string;
     status: string;
-    /** 진단을 시작한 때(ORB-324) — 옛 서버는 보내지 않는다 */
+    /** 진단을 시작한 때(ORB-324) - 옛 서버는 보내지 않는다 */
     at?: string | null;
     data: {
       summary: string;
@@ -603,11 +603,11 @@ type WorkObservation = {
   }[];
   actions: Action[];
   executions: ObserveExecution[];
-  /** 지금 모두 멈춤인지 — 옛 서버는 보내지 않는다(undefined). */
+  /** 지금 모두 멈춤인지 - 옛 서버는 보내지 않는다(undefined). */
   estop?: boolean;
 };
 
-/** 이슈의 지금 담당 한 줄(ORB-367) — 이슈의 지금 담당으로만 말한다. 저장된 배정 근거(생성 당시 글)와 섞지 않는다. */
+/** 이슈의 지금 담당 한 줄(ORB-367) - 이슈의 지금 담당으로만 말한다. 저장된 배정 근거(생성 당시 글)와 섞지 않는다. */
 function AssigneeLine({ workId, sources }: { workId: string; sources: Source[] }) {
   const w = useApi<{ assigneeAgentId: string | null }>(`/api/work/${enc(workId)}`);
   if (!w.data) return null;
@@ -623,7 +623,7 @@ function AssigneeLine({ workId, sources }: { workId: string; sources: Source[] }
 
 export function ObservationNote({ workId, projectId }: { workId: string; projectId: string }) {
   const q = useApi<WorkObservation>(`/api/observe/work/${enc(workId)}`);
-  // 진단·행동 카드 만들기는 그 프로젝트의 결정 권한(서버 approve 와 같은 판정, ORB-299 H-19) — 이유는 한 번만
+  // 진단·행동 카드 만들기는 그 프로젝트의 결정 권한(서버 approve 와 같은 판정, ORB-299 H-19) - 이유는 한 번만
   const actWhy = usePermit().why("decide", projectId);
   const d = q.data;
   if (!d?.incident) return null;
@@ -671,7 +671,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
               {/* 서로 다른 때의 같은 문장 건너뜀 줄을 시각으로 가른다(ORB-324) */}
               {x.at && <When iso={x.at} className="text-xs text-muted-foreground" />}
             </p>
-            {/* 사람에게 하는 안내 문장은 비례 글꼴(ORB-295 S19 — 고정폭이라 한글이 띄엄띄엄) · 로그·원문은 아래 pre 그대로 */}
+            {/* 사람에게 하는 안내 문장은 비례 글꼴(ORB-295 S19 - 고정폭이라 한글이 띄엄띄엄) · 로그·원문은 아래 pre 그대로 */}
             <p className="whitespace-pre-wrap break-words text-sm">
               {note.reason}
             </p>
@@ -720,7 +720,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
             </ActionButton>
           ))}
         </div>
-        {/* 진단 단추 아래 이유는 두 칸 위라 이 단추들의 이유로 읽히지 않는다 — 카드 만들기 줄 바로 아래 한 번(ORB-316 persons H-19) */}
+        {/* 진단 버튼 아래 이유는 두 칸 위라 이 버튼들의 이유로 읽히지 않는다 - 카드 만들기 줄 바로 아래 한 번(ORB-316 persons H-19) */}
         {d.actions.length > 0 && <Why id="action-card-why" why={actWhy} />}
         {d.executions.map((e) => (
           <div key={e.approvalId}>
@@ -734,7 +734,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
               ? <p className="text-xs text-muted-foreground">아직 실행 중이에요</p>
               : e.status === "succeeded" && !actionResultIsSentence(e.result)
                 ? <pre className="whitespace-pre-wrap break-all text-xs">{e.result}</pre>
-                // 실행 안 함·실패·모름과 서버가 쓴 안내 문장은 Orbit 한국어 안내 — 진단 이유와 같은 비례 글꼴(ORB-314 · ORB-316 H-21). 성공한 서버 출력 원문만 고정폭
+                // 실행 안 함·실패·모름과 서버가 쓴 안내 문장은 Orbit 한국어 안내 - 진단 이유와 같은 비례 글꼴(ORB-314 · ORB-316 H-21). 성공한 서버 출력 원문만 고정폭
                 : actionResultBody(e.status, e.result) !== "" && (
                   <p className={NOTE_CLASS} data-testid="action-result-note">
                     {actionResultBody(e.status, e.result)}

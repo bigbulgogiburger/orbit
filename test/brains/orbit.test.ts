@@ -1,4 +1,4 @@
-// orbit 자체 두뇌 — 모의 API(127.0.0.1, 포트 0)로 도구 루프·작업공간 울타리·run 허용 목록·반복 가드·maxTurns·오류 갈래·사용량·키 가리기·중단을 본다.
+// orbit 자체 두뇌 - 모의 API(127.0.0.1, 포트 0)로 도구 루프·작업공간 울타리·run 허용 목록·반복 가드·maxTurns·오류 갈래·사용량·키 가리기·중단을 본다.
 import assert from "node:assert/strict";
 import { existsSync, linkSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -125,13 +125,13 @@ test("orbit 모델(openai): 기본 reasoning_effort 로는 도구를 못 쓴다�
   assert.ok(ok.ev.some((e) => e.kind === "other" && e.text.includes("reasoning_effort=none")));
   assert.equal(ok.r.usageComplete, true, "거절된 턴은 처리 안 된 것 - 다시 보낸 턴의 사용량으로 다 안다");
 
-  // 다시 보낸 요청은 같은 턴이다 — maxTurns 1 이어도 끝난다.
+  // 다시 보낸 요청은 같은 턴이다 - maxTurns 1 이어도 끝난다.
   const one = await go((b, n) => (n === 1 && !("reasoning_effort" in b) ? reject : { json: oText("끝") }), oa[0], { api: "openai", maxTurns: 1 });
   assert.equal(one.r.outcome, "completed", `다시 보낸 요청을 새 턴으로 셌다: ${one.r.error ?? ""}`);
   // 공급자 쪽 오류(5xx)는 같은 칸을 짚어도 다시 보내지 않는다.
   const five = await go(() => ({ ...reject, status: 503 }), ...oa);
   assert.equal(five.api.calls.length, 1, "5xx 를 고칠 수 있는 거절로 보고 다시 보냈다");
-  // 다시 보내도 거절하면 한 번만 — 끝없이 되풀이하지 않는다.
+  // 다시 보내도 거절하면 한 번만 - 끝없이 되풀이하지 않는다.
   const again = await go(() => reject, ...oa);
   assert.equal(again.r.outcome, "failed");
   assert.equal(again.api.calls.length, 2, "같은 거절을 두 번 넘게 다시 보냈다");
@@ -180,7 +180,7 @@ test("reject: 작업공간 탈출(../·절대 경로·.git·대소문자·대체
   for (const f of ["evil.txt", "abs.txt", "evil2.txt"]) assert.equal(existsSync(join(root, f)), false, f);
   assert.equal(existsSync(join(outside, "planted.txt")), false);
   assert.equal(readFileSync(join(outside, "secret.txt"), "utf8"), "밖의 비밀");
-  // Windows 에서는 GIT~1 이 실제로 .git 을 가리킨다(8.3 짧은 이름) — .git 안이 비어 있어야 한다.
+  // Windows 에서는 GIT~1 이 실제로 .git 을 가리킨다(8.3 짧은 이름) - .git 안이 비어 있어야 한다.
   assert.deepEqual(readdirSync(join(cwd, ".git")), [], ".git 안에 무언가 쓰였다");
   // 경로 해석기 자체도 같은 판정
   assert.equal(resolveInside(cwd, "ok/new.txt", "write"), join(cwd, "ok", "new.txt"));
@@ -238,7 +238,7 @@ const tctx = (cwd: string, o: Partial<ToolContext> = {}): ToolContext => ({ cwd,
 
 test("run: 명령이 남긴 손주 프로세스(분리된 것 포함)까지 끊고 없음을 확인한다 - 모델이 끝난 뒤 작업공간을 고치는 프로세스가 남지 않는다", async () => {
   const cwd = tmpDir("orbit-ob-");
-  // Windows 는 분리(detached)된 손주도 작업 개체 상자 안에 든다. POSIX 는 같은 프로세스 그룹에 남은 손주를 끊는다(새 세션으로 분리하면 그룹 밖 — stream.ts 와 같은 한계).
+  // Windows 는 분리(detached)된 손주도 작업 개체 상자 안에 든다. POSIX 는 같은 프로세스 그룹에 남은 손주를 끊는다(새 세션으로 분리하면 그룹 밖 - stream.ts 와 같은 한계).
   const detached = process.platform === "win32";
   // 손주는 0.1초마다 tick.txt 를 고친다(시험이 실패해도 6초 뒤 스스로 끝난다).
   const grand = "let n=0;setInterval(()=>require('fs').writeFileSync('tick.txt',String(++n)),100);setTimeout(()=>process.exit(0),6000)";
@@ -353,7 +353,7 @@ test("reject: OpenAI 의 호출과 종료 이유가 어긋나면(호출 + stop �
     ["function_call + finish_reason function_call", legacy("function_call")],
     ["function_call + finish_reason stop", legacy("stop")],
   ] as [string, unknown][]) {
-    // 두 번째 답은 최종 글 — 첫 답을 실행해 버리면 그다음 completed 가 된다.
+    // 두 번째 답은 최종 글 - 첫 답을 실행해 버리면 그다음 completed 가 된다.
     const { r, cwd } = await go((_b, n) => ({ json: n === 1 ? json : oText("끝") }), oa, { api: "openai" });
     assert.equal(r.outcome, "unparseable", what);
     assert.equal(existsSync(join(cwd, "x.txt")), false, `${what}: 어긋난 답의 도구 호출을 실행했다`);
@@ -414,7 +414,7 @@ test("reject: API 4xx 는 failed(auth·bad_request), 5xx·429·연결 오류는 
     noKey(r, ev);
   }
   const api = await mockApi(() => ({ json: aText("x") }));
-  await api.close(); // 닫힌 포트 — 연결 거부
+  await api.close(); // 닫힌 포트 - 연결 거부
   const r = await orbitAdapter.run(op(api), { prompt: "x", cwd: tmpDir() }, ENV);
   assert.equal(r.outcome, "failed");
   assert.equal(r.errorFamily, "transient");
@@ -508,7 +508,7 @@ test("orbit probe: 모델·키가 있으면 pass(이 PC 서버면 외부 전송 
   assert.ok(ok.checks.some((c) => c.code === "NETWORK" && c.level === "info"));
   const ext = await orbitAdapter.probe(op(api, {}, { baseUrl: "https://llm.example.invalid" }), ENV);
   assert.ok(ext.checks.some((c) => c.code === "NETWORK" && c.level === "warn" && c.message.includes("llm.example.invalid")));
-  // 이 PC 밖 평문 http 는 허락(allowPlainHttp) 없이는 설정 오류(fail) — 허락하면 통과하되 검진이 warn 으로 경고한다(6단 #41).
+  // 이 PC 밖 평문 http 는 허락(allowPlainHttp) 없이는 설정 오류(fail) - 허락하면 통과하되 검진이 warn 으로 경고한다(6단 #41).
   const plain = await orbitAdapter.probe(op(api, {}, { baseUrl: "http://10.0.0.5:8000" }), ENV);
   assert.equal(plain.status, "fail", "허락 없는 평문 http 를 통과로 봤다");
   assert.ok(plain.checks.some((c) => c.code === "PLAIN_HTTP" && c.level === "error"));
@@ -520,7 +520,7 @@ test("orbit probe: 모델·키가 있으면 pass(이 PC 서버면 외부 전송 
   assert.equal(nokey.status, "fail");
   assert.ok(nokey.checks.some((c) => c.code === "NO_KEY"));
   for (const c of nokey.checks) assert.equal(c.message.includes(KEY), false);
-  // 내장 orbit 프로필은 모델 이름이 없다(하드코딩하지 않는다) — 사람이 적기 전에는 fail.
+  // 내장 orbit 프로필은 모델 이름이 없다(하드코딩하지 않는다) - 사람이 적기 전에는 fail.
   assert.ok("error" in orbitConfig({ model: null, envAllow: ["ANTHROPIC_API_KEY"], options: { api: "anthropic" } }));
 });
 

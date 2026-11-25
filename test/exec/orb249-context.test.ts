@@ -1,4 +1,4 @@
-// ORB-249 — 맥 Docker Desktop: context 를 비운 docker 장소가 default 엔진(/var/run/docker.sock)에 못 닿으면,
+// ORB-249 - 맥 Docker Desktop: context 를 비운 docker 장소가 default 엔진(/var/run/docker.sock)에 못 닿으면,
 // 이 PC 의 다른 이 PC 엔진 context(desktop-linux 등)를 제안하고 「이 엔진으로 바꾸기」로 고친다. 원격(tcp·ssh) context 는 제안·바꾸기 모두 안 한다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -49,7 +49,7 @@ test("ORB-249 헬스 체크: default 소켓이 없고 desktop-linux 가 있으�
   assert.equal(before.unreachable, true);
   assert.equal(/Cannot connect|failed to connect|[A-Za-z]{12,}/.test(before.reason ?? ""), false, `요약에 영어 원문이 섞였다: ${before.reason}`);
   assert.match(before.detail ?? "", /Cannot connect to the Docker daemon at unix:\/\/\/var\/run\/docker\.sock\. Is the docker daemon running\?$/, "원문이 끝까지 오지 않았다");
-  // 목록은 읽기만 — 제안한 엔진에 접속(version)하지 않았다
+  // 목록은 읽기만 - 제안한 엔진에 접속(version)하지 않았다
   assert.equal(bin.calls().some((c) => c.tool === "docker" && c.argv.join(" ") === "context ls --format json"), true);
   assert.equal(bin.calls().some((c) => c.tool === "docker" && c.argv.slice(0, 3).join(" ") === "--context desktop-linux version"), false);
 

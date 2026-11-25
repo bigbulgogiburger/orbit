@@ -185,7 +185,7 @@ test("RF1 D3-1 only a confirmed card remedy can clear approval STALE", () => {
   };
   assert.match(staleText({}), /앞선 승인은 효력을 잃었어요\. 새 카드가 열려 있으니 아래에서 다시 정해 주세요\./);
   for (const opts of [{ role: "viewer" }, { sessionChanged: true }, { card: openRenewal }, { card: { ...superseded, invalid: ["2.json"] } }, { card: { ...superseded, viewHash: "changed" } }]) {
-    assert.ok(staleText(opts).includes(STALE_OWN_ANSWER_TEXT), "주 단추가 꺼져 있으면 서버 이유를 보존해요");
+    assert.ok(staleText(opts).includes(STALE_OWN_ANSWER_TEXT), "주 버튼이 꺼져 있으면 서버 이유를 보존해요");
   }
   const otherReason = "다른 변경에서 받은 승인이 낡았어요.";
   assert.ok(staleText({}, { ...staleGate, explain: [{ ...stale, text: otherReason }] }).includes(otherReason));
@@ -338,7 +338,7 @@ test("fix1 DR-8·TEXT-2: 변경을 못 읽은 화면은 제목도 못 읽었다�
   assert.equal(flat(both).filter((x) => x.type === "NoPolicyHelp").length, 1);
 });
 
-test("fix1 REMOVED-3: 승인을 적용했고 merge 전인데 지금 merge 할 수 없으면 상태 줄에 merge 게이트로 가는 단추", () => {
+test("fix1 REMOVED-3: 승인을 적용했고 merge 전인데 지금 merge 할 수 없으면 상태 줄에 merge 게이트로 가는 버튼", () => {
   const applied = { card: { latest: 1, versions: [ver({ state: "APPLIED", applied: true })] } };
   const blocked = renderRepo(VIEW, { ...applied, gate: { verdict: "HOLD", reasons: ["CHECKS_MISSING"], evidence: null, blockers: [{ code: "CHECKS_MISSING" }], explain: [], head: VIEW.head, base: VIEW.base, headTree: VIEW.tree, gateHash: "checked", targetRef: "refs/heads/main", targetOid: "t", resultTree: null, checkedOut: null } });
   const action = strip(blocked).props.action;
@@ -349,7 +349,7 @@ test("fix1 REMOVED-3: 승인을 적용했고 merge 전인데 지금 merge 할 �
   assert.equal(textOf(strip(renderRepo(VIEW, applied)).props.action), "merge 게이트 보기");
 });
 
-test("fix1 TESTS-4: 접수됨(적용 대기)에서 결정 권한이 없으면 적용 단추 곁에 보이는 이유", () => {
+test("fix1 TESTS-4: 접수됨(적용 대기)에서 결정 권한이 없으면 적용 버튼 곁에 보이는 이유", () => {
   const tree = renderRepo(VIEW, { role: "viewer", card: { latest: 1, versions: [ver({})] } });
   const apply = (screen: unknown) => flat(screen).find(x => x.type === "DecidePanel")!;
   const viewer = apply(tree);

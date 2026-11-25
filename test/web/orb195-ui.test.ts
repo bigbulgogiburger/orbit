@@ -1,6 +1,6 @@
 import { settingsFrame } from "../helpers/settings-frame.ts";
 import { fieldParts } from "../helpers/field-parts.ts";
-// ORB-195 두뇌 화면 시험 — 응답 읽기는 lib/brains.ts 를 직접 부르고, 화면은 진짜 소스를 esbuild 로 바꿔 vm 에서 돌려 그린 트리·보낸 요청을 읽는다.
+// ORB-195 두뇌 화면 시험 - 응답 읽기는 lib/brains.ts 를 직접 부르고, 화면은 진짜 소스를 esbuild 로 바꿔 vm 에서 돌려 그린 트리·보낸 요청을 읽는다.
 // 키 값은 전부 가짜다.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -440,9 +440,9 @@ function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
       if (name === "@/lib/permissions") return permissions;
       if (name === "@/hooks/use-permit" && !(name in mocks)) return permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]);
       if (name in mocks) return mocks[name];
-      if (name === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
+      if (name === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 - 진짜를 쓴다(ORB-251)
       if (name === "@/hooks/use-directory") return { useDir: () => ({ agents: [] }) }; // 두뇌 지우기 확인창이 쓰는 에이전트를 찾는다
-      if (name === "@/lib/format") return format; // 시간 글(span — '제한 30분')은 순수 함수 — 진짜를 쓴다(ORB-296)
+      if (name === "@/lib/format") return format; // 시간 글(span - '제한 30분')은 순수 함수 - 진짜를 쓴다(ORB-296)
       if (name === "@/components/common") return new Proxy(settingsFrame, { get: (target, key) => target[String(key)] ?? String(key) });
       return loose;
     },
@@ -482,7 +482,7 @@ function formOf(opts: { stored?: Brain | null; catalog?: brains.BrainCatalog; ow
   let duringPost: string | undefined;
   const catalog = opts.catalog ?? CATALOG;
   const stored = opts.stored ?? null;
-  // vm 안에서 만든 객체는 다른 realm 이라 deepStrictEqual 이 어긋난다 — JSON 으로 푼다.
+  // vm 안에서 만든 객체는 다른 realm 이라 deepStrictEqual 이 어긋난다 - JSON 으로 푼다.
   const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
   const mod = loadUi("components/brain-dialog.tsx", "\nexport { BrainFormBody };", {
     "@/lib/brains": brains,
@@ -597,7 +597,7 @@ test("ORB-273 키 실패 뒤 목록이 다시 읽혀도(방금 만든 모델이 
   f.typeKey(FAKE_KEY);
   await f.submit();
   assert.equal(f.calls[1]!.path, "/api/brains/claude/key");
-  // bumpChange() 로 목록을 다시 읽은 것과 같게 — 방금 만든 이름이 '이미 있는 이름' 이 된다
+  // bumpChange() 로 목록을 다시 읽은 것과 같게 - 방금 만든 이름이 '이미 있는 이름' 이 된다
   f.setExisting([brain({ name: "claude", auth: { mode: "vault-key" } })]);
   const nameInput = f.inputs().find((n) => n.props.id === "id-name")!;
   assert.equal(nameInput.props.value, "claude", "자동 이름이 바뀌었다");
@@ -609,7 +609,7 @@ test("ORB-273 키 실패 뒤 목록이 다시 읽혀도(방금 만든 모델이 
   assert.equal(f.radio("claude-code").props.disabled, true, "종류가 잠기지 않았다");
   assert.equal(f.radio("cli-login").props.disabled, true, "로그인 방식이 잠기지 않았다");
   assert.equal(f.inputs().find((n) => n.props.type === "password")!.props.disabled, false, "키 칸은 열려 있어야 한다");
-  // ORB-320 5: 빨간 글이 '두뇌는 저장했어요'를 이미 말하면 회색 글은 되풀이하지 않고 다른 길만, 단추 이름은 실제 「키 저장」
+  // ORB-320 5: 빨간 글이 '두뇌는 저장했어요'를 이미 말하면 회색 글은 되풀이하지 않고 다른 길만, 버튼 이름은 실제 「키 저장」
   const shown = text(f.render());
   assert.match(shown, /키를 다시 넣고 「키 저장」을 누르면 키만 보내요/);
   assert.match(shown, /다른 설정은 창을 닫고 모델 「고치기」에서 바꿔 주세요/);
@@ -883,7 +883,7 @@ function pageOf(data: unknown, role: string | null, delError?: Error) {
       ...Object.fromEntries(["ActionButton", "ErrorState", "PageSkeleton", "StateBadge", "Tone"].map((k) => [k, k])),
       PageHeader: ({ title, description, actions }: Record<string, unknown>) => ({ type: "header", props: {}, children: [title, description, actions] }),
       EmptyState: ({ title, hint, action }: Record<string, unknown>) => ({ type: "empty", props: {}, children: [title, hint, action] }),
-      // ORB-325: 머리 「두뇌 더하기」의 꺼진 이유 줄이 단추 곁 Why 로 옮겨 왔다 — 진짜처럼 이유가 없으면 그리지 않는다
+      // ORB-325: 머리 「두뇌 더하기」의 꺼진 이유 줄이 버튼 곁 Why 로 옮겨 왔다 - 진짜처럼 이유가 없으면 그리지 않는다
       Why: ({ why, id }: Record<string, unknown>) => (why ? { type: "p", props: { id }, children: [why] } : null),
     },
   });
@@ -903,14 +903,14 @@ test("ORB-195-UI reject: owner 가 아니면 만들기·고치기·지우기가 
       assert.equal(b.props.title, brains.OWNER_ONLY_REASON);
     }
     assert.ok(p.html.includes(brains.OWNER_ONLY_REASON));
-    // ORB-244(B-45): 연결 확인은 서버가 전체 owner·approver 만 받는다(mustApprove(null)) — viewer·로그인 없음은 꺼짐 + 이유, approver 는 켜짐.
+    // ORB-244(B-45): 연결 확인은 서버가 전체 owner·approver 만 받는다(mustApprove(null)) - viewer·로그인 없음은 꺼짐 + 이유, approver 는 켜짐.
     const probe = p.press(/연결 확인/)!;
     if (role === "approver") assert.notEqual(probe.props.disabled, true, "approver 의 연결 확인은 막지 않는다");
-    else { assert.equal(probe.props.disabled, true, `${role}: 연결 확인이 켜져 있다`); assert.ok(probe.props.disabledReason, "꺼진 이유가 없다"); /* ORB-302: 이유는 단추 아래 한 줄(disabledReason) */ }
+    else { assert.equal(probe.props.disabled, true, `${role}: 연결 확인이 켜져 있다`); assert.ok(probe.props.disabledReason, "꺼진 이유가 없다"); /* ORB-302: 이유는 버튼 아래 한 줄(disabledReason) */ }
   }
 });
 
-test("ORB-195-UI owner 면 단추가 살아 있고 고치기는 그 모델로 연다", () => {
+test("ORB-195-UI owner 면 버튼이 살아 있고 고치기는 그 모델로 연다", () => {
   const p = pageOf({ brains: [brain({ name: "a", auth: { mode: "cli-login" } })] }, "owner");
   for (const l of [...ACT, /모델 추가/]) assert.equal(p.press(l)!.props.disabled, false, String(l));
   assert.equal(p.html.includes(brains.OWNER_ONLY_REASON), false);
@@ -955,7 +955,7 @@ test("ORB-195-UI unsupported 모델은 안내와 지우기만", () => {
   assert.deepEqual(pressable.filter((t) => !/모델 추가/.test(t)).map((t) => t.trim()), ["지우기"]);
 });
 
-test("ORB-195-UI 빈 목록: 안내 + 만들기 단추 하나, 깨진 응답은 빈 목록으로 보이지 않는다", () => {
+test("ORB-195-UI 빈 목록: 안내 + 만들기 버튼 하나, 깨진 응답은 빈 목록으로 보이지 않는다", () => {
   const p = pageOf({ brains: [] }, "owner");
   assert.match(p.html, /아직 모델이 없어요/);
   assert.match(p.html, /에이전트가 쓸 AI/);
@@ -989,9 +989,9 @@ function agentFormOf(list: Record<string, unknown>) {
     "@/hooks/use-directory": { useDir: () => ({ ready: true, projects: [{ id: "p1", name: "프로젝트" }], agents: [] }) },
     "@/lib/labels": { MODE: {}, ROLE: { lead: "담당" }, WORK_KIND: {} },
     "@/lib/brains": brains,
-    "@/lib/clarify": clarify, // 「만들기」 막기 판정은 진짜(ORB-312 — blockWhy 를 부른다)
+    "@/lib/clarify": clarify, // 「만들기」 막기 판정은 진짜(ORB-312 - blockWhy 를 부른다)
     "@/lib/api": { post: async () => ({}) },
-    // 만들기 양식은 로그인한, 그 일을 할 수 있는 사람에게만 그려진다(ORB-244) — 여기서는 전체 owner.
+    // 만들기 양식은 로그인한, 그 일을 할 수 있는 사람에게만 그려진다(ORB-244) - 여기서는 전체 owner.
     "@/lib/store": { bumpChange() {}, closeCreate() {}, createStore_: {}, toast() {}, useStore: () => ({ person: { id: "me", role: "owner" } }) },
   });
   const tree = mod.exports.CreateBody({ kind: "agent", preset: {} }) as Node;
@@ -1000,16 +1000,16 @@ function agentFormOf(list: Record<string, unknown>) {
   return { tree, form, field };
 }
 
-// ORB-312 3: 기본값은 '서버 목록의 첫 두뇌'가 아니라 역할(기본 담당)에 맞는 두뇌 — 쓰기 가능하고 연결 확인을 통과한 것. 맞는 게 없으면 비우고 '두뇌를 고르세요'.
+// ORB-312 3: 기본값은 '서버 목록의 첫 두뇌'가 아니라 역할(기본 담당)에 맞는 두뇌 - 쓰기 가능하고 연결 확인을 통과한 것. 맞는 게 없으면 비우고 '두뇌를 고르세요'.
 test("ORB-195-UI 에이전트 만들기: 기본값은 역할에 맞는(쓰기 가능·연결 확인된) 첫 모델이고 unsupported 는 고를 수 없다", () => {
   const ok = { status: "pass", at: "2026-11-16T00:00:00Z" };
   const { field, tree, form } = agentFormOf({ brains: [{ name: "old", label: "옛", unsupported: true, permission: "workspace-write", lastProbe: ok }, { name: "ro", label: "읽기만", permission: "read-only", lastProbe: ok }, { name: "mine", label: "내 모델", permission: "workspace-write", lastProbe: ok }, { name: "two", label: "둘" }] });
   assert.equal(field.value, "mine");
-  // '두뇌를 고르세요'는 늘 맨 앞 — 창을 연 채 목록이 다시 읽혀도 빈 상태가 칸에 그대로 보인다(Codex r1)
+  // '두뇌를 고르세요'는 늘 맨 앞 - 창을 연 채 목록이 다시 읽혀도 빈 상태가 칸에 그대로 보인다(Codex r1)
   const opts = JSON.parse(JSON.stringify(field.options)) as [string, string][];
   assert.deepEqual(opts[0], ["", "모델을 고르세요"]);
   assert.deepEqual(opts.slice(1).map((o) => o[0]), ["ro", "mine", "two"]);
-  // ORB-320 2: 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴 — 이름을 두 번 쓰지 않는다.
+  // ORB-320 2: 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴 - 이름을 두 번 쓰지 않는다.
   // ORB-363: 고르는 줄에는 이름만(긴 글이 칸에서 잘렸다), 그 한 꼴은 칸 아래 도움말 한 줄(pick)로 옮겼다.
   const pick = (field as unknown as { pick: (v: string) => unknown }).pick;
   for (const [n, l] of opts.slice(1)) {
@@ -1120,7 +1120,7 @@ function skillLauncher(data: unknown) {
     "@/hooks/use-directory": { useDir: () => ({ projects: [] }) },
     "@/lib/project-pick": { keepDefaultProject: (c: string) => c },
     "@/lib/api": { enc: encodeURIComponent, post: async () => ({}) },
-    "@/lib/form-why": formWhy, // ORB-265: 꺼진 단추의 이유
+    "@/lib/form-why": formWhy, // ORB-265: 꺼진 버튼의 이유
     "@/lib/permissions": permissions,
   });
   const tree = mod.exports.DraftLauncher({ readOnly: false, isOwner: true }) as Node;
@@ -1139,7 +1139,7 @@ test("ORB-195-UI 스킬 만들기: 옛 종류를 빼고 쓸 수 있는 첫 모�
 test("ORB-195-UI reject: 스킬 만들기에 쓸 모델이 없으면 고를 수 없고 모델부터 만들라고 한다", () => {
   for (const list of [[], [brain({ name: "old", unsupported: true })]]) {
     const f = skillLauncher({ brains: list });
-    // ORB-329 10·11: 고를 것이 없으면 이름 없는 빈 고르기 칸을 그리지 않고, 단추 아래 '골라 주세요'를 또 쓰지 않는다
+    // ORB-329 10·11: 고를 것이 없으면 이름 없는 빈 고르기 칸을 그리지 않고, 버튼 아래 '골라 주세요'를 또 쓰지 않는다
     assert.equal(f.select, undefined, "고를 모델이 없는데 빈 고르기 칸이 있다");
     assert.equal(f.start.props.disabled, true);
     assert.equal(f.start.props.disabledReason, null);
@@ -1193,7 +1193,7 @@ test("ORB-195-UI canBlockTools·pickBrain", () => {
   assert.equal(brains.canBlockTools(brain({ kind: "fake" })), true);
   for (const kind of ["codex", "orbit", "모름"]) assert.equal(brains.canBlockTools(brain({ kind })), false, kind);
   assert.equal(brains.canBlockTools(brain({ kind: "claude-code", unsupported: true })), false);
-  // ORB-234: 도구 없이 대화(틀 제안·진단·오브 꾸미기) 판정은 canChatWithoutTools — Codex·API 두뇌도 쓸 수 있다
+  // ORB-234: 도구 없이 대화(틀 제안·진단·오브 꾸미기) 판정은 canChatWithoutTools - Codex·API 두뇌도 쓸 수 있다
   for (const kind of ["claude-code", "codex", "orbit", "fake"]) assert.equal(brains.canChatWithoutTools(brain({ kind })), true, kind);
   for (const kind of ["hermes", "모름"]) assert.equal(brains.canChatWithoutTools(brain({ kind })), false, kind);
   assert.equal(brains.canChatWithoutTools(brain({ kind: "codex", unsupported: true })), false);

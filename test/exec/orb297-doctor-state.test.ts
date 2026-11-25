@@ -1,5 +1,5 @@
-// ORB-297 S60·S61 — 실행 장소 검진: 결과를 서버가 마지막 결과로 기억해 새로 고침 뒤에도 보이고(설정이 바뀌면 버림),
-// context 장소가 엔진에 닿으면 도구 표도 'docker 있음'으로 — 한 화면에 '쓸 수 없음'과 '엔진 연결 됨'이 엇갈리지 않게.
+// ORB-297 S60·S61 - 실행 장소 검진: 결과를 서버가 마지막 결과로 기억해 새로 고침 뒤에도 보이고(설정이 바뀌면 버림),
+// context 장소가 엔진에 닿으면 도구 표도 'docker 있음'으로 - 한 화면에 '쓸 수 없음'과 '엔진 연결 됨'이 엇갈리지 않게.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
@@ -37,7 +37,7 @@ test("ORB-297 S61 장소 헬스 체크 결과를 서버가 기억한다 - 다시
   const ok = await doctorLocation(app, "box", "test");
   assert.equal(ok.ok, true, ok.reason ?? "");
   assert.equal(lastLocationDoctor(app, getLocation(app, "box"))?.ok, true);
-  // 다른 데몬(새 App)은 기억이 없다 — 데몬을 다시 켜면 '아직 검진 안 함'(fail-closed)
+  // 다른 데몬(새 App)은 기억이 없다 - 데몬을 다시 켜면 '아직 검진 안 함'(fail-closed)
   const other = makeApp({ home: app.home, db: app.db, env: app.env });
   assert.equal(lastLocationDoctor(other, getLocation(other, "box")), null);
 });

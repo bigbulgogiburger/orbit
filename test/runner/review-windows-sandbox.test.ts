@@ -14,7 +14,7 @@ import { writeCodexReview } from "./codex-review-fixture.ts";
 after(cleanupAll);
 const execution = { windowsSandbox: "unelevated" as const, isolationWarning: CODEX_WEAK_ISOLATION };
 
-// 계약은 도구 중립이다 — 실행 방식(Windows 샌드박스 선택)은 AiReview 계약 칸이 아니므로 검사기가 모르는 키로 거절한다(#89).
+// 계약은 도구 중립이다 - 실행 방식(Windows 샌드박스 선택)은 AiReview 계약 칸이 아니므로 검사기가 모르는 키로 거절한다(#89).
 test("ORB89: 계약 검사기는 AiReview 의 execution 칸을 모르는 키로 거절한다", async () => {
   const s = await cardScenario({ check: "none", review: "none" });
   writeCodexReview(s.home, true);

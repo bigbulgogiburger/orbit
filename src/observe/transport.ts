@@ -29,9 +29,9 @@ const DQ = '"(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^"\\\\\\r\\n])*(?:"|(?=\\r?$))';
 const SQ = '\'(?:\\\\(?:[^\\r\\n]|(?=\\r?$))|[^\'\\\\\\r\\n])*(?:\'|(?=\\r?$))';
 const WS = "[^\\S\\r\\n]*";
 const SEP = `${WS}(?:=>|[=:])${WS}(?:\\[${WS})?`;
-// 값은 구분자(앞뒤 공백 포함)로 이은 조각들의 한 덩어리다 — token="a": password=" b" 처럼 대입이 이어져도 끝까지 가린다.
-// 조각은 맨 낱자 줄(따옴표·구분자 글자는 빼서 갈래가 겹치지 않는다 — 되짚기 폭주 없음) 또는 따옴표 값. 따옴표 값은 값 맨 앞이나
-// 구분자 바로 뒤에서만 연다. 그 밖의 따옴표(낱자 뒤 — 머리를 감싼 닫는 따옴표일 수 있음)나, 닫힌 따옴표 값 바로 뒤에 붙은 글자,
+// 값은 구분자(앞뒤 공백 포함)로 이은 조각들의 한 덩어리다 - token="a": password=" b" 처럼 대입이 이어져도 끝까지 가린다.
+// 조각은 맨 낱자 줄(따옴표·구분자 글자는 빼서 갈래가 겹치지 않는다 - 되짚기 폭주 없음) 또는 따옴표 값. 따옴표 값은 값 맨 앞이나
+// 구분자 바로 뒤에서만 연다. 그 밖의 따옴표(낱자 뒤 - 머리를 감싼 닫는 따옴표일 수 있음)나, 닫힌 따옴표 값 바로 뒤에 붙은 글자,
 // 비밀 열쇠와 구분자로 끝나는 따옴표 값(token=" 처럼 실은 다음 값을 여는 따옴표)은 따옴표 짝을 가를 수 없으니 줄 끝까지 가린다.
 // 가를 수 없는 꼴은 더 가리는 쪽으로 간다. 새는 쪽은 없다.
 const QUOTED = `(?:${DQ}|${SQ})(?:(?<!${KEY}["']?${SEP}["'])(?=[\\s,;}\\]=:]|$)|[^\\r\\n]*)`;
@@ -43,7 +43,7 @@ const SECRET_ASSIGNMENT = new RegExp([
   // "Authorization: Bearer <값>" 처럼 인증 방식 낱말(Bearer·Basic·DPoP·ApiKey… 아무 방식) 뒤의 값까지 한 덩어리
   // (낱말만 가리면 값이 남고, 출력 가림과 경계가 어긋나 읽기가 막힌다). 아무 낱말이나 방식으로 보는 건 authorization 열쇠 바로 뒤에서만(다른 열쇠 뒤에서는 아래 흔한 낱말만).
   `(?:(?<=authorization["']?${SEP})[a-z][a-z0-9._~+-]*[^\\S\\r\\n]+${VALUE}|`,
-  // 다른 비밀 열쇠 뒤에도 흔한 인증 방식 낱말이면 값까지 한 덩어리 — token=Bearer <값> 이 출력 가림과 어긋나 못 읽음이 되거나 짧은 값이 남지 않게(ORB-182).
+  // 다른 비밀 열쇠 뒤에도 흔한 인증 방식 낱말이면 값까지 한 덩어리 - token=Bearer <값> 이 출력 가림과 어긋나 못 읽음이 되거나 짧은 값이 남지 않게(ORB-182).
   `(?:bearer|basic|dpop|token)[^\\S\\r\\n]+${VALUE}|`, // GUARD:orb182-scheme
   `${VALUE})`,
 ].join(""), "gim");
@@ -78,7 +78,7 @@ export function safeLog(raw: string, secrets: string[], onMasked?: (text: string
   return text
     .replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g, ""); // OBSERVE_REDACTION
 }
-/** 사람이 넣은 ssh 실행 파일을 띄우지 못함(ORB-292 H-17) — 설치 문제('ssh CLI 필요')가 아니라 연결 설정의 경로 문제다. */
+/** 사람이 넣은 ssh 실행 파일을 띄우지 못함(ORB-292 H-17) - 설치 문제('ssh CLI 필요')가 아니라 연결 설정의 경로 문제다. */
 export const SSH_PATH_MISSING = "못 읽음 - 넣은 SSH 실행 파일 경로를 찾지 못했어요. 연결 설정의 'SSH 실행 파일' 경로를 확인하거나, 비워 두면 이 PC 의 ssh 를 써요";
 export class SshClientFailure extends OrbitError {
   readonly classified: boolean;
@@ -135,14 +135,14 @@ function sshFailure(r: ArgvResult, cli: string): { message: string; next?: "host
     return { message: "못 읽음 - 서버에 닿지 않아요. 주소와 포트를 확인해 주세요. 방화벽이나 클라우드 보안 그룹이 이 PC의 접속을 허용하는지도 확인해 주세요." };
 }
 /**
- * 서버가 원격 명령을 끝까지 돌리고 종료 코드로 거절·실패를 알렸는지(ORB-162) — 그때만 serverExit 를 붙인다.
+ * 서버가 원격 명령을 끝까지 돌리고 종료 코드로 거절·실패를 알렸는지(ORB-162) - 그때만 serverExit 를 붙인다.
  * 255 는 ssh 자체(연결·인증·지문) 실패라 서버의 답이 아니다. 시간·출력 상한·끝 모름·종료 코드 모름도 아니다.
  */
 function serverAnswer(r: ArgvResult): { serverExit?: number } {
   return !r.timedOut && !r.truncated && !r.note && typeof r.exitCode === "number" && r.exitCode !== 255 ? { serverExit: r.exitCode } : {}; // GUARD:orb162-server-answer
 }
 /**
- * ssh 클라이언트 자신의 안내 줄(ORB-270) — OpenSSH 10 의 양자 내성 키 교환 경고 3줄은 앱 로그가 아니다.
+ * ssh 클라이언트 자신의 안내 줄(ORB-270) - OpenSSH 10 의 양자 내성 키 교환 경고 3줄은 앱 로그가 아니다.
  * LogLevel=ERROR 로 끄고, 그래도 오는 판(설정·다른 빌드)을 위해 정해진 세 줄만 지운다. 원격 명령의 stderr 는 그대로.
  */
 const SSH_NOTICE = /^\*\* (?:WARNING: connection is not using a post-quantum key exchange algorithm\.|This session may be vulnerable to "store now, decrypt later" attacks\.|The server may need to be upgraded\..*)$/;
@@ -151,9 +151,9 @@ export function withoutSshNotices(stderr: string): string {
   const kept = lines.filter((line) => !SSH_NOTICE.test(line));
   return kept.length === lines.length ? stderr : kept.join("\n").replace(/^\n+|\n+$/g, "");
 }
-/** 못 읽음의 원인 꼬리표(ORB-159) — stderr 원문은 넣지 않고 종류·종료 코드만 붙인다. */
+/** 못 읽음의 원인 꼬리표(ORB-159) - stderr 원문은 넣지 않고 종류·종료 코드만 붙인다. */
 /**
- * 고정 읽기 실패의 다음 길(ORB-367) — 시간 상한·끝을 확인 못 함은 다시 하면 풀릴 수 있고, 종료 255·모름은 연결·인증 어느 쪽인지 모른다(ssh 자신의 실패).
+ * 고정 읽기 실패의 다음 길(ORB-367) - 시간 상한·끝을 확인 못 함은 다시 하면 풀릴 수 있고, 종료 255·모름은 연결·인증 어느 쪽인지 모른다(ssh 자신의 실패).
  * 서버가 명령을 돌리고 거절했거나(그 밖의 종료 코드) 출력 상한에 걸렸으면 사람이 설정(서비스 이름·권한·줄 수)을 고쳐야 한다.
  * connection·settings 는 SSH(ssh·ssh-keyscan) 실패에만 - 화면이 고칠 수 있는 연결 설정은 SSH 소스뿐이다. aws 등 다른 CLI 의 0 아닌 종료·출력 상한은
  * 다음 길을 붙이지 않는다(화면은 이유 글 그대로 + 다시 읽기). 다시 하면 풀릴 수 있는 retry 는 CLI 와 상관없다(review2 O1-1).
@@ -175,9 +175,9 @@ function failTag(r: ArgvResult): string {
 }
 const sshOptions = ["-T", "-o", "StrictHostKeyChecking=yes", "-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes", "-o", "ConnectTimeout=10", "-o", "ConnectionAttempts=1", "-o", "NumberOfPasswordPrompts=1", "-o", "PermitLocalCommand=no", "-o", "ControlMaster=no", "-o", "ControlPath=none", "-o", "UpdateHostKeys=no", "-o", "LogLevel=ERROR"];
 const HOST_UNCONFIRMED = "못 읽음 - 서버 지문을 먼저 확인하세요";
-/** ORB-340 전 빌드가 sources.problem 에 저장한 같은 표지 — 옛 행도 알아본다. */
+/** ORB-340 전 빌드가 sources.problem 에 저장한 같은 표지 - 옛 행도 알아본다. */
 const HOST_UNCONFIRMED_OLD = "못 읽음 — 서버 지문을 먼저 확인하세요";
-/** 원격 명령을 띄운 직후의 사실(ORB-250) — 행동 결과가 "실행 안 함·실패·모름" 을 나누는 데만 쓴다. 서버 말은 가린 첫 줄만. */
+/** 원격 명령을 띄운 직후의 사실(ORB-250) - 행동 결과가 "실행 안 함·실패·모름" 을 나누는 데만 쓴다. 서버 말은 가린 첫 줄만. */
 export type SshLaunch = { started: boolean; exitCode: number | "unknown"; timedOut: boolean; truncated: boolean; note: boolean; line: string };
 export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void, onLaunch?: (l: SshLaunch) => void, onPrefix?: (since: string) => void, probe?: { loginOnly?: boolean; timeoutSec: () => number }): Promise<string> {
   if (s.connection.kind !== "ssh") return bad();
@@ -227,7 +227,7 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
     beforeLaunch?.();
     const r = await invoke(app, s.connection.sshPath ?? "ssh", args, env, dir, probe?.timeoutSec());
     if (onLaunch) {
-      // 실행 사실은 가림이 실패해도 그대로 알린다(가림 예외가 "실행 안 함"으로 새지 않게). 가림은 전체 글에 한 뒤 첫 줄만 —
+      // 실행 사실은 가림이 실패해도 그대로 알린다(가림 예외가 "실행 안 함"으로 새지 않게). 가림은 전체 글에 한 뒤 첫 줄만 -
       // 첫 줄만 잘라 가리면 여러 줄 비밀 블록의 끝 표지를 잃는다. 가리지 못하면 서버 말을 싣지 않는다.
       const hostWords = "alias" in t ? [t.alias] : [t.host, t.user];
       let line = "";
@@ -268,7 +268,7 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
     await removePrivate(app, dir, s.projectId);
   }
 }
-/** 사람이 넣은 지문을 `SHA256:<43자>` 꼴로 맞춘다 — 앞 `SHA256:` 생략·끝 `=`·앞뒤 공백만 봐준다(ORB-220). */
+/** 사람이 넣은 지문을 `SHA256:<43자>` 꼴로 맞춘다 - 앞 `SHA256:` 생략·끝 `=`·앞뒤 공백만 봐준다(ORB-220). */
 export function normalizeFingerprint(value: unknown): string {
   if (typeof value !== "string") return bad("서버 지문");
   const body = value.trim().replace(/^SHA256:/i, "").replace(/=+$/, "");
@@ -355,7 +355,7 @@ export async function scanHost(app: App, id: string, personId: string, expected?
 }
 function trustHost(s: Source, host: { key: string; fingerprint: string }): void {
   s.hostKey = host; s.pendingHost = null;
-  // 지문 없어서 생긴 안내만 지운다 — 다른 못 읽음 이유는 다음 읽기가 정한다(ORB-182).
+  // 지문 없어서 생긴 안내만 지운다 - 다른 못 읽음 이유는 다음 읽기가 정한다(ORB-182).
   if (s.problem === HOST_UNCONFIRMED || s.problem === HOST_UNCONFIRMED_OLD) { s.problem = null; s.problemCode = null; s.status = "new"; }
 }
 export function confirmHost(app: App, id: string, fingerprint: unknown, personId: string): Source {
@@ -381,7 +381,7 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
   beforeLaunch?.();
   const raw = await invoke(app, "aws", args, env);
   // Classify private stderr by fixed credential signatures only; the stderr text itself is never retained.
-  // 없는 프로필(ORB-292 S52) — '종료 코드 255' 대신 무엇이 없는지. stderr 는 고정 서명 판정에만 쓴다.
+  // 없는 프로필(ORB-292 S52) - '종료 코드 255' 대신 무엇이 없는지. stderr 는 고정 서명 판정에만 쓴다.
   if (raw.started && profileMissing(raw.stderr)) {
     const hidden = c.auth.kind === "profile" && publicAwsProfile(app, c.auth.name) === null;
     throw new OrbitError("HOLD", hidden ? `${AWS_PROFILE_MISSING}. ${CLI_TEXT.profileHidden}` : CLI_TEXT.profile);
@@ -391,7 +391,7 @@ export async function cloudRead(app: App, s: Source, credentials: CredentialSnap
   const envKeys = c.auth.kind === "default" && !!credentials.defaults.AWS_ACCESS_KEY_ID;
   if (raw.started && loginFailed(raw.stderr)) throw c.auth.kind === "keys" ? new CliProblemError("keys", CLI_TEXT.keys) : ssoExpired(raw.stderr) ? new CliProblemError("sso", CLI_TEXT.sso) : envKeys ? new CliProblemError("keys", CLI_TEXT.envKeys) : new CliProblemError("login", CLI_TEXT.login("aws")); // GUARD:cli-login
   const r = checked(raw, "aws");
-  // From here the CLI answered with exit 0 — credentials were accepted; any later failure is "ran" evidence.
+  // From here the CLI answered with exit 0 - credentials were accepted; any later failure is "ran" evidence.
   try { return cloudEvents(r.stdout, values, onDisplay); } catch (e) { throw tagRun(e, "ran"); }
 }
 function cloudEvents(stdout: string, values: string[], onDisplay?: (text: string) => void): { events: { eventId: string; message: string; timestamp: number }[]; nextToken?: string } {
@@ -475,9 +475,9 @@ export async function templateRead(app: App, s: Source, tpl: Template, credentia
     catch (e) {
       if (e instanceof TemplateReadError) throw e;
       const parseError = new TemplateReadError("parse", e instanceof OrbitError ? e.message : "못 읽음 - JSON 응답 해석 실패");
-      // 둘째 페이지 직전의 입장 검사 거절(모두 멈춤 등)은 코드를 옮겨 둔다 — 읽기가 '멈춤'으로 나뉘게(ORB-259, Codex r1).
+      // 둘째 페이지 직전의 입장 검사 거절(모두 멈춤 등)은 코드를 옮겨 둔다 - 읽기가 '멈춤'으로 나뉘게(ORB-259, Codex r1).
       if (e instanceof OrbitError && typeof e.detail.admission === "string") parseError.detail.admission = e.detail.admission;
-      // Keep what a later page's run revealed (a login failure that met an ESTOP) — as a bare parse failure it would read "ran" (Codex delta6).
+      // Keep what a later page's run revealed (a login failure that met an ESTOP) - as a bare parse failure it would read "ran" (Codex delta6).
       const revealed = runOutcomeOf(e);
       throw revealed ? tagRun(parseError, revealed) : parseError;
     }

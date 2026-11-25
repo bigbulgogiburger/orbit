@@ -1,4 +1,4 @@
-// 이벤트 버스(core/bus) — emit 은 events 표에 남아 다른 Bus·다른 연결(=CLI 같은 다른 프로세스)에서도 보이고,
+// 이벤트 버스(core/bus) - emit 은 events 표에 남아 다른 Bus·다른 연결(=CLI 같은 다른 프로세스)에서도 보이고,
 // 모양이 틀린 주제는 거절하며, 듣는 쪽 오류가 쓰는 쪽을 막지 않는다.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";

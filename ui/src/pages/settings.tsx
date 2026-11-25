@@ -1,4 +1,4 @@
-// 사람·기록 — 결정은 사람이 한다. 전체 owner 는 어디서나, 그 밖에는 프로젝트 구성원(owner·approver)만 답할 수 있다.
+// 사람·기록 - 결정은 사람이 한다. 전체 owner 는 어디서나, 그 밖에는 프로젝트 구성원(owner·approver)만 답할 수 있다.
 import { useEffect, useRef, useState } from "react";
 import { ArrowUpRight, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,7 @@ function subjectHref(s: string): string | null {
   return null;
 }
 
-/** 「열기」로 다른 화면에 갔다가 뒤로 오면 같은 자리로(ORB-269) — 해시 길 이동은 같은 페이지라 모듈 안 값으로 충분(새로 고침하면 맨 위). */
+/** 「열기」로 다른 화면에 갔다가 뒤로 오면 같은 자리로(ORB-269) - 해시 길 이동은 같은 페이지라 모듈 안 값으로 충분(새로 고침하면 맨 위). */
 const AUDIT_PAGE = 20;
 const auditKind = (action: string): string => auditActionText(action.split(".")[0]! + ".");
 let savedScroll: number | null = null;

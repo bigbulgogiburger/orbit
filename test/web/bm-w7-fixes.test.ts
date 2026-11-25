@@ -68,10 +68,10 @@ test("연결 확인: 다시 확인하라는 말은 '확인을 못 한' 주의에
   const f = ui("components/first-setup.tsx");
   assert.match(f, /\{why\}\{probeUnchecked\(p\) && " - 다음 칸으로 가도 돼요\. 다시 보려면 잠시 뒤 「연결 확인」을 눌러 주세요\."\}/);
   assert.doesNotMatch(f, /st === "warn" && " - 「연결 확인」/, "주의 결과면 이유와 상관없이 다시 확인하라고 한다");
-  // 「이걸로 연결」이 모델을 만들고 자동으로 연결 확인까지 하는 동안: 목록은 이미 새 모델을 보이지만 '연결 확인 전'·단추·'눌러 주세요'를 보이지 않는다(예행 측정 J1 - 그 말에 한 번 더 눌렀다)
+  // 「이걸로 연결」이 모델을 만들고 자동으로 연결 확인까지 하는 동안: 목록은 이미 새 모델을 보이지만 '연결 확인 전'·버튼·'눌러 주세요'를 보이지 않는다(예행 측정 J1 - 그 말에 한 번 더 눌렀다)
   assert.match(f, /const \[connecting, setConnecting\] = useState<DetectedBrain\["kind"\] \| null>\(null\);/);
   assert.match(f, /const connect = \(kind: DetectedBrain\["kind"\]\) => \{ setConnecting\(kind\); return connectNow\(kind\)\.finally\(\(\) => setConnecting\(null\)\); \};/);
-  // 지금 연결하는 그 종류의 줄만 - 한 번도 확인하지 않은 다른 종류의 모델 줄까지 '연결 확인 중'으로 바뀌고 그 줄의 단추가 사라졌다(델타 리뷰 fix7c)
+  // 지금 연결하는 그 종류의 줄만 - 한 번도 확인하지 않은 다른 종류의 모델 줄까지 '연결 확인 중'으로 바뀌고 그 줄의 버튼이 사라졌다(델타 리뷰 fix7c)
   assert.match(f, /const auto = connecting === b\.kind && st === undefined;/);
   assert.match(f, /\{auto \? <Tone tone="info"><span role="status">연결 확인 중…<\/span><\/Tone> : st === undefined \? /);
   assert.match(f, /\{owner && !auto && \(/);
@@ -141,7 +141,7 @@ test("목표·예산·출처별 근거: 줄이면서 사실을 빼지 않는다"
   // 모르는 상태를 다른 상태로 그리지 않는다(fail-closed)
   assert.match(g, /badges=\{Object\.hasOwn\(WORK, w\.status\) \? <StateBadge k=\{w\.status\} table=\{WORK\} \/> : <StateBadge k="unknown" text="확인 못 함" \/>\}/);
   const b = ui("pages/budget.tsx");
-  // 좁은 화면에서 단추 안의 카드 상태 표지를 숨기는 대신 같은 표지를 줄의 표지 자리에 둔다(둘 가운데 하나는 늘 보인다)
+  // 좁은 화면에서 버튼 안의 카드 상태 표지를 숨기는 대신 같은 표지를 줄의 표지 자리에 둔다(둘 가운데 하나는 늘 보인다)
   assert.match(b, /\{p\.openIncident\?\.approvalId && !keptNote && p\.openIncident\.approvalStatus && <StateBadge k=\{p\.openIncident\.approvalStatus\} className="sm:hidden" \/>\}/);
   assert.match(b, /\{p\.openIncident\?\.approvalId && !keptNote && <Button[^\n]*\{p\.openIncident\.approvalStatus && <StateBadge k=\{p\.openIncident\.approvalStatus\} className="hidden min-h-6 sm:inline-flex" \/>\}/);
   // 풀린 사건은 지금 멈춘 것처럼 그리지 않는다
@@ -239,7 +239,7 @@ test("위치 줄의 구분 기호는 흐리게 깎지 않는다(대비 4.5 이�
   assert.match(ui("pages/skills.tsx"), /<ListRow className="list-row-stack-sm" icon=\{<Eye className="size-4" \/>\} title=\{s\.name\} wrapTitle meta=/);
 });
 
-test("만들기 창: 열리면 첫 입력 칸에 초점 - 자료를 읽은 뒤 양식이 그려지는 창(이슈·목표)도 '닫기' 단추에 초점이 남지 않는다", () => {
+test("만들기 창: 열리면 첫 입력 칸에 초점 - 자료를 읽은 뒤 양식이 그려지는 창(이슈·목표)도 '닫기' 버튼에 초점이 남지 않는다", () => {
   const f = ui("components/spec-form.tsx");
   // 첫 칸 = 접힌 고급 칸과 체크 상자를 뺀 맨 앞 칸. 켜지 않은 양식(설정 화면들)은 초점을 건드리지 않는다
   assert.match(f, /\n  focusFirst = false,\n/);

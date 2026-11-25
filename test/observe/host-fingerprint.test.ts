@@ -1,4 +1,4 @@
-// ORB-220 — 알고 있는 서버 지문을 넣으면 기계가 대조해 같을 때만 바로 저장, 다르면 HOLD.
+// ORB-220 - 알고 있는 서버 지문을 넣으면 기계가 대조해 같을 때만 바로 저장, 다르면 HOLD.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

@@ -37,7 +37,7 @@ export async function testTemplate(app: App, templateId: string, actor: string):
     report.steps.push({ step, ok: true, reason, ...(detail === undefined ? {} : { detail }) });
   };
   try {
-    // Find only (same rule as the real read and doctor) — never run the CLI or ask its version here.
+    // Find only (same rule as the real read and doctor) - never run the CLI or ask its version here.
     if (!findCli(tpl.spec.program, childEnv(app.env))) throw new CliProblemError("cli-missing", CLI_TEXT.missingEntry);
     pass("cli", moduleEntry(tpl.spec.program) ? "python 을 찾았어요 - 모듈 설치 여부는 ③ 응답에서 확인해요" : "셸 없이 실행할 CLI 파일을 찾았어요"); phase = "credentials";
     const credentials = await loadCredentials(app, s, tpl.spec);

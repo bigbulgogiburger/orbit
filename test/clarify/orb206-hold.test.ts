@@ -1,4 +1,4 @@
-// ORB-206 되묻기 대화가 입장에서 막혔을 때 — 줄에 거절 코드(code)를 싣고 코드별 글을 쓴다. 막힘(두뇌 안 부름)은 그대로다.
+// ORB-206 되묻기 대화가 입장에서 막혔을 때 - 줄에 거절 코드(code)를 싣고 코드별 글을 쓴다. 막힘(두뇌 안 부름)은 그대로다.
 // 다시 나면 빨개지는 것: 예산 미설정인데 "ESTOP·예산을 확인" 한 가지 글만 보이는 것, code 가 없어 화면이 '지금 정하기'를 못 그리는 것.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
@@ -13,7 +13,7 @@ import { seen, world } from "./helpers.ts";
 
 after(cleanup);
 
-// 모르는 거절 코드를 내는 시험용 입장 검사 — odd 가 있을 때만 되묻기 요청을 막는다.
+// 모르는 거절 코드를 내는 시험용 입장 검사 - odd 가 있을 때만 되묻기 요청을 막는다.
 const odd: { code: string | null } = { code: null };
 registerAdmission("orb206-odd", (_app, r) => (r.clarify !== undefined && odd.code !== null ? { ok: false, code: odd.code, reason: "시험용 막힘" } : { ok: true }));
 

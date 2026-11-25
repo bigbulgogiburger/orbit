@@ -1,4 +1,4 @@
-// 승인 카드(git 밖 결정 — 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
+// 승인 카드(git 밖 결정 - 무인 실행 허용·예산·스킬 등). 답(접수)과 적용은 따로, 본 화면 해시로 묶는다.
 import { useEffect, useRef, useState } from "react";
 import { Clock, Lightbulb } from "lucide-react";
 import { ActionButton, Actor, CodeHint, EmptyState, ErrorState, IdChip, KV, ListGroup, ListRow, NextUp, Notice, StatusStrip, PageHeader, PageSkeleton, Section, StateBadge, Tone, When } from "@/components/common";
@@ -21,7 +21,7 @@ import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { ANSWERED_ELSEWHERE, type AnswerWatch, type ApprovalMark, WATCH0, watchDone, watchMark, watchSent } from "@/lib/concurrent";
 import type { Approval, Deployment, ObserveExecution } from "@/lib/types";
 
-/** 기록 칸 '대상' — 이름 조각은 글, 모르는 id 는 고정폭 칩(ORB-326). 원문은 풍선으로 남긴다. */
+/** 기록 칸 '대상' - 이름 조각은 글, 모르는 id 는 고정폭 칩(ORB-326). 원문은 풍선으로 남긴다. */
 function SubjectLine({ a }: { a: Approval }) {
   const dir = useDir();
   const nameOf = (id: string) => dir.projectOf(id)?.name ?? (id.startsWith("agt-") ? dir.agentOf(id)?.name : null) ?? dir.work.find((w) => w.id === id)?.title ?? null;
@@ -115,7 +115,7 @@ export function ApprovalPage({ id }: { id: string }) {
   // 끝난(만료·대체) 카드면 같은 카드의 열린 새 판을 찾아 그리로 가는 길을 보인다(ORB-289).
   const ended = q.data?.status === "expired" || q.data?.status === "superseded";
   const live = useApi<{ approvals: Approval[] }>(ended ? "/api/approvals?status=open&status=answered" : null);
-  // 다른 곳(다른 탭·사람)에서 먼저 답하면 열려 있던 답 단추·확인창이 말없이 사라진다 — 알림 한 줄(ORB-256 E-10). 내가 보낸 답은 알리지 않는다.
+  // 다른 곳(다른 탭·사람)에서 먼저 답하면 열려 있던 답 버튼·확인창이 말없이 사라진다 - 알림 한 줄(ORB-256 E-10). 내가 보낸 답은 알리지 않는다.
   const watch = useRef<AnswerWatch>(WATCH0);
   const mark: ApprovalMark | null = q.data ? { id: q.data.id, version: q.data.version, status: q.data.status } : null;
   useEffect(() => {
@@ -179,7 +179,7 @@ export function ApprovalPage({ id }: { id: string }) {
           <h2 className="text-base font-semibold">무엇을 정하나요</h2>
           {a.status === "applied" && <p className="mt-5 text-xs text-pretty text-muted-foreground">{APPLIED_BODY_NOTE}</p>}
           <CardBody a={a} />
-          {/* 명령 틀 고정 카드 — 적용 뒤 '시험 읽기'를 누를 곳으로 가는 길(ORB-315 H-26). */}
+          {/* 명령 틀 고정 카드 - 적용 뒤 '시험 읽기'를 누를 곳으로 가는 길(ORB-315 H-26). */}
           {a.kind === "observe-template" && typeof a.payload?.sourceId === "string" && (
             <p className="mt-3 text-sm">
               <a href={`#/observe?source=${enc(a.payload.sourceId)}`} data-testid="template-page-link" className="font-medium text-primary underline">
@@ -187,7 +187,7 @@ export function ApprovalPage({ id }: { id: string }) {
               </a>
             </p>
           )}
-          {/* 기한은 아직 답·적용을 기다리는 카드에만 — 끝난 카드에 'N분 뒤'가 남아 시간이 있는 것처럼 읽히지 않게(ORB-289 G-34·S54). */}
+          {/* 기한은 아직 답·적용을 기다리는 카드에만 - 끝난 카드에 'N분 뒤'가 남아 시간이 있는 것처럼 읽히지 않게(ORB-289 G-34·S54). */}
           {(a.status === "open" || a.status === "answered") && a.expiresAt && (
             <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
               <Clock className="size-3.5" aria-hidden="true" /> 기한: <When iso={a.expiresAt} />
@@ -234,8 +234,8 @@ import { DeployApproval, DeployResultBadge, DeploymentStatus } from "@/component
 import { josa } from "@/lib/plain";
 
 /**
- * 서버 행동 카드의 실행(ORB-250) — 실행 기록이 있으면 상태 표지·결과·실행 기록 링크를 보이고 단추 대신 "이미 한 번 실행했어요".
- * 기록을 아직 못 읽었으면 단추를 켜지 않는다(이미 실행한 카드를 다시 누르게 하지 않게).
+ * 서버 행동 카드의 실행(ORB-250) - 실행 기록이 있으면 상태 표지·결과·실행 기록 링크를 보이고 버튼 대신 "이미 한 번 실행했어요".
+ * 기록을 아직 못 읽었으면 버튼을 켜지 않는다(이미 실행한 카드를 다시 누르게 하지 않게).
  */
 function ObserveRun({ a, exec, failed, refresh, deciding, why }: { a: Approval; exec: ObserveExecution | null | undefined; failed: boolean; refresh: () => void; deciding: boolean; why: string | null }) {
   const { reason: budgetReason, retry } = useObserveExecutionBlock(a, exec === null && a.status === "applied" && a.answer === "approve" && !deciding && why === null);

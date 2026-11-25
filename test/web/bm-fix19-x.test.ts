@@ -30,7 +30,7 @@ function load(source: string, globals: Record<string, unknown>) {
 const { ListRow, StatusStrip, StateBadge, CodeHint } = load(
   'import { isValidElement } from "react";\n' +
   between(common, "export function Tone(", "/**\n * 원래 코드") + "\n" +
-  between(common, "export function CodeHint(", "/**\n * 머리 오른쪽 주 단추") + "\n" +
+  between(common, "export function CodeHint(", "/**\n * 머리 오른쪽 주 버튼") + "\n" +
   between(common, "export function ListRow(", "/** 목록 자리 표시") + "\n" +
   between(common, "export function StatusStrip(", "/**\n * 양식 칸 하나"),
   { ...labels, WorkIcon: () => h("svg", { "aria-hidden": true }) },
@@ -55,7 +55,7 @@ test("fix20 StatusStrip은 표에 없는 상태 키와 함께 온 성공 표시�
   assert.match(strip, /bg-warn-soft/);
 });
 
-test("fix20 켜기/끄기 단추는 받은 속성(확인·얼림·변경 감지)을 빠짐없이 ActionButton 에 넘긴다(RV11)", () => {
+test("fix20 켜기/끄기 버튼은 받은 속성(확인·얼림·변경 감지)을 빠짐없이 ActionButton 에 넘긴다(RV11)", () => {
   const seen: Record<string, unknown>[] = [];
   const { PowerActionButton } = load(between(common, "export function PowerActionButton", "/**"), {
     ActionButton: (props: Record<string, unknown>) => { seen.push(props); return null; }, Power: () => null,
@@ -137,7 +137,7 @@ test("X19 X4 스킬 사유·행동 링크·원값은 떨어져 보이고 계산�
   assert.match(source, /<ListRow[^\n]*className="[^"]*list-row-stack-sm[^"]*"[^\n]*title=\{s\.name\}/);
 });
 
-test("X19 X5 상세 화면 구역 행동과 실행 환경의 엔진 바꾸기는 보조 단추다", () => {
+test("X19 X5 상세 화면 구역 행동과 실행 환경의 엔진 바꾸기는 보조 버튼이다", () => {
   assert.match(ui("pages/repo.tsx"), /<DeployPanel[^>]*actionVariant="outline"/);
   assert.match(ui("pages/approvals.tsx"), /<ActionButton variant="outline" className="mt-4"/);
   assert.match(ui("pages/exec.tsx"), /<ActionButton\s+size="sm"\s+variant="outline"\s+className="rounded-md"/);

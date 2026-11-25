@@ -92,7 +92,7 @@ test("ORB-154 removed profile does not block other edits, re-setting another unk
   assert.equal(r.status, 200, r.text);
   const a = r.json as Agent;
   writeFileSync(join(w.app.home, "agents.json"), JSON.stringify({ schemaVersion: 0, agents: { another: { cli: "another-review" } } }));
-  // 리뷰 이름을 건드리지 않는 수정(자동 집기 끄기 등)은 사라진 프로필 때문에 막히지 않는다 — 저장된 이름은 그대로 남는다.
+  // 리뷰 이름을 건드리지 않는 수정(자동 집기 끄기 등)은 사라진 프로필 때문에 막히지 않는다 - 저장된 이름은 그대로 남는다.
   const other = await w.api.patch(`/api/agents/${a.id}`, { version: a.version, title: "다른 설정만 수정", autoPickup: false });
   assert.equal(other.status, 200, other.text);
   const b = other.json as Agent;

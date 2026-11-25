@@ -41,22 +41,22 @@ test("ORB-362 부품: 새 공용 부품이 모두 있다", () => {
   for (const [name, f] of Object.entries({ ListGroup, ListRow, ListSkeleton, StatusStrip, Field, fieldAria, Stat, NextUp })) assert.equal(typeof f, "function", name);
 });
 
-test("ORB-362 ListRow: href 가 있으면 줄 전체가 링크 하나이고, 줄 안 단추는 링크 바깥 형제다", () => {
+test("ORB-362 ListRow: href 가 있으면 줄 전체가 링크 하나이고, 줄 안 버튼은 링크 바깥 형제다", () => {
   const out = html(h(ListRow, { href: "#/work/1", title: "쿠폰 중복 적용 막기", meta: "shop-api", time: "3분 전", action: h("button", { type: "button" }, "열기") }));
   assert.equal(count(out, "<a "), 1);
   assert.match(out, /<a href="#\/work\/1"/);
-  assert.ok(out.indexOf("</a>") < out.indexOf("<button"), "단추가 링크 안에 들어갔다");
+  assert.ok(out.indexOf("</a>") < out.indexOf("<button"), "버튼이 링크 안에 들어갔다");
   assert.match(out, /쿠폰 중복 적용 막기[\s\S]*shop-api[\s\S]*3분 전/);
 });
 
-test("ORB-362 ListRow: 누를 수 없는 줄은 링크·단추가 아니고 hover 표시도 없다", () => {
+test("ORB-362 ListRow: 누를 수 없는 줄은 링크·버튼이 아니고 hover 표시도 없다", () => {
   const out = html(h(ListRow, { title: "읽기만 하는 줄" }));
   assert.equal(count(out, "<a "), 0);
   assert.equal(count(out, "<button"), 0);
   assert.doesNotMatch(out, /hover:bg-muted/);
 });
 
-test("ORB-362 ListRow: onClick 만 있으면 단추 하나다", () => {
+test("ORB-362 ListRow: onClick 만 있으면 버튼 하나다", () => {
   const out = html(h(ListRow, { title: "펼치기", onClick: () => {} }));
   assert.equal(count(out, '<button type="button"'), 1);
   assert.match(out, /focus-visible:ring-inset/);
@@ -127,7 +127,7 @@ test("ORB-362 ListGroup: 줄이 없으면 empty 한 줄, empty 도 없으면 아
   assert.equal(html(h(ListGroup, { title: "막힘" })), "");
 });
 
-test("ORB-362 ListGroup: 접은 묶음(collapsed)은 머리만 남는다 - 통째로 사라지면 다시 펼 단추가 없다", () => {
+test("ORB-362 ListGroup: 접은 묶음(collapsed)은 머리만 남는다 - 통째로 사라지면 다시 펼 버튼이 없다", () => {
   const folded = html(h(ListGroup, { title: "완료", count: 3, collapsed: true, action: h("button", { "aria-expanded": false }, "펼치기") }));
   assert.match(folded, /완료/);
   assert.match(folded, />3</);
@@ -160,7 +160,7 @@ test("ORB-362 StatusStrip: bad·warn 만 옅은 바탕이고 표지는 해당 �
   assert.match(bad, /^<div role="status" class="[^"]*bg-bad-soft/);
   assert.match(bad, /<span data-tone="bad">/);
   assert.doesNotMatch(bad, /bg-card/);
-  assert.doesNotMatch(bad, /<a |<button/, "할 일이 없는데 단추를 그렸다");
+  assert.doesNotMatch(bad, /<a |<button/, "할 일이 없는데 버튼을 그렸다");
   assert.match(html(h(StatusStrip, { tone: "warn", label: "보류" }, "확인 못 함")), /bg-warn-soft/);
 });
 
@@ -211,7 +211,7 @@ test("ORB-362 Section: 기본은 테두리 없는 구역(plain)이고 boxed 일 
   assert.match(sec, /<h2 id=\{id\} tabIndex=\{id \? -1 : undefined\} className="text-base font-semibold/);
 });
 
-test("ORB-362 Notice: 행동 단추 하나를 오른쪽에 둘 수 있다", () => {
+test("ORB-362 Notice: 행동 버튼 하나를 오른쪽에 둘 수 있다", () => {
   const n = source.slice(source.indexOf("export function Notice("), start);
   assert.match(n, /action\?: ReactNode/);
   assert.match(n, /\{action && <div className="shrink-0 self-center">\{action\}<\/div>\}/);

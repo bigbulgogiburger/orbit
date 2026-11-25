@@ -1,4 +1,4 @@
-// 목표 — 목표 → 일감으로 이어진다. 진척은 아래 일감에서 센다(하위 목표 포함).
+// 목표 - 목표 → 일감으로 이어진다. 진척은 아래 일감에서 센다(하위 목표 포함).
 // 펼친 칸의 「이슈 목록 보기」·「막힌 이슈 n건 보기」가 이슈 목록(목표·상태로 거른 주소)으로 가는 링크, 펼치면 이어진 일감이 막힘부터 보인다(ORB-257).
 import { useState } from "react";
 import { Check, ChevronDown, Plus, Target } from "lucide-react";
@@ -14,7 +14,7 @@ import { GOAL_WORK_ORDER, goalWork, workApiPath, workListCapped, workListHref } 
 import { WORK } from "@/lib/labels";
 import type { Goal, WorkItem } from "@/lib/types";
 
-/** 펼친 목록에 바로 보일 일감 수 — 넘으면 「모두 보기」로 일감 목록에. */
+/** 펼친 목록에 바로 보일 일감 수 - 넘으면 「모두 보기」로 일감 목록에. */
 const SHOW = 8;
 
 const GOAL_STATE: Record<string, { key: string; text: string }> = {
@@ -23,9 +23,9 @@ const GOAL_STATE: Record<string, { key: string; text: string }> = {
   dropped: { key: "cancelled", text: "버림" },
 };
 
-/** 목표에 이어진 일감(하위 목표 포함) — 펼칠 때 그 목표만 서버에 묻는다(취소 빼고). 상태 표지·이름·링크, 막힘이 위로. */
+/** 목표에 이어진 일감(하위 목표 포함) - 펼칠 때 그 목표만 서버에 묻는다(취소 빼고). 상태 표지·이름·링크, 막힘이 위로. */
 function GoalWork({ g }: { g: Goal }) {
-  // 막힌 일감은 따로 묻는다 — 한 번에 물으면 서버 상한(500, 우선순위 순)에 밀려 막힌 일감이 빠질 수 있다(Codex r2)
+  // 막힌 일감은 따로 묻는다 - 한 번에 물으면 서버 상한(500, 우선순위 순)에 밀려 막힌 일감이 빠질 수 있다(Codex r2)
   const blocked = useApi<{ items: WorkItem[] }>(workApiPath({ goalId: g.id }, ["blocked"]));
   const rest = useApi<{ items: WorkItem[] }>(workApiPath({ goalId: g.id }, GOAL_WORK_ORDER.filter((st) => st !== "blocked")));
   if (blocked.error || rest.error) return <p className="px-1 text-xs text-muted-foreground">이슈를 읽지 못했어요 - 위의 「이슈 목록 보기」로 이슈 목록에서 볼 수 있어요.</p>;
@@ -61,10 +61,10 @@ function GoalWork({ g }: { g: Goal }) {
 function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: () => void }) {
   const pct = g.total === 0 ? 0 : Math.round((g.done / g.total) * 100);
   const st = GOAL_STATE[g.status]!;
-  // 막힌 일감이 있으면 처음부터 펼쳐 둔다 — 목표에서 막힌 일감까지 한 번에(ORB-257)
+  // 막힌 일감이 있으면 처음부터 펼쳐 둔다 - 목표에서 막힌 일감까지 한 번에(ORB-257)
   const [open, setOpen] = useState(g.blocked > 0);
   const detailId = `goal-${g.id}-detail`;
-  // 줄은 누르지 않는 줄, '아래에 목표 추가'와 펼치기 단추는 줄 밖 형제(summary 안에 단추를 겹쳐 넣지 않는다). 펼친 안은 펼쳤을 때만 그려 서버에 묻는다.
+  // 줄은 누르지 않는 줄, '아래에 목표 추가'와 펼치기 버튼은 줄 밖 형제(summary 안에 버튼을 겹쳐 넣지 않는다). 펼친 안은 펼쳤을 때만 그려 서버에 묻는다.
   return (
     <div className={cn(depth > 0 && "border-l border-border pl-3")}>
       <ListRow twoLine title={g.title} icon={g.status === "done" ? <Check className="size-4" /> : <Target className="size-4" />}
@@ -79,7 +79,7 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
         } />
       {open && <div id={detailId} className="space-y-3 border-t border-border p-3">
             {g.body && <p className="text-sm break-words">{g.body}</p>}
-            {/* 숫자(이슈 n/m · 막힘 · %)는 머리 줄에 이미 있다 - 여기는 그 목록으로 가는 길과 끝내기 단추를 한 줄에(같은 숫자 줄이 두 번이었고 단추가 혼자 떠 있었다) */}
+            {/* 숫자(이슈 n/m · 막힘 · %)는 머리 줄에 이미 있다 - 여기는 그 목록으로 가는 길과 끝내기 버튼을 한 줄에(같은 숫자 줄이 두 번이었고 버튼이 혼자 떠 있었다) */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
               <a href={workListHref({ goalId: g.id })} className="inline-flex min-h-6 min-w-6 items-center font-medium text-primary hover:underline" title="이 목표(하위 목표 포함)의 이슈 목록">
                 이슈 목록 보기

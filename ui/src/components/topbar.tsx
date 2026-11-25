@@ -1,4 +1,4 @@
-// 위쪽 막대 — 사이드바 접기 · 지금 화면 이름 · ⌘K 찾기 · 실시간 연결 · 새로 만들기 · 테마.
+// 위쪽 막대 - 사이드바 접기 · 지금 화면 이름 · ⌘K 찾기 · 실시간 연결 · 새로 만들기 · 테마.
 import { Fragment, useEffect, useRef, useState } from "react";
 import { Bot, FolderGit2, FolderPlus, ListTodo, Monitor, Moon, Plus, Rocket, Search, Sun, Target } from "lucide-react";
 import { cn } from "cn";
@@ -95,7 +95,7 @@ function ThemeMenu() {
   );
 }
 
-// 할 수 없는 만들기는 메뉴에서 숨긴다(ORB-244, lib/permissions — ⌘K·만들기 창과 같은 판단). 하나도 없으면 단추도 숨긴다.
+// 할 수 없는 만들기는 메뉴에서 숨긴다(ORB-244, lib/permissions - ⌘K·만들기 창과 같은 판단). 하나도 없으면 버튼도 숨긴다.
 const NEW_ITEMS: { what: "work" | "repo" | "project" | "agent" | "goal"; label: string; icon: typeof Plus; sep?: boolean }[] = [
   { what: "work", label: "이슈", icon: ListTodo },
   { what: "repo", label: "저장소 붙이기", icon: FolderGit2 },

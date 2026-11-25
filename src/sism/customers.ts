@@ -1,5 +1,5 @@
-// 고객사·SLA 정책 — SI/SM 팀이 운영하는 고객사와, 우선순위(P1~P4)별 응답·해결 시한.
-// 정책을 고쳐도 이미 받은 요청의 기한은 그대로다(접수 때 정책을 사본으로 남긴다 — sla.ts).
+// 고객사·SLA 정책 - SI/SM 팀이 운영하는 고객사와, 우선순위(P1~P4)별 응답·해결 시한.
+// 정책을 고쳐도 이미 받은 요청의 기한은 그대로다(접수 때 정책을 사본으로 남긴다 - sla.ts).
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, jsonCol, one, run, tx } from "../core/db.ts";
@@ -11,7 +11,7 @@ import { ensureSism } from "./schema.ts";
 
 export type SlaTarget = { respondMin: number; resolveMin: number };
 export type SlaTargets = Record<Priority, SlaTarget>;
-/** 기한을 세는 시계 — businessHours 가 거짓이면 24시간 그대로 센다. 참이면 월~금 bizStartHour~bizEndHour(UTC+utcOffsetMin 기준)만 센다. */
+/** 기한을 세는 시계 - businessHours 가 거짓이면 24시간 그대로 센다. 참이면 월~금 bizStartHour~bizEndHour(UTC+utcOffsetMin 기준)만 센다. */
 export type SlaClock = { businessHours: boolean; bizStartHour: number; bizEndHour: number; utcOffsetMin: number };
 export type SlaPolicy = SlaClock & { id: string; name: string; targets: SlaTargets; createdAt: string; updatedAt: string; version: number };
 export type Customer = {
@@ -29,7 +29,7 @@ export type Customer = {
   version: number;
 };
 
-/** 한 시한의 최대값(분) — 60일. 더 긴 시한은 SLA 가 아니라 일정이다. */
+/** 한 시한의 최대값(분) - 60일. 더 긴 시한은 SLA 가 아니라 일정이다. */
 export const MAX_TARGET_MIN = 60 * 24 * 60;
 
 /** "YYYY-MM-DD" 날짜(달력에 있는 날만). */
@@ -259,7 +259,7 @@ export function deleteCustomer(app: App, id: string, actor: string): void {
     getCustomer(app, id);
     const projects = Number(one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM projects WHERE customer_id = ?", id)?.n ?? 0);
     const requests = Number(one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM sm_requests WHERE customer_id = ?", id)?.n ?? 0);
-    // 0 인 항목은 말하지 않고, 항목마다 다음 길을 붙인다(ORB-292 K-42) — 프로젝트는 끊으면 되고, 요청은 보고서가 가리키는 기록이라 남는다.
+    // 0 인 항목은 말하지 않고, 항목마다 다음 길을 붙인다(ORB-292 K-42) - 프로젝트는 끊으면 되고, 요청은 보고서가 가리키는 기록이라 남는다.
     if (projects > 0 || requests > 0) {
       const why = [projects > 0 ? `프로젝트 ${projects}개` : null, requests > 0 ? `요청 ${requests}건` : null].filter((x) => x !== null).join("·");
       const next = [projects > 0 ? "프로젝트는 고객사 탭의 「프로젝트 연결」에서 먼저 연결을 해제해 주세요" : null, requests > 0 ? "받은 요청은 보고서가 가리키는 기록이라 지울 수 없으니 고객사를 그대로 두세요" : null].filter((x) => x !== null).join(" · ");

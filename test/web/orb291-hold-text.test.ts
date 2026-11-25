@@ -1,4 +1,4 @@
-// ORB-291 — 맡기기 보류·진단 건너뜀·예산 막힘: 영어 코드가 본문으로 안 보이고(코드는 따로), 사유마다 다음 길, 보이는 말에 '위임' 없음.
+// ORB-291 - 맡기기 보류·진단 건너뜀·예산 막힘: 영어 코드가 본문으로 안 보이고(코드는 따로), 사유마다 다음 길, 보이는 말에 '위임' 없음.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -48,7 +48,7 @@ test("ORB-291 S03·S76 화면: 예전 글의 소문자 코드도 걷어 내고, 
   assert.equal(line.reasonCode, "no_isolated_executor");
 });
 
-test("ORB-291 사유마다 그 일로 가는 단추 - 무인 조건 없음·예산·모두 멈춤 (홈 피드·이슈 보류 줄 배선)", () => {
+test("ORB-291 사유마다 그 일로 가는 버튼 - 무인 조건 없음·예산·모두 멈춤 (홈 피드·이슈 보류 줄 배선)", () => {
   assert.deepEqual(nextSteps("no_isolated_executor", "p1").map((x) => x.href), ["#/exec", "#/projects/p1"]);
   assert.deepEqual(nextSteps("BUDGET_HARD").map((x) => x.href), ["#/budget"]);
   assert.deepEqual(nextSteps("ESTOP").map((x) => x.href), ["#/heartbeat"]);
@@ -64,7 +64,7 @@ test("ORB-291 사유마다 그 일로 가는 단추 - 무인 조건 없음·예�
 test("ORB-291 S07·S08·S53·S74·Z-31 작은 문구 - 사람이 누른 일·멈춤 중 다음 읽기·모델 예·착수 카드·예산 창 끝 시각", () => {
   assert.match(read("src/heartbeat/gates.ts"), /사람이 누른 일도 새로 시작하지 않아요/);
   assert.match(read("src/web/api/observe.ts"), /nextReadAt: paused \? null : nextReadAt\(app, s\), readPaused: paused/);
-  // ORB-367: 소스 요약 줄의 한 마디 — 멈춤 중이면 "다음 읽기" 대신 쉬는 까닭(곧 읽는다고 말하지 않는다)
+  // ORB-367: 소스 요약 줄의 한 마디 - 멈춤 중이면 "다음 읽기" 대신 쉬는 까닭(곧 읽는다고 말하지 않는다)
   assert.match(read("ui/src/pages/observe.tsx"), /s\.readPaused === true\s+\? <span className=\{LINE\}>모두 멈춤 중이라 정기 읽기를 쉬어요<\/span>/);
   assert.match(read("ui/src/pages/heartbeat.tsx"), /o\.estop\.on \? "다음 확인: 멈춤 중/);
   for (const p of ["src/approvals/kinds.ts", "ui/src/pages/observe.tsx"]) assert.doesNotMatch(read(p), /예: claude/, p);
@@ -76,13 +76,13 @@ test("ORB-291 S07·S08·S53·S74·Z-31 작은 문구 - 사람이 누른 일·멈
 
 // ── 보이는 말에 '위임' 없음(정적 검사) ──
 
-// ORB-340: 보이는 말은 '위임' — 옛 '맡기기' 활용형이 사람에게 보이면 안 된다.
+// ORB-340: 보이는 말은 '위임' - 옛 '맡기기' 활용형이 사람에게 보이면 안 된다.
 const OLD_WORD = /맡기기|맡겨요|맡겨 |맡길|맡긴|맡김/;
 const ALLOWED: ReadonlyArray<[string, RegExp]> = [
-  // 모델 지시문(사람에게 보이지 않음) — 지시문은 이 이슈 범위 밖이라 옛 말을 그대로 둔다
+  // 모델 지시문(사람에게 보이지 않음) - 지시문은 이 이슈 범위 밖이라 옛 말을 그대로 둔다
   ["src/clarify/purposes.ts", /사람이 맡기기 버튼으로 정한다/],
   ["src/delegate/delegate.ts", /"너는 Orbit 이 맡긴 일을 하는 두뇌다\./],
-  // 옛 빌드가 저장한 착수 카드 제목('…에게 맡길까요?')도 알아보는 정규식 — 화면에 보이는 글이 아니다
+  // 옛 빌드가 저장한 착수 카드 제목('…에게 맡길까요?')도 알아보는 정규식 - 화면에 보이는 글이 아니다
   ["ui/src/lib/card-text.ts", /const fromTitle = \/\^\.\+\?: '\(\.\+\)'\[을를\] \.\+ 에게 \(\?:맡길\|위임할\)까요/],
 ];
 function files(dir: string): string[] {

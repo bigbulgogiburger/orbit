@@ -1,4 +1,4 @@
-// 화면 공통 부품 — id 칩·상대 시각·상태 뱃지·머리말·카드 칸·빈 화면·오류·skeleton·행동 버튼(확인 대화상자).
+// 화면 공통 부품 - id 칩·상대 시각·상태 뱃지·머리말·카드 칸·빈 화면·오류·skeleton·행동 버튼(확인 대화상자).
 // 규칙: 서버에서 온 글은 React 텍스트로만 넣는다(HTML 로 해석하지 않는다).
 import { Children, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
@@ -29,7 +29,7 @@ import { errorView, type NextStep } from "@/lib/plain";
 import { focusSection } from "@/lib/focus-section";
 import { confirmationChanged, freezeConfirmation, type FrozenConfirmation } from "@/lib/confirm";
 
-/** 긴 id — 고정폭 칩, 말줄임, 마우스를 올리면 전체, 누르면 복사. */
+/** 긴 id - 고정폭 칩, 말줄임, 마우스를 올리면 전체, 누르면 복사. */
 export function IdChip({ id, className, max = "9rem" }: { id: string | null | undefined; className?: string; max?: string }) {
   const [copied, setCopied] = useState(false);
   if (!id) return null;
@@ -71,7 +71,7 @@ export function IdChip({ id, className, max = "9rem" }: { id: string | null | un
   );
 }
 
-/** 상대 시각("3분 전") — 마우스를 올리면 절대 시각. */
+/** 상대 시각("3분 전") - 마우스를 올리면 절대 시각. */
 export function When({ iso, className, prefix }: { iso: string | null | undefined; className?: string; prefix?: string }) {
   const now = useNow();
   if (!iso) return null;
@@ -99,9 +99,9 @@ export function Tone({ tone, children, className, title }: { tone: ToneName; chi
   );
 }
 
-/** 상태 뱃지 — 늘 기호 + 글자. */
+/** 상태 뱃지 - 늘 기호 + 글자. */
 export function StateBadge({ k, table = STATE, text, className }: { k: string; table?: Record<string, StateMeta>; text?: string; className?: string }) {
-  // 표에 없는 키는 '?' 기호를 붙이지 않고 글자만(ORB-255 — '? 맡김'처럼 모름으로 읽혔다)
+  // 표에 없는 키는 '?' 기호를 붙이지 않고 글자만(ORB-255 - '? 맡김'처럼 모름으로 읽혔다)
   const s = table[k] ?? { sym: "", text: k, tone: "muted" as const };
   return (
     <Tone tone={s.tone} className={className} title={s.text}>
@@ -112,7 +112,7 @@ export function StateBadge({ k, table = STATE, text, className }: { k: string; t
 }
 
 /**
- * 원래 코드(ORB-255) — 본문은 한국어 문장이고, 서버 코드는 문의할 때 쓰는 작은 보조 표지로만.
+ * 원래 코드(ORB-255) - 본문은 한국어 문장이고, 서버 코드는 문의할 때 쓰는 작은 보조 표지로만.
  * 풍선말(title)의 기본은 막힘·실패의 원인 코드 안내다. 원인 코드가 아닌 원값(역할 값 등)에 쓸 때는 title 로 맞는 말을 준다.
  */
 export function CodeHint({ code, className, title = "원인 코드 - 문의할 때 알려 주세요" }: { code: string | null | undefined; className?: string; title?: string }) {
@@ -125,8 +125,8 @@ export function CodeHint({ code, className, title = "원인 코드 - 문의할 �
 }
 
 /**
- * 머리 오른쪽 주 단추 → 같은 화면 안의 양식(id 를 가진 Section)으로 옮겨 첫 칸에 초점(ORB-266).
- * 만들기 주 단추는 늘 머리 오른쪽 하나 — 양식이 본문 오른쪽 칸에 있어도 단추 자리는 같다.
+ * 머리 오른쪽 주 버튼 → 같은 화면 안의 양식(id 를 가진 Section)으로 옮겨 첫 칸에 초점(ORB-266).
+ * 만들기 주 버튼은 늘 머리 오른쪽 하나 - 양식이 본문 오른쪽 칸에 있어도 버튼 자리는 같다.
  */
 export function jumpToForm(id: string): void {
   const el = document.getElementById(id);
@@ -152,7 +152,7 @@ export function PageHeader({
   meta?: ReactNode;
 }) {
   return (
-    // 제목과 주 단추를 나란히 두는 것은 넓은 화면(lg)부터 — 768 처럼 사이드바가 있는 중간 폭에서 거르기 상자들이 부제를 76px 로 누르던 것(ORB-295 S17)
+    // 제목과 주 버튼을 나란히 두는 것은 넓은 화면(lg)부터 - 768 처럼 사이드바가 있는 중간 폭에서 거르기 상자들이 부제를 76px 로 누르던 것(ORB-295 S17)
     <header className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className="flex min-w-0 items-start gap-4 lg:flex-1">
         {icon}
@@ -176,14 +176,14 @@ export function PageHeader({
             </nav>
           )}
           <h1 className="text-xl font-semibold tracking-[-0.01em] text-balance break-words">{title}</h1>
-          {/* 머리 규칙(ORB-266, ui.md): 제목 → 한 줄 부제 → (있으면) 상태 칩 → 주 단추는 오른쪽 하나 */}
+          {/* 머리 규칙(ORB-266, ui.md): 제목 → 한 줄 부제 → (있으면) 상태 칩 → 주 버튼은 오른쪽 하나 */}
           {description && <p className="mt-1.5 max-w-[72ch] text-sm text-pretty text-muted-foreground">{description}</p>}
           {meta && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{meta}</div>}
         </div>
       </div>
-      {/* 머리 주 단추는 크기 하나(ORB-295 J-36·Z-23) — 화면마다 size 를 따로 적어 36·32px 가 섞이던 것을 여기서 32px(sm)로 맞춘다 */}
-      {/* 단추 묶음은 폭 상한 안에서 접힌다 — 꺼진 이유 줄(p) 길이만큼 묶음이 넓어져 제목·부제를 5px 로 누르던 것(ORB-325 1, viewer 하트비트).
-          바로 아래 이유 줄은 단추들 아래 오른쪽 한 줄(#316 규칙, 일감 화면 「새 일감」 이유) */}
+      {/* 머리 주 버튼은 크기 하나(ORB-295 J-36·Z-23) - 화면마다 size 를 따로 적어 36·32px 가 섞이던 것을 여기서 32px(sm)로 맞춘다 */}
+      {/* 버튼 묶음은 폭 상한 안에서 접힌다 - 꺼진 이유 줄(p) 길이만큼 묶음이 넓어져 제목·부제를 5px 로 누르던 것(ORB-325 1, viewer 하트비트).
+          바로 아래 이유 줄은 버튼들 아래 오른쪽 한 줄(#316 규칙, 일감 화면 「새 일감」 이유) */}
       {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:max-w-[min(36rem,60%)] *:data-[slot=button]:h-8 *:data-[slot=button]:gap-1 [&>p]:order-last [&>p]:basis-full [&>p]:text-right">{actions}</div>}
     </header>
   );
@@ -257,8 +257,8 @@ export function EmptyState({ title = "지금은 할 일이 없어요", hint, act
   );
 }
 
-/** 먼저 할 일 단추들(ORB-247) — 만들기 창을 열거나 그 화면으로 간다. before: 창을 닫는 등 누르기 직전에 할 일. */
-/** plus — 만들기 단추(create)에 「+」를 붙인다: 같은 화면의 다른 빈 칸 만들기 단추(「+ 저장소 붙이기」·「+ 일감 만들기」)와 같은 모양(ORB-316 C-11). */
+/** 먼저 할 일 버튼들(ORB-247) - 만들기 창을 열거나 그 화면으로 간다. before: 창을 닫는 등 누르기 직전에 할 일. */
+/** plus - 만들기 버튼(create)에 「+」를 붙인다: 같은 화면의 다른 빈 칸 만들기 버튼(「+ 저장소 붙이기」·「+ 일감 만들기」)과 같은 모양(ORB-316 C-11). */
 export function NeedButtons({ actions, before, size = "sm", plus = false }: { actions: readonly NeedAction[]; before?: () => void; size?: "sm" | "default"; plus?: boolean }) {
   return (
     <>
@@ -279,13 +279,13 @@ export function NeedButtons({ actions, before, size = "sm", plus = false }: { ac
 }
 
 /**
- * 에이전트가 없을 때의 빈 상태(홈 담당 칸·조직도·프로젝트 상세 같은 말, ORB-247 B-30) — 고를 수 있는 두뇌가 없으면
+ * 에이전트가 없을 때의 빈 상태(홈 담당 칸·조직도·프로젝트 상세 같은 말, ORB-247 B-30) - 고를 수 있는 두뇌가 없으면
  * 첫 세팅 ④처럼 에이전트 만들기 대신 두뇌 연결로 보낸다. 두뇌 목록을 못 읽었으면 에이전트 만들기(만들기 창이 다시 안내).
  */
 export function AgentEmpty({ projectId, compact = true, hint, why = null }: { projectId?: string; compact?: boolean; hint?: string; why?: string | null }) {
   const brains = useApi<unknown>("/api/brains");
   const { action, hint: need } = agentAction(brains.error === null ? brains.data : undefined, projectId);
-  // 만들 권한이 없으면(ORB-244) 단추 대신 눈에 보이는 이유 한 줄 — 두뇌 연결 안내도 그 사람의 일이 아니다.
+  // 만들 권한이 없으면(ORB-244) 버튼 대신 눈에 보이는 이유 한 줄 - 두뇌 연결 안내도 그 사람의 일이 아니다.
   return (
     <EmptyState
       compact={compact}
@@ -297,8 +297,8 @@ export function AgentEmpty({ projectId, compact = true, hint, why = null }: { pr
 }
 
 /**
- * 프로젝트가 하나도 없어 칸을 쓸 수 없을 때(ORB-294 Z-26 — SI/SM 고객사 탭 등) — 맨 글 한 줄 대신 먼저 할 일과 만들기 단추.
- * 단추는 그 사람이 할 수 있는 것만, 하나도 없으면 이유 한 줄(ORB-244).
+ * 프로젝트가 하나도 없어 칸을 쓸 수 없을 때(ORB-294 Z-26 - SI/SM 고객사 탭 등) - 맨 글 한 줄 대신 먼저 할 일과 만들기 버튼.
+ * 버튼은 그 사람이 할 수 있는 것만, 하나도 없으면 이유 한 줄(ORB-244).
  */
 export function ProjectNeed() {
   const permit = usePermit();
@@ -317,7 +317,7 @@ export function ProjectNeed() {
   );
 }
 
-/** 고를 것이 없어 칸 대신 보이는 "먼저 ○○ 가 필요해요 + 단추"(ORB-247). */
+/** 고를 것이 없어 칸 대신 보이는 "먼저 ○○ 가 필요해요 + 버튼"(ORB-247). */
 export function NeedBox({ need, before }: { need: Need; before?: () => void }) {
   return (
     <div role="status" className="flex flex-col gap-2.5 rounded-lg bg-warn-soft px-3 py-3 text-[13px] leading-[18px]">
@@ -329,7 +329,7 @@ export function NeedBox({ need, before }: { need: Need; before?: () => void }) {
   );
 }
 
-/** 읽기 오류 — 이유(코드 접두 뗀 글)·작은 코드 표지·막힘 코드의 다음 길, 없는 대상이면 목록으로 가는 단추(back)(ORB-260). */
+/** 읽기 오류 - 이유(코드 접두 뗀 글)·작은 코드 표지·막힘 코드의 다음 길, 없는 대상이면 목록으로 가는 버튼(back)(ORB-260). */
 export function ErrorState({ error, onRetry, back }: { error: Error; onRetry?: () => void; back?: NextStep }) {
   const v = errorView(error);
   return (
@@ -364,14 +364,14 @@ export function Shimmer({ className }: { className?: string }) {
 }
 
 export const STALE_TAB_HINT = "다른 탭에서 로그인이 바뀌어 이 탭은 새 내용을 읽어 넣지 않아요(다른 사람 권한으로 읽은 값을 보이지 않으려고) - 위 띠의 「새로 고침」을 눌러 주세요.";
-/** 창 안 양식 뼈대 — 다른 탭에서 로그인이 바뀐 옛 탭이면 끝없는 뼈대 대신 이유 한 줄(ORB-329 22, 본문 PageSkeleton 과 같은 말). */
+/** 창 안 양식 뼈대 - 다른 탭에서 로그인이 바뀐 옛 탭이면 끝없는 뼈대 대신 이유 한 줄(ORB-329 22, 본문 PageSkeleton 과 같은 말). */
 export function StaleOrLoading({ children }: { children: ReactNode }) {
   const changed = useStore(sessionChangeStore) !== null; // GUARD:orb329-dialog-stale
   if (changed) return <p role="status" className="py-2 text-sm text-pretty text-muted-foreground"><b className="font-medium text-foreground">새로 고침해야 보여요</b> - {STALE_TAB_HINT}</p>;
   return <>{children}</>;
 }
 export function PageSkeleton() {
-  // 다른 탭에서 로그인이 바뀐 옛 탭은 새 결과를 넣지 않는다(use-api, #276) — 뼈대가 끝없는 로딩처럼 남지 않게 그 사실을 말한다(ORB-318 S035)
+  // 다른 탭에서 로그인이 바뀐 옛 탭은 새 결과를 넣지 않는다(use-api, #276) - 뼈대가 끝없는 로딩처럼 남지 않게 그 사실을 말한다(ORB-318 S035)
   const changed = useStore(sessionChangeStore) !== null;
   if (changed) return <EmptyState title="새로 고침해야 보여요" hint={STALE_TAB_HINT} />;
   return (
@@ -405,7 +405,7 @@ function installActionInput() {
   for (const type of ["pointerdown", "keydown", "focusin"]) document.addEventListener(type, count, true);
 }
 
-/** 메뉴용 전체 입력 번호 — 열린 확인창 안 입력도 세고, 자체 복귀 focusin만 제외한다. */
+/** 메뉴용 전체 입력 번호 - 열린 확인창 안 입력도 세고, 자체 복귀 focusin만 제외한다. */
 export function currentInputSeq() {
   installActionInput();
   return anyInputSeq;
@@ -490,26 +490,26 @@ export function ActionButton<T, F = undefined>({
   onAct: (frozen: F) => Promise<T>;
   freeze?: () => F;
   changed?: (frozen: F) => boolean;
-  /** 열린 사이 바뀌었을 때 창 안의 한 줄 — 무엇이 왜 바뀌었는지(병합 판정 등, ORB-317). 없으면 카드용 기본 문구. */
+  /** 열린 사이 바뀌었을 때 창 안의 한 줄 - 무엇이 왜 바뀌었는지(병합 판정 등, ORB-317). 없으면 카드용 기본 문구. */
   staleNote?: ReactNode;
   children: ReactNode;
   confirm?: ReactNode;
   confirmTitle?: ReactNode;
   confirmLabel?: string;
-  /** 끝난 뒤 알림. 글만 주면 성공(ok) 색 — 결과가 실패·보류면 {text, tone} 으로 색을 정한다(ORB-124). */
+  /** 끝난 뒤 알림. 글만 주면 성공(ok) 색 - 결과가 실패·보류면 {text, tone} 으로 색을 정한다(ORB-124). */
   ok?: string | ((r: T) => string | { text: string; tone: ToastTone; action?: ToastAction });
   after?: (r: T) => void;
   variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
   size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-sm";
   disabled?: boolean;
-  /** 꺼졌을 때 단추 바로 뒤에 보이는 이유 한 줄(ORB-265) — title(마우스 올림)만으로 두지 않는다. 켜져 있으면 그리지 않는다. */
+  /** 꺼졌을 때 버튼 바로 뒤에 보이는 이유 한 줄(ORB-265) - title(마우스 올림)만으로 두지 않는다. 켜져 있으면 그리지 않는다. */
   disabledReason?: string | null;
   "aria-label"?: string;
   "aria-describedby"?: string;
   title?: string;
   className?: string;
   danger?: boolean;
-  /** 확인창이 "지금은 할 수 없어요" 를 말할 때 — 실행 단추 없이 「닫기」만(ORB-251, J-33). 서버 거절을 일부러 부르지 않는다. */
+  /** 확인창이 "지금은 할 수 없어요" 를 말할 때 - 실행 버튼 없이 「닫기」만(ORB-251, J-33). 서버 거절을 일부러 부르지 않는다. */
   blocked?: boolean;
   busyLabel?: string;
   /** 다른 판정으로 이동해도 내부 요청은 끝까지 처리하고, 진행만 현재 판정에서 보여 준다. */
@@ -517,7 +517,7 @@ export function ActionButton<T, F = undefined>({
   onBusyChange?: (busy: boolean) => void;
 }) {
   installActionInput();
-  // 다른 탭에서 로그인이 바뀐 옛 탭(ORB-245)이면 어떤 실행 단추도 — 이미 열린 확인창의 실행까지 — 끈다(화면 fail-closed, api 도 막는다).
+  // 다른 탭에서 로그인이 바뀐 옛 탭(ORB-245)이면 어떤 실행 버튼도 - 이미 열린 확인창의 실행까지 - 끈다(화면 fail-closed, api 도 막는다).
   const sessionChanged = useStore(sessionChangeStore) !== null;
   const off = disabled === true || sessionChanged;
   const [busy, setBusy] = useState(false);
@@ -538,7 +538,7 @@ export function ActionButton<T, F = undefined>({
   const why = disabled === true && !sessionChanged ? disabledReason : null;
   const description = [ariaDescribedBy, why ? whyId : null, showProgress || result ? `${whyId}-result` : null].filter(Boolean).join(" ") || undefined;
   const returnFocus = useRef<ReturnType<typeof actionFocusReturn> | null>(null);
-  // 같은 순간 두 번 누르기를 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
+  // 같은 순간 두 번 누르기를 그 자리에서 막는다 - busy 는 다시 그린 뒤에야 버튼을 끈다(ORB-261).
   const running = useRef(false);
   useLayoutEffect(() => () => {
     const restore = returnFocus.current;
@@ -566,7 +566,7 @@ export function ActionButton<T, F = undefined>({
       else setResult({ text: "요청을 마쳤어요", tone: "info" });
       after?.(r);
     } catch (e) {
-      // 버전 충돌(409)에만 「새로 읽기」 — HOLD·업무 거절은 사유 코드의 다음 길(ORB-292, 앞서 ORB-256 은 모든 409).
+      // 버전 충돌(409)에만 「새로 읽기」 - HOLD·업무 거절은 사유 코드의 다음 길(ORB-292, 앞서 ORB-256 은 모든 409).
       failToast(e);
       const view = errorView(e instanceof Error ? e : new Error("요청을 마치지 못했어요 - 다시 시도해 주세요"));
       setResult({ text: view.text, tone: "bad", steps: view.steps });
@@ -657,11 +657,11 @@ export function ActionButton<T, F = undefined>({
 }
 
 /**
- * 칸 안 주 단추 자리 한 규칙(ORB-295 K-50) — 오른쪽 아래. ActionButton 이 단추 뒤에 그리는 이유 줄(p)은 단추 줄 아래 오른쪽 정렬 한 줄
- * (양식 SpecForm·승인 카드 적용 줄과 같은 모양). 주 단추를 맨 오른쪽에 둔다. 단추 사이에 이유 줄이 끼어도 그림에서는 단추들 뒤로 간다.
+ * 칸 안 주 버튼 자리 한 규칙(ORB-295 K-50) - 오른쪽 아래. ActionButton 이 버튼 뒤에 그리는 이유 줄(p)은 버튼 줄 아래 오른쪽 정렬 한 줄
+ * (양식 SpecForm·승인 카드 적용 줄과 같은 모양). 주 버튼을 맨 오른쪽에 둔다. 버튼 사이에 이유 줄이 끼어도 그림에서는 버튼들 뒤로 간다.
  */
 export function FormActions({ children, className }: { children: ReactNode; className?: string }) {
-  // 이유 줄(p)은 order-last 로 모든 단추 뒤 — 꺼진 단추가 둘 이상이어도 단추끼리는 한 줄에 남는다(Codex r1: 「멈추기」 이유가 「보내기」를 다음 줄로 밀었다)
+  // 이유 줄(p)은 order-last 로 모든 버튼 뒤 - 꺼진 버튼이 둘 이상이어도 버튼끼리는 한 줄에 남는다(Codex r1: 「멈추기」 이유가 「보내기」를 다음 줄로 밀었다)
   return <div className={cn("flex flex-wrap items-center justify-end gap-2 [&>p]:order-last [&>p]:basis-full [&>p]:text-right", className)}>{children}</div>;
 }
 
@@ -692,7 +692,7 @@ export function Actor({ actor, size = 22, className, link = true }: { actor: str
   return <span className={cls}>{body}</span>;
 }
 
-/** 에이전트 칩 — 마스코트 + 이름(링크). */
+/** 에이전트 칩 - 마스코트 + 이름(링크). */
 export function AgentChip({ id, size = 24, className, showMood, wrapName }: { id: string | null | undefined; size?: number; className?: string; showMood?: boolean; wrapName?: boolean }) {
   const dir = useDir();
   const a = dir.agentOf(id);
@@ -740,15 +740,15 @@ export function Prose({ text, className }: { text: string; className?: string })
   return <div className={cn("text-sm leading-relaxed whitespace-pre-wrap break-words", className)}>{text}</div>;
 }
 
-/** 꺼진 단추 옆에 눈에 보이는 이유 한 줄(ORB-244) — title(마우스 올림)만으로 두지 않는다. 이유가 없으면 아무것도 그리지 않는다. */
+/** 꺼진 버튼 옆에 눈에 보이는 이유 한 줄(ORB-244) - title(마우스 올림)만으로 두지 않는다. 이유가 없으면 아무것도 그리지 않는다. */
 export function Why({ why, className, id }: { why: string | null | undefined; className?: string; id?: string }) {
   if (!why) return null;
   return <p id={id} className={cn("text-xs text-pretty text-muted-foreground", className)}>{why}</p>;
 }
 
 /**
- * 긴 글을 세 줄까지만 보이고 끝은 말줄임 — 「전체 보기」로 펼친다(ORB-248, AI 지적). 짧으면 그대로.
- * 글자 수(LONG_TEXT_AT)는 그리기 전 짐작일 뿐 — 그린 뒤 실제로 세 줄을 넘어 잘렸을 때만 단추를 둔다(넓은 화면에서 다 보이는데 붙던 것, ORB-317 S069).
+ * 긴 글을 세 줄까지만 보이고 끝은 말줄임 - 「전체 보기」로 펼친다(ORB-248, AI 지적). 짧으면 그대로.
+ * 글자 수(LONG_TEXT_AT)는 그리기 전 짐작일 뿐 - 그린 뒤 실제로 세 줄을 넘어 잘렸을 때만 버튼을 둔다(넓은 화면에서 다 보이는데 붙던 것, ORB-317 S069).
  */
 export const LONG_TEXT_AT = 160;
 export function LongText({ text, className }: { text: string; className?: string }) {
@@ -778,11 +778,11 @@ export function LongText({ text, className }: { text: string; className?: string
   );
 }
 
-/** 이름표 + 값(커밋 칩 등)을 한 덩어리로 — 좁은 화면에서 이름표와 값이 다른 줄로 갈라지지 않게(ORB-248). */
+/** 이름표 + 값(커밋 칩 등)을 한 덩어리로 - 좁은 화면에서 이름표와 값이 다른 줄로 갈라지지 않게(ORB-248). */
 export function Labeled({ label, children, className }: { label: ReactNode; children: ReactNode; className?: string }) {
   return (
     <span className={cn("inline-flex max-w-full min-w-0 items-center gap-1 whitespace-nowrap", className)}>
-      {/* 이름표도 칸이 모자라면 말줄임(긴 가지 이름 — 'feature/…/validation 끝') — 줄바꿈은 여전히 안 한다 */}
+      {/* 이름표도 칸이 모자라면 말줄임(긴 가지 이름 - 'feature/…/validation 끝') - 줄바꿈은 여전히 안 한다 */}
       <span className="min-w-0 truncate" title={typeof label === "string" ? label : undefined}>{label}</span>
       {children}
     </span>
@@ -805,16 +805,16 @@ export function PowerActionButton<T, F = undefined>({
   );
 }
 
-/** 좁은 화면에서 탭이 둥근 막대 밖으로 떨어지거나 잘리지 않게 — 막대 안에서 줄을 바꾼다(ORB-248). */
+/** 좁은 화면에서 탭이 둥근 막대 밖으로 떨어지거나 잘리지 않게 - 막대 안에서 줄을 바꾼다(ORB-248). */
 export const WRAP_TABS =
   "h-auto group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start rounded-none [&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none";
 
-/** 알림 띠 - 한 화면에 같은 말의 띠는 하나. 행동이 있으면 action 으로 오른쪽 단추 하나. */
+/** 알림 띠 - 한 화면에 같은 말의 띠는 하나. 행동이 있으면 action 으로 오른쪽 버튼 하나. */
 export function Notice({ tone = "info", children, icon, action }: { tone?: ToneName; children: ReactNode; icon?: ReactNode; action?: ReactNode }) {
   return (
     <div role="status" className={cn("flex min-w-0 flex-wrap items-start gap-2.5 rounded-lg px-3 py-3 text-[13px] leading-[18px]", TONE_CLASS[tone])}>
       {icon && <span className="mt-0.5 shrink-0">{icon}</span>}
-      {/* 색 띠 안의 글 링크는 띠의 글색 + 밑줄 - 브랜드색 링크는 다크 경고 띠 위에서 대비가 모자랐다. 단추 모양 링크(data-slot)는 그대로 둔다 */}
+      {/* 색 띠 안의 글 링크는 띠의 글색 + 밑줄 - 브랜드색 링크는 다크 경고 띠 위에서 대비가 모자랐다. 버튼 모양 링크(data-slot)는 그대로 둔다 */}
       <div className="min-w-0 flex-[1_1_12rem] text-pretty [&_a:not([data-slot])]:font-medium [&_a:not([data-slot])]:text-current [&_a:not([data-slot])]:underline [&_a:not([data-slot])]:underline-offset-2">{children}</div>
       {action && <div className="shrink-0 self-center">{action}</div>}
     </div>
@@ -826,10 +826,10 @@ export function Notice({ tone = "info", children, icon, action }: { tone?: ToneN
 // 지금 상태 줄을, 양식 칸은 이름·도움말·오류를 가진 Field 로, 숫자는 "읽는 중"과 "모름"을 0 과 다르게 그리는 Stat 으로.
 
 /**
- * 목록 묶음 — 테두리 상자 하나 안에서 줄(ListRow)이 선으로 나뉜다.
+ * 목록 묶음 - 테두리 상자 하나 안에서 줄(ListRow)이 선으로 나뉜다.
  * 머리(title·count·action)는 준 것만 그린다. 줄이 없으면 empty 한 줄, empty 도 없으면 아무것도 그리지 않는다
  * (읽는 중에는 ListSkeleton 을 쓴다 - 읽는 중에 "없어요"를 보이지 않는다).
- * collapsed 면 머리만 그린다 - 접은 묶음이 통째로 사라지면 다시 펼 단추도 없어진다. 펼치는 단추는 action 으로 준다(aria-expanded 는 그 단추에).
+ * collapsed 면 머리만 그린다 - 접은 묶음이 통째로 사라지면 다시 펼 버튼도 없어진다. 펼치는 버튼은 action 으로 준다(aria-expanded 는 그 버튼에).
  */
 export function ListGroup({
   title,
@@ -883,8 +883,8 @@ export function ListGroup({
 }
 
 /**
- * 목록 한 줄 — [앞 기호] [제목 · 덧붙임] [오른쪽: 표지 셋까지 · 시각] (+ 줄 끝 단추 하나).
- * href 가 있으면 줄 전체가 링크 하나다. 링크 안에 단추·링크를 또 넣지 않는다 - 줄 안 행동은 action 으로 주면 링크 바깥 형제로 그린다.
+ * 목록 한 줄 - [앞 기호] [제목 · 덧붙임] [오른쪽: 표지 셋까지 · 시각] (+ 줄 끝 버튼 하나).
+ * href 가 있으면 줄 전체가 링크 하나다. 링크 안에 버튼·링크를 또 넣지 않는다 - 줄 안 행동은 action 으로 주면 링크 바깥 형제로 그린다.
  * 덧붙임이 내려가면 제목 시작선에 맞춘다. 오른쪽 묶음과 행동 칸은 첫 줄 높이에 맞춘다. 좁아서 자리가 모자라면 오른쪽 묶음도 줄을 바꾼다.
  * 한 줄 줄은 제목이 먼저다(긴 제목은 덧붙임을 줄인다 - 덧붙임에 바닥 폭을 주면 홈 피드처럼 좁은 칸에서 제목이 더 잘린다). 덧붙임이 칩 여러 개이거나 꼭 보여야 하면 twoLine 으로 둔다.
  * 제목은 한 줄 말줄임(전체 글은 title). 가리면 안 되는 제목은 wrapTitle 로 줄바꿈한다.
@@ -972,7 +972,7 @@ export function ListRow({
   );
 }
 
-/** 목록 자리 표시 — 읽는 중에 줄 모양만 보인다(0 이나 "없어요"를 보이지 않는다). */
+/** 목록 자리 표시 - 읽는 중에 줄 모양만 보인다(0 이나 "없어요"를 보이지 않는다). */
 export function ListSkeleton({ rows = 4, className }: { rows?: number; className?: string }) {
   return (
     <div className={cn("surface min-w-0 divide-y divide-border overflow-hidden", className)} aria-busy="true" aria-label="읽는 중">
@@ -988,7 +988,7 @@ export function ListSkeleton({ rows = 4, className }: { rows?: number; className
 }
 
 /**
- * 지금 상태 줄 — 상세 화면 머리 바로 아래 한 줄: [상태 표지] [지금 무슨 상태이고 왜인지 한 문장] [다음 할 일 단추 하나].
+ * 지금 상태 줄 - 상세 화면 머리 바로 아래 한 줄: [상태 표지] [지금 무슨 상태이고 왜인지 한 문장] [다음 할 일 버튼 하나].
  * 할 일이 없으면 action 없이 문장만. 모르면 "확인 못 함"을 말한다(모름을 '문제 없음'으로 쓰지 않는다).
  * 상태색은 표지에만 - 줄 바탕은 카드색이고, bad·warn 일 때만 그 옅은 바탕.
  */
@@ -1045,7 +1045,7 @@ export function StatusStrip({
 }
 
 /**
- * 양식 칸 하나 — 이름은 칸 위, 도움말·오류는 칸 아래 한 줄. 이름은 label-for 로 칸에 묶는다(placeholder 는 이름이 아니다).
+ * 양식 칸 하나 - 이름은 칸 위, 도움말·오류는 칸 아래 한 줄. 이름은 label-for 로 칸에 묶는다(placeholder 는 이름이 아니다).
  * 필수 칸은 이름 옆에 "필수"라고 글로 적는다(별표만 쓰지 않는다). 오류는 칸 아래에서 바로 읽힌다(role="alert").
  * 칸 쪽에는 {...fieldAria(id, { help, error, required })} 를 펼쳐 도움말·오류를 화면 낭독기가 칸과 함께 읽게 한다.
  */
@@ -1091,7 +1091,7 @@ export function Field({
 /** 공용 고르기 부품(NativeSelect)을 쓰지 않는 맨 <select> 의 모양 - 입력 칸과 같은 높이·모서리·테두리·바탕·초점 고리. 화면마다 따로 적지 않는다. */
 export const SELECT_CLASS = "h-8 min-w-0 rounded-md border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50";
 
-/** Field 안의 칸에 펼치는 속성 — id 와, 지금 보이는 도움말·오류 글을 칸에 잇는 aria 값. */
+/** Field 안의 칸에 펼치는 속성 - id 와, 지금 보이는 도움말·오류 글을 칸에 잇는 aria 값. */
 export function fieldAria(id: string, o: { help?: unknown; error?: unknown; required?: boolean } = {}): { id: string; "aria-describedby"?: string; "aria-invalid"?: true; "aria-required"?: true } {
   const has = (v: unknown) => v !== undefined && v !== null && v !== false && v !== "";
   return {
@@ -1102,7 +1102,7 @@ export function fieldAria(id: string, o: { help?: unknown; error?: unknown; requ
 }
 
 /**
- * 숫자 하나 — value 가 undefined 면 읽는 중(자리 표시), null 이면 모름("-"), 숫자·글이면 그 값.
+ * 숫자 하나 - value 가 undefined 면 읽는 중(자리 표시), null 이면 모름("-"), 숫자·글이면 그 값.
  * 0 은 "읽었더니 0"일 때만 보인다. 읽는 중·모름을 0 으로 그리지 않는다.
  */
 export function Stat({ label, value, hint, href, className }: { label: ReactNode; value: ReactNode | null | undefined; hint?: ReactNode; href?: string; className?: string }) {

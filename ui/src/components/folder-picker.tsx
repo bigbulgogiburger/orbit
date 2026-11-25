@@ -1,4 +1,4 @@
-// 저장소 경로 칸 아래에 펼치는 폴더 찾기(ORB-217) — 서버가 이 PC 의 폴더를 한 층씩 읽어 준다(전체 owner 만).
+// 저장소 경로 칸 아래에 펼치는 폴더 찾기(ORB-217) - 서버가 이 PC 의 폴더를 한 층씩 읽어 준다(전체 owner 만).
 import { useRef, useState } from "react";
 import { ArrowUp, Folder, FolderGit2, FolderSearch, HardDrive } from "lucide-react";
 import { Tone } from "@/components/common";
@@ -14,7 +14,7 @@ export function FolderPicker({ value, onPick }: { value: string; onPick: (path: 
   const [hidden, setHidden] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  // 마지막에 보낸 요청의 답만 반영한다 — 늦게 온 이전 답이 지금 목록을 덮지 않게.
+  // 마지막에 보낸 요청의 답만 반영한다 - 늦게 온 이전 답이 지금 목록을 덮지 않게.
   const gate = useRef(latestGate()).current;
 
   const load = async (path: string | null, showHidden = hidden) => {
@@ -77,7 +77,7 @@ export function FolderPicker({ value, onPick }: { value: string; onPick: (path: 
       </div>
       {list && (
         <div className="flex min-w-0 flex-wrap items-center gap-2">
-          {/* 깊은 경로는 앞을 줄이고 끝(지금 폴더 이름)을 보인다(ORB-248) — 줄 방향만 오른쪽에서, 경로 글자는 왼→오 그대로 */}
+          {/* 깊은 경로는 앞을 줄이고 끝(지금 폴더 이름)을 보인다(ORB-248) - 줄 방향만 오른쪽에서, 경로 글자는 왼→오 그대로 */}
           <code dir="rtl" className="min-w-0 flex-1 truncate text-left text-xs" title={list.path}><bdi dir="ltr">{list.path}</bdi></code>
           {list.isRepo && <Tone tone="ok">git 저장소</Tone>}
           <Button type="button" size="sm" disabled={busy} onClick={() => pick(list.path)}>

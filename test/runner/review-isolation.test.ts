@@ -1,5 +1,5 @@
-// 리뷰 에이전트 격리(#42) — 사용자 계정 도구(MCP 서버·앱·플러그인·브라우저 기능)를 리뷰 에이전트에게 싣지 않는다. 두뇌 칸과 같은 규칙이다.
-// codex 는 이 판의 목록을 읽어 끄고 다시 읽어 확인한다 — 확인하지 못하면 부르지 않는다(reject:). claude 는 --restricted·--strict-mcp-config 를 늘 붙인다.
+// 리뷰 에이전트 격리(#42) - 사용자 계정 도구(MCP 서버·앱·플러그인·브라우저 기능)를 리뷰 에이전트에게 싣지 않는다. 두뇌 칸과 같은 규칙이다.
+// codex 는 이 판의 목록을 읽어 끄고 다시 읽어 확인한다 - 확인하지 못하면 부르지 않는다(reject:). claude 는 --restricted·--strict-mcp-config 를 늘 붙인다.
 // 이 앞 인자는 지침 지문에 들지 않는다(사용자 MCP 서버 목록이 바뀌었다고 리뷰가 오래됨이 되지 않게).
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -17,7 +17,7 @@ after(cleanupAll);
 const FAKE = fileURLToPath(new URL("./fake-agent-family.mjs", import.meta.url));
 const CODEX_ARGV = [...(BUILTIN_AGENTS.codex?.argv ?? [])];
 
-/** 이름이 claude·codex 인 가짜 CLI(fake-agent-family.mjs) — 그 폴더가 설정(cfg.json)·기록(seen.json) 자리다. */
+/** 이름이 claude·codex 인 가짜 CLI(fake-agent-family.mjs) - 그 폴더가 설정(cfg.json)·기록(seen.json) 자리다. */
 function fakeFamily(flavor: "claude" | "codex", cfg: Record<string, unknown>): { cli: string; dir: string } {
   const dir = tmp(`orbit-fam-${flavor}-`);
   writeFileSync(join(dir, "cfg.json"), JSON.stringify({ out: flavor === "codex" ? CODEX_SAMPLE : CLAUDE_SAMPLE, ...cfg }));
@@ -54,7 +54,7 @@ function reviewOf(o: ReviewOutcome) {
 const seen = (dir: string): string[] => JSON.parse(readFileSync(join(dir, "seen.json"), "utf8")) as string[];
 
 test("codex 리뷰 에이전트: 사용자 MCP 서버를 하나씩 끄고 이 판에 있는 앱·플러그인·컴퓨터 제어를 끈 뒤 부른다 - 끈 인자는 지침 지문에 들지 않는다", async () => {
-  // code-review 는 꺼진 채 보이는 플러그인 서버(설정 파일에 없음) — 이것까지 -c 로 끄면 실제 codex 는 설정을 거절한다(2026-10-15 실측).
+  // code-review 는 꺼진 채 보이는 플러그인 서버(설정 파일에 없음) - 이것까지 -c 로 끄면 실제 codex 는 설정을 거절한다(2026-10-15 실측).
   const f = fakeFamily("codex", { servers: ["gh", "mail"], pluginOff: ["code-review"], features: ["apps", "plugins", "computer_use", "shell_tool"] });
   const s = scenario({ cli: f.cli, argv: CODEX_ARGV, output: "codex-jsonl" });
   const o = reviewOf(await go(s));
@@ -133,7 +133,7 @@ test("claude 리뷰 에이전트: 설정 파일의 허용 규칙·훅·플러그
   assert.equal(o.review.status, "succeeded", o.review.notRunReason ?? "");
   assert.deepEqual(seen(f.dir).slice(0, CLAUDE_REVIEW_ISOLATION.length + mine.length), [...CLAUDE_REVIEW_ISOLATION, ...mine]);
 
-  // 내장 프로파일도 같은 길 — 앞 인자 + 보이는 도구 Read 하나.
+  // 내장 프로파일도 같은 길 - 앞 인자 + 보이는 도구 Read 하나.
   const builtin = BUILTIN_AGENTS.claude?.argv ?? [];
   const b = fakeFamily("claude", {});
   reviewOf(await go(scenario({ cli: b.cli, argv: [...builtin], output: "claude-json" })));

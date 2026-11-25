@@ -1,4 +1,4 @@
-// 사람 검토 기록(계약 HumanReview) 서랍 — <git 공통 폴더>/orbit/human-reviews. 머지 게이트와 결정 카드가 같은 기록을 본다(ORB-252),
+// 사람 검토 기록(계약 HumanReview) 서랍 - <git 공통 폴더>/orbit/human-reviews. 머지 게이트와 결정 카드가 같은 기록을 본다(ORB-252),
 // 그래서 runner 에 둔다(의존 방향 merge → runner). 한 번 쓰면 덮어쓰지 않고, 읽지 못한 파일은 invalid 로 알린다.
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";

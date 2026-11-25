@@ -1,4 +1,4 @@
-// 유효기간 — tree 기준 만료, patch-id 로 승인 유지, "승인 만료"와 "재검사 필요" 분리.
+// 유효기간 - tree 기준 만료, patch-id 로 승인 유지, "승인 만료"와 "재검사 필요" 분리.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { freshnessOf, observeHead } from "../../src/contract/freshness.ts";

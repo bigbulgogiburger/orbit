@@ -19,9 +19,9 @@ export type TemplateSpec = {
   parse: { mode: "json"; items: string; time: string; timeFormat: "epoch-ms" | "epoch-s" | "iso"; message: string; id?: string; next?: string } | { mode: "lines" };
   env: { name: string; field: import("./secrets.ts").SecretField }[];
 };
-/** code: 실패 단계의 구조화된 CLI 문제(ORB-144) — 화면이 설치·로그인 안내를 고른다. 시험 결과 JSON 에만 있고 spec·해시와 무관하다. */
+/** code: 실패 단계의 구조화된 CLI 문제(ORB-144) - 화면이 설치·로그인 안내를 고른다. 시험 결과 JSON 에만 있고 spec·해시와 무관하다. */
 export type Step = { step: "cli" | "credentials" | "response" | "parse" | "errors" | "sample"; ok: true | false | "skipped"; reason: string; detail?: string; code?: import("./cli-guide.ts").CliProblemCode };
-/** outcome = 이 시험이 드러낸 실행 결과(ORB-144) — 단계 판정과 별개로, 그 버전의 실행 파일 근거에 쓴다. 원천에도 같이 남는다. */
+/** outcome = 이 시험이 드러낸 실행 결과(ORB-144) - 단계 판정과 별개로, 그 버전의 실행 파일 근거에 쓴다. 원천에도 같이 남는다. */
 export type TestReport = { templateId: string; hash: string; at: string; ok: boolean; steps: Step[]; outcome?: import("./cli-guide.ts").RunOutcome | null };
 export type TemplateCheck = { ok: boolean; items: { rule: string; ok: boolean; reason: string }[] };
 export type Template = { id: string; sourceId: string; version: number; spec: TemplateSpec; hash: string; status: "proposed" | "applied" | "enabled" | "retired"; approvalId: string | null; test: TestReport | null; createdBy: string; at: string; updatedAt: string };
@@ -33,19 +33,19 @@ export type Source = {
   catchingUp?: boolean;
   /** SSH 마법사가 첫 읽기를 끝낼 때까지 정기 읽기에서 제외해요. */
   setupPending?: true;
-  /** 마지막 '연결·읽기 확인'(probe) 성공 시각(ORB-259) — 에러를 모으지 않으니 lastReadAt 과 따로 둔다. 옛 행은 없음. */
+  /** 마지막 '연결·읽기 확인'(probe) 성공 시각(ORB-259) - 에러를 모으지 않으니 lastReadAt 과 따로 둔다. 옛 행은 없음. */
   lastProbeAt?: string | null;
   /** SSH 수치 감시. 원문 대신 백분율과 연속 초과 시작 시각만 남긴다(ORB-346). */
   metrics?: MetricConfig;
   metricState?: MetricState;
-  /** 마지막 읽기 실패의 구조화된 CLI 문제(ORB-144) — 옛 행은 없음(= null). connection 밖이라 카드·틀 해시와 무관. */
+  /** 마지막 읽기 실패의 구조화된 CLI 문제(ORB-144) - 옛 행은 없음(= null). connection 밖이라 카드·틀 해시와 무관. */
   problemCode?: import("./cli-guide.ts").CliProblemCode | null;
-  /** 마지막 못 읽음의 다음 길(ORB-367) — 던진 곳이 아는 사실로만 정한다. 옛 행·모르는 실패는 없음(= null). */
+  /** 마지막 못 읽음의 다음 길(ORB-367) - 던진 곳이 아는 사실로만 정한다. 옛 행·모르는 실패는 없음(= null). */
   problemNext?: ProblemNext | null;
   /**
-   * CLI 안내의 근거(ORB-144) — CLI 가 실제로 돈 실행만 남긴다(실행 전에 멈춘 실패·원인 모를 실패는 바꾸지 않음).
-   * lastAuth = 인증 결과가 드러난 마지막 실행(원천 공통 — 버전이 달라도 같은 로그인·금고 키를 쓴다).
-   * programRuns = 틀 버전마다 마지막 실행(실행 파일 근거) — 버전마다 실행 파일이 다를 수 있어, 다른 버전의 실행이 덮어쓰지 않는다(Codex 델타7).
+   * CLI 안내의 근거(ORB-144) - CLI 가 실제로 돈 실행만 남긴다(실행 전에 멈춘 실패·원인 모를 실패는 바꾸지 않음).
+   * lastAuth = 인증 결과가 드러난 마지막 실행(원천 공통 - 버전이 달라도 같은 로그인·금고 키를 쓴다).
+   * programRuns = 틀 버전마다 마지막 실행(실행 파일 근거) - 버전마다 실행 파일이 다를 수 있어, 다른 버전의 실행이 덮어쓰지 않는다(Codex 델타7).
    */
   lastAuth?: import("./cli-guide.ts").CliRun | null;
   programRuns?: Record<string, import("./cli-guide.ts").CliRun>;
@@ -57,7 +57,7 @@ export type Source = {
  */
 export const PROBLEM_NEXT = ["retry", "connection", "host", "host-changed", "secrets", "settings"] as const;
 export type ProblemNext = (typeof PROBLEM_NEXT)[number];
-/** 읽기 한 번의 결과 수(ORB-367) — 서로 다른 이슈 수. 같은 회차에 만들고 더한 이슈는 created 에만. more = 아직 남은 범위가 있음(밀린 로그·다음 쪽). */
+/** 읽기 한 번의 결과 수(ORB-367) - 서로 다른 이슈 수. 같은 회차에 만들고 더한 이슈는 created 에만. more = 아직 남은 범위가 있음(밀린 로그·다음 쪽). */
 /** lines: 끝 N줄만 읽는 방식(tail)이면 그 N - 그 앞의 로그는 읽지 않았으니 '없음'을 그 범위로만 말한다(RV1-3). */
 export type ReadResult = { created: number; updated: number; more: boolean; lines?: number; issueIds: string[] };
 export type MetricName = "cpu" | "memory" | "disk";

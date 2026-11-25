@@ -1,4 +1,4 @@
-// 결정 카드 화면(card.ts) — 실제 임시 git 저장소에서 검사 영수증·AI 리뷰로 카드를 만들어 본다.
+// 결정 카드 화면(card.ts) - 실제 임시 git 저장소에서 검사 영수증·AI 리뷰로 카드를 만들어 본다.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,7 +28,7 @@ async function assess(s: Scn, agent?: string): Promise<Extract<Assessment, { ok:
 const fresh = { fresh: true } as const;
 const progress = (state: Parameters<typeof renderCard>[1]["state"] = "OPEN") => ({ version: 1, state, fresh, answer: null, applied: null, expiredReason: null });
 
-test("정상 카드: 검사 통과 + AI 지적 없음 — 빈틈 없음이면 approve 가능, 단 AI 지적 없음이 근거가 아니라고 적는다", async () => {
+test("정상 카드: 검사 통과 + AI 지적 없음 - 빈틈 없음이면 approve 가능, 단 AI 지적 없음이 근거가 아니라고 적는다", async () => {
   const s = await cardScenario({ check: "pass", review: "clean" });
   const { view, cardId } = (await assess(s));
   assert.match(cardId, /^card-[0-9a-f]{12}$/);
@@ -47,7 +47,7 @@ test("정상 카드: 검사 통과 + AI 지적 없음 — 빈틈 없음이면 ap
   assert.equal(view.head, s.head);
   assert.equal(view.tree, git(s.dir, ["rev-parse", `${s.head}^{tree}`]).trim());
   const text = renderCard(view, progress());
-  assert.match(text, /\[지적 없음 · 승인 아님\] — 지적 없음은 승인이나 통과가 아닙니다/);
+  assert.match(text, /\[지적 없음 · 승인 아님\] - 지적 없음은 승인이나 통과가 아닙니다/);
   assert.match(text, /빈틈: 없음/);
 });
 
@@ -67,7 +67,7 @@ test("글자로 말한다: 상태·최신성·신원이 색 없이 글자·괄�
   const stale = renderCard(a.view, { ...progress("EXPIRED"), fresh: { fresh: false, reason: "STALE_TREE" }, expiredReason: "STALE_TREE" });
   assert.match(stale, /\[만료\]/);
   assert.match(stale, /\[오래됨: STALE_TREE\]/);
-  assert.match(stale, /만료: STALE_TREE — 새 버전을 발급받아 다시 정하세요/);
+  assert.match(stale, /만료: STALE_TREE - 새 버전을 발급받아 다시 정하세요/);
   const answered = renderCard(a.view, {
     ...progress("ANSWERED"),
     answer: { schemaVersion: 0, type: "answer-received", cardId: a.cardId, cardVersion: 1, target: a.target, answer: "approve", by: { name: "dhpyun", identityVerified: false }, channel: "cli", at: "2026-10-01T10:00:00.000Z", adapter: null },
@@ -131,8 +131,8 @@ test("화면 해시: 같은 증거면 같고, amend 로 커밋만 바뀌어도 �
   assert.equal(a3.view.tree, a1.view.tree);
   assert.equal(a3.hash, a1.hash, "amend 가 카드 해시를 바꿨다");
 
-  // 새 커밋: tree 가 바뀌어 해시가 달라진다. 검사는 머지 게이트와 같은 출처(이 변경의 영수증)만 보므로 새 tree 는 '미실행'(ORB-290 S35 — 게이트와 엇갈리지 않게),
-  // AI 리뷰도 이 변경의 것만 — 앞 변경 리뷰를 '오래됨'으로 빌려 보이지 않고 게이트처럼 '미실행'(ORB-301).
+  // 새 커밋: tree 가 바뀌어 해시가 달라진다. 검사는 머지 게이트와 같은 출처(이 변경의 영수증)만 보므로 새 tree 는 '미실행'(ORB-290 S35 - 게이트와 엇갈리지 않게),
+  // AI 리뷰도 이 변경의 것만 - 앞 변경 리뷰를 '오래됨'으로 빌려 보이지 않고 게이트처럼 '미실행'(ORB-301).
   const newHead = commit(s.dir, { "more.txt": "more\n" }, "more");
   const a4 = (await assess({ ...s, head: newHead }));
   assert.notEqual(a4.hash, a1.hash);
@@ -155,7 +155,7 @@ test("호스트 중립: 카드·상태기계 코드(card.ts·decisions.ts)에 �
   // 'orbit check run' 은 우리 명령 이름이라 호스트 말이 아니다.
   const host = /GitHub|GitLab|\bPR\b|\bMR\b|pull request|merge request|(?<!orbit )check run|reaction|webhook/i;
   for (const f of ["src/runner/card.ts", "src/runner/decisions.ts", "src/cli/card.ts"]) {
-    // 주석도 지우지 않고 파일 전문을 본다 — 주석에 호스트 단어가 있어도 규칙 위반이다.
+    // 주석도 지우지 않고 파일 전문을 본다 - 주석에 호스트 단어가 있어도 규칙 위반이다.
     const text = readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
     assert.equal(host.test(text), false, `${f} 에 호스트 단어가 있다: ${host.exec(text)?.[0]}`);
   }
@@ -170,7 +170,7 @@ test("AI 가 쓴 지적 글의 C1 제어 문자(0x80–0x9f, 8비트 CSI·NEL)�
   assert.equal(/[\u0080-\u009f]/.test(renderCard(a.view, progress())), false, "화면 글에 C1 제어 문자가 있다");
 });
 
-test("앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못한다 — 카드도 머지 게이트처럼 맞는 리뷰 전부를 센다", async () => {
+test("앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못한다 - 카드도 머지 게이트처럼 맞는 리뷰 전부를 센다", async () => {
   const s = await cardScenario({ check: "pass", review: "none" });
   const answers = join(tmp("orbit-ans-"), "answers.json");
   writeFileSync(answers, JSON.stringify([{ required: true, text: "막아야 하는 문제" }]));
@@ -189,7 +189,7 @@ test("앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못
   assert.match(renderCard(a.view, progress()), /\[필수\] 막아야 하는 문제/);
 });
 
-test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게이트처럼 겹쳐 본다 — 처리했는데 카드가 '열린 필수 지적 · 거절 추천'으로 남지 않는다. 신원 확인 안 된 처리·읽지 못한 처리 기록은 처리로 치지 않는다", async () => {
+test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게이트처럼 겹쳐 본다 - 처리했는데 카드가 '열린 필수 지적 · 거절 추천'으로 남지 않는다. 신원 확인 안 된 처리·읽지 못한 처리 기록은 처리로 치지 않는다", async () => {
   const resolve = async (s: Scn, identityVerified: boolean) => {
     const read = (await readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head }));
     assert.ok(read.ok);
@@ -209,7 +209,7 @@ test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게
   assert.notEqual(after.view.recommend.answer, "reject", "처리했는데 거절을 추천했다");
   assert.doesNotMatch(after.view.recommend.reason, /열린 필수 지적/);
   assert.match(renderCard(after.view, progress()), /- f1 \[필수\] 막아야 하는 문제 \(사람이 '수용'으로 처리\)/);
-  assert.notEqual(viewHash(after.view), viewHash(before.view), "처리 전후 카드 화면이 같다 — 옛 카드에 답이 들어간다");
+  assert.notEqual(viewHash(after.view), viewHash(before.view), "처리 전후 카드 화면이 같다 - 옛 카드에 답이 들어간다");
 
   const u = await cardScenario({ check: "pass", review: "required-only" });
   (await resolve(u, false));
@@ -223,6 +223,28 @@ test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게
   const broken = (await assess(bad));
   assert.match(broken.view.gaps.join("\n"), /읽지 못한 기록 1건: resolutions\/x\.y\.json/);
   assert.notEqual(broken.view.recommend.answer, "approve", "읽지 못한 처리 기록이 있는데 승인을 추천했다");
+});
+
+// ORB-432: renderCard 의 줄 이음은 터미널 글이라 - 로 쓴다. 확인값(viewHash)은 view 객체만 보니 그대로다.
+// 아래 해시는 줄 이음을 바꾸기 전에 잰 값이다 - 터미널 글을 바꿔도 같은 카드의 확인값이 바뀌지 않는다.
+const FIXED_VIEW: CardView = {
+  schemaVersion: 0, cardId: "card-000000000432", changeId: "chg-432", question: "이 변경을 merge 할지 정해 주세요", repo: "repo-432",
+  base: "b".repeat(40), head: "c".repeat(40), tree: "d".repeat(40), patchId: "e".repeat(40),
+  policy: { source: "base", fingerprint: `sha256:${"f".repeat(64)}` },
+  checks: { state: "FAILED", label: "[실패]", receiptId: "rcpt-432", reasons: ["test"], staleReason: "STALE_TREE", counts: null },
+  ai: { state: "NO_FINDINGS", label: "[지적 없음 · 승인 아님]", reviewId: "rv-432", total: 0, requiredOpen: 0, staleReason: "STALE_POLICY", reason: "리뷰 이유", findings: [] },
+  checkedScope: [], gaps: [], options: [{ answer: "hold", label: "보류", effect: "보류로만 기록합니다." }], recommend: { answer: "hold", reason: "추천 이유" },
+};
+
+test("ORB-432 renderCard 줄 이음은 - 이고, 같은 카드의 viewHash 는 줄 이음을 바꾸기 전과 같다", () => {
+  assert.equal(viewHash(FIXED_VIEW), "sha256:666c048db60d9e870f722246fc75b06fbfbc33117ed6028843a735fefc24c722");
+  const text = renderCard(FIXED_VIEW, { ...progress("EXPIRED"), expiredReason: "STALE_TREE" });
+  assert.match(text, /추천\(규칙 기반\): hold - 추천 이유/);
+  assert.match(text, /검사 \[실패\] - test - 오래된 이유 STALE_TREE/);
+  assert.match(text, /\[지적 없음 · 승인 아님\] - 지적 없음은 승인이나 통과가 아닙니다 - 리뷰 이유 - 오래된 이유 STALE_POLICY/);
+  assert.match(text, /hold - 보류로만 기록합니다\./);
+  assert.match(text, /만료: STALE_TREE - 새 버전을 발급받아 다시 정하세요/);
+  assert.doesNotMatch(text, /—/, "터미널 카드 글에 긴 줄표가 남았다");
 });
 
 export type { CardView };

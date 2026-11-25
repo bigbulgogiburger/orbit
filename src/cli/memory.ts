@@ -1,5 +1,5 @@
-// orbit memory·skill — 프로젝트 기억 검색·메모·인계 문서, 스킬 목록·제안·끄기·되돌리기·run 에서 요약 요청(ORB-30). 웹과 같은 함수·같은 규칙.
-// 스킬은 여기서 켜지 않는다 — 제안하면 "스킬 켜기" 승인 카드가 나오고, 그 카드를 웹에서 답·적용해야 켜진다.
+// orbit memory·skill - 프로젝트 기억 검색·메모·인계 문서, 스킬 목록·제안·끄기·되돌리기·run 에서 요약 요청(ORB-30). 웹과 같은 함수·같은 규칙.
+// 스킬은 여기서 켜지 않는다 - 제안하면 "스킬 켜기" 승인 카드가 나오고, 그 카드를 웹에서 답·적용해야 켜진다.
 import { lstatSync, readFileSync, statSync } from "node:fs";
 import { userInfo } from "node:os";
 import { resolve } from "node:path";
@@ -150,7 +150,7 @@ registerCommand("skill", {
           return EXIT.ok;
         }
         case "from-run": {
-          // 터미널의 사람이 아니면(파이프·에이전트·두뇌·검사 자식) 자동 요청으로 친다 — ESTOP·예산 입장 검사가 그대로 걸린다.
+          // 터미널의 사람이 아니면(파이프·에이전트·두뇌·검사 자식) 자동 요청으로 친다 - ESTOP·예산 입장 검사가 그대로 걸린다.
           const r = await requestSkillProposal(app, need("run id"), actorOf(), humanAtTerminal(io) ? "human" : "auto");
           io.out(json ? `${JSON.stringify(r, null, 2)}\n` : r.outcome === "proposed" ? `스킬을 제안했다(${r.skillId}) - 카드 ${r.approvalId}\n` : `요약하지 못했다(${r.outcome}): ${r.reason ?? ""}\n`);
           return r.outcome === "proposed" ? EXIT.ok : EXIT.notPass;

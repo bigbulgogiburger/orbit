@@ -1,5 +1,5 @@
-// 배포 입장(ORB-235·#229) — 배포는 두뇌 실행이 아니라 두뇌 예산 입장을 받지 않는다. ESTOP 은 그대로 막는다.
-// (D-012·D-025 2026-11-15 변경 — 사용자 "배포를 제한하는것도 필요하진 않아")
+// 배포 입장(ORB-235·#229) - 배포는 두뇌 실행이 아니라 두뇌 예산 입장을 받지 않는다. ESTOP 은 그대로 막는다.
+// (D-012·D-025 2026-11-15 변경 - 사용자 "배포를 제한하는것도 필요하진 않아")
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { admit, type AdmissionRequest } from "../../src/core/hooks.ts";
@@ -57,7 +57,7 @@ test("a deploy run is not a brain run: no ledger row, not unsettled, does not us
   assert.deepEqual(unsettledRuns(app, { scope: "global", scopeId: null }), [], "도는 배포가 위임을 '미정산'으로 막았다");
   endRun(app, r.id, { status: "succeeded", outcome: "deploy-succeeded", usage: zero, costUsd: 0, costStatus: "reported" });
   assert.equal(costOfRun(app, r.id), null, "배포 run 이 모델 원장에 들었다");
-  // 실행 횟수 한도 1 — 배포를 했어도 위임 1번은 아직 들어간다.
+  // 실행 횟수 한도 1 - 배포를 했어도 위임 1번은 아직 들어간다.
   assert.deepEqual(budgetAdmission(app, { kind: "delegate", projectId: p.id, agentId: null, trigger: "human" }), { ok: true });
 });
 
@@ -74,7 +74,7 @@ test("old deploy ledger rows also stop counting wall time once repaired - a wall
   assert.equal(repairLedger(app), 1);
   assert.equal(usageSum(app, scope, day.start, day.end).wallMs, 0, "보정한 옛 배포 줄이 아직 걸린 시간을 쓴다");
   assert.deepEqual(budgetAdmission(app, { kind: "delegate", projectId: p.id, agentId: null, trigger: "human" }), { ok: true });
-  // 원장 줄은 그대로 — 보정을 지우면 원래 값으로 읽힌다
+  // 원장 줄은 그대로 - 보정을 지우면 원래 값으로 읽힌다
   assert.equal(all<{ wall_ms: number }>(app.db, "SELECT wall_ms FROM cost_events WHERE run_id = ?", r.id)[0]?.wall_ms, 2000);
 });
 
@@ -112,7 +112,7 @@ test("a hard incident opened by an already-repaired old deploy row (old view sti
   a.db.prepare("INSERT INTO cost_event_fixes (event_id, status, counts_run, usage_known, reason, at) VALUES (?, 'none', 0, 1, ?, ?)").run(ev.id, "ORB-235 배포 run — 두뇌 실행이 아님, 쓴 것 없음(none)·실행 횟수 아님", now);
   a.db.prepare("INSERT INTO budget_incidents (id, budget_id, window_key, level, opened_at) VALUES (?, ?, ?, 'hard', ?)").run("inc-old-hard", b.id, now.slice(0, 10), now);
   assert.equal(all(a.db, "SELECT 1 FROM budget_incidents WHERE resolved_at IS NULL AND level = 'hard'").length, 1, "준비: 열린 hard 사건");
-  const again = diskApp(home); // 다시 열기 — 새로 고칠 줄은 없지만 사건을 다시 본다
+  const again = diskApp(home); // 다시 열기 - 새로 고칠 줄은 없지만 사건을 다시 본다
   assert.deepEqual(budgetAdmission(again, { kind: "delegate", projectId: p.id, agentId: null, trigger: "human" }), { ok: true }, "보정된 옛 배포 줄로 열린 멈춤이 남아 위임을 막는다");
   assert.deepEqual(all<{ resolution: string }>(again.db, "SELECT resolution FROM budget_incidents WHERE level = 'hard'").map((x) => x.resolution), ["ledger-fix"]);
 });

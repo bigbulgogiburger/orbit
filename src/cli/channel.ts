@@ -1,4 +1,4 @@
-// orbit channel — 알림 창구(telegram·slack·webhook)를 터미널에서 본다·더한다·켜고 끈다·시험한다. 웹과 같은 함수·같은 규칙.
+// orbit channel - 알림 창구(telegram·slack·webhook)를 터미널에서 본다·더한다·켜고 끈다·시험한다. 웹과 같은 함수·같은 규칙.
 // 비밀은 값이 아니라 환경변수 이름(--secret-env ORBIT_…)만 받는다. 터미널 사용자는 이 PC 의 주인이다(웹의 전체 owner 와 같은 자리).
 import { userInfo } from "node:os";
 import { OrbitError } from "../core/errors.ts";

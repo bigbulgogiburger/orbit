@@ -1,4 +1,4 @@
-// 웹 시험 도우미 — 앱(메모리·디스크 DB)·서버 띄우기·http.request 로 부르기·로그인·SSE 읽기. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 웹 시험 도우미 - 앱(메모리·디스크 DB)·서버 띄우기·http.request 로 부르기·로그인·SSE 읽기. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
 // Host·Origin·Sec-Fetch-Site 를 직접 넣어야 해서 fetch 대신 http.request 를 쓴다(fetch 는 Host 를 못 바꾼다).
 // 정리: cleanup() 이 SSE·서버·DB 를 닫은 뒤 러너 도우미의 임시 폴더를 지운다(자기가 만든 폴더만).
 import http from "node:http";
@@ -48,7 +48,7 @@ export function memApp(o: { home?: string; now?: () => Date; vault?: Vault } = {
   return app;
 }
 
-/** 디스크 DB 앱 — 같은 home 으로 두 번 열면 두 연결(다른 프로세스 흉내)이 같은 DB 를 쓴다. */
+/** 디스크 DB 앱 - 같은 home 으로 두 번 열면 두 연결(다른 프로세스 흉내)이 같은 DB 를 쓴다. */
 export function diskApp(home: string): App {
   const db = openDb(home);
   dbs.push(db);
@@ -72,7 +72,7 @@ export type Res = { status: number; headers: http.IncomingHttpHeaders; text: str
 
 export type CallOpts = { method?: string; headers?: Record<string, string>; body?: unknown; raw?: string | Buffer; host?: string };
 
-/** 한 번 부른다. 연결이 끊기면 status 0 과 error 를 돌려준다(던지지 않는다 — 시험이 "무엇이 왔는지"를 보게). */
+/** 한 번 부른다. 연결이 끊기면 status 0 과 error 를 돌려준다(던지지 않는다 - 시험이 "무엇이 왔는지"를 보게). */
 export function call(port: number, path: string, o: CallOpts = {}): Promise<Res> {
   const headers: Record<string, string> = { ...(o.host === undefined ? {} : { host: o.host }), ...(o.headers ?? {}) };
   const payload = o.raw ?? (o.body === undefined ? undefined : JSON.stringify(o.body));
@@ -114,7 +114,7 @@ export async function login(app: App, ws: WebServer, personId: string): Promise<
   return { cookie, csrf, personId, setCookie };
 }
 
-/** 로그인한 사람의 API 손잡이 — 변경 요청에는 CSRF·JSON 머리를 붙인다. */
+/** 로그인한 사람의 API 손잡이 - 변경 요청에는 CSRF·JSON 머리를 붙인다. */
 export function client(ws: WebServer, s: Login) {
   const write = (method: string) => (path: string, body: unknown = {}) =>
     call(ws.port, path, { method, headers: { cookie: s.cookie, "x-orbit-csrf": s.csrf, "content-type": "application/json" }, body });
@@ -186,7 +186,7 @@ export function sse(port: number, headers: Record<string, string>): Promise<SseS
 }
 
 /** 모든 웹 응답이 지녀야 하는 보안 머리. */
-// 기대하는 CSP — 서버 상수를 가져오지 않고 시험이 따로 적는다(서버가 바뀌면 여기서 걸린다).
+// 기대하는 CSP - 서버 상수를 가져오지 않고 시험이 따로 적는다(서버가 바뀌면 여기서 걸린다).
 // 같은 출처만 · 인라인·eval 없음 · 끼워 넣기 금지 · 화면 코드가 문자열을 HTML·스크립트로 넣지 못하게(Trusted Types 'none').
 // Map 이라 constructor·__proto__ 같은 물려받은 이름이 "아는 지시문"으로 보이지 않는다.
 const EXPECTED_CSP: ReadonlyMap<string, readonly string[]> = new Map([
@@ -204,8 +204,8 @@ const EXPECTED_CSP: ReadonlyMap<string, readonly string[]> = new Map([
   ["trusted-types", ["'none'"]],
 ]);
 
-/** CSP 를 지시문 하나하나로 나눠 기대값과 정확히 맞춘다 — 낯선 지시문(script-src-elem 등)·덧붙인 값·중복·빠짐·여러 정책(쉼표) 모두 문제다. */
-// 규격(CSP3 "parse a serialized policy")대로 ; 로 나누고 ASCII 공백만 구분자로 본다 — 브라우저는 ASCII 아닌 글자가 든 지시문을 버리므로
+/** CSP 를 지시문 하나하나로 나눠 기대값과 정확히 맞춘다 - 낯선 지시문(script-src-elem 등)·덧붙인 값·중복·빠짐·여러 정책(쉼표) 모두 문제다. */
+// 규격(CSP3 "parse a serialized policy")대로 ; 로 나누고 ASCII 공백만 구분자로 본다 - 브라우저는 ASCII 아닌 글자가 든 지시문을 버리므로
 // (예: 이름과 값 사이 U+00A0) 그런 글자는 어디에 있든 문제다. 탭·줄바꿈도 우리 머리에는 쓰지 않으므로 함께 막는다.
 export function cspProblems(csp: string): string[] {
   if (/[^\x20-\x7e]/.test(csp)) return ["보이는 ASCII 밖 글자(비ASCII 공백·제어 문자 등)가 있다"];

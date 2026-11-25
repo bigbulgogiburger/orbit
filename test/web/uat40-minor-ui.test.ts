@@ -30,7 +30,7 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
   const part = ({ children, title, description }: any) => React.createElement("div", {}, title, description, children);
   const parts = new Proxy({
     KV: ({ rows }: any) => React.createElement("dl", {}, rows.map(([key, value]: any) => React.createElement("div", { key }, React.createElement("dt", {}, key), React.createElement("dd", {}, value)))),
-    // ORB-367 공용 칸 — 이름 · 칸 · (오류 또는 도움말) 차례로
+    // ORB-367 공용 칸 - 이름 · 칸 · (오류 또는 도움말) 차례로
     Field: ({ label, help, error, children }: any) => React.createElement("div", {}, React.createElement("label", {}, label), children, error ?? help),
   } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? part });
   const dir = { ready: true, projects: [], agents: [], moodOf: () => "idle", projectOf: () => null };
@@ -43,9 +43,9 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
         return [index in states ? states[index] : typeof init === "function" ? init() : init, noOp];
       } };
       if (key === "@/components/common" || key.startsWith("@/components/ui/")) return parts;
-      // 칸 이름과 칸 아래 도움말(hint)까지 — 체크 상자 두 개의 '담당 에이전트만' 말이 도움말에 있다(ORB-363)
+      // 칸 이름과 칸 아래 도움말(hint)까지 - 체크 상자 두 개의 '담당 에이전트만' 말이 도움말에 있다(ORB-363)
       if (key === "@/components/spec-form") return { SpecForm: ({ fields }: any) => React.createElement("form", {}, fields.map((f: any) => React.createElement("label", { key: f.name }, f.label, f.hint ? ` (${f.hint})` : null))) };
-      if (key === "@/lib/setup") return setupLib; // 순수 함수·문구 표 — 진짜를 쓴다
+      if (key === "@/lib/setup") return setupLib; // 순수 함수·문구 표 - 진짜를 쓴다
       if (key === "@/components/mascot") return { Mascot: () => null, paletteOf: () => ({ deep: "blue" }) };
       if (key === "@/hooks/use-directory") return { useDir: () => dir, MOOD_TEXT: { idle: "대기" } };
       if (key === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (path: string) => ({ data: data[path] ?? (path === "/api/brains" ? { brains: [] } : undefined), reload: noOp }) };
@@ -55,7 +55,7 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
       if (key === "@/hooks/use-permit") return permitMock({ useStore: () => ({ person: { role: "owner" } }) }, { useDir: () => dir });
       if (key === "@/lib/api") return { enc: encodeURIComponent };
       if (key === "@/lib/brains") return brainsLib;
-      if (key === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
+      if (key === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 - 진짜를 쓴다(ORB-251)
       if (key === "@/lib/labels") return { ROLE: {}, MODE: {}, WORK_KIND: {}, BRAIN_KIND: {}, roleName };
       if (key === "cn") return { cn: () => "" };
       if (key === "lucide-react") return new Proxy({}, { get: () => () => null });

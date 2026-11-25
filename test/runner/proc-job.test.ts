@@ -1,4 +1,4 @@
-// 검사 명령의 프로세스 상자 길(proc.ts runCommand, ORB-48) — Windows 전용.
+// 검사 명령의 프로세스 상자 길(proc.ts runCommand, ORB-48) - Windows 전용.
 // ① 출발대를 상자에 넣은 뒤에야 명령이 시작된다 ② 출발대는 Orbit 부모 환경(토큰·NODE_OPTIONS)을 물려받지 않는다
 // ③ 상자에 못 넣으면 상자 없이 돌리되 알린다 ④ 끝난 뒤 상자가 비었음을 확인하지 못하면 종료 코드를 믿지 않고(unknown) 보조를 끝낸다
 // ⑤ 명령 도중 상자를 쥔 보조가 죽으면(상자 안 명령은 종료 코드 0 으로 끝난다) 종료 코드를 믿지 않는다.
@@ -21,9 +21,9 @@ async function until(f: () => boolean, ms: number): Promise<boolean> {
   for (const t = Date.now() + ms; Date.now() < t; await later(50)) if (f()) return true;
   return f();
 }
-/** 검사 명령이 받는 환경 — 시험이 고른 것만(부모 환경을 물려주지 않는다). */
+/** 검사 명령이 받는 환경 - 시험이 고른 것만(부모 환경을 물려주지 않는다). */
 const cmdEnv = (): Record<string, string> => ({ SystemRoot: process.env.SystemRoot ?? "C:\\Windows", PATH: process.env.PATH ?? "" });
-/** node 로 JS 한 줄을 돌리는 셸 명령(경로는 / 로 — 셸·JS 따옴표에 흔들리지 않게). */
+/** node 로 JS 한 줄을 돌리는 셸 명령(경로는 / 로 - 셸·JS 따옴표에 흔들리지 않게). */
 const nodeCmd = (js: string): string => `"${process.execPath}" -e "${js}"`;
 const slash = (p: string): string => p.replace(/\\/g, "/");
 
@@ -131,7 +131,7 @@ test("⑤ 명령 도중 상자를 쥔 보조가 죽으면(명령은 종료 코�
   assert.ok(Date.now() - t0 < 14_000, "보조가 죽었는데 명령이 끝까지 돌았다(시험 전제가 깨짐)");
   assert.equal(r.exitCode, "unknown", `끊긴 명령의 종료 코드를 믿었다: ${String(r.exitCode)}`);
   assert.match(r.note ?? "", /비었음을 확인하지 못했어요/);
-  // 다음 명령은 새 보조로 정상 — 죽은 보조를 다시 쓰지 않는다.
+  // 다음 명령은 새 보조로 정상 - 죽은 보조를 다시 쓰지 않는다.
   const again = await runCommand(nodeCmd("process.exit(0)"), d, cmdEnv(), 60, 1_000_000);
   assert.equal(again.exitCode, 0, again.stderr);
   assert.equal(again.note, undefined);

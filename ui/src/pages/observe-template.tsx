@@ -58,7 +58,7 @@ function CopyCommand({ command }: { command: string }) {
   </span>;
 }
 
-/** said = 바로 위 단계 이유 줄이 같은 말(로그인 없음·CLI 없음)을 이미 했다 — 상자는 문장 없이 설치 문서·로그인 명령만(ORB-329 6). */
+/** said = 바로 위 단계 이유 줄이 같은 말(로그인 없음·CLI 없음)을 이미 했다 - 상자는 문장 없이 설치 문서·로그인 명령만(ORB-329 6). */
 export function CliNotice({ cli, said = false }: { cli: CliStatus | null | undefined; said?: boolean }) {
   if (!cli) return null;
   if (cli.state === "unknown" && !cli.loginNeeded && !cli.keysRejected) return <Notice tone="info">{cli.message}</Notice>;
@@ -71,7 +71,7 @@ export function CliNotice({ cli, said = false }: { cli: CliStatus | null | undef
       {missing && (cli.installUrl.startsWith("https://")
         ? <p><a href={cli.installUrl} target="_blank" rel="noreferrer noopener" className="break-all text-primary underline">공식 설치 문서</a></p>
         : <p className="break-all">설치 문서: {cli.installUrl}</p>)}
-      {/* 키 거절(금고·환경변수 키)은 로그인으로 못 고친다 — 로그인 명령을 보이지 않는다(Codex 델타9). */}
+      {/* 키 거절(금고·환경변수 키)은 로그인으로 못 고친다 - 로그인 명령을 보이지 않는다(Codex 델타9). */}
       {cli.loginCommand && kind !== "keys" && <p className="flex flex-wrap items-center gap-2">{missing ? "설치 뒤 로그인" : "다시 로그인"}<CopyCommand command={cli.loginCommand} /></p>}
     </div>
   </Notice>;
@@ -80,21 +80,21 @@ export function CliNotice({ cli, said = false }: { cli: CliStatus | null | undef
 // 시험 읽기 단계의 구조화 코드(cli-missing·login)를 같은 안내 상자로 바꾼다. 값은 틀 API 의 cliGuides 뿐이다.
 function stepCli(code: "cli-missing" | "login" | "sso" | "keys" | "permission", cli: string, guides: CliGuides | undefined, sourceLogin?: string | null): CliStatus | null {
   const g = guides?.[cli as keyof CliGuides];
-  // 권한 부족은 설치·로그인으로 못 고친다 — 단계 문구(IAM·역할 권한 확인)만 보인다.
+  // 권한 부족은 설치·로그인으로 못 고친다 - 단계 문구(IAM·역할 권한 확인)만 보인다.
   if (!g || code === "permission") return null;
-  // 금고 키 거절은 로그인 명령으로 못 고친다 — 로그인 명령을 보이지 않는다(Codex r1).
+  // 금고 키 거절은 로그인 명령으로 못 고친다 - 로그인 명령을 보이지 않는다(Codex r1).
   if (code === "keys") return { cli, state: "found", path: null, installUrl: g.installUrl, loginCommand: null, loginNeeded: false, keysRejected: true,
     message: "클라우드 키가 거절됐거나 만료됐어요. 소스의 시크릿 저장소 키를 확인하세요 - 이 PC 환경변수의 AWS 키를 쓰는 소스면 그 환경변수를요. 로그인으로는 고쳐지지 않아요." };
-  // SSO 세션 만료는 SSO 로그인 명령(API 값) — 일반 로그인 명령으로는 갱신되지 않는다(Codex 델타10). 키 방식 원천(null)이면 명령 없음.
+  // SSO 세션 만료는 SSO 로그인 명령(API 값) - 일반 로그인 명령으로는 갱신되지 않는다(Codex 델타10). 키 방식 원천(null)이면 명령 없음.
   if (code === "sso") return { cli, state: "found", path: null, installUrl: g.installUrl, loginCommand: sourceLogin === null ? null : g.ssoLoginCommand ?? null, loginNeeded: true,
     message: "SSO 세션이 만료됐어요. SSO 로그인 명령으로 다시 로그인하세요." };
   const missing = code === "cli-missing";
-  // 원천이 금고 키 방식이면 서버가 로그인 명령을 null 로 준다 — 그 값을 따른다(Codex 델타).
+  // 원천이 금고 키 방식이면 서버가 로그인 명령을 null 로 준다 - 그 값을 따른다(Codex 델타).
   return { cli, state: missing ? "missing" : "found", path: null, installUrl: g.installUrl, loginCommand: sourceLogin === undefined ? g.loginCommand : sourceLogin, loginNeeded: !missing,
     message: missing ? "이 PC 에서 CLI 를 찾지 못했어요. 공식 문서로 설치한 뒤 로그인하세요." : "CLI 로그인이 없거나 만료됐어요. 사람이 직접 다시 로그인하세요." };
 }
 
-/** 읽기 전용 역할·로그인 안내 — Windows 진입점 안내는 Orbit 이 Windows 에서 돌 때만(세션 platform, ORB-315 H-18). */
+/** 읽기 전용 역할·로그인 안내 - Windows 진입점 안내는 Orbit 이 Windows 에서 돌 때만(세션 platform, ORB-315 H-18). */
 export function ReadOnlyCloudHelp({ guides, platform }: { guides?: CliGuides; platform?: string }) {
   const windows = platform === "win32"; // GUARD:orb315-windows-only
   return <details className="min-w-0 rounded-lg border p-3 text-sm">
@@ -140,7 +140,7 @@ function SpecPreview({ spec, hash, check }: { spec: TemplateSpec; hash?: string;
 }
 
 export function TemplateTestResults({ report, guides, cli, sourceLogin, applied = false, showEnableHint = true, newerCard = false }: { report: TestReport | null; guides?: CliGuides; cli?: string; sourceLogin?: string | null; applied?: boolean; showEnableHint?: boolean; /** 더 새 판의 고정 카드가 있어 이 판은 시험할 수 없음(RV8) */ newerCard?: boolean }) {
-  // 시험 전 글은 카드 상태에 따라 — 이미 적용된 판에 '먼저 승인·적용하세요'라고 하지 않는다(ORB-315 H-26).
+  // 시험 전 글은 카드 상태에 따라 - 이미 적용된 판에 '먼저 승인·적용하세요'라고 하지 않는다(ORB-315 H-26).
   if (!report) return <p className="text-sm text-muted-foreground">{newerCard ? "아직 시험 읽기를 하지 않았어요. 더 새 판의 고정 카드가 있어 이 판은 시험할 수 없어요." : applied ? "아직 시험 읽기를 하지 않았어요. 위의 「시험 읽기」를 누르세요." : "아직 시험 읽기를 하지 않았어요. 먼저 카드를 승인·적용하세요."}</p>;
   return <div className="min-w-0 space-y-3" aria-live="polite">
     <p className="text-sm">{report.ok ? <>시험 읽기 통과{showEnableHint && " · 켜기를 눌러야 정기적으로 읽어요."}</> : "시험 읽기를 통과하지 못했어요. 실패한 단계의 이유를 확인하세요."}</p>
@@ -161,7 +161,7 @@ export function TemplateVersionPanel({ template: t, blockedByNewerCard, newerOpe
   const cardClosed = templateCardClosed(t);
   const applied = t.card?.status === "applied" && t.card.answer === "approve" && t.card.identityVerified === true && t.card.channel !== "messenger";
   const canEnable = isOwner && !blockedByNewerCard && applied && t.status === "applied" && report?.ok === true && report.templateId === t.id && report.hash === t.hash && report.steps.length === 6 && report.steps.every((step) => step.ok === true);
-  // 꺼진 단추의 이유(ORB-265)
+  // 꺼진 버튼의 이유(ORB-265)
   const notApplied = !applied || !["applied", "enabled"].includes(t.status);
   const testWhy = firstWhy([!canTest, "시험 읽기는 전체 owner·approver 만 할 수 있어요"], [cardClosed, "닫힌 카드로는 시험 읽기를 할 수 없어요"], [blockedByNewerCard, "더 새 고정 카드가 있어요"], [notApplied, "고정 승인 카드에 답하고 적용한 뒤에 할 수 있어요"]);
   const enableWhy = canEnable ? null : firstWhy(
@@ -296,7 +296,7 @@ export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; d
   const stage = templateStage(templates);
   return <div className="space-y-6">
     <PageHeader title={`${source.name} · ${CLOUD_NAMES[source.connection.cloud ?? ""] ?? "클라우드"} 읽기 명령 템플릿`} description="대화 → 제안 → 카드 적용 → 시험 읽기 → 켜기" actions={<a href="#/observe" className="text-sm text-primary hover:underline">모니터링 소스 목록</a>} />
-    {/* 지금 단계와 다음 할 일(ORB-367 O1-4) — 단추는 아래 각 단계 자리에 그대로 둔다(건너뛰기 단추 없음) */}
+    {/* 지금 단계와 다음 할 일(ORB-367 O1-4) - 버튼은 아래 각 단계 자리에 그대로 둔다(건너뛰기 버튼 없음) */}
     <StatusStrip tone={stage.tone} label={stage.label}>{stage.text}</StatusStrip>
     {skipped}
     <p className="text-[13px] leading-[18px] text-muted-foreground">사람이 카드를 적용하기 전에는 실행하지 않아요. 시험을 통과한 뒤 사람이 켜야 정기적으로 읽어요.</p>

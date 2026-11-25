@@ -206,7 +206,7 @@ test("접수를 확인한 뒤에 기록 없음이 오면 다시 쓸 수 있게 �
   assert.deepEqual(calls.map(x => x.step), ["receive", "apply", "read"]);
 });
 
-test("실행 안 됨을 확인한 뒤 실제 실행 단추와 확인을 눌러야 실행만 한 번 보내요", async () => {
+test("실행 안 됨을 확인한 뒤 실제 실행 버튼과 확인을 눌러야 실행만 한 번 보내요", async () => {
   const { machine, action, calls, setRead } = setup({ stop: "execute", outcome: "lost", read: "apply" });
   await machine.press(seen, action, false);
   await machine.continueExecution(seen);

@@ -1,4 +1,4 @@
-// 끼우는 지점(core/hooks) — 입장 검사는 하나라도 막히거나 던지면 막힘(fail-closed), 맥락은 순서·바이트 상한을 지키고,
+// 끼우는 지점(core/hooks) - 입장 검사는 하나라도 막히거나 던지면 막힘(fail-closed), 맥락은 순서·바이트 상한을 지키고,
 // run 끝 듣기·틱 작업은 하나의 오류가 나머지를 막지 않는다. 같은 이름을 두 번 등록하면 거절한다.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -41,12 +41,12 @@ test("reject: 일 종류의 필수 사전 검사(estop·unattended·budget)가 �
   assert.match(none.ok === false ? none.reason : "", /estop.*unattended.*budget/);
   registerAdmission("estop", () => ({ ok: true }));
   registerAdmission("unattended", () => ({ ok: true }));
-  // budget 이 아직 없다 — 위임·리뷰는 막히고, 두뇌를 안 부르는 감시·루틴은 통과한다.
+  // budget 이 아직 없다 - 위임·리뷰는 막히고, 두뇌를 안 부르는 감시·루틴은 통과한다.
   assert.equal(admit(app, { kind: "delegate", trigger: "human", agentId: null, projectId: null }).ok, false);
   assert.equal(admit(app, { kind: "review", trigger: "human", agentId: null, projectId: null }).ok, false);
   assert.deepEqual(admit(app, { kind: "watch", trigger: "auto", agentId: null, projectId: null }), { ok: true });
   assert.equal(hasAdmission("budget"), false);
-  // 배포는 두뇌를 부르지 않는다 — 예산 검사 없이 ESTOP 만 필수다(ORB-235, D-012 2026-11-15 변경).
+  // 배포는 두뇌를 부르지 않는다 - 예산 검사 없이 ESTOP 만 필수다(ORB-235, D-012 2026-11-15 변경).
   assert.deepEqual(admit(app, { kind: "deploy", trigger: "human", agentId: null, projectId: null }), { ok: true });
   assert.deepEqual(REQUIRED_ADMISSIONS.deploy, ["estop"]);
   registerAdmission("budget", () => ({ ok: true }));
@@ -203,7 +203,7 @@ test("기다릴 일(pending): 기다리는 사이 새로 생긴 일까지 기다
   assert.equal(pendingCount(), 0);
   assert.equal(await awaitPending(), 0);
   const order: string[] = [];
-  // 첫 일이 끝나면서 둘째 일을 시작한다 — 둘째까지 기다려야 한다.
+  // 첫 일이 끝나면서 둘째 일을 시작한다 - 둘째까지 기다려야 한다.
   track(
     new Promise((r) => setTimeout(r, 20)).then(() => {
       order.push("first");

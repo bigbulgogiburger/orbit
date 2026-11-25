@@ -1,4 +1,4 @@
-// ORB-260 — 화면에 닿는 서버 문구는 해요체, 'CODE:' 접두는 보조 표지로, 막힘 코드는 다음 길, 조사는 받침에 맞게.
+// ORB-260 - 화면에 닿는 서버 문구는 해요체, 'CODE:' 접두는 보조 표지로, 막힘 코드는 다음 길, 조사는 받침에 맞게.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -44,7 +44,7 @@ function callSpans(s: string): string[] {
 }
 const LITERAL = /"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g;
 /**
- * 문장 끝 '-다' — 과거(…았다·었다·했다·됐다), 현재(…ㄴ다·는다), 합쇼체(…니다), 지정사(…이다·…다), 없다·있다·않다.
+ * 문장 끝 '-다' - 과거(…았다·었다·했다·됐다), 현재(…ㄴ다·는다), 합쇼체(…니다), 지정사(…이다·…다), 없다·있다·않다.
  * 사전형 이음('읽다 시간이'·'합치다 충돌')과 '보다·마다' 는 문장 끝이 아니라 치지 않는다.
  */
 function plainEnding(text: string): string | null {
@@ -54,7 +54,7 @@ function plainEnding(text: string): string | null {
     const prev = w.charCodeAt(w.length - 2) - 0xac00;
     const final = prev >= 0 && prev <= 11171 ? prev % 28 : -1;
     if (final === 20 || final === 4 || /(니다|이다|없다|있다|않다|는다)$/.test(w)) return w;
-    // 받침 없는 낱말 + 다(코드다·모양이다 줄임) — 뒤에 띄고 한글이 이어지면 '-다가' 이음이라 문장 끝이 아니다
+    // 받침 없는 낱말 + 다(코드다·모양이다 줄임) - 뒤에 띄고 한글이 이어지면 '-다가' 이음이라 문장 끝이 아니다
     if (!/^ [가-힣]/.test(text.slice(m.index! + w.length))) return w;
   }
   return null;
@@ -129,7 +129,7 @@ test("ORB-260 errorView: 없는 대상은 '찾지 못했어요', 막힘 코드�
   assert.deepEqual([raw.text, raw.code], ["모두 멈춤", "ESTOP"]);
 });
 
-test("ORB-260 heldToast: 위임 보류 알림은 코드 없이 이유만, 막힘 코드면 그 화면으로 가는 단추", () => {
+test("ORB-260 heldToast: 위임 보류 알림은 코드 없이 이유만, 막힘 코드면 그 화면으로 가는 버튼", () => {
   const t = plain.heldToast("ESTOP: 모두 멈춤(ESTOP) 중이라 시작하지 않았어요");
   assert.equal(t.text, "보류됐어요: 모두 멈춤(ESTOP) 중이라 시작하지 않았어요");
   assert.equal(t.tone, "warn");
@@ -189,7 +189,7 @@ test("ORB-260 만들기 대화: 막힌 채 다시 보내면 같은 이유가 말
 
 // ── 배선 ──
 
-test("ORB-260 배선: 오류 상자는 errorView 를 쓰고, 없는 이슈·승인 카드는 목록으로 가는 단추를 준다", () => {
+test("ORB-260 배선: 오류 상자는 errorView 를 쓰고, 없는 이슈·승인 카드는 목록으로 가는 버튼을 준다", () => {
   const common = read("ui/src/components/common.tsx");
   assert.match(common, /const v = errorView\(error\);/);
   assert.match(common, /v\.notFound && back &&/);

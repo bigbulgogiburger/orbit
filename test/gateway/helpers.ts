@@ -1,4 +1,4 @@
-// 창구 시험 도우미 — 로컬 모의 HTTP 서버(포트 0)·모의 Telegram Bot API·DB 전체 덤프. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 창구 시험 도우미 - 로컬 모의 HTTP 서버(포트 0)·모의 Telegram Bot API·DB 전체 덤프. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
 import { type IncomingHttpHeaders, type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
 import type { App } from "../../src/core/app.ts";
 import { setGatewaySending } from "../../src/gateway/deliver.ts";
@@ -43,7 +43,7 @@ export function mockServer(handler: (h: Hit, res: ServerResponse, req: IncomingM
   });
 }
 
-/** 한 번도 연결한 적 없는 닫힌 포트의 주소(연결 거부 시험용 — 쓰던 주소는 연결 재사용 때문에 "끊김"이 될 수 있다). */
+/** 한 번도 연결한 적 없는 닫힌 포트의 주소(연결 거부 시험용 - 쓰던 주소는 연결 재사용 때문에 "끊김"이 될 수 있다). */
 export function deadUrl(): Promise<string> {
   return new Promise((ok) => {
     const s = createServer();
@@ -75,7 +75,7 @@ export type TgMock = Mock & {
   updates: TgUpdate[];
 };
 
-/** 모의 Telegram Bot API — /bot<token>/sendMessage·getUpdates·answerCallbackQuery. 토큰이 틀리면 401. onAnswer 는 버튼 답 표시를 받는 순간 부른다. */
+/** 모의 Telegram Bot API - /bot<token>/sendMessage·getUpdates·answerCallbackQuery. 토큰이 틀리면 401. onAnswer 는 버튼 답 표시를 받는 순간 부른다. */
 export async function telegramMock(token: string, o: { onAnswer?: (body: Record<string, unknown>) => void; onUpdates?: () => void } = {}): Promise<TgMock> {
   const sent: Record<string, unknown>[] = [];
   const answers: Record<string, unknown>[] = [];

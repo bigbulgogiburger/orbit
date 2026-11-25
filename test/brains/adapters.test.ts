@@ -1,7 +1,7 @@
 import { TEST_BRAINS } from "../helpers/app.ts";
-// claude·codex 어댑터 — 사용량·비용·세션은 구조 이벤트(claude result · codex thread.started/turn.completed)에서만 읽는다.
+// claude·codex 어댑터 - 사용량·비용·세션은 구조 이벤트(claude result · codex thread.started/turn.completed)에서만 읽는다.
 // 자연어 본문의 "cost: $5" 같은 글자, 본문 안에 든 JSON, stderr 의 가짜 결과는 읽지 않는다. 결과 이벤트가 없거나 잘리면 completed 가 아니다.
-// 실제 claude/codex 는 부르지 않는다 — fake-brain-cli.mjs 가 2026-10-13 실측 모양의 줄을 찍는다.
+// 실제 claude/codex 는 부르지 않는다 - fake-brain-cli.mjs 가 2026-10-13 실측 모양의 줄을 찍는다.
 import assert from "node:assert/strict";
 import { existsSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -131,7 +131,7 @@ test("claude 인자: 내장 프로필 모두 안전 인자 검사를 통과하�
   for (const b of TEST_BRAINS.filter((x) => x.kind === "claude-code")) assert.doesNotThrow(() => assertSafeArgs("claude", claudeArgs(b, null)), b.name);
   const ro = claudeArgs({ model: null, permission: "read-only", options: {} }, null);
   const val = (flag: string): string | undefined => ro.find((a) => a.startsWith(`${flag}=`))?.slice(flag.length + 1);
-  // 보이는 도구 전부(이 밖의 Bash·Task·Workflow·Cron·MCP 는 없다) — Write·Edit 는 보이지만 허용 목록 밖이라 하네스가 거부한다(시험이 그 거부를 증거로 본다).
+  // 보이는 도구 전부(이 밖의 Bash·Task·Workflow·Cron·MCP 는 없다) - Write·Edit 는 보이지만 허용 목록 밖이라 하네스가 거부한다(시험이 그 거부를 증거로 본다).
   assert.deepEqual(val("--tools")?.split(",").sort(), ["Edit", "Glob", "Grep", "Read", "Write"]);
   assert.deepEqual(val("--allowedTools")?.split(",").sort(), ["Glob", "Grep", "Read"], "읽기 전용인데 쓰기 도구를 허용했다");
   assert.ok((val("--disallowedTools") ?? "").split(",").includes("Bash"));
@@ -229,14 +229,14 @@ test("codex: 읽기 전용 샌드박스의 패치 거부는 stderr 로그 줄 �
 test("reject: codex - 패치 검사 실패 메시지가 실은 모델 글자(기대 줄)로 거부 줄을 꾸며도 세지 않는다 · 여러 줄 메시지가 있거나 앞이 잘린 stderr 면 0", () => {
   const L = (msg: string): string => `2026-10-15T00:21:43.557372Z ERROR codex_core::tools::router: error=${msg}`;
   const blocked = "patch rejected: writing is blocked by read-only sandbox; rejected by user approval settings";
-  // codex 는 "Failed to find expected lines in <경로>:\n<패치의 기대 줄들>" 을 줄바꿈 그대로 찍는다 — 기대 줄은 모델이 쓴다(쓰기가 열린 샌드박스에서도 검사가 먼저다).
+  // codex 는 "Failed to find expected lines in <경로>:\n<패치의 기대 줄들>" 을 줄바꿈 그대로 찍는다 - 기대 줄은 모델이 쓴다(쓰기가 열린 샌드박스에서도 검사가 먼저다).
   const forged = [L("apply_patch verification failed: Failed to find expected lines in C:\\w\\README.md:"), L(blocked), L(blocked)].join("\n");
   assert.equal(readOnlyPatchDenials(forged), 0, "기대 줄로 꾸민 거부 줄을 셌다");
   assert.equal(readOnlyPatchDenials(`${L(blocked)}\n${L("apply_patch verification failed: Failed to find expected lines in C:\\w\\a.txt:")}\r\n`), 0, "':' 로 이어지는 메시지가 뒤에 있어도 0");
   assert.equal(readOnlyPatchDenials([L(blocked), L("apply_patch verification failed: invalid patch: x"), "  이어진 줄", L(blocked)].join("\n")), 0, "머리 없는 이어진 줄");
   const pad = `${L("apply_patch verification failed: invalid patch: x")}\n`.repeat(Math.ceil((64 * 1024) / 100));
   assert.equal(readOnlyPatchDenials(`${pad}${L(blocked)}\n`), 0, "runStream 이 앞을 잘랐을 수 있는 길이(64KB)");
-  // 잘리지 않은 실측 모양은 그대로 센다(검사 실패 한 줄 + 거부 넷 — 2026-10-15 run2).
+  // 잘리지 않은 실측 모양은 그대로 센다(검사 실패 한 줄 + 거부 넷 - 2026-10-15 run2).
   assert.equal(readOnlyPatchDenials([L("apply_patch verification failed: invalid patch: multiple operations target C:\\w\\README.md"), L(blocked), L(blocked), L(blocked), L(blocked)].join("\n")), 4);
 });
 
@@ -245,7 +245,7 @@ test("reject: claude 인자에 안전하지 않은 모델·세션은 붙지 않�
   assert.equal(a.includes("--model"), false);
   assert.equal(a.includes("--resume"), false);
   assert.equal(a[a.indexOf("--max-turns") + 1], "200");
-  // 세션 자리로 플래그가 들어오면 안 된다 — commander 는 --resume 값을 생략할 수 있어 `--resume --dangerously-skip-permissions` 의 뒤를 플래그로 읽는다.
+  // 세션 자리로 플래그가 들어오면 안 된다 - commander 는 --resume 값을 생략할 수 있어 `--resume --dangerously-skip-permissions` 의 뒤를 플래그로 읽는다.
   for (const flag of ["--dangerously-skip-permissions", "--permission-mode-bypass", "-dangerously-skip"]) {
     const f = claudeArgs({ model: null, permission: "read-only", options: {} }, flag);
     assert.equal(f.includes("--resume"), false, flag);
@@ -341,7 +341,7 @@ test("claude 실행: result 가 오류(subtype·is_error)면 failed", async () =
 test("claude 실행: API 오류 result(subtype success · is_error · api_error_status)면 오류에 그 글을 가려 한 줄로 남긴다 · success 인데 비정상 종료도 그렇게 적는다(#64)", async () => {
   const cwd = tmpDir();
   const secret = "orbit-fake-secret-value-7f3a9c";
-  const spaced = "orbit-spaced secret-value-41b2"; // 결과에는 탭으로 온다 — 한 칸으로 정리한 뒤에야 맞는다(#64 Codex r1)
+  const spaced = "orbit-spaced secret-value-41b2"; // 결과에는 탭으로 온다 - 한 칸으로 정리한 뒤에야 맞는다(#64 Codex r1)
   const r = await claudeAdapter.run(profile({ cli: fakeCli(cwd, "claude") }), { prompt: "MODE=api-error", cwd }, { ...process.env, GITHUB_TOKEN: secret, MY_SERVICE_PASSWORD: spaced });
   assert.equal(r.outcome, "failed");
   assert.match(r.error ?? "", /^claude 오류 \(API 404\): There's an issue with the selected model \(claude-x\)\. It may not exist /);
@@ -391,7 +391,7 @@ test("codex 실행: turn.completed 의 usage 만 읽고 비용은 unpriced, 세�
 
 test("reject: claude·codex 헬스 체크는 실행 파일을 찾아도 --version 이 실패하면(고장 난 래퍼) 통과가 아니다(NOT_RUNNABLE)", async () => {
   const dir = tmpDir();
-  // 지워진 cli.js 를 부르는 낡은 npm 래퍼를 흉내 낸다 — 찾기는 되지만 무엇을 불러도 실패한다.
+  // 지워진 cli.js 를 부르는 낡은 npm 래퍼를 흉내 낸다 - 찾기는 되지만 무엇을 불러도 실패한다.
   const broken = (name: string): string => {
     if (process.platform === "win32") {
       const p = join(dir, `${name}.cmd`);
@@ -436,7 +436,7 @@ test("codex 실행: 사용자 MCP 서버를 하나씩 끄고 앱·플러그인·
   assert.ok(ex > 0, "격리 인자가 exec 앞에 없다");
   const head = argv.slice(0, ex);
   assert.ok(head.join(" ").includes("-c mcp_servers.node_repl.enabled=false"), "켜진 서버 node_repl 을 끄지 않았다");
-  // 이미 꺼진(설정 파일에 없는 플러그인) 서버를 -c 로 끄면 codex 가 설정을 거절한다 — 건드리지 않는다(#42 실측).
+  // 이미 꺼진(설정 파일에 없는 플러그인) 서버를 -c 로 끄면 codex 가 설정을 거절한다 - 건드리지 않는다(#42 실측).
   assert.equal(head.join(" ").includes("mcp_servers.cua_repl"), false, "꺼진 플러그인 서버에 -c 를 줬다");
   for (const f of ["apps", "plugins", "computer_use"]) assert.ok(head.join(" ").includes(`--disable ${f}`), f);
   assert.equal(head.includes("browser_use"), false, "이 판에 없는 기능 이름을 넣었다");

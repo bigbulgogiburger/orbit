@@ -1,4 +1,4 @@
-// 트래커(GitHub Issues) 시험 — PATH 앞에 둔 가짜 gh(.cmd/.sh, JSON 출력)로 가져오기·멱등·갱신·외부 닫힘·gh 없음·외부 본문·원본 규칙·댓글·틱.
+// 트래커(GitHub Issues) 시험 - PATH 앞에 둔 가짜 gh(.cmd/.sh, JSON 출력)로 가져오기·멱등·갱신·외부 닫힘·gh 없음·외부 본문·원본 규칙·댓글·틱.
 // 막혀야 하는 것: 확인 못 한 이슈를 닫힘으로 적기, Orbit 에서 트래커 사본 고치기, 셸 메타문자 저장소 이름, gh 자식에게 토큰, 검토 전 댓글.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -284,7 +284,7 @@ test("틱: 간격(마지막 시도로부터 15분)이 지난 트래커만 가져
   now = new Date(now.getTime() + 5 * 60_000);
   assert.equal((await tickTracker(app, now)).length, 0, "간격 전에 다시 가져왔다");
   now = new Date(now.getTime() + 11 * 60_000);
-  // 하트비트 경로 — 틱 작업은 시작만 하고 돌아온다(네트워크를 기다리며 틱을 붙잡지 않는다)
+  // 하트비트 경로 - 틱 작업은 시작만 하고 돌아온다(네트워크를 기다리며 틱을 붙잡지 않는다)
   const before = getTracker(app, t.id).lastAttemptAt;
   assert.deepEqual(await runTickTasks(app, now), []);
   const until = Date.now() + 15_000;
@@ -308,7 +308,7 @@ test("reject: 겹친 틱 - 느린 트래커를 기다리는 사이 다음 바퀴
   gh.setIssues("o/slow", [ghIssue(1, "느린 일")]);
   gh.setIssues("o/fast", [ghIssue(2, "빠른 일")]);
   gh.setDelay("o/slow", 1500);
-  const first = tickTracker(app, now); // 앞 바퀴 — 느린 트래커를 붙잡고 있다(틱은 시작만 하고 돌아오므로 다음 바퀴가 겹친다)
+  const first = tickTracker(app, now); // 앞 바퀴 - 느린 트래커를 붙잡고 있다(틱은 시작만 하고 돌아오므로 다음 바퀴가 겹친다)
   now = new Date(now.getTime() + 60_000);
   const second = await tickTracker(app, now);
   assert.deepEqual(second.map((r) => r.trackerId), [fast.id], "다음 바퀴가 가져오는 중인 트래커를 겹쳐 돌렸거나 빠른 것을 건너뛰었다");

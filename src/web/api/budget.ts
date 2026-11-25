@@ -1,4 +1,4 @@
-// 예산 API — 한도별 사용·상태·사건 보기, 정책 만들기·고치기·지우기(결정 권한이 있는 사람만), 비용 원장, 사건 카드(한도 올리기 제안).
+// 예산 API - 한도별 사용·상태·사건 보기, 정책 만들기·고치기·지우기(결정 권한이 있는 사람만), 비용 원장, 사건 카드(한도 올리기 제안).
 import { budgetOverview, createBudget, deleteBudget, getBudget, getIncident, issueRaiseCard, scopeProjectId, updateBudget } from "../../budget/budget.ts";
 import { type BudgetScope, listCosts, windowRange } from "../../budget/ledger.ts";
 import type { App } from "../../core/app.ts";
@@ -6,7 +6,7 @@ import { OrbitError, idOf, intIn } from "../../core/errors.ts";
 import { type Person, canApprove, canManageProject } from "../../org/projects.ts";
 import { route } from "../router.ts";
 
-/** 한도 올리기 카드 요청은 그 범위의 결정 권한(전체 owner·approver, 프로젝트 owner·approver)이 있는 사람이 한다 — 효력은 카드 적용 뒤. */
+/** 한도 올리기 카드 요청은 그 범위의 결정 권한(전체 owner·approver, 프로젝트 owner·approver)이 있는 사람이 한다 - 효력은 카드 적용 뒤. */
 function mustDecide(app: App, person: Person, projectId: string | null): void {
   if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 예산을 바꿀 결정 권한이 없어요`);
 }
@@ -20,7 +20,7 @@ function mustManage(app: App, person: Person, projectId: string | null): void {
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 
-/** 기간 끝 — 날짜만 주면 그날을 포함한다(다음 날 0시 UTC 까지). */
+/** 기간 끝 - 날짜만 주면 그날을 포함한다(다음 날 0시 UTC 까지). */
 function timeOf(v: string | null, what: string, end: boolean): string | null {
   if (v === null || v === "") return null;
   if (!DATE.test(v) && !ISO.test(v)) throw new OrbitError("BAD_INPUT", `${what}: YYYY-MM-DD 또는 ISO 시각(UTC, Z)으로 적어 주세요`);

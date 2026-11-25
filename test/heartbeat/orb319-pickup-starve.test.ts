@@ -1,4 +1,4 @@
-// ORB-319 — 앞선 할 일의 착수 카드가 만료·거절로 끝나도 리드 스스로 집기가 그다음 할 일을 집는다(굶지 않는다).
+// ORB-319 - 앞선 할 일의 착수 카드가 만료·거절로 끝나도 리드 스스로 집기가 그다음 할 일을 집는다(굶지 않는다).
 // 같은 판의 같은 집기 열쇠는 다시 접수되지 않으므로(enqueueWake ON CONFLICT), 집기가 끝난 일감은 건너뛰고 다음 후보로 간다.
 // 한 틱 하나 규칙·카드가 아직 결정을 기다리는 동안 기다리는 것·판이 바뀌면 다시 집는 것은 그대로. 일감 화면 '다음 틱에 집어요'도 같은 함수로.
 import assert from "node:assert/strict";
@@ -13,7 +13,7 @@ import { world } from "./helpers.ts";
 
 after(cleanup);
 
-/** P1 담당 없음(앞) + P2 리드 직속 ops 담당(관측 일감) — UAT45 Z-05 와 같은 꼴. */
+/** P1 담당 없음(앞) + P2 리드 직속 ops 담당(관측 일감) - UAT45 Z-05 와 같은 꼴. */
 function setup() {
   const c = clock();
   const w = world({ now: c.now, agent: { autoPickup: true, brain: "fake" } });
@@ -31,7 +31,7 @@ test("ORB-319 Z-05: 앞 이슈의 착수 카드가 만료되면 다음 틱에 �
   await reconcile(w.app);
   const [card] = startCards(w, "open");
   assert.equal(card?.subjectKey, first.id, "우선순위가 높은 앞 이슈부터 집지 않았다");
-  // 카드가 결정을 기다리는 동안은 예전처럼 기다린다 — 한 번에 하나, 뒤 일감 화면은 '다음 틱'이라 약속하지 않고 앞 일감 다음 차례라고 말한다.
+  // 카드가 결정을 기다리는 동안은 예전처럼 기다린다 - 한 번에 하나, 뒤 일감 화면은 '다음 틱'이라 약속하지 않고 앞 일감 다음 차례라고 말한다.
   await reconcile(w.app);
   assert.equal(startCards(w, "open").length, 1, "앞 카드가 열려 있는데 뒤 이슈도 집었다");
   assert.deepEqual(pickupStatus(w.app, getWork(w.app, second.id))?.after, { id: first.id, title: first.title }, "앞 이슈가 있는데 '다음 틱에 집어요'라고 약속한다");
@@ -60,7 +60,7 @@ test("ORB-319: 앞 이슈 착수 카드를 거절로 적용해도 다음 할 일
   await reconcile(w.app);
   assert.deepEqual(startCards(w, "open").map((a) => a.subjectKey), [second.id], "거절된 앞 이슈에 막혀 다음 이슈를 집지 않았다");
 
-  // 재집기 규칙은 그대로 — 사람이 앞 일감을 고쳐 판이 바뀌면 다시 집을 후보가 된다(뒤 카드가 열려 있는 동안은 한 번에 하나라 기다린다).
+  // 재집기 규칙은 그대로 - 사람이 앞 일감을 고쳐 판이 바뀌면 다시 집을 후보가 된다(뒤 카드가 열려 있는 동안은 한 번에 하나라 기다린다).
   updateWork(w.app, first.id, getWork(w.app, first.id).version, { title: "UAT 주문 화면 안 열림 - 재현 절차 더함" }, "test");
   assert.deepEqual(pickupStatus(w.app, getWork(w.app, first.id)), { by: w.lead.id, why: null }, "고친 이슈를 다시 집지 않는다고 말한다");
 });
@@ -75,7 +75,7 @@ test("ORB-319 Codex r1: 끝난 집기가 앞 한 쪽(page)을 다 채워도 그 
     c.set(new Date(Date.parse(card!.expiresAt!) + 1000));
     sweepExpired(w.app);
   }
-  // 한 쪽 2개 — 앞 쪽(first·second)이 모두 끝난 집기여도 다음 쪽의 third 를 고른다(하트비트 기본 쪽 크기 200 과 같은 길).
+  // 한 쪽 2개 - 앞 쪽(first·second)이 모두 끝난 집기여도 다음 쪽의 third 를 고른다(하트비트 기본 쪽 크기 200 과 같은 길).
   assert.equal(nextPickup(w.app, w.project.id, w.lead, 2)?.work.id, third.id, "앞 쪽이 끝난 집기로 차 있으면 뒤 이슈를 못 고른다");
   await reconcile(w.app);
   assert.deepEqual(startCards(w, "open").map((a) => a.subjectKey), [third.id]);

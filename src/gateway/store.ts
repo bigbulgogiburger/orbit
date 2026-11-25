@@ -1,4 +1,4 @@
-// 알림 창구 저장소 — 창구(telegram·slack·webhook) 설정 · 주의력 예산(하루 비긴급 상한) · 묶음 대기열.
+// 알림 창구 저장소 - 창구(telegram·slack·webhook) 설정 · 주의력 예산(하루 비긴급 상한) · 묶음 대기열.
 // 비밀은 값이 아니라 환경변수 **이름**(secret_env)만 남긴다. 값은 보낼 때 app.env 에서 읽고 DB·감사·화면·로그에 쓰지 않는다.
 // 창구는 기본 꺼짐이다(D-027). 켜고 끄기·고치기·지우기는 이 PC 전체 설정이라 전체 owner 만 한다(부르는 쪽 API 가 막는다).
 import { type App, newId } from "../core/app.ts";
@@ -12,7 +12,7 @@ import { readSecret } from "../runner/secrets.ts";
 export const CHANNEL_KINDS = ["telegram", "slack", "webhook"] as const;
 export type ChannelKind = (typeof CHANNEL_KINDS)[number];
 
-/** 하루(UTC) 비긴급(info·warn) 배송 상한 기본값 — 창구마다 바꿀 수 있다. 긴급은 상한 밖. */
+/** 하루(UTC) 비긴급(info·warn) 배송 상한 기본값 - 창구마다 바꿀 수 있다. 긴급은 상한 밖. */
 export const DEFAULT_DAILY_CAP = 20;
 export const MAX_DAILY_CAP = 1000;
 export const DEFAULT_TELEGRAM_API = "https://api.telegram.org";
@@ -22,7 +22,7 @@ const MAX_ALLOW = 50;
 export type AllowEntry = { telegramUserId: string; personId: string };
 /**
  * 비밀이 아닌 설정만. webhook url · telegram chatId·apiBase · 하루 상한 · 평문 http 허용(allowPlainHttp, 켰을 때만 true).
- * allowPlainHttp 는 이 PC 밖 http 주소로 보내는 것을 명시로 허락한다(폐쇄망 등) — 없으면 그런 주소로는 보내지 않는다(core/url.ts).
+ * allowPlainHttp 는 이 PC 밖 http 주소로 보내는 것을 명시로 허락한다(폐쇄망 등) - 없으면 그런 주소로는 보내지 않는다(core/url.ts).
  */
 export type ChannelConfig = { url?: string; chatId?: string; apiBase?: string; dailyCap: number; allowPlainHttp?: boolean };
 
@@ -63,7 +63,7 @@ export function ensureGateway(app: App): void {
        cap INTEGER NOT NULL, digest_at TEXT, PRIMARY KEY (channel_id, date));
      CREATE TABLE channel_digest (
        channel_id TEXT NOT NULL, notification_id TEXT NOT NULL, queued_at TEXT NOT NULL, PRIMARY KEY (channel_id, notification_id));`,
-    // 받기 offset 이 어느 봇 것인지(봇 번호 = 토큰 앞 숫자, 공개 값 — 비밀 부분은 남기지 않는다).
+    // 받기 offset 이 어느 봇 것인지(봇 번호 = 토큰 앞 숫자, 공개 값 - 비밀 부분은 남기지 않는다).
     "ALTER TABLE channels ADD COLUMN poll_bot TEXT",
   ]);
 }
@@ -109,7 +109,7 @@ export function listChannels(app: App, o: { enabledOnly?: boolean; kind?: Channe
 
 // ── 입력 검사 ──
 
-/** 비밀 환경변수 이름 — Orbit 이 읽는 비밀은 ORBIT_ 로 시작하는 대문자 이름뿐이다(runner/secrets.ts readSecret 과 같은 규칙). */
+/** 비밀 환경변수 이름 - Orbit 이 읽는 비밀은 ORBIT_ 로 시작하는 대문자 이름뿐이다(runner/secrets.ts readSecret 과 같은 규칙). */
 const SECRET_ENV = /^ORBIT_[A-Z0-9_]{1,60}$/;
 
 function secretEnvOf(v: unknown): string | null {
@@ -118,7 +118,7 @@ function secretEnvOf(v: unknown): string | null {
   return v;
 }
 
-/** 사용자가 적은 주소 — http(s) 만, 사용자·비밀번호 칸 없음, 500자 이하. allowPlainHttp 를 주면 평문 http 규칙(core/url.ts)도 본다. */
+/** 사용자가 적은 주소 - http(s) 만, 사용자·비밀번호 칸 없음, 500자 이하. allowPlainHttp 를 주면 평문 http 규칙(core/url.ts)도 본다. */
 export function httpUrl(v: unknown, what: string, allowPlainHttp?: boolean): string {
   const s = text(v, what, { max: 500 });
   let u: URL;
@@ -142,7 +142,7 @@ const CONFIG_KEYS: Readonly<Record<ChannelKind, readonly string[]>> = {
 };
 
 /**
- * 설정을 엄격히 읽는다. 주소(webhook url·telegram apiBase)는 새로 적을 때만 평문 http 규칙으로 막는다 — 고치기에서 주소가 그대로면
+ * 설정을 엄격히 읽는다. 주소(webhook url·telegram apiBase)는 새로 적을 때만 평문 http 규칙으로 막는다 - 고치기에서 주소가 그대로면
  * (예: 상한만 바꿈·허용 끄기) 다시 막지 않고 보낼 때 다시 본다(그때 막히면 failed + 이유, 화면에 "막힘"). prev 는 지금 설정(고치기일 때).
  */
 function configOf(kind: ChannelKind, v: unknown, prev?: ChannelConfig): ChannelConfig {
@@ -156,7 +156,7 @@ function configOf(kind: ChannelKind, v: unknown, prev?: ChannelConfig): ChannelC
   if (c.allowPlainHttp !== undefined && c.allowPlainHttp !== null && typeof c.allowPlainHttp !== "boolean") throw new OrbitError("BAD_INPUT", "평문 http 허용(allowPlainHttp)은 참·거짓이어야 해요");
   const plain = c.allowPlainHttp === true;
   if (plain) out.allowPlainHttp = true;
-  /** 새로 적은 주소만 평문 규칙을 본다(고치기에서 그대로면 undefined — 보낼 때 본다). */
+  /** 새로 적은 주소만 평문 규칙을 본다(고치기에서 그대로면 undefined - 보낼 때 본다). */
   const rule = (now: unknown, before: string | undefined): boolean | undefined => (prev !== undefined && now === before ? undefined : plain);
   if (kind === "webhook") out.url = httpUrl(c.url, "webhook 주소", rule(c.url, prev?.url));
   if (kind === "telegram") {
@@ -244,7 +244,7 @@ export function updateChannel(app: App, id: string, p: ChannelPatch, actor: stri
       "UPDATE channels SET name = ?, config = ?, secret_env = ?, enabled = ?, allow_list = ?, updated_at = ? WHERE id = ?",
       name, JSON.stringify(config), secretEnv, enabled ? 1 : 0, JSON.stringify(allowList), app.now().toISOString(), id,
     );
-    // 감사에는 바꾼 칸 이름과 켜짐·허용 사용자 수만 — 설정 값은 남기지 않는다.
+    // 감사에는 바꾼 칸 이름과 켜짐·허용 사용자 수만 - 설정 값은 남기지 않는다.
     audit(app, actor, "channel.update", id, {
       fields: Object.keys(p).filter((k) => (p as Record<string, unknown>)[k] !== undefined),
       enabled,
@@ -279,7 +279,7 @@ export function secretPresent(app: App, ch: Channel): boolean {
   }
 }
 
-/** 창구 비밀 값을 읽는다. 없으면 null — 부르는 쪽이 failed("비밀 환경변수 없음")로 남긴다. */
+/** 창구 비밀 값을 읽는다. 없으면 null - 부르는 쪽이 failed("비밀 환경변수 없음")로 남긴다. */
 export function secretOf(app: App, ch: Pick<Channel, "secretEnv">): string | null {
   if (ch.secretEnv === null) return null;
   try {
@@ -297,7 +297,7 @@ export function channelSecretValues(app: App): string[] {
 }
 
 /**
- * 이 창구가 보내는 곳의 평문 http 상태 — 목록·CLI 에 "평문 http(허용됨)"·"막힘(보내지 않음)"을 보인다. 주소 글은 돌려주지 않는다.
+ * 이 창구가 보내는 곳의 평문 http 상태 - 목록·CLI 에 "평문 http(허용됨)"·"막힘(보내지 않음)"을 보인다. 주소 글은 돌려주지 않는다.
  * Slack 은 주소가 비밀이라 값이 있을 때만 스킴을 본다(값은 내보내지 않는다). 모르면 null.
  */
 export function channelPlainHttp(app: App, ch: Channel): PlainHttp | null {
@@ -308,7 +308,7 @@ export function channelPlainHttp(app: App, ch: Channel): PlainHttp | null {
   return v === null ? null : plainHttpOfText(v, allow);
 }
 
-// ── 주의력 예산(D-019) — 창구마다 UTC 하루 비긴급 상한. 넘으면 묶음 대기열에 쌓고 틱에 한 통으로 요약한다. ──
+// ── 주의력 예산(D-019) - 창구마다 UTC 하루 비긴급 상한. 넘으면 묶음 대기열에 쌓고 틱에 한 통으로 요약한다. ──
 
 export const utcDate = (d: Date): string => d.toISOString().slice(0, 10);
 
@@ -358,7 +358,7 @@ export function isQueued(app: App, channelId: string, notificationId: string): b
 }
 
 /**
- * 오늘 아직 묶음을 안 보냈으면 대기열을 통째로 가져가고(지운다) 오늘 묶음 보냄으로 적는다 — 한 덩어리라 겹친 틱이 두 번 보내지 않는다.
+ * 오늘 아직 묶음을 안 보냈으면 대기열을 통째로 가져가고(지운다) 오늘 묶음 보냄으로 적는다 - 한 덩어리라 겹친 틱이 두 번 보내지 않는다.
  * 묶음은 창구마다 하루 한 통이다(D-019 "비긴급 소식은 하루 한 번 묶어"). 그 뒤 넘친 것은 다음 날 첫 틱의 묶음으로 간다.
  */
 export function claimDigest(app: App, ch: Channel): string[] {
@@ -387,7 +387,7 @@ export function setPollState(app: App, id: string, s: { offset?: number; error: 
 }
 
 /**
- * 이번 받기에 쓸 offset. 토큰이 다른 봇 것으로 바뀌었으면(봇 번호가 다르면) 0 부터 다시 — 옛 봇의 큰 번호가 새 봇의 버튼을 영영 가리지 않게.
+ * 이번 받기에 쓸 offset. 토큰이 다른 봇 것으로 바뀌었으면(봇 번호가 다르면) 0 부터 다시 - 옛 봇의 큰 번호가 새 봇의 버튼을 영영 가리지 않게.
  * 봇 번호는 토큰의 ":" 앞 숫자(봇 사용자 id, 공개 값)뿐이다.
  */
 export function pollOffsetFor(app: App, id: string, bot: string): number {

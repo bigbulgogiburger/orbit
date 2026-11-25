@@ -1,4 +1,4 @@
-// 로컬 웹 서버 보안 시험 — 막혀야 하는 요청이 실제로 막히는지: Host(DNS rebinding)·세션·한 번 쓰는 로그인 토큰·CSRF·Origin·
+// 로컬 웹 서버 보안 시험 - 막혀야 하는 요청이 실제로 막히는지: Host(DNS rebinding)·세션·한 번 쓰는 로그인 토큰·CSRF·Origin·
 // Sec-Fetch-Site·JSON 아닌 본문·큰 본문·배열 본문·정적 경로 탈출·숨김 파일·보안 머리·/healthz 의 노출 범위.
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -148,7 +148,7 @@ test("세션: 12시간 무활동이면 끝나 401 이고, 그 안에 쓰면 이�
   c.advance(12 * 3600_000 + 1_000);
   assert.equal((await busy.post("/api/projects", { name: "late" })).status, 401, "무활동 세션으로 변경 요청이 통과했다");
   assert.equal(listProjects(app).some((p) => p.name === "late"), false);
-  // 시계가 거꾸로 가면 무활동을 잴 수 없다 — 세션을 끝낸다(다시 로그인)
+  // 시계가 거꾸로 가면 무활동을 잴 수 없다 - 세션을 끝낸다(다시 로그인)
   const back = client(ws, await login(app, ws, owner.id));
   c.advance(-24 * 3600_000);
   assert.equal((await back.get("/api/session")).status, 401, "시계가 거꾸로 갔는데 세션이 이어졌다");
@@ -299,7 +299,7 @@ test("정적 파일: 경로 탈출(%2e%2e·..%2f·역슬래시)·숨김 파일(.
   const spa = await call(ws.port, "/projects/abc");
   assert.equal(spa.status, 200, "SPA 길은 index.html 이어야 한다");
   assert.equal(spa.text, index.text);
-  // 풀지 않은 %2e 는 점이 아니다 — 확장자 없는 길은 SPA 로 index.html 을 줄 뿐 다른 파일을 내주지 않는다.
+  // 풀지 않은 %2e 는 점이 아니다 - 확장자 없는 길은 SPA 로 index.html 을 줄 뿐 다른 파일을 내주지 않는다.
   for (const p of ["/%2egit/config", "/%2eenv", "/%2e%2e%2f%2e%2e%2fWindows%2fwin"]) {
     const r = await call(ws.port, p);
     assert.ok(r.status === 404 || (r.status === 200 && r.text === index.text), `${p} → ${r.status} 가 index.html 이 아닌 내용을 냈다`);

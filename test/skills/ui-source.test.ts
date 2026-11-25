@@ -1,4 +1,4 @@
-// 화면 소스 시험(ORB-30) — 스킬 끄기 버튼은 확인창을 연 순간의 상태를 얼려 보내고 바뀌면 막는다,
+// 화면 소스 시험(ORB-30) - 스킬 끄기 버튼은 확인창을 연 순간의 상태를 얼려 보내고 바뀌면 막는다,
 // 인계 문서는 글 칸에 불러온 판의 id 를 baseId 로 보낸다(그 사이 생긴 새 판을 조용히 덮지 않게). 반례는 그 장치를 뺀 사본.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -83,7 +83,7 @@ test("reject: ORB133-fix1 잘림 경고와 채점 제외·별도 건수를 화�
   for (const piece of ['cell.outputTruncated && <Notice', '잘림 -', '채점에서 제외', '잘림 {s.truncated}칸']) assert.equal(visible(src.replaceAll(piece, "")), false, piece);
 });
 
-// ── ORB-263 — 거절을 적용한 제안은 '거절됨'·꺼짐 탭, 카드 표지는 답과 함께 ──
+// ── ORB-263 - 거절을 적용한 제안은 '거절됨'·꺼짐 탭, 카드 표지는 답과 함께 ──
 import { cardBadge, rejectedSkill, skillStateOf, skillTabOf } from "../../ui/src/lib/skills.ts";
 test("ORB-263 거절 적용 → '✕ 거절됨'·꺼짐 탭(옛 '제안' 줄도) · 카드 표지는 '거절했어요'(초록 아님) · 거두기 없음", () => {
   const card = (answer: string | null, status = "applied") => ({ status, answer });
@@ -99,10 +99,10 @@ test("ORB-263 거절 적용 → '✕ 거절됨'·꺼짐 탭(옛 '제안' 줄도)
   const page = read("ui/src/pages/skills.tsx");
   assert.match(page, /const by = \(st: SkillStatus\) => q\.data\?\.skills\.filter\(\(s\) => skillTabOf\(s\) === st\)/);
   assert.match(page, /\{state === "rejected" && \(/); assert.match(page, /\{REJECTED_NOTE\}/);
-  assert.match(page, /s\.status !== "retired" && state !== "rejected" && \(/, "거절된 옛 제안에 거두기 단추");
+  assert.match(page, /s\.status !== "retired" && state !== "rejected" && \(/, "거절된 옛 제안에 거두기 버튼");
   assert.match(page, /\{badge \? <Tone tone=\{badge\.tone\}/);
 });
-// ── ORB-264 — 만들기 대화: 멈춤 표지·보낸 글 남기기·답한 질문 기록·목록 이름·닫기 확인창 ──
+// ── ORB-264 - 만들기 대화: 멈춤 표지·보낸 글 남기기·답한 질문 기록·목록 이름·닫기 확인창 ──
 test("ORB-264 멈춘 턴은 '멈춤'(옛 줄 포함), 모양 거절만 '답 거절'", () => {
   assert.equal(chatTag({ role: "assistant", text: "멈췄어요", stopped: true }), " · 멈춤");
   assert.equal(chatTag({ role: "assistant", text: "사람 또는 데몬이 중단했다", rejected: true }), " · 멈춤");

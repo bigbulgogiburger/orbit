@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 성능 측정 — node bin/perf.mjs <홈> <라벨> [--reps 10] [--skip-start] [--only 구간,구간]
+// 성능 측정 - node bin/perf.mjs <홈> <라벨> [--reps 10] [--skip-start] [--only 구간,구간]
 // 실제 데몬(측정 홈)과 헤드리스 Edge 로 잰다. 결과: runs/perf/<라벨>.json
 // 구간: start(데몬 시작→응답) · load(첫 화면: 캐시 없음/있음) · nav(화면 전환·화면별 API) · api(주소별 응답 p50·p95) · sse(다시 읽기 요청 수) · idle(홈 유휴) · bundle(번들 크기)
 // 주의: 헤드리스 Edge(그래픽 가속 없음)라 유휴 CPU·그리기 시간은 실제 창의 대용값이다. 측정 중에는 다른 레인·게이트를 돌리지 않는다.
@@ -56,7 +56,7 @@ await drv("start", "1280", "800");
 await drv("goto", brokerLogin(home));
 await sleep(1500);
 
-// ── load: 첫 화면(홈) 다시 읽기 — 캐시 없음 / 있음 ──
+// ── load: 첫 화면(홈) 다시 읽기 - 캐시 없음 / 있음 ──
 const loadOnce = async () => {
   await drv("reload");
   await sleep(600);
@@ -83,7 +83,7 @@ if (want("load")) {
   save();
 }
 
-// ── nav: 화면 전환(해시 길) — 전환 → 가라앉기까지, 그 사이 API 요청 ──
+// ── nav: 화면 전환(해시 길) - 전환 → 가라앉기까지, 그 사이 API 요청 ──
 const ROUTES = ["#/", "#/approvals", "#/projects", "#/work", "#/goals", "#/sism", "#/trackers", "#/observe", "#/org", "#/runs", "#/heartbeat", "#/brains", "#/memory", "#/skills", "#/settings", "#/budget", "#/exec", "#/channels"];
 const apiSeen = new Map();
 const goRoute = async (hash) => ev(`(async () => {
@@ -163,7 +163,7 @@ if (want("sse")) {
   save();
 }
 
-// ── idle: 홈을 띄워 두고 30초 — 렌더러 일 시간·요청 수·데몬 CPU ──
+// ── idle: 홈을 띄워 두고 30초 - 렌더러 일 시간·요청 수·데몬 CPU ──
 if (want("idle")) {
   await goRoute("#/"); await sleep(2000);
   await drv("cdp", "Performance.enable");

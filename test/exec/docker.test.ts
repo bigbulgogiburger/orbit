@@ -1,6 +1,6 @@
-// docker 실행 장소의 남은 한계(#41) — PATH 의 가짜 docker(fake-exec.mjs)로.
+// docker 실행 장소의 남은 한계(#41) - PATH 의 가짜 docker(fake-exec.mjs)로.
 //  · .git 이 아예 없는 작업공간(리뷰·스킬 요약의 빈 임시 폴더)도 두뇌는 돈다(.git 마운트 없이). 끝난 뒤 .git 이 새로 생겼으면 결과를 믿지 않는다.
-//  · 두뇌 네트워크(brainNetwork): 기본 none, bridge 면 두뇌 컨테이너만 바깥에 — 모델 키는 두뇌에게 허락한(envAllow) 것만 안으로. 검사는 늘 none·키 없음.
+//  · 두뇌 네트워크(brainNetwork): 기본 none, bridge 면 두뇌 컨테이너만 바깥에 - 모델 키는 두뇌에게 허락한(envAllow) 것만 안으로. 검사는 늘 none·키 없음.
 //  · context: 엔진을 늘 --context 로 못 박는다(없으면 default). 설정한 context 가 원격 엔진이면 두뇌·검사 모두 HOLD(이 PC 작업공간을 붙일 수 없다).
 //  · 검진: bridge 는 "두뇌가 네트워크에 나감" 경고, 데몬 환경의 DOCKER_HOST 는 넘기지 않는다고 알림, 원격 context 는 사용 불가. ssh 검진은 원격에 실제로 닿는지 본다.
 import assert from "node:assert/strict";
@@ -92,7 +92,7 @@ test("reject: .git 이 없던 작업공간에 컨테이너가 .git 을 만들면
   const r = await runBrain(app, brain({}), { prompt: "MODE=ok", cwd: empty });
   assert.equal(mustHold(r), true, "컨테이너가 .git 을 심었는데 결과를 받았다");
   assert.match(r.error ?? "", /\.git 이 새로 생겼어요/);
-  // 검사 책상은 늘 worktree 다 — .git 이 없는 책상은 두뇌와 달리 넘기지 않는다.
+  // 검사 책상은 늘 worktree 다 - .git 이 없는 책상은 두뇌와 달리 넘기지 않는다.
   await assert.rejects(() => dockerCheckWrap(loc as Extract<ExecLocation, { kind: "docker" }>, {})({ run: "x", cwd: tmp("orbit-docker-nogit-") }), /\.git 이 없어/);
 });
 
@@ -188,8 +188,8 @@ test("reject: 원격 엔진 context(ssh://·tcp://·다른 PC 의 이름 있는 
     assert.equal(existsSync(join(work, "seen.json")), false, `${name}: 모델이 돌았다`);
   }
   assert.equal(dockerRuns(bin).length, 0, "원격 엔진에 컨테이너를 띄웠다");
-  // 검사: 감싸개의 prepare 가 HOLD 를 던진다 — 이 PC 로 넘어가 돌지도, 원격 엔진에서 빈 폴더를 검사하지도 않는다.
-  // prepare 를 건너뛰고 감싸개를 바로 써도(러너에 넘겨도) 첫 명령 전에 같은 확인으로 막힌다(#59 — fail-closed).
+  // 검사: 감싸개의 prepare 가 HOLD 를 던진다 - 이 PC 로 넘어가 돌지도, 원격 엔진에서 빈 폴더를 검사하지도 않는다.
+  // prepare 를 건너뛰고 감싸개를 바로 써도(러너에 넘겨도) 첫 명령 전에 같은 확인으로 막힌다(#59 - fail-closed).
   const { dir, head: base } = initRepo(projectFiles(tapScript({ pass: 3 })));
   git(dir, ["checkout", "-q", "-b", "feat"]);
   const head = commit(dir, { "f.txt": "f\n" }, "f");

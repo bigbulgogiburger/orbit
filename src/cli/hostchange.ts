@@ -1,5 +1,5 @@
-// orbit change — 바깥 변경(GitHub PR · GitLab MR)을 받아 이 PC 의 git 객체에 묶고, 호스트 보고를 출처별로 본다(ORB-5). 웹과 같은 함수·같은 규칙.
-// 받기·다시 읽기는 호스트에 읽기만 묻는다 — 알림·검사·리뷰·카드를 하나도 시작하지 않고, git 으로 받아 오지도 않는다(받을 명령은 글자로만 보인다).
+// orbit change - 바깥 변경(GitHub PR · GitLab MR)을 받아 이 PC 의 git 객체에 묶고, 호스트 보고를 출처별로 본다(ORB-5). 웹과 같은 함수·같은 규칙.
+// 받기·다시 읽기는 호스트에 읽기만 묻는다 - 알림·검사·리뷰·카드를 하나도 시작하지 않고, git 으로 받아 오지도 않는다(받을 명령은 글자로만 보인다).
 // 종료 코드: 0 끝남 · 1 규칙상 못 함 · 2 없는 대상·틀린 값·도구 없음 · 64 사용법.
 import { existsSync } from "node:fs";
 import { userInfo } from "node:os";
@@ -57,8 +57,8 @@ function detail(hc: HostChange): string {
 }
 
 /**
- * CLI 검사(orbit check run)의 바깥 코드 문 — 이 설정 폴더에 Orbit 기록(DB)이 있으면 사람이 받은 바깥 변경을 보고, 그 head 면 --trust-external <그 커밋> 이
- * 있어야 돈다(웹의 확인 창과 같은 문 — 커밋이 다르면 돌지 않는다). 기록이 없으면(검사 러너만 쓰는 PC) 받은 바깥 변경도 없다 — 새 기록을 만들지 않는다.
+ * CLI 검사(orbit check run)의 바깥 코드 문 - 이 설정 폴더에 Orbit 기록(DB)이 있으면 사람이 받은 바깥 변경을 보고, 그 head 면 --trust-external <그 커밋> 이
+ * 있어야 돈다(웹의 확인 창과 같은 문 - 커밋이 다르면 돌지 않는다). 기록이 없으면(검사 러너만 쓰는 PC) 받은 바깥 변경도 없다 - 새 기록을 만들지 않는다.
  */
 export function cliExternalFence(home: string, env: NodeJS.ProcessEnv, trust: string | null): { app?: App; admit?: (h: HeadRef) => Promise<{ code: "EXTERNAL_HEAD"; message: string } | null>; close: () => void } {
   if (!existsSync(join(home, DB_FILE))) return { close: () => {} };

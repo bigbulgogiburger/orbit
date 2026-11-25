@@ -1,4 +1,4 @@
-// ORB-324 — 풀린 모두 멈춤·예산 멈춤 긴급 알림이 홈 '막힘'에 남던 것, 빈 본문 알림의 종류 원값(heartbeat.estop), 지난 모두 멈춤을 지금 일처럼 말하던 스킬 시험 칸,
+// ORB-324 - 풀린 모두 멈춤·예산 멈춤 긴급 알림이 홈 '막힘'에 남던 것, 빈 본문 알림의 종류 원값(heartbeat.estop), 지난 모두 멈춤을 지금 일처럼 말하던 스킬 시험 칸,
 // 같은 이유를 두 번 보이던 모두 멈춤 보류 실행 줄, 시각 없이 겹쳐 보이던 진단 건너뜀 줄.
 // 막혀야 하는 것: 지금 켜진 모두 멈춤·열린 hard 사건은 그대로 '막힘'(숨기지 않는다), 모르는 종류의 긴급 알림도 그대로.
 import assert from "node:assert/strict";
@@ -86,7 +86,7 @@ test("ORB-324 ① 예산: 정책을 지우면 그 멈춤 알림이 '막힘'에�
   w.finish();
   const budgetBlocks = async () => (await w.blocked()).filter((i) => i.title.includes("예산 한도에 닿아"));
   assert.equal((await budgetBlocks()).length, 1);
-  // hard 사건이 열린 정책은 deleteBudget 이 거절한다(사건을 닫고 지우면 사건 쪽 판정으로도 빠진다) — 여기서는 정책 줄이 없어진 상태만 흉내 내 '정책 없음' 판정을 따로 잰다
+  // hard 사건이 열린 정책은 deleteBudget 이 거절한다(사건을 닫고 지우면 사건 쪽 판정으로도 빠진다) - 여기서는 정책 줄이 없어진 상태만 흉내 내 '정책 없음' 판정을 따로 잰다
   run(w.app.db, "DELETE FROM budgets WHERE id = ?", b2.id);
   assert.deepEqual(await budgetBlocks(), [], "지운 정책의 멈춤이 '막힘'에 남았다"); // GUARD:orb324-budget-gone
 
@@ -242,7 +242,7 @@ test("ORB-324 댓글 1 풀린 모두 멈춤: 대화 띠·실행 줄은 그때 �
   assert.deepEqual(runSteps(r, past, lifted), []);
   assert.equal(runSteps(r, runLine(r, true), owner).length, 1);
   assert.deepEqual(runSteps(r, runLine(r, true), viewer), []);
-  // 맡기기 입장 거절(Codex d1): 결과 'admission:ESTOP' · 이유는 코드 없는 문장 — 요약은 그대로, 이유만 그때 일로
+  // 맡기기 입장 거절(Codex d1): 결과 'admission:ESTOP' · 이유는 코드 없는 문장 - 요약은 그대로, 이유만 그때 일로
   const adm = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요", error: "모두 멈춤(ESTOP) 중이에요 - 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요", refs: {} };
   const admPast = runLine(adm, false);
   assert.equal(admPast.text, "시작 전 확인에서 멈췄어요. 이슈는 할 일로 남아요.");
@@ -255,7 +255,7 @@ test("ORB-324 댓글 1 풀린 모두 멈춤: 대화 띠·실행 줄은 그때 �
   assert.equal(candPast.reason, ESTOP_REASON_PAST);
   assert.equal(candPast.reasonCode, null);
 
-  // 화면 배선 — 대화 칸·실행 목록·홈 피드가 같은 맥락(usePermit().estop)을 쓴다
+  // 화면 배선 - 대화 칸·실행 목록·홈 피드가 같은 맥락(usePermit().estop)을 쓴다
   assert.match(src("web/attention.ts"), /estop: estopState\(app\.home\)\.on \}/);
   assert.match(ui("hooks/use-permit.ts"), /estop: \{ now: dir\.attention\?\.summary\.estop, canLift: whyNot\("owner", person, dir\.myRoles\) === null \}/);
   const chat = ui("components/clarify-chat.tsx");

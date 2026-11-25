@@ -1,5 +1,5 @@
-// 리뷰 2차 고침 fix2-GH(홈·첫 세팅·만들기 창) — H-1·PINT-3·H-7(일을 시작하는 방식·담당 역할 글), H-4(첫 세팅 끝 안내), H-5(담당 없음 줄), H-6(역할 원값 표지).
-// 진짜 create-dialogs.tsx·first-setup.tsx 를 esbuild 로 바꿔 vm 에서 그린다(React 없음) — 함수 컴포넌트는 펼쳐 그리고, 공용 부품은 이름만 남긴다.
+// 리뷰 2차 고침 fix2-GH(홈·첫 세팅·만들기 창) - H-1·PINT-3·H-7(일을 시작하는 방식·담당 역할 글), H-4(첫 세팅 끝 안내), H-5(담당 없음 줄), H-6(역할 원값 표지).
+// 진짜 create-dialogs.tsx·first-setup.tsx 를 esbuild 로 바꿔 vm 에서 그린다(React 없음) - 함수 컴포넌트는 펼쳐 그리고, 공용 부품은 이름만 남긴다.
 // 막혀야 하는 것: 서버가 하는 일과 다른 화면 글(바로 시작이 담당만 효과 있다고 하기·사람이 만든 이슈면 다 바로 시작한다고 하기·스위치가 꺼져도 담당이 이슈를 가져온다고 하기),
 // 모델·예산이 남았는데 '첫 세팅이 끝났어요', 프로젝트를 바꿨는데 처음 프로젝트 기준의 '담당이 없어요', 역할 값에 '원인 코드' 툴팁.
 import assert from "node:assert/strict";
@@ -25,7 +25,7 @@ function load(file: string, mocks: Record<string, unknown>, extra = "") {
   });
   return module.exports;
 }
-/** 그린 나무를 펼친다 — 함수 컴포넌트는 불러 그리고, 노드 목록으로. */
+/** 그린 나무를 펼친다 - 함수 컴포넌트는 불러 그리고, 노드 목록으로. */
 function flat(v: any, out: Node[] = []): Node[] {
   if (Array.isArray(v)) { v.forEach((x) => flat(x, out)); return out; }
   if (!v || typeof v !== "object" || !("children" in v)) return out;
@@ -78,7 +78,7 @@ test("리뷰 H-1·PINT-3·H-7 화면 글이 서버 사실과 같다 - 짧은 해
   }
 });
 
-test("ORB-402 좁은 에이전트 양식에서 만들기가 꺼진 이유와 제출 단추가 붙는다", () => {
+test("ORB-402 좁은 에이전트 양식에서 만들기가 꺼진 이유와 제출 버튼이 붙는다", () => {
   const { SpecForm } = load("components/spec-form.tsx", {
     react: { useId: () => "form", useState: (v: unknown) => [typeof v === "function" ? v() : v, () => {}], useRef: (current: unknown) => ({ current }) },
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },

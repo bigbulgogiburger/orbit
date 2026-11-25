@@ -42,7 +42,7 @@ test("스킬 개요와 기술 정보는 같은 카드에 남고 해시와 파일
   assert.match(body, /whitespace-nowrap/);
 });
 
-test("모두 멈춤 풀기는 전체 owner에게만 단추 아래 이유와 함께 보이며 버튼 상태를 바꾸지 않아요", () => {
+test("모두 멈춤 풀기는 전체 owner에게만 버튼 아래 이유와 함께 보이며 버튼 상태를 바꾸지 않아요", () => {
   const one = ui("components/one-act.tsx");
   assert.match(one, /<Why id=\{reasonId\} why=\{activeReason\} className="text-sm text-foreground" \/>/);
   for (const p of ["pages/repo.tsx", "components/approval-decision.tsx"]) {

@@ -1,4 +1,4 @@
-// Orbit 로고 — 가운데 행성과 그 둘레를 도는 작은 위성.
+// Orbit 로고 - 가운데 행성과 그 둘레를 도는 작은 위성.
 import { cn } from "cn";
 
 export function OrbitLogo({ size = 28, className }: { size?: number; className?: string }) {

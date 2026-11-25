@@ -37,9 +37,9 @@ export type Directory = {
   workCounts?: { open: number; blocked: number; monitoring: number } | undefined;
   monitoringWork?: WorkItem[] | undefined;
   /**
-   * 읽는 중과 못 읽음을 가르는 값(ORB-363) — 데이터가 undefined·[] 인 것만으로는 "읽는 중"·"못 읽음"·"0건"을 구별할 수 없어서.
+   * 읽는 중과 못 읽음을 가르는 값(ORB-363) - 데이터가 undefined·[] 인 것만으로는 "읽는 중"·"못 읽음"·"0건"을 구별할 수 없어서.
    * attentionError·monitoringError: 아직 받은 데이터 없이 실패했으면 그 오류(데이터가 있으면 보던 값을 그대로 두고 null).
-   * workLoaded: 이슈 목록(/api/work)을 한 번이라도 받았으면 true — false 면 work 가 [] 여도 "이슈 0"이 아니다. 옛 사본이 이 칸을 안 주면(undefined) 모름으로 읽는다.
+   * workLoaded: 이슈 목록(/api/work)을 한 번이라도 받았으면 true - false 면 work 가 [] 여도 "이슈 0"이 아니다. 옛 사본이 이 칸을 안 주면(undefined) 모름으로 읽는다.
    */
   attentionError?: Error | null;
   /** 보던 목록은 있는데 가장 최근 읽기가 실패했다 - 목록이 낡았을 수 있다(상세 화면의 상태 띠는 이것도 '확인 못 함'으로 말한다). */
@@ -73,7 +73,7 @@ export function DirectoryProvider({ children }: { children: ReactNode }) {
   const approvals = useApi<{ approvals: Approval[] }>("/api/approvals?status=open&status=answered");
   const work = useApi<{ items: WorkItem[]; counts?: { open: number; blocked: number; monitoring: number } }>("/api/work");
   const monitoringWork = useApi<{ items: WorkItem[] }>("/api/work?monitoring=1&status=backlog&status=todo&status=in_progress&status=in_review&status=blocked");
-  // 내 역할은 이 탭의 사람 것일 때만 받는다(묶음 1) — 다른 탭의 새 로그인(새 쿠키)으로 읽힌 역할은 버리고 세션을 다시 확인한다.
+  // 내 역할은 이 탭의 사람 것일 때만 받는다(묶음 1) - 다른 탭의 새 로그인(새 쿠키)으로 읽힌 역할은 버리고 세션을 다시 확인한다.
   const me = useStore(sessionStore)?.person.id ?? null;
   const sessionChanged = useStore(sessionChangeStore) !== null;
   const heldRoles = useRef<Record<string, string> | null>(null);

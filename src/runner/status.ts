@@ -23,7 +23,7 @@ export const STATUS_LABEL: Readonly<Record<StatusState, string>> = {
   STALE: "[오래됨]",
 };
 
-/** 문장 속 검사 이름 — 꺾쇠 표지([통과]) 없이 낱말만(ORB-327). 실행 요약·알림·출처별 근거처럼 글 안에 넣을 때 쓴다. */
+/** 문장 속 검사 이름 - 꺾쇠 표지([통과]) 없이 낱말만(ORB-327). 실행 요약·알림·출처별 근거처럼 글 안에 넣을 때 쓴다. */
 export const STATUS_NAME: Readonly<Record<StatusState, string>> = {
   PASS: "통과",
   HOLD: "보류",
@@ -56,7 +56,7 @@ export function statusOf(receipts: readonly CheckReceipt[], current: Current): S
           ? make("PASS", { receiptId: latest.id })
           : make("HOLD", { receiptId: latest.id, reasons: verdict.reasons });
       case "failed":
-        // 실패 영수증의 '통과 증거 없음'(NO_EVIDENCE)은 실패 자체를 다시 말할 뿐 — '실패 (NO_EVIDENCE)'처럼 증거가 없는 것으로 읽히지 않게 뺀다(ORB-318 T036).
+        // 실패 영수증의 '통과 증거 없음'(NO_EVIDENCE)은 실패 자체를 다시 말할 뿐 - '실패 (NO_EVIDENCE)'처럼 증거가 없는 것으로 읽히지 않게 뺀다(ORB-318 T036).
         return make("FAILED", { receiptId: latest.id, reasons: verdict.reasons.filter((r) => r !== "NO_EVIDENCE") });
       case "unknown":
         return make("UNVERIFIED", { receiptId: latest.id, reasons: verdict.reasons });

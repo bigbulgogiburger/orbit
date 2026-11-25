@@ -1,8 +1,8 @@
-// 조사 고르기(ORB-293) — 이름·값 뒤의 '을/를·이/가·은/는·과/와·으로/로'를 끝 소리의 받침으로 고른다.
+// 조사 고르기(ORB-293) - 이름·값 뒤의 '을/를·이/가·은/는·과/와·으로/로'를 끝 소리의 받침으로 고른다.
 // 한글 끝 글자는 받침을 그대로, 영문·숫자로 끝나면 읽는 소리(Codex=코덱스·v5=오·origin=오리진·json=제이슨·고객사A=에이)로.
-// 화면(ui/src/lib/plain.ts)에 같은 규칙이 한 벌 더 있다 — 화면은 서버 소스를 가져오지 않으므로, 두 쪽이 같은 답을 내는지 시험이 본다.
+// 화면(ui/src/lib/plain.ts)에 같은 규칙이 한 벌 더 있다 - 화면은 서버 소스를 가져오지 않으므로, 두 쪽이 같은 답을 내는지 시험이 본다.
 
-/** 받침 번호(0 = 없음, 8 = ㄹ) — 한글 음절의 (코드 − 가) % 28 과 같은 번호. */
+/** 받침 번호(0 = 없음, 8 = ㄹ) - 한글 음절의 (코드 − 가) % 28 과 같은 번호. */
 const NONE = 0;
 const G = 1; // ㄱ
 const N = 4; // ㄴ
@@ -12,14 +12,14 @@ const B = 17; // ㅂ
 const S = 19; // ㅅ
 const NG = 21; // ㅇ
 
-/** 숫자 끝 소리 — 영·일·이·삼·사·오·육·칠·팔·구. */
+/** 숫자 끝 소리 - 영·일·이·삼·사·오·육·칠·팔·구. */
 const DIGIT = [NG, L, NONE, M, NONE, NONE, G, L, L, NONE];
-/** 알파벳 이름(대문자 줄임말·한 글자) — 엘·알 = ㄹ, 엠 = ㅁ, 엔 = ㄴ, 나머지는 받침 없음(에이·비·씨·…·엑스·제트). */
+/** 알파벳 이름(대문자 줄임말·한 글자) - 엘·알 = ㄹ, 엠 = ㅁ, 엔 = ㄴ, 나머지는 받침 없음(에이·비·씨·…·엑스·제트). */
 const LETTER: Readonly<Record<string, number>> = { l: L, r: L, m: M, n: N };
 /** 받침 규칙에 안 맞는 자주 쓰는 낱말. */
 const WORD: Readonly<Record<string, number>> = { hub: NONE, github: NONE, check: NONE, type: B };
 
-/** 숫자 묶음 끝 소리 — 끝의 0 개수로 십·백·천·만·억·조. */
+/** 숫자 묶음 끝 소리 - 끝의 0 개수로 십·백·천·만·억·조. */
 function numberFinal(digits: string): number {
   const t = digits.replace(/^0+(?=\d)/, "");
   if (/^0+$/.test(t)) return NG;
@@ -40,7 +40,7 @@ function wordFinal(word: string): number {
   if (last === "m") return M;
   if (last === "n") return N;
   if (last === "e") return prev === "l" ? L : prev === "m" ? M : prev === "n" ? N : NONE; // file·name·line
-  if (!"kcpbt".includes(last)) return NONE; // d·s·x·r·g·f·h·v·w·y·z·모음 — lead·Codex·server·policy
+  if (!"kcpbt".includes(last)) return NONE; // d·s·x·r·g·f·h·v·w·y·z·모음 - lead·Codex·server·policy
   // 짧은 모음 + k·c·p·b·t 는 받침(mac·web·git·app·lock), 자음 뒤는 없음(task·help·test). 겹모음 뒤는 몇 꼴만 받침(book·group·out·keep).
   const stem = prev === last || (last === "k" && prev === "c") ? w.slice(0, -2) : w.slice(0, -1);
   const v1 = stem.at(-1) ?? "";
@@ -49,7 +49,7 @@ function wordFinal(word: string): number {
   return last === "k" || last === "c" ? G : last === "t" ? S : B;
 }
 
-/** 끝 소리의 받침 번호 — 한글·영문·숫자로 끝나지 않으면(빈 글·기호·이모지·한자) null(모름). 끝의 따옴표·괄호·별표·마침표는 건너뛴다. */
+/** 끝 소리의 받침 번호 - 한글·영문·숫자로 끝나지 않으면(빈 글·기호·이모지·한자) null(모름). 끝의 따옴표·괄호·별표·마침표는 건너뛴다. */
 export function finalSound(text: string | null | undefined): number | null {
   const t = (text ?? "").replace(/[\s'"`’”)\]}」』>*.,!?:;~-]+$/u, "");
   const ch = t.at(-1);

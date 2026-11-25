@@ -47,7 +47,7 @@ test("오브 기분과 에이전트 상태 띠는 같은 규칙으로 말한다(
   // 상태 띠도 같은 함수를 같은 인자로 부른다(식을 두 벌 두거나 다른 목록을 넣으면 머리 기분과 다시 엇갈린다)
   assert.match(org, /\(i\.kind === "decide" \|\| i\.kind === "apply"\) && waitsOn\(a, i\)\)/);
   assert.doesNotMatch(org, /i\.by === `agent:\$\{a\.id\}`/, "상태 띠가 규칙을 따로 복제했다");
-  // 같은 동작은 한 이름 - 머리 단추와 상태 띠 단추·문장
+  // 같은 동작은 한 이름 - 머리 버튼과 상태 띠 버튼·문장
   assert.doesNotMatch(org, /다시 켜기|다시 켜면/, "멈춘 에이전트를 되살리는 동작의 이름이 둘이다");
   assert.match(org, /"멈춰 있어요\. 다시 시작하면 일을 맡을 수 있어요\."/);
 });
@@ -97,7 +97,7 @@ test("필수 표지: 공용 Field 의 '필수' 글은 빈 칸 안내의 칸 이�
   assert.match(ui("components/common.tsx"), /\{required && <span data-required-mark="" className="[^"]*">필수<\/span>\}/);
 });
 
-test("이슈 대화: 예시를 누르면 초점이 첫 말 칸으로 가고(단추 묶음이 사라져도 초점을 잃지 않는다), 접힌 칸 안에서는 제목을 두 번 그리지 않는다", () => {
+test("이슈 대화: 예시를 누르면 초점이 첫 말 칸으로 가고(버튼 묶음이 사라져도 초점을 잃지 않는다), 접힌 칸 안에서는 제목을 두 번 그리지 않는다", () => {
   const chat = ui("components/work-chat.tsx");
   assert.match(chat, /onClick=\{\(\) => \{ setText\(ex\); document\.getElementById\(firstId\)\?\.focus\(\); \}\}/);
   assert.match(chat, /<Textarea \{\.\.\.fieldAria\(firstId\)\}/, "초점을 옮길 칸의 id 가 firstId 가 아니다");
@@ -159,7 +159,7 @@ test("색 띠(Notice) 안의 글 링크는 띠의 글색 + 밑줄이다 - 브랜
   const common = ui("components/common.tsx");
   const notice = common.slice(common.indexOf("export function Notice("), common.indexOf("// ── 목록 줄·지금 상태 줄·칸·숫자"));
   assert.match(notice, /\[&_a:not\(\[data-slot\]\)\]:text-current \[&_a:not\(\[data-slot\]\)\]:underline/);
-  // 띠의 단추 자리(action)에는 걸지 않는다 - 글 칸에만
+  // 띠의 버튼 자리(action)에는 걸지 않는다 - 글 칸에만
   assert.doesNotMatch(notice, /shrink-0 self-center[^"]*\[&_a/);
 });
 

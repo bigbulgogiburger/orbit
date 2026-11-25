@@ -1,4 +1,4 @@
-// ORB-194 서버 쪽 — 실제 임시 저장소에서: 카드 화면의 효력과 머지 게이트의 효력이 같은가, 위임 후보 카드가 홈 "결정"에 오는가, 병합 기록이 그 head 에만 붙는가.
+// ORB-194 서버 쪽 - 실제 임시 저장소에서: 카드 화면의 효력과 머지 게이트의 효력이 같은가, 위임 후보 카드가 홈 "결정"에 오는가, 병합 기록이 그 head 에만 붙는가.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -144,7 +144,7 @@ test("ORB-194-B: 위임이 끝나면 후보 카드가 홈 결정에 세어지고
   assert.equal(a.counts.decide, 1, JSON.stringify(a.items));
   const item = a.items.find((i) => i.kind === "decide");
   assert.equal(item?.href, `#/projects/${w.project.id}/repos/${w.root}?head=${w.head}&base=${w.base}`);
-  // ORB-369 J6-1: 줄 제목은 해시가 아니라 "프로젝트·저장소 · 이슈 제목" — 어느 이슈의 결정인지 보인다. 가리키는 범위(href)는 위 그대로.
+  // ORB-369 J6-1: 줄 제목은 해시가 아니라 "프로젝트·저장소 · 이슈 제목" - 어느 이슈의 결정인지 보인다. 가리키는 범위(href)는 위 그대로.
   assert.ok(item?.title.endsWith(` · ${w.work.title}`), item?.title);
   assert.ok(!(item?.title ?? "").includes(w.head.slice(0, 7)) && !(item?.title ?? "").includes("위임 후보"), `제목이 해시뿐이다: ${item?.title}`);
   assert.deepEqual(await attentionAsync(w.app, w.owner), a);
@@ -308,7 +308,7 @@ test("ORB-194-C: 판정 값은 서버 판정 그대로다(응답에 기록이 �
 
 test("ORB-194-C: 대상 branch 에 들어 있어도 Orbit 이 그 head 를 합친 기록이 아니면 기록을 주지 않는다", async () => {
   const w = await mergedWorld();
-  // base 커밋은 main 에 들어 있지만(ALREADY_MERGED) 이 병합의 head 는 아니다 — 다른 병합의 commit·시각을 붙이면 안 된다.
+  // base 커밋은 main 에 들어 있지만(ALREADY_MERGED) 이 병합의 head 는 아니다 - 다른 병합의 commit·시각을 붙이면 안 된다.
   const g = (await w.own.get(`${w.url}?head=${w.s.base}&base=${w.s.base}`)).json as Merged;
   assert.ok(g.blockers.some((b) => b.code === "ALREADY_MERGED"), JSON.stringify(g.blockers));
   assert.equal(g.mergedRecord, null);

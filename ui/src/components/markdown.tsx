@@ -1,7 +1,7 @@
 import { cn } from "cn";
 import { inlineParts, parseMarkdown, type MarkdownBlock } from "@/lib/markdown";
 
-/** 굵게·인라인 코드만 해석한 글 — 모든 글자는 React 가 이스케이프한다(ORB-263·ORB-325 11). */
+/** 굵게·인라인 코드만 해석한 글 - 모든 글자는 React 가 이스케이프한다(ORB-263·ORB-325 11). */
 function inline(text: string) {
   const parts = inlineParts(text);
   if (parts.length === 1 && !parts[0]!.bold && !parts[0]!.code) return text; // 꾸밈이 없으면 글 그대로
@@ -20,7 +20,7 @@ function Blocks({ blocks }: { blocks: MarkdownBlock[] }) {
         </details>
       );
     if (b.kind === "heading") {
-      // 본문 머리글은 화면 제목(h1) 아래로 한 단 내린다 — 한 화면에 h1 이 둘이 되지 않게(ORB-263).
+      // 본문 머리글은 화면 제목(h1) 아래로 한 단 내린다 - 한 화면에 h1 이 둘이 되지 않게(ORB-263).
       const Heading = `h${Math.min(6, b.level + 1)}` as "h2";
       return <Heading key={i} className="mt-4 font-semibold first:mt-0">{inline(b.text)}</Heading>;
     }

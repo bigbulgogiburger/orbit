@@ -1,4 +1,4 @@
-// ORB-236 — 새 일감(관측 에러·만들기 대화)을 스위치를 켠 트래커에도 이슈로 만든다. 모든 바깥 요청은 127.0.0.1 모의 서버로만.
+// ORB-236 - 새 일감(관측 에러·만들기 대화)을 스위치를 켠 트래커에도 이슈로 만든다. 모든 바깥 요청은 127.0.0.1 모의 서버로만.
 // 보내는 글은 요약과 Orbit 링크만(로그 조각·비밀 없음), 실패해도 Orbit 일감은 있고 이유가 보이며, 내보낸 이슈는 다시 들여오지 않는다.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -31,7 +31,7 @@ const mocks: Mock[] = [];
 const apps: ReturnType<typeof trackerApp>[] = [];
 const nativeFetch = globalThis.fetch;
 let githubBase = "";
-/** 이 PC 밖 평문 http 주소로 나간 요청(나가면 안 됨) — 실제로 보내지 않고 적기만 한다. */
+/** 이 PC 밖 평문 http 주소로 나간 요청(나가면 안 됨) - 실제로 보내지 않고 적기만 한다. */
 const plainSends: string[] = [];
 before(() => {
   globalThis.fetch = (input, init) => {
@@ -45,7 +45,7 @@ before(() => {
 after(async () => { globalThis.fetch = nativeFetch; for (const m of mocks) await m.close(); for (const a of apps) a.db.close(); cleanupAll(); });
 
 function appOf() { const a = trackerApp({ env }); a.vault = createMemoryVault(); ensureObserve(a); apps.push(a); return a; }
-/** Jira 모의 서버 — 계정·프로젝트 확인·검색(읽기)과 이슈 만들기(쓰기 하나). create 가 상태·본문을 정한다. */
+/** Jira 모의 서버 - 계정·프로젝트 확인·검색(읽기)과 이슈 만들기(쓰기 하나). create 가 상태·본문을 정한다. */
 async function jira(create: (s: Seen) => { status: number; body?: unknown } = () => ({ status: 201, body: { id: "10007", key: "EX-7", self: "x" } }), search: unknown[] = []) {
   const m = await gitlabMock((s) => {
     const path = new URL(s.url, "http://127.0.0.1").pathname;
@@ -94,7 +94,7 @@ test("ORB-236 스위치를 켠 Jira: 모니터링 에러 이슈가 생기면 Jir
   assert.match(description(p), /Orbit 을 띄운 PC 에서만/);
   const info = trackerInfoOfWork(a, workId);
   assert.deepEqual(info.exports.map((e) => [e.status, e.externalKey, e.url, e.reason]), [["created", "EX-7", `${m.base}/browse/EX-7`, null]]);
-  // 같은 사건이 다시 나면 같은 일감을 고칠 뿐 — 새 이슈를 만들지 않는다.
+  // 같은 사건이 다시 나면 같은 일감을 고칠 뿐 - 새 이슈를 만들지 않는다.
   assert.equal(incident(a, t.projectId), workId);
   await kick(a);
   assert.equal(posts(m).length, 1, "같은 사건이 다시 나서 Jira 이슈를 또 만들었다");
@@ -282,14 +282,14 @@ test("ORB-236 reject: 스위치를 끄면 아직 안 보낸 이슈는 보내지 
     exportNewWork(a, w.id, "chat");
     return w.id;
   }));
-  // ① 첫째는 커밋 즉시 집혀 인증을 읽는 중, 둘째는 대기 — 그 사이 사람이 끈다. 대기 줄은 그 순간 멈추고, 첫째도 바깥 요청 바로 앞에서 멈춘다.
+  // ① 첫째는 커밋 즉시 집혀 인증을 읽는 중, 둘째는 대기 - 그 사이 사람이 끈다. 대기 줄은 그 순간 멈추고, 첫째도 바깥 요청 바로 앞에서 멈춘다.
   const [w1, w2] = two();
   t = updateTracker(a, t.id, getTracker(a, t.id).version, { exportNew: false }, "test");
   assert.equal(trackerInfoOfWork(a, w2!).exports[0]!.status, "failed", "끈 순간 대기 줄을 멈추지 않았다");
   await kick(a);
   assert.equal(posts(m).length, 0, "끈 뒤에 보냈다");
   for (const w of [w1!, w2!]) assert.deepEqual([trackerInfoOfWork(a, w).exports[0]!.status, trackerInfoOfWork(a, w).exports[0]!.reason], ["failed", OFF_REASON]);
-  // ② 꺼짐이 대기 줄 정리 없이 보이는 경우(직접 꺼짐) — 보내기 직전 확인만으로 둘 다 막는다.
+  // ② 꺼짐이 대기 줄 정리 없이 보이는 경우(직접 꺼짐) - 보내기 직전 확인만으로 둘 다 막는다.
   t = updateTracker(a, t.id, getTracker(a, t.id).version, { exportNew: true }, "test");
   const [w3, w4] = two();
   run(a.db, "UPDATE trackers SET export_new = 0 WHERE id = ?", t.id);
@@ -312,7 +312,7 @@ test("ORB-236 reject: 이슈 만들기 응답이 오기 전에 가져오기가 �
   const row = (id: string, key: string, text: string) => ({ id, key, fields: { summary: key, description: adf(text), status: { statusCategory: { key: "new" } }, updated: "2026-11-15T00:00:00.000+0000", labels: [], assignee: null } });
   const m = await jira(undefined, [row("10009", "EX-9", markerOf(w.id)), row("10010", "EX-10", markerOf(stranger.id))]);
   run(a.db, "UPDATE trackers SET config = json_set(config, '$.baseUrl', ?) WHERE id = ?", m.base, t0.id);
-  // 보내던 중(번호는 아직 모름)인 줄 — 응답이 오기 전에 가져오기가 돈다.
+  // 보내던 중(번호는 아직 모름)인 줄 - 응답이 오기 전에 가져오기가 돈다.
   run(a.db, "INSERT INTO tracker_exports (work_item_id, tracker_id, kind, target_key, display, origin, status, at) VALUES (?, ?, 'jira', ?, 'EX', 'chat', 'sending', ?)", w.id, t0.id, `jira:${new URL(m.base).origin}`, a.now().toISOString());
   const before = listWork(a, { projectId: t0.projectId }).length;
   const r = await syncTracker(a, t0.id, "test");
@@ -502,7 +502,7 @@ test("ORB-236 reject: 보내기 줄이 끝나는 순간 들어온 이슈도 보�
   const m = await jira();
   const t = jiraTracker(a, m.base);
   let w = "";
-  const p = kick(a); // 빈 줄로 한 바퀴 — 끝나는 순간에 새 일감이 들어온다
+  const p = kick(a); // 빈 줄로 한 바퀴 - 끝나는 순간에 새 일감이 들어온다
   queueMicrotask(() => { w = tx(a.db, () => { const x = createWork(a, { projectId: t.projectId, title: "끝나는 순간", source: "local" }, "test"); exportNewWork(a, x.id, "chat"); return x.id; }); });
   await p;
   for (let i = 0; i < 100 && ["pending", "sending"].includes(trackerInfoOfWork(a, w).exports[0]!.status); i++) await new Promise((r) => setTimeout(r, 10));

@@ -1,4 +1,4 @@
-// SI/SM API — 고객사·SLA 정책(이 PC 전체 설정: owner 만), 프로젝트↔고객사(프로젝트 관리자), 요청·응답·공수·확정 카드(그 프로젝트의 결정 권한),
+// SI/SM API - 고객사·SLA 정책(이 PC 전체 설정: owner 만), 프로젝트↔고객사(프로젝트 관리자), 요청·응답·공수·확정 카드(그 프로젝트의 결정 권한),
 // 월간 보고서(읽기). 거절은 FORBIDDEN 이고 아무것도 바꾸지 않는다. 보기만 하는 사람(viewer)은 서버가 먼저 막는다.
 import type { App } from "../../core/app.ts";
 import { OrbitError, idOf, intIn, oneOfValue } from "../../core/errors.ts";
@@ -36,7 +36,7 @@ import { route } from "../router.ts";
 
 const MAX_VERSION = Number.MAX_SAFE_INTEGER;
 
-/** 고객사·SLA 정책은 이 PC 전체 설정이다 — 전체 owner 만 바꾼다. */
+/** 고객사·SLA 정책은 이 PC 전체 설정이다 - 전체 owner 만 바꾼다. */
 function mustOwner(person: Person): void {
   if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 고객사·SLA 정책을 바꿀 수 없어요 - 이 PC 의 owner 만 할 수 있어요`);
 }
@@ -150,7 +150,7 @@ route("POST", "/api/time-entries/:id/correct", ({ app, params, body, actor, pers
   mustOwnOrManage(app, person, e.projectId, [e.personId]);
   return correctTimeEntry(app, e.id, { minutes: body.minutes, date: body.date, note: body.note }, actor);
 });
-/** "공수 확정" 카드를 낸다 — 답·적용은 승인 카드 API(/api/approvals/:id/answer·apply)로. */
+/** "공수 확정" 카드를 낸다 - 답·적용은 승인 카드 API(/api/approvals/:id/answer·apply)로. */
 route("POST", "/api/sism/time-confirm", ({ app, body, actor, person }) => {
   const projectId = idOf(body.projectId, "프로젝트");
   mustApprove(app, person, projectId);

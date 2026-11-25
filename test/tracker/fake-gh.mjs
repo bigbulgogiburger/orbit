@@ -1,6 +1,6 @@
-// 가짜 gh(GitHub CLI) — 트래커 시험이 PATH 앞에 둔다. 첫 인자는 상태 폴더(감싸개 gh.cmd·gh 가 넣는다), 나머지가 gh 인자.
+// 가짜 gh(GitHub CLI) - 트래커 시험이 PATH 앞에 둔다. 첫 인자는 상태 폴더(감싸개 gh.cmd·gh 가 넣는다), 나머지가 gh 인자.
 // 상태 폴더의 state.json: { repos: { "owner/name": [ {number,title,body,labels:[{name}],updatedAt,url,state:"OPEN"|"CLOSED"} ] }, fail?: {code, stderr}, delays?: { "owner/name": 밀리초 },
-//   api?: { "repos/o/n/pulls/7": 본문 | {fail:{code, stderr}} } — 'gh api --method GET <경로> [-F k=v]…' 의 답(ORB-5). 없는 경로는 404 처럼 실패한다.
+//   api?: { "repos/o/n/pulls/7": 본문 | {fail:{code, stderr}} } - 'gh api --method GET <경로> [-F k=v]…' 의 답(ORB-5). 없는 경로는 404 처럼 실패한다.
 // 부를 때마다 calls.jsonl 에 {args, envKeys} 를 한 줄씩 남기고, 댓글은 comments.jsonl 에 {number, repo, body} 로 남긴다.
 import { appendFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,7 +23,7 @@ if (args[0] === "--version") {
   process.exit(0);
 }
 if (args[0] === "api") {
-  // 읽기만 허락한다 — --method GET 이 아니면 시험이 실패하게 크게 알린다.
+  // 읽기만 허락한다 - --method GET 이 아니면 시험이 실패하게 크게 알린다.
   if (flag("--method") !== "GET") {
     process.stderr.write(`fake gh: api 는 --method GET 만 ${args.join(" ")}\n`);
     process.exit(3);
@@ -43,7 +43,7 @@ if (args[0] === "api") {
 }
 const repo = flag("--repo");
 const issues = state.repos?.[repo] ?? [];
-// 느린 저장소 — 겹치는 틱을 재현할 때(state.delays["owner/name"] = 밀리초)
+// 느린 저장소 - 겹치는 틱을 재현할 때(state.delays["owner/name"] = 밀리초)
 if (state.delays?.[repo]) await new Promise((ok) => setTimeout(ok, state.delays[repo]));
 if (args[0] === "issue" && args[1] === "list") {
   const limit = Number(flag("--limit") ?? 30);

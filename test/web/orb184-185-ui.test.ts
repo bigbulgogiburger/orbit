@@ -1,5 +1,5 @@
 import { settingsFrame } from "../helpers/settings-frame.ts";
-// ORB-184·ORB-185 화면 시험 — 소스를 esbuild 로 바꿔 vm 에서 돌리고, 그린 JSX 트리(ActionButton 의 props 포함)를 직접 읽는다.
+// ORB-184·ORB-185 화면 시험 - 소스를 esbuild 로 바꿔 vm 에서 돌리고, 그린 JSX 트리(ActionButton 의 props 포함)를 직접 읽는다.
 // 데이터 훅·공용 부품은 가짜이고, 화면이 거는 조건(권한·종류·상태)은 진짜 소스다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -20,7 +20,7 @@ import * as clarifyLib from "../../ui/src/lib/clarify.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
 import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
 
-// vm 안에서 만든 배열·객체는 다른 realm 이라 deepStrictEqual 이 프로토타입 때문에 어긋난다 — JSON 으로 풀어 비교한다.
+// vm 안에서 만든 배열·객체는 다른 realm 이라 deepStrictEqual 이 프로토타입 때문에 어긋난다 - JSON 으로 풀어 비교한다.
 const eq = (actual: unknown, expected: unknown) => assert.deepStrictEqual(actual === undefined ? undefined : JSON.parse(JSON.stringify(actual)), expected);
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
@@ -59,8 +59,8 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
       if (name === "@/hooks/use-permit") return permitMock(mocks["@/lib/store"], mocks["@/hooks/use-directory"]);
       if (name === "@/lib/api") return fakeApi;
       if (name === "cn") return { cn: () => "" };
-      if (name === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
-      if (name === "@/lib/format") return format; // 시간 글(span 등)은 순수 함수 — 진짜를 쓴다(ORB-296)
+      if (name === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 - 진짜를 쓴다(ORB-251)
+      if (name === "@/lib/format") return format; // 시간 글(span 등)은 순수 함수 - 진짜를 쓴다(ORB-296)
       if (name === "@/lib/budget-view") return budgetView; // 한도 단위 변환(분↔밀리초)도 순수 함수(ORB-296)
       return loose(name);
     },
@@ -259,11 +259,11 @@ function watch(canManage: boolean, states: unknown[] = []) {
   return mod.WatchBranches({ p: { id: "p 1", watchBranches: ["main"] }, canManage, reload: () => {} });
 }
 
-test("ORB-243 프로젝트 화면 감시 branch: 관리자는 쉼표로 여럿 바꾸고 PATCH 로 보낸다 - 그대로·빈 값이면 단추 꺼짐", async () => {
+test("ORB-243 프로젝트 화면 감시 branch: 관리자는 쉼표로 여럿 바꾸고 PATCH 로 보낸다 - 그대로·빈 값이면 버튼 꺼짐", async () => {
   calls.length = 0;
   const same = watch(true);
   assert.equal(byType(same, "Input")[0]!.props.disabled, false);
-  assert.equal(buttons(same)[0]!.props.disabled, true, "바뀐 게 없는데 단추가 켜졌다");
+  assert.equal(buttons(same)[0]!.props.disabled, true, "바뀐 게 없는데 버튼이 켜졌다");
   assert.equal(buttons(watch(true, [" , "]))[0]!.props.disabled, true, "빈 목록을 보낼 수 있다");
   const b = buttons(watch(true, ["master, develop "]))[0]!;
   assert.equal(b.props.disabled, false);
@@ -271,7 +271,7 @@ test("ORB-243 프로젝트 화면 감시 branch: 관리자는 쉼표로 여럿 �
   eq(calls.at(-1), { method: "PATCH", path: "/api/projects/p%201", body: { watchBranches: ["master", "develop"] } });
 });
 
-test("ORB-243 reject: 관리 권한이 없으면 감시 branch 칸·단추가 꺼지고 이유가 보인다", () => {
+test("ORB-243 reject: 관리 권한이 없으면 감시 branch 칸·버튼이 꺼지고 이유가 보인다", () => {
   const tree = watch(false, ["master"]);
   assert.equal(byType(tree, "Input")[0]!.props.disabled, true);
   assert.equal(buttons(tree)[0]!.props.disabled, true);
@@ -286,7 +286,7 @@ test("ORB-243 위임 보류가 감시 branch 때문이면 프로젝트 화면 �
   eq(setupLib.parseWatchBranches(" main, ,develop"), ["main", "develop"]);
   // 맡기기 두 곳(일감 화면·일감 대화)이 같은 판정으로 길을 붙이고, 붙이기 알림은 지켜볼 가지를 보인다
   for (const f of ["pages/work.tsx", "components/work-chat.tsx"]) assert.match(readFileSync(new URL(`../../ui/src/${f}`, import.meta.url), "utf8").replaceAll("\r\n", "\n"), /watchHoldHref\(/, f);
-  // ORB-272: 붙이기 알림 글은 lib/setup.ts 의 attachToast 로 옮겼다(다시 붙이기와 가르려고) — 처음 붙였으면 여전히 지켜볼 가지를 보인다
+  // ORB-272: 붙이기 알림 글은 lib/setup.ts 의 attachToast 로 옮겼다(다시 붙이기와 가르려고) - 처음 붙였으면 여전히 지켜볼 가지를 보인다
   assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n"), /const t = attachToast\(p\);/);
   assert.match(setupLib.attachToast({ name: "shop", watchBranches: ["main"] }).text, /^붙였어요: shop - 감시 branch main$/);
 });
@@ -573,7 +573,7 @@ test("ORB-272 S004: 양식 탭도 프로젝트 기본은 '없음' - 말없이 �
     assert.equal(pid.value, "", `${role}: 양식 탭이 첫 프로젝트로 잡혔다`);
     assert.equal(JSON.stringify(pid.options![0]), JSON.stringify(["", role === "owner" ? "없음(전사)" : "프로젝트를 고르세요"]));
     assert.equal(f.fields.find((x) => x.name === "role")!.value, "lead", "시험 전제: 역할 기본은 담당");
-    // 두뇌는 목록에 있는 것으로 고른 채 프로젝트 판정만 본다(두뇌 빈 값 막기는 ORB-312 — orb195·orb312 시험)
+    // 두뇌는 목록에 있는 것으로 고른 채 프로젝트 판정만 본다(두뇌 빈 값 막기는 ORB-312 - orb195·orb312 시험)
     const brain = "fake";
     assert.match(f.blockWhy({ role: "lead", projectId: "", brain })!, /담당은 맡을 프로젝트를 골라야 해요/);
     assert.equal(f.blockWhy({ role: "lead", projectId: "p1", brain }), null);
@@ -583,7 +583,7 @@ test("ORB-272 S004: 양식 탭도 프로젝트 기본은 '없음' - 말없이 �
   assert.equal(agentForm("owner", { projectId: "p1" }).fields.find((x) => x.name === "projectId")!.value, "p1");
   // 설명 탭도 같은 기본(preset 없으면 '')
   assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n"), /<AgentBuilder\n\s+projectId=\{preset\.projectId \?\? ""\}/);
-  // 꺼진 이유는 단추 아래 한 줄로, Enter 로도 보내지 않는다
+  // 꺼진 이유는 버튼 아래 한 줄로, Enter 로도 보내지 않는다
   const sf = readFileSync(new URL("../../ui/src/components/spec-form.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(sf, /disabled=\{busy \|\| why !== null\} aria-describedby=/);
   assert.match(sf, /if \(pending\.current \|\| why !== null\) return;/);

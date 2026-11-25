@@ -1,4 +1,4 @@
-// 비동기 읽기 git(#55) — 쓰기는 종료·기록과의 경합을 막기 위해 동기 실행한다(#79 R3).
+// 비동기 읽기 git(#55) - 쓰기는 종료·기록과의 경합을 막기 위해 동기 실행한다(#79 R3).
 // 통과해야 하는 것: 비동기 git 도 동기 git 과 같은 환경 규칙(부모 비밀 안 넘김·fsmonitor 끔)·같은 결과(성공·실패·입력·없는 폴더)이고,
 // 도는 동안 이 스레드의 타이머가 먼저 돈다. 검사·리뷰의 상태 훑기·diff 는 비동기이며 결과(영수증·리뷰)는 그대로다.
 import assert from "node:assert/strict";
@@ -96,7 +96,7 @@ test("검사·리뷰의 무거운 읽기는 비동기, worktree 쓰기는 동기
   const home = tmp("orbit-home-");
   approveRepo({ home, repoDir: dir, now: new Date() });
   writeAgents(home, "clean");
-  // 저장소 맥락 읽기는 데몬이 일꾼 스레드에서 돌린다(readContextOff — 시험은 test/web/offload-context) — 여기서는 그 몫을 기록에서 뺀다.
+  // 저장소 맥락 읽기는 데몬이 일꾼 스레드에서 돌린다(readContextOff - 시험은 test/web/offload-context) - 여기서는 그 몫을 기록에서 뺀다.
   const offThread = async (o: ContextOptions) => {
     const saved = gitSpawns.sync;
     gitSpawns.sync = null;

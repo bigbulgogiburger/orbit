@@ -1,4 +1,4 @@
-// 월간 운영 보고서 — 숫자(건수·준수율·평균), UTC 달 경계, 확정 공수만 합계(미확정은 따로), 처리한 변경, 비용 원장 있음/없음, HTML·Markdown 이스케이프.
+// 월간 운영 보고서 - 숫자(건수·준수율·평균), UTC 달 경계, 확정 공수만 합계(미확정은 따로), 처리한 변경, 비용 원장 있음/없음, HTML·Markdown 이스케이프.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { startRun, endRun } from "../../src/org/runs.ts";
@@ -18,36 +18,36 @@ const to = (w: World, iso: string): void => {
 function october() {
   const w = world("2026-10-01T00:00:00.000Z");
   const req = (kind: string, priority: string, title: string) => submitRequest(w.app, { projectId: w.project.id, kind, priority, title }, "test").item;
-  // A: P1 장애 — 10분에 응답, 200분에 해결(둘 다 지킴)
+  // A: P1 장애 - 10분에 응답, 200분에 해결(둘 다 지킴)
   const a = req("incident", "P1", "결제 장애");
   complete(w.app, w.project.id, a.id, { clock: w.clock, respondAfterMin: 10, resolveAfterMin: 190 });
-  // B: P2 변경 — 90분에 응답(60분 놓침), 600분에 해결(480분 놓침)
+  // B: P2 변경 - 90분에 응답(60분 놓침), 600분에 해결(480분 놓침)
   to(w, "2026-10-02T00:00:00.000Z");
   const b = req("change", "P2", "화면 문구 변경");
   complete(w.app, w.project.id, b.id, { clock: w.clock, respondAfterMin: 90, resolveAfterMin: 510 });
-  // C: P3 문의 — 응답 없음(보고서 때는 두 기한 모두 넘김)
+  // C: P3 문의 - 응답 없음(보고서 때는 두 기한 모두 넘김)
   to(w, "2026-10-03T00:00:00.000Z");
   const c = req("inquiry", "P3", "계정 문의");
   // 실행 기록에 묶인 커밋·영수증(처리한 변경)
   const run = startRun(w.app, { kind: "manual", projectId: w.project.id, workItemId: b.id });
   endRun(w.app, run.id, { status: "succeeded", outcome: "done", refs: { receiptIds: ["rcpt-aaaa-0001"], cardIds: ["card-bbbb"], commit: "0123456789abcdef0123456789abcdef01234567" } });
-  // F: 정책이 없는 동안 받은 문의 — 기한 없음
+  // F: 정책이 없는 동안 받은 문의 - 기한 없음
   to(w, "2026-10-04T00:00:00.000Z");
   const cur = getCustomer(w.app, w.customer.id);
   updateCustomer(w.app, cur.id, cur.version, { slaPolicyId: null }, "test");
   const f = req("inquiry", "P3", "기한 없는 문의");
   updateCustomer(w.app, cur.id, cur.version + 1, { slaPolicyId: w.policy.id }, "test");
-  // D: 10월의 마지막 순간(UTC)에 받은 문의 — 취소
+  // D: 10월의 마지막 순간(UTC)에 받은 문의 - 취소
   to(w, "2026-10-31T23:59:59.000Z");
   const d = req("inquiry", "P4", "월말 문의");
   transitionWork(w.app, d.id, "cancelled", "test");
-  // E: 11월 첫 순간 — 10월 보고서에 들어가지 않는다
+  // E: 11월 첫 순간 - 10월 보고서에 들어가지 않는다
   to(w, "2026-11-01T00:00:00.000Z");
   const e = req("incident", "P1", "11월 장애");
   // 공수: 10월 120분 확정 + 30분 미확정
   addTimeEntry(w.app, { projectId: w.project.id, personId: w.approver.id, minutes: 120, date: "2026-10-15" }, "test");
   to(w, "2026-11-05T00:00:00.000Z");
-  // 승인자의 공수는 다른 사람(owner)이 확정한다 — 자기 확정 금지.
+  // 승인자의 공수는 다른 사람(owner)이 확정한다 - 자기 확정 금지.
   approveAndApply(w.app, requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test"), w.owner);
   addTimeEntry(w.app, { projectId: w.project.id, personId: w.approver.id, minutes: 30, date: "2026-10-16" }, "test");
   return { w, a, b, c, d, e, f };
@@ -125,7 +125,7 @@ test("reject: 비용 원장의 사용량 모름(토큰 칸 비어 있음)은 토
   const ins = w.app.db.prepare("INSERT INTO cost_events (run_id, project_id, usd, status, in_tok, out_tok, at) VALUES (?, ?, ?, ?, ?, ?, ?)");
   ins.run("r1", w.project.id, 1.5, "reported", 100, 50, "2026-10-10T00:00:00.000Z");
   ins.run("r2", w.project.id, null, "unpriced", null, null, "2026-10-11T00:00:00.000Z"); // 사용량 모름
-  ins.run("r3", w.project.id, null, "none", 0, 0, "2026-10-12T00:00:00.000Z"); // 두뇌를 부르지 않음 — 쓴 것 없음
+  ins.run("r3", w.project.id, null, "none", 0, 0, "2026-10-12T00:00:00.000Z"); // 두뇌를 부르지 않음 - 쓴 것 없음
   ins.run("r4", w.project.id, 2, "future-status", 10, 10, "2026-10-13T00:00:00.000Z"); // 이 보고서가 모르는 상태
   const r = monthlyReport(w.app, { customerId: w.customer.id, month: "2026-10" });
   const k = r.cost;

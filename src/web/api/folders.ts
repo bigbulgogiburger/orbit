@@ -1,4 +1,4 @@
-// 폴더 찾기 API(ORB-217) — 이 PC 의 폴더 이름은 개인 정보다. 전체 owner 만, 127.0.0.1 세션 안에서만.
+// 폴더 찾기 API(ORB-217) - 이 PC 의 폴더 이름은 개인 정보다. 전체 owner 만, 127.0.0.1 세션 안에서만.
 import { OrbitError } from "../../core/errors.ts";
 import { listFolders } from "../folders.ts";
 import { route } from "../router.ts";

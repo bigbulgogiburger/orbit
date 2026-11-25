@@ -26,7 +26,7 @@ function replaceGit(script: string): () => void {
 
 /**
  * 가짜 Git 이 분리된 손주를 띄운 채 기다리다가, 취소한 뒤 `parentExitsAfterCancel` 이면 스스로 끝난다.
- * POSIX 는 기존 종료 경계인 같은 프로세스 그룹에서 stdio 를 분리한다. Windows 는 부모 연결을 따라가는 taskkill /T 로 끊는다 —
+ * POSIX 는 기존 종료 경계인 같은 프로세스 그룹에서 stdio 를 분리한다. Windows 는 부모 연결을 따라가는 taskkill /T 로 끊는다 -
  * 읽기마다 작업 개체를 두지 않으므로(#176, 카드·게이트가 두 배 느려졌다) 부모가 먼저 끝난 뒤의 손주는 찾을 길이 없고, 그래서 늘 모름으로 남긴다.
  */
 async function treeCase(parentExitsAfterCancel: boolean, check: (live: number[], gitPid: number, confirmed: boolean) => void): Promise<void> {

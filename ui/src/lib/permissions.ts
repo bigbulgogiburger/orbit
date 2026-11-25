@@ -1,17 +1,17 @@
-// 권한 판단 한 곳(ORB-244) — "이 사람이 이 일을 할 수 있나"를 화면 어디서나 같은 표로 정한다.
+// 권한 판단 한 곳(ORB-244) - "이 사람이 이 일을 할 수 있나"를 화면 어디서나 같은 표로 정한다.
 // 서버 규칙(src/web/server.ts 의 viewer 막기, src/web/api/core.ts 의 mustOwner·mustApprove·mustManage)과 같은 뜻이다.
-// 표시용일 뿐이다 — 화면이 막아도 서버가 다시 검사한다(403 그대로). React 없는 순수 함수라 시험이 직접 부른다.
+// 표시용일 뿐이다 - 화면이 막아도 서버가 다시 검사한다(403 그대로). React 없는 순수 함수라 시험이 직접 부른다.
 
 export type PermPerson = { id: string; role: string };
-/** 로그인한 사람의 프로젝트 구성원 역할(projectId → owner·approver·viewer). 아직 못 읽었으면 null — 모름은 켜지 않는다. */
+/** 로그인한 사람의 프로젝트 구성원 역할(projectId → owner·approver·viewer). 아직 못 읽었으면 null - 모름은 켜지 않는다. */
 export type MyRoles = Readonly<Record<string, string>> | null | undefined;
 
 /**
  * - change: 무엇이든 바꾸기(전체 viewer 는 서버가 모두 막는다)
- * - owner: 이 PC 전체 설정(두뇌·사람·관측 원천…) — 전체 owner 만
- * - createProject: 빈 프로젝트 만들기 — viewer 가 아니면
- * - decide: 프로젝트의 결정·검사·일감(canApprove) — 전체 owner, 그 프로젝트의 owner·approver. 프로젝트가 없으면 전체 owner·approver
- * - manage: 프로젝트 설정·저장소 붙이기·에이전트(canManageProject) — 전체 owner, 그 프로젝트의 owner. 프로젝트가 없으면 전체 owner 만
+ * - owner: 이 PC 전체 설정(두뇌·사람·관측 원천…) - 전체 owner 만
+ * - createProject: 빈 프로젝트 만들기 - viewer 가 아니면
+ * - decide: 프로젝트의 결정·검사·일감(canApprove) - 전체 owner, 그 프로젝트의 owner·approver. 프로젝트가 없으면 전체 owner·approver
+ * - manage: 프로젝트 설정·저장소 붙이기·에이전트(canManageProject) - 전체 owner, 그 프로젝트의 owner. 프로젝트가 없으면 전체 owner 만
  */
 export type PermAction = "change" | "owner" | "createProject" | "decide" | "manage";
 
@@ -27,7 +27,7 @@ export const WHY_SIGNED_OUT = "로그인이 필요해요";
 
 /**
  * 할 수 있으면 null, 없으면 눈에 보일 이유 한 줄(누구에게 부탁할지까지).
- * 프로젝트 역할이 필요한데 아직 못 읽었으면 WHY_UNKNOWN — 모름을 가능으로 치지 않는다.
+ * 프로젝트 역할이 필요한데 아직 못 읽었으면 WHY_UNKNOWN - 모름을 가능으로 치지 않는다.
  */
 export function whyNot(action: PermAction, person: PermPerson | null | undefined, myRoles: MyRoles, projectId: string | null = null): string | null {
   if (person === null || person === undefined) return WHY_SIGNED_OUT;
@@ -59,7 +59,7 @@ export function allowedProjects(action: "decide" | "manage", person: PermPerson 
   return projectIds.filter((id) => whyNot(action, person, myRoles, id) === null);
 }
 
-/** 메뉴(위 막대 새로 만들기·⌘K)에 보일 만들기 항목 — 어느 한 곳에서라도 할 수 있어야 보인다. */
+/** 메뉴(위 막대 새로 만들기·⌘K)에 보일 만들기 항목 - 어느 한 곳에서라도 할 수 있어야 보인다. */
 export type CreateWhat = "work" | "repo" | "project" | "agent" | "goal" | "brain" | "person";
 export function canCreate(what: CreateWhat, person: PermPerson | null | undefined, myRoles: MyRoles, projectIds: readonly string[]): boolean {
   switch (what) {
@@ -79,8 +79,8 @@ export function canCreate(what: CreateWhat, person: PermPerson | null | undefine
   }
 }
 
-/** 승인 카드에 답할 수 있는 사람(서버 canAnswerApproval·mayManage 와 같은 뜻) — 카드에 늘 보인다. 종류를 모르면 결정 권한으로 읽는다. */
-// 역할 이름은 한국어 뜻을 앞에, 원래 역할(owner·approver)은 괄호로 — 설정 화면 역할표(labels PERSON_ROLE·MEMBER_ROLE)와 같은 말(ORB-296 S16)
+/** 승인 카드에 답할 수 있는 사람(서버 canAnswerApproval·mayManage 와 같은 뜻) - 카드에 늘 보인다. 종류를 모르면 결정 권한으로 읽는다. */
+// 역할 이름은 한국어 뜻을 앞에, 원래 역할(owner·approver)은 괄호로 - 설정 화면 역할표(labels PERSON_ROLE·MEMBER_ROLE)와 같은 말(ORB-296 S16)
 const WHOLE_OWNER = "전체 owner";
 const DECIDERS = "결정할 수 있는 사람(owner·approver)";
 export function answererText(answerBy: "approve" | "manage" | undefined, projectId: string | null): string {
@@ -88,13 +88,13 @@ export function answererText(answerBy: "approve" | "manage" | undefined, project
   return projectId === null ? DECIDERS : `이 프로젝트에서 ${DECIDERS}·${WHOLE_OWNER}`;
 }
 
-/** 적용할 수 있는 사람(서버 canApprove — 권한 넓히기만 전체 owner, applyRoleBlock). */
+/** 적용할 수 있는 사람(서버 canApprove - 권한 넓히기만 전체 owner, applyRoleBlock). */
 export function applierText(kind: string, projectId: string | null): string {
   if (kind === "brain-permission") return WHOLE_OWNER;
   return projectId === null ? DECIDERS : `이 프로젝트에서 ${DECIDERS}·${WHOLE_OWNER}`;
 }
 
-/** 메뉴·빈 화면에서 만들기를 못 하는 이유(어느 프로젝트도 정하지 않았을 때) — 할 수 있으면 null. */
+/** 메뉴·빈 화면에서 만들기를 못 하는 이유(어느 프로젝트도 정하지 않았을 때) - 할 수 있으면 null. */
 export function whyNotCreate(what: CreateWhat, person: PermPerson | null | undefined, myRoles: MyRoles, projectIds: readonly string[]): string | null {
   if (canCreate(what, person, myRoles, projectIds)) return null;
   const base = whyNot("change", person, myRoles);

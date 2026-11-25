@@ -1,4 +1,4 @@
-// ORB-315 — 문장 속 영어 원값·내부 코드·UTC/ISO 시각. 같은 상태는 모든 화면에서 같은 이름표(PASS → 검사 통과), 시각은 format.ts 한 꼴,
+// ORB-315 - 문장 속 영어 원값·내부 코드·UTC/ISO 시각. 같은 상태는 모든 화면에서 같은 이름표(PASS → 검사 통과), 시각은 format.ts 한 꼴,
 // 코드는 문장에서 빼고(필요하면 작은 표지), 명령 틀 카드 본문은 사람이 읽는 줄 + 명령 틀 화면으로 가는 길.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -77,7 +77,7 @@ test("ORB-315 8 명령 템플릿 고정 카드: 본문은 사람이 읽는 줄(J
   assert.match(body, /^4\. "my group"$/m, "공백 든 인자의 경계가 보이지 않는다");
   assert.match(body, /^고정 해시: 299caef9$/m);
   assert.match(body, /^- ✓ 실행 파일 · 셸 없는 진입점 고정$/m); // 규칙 키(program) 대신 이름(ORB-327 ⑩)
-  // Codex r1: 서로 다른 인자가 같게 보이면 안 된다 — 빈 값·따옴표 두 글자·별표(본문 굵게 해석)·역슬래시
+  // Codex r1: 서로 다른 인자가 같게 보이면 안 된다 - 빈 값·따옴표 두 글자·별표(본문 굵게 해석)·역슬래시
   const tricky = ["", '""', "a**b**", "a\\b", "x y"];
   const lines = templateCardBody("aws", tricky, "h", { items: [] }).split("\n").filter((l) => /^\d+\. /.test(l)).map((l) => l.replace(/^\d+\. /, ""));
   assert.equal(new Set(lines).size, tricky.length, `인자 표시가 겹친다: ${JSON.stringify(lines)}`);
@@ -119,7 +119,7 @@ test("ORB-315 5 Z-34 용어: worktree·tree 는 괄호 풀이, '사전 검사(ES
   const topbar = read("ui/src/components/topbar.tsx");
   assert.match(topbar, /label: THEME_LABEL\.dark/);
   assert.doesNotMatch(topbar, /"어둡게"|"밝게"/);
-  // ⌘K 는 이름을 글자 그대로 둔다(ORB-267 시험이 보이는 이름을 읽는다) — 그 글자가 메뉴의 THEME_LABEL 과 같아야 한다
+  // ⌘K 는 이름을 글자 그대로 둔다(ORB-267 시험이 보이는 이름을 읽는다) - 그 글자가 메뉴의 THEME_LABEL 과 같아야 한다
   const palette = read("ui/src/components/command-palette.tsx");
   for (const [icon, label] of [["Sun", "밝은 테마"], ["Moon", "어두운 테마"], ["Monitor", "시스템 테마 따라가기"]])
     assert.match(palette, new RegExp(`<${icon} \\/> ${label}\n`), `⌘K '${label}' 이 메뉴 이름과 다르다`);
@@ -137,7 +137,7 @@ test("ORB-315 재확인 T073: 위임 기록은 오류와 요약을 둘 다 보�
   const work = read("ui/src/pages/work.tsx");
   assert.match(work, /const summary = candidateText\(r\.summary \?\? ""\);\s*const besideHead = r\.error && summary \? summaryBesideHead\(summary, outcomeText\(r\.outcome\)\) : null;/);
   assert.match(work, /\{besideHead !== null && <p[^>]*>\{localizeDayStarts\(besideHead\)\}<\/p>\}/);
-  // Codex d2: 머리와 앞머리만 같으면 뒤 설명은 남긴다 — 같은 말만 빼고, 다른 말은 그대로
+  // Codex d2: 머리와 앞머리만 같으면 뒤 설명은 남긴다 - 같은 말만 빼고, 다른 말은 그대로
   for (const sep of [". ", " — "]) {
     assert.equal(summaryBesideHead(`시작 전 확인에서 멈췄어요${sep}이슈는 할 일로 남아요.`, "시작 전 확인에서 멈췄어요"), "이슈는 할 일로 남아요.", "뒤 설명까지 숨겼다");
   }
@@ -153,7 +153,7 @@ test("ORB-315 재확인 T048: 승인 기록 '대상'은 원문 id 대신 이름 
   assert.equal(subjectText("prj-abc:2026-11", (id) => names[id]), "주문 앱 · 2026-11");
   assert.equal(subjectText("agt-1", (id) => names[id]), "dev-lead");
   assert.equal(subjectText("work-zz", (id) => names[id]), "work-zz", "모르는 id 를 지어냈다");
-  // ORB-326: 화면은 종류별 이름 조각(subjectParts)으로 그린다 — 원문은 여전히 풍선(title)
+  // ORB-326: 화면은 종류별 이름 조각(subjectParts)으로 그린다 - 원문은 여전히 풍선(title)
   assert.match(read("ui/src/pages/approvals.tsx"), /\[a\.kind === "deploy" \? "배포 번호" : "결정 대상", <SubjectLine a=\{a\} \/>\]/);
   const page = read("ui/src/pages/approvals.tsx");
   const subject = page.slice(page.indexOf("function SubjectLine("), page.indexOf("function CardState("));
@@ -186,7 +186,7 @@ test("ORB-315 재확인: 메모리 결정 줄 '적용: <ISO> - 설명'도 이 PC
 });
 
 test("ORB-315 재확인: 진단 지시는 AI 답을 해요체로 - Orbit 이 덧붙이는 말과 말투가 같다", () => {
-  assert.match(read("src/observe/operations.ts"), /"summary 와 action\.reason 은 해요체로 쓴다 — 예: '확인했어요'\('확인했습니다'·'확인했다'가 아니다\)\.", \/\/ [^\n]*GUARD:orb315-diag-haeyo/);
+  assert.match(read("src/observe/operations.ts"), /"summary 와 action\.reason 은 해요체로 쓴다 - 예: '확인했어요'\('확인했습니다'·'확인했다'가 아니다\)\.", \/\/ [^\n]*GUARD:orb315-diag-haeyo/);
   assert.equal(typeof diagnosisPrompt, "function");
 });
 
@@ -197,7 +197,7 @@ test("ORB-315 재확인: 옛 빌드가 저장한 반말·조사 고정 요약은
   assert.equal(runLine({ kind: "delegate", status: "held", summary: "입장 검사에서 막혔다 — 일감은 할 일로 남는다" }).text.includes("막혔다"), false, "실행 기록 줄이 옛 반말을 그대로 그린다");
 });
 
-test("ORB-315 사람별 E-27: 무인 허용 요청 알림은 카드 내부 id 를 글에 붙이지 않고 카드로 가는 단추를 단다", () => {
+test("ORB-315 사람별 E-27: 무인 허용 요청 알림은 카드 내부 id 를 글에 붙이지 않고 카드로 가는 버튼을 단다", () => {
   const src = read("ui/src/pages/projects.tsx");
   assert.doesNotMatch(src, /효력이 생겨요 \(\$\{a\.id\}\)/, "알림 글 끝에 카드 id 원문이 붙는다");
   assert.match(src, /text: "승인 카드를 만들었어요 - 답하고 적용해야 효력이 생겨요",\s+tone: "ok",\s+action: \{ label: "카드 열기", run: \(\) => go\(`#\/approvals\/\$\{enc\(a\.id\)\}`\) \}/);

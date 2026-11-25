@@ -338,7 +338,7 @@ function harness(shared?: any, withListGroup = false) {
 }
 
 for (const how of ["취소", "Esc"]) {
-  test(`${how}: 확인창이 닫히면 document.activeElement 는 연 단추`, () => {
+  test(`${how}: 확인창이 닫히면 document.activeElement 는 연 버튼`, () => {
     const h = harness(); h.click();
     assert.equal(h.document.activeElement.tagName, "BUTTON");
     // 두 입력 모두 Radix 의 onOpenChange(false) 로 공통 부품에 전달된다.
@@ -348,7 +348,7 @@ for (const how of ["취소", "Esc"]) {
   });
 }
 
-test("확인: busy 동안 원래 단추 초점을 유지하고 중복 실행을 막는다", async () => {
+test("확인: busy 동안 원래 버튼 초점을 유지하고 중복 실행을 막는다", async () => {
   const h = harness(); h.click(); h.confirm(); h.flush();
   assert.equal(h.opener.disabled, false);
   assert.equal(h.find("Button")!.props["aria-disabled"], true);
@@ -381,7 +381,7 @@ test("ORB-124: ok 가 {text, tone} 을 주면 그 색으로, 글만 주면 성�
   }
 });
 
-// 화면 소스의 실제 ok 콜백을 꺼내 실행한다(낱말 검사만으로는 실패 갈래를 "ok" 색으로 바꿔도 통과 — Codex r1).
+// 화면 소스의 실제 ok 콜백을 꺼내 실행한다(낱말 검사만으로는 실패 갈래를 "ok" 색으로 바꿔도 통과 - Codex r1).
 const uiRoot = new URL("../../ui/src/", import.meta.url);
 const uiRead = (f: string) => readFileSync(new URL(f.replaceAll("\\", "/"), uiRoot), "utf8").replaceAll("\r\n", "\n");
 function okCallbacks(): { where: string; expr: string }[] {
@@ -406,11 +406,11 @@ function runCallback(expr: string): (r: unknown) => unknown {
   const resultSrc = /const RESULT: [^=]+= (\{[\s\S]*?\n\});/.exec(uiRead("pages/trackers.tsx"))![1];
   const code = transformSync(`const toastTone = ${toastToneSrc}; const RESULT = ${resultSrc}; module.exports = ${expr};`, { loader: "ts", format: "cjs" }).code;
   const module = { exports: null as unknown };
-  // 화면이 쓰는 진짜 보류 알림 도우미(ORB-314 스킬 제안 알림) — 흉내가 아니라 그 함수 그대로
+  // 화면이 쓰는 진짜 보류 알림 도우미(ORB-314 스킬 제안 알림) - 흉내가 아니라 그 함수 그대로
   runInNewContext(code, { module, STATE, heldToast, branchName: String, short: String });
   return module.exports as (r: unknown) => unknown;
 }
-// 실패·보류 응답들 — 성공 값(status ok·running, ok true, verdict proved, outcome proposed)은 하나도 없다.
+// 실패·보류 응답들 - 성공 값(status ok·running, ok true, verdict proved, outcome proposed)은 하나도 없다.
 // outcome 을 바꿔 가며 "끝났지만 결과가 나쁜" 갈래(검사 영수증 실패·미검증, AI 리뷰 지적 있음·알 수 없음)도 실행한다(Codex r1 델타).
 const FAILED = { status: "failed", ok: false, verdict: "failed", outcome: "held", state: "FINDINGS", message: "m", reason: "r", hold: "h", receiptId: "x", already: false, reused: false };
 const FAILED_VARIANTS = [
@@ -459,7 +459,7 @@ test("ORB-124: 검사 기록이 실패면 빨강, 통과면 초록 · 트래커 
   assert.equal(probe({ ok: true, message: "연결됨" }), "연결됨");
 });
 
-test("확인: 완료 후 단추가 사라지면 같은 행동 줄의 활성 단추", async () => {
+test("확인: 완료 후 버튼이 사라지면 같은 행동 줄의 활성 버튼", async () => {
   const h = harness();
   h.props.after = () => h.unmount();
   h.click(); h.confirm();
@@ -468,21 +468,21 @@ test("확인: 완료 후 단추가 사라지면 같은 행동 줄의 활성 단�
   assert.equal(h.document.activeElement, h.next);
 });
 
-test("확인: 뒤늦은 화면 갱신으로 단추가 사라져도 주변으로 복원", async () => {
+test("확인: 뒤늦은 화면 갱신으로 버튼이 사라져도 주변으로 복원", async () => {
   const h = harness(); h.click(); h.confirm(); await h.finish();
   assert.equal(h.document.activeElement, h.opener);
   h.unmount();
   assert.equal(h.document.activeElement, h.next);
 });
 
-test("취소: 연 단추가 사라졌으면 같은 카드, 활성 단추도 없으면 제목", () => {
+test("취소: 연 버튼이 사라졌으면 같은 카드, 활성 버튼도 없으면 제목", () => {
   const h = harness(); h.click(); h.opener.remove(); h.next.disabled = true;
   h.close(); h.flush();
   assert.equal(h.document.activeElement, h.heading);
   assert.equal(h.heading.tabIndex, -1);
 });
 
-test("확인: 행동 줄이 사라지면 같은 카드의 활성 단추", async () => {
+test("확인: 행동 줄이 사라지면 같은 카드의 활성 버튼", async () => {
   const h = harness(); const cardButton = h.addCardButton();
   h.props.after = () => { h.row.remove(); h.unmount(); };
   h.click(); h.confirm();
@@ -490,13 +490,13 @@ test("확인: 행동 줄이 사라지면 같은 카드의 활성 단추", async 
   assert.equal(h.document.activeElement, cardButton);
 });
 
-for (const fallback of ["단추로", "제목으로"]) {
+for (const fallback of ["버튼으로", "제목으로"]) {
   test(`OFC1: 마지막 줄과 목록이 사라지면 바깥 구역의 ${fallback} 초점을 돌린다`, async () => {
     const h = harness(undefined, true);
     const copy = h.addCardButton();
     copy.setAttribute("data-copy-chip", "");
     h.addCardButton().disabled = true;
-    const target = fallback === "단추로" ? h.addCardButton() : h.heading;
+    const target = fallback === "버튼으로" ? h.addCardButton() : h.heading;
     h.click(); h.confirm(); await h.finish();
     assert.equal(h.document.activeElement, h.opener);
     h.group!.remove(); h.unmount();
@@ -510,7 +510,7 @@ test("비동기 작업 중 사용자가 옮긴 초점은 완료·제거 때 빼�
   assert.equal(h.document.activeElement, h.elsewhere);
 });
 
-test("확인창 없는 행동도 완료 후 단추가 제거되면 같은 줄로 복원", async () => {
+test("확인창 없는 행동도 완료 후 버튼이 제거되면 같은 줄로 복원", async () => {
   const h = harness(); h.props.confirm = ""; h.props.after = () => h.unmount();
   h.render(); h.click(); await h.finish();
   assert.equal(h.document.activeElement, h.next);
@@ -541,7 +541,7 @@ for (const mode of ["cancel", "confirm"]) {
 }
 
 
-test("r1: 형제 단추로 돌아온 사용자의 초점을 완료 시 빼앗지 않는다", async () => {
+test("r1: 형제 버튼으로 돌아온 사용자의 초점을 완료 시 빼앗지 않는다", async () => {
   const h = harness(); h.click(); h.confirm(); h.flush();
   h.elsewhere.focus(); h.next.focus();
   await h.finish();
@@ -552,7 +552,7 @@ test("r1: 확인창 없는 A 다음 B 시작, 먼저 끝난 A는 B의 빈 초점
   const a = harness(); const b = harness(a);
   a.props.confirm = ""; b.props.confirm = ""; a.render(); b.render();
   a.click(); b.click();
-  // 두 단추가 화면 갱신으로 함께 사라진 경우에도 최근 행동 B만 복원할 수 있다.
+  // 두 버튼이 화면 갱신으로 함께 사라진 경우에도 최근 행동 B만 복원할 수 있다.
   a.unmount(); b.unmount();
   assert.equal(a.document.activeElement === a.document.body, false, "최근 행동 B가 같은 줄로 복원한다");
   a.document.activeElement = a.document.body;
@@ -593,11 +593,11 @@ test("F6 D7-4: 확인창을 열어 둔 뒤 호출자가 disabled 를 참으로 �
   assert.equal(h.calls, 0, "꺼진 확정으로 실행했다");
 });
 
-test("묶음 1: 다른 탭에서 로그인이 바뀌면 단추와 이미 열린 확인창의 실행이 모두 꺼지고 실행하지 않는다", () => {
+test("묶음 1: 다른 탭에서 로그인이 바뀌면 버튼과 이미 열린 확인창의 실행이 모두 꺼지고 실행하지 않는다", () => {
   const h = harness(); h.click();
   assert.equal(h.find("AlertDialog")!.props.open, true);
   h.setSessionChanged({ name: "주인", samePerson: false });
-  assert.equal(h.opener.disabled, true, "바깥 단추가 켜져 있다");
+  assert.equal(h.opener.disabled, true, "바깥 버튼이 켜져 있다");
   assert.match(String(h.find("Button")!.props.title), /다른 탭에서 로그인이 바뀌었어요/);
   assert.equal(h.find("AlertDialogAction")!.props.disabled, true, "열린 확인창의 실행이 켜져 있다");
   let prevented = false;
@@ -627,7 +627,7 @@ test("r2: 닫힘 애니메이션 중 다른 링크로 옮긴 초점은 그대로
   assert.equal(h.document.activeElement === h.elsewhere, true);
 });
 
-test("r2: 닫힘 때 aria-hidden 부모 안의 연 단추에 초점을 주지 않는다", () => {
+test("r2: 닫힘 때 aria-hidden 부모 안의 연 버튼에 초점을 주지 않는다", () => {
   const h = harness(); h.deferClose = true; h.click(); h.close();
   h.row.setAttribute("aria-hidden", "true"); h.endClose(); h.flush();
   assert.equal(h.document.activeElement === h.opener, false);
@@ -726,12 +726,12 @@ test("시작 pointerdown·keydown·focusin은 onClick 전에 세어도 그 행�
   assert.equal(h.document.activeElement === h.next, true);
 });
 
-test("행동 없이 Tab으로 온 단추의 늦은 제거는 BODY를 유지한다", () => {
+test("행동 없이 Tab으로 온 버튼의 늦은 제거는 BODY를 유지한다", () => {
   const h = harness(); h.key("Tab"); h.opener.focus(); h.unmount();
   assert.equal(h.document.activeElement === h.document.body, true);
 });
 
-// ── ORB-251 — 되돌릴 수 없는 일은 확인창을 거치고, 확인창은 무엇이 사라지는지 말한다 ──
+// ── ORB-251 - 되돌릴 수 없는 일은 확인창을 거치고, 확인창은 무엇이 사라지는지 말한다 ──
 const uiFiles = (dir: URL): string[] => readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
   e.isDirectory() ? uiFiles(new URL(`${e.name}/`, dir)) : /\.tsx?$/.test(e.name) ? [fileURLToPath(new URL(e.name, dir))] : []);
 /** 금고 비밀을 지우는 del 호출(경로에 /secret·/key·?field=)마다 그것을 감싼 요소(<ActionButton …> 또는 트래커의 <SecretDelete …/>). */
@@ -759,7 +759,7 @@ test("ORB-251 모든 시크릿 저장소 비밀 지우기는 확인창(confirm)�
     assert.match(f.el, /\bconfirm=\{/, `${f.file}: 비밀 지우기가 확인 없이 바로 지운다`);
     assert.match(f.el, /\bdanger\b/, `${f.file}: 지우기 확인은 위험 색`);
   }
-  // 트래커는 작은 SecretDelete 가 ActionButton 을 감싼다 — 그 안에서 확인창을 붙이는지.
+  // 트래커는 작은 SecretDelete 가 ActionButton 을 감싼다 - 그 안에서 확인창을 붙이는지.
   const trackers = readFileSync(new URL("../../ui/src/pages/trackers.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(trackers, /function SecretDelete[\s\S]{0,500}<ActionButton [^>]*confirm=\{c\.body\}[^>]*danger/);
   assert.ok(found.some((f) => f.file === "pages/trackers.tsx" && f.tag === "SecretDelete"));
@@ -779,7 +779,7 @@ test("ORB-251 모델 지우기 확인 - 되돌릴 수 없음 · 시크릿 저장
   ];
   const key = brainDeleteConfirm({ name: "gpt", auth: { mode: "vault-key" }, keyPresent: true }, []);
   assert.equal(key.title, "모델을 지울까요?"); assert.match(key.body, /되돌릴 수 없어요/); assert.match(key.body, /API 키도 함께 지워져요/);
-  // ORB-294 S27: 쓰는 에이전트가 있으면 처음부터 '지금은 지울 수 없어요' — '지울까요?'·'되돌릴 수 없어요'·키 말로 시작했다가 뒤집지 않는다
+  // ORB-294 S27: 쓰는 에이전트가 있으면 처음부터 '지금은 지울 수 없어요' - '지울까요?'·'되돌릴 수 없어요'·키 말로 시작했다가 뒤집지 않는다
   const used = brainDeleteConfirm({ name: "gpt", auth: { mode: "vault-key" }, keyPresent: true }, agents);
   assert.deepEqual(used.users, ["리드", "쉬는이"]); assert.equal(used.title, "지금은 지울 수 없어요"); assert.equal(used.label, "닫기");
   assert.match(used.body, /쓰는 에이전트가 있어요: 리드, 쉬는이 - 먼저 에이전트의 모델을 바꿔 주세요/);
@@ -804,7 +804,7 @@ test("ORB-251 은퇴 확인 - 멈추는 것 목록과 되돌릴 수 없음, 은�
   assert.match(org, /canManageLook && a\.status !== "retired" \? \(\s*<InstructionsEditor/, "지침 저장은 은퇴 전만");
   assert.match(org, /<OrbLookEditor key=\{a\.id\} agent=\{a\} canManage=\{q\.data\.canManageLook && a\.status !== "retired"\}/);
 });
-test("ORB-251 설명해서 만들기 대화 중 Esc·바깥·닫기 단추는 바로 닫지 않고 묻는다(빈 대화는 그냥 닫힘)", () => {
+test("ORB-251 설명해서 만들기 대화 중 Esc·바깥·닫기 버튼은 바로 닫지 않고 묻는다(빈 대화는 그냥 닫힘)", () => {
   assert.equal(builderDirty("", 0), false); assert.equal(builderDirty("   ", 0), false);
   assert.equal(builderDirty("리뷰어 하나", 0), true); assert.equal(builderDirty("", 2), true);
   assert.equal(CLOSE_CHAT_CONFIRM, "대화를 닫을까요? 지금까지 답은 사라져요.");
@@ -835,10 +835,10 @@ test("ORB-251 설명해서 만들기 대화 중 Esc·바깥·닫기 단추는 �
   const store = readFileSync(new URL("../../ui/src/lib/store.ts", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(store, /export const closeCreate = \(\) => \{\s*createDirtyStore\.set\(false\);/, "저장 뒤 닫기·확인한 닫기는 다음 창에 물음을 남기지 않는다");
 });
-test("ORB-251 감사(J-33) 할 수 없는 일의 확인창은 실행 단추 없이 「닫기」만 - 실행 환경·모델", () => {
+test("ORB-251 감사(J-33) 할 수 없는 일의 확인창은 실행 버튼 없이 「닫기」만 - 실행 환경·모델", () => {
   const h = harness(); (h.props as Record<string, unknown>).blocked = true; h.render(); h.click();
   assert.equal(h.find("AlertDialog")!.props.open, true, "이유는 확인창으로 말한다");
-  assert.equal(h.find("AlertDialogAction"), undefined, "할 수 없는데 빨강 실행 단추가 있다");
+  assert.equal(h.find("AlertDialogAction"), undefined, "할 수 없는데 빨강 실행 버튼이 있다");
   assert.deepEqual(h.find("AlertDialogCancel")!.children, ["닫기"]);
   h.close(); assert.equal(h.calls, 0);
   const ok = harness(); ok.click();
@@ -848,10 +848,10 @@ test("ORB-251 감사(J-33) 할 수 없는 일의 확인창은 실행 단추 없�
   const brains = readFileSync(new URL("../../ui/src/pages/brains.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(brains, /blocked=\{ask\.users\.length > 0\}/);
 });
-// ── ORB-261 — 같은 순간 두 번 누르기(빠른 두 번 클릭·엔터+클릭)는 요청 한 번 ──
-test("ORB-261 ActionButton: 다시 그리기 전에 두 번 눌러도 onAct 는 한 번 - 확인창 없이·확인 단추 두 번 모두", async () => {
+// ── ORB-261 - 같은 순간 두 번 누르기(빠른 두 번 클릭·엔터+클릭)는 요청 한 번 ──
+test("ORB-261 ActionButton: 다시 그리기 전에 두 번 눌러도 onAct 는 한 번 - 확인창 없이·확인 버튼 두 번 모두", async () => {
   const h = harness(); h.props.confirm = ""; h.render();
-  const onClick = h.find("Button")!.props.onClick; // 같은 렌더의 같은 처리기 — 상태가 아직 안 바뀐 순간
+  const onClick = h.find("Button")!.props.onClick; // 같은 렌더의 같은 처리기 - 상태가 아직 안 바뀐 순간
   h.opener.focus(); onClick({ currentTarget: h.opener }); onClick({ currentTarget: h.opener });
   assert.equal(h.calls, 1, "같은 순간 두 번 눌러 요청이 두 번 갔다");
   await h.finish();
@@ -860,11 +860,11 @@ test("ORB-261 ActionButton: 다시 그리기 전에 두 번 눌러도 onAct 는 
   const c = harness(); c.click();
   const act = c.find("AlertDialogAction")!.props.onClick;
   act({ preventDefault() {} }); act({ preventDefault() {} });
-  assert.equal(c.calls, 1, "확인 단추를 같은 순간 두 번 눌러도 한 번");
+  assert.equal(c.calls, 1, "확인 버튼을 같은 순간 두 번 눌러도 한 번");
   await c.finish();
 });
 
-/** 진짜 spec-form.tsx 를 돌린다 — 상태 바꾸기는 다시 그리지 않는다(빠른 두 번 클릭의 그 순간). */
+/** 진짜 spec-form.tsx 를 돌린다 - 상태 바꾸기는 다시 그리지 않는다(빠른 두 번 클릭의 그 순간). */
 function specForm(onSubmit: (v: unknown) => Promise<void>) {
   const module = { exports: {} as Record<string, any> };
   const slots: unknown[] = []; let slot = 0;
@@ -881,7 +881,7 @@ function specForm(onSubmit: (v: unknown) => Promise<void>) {
       if (name === "react") return react;
       if (name === "@/components/common") return fieldParts;
       if (name === "cn") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
-      // ORB-292: 실패 알림은 store 의 failToast(이유 + 다음 길 단추) — 여기서는 글·색만 본다
+      // ORB-292: 실패 알림은 store 의 failToast(이유 + 다음 길 버튼) - 여기서는 글·색만 본다
       if (name === "@/lib/store") return { toast: (...a: unknown[]) => toasts.push(a), failToast: (e: unknown) => toasts.push([e instanceof Error ? e.message : String(e), "bad"]) };
       return new Proxy({}, { get: (_, k) => String(k) });
     },
@@ -899,7 +899,7 @@ test("ORB-261 만들기 양식(SpecForm): 다시 그리기 전에 두 번 제출
   finish(); await first; await second;
   const again = f.render().props.onSubmit({ preventDefault() {} });
   assert.equal(sent.length, 2, "끝난 뒤에는 다시 만들 수 있다"); finish(); await again;
-  // 실패해도 잠금은 풀린다 — 같은 양식에서 첫 제출이 실패하면 다음 제출이 실제로 간다(Codex r1).
+  // 실패해도 잠금은 풀린다 - 같은 양식에서 첫 제출이 실패하면 다음 제출이 실제로 간다(Codex r1).
   let n = 0;
   const g = specForm(async () => { n++; if (n === 1) throw new Error("서버 거절"); });
   await g.render().props.onSubmit({ preventDefault() {} });
@@ -914,21 +914,21 @@ test("ORB-261 모델 만들기 양식도 그 자리에서 잠근다", () => {
   assert.match(src, /\} finally \{\s*pending\.current = false;\s*setBusy\(false\);/);
 });
 
-test("ORB-265: 꺼진 실행 단추는 바로 뒤에 이유 한 줄(Why)을 그리고 aria-describedby 로 묶는다 - 켜지면·로그인이 바뀐 띠면 그리지 않는다", () => {
+test("ORB-265: 꺼진 실행 버튼은 바로 뒤에 이유 한 줄(Why)을 그리고 aria-describedby 로 묶는다 - 켜지면·로그인이 바뀐 띠면 그리지 않는다", () => {
   const h = harness();
   const why = () => h.find(h.module.exports.Why);
   Object.assign(h.props, { disabled: true, disabledReason: "대상을 골라 주세요" });
   h.render();
   const line = why()!;
   assert.equal(line.props.why, "대상을 골라 주세요", "꺼진 이유를 그리지 않는다");
-  assert.equal(h.find("Button")!.props["aria-describedby"], line.props.id, "단추와 이유 줄이 묶이지 않았다");
+  assert.equal(h.find("Button")!.props["aria-describedby"], line.props.id, "버튼과 이유 줄이 묶이지 않았다");
   assert.equal(h.find("Button")!.props.disabled, true);
   // 켜져 있으면 이유를 그리지 않는다
   Object.assign(h.props, { disabled: false });
   h.render();
   assert.equal(why()!.props.why, null);
   assert.equal(h.find("Button")!.props["aria-describedby"], undefined);
-  // 로그인이 바뀐 띠(ORB-245) 때는 그 이유(title)가 우선 — 화면 이유 줄은 그리지 않는다
+  // 로그인이 바뀐 띠(ORB-245) 때는 그 이유(title)가 우선 - 화면 이유 줄은 그리지 않는다
   Object.assign(h.props, { disabled: true });
   h.setSessionChanged({ at: 1 });
   assert.equal(why()!.props.why, null);

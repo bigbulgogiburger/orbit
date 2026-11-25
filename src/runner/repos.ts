@@ -66,7 +66,7 @@ export function readConfig(home: string): OrbitConfig {
 }
 
 /**
- * 붙이기(웹·CLI) 전에 경로부터 본다(#246) — git 오류 원문이나 엉뚱한 이유("git 을 못 찾았다") 대신 무엇이 틀렸는지 쉬운 말로.
+ * 붙이기(웹·CLI) 전에 경로부터 본다(#246) - git 오류 원문이나 엉뚱한 이유("git 을 못 찾았다") 대신 무엇이 틀렸는지 쉬운 말로.
  * git 원문은 문구에 넣지 않는다. git 을 띄우지 못했을 때만 그 이유(git 없음)를 그대로 준다.
  */
 function repoTop(dir: string): string {

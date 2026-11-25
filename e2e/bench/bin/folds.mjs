@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 긴 화면을 접힌 면(fold)별로 잘라 본다 — node bin/folds.mjs <shots 폴더> [이름 일부] [--folds N] [--combo 1280-light]
+// 긴 화면을 접힌 면(fold)별로 잘라 본다 - node bin/folds.mjs <shots 폴더> [이름 일부] [--folds N] [--combo 1280-light]
 //   <이름>.fold1.png : 맨 위 1280×900(처음 보이는 면) · fold2 : 그다음 900 …  (원본 그대로의 크기, 줄이지 않는다)
 // 전체 사진은 Read 가 줄여서 보여 주므로, 글씨를 읽어야 하는 감사는 이 조각으로 한다. 드라이버의 'folds' 세션으로 그린다.
 import { pathToFileURL } from "node:url";

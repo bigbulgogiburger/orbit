@@ -1,4 +1,4 @@
-// 검사기 — 잘못된 OID·이름표 밖 값·점수 칸·필수 칸 누락·잘못된 머지 관측은 거부, 올바른 기록은 통과.
+// 검사기 - 잘못된 OID·이름표 밖 값·점수 칸·필수 칸 누락·잘못된 머지 관측은 거부, 올바른 기록은 통과.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {

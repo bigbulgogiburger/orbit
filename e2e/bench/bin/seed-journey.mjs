@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// 여정 시작 상태 만들기 — node bin/seed-journey.mjs <J1|J2|J3|J4|J5|J6> <홈>
+// 여정 시작 상태 만들기 - node bin/seed-journey.mjs <J1|J2|J3|J4|J5|J6> <홈>
 //   J1: 빈 홈(owner 만) + 시범 저장소(아직 안 붙임)
 //   J2: J1 을 끝낸 상태(모델 claude 연결·예산 하루 30회·프로젝트 shop-api·에이전트 backend-dev)
 //   J3: J2 를 끝낸 상태(+ 에이전트 code-reviewer)
-//   J4: 배포만 남은 상태(seed-deploy.mjs — merge·push 된 변경 + 확인된 배포 대상 staging + 모의 Jenkins)
+//   J4: 배포만 남은 상태(seed-deploy.mjs - merge·push 된 변경 + 확인된 배포 대상 staging + 모의 Jenkins)
 //   J5: 운영 프로젝트 shop-ops + 에이전트 shop-lead·ops-watch(모델 claude 연결, 실행은 안 함) + 모의 SSH 서버·홈 전용 로그 파일
-//   J6: 매일 쓰는 사람의 찬 홈(seed-full.mjs — 개발 모드 홈이어야 한다)
+//   J6: 매일 쓰는 사람의 찬 홈(seed-full.mjs - 개발 모드 홈이어야 한다)
 // 홈을 비우고 처음부터 다시 만든다. 화면이 만드는 것과 같은 값으로 만든다(모델 권한 workspace-write 등).
 // 홈은 미리 등록돼 있어야 한다(daemon.mjs <홈> init [--dev]). 실제 모델은 실행하지 않는다(연결 확인 probe 만).
 import { BIN, BUILDS, getHome } from "./lib.mjs";

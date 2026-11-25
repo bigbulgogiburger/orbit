@@ -1,4 +1,4 @@
-// 두뇌 만들기·고치기(ORB-195) — 칸 채우는 양식이 아니라 고르는 순서대로: 종류 → 로그인 방식 → 모델 → 이름·하는 일 → (API 직접이면) 형식·주소 → 고급.
+// 두뇌 만들기·고치기(ORB-195) - 칸 채우는 양식이 아니라 고르는 순서대로: 종류 → 로그인 방식 → 모델 → 이름·하는 일 → (API 직접이면) 형식·주소 → 고급.
 // API 키 값은 keyDraft 에만 잠깐 있다. 보내기 직전에 지역 상수로 옮기고 바로 비우며, 알림·로그·다른 state·URL 로 보내지 않는다. 대화상자를 닫으면 이 컴포넌트째 사라진다.
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Loader2, Trash2 } from "lucide-react";
@@ -51,7 +51,7 @@ const AUTH_TITLE: Record<BrainAuthMode, string> = {
 };
 
 function ChoiceCard({ name, value, checked, disabled, onSelect, title, description }: { name: string; value: string; checked: boolean; disabled?: boolean; onSelect: () => void; title: string; description?: ReactNode }) {
-  // 접근성 이름은 제목만, 설명은 따로(ORB-267) — 장식 기호(◉/○)·설명이 이름에 섞여 읽히지 않게
+  // 접근성 이름은 제목만, 설명은 따로(ORB-267) - 장식 기호(◉/○)·설명이 이름에 섞여 읽히지 않게
   const id = useId();
   return (
     <label
@@ -79,13 +79,13 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
   const [kindName, setKindName] = useState(initialKind.kind);
   const [mode, setMode] = useState<BrainAuthMode | null>(() => initialAuthMode(storedMode, initialKind, vault, preferAuth));
   const [keyDraft, setKeyDraft] = useState("");
-  // 두뇌는 저장했는데 키를 받지 않았으면 창을 닫지 않고 키 칸 아래에 이유(ORB-273) — 다시 누르면 키만 보낸다(같은 이름으로 또 만들지 않게).
+  // 두뇌는 저장했는데 키를 받지 않았으면 창을 닫지 않고 키 칸 아래에 이유(ORB-273) - 다시 누르면 키만 보낸다(같은 이름으로 또 만들지 않게).
   const [keyProblem, setKeyProblem] = useState<string | null>(null);
   const [brainSaved, setBrainSaved] = useState(false);
-  // 저장한 이름은 고정한다 — 실패 뒤 목록이 다시 읽혀도 자동 이름이 바뀌거나 '이미 있는 이름' 에 걸리지 않게(Codex r1 MAJOR).
+  // 저장한 이름은 고정한다 - 실패 뒤 목록이 다시 읽혀도 자동 이름이 바뀌거나 '이미 있는 이름' 에 걸리지 않게(Codex r1 MAJOR).
   const [savedName, setSavedName] = useState<string | null>(null);
   const [envName, setEnvName] = useState(() => (stored ? envNameOf(stored) : ""));
-  // 변수 이름이 거절되면 그 칸 아래에(ORB-329 21) — 칸을 고치면 지운다
+  // 변수 이름이 거절되면 그 칸 아래에(ORB-329 21) - 칸을 고치면 지운다
   const [envProblem, setEnvProblem] = useState<string | null>(null);
   const [modelPick, setModelPick] = useState(() => modelPickOf(stored?.model, initialKind.models));
   const [modelText, setModelText] = useState(() => (modelPickOf(stored?.model, initialKind.models) === MODEL_CUSTOM ? (stored?.model ?? "") : ""));
@@ -99,7 +99,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
   const [label, setLabel] = useState(() => (stored ? brainDescription(stored) : ""));
   const [timeout, setTimeoutText] = useState(String(stored?.timeoutSec ?? ""));
   const [busy, setBusy] = useState(false);
-  // 같은 순간 두 번 저장을 그 자리에서 막는다(ORB-261) — busy 는 다시 그린 뒤에야 단추를 끈다.
+  // 같은 순간 두 번 저장을 그 자리에서 막는다(ORB-261) - busy 는 다시 그린 뒤에야 버튼을 끈다.
   const pending = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [fieldProblem, setFieldProblem] = useState<{ field: string; text: string } | null>(null);
@@ -140,7 +140,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
   const save = async (e: FormEvent) => {
     e.preventDefault();
     if (busy || pending.current || !owner) return;
-    // 키만 남은 다시 시도에 빈 키면 보낼 것이 없다 — 성공으로 닫지 않고 키 칸에 다시 묻는다(Codex r2 MAJOR).
+    // 키만 남은 다시 시도에 빈 키면 보낼 것이 없다 - 성공으로 닫지 않고 키 칸에 다시 묻는다(Codex r2 MAJOR).
     if (brainSaved && mode === "vault-key" && keyDraft === "") {
       setKeyProblem("모델은 저장했어요. 키를 다시 넣어 주세요 - 키 없이 두려면 창을 닫으면 돼요.");
       return;
@@ -272,7 +272,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
         )}
       </fieldset>
 
-      {/* 두뇌를 저장한 뒤 키만 실패했으면 키 칸 말고는 잠근다 — 바꾼 설정을 보내지 않고 성공으로 닫는 일이 없게(Codex r1 MAJOR). */}
+      {/* 두뇌를 저장한 뒤 키만 실패했으면 키 칸 말고는 잠근다 - 바꾼 설정을 보내지 않고 성공으로 닫는 일이 없게(Codex r1 MAJOR). */}
       {/* 키 칸의 빨간 글이 이미 '두뇌는 저장했어요'를 말하면 같은 말을 되풀이하지 않는다(ORB-320 5) */}
       {brainSaved && <p className={HINT}>{keyProblem === null ? "모델은 이미 저장했어요. 지금은 키만 다시 넣을 수 있어요 - " : ""}다른 설정은 창을 닫고 모델 「고치기」에서 바꿔 주세요.</p>}
       <fieldset disabled={brainSaved} className="flex min-w-0 flex-col gap-5">
@@ -349,7 +349,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
   );
 }
 
-/** preferAuth: 「API 키로 연결」(첫 세팅)로 열면 "api-key" — 새로 만들 때만 키 방식이 골라진 채 연다(ORB-272). */
+/** preferAuth: 「API 키로 연결」(첫 세팅)로 열면 "api-key" - 새로 만들 때만 키 방식이 골라진 채 연다(ORB-272). */
 export function BrainForm({ editName, preferAuth }: { editName?: string; preferAuth?: "api-key" }) {
   const kinds = useApi<unknown>("/api/brains/kinds");
   const list = useApi<unknown>("/api/brains");

@@ -1,5 +1,5 @@
-// 위임 안의 AI 리뷰 사용량(#41) — 위임 run 은 두뇌와 그 안에서 부른 리뷰 에이전트를 함께 한 원장 줄로 센다.
-// 막혀야 하는 것(reject:): 리뷰 에이전트 사용량을 모르면(평문 프로파일) 위임 run 사용량도 모름 — 두뇌 몫만 적어 덜 세지 않는다.
+// 위임 안의 AI 리뷰 사용량(#41) - 위임 run 은 두뇌와 그 안에서 부른 리뷰 에이전트를 함께 한 원장 줄로 센다.
+// 막혀야 하는 것(reject:): 리뷰 에이전트 사용량을 모르면(평문 프로파일) 위임 run 사용량도 모름 - 두뇌 몫만 적어 덜 세지 않는다.
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -66,7 +66,7 @@ test("reject: 평문 리뷰 에이전트(사용량 모름)를 부른 위임 run 
 
 test("reject: 리뷰 에이전트를 부른 뒤 리뷰 기록이 실패해 위임이 보류돼도 사용량은 모름 - 리뷰 토큰을 빼고 모델 몫만 적지 않는다", async () => {
   const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeStructuredAgent(home, "codex-jsonl", codexOut({ answer: '{"findings":[]}' })) });
-  // 리뷰 서랍 자리에 보통 파일을 둔다 — 에이전트를 부르고 로그까지 쓴 뒤 리뷰 기록(saveReview)에서 던진다.
+  // 리뷰 서랍 자리에 보통 파일을 둔다 - 에이전트를 부르고 로그까지 쓴 뒤 리뷰 기록(saveReview)에서 던진다.
   const store = storeFor(commonDir(w.dir));
   mkdirSync(store.dir, { recursive: true });
   writeFileSync(store.reviews, "not a folder");

@@ -188,7 +188,7 @@ test("오브 공급자 실패·잘린 답·지원 끝난 종류의 모델은 HOL
     assert.equal(getAgent(w.app, w.agent.id).look, null);
   }
   const before = listRuns(w.app, { agentId: w.agent.id }).length;
-  // ORB-234: Codex·API(orbit) 두뇌는 이제 쓸 수 있다 — 막히는 것은 지원이 끝난 종류(hermes)
+  // ORB-234: Codex·API(orbit) 두뇌는 이제 쓸 수 있다 - 막히는 것은 지원이 끝난 종류(hermes)
   run(w.app.db, "INSERT INTO brains (name, profile, created_at, updated_at) VALUES ('oldie', ?, 't', 't')", JSON.stringify({ kind: "hermes", permission: "read-only" }));
   const refused = await w.o.post(`${w.base}/suggest`, { prompt: "꽃", brain: "oldie" });
   assert.equal(refused.status, 409, refused.text);

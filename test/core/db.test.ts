@@ -1,4 +1,4 @@
-// 제어면 DB(core/db) — 단계 적용(migrate)이 같은 단계를 다시 돌지 않는지, 덧붙인 단계만 도는지, tx 가 중첩·예외에서 전부 되돌리는지.
+// 제어면 DB(core/db) - 단계 적용(migrate)이 같은 단계를 다시 돌지 않는지, 덧붙인 단계만 도는지, tx 가 중첩·예외에서 전부 되돌리는지.
 // 디스크 DB 를 다시 여는 시험은 임시 ORBIT_HOME 을 만들고 끝나면 연결을 닫은 뒤 지운다.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -36,7 +36,7 @@ const logOf = (db: Db): string[] => all<{ step: string }>(db, "SELECT step FROM 
 const colOf = (db: Db, sql: string, col: string): unknown[] => all<Record<string, unknown>>(db, sql).map((r) => r[col]);
 const stepsOf = (db: Db, module: string): number[] => all<{ step: number }>(db, "SELECT step FROM schema_steps WHERE module = ? ORDER BY step", module).map((r) => Number(r.step));
 
-// 단계마다 log 표에 자기 이름을 한 줄 남긴다 — 같은 단계가 두 번 돌면 줄이 두 개가 된다.
+// 단계마다 log 표에 자기 이름을 한 줄 남긴다 - 같은 단계가 두 번 돌면 줄이 두 개가 된다.
 const S1 = "CREATE TABLE log (step TEXT NOT NULL); CREATE TABLE t (x INTEGER); INSERT INTO log VALUES ('s1');";
 const S2 = "ALTER TABLE t ADD COLUMN y TEXT; INSERT INTO log VALUES ('s2');";
 const S3 = "CREATE TABLE u (z INTEGER); INSERT INTO log VALUES ('s3');";
@@ -78,7 +78,7 @@ test("migrate: 단계를 덧붙이면 새 단계만 적용하고 앞 단계는 �
   b.close();
 });
 
-test("migrate: 단계 번호는 모듈마다 따로 센다 — 다른 모듈의 1단계가 내 1단계를 막지 않는다", () => {
+test("migrate: 단계 번호는 모듈마다 따로 센다 - 다른 모듈의 1단계가 내 1단계를 막지 않는다", () => {
   const db = open(":memory:");
   migrate(db, "alpha", ["CREATE TABLE a1 (x INTEGER)"]);
   migrate(db, "beta", ["CREATE TABLE b1 (x INTEGER)"]);
@@ -210,7 +210,7 @@ test("openDb: 디스크 DB 는 ORBIT_HOME/orbit.db 를 WAL 로 연다(다른 프
   again.close();
 });
 
-// 표 정의를 고치는 단계(tracker 5단계와 같은 꼴) — 안전 모드(defensive, Node 24 기본)가 켜진 연결에서도 돌아야 한다(ORB-130).
+// 표 정의를 고치는 단계(tracker 5단계와 같은 꼴) - 안전 모드(defensive, Node 24 기본)가 켜진 연결에서도 돌아야 한다(ORB-130).
 const CHECK_A = "CREATE TABLE k (v TEXT CHECK (v IN ('a')));";
 const WIDEN = `PRAGMA writable_schema = ON;
   UPDATE sqlite_schema SET sql = replace(sql, 'v IN (''a'')', 'v IN (''a'',''b'')') WHERE type = 'table' AND name = 'k';

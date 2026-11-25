@@ -1,4 +1,4 @@
-// ORB-432 — 사람 말투: 틀린 말(추천 이유 · 홈 '권장:' · 역할 이름 · 조사 · 없는 대상과 읽기 실패가 겹침)부터 바로잡는다.
+// ORB-432 - 사람 말투: 틀린 말(추천 이유 · 홈 '권장:' · 역할 이름 · 조사 · 없는 대상과 읽기 실패가 겹침)부터 바로잡는다.
 // 글만 바꾼다. 판정 · 효력 · 막힘 논리와 서버 카드 화면(해시)에 든 글은 그대로다 - 화면에서만 바꿔 보인다.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -100,21 +100,38 @@ test("ORB-432 F2 승인 카드 새 알림은 '승인 카드:'로 - 옛 알림의
   assert.match(ui("pages/home.tsx"), /const copy = noticeText\(n\);[\s\S]*const copy = feedNotice\(n\);[\s\S]*title: copy\.title,/);
 });
 
-test("ORB-432 F1 · F4 같은 것은 한 이름으로: 이 PC 무인 실행 허용 · 모두 멈춤 · 추천 · 효력 · 단추 · 실행 환경", () => {
+test("ORB-432 F1 · F4 같은 것은 한 이름으로: 이 PC 무인 실행 허용 · 모두 멈춤 · 추천 · 효력 · 버튼 · 실행 환경", () => {
   assert.equal(APPROVAL_KIND["unattended-local"], "이 PC 무인 실행 허용");
   assert.equal(kindLabel("unattended-local", { allow: false }, APPROVAL_KIND), "이 PC 무인 실행 끄기");
-  assert.ok(nextSteps("no_isolated_executor", "prj-1").some((s) => s.text === "이 PC 무인 실행 허용 요청"), "다음 길 이름이 프로젝트 화면 단추 이름과 같다");
+  assert.ok(nextSteps("no_isolated_executor", "prj-1").some((s) => s.text === "이 PC 무인 실행 허용 요청"), "다음 길 이름이 프로젝트 화면 버튼 이름과 같다");
   const hb = code("pages/heartbeat.tsx");
-  assert.match(hb, /aria-hidden="true" \/> 모두 멈춤\n/, "모두 멈춤 칸 제목이 단추 이름과 같다");
+  assert.match(hb, /aria-hidden="true" \/> 모두 멈춤\n/, "모두 멈춤 칸 제목이 버튼 이름과 같다");
   assert.doesNotMatch(hb, /비상 정지|무인 허용 카드|격리 장소/);
   assert.match(code("components/clarify-chat.tsx"), />\(추천\)</);
   assert.doesNotMatch(code("components/clarify-chat.tsx"), /\(권장\)/);
-  assert.doesNotMatch(code("pages/channels.tsx"), /버튼/, "알림 채널 화면은 '단추'");
+  assert.doesNotMatch(code("pages/channels.tsx"), /단추/, "알림 채널 화면은 '버튼'");
   assert.doesNotMatch(code("lib/setup.ts") + code("pages/org.tsx") + code("lib/decision.ts"), /효과가|효과는|의 효과/, "효력 · 작동으로 - '효과'를 섞지 않는다");
   const server = (p: string) => noComments(readFileSync(new URL(`../../src/${p}`, import.meta.url), "utf8"));
   assert.doesNotMatch(server("heartbeat/gates.ts"), /무인 로컬 실행 허용|격리 장소/);
   assert.doesNotMatch(server("exec/doctor.ts") + server("exec/store.ts"), /docker 장소만|이 장소의/);
   assert.doesNotMatch(server("org/projects.ts"), /결정 카드로만 켜요/, "승인 카드를 결정 카드라 부르지 않는다");
+});
+
+// 화면 낱말은 「버튼」(2026-11-25 사용자 결정 - 개발자가 평소 쓰는 말). 보이는 글 · 주석 · CSS 모두 본다.
+test("ORB-432 화면 낱말은 「버튼」 - ui/src 의 어느 파일(주석 · CSS 포함)에도 「단추」가 없다", () => {
+  const root = new URL("../../ui/src/", import.meta.url);
+  const hits: string[] = [];
+  let n = 0;
+  const walk = (dir: URL, rel: string): void => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      if (e.isDirectory()) { walk(new URL(`${e.name}/`, dir), `${rel}${e.name}/`); continue; }
+      n++;
+      readFileSync(new URL(e.name, dir), "utf8").split(/\r?\n/).forEach((l, i) => { if (l.includes("단추")) hits.push(`${rel}${e.name}:${i + 1}`); });
+    }
+  };
+  walk(root, "");
+  assert.ok(n > 100, `시험 전제: 화면 파일 ${n}개`);
+  assert.deepEqual(hits, []);
 });
 
 // 옛 빌드가 낸 승인 카드의 기본 선택지 글(카드 줄에 저장돼 있고 확인값의 입력이다)

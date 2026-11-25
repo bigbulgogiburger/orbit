@@ -1,4 +1,4 @@
-// ORB-297 S06 — 자동 스킬 요약은 실행 횟수 한도의 마지막 자리를 쓰지 않는다: 맡기기 한 번 뒤 요약 때문에 한도에 닿아 멈추지 않는다.
+// ORB-297 S06 - 자동 스킬 요약은 실행 횟수 한도의 마지막 자리를 쓰지 않는다: 맡기기 한 번 뒤 요약 때문에 한도에 닿아 멈추지 않는다.
 // 남길 자리가 없으면 BUDGET_SPARE 로 건너뛰고(멈춤 사건·알림을 열지 않음), 자리가 넉넉하면 요약은 그대로 돈다. 사람이 시작한 일은 그대로.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -42,7 +42,7 @@ test("ORB-297 S06 한도 2 · 위임 1번 뒤 자동 요약은 건너뜀(BUDGET_
 test("ORB-297 S06 한도 1 · 위임 1번으로 이미 한도 - 자동 요약이 hard 사건·멈춤 알림을 새로 열지 않는다(남길 자리 검사가 먼저)", () => {
   const w = world(1);
   w.delegated();
-  const before = w.incidents(); // 맡기기 자신이 한도에 닿으며 연 사건(있다면)은 그대로 — 요약이 더 열지 않는다
+  const before = w.incidents(); // 맡기기 자신이 한도에 닿으며 연 사건(있다면)은 그대로 - 요약이 더 열지 않는다
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ leaveRuns: 1 }))), "BUDGET_SPARE");
   assert.equal(w.incidents(), before);
 });

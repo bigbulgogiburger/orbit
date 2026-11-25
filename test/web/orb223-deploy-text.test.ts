@@ -1,4 +1,4 @@
-// ORB-223 — 배포 입장(ESTOP·예산)에서 막힌 코드는 화면에 코드 대신 쉬운 한국어와 갈 길(예산 화면)로 보인다.
+// ORB-223 - 배포 입장(ESTOP·예산)에서 막힌 코드는 화면에 코드 대신 쉬운 한국어와 갈 길(예산 화면)로 보인다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -11,7 +11,7 @@ test("ORB-223 배포 입장 코드는 서로 다른 한국어 문장이 되고 �
   const out = codes.map((c) => deployErrorText(c));
   assert.equal(new Set(out).size, codes.length);
   for (const [i, s] of out.entries()) {
-    // ESTOP 은 화면 다른 곳에서도 "모두 멈춤(ESTOP)" 으로 괄호 용어로 쓴다 — 코드 그대로만 아니면 된다.
+    // ESTOP 은 화면 다른 곳에서도 "모두 멈춤(ESTOP)" 으로 괄호 용어로 쓴다 - 코드 그대로만 아니면 된다.
     if (codes[i] !== "ESTOP") assert.ok(!s.includes(codes[i]!), `${codes[i]} 코드 글자가 남음`);
     assert.notEqual(s, codes[i]);
     assert.match(s, /[가-힣]/);

@@ -1,5 +1,5 @@
-// orbit merge — 로컬 머지 게이트(ORB-15). gate 는 판정만 보이고, run 은 사람이 터미널에서 직접 칠 때만 병합한다.
-// run 은 gate 가 보여 준 판정 해시를 --gate 로 다시 줘야 한다(본 판정 그대로일 때만). 비대화형(파이프·에이전트·하트비트)은 거절 — 자동 머지 길은 없다.
+// orbit merge - 로컬 머지 게이트(ORB-15). gate 는 판정만 보이고, run 은 사람이 터미널에서 직접 칠 때만 병합한다.
+// run 은 gate 가 보여 준 판정 해시를 --gate 로 다시 줘야 한다(본 판정 그대로일 때만). 비대화형(파이프·에이전트·하트비트)은 거절 - 자동 머지 길은 없다.
 // 종료 코드: 0 끝남(gate 는 통과) · 1 규칙상 못 함(보류·바뀜·충돌·대상이 움직임) · 2 시작 못 함(권한·비대화형·저장소) · 64 사용법.
 import { resolve } from "node:path";
 import { OrbitError } from "../core/errors.ts";
@@ -66,7 +66,7 @@ export async function mergeMain(sub: string | undefined, rest: readonly string[]
     const project = projectOfRepo(app, read.ctx.repo.rootCommit);
     if (project === null) return refuse("거절됨(NO_PROJECT): 이 저장소가 붙은 프로젝트가 없다 - 'orbit repo add' 로 먼저 승인하세요");
     const range = { projectId: project.id, path: read.ctx.top, head: str(p.flags.head), base: str(p.flags.base), targetRef: str(p.flags.target), agent: str(p.flags.agent) };
-    // 터미널에서 사람이 직접 치는가 — stdin·stdout 모두 TTY 일 때만(run.ts). 파이프·에이전트가 돌린 명령은 아니다.
+    // 터미널에서 사람이 직접 치는가 - stdin·stdout 모두 TTY 일 때만(run.ts). 파이프·에이전트가 돌린 명령은 아니다.
     const via = { channel: "cli" as const, interactive: humanAtTerminal(io) };
     const who = () => localPerson(app, str(p.flags.by));
 

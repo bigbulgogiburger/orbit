@@ -1,5 +1,5 @@
-// ORB-297 S11 — ORB-232 이전 판 지문(칸 정보 없음, config.xml 몸 통째 해시)으로 고정된 대상: job 이 그대로면 첫 배포 카드가 막히지 않고
-// 새 판 지문으로 한 번 다시 고정(감사 기록), job 이 실제로 바뀌었으면 지금처럼 막는다(fail-closed — 형식 이주만).
+// ORB-297 S11 - ORB-232 이전 판 지문(칸 정보 없음, config.xml 몸 통째 해시)으로 고정된 대상: job 이 그대로면 첫 배포 카드가 막히지 않고
+// 새 판 지문으로 한 번 다시 고정(감사 기록), job 이 실제로 바뀌었으면 지금처럼 막는다(fail-closed - 형식 이주만).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { all } from "../../src/core/db.ts";
@@ -9,7 +9,7 @@ import { verifyTarget } from "../../src/deploy/operations.ts";
 import { hash, saveTarget } from "../../src/deploy/store.ts";
 import { world } from "./helpers.ts";
 
-/** 대상 확인을 마친 대상을 ORB-232 이전 판처럼 되돌린다 — configHash 는 그때 계산(몸 통째), 칸 정보·읽기 칸 없음. */
+/** 대상 확인을 마친 대상을 ORB-232 이전 판처럼 되돌린다 - configHash 는 그때 계산(몸 통째), 칸 정보·읽기 칸 없음. */
 async function legacyWorld() {
   const w = await world();
   await verifyTarget(w.app, w.target.id, getTarget(w.app, w.target.id).version, w.owner.id, w.transport);
@@ -34,7 +34,7 @@ test("ORB-297 S11 이전 판 지문 + job 그대로 → 첫 배포 카드가 막
     const rows = all<{ detail: string }>(w.app.db, "SELECT detail FROM audit WHERE action = 'deploy.target.config.migrated' AND subject = ?", w.target.id);
     assert.equal(rows.length, 1);
     assert.match(rows[0]!.detail, /지문 형식이 바뀌어 다시 확인했어요/);
-    // 다시 고정한 뒤엔 새 판 비교 — 빌드가 맨 위 actions 를 붙여도 다음 카드가 막히지 않는다
+    // 다시 고정한 뒤엔 새 판 비교 - 빌드가 맨 위 actions 를 붙여도 다음 카드가 막히지 않는다
     w.state.xml = w.state.xml.replace(/(<(?:project|flow-definition)[^>]*>)/, "$1<actions><x/></actions>");
     assert.ok((await w.card()).id);
   } finally { await w.close(); }

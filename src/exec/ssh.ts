@@ -1,9 +1,9 @@
-// ssh 실행 장소 — 원격에서 두뇌를 돌리고 바뀐 것을 이 PC 의 작업 폴더(위임 후보)로 옮긴다. 두뇌 칸의 runBrain 이 장소 감싸개(index.ts)로 이 세션을 쓴다 —
+// ssh 실행 장소 - 원격에서 두뇌를 돌리고 바뀐 것을 이 PC 의 작업 폴더(위임 후보)로 옮긴다. 두뇌 칸의 runBrain 이 장소 감싸개(index.ts)로 이 세션을 쓴다 -
 // 그래서 두뇌 프로필의 location 이 ssh 장소면 위임(delegate)이 따로 알 것 없이 이 길로 간다(#41).
 //  ① 준비(start): 작업 폴더가 커밋(base) 위의 깨끗한 git 작업 폴더인지, 원격 저장소(<remoteRoot>)에 같은 base 가 있는지(`git cat-file -t`) 보고
 //     run 전용 원격 worktree(<remoteRoot>/.orbit-wt/<이름>, base 에서 detach)를 만든다(원격 저장소 훅은 끈다)
 //  ② 지시 파일(stage): 두뇌가 명령줄로 받는 이 PC 파일(파일 입력 CLI 의 --query-file)을 ssh stdin 으로 원격 임시 파일에 쓴다
-//     (이 run 만의 새 0700 폴더 `mkdir -m 700` 안에 `dd of=<경로>` — 셸 없이, 원격 umask 와 무관하게 다른 사용자가 못 읽게)
+//     (이 run 만의 새 0700 폴더 `mkdir -m 700` 안에 `dd of=<경로>` - 셸 없이, 원격 umask 와 무관하게 다른 사용자가 못 읽게)
 //  ③ 두뇌: 명령을 `ssh … -- env -C <원격 worktree> <cli> …` 로 감싼다(wrap.ts)
 //  ④ 끝(finish): 두뇌가 완료면 원격에서 `git add -A` 뒤 `git diff --cached --binary <base>` 를 바이트 그대로 받아 작업 폴더에 `git apply --index` 로 옮긴다.
 //     원격 worktree·임시 파일은 끝나면(실패해도) 지운다.
@@ -28,10 +28,10 @@ import { type Command, remoteWords, remoteWorktree, sshBase, wrapCommand } from 
 
 const OID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const STAGE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
-/** 한도 — 원격 변경(패치) 상한(넘으면 잘린 패치를 옮기지 않고 HOLD), 원격 단계 하나의 시간 제한, 옮길 지시 파일 상한. 시험이 줄여 쓴다. */
+/** 한도 - 원격 변경(패치) 상한(넘으면 잘린 패치를 옮기지 않고 HOLD), 원격 단계 하나의 시간 제한, 옮길 지시 파일 상한. 시험이 줄여 쓴다. */
 export const SSH_LIMITS = { patchBytes: 64 * 1024 * 1024, stepTimeoutSec: 120, stageBytes: 8 * 1024 * 1024 };
 
-/** 같은 폴더인가 — 실제 경로로(Windows 는 대소문자 무시). 못 읽으면 다르다. */
+/** 같은 폴더인가 - 실제 경로로(Windows 는 대소문자 무시). 못 읽으면 다르다. */
 function sameDir(a: string, b: string): boolean {
   try {
     const x = realpathSync.native(a);
@@ -46,7 +46,7 @@ const CUT: ReadonlySet<BrainOutcome> = new Set(["timeout", "inactivity", "cancel
 
 /** runOnSsh 가 부탁한 작업 폴더(실제 경로) → 원격 worktree 이름. 없으면 작업 폴더 이름(위임 후보는 run id). */
 const names = new Map<string, string>();
-/** runOnSsh 가 기다리는 세션 보고(부탁한 폴더만 남긴다 — 위임 경로는 두뇌 결과로 충분하다). */
+/** runOnSsh 가 기다리는 세션 보고(부탁한 폴더만 남긴다 - 위임 경로는 두뇌 결과로 충분하다). */
 const reports = new Map<string, SshReport>();
 
 export type SshReport = {
@@ -95,7 +95,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
   const placed = new Set<string>();
   let base: string | null = null;
   let created = false;
-  /** worktree 만들기가 장소 고장(시간 초과·연결 끊김)으로 끝났다 — 원격에서는 만들어졌을 수 있다(#60). */
+  /** worktree 만들기가 장소 고장(시간 초과·연결 끊김)으로 끝났다 - 원격에서는 만들어졌을 수 있다(#60). */
   let unsure = false;
   let pin: Awaited<ReturnType<typeof prepareSshPin>> = null;
 
@@ -114,12 +114,12 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
   };
 
   const start = async (): Promise<{ hold: string; temporary: boolean } | null> => {
-    // 작업 폴더는 커밋 위·깨끗해야 한다 — 옮겨 올 변경이 다른 것과 섞이지 않게, 원격이 같은 base 에서 출발하게.
-    // 이 PC 의 git 은 비동기로 — 상태 훑기·패치 옮기기 동안 데몬이 멈추지 않게(#55).
+    // 작업 폴더는 커밋 위·깨끗해야 한다 - 옮겨 올 변경이 다른 것과 섞이지 않게, 원격이 같은 base 에서 출발하게.
+    // 이 PC 의 git 은 비동기로 - 상태 훑기·패치 옮기기 동안 데몬이 멈추지 않게(#55).
     const head = await tryGitAsync(cwd, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"]);
     const h = head.stdout.trim();
     if (head.status !== 0 || !OID.test(h)) return hold("ssh 실행 환경은 커밋 위의 git 작업 폴더(위임 후보)에서만 모델을 돌려요 - 이 폴더는 git 작업 폴더가 아니에요", false);
-    // 작업 폴더가 그 저장소의 맨 위여야 한다 — 하위 폴더면 바깥 저장소의 변경·경로가 섞인다(git apply 경로는 맨 위 기준).
+    // 작업 폴더가 그 저장소의 맨 위여야 한다 - 하위 폴더면 바깥 저장소의 변경·경로가 섞인다(git apply 경로는 맨 위 기준).
     const top = await tryGitAsync(cwd, ["rev-parse", "--show-toplevel"]);
     if (top.status !== 0 || !sameDir(top.stdout.trim(), cwd)) return hold("ssh 실행 환경은 git 작업 폴더의 맨 위에서만 모델을 돌려요 - 이 폴더는 다른 저장소의 하위 폴더예요", false);
     const dirty = await tryGitAsync(cwd, ["status", "--porcelain", "--untracked-files=all"]);
@@ -131,9 +131,9 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
     const broke = infra(r);
     if (broke !== null) return hold(broke, true);
     if (r.exitCode !== 0 || r.stdout.trim() !== "commit") return hold("원격 저장소에 base 가 없어요 - 원격에 같은 커밋을 먼저 가져오세요(git fetch)", false);
-    // ② run 전용 원격 worktree. 자리가 비어 있음을 먼저 확인한다 — 만들기가 장소 고장으로 끝났을 때 그 자리의 것이 이번 run 이 만든 것이라야
+    // ② run 전용 원격 worktree. 자리가 비어 있음을 먼저 확인한다 - 만들기가 장소 고장으로 끝났을 때 그 자리의 것이 이번 run 이 만든 것이라야
     // 지우러 갈 수 있다(우리가 만들지 않은 것은 쓰지도 지우지도 않는다, #60). 장소 고장으로 끝나도 원격 git 은 만들었을 수 있다(답만 못 받음).
-    // 이 확인은 자리를 예약하지 않는다 — 그 사이 같은 이름을 만드는 쪽은 remoteRoot 에 쓸 수 있는(이미 그 저장소를 맘대로 하는) 쪽으로 본다.
+    // 이 확인은 자리를 예약하지 않는다 - 그 사이 같은 이름을 만드는 쪽은 remoteRoot 에 쓸 수 있는(이미 그 저장소를 맘대로 하는) 쪽으로 본다.
     r = await remote(["test", "-e", dir]);
     if (infra(r) !== null) return hold(infra(r) as string, true);
     if (r.exitCode !== 1) return hold(`원격 worktree 자리가 이미 있어요(또는 확인하지 못했어요) - 우리가 만들지 않은 것은 쓰지도 지우지도 않아요: ${dir}`, false);
@@ -156,13 +156,13 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
     const st = lstatSync(localFile);
     if (!st.isFile()) throw new OrbitError("HOLD", "지시 파일이 보통 파일이 아니에요");
     if (st.size > SSH_LIMITS.stageBytes) throw new OrbitError("HOLD", `지시 파일이 ${SSH_LIMITS.stageBytes}바이트를 넘어요`);
-    // 지시(일감·기억 맥락)는 원격 umask 에 맡기지 않는다 — 이 run 만의 0700 폴더를 새로 만들고 그 안에 쓴다.
+    // 지시(일감·기억 맥락)는 원격 umask 에 맡기지 않는다 - 이 run 만의 0700 폴더를 새로 만들고 그 안에 쓴다.
     // mkdir 은 -p 없이: 이미 있는 폴더·링크(다른 것이 심어 둔 자리)면 실패하고, 그 자리는 쓰지도 지우지도 않는다.
     const box = `${dir}.q${boxes++}`;
     const mk = await remote(["mkdir", "-m", "700", box]);
     const lost = infra(mk);
     if (lost !== null) {
-      staged.push(box); // 만들어졌는지 모른다 — 지우러 간다
+      staged.push(box); // 만들어졌는지 모른다 - 지우러 간다
       report.infraFailed = true;
       throw new OrbitError("HOLD", lost);
     }
@@ -204,7 +204,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
       report.notes.push("변경 없음");
       return null;
     }
-    // 작업 폴더에 index 까지 옮긴다 — git apply 는 작업공간 밖(..·절대 경로)·.git·링크 너머 경로를 거절한다.
+    // 작업 폴더에 index 까지 옮긴다 - git apply 는 작업공간 밖(..·절대 경로)·.git·링크 너머 경로를 거절한다.
     const tmp = await mkdtemp(join(tmpdir(), "orbit-ssh-patch-"));
     try {
       const file = join(tmp, "change.patch");
@@ -230,7 +230,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
         if (problem !== null) report.reason = problem;
       }
     } finally {
-      // ⑤ 원격 정리(실패해도) — 지시 파일 폴더, worktree.
+      // ⑤ 원격 정리(실패해도) - 지시 파일 폴더, worktree.
       const left: string[] = [];
       for (const f of staged) {
         try {
@@ -246,7 +246,7 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
       }
       if (left.length > 0) issues.push(maskedShort(`원격에서 지우지 못했어요: ${left.join(", ")}`, mask, 1000));
       if (!created && unsure) {
-        // 만들다 끊긴 worktree — 자리는 만들기 전에 비어 있었으니 거기 생긴 것은 이번 run 의 것이다 → 지우러 간다(git 은 만드는 동안
+        // 만들다 끊긴 worktree - 자리는 만들기 전에 비어 있었으니 거기 생긴 것은 이번 run 의 것이다 → 지우러 간다(git 은 만드는 동안
         // initializing 으로 잠가 두므로 --force 두 번). 그래도 깨끗하다고 하지 않는다: 원격 git 이 아직 돌아 늦게 만들 수 있고(ssh 를 끊어도
         // 원격 명령은 계속 돌 수 있다), 작업 폴더 없이 잠긴 관리 항목(.git/worktrees/…)은 목록에도 안 보여 여기서 확인할 수 없다(#60).
         let removed = false;
@@ -274,16 +274,16 @@ export function sshSession(app: App, loc: Extract<ExecLocation, { kind: "ssh" }>
   };
 }
 
-// ── runOnSsh — 위임 밖에서(시험·도구) 후보 폴더 하나를 원격 두뇌로 고치는 한 번. runBrain 과 같은 세션을 쓴다. ──
+// ── runOnSsh - 위임 밖에서(시험·도구) 후보 폴더 하나를 원격 두뇌로 고치는 한 번. runBrain 과 같은 세션을 쓴다. ──
 
 export type SshRunInput = {
-  /** 실행 장소 이름(또는 id) — ssh 여야 한다. */
+  /** 실행 장소 이름(또는 id) - ssh 여야 한다. */
   location: string;
   /** 원격 worktree 이름(<remoteRoot>/.orbit-wt/<runId>). */
   runId: string;
   /** 두뇌가 출발할 커밋(40·64자 OID). */
   base: string;
-  /** 이 PC 의 후보 폴더 — base 에 있고 깨끗한 git 작업 폴더. 원격의 변경이 여기에 index 까지 옮겨진다. */
+  /** 이 PC 의 후보 폴더 - base 에 있고 깨끗한 git 작업 폴더. 원격의 변경이 여기에 index 까지 옮겨진다. */
   candidateDir: string;
   profile: BrainProfile;
   task: Omit<BrainTask, "cwd">;

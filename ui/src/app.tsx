@@ -1,4 +1,4 @@
-// 화면 뼈대 — 사이드바 + 위쪽 막대 + 본문(해시 길 → 페이지). 실시간: /api/events(SSE)가 "무엇이 바뀌었다"를 알리면 데이터 훅이 다시 읽는다.
+// 화면 뼈대 - 사이드바 + 위쪽 막대 + 본문(해시 길 → 페이지). 실시간: /api/events(SSE)가 "무엇이 바뀌었다"를 알리면 데이터 훅이 다시 읽는다.
 import { useEffect, type ReactNode } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";

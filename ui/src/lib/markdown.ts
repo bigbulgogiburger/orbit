@@ -9,7 +9,7 @@ type InlinePart = { text: string; bold: boolean; code?: true };
 const CODE_SPAN = /`([^`\n]+)`/g;
 const BOLD_SPAN = /\*\*(?=\S)(.+?)(?<=\S)\*\*/g;
 
-/** 글에서 인라인 코드(`글`)를 떼어 나눈다 — 짝 없는 백틱은 글자 그대로. */
+/** 글에서 인라인 코드(`글`)를 떼어 나눈다 - 짝 없는 백틱은 글자 그대로. */
 function codeParts(text: string, bold: boolean): InlinePart[] {
   const out: InlinePart[] = [];
   let last = 0;
@@ -23,8 +23,8 @@ function codeParts(text: string, bold: boolean): InlinePart[] {
 }
 
 /**
- * 한 줄 안의 꾸밈을 나눈다 — 굵게(**글**, ORB-263)와 인라인 코드(`글`, ORB-325 11). 짝이 맞는 것만, 나머지 별표·백틱은 글자 그대로.
- * 굵게 범위는 코드 칸을 가린 글에서 찾는다 — 코드 안 별표는 굵게가 아니고, 굵게 안의 코드(**필수 `name` 값**)는 굵은 코드다(Codex r1).
+ * 한 줄 안의 꾸밈을 나눈다 - 굵게(**글**, ORB-263)와 인라인 코드(`글`, ORB-325 11). 짝이 맞는 것만, 나머지 별표·백틱은 글자 그대로.
+ * 굵게 범위는 코드 칸을 가린 글에서 찾는다 - 코드 안 별표는 굵게가 아니고, 굵게 안의 코드(**필수 `name` 값**)는 굵은 코드다(Codex r1).
  */
 export function inlineParts(text: string): InlinePart[] {
   const masked = text.replace(CODE_SPAN, (m) => "x".repeat(m.length));
@@ -40,7 +40,7 @@ export function inlineParts(text: string): InlinePart[] {
 }
 
 /**
- * 머리말 여는 줄 — `---` 또는 `---json` 처럼 붙은 이름. 닫는 `---` 가 있고, 안의 첫 의미 있는 줄(서버 yamlHead 처럼
+ * 머리말 여는 줄 - `---` 또는 `---json` 처럼 붙은 이름. 닫는 `---` 가 있고, 안의 첫 의미 있는 줄(서버 yamlHead 처럼
  * 빈 줄·`#` 주석은 건너뜀)이 '키: 값' 이나 `{` 로 시작할 때만 머리말.
  */
 const FRONT_OPEN = /^---([a-z]+)?[ \t]*$/;

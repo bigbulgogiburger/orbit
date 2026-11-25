@@ -18,16 +18,16 @@ const refPart = (v: unknown): string => {
   if (typeof v !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_./-]{0,99}$/.test(v) || v.includes("..") || v.includes("//") || v.endsWith("/") || v.endsWith(".lock")) throw new OrbitError("BAD_INPUT", "배포 branch/remote 형식 오류");
   return v;
 };
-/** 원격 추적 가지에 없을 때 — Orbit 이 몰래 fetch 하지 않으니(네트워크·자격) 사람이 할 길을 함께(#242). */
+/** 원격 추적 가지에 없을 때 - Orbit 이 몰래 fetch 하지 않으니(네트워크·자격) 사람이 할 길을 함께(#242). */
 const notOnRemote = (remote: string): string => `COMMIT_NOT_ON_REMOTE: 원격에 올라가지 않은 커밋일 수 있어요 - 원격에 올렸는데도 이 말이 나오면 터미널에서 \`git fetch ${remote}\` 한 뒤 다시 해 주세요`;
 /**
- * 올리지 않은 커밋이 병합 커밋(부모 둘)이면 그 병합 범위(base=첫 부모, head=둘째 부모) — 화면이 「원격으로 push」가 있는 병합 화면으로 바로 잇는다(ORB-318 Z-09).
+ * 올리지 않은 커밋이 병합 커밋(부모 둘)이면 그 병합 범위(base=첫 부모, head=둘째 부모) - 화면이 「원격으로 push」가 있는 병합 화면으로 바로 잇는다(ORB-318 Z-09).
  * 커밋 id 만 담는다. 병합 커밋이 아니거나 못 읽으면 빈 칸(길을 지어내지 않는다).
  */
 async function mergedRangeOf(path: string, commit: string, branch: string): Promise<{ mergedHead?: string; mergedBase?: string; mergedTarget?: string }> {
   const r = await tryGitAsync(path, ["rev-list", "--parents", "-n", "1", commit]);
   const p = r.status === 0 ? r.stdout.trim().split(" ") : [];
-  return p.length === 3 && p.every((x) => /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(x)) ? { mergedBase: p[1], mergedHead: p[2], mergedTarget: branch } : {}; // 대상 가지도 — main 이 아닌 가지의 병합 기록은 그 가지로 열어야 찾는다(Codex r1)
+  return p.length === 3 && p.every((x) => /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(x)) ? { mergedBase: p[1], mergedHead: p[2], mergedTarget: branch } : {}; // 대상 가지도 - main 이 아닌 가지의 병합 기록은 그 가지로 열어야 찾는다(Codex r1)
 }
 export function approve(app: App, personId: string, projectId: string): void {
   if (!canApprove(app, personId, projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 배포 결정 권한이 없어요"); // GUARD:deploy-auth
@@ -65,7 +65,7 @@ export function cardStale(app: App, a: Approval): string | null {
     const i = intentOf(app, a), t = getTarget(app, i.targetId);
     if (a.kind !== "deploy" || a.projectId !== i.projectId || t.projectId !== i.projectId || !t.enabled || !t.configHash) return "TARGET_UNAVAILABLE";
     if (approvalViewHash(a) !== a.viewHash) return "VIEW_CHANGED"; // GUARD:deploy-view
-    if (targetHash(app, t) !== i.targetHash) return "SETTINGS_CHANGED"; // 예산 판은 묶지 않는다 — 배포는 두뇌 예산을 받지 않는다(ORB-235)
+    if (targetHash(app, t) !== i.targetHash) return "SETTINGS_CHANGED"; // 예산 판은 묶지 않는다 - 배포는 두뇌 예산을 받지 않는다(ORB-235)
     const latest = one<{ id: string }>(app.db, "SELECT id FROM approvals WHERE card_id=? ORDER BY version DESC LIMIT 1", a.cardId);
     if (latest?.id !== a.id || !a.expiresAt || a.expiresAt <= app.now().toISOString()) return "CARD_EXPIRED"; // GUARD:deploy-fresh
     finalGit(app, i);
@@ -73,7 +73,7 @@ export function cardStale(app: App, a: Approval): string | null {
   } catch (e) { return staleCode(e); }
 }
 /**
- * 낡음 확인 중 막힌 이유를 그대로 말한다(ORB-301 Z-37) — 배포 가지에 새 커밋(STALE_COMMIT)·묶인 내용이 바뀜(INTENT_CHANGED) 같은
+ * 낡음 확인 중 막힌 이유를 그대로 말한다(ORB-301 Z-37) - 배포 가지에 새 커밋(STALE_COMMIT)·묶인 내용이 바뀜(INTENT_CHANGED) 같은
  * 배포 자신의 HOLD 코드는 그 코드로, 그 밖(읽기 실패 등)은 확인하지 못함(DEPLOYMENT_UNVERIFIED). 어느 쪽이든 낡음이다(fail-closed).
  */
 function staleCode(e: unknown): string {

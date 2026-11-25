@@ -1,5 +1,5 @@
-// orbit sm — SI/SM 확장을 터미널에서: 고객사·SLA 정책·요청 접수·응답·공수·월간 보고서. 웹과 같은 함수·같은 규칙을 쓴다.
-// 공수 확정은 카드만 여기서 내고, 답·적용은 웹 화면(승인 카드)에서 한다 — 확정은 사람이 본 카드를 적용해야 된다.
+// orbit sm - SI/SM 확장을 터미널에서: 고객사·SLA 정책·요청 접수·응답·공수·월간 보고서. 웹과 같은 함수·같은 규칙을 쓴다.
+// 공수 확정은 카드만 여기서 내고, 답·적용은 웹 화면(승인 카드)에서 한다 - 확정은 사람이 본 카드를 적용해야 된다.
 import { writeFileSync } from "node:fs";
 import { userInfo } from "node:os";
 import { resolve } from "node:path";
@@ -37,7 +37,7 @@ const USAGE = `  orbit sm customer list|add <이름> [--start YYYY-MM-DD] [--end
   orbit sm time list|confirm [--project id] [--month YYYY-MM] [--json]   confirm: "공수 확정" 카드를 냄(답·적용은 웹에서)
   orbit sm report --customer <id> --month YYYY-MM [--format md|html|json] [--out 파일]   월간 운영 보고서(UTC 기준)`;
 
-/** 기본 SLA 시한(분) — 응답/해결. */
+/** 기본 SLA 시한(분) - 응답/해결. */
 const DEFAULT_TARGETS: Readonly<Record<string, [number, number]>> = { P1: [30, 240], P2: [60, 480], P3: [240, 1440], P4: [480, 4320] };
 
 function actorOf(): string {

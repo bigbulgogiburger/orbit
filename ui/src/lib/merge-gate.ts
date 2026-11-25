@@ -1,4 +1,4 @@
-// 머지 게이트 화면 규칙 — React 없는 순수 함수(test/merge 가 직접 읽는다).
+// 머지 게이트 화면 규칙 - React 없는 순수 함수(test/merge 가 직접 읽는다).
 // 1) 병합·사람 검토는 확인창을 여는 순간 본 판정(해시 + head·base·대상)을 얼려 그것으로만 보낸다. 열린 사이 판정이 바뀌면 막는다.
 // 2) 병합 버튼은 판정이 통과이고, 합칠 범위를 다 알고, 대상 가지를 체크아웃한 폴더가 더럽지 않을 때만 켠다(서버가 다시 판정한다).
 
@@ -27,7 +27,7 @@ export type MergeGate = {
     ai: { state: string; label: string; reviewId: string | null; reason: string | null };
     openFindings: { reviewId: string; findingId: string; text: string }[];
     humanReviews: { id: string; verdict: string; reviewer: string; selfReview: boolean; identityVerified: boolean; fresh: boolean; at: string }[];
-    /** answer: 가장 늦은 적용된 답(오래됐을 수 있다). effective: 서버가 지금 승인으로 쓰는 적용된 카드 승인이 있는가 — 효력 표시는 이것만 본다. */
+    /** answer: 가장 늦은 적용된 답(오래됐을 수 있다). effective: 서버가 지금 승인으로 쓰는 적용된 카드 승인이 있는가 - 효력 표시는 이것만 본다. */
     /** pending: 최신 카드 버전에 접수만 되고 적용 전인 답(효력 없음, ORB-290). 옛 서버는 보내지 않는다. */
     decision: { cardId: string; answer: string | null; effective: boolean; pending?: string | null };
   } | null;
@@ -42,7 +42,7 @@ export type MergedRecord = { targetRef: string; newOid: string; at: string };
 
 export type MergeResult = { targetRef: string; oldOid: string; newOid: string; mergedTree: string; head: string; base: string; syncedWorktree: string | null; gateHash: string };
 
-/** 확인창을 여는 순간 본 판정. 범위(head·base)를 모르면 null — 보낼 것이 없다. */
+/** 확인창을 여는 순간 본 판정. 범위(head·base)를 모르면 null - 보낼 것이 없다. */
 export type SeenGate = { gateHash: string; head: string; base: string; target: string };
 export const MERGE_IN_PROGRESS_TEXT = "이 저장소에서 merge가 이미 진행 중이에요. 끝난 뒤 다시 눌러 주세요.";
 // 내가 이 판정으로 누른 merge 가 도는 동안의 말 - 위 글은 다른 판정·branch 의 merge 를 기다릴 때만(#410)
@@ -61,7 +61,7 @@ export function gateForCard(gate: MergeGate | undefined, view: { head: string; b
 }
 
 /**
- * 병합 확인창을 연 사이 판정이 바뀌었을 때의 한 줄(ORB-317 E-20) — '카드'가 아니라 병합 판정이 바뀐 것이고, 지금 판정의 이유를 같이 말한다.
+ * 병합 확인창을 연 사이 판정이 바뀌었을 때의 한 줄(ORB-317 E-20) - '카드'가 아니라 병합 판정이 바뀐 것이고, 지금 판정의 이유를 같이 말한다.
  * 대상 가지가 움직였으면 그 말, 보류면 서버 설명 첫 줄, 그 밖(통과인데 해시만 다름)은 다시 계산됐다는 말.
  */
 export function gateChangedText(now: Pick<MergeGate, "verdict" | "reasons" | "explain"> | null | undefined): string {
@@ -72,12 +72,12 @@ export function gateChangedText(now: Pick<MergeGate, "verdict" | "reasons" | "ex
   return `merge 판정이 바뀌었어요 - ${why}. 닫고 바뀐 판정을 확인해 주세요.`;
 }
 
-/** 병합 요청 본문 — 얼린 판정에서만 만든다(서버는 해시가 지금 판정과 다르면 409). */
+/** 병합 요청 본문 - 얼린 판정에서만 만든다(서버는 해시가 지금 판정과 다르면 409). */
 export function mergeBody(seen: SeenGate): { head: string; base: string; target: string; seenGateHash: string } {
   return { head: seen.head, base: seen.base, target: seen.target, seenGateHash: seen.gateHash };
 }
 
-/** 사람 검토 기록 본문 — 역시 얼린 판정에서만. */
+/** 사람 검토 기록 본문 - 역시 얼린 판정에서만. */
 export function humanReviewBody(seen: SeenGate, verdict: "approve" | "reject", checkedScope: string) {
   return { ...mergeBody(seen), verdict, checkedScope };
 }
@@ -95,7 +95,7 @@ export function canSubmitMerge(g: MergeGate | null | undefined, refreshing: bool
 }
 
 /**
- * 맨 위에 "합쳤어요"를 보일 병합 기록 — 서버가 준 이 head 의 기록과 ALREADY_MERGED 판정이 함께 있을 때만.
+ * 맨 위에 "합쳤어요"를 보일 병합 기록 - 서버가 준 이 head 의 기록과 ALREADY_MERGED 판정이 함께 있을 때만.
  * 화면이 추측하지 않는다: 하나라도 없거나 어긋나면 null(지금처럼 보류로 보인다). 판정 값은 바꾸지 않는다.
  */
 export function mergedStateOf(g: MergeGate | null | undefined): MergedRecord | null {
@@ -126,20 +126,20 @@ export function mergedCardState(g: MergeGate | null | undefined, card: { head: s
 export const branchName = (ref: string): string => (ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : ref);
 
 /**
- * 사람 검토 기록이 판정을 바꿀 수 있는 보류인가 — 리뷰가 없거나 AI 리뷰가 실패했을 때만.
- * 사람 검토 기록은 리뷰를 대신할 뿐 승인이 아니다(승인은 적용된 결정 카드 답만) — 승인이 없다는 이유로는 이 칸을 열지 않는다.
+ * 사람 검토 기록이 판정을 바꿀 수 있는 보류인가 - 리뷰가 없거나 AI 리뷰가 실패했을 때만.
+ * 사람 검토 기록은 리뷰를 대신할 뿐 승인이 아니다(승인은 적용된 결정 카드 답만) - 승인이 없다는 이유로는 이 칸을 열지 않는다.
  */
 export function needsHuman(g: MergeGate | null | undefined): boolean {
   if (g === null || g === undefined || g.evidence === null) return false;
   return g.reasons.some((r) => r === "NO_REVIEW" || r === "AI_REVIEW_FAILED");
 }
 
-/** 결정 카드 뱃지 — 효력은 서버의 effective 만 보고 정한다(적용됐어도 오래된 승인은 '효력 없음'). */
+/** 결정 카드 뱃지 - 효력은 서버의 effective 만 보고 정한다(적용됐어도 오래된 승인은 '효력 없음'). */
 export function decisionBadge(d: { answer: string | null; effective: boolean; pending?: string | null }): { tone: "ok" | "bad" | "muted" | "warn"; text: string } {
   const nameOf = (a: string | null | undefined) => (a === "approve" ? "승인" : a === "reject" ? "거절" : a === "hold" ? "보류" : null);
   const name = nameOf(d.answer);
   if (d.effective) return { tone: "ok", text: "카드 승인 · 효력 있음" };
-  // 접수만 된 답은 '적용된 답 없음'이 아니라 '적용 전'이라고(ORB-290 E-13) — 효력은 여전히 없다.
+  // 접수만 된 답은 '적용된 답 없음'이 아니라 '적용 전'이라고(ORB-290 E-13) - 효력은 여전히 없다.
   const pending = nameOf(d.pending);
   if (pending !== null) return { tone: "warn", text: `카드 답 ${pending} 접수 · 적용 전` };
   if (name === null) return { tone: "muted", text: "적용된 카드 답 없음" };
@@ -168,22 +168,22 @@ export type PushPreview = {
 
 export type PushResult = { state: "pushed" | "up-to-date"; remote: string; url: string; branch: string; sha: string; viewHash: string };
 
-/** 합칠 것이 없는 변경(head 가 이미 대상 가지에 있음 · 빈 변경)인가 — 판정은 그대로 보류, 화면은 검사·리뷰를 다시 권하지 않는다(ORB-318 T059·S109). */
+/** 합칠 것이 없는 변경(head 가 이미 대상 가지에 있음 · 빈 변경)인가 - 판정은 그대로 보류, 화면은 검사·리뷰를 다시 권하지 않는다(ORB-318 T059·S109). */
 export function nothingToMerge(g: MergeGate | null | undefined): boolean {
   return g !== null && g !== undefined && g.verdict !== "PASS" && Array.isArray(g.blockers) && g.blockers.some((b) => b.code === "ALREADY_MERGED"); // 읽는 중·다른 모양의 응답이면 아니다
 }
 
-/** "원격으로 push" 버튼을 그릴까 — 병합을 끝낸 상태일 때만(병합 전·게이트 보류에는 그리지 않는다). */
+/** "원격으로 push" 버튼을 그릴까 - 병합을 끝낸 상태일 때만(병합 전·게이트 보류에는 그리지 않는다). */
 export function canShowPush(g: MergeGate | null | undefined, last: MergeResult | null): boolean {
   return last !== null || mergedStateOf(g) !== null;
 }
 
-/** 확인창의 [push] 를 켤까 — 서버 미리 보기가 ready 이고 보일 것을 다 알 때만. */
+/** 확인창의 [push] 를 켤까 - 서버 미리 보기가 ready 이고 보일 것을 다 알 때만. */
 export function canPush(p: PushPreview | null | undefined): boolean {
   return p !== null && p !== undefined && p.ok === true && p.state === "ready" && typeof p.viewHash === "string" && p.viewHash !== "" && p.remote !== null && p.branch !== null && p.sha !== null;
 }
 
-/** push 요청 본문 — 미리 보기 지문 하나만(원격·브랜치·강제 옵션은 보내지 않는다). 보낼 수 없으면 null. */
+/** push 요청 본문 - 미리 보기 지문 하나만(원격·브랜치·강제 옵션은 보내지 않는다). 보낼 수 없으면 null. */
 export function pushBody(p: PushPreview | null | undefined): { viewHash: string } | null {
   return canPush(p) ? { viewHash: (p as PushPreview).viewHash as string } : null;
 }
@@ -194,7 +194,7 @@ export function pushResultText(r: PushResult): string {
 }
 
 // ── 거절 뒤 다시 읽기(ORB-252) ──
-// 4) 병합·사람 검토 요청이 거절되면(판정이 바뀜·대상 가지가 움직임·결과 tree 가 다름 등) 화면은 그 판정을 더는 믿지 않는다 —
+// 4) 병합·사람 검토 요청이 거절되면(판정이 바뀜·대상 가지가 움직임·결과 tree 가 다름 등) 화면은 그 판정을 더는 믿지 않는다 -
 //    즉시 다시 읽고, 다시 읽은 판정(다른 해시)이 올 때까지 보낸 판정 해시로 막아 둔다. 같은 판정이 다시 와도 막힘은 그대로(사람이 「판정 다시 읽기」로 푼다).
 
 /** 거절된 요청이 보냈던 판정 해시 + 사람에게 보일 한국어 이유. */
@@ -243,19 +243,19 @@ export function refusalFor(g: MergeGate | null | undefined, rs: GateRefusals): G
   return g === null || g === undefined || !Object.hasOwn(rs, g.gateHash) ? null : rs[g.gateHash]!;
 }
 
-/** 지금 판정에 걸린 거절 — 다시 읽은 판정이 다른 해시면 풀린다(새 판정을 보고 다시 정하면 된다). 판정을 못 읽었으면 그대로 막는다. */
+/** 지금 판정에 걸린 거절 - 다시 읽은 판정이 다른 해시면 풀린다(새 판정을 보고 다시 정하면 된다). 판정을 못 읽었으면 그대로 막는다. */
 export function activeRefusal(g: MergeGate | null | undefined, r: GateRefusal | null): GateRefusal | null {
   if (r === null) return null;
   if (r.until !== undefined && g !== r.until) return null;
   return g === null || g === undefined || g.gateHash === r.hash ? r : null;
 }
 
-/** 화면에 보일 판정 — 걸린 거절이 있으면 서버 값이 통과여도 보류로 보인다(fail-closed, 병합 단추도 canMerge 로 꺼진다). 판정 값 자체는 바꾸지 않는다. */
+/** 화면에 보일 판정 - 걸린 거절이 있으면 서버 값이 통과여도 보류로 보인다(fail-closed, 병합 버튼도 canMerge 로 꺼진다). 판정 값 자체는 바꾸지 않는다. */
 export function shownGate(g: MergeGate | null | undefined, r: GateRefusal | null): MergeGate | null | undefined {
   return g !== null && g !== undefined && activeRefusal(g, r) !== null ? { ...g, verdict: "HOLD" } : g;
 }
 
-/** 판정 근거 칩 넷(검사·AI 리뷰·사람 검토·카드) — 색에만 기대지 않게 늘 기호 + 글자(ORB-290 C-15). 판정에는 쓰지 않는다. */
+/** 판정 근거 칩 넷(검사·AI 리뷰·사람 검토·카드) - 색에만 기대지 않게 늘 기호 + 글자(ORB-290 C-15). 판정에는 쓰지 않는다. */
 export type GateChip = { key: string; tone: "ok" | "bad" | "muted" | "warn" | "info"; sym: string; text: string };
 export function gateChips(ev: NonNullable<MergeGate["evidence"]>): GateChip[] {
   const st = (s: string) => (Object.hasOwn(STATE, s) ? STATE[s]! : { sym: "?", text: "알 수 없음" });

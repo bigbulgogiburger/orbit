@@ -1,6 +1,6 @@
-// 웹의 무거운 읽기를 데몬 이벤트 루프 밖에서(ORB-48) — 카드 화면(cardState)·머지 게이트 판정(mergeGate)은 동기 git 을 여러 번 불러
+// 웹의 무거운 읽기를 데몬 이벤트 루프 밖에서(ORB-48) - 카드 화면(cardState)·머지 게이트 판정(mergeGate)은 동기 git 을 여러 번 불러
 // 요청 하나가 몇 초씩 데몬 전체(다른 요청·SSE·하트비트)를 멈췄다. 같은 함수를 일꾼 스레드(worker_threads)에서 돌리고 결과만 받는다.
-// 두 함수는 DB 를 쓰지 않는다(설정 폴더·시계·git·파일만) — 머지 게이트의 "이 프로젝트의 저장소인가"는 여기서 DB 를 읽어 projectRepos 로 넘긴다.
+// 두 함수는 DB 를 쓰지 않는다(설정 폴더·시계·git·파일만) - 머지 게이트의 "이 프로젝트의 저장소인가"는 여기서 DB 를 읽어 projectRepos 로 넘긴다.
 // 효력 경로(접수·적용·병합·사람 검토)는 일꾼을 쓰지 않고 지금처럼 새로 읽는다. 일꾼 정리가 확인된 경우만 같은 계산으로 복구한다.
 import { availableParallelism } from "node:os";
 import { AsyncResource } from "node:async_hooks";
@@ -16,8 +16,8 @@ import { type ContextOptions, type ContextResult, type RepoContext, readContext 
 import { type CardState, assessFor, cardState } from "./gitcards.ts";
 
 /**
- * context(#55): 검사·리뷰가 처음 읽는 저장소 맥락(승인·head·base·patch-id — 동기 git 8~9번). 데몬의 실행 경로가 넘긴다.
- * assess(#55): 카드 발급 전의 증거 읽기(맥락 + 카드 화면) — 발급(쓰기)은 부른 쪽이 한다.
+ * context(#55): 검사·리뷰가 처음 읽는 저장소 맥락(승인·head·base·patch-id - 동기 git 8~9번). 데몬의 실행 경로가 넘긴다.
+ * assess(#55): 카드 발급 전의 증거 읽기(맥락 + 카드 화면) - 발급(쓰기)은 부른 쪽이 한다.
  */
 export type Job =
   | { kind: "card"; path: string; head?: string; base?: string; reviewBrain?: string; reuse?: boolean }
@@ -44,7 +44,7 @@ const MAX_CRASHES = 3;
 /** 이 프로세스에서 지금 일꾼을 쓰는가(시험·진단용). */
 export const offloadEnabled = (): boolean => crashes < MAX_CRASHES;
 
-/** 같은 계산을 이 스레드에서 — 일꾼이 없을 때의 길이자 일꾼(offload-worker.ts)이 그대로 부르는 정의. */
+/** 같은 계산을 이 스레드에서 - 일꾼이 없을 때의 길이자 일꾼(offload-worker.ts)이 그대로 부르는 정의. */
 export async function inline(app: App, j: Job): Promise<unknown> {
   switch (j.kind) {
     case "card":
@@ -58,14 +58,14 @@ export async function inline(app: App, j: Job): Promise<unknown> {
   }
 }
 
-/** 일꾼에서 난 오류를 답으로 — Orbit 오류만 코드째 보낸다(파일 오류 EPERM 등의 code 는 Orbit 오류 코드가 아니다). 나머지는 이름·스택만. */
+/** 일꾼에서 난 오류를 답으로 - Orbit 오류만 코드째 보낸다(파일 오류 EPERM 등의 code 는 Orbit 오류 코드가 아니다). 나머지는 이름·스택만. */
 export function errorReply(id: number, e: unknown): Extract<Reply, { ok: false }> {
   const x = e instanceof Error ? e : new Error(String(e));
   const base = { id, ok: false as const, name: x.name, message: x.message, stack: x.stack ?? "" };
   return e instanceof OrbitError ? { ...base, code: e.code, detail: e.detail } : { ...base, code: null, detail: {} };
 }
 
-/** 일꾼이 보낸 오류를 이 스레드에서 같은 꼴로 — Orbit 오류는 코드째, JSON 읽기 오류(SyntaxError)는 그 종류로(서버가 400 으로 본다), 나머지는 이름·스택을 지닌 Error. */
+/** 일꾼이 보낸 오류를 이 스레드에서 같은 꼴로 - Orbit 오류는 코드째, JSON 읽기 오류(SyntaxError)는 그 종류로(서버가 400 으로 본다), 나머지는 이름·스택을 지닌 Error. */
 export function revive(r: Extract<Reply, { ok: false }>): Error {
   const e = r.code !== null ? new OrbitError(r.code, r.message, r.detail) : r.name === "SyntaxError" ? new SyntaxError(r.message) : new Error(r.message);
   if (r.code === null && e.name !== r.name) e.name = r.name;
@@ -218,17 +218,17 @@ export function cardStateOff(app: App, path: string, head?: string, base?: strin
   return run<CardState>(app, { kind: "card", path, head, base, reviewBrain, reuse });
 }
 
-/** readContext 를 일꾼 스레드에서(#55) — runCheck·runReview 의 readContext 칸에 넘긴다. 결과는 같은 함수의 값이다. */
+/** readContext 를 일꾼 스레드에서(#55) - runCheck·runReview 의 readContext 칸에 넘긴다. 결과는 같은 함수의 값이다. */
 export function readContextOff(app: App, opts: ContextOptions): Promise<ContextResult> {
   return run<ContextResult>(app, { kind: "context", opts });
 }
 
-/** 카드 발급 전 증거 읽기(assessFor)를 일꾼 스레드에서(#55) — issueGitCardOff 가 쓴다. */
+/** 카드 발급 전 증거 읽기(assessFor)를 일꾼 스레드에서(#55) - issueGitCardOff 가 쓴다. */
 export function assessOff(app: App, path: string, head?: string, base?: string): Promise<{ ctx: RepoContext; a: Assessment }> {
   return run<{ ctx: RepoContext; a: Assessment }>(app, { kind: "assess", path, head, base });
 }
 
-/** mergeGate 를 일꾼 스레드에서 — 프로젝트의 저장소 목록은 여기서(DB) 읽어 넘긴다. */
+/** mergeGate 를 일꾼 스레드에서 - 프로젝트의 저장소 목록은 여기서(DB) 읽어 넘긴다. */
 export function mergeGateOff(app: App, req: GateRequest): Promise<GateResult> {
   const projectRepos = req.projectRepos ?? getProject(app, req.projectId).repos.map((r) => r.rootCommit);
   return run<GateResult>(app, { kind: "gate", req: { ...req, projectRepos } });

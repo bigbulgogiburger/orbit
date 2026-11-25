@@ -1,4 +1,4 @@
-// 로컬 머지 게이트(ORB-15) — 접수·적용·사람 검토·정책 변경. 원래 gate.test.ts 의 시험 본문을 그대로 나눴다.
+// 로컬 머지 게이트(ORB-15) - 접수·적용·사람 검토·정책 변경. 원래 gate.test.ts 의 시험 본문을 그대로 나눴다.
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import test, { after } from "node:test";
@@ -52,7 +52,7 @@ test("모델 없는 길: AI 리뷰가 없으면 NO_REVIEW·NO_APPROVAL, 사람 �
   const h = (await recordHumanReview(w.app, { projectId: w.projectId, path: w.path, person: w.owner, via: web, seenGateHash: g.gateHash, verdict: "approve", checkedScope: "diff 전체를 읽었다" }));
   assert.equal(h.reviewer.identityVerified, true);
   assert.equal(h.checkReceiptIds.length, 1);
-  // 사람 검토 기록은 리뷰를 채울 뿐 — 승인은 적용된 카드 답만이라 아직 보류다(명세 §5.10).
+  // 사람 검토 기록은 리뷰를 채울 뿐 - 승인은 적용된 카드 답만이라 아직 보류다(명세 §5.10).
   const gh = (await gateOf(w));
   assert.equal(gh.verdict, "HOLD", "사람 검토 기록만으로 통과했다(적용된 승인 결정 없음)");
   assert.deepEqual(gh.reasons, [], "계약 칸(리뷰)은 사람 검토 기록으로 채워진다");
@@ -94,7 +94,7 @@ test("reject: 사람 검토 승인 기록이 있어도 카드 답이 접수만�
   const g2 = (await gateOf(r));
   assert.deepEqual(g2.reasons, [], "대조: 계약은 같은 사람의 늦은 사람 검토 승인으로 거절을 뒤집는다");
   assert.equal(g2.verdict, "HOLD", "카드 거절이 사람 검토 기록으로 풀렸다");
-  // ORB-290 S33: 문장 속 영어 코드(REJECTED) 대신 한국어로 거절이라고 말한다 — 이유 코드는 판정·코드 표지에 그대로.
+  // ORB-290 S33: 문장 속 영어 코드(REJECTED) 대신 한국어로 거절이라고 말한다 - 이유 코드는 판정·코드 표지에 그대로.
   assert.ok(g2.blockers.some((b) => b.code === "NO_APPLIED_APPROVAL" && /거절이 적용돼 있어요/.test(b.message) && !/[A-Z]{3,}_?[A-Z]*/.test(b.message)), JSON.stringify(g2.blockers));
   (await throwsCode(async () => (await mergeNow(r.app, { projectId: r.projectId, path: r.path, person: r.owner, seenGateHash: g2.gateHash, via: web })), "HOLD"));
   assert.equal(oidOf(r.path, "refs/heads/main"), r.s.base);

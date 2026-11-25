@@ -1,4 +1,4 @@
-// 초록 승격 금지 9종 — 기준 입력(PASS)에서 하나만 깨뜨리면 HOLD + 해당 이유.
+// 초록 승격 금지 9종 - 기준 입력(PASS)에서 하나만 깨뜨리면 HOLD + 해당 이유.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { judgeEvidence, judgeMergeGate } from "../../src/contract/judge.ts";

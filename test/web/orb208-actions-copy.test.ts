@@ -122,7 +122,7 @@ test("막힌 답에는 이유가 있고 사용 가능한 답과 본 해시는 �
   assert.equal(p.viewHash, "hash");
 });
 test("이미 발급한 본문은 글자를 고치지 않음", () => { const r = page(); assert.equal(r.tree.find(n => n.type === "CardBody")!.props.a.body, r.a.body); assert.doesNotMatch(ui("lib/approvals.ts"), /replace|입니다|습니다/); });
-// ORB-255: '맡기기' 한 낱말로 — 실행 기록만 덮어쓰던 것을 공용 표(labels)로 옮겼다. 서버 kind 값(delegate)은 그대로.
+// ORB-255: '맡기기' 한 낱말로 - 실행 기록만 덮어쓰던 것을 공용 표(labels)로 옮겼다. 서버 kind 값(delegate)은 그대로.
 test("지정 화면의 위임 글, 공용 kind는 그대로", () => { assert.match(ui("pages/work.tsx"), /title="위임 기록"/); assert.match(ui("pages/runs.tsx"), /runKindLabel\(r\)/); assert.match(ui("lib/labels.ts"), /delegate: "위임"/); });
 test("권한 적용은 여전히 전체 owner 전용", () => {
   const a = { status: "answered", answer: "approve" };

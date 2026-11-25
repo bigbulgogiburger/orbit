@@ -1,4 +1,4 @@
-// Telegram 창구 시험 — 모의 Bot API(로컬 HTTP, 포트 0)로 보내고 받는다.
+// Telegram 창구 시험 - 모의 Bot API(로컬 HTTP, 포트 0)로 보내고 받는다.
 // 메신저로는 알림과 "보류"만(D-027): 승인 카드 알림에는 "보류" 버튼 하나뿐이고, 누르면 신원 미확인 보류로 **접수만** 된다(적용 아님).
 // 막혀야 하는 것(UAT 8·22): 위조한 승인·거절 콜백, 허용 목록 밖 사용자, 같은 버튼 두 번째 탭, 새 버전 카드의 옛 버튼, 기한 지난 버튼,
 // 메시지 글을 명령으로 읽기, git 결정 카드에 버튼 붙이기.
@@ -53,11 +53,11 @@ async function world(o: { enabled?: boolean; onAnswer?: (body: Record<string, un
 type W = Awaited<ReturnType<typeof world>>;
 
 function card(w: W, o: { subject?: string; body?: string; ttlSec?: number; options?: ApprovalOption[] } = {}): Approval {
-  // 이 파일의 시험은 알림을 직접 남겨(sendCard) 배송을 본다 — 새 카드 알림(approval.new)은 끈다. 자동 알림은 아래 통합 시험이 본다.
+  // 이 파일의 시험은 알림을 직접 남겨(sendCard) 배송을 본다 - 새 카드 알림(approval.new)은 끈다. 자동 알림은 아래 통합 시험이 본다.
   return issueApproval(w.app, { kind: "gw-test", subjectKey: o.subject ?? `s-${++seq}`, projectId: null, title: "예산을 올릴까요?", body: o.body ?? "한도 10 → 20", ttlSec: o.ttlSec, options: o.options, createdBy: "test", quiet: true });
 }
 
-/** 카드 알림을 notify 로 남기면 켜진 창구로 간다 — 보낸 메시지의 보류 버튼 콜백 데이터를 돌려준다. */
+/** 카드 알림을 notify 로 남기면 켜진 창구로 간다 - 보낸 메시지의 보류 버튼 콜백 데이터를 돌려준다. */
 async function sendCard(w: W, a: Approval): Promise<string> {
   const before = w.tg.sent.length;
   notify(w.app, { kind: "approval.open", severity: "warn", title: a.title, body: a.body, ref: `#/approvals/${a.id}`, dedupeKey: `apr-open-${a.id}` });
@@ -140,7 +140,7 @@ test("reject: 허용 목록 밖 사용자의 버튼은 받지 않는다 - 토큰
   assert.match(r.text, /허용되지 않은 사용자/);
   assert.equal(getApproval(w.app, a.id).status, "open");
   assert.equal(refusals(w, "not-allowed"), 1);
-  // 허용 목록은 콜백 때마다 다시 읽는다 — 목록에서 빼면 다음 탭부터 막힌다
+  // 허용 목록은 콜백 때마다 다시 읽는다 - 목록에서 빼면 다음 탭부터 막힌다
   updateChannel(w.app, w.ch.id, { allowList: [] }, "test");
   assert.match((await tap(w, 777, data)).text, /허용되지 않은 사용자/);
   updateChannel(w.app, w.ch.id, { allowList: [{ telegramUserId: "777", personId: w.owner.id }] }, "test");
@@ -151,7 +151,7 @@ test("reject: 같은 버튼 두 번째 탭은 거절 - 첫 탭이 실패해도(�
   const w = await world();
   const a = card(w);
   const data = await sendCard(w, a);
-  const first = await tap(w, 778, data); // viewer 에 매핑 — 결정 권한이 없다
+  const first = await tap(w, 778, data); // viewer 에 매핑 - 결정 권한이 없다
   assert.match(first.text, /접수하지 못했어요/);
   assert.equal(getApproval(w.app, a.id).status, "open");
   const second = await tap(w, 777, data);
@@ -277,7 +277,7 @@ test("reject: 다른 알림 채널의 버튼 토큰은 이 알림 채널에서 �
   assert.deepEqual(r, { ok: true, handled: 1 });
   assert.match(String(w.tg.answers[w.tg.answers.length - 1]!.text), /모르는 버튼/);
   assert.equal(getApproval(w.app, a.id).status, "open", "다른 알림 채널 토큰으로 접수됐다");
-  // 원래 창구는 같은 업데이트를 자기 offset 으로 받아 처리한다 — 토큰은 쓰이지 않았다
+  // 원래 창구는 같은 업데이트를 자기 offset 으로 받아 처리한다 - 토큰은 쓰이지 않았다
   await pollTelegramOnce(w.app, w.ch.id, { timeoutSec: 0 });
   assert.match(String(w.tg.answers[w.tg.answers.length - 1]!.text), /보류로 접수됨/);
   assert.equal(getApproval(w.app, a.id).answer, "hold");
@@ -348,7 +348,7 @@ test("토큰을 다른 봇 것으로 바꾸면 받기 offset 은 0 부터 - 옛 
   assert.equal(tg2.offsets[0], 0, "새 봇에 옛 봇의 offset 을 보냈다");
   assert.equal(getApproval(w.app, b.id).answer, "hold");
   assert.equal(getChannel(w.app, w.ch.id).pollOffset, 6);
-  // offset 을 봇마다 나누려고 남긴 것은 봇 번호(토큰 ":" 앞, 공개 값)뿐 — 토큰의 비밀 부분은 DB 어디에도 없다
+  // offset 을 봇마다 나누려고 남긴 것은 봇 번호(토큰 ":" 앞, 공개 값)뿐 - 토큰의 비밀 부분은 DB 어디에도 없다
   const dump = dumpDb(w.app);
   for (const t of [TOKEN, token2]) assert.ok(!dump.includes(t.split(":")[1]!), "토큰 비밀 부분이 DB 에");
 });

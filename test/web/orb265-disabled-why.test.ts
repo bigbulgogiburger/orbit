@@ -1,4 +1,4 @@
-// ORB-265 — 꺼진 단추에는 눈에 보이는 이유 한 줄. title(마우스 올림)·자리글·브라우저 풍선만으로 두지 않는다.
+// ORB-265 - 꺼진 버튼에는 눈에 보이는 이유 한 줄. title(마우스 올림)·자리글·브라우저 풍선만으로 두지 않는다.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
@@ -11,7 +11,7 @@ const files = (dir = ""): string[] =>
     e.isDirectory() ? (dir + e.name === "components/ui" ? [] : files(`${dir}${e.name}/`)) : e.name.endsWith(".tsx") ? [dir + e.name] : [],
   );
 
-/** 여는 태그 끝(중괄호 밖의 '>')까지 — `=>` 는 건너뛴다. */
+/** 여는 태그 끝(중괄호 밖의 '>')까지 - `=>` 는 건너뛴다. */
 function openTag(s: string, at: number): string {
   let depth = 0;
   for (let i = at; i < s.length; i++) {
@@ -34,8 +34,8 @@ function propExpr(tag: string, name: string): string | null {
   return null;
 }
 
-// 이유 줄 없이 꺼질 수 있는 실행 단추 — 이유를 같은 자리에 이미 따로 보이는 것만(최소).
-// 바꾼 것이 없어 꺼진 저장 단추는 줄을 깔지 않는다(입력 전부터 같은 줄이 늘어서지 않게) — title 로만.
+// 이유 줄 없이 꺼질 수 있는 실행 버튼 - 이유를 같은 자리에 이미 따로 보이는 것만(최소).
+// 바꾼 것이 없어 꺼진 저장 버튼은 줄을 깔지 않는다(입력 전부터 같은 줄이 늘어서지 않게) - title 로만.
 const ALLOW: Readonly<Record<string, string>> = {
   "components/first-setup.tsx|taken === null": "목록을 못 읽은 이유(LIST_UNREAD)를 같은 줄에 이미 보인다",
   "components/merge-gate.tsx|loading || decide !== true": "결정 권한이 없으면 NO_DECIDE_PUSH 줄을 바로 아래 보인다(ORB-208), loading 은 읽는 중",
@@ -46,7 +46,7 @@ const ALLOW: Readonly<Record<string, string>> = {
   "pages/skill-draft.tsx|lockWhy !== null": "질문 카드 - 진행 중 이유는 카드 안 <Why why={draftButtonWhy(lockWhy, closed)}>, 닫힘은 화면 머리 안내(draft-closed) 한 번(ORB-316 재확인 9 · orb316 시험이 고정)",
 };
 
-test("ORB-265 꺼질 수 있는 실행 단추는 모두 보이는 이유를 가진다 - disabledReason, 또는 *Why 값을 같은 파일에서 <Why why={…}> 로 보임", () => {
+test("ORB-265 꺼질 수 있는 실행 버튼은 모두 보이는 이유를 가진다 - disabledReason, 또는 *Why 값을 같은 파일에서 <Why why={…}> 로 보임", () => {
   const bad: string[] = [];
   let seen = 0;
   for (const f of files()) {
@@ -67,8 +67,8 @@ test("ORB-265 꺼질 수 있는 실행 단추는 모두 보이는 이유를 가�
       bad.push(`${f}:${s.slice(0, m.index).split("\n").length} disabled={${dis.trim()}}`);
     }
   }
-  assert.ok(seen >= 60, `시험 전제: 꺼질 수 있는 단추 ${seen}개`);
-  assert.deepEqual(bad, [], `이유 없이 꺼지는 단추:\n${bad.join("\n")}`);
+  assert.ok(seen >= 60, `시험 전제: 꺼질 수 있는 버튼 ${seen}개`);
+  assert.deepEqual(bad, [], `이유 없이 꺼지는 버튼:\n${bad.join("\n")}`);
 });
 
 test("ORB-265 이유 함수: 처음 걸린 이유 하나, 빈 칸 이름 모으기, 크기·채점 기준 개수", () => {
@@ -102,16 +102,16 @@ test("ORB-265 job 경로: 화면 판정이 서버 규칙(src/deploy/store.ts)과
   assert.match(why.JOB_PATH_WHY, /예: folder\/job$/);
 });
 
-test("ORB-265 UAT 목록 화면마다 꺼진 단추에 그 이유 글이 이어져 있다", () => {
+test("ORB-265 UAT 목록 화면마다 꺼진 버튼에 그 이유 글이 이어져 있다", () => {
   const has = (file: string, ...needles: string[]) => {
     const s = read(file);
     for (const n of needles) assert.ok(s.includes(n), `${file}: ${n}`);
   };
   has("pages/skill-draft.tsx", "disabled={saveWhy !== null} disabledReason={draftButtonWhy(saveWhy, closed)}", "evalsWhy(items)", "최대 {MAX_EXPECTATIONS}개 - 지금"); // K-55
   assert.doesNotMatch(read("pages/skill-draft.tsx"), /placeholder="채점 기준은 줄마다 하나, 최대 8개"/, "K-55: 규칙이 자리글에만 있다");
-  // A-12 → ORB-294 S23: 이유는 단추 줄 밖에, 실제 단추 이름(「정하기」·「무제한」)으로
+  // A-12 → ORB-294 S23: 이유는 버튼 줄 밖에, 실제 버튼 이름(「정하기」·「무제한」)으로
   has("components/first-setup.tsx", "<Why why={limitWhy} />", `const limitWhy = limit.trim() === "" ? BUDGET_EMPTY_WHY : null;`, "하루 실행 한도를 적으면 「정하기」를 누를 수 있어요 - 한도 없이 두려면 「무제한」을 눌러 주세요.");
-  assert.doesNotMatch(read("components/first-setup.tsx"), /무제한으로 두기'를/, "없는 단추 이름을 가리킨다");
+  assert.doesNotMatch(read("components/first-setup.tsx"), /무제한으로 두기'를/, "없는 버튼 이름을 가리킨다");
   has("components/agent-builder.tsx", "어떤 에이전트가 필요한지 적으면 시작할 수 있어요"); // B-22
   has("components/deploy.tsx", "className={DEPLOY_FORM} noValidate", "const saveWhy=firstWhy(missing,jobWhy===null?null:JOB_FIX_WHY);", `<Why id={id+"save-why"} why={saveWhy}/>`, `error={fields.get(id+"job")||jobWhy}`); // G-05
   has("pages/budget.tsx", "disabledReason={createWhy}", "대상 프로젝트를 골라 주세요", "한도를 넣거나 '무제한'을 골라 주세요", "한도에 닿아 멈춘 동안은 지우지 못해요", `disabledReason="새 한도를 넣어 주세요(0 은 0 이에요)"`); // I-03·I-09·I-23
@@ -123,7 +123,7 @@ test("ORB-265 UAT 목록 화면마다 꺼진 단추에 그 이유 글이 이어�
   // 위 이유 글이 끄는 조건과 한 목록에서 나온다(조건만 바뀌고 이유가 어긋나지 않게)
   assert.match(read("pages/budget.tsx"), /const ready = createWhy === null;/);
   assert.match(read("pages/sism.tsx"), /disabled=\{linkWhy !== null\}/);
-  // 계산한 이유를 조건으로 버리지 않는다(Codex r1 — 켜지지 않은 틀의 「끄기」)
+  // 계산한 이유를 조건으로 버리지 않는다(Codex r1 - 켜지지 않은 틀의 「끄기」)
   for (const f of files()) assert.doesNotMatch(read(f), /disabledReason=\{[^}]*\? \w*Why : null\}/, f);
 });
 

@@ -1,4 +1,4 @@
-// 왼쪽 사이드바 — 묶음(오늘·일·조직·설정)과 개수 뱃지, 담당 에이전트 미니 목록, 내 정보.
+// 왼쪽 사이드바 - 묶음(오늘·일·조직·설정)과 개수 뱃지, 담당 에이전트 미니 목록, 내 정보.
 // 1024px 아래에서는 같은 메뉴가 서랍에 들어간다.
 import type { ComponentType, ReactNode } from "react";
 import { Activity, Bot, BrainCircuit, FolderGit2, Headset, HeartPulse, History, House, ListTodo, Lock, NotebookPen, Send, Server, Sparkles, Stamp, Target, Users, Wallet } from "lucide-react";

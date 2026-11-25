@@ -1,4 +1,4 @@
-// ORB-235·#232·#229 — 배포 제한 풀기: 예산 없이도 배포, job 지문은 정의만(빌드가 바꾸는 칸은 뺌)·바뀐 칸을 보여 줌, ExtendedRead 없어도 진행.
+// ORB-235·#232·#229 - 배포 제한 풀기: 예산 없이도 배포, job 지문은 정의만(빌드가 바꾸는 칸은 뺌)·바뀐 칸을 보여 줌, ExtendedRead 없어도 진행.
 // 막혀야 하는 것은 그대로 본다: ESTOP, 정의(스크립트·파라미터·빌드 단계)가 바뀐 job, 예약 파라미터 없는 job.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -33,7 +33,7 @@ const PIPELINE = `<?xml version='1.1' encoding='UTF-8'?>
   <triggers/>
   <disabled>false</disabled>
 </flow-definition>`;
-// 첫 빌드 뒤 — 선언형 파이프라인이 맨 위 <actions> 를 붙이고, 그 사이 플러그인이 올라가 plugin 판이 바뀌었다. 정의는 그대로.
+// 첫 빌드 뒤 - 선언형 파이프라인이 맨 위 <actions> 를 붙이고, 그 사이 플러그인이 올라가 plugin 판이 바뀌었다. 정의는 그대로.
 const AFTER_BUILD = PIPELINE
   .replace("<flow-definition plugin=\"workflow-job@1400.v7fd111b_ec82f\">", `<flow-definition plugin="workflow-job@1436.vfa_244484591f">
   <actions>
@@ -57,19 +57,19 @@ test("ORB-232 job fingerprint keeps the definition only: build-written actions, 
   assert.deepEqual(changedParts(stored, script), ["파이프라인 정의(스크립트·SCM)"]);
   const param = jobDefinition(PIPELINE.replace("<trim>false</trim></hudson.model.StringParameterDefinition>\n        <hudson.model.StringParameterDefinition><name>ORBIT_COMMIT", "<trim>true</trim></hudson.model.StringParameterDefinition>\n        <hudson.model.StringParameterDefinition><name>ORBIT_COMMIT"), "flow-definition")!;
   assert.deepEqual(changedParts(stored, param), ["파라미터·job 속성"]);
-  // 모르는 맨 위 칸이 새로 생겨도 빼지 않는다(fail-closed) — 그 이름 그대로 보인다.
+  // 모르는 맨 위 칸이 새로 생겨도 빼지 않는다(fail-closed) - 그 이름 그대로 보인다.
   const extra = jobDefinition(PIPELINE.replace("<disabled>", "<authToken>x</authToken><someNewPluginThing>1</someNewPluginThing><disabled>"), "flow-definition")!;
   assert.deepEqual(changedParts(stored, extra), ["원격 빌드 토큰", "someNewPluginThing"]);
-  // actions 는 맨 위 칸일 때만 뺀다 — 정의 안쪽의 같은 이름은 그대로 본다.
+  // actions 는 맨 위 칸일 때만 뺀다 - 정의 안쪽의 같은 이름은 그대로 본다.
   const nested = jobDefinition(PIPELINE.replace("<sandbox>true</sandbox>", "<sandbox>true</sandbox><actions><x/></actions>"), "flow-definition")!;
   assert.deepEqual(changedParts(stored, nested), ["파이프라인 정의(스크립트·SCM)"]);
-  // 태그 밖 글자·CDATA 는 한 글자도 빼지 않는다 — 명령 안의 plugin="…"·스크립트 공백도 정의다(Codex r1).
+  // 태그 밖 글자·CDATA 는 한 글자도 빼지 않는다 - 명령 안의 plugin="…"·스크립트 공백도 정의다(Codex r1).
   const shell = (cmd: string) => jobDefinition(`<project><builders><hudson.tasks.Shell><command>${cmd}</command></hudson.tasks.Shell></builders></project>`, "project")!;
   assert.notEqual(shell('deploy plugin="safe"').hash, shell('deploy plugin="evil"').hash);
   assert.notEqual(shell("rm -rf  /tmp/x").hash, shell("rm -rf /tmp/x").hash);
   const cdata = (script: string) => jobDefinition(`<flow-definition><definition><script><![CDATA[${script}]]></script></definition></flow-definition>`, "flow-definition")!;
   assert.notEqual(cdata('sh "a" >  <b plugin="x">').hash, cdata('sh "a" > <b>').hash);
-  // 주석은 지우되 이웃 글자는 그대로 붙는다 — 주석 사이 공백도 명령이다(Codex r2).
+  // 주석은 지우되 이웃 글자는 그대로 붙는다 - 주석 사이 공백도 명령이다(Codex r2).
   assert.equal(shell("echo<!--a--> <!--b-->ok").hash, shell("echo ok").hash);
   assert.notEqual(shell("echo<!--a--> <!--b-->ok").hash, shell("echook").hash);
   assert.notEqual(cdata("echo]]> <![CDATA[ok").hash, cdata("echo]]><![CDATA[ok").hash, "CDATA 사이 공백을 버렸다");
@@ -104,19 +104,19 @@ test("ORB-232 builds that only add actions never block the next card; a script c
     let t = await verifyTarget(w.app, w.target.id, getTarget(w.app, w.target.id).version, w.owner.id, w.transport);
     assert.equal(t.configUnread, false);
     assert.ok(t.configParts && Object.keys(t.configParts).includes("definition"));
-    // 빌드 #1, #2 — Jenkins 가 내주는 몸이 바뀌지만 정의는 같다.
+    // 빌드 #1, #2 - Jenkins 가 내주는 몸이 바뀌지만 정의는 같다.
     for (const body of [AFTER_BUILD, AFTER_BUILD.replace("<options/>", "<options/><x/>")]) {
       w.state.xml = body;
       const a = await w.card();
       assert.ok(a.id);
     }
-    // 누군가 스크립트를 바꿨다 — 막고, 바뀐 칸과 다음 길을 말한다.
+    // 누군가 스크립트를 바꿨다 - 막고, 바뀐 칸과 다음 길을 말한다.
     w.state.xml = AFTER_BUILD.replace("./deploy.sh", "./deploy-v2.sh");
     const err = await w.card().then(() => null, (e: Error) => e);
     assert.ok(err);
     assert.match(err.message, /^STALE_JOB_CONFIG: .*바뀐 칸: 파이프라인 정의\(스크립트·SCM\).*이대로 다시 확인/);
     assert.equal(deployErrorText(err.message), err.message.replace(/^STALE_JOB_CONFIG: /, ""));
-    // 전체 owner 가 '이대로 다시 확인' — 다시 고정하고 카드를 받는다.
+    // 전체 owner 가 '이대로 다시 확인' - 다시 고정하고 카드를 받는다.
     t = await verifyTarget(w.app, w.target.id, getTarget(w.app, w.target.id).version, w.owner.id, w.transport);
     const a = await w.card(); w.answer(a); applyApproval(w.app, a.id, "person:" + w.owner.id);
     // 카드를 받은 뒤 바뀌면 보내기 전에 막는다(POST 없음).
@@ -158,12 +158,12 @@ test("ORB-235 every deploy refusal code has a Korean sentence on screen, and the
   for (const f of files) for (const m of readFileSync(f, "utf8").matchAll(/fail\("([A-Z][A-Z_]{3,})/g)) codes.add(m[1]!);
   for (const m of readFileSync(new URL("../../src/deploy/jenkins.ts", import.meta.url), "utf8").matchAll(/reason = "([A-Z][A-Z_]{3,})"/g)) codes.add(m[1]!);
   assert.ok(codes.size > 40, `코드를 덜 모았다: ${codes.size}`);
-  codes.delete("JENKINS_"); // "JENKINS_" + 결과 — 앞머리일 뿐, JENKINS_FAILURE·JENKINS_ABORTED 로 따로 본다
+  codes.delete("JENKINS_"); // "JENKINS_" + 결과 - 앞머리일 뿐, JENKINS_FAILURE·JENKINS_ABORTED 로 따로 본다
   for (const r of ["JENKINS_FAILURE", "JENKINS_ABORTED"]) codes.add(r);
   const missing = [...codes].filter((c) => deployErrorText(c) === c);
   assert.deepEqual(missing, [], "화면 문장이 없는 배포 코드");
   const ui = readFileSync(new URL("../../ui/src/components/deploy.tsx", import.meta.url), "utf8");
-  // 카드 받기 오류는 ApiError 가 표 문장으로 바꿔 둔다 — 화면은 번역 전 메시지로 '바뀐 job 설정'을 알아보고 다음 길 버튼을 그린다.
+  // 카드 받기 오류는 ApiError 가 표 문장으로 바꿔 둔다 - 화면은 번역 전 메시지로 '바뀐 job 설정'을 알아보고 다음 길 버튼을 그린다.
   assert.match(ui, /setStale\(e instanceof ApiError&&e\.raw\.startsWith\("STALE_JOB_CONFIG"\)\)/);
   assert.match(ui, /\{stale&&\(canConfigure\?<Button[^>]*onClick=\{\(\)=>void reconfirm\(\)\}>이대로 다시 확인하고 카드 받기/);
   const api = readFileSync(new URL("../../ui/src/lib/api.ts", import.meta.url), "utf8");

@@ -1,4 +1,4 @@
-// 측정 환경 공통 — 홈 등록부(이름 → 포트·빌드·모드). 사용자 홈과 포트는 쓰지 않는다.
+// 측정 환경 공통 - 홈 등록부(이름 → 포트·빌드·모드). 사용자 홈과 포트는 쓰지 않는다.
 import { fileURLToPath } from "node:url";
 import { loadConfig, workPath } from "./config.mjs";
 import { assertHomeBuild } from "./round-build.mjs";
@@ -56,7 +56,7 @@ export function ensureHome(home, opts = {}) {
 export function getHome(home) {
   homeDir(home);
   const h = readReg()[home];
-  if (!h) throw new Error(`등록 안 된 홈: ${home} — 먼저 daemon.mjs ${home} init --build base|after [--dev]`);
+  if (!h) throw new Error(`등록 안 된 홈: ${home} - 먼저 daemon.mjs ${home} init --build base|after [--dev]`);
   if (!Object.hasOwn(BUILDS, h.build) || !Number.isInteger(h.port) || h.port < FIRST_PORT || h.port > ports.daemonEnd) {
     throw new Error("runtime/homes.json의 빌드나 데몬 포트가 현재 설정 범위를 벗어납니다.");
   }
@@ -75,12 +75,12 @@ export function dropHome(home) {
   writeReg(r);
 }
 
-/** 그 홈의 orbit 을 돌릴 환경 — ORBIT_HOME 을 늘 강제한다. */
+/** 그 홈의 orbit 을 돌릴 환경 - ORBIT_HOME 을 늘 강제한다. */
 export function envFor(home, h) {
   const env = { ...process.env, ORBIT_HOME: homeDir(home), ORBIT_TICK_SEC: "30" };
   delete env.ORBIT_DEV;
   if (h.dev) env.ORBIT_DEV = "1";
-  // 측정 CA 묶음(mock-jenkins.mjs tls 가 만듦) — 모의 Jenkins(127.0.0.1 (HTTPS)) 를 인증서 검증을 켠 채 믿게 한다. 원래 추가 CA 도 묶음 안에 있다.
+  // 측정 CA 묶음(mock-jenkins.mjs tls 가 만듦) - 모의 Jenkins(127.0.0.1 (HTTPS)) 를 인증서 검증을 켠 채 믿게 한다. 원래 추가 CA 도 묶음 안에 있다.
   if (existsSync(`${ROOT}/tls/bundle.pem`)) env.NODE_EXTRA_CA_CERTS = `${ROOT}/tls/bundle.pem`;
   return env;
 }

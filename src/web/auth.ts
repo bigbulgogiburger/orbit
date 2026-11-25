@@ -1,4 +1,4 @@
-// 웹 로그인 — 터미널(orbit up·orbit open)이 한 번 쓰는 토큰을 만들고, 브라우저가 그 토큰으로 세션을 받는다.
+// 웹 로그인 - 터미널(orbit up·orbit open)이 한 번 쓰는 토큰을 만들고, 브라우저가 그 토큰으로 세션을 받는다.
 // 토큰은 해시로만 저장하고 한 번 쓰면 끝이다(10분 기한). 세션은 데몬 메모리에만 있다(데몬을 다시 띄우면 다시 연다).
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import type { App } from "../core/app.ts";
@@ -20,7 +20,7 @@ export function mintLoginToken(app: App, personId: string, ttlSec = 600): string
   return token;
 }
 
-/** 토큰을 쓴다 — 맞고 기한 안이고 처음 쓰는 것이면 사람 id, 아니면 null. */
+/** 토큰을 쓴다 - 맞고 기한 안이고 처음 쓰는 것이면 사람 id, 아니면 null. */
 export function consumeLoginToken(app: App, token: string): string | null {
   ensureTokens(app);
   if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
@@ -36,7 +36,7 @@ const isLive = (session: Session, now: number): boolean => now >= session.lastSe
 
 export class Sessions {
   private byId = new Map<string, Session>();
-  /** 시계 — 웹은 app.now 를 넘긴다(무활동 만료를 시험할 수 있게). */
+  /** 시계 - 웹은 app.now 를 넘긴다(무활동 만료를 시험할 수 있게). */
   private readonly now: () => number;
   constructor(now: () => number = Date.now) {
     this.now = now;
@@ -52,7 +52,7 @@ export class Sessions {
     const s = this.byId.get(sid);
     if (s === undefined) return null;
     const t = this.now();
-    // 시계가 거꾸로 가면 무활동을 잴 수 없다 — 끝낸다(다시 로그인).
+    // 시계가 거꾸로 가면 무활동을 잴 수 없다 - 끝낸다(다시 로그인).
     if (!isLive(s, t)) {
       this.byId.delete(sid);
       return null;

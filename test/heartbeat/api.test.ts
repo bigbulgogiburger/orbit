@@ -1,4 +1,4 @@
-// 하트비트 API·CLI — 한눈에 보기(누가 제어 중·무인 조건·최근 wake), ESTOP 켜고 끄기(감사), 정기 점검 CRUD, 사람이 깨우기 → 틱이 검사,
+// 하트비트 API·CLI - 한눈에 보기(누가 제어 중·무인 조건·최근 wake), ESTOP 켜고 끄기(감사), 정기 점검 CRUD, 사람이 깨우기 → 틱이 검사,
 // 권한(viewer 는 바꾸지 못함·프로젝트 결정 권한 없는 사람은 깨우지 못함), orbit heartbeat 명령.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -27,7 +27,7 @@ test("GET /api/heartbeat: ESTOP·틱·프로젝트별 담당 에이전트·무�
   assert.equal(v.estop.on, false);
   const p = v.projects.find((x) => x.id === w.project.id);
   assert.deepEqual([p?.lead?.name, p?.unattended.ok, p?.currentRun, p?.strikes], [w.lead.name, false, null, 0]);
-  // 이유에 다음 길이 있다(ORB-291 — 예전 '검사는 사람이 누르세요' 대신 무엇을 하면 풀리는지)
+  // 이유에 다음 길이 있다(ORB-291 - 예전 '검사는 사람이 누르세요' 대신 무엇을 하면 풀리는지)
   assert.match(p?.unattended.reason ?? "", /무인 실행 조건이 없어요\. 실행 환경을 docker 로 정하거나 이 PC 무인 실행을 허용해 주세요/); // ORB-432 F4: 무인 실행 조건 한 문장 + 다음 행동
   assert.deepEqual(v.wakes, []);
 });
@@ -40,7 +40,7 @@ test("ESTOP API: 켜면 파일이 생기고 끄면 지워진다 - 둘 다 감사
   assert.equal(((await o.get("/api/heartbeat")).json as HeartbeatOverview).estop.reason, "배포 중");
   assert.equal((await o.post("/api/heartbeat/estop", { on: "yes" })).status, 400);
   const seen = ((await o.get("/api/heartbeat")).json as HeartbeatOverview).estop.at;
-  // reject: 본 멈춤 시각이 없거나 다르면(그 사이 다시 멈춤) 풀지 않는다 — 파일이 그대로다.
+  // reject: 본 멈춤 시각이 없거나 다르면(그 사이 다시 멈춤) 풀지 않는다 - 파일이 그대로다.
   assert.equal((await o.post("/api/heartbeat/estop", { on: false })).status, 400, "seenAt 없이 풀었다");
   assert.equal((await o.post("/api/heartbeat/estop", { on: false, seenAt: "2000-01-01T00:00:00.000Z" })).status, 409, "다른 멈춤을 풀었다");
   assert.equal(existsSync(estopPath(w.home)), true, "거절된 풀기가 ESTOP 파일을 지웠다");
@@ -146,7 +146,7 @@ test("reject: 권한 - 정기 점검은 프로젝트 owner 만(구성원 approve
   assert.equal((await po.post("/api/routines", body)).status, 200);
   assert.equal((await po.patch(`/api/routines/${id}`, { enabled: false })).status, 200);
   assert.equal((await m.post(`/api/agents/${w.lead.id}/wake`)).status, 200);
-  // 모두 멈춤: approver 도 켤 수는 있지만(안전한 쪽), 푸는 것은 전체 owner 만 — 거절되면 파일이 그대로다.
+  // 모두 멈춤: approver 도 켤 수는 있지만(안전한 쪽), 푸는 것은 전체 owner 만 - 거절되면 파일이 그대로다.
   assert.equal((await m.post("/api/heartbeat/estop", { on: true, reason: "잠깐" })).status, 200);
   for (const [what, c] of [["구성원 approver", m], ["다른 프로젝트 owner", oo], ["이 프로젝트 owner", po]] as const) {
     const res = await c.post("/api/heartbeat/estop", { on: false, seenAt: estopState(w.home).at });
@@ -168,7 +168,7 @@ test("orbit heartbeat: estop on|off·status·tick, 모르는 하위 명령은 64
   assert.equal(await main(["heartbeat", "status"], io), EXIT.ok);
   assert.match(outs.join(""), /모두 멈춤\(ESTOP\) 중: 잠깐/);
   assert.equal(await main(["heartbeat", "tick", "--json"], io), EXIT.ok);
-  // reject: 풀기는 터미널의 사람만 — 파이프·에이전트(비대화형), 두뇌·검사 자식(PTY 라 TTY 처럼 보여도)은 거절(2)하고 파일이 그대로다(Codex r1).
+  // reject: 풀기는 터미널의 사람만 - 파이프·에이전트(비대화형), 두뇌·검사 자식(PTY 라 TTY 처럼 보여도)은 거절(2)하고 파일이 그대로다(Codex r1).
   assert.equal(await main(["heartbeat", "estop", "off"], { ...io, interactive: false }), EXIT.refused, "비대화형이 모두 멈춤을 풀었다");
   assert.equal(await main(["heartbeat", "estop", "off"], { ...io, env: { ...io.env, ORBIT_CHECK: "1" } }), EXIT.refused, "검사 자식이 모두 멈춤을 풀었다");
   assert.equal(await main(["heartbeat", "estop", "off"], { ...io, env: { ...io.env, ORBIT_BRAIN: "1" } }), EXIT.refused, "모델 자식이 모두 멈춤을 풀었다");

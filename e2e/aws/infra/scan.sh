@@ -1,5 +1,5 @@
 #!/bin/bash
-# 계정 전체(모든 리전)의 남은 자원 훑기 — 읽기만. 사용: AWS_PROFILE=orbit bash scan.sh  (macOS bash 3.2 호환)
+# 계정 전체(모든 리전)의 남은 자원 훑기 - 읽기만. 사용: AWS_PROFILE=orbit bash scan.sh  (macOS bash 3.2 호환)
 set -u
 ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 echo "account $ACCOUNT"

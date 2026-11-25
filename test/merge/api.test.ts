@@ -1,4 +1,4 @@
-// 머지 게이트 API(HTTP) — 세션·CSRF 를 거친 사람만 병합·사람 검토·지적 처리. 판정 보기는 누구나.
+// 머지 게이트 API(HTTP) - 세션·CSRF 를 거친 사람만 병합·사람 검토·지적 처리. 판정 보기는 누구나.
 // 막혀야 하는 것: 본 판정 해시와 다름(409), viewer·구성원 아닌 approver·다른 프로젝트 owner(403, 아무것도 안 바뀜), 안전하지 않은 리비전(400).
 import assert from "node:assert/strict";
 import test, { after } from "node:test";

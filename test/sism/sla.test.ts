@@ -1,4 +1,4 @@
-// SM 요청과 SLA — 기한 계산(24시간·업무 시간), 접수 경고(고객사·정책 없음, 계약 기간 밖), 첫 응답, 틱 작업의 75% 임박·위반 알림(한 번씩), 완료·취소 제외.
+// SM 요청과 SLA - 기한 계산(24시간·업무 시간), 접수 경고(고객사·정책 없음, 계약 기간 밖), 첫 응답, 틱 작업의 75% 임박·위반 알림(한 번씩), 완료·취소 제외.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { listAudit } from "../../src/core/audit.ts";
@@ -148,7 +148,7 @@ test("틱: 75% 가 지나면 주의 알림 한 번, 넘기면 긴급 알림 한 
   assert.match(breaches[0]?.title ?? "", /응답 기한 넘김/);
   assert.equal(getRequest(w.app, a.id).respond, "breach");
 
-  // 해결 기한(240분)도 따로 본다 — 180분(75%)에 주의, 240분 넘으면 긴급
+  // 해결 기한(240분)도 따로 본다 - 180분(75%)에 주의, 240분 넘으면 긴급
   w.clock.advance(150 * 60);
   // 틱 작업 등록부로도 돈다(하트비트가 부르는 길)
   assert.deepEqual(await runTickTasks(w.app, w.clock.now()), []);
@@ -171,7 +171,7 @@ test("틱: 처음 본 때 이미 기한을 넘겼으면 임박 없이 위반만 
 test("reject: 위반 알림을 이미 낸 열린 이슈가 틱 상한만큼 쌓여도 새 요청의 임박 알림이 밀리지 않는다", () => {
   const w = world();
   const old = "2026-10-01T00:00:00.000Z";
-  // 오래 열려 있는 장애 SLA_SCAN_LIMIT 건 — 응답·해결 기한을 모두 넘겼고 위반 알림도 이미 냈다(빠르게 SQL 로 채운다).
+  // 오래 열려 있는 장애 SLA_SCAN_LIMIT 건 - 응답·해결 기한을 모두 넘겼고 위반 알림도 이미 냈다(빠르게 SQL 로 채운다).
   w.app.db
     .prepare(
       `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
@@ -188,7 +188,7 @@ test("reject: 위반 알림을 이미 낸 열린 이슈가 틱 상한만큼 쌓�
   assert.deepEqual(sla(w.app, "sla.warn").map((n) => n.ref), [`#/work/${fresh.id}`]);
   // 응답한 뒤에도 남은 해결 기한은 계속 본다
   respondWork(w.app, fresh.id, "test");
-  w.clock.advance(170 * 60); // 192분 — 해결 기한(240분)의 75%(180분) 지남
+  w.clock.advance(170 * 60); // 192분 - 해결 기한(240분)의 75%(180분) 지남
   assert.deepEqual(slaTick(w.app, w.clock.now()), { warned: 1, breached: 0 });
   assert.ok(sla(w.app, "sla.warn").some((n) => /해결 기한 임박.*새 장애/.test(n.title)));
 });

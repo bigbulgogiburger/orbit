@@ -1,4 +1,4 @@
-// 종료 대기 — 연결 수가 아니라 DB 를 다시 쓸 수 있는 비동기 처리의 끝을 기다린다.
+// 종료 대기 - 연결 수가 아니라 DB 를 다시 쓸 수 있는 비동기 처리의 끝을 기다린다.
 import type { App } from "./app.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { OrbitError } from "./errors.ts";

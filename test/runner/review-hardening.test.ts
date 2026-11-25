@@ -1,4 +1,4 @@
-// ORB-13 Codex 1라운드 지적의 재현 시험 — 외부 diff·textconv 차단, JSON 이스케이프된 비밀, 성공 우선 상태, 변경 ID, CLI 파일 확인.
+// ORB-13 Codex 1라운드 지적의 재현 시험 - 외부 diff·textconv 차단, JSON 이스케이프된 비밀, 성공 우선 상태, 변경 ID, CLI 파일 확인.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, unlinkSync } from "node:fs";
@@ -54,7 +54,7 @@ function driverRepo(kind: "textconv" | "external") {
 for (const kind of ["textconv", "external"] as const) {
   test(`설정의 ${kind} 프로그램: patch-id 계산과 리뷰 준비가 실행하지 않는다(대조: 맨 git diff 는 실행한다)`, async () => {
     const r = driverRepo(kind);
-    // 대조 — 이 설정이 실제로 프로그램을 부른다는 것을 먼저 확인한다.
+    // 대조 - 이 설정이 실제로 프로그램을 부른다는 것을 먼저 확인한다.
     assert.equal(tryGit(r.dir, ["diff", r.base, r.head]).status, 0);
     assert.equal(existsSync(r.mark), true, "대조 실패: 설정이 프로그램을 부르지 않아 이 시험이 의미 없다");
     unlinkSync(r.mark);

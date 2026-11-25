@@ -6,9 +6,9 @@ import { failureKind } from "./failure.ts";
 const json = (s: string): Record<string, unknown> => { try { const v: unknown = JSON.parse(s); if (v && typeof v === "object" && !Array.isArray(v)) return v as Record<string, unknown>; } catch { /* fixed error */ } return fail("JENKINS_RESPONSE_INVALID"); };
 const STRING_PARAM = /<hudson\.model\.StringParameterDefinition(?:\s[^>]*)?>([\s\S]*?)<\/hudson\.model\.StringParameterDefinition>/g;
 /**
- * job 설정(config.xml)에서 Orbit 조건을 본다(ORB-221) — 필수: 문자열 파라미터 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT 이 각각 하나.
+ * job 설정(config.xml)에서 Orbit 조건을 본다(ORB-221) - 필수: 문자열 파라미터 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT 이 각각 하나.
  * 권장(확인 실패로 만들지 않음): 빌드가 ORBIT_COMMIT 을 쓰는지(Git 체크아웃) · artifact 를 정했으면 보관 단계가 있는지.
- * 권장은 XML 구조로만 판정한다 — Freestyle 의 Git Branch Specifier·Archive the artifacts 목록. Pipeline 스크립트(job 안이든 저장소 Jenkinsfile 이든)는
+ * 권장은 XML 구조로만 판정한다 - Freestyle 의 Git Branch Specifier·Archive the artifacts 목록. Pipeline 스크립트(job 안이든 저장소 Jenkinsfile 이든)는
  * 해석하지 않으므로 "모름"으로 둔다: 글자 검색은 파라미터 선언·주석을 사용으로 착각해 거짓 "됨"을 낸다(Codex 1차).
  */
 export function jobChecks(body: string, target: Pick<Target, "artifact">): JobCheck[] {
@@ -26,7 +26,7 @@ export function jobChecks(body: string, target: Pick<Target, "artifact">): JobCh
   const artifact = (path: string): JobCheck["status"] => {
     if (pipeline) return "unknown";
     const listed = texts("hudson\\.tasks\\.ArtifactArchiver", "artifacts").flatMap(a => a.split(",").map(x => x.trim()).filter(Boolean));
-    // 제외 규칙(excludes)은 해석하지 않는다 — 있으면 "모름"(포함 목록에 있어도 제외될 수 있다).
+    // 제외 규칙(excludes)은 해석하지 않는다 - 있으면 "모름"(포함 목록에 있어도 제외될 수 있다).
     const excluded = texts("hudson\\.tasks\\.ArtifactArchiver", "excludes").some(Boolean);
     return listed.includes(path) ? (excluded ? "unknown" : "ok") : listed.some(x => /[*?]/.test(x)) ? "unknown" : "missing";
   };
@@ -65,8 +65,8 @@ export class Jenkins {
   async config(): Promise<JobConfig> { return (await this.inspect()).config; }
   /**
    * job 설정을 읽어 정의 지문(ORB-232)과 조건 목록(ORB-221)을 낸다. 빠진 필수 조건은 한 번에 다 모아 RESERVED_PARAMETER_UNDECLARED 의 detail.checks 로 낸다.
-   * config.xml 을 못 읽으면(403 — Jenkins ExtendedRead 권한 없음) 막지 않고, Read 권한만으로 되는 api/json 의 파라미터 이름으로
-   * 예약 파라미터만 확인한 뒤 unread 로 진행한다(ORB-235) — 그 사실은 카드 본문·화면에 보인다.
+   * config.xml 을 못 읽으면(403 - Jenkins ExtendedRead 권한 없음) 막지 않고, Read 권한만으로 되는 api/json 의 파라미터 이름으로
+   * 예약 파라미터만 확인한 뒤 unread 로 진행한다(ORB-235) - 그 사실은 카드 본문·화면에 보인다.
    */
   async inspect(verification?: { onResponse: () => void; visible: (value: string) => boolean }): Promise<{ config: JobConfig; checks: JobCheck[]; parameters?: ReturnType<typeof jobParameters> }> {
     try {
@@ -87,7 +87,7 @@ export class Jenkins {
       return fail("JOB_CONFIG_UNVERIFIED"); }
   }
   /**
-   * config.xml 을 못 읽을 때 — 파라미터 이름만(Job/Read). 예약 파라미터가 꼭 하나씩 있어야 한다. 지문은 파라미터 이름 목록.
+   * config.xml 을 못 읽을 때 - 파라미터 이름만(Job/Read). 예약 파라미터가 꼭 하나씩 있어야 한다. 지문은 파라미터 이름 목록.
    * 조건 목록(ORB-221)은 이름으로 알 수 있는 필수 둘만 ok/missing, 설정을 읽어야 아는 권장(Git 체크아웃·artifact)은 "모름".
    */
   private async parameterNames(): Promise<{ config: JobConfig; checks: JobCheck[] }> {
@@ -184,7 +184,7 @@ export class Jenkins {
           const found = params.filter(p => p.name === name);
           if (found.length !== 1 || found[0]!.value !== value) fail("BUILD_PARAMETERS_MISMATCH");
         }
-        if (b.building === true) { d.status = "running"; d.reason = "BUILD_RUNNING"; onProgress?.(); } // GUARD:orb317-running-reason — 대기열 이유(QUEUE_WAITING)를 남기지 않는다
+        if (b.building === true) { d.status = "running"; d.reason = "BUILD_RUNNING"; onProgress?.(); } // GUARD:orb317-running-reason - 대기열 이유(QUEUE_WAITING)를 남기지 않는다
         else {
           // A remote loopback address behind an SSH tunnel is not a usable browser link.
           if (this.target.transport.kind === "https") d.jenkinsBuildUrl = new URL(jobPath(this.target) + "/" + d.buildNumber + "/", this.target.endpoint).href;

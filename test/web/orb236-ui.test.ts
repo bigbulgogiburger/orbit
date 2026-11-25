@@ -1,4 +1,4 @@
-// ORB-236 화면 — 트래커마다 "새 일감을 이 트래커에도 만들기" 스위치(확인 창, JQL 만 붙인 Jira 는 못 켬), Orbit 일감에 트래커에 만든 결과(만듦·못 만듦·모름).
+// ORB-236 화면 - 트래커마다 "새 일감을 이 트래커에도 만들기" 스위치(확인 창, JQL 만 붙인 Jira 는 못 켬), Orbit 일감에 트래커에 만든 결과(만듦·못 만듦·모름).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

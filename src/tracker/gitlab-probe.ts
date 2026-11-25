@@ -1,7 +1,7 @@
-// GitLab 기능 확인(ORB-16) — 버전·API 판(v3/v4)·기능별(이슈·MR·MR 댓글·커밋 상태·파이프라인) 사용 가능 여부를 읽기 요청(GET)으로만 본다.
-// 기능마다 available·unavailable·unknown 과 이유. 모르는 것(인증 실패·연결 실패·모양이 다른 응답·앞 단계 실패)은 unknown — 있다고도 없다고도 치지 않는다.
-// 쓰기 권한(댓글·상태 남기기)은 써 보지 않는다 — 써 보면 서버에 흔적이 남는다. 그래서 write 는 늘 unknown.
-// 호스트 없이 도는 git 범위 경로(검사·카드·적용·머지 게이트)는 이 결과를 보지 않는다 — 8.11 미만(합의안 v0.5 7장)이면 그 경로만 약속한다.
+// GitLab 기능 확인(ORB-16) - 버전·API 판(v3/v4)·기능별(이슈·MR·MR 댓글·커밋 상태·파이프라인) 사용 가능 여부를 읽기 요청(GET)으로만 본다.
+// 기능마다 available·unavailable·unknown 과 이유. 모르는 것(인증 실패·연결 실패·모양이 다른 응답·앞 단계 실패)은 unknown - 있다고도 없다고도 치지 않는다.
+// 쓰기 권한(댓글·상태 남기기)은 써 보지 않는다 - 써 보면 서버에 흔적이 남는다. 그래서 write 는 늘 unknown.
+// 호스트 없이 도는 git 범위 경로(검사·카드·적용·머지 게이트)는 이 결과를 보지 않는다 - 8.11 미만(합의안 v0.5 7장)이면 그 경로만 약속한다.
 import type { GitLabApiVersion } from "../contract/adapter.ts";
 import { request } from "./gitlab.ts";
 
@@ -14,11 +14,11 @@ export type GitLabProbe = {
   apiVersion: GitLabApiVersion;
   /** 서버가 /version 으로 알려 준 버전(다듬은 글자). /version 이 없거나 못 읽으면 null. */
   serverVersion: string | null;
-  /** true = 8.11 미만이거나 그럴 수 있다(v3 인데 버전 모름) — MR·파이프라인 연동을 약속하지 않고 git 범위 경로로. null = API 를 몰라 판단 못 함. */
+  /** true = 8.11 미만이거나 그럴 수 있다(v3 인데 버전 모름) - MR·파이프라인 연동을 약속하지 않고 git 범위 경로로. null = API 를 몰라 판단 못 함. */
   gitRangeOnly: boolean | null;
   project: CapResult;
   caps: Record<GitLabCap, CapResult>;
-  /** 쓰기 권한 — 써 보지 않는다. */
+  /** 쓰기 권한 - 써 보지 않는다. */
   write: "unknown";
   notes: string[];
 };
@@ -34,7 +34,7 @@ function parsed(r: Http): unknown {
   }
 }
 
-/** 서버가 준 버전 글자 — 숫자.숫자 로 시작하는 것만, 쓸 수 있는 글자만 40자까지. */
+/** 서버가 준 버전 글자 - 숫자.숫자 로 시작하는 것만, 쓸 수 있는 글자만 40자까지. */
 function versionText(v: unknown): string | null {
   if (!isObj(v) || typeof v.version !== "string") return null;
   const t = v.version.trim();
@@ -51,7 +51,7 @@ export function gitRangeOnlyOf(api: GitLabApiVersion, version: string | null): b
   return major < 8 || (major === 8 && minor < 11);
 }
 
-/** 실패한 요청의 이유 — 상태 코드와 종류만(주소·토큰 없음). */
+/** 실패한 요청의 이유 - 상태 코드와 종류만(주소·토큰 없음). */
 function failReason(r: Http): string {
   if (r.ok) return "";
   if (r.code === "PLAIN_HTTP") return r.message;
@@ -63,7 +63,7 @@ function failReason(r: Http): string {
 }
 
 const posInt = (v: unknown): boolean => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
-/** 기능별 목록 한 줄의 최소 모양 — v3·v4 둘 다 있는 칸만(id 와 그 기능의 고유 칸). 빈 목록은 GitLab 이 정상으로 돌려줄 수 있어 모양을 묻지 않는다. */
+/** 기능별 목록 한 줄의 최소 모양 - v3·v4 둘 다 있는 칸만(id 와 그 기능의 고유 칸). 빈 목록은 GitLab 이 정상으로 돌려줄 수 있어 모양을 묻지 않는다. */
 const ROW_SHAPE: Record<GitLabCap, (x: Record<string, unknown>) => boolean> = {
   issues: (x) => posInt(x.id) && typeof x.title === "string",
   mergeRequests: (x) => posInt(x.id) && typeof x.title === "string",

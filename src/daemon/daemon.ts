@@ -1,4 +1,4 @@
-// Orbit 데몬 — 내 PC 에서 한 개만 뜬다. 웹(127.0.0.1)과 등록된 서비스(하트비트 등)를 함께 돌린다.
+// Orbit 데몬 - 내 PC 에서 한 개만 뜬다. 웹(127.0.0.1)과 등록된 서비스(하트비트 등)를 함께 돌린다.
 // 자기 위치를 ORBIT_HOME/daemon.json 에 적고, 같은 폴더의 daemon.stop 파일을 보면 스스로 내려간다(Windows 에서도 우아한 종료).
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -57,7 +57,7 @@ export function readDaemonFile(home: string): DaemonInfo | null {
 }
 
 const BUSY = "이미 다른 Orbit 데몬이 이 설정 폴더를 쓰고 있어요 - orbit status";
-const SEAT_TRIES = 15; // × 100ms — 막 죽은 프로세스의 잠금을 OS 가 푸는 동안만 기다린다
+const SEAT_TRIES = 15; // × 100ms - 막 죽은 프로세스의 잠금을 OS 가 푸는 동안만 기다린다
 const SQLITE_BUSY = 5;
 const SQLITE_LOCKED = 6;
 
@@ -70,11 +70,11 @@ const seatId = (file: string): string => {
 };
 
 /**
- * 한 설정 폴더에는 데몬 하나만 — 폴더 안 `daemon.seat` 파일을 SQLite 독점 잠금(BEGIN EXCLUSIVE, 끝내지 않음)으로 쥔다.
- * OS 파일 잠금이라 프로세스가 어떻게 죽든 OS 가 푼다 — pid 판정도, 남이 쓰던 파일을 지울 일도 없다(자리 파일은 지우지 않는다).
+ * 한 설정 폴더에는 데몬 하나만 - 폴더 안 `daemon.seat` 파일을 SQLite 독점 잠금(BEGIN EXCLUSIVE, 끝내지 않음)으로 쥔다.
+ * OS 파일 잠금이라 프로세스가 어떻게 죽든 OS 가 푼다 - pid 판정도, 남이 쓰던 파일을 지울 일도 없다(자리 파일은 지우지 않는다).
  * 잠금은 파일에 걸리므로 어떤 경로(8.3 짧은 이름·대소문자·링크)로 열어도 같은 자리다. 링크·junction 은 처음에 한 번 풀어 실제 경로만
  * 쓰고(잠근 뒤 링크가 바뀌어도 잠근 파일과 지켜보는 파일이 같다), 잠그기 전후의 파일 정체가 같을 때만 자리를 잡은 것으로 본다.
- * 자리 파일은 나만 읽고 쓰게(0600) 둔다 — 다른 OS 사용자가 읽기 잠금만으로 기동을 막지 못하게.
+ * 자리 파일은 나만 읽고 쓰게(0600) 둔다 - 다른 OS 사용자가 읽기 잠금만으로 기동을 막지 못하게.
  * 유닉스는 열린 파일도 지울 수 있으니, 자리 파일이 사라지거나 바뀌면 lost() 가 참이 된다.
  */
 async function takeSeat(home: string): Promise<Seat> {
@@ -82,7 +82,7 @@ async function takeSeat(home: string): Promise<Seat> {
   let db: DatabaseSync | undefined;
   let id = "";
   for (let attempt = 0; db === undefined; attempt++) {
-    // 없을 때만 만든다 — 이미 있는 자리 파일을 fs 로 열고 닫으면, 유닉스는 이 프로세스가 그 파일에 쥔 잠금(먼저 뜬 데몬의 것)이
+    // 없을 때만 만든다 - 이미 있는 자리 파일을 fs 로 열고 닫으면, 유닉스는 이 프로세스가 그 파일에 쥔 잠금(먼저 뜬 데몬의 것)이
     // 모두 풀린다(POSIX fcntl). 있는 파일은 경로로만 다룬다(chmod·stat 은 파일을 열지 않는다).
     try {
       closeSync(openSync(file, "wx", 0o600));
@@ -106,7 +106,7 @@ async function takeSeat(home: string): Promise<Seat> {
       continue;
     }
     if (after !== before) {
-      // 여는 사이 자리 파일이 바뀌었다 — 잠근 것이 지켜볼 파일인지 모르니 놓고 다시 잡는다.
+      // 여는 사이 자리 파일이 바뀌었다 - 잠근 것이 지켜볼 파일인지 모르니 놓고 다시 잡는다.
       c.close();
       if (attempt + 1 >= SEAT_TRIES) throw new Error("설정 폴더의 자리 파일(daemon.seat)이 계속 바뀌어 자리를 잡지 못했어요");
       continue;
@@ -129,7 +129,7 @@ async function takeSeat(home: string): Promise<Seat> {
     try {
       held.exec("ROLLBACK");
     } catch {
-      /* 거래가 이미 끝났다 — 닫으면 잠금도 풀린다 */
+      /* 거래가 이미 끝났다 - 닫으면 잠금도 풀린다 */
     }
     held.close();
   };
@@ -141,10 +141,10 @@ export type Daemon = { app: App; web: WebServer; info: DaemonInfo; stop: (why: s
 export async function startDaemon(o: { home: string; env?: NodeJS.ProcessEnv; port?: number; log?: (s: string) => void }): Promise<Daemon> {
   const log = o.log ?? ((s: string) => process.stderr.write(`${s}\n`));
   mkdirSync(o.home, { recursive: true, mode: 0o700 }); // 새로 만드는 설정 폴더는 나만 들어간다
-  // 링크·junction 은 한 번 풀어 실제 폴더만 쓴다 — 도는 동안 링크가 바뀌어도 DB·자리·표식 파일이 한 폴더에 머문다.
+  // 링크·junction 은 한 번 풀어 실제 폴더만 쓴다 - 도는 동안 링크가 바뀌어도 DB·자리·표식 파일이 한 폴더에 머문다.
   const home = realpathSync.native(o.home);
-  // 유닉스: 내 설정 폴더가 다른 사용자에게 열려 있으면 좁힌다 — 다른 사용자가 자리·DB 파일을 열어 읽기 잠금으로 막거나 읽지 못하게.
-  // (이미 열어 둔 핸들은 OS 가 끊지 못한다 — 그 뒤의 접근을 막는다.) 남의 폴더는 건드리지 않는다.
+  // 유닉스: 내 설정 폴더가 다른 사용자에게 열려 있으면 좁힌다 - 다른 사용자가 자리·DB 파일을 열어 읽기 잠금으로 막거나 읽지 못하게.
+  // (이미 열어 둔 핸들은 OS 가 끊지 못한다 - 그 뒤의 접근을 막는다.) 남의 폴더는 건드리지 않는다.
   if (process.platform !== "win32") {
     const st = statSync(home);
     if (st.uid === process.getuid?.() && (st.mode & 0o077) !== 0) chmodSync(home, 0o700);

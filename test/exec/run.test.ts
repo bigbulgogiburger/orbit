@@ -1,6 +1,6 @@
-// 실행 장소에서 실제로 돌리기 — PATH 의 가짜 docker·ssh(fake-exec.mjs)로.
+// 실행 장소에서 실제로 돌리기 - PATH 의 가짜 docker·ssh(fake-exec.mjs)로.
 //  · doctor: 도구가 없으면 "사용 불가"(설치 안 됨), 데몬이 꺼졌으면 사용 불가, 가짜 docker 가 있으면 서버 버전을 읽는다. 검진 안 한 도구는 가능으로 보이지 않는다.
-//  · 검사: docker 장소 프로젝트의 검사가 가짜 docker 를 거쳐 돈다(--network none·마운트·sh -c 정책 명령) — 영수증·판정 규칙은 이 PC 검사와 같다(실패는 실패).
+//  · 검사: docker 장소 프로젝트의 검사가 가짜 docker 를 거쳐 돈다(--network none·마운트·sh -c 정책 명령) - 영수증·판정 규칙은 이 PC 검사와 같다(실패는 실패).
 //  · 두뇌: location docker 면 두뇌 명령이 docker run 안으로 감싸져 돈다. 모르는 장소·Orbit 안 두뇌·준비 안 된 ssh 는 HOLD.
 //  · ssh: 원격에서 두뇌를 돌리고 변경이 후보 폴더로 옮겨진다 · 원격에 base 가 없으면 HOLD · 원격 worktree 는 늘 지운다 · 연결 실패는 장소 고장(HOLD).
 //  · 컨테이너 탈출 막기: 컨테이너가 책상·작업공간의 .git 을 바꾸거나 서브모듈 자리에 .git 을 심으면 이 PC 의 git 으로 읽지 않는다(심은 필터가 이 PC 에서 돌지 않는다) ·
@@ -43,7 +43,7 @@ function appWith(env: NodeJS.ProcessEnv, home = tmp("orbit-exec-home-")): App {
   return app;
 }
 
-/** 빈 폴더만 PATH 에 둔 환경 — 이 PC 에 docker·ssh 가 있어도 없는 것처럼. */
+/** 빈 폴더만 PATH 에 둔 환경 - 이 PC 에 docker·ssh 가 있어도 없는 것처럼. */
 function bareEnv(): NodeJS.ProcessEnv {
   const empty = tmp("orbit-exec-empty-");
   const out: NodeJS.ProcessEnv = { PATH: empty };
@@ -117,7 +117,7 @@ function checkWorld(bin: FakeBin, tap: string) {
   return { app, dir, base, head, project };
 }
 
-/** docker 호출 — 앞머리 `--context <이름>` 이 늘 있어야 하고(#41), 그것을 벗긴 인자를 돌려준다. */
+/** docker 호출 - 앞머리 `--context <이름>` 이 늘 있어야 하고(#41), 그것을 벗긴 인자를 돌려준다. */
 function engineArgv(argv: string[], context = "default"): string[] {
   assert.deepEqual(argv.slice(0, 2), ["--context", context], `docker 를 context 없이 불렀다: ${argv.slice(0, 3).join(" ")}`);
   return argv.slice(2);
@@ -189,7 +189,7 @@ test("reject: 컨테이너 안에서 실패한 검사는 실패다 - 이 PC 검�
   assert.notEqual(infra.receipt.result, "passed");
   assert.equal(infra.verdict.verdict, "HOLD");
   assert.ok(infra.notes.some((n) => /실행 환경 고장/.test(n)), JSON.stringify(infra.notes));
-  // docker 가 아예 없으면 명령이 돌지 않았다(not-run) — 이 PC 로 넘어가 돌지 않는다.
+  // docker 가 아예 없으면 명령이 돌지 않았다(not-run) - 이 PC 로 넘어가 돌지 않는다.
   const app3 = appWith(bareEnv(), app2.home);
   const none = await runCheck({ repoDir: dir2, home: app3.home, env: app3.env, base: b2, head: h2, wrap: checkWrapperFor(app2, p2.id) });
   assert.ok(none.kind === "receipt");
@@ -227,7 +227,7 @@ test("reject: 모르는 실행 환경·Orbit 안에서 도는 모델(fake)·dock
   createLocation(app, { kind: "docker", name: "box", config: { image: "node:22" } }, "test");
   createLocation(app, { kind: "ssh", name: "far", config: { host: "h.example.invalid", remoteRoot: "/srv/repo" } }, "test");
   const work = tmp("orbit-exec-ws-");
-  // 본 저장소(.git 이 폴더) — 컨테이너가 저장소 설정을 바꿀 수 있어 넘기지 않는다(.git 이 아예 없는 빈 작업공간과 다르다, #41).
+  // 본 저장소(.git 이 폴더) - 컨테이너가 저장소 설정을 바꿀 수 있어 넘기지 않는다(.git 이 아예 없는 빈 작업공간과 다르다, #41).
   const { dir: mainRepo } = initRepo({ "a.txt": "a\n" });
   const cases: [string, BrainProfile, App, RegExp, string][] = [
     ["모르는 장소", brain({ cli: "fake-claude", location: "nowhere" }), app, /모르는 실행 환경/, work],
@@ -250,7 +250,7 @@ function appWithSameDb(app: App, env: NodeJS.ProcessEnv): App {
   return makeApp({ home: app.home, db: app.db, env });
 }
 
-/** 위임 후보와 같은 모양의 작업공간 — 저장소의 worktree(맨 위 .git 이 저장소 밖을 가리키는 파일). */
+/** 위임 후보와 같은 모양의 작업공간 - 저장소의 worktree(맨 위 .git 이 저장소 밖을 가리키는 파일). */
 function brainDesk(): string {
   const { dir } = initRepo({ "a.txt": "a\n" });
   const d = join(tmp("orbit-exec-ws-"), "run-1");
@@ -261,7 +261,7 @@ function brainDesk(): string {
 // ── 컨테이너 탈출 막기 ──────────────────────────────────
 
 /**
- * 컨테이너가 심을 가짜 저장소 — files 와 같은 파일(크기가 같아 git 이 내용을 다시 읽으며 clean 필터를 돌린다) + 표시 파일(canary)을 남기는 필터.
+ * 컨테이너가 심을 가짜 저장소 - files 와 같은 파일(크기가 같아 git 이 내용을 다시 읽으며 clean 필터를 돌린다) + 표시 파일(canary)을 남기는 필터.
  * 이 .git 을 이 PC 의 git 이 믿고 status 를 돌리면 필터가 이 PC 에서 돈다(= 컨테이너 탈출).
  */
 function evilGitdir(files: Record<string, string>): { gitdir: string; canary: string } {
@@ -278,7 +278,7 @@ function evilGitdir(files: Record<string, string>): { gitdir: string; canary: st
 /** 검사 러너가 끝난 뒤 책상에 돌리는 것과 같은 git status(서브모듈까지). */
 const strayStatus = (dir: string) => tryGit(dir, ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none", "--", "."]);
 
-/** 대조용 — 그 저장소의 그 커밋을 새 책상(worktree)에 꺼낸다. */
+/** 대조용 - 그 저장소의 그 커밋을 새 책상(worktree)에 꺼낸다. */
 function controlDesk(repo: string, rev: string): string {
   const d = join(tmp("orbit-exec-ctl-"), "w");
   git(repo, ["worktree", "add", "--detach", "--quiet", d, rev]);
@@ -291,7 +291,7 @@ test("reject: 컨테이너가 책상의 .git 을 바꾸면(읽기 전용 붙이�
   const { app, dir, base, head, project } = checkWorld(bin, tap);
   setProjectLocation(app, project.id, "box", "test");
   const evil = evilGitdir(projectFiles(tap));
-  // 대조: 고치기 전처럼 바뀐 .git 을 믿고 status 를 돌리면 필터가 정말 이 PC 에서 돈다 — 이 시험이 빈 껍데기가 아님을 보인다.
+  // 대조: 고치기 전처럼 바뀐 .git 을 믿고 status 를 돌리면 필터가 정말 이 PC 에서 돈다 - 이 시험이 빈 껍데기가 아님을 보인다.
   const ctl = controlDesk(dir, head);
   rmSync(join(ctl, ".git"));
   writeFileSync(join(ctl, ".git"), `gitdir: ${evil.gitdir}\n`);
@@ -358,7 +358,7 @@ test("reject: 컨테이너를 지웠는지 확인하지 못하면 검사는 실�
 
 test("감싼 검사에는 연결 폴더(borrow)를 붙이지 않는다 - 컨테이너가 이 PC 의 node_modules 에 닿는 길을 만들지 않는다", async () => {
   const bin = fakeBin(["docker"]);
-  // 책상에 node_modules 가 붙어 있으면 실패하는 시험 — 감싼 검사에서는 붙지 않아야 통과한다.
+  // 책상에 node_modules 가 붙어 있으면 실패하는 시험 - 감싼 검사에서는 붙지 않아야 통과한다.
   const tap = tapScript({ pass: 3 }, 0, `import { existsSync } from "node:fs";\nif (existsSync("node_modules")) { console.log("TAP version 13\\nnot ok 1 - 연결 폴더가 보였다\\n1..1\\n# tests 1\\n# pass 0\\n# fail 1"); process.exit(1); }`);
   const { dir, head: base } = initRepo(projectFiles(tap, policyText({ borrow: ["node_modules"] })));
   mkdirSync(join(dir, "node_modules"));
@@ -492,7 +492,7 @@ test("reject: 무인 위임이 도는 사이 프로젝트 장소를 local 로 �
   const work = createWork(app, { projectId: project.id, title: "또 한 줄", body: "MODE=ok" }, "test");
   const started = (await beginDelegate(app, { workItemId: work.id, actor: "test", trigger: "auto" }));
   assert.equal(started.status, "running", started.hold ?? "");
-  // 입장한 뒤(두뇌가 도는 사이) 프로젝트 장소를 이 PC 로 바꾼다 — 무인 로컬 실행 허용 카드는 없다.
+  // 입장한 뒤(두뇌가 도는 사이) 프로젝트 장소를 이 PC 로 바꾼다 - 무인 로컬 실행 허용 카드는 없다.
   setProjectLocation(app, project.id, "local", "test");
   const r = await started.done;
   assert.match(r.outcome, /^admission:/, `검사 직전 입장 조건을 다시 보지 않았다: ${r.outcome} ${r.hold ?? ""}`);
@@ -501,7 +501,7 @@ test("reject: 무인 위임이 도는 사이 프로젝트 장소를 local 로 �
   assert.equal(runCalls(bin).length, 3, "모델은 컨테이너에서 한 번 돌고 검사는 어디서도 돌지 않아야 한다");
 });
 
-// 시험 전용 입장 검사 — 켜 두었을 때만, 검사 직전 재입장(runId 가 있는 요청)에서 다른 DB 연결로 장소를 바꿔 보려 한다.
+// 시험 전용 입장 검사 - 켜 두었을 때만, 검사 직전 재입장(runId 가 있는 요청)에서 다른 DB 연결로 장소를 바꿔 보려 한다.
 let midAdmission: ((r: AdmissionRequest) => void) | null = null;
 registerAdmission("test-exec-mid-admission", (_app, r) => {
   midAdmission?.(r);
@@ -513,7 +513,7 @@ test("reject: 검사 직전 재입장 검사와 감싸개 고르기 사이에 �
   fakeBrainOnPath(bin.dir);
   const { dir } = initRepo(projectFiles(tapScript({ pass: 3 })));
   const home = tmp("orbit-exec-home-");
-  const db = openDb(home); // 파일 DB(WAL) — 다른 연결이 같은 파일을 연다
+  const db = openDb(home); // 파일 DB(WAL) - 다른 연결이 같은 파일을 연다
   dbs.push(db);
   const app = makeApp({ home, db, env: bin.env() });
   bootstrap(app);
@@ -539,10 +539,10 @@ test("reject: 검사 직전 재입장 검사와 감싸개 고르기 사이에 �
   try {
     const work = createWork(app, { projectId: project.id, title: "한 줄 추가", body: "MODE=ok" }, "test");
     const r = await delegate(app, { workItemId: work.id, actor: "test", trigger: "auto" });
-    // 재입장은 두 번 — 후보 검사 준비(입장 + 장소·감싸개 고르기)와 실행 직전 beforeLaunch(ORB-145). 둘 다 한 덩어리 안이라 다른 연결의 쓰기는 막힌다.
+    // 재입장은 두 번 - 후보 검사 준비(입장 + 장소·감싸개 고르기)와 실행 직전 beforeLaunch(ORB-145). 둘 다 한 덩어리 안이라 다른 연결의 쓰기는 막힌다.
     assert.equal(tries.length, 2, `검사 준비·실행 직전 재입장이 한 번씩 돌아야 한다: ${JSON.stringify(tries)}`);
     assert.ok(tries.every((t) => /^blocked/.test(t)), `재입장과 감싸개 고르기 사이에 다른 연결이 장소를 바꿨다: ${JSON.stringify(tries)}`);
-    // 장소가 그대로(docker)이므로 입장한 그 장소에서 검사한다 — 두뇌·검사 모두 컨테이너.
+    // 장소가 그대로(docker)이므로 입장한 그 장소에서 검사한다 - 두뇌·검사 모두 컨테이너.
     assert.equal(r.outcome, "candidate", `${r.outcome} ${r.hold ?? ""}`);
     assert.equal(runCalls(bin).length, 2, "후보 검사가 컨테이너에서 돌지 않았다(이 PC 에서 돌았다)");
   } finally {
@@ -557,7 +557,7 @@ test("reject: 모델이 끝난 뒤 검사 직전에 실행 환경을 못 읽으�
   fakeBrainOnPath(bin.dir);
   const { app, project } = checkWorld(bin, tapScript({ pass: 3 }));
   setProjectLocation(app, project.id, "box", "test");
-  // 두뇌는 이 PC 에서 돈다(사람이 누른 위임) — 장소 표가 깨져도 두뇌는 끝나고, 막는 것은 검사 직전의 감싸개다.
+  // 두뇌는 이 PC 에서 돈다(사람이 누른 위임) - 장소 표가 깨져도 두뇌는 끝나고, 막는 것은 검사 직전의 감싸개다.
   saveBrain(app, { name: "here", kind: "claude-code", cli: "fake-claude", location: "local" }, "test");
   createBudget(app, { scope: "global", metric: "runs", window: "month", unlimited: true }, "test");
   createAgent(app, { name: "lead-here", projectId: project.id, role: "lead", brain: "here", reviewBrain: null, autoPickup: true, autoStart: false }, "test");
@@ -600,7 +600,7 @@ test("reject: 컨테이너·원격으로 감쌀 때 작업 폴더 경로는 그�
   const inner = wrapped.args.slice(wrapped.args.indexOf("node:22-bookworm") + 1);
   assert.deepEqual(inner, ["hermes", "chat", "--in", "/w", "--out", "/w/sub/a.txt"]);
   assert.throws(() => wrapCommand(box, { cli: "hermes", args: ["chat", "--query-file", outside, "--in", work], cwd: work }), (e: unknown) => e instanceof OrbitError && e.code === "HOLD" && /이 PC 경로/.test(e.message));
-  // 장소로 옮긴 경로(placed)만 그대로 간다 — 옮기는 길은 stageForLocation(hermes 지시 파일, #41 — test/exec/remote.test.ts).
+  // 장소로 옮긴 경로(placed)만 그대로 간다 - 옮기는 길은 stageForLocation(hermes 지시 파일, #41 - test/exec/remote.test.ts).
   const placed = wrapCommand(box, { cli: "hermes", args: ["chat", "--query-file", "/orbit-q/0-task.txt", "--in", work], cwd: work }, { queryDir: tmp("orbit-q-"), placed: new Set(["/orbit-q/0-task.txt"]) });
   assert.deepEqual(placed.args.slice(placed.args.indexOf("node:22-bookworm") + 1), ["hermes", "chat", "--query-file", "/orbit-q/0-task.txt", "--in", "/w"]);
 });

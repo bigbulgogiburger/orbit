@@ -1,5 +1,5 @@
-// ORB-330 — 실제와 다른 안내 2곳: 실행 장소 머리 'docker 에 둔 프로젝트만 사람 없는 자동 실행이 열려요'(무인 로컬 허용 카드·두뇌 실행 장소 조건이 빠짐),
-// 한도 0 예산을 '계속 멈춤'으로 정했을 때 예산 카드의 꺼진 단추 이유 '창이 끝나면 풀려요'(한도 0 은 다음 창에도 0 ≥ 0 이라 바로 다시 멈춘다 — 승인 카드 설명과 반대).
+// ORB-330 - 실제와 다른 안내 2곳: 실행 장소 머리 'docker 에 둔 프로젝트만 사람 없는 자동 실행이 열려요'(무인 로컬 허용 카드·두뇌 실행 장소 조건이 빠짐),
+// 한도 0 예산을 '계속 멈춤'으로 정했을 때 예산 카드의 꺼진 버튼 이유 '창이 끝나면 풀려요'(한도 0 은 다음 창에도 0 ≥ 0 이라 바로 다시 멈춘다 - 승인 카드 설명과 반대).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -32,13 +32,13 @@ test("ORB-330 ①② 실행 환경 머리: docker 는 자동 검사, 무인 위�
   assert.match(gates, /\(r\.kind === "delegate" \|\| r\.kind === "observe-diagnose"\) && !isolatedLocation\(app, brainLocationOf\(app, r\.brain\)\)/);
 });
 
-test("ORB-330 ③ 한도 0 을 '계속 멈춤'으로 정하면 꺼진 단추 이유가 '창이 끝나면 풀려요'라고 하지 않는다 - 승인 카드 설명과 같은 말 + 실제 다음 길(창 끝난 뒤 새 카드로 한도 올리기)", () => {
+test("ORB-330 ③ 한도 0 을 '계속 멈춤'으로 정하면 꺼진 버튼 이유가 '창이 끝나면 풀려요'라고 하지 않는다 - 승인 카드 설명과 같은 말 + 실제 다음 길(창 끝난 뒤 새 카드로 한도 올리기)", () => {
   for (const what of ["hardStop", "delete"] as const) {
     const zero = keptStoppedWhy(what, 0);
     assert.doesNotMatch(zero, /(창|집계 기간)이 끝나면 풀려요|풀린 뒤에 지울 수 있어요/, zero); // GUARD:orb330-limit-zero
     assert.match(zero, /한도가 0 이라 집계 기간이 끝나도/); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
     assert.match(zero, /새 승인 카드로 한도를 올/);
-    // 한도 > 0 은 예전 문장(창이 끝나면 풀린다 — 맞는 말)
+    // 한도 > 0 은 예전 문장(창이 끝나면 풀린다 - 맞는 말)
     assert.match(keptStoppedWhy(what, 2), /집계 기간이 끝나(면|) ?풀/); // ORB-432: 창 → 집계 기간(새 글만)
   }
   // 승인 카드 '계속 멈춤' 설명(서버)과 어긋나지 않는다

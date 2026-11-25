@@ -128,10 +128,10 @@ export function listBrains(app: App): BrainProfile[] {
   return developmentMode(app) && !custom.some((p) => p.name === "fake") ? [...custom, developmentBrain()] : custom;
 }
 
-/** 더 지원하지 않는 옛 내장 두뇌 이름(ORB-208) — 옛 판의 기본 두뇌였고 새 판으로 이관되지 않아 등록부에 줄이 없다. */
+/** 더 지원하지 않는 옛 내장 두뇌 이름(ORB-208) - 옛 판의 기본 두뇌였고 새 판으로 이관되지 않아 등록부에 줄이 없다. */
 const RETIRED_BRAIN_NAMES: ReadonlySet<string> = new Set(["hermes"]);
 export const retiredBrainName = (name: string): boolean => RETIRED_BRAIN_NAMES.has(name);
-/** 에이전트가 가리키는 두뇌가 등록부에 없고 옛 내장 이름인가 — 화면 표시용(실행·건강검진은 그대로 막힌다). */
+/** 에이전트가 가리키는 두뇌가 등록부에 없고 옛 내장 이름인가 - 화면 표시용(실행·건강검진은 그대로 막힌다). */
 export function brainRetired(app: App, name: string): boolean {
   return retiredBrainName(name) && !listBrains(app).some((p) => p.name === name);
 }
@@ -149,18 +149,18 @@ export function nextBrainTimestamp(app: App, previous?: string): string {
   return new Date(Math.max(app.now().getTime(), Number.isFinite(before) ? before + 1 : -Infinity)).toISOString();
 }
 
-/** 두뇌 프로필 지문 — 카드가 묶는 "어떤 두뇌로" 의 값. 프로필이 바뀌면 달라진다(위임 착수 카드·권한 넓히기 요청이 같이 쓴다, ORB-200 에서 delegate 에서 옮김). */
+/** 두뇌 프로필 지문 - 카드가 묶는 "어떤 두뇌로" 의 값. 프로필이 바뀌면 달라진다(위임 착수 카드·권한 넓히기 요청이 같이 쓴다, ORB-200 에서 delegate 에서 옮김). */
 export const brainFingerprint = (p: BrainProfile): string => `sha256:${createHash("sha256").update(JSON.stringify(p)).digest("hex")}`;
 
 export const BRAIN_EXISTS = "이미 같은 이름의 모델이 있어요";
-/** 그 이름의 두뇌가 있는가 — 저장된 것이든 기본 제공이든(만들기만 길이 기본 두뇌를 가리지 않게). */
+/** 그 이름의 두뇌가 있는가 - 저장된 것이든 기본 제공이든(만들기만 길이 기본 두뇌를 가리지 않게). */
 export function brainExists(app: App, name: string): boolean {
   try { getBrain(app, name); return true; }
   catch (e) { if (e instanceof OrbitError && e.code === "NOT_FOUND") return false; throw e; }
 }
 
 export type BrainSaveOptions = { createOnly?: boolean; preserveDisplayedAddress?: boolean };
-/** opts.createOnly(ORB-196 R2): 같은 이름이 있으면 409 — 이 tx 안에서 존재 확인과 INSERT … DO NOTHING 을 함께 해 사이에 끼어들 틈이 없다. 감사·키 정리도 없다. */
+/** opts.createOnly(ORB-196 R2): 같은 이름이 있으면 409 - 이 tx 안에서 존재 확인과 INSERT … DO NOTHING 을 함께 해 사이에 끼어들 틈이 없다. 감사·키 정리도 없다. */
 export function saveBrain(app: App, input: unknown, actor: string, detachedKey?: (ref: string) => void, opts: BrainSaveOptions = {}): BrainProfile {
   ensureBrains(app);
   const parsed = parseProfile(input);
@@ -214,12 +214,12 @@ export function assertBrainUnused(app: App, name: string): void {
   if (users.length) throw new OrbitError("CONFLICT", `이 모델을 쓰는 에이전트가 있어요: ${users.slice(0, 3).map((r) => r.name).join(", ")}${users.length > 3 ? ` 외 ${users.length - 3}명` : ""} - 먼저 모델을 바꿔 주세요`);
 }
 
-// ── 실행 장소(ORB-33) — location ≠ local 인 두뇌는 exec 모듈이 등록한 감싸개로만 돈다. 없거나 모르는 장소면 돌리지 않는다(HOLD). ──
+// ── 실행 장소(ORB-33) - location ≠ local 인 두뇌는 exec 모듈이 등록한 감싸개로만 돈다. 없거나 모르는 장소면 돌리지 않는다(HOLD). ──
 /**
- * 장소에서 한 번 돌리기 — wrap 은 두뇌가 띄우는 명령을 바꿔 끼우고, finish 는 두뇌가 끝난 뒤(던져도) 부른다:
+ * 장소에서 한 번 돌리기 - wrap 은 두뇌가 띄우는 명령을 바꿔 끼우고, finish 는 두뇌가 끝난 뒤(던져도) 부른다:
  * 장소에 남은 것(컨테이너·원격 작업공간)을 멈추고·치우고 작업공간을 확인한다. stopped=false 면 공급자가 멈췄는지 모름(HOLD), problem 이 있으면 결과를 믿지 않는다.
- * note 는 결과를 바꾸지 않는 남김말(예: 원격 작업공간을 못 지웠다) — 두뇌 로그 끝에 붙는다.
- * start(#41)는 건강검진 뒤·두뇌 앞에 부른다(원격 작업공간 만들기 등). 이유를 돌려주면 두뇌를 돌리지 않는다 — temporary 면 다시 해 볼 만한 고장(unavailable), 아니면 사람이 고쳐야 함(failed).
+ * note 는 결과를 바꾸지 않는 남김말(예: 원격 작업공간을 못 지웠다) - 두뇌 로그 끝에 붙는다.
+ * start(#41)는 건강검진 뒤·두뇌 앞에 부른다(원격 작업공간 만들기 등). 이유를 돌려주면 두뇌를 돌리지 않는다 - temporary 면 다시 해 볼 만한 고장(unavailable), 아니면 사람이 고쳐야 함(failed).
  * stage(#41)는 두뇌 어댑터가 명령줄로 넘길 이 PC 파일(지시 파일)을 그 장소에서 읽을 수 있게 옮기고 그쪽 경로를 돌려준다(stageForLocation).
  */
 export type LocationRun = {
@@ -228,21 +228,21 @@ export type LocationRun = {
   stage?: (localFile: string) => Promise<string>;
   finish?: (outcome: BrainOutcome) => Promise<{ stopped: boolean; problem: string | null; note?: string | null }>;
 };
-/** 장소 이름·작업공간 → 그 장소에서 돌리는 방법, 또는 돌리면 안 되는 이유. 비동기다 — docker 는 작업공간의 git 목록을 읽는다(#55). */
+/** 장소 이름·작업공간 → 그 장소에서 돌리는 방법, 또는 돌리면 안 되는 이유. 비동기다 - docker 는 작업공간의 git 목록을 읽는다(#55). */
 export type LocationWrapper = (app: App, location: string, cwd: string) => Promise<LocationRun | { hold: string }>;
 let locationWrapper: LocationWrapper | null = null;
 export function registerLocationWrapper(fn: LocationWrapper): void {
   if (locationWrapper !== null) throw new Error("실행 환경 감싸개가 이미 있어요");
   locationWrapper = fn;
 }
-/** Orbit 프로세스 안에서 도는 두뇌 — 명령을 띄우지 않으니 실행 장소를 거칠 수 없다. */
+/** Orbit 프로세스 안에서 도는 두뇌 - 명령을 띄우지 않으니 실행 장소를 거칠 수 없다. */
 const IN_PROCESS_KINDS: ReadonlySet<BrainKind> = new Set(["fake", "orbit"]);
 
 const stageScope = new AsyncLocalStorage<(localFile: string) => Promise<string>>();
 /**
  * 두뇌 어댑터가 명령줄로 넘길 이 PC 파일(지시 파일 등)을 지금 도는 실행 장소에서 읽을 수 있는 경로로 바꾼다(#41).
  * 이 PC(local)에서 돌면 그대로. 컨테이너면 그 파일만 든 폴더를 읽기 전용으로 붙인 안쪽 경로, ssh 면 원격 임시 파일 경로.
- * 옮기지 못하면 던진다 — 어댑터는 두뇌를 띄우지 않는다.
+ * 옮기지 못하면 던진다 - 어댑터는 두뇌를 띄우지 않는다.
  */
 export async function stageForLocation(localFile: string): Promise<string> {
   const stage = stageScope.getStore();
@@ -330,7 +330,7 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
       return { stopped: false, problem: `실행 환경을 정리하지 못했어요: ${(e as Error).message}` };
     }
   };
-  // 장소 준비(원격 작업공간 등) — 못 하면 두뇌를 띄우지 않는다. 준비하다 만든 것은 finish 가 치운다.
+  // 장소 준비(원격 작업공간 등) - 못 하면 두뇌를 띄우지 않는다. 준비하다 만든 것은 finish 가 치운다.
   if (place.start !== undefined) {
     let why: { hold: string; temporary: boolean } | null;
     try {
@@ -341,7 +341,7 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
     if (why !== null) {
       const f = await finishPlace(place, "unavailable");
       const note = [f.problem, f.note].filter((x): x is string => typeof x === "string" && x !== "").join(" · ");
-      // 두뇌를 띄우지 않았다 — 멈출 것이 없다(멈춤 확인됨).
+      // 두뇌를 띄우지 않았다 - 멈출 것이 없다(멈춤 확인됨).
       return { ...emptyRun(why.temporary ? "unavailable" : "failed", why.hold, note === "" ? "" : `[orbit] ${note}\n`), providerStopped: true };
     }
   }
@@ -358,11 +358,11 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
   } catch (e) {
     r = emptyRun("crash", `모델 실행 중 오류: ${(e as Error).message}`);
   }
-  // 장소 정리·확인은 결과와 상관없이 한다 — 시간 초과로 docker 명령만 끊겨도 컨테이너는 계속 돌 수 있다.
+  // 장소 정리·확인은 결과와 상관없이 한다 - 시간 초과로 docker 명령만 끊겨도 컨테이너는 계속 돌 수 있다.
   const f = await finishPlace(place, r.outcome);
   const log = typeof f.note === "string" && f.note !== "" ? `${r.log}\n[orbit] ${f.note}\n` : r.log;
   // 실행 장소를 한 번도 거치지 않고 끝난 결과는 믿지 않는다(이 PC 에서 돈 것일 수 있다).
-  // 어댑터가 띄우기 전에 스스로 멈췄으면(예: 지시 파일을 장소로 못 옮김) 그 이유를 그대로 보인다 — 결과는 어느 쪽이든 완료가 아니다.
+  // 어댑터가 띄우기 전에 스스로 멈췄으면(예: 지시 파일을 장소로 못 옮김) 그 이유를 그대로 보인다 - 결과는 어느 쪽이든 완료가 아니다.
   if (used === 0) return { ...emptyRun("unavailable", r.outcome !== "completed" && r.error ? r.error : `실행 환경(${profile.location})을 거치지 않고 끝났어요 - 결과를 믿지 않아요`, log), usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
   const stopped: true | "unknown" = f.stopped && r.providerStopped === true ? true : "unknown";
   if (f.problem !== null) return { ...emptyRun("failed", `실행 환경(${profile.location}) 문제 - 결과를 믿지 않아요: ${f.problem}`, log), providerStopped: stopped, usage: r.usage, usageComplete: r.usageComplete, cost: r.cost };
@@ -373,7 +373,7 @@ async function runBrainAtLocation(app: App, profile: BrainProfile, task: BrainTa
 const probeCache = new Map<string, { probe: BrainProbe; at: number; seq: number }>();
 let probeStarts = 0;
 /**
- * 저장된 두뇌 줄의 세대 — 고친 시각(설정·키 바꾸기마다 올라감)과 금고 키 참조 이름(비밀 값 아님). 기본 제공 두뇌는 줄이 없어 null.
+ * 저장된 두뇌 줄의 세대 - 고친 시각(설정·키 바꾸기마다 올라감)과 금고 키 참조 이름(비밀 값 아님). 기본 제공 두뇌는 줄이 없어 null.
  * 키만 바꿔도, 지우고 같은 설정으로 다시 만들어도 달라진다(ORB-272).
  */
 export function probeStamp(app: App, name: string): string {
@@ -382,18 +382,18 @@ export function probeStamp(app: App, name: string): string {
   return JSON.stringify(r === undefined ? null : { at: r.updated_at, keyRef: r.key_ref });
 }
 
-/** 연결 확인이 어느 설정에서 나왔는지 — 프로필 전체·금고 키 유무·줄 세대. 하나라도 바뀌면 옛 결과는 지금 설정의 증거가 아니다(ORB-272). */
+/** 연결 확인이 어느 설정에서 나왔는지 - 프로필 전체·금고 키 유무·줄 세대. 하나라도 바뀌면 옛 결과는 지금 설정의 증거가 아니다(ORB-272). */
 export const probePrint = (profile: BrainProfile, keyPresent: boolean | null | undefined, stamp: string): string =>
   createHash("sha256").update(JSON.stringify({ profile, keyPresent: keyPresent ?? null, stamp })).digest("hex");
 
-/** 화면이 이 카드에서 돌린 결과를 버릴 때 쓰는 세대 지문 — 키만 바꿔도 달라진다(값은 줄 세대의 해시, 비밀 없음). */
+/** 화면이 이 카드에서 돌린 결과를 버릴 때 쓰는 세대 지문 - 키만 바꿔도 달라진다(값은 줄 세대의 해시, 비밀 없음). */
 export const probeGen = (app: App, name: string): string => createHash("sha256").update(probeStamp(app, name)).digest("hex").slice(0, 16);
 
-// 사람이 누른 마지막 연결 확인(ORB-272) — 이 데몬이 켜져 있는 동안만 기억한다(새로 고침 뒤에도 '됨').
+// 사람이 누른 마지막 연결 확인(ORB-272) - 이 데몬이 켜져 있는 동안만 기억한다(새로 고침 뒤에도 '됨').
 // 데몬을 다시 켜면 환경변수·CLI 로그인이 달라졌을 수 있어 '확인 필요'로 돌아간다(fail-closed). 상태·시각·지문만, 비밀 값 없음.
 type LastProbe = { print: string; status: BrainProbe["status"]; at: string; seq: number };
 const lastProbes = new WeakMap<App, Map<string, LastProbe>>();
-// 이 데몬에서 그 이름의 두뇌를 지운 횟수 — 같은 시각(ms)에 같은 설정으로 다시 만들어 줄 세대가 같아져도, 지우기 전에 시작한 확인을 가려낸다.
+// 이 데몬에서 그 이름의 두뇌를 지운 횟수 - 같은 시각(ms)에 같은 설정으로 다시 만들어 줄 세대가 같아져도, 지우기 전에 시작한 확인을 가려낸다.
 const deletions = new WeakMap<App, Map<string, number>>();
 const mapOf = <V>(w: WeakMap<App, Map<string, V>>, app: App): Map<string, V> => {
   const m = w.get(app) ?? new Map<string, V>();
@@ -408,11 +408,11 @@ function forgetProbe(app: App, name: string): void {
 
 const ticketBase = (app: App, name: string) => ({ stamp: probeStamp(app, name), deleted: deletions.get(app)?.get(name) ?? 0 });
 let probeSeq = 0;
-/** 연결 확인을 시작할 때 잡아 두는 표 — 줄 세대 + 지운 횟수 + 시작 순번. 끝났을 때 세대·지운 횟수가 같아야 결과를 남긴다. */
+/** 연결 확인을 시작할 때 잡아 두는 표 - 줄 세대 + 지운 횟수 + 시작 순번. 끝났을 때 세대·지운 횟수가 같아야 결과를 남긴다. */
 export const probeTicket = (app: App, name: string): string => JSON.stringify({ ...ticketBase(app, name), seq: ++probeSeq });
 
 /**
- * 사람이 누른 연결 확인 결과를 남긴다. ticket 은 확인을 시작할 때 잡은 표(probeTicket) —
+ * 사람이 누른 연결 확인 결과를 남긴다. ticket 은 확인을 시작할 때 잡은 표(probeTicket) -
  * 확인하는 동안 설정·키가 바뀌었거나 지우고 다시 만들었으면 그 결과는 지금 두뇌의 증거가 아니라 남기지 않는다.
  * 같은 두뇌의 확인이 겹치면 늦게 시작한 쪽이 지금에 가깝다 - 먼저 시작해 늦게 끝난 확인은 그 결과를 덮지 않는다(#377).
  */
@@ -425,14 +425,14 @@ export function recordProbe(app: App, profile: BrainProfile, probe: BrainProbe, 
   return true;
 }
 
-/** 지금 설정과 지문이 같은 마지막 연결 확인 결과. 설정이 바뀌었거나 없거나 데몬을 다시 켰으면 null(모름 — '확인 필요'). */
+/** 지금 설정과 지문이 같은 마지막 연결 확인 결과. 설정이 바뀌었거나 없거나 데몬을 다시 켰으면 null(모름 - '확인 필요'). */
 export function lastProbeOf(app: App, profile: BrainProfile, keyPresent: boolean | null | undefined): { status: BrainProbe["status"]; at: string } | null {
   const r = lastProbes.get(app)?.get(profile.name);
   if (r === undefined || r.print !== probePrint(profile, keyPresent, probeStamp(app, profile.name))) return null;
   return { status: r.status, at: r.at };
 }
 
-/** 건강검진 결과를 믿는 시간 — CLI 가 바뀌거나 지워져도 오래된 "통과"로 돌지 않게. */
+/** 건강검진 결과를 믿는 시간 - CLI 가 바뀌거나 지워져도 오래된 "통과"로 돌지 않게. */
 export const PROBE_TTL_MS = 10 * 60 * 1000;
 
 /** 건강검진. 같은 프로필의 결과는 10분 동안 기억한다(force 면 다시). */

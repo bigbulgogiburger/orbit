@@ -1,4 +1,4 @@
-// orbit tracker — 외부 트래커(GitHub Issues·GitLab)를 프로젝트에 붙이고, 지금 가져오고, 외부 이슈에 댓글을 남긴다. 웹과 같은 함수·같은 규칙.
+// orbit tracker - 외부 트래커(GitHub Issues·GitLab)를 프로젝트에 붙이고, 지금 가져오고, 외부 이슈에 댓글을 남긴다. 웹과 같은 함수·같은 규칙.
 // 종료 코드: 0 끝남 · 1 가져오기 실패·규칙상 못 함 · 2 없는 대상·틀린 값·도구 없음(gh) · 64 사용법.
 import { userInfo } from "node:os";
 import type { App } from "../core/app.ts";
@@ -26,7 +26,7 @@ const USAGE = `  orbit tracker list [--project id] [--json]
 
 const MARK: Record<CapState, string> = { available: "✓", unavailable: "✕", unknown: "?" };
 const CAP_LABEL: Record<GitLabCap, string> = { issues: "이슈", mergeRequests: "MR", mrNotes: "MR 댓글", commitStatus: "커밋 상태", pipelines: "파이프라인" };
-/** 터미널 칸 수 — 한글·한자·전각 글자는 두 칸(칸 이름만 재므로 이 범위면 된다). */
+/** 터미널 칸 수 - 한글·한자·전각 글자는 두 칸(칸 이름만 재므로 이 범위면 된다). */
 const cells = (s: string): number => [...s].reduce((n, c) => n + (/[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/.test(c) ? 2 : 1), 0);
 const pad = (s: string): string => s + " ".repeat(Math.max(1, 12 - cells(s)));
 

@@ -8,7 +8,7 @@ import { transformSync } from "esbuild";
 import { permitMock } from "../helpers/permit-mock.ts";
 import * as budgetView from "../../ui/src/lib/budget-view.ts";
 import * as format from "../../ui/src/lib/format.ts";
-// 예산 화면이 권한(ORB-299)을 위해 읽는 목록·정책 범위 판단 — 진짜 순수 함수와 빈 목록
+// 예산 화면이 권한(ORB-299)을 위해 읽는 목록·정책 범위 판단 - 진짜 순수 함수와 빈 목록
 const budgetDir = { useDir: () => ({ ready: true, projects: [], agents: [], agentOf: () => undefined, myRoles: {} }) };
 const budgetDeps = { "@/lib/format": format, "@/hooks/use-directory": budgetDir, "@/hooks/use-permit": permitMock({ useStore: () => person }, budgetDir), "@/lib/budget-view": budgetView };
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -35,7 +35,7 @@ function text(n: any): string {
   if (Array.isArray(n)) return n.map(text).join("");
   return typeof n === "object" ? text(n.children) : String(n);
 }
-/** 예산 머리 단추 줄에서 '대화로 돌아가기' — ORB-266 이 같은 줄에 「정책 만들기」를 더했다. */
+/** 예산 머리 버튼 줄에서 '대화로 돌아가기' - ORB-266 이 같은 줄에 「정책 만들기」를 더했다. */
 function backButton(v: VNode): VNode | undefined {
   return nodes(v.children[0].props.actions).find((n) => typeof n.props?.onClick === "function" && text(n) === "대화로 돌아가기");
 }
@@ -119,9 +119,9 @@ test("이슈 대화 복귀는 목록의 다른 열린 대화 대신 지정 세�
  }
  assert.deepEqual(posts, []);
 });
-test("예산 저장 후에도 돌아가기 단추 유지, 누를 때만 이동", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); const moved: string[] = []; let saved = false;
+test("예산 저장 후에도 돌아가기 버튼 유지, 누를 때만 이동", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); const moved: string[] = []; let saved = false;
  const h = load("pages/budget.tsx", { ...budgetDeps, "@/lib/store": s, "@/hooks/use-route": { go: (p: string) => moved.push(p) }, "@/lib/api": { enc: encodeURIComponent }, "@/hooks/use-api": { useApi: () => ({ data: { policies: [], incidents: [], unset: { global: false }, month: { key: "2026-11" }, totals: { month: {}, byBrain: [], byProject: [] }, saved }, error: null }) } });
- const first = h.render("BudgetPage", {}) as VNode; assert.ok(backButton(first), "대화로 돌아가기 단추가 없다"); saved = true; const after = h.render("BudgetPage", {}) as VNode; assert.equal(moved.length, 0); backButton(after)!.props.onClick(); assert.deepEqual(moved, ["#/agents/a"]); });
+ const first = h.render("BudgetPage", {}) as VNode; assert.ok(backButton(first), "대화로 돌아가기 버튼이 없다"); saved = true; const after = h.render("BudgetPage", {}) as VNode; assert.equal(moved.length, 0); backButton(after)!.props.onClick(); assert.deepEqual(moved, ["#/agents/a"]); });
 
 test("해시 없는 첫 홈에서도 예산 복귀 주소 보존", () => { const s = store(); s.sessionStore.set(person); assert.equal(s.rememberChatReturn(session({ purpose: "agent", agentId: null }), ""), true); assert.equal(s.beginChatReturn(), "#/"); assert.equal(s.restoreAgentChat("#/"), true); });
 
@@ -177,7 +177,7 @@ test("예산 화면에서 연 만들기 대화도 그 자리 예산 설정 뒤 �
  assert.equal(s.chatReturnStore.get(), null);
 });
 
-// ── ORB-262 — 고른 값(프로젝트·검색어·탭·달)을 주소에 남겨 뒤로가기로 돌아와도 그대로 ──
+// ── ORB-262 - 고른 값(프로젝트·검색어·탭·달)을 주소에 남겨 뒤로가기로 돌아와도 그대로 ──
 import { parseHash as parseHash262, withQuery } from "../../ui/src/lib/route.ts";
 test("ORB-262 withQuery: 길은 그대로 질의 칸만 바꾸고, 빈 값·null 은 칸을 뺀다", () => {
   assert.equal(withQuery("#/memory", { project: "prj-1", q: "TypeError" }), "#/memory?project=prj-1&q=TypeError");
@@ -189,7 +189,7 @@ test("ORB-262 withQuery: 길은 그대로 질의 칸만 바꾸고, 빈 값·null
   assert.equal(back.name, "memory"); assert.equal(back.query.get("project"), "prj 1"); assert.equal(back.query.get("q"), "결제 실패");
   assert.equal(parseHash262(withQuery("#/", { feed: "alert" })).name, "home");
 });
-/** 진짜 use-route.ts 의 useQueryState — 주소(location.hash)를 replaceState 로 바꾸는지, 다시 열 때 주소에서 읽는지. */
+/** 진짜 use-route.ts 의 useQueryState - 주소(location.hash)를 replaceState 로 바꾸는지, 다시 열 때 주소에서 읽는지. */
 function queryHook(hash: string) {
   const loc = { hash }; const replaced: string[] = [];
   const history = { state: null, replaceState(_s: unknown, _t: string, url: string) { replaced.push(url); loc.hash = url; } };
@@ -198,7 +198,7 @@ function queryHook(hash: string) {
   const react = { useState: (init: any) => { const k = i++; if (!(k in slot)) slot[k] = typeof init === "function" ? init() : init; return [slot[k], (v: any) => { slot[k] = v; }]; }, useSyncExternalStore: (_s: unknown, r: () => unknown) => r() };
   const route = { parseHash: parseHash262, withQuery };
   runInNewContext(transformSync(ui("hooks/use-route.ts"), { loader: "ts", format: "cjs" }).code, { module, exports: module.exports, location: loc, history, window: { addEventListener() {}, removeEventListener() {} }, require: (n: string) => n === "react" ? react : n === "@/lib/route" ? route : loose });
-  /** 한 번 그리기 — 훅을 부른 순서대로 자리를 쓴다(React 와 같음). */
+  /** 한 번 그리기 - 훅을 부른 순서대로 자리를 쓴다(React 와 같음). */
   const render = (keys: [string, string][]) => { i = 0; return keys.map(([k, init]) => module.exports.useQueryState(k, init) as [string, (v: string) => void]); };
   return { render, loc, replaced, reopen() { slot = []; } };
 }

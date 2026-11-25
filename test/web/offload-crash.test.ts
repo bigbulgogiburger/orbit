@@ -1,4 +1,4 @@
-// 일꾼 스레드(ORB-48) — 답 한 번 못 한 일꾼이 연달아 죽으면 끝없이 다시 띄우지 않는다. 세 번째에서 이 프로세스는 일꾼을 끄고
+// 일꾼 스레드(ORB-48) - 답 한 번 못 한 일꾼이 연달아 죽으면 끝없이 다시 띄우지 않는다. 세 번째에서 이 프로세스는 일꾼을 끄고
 // 이 스레드에서 같은 계산을 한다(결과는 같다). 일꾼을 끄는 상태는 프로세스 전체라 이 파일 하나에 따로 둔다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -22,7 +22,7 @@ test("답 못 한 일꾼이 연달아 3번 죽으면 일꾼을 끄고 이 스레
     assert.deepEqual(await p, want, "죽은 일꾼에 위임한 일이 같은 결과로 끝나지 않았다");
   }
   assert.equal(offloadEnabled(), false, "답 못 한 일꾼이 3번 죽었는데 계속 다시 띄운다");
-  // 이제 이 스레드에서 바로 계산한다 — 약속이 타이머보다 먼저 풀린다(일꾼에 맡겼다면 계산 동안 타이머가 먼저 돈다).
+  // 이제 이 스레드에서 바로 계산한다 - 약속이 타이머보다 먼저 풀린다(일꾼에 맡겼다면 계산 동안 타이머가 먼저 돈다).
   const order: string[] = [];
   const q = cardStateOff(app, s.dir).then((v) => (order.push("done"), v));
   setTimeout(() => order.push("tick"), 0);

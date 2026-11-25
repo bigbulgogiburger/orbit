@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 측정 조건 기록 — node bin/load-stamp.mjs <회차 폴더> <라벨> [--wait-quiet <최대 초>]
+// 측정 조건 기록 - node bin/load-stamp.mjs <회차 폴더> <라벨> [--wait-quiet <최대 초>]
 // sysCpuPct = 시스템 전체 사용률(코어 시간 차이값 - 짧게 살다 죽는 프로세스·보호된 프로세스도 포함).
 // top = 그 3초 남짓 동안 CPU 를 가장 많이 쓴 프로세스 이름 셋(Win32_Process 의 커널+사용자 시간 차이, 보호된 프로세스도 보인다).
 // <회차 폴더>/load.jsonl 에 한 줄 덧붙인다. --wait-quiet 면 시스템 사용률이 35% 아래로 3번 이어질 때까지(최대 초) 기다린 뒤 적는다.

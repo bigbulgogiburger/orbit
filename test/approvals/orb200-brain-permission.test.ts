@@ -1,4 +1,4 @@
-// ORB-200 — 권한 넓히기 승인 요청. 근거(끝난 위임 run 의 쓰기 거부 구조 신호)가 있을 때만 발급되고, 접수만으로는 프로필이 바뀌지 않으며,
+// ORB-200 - 권한 넓히기 승인 요청. 근거(끝난 위임 run 의 쓰기 거부 구조 신호)가 있을 때만 발급되고, 접수만으로는 프로필이 바뀌지 않으며,
 // 적용 직전에 프로필·에이전트 목록·근거 run·답한 사람을 다시 본다. 발급하지 않는 경우는 바탕(정확히 1장)에서 조건 하나만 바꿔 0장을 단언한다.
 import assert from "node:assert/strict";
 import { rmSync, writeFileSync } from "node:fs";
@@ -270,7 +270,7 @@ test("ORB-200-② 넓힌 뒤 열린 위임 착수 요청은 기존 규칙(모델
   answer(w, a);
   applyApproval(w.app, a.id, `person:${w.owner.id}`);
   const s = start.approval!;
-  // ORB-289: 착수 카드는 읽을 때도 낡음을 본다 — 넓힌 순간 낡은 카드는 답도 적용도 받지 않는다(이유는 두뇌 프로필).
+  // ORB-289: 착수 카드는 읽을 때도 낡음을 본다 - 넓힌 순간 낡은 카드는 답도 적용도 받지 않는다(이유는 두뇌 프로필).
   assert.equal(getApproval(w.app, s.id).status, "expired");
   assert.match(String(getApproval(w.app, s.id).expiredReason), /모델 프로필이 바뀌었어요/);
   assert.throws(() => answer(w, s), isCode("CONFLICT", /열린 카드가 아니에요/));

@@ -1,4 +1,4 @@
-// 자동 리뷰 입장 검사 — 하트비트가 새 변경을 검사한 뒤 부르는 AI 리뷰(reviewNow)는 두뇌를 부르는 일이라
+// 자동 리뷰 입장 검사 - 하트비트가 새 변경을 검사한 뒤 부르는 AI 리뷰(reviewNow)는 두뇌를 부르는 일이라
 // 입장 검사(review: ESTOP·예산)를 따로 거친다. 예산이 막으면(예산 미설정 등) 리뷰하지 않고 이유를 run 요약에 남긴다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -13,13 +13,13 @@ import { writeAgents } from "../runner/helpers.ts";
 import { cleanup, clock } from "../web/helpers.ts";
 import { unattendedCard, world } from "./helpers.ts";
 
-// 예산 검사는 진짜(ORB-29)를 쓴다 — world() 의 무제한 전체 예산을 지우면 BUDGET_UNSET 으로 막히고, 다시 만들면 풀린다.
+// 예산 검사는 진짜(ORB-29)를 쓴다 - world() 의 무제한 전체 예산을 지우면 BUDGET_UNSET 으로 막히고, 다시 만들면 풀린다.
 assert.equal(hasAdmission("budget"), true, "통합본에는 예산 사전 검사가 등록돼 있어야 한다");
 for (const n of new Set(Object.values(REQUIRED_ADMISSIONS).flat())) if (!hasAdmission(n)) registerAdmission(n, () => ({ ok: true }));
 
 after(cleanup);
 
-// 리뷰 입장 검사가 어디서 도는지 엿보는 문 — 막지 않는다(늘 통과).
+// 리뷰 입장 검사가 어디서 도는지 엿보는 문 - 막지 않는다(늘 통과).
 const probe: { inTx: boolean[] } = { inTx: [] };
 registerAdmission("review-tx-probe", (app, r) => {
   if (r.kind === "review") probe.inTx.push(inTx(app.db));

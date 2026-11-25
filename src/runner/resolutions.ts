@@ -1,5 +1,5 @@
-// AI 지적 처리 기록 — 사람이 "고쳤음·수용" 으로 처리한 것. <git 공통 폴더>/orbit/resolutions/<리뷰 id>.<지적 id>.json
-// AI 리뷰 기록은 AI 가 쓴 그대로 둔다. 처리는 별도 기록이고, 읽는 쪽(머지 게이트·결정 카드·리뷰 상태)이 쓰기 직전에 겹쳐 본다 —
+// AI 지적 처리 기록 - 사람이 "고쳤음·수용" 으로 처리한 것. <git 공통 폴더>/orbit/resolutions/<리뷰 id>.<지적 id>.json
+// AI 리뷰 기록은 AI 가 쓴 그대로 둔다. 처리는 별도 기록이고, 읽는 쪽(머지 게이트·결정 카드·리뷰 상태)이 쓰기 직전에 겹쳐 본다 -
 // 셋이 같은 기준이어야 게이트는 처리됐다는데 카드는 열려 있다고 하는 어긋남이 없다. 한 번 쓰면 덮어쓰지 않는다(배타 생성).
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -56,7 +56,7 @@ export function parseResolution(v: unknown): ResolutionRecord {
   return v as ResolutionRecord;
 }
 
-/** 지적 하나의 처리를 남긴다. 이미 처리된 지적이면 false(먼저 남긴 처리가 이긴다 — 덮어쓰지 않는다). */
+/** 지적 하나의 처리를 남긴다. 이미 처리된 지적이면 false(먼저 남긴 처리가 이긴다 - 덮어쓰지 않는다). */
 export function saveResolution(store: Store, rec: ResolutionRecord): boolean {
   parseResolution(rec);
   return exclusiveWrite(join(dirOf(store), `${safe(rec.reviewId, "리뷰 id")}.${safe(rec.findingId, "지적 id")}.json`), `${JSON.stringify(rec, null, 2)}\n`);

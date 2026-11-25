@@ -110,7 +110,7 @@ function badColumnRows(text: string, sec: string, expected: number): string[] {
 
 const DATE = "20[0-9]{2}-[0-9]{2}-[0-9]{2}";
 const LINK = "\\[[^\\]]+\\]\\(https://[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)+(?:/[^)\\s]*)?\\)";
-// 미확인 사유는 한글·영문·숫자가 4자 이상이어야 한다("미확인 — !"·"미확인 — ㅇㅇ" 같은 빈 사유 거부).
+// 미확인 사유는 한글·영문·숫자가 4자 이상이어야 한다("미확인 - !"·"미확인 - ㅇㅇ" 같은 빈 사유 거부).
 const SINGLE = new RegExp(
   `^(?:공식 문서 ${LINK}(?: · ${LINK})* \\((${DATE}) 확인\\)|실측 \\((${DATE})\\)|미확인 — (?:[^가-힣A-Za-z0-9]*[가-힣A-Za-z0-9]){4})`,
 );
@@ -129,7 +129,7 @@ function singleOk(part: string): boolean {
   return m !== null && !/[<>&]/.test(part) && (date === undefined || realDate(date));
 }
 
-/** 근거 칸 규칙 1(단일)·2(칸별 — 라벨 3개 모두, 각 근거가 3종으로 시작) 중 하나에 맞는가. */
+/** 근거 칸 규칙 1(단일)·2(칸별 - 라벨 3개 모두, 각 근거가 3종으로 시작) 중 하나에 맞는가. */
 function evidenceOk(cell: string, allowPerCell = true): boolean {
   const ev = cell.trim();
   if (allowPerCell && ev.startsWith("필드:")) {
@@ -162,7 +162,7 @@ function protectionProblems(text: string): string[] {
 const PROMISE_LINE = "약속: Orbit 서버는 공용 GitHub App 키를 갖지 않는다.";
 
 // '아직 없는 주체' 절은 줄 단위로 고정한다. 새 주체를 만들 때는 표를 먼저 고치고 이 목록도 같이 고친다(갱신 규칙 5).
-// Telegram 은 v2 에서 표(⑤절)로 옮겼다 — 이 절에 다시 나타나면 실패한다.
+// Telegram 은 v2 에서 표(⑤절)로 옮겼다 - 이 절에 다시 나타나면 실패한다.
 const NOT_YET_LINES = [
   "## 아직 없는 주체",
   `- 중계 서버 — ${NOT_YET}`,
@@ -207,7 +207,7 @@ const BLOCK_START = /^(?:>|[-*+]\s|[0-9]+[.)]\s|#{1,6}\s)/;
 
 /**
  * 표마다 머리 행 바로 아래에 열 수가 맞는 구분 행이 있고, 본문이 1행 이상이며, 그 절의 다른 파이프 줄이
- * 표 밖(머리 앞·본문 뒤 — 빈 줄로 떨어져 나간 행)에 없어야 한다. 아니면 표로 렌더링되지 않거나 행이 검사에서 빠진다.
+ * 표 밖(머리 앞·본문 뒤 - 빈 줄로 떨어져 나간 행)에 없어야 한다. 아니면 표로 렌더링되지 않거나 행이 검사에서 빠진다.
  */
 function tableProblems(text: string): string[] {
   const tables: [string, string, number][] = [...SUBJECT_SECTIONS.map((s): [string, string, number] => [s, HEADER, 6]), ["protection", PROTECTION_HEADER, 3]];
@@ -441,7 +441,7 @@ test("reject: 카드 저장 표기 없음", () => {
   assert.ok(cardProblems(broken).length >= 1);
 });
 
-// Codex 1·2·3·4·5라운드(ORB-9)가 실제로 통과시킨 반례들 — 아래 15건이 막는다.
+// Codex 1·2·3·4·5라운드(ORB-9)가 실제로 통과시킨 반례들 - 아래 15건이 막는다.
 
 test("reject: 열 수가 다른 행", () => {
   const first = rowLines(section(TABLE, "agent"))[0] ?? "";
@@ -545,11 +545,11 @@ test("reject: 들여쓴 잘못된 데이터 행이 검사를 피함", () => {
   assert.ok(hiddenProblems(code).length >= 1); // 4칸 들여쓰기는 코드 블록이라 숨김 검사가 잡는다
   const sec = section(TABLE, "agent");
   for (const lead of ["\t", " \t", "\t "]) {
-    // 표 줄 전체를 탭(공백+탭·탭+공백)으로 들여쓴 편집 — 탭이 든 들여쓰기는 4칸 이상이라 코드 블록이 된다
+    // 표 줄 전체를 탭(공백+탭·탭+공백)으로 들여쓴 편집 - 탭이 든 들여쓰기는 4칸 이상이라 코드 블록이 된다
     const tabbed = sec.split("\n").map((l) => (l.trim().startsWith("|") ? `${lead}${l.trim()}` : l)).join("\n");
     assert.ok(hiddenProblems(replaceOnce(TABLE, sec, tabbed)).length >= 1, JSON.stringify(lead));
   }
-  const headerOnly = replaceOnce(TABLE, sec, sec.replace(HEADER, `	 ${HEADER}`)); // 머리 행 하나만 — 표가 통째로 사라진다
+  const headerOnly = replaceOnce(TABLE, sec, sec.replace(HEADER, `	 ${HEADER}`)); // 머리 행 하나만 - 표가 통째로 사라진다
   assert.ok(hiddenProblems(headerOnly).length >= 1);
 });
 
@@ -604,7 +604,7 @@ test("reject: 구분 행 뒤 빈 줄로 본문이 사라지거나 행이 표 밖
   assert.ok(sepAt > 0);
   const insertBlank = (at: number) => replaceOnce(TABLE, sec, [...lines.slice(0, at), "", ...lines.slice(at)].join("\n"));
   assert.ok(tableProblems(insertBlank(sepAt + 1)).includes("sec:agent")); // 본문 0행
-  assert.ok(tableProblems(insertBlank(sepAt + 3)).includes("sec:agent")); // 본문 둘째 행 뒤 — 나머지 행이 표 밖
+  assert.ok(tableProblems(insertBlank(sepAt + 3)).includes("sec:agent")); // 본문 둘째 행 뒤 - 나머지 행이 표 밖
   const headerOnly = replaceOnce(TABLE, sec, `${lines.slice(0, sepAt + 1).join("\n")}\n\n`); // 행을 전부 지운 빈 표
   assert.deepEqual(tableProblems(headerOnly), ["sec:agent"]);
   const withProse = replaceOnce(TABLE, sec, `${sec}\n| 표 밖의 행 | x | x | x | x | 추정 |\n`); // 빈 줄 뒤에 떨어진 파이프 줄
@@ -615,7 +615,7 @@ test("reject: 표식 중복·순서 바뀜·알 수 없는 표식", () => {
   assert.deepEqual(missingSections(TABLE), []);
   const sec = section(TABLE, "agent");
   const lines = sec.split("\n");
-  // 행 묶음을 복사하다 같은 표식이 표 중간에 들어간 사고 — 뒤쪽 행이 다른 절로 잘려 검사에서 빠진다
+  // 행 묶음을 복사하다 같은 표식이 표 중간에 들어간 사고 - 뒤쪽 행이 다른 절로 잘려 검사에서 빠진다
   const dup = replaceOnce(TABLE, sec, [...lines.slice(0, 15), "<!-- sec:agent -->", ...lines.slice(15)].join("\n"));
   assert.deepEqual(missingSections(dup), ["중복 sec:agent"]);
   const swapped = TABLE.replace("<!-- sec:local -->", "@@A@@").replace("<!-- sec:agent -->", "<!-- sec:local -->").replace("@@A@@", "<!-- sec:agent -->");

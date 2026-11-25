@@ -639,7 +639,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           <MetricFields value={metrics} wizardIds={fid} onChange={value => { setMetrics(value); setReadFailure(null); setRows(old => old.filter(row => row.step !== "read")); }} />
           {select("sudo", "sudo로 읽기", [["off", "끔 (기본)"], ["on", "켬 (NOPASSWD만)"]], "계정이 로그를 읽지 못할 때 켜요. 서버가 비밀번호 없는 sudo -n을 허용해야 해요.")}
           {input("regex", "더 잡을 에러 패턴(정규식)", "PaymentTimeout|card declined", "기본 규칙에 더해요. 최대 256자예요.")}
-          {select("auto", "진단 시작", [["off", "이슈 화면에서 진단 단추를 누를 때"], ["on", "무인 실행 조건이 있으면 새 에러를 볼 때 자동 진단"]],
+          {select("auto", "진단 시작", [["off", "이슈 화면에서 진단 버튼을 누를 때"], ["on", "무인 실행 조건이 있으면 새 에러를 볼 때 자동 진단"]],
             <>진단하면 가린 로그 일부가 모델(Claude Code·Codex 등)을 거쳐 그 모델 제공자에게 가요.
               {f.auto === "on" && ready.data?.ok !== true && <> 무인 실행 조건을 확인해 주세요.
                 {" "}<a href={`#/projects/${enc(f.projectId!)}`} className="underline">프로젝트 실행 환경과 무인 실행 설정</a>

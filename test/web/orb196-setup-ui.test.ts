@@ -1,4 +1,4 @@
-// ORB-196 첫 세팅 화면 — 진짜 소스(first-setup.tsx·work.tsx·home.tsx)를 esbuild 로 바꿔 vm 에서 그리고, 그린 트리와 보낸 요청을 읽는다(React 없음).
+// ORB-196 첫 세팅 화면 - 진짜 소스(first-setup.tsx·work.tsx·home.tsx)를 esbuild 로 바꿔 vm 에서 그리고, 그린 트리와 보낸 요청을 읽는다(React 없음).
 // 막혀야 하는 것: 그리기만 했는데 예산·두뇌 요청이 나가는 것(사람이 누르기 전 정책 생성), owner 가 아닌 사람에게 바꾸기 버튼, 예산 미설정 막힘에 이유·"지금 정하기"가 없는 것.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -10,7 +10,7 @@ import { transformSync } from "esbuild";
 import * as brains from "../../ui/src/lib/brains.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
-import * as formatLib from "../../ui/src/lib/format.ts"; // 순수 함수 — 보류 사유의 예산 창 끝 시각(ORB-291 localizeDayStarts)
+import * as formatLib from "../../ui/src/lib/format.ts"; // 순수 함수 - 보류 사유의 예산 창 끝 시각(ORB-291 localizeDayStarts)
 import * as runTextLib from "../../ui/src/lib/run-text.ts"; // 맡기기 요약의 검사 이름표(ORB-315 candidateText)
 
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
@@ -18,10 +18,10 @@ const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n"
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 const loose = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
-/** 공용 부품은 이름(글)로 남기되, 칸에 펼치는 fieldAria 만 함수로(ORB-363 — 예산 칸이 Field 가 됐다). */
+/** 공용 부품은 이름(글)로 남기되, 칸에 펼치는 fieldAria 만 함수로(ORB-363 - 예산 칸이 Field 가 됐다). */
 const common = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : k === "fieldAria" ? (id: string) => ({ id }) : String(k)) });
 
-/** 훅을 흉내 내는 작은 React — 상태는 렌더 순서로, useEffect 는 첫 렌더에서 한 번만 돈다. */
+/** 훅을 흉내 내는 작은 React - 상태는 렌더 순서로, useEffect 는 첫 렌더에서 한 번만 돈다. */
 function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
   const module = { exports: {} as Record<string, any> };
   const state: unknown[] = [];
@@ -165,7 +165,7 @@ test("ORB-196-ui-budget: 그리기만으로는 요청 0건 - 칸에 30 이 채�
   assert.ok(input, "예산 한도 칸이 없다");
   assert.equal(input.props.value, "30");
   assert.equal(input.props["aria-label"], undefined, "보이는 칸 이름과 다른 aria-label 이 또 붙었다");
-  // 칸 이름은 칸 위 Field 이름(ORB-363 H4) — 글로 남는지만 본다
+  // 칸 이름은 칸 위 Field 이름(ORB-363 H4) - 글로 남는지만 본다
   assert.ok(nodes(t).some((n) => n.type === "Field" && /하루\(UTC 기준\) 모델 실행/.test(String(n.props.label))), "예산 칸 이름이 없다");
   const [decide] = byText(t, "ActionButton", /^정하기$/);
   assert.ok(decide);

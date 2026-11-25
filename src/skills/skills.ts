@@ -102,7 +102,7 @@ function packageHash(app: App, path: string): string | null {
   }
 }
 
-/** 이 스킬 판의 파일 — 제안은 격리 폴더, 활성·은퇴는 판 폴더. 제안이 거둬진(은퇴) 것은 격리 폴더에 남아 있다. */
+/** 이 스킬 판의 파일 - 제안은 격리 폴더, 활성·은퇴는 판 폴더. 제안이 거둬진(은퇴) 것은 격리 폴더에 남아 있다. */
 export function skillFile(app: App, s: Skill): string {
   return s.activatedAt === null ? (diskExists(proposedPath(app, s.id)) ? join(proposedPath(app, s.id), "SKILL.md") : legacyProposedPath(app, s.id)) : activePath(app, s);
 }
@@ -155,7 +155,7 @@ const activeOf = (app: App, scopeKey: string, name: string): Skill | null => {
 // ── 제안 ──
 
 export type ProposeInput = { text?: unknown; files?: unknown; scope: unknown; projectId?: unknown; sourceRunId?: string | null; revertOf?: string | null; draftSource?: { id: string; iteration: number; summary: string };
-  /** 근거 run id 들(ORB-200) — 자동 요약이면 센 되풀이 run 들. 없고 sourceRunId 가 있으면 그 run 하나. */
+  /** 근거 run id 들(ORB-200) - 자동 요약이면 센 되풀이 run 들. 없고 sourceRunId 가 있으면 그 run 하나. */
   evidenceRunIds?: string[] };
 export type Proposal = { skill: Skill; approval: Approval; reused: boolean };
 
@@ -168,13 +168,13 @@ const OPTIONS: readonly ApprovalOption[] = [
 function packageApprovalBody(lines: string[], pack: SkillPackage): string {
   const hasScripts = pack.files.some((f) => f.role === "code");
   const { license, allowedTools, metadata } = pack.parsed;
-  // 머리말 요약 줄은 잘라서 카드 8000자 예산을 지킨다 — 전문은 SKILL.md 미리보기·스킬 화면에 있다.
+  // 머리말 요약 줄은 잘라서 카드 8000자 예산을 지킨다 - 전문은 SKILL.md 미리보기·스킬 화면에 있다.
   const clip = (s: string): string => s.length > 300 ? `${s.slice(0, 300)}…` : s;
   const head = [...lines, ...(license ? [`라이선스: ${clip(license)}`] : []), ...(allowedTools ? [`allowed-tools: ${clip(allowedTools)} - 글로 보관만, Orbit 은 이 권한을 주지 않아요`] : []),
     ...(metadata ? [`metadata: ${clip(Object.entries(metadata).map(([k, v]) => `${k}=${v}`).join(", "))}`] : []),
     "", "── 파일 목록 ──"].join("\n"); // ORB-432: 새 카드부터. 화면은 옛 머리도 읽는다(card-text FILE_HEADERS)
   const tail = [...(hasScripts ? ["실행 코드: Orbit 은 실행하지 않아요"] : []), "", "── SKILL.md 미리보기 ──"].join("\n");
-  // 규격상 긴 경로 31개도 정상이다 — 미리보기 몫(1000자)을 남기고 목록이 넘치면 개수로 알린다.
+  // 규격상 긴 경로 31개도 정상이다 - 미리보기 몫(1000자)을 남기고 목록이 넘치면 개수로 알린다.
   // 숨겨도 되는 건 주입·실행 어느 쪽도 아닌 파일뿐이다. SKILL.md·실행 코드·참고 글(두뇌 자료) 이름이 다 안 들어가면 카드를 만들지 않는다(ORB-138).
   const line = (f: SkillFile): string => `${f.path} | ${f.size}B | ${f.sha256.slice(7, 19)}${f.role === "code" ? " | 실행 코드" : ""}`;
   const mustShow = (f: SkillFile): boolean => f.role === "skill" || f.role === "code" || f.role === "reference";
@@ -205,7 +205,7 @@ function packageApprovalBody(lines: string[], pack: SkillPackage): string {
 }
 
 /**
- * 스킬을 제안한다 — 격리 폴더에 원문을 쓰고(배타 생성), 표에 proposed 로 넣고, "스킬 켜기" 카드를 낸다. 효력은 카드가 적용돼야 생긴다.
+ * 스킬을 제안한다 - 격리 폴더에 원문을 쓰고(배타 생성), 표에 proposed 로 넣고, "스킬 켜기" 카드를 낸다. 효력은 카드가 적용돼야 생긴다.
  * 같은 키·같은 바이트의 대기 중 제안이 있으면 그것을 돌려준다. 지금 활성 판과 같은 바이트면 거절한다.
  */
 export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal {
@@ -288,7 +288,7 @@ export function proposeSkill(app: App, i: ProposeInput, actor: string): Proposal
 }
 
 /**
- * 끄기 — 활성은 은퇴(다음 두뇌 지시에서 빠짐), 대기 중 제안은 거둠(그 카드는 적용 때 낡음). 끄기는 안전한 쪽이라 카드 없이 한다.
+ * 끄기 - 활성은 은퇴(다음 두뇌 지시에서 빠짐), 대기 중 제안은 거둠(그 카드는 적용 때 낡음). 끄기는 안전한 쪽이라 카드 없이 한다.
  * seenStatus: 사람이 본 상태. 주면 지금 상태와 다를 때 거절한다(제안을 거두려다 그 사이 켜진 판을 끄지 않게).
  */
 export function retireSkill(app: App, id: string, actor: string, seenStatus: SkillStatus | null = null): Skill {
@@ -304,7 +304,7 @@ export function retireSkill(app: App, id: string, actor: string, seenStatus: Ski
   });
 }
 
-/** 되돌리기 — 한때 켜졌던 옛 판의 글을 그대로 새 판으로 제안한다(역시 카드를 거친다). */
+/** 되돌리기 - 한때 켜졌던 옛 판의 글을 그대로 새 판으로 제안한다(역시 카드를 거친다). */
 export function revertSkill(app: App, id: string, actor: string): Proposal {
   const s = getSkill(app, id);
   if (s.status !== "retired" || s.activatedAt === null) throw new OrbitError("CONFLICT", "되돌릴 수 있는 것은 한때 켜졌다가 꺼진 판뿐이에요");
@@ -326,7 +326,7 @@ function staleOf(app: App, a: Approval): string | null {
   }
   if (s.status !== "proposed") return `제안이 더는 대기 중이 아니에요(${s.status})`;
   if (p.proposalHash !== s.proposalHash || (p.baseHash ?? null) !== s.baseHash || p.name !== s.name || p.version !== s.version || (p.projectId ?? null) !== s.projectId) return "카드와 제안 기록이 달라요";
-  // 전체 스킬은 이 PC 의 모든 프로젝트 두뇌 지시에 붙는다 — 전체 owner 가 답한 것만 켠다.
+  // 전체 스킬은 이 PC 의 모든 프로젝트 두뇌 지시에 붙는다 - 전체 owner 가 답한 것만 켠다.
   if (s.scope === "global") {
     try {
       if (a.answeredBy === null || getPerson(app, a.answeredBy).role !== "owner") return "전체 스킬은 전체 owner 만 켤 수 있어요";
@@ -358,14 +358,14 @@ registerApprovalKind(SKILL_KIND, {
   memoryText: (a) => [
     `이름: ${a.payload.name}`,
     `판: v${a.payload.version}`,
-    // 결정 기억은 그 프로젝트의 기억에 남는다 — 프로젝트 id 원값 대신 '이 프로젝트'(ORB-327) GUARD:orb327-scope-name
+    // 결정 기억은 그 프로젝트의 기억에 남는다 - 프로젝트 id 원값 대신 '이 프로젝트'(ORB-327) GUARD:orb327-scope-name
     `범위: ${a.payload.scope === "global" ? "전체(모든 프로젝트)" : "이 프로젝트"}`,
     `설명: ${a.payload.description ?? "(옛 카드에 기록 없음)"}`,
     `꾸러미 해시: ${a.payload.proposalHash}`,
     "파일 목록(바이트):",
     ...(Array.isArray(a.payload.files) ? a.payload.files : []).map((f) => `${f.path} · ${f.size}바이트`),
   ].join("\n"),
-  // 거절을 적용하면 그 제안을 닫는다(ORB-263) — 꺼짐(retired)으로, 켜진 적 없음(activatedAt 없음). 같은 글을 다시 제안하면 새 판이 된다.
+  // 거절을 적용하면 그 제안을 닫는다(ORB-263) - 꺼짐(retired)으로, 켜진 적 없음(activatedAt 없음). 같은 글을 다시 제안하면 새 판이 된다.
   applyDecline: (app, a, actor) => {
     if (a.answer !== "reject") return null;
     const s = getSkill(app, String(a.payload.skillId));
@@ -375,7 +375,7 @@ registerApprovalKind(SKILL_KIND, {
     app.bus.emit("skill", { id: s.id, projectId: s.projectId ?? undefined });
     return `스킬 ${s.name} v${s.version} 제안을 거절로 닫았어요 - 다시 켜려면 새로 제안해 주세요`;
   },
-  // 켠 판을 끄거나 새 판으로 바꾸면(은퇴) 그 카드의 결정은 효력이 없다 — 결정 기억으로 옛 원문이 두뇌 지시에 붙지 않게.
+  // 켠 판을 끄거나 새 판으로 바꾸면(은퇴) 그 카드의 결정은 효력이 없다 - 결정 기억으로 옛 원문이 두뇌 지시에 붙지 않게.
   effectLive: (app, a) => getSkill(app, String(a.payload.skillId)).status === "active",
   apply: (app, a, actor) => {
     const s = getSkill(app, String(a.payload.skillId));
@@ -393,13 +393,13 @@ registerApprovalKind(SKILL_KIND, {
     if (run(app.db, "UPDATE skills SET status = 'active', activated_at = ? WHERE id = ? AND status = 'proposed'", at, s.id) !== 1) throw new OrbitError("CONFLICT", "제안이 더는 대기 중이 아니에요");
     audit(app, actor, "skill.activate", s.id, { name: s.name, version: s.version, retired: cur?.id ?? null, approvalId: a.id });
     app.bus.emit("skill", { id: s.id, projectId: s.projectId ?? undefined });
-    // 같은 바이트를 판 폴더로 옮겼다 — 격리 폴더의 사본은 커밋 뒤에 지운다(되돌려지면 남겨 둔다).
+    // 같은 바이트를 판 폴더로 옮겼다 - 격리 폴더의 사본은 커밋 뒤에 지운다(되돌려지면 남겨 둔다).
     afterCommit(app.db, () => rmSync(checkedPath(skillsRoot(app), src), { recursive: true, force: true }));
     return `스킬 ${s.name} v${s.version}${josa(String(s.version), "을", "를")} 켰어요${cur === null ? "" : ` (v${cur.version}${josa(String(cur.version), "은", "는")} 은퇴)`}`;
   },
 });
 
-// ── 두뇌 맥락 — 활성 스킬 이름·설명 목록 + 질의와 관련 있는 본문 1~2개(자료로). ──
+// ── 두뇌 맥락 - 활성 스킬 이름·설명 목록 + 질의와 관련 있는 본문 1~2개(자료로). ──
 
 const words = (q: string): string[] =>
   [...new Set(q.toLowerCase().split(/[^\p{L}\p{N}-]+/u).filter((w) => [...w].length >= 2))].slice(0, 30);
@@ -442,7 +442,7 @@ export function skillsContext(app: App, r: { projectId: string | null; query: st
 
 registerContext("skills", 30, (app, r) => skillsContext(app, r));
 
-/** 화면용 — 파일 크기(바이트). */
+/** 화면용 - 파일 크기(바이트). */
 export function skillSize(app: App, s: Skill): number | null {
   try {
     const p = skillPackage(app, s);

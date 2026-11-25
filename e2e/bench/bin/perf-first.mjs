@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 첫 화면(홈)이 다 채워질 때까지 걸리는 시간 — node bin/perf-first.mjs <홈> <라벨> [--reps 5]
+// 첫 화면(홈)이 다 채워질 때까지 걸리는 시간 - node bin/perf-first.mjs <홈> <라벨> [--reps 5]
 // 새 문서가 열릴 때마다 심는 작은 스크립트로 진행 중인 요청 수와 마지막 화면 변화를 직접 센다(느린 요청이 끝날 때까지 기다린다).
 // fullMs = 새로 고침 시작 → 처음 요청들이 모두 끝나고 화면이 마지막으로 바뀐 때. 결과: runs/perf/<라벨>.first.json
 import { loopback, DRIVER_PORT, ROOT, brokerLogin } from "./lib.mjs";

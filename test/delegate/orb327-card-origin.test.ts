@@ -1,4 +1,4 @@
-// ORB-327 댓글 2 — 착수 카드 본문 '출처: local · 만든 이: observe' 원값 → 이름. 관측 일감은 원천 이름표, 사람이 만든 일감은 'Orbit 에서 만든 일감'.
+// ORB-327 댓글 2 - 착수 카드 본문 '출처: local · 만든 이: observe' 원값 → 이름. 관측 일감은 원천 이름표, 사람이 만든 일감은 'Orbit 에서 만든 일감'.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { listApprovals } from "../../src/approvals/approvals.ts";

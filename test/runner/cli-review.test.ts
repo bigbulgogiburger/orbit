@@ -1,4 +1,4 @@
-// orbit review (ORB-13) CLI 시험 — 종료 코드·출력·JSON. 가짜 에이전트(fake-agent.mjs)를 agents.json 으로 연결한다.
+// orbit review (ORB-13) CLI 시험 - 종료 코드·출력·JSON. 가짜 에이전트(fake-agent.mjs)를 agents.json 으로 연결한다.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

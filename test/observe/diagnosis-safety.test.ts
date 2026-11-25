@@ -119,7 +119,7 @@ function persisted(app: ReturnType<typeof memApp>): string {
   return JSON.stringify([tables.map(({ name }) => all(app.db, `SELECT * FROM "${name.replaceAll('"', '""')}"`)), files(app.home)]);
 }
 
-// ORB-234: codex 두뇌 자체도 — 도구 흔적이 오면 정상 답이어도 결과를 버린다(막는 대신 버린다).
+// ORB-234: codex 두뇌 자체도 - 도구 흔적이 오면 정상 답이어도 결과를 버린다(막는 대신 버린다).
 for (const kind of ["fake", "claude-code", "codex"] as const) test(`ORB117 tool-event ${kind}: normal reply rejected without raw persistence; actual usage retained`, async () => {
   const w = await world(kind);
   const cli = cliFor(w.app, kind === "claude-code" ? "claude-code-tool" : "codex-tool");
@@ -224,7 +224,7 @@ test("ORB117 later unavailable: preserve the earlier round's actual usage and co
 const ORB148_NOT_JSON = "진단 모델의 답이 JSON 한 객체가 아니에요 → 보류";
 const ORB148_GENERIC = "진단 답 또는 실행을 확인하지 못했어요 → 보류";
 const ORB148_READ = '{"reads":[{"kind":"uptime"}],"summary":"first round","codeChange":false}';
-// 1라운드는 검사할 답, 읽기 결과("fake uptime")가 지시문에 실려 오면 2라운드는 끝내는 답 — 결과 전달을 표식 일치로 증명한다.
+// 1라운드는 검사할 답, 읽기 결과("fake uptime")가 지시문에 실려 오면 2라운드는 끝내는 답 - 결과 전달을 표식 일치로 증명한다.
 async function orb148(reply: string, toolError?: Error) {
   const w = await world();
   w.source.hostKey = { key: "ssh-ed25519 ZmFrZQ==", fingerprint: "SHA256:fake" };
@@ -311,7 +311,7 @@ test("ORB-148 generic: other non-Orbit errors keep the general hold message with
 });
 
 // ORB-159: 읽지 못한 읽기도 무엇을 왜 못 읽었는지 진단 기록에 남긴다. 아래 넷(시간·출력 상한·끝 모름·종료 코드 모름)은 그 자리에서 보류한다.
-// 서버가 끝까지 돌고 종료 코드로 거절한 경우(예: 관문 exit 64)는 ORB-162 시험이 맡는다 — 같은 기록을 남긴 뒤 다음 라운드로 간다.
+// 서버가 끝까지 돌고 종료 코드로 거절한 경우(예: 관문 exit 64)는 ORB-162 시험이 맡는다 - 같은 기록을 남긴 뒤 다음 라운드로 간다.
 const ORB159_BASE = "못 읽음 - 연결·권한·명령·출력 상한을 확인하세요";
 const ORB159_READ = '{"reads":[{"kind":"docker-ps"}],"summary":"컨테이너부터 보자","codeChange":false}';
 async function orb159(result: { exitCode: number | "unknown"; timedOut?: boolean; truncated?: boolean; note?: string }) {
@@ -427,10 +427,10 @@ test("ORB-162 ssh's own failure (exit 255) is not a server answer: held at once 
 });
 test("ORB-162 prompt: the SSH read list tells the brain that a failed read was refused and not to repeat it", async () => {
   const w = await world();
-  assert.match(diagnosisPrompt({}, w.source, []), /"읽지 못한 읽기" 는 서버가 거절했거나 실패한 읽기예요 — 같은 읽기를 다시 내지 말고/);
+  assert.match(diagnosisPrompt({}, w.source, []), /"읽지 못한 읽기" 는 서버가 거절했거나 실패한 읽기예요 - 같은 읽기를 다시 내지 말고/);
 });
 
-// ORB-164: 진단 ps 결과는 리눅스 커널 스레드(kthreadd 와 PPID 2)를 뺀 뒤 50줄 상한을 적용한다 — 서버 관문이 허용하는 명령은 그대로.
+// ORB-164: 진단 ps 결과는 리눅스 커널 스레드(kthreadd 와 PPID 2)를 뺀 뒤 50줄 상한을 적용한다 - 서버 관문이 허용하는 명령은 그대로.
 const ORB164_PS = ["    PID    PPID COMMAND         %CPU %MEM", "      1       0 systemd          0.0  1.3", "      2       0 kthreadd         0.0  0.0",
   ...Array.from({ length: 60 }, (_, i) => `${String(3 + i).padStart(7)}       2 kworker/${i}       0.0  0.0`),
   "    700       1 sshd             0.0  0.9", "    812       1 node             1.2 12.5"].join("\n");
@@ -466,7 +466,7 @@ test("ORB-164 helper: kthreadd and its children are dropped, other rows and non-
   const out = withoutKernelThreads(["  PID  PPID COMMAND %CPU %MEM", "    1     0 systemd 0.0 1.0", "    2     0 kthreadd 0.0 0.0", "    3     2 rcu_gp 0.0 0.0", "  900     1 node 1.0 9.0", "stderr: warning"].join("\n"));
   assert.equal(out, ["(커널 스레드 2줄은 뺐어요)", "  PID  PPID COMMAND %CPU %MEM", "    1     0 systemd 0.0 1.0", "  900     1 node 1.0 9.0", "stderr: warning"].join("\n"));
 });
-// ORB-165: 진단 요약·행동 이유를 화면과 같은 한국어로 — 라운드마다 언어가 바뀌지 않게.
+// ORB-165: 진단 요약·행동 이유를 화면과 같은 한국어로 - 라운드마다 언어가 바뀌지 않게.
 test("ORB-165 prompt: the brain writes summary and action reason in Korean like the screen", async () => {
   const w = await world();
   assert.match(diagnosisPrompt({}, w.source, []), /summary 와 action\.reason 은 화면과 같은 한국어로 쓴다/);

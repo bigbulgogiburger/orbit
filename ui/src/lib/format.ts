@@ -56,7 +56,7 @@ export function utcWindowNote(now: string): string {
   return `하루와 한 달은 UTC 기준이에요. 다음 하루는 이 PC 시각 ${localStamp(next.toISOString())}에 시작해요.`;
 }
 
-/** 기한·시각을 화면 한 꼴로(ORB-271) — 이 PC 시각, "11월 15일 (토) 오전 6:23". 못 읽으면 원문. */
+/** 기한·시각을 화면 한 꼴로(ORB-271) - 이 PC 시각, "11월 15일 (토) 오전 6:23". 못 읽으면 원문. */
 export function localStamp(iso: string): string {
   const t = new Date(iso);
   return Number.isNaN(t.getTime()) ? iso : t.toLocaleString("ko-KR", { month: "long", day: "numeric", weekday: "short", hour: "numeric", minute: "2-digit" });
@@ -86,12 +86,12 @@ export function span(ms: number): string {
 
 const ISO_AT = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?Z`;
 const UTC_AT = String.raw`\d{4}-\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})? \(UTC\)`;
-// 뒤에 ' — 설명'이 붙은 줄도 같은 꼴(기억 결정 줄 '적용: <시각> — 배포 승인을 적용했어요', ORB-315 재확인)
+// 뒤에 ' - 설명'이 붙은 줄도 같은 꼴(기억 결정 줄 '적용: <시각> - 배포 승인을 적용했어요', ORB-315 재확인)
 const LABELED = new RegExp(String.raw`^([가-힣][가-힣 ]{0,15}): (${ISO_AT}|${UTC_AT})( - .*)?$`);
 
 /**
- * 서버가 쓴 본문의 "이름: 시각" 줄(처음·마지막·해결 기한 …)만 이 PC 시각 한 꼴로 바꾼다 — ISO 원문·"(UTC)" 꼴 둘 다.
- * 증거는 그대로 둔다: "[자료…]" 표시 줄 뒤(관측 로그 조각 — src/observe/group.ts incidentBody)와 ``` 울타리 안은 바꾸지 않는다
+ * 서버가 쓴 본문의 "이름: 시각" 줄(처음·마지막·해결 기한 …)만 이 PC 시각 한 꼴로 바꾼다 - ISO 원문·"(UTC)" 꼴 둘 다.
+ * 증거는 그대로 둔다: "[자료…]" 표시 줄 뒤(관측 로그 조각 - src/observe/group.ts incidentBody)와 ``` 울타리 안은 바꾸지 않는다
  * (로그의 "발생 시각: …" 같은 줄도 초·시간대가 사라지면 안 된다, Codex ORB-271 r1 MAJOR).
  */
 /**
@@ -106,7 +106,7 @@ export function localizeDayStarts(text: string): string {
 
 export function localizeTimes(text: string): string {
   let evidence = false;
-  // 열린 울타리(``` 또는 ~~~, 길이 포함) — 같은 글자로 같거나 더 긴 줄만 닫는다(CommonMark). 안쪽의 짧은 ``` 는 내용(Codex r2 MAJOR).
+  // 열린 울타리(``` 또는 ~~~, 길이 포함) - 같은 글자로 같거나 더 긴 줄만 닫는다(CommonMark). 안쪽의 짧은 ``` 는 내용(Codex r2 MAJOR).
   let fence: string | null = null;
   return text
     .split(/\r?\n/) // CRLF 본문도 같은 줄 판정(Codex r2 MINOR)
@@ -117,7 +117,7 @@ export function localizeTimes(text: string): string {
         return line;
       }
       if (fence !== null) {
-        // 닫는 줄은 여는 글자 하나로만(섞이면 내용) — Codex r3 MAJOR
+        // 닫는 줄은 여는 글자 하나로만(섞이면 내용) - Codex r3 MAJOR
         const close = fence[0] === "`" ? /^\s{0,3}(`+)\s*$/.exec(line) : /^\s{0,3}(~+)\s*$/.exec(line);
         if (close !== null && close[1]!.length >= fence.length) fence = null;
         return line;

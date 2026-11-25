@@ -1,4 +1,4 @@
-// ORB-297 S71·S09 — 실행 기록 거르기(관측 정기 읽기 숨기기 기본·실패·보류만·더 보기), 배포 대상 규칙 JSON 오류는 그 칸을 고치면 지운다.
+// ORB-297 S71·S09 - 실행 기록 거르기(관측 정기 읽기 숨기기 기본·실패·보류만·더 보기), 배포 대상 규칙 JSON 오류는 그 칸을 고치면 지운다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
@@ -69,7 +69,7 @@ test("ORB-297 S71 서버 거르기 - 모니터링 정기 읽기 숨기기(시험
   const heldDelegate = w.add("delegate", "held");
   w.add("delegate", "succeeded");
   const probe = w.add("manual", "failed", { observe: true, operation: "probe", sourceId: "s" });
-  // 관측 표시가 없는 manual(배포·되묻기 등) — 키가 없어도 숨기면 안 된다(Codex r1: NULL 이 NOT 을 삼켰다)
+  // 관측 표시가 없는 manual(배포·되묻기 등) - 키가 없어도 숨기면 안 된다(Codex r1: NULL 이 NOT 을 삼켰다)
   const deploy = w.add("manual", "held", { deploy: true });
   const bare = w.add("manual", "succeeded");
   const brokenRefs = w.add("manual", "failed", { observe: "yes" });

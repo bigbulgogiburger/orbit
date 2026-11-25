@@ -1,4 +1,4 @@
-// 두뇌 테스트 도우미 — 임시 폴더·가짜 CLI 실행 파일·프로필·앱을 만든다. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 두뇌 테스트 도우미 - 임시 폴더·가짜 CLI 실행 파일·프로필·앱을 만든다. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
 // 임시 폴더는 이 파일이 만든 것만 지운다(이름 패턴·시각으로 남의 폴더를 지우지 않는다).
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -25,7 +25,7 @@ export function cleanupDirs(): void {
 
 /**
  * 가짜 CLI 를 부르는 실행 파일을 dir 에 만들고 절대 경로를 돌려준다(Windows 는 .cmd, 그 밖은 sh).
- * mode 를 주면 실행 파일에 박는다(읽기 전용 확인 시험처럼 지시를 Orbit 이 쓸 때) — 그 모드로 돌고 작업공간에 seen.json 을 쓰지 않는다.
+ * mode 를 주면 실행 파일에 박는다(읽기 전용 확인 시험처럼 지시를 Orbit 이 쓸 때) - 그 모드로 돌고 작업공간에 seen.json 을 쓰지 않는다.
  */
 export function fakeCli(dir: string, flavor: "claude" | "codex", mode?: string): string {
   const tag = mode === undefined ? flavor : `${flavor}:${mode}`;

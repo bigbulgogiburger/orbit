@@ -1,4 +1,4 @@
-// ORB-197 인수 기준 1 — 설명 → 되묻기(시험용 두뇌) → 초안 → 사람이 기존 POST /api/agents 로 저장 → PUT saved → 그 에이전트가 일감을 집어 run 이 running.
+// ORB-197 인수 기준 1 - 설명 → 되묻기(시험용 두뇌) → 초안 → 사람이 기존 POST /api/agents 로 저장 → PUT saved → 그 에이전트가 일감을 집어 run 이 running.
 // 에이전트를 만드는 길은 화면이 부르는 기존 API 하나뿐이다(대화 API 는 연결만 적는다). 스위치(autoPickup·autoStart)는 사람이 저장 때 직접 켠다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -46,7 +46,7 @@ test("ORB-197-flow 인수 기준 1 - 대화 초안을 사람이 저장하면 그
   const w = world();
   saveBrain(w.app, { name: "builder", kind: "fake", options: { scenario: "ok", reply: DRAFT } }, "test");
   saveBrain(w.app, { name: "worker", kind: "fake", permission: "workspace-write", options: { scenario: "slow" } }, "test");
-  // 일감은 프로젝트 담당(lead)이 집는다 — 시험 도우미가 만든 기본 담당을 은퇴시키고 대화로 만든 에이전트를 담당으로 저장한다.
+  // 일감은 프로젝트 담당(lead)이 집는다 - 시험 도우미가 만든 기본 담당을 은퇴시키고 대화로 만든 에이전트를 담당으로 저장한다.
   setAgentStatus(w.app, w.lead.id, "retired", "test");
   const ws = await serve(w.app);
   const o = client(ws, await login(w.app, ws, w.owner.id));

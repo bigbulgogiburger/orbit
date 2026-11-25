@@ -1,4 +1,4 @@
-// 일감(org/work) — 전이 표(사람은 in_progress 로 못 감, done 은 검토 대기에서만), 원자적 체크아웃(todo 에서만, 두 번째는 null),
+// 일감(org/work) - 전이 표(사람은 in_progress 로 못 감, done 은 검토 대기에서만), 원자적 체크아웃(todo 에서만, 두 번째는 null),
 // finishCheckout 은 쥔 run 만, 위임 깊이 3, DB CHECK(in_progress ⇔ checkout_run_id)는 SQL 로 바로 고쳐도 우회되지 않는다.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";

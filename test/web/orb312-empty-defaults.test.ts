@@ -1,4 +1,4 @@
-// ORB-312 — 빈 상태·기본값 7곳(UAT45 fresh D-28·Z-26·B-18·B-36·G-33·I-22). 고친 것을 되돌리면 이 단언들이 실패한다.
+// ORB-312 - 빈 상태·기본값 7곳(UAT45 fresh D-28·Z-26·B-18·B-36·G-33·I-22). 고친 것을 되돌리면 이 단언들이 실패한다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -24,7 +24,7 @@ test("ORB-312 1 실행 기록: 전체가 0건이면 거르기와 상관없이 �
 test("ORB-312 2 예산: 빈 상태·사건 안내 문장은 해요체, soft/hard 원어 없이 - 상태 표지는 ORB-268 형식(한국어 먼저·괄호 원어) 그대로", () => {
   const b = ui("pages/budget.tsx");
   assert.doesNotMatch(b, /명시하세요/);
-  // 전체 정책 없음 띠가 같은 말을 하고 있으면 빈 상태는 할 일만(ORB-327 ⑬) — 띠가 없을 때는 예전 문장 그대로
+  // 전체 정책 없음 띠가 같은 말을 하고 있으면 빈 상태는 할 일만(ORB-327 ⑬) - 띠가 없을 때는 예전 문장 그대로
   assert.match(b, /hint=\{!canEdit \? "예산 한도가 필요하면 전체 owner 에게 설정을 부탁해 주세요\." : o\.unset\.global \? "아래에서 한도를 정하거나 '무제한'으로 둬 주세요\." : "정책이 없으면 위임이 막혀요\. 아래에서 한도를 정하거나 '무제한'으로 둬 주세요\."\}/);
   assert.match(b, /description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요\. 멈춤은 카드를 적용하거나 다음 집계 기간이 시작돼야 풀려요\."/); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
   // 안내 문장(description=·hint=) 안에는 soft·hard 원어가 없다
@@ -46,15 +46,15 @@ test("ORB-312 3 에이전트 모델 기본값: 담당·구현은 쓰기 가능�
   assert.match(c, /options: d\.brains\.length > 0 \? \[\["", "모델을 고르세요"\] as \[string, string\], \.\.\.d\.brains\.map/, "빈 값이 칸에 보이지 않는다(보이는 값 ≠ 보낼 값)");
   assert.match(c, /value: brain,/);
   assert.doesNotMatch(c, /value: d\.brains\[0\]\?\.name \?\? ""/);
-  // ORB-320 11(두뇌가 없으면 빈 값 = '먼저 연결')과 합침 — 두뇌가 있는데 맞는 것이 없어 빈 값이면 '골라 주세요'가 먼저
+  // ORB-320 11(두뇌가 없으면 빈 값 = '먼저 연결')과 합침 - 두뇌가 있는데 맞는 것이 없어 빈 값이면 '골라 주세요'가 먼저
   assert.match(c, /blockWhy: \(v\) => \(d\.brains\.length > 0 && !d\.brains\.some\(\(b\) => b\.name === v\.brain\) \? AGENT_PICK_BRAIN : agentFormWhy\(v, d\.owner === true, d\.agents\)\),/);
   assert.match(AGENT_PICK_BRAIN, /골라 주세요/);
 });
 
 test("ORB-312 4 은퇴한 에이전트의 빈 실행 기록: '깨어나 일하면'·「하트비트로」 대신 은퇴 안내", () => {
-  // ORB-320 3 이 같은 결함을 먼저 고쳐 main 에 들어갔다 — 묶을 때 그 한 길(RETIRED_NOTE)로 합쳤다. 은퇴하면 빈 기록 칸이 「하트비트로」를 권하지 않는다.
+  // ORB-320 3 이 같은 결함을 먼저 고쳐 main 에 들어갔다 - 묶을 때 그 한 길(RETIRED_NOTE)로 합쳤다. 은퇴하면 빈 기록 칸이 「하트비트로」를 권하지 않는다.
   const org = ui("pages/org.tsx");
-  // ORB-329 3: 실행 칸은 그 칸의 상태만(은퇴 문장은 머리 띠에 한 번) — 그래도 「하트비트로」를 권하지 않는다
+  // ORB-329 3: 실행 칸은 그 칸의 상태만(은퇴 문장은 머리 띠에 한 번) - 그래도 「하트비트로」를 권하지 않는다
   assert.match(org, /a\.status === "retired" && runs\.length === 0 \? <p[^>]*>\{RETIRED_RUNS_EMPTY\}<\/p> : <AgentRunRows/);
   assert.doesNotMatch(/export const RETIRED_RUNS_EMPTY = "([^"]+)"/.exec(org)![1]!, /깨어나 일하면|하트비트/);
   const note = /export const RETIRED_NOTE = "([^"]+)"/.exec(org)![1]!;

@@ -1,7 +1,7 @@
-// 창구 — 알림을 메신저(Telegram·Slack)·webhook 으로도 보낸다. 웹(이 화면)은 늘 켜져 있고, 여기 창구는 켜고 끄는 부품이다(기본 꺼짐).
-// 메신저로는 알림과 "보류"만 — 승인·거절은 이 웹에서만. 비밀은 값이 아니라 환경변수 이름으로만 적고, 화면에는 있음·없음만 보인다.
+// 창구 - 알림을 메신저(Telegram·Slack)·webhook 으로도 보낸다. 웹(이 화면)은 늘 켜져 있고, 여기 창구는 켜고 끄는 부품이다(기본 꺼짐).
+// 메신저로는 알림과 "보류"만 - 승인·거절은 이 웹에서만. 비밀은 값이 아니라 환경변수 이름으로만 적고, 화면에는 있음·없음만 보인다.
 // 창구는 이 PC 전체 설정이라 바꾸는 일은 전체 owner 만 한다(다른 사람은 보기만).
-// 이 PC 밖 평문 http 주소는 '평문 http 허용'을 켠 창구만 보낸다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘(보내지 않음)"을 늘 보인다.
+// 이 PC 밖 평문 http 주소는 '평문 http 허용'을 켠 창구만 보낸다 - 켜졌으면 경고, 꺼진 채 http 면 "막힘(보내지 않음)"을 늘 보인다.
 import { useState } from "react";
 import { ro } from "@/lib/plain";
 import { BellRing, ChevronDown, ChevronRight, FlaskConical, Hash, KeyRound, LockOpen, Plus, Send, Trash2, UserPlus, Webhook, X } from "lucide-react";
@@ -16,7 +16,7 @@ import { api, del, enc, post } from "@/lib/api";
 import { SEVERITY, type StateMeta } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
-import { channelNameTaken, deliveryDetail } from "@/lib/channel-text";
+import { channelNameTaken, deliveryDetail, deliveryTitle } from "@/lib/channel-text";
 import type { Person } from "@/lib/types";
 
 type Kind = "telegram" | "slack" | "webhook";
@@ -29,7 +29,7 @@ type ChannelView = {
   config: { url?: string; chatId?: string; apiBase?: string; dailyCap: number; allowPlainHttp?: boolean };
   secretEnv: string | null;
   secretPresent: boolean;
-  /** 보내는 곳의 평문 http 상태(서버 판정) — allowed: 허용해서 암호화 없이 나감 · blocked: 허용 안 해 보내지 않음. */
+  /** 보내는 곳의 평문 http 상태(서버 판정) - allowed: 허용해서 암호화 없이 나감 · blocked: 허용 안 해 보내지 않음. */
   plainHttp: "https" | "loopback" | "allowed" | "blocked" | null;
   enabled: boolean;
   allowList: AllowView[];
@@ -46,7 +46,7 @@ type DeliveryRow = { notificationId: string; title: string; severity: string; ki
 type QueuedRow = { notificationId: string; title: string; severity: string; queuedAt: string };
 type SendResult = { status: string; detail: string };
 
-/** 배송 결과 — 늘 기호 + 글자. 모름(ambiguous)은 다시 보내지 않는다. */
+/** 배송 결과 - 늘 기호 + 글자. 모름(ambiguous)은 다시 보내지 않는다. */
 const DELIVERY: Record<string, StateMeta> = {
   sent: { sym: "✓", text: "보냄", tone: "ok" },
   ambiguous: { sym: "?", text: "모름 · 다시 안 보냄", tone: "warn" },
@@ -56,7 +56,7 @@ const DELIVERY: Record<string, StateMeta> = {
 };
 
 const KIND: Record<Kind, { label: string; hint: string; icon: typeof Send }> = {
-  telegram: { label: "Telegram", hint: "알림 + '보류' 단추", icon: Send },
+  telegram: { label: "Telegram", hint: "알림 + '보류' 버튼", icon: Send },
   slack: { label: "Slack", hint: "알림만(답 받기 없음)", icon: Hash },
   webhook: { label: "Webhook", hint: "JSON 으로 POST · 서명 선택", icon: Webhook },
 };
@@ -70,7 +70,7 @@ function channelHost(raw: string): string {
 /** 줄에 올릴 문제 표지 하나 - 펼치지 않아도 "보내면 실패하는" 채널을 알아보게. 비밀 없음 > 버튼 받기 오류 > 마지막 배송 > 시험 발송 순. */
 function channelProblem(ch: ChannelView): { tone: "bad" | "warn"; text: string; title?: string } | null {
   if (ch.secretEnv !== null && !ch.secretPresent) return { tone: "bad", text: "✕ 비밀 값 없음", title: "데몬 환경에 이 이름의 값이 없어요 - 지금 보내면 실패해요" };
-  if (ch.kind === "telegram" && ch.enabled && ch.pollError) return { tone: "bad", text: "✕ 단추 받기 오류", title: ch.pollError };
+  if (ch.kind === "telegram" && ch.enabled && ch.pollError) return { tone: "bad", text: "✕ 버튼 받기 오류", title: ch.pollError };
   const bad = (status: string | null | undefined, what: string) => {
     const m = status ? DELIVERY[status] : undefined;
     return m && (m.tone === "bad" || m.tone === "warn") ? { tone: m.tone, text: `${m.sym} ${what} ${m.text}` } : null;
@@ -80,7 +80,7 @@ function channelProblem(ch: ChannelView): { tone: "bad" | "warn"; text: string; 
 
 const patch = <T,>(path: string, body: unknown) => api<T>("PATCH", path, body);
 
-/** 평문 http 허용 칸 — 이 PC 밖 http 주소로 보내야 할 때만(폐쇄망 등). */
+/** 평문 http 허용 칸 - 이 PC 밖 http 주소로 보내야 할 때만(폐쇄망 등). */
 const PLAIN_FIELD: FieldSpec = {
   name: "allowPlainHttp",
   label: "평문 http 허용(꼭 필요할 때만)",
@@ -172,10 +172,10 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
   return (
     <div className="space-y-2 rounded-lg bg-muted/50 p-3">
       <div className="flex items-center gap-1.5 text-xs font-semibold">
-        <UserPlus className="size-3.5" aria-hidden="true" /> 보류 단추를 누를 수 있는 사람
+        <UserPlus className="size-3.5" aria-hidden="true" /> 보류 버튼을 누를 수 있는 사람
       </div>
       {ch.allowList.length === 0 ? (
-        <p className="text-xs text-muted-foreground">아무도 없어요 - 허용 목록이 비면 메신저 단추는 모두 거절돼요.</p>
+        <p className="text-xs text-muted-foreground">아무도 없어요 - 허용 목록이 비면 메신저 버튼은 모두 거절돼요.</p>
       ) : (
         <ul className="space-y-1">
           {ch.allowList.map((e) => (
@@ -233,7 +233,7 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
   );
 }
 
-/** 시험 발송도 배송 기록에 '시험' 표지로 한 줄(ORB-269) — 서버는 마지막 시험 결과만 카드에 둔다(알림 배송 줄과는 따로). */
+/** 시험 발송도 배송 기록에 '시험' 표지로 한 줄(ORB-269) - 서버는 마지막 시험 결과만 카드에 둔다(알림 배송 줄과는 따로). */
 function DeliveryLog({ ch }: { ch: ChannelView }) {
   const q = useApi<{ deliveries: DeliveryRow[]; queued: QueuedRow[] }>(`/api/channels/${enc(ch.id)}/deliveries`);
   if (q.error) return <p className="text-xs text-bad">{q.error.message}</p>;
@@ -251,7 +251,7 @@ function DeliveryLog({ ch }: { ch: ChannelView }) {
             <span className="truncate">시험 발송(마지막 한 번)</span>
           </span>
           <When iso={test.at} className="text-xs" />
-          {test.status !== "sent" && test.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={test.detail}>{deliveryDetail(test.status, test.detail)}</span>}
+          {test.status !== "sent" && test.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={deliveryTitle(test.detail)}>{deliveryDetail(test.status, test.detail)}</span>}
         </li>
       )}
       {queued.map((r) => (
@@ -271,7 +271,7 @@ function DeliveryLog({ ch }: { ch: ChannelView }) {
             {r.title}
           </span>
           <When iso={r.at} className="text-xs" />
-          {r.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={r.detail}>{deliveryDetail(r.status, r.detail)}</span>}
+          {r.detail && <span className="col-span-3 truncate text-xs text-muted-foreground" title={deliveryTitle(r.detail)}>{deliveryDetail(r.status, r.detail)}</span>}
         </li>
       ))}
     </ul>
@@ -281,7 +281,7 @@ function DeliveryLog({ ch }: { ch: ChannelView }) {
 function CapEditor({ ch, onChange }: { ch: ChannelView; onChange: () => void }) {
   const [cap, setCap] = useState(String(ch.config.dailyCap));
   const n = Number(cap);
-  // 틀린 값이면 그 이유, 지금과 같아 꺼졌으면 그 이유 — 꺼진 단추마다 눈에 보이는 한 줄(ORB-294 S64, 툴팁만으로 두지 않는다)
+  // 틀린 값이면 그 이유, 지금과 같아 꺼졌으면 그 이유 - 꺼진 버튼마다 눈에 보이는 한 줄(ORB-294 S64, 툴팁만으로 두지 않는다)
   const badWhy = cap === "" || !Number.isInteger(n) || n < 0 || n > 1000 ? "0~1000 사이 정수를 넣어 주세요" : null;
   const capWhy = badWhy ?? (n === ch.config.dailyCap ? "지금 상한과 같아요 - 숫자를 바꾸면 저장할 수 있어요" : null);
   const ok = capWhy === null;
@@ -393,12 +393,12 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
             <span className="text-xs text-muted-foreground">시험 발송</span>
             <StateBadge k={ch.testStatus} table={DELIVERY} />
             <When iso={ch.testAt} className="text-xs" />
-            {ch.testStatus !== "sent" && ch.testDetail && <span className="w-full truncate text-xs text-muted-foreground" title={ch.testDetail}>{deliveryDetail(ch.testStatus, ch.testDetail)}</span>}
+            {ch.testStatus !== "sent" && ch.testDetail && <span className="w-full truncate text-xs text-muted-foreground" title={deliveryTitle(ch.testDetail)}>{deliveryDetail(ch.testStatus, ch.testDetail)}</span>}
           </div>
         )}
         {ch.kind === "telegram" && ch.enabled && (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="text-xs text-muted-foreground">단추 받기</span>
+            <span className="text-xs text-muted-foreground">버튼 받기</span>
             {ch.pollError ? <Tone tone="bad">✕ {ch.pollError}</Tone> : ch.polledAt ? <When iso={ch.polledAt} prefix="확인 " className="text-xs" /> : <span className="text-xs text-muted-foreground">데몬이 곧 시작해요</span>}
           </div>
         )}
@@ -435,7 +435,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
             className="ml-auto rounded-md text-bad hover:text-bad"
             onAct={() => del(`/api/channels/${enc(ch.id)}`)}
             confirmTitle="알림 채널을 지울까요?"
-            confirm={`알림 채널 '${ch.name}' 와 그 묶음 대기열·단추 토큰을 지워요. 보낸 배송 기록은 알림에 남아요.`}
+            confirm={`알림 채널 '${ch.name}' 와 그 묶음 대기열·버튼 토큰을 지워요. 보낸 배송 기록은 알림에 남아요.`}
             confirmLabel="지우기"
             danger
             ok={`알림 채널을 지웠어요: ${ch.name}` /* 실행 장소·트래커와 같은 끝 알림(ORB-329 15) */}

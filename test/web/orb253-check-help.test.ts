@@ -1,4 +1,4 @@
-// ORB-253 — 검사가 막히거나 실패했을 때 다음 길: 실패한 테스트 이름·로그, 정책 없음 안내, 검사 전 '검토함' 꺼짐, 이유별 풀 길.
+// ORB-253 - 검사가 막히거나 실패했을 때 다음 길: 실패한 테스트 이름·로그, 정책 없음 안내, 검사 전 '검토함' 꺼짐, 이유별 풀 길.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,7 +23,7 @@ after(cleanup);
 
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
-/** node:test 가 내는 모양의 TAP — 하위 테스트(들여쓰기)·TODO·SKIP·같은 이름 되풀이를 섞었다. */
+/** node:test 가 내는 모양의 TAP - 하위 테스트(들여쓰기)·TODO·SKIP·같은 이름 되풀이를 섞었다. */
 const TAP = [
   "TAP version 13",
   "# Subtest: 결제",
@@ -54,7 +54,7 @@ test("ORB-253 실패한 테스트 이름: TAP 의 not ok 줄(하위 포함)에�
   assert.equal(checkHelp.failuresHead(r.names.length, r.total), `실패한 테스트 ${MAX_FAILURES + 3}개 중 ${MAX_FAILURES}개`);
   assert.equal(checkHelp.failuresHead(0, 0), "실패한 테스트 이름을 찾지 못했어요 - 아래 로그를 확인해 주세요");
   assert.deepEqual(failedTestsOf("ok 1 - 통과\n1..1"), { names: [], total: 0 });
-  // 하이픈·번호가 없는 TAP 실패 줄도(Codex r2) — 'not okay' 같은 다른 글은 아니다
+  // 하이픈·번호가 없는 TAP 실패 줄도(Codex r2) - 'not okay' 같은 다른 글은 아니다
   assert.deepEqual(failedTestsOf("not ok 1 refund\nnot ok - 번호 없음\nnot ok\nnot okay 2 - 아님\nnot ok 3 todo # todo 나중"), { names: ["refund", "번호 없음", "(이름 없는 테스트)"], total: 3 });
 });
 
@@ -127,7 +127,7 @@ test("ORB-253 정책 없음: 원문 코드 대신 어디에 무엇을 두는지 
   assert.match(repo, /isNoPolicy\(c\.code, c\.reason\) \? <NoPolicyHelp \/> : <p[^>]*>\{c\.reason \?\?/, "정책 없음인데 원문 글을 같이 보인다");
 });
 
-/** check-help.tsx 를 그린다 — useApi 는 시험이 준 자료. */
+/** check-help.tsx 를 그린다 - useApi 는 시험이 준 자료. */
 function renderHelp(name: "NoPolicyHelp" | "CheckFailures", props: Record<string, unknown>, data?: unknown) {
   const module = { exports: {} as Record<string, any> };
   const names = new Proxy({}, { get: (_t, k) => String(k) });
@@ -159,16 +159,16 @@ test("ORB-253 화면: 실패한 검사 칸에 실패 테스트 이름(TAP 고정
   assert.match(ui("components/merge-gate.tsx"), /\{ev && ev\.check\.state === "FAILED" && ev\.check\.receiptId !== null && <CheckFailures base=\{base\} receiptId=\{ev\.check\.receiptId\} \/>\}/);
 });
 
-test("ORB-253 화면: 정책 없음 안내 - 할 일 순서·예시·복사 단추", () => {
+test("ORB-253 화면: 정책 없음 안내 - 할 일 순서·예시·복사 버튼", () => {
   const tree = renderHelp("NoPolicyHelp", {});
   const all = text(tree);
   assert.ok(all.includes(checkHelp.NO_POLICY_TITLE));
   for (const s of checkHelp.NO_POLICY_STEPS) assert.ok(all.includes(s), `단계가 안 보인다: ${s}`);
   assert.ok(nodes(tree).some((n) => n.type === "pre" && text(n) === checkHelp.POLICY_EXAMPLE), "예시가 없다");
-  assert.ok(nodes(tree).some((n) => n.type === "Button" && text(n) === "복사"), "복사 단추가 없다");
+  assert.ok(nodes(tree).some((n) => n.type === "Button" && text(n) === "복사"), "복사 버튼이 없다");
 });
 
-/** 진짜 merge-gate.tsx 를 그린다 — 화면 규칙(lib)은 진짜, 컴포넌트는 이름만. */
+/** 진짜 merge-gate.tsx 를 그린다 - 화면 규칙(lib)은 진짜, 컴포넌트는 이름만. */
 function renderGate(check: { state: string; label: string; receiptId: string | null }, verdict: "PASS" | "HOLD" = "HOLD") {
   const module = { exports: {} as Record<string, any> };
   const names = new Proxy({}, { get: (_t, k) => String(k) });
@@ -215,13 +215,13 @@ test("ORB-253 화면: 검사 기록이 없거나 오래됐으면 '검토함으�
   const ok = renderGate({ state: "PASS", label: "", receiptId: "rcpt-1" });
   assert.equal(nodes(ok).find((n) => n.type === "ActionButton" && text(n) === "검토함으로 기록")!.props.disabled, false, "최신 검사 기록이 있는데 껐다");
   assert.equal(nodes(ok).some((n) => n.props["data-testid"] === "human-needs-check"), false);
-  // 가리키는 영수증이 있으면(실패·명령 못 돈 NOT_RUN 도) 서버가 받는다 — 화면도 막지 않는다(Codex r2)
+  // 가리키는 영수증이 있으면(실패·명령 못 돈 NOT_RUN 도) 서버가 받는다 - 화면도 막지 않는다(Codex r2)
   assert.equal(checkHelp.humanApproveWhy({ state: "FAILED", receiptId: "r" }), null);
   assert.equal(checkHelp.humanApproveWhy({ state: "NOT_RUN", receiptId: "r" }), null);
   assert.equal(checkHelp.humanApproveWhy(null), checkHelp.HUMAN_NEEDS_CHECK);
 });
 
-test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 단추 - 아는 이유만, merge 가 꺼졌으면 그 이유를 글로", () => {
+test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 버튼 - 아는 이유만, merge 가 꺼졌으면 그 이유를 글로", () => {
   const tree = renderGate({ state: "NOT_RUN", label: "", receiptId: null });
   const rows = nodes(tree).find((n) => n.props["aria-label"] === "보류 이유")!;
   const items = nodes(rows).filter((n) => n.type === "li");
@@ -236,7 +236,7 @@ test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 단추 - 아�
   assert.equal(checkHelp.fixOf("NO_EVIDENCE"), "check");
   assert.equal(checkHelp.fixOf("NO_APPLIED_APPROVAL"), "card");
   assert.equal(checkHelp.fixOf("SOMETHING_NEW"), null);
-  // 저장소 화면이 실제 단추를 넘긴다
+  // 저장소 화면이 실제 버튼을 넘긴다
   const repo = ui("pages/repo.tsx");
   assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\}[^>]*? fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{rememberMerge\}[^>]*\/>/);
   assert.match(repo, /check: checkButton\(true, false, gateFixBlock\),\n\s+review: reviewButton\(true, false, gateFixBlock\),\n\s+card: jump\("decision-card", FIX_LABEL\.card\),\n\s+findings: jump\("open-findings", FIX_LABEL\.findings\),/);
@@ -244,8 +244,8 @@ test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 단추 - 아�
   assert.match(repo, /<section id="decision-card" /);
 });
 
-test("ORB-253 카드 미확인 항목의 터미널 안내는 화면 단추 기준으로 - 다른 미확인 항목 글은 그대로", () => {
-  // ORB-290 S36: 해요체 + 문장 속 코드는 떼어 작은 표지(code)로 — 터미널 안내는 「검사 실행」 단추로.
+test("ORB-253 카드 미확인 항목의 터미널 안내는 화면 버튼 기준으로 - 다른 미확인 항목 글은 그대로", () => {
+  // ORB-290 S36: 해요체 + 문장 속 코드는 떼어 작은 표지(code)로 - 터미널 안내는 「검사 실행」 버튼으로.
   assert.equal(checkHelp.gapText("검사 영수증이 오래됐다(STALE_TREE) — 'orbit check run' 을 다시 해야 한다"), "검사 기록이 오래됐어요 - 새 커밋이 와서 변경 내용(tree)이 바뀌었어요 - 「검사 실행」을 눌러 주세요(터미널에서는 orbit check run)");
   assert.equal(checkHelp.gapView("검사 영수증이 오래됐다(STALE_TREE) — 'orbit check run' 을 다시 해야 한다").code, "STALE_TREE");
   assert.equal(checkHelp.gapView("AI 리뷰가 없다 — 머지 게이트는 AI 리뷰나 사람 검토 기록을 요구한다").text,
@@ -256,4 +256,12 @@ test("ORB-253 카드 미확인 항목의 터미널 안내는 화면 단추 기�
   assert.equal(checkHelp.gapText("검사 영수증이 없다 — 'orbit check run' 이 필요하다"), "검사 기록이 없어요 - 「검사 실행」을 눌러 주세요(터미널에서는 orbit check run)");
   assert.equal(checkHelp.gapText("AI 리뷰가 오래됐다"), "AI 리뷰가 오래됐다", "모르는 글은 그대로");
   assert.match(ui("pages/repo.tsx"), /title=\{gapText\(g\)\}/);
+});
+
+test("ORB-432 빈틈 '신원이 확인되지 않았어요' 는 화면에서만 - 로 - 서버 글(viewHash 입력)과 보내는 확인값은 그대로", () => {
+  const SERVER = "사람 검토 기록의 신원이 확인되지 않았어요 — 리뷰로 쓸 수 없어요";
+  assert.ok(readFileSync(new URL("../../src/runner/card.ts", import.meta.url), "utf8").includes(`gaps.push("${SERVER}")`), "카드 view 에 드는 서버 빈틈 글이 바뀌었다");
+  assert.deepEqual(checkHelp.gapView(SERVER), { text: "사람 검토 기록의 신원이 확인되지 않았어요 - 리뷰로 쓸 수 없어요", code: null });
+  const seen = { cardId: "card-000000000432", viewHash: "sha256:seen", version: 2 };
+  assert.deepEqual(decision.gitAnswerBody("hold", seen), { answer: "hold", cardId: "card-000000000432", seenViewHash: "sha256:seen", version: 2 }, "보내는 확인값은 본 화면 해시 그대로");
 });

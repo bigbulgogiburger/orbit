@@ -1,4 +1,4 @@
-// 원격 push 리뷰 델타 1(ORB-199 R2) — 원칙: 저장소 범위 git 설정이 push 의 "어디로·무엇을 실행·자격 증명"을 바꾸면 push 하지 않는다.
+// 원격 push 리뷰 델타 1(ORB-199 R2) - 원칙: 저장소 범위 git 설정이 push 의 "어디로·무엇을 실행·자격 증명"을 바꾸면 push 하지 않는다.
 // 에이전트는 작업공간·.git/config·훅을 바꿀 수 있고, 사람이 누른 push 는 사람의 자격 증명으로 돈다. 사용자 전역·시스템 설정은 사용자 것이라 믿는다.
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
@@ -50,7 +50,7 @@ test("ORB-199-R2 설정 파서: -z 출력의 키·값에 공백·등호·줄바�
   assert.equal(parseConfigZ("remote.origin.url\nx"), null, "끝 NUL 이 없다");
   assert.equal(parseConfigZ("noDot\nx\0"), null, "키 모양이 아니다");
   assert.deepEqual(parseConfigZ(""), []);
-  // 걸리는 키는 이름만, 가운데 부분(주소일 수 있다)은 * — 값은 내지 않는다.
+  // 걸리는 키는 이름만, 가운데 부분(주소일 수 있다)은 * - 값은 내지 않는다.
   assert.deepEqual(unsafeRepoKeys(parseConfigZ(out) ?? []), ["url.*.pushinsteadof"]);
   assert.deepEqual(unsafeRepoKeys([{ key: "Core.SSHCommand", value: "x" }, { key: "credential.https://u:t@h.helper", value: "x" }, { key: "remote.origin.pushurl", value: "x" }, { key: "core.autocrlf", value: "false" }]), ["core.sshcommand", "credential.*.helper"]);
   // 실제 git 이 쓴 값도 같은 파서로 읽힌다(가운데에 공백, 값에 줄바꿈).
@@ -126,7 +126,7 @@ test("ORB-199-R2 종류별 대표 키(ssh 명령·자격 도우미·receivepack�
   }
   assert.doesNotMatch(JSON.stringify(listAudit(w.app, { limit: 100 })), new RegExp(SECRET));
   assert.ok(listAudit(w.app, { limit: 100 }).some((a) => a.action === "merge.push.refused" && (a.detail as { code?: string }).code === "REPO_CONFIG_UNSAFE"));
-  // 다 지운 뒤에는 다시 올릴 수 있다(허용 키 — remote.*.url·pushurl·branch.*·core.autocrlf — 만 남음).
+  // 다 지운 뒤에는 다시 올릴 수 있다(허용 키 - remote.*.url·pushurl·branch.*·core.autocrlf - 만 남음).
   assert.equal((await previewPush(w.app, req(w))).state, "ready");
 });
 
@@ -154,7 +154,7 @@ test("ORB-199-R2 저장소의 pre-push 훅은 실행하지 않는다 - 표식 �
   assert.equal((await pushNow(w.app, { ...req(w), viewHash: v.viewHash })).state, "pushed");
   assert.equal(tipOf(remote), newOid);
   assert.equal(existsSync(marker), false, "저장소의 pre-push 훅이 사람 자격으로 돌았다");
-  // 훅이 실제로 돌 수 있는 훅이었는지 — 같은 저장소에서 사람이 직접 git push 하면 표식이 생긴다(시험이 의미 있음을 확인).
+  // 훅이 실제로 돌 수 있는 훅이었는지 - 같은 저장소에서 사람이 직접 git push 하면 표식이 생긴다(시험이 의미 있음을 확인).
   const other = bare();
   git(w.path, ["push", "-q", other, `${newOid}:refs/heads/main`]);
   assert.equal(existsSync(marker), true, "시험 훅이 원래 돌지 않는 훅이다");
@@ -184,7 +184,7 @@ test("ORB-199-R2 git-lfs: 올릴 commit 의 .gitattributes(하위 폴더 포함)
   const v = await previewPush(w.app, req(w));
   assert.deepEqual([v.state, v.code], ["refused", "LFS_NOT_SUPPORTED"], v.reason ?? "");
   assert.match(v.reason ?? "", /터미널에서 push/);
-  // (R3) LFS 는 올릴 범위(원격 끝..sha)로 판단하므로 원격 끝을 먼저 읽는다(ls-remote 1번) — push 자식은 0.
+  // (R3) LFS 는 올릴 범위(원격 끝..sha)로 판단하므로 원격 끝을 먼저 읽는다(ls-remote 1번) - push 자식은 0.
   assert.deepEqual(pushSpawns.calls.map((a) => a[0]), ["ls-remote"]);
 });
 
@@ -219,7 +219,7 @@ test("ORB-199-R2 사용자 전역 insteadOf 는 믿는다 - 미리 보기 주소
 test("ORB-199-R2 F3: 게이트 통과 근거는 조건 전부가 맞는 merge.run 만 - 프로젝트·저장소·commit·브랜치·gateHash 중 하나라도 틀린 기록만 있으면 GATE_NOT_PASSED", async () => {
   const { w, newOid } = await mergedWorld();
   git(w.path, ["remote", "add", "origin", bare()]);
-  // 같은 기록 파일, 감사가 비어 있는 다른 DB — 여기에 기록을 하나씩 손으로 넣는다.
+  // 같은 기록 파일, 감사가 비어 있는 다른 DB - 여기에 기록을 하나씩 손으로 넣는다.
   const app2 = memApp({ home: w.s.home });
   const owner2 = addPerson(app2, { name: "주인" }, "test");
   const p2 = addRepo(app2, { repoDir: w.path, actor: "test" });

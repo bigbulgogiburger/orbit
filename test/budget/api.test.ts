@@ -1,4 +1,4 @@
-// 예산 API·CLI — 화면 묶음·정책 만들기/고치기/지우기·비용 원장·사건 카드, 그리고 권한(viewer·구성원 아닌 approver)·비대화형 CLI 거절.
+// 예산 API·CLI - 화면 묶음·정책 만들기/고치기/지우기·비용 원장·사건 카드, 그리고 권한(viewer·구성원 아닌 approver)·비대화형 CLI 거절.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import type { Approval } from "../../src/approvals/approvals.ts";
@@ -70,9 +70,9 @@ test("API 권한: 예산 정책은 그 프로젝트 owner·전체 owner 만 - vi
   assert.equal((await w.v.post("/api/budgets", { scope: "global", metric: "runs", window: "day", unlimited: true })).status, 403, "viewer 가 예산을 만들었다");
   assert.equal((await w.ap.post("/api/budgets", body)).status, 403, "구성원 아닌 approver 가 프로젝트 예산을 만들었다");
   assert.equal((await w.ap.post("/api/budgets", { scope: "agent", scopeId: w.agent.id, metric: "runs", window: "day", limit: 5 })).status, 403, "에이전트 예산은 그 프로젝트 결정");
-  // 전체 예산(PC 전체의 실행을 여는 설정)은 전체 owner 만(2026-10-14 권한 규칙) — 전체 approver 도 403.
+  // 전체 예산(PC 전체의 실행을 여는 설정)은 전체 owner 만(2026-10-14 권한 규칙) - 전체 approver 도 403.
   assert.equal((await w.ap.post("/api/budgets", { scope: "global", metric: "runs", window: "day", limit: 5 })).status, 403, "전체 approver 가 전체 예산을 만들었다");
-  // 프로젝트 approver(구성원)는 결정은 하지만 한도는 못 바꾼다 — 프로젝트 owner 만.
+  // 프로젝트 approver(구성원)는 결정은 하지만 한도는 못 바꾼다 - 프로젝트 owner 만.
   assert.equal((await w.o.put(`/api/projects/${w.project.id}/members/${w.approver.id}`, { role: "approver" })).status, 200);
   assert.equal((await w.ap.post("/api/budgets", body)).status, 403, "프로젝트 approver 가 프로젝트 예산을 만들었다");
   assert.equal((await w.o.put(`/api/projects/${w.project.id}/members/${w.approver.id}`, { role: "owner" })).status, 200);

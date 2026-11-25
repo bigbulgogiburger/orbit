@@ -1,4 +1,4 @@
-// 조직 표 — 사람·프로젝트(저장소 0~N개)·담당 에이전트(조직도)·목표·일감. 상태 값은 CHECK 로 DB 가 한 번 더 막는다.
+// 조직 표 - 사람·프로젝트(저장소 0~N개)·담당 에이전트(조직도)·목표·일감. 상태 값은 CHECK 로 DB 가 한 번 더 막는다.
 // 프로젝트는 저장소와 다르다: 고객사 운영(SM)처럼 저장소 없는 프로젝트도, 저장소 여럿을 묶은 프로젝트도 있다.
 import type { App } from "../core/app.ts";
 import { migrate } from "../core/db.ts";
@@ -60,8 +60,8 @@ export function ensureOrg(app: App): void {
        CHECK ((status = 'in_progress') = (checkout_run_id IS NOT NULL)));
      CREATE UNIQUE INDEX work_external ON work_items(project_id, source, external_ref) WHERE external_ref IS NOT NULL;
      CREATE INDEX work_project_status ON work_items(project_id, status);`,
-    // 2단계: 집은 일을 카드 없이 시작(auto_start) · 무인 실행 결정 순번(unattended_rev — 벽시계가 아니라 적용 순서로 낡음을 판정).
-    // 이미 나간 단계는 고치지 않는다 — 1단계만 있는 DB 에도 이 단계가 열을 더한다.
+    // 2단계: 집은 일을 카드 없이 시작(auto_start) · 무인 실행 결정 순번(unattended_rev - 벽시계가 아니라 적용 순서로 낡음을 판정).
+    // 이미 나간 단계는 고치지 않는다 - 1단계만 있는 DB 에도 이 단계가 열을 더한다.
     `ALTER TABLE agents ADD COLUMN auto_start INTEGER NOT NULL DEFAULT 0;
      ALTER TABLE projects ADD COLUMN unattended_rev INTEGER NOT NULL DEFAULT 0;`,
     `ALTER TABLE agents ADD COLUMN look TEXT;`,

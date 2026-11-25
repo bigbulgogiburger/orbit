@@ -64,7 +64,7 @@ test("보류: 결과는 passed 인데 판정이 HOLD 면 통과로 표시하지 
 test("실패", () => {
   const s = statusOf([receipt({ result: "failed" })], current);
   assert.equal(s.state, "FAILED");
-  // '실패 (NO_EVIDENCE)'처럼 증거가 없는 것으로 읽히지 않게 — 실패 영수증의 '통과 증거 없음'은 뺀다(ORB-318 T036). 판정(judge)은 따로 그대로 본다.
+  // '실패 (NO_EVIDENCE)'처럼 증거가 없는 것으로 읽히지 않게 - 실패 영수증의 '통과 증거 없음'은 뺀다(ORB-318 T036). 판정(judge)은 따로 그대로 본다.
   assert.ok(!s.reasons.includes("NO_EVIDENCE"), s.reasons.join(","));
   assert.equal(s.receiptId !== null, true);
 });

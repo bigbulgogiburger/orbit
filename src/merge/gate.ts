@@ -1,7 +1,7 @@
-// 로컬 머지 게이트 — 병합 직전에 목표 ref·base/head/tree·정책·기록을 다시 읽고, 계약의 judgeMergeGate 로만 판정한다.
-// 입력: 검사 영수증 · AI 리뷰(사람의 지적 처리를 겹친 것) · 사람 검토 기록 · **적용된** 결정(loadEffectiveDecisionEvents — 접수만 된 답은 빠진다).
+// 로컬 머지 게이트 - 병합 직전에 목표 ref·base/head/tree·정책·기록을 다시 읽고, 계약의 judgeMergeGate 로만 판정한다.
+// 입력: 검사 영수증 · AI 리뷰(사람의 지적 처리를 겹친 것) · 사람 검토 기록 · **적용된** 결정(loadEffectiveDecisionEvents - 접수만 된 답은 빠진다).
 // 계약 판정이 PASS 이고 게이트 밖 막힘(충돌·읽지 못한 기록·대상 없음…)이 하나도 없을 때만 PASS. 모르면 HOLD(fail-closed).
-// 판정 해시(gateHash)는 사람이 본 판정의 지문이다 — 병합 요청은 이 해시를 다시 보내야 하고, 그 사이 바뀌었으면 거절한다.
+// 판정 해시(gateHash)는 사람이 본 판정의 지문이다 - 병합 요청은 이 해시를 다시 보내야 하고, 그 사이 바뀌었으면 거절한다.
 import { freshnessOf, sameRepo } from "../contract/freshness.ts";
 import { judgeMergeGate } from "../contract/judge.ts";
 import type { Current, DecisionEvent, HoldReason, MergeGateInput } from "../contract/types.ts";
@@ -23,8 +23,8 @@ import { loadReceipts, loadReviews } from "../runner/store.ts";
 import { loadHumanReviews, loadMergeObservations, loadResolutions, withResolutions } from "./records.ts";
 
 /**
- * projectRepos: 이 프로젝트에 붙은 저장소의 루트 커밋 목록 — 서버가 DB 에서 읽어 넣는다(요청 본문에서 받지 않는다).
- * 주면 판정이 DB 를 읽지 않는다 — 웹이 판정을 일꾼 스레드에서 돌릴 때(src/web/offload.ts). 안 주면 여기서 읽는다.
+ * projectRepos: 이 프로젝트에 붙은 저장소의 루트 커밋 목록 - 서버가 DB 에서 읽어 넣는다(요청 본문에서 받지 않는다).
+ * 주면 판정이 DB 를 읽지 않는다 - 웹이 판정을 일꾼 스레드에서 돌릴 때(src/web/offload.ts). 안 주면 여기서 읽는다.
  */
 export type GateRequest = { projectId: string; path: string; head?: string; base?: string; targetRef?: string; agent?: string; projectRepos?: readonly string[] };
 export type GateBlocker = { code: string; message: string };
@@ -36,7 +36,7 @@ export type GateResult = {
   /** 계약 밖에서 막은 것(충돌·대상 없음·읽지 못한 기록 등). */
   blockers: GateBlocker[];
   /** 사람이 읽는 이유 목록(보류 이유 + 막힘). */
-  /** fix: 이 줄을 푸는 길이 코드의 기본 길과 다를 때만(예: 승인 쪽 STALE 은 검사가 아니라 결정 카드 — ORB-290). 판정에는 쓰지 않는다. */
+  /** fix: 이 줄을 푸는 길이 코드의 기본 길과 다를 때만(예: 승인 쪽 STALE 은 검사가 아니라 결정 카드 - ORB-290). 판정에는 쓰지 않는다. */
   explain: { code: string; text: string; fix?: "card" | "none" }[];
   notes: string[];
   gateHash: string;
@@ -52,7 +52,7 @@ export type GateResult = {
   policy: { source: string; fingerprint: string } | null;
   requiredScopes: string[];
   evidence: GateEvidence | null;
-  /** 대상 가지를 체크아웃한 작업 폴더(있으면) — 병합하면 깨끗할 때만 빨리 감기로 맞춘다. */
+  /** 대상 가지를 체크아웃한 작업 폴더(있으면) - 병합하면 깨끗할 때만 빨리 감기로 맞춘다. */
   checkedOut: { path: string; clean: boolean } | null;
   branches: string[];
   recentMerges: { targetRef: string; oldOid: string; newOid: string; mergedTree: string; at: string }[];
@@ -64,7 +64,7 @@ export type GateEvidence = {
   openFindings: { reviewId: string; findingId: string; text: string }[];
   humanReviews: { id: string; verdict: string; reviewer: string; selfReview: boolean; identityVerified: boolean; fresh: boolean; at: string }[];
   /** answer: 이 변경 카드의 가장 늦은 **적용된** 답(오래됐을 수 있다). effective: 지금 판정에서 승인으로 쓰이는 적용된 카드 승인이 있는가.
-   *  pending: 최신 카드 버전에 접수만 되고 아직 적용·만료되지 않은 답(효력 없음 — 화면이 '적용 전'이라고 말하려고, ORB-290). */
+   *  pending: 최신 카드 버전에 접수만 되고 아직 적용·만료되지 않은 답(효력 없음 - 화면이 '적용 전'이라고 말하려고, ORB-290). */
   decision: { cardId: string; answer: string | null; effective: boolean; pending: string | null };
 };
 
@@ -202,22 +202,22 @@ export async function readRange(app: App, req: GateRequest): Promise<{ range: Ra
 
 const hashOf = (v: unknown): string => `sha256:${sha256(JSON.stringify(v))}`;
 
-/** 이유 문구를 실제 상태에 맞게 고르는 데 쓰는 사실 — 판정에는 쓰지 않는다(문구만). 모르면 기본 문구. */
-/** anyAnswer: 저장소 어디든 승인 답이 있는가 — 계약이 STALE 로 보는 "효력 잃은 승인 답" 의 전제와 같다.
- *  approvalStaleOnly: STALE 이 승인 칸에서만 나왔다(이 변경의 검사·리뷰·사람 검토는 낡지 않았다) — 다시 검사해도 안 풀린다(ORB-290).
+/** 이유 문구를 실제 상태에 맞게 고르는 데 쓰는 사실 - 판정에는 쓰지 않는다(문구만). 모르면 기본 문구. */
+/** anyAnswer: 저장소 어디든 승인 답이 있는가 - 계약이 STALE 로 보는 "효력 잃은 승인 답" 의 전제와 같다.
+ *  approvalStaleOnly: STALE 이 승인 칸에서만 나왔다(이 변경의 검사·리뷰·사람 검토는 낡지 않았다) - 다시 검사해도 안 풀린다(ORB-290).
  *  pendingAnswer: 이 변경 카드의 최신 버전에 접수만 된(적용 전) 답. */
 export type ExplainFacts = { aiFindings: boolean; cardApproved: boolean; anyAnswer: boolean; approvalStaleOnly?: boolean; pendingAnswer?: string | null; ownStale?: boolean; targetMoved?: boolean };
 
 /**
- * 대상 가지가 이 변경의 base 뒤로 움직여 합친 결과 tree 가 head tree 와 다를 때(ORB-318 S077) — head tree 를 방금 검사했어도 게이트는 합친 결과를 본다.
- * 「검사 실행」은 head tree 를 다시 검사할 뿐이라 풀리지 않으니 그 단추를 권하지 않는다. 판정(HOLD)은 그대로다.
+ * 대상 가지가 이 변경의 base 뒤로 움직여 합친 결과 tree 가 head tree 와 다를 때(ORB-318 S077) - head tree 를 방금 검사했어도 게이트는 합친 결과를 본다.
+ * 「검사 실행」은 head tree 를 다시 검사할 뿐이라 풀리지 않으니 그 버튼을 권하지 않는다. 판정(HOLD)은 그대로다.
  */
 export const TARGET_MOVED_TEXT = "대상 branch 가 이 변경 뒤로 움직여, 합친 결과가 검사·리뷰한 tree 와 달라요 - 대상 branch 를 이 변경 branch 에 합쳐 새 커밋을 만든 뒤 그 변경으로 검사·리뷰해 주세요";
 
-/** 승인 쪽 STALE 문구(ORB-290) — 검사를 다시 하라고 하지 않는다. 판정(HOLD)은 그대로다. */
+/** 승인 쪽 STALE 문구(ORB-290) - 검사를 다시 하라고 하지 않는다. 판정(HOLD)은 그대로다. */
 export const STALE_PENDING_APPLY_TEXT = "이 변경의 결정 카드에 승인이 접수됐지만 아직 적용 전이에요 - 결정 카드에서 「적용」을 눌러야 효력이 생겨요";
 export const STALE_OTHER_ANSWER_TEXT = "저장소에 있는 승인은 다른 변경에 준 답이라 이 변경엔 효력이 없어요 - 이 변경의 결정 카드에 승인하고 적용해 주세요";
-/** 이 변경 카드의 승인이 그 뒤 새 카드 버전·정책 변경 등으로 효력을 잃었다 — 적용으로는 안 풀린다(Codex r1). */
+/** 이 변경 카드의 승인이 그 뒤 새 카드 버전·정책 변경 등으로 효력을 잃었다 - 적용으로는 안 풀린다(Codex r1). */
 export const STALE_OWN_ANSWER_TEXT = "이 변경 카드의 승인이 그 뒤 새 카드 버전이나 정책 변경으로 효력을 잃었어요 - 결정 카드에서 새 카드를 받아 다시 정해 주세요";
 
 /**
@@ -226,8 +226,8 @@ export const STALE_OWN_ANSWER_TEXT = "이 변경 카드의 승인이 그 뒤 새
  */
 export function reasonText(r: HoldReason, facts: ExplainFacts | null): string {
   if (facts !== null) {
-    // 같은 원인(대상 가지가 움직여 합친 결과가 달라짐)에서 나오는 이유들 — 한 문장으로, 「검사 실행」 없이(explainOf 가 한 줄로 합친다).
-    // TARGET_MOVED 자신도 같은 사실이라 따로 한 줄 더 말하지 않는다(ORB-328 5·6 — 같은 말 두 줄).
+    // 같은 원인(대상 가지가 움직여 합친 결과가 달라짐)에서 나오는 이유들 - 한 문장으로, 「검사 실행」 없이(explainOf 가 한 줄로 합친다).
+    // TARGET_MOVED 자신도 같은 사실이라 따로 한 줄 더 말하지 않는다(ORB-328 5·6 - 같은 말 두 줄).
     if ((r === "STALE" || r === "NO_EVIDENCE" || r === "OTHER_TREE" || r === "RECHECK_REQUIRED" || r === "TARGET_MOVED") && facts.targetMoved === true && facts.approvalStaleOnly !== true) return TARGET_MOVED_TEXT;
     if (r === "AI_NOT_APPROVAL" && facts.aiFindings) return "AI 리뷰가 끝났어요(지적 있음) - AI 리뷰는 승인이 아니에요. 결정 카드에 사람이 승인하고 적용해야 해요";
     if (r === "RECHECK_REQUIRED" && !facts.cardApproved) return "합친 결과가 검사한 tree 와 달라져 다시 검사해야 해요";
@@ -237,7 +237,7 @@ export function reasonText(r: HoldReason, facts: ExplainFacts | null): string {
   return REASON_TEXT[r];
 }
 
-/** 최신 검사가 실패했을 때 NO_EVIDENCE 의 문구(ORB-253) — "검사를 실행하세요" 가 아니라 고친 뒤 다시. 판정에는 쓰지 않는다. */
+/** 최신 검사가 실패했을 때 NO_EVIDENCE 의 문구(ORB-253) - "검사를 실행하세요" 가 아니라 고친 뒤 다시. 판정에는 쓰지 않는다. */
 export const CHECK_FAILED_TEXT = "검사가 실패했어요 - 실패한 테스트를 고친 뒤 다시 검사해 주세요";
 
 function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocker[], facts: ExplainFacts | null = null, checkFailed = false): GateResult["explain"] {
@@ -248,7 +248,7 @@ function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocke
       return { code: r, text, ...(r === "STALE" && facts?.approvalStaleOnly === true ? { fix: "card" as const } : text === TARGET_MOVED_TEXT ? { fix: "none" as const } : {}) };
     }),
   ];
-  // 같은 원인(대상 가지가 움직임)을 두 줄로 되풀이하지 않는다 — 이유 코드는 판정 reasons 에 그대로 있다.
+  // 같은 원인(대상 가지가 움직임)을 두 줄로 되풀이하지 않는다 - 이유 코드는 판정 reasons 에 그대로 있다.
   return rows.filter((x, i) => x.text !== TARGET_MOVED_TEXT || rows.findIndex((y) => y.text === TARGET_MOVED_TEXT) === i);
 }
 
@@ -258,7 +258,7 @@ export async function mergeGate(app: App, req: GateRequest): Promise<GateResult>
 }
 
 /**
- * 판정과, 그 판정에 쓴 범위(저장소 문맥)를 함께 돌려준다. 병합·사람 검토 기록은 이 범위를 그대로 써야 한다 —
+ * 판정과, 그 판정에 쓴 범위(저장소 문맥)를 함께 돌려준다. 병합·사람 검토 기록은 이 범위를 그대로 써야 한다 -
  * 판정 뒤 저장소를 다시 읽으면(예: head 를 "HEAD" 로 줬는데 그 사이 커밋이 옴) 사람이 보지 않은 커밋에 기록이 붙을 수 있다.
  */
 export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: GateResult; range: Range | null }> {
@@ -300,7 +300,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
   if ("unknown" in rt) blockers.push({ code: "RESULT_UNKNOWN", message: rt.unknown });
   const resultTree = "tree" in rt ? rt.tree : null;
 
-  // 정책(고정본 > base) — 필수 검사 이름은 정책의 명령 이름
+  // 정책(고정본 > base) - 필수 검사 이름은 정책의 명령 이름
   const pol = (await resolvePolicyFor(ctx, app.home));
   if (!pol.ok) blockers.push({ code: pol.code, message: pol.message });
   const policyFp = pol.ok ? pol.value.contract.fingerprint : "unknown";
@@ -313,7 +313,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
   const aiReviews = withResolutions(reviews.reviews, resolutions.items);
   const mine = <T extends { changeId: string }>(xs: readonly T[]): T[] => xs.filter((x) => x.changeId === change.id);
 
-  // AI 리뷰 지문(diff·지침) — 에이전트 설정을 못 읽으면 "unknown"(AI 리뷰는 최신이라 말할 수 없다, 사람 검토 기록으로는 갈 수 있다)
+  // AI 리뷰 지문(diff·지침) - 에이전트 설정을 못 읽으면 "unknown"(AI 리뷰는 최신이라 말할 수 없다, 사람 검토 기록으로는 갈 수 있다)
   let diffFingerprint = "unknown";
   let instructionsFingerprint = "unknown";
   let profileName: string | null = null;
@@ -342,7 +342,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     baseCommit: targetTip,
     headTree: ctx.headTree,
     headCommits: [ctx.headCommit],
-    // 계산하지 못했으면 "unknown" — 계약은 이것을 늘 걸린 것으로 친다(검사 tree 와 같을 수 없다).
+    // 계산하지 못했으면 "unknown" - 계약은 이것을 늘 걸린 것으로 친다(검사 tree 와 같을 수 없다).
     resultTree: resultTree ?? "unknown",
     patchId: ctx.patchId,
     policyFingerprint: policyFp,
@@ -350,7 +350,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     instructionsFingerprint,
   };
 
-  // 기록 다시 읽기 — 읽지 못한 기록이 하나라도 있으면 보류(그 안에 실패·거절·필수 지적이 있을 수 있다)
+  // 기록 다시 읽기 - 읽지 못한 기록이 하나라도 있으면 보류(그 안에 실패·거절·필수 지적이 있을 수 있다)
   const receipts = loadReceipts(ctx.store);
   const humans = loadHumanReviews(ctx.store);
   const decisions = loadEffectiveDecisionEvents(ctx.store);
@@ -386,7 +386,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
   };
   const judged = judgeMergeGate(input);
 
-  // 승인은 **적용된 결정 카드 답**만 센다(명세 §5.10 · v0.5 §4 ④). 사람 검토 기록은 AI 리뷰를 대신할 뿐(②) 승인이 아니다 —
+  // 승인은 **적용된 결정 카드 답**만 센다(명세 §5.10 · v0.5 §4 ④). 사람 검토 기록은 AI 리뷰를 대신할 뿐(②) 승인이 아니다 -
   // 계약은 사람 검토 승인도 승인으로 읽으므로, 계약에 카드 답만 넣어 승인 칸만 한 번 더 판정한다.
   // 리뷰·검사·대상 칸은 일부러 비웠으니(늘 NO_REVIEW·NO_EVIDENCE) 그 둘을 빼고 남은 이유가 곧 "카드 승인으로는 안 되는" 이유다.
   const cardOnly = judgeMergeGate({ ...input, expectedTargetOid: current.baseCommit, requiredScopes: [], checks: [], aiReviews: [], humanReviews: [] });
@@ -397,7 +397,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
   if (!cardApproved && !cardGap.every(covered)) {
     blockers.push({
       code: "NO_APPLIED_APPROVAL",
-      // 이유 코드(cardGap)는 판정 reasons 에 있다 — 문장 속에 영어 코드를 넣지 않는다(ORB-290 S33).
+      // 이유 코드(cardGap)는 판정 reasons 에 있다 - 문장 속에 영어 코드를 넣지 않는다(ORB-290 S33).
       message: cardGap.includes("REJECTED")
         ? "결정 카드 거절이 적용돼 있어요 - 사람 검토 기록은 리뷰를 대신할 뿐 승인이 아니라 거절을 뒤집지 못해요. 결정 카드에서 다시 정해 주세요"
         : "효력 있는 결정 카드 승인이 없어요 - 사람 검토 기록은 리뷰를 대신할 뿐 승인이 아니에요. 결정 카드에 승인하고 적용해 주세요",
@@ -425,21 +425,21 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     .slice(0, 10)
     .map((h) => ({ id: h.id, verdict: h.verdict, reviewer: h.reviewer.name, selfReview: h.reviewer.selfReview === true, identityVerified: h.reviewer.identityVerified === true, fresh: freshnessOf(h, current).fresh, at: h.at }));
   const cardId = cardIdOf(change.id);
-  // 이 변경 카드의 최신 버전에 접수만 된 답(적용·만료 전) — 화면 문구만(판정은 적용된 답만 본다).
+  // 이 변경 카드의 최신 버전에 접수만 된 답(적용·만료 전) - 화면 문구만(판정은 적용된 답만 본다).
   const rec = loadCard(ctx.store, cardId);
   const top = rec === null || rec.invalid.length > 0 ? undefined : rec.versions.find((x) => x.version === rec.latest);
-  // 접수만 된 답이라도 그 사이 근거(정책·카드 버전·tree)가 바뀌었으면 적용해도 안 된다 — 그때는 '적용 전'이라 하지 않는다(Codex r1).
+  // 접수만 된 답이라도 그 사이 근거(정책·카드 버전·tree)가 바뀌었으면 적용해도 안 된다 - 그때는 '적용 전'이라 하지 않는다(Codex r1).
   const topAnswer = top !== undefined && top.answer !== null && top.applied === null && top.expired === null ? top.answer : null;
   const topFresh = topAnswer !== null && freshnessOf(topAnswer, current, { latestCardVersion: rec?.latest }).fresh;
   const pending = topAnswer !== null && topFresh ? topAnswer.answer : null;
   const anyAnswer = decisions.events.some((e) => e.type === "answer-received" && e.answer === "approve");
-  // STALE 이 승인 칸(효력 잃은 승인 답)에서만 왔는가 — 이 변경의 검사·AI 리뷰·사람 검토가 낡지 않았고 변경 자체도 맞다.
+  // STALE 이 승인 칸(효력 잃은 승인 답)에서만 왔는가 - 이 변경의 검사·AI 리뷰·사람 검토가 낡지 않았고 변경 자체도 맞다.
   const approvalStaleOnly =
     judged.reasons.includes("STALE") && cardOnly.reasons.includes("STALE") && anyAnswer && change.patchId !== "unknown" &&
     chk.state !== "STALE" && ai.state !== "STALE" && humanList.every((h) => h.fresh);
-  // 효력 잃은 승인이 이 변경 카드의 것인가(새 버전·정책 변경) — 그러면 '다른 변경의 답'이 아니다(Codex r1).
+  // 효력 잃은 승인이 이 변경 카드의 것인가(새 버전·정책 변경) - 그러면 '다른 변경의 답'이 아니다(Codex r1).
   const ownStale = decisions.events.some((e) => e.type === "answer-received" && e.answer === "approve" && e.cardId === cardId) || (topAnswer !== null && !topFresh && topAnswer.answer === "approve");
-  // 방금 head tree 를 검사했는데 합친 결과 tree 가 달라 낡은 것인가(대상 가지가 움직였다) — 문구·단추만 고른다(ORB-318 S077).
+  // 방금 head tree 를 검사했는데 합친 결과 tree 가 달라 낡은 것인가(대상 가지가 움직였다) - 문구·버튼만 고른다(ORB-318 S077).
   const targetMoved = chk.state === "STALE" && resultTree !== null && resultTree !== ctx.headTree && mine(receipts.receipts).some((r) => r.subject.tree === ctx.headTree);
   const facts: ExplainFacts = { aiFindings: ai.state === "FINDINGS", cardApproved, anyAnswer, approvalStaleOnly, pendingAnswer: pending, ownStale, targetMoved };
   const lastApplied = decisions.events.filter((e): e is Extract<DecisionEvent, { type: "answer-received" }> => e.type === "answer-received" && e.cardId === cardId).sort((a, b) => (a.at < b.at ? 1 : -1))[0];
@@ -458,7 +458,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     .slice(0, 5)
     .map((m) => ({ targetRef: m.targetRef, oldOid: m.oldOid, newOid: m.newOid, mergedTree: m.mergedTree, at: m.at }));
 
-  // 판정 해시 — 이 변경에 걸린 것만 담는다(다른 가지의 기록이 늘어도 바뀌지 않게). 결정은 patch-id 로 이어지는 것까지.
+  // 판정 해시 - 이 변경에 걸린 것만 담는다(다른 가지의 기록이 늘어도 바뀌지 않게). 결정은 patch-id 로 이어지는 것까지.
   const relevantCards = new Set(
     decisions.events.filter((e) => e.type !== "expired" && (e.target.patchId === ctx.patchId || e.target.tree === ctx.headTree)).map((e) => e.cardId),
   );

@@ -1,4 +1,4 @@
-// 스킬 시험(ORB-30, D-026) — SKILL.md 형식·거절, 제안 → 카드 접수만으론 꺼짐 → 적용되면 켜짐(같은 바이트) → 맥락,
+// 스킬 시험(ORB-30, D-026) - SKILL.md 형식·거절, 제안 → 카드 접수만으론 꺼짐 → 적용되면 켜짐(같은 바이트) → 맥락,
 // 기준 해시(baseHash)·제안 해시(proposalHash) 낡음, 끄기·되돌리기, 전체 스킬은 owner 만, 프로젝트 격리.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -208,7 +208,7 @@ test("프로젝트 격리 - 한 프로젝트의 스킬은 다른 프로젝트 �
   assert.match(ctx(app, a, "배포"), /shop-deploy/);
   assert.equal(ctx(app, b, "쇼핑몰 배포"), "", "다른 프로젝트 스킬이 붙었다");
   throwsCode(() => proposeSkill(app, { text, scope: "project", projectId: a }, "test"), "CONFLICT", "켜진 판과 같은 글");
-  // 같은 이름이라도 다른 프로젝트는 다른 키 — 1판부터
+  // 같은 이름이라도 다른 프로젝트는 다른 키 - 1판부터
   const pb = proposeSkill(app, { text: md("shop-deploy", "사내망 배포", "다른 순서"), scope: "project", projectId: b }, "test");
   assert.equal(pb.skill.version, 1);
   assert.equal(pb.skill.baseHash, null);
@@ -303,7 +303,7 @@ test("자료 주입은 전문·전체 목록·references 만, 코드·양식 본
   assert.ok(Buffer.byteLength(c) <= 24 * 1024);
   const small = contextFor(app, { projectId: a, agentId: null, query: "배포" }, 1400);
   assert.ok(Buffer.byteLength(small.text) <= 1400);
-  // ORB-136 — 규격의 아무 폴더: 폴더 안 문서 글은 참고로, 실행 코드(확장자·#!)·루트 글·assets 본문은 목록만.
+  // ORB-136 - 규격의 아무 폴더: 폴더 안 문서 글은 참고로, 실행 코드(확장자·#!)·루트 글·assets 본문은 목록만.
   const spec = proposeSkill(app, { scope: "project", projectId: a, files: [
     { path: "SKILL.md", content: "---\nname: spec-comms\ndescription: 사내 소식 쓰기\nlicense: MIT\n---\n1. examples 를 본다\n" },
     { path: "examples/newsletter.md", content: "EXAMPLES_DOC_BODY" }, { path: "core/helper.py", content: "CORE_PY_BODY_MUST_NOT_BE_INJECTED" },
@@ -318,15 +318,15 @@ test("자료 주입은 전문·전체 목록·references 만, 코드·양식 본
   const meta = Array.from({ length: 32 }, (_, i) => `  k${i}: ${"v".repeat(500)}`).join("\n");
   const big = proposeSkill(app, { scope: "project", projectId: a, text: `---\nname: spec-max\ndescription: ${"설".repeat(1024)}\nlicense: ${"L".repeat(500)}\nallowed-tools: ${"T".repeat(1000)}\nmetadata:\n${meta}\n---\n본문\n` }, "test");
   assert.ok(big.approval.body.length <= 8000); assert.match(big.approval.body, /allowed-tools: T{300}… - 글로 보관만/);
-  // Codex 2차: 64자 조각 4단 경로 31개 + 설명 1024자도 제안된다 — 실행 코드 이름은 꼭 싣고 넘친 파일은 개수로 알린다.
+  // Codex 2차: 64자 조각 4단 경로 31개 + 설명 1024자도 제안된다 - 실행 코드 이름은 꼭 싣고 넘친 파일은 개수로 알린다.
   const seg = (i: number) => `${String(i).padStart(2, "0")}${"p".repeat(62)}`;
   const deep = Array.from({ length: 31 }, (_, i) => ({ path: `${seg(i)}/${seg(i)}/${seg(i)}/${i === 30 ? "run.py" : seg(i)}`, content: `파일 ${i}\n` }));
   const long = proposeSkill(app, { scope: "project", projectId: a, files: [{ path: "SKILL.md", content: `---\nname: spec-deep\ndescription: ${"설".repeat(1024)}\n---\n본문\n` }, ...deep] }, "test");
   assert.ok(long.approval.body.length <= 8000);
   assert.ok(long.approval.body.includes(deep[30]!.path)); assert.match(long.approval.body, /…외 \d+개 파일 - 전체 목록·바이트는 스킬 화면에서/);
   assert.match(long.approval.body, /── SKILL\.md 미리보기 ──\n---\nname: spec-deep/);
-  // ORB-138: 숨길 수 있는 건 주입·실행 아닌 파일뿐 — 긴 참고 글 10개 + 긴 기타 20개면 참고 글은 모두 보이고 기타만 개수로.
-  // 기타 파일은 경로 순서로 앞서고(a…) 참고 글(z…)과 길이가 같다 — 우선순위가 없으면 기타가 자리를 먼저 차지한다.
+  // ORB-138: 숨길 수 있는 건 주입·실행 아닌 파일뿐 - 긴 참고 글 10개 + 긴 기타 20개면 참고 글은 모두 보이고 기타만 개수로.
+  // 기타 파일은 경로 순서로 앞서고(a…) 참고 글(z…)과 길이가 같다 - 우선순위가 없으면 기타가 자리를 먼저 차지한다.
   const cut = (s: string) => s.slice(0, 64);
   const refs = Array.from({ length: 10 }, (_, i) => ({ path: `${cut(`z${seg(i)}`)}/${seg(i)}/${seg(i)}/${cut(seg(i)).slice(0, 61)}.md`, content: `참고 ${i}\n` }));
   const others = Array.from({ length: 20 }, (_, i) => ({ path: `${cut(`a${seg(i)}`)}/${seg(i)}/${seg(i)}/${cut(seg(i)).slice(0, 61)}.dat`.slice(0, 259), content: `기타 ${i}\n` }));
@@ -401,7 +401,7 @@ test("카드 8000자 한도 안에서 모든 파일 목록·꾸러미 해시를 
   assert.ok(p.approval.body.includes(p.skill.proposalHash));
 });
 
-// ── ORB-263 — 거절을 적용한 제안은 닫힌다(꺼짐, 켜진 적 없음) · 같은 글을 다시 제안할 수 있다 ──
+// ── ORB-263 - 거절을 적용한 제안은 닫힌다(꺼짐, 켜진 적 없음) · 같은 글을 다시 제안할 수 있다 ──
 test("ORB-263 거절을 적용하면 제안이 닫히고(꺼짐·activatedAt 없음) 맥락에 안 붙으며, 같은 글을 다시 제안하면 새 판", () => {
   const { app, a, owner } = world();
   const text = md("uat-reject", "거절될 스킬", "1. 범위를 정한다");

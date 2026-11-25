@@ -40,12 +40,12 @@ for (const kind of ["claude-code", "codex", "orbit", "fake"] as const) {
         () => original.run(profile, task, env));
       } });
     try {
-      // ORB-234: codex·orbit 도 진단에 쓴다 — 증명 대신 "바꿀 수 없게"(읽기 전용·도구 없이·빈 폴더, 도구 흔적이면 결과 버림).
+      // ORB-234: codex·orbit 도 진단에 쓴다 - 증명 대신 "바꿀 수 없게"(읽기 전용·도구 없이·빈 폴더, 도구 흔적이면 결과 버림).
       operationsBrain()!.check(app, agent.id);
       const result = await operationsBrain()!.run(app, { agentId: agent.id,
         runId: "synthetic", prompt: "untrusted log" });
       if (kind === "orbit") {
-        // orbit 은 프로세스 안 HTTP 두뇌라 대역 CLI 를 거치지 않는다 — 이 fixture 엔 키가 없어 공급자를 부르지 않고 끝난다.
+        // orbit 은 프로세스 안 HTTP 두뇌라 대역 CLI 를 거치지 않는다 - 이 fixture 엔 키가 없어 공급자를 부르지 않고 끝난다.
         assert.equal(result.ok, false);
         assert.equal(result.notCalled, true);
         assert.equal(existsSync(record), false);

@@ -1,4 +1,4 @@
-// 일꾼 스레드(ORB-48) 시험 — 카드 화면·머지 게이트 판정을 일꾼에서 돌려도 이 스레드에서 돈 결과와 같고, 오류 코드가 그대로 오고,
+// 일꾼 스레드(ORB-48) 시험 - 카드 화면·머지 게이트 판정을 일꾼에서 돌려도 이 스레드에서 돈 결과와 같고, 오류 코드가 그대로 오고,
 // 일꾼이 죽으면 맡긴 일은 이 스레드에서 같은 계산으로 끝난다. 그리고 그동안 이 스레드(데몬 이벤트 루프)는 다른 일을 한다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,10 +18,10 @@ import { cleanup, clock, confirmWorkerStopsOnWindows, memApp } from "./helpers.t
 
 after(cleanup);
 
-// 오늘과 먼 고정 시각 — 일꾼이 이 스레드의 시계(App.now) 대신 벽시계를 쓰면 만료 기록 시각이 달라져 드러난다.
+// 오늘과 먼 고정 시각 - 일꾼이 이 스레드의 시계(App.now) 대신 벽시계를 쓰면 만료 기록 시각이 달라져 드러난다.
 const T = new Date("2020-03-01T00:00:00.000Z");
 
-/** 증거가 모인 저장소 하나 + 그 프로젝트 — 카드는 발급해 둔다(버전·만료 칸까지 비교하려고). */
+/** 증거가 모인 저장소 하나 + 그 프로젝트 - 카드는 발급해 둔다(버전·만료 칸까지 비교하려고). */
 async function world() {
   const s = await cardScenario({ check: "pass", review: "clean" });
   const app = memApp({ home: s.home, now: clock(T).now });
@@ -45,13 +45,13 @@ test("일꾼 결과 = 이 스레드 결과: 카드 상태·머지 게이트 판�
   assert.deepEqual(await mergeGateOff(app, { projectId: p.id, path: s.dir }), (await mergeGate(app, { projectId: p.id, path: s.dir })));
   assert.deepEqual(await attentionAsync(app, owner), (await attention(app, owner)));
 
-  // 정책을 사용자 고정본으로 바꾸면(같은 변경·다른 정책 지문) 같은 카드가 낡는다 — 일꾼이 만료를 기록하고, 이 스레드가 그 기록을 그대로 읽는다.
+  // 정책을 사용자 고정본으로 바꾸면(같은 변경·다른 정책 지문) 같은 카드가 낡는다 - 일꾼이 만료를 기록하고, 이 스레드가 그 기록을 그대로 읽는다.
   pinPolicy(s.home, p.repos[0]?.rootCommit ?? "", `${readFileSync(join(s.dir, ".orbit", "policy.json"), "utf8")}\n`);
   const off = await cardStateOff(app, s.dir);
   assert.equal(off.cardId, issued.cardId, "시험 전제: 같은 카드다");
   assert.deepEqual(off, (await cardState(app, s.dir)));
   assert.equal(off.available, true);
-  // 만료 기록은 일꾼이 썼다 — 그 시각은 이 스레드가 넘긴 시계 값이다(벽시계가 아니다).
+  // 만료 기록은 일꾼이 썼다 - 그 시각은 이 스레드가 넘긴 시계 값이다(벽시계가 아니다).
   const expired = loadCard(storeFor(join(s.dir, ".git")), issued.cardId)?.versions[0]?.expired;
   assert.equal(expired?.at, T.toISOString(), `만료 기록 시각이 이 스레드의 시계가 아니다: ${JSON.stringify(expired)}`);
   assert.equal(offloadEnabled(), true);
@@ -77,7 +77,7 @@ test("오류는 코드째 온다: 이 프로젝트의 저장소가 아니면 NOT
   const other = createProject(app, { name: "남의 것" }, "t");
   await assert.rejects(mergeGateOff(app, { projectId: other.id, path: s.dir }), (e: unknown) => e instanceof OrbitError && e.code === "NOT_FOUND");
   await assert.rejects(mergeGateOff(app, { projectId: p.id, path: s.dir, targetRef: "../x" }), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT");
-  // 저장소 목록을 넘기면 그 목록으로 본다(라우트는 넘기지 않고 DB 에서 읽는다) — 일꾼 안에서 난 NOT_FOUND 도 코드째 온다.
+  // 저장소 목록을 넘기면 그 목록으로 본다(라우트는 넘기지 않고 DB 에서 읽는다) - 일꾼 안에서 난 NOT_FOUND 도 코드째 온다.
   await assert.rejects(mergeGateOff(app, { projectId: p.id, path: s.dir, projectRepos: [] }), (e: unknown) => e instanceof OrbitError && e.code === "NOT_FOUND");
   const gone = await cardStateOff(app, `${s.dir}-없음`);
   assert.deepEqual(gone, (await cardState(app, `${s.dir}-없음`)));

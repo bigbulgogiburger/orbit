@@ -1,4 +1,4 @@
-// ORB-196 첫 세팅 화면 — 진짜 소스(first-setup.tsx·work.tsx·home.tsx)를 esbuild 로 바꿔 vm 에서 그리고, 그린 트리와 보낸 요청을 읽는다(React 없음).
+// ORB-196 첫 세팅 화면 - 진짜 소스(first-setup.tsx·work.tsx·home.tsx)를 esbuild 로 바꿔 vm 에서 그리고, 그린 트리와 보낸 요청을 읽는다(React 없음).
 // 막혀야 하는 것: 그리기만 했는데 예산·두뇌 요청이 나가는 것(사람이 누르기 전 정책 생성), owner 가 아닌 사람에게 바꾸기 버튼, 예산 미설정 막힘에 이유·"지금 정하기"가 없는 것.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,10 +15,10 @@ const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
-// fieldAria 만 함수로 — 첫 세팅 예산 칸이 Field 가 됐다(ORB-363)
+// fieldAria 만 함수로 - 첫 세팅 예산 칸이 Field 가 됐다(ORB-363)
 const loose = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : k === "fieldAria" ? (id: string) => ({ id }) : String(k)) });
 
-/** 훅을 흉내 내는 작은 React — 상태는 렌더 순서로, useEffect 는 첫 렌더에서 한 번만 돈다. */
+/** 훅을 흉내 내는 작은 React - 상태는 렌더 순서로, useEffect 는 첫 렌더에서 한 번만 돈다. */
 function loadUi(file: string, extra: string, mocks: Record<string, unknown>) {
   const module = { exports: {} as Record<string, any> };
   const state: unknown[] = [];

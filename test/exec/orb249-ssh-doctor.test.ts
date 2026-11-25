@@ -1,4 +1,4 @@
-// ORB-249 감사(J-32) — ssh 실행 장소 검진이 '원격에 닿지 못했다 — ssh: Could not resolve hostname …'(반말+영어 원문)만 보이던 것:
+// ORB-249 감사(J-32) - ssh 실행 장소 검진이 '원격에 닿지 못했다 - ssh: Could not resolve hostname …'(반말+영어 원문)만 보이던 것:
 // 요약은 해요체 한국어 + 무엇을 확인할지(다음 길), ssh 원문은 detail(화면의 접힌 '자세히')로. 도구 표 'ssh ✓ 사용 가능'과 원격 실패가 헷갈리지 않게 표지 글을 나눈다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -94,7 +94,7 @@ test("ORB-249 doctorLocation(ssh): 닿지 못함·원격 저장소 없음 - reas
 test("ORB-249 화면: 도구 설치와 실행 환경 연결은 별도 표지로 보이고 헬스 체크 실패 이유를 표시한다", () => {
   const src = readFileSync(new URL("../../ui/src/pages/exec.tsx", import.meta.url), "utf8");
   assert.match(src, /<b className="text-sm">\{tool\} 프로그램<\/b>/);
-  // 도구 표지 글은 toolVerdict 한 곳(ORB-297 S60 — 기본 엔진 꺼짐을 따로)
+  // 도구 표지 글은 toolVerdict 한 곳(ORB-297 S60 - 기본 엔진 꺼짐을 따로)
   assert.match(src, /<StateBadge k=\{d\.ok \? "pass" : "fail"\} text=\{toolVerdict\(d\)\} \/>/);
   assert.equal(toolVerdict({ ok: true, reason: null }), "이 PC 에 있음");
   assert.equal(toolVerdict({ ok: false, reason: "설치 안 됨 - PATH 에서 ssh 실행 파일을 찾지 못했어요" }), "쓸 수 없음");

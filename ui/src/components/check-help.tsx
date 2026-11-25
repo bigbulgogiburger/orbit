@@ -1,5 +1,5 @@
-// 검사가 막히거나 실패했을 때 다음 길(ORB-253) — 정책 없음 안내(예시·복사)와 실패한 테스트 이름·로그.
-// 글과 판단은 lib/check-help.ts(순수 함수, 시험이 직접 부름). Orbit 은 저장소에 파일을 쓰지 않는다 — 사람이 만들고 커밋한다.
+// 검사가 막히거나 실패했을 때 다음 길(ORB-253) - 정책 없음 안내(예시·복사)와 실패한 테스트 이름·로그.
+// 글과 판단은 lib/check-help.ts(순수 함수, 시험이 직접 부름). Orbit 은 저장소에 파일을 쓰지 않는다 - 사람이 만들고 커밋한다.
 import { useState } from "react";
 import { FileWarning } from "lucide-react";
 import { ErrorState, Notice } from "@/components/common";

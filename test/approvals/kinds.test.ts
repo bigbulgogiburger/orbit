@@ -1,5 +1,5 @@
-// 무인 로컬 실행 허용(unattended-local) — 결정 카드가 "적용"돼야만 프로젝트의 allowUnattendedLocal 이 바뀐다.
-// 무인 실행은 저장소 코드 실행이다(G4) — 접수만으로·거절로·낡은 답으로·확인 안 된 경로로 켜지면 안 된다.
+// 무인 로컬 실행 허용(unattended-local) - 결정 카드가 "적용"돼야만 프로젝트의 allowUnattendedLocal 이 바뀐다.
+// 무인 실행은 저장소 코드 실행이다(G4) - 접수만으로·거절로·낡은 답으로·확인 안 된 경로로 켜지면 안 된다.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Approval, applyApproval, approvedFor, cardIdFor, getApproval, receiveApproval } from "../../src/approvals/approvals.ts";
@@ -135,12 +135,12 @@ test("reject: 나중에 적용된 '끄기' 결정을 그보다 먼저 접수해 
   // 1) 켜기 카드에 승인이 접수됐지만 아직 적용 전이다(적용은 따로 누르는 단계).
   const on = requestUnattendedLocal(w.app, w.project.id, true, "test");
   w.answer(on, "approve");
-  // 2) 그 뒤 사람이 끄기를 결정하고 적용했다 — 지금 유효한 최신 결정은 "꺼짐".
+  // 2) 그 뒤 사람이 끄기를 결정하고 적용했다 - 지금 유효한 최신 결정은 "꺼짐".
   const off = requestUnattendedLocal(w.app, w.project.id, false, "test");
   w.answer(off, "approve");
   applyApproval(w.app, off.id, "test");
   assert.equal(w.allowed(), false);
-  // 3) 남아 있던 옛 켜기 답을 누군가 적용한다 — 최신 결정을 거슬러 무인 코드 실행이 켜지면 안 된다.
+  // 3) 남아 있던 옛 켜기 답을 누군가 적용한다 - 최신 결정을 거슬러 무인 코드 실행이 켜지면 안 된다.
   try {
     applyApproval(w.app, on.id, "test");
   } catch {

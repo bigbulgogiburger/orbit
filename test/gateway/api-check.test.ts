@@ -1,8 +1,8 @@
-// Telegram Bot API·Slack incoming webhook 문서 대조로 고친 것 시험(6단 #41 — docs/research/gateway-api-check-2026-10-15.md).
+// Telegram Bot API·Slack incoming webhook 문서 대조로 고친 것 시험(6단 #41 - docs/research/gateway-api-check-2026-10-15.md).
 //  · Telegram: 미리보기 끄기는 link_preview_options(옛 disable_web_page_preview 는 문서에서 빠짐), text 1-4096·answerCallbackQuery text 0-200 을
-//    대리 문자 쌍을 쪼개지 않고 자름, 429 는 parameters.retry_after 가 짧으면 한 번만 기다렸다 다시(처리 안 된 요청이라 중복 아님) — 길면 failed,
+//    대리 문자 쌍을 쪼개지 않고 자름, 429 는 parameters.retry_after 가 짧으면 한 번만 기다렸다 다시(처리 안 된 요청이라 중복 아님) - 길면 failed,
 //    그룹이 supergroup 으로 옮겨지면(parameters.migrate_to_chat_id) 새 id 를 알려 줌, getUpdates 429 는 받기 고리가 retry_after 만큼 쉼.
-//  · Slack: text 는 4,000자 권장 — 바꾼(&amp; 등) 글 기준으로 자름, 429 + Retry-After 짧으면 한 번 다시·길면 failed, 오류 이름(channel_not_found 등)을 이유에.
+//  · Slack: text 는 4,000자 권장 - 바꾼(&amp; 등) 글 기준으로 자름, 429 + Retry-After 짧으면 한 번 다시·길면 failed, 오류 이름(channel_not_found 등)을 이유에.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { deliverToChannel } from "../../src/gateway/deliver.ts";
@@ -30,7 +30,7 @@ function world(env: Record<string, string> = {}) {
 }
 const note = (app: ReturnType<typeof memApp>, title: string, body = "") => notify(app, { kind: "test.note", title, body, dedupeKey: `ac-${++seq}` }).notification;
 
-/** 모의 Bot API — sendMessage 응답을 차례대로 정한다(다 쓰면 마지막 것을 되풀이). */
+/** 모의 Bot API - sendMessage 응답을 차례대로 정한다(다 쓰면 마지막 것을 되풀이). */
 async function tgSeq(replies: { status: number; body: unknown }[]) {
   const sent: Record<string, unknown>[] = [];
   let i = 0;
@@ -47,7 +47,7 @@ test("Telegram sendMessage: 미리보기 끄기는 link_preview_options.is_disab
   const tg = await tgSeq([{ status: 200, body: { ok: true, result: { message_id: 1 } } }]);
   const app = world();
   const ch = createChannel(app, { kind: "telegram", name: "t", config: { chatId: "42", apiBase: tg.url }, secretEnv: "ORBIT_TG_TOKEN" }, "test");
-  // "[알림] 제목" + 줄바꿈(8) + 3991 글자 뒤 이모지(2 단위)가 4000 자리에 걸치게 — 그냥 slice 면 짝 없는 대리 문자가 남아 Telegram 이 깨진 UTF-8 로 거절한다.
+  // "[알림] 제목" + 줄바꿈(8) + 3991 글자 뒤 이모지(2 단위)가 4000 자리에 걸치게 - 그냥 slice 면 짝 없는 대리 문자가 남아 Telegram 이 깨진 UTF-8 로 거절한다.
   const r = await deliverToChannel(app, ch, note(app, "제목", `${"가".repeat(3991)}😀😀😀😀`));
   assert.equal(r?.status, "sent", JSON.stringify(r));
   const p = tg.sent[0]!;

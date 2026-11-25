@@ -1,8 +1,8 @@
-// 비용 원장 — run 이 끝나면 그 run 의 사용량·금액을 한 줄(cost_events) 덧붙인다. 고치거나 지우지 않는다(트리거가 막는다).
-// 비용은 두뇌가 낸 구조 이벤트(run 의 usage·costUsd·costStatus)에서만 읽는다 — 자연어에서 긁지 않는다(D-025).
+// 비용 원장 - run 이 끝나면 그 run 의 사용량·금액을 한 줄(cost_events) 덧붙인다. 고치거나 지우지 않는다(트리거가 막는다).
+// 비용은 두뇌가 낸 구조 이벤트(run 의 usage·costUsd·costStatus)에서만 읽는다 - 자연어에서 긁지 않는다(D-025).
 // 모르는 값은 0 이 아니다: 가격을 모르면 unpriced, 구독 CLI 는 subscription(금액 합계와 따로), 사용량을 모르면 usage_known=0.
-// 두뇌를 부르지 않고 보류로 끝난 run(입장에서 막힘 등)은 none — 정산은 됐지만 쓴 것이 없다. 사용량 없이 성공·실패·취소·회수된 run 은 none 이 아니라 모름.
-// 예외: 두뇌 없는 관측 run(고정 읽기·probe 등)은 실패해도 none — 두뇌를 부를 길이 없다(ORB-223). 잘못 들어간 옛 줄은 보정 표로 덧붙여 바로잡는다.
+// 두뇌를 부르지 않고 보류로 끝난 run(입장에서 막힘 등)은 none - 정산은 됐지만 쓴 것이 없다. 사용량 없이 성공·실패·취소·회수된 run 은 none 이 아니라 모름.
+// 예외: 두뇌 없는 관측 run(고정 읽기·probe 등)은 실패해도 none - 두뇌를 부를 길이 없다(ORB-223). 잘못 들어간 옛 줄은 보정 표로 덧붙여 바로잡는다.
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, inTx, migrate, one, run, tx } from "../core/db.ts";
@@ -14,7 +14,7 @@ export const BUDGET_METRICS = ["runs", "tokens", "wall_ms", "usd"] as const;
 export const BUDGET_WINDOWS = ["day", "month"] as const;
 export const COST_STATUSES = ["reported", "estimated", "unpriced", "subscription", "none"] as const;
 export const PRICINGS = ["metered", "subscription_included", "unknown"] as const;
-/** 두뇌를 부르는 일의 run 종류 — 두뇌 이름이 없어도 이 종류면 예산에 센다(두뇌 이름을 빠뜨려 원장을 비켜 가지 않게). */
+/** 두뇌를 부르는 일의 run 종류 - 두뇌 이름이 없어도 이 종류면 예산에 센다(두뇌 이름을 빠뜨려 원장을 비켜 가지 않게). */
 export const BUDGETED_RUN_KINDS = ["delegate", "skill-summary", "review", "skill-build", "skill-test", "skill-grade"] as const;
 
 export type BudgetScope = (typeof BUDGET_SCOPES)[number];
@@ -39,7 +39,7 @@ export type CostEvent = {
   usd: number | null;
   status: LedgerStatus;
   usageKnown: boolean;
-  /** 실행 횟수(runs) 지표에 1번으로 세는가(ORB-197). 되묻기 대화의 두 번째 턴부터 0 — 대화 하나 = 1번. 다른 지표(토큰·시간·금액)는 줄마다 그대로 센다. */
+  /** 실행 횟수(runs) 지표에 1번으로 세는가(ORB-197). 되묻기 대화의 두 번째 턴부터 0 - 대화 하나 = 1번. 다른 지표(토큰·시간·금액)는 줄마다 그대로 센다. */
   countsRun: boolean;
   idempotencyKey: string;
   at: string;
@@ -47,7 +47,7 @@ export type CostEvent = {
 
 const list = (xs: readonly string[]): string => xs.map((x) => `'${x}'`).join(",");
 /**
- * 두뇌를 부르지 않는 관측 run(ORB-223) — 고정 읽기·probe·명령 틀 시험·카드 실행. 두뇌 이름이 없고, 두뇌를 부르는 종류가 아니고, 진단이 아니다.
+ * 두뇌를 부르지 않는 관측 run(ORB-223) - 고정 읽기·probe·명령 틀 시험·카드 실행. 두뇌 이름이 없고, 두뇌를 부르는 종류가 아니고, 진단이 아니다.
  * 두뇌 실행 횟수에 들지 않고, 실패해도 두뇌 때문에 "가격 모름"이 되지 않는다(SSH 는 none). 클라우드 읽기의 요금 모름만 unpriced 로 남는다. 예산 입장 검사는 그대로(D-028).
  */
 export const isBrainlessObserveRun = (r: Pick<Run, "brain" | "kind" | "refs">): boolean =>
@@ -56,7 +56,7 @@ const BRAINLESS_OBSERVE_SQL = `r.brain IS NULL AND (CASE WHEN json_valid(r.refs)
 const BRAINLESS_FIX = "ORB-223 두뇌 없는 관측 run — 쓴 것 없음(none), 실행 횟수 아님";
 const DEPLOY_FIX = "ORB-235 배포 run — 두뇌 실행이 아님, 쓴 것 없음(none)·실행 횟수 아님";
 const DEPLOY_RUN_SQL = `r.brain IS NULL AND (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.deploy') END) = 1 AND r.kind NOT IN (${list(BUDGETED_RUN_KINDS)})`;
-const BUDGETED_SQL = `(r.brain IS NOT NULL OR r.kind IN (${list(BUDGETED_RUN_KINDS)}) OR (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.observe') END) = 1)`; // GUARD:deploy-budgeted — 배포 run(refs.deploy)은 두뇌를 부르지 않아 원장·미정산에 넣지 않는다(ORB-235)
+const BUDGETED_SQL = `(r.brain IS NOT NULL OR r.kind IN (${list(BUDGETED_RUN_KINDS)}) OR (CASE WHEN json_valid(r.refs) THEN json_extract(r.refs, '$.observe') END) = 1)`; // GUARD:deploy-budgeted - 배포 run(refs.deploy)은 두뇌를 부르지 않아 원장·미정산에 넣지 않는다(ORB-235)
 
 /** 예산 모듈의 표(정책·원장·사건). 함수 입구에서 부른다. */
 export function ensureBudget(app: App): void {
@@ -94,9 +94,9 @@ export function ensureBudget(app: App): void {
        opened_at TEXT NOT NULL, resolved_at TEXT, resolved_by TEXT, resolution TEXT, approval_id TEXT);
      CREATE UNIQUE INDEX budget_incidents_one_open ON budget_incidents(budget_id, window_key, level) WHERE resolved_at IS NULL;
      CREATE INDEX budget_incidents_budget ON budget_incidents(budget_id, opened_at);`,
-    // ORB-197: 실행 횟수 지표만 되묻기 대화 하나를 1번으로 센다. 기존 줄은 기본값 1 — 과거 집계가 바뀌지 않는다(ADD COLUMN 은 UPDATE 가 아니라 추가만 트리거에 걸리지 않는다).
+    // ORB-197: 실행 횟수 지표만 되묻기 대화 하나를 1번으로 센다. 기존 줄은 기본값 1 - 과거 집계가 바뀌지 않는다(ADD COLUMN 은 UPDATE 가 아니라 추가만 트리거에 걸리지 않는다).
     `ALTER TABLE cost_events ADD COLUMN counts_run INTEGER NOT NULL DEFAULT 1 CHECK (counts_run IN (0, 1))`,
-    // ORB-223: 원장 줄은 고치지 않고 보정을 덧붙인다 — 읽기는 보정이 있으면 그 값을 쓰는 보기(cost_ledger)로 한다.
+    // ORB-223: 원장 줄은 고치지 않고 보정을 덧붙인다 - 읽기는 보정이 있으면 그 값을 쓰는 보기(cost_ledger)로 한다.
     // 되돌리기: cost_event_fixes 의 그 줄을 지우면 원래 값으로 읽힌다(원장 줄은 그대로다). 옛 줄 보정은 repairLedger 가 한다.
     `CREATE TABLE cost_event_fixes (
        event_id INTEGER PRIMARY KEY REFERENCES cost_events(id),
@@ -113,7 +113,7 @@ export function ensureBudget(app: App): void {
               c.wall_ms, c.usd, COALESCE(f.status, c.status) AS status, COALESCE(f.usage_known, c.usage_known) AS usage_known,
               c.idempotency_key, c.at, COALESCE(f.counts_run, c.counts_run) AS counts_run
          FROM cost_events c LEFT JOIN cost_event_fixes f ON f.event_id = c.id;`,
-    // ORB-235(Codex 묶음 C1 r1 MAJOR): 보정된 옛 배포 줄은 두뇌 실행이 아니므로 걸린 시간(wall_ms)도 0 — 실행 횟수만 빼면
+    // ORB-235(Codex 묶음 C1 r1 MAJOR): 보정된 옛 배포 줄은 두뇌 실행이 아니므로 걸린 시간(wall_ms)도 0 - 실행 횟수만 빼면
     // 시간 한도 정책에서 맡기기가 계속 막힌다. 원장 줄은 그대로 두고 보기만 다시 만든다(보정을 지우면 원래 값으로 읽힌다).
     `DROP VIEW cost_ledger;
      CREATE VIEW cost_ledger AS
@@ -132,20 +132,20 @@ export function ensureBudget(app: App): void {
 
 const repaired = new WeakSet<object>();
 const repairListeners: ((app: App) => void)[] = [];
-/** 옛 줄을 바로잡은 직후(같은 덩어리 안) 부를 일 — 예산 정책 쪽이 열린 hard 사건을 다시 보려고 등록한다. */
+/** 옛 줄을 바로잡은 직후(같은 덩어리 안) 부를 일 - 예산 정책 쪽이 열린 hard 사건을 다시 보려고 등록한다. */
 export function onLedgerRepaired(fn: (app: App) => void): void {
   repairListeners.push(fn);
 }
 const checkListeners: ((app: App) => void)[] = [];
-/** 프로세스마다 DB 하나에 한 번, 옛 줄 보정을 마친 뒤(고칠 줄이 없어도) 부를 일 — 이미 보정된 DB 의 남은 경고·멈춤 사건을 다시 보려고 등록한다(ORB-230·235). */
+/** 프로세스마다 DB 하나에 한 번, 옛 줄 보정을 마친 뒤(고칠 줄이 없어도) 부를 일 - 이미 보정된 DB 의 남은 경고·멈춤 사건을 다시 보려고 등록한다(ORB-230·235). */
 export function onLedgerChecked(fn: (app: App) => void): void {
   checkListeners.push(fn);
 }
 
 /**
  * ORB-223 이전에 잘못 들어간 원장 줄을 보정 표에 덧붙여 바로잡는다(원장 줄은 그대로). 두뇌 없는 관측 run 의 줄이 대상이다:
- * 실행 횟수에서 빼고(counts_run 0), 두뇌 사용량 모름(usage_known 0)은 0 으로(두뇌가 없다), 금액 0 이 확실한 줄(보고 $0 — SSH 읽기·카드 실행, 또는 SSH 원천의 가격 모름 — 읽기·probe 실패)은 none 으로.
- * 클라우드(CloudWatch·명령 틀) 읽기의 가격 모름은 클라우드 쪽 요금을 정말 모르므로 그대로 둔다(D-025 — 모름을 0 으로 치지 않는다).
+ * 실행 횟수에서 빼고(counts_run 0), 두뇌 사용량 모름(usage_known 0)은 0 으로(두뇌가 없다), 금액 0 이 확실한 줄(보고 $0 - SSH 읽기·카드 실행, 또는 SSH 원천의 가격 모름 - 읽기·probe 실패)은 none 으로.
+ * 클라우드(CloudWatch·명령 틀) 읽기의 가격 모름은 클라우드 쪽 요금을 정말 모르므로 그대로 둔다(D-025 - 모름을 0 으로 치지 않는다).
  * 이미 맞는 줄은 건드리지 않아 몇 번 불러도 같다. 바로잡은 줄이 있으면 감사에 남긴다. 관측 원천 표는 관측 모듈 것이라 import 하지 않고 있을 때만 SQL 로 읽는다.
  */
 export function repairLedger(app: App): number {
@@ -162,8 +162,8 @@ export function repairLedger(app: App): number {
        FROM cost_events c JOIN runs r ON r.id = c.run_id
       WHERE ${BRAINLESS_OBSERVE_SQL} AND NOT EXISTS (SELECT 1 FROM cost_event_fixes f WHERE f.event_id = c.id)
         AND (c.counts_run = 1 OR c.usage_known = 0 OR (c.status = 'reported' AND COALESCE(c.usd, 0) = 0) OR (c.status = 'unpriced' AND ${sshSource}))`,
-  ); // 상한 없음 — 한 번에 다 바로잡는다(일부만 고치고 "끝남"으로 기억하면 남은 줄이 계속 예산을 먹는다)
-  // ORB-235 이전의 배포 run 줄 — 배포는 두뇌를 부르지 않는다(원장에 새로 들지 않는다). 옛 줄도 실행 횟수에서 빼고 쓴 것 없음(none)으로.
+  ); // 상한 없음 - 한 번에 다 바로잡는다(일부만 고치고 "끝남"으로 기억하면 남은 줄이 계속 예산을 먹는다)
+  // ORB-235 이전의 배포 run 줄 - 배포는 두뇌를 부르지 않는다(원장에 새로 들지 않는다). 옛 줄도 실행 횟수에서 빼고 쓴 것 없음(none)으로.
   const deploys = all<{ id: number; status: string }>(
     app.db,
     `SELECT c.id, c.status FROM cost_events c JOIN runs r ON r.id = c.run_id
@@ -172,7 +172,7 @@ export function repairLedger(app: App): number {
   if (rows.length === 0 && deploys.length === 0) return 0;
   const at = app.now().toISOString();
   tx(app.db, () => {
-    // 두뇌 없는 run 의 두뇌 사용량은 0 이 확실하다 — 사용량 모름(usage_known 0)도 함께 바로잡는다.
+    // 두뇌 없는 run 의 두뇌 사용량은 0 이 확실하다 - 사용량 모름(usage_known 0)도 함께 바로잡는다.
     for (const x of rows) run(app.db, "INSERT INTO cost_event_fixes (event_id, status, counts_run, usage_known, reason, at) VALUES (?, ?, 0, 1, ?, ?)", x.id, x.next, BRAINLESS_FIX, at);
     if (rows.length > 0) audit(app, "system", "budget.ledger.fix", "cost_events", { reason: BRAINLESS_FIX, fixed: rows.length, toNone: rows.filter((x) => x.next !== x.status).length, eventIds: rows.slice(0, 200).map((x) => x.id) });
     for (const x of deploys) run(app.db, "INSERT INTO cost_event_fixes (event_id, status, counts_run, usage_known, reason, at) VALUES (?, 'none', 0, 1, ?, ?)", x.id, DEPLOY_FIX, at);
@@ -184,7 +184,7 @@ export function repairLedger(app: App): number {
   return rows.length + deploys.length;
 }
 
-/** 프로세스마다 DB 하나에 한 번 — 바깥 덩어리 밖에서 예산 모듈을 처음 쓸 때 옛 줄을 바로잡는다(덩어리 안이면 되돌려질 수 있어 다음 기회로 미룬다). */
+/** 프로세스마다 DB 하나에 한 번 - 바깥 덩어리 밖에서 예산 모듈을 처음 쓸 때 옛 줄을 바로잡는다(덩어리 안이면 되돌려질 수 있어 다음 기회로 미룬다). */
 function repairOnce(app: App): void {
   if (repaired.has(app.db) || inTx(app.db)) return;
   repaired.add(app.db);
@@ -192,14 +192,14 @@ function repairOnce(app: App): void {
   for (const fn of checkListeners) fn(app);
 }
 
-// ── 창(window) — 하루·한 달은 로컬 자정이 아니라 UTC 로 자른다. ──
+// ── 창(window) - 하루·한 달은 로컬 자정이 아니라 UTC 로 자른다. ──
 
 export function windowKey(win: BudgetWindow, now: Date): string {
   const iso = now.toISOString();
   return win === "day" ? iso.slice(0, 10) : iso.slice(0, 7);
 }
 
-/** 창의 [시작, 끝) — ISO 글자로 비교한다(모두 toISOString 모양이라 글자 순서 = 시간 순서). */
+/** 창의 [시작, 끝) - ISO 글자로 비교한다(모두 toISOString 모양이라 글자 순서 = 시간 순서). */
 export function windowRange(win: BudgetWindow, now: Date): { start: string; end: string } {
   const y = now.getUTCFullYear();
   const m = now.getUTCMonth();
@@ -250,8 +250,8 @@ export function pricingOf(app: App, brain: string | null): { pricing: Pricing; m
 const tok = (v: unknown): number | null => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= Number.MAX_SAFE_INTEGER ? v : null);
 
 /**
- * 두뇌를 부르지 않고 끝났다고 볼 수 있는 run — 사용량이 없고, 보류(held)로 끝났는데 비용 상태가 none(입장·probe 에서 막힘)이거나 두뇌를 쓸 수 없었음(unavailable).
- * 성공·실패·취소로 끝났는데 사용량이 없는 run 은 두뇌를 불렀을 수 있다 — 회수된 run(orphaned·lease-expired)은 endRun 이 비용 상태를 none 으로 채운다.
+ * 두뇌를 부르지 않고 끝났다고 볼 수 있는 run - 사용량이 없고, 보류(held)로 끝났는데 비용 상태가 none(입장·probe 에서 막힘)이거나 두뇌를 쓸 수 없었음(unavailable).
+ * 성공·실패·취소로 끝났는데 사용량이 없는 run 은 두뇌를 불렀을 수 있다 - 회수된 run(orphaned·lease-expired)은 endRun 이 비용 상태를 none 으로 채운다.
  * 이런 run 을 "쓴 것 없음"으로 치지 않고 사용량 모름으로 둔다(D-025: 모르는 값은 0 이 아니다).
  */
 const brainNotCalled = (r: Run): boolean => r.usage === null && ((r.status === "held" && r.costStatus === "none") || r.outcome === "unavailable");
@@ -263,7 +263,7 @@ export function costOf(app: App, r: Run): Omit<CostEvent, "id" | "idempotencyKey
   if (brainNotCalled(r)) {
     return { model, inTok: 0, outTok: 0, cacheRead: 0, cacheWrite: 0, wallMs, usd: null, status: "none", usageKnown: true };
   }
-  // 두뇌 없는 관측 run(ORB-223): 두뇌 사용량은 0 이 확실하다. 금액은 서버가 startRun 때 적은 연결 종류로만 정한다 — SSH 는 0(none),
+  // 두뇌 없는 관측 run(ORB-223): 두뇌 사용량은 0 이 확실하다. 금액은 서버가 startRun 때 적은 연결 종류로만 정한다 - SSH 는 0(none),
   // 그 밖(CloudWatch·명령 틀, 연결 종류를 모르는 옛 run)은 클라우드 요금을 모른다(unpriced, D-025). 끝낸 쪽의 costStatus 는 보지 않는다(회수된 run 은 기본값 none 이다).
   if (isBrainlessObserveRun(r)) {
     return { model, inTok: 0, outTok: 0, cacheRead: 0, cacheWrite: 0, wallMs, usd: null, status: r.refs?.connection === "ssh" ? "none" : "unpriced", usageKnown: true };
@@ -289,7 +289,7 @@ export function costOf(app: App, r: Run): Omit<CostEvent, "id" | "idempotencyKey
 
 export const runCostKey = (runId: string): string => `run:${runId}`;
 
-/** run 이 속한 되묻기 대화 id — 서버가 startRun 때만 적는 refs.clarify.id(요청 본문에서 오지 않는다). 아니면 null. */
+/** run 이 속한 되묻기 대화 id - 서버가 startRun 때만 적는 refs.clarify.id(요청 본문에서 오지 않는다). 아니면 null. */
 export function conversationOf(r: Pick<Run, "refs">): string | null {
   const c = r.refs?.clarify;
   if (typeof c !== "object" || c === null) return null;
@@ -298,8 +298,8 @@ export function conversationOf(r: Pick<Run, "refs">): string | null {
 }
 
 /**
- * 그 대화의 다른 run 이 이미 실행 1번으로 정산됐나 — 원장에 counts_run=1 이고 두뇌를 부른(status != none) 줄이 있을 때만.
- * 같은 귀속(agent_id)일 때만 인정한다(ORB-313) — 에이전트 없이 정산된 옛 일감 대화 턴은 그 에이전트 몫의 1번이 아니다(더 센다).
+ * 그 대화의 다른 run 이 이미 실행 1번으로 정산됐나 - 원장에 counts_run=1 이고 두뇌를 부른(status != none) 줄이 있을 때만.
+ * 같은 귀속(agent_id)일 때만 인정한다(ORB-313) - 에이전트 없이 정산된 옛 일감 대화 턴은 그 에이전트 몫의 1번이 아니다(더 센다).
  */
 export function conversationCharged(app: App, conversationId: string, exceptRunId: string | null = null, agentId: string | null = null): boolean {
   ensureBudget(app);
@@ -313,7 +313,7 @@ export function conversationCharged(app: App, conversationId: string, exceptRunI
 }
 
 /**
- * 입장에서 runs 지표의 "+1" 을 빼도 되나(ORB-197) — 호출하는 쪽이 넘긴 chargedRun 을 원장에서 다시 확인한다:
+ * 입장에서 runs 지표의 "+1" 을 빼도 되나(ORB-197) - 호출하는 쪽이 넘긴 chargedRun 을 원장에서 다시 확인한다:
  * 그 run 이 같은 대화(refs.clarify.id)이고, 원장에 실행 1번(counts_run=1)으로 두뇌를 부른 줄(status != none)이 있어야 한다. 하나라도 아니면 false(더 센다).
  */
 export function conversationContinues(app: App, c: { id: string; chargedRun: string | null } | undefined, agentId: string | null = null): boolean {
@@ -323,7 +323,7 @@ export function conversationContinues(app: App, c: { id: string; chargedRun: str
   try { r = getRun(app, c.chargedRun); } catch { return false; }
   if (conversationOf(r) !== c.id) return false;
   const ev = costOfRun(app, c.chargedRun);
-  // 같은 귀속(agent_id)으로 정산된 run 일 때만(ORB-313) — 귀속이 다르면 이번 범위에서는 아직 1번을 안 냈다.
+  // 같은 귀속(agent_id)으로 정산된 run 일 때만(ORB-313) - 귀속이 다르면 이번 범위에서는 아직 1번을 안 냈다.
   return ev !== null && ev.countsRun && ev.status !== "none" && ev.agentId === agentId;
 }
 
@@ -334,7 +334,7 @@ export function costOfRun(app: App, runId: string): CostEvent | null {
 }
 
 /**
- * 끝난 run 의 원장 줄을 남긴다(멱등 — 같은 run 은 한 줄). 아직 도는 run·두뇌를 부르지 않는 종류의 run 은 null.
+ * 끝난 run 의 원장 줄을 남긴다(멱등 - 같은 run 은 한 줄). 아직 도는 run·두뇌를 부르지 않는 종류의 run 은 null.
  * 이미 있으면 그 줄을 돌려준다(created=false).
  */
 export function recordRunCost(app: App, runId: string): { event: CostEvent; created: boolean } | null {
@@ -344,10 +344,10 @@ export function recordRunCost(app: App, runId: string): { event: CostEvent; crea
   const r = getRun(app, runId);
   if (r.status === "running" || !isBudgetedRun(r)) return null;
   const c = costOf(app, r);
-  // 되묻기 대화(refs.clarify.id)의 턴은 같은 대화의 다른 run 이 이미 1번으로 정산됐으면 0 — 대화 하나 = 실행 1번(ORB-197).
-  // 앞선 run 이 두뇌를 부르지 못하고 끝났으면(status none — 세지 않음) 이 run 이 1번을 맡는다. 대화가 아닌 run 은 늘 1.
+  // 되묻기 대화(refs.clarify.id)의 턴은 같은 대화의 다른 run 이 이미 1번으로 정산됐으면 0 - 대화 하나 = 실행 1번(ORB-197).
+  // 앞선 run 이 두뇌를 부르지 못하고 끝났으면(status none - 세지 않음) 이 run 이 1번을 맡는다. 대화가 아닌 run 은 늘 1.
   const conv = conversationOf(r);
-  // 두뇌 없는 관측 run 은 두뇌 실행 횟수에 들지 않는다(ORB-223) — 입장 검사는 그대로 받는다(D-028).
+  // 두뇌 없는 관측 run 은 두뇌 실행 횟수에 들지 않는다(ORB-223) - 입장 검사는 그대로 받는다(D-028).
   const countsRun = !isBrainlessObserveRun(r) && (conv === null || !conversationCharged(app, conv, r.id, r.agentId));
   const n = run(
     app.db,
@@ -440,7 +440,7 @@ export function usageBy(app: App, by: "brain" | "project_id", from: string, to: 
 }
 
 /**
- * 정산 안 된 run — 그 범위에서 두뇌를 부르는 일인데 아직 돌고 있거나, 끝났는데 원장 줄이 없는 run.
+ * 정산 안 된 run - 그 범위에서 두뇌를 부르는 일인데 아직 돌고 있거나, 끝났는데 원장 줄이 없는 run.
  * exclude: 입장 중인 자기 run(runId), 또는 runId 를 모를 때 같은 일감을 체크아웃한 도는 위임 run(일감 하나에 체크아웃은 하나뿐이다).
  */
 export function unsettledRuns(app: App, s: ScopeRef, exclude: { runId?: string | null; workItemId?: string | null } = {}): string[] {
@@ -464,11 +464,11 @@ export function unsettledRuns(app: App, s: ScopeRef, exclude: { runId?: string |
   ).map((x) => x.id);
 }
 
-/** brainOnly: 두뇌가 붙은 줄만(관측 읽기처럼 두뇌 없는 run 의 줄을 뺀다 — ORB-268 S005). */
+/** brainOnly: 두뇌가 붙은 줄만(관측 읽기처럼 두뇌 없는 run 의 줄을 뺀다 - ORB-268 S005). */
 export type CostFilter = { projectId?: string; agentId?: string; from: string; to: string; limit?: number; brainOnly?: boolean };
 
 /**
- * 원장 줄이 '두뇌를 부르기 전에 보류된 run' 인가(ORB-268) — 비용 없음(none)이고 run 이 보류(held)로 끝났을 때.
+ * 원장 줄이 '두뇌를 부르기 전에 보류된 run' 인가(ORB-268) - 비용 없음(none)이고 run 이 보류(held)로 끝났을 때.
  * estop: 모두 멈춤(ESTOP)으로 보류(되묻기 'ESTOP' · 맡기기 'admission:ESTOP'), blocked: 그 밖의 입장 막힘(예산 등).
  */
 export type HeldKind = "estop" | "blocked";
@@ -486,7 +486,7 @@ export function listCosts(app: App, f: CostFilter): { events: (CostEvent & { hel
   if (f.brainOnly === true) where.push("brain IS NOT NULL");
   const limit = Math.min(Math.max(f.limit ?? 200, 1), 1000);
   const cond = where.join(" AND ");
-  // run 의 끝 상태는 같은 DB 의 runs 에서 읽기만 한다(보류 표지용 — 모듈 import 없음)
+  // run 의 끝 상태는 같은 DB 의 runs 에서 읽기만 한다(보류 표지용 - 모듈 import 없음)
   const events = all<Record<string, unknown>>(
     app.db,
     `SELECT c.*, (SELECT r.status FROM runs r WHERE r.id = c.run_id) AS run_status, (SELECT r.outcome FROM runs r WHERE r.id = c.run_id) AS run_outcome

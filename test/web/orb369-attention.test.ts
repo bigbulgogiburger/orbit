@@ -1,4 +1,4 @@
-// ORB-369 P1 — "지금 할 일" 계산을 겹치지 않게: 열쇠마다 실행 1 + 대기 1, 부름은 자기가 도착한 뒤 시작한 계산의 결과만,
+// ORB-369 P1 - "지금 할 일" 계산을 겹치지 않게: 열쇠마다 실행 1 + 대기 1, 부름은 자기가 도착한 뒤 시작한 계산의 결과만,
 // 사람마다 조립은 따로, 실패는 빈 성공이 아니다. 무거운 읽기(read)를 바꿔 끼워 끝나는 때를 시험이 정한다(일꾼 시간에 기대지 않는다).
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -39,7 +39,7 @@ test("ORB-369 coalesce: 계산 중에 6번 와도 실행은 지금 것 1 + 다�
   gates[1]!.resolve(2);
   assert.deepEqual(await Promise.all(later), [2, 2, 2, 2, 2, 2]);
   assert.equal(gates.length, 2);
-  // 끝나면 비운다 — 다음 부름은 새 계산(기억해 둔 결과를 주지 않는다)
+  // 끝나면 비운다 - 다음 부름은 새 계산(기억해 둔 결과를 주지 않는다)
   const again = run(key, work);
   assert.equal(gates.length, 3);
   gates[2]!.resolve(3);

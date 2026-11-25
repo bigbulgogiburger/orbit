@@ -52,8 +52,8 @@ const runTool: VaultRun = (file, args, env, stdin, cwd) => new Promise((done) =>
 
 // 디렉터리·파일의 재분석 지점은 거절한다. 디렉터리는 현재 사용자 SID 만 허용하고 파일은 그 ACL 을 상속한다.
 // 스크립트에 값은 없다. 경로·작업·ref·값은 stdin JSON 에 있다. .tmp 도 암호문만 받는다.
-// 공유 금고 폴더·항목 파일을 건드리는 곳은 Again 으로 감싼다 — 다른 프로세스(CLI·데몬의 자식, 백신 검사 등)가 같은 파일을 잠깐 열고 있으면
-// 바꾸기·읽기·지우기가 IOException·UnauthorizedAccessException 으로 실패할 수 있어 100ms 간격으로 다시 시도한다(방어용 — 창이 짧아 결정적 시험은 없다).
+// 공유 금고 폴더·항목 파일을 건드리는 곳은 Again 으로 감싼다 - 다른 프로세스(CLI·데몬의 자식, 백신 검사 등)가 같은 파일을 잠깐 열고 있으면
+// 바꾸기·읽기·지우기가 IOException·UnauthorizedAccessException 으로 실패할 수 있어 100ms 간격으로 다시 시도한다(방어용 - 창이 짧아 결정적 시험은 없다).
 export const DPAPI_SCRIPT = `
 $ErrorActionPreference = 'Stop'
 function Again([scriptblock]$Do) {
@@ -169,7 +169,7 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
     if (encoded.length > 8191) throw new OrbitError("BAD_INPUT", "이 Linux 시크릿 저장소 도구로 저장하기에는 값이 너무 커요(입력 8191바이트 이하)");
     return run(file, [op === "set" ? "store" : op === "get" ? "lookup" : "clear", ...(op === "set" ? ["--label=Orbit secret"] : []), "orbit-home", service, "ref", ref], env, encoded);
   };
-  // 한 금고의 OS 도구 호출은 한 줄로 세운다 — 쓰기(바꾸기)와 읽기(목록 표시)가 같은 항목 파일을 동시에 열지 않게.
+  // 한 금고의 OS 도구 호출은 한 줄로 세운다 - 쓰기(바꾸기)와 읽기(목록 표시)가 같은 항목 파일을 동시에 열지 않게.
   let tail: Promise<unknown> = Promise.resolve();
   const invoke = (op: string, ref = "", value?: string): Promise<{ code: number; stdout: string; stderr: string }> => {
     // 줄을 서 있는 동안 앞 작업이 실패해 닫혔으면 자식을 띄우지 않는다.
@@ -188,7 +188,7 @@ export function createVault(o: { home: string; env?: NodeJS.ProcessEnv; platform
       const r = await invoke("status");
       if (r.code === 0 || backend === "secret-service" && r.code === 1 && r.stderr.trim() === "") { ready = true; return { ok: true, backend }; }
     } catch { /* OS 진단에는 비밀이 섞일 수 있어 반환하지 않는다 */ }
-    // 자기 시험 실패도 실패다 — 같은 시간 동안 닫는다.
+    // 자기 시험 실패도 실패다 - 같은 시간 동안 닫는다.
     if (!holding()) failedAt = now();
     return { ok: false, reason: unavailable().message };
   };

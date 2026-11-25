@@ -1,4 +1,4 @@
-// 로그인 중계 — GET 127.0.0.1:<로그인 중계 포트>/login/<홈>[/<사람>] 이 그 홈의 `orbit open [--as 사람] --json` 을 돌려 브라우저를 일회용 링크로 302 보낸다.
+// 로그인 중계 - GET 127.0.0.1:<로그인 중계 포트>/login/<홈>[/<사람>] 이 그 홈의 `orbit open [--as 사람] --json` 을 돌려 브라우저를 일회용 링크로 302 보낸다.
 // 링크는 출력·기록하지 않는다(홈·사람·상태만 남김).
 import http from "node:http";
 import { spawnSync } from "node:child_process";

@@ -1,4 +1,4 @@
-// 기억 API(ORB-30) — 검색(늘 한 프로젝트)·메모·색인 다시 만들기·인계 문서. 바꾸는 길은 그 프로젝트의 결정 권한(owner·approver)이 있어야 한다.
+// 기억 API(ORB-30) - 검색(늘 한 프로젝트)·메모·색인 다시 만들기·인계 문서. 바꾸는 길은 그 프로젝트의 결정 권한(owner·approver)이 있어야 한다.
 import { OrbitError, idOf, oneOfValue } from "../../core/errors.ts";
 import { type MemoryKind, MEMORY_KINDS, addNote, collectDecisions, getHandoff, putHandoff, rebuildMemoryIndex, searchMemory } from "../../memory/memory.ts";
 import { type Person, canApprove, getProject } from "../../org/projects.ts";
@@ -19,7 +19,7 @@ function projectOfTarget(app: App, scope: string, id: string): string {
 
 route("GET", "/api/memory", ({ app, query }) => {
   const projectId = idOf(query.get("projectId"), "프로젝트");
-  // 모르는 종류는 조용히 버리지 않는다(버리면 거르기 없이 "전부"를 돌려준다) — 400.
+  // 모르는 종류는 조용히 버리지 않는다(버리면 거르기 없이 "전부"를 돌려준다) - 400.
   const kinds: MemoryKind[] = query.getAll("kind").map((k) => oneOfValue(k, MEMORY_KINDS, "메모리 종류"));
   collectDecisions(app); // 적용된 카드를 결정 기억으로 먼저 모은다(하트비트가 아직 안 돌았어도 보이게)
   return searchMemory(app, { projectId, q: (query.get("q") ?? "").slice(0, 400), kinds });

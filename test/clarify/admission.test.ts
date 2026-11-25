@@ -1,4 +1,4 @@
-// ORB-197 되묻기 대화의 입장(ESTOP·예산) — 실제 엔진으로. 입장은 시작·두뇌 직전·끝난 뒤 세 번이고, 막히면 질문 수가 늘지 않고 두뇌 답은 버린다.
+// ORB-197 되묻기 대화의 입장(ESTOP·예산) - 실제 엔진으로. 입장은 시작·두뇌 직전·끝난 뒤 세 번이고, 막히면 질문 수가 늘지 않고 두뇌 답은 버린다.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createBudget, usageOfBudget } from "../../src/budget/budget.ts";
@@ -13,7 +13,7 @@ import { during, seen, world } from "./helpers.ts";
 
 after(cleanup);
 
-// 입장 검사 사이에 끼어드는 시험용 검사 — n 번째 되묻기 입장(estop 검사가 지난 뒤)에서 ESTOP 을 켠다.
+// 입장 검사 사이에 끼어드는 시험용 검사 - n 번째 되묻기 입장(estop 검사가 지난 뒤)에서 ESTOP 을 켠다.
 const probe: { at: number; n: number; on: ((app: Parameters<Parameters<typeof registerAdmission>[1]>[0]) => void) | null } = { at: 0, n: 0, on: null };
 registerAdmission("clarify-test-probe", (app, r) => {
   if (r.clarify !== undefined && probe.on !== null && ++probe.n === probe.at) probe.on(app);

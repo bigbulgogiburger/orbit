@@ -1,4 +1,4 @@
-// 변경 감시 — 임시 git 저장소에서 새 커밋 → 무인 조건이 없으면 skipped + 알림, 적용된 허용 카드가 있으면 영수증·결정 카드,
+// 변경 감시 - 임시 git 저장소에서 새 커밋 → 무인 조건이 없으면 skipped + 알림, 적용된 허용 카드가 있으면 영수증·결정 카드,
 // 같은 tree 는 다시 안 함, ESTOP 이면 집지 않음(깨진 ESTOP 도), 사람이 깨우면 무인 조건과 무관, 프로젝트당 동시 1 run.
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync } from "node:fs";
@@ -189,7 +189,7 @@ test("지금 할 일: main 에 커밋해 하트비트가 낸 결정 카드(이�
   assert.equal(decide.length, 1, `결정 줄이 없다: ${JSON.stringify(items)}`);
   assert.match(decide[0]?.href ?? "", new RegExp(`/repos/[0-9a-f]{40}\\?head=${head}&base=[0-9a-f]{40}$`), "결정 줄이 그 카드의 범위(head·base)로 열리지 않는다");
   assert.equal(items.filter((i) => i.kind === "gap").length, 0, `빈 기본 변경의 미확인 항목 줄이 떴다: ${JSON.stringify(items)}`);
-  // 화면(/api/attention)은 일꾼 스레드 길이다 — 하트비트 카드 갈래까지 같은 결과(ORB-48)
+  // 화면(/api/attention)은 일꾼 스레드 길이다 - 하트비트 카드 갈래까지 같은 결과(ORB-48)
   assert.deepEqual(await attentionAsync(w.app, w.owner), (await attention(w.app, w.owner)));
 });
 

@@ -1,4 +1,4 @@
-// 설명해서 에이전트 만들기(ORB-197) — 두뇌·프로젝트를 고르고 설명을 적으면 되묻기 대화로 이름·할 일·하지 말 일·보고 방식을 정한다.
+// 설명해서 에이전트 만들기(ORB-197) - 두뇌·프로젝트를 고르고 설명을 적으면 되묻기 대화로 이름·할 일·하지 말 일·보고 방식을 정한다.
 // 이 창은 에이전트를 만들지 않는다: 초안이 나오면 onDraft 로 양식을 채우고, 저장은 사람이 양식에서 기존 POST /api/agents 를 누를 때만.
 // 대화할 모델은 Claude Code·Codex. 직접 양식은 창 위 탭 하나, 모델 연결은 #196 의 createOnly 길을 쓴다.
 import { useEffect, useState } from "react";
@@ -22,10 +22,10 @@ import type { DetectedBrain } from "@/lib/types";
 
 type TurnReply = { session: unknown; result: TurnResult };
 
-/** 초안 카드의 칸 이름 — 양식과 같은 말(ORB-363 J2). 서버 slotLabels 보다 먼저 쓴다(서버가 instructions 를 원어로 줄 때가 있었다). */
+/** 초안 카드의 칸 이름 - 양식과 같은 말(ORB-363 J2). 서버 slotLabels 보다 먼저 쓴다(서버가 instructions 를 원어로 줄 때가 있었다). */
 const DRAFT_LABEL: Readonly<Record<string, string>> = { name: "이름", title: "직함", role: "역할", instructions: "지침" };
 
-/** 두뇌 화면으로 가는 단추 — 두뇌 0개일 때 입구 줄 맨 앞(ORB-320 10). */
+/** 두뇌 화면으로 가는 버튼 - 두뇌 0개일 때 입구 줄 맨 앞(ORB-320 10). */
 function BrainLinkButton() {
   return (
     <Button asChild size="sm">
@@ -111,7 +111,7 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
             <dl className="grid min-w-0 gap-3 text-sm">
               {Object.entries({ name: session.draft.name, title: session.draft.title, role: session.draft.role, instructions: session.draft.instructions }).map(([key, value]) => (
                 <div key={key} className="min-w-0 space-y-1">
-                  {/* 칸 이름은 양식과 같은 말(ORB-363 J2 — 'instructions' 가 그대로 보였다) */}
+                  {/* 칸 이름은 양식과 같은 말(ORB-363 J2 - 'instructions' 가 그대로 보였다) */}
                   <dt className="text-xs font-medium text-muted-foreground">{DRAFT_LABEL[key] ?? session.slotLabels[key] ?? key}</dt>
                   <dd className="[overflow-wrap:anywhere]">
                     {key === "role" && typeof value === "string" && Object.hasOwn(ROLE, value) ? (
@@ -168,7 +168,7 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
                 size="sm"
                 variant="outline"
                 onAct={async () => {
-                  // #196 R1·R2: 누르는 순간 목록을 다시 읽고, createOnly 로 만든다 — 같은 이름이면 서버가 409 로 거절하고 기존 두뇌는 그대로.
+                  // #196 R1·R2: 누르는 순간 목록을 다시 읽고, createOnly 로 만든다 - 같은 이름이면 서버가 409 로 거절하고 기존 두뇌는 그대로.
                   const fresh = await get<unknown>("/api/brains").catch(() => null);
                   const plan = connectBody("claude-code", taken, fresh);
                   if ("error" in plan) throw new Error(plan.error);
@@ -211,8 +211,8 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
       data-testid="agent-builder"
       onSubmit={(e) => e.preventDefault()}
     >
-      {/* 두뇌 칸 글(종류·로그인·모델)이 길어 반 칸이면 잘린다 — 두 칸을 위아래로(ORB-248) */}
-      {/* 칸은 Field: 이름은 위, 도움말은 아래(ORB-363 H4). 고르는 줄에는 모델 이름만 — 종류·로그인·모델은 칸 아래 한 줄(잘리던 것, J2 Minor) */}
+      {/* 두뇌 칸 글(종류·로그인·모델)이 길어 반 칸이면 잘린다 - 두 칸을 위아래로(ORB-248) */}
+      {/* 칸은 Field: 이름은 위, 도움말은 아래(ORB-363 H4). 고르는 줄에는 모델 이름만 - 종류·로그인·모델은 칸 아래 한 줄(잘리던 것, J2 Minor) */}
       <div className="grid gap-3">
         <Field label="대화할 모델" htmlFor="builder-brain" required help={<>{pickedBrain && <>{clarifyBrainText(pickedBrain, brainKindText, (x) => authChip(x).text)} · </>}도구를 끄고 대화만 해요. 에이전트가 일할 모델은 저장할 때 따로 골라요.</>}>
           <NativeSelect {...fieldAria("builder-brain", { help: true, required: true })} value={picked} onChange={(e) => setBrain(e.target.value)} className="w-full">
@@ -238,8 +238,8 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
       <Field label="어떤 에이전트가 필요한가요?" htmlFor="builder-text" required help="필요한 것만 되물어요(최대 20번). 비밀번호·토큰은 적지 마세요 - 적어도 가려서 저장해요.">
         <Textarea {...fieldAria("builder-text", { help: true, required: true })} rows={4} value={text} onChange={(e) => setText(e.target.value)} placeholder="예: 가게 주문 문의를 정리하고, 환불은 직접 하지 않고, 하루에 한 번 요약해 주는 에이전트" />
       </Field>
-      {/* '양식으로 직접'은 창 위 탭에 이미 있다 — 여기서 또 보이지 않는다(ORB-248) */}
-      {/* 꺼진 이유는 단추 아래 오른쪽 — 같은 창 「양식으로 직접」 탭과 같은 FormActions(ORB-325 7) */}
+      {/* '양식으로 직접'은 창 위 탭에 이미 있다 - 여기서 또 보이지 않는다(ORB-248) */}
+      {/* 꺼진 이유는 버튼 아래 오른쪽 - 같은 창 「양식으로 직접」 탭과 같은 FormActions(ORB-325 7) */}
       <FormActions>
         <ActionButton className="px-5" disabled={text.trim() === "" || picked === ""} disabledReason={text.trim() === "" ? "어떤 에이전트가 필요한지 적으면 시작할 수 있어요" : "대화할 모델을 골라 주세요"} onAct={async () => { clearChatReturn(); return take(await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text })); }}>
           <MessageCircleQuestion aria-hidden="true" />

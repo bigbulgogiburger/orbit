@@ -4,7 +4,7 @@
 > 갱신 트리거: 판정·유효기간 규칙이 바뀔 때, Codex 검토가 새 반례를 찾았을 때, 확정 결정(이슈 상태·decisions.md)이 바뀔 때
 
 - 스캔 경로: `src/contract/*.ts`, `test/contract/*.test.ts`·`helpers.ts`·`fixtures/*.json`, `docs/contract-v0.md`(사람용 해설), `docs/ORB-2·11-dev-guide.md`
-- 판정을 부르는 쪽: `runner/status.ts`·`review-status.ts`(`judgeEvidence`·`freshnessOf`), `merge/gate.ts`(`judgeMergeGate`) — 계약은 아무것도 import 하지 않는다
+- 판정을 부르는 쪽: `runner/status.ts`·`review-status.ts`(`judgeEvidence`·`freshnessOf`), `merge/gate.ts`(`judgeMergeGate`) - 계약은 아무것도 import 하지 않는다
 
 ## 목차
 1. 확정 결정 5건 · 2. 이름표 · 3. 유효기간 · 4. 도장 규칙 · 5. 승인·거절 · 6. 검사기 · 7. NEVER
@@ -30,11 +30,11 @@
 | 사람 검토·결정 답 | patch-id, 정책 fingerprint, 카드 버전 + **base 가 그대로면 tree 도** | `STALE_PATCH` / `STALE_POLICY` / `STALE_CARD` / `STALE_TREE` |
 
 - 순서: 저장소 다름(`sameRepo` = rootCommit **와** localName) → `STALE_TREE`, 비교값에 `"unknown"` → `STALE_UNKNOWN`, 그 뒤 표 순서
-- 사람 승인이 patch-id 로 이어지는 건 **base 가 움직였을 때뿐**(`approvalPairs`). patch-id 는 `git patch-id --verbatim` — 기본 모드는 공백을 지워 Python 들여쓰기 변경을 같은 변경으로 본다(Codex R1 반례)
+- 사람 승인이 patch-id 로 이어지는 건 **base 가 움직였을 때뿐**(`approvalPairs`). patch-id 는 `git patch-id --verbatim` - 기본 모드는 공백을 지워 Python 들여쓰기 변경을 같은 변경으로 본다(Codex R1 반례)
 - `observeHead(change, commit, tree)`: tree 같으면 커밋을 끝으로 옮겨 붙이고(A→B→A 면 A 가 최신), 다르면 head 를 새로 잡는다. 원본 불변
 
 ## 4. 도장 규칙 (`src/contract/judge.ts`)
-초록 승격 금지 9종 — 하나라도 걸리면 `HOLD`:
+초록 승격 금지 9종 - 하나라도 걸리면 `HOLD`:
 | # | HoldReason | 조건 |
 |---|-----------|------|
 | ① | `NO_EVIDENCE` | 필수 scope 의 검사 없음, `result ≠ passed`, `requiredScopes` 비어 있음 |
@@ -50,7 +50,7 @@
 그 밖: `AI_REVIEW_FAILED` `REQUIRED_FINDING_OPEN` `REJECTED` `RECHECK_REQUIRED` `TARGET_MOVED`(`expectedTargetOid ≠ current.baseCommit`) `NO_REVIEW` `NO_APPROVAL`.
 PASS = 필수 검사 전부 통과 + (성공·유효 AI 리뷰 또는 유효 사람 검토) + 필수 지적 해결 + 유효 승인 + 이유 0개.
 ```ts
-// src/contract/judge.ts — D7 위반 주입이 이 "HOLD" 를 "PASS" 로 바꿔 불변식 테스트가 깨지는지 본다
+// src/contract/judge.ts - D7 위반 주입이 이 "HOLD" 를 "PASS" 로 바꿔 불변식 테스트가 깨지는지 본다
 function verdictOf(found: ReadonlySet<HoldReason>): Verdict {
   let verdict: Verdict["verdict"] = "HOLD";
   if (found.size === 0) verdict = "PASS";
@@ -71,6 +71,6 @@ function verdictOf(found: ReadonlySet<HoldReason>): Verdict {
 
 ## 7. NEVER
 - NEVER 판정 기본값을 PASS 로, 또는 `"unknown"` 을 통과로 해석
-- NEVER 시각만 보고 최신 기록을 고르기(신원·유효성 먼저) — R2 BLOCKER 재발
-- NEVER 답·기록이 스스로 선언한 값(카드 버전 등)을 기준으로 쓰기 — 발급 기록에서 읽는다
+- NEVER 시각만 보고 최신 기록을 고르기(신원·유효성 먼저) - R2 BLOCKER 재발
+- NEVER 답·기록이 스스로 선언한 값(카드 버전 등)을 기준으로 쓰기 - 발급 기록에서 읽는다
 - NEVER 결정 5 예외(patch-id 로 승인 유지)를 base 가 안 움직인 경우까지 넓히기

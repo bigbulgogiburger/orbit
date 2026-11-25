@@ -10,7 +10,7 @@ import { mustHold, noToolChat, noToolChatRefusal } from "./types.ts";
 
 function diagnosisBrain(app: App, agentId: string) {
   const p = getBrain(app, getAgent(app, agentId).brain);
-  // ORB-234: 증명 대신 "바꿀 수 없게" — 읽기 전용·noTools·빈 임시 폴더로 돌리고, 도구 흔적이 오면 결과를 버린다(아래 usedTools).
+  // ORB-234: 증명 대신 "바꿀 수 없게" - 읽기 전용·noTools·빈 임시 폴더로 돌리고, 도구 흔적이 오면 결과를 버린다(아래 usedTools).
   if (!noToolChat(p)) throw new OrbitError("HOLD", noToolChatRefusal("진단"));
   return p;
 }

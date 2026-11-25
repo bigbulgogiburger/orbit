@@ -1,4 +1,4 @@
-// 조직 시험 도우미 — 메모리 DB 앱(데몬처럼 표를 먼저 만든다)·멈춘 시계·오류 코드 검사. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 조직 시험 도우미 - 메모리 DB 앱(데몬처럼 표를 먼저 만든다)·멈춘 시계·오류 코드 검사. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
 import assert from "node:assert/strict";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -23,7 +23,7 @@ export function clock(start = "2026-10-13T09:00:00.000Z"): Clock {
   };
 }
 
-/** home 을 쓰지 않는 시험용 자리(쓰면 안 된다 — 저장소 승인 시험은 임시 home 을 따로 준다). */
+/** home 을 쓰지 않는 시험용 자리(쓰면 안 된다 - 저장소 승인 시험은 임시 home 을 따로 준다). */
 export const NO_HOME = join(tmpdir(), "orbit-org-test-no-home-never-written");
 
 /** 데몬의 bootstrap 처럼 감사·조직·run·이벤트 표를 tx 밖에서 먼저 만든 앱. db 를 주면 같은 DB 를 쓰는 두 번째 앱(다른 bootId)이다. */
@@ -49,7 +49,7 @@ export function throwsCode(fn: () => unknown, code: ErrorCode, label = ""): void
   );
 }
 
-/** throwsCode 의 비동기 판 — 약속이 OrbitError(그 code)로 거절돼야 한다. */
+/** throwsCode 의 비동기 판 - 약속이 OrbitError(그 code)로 거절돼야 한다. */
 export async function rejectsCode(fn: () => Promise<unknown>, code: ErrorCode, label = ""): Promise<void> {
   await assert.rejects(
     fn,

@@ -1,4 +1,4 @@
-// 원격 push R5 — 가장자리 2건: (F1) git-lfs 가 읽는 비정규 포인터도 포인터로 본다(넉넉하게, 거절 쪽) · (F2) 로컬 경로 판정은 플랫폼에 따라(POSIX 의 c:/x 는 scp 꼴 원격).
+// 원격 push R5 - 가장자리 2건: (F1) git-lfs 가 읽는 비정규 포인터도 포인터로 본다(넉넉하게, 거절 쪽) · (F2) 로컬 경로 판정은 플랫폼에 따라(POSIX 의 c:/x 는 scp 꼴 원격).
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { IDENTITY } from "./helpers.ts";
 
 const OIDLINE = `oid sha256:${"c".repeat(64)}`;
 const V1 = "version https://git-lfs.github.com/spec/v1";
-/** git-lfs 가 읽는 포인터 변형들 — 정규형과 비정규형. */
+/** git-lfs 가 읽는 포인터 변형들 - 정규형과 비정규형. */
 const VARIANTS: Record<string, string> = {
   정규형: `${V1}\n${OIDLINE}\nsize 12\n`,
   "앞 빈 줄": `\n${V1}\n${OIDLINE}\nsize 12\n`,
@@ -37,7 +37,7 @@ test("ORB-199-R5 F1 비정규 포인터: git-lfs 가 포인터로 읽는 변형(
       if (r.status === 0) accepted.push(name);
     }
   }
-  // git-lfs 가 포인터로 읽는 것은 모두 우리도 포인터로 본다(위 단언) — git-lfs 가 이 PC 에 있으면 그 목록이 비지 않아야 대조가 의미 있다.
+  // git-lfs 가 포인터로 읽는 것은 모두 우리도 포인터로 본다(위 단언) - git-lfs 가 이 PC 에 있으면 그 목록이 비지 않아야 대조가 의미 있다.
   if (lfs) assert.ok(accepted.includes("정규형") && accepted.length >= 2, `git-lfs 대조가 의미 없다: ${accepted.join(",")}`);
   // 포인터가 아닌 것
   assert.equal(isLfsPointer(Buffer.from("hello\nworld\n")), false);
@@ -77,7 +77,7 @@ test("ORB-199-R5 F2 플랫폼별 로컬 경로: POSIX 의 C:/x/r.git 은 원격(
       assert.equal(pinLocalPath(u, platform === "win32" ? "C:\\w" : "/w", platform), u);
     }
   }
-  // \\ 는 Windows 에서만 경로 구분자 — POSIX 에서는 이름 글자라 첫 '/' 앞의 ':' 로 scp 꼴이 된다(git 과 같음).
+  // \\ 는 Windows 에서만 경로 구분자 - POSIX 에서는 이름 글자라 첫 '/' 앞의 ':' 로 scp 꼴이 된다(git 과 같음).
   assert.equal(isLocalPath("a\\b:c.git", "win32"), true);
   assert.equal(isLocalPath("a\\b:c.git", "posix"), false);
   // 드라이브 상대 경로(C:x)는 Windows 에서만 따로 거절 대상, POSIX 에서는 scp 꼴 원격.

@@ -1,4 +1,4 @@
-// 배송 시험 — 로컬 모의 서버(포트 0)로 webhook·Slack 을 보낸다.
+// 배송 시험 - 로컬 모의 서버(포트 0)로 webhook·Slack 을 보낸다.
 // 확인: webhook 서명(HMAC-SHA256)·본문 모양, 시간 초과 → ambiguous 이고 다시 보내지 않음, 4xx → refused, 5xx·연결 거부 → failed,
 // 비밀 환경변수 없음 → failed(보내지 않음), 비밀 값이 DB·감사·로그·보낸 본문에 없음, 주의력 상한을 넘으면 묶음(하루 한 통), 긴급은 상한 밖.
 import assert from "node:assert/strict";
@@ -27,7 +27,7 @@ function world(env: Record<string, string> = {}, start = new Date("2026-10-14T09
   return { app, c, owner };
 }
 
-/** 창구가 꺼진 채로 알림을 만든다(자동 배송기가 손대지 않게) — 시험이 deliverToChannel 을 직접 부른다. */
+/** 창구가 꺼진 채로 알림을 만든다(자동 배송기가 손대지 않게) - 시험이 deliverToChannel 을 직접 부른다. */
 function note(app: App, title: string, o: { severity?: Severity; body?: string; ref?: string } = {}): Notification {
   return notify(app, { kind: "test.note", title, severity: o.severity ?? "info", body: o.body, ref: o.ref, dedupeKey: `t-${++seq}` }).notification;
 }
@@ -175,7 +175,7 @@ test("reject: 비밀 값은 DB·감사·로그·보낸 본문·배송 기록 어
     console.error = origError;
   }
   const sentBodies = m.hits.map((h) => h.body).join("\n");
-  // 알림 원문(notifications)은 notify 를 부른 쪽이 남긴 입력이라 빼고 본다 — 창구가 만든 칸(창구·배송 기록·버튼 토큰·예산·감사)에 비밀이 없어야 한다.
+  // 알림 원문(notifications)은 notify 를 부른 쪽이 남긴 입력이라 빼고 본다 - 창구가 만든 칸(창구·배송 기록·버튼 토큰·예산·감사)에 비밀이 없어야 한다.
   const dump = dumpDb(app, ["notifications"]);
   const auditText = JSON.stringify(listAudit(app, { limit: 1000 }));
   // 보낸 본문: 값 그대로 섞여 든 비밀(Slack 은 주소 전체가 비밀 값)은 가린다

@@ -1,4 +1,4 @@
-// TAP 요약을 직접 읽는다 — 종료 코드 0 을 성공으로 치지 않기 위해서다.
+// TAP 요약을 직접 읽는다 - 종료 코드 0 을 성공으로 치지 않기 위해서다.
 // node:test 의 요약: `# tests N` = pass + fail + cancelled + skipped + todo (실측).
 import type { ReportCounts } from "../contract/types.ts";
 
@@ -7,7 +7,7 @@ export type TapResult = { parsed: true; counts: ReportCounts } | { parsed: false
 const KEYS = ["tests", "pass", "fail", "cancelled", "skipped", "todo"] as const;
 
 export function parseTap(text: string): TapResult {
-  // `npm test` 같은 실행기는 TAP 앞에 안내 줄(`> test`)을 찍는다 — 첫 `TAP version N` 줄부터 읽는다.
+  // `npm test` 같은 실행기는 TAP 앞에 안내 줄(`> test`)을 찍는다 - 첫 `TAP version N` 줄부터 읽는다.
   const all = text.split(/\r?\n/);
   const start = all.findIndex((l) => /^TAP version \d+\s*$/.test(l));
   if (start === -1) return { parsed: false, reason: "TAP 머리 줄이 없어요" };

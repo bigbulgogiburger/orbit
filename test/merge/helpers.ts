@@ -1,4 +1,4 @@
-// 머지 게이트 시험 도우미 — 정책·검사·가짜 AI 리뷰가 갖춰진 실제 임시 저장소(main = base, feat = head 를 체크아웃)를 프로젝트에 붙인다.
+// 머지 게이트 시험 도우미 - 정책·검사·가짜 AI 리뷰가 갖춰진 실제 임시 저장소(main = base, feat = head 를 체크아웃)를 프로젝트에 붙인다.
 // (*.test.ts 가 아니라서 테스트로 돌지 않는다. 임시 폴더는 러너 도우미가 만들고 web 도우미의 cleanup 이 지운다.)
 import assert from "node:assert/strict";
 import { type ErrorCode, OrbitError } from "../../src/core/errors.ts";
@@ -46,7 +46,7 @@ export async function decide(w: World, answer: "approve" | "reject" | "hold" = "
 
 export const oidOf = (dir: string, rev: string): string => git(dir, ["rev-parse", rev]).trim();
 
-/** main 을 작업 폴더를 건드리지 않고 한 커밋 앞으로(내용은 그대로) — "대상 가지가 그 사이 움직임". */
+/** main 을 작업 폴더를 건드리지 않고 한 커밋 앞으로(내용은 그대로) - "대상 가지가 그 사이 움직임". */
 export function moveMain(dir: string): string {
   const tip = oidOf(dir, "refs/heads/main");
   const c = git(dir, ["commit-tree", `${tip}^{tree}`, "-p", tip, "-m", "moved"], { configs: IDENTITY }).trim();

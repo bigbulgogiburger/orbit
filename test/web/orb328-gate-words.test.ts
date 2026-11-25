@@ -1,4 +1,4 @@
-// ORB-328 — UAT46 머지 게이트 말 엇갈림: 합칠 것이 없는데 「병합」 이유가 '보류 이유를 풀어 주세요' · 대상 가지 움직임을 세 번 말함 ·
+// ORB-328 - UAT46 머지 게이트 말 엇갈림: 합칠 것이 없는데 「병합」 이유가 '보류 이유를 풀어 주세요' · 대상 가지 움직임을 세 번 말함 ·
 // '다른 변경 카드' 설명과 실제(같은 tree·다른 base) · 빈 '카드 버전' 칸. 고친 것을 되돌리면 이 단언들이 실패한다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -35,7 +35,7 @@ function text(n: unknown): string {
   return typeof n === "object" ? text((n as N).children) : String(n);
 }
 
-/** 머지 게이트 칸을 React 없이 그린다(orb253 과 같은 틀) — over 로 판정 모양을 바꾼다. */
+/** 머지 게이트 칸을 React 없이 그린다(orb253 과 같은 틀) - over 로 판정 모양을 바꾼다. */
 function renderGate(over: Record<string, unknown>, evCheck: Record<string, unknown> = { state: "STALE", label: "", receiptId: "r" }) {
   const module = { exports: {} as Record<string, any> };
   const names = new Proxy({}, { get: (_t, k) => String(k) });
@@ -83,7 +83,7 @@ test("ORB-328 1~4 합칠 것이 없는 변경: 꺼진 「merge」 이유는 '합
   assert.ok(actionRow);
   assert.deepEqual(nodes(actionRow).filter((n) => n.props["data-testid"] === "merge-off").map(text), [checkHelp.nothingMergeText("main")]);
   assert.equal(text(nothing).includes("다른 작업 폴더에 열려 있어요"), false, "합칠 것이 없는데 'merge 하면 그 폴더도 맞춰요'");
-  // 보통 보류는 그대로 — 풀어야 할 이유가 있다
+  // 보통 보류는 그대로 - 풀어야 할 이유가 있다
   const hold = renderGate({});
   assert.equal(text(byId(hold, "merge-off")), checkHelp.MERGE_OFF_TEXT);
   assert.ok(text(hold).includes("다른 작업 폴더에 열려 있어요"), "보통 보류에서는 체크아웃 안내가 남는다");
@@ -113,7 +113,7 @@ test("ORB-328 5·6 대상 branch 움직임: TARGET_MOVED 도 같은 한 문장 -
   assert.equal(nodes(why).some((n) => n.type === "CHECK-FIX"), false, "같은 tree 를 다시 검사할 뿐인 「검사 실행」");
   const step = byId(tree, "target-moved-step")!;
   assert.match(text(step), /git merge main/);
-  // 단추가 있는 줄에는 명령 줄을 붙이지 않는다
+  // 버튼이 있는 줄에는 명령 줄을 붙이지 않는다
   assert.equal(byId(renderGate({}), "target-moved-step"), undefined);
 });
 

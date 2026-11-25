@@ -1,4 +1,4 @@
-// ORB-240 — 만든 뒤에도 리드의 '스스로 집기·바로 시작'을 켤 수 있다: 화면 스위치(리드에게만, 권한 없으면 꺼짐+이유) → 서버 PATCH → 다음 하트비트에 착수 카드.
+// ORB-240 - 만든 뒤에도 리드의 '스스로 집기·바로 시작'을 켤 수 있다: 화면 스위치(리드에게만, 권한 없으면 꺼짐+이유) → 서버 PATCH → 다음 하트비트에 착수 카드.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
@@ -45,13 +45,13 @@ test("ORB-240 only people who may manage the agent can flip it - a viewer gets 4
   const r = await o.patch(`/api/agents/${lead.id}`, { version: lead.version, autoPickup: true });
   assert.equal(r.status, 200);
   assert.equal((r.json as Agent).autoPickup, true);
-  // 낡은 판으로 보내면 덮지 않는다 — 화면은 "새로 읽기".
+  // 낡은 판으로 보내면 덮지 않는다 - 화면은 "새로 읽기".
   assert.equal((await o.patch(`/api/agents/${lead.id}`, { version: lead.version, autoStart: true })).status, 409);
 });
 
 test("ORB-240 the agent page has the two switches for leads only, PATCHes with the version, keeps start behind pickup and shows why when locked", () => {
   const src = readFileSync(new URL("../../ui/src/pages/org.tsx", import.meta.url), "utf8");
-  assert.match(src, /\{lead && <PickupSwitches key=\{`pickup:\$\{a\.id\}:\$\{a\.version\}`\} agent=\{a\} canManage=\{q\.data\.canManageLook && a\.status !== "retired"\}/); // 이름표 접두 — ORB-288
+  assert.match(src, /\{lead && <PickupSwitches key=\{`pickup:\$\{a\.id\}:\$\{a\.version\}`\} agent=\{a\} canManage=\{q\.data\.canManageLook && a\.status !== "retired"\}/); // 이름표 접두 - ORB-288
   assert.match(src, /await api\("PATCH", `\/api\/agents\/\$\{enc\(agent\.id\)\}`, \{ version: agent\.version, \.\.\.patch \}\);/);
   assert.match(src, /flip: \(v\) => void save\(v \? \{ autoPickup: true \} : \{ autoPickup: false, autoStart: false \}/, "스스로 집기를 꺼도 바로 시작이 남는다");
   assert.match(src, /disabled: why !== null \|\| busy \|\| \(!agent\.autoPickup && !agent\.autoStart\)/, "스스로 집기 없이 바로 시작을 켤 수 있다");
@@ -67,12 +67,12 @@ test("ORB-240 Codex r1·r2 - a switch save (version bump) keeps unsaved instruct
   assert.match(src, /<InstructionsEditor key=\{a\.id\} agent=\{a\} refresh=\{refresh\} \/>/, "편집기가 판마다 다시 그려져 쓰던 글이 사라진다");
   assert.match(src, /const next = syncInstructions\(\{ base, text \}, server\);/);
   assert.match(src, /disabled=\{!dirty \|\| left < 0 \|\| conflict\}/, "지침이 바뀐 걸 알고도 덮어쓸 수 있다");
-  // 스위치 저장 — 판만 올라가고 지침은 그대로: 쓰던 글 유지, 충돌 아님.
+  // 스위치 저장 - 판만 올라가고 지침은 그대로: 쓰던 글 유지, 충돌 아님.
   assert.deepEqual(syncInstructions({ base: "A", text: "A 고치는 중" }, "A"), { base: "A", text: "A 고치는 중", conflict: false });
-  // 내 지침 저장 성공 — 서버 글 = 화면 글: 충돌 아님, 다음 편집·저장 가능.
+  // 내 지침 저장 성공 - 서버 글 = 화면 글: 충돌 아님, 다음 편집·저장 가능.
   assert.deepEqual(syncInstructions({ base: "A", text: "B" }, "B"), { base: "B", text: "B", conflict: false });
-  // 남이 바꿈 · 나는 안 고침 — 새 글을 받는다.
+  // 남이 바꿈 · 나는 안 고침 - 새 글을 받는다.
   assert.deepEqual(syncInstructions({ base: "A", text: "A" }, "C"), { base: "C", text: "C", conflict: false });
-  // 남이 바꿈 · 나는 쓰는 중 — 덮지 않고 충돌.
+  // 남이 바꿈 · 나는 쓰는 중 - 덮지 않고 충돌.
   assert.deepEqual(syncInstructions({ base: "A", text: "B" }, "C"), { base: "C", text: "B", conflict: true });
 });

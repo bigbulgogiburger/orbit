@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 터미널 첫 실행 기록 — node bin/cli-capture.mjs <홈(등록됨·비어 있음)> <결과 이름>
+// 터미널 첫 실행 기록 - node bin/cli-capture.mjs <홈(등록됨·비어 있음)> <결과 이름>
 // 설치 뒤 처음 치는 명령의 출력을 모은다. 로그인 링크와 로컬 경로는 가린다. 결과: runs/cli/<결과 이름>.json · .txt
 import { BIN, ROOT, getHome, homeDir } from "./lib.mjs";
 import { maskLocalPaths } from "./redact.mjs";

@@ -31,13 +31,13 @@ export * from "./template-card.ts";
 export * from "./template-verify.ts";
 export * from "./cli-guide.ts";
 
-/** 모두 멈춤(ESTOP)으로 막힌 읽기(ORB-259) — 못 읽음이 아니라 멈춤. 못 읽음 알림을 보내지 않는다. */
+/** 모두 멈춤(ESTOP)으로 막힌 읽기(ORB-259) - 못 읽음이 아니라 멈춤. 못 읽음 알림을 보내지 않는다. */
 export const STOPPED_TEXT = "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.";
-/** 입장 검사 거절 — 코드를 detail 에 실어 ESTOP 을 '멈춤'으로 나눈다. */
+/** 입장 검사 거절 - 코드를 detail 에 실어 ESTOP 을 '멈춤'으로 나눈다. */
 const refused = (a: { code: string; reason: string }): OrbitError => new OrbitError("HOLD", `${a.code}: ${a.reason}`, { admission: a.code });
-/** 알림 제목이 이미 '…: 못 읽음' 이라 본문 앞머리 '못 읽음 — ' 는 떼고 이유만(ORB-329 7 — 홈 경보·실행 줄의 ORB-317 과 같은 꼴). 원천의 problem 원문은 그대로. */
+/** 알림 제목이 이미 '…: 못 읽음' 이라 본문 앞머리 '못 읽음 - ' 는 떼고 이유만(ORB-329 7 - 홈 경보·실행 줄의 ORB-317 과 같은 꼴). 원천의 problem 원문은 그대로. */
 export const unreadableBody = (message: string): string => message.replace(/^못 읽음 [—-] /, ""); // GUARD:orb329-unreadable-body
-/** 던진 곳이 붙인 다음 길(ORB-367) — 표지가 없거나 모르는 값이면 null(화면은 글 그대로 + 다시 읽기만). */
+/** 던진 곳이 붙인 다음 길(ORB-367) - 표지가 없거나 모르는 값이면 null(화면은 글 그대로 + 다시 읽기만). */
 export function problemNextOf(e: unknown): ProblemNext | null {
   if (e instanceof CliProblemError) return null; // CLI 안내(설치·로그인·키)는 problemCode 가 따로 말한다
   const next = e instanceof OrbitError ? e.detail.next : undefined;
@@ -55,7 +55,7 @@ function unreadable(app: App, s: Source, message: string, code: CliProblemCode |
   notify(app, { projectId: s.projectId, kind: "observe.unreadable", severity: "warn", title: `${s.name}: 못 읽음`, body: unreadableBody(message), ref: "#/observe", dedupeKey: `observe:${s.id}:${hash(message)}:${s.lastReadAt ?? "new"}` });
   return current;
 }
-/** 두뇌 없는 읽기의 비용 상태(ORB-223) — SSH 는 쓴 것 없음(0 이 확실), 클라우드 읽기는 클라우드 쪽 요금을 모른다(D-025). 실패해도 같다. */
+/** 두뇌 없는 읽기의 비용 상태(ORB-223) - SSH 는 쓴 것 없음(0 이 확실), 클라우드 읽기는 클라우드 쪽 요금을 모른다(D-025). 실패해도 같다. */
 const priceOf = (s: Source): "none" | "unpriced" => (s.connection.kind === "ssh" ? "none" : "unpriced");
 /** 미확인 서버는 지문을 보여 주고 멈춘다. 사람이 본 지문(또는 미리 받은 지문)이 맞아야 읽는다. */
 export async function connectSource(app: App, id: string, personId: string, input: Record<string, unknown>): Promise<Source & { readResult?: ReadResult }> {
@@ -118,7 +118,7 @@ export function finishSshSource(app: App, id: string, personId: string) {
   owner(app, personId);
   return trackSshProgress(app, id, personId, onStep => readSource(app, id, false, "human", undefined, onStep));
 }
-/** 읽은 뒤의 소스 — 끝까지 읽은 정기·지금 읽기(probe 아님)에만 readResult 를 붙인다. 실패·probe·이미 읽는 중에는 없다(모르는 수를 0 으로 말하지 않는다). */
+/** 읽은 뒤의 소스 - 끝까지 읽은 정기·지금 읽기(probe 아님)에만 readResult 를 붙인다. 실패·probe·이미 읽는 중에는 없다(모르는 수를 0 으로 말하지 않는다). */
 export async function readSource(app: App, id: string, probe = false, trigger: "human" | "auto" = "human", sshProbe?: SshProbe,
   finishSetup?: (step: FinishStep) => void): Promise<Source & { readResult?: ReadResult }> {
   const s = getSource(app, id);
@@ -256,7 +256,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     default: throw new OrbitError("HOLD", "모르는 소스 종류");
     }
     const created: { workId: string; count: number; metric?: boolean }[] = [];
-    // 읽기 결과 수(ORB-367) — 줄 수가 아니라 서로 다른 이슈 수. 겹침(다른 소스가 이미 센 줄)은 세지 않는다.
+    // 읽기 결과 수(ORB-367) - 줄 수가 아니라 서로 다른 이슈 수. 겹침(다른 소스가 이미 센 줄)은 세지 않는다.
     const madeIds = new Set<string>(); const addedIds = new Set<string>();
     const tally = (c: { incident: { workItemId: string }; created: boolean; counted: boolean }): void => {
       if (c.created) madeIds.add(c.incident.workItemId); else if (c.counted) addedIds.add(c.incident.workItemId);
@@ -305,7 +305,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     }
     const current = getSource(app, id);
     const at = app.now().toISOString();
-    // 확인(probe)은 연결만 본다 — 에러를 모으지 않으니 '마지막으로 읽은 때'·정기 읽기 일정을 바꾸지 않는다(ORB-259).
+    // 확인(probe)은 연결만 본다 - 에러를 모으지 않으니 '마지막으로 읽은 때'·정기 읽기 일정을 바꾸지 않는다(ORB-259).
     if (probe) current.lastProbeAt = at;
     else { current.cursor = s.cursor; current.lastReadAt = at; current.lastAttemptAt = s.lastAttemptAt; }
     current.status = "ok"; current.problem = null; current.problemCode = null; current.problemNext = null;
@@ -370,7 +370,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       reason: "metrics-host-changed", next: "host-changed", created: madeIds.size, updated, issueIds: issueIds(),
     });
     if (probe || metricFailed) return result;
-    // more: 밀린 로그를 따라잡는 중이거나 CloudWatch 의 다음 쪽이 남았다 — 이번 범위에 없다고 "새 에러 없음"이라 말하지 않게.
+    // more: 밀린 로그를 따라잡는 중이거나 CloudWatch 의 다음 쪽이 남았다 - 이번 범위에 없다고 "새 에러 없음"이라 말하지 않게.
     const lines = s.connection.kind === "ssh" && s.connection.log.kind === "tail" ? s.connection.log.lines : undefined;
     return { ...result, readResult: { created: madeIds.size, updated, issueIds: issueIds(), more: catchingUp || !!result.cursor.token, ...(lines === undefined ? {} : { lines }) } };
   } catch (e) {
@@ -417,9 +417,9 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     if (runId !== null) run(app.db, "UPDATE observe_sources SET busy_run = NULL WHERE id = ? AND busy_run = ?", id, runId);
   }
 }
-/** 서버 지문을 아직 확인하지 않은 ssh 원천(ORB-292 S50) — 정기 읽기를 돌리면 '못 읽음' 거짓 경보만 남는다. 사람이 지문을 확인하면 다음 틱부터 읽는다. */
+/** 서버 지문을 아직 확인하지 않은 ssh 원천(ORB-292 S50) - 정기 읽기를 돌리면 '못 읽음' 거짓 경보만 남는다. 사람이 지문을 확인하면 다음 틱부터 읽는다. */
 const awaitingHostKey = (s: Source): boolean => s.connection.kind === "ssh" && !s.hostKey;
-/** 다음 정기 읽기 시각(ORB-259·346) — 마지막 시도 + intervalOf. 정기 읽기 대상이 아니면 null. */
+/** 다음 정기 읽기 시각(ORB-259·346) - 마지막 시도 + intervalOf. 정기 읽기 대상이 아니면 null. */
 export function nextReadAt(app: App, s: Source): string | null {
   if (s.setupPending || awaitingHostKey(s)) return null;
   if (s.connection.kind === "cli-template" && !one(app.db, "SELECT 1 FROM observe_templates WHERE source_id = ? AND status = 'enabled'", s.id)) return null;

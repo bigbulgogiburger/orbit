@@ -1,4 +1,4 @@
-// 모니터링 소스 추가 창의 로그 읽기 칸 아래 — 서버에서 실제로 돌 명령과 서비스 이름 찾는 법(#340).
+// 모니터링 소스 추가 창의 로그 읽기 칸 아래 - 서버에서 실제로 돌 명령과 서비스 이름 찾는 법(#340).
 import { logCommandSample, SERVICE_LIST_COMMAND } from "@/lib/observe";
 
 export function LogCommandHint({ log, target, lines }: { log: string; target: string; lines: string }) {

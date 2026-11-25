@@ -1,4 +1,4 @@
-// 감사 기록(core/audit) — 덧붙이기만 된다: 이미 쓴 줄을 고치거나 지우거나 덮어쓰는 SQL 은 DB 트리거가 막아야 한다.
+// 감사 기록(core/audit) - 덧붙이기만 된다: 이미 쓴 줄을 고치거나 지우거나 덮어쓰는 SQL 은 DB 트리거가 막아야 한다.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type App, makeApp } from "../../src/core/app.ts";

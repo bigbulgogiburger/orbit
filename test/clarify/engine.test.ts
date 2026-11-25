@@ -1,4 +1,4 @@
-// ORB-197 되묻기 대화의 턴 — 질문·초안·형식 오류 대체·20번 상한·도구 0개·두뇌 종류·점유 풀기.
+// ORB-197 되묻기 대화의 턴 - 질문·초안·형식 오류 대체·20번 상한·도구 0개·두뇌 종류·점유 풀기.
 import type { AgentDraft } from "../../src/clarify/purposes.ts";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -70,7 +70,7 @@ test("ORB-197-engine 쓰레기 답 21번 - 500·무한 반복·점유 없이 20�
   const id = r.session.id;
   let turns = 1;
   while (r.session.status === "open" && turns < 25) {
-    r = await clarifyTurn(w.app, id, "???", w.actor); // 이름 칸 검사에 걸리는 답 — 칸이 계속 빈다
+    r = await clarifyTurn(w.app, id, "???", w.actor); // 이름 칸 검사에 걸리는 답 - 칸이 계속 빈다
     turns++;
     assert.ok(r.session.asked <= 20);
     assert.equal(r.session.busy, null);
@@ -223,7 +223,7 @@ test("ORB-197-R1b 개발 모드가 아니면 fake 모델은 어떻게든 저장�
   ensureClarify(prod);
   const before = seen.length;
   const rows = all(prod.db, "SELECT 1 FROM clarify_sessions").length;
-  // 첫 겹: 두뇌 목록이 개발 모드 밖에서 fake 를 숨긴다(그 두뇌가 없어요 — HOLD). 둘째 겹: 엔진의 clarifyKind(아래).
+  // 첫 겹: 두뇌 목록이 개발 모드 밖에서 fake 를 숨긴다(그 두뇌가 없어요 - HOLD). 둘째 겹: 엔진의 clarifyKind(아래).
   await assert.rejects(startClarify(prod, { purpose: "agent", projectId: w.p.id, brain: "builder", text: "x" }, w.actor), isCode("HOLD"));
   assert.throws(() => clarifyBrain(prod, "builder"), isCode("HOLD"));
   // 이름 없이 고를 때도 fake 는 고르지 않는다(claude-code 가 없으면 HOLD)
@@ -234,7 +234,7 @@ test("ORB-197-R1b 개발 모드가 아니면 fake 모델은 어떻게든 저장�
   assert.equal(all(prod.db, "SELECT 1 FROM clarify_sessions").length, rows);
   // 같은 DB 를 개발 모드로 열면 쓸 수 있다(대조)
   assert.equal(clarifyBrain(w.app, "builder").kind, "fake");
-  // 엔진 자신의 검사 — 목록이 어떻게든 fake 프로필을 내주어도 개발 모드 밖이면 고르지 않는다
+  // 엔진 자신의 검사 - 목록이 어떻게든 fake 프로필을 내주어도 개발 모드 밖이면 고르지 않는다
   const fakeProfile = { ...clarifyBrain(w.app, "builder") };
   assert.equal(clarifyKind(prod, fakeProfile), false, "개발 모드 밖에서 fake 를 받았다");
   assert.equal(clarifyKind(w.app, fakeProfile), true);

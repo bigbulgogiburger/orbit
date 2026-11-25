@@ -1,4 +1,4 @@
-// 창구 API 시험(HTTP) — 창구는 이 PC 전체 설정이라 바꾸는 일(추가·수정·삭제·켜기·허용 사용자 매핑·시험 발송)은 전체 owner 만.
+// 창구 API 시험(HTTP) - 창구는 이 PC 전체 설정이라 바꾸는 일(추가·수정·삭제·켜기·허용 사용자 매핑·시험 발송)은 전체 owner 만.
 // 막혀야 하는 것: approver·viewer·다른 프로젝트 owner 의 모든 변경(403, 아무것도 안 바뀜), 비밀 값 같은 secretEnv, 설정 칸에 비밀 넣기,
 // http(s) 아닌 주소·사용자 정보가 든 주소, 메신저 아닌 창구의 허용 사용자. 읽기는 로그인한 사람이면 된다.
 import assert from "node:assert/strict";
@@ -124,7 +124,7 @@ test("reject: 전체 owner 가 아니면 webhook 주소의 경로·쿼리(자격
   const url = "https://hooks.example.test/services/T000/B000/secretpath?token=abc";
   const ch = (await o.post("/api/channels", { kind: "webhook", name: "경로 비밀", config: { url } })).json as ChannelView;
   assert.equal(((await o.get(`/api/channels/${ch.id}`)).json as { config: { url?: string } }).config.url, url, "owner 가 전체 주소를 못 본다");
-  // telegram 의 API 기준 주소(apiBase)도 주소다 — 경로에 비밀을 넣는 프록시가 있다(4단 리뷰 r1).
+  // telegram 의 API 기준 주소(apiBase)도 주소다 - 경로에 비밀을 넣는 프록시가 있다(4단 리뷰 r1).
   const apiBase = "https://tg-proxy.example.test/private-proxy-token-4321";
   const tg = (await o.post("/api/channels", { kind: "telegram", name: "프록시", config: { chatId: "42", apiBase }, secretEnv: "ORBIT_TG_TOKEN" })).json as ChannelView;
   assert.equal(((await o.get(`/api/channels/${tg.id}`)).json as { config: { apiBase?: string } }).config.apiBase, apiBase, "owner 가 전체 API 주소를 못 본다");

@@ -1,6 +1,6 @@
-// 실행 장소의 남은 한계(#41) — ssh 위임 연결을 원격에서. PATH 의 가짜 docker·ssh(fake-exec.mjs)로 처음부터 끝까지.
+// 실행 장소의 남은 한계(#41) - ssh 위임 연결을 원격에서. PATH 의 가짜 docker·ssh(fake-exec.mjs)로 처음부터 끝까지.
 //  · ssh 위임: 두뇌 프로필의 location 이 ssh 장소면 위임이 원격 worktree 에서 두뇌를 돌리고 바뀐 것을 후보 작업공간으로 가져와 후보 커밋·이 PC 검사·카드까지 간다.
-//  · 막혀야 하는 것(reject:): 원격 고장(255)·원격 무응답·원격에 base 없음·패치 상한·두뇌 시간 초과 — 모두 HOLD + 사람이 보는 이유, 후보 커밋·영수증 없음, 원격 worktree 는 지운다.
+//  · 막혀야 하는 것(reject:): 원격 고장(255)·원격 무응답·원격에 base 없음·패치 상한·두뇌 시간 초과 - 모두 HOLD + 사람이 보는 이유, 후보 커밋·영수증 없음, 원격 worktree 는 지운다.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -107,7 +107,7 @@ test("ssh 위임: 모델 프로필의 location 이 ssh 장소면 원격 worktree
   // 원격 두뇌가 쓴 파일이 후보에 들어 있다(원격에서 지시를 받았다).
   const seen = JSON.parse(git(w.local, ["show", `${cand}:seen.json`])) as { stdin: string };
   assert.match(seen.stdin, /MODE=ok/, "지시가 원격 모델까지 가지 않았다");
-  // 검사는 이 PC 후보에서(ssh 는 격리 아님) — 영수증은 후보 커밋을 가리키고 통과.
+  // 검사는 이 PC 후보에서(ssh 는 격리 아님) - 영수증은 후보 커밋을 가리키고 통과.
   const rc = receiptsOf(w.local).find((x) => x.id === (run.refs.receiptIds as string[])[0]);
   assert.equal(rc?.subject.commit, cand);
   assert.equal(rc?.result, "passed");
@@ -122,7 +122,7 @@ test("ssh 위임: 모델 프로필의 location 이 ssh 장소면 원격 worktree
   };
   assert.deepEqual(calls.map(step), ["cat-file", "free?", "worktree", "brain", "add", "diff", "worktree"]);
   for (const c of calls) assert.deepEqual(c.argv.slice(0, 3), ["-o", "BatchMode=yes", "-T"], "BatchMode 없이 ssh 를 불렀다");
-  // 두뇌 단계를 포함한 모든 ssh 가 agent·X11·포트 되돌리기를 끈다 — 원격 두뇌가 이 PC 의 열쇠·포트로 거꾸로 닿지 못하게.
+  // 두뇌 단계를 포함한 모든 ssh 가 agent·X11·포트 되돌리기를 끈다 - 원격 두뇌가 이 PC 의 열쇠·포트로 거꾸로 닿지 못하게.
   for (const c of calls) assert.deepEqual(c.argv.slice(3, 9), ["-o", "ForwardAgent=no", "-o", "ForwardX11=no", "-o", "ClearAllForwardings=yes"], `거꾸로 닿는 길을 끄지 않은 ssh: ${remoteWords(c).slice(0, 2).join(" ")}`);
   assert.ok(calls.some((c) => remoteWords(c).join(" ").startsWith(`env -C ${ROOT}/.orbit-wt/${r.runId} fake-claude`)), "모델이 이 run 의 원격 worktree 에서 돌지 않았다");
   assert.equal(remoteWorktrees(w.remote), 1, "원격 worktree 가 남았다");
@@ -166,7 +166,7 @@ test("reject: ssh 위임 - 원격 변경이 패치 상한을 넘으면 잘린 �
   assert.equal(remoteWorktrees(w.remote), 1, "원격 worktree 가 남았다");
 });
 
-/** runOnSsh 용 — 후보 폴더(이 PC worktree)와 원격 흉내. */
+/** runOnSsh 용 - 후보 폴더(이 PC worktree)와 원격 흉내. */
 function sshCandWorld(o: { hangOn?: string; failOn?: string; hangAfter?: string; lockAfterAdd?: boolean } = {}) {
   const bin = fakeBin(["ssh"]);
   fakeBrainOnPath(bin.dir);
@@ -236,7 +236,7 @@ test("reject: ssh - 원격 worktree 만들기가 장소 고장(시간 초과)으
     assert.equal(n.cleaned, false, "원격 git 이 늦게 만들 수 있는데 깨끗하다고 했다");
     assert.ok(doubt(n.notes) && !n.notes.some((x) => x.includes("있던 것은 지웠어요")), JSON.stringify(n.notes));
 
-    // 만들다 죽은 git 은 worktree 를 잠근 채(initializing) 남긴다 — 그것도 지운다.
+    // 만들다 죽은 git 은 worktree 를 잠근 채(initializing) 남긴다 - 그것도 지운다.
     const half = sshCandWorld({ hangAfter: "add", lockAfterAdd: true });
     const hr = await run(half, worktreeTimeoutSec);
     assert.ok(existsSync(half.ready), "시험 전제: worktree 를 만들고 initializing 잠금을 건 뒤 ssh 가 응답 없이 멈춰야 한다");

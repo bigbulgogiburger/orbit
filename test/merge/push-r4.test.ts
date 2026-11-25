@@ -1,4 +1,4 @@
-// 원격 push 리뷰 델타 3(ORB-199 R4) — 실제 저장소에서 돌 때와 깨끗한 임시 저장소에서 돌 때 달라지는 것(주소·객체 형식·확장)과 LFS 판정의 기준.
+// 원격 push 리뷰 델타 3(ORB-199 R4) - 실제 저장소에서 돌 때와 깨끗한 임시 저장소에서 돌 때 달라지는 것(주소·객체 형식·확장)과 LFS 판정의 기준.
 import assert from "node:assert/strict";
 import fs, { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { syncBuiltinESMExports } from "node:module";
@@ -44,7 +44,7 @@ test("ORB-199-R4 F1 리뷰 재현: core.attributesFile(저장소 밖 속성 파�
   const attrs = join(tmp("orbit-push-attrs-"), "attributes");
   writeFileSync(attrs, "*.bin filter=lfs diff=lfs merge=lfs -text\n");
   git(r.dir, ["config", "core.attributesFile", attrs.replace(/\\/g, "/")]);
-  // git-lfs 가 없어도 같은 결과 — 올라가는 것은 포인터 내용의 blob 이다.
+  // git-lfs 가 없어도 같은 결과 - 올라가는 것은 포인터 내용의 blob 이다.
   writeFileSync(join(r.dir, "big.bin"), POINTER);
   const c1 = r.commit("c1 LFS 파일(.gitattributes 없음)");
   assert.equal(await lfsInUseFor(r.dir, c1, c0), true, "전역 속성 파일로 쓴 LFS 를 놓쳤다");
@@ -66,7 +66,7 @@ test("ORB-199-R4 F1 포인터 모양: 1024 바이트 초과·oid 줄 없음·규
   assert.equal(isLfsPointer(Buffer.from(POINTER.replace("git-lfs.github.com", "hawser.github.com"))), true);
   assert.equal(isLfsPointer(Buffer.from(POINTER + "x".repeat(1100))), false, "1024 초과");
   assert.equal(isLfsPointer(Buffer.from("version https://git-lfs.github.com/spec/v1\nsize 12\n")), false, "oid 줄 없음");
-  // (R5) 첫 줄만 보지 않는다 — 어느 줄이든 규격 줄·oid 줄이 있으면 포인터(잘못 잡는 쪽이 안전, push-r5 참고).
+  // (R5) 첫 줄만 보지 않는다 - 어느 줄이든 규격 줄·oid 줄이 있으면 포인터(잘못 잡는 쪽이 안전, push-r5 참고).
   assert.equal(isLfsPointer(Buffer.from(`hello\n${POINTER}`)), true, "첫 줄이 다른 글이어도 규격 줄이 있으면 포인터로 본다");
   assert.equal(isLfsPointer(Buffer.from(`hello\noid sha256:${"b".repeat(64)}\nsize 1\n`)), false, "규격 줄이 어디에도 없음");
   const r = repo();
@@ -140,7 +140,7 @@ test("ORB-199-R4 F2 로컬 경로 가리기(R5 - 플랫폼을 밝힘): Windows �
   assert.equal(pinLocalPath("../r.git", top, "win32"), win32.resolve(top, "../r.git"));
   assert.equal(pinLocalPath("git@host:r.git", top, "win32"), "git@host:r.git");
   assert.equal(pinLocalPath("C:/x/r.git", top, "win32"), "C:/x/r.git");
-  // 이 PC(기본값) 에서도 같은 규칙 — 기본값은 지금 플랫폼이다.
+  // 이 PC(기본값) 에서도 같은 규칙 - 기본값은 지금 플랫폼이다.
   const here = resolve(tmp("orbit-push-top-"));
   assert.equal(pinLocalPath("../r.git", here), resolve(here, "../r.git"));
 });
@@ -170,7 +170,7 @@ test("ORB-199-R4 F4: 모르는 extensions.* · info/grafts 가 있는 저장소 
   git(w.path, ["config", "--unset", "extensions.orbitUnknownExt"]);
   const info = git(w.path, ["rev-parse", "--git-path", "info"]).trim().replace(/^(?![A-Za-z]:|\/)/, `${w.path}/`);
   mkdirSync(info, { recursive: true });
-  // 실제 부모와 같은 graft 줄 — root commit(저장소 승인 키)은 바뀌지 않고 grafts 파일만 있다(부모를 지우는 graft 는 root 가 바뀌어 저장소 승인에서 먼저 FORBIDDEN).
+  // 실제 부모와 같은 graft 줄 - root commit(저장소 승인 키)은 바뀌지 않고 grafts 파일만 있다(부모를 지우는 graft 는 root 가 바뀌어 저장소 승인에서 먼저 FORBIDDEN).
   writeFileSync(join(info, "grafts"), `${w.s.head} ${w.s.base}\n`);
   const v2 = await previewPush(w.app, req(w));
   assert.deepEqual([v2.state, v2.code], ["refused", "REPO_SHAPE_UNSUPPORTED"], v2.reason ?? "");

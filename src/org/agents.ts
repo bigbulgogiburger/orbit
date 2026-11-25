@@ -1,4 +1,4 @@
-// 담당 에이전트와 조직도 — 프로젝트마다 담당(lead) 하나, reportsTo 로 트리를 이룬다.
+// 담당 에이전트와 조직도 - 프로젝트마다 담당(lead) 하나, reportsTo 로 트리를 이룬다.
 // 상태는 active·paused·retired, 멈춤 사유(holds)는 집합이다(예산·사람·오류가 겹쳐도 하나를 풀었다고 다시 돌지 않게).
 // 바꿀 때는 version 을 맞춰야 한다(두 화면이 동시에 고쳐 한쪽이 조용히 덮이지 않게).
 import { type App, newId, developmentMode } from "../core/app.ts";
@@ -177,7 +177,7 @@ export function updateAgent(app: App, id: string, version: number, patch: AgentI
     if (!BRAIN.test(brain)) throw new OrbitError("BAD_INPUT", "모델 이름 모양이 아니에요");
     if (p.brain !== undefined && !hasBrain(app, brain)) throw new OrbitError("BAD_INPUT", "있는 모델을 골라 주세요");
     const reviewBrain = p.reviewBrain === undefined ? cur.reviewBrain : p.reviewBrain === null || p.reviewBrain === "" ? null : text(p.reviewBrain, "리뷰 모델", { max: 40 });
-    // 리뷰 이름을 바꿀 때만 확인한다 — 저장된 이름의 프로필이 나중에 사라져도 다른 칸(자동 집기 끄기 같은 안전 쪽 수정)은 막지 않는다(화면은 "찾지 못함" 으로 알린다).
+    // 리뷰 이름을 바꿀 때만 확인한다 - 저장된 이름의 프로필이 나중에 사라져도 다른 칸(자동 집기 끄기 같은 안전 쪽 수정)은 막지 않는다(화면은 "찾지 못함" 으로 알린다).
     if (reviewBrain !== cur.reviewBrain) assertKnownReviewBrain(app, reviewBrain); // GUARD:orb154-update
     const heartbeatSec = p.heartbeatSec === undefined ? cur.heartbeatSec : intIn(p.heartbeatSec, "깨우는 간격(초)", 10, 86_400);
     const autoPickup = p.autoPickup === undefined ? cur.autoPickup : p.autoPickup === true;
@@ -237,7 +237,7 @@ export function releaseAgent(app: App, id: string, reason: string, actor: string
   });
 }
 
-/** 지금 새 일을 시작해도 되는가 — active 이고 멈춤 사유가 없을 때만. */
+/** 지금 새 일을 시작해도 되는가 - active 이고 멈춤 사유가 없을 때만. */
 export const canWork = (a: Agent): boolean => a.status === "active" && a.holds.length === 0;
 
 /** 제안은 여기를 부르지 않는다. 적용·초기화만 모양과 감사 기록을 한 덩어리로 바꾼다. */
@@ -255,7 +255,7 @@ export function setAgentLook(app: App, id: string, value: unknown, actor: string
 
 export type OrgNode = Agent & { reports: OrgNode[] };
 
-/** 조직도 — 은퇴하지 않은 에이전트를 reportsTo 트리로. 위가 없는(또는 위가 은퇴한) 에이전트가 뿌리다. */
+/** 조직도 - 은퇴하지 않은 에이전트를 reportsTo 트리로. 위가 없는(또는 위가 은퇴한) 에이전트가 뿌리다. */
 export function orgChart(app: App): OrgNode[] {
   const agents = listAgents(app);
   const byId = new Map(agents.map((a) => [a.id, { ...a, reports: [] as OrgNode[] }]));

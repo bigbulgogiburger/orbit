@@ -1,4 +1,4 @@
-// 시험 조각(ORB-196) — 게이트는 package.json 의 test:s1..test:s5 를 조각마다 따로 돈다. 조각 검사 스크립트가
+// 시험 조각(ORB-196) - 게이트는 package.json 의 test:s1..test:s5 를 조각마다 따로 돈다. 조각 검사 스크립트가
 // (가) 합집합 = test/**/*.test.ts 전체 (나) 겹침 0 을 보이고, 조각 하나가 빠지면 실패하는지 `npm test` 에서도 확인한다.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";

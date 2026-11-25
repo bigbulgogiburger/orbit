@@ -1,4 +1,4 @@
-// 관측 CLI 안내는 찾기만 한다(ORB-144 결정 1·2·5) — 안내를 만드는 동안 자식 프로세스·네트워크 호출이 0 회이고,
+// 관측 CLI 안내는 찾기만 한다(ORB-144 결정 1·2·5) - 안내를 만드는 동안 자식 프로세스·네트워크 호출이 0 회이고,
 // Orbit 에는 설치 프로그램을 받거나 실행하는 길이 없다. 실제 aws·az·gcloud·사용자 설정은 건드리지 않는다.
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
@@ -21,7 +21,7 @@ after(cleanup);
 const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
 
 type Counter = { children: number; fetches: number; restore: () => void };
-/** child_process 의 띄우기 함수와 전역 fetch 를 세는 스텁 — ESM 이름 가져오기에도 보이게 syncBuiltinESMExports. */
+/** child_process 의 띄우기 함수와 전역 fetch 를 세는 스텁 - ESM 이름 가져오기에도 보이게 syncBuiltinESMExports. */
 function countSideEffects(): Counter {
   const names = ["spawn", "spawnSync", "execFile", "execFileSync", "exec", "execSync", "fork"] as const;
   const cp = childProcess as unknown as Record<string, (...a: unknown[]) => unknown>;
@@ -79,7 +79,7 @@ const files = (dir: string): string[] => readdirSync(dir).flatMap((n) => {
   const p = join(dir, n);
   return statSync(p).isDirectory() ? files(p) : p.endsWith(".ts") ? [p] : [];
 });
-/** 설치 프로그램 길 — 패키지 관리자·설치 파일 실행·내려받아 셸로 넘기기. */
+/** 설치 프로그램 길 - 패키지 관리자·설치 파일 실행·내려받아 셸로 넘기기. */
 const INSTALLER: readonly RegExp[] = [
   /["'](?:msiexec|winget|choco|chocolatey|scoop|brew|apt|apt-get|yum|dnf|pip|pip3|installer|softwareupdate)(?:\.exe)?["']/i,
   /\b(?:brew|apt|apt-get|yum|dnf|pip|pip3|winget|choco|scoop) install\b/i,

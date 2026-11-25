@@ -1,11 +1,11 @@
-// 리뷰 에이전트의 구조화 출력 읽기 — 답 글(지적 JSON 이 든 글)과 사용량(토큰·금액)을 CLI 가 낸 구조에서만 읽는다(자연어에서 긁지 않는다, D-025).
+// 리뷰 에이전트의 구조화 출력 읽기 - 답 글(지적 JSON 이 든 글)과 사용량(토큰·금액)을 CLI 가 낸 구조에서만 읽는다(자연어에서 긁지 않는다, D-025).
 // 2026-10-15 실측(빈 임시 폴더 + prompt.md):
 //   Claude Code 2.1.300 `-p --output-format json` → 결과 JSON 한 덩어리 {type:"result", subtype, is_error, result(답 글), usage{input_tokens,
-//     output_tokens, cache_read_input_tokens, cache_creation_input_tokens}, total_cost_usd(API 단가로 계산한 값 — 구독이면 실제 지출이 아니라 추정)}
+//     output_tokens, cache_read_input_tokens, cache_creation_input_tokens}, total_cost_usd(API 단가로 계산한 값 - 구독이면 실제 지출이 아니라 추정)}
 //   codex-cli 0.162.1 `exec --json` → JSONL: thread.started → item.completed(error = 설정 경고 · agent_message · command_execution …)
 //     → turn.completed{usage{input_tokens(캐시 포함), cached_input_tokens, cache_write_input_tokens, output_tokens(추론 포함)}} | turn.failed | error
-// 모양이 하나라도 어긋나면 답을 못 읽은 것이다(호출하는 쪽이 failed 로 남긴다) — "지적 없음"으로 가는 길이 없다.
-// 사용량은 필요한 칸이 모두 0 이상 정수일 때만 안다. 모르면 null(0 이 아니다) — 예산 원장이 usage_known=0 으로 적는다.
+// 모양이 하나라도 어긋나면 답을 못 읽은 것이다(호출하는 쪽이 failed 로 남긴다) - "지적 없음"으로 가는 길이 없다.
+// 사용량은 필요한 칸이 모두 0 이상 정수일 때만 안다. 모르면 null(0 이 아니다) - 예산 원장이 usage_known=0 으로 적는다.
 // claude 는 usage 와 modelUsage 합 중 큰 쪽(덜 세지 않게), 답 글이 있는데 입력·출력 토큰이 0 이면 CLI 기본값이라 모름.
 // 두뇌 칸(src/brains/claude.ts·codex.ts)과 같은 뜻으로 센다(in = 캐시 아닌 입력, out = 추론 포함 출력, 캐시 읽기·쓰기 따로).
 import type { AgentOutput } from "./agents.ts";
@@ -26,14 +26,14 @@ const tok = (v: unknown): number | null => (typeof v === "number" && Number.isSa
 
 function claudeUsage(u: unknown): ReviewUsage | null {
   if (!isObj(u)) return null;
-  // Anthropic 의 input_tokens 는 캐시분을 빼고 센다 — 캐시 칸이 없으면 그만큼을 모르는 것이라 0 으로 채우지 않는다.
+  // Anthropic 의 input_tokens 는 캐시분을 빼고 센다 - 캐시 칸이 없으면 그만큼을 모르는 것이라 0 으로 채우지 않는다.
   const v = [tok(u.input_tokens), tok(u.output_tokens), tok(u.cache_read_input_tokens), tok(u.cache_creation_input_tokens)];
   if (!v.every((x): x is number => x !== null)) return null;
   return { in: v[0] as number, out: v[1] as number, cacheRead: v[2] as number, cacheWrite: v[3] as number };
 }
 
 /**
- * modelUsage(모델별 사용량 — 보조 모델·하위 에이전트 몫까지 든다)의 합. 칸이 없으면 undefined, 있는데 모양이 이상하면 null(모름).
+ * modelUsage(모델별 사용량 - 보조 모델·하위 에이전트 몫까지 든다)의 합. 칸이 없으면 undefined, 있는데 모양이 이상하면 null(모름).
  * usage 는 주 대화 몫만일 수 있어, 둘 중 큰 쪽을 센다(덜 세지 않게).
  */
 function claudeModelUsage(m: unknown): ReviewUsage | null | undefined {
@@ -49,7 +49,7 @@ function claudeModelUsage(m: unknown): ReviewUsage | null | undefined {
   return sum;
 }
 
-/** 모델이 답 글을 냈는데 입력이나 출력 토큰이 0 이면 CLI 가 기본값(0)을 채운 것이다 — 0 으로 믿지 않고 모름. */
+/** 모델이 답 글을 냈는데 입력이나 출력 토큰이 0 이면 CLI 가 기본값(0)을 채운 것이다 - 0 으로 믿지 않고 모름. */
 const noZeroReply = (u: ReviewUsage | null, replied: boolean): ReviewUsage | null =>
   u !== null && replied && (u.out === 0 || u.in + u.cacheRead + u.cacheWrite === 0) ? null : u;
 
@@ -58,7 +58,7 @@ function codexUsage(u: unknown): ReviewUsage | null {
   const input = tok(u.input_tokens);
   const cached = tok(u.cached_input_tokens);
   const out = tok(u.output_tokens);
-  // input_tokens 가 캐시분까지 모두 센 입력이라, 캐시 쓰기 칸이 없는 판에서도 입력이 숨지 않는다 — 없으면 0, 있는데 이상하면 모름.
+  // input_tokens 가 캐시분까지 모두 센 입력이라, 캐시 쓰기 칸이 없는 판에서도 입력이 숨지 않는다 - 없으면 0, 있는데 이상하면 모름.
   const write = u.cache_write_input_tokens === undefined ? 0 : tok(u.cache_write_input_tokens);
   if (input === null || cached === null || out === null || write === null || cached > input) return null;
   return { in: input - cached, out, cacheRead: cached, cacheWrite: write };
@@ -122,7 +122,7 @@ function readCodex(stdout: string, mask: (s: string) => string): StructuredRead 
       if (isObj(o.item) && o.item.type === "agent_message" && typeof o.item.text === "string") text = o.item.text;
     }
   }
-  // 실패를 알렸거나 턴이 안 끝났으면 그 턴의 사용량은 보고되지 않았다 — 모름.
+  // 실패를 알렸거나 턴이 안 끝났으면 그 턴의 사용량은 보고되지 않았다 - 모름.
   const spend: ReviewSpend = { usage: failed === null && !open && turns > 0 ? noZeroReply(usage, text !== null && text.trim() !== "") : null, usd: null, costStatus: "unpriced" };
   if (failed !== null) return { ok: false, reason: `codex 가 실패를 알렸어요: ${maskedShort(failed, mask, 300)}`, spend };
   if (turns === 0 || open) return { ok: false, reason: "codex 턴이 끝나지 않았어요(turn.completed 없음)", spend };
@@ -137,7 +137,7 @@ export function readStructuredOutput(kind: Exclude<AgentOutput, "text">, stdout:
 
 /**
  * 두뇌 run 의 사용량에 그 run 안에서 부른 리뷰의 사용량을 더한다(위임 → 리뷰). 리뷰를 안 불렀으면(null) 그대로.
- * 둘 중 하나라도 모르면 모름 — 아는 쪽만 세어 덜 적지 않는다. 금액도 둘 다 알 때만 더한다.
+ * 둘 중 하나라도 모르면 모름 - 아는 쪽만 세어 덜 적지 않는다. 금액도 둘 다 알 때만 더한다.
  */
 export function addReviewSpend<S extends string>(
   base: { usage: ReviewUsage | null; usd: number | null; costStatus: S },

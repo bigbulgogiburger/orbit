@@ -1,10 +1,10 @@
-// 바깥 변경(ORB-5) — 사람이 고른 GitHub PR · GitLab MR 하나를 받아 이 PC 의 git 객체(base·head·tree)에 묶고,
+// 바깥 변경(ORB-5) - 사람이 고른 GitHub PR · GitLab MR 하나를 받아 이 PC 의 git 객체(base·head·tree)에 묶고,
 // 호스트가 그 head 커밋을 두고 보고한 검사(check run·commit status·pipeline)를 읽기만 해서 "호스트 보고" 증거로 남긴다.
 //  · 그 프로젝트에 붙은 트래커와 같은 저장소의 것만 받는다(주소가 다르면 거절). 받는 사람의 권한은 API 가 본다(그 프로젝트 canApprove).
-//  · Orbit 은 git 네트워크 명령을 쓰지 않는다 — head 커밋은 사용자가 이미 받아 둔 것만 묶고, 없으면 칠 명령을 글자로만 보인다.
+//  · Orbit 은 git 네트워크 명령을 쓰지 않는다 - head 커밋은 사용자가 이미 받아 둔 것만 묶고, 없으면 칠 명령을 글자로만 보인다.
 //  · 받기·다시 읽기는 알림·창구·검사·리뷰·카드를 하나도 시작하지 않는다(사람이 누를 때만, 틱 작업 없음). PR 본문·댓글은 읽지 않고 제목은 자료 글자로만.
-//  · 바깥 변경의 head 는 끼우는 지점(registerExternalHead)으로 알린다 — 사람이 신뢰를 주지 않으면 그 코드를 검사로 돌리지 않는다(web/gitcards checkNow).
-//  · 호스트 보고는 계약 CheckReceipt(provenance host-reported) 꼴로 검사기를 거쳐 이 표에만 둔다 — 증거 서랍에는 넣지 않는다(로컬 머지 게이트가 집지 않게).
+//  · 바깥 변경의 head 는 끼우는 지점(registerExternalHead)으로 알린다 - 사람이 신뢰를 주지 않으면 그 코드를 검사로 돌리지 않는다(web/gitcards checkNow).
+//  · 호스트 보고는 계약 CheckReceipt(provenance host-reported) 꼴로 검사기를 거쳐 이 표에만 둔다 - 증거 서랍에는 넣지 않는다(로컬 머지 게이트가 집지 않게).
 import type { HostEvidenceRef } from "../contract/adapter.ts";
 import type { CheckReceipt, RepoIdentity } from "../contract/types.ts";
 import { parseCheckReceipt } from "../contract/validate.ts";
@@ -32,27 +32,27 @@ export type HostChange = {
   /** owner/name#7 · host/group/proj!3 */
   display: string;
   url: string | null;
-  /** 바깥 제목(자료) — 한 줄·200자. */
+  /** 바깥 제목(자료) - 한 줄·200자. */
   title: string;
   author: string | null;
   state: HostChangeState;
-  /** 다른 저장소(fork)에서 온 변경인가 — 모르면 null. */
+  /** 다른 저장소(fork)에서 온 변경인가 - 모르면 null. */
   crossRepo: boolean | null;
-  /** 호스트가 알려 준 head 커밋(40자) — 못 읽으면 null. */
+  /** 호스트가 알려 준 head 커밋(40자) - 못 읽으면 null. */
   head: string | null;
   baseRef: string | null;
-  /** 호스트가 알려 준 base 쪽 커밋 — GitHub 은 base 가지 끝, GitLab 은 diff_refs.base_sha. */
+  /** 호스트가 알려 준 base 쪽 커밋 - GitHub 은 base 가지 끝, GitLab 은 diff_refs.base_sha. */
   hostBase: string | null;
   /**
    * 이 PC 저장소에 묶였으면 그 저장소와 base(merge-base)·head tree. baseFrom: base 쪽 커밋을 호스트가 알려 준 것(host)인가,
-   * 호스트가 알려 주지 않아 이 PC 의 base 가지로 구한 것(local — 그 가지가 오래됐으면 호스트의 범위와 다르다)인가.
+   * 호스트가 알려 주지 않아 이 PC 의 base 가지로 구한 것(local - 그 가지가 오래됐으면 호스트의 범위와 다르다)인가.
    */
   bound: { repoRoot: string; repoName: string; base: string; headTree: string; baseFrom: "host" | "local" } | null;
   /** 묶지 못한 까닭(묶였으면 null). */
   unbound: string | null;
-  /** 사용자가 직접 칠 수 있는 명령(글자만 — Orbit 은 실행하지 않는다). */
+  /** 사용자가 직접 칠 수 있는 명령(글자만 - Orbit 은 실행하지 않는다). */
   fetchHint: string | null;
-  /** 호스트 보고(head 커밋 기준) — 계약 CheckReceipt, provenance host-reported. */
+  /** 호스트 보고(head 커밋 기준) - 계약 CheckReceipt, provenance host-reported. */
   evidence: CheckReceipt[];
   /** 읽은 범위의 메모(상한에 닿음·못 읽은 것). */
   notes: string[];
@@ -76,11 +76,11 @@ const posInt = (v: unknown): v is number => typeof v === "number" && Number.isSa
 const oidOf = (v: unknown): string | null => (typeof v === "string" && OID.test(v) ? v : null);
 const refOf = (v: unknown): string | null => (typeof v === "string" && REF.test(v) && !v.startsWith("-") && !v.includes("..") ? v : null);
 /**
- * 바깥 글자 다듬기 — 가리기(환경 비밀·토큰 모양·그 트래커 토큰)를 자르기 **전에** 한다(잘린 비밀 조각이 가리기를 빠져나가지 않게, Codex r2).
+ * 바깥 글자 다듬기 - 가리기(환경 비밀·토큰 모양·그 트래커 토큰)를 자르기 **전에** 한다(잘린 비밀 조각이 가리기를 빠져나가지 않게, Codex r2).
  * 가려진 주소·가지 이름은 버린다(일부만 가린 주소를 링크로 보이지 않게).
  */
 function scrubber(mask: (x: string) => string) {
-  /** 바깥 이름(작성자·검사 이름) — 한 줄·글자 다듬기·상한. */
+  /** 바깥 이름(작성자·검사 이름) - 한 줄·글자 다듬기·상한. */
   const name = (v: unknown, max = 100): string | null => {
     if (typeof v !== "string") return null;
     const t = cleanTitle(mask(v));
@@ -97,7 +97,7 @@ function scrubber(mask: (x: string) => string) {
 // ── 주소·번호 해석(그 트래커의 저장소인가) ─────────────────────────────
 
 /**
- * 사람이 준 PR·MR 참조 → 번호. 숫자(#7·!3 도)면 그 트래커의 번호로 받고, 주소면 그 트래커의 저장소와 같은지 본다 — 다르면 거절(승인되지 않은 저장소).
+ * 사람이 준 PR·MR 참조 → 번호. 숫자(#7·!3 도)면 그 트래커의 번호로 받고, 주소면 그 트래커의 저장소와 같은지 본다 - 다르면 거절(승인되지 않은 저장소).
  * GitHub: <방식>://github.com/<owner>/<name>/pull/<번호> · GitLab: <트래커 주소>/<경로>/-/merge_requests/<iid>(옛 판은 -/ 없이).
  */
 export function changeNumberOf(t: Tracker, raw: unknown): number {
@@ -154,7 +154,7 @@ type Meta = { title: string; author: string | null; state: HostChangeState; url:
 type HostEvidence = { adapter: HostEvidenceRef; result: CheckReceipt["result"]; at: string | null; name: string };
 type HostRead = { ok: true; meta: Meta; evidence: HostEvidence[]; notes: string[] } | { ok: false; status: "unavailable" | "failed"; message: string };
 
-/** gh 실패 까닭 — 오류 글은 가린 뒤에 자른다(잘린 비밀 조각이 남지 않게). */
+/** gh 실패 까닭 - 오류 글은 가린 뒤에 자른다(잘린 비밀 조각이 남지 않게). */
 function ghWhy(r: { started: boolean; timedOut: boolean; code: number | null; stderr: string }, mask: (x: string) => string): string {
   if (!r.started) return "gh 를 띄우지 못했어요";
   if (r.timedOut) return "gh 가 시간 안에 끝나지 않았어요";
@@ -189,7 +189,7 @@ async function readGitHub(app: App, t: Tracker, n: number, tok: TrackerAuthSnaps
   if (!tok.ok) return { ok: false, status: "unavailable", message: tok.message };
   const gh = t.auth === "token" ? "" : findGh(app.env);
   if (gh === null) return { ok: false, status: "unavailable", message: "gh(GitHub CLI)가 이 PC 에 없어요 - 설치하고 'gh auth login' 으로 로그인하세요" };
-  // REST pulls/N — gh 판에 따라 칸이 다른 'pr view --json' 대신(옛 gh 에는 base 커밋 칸이 없다). 본문(body)은 응답에 있어도 읽지 않는다.
+  // REST pulls/N - gh 판에 따라 칸이 다른 'pr view --json' 대신(옛 gh 에는 base 커밋 칸이 없다). 본문(body)은 응답에 있어도 읽지 않는다.
   const get = (path: string, query = false) => t.auth === "token" ? githubRequest(`${path}${query ? `?per_page=${LIST_MAX}` : ""}`, tok.token as string) : ghJson(app, gh, ["api", "--method", "GET", path, ...(query ? ["-F", `per_page=${LIST_MAX}`] : [])], mask);
   const pr = await get(`repos/${repo}/pulls/${n}`);
   if (!pr.ok) return { ok: false, status: "failed", message: `PR #${n} 을 읽지 못했어요 - ${pr.message}` };
@@ -204,7 +204,7 @@ async function readGitHub(app: App, t: Tracker, n: number, tok: TrackerAuthSnaps
     author: isObj(p.user) ? S.name(p.user.login, 80) : null,
     state: merged ? "merged" : p.state === "open" ? "open" : p.state === "closed" ? "closed" : "unknown",
     url: S.url(p.html_url),
-    // fork 가 지워졌으면 head.repo 가 null 이다 — 이 저장소 것이 아니라고 본다.
+    // fork 가 지워졌으면 head.repo 가 null 이다 - 이 저장소 것이 아니라고 본다.
     crossRepo: p.head.repo === null ? true : typeof headRepo === "string" && typeof baseRepo === "string" ? headRepo.toLowerCase() !== baseRepo.toLowerCase() : null,
     head: oidOf(p.head.sha),
     hostBase: oidOf(p.base.sha),
@@ -314,7 +314,7 @@ async function readGitLab(t: Tracker, n: number, tok: TrackerAuthSnapshot, mask:
 export const noLazyFetch: { supported: boolean | null } = { supported: null };
 
 /**
- * 부분 복제(promisor 원격이 있는 저장소)인가 — 그런 저장소의 git 은 없는 객체를 원격에서 알아서 받아 온다.
+ * 부분 복제(promisor 원격이 있는 저장소)인가 - 그런 저장소의 git 은 없는 객체를 원격에서 알아서 받아 온다.
  * 참 값(true·yes·on·1·값 없음)은 git 이 직접 읽게 하고(--bool), 설정을 못 읽으면 부분 복제로 본다(닫힘).
  */
 async function isPartial(dir: string): Promise<boolean> {
@@ -326,9 +326,9 @@ async function isPartial(dir: string): Promise<boolean> {
 }
 
 /**
- * 이 PC 에 이미 있는 객체만 보는 git — 호스트가 알려 준 커밋 id 를 묻는 일이 원격에서 받아 오기가 되지 않게 한다.
+ * 이 PC 에 이미 있는 객체만 보는 git - 호스트가 알려 준 커밋 id 를 묻는 일이 원격에서 받아 오기가 되지 않게 한다.
  * `--no-lazy-fetch` 를 아는 git 이면 늘 붙이고(부분 복제 설정을 어떻게 적었든), 모르는 옛 git 은 부분 복제가 아닐 때만 그대로 묻는다.
- * 옛 git 의 부분 복제는 받아 오지 않고는 객체가 있는지 알 수 없다 — 묻지 않고 verifiable false("모름" → 묶지 않고 바깥 코드 쪽으로 닫힘, Codex r2).
+ * 옛 git 의 부분 복제는 받아 오지 않고는 객체가 있는지 알 수 없다 - 묻지 않고 verifiable false("모름" → 묶지 않고 바깥 코드 쪽으로 닫힘, Codex r2).
  */
 type LocalGit = { run: (args: string[]) => Promise<GitResult>; verifiable: boolean };
 async function localGit(dir: string): Promise<LocalGit> {
@@ -337,7 +337,7 @@ async function localGit(dir: string): Promise<LocalGit> {
   if (await isPartial(dir)) return { run: async () => ({ status: null, stdout: "", stderr: "부분 복제라 받아 오지 않고는 확인할 수 없어요" }), verifiable: false };
   return { run: async (args) => (await tryGit(dir, args)), verifiable: true };
 }
-/** 이 커밋이 이 PC 의 그 저장소에 있는가 — yes · no · unknown(옛 git 의 부분 복제). */
+/** 이 커밋이 이 PC 의 그 저장소에 있는가 - yes · no · unknown(옛 git 의 부분 복제). */
 const hasCommit = async (g: LocalGit, oid: string): Promise<"yes" | "no" | "unknown"> => (!g.verifiable ? "unknown" : (await g.run(["cat-file", "-e", `${oid}^{commit}`])).status === 0 ? "yes" : "no");
 const treeIn = async (g: LocalGit, oid: string): Promise<string | null> => {
   const r = await g.run(["rev-parse", "--verify", "--quiet", `${oid}^{tree}`]);
@@ -345,13 +345,13 @@ const treeIn = async (g: LocalGit, oid: string): Promise<string | null> => {
 };
 const OLD_GIT_PARTIAL = "부분 복제(partial clone) 저장소인데 이 PC 의 git 이 --no-lazy-fetch 를 몰라, 받아 오지 않고는 그 커밋이 있는지 확인할 수 없어요 - git 을 새로 올리세요";
 
-// 원격 주소의 엄격한 꼴 — git 의 해석과 갈릴 수 있는 글자(%·@·: 가 사용자·경로에 섞임, 공백 등)는 아예 받지 않는다(그 원격을 믿지 않음 = 닫힘, Codex r3).
+// 원격 주소의 엄격한 꼴 - git 의 해석과 갈릴 수 있는 글자(%·@·: 가 사용자·경로에 섞임, 공백 등)는 아예 받지 않는다(그 원격을 믿지 않음 = 닫힘, Codex r3).
 const R_USER = String.raw`[A-Za-z0-9._-]{1,64}`;
 const R_HOST = String.raw`[A-Za-z0-9](?:[A-Za-z0-9.-]{0,251}[A-Za-z0-9])?|\[[0-9A-Fa-f:.]{2,45}\]`;
 const R_PATH = String.raw`[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*/?`;
 const URL_FORM = new RegExp(`^(?:https?|ssh|git|git\\+ssh|ssh\\+git)://(?:${R_USER}@)?(${R_HOST})(?::\\d{1,5})?/(${R_PATH})$`, "i");
 const SCP_FORM = new RegExp(`^(?:${R_USER}@)?(${R_HOST}):/?(${R_PATH})$`);
-/** 호스트 이름 비교용 — URL 규칙으로 같은 꼴(소문자·IPv6 줄임·IPv4 표기)로 맞추고 IPv6 의 [ ] 를 뗀다. 못 읽으면 소문자만. */
+/** 호스트 이름 비교용 - URL 규칙으로 같은 꼴(소문자·IPv6 줄임·IPv4 표기)로 맞추고 IPv6 의 [ ] 를 뗀다. 못 읽으면 소문자만. */
 export const hostKey = (h: string): string => {
   let k = h.toLowerCase();
   try {
@@ -364,7 +364,7 @@ export const hostKey = (h: string): string => {
 
 /**
  * 원격 주소 → 호스트(소문자·[ ] 뗌, 포트 뺌)·경로(앞뒤 / 와 .git 뺌, 소문자). URL 꼴(방식://[사용자@]호스트[:포트]/경로)과 scp 꼴([사용자@]호스트:경로,
- * IPv6 는 [주소])만, 엄격한 글자로만 — 아니면 null(그 원격을 그 저장소로 치지 않는다).
+ * IPv6 는 [주소])만, 엄격한 글자로만 - 아니면 null(그 원격을 그 저장소로 치지 않는다).
  */
 export function remoteParts(url: string): { host: string; path: string } | null {
   const m = URL_FORM.exec(url) ?? (url.includes("://") ? null : SCP_FORM.exec(url));
@@ -373,9 +373,9 @@ export function remoteParts(url: string): { host: string; path: string } | null 
 }
 
 /**
- * 그 호스트 저장소를 가리키는 원격 이름(설정만 읽는다 — 네트워크 없음). 없으면 null.
- * 호스트까지 같아야 한다 — 경로 끝만 같은 남의 서버(https://다른호스트/o/n.git)를 그 저장소로 치지 않는다(머지 확인·안내 명령이 그 원격을 믿는다, Codex r2).
- * 주소는 git 이 실제로 쓰는 것(`git remote get-url --all` — insteadOf 를 펼친 것)을 보고, 그 원격의 주소가 모두 맞아야 한다(Codex r3).
+ * 그 호스트 저장소를 가리키는 원격 이름(설정만 읽는다 - 네트워크 없음). 없으면 null.
+ * 호스트까지 같아야 한다 - 경로 끝만 같은 남의 서버(https://다른호스트/o/n.git)를 그 저장소로 치지 않는다(머지 확인·안내 명령이 그 원격을 믿는다, Codex r2).
+ * 주소는 git 이 실제로 쓰는 것(`git remote get-url --all` - insteadOf 를 펼친 것)을 보고, 그 원격의 주소가 모두 맞아야 한다(Codex r3).
  */
 async function remoteFor(dir: string, t: Tracker): Promise<string | null> {
   const r = (await tryGit(dir, ["remote"]));
@@ -415,18 +415,18 @@ async function remoteFor(dir: string, t: Tracker): Promise<string | null> {
 }
 
 /**
- * 묶기 결과 — local 은 head 커밋이 이 PC 의 프로젝트 저장소에 있으면 그 head tree 와 저장소 이름표(base 를 못 구해도 바깥 코드 판별에 쓴다).
- * 이름표가 다른 저장소 여럿에 있으면 repoRoot 는 null — 그 프로젝트의 어느 저장소에서든 바깥 코드로 본다.
+ * 묶기 결과 - local 은 head 커밋이 이 PC 의 프로젝트 저장소에 있으면 그 head tree 와 저장소 이름표(base 를 못 구해도 바깥 코드 판별에 쓴다).
+ * 이름표가 다른 저장소 여럿에 있으면 repoRoot 는 null - 그 프로젝트의 어느 저장소에서든 바깥 코드로 본다.
  */
 type Binding = { bound: HostChange["bound"]; unbound: string | null; fetchHint: string | null; identity: RepoIdentity; local: { repoRoot: string | null; headTree: string } | null; note: string | null };
 
-/** base 가지 후보(원격 추적 가지 → 같은 이름의 로컬 가지) — 설정만 읽는다. */
+/** base 가지 후보(원격 추적 가지 → 같은 이름의 로컬 가지) - 설정만 읽는다. */
 const baseRefsOf = async (dir: string, t: Tracker, baseRef: string): Promise<string[]> => {
   const remote = (await remoteFor(dir, t));
   return [...(remote === null ? [] : [`refs/remotes/${remote}/${baseRef}`]), `refs/heads/${baseRef}`];
 };
 
-/** 이 PC 에 이미 있는 base 가지 — 받아 오지 않는다. */
+/** 이 PC 에 이미 있는 base 가지 - 받아 오지 않는다. */
 async function localBaseRef(g: LocalGit, dir: string, t: Tracker, baseRef: string): Promise<{ ref: string; oid: string } | null> {
   for (const ref of (await baseRefsOf(dir, t, baseRef))) {
     const r = await g.run(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
@@ -456,13 +456,13 @@ async function bindLocal(app: App, projectId: string, t: Tracker, n: number, met
   }
   const holders = seen.filter((x) => x.has === "yes");
   const top = holders[0];
-  // 옛 git 의 부분 복제 저장소가 있으면 그 저장소에 head 가 있는지 모른다 — 묶지 않고, 아는 tree 가 있으면 그 프로젝트의 어느 저장소든 바깥으로(repoRoot null).
+  // 옛 git 의 부분 복제 저장소가 있으면 그 저장소에 head 가 있는지 모른다 - 묶지 않고, 아는 tree 가 있으면 그 프로젝트의 어느 저장소든 바깥으로(repoRoot null).
   if (seen.some((x) => x.has === "unknown")) {
     const tree = top === undefined ? null : (await treeIn(top.g, head));
     return { bound: null, local: tree === null ? null : { repoRoot: null, headTree: tree }, note: null, unbound: OLD_GIT_PARTIAL, fetchHint: null, identity: idOfRepo(top?.r ?? first) };
   }
   if (top === undefined) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 이 이 PC 의 프로젝트 저장소에 없어요 - Orbit 은 받아 오지 않아요(직접 받으세요)`, fetchHint: (await hintFor(first.path)), identity: idOfRepo(first) };
-  // 같은 커밋은 어느 저장소에서든 같은 tree 다(내용 주소). 이름표(첫 커밋)가 다른 저장소 여럿에 있으면 어느 저장소의 변경인지 모른다 —
+  // 같은 커밋은 어느 저장소에서든 같은 tree 다(내용 주소). 이름표(첫 커밋)가 다른 저장소 여럿에 있으면 어느 저장소의 변경인지 모른다 -
   // 바깥 코드 판별은 그 프로젝트의 어느 저장소에서든 걸리게 하고(repoRoot null), 묶기는 그 호스트 저장소를 원격으로 둔 이름표가 하나일 때만 한다.
   const headTree = (await treeIn(top.g, head));
   if (headTree === null) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 의 tree 를 읽지 못했어요`, fetchHint: null, identity: idOfRepo(top.r) };
@@ -476,7 +476,7 @@ async function bindLocal(app: App, projectId: string, t: Tracker, n: number, met
   const holder = pick.r;
   const g = pick.g;
   const identity = idOfRepo(holder);
-  // base 쪽 커밋: 호스트가 알려 준 것(GitLab diff_refs.base_sha 는 이미 갈라진 점, GitHub 은 base 가지 끝)만 쓴다 — 그것이 이 PC 에 없으면
+  // base 쪽 커밋: 호스트가 알려 준 것(GitLab diff_refs.base_sha 는 이미 갈라진 점, GitHub 은 base 가지 끝)만 쓴다 - 그것이 이 PC 에 없으면
   // 이 PC 의 가지로 대신하지 않는다(오래된 가지면 범위가 틀어진다). 호스트가 아예 알려 주지 않았을 때만(옛 GitLab 은 diff_refs 가 없다) 이 PC 의 base 가지로
   // 구하고 그렇게 했다고 적는다(baseFrom local). 어느 쪽이든 갈라진 점(merge-base)을 이 PC 에서 구한다.
   let from: string | null = null;
@@ -510,7 +510,7 @@ function receiptOf(changeId: string, identity: RepoIdentity, head: string, tree:
     changeId,
     provenance: "host-reported",
     subject: { repo: identity, commit: head, tree: tree ?? "unknown" },
-    // 호스트는 정책·실행 수·건너뜀·가려진 실패·실행 주체를 알려 주지 않는다 — 모두 unknown(계약 판정이 미입증 이유로 읽는다).
+    // 호스트는 정책·실행 수·건너뜀·가려진 실패·실행 주체를 알려 주지 않는다 - 모두 unknown(계약 판정이 미입증 이유로 읽는다).
     policy: { fingerprint: "unknown", source: "unknown", protection: "unknown", minRun: 1, maxSkipped: 0 },
     scope: [e.name],
     commands: [],
@@ -574,9 +574,9 @@ async function readAndStore(app: App, t: Tracker, n: number, actor: string, prev
   let data: Omit<HostChange, "id" | "projectId" | "trackerId" | "number" | "fetchedAt" | "createdBy" | "createdAt" | "updatedAt" | "version">;
   let local: Binding["local"] = null;
   if (!read.ok) {
-    // 처음 받기에서 못 읽었으면 줄을 남기지 않는다(없는 번호·권한 없음이 빈 줄로 쌓이지 않게) — 까닭만 돌려준다.
+    // 처음 받기에서 못 읽었으면 줄을 남기지 않는다(없는 번호·권한 없음이 빈 줄로 쌓이지 않게) - 까닭만 돌려준다.
     if (prev === null) throw new OrbitError("UNAVAILABLE", mask(read.message).slice(0, 500));
-    // 못 읽었으면 지난번 내용은 그대로 두고 상태·이유만 바꾼다(한 번 실패로 묶인 근거를 지우지 않는다 — 다만 "지금 읽지 못함"을 보인다).
+    // 못 읽었으면 지난번 내용은 그대로 두고 상태·이유만 바꾼다(한 번 실패로 묶인 근거를 지우지 않는다 - 다만 "지금 읽지 못함"을 보인다).
     data = {
       kind: t.kind,
       display: displayOf(t, n),
@@ -633,7 +633,7 @@ async function readAndStore(app: App, t: Tracker, n: number, actor: string, prev
       );
       audit(app, actor, "hostchange.refresh", id, { status: data.status, head: data.head, headMoved: data.headMoved, bound: data.bound !== null });
     }
-    // 이 변경에서 본 head 는 모두 남긴다 — PR 이 움직여 밀려난 옛 head 가 이 PC 가지에 남아 있어도 바깥 코드로 알아본다.
+    // 이 변경에서 본 head 는 모두 남긴다 - PR 이 움직여 밀려난 옛 head 가 이 PC 가지에 남아 있어도 바깥 코드로 알아본다.
     // 이번에 이 PC 에서 그 head 를 찾았으면 tree·저장소를 이번 값으로(여러 저장소면 repo_root null = 그 프로젝트의 어느 저장소든), 못 찾았으면 지난 값을 둔다.
     if (read.ok && data.head !== null)
       run(
@@ -647,7 +647,7 @@ async function readAndStore(app: App, t: Tracker, n: number, actor: string, prev
   });
 }
 
-/** 사람이 고른 PR·MR 을 받는다 — 그 트래커의 저장소 것만. 이미 받았으면 다시 읽는다. */
+/** 사람이 고른 PR·MR 을 받는다 - 그 트래커의 저장소 것만. 이미 받았으면 다시 읽는다. */
 export async function importHostChange(app: App, trackerId: string, raw: unknown, actor: string): Promise<HostChange> {
   ensureTracker(app);
   const t = getTracker(app, trackerId);
@@ -673,11 +673,11 @@ export function removeHostChange(app: App, id: string, actor: string): void {
   });
 }
 
-/** 이 head 를 가진 바깥 변경 하나 — current: 그 변경의 지금 head(커밋 또는 같은 tree)인가, 아니면 밀려난 옛 head 인가. */
+/** 이 head 를 가진 바깥 변경 하나 - current: 그 변경의 지금 head(커밋 또는 같은 tree)인가, 아니면 밀려난 옛 head 인가. */
 export type HeadMatch = { change: HostChange; current: boolean };
 
-/** 이 저장소(이름표 = 첫 커밋)의 이 head(커밋 또는 같은 tree)를 가진 바깥 변경 전부 — 지금 head 든 밀려난 옛 head 든, 머지됐든 아니든. */
-/** tree 를 모르는 본 head 가 이 저장소에서 그 tree 인가 — 없으면 아니다, 있는지 모르거나 tree 를 못 읽으면 그렇다고 본다(닫힘). */
+/** 이 저장소(이름표 = 첫 커밋)의 이 head(커밋 또는 같은 tree)를 가진 바깥 변경 전부 - 지금 head 든 밀려난 옛 head 든, 머지됐든 아니든. */
+/** tree 를 모르는 본 head 가 이 저장소에서 그 tree 인가 - 없으면 아니다, 있는지 모르거나 tree 를 못 읽으면 그렇다고 본다(닫힘). */
 async function treeMatches(g: LocalGit, oid: string, tree: string): Promise<boolean> {
   const has = (await hasCommit(g, oid));
   if (has === "no") return false;
@@ -688,7 +688,7 @@ async function treeMatches(g: LocalGit, oid: string, tree: string): Promise<bool
 
 export async function hostChangesOfHead(app: App, head: HeadRef): Promise<HeadMatch[]> {
   ensureTracker(app);
-  // tree 를 모르는 줄(받을 때 이 PC 에 없던 head)도 함께 읽는다 — 그 사이 사용자가 받아 왔으면 아래에서 이 PC 의 tree 로 맞춰 본다.
+  // tree 를 모르는 줄(받을 때 이 PC 에 없던 head)도 함께 읽는다 - 그 사이 사용자가 받아 왔으면 아래에서 이 PC 의 tree 로 맞춰 본다.
   const rows = all<{ change_id: string; head: string; head_tree: string | null; repo_root: string | null }>(
     app.db,
     "SELECT change_id, head, head_tree, repo_root FROM host_change_heads WHERE head = ? OR head_tree = ? OR head_tree IS NULL ORDER BY seen_at, change_id",
@@ -701,11 +701,11 @@ export async function hostChangesOfHead(app: App, head: HeadRef): Promise<HeadMa
     const row = one<Record<string, unknown>>(app.db, "SELECT * FROM host_changes WHERE id = ?", r.change_id);
     if (row === undefined) continue;
     const hc = toHostChange(row);
-    // 그 head 가 있던 저장소(모르면 그 프로젝트의 어느 저장소든)가 이 저장소여야 한다 — 이름표로 본다(같은 저장소의 다른 사본·worktree 도 같다).
+    // 그 head 가 있던 저장소(모르면 그 프로젝트의 어느 저장소든)가 이 저장소여야 한다 - 이름표로 본다(같은 저장소의 다른 사본·worktree 도 같다).
     // 프로젝트를 못 읽으면 던진다(모른 채 이 PC 코드로 치지 않게).
     const p = projects.get(hc.projectId) ?? getProject(app, hc.projectId);
     projects.set(hc.projectId, p);
-    // 이 저장소가 그 head 를 본 저장소(이름표)이거나 그 프로젝트의 저장소면 맞춰 본다 — 본 뒤에 프로젝트에 붙은 다른 이름표의 저장소도(Codex r2).
+    // 이 저장소가 그 head 를 본 저장소(이름표)이거나 그 프로젝트의 저장소면 맞춰 본다 - 본 뒤에 프로젝트에 붙은 다른 이름표의 저장소도(Codex r2).
     const same = p.repos.filter((x) => x.rootCommit === head.repoRoot);
     if (r.repo_root !== head.repoRoot && same.length === 0) continue;
     // 커밋도 tree 도 같지 않으면: tree 를 모르는 줄만, 그 head 가 지금 이 저장소에 있으면 이 PC 에서 tree 를 구해 맞춰 본다(같은 tree 의 다른 커밋도 바깥 코드다).
@@ -722,7 +722,7 @@ export async function hostChangesOfHead(app: App, head: HeadRef): Promise<HeadMa
 }
 
 /**
- * 그 head 커밋이 이 PC 의 base 가지(원격 추적 가지·같은 이름의 로컬 가지)에 이미 들어 있는가 — 호스트가 "머지됨" 이라고만 해서는 이 PC 코드로 치지 않는다.
+ * 그 head 커밋이 이 PC 의 base 가지(원격 추적 가지·같은 이름의 로컬 가지)에 이미 들어 있는가 - 호스트가 "머지됨" 이라고만 해서는 이 PC 코드로 치지 않는다.
  * 받아 오지 않는다. base 가지 이름·트래커·저장소를 모르면 아니라고 본다(바깥 코드로 남는 쪽으로 닫힘).
  */
 async function integrated(app: App, hc: HostChange, head: HeadRef): Promise<boolean> {
@@ -745,8 +745,8 @@ async function integrated(app: App, hc: HostChange, head: HeadRef): Promise<bool
 }
 
 /**
- * 검사가 묻는 "바깥 코드인가"(registerExternalHead) — 위 목록에서, 호스트가 머지됐다고 알린 변경의 지금 head 이면서 검사할 커밋이 이 PC 의 base 가지에
- * 이미 들어 있는 것만 뺀다(그 저장소 코드가 됐다 — 머지·스쿼시 뒤 받아 온 기본 가지가 같은 tree 여도 자동 검사가 막히지 않게).
+ * 검사가 묻는 "바깥 코드인가"(registerExternalHead) - 위 목록에서, 호스트가 머지됐다고 알린 변경의 지금 head 이면서 검사할 커밋이 이 PC 의 base 가지에
+ * 이미 들어 있는 것만 뺀다(그 저장소 코드가 됐다 - 머지·스쿼시 뒤 받아 온 기본 가지가 같은 tree 여도 자동 검사가 막히지 않게).
  * 그 가지에 없는 커밋(PR 가지 그대로)과 밀려난 옛 head 는 그대로 바깥이다.
  */
 export async function externalOfMatches(app: App, head: HeadRef, matches: readonly HeadMatch[]): Promise<HostChange | null> {

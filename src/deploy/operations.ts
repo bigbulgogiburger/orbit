@@ -30,14 +30,14 @@ async function client(app: App, t: Target, transport: DeploymentTransport, expec
   }};
   return { connection, identity, api: new Jenkins(connection, t, c.authorization), matchesToken: c.matchesToken, values: c.values };
 }
-/** 대상 확인 때 고정한 job 정의와 지금이 같아야 한다 — 다르면 바뀐 칸 이름과 다음 길을 담아 막는다(ORB-232). */
+/** 대상 확인 때 고정한 job 정의와 지금이 같아야 한다 - 다르면 바뀐 칸 이름과 다음 길을 담아 막는다(ORB-232). */
 function sameJobConfig(t: Target, now: JobConfig): void {
   const changed = changedParts(t, now);
   if (changed.length > 0) fail(staleJobConfig(changed)); // GUARD:orb232-stale
 }
 /**
- * ORB-297 S11: 이전 판 지문(ORB-232 전 — 칸 정보 없음)이 지금 job 과 같으면(몸 통째 해시가 같음) 새 판 지문으로 한 번 다시 고정한다.
- * 형식만 옮긴다 — 같은지는 sameJobConfig 가 먼저 확인했다. 대상 판은 올리지 않고 감사에 남긴다. 다시 고정한 대상을 돌려준다.
+ * ORB-297 S11: 이전 판 지문(ORB-232 전 - 칸 정보 없음)이 지금 job 과 같으면(몸 통째 해시가 같음) 새 판 지문으로 한 번 다시 고정한다.
+ * 형식만 옮긴다 - 같은지는 sameJobConfig 가 먼저 확인했다. 대상 판은 올리지 않고 감사에 남긴다. 다시 고정한 대상을 돌려준다.
  */
 function migrateLegacyPin(app: App, t: Target, now: JobConfig): Target {
   if (!legacyPinned(t) || now.unread || now.legacy !== t.configHash) return t;
@@ -78,7 +78,7 @@ export async function verifyTarget(app: App, id: string, version: number, person
   owner(app, personId); const t = getTarget(app, id); if (t.version !== version) fail("SETTINGS_CHANGED");
   if (t.archived) fail("TARGET_ARCHIVED");
   if (t.deleting) fail("TARGET_DELETING");
-  // 연결·인증·job 확인의 성패를 대상 칸에 남긴다(ORB-273 — 4초 알림만으로 사라지지 않게). 위의 버전·꺼짐 거절은 확인이 아니라 남기지 않는다.
+  // 연결·인증·job 확인의 성패를 대상 칸에 남긴다(ORB-273 - 4초 알림만으로 사라지지 않게). 위의 버전·꺼짐 거절은 확인이 아니라 남기지 않는다.
   const trace: VerifyTrace = { responseMs: null, configRead: false };
   try {
     const r = await verifyOnce(app, id, t, personId, transport, trace, options);
@@ -241,7 +241,7 @@ export function releaseUnknown(app:App,id:string,personId:string,seenUpdatedAt:s
   });
 }
 /** 한 번도 쓰이지 않은 대상(카드·배포 기록 0)만 완전히 지운다(ORB-222 덧붙임). 쓰인 대상은 이력 보존을 위해 끄기만.
- * ① 트랜잭션 안에서 판·쓰임을 확인하고 "지우는 중"으로 표시(판 올림·사용 끔) — 이때부터 진행 중이던 카드 발급(대상 해시가 바뀜)·확인·설정 변경이 막힌다.
+ * ① 트랜잭션 안에서 판·쓰임을 확인하고 "지우는 중"으로 표시(판 올림·사용 끔) - 이때부터 진행 중이던 카드 발급(대상 해시가 바뀜)·확인·설정 변경이 막힌다.
  * ② 금고의 사용자 이름·토큰을 지운다(같은 대상의 금고 쓰기와 한 줄). 실패하면 "지우는 중"으로 남고 다시 지우기로 이어 간다.
  * ③ 줄을 지운다. 감사에는 id·이름·프로젝트만. */
 export function deleteTarget(app: App, id: string, version: number, personId: string): Promise<{ ok: true }> {

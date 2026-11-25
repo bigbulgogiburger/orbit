@@ -1,5 +1,5 @@
 import { fieldParts } from "../helpers/field-parts.ts";
-// ORB-197 화면 소스 — 설명해서 만들기는 에이전트를 만들지 않고(저장은 기존 POST /api/agents 하나), 스위치는 초안과 무관하게 늘 꺼진 채 시작하며,
+// ORB-197 화면 소스 - 설명해서 만들기는 에이전트를 만들지 않고(저장은 기존 POST /api/agents 하나), 스위치는 초안과 무관하게 늘 꺼진 채 시작하며,
 // 두뇌가 없을 때 #196 의 createOnly 연결 길을 다시 쓰고, 대화 창은 목적과 무관하며, 지침 고치기는 version 과 CONFLICT code 로 다룬다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -12,7 +12,7 @@ import * as clarify from "../../ui/src/lib/clarify.ts";
 
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));
 const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n", "\n");
-/** 주석을 뺀 코드 — 설명 글이 아니라 실제로 부르는 길만 본다. */
+/** 주석을 뺀 코드 - 설명 글이 아니라 실제로 부르는 길만 본다. */
 const code = (p: string) => ui(p).replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
 
 test("ORB-197-ui 에이전트 양식의 스위치는 preset·초안과 무관하게 false 로 시작하고, agentFields 는 권한·스위치·모델을 preset 에서 읽지 않는다", () => {
@@ -55,7 +55,7 @@ test("ORB-218/342-ui 되묻기 모델이 없으면 위쪽 양식 탭으로 이�
   assert.ok(none.length > 0, "모델 없음 분기를 찾지 못했다");
   const notice = none.indexOf("{NO_TOOL_GUARANTEE}");
   assert.ok(notice >= 0);
-  assert.equal((b.match(/\{FORM_INSTEAD\}/g) ?? []).length, 0, "위쪽 탭과 겹치는 직접 양식 단추가 있다");
+  assert.equal((b.match(/\{FORM_INSTEAD\}/g) ?? []).length, 0, "위쪽 탭과 겹치는 직접 양식 버튼이 있다");
   assert.match(ui("components/create-dialogs.tsx"), /m === "describe" \? "설명해서 만들기" : "양식으로 직접"/);
   assert.match(none, /<Notice tone="info">\{NO_TOOL_GUARANTEE\}<\/Notice>/);
   assert.equal(/tone="warn"/.test(none), false, "모델 없음 안내가 경고 톤이다");
@@ -97,7 +97,7 @@ test("ORB-197-ui run 줄의 종류 글 - 되묻기 대화 run 은 '에이전트 
   assert.match(ui("lib/run-text.ts"), /return runKindText\(r, RUN_KIND\);/);
 });
 
-// ── R1: 요약 줄 뒤의 질문 보기 — 진짜 소스(clarify-chat.tsx)를 esbuild 로 바꿔 vm 에서 그린다(React 없음) ──
+// ── R1: 요약 줄 뒤의 질문 보기 - 진짜 소스(clarify-chat.tsx)를 esbuild 로 바꿔 vm 에서 그린다(React 없음) ──
 type VNode = { type: unknown; props: Record<string, any>; children: unknown[] };
 function renderChat(session: unknown, onSend: (t: string) => Promise<void>): VNode[] {
   const module = { exports: {} as Record<string, any> };

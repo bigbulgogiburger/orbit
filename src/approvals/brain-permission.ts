@@ -1,9 +1,9 @@
-// 권한 넓히기 승인 요청(ORB-200) — 읽기 전용 두뇌가 위임 일을 하다 파일 쓰기를 거부당했을 때만, 그 두뇌 프로필을 작업공간 쓰기로 넓히자고 제안한다.
+// 권한 넓히기 승인 요청(ORB-200) - 읽기 전용 두뇌가 위임 일을 하다 파일 쓰기를 거부당했을 때만, 그 두뇌 프로필을 작업공간 쓰기로 넓히자고 제안한다.
 //  · 근거는 서버가 본 사실만: 끝난 위임 run 의 refs.permissionDenials(어댑터의 구조 거부 신호, 읽기 전용 실행에서만)와 refs.brainFingerprint(그때 프로필).
 //    모델의 글·최종 답·로그는 보지 않는다. 요청 본문에 두뇌가 쓴 글은 한 글자도 넣지 않는다.
 //  · 발급은 위임 run 이 끝날 때 자동(DB 만, 두뇌 호출 없음). 근거 run 하나당 최대 1장, 같은 프로필·같은 목표의 열린 요청은 1장, 직전 거절 + 같은 지문이면 다시 내지 않는다.
 //  · 넓히는 것은 read-only → workspace-write 하나뿐이다. allowBash·allowCommands 는 바꾸지 않고, 넓히면 그것들이 같이 열리는 프로필에는 요청을 내지 않는다.
-//  · 답할 수 있는 사람은 전체 owner 만(projectId 없는 요청 + manage — 두뇌 설정 API 와 같은 권한). 효력은 적용된 답만, 적용 직전에 모든 조건을 다시 본다.
+//  · 답할 수 있는 사람은 전체 owner 만(projectId 없는 요청 + manage - 두뇌 설정 API 와 같은 권한). 효력은 적용된 답만, 적용 직전에 모든 조건을 다시 본다.
 // 자리: 승인 층(뼈대). 두뇌 등록부·조직 기록은 읽기만 하고, 기능 모듈(delegate·skills·heartbeat)은 import 하지 않는다.
 import { statSync } from "node:fs";
 import { join } from "node:path";
@@ -27,10 +27,10 @@ const FROM = "read-only";
 const TO = "workspace-write";
 export const brainPermissionSubject = (brain: string): string => `brain:${brain}:${TO}`;
 
-/** 승인 요청에 묶는 값 — 적용 직전에 모두 다시 본다. */
+/** 승인 요청에 묶는 값 - 적용 직전에 모두 다시 본다. */
 type Payload = { brain: string; brainKind: string; location: string; from: string; to: string; profileFingerprint: string; agentIds: string[]; evidenceRunId: string; projectId: string; denials: BrainDenial[] };
 
-/** 비상 정지 — 하트비트 모듈을 import 하지 않고 파일만 본다(start-card.ts 의 estopOn 과 같은 규칙: 있거나 확인 오류면 멈춤). */
+/** 비상 정지 - 하트비트 모듈을 import 하지 않고 파일만 본다(start-card.ts 의 estopOn 과 같은 규칙: 있거나 확인 오류면 멈춤). */
 function estopOn(home: string): boolean {
   try {
     statSync(join(home, "ESTOP"));
@@ -55,7 +55,7 @@ function widenBlock(app: App, p: BrainProfile): string | null {
   return null;
 }
 
-/** 근거 run 에서 셀 수 있는 쓰기 거부 — 넓히면 열리는 도구의 거부만. 저장 모양이 틀리면 0. 일감 화면의 "쓰기가 거부됐어요" 표시도 이 판정을 쓴다(ORB-207). */
+/** 근거 run 에서 셀 수 있는 쓰기 거부 - 넓히면 열리는 도구의 거부만. 저장 모양이 틀리면 0. 일감 화면의 "쓰기가 거부됐어요" 표시도 이 판정을 쓴다(ORB-207). */
 export const writeDenials = (r: Pick<Run, "refs">): BrainDenial[] => parseDenials(r.refs.permissionDenials).filter((d) => WRITE_DENIAL_TOOLS.has(d.tool));
 
 const OPENS: Record<string, string> = {
@@ -65,15 +65,15 @@ const OPENS: Record<string, string> = {
   fake: "시험용 모델의 파일 쓰기 시나리오",
 };
 const onOff = (b: boolean): string => (b ? "켬" : "끔");
-/** 본문에 이름을 적는 에이전트 수 — 나머지는 "외 M명"과 정확한 총수로(R1: 에이전트가 많으면 본문이 상한을 넘어 요청이 사라졌다). */
+/** 본문에 이름을 적는 에이전트 수 - 나머지는 "외 M명"과 정확한 총수로(R1: 에이전트가 많으면 본문이 상한을 넘어 요청이 사라졌다). */
 export const BODY_AGENTS_MAX = 20;
-/** 승인 요청 본문 상한(issueApproval 과 같은 값)과 payload JSON 상한 — payload 는 에이전트 id 를 전부 싣는다(적용 직전 집합 비교). */
+/** 승인 요청 본문 상한(issueApproval 과 같은 값)과 payload JSON 상한 - payload 는 에이전트 id 를 전부 싣는다(적용 직전 집합 비교). */
 const BODY_MAX = 8000;
 export const PAYLOAD_MAX = 64 * 1024;
-/** 한 줄 글 — 줄바꿈·제어 문자를 공백으로, 길이 상한. 사람·트래커가 쓴 일감 제목처럼 서버가 고르지 않은 글에만. */
+/** 한 줄 글 - 줄바꿈·제어 문자를 공백으로, 길이 상한. 사람·트래커가 쓴 일감 제목처럼 서버가 고르지 않은 글에만. */
 const line = (s: string, max: number): string => s.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 
-/** 본문에 적는 시각 — ISO 원문 대신 이 PC 시간대의 'YYYY-MM-DD HH:mm'(ORB-254). 모르면 '모름'. */
+/** 본문에 적는 시각 - ISO 원문 대신 이 PC 시간대의 'YYYY-MM-DD HH:mm'(ORB-254). 모르면 '모름'. */
 export function whenText(iso: string | null | undefined): string {
   const d = iso ? new Date(iso) : null;
   if (d === null || Number.isNaN(d.getTime())) return "모름";
@@ -125,7 +125,7 @@ function bodyOf(app: App, p: BrainProfile, r: Run, agents: Agent[], denials: Bra
 }
 
 /**
- * 끝난 위임 run 하나를 보고 권한 넓히기 요청을 낸다. 내지 않으면 그 이유(글)를 돌려준다 — 부르는 쪽(run 끝 리스너)은 버린다.
+ * 끝난 위임 run 하나를 보고 권한 넓히기 요청을 낸다. 내지 않으면 그 이유(글)를 돌려준다 - 부르는 쪽(run 끝 리스너)은 버린다.
  * DB·파일 상태만 읽고 두뇌를 부르지 않는다.
  */
 export function proposeBrainPermission(app: App, runId: string): Approval | string {
@@ -164,7 +164,7 @@ export function proposeBrainPermission(app: App, runId: string): Approval | stri
     brain: p.name, brainKind: p.kind, location: p.location, from: FROM, to: TO, profileFingerprint: fingerprint,
     agentIds: agents.map((a) => a.id).sort(), evidenceRunId: r.id, projectId: r.projectId, denials,
   };
-  // 상한을 넘으면 내지 않고 던진다 — run 끝 리스너가 감사(brain.permission.proposal.failed)로 남긴다(조용히 사라지지 않게).
+  // 상한을 넘으면 내지 않고 던진다 - run 끝 리스너가 감사(brain.permission.proposal.failed)로 남긴다(조용히 사라지지 않게).
   if (JSON.stringify(payload).length > PAYLOAD_MAX) throw new OrbitError("BAD_INPUT", "권한 넓히기 요청의 payload 가 상한을 넘어요(에이전트가 너무 많아요)");
   const body = bodyOf(app, p, r, agents, denials);
   if (body.length > BODY_MAX) throw new OrbitError("BAD_INPUT", "권한 넓히기 요청 본문이 상한을 넘어요");
@@ -195,10 +195,10 @@ export function permissionRequestsByRun(app: App): Map<string, PermissionRequest
 
 const payloadOf = (a: Approval): Payload => a.payload as unknown as Payload;
 
-// 종류 이름은 글자 그대로 둔다 — 화면 시험이 registerApprovalKind("…") 를 훑어 이름표가 있는지 본다.
+// 종류 이름은 글자 그대로 둔다 - 화면 시험이 registerApprovalKind("…") 를 훑어 이름표가 있는지 본다.
 registerApprovalKind("brain-permission", {
   label: "권한 넓히기",
-  // 두뇌 설정을 바꾸는 요청 — projectId 가 없으니 manage = 전체 owner 만(접수·적용 둘 다, 그 사이 강등되면 낡음).
+  // 두뇌 설정을 바꾸는 요청 - projectId 가 없으니 manage = 전체 owner 만(접수·적용 둘 다, 그 사이 강등되면 낡음).
   answerBy: "manage",
   staleReason: (app, a) => {
     const p = payloadOf(a);
@@ -246,8 +246,8 @@ registerApprovalKind("brain-permission", {
 });
 
 // 끝난 위임 run 에 쓰기 거부 근거가 있으면 요청을 낸다(두뇌 호출 없음). 내지 않는 이유는 버린다.
-// 발급이 예외로 실패하면 삼키지 않고 감사로 남긴다(프로필 이름·근거 run id·오류 코드만 — 오류 글·본문은 남기지 않는다).
-// 예외는 리스너 밖으로 던지지 않는다 — run 마무리를 깨뜨리지 않게.
+// 발급이 예외로 실패하면 삼키지 않고 감사로 남긴다(프로필 이름·근거 run id·오류 코드만 - 오류 글·본문은 남기지 않는다).
+// 예외는 리스너 밖으로 던지지 않는다 - run 마무리를 깨뜨리지 않게.
 onRunEnded("brain-permission", (app, e) => {
   try {
     proposeBrainPermission(app, e.runId);
@@ -263,7 +263,7 @@ onRunEnded("brain-permission", (app, e) => {
     try {
       audit(app, "system", "brain.permission.proposal.failed", brain, { evidenceRunId: e.runId, code });
     } catch {
-      // 감사도 못 쓰면 더 할 수 있는 게 없다 — run 마무리는 계속
+      // 감사도 못 쓰면 더 할 수 있는 게 없다 - run 마무리는 계속
     }
   }
 });

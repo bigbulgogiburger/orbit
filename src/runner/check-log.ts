@@ -1,4 +1,4 @@
-// 검사 영수증의 로그와 실패한 테스트 이름(ORB-253) — 화면이 "어느 테스트가 실패했는지·로그로 가는 길" 을 보이게.
+// 검사 영수증의 로그와 실패한 테스트 이름(ORB-253) - 화면이 "어느 테스트가 실패했는지·로그로 가는 길" 을 보이게.
 // 로그는 검사가 쓸 때 이미 비밀을 가렸다(check.ts mask). 여기서는 읽기만 하고, 영수증 계약(해시·판정)은 건드리지 않는다.
 import { createReadStream, existsSync } from "node:fs";
 import { open, stat } from "node:fs/promises";
@@ -10,12 +10,12 @@ import { type Store, loadReceipts } from "./store.ts";
 /** 화면에 보일 실패 이름 수 상한 · 로그 꼬리 상한(바이트). 큰 로그는 끝부분만(실패 요약은 보통 끝에 있다). */
 export const MAX_FAILURES = 10;
 export const MAX_LOG_BYTES = 64 * 1024;
-/** 셀 실패 이름 수 상한 — 아주 큰 로그에서도 기억이 묶이게(넘으면 total 은 이 수에서 멈춘다). */
+/** 셀 실패 이름 수 상한 - 아주 큰 로그에서도 기억이 묶이게(넘으면 total 은 이 수에서 멈춘다). */
 const MAX_COUNTED = 5000;
 
 /** TAP 한 줄이 실패 줄이면 그 이름, 아니면 null. TODO·SKIP 지시어가 붙은 줄은 실패가 아니다. */
 function failedName(line: string): string | null {
-  // TAP 13: `not ok [번호] [- ]설명 [# 지시어]` — 번호·하이픈은 있어도 없어도 된다(parseTap 과 같은 범위)
+  // TAP 13: `not ok [번호] [- ]설명 [# 지시어]` - 번호·하이픈은 있어도 없어도 된다(parseTap 과 같은 범위)
   const m = /^\s*not ok\b(.*)$/.exec(line);
   if (m === null) return null;
   const rest = (m[1] ?? "").replace(/^\s+\d+/, "").replace(/^\s*-?\s*/, "");
@@ -37,7 +37,7 @@ export function failedTestsOf(text: string): { names: string[]; total: number } 
   return { names: all.slice(0, MAX_FAILURES), total: all.length };
 }
 
-/** 파일을 줄 단위로 흘려 읽으며 실패 이름을 센다 — 파일 전체를 기억에 올리지 않는다. */
+/** 파일을 줄 단위로 흘려 읽으며 실패 이름을 센다 - 파일 전체를 기억에 올리지 않는다. */
 async function failedTestsOfFile(file: string): Promise<{ names: string[]; total: number }> {
   const seen = new Set<string>();
   const lines = createInterface({ input: createReadStream(file, { encoding: "utf8" }), crlfDelay: Infinity });

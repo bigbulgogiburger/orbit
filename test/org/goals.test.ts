@@ -1,4 +1,4 @@
-// 목표(org/goals) — 5단계까지만 쌓이고, goalTree 는 하위 목표의 일감까지 합쳐 완료/전체/막힘을 센다(취소는 세지 않는다).
+// 목표(org/goals) - 5단계까지만 쌓이고, goalTree 는 하위 목표의 일감까지 합쳐 완료/전체/막힘을 센다(취소는 세지 않는다).
 import assert from "node:assert/strict";
 import test from "node:test";
 import { one } from "../../src/core/db.ts";

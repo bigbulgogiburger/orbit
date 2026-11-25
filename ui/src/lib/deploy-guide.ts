@@ -1,4 +1,4 @@
-// 배포 대상(Jenkins) 처음 연결 안내와 "대상 확인" 결과 문장(ORB-221). 화면 문구는 여기 한 곳 — 서버는 조건 id·상태만 보낸다(src/deploy/jenkins.ts jobChecks).
+// 배포 대상(Jenkins) 처음 연결 안내와 "대상 확인" 결과 문장(ORB-221). 화면 문구는 여기 한 곳 - 서버는 조건 id·상태만 보낸다(src/deploy/jenkins.ts jobChecks).
 import type { DeployTarget, JobCheck } from "./types.ts";
 export { looksLikeJenkinsToken, matchesJenkinsToken, someParameterValue } from "../../../src/deploy/parameter-secrets.ts";
 
@@ -26,7 +26,7 @@ export function openDeployForm(doc: Pick<Document, "getElementById"> = document)
   (first ?? form.querySelector<HTMLElement>("summary") ?? form).focus({ preventScroll: true });
 }
 
-/** 처음 연결하는 사람이 job 에 갖춰야 할 것 — 화면 체크리스트. */
+/** 처음 연결하는 사람이 job 에 갖춰야 할 것 - 화면 체크리스트. */
 export const JENKINS_NEEDS: readonly string[] = [
   "job에 ORBIT_DEPLOYMENT_ID와 ORBIT_COMMIT을 하나씩 추가해 주세요.",
   "두 이름에는 문자열 매개변수를 써 주세요. 선택이나 텍스트는 안 돼요.",
@@ -90,8 +90,8 @@ export const ARTIFACT_DETAILS = [
 ];
 export const APP_CHECK_UNSET = "앱 확인 안 함(선택)";
 
-/** 완전 삭제(ORB-222 덧붙임) — 한 번도 쓰이지 않은 대상만. 쓰인 대상은 이력 보존을 위해 끄기만. */
-/** 카드 받기 폼의 대상(ORB-233): 사람이 고른 것(selected — 아직 안 건드렸으면 null) → 기본 → 쓸 수 있는 대상이 하나뿐이면 그것 → 그 밖엔 없음. 첫 번째를 말없이 고르지 않는다. */
+/** 완전 삭제(ORB-222 덧붙임) - 한 번도 쓰이지 않은 대상만. 쓰인 대상은 이력 보존을 위해 끄기만. */
+/** 카드 받기 폼의 대상(ORB-233): 사람이 고른 것(selected - 아직 안 건드렸으면 null) → 기본 → 쓸 수 있는 대상이 하나뿐이면 그것 → 그 밖엔 없음. 첫 번째를 말없이 고르지 않는다. */
 export function pickTarget<T extends { id: string }>(usable: readonly T[], selected: string | null, defaultId: string | null): T | undefined {
   if (selected !== null) return usable.find((t) => t.id === selected);
   return usable.find((t) => t.id === defaultId) ?? (usable.length === 1 ? usable[0] : undefined);
@@ -101,7 +101,7 @@ export const DEFAULT_PICK_HINT = "켜진 배포 대상이 여럿이에요 - 위�
 export const TARGET_DELETE_CONFIRM = "이 대상을 완전히 지워요. 시크릿 저장소에 넣은 Jenkins 사용자 이름·토큰도 함께 지워져요. 아직 배포 카드나 배포 기록이 없는 대상만 지울 수 있고, 되돌릴 수 없어요.";
 export const TARGET_DELETING_NOTE = "지우는 중이에요 - 시크릿 저장소 정리가 끝나지 않았어요. 시크릿 저장소 상태를 확인하고 다시 눌러 마무리해 주세요.";
 export const TARGET_KEEP_NOTE = "배포 카드·기록이 있어 지우지 않고 보관해요(이력 보존).";
-/** 끄기 확인창 — 받아 둔 열린·접수된 배포 카드가 있으면 그 카드들이 만료된다는 것을 먼저 말한다(ORB-318). */
+/** 끄기 확인창 - 받아 둔 열린·접수된 배포 카드가 있으면 그 카드들이 만료된다는 것을 먼저 말한다(ORB-318). */
 export function targetOffConfirm(openCards: number): string {
   const base = "끈 대상은 확인·배포 카드를 받지 않고 '꺼진 대상'으로 접혀요. 지우지는 않아요(배포 기록 보존). 다시 켜면 대상 확인을 새로 해야 해요.";
   return openCards > 0 ? `이 대상으로 받아 둔 열린 배포 카드 ${openCards}장(접수된 것 포함)이 만료돼요. ${base}` : base;
