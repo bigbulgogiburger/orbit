@@ -20,6 +20,7 @@ import { fieldAria } from "../helpers/field-mock.ts";
 import { apiHarness } from "../helpers/use-api-mock.ts";
 import { ApiError } from "../../ui/src/lib/api.ts";
 import { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "../../ui/src/lib/deploy-guide.ts";
+import { TARGET_STATE } from "../../ui/src/lib/labels.ts";
 import { parseSpec } from "../../src/deploy/store.ts";
 import { parameters } from "../../src/deploy/card.ts";
 import type { Target } from "../../src/deploy/types.ts";
@@ -147,6 +148,7 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
       if (n === "@/lib/paste-connect") return { hasJenkinsCredentials: () => false };
       if (n === "@/lib/concurrent") return concurrent;
       if (n === "@/lib/plain") return plain;
+      if (n === "@/lib/labels") return { TARGET_STATE }; // #436 걷기 8 의 7: 옛 목록 줄의 '그때 상태' 글
       if (n === "@/lib/confirm") return confirmText; // F6 D7-4: SecretInput 을 펼쳐 그릴 때 확인 창 글이 필요해요
       if (n === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => ({ repos: [{ rootCommit: "root", name: "저장소" }] }) }) };
       if (n === "@/hooks/use-api") return { useApi: (path: string | null) => (path !== null && queries[path]) || { data: undefined, reload() {} } };
@@ -277,7 +279,8 @@ test("RF1 MC: 1초마다 활동 알림이 와도 merge 뒤 두 배포 칸이 조
     } },
   });
   assert.ok(nodes(panel.renderPanel()).some(n => n.children.includes("배포 대상을 읽는 중이에요…")));
-  assert.equal(follow.renderFollow(), null);
+  // #436 나 · 걷기 8 의 1: 읽는 동안에도 「이어서 배포」 자리를 지키고 까닭을 말해요(전에는 자리가 통째로 없었어요)
+  assert.equal(followWhy(follow.renderFollow()), "배포 대상을 읽고 있어요.");
   activity.render(activityPath);
   for (let second = 1; second <= 20; second++) {
     h.advance(1000);
@@ -299,6 +302,15 @@ test("RF1 MC: 1초마다 활동 알림이 와도 merge 뒤 두 배포 칸이 조
   }
 });
 const SLOW_TEXT = "배포 대상을 아직 읽고 있어요. 평소보다 오래 걸려요.";
+/** 「이어서 배포」 자리가 있고 카드 받기 자리 버튼이 꺼져 있으면 그 까닭 글, 자리가 없으면 null(#436 나). */
+function followWhy(tree: unknown): string | null {
+  if (tree === null) return null;
+  const all = nodes(tree);
+  assert.ok(all.some(n => n.type === "h3" && n.children.includes("이어서 배포할까요?")), "이어서 배포 자리가 없어요");
+  const placeholder = all.find(n => n.props["data-testid"] === "follow-placeholder");
+  assert.equal(placeholder?.props.disabled, true, "목록 없이 카드 받기가 켜졌어요");
+  return all.find(n => n.type === "Why")?.props.why ?? null;
+}
 const statusLines = (tree: unknown) => nodes(tree).filter(n => n.props.role === "status").map(n => n.children.join(""));
 const pushReady = { error: null, data: { state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin" } };
 const listed = { targets: [{ id: "staging", name: "Staging", enabled: true, parameters: {} }], canApprove: true, canConfigure: false, defaultTargetId: null };
@@ -316,7 +328,8 @@ test("F5 가: 배포 대상 첫 읽기가 9초째여도 오류가 아니라 '아
   assert.deepEqual(statusLines(slowPanel), [SLOW_TEXT]);
   assert.equal(nodes(slowPanel).some(n => n.type === "ErrorState"), false, "9초는 오류가 아니에요");
   assert.equal(nodes(slowPanel).some(n => fn(n, "RequestCard")), false, "목록을 읽기 전에 카드 받기가 생겼어요");
-  assert.equal(follow.renderFollow(), null);
+  // #436 나 · 걷기 8 의 1 · 4: 「이어서 배포」 자리도 남아 꺼진 채 '평소보다 오래 걸려요'를 말해요
+  assert.equal(followWhy(follow.renderFollow()), SLOW_TEXT);
   assert.equal(h.of(targetPath).length, 1, "같은 요청을 끊지 않고 기다려요");
   h.of(targetPath)[0]!.resolve(listed);
   await new Promise(setImmediate);
@@ -336,7 +349,7 @@ test("F5 나: 60초에 오류와 다시 읽기, 다시 읽는 동안은 오류 �
   await new Promise(setImmediate);
   const failed = nodes(panel.renderPanel({ root: "root" }));
   const error = failed.find(n => n.type === "ErrorState");
-  assert.match(error?.props.error.message ?? "", /배포 대상 응답이 늦어요/);
+  assert.match(error?.props.error.message ?? "", /배포 대상 응답을 60초 기다렸지만 오지 않아 멈췄어요/);
   assert.deepEqual(statusLines(failed), []);
   error!.props.onRetry();
   panel.renderPanel({ root: "root" }); // 이 그리기의 효과가 새 요청을 보낸다
@@ -424,7 +437,7 @@ test("F6 D7-1: 첫 읽기 중에 변경 신호가 와도 60초에 오류와 다�
   assert.equal(read.render(targetPath).reading, true, "신호로 다시 읽는 중이에요");
   const failed = draw();
   const error = nodes(failed).find(n => n.type === "ErrorState");
-  assert.match(error?.props.error.message ?? "", /배포 대상 응답이 늦어요/, "신호로 도는 읽기가 60초 오류와 다시 읽기를 가렸어요");
+  assert.match(error?.props.error.message ?? "", /배포 대상 응답을 60초 기다렸지만 오지 않아 멈췄어요/, "신호로 도는 읽기가 60초 오류와 다시 읽기를 가렸어요");
   assert.deepEqual(statusLines(failed), []);
   assert.equal(nodes(failed).some(n => fn(n, "RequestCard")), false, "목록을 읽기 전에 카드 받기가 생겼어요");
 
@@ -476,7 +489,8 @@ test("F6 D7-4: 읽기에 실패한 채 보이는 옛 목록에서는 끄기 · �
   assert.deepEqual(failed.buttons.map(label).sort(), ["끄기", "완전히 지우기", "완전히 지우기", "지우기", "지우기"]);
   for (const button of failed.buttons) {
     assert.equal(button.props.disabled, true, `${label(button)} 확정이 켜져 있어요`);
-    assert.equal(button.props.disabledReason ?? null, null, `${label(button)} 에 맞지 않는 이유 글이 붙어요`);
+    // #436 나: 읽기 실패로만 꺼졌으면 그 까닭을 말해요(잠김 같은 맞지 않는 이유가 아니라)
+    assert.equal(button.props.disabledReason, "배포 대상을 읽지 못해 꺼져 있어요. 다시 읽어 주세요.", `${label(button)} 의 이유 글`);
   }
   assert.ok(failed.parts.length === 4 && failed.parts.every(n => n.props.readFailed === true));
   // 대조: 방금 읽은 목록이면 모두 켜져 있어요
@@ -693,4 +707,90 @@ test("DA-4 확인창은 세 항목 이하이고 한 번 요청·응답 모름 �
   assert.match(DEPLOY_REQUEST_CONFIRM.body, /한 번만/);
   assert.match(DEPLOY_REQUEST_CONFIRM.body, /다시 보내지 않고 '모름'/);
   assert.equal(DEPLOY_REQUEST_CONFIRM.label, "배포 요청");
+});
+
+// ── #436 나 · 걷기 8 덧붙임: 「이어서 배포」는 읽는 중 · 실패 · 대상 없음에도 자리를 지키고 까닭을 셋으로 가른다 ──
+test("#436 나: 이어서 배포의 까닭은 읽는 중(늦으면 그 말) · 다시 읽는 중 · 읽기 실패 · 대상 없음으로 갈리고, 실패에는 그 자리의 다시 읽기가 있어요", () => {
+  let reloads = 0;
+  const draw = (q: Record<string, unknown>) => nodes(requestHarness({
+    "/api/deploy/targets?projectId=p": { error: null, reload() { reloads++; }, ...q },
+    "/api/projects/p/repos/root/push": pushReady,
+  }).renderFollow());
+  const why = (all: Node[]) => all.find(n => n.type === "Why")?.props.why ?? all.find(n => n.type === "ActionButton")?.props.disabledReason;
+  const retry = (all: Node[]) => all.find(n => n.type === "Button" && n.children.join("") === "배포 대상 다시 읽기");
+  // 처음 읽는 중 · 늦음
+  assert.equal(why(draw({ data: undefined })), "배포 대상을 읽고 있어요.");
+  assert.equal(why(draw({ data: undefined, slow: true, reading: true })), SLOW_TEXT);
+  // 목록이 있고 다시 읽는 중 · 늦음 - 대상 버튼은 꺼져요
+  const reread = draw({ data: listed, refreshing: true, reading: true, slow: true });
+  assert.equal(reread.find(n => n.type === "ActionButton")?.props.disabled, true);
+  assert.equal(why(reread), "배포 대상을 다시 읽고 있어요. 평소보다 오래 걸려요.");
+  // 첫 읽기 실패 - 자리는 남고 꺼진 버튼 · 까닭 · 그 자리의 다시 읽기
+  const failed = draw({ data: undefined, error: new Error("배포 대상 응답을 60초 기다렸지만 오지 않아 멈췄어요.") });
+  assert.ok(failed.some(n => n.type === "h3" && n.children.includes("이어서 배포할까요?")), "실패하면 자리가 없어져요");
+  assert.equal(failed.find(n => n.props["data-testid"] === "follow-placeholder")?.props.disabled, true);
+  assert.equal(why(failed), "배포 대상을 읽지 못해 꺼져 있어요. 다시 읽어 주세요.");
+  retry(failed)!.props.onClick();
+  assert.equal(reloads, 1);
+  // 실패 뒤 사람이 누른 다시 읽기가 도는 동안은 읽는 중이고 다시 읽기 버튼은 없어요
+  const pressed = draw({ data: undefined, error: new Error("끊겼어요"), reading: true, reloading: true });
+  assert.equal(why(pressed), "배포 대상을 읽고 있어요.");
+  assert.equal(retry(pressed), undefined);
+  // 옛 목록이 있는 채 실패 - 대상 버튼이 꺼지고 같은 까닭
+  const stale = draw({ data: listed, error: new Error("끊겼어요") });
+  assert.equal(stale.find(n => n.type === "ActionButton")?.props.disabled, true);
+  assert.equal(why(stale), "배포 대상을 읽지 못해 꺼져 있어요. 다시 읽어 주세요.");
+  assert.ok(retry(stale));
+  // 읽었는데 켜진 대상이 없음 - 할 일과 배포 칸으로 가는 길
+  const none = draw({ data: { ...listed, targets: [] } });
+  assert.equal(why(none), "켜진 배포 대상이 없어요. 배포 칸에서 대상을 추가하거나 확인해 주세요.");
+  assert.ok(none.some(n => n.type === "Button" && n.children.join("") === "배포 칸으로"));
+  assert.equal(retry(none), undefined);
+  // 대상도 권한도 없으면 할 일이 없어 자리가 없어요
+  assert.deepEqual(draw({ data: { ...listed, targets: [], canApprove: false } }), []);
+  // 대조: 읽은 목록 - 켜져요
+  assert.equal(draw({ data: listed }).find(n => n.type === "ActionButton")?.props.disabled, false);
+});
+
+test("#436 걷기 8 덧붙임: 첫 읽기가 끊긴 저장소 화면에서 아래 칸의 「다시 읽기」로 「이어서 배포」가 바로 돌아와요(실제 읽기 훅)", async () => {
+  const h = apiHarness();
+  const targetPath = "/api/deploy/targets?projectId=p";
+  const panelRead = h.mount(), followRead = h.mount();
+  const panel = requestHarness({ get [targetPath]() { return panelRead.render(targetPath); } });
+  const follow = requestHarness({ get [targetPath]() { return followRead.render(targetPath); }, "/api/projects/p/repos/root/push": pushReady });
+  panel.renderPanel({ root: "root" }); follow.renderFollow();
+  h.advance(60_000);
+  await new Promise(setImmediate);
+  assert.equal(followWhy(follow.renderFollow()), "배포 대상을 읽지 못해 꺼져 있어요. 다시 읽어 주세요.");
+  // 아래 배포 칸의 다시 읽기
+  nodes(panel.renderPanel({ root: "root" })).find(n => n.type === "ErrorState")!.props.onRetry();
+  panel.renderPanel({ root: "root" });
+  assert.equal(followWhy(follow.renderFollow()), "배포 대상을 읽고 있어요.", "아래 칸의 다시 읽기가 이어서 배포에 닿지 않았어요");
+  assert.equal(h.of(targetPath).length, 2, "다시 읽기 한 번에 요청 한 번");
+  h.of(targetPath)[1]!.resolve(listed);
+  await new Promise(setImmediate);
+  const back = nodes(follow.renderFollow());
+  assert.equal(back.find(n => n.type === "ActionButton")?.props.disabled, false, "목록을 읽었는데 이어서 배포가 돌아오지 않았어요");
+  assert.equal(nodes(panel.renderPanel({ root: "root" })).some(n => n.type === "ErrorState"), false);
+});
+
+test("#436 걷기 8 의 7 · 8: 옛 목록의 대상 줄은 그때 상태(색 없음)이고, 다시 읽는 동안 「배포 카드 받기」 곁에 읽는 중이라고 말해요 - 제출은 읽기가 끝날 때까지 꺼져요", () => {
+  const checked = { id: "checked", name: "확인한 대상", enabled: true, configHash: "hash", parameters: {}, credentialRevision: 1, secrets: { username: true, token: true },
+    transport: { kind: "https" }, endpoint: "https://ci.example.invalid", job: "folder/job", lastVerify: { ok: true, at: "2026-11-24T01:02:03Z" }, version: 3 };
+  const data = { targets: [checked], defaultTargetId: null, canApprove: true, canConfigure: true };
+  const draw = (q: Record<string, unknown>) => nodes(requestHarness({ "/api/deploy/targets?projectId=p": { data, reload() {}, refreshing: false, error: null, ...q } }).renderPanel({ settings: true }));
+  const stale = draw({ error: new Error("끊겼어요") });
+  const state = stale.find(n => n.props["data-testid"] === "target-stale-state");
+  assert.equal(state?.type, "Tone");
+  assert.equal(state?.props.tone, "muted");
+  assert.equal(state?.children.join(""), "그때 상태: 확인됨");
+  assert.equal(stale.some(n => n.type === "StateBadge" && n.props.k === "enabled"), false, "옛 목록에 지금 것 같은 「✓ 확인됨」이 남았어요");
+  assert.equal(draw({}).some(n => n.type === "StateBadge" && n.props.k === "enabled"), true, "대조: 방금 읽은 목록은 상태 표지");
+  const rereading = draw({ refreshing: true, reading: true });
+  assert.ok(rereading.some(n => n.type === "a" && n.children.join("") === "배포 카드 받기"), "여는 길은 남아요");
+  assert.equal(rereading.find(n => n.props["data-testid"] === "card-link-reading")?.children.join(""), "배포 대상을 다시 읽고 있어요. 끝나야 카드를 받을 수 있어요.");
+  assert.equal(rereading.find(n => fn(n, "RequestCard"))?.props.readingTargets, true);
+  const form = nodes(requestHarness().render({ readingTargets: true }));
+  assert.equal(form.find(n => n.type === "Button" && n.props.type === "submit")?.props.disabled, true, "읽는 동안 제출이 켜져 있어요");
+  assert.equal(draw({}).some(n => n.props["data-testid"] === "card-link-reading"), false);
 });

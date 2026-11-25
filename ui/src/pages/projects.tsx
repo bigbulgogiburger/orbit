@@ -230,9 +230,14 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
   const approvals = d.approvals.filter((a) => a.status === "open" || a.status === "answered");
   const openWork = d.work.filter((w) => w.status !== "done" && w.status !== "cancelled");
   // 대상을 못 읽어 꺼졌으면 다음 할 일을, 다시 읽는 중이면 읽는 중이라고(F5)
-  const deployWhy = targets.error ? (targets.refreshing ? "배포 대상을 다시 읽고 있어요." : "배포 대상을 아직 읽지 못했어요. 아래 배포 대상 칸에서 다시 읽어 주세요.")
+  // 한 번 읽은 뒤의 실패는 '아직'이 아니라 '다시 읽지 못했어요'(#436 · 걷기 8 의 5)
+  const deployWhy = targets.error ? (targets.refreshing || targets.reading ? "배포 대상을 다시 읽고 있어요." : targets.data ? "배포 대상을 다시 읽지 못했어요. 아래 배포 대상 칸에서 다시 읽어 주세요." : "배포 대상을 읽지 못했어요. 아래 배포 대상 칸에서 다시 읽어 주세요.")
     : targets.data?.canApprove !== true ? decideWhy ?? "배포 카드를 요청할 권한을 확인하지 못했어요"
     : !targets.data.targets.some((t) => t.enabled && !t.archived && !t.deleting) ? "확인된 배포 대상이 없어요. 아래에서 대상을 켜고 확인해 주세요." : null;
+  // 목록을 한 번도 못 읽고 끊겨도 꺼진 「배포」와 그 까닭을 보인다(걷기 8 의 6). 처음 읽는 동안은 아직 그리지 않는다(대상이 없는 프로젝트에서 깜빡이지 않게)
+  const deployShown = (targets.data !== undefined && targets.data.targets.length > 0) || (targets.error !== null && targets.error !== undefined);
+  // 다시 읽는 동안 「배포」는 양식을 열 수 있지만 카드 받기 제출은 읽기가 끝날 때까지 꺼진다 - 그 사실을 버튼 곁에서 말한다(걷기 8 의 8)
+  const deployReading = deployWhy === null && targets.refreshing ? "배포 대상을 다시 읽고 있어요. 끝나야 카드를 받을 수 있어요." : null;
   const decision = decisions?.[0];
   const unknown = decisions === undefined;
   // 읽는 중은 실패가 아니다 - '확인하지 못했어요'(노란 띠·다시 읽기)는 정말 못 읽었을 때만
@@ -273,7 +278,7 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
     <div className="min-w-0 space-y-7">
       <PageHeader crumbs={[{ label: "프로젝트", href: "#/projects" }]} title={p.name}
         meta={<><Tone tone="muted">{MODE[p.mode] ?? p.mode}</Tone><span>저장소 {p.repos.length}개</span>{lead ? <AgentChip id={lead.id} size={24} /> : <span>담당 없음</span>}</>}
-        actions={<>{targets.data && targets.data.targets.length > 0 && <Button variant="outline" disabled={deployWhy !== null} onClick={() => openDeployForm()}>배포</Button>}{decideWhy === null && <Button variant="outline" onClick={() => openCreate("work", { projectId: p.id })}><Plus /> 이슈</Button>}<Why why={targets.data && targets.data.targets.length > 0 ? deployWhy ?? decideWhy ?? manageWhy : decideWhy ?? manageWhy} /></>} />
+        actions={<>{deployShown && <Button variant="outline" disabled={deployWhy !== null} onClick={() => openDeployForm()}>배포</Button>}{decideWhy === null && <Button variant="outline" onClick={() => openCreate("work", { projectId: p.id })}><Plus /> 이슈</Button>}<Why why={deployShown ? deployWhy ?? deployReading ?? decideWhy ?? manageWhy : decideWhy ?? manageWhy} /></>} />
       <StatusStrip tone={tone} label={label} action={action}>{message}</StatusStrip>
       {(unknown || (!decision && approvals.length === 0 && (!lead || p.repos.length === 0))) && <Why why={manageWhy} />}
       {/* 머리 아래 첫 단: 본문 + 오른쪽 곁칸(속성). 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭 - 곁칸 옆에 두면 1280px 에서 실행 줄이 세 줄로 접힌다. 1024px 아래에서는 속성이 첫 묶음 바로 아래로 온다 */}

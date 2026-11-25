@@ -61,8 +61,8 @@ export function DeployWizardPage({ projectId, targetId, requestedStep, readable,
   return <div className="min-w-0 space-y-7">
     <PageHeader title="Jenkins 붙이기" crumbs={[{ label: "프로젝트", href: "#/projects" }, { label: project?.name ?? "프로젝트 상세", href: back }, { label: "배포 대상" }]} />
     {readable === false ? <Notice tone="warn">{DEPLOY_OWNER_REASON}</Notice>
-      : targets.error && (!targets.data || (targets.error instanceof ApiError && [401, 403, 404].includes(targets.error.status)))
-      ? <ErrorState error={targets.error} onRetry={targets.reload} /> : !targets.data ? <p role="status" className="text-sm text-muted-foreground">배포 대상을 읽고 있어요.</p>
+      : targets.error && !targets.reloading && (!targets.data || (targets.error instanceof ApiError && [401, 403, 404].includes(targets.error.status)))
+      ? <ErrorState error={targets.error} onRetry={targets.reload} /> : !targets.data ? <p role="status" className="text-sm text-muted-foreground">{targets.slow ? "배포 대상을 읽고 있어요. 평소보다 오래 걸려요." : "배포 대상을 읽고 있어요."}</p>
       : !targets.data.canConfigure ? <Notice tone="warn">{DEPLOY_OWNER_REASON}</Notice>
       : resumeId && !target ? <Notice tone="warn">이 배포 대상을 이어서 붙일 수 없어요. <a className="underline" href={back}>배포 대상 목록</a>에서 상태를 확인해 주세요.</Notice>
       : <DeployWizard projectId={projectId} initialTarget={target} requestedStep={requestedStep} back={back} />}

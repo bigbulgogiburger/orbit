@@ -49,7 +49,7 @@ function SecretInput({ target, field, reload, onBusyChange, actionVariant, readF
   <label className="block text-sm" htmlFor={id}>{field==="token"?"Jenkins API 토큰":"Jenkins 사용자 이름"} · {target.secrets[field]===null?"확인 불가":target.secrets[field]?"있음":"없음"}</label>
   <div className="flex gap-2"><Input id={id} aria-invalid={!!error} aria-describedby={error?id+"-error":undefined} type="password" autoComplete="new-password" required value={value} onChange={e=>{setValue(e.target.value);setSaved(false);setError("");}} aria-label={field==="token"?"새 Jenkins API 토큰":"새 Jenkins 사용자 이름"}/>
    <Button type="submit" size="sm" variant={actionVariant} disabled={busy}>{busy?"저장 중…":"저장"}</Button>
-   {target.secrets[field]&&<ActionButton size="sm" variant="ghost" disabled={busy||readFailed} disabledReason={busy?"저장 중… 끝나면 지울 수 있어요":null} busyLabel="지우는 중…" onBusyChange={onBusyChange} confirmTitle={ask.title} confirm={ask.body} confirmLabel={ask.label} danger onAct={()=>del("/api/deploy/targets/"+enc(target.id)+"/secret?field="+field)} after={reload}>지우기</ActionButton>}
+   {target.secrets[field]&&<ActionButton size="sm" variant="ghost" disabled={busy||readFailed} disabledReason={busy?"저장 중… 끝나면 지울 수 있어요":readFailed?TARGETS_FAILED_WHY:null} busyLabel="지우는 중…" onBusyChange={onBusyChange} confirmTitle={ask.title} confirm={ask.body} confirmLabel={ask.label} danger onAct={()=>del("/api/deploy/targets/"+enc(target.id)+"/secret?field="+field)} after={reload}>지우기</ActionButton>}
   </div>{busy?<p role="status" className="text-xs text-muted-foreground">저장 중… 끝나면 대상을 확인할 수 있어요.</p>:saved&&<p role="status" className="text-xs text-muted-foreground">저장했어요. 연결을 다시 확인해 주세요.</p>}{error&&<p id={id+"-error"} role="alert" className="text-sm text-destructive">{error}</p>}
  </form>;
 }
@@ -79,7 +79,7 @@ function DefaultButton({t,projectId,isDefault,reload}:{t:DeployTarget;projectId:
 /** 완전히 지우기 - 한 번도 쓰이지 않은 대상만(서버도 다시 확인). 쓰인 대상은 왜 못 지우는지만 보인다. */
 function DeleteTarget({t,reload,readFailed=false}:{t:DeployTarget;reload:()=>void;readFailed?:boolean}){
  if(t.used)return <span className="text-xs text-muted-foreground">{TARGET_KEEP_NOTE}</span>;
- return <>{t.deleting&&<span className="text-xs text-destructive">{TARGET_DELETING_NOTE}</span>}<ActionButton variant="ghost" size="sm" disabled={t.settingsLocked||readFailed} confirm={TARGET_DELETE_CONFIRM} confirmLabel="완전히 지우기" onAct={()=>del("/api/deploy/targets/"+enc(t.id)+"?version="+t.version)} disabledReason={t.settingsLocked?"진행 중이거나 결과를 모르는 배포가 있어 지울 수 없어요":null} after={reload}>완전히 지우기</ActionButton></>;
+ return <>{t.deleting&&<span className="text-xs text-destructive">{TARGET_DELETING_NOTE}</span>}<ActionButton variant="ghost" size="sm" disabled={t.settingsLocked||readFailed} confirm={TARGET_DELETE_CONFIRM} confirmLabel="완전히 지우기" onAct={()=>del("/api/deploy/targets/"+enc(t.id)+"?version="+t.version)} disabledReason={t.settingsLocked?"진행 중이거나 결과를 모르는 배포가 있어 지울 수 없어요":readFailed?TARGETS_FAILED_WHY:null} after={reload}>완전히 지우기</ActionButton></>;
 }
 /** 마지막 대상 확인이 실패였으면 이유 + 고칠 곳을 칸에 남긴다(ORB-273 - 알림은 4초 뒤 사라진다). 성공·확인 전이면 아무것도 그리지 않는다. */
 export function verifyFailLine(v:{ok:boolean;reason:string}|null|undefined):{text:string;fix:string}|null{
@@ -227,7 +227,7 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,
   <Field label="참고할 검사·리뷰·merge 기록이나 확인하지 못한 내용" htmlFor={id+"evidence"}><Textarea {...fieldAria(id+"evidence")} value={evidence} onChange={e=>setEvidence(e.target.value)}/></Field>
   <Button disabled={busy||blocked} type="submit" variant={actionVariant}>{busy?"받는 중…":"내용을 고정하고 카드 받기"}</Button>
   {(busy||blocked)&&<p role="status" className="text-xs text-muted-foreground">{busy?"배포 카드를 받는 중… 원격과 Jenkins 설정을 확인하고 있어요"
-   :targetReadError?"배포 대상을 확인하지 못했어요. 다시 읽어 주세요.":"대상 저장·확인 결과를 읽는 중… 끝나면 카드를 받을 수 있어요"}</p>}
+   :targetReadError?TARGETS_FAILED_WHY:"대상 저장·확인 결과를 읽는 중… 끝나면 카드를 받을 수 있어요"}</p>}
   {error&&<div role="alert" className="space-y-2 text-sm text-destructive"><p>{error}{budgetHoldText(error)&&<> <a className="underline" href="#/budget">예산 화면 열기</a></>}</p>
    {/* 막힘마다 풀러 갈 길(ORB-300 Z-09·Z-38) - push 안 한 커밋은 그 저장소 병합 화면, 모두 멈춤은 하트비트 */}
    {deployNextSteps(errorCode,{projectId,repoRoot:rootCommit,merged:errorDetail}).map(s=><a key={s.href} data-testid="deploy-next" className="inline-block font-medium underline" href={s.href}>{s.text}</a>)}
@@ -291,6 +291,12 @@ function useDeployReadable(projectId:string|null|undefined):boolean|undefined|Er
 }
 /** 배포 대상 읽기가 8초를 넘겼을 때(F5) - 오류가 아니라 아직 읽는 중이다. 목록이 오면 그대로 이어 간다. */
 const TARGETS_SLOW="배포 대상을 아직 읽고 있어요. 평소보다 오래 걸려요.";
+/** 목록을 다시 읽는 동안(목록은 보이고 카드 받기는 끝난 뒤에) - 늦으면 같은 꼬리를 붙인다(#436 나 · 걷기 8 의 4). */
+const TARGETS_REREAD="배포 대상을 다시 읽고 있어요.",TARGETS_REREAD_SLOW="배포 대상을 다시 읽고 있어요. 평소보다 오래 걸려요.";
+/** 읽기에 실패해 꺼진 행동의 이유(#436 나) - 상태 · 이유 · 다음 행동. 이어서 배포 · 카드 받기 · 끄기 · 지우기가 같은 말을 쓴다. */
+const TARGETS_FAILED_WHY="배포 대상을 읽지 못해 꺼져 있어요. 다시 읽어 주세요.";
+/** 목록은 읽었는데 켜진 대상이 없을 때 - 이어서 배포 자리에서 할 일(#436 나). */
+const TARGETS_NONE_WHY="켜진 배포 대상이 없어요. 배포 칸에서 대상을 추가하거나 확인해 주세요.";
 /** 읽기에 실패한 채 전에 읽은 목록을 보일 때 붙이는 한 줄(F5). 그 목록으로는 새 행동을 켜지 않는다. */
 const staleTargetsLine=(readAt?:number)=>`아래는 ${readAt===undefined?"전에":new Date(readAt).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hourCycle:"h23"})+" 에"} 읽은 목록이에요. 지금과 다를 수 있어요.`;
 /** history=false - 이 자리와 이어지지 않은 지난 배포 기록은 그리지 않는다(일감 상세, ORB-255). 기록은 프로젝트 화면에 있다. */
@@ -359,7 +365,7 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
    const isDefault=t.id===q.data!.defaultTargetId;
    return <div key={t.id} id={index===0?deployListId(projectId):undefined} tabIndex={-1} className="min-w-0 space-y-2.5 rounded-lg border p-4 outline-none">
     <div className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
-     <b>{t.name}</b>{t.deleting?<Tone tone="warn">지우는 중</Tone>:<StateBadge k={confirmed?"enabled":"unverified"} table={TARGET_STATE}/>}
+     <b>{t.name}</b>{t.deleting?<Tone tone="warn">지우는 중</Tone>:q.error?<Tone tone="muted" data-testid="target-stale-state">그때 상태: {TARGET_STATE[confirmed?"enabled":"unverified"]?.text}</Tone>:<StateBadge k={confirmed?"enabled":"unverified"} table={TARGET_STATE}/>}
      {t.enabled&&t.configUnread&&<Tone tone="warn">job 설정을 끝까지 읽지 못했어요</Tone>}{isDefault&&<Tone tone="ok">기본</Tone>}
     </div>
     <div className="space-y-1 text-xs break-keep leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
@@ -370,7 +376,7 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
     </div>
     <LastVerifyLine t={t}/>
     {t.transportIdentityChanged&&<Notice tone="warn">연결 방식 정체가 바뀌어 조정할 수 없어요. {t.settingsLocked?"전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":"연결 설정을 저장한 뒤 대상을 다시 확인해 주세요."}</Notice>}
-    {!q.error&&confirmed&&q.data!.canApprove&&<Button asChild variant="outline" size="sm"><a href={cardHref} onClick={()=>{if(location.hash===cardHref)openDeployForm();}}>배포 카드 받기</a></Button>}
+    {!q.error&&confirmed&&q.data!.canApprove&&<div className="flex flex-wrap items-center gap-2"><Button asChild variant="outline" size="sm"><a href={cardHref} onClick={()=>{if(location.hash===cardHref)openDeployForm();}}>배포 카드 받기</a></Button>{q.refreshing&&<span className="text-xs text-muted-foreground" data-testid="card-link-reading">{TARGETS_REREAD} 끝나야 카드를 받을 수 있어요.</span>}</div>}
     {!q.error&&q.data!.canConfigure&&!t.enabled&&!t.settingsLocked&&!t.deleting&&<Button asChild variant="outline" size="sm"><a href={deployWizardHref(projectId,2,t.id)}>이어서 붙이기</a></Button>}
     {q.data!.canConfigure&&<details id={deployTargetEditorId(t.id)} className="min-w-0">
      <summary className="w-fit cursor-pointer text-sm font-medium">설정</summary>
@@ -382,7 +388,7 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
       </fieldset>
       <div className="flex flex-wrap items-start gap-2">
        <VerifyTarget t={t} reload={reload} disabled={blocked} readFailed={!!q.error} onBusyChange={busy=>targetBusy(t.id,busy)}/>
-       <ActionButton variant="ghost" size="sm" disabled={t.settingsLocked||!!q.error} disabledReason={t.settingsLocked?"진행 중이거나 결과를 모르는 배포가 있어 끌 수 없어요":null} confirmTitle={`배포 대상 ${t.name}${josa(t.name,"을","를")} 끌까요?`} confirm={targetOffConfirm(t.openCards??0)} confirmLabel="끄기" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:true})} after={reload}>끄기</ActionButton>
+       <ActionButton variant="ghost" size="sm" disabled={t.settingsLocked||!!q.error} disabledReason={t.settingsLocked?"진행 중이거나 결과를 모르는 배포가 있어 끌 수 없어요":q.error?TARGETS_FAILED_WHY:null} confirmTitle={`배포 대상 ${t.name}${josa(t.name,"을","를")} 끌까요?`} confirm={targetOffConfirm(t.openCards??0)} confirmLabel="끄기" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:true})} after={reload}>끄기</ActionButton>
        <DeleteTarget t={t} reload={reload} readFailed={!!q.error}/><DefaultButton t={t} projectId={projectId} isDefault={isDefault} reload={reload}/>
       </div>
      </div>
@@ -437,7 +443,8 @@ export function DeployApproval({a,allowRequest=true,initial}:{a:Approval;allowRe
 export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
  projectId:string;root:string;targetRef:string;commit:string;pushed:boolean;estop?:boolean;
 }) {
- const readable=useDeployReadable(projectId);
+ const readable=useDeployReadable(projectId),whyId=useId();
+ // 배포 대상 목록은 아래 배포 칸과 같은 상태를 같이 쓴다(use-api 의 useSharedApi) - 어느 쪽 「다시 읽기」로도 두 자리가 같이 바뀐다
  const targets=useApi<{targets:DeployTarget[];defaultTargetId:string|null;canApprove:boolean;canConfigure:boolean}>(
   readable===true?"/api/deploy/targets?projectId="+enc(projectId):null,
  );
@@ -456,8 +463,13 @@ export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
   :estop===true?"모두 멈춤 중이에요. 풀린 뒤 다시 눌러 주세요."
     :(push.loading||push.refreshing)?"원격에 올라간 커밋을 확인하고 있어요."
     :remote===null?(pushed?"원격에 있는 커밋을 다시 확인해 주세요.":"이 커밋을 원격으로 push한 뒤 배포 카드를 받을 수 있어요."):null;
- const targetReason=targets.error?"배포 대상을 확인하지 못했어요.":targets.refreshing?"배포 대상을 다시 읽고 있어요.":null;
- const issueReason=targetReason??reason;
+ // 목록을 실제로 읽기 전 · 읽기에 실패한 동안은 카드 받기를 켜지 않는다. 까닭은 셋으로 가른다: 읽는 중(늦으면 그 말) · 읽기 실패 · 대상 없음
+ const failed=readable instanceof Error||(!!targets.error&&!targets.reloading);
+ const targetReason=failed?TARGETS_FAILED_WHY
+  :readable===undefined||targets.data===undefined?(targets.slow?TARGETS_SLOW:"배포 대상을 읽고 있어요.")
+  :targets.refreshing?(targets.slow?TARGETS_REREAD_SLOW:TARGETS_REREAD):null;
+ const noTarget=targets.data!==undefined&&available.length===0;
+ const issueReason=targetReason??(targets.data?.canApprove===true&&noTarget?TARGETS_NONE_WHY:null)??reason;
  const refresh=()=>{card.reload();bumpChange();};
  const accept=(a:Approval)=>{setIssued(a);bumpChange();};
  const branch=branchName(targetRef);
@@ -468,7 +480,8 @@ export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
   if(a?.payload?.commit!==commit)throw new Error("그 사이 branch가 바뀌었어요. 합친 커밋을 다시 확인해 주세요.");
   return a;
  };
- if(available.length===0&&!issued)return null;
+ // 볼 수 없는 사람, 또는 목록을 읽었는데 대상도 권한도 없는 사람에게만 자리가 없다(할 일이 없다)
+ if(!issued&&(readable===false||(targetReason===null&&noTarget&&targets.data?.canApprove!==true)))return null;
  const matches=card.data?.id===issued?.id&&card.data?.kind==="deploy"&&card.data.projectId===projectId&&card.data.payload?.commit===commit;
  return <section aria-label="이어서 배포" className="surface min-w-0 space-y-3 rounded-[10px] p-4">
   <h3 ref={heading} tabIndex={-1} className="text-sm font-semibold">{issued?"이어서 배포할 대상":"이어서 배포할까요?"}</h3>
@@ -485,17 +498,19 @@ export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
     </>}
   </> : target&&remote&&reason===null ? <RequestCard projectId={projectId} targets={[target]} defaultId={target.id} root={root}
     canConfigure={targets.data?.canConfigure===true} here={false} reload={targets.reload} pendingTargets={new Set()}
-    readingTargets={targetReason!==null} targetReadError={!!targets.error}
+    readingTargets={targetReason!==null} targetReadError={failed}
     selectedTargetId={target.id} actionVariant="outline" follow={{branch,remote,commit,accept}}/>
    : <>
     <p className="text-xs text-muted-foreground">merge와 배포를 따로 정해요.</p>
+    {available.length===0&&<div><Button type="button" variant="outline" disabled aria-describedby={whyId} data-testid="follow-placeholder">배포 카드 받기</Button><Why id={whyId} why={issueReason}/></div>}
     {available.map(t=>Object.values(t.parameters).every(rule=>rule.kind==="fixed")
      ? <ActionButton key={t.id} variant="outline" disabled={issueReason!==null} disabledReason={issueReason}
        onAct={()=>issueReason!==null||remote===null?Promise.reject(new Error(issueReason??"원격에 있는 커밋을 다시 확인해 주세요.")):issue(t,remote)}
        after={a=>{setSelected(t.id);accept(a);}}>{t.name} 배포 카드 받기</ActionButton>
      : <div key={t.id}><Button type="button" variant="outline" disabled={issueReason!==null} onClick={()=>setSelected(t.id)}>{t.name} 배포 카드 받기</Button><Why why={issueReason}/></div>)}
-    {reason&&!targetReason&&targets.data?.canApprove&&<Button type="button" variant="link" size="sm" onClick={push.reload}>원격 다시 읽기</Button>}
+    {targetReason===null&&noTarget&&targets.data?.canApprove&&<Button type="button" variant="link" size="sm" onClick={()=>openDeployForm()}>배포 칸으로</Button>}
+    {reason&&!targetReason&&!noTarget&&targets.data?.canApprove&&<Button type="button" variant="link" size="sm" onClick={push.reload}>원격 다시 읽기</Button>}
    </>}
-  {!issued&&targets.error&&<Button type="button" variant="link" size="sm" onClick={targets.reload}>배포 대상 다시 읽기</Button>}
+  {!issued&&failed&&<Button type="button" variant="link" size="sm" onClick={readable instanceof Error?()=>bumpChange():targets.reload}>배포 대상 다시 읽기</Button>}
  </section>;
 }
