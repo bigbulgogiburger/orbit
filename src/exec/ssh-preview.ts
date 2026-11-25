@@ -25,7 +25,7 @@ export async function previewSshLocation(app: App, config: SshConfig, hostKey: S
     const result = await remoteGit("rev-parse", "--git-dir");
     let connected = reached(result);
     const git = connected && result.exitCode === 0 && !result.truncated && result.stdout.trim() !== "";
-    // 서버 셸이 git 명령을 못 찾으면 127 - 경로 탓이 아니라 서버에 git 이 없는 것(MD8). 그 밖의 실패는 지금처럼 저장소 없음으로 막는다.
+    // 서버 셸이 git 명령을 못 찾으면 127 - 경로 탓이 아니라 셸이 git 을 찾지 못한 것(설치 안 됨 또는 PATH 빠짐, MD8). 그 밖의 실패는 지금처럼 저장소 없음으로 막는다.
     const gitMissing = connected && result.exitCode === GIT_NOT_FOUND;
     const local = git && localPath
       ? await tryGitAsync(localPath, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { timeoutSec: DOCTOR_TIMEOUT_SEC })

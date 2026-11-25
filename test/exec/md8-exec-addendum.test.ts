@@ -59,15 +59,17 @@ test("MD8-3 시험: 서버에 git 이 없으면(127) gitMissing 으로 가르고
   assert.equal("gitMissing" in down, false, "닿지 못한 것은 git 없음이 아니에요");
 });
 
-test("MD8-3 연결 확인: 서버에 git 이 없으면 경로를 탓하지 않고 git 설치를 말해요 - 경로가 틀리면 지금 글 그대로", async () => {
+test("MD8-3 연결 확인: 셸이 git 을 못 찾으면(127) 경로를 탓하지 않고 설치와 PATH 를 같이 말해요 - 경로가 틀리면 지금 글 그대로", async () => {
   const w = bare();
   createLocation(w.app, { kind: "ssh", name: "far", config: { host: "build.example.invalid", remoteRoot: "/srv/r/repo" } }, "test");
   createLocation(w.app, { kind: "ssh", name: "nowhere", config: { host: "build.example.invalid", remoteRoot: "/srv/r/missing" } }, "test");
   w.bin.set({ ssh: { map: [["/srv/r", w.remote]], noGit: true } });
   const noGit = await doctorLocation(w.app, "far", "test");
   assert.equal(noGit.ok, false);
-  assert.match(noGit.reason ?? "", /^서버에 git 이 없어요 - 서버에 git 을 설치한 뒤/);
-  assert.doesNotMatch(noGit.reason ?? "", /경로|\/srv/, "서버에 git 이 없는데 경로를 탓해요");
+  // 127 은 "설치 안 됨"이 아니라 "셸이 git 을 못 찾음" - 설치돼 있어도 ssh 로 들어온 셸의 PATH 에 없으면 같다(리뷰 6).
+  assert.match(noGit.reason ?? "", /^서버에서 git 을 찾지 못했어요 - git 을 설치했는지, ssh 로 들어온 셸의 PATH 에 git 이 있는지 확인한 뒤/);
+  assert.doesNotMatch(noGit.reason ?? "", /git 이 없어요/, "설치돼 있는데 PATH 에만 없는 경우를 '없어요'로 단정해요");
+  assert.doesNotMatch(noGit.reason ?? "", /경로|\/srv/, "git 을 못 찾았는데 경로를 탓해요");
   assert.equal(noGit.unreachable, undefined);
   w.bin.set({ ssh: { map: [["/srv/r", w.remote]] } });
   const missing = await doctorLocation(w.app, "nowhere", "test");
@@ -75,11 +77,11 @@ test("MD8-3 연결 확인: 서버에 git 이 없으면 경로를 탓하지 않�
   assert.equal((await doctorLocation(w.app, "far", "test")).ok, true);
 });
 
-test("MD8-3 화면: git 이 없으면 「경로 고치기」 대신 git 설치 뒤 「다시 시험」 - 경로 안내는 저장소가 없을 때만", () => {
+test("MD8-3 화면: git 을 못 찾으면 「경로 고치기」 대신 설치 · PATH 확인 뒤 「다시 시험」 - 경로 안내는 저장소가 없을 때만", () => {
   const src = readFileSync(new URL("../../ui/src/pages/exec-add.tsx", import.meta.url), "utf8");
   assert.match(src, /const noGitTool = missingGit && preview\?\.gitMissing === true;/);
-  assert.match(src, /detail: noGitTool \? "서버에 git이 없어요\." : missingGit \? "이 경로에 git 저장소가 없어요\."/);
-  assert.match(src, /next: noGitTool \? "서버에 git을 설치한 뒤 다시 시험해 주세요\."/);
+  assert.match(src, /detail: noGitTool \? "서버에서 git을 찾지 못했어요\." : missingGit \? "이 경로에 git 저장소가 없어요\."/);
+  assert.match(src, /next: noGitTool \? "git을 설치했는지, ssh로 들어온 셸의 PATH에 git이 있는지 확인한 뒤 다시 시험해 주세요\."/);
   assert.match(src, /controls: noGitTool \? <Button[^>]*onClick=\{retryCommit\}>다시 시험<\/Button>\s*: missingGit && <Button/);
 });
 
@@ -200,4 +202,40 @@ test("MD8-11 시험이 통과하지 않았으면 잇지 않아요 - 원격에 �
   assert.deepEqual({ ...(noGit.json as object), ms: null }, { connected: true, git: false, gitMissing: true, hasCommit: null, commitShort: null, ms: null });
   assert.equal((await w.api.post("/api/exec-locations", { kind: "ssh", name: "no-git", config: w.config })).status, 200);
   assert.equal(await w.status("no-git"), null);
+});
+
+test("MD8-11 기록은 시험한 사람의 것 - 다른 owner 가 같은 설정으로 저장하면 「확인 전」, 시험한 사람이 저장하면 확인됨", async t => {
+  const w = await world(t);
+  const other = client(w.ws, await login(w.app, w.ws, addPerson(w.app, { name: "owner-b", role: "owner" }, "test").id));
+  assert.equal((await w.api.post("/api/exec-locations/ssh-preview", w.config)).status, 200);
+  const theirs = await other.post("/api/exec-locations", { kind: "ssh", name: "saved-by-other", config: w.config });
+  assert.equal(theirs.status, 200, theirs.text);
+  assert.equal(await w.status("saved-by-other"), null, "다른 사람의 시험 결과를 이었어요");
+  const mine = await w.api.post("/api/exec-locations", { kind: "ssh", name: "saved-by-tester", config: w.config });
+  assert.equal(mine.status, 200, mine.text);
+  assert.equal((await w.status("saved-by-tester"))?.ok, true, "다른 사람의 저장이 시험한 사람의 기록을 지웠어요");
+});
+
+test("MD8-11 기록은 10분만 - 10분 뒤 저장 · 시계가 거꾸로 간 저장은 「확인 전」, 그 안이면 확인됨(커밋 받기 전 기록도 같은 시계)", async t => {
+  const w = await world(t);
+  let now = Date.now(); // 로그인 세션도 이 시계를 보니 지금에서 출발한다
+  w.app.now = () => new Date(now);
+  const tried = async (name: string, after: number, tester = w.api) => {
+    const preview = await tester.post("/api/exec-locations/ssh-preview", w.config);
+    assert.equal(preview.status, 200, preview.text);
+    now += after;
+    const saved = await w.api.post("/api/exec-locations", { kind: "ssh", name, config: w.config });
+    assert.equal(saved.status, 200, saved.text);
+    return w.status(name);
+  };
+  // 시계가 거꾸로 간 경우: 세션도 같은 시계라, 같은 사람의 늦게 연 세션으로 시험하고 일찍 연 세션(w.api)으로 저장한다.
+  now += 5 * 60_000;
+  const late = client(w.ws, await login(w.app, w.ws, w.owner.id));
+  assert.equal(await tried("clock-went-back", -1_000, late), null, "시계가 거꾸로 갔는데 이었어요");
+  assert.equal(await tried("after-ten-minutes", 10 * 60_000), null, "10분 지난 시험 결과를 이었어요");
+  assert.equal((await tried("within-ten-minutes", 10 * 60_000 - 1_000))?.ok, true);
+
+  commit(w.dir, { "app.txt": "local only\n" }); // 원격에 없는 commit - '커밋 받기 전' 기록 길
+  assert.equal(await tried("missing-late", 10 * 60_000), null, "10분 지난 '커밋 받기 전' 기록을 이었어요");
+  assert.equal((await tried("missing-in-time", 60_000))?.commitMissing, true);
 });

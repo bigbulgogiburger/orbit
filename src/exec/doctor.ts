@@ -48,7 +48,7 @@ export function rememberLocationDoctor(app: App, loc: ExecLocation, result: Loca
 }
 
 export const DOCTOR_TIMEOUT_SEC = 20;
-/** 서버 셸이 명령을 찾지 못했을 때의 종료 코드(POSIX 127) - git 자신은 이 코드로 끝나지 않는다. 서버에 git 이 없다는 뜻(MD8). */
+/** 서버 셸이 명령을 찾지 못했을 때의 종료 코드(POSIX 127) - git 자신은 이 코드로 끝나지 않는다. 셸이 git 을 찾지 못했다는 뜻 - 설치되지 않았거나, ssh 로 들어온 셸의 PATH 에 없다(MD8). */
 export const GIT_NOT_FOUND = 127;
 export const SSH_NOT_ISOLATED = "격리 아님 - 모델만 원격에서 돌고 검사는 이 PC 에서 돌아요";
 
@@ -190,8 +190,8 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
         ({ reason, unreachable } = sshFailure(text.stderr, pin !== null));
         if (!pin) sshDetail = detailText(text.stderr, values);
       } else if (r.exitCode === GIT_NOT_FOUND) {
-        // 경로 탓이 아니라 서버에 git 이 없는 것 - 경로를 고치라고 하지 않는다(MD8).
-        reason = "서버에 git 이 없어요 - 서버에 git 을 설치한 뒤 연결 확인을 다시 눌러 주세요";
+        // 경로 탓이 아니라 셸이 git 을 찾지 못한 것 - 경로를 고치라고 하지 않는다(MD8). 설치 안 됨과 PATH 빠짐을 같이 말한다.
+        reason = "서버에서 git 을 찾지 못했어요 - git 을 설치했는지, ssh 로 들어온 셸의 PATH 에 git 이 있는지 확인한 뒤 연결 확인을 다시 눌러 주세요";
         if (!pin) sshDetail = detailText(text.stderr || `종료 코드 ${String(r.exitCode)}`, values);
       } else if (r.exitCode !== 0) {
         reason = firstLine(`원격 저장소(${loc.config.remoteRoot})를 찾지 못했어요 - 이 실행 환경의 원격 경로가 맞는지, 그 자리에 git 저장소가 있는지 확인해 주세요`, values);

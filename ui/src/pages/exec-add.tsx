@@ -181,8 +181,8 @@ function SshLocation({ query }: { query: URLSearchParams }) {
         </details>
       </div> },
     { step: "git", label: "git 있음", state: preview?.connected ? preview.git ? "ok" : "fail" : preview ? "skip" : "wait",
-      detail: noGitTool ? "서버에 git이 없어요." : missingGit ? "이 경로에 git 저장소가 없어요." : undefined,
-      next: noGitTool ? "서버에 git을 설치한 뒤 다시 시험해 주세요."
+      detail: noGitTool ? "서버에서 git을 찾지 못했어요." : missingGit ? "이 경로에 git 저장소가 없어요." : undefined,
+      next: noGitTool ? "git을 설치했는지, ssh로 들어온 셸의 PATH에 git이 있는지 확인한 뒤 다시 시험해 주세요."
         : missingGit ? "서버에서 이 저장소를 받아 둔 폴더를 적어 주세요. 아직 없으면 서버에서 git clone으로 먼저 받아 주세요." : undefined,
       controls: noGitTool ? <Button size="sm" variant="outline" disabled={busy || !direct && !chosen} onClick={retryCommit}>다시 시험</Button>
         : missingGit && <Button size="sm" variant="outline" disabled={busy} onClick={() => {

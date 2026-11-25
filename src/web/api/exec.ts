@@ -84,6 +84,8 @@ async function checkedExecHost(app: Ctx["app"], config: SshConfig, value: unknow
 // passed: 모두 통과한 시험(MD8 11) - 그때 원격에서 찾은 이 PC 의 HEAD 와 저장소 경로. 저장할 때 같은 commit 이면 목록 상태로 잇는다.
 type CommitPreview = { binding: string; missingAt: number | null; passed?: { at: number; head: string; path: string } };
 const PREVIEW_KEEP_MS = 10 * 60_000;
+// 기한은 App 의 시계로 잰다(시험이 시간을 넣을 수 있게). 벽시계라 거꾸로 가면(음수) 지난 것으로 본다.
+const fresh = (app: Ctx["app"], at: number) => { const age = app.now().getTime() - at; return age >= 0 && age < PREVIEW_KEEP_MS; };
 const commitPreviews = new WeakMap<Ctx["app"], Map<string, CommitPreview>>();
 const previewBinding = (config: SshConfig, pin: SshCopyPin, projectId: string | null) =>
   createHash("sha256").update(JSON.stringify([config, pin.key, pin.fingerprint, pin.identityFile, projectId])).digest("hex");
@@ -97,8 +99,8 @@ async function testExecSsh(app: Ctx["app"], personId: string, config: SshConfig,
     const path = project?.repos.length === 1 ? project.repos[0]?.path : undefined;
     let head = "";
     const result = await previewSshLocation(app, config, pin, path, (seen) => { head = seen; });
-    if (result.connected && result.git && result.hasCommit === false) evidence.missingAt = performance.now();
-    else if (result.connected && result.git && result.hasCommit === true && path && head) evidence.passed = { at: performance.now(), head, path };
+    if (result.connected && result.git && result.hasCommit === false) evidence.missingAt = app.now().getTime();
+    else if (result.connected && result.git && result.hasCommit === true && path && head) evidence.passed = { at: app.now().getTime(), head, path };
     return result;
   } finally {
     if (evidence.missingAt === null && !evidence.passed && previews.get(personId) === evidence) previews.delete(personId);
@@ -115,7 +117,7 @@ async function savedExecSsh(app: Ctx["app"], personId: string, loc: ExecLocation
     const { at, head, path } = evidence.passed;
     try {
       const repos = projectId === null ? [] : getProject(app, projectId).repos;
-      const local = performance.now() - at < PREVIEW_KEEP_MS && repos.length === 1 && repos[0]?.path === path
+      const local = fresh(app, at) && repos.length === 1 && repos[0]?.path === path
         ? await tryGitAsync(path, ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"], { timeoutSec: DOCTOR_TIMEOUT_SEC }) : null;
       if (local?.status === 0 && local.stdout.trim() === head) rememberLocationDoctor(app, loc, {
         location: loc.name, kind: loc.kind, ok: true, reason: null, tool: null, warnings: [SSH_NOT_ISOLATED], suggestContext: null,
@@ -125,7 +127,7 @@ async function savedExecSsh(app: Ctx["app"], personId: string, loc: ExecLocation
   }
   if (same && evidence?.missingAt != null) {
     previews?.delete(personId);
-    if (performance.now() - evidence.missingAt < PREVIEW_KEEP_MS) rememberLocationDoctor(app, loc, {
+    if (fresh(app, evidence.missingAt)) rememberLocationDoctor(app, loc, {
       location: loc.name, kind: loc.kind, ok: true, reason: null, tool: null, warnings: [], suggestContext: null,
       detail: null, at: app.now().toISOString(), commitMissing: true,
     });
