@@ -1,6 +1,6 @@
-// 이벤트 버스 — "무엇이 바뀌었다"를 DB events 표에 남기고 같은 프로세스의 듣는 쪽에 알린다.
+// 이벤트 버스 - "무엇이 바뀌었다"를 DB events 표에 남기고 같은 프로세스의 듣는 쪽에 알린다.
 // 웹 SSE 는 events 표를 id 순서로 읽으므로 CLI(다른 프로세스)가 바꾼 것도 화면에 온다. 놓친 이벤트는 Last-Event-ID 로 다시 받는다.
-// 내용은 싣지 않는다(화면이 API 로 다시 읽는다) — 이벤트로 비밀·본문이 새지 않게.
+// 내용은 싣지 않는다(화면이 API 로 다시 읽는다) - 이벤트로 비밀·본문이 새지 않게.
 import { type Db, inTx } from "./db.ts";
 
 export type BusEvent = { seq: number; topic: string; id?: string; projectId?: string; at: string };

@@ -1,5 +1,5 @@
-// 진입점 — 세션을 읽고(401 이면 로그인 전 화면), 실시간 연결(/api/events SSE)을 열고, 화면을 그린다.
-// /login 으로 왔으면 서버가 쓴(틀린) 로그인 링크에 이 앱을 401 로 돌려준 것 — 링크 값을 주소에서 지우고 '이미 쓴 링크' 화면(ORB-258).
+// 진입점 - 세션을 읽고(401 이면 로그인 전 화면), 실시간 연결(/api/events SSE)을 열고, 화면을 그린다.
+// /login 으로 왔으면 서버가 쓴(틀린) 로그인 링크에 이 앱을 401 로 돌려준 것 - 링크 값을 주소에서 지우고 '이미 쓴 링크' 화면(ORB-258).
 import { StrictMode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import "./index.css";
@@ -21,7 +21,7 @@ if (usedLink) history.replaceState(null, "", "/login");
 installRequiredHint();
 const root: Root = createRoot(document.getElementById("root") as HTMLElement);
 let es: EventSource | null = null;
-/** 이 탭에서 한 번이라도 로그인된 화면을 그렸나 — 그 뒤의 401 은 '로그인이 끝났어요'(ORB-296 S21), 처음 401 은 첫 방문 안내. */
+/** 이 탭에서 한 번이라도 로그인된 화면을 그렸나 - 그 뒤의 401 은 '로그인이 끝났어요'(ORB-296 S21), 처음 401 은 첫 방문 안내. */
 let signedInOnce = false;
 
 function showLogin() {
@@ -70,7 +70,7 @@ function connect() {
   });
 }
 
-/** 다른 탭에서 로그인이 바뀐 옛 탭의 폼 제출을 막는다(묶음 1) — 판단은 lib/session-change.ts. */
+/** 다른 탭에서 로그인이 바뀐 옛 탭의 폼 제출을 막는다(묶음 1) - 판단은 lib/session-change.ts. */
 function blockStaleSubmit(e: Event): void {
   if (!submitBlocked(sessionChangeStore.get() !== null, e.target)) return;
   e.preventDefault();
@@ -85,7 +85,7 @@ function visibleBannerButton(): HTMLElement | null {
   return null;
 }
 
-/** 다른 탭에서 로그인이 바뀌었는지 본다(ORB-245) — 판정·띠는 lib/session-change.ts, 새 세션은 받아들이지 않는다. */
+/** 다른 탭에서 로그인이 바뀌었는지 본다(ORB-245) - 판정·띠는 lib/session-change.ts, 새 세션은 받아들이지 않는다. */
 const sessionDeps = { read: () => readSession<Session>(), current: () => sessionStore.get(), shown: () => sessionChangeStore.get() !== null, set: (c: SessionChange) => sessionChangeStore.set(c) };
 const checkSession = (force: boolean) => checkSessionChange(force, sessionDeps);
 /** 다른 사람 기준으로 만든 응답이면 띠를 먼저 띄우고 그 응답은 버린다(ORB-276). */
@@ -100,7 +100,7 @@ async function start() {
   setOnSessionChanged(() => void checkSession(true));
   setMutationBlock(() => (sessionChangeStore.get() !== null ? SESSION_CHANGED_REASON : null));
   setReaderBlock(blockForeignReader);
-  // 옛 탭의 폼 제출(Enter 포함)은 화면 처리기에 닿기 전에 막는다 — 읽기만 하는 찾기 폼(role=search)은 그대로.
+  // 옛 탭의 폼 제출(Enter 포함)은 화면 처리기에 닿기 전에 막는다 - 읽기만 하는 찾기 폼(role=search)은 그대로.
   document.addEventListener("submit", (e) => blockStaleSubmit(e), true);
   // 창에 다시 초점이 오면(다른 탭에서 돌아오면) 사람이 바뀌었는지 한 번 본다.
   window.addEventListener("focus", () => void checkSession(false));
@@ -116,7 +116,7 @@ async function start() {
     return;
   }
   if (usedLink) {
-    // 이미 로그인된 브라우저 — 다시 로그인시키지 않고 홈으로 가는 길만(세션·실시간 연결은 홈에서 연다)
+    // 이미 로그인된 브라우저 - 다시 로그인시키지 않고 홈으로 가는 길만(세션·실시간 연결은 홈에서 연다)
     root.render(
       <StrictMode>
         <UsedLinkScreen signedIn />

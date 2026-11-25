@@ -1,6 +1,6 @@
-// ORB-207 일감 상세의 위임 run — 쓰기가 거부된 run 에는 writeDenied, 그 run 을 근거로 한 열린 권한 넓히기 요청이 있으면 그 id.
+// ORB-207 일감 상세의 위임 run - 쓰기가 거부된 run 에는 writeDenied, 그 run 을 근거로 한 열린 권한 넓히기 요청이 있으면 그 id.
 // 다시 나면 빨개지는 것: 쓰기가 거부된 위임이 "바뀐 파일이 없어요"로만 보여 이유·다음 길이 없는 것, 닫힌 요청으로 링크가 가는 것.
-// 판정은 구조 신호(refs.permissionDenials)만 — 요청 발급과 같은 함수(writeDenials).
+// 판정은 구조 신호(refs.permissionDenials)만 - 요청 발급과 같은 함수(writeDenials).
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { type Approval, applyApproval, listApprovals, receiveApproval } from "../../src/approvals/approvals.ts";
@@ -34,7 +34,7 @@ async function world() {
   return { app, owner, p, w, runs };
 }
 
-/** 끝난 위임 run — denials 가 있으면 refs 에 남긴다(어댑터 구조 신호 흉내). 끝나는 순간 run 끝 리스너가 요청을 낼 수 있다. */
+/** 끝난 위임 run - denials 가 있으면 refs 에 남긴다(어댑터 구조 신호 흉내). 끝나는 순간 run 끝 리스너가 요청을 낼 수 있다. */
 function ended(app: App, projectId: string, workItemId: string, denials: unknown): string {
   const r = startRun(app, { kind: "delegate", projectId, workItemId, brain: "ro207" });
   endRun(app, r.id, { status: "held", outcome: "no-change", refs: { brainFingerprint: brainFingerprint(getBrain(app, "ro207")), ...(denials === null ? {} : { permissionDenials: denials }) } });

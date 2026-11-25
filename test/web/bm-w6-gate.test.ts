@@ -46,7 +46,7 @@ test("결정 화면: merge 를 방금 끝냈으면 판정을 다시 읽기 전�
   assert.match(r, /if \(gate\.data\?\.gateHash === r\.gateHash && gate\.data\.targetRef === r\.targetRef\) setMergedNow\(\{ before: gate\.data, until: Date\.now\(\) \+ MERGED_NOW_MS \}\)/);
   assert.match(r, /const matchedGate = gateForCard\(gateRead\.data, cardView\);\s+const gate = \{\s+\.\.\.gateRead,\s+data: matchedGate,/);
   assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null &&\s+keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)/);
-  assert.match(r, /: settling \? null\s+: mergeReady && !ownsDecision \?/, "끝난 merge 의 단추가 띠에 남는다");
+  assert.match(r, /: settling \? null\s+: mergeReady && !ownsDecision \?/, "끝난 merge 의 버튼이 띠에 남는다");
   assert.match(r, /: settling \? "merge 했어요\. 화면을 새로 읽고 있어요\." : merged \?/);
   assert.match(r, /: settling \? "merge 됨" : gate\.error \? "확인 못 함" : merged \? "merge 됨"/);
   assert.match(r, /const approved = isEffective\(latest\) && latest\?\.answer === "approve"/);
@@ -219,16 +219,16 @@ test("상자 안 목록은 bare, 머리는 아래 여백 없음 - 상자 안 상
   assert.doesNotMatch(wrapper('<div className="space-y-7"><p/></div><div className="min-w-0"><PageHeader', '<div className="space-y-7"><p/></div><div className="min-w-0">'.length), SPACED);
 });
 
-test("조작 부품 모양: 단추는 알약 모양 없음, 찾기 창 초점 고리는 하나", () => {
+test("조작 부품 모양: 버튼은 알약 모양 없음, 찾기 창 초점 고리는 하나", () => {
   let seen = 0;
   for (const f of tsxFiles()) {
     const s = ui(f);
     for (const { tag } of jsxOpenTags(s, ["Button", "ActionButton"])) {
       seen++;
-      assert.doesNotMatch(tag, /rounded-full|rounded-4xl/, `${f}: 알약 모양 단추 ${tag.slice(0, 80)}`);
+      assert.doesNotMatch(tag, /rounded-full|rounded-4xl/, `${f}: 알약 모양 버튼 ${tag.slice(0, 80)}`);
     }
   }
-  assert.ok(seen > 100, `단추를 다 못 읽었다: ${seen}`);
+  assert.ok(seen > 100, `버튼을 다 못 읽었다: ${seen}`);
   // 음성 대조: 화살표 함수 뒤에 온 className 도 본다(옛 훑기는 '=>' 의 '>' 에서 태그가 끝난 줄 알았다)
   assert.match(jsxOpenTags('<ActionButton onAct={() => go()} className="rounded-full">x</ActionButton>', ["ActionButton"])[0]!.tag, /rounded-full/);
   const cmd = ui("components/ui/command.tsx");

@@ -1,4 +1,4 @@
-// CLI 시험(orbit project·person·agent·goal·work·brain·up·open·down·status) — main([...], io) 를 같은 프로세스에서 부른다.
+// CLI 시험(orbit project·person·agent·goal·work·brain·up·open·down·status) - main([...], io) 를 같은 프로세스에서 부른다.
 // 종료 코드: 0 끝남 · 1 통과 아님(떠 있지 않음·규칙상 못 함) · 2 시작 못 함(데몬 없음·없는 대상·틀린 값) · 64 사용법.
 // 막혀야 하는 것: 표 밖 전이, 없는 사람으로 로그인 링크, 한 번 쓰는 링크 재사용, 죽은 pid 의 daemon.json 을 떠 있음으로 보기.
 // up --detach 는 bin/orbit.mjs 를 자식으로 띄워 확인하고, 끝나면 daemon.stop → 기다림 → (남았으면) 강제 종료로 반드시 내린다.
@@ -154,7 +154,7 @@ test("사용법: 하위 명령 없음·모르는 하위 명령·모르는 옵션
       assert.doesNotMatch(r.err, /^ {2}orbit card\b/m, `${args.join(" ")} 가 다른 묶음의 사용법까지 쏟는다`);
       continue;
     }
-    // 모르는 명령은 짧은 오류 + 도움말 길(orbit help <묶음>|all)을 보인다 — 그 길이 실제로 그 명령의 사용법을 준다.
+    // 모르는 명령은 짧은 오류 + 도움말 길(orbit help <묶음>|all)을 보인다 - 그 길이 실제로 그 명령의 사용법을 준다.
     const pointer = /orbit help (\S+)/.exec(r.err)?.[1];
     assert.ok(pointer !== undefined, `${args.join(" ")} 의 사용법·도움말 안내가 없다: ${r.err}`);
     const h = await orbit(home, "help", pointer);
@@ -171,9 +171,9 @@ test("브라우저 열기(open·up --open): 여는 자식에게 호스트·Orbit
     const child = { on: () => child, unref: () => undefined };
     return child;
   };
-  // xdg-open 이 데스크톱을 알아보는 변수(KDE·GNOME·MATE·WSL)도 남긴다 — 빠지면 엉뚱한 여는 프로그램을 부른다
+  // xdg-open 이 데스크톱을 알아보는 변수(KDE·GNOME·MATE·WSL)도 남긴다 - 빠지면 엉뚱한 여는 프로그램을 부른다
   const keep = { PATH: "/bin", SystemRoot: "C:\\Windows", DISPLAY: ":0", XAUTHORITY: "/x", WAYLAND_DISPLAY: "w", DBUS_SESSION_BUS_ADDRESS: "unix:path=/run/bus", BROWSER: "firefox", LANG: "ko_KR.UTF-8", XDG_CURRENT_DESKTOP: "KDE", KDE_SESSION_VERSION: "5", KDE_FULL_SESSION: "true", GNOME_DESKTOP_SESSION_ID: "this-is-deprecated", MATE_DESKTOP_SESSION_ID: "m", XDG_SESSION_DESKTOP: "KDE", WSL_DISTRO_NAME: "Ubuntu" };
-  // 비밀 모양이 아닌 이름의 비밀(DB_PASS·MYSQL_PWD·자격증명 든 프록시)과 모르는 이름도 — 허용 목록 밖은 넘기지 않는다
+  // 비밀 모양이 아닌 이름의 비밀(DB_PASS·MYSQL_PWD·자격증명 든 프록시)과 모르는 이름도 - 허용 목록 밖은 넘기지 않는다
   const drop = { GH_TOKEN: "t", github_token: "t", ORBIT_SESSION: "s", ANTHROPIC_API_KEY: "k", OPENAI_API_KEY: "k", HF_TOKEN: "k", SLACK_BOT_TOKEN: "s", MY_SECRET: "s", DATABASE_URL: "u", AWS_PROFILE: "p", DB_PASS: "p", mysql_pwd: "p", HTTPS_PROXY: "http://u:p@proxy:8080", NODE_OPTIONS: "--require x", SOME_TOOL_CONFIG: "c" };
   openBrowser("http://127.0.0.1:4747/login#once", { ...keep, ...drop }, fake as unknown as typeof spawn);
   assert.equal(seen.length, 1, "브라우저를 열지 않았다");
@@ -271,7 +271,7 @@ test("up(앞에서): 띄우면 JSON 으로 주소·로그인 링크를 주고, �
     assert.deepEqual([a.already, a.url, a.pid], [true, info.url, process.pid]);
     assert.equal(readDaemonFile(home)?.bootId, info.bootId, "두 번째 up 이 데몬을 새로 띄웠다");
 
-    // 뒤에서 띄운 자식(--quiet)은 출력이 로그 파일로 간다 — 이미 떠 있어도 로그인 링크를 찍지 않는다.
+    // 뒤에서 띄운 자식(--quiet)은 출력이 로그 파일로 간다 - 이미 떠 있어도 로그인 링크를 찍지 않는다.
     const quiet = await orbit(home, "up", "--quiet");
     assert.equal(quiet.code, EXIT.ok, quiet.err);
     assert.match(quiet.out, /이미 떠 있어요/);
@@ -288,7 +288,7 @@ test("up --detach: bin/orbit.mjs 가 뒤에서 데몬을 띄우고 돌아오며(
   const home = tmp("orbit-cli-");
   const bin = fileURLToPath(new URL("../../bin/orbit.mjs", import.meta.url));
   const env = { ...process.env, ORBIT_HOME: home };
-  // 바로 자식(bin)만 기다린다 — 뒤에서 뜬 손자(데몬)의 출력은 로그 파일로 간다.
+  // 바로 자식(bin)만 기다린다 - 뒤에서 뜬 손자(데몬)의 출력은 로그 파일로 간다.
   const r = await new Promise<{ code: number | null; out: string; err: string }>((ok) => {
     const c = spawn(process.execPath, [bin, "up", "--detach", "--port", "0", "--json"], { env, stdio: ["ignore", "pipe", "pipe"], windowsHide: true });
     let out = "";

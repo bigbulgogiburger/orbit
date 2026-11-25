@@ -1,7 +1,7 @@
-// ORB-209 — 데몬을 강제로 죽인 직후 같은 설정 폴더를 다시 열 때 드물게 'disk I/O error'(SQLITE_IOERR_TRUNCATE 1546)로 실패하던 것.
+// ORB-209 - 데몬을 강제로 죽인 직후 같은 설정 폴더를 다시 열 때 드물게 'disk I/O error'(SQLITE_IOERR_TRUNCATE 1546)로 실패하던 것.
 // Windows 에서 남은 -wal 을 되감다 자르기가 실패하면 SQLite 는 기다리지 않고 IOERR 를 낸다(busy_timeout 은 잠금에만 듣는다).
 // 맥에서는 같은 파일 상태를 만들 수 없어(이슈 댓글: 300회 재현 0 · symlink 는 SQLite 가 따라가지 않음), 진짜 SQLite 연결을 감싸
-// 그때 본 것과 같은 오류 코드를 여는 단계에서 던진다. 다시 시도는 I/O 계열에만 — 못 엶·잠금은 그대로 바로 올라간다(fail-closed).
+// 그때 본 것과 같은 오류 코드를 여는 단계에서 던진다. 다시 시도는 I/O 계열에만 - 못 엶·잠금은 그대로 바로 올라간다(fail-closed).
 import assert from "node:assert/strict";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -14,11 +14,11 @@ import { cleanupAll, tmp } from "../runner/helpers.ts";
 after(cleanupAll);
 
 const sqliteError = (errcode: number, message: string): Error => Object.assign(new Error(message), { code: "ERR_SQLITE_ERROR", errcode, errstr: message });
-const IOERR_TRUNCATE = 1546; // SQLITE_IOERR | (6 << 8) — 게이트 로그에 찍힌 값
+const IOERR_TRUNCATE = 1546; // SQLITE_IOERR | (6 << 8) - 게이트 로그에 찍힌 값
 
 // -wal 자리를 폴더로 막는 진짜 고장은 운영체제마다 SQLite 가 내는 코드가 다르다(SQLite 3.53.4 실측, ORB-338).
 //   맥·리눅스: 새 설정 폴더면 SQLITE_IOERR(2570) · 이미 있는 DB 면 SQLITE_CANTOPEN(14)
-//   Windows  : 둘 다 SQLITE_CANTOPEN_ISDIR(526 = 14 | 2 << 8) — 새 폴더에서는 WAL 로 바꾸는 단계는 지나가고 첫 쓰기에서 난다
+//   Windows  : 둘 다 SQLITE_CANTOPEN_ISDIR(526 = 14 | 2 << 8) - 새 폴더에서는 WAL 로 바꾸는 단계는 지나가고 첫 쓰기에서 난다
 // 그래서 Windows 에서는 이 방법으로 I/O 계열 오류를 만들 수 없다. 다시 시도 자체는 위의 대역 시험 세 건이 Windows 에서도 확인한다.
 const WAL_DIR_IS_NOT_IOERR = process.platform === "win32" ? "Windows 는 -wal 자리의 폴더를 SQLITE_CANTOPEN_ISDIR(526)로 알린다 - 이 방법으로는 I/O 오류가 나지 않는다(ORB-338)" : false;
 
@@ -44,7 +44,7 @@ function flaky(n: number, err: () => Error) {
   return { connect, seen };
 }
 
-/** 앞서 쓴 자료가 있는 설정 폴더 — 다시 열었을 때 그대로 있는지 본다. */
+/** 앞서 쓴 자료가 있는 설정 폴더 - 다시 열었을 때 그대로 있는지 본다. */
 function homeWithRow(): string {
   const home = tmp("orbit-orb209-");
   const db = openDb(home);
@@ -109,14 +109,14 @@ test("ORB-209 - a real CANTOPEN (the -wal path is a folder) is not retried and k
           return new DatabaseSync(p);
         },
       }),
-    // 기본 코드(아래 8비트)로 본다 — Windows 는 같은 고장을 확장 코드 526(SQLITE_CANTOPEN_ISDIR)으로 알린다. 제품의 isIoError 와 같은 자.
+    // 기본 코드(아래 8비트)로 본다 - Windows 는 같은 고장을 확장 코드 526(SQLITE_CANTOPEN_ISDIR)으로 알린다. 제품의 isIoError 와 같은 자.
     (e: unknown) => ((e as { errcode?: number }).errcode ?? 0) > 0 && ((e as { errcode: number }).errcode & 0xff) === 14 && !isIoError(e) && !(e instanceof OrbitError),
   );
   assert.equal(connects, 1);
   assert.ok(Date.now() - started < 1000, "못 여는 오류에서 기다렸다");
 });
 
-// 대역 없는 진짜 SQLite I/O 오류 — 새 설정 폴더에서 -wal 자리가 잠깐 막혀 있으면 WAL 로 바꾸는 단계가 SQLITE_IOERR(2570)을 낸다(게이트 로그와 같은 자리).
+// 대역 없는 진짜 SQLite I/O 오류 - 새 설정 폴더에서 -wal 자리가 잠깐 막혀 있으면 WAL 로 바꾸는 단계가 SQLITE_IOERR(2570)을 낸다(게이트 로그와 같은 자리).
 // 막은 것이 풀리면(쥔 프로세스가 놓음) 다음 시도에서 열린다.
 test("ORB-209 real fault - a real SQLITE_IOERR at 'PRAGMA journal_mode = WAL' (the -wal slot briefly blocked) is retried and opens once the slot is free", { skip: WAL_DIR_IS_NOT_IOERR }, () => {
   const home = tmp("orbit-orb209-real-");

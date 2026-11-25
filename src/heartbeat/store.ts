@@ -1,4 +1,4 @@
-// 하트비트 표 — wake(깨움 영수증)·routines(정기 점검)·지켜본 브랜치 머리·막힘 횟수·틱 기록.
+// 하트비트 표 - wake(깨움 영수증)·routines(정기 점검)·지켜본 브랜치 머리·막힘 횟수·틱 기록.
 // wake 하나 = "이 상태 지문 때문에 한 번 일한다". 같은 지문(state_key)은 한 번만 접수된다(멱등).
 import { createHash } from "node:crypto";
 import { type App, newId } from "../core/app.ts";
@@ -20,7 +20,7 @@ export type Wake = {
   agentId: string | null;
   projectId: string | null;
   source: WakeSource;
-  /** 무슨 일을 하려고 깨웠나 — 변경 검사(watch)·일감 집기(pickup)·정기 점검(routine). 재시도도 원래 일을 그대로 한다. */
+  /** 무슨 일을 하려고 깨웠나 - 변경 검사(watch)·일감 집기(pickup)·정기 점검(routine). 재시도도 원래 일을 그대로 한다. */
   work: WakeWork;
   reason: string;
   stateKey: string;
@@ -36,7 +36,7 @@ export type Wake = {
   target: Record<string, unknown>;
   notBefore: string;
   leaseUntil: string | null;
-  /** 집은 실행(데몬·CLI)의 bootId·pid — 주인이 사라졌는지 가린다. */
+  /** 집은 실행(데몬·CLI)의 bootId·pid - 주인이 사라졌는지 가린다. */
   bootId: string | null;
   pid: number | null;
   at: string;
@@ -106,7 +106,7 @@ const toWake = (r: Record<string, unknown>): Wake => ({
 
 export const sha256hex = (s: string): string => createHash("sha256").update(s).digest("hex");
 
-/** 상태 지문 — sha256(출처:프로젝트:대상 지문). 같은 지문은 한 번만 일한다. */
+/** 상태 지문 - sha256(출처:프로젝트:대상 지문). 같은 지문은 한 번만 일한다. */
 export const stateKeyOf = (parts: readonly string[]): string => sha256hex(parts.join(":"));
 
 export function getWake(app: App, id: string): Wake {
@@ -132,7 +132,7 @@ export type WakeInput = {
   source: WakeSource;
   work: WakeWork;
   reason: string;
-  /** 상태 지문 재료 — [출처, 프로젝트, 대상…]. */
+  /** 상태 지문 재료 - [출처, 프로젝트, 대상…]. */
   key: readonly string[];
   target: Record<string, unknown>;
   trigger?: Trigger;
@@ -167,7 +167,7 @@ export function enqueueWake(app: App, i: WakeInput): { wake: Wake; created: bool
   return { wake: getWake(app, id), created: true };
 }
 
-/** 집을 차례가 된(not_before 가 지난) 대기 wake — 먼저 기다린 것부터. */
+/** 집을 차례가 된(not_before 가 지난) 대기 wake - 먼저 기다린 것부터. */
 export function dueWakes(app: App, now: Date, limit = 500): Wake[] {
   ensureHeartbeat(app);
   return all<Record<string, unknown>>(app.db, "SELECT * FROM wakes WHERE status = 'queued' AND not_before <= ? ORDER BY not_before, at, rowid LIMIT ?", now.toISOString(), limit).map(toWake);
@@ -185,7 +185,7 @@ export function pendingRoutineWake(app: App, routineId: string): Wake | null {
   return r === undefined ? null : toWake(r);
 }
 
-/** 대기 중 wake 를 이 실행(bootId·pid)이 집는다 — 조건부 UPDATE 한 줄이 1행을 바꿨을 때만 내 것이다. */
+/** 대기 중 wake 를 이 실행(bootId·pid)이 집는다 - 조건부 UPDATE 한 줄이 1행을 바꿨을 때만 내 것이다. */
 export function claimWake(app: App, id: string, leaseSec: number): Wake | null {
   const lease = new Date(app.now().getTime() + leaseSec * 1000).toISOString();
   const n = run(app.db, "UPDATE wakes SET status = 'claimed', lease_until = ?, boot_id = ?, pid = ? WHERE id = ? AND status = 'queued'", lease, app.bootId, process.pid, id);
@@ -212,7 +212,7 @@ export function bumpCoalesced(app: App, id: string): void {
   run(app.db, "UPDATE wakes SET coalesced = coalesced + 1 WHERE id = ?", id);
 }
 
-// ── 막힘 횟수(연속 실패) — 프로젝트마다. 쿨다운 동안 그 프로젝트의 자동 wake 는 집지 않는다. ──
+// ── 막힘 횟수(연속 실패) - 프로젝트마다. 쿨다운 동안 그 프로젝트의 자동 wake 는 집지 않는다. ──
 
 export type Streak = { projectId: string; strikes: number; cooldownUntil: string | null; lastReason: string | null };
 
@@ -251,8 +251,8 @@ export function clearStrikes(app: App, projectId: string): void {
 // ── 작은 기록(마지막 틱·틱 잠금) ──
 
 /**
- * 막힘 카드 "다시 시도" — 이 프로젝트의 막혀 끝난 집기 기록(outcome …:hold)에 ":reset" 을 붙여 일감별 막힘 수·대기를 새로 세게 한다(Codex r3).
- * 시각을 비교하지 않고 기록 자체에 표시한다 — 리셋과 같은 ms 에 끝난 새 막힘이 빠지지 않는다(Codex r4).
+ * 막힘 카드 "다시 시도" - 이 프로젝트의 막혀 끝난 집기 기록(outcome …:hold)에 ":reset" 을 붙여 일감별 막힘 수·대기를 새로 세게 한다(Codex r3).
+ * 시각을 비교하지 않고 기록 자체에 표시한다 - 리셋과 같은 ms 에 끝난 새 막힘이 빠지지 않는다(Codex r4).
  */
 export function resetHeldPickups(app: App, projectId: string): number {
   ensureHeartbeat(app);

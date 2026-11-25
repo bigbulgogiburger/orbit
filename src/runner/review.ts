@@ -1,7 +1,7 @@
-// 로컬 AI 리뷰 — 고정한 diff 를 에이전트 CLI 에게 읽기만 시키고, 답을 계약 AiReview 한 장으로 남긴다.
+// 로컬 AI 리뷰 - 고정한 diff 를 에이전트 CLI 에게 읽기만 시키고, 답을 계약 AiReview 한 장으로 남긴다.
 // 읽기 전용을 "플래그를 믿는 것"이 아니라 구조로 보장한다: 에이전트에게는 저장소를 주지 않고, 저장소 밖 빈 임시 폴더에
 // prompt.md 한 장만 둔다. 답은 JSON 으로 읽기만 하고 어디서도 실행·적용하지 않는다. 읽지 못한 답은 "지적 없음"이 아니라 실패다.
-// 사용량(토큰·금액)은 프로파일의 구조화 출력(claude-json·codex-jsonl — review-output.ts)에서만 읽는다. 평문(text)이면 모름이다.
+// 사용량(토큰·금액)은 프로파일의 구조화 출력(claude-json·codex-jsonl - review-output.ts)에서만 읽는다. 평문(text)이면 모름이다.
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
@@ -42,7 +42,7 @@ export type ReviewOptions = {
   maxDiffChars?: number;
   /** 에이전트 stdout·stderr 각각을 이 크기까지만 모은다. 넘으면 실패로 기록한다. */
   maxOutputBytes?: number;
-  /** 저장소 맥락 읽기 — 데몬은 같은 함수를 일꾼 스레드에서 돌려 넘긴다(#55). 없으면 여기서 readContext. */
+  /** 저장소 맥락 읽기 - 데몬은 같은 함수를 일꾼 스레드에서 돌려 넘긴다(#55). 없으면 여기서 readContext. */
   readContext?: (o: ContextOptions) => ContextResult | Promise<ContextResult>;
   /** 실제 호출에 적용한 약한 격리를 먼저 남긴다(뒤의 기록 저장이 실패해도 run 에서 사라지지 않게). */
   onExecution?: (execution: ReviewExecution) => void;
@@ -55,7 +55,7 @@ export type ReviewRefusalCode = ContextCode | "BAD_AGENTS" | "UNKNOWN_AGENT" | "
 
 export type ReviewOutcome =
   | { kind: "refused"; code: ReviewRefusalCode; message: string }
-  /** spend: 에이전트를 부른 리뷰의 사용량(구조화 출력에서만 — 모르면 usage null), 부르지 않았으면 null. */
+  /** spend: 에이전트를 부른 리뷰의 사용량(구조화 출력에서만 - 모르면 usage null), 부르지 않았으면 null. */
   | { kind: "review"; review: AiReview; execution?: ReviewExecution; status: ReviewStatus; reviewPath: string; logPath: string; notes: string[]; spend: ReviewSpend | null };
 
 /** 완료한 리뷰의 실행 당시 주의 표시를 감싼 run 으로 옮긴다. 두뇌 자체의 선택값은 덮어쓰지 않는다. */
@@ -86,7 +86,7 @@ export function currentForDiff(ctx: RepoContext, profile: AgentProfile, diff: st
   };
 }
 
-/** PATH 에 그 CLI 가 있는가 — 이벤트 루프를 막지 않는다(#55, Windows `where` 는 수백 ms). */
+/** PATH 에 그 CLI 가 있는가 - 이벤트 루프를 막지 않는다(#55, Windows `where` 는 수백 ms). */
 async function cliExists(cli: string, env: Record<string, string>): Promise<boolean> {
   const signal = workSignal();
   signal?.throwIfAborted();
@@ -103,20 +103,20 @@ async function cliExists(cli: string, env: Record<string, string>): Promise<bool
 }
 
 /**
- * 리뷰 에이전트에게 사용자 계정 도구를 싣지 않는 앞 인자(#42) — 두뇌 칸과 같은 규칙. claude 는 CLAUDE_REVIEW_ISOLATION, codex 는 사용자 MCP 서버·앱·플러그인·
- * 브라우저 기능을 이 판에서 확인해 끈다(codexIsolation — 꺼진 게 확인되지 않으면 부르지 않는다). 다른 CLI 는 Orbit 이 끄는 법을 모른다(프로파일 주인의 몫).
- * 지침 지문에는 넣지 않는다 — 사용자 MCP 서버 목록이 바뀌었다고 리뷰가 오래됨이 되지 않게.
+ * 리뷰 에이전트에게 사용자 계정 도구를 싣지 않는 앞 인자(#42) - 두뇌 칸과 같은 규칙. claude 는 CLAUDE_REVIEW_ISOLATION, codex 는 사용자 MCP 서버·앱·플러그인·
+ * 브라우저 기능을 이 판에서 확인해 끈다(codexIsolation - 꺼진 게 확인되지 않으면 부르지 않는다). 다른 CLI 는 Orbit 이 끄는 법을 모른다(프로파일 주인의 몫).
+ * 지침 지문에는 넣지 않는다 - 사용자 MCP 서버 목록이 바뀌었다고 리뷰가 오래됨이 되지 않게.
  */
 async function isolationArgs(p: AgentProfile, cwd: string, env: Record<string, string>): Promise<{ args: string[] } | { hold: string }> {
   const family = agentFamily(p.cli);
   if (family === null) return { args: [] };
-  // 프로파일 인자는 앞 인자 뒤에 오므로 같은 설정을 다시 켤 수 있다(#42 Codex r2: `-c mcp_servers.x.enabled=true` 가 앞의 끄기를 이겼다) —
+  // 프로파일 인자는 앞 인자 뒤에 오므로 같은 설정을 다시 켤 수 있다(#42 Codex r2: `-c mcp_servers.x.enabled=true` 가 앞의 끄기를 이겼다) -
   // 설정·도구·폴더를 바꾸는 인자가 있으면 부르지 않는다.
   // ORB-89: 사용자 계정 도구를 다시 켜지 않는 Windows 샌드박스 선택 한 쌍만, 전역 옵션 자리(프로파일 맨 앞)에 허용한다.
   const guarded = usesUnelevatedSandbox(p) ? p.argv.slice(2) : p.argv;
   const bad = guarded.find((a) => REOPEN_FLAGS[family].some((f) => a === f || a.startsWith(`${f}=`) || (/^-[A-Za-z]$/.test(f) && a.startsWith(f))));
   if (bad !== undefined) return { hold: `프로파일 인자 ${bad} 가 Orbit 이 끈 설정·도구를 다시 켜거나 폴더를 넓힐 수 있어요 - agents.json 에서 빼세요` };
-  // 프로파일에 같은 글자가 있어도 늘 붙인다 — 다른 옵션의 값일 수 있다(#42 Codex r3: `--append-system-prompt --restricted` 는 격리가 아니다). 두 번 적어도 claude 는 받는다(2026-10-15 실측).
+  // 프로파일에 같은 글자가 있어도 늘 붙인다 - 다른 옵션의 값일 수 있다(#42 Codex r3: `--append-system-prompt --restricted` 는 격리가 아니다). 두 번 적어도 claude 는 받는다(2026-10-15 실측).
   if (family === "claude") return { args: [...CLAUDE_REVIEW_ISOLATION] };
   return codexIsolation(p.cli, cwd, env);
 }
@@ -206,7 +206,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
     status = "not-run";
     reason = `에이전트 CLI 를 찾지 못했어요: ${profile.cli}`;
   } else {
-    // 저장소가 아닌 빈 임시 폴더 — 에이전트는 prompt.md 한 장만 본다.
+    // 저장소가 아닌 빈 임시 폴더 - 에이전트는 prompt.md 한 장만 본다.
     const dir = mkdtempSync(join(tmpdir(), "orbit-review-"));
     try {
       writeFileSync(join(dir, "prompt.md"), buildPrompt(diff));
@@ -247,7 +247,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
         }
       }
     } finally {
-      // 에이전트가 폴더 안에 만든 연결(junction)은 따라가지 않고 연결만 지워진다(Node 의 재귀 삭제) — 시험으로 고정했다.
+      // 에이전트가 폴더 안에 만든 연결(junction)은 따라가지 않고 연결만 지워진다(Node 의 재귀 삭제) - 시험으로 고정했다.
       try {
         rmSync(dir, { recursive: true, force: true });
       } catch (e) {
@@ -294,11 +294,11 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
     "",
   ];
 
-  // 기록은 마지막에 확정한다 — 로그를 못 쓰면 리뷰 기록이 남지 않게.
+  // 기록은 마지막에 확정한다 - 로그를 못 쓰면 리뷰 기록이 남지 않게.
   saveChange(ctx.store, change);
   const logPath = saveLog(ctx.store, id, mask(`${logLines.join("\n")}\n`));
   const reviewPath = saveReview(ctx.store, review);
-  // 지금 값은 기록을 확정한 뒤 다시 읽는다(전처럼) — 다만 이벤트 루프를 막지 않고.
+  // 지금 값은 기록을 확정한 뒤 다시 읽는다(전처럼) - 다만 이벤트 루프를 막지 않고.
   const current = (await reviewCurrent(ctx, profile, await diffOfAsync(ctx.top, ctx.baseCommit, ctx.headCommit)));
   return { kind: "review", review, ...(execution === undefined ? {} : { execution }), status: reviewStatusOf([review], current), reviewPath, logPath, notes: notes.map(mask), spend };
 }

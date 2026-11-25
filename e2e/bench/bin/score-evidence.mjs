@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 화면별 점수 근거 모으기 — node bin/score-evidence.mjs <촬영 회차 이름> <접근성 결과 이름> [결과 이름]
+// 화면별 점수 근거 모으기 - node bin/score-evidence.mjs <촬영 회차 이름> <접근성 결과 이름> [결과 이름]
 // sweep 이 남긴 <화면>.scan.json·<화면>.txt 와 a11y-scan 결과를 화면마다 한 줄로 묶는다. 기계로 볼 수 있는 확인(기준표 ⑦3·⑦4·⑧·⑨1·⑨3·⑨4)은 여기서 예/아니오를 낸다.
 // 눈으로 봐야 하는 확인은 감사자가 report-src/score-manual-<결과 이름>.json 에 적는다. 결과: runs/score/<결과 이름>.evidence.json
 import { resolve } from "node:path";

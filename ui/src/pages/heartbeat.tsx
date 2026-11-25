@@ -1,5 +1,5 @@
-// 하트비트 — 모두 멈춤(ESTOP), 프로젝트마다 "누가 제어 중"(담당 에이전트·지금 도는 실행·마지막 깨움), 최근 깨움(wake) 표, 정기 점검.
-// 사람 없이 코드를 돌리는 일(자동 검사·위임·정책 명령)은 격리 실행 장소나 적용된 허용 카드가 있을 때만 — 건너뛴 이유를 그대로 보인다.
+// 하트비트 - 모두 멈춤(ESTOP), 프로젝트마다 "누가 제어 중"(담당 에이전트·지금 도는 실행·마지막 깨움), 최근 깨움(wake) 표, 정기 점검.
+// 사람 없이 코드를 돌리는 일(자동 검사·위임·정책 명령)은 격리 실행 장소나 적용된 허용 카드가 있을 때만 - 건너뛴 이유를 그대로 보인다.
 import { absTime, span } from "@/lib/format";
 import { useState } from "react";
 import { CalendarClock, HeartPulse, OctagonPause, Play, Plus, Power, RefreshCw } from "lucide-react";
@@ -33,7 +33,7 @@ type Control = {
   watchBranches: string[];
   lead: { id: string; name: string; status: string; holds: string[]; autoPickup: boolean; autoStart: boolean; reviewBrain: string | null } | null;
   unattended: Unattended;
-  /** docker 엔진이 되는지 — true/false 는 실행 장소 확인 결과, null 은 확인 전·모름(통과로 보지 않는다). */
+  /** docker 엔진이 되는지 - true/false 는 실행 장소 확인 결과, null 은 확인 전·모름(통과로 보지 않는다). */
   dockerEngine: boolean | null;
   currentRun: Run | null;
   lastWakeAt: string | null;
@@ -69,7 +69,7 @@ const WAKE_STATE: Record<string, StateMeta> = {
   coalesced: { sym: "≡", text: "합쳐짐", tone: "muted" },
   skipped: { sym: "↷", text: "건너뜀", tone: "warn" },
   done: { sym: "✓", text: "완료", tone: "ok" },
-  held: { sym: "◇", text: "보류", tone: "warn" }, // 끝났지만 막혀 멈춘 깨우기(결과 '<…>:hold') — ✓ 끝으로 보이지 않게(ORB-288)
+  held: { sym: "◇", text: "보류", tone: "warn" }, // 끝났지만 막혀 멈춘 깨우기(결과 '<…>:hold') - ✓ 끝으로 보이지 않게(ORB-288)
   failed: { sym: "✕", text: "실패", tone: "bad" },
 };
 const SKIP: Record<string, string> = {
@@ -91,7 +91,7 @@ const SKIP: Record<string, string> = {
 const KIND: Record<string, string> = { deps: "의존성", secrets: "비밀 스캔", docs: "문서", custom: "정책 명령" };
 
 export function unattendedTone(u: Unattended, dockerEngine: boolean | null | undefined): { tone: ToneName; sym: string; text: string } {
-  // 격리 배지는 docker 엔진이 되는 것이 확인됐을 때만 — 안 되면 경고, 모르면 확인 전으로 보인다(모름을 통과처럼 보이지 않는다).
+  // 격리 배지는 docker 엔진이 되는 것이 확인됐을 때만 - 안 되면 경고, 모르면 확인 전으로 보인다(모름을 통과처럼 보이지 않는다).
   if (u.isolated && dockerEngine === true) return { tone: "ok", sym: "◆", text: "격리 실행 환경에서 무인 실행" };
   if (u.isolated && dockerEngine === false) return { tone: "warn", sym: "!", text: "docker 엔진이 안 돼요 - 격리 실행 환경에서 못 돌아요" };
   if (u.isolated) return { tone: "muted", sym: "?", text: "격리 실행 환경 · docker 엔진 확인 전" };
@@ -99,12 +99,12 @@ export function unattendedTone(u: Unattended, dockerEngine: boolean | null | und
   return { tone: "muted", sym: "○", text: "무인 실행 꺼짐 · 변경은 알림만" };
 }
 
-/** 격리 장소인데 docker 엔진을 아직 모르거나 안 될 때 할 일(ORB-329 덧붙임 2) — 실행 장소 화면의 「검진」이 엔진을 확인한다. */
+/** 격리 장소인데 docker 엔진을 아직 모르거나 안 될 때 할 일(ORB-329 덧붙임 2) - 실행 장소 화면의 「검진」이 엔진을 확인한다. */
 export const ISOLATED_CHECK_TEXT = "실행 환경에서 docker 엔진 연결을 확인해 주세요. 연결되면 '격리 실행 환경에서 무인 실행'으로 표시돼요.";
-/** 검진은 전체 owner 만 된다(서버 mustOwner) — 그 밖의 사람에게는 누구에게 부탁할지(Codex 델타). */
+/** 검진은 전체 owner 만 된다(서버 mustOwner) - 그 밖의 사람에게는 누구에게 부탁할지(Codex 델타). */
 export const ISOLATED_CHECK_ASK = "docker 엔진 연결을 아직 확인하지 못했어요. 전체 owner에게 연결 확인을 부탁해 주세요.";
 
-/** 격리 장소도 무인 허용도 없을 때 할 일(ORB-273 — 이유가 title 에만 있었다): 글 + 「실행 장소」·「무인 실행 허용 요청」(그 프로젝트 화면). */
+/** 격리 장소도 무인 허용도 없을 때 할 일(ORB-273 - 이유가 title 에만 있었다): 글 + 「실행 장소」·「무인 실행 허용 요청」(그 프로젝트 화면). */
 export const NO_UNATTENDED_TEXT = "무인 실행 조건이 없어요. 새 변경은 알리기만 하고 검사는 사람이 시작해요.";
 export function NoUnattendedNext({ projectId, showEnvironment = true }: { projectId: string | null; showEnvironment?: boolean }) {
   return (
@@ -119,7 +119,7 @@ export function NoUnattendedNext({ projectId, showEnvironment = true }: { projec
 
 export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () => void }) {
   const [reason, setReason] = useState("");
-  // 풀기는 이 PC 전체의 자동 실행을 다시 켜는 일이라 owner 만(서버도 403) — 다른 사람에게는 버튼 대신 안내만.
+  // 풀기는 이 PC 전체의 자동 실행을 다시 켜는 일이라 owner 만(서버도 403) - 다른 사람에게는 버튼 대신 안내만.
   const session = useStore(sessionStore);
   const canRelease = session !== null && session.person.role === "owner";
   const canStop = session !== null && session.person.role !== "viewer";
@@ -167,7 +167,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         <Field label="멈추는 이유(선택)" htmlFor="estop-reason">
         <Input id="estop-reason" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="예: 배포 중이라 잠깐" className="max-w-md" /></Field>
       </div>
-      {/* 꺼진 이유 줄이 가로 칸(sm:flex-row)의 셋째 칸으로 붙어 설명 칸 폭을 0 으로 밀었다(ORB-316 I-15, viewer) — 단추와 이유를 한 묶음(FormActions)에 넣고 폭을 묶는다 */}
+      {/* 꺼진 이유 줄이 가로 칸(sm:flex-row)의 셋째 칸으로 붙어 설명 칸 폭을 0 으로 밀었다(ORB-316 I-15, viewer) - 버튼과 이유를 한 묶음(FormActions)에 넣고 폭을 묶는다 */}
       <FormActions className="shrink-0 sm:max-w-64">
       <ActionButton
         onAct={(r: string) => post("/api/heartbeat/estop", { on: true, reason: r === "" ? undefined : r })}
@@ -402,7 +402,7 @@ export function HeartbeatPage() {
   const [adding, setAdding] = useState(false);
   const dir = useDir();
   const permit = usePermit();
-  // 점검 더하기 — 관리할 수 있는 프로젝트가 하나도 없으면 열지 않고 이유 한 줄(ORB-299, 서버 mustManage). 디렉터리를 읽기 전에는 단정하지 않는다.
+  // 점검 더하기 - 관리할 수 있는 프로젝트가 하나도 없으면 열지 않고 이유 한 줄(ORB-299, 서버 mustManage). 디렉터리를 읽기 전에는 단정하지 않는다.
   const addRoutineWhy = dir.ready && permit.projectsFor("manage").length === 0 ? permit.why("manage", dir.projects[0]?.id ?? null) : null;
   const refresh = () => {
     q.reload();
@@ -419,7 +419,7 @@ export function HeartbeatPage() {
         title="하트비트"
         description="에이전트가 언제 깨어나 무엇을 살폈는지 보고, 필요하면 멈춰요."
         actions={
-          // 두 단추는 한 줄, 꺼진 이유는 그 아래 오른쪽(FormActions) — 「점검 더하기」 이유는 이름을 붙여 어느 단추 것인지 말한다(ORB-316 persons 3). 같은 말이면 한 번만.
+          // 두 버튼은 한 줄, 꺼진 이유는 그 아래 오른쪽(FormActions) - 「점검 더하기」 이유는 이름을 붙여 어느 버튼 것인지 말한다(ORB-316 persons 3). 같은 말이면 한 번만.
           <FormActions>
 
             <Button

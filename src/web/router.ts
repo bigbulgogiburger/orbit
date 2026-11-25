@@ -1,4 +1,4 @@
-// API 라우터 — 경로 패턴(":이름" 칸) → 처리 함수. 모듈마다 registerRoutes 로 자기 길을 더한다.
+// API 라우터 - 경로 패턴(":이름" 칸) → 처리 함수. 모듈마다 registerRoutes 로 자기 길을 더한다.
 import type { App } from "../core/app.ts";
 import type { Person } from "../org/projects.ts";
 import type { Session } from "./auth.ts";

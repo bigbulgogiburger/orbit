@@ -1,4 +1,4 @@
-// ORB-145 리뷰 회귀 — 비동기 준비 뒤 실제 검사 명령을 띄우는 순간에도 같은 입장 조건을 본다.
+// ORB-145 리뷰 회귀 - 비동기 준비 뒤 실제 검사 명령을 띄우는 순간에도 같은 입장 조건을 본다.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

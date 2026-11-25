@@ -1,4 +1,4 @@
-// ORB-292 — 막혔을 때 다음 길(UAT44): 버전 충돌만 「새로 읽기」, 막힘 코드는 그 화면, 꺼진 배포 대상·담당 중복·이미 붙은 저장소·트래커 토큰 문구.
+// ORB-292 - 막혔을 때 다음 길(UAT44): 버전 충돌만 「새로 읽기」, 막힘 코드는 그 화면, 꺼진 배포 대상·담당 중복·이미 붙은 저장소·트래커 토큰 문구.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
@@ -31,7 +31,7 @@ test("ORB-292 B-12 HOLD 409 에는 「새로 읽기」가 안 붙고 사유 코�
   // 다른 막힘 코드도 다시 읽기가 아니라 그 화면
   assert.deepEqual(concurrent.errorNext(api(409, "HOLD", "ESTOP: 모두 멈춤 중이에요")), { kind: "go", label: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" });
   assert.deepEqual(concurrent.errorNext(api(409, "HOLD", "BUDGET_HARD: 한도를 넘었어요")), { kind: "go", label: "예산 보기", href: "#/budget" });
-  // 코드도 길도 없는 보류는 단추 없음(지어내지 않는다)
+  // 코드도 길도 없는 보류는 버튼 없음(지어내지 않는다)
   assert.equal(concurrent.errorNext(api(409, "HOLD", "못 읽음 - 연결을 확인하세요")), null);
   assert.deepEqual(nextSteps("BUDGET_UNSET"), [{ text: "예산 정하러 가기", href: "#/budget" }]);
 });
@@ -63,7 +63,7 @@ test("ORB-292 S56 다른 프로젝트를 가리키는 거절은 「그 프로젝
   assert.deepEqual(concurrent.errorNext(e), { kind: "go", label: "그 프로젝트로 가기", href: "#/projects/prj_1%202" });
 });
 
-test("ORB-292 배선: 실행 단추·양식 제출 실패가 같은 실패 알림(failToast)을 쓴다", () => {
+test("ORB-292 배선: 실행 버튼·양식 제출 실패가 같은 실패 알림(failToast)을 쓴다", () => {
   assert.match(read("ui/src/components/common.tsx"), /\} catch \(e\) \{\n[^\n]*\n\s+failToast\(e\);/);
   // ORB-329 16: 한 칸의 거절(fieldError)만 그 칸 아래로, 나머지는 같은 실패 알림
   assert.match(read("ui/src/components/spec-form.tsx"), /\} catch \(err\) \{\n[^\n]*fieldError\?\.\(err\)[^\n]*\n\s+if \(fe !== null\) setFieldErr\(fe\);\n\s+else failToast\(err\);/);
@@ -91,7 +91,7 @@ test("ORB-292 S30 같은 화면(프로젝트)에서는 주소 대신 그 칸을 
   assert.deepEqual(deployNeed(0, 0, 1, "p1", { here: true })?.actions, [{ label: "배포 대상 추가", href: "#/projects/p1?deploy=add" }]);
   assert.deepEqual(deployNeed(0, 1, 1, "p1", { here: true })?.actions, [{ label: "배포 대상 보기", focus: deployListId("p1") }]);
   for (const o of [{}, { here: true }, { offTargets: 1 }]) assert.doesNotMatch(deployNeed(0, 0, 1, "p1", o)?.text ?? "", /프로젝트 설정에서/);
-  // 더하거나 켤 수 없는 사람에게는 할 수 없는 단추 대신 누구에게 부탁할지
+  // 더하거나 켤 수 없는 사람에게는 할 수 없는 버튼 대신 누구에게 부탁할지
   const viewer = deployNeed(0, 0, 1, "p1", { offTargets: 1, here: true, manage: false });
   assert.deepEqual(viewer?.actions, []);
   assert.match(viewer?.text ?? "", /관리하는 사람/);
@@ -155,12 +155,12 @@ test("ORB-292 B-25·S56·K-42 서버 거절 문구가 다음 길을 말한다", 
   const p = createProject(app, { name: "가게" }, "test");
   createAgent(app, { name: "shop-lead", role: "lead", projectId: p.id }, "test");
   assert.throws(() => createAgent(app, { name: "shop-lead2", role: "lead", projectId: p.id }, "test"), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT" && /shop-lead/.test(e.message) && /역할을 구현·리뷰 등으로 바꾸면/.test(e.message));
-  // 이미 붙은 저장소 — 어느 프로젝트인지 + detail.projectId(화면 「그 프로젝트로 가기」)
+  // 이미 붙은 저장소 - 어느 프로젝트인지 + detail.projectId(화면 「그 프로젝트로 가기」)
   const repo = { rootCommit: "a".repeat(40), localName: "shop", path: "/nonexistent/orb292", hostUrl: null, approvedAt: "2026-11-15T00:00:00Z" };
   linkRepo(app, p.id, repo, "test");
   const q = createProject(app, { name: "다른 곳" }, "test");
   assert.throws(() => linkRepo(app, q.id, repo, "test"), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT" && e.message.includes("'가게' 프로젝트") && e.detail.projectId === p.id);
-  // 고객사 지우기 — 0 인 항목은 말하지 않고, 있는 항목의 다음 길
+  // 고객사 지우기 - 0 인 항목은 말하지 않고, 있는 항목의 다음 길
   const c = createCustomer(app, { name: "고객A" }, "test");
   linkProjectCustomer(app, p.id, c.id, "test");
   assert.throws(() => deleteCustomer(app, c.id, "test"), (e: unknown) => e instanceof OrbitError && /프로젝트 1개/.test(e.message) && !/요청 0건/.test(e.message) && /프로젝트 연결/.test(e.message));
@@ -187,7 +187,7 @@ test("ORB-292 S25·S57 알림 글의 `코드` 는 코드 모양 조각으로 - �
   assert.match(read("ui/src/components/toaster.tsx"), /codeParts\(t\.text\)\.map/);
 });
 
-test("ORB-292 Z-27 모양이 틀린 주소도 '찾지 못했어요' + 목록 단추, 에이전트·프로젝트 상세에도 목록 단추", () => {
+test("ORB-292 Z-27 모양이 틀린 주소도 '찾지 못했어요' + 목록 버튼, 에이전트·프로젝트 상세에도 목록 버튼", () => {
   const v = errorView(api(400, "BAD_INPUT", "이슈 주소가 올바르지 않아요"));
   assert.equal(v.notFound, true);
   assert.equal(v.title, "찾지 못했어요");
@@ -196,7 +196,7 @@ test("ORB-292 Z-27 모양이 틀린 주소도 '찾지 못했어요' + 목록 단
   assert.match(read("ui/src/pages/projects.tsx"), /back=\{\{ text: "프로젝트 목록으로", href: "#\/projects" \}\}/);
 });
 
-test("ORB-292 S67·S68 GitHub 토큰 거절은 가져오기·연결 확인이 같은 한 문장 - 단추 이름을 박지 않고, 같은 말은 한 줄만", () => {
+test("ORB-292 S67·S68 GitHub 토큰 거절은 가져오기·연결 확인이 같은 한 문장 - 버튼 이름을 박지 않고, 같은 말은 한 줄만", () => {
   const probe = githubProbeOf("o/r", "token", { ok: true }, { ok: false, status: 401 }, "2026-11-15T00:00:00Z");
   assert.equal(probe.message, githubTokenRejected(401));
   assert.doesNotMatch(probe.message, /「바꾸기」|「넣기」/);

@@ -1,5 +1,5 @@
-// 감사 기록 — 누가 언제 무엇을 바꿨는지 덧붙이기만 한다(고치거나 지우는 함수가 없다).
-// detail 에는 비밀 값을 넣지 않는다 — 부르는 쪽이 이름·id 만 넣는다.
+// 감사 기록 - 누가 언제 무엇을 바꿨는지 덧붙이기만 한다(고치거나 지우는 함수가 없다).
+// detail 에는 비밀 값을 넣지 않는다 - 부르는 쪽이 이름·id 만 넣는다.
 import type { App } from "./app.ts";
 import { all, migrate, run } from "./db.ts";
 
@@ -11,7 +11,7 @@ export function ensureAudit(app: App): void {
      CREATE INDEX audit_subject ON audit(subject);
      CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;
      CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;`,
-    // REPLACE(INSERT OR REPLACE)는 부딪힌 줄을 지울 때 DELETE 트리거를 거치지 않는다 — 같은 id 로 다시 넣는 것 자체를 막는다.
+    // REPLACE(INSERT OR REPLACE)는 부딪힌 줄을 지울 때 DELETE 트리거를 거치지 않는다 - 같은 id 로 다시 넣는 것 자체를 막는다.
     `CREATE TRIGGER audit_no_replace BEFORE INSERT ON audit WHEN NEW.id IS NOT NULL AND EXISTS (SELECT 1 FROM audit WHERE id = NEW.id) BEGIN SELECT RAISE(ABORT, 'audit is append-only'); END;`,
   ]);
 }
@@ -24,7 +24,7 @@ export function audit(app: App, actor: string, action: string, subject: string, 
 const DETAIL_KEY = /^[A-Za-z][A-Za-z0-9_]{0,40}$/;
 
 /**
- * 조건에 맞는 감사 줄이 하나라도 있는가 — 최근 N건 창이 아니라 SQL 조건으로 직접 찾는다(감사가 아무리 쌓여도 결과가 같다).
+ * 조건에 맞는 감사 줄이 하나라도 있는가 - 최근 N건 창이 아니라 SQL 조건으로 직접 찾는다(감사가 아무리 쌓여도 결과가 같다).
  * detail: 그 키의 값이 정확히 이 글이어야 한다. detailString: 그 키가 글 값으로 있어야 한다. 키 이름은 안전한 모양만.
  */
 export function hasAudit(app: App, q: { subject: string; action: string; detail: Record<string, string>; detailString?: string }): boolean {

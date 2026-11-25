@@ -74,7 +74,7 @@ export function listDrafts(app: App, projectId?: string): Draft[] {
   ensureDrafts(app);
   return all<{ id: string }>(app.db, `SELECT id FROM skill_drafts ${projectId ? "WHERE scope = 'global' OR project_id = ?" : ""} ORDER BY updated_at DESC LIMIT 300`, ...(projectId ? [projectId] : [])).map((r) => getDraft(app, r.id));
 }
-/** 목록에 보일 이름(ORB-264) — 지금 초안의 스킬 이름, 없으면 첫 사람 말 앞 30자, 둘 다 없으면 null. 대화 파일은 앞부분만 읽는다. */
+/** 목록에 보일 이름(ORB-264) - 지금 초안의 스킬 이름, 없으면 첫 사람 말 앞 30자, 둘 다 없으면 null. 대화 파일은 앞부분만 읽는다. */
 export function draftTitle(app: App, d: Draft): string | null {
   try { const p = draftPackage(app, d); if (p) return p.parsed.name; } catch { /* 초안을 못 읽으면 첫 말로 */ }
   const file = draftPath(app, d.id, "chat.jsonl");
@@ -85,7 +85,7 @@ export function draftTitle(app: App, d: Draft): string | null {
     const line = buf.subarray(0, readSync(fd, buf, 0, buf.length, 0)).toString("utf8").split("\n")[0] ?? "";
     const mask = outputMasker(secretValues(app.env));
     const row = JSON.parse(mask(line)) as Chat;
-    // 공백을 접은 뒤 다시 가리고 나서 자른다 — 접기가 공백 든 비밀을 다시 만들 수 있다.
+    // 공백을 접은 뒤 다시 가리고 나서 자른다 - 접기가 공백 든 비밀을 다시 만들 수 있다.
     const first = row.role === "human" ? mask(row.text.replace(/\s+/g, " ").trim()) : "";
     return first === "" ? null : [...first].length > 30 ? `${[...first].slice(0, 30).join("")}…` : first;
   } catch { return null; } finally { closeSync(fd); }

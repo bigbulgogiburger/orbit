@@ -1,8 +1,8 @@
-// 트래커 — GitHub Issues·GitLab 이슈를 일감으로 가져온다. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고,
+// 트래커 - GitHub Issues·GitLab 이슈를 일감으로 가져온다. 제목·본문·열림/닫힘은 트래커가 원본이라 Orbit 에서는 읽기만 하고,
 // Orbit 에서 바꾼 상태는 트래커로 자동으로 보내지 않는다. 바깥 이슈 글은 자료라서 화면에는 글자로만 그린다.
-// GitLab 주소가 이 PC 밖 평문 http 면 '평문 http 허용'을 켠 트래커만 가져온다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘"을 늘 보인다.
-// GitLab '기능 확인'(ORB-16)은 버전·API 판과 기능별 사용 가능 여부를 읽기만 해서 본다 — 모르는 것은 '모름'으로 두고, 옛 판이면 git 범위 경로만이라고 알린다.
-// 바깥 변경(PR·MR, ORB-5)은 트래커 줄 안에서 받는다 — 그 저장소의 것만, 읽기만(components/host-changes.tsx).
+// GitLab 주소가 이 PC 밖 평문 http 면 '평문 http 허용'을 켠 트래커만 가져온다 - 켜졌으면 경고, 꺼진 채 http 면 "막힘"을 늘 보인다.
+// GitLab '기능 확인'(ORB-16)은 버전·API 판과 기능별 사용 가능 여부를 읽기만 해서 본다 - 모르는 것은 '모름'으로 두고, 옛 판이면 git 범위 경로만이라고 알린다.
+// 바깥 변경(PR·MR, ORB-5)은 트래커 줄 안에서 받는다 - 그 저장소의 것만, 읽기만(components/host-changes.tsx).
 import { useId, useRef, useState } from "react";
 import { CloudDownload, ExternalLink, LockOpen, MessageSquarePlus, Plus, Stethoscope, Ticket, Trash2 } from "lucide-react";
 import { cn } from "cn";
@@ -54,7 +54,7 @@ type GitLabProbe = {
 };
 
 type JiraProbe = { at: string; ok: boolean; code: string; message: string; serverVersion: string | null; readOnly: true };
-/** GitHub 연결 확인 결과(ORB-269, 서버 src/tracker/tracker.ts GithubProbe) — 원인별 문장, 값·토큰 없음. */
+/** GitHub 연결 확인 결과(ORB-269, 서버 src/tracker/tracker.ts GithubProbe) - 원인별 문장, 값·토큰 없음. */
 type GithubProbe = { at: string; ok: boolean; cause: string; message: string; readOnly: true };
 
 type Tracker = {
@@ -79,7 +79,7 @@ type Tracker = {
   counts: { open: number; closed: number };
   createdAt: string;
   version: number;
-  /** GitLab 주소의 평문 http 상태(서버 판정) — allowed: 허용해서 암호화 없이 나감 · blocked: 허용 안 해 가져오지 않음. */
+  /** GitLab 주소의 평문 http 상태(서버 판정) - allowed: 허용해서 암호화 없이 나감 · blocked: 허용 안 해 가져오지 않음. */
   plainHttp: "https" | "loopback" | "allowed" | "blocked" | null;
   /** 새 일감을 이 트래커에도 만들기(ORB-236, 기본 꺼짐·전체 owner). */
   exportNew: boolean;
@@ -134,7 +134,7 @@ const CAP_MARK: Record<CapState, { sym: string; text: string; tone: ToneName }> 
   unknown: { sym: "?", text: "모름", tone: "muted" },
 };
 
-/** GitLab 기능 확인 결과 — 판·버전·기능별 가능/불가/모름(이유는 마우스를 올리면). */
+/** GitLab 기능 확인 결과 - 판·버전·기능별 가능/불가/모름(이유는 마우스를 올리면). */
 function ProbeView({ p }: { p: GitLabProbe | null }) {
   if (p === null) return <p className="text-xs text-muted-foreground text-pretty">기능 확인 전이에요 - '기능 확인'은 버전·API 판과 MR·커밋 상태·파이프라인을 읽기만 해서 봐요(쓰지 않아요).</p>;
   return (
@@ -215,10 +215,10 @@ function SecretEditor({ t, field, onChange, onBusyChange }: { t: Tracker; field:
   </div>;
 }
 
-/** 새 일감을 이 트래커에도 만들기(ORB-236) — 켜고 끄기는 전체 owner(서버가 403 으로 막는다). JQL 로만 붙인 Jira 는 어느 프로젝트에 만들지 몰라 못 켠다. */
+/** 새 일감을 이 트래커에도 만들기(ORB-236) - 켜고 끄기는 전체 owner(서버가 403 으로 막는다). JQL 로만 붙인 Jira 는 어느 프로젝트에 만들지 몰라 못 켠다. */
 function ExportSwitch({ t, onChange }: { t: Tracker; onChange: () => void }) {
   const jqlOnly = t.kind === "jira" && !t.config.projectKey;
-  // 켜고 끄기는 전체 owner 만(서버 403) — 화면도 같은 판단(ORB-244)으로 끄고 이유를 보인다.
+  // 켜고 끄기는 전체 owner 만(서버 403) - 화면도 같은 판단(ORB-244)으로 끄고 이유를 보인다.
   const ownerWhy = usePermit().why("owner");
   return (
     <fieldset className="min-w-0 space-y-1.5"><legend className="text-[13px] font-medium">새 이슈를 트래커에도 만들기</legend>
@@ -241,7 +241,7 @@ function ExportSwitch({ t, onChange }: { t: Tracker; onChange: () => void }) {
   );
 }
 
-/** Orbit 일감을 트래커에 만든 결과(ORB-236) — 만듦(키·링크)·못 만듦(이유)·모름·보내는 중. 기록이 없으면 그리지 않는다. */
+/** Orbit 일감을 트래커에 만든 결과(ORB-236) - 만듦(키·링크)·못 만듦(이유)·모름·보내는 중. 기록이 없으면 그리지 않는다. */
 export function TrackerExports({ workId }: { workId: string }) {
   const q = useApi<WorkTrackerInfo>(`/api/work/${enc(workId)}/tracker`);
   const xs = q.data?.exports ?? [];
@@ -267,7 +267,7 @@ export function TrackerExports({ workId }: { workId: string }) {
   );
 }
 
-/** 금고 비밀 지우기 — 늘 확인창을 거친다(ORB-251). */
+/** 금고 비밀 지우기 - 늘 확인창을 거친다(ORB-251). */
 function SecretDelete({ what, onAct, after }: { what: string; onAct: () => Promise<unknown>; after: () => void }) {
   const c = secretDeleteConfirm(what);
   return <ActionButton size="sm" variant="ghost" onAct={onAct} confirmTitle={c.title} confirm={c.body} confirmLabel={c.label} danger ok="비밀 값을 지웠어요" after={after}>지우기</ActionButton>;
@@ -282,7 +282,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
   const permit = usePermit();
   const manageWhy = permit.why("manage", t.projectId);
   const decideWhy = permit.why("decide", t.projectId);
-  // 평문 http 를 켜는 것은 토큰이 걸린 트래커면 전체 owner 도 필요(서버 mustOwnerForPlainToken — Codex r1)
+  // 평문 http 를 켜는 것은 토큰이 걸린 트래커면 전체 owner 도 필요(서버 mustOwnerForPlainToken - Codex r1)
   const plainOnWhy = manageWhy ?? (t.tokenEnv !== null || t.auth === "token" ? permit.why("owner") : null);
   const failure = t.kind === "gitlab" ? (t.lastProbe?.project.state === "unavailable" ? t.lastProbe.project.reason : null) : t.kind === "jira" ? (t.lastJiraProbe?.ok === false ? t.lastJiraProbe.message : null) : t.lastGithubProbe?.ok === false ? t.lastGithubProbe.message : null;
   const checked = t.kind === "gitlab" ? Boolean(t.lastProbe) : t.kind === "jira" ? Boolean(t.lastJiraProbe) : Boolean(t.lastGithubProbe);
@@ -396,7 +396,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             <Trash2 /> 떼기
           </ActionButton>
         </span>
-        {/* 꺼진 단추의 이유는 한 번씩 — 보기 전용이면 두 이유가 같은 말이라 한 줄(ORB-299) */}
+        {/* 꺼진 버튼의 이유는 한 번씩 - 보기 전용이면 두 이유가 같은 말이라 한 줄(ORB-299) */}
         <Why why={decideWhy} className="w-full text-right" />
         {manageWhy !== decideWhy && <Why why={manageWhy} className="w-full text-right" />}
         {t.plainHttp === "blocked" && plainOnWhy !== manageWhy && <Why why={plainOnWhy} className="w-full text-right" />}
@@ -443,7 +443,7 @@ function AuthTrackerForm({ kind, fields, onAdded }: { kind: Tracker["kind"]; fie
 function AddTracker({ onAdded }: { onAdded: () => void }) {
   const dir = useDir();
   const permit = usePermit();
-  // 붙이기는 그 프로젝트의 관리 권한(서버 mustManage) — 고를 수 있는 프로젝트만 보이고, 하나도 없으면 양식 대신 이유(ORB-299 J-28)
+  // 붙이기는 그 프로젝트의 관리 권한(서버 mustManage) - 고를 수 있는 프로젝트만 보이고, 하나도 없으면 양식 대신 이유(ORB-299 J-28)
   const manageable = permit.projectsFor("manage");
   const projectOpts: [string, string][] = dir.projects.filter((p) => manageable.includes(p.id)).map((p) => [p.id, p.name]);
   if (dir.ready && dir.projects.length === 0)
@@ -545,7 +545,7 @@ export function TrackersPage() {
 
 const isWebUrl = (u: string | null): u is string => typeof u === "string" && /^https?:\/\//i.test(u);
 
-/** 일감 상세에 붙는 트래커 칸 — "트래커에서 고치세요"·"트래커에서 닫힘" 표시, 검토 중·완료면 외부 이슈 댓글(사람이 누를 때만). */
+/** 일감 상세에 붙는 트래커 칸 - "트래커에서 고치세요"·"트래커에서 닫힘" 표시, 검토 중·완료면 외부 이슈 댓글(사람이 누를 때만). */
 export function TrackerNote({ workId }: { workId: string }) {
   const q = useApi<WorkTrackerInfo>(`/api/work/${enc(workId)}/tracker`);
   const [text, setText] = useState("");

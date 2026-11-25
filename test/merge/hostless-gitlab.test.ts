@@ -1,5 +1,5 @@
-// ORB-16 인수 조건 2 — GitLab API 가 하나도 없어도(모든 경로 404) git 범위 경로로 흐름이 끝난다.
-// GitLab 트래커를 먼저 붙이고 기능 확인이 전부 unknown 인 다음에 검사 → AI 리뷰 → 카드 적용 → 머지 게이트 PASS → 사람이 병합 — 어느 단계도 호스트를 묻지 않는다.
+// ORB-16 인수 조건 2 - GitLab API 가 하나도 없어도(모든 경로 404) git 범위 경로로 흐름이 끝난다.
+// GitLab 트래커를 먼저 붙이고 기능 확인이 전부 unknown 인 다음에 검사 → AI 리뷰 → 카드 적용 → 머지 게이트 PASS → 사람이 병합 - 어느 단계도 호스트를 묻지 않는다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { mergeGate } from "../../src/merge/gate.ts";

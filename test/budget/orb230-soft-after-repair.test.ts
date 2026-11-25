@@ -1,4 +1,4 @@
-// ORB-230 — 원장 보정(ORB-223) 뒤 soft(경고) 사건도 풀린다: 바로잡은 사용량이 경고 기준 아래면 'ledger-fix'·감사. 진짜 사용량으로 열린 soft 는 그대로.
+// ORB-230 - 원장 보정(ORB-223) 뒤 soft(경고) 사건도 풀린다: 바로잡은 사용량이 경고 기준 아래면 'ledger-fix'·감사. 진짜 사용량으로 열린 soft 는 그대로.
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -15,13 +15,13 @@ import { cleanup, diskApp } from "../web/helpers.ts";
 after(cleanup);
 const zero = { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 };
 
-/** 옛 코드가 남긴 원장 줄 흉내 — 두뇌 없는 관측 읽기를 실행 1번으로 센 줄. */
+/** 옛 코드가 남긴 원장 줄 흉내 - 두뇌 없는 관측 읽기를 실행 1번으로 센 줄. */
 function legacyObserveRow(app: ReturnType<typeof diskApp>, agentId: string, projectId: string): void {
   const r = startRun(app, { kind: "manual", agentId, projectId, refs: { observe: true, sourceId: "src-x", operation: "read" }, leaseSec: 120 });
   run(app.db, "INSERT INTO cost_events (run_id, agent_id, project_id, brain, model, in_tok, out_tok, cache_read, cache_write, wall_ms, usd, status, usage_known, counts_run, idempotency_key, at) VALUES (?, ?, ?, NULL, NULL, 0, 0, 0, 0, 5, 0, 'reported', 1, 1, ?, ?)", r.id, agentId, projectId, `run:${r.id}`, app.now().toISOString());
   endRun(app, r.id, { status: "succeeded", outcome: "fixture", usage: zero, costStatus: "reported" });
 }
-/** 진짜 두뇌 run — 끝나면 원장에 들고 정책을 다시 본다(여기서 soft 가 열린다). */
+/** 진짜 두뇌 run - 끝나면 원장에 들고 정책을 다시 본다(여기서 soft 가 열린다). */
 function brainRun(app: ReturnType<typeof diskApp>, agentId: string, projectId: string): void {
   const r = startRun(app, { kind: "manual", agentId, projectId, brain: "fake-unknown" });
   endRun(app, r.id, { status: "succeeded", outcome: "completed", usage: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.01, costStatus: "estimated" });
@@ -64,10 +64,10 @@ test("ORB-230 a DB whose ledger was already repaired by an older version still c
   for (let i = 0; i < 7; i++) legacyObserveRow(a, watcher.id, p.id);
   brainRun(a, watcher.id, p.id);
   assert.deepEqual(openSoft(a, p.id).map((r) => r.resolved_at), [null], "준비: soft 가 열려야 한다");
-  // 이전 판(#227)이 원장만 바로잡고 soft 는 남겨 둔 상태를 흉내 낸다 — 보정 줄은 있고 soft 는 열린 채.
+  // 이전 판(#227)이 원장만 바로잡고 soft 는 남겨 둔 상태를 흉내 낸다 - 보정 줄은 있고 soft 는 열린 채.
   run(a.db, "INSERT INTO cost_event_fixes (event_id, status, counts_run, usage_known, reason, at) SELECT c.id, 'none', 0, 1, 'ORB-223 두뇌 없는 관측 run — 쓴 것 없음(none), 실행 횟수 아님', ? FROM cost_events c WHERE c.brain IS NULL AND NOT EXISTS (SELECT 1 FROM cost_event_fixes f WHERE f.event_id = c.id)", a.now().toISOString());
   assert.deepEqual(openSoft(a, p.id).map((r) => r.resolved_at), [null]);
-  const b = diskApp(home); // 고칠 줄은 0건 — 그래도 남은 soft 를 다시 본다
+  const b = diskApp(home); // 고칠 줄은 0건 - 그래도 남은 soft 를 다시 본다
   assert.deepEqual(budgetAdmission(b, { kind: "delegate", trigger: "human", projectId: p.id, agentId: watcher.id }), { ok: true });
   assert.deepEqual(openSoft(b, p.id).map((r) => r.resolution), ["ledger-fix"]);
 });

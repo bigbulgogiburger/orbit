@@ -1,5 +1,5 @@
-// SI/SM 시험 도우미 — 메모리 DB 앱·손으로 움직이는 시계·고객사(가상)·SLA 정책·프로젝트. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
-// 시험 자료에는 실제 고객사 이름을 쓰지 않는다 — "가상고객-…" 만 쓴다.
+// SI/SM 시험 도우미 - 메모리 DB 앱·손으로 움직이는 시계·고객사(가상)·SLA 정책·프로젝트. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 시험 자료에는 실제 고객사 이름을 쓰지 않는다 - "가상고객-…" 만 쓴다.
 import { type Approval, applyApproval, receiveApproval } from "../../src/approvals/approvals.ts";
 import type { App } from "../../src/core/app.ts";
 import { createAgent } from "../../src/org/agents.ts";
@@ -40,7 +40,7 @@ export function approveAndApply(app: App, a: Approval, by: Person): Approval {
 }
 
 let agentSeq = 0;
-/** 일감을 끝까지(체크아웃 → 검토 중 → 끝) 옮긴다 — 진행 중이 된 순간이 첫 응답, 끝난 순간이 해결 시각. */
+/** 일감을 끝까지(체크아웃 → 검토 중 → 끝) 옮긴다 - 진행 중이 된 순간이 첫 응답, 끝난 순간이 해결 시각. */
 export function complete(app: App, projectId: string, workItemId: string, o: { respondAfterMin?: number; resolveAfterMin?: number; clock?: Clock } = {}): void {
   const agent = createAgent(app, { name: `doer-${++agentSeq}`, role: "builder", projectId }, "test");
   if (o.clock !== undefined && o.respondAfterMin !== undefined) o.clock.advance(o.respondAfterMin * 60);

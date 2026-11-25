@@ -1,5 +1,5 @@
-// ORB-295 — 화면끼리 모양이 다르던 곳(UAT44 Z-23·S55·J-36·K-50·Z-22·S17·S18·S19·H-21·S01·S28·Z-15·S46).
-// 순수 판정(confirm·work-title·run-text)은 직접 부르고, 화면 연결은 소스 글자로 본다(ui/CLAUDE.md — ui 안에는 시험이 없다).
+// ORB-295 - 화면끼리 모양이 다르던 곳(UAT44 Z-23·S55·J-36·K-50·Z-22·S17·S18·S19·H-21·S01·S28·Z-15·S46).
+// 순수 판정(confirm·work-title·run-text)은 직접 부르고, 화면 연결은 소스 글자로 본다(ui/CLAUDE.md - ui 안에는 시험이 없다).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -9,12 +9,12 @@ import { workTitleView } from "../../ui/src/lib/work-title.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
-test("ORB-295 Z-23·S55 소스 지우기 확인창은 다른 되돌릴 수 없는 일과 같은 모양 - '…을 지울까요?' + 사라지는 것 + 빨강 행동 이름 단추", () => {
+test("ORB-295 Z-23·S55 소스 지우기 확인창은 다른 되돌릴 수 없는 일과 같은 모양 - '…을 지울까요?' + 사라지는 것 + 빨강 행동 이름 버튼", () => {
   const c = observeSourceDeleteConfirm("운영 서버");
   assert.equal(c.title, "운영 서버 소스를 지울까요?");
   assert.equal(c.label, "소스 지우기");
   assert.match(c.body, /시크릿 저장소에 넣어 둔 이 소스의 인증/); assert.match(c.body, /되돌릴 수 없어요/); assert.match(c.body, /모니터링 이슈·진단 기록은 남아요/);
-  // 다른 확인창과 같은 꼴: 제목은 '…까요?', 단추는 '계속'이 아닌 행동 이름
+  // 다른 확인창과 같은 꼴: 제목은 '…까요?', 버튼은 '계속'이 아닌 행동 이름
   for (const t of [c.title, secretDeleteConfirm("토큰").title, retireConfirm("리드").title]) assert.match(t, /까요\?$/);
   const obs = ui("pages/observe.tsx");
   const btn = obs.slice(obs.indexOf("confirmTitle={observeSourceDeleteConfirm(s.name).title}") - 120, obs.indexOf("소스 지우기\n"));
@@ -26,10 +26,10 @@ test("ORB-295 Z-23·S55 소스 지우기 확인창은 다른 되돌릴 수 없�
   assert.match(obs, /<a href="#\/observe\/new\?step=1"><Plus \/> 소스 추가<\/a>/, "「소스 추가」에는 시작 링크와 아이콘이 있어요");
 });
 
-test("ORB-295 J-36·S17 머리: 주 단추 크기는 PageHeader 한 곳에서 32px, 제목과 단추를 나란히 두는 것은 넓은 화면부터", () => {
+test("ORB-295 J-36·S17 머리: 주 버튼 크기는 PageHeader 한 곳에서 32px, 제목과 버튼을 나란히 두는 것은 넓은 화면부터", () => {
   const c = ui("components/common.tsx");
   const head = c.slice(c.indexOf("export function PageHeader"), c.indexOf("export function Section"));
-  // ORB-325 1: 같은 묶음에 폭 상한·이유 줄 자리가 더해졌다 — 단추 32px 맞춤은 그대로
+  // ORB-325 1: 같은 묶음에 폭 상한·이유 줄 자리가 더해졌다 - 버튼 32px 맞춤은 그대로
   assert.match(head, /\{actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:max-w-\[min\(36rem,60%\)\] \*:data-\[slot=button\]:h-8 \*:data-\[slot=button\]:gap-1 [^"]*">\{actions\}<\/div>\}/);
   // 머리는 아래 여백을 갖지 않는다 - 머리와 본문 사이는 화면 틀의 구역 간격 하나(겹치면 48px 로 벌어졌다)
   assert.match(head, /<header className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">/);
@@ -48,18 +48,18 @@ test("ORB-295 J-36 상태 칩: 같은 '격리 아님'은 같은 색, 트래커 �
   assert.match(tr, /<span aria-hidden="true">\{t\.tokenPresent \? "✓" : "!"\}<\/span> \{t\.tokenPresent \? "환경변수 있음" : "환경변수 비어 있음"\}/);
 });
 
-test("ORB-295 K-50 칸 안 주 단추는 오른쪽 아래 한 규칙(FormActions) - 이유 줄은 단추 줄 아래 오른쪽", () => {
+test("ORB-295 K-50 칸 안 주 버튼은 오른쪽 아래 한 규칙(FormActions) - 이유 줄은 버튼 줄 아래 오른쪽", () => {
   const c = ui("components/common.tsx");
-  assert.match(c, /export function FormActions[\s\S]{0,400}"flex flex-wrap items-center justify-end gap-2 \[&>p\]:order-last \[&>p\]:basis-full \[&>p\]:text-right"/, "이유 줄이 단추 사이에 끼면 단추 줄이 갈라진다(order-last)");
+  assert.match(c, /export function FormActions[\s\S]{0,400}"flex flex-wrap items-center justify-end gap-2 \[&>p\]:order-last \[&>p\]:basis-full \[&>p\]:text-right"/, "이유 줄이 버튼 사이에 끼면 버튼 줄이 갈라진다(order-last)");
   const memo = ui("pages/memory.tsx");
   const note = memo.slice(memo.indexOf("function NotePanel"));
   assert.match(note, /<FormActions>\s*<ActionButton[\s\S]*?<NotebookPen \/> 남기기\s*<\/ActionButton>\s*<\/FormActions>/);
   const sd = ui("pages/skill-draft.tsx");
   assert.match(sd, /<FormActions><ActionButton size="sm" variant=\{targetSkillId \? "outline" : "default"\} className="rounded-md" disabled=\{startWhy !== null\}/, "새 스킬 만들기");
-  assert.match(sd, /<FormActions>\s*<ActionButton size="sm" variant="outline" className="rounded-md" disabled=\{!d\.busy\}[\s\S]*?멈추기<\/ActionButton>\s*<ActionButton size="sm" variant=\{stage === 0 \? "default" : "outline"\} className="rounded-md" disabled=\{sendWhy !== null\}[\s\S]*?보내기<\/ActionButton>\s*<\/FormActions>/, "보내기가 맨 오른쪽 주 단추");
+  assert.match(sd, /<FormActions>\s*<ActionButton size="sm" variant="outline" className="rounded-md" disabled=\{!d\.busy\}[\s\S]*?멈추기<\/ActionButton>\s*<ActionButton size="sm" variant=\{stage === 0 \? "default" : "outline"\} className="rounded-md" disabled=\{sendWhy !== null\}[\s\S]*?보내기<\/ActionButton>\s*<\/FormActions>/, "보내기가 맨 오른쪽 주 버튼");
   assert.match(sd, /<FormActions><ActionButton variant=\{stage === 3 \? "default" : "outline"\} className="rounded-md" disabled=\{editWhy !== null\}[\s\S]*?제안하기<\/ActionButton><\/FormActions>/);
   assert.doesNotMatch(sd, /className="ml-2" disabled=\{!d\.busy\}/);
-  // ORB-316 K-50: 오브 칸도 FormActions. 테두리형 「모델에게 위임」이 맨 오른쪽, 이유 줄은 단추 줄 아래 오른쪽
+  // ORB-316 K-50: 오브 칸도 FormActions. 테두리형 「모델에게 위임」이 맨 오른쪽, 이유 줄은 버튼 줄 아래 오른쪽
   assert.match(ui("pages/org.tsx"), /<FormActions><Button variant="outline" disabled=\{busy\} onClick=\{\(\) => void act\("reset"\)\}>기본으로<\/Button><Button variant="secondary"[^\n]*?>적용<\/Button><Button variant="outline" disabled=\{busy \|\| !prompt\.trim\(\)[^\n]*?"모델에게 위임"\}<\/Button>\n\s*<Why id="orb-why" why=\{idleWhy\} \/><\/FormActions>/, "오브 칸 「모델에게 위임」");
   // 스킬 만들기 대화가 비었을 때 빈 상태
   assert.match(sd, /\{detail\.chat\.length === 0 && <EmptyState compact title="아직 대화가 없어요"/);

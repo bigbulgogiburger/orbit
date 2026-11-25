@@ -1,5 +1,5 @@
-// 일감 — 프로젝트의 할 일. 상태 전이 표 밖은 거절하고, "진행 중"은 체크아웃(원자적)으로만 들어간다.
-// 체크아웃: 조건부 UPDATE 한 줄이 1행을 바꿨을 때만 내 것이다 — 두 run 이 동시에 집어도 하나만 성공한다(같은 일 두 번 방지).
+// 일감 - 프로젝트의 할 일. 상태 전이 표 밖은 거절하고, "진행 중"은 체크아웃(원자적)으로만 들어간다.
+// 체크아웃: 조건부 UPDATE 한 줄이 1행을 바꿨을 때만 내 것이다 - 두 run 이 동시에 집어도 하나만 성공한다(같은 일 두 번 방지).
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { maskOrbitAuth, orbitAuthMasker } from "../core/auth-secrets.ts";
@@ -110,7 +110,7 @@ export function workBlockedBy(app: App, id: string): { kind: "run"; runId: strin
   return row.run_id === null ? { kind: "manual" } : { kind: "run", runId: row.run_id };
 }
 
-/** goalIds — 여러 목표 중 하나(하위 목표 포함 거르기, ORB-257). goalId 와 함께 주면 둘 다 맞아야 한다. */
+/** goalIds - 여러 목표 중 하나(하위 목표 포함 거르기, ORB-257). goalId 와 함께 주면 둘 다 맞아야 한다. */
 export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; goalIds?: string[]; kind?: WorkKind; monitoring?: boolean; withOrigin?: boolean; ids?: readonly string[]; limit?: number; offset?: number };
 
 const PRIORITY_ORDER = "CASE priority WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END";
@@ -156,7 +156,7 @@ export function listWork(app: App, f: WorkFilter = {}): WorkItem[] {
     args.push(JSON.stringify(f.ids));
   }
   if (f.goalIds !== undefined) {
-    // 빈 목록은 "아무 목표도 아님" — 거르기를 빼먹어 전부 보이는 쪽으로 가지 않는다
+    // 빈 목록은 "아무 목표도 아님" - 거르기를 빼먹어 전부 보이는 쪽으로 가지 않는다
     if (f.goalIds.length === 0) where.push("0");
     else {
       where.push(`goal_id IN (${f.goalIds.map(() => "?").join(",")})`);
@@ -174,7 +174,7 @@ export function listWork(app: App, f: WorkFilter = {}): WorkItem[] {
     `SELECT *${f.withOrigin ? `, ${origin} AS work_origin` : ""} FROM work_items ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${PRIORITY_ORDER}, COALESCE(sla_resolve_by, '9999'), created_at, rowid LIMIT ? OFFSET ?`,
     ...args,
     limit,
-    Math.max(Math.trunc(f.offset ?? 0), 0), // 넘겨 읽기(ORB-319 리드 집기) — 같은 시각 줄은 rowid 로 순서를 고정한다
+    Math.max(Math.trunc(f.offset ?? 0), 0), // 넘겨 읽기(ORB-319 리드 집기) - 같은 시각 줄은 rowid 로 순서를 고정한다
   ).map((row) => f.withOrigin ? { ...toWork(row), workOrigin: row.work_origin as WorkOrigin } : toWork(row));
 }
 
@@ -269,7 +269,7 @@ export function updateWork(app: App, id: string, version: number, patch: Record<
     if (actual !== version) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", { version: actual });
   };
   checkVersion(cur.version);
-  // 트래커에서 가져온 일감(source≠local)의 제목·본문은 트래커가 원본이다(D-007·명세 §5.4) — Orbit 에서는 고치지 않는다.
+  // 트래커에서 가져온 일감(source≠local)의 제목·본문은 트래커가 원본이다(D-007·명세 §5.4) - Orbit 에서는 고치지 않는다.
   if (cur.source !== "local" && ((patch.title !== undefined && patch.title !== cur.title) || (patch.body !== undefined && patch.body !== cur.body))) throw new OrbitError("FORBIDDEN", "트래커에서 가져온 이슈의 제목·본문은 트래커에서 고치세요");
   const updateTitle = cur.source === "local" && patch.title !== undefined;
   const updateBody = cur.source === "local" && patch.body !== undefined;
@@ -310,7 +310,7 @@ export function transitionWork(app: App, id: string, to: unknown, actor: string)
   return tx(app.db, () => {
     const cur = getWork(app, id);
     if (cur.status === next) return cur;
-    // 사람이 관측 일감(incident)을 끝내는 길 — 표를 넓히지 않고 종류·상태·행위자 셋이 다 맞을 때만 연다(재발하면 관측이 같은 일감을 todo 로 다시 연다).
+    // 사람이 관측 일감(incident)을 끝내는 길 - 표를 넓히지 않고 종류·상태·행위자 셋이 다 맞을 때만 연다(재발하면 관측이 같은 일감을 todo 로 다시 연다).
     const humanCloseIncident = cur.status === "todo" && next === "done" && cur.kind === "incident" && actor.startsWith("person:"); // GUARD:orb184-incident-done
     if (!humanCloseIncident && !TRANSITIONS[cur.status].includes(next)) throw new OrbitError("CONFLICT", `${cur.status} 에서 ${next} 로 바꿀 수 없어요`);
     const at = app.now().toISOString();
@@ -322,7 +322,7 @@ export function transitionWork(app: App, id: string, to: unknown, actor: string)
   });
 }
 
-/** 원자적 체크아웃 — todo 이고 아무도 안 집었을 때만 이 run 이 갖는다. 실패하면 null(누가 먼저 집었거나 상태가 아님). */
+/** 원자적 체크아웃 - todo 이고 아무도 안 집었을 때만 이 run 이 갖는다. 실패하면 null(누가 먼저 집었거나 상태가 아님). */
 export function checkoutWork(app: App, id: string, runId: string, agentId: string): WorkItem | null {
   ensureOrg(app);
   const at = app.now().toISOString();
@@ -340,10 +340,10 @@ export function checkoutWork(app: App, id: string, runId: string, agentId: strin
   return w;
 }
 
-/** 체크아웃을 내려놓는다 — 그 run 이 쥔 경우에만. outcome 에 따라 검토 대기·다시 할 일·막힘으로 간다. */
+/** 체크아웃을 내려놓는다 - 그 run 이 쥔 경우에만. outcome 에 따라 검토 대기·다시 할 일·막힘으로 간다. */
 export function finishCheckout(app: App, id: string, runId: string, outcome: "in_review" | "todo" | "blocked", actor: string): WorkItem {
   ensureOrg(app);
-  // 타입만으로는 막지 못한다(JS 호출) — 검토를 건너뛰는 done 같은 값은 거절한다.
+  // 타입만으로는 막지 못한다(JS 호출) - 검토를 건너뛰는 done 같은 값은 거절한다.
   if (!(["in_review", "todo", "blocked"] as const).includes(outcome)) throw new OrbitError("BAD_INPUT", `체크아웃 결과가 아니에요: ${String(outcome)}`);
   const at = app.now().toISOString();
   // 상태와 감사 줄을 한 덩어리로 쓴다 - 다른 프로세스(CLI)의 전이가 사이에 끼면 '막힌 사건'(workBlockedBy)의 순서가 어긋난다(RV7)

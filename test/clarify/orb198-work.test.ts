@@ -1,4 +1,4 @@
-// ORB-198 일감 대화(목적 work)의 턴 — 답 턴·40턴 상한·20번 상한·요약·형식 오류, 코드 읽기(repo-read) 조건과 사본, 도구 이벤트·사본 변경 무효.
+// ORB-198 일감 대화(목적 work)의 턴 - 답 턴·40턴 상한·20번 상한·요약·형식 오류, 코드 읽기(repo-read) 조건과 사본, 도구 이벤트·사본 변경 무효.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -24,7 +24,7 @@ after(cleanup);
 const isCode = (code: string) => (e: unknown) => e instanceof OrbitError && e.code === code;
 const start = (w: Awaited<ReturnType<typeof workWorld>>, text = "README 에 설치 방법을 적어 줘") => startWorkClarify(w.app, { agentId: w.agent.id, brain: undefined, text }, w.actor);
 
-/** 저장소 폴더 전체(작업 폴더 + .git)의 바이트 지문 — 턴 전후 비교용. */
+/** 저장소 폴더 전체(작업 폴더 + .git)의 바이트 지문 - 턴 전후 비교용. */
 function treeBytes(dir: string): string {
   const h = createHash("sha256");
   const walk = (d: string, rel: string): void => {
@@ -120,7 +120,7 @@ test("ORB-198-work 40턴 상한 - 답만 이어져도 모델 턴 40번에서 멈
   assert.equal(r.session.status, "open");
   const calls = seen.length;
   await assert.rejects(clarifyTurn(w.app, id, "41번째", w.actor), (e: unknown) => isCode("HOLD")(e) && /새 대화를 시작하세요/.test((e as Error).message));
-  // R1 보충 A — 상한에 닿아도 초안은 받는다: 두뇌 부름 0, run 그대로, drafted(칸 값 + 확인 필요)
+  // R1 보충 A - 상한에 닿아도 초안은 받는다: 두뇌 부름 0, run 그대로, drafted(칸 값 + 확인 필요)
   const d = await clarifyDraft(w.app, id, w.actor);
   assert.equal(d.result, "fallback-draft");
   assert.equal(d.session.status, "drafted");
@@ -167,7 +167,7 @@ test("ORB-198-work 쓰레기 답 21번(목적 work) - 멈추지 않고 20번에�
   const id = r.session.id;
   let turns = 1;
   while (r.session.status === "open" && turns < 25) {
-    r = await clarifyTurn(w.app, id, "가".repeat(2001), w.actor); // 칸 상한(2000자)을 넘는 답 — 서버가 칸에 넣지 않아 칸이 계속 빈다
+    r = await clarifyTurn(w.app, id, "가".repeat(2001), w.actor); // 칸 상한(2000자)을 넘는 답 - 서버가 칸에 넣지 않아 칸이 계속 빈다
     turns++;
     assert.ok(r.session.asked <= 20);
     assert.equal(r.session.busy, null);
@@ -178,7 +178,7 @@ test("ORB-198-work 쓰레기 답 21번(목적 work) - 멈추지 않고 20번에�
   assert.equal(r.session.chat.filter((c) => c.summary).length, 3);
   const row = one<{ data: string }>(w.app.db, "SELECT data FROM clarify_sessions WHERE id = ?", id)!;
   assert.equal(row.data.includes("garbage-fragment"), false);
-  // [지금 초안 만들기] — 질문 0번에서도 초안(서버 대체 초안이라도)
+  // [지금 초안 만들기] - 질문 0번에서도 초안(서버 대체 초안이라도)
   const w2 = await workWorld({ reply: ask("무엇을?") });
   const s2 = await start(w2);
   const d2 = await clarifyDraft(w2.app, s2.session.id, w2.actor);
@@ -332,7 +332,7 @@ test("reject: ORB212 F4: 사본 안 Read만 허용하고 밖 절대 경로·밖�
   }
 });
 
-// ── R2: 허용 목록은 자기 속성만 — 상속 이름(constructor·toString·__proto__)을 인정하지 않고, 판정은 예외를 밖으로 내지 않는다 ──
+// ── R2: 허용 목록은 자기 속성만 - 상속 이름(constructor·toString·__proto__)을 인정하지 않고, 판정은 예외를 밖으로 내지 않는다 ──
 
 const INHERITED = ["constructor", "__proto__", "toString"];
 /** 자기 속성으로 상속 이름 칸을 가진 객체(객체 글자 {__proto__: …} 는 원형을 바꾸므로 JSON.parse 로 만든다). */

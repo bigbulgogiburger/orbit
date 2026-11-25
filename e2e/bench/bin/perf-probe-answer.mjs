@@ -1,4 +1,4 @@
-// 임시 탐침: 승인 카드 답 접수(POST)가 서버에서 얼마나 걸리는지 직접 잰다 — node perf-probe-answer.mjs <홈>
+// 임시 탐침: 승인 카드 답 접수(POST)가 서버에서 얼마나 걸리는지 직접 잰다 - node perf-probe-answer.mjs <홈>
 import { login } from "./orbit-http.mjs";
 const home = process.argv[2];
 const s = await login(home);

@@ -1,4 +1,4 @@
-// SSE /api/events 시험 — 놓친 이벤트를 Last-Event-ID 로 다시 받는지, 다른 프로세스(다른 DB 연결·다른 Bus)가 쓴 이벤트도
+// SSE /api/events 시험 - 놓친 이벤트를 Last-Event-ID 로 다시 받는지, 다른 프로세스(다른 DB 연결·다른 Bus)가 쓴 이벤트도
 // 1초 폴링으로 오는지, 이벤트에 내용(이름·본문)이 실리지 않는지, 세션 없이는 열리지 않는지.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -132,7 +132,7 @@ test("SSE: 다른 연결의 다른 Bus 가 같은 DB 에 쓴 이벤트도(이 �
   const other = makeApp({ home, db: db2, bus: new Bus(db2) });
   const p = createProject(other, { name: "비밀-프로젝트-이름" }, "cli:test");
   const seq = other.bus.lastSeq();
-  // 이 서버의 Bus 는 이 이벤트를 모른다 — 폴링(1초)이 없으면 영영 오지 않는다.
+  // 이 서버의 Bus 는 이 이벤트를 모른다 - 폴링(1초)이 없으면 영영 오지 않는다.
   await st.waitFor((es) => es.some((e) => e.id === seq), 5000);
   const e = st.events.find((x) => x.id === seq);
   assert.deepEqual(e?.data, { topic: "project", id: p.id, projectId: p.id });

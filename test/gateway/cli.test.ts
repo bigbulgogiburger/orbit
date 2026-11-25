@@ -1,4 +1,4 @@
-// orbit channel 시험 — main([...], io) 를 같은 프로세스에서 부른다(임시 ORBIT_HOME, 디스크 DB).
+// orbit channel 시험 - main([...], io) 를 같은 프로세스에서 부른다(임시 ORBIT_HOME, 디스크 DB).
 // 확인: 더하기(기본 꺼짐)·목록·켜기·허용 사용자 매핑·시험 발송·지우기. 막혀야 하는 것: 비밀 값을 이름 칸에, 모르는 종류, 없는 사람.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";

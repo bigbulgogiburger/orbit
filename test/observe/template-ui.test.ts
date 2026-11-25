@@ -38,7 +38,7 @@ const Button = ({ children, onClick, ...rest }: Record<string, unknown>) => {
 };
 const parts = {
   Notice: element("aside"), Section: element("section"), Tone: element("span"), PageHeader: element("header"),
-  // ORB-367 공용 칸·지금 상태 줄 — 이름은 label, 상태 줄은 div 로 단순하게
+  // ORB-367 공용 칸·지금 상태 줄 - 이름은 label, 상태 줄은 div 로 단순하게
   Field: ({ label, children }: { label: unknown; children: unknown }) => React.createElement("label", {}, label, children),
   StatusStrip: ({ label, children }: { label: unknown; children: unknown }) => React.createElement("div", { role: "status" }, label, children),
   PageSkeleton: () => React.createElement("p", {}, "불러오는 중"),
@@ -55,7 +55,7 @@ runInNewContext(code, {
   require: (name: string) => {
     if (name === "@/components/common") return parts;
     if (name === "@/lib/brains") return brainsLib;
-    if (name === "@/lib/form-why") return formWhy; // ORB-265 꺼진 단추 이유
+    if (name === "@/lib/form-why") return formWhy; // ORB-265 꺼진 버튼 이유
     if (name === "@/lib/format") return formatLib; // ORB-315 시험 시각 한 꼴
     if (name === "@/lib/permissions") return permissions;
     if (name === "@/lib/observe") return observeLib; // ORB-327 정적 검사 규칙 이름
@@ -138,7 +138,7 @@ test("fix14-T 더 높은 판에 고정 카드가 있으면 낮은 판의 켜기�
     assert.ok(older);
     if (next.approvalId) {
       assert.match(older, /<button disabled="">켜기<\/button><p>더 새 (?:고정 )?카드가 있어요<\/p>/);
-      // 서버는 낮은 판의 시험 읽기도 같은 신선도 검사로 거절한다 - 단추도 끄고 같은 까닭(RV7)
+      // 서버는 낮은 판의 시험 읽기도 같은 신선도 검사로 거절한다 - 버튼도 끄고 같은 까닭(RV7)
       assert.match(older, /<button disabled="">시험 읽기<\/button><p>더 새 (?:고정 )?카드가 있어요<\/p>/);
       assert.match(older, /시험 읽기 통과/);
       assert.doesNotMatch(older, /켜기를 눌러야/);
@@ -372,8 +372,8 @@ test("CliNotice: 알 수 없음은 info 문구만, 키 방식 자격 실패(명�
   assert.match(unknown, /템플릿의 python 진입점을 정하면 확인해요/);
   assert.doesNotMatch(unknown, /<a |<code/);
   assert.equal(buttons.length, 0);
-  // Server shape for a rejected vault key: found, no login needed, no command (Codex r1 — must still be visible).
-  // An env-key rejection comes with the source's login command (default mode) — the key notice still hides it (Codex delta9).
+  // Server shape for a rejected vault key: found, no login needed, no command (Codex r1 - must still be visible).
+  // An env-key rejection comes with the source's login command (default mode) - the key notice still hides it (Codex delta9).
   const envKeys = render("CliNotice", { cli: cliStatus({ state: "found", loginNeeded: false, keysRejected: true, loginCommand: "aws login", message: "환경변수 키를 확인하세요" }) });
   assert.match(envKeys, /data-cli-notice="keys"/); assert.doesNotMatch(envKeys, /aws login|<code/);
   const keys = render("CliNotice", { cli: cliStatus({ state: "found", loginNeeded: false, keysRejected: true, loginCommand: null, message: "시크릿 저장소 키를 확인하세요" }) });
@@ -421,7 +421,7 @@ test("시험 결과: cli-missing 단계 아래에 설치 링크·로그인 명�
   const html = render("TemplateTestResults", { report: rejected, guides, cli: "aws" });
   assert.match(html, /data-cli-notice="keys"/); assert.match(html, /시크릿 저장소 키를 확인/);
   assert.doesNotMatch(html, /<code[^>]*>aws login/); assert.equal(buttons.length, 0);
-  // A keys source has no login command (server sends null) — a missing CLI still shows the install link only (Codex delta).
+  // A keys source has no login command (server sends null) - a missing CLI still shows the install link only (Codex delta).
   const keyMissing = render("TemplateTestResults", { report: r, guides, cli: "az", sourceLogin: null });
   assert.match(keyMissing, /install-azure-cli/); assert.doesNotMatch(keyMissing, /<code[^>]*>az login/); assert.equal(buttons.length, 0);
 });

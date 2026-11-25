@@ -1,7 +1,7 @@
-// ORB-327 — 이 빌드가 새로 쓰는 글의 영어 원값·내부 표지: 후보 요약 '검사 PASS'·지켜보기 '검사 [통과]'·출처별 근거 '[실패]'·
+// ORB-327 - 이 빌드가 새로 쓰는 글의 영어 원값·내부 표지: 후보 요약 '검사 PASS'·지켜보기 '검사 [통과]'·출처별 근거 '[실패]'·
 // 기억 줄 '[orbit:decision-summary:v1]'·'직접 보류: BUDGET_HARD'·'stopped-by-person'·'오류: ESTOP: …'·'범위: 프로젝트 prj-…'·
 // 명령 틀 정적 검사 줄의 규칙 키(program·read-verb…)·표지 옆 문장 속 '모두 멈춤(ESTOP)'·예산 화면 'run'·'예산 미설정'.
-// 저장된 옛 글은 다시 쓰지 않는다 — 새로 쓰는 글과 화면 틀만. 판정(HOLD·통과 기준)은 그대로.
+// 저장된 옛 글은 다시 쓰지 않는다 - 새로 쓰는 글과 화면 틀만. 판정(HOLD·통과 기준)은 그대로.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
@@ -37,7 +37,7 @@ test("ORB-327 ①~④ 검사 결과는 글 안에서 낱말로 - 후보 요약·
   assert.doesNotMatch(reconcile, /STATUS_LABEL/);
   assert.match(src("web/provenance.ts"), /통과가 아니에요: \$\{STATUS_NAME\[v\.checks\.state\]\}/);
   assert.doesNotMatch(src("web/provenance.ts"), /통과가 아니에요: \$\{v\.checks\.label\}/);
-  // 화면은 새 꼴(낱말)도 후보 줄로 읽어 해시를 고정폭으로 — 옛 꼴(원값)도 그대로
+  // 화면은 새 꼴(낱말)도 후보 줄로 읽어 해시를 고정폭으로 - 옛 꼴(원값)도 그대로
   assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 93556060f527 · 검사 통과 · 결정 카드 v1", error: null }).hash, "93556060f527");
   assert.equal(candidateText("후보 93556060f527 · 검사 통과 · 결정 카드 v1"), "검사 통과. 결정 카드에서 변경을 보고 정해 주세요.");
   assert.equal(runLine({ kind: "delegate", status: "succeeded", outcome: "candidate", summary: "후보 93556060f527 · 검사 PASS · 결정 카드 v1", error: null }).hash, "93556060f527");
@@ -61,7 +61,7 @@ test("ORB-327 ⑥~⑨ 실행 메모리: 제목·결과에 입장 코드·결과 
   assert.match(all, /시작 조건에 막힘\(예산 한도\)/);
   assert.match(all, /시작 조건에 막힘\(모두 멈춤\)/);
   assert.match(all, /사람이 멈춤/);
-  // 결과는 이름이어도 코드는 남는다 — 화면이 표지·「예산 보기」를 그린다(Codex r1: 코드 접두 없는 오류 글도)
+  // 결과는 이름이어도 코드는 남는다 - 화면이 표지·「예산 보기」를 그린다(Codex r1: 코드 접두 없는 오류 글도)
   const id = held("delegate", "BUDGET_HARD", "예산 한도에 닿았어요");
   const row = searchMemory(app, { projectId: p.id, q: "", limit: 50 }).results.find((h) => h.ref === id && h.kind === "run");
   assert.ok(row);
@@ -120,7 +120,7 @@ test("ORB-327 ⑪⑫ 표지(ESTOP)가 따로 붙는 문장에는 '모두 멈춤(
     const code = ui(f).replace(/^\s*"[^"\n]+":/gm, "");
     assert.doesNotMatch(code, /"[^"]*모두 멈춤\(ESTOP\)[^"]*"/, f);
   }
-  // 표지 없이 혼자 보이는 기록용 글(되묻기 실행 error)은 원어를 둔다 — 기록·검색에서 모두 멈춤 때문임을 알아보게
+  // 표지 없이 혼자 보이는 기록용 글(되묻기 실행 error)은 원어를 둔다 - 기록·검색에서 모두 멈춤 때문임을 알아보게
   assert.match(heldRunError("ESTOP"), /ESTOP/);
   // 풀이 한 번은 남긴다
   assert.match(ui("pages/heartbeat.tsx"), /모두 멈춤 중/);

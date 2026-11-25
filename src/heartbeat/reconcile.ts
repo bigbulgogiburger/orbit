@@ -1,4 +1,4 @@
-// 하트비트 한 틱(reconcile, 명세 §5.3) — 겹치지 않는 틱 하나가 정해진 간격으로 돈다(겹침 막기는 loop.ts).
+// 하트비트 한 틱(reconcile, 명세 §5.3) - 겹치지 않는 틱 하나가 정해진 간격으로 돈다(겹침 막기는 loop.ts).
 //  ⓪ ESTOP 확인 → ① 주인 없는 run·wake 회수 → ② 재시도는 not_before 가 지나면 차례가 온다(최신성은 실행 직전에 다시 본다)
 //  → ③ 프로젝트별 무비용 사전검사(감시 브랜치 머리 = git rev-parse 만 · autoPickup 할 일 · 도래 루틴 → wake 접수, 상태 지문 멱등)
 //  → ④ 틱 작업(runTickTasks) → ⑤ 프로젝트 잠금(프로젝트당 동시 1 run) + 임대로 집기 → ⑥ 실행 → ⑦ 알림.
@@ -46,7 +46,7 @@ import {
   streakOf,
 } from "./store.ts";
 
-/** 일시 실패만 다시 한다 — 30초 × 2번. 흔들기(지터)는 sha256(wakeId) 에서 나와 늘 같다. */
+/** 일시 실패만 다시 한다 - 30초 × 2번. 흔들기(지터)는 sha256(wakeId) 에서 나와 늘 같다. */
 export const MAX_RETRIES = 2;
 export const RETRY_BASE_MS = 30_000;
 export const JITTER_MS = 5_000;
@@ -61,14 +61,14 @@ export const WORK_LABEL: Readonly<Record<WakeWork, string>> = { watch: "변경 �
 /** 알림 문장의 주어(라벨 + 받침에 맞는 조사). */
 const WORK_SUBJECT: Readonly<Record<WakeWork, string>> = { watch: "변경 검사가", pickup: "이슈 집기가", routine: "정기 점검이" };
 
-/** 일시 실패(다시 해 볼 만한 것) — 임시 책상 만들기 실패·사라진 실행·예상 못 한 오류. 규칙상 거절(OrbitError)은 다시 하지 않는다. */
+/** 일시 실패(다시 해 볼 만한 것) - 임시 책상 만들기 실패·사라진 실행·예상 못 한 오류. 규칙상 거절(OrbitError)은 다시 하지 않는다. */
 export class Transient extends Error {}
 const transientOf = (e: unknown): boolean => e instanceof Transient || !(e instanceof OrbitError) || e.code === "UNAVAILABLE";
 const msgOf = (e: unknown): string => (e instanceof Error ? e.message : String(e)).slice(0, 300);
-/** 기록·알림으로 나가는 오류 글 — 먼저 가리고 나서 자른다. 먼저 자르면 잘린 토큰 조각이 가림 규칙에 안 걸려 그대로 남는다(Codex r3). */
+/** 기록·알림으로 나가는 오류 글 - 먼저 가리고 나서 자른다. 먼저 자르면 잘린 토큰 조각이 가림 규칙에 안 걸려 그대로 남는다(Codex r3). */
 const errText = (app: App, e: unknown): string => hideSecrets(app, e instanceof Error ? e.message : String(e)).slice(0, 300);
 
-// 알림 글에 들어가는 바깥 글(명령 출력·일감 제목)은 제어·보이지 않는 문자를 지우고 길이를 자른다 — 알림 하나가 틱을 깨지 않게.
+// 알림 글에 들어가는 바깥 글(명령 출력·일감 제목)은 제어·보이지 않는 문자를 지우고 길이를 자른다 - 알림 하나가 틱을 깨지 않게.
 const CLEAN = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f­ᅟᅠ᠎​‎‏‪-‮⁠-⁤⁦-⁯ㅤ﻿ﾠ]/g;
 const clean = (s: string, max: number): string => s.replace(/\r\n?/g, "\n").replace(CLEAN, " ").slice(0, max);
 
@@ -136,14 +136,14 @@ function watchProject(app: App, p: Project, lead: Agent, rep: TickReport): void 
 
 function pickupProject(app: App, p: Project, lead: Agent, rep: TickReport, lookup: WorkerLookup): void {
   if (!lead.autoPickup) return;
-  // 우선순위(P1→P4)·SLA 기한 순으로 아무도 안 집었고 담당이 비었거나 이 에이전트·이 에이전트의 직속인 할 일(ORB-300 Z-05 — 관측 일감은 ops 담당) 중
-  // 이 판으로 집기가 이미 끝난 것(착수 카드 만료·거절·적용)은 건너뛴 첫 하나(ORB-319 — 앞 일감 하나에 뒤 일감이 굶지 않게). 담당을 바꾸지 않는다.
+  // 우선순위(P1→P4)·SLA 기한 순으로 아무도 안 집었고 담당이 비었거나 이 에이전트·이 에이전트의 직속인 할 일(ORB-300 Z-05 - 관측 일감은 ops 담당) 중
+  // 이 판으로 집기가 이미 끝난 것(착수 카드 만료·거절·적용)은 건너뛴 첫 하나(ORB-319 - 앞 일감 하나에 뒤 일감이 굶지 않게). 담당을 바꾸지 않는다.
   const next = nextPickup(app, p.id, lead);
   if (next === null) return;
   const { work: pick, revision, held: h, key } = next;
-  // 막혀(hold) 끝난 집기는 같은 일감·같은 version 이어도 다시 집는다 — 예산·ESTOP·무인 실행 조건이 풀리면 이어지게(Codex r1).
+  // 막혀(hold) 끝난 집기는 같은 일감·같은 version 이어도 다시 집는다 - 예산·ESTOP·무인 실행 조건이 풀리면 이어지게(Codex r1).
   // 몇 번째 다시인지를 열쇠에 넣어 한 번에 하나만 접수된다. 속도는 프로젝트 막힘 횟수와 따로, 이 일감·version 의 막힘 수로 늘어나는 대기(1분·2분·4분… 최대 6시간)가
-  // 조절한다 — 다른 일(정기 점검 성공 등)이 프로젝트 막힘 횟수를 지워도 막힌 집기가 1분마다 되풀이되지 않는다(Codex r2).
+  // 조절한다 - 다른 일(정기 점검 성공 등)이 프로젝트 막힘 횟수를 지워도 막힌 집기가 1분마다 되풀이되지 않는다(Codex r2).
   if (h.n > 0 && h.last !== null && Date.parse(h.last) + cooldownMs(h.n) > app.now().getTime()) return;
   // 실행 전에 쉬어서 건너뛴 집기는 같은 예약을 되살린다. 시도 번호·계보·원래 not_before는 유지한다(#67 r1).
   const paused = one<{ id: string }>(app.db,
@@ -186,7 +186,7 @@ function routinesProject(app: App, p: Project, lead: Agent, now: Date, rep: Tick
       };
       const pending = pendingRoutineWake(app, r.id);
       if (pending !== null) {
-        // 앞 실행이 아직이면 두 번 돌지 않는다 — 합치거나(coalesced+1) 겹침으로 건너뛴다.
+        // 앞 실행이 아직이면 두 번 돌지 않는다 - 합치거나(coalesced+1) 겹침으로 건너뛴다.
         if (r.coalesce) bumpCoalesced(app, pending.id);
         enqueueWake(app, { ...base, status: r.coalesce ? "coalesced" : "skipped", skipReason: r.coalesce ? "coalesced" : "overlap" });
         return;
@@ -198,7 +198,7 @@ function routinesProject(app: App, p: Project, lead: Agent, now: Date, rep: Tick
 
 function precheck(app: App, p: Project, now: Date, rep: TickReport, lookup: WorkerLookup): void {
   const lead = leadOf(app, p.id);
-  // 담당 에이전트가 없거나 쉬는 중(멈춤·막힘)이면 그 프로젝트는 지켜보지 않는다 — 돌아오면 그때의 머리를 한 번 본다(몰아서 하지 않음).
+  // 담당 에이전트가 없거나 쉬는 중(멈춤·막힘)이면 그 프로젝트는 지켜보지 않는다 - 돌아오면 그때의 머리를 한 번 본다(몰아서 하지 않음).
   if (lead === null || !canWork(lead)) return;
   const part = (what: string, f: () => void): void => {
     try {
@@ -218,7 +218,7 @@ const projectBusy = (app: App, projectId: string): boolean =>
   one(app.db, "SELECT 1 FROM runs WHERE project_id = ? AND status = 'running' LIMIT 1", projectId) !== undefined ||
   one(app.db, "SELECT 1 FROM wakes WHERE project_id = ? AND status = 'claimed' LIMIT 1", projectId) !== undefined;
 
-/** 집힌 채 주인이 사라진 wake — 내 실행은 임대가 끝났을 때, 다른 실행은 그 프로세스가 죽었을 때 — 를 일시 실패로 닫고 재시도에 넘긴다. */
+/** 집힌 채 주인이 사라진 wake - 내 실행은 임대가 끝났을 때, 다른 실행은 그 프로세스가 죽었을 때 - 를 일시 실패로 닫고 재시도에 넘긴다. */
 function reapWakes(app: App, now: Date, rep: TickReport): void {
   const at = now.toISOString();
   for (const w of claimedWakes(app)) {
@@ -286,7 +286,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
   const repo = p.repos.find((r) => r.rootCommit === t.root);
   if (repo === undefined) return skip(app, w, "repo_gone", "저장소가 프로젝트에서 빠졌어요");
   if (w.trigger === "auto") {
-    // 재시도·대기 뒤에도 그 tree 가 아직 브랜치 머리인가 — 아니면 새 변경이 따로 잡힌다.
+    // 재시도·대기 뒤에도 그 tree 가 아직 브랜치 머리인가 - 아니면 새 변경이 따로 잡힌다.
     const cur = resolveCommit(repo.path, `refs/heads/${t.branch}`);
     if (cur === null || treeOf(repo.path, cur) !== t.tree) return skip(app, w, "superseded", "그 사이 더 새 변경이 왔어요");
   }
@@ -299,7 +299,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       kind: "heartbeat.watch",
       severity: "warn",
       title: adm.code === "no_isolated_executor" ? `${p.name}: 새 커밋을 봤어요. 무인 실행 조건이 없어 검사는 사람이 시작해요.` : `${p.name}: 새 커밋을 봤어요. 자동 검사는 시작하지 않았어요.`,
-      // 막힌 이유를 첫 줄에(ORB-273 — 홈 피드는 본문 첫 줄만 보인다)
+      // 막힌 이유를 첫 줄에(ORB-273 - 홈 피드는 본문 첫 줄만 보인다)
       body: `${adm.reason}\n${t.branch} 에 새 커밋 ${t.head.slice(0, 12)}.`,
       ref: `#/projects/${p.id}/repos/${repo.rootCommit}`,
       dedupeKey: `hb:watch-skip:${w.id}`,
@@ -313,7 +313,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
   try {
     const c = await checkNow(app, repo.path, actor, { head: t.head, base: t.base });
     if (c.outcome === "refused" && c.code === "EXTERNAL_HEAD") {
-      // 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드 — 자동 검사는 바깥 코드를 돌리지 않는다. 사람이 저장소 화면에서 확인하고 누를 수 있다.
+      // 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드 - 자동 검사는 바깥 코드를 돌리지 않는다. 사람이 저장소 화면에서 확인하고 누를 수 있다.
       const why = (c.message ?? "").replace(/^EXTERNAL_HEAD: /, "");
       endRun(app, run.id, { status: "held", outcome: "external-head", summary: "바깥 변경 코드라 자동 검사하지 않았어요", error: why.slice(0, 300) });
       say(app, {
@@ -339,7 +339,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
     const reviewIds: string[] = [];
     const ra = reviewAgentFor(app, agent, notes);
     if (ra !== null) {
-      // AI 리뷰는 두뇌를 부르는 일이다 — 입장 검사(ESTOP·예산)를 따로 통과해야 하고, 자기 run(kind review)으로 예산 원장에 잡힌다.
+      // AI 리뷰는 두뇌를 부르는 일이다 - 입장 검사(ESTOP·예산)를 따로 통과해야 하고, 자기 run(kind review)으로 예산 원장에 잡힌다.
       // 예산 미설정·검사 없음이면 리뷰하지 않는다(fail-closed).
       const r = await reviewAsRun(app, repo.path, actor, { agent: ra, head: t.head, base: t.base, trigger: w.trigger, projectId: p.id, agentId: w.agentId, refs: { wakeId: w.id, watchRunId: run.id } });
       if (r.outcome === "held") notes.push(`리뷰 사전 검사에서 막혀 리뷰를 건너뜀(${r.code ?? "?"}): ${(r.message ?? "").replace(/^[A-Za-z_]+: /, "")}`.slice(0, 300));
@@ -349,7 +349,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       } else notes.push(`리뷰 못 함: ${r.message ?? r.outcome}`);
     }
     const cardIds: string[] = [];
-    // 카드의 저장소·범위를 run 에 남긴다 — "지금 할 일"이 다른 run 개수나 기본 범위의 오류와 상관없이 이 카드를 그 범위로 연다.
+    // 카드의 저장소·범위를 run 에 남긴다 - "지금 할 일"이 다른 run 개수나 기본 범위의 오류와 상관없이 이 카드를 그 범위로 연다.
     let cardRange: { root: string; base: string } | null = null;
     try {
       const card = await issueGitCardOff(app, repo.path, actor, { head: t.head, base: t.base });
@@ -359,7 +359,7 @@ async function doWatch(app: App, w: Wake): Promise<Done> {
       notes.push(`결정 카드 못 냄: ${msgOf(e)}`);
     }
     const state = c.status ?? "UNKNOWN";
-    const label = Object.hasOwn(STATUS_NAME, state) ? STATUS_NAME[state as StatusState] : "결과 모름"; // 꺾쇠 없이 낱말만 — 맡기기 줄 '검사 통과'와 같은 꼴(ORB-327) GUARD:orb327-watch-name
+    const label = Object.hasOwn(STATUS_NAME, state) ? STATUS_NAME[state as StatusState] : "결과 모름"; // 꺾쇠 없이 낱말만 - 맡기기 줄 '검사 통과'와 같은 꼴(ORB-327) GUARD:orb327-watch-name
     endRun(app, run.id, {
       status: "succeeded",
       outcome: state,
@@ -412,7 +412,7 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
     return skip(app, w, "no-worker", "위임 일꾼이 등록되지 않았어요");
   }
   // 착수 여부(카드만 낼지, 바로 시작할지)는 일꾼(위임)이 정한다. 하트비트는 결과를 적기만 한다.
-  // 일하는 쪽은 담당(직속이면 그 에이전트) — 집은 리드는 pickedBy 로 카드에 적힌다(ORB-300).
+  // 일하는 쪽은 담당(직속이면 그 에이전트) - 집은 리드는 pickedBy 로 카드에 적힌다(ORB-300).
   const res = await worker(app, { agentId: pickupWorker(agent, work), pickedBy: agent.id, workItemId: work.id, reason: maskOrbitAuth(app, w.reason), wakeId: w.id, workVersion: work.version });
   if (res.runId !== null && res.outcome === "started") {
     setWakeRun(app, w.id, res.runId);
@@ -421,13 +421,13 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
   }
   const hold = typeof res.hold === "string" && res.hold !== "" ? res.hold : null;
   finishWake(app, w.id, "done", { outcome: hold === null ? res.outcome : `${res.outcome}:hold`, runId: res.runId, error: hold });
-  // 같은 일감·version 이 막힌 수도 막힘 판정에 넣는다 — 다른 일(정기 점검 등)의 성공이 프로젝트 막힘 횟수를 지워도 같은 일감이 STUCK_AFTER 번 막히면 멈추고 묻는다(Codex r2).
+  // 같은 일감·version 이 막힌 수도 막힘 판정에 넣는다 - 다른 일(정기 점검 등)의 성공이 프로젝트 막힘 횟수를 지워도 같은 일감이 STUCK_AFTER 번 막히면 멈추고 묻는다(Codex r2).
   if (hold !== null) strikeProject(app, work.projectId, agent.id, `진척 없음: ${hold}`, heldPickups(app, work.projectId, work.id, Number(w.target.pickupVersion ?? work.version)).n);
   else clearStrikes(app, work.projectId);
   return { status: "done", reason: res.outcome };
 }
 
-/** 문제가 있으면 일감(kind routine)을 하나 만든다 — 같은 점검·같은 문제 목록은 한 번만(외부 참조로 중복 방지). */
+/** 문제가 있으면 일감(kind routine)을 하나 만든다 - 같은 점검·같은 문제 목록은 한 번만(외부 참조로 중복 방지). */
 function routineWork(app: App, p: Project, r: Routine, out: CheckOut): string {
   const ref = `routine:${r.id}:${sha256hex(out.problems.join("\n")).slice(0, 12)}`;
   const hit = one<{ id: string }>(app.db, "SELECT id FROM work_items WHERE project_id = ? AND source = 'local' AND external_ref = ?", p.id, ref);
@@ -450,7 +450,7 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
   if (!r.enabled) return skip(app, w, "routine_off", "정기 점검이 꺼졌어요");
   const p = getProject(app, r.projectId);
   if (r.kind === "custom") {
-    // 정책 명령은 저장소 코드 실행이다 — 무인 실행 조건·ESTOP 을 거친다.
+    // 정책 명령은 저장소 코드 실행이다 - 무인 실행 조건·ESTOP 을 거친다.
     const adm = admit(app, { kind: "routine", trigger: w.trigger, agentId: w.agentId, projectId: p.id });
     if (!adm.ok) {
       say(app, { projectId: p.id, kind: "heartbeat.routine", severity: "warn", title: `${p.name}: 정기 점검(정책 명령)을 건너뛰었어요`, body: adm.reason, ref: "#/heartbeat", dedupeKey: `hb:routine-skip:${w.id}` });
@@ -459,7 +459,7 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
   } else if (w.trigger === "auto" && estopState(app.home).on) return skip(app, w, "ESTOP", "모두 멈춤 중");
   const target = routineTarget(p);
   if (r.kind === "custom" && target !== null) {
-    // 감시 가지 머리가 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드면 정책 명령을 돌리지 않는다 — 정기 점검은 사람이 그 head 를 믿는다고 확인할 수 없다.
+    // 감시 가지 머리가 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드면 정책 명령을 돌리지 않는다 - 정기 점검은 사람이 그 head 를 믿는다고 확인할 수 없다.
     const ext = (await externalHeadOf(app, { repoRoot: target.repo.rootCommit, commit: target.commit, tree: treeOf(target.repo.path, target.commit) }));
     if (ext !== null) {
       const why = `${target.branch} 의 머리 ${target.commit.slice(0, 12)} 는 바깥 변경 ${ext.display} 의 코드예요 - 정기 점검은 바깥 코드를 돌리지 않아요`;
@@ -483,8 +483,8 @@ async function doRoutine(app: App, w: Wake): Promise<Done> {
             : r.kind === "docs"
               ? await docsCheck(target.repo.path, target.commit)
               : await customCheck(app, target.repo, target.commit, r.command as string);
-    // 점검 결과 글(파일 이름·명령 출력)은 저장소에서 온 자료다 — 토큰 모양·이 PC 의 비밀 값을 가린 뒤에만 기록·일감·알림에 남긴다.
-    // 실패 글도 같다 — 재시도 wake·run 오류·알림으로 나가기 전에 가린다(Codex r2).
+    // 점검 결과 글(파일 이름·명령 출력)은 저장소에서 온 자료다 - 토큰 모양·이 PC 의 비밀 값을 가린 뒤에만 기록·일감·알림에 남긴다.
+    // 실패 글도 같다 - 재시도 wake·run 오류·알림으로 나가기 전에 가린다(Codex r2).
     const hide = (x: string): string => hideSecrets(app, x);
     if (out.outcome === "error") throw new Transient(hide(`${out.summary} ${out.details.join(" ")}`.trim()));
     out.summary = hide(out.summary);
@@ -524,7 +524,7 @@ function strikeProject(app: App, projectId: string, agentId: string | null, reas
   say(app, { projectId, kind: "heartbeat.stuck", severity: "urgent", title: card.title, body: `${STUCK_HOLD}: ${reason}`, ref: `#/approvals/${card.id}`, dedupeKey: `hb:stuck:${card.id}` });
 }
 
-/** 실패 처리 — 일시 실패면 30초(+흔들기) 뒤 재시도 wake 를 접수하고, 소진되면 막힘 횟수를 올린다. 규칙상 실패는 다시 하지 않는다. */
+/** 실패 처리 - 일시 실패면 30초(+흔들기) 뒤 재시도 wake 를 접수하고, 소진되면 막힘 횟수를 올린다. 규칙상 실패는 다시 하지 않는다. */
 function handleFailure(app: App, w: Wake, e: unknown): Done {
   const msg = errText(app, e);
   const transient = transientOf(e);
@@ -566,7 +566,7 @@ function finishPickupRun(app: App, runId: string): void {
     const w = getWake(app, r.refs.wakeId as string);
     if (w.work !== "pickup" || w.status !== "claimed" || w.projectId !== r.projectId || w.target.workItemId !== r.workItemId || w.target.workVersion !== r.refs.workVersion || (w.runId !== null && w.runId !== r.id)) return;
     const work = getWork(app, r.workItemId as string);
-    // 리드가 직속 담당의 일감을 집으면 run 은 그 담당 것이다 — 집은 리드(wake)와 일한 담당(run)을 같은 집기로 본다(ORB-300 Codex r1). GUARD:orb300-run-owner
+    // 리드가 직속 담당의 일감을 집으면 run 은 그 담당 것이다 - 집은 리드(wake)와 일한 담당(run)을 같은 집기로 본다(ORB-300 Codex r1). GUARD:orb300-run-owner
     if (!pickupRunOwner(app, w.agentId, r.agentId, work)) return;
     const reaped = r.outcome === "orphaned" || r.outcome === "lease-expired";
     setWakeRun(app, w.id, r.id);
@@ -611,7 +611,7 @@ async function execute(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> {
   }
 }
 
-/** 일꾼 찾기 — 제품은 끼우는 지점(hooks.workerOf, 위임 모듈이 등록)을 쓴다. 시험은 가짜 일꾼을 넘길 수 있다(통합본에는 진짜 위임 일꾼이 늘 있다). */
+/** 일꾼 찾기 - 제품은 끼우는 지점(hooks.workerOf, 위임 모듈이 등록)을 쓴다. 시험은 가짜 일꾼을 넘길 수 있다(통합본에는 진짜 위임 일꾼이 늘 있다). */
 export type WorkerLookup = typeof workerOf;
 
 /** 한 틱. 겹침 막기·잠금은 부르는 쪽(loop.ts 의 tick)이 한다. */
@@ -640,7 +640,7 @@ export async function reconcile(app: App, now: Date = app.now(), opts: { workerO
       if (w.work !== "pickup") continue;
       let runId = w.runId;
       if (runId === null) {
-        // run 의 주인은 리드가 아니라 직속 담당일 수 있다(ORB-300) — wakeId 로 찾고, 이 집기의 run 인지는 finishPickupRun 의 pickupRunOwner 가 가린다. GUARD:orb300-recover-run
+        // run 의 주인은 리드가 아니라 직속 담당일 수 있다(ORB-300) - wakeId 로 찾고, 이 집기의 run 인지는 finishPickupRun 의 pickupRunOwner 가 가린다. GUARD:orb300-recover-run
         runId = one<{ id: string }>(app.db, `SELECT id FROM runs WHERE kind = 'delegate' AND project_id = ? AND work_item_id = ? AND json_extract(refs, '$.wakeId') = ? ORDER BY rowid DESC LIMIT 1`, w.projectId, String(w.target.workItemId), w.id)?.id ?? null;
       }
       if (runId !== null) finishPickupRun(app, runId);
@@ -655,16 +655,16 @@ export async function reconcile(app: App, now: Date = app.now(), opts: { workerO
   for (const p of projects) precheck(app, p, now, rep, lookup);
   // ④
   rep.tickTaskErrors = await runTickTasks(app, now);
-  // ⑤ — 집기 직전에 ESTOP 을 다시 본다(틱 사이에 생겼을 수 있다).
+  // ⑤ - 집기 직전에 ESTOP 을 다시 본다(틱 사이에 생겼을 수 있다).
   const estopOn = estopAtStart || estopState(app.home).on;
   rep.estop = estopOn;
   let claimed: Wake[] = [];
   step("집기", () => {
-    // 이번 틱에 접수한 wake 도 이번에 집는다 — 접수 시각(app.now)이 틱 시작보다 늦을 수 있다.
+    // 이번 틱에 접수한 wake 도 이번에 집는다 - 접수 시각(app.now)이 틱 시작보다 늦을 수 있다.
     claimed = claimDue(app, new Date(Math.max(now.getTime(), app.now().getTime())), estopOn);
   });
   rep.claimed = claimed.length;
-  // ⑥⑦ — 프로젝트마다 하나씩, 서로 다른 프로젝트는 함께 돈다.
+  // ⑥⑦ - 프로젝트마다 하나씩, 서로 다른 프로젝트는 함께 돈다.
   await Promise.all(
     claimed.map(async (w) => {
       const d = await execute(app, w, lookup);
@@ -676,7 +676,7 @@ export async function reconcile(app: App, now: Date = app.now(), opts: { workerO
   return rep;
 }
 
-/** 사람이 담당 에이전트를 깨운다 — 지금 그 프로젝트의 감시 브랜치 머리를 검사한다(사람이 시킨 일: trigger human, 무인 실행 조건과 무관). 다음 틱이 집는다. */
+/** 사람이 담당 에이전트를 깨운다 - 지금 그 프로젝트의 감시 브랜치 머리를 검사한다(사람이 시킨 일: trigger human, 무인 실행 조건과 무관). 다음 틱이 집는다. */
 export function manualWake(app: App, agentId: string, by: string, reason?: unknown): Wake {
   ensureHeartbeat(app);
   const agent = getAgent(app, agentId);

@@ -277,7 +277,7 @@ test("Y19b 프로젝트·이슈 배포의 제출과 저장은 테두리형이고
     const site = deployPanel({ ...opts, actionVariant: "outline" });
     const rendered = buttons(site);
     assert.ok(rendered.some(n => text(n) === "내용을 고정하고 카드 받기" && n.props.variant === "outline"));
-    assert.equal(rendered.filter(n => variantOf(n) === "default").length, 0, "상세 배포 구역에 채운 단추가 남았다");
+    assert.equal(rendered.filter(n => variantOf(n) === "default").length, 0, "상세 배포 구역에 채운 버튼이 남았다");
     if (opts.settings) {
       const add = nodes(site).filter(n => n.type === "a" && n.props.id === "deploy-add-p");
       assert.deepEqual(add.map(n => [text(n).trim(), n.props.href]), [["배포 대상 추가", "#/projects/p?deploy=add&step=1"]]);
@@ -291,7 +291,7 @@ test("Y19b 프로젝트·이슈 배포의 제출과 저장은 테두리형이고
   assert.match(src("pages/work.tsx"), /<DeployPanel projectId=\{w\.projectId\} history=\{false\} actionVariant="outline" \/>/);
 });
 
-test("Y19b 배포 띠와 프로젝트 최근 실행 빈 칸은 공용 보조 단추 스타일을 쓰고 배포 초점 목적지는 남는다", () => {
+test("Y19b 배포 띠와 프로젝트 최근 실행 빈 칸은 공용 보조 버튼 스타일을 쓰고 배포 초점 목적지는 남는다", () => {
   for (const opts of [{ settings: true }, { history: false }]) {
     const panel = deployPanel({ ...opts, hasRepo: false, actionVariant: "outline" }) as Node;
     const body = panel.children[0] as Node;

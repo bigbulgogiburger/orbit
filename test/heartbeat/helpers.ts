@@ -1,4 +1,4 @@
-// 하트비트 시험 도우미 — 정책·TAP 이 든 임시 저장소를 프로젝트로 붙이고 담당 에이전트를 둔 세계, 무인 허용 카드 접수·적용. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 하트비트 시험 도우미 - 정책·TAP 이 든 임시 저장소를 프로젝트로 붙이고 담당 에이전트를 둔 세계, 무인 허용 카드 접수·적용. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
 import { cpSync, existsSync } from "node:fs";
 import { applyApproval, receiveApproval } from "../../src/approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../src/approvals/kinds.ts";
@@ -36,7 +36,7 @@ export function world(o: { now?: () => Date; agent?: Record<string, unknown>; fi
   const requested = o.agent?.brain;
   if (typeof requested === "string" && !listBrains(app).some((b) => b.name === requested)) saveBrain(app, { name: requested, kind: "fake", permission: "workspace-write", options: { scenario: "ok" } }, "test");
   const lead = createAgent(app, { name: `lead-${++n}`, projectId: project.id, role: "lead", ...(o.agent ?? {}) }, "test");
-  // 예산 미설정은 통과가 아니다(D-025, ORB-29 입장 검사) — 하트비트 시험은 "무제한" 을 명시한 전체 예산 위에서 시작한다.
+  // 예산 미설정은 통과가 아니다(D-025, ORB-29 입장 검사) - 하트비트 시험은 "무제한" 을 명시한 전체 예산 위에서 시작한다.
   const budget = createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   return { app, home, dir, owner, project, root, lead, budgetId: budget.id, commit: (files = { [`f${++n}.txt`]: `${n}\n` }) => commit(dir, files, `c${n}`) };
 }

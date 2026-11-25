@@ -1,6 +1,6 @@
-// 공수(투입 시간) — 기록은 미확정(claimed)으로 들어오고, "공수 확정"(time-confirm) 승인 카드가 **적용**돼야 확정(confirmed)된다.
+// 공수(투입 시간) - 기록은 미확정(claimed)으로 들어오고, "공수 확정"(time-confirm) 승인 카드가 **적용**돼야 확정(confirmed)된다.
 // 카드는 확정할 미확정 기록의 스냅샷(기록 id·분·날짜·작성자 … 와 그 해시)을 payload 로 묶고, 적용되면 그 기록들만 확정한다.
-// 카드를 낸 뒤 그 기록이 바뀌거나 지워지면 낡음으로 만료된다. 확정한 기록은 고치지 않는다 — 원래 기록을 가리키는 정정 기록을 새로 쓴다.
+// 카드를 낸 뒤 그 기록이 바뀌거나 지워지면 낡음으로 만료된다. 확정한 기록은 고치지 않는다 - 원래 기록을 가리키는 정정 기록을 새로 쓴다.
 // 월 합계·M/M·보고서는 확정 기록만 센다(확정 정정이 있는 원래 기록은 빼고 정정 기록을 센다). 미확정은 추정치로 따로 보인다.
 import { createHash } from "node:crypto";
 import { type Approval, type ApprovalOption, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
@@ -38,13 +38,13 @@ export type TimeEntry = {
   version: number;
 };
 
-/** 하루 최대 공수(분) — 24시간. */
+/** 하루 최대 공수(분) - 24시간. */
 export const MAX_MINUTES = 24 * 60;
-/** 카드 하나가 묶는 기록 수 상한 — 사람이 카드에서 전부 읽을 수 있을 만큼. 나머지는 다음 카드로. */
+/** 카드 하나가 묶는 기록 수 상한 - 사람이 카드에서 전부 읽을 수 있을 만큼. 나머지는 다음 카드로. */
 export const CONFIRM_BATCH = 100;
 const CARD_BODY_MAX = 7800;
 
-/** 1 M/M 의 시간 — 환경 변수 ORBIT_MM_HOURS(1~744), 없거나 틀리면 160. */
+/** 1 M/M 의 시간 - 환경 변수 ORBIT_MM_HOURS(1~744), 없거나 틀리면 160. */
 export function mmHours(app: App): number {
   const v = app.env.ORBIT_MM_HOURS;
   const n = typeof v === "string" && v.trim() !== "" ? Number(v) : NaN;
@@ -60,7 +60,7 @@ export function monthRange(month: unknown): { month: string; fromDate: string; t
   return { month, fromDate: from.toISOString().slice(0, 10), toDate: to.toISOString().slice(0, 10), fromIso: from.toISOString(), toIso: to.toISOString() };
 }
 
-/** UTC 시각을 사람이 읽는 꼴로(YYYY-MM-DD HH:mm) — 보고서·SLA 알림이 함께 쓴다. */
+/** UTC 시각을 사람이 읽는 꼴로(YYYY-MM-DD HH:mm) - 보고서·SLA 알림이 함께 쓴다. */
 export const utc = (iso: string | null): string => (iso === null ? "-" : `${iso.slice(0, 16).replace("T", " ")}`);
 
 export const fmtMinutes = (n: number): string => {
@@ -207,9 +207,9 @@ export function deleteTimeEntry(app: App, id: string, actor: string): void {
 }
 
 /**
- * 확정한 기록을 바로잡는 정정 기록을 새로 쓴다(미확정으로 시작 — 집계에 들어가려면 다시 "공수 확정" 카드).
+ * 확정한 기록을 바로잡는 정정 기록을 새로 쓴다(미확정으로 시작 - 집계에 들어가려면 다시 "공수 확정" 카드).
  * 정정 기록의 분은 "바른 값"이다(0 이면 원래 기록이 없던 것으로). 확정되면 원래 기록 대신 정정 기록을 센다.
- * 한 기록의 정정은 하나만 — 정정을 다시 바로잡으려면 그 정정 기록을 고치거나(미확정일 때) 정정한다(확정됐을 때).
+ * 한 기록의 정정은 하나만 - 정정을 다시 바로잡으려면 그 정정 기록을 고치거나(미확정일 때) 정정한다(확정됐을 때).
  */
 export function correctTimeEntry(app: App, id: string, i: { minutes: unknown; date?: unknown; note?: unknown }, actor: string): TimeEntry {
   ensureSism(app);
@@ -239,11 +239,11 @@ export type PersonTime = { personId: string; name: string; confirmedMinutes: num
 export type TimeSummary = {
   month: string;
   mmHours: number;
-  /** 확정 기록 합(분) — 확정 정정이 있는 원래 기록은 빼고 정정 기록을 센다. */
+  /** 확정 기록 합(분) - 확정 정정이 있는 원래 기록은 빼고 정정 기록을 센다. */
   confirmedMinutes: number;
   confirmedCount: number;
   mm: number;
-  /** 미확정(추정) — 합계에 섞지 않는다. */
+  /** 미확정(추정) - 합계에 섞지 않는다. */
   claimedMinutes: number;
   claimedCount: number;
   /** 아직 미확정인 정정 기록 수. */
@@ -300,7 +300,7 @@ export function timeSummary(app: App, f: { month: string; projectIds?: readonly 
 
 // ── "공수 확정" 카드 ──
 
-/** 카드가 묶는 기록 한 줄 — 이 칸이 하나라도 바뀌면 카드는 낡는다(키 순서를 고정한다). */
+/** 카드가 묶는 기록 한 줄 - 이 칸이 하나라도 바뀌면 카드는 낡는다(키 순서를 고정한다). */
 export type TimeSnap = { id: string; projectId: string; workItemId: string | null; personId: string; minutes: number; date: string; note: string; corrects: string | null };
 
 const snapOf = (e: { id: string; projectId: string; workItemId: string | null; personId: string; minutes: number; date: string; note: string; corrects: string | null }): TimeSnap => ({
@@ -322,7 +322,7 @@ const CONFIRM_OPTIONS: readonly ApprovalOption[] = [
   { answer: "hold", label: "보류", effect: "보류로만 기록해요. 다시 정하려면 새 카드를 받아 주세요." }, // ORB-432: 새 카드부터(옛 카드는 화면 표)
 ];
 
-/** 카드 본문의 기록 한 줄 — 내부 기록 id 원문 대신 번호(ORB-296 S48). 무엇을 확정하는지는 payload(entries·hash)가 정하고, 본문은 사람이 읽는 글이다. */
+/** 카드 본문의 기록 한 줄 - 내부 기록 id 원문 대신 번호(ORB-296 S48). 무엇을 확정하는지는 payload(entries·hash)가 정하고, 본문은 사람이 읽는 글이다. */
 function lineOf(e: TimeEntry, i: number): string {
   const note = e.note === "" ? "" : ` · ${e.note.replace(/\s+/g, " ").slice(0, 40)}`;
   const fix = e.corrects === null ? "" : " · 정정 기록";
@@ -379,9 +379,9 @@ function entriesOf(a: Approval): TimeSnap[] | null {
 
 registerApprovalKind("time-confirm", {
   label: "공수 확정",
-  // 근거(묶인 공수 기록)가 지워지거나 바뀌면 적용 전이라도 바로 만료로 보인다 — 지운 기록을 '결정 대기'로 계속 보이며 답을 받지 않는다(ORB-318 S083).
+  // 근거(묶인 공수 기록)가 지워지거나 바뀌면 적용 전이라도 바로 만료로 보인다 - 지운 기록을 '결정 대기'로 계속 보이며 답을 받지 않는다(ORB-318 S083).
   expireWhenStale: true,
-  // 자기 확정 금지 — 카드의 기록이 모두 답한 사람 것이면 승인을 받지 않는다(일부면 apply 가 그 사람 것만 남긴다).
+  // 자기 확정 금지 - 카드의 기록이 모두 답한 사람 것이면 승인을 받지 않는다(일부면 apply 가 그 사람 것만 남긴다).
   answerBlock: (_app, a, personId, answer) => {
     if (answer !== "approve") return null;
     const entries = entriesOf(a);
@@ -395,7 +395,7 @@ registerApprovalKind("time-confirm", {
     if (snapshotHash(entries) !== (a.payload as ConfirmPayload).hash) return "카드의 공수 스냅샷이 깨졌어요";
     for (const e of entries) {
       const row = one<Record<string, unknown>>(app.db, "SELECT * FROM time_entries WHERE id = ?", String(e.id));
-      // 내부 id 는 이유 글에 붙이지 않는다 — 사람에게 뜻이 없고 화면에 그대로 보였다(ORB-255 Z-24)
+      // 내부 id 는 이유 글에 붙이지 않는다 - 사람에게 뜻이 없고 화면에 그대로 보였다(ORB-255 Z-24)
       if (row === undefined) return "카드를 낸 뒤 공수 기록이 지워졌어요";
       if (row.status !== "claimed") return "카드의 공수 기록 중 이미 확정된 것이 있어요";
       const now = snapOf({

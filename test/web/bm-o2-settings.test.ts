@@ -124,7 +124,7 @@ test("O2 channel has one direct switch and never renders a secret endpoint", asy
   const toggle = screen("components/common.tsx", "PowerActionButton", toggles[0]!.props).render();
   assert.equal(toggle.props.variant, "outline");
   assert.equal(toggle.props.size, "sm");
-  // 단추 글은 할 일(켜기), 접근성 이름에 채널 이름 - 지금 상태(꺼짐)는 옆 표지로(O2-5·A11Y-2)
+  // 버튼 글은 할 일(켜기), 접근성 이름에 채널 이름 - 지금 상태(꺼짐)는 옆 표지로(O2-5·A11Y-2)
   assert.equal(text(toggle).replace(/\s+/g, " ").trim(), "team 알림 켜기");
   assert.doesNotMatch(text(toggle), /켜짐|꺼짐/);
   const badges = text(s.nodes().find((n) => n.type === "ListRow")!.props.badges);
@@ -159,7 +159,7 @@ test("O2 request summary keeps exactly one deadline and first response directly 
   const row = s.nodes().find((n) => n.type === "ListRow")!;
   assert.match(text(row.props.badges), /해결/);
   assert.doesNotMatch(text(row.props.badges), /응답/);
-  // 줄 끝에는 펼치기 단추 하나. 첫 응답은 펼치기 없이 기록할 수 있다.
+  // 줄 끝에는 펼치기 버튼 하나. 첫 응답은 펼치기 없이 기록할 수 있다.
   assert.equal(row.props.action.type, "Button");
   assert.equal(row.props.action.props["aria-expanded"], false);
   const respond = s.nodes().filter((n) => n.type === "ActionButton" && text(n) === "응답함");
@@ -175,7 +175,7 @@ test("O2 request summary keeps exactly one deadline and first response directly 
 test("O2 request row: no controls inside <summary>, separate expand button with aria-expanded, warnings stay on the row", () => {
   const r = { workItemId: "w 1", projectId: "p", title: "주문 화면 오류", status: "todo", priority: "P1", kind: "incident", customerName: "고객", respond: "ok", resolve: "ok", respondBy: "2026-12-02T00:00:00Z", resolveBy: "2026-12-03T00:00:00Z", respondedAt: null, resolvedAt: null, contractNote: "계약 종료 뒤 접수" };
   const s = screen("pages/sism.tsx", "RequestRow", { r, full: true });
-  assert.equal(s.nodes().some((n) => n.type === "details" || n.type === "summary"), false, "summary(펼치기 단추) 안에 링크·단추를 겹쳐 넣었다");
+  assert.equal(s.nodes().some((n) => n.type === "details" || n.type === "summary"), false, "summary(펼치기 버튼) 안에 링크·버튼을 겹쳐 넣었다");
   const row = s.nodes().find((n) => n.type === "ListRow")!;
   assert.equal(row.props.href, "#/work/w%201", "줄 전체가 이슈로 가는 링크 하나다");
   assert.equal(typeof row.props.title, "string", "제목 안에 또 링크를 넣었다");
@@ -225,7 +225,7 @@ test("O2 tracker imports directly and failed GitLab connections retry directly",
   assert.match(text(failedRow.props.action), /기능 확인/);
   assert.match(text(failure.render()), /GitLab 에 연결하지 못했어요/);
   const failedActions = walk(failedRow.props.action).filter((n) => n.type === "ActionButton");
-  assert.match(text(failedActions[0]), /기능 확인/, "연결 실패 줄의 첫 단추가 확인 다시가 아니다");
+  assert.match(text(failedActions[0]), /기능 확인/, "연결 실패 줄의 첫 버튼이 확인 다시가 아니다");
   await failedActions[0]!.props.onAct();
   assert.match(String(failure.calls[0]?.[0]), /\/tracker\/probe$/);
 });
@@ -291,9 +291,9 @@ test("O2-1 SI/SM header buttons move focus to the first field of the form they o
     const s = screen("pages/sism.tsx", "SismPage", { tab }, "owner", {}, { document, common: { jumpToForm: (x: string) => { asked.push(x); jumpToForm(x); } } });
     const header = s.nodes().find((n) => n.type === "PageHeader")!;
     (header.props.actions as Node).props.onClick();
-    assert.equal(asked.at(-1), id, `${tab}: 머리 단추가 열린 양식으로 가지 않는다`);
+    assert.equal(asked.at(-1), id, `${tab}: 머리 버튼이 열린 양식으로 가지 않는다`);
     const input = els.find((e) => e.tag === "input" && e.props.name === "title")!;
-    assert.equal(input.focused, true, `${tab}: 머리 단추가 연 양식의 첫 칸으로 초점이 가지 않는다`);
+    assert.equal(input.focused, true, `${tab}: 머리 버튼이 연 양식의 첫 칸으로 초점이 가지 않는다`);
   }
 });
 
@@ -314,7 +314,7 @@ test("O2-2·O2-6·REMOVED-4 tracker row: a failed import shows on the row withou
   const failed = screen("pages/trackers.tsx", "TrackerRow", { t: { ...base, lastGithubProbe: { at: "2026-11-19T00:00:00Z", ok: false, cause: "auth", message: "gh 로그인이 필요해요", readOnly: true } }, projectName: "shop", onChange() {} });
   assert.match(text(failed.nodes().find((n) => n.type === "ListRow")!.props.action), /연결 확인/);
   const sync = walk(failed.nodes().find((n) => n.type === "ListRow")!.props.action).filter((n) => n.type === "ActionButton" && /지금 가져오기/.test(text(n)));
-  assert.equal(failed.nodes().filter((n) => n.type === "ActionButton" && /지금 가져오기/.test(text(n))).length, 1, "같은 단추가 줄 끝과 펼친 칸 두 곳에 있다"); // nodes() 는 줄 끝(action)까지 훑는다
+  assert.equal(failed.nodes().filter((n) => n.type === "ActionButton" && /지금 가져오기/.test(text(n))).length, 1, "같은 버튼이 줄 끝과 펼친 칸 두 곳에 있다"); // nodes() 는 줄 끝(action)까지 훑는다
   assert.equal(sync.length, 1, "연결 실패가 남아 있으면 「지금 가져오기」가 줄 끝에 없다(펼쳐야 보인다)");
   await sync[0]!.props.onAct();
   assert.match(String(failed.calls[0]?.[0]), /\/tracker\/sync$/);
@@ -356,7 +356,7 @@ test("O2-4 channel row shows one failure badge for missing secret, button pollin
   const badgesOf = (ch: Record<string, unknown>) => screen("pages/channels.tsx", "ChannelCard", { ch: { ...ok, ...ch }, owner: true, people: [], onChange() {} }).nodes().find((n) => n.type === "ListRow")!.props.badges as Node;
   assert.equal(text(badgesOf({})).trim(), "● 켜짐", "정상 채널에 문제 표지가 붙었다");
   assert.match(text(badgesOf({ secretPresent: false })), /✕ 비밀 값 없음/);
-  assert.match(text(badgesOf({ pollError: "getUpdates 401" })), /✕ 단추 받기 오류/); // ORB-432: 버튼 → 단추
+  assert.match(text(badgesOf({ pollError: "getUpdates 401" })), /✕ 버튼 받기 오류/); // ORB-432: 단추 → 버튼
   assert.match(text(badgesOf({ last: { status: "failed", detail: "", at: "" } })), /✕ 마지막 배송 실패/);
   const unknown = badgesOf({ last: { status: "ambiguous", detail: "", at: "" } });
   assert.match(text(unknown), /마지막 배송 모름/);
@@ -374,7 +374,7 @@ test("TESTS-7 the add-channel header button exists only for a full owner", () =>
   assert.match(text(owner.props.actions), /알림 채널 추가/);
   for (const role of ["viewer", "approver"]) {
     const other = screen("pages/channels.tsx", "ChannelsPage", {}, role, queries).nodes().find((n) => n.type === "PageHeader")!;
-    assert.equal(other.props.actions, undefined, `${role} 에게 알림 채널 추가 단추가 보인다`);
+    assert.equal(other.props.actions, undefined, `${role} 에게 알림 채널 추가 버튼이 보인다`);
   }
 });
 

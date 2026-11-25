@@ -1,6 +1,6 @@
-// ORB-255 — 실행 기록·배포 기록의 원문 코드·종류·기호. 서버 코드(JENKINS_FAILURE·unreadable…)는 본문이 아니라 작은 보조 표지(CodeHint)로만,
+// ORB-255 - 실행 기록·배포 기록의 원문 코드·종류·기호. 서버 코드(JENKINS_FAILURE·unreadable…)는 본문이 아니라 작은 보조 표지(CodeHint)로만,
 // 실행 종류는 배포·관측 읽기 등 이름으로, 상태 표지는 기호 + 글자, 화면 글은 '맡기기' 한 낱말.
-// 순수 판정(ui/src/lib/run-text.ts)은 직접 부르고, 실행 줄은 runs.tsx 를 실제로 그려 본다(React 없이 — run-error.test.ts 와 같은 방식).
+// 순수 판정(ui/src/lib/run-text.ts)은 직접 부르고, 실행 줄은 runs.tsx 를 실제로 그려 본다(React 없이 - run-error.test.ts 와 같은 방식).
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import test from "node:test";
@@ -36,7 +36,7 @@ test("S4 fix5 recent connection failures use the wizard's SSH reasons", () => {
   assert.match(sshStepRows([{ step: "hostkey", state: "blocked", reason: "hostkey-timeout", ms: 0, problemNext: "retry" }])[0]?.next ?? "", /1분쯤 뒤/);
 });
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
-/** 사람에게 보이는 본문에 남으면 안 되는 영어 코드 모양 — 대문자_대문자, 또는 띄어쓰기 없는 소문자 결과 코드. */
+/** 사람에게 보이는 본문에 남으면 안 되는 영어 코드 모양 - 대문자_대문자, 또는 띄어쓰기 없는 소문자 결과 코드. */
 const ENGLISH_CODE = /\b[A-Z]{2,}_[A-Z_]+\b|\b(unreadable|deploy-[a-z]+|observe-[a-z]+|lease-expired|check-refused|weird_thing)\b/;
 
 const deployRun = (status: string, outcome: string, summary: string) => ({ kind: "manual", status, outcome, summary, error: null, refs: { deploy: true, deploymentId: "dep-1" } });
@@ -215,7 +215,7 @@ test("ORB-255·ORB-340 화면 글은 '위임' 한 낱말 - 옛 '맡기기'·한�
   const files = uiSourcesWithoutComments();
   assert.ok(files.length > 30);
   for (const { file, text: raw } of files) {
-    // card-text.ts 표의 왼쪽(열쇠)은 서버 카드 글을 찾는 값이라 화면에 안 보인다 — 오른쪽(보이는 글)만 본다(Codex C3 r3)
+    // card-text.ts 표의 왼쪽(열쇠)은 서버 카드 글을 찾는 값이라 화면에 안 보인다 - 오른쪽(보이는 글)만 본다(Codex C3 r3)
     const text = file === "lib/card-text.ts" ? raw.replace(/^\s*"[^"\n]*":/gm, "") : raw;
     assert.equal(text.includes("맡기기"), false, `${file}: '맡기기'`);
     for (const m of text.matchAll(/"[^"\n]*"|`[^`]*`|>[^<>{}\n]*</g)) {
@@ -236,7 +236,7 @@ test("ORB-255 목록 화면 머리는 같은 모양 - 하트비트·예산·SI/S
   assert.match(ui("pages/approvals.tsx"), /icon=\{/);
 });
 
-// ── Z-24(UAT43 design 레인) — 홈 피드·경보 카드·알림·승인 카드 만료 이유의 코드·내부 id, 배포 '빌드 성공 · 앱 검증 대기' 색 ──
+// ── Z-24(UAT43 design 레인) - 홈 피드·경보 카드·알림·승인 카드 만료 이유의 코드·내부 id, 배포 '빌드 성공 · 앱 검증 대기' 색 ──
 
 test("ORB-255 Z-24 서버 알림: run 알림에 화면용 run 사본(종류·결과)을 붙이고, 낡음 알림은 코드를 why 대신 code 로", async () => {
   const { attention } = await import("../../src/web/attention.ts");
@@ -267,13 +267,13 @@ test("ORB-255 Z-24 hideCodes: 예전 행에 남은 '(STALE_UNKNOWN)'·'BUDGET_HA
   assert.equal(hideCodes("ESTOP 중이라 멈췄어요"), "ESTOP 중이라 멈췄어요", "문장 속 낱말은 건드리지 않는다");
   assert.equal(hideCodes("새 변경 2개를 봤다"), "새 변경 2개를 봤다");
   assert.equal(hideCodes("(STALE_UNKNOWN)"), "(STALE_UNKNOWN)", "다 지우면 원문 그대로");
-  // 보통 약어는 남긴다 — SLA 알림의 시간대(src/sism/sla.ts "기한: … (UTC)")를 지우면 9시간 어긋난 기한이 된다(Codex Z-24 r2)
+  // 보통 약어는 남긴다 - SLA 알림의 시간대(src/sism/sla.ts "기한: … (UTC)")를 지우면 9시간 어긋난 기한이 된다(Codex Z-24 r2)
   assert.equal(hideCodes("응답 기한: 2026-11-15 12:00 (UTC)"), "응답 기한: 2026-11-15 12:00 (UTC)");
   assert.equal(hideCodes("SSH: 연결 거부 (HTTP)"), "SSH: 연결 거부 (HTTP)");
   assert.equal(hideCodes("ESTOP: 모두 멈춤 중이다"), "모두 멈춤 중이다");
   assert.equal(runLine({ kind: "delegate", status: "held", outcome: "admission:BUDGET_HARD", summary: "", error: null }).text, "예산 한도에 닿아 시작하지 않았어요. 예산 화면에서 사용량을 보고 한도를 올리는 카드로 다시 열어 주세요.");
   assert.equal(runLine({ kind: "review", status: "failed", outcome: "rejected", summary: "", error: null }).text, "모델 답을 받아들이지 않았어요");
-  // 서버가 "CODE: 이유" 꼴로 남긴 오류(src/delegate/delegate.ts) — 본문은 이유만, 코드는 보조 표지로(Codex Z-24 r1)
+  // 서버가 "CODE: 이유" 꼴로 남긴 오류(src/delegate/delegate.ts) - 본문은 이유만, 코드는 보조 표지로(Codex Z-24 r1)
   const est = runLine({ kind: "delegate", status: "held", outcome: "check-refused", summary: "", error: "ESTOP: 모두 멈춤 중이다" });
   assert.equal(est.reason, "모두 멈춤 중이다");
   assert.equal(est.reasonCode, "ESTOP");
@@ -302,7 +302,7 @@ test("ORB-255 Z-24 홈 피드(실제로 그림): run 알림 제목은 종류 이
   for (const i of [runItem, rejected, stale]) assert.doesNotMatch(mod.exports.attentionBody(i), ENGLISH_CODE);
   // 빈 본문에 종류 코드(heartbeat.estop)를 대신 그리지 않는다(ORB-314 재확인 6)
   assert.equal(mod.exports.feedNotice({ kind: "heartbeat.estop", title: "모두 멈춤을 켰어요.", body: "" }).body, "");
-  // ORB-289: 만료·대체 이유는 endedCardView(lib/card-text.ts) 가 문장으로 — 코드 원값은 작은 표지로만
+  // ORB-289: 만료·대체 이유는 endedCardView(lib/card-text.ts) 가 문장으로 - 코드 원값은 작은 표지로만
   assert.match(ui("pages/approvals.tsx"), /"이 카드는 끝났어요\. " \+ \(endedView\?\.text/);
   assert.match(ui("pages/approvals.tsx"), /code=\{endedView\?\.code\}/);
 });

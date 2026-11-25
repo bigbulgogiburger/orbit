@@ -1,4 +1,4 @@
-// 원격 push 화면 규칙(ORB-199) — React 없이 ui/src/lib/merge-gate.ts 순수 함수와 merge-gate.tsx 소스 글자만 본다.
+// 원격 push 화면 규칙(ORB-199) - React 없이 ui/src/lib/merge-gate.ts 순수 함수와 merge-gate.tsx 소스 글자만 본다.
 // 병합 전·게이트 보류에는 버튼이 없고, 병합 뒤에만 그린다. 본문은 viewHash 하나, 결과는 서버 응답으로만.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -50,6 +50,6 @@ test("ORB-199-화면: 거절 이유를 보이고, 결과 글은 서버 응답 �
   assert.match(box, /원격으로 push/);
   assert.equal(pushResultText({ state: "pushed", remote: "origin", url: "u", branch: "refs/heads/main", sha: H("e"), viewHash: "v" }), `push 했어요 - origin main ← ${"e".repeat(7)}`);
   assert.equal(pushResultText({ state: "up-to-date", remote: "origin", url: "u", branch: "refs/heads/main", sha: H("e"), viewHash: "v" }), `이미 올라가 있어요 - origin main = ${"e".repeat(7)}`);
-  // 결과는 after(서버 응답)에서만 세운다 — 누르기 전에 결과를 그리지 않는다.
+  // 결과는 after(서버 응답)에서만 세운다 - 누르기 전에 결과를 그리지 않는다.
   assert.match(box, /after=\{\(r\) => \{\s*setResult\(r\);/);
 });

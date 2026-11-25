@@ -1,4 +1,4 @@
-// ORB-272 — 첫 세팅·만들기 창의 엇갈림: 「API 키로 연결」은 키 방식으로, 연결 확인은 새로 고침 뒤에도 '됨'(서버 보관, 설정이 바뀌면 다시 '확인 필요'),
+// ORB-272 - 첫 세팅·만들기 창의 엇갈림: 「API 키로 연결」은 키 방식으로, 연결 확인은 새로 고침 뒤에도 '됨'(서버 보관, 설정이 바뀌면 다시 '확인 필요'),
 // 이미 붙은 저장소를 다시 붙이면 새로 붙인 것과 다른 알림.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -40,11 +40,11 @@ test("ORB-272 S040: 「API 키로 연결」로 연 모델 창은 키 방식 - �
   assert.equal(brains.initialAuthMode(null, claude, ok, "api-key"), "vault-key");
   assert.equal(brains.initialAuthMode(null, claude, no, "api-key"), "env", "시크릿 저장소가 안 되면 키를 환경변수 이름으로");
   assert.equal(brains.initialAuthMode("cli-login", claude, ok, "api-key"), "cli-login", "고칠 때 저장된 방식을 몰래 바꿨다");
-  // 첫 세팅 단추 → 만들기 창 → 두뇌 창까지 그 뜻이 이어진다
+  // 첫 세팅 버튼 → 만들기 창 → 두뇌 창까지 그 뜻이 이어진다
   assert.match(ui("components/first-setup.tsx"), /onClick=\{\(\) => openCreate\("brain", \{ preferAuth: "api-key" \}\)\}>\s*API 키로 연결/);
   assert.match(ui("components/create-dialogs.tsx"), /<BrainForm [^>]*preferAuth=\{intent\.preset\?\.preferAuth === "api-key" \? "api-key" : undefined\}/);
   assert.match(ui("components/brain-dialog.tsx"), /initialAuthMode\(storedMode, initialKind, vault, preferAuth\)/);
-  // 종류를 바꿔도(Claude Code → Codex) 키 방식 그대로 — 처음 그릴 때만 따르고 종류를 바꾸면 구독으로 되돌아가면 안 된다
+  // 종류를 바꿔도(Claude Code → Codex) 키 방식 그대로 - 처음 그릴 때만 따르고 종류를 바꾸면 구독으로 되돌아가면 안 된다
   const codex: brains.BrainKindOption = { ...claude, kind: "codex", label: "Codex" };
   assert.equal(brains.initialAuthMode(null, codex, ok, "api-key"), "vault-key");
   const dialog = ui("components/brain-dialog.tsx");
@@ -97,7 +97,7 @@ test("ORB-272 S059·S104: 이미 붙은 저장소를 '새 프로젝트로' 다�
   assert.equal((again.json as Json).id, (first.json as Json).id, "새 프로젝트가 생겼다");
   // 이미 붙은 그 프로젝트를 골라 다시 붙여도 reattached
   assert.equal(((await o.post("/api/repos", { path: dir, projectId: (first.json as Json).id })).json as Json).reattached, true);
-  // 프로젝트 모양은 그대로(목록·상세와 같은 칸) — reattached 만 더한다
+  // 프로젝트 모양은 그대로(목록·상세와 같은 칸) - reattached 만 더한다
   assert.equal(((await o.get(`/api/projects/${(first.json as Json).id}`)).json as Json).project.reattached, undefined);
   const t1 = setup.attachToast(first.json as never), t2 = setup.attachToast(again.json as never);
   assert.equal(t1.tone, "ok");
@@ -108,7 +108,7 @@ test("ORB-272 S059·S104: 이미 붙은 저장소를 '새 프로젝트로' 다�
 });
 
 test("ORB-272 S042: 키만 바꿔도, 확인하는 도중 지우고 같은 설정으로 다시 만들어도 옛 결과를 '됨'으로 쓰지 않는다", async () => {
-  const fixed = new Date(); // 시계를 멈춰 지우고 다시 만든 줄의 시각이 앞 줄과 같게 — 줄 세대만으로는 못 가리는 경우
+  const fixed = new Date(); // 시계를 멈춰 지우고 다시 만든 줄의 시각이 앞 줄과 같게 - 줄 세대만으로는 못 가리는 경우
   const { app, o } = await world(() => fixed);
   const body = { name: "gen", kind: "fake", permission: "read-only", timeoutSec: 10, inactivitySec: 10, options: { scenario: "ok" } };
   assert.equal((await o.post("/api/brains", body)).status, 200);

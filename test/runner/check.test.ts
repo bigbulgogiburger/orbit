@@ -475,14 +475,14 @@ test("정리 실패는 예외가 아니라 알림이다 - 정상 종료 뒤 남�
     `while (!existsSync(${JSON.stringify(ready)})) { if (Date.now() >= deadline) throw Error("fixture child did not start"); await delay(100); }`,
   ].join("\n");
   const s = scenario(projectFiles(tapScript({ pass: 1 }, 0, extra), policyText({ timeoutSec: 60 })));
-  // 상자(작업 개체)가 있으면 남은 자식을 끝내 정리가 성공한다(아래 시험) — 정리 실패 길을 보려고 상자를 못 만들게 한다.
+  // 상자(작업 개체)가 있으면 남은 자식을 끝내 정리가 성공한다(아래 시험) - 정리 실패 길을 보려고 상자를 못 만들게 한다.
   const result = await run(s, { jobShell: join(s.home, "no-such-powershell.exe") }).finally(() => writeFileSync(release, ""));
   const o = receiptOf(result);
   assert.equal(o.receipt.result, "passed");
   assert.ok(o.notes.some((n) => n.includes("작업 개체를 만들지 못했어요")), JSON.stringify(o.notes));
   assert.ok(o.notes.some((n) => n.includes("정리 못 함")), JSON.stringify(o.notes));
   assert.equal(existsSync(o.receiptPath), true);
-  // 종료 신호를 받은 자식이 폴더를 놓으면 이 테스트가 만든 임시 폴더만 치운다 — 알림에 적힌 폴더 이름으로 고른다.
+  // 종료 신호를 받은 자식이 폴더를 놓으면 이 테스트가 만든 임시 폴더만 치운다 - 알림에 적힌 폴더 이름으로 고른다.
   // (시각으로 고르면 전량 실행 때 동시에 도는 다른 테스트 파일의 검사 폴더까지 지워 그 테스트가 git ENOENT 로 깨진다.)
   const mine = [...new Set(o.notes.flatMap((n) => n.match(/orbit-check-[A-Za-z0-9]+/g) ?? []))];
   assert.ok(mine.length > 0, `알림에 임시 폴더 이름이 없다: ${JSON.stringify(o.notes)}`);
@@ -495,7 +495,7 @@ test("정리 실패는 예외가 아니라 알림이다 - 정상 종료 뒤 남�
         rmSync(join(tmpdir(), n), { recursive: true, force: true });
       } catch (error) {
         if (Date.now() >= cleanupDeadline) throw error;
-        // 자식이 아직 쥐고 있다 — 다음 바퀴에 다시 시도한다.
+        // 자식이 아직 쥐고 있다 - 다음 바퀴에 다시 시도한다.
       }
     }
     await delay(100);

@@ -1,4 +1,4 @@
-// run — 담당 에이전트가 깨어나 "한 번 일한" 기록. 결과는 말이 아니라 영수증·리뷰·카드 id(refs)로만 주장한다.
+// run - 담당 에이전트가 깨어나 "한 번 일한" 기록. 결과는 말이 아니라 영수증·리뷰·카드 id(refs)로만 주장한다.
 // 임대(leaseUntil + bootId + pid): 데몬이 죽거나 PC 가 잠들어도 임대가 끝나고 pid 가 없으면 회수(reap)한다.
 import { type App, newId } from "../core/app.ts";
 import { DELEGATE_STAGES } from "../core/activity-types.ts";
@@ -8,14 +8,14 @@ import { OrbitError } from "../core/errors.ts";
 import { emitRunEnded } from "../core/hooks.ts";
 import { finishRunActivity, noteRunActivityStage } from "./run-activity.ts";
 
-// skill-summary(ORB-30): 위임이 끝난 뒤 스킬 요약을 위해 두뇌를 다시 부르는 별도 run — 자기 입장 검사·예산·비용 줄을 갖는다.
-// review: AI 리뷰 한 번(하트비트 자동 리뷰·웹 리뷰 버튼) — 리뷰 에이전트를 부르는 일이라 예산 원장에 한 run 으로 잡힌다.
+// skill-summary(ORB-30): 위임이 끝난 뒤 스킬 요약을 위해 두뇌를 다시 부르는 별도 run - 자기 입장 검사·예산·비용 줄을 갖는다.
+// review: AI 리뷰 한 번(하트비트 자동 리뷰·웹 리뷰 버튼) - 리뷰 에이전트를 부르는 일이라 예산 원장에 한 run 으로 잡힌다.
 export const RUN_KINDS = ["watch", "delegate", "routine", "alert", "manual", "skill-summary", "review", "skill-build", "skill-test", "skill-grade", "observe-template"] as const;
 export const RUN_STATUSES = ["running", "succeeded", "failed", "cancelled", "held"] as const;
 export type RunKind = (typeof RUN_KINDS)[number];
 export type RunStatus = (typeof RUN_STATUSES)[number];
 export type CostStatus = "reported" | "estimated" | "unpriced" | "subscription" | "none";
-/** root·base 는 하트비트 감시 run 이 낸 카드의 저장소(root 커밋)·범위 base — head 는 commit. */
+/** root·base 는 하트비트 감시 run 이 낸 카드의 저장소(root 커밋)·범위 base - head 는 commit. */
 export type RunRefs = { receiptIds?: string[]; reviewIds?: string[]; cardIds?: string[]; commit?: string; tree?: string; worktree?: string; wakeId?: string; root?: string; base?: string; [k: string]: unknown };
 /** 토큰 사용량. in = 캐시에서 읽지 않은 입력, cacheRead = 캐시에서 읽은 입력, cacheWrite = 캐시에 쓴 입력, out = 출력(추론 포함). 서로 겹치지 않는다. */
 export type Usage = { in: number; out: number; cacheRead: number; cacheWrite: number };
@@ -71,7 +71,7 @@ export function ensureRuns(app: App): void {
      ALTER TABLE runs_v2 RENAME TO runs;
      CREATE INDEX runs_project ON runs(project_id, started_at);
      CREATE INDEX runs_status ON runs(status);`,
-    // 3단계(3단 통합): 2단계를 review 없이 이미 마친 DB(레인 빌드)에도 review 를 더한다 — 같은 방식으로 다시 만든다(Codex r2). 종류를 또 늘리면 단계를 하나 더 둔다.
+    // 3단계(3단 통합): 2단계를 review 없이 이미 마친 DB(레인 빌드)에도 review 를 더한다 - 같은 방식으로 다시 만든다(Codex r2). 종류를 또 늘리면 단계를 하나 더 둔다.
     `CREATE TABLE runs_v3 (
        id TEXT PRIMARY KEY, agent_id TEXT, project_id TEXT, work_item_id TEXT,
        kind TEXT NOT NULL CHECK (kind IN (${RUN_KINDS.map((k) => `'${k}'`).join(",")})), brain TEXT,
@@ -249,7 +249,7 @@ function queryRuns(app: App, f: RunFilter, limit: number, before?: string | null
   if (f.kind !== undefined) (where.push("kind = ?"), args.push(f.kind));
   if (f.statuses !== undefined && f.statuses.length > 0) (where.push(`status IN (${f.statuses.map(() => "?").join(", ")})`), args.push(...f.statuses));
   // 정기 틱에서 시작했다고 적은 읽기만 거른다. 사람 시작·시험 읽기·서버 행동·시작 경로가 없는 옛 기록은 남긴다.
-  // 키가 없으면 json_extract 가 NULL 이라 NOT(…) 전체가 NULL 이 되어 배포·되묻기 같은 다른 manual 줄까지 빠진다 — COALESCE 로 거짓에 묶는다(Codex r1).
+  // 키가 없으면 json_extract 가 NULL 이라 NOT(…) 전체가 NULL 이 되어 배포·되묻기 같은 다른 manual 줄까지 빠진다 - COALESCE 로 거짓에 묶는다(Codex r1).
   if (f.hideObserveReads === true || f.hideSuccessfulObserveReads === true) where.push(`NOT COALESCE(${f.hideObserveReads === true ? "" : "status = 'succeeded' AND "}${OBSERVE_READ_SQL}, 0)`);
   if (f.refRoot !== undefined) (where.push("(CASE WHEN json_valid(refs) THEN json_extract(refs, '$.root') END) = ?"), args.push(f.refRoot));
   if (before != null) {

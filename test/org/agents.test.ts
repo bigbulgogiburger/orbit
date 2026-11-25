@@ -1,4 +1,4 @@
-// 담당 에이전트·조직도(org/agents) — 프로젝트당 lead 하나(두 번째는 CONFLICT, DB 색인도 막음), lead 는 프로젝트 필수, 이름 규칙,
+// 담당 에이전트·조직도(org/agents) - 프로젝트당 lead 하나(두 번째는 CONFLICT, DB 색인도 막음), lead 는 프로젝트 필수, 이름 규칙,
 // 보고 라인 순환 거절, version 맞춤(낡은 version 거절), 멈춤 사유 집합(hold/release)과 canWork, 조직도 트리.
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -123,7 +123,7 @@ test("reject: 보고 사슬이 100단계를 넘어 순환을 끝까지 확인할
   const first = createAgent(app, { name: "a-000", projectId: P }, "x");
   let prev = first;
   let made = 1;
-  // 사슬을 계속 늘리면 어느 깊이에서 "너무 길다"로 막혀야 한다 — 끝까지 확인할 수 없는 사슬은 만들지 않는다.
+  // 사슬을 계속 늘리면 어느 깊이에서 "너무 길다"로 막혀야 한다 - 끝까지 확인할 수 없는 사슬은 만들지 않는다.
   for (let i = 1; i <= 110; i++) {
     try {
       prev = createAgent(app, { name: `a-${String(i).padStart(3, "0")}`, role: "builder", projectId: P, reportsTo: prev.id }, "x");

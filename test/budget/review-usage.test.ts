@@ -1,4 +1,4 @@
-// 리뷰 run 의 사용량(#41) — 리뷰 에이전트가 구조화 출력(claude-json·codex-jsonl)이면 리뷰 run 의 원장 줄이 usage_known=1 이 되어
+// 리뷰 run 의 사용량(#41) - 리뷰 에이전트가 구조화 출력(claude-json·codex-jsonl)이면 리뷰 run 의 원장 줄이 usage_known=1 이 되어
 // 토큰 예산이 그 창 내내 막히지 않는다. 막혀야 하는 것(reject:): 평문 프로파일의 리뷰는 여전히 사용량 모름(0 이 아님) → 토큰 예산은 BUDGET_UNKNOWN_USAGE.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

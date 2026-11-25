@@ -1,4 +1,4 @@
-// 알림(notify) — 같은 중복 키는 한 번만, 밖으로 나가는 배송은 알림을 쓴 덩어리가 커밋된 뒤에만(되돌려지면 안 나감),
+// 알림(notify) - 같은 중복 키는 한 번만, 밖으로 나가는 배송은 알림을 쓴 덩어리가 커밋된 뒤에만(되돌려지면 안 나감),
 // 배송 결과는 sent·ambiguous·refused·failed 로 따로 남고, 배송기가 던지면 failed 로 남는다.
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -6,7 +6,7 @@ import { afterCommit, tx } from "../../src/core/db.ts";
 import { type Notification, getNotification, listNotifications, markRead, notify, registerDeliverer } from "../../src/notify/notify.ts";
 import { orgApp } from "../org/helpers.ts";
 
-// 배송기 등록부는 모듈 전역이다 — 이 파일 안에서 한 번만 등록하고 보낸 것을 모은다.
+// 배송기 등록부는 모듈 전역이다 - 이 파일 안에서 한 번만 등록하고 보낸 것을 모은다.
 const sent: string[] = [];
 let mode: "sent" | "ambiguous" | "throw" = "sent";
 registerDeliverer("t-chan", async (_app, n: Notification) => {

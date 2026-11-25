@@ -1,4 +1,4 @@
-// 겹치는 틱 금지 — 앞 틱이 도는 동안 tick() 은 busy(같은 앱·같은 DB 를 쓰는 다른 실행 모두), 간격 루프는 그 차례를 건너뛰고,
+// 겹치는 틱 금지 - 앞 틱이 도는 동안 tick() 은 busy(같은 앱·같은 DB 를 쓰는 다른 실행 모두), 간격 루프는 그 차례를 건너뛰고,
 // stop 은 진행 중인 틱이 끝날 때까지 기다린다. 틱 간격은 ORBIT_TICK_SEC(기본 30, 최소 5).
 import assert from "node:assert/strict";
 import test, { after } from "node:test";

@@ -1,5 +1,5 @@
-// 되묻기 대화 창(ORB-197) — 목적과 무관하다(#198 일감 대화도 같은 창을 쓴다). 대화 줄·질문 보기·입력·[지금 초안 만들기]만 그린다.
-// 글은 모두 Prose(글자 그대로)로 — HTML 로 넣지 않는다. 질문 수·상한·빈 칸은 서버 값을 그대로 보인다.
+// 되묻기 대화 창(ORB-197) - 목적과 무관하다(#198 일감 대화도 같은 창을 쓴다). 대화 줄·질문 보기·입력·[지금 초안 만들기]만 그린다.
+// 글은 모두 Prose(글자 그대로)로 - HTML 로 넣지 않는다. 질문 수·상한·빈 칸은 서버 값을 그대로 보인다.
 import { useId, useState } from "react";
 import { Loader2, Send, Sparkles } from "lucide-react";
 import { cn } from "cn";
@@ -23,17 +23,17 @@ export function ClarifyChat({
   onSend: (text: string) => Promise<void>;
   onDraftNow?: () => Promise<void>;
   draftLabel?: string;
-  /** 읽기만(권한 없음·지난 대화) — 입력·보기 버튼을 그리지 않는다. */
+  /** 읽기만(권한 없음·지난 대화) - 입력·보기 버튼을 그리지 않는다. */
   readOnly?: boolean;
-  /** 상세 화면에 들어갈 때는 전송과 추천 답을 보조 단추로 그린다. */
+  /** 상세 화면에 들어갈 때는 전송과 추천 답을 보조 버튼으로 그린다. */
   actionVariant?: "default" | "outline";
-  /** 모두 멈춤 맥락(ORB-324) — 부모가 usePermit().estop 을 넘긴다. 없으면 저장된 글·길 그대로. */
+  /** 모두 멈춤 맥락(ORB-324) - 부모가 usePermit().estop 을 넘긴다. 없으면 저장된 글·길 그대로. */
   estop?: EstopCtx;
 }) {
   const answerId = useId();
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
-  // 막힌 채로는 보내기를 끈다 — 보낼 때마다 보류 실행·경보가 쌓이지 않게(ORB-320 8). 이유를 푼 사람이 「다시 보낼게요」를 누르면 그 대화 길이에서만 켠다.
+  // 막힌 채로는 보내기를 끈다 - 보낼 때마다 보류 실행·경보가 쌓이지 않게(ORB-320 8). 이유를 푼 사람이 「다시 보낼게요」를 누르면 그 대화 길이에서만 켠다.
   const [unlockedAt, setUnlockedAt] = useState<number | null>(null);
   const open = session.status === "open" && !readOnly;
   const waiting = busy || session.busy !== null;
@@ -42,7 +42,7 @@ export function ClarifyChat({
   const last = session.chat.at(-1);
   const band = open && last?.held === true;
   const stuck = band && unlockedAt !== session.chat.length;
-  // 두뇌를 부르는 모든 길(보내기·Enter·질문 보기·초안)이 여기를 지난다 — 막힌 채로는 보내지 않는다(ORB-320 8, Codex r1)
+  // 두뇌를 부르는 모든 길(보내기·Enter·질문 보기·초안)이 여기를 지난다 - 막힌 채로는 보내지 않는다(ORB-320 8, Codex r1)
   const act = async (f: () => Promise<void>) => {
     if (stuck) return;
     setBusy(true);
@@ -58,7 +58,7 @@ export function ClarifyChat({
     await onSend(t);
     setText("");
   });
-  // 보기는 아직 답하지 않은 가장 최근 질문에 — 5번마다 붙는 요약 줄이 뒤에 있어도(R1).
+  // 보기는 아직 답하지 않은 가장 최근 질문에 - 5번마다 붙는 요약 줄이 뒤에 있어도(R1).
   const pending = readOnly ? -1 : openQuestionIndex(session);
   const hidden = hiddenChatLines(session.chat, band);
   const lastTurn = session.chat.findLast((line) => !line.summary);
@@ -67,7 +67,7 @@ export function ClarifyChat({
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
         <span className="tnum font-medium" data-testid="clarify-progress">
           {progressText(session)}
-          {turnsText(session) !== null && <span className="font-normal">{` · ${turnsText(session)}`}</span>} {/* GUARD:orb317-progress-dot — 가운뎃점 앞뒤 글자 공백(여백만으론 '2/20·'로 읽힘) */}
+          {turnsText(session) !== null && <span className="font-normal">{` · ${turnsText(session)}`}</span>} {/* GUARD:orb317-progress-dot - 가운뎃점 앞뒤 글자 공백(여백만으론 '2/20·'로 읽힘) */}
         </span>
         {open && session.missing.length > 0 && <span>아직 정할 것: {missingText(session)}</span>}
       </div>
@@ -118,7 +118,7 @@ export function ClarifyChat({
               </a>
             </>
           )}
-          {/* 그 밖의 막힘 코드는 풀러 가는 길(ORB-314 재확인 11 — 모두 멈춤이면 하트비트) */}
+          {/* 그 밖의 막힘 코드는 풀러 가는 길(ORB-314 재확인 11 - 모두 멈춤이면 하트비트) */}
           {bandSteps(last, estop).map((x) => (
             <a key={x.href} href={x.href} className="ml-1 font-medium underline" data-testid="clarify-next-step">
               {x.text}

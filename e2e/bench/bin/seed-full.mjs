@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// "매일 쓰는 사람"의 찬 홈 시드 — node bin/seed-full.mjs <홈> [--reset] [--monitor]
+// "매일 쓰는 사람"의 찬 홈 시드 - node bin/seed-full.mjs <홈> [--reset] [--monitor]
 //
 //   <홈>        개발 모드(dev)로 등록된 측정 홈(runtime/homes.json). 빈 홈 + 사람 'owner' 하나에서 시작한다.
 //   --reset     먼저 `daemon.mjs <홈> wipe` 로 홈을 비우고 그 홈의 시범 저장소(repos/<홈>/)도 지운 뒤 처음부터 심는다.
@@ -10,7 +10,7 @@
 // 끝나면 만든 것의 id 표를 homes-meta/<홈>.json 에 쓰고 한 줄 요약을 찍는다.
 //
 // 지키는 것
-//  - orbit 은 래퍼(bin/orbit.mjs·daemon.mjs)로만 부른다. 웹 API 는 로그인 중계로 로그인한 세션(bin/orbit-http.mjs)으로만 — 링크·쿠키·CSRF 를 남기지 않는다.
+//  - orbit 은 래퍼(bin/orbit.mjs·daemon.mjs)로만 부른다. 웹 API 는 로그인 중계로 로그인한 세션(bin/orbit-http.mjs)으로만 - 링크·쿠키·CSRF 를 남기지 않는다.
 //  - 모델은 개발 모드의 시험용 'fake' 종류만 돈다. AI 리뷰는 bin/fake-reviewer.mjs(가짜 리뷰 에이전트)를 <홈>/agents.json 의 기본 프로필로 둔다
 //    (기본값이 내장 codex 라 그대로 두면 실제 CLI 가 불릴 수 있다). 'claude-api'(API 직접) 프로필은 목록에만 보이고 돌지 않는다.
 //  - 트래커는 GitLab 종류 + 이 PC 의 닫힌 포트(127.0.0.1:5392) 라 바깥으로 요청이 나가지 않는다. 알림 채널 webhook 은 127.0.0.1:5391 로 꺼진 채 등록한다.
@@ -83,7 +83,7 @@ if (requested !== undefined || daemon("status").code !== 0) {
 const S = await login(home);
 if (S.me.role !== "owner") throw new Error("owner 로 로그인하지 못했어요");
 
-/** 지금 개수 — 끝에 찍고 meta 에 남긴다(재현 확인용). */
+/** 지금 개수 - 끝에 찍고 meta 에 남긴다(재현 확인용). */
 async function counts() {
   const [projects, agents, work, approvals, att, runs, notes] = await Promise.all([
     S.get("/api/projects"), S.get("/api/agents"), S.get("/api/work"), S.get("/api/approvals?status=open"), S.get("/api/attention"), S.get("/api/runs?limit=200"), S.get("/api/notifications?limit=200"),
@@ -120,7 +120,7 @@ if (existing.length > 0) throw new Error("빈 홈이 아니에요(다른 프로�
 
 const meta = { home, port: reg[home].port, seededAt: new Date().toISOString(), people: {}, projects: {}, repos: {}, brains: [], agents: {}, goals: {}, work: {}, delegations: {}, approvals: {}, budgets: {}, sism: {}, other: {} };
 
-// ── 0. 가짜 리뷰 에이전트 프로필(agents.json) — 에이전트를 만들기 전에(리뷰 이름을 저장할 때 검사한다) ──
+// ── 0. 가짜 리뷰 에이전트 프로필(agents.json) - 에이전트를 만들기 전에(리뷰 이름을 저장할 때 검사한다) ──
 writeFileSync(`${HOME_DIR}/agents.json`, JSON.stringify({
   schemaVersion: 0,
   default: "bench-review",
@@ -137,14 +137,14 @@ function gitIn(dir, ...a) {
 }
 for (const n of ["shop-api", "billing-web"]) {
   if (existsSync(`${REPOS}/${n}/.git`)) {
-    // 홈은 비었는데 저장소가 남아 있으면 지난 회차의 후보 브랜치·merge·검사 기록이 남아 있다 — 다시 만든다.
+    // 홈은 비었는데 저장소가 남아 있으면 지난 회차의 후보 브랜치·merge·검사 기록이 남아 있다 - 다시 만든다.
     rmSync(`${REPOS}/${n}`, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
     rmSync(`${REPOS}/${n}.git`, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
   }
   const r = node("make-repo.mjs", [`${REPOS}/${n}`, n]);
   if (r.code !== 0) throw new Error("make-repo 실패: " + r.err);
 }
-// billing-web 은 화면 쪽 저장소 — 청구서 모듈과 시험을 더한다(뿌리 커밋은 이름이 달라 이미 다르다).
+// billing-web 은 화면 쪽 저장소 - 청구서 모듈과 시험을 더한다(뿌리 커밋은 이름이 달라 이미 다르다).
 {
   const d = `${REPOS}/billing-web`;
   mkdirSync(`${d}/src`, { recursive: true });
@@ -198,7 +198,7 @@ const brain = (name, label, options, extra = {}) => S.post("/api/brains", { name
 await brain("fake", "시험용 모델(리드)", { scenario: "ok", reply: "이슈를 읽고 담당에게 넘길 준비를 했어요." });
 await brain("fake-dev", "시험용 모델(구현)", { scenario: "ok" });
 await brain("fake-web", "시험용 모델(화면)", { scenario: "ok" });
-// 종류가 다른 모델 하나 — API 직접(키는 환경변수 이름만, 값 없음 → 연결 안 됨). 돌리지 않는다.
+// 종류가 다른 모델 하나 - API 직접(키는 환경변수 이름만, 값 없음 → 연결 안 됨). 돌리지 않는다.
 await S.post("/api/brains", { name: "claude-api", label: "Claude API 직접(키 미설정)", kind: "orbit", model: "claude-sonnet-4-5", auth: { mode: "env" }, envAllow: ["ANTHROPIC_API_KEY"], permission: "workspace-write", options: { api: "anthropic", keyEnv: "ANTHROPIC_API_KEY" } });
 meta.brains = ["fake", "fake-dev", "fake-web", "claude-api"];
 log("모델 4: fake · fake-dev · fake-web(시험용) · claude-api(API 직접, 연결 안 됨)");
@@ -220,14 +220,14 @@ const ROOT_SHOP = meta.repos["shop-api"].root;
 const ROOT_BILL = meta.repos["billing-web"].root;
 log("프로젝트 3: shop-api(개발) · billing-web(SI 개발) · shop-ops(운영 SM, 저장소 없음)");
 
-// ── 5. 예산 — 위임 전에(미설정은 통과 아님). shop-api 한도는 나중에 사용량에 맞춰 조인다 ──
+// ── 5. 예산 - 위임 전에(미설정은 통과 아님). shop-api 한도는 나중에 사용량에 맞춰 조인다 ──
 const gBudget = await S.post("/api/budgets", { scope: "global", metric: "runs", window: "day", limit: 30, softPct: 80, hardStop: true });
 const sBudget = await S.post("/api/budgets", { scope: "project", scopeId: P.shop, metric: "runs", window: "day", limit: 20, softPct: 70, hardStop: true });
 const bBudget = await S.post("/api/budgets", { scope: "project", scopeId: P.bill, metric: "usd", window: "month", limit: 50, softPct: 80, hardStop: false });
 meta.budgets = { global: gBudget.id, shop: sBudget.id, billUsd: bBudget.id };
 log("예산: 전체 하루 30회 · shop-api 하루 실행 · billing-web 한 달 금액(알림만)");
 
-// ── 6. 에이전트(자동 집기는 끈 채로 — 데몬이 30초마다 스스로 틱을 돈다) ──
+// ── 6. 에이전트(자동 집기는 끈 채로 - 데몬이 30초마다 스스로 틱을 돈다) ──
 const mkAgent = async (b) => S.post("/api/agents", { heartbeatSec: 300, ...b });
 const A = {};
 A.devLead = await mkAgent({ name: "dev-lead", title: "쇼핑 API 개발 리드", role: "lead", projectId: P.shop, brain: "fake", reviewBrain: "bench-review", instructions: "작은 단위로 나눠 맡기고, 검사·리뷰를 본 뒤 사람에게 결정을 올린다." });
@@ -252,14 +252,14 @@ log("목표 3(상하 1단)");
 // ── 8. 이슈 ──
 const W = {};
 const mkWork = async (key, b) => (W[key] = await S.post("/api/work", b));
-// shop-api — 위임할 것
+// shop-api - 위임할 것
 await mkWork("vip", { projectId: P.shop, title: "VIP 등급 20% 쿠폰 추가", body: "VIP20 쿠폰: 20% 비율 할인, 내림. 시험 추가.", kind: "change", priority: "P2", goalId: G.coupon.id, assigneeAgentId: A.backend.id, labels: ["쿠폰"] });
 await mkWork("ship", { projectId: P.shop, title: "5만원 이상 무료 배송 계산", body: "합계 50,000원 이상이면 배송비 0원, 아니면 3,000원.", kind: "task", priority: "P2", goalId: G.q4.id, assigneeAgentId: A.backend.id, labels: ["배송"] });
 await mkWork("readme", { projectId: P.shop, title: "README 에 쿠폰 목록 표 추가", body: "운영팀이 볼 수 있게 쿠폰 코드·할인 방식 표.", kind: "task", priority: "P4", assigneeAgentId: A.backend.id, labels: ["문서"] });
 await mkWork("round", { projectId: P.shop, title: "비율 쿠폰 반올림 방식 변경", body: "회계팀 요청: 비율 쿠폰 할인액을 올림으로.", kind: "change", priority: "P3", goalId: G.coupon.id, assigneeAgentId: A.backend.id, labels: ["쿠폰", "회계"] });
 await mkWork("stack", { projectId: P.shop, title: "쿠폰 중복 적용 막기", body: "한 주문에 쿠폰 하나만.", kind: "task", priority: "P1", goalId: G.coupon.id, assigneeAgentId: A.backend.id, labels: ["쿠폰"] });
 await mkWork("hold2", { projectId: P.shop, title: "주문 취소 시 쿠폰 복구", body: "취소된 주문의 쿠폰을 다시 쓸 수 있게.", kind: "task", priority: "P3", assigneeAgentId: A.backend.id });
-// shop-api — 목록용
+// shop-api - 목록용
 await mkWork("perf", { projectId: P.shop, title: "장바구니 API 응답 300ms 넘는 문제 조사", body: "피크 시간대 p95 가 300ms 를 넘는다.", kind: "task", priority: "P2", goalId: G.q4.id, status: "backlog" });
 await mkWork("log", { projectId: P.shop, title: "결제 로그에서 카드번호 가리기 확인", kind: "task", priority: "P1", status: "todo" });
 await mkWork("old", { projectId: P.shop, title: "구버전 쿠폰 API(v1) 제거", body: "앱 4.2 이하가 아직 쓴다.", kind: "change", priority: "P4", status: "backlog" });
@@ -269,7 +269,7 @@ await mkWork("vat", { projectId: P.bill, title: "청구서 부가세 표시 줄 
 await mkWork("pdf", { projectId: P.bill, title: "청구서 PDF 내려받기 글꼴 깨짐", body: "한글 상호가 □ 로 나온다.", kind: "task", priority: "P2", assigneeAgentId: A.frontend.id });
 await mkWork("card", { projectId: P.bill, title: "법인카드 결제 수단 추가", body: "법인카드 BIN 범위로 구분.", kind: "change", priority: "P3", assigneeAgentId: A.frontend.id });
 await mkWork("dark", { projectId: P.bill, title: "결제 화면 다크 모드 대비 부족", kind: "task", priority: "P4", status: "backlog" });
-// refund 는 마지막에 '진행 중'으로 만든다 — 그 전까지는 백로그(리드가 먼저 집지 않게).
+// refund 는 마지막에 '진행 중'으로 만든다 - 그 전까지는 백로그(리드가 먼저 집지 않게).
 await mkWork("refund", { projectId: P.bill, title: "부분 환불 금액 계산 함수", body: "청구서 줄 단위 부분 환불.", kind: "task", priority: "P3", goalId: G.q4.id, status: "backlog", assigneeAgentId: A.frontend.id });
 await mkWork("lint", { projectId: P.bill, title: "청구서 금액 표시 천 단위 쉼표", kind: "task", priority: "P4" });
 // shop-ops 는 SM 요청으로 만든다(아래 SI/SM).
@@ -280,7 +280,7 @@ log(`이슈 ${Object.keys(W).length}건 + SM 요청은 뒤에`);
 await S.post(`/api/work/${W.dup.id}/transition`, { status: "cancelled" });
 await S.post(`/api/work/${W.log.id}/transition`, { status: "blocked" });
 
-// ── 9. 위임(사람이 웹에서 누른 것과 같은 길 — trigger human) ──
+// ── 9. 위임(사람이 웹에서 누른 것과 같은 길 - trigger human) ──
 async function waitRun(runId, maxMs = 240000) {
   const end = Date.now() + maxMs;
   for (;;) {
@@ -305,7 +305,7 @@ const SHOP = `${REPOS}/shop-api`;
 const cartSrc = readFileSync(`${SHOP}/src/cart.js`, "utf8");
 const cartTest = readFileSync(`${SHOP}/test/cart.test.js`, "utf8");
 
-// (c) VIP 쿠폰 — 끝까지: 후보 → 검사 통과 → 리뷰(지적 없음) → 결정 카드 승인·적용 → merge → push. main 이 움직이므로 맨 먼저.
+// (c) VIP 쿠폰 - 끝까지: 후보 → 검사 통과 → 리뷰(지적 없음) → 결정 카드 승인·적용 → merge → push. main 이 움직이므로 맨 먼저.
 await setEdits("fake-dev", [
   { path: "src/cart.js", content: cartSrc.replace('MINUS3000: { type: "amount", value: 3000 } };', 'MINUS3000: { type: "amount", value: 3000 }, VIP20: { type: "percent", value: 20 } };') },
   { path: "test/cart.test.js", content: cartTest + `\ntest("VIP20 은 20% 내림", () => {\n  assert.equal(discount(12345, "VIP20"), 2469);\n});\n` },
@@ -343,34 +343,34 @@ async function answerCard(sess, pid, root, run, answer) {
   await S.post(`/api/work/${W.vip.id}/transition`, { status: "done" });
   log(`(c) 승인·적용·merge·push 끝: ${JSON.stringify(meta.delegations.vip.push)}`);
 }
-// main 이 움직였다 — 이후 위임은 새 main 위에서. (작업 사본은 merge 커밋을 따라가게 맞춘다 — git status 가 깨끗하게)
+// main 이 움직였다 - 이후 위임은 새 main 위에서. (작업 사본은 merge 커밋을 따라가게 맞춘다 - git status 가 깨끗하게)
 gitIn(SHOP, "reset", "-q", "--hard", "main");
 const cart2 = readFileSync(`${SHOP}/src/cart.js`, "utf8");
 const test2 = readFileSync(`${SHOP}/test/cart.test.js`, "utf8");
 
-// (b) README 표 — 결정 카드 승인 '접수'만(민지가 답함), 적용 안 함.
+// (b) README 표 - 결정 카드 승인 '접수'만(민지가 답함), 적용 안 함.
 await setEdits("fake-dev", [{ path: "README.md", content: readFileSync(`${SHOP}/README.md`, "utf8") + "\n## 쿠폰 목록\n\n| 코드 | 방식 | 값 |\n|---|---|---|\n| WELCOME10 | 비율 | 10% |\n| MINUS3000 | 금액 | 3,000원 |\n| VIP20 | 비율 | 20% |\n" }]);
 const db = await delegate("readme");
 const M = await login(home, "민지");
 await answerCard(M, P.shop, ROOT_SHOP, db.run, "approve");
 log("(b) 민지가 승인 접수 - 적용 대기");
 
-// (a) 무료 배송 — 결정 카드가 답을 기다린다(리뷰 권고 지적 1).
+// (a) 무료 배송 - 결정 카드가 답을 기다린다(리뷰 권고 지적 1).
 await setEdits("fake-dev", [
   { path: "src/shipping.js", content: `"use strict";\n// 배송비 - 합계 50,000원 이상이면 무료.\n// TODO: 도서·산간 추가 배송비는 다음 이슈에서\nconst FREE_FROM = 50000;\nconst FEE = 3000;\n\nfunction shippingFee(total) {\n  return total >= FREE_FROM ? 0 : FEE;\n}\n\nmodule.exports = { shippingFee, FREE_FROM, FEE };\n` },
   { path: "test/shipping.test.js", content: `"use strict";\nconst test = require("node:test");\nconst assert = require("node:assert/strict");\nconst { shippingFee } = require("../src/shipping.js");\n\ntest("5만원 이상 무료", () => {\n  assert.equal(shippingFee(50000), 0);\n});\n\ntest("5만원 미만 3천원", () => {\n  assert.equal(shippingFee(49990), 3000);\n});\n` },
 ]);
 await delegate("ship");
 
-// (d) 반올림 변경 — 올림으로 바꾸며 칸 이름을 rate 로 잘못 써서 시험이 깨진다(검사 실패) + 리뷰 필수 지적.
+// (d) 반올림 변경 - 올림으로 바꾸며 칸 이름을 rate 로 잘못 써서 시험이 깨진다(검사 실패) + 리뷰 필수 지적.
 await setEdits("fake-dev", [{ path: "src/cart.js", content: cart2.replace("Math.floor((amount * c.value) / 100)", "Math.ceil((amount * c.rate) / 100)") }]);
 await delegate("round");
 
-// 모델이 실패를 보고한 위임 — 이슈는 막힘.
+// 모델이 실패를 보고한 위임 - 이슈는 막힘.
 await brain("fake-dev", "시험용 모델(구현)", { scenario: "fail" });
 await delegate("stack");
 
-// billing-web: 부가세 표시 — 끝까지 가서 결정 대기(지적 없음).
+// billing-web: 부가세 표시 - 끝까지 가서 결정 대기(지적 없음).
 const BILL = `${REPOS}/billing-web`;
 await setEdits("fake-web", [
   { path: "src/invoice.js", content: readFileSync(`${BILL}/src/invoice.js`, "utf8") + `\n// 청구서 화면의 세 줄 표시\nfunction invoiceLines(lines) {\n  const t = invoiceTotal(lines);\n  return [\`공급가 \${t.supply}\`, \`부가세 \${t.vat}\`, \`합계 \${t.total}\`];\n}\n\nmodule.exports.invoiceLines = invoiceLines;\n` },
@@ -378,10 +378,10 @@ await setEdits("fake-web", [
 ]);
 await delegate("vat");
 
-// billing-web: PDF 글꼴 — 모델이 끝났다고 했지만 고친 파일이 없다(이슈 막힘, 원인은 run 에).
+// billing-web: PDF 글꼴 - 모델이 끝났다고 했지만 고친 파일이 없다(이슈 막힘, 원인은 run 에).
 await brain("fake-web", "시험용 모델(화면)", { scenario: "ok", reply: "글꼴 설정을 살펴봤어요. 고칠 곳을 찾지 못했어요." });
 await delegate("pdf");
-// 모두 멈춤 중에 맡긴 위임 — 시작 전에 보류(이슈는 할 일로 남는다). 그 뒤 멈춤을 푼다.
+// 모두 멈춤 중에 맡긴 위임 - 시작 전에 보류(이슈는 할 일로 남는다). 그 뒤 멈춤을 푼다.
 await S.post("/api/heartbeat/estop", { on: true, reason: "결제 장애 대응 중 - 배포·위임 잠시 멈춤" });
 W.lint = await S.patch(`/api/work/${W.lint.id}`, { version: W.lint.version, assigneeAgentId: A.frontend.id });
 await delegate("lint");
@@ -390,7 +390,7 @@ await delegate("lint");
   await S.post("/api/heartbeat/estop", { on: false, seenAt: es.at ?? null });
 }
 
-// (e) shop-api 예산을 지금 사용량에 맞춰 조여 다음 위임이 '한도 닿음'으로 보류되게 — 사건 + '한도 올리고 재개' 카드가 열린다.
+// (e) shop-api 예산을 지금 사용량에 맞춰 조여 다음 위임이 '한도 닿음'으로 보류되게 - 사건 + '한도 올리고 재개' 카드가 열린다.
 {
   const ov = await S.get("/api/budget");
   const pol = ov.policies.find((p) => p.id === sBudget.id);
@@ -398,7 +398,7 @@ await delegate("lint");
   await brain("fake-dev", "시험용 모델(구현)", { scenario: "ok" });
   await delegate("hold2");
 }
-// 스크립트(터미널 아님)에서 CLI 로 위임 — 자동(auto)으로 보아 무인 실행 조건에서 보류된다.
+// 스크립트(터미널 아님)에서 CLI 로 위임 - 자동(auto)으로 보아 무인 실행 조건에서 보류된다.
 {
   const r = node("orbit.mjs", [home, "work", "delegate", W.card.id, "--json"]);
   let j = null;
@@ -408,10 +408,10 @@ await delegate("lint");
 }
 
 // 진행 중 위임에 쓸 모델 설정은 지금 정해 둔다(뒤에 낼 착수 카드가 fake-web 지문을 담을 수 있어 그 뒤엔 바꾸지 않는다).
-// 오래 걸리는 시험용 모델(slow 2시간 — 고친 파일 없이 끝나 결국 막힘). 이슈는 그때까지 '진행 중'.
+// 오래 걸리는 시험용 모델(slow 2시간 - 고친 파일 없이 끝나 결국 막힘). 이슈는 그때까지 '진행 중'.
 await brain("fake-web", "시험용 모델(화면)", { scenario: "slow", delayMs: 2 * 3600 * 1000 });
 
-// ── 10. 손으로 리뷰 몇 번(사람이 누른 AI 리뷰 run — 실행 기록을 채운다) + 손 검사 ──
+// ── 10. 손으로 리뷰 몇 번(사람이 누른 AI 리뷰 run - 실행 기록을 채운다) + 손 검사 ──
 {
   // 결정 카드가 걸린 후보는 건드리지 않는다(새 증거가 생기면 카드가 낡는다) - 사람이 직접 올린 첫 커밋(root..main)을 본다.
   const vat = { commit: meta.repos["billing-web"].head, base: meta.repos["billing-web"].root };
@@ -483,7 +483,7 @@ if (chRow) orbit("channel", "disable", chRow.id);
 meta.other.channel = chRow?.id ?? chId;
 let dockerId = null;
 try {
-  // CLI 는 터미널이 아니면 실행 환경을 바꾸지 않는다 — 웹 API 로.
+  // CLI 는 터미널이 아니면 실행 환경을 바꾸지 않는다 - 웹 API 로.
   const loc = await S.post("/api/exec-locations", { kind: "docker", name: "sandbox-docker", config: { image: "node:22-bookworm-slim", brainNetwork: "none" } });
   dockerId = loc.id;
   if (dockerId) await S.try("POST", `/api/exec-locations/${dockerId}/doctor`, {});
@@ -525,7 +525,7 @@ const wNow = async (id) => (await S.get(`/api/work/${id}`));
   await S.post(`/api/work/${rid("cert")}/respond`, {});
   await S.post(`/api/work/${rid("cert")}/transition`, { status: "done" });
 }
-// 공수 — shop-ops 는 민지 것만(owner 가 확정 카드 적용), shop-api 는 owner·민지 섞어서(확정 카드 열림).
+// 공수 - shop-ops 는 민지 것만(owner 가 확정 카드 적용), shop-api 는 owner·민지 섞어서(확정 카드 열림).
 const T = [
   [P.ops, minji.id, 90, day(-6), rid("report"), "정산 차이 원인 확인"],
   [P.ops, minji.id, 45, day(-5), rid("cert"), "인증서 갱신 일정 조율"],
@@ -535,7 +535,7 @@ const T = [
   [P.bill, minji.id, 50, day(-4), W.vat.id, "부가세 표시 시안 검토"],
 ];
 for (const [projectId, personId, minutes, date, workItemId, n] of T) {
-  // 지난 달로 넘어가면 이번 달 확정 범위에서 빠진다 — 이번 달 안의 날짜만.
+  // 지난 달로 넘어가면 이번 달 확정 범위에서 빠진다 - 이번 달 안의 날짜만.
   const d = date.slice(0, 7) === new Date().toISOString().slice(0, 7) ? date : new Date().toISOString().slice(0, 8) + "01";
   await S.post("/api/time-entries", { projectId, personId, minutes, date: d, workItemId, note: n });
 }
@@ -545,10 +545,10 @@ await answerApproval(S, tcOps, "approve", true);
 meta.approvals.timeConfirmApplied = tcOps.id;
 log("SI/SM: SLA 1 · 고객사 2 · 요청 4(위반 1·임박 1·끝 1) · 공수 6(shop-ops 확정)");
 
-// ── 15. 마지막 — 열린 채 남아야 하는 카드(스냅샷이 더 움직이지 않게 맨 끝에) ──
-// 착수 카드는 하트비트의 '할 일 집기'만 낸다(API 없음) — billing-web 리드가 자동 집기를 켜고 틱을 돈다.
+// ── 15. 마지막 - 열린 채 남아야 하는 카드(스냅샷이 더 움직이지 않게 맨 끝에) ──
+// 착수 카드는 하트비트의 '할 일 집기'만 낸다(API 없음) - billing-web 리드가 자동 집기를 켜고 틱을 돈다.
 // 프로젝트에 도는 run 이 있으면 집지 않으므로 진행 중 위임(refund)은 이 뒤에 시작한다.
-// 담당 없는 할 일은 리드(web-lead, 모델 fake — 더 바꾸지 않음)가 맡는다.
+// 담당 없는 할 일은 리드(web-lead, 모델 fake - 더 바꾸지 않음)가 맡는다.
 await mkWork("mail", { projectId: P.bill, title: "청구서 메일 발송 문구 다듬기", body: "제목에 청구 월을 넣는다.", kind: "task", priority: "P1" });
 await mkWork("fail", { projectId: P.bill, title: "결제 실패 안내 문구 정리", body: "카드 한도 초과·잔액 부족을 나눠 안내.", kind: "task", priority: "P1", goalId: G.q4.id });
 meta.work.mail = W.mail.id;
@@ -580,16 +580,16 @@ log(`착수 카드(열림): ${starts.length}장 ${starts.map((a) => a.title).joi
 meta.approvals.startOpen = starts.map((a) => a.id);
 await S.patch(`/api/agents/${A.webLead.id}`, { version: (await S.get(`/api/agents/${A.webLead.id}`)).agent.version, autoPickup: false });
 
-// 진행 중 위임 하나(2시간짜리 시험용 모델) — 이슈는 '진행 중'으로 남는다.
+// 진행 중 위임 하나(2시간짜리 시험용 모델) - 이슈는 '진행 중'으로 남는다.
 await S.post(`/api/work/${W.refund.id}/transition`, { status: "todo" });
 await delegate("refund", { noWait: true });
-// 무인 로컬 실행 허용 — billing-web 은 접수만, shop-api 는 열린 채.
+// 무인 로컬 실행 허용 - billing-web 은 접수만, shop-api 는 열린 채.
 const ua1 = await S.post(`/api/projects/${P.bill}/unattended`, { allow: true });
 await answerApproval(S, ua1, "approve", false);
 const ua2 = await S.post(`/api/projects/${P.shop}/unattended`, { allow: true });
 meta.approvals.unattendedAnswered = ua1.id;
 meta.approvals.unattendedOpen = ua2.id;
-// 공수 확정 — shop-api 는 열린 채.
+// 공수 확정 - shop-api 는 열린 채.
 const tcShop = await S.post("/api/sism/time-confirm", { projectId: P.shop, month });
 meta.approvals.timeConfirmOpen = tcShop.id;
 // 예산 카드

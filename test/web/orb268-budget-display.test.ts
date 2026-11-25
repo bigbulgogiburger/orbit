@@ -1,4 +1,4 @@
-// ORB-268 — 예산·하트비트 표시: 원장 '두뇌 줄만' 거르기와 보류 표지(서버가 run 끝 상태로) · 상태 막대 색이 그라데이션에 덮이지 않음 ·
+// ORB-268 - 예산·하트비트 표시: 원장 '두뇌 줄만' 거르기와 보류 표지(서버가 run 끝 상태로) · 상태 막대 색이 그라데이션에 덮이지 않음 ·
 // 사건 표지 한국어 먼저 · 같은 범위 정책은 만들기 전에 알림 · 카드에서 경고%·멈춤 여부 고치기 · ESTOP 중 하트비트 머리 '모두 멈춤'.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -76,7 +76,7 @@ test("ORB-268 정책: 같은 범위·지표·창이면 만들기 전에 알리�
   const b = ui("pages/budget.tsx");
   assert.match(b, /disabled=\{!ready \|\| dup !== null\}/);
   assert.match(b, /onClick=\{\(\) => focusPolicy\(dup\)\}/);
-  // 정책 줄은 details 가 아니라 펼치기 단추(O3a-10) - 「그 정책 고치기」는 그 줄을 찾아 접혀 있으면 그 단추로 펼친다
+  // 정책 줄은 details 가 아니라 펼치기 버튼(O3a-10) - 「그 정책 고치기」는 그 줄을 찾아 접혀 있으면 그 버튼으로 펼친다
   assert.match(b, /<div id=\{`policy-\$\{p\.id\}`\}/);
   assert.match(b, /function focusPolicy[\s\S]{0,300}button\[aria-controls="policy-\$\{id\}-detail"\]\[aria-expanded="false"\]`\)\?\.click\(\)/);
   assert.match(b, /\{canEdit && creating && <NewPolicy reload=\{q\.reload\} policies=\{o\.policies\} \/>\}/);

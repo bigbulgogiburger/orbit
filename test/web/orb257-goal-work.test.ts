@@ -1,6 +1,6 @@
-// ORB-257 — 목표 화면에서 막힌 일감까지 두 번 안에. 숫자는 목표·상태로 거른 일감 목록 링크, 막힘이 있으면 이어진 일감이 펼쳐진 채 막힘부터.
+// ORB-257 - 목표 화면에서 막힌 일감까지 두 번 안에. 숫자는 목표·상태로 거른 일감 목록 링크, 막힘이 있으면 이어진 일감이 펼쳐진 채 막힘부터.
 // 일감 목록은 목표(하위 목표 포함)·상태로 거르고 거르기는 주소에 남는다. 순수 판정(ui/src/lib/goal-work.ts)은 직접 부르고,
-// goals.tsx·work.tsx 는 vm 에서 실제로 그려 본다(React 없이 — useState·useApi 만 흉내).
+// goals.tsx·work.tsx 는 vm 에서 실제로 그려 본다(React 없이 - useState·useApi 만 흉내).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -23,7 +23,7 @@ const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, impo
 
 type GoalFixture = { id: string; title: string; body: string; parentId: null; status: string; createdAt: string; updatedAt: string; total: number; done: number; blocked: number; children: GoalFixture[] };
 const goal = (id: string, title: string, children: GoalFixture[] = [], n: Partial<{ total: number; done: number; blocked: number }> = {}): GoalFixture => ({ id, title, body: "", parentId: null, status: "active", createdAt: "", updatedAt: "", total: 0, done: 0, blocked: 0, ...n, children });
-// 출시(g1) ⊃ 결제(g2). 막힌 일감은 하위 목표 g2 에 있다 — 서버 진척도 하위 목표까지 합쳐 센다(src/org/goals.ts goalTree).
+// 출시(g1) ⊃ 결제(g2). 막힌 일감은 하위 목표 g2 에 있다 - 서버 진척도 하위 목표까지 합쳐 센다(src/org/goals.ts goalTree).
 const G2 = goal("g2", "결제 붙이기", [], { total: 2, done: 0, blocked: 1 });
 const G1 = goal("g1", "출시", [G2], { total: 3, done: 1, blocked: 1 });
 const ROOTS = [G1, goal("g3", "다른 목표")];
@@ -93,7 +93,7 @@ test("ORB-257 서버 /api/work?goalId=&subgoals=1&status= - 상한(500) 전에 �
   const together = await ids(workApiPath({ goalId: g1.id }, GOAL_WORK_ORDER));
   assert.equal(together.includes("PG 계약 대기"), false, "시험 전제: 한 번에 물으면 상한에 밀린다");
   assert.deepEqual(await ids(workApiPath({ goalId: g1.id }, ["blocked"])), ["PG 계약 대기"]);
-  // 「모두 보기」가 가는 목록은 상한에 닿는다 — 화면이 그 사실을 알리고 막힘 거르기 길을 준다(Codex r3)
+  // 「모두 보기」가 가는 목록은 상한에 닿는다 - 화면이 그 사실을 알리고 막힘 거르기 길을 준다(Codex r3)
   assert.equal(goalWorkLib.workListCapped((await ids(workApiPath({ goalId: g1.id }))).length), true);
   assert.equal(goalWorkLib.WORK_LIST_CAP, 500);
   assert.match(readFileSync(new URL("../../src/org/work.ts", import.meta.url), "utf8"), /const limit = Math\.min\(Math\.max\(f\.limit \?\? 500, 1\), 2000\);/, "서버 상한이 바뀌면 WORK_LIST_CAP 도");
@@ -120,7 +120,7 @@ function text(n: unknown): string {
   if (typeof n === "object") return text((n as VNode).children);
   return String(n);
 }
-/** 서버 흉내 — /api/work 는 goalId·subgoals·status 를 서버처럼 거른다(ITEMS·ROOTS), 그 밖은 준 응답. */
+/** 서버 흉내 - /api/work 는 goalId·subgoals·status 를 서버처럼 거른다(ITEMS·ROOTS), 그 밖은 준 응답. */
 function respond(path: string, responses: Record<string, unknown>): unknown {
   if (Object.hasOwn(responses, path)) return responses[path];
   if (!path.startsWith("/api/work")) return responses[path];
@@ -130,7 +130,7 @@ function respond(path: string, responses: Record<string, unknown>): unknown {
   const st = q.getAll("status");
   return { items: ITEMS.filter((w) => (ids === null || (w.goalId !== null && ids.has(w.goalId))) && (st.length === 0 || st.includes(w.status))) };
 }
-/** 화면 파일 하나를 vm 에서 그린다 — useApi 는 미리 준 응답, useState 는 처음 값 그대로. */
+/** 화면 파일 하나를 vm 에서 그린다 - useApi 는 미리 준 응답, useState 는 처음 값 그대로. */
 function render(file: string, exportName: string, props: Record<string, unknown>, responses: Record<string, unknown>, go: (href: string) => void = () => {}) {
   const module = { exports: {} as Record<string, (p: unknown) => unknown> };
   const loose = new Proxy({}, { get: (_, key) => (key === "__esModule" ? false : String(key)) });
@@ -154,9 +154,9 @@ function render(file: string, exportName: string, props: Record<string, unknown>
         ListGroup: (p: any) => ({ type: "section", props: {}, children: [p.title, p.children] }),
       }, { get: (t, k) => Reflect.get(t, k) ?? (k === "__esModule" ? false : String(k)) });
       if (name === "@/lib/goal-work") return goalWorkLib;
-      if (name === "@/lib/work-title") return workTitle; // ORB-295 — 진짜 모듈
+      if (name === "@/lib/work-title") return workTitle; // ORB-295 - 진짜 모듈
       if (name === "@/lib/labels") return labels;
-      if (name === "@/lib/empty") return emptyLib; // ORB-329 14 — 끝·취소만 남은 목록 판정은 진짜 모듈
+      if (name === "@/lib/empty") return emptyLib; // ORB-329 14 - 끝·취소만 남은 목록 판정은 진짜 모듈
       if (name === "@/lib/api") return { enc: encodeURIComponent, post() {} };
       if (name === "cn") return { cn: (...a: unknown[]) => a.filter(Boolean).join(" ") };
       if (name === "@/components/create-dialogs") return { flatGoals: (roots: { id: string; title: string }[]) => roots.map((g) => [g.id, g.title]) };
@@ -181,11 +181,11 @@ test("ORB-257 목표 화면(실제로 그림): 막힘 숫자 = 목표·막힘으
   assert.match(text(g1List), /PG 계약 대기막힘/);
   assert.equal(hrefs(g1List).includes("#/work/w-other"), false, "다른 목표의 이슈가 섞였다");
   assert.equal(hrefs(g1List).includes("#/work/w-cxl"), false, "취소된 이슈가 섞였다");
-  // 막힘 없는 목표(g3)는 접혀 있다 — 단추 하나로 편다
-  // 펼치기는 줄 밖 단추(aria-expanded) - summary 안에 단추를 겹쳐 넣지 않는다(O3a-10)
+  // 막힘 없는 목표(g3)는 접혀 있다 - 버튼 하나로 편다
+  // 펼치기는 줄 밖 버튼(aria-expanded) - summary 안에 버튼을 겹쳐 넣지 않는다(O3a-10)
   const toggles = flat(tree).filter((n) => "aria-expanded" in n.props);
   assert.deepEqual(toggles.map((n) => n.props["aria-expanded"]), [true, true, false]);
-  assert.equal(flat(tree).filter((n) => n.type === "summary").length, 0, "목표 줄이 아직 summary 안에 단추를 둔다");
+  assert.equal(flat(tree).filter((n) => n.type === "summary").length, 0, "목표 줄이 아직 summary 안에 버튼을 둔다");
 });
 
 test("ORB-257 이슈 목록(실제로 그림): 주소의 목표·상태로 걸러 막힌 이슈만 · 거르는 중 표시와 풀기 · 목표 칸이 주소를 바꾼다", () => {
@@ -200,9 +200,9 @@ test("ORB-257 이슈 목록(실제로 그림): 주소의 목표·상태로 걸�
   // 고르기 칸은 머리 아래 한 줄에 있다.
   const select = flat(tree).find((n) => n.type === "NativeSelect" && n.props["aria-label"] === "목표로 거르기");
   assert.equal(select?.props.value, "g1");
-  // 거르기 없음 — 지금처럼 전부(상태별 묶음)
+  // 거르기 없음 - 지금처럼 전부(상태별 묶음)
   const plain = render("pages/work.tsx", "WorkPage", { projectId: "" }, responses);
-  // 끝·취소 묶음은 지금처럼 접혀 있다 — 보이는 줄은 막힘·할 일 넷
+  // 끝·취소 묶음은 지금처럼 접혀 있다 - 보이는 줄은 막힘·할 일 넷
   assert.deepEqual(hrefs(plain).filter((h) => h.startsWith("#/work/")).sort(), ["#/work/w-block", "#/work/w-none", "#/work/w-other", "#/work/w-todo"]);
   assert.doesNotMatch(text(plain), /거르는 중/);
   // 맞는 일감이 없으면 거르기 풀기 안내(빈 상태가 '일감이 없어요'가 아니다)

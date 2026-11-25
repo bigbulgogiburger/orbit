@@ -1,4 +1,4 @@
-// ORB-198 tree 사본(src/runner/tree-copy.ts) — 확정 commit 의 추적 파일만 바이트 그대로 풀고, 원본 저장소(.git 포함)는 한 바이트도 바꾸지 않는다.
+// ORB-198 tree 사본(src/runner/tree-copy.ts) - 확정 commit 의 추적 파일만 바이트 그대로 풀고, 원본 저장소(.git 포함)는 한 바이트도 바꾸지 않는다.
 // 막혀야 하는 것: 추적 안 된 파일(.env)·.git·심볼릭 링크·하위 모듈·위험한 경로(예약 이름·`..`·`.git` 별칭)가 사본에 들어가는 것, 상한을 넘었는데 푸는 것.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";

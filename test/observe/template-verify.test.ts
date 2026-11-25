@@ -217,7 +217,7 @@ test("ORB-144: a failing test of another version with a different program does n
   const st = cliStatusOf(w.app, getSource(w.app, w.s.id), childEnv(w.app.env))!;
   assert.equal(st.state, "found"); assert.equal(st.path?.toLowerCase(), w.exe.toLowerCase());
 });
-// ORB-144 evidence rules as plain data (Codex delta3·4·5·7) — runs are recorded with the real recordRun, in order.
+// ORB-144 evidence rules as plain data (Codex delta3·4·5·7) - runs are recorded with the real recordRun, in order.
 const T = (sec: number) => `2026-11-07T00:00:${String(sec).padStart(2, "0")}.000Z`;
 const ran = (sec: number, outcome: RunOutcome, templateId: string | null = "v1"): CliRun => ({ at: T(sec), templateId, outcome });
 const src = (...runs: CliRun[]) => { const s: { lastAuth?: CliRun | null; programRuns?: Record<string, CliRun> } = {}; for (const r of runs) recordRun(s as never, r); return s; };
@@ -235,7 +235,7 @@ test("ORB-144 evidence: a run that says nothing about authentication never clear
 });
 test("ORB-144 evidence: a run that passed authentication and then failed clears login and missing guidance (Codex delta4)", () => {
   assert.equal(cliEvidence(src(ran(1, "login"), ran(5, "ran")), v("v1")).lastProblem, null);
-  // Azure: the module was missing, then a read was refused by IAM — authenticated, and the module ran.
+  // Azure: the module was missing, then a read was refused by IAM - authenticated, and the module ran.
   const denied = cliEvidence(src(ran(0, "missing"), ran(5, "permission")), v("v1"));
   assert.equal(denied.lastProblem, null); assert.equal(denied.programMissing, false); assert.equal(denied.programRan, true);
 });

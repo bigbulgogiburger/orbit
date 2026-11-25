@@ -1,6 +1,6 @@
-// 첫 세팅(ORB-196) — 에이전트가 하나도 없을 때만 홈에 뜨는 카드. ① 두뇌 연결 ② 예산 ③ 첫 프로젝트·저장소 ④ 첫 에이전트.
+// 첫 세팅(ORB-196) - 에이전트가 하나도 없을 때만 홈에 뜨는 카드. ① 두뇌 연결 ② 예산 ③ 첫 프로젝트·저장소 ④ 첫 에이전트.
 // 서버에 "끝냈다" 표시를 두지 않는다: 에이전트가 생기면 홈이 이 카드를 더 그리지 않고, 단계가 됐는지는 지금 데이터로 다시 계산한다(lib/setup.ts).
-// 모든 변경은 이미 있는 API(두뇌·예산·저장소·에이전트)를 그대로 부른다 — 권한·CSRF·감사는 그 API 가 한다. 예산은 30 을 칸에 채워 둘 뿐,
+// 모든 변경은 이미 있는 API(두뇌·예산·저장소·에이전트)를 그대로 부른다 - 권한·CSRF·감사는 그 API 가 한다. 예산은 30 을 칸에 채워 둘 뿐,
 // 사람이 "정하기"를 누르기 전에는 정책이 생기지 않는다. 전체 owner 가 아니면 진행 상태와 이유만 보인다(버튼 없음).
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { BrainCircuit, Bot, Check, FolderGit2, Infinity as InfinityIcon, RefreshCw, Stethoscope, Wallet } from "lucide-react";
@@ -49,7 +49,7 @@ function Step({ n, icon: I, title, state, children }: { n: number; icon: typeof 
 
 const Hint = ({ children }: { children: ReactNode }) => <p className="text-xs text-pretty text-muted-foreground">{children}</p>;
 
-/** 감지는 화면이 열릴 때 한 번, 그리고 "다시 찾기"를 누를 때만 — 바뀜 알림(SSE)마다 CLI 를 다시 띄우지 않게 useApi 를 쓰지 않는다. */
+/** 감지는 화면이 열릴 때 한 번, 그리고 "다시 찾기"를 누를 때만 - 바뀜 알림(SSE)마다 CLI 를 다시 띄우지 않게 useApi 를 쓰지 않는다. */
 function useDetect(enabled: boolean) {
   const [state, setState] = useState<{ list: DetectedBrain[] | null; error: boolean; loading: boolean }>({ list: null, error: false, loading: enabled });
   const run = useCallback(() => {
@@ -102,18 +102,18 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
   const repoState = repoStep(dir.projects);
   const unreadModels = modelReadText(brains);
   const canCreateAgent = unreadModels === null && canMakeAgent(brains.data);
-  // 목록을 성공적으로 읽기 전(읽는 중·오류·모양 이상)에는 null — "이걸로 연결"을 끈다. 같은 이름 POST 는 기존 두뇌를 고치기 때문이다.
+  // 목록을 성공적으로 읽기 전(읽는 중·오류·모양 이상)에는 null - "이걸로 연결"을 끈다. 같은 이름 POST 는 기존 두뇌를 고치기 때문이다.
   const taken = brainNames(brains.data, brains.error !== null);
   const projectId = firstProjectId(dir.projects);
   const body = budgetBody(limit, false);
-  // 결과는 그때의 인증 지문과 같이 둔다 — 인증 설정이 바뀌면 옛 결과로 "됨"이 되지 않는다(probeFor).
+  // 결과는 그때의 인증 지문과 같이 둔다 - 인증 설정이 바뀌면 옛 결과로 "됨"이 되지 않는다(probeFor).
   const probeOf = (name: string, auth: string) => post<unknown>(`/api/brains/${enc(name)}/probe`, {}).then((r) => {
     const p = readProbe(r);
     setProbes((m) => ({ ...m, [name]: { probe: p, auth } }));
     return p;
   });
   const connectNow = async (kind: DetectedBrain["kind"]) => {
-    // 누르는 순간 목록을 다시 읽는다 — 화면이 읽은 뒤 다른 창에서 같은 이름을 만들었으면 만들지 않는다. 다시 읽기 실패도 만들지 않는다.
+    // 누르는 순간 목록을 다시 읽는다 - 화면이 읽은 뒤 다른 창에서 같은 이름을 만들었으면 만들지 않는다. 다시 읽기 실패도 만들지 않는다.
     const fresh = await get<unknown>("/api/brains").catch(() => null);
     const plan = setupConnectBody(kind, taken, fresh);
     if ("error" in plan) { brains.reload(); throw new Error(plan.error); }
@@ -121,7 +121,7 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
     try {
       made = await post<{ name: string }>("/api/brains", plan.body);
     } catch (e) {
-      // 서버가 같은 이름을 409(CONFLICT)로 거절했다 — 기존 두뇌는 그대로. 목록을 다시 읽고 이유를 보인다(연결 확인은 부르지 않는다).
+      // 서버가 같은 이름을 409(CONFLICT)로 거절했다 - 기존 두뇌는 그대로. 목록을 다시 읽고 이유를 보인다(연결 확인은 부르지 않는다).
       if ((e as { code?: unknown } | null)?.code === "CONFLICT") {
         brains.reload();
         throw new Error(NAME_TAKEN);
@@ -166,7 +166,7 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
                 const why = p?.checks.find((c) => c.level === "error")?.message ?? [...(p?.checks ?? [])].reverse().find((c) => c.level === "warn")?.message;
                 // 로그인·키를 '지금 확인하지 못한' 주의(probeUnchecked)는 막힘이 아니다 - 이 칸은 '됨'이고(brainStep) 위임도 막지 않는다. 그래서 '다시 눌러라'만 되풀이하지 않고 갈 길을 말한다(예행 측정 J1 - 눌러도 같은 글이 돌았다)
                 // 못 본 것(로그인·키)을 '됐다'고 말하지 않는다 - 나중에 없다고 밝혀져도 참인 말(다음 칸으로 가도 된다 · 다시 보는 길)만 쓴다
-                // 자동 연결 확인이 도는 중인 새 모델(지금 연결하는 그 종류만) - 결과가 올 때까지 단추와 '연결 확인 전'을 보이지 않는다
+                // 자동 연결 확인이 도는 중인 새 모델(지금 연결하는 그 종류만) - 결과가 올 때까지 버튼과 '연결 확인 전'을 보이지 않는다
                 const auto = connecting === b.kind && st === undefined;
                 return (
                   <li key={b.name} className="flex flex-wrap items-center gap-2 text-sm">
@@ -245,7 +245,7 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
             <Hint>예산을 확인하지 못했어요.</Hint>
           ) : budgetState === "done" ? (
             <Hint>
-              {/* 정한 값을 보인다(ORB-363 J1 Minor) — 읽은 정책에서만, 모양이 다르면 그냥 "정해져 있어요" */}
+              {/* 정한 값을 보인다(ORB-363 J1 Minor) - 읽은 정책에서만, 모양이 다르면 그냥 "정해져 있어요" */}
               {budgetSummary(budget.data) ?? "정해져 있어요"} · 바꾸려면 <a href="#/budget" className="underline">예산 화면</a>
             </Hint>
           ) : !owner ? (
@@ -296,7 +296,7 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
                   나중에
                 </Button>
               </div>
-              {/* 칸이 비었을 때 「정하기」가 꺼진 이유 — 단추 줄 사이가 아니라 줄 밖에, 실제 단추 이름으로(ORB-294 S23) */}
+              {/* 칸이 비었을 때 「정하기」가 꺼진 이유 - 버튼 줄 사이가 아니라 줄 밖에, 실제 버튼 이름으로(ORB-294 S23) */}
               <Why why={limitWhy} />
             </div>
           )}
@@ -318,10 +318,10 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
           )}
         </Step>
 
-        {/* 이 카드는 에이전트가 0명일 때만 보이니 ④는 늘 할 일(ORB-247 A-33 — 넷 중 이것만 표지가 없었다) */}
+        {/* 이 카드는 에이전트가 0명일 때만 보이니 ④는 늘 할 일(ORB-247 A-33 - 넷 중 이것만 표지가 없었다) */}
         <Step n={4} icon={Bot} title="첫 에이전트" state="todo">
           {owner && (
-            // 만든 뒤 홈에 머문다(stay, ORB-363 J1 Major) — 이 카드 자리에 "첫 세팅이 끝났어요"와 다음 할 일이 바로 보인다
+            // 만든 뒤 홈에 머문다(stay, ORB-363 J1 Major) - 이 카드 자리에 "첫 세팅이 끝났어요"와 다음 할 일이 바로 보인다
             <Button size="sm" disabled={!canCreateAgent} title={unreadModels ?? (!canCreateAgent ? NEED_BRAIN : undefined)} onClick={() => openCreate("agent", projectId === null ? { stay: "1" } : { projectId, stay: "1" })}>
               <Bot /> 에이전트 만들기
             </Button>
@@ -384,8 +384,8 @@ export function OperatingSetup({ brains, collapsed = false }: { brains: BrainRea
 }
 
 /**
- * 첫 세팅의 끝(ORB-363 H3, J1 Major) — 첫 세팅 카드가 말없이 사라지던 자리에 "끝났어요"와 다음 할 일.
- * 홈이 setupDone(에이전트 있음 + 이슈 목록을 읽었는데 0건)일 때만 그린다 — 이슈가 생기면 사라진다. 서버·브라우저에 표시를 두지 않는다.
+ * 첫 세팅의 끝(ORB-363 H3, J1 Major) - 첫 세팅 카드가 말없이 사라지던 자리에 "끝났어요"와 다음 할 일.
+ * 홈이 setupDone(에이전트 있음 + 이슈 목록을 읽었는데 0건)일 때만 그린다 - 이슈가 생기면 사라진다. 서버·브라우저에 표시를 두지 않는다.
  * 준비된 것 한 줄은 지금 데이터로만: 모델·예산은 이 안내가 보일 때만 읽고, 못 읽은 것은 "확인 못 함"(됨이라고 하지 않는다).
  */
 export function SetupDone({ brains }: { brains: BrainRead }) {

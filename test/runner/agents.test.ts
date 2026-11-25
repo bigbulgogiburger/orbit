@@ -32,7 +32,7 @@ test("내장 프로파일: 읽기 전용 플래그는 그대로 두고 구조화
   assert.equal(codex.output, "codex-jsonl");
   assert.deepEqual(codex.argv, ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check"]);
   assert.equal(claude.output, "claude-json");
-  // 보이는 도구는 Read 하나(#42). 사용자 계정 도구를 싣지 않는 --restricted·--strict-mcp-config 는 리뷰가 부를 때 늘 앞에 붙인다(review-isolation.test.ts — #42 r3)
+  // 보이는 도구는 Read 하나(#42). 사용자 계정 도구를 싣지 않는 --restricted·--strict-mcp-config 는 리뷰가 부를 때 늘 앞에 붙인다(review-isolation.test.ts - #42 r3)
   assert.deepEqual(claude.argv, ["--tools=Read", "--allowedTools=Read", "--disallowedTools=Bash,Edit,Write,NotebookEdit,WebFetch,WebSearch", "--output-format", "json", "-p"]);
   assert.equal(claude.argv.at(-1), "-p", "첫 마디(프롬프트)가 -p 바로 뒤에 붙는다");
 });
@@ -102,7 +102,7 @@ test("명령줄: Windows 는 공백이 든 조각만 큰따옴표로, POSIX 는 
   assert.ok(spaced !== undefined);
   assert.match(commandLineOf(spaced, "win32"), /^"[^"]+codex(\.exe)?" "Read the file prompt\.md/);
   assert.match(commandLineOf(spaced, "linux"), /^'[^']+codex(\.exe)?' 'Read the file prompt\.md/);
-  // 첫 마디는 diff·이슈 글이 들어갈 자리가 없다 — 고정 문장이다.
+  // 첫 마디는 diff·이슈 글이 들어갈 자리가 없다 - 고정 문장이다.
   assert.equal(/[;&|`$"%^<>]/.test(REVIEW_ENTRY), false);
 });
 

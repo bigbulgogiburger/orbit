@@ -1,10 +1,10 @@
 #!/usr/bin/env node
-// 측정용 전용 홈 데몬 — node bin/daemon.mjs <홈> <init|up|down|status|wipe|info> [--build base|after] [--dev]
+// 측정용 전용 홈 데몬 - node bin/daemon.mjs <홈> <init|up|down|status|wipe|info> [--build base|after] [--dev]
 //   init [--build …] [--dev]  홈을 등록한다(포트 배정). 이미 있으면 그대로.
 //   up                        그 홈의 데몬을 띄운다(등록한 빌드·모드로).
 //   wipe                      데몬을 내리고 홈 폴더를 비운다(등록은 남는다).
-//   retarget --build …        같은 홈을 다른 빌드로 띄우게 바꾼다(성능 A/B 용 — 데몬을 내린 뒤에만).
-// 로그인 링크는 출력하지 않는다 — 로그인은 127.0.0.1:<로그인 중계 포트>/login/<홈>[/<사람>].
+//   retarget --build …        같은 홈을 다른 빌드로 띄우게 바꾼다(성능 A/B 용 - 데몬을 내린 뒤에만).
+// 로그인 링크는 출력하지 않는다 - 로그인은 127.0.0.1:<로그인 중계 포트>/login/<홈>[/<사람>].
 import { loopback, BUILDS, ensureHome, envFor, getHome, homeDir, maskLinks, setHome } from "./lib.mjs";
 import { assertHomeBuild, freshDaemonPid } from "./round-build.mjs";
 import { spawnSync } from "node:child_process";
@@ -32,7 +32,7 @@ const run = (h, args) => {
 if (cmd === "init") {
   const h = ensureHome(home, { build: requested, dev: rest.includes("--dev") });
   mkdirSync(homeDir(home), { recursive: true });
-  // 첫 사람은 OS 계정 이름으로 만들어진다 — 사진에 계정 이름이 찍히지 않게 데몬을 띄우기 전에 'owner' 를 먼저 만든다.
+  // 첫 사람은 OS 계정 이름으로 만들어진다 - 사진에 계정 이름이 찍히지 않게 데몬을 띄우기 전에 'owner' 를 먼저 만든다.
   if (!existsSync(homeDir(home) + "/orbit.db") && run(h, ["person", "add", "owner"]) !== 0) process.exit(1);
   console.log(`HOME ${home} port ${h.port} build ${h.build} ${h.dev ? "dev" : "normal"}`);
   process.exit(0);

@@ -1,6 +1,6 @@
-// ORB-300 Z-05 — 리드 스스로 집기가 리드 직속 담당(관측 일감의 ops 등)의 할 일도 집는다. 담당은 바꾸지 않고, 착수 카드는 그 담당이 일하는 카드로
+// ORB-300 Z-05 - 리드 스스로 집기가 리드 직속 담당(관측 일감의 ops 등)의 할 일도 집는다. 담당은 바꾸지 않고, 착수 카드는 그 담당이 일하는 카드로
 // 나가며 카드 본문에 집은 리드·일할 담당을 적는다. 직속이 아니거나 집기가 꺼졌으면 일감 화면에 이유(pickupStatus.why)를 보인다.
-// 2·3 — 프로젝트 화면 무인 실행 안내(unattendedView)는 입장 규칙(unattendedAdmission)을 그대로 불러 만든다.
+// 2·3 - 프로젝트 화면 무인 실행 안내(unattendedView)는 입장 규칙(unattendedAdmission)을 그대로 불러 만든다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { listApprovals } from "../../src/approvals/approvals.ts";
@@ -55,7 +55,7 @@ test("ORB-300 Codex r1: 직속 담당이 자동 착수(autoStart)하면 그 담�
   assert.equal(wake?.agentId, w.lead.id);
   assert.equal(wake?.status, "done", "담당의 run 이 끝났는데 리드의 집기가 claimed 로 남았다");
 
-  // Codex d1: run 을 wake 에 잇기 전에 데몬이 죽었던 것처럼 되돌리면 — 다음 틱의 복구가 wakeId 로 담당의 run 을 찾아 같은 집기를 닫는다.
+  // Codex d1: run 을 wake 에 잇기 전에 데몬이 죽었던 것처럼 되돌리면 - 다음 틱의 복구가 wakeId 로 담당의 run 을 찾아 같은 집기를 닫는다.
   w.app.db.prepare("UPDATE wakes SET status = 'claimed', outcome = NULL, ended_at = NULL, run_id = NULL, lease_until = ? WHERE id = ?").run(new Date(Date.now() + 3_600_000).toISOString(), wake!.id);
   await reconcile(w.app);
   const recovered = listWakes(w.app, { projectId: w.project.id }).find((x) => x.id === wake!.id);

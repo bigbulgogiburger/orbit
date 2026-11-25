@@ -1,4 +1,4 @@
-// orbit CLI 공통 부품 — 종료 코드·입출력 모양·옵션 파서. main.ts 와 명령 묶음 파일들이 같이 쓴다.
+// orbit CLI 공통 부품 - 종료 코드·입출력 모양·옵션 파서. main.ts 와 명령 묶음 파일들이 같이 쓴다.
 import { josa } from "../core/josa.ts";
 
 export const EXIT = { ok: 0, notPass: 1, refused: 2, usage: 64 } as const;
@@ -7,7 +7,7 @@ export const EXIT = { ok: 0, notPass: 1, refused: 2, usage: 64 } as const;
 export type Io = { out: (s: string) => void; err: (s: string) => void; cwd: string; env: NodeJS.ProcessEnv; now?: () => Date; interactive?: boolean };
 
 /**
- * 사람이 터미널에서 직접 친 명령인가 — TTY 이고, Orbit 이 띄운 두뇌·검사의 자식(ORBIT_BRAIN·ORBIT_CHECK 표식)이 아닐 때만.
+ * 사람이 터미널에서 직접 친 명령인가 - TTY 이고, Orbit 이 띄운 두뇌·검사의 자식(ORBIT_BRAIN·ORBIT_CHECK 표식)이 아닐 때만.
  * 자식은 가상 터미널(PTY)로 돌면 TTY 처럼 보여도 사람이 아니다. 신원 확인됨 접수·병합·ESTOP 풀기·사람 트리거는 이것으로만 정한다.
  */
 export function humanAtTerminal(io: Io): boolean {
@@ -33,7 +33,7 @@ export function parseArgs(args: readonly string[], spec: Spec): Parsed {
     }
     const eq = a.indexOf("=");
     const name = eq === -1 ? a.slice(2) : a.slice(2, eq);
-    // 같은 옵션을 두 번 주면 어느 쪽이 맞는지 알 수 없다 — 조용히 덮어쓰지 않고 거절한다(예: --base 두 번으로 정책 기준을 바꾸는 길 차단).
+    // 같은 옵션을 두 번 주면 어느 쪽이 맞는지 알 수 없다 - 조용히 덮어쓰지 않고 거절한다(예: --base 두 번으로 정책 기준을 바꾸는 길 차단).
     if ((spec.bools.includes(name) || spec.values.includes(name)) && Object.hasOwn(out.flags, name)) throw new UsageError(`--${name} 를 두 번 줬다`);
     if (spec.bools.includes(name)) {
       if (eq !== -1) throw new UsageError(`--${name} 에는 값이 없다`);
@@ -67,7 +67,7 @@ export function repoRefusalText(message: string, repoDir: string): string {
 }
 
 /**
- * Windows 에서 PowerShell·Git Bash·cmd 가 모두 같은 경로로 읽는 큰따옴표 꼴의 허용 목록 — 드라이브 문자 절대 경로에 글자·숫자·결합 문자·공백·`_ . ( ) \ -` 만.
+ * Windows 에서 PowerShell·Git Bash·cmd 가 모두 같은 경로로 읽는 큰따옴표 꼴의 허용 목록 - 드라이브 문자 절대 경로에 글자·숫자·결합 문자·공백·`_ . ( ) \ -` 만.
  * 큰따옴표 안에서도 셸마다 뜻이 있는 글자($ 백틱 " % ! 와 PowerShell 이 따옴표로 읽는 둥근 따옴표)와 조심할 글자(' ^ & ; = 등)는 목록 밖이다.
  * `/` 로 시작하면 Git Bash 가 네이티브 프로그램에 넘길 때 경로를 바꾼다. `\\`(UNC 포함)는 bash 큰따옴표 안에서 `\` 하나가 되고, 끝의 `\` 는 닫는 따옴표를 먹는다(bash·Windows 인자 규칙).
  */

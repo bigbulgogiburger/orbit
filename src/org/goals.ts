@@ -1,4 +1,4 @@
-// 목표 — 큰 목표 → 하위 목표 → 일감. 일감이 "왜 하는지"를 달고 다니게 한다.
+// 목표 - 큰 목표 → 하위 목표 → 일감. 일감이 "왜 하는지"를 달고 다니게 한다.
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, one, run, tx } from "../core/db.ts";
@@ -35,7 +35,7 @@ export function createGoal(app: App, input: { title: unknown; body?: unknown; pa
   const at = app.now().toISOString();
   return tx(app.db, () => {
     if (parentId !== null) {
-      // 깊이 상한 5 — 목표 트리가 끝없이 깊어지지 않게.
+      // 깊이 상한 5 - 목표 트리가 끝없이 깊어지지 않게.
       let depth = 1;
       let cur: string | null = parentId;
       while (cur !== null) {
@@ -61,7 +61,7 @@ export function setGoalStatus(app: App, id: string, status: unknown, actor: stri
   return getGoal(app, id);
 }
 
-/** 그 목표와 모든 하위 목표의 id(ORB-257 — 일감 목록의 목표 거르기가 진척 숫자와 같은 범위를 보게). 없는 목표면 그 id 하나. */
+/** 그 목표와 모든 하위 목표의 id(ORB-257 - 일감 목록의 목표 거르기가 진척 숫자와 같은 범위를 보게). 없는 목표면 그 id 하나. */
 export function goalSubtreeIds(app: App, id: string): string[] {
   ensureOrg(app);
   const rows = all<{ id: string }>(app.db, "WITH RECURSIVE t(id) AS (SELECT ? UNION SELECT g.id FROM goals g JOIN t ON g.parent_id = t.id) SELECT id FROM t", id);

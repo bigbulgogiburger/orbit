@@ -51,13 +51,13 @@ function yamlScalar(raw: string): string {
 }
 
 /**
- * 틀린 머리말 키 이름을 짚는다(ORB-263, K-14, YAML·JSON 공통) — 키 이름만 보이고 값은 넣지 않는다.
+ * 틀린 머리말 키 이름을 짚는다(ORB-263, K-14, YAML·JSON 공통) - 키 이름만 보이고 값은 넣지 않는다.
  * 토큰처럼 생긴 키 이름은 같은 비밀 판정(noSecrets)으로 가린다(비밀이 오류 문구로 새지 않게).
  */
 function unknownHeadKey(name: string, env: NodeJS.ProcessEnv): never {
   const raw = (name.length > 40 ? `${name.slice(0, 40)}…` : name).replace(/[^\p{L}\p{N}_.…-]/gu, "?");
   let key = raw;
-  // 자르기 전 전체 키를 실제 환경 비밀로도 본다 — JSON 머리말은 \u 로 감춘 비밀이 해석 뒤에야 드러난다(묶음 리뷰).
+  // 자르기 전 전체 키를 실제 환경 비밀로도 본다 - JSON 머리말은 \u 로 감춘 비밀이 해석 뒤에야 드러난다(묶음 리뷰).
   try { noSecrets(name, env, ""); noSecrets(raw, env, ""); } catch { key = "(비밀처럼 보여 이름은 가렸어요)"; }
   bad(`머리말에 받지 않는 키가 있어요: ${key} - 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요`);
 }
@@ -128,7 +128,7 @@ export function parseSkillMd(raw: string, env: NodeJS.ProcessEnv): ParsedSkill {
     if (entries.length < 1 || entries.length > 32) bad("metadata 는 1~32개 키여야 해요");
     metadata = Object.create(null) as Record<string, string>;
     for (const [k, v] of entries) {
-      // 비밀 검사가 먼저다 — 키가 오류 문구에 실리지 않게 이름표에도 키를 쓰지 않는다.
+      // 비밀 검사가 먼저다 - 키가 오류 문구에 실리지 않게 이름표에도 키를 쓰지 않는다.
       noSecrets(k, env, "SKILL.md: metadata 에 비밀이 들어 있어요");
       if (!/^[A-Za-z0-9_.-]{1,64}$/.test(k)) bad("metadata 키 모양이 틀려요");
       if (typeof v === "string") noSecrets(v, env, "SKILL.md: metadata 에 비밀이 들어 있어요");
@@ -239,7 +239,7 @@ export function readSkillPackage(path: string, env: NodeJS.ProcessEnv): SkillPac
   const walk = (dir: string, prefix: string): void => {
     checkedPath(path, dir);
     const names = readdirSync(dir);
-    // 해시는 파일만 묶는다 — 해시에 안 잡히는 빈 폴더는 받지 않는다.
+    // 해시는 파일만 묶는다 - 해시에 안 잡히는 빈 폴더는 받지 않는다.
     if (names.length === 0) bad(`${prefix || "꾸러미"}: 빈 폴더는 받지 않아요`);
     for (const name of names) {
       const rel = prefix === "" ? name : `${prefix}/${name}`;

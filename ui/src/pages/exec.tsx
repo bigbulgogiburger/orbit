@@ -1,4 +1,4 @@
-// 실행 장소 — 두뇌·검사를 어디서 돌릴지 정해요. local(이 PC) · docker(컨테이너, 검사는 늘 네트워크 없음 = 격리) · ssh(두뇌만 원격, 검사는 이 PC = 격리 아님).
+// 실행 장소 - 두뇌·검사를 어디서 돌릴지 정해요. local(이 PC) · docker(컨테이너, 검사는 늘 네트워크 없음 = 격리) · ssh(두뇌만 원격, 검사는 이 PC = 격리 아님).
 // 격리는 사람이 고르는 칸이 아니라 종류로 정해요. docker 장소를 고른 프로젝트만 사람 없는 자동 실행(하트비트)이 열려요.
 // 프로젝트의 장소는 검사 자리를, 두뇌 프로필의 location 은 그 두뇌가 도는 자리를 정해요(#41). docker 의 "두뇌 네트워크 나감(bridge)" 은 목록·검진에 늘 보여요.
 // 만들기·지우기·검진은 이 PC 전체 설정이라 owner 만, 프로젝트에 장소 고르기는 그 프로젝트의 관리자만(서버가 다시 막는다).
@@ -15,7 +15,7 @@ import { usePermit } from "@/hooks/use-permit";
 import { del, enc, post } from "@/lib/api";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 
-/** 고른 장소가 지금과 같아 꺼진 「바꾸기」의 이유(ORB-316 J-31 — 예전엔 마우스를 올려야 보였다). */
+/** 고른 장소가 지금과 같아 꺼진 「바꾸기」의 이유(ORB-316 J-31 - 예전엔 마우스를 올려야 보였다). */
 export const EXEC_SAME_WHY = "지금 실행 환경과 같아요 - 다른 실행 환경을 고르면 바꿀 수 있어요";
 const DOCKER_MODEL_NOTE = "자동 위임과 진단은 모델도 docker에서 돌아야 해요.";
 /** 자동 실행이 열리는 조건(ORB-330 ①②) - 머리 설명을 한 줄로 줄이면서 접힌 안내로 옮겼다. 사실은 그대로 둔다. */
@@ -36,7 +36,7 @@ type Location = {
   createdAt: string | null;
   builtin: boolean;
   usedBy: { id: string; name: string }[];
-  /** 이 데몬에서 누른 마지막 장소 검진(ORB-297 S61) — 설정이 바뀌었거나 데몬을 다시 켰으면 null */
+  /** 이 데몬에서 누른 마지막 장소 검진(ORB-297 S61) - 설정이 바뀌었거나 데몬을 다시 켰으면 null */
   lastDoctor?: LocationDoctor | null;
   hostKeyUnreadable?: true;
 };
@@ -59,7 +59,7 @@ function summary(l: Location): string {
   return "Orbit 이 도는 이 PC";
 }
 
-/** 두뇌가 바깥에 나가는 docker 장소 — 색 + 글자 + 기호(격리 표시는 그대로지만 사람이 알아야 한다). */
+/** 두뇌가 바깥에 나가는 docker 장소 - 색 + 글자 + 기호(격리 표시는 그대로지만 사람이 알아야 한다). */
 function BridgeBadge() {
   return (
     <Tone tone="warn" title="이 실행 환경에서 도는 모델은 컨테이너 밖(모델 API 등)에 닿아요. 검사는 늘 네트워크 없음이에요.">
@@ -68,7 +68,7 @@ function BridgeBadge() {
   );
 }
 
-/** 격리 표시 — 색 + 글자 + 기호. */
+/** 격리 표시 - 색 + 글자 + 기호. */
 function Isolation({ kind, isolated }: { kind: Kind | null; isolated: boolean }) {
   if (isolated)
     return (
@@ -77,14 +77,14 @@ function Isolation({ kind, isolated }: { kind: Kind | null; isolated: boolean })
       </Tone>
     );
   return (
-    // 같은 '격리 아님'은 장소 종류와 상관없이 같은 색(ORB-295 J-36 — local 회색·ssh 주황이 섞였다)
+    // 같은 '격리 아님'은 장소 종류와 상관없이 같은 색(ORB-295 J-36 - local 회색·ssh 주황이 섞였다)
     <Tone tone="warn">
       <ShieldAlert className="size-3.5" aria-hidden="true" /> {kind === "ssh" ? "격리 아님 · 검사는 이 PC" : "격리 아님"}
     </Tone>
   );
 }
 
-/** 검진 실패 원문(docker·ssh 가 낸 글) — 요약은 위에 한국어로, 원문은 접어서 끝까지(ORB-249). */
+/** 검진 실패 원문(docker·ssh 가 낸 글) - 요약은 위에 한국어로, 원문은 접어서 끝까지(ORB-249). */
 function DoctorDetail({ text }: { text: string | null | undefined }) {
   if (!text) return null;
   return (
@@ -96,8 +96,8 @@ function DoctorDetail({ text }: { text: string | null | undefined }) {
 }
 
 /**
- * context 를 비운 docker 장소가 기본 엔진에 못 닿았을 때 — 검진이 찾은 이 PC 엔진 context 로 바꾸기(ORB-249, 맥 Docker Desktop = desktop-linux).
- * 검진 단추가 전체 owner 에게만 있어 이 칸도 owner 에게만 보인다. 서버가 바꾸기 직전에 이 PC 엔진인지 다시 본다(원격이면 거절). 바꾼 뒤 바로 다시 검진한다.
+ * context 를 비운 docker 장소가 기본 엔진에 못 닿았을 때 - 검진이 찾은 이 PC 엔진 context 로 바꾸기(ORB-249, 맥 Docker Desktop = desktop-linux).
+ * 검진 버튼이 전체 owner 에게만 있어 이 칸도 owner 에게만 보인다. 서버가 바꾸기 직전에 이 PC 엔진인지 다시 본다(원격이면 거절). 바꾼 뒤 바로 다시 검진한다.
  */
 function SuggestContext({ l, context, onDone }: { l: Location; context: string; onDone: (d: LocationDoctor) => void }) {
   return (
@@ -139,7 +139,7 @@ function ToolCard({ tool, d }: { tool: "docker" | "ssh"; d: ToolDoctor | null })
     <li className="flex min-w-0 flex-col gap-1.5 px-3 py-2.5">
       <div className="flex flex-wrap items-center gap-2">
         <b className="text-sm">{tool} 프로그램</b>
-        {/* 프로그램이 이 PC 에 있는지만 — 원격·엔진에 닿는지는 아래 장소 검진(ORB-249 감사 J-32: 'ssh ✓ 사용 가능'과 원격 실패가 함께 보여 헷갈렸다) */}
+        {/* 프로그램이 이 PC 에 있는지만 - 원격·엔진에 닿는지는 아래 장소 검진(ORB-249 감사 J-32: 'ssh ✓ 사용 가능'과 원격 실패가 함께 보여 헷갈렸다) */}
         {d === null ? <Tone tone="muted"><span aria-hidden="true">○</span> 아직 연결 확인 전</Tone> : <StateBadge k={d.ok ? "pass" : "fail"} text={toolVerdict(d)} />}
         {d && <When iso={d.at} className="ml-auto text-xs" />}
       </div>
@@ -186,7 +186,7 @@ function LocationRow({ l, owner, onChange }: { l: Location; owner: boolean; onCh
   );
 }
 
-/** 프로젝트 한 줄 — 장소를 고르고 확인창으로 바꾼다. 확인창을 연 사이 그 프로젝트의 장소가 바뀌면 막는다. */
+/** 프로젝트 한 줄 - 장소를 고르고 확인창으로 바꾼다. 확인창을 연 사이 그 프로젝트의 장소가 바뀌면 막는다. */
 function ProjectLocation({ p, locations, manageWhy, quiet, onChange }: { p: ProjectRow; locations: Location[]; manageWhy: string | null; quiet: boolean; onChange: () => void }) {
   const [pick, setPick] = useState(p.execLocation);
   const target = locations.find((l) => l.name === pick || l.id === pick);
@@ -250,7 +250,7 @@ export function ExecPage() {
     bumpChange();
   };
   const { locations, doctor, projects } = q.data;
-  // 실행 장소 바꾸기는 그 프로젝트 관리 권한(서버 canManageProject) — 화면도 같은 판정으로 미리 끈다(ORB-318 S124).
+  // 실행 장소 바꾸기는 그 프로젝트 관리 권한(서버 canManageProject) - 화면도 같은 판정으로 미리 끈다(ORB-318 S124).
   // 모든 줄의 이유가 같으면(viewer 등) 칸 머리에 한 번만, 줄마다 되풀이하지 않는다.
   const manageWhys = projects.map((p) => permit.why("manage", p.id));
   const sharedWhy = manageWhys.length > 0 && manageWhys.every((w) => w !== null && w === manageWhys[0]) ? manageWhys[0]! : null;

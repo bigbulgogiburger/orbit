@@ -6,7 +6,7 @@
 ## 개요
 - 스캔 경로: `test/**/*.test.ts`(24개 폴더·212개 파일·`test(` 약 1,940개, 2026-10-28), 폴더별 `helpers.ts`(계약 기준 입력은 `test/contract/helpers.ts`), `test/**/fake-*.mjs`(리뷰 가짜 에이전트 `test/runner/fake-agent.mjs`), `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
 - 파일 하나: `npx tsx --test --test-reporter=tap test/contract/invariants.test.ts`
-- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 전체 실행은 파일 4개씩(`--test-concurrency=4`) — 기본값(코어 수−1, 12코어면 11)으로 돌리면 프로세스 트리를 띄우고 끊는 두뇌·러너 시험이 서로 CPU·메모리를 뺏어 시간 한도(예: 10초 안 timeout)를 넘긴다(2026-10-14 전량 게이트 실측: 단독은 통과, 11개 동시엔 3건 실패). 단언을 늘리지 말고 동시 실행 수로 다룬다. (옛 기준: 2026-10-01 350건 = 계약 64 + 경계표 43 + 러너 243)
+- 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 전체 실행은 파일 4개씩(`--test-concurrency=4`) - 기본값(코어 수−1, 12코어면 11)으로 돌리면 프로세스 트리를 띄우고 끊는 두뇌·러너 시험이 서로 CPU·메모리를 뺏어 시간 한도(예: 10초 안 timeout)를 넘긴다(2026-10-14 전량 게이트 실측: 단독은 통과, 11개 동시엔 3건 실패). 단언을 늘리지 말고 동시 실행 수로 다룬다. (옛 기준: 2026-10-01 350건 = 계약 64 + 경계표 43 + 러너 243)
 
 ### 전량 게이트의 실패 파일 재실행 (ORB-424)
 
@@ -23,14 +23,14 @@
 | `brains/` | 21 | 어댑터·격리 인자·env·스트림 가림·작업 개체·읽기 전용 확인 | `helpers.ts`, `fake-brain-cli.mjs` |
 | `tracker/` | 12 | GitHub·GitLab·Jira·바깥 변경 | `helpers.ts`, `fake-gh.mjs` |
 | `heartbeat/` | 9 | 틱·재시도·감시·루틴 | `helpers.ts` |
-| `skills/` | 9 | 꾸러미 규격·카드·주입·만들기 대화·채점 근거·화면 소스 | — |
+| `skills/` | 9 | 꾸러미 규격·카드·주입·만들기 대화·채점 근거·화면 소스 | - |
 | `delegate/`·`exec/`·`merge/` | 8씩 | 위임·실행 장소(ssh·docker·seal)·머지 게이트(호스트 없는 GitLab 포함) | 각 `helpers.ts`, `fake-exec.mjs` |
 | `observe/` | 7 | 관측 원천·가림·진단·행동 | `fake-tool.mjs` 외 `.mjs` 점검 도구 |
 | `core/`·`org/`·`contract/`·`daemon/`·`gateway/` | 6~7 | DB·hooks·조직·계약·데몬·창구 | 각 `helpers.ts` |
 | `memory/`·`sism/`·`budget/`·`vault/` | 3~5 | 기억·SI/SM·예산·금고 | `vault/tool-shim.mjs` |
-| `approvals/`·`build/`·`docs/`·`doctor/`·`notify/` | 1~2 | 승인·배포 꾸러미(`package`·`egress`)·경계표·doctor·알림 | — |
+| `approvals/`·`build/`·`docs/`·`doctor/`·`notify/` | 1~2 | 승인·배포 꾸러미(`package`·`egress`)·경계표·doctor·알림 | - |
 
-- 시험은 내 PC 설정 폴더를 건드리지 않는다 — 임시 `ORBIT_HOME`, 금고는 `createMemoryVault` 주입, 바깥 도구는 가짜 CLI(`fake-*.mjs`)
+- 시험은 내 PC 설정 폴더를 건드리지 않는다 - 임시 `ORBIT_HOME`, 금고는 `createMemoryVault` 주입, 바깥 도구는 가짜 CLI(`fake-*.mjs`)
 - CLI가 없는 환경은 `test/helpers/env.ts`의 `withoutPath(env)`로 만든다(ORB-171). 입력을 복사하고 대소문자와 무관하게 PATH 키를 모두 지운 뒤 빈 `PATH` 하나만 둔다. `{ ...env, PATH: "" }`는 Windows의 상속 `Path`를 남길 수 있다. 회귀는 `test/helpers/env.test.ts`에서 가짜 파일을 실행 없이 찾기만 한다.
 - 아래 표는 ORB-2·3·6·9·13 의 파일별 DoD 하한 기록이다(그 뒤 이슈의 DoD 는 `docs/ORB-<n>-dev-guide.md`)
 
@@ -41,7 +41,7 @@
 | `test/contract/validate.test.ts` | 이름이 `reject:` 로 시작하는 거부 케이스 + 통과 케이스 | reject 7 (D4) |
 | `test/contract/host-neutral.test.ts` | 핵심 4파일 호스트 단어 0건, adapter.ts 에는 있음 | 2 (D6) |
 | `test/contract/examples.test.ts` | fixture 3건 parse + 판정 = expect | 6 (D5) |
-| `test/contract/counterexamples.test.ts` | Codex 검토가 찾은 PASS 반례(전부 HOLD 여야) | — |
+| `test/contract/counterexamples.test.ts` | Codex 검토가 찾은 PASS 반례(전부 HOLD 여야) | - |
 | `test/docs/boundary-table.test.ts` | 공개 데이터 경계표(`docs/data-boundary/boundary-table.md`)의 표식·6열 머리·세 칸 채움·칸 단위 근거·대상 버전·주체 행·약속 문장·카드 노출·보호 표·갱신 규칙·금지어·LF·숨김 없음 통과 16 + 실제 표를 메모리에서 한 곳만 망가뜨린 `reject:` 27 | 43 (D2), reject 27 (D3) |
 | `test/runner/policy.test.ts` | 정책 파일 엄격 검사(`reject:` 14) + 고정본 우선·base 읽기·head 변경 무시·둘 다 없음·틀린 정책 | 23 (ORB-3 D2) |
 | `test/runner/tap.test.ts` | TAP 요약: skip·todo 계산, 머리·요약 없음·합 불일치·중복 | 11 (D3) |
@@ -62,14 +62,14 @@
 | `test/runner/card.test.ts` | 카드 화면: 정상 카드·고정 순서·글자 상태·추천(reject·hold)·정책 없음 거절·화면 해시(amend 동일)·AI 글 제어 문자(C0·C1)·앞선 필수 지적이 깨끗한 새 리뷰에 안 가려짐·호스트 단어 없음(주석 포함 전문 검사) | 10 (D3) |
 | `test/runner/cli-card.test.ts` | `orbit card` 종료 코드·비대화형 거절·`--unverified`·중복·바뀐 화면·옛 버전·변경된 head·적용·지연 만료·JSON·사용법 64·**다른 프로세스 6개 동시 답**(연기 시험) + 접수 직전 재읽기(출력 도중 새 커밋)·이미 적용 뒤 STALE·손상 카드 종료 2·폴더 아닌 항목·이름 검사·`--json` 본 화면 해시 | 16 (D4) |
 | `test/runner/decisions-judge.test.ts` | 실제 검사·AI 리뷰·카드 답을 `judgeMergeGate` 에: 답 없음·적용된 approve PASS·**접수만 된 답은 보류**·`IDENTITY_UNVERIFIED`·hold·reject·새 head·새 카드 버전·**손상된 카드의 옛 승인 불사용** | 8 (D5) |
-| `test/version.test.ts` | 골격 | — |
+| `test/version.test.ts` | 골격 | - |
 
 ## 핵심 패턴
 기준 입력은 **모든 조건이 PASS** 인 게이트 입력을 매번 새 객체로 만들고, 한 칸만 깨뜨린다:
 ```ts
 // test/contract/counterexamples.test.ts
 function run(edit: (i: MergeGateInput) => void) {
-  const input = gateInput();   // helpers.ts — 매번 새 객체
+  const input = gateInput();   // helpers.ts - 매번 새 객체
   edit(input);
   return judgeMergeGate(input);
 }
@@ -84,34 +84,34 @@ fixture 모양(`test/contract/fixtures/*.json`):
 { env, note, records: { change, checks, aiReviews, humanReviews, decisions,
   gate: { current, targetRef, expectedTargetOid, requiredScopes }, observation }, expect: { gate, reasons } }
 ```
-`github-c1.json` 은 0a-1 C1 **실측값**(`docs/experiments/0a-1/runs/C1/`) — 지어내지 않는다. 결정 이벤트만 예시값. gitlab-legacy·git-only-airgap 의 OID 는 예시값이고 `note` 에 적혀 있다.
+`github-c1.json` 은 0a-1 C1 **실측값**(`docs/experiments/0a-1/runs/C1/`) - 지어내지 않는다. 결정 이벤트만 예시값. gitlab-legacy·git-only-airgap 의 OID 는 예시값이고 `note` 에 적혀 있다.
 
 ## DoD 프로브 (caseworker 게이트)
 게이트는 `# tests N`(TAP)을 건수로 못 읽는다(`tests=N` 같은 `=`/`:` 형식이나 숫자 한 줄만 읽음). 그래서 테스트 프로브는 래퍼로 감싼다:
 ```bash
 node -e "const r=require('child_process').spawnSync('npx',['tsx','--test','--test-reporter=tap','test/contract/invariants.test.ts'],{shell:true,encoding:'utf8'});process.stdout.write(r.stdout||'');const m=/^# tests ([0-9]+)/m.exec(r.stdout||'');console.log('tests='+(m?m[1]:''));process.exit(r.status===null?1:r.status)"
 ```
-- 정규식에 `\d` 대신 `[0-9]` — Git Bash·`node -e` 를 거치며 백슬래시가 사라진다
+- 정규식에 `\d` 대신 `[0-9]` - Git Bash·`node -e` 를 거치며 백슬래시가 사라진다
 - 위반 주입 프로브(D7)는 `src/contract/judge.ts` 를 `.bak` 로 복사 → `"HOLD"`→`"PASS"` → invariants 실패 확인 → 복구. 건수 없는 sentinel 이라 `min_tests` 를 두지 않는다
 - 경계표 위반 주입(ORB-9 D4·D5)도 같은 꼴: 표 파일을 사본으로 두고 `GitHub App`→`GitHub Bot` 또는 끝에 `Surien` → `boundary-table.test.ts` 실패 확인 → 복구. 표 파일을 바꾸므로 D1~D7 은 순차로만 돌린다
 
-- 러너 약화 사본 대조(ORB-3 1라운드): 고친 줄 14개를 하나씩 되돌려(연결 정리·서브모듈 무시·HEAD 재확인·출력 절단·NO_BASE·낯선 파일 가림·연결 폴더 지문·영수증 확정 순서·건너뜀 상한·git 환경·옵션 중복·TAP 안내 줄·not ok 모순·비밀 이름) 대응 테스트가 실패하는지 봤다 — 새 방어를 넣을 때 같은 방식으로 확인한다
-- 결정 카드 약화 사본 대조(ORB-6): 1차 방어 20곳 + 리뷰 1라운드 수정분 18곳 + 2라운드 수정분 3곳(적용 충돌 분기·`IN_PROGRESS`·`link` 전달) — 1라운드분은 (손상 카드 제외·이미 적용 최신성·쓴 뒤 재확인·발급 이어서 끝내기·고아 이벤트·폴더 아닌 항목·표시 최신성·폴백 표식·필수 지적 전부·C1 문자·접수 직전 재읽기·이름 검사·CLI 손상 거절·목록 종료 코드)을 대조했다. 1차 방어 20곳(배타 생성·접수 거절 각 갈래·발급 멱등·서랍 검사·적용 재조회·접수 전 적용·게이트 입력 걸러내기·추천 둘·해시·제어 문자·정책 없음·CLI 신원·지연 만료·본 화면 해시)을 한 줄씩 약하게 바꿔 대응 테스트가 실패하는지 봤다. **동등 변이**(같은 거절 코드를 돌려주는 이중 방어 — 접수 사전 `ALREADY_ANSWERED` 검사)와 **타이밍 의존 변이**(프로세스 동시 답을 덮어쓰기로 바꾸기 — 결정적 보증은 배타 생성 단위 시험)는 대조 대상에서 뺐다
+- 러너 약화 사본 대조(ORB-3 1라운드): 고친 줄 14개를 하나씩 되돌려(연결 정리·서브모듈 무시·HEAD 재확인·출력 절단·NO_BASE·낯선 파일 가림·연결 폴더 지문·영수증 확정 순서·건너뜀 상한·git 환경·옵션 중복·TAP 안내 줄·not ok 모순·비밀 이름) 대응 테스트가 실패하는지 봤다 - 새 방어를 넣을 때 같은 방식으로 확인한다
+- 결정 카드 약화 사본 대조(ORB-6): 1차 방어 20곳 + 리뷰 1라운드 수정분 18곳 + 2라운드 수정분 3곳(적용 충돌 분기·`IN_PROGRESS`·`link` 전달) - 1라운드분은 (손상 카드 제외·이미 적용 최신성·쓴 뒤 재확인·발급 이어서 끝내기·고아 이벤트·폴더 아닌 항목·표시 최신성·폴백 표식·필수 지적 전부·C1 문자·접수 직전 재읽기·이름 검사·CLI 손상 거절·목록 종료 코드)을 대조했다. 1차 방어 20곳(배타 생성·접수 거절 각 갈래·발급 멱등·서랍 검사·적용 재조회·접수 전 적용·게이트 입력 걸러내기·추천 둘·해시·제어 문자·정책 없음·CLI 신원·지연 만료·본 화면 해시)을 한 줄씩 약하게 바꿔 대응 테스트가 실패하는지 봤다. **동등 변이**(같은 거절 코드를 돌려주는 이중 방어 - 접수 사전 `ALREADY_ANSWERED` 검사)와 **타이밍 의존 변이**(프로세스 동시 답을 덮어쓰기로 바꾸기 - 결정적 보증은 배타 생성 단위 시험)는 대조 대상에서 뺐다
 - 러너 위반 주입(ORB-3 D8): `src/runner/check.ts` 의 `let result: CheckReceipt["result"] = "failed";` 를 `"passed"` 로 바꾸면 E2 테스트가 실패해야 한다. 토큰에 큰따옴표가 있어 프로브는 `String.fromCharCode(34)` 로 조립한다
-- 러너 테스트는 `test/runner/helpers.ts` 의 `initRepo`·`commit`·`tapScript`·`policyText`·`projectFiles` 로 임시 git 저장소를 만든다(저장소 하나에 약 1~5초 — 파일 하나가 1분 안팎)
+- 러너 테스트는 `test/runner/helpers.ts` 의 `initRepo`·`commit`·`tapScript`·`policyText`·`projectFiles` 로 임시 git 저장소를 만든다(저장소 하나에 약 1~5초 - 파일 하나가 1분 안팎)
 - 결정 카드 시험은 `helpers.ts` 의 `cardScenario({check, review, policy})` 로 정책·검사 영수증·AI 리뷰(가짜 에이전트 모드 `clean`·`findings`·`required-only`·`ansi`)가 갖춰진(또는 일부러 빠진) 저장소를 만든다. CLI 시험은 `main(args, {…, interactive})` 의 `interactive` 로 사람이 친 것/비대화형을 가른다
-- 러너 테스트 환경: 임시 설정 폴더(`tmp("orbit-home-")`)를 `ORBIT_HOME`/`home` 인자로 넘긴다 — 내 PC 설정 폴더를 건드리지 않는다
+- 러너 테스트 환경: 임시 설정 폴더(`tmp("orbit-home-")`)를 `ORBIT_HOME`/`home` 인자로 넘긴다 - 내 PC 설정 폴더를 건드리지 않는다
 - ORB-79: `request-git.test.ts`는 총 호출을 `gitSpawns.calls`로 기록해 warm 카드·발급 ≤9회와 diff 1회를 유지한다. `.sync`는 동기 Git 탐지용이다. `request-git-async`·`offload-async`는 cold/대체 경로·실제 worker reply·독립 군의 동시 수를, `async-start`·`request-git-races`·`async-evidence`는 새 await 구간의 종료·version·권한·화면·게이트 근거 변경을 검증한다. 약화 사본은 단언 실패로 확인하며, 성능 수치는 같은 fixture의 교차 측정으로 따로 판단한다.
 - 정책의 R9는 base blob 대기 중 고정본 추가를 거절한다. 카드의 마지막 diff 중 정책 변경과 병합의 마지막 작업공간 조회 중 권한 철회도 쓰기 전에 막히는지 확인한다.
 - ORB-79 R3: 읽기만 비동기로 두고 Git 쓰기는 동기 실행한다. `git-writes-r3`는 쓰기 목록·후보 ref와 DB 기록 사이의 await 부재를, `write-order-r3`는 구조 검사와 5초 drain을 넘긴 실제 쓰기에서 ref·관측·감사가 DB 종료 전에 함께 남음을 확인한다. `posix-r3`는 Linux 분기를 강제해 정상 merge-tree의 직접/대체 조회 일치와 취소 미확인의 모름을 구분한다. 기존 무거운 읽기의 비동기 단언은 유지하고 쓰기의 동기 단언을 추가한다. 위반 주입은 일반 시험이 모두 끝난 뒤 단독 실행한다.
-- ORB-176: `git-direct-r176`은 작업 신호 안의 읽기가 `git` 만 띄우는지(PowerShell·node 실행기 0)를 `cp.spawn` 기록으로 확인한다 — #79 의 작업 개체 경로를 되살린 사본은 이 단언으로 실패한다. `git-cancel-r2`·`offload-cancel-r1`의 Windows 기대는 "살아 있는 부모 아래 트리는 끊고, 확인은 모름"이다. 부모가 취소 직후 먼저 끝나 남은 분리된 손주는 Windows 에서 찾을 길이 없어(작업 개체 없음) 확인하지 않는다는 것만 단언한다. 성능은 시험이 아니라 실제 데몬 A/B 로 잰다(UAT40 7·8회차).
-  - "확인된 정지 뒤의 복구"(같은 계산·제출한 문맥·일꾼 다시 띄우기)를 보는 시험(`offload`·`offload-crash`·`shutdown-r3` r2)은 Windows 에서 `confirmWorkerStopsOnWindows()`(web/helpers)로 일꾼의 정지 확인 답만 확인됨으로 바꾼다. Windows 의 실제 모름 길은 `offload-cancel-r1`·`shutdown-signal` 이 본다. 이 도우미를 새 시험에 쓸 때는 "복구가 시험 대상"인지 먼저 확인한다 — 모름을 덮는 데 쓰지 않는다.
+- ORB-176: `git-direct-r176`은 작업 신호 안의 읽기가 `git` 만 띄우는지(PowerShell·node 실행기 0)를 `cp.spawn` 기록으로 확인한다 - #79 의 작업 개체 경로를 되살린 사본은 이 단언으로 실패한다. `git-cancel-r2`·`offload-cancel-r1`의 Windows 기대는 "살아 있는 부모 아래 트리는 끊고, 확인은 모름"이다. 부모가 취소 직후 먼저 끝나 남은 분리된 손주는 Windows 에서 찾을 길이 없어(작업 개체 없음) 확인하지 않는다는 것만 단언한다. 성능은 시험이 아니라 실제 데몬 A/B 로 잰다(UAT40 7·8회차).
+  - "확인된 정지 뒤의 복구"(같은 계산·제출한 문맥·일꾼 다시 띄우기)를 보는 시험(`offload`·`offload-crash`·`shutdown-r3` r2)은 Windows 에서 `confirmWorkerStopsOnWindows()`(web/helpers)로 일꾼의 정지 확인 답만 확인됨으로 바꾼다. Windows 의 실제 모름 길은 `offload-cancel-r1`·`shutdown-signal` 이 본다. 이 도우미를 새 시험에 쓸 때는 "복구가 시험 대상"인지 먼저 확인한다 - 모름을 덮는 데 쓰지 않는다.
 
 ## 변경 시 주의사항
-- NEVER 테스트 기대값을 약하게 바꿔 초록 만들기 — 규칙이 바뀐 거면 이유를 커밋·리뷰 기록에 남긴다
+- NEVER 테스트 기대값을 약하게 바꿔 초록 만들기 - 규칙이 바뀐 거면 이유를 커밋·리뷰 기록에 남긴다
 - NEVER github-c1 실측값 수정
-- NEVER 반례 테스트 삭제 — 규칙 변경으로 기대가 바뀌면 같은 반례가 왜 이제 다른 결과인지 주석으로
+- NEVER 반례 테스트 삭제 - 규칙 변경으로 기대가 바뀌면 같은 반례가 왜 이제 다른 결과인지 주석으로
 - 새 HoldReason·규칙을 넣으면 invariants(단독 깨뜨리기)와 counterexamples(공격 시나리오) 둘 다
 
 ## 배포 시험 (ORB-168)
-- [deploy.md](deploy.md) 로 옮겼다 — 대상·금고·카드·조정·잠금 해제·운반 정체·시험
+- [deploy.md](deploy.md) 로 옮겼다 - 대상·금고·카드·조정·잠금 해제·운반 정체·시험

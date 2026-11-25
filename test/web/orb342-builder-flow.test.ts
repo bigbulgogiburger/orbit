@@ -53,7 +53,7 @@ test("ORB-342: drafted conversation has one clear fill action, a preview, and no
 });
 
 test("ORB-342: role options preserve every conversation value and show its raw value beside the chosen role", () => {
-  // ORB-363 H4: 고르는 글은 한국어 이름만, 원값(lead…)은 고른 역할 설명 줄 끝 작은 표지(CodeHint) 하나 — 값은 그대로 다 남는다.
+  // ORB-363 H4: 고르는 글은 한국어 이름만, 원값(lead…)은 고른 역할 설명 줄 끝 작은 표지(CodeHint) 하나 - 값은 그대로 다 남는다.
   const h = load("components/create-dialogs.tsx", { "@/lib/labels": labels, "@/lib/brains": brains, "@/lib/setup": setup });
   const fields = h.exports.agentFields({}, { projects: [], agents: [], brains: [], reviewProfiles: [], reviewProfilesError: false });
   const role = fields.find((f: { name: string }) => f.name === "role");

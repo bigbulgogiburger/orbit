@@ -1,5 +1,5 @@
-// ORB-223 — 두뇌를 부르지 않는 관측 run 은 두뇌 예산을 먹지 않고, SSH 읽기는 실패해도 "가격 모름"이 아니다.
-// 클라우드 읽기의 요금 모름·진짜 두뇌 run 의 가격 모름은 지금처럼 배포를 막는다(D-025 — 모름을 통과로 만들지 않는다).
+// ORB-223 - 두뇌를 부르지 않는 관측 run 은 두뇌 예산을 먹지 않고, SSH 읽기는 실패해도 "가격 모름"이 아니다.
+// 클라우드 읽기의 요금 모름·진짜 두뇌 run 의 가격 모름은 지금처럼 배포를 막는다(D-025 - 모름을 통과로 만들지 않는다).
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -36,7 +36,7 @@ function world() {
 function observeRun(app: ReturnType<typeof memApp>, w: ReturnType<typeof world>, o: { status: "succeeded" | "failed"; cost: CostStatus; operation?: string; sourceId?: string; connection?: string | null; reaped?: boolean }) {
   const connection = o.connection === undefined ? "ssh" : o.connection;
   const r = startRun(app, { kind: "manual", agentId: w.watcher.id, projectId: w.project.id, refs: { observe: true, sourceId: o.sourceId ?? "src-x", operation: o.operation ?? "read", ...(connection === null ? {} : { connection }) }, leaseSec: 120 });
-  // 회수(reapRuns)는 비용 상태를 넘기지 않는다 — endRun 기본값 none.
+  // 회수(reapRuns)는 비용 상태를 넘기지 않는다 - endRun 기본값 none.
   if (o.reaped) endRun(app, r.id, { status: "failed", outcome: "lease-expired" });
   else endRun(app, r.id, { status: o.status, outcome: o.status === "succeeded" ? "observed" : "unreadable", usage: zero, costStatus: o.cost });
   return r.id;
@@ -94,7 +94,7 @@ test("ORB-223 ③ 위반 주입 - 진짜 모델 run·진단·클라우드 읽기
     const r = budgetAdmission(w.app, { kind: "delegate", trigger: "human", projectId: w.project.id, agentId: null });
     assert.equal(r.ok, false, `${c.name}: 가격 모름을 통과시켰다`);
     if (!r.ok) assert.equal(r.code, "BUDGET_UNPRICED", c.name);
-    // 배포는 두뇌 예산을 받지 않는다(ORB-235·#229) — 같은 가격 모름이 배포를 막지 않는다.
+    // 배포는 두뇌 예산을 받지 않는다(ORB-235·#229) - 같은 가격 모름이 배포를 막지 않는다.
     assert.deepEqual(budgetAdmission(w.app, deployReq(w.project.id)), { ok: true }, `${c.name}: 가격 모름이 배포를 막았다`);
   }
 });
@@ -108,7 +108,7 @@ test("ORB-223 ④ 이미 잘못 들어간 원장 줄은 덧붙이는 보정으�
   createBudget(a, { scope: "global", metric: "runs", window: "day", limit: 30 }, "test");
   ensureObserve(a);
   run(a.db, "INSERT INTO observe_sources (id, project_id, data) VALUES ('src-ssh', ?, ?), ('src-cw', ?, ?)", project.id, JSON.stringify({ connection: { kind: "ssh" } }), project.id, JSON.stringify({ connection: { kind: "cloudwatch" } }));
-  // 옛 코드가 남긴 줄 흉내 — run 이 끝나기 전에 옛 모양의 원장 줄을 직접 넣는다(같은 run 은 한 줄이라 새 규칙이 덮지 못한다).
+  // 옛 코드가 남긴 줄 흉내 - run 이 끝나기 전에 옛 모양의 원장 줄을 직접 넣는다(같은 run 은 한 줄이라 새 규칙이 덮지 못한다).
   const legacy = (refs: Record<string, unknown>, row: { status: string; usd: number | null }, brain: string | null = null): string => {
     const r = startRun(a, { kind: "manual", agentId: watcher.id, projectId: project.id, brain, refs, leaseSec: 120 });
     run(a.db, "INSERT INTO cost_events (run_id, agent_id, project_id, brain, model, in_tok, out_tok, cache_read, cache_write, wall_ms, usd, status, usage_known, counts_run, idempotency_key, at) VALUES (?, ?, ?, ?, NULL, 0, 0, 0, 0, 5, ?, ?, 1, 1, ?, ?)", r.id, watcher.id, project.id, brain, row.usd, row.status, `run:${r.id}`, a.now().toISOString());
@@ -141,7 +141,7 @@ test("ORB-223 ④ 이미 잘못 들어간 원장 줄은 덧붙이는 보정으�
   assert.equal(audits.length, 1);
   assert.equal((audits[0]!.detail as { fixed: number }).fixed, 3);
   assert.equal((audits[0]!.detail as { toNone: number }).toNone, 2);
-  // 다시 불러도 같다 — 새로 바로잡을 줄이 없고 감사도 늘지 않는다.
+  // 다시 불러도 같다 - 새로 바로잡을 줄이 없고 감사도 늘지 않는다.
   assert.equal(repairLedger(b), 0);
   assert.equal(listAudit(b, { subject: "cost_events" }).filter((x) => x.action === "budget.ledger.fix").length, 1);
   // 되돌리기: 보정 줄을 지우면 원래 값으로 읽힌다.
@@ -169,7 +169,7 @@ test("ORB-223 ⑤ 잘못 센 모니터링 줄로 열린 hard 사건은 보정 �
   createBudget(a, { scope: "project", scopeId: other.id, metric: "runs", window: "day", limit: 1 }, "test");
   createBudget(a, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   for (let i = 0; i < 2; i++) legacyRow(a, watcher.id, project.id, { observe: true, sourceId: "src-x", operation: "read" }, "reported", 0);
-  // 다른 프로젝트는 진짜 두뇌 run 으로 한도에 닿았다 — 보정이 풀면 안 된다.
+  // 다른 프로젝트는 진짜 두뇌 run 으로 한도에 닿았다 - 보정이 풀면 안 된다.
   const br = startRun(a, { kind: "manual", agentId: busy.id, projectId: other.id, brain: "fake-unknown" });
   endRun(a, br.id, { status: "succeeded", outcome: "completed", usage: { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 }, costUsd: 0.01, costStatus: "estimated" });
   const req = (p: string, ag: string): AdmissionRequest => ({ kind: "delegate", trigger: "human", projectId: p, agentId: ag });

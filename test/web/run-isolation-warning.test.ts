@@ -21,8 +21,8 @@ function warningText(page: "runs" | "work", refs: Record<string, unknown>) {
     require(name: string) {
       if (name === "@/lib/format") return { usd: String, num: String };
       if (name === "@/lib/labels") return { COST_STATUS: {}, RUN_KIND: {} };
-      // 화면이 부르는 순수 판정 함수는 진짜 모듈로 준다 — 가짜(글자)로 주면 함수 호출에서 깨진다.
-      if (name === "@/lib/run-text") return runText; // ORB-255 부터 실행 줄 글·종류 이름을 여기서 고른다 — 진짜 모듈
+      // 화면이 부르는 순수 판정 함수는 진짜 모듈로 준다 - 가짜(글자)로 주면 함수 호출에서 깨진다.
+      if (name === "@/lib/run-text") return runText; // ORB-255 부터 실행 줄 글·종류 이름을 여기서 고른다 - 진짜 모듈
       if (name === "@/lib/clarify") return clarifyLib;
       if (name === "@/lib/setup") return setupLib;
       return new Proxy({}, { get: (_, key) => String(key) });

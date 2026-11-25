@@ -62,7 +62,7 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
     if (validate) {
       try { if (invalid !== null) throw invalid; validate(res.finalText); }
       catch (e) {
-        // 걸린 규칙을 남긴다(UAT39 — 뭉뚱그린 문구로는 사람이 원인을 모른다). 우리 검사기의 문구만, 가린 뒤·200자.
+        // 걸린 규칙을 남긴다(UAT39 - 뭉뚱그린 문구로는 사람이 원인을 모른다). 우리 검사기의 문구만, 가린 뒤·200자.
         const rule = e instanceof OrbitError ? mask(e.message).slice(0, 200) : "JSON·꾸러미·비밀 또는 채점 근거 규칙에 맞지 않아요";
         const reason = `모델 답을 받지 않았어요 - ${rule}`;
         endRun(app, r.id, { status: "failed", outcome: "rejected", error: reason, ...cost });
@@ -97,7 +97,7 @@ function launch<T>(app: App, id: string, operation: string, work: (d: Draft, sig
   return done;
 }
 const STOPPED_TEXT = "멈췄어요";
-// 누가 멈췄는지(ORB-318 S107) — 사람이 「멈추기」를 누른 것은 오류가 아니다. 빨간 오류 글 없이 '사람이 멈췄어요'로 끝낸다.
+// 누가 멈췄는지(ORB-318 S107) - 사람이 「멈추기」를 누른 것은 오류가 아니다. 빨간 오류 글 없이 '사람이 멈췄어요'로 끝낸다.
 // 그 밖의 중단은 데몬 종료(stopDraftRuns·shutdownSignal)뿐이다.
 const HUMAN_STOP = "person-stop";
 const DAEMON_STOP = "daemon-stop";
@@ -125,12 +125,12 @@ export function buildTurn(app: App, id: string, message: unknown, actor: string,
       return { reply, pack, evals };
     };
     let res = await callBrain(app, d, "skill-build", d.brain, prompt, signal, actor, (raw) => { prepare(raw); });
-    // 답 모양이 규칙에 걸렸으면 같은 턴 안에서 한 번만 다시 묻는다(ORB-264) — 입장(예산·멈춤)은 callBrain 이 다시 본다.
+    // 답 모양이 규칙에 걸렸으면 같은 턴 안에서 한 번만 다시 묻는다(ORB-264) - 입장(예산·멈춤)은 callBrain 이 다시 본다.
     if (res.status === "failed" && res.rule !== undefined && !signal.aborted) {
       res = await callBrain(app, d, "skill-build", d.brain, [prompt, RETRY_INSTRUCTIONS, dataBlock("받지 않은 이유", res.rule)].join("\n\n"), signal, actor, (raw) => { prepare(raw); });
     }
     if (res.status === "cancelled") {
-      // 사람이 멈춘 턴은 거절이 아니다 — '멈춤' 으로 남긴다.
+      // 사람이 멈춘 턴은 거절이 아니다 - '멈춤' 으로 남긴다.
       appendChat(app, d, { role: "assistant", text: STOPPED_TEXT, runId: res.runId, stopped: true });
       return { ...res, reason: STOPPED_TEXT };
     }
@@ -181,7 +181,7 @@ export function testDraft(app: App, id: string, actor: string, brains: { testBra
         if (signal.aborted) { c.status = "cancelled"; c.reason = stopText(signal); c.gradeStatus = "held"; c.gradeReason = "채점 못 함 - 중단"; save(); continue; }
         const e = evals.find((e) => e.id === c.evalId)!;
         c.status = "running"; save();
-        // 원조 skill-creator executor 처럼 일을 시킨다 — '시험'이라고 알리면 일 대신 스킬 평가 글을 쓴다(UAT39). 비교(스킬 없음)는 스킬 칸 자체가 없다.
+        // 원조 skill-creator executor 처럼 일을 시킨다 - '시험'이라고 알리면 일 대신 스킬 평가 글을 쓴다(UAT39). 비교(스킬 없음)는 스킬 칸 자체가 없다.
         const skill = c.side === "with_skill" ? pack : baseline;
         const prompt = [TEST_INSTRUCTIONS, dataBlock("사용자 요청", e.prompt), ...(skill === null ? [] : [dataBlock("스킬", packageData(skill))])].join("\n\n");
         const res = await callBrain(app, current, "skill-test", testBrain, prompt, signal, actor);

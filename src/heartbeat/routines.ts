@@ -1,6 +1,6 @@
-// 정기 점검(루틴) — 의존성(deps)·비밀(secrets)·문서(docs)는 git 객체·작업 트리를 읽기만 한다(코드 실행·네트워크 없음).
+// 정기 점검(루틴) - 의존성(deps)·비밀(secrets)·문서(docs)는 git 객체·작업 트리를 읽기만 한다(코드 실행·네트워크 없음).
 // custom 만 코드를 돈다: 내가 고정한 정책(orbit policy pin)의 명령 이름만 받고(임의 셸 금지), 무인 실행 조건을 따른다.
-// 놓친 실행을 몰아서 돌리지 않는다 — 다음 시각은 늘 "지금 뒤"로 다시 잡는다.
+// 놓친 실행을 몰아서 돌리지 않는다 - 다음 시각은 늘 "지금 뒤"로 다시 잡는다.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
 import { lstat, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -186,7 +186,7 @@ export function updateRoutine(app: App, id: string, patch: Record<string, unknow
 
 export type CheckOut = { outcome: string; summary: string; problems: string[]; details: string[] };
 
-// 점검은 데몬이 돌린다 — 이력 훑기(log -- 파일)·파일 목록·파일 읽기는 비동기로(#55).
+// 점검은 데몬이 돌린다 - 이력 훑기(log -- 파일)·파일 목록·파일 읽기는 비동기로(#55).
 const commitTime = async (repo: string, commit: string, file: string | null): Promise<number | null> => {
   const r = await tryGitAsync(repo, ["log", "-1", "--format=%ct", commit, ...(file === null ? [] : ["--", file])]);
   const n = Number(r.stdout.trim());
@@ -242,7 +242,7 @@ export async function secretsCheck(repo: string, secretVals: readonly string[] =
     }
     scanned++;
     if (body.includes("\0")) continue;
-    // 파일 이름 자체가 토큰 모양일 수 있다 — 이름도 가려서 적는다(알림·일감·기록으로 나간다).
+    // 파일 이름 자체가 토큰 모양일 수 있다 - 이름도 가려서 적는다(알림·일감·기록으로 나간다).
     if (maskSecrets(body, []) !== body) hits.push(mask(name));
   }
   const problems = hits.length > 0 ? [`비밀 모양 글이 든 추적 파일 ${hits.length}개: ${hits.slice(0, 20).join(", ")}${hits.length > 20 ? " …" : ""}`] : [];
@@ -272,7 +272,7 @@ export async function docsCheck(repo: string, commit: string): Promise<CheckOut>
 }
 
 /**
- * custom: 고정 정책의 명령 하나를 임시 worktree(그 커밋, 훅 끔)에서 허용 목록 환경으로 돌린다. 저장소 코드를 내 권한으로 실행한다 —
+ * custom: 고정 정책의 명령 하나를 임시 worktree(그 커밋, 훅 끔)에서 허용 목록 환경으로 돌린다. 저장소 코드를 내 권한으로 실행한다 -
  * 부르는 쪽이 무인 실행 조건을 먼저 확인한다. 종료 코드 0 은 "명령이 0 으로 끝남" 일 뿐 검사 통과가 아니다.
  */
 export async function customCheck(app: App, repo: { path: string; rootCommit: string }, commit: string, name: string): Promise<CheckOut> {
@@ -303,7 +303,7 @@ async function customCheckWork(app: App, repo: { path: string; rootCommit: strin
   try {
     // 작업공간 쓰기는 동기로 끝내 종료 처리와 경합하지 않는다(#79 R3).
     const add = tryGitSync(repo.path, ["worktree", "add", "--detach", "--quiet", wt, commit], { configs: [`core.hooksPath=${noHooks}`] });
-    // git 오류 글에는 저장소의 파일 이름이 섞인다 — 가린 뒤에 자른다(Codex r3).
+    // git 오류 글에는 저장소의 파일 이름이 섞인다 - 가린 뒤에 자른다(Codex r3).
     if (add.status !== 0) throw new Error(`임시 책상을 못 만들었어요: ${mask(add.stderr.trim()).slice(0, 200)}`);
     added = true;
     const r = await runCommand(cmd.run, wt, childEnv(app.env), timeoutSec, 1024 * 1024);

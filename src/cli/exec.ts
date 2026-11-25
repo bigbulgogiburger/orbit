@@ -1,5 +1,5 @@
-// orbit exec — 실행 장소(local·ssh·docker)를 터미널에서 본다·만든다·검진한다·프로젝트에 고른다. 웹과 같은 함수·같은 규칙을 쓴다.
-// 바꾸는 명령(add·rm·use)은 사람이 터미널에서 직접 칠 때만 받는다 — docker 장소를 고르면 무인 실행이 열리므로 에이전트·파이프가 하지 못하게.
+// orbit exec - 실행 장소(local·ssh·docker)를 터미널에서 본다·만든다·검진한다·프로젝트에 고른다. 웹과 같은 함수·같은 규칙을 쓴다.
+// 바꾸는 명령(add·rm·use)은 사람이 터미널에서 직접 칠 때만 받는다 - docker 장소를 고르면 무인 실행이 열리므로 에이전트·파이프가 하지 못하게.
 import { userInfo } from "node:os";
 import { OrbitError } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";

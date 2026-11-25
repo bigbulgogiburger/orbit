@@ -1,18 +1,18 @@
-// Jenkins job 설정 지문(ORB-232) — config.xml 에서 "정의"만 본다.
+// Jenkins job 설정 지문(ORB-232) - config.xml 에서 "정의"만 본다.
 // Jenkins 의 GET config.xml 은 파일 그대로가 아니라 메모리의 job 을 다시 쓴 몸이다. 빌드가 그 몸을 바꾸는 칸이 있다:
-//  - 맨 위 <actions> — 선언형 파이프라인이 첫 빌드 때 DeclarativeJobAction·DeclarativeJobPropertyTrackerAction 을 붙인다
+//  - 맨 위 <actions> - 선언형 파이프라인이 첫 빌드 때 DeclarativeJobAction·DeclarativeJobPropertyTrackerAction 을 붙인다
 //    (사람이 화면에서 고치는 칸이 아니라 빌드가 남기는 표시다).
-//  - plugin="이름@판" 속성 — 플러그인을 올리면 바뀐다(정의가 아니다).
-// 이 둘과 주석·XML 선언·태그 사이 공백만 빼고(태그 안 속성만 — 글자·CDATA 는 그대로), 나머지 맨 위 칸(파라미터 properties·SCM·빌드 단계·게시 단계·파이프라인 definition 등)은
-// 칸마다 지문을 남긴다 — 모르는 칸은 빼지 않는다(fail-closed). 달라지면 막는 대신 바뀐 칸 이름을 보여 준다.
+//  - plugin="이름@판" 속성 - 플러그인을 올리면 바뀐다(정의가 아니다).
+// 이 둘과 주석·XML 선언·태그 사이 공백만 빼고(태그 안 속성만 - 글자·CDATA 는 그대로), 나머지 맨 위 칸(파라미터 properties·SCM·빌드 단계·게시 단계·파이프라인 definition 등)은
+// 칸마다 지문을 남긴다 - 모르는 칸은 빼지 않는다(fail-closed). 달라지면 막는 대신 바뀐 칸 이름을 보여 준다.
 import { hash } from "./store.ts";
 import { looksLikeJenkinsToken } from "./parameter-secrets.ts";
 import type { JobParameter } from "./types.ts";
 
-// legacy — ORB-232 이전 판 지문(config.xml 몸 통째 해시). 저장된 지문이 그 판이면 이것과만 견줄 수 있다(ORB-297).
+// legacy - ORB-232 이전 판 지문(config.xml 몸 통째 해시). 저장된 지문이 그 판이면 이것과만 견줄 수 있다(ORB-297).
 export type JobConfig = { hash: string; parts: Record<string, string>; unread: boolean; legacy?: string };
 
-/** 빌드가 바꾸는 맨 위 칸 — 지문에서 뺀다. */
+/** 빌드가 바꾸는 맨 위 칸 - 지문에서 뺀다. */
 export const BUILD_WRITTEN = ["actions"] as const;
 
 /** 맨 위 칸 이름 → 화면 이름. 표에 없는 칸은 원래 이름 그대로 보인다. */
@@ -46,7 +46,7 @@ function topLevel(body: string, root: string): [string, string][] | null {
   for (let i = 0; i < inner.length;) {
     if (inner.startsWith("<![CDATA[", i)) { const j = inner.indexOf("]]>", i); if (j < 0) return null; i = j + 3; continue; }
     if (inner[i] !== "<") { i++; continue; }
-    // 태그 끝 '>' — 따옴표 안의 '>' 는 건너뛴다.
+    // 태그 끝 '>' - 따옴표 안의 '>' 는 건너뛴다.
     let j = i + 1, q = "";
     for (; j < inner.length; j++) { const c = inner[j]!; if (q) { if (c === q) q = ""; } else if (c === '"' || c === "'") q = c; else if (c === ">") break; }
     if (j >= inner.length) return null;
@@ -186,14 +186,14 @@ export function changedParts(before: { configHash: string | null; configParts?: 
   if (!!before.configUnread !== now.unread) return [now.unread ? "설정 읽기 권한(ExtendedRead)이 없어짐" : "설정 읽기 권한(ExtendedRead)이 생김"];
   if (now.unread) return ["파라미터 이름"];
   const old = before.configParts;
-  // ORB-297 S11: ORB-232 이전 판 지문(칸 정보 없음) — 그때 계산(몸 통째 해시)으로 지금 몸이 같으면 바뀐 것이 없다(호출 쪽이 새 판으로 다시 고정).
-  // 다르면 어느 칸인지 알 수 없을 뿐 바뀐 것은 맞다 — 지금처럼 막는다(fail-closed).
+  // ORB-297 S11: ORB-232 이전 판 지문(칸 정보 없음) - 그때 계산(몸 통째 해시)으로 지금 몸이 같으면 바뀐 것이 없다(호출 쪽이 새 판으로 다시 고정).
+  // 다르면 어느 칸인지 알 수 없을 뿐 바뀐 것은 맞다 - 지금처럼 막는다(fail-closed).
   if (!old) return before.configHash !== null && now.legacy === before.configHash ? [] : ["이전 판 지문이라 어느 칸인지 알 수 없어요(대상 확인 뒤 job 이 바뀌었거나 빌드가 job 설정을 다시 썼어요)"]; // GUARD:orb297-legacy
   const names = new Set([...Object.keys(old), ...Object.keys(now.parts)]);
   const changed = [...names].filter((k) => old[k] !== now.parts[k]).map(partLabel);
   return changed.length > 0 ? [...new Set(changed)] : ["job 맨 바깥 형식"];
 }
 
-/** STALE_JOB_CONFIG 거절 문장 — 무엇이 바뀌었는지와 다음 길. */
+/** STALE_JOB_CONFIG 거절 문장 - 무엇이 바뀌었는지와 다음 길. */
 export const staleJobConfig = (changed: string[]): string =>
   `STALE_JOB_CONFIG: 대상 확인 뒤 Jenkins job 설정이 바뀌었어요 - 바뀐 칸: ${changed.join(", ")}. 맞게 바꾼 거라면 '이대로 다시 확인'을 눌러 주세요(전체 owner).`;

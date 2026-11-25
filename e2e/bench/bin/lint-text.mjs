@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 화면 글 점검 — node bin/lint-text.mjs <shots 폴더> [--json]
+// 화면 글 점검 - node bin/lint-text.mjs <shots 폴더> [--json]
 // sweep.mjs 가 뽑은 <화면>.txt 를 읽어, 글 규칙에 어긋나는 후보를 화면마다 센다(후보일 뿐 - 사람이 보고 확정).
 import { readFileSync, readdirSync } from "node:fs";
 const dir = (process.argv[2] ?? "").replace(/\\/g, "/");

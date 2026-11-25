@@ -1,6 +1,6 @@
-// 예산 — 정책(전체·프로젝트·에이전트 × 실행 횟수·토큰·걸린 시간·금액 × 하루·한 달) · 입장 게이트 · soft/hard 사건 · "한도 올리고 재개" 카드.
+// 예산 - 정책(전체·프로젝트·에이전트 × 실행 횟수·토큰·걸린 시간·금액 × 하루·한 달) · 입장 게이트 · soft/hard 사건 · "한도 올리고 재개" 카드.
 // 규칙(D-025, 명세 §5.5):
-//  · 예산 미설정은 통과가 아니다 — 범위에 정책이 하나도 없으면 막는다. 무제한(unlimited)을 명시해야 통과. 한도 0 은 0 이다.
+//  · 예산 미설정은 통과가 아니다 - 범위에 정책이 하나도 없으면 막는다. 무제한(unlimited)을 명시해야 통과. 한도 0 은 0 이다.
 //  · hard 한도에 닿으면 사건 + 긴급 알림 + 승인 카드(budget-raise). 카드는 접수만으로 안 풀리고, 적용 직전에 넷을 다시 본다.
 //  · 함께 들어와 함께 넘지 않게: 실행 횟수는 "쓴 것 + 도는 것 + 1 ≤ 한도", 토큰·시간·금액은 정산 안 된 run 이 있으면 막는다.
 //  · 창(하루·한 달)은 UTC 로 자르고, 창이 넘어가면 그 창의 사건은 저절로 풀린다(틱).
@@ -123,7 +123,7 @@ export function scopeName(app: App, b: Pick<Budget, "scope" | "scopeId">): strin
   }
 }
 
-/** 이 정책의 결정을 할 사람을 가리는 프로젝트(전체면 null — 전체 역할로 본다). 에이전트 범위는 그 에이전트의 프로젝트. */
+/** 이 정책의 결정을 할 사람을 가리는 프로젝트(전체면 null - 전체 역할로 본다). 에이전트 범위는 그 에이전트의 프로젝트. */
 export function scopeProjectId(app: App, b: Pick<Budget, "scope" | "scopeId">): string | null {
   if (b.scope === "project") return b.scopeId;
   if (b.scope === "agent" && b.scopeId !== null) {
@@ -150,7 +150,7 @@ export function listBudgets(app: App): Budget[] {
   return all<Record<string, unknown>>(app.db, "SELECT * FROM budgets ORDER BY CASE scope WHEN 'global' THEN 0 WHEN 'project' THEN 1 ELSE 2 END, scope_id, metric, win").map(toBudget);
 }
 
-/** 요청(프로젝트·에이전트)에 걸리는 정책 — 전체 + 그 프로젝트 + 그 에이전트. */
+/** 요청(프로젝트·에이전트)에 걸리는 정책 - 전체 + 그 프로젝트 + 그 에이전트. */
 export function budgetsFor(app: App, projectId: string | null, agentId: string | null): Budget[] {
   ensureBudget(app);
   const where = ["scope = 'global'"];
@@ -160,7 +160,7 @@ export function budgetsFor(app: App, projectId: string | null, agentId: string |
   return all<Record<string, unknown>>(app.db, `SELECT * FROM budgets WHERE ${where.join(" OR ")} ORDER BY id`, ...args).map(toBudget);
 }
 
-/** 한도 값 검사 — 0 이상 유한한 수(NaN·음수·무한 거절). 실행 횟수·토큰·시간은 정수. */
+/** 한도 값 검사 - 0 이상 유한한 수(NaN·음수·무한 거절). 실행 횟수·토큰·시간은 정수. */
 export function limitValue(v: unknown, metric: BudgetMetric): number {
   const n = typeof v === "string" && v.trim() !== "" ? Number(v) : v;
   if (typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > MAX_LIMIT) throw new OrbitError("BAD_INPUT", "한도는 0 이상의 숫자여야 해요(0 은 0 이에요 - 무제한은 unlimited 로 따로 정해요)");
@@ -221,7 +221,7 @@ function openHardNow(app: App, b: Budget, now: Date): Incident | null {
   return r === undefined ? null : toIncident(r);
 }
 
-/** 열린 hard 사건이 있는 정책은 한도를 직접 고치거나 지우지 못한다 — 한도 올리기는 사건 카드로(hard 는 카드 적용으로만 풀린다). */
+/** 열린 hard 사건이 있는 정책은 한도를 직접 고치거나 지우지 못한다 - 한도 올리기는 사건 카드로(hard 는 카드 적용으로만 풀린다). */
 function refuseIfHard(app: App, b: Budget): void {
   rollWindows(app, app.now());
   if (openHardNow(app, b, app.now()) !== null) throw new OrbitError("CONFLICT", "이 예산은 한도에 닿아 멈춰 있어요 - 승인 카드로 한도를 올리거나 다음 집계 기간이 시작되길 기다려 주세요");
@@ -275,7 +275,7 @@ export function usageOfBudget(app: App, b: Budget, now: Date): UsageSum & { used
   return { ...u, used: metricValue(u, b.metric), windowKey: windowKey(b.window, now), start, end };
 }
 
-/** 한도 올리기 제안 값 — 지금 한도의 두 배, 쓴 것의 1.5배, 쓴 것 + 한 단위 중 가장 큰 것. 늘 지금 사용량보다 크다. */
+/** 한도 올리기 제안 값 - 지금 한도의 두 배, 쓴 것의 1.5배, 쓴 것 + 한 단위 중 가장 큰 것. 늘 지금 사용량보다 크다. */
 export function suggestLimit(b: Budget, used: number): number {
   const unit = b.metric === "runs" ? 1 : b.metric === "tokens" ? 1000 : b.metric === "wall_ms" ? 60_000 : 1;
   const n = Math.max(b.limit * 2, used * 1.5, used + unit, unit);
@@ -304,7 +304,7 @@ export function getIncident(app: App, id: string): Incident {
 
 function raiseCardText(app: App, b: Budget, used: number, newLimit: number): { title: string; body: string } {
   const who = scopeName(app, b);
-  // raiseStaleReason 이 지표별로 실제 보는 것과 같게 — 가격은 usd, 사용량 모름은 tokens 만 본다.
+  // raiseStaleReason 이 지표별로 실제 보는 것과 같게 - 가격은 usd, 사용량 모름은 tokens 만 본다.
   const metricCheck = b.metric === "usd" ? " · 가격 모르는 사용량이 없는지" : b.metric === "tokens" ? " · 사용량을 모르는 run 이 없는지" : "";
   return {
     title: `${who}: 예산 한도에 닿았어요 - ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`,
@@ -344,7 +344,7 @@ export function issueRaiseCard(app: App, incidentId: string, actor: string, newL
       payload: { budgetId: b.id, budgetVersion: b.version, incidentId: inc.id, newLimit: n },
       createdBy: actor,
     });
-    // 답이 이미 접수된 카드는 issueApproval 이 바꾸지 않고 그대로 돌려준다 — 다른 한도를 달라고 했는데 옛 카드를 성공처럼 돌려주지 않는다.
+    // 답이 이미 접수된 카드는 issueApproval 이 바꾸지 않고 그대로 돌려준다 - 다른 한도를 달라고 했는데 옛 카드를 성공처럼 돌려주지 않는다.
     if (a.status === "answered" && a.payload.newLimit !== n) throw new OrbitError("CONFLICT", "이 멈춤에는 답이 접수된 카드가 있어요 - 그 카드를 적용하거나 만료된 뒤 새 한도를 정해 주세요");
     run(app.db, "UPDATE budget_incidents SET approval_id = ? WHERE id = ?", a.id, inc.id);
     return a;
@@ -353,7 +353,7 @@ export function issueRaiseCard(app: App, incidentId: string, actor: string, newL
 
 /**
  * 열린 hard 사건에 카드가 있게 한다. 사람이 이미 답했거나(접수·적용) 그 답이 "계속 멈춤"이면 새 카드를 내지 않는다.
- * 열린 카드가 지금 정책 판을 가리키고 새 한도가 아직 사용량보다 크면 그대로 둔다 — 사람이 정한 새 한도(raise)를 자동 제안으로 덮지 않는다.
+ * 열린 카드가 지금 정책 판을 가리키고 새 한도가 아직 사용량보다 크면 그대로 둔다 - 사람이 정한 새 한도(raise)를 자동 제안으로 덮지 않는다.
  */
 function ensureRaiseCard(app: App, inc: Incident): void {
   ensureApprovals(app);
@@ -367,21 +367,21 @@ function ensureRaiseCard(app: App, inc: Incident): void {
   issueRaiseCard(app, inc.id, "system");
 }
 
-/** 이 창에 모르는 값(토큰 예산의 사용량·금액 예산의 가격)이 있으면 그 이름 — 한도 올리기 카드도 적용 때 낡음으로 막혀(raiseStaleReason) 창이 끝나야 풀린다. */
+/** 이 창에 모르는 값(토큰 예산의 사용량·금액 예산의 가격)이 있으면 그 이름 - 한도 올리기 카드도 적용 때 낡음으로 막혀(raiseStaleReason) 창이 끝나야 풀린다. */
 function unknownInWindow(b: Budget, u: ReturnType<typeof usageOfBudget>): "사용량" | "가격" | null {
   return b.metric === "tokens" && u.unknownUsage > 0 ? "사용량" : b.metric === "usd" && u.unpriced > 0 ? "가격" : null;
 }
 
 const windowEndText = (u: ReturnType<typeof usageOfBudget>): string => `${u.end.slice(0, 10)} 0시(UTC)`;
 
-/** 모르는 값 때문에 카드로도 못 풀 때 언제·어떻게 풀리는지. 한도 0 은 새 창에서도 0 ≥ 0 이라 저절로 풀리지 않는다 — 그때는 카드로 올린다. */
+/** 모르는 값 때문에 카드로도 못 풀 때 언제·어떻게 풀리는지. 한도 0 은 새 창에서도 0 ≥ 0 이라 저절로 풀리지 않는다 - 그때는 카드로 올린다. */
 function stuckTail(b: Budget, u: ReturnType<typeof usageOfBudget>): string {
   const end = windowEndText(u);
   if (b.limit > 0) return `집계 기간이 끝나는 ${end}에 풀려요`;
   return `집계 기간이 끝나는 ${end} 뒤에 승인 카드로 한도를 올릴 수 있어요`;
 }
 
-/** 사건의 한도 올리기 카드 최신 판이 '승인 아닌 답'으로 적용됐으면 그 답 — 접수만 된 답은 치지 않는다. 이때 ensureRaiseCard 는 새 카드를 내지 않는다. */
+/** 사건의 한도 올리기 카드 최신 판이 '승인 아닌 답'으로 적용됐으면 그 답 - 접수만 된 답은 치지 않는다. 이때 ensureRaiseCard 는 새 카드를 내지 않는다. */
 function keptStopped(app: App, inc: Incident): "reject" | "hold" | null {
   ensureApprovals(app);
   const last = one<{ status: string; answer: string | null }>(app.db, "SELECT status, answer FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 1", cardIdFor("budget-raise", inc.id));
@@ -389,7 +389,7 @@ function keptStopped(app: App, inc: Incident): "reject" | "hold" | null {
   return last.answer === "reject" || last.answer === "hold" ? last.answer : null;
 }
 
-/** 멈춤을 유지하기로 적용된 뒤의 안내 — 낼 카드가 없으니 카드로 보내지 않고 언제 풀리는지 말한다. */
+/** 멈춤을 유지하기로 적용된 뒤의 안내 - 낼 카드가 없으니 카드로 보내지 않고 언제 풀리는지 말한다. */
 function keptText(kept: "reject" | "hold", b: Budget, u: ReturnType<typeof usageOfBudget>, polite: boolean): string {
   const what = kept === "reject" ? "계속 멈춤으로" : "보류로";
   return `${what} 정해서 ${stuckTail(b, u)}${polite ? "." : ""}`;
@@ -397,7 +397,7 @@ function keptText(kept: "reject" | "hold", b: Budget, u: ReturnType<typeof usage
 
 /**
  * 사용량 모름으로 막는(멈춤) 토큰 예산을 창마다 한 번 알린다. 원장이 바뀔 때와 실제로 막을 때(정책을 나중에 만들거나 멈춤으로 바꾼 경우) 둘 다 부른다.
- * hard 사건 중에는 부르지 않는다 — 그때 '알림만으로 바꾸기'는 막혀 있고, 안내는 hard 알림이 한다.
+ * hard 사건 중에는 부르지 않는다 - 그때 '알림만으로 바꾸기'는 막혀 있고, 안내는 hard 알림이 한다.
  */
 function notifyUnknownUsage(app: App, b: Budget, u: ReturnType<typeof usageOfBudget>): void {
   notify(app, {
@@ -431,7 +431,7 @@ function hardReached(app: App, b: Budget, u: ReturnType<typeof usageOfBudget>, n
 }
 
 /**
- * 예산 알림이 알린 상태가 지금도 그런가(ORB-324) — 홈 '막힘'이 이미 풀린 사건(카드 적용·원장 보정·창 넘어감·정책 지움)을 세지 않게.
+ * 예산 알림이 알린 상태가 지금도 그런가(ORB-324) - 홈 '막힘'이 이미 풀린 사건(카드 적용·원장 보정·창 넘어감·정책 지움)을 세지 않게.
  * 정책이 없거나 창이 지났으면 아니다 · hard 는 그 사건이 아직 열려 있을 때만 · soft 는 그 창의 경고 사건이 열려 있을 때만. 모양을 모르는 키는 그렇다고 본다(숨기지 않는다).
  */
 export function budgetNoticeLive(app: App, dedupeKey: string | null, now: Date): boolean {
@@ -443,7 +443,7 @@ export function budgetNoticeLive(app: App, dedupeKey: string | null, now: Date):
   if (br === undefined) return false; // GUARD:orb324-budget-gone
   if (wk !== windowKey(toBudget(br).window, now)) return false;
   if (what === "hard") return incidentId === undefined || one(app.db, "SELECT 1 FROM budget_incidents WHERE id = ? AND resolved_at IS NULL", incidentId) !== undefined; // GUARD:orb324-hard-open
-  // soft·넘음·가격 모름·사용량 모름은 같은 창에서 정책을 바꿔도(무제한·한도 올림) 사건이 닫히지 않는다 — 지금 정책과 사용량으로 다시 본다(ORB-324 Codex r1·r2)
+  // soft·넘음·가격 모름·사용량 모름은 같은 창에서 정책을 바꿔도(무제한·한도 올림) 사건이 닫히지 않는다 - 지금 정책과 사용량으로 다시 본다(ORB-324 Codex r1·r2)
   const b = toBudget(br);
   if (b.unlimited) return false;
   const u = usageOfBudget(app, b, now);
@@ -454,7 +454,7 @@ export function budgetNoticeLive(app: App, dedupeKey: string | null, now: Date):
   return true;
 }
 
-/** 원장이 바뀐 뒤 한 정책을 다시 본다 — soft 알림 · hard 사건(멈춤 정책) 또는 긴급 알림(알림만 정책) · usd 정책의 가격 모름 경고. */
+/** 원장이 바뀐 뒤 한 정책을 다시 본다 - soft 알림 · hard 사건(멈춤 정책) 또는 긴급 알림(알림만 정책) · usd 정책의 가격 모름 경고. */
 export function evaluateBudget(app: App, b: Budget, now: Date): void {
   if (b.unlimited) return;
   const u = usageOfBudget(app, b, now);
@@ -514,7 +514,7 @@ export function settleRun(app: App, runId: string): CostEvent | null {
 }
 
 /**
- * 원장 보정(ORB-223) 뒤 지금 창의 열린 hard 사건을 다시 본다 — 잘못 센 사용량(두뇌 없는 관측 run)으로 열린 사건이 보정 뒤에도 막지 않게.
+ * 원장 보정(ORB-223) 뒤 지금 창의 열린 hard 사건을 다시 본다 - 잘못 센 사용량(두뇌 없는 관측 run)으로 열린 사건이 보정 뒤에도 막지 않게.
  * 고친 사용량이 한도 아래이고 모르는 값이 없을 때만 'ledger-fix' 로 푼다. 사람이 카드로 계속 멈춤·보류를 정한 사건은 그대로 둔다.
  */
 export function resolveAfterRepair(app: App, now: Date): number {
@@ -543,7 +543,7 @@ export function resolveAfterRepair(app: App, now: Date): number {
   return n + resolveSoftAfterRepair(app, now);
 }
 /**
- * soft(경고) 사건도 보정으로 풀린다(ORB-230) — 바로잡은 사용량이 경고 기준 아래이고 모르는 값이 없을 때만. 입장에는 영향 없음(표시만), 알림 없음.
+ * soft(경고) 사건도 보정으로 풀린다(ORB-230) - 바로잡은 사용량이 경고 기준 아래이고 모르는 값이 없을 때만. 입장에는 영향 없음(표시만), 알림 없음.
  * 보정 직후와, 이미 보정이 끝난 DB 를 처음 열 때(원장 확인) 부른다.
  */
 export function resolveSoftAfterRepair(app: App, now: Date): number {
@@ -563,8 +563,8 @@ export function resolveSoftAfterRepair(app: App, now: Date): number {
   return n;
 }
 onLedgerRepaired((app) => { resolveAfterRepair(app, app.now()); });
-// 이미 보정된 DB 를 처음 열 때도 hard 까지 다시 본다(Codex 묶음 C1 r2) — 보기가 바뀌어(옛 배포 줄의 걸린 시간 0) 새 보정 줄 없이 사용량이 줄 수 있다.
-// 창 안의 사용량은 보정으로만 줄어든다(원장은 덧붙이기만) — 지금 사용량이 한도 아래인데 열린 hard 는 잘못 센 사용량으로 열린 것이다.
+// 이미 보정된 DB 를 처음 열 때도 hard 까지 다시 본다(Codex 묶음 C1 r2) - 보기가 바뀌어(옛 배포 줄의 걸린 시간 0) 새 보정 줄 없이 사용량이 줄 수 있다.
+// 창 안의 사용량은 보정으로만 줄어든다(원장은 덧붙이기만) - 지금 사용량이 한도 아래인데 열린 hard 는 잘못 센 사용량으로 열린 것이다.
 onLedgerChecked((app) => { resolveAfterRepair(app, app.now()); });
 
 /** 창이 지난 열린 사건을 푼다(정책이 지워졌으면 그 사건도). hard 가 풀리면 알린다. */
@@ -580,7 +580,7 @@ export function rollWindows(app: App, now: Date): number {
     n++;
     audit(app, "system", "budget.resolve", inc.budgetId, { incidentId: inc.id, why: b === null ? "deleted" : "window" });
     if (b !== null && inc.level === "hard") {
-      // 한도 0 은 새 창에서도 0 ≥ 0 이라 다시 멈춘다 — "풀렸어요"라고 하지 않는다.
+      // 한도 0 은 새 창에서도 0 ≥ 0 이라 다시 멈춘다 - "풀렸어요"라고 하지 않는다.
       notify(app, {
         projectId: scopeProjectId(app, b),
         kind: "budget",
@@ -601,11 +601,11 @@ export function rollWindows(app: App, now: Date): number {
 const no = (code: string, reason: string): Admission => ({ ok: false, code, reason });
 
 /**
- * 예산 입장 검사(두뇌를 부르는 일 — 위임·리뷰). 순서: ① 미설정 ② hard(닿음·열린 사건) ③ 가격 모름(usd) ④ 사용량 모름(tokens) ⑤ 동시 입장(runs 예약·미정산).
+ * 예산 입장 검사(두뇌를 부르는 일 - 위임·리뷰). 순서: ① 미설정 ② hard(닿음·열린 사건) ③ 가격 모름(usd) ④ 사용량 모름(tokens) ⑤ 동시 입장(runs 예약·미정산).
  * 무제한 정책은 스스로 막지 않지만, 같은 범위의 다른 한도 정책은 그대로 본다. hardStop 이 꺼진 정책은 알림만 한다.
  */
 export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
-  // 배포는 두뇌 실행이 아니다 — 두뇌 예산 입장에서 뺀다(ORB-235, D-012·D-025 2026-11-15 변경). 배포는 ESTOP·진행 중 배포 잠금·적용된 카드 1장 = 요청 1번만 본다.
+  // 배포는 두뇌 실행이 아니다 - 두뇌 예산 입장에서 뺀다(ORB-235, D-012·D-025 2026-11-15 변경). 배포는 ESTOP·진행 중 배포 잠금·적용된 카드 1장 = 요청 1번만 본다.
   if (r.kind !== "delegate" && r.kind !== "review" && r.kind !== "orb-look" && !r.kind.startsWith("observe")) return { ok: true }; // GUARD:deploy-budget
   ensureBudget(app);
   const now = app.now();
@@ -614,7 +614,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
   const gating = pols.filter((b) => !b.unlimited && b.hardStop);
   const usage = new Map(gating.map((b) => [b.id, usageOfBudget(app, b, now)]));
   const label = (b: Budget) => `${scopeName(app, b)} ${METRIC_LABEL[b.metric]} ${WINDOW_LABEL[b.window]}`;
-  // ORB-297 S06: 자동 일이 실행 횟수 한도의 마지막 자리를 쓰지 않게 — 한도 닿음 검사(사건을 여는 쪽)보다 먼저 보고, 막아도 사건을 열지 않는다.
+  // ORB-297 S06: 자동 일이 실행 횟수 한도의 마지막 자리를 쓰지 않게 - 한도 닿음 검사(사건을 여는 쪽)보다 먼저 보고, 막아도 사건을 열지 않는다.
   const leave = r.leaveRuns ?? 0;
   if (leave > 0) {
     const exclude = { runId: r.runId ?? null, workItemId: null };
@@ -628,7 +628,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
   for (const b of gating) {
     const u = usage.get(b.id) as ReturnType<typeof usageOfBudget>;
     const open = openHardNow(app, b, now);
-    // 모르는 값이 창에 있으면 카드로도 못 푼다 — 될 수 없는 길을 안내하지 않는다.
+    // 모르는 값이 창에 있으면 카드로도 못 푼다 - 될 수 없는 길을 안내하지 않는다.
     const what = unknownInWindow(b, u);
     const stuck = what === null ? null : `${what}을 모르는 run 이 이번 집계 기간에 있어 지금은 한도를 올리는 카드도 적용되지 않아요 - ${stuckTail(b, u)}`;
     if (open !== null) {
@@ -644,7 +644,7 @@ export function budgetAdmission(app: App, r: AdmissionRequest): Admission {
   for (const b of gating) {
     if (b.metric === "usd" && (usage.get(b.id)?.unpriced ?? 0) > 0) return no("BUDGET_UNPRICED", `가격 모르는 사용량이 있어 금액 예산을 셀 수 없어요(${label(b)}) - 0원으로 치지 않아요`);
   }
-  // 사용량 모름은 기다려도 풀리지 않는다 — 원장에 이미 들어간 모르는 값이라, 창이 끝나야 지나간다.
+  // 사용량 모름은 기다려도 풀리지 않는다 - 원장에 이미 들어간 모르는 값이라, 창이 끝나야 지나간다.
   for (const b of gating) {
     const u = usage.get(b.id) as ReturnType<typeof usageOfBudget>;
     if (b.metric === "tokens" && u.unknownUsage > 0) {
@@ -709,16 +709,16 @@ export function raiseStaleReason(app: App, a: Approval): string | null {
 
 registerApprovalKind("budget-raise", {
   label: "예산 한도 올리고 재개",
-  // 한도는 예산 설정이다 — 정책 API 처럼 프로젝트 예산은 그 프로젝트 owner, 전체 예산은 전체 owner 만 답한다.
+  // 한도는 예산 설정이다 - 정책 API 처럼 프로젝트 예산은 그 프로젝트 owner, 전체 예산은 전체 owner 만 답한다.
   answerBy: "manage",
   staleReason: raiseStaleReason,
   apply: (app, a, actor) => {
     const p = raisePayload(a) as RaisePayload;
     const b = getBudget(app, p.budgetId);
     const at = app.now().toISOString();
-    // 정책 version 이 같을 때만 바꾼다(낡음 판정과 같은 덩어리 안 — 그 사이 다른 쓰기가 끼지 못한다).
+    // 정책 version 이 같을 때만 바꾼다(낡음 판정과 같은 덩어리 안 - 그 사이 다른 쓰기가 끼지 못한다).
     if (run(app.db, "UPDATE budgets SET lim = ?, version = version + 1, updated_at = ? WHERE id = ? AND version = ?", p.newLimit, at, b.id, p.budgetVersion) !== 1) throw new Error("예산 정책이 그 사이 바뀌었어요");
-    // 이 사건 하나만 푼다 — 같은 예산의 soft 사건·다른 예산·ESTOP 의 멈춤은 그대로다.
+    // 이 사건 하나만 푼다 - 같은 예산의 soft 사건·다른 예산·ESTOP 의 멈춤은 그대로다.
     run(app.db, "UPDATE budget_incidents SET resolved_at = ?, resolved_by = ?, resolution = 'raised', approval_id = ? WHERE id = ? AND resolved_at IS NULL", at, actor, a.id, p.incidentId);
     audit(app, actor, "budget.raise", b.id, { from: b.limit, to: p.newLimit, incidentId: p.incidentId, approvalId: a.id });
     app.bus.emit("budget", { id: b.id, projectId: scopeProjectId(app, b) ?? undefined });
@@ -794,7 +794,7 @@ export function budgetView(app: App, b: Budget, now: Date): BudgetView {
 
 export type IncidentView = Incident & { scopeName: string; metric: BudgetMetric | null; window: BudgetWindow | null; approvalStatus: string | null };
 
-/** 예산 화면 한 묶음 — 정책별 사용·남은 양·상태·열린 사건, 최근 사건, 이번 달(UTC) 두뇌별·프로젝트별 합계, 미설정 범위. */
+/** 예산 화면 한 묶음 - 정책별 사용·남은 양·상태·열린 사건, 최근 사건, 이번 달(UTC) 두뇌별·프로젝트별 합계, 미설정 범위. */
 export function budgetOverview(app: App) {
   ensureBudget(app);
   const now = app.now();
@@ -828,7 +828,7 @@ export function budgetOverview(app: App) {
     incidents,
     unset: { global: !hasGlobal, projects: unsetProjects },
     unsettledRuns: unsettledRuns(app, { scope: "global", scopeId: null }).length,
-    // 배포는 두뇌 예산에 세지 않는다(ORB-235) — 이번 달 배포 요청 수는 참고로만 보인다.
+    // 배포는 두뇌 예산에 세지 않는다(ORB-235) - 이번 달 배포 요청 수는 참고로만 보인다.
     deploys: { month: one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM runs WHERE (CASE WHEN json_valid(refs) THEN json_extract(refs, '$.deploy') END) = 1 AND started_at >= ? AND started_at < ?", month.start, month.end)?.n ?? 0 },
     totals: { month: usageSum(app, { scope: "global", scopeId: null }, month.start, month.end), byBrain: usageBy(app, "brain", month.start, month.end), byProject },
   };
@@ -838,19 +838,19 @@ export function budgetOverview(app: App) {
 
 registerAdmission("budget", budgetAdmission);
 
-// run 이 끝나면 원장에 한 줄. 여기서 던져도 run 결과는 바뀌지 않는다(emitRunEnded 가 삼킨다) — 그 run 은 미정산으로 남아 입장을 막고, 틱이 다시 적는다.
+// run 이 끝나면 원장에 한 줄. 여기서 던져도 run 결과는 바뀌지 않는다(emitRunEnded 가 삼킨다) - 그 run 은 미정산으로 남아 입장을 막고, 틱이 다시 적는다.
 onRunEnded("budget", (app, e) => {
   settleRun(app, e.runId);
 });
 
-// 틱: 원장에 못 들어간 run 을 다시 적고, 창이 넘어간 사건을 푼다(무비용 — DB 만 본다).
+// 틱: 원장에 못 들어간 run 을 다시 적고, 창이 넘어간 사건을 푼다(무비용 - DB 만 본다).
 registerTickTask("budget", (app, now) => {
   ensureBudget(app);
   for (const id of missingCostRuns(app)) {
     try {
       settleRun(app, id);
     } catch {
-      /* 다음 틱에 다시 — 그동안 미정산으로 남아 입장을 막는다 */
+      /* 다음 틱에 다시 - 그동안 미정산으로 남아 입장을 막는다 */
     }
   }
   rollWindows(app, now);

@@ -1,9 +1,9 @@
-// 시험용 두뇌 — 실제 모델 없이 정해진 시나리오대로 움직인다(시험·데모·UAT 용). 화면에는 늘 "시험용"으로 보인다.
+// 시험용 두뇌 - 실제 모델 없이 정해진 시나리오대로 움직인다(시험·데모·UAT 용). 화면에는 늘 "시험용"으로 보인다.
 // options.scenario: ok(답만) · edit(파일 고침) · fail(실패) · hang(무활동) · truncate(최종 결과 없음) · slow(지연 뒤 완료)
-//   · deny(쓰기를 시도했다가 거부당하고 아무것도 쓰지 않음 — 읽기 전용 확인 시험용)
+//   · deny(쓰기를 시도했다가 거부당하고 아무것도 쓰지 않음 - 읽기 전용 확인 시험용)
 //   · steps(정해진 간격으로 읽기 신호, options.intervalMs · options.steps)
-// options.edits: [{path, content}] — 작업공간 안 상대 경로만. options.usdPerRun: 비용(예산 시험용, 기본 0.01).
-// options.reply: 완료 때 낼 최종 글(정해진 답이 필요한 시험 — 스킬 요약·만들기 등, 512KB 까지). 없으면 기본 문장.
+// options.edits: [{path, content}] - 작업공간 안 상대 경로만. options.usdPerRun: 비용(예산 시험용, 기본 0.01).
+// options.reply: 완료 때 낼 최종 글(정해진 답이 필요한 시험 - 스킬 요약·만들기 등, 512KB 까지). 없으면 기본 문장.
 // options.replies: 지시문 안의 표식 → 고정 답. 첫 일치 항목을 쓰며, 없으면 reply 로 돌아간다.
 import { existsSync, lstatSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
@@ -22,7 +22,7 @@ const sleep = (ms: number, signal?: AbortSignal): Promise<boolean> =>
     signal?.addEventListener("abort", abort, { once: true });
   });
 
-/** `.git` 을 가리킬 수 있는 칸인가 — Windows 는 대소문자(`.GIT`)·끝 점/공백(`.git.`)·8.3 짧은 이름(`GIT~1`)도 같은 곳이다. */
+/** `.git` 을 가리킬 수 있는 칸인가 - Windows 는 대소문자(`.GIT`)·끝 점/공백(`.git.`)·8.3 짧은 이름(`GIT~1`)도 같은 곳이다. */
 const gitAlias = (part: string): boolean => part.replace(/[. ]+$/, "").toLowerCase() === ".git" || /~\d/.test(part);
 
 /** 작업공간 밖을 가리키는 경로는 거절한다. 글자뿐 아니라 실제 경로(링크·junction 을 따라간 곳)로도 본다. */
@@ -56,7 +56,7 @@ export function insideWorkspace(cwd: string, rel: string): string | null {
     try {
       st = lstatSync(p);
     } catch {
-      break; // 여기부터 없다 — 새로 만든다
+      break; // 여기부터 없다 - 새로 만든다
     }
     const last = i === parts.length - 1;
     if (st.isSymbolicLink()) return null;
@@ -128,7 +128,7 @@ export const fakeAdapter: BrainAdapter = {
       return { ...emptyRun("completed", ""), error: null, exitCode: 0, finalText: text, events: 2 + 2 * targets.length, providerStopped: true, model: "fake", log: `fake scenario=deny\n${text}\n`, usage: { in: 120, out: 30, cacheRead: 0, cacheWrite: 0 }, usageComplete: true, cost: { usd, status: "estimated" }, ...(denials.length > 0 && targets.length > 0 ? { denials } : {}) };
     }
     const changed: string[] = [];
-    // 읽기 전용 프로필은 쓰지 않는다 — 쓰라는 시나리오면 완료로 치지 않는다(fail-closed).
+    // 읽기 전용 프로필은 쓰지 않는다 - 쓰라는 시나리오면 완료로 치지 않는다(fail-closed).
     if (scenario === "edit" && readOnly) return { ...emptyRun("failed", "읽기 전용 모델이 파일 쓰기 시나리오를 받았어요"), providerStopped: true };
     if (scenario === "edit") {
       const edits = Array.isArray(p.options.edits) ? (p.options.edits as { path: string; content: string }[]) : [{ path: "ORBIT_FAKE.md", content: `# 시험용 모델이 쓴 파일\n\n${task.prompt.slice(0, 200)}\n` }];
@@ -141,7 +141,7 @@ export const fakeAdapter: BrainAdapter = {
         task.onEvent?.({ kind: "tool", text: `write ${e.path}`, at: now(), activityTool: activityTool("Write", e.path) });
       }
     }
-    // ORB-133: 지시문 표식별 고정 답 — 실제 모델 없이 만들기·시험·채점 시나리오를 재현한다.
+    // ORB-133: 지시문 표식별 고정 답 - 실제 모델 없이 만들기·시험·채점 시나리오를 재현한다.
     const replies = typeof p.options.replies === "object" && p.options.replies !== null ? p.options.replies as Record<string, unknown> : {};
     const matched = Object.entries(replies).find(([marker]) => task.prompt.includes(marker))?.[1];
     const answer = typeof matched === "string" ? matched : p.options.reply;

@@ -1,8 +1,8 @@
-// 로컬 웹 서버 — 127.0.0.1 에만 뜬다. 막는 것:
+// 로컬 웹 서버 - 127.0.0.1 에만 뜬다. 막는 것:
 //  · 루프백이 아닌 상대(실제 소켓 주소) · 허용하지 않은 Host(DNS rebinding) · 세션 없는 API(401)
 //  · 변경 요청의 CSRF 토큰 불일치·다른 Origin·교차 사이트 요청(403) · JSON 이 아닌 변경 요청 본문(415)
 //  · 외부 자원(CSP default-src 'self') · 화면 끼워 넣기(frame-ancestors 'none')
-//  · 문자열을 HTML·스크립트로 넣는 화면 코드(Trusted Types 'none' — innerHTML·document.write 대입이 브라우저에서 막힌다. eval·Function 은 'unsafe-eval' 없음으로 막힌다)
+//  · 문자열을 HTML·스크립트로 넣는 화면 코드(Trusted Types 'none' - innerHTML·document.write 대입이 브라우저에서 막힌다. eval·Function 은 'unsafe-eval' 없음으로 막힌다)
 // 정적 화면(web/)은 데이터가 없어 세션 없이 내주고, 데이터는 전부 /api 로 세션을 거쳐 읽는다.
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
@@ -91,7 +91,7 @@ function readBody(req: IncomingMessage): Promise<string> {
 }
 
 /**
- * 정적 파일의 뿌리 — 기본은 꾸러미의 web/ 하나다. startWeb 의 webDir 은 시험이 진짜 web/ 에 파일을 쓰지 않고 임시 폴더로
+ * 정적 파일의 뿌리 - 기본은 꾸러미의 web/ 하나다. startWeb 의 webDir 은 시험이 진짜 web/ 에 파일을 쓰지 않고 임시 폴더로
  * 캐시·ETag 를 재려고 둔 자리다(CLI·설정·환경변수로는 바꿀 수 없다). 경로 확인은 어느 뿌리든 같다. 실제 경로는 처음 쓸 때 한 번 푼다.
  */
 type StaticRoot = { dir: string; assets: string; real: () => string };
@@ -134,7 +134,7 @@ function serveStatic(root: StaticRoot, req: IncomingMessage, res: ServerResponse
   const key = cache === IMMUTABLE ? `${real}\n${st.size}\n${st.mtimeMs}` : null;
   let raw: Buffer | null = null;
   const bytes = (): Buffer => (raw ??= readFileSync(real));
-  // index.html 등 html 은 늘 새로(no-store) — 검증값도 주지 않는다. 그 밖은 ETag 로 바뀌지 않았으면 본문 없이 304(ORB-369).
+  // index.html 등 html 은 늘 새로(no-store) - 검증값도 주지 않는다. 그 밖은 ETag 로 바뀌지 않았으면 본문 없이 304(ORB-369).
   if (ext !== ".html") head.ETag = etagOf(key, bytes);
   if (COMPRESSIBLE.has(ext)) head.Vary = "Accept-Encoding";
   if (head.ETag !== undefined && etagMatches(req.headers["if-none-match"], String(head.ETag))) {
@@ -151,15 +151,15 @@ function serveStatic(root: StaticRoot, req: IncomingMessage, res: ServerResponse
   res.end(body);
 }
 
-// ── 정적 파일 캐시·압축(ORB-369) — 새로 고칠 때마다 1.75MB 를 통째로 다시 받던 것 ──
-/** vite 가 이름에 내용 해시를 넣은 파일(web/assets/name-<8자>.js 등) — 내용이 바뀌면 이름도 바뀐다. */
+// ── 정적 파일 캐시·압축(ORB-369) - 새로 고칠 때마다 1.75MB 를 통째로 다시 받던 것 ──
+/** vite 가 이름에 내용 해시를 넣은 파일(web/assets/name-<8자>.js 등) - 내용이 바뀌면 이름도 바뀐다. */
 const HASHED = /-[A-Za-z0-9_-]{8}\.[A-Za-z0-9]+$/;
 const IMMUTABLE = "public, max-age=31536000, immutable";
 const cacheOf = (root: StaticRoot, target: string, ext: string): string =>
   ext === ".html" ? "no-store" : target.startsWith(root.assets) && HASHED.test(target.slice(root.assets.length)) ? IMMUTABLE : "no-cache";
 
 /**
- * ETag 는 내용 해시로 — npm pack 은 모든 파일의 수정 시각을 같은 고정값으로 넣어서, 크기+시각만으로는 같은 크기로 바뀐
+ * ETag 는 내용 해시로 - npm pack 은 모든 파일의 수정 시각을 같은 고정값으로 넣어서, 크기+시각만으로는 같은 크기로 바뀐
  * theme-init.js 같은 파일이 옛 판으로 304 를 받는다. 이름에 내용 해시가 든 파일만 한 번 계산해 둔다(개수 상한을 넘으면 비운다).
  */
 const ETAG_MAX = 4096;
@@ -200,7 +200,7 @@ export function acceptsGzip(header: string | undefined): boolean {
   return star ?? false;
 }
 
-/** 눌린 결과는 이름에 내용 해시가 든 파일만 한 번 만들어 둔다 — 총량 상한을 넘으면 오래된 것부터 버린다. 경로 확인은 매번 위에서 다시 한다. */
+/** 눌린 결과는 이름에 내용 해시가 든 파일만 한 번 만들어 둔다 - 총량 상한을 넘으면 오래된 것부터 버린다. 경로 확인은 매번 위에서 다시 한다. */
 const GZIP_CACHE_MAX = 16 * 1024 * 1024;
 const gzCache = new Map<string, Buffer>();
 let gzBytes = 0;
@@ -220,12 +220,12 @@ function gzipOf(key: string | null, raw: Buffer): Buffer {
   return z;
 }
 
-/** 화면 빌드(web/index.html)가 없을 때의 쓴 링크 안내 — 해요체 평문 한 줄(인라인 스타일·스크립트 없음, CSP 그대로). */
+/** 화면 빌드(web/index.html)가 없을 때의 쓴 링크 안내 - 해요체 평문 한 줄(인라인 스타일·스크립트 없음, CSP 그대로). */
 export const USED_LINK_FALLBACK =
   "<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>Orbit</title><p>이 링크는 이미 썼거나 맞지 않아요. 터미널에서 <code>npx orbit open</code> 으로 새 링크를 받아 주세요.</p>";
 
 /**
- * 쓴(틀린·지난) 로그인 링크 — 401 그대로, 본문은 앱 화면(index.html)이라 같은 CSS·다크·해요체로 안내한다(ORB-258).
+ * 쓴(틀린·지난) 로그인 링크 - 401 그대로, 본문은 앱 화면(index.html)이라 같은 CSS·다크·해요체로 안내한다(ORB-258).
  * 화면(main.tsx)이 /login 경로를 보고 '이미 쓴 링크' 안내를 그리고 주소의 링크 값을 지운다. 쿠키는 주지 않는다. 링크 값은 본문·로그 어디에도 넣지 않는다.
  */
 function sendUsedLink(root: StaticRoot, res: ServerResponse): void {
@@ -297,8 +297,8 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
       sendJson(res, 401, { error: { code: "UNAUTHENTICATED", message: "로그인이 필요해요 - 터미널에서 npx orbit open 으로 새 링크를 받아 주세요" } });
       return;
     }
-    // 이 응답을 누구 기준으로 만들었는지(ORB-276) — 같은 브라우저의 다른 탭이 다시 로그인하면 옛 탭의 읽기가 새 사람으로 나간다.
-    // 화면은 이 탭 사람 것이 아니면 띠를 먼저 띄우고 결과(권한 값·403)를 버린다 — 적던 폼이 지워지지 않게. 사람 id 만, 비밀 값 없음.
+    // 이 응답을 누구 기준으로 만들었는지(ORB-276) - 같은 브라우저의 다른 탭이 다시 로그인하면 옛 탭의 읽기가 새 사람으로 나간다.
+    // 화면은 이 탭 사람 것이 아니면 띠를 먼저 띄우고 결과(권한 값·403)를 버린다 - 적던 폼이 지워지지 않게. 사람 id 만, 비밀 값 없음.
     res.setHeader("X-Orbit-Person", encodeURIComponent(session.personId));
 
     if (url.pathname === "/api/events" && method === "GET") {
@@ -315,7 +315,7 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
       const site = req.headers["sec-fetch-site"];
       if (site !== undefined && site !== "same-origin" && site !== "none") return sendJson(res, 403, { error: { code: "FORBIDDEN", message: "교차 사이트 요청" } });
       const csrf = req.headers[CSRF_HEADER];
-      // CSRF 불일치는 거의 늘 "같은 브라우저의 다른 탭에서 다시 로그인해 쿠키가 바뀐 옛 탭"이다(ORB-245) — 화면이 알아보게 따로 코드를 주고, 값·용어는 싣지 않는다.
+      // CSRF 불일치는 거의 늘 "같은 브라우저의 다른 탭에서 다시 로그인해 쿠키가 바뀐 옛 탭"이다(ORB-245) - 화면이 알아보게 따로 코드를 주고, 값·용어는 싣지 않는다.
       if (typeof csrf !== "string" || !sameSecret(csrf, session.csrf)) return sendJson(res, 403, { error: { code: "SESSION_CHANGED", message: SESSION_CHANGED_TEXT } });
       if (!(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) return sendJson(res, 415, { error: { code: "BAD_INPUT", message: "본문은 JSON 이어야 해요" } });
     }
@@ -334,7 +334,7 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
         }
       }
       const person = getPerson(app, session.personId);
-      // 보기만 하는 사람(viewer)은 아무것도 바꾸지 못한다 — 저장소 승인·에이전트·일감·답 모두.
+      // 보기만 하는 사람(viewer)은 아무것도 바꾸지 못한다 - 저장소 승인·에이전트·일감·답 모두.
       if (mutating && person.role === "viewer") throw new OrbitError("FORBIDDEN", "보기만 할 수 있는 계정이에요");
       const assertSessionLive = (): void => {
         const live = sessions.get(session.sid);
@@ -407,13 +407,13 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
   });
 }
 
-/** SSE — events 표를 seq 순서로 흘린다. Last-Event-ID 가 있으면 그 다음부터(놓친 것 다시). 1초마다 다른 프로세스의 기록도 읽는다. */
+/** SSE - events 표를 seq 순서로 흘린다. Last-Event-ID 가 있으면 그 다음부터(놓친 것 다시). 1초마다 다른 프로세스의 기록도 읽는다. */
 function streamEvents(app: App, req: IncomingMessage, res: ServerResponse, personId: string, sessionLive: () => boolean): () => void {
   res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive" });
   res.write("retry: 3000\n\n");
   const last = Number(req.headers["last-event-id"] ?? NaN);
   let seq = Number.isInteger(last) && last >= 0 ? last : app.bus.lastSeq();
-  // 지금 위치를 먼저 알린다 — 데이터 없는 id 줄도 브라우저의 마지막 id 가 된다(HTML SSE 처리 규칙). 아무 변경도 받기 전에 끊겨도
+  // 지금 위치를 먼저 알린다 - 데이터 없는 id 줄도 브라우저의 마지막 id 가 된다(HTML SSE 처리 규칙). 아무 변경도 받기 전에 끊겨도
   // 다시 붙을 때 Last-Event-ID 로 이 위치부터 놓친 변경을 받는다(#65, UAT24 실측: 없으면 "지금"부터 흘려 끊긴 동안의 변경을 놓쳤다).
   res.write(`id: ${seq}\n\n`);
   let off = (): void => {};
@@ -427,7 +427,7 @@ function streamEvents(app: App, req: IncomingMessage, res: ServerResponse, perso
     clearInterval(ping);
     res.end();
   };
-  // DB 가 닫힌 뒤(데몬 종료 중)에 도는 폴링이 프로세스를 죽이지 않게 — 읽지 못하면 이 흐름만 끝낸다(브라우저는 retry 로 다시 붙는다).
+  // DB 가 닫힌 뒤(데몬 종료 중)에 도는 폴링이 프로세스를 죽이지 않게 - 읽지 못하면 이 흐름만 끝낸다(브라우저는 retry 로 다시 붙는다).
   const flush = (): void => {
     if (stopped) return;
     try {

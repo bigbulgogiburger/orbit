@@ -1,6 +1,6 @@
-// 위임 API 시험(HTTP) — POST /api/work/:id/delegate · POST /api/runs/:id/cancel · GET /api/runs/:id · GET /api/work/:id/runs.
+// 위임 API 시험(HTTP) - POST /api/work/:id/delegate · POST /api/runs/:id/cancel · GET /api/runs/:id · GET /api/work/:id/runs.
 // 막혀야 하는 것(reject:): viewer·결정 권한 없는 사람의 맡기기·멈추기(403, run 없음), 이상한 입력(400), 본 뒤 바뀐 일감(409), 끝난 run 멈추기(409).
-// 실제 입장 검사(예산 — 미설정은 통과가 아니다, D-025)가 붙어 있으므로 세계마다 "무제한" 을 명시한 전체 예산을 깐다. 사람이 시킨 일이라 ESTOP·무인 조건은 걸리지 않는다.
+// 실제 입장 검사(예산 - 미설정은 통과가 아니다, D-025)가 붙어 있으므로 세계마다 "무제한" 을 명시한 전체 예산을 깐다. 사람이 시킨 일이라 ESTOP·무인 조건은 걸리지 않는다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { createBudget } from "../../src/budget/budget.ts";
@@ -104,7 +104,7 @@ test("reject: 다른 프로젝트의 owner·구성원 아닌 approver 는 위임
   const otherProject = createProject(app, { name: "다른 프로젝트" }, "test");
   setMember(app, otherProject.id, otherOwner.id, "owner", "test");
   const outsider = addPerson(app, { name: "구성원아닌승인자", role: "approver" }, "test");
-  // 멈추기 대상 — 이 프로젝트의 도는 run(이 데몬 것이 아니어도 권한 검사가 먼저다)
+  // 멈추기 대상 - 이 프로젝트의 도는 run(이 데몬 것이 아니어도 권한 검사가 먼저다)
   const running = startRun(app, { kind: "delegate", projectId: project.id, workItemId: work.id });
   for (const p of [otherOwner, outsider]) {
     const c = client(ws, await login(app, ws, p.id));

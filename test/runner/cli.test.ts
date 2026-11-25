@@ -57,7 +57,7 @@ test("명령 묶음 도움말(<명령> --help·help·-h)은 0 이고 그 묶음 
     [["up", "--help"], /orbit up \[--port/, /orbit down/],
     [["work", "--help"], /orbit work move[\s\S]*orbit work delegate/, /orbit goal/],
     [["tracker", "add", "--help"], /orbit tracker add gitlab[\s\S]*--allow-plain-http/, /orbit channel/],
-    // 등록부의 "<묶음>-<하위>" 별칭(work-delegate)은 사용법에 "work delegate" 로 적혀 있다 — help·-h 가 위임 처리기로 넘어가지 않게(#42 Codex r8).
+    // 등록부의 "<묶음>-<하위>" 별칭(work-delegate)은 사용법에 "work delegate" 로 적혀 있다 - help·-h 가 위임 처리기로 넘어가지 않게(#42 Codex r8).
     [["work-delegate", "--help"], /orbit work delegate/, /orbit work move/],
     [["work-delegate", "help"], /orbit work delegate/, /orbit work move/],
     [["work-delegate", "-h"], /orbit work delegate/, /orbit work move/],

@@ -1,6 +1,6 @@
-// 두뇌 칸 규격 — claude-code·codex·orbit(자체)·fake 가 모두 이 모양으로 꽂힌다.
+// 두뇌 칸 규격 - claude-code·codex·orbit(자체)·fake 가 모두 이 모양으로 꽂힌다.
 // 불변식: 최종 결과 이벤트가 없거나 스트림이 잘리면 "unparseable", 완료가 아니거나 공급자가 멈췄는지 모르면 그 일은 HOLD.
-// 두뇌가 낸 글은 자료일 뿐이다 — 실행하지 않고, 비용·세션은 구조 이벤트에서만 읽는다(자연어에서 긁지 않는다).
+// 두뇌가 낸 글은 자료일 뿐이다 - 실행하지 않고, 비용·세션은 구조 이벤트에서만 읽는다(자연어에서 긁지 않는다).
 import type { CostStatus, Usage } from "../org/runs.ts";
 import type { ActivityTool } from "./activity.ts";
 
@@ -28,7 +28,7 @@ export type BrainProfile = {
   windowsSandbox?: WindowsSandbox;
   /** 실행 파일(기본: 종류별 이름). 안전 문자만. */
   cli: string | null;
-  /** 두뇌 자식 프로세스에 넘길 환경변수 이름(값은 기록하지 않는다). 기본 0개 — 기본 허용 목록(PATH 등)만 간다. */
+  /** 두뇌 자식 프로세스에 넘길 환경변수 이름(값은 기록하지 않는다). 기본 0개 - 기본 허용 목록(PATH 등)만 간다. */
   envAllow: string[];
   auth?: BrainAuth;
   /** 지원 종료된 옛 종류는 표시·삭제만 허락한다. */
@@ -66,7 +66,7 @@ export type BrainTask = {
   onEvent?: (e: BrainEvent) => void;
   /** 판정 전용 원문. 저장·표시하지 않고 판정 뒤 버린다. 표시 이벤트는 증거로 쓰지 않는다. */
   onEvidence?: (e: BrainEvidence) => void;
-  /** 도구 호출의 구조 원문(이름 + 자르지 않은 입력, ORB-198 R1). 판정 전용 — 저장·표시·감사하지 않고 판정 뒤 버린다. 지금은 claude 만 낸다. */
+  /** 도구 호출의 구조 원문(이름 + 자르지 않은 입력, ORB-198 R1). 판정 전용 - 저장·표시·감사하지 않고 판정 뒤 버린다. 지금은 claude 만 낸다. */
   onToolUse?: (t: { name: string; input: unknown }) => void;
   /** 최종 답의 판정 전용 원문. 저장·표시하지 않고 형식·비밀 검증 뒤 버린다. */
   onFinalText?: (rawText: string) => void;
@@ -94,12 +94,12 @@ export type BrainRun = {
   sessionKey: string | null;
   model: string | null;
   error: string | null;
-  /** 실패의 갈래(있을 때만) — auth(키·권한) · bad_request(요청이 틀림) · transient(일시 오류 — 다시 해 볼 만함). 재시도 판단용. */
+  /** 실패의 갈래(있을 때만) - auth(키·권한) · bad_request(요청이 틀림) · transient(일시 오류 - 다시 해 볼 만함). 재시도 판단용. */
   errorFamily?: "auth" | "bad_request" | "transient" | null;
-  /** 가린(비밀 제거) 원문 로그 — 영수증 옆에 남긴다. */
+  /** 가린(비밀 제거) 원문 로그 - 영수증 옆에 남긴다. */
   log: string;
   /**
-   * 권한 거부(ORB-200) — 읽기 전용 프로필 실행에서 어댑터가 구조 거부 경로로만 센 도구별 횟수(denials.ts). 모델 글은 세지 않는다.
+   * 권한 거부(ORB-200) - 읽기 전용 프로필 실행에서 어댑터가 구조 거부 경로로만 센 도구별 횟수(denials.ts). 모델 글은 세지 않는다.
    * 없거나 빈 목록이면 거부 근거 없음. 쓰기 권한 실행의 거부는 싣지 않는다.
    */
   denials?: BrainDenial[];

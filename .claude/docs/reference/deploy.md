@@ -1,13 +1,13 @@
-# 배포 — 적용된 카드로 Jenkins 한 번 (ORB-168)
+# 배포 - 적용된 카드로 Jenkins 한 번 (ORB-168)
 
 > 참조 시점: `src/deploy/`·`src/web/api/deploy.ts`·`src/observe/deploy-tunnel.ts`·`ui/src/components/deploy.tsx` 를 고치거나, 배포 대상·금고·카드·조정·잠금 해제 흐름을 바꿀 때, `test/deploy/` 시험을 더할 때
 > 갱신 트리거: 배포 상태(`Deployment.status`)·API 길·운반(https·ssh-tunnel) 종류가 늘 때, 운반 정체(transport identity) 해시 재료가 바뀔 때, D-012 가 다시 바뀔 때
 
 ## 개요
-- 스캔 경로: `src/deploy/*.ts`(9개, 약 690줄 — `types`·`store`·`credentials`·`card`·`operations`·`jenkins`·`transport`·`service`·`index`), `src/web/api/deploy.ts`, `src/observe/deploy-tunnel.ts`, `src/core/hooks.ts`(`REQUIRED_ADMISSIONS.deploy`·`deployBudgetRevision`·`deployTunnelProvider`·`registerStartupRecovery`), `test/deploy/`(15개 — 시험 12·도우미 2·`mutations.probe.ts` + `fixtures/`), `docs/ORB-168-dev-guide.md`
-- 결정 근거: D-012(2026-11-08 변경 — Orbit 이 배포를 직접 한 번 보낸다, 사용자 승인)
+- 스캔 경로: `src/deploy/*.ts`(9개, 약 690줄 - `types`·`store`·`credentials`·`card`·`operations`·`jenkins`·`transport`·`service`·`index`), `src/web/api/deploy.ts`, `src/observe/deploy-tunnel.ts`, `src/core/hooks.ts`(`REQUIRED_ADMISSIONS.deploy`·`deployBudgetRevision`·`deployTunnelProvider`·`registerStartupRecovery`), `test/deploy/`(15개 - 시험 12·도우미 2·`mutations.probe.ts` + `fixtures/`), `docs/ORB-168-dev-guide.md`
+- 결정 근거: D-012(2026-11-08 변경 - Orbit 이 배포를 직접 한 번 보낸다, 사용자 승인)
 - 한 줄: 사람이 **적용한** 배포 카드 하나 = Jenkins job POST 한 번. 응답이 사라지면 다시 보내지 않고 `unknown`(HOLD) → GET 조회로만 맞춘다
-- 상태: `reserved → queued → running → succeeded | failed | aborted`, 그 밖 `unknown`(보냈는지 모름)·`held`. HTTP 200 도 "배포 완료"가 아니다 — 앱 검증(`appVerification`)은 따로
+- 상태: `reserved → queued → running → succeeded | failed | aborted`, 그 밖 `unknown`(보냈는지 모름)·`held`. HTTP 200 도 "배포 완료"가 아니다 - 앱 검증(`appVerification`)은 따로
 - 고지 문구 `DEPLOY_GAPS`: config.xml 밖 스크립트·의존성 내용은 확인 못 함, Jenkins·클라우드 과금은 Orbit 원장 밖
 
 ## 흐름
@@ -16,7 +16,7 @@ graph LR
   draft[대상 초안<br/>createTarget] --> secret[금고 입력<br/>deploy/id/username·token]
   secret --> verify[대상 확인<br/>config.xml · ExtendedRead]
   verify --> card[카드 발급<br/>requestCard · commit/tree 고정]
-  card --> apply[사람이 적용<br/>execute — 원장 확정 뒤 POST 1번]
+  card --> apply[사람이 적용<br/>execute - 원장 확정 뒤 POST 1번]
   apply --> track[queue → build 추적<br/>trackBackground · SSE]
   apply -.응답 소실.-> unknown[unknown 잠금]
   unknown --> reconcile[GET 조정 reconcile]
@@ -24,10 +24,10 @@ graph LR
 ```
 - 입장 검사: `REQUIRED_ADMISSIONS.deploy = ["estop", "budget"]`(GUARD:deploy-required). 예산은 `refs.deploy` manual run 을 SQL/TS 양쪽에서 예약·정산
 - 대상 변경·금고 변경은 기존 카드를 낡게 한다(`cardStale`). 적용 직전 `finalGit` 으로 commit/tree 를 다시 본다
-- 대상 확인(`verifyTarget` → `Jenkins.inspect` → `jobChecks`)은 조건 목록(`JobCheck` — 필수: 문자열 파라미터 2개, 권장: Git 이 `ORBIT_COMMIT` 사용·artifact 보관)을 낸다. 필수가 빠지면 `RESERVED_PARAMETER_UNDECLARED` 의 `detail.checks` 에 **빠진 것 전부**, 권장은 확인 실패로 만들지 않고 XML 구조(Freestyle Branch Specifier·Archive 목록)로만 본다 — Pipeline 스크립트는 해석하지 않아 `unknown`(ORB-221). 화면 문장·Jenkins 준비 안내는 `ui/src/lib/deploy-guide.ts`
-- 대상 이름은 같은 프로젝트 안에서 유일(공백·대소문자 무시, 꺼진 대상 포함 — 만들기·이름 바꾸기에서 `CONFLICT`). "끄기"는 `PATCH {archived:true|false}`(전체 owner, 진행 중·결과 모름 배포 잠금 그대로) — 꺼진 대상은 확인(`TARGET_ARCHIVED`)·카드를 받지 않고 지우지 않는다. 켜진 대상엔 `archived` 칸이 없다(옛 대상 정체 해시 보존, ORB-222)
-- 기본 배포 대상은 프로젝트마다 하나, 표 `deploy_defaults`(대상 칸 아님 — 대상 해시 보존). `PUT /api/deploy/default` 전체 owner, 켜지고 확인된 대상만(`TARGET_NOT_READY`). 끄기·삭제 때 빠지고(감사 이유), 확인 필요면 응답 `defaultTargetId` 에서만 빠진다. 카드 받기 폼은 `pickTarget` — 기본 → 하나뿐이면 그것 → 그 밖엔 비움(ORB-233)
-- 완전 삭제(`DELETE /api/deploy/targets/:id?version=`, 전체 owner)는 **한 번도 쓰이지 않은 대상만**(`targetUsed` — `deploy_intents`·`deployments` 에 이 대상 줄 0). 트랜잭션에서 확인 뒤 `deleting` 표시(판 올림·사용 끔) → 금고 `deploy/<id>/username·token` 지움(`serialTarget` 으로 같은 대상 금고 쓰기와 한 줄) → 줄 지움. 금고 실패면 "지우는 중"으로 남고 다시 지우기로 이어 간다 — 쓰인 대상은 `TARGET_USED`(끄기만, 이력 보존)
+- 대상 확인(`verifyTarget` → `Jenkins.inspect` → `jobChecks`)은 조건 목록(`JobCheck` - 필수: 문자열 파라미터 2개, 권장: Git 이 `ORBIT_COMMIT` 사용·artifact 보관)을 낸다. 필수가 빠지면 `RESERVED_PARAMETER_UNDECLARED` 의 `detail.checks` 에 **빠진 것 전부**, 권장은 확인 실패로 만들지 않고 XML 구조(Freestyle Branch Specifier·Archive 목록)로만 본다 - Pipeline 스크립트는 해석하지 않아 `unknown`(ORB-221). 화면 문장·Jenkins 준비 안내는 `ui/src/lib/deploy-guide.ts`
+- 대상 이름은 같은 프로젝트 안에서 유일(공백·대소문자 무시, 꺼진 대상 포함 - 만들기·이름 바꾸기에서 `CONFLICT`). "끄기"는 `PATCH {archived:true|false}`(전체 owner, 진행 중·결과 모름 배포 잠금 그대로) - 꺼진 대상은 확인(`TARGET_ARCHIVED`)·카드를 받지 않고 지우지 않는다. 켜진 대상엔 `archived` 칸이 없다(옛 대상 정체 해시 보존, ORB-222)
+- 기본 배포 대상은 프로젝트마다 하나, 표 `deploy_defaults`(대상 칸 아님 - 대상 해시 보존). `PUT /api/deploy/default` 전체 owner, 켜지고 확인된 대상만(`TARGET_NOT_READY`). 끄기·삭제 때 빠지고(감사 이유), 확인 필요면 응답 `defaultTargetId` 에서만 빠진다. 카드 받기 폼은 `pickTarget` - 기본 → 하나뿐이면 그것 → 그 밖엔 비움(ORB-233)
+- 완전 삭제(`DELETE /api/deploy/targets/:id?version=`, 전체 owner)는 **한 번도 쓰이지 않은 대상만**(`targetUsed` - `deploy_intents`·`deployments` 에 이 대상 줄 0). 트랜잭션에서 확인 뒤 `deleting` 표시(판 올림·사용 끔) → 금고 `deploy/<id>/username·token` 지움(`serialTarget` 으로 같은 대상 금고 쓰기와 한 줄) → 줄 지움. 금고 실패면 "지우는 중"으로 남고 다시 지우기로 이어 간다 - 쓰인 대상은 `TARGET_USED`(끄기만, 이력 보존)
 
 ## 모듈 경계 (구 architecture.md)
 src/deploy/는 대상·금고 ref·카드·원자적 소비·표준 Jenkins REST를 담당한다. 기능 모듈 간 import 대신 core/hooks의 deploy admission(estop/budget), deployBudgetRevision, deployTunnelProvider를 사용한다. budget은 refs.deploy manual run을 SQL/TS 양쪽에서 예약·정산한다. observe/deploy-tunnel은 SSH 원천과 자격을 공급하고 runner/owned-process가 argv 프로세스를 소유한다. core의 startup recovery 등록은 daemon 자리 잠금 뒤 일반 run 회수보다 먼저 호출하며 POST를 재생하지 않는다. 웹 등록은 web/routes.ts, 복구 등록은 daemon/index.ts, doctor는 공개 대상/ref 상태만 읽는다.
@@ -67,10 +67,10 @@ review-r1.test.ts는 POST 접수 뒤 조회 실패의 unknown 잠금, queue 만�
 review-r3.test.ts는 실제 confirmHost로 호스트 키를 교체한 뒤 조정/카드/대상 확인/최초 POST의 연결·인증 0, HTTPS origin 변경 잠금, 같은 서버의 자격 교체 조정, 준비 중·마지막 콜백·queue/build 사이의 정체 변경을 검사한다. SSH 공급자의 open만 모의 터널로 대체하고 제품 HTTP 클라이언트와 실제 loopback 모의 Jenkins를 연결한다. 5개 R3 의미 변이를 더해 총 42개 프로브를 단독 실행하며 자식별 상한은 300초(HTTPS 웹 시험 내부 자식 180초)다. 중첩 timeout은 RED가 아니며 비교 제거는 실제 연결/인증 수 단언을 빨갛게 해야 한다.
 
 ## 변경 시 주의사항
-- NEVER 적용되지 않은·낡은 배포 카드로, 또는 같은 카드로 두 번 보내지 않는다 — 소비는 원자적, 시작 복구도 POST 를 재생하지 않는다
-- NEVER 응답이 사라진 POST 를 다시 보내지 않는다 — `unknown` 잠금 뒤 GET 조정(`reconcile`) 또는 owner 의 명시 해제(`releaseUnknown`)만
+- NEVER 적용되지 않은·낡은 배포 카드로, 또는 같은 카드로 두 번 보내지 않는다 - 소비는 원자적, 시작 복구도 POST 를 재생하지 않는다
+- NEVER 응답이 사라진 POST 를 다시 보내지 않는다 - `unknown` 잠금 뒤 GET 조정(`reconcile`) 또는 owner 의 명시 해제(`releaseUnknown`)만
 - NEVER Jenkins 토큰을 금고 ref 밖(DB·감사·카드·run·SSE·URL·query·쿠키·다른 자식)에 두거나 인증 머리 밖으로 내지 않는다
-- NEVER 운반 정체가 바뀌었거나 확인할 수 없는데 인증 요청을 보내지 않는다 — `TRANSPORT_IDENTITY_CHANGED`/HOLD
+- NEVER 운반 정체가 바뀌었거나 확인할 수 없는데 인증 요청을 보내지 않는다 - `TRANSPORT_IDENTITY_CHANGED`/HOLD
 - NEVER AWS·관측 읽기 권한을 배포 권한으로 쓰지 않는다 · 배포 모듈에서 관측·예산 모듈을 직접 import 하지 않는다(`core/hooks.ts` 공급자만)
 - NEVER `mutations.probe.ts` 를 `*.test.ts` 로 이름 바꾸거나 다른 시험·게이트와 겹쳐 돌리지 않는다
 - 관련: [secrets.md](secrets.md) 금고 일반 · [observe.md](observe.md) SSH 원천 · [web-api.md](web-api.md) 권한 표 · [testing.md](testing.md)

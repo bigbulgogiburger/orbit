@@ -1,4 +1,4 @@
-// runBrain — 어댑터가 없으면 unavailable, 어댑터가 던지면 crash(둘 다 HOLD). 환경은 app.env 를 넘긴다.
+// runBrain - 어댑터가 없으면 unavailable, 어댑터가 던지면 crash(둘 다 HOLD). 환경은 app.env 를 넘긴다.
 // 이 파일은 codex·orbit 종류에 시험 어댑터를 등록한다(프로세스마다 따로라 다른 테스트 파일에 번지지 않는다). 순서가 중요하다.
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
@@ -11,7 +11,7 @@ after(cleanupDirs);
 
 test("어댑터가 없는 종류는 unavailable 이고 HOLD 다", async () => {
   const app = memApp();
-  // 다섯 종류 모두 어댑터가 생겼다(codex·orbit 은 ORB-33) — 어댑터 없는 길은 등록되지 않은 종류로 본다.
+  // 다섯 종류 모두 어댑터가 생겼다(codex·orbit 은 ORB-33) - 어댑터 없는 길은 등록되지 않은 종류로 본다.
   const ghost = { ...getBrain(app, "fake"), name: "ghost", kind: "ghost" as unknown as BrainKind };
   const r = await runBrain(app, ghost, { prompt: "할 일", cwd: tmpDir() });
   assert.equal(r.outcome, "unavailable");

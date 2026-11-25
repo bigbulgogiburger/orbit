@@ -1,4 +1,4 @@
-// 뼈대 API — 세션·지금 할 일·조직(프로젝트·사람·에이전트·목표·일감)·run·두뇌·승인 카드·git 카드·감사.
+// 뼈대 API - 세션·지금 할 일·조직(프로젝트·사람·에이전트·목표·일감)·run·두뇌·승인 카드·git 카드·감사.
 import { listApprovals, answerByOf, applyApproval, blockedAnswers, canAnswerApproval, getApproval, receiveApproval } from "../../approvals/approvals.ts";
 import { requestUnattendedLocal } from "../../approvals/kinds.ts";
 import { brainRetired, brainRunInfo, getBrain, lastProbeOf, listBrains, probeBrain, probeGen, probeTicket, recordProbe } from "../../brains/index.ts";
@@ -32,7 +32,7 @@ import { VERSION } from "../../version.ts";
 import { loadAgents } from "../../runner/agents.ts";
 
 
-/** 목록 개수 — 없으면 기본값, 숫자가 아니면 거절. */
+/** 목록 개수 - 없으면 기본값, 숫자가 아니면 거절. */
 function limitOf(query: URLSearchParams, def: number): number {
   const v = query.get("limit");
   if (v === null || v === "") return def;
@@ -48,7 +48,7 @@ function mustApprove(app: Parameters<typeof getPerson>[0], person: Person, proje
 
 /**
  * 프로젝트 설정·저장소 승인·에이전트(일을 시작하는 쪽)는 전체 owner 이거나 그 프로젝트의 owner 만.
- * 프로젝트에 묶이지 않은 것(projectId 없음)은 전체 owner 만 — 다른 프로젝트 승인자가 넘어오지 못하게.
+ * 프로젝트에 묶이지 않은 것(projectId 없음)은 전체 owner 만 - 다른 프로젝트 승인자가 넘어오지 못하게.
  */
 function mustManage(app: Parameters<typeof getPerson>[0], person: Person, projectId: string | null): void {
   if (projectId === null) {
@@ -86,14 +86,14 @@ route("GET", "/api/attention", ({ app, person }) => attentionWithDecisionTimes(a
 route("GET", "/api/audit", ({ app, query }) => ({ entries: listAudit(app, { subject: query.get("subject") ?? undefined, limit: limitOf(query, 100) }) }));
 
 // ── 프로젝트·사람 ──
-// myRoles(ORB-244): 로그인한 사람 자신의 구성원 역할만 — 화면이 할 수 없는 단추를 미리 끈다(서버 검사는 그대로).
-// rolesFor(묶음 1): 그 역할이 누구의 것인지 — 다른 탭에서 로그인이 바뀐 옛 탭이 새 사람의 역할을 제 것으로 쓰지 않게(응답 순서에 기대지 않음).
+// myRoles(ORB-244): 로그인한 사람 자신의 구성원 역할만 - 화면이 할 수 없는 버튼을 미리 끈다(서버 검사는 그대로).
+// rolesFor(묶음 1): 그 역할이 누구의 것인지 - 다른 탭에서 로그인이 바뀐 옛 탭이 새 사람의 역할을 제 것으로 쓰지 않게(응답 순서에 기대지 않음).
 route("GET", "/api/projects", ({ app, person }) => ({ projects: syncProjects(app), myRoles: myRolesOf(app, person.id), rolesFor: person.id }));
 route("POST", "/api/projects", ({ app, body, actor }) => createProject(app, { name: body.name, mode: body.mode, customerId: body.customerId }, actor));
-// 저장소 승인 = 이 PC 에서 그 저장소의 검사 명령을 돌려도 된다는 뜻 — 붙일 프로젝트의 관리자만, 프로젝트를 정하지 않으면 전체 owner 만.
+// 저장소 승인 = 이 PC 에서 그 저장소의 검사 명령을 돌려도 된다는 뜻 - 붙일 프로젝트의 관리자만, 프로젝트를 정하지 않으면 전체 owner 만.
 route("POST", "/api/repos", ({ app, body, actor, person }) => {
   mustManage(app, person, optProject(body.projectId));
-  // reattached: 이미 그 프로젝트에 붙어 있던 저장소를 다시 붙였나(ORB-272) — 화면 알림을 가른다. 프로젝트 모양은 그대로.
+  // reattached: 이미 그 프로젝트에 붙어 있던 저장소를 다시 붙였나(ORB-272) - 화면 알림을 가른다. 프로젝트 모양은 그대로.
   const r = attachRepo(app, { repoDir: text(body.path, "저장소 경로", { max: 400 }), name: body.name, projectId: body.projectId, actor });
   return { ...r.project, reattached: r.reattached };
 });
@@ -101,7 +101,7 @@ route("GET", "/api/projects/:id", ({ app, params, person }) => {
   const p = getProject(app, params.id as string);
   // runs: 성공한 모니터링 정기 읽기는 뺀다(홈과 같은 규칙) - 몇 분마다 쌓여 위임·실패한 실행이 30건 밖으로 밀렸다. 전부는 실행 기록 화면(/api/runs)에서 본다.
   // runsHidObserveReads: 뺀 것이 하나라도 있으면 true - 화면은 그때만 뺐다고 말한다
-  // unattended(ORB-300): 무인 실행 안내를 입장 규칙 그대로 — 격리 장소가 있는지, 자동 검사·무인 맡기기(두뇌 장소까지)가 각각 열리는지
+  // unattended(ORB-300): 무인 실행 안내를 입장 규칙 그대로 - 격리 장소가 있는지, 자동 검사·무인 맡기기(두뇌 장소까지)가 각각 열리는지
   // 이슈는 열린 것만 읽는다 - 끝난 것이 상한(200)을 먼저 채워 열린 이슈가 '없어요'로 보이지 않게(RV3-M1)
   return { project: p, members: listMembers(app, p.id), canManageMembers: canManageProject(app, person.id, p.id), agents: listAgents(app, { projectId: p.id }), runs: listRuns(app, { projectId: p.id, hideSuccessfulObserveReads: true, limit: 30 }), runsHidObserveReads: hasSuccessfulObserveReads(app, p.id), work: listWorkForView(app, { projectId: p.id, status: ["backlog", "todo", "in_progress", "in_review", "blocked"], limit: 200 }), approvals: listApprovals(app, { projectId: p.id, status: ["open", "answered"] }), unattended: unattendedView(app, p.id, leadOf(app, p.id)?.brain ?? null) };
 });
@@ -115,7 +115,7 @@ route("POST", "/api/projects/:id/unattended", ({ app, params, body, actor, perso
 });
 route("PUT", "/api/projects/:id/members/:personId", ({ app, params, body, actor, person }) => {
   if (!canManageProject(app, person.id, params.id as string)) throw new OrbitError("FORBIDDEN", "구성원은 owner 만 바꿀 수 있어요");
-  // 전체 viewer 는 변경 요청이 이 서버에서 막혀 프로젝트 결정에 답할 수 없다 — 답할 수 있는 것처럼 넣지 않는다.
+  // 전체 viewer 는 변경 요청이 이 서버에서 막혀 프로젝트 결정에 답할 수 없다 - 답할 수 있는 것처럼 넣지 않는다.
   const target = getPerson(app, params.personId as string);
   if (target.role === "viewer" && body.role !== "viewer") throw new OrbitError("BAD_INPUT", `${target.name} 님은 전체 역할이 보기만이라 프로젝트 결정에 답할 수 없어요 - 사람·기록에서 역할을 먼저 바꿔 주세요`); // GUARD:orb184-viewer-member
   setMember(app, params.id as string, params.personId as string, body.role, actor);
@@ -134,7 +134,7 @@ route("POST", "/api/people", ({ app, body, actor, person }) => {
 
 // ── git 카드·검사·리뷰(저장소 단위) ──
 const repoPath = (app: Parameters<typeof repoOf>[0], params: Record<string, string>): string => repoOf(app, params.id as string, params.root as string).path;
-// 검사 로그·실패 테스트 이름(ORB-253) — 카드와 같은 읽기 권한(로그인한 사람). 로그는 이미 가려져 있다.
+// 검사 로그·실패 테스트 이름(ORB-253) - 카드와 같은 읽기 권한(로그인한 사람). 로그는 이미 가려져 있다.
 route("GET", "/api/projects/:id/repos/:root/checks/:receipt", ({ app, params }) => checkLogOf(app, repoPath(app, params), params.receipt as string));
 /**
  * 이 범위(head)가 위임 후보면 그 이슈 - 변경 화면 머리가 '어느 이슈의 변경인지'를 카드가 적용된 뒤에도 말하게(홈의 결정 줄은 적용되면 사라진다).
@@ -161,7 +161,7 @@ route("POST", "/api/projects/:id/repos/:root/card/answer", async ({ app, params,
 );
 route("POST", "/api/projects/:id/repos/:root/card/apply", asApprover(async ({ app, params, body, actor, person }) => (await applyGitCard(app, params.id as string, repoPath(app, params), actor, { cardId: body.cardId, version: body.version, head: safeRev(body.head as string), base: safeRev(body.base as string), beforeWrite: () => { mustApprove(app, person, params.id as string); repoPath(app, params); } }))));
 route("POST", "/api/projects/:id/repos/:root/check", asApprover(({ app, params, body, actor }) => checkNow(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string), trustExternal: trustHeadOf(body.trustExternal) })));
-// 사람이 누른 리뷰도 리뷰 에이전트를 부르는 일이다 — 예산 입장 검사를 거치고 run(kind review)으로 원장에 남는다.
+// 사람이 누른 리뷰도 리뷰 에이전트를 부르는 일이다 - 예산 입장 검사를 거치고 run(kind review)으로 원장에 남는다.
 route("POST", "/api/projects/:id/repos/:root/review", asApprover(({ app, params, body, actor }) =>
   reviewAsRun(app, repoPath(app, params), actor, { agent: typeof body.agent === "string" && /^[a-z][a-z0-9_-]{0,31}$/.test(body.agent) ? body.agent : undefined, head: safeRev(body.head as string), base: safeRev(body.base as string), trigger: "human", projectId: params.id as string }),
 ));
@@ -190,12 +190,12 @@ route("GET", "/api/agents/:id", ({ app, params, person }) => {
     try { reviewBrainKnown = loadAgents(app.home).byName.has(agent.reviewBrain); } // GUARD:orb154-presence
     catch { reviewBrainKnown = false; } // GUARD:orb154-presence-error
   }
-  // brainRetired(ORB-208): 두뇌가 등록부에 없는 옛 내장 이름이면 true — 화면이 "못 찾음" 대신 "더 지원하지 않는 종류"로 보인다.
+  // brainRetired(ORB-208): 두뇌가 등록부에 없는 옛 내장 이름이면 true - 화면이 "못 찾음" 대신 "더 지원하지 않는 종류"로 보인다.
   return { agent, reviewBrainKnown, brainRetired: brainRetired(app, agent.brain), canManageLook, runs: listRuns(app, { agentId: agent.id, limit: 30 }) };
 });
 route("POST", "/api/agents/:id/look/suggest", asAgentManager(({ app, params, body }) => suggestOrbLook(app, params.id as string, body)));
 route("PUT", "/api/agents/:id/look", asAgentManager(({ app, params, body, actor }) => {
-  if (body.look === null) throw new OrbitError("BAD_INPUT", "기본 모양은 기본으로 단추를 쓰세요");
+  if (body.look === null) throw new OrbitError("BAD_INPUT", "기본 모양은 기본으로 버튼을 쓰세요");
   return setAgentLook(app, params.id as string, body.look, actor);
 }));
 route("DELETE", "/api/agents/:id/look", asAgentManager(({ app, params, actor }) => setAgentLook(app, params.id as string, null, actor)));
@@ -205,7 +205,7 @@ route("POST", "/api/agents/:id/release", asAgentManager(({ app, params, body, ac
 
 // ── 목표·일감 ──
 route("GET", "/api/goals", ({ app }) => ({ roots: goalTree(app) }));
-// 목표는 프로젝트에 묶이지 않는다 — 전체 owner·approver 만(프로젝트 구성원 역할만 있는 사람은 못 고친다).
+// 목표는 프로젝트에 묶이지 않는다 - 전체 owner·approver 만(프로젝트 구성원 역할만 있는 사람은 못 고친다).
 route("POST", "/api/goals", ({ app, body, actor, person }) => {
   mustApprove(app, person, null);
   return createGoal(app, body as { title: unknown }, actor);
@@ -220,7 +220,7 @@ function listWorkForView(app: App, filter: WorkFilter) {
 
 route("GET", "/api/work", ({ app, query }) => {
   const st = query.getAll("status").filter((s): s is WorkStatus => (WORK_STATUSES as readonly string[]).includes(s));
-  // subgoals=1 — 목표의 하위 목표 일감까지(목표 진척 숫자와 같은 범위). 거르기는 상한(500) 전에 서버가 한다(ORB-257 Codex r1).
+  // subgoals=1 - 목표의 하위 목표 일감까지(목표 진척 숫자와 같은 범위). 거르기는 상한(500) 전에 서버가 한다(ORB-257 Codex r1).
   const goalId = query.get("goalId") ?? undefined;
   const sub = goalId !== undefined && query.get("subgoals") === "1";
   const projectId = query.get("projectId") ?? undefined;
@@ -241,7 +241,7 @@ route("GET", "/api/work", ({ app, query }) => {
 // 일감은 그 프로젝트의 결정 권한(전체 owner·프로젝트 owner·approver)이 있는 사람만 만들고 고친다.
 route("POST", "/api/work", ({ app, body, actor, person }) => {
   mustApprove(app, person, idOf(body.projectId, "프로젝트"));
-  // 사람이 만드는 일감의 출처는 늘 local — 트래커 출처(github·gitlab)는 트래커 가져오기만 정한다(4단 통합, 트래커 리뷰).
+  // 사람이 만드는 일감의 출처는 늘 local - 트래커 출처(github·gitlab)는 트래커 가져오기만 정한다(4단 통합, 트래커 리뷰).
   return createWork(app, { ...(body as { projectId: unknown; title: unknown }), source: "local" }, actor);
 });
 const asWorkApprover = (h: Handler): Handler => (c) => {
@@ -251,7 +251,7 @@ const asWorkApprover = (h: Handler): Handler => (c) => {
 route("GET", "/api/work/:id", ({ app, params }) => {
   const w = maskWorkText(app, getWork(app, idOf(params.id, "이슈")));
   const blockedBy = w.status === "blocked" ? workBlockedBy(app, w.id) : null;
-  // pickup(ORB-300): 리드가 스스로 집는지·왜 안 집는지 — 안 집으면 화면이 「담당에게 맡기기」 길을 보인다
+  // pickup(ORB-300): 리드가 스스로 집는지·왜 안 집는지 - 안 집으면 화면이 「담당에게 맡기기」 길을 보인다
   const pickup = pickupStatus(app, w);
   if (pickup?.after) pickup.after.title = maskOrbitAuth(app, pickup.after.title);
   return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup, blockedBy };
@@ -262,7 +262,7 @@ route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, a
 ));
 
 // ── run ──
-/** 실행 기록 거르기 — status=failed,held(쉼표), hide=observe-read 또는 observe-read-succeeded. 모르는 값은 거절한다. */
+/** 실행 기록 거르기 - status=failed,held(쉼표), hide=observe-read 또는 observe-read-succeeded. 모르는 값은 거절한다. */
 function runStatusesOf(query: URLSearchParams): RunStatus[] | undefined {
   const v = query.get("status");
   if (v === null || v === "") return undefined;
@@ -286,13 +286,13 @@ route("GET", "/api/runs", ({ app, query }) => listRunPage(app, {
 route("GET", "/api/brains", async ({ app }) => {
   const brains = await Promise.all(listBrains(app).map(async (b) => {
     const keyPresent = authOf(b).mode === "vault-key" ? await brainKeyPresence(app, b.name) : null;
-    // lastProbe(ORB-272): 지금 설정에서 사람이 마지막으로 누른 연결 확인 — 설정이 바뀌었으면 null
+    // lastProbe(ORB-272): 지금 설정에서 사람이 마지막으로 누른 연결 확인 - 설정이 바뀌었으면 null
     return { ...publicBrainProfile(b), auth: authOf(b), keyPresent, lastProbe: lastProbeOf(app, b, keyPresent), probeGen: probeGen(app, b.name) };
   }));
-  // 읽기 전용 프로필마다 마지막 확인 결과(없으면 null) — current 가 false 면 지문이 바뀌어 효력이 없다. 지문의 --version 은 이벤트 루프를 막지 않게 함께 기다린다.
+  // 읽기 전용 프로필마다 마지막 확인 결과(없으면 null) - current 가 false 면 지문이 바뀌어 효력이 없다. 지문의 --version 은 이벤트 루프를 막지 않게 함께 기다린다.
   const ro = brains.filter((b) => b.permission === "read-only" && !b.unsupported);
   const statuses = await Promise.all(ro.map((b) => readOnlyStatus(app, b.name)));
-  // 리뷰 프로필(ORB-13)은 두뇌와 다른 이름 공간 — 고르는 칸에 필요한 이름만 준다(argv·env·경로는 주지 않음). 못 읽으면 원문 없이 표시만.
+  // 리뷰 프로필(ORB-13)은 두뇌와 다른 이름 공간 - 고르는 칸에 필요한 이름만 준다(argv·env·경로는 주지 않음). 못 읽으면 원문 없이 표시만.
   let reviewProfiles: string[] = [];
   let reviewProfilesError = false;
   try {
@@ -300,7 +300,7 @@ route("GET", "/api/brains", async ({ app }) => {
   } catch {
     reviewProfilesError = true;
   }
-  // platform(ORB-241) — 화면은 codex 의 Windows 샌드박스 칸을 Windows 에서만 보인다.
+  // platform(ORB-241) - 화면은 codex 의 Windows 샌드박스 칸을 Windows 에서만 보인다.
   return { brains, readOnly: Object.fromEntries(ro.map((b, i) => [b.name, statuses[i] ?? null])), reviewProfiles, ...(reviewProfilesError ? { reviewProfilesError } : {}), platform: process.platform };
 });
 route("GET", "/api/brains/kinds", async ({ app }) => {
@@ -309,7 +309,7 @@ route("GET", "/api/brains/kinds", async ({ app }) => {
   const kinds = (["claude-code", "codex", "orbit", ...(developmentMode(app) ? ["fake"] : [])]).map((kind) => ({ kind, label: kind === "orbit" ? "API 직접" : kind === "claude-code" ? "Claude Code" : kind === "codex" ? "Codex" : "시험용", authModes: kind === "fake" ? ["env"] : kind === "orbit" ? ["vault-key", "env"] : ["cli-login", "vault-key", "env"], keyEnv: kind === "orbit" ? { anthropic: "ANTHROPIC_API_KEY", openai: "OPENAI_API_KEY" } : keyEnvOf({ kind: kind as "claude-code" | "codex" | "orbit" | "fake", options: {} }), models: MODEL_SUGGESTIONS[kind as keyof typeof MODEL_SUGGESTIONS] }));
   return { kinds, vault: { ok: usable, reason: usable ? null : "OS 자격 증명 저장소를 쓸 수 없어요 - 환경변수 이름 방식을 사용하세요" } };
 });
-// 첫 세팅(ORB-196) — 두뇌를 만들기 전에 이 PC 의 Claude Code·Codex CLI 와 로그인 상태만 읽는다. 저장·감사 없음, 모델 호출 없음.
+// 첫 세팅(ORB-196) - 두뇌를 만들기 전에 이 PC 의 Claude Code·Codex CLI 와 로그인 상태만 읽는다. 저장·감사 없음, 모델 호출 없음.
 // 이 PC 전체 설정을 위한 정보라 전체 owner 만. 응답은 종류·찾음·로그인 상태·방식뿐.
 route("GET", "/api/brains/detect", async ({ app, person }) => {
   mustOwner(person, "모델 찾기");
@@ -351,9 +351,9 @@ route("POST", "/api/brains/:name/probe", async ({ app, params, person }) => {
   recordProbe(app, profile, p, ticket); // 새로 고침 뒤에도 '됨'(ORB-272)
   return p;
 });
-// 읽기 전용 확인 시험(#42) — 일부러 쓰기를 시켜 보고 증명됨·실패·증명 못 함을 남긴다. 모델을 한 번 부르므로 사람이 눌러도 입장 검사(예산·ESTOP)를 거치고,
-// 사용량은 두뇌 이름이 붙은 run 한 줄로 예산 원장에 남긴다(부른 뒤 모르면 모름 — 0 이 아니다). 이 PC 전체 설정이라 전체 owner 만.
-// 데몬 종료에 묶인 자리(withProbeSlot)에서 돈다 — 내려갈 때 두뇌를 멈추고 끝 기록을 마친 뒤에 DB 가 닫힌다.
+// 읽기 전용 확인 시험(#42) - 일부러 쓰기를 시켜 보고 증명됨·실패·증명 못 함을 남긴다. 모델을 한 번 부르므로 사람이 눌러도 입장 검사(예산·ESTOP)를 거치고,
+// 사용량은 두뇌 이름이 붙은 run 한 줄로 예산 원장에 남긴다(부른 뒤 모르면 모름 - 0 이 아니다). 이 PC 전체 설정이라 전체 owner 만.
+// 데몬 종료에 묶인 자리(withProbeSlot)에서 돈다 - 내려갈 때 두뇌를 멈추고 끝 기록을 마친 뒤에 DB 가 닫힌다.
 route("POST", "/api/brains/:name/readonly-probe", async ({ app, params, actor, person }) => {
   mustOwner(person, "모델 읽기 전용 확인");
   const name = params.name as string;
@@ -374,7 +374,7 @@ route("POST", "/api/brains/:name/readonly-probe", async ({ app, params, actor, p
       throw e;
     }
     const s = res.spend;
-    // 두뇌를 부르지 않았으면(실행 장소가 local 이 아님·감시 실패) 원장에 "쓴 것 없음"(사용량 없음 + 보류 + none)으로 — 0 사용량을 넘기면 가격 모름이 되어 금액 예산을 막는다.
+    // 두뇌를 부르지 않았으면(실행 장소가 local 이 아님·감시 실패) 원장에 "쓴 것 없음"(사용량 없음 + 보류 + none)으로 - 0 사용량을 넘기면 가격 모름이 되어 금액 예산을 막는다.
     const notCalled = s !== undefined && !s.called;
     endRun(app, r.id, {
       status: res.verdict === "proved" ? "succeeded" : "held",

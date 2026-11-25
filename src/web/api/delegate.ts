@@ -1,4 +1,4 @@
-// 위임 API(ORB-12) — 일감을 담당에게 맡기기·위임 멈추기·run 한 건 보기·일감의 위임 기록.
+// 위임 API(ORB-12) - 일감을 담당에게 맡기기·위임 멈추기·run 한 건 보기·일감의 위임 기록.
 // 맡기기·멈추기는 저장소 코드·두뇌를 내 권한으로 돌리는 일이라 이 프로젝트의 결정 권한(owner·approver)이 있는 사람만.
 import { cardIdFor, getApproval, sweepExpired } from "../../approvals/approvals.ts";
 import { permissionRequestsByRun, writeDenials } from "../../approvals/brain-permission.ts";
@@ -45,9 +45,9 @@ route("GET", "/api/runs/:id", ({ app, params }) => {
 
 route("GET", "/api/work/:id/runs", ({ app, params }) => {
   const id = idOf(params.id, "이슈");
-  // 이 일감의 착수 카드(같은 대상 = 같은 card_id) 최근 5개 — 다른 일감의 카드가 많아도 빠지지 않게 card_id 로 바로 찾는다.
+  // 이 일감의 착수 카드(같은 대상 = 같은 card_id) 최근 5개 - 다른 일감의 카드가 많아도 빠지지 않게 card_id 로 바로 찾는다.
   sweepExpired(app);
-  // 표시용 사실 — 쓰기 거부와 같은 근거 실행의 요청 상태. 기존 id는 열린 요청에만 준다.
+  // 표시용 사실 - 쓰기 거부와 같은 근거 실행의 요청 상태. 기존 id는 열린 요청에만 준다.
   const requests = permissionRequestsByRun(app);
   const runs = delegateRunsOf(app, id).map((r) => {
     const permissionRequest = requests.get(r.id) ?? null;

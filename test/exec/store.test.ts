@@ -1,4 +1,4 @@
-// 실행 장소 표·감싸기 시험 — local 은 늘 있고(격리 아님), docker 는 격리 1·ssh 는 0(종류로 정함, DB CHECK 도 막음),
+// 실행 장소 표·감싸기 시험 - local 은 늘 있고(격리 아님), docker 는 격리 1·ssh 는 0(종류로 정함, DB CHECK 도 막음),
 // 격리 판정은 하트비트와 같은 규칙(모르는 이름·깨진 줄은 격리 아님), 감싼 명령은 안전 문자 규칙을 통과해야 하고 ssh 는 BatchMode 를 늘 켠다.
 // 막혀야 하는 것: 셸 메타문자·옵션 끼워 넣기(-로 시작)·네트워크 켜기·모르는 칸, 쓰는 중인 장소 지우기, 없는 장소 이름 고르기(400).
 import assert from "node:assert/strict";
@@ -35,7 +35,7 @@ after(cleanupAll);
 const docker = (app: ReturnType<typeof orgApp>, name = "box", image = "node:22-bookworm") => createLocation(app, { kind: "docker", name, config: { image } }, "test");
 const ssh = (app: ReturnType<typeof orgApp>, name = "far") => createLocation(app, { kind: "ssh", name, config: { host: "build.example.invalid", user: "dev", port: 2222, remoteRoot: "/srv/repo" } }, "test");
 
-/** 저장소 + 그 worktree(맨 위 .git 이 저장소 밖을 가리키는 파일) — 임시 책상·후보 작업공간과 같은 모양. */
+/** 저장소 + 그 worktree(맨 위 .git 이 저장소 밖을 가리키는 파일) - 임시 책상·후보 작업공간과 같은 모양. */
 function desk(name = "w", files: Record<string, string> = { "a.txt": "a\n" }): { repo: string; desk: string } {
   const { dir } = initRepo(files);
   const d = join(tmp("orbit-exec-desk-"), name);
@@ -50,7 +50,7 @@ test("local 은 표에 줄이 없어도 늘 있고 격리가 아니다 - docker 
   assert.equal(findLocation(app, "local")?.kind, "local");
   const d = docker(app);
   const s = ssh(app);
-  // 두뇌 네트워크는 기본 none, context 는 기본 없음(= default 엔진) — #41.
+  // 두뇌 네트워크는 기본 none, context 는 기본 없음(= default 엔진) - #41.
   assert.deepEqual([d.kind, d.isolated, d.config], ["docker", true, { image: "node:22-bookworm", network: "none", brainNetwork: "none", context: null }]);
   assert.deepEqual([s.kind, s.isolated], ["ssh", false]);
   assert.deepEqual(listLocations(app).map((l) => l.name), ["local", "box", "far"]);
@@ -191,7 +191,7 @@ test("검사 감싸개: docker 장소 프로젝트만 감싸고 정책 명령은
   const { desk: semi } = desk("de;sk");
   await rejectsCode(() => dockerCheckWrap(d as Extract<ExecLocation, { kind: "docker" }>, {})({ run: "x", cwd: semi }), "HOLD", "메타문자 든 책상 경로");
   await rejectsCode(() => wrap({ run: "x", cwd: tmp("orbit-exec-nogit-") }), "HOLD", ".git 없는 책상을 넘겼다");
-  // reject: 표는 격리 docker 줄인데 설정이 깨졌으면(손으로 고친 DB) 이 PC 로 넘어가 검사하지 않는다 — 감싸개가 HOLD.
+  // reject: 표는 격리 docker 줄인데 설정이 깨졌으면(손으로 고친 DB) 이 PC 로 넘어가 검사하지 않는다 - 감싸개가 HOLD.
   run(app.db, "UPDATE exec_locations SET config = '{\"image\":\"x;y\"}' WHERE id = ?", d.id);
   throwsCode(() => checkWrapperFor(app, p.id), "HOLD", "깨진 격리 줄인데 이 PC 에서 검사하려 했다");
 });
@@ -217,7 +217,7 @@ test("reject: 컨테이너에 넘길 작업 폴더 - .git 없음·.git 폴더(�
   writeFileSync(join(d, "vendor", "sub", ".git"), "gitdir: /elsewhere\n");
   assert.match(sealBroken(seal) ?? "", /서브모듈 자리에 \.git/);
   const seal2 = await sealGit(desk().desk);
-  rmSync(join(seal2.cwd, ".git")); // Windows 의 git 은 .git 을 숨김 파일로 만든다 — 숨김 파일은 덮어쓰기(CREATE_ALWAYS)가 막혀 지우고 쓴다
+  rmSync(join(seal2.cwd, ".git")); // Windows 의 git 은 .git 을 숨김 파일로 만든다 - 숨김 파일은 덮어쓰기(CREATE_ALWAYS)가 막혀 지우고 쓴다
   writeFileSync(join(seal2.cwd, ".git"), "gitdir: /tmp/evil/.git\n");
   assert.match(sealBroken(seal2) ?? "", /\.git 이 바뀌었어요/);
 });

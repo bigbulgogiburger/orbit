@@ -29,7 +29,7 @@ const Mascot = () => null;
 const Button = (props) => renderEmptyAction(props);
 let renderEmptyAction;
 export function setEmptyAction(render) { renderEmptyAction = render; }
-${frame.slice(frame.indexOf("export function EmptyState("), frame.indexOf("/** 먼저 할 일 단추들"))}
+${frame.slice(frame.indexOf("export function EmptyState("), frame.indexOf("/** 먼저 할 일 버튼들"))}
 ${frame.slice(frame.indexOf("// ── 목록 줄·지금 상태 줄·칸·숫자 (ORB-362)"))}
 `, { loader: "tsx", jsx: "automatic", format: "cjs" }).code, {
   module: commonModule, exports: commonModule.exports, require: req, tone, hint, STATE, TONE_SYMBOL,
@@ -255,7 +255,7 @@ test("메모리 리뷰 결과는 승인과 구분하고 원래 본문은 펼친 
   assert.match(html(open.ResultRow, { m: old, review: open.completedReview(old) }), /원래 요약/);
 });
 
-test("O3b-9 메모 칸: 쓰던 글은 부모가 들고 있어 닫았다 열어도 남고, 머리 단추는 '메모 닫기'(aria-expanded)", () => {
+test("O3b-9 메모 칸: 쓰던 글은 부모가 들고 있어 닫았다 열어도 남고, 머리 버튼은 '메모 닫기'(aria-expanded)", () => {
   const { NotePanel } = page("memory", "export { NotePanel };");
   const out = html(NotePanel, { projectId: "prj-proof", readOnly: false, draft: { title: "쓰던 제목", body: "쓰던 내용", kind: "fact" }, onDraft: noop, onSaved: noop });
   assert.match(out, /value="쓰던 제목"/, "칸이 부모가 든 제목을 보이지 않는다");
@@ -267,7 +267,7 @@ test("O3b-9 메모 칸: 쓰던 글은 부모가 들고 있어 닫았다 열어�
   const pageSrc = src.slice(src.indexOf("export function MemoryPage"));
   assert.match(pageSrc, /const \[note, setNote\] = useState<NoteDraft>\(EMPTY_NOTE\)/);
   assert.match(pageSrc, /\{noteOpen && <NotePanel [^\n]*draft=\{note\} onDraft=\{setNote\}/);
-  // 머리 단추는 메모 칸을 여닫고, 열 때는 칸으로 초점을 옮긴다(fix12 리뷰 OT2 - jumpToForm 되살림)
+  // 머리 버튼은 메모 칸을 여닫고, 열 때는 칸으로 초점을 옮긴다(fix12 리뷰 OT2 - jumpToForm 되살림)
   assert.match(pageSrc, /aria-expanded=\{noteOpen\} onClick=\{\(\) => \{ const open = !noteOpen; setNoteOpen\(\(v\) => !v\); if \(open\) requestAnimationFrame\(\(\) => jumpToForm\("memo-new"\)\); \}\}>\s*<NotebookPen \/> \{noteOpen \? "메모 닫기" : "메모 남기기"\}/);
 });
 
@@ -329,7 +329,7 @@ test("O3 하트비트 보기 전용: 점검 추가 곁에 이유가 있고 즉�
 });
 
 // O3b-7: 옛 고정은 '거르기가 없어도 빈 탭에 거르기 풀기'였다. 지킬 뜻('풀면 기록이 있는 탭으로 간다')은 프로젝트로 거른 경우로 옮기고,
-// 거르기가 없으면 탭에 맞는 말과 스킬이 있는 탭 이름을 단 단추를 고정한다.
+// 거르기가 없으면 탭에 맞는 말과 스킬이 있는 탭 이름을 단 버튼을 고정한다.
 test("O3 스킬 거르기 풀기: 프로젝트로 거른 빈 탭은 거르기를 풀고 기록이 있는 탭으로 간다", () => {
   const skill = { id: "skill-proof", name: "점검 절차", version: 1, status: "retired", scope: "global", projectId: null, description: "절차", size: 1, activatedAt: null, at: new Date().toISOString(), card: null };
   const mod = page("skills", "", { "/api/skills?projectId=prj-other": { skills: [], candidates: [] }, "/api/skills": { skills: [skill], candidates: [] } }, "owner", { 0: "prj-other" });
@@ -342,7 +342,7 @@ test("O3 스킬 거르기 풀기: 프로젝트로 거른 빈 탭은 거르기를
   assert.ok(mod.stateChanges.some((change: any) => change.index === 1 && change.value === "retired"), "기록이 있는 탭으로 가지 않았다");
 });
 
-test("O3b-7 거르기가 없으면 빈 탭은 탭에 맞는 말, '거르기 풀기' 없음 - 스킬이 있는 탭 이름을 단 단추", () => {
+test("O3b-7 거르기가 없으면 빈 탭은 탭에 맞는 말, '거르기 풀기' 없음 - 스킬이 있는 탭 이름을 단 버튼", () => {
   const skill = { id: "skill-proof", name: "점검 절차", version: 1, status: "retired", scope: "global", projectId: null, description: "절차", size: 1, activatedAt: null, at: new Date().toISOString(), card: null };
   const mod = page("skills", "", { "/api/skills": { skills: [skill], candidates: [] } });
   const out = html(mod.SkillsPage, {});
@@ -350,10 +350,10 @@ test("O3b-7 거르기가 없으면 빈 탭은 탭에 맞는 말, '거르기 풀�
   assert.match(out, /기다리는 제안이 없어요/);
   assert.doesNotMatch(out, /조건에 맞는 것이 없어요|거르기 풀기/);
   const go = mod.emptyActions.find((action: any) => action.props.children?.join?.("") === "꺼짐 탭 보기");
-  assert.ok(go, "다른 탭에 스킬이 있는데 갈 단추가 없다");
+  assert.ok(go, "다른 탭에 스킬이 있는데 갈 버튼이 없다");
   go.props.onClick();
   assert.ok(mod.stateChanges.some((change: any) => change.index === 1 && change.value === "retired"));
-  // 스킬이 하나도 없으면 단추 없이 '아직 스킬이 없어요'
+  // 스킬이 하나도 없으면 버튼 없이 '아직 스킬이 없어요'
   const none = page("skills", "", { "/api/skills": { skills: [], candidates: [] } });
   const empty = html(none.SkillsPage, {});
   assert.match(empty, /아직 스킬이 없어요/);
@@ -362,13 +362,13 @@ test("O3b-7 거르기가 없으면 빈 탭은 탭에 맞는 말, '거르기 풀�
 
 const skillOf = (patch = {}) => ({ id: "skill-proof", name: "점검 절차", version: 2, status: "proposed", scope: "project", projectId: "prj-proof", description: "절차 설명", proposalHash: "h", baseHash: null, sourceRunId: null, revertOf: null, createdBy: "person-me", size: 1024, activatedAt: null, retiredAt: null, at: new Date().toISOString(), card: null, ...patch });
 
-test("O3b-5·6 스킬 줄: summary 안에 단추 없음 - 펼치기는 형제 단추(aria-expanded), 카드 표지·만료 경고는 접힌 줄에서도", () => {
+test("O3b-5·6 스킬 줄: summary 안에 버튼 없음 - 펼치기는 형제 버튼(aria-expanded), 카드 표지·만료 경고는 접힌 줄에서도", () => {
   const { SkillRow } = page("skills", "export { SkillRow };");
   const expired = html(SkillRow, { s: skillOf({ card: { id: "apr-proof", status: "expired", answer: null, answeredByName: null, expiredReason: "기준 판이 바뀌었어요", version: 1 } }), readOnly: false, onChange: noop });
-  assert.doesNotMatch(expired, /<summary|<details/, "끄기·거두기 단추가 summary 안에 있다");
+  assert.doesNotMatch(expired, /<summary|<details/, "끄기·거두기 버튼이 summary 안에 있다");
   assert.match(expired, /aria-expanded="false"/);
   const controls = /aria-controls="([^"]+)"/.exec(expired)?.[1];
-  assert.ok(controls, "펼치기 단추가 상세를 가리키지 않는다");
+  assert.ok(controls, "펼치기 버튼이 상세를 가리키지 않는다");
   assert.match(expired, new RegExp(`<div id="${controls!.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}" hidden=""`), "접힌 상세가 숨지 않는다");
   assert.match(expired, /본문 보기/);
   assert.doesNotMatch(expired, /절차 설명/, "접힌 줄에서 본문(설명)을 그렸다");
@@ -383,7 +383,7 @@ test("O3b-5·6 스킬 줄: summary 안에 단추 없음 - 펼치기는 형제 �
   assert.doesNotMatch(applied, /tabindex="0"/);
   const rejected = html(SkillRow, { s: skillOf({ status: "retired", card: { id: "apr-no", status: "applied", answer: "reject", answeredByName: "승인자", expiredReason: null, version: 1 } }), readOnly: false, onChange: noop });
   assert.match(rejected, /거절됐어요 - 다시 켜려면 새로 제안해 주세요\./);
-  // 펼치면 상세가 보이고 단추가 aria-expanded="true"
+  // 펼치면 상세가 보이고 버튼이 aria-expanded="true"
   const open = page("skills", "export { SkillRow };", {}, "owner", { 0: true });
   const shown = html(open.SkillRow, { s: skillOf(), readOnly: false, onChange: noop });
   assert.match(shown, /aria-expanded="true"/);
@@ -454,7 +454,7 @@ test("O3a 정책 렌더: 가격 모름·사용량 모름·정산 전 실행·구
     const [row] = policyParts(mod, policy({ scope, scopeId: scope === "global" ? null : "x-1", scopeName: "같은 이름" }));
     assert.match(row, new RegExp(`${kind} · 금액\\(USD\\) · 하루`), kind);
   }
-  // 펼침은 줄 밖 단추(aria-expanded) + 숨는 상세 - summary 안에 링크·단추를 넣지 않는다(O3a-10)
+  // 펼침은 줄 밖 버튼(aria-expanded) + 숨는 상세 - summary 안에 링크·버튼을 넣지 않는다(O3a-10)
   const out = html(mod.PolicyCard, { p: policy(), editWhy: null, reload: noop });
   assert.doesNotMatch(out, /<summary/);
   assert.match(out, /<button[^>]*aria-label="모든 프로젝트 금액\(USD\) 하루 예산 자세히"/);
@@ -483,7 +483,7 @@ test("O3a 예산 화면: 정책이 없으면 만들기 양식이 처음부터 �
   assert.match(out, /<h2>새 예산 정책<\/h2>/, "빈 화면이 '아래에서 한도를 정하라'는데 양식이 없다");
   assert.ok(out.indexOf("아래에서 한도를 정하거나") < out.indexOf("<h2>새 예산 정책</h2>"));
   const some = page("budget", "", { "/api/budget": overview([policy()]) });
-  assert.doesNotMatch(html(some.BudgetPage, {}), /<h2>새 예산 정책<\/h2>/, "정책이 있으면 단추를 눌러야 연다");
+  assert.doesNotMatch(html(some.BudgetPage, {}), /<h2>새 예산 정책<\/h2>/, "정책이 있으면 버튼을 눌러야 연다");
   // 프로젝트별 합계: key 가 있는데 이름을 못 읽으면 '이름 확인 못 함' + 줄 끝 id, key 가 없을 때만 '프로젝트 없음'(O3a-7)
   const rows: string[] = out.split("<li");
   const gone = rows.find((r) => r.includes('href="#/projects/prj-gone"'));
@@ -542,11 +542,11 @@ test("O3 모두 멈춤 중에도 수동 확인은 남는다: 「지금 한 번 �
     const out = html(HeartbeatPage, {});
     assert.match(out, /모두 멈춤/);
     const tick = actions.filter((a: any) => a.children?.some?.((c: any) => c === " 지금 한 번 살피기"));
-    assert.equal(tick.length, 1, `${role}: 모두 멈춤 중에 수동 확인 단추가 하나가 아니다`);
-    assert.equal(tick[0].disabled, role === "viewer", `${role}: 수동 확인 단추의 꺼짐`);
+    assert.equal(tick.length, 1, `${role}: 모두 멈춤 중에 수동 확인 버튼이 하나가 아니다`);
+    assert.equal(tick[0].disabled, role === "viewer", `${role}: 수동 확인 버튼의 꺼짐`);
     const release = actions.filter((a: any) => a.confirmLabel === "다시 돌리기");
     assert.equal(release.length > 0, role === "owner", `${role}: 다시 돌리기`);
-    // 빈 정기 점검 칸에도 만드는 길이 있다(머리 단추와 같은 권한 이유로 꺼진다)
+    // 빈 정기 점검 칸에도 만드는 길이 있다(머리 버튼과 같은 권한 이유로 꺼진다)
     const add = emptyActions.filter((a: any) => a.props?.children?.some?.((c: any) => c === " 점검 추가"));
     assert.equal(add.length, 1, `${role}: 빈 정기 점검 칸에 만드는 길이 없다`);
     assert.equal(add[0].props.disabled, role === "viewer");

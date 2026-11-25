@@ -1,4 +1,4 @@
-// ORB-207 화면 — 일감 위임 기록의 쓰기 거부 띠. 화면 lib 가 서버의 두 값(writeDenied·permissionRequestId)으로만 띠·링크를 정한다.
+// ORB-207 화면 - 일감 위임 기록의 쓰기 거부 띠. 화면 lib 가 서버의 두 값(writeDenied·permissionRequestId)으로만 띠·링크를 정한다.
 // 다시 나면 빨개지는 것: 쓰기가 거부된 위임이 "바뀐 파일이 없어요"로만 보이는 것, 열린 요청이 있는데 길이 없는 것.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -9,7 +9,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as setup from "../../ui/src/lib/setup.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
-import * as formatLib from "../../ui/src/lib/format.ts"; // 순수 함수 — 보류 사유의 예산 창 끝 시각(ORB-291 localizeDayStarts)
+import * as formatLib from "../../ui/src/lib/format.ts"; // 순수 함수 - 보류 사유의 예산 창 끝 시각(ORB-291 localizeDayStarts)
 import * as runTextLib from "../../ui/src/lib/run-text.ts"; // 맡기기 요약의 검사 이름표(ORB-315 candidateText)
 
 const uiDir = fileURLToPath(new URL("../../ui/src/", import.meta.url));

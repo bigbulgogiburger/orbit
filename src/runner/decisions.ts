@@ -1,4 +1,4 @@
-// 결정 서랍 — 카드 발급·답 접수·적용·만료. <git 공통 폴더>/orbit/decisions/<카드 id>/v<N>.{view,issued,answer,applied,expired}.json
+// 결정 서랍 - 카드 발급·답 접수·적용·만료. <git 공통 폴더>/orbit/decisions/<카드 id>/v<N>.{view,issued,answer,applied,expired}.json
 // 접수(answer-received)와 적용(answer-applied)은 별도 이벤트다. 이벤트 파일은 한 번 쓰면 덮어쓰지 않아(배타적 생성) 같은 카드 버전의
 // 답은 웹·CLI 가 동시에 와도 한 건만 남는다. 모양은 계약 DecisionEvent 이고 읽을 때마다 계약 검사기로 확인한다.
 import { createHash } from "node:crypto";
@@ -86,7 +86,7 @@ export function loadCard(store: Store, cardId: string): CardRecord | null {
   try {
     names = readdirSync(dir).sort();
   } catch {
-    // 카드 이름 자리에 폴더가 아닌 것이 있다 — 이 카드만 손상으로 알리고 다른 카드는 계속 읽는다.
+    // 카드 이름 자리에 폴더가 아닌 것이 있다 - 이 카드만 손상으로 알리고 다른 카드는 계속 읽는다.
     return { cardId, versions: [], latest: 0, invalid: [`${cardId} (카드 폴더를 읽지 못했어요)`], maxSeen: 0, incomplete: [] };
   }
   type Slot = { stored?: StoredView; issued?: IssuedEvent; issuedSeen?: boolean; answer?: AnswerEvent; applied?: AppliedEvent; expired?: ExpiredEvent };
@@ -121,7 +121,7 @@ export function loadCard(store: Store, cardId: string): CardRecord | null {
   const pending: { version: number; hash: string }[] = [];
   for (const [version, s] of [...slots.entries()].sort((a, b) => a[0] - b[0])) {
     if (s.issued === undefined) {
-      if (s.issuedSeen === true) continue; // 발급 이벤트 파일이 있는데 못 읽었다 — 이미 invalid 에 올랐다.
+      if (s.issuedSeen === true) continue; // 발급 이벤트 파일이 있는데 못 읽었다 - 이미 invalid 에 올랐다.
       // 발급 이벤트 파일이 아예 없다: 짝 없는 답·적용·만료는 숨기지 않고 손상으로 알린다. 화면만 있으면 발급하다 멈춘 버전이다.
       const orphans = (["answer", "applied", "expired"] as const).filter((k) => s[k] !== undefined);
       for (const k of orphans) invalid.push(`${cardId}/v${version}.${k}.json (발급 이벤트가 없어요)`);
@@ -144,7 +144,7 @@ export function cardStateOf(rec: CardRecord, version: number): CardState {
   return "OPEN";
 }
 
-/** 이력용: 모든 카드의 발급·접수·적용·만료 이벤트 전부. 읽지 못한 파일은 따로 알린다. **머지 게이트 입력으로 쓰지 않는다** — 그건 loadEffectiveDecisionEvents. */
+/** 이력용: 모든 카드의 발급·접수·적용·만료 이벤트 전부. 읽지 못한 파일은 따로 알린다. **머지 게이트 입력으로 쓰지 않는다** - 그건 loadEffectiveDecisionEvents. */
 export function loadDecisionEvents(store: Store): { events: DecisionEvent[]; invalid: string[] } {
   const events: DecisionEvent[] = [];
   const invalid: string[] = [];
@@ -197,13 +197,13 @@ export function issueCard(store: Store, o: IssueOptions): IssueResult {
     const pending = rec?.incomplete[rec.incomplete.length - 1];
     if (rec !== null && pending !== undefined && pending.hash === o.viewHash) {
       if (writeIssued(pending.version)) return { kind: "issued", version: pending.version };
-      continue; // 다른 쪽이 먼저 끝냈다 — 다시 읽고 판단한다.
+      continue; // 다른 쪽이 먼저 끝냈다 - 다시 읽고 판단한다.
     }
     const last = rec !== null && rec.versions.length > 0 ? (rec.versions[rec.versions.length - 1] as CardVersion) : undefined;
     if (last !== undefined && !o.renew && last.expired === null && last.stored?.hash === o.viewHash && sameContent(last.issued.target, o.target)) return { kind: "same", version: last.version };
     const next = Math.max(last?.version ?? 0, rec?.maxSeen ?? 0) + 1;
     if (!exclusiveWrite(fileOf(store, cardId, next, "view"), jsonText({ hash: o.viewHash, view: o.view } satisfies StoredView))) continue; // 그 번호를 다른 쪽이 먼저 차지했다.
-    writeIssued(next); // 이미 있으면 다른 쪽이 우리 화면을 보고 이어서 끝낸 것 — 같은 내용이다.
+    writeIssued(next); // 이미 있으면 다른 쪽이 우리 화면을 보고 이어서 끝낸 것 - 같은 내용이다.
     return { kind: "issued", version: next };
   }
   return { kind: "refused", code: "CONFLICT", message: "다른 발급과 계속 부딪혀 끝내지 못했어요. 잠시 뒤 다시 해 주세요" };
@@ -238,7 +238,7 @@ export function expireIfStale(store: Store, cardId: string, current: Current, no
   const v = rec.versions.find((x) => x.version === rec.latest);
   if (v === undefined) return null;
   if (v.expired !== null) return v.expired.reason;
-  if (v.applied !== null) return null; // 적용이 끝난 결정은 그 시점의 기록이다 — 판정은 judgeMergeGate 가 지금 값으로 다시 한다.
+  if (v.applied !== null) return null; // 적용이 끝난 결정은 그 시점의 기록이다 - 판정은 judgeMergeGate 가 지금 값으로 다시 한다.
   const f = targetFreshness(v, rec.latest, current);
   if (f.fresh) return null;
   return writeExpired(store, cardId, v.version, f.reason, now).reason;
@@ -260,7 +260,7 @@ export type ReceiveOptions = {
   /** 답하는 사람이 본 화면의 해시. */
   seenViewHash: string;
   now: Date;
-  /** 시험용: 확인을 마친 뒤 기록하기 직전에 불린다 — 그 사이에 끼어드는 일(새 버전 발급 등)을 흉내낸다. */
+  /** 시험용: 확인을 마친 뒤 기록하기 직전에 불린다 - 그 사이에 끼어드는 일(새 버전 발급 등)을 흉내낸다. */
   beforeWrite?: () => void;
   /** 시험용: 하드 링크가 안 되는 파일시스템을 흉내낸다(exclusiveWrite 의 link). */
   link?: Parameters<typeof exclusiveWrite>[2];
@@ -269,7 +269,7 @@ export type ReceiveOptions = {
 const refuse = (code: ReceiveCode, message: string, reason?: StaleReason): Refusal => (reason === undefined ? { ok: false, code, message } : { ok: false, code, message, reason });
 
 /**
- * 답을 접수한다 — 순서: 카드·버전 → 최신 버전 → 만료 → 대상 최신 → 본 화면 → 선택지 → 배타적 기록(한 건만).
+ * 답을 접수한다 - 순서: 카드·버전 → 최신 버전 → 만료 → 대상 최신 → 본 화면 → 선택지 → 배타적 기록(한 건만).
  * 거절이면 아무 답도 쓰지 않는다(대상이 바뀐 경우의 만료 기록만 남는다).
  */
 export function receiveAnswer(store: Store, o: ReceiveOptions): { ok: true; event: AnswerEvent } | Refusal {
@@ -295,7 +295,7 @@ export function receiveAnswer(store: Store, o: ReceiveOptions): { ok: true; even
     const seen = loadCard(store, rec.cardId)?.versions.find((x) => x.version === v.version)?.answer;
     return refuse("ALREADY_ANSWERED", seen === undefined || seen === null ? "이 카드 버전은 이미 처리 중이에요(접수하다 멈춘 표식 .claim 이 남았을 수 있어요)" : "이 카드 버전은 방금 다른 쪽에서 먼저 처리됐어요(이미 처리됨)");
   }
-  // 확인과 기록 사이에 새 카드 버전이 나왔을 수 있다 — 기록은 대체된 버전의 이력으로 남고 게이트는 무시하지만, 호출자에게는 정직하게 알린다.
+  // 확인과 기록 사이에 새 카드 버전이 나왔을 수 있다 - 기록은 대체된 버전의 이력으로 남고 게이트는 무시하지만, 호출자에게는 정직하게 알린다.
   const after = loadCard(store, rec.cardId);
   if (after !== null && after.latest > v.version) {
     return refuse("NOT_LATEST", `접수하는 사이 더 새 카드 버전(v${after.latest})이 발급됐어요. 이 답은 대체된 v${v.version} 의 기록으로만 남고 효력이 없어요. 새 버전에서 다시 정해 주세요`, "STALE_CARD");
@@ -338,7 +338,7 @@ export function applyAnswer(store: Store, o: ApplyOptions): { ok: true; event: A
   // 쓰기에서 졌으면 다른 쪽이 쓴 적용 이벤트를 따른다. 읽히지 않으면(적용하다 멈춘 표식만 남음) 적용된 것이 아니다.
   const stored = wrote ? event : (loadCard(store, rec.cardId)?.versions.find((x) => x.version === v.version)?.applied ?? null);
   if (stored === null) return no("IN_PROGRESS", "이 카드 버전은 다른 쪽이 적용하는 중이거나 적용하다 멈췄어요(.claim 표식이 남았을 수 있어요) - 잠시 뒤 다시 하고, 계속이면 표식 파일을 지우세요");
-  // 쓴 뒤 새 카드 버전이 나왔는지 다시 본다(쓰기에 이겼든 졌든) — 기록은 대체된 버전의 이력으로 남고 게이트는 무시하지만 호출자에게는 정직하게 알린다.
+  // 쓴 뒤 새 카드 버전이 나왔는지 다시 본다(쓰기에 이겼든 졌든) - 기록은 대체된 버전의 이력으로 남고 게이트는 무시하지만 호출자에게는 정직하게 알린다.
   const after = loadCard(store, rec.cardId);
   if (after !== null && after.latest > v.version) {
     return no("NOT_LATEST", `적용하는 사이 더 새 카드 버전(v${after.latest})이 발급됐어요. 이 적용은 대체된 v${v.version} 의 기록으로만 남고 효력이 없어요`, "STALE_CARD");
@@ -347,9 +347,9 @@ export function applyAnswer(store: Store, o: ApplyOptions): { ok: true; event: A
 }
 
 /**
- * 머지 게이트에 넣을 결정 이벤트 — 적용된 답만 승인 후보가 된다. 접수만 되고 적용되지 않은 답은 뺀다(적용 전에는 효력이 없다).
+ * 머지 게이트에 넣을 결정 이벤트 - 적용된 답만 승인 후보가 된다. 접수만 되고 적용되지 않은 답은 뺀다(적용 전에는 효력이 없다).
  * 발급·적용·만료 이벤트는 그대로 둔다. 계약의 judgeMergeGate 는 접수된 답을 승인으로 읽으므로, 적용 규칙은 입력을 거르는 이쪽에서 지킨다.
- * 손상된 파일이 하나라도 있는 카드는 **통째로 뺀다**(fail-closed) — 읽지 못한 새 버전이 옛 승인을 무효로 한 것일 수 있어서, 옛 승인만 남겨 PASS 가 되게 하지 않는다.
+ * 손상된 파일이 하나라도 있는 카드는 **통째로 뺀다**(fail-closed) - 읽지 못한 새 버전이 옛 승인을 무효로 한 것일 수 있어서, 옛 승인만 남겨 PASS 가 되게 하지 않는다.
  * 뺀 카드의 읽지 못한 파일은 invalid 로 알린다(호출자가 사람에게 보여야 한다).
  */
 export function loadEffectiveDecisionEvents(store: Store): { events: DecisionEvent[]; invalid: string[] } {

@@ -1,4 +1,4 @@
-// ORB-132 fix1 — 메모리와 스킬 제공자를 함께 올려 최종 지시의 우회 주입을 검사한다.
+// ORB-132 fix1 - 메모리와 스킬 제공자를 함께 올려 최종 지시의 우회 주입을 검사한다.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -67,7 +67,7 @@ test("결정 메모리는 메타데이터·파일 목록만 남기고, SKILL.md�
   assert.equal(rows.length, 1);
   const memory = rows[0]!.body;
   for (const marker of MARKERS) assert.ok(!memory.includes(marker), `저장한 결정 메모리에 본문이 있다: ${marker}`);
-  // 범위는 프로젝트 id 원값 대신 '이 프로젝트'(ORB-327 — 결정 기억은 그 프로젝트의 기억에만 남는다)
+  // 범위는 프로젝트 id 원값 대신 '이 프로젝트'(ORB-327 - 결정 기억은 그 프로젝트의 기억에만 남는다)
   for (const value of [w.skill.name, `v${w.skill.version}`, "범위: 이 프로젝트", w.skill.description, w.skill.proposalHash]) assert.ok(memory.includes(value), value);
   assert.ok(!memory.includes(w.projectId), "결정 메모리 범위 줄에 프로젝트 id 원값이 보인다");
   for (const f of FILES) {

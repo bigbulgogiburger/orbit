@@ -1,4 +1,4 @@
-// 하트비트 문 — ESTOP(파일 있음·깨짐·폴더 = 멈춤, 지우면 풀림, 사람 위임은 막음, 사람 검사·리뷰는 안 막음 — ORB-145)과 무인 실행 조건(격리 장소 또는 "적용된" 허용 카드).
+// 하트비트 문 - ESTOP(파일 있음·깨짐·폴더 = 멈춤, 지우면 풀림, 사람 위임은 막음, 사람 검사·리뷰는 안 막음 - ORB-145)과 무인 실행 조건(격리 장소 또는 "적용된" 허용 카드).
 import assert from "node:assert/strict";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,7 +28,7 @@ test("ESTOP: 파일이 있으면 자동(auto) 일은 ESTOP 으로 막히고 사�
   for (const kind of ["watch", "delegate", "routine", "review"] as const) {
     const a = admit(w.app, req(w.project.id, "auto", kind));
     assert.equal(a.ok === false && a.code, "ESTOP", kind);
-    // 사람이 시작한 위임은 ESTOP 에 막힌다(ORB-145 결정 1 — 범위 정정). 사람이 누른 검사·루틴·리뷰는 그대로 통과.
+    // 사람이 시작한 위임은 ESTOP 에 막힌다(ORB-145 결정 1 - 범위 정정). 사람이 누른 검사·루틴·리뷰는 그대로 통과.
     const h = admit(w.app, req(w.project.id, "human", kind));
     if (kind === "delegate") assert.equal(h.ok === false && h.code, "ESTOP", "사람이 시작한 위임이 ESTOP 을 지나갔다");
     else assert.deepEqual(h, { ok: true }, `사람이 누른 ${kind} 이 ESTOP 에 막혔다`);
@@ -101,7 +101,7 @@ test("reject: 실행 환경 이름이 모호하면 격리로 보지 않는다 - 
   w.app.db.exec("CREATE TABLE exec_locations (id TEXT PRIMARY KEY, kind TEXT, name TEXT, isolated INTEGER)");
   w.app.db.prepare("INSERT INTO exec_locations VALUES ('loc-1', 'docker', 'local', 1)").run();
   assert.equal(admit(w.app, req(w.project.id, "auto")).ok, false, "기본값 local 을 이름이 local 인 격리 실행 환경으로 봤다");
-  // 'box' 는 격리 줄의 이름이자 비격리 줄의 id 다 — 아무 줄 하나로 열지 않는다.
+  // 'box' 는 격리 줄의 이름이자 비격리 줄의 id 다 - 아무 줄 하나로 열지 않는다.
   w.app.db.prepare("INSERT INTO exec_locations VALUES ('loc-2', 'docker', 'box', 1), ('box', 'ssh', 'other', 0)").run();
   w.app.db.prepare("UPDATE projects SET exec_location = 'box' WHERE id = ?").run(w.project.id);
   assert.equal(admit(w.app, req(w.project.id, "auto")).ok, false, "모호한 이름을 격리로 봤다");
@@ -247,7 +247,7 @@ test("ORB-145 무인 조건: 적용된 허용 카드 또는 격리 실행 환경
   const ar = admit(w.app, human(w.project.id, "check", true));
   assert.equal(ar.ok === false && ar.code, "no_isolated_executor", "보관 프로젝트에서 착수 카드 검사가 열렸다");
 
-  // 격리 장소: 두뇌가 이 PC(local)에서 돌아도 착수 카드 검사는 열린다 — 두뇌 실행은 사람이 승인했고 검사는 프로젝트 장소가 감싼다.
+  // 격리 장소: 두뇌가 이 PC(local)에서 돌아도 착수 카드 검사는 열린다 - 두뇌 실행은 사람이 승인했고 검사는 프로젝트 장소가 감싼다.
   const v = world();
   v.app.db.exec("CREATE TABLE exec_locations (id TEXT PRIMARY KEY, kind TEXT, name TEXT, config TEXT, isolated INTEGER)");
   v.app.db.prepare("INSERT INTO exec_locations VALUES ('loc-1', 'docker', 'box', '{}', 1)").run();

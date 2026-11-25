@@ -1,4 +1,4 @@
-// ORB-132 D2·D3 — 허용 예제와 한 규칙씩 깨뜨린 reject 예제. 자료는 실행하지 않는다.
+// ORB-132 D2·D3 - 허용 예제와 한 규칙씩 깨뜨린 reject 예제. 자료는 실행하지 않는다.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -51,8 +51,8 @@ test("모든 선택 폴더·깊이 4·빈 글 파일·evals 를 받고 경로순
   assert.equal(p.files[1]!.size, 0);
 });
 
-// ORB-136 — Agent Skills 규격(agentskills.io/specification): 선택 키 license·metadata·allowed-tools, 설명 1024자, 아무 파일·폴더.
-// 원조 Claude 스킬(frontend-design·internal-comms·mcp-builder)과 같은 모양의 합성 꾸러미 — 원문은 싣지 않는다.
+// ORB-136 - Agent Skills 규격(agentskills.io/specification): 선택 키 license·metadata·allowed-tools, 설명 1024자, 아무 파일·폴더.
+// 원조 Claude 스킬(frontend-design·internal-comms·mcp-builder)과 같은 모양의 합성 꾸러미 - 원문은 싣지 않는다.
 const specMd = [
   "---", "name: mcp-builder", `description: ${"MCP서버안내".repeat(205).slice(0, 1024)}`, "license: Complete terms in LICENSE.txt",
   "compatibility: Requires Python 3.14+", "allowed-tools: Bash(git:*) Read", "metadata:", "  author: example-org", '  version: "1.0"', "---", "1. 계획\n",
@@ -101,7 +101,7 @@ test("reject: metadata 키·값의 비밀 - 오류에 값이 남지 않는다", 
   for (const line of [`  author: ${value}`, `  ${value}: x`]) {
     assert.throws(() => parseSkillMd(`---\nname: package-check\ndescription: 설명\nmetadata:\n${line}\n---\n본문\n`, { SERVICE_TOKEN: value }), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT" && !e.message.includes(value));
   }
-  // Codex 1차: 옛 JSON 에서 \u 로 숨긴 비밀 키 + 문자열 아닌 값 — 값 검사 오류보다 비밀 검사가 먼저, 키는 오류에 실리지 않는다.
+  // Codex 1차: 옛 JSON 에서 \u 로 숨긴 비밀 키 + 문자열 아닌 값 - 값 검사 오류보다 비밀 검사가 먼저, 키는 오류에 실리지 않는다.
   const escaped = [...value].map((ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, "0")}`).join("");
   for (const v of ["1", "null", "{}", '"ok"']) {
     assert.throws(() => parseSkillMd(`---json\n{"name":"package-check","description":"옛","metadata":{"${escaped}":${v}}}\n---\n본문\n`, { SERVICE_TOKEN: value }), (e: unknown) => e instanceof OrbitError && e.code === "BAD_INPUT" && /비밀/.test(e.message) && !e.message.includes(value));
@@ -258,7 +258,7 @@ test("ORB212 A: 부모 별칭 아래 폴더·한 장 꾸러미는 같은 바이�
   assert.equal(existsSync(join(outside, "new")), false);
 });
 
-// ── ORB-263 — 모르는 머리말 키는 그 키 이름을 짚어 해요체로(값·비밀은 안 보임) ──
+// ── ORB-263 - 모르는 머리말 키는 그 키 이름을 짚어 해요체로(값·비밀은 안 보임) ──
 test("ORB-263 머리말에 받지 않는 키가 있으면 그 키 이름을 짚는다 · 두 번 나온 키 · 토큰 모양 키는 가림", () => {
   const msg = (head: string): string => { try { parseSkillMd(`---\nname: package-check\ndescription: 설명\n${head}\n---\n본문\n`, ENV); } catch (e) { return (e as Error).message; } return ""; };
   assert.equal(msg("color: red"), "머리말에 받지 않는 키가 있어요: color - 받는 키는 name·description·license·compatibility·allowed-tools·metadata 예요");
@@ -271,8 +271,8 @@ test("ORB-263 머리말에 받지 않는 키가 있으면 그 키 이름을 짚�
   // 옛 ---json 머리말도 같은 문구로 키 이름을 짚는다(값·토큰 모양 키는 안 보임).
   const json = (head: string): string => { try { parseSkillMd(`---json\n${head}\n---\n본문\n`, ENV); } catch (e) { return (e as Error).message; } return ""; };
   assert.equal(json('{"name":"package-check","description":"설명","color":"red"}'), msg("color: red"));
-  const j = json(`{"name":"package-check","description":"설명","${token}":"x"}`); assert.ok(j !== "" && !j.includes(token), j); // 문서 전체 비밀 검사나 키 가림 — 어느 쪽이든 토큰은 안 보임
-  // \u 로 감춘 환경 비밀 키 — 원문 검사는 못 보고 JSON 해석 뒤에 드러난다. 오류 문구에 비밀이 없어야 한다(묶음 리뷰).
+  const j = json(`{"name":"package-check","description":"설명","${token}":"x"}`); assert.ok(j !== "" && !j.includes(token), j); // 문서 전체 비밀 검사나 키 가림 - 어느 쪽이든 토큰은 안 보임
+  // \u 로 감춘 환경 비밀 키 - 원문 검사는 못 보고 JSON 해석 뒤에 드러난다. 오류 문구에 비밀이 없어야 한다(묶음 리뷰).
   const secret = "internal-prod-password-92817";
   const hidden = [...secret].map((c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`).join("");
   let e2 = ""; try { parseSkillMd(`---json\n{"name":"package-check","description":"설명","${hidden}":"x"}\n---\n본문\n`, { ...ENV, SERVICE_PASSWORD: secret }); } catch (e) { e2 = (e as Error).message; }

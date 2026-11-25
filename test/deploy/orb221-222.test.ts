@@ -1,6 +1,6 @@
-// ORB-221 — 처음 연결하는 사람용 Jenkins 안내의 예시가 Orbit 의 job 확인을 통과하고, 빠진 조건은 한 번에 다 보인다.
-// ORB-222 — 같은 프로젝트 같은 이름의 대상은 거절, 대상 끄기(archived)·다시 켜기, 진행 중 배포 잠금은 그대로.
-// ORB-222 덧붙임 — 한 번도 쓰이지 않은 대상만 완전 삭제(금고 ref 도), 쓰인 대상은 끄기만.
+// ORB-221 - 처음 연결하는 사람용 Jenkins 안내의 예시가 Orbit 의 job 확인을 통과하고, 빠진 조건은 한 번에 다 보인다.
+// ORB-222 - 같은 프로젝트 같은 이름의 대상은 거절, 대상 끄기(archived)·다시 켜기, 진행 중 배포 잠금은 그대로.
+// ORB-222 덧붙임 - 한 번도 쓰이지 않은 대상만 완전 삭제(금고 ref 도), 쓰인 대상은 끄기만.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { OrbitError } from "../../src/core/errors.ts";
@@ -22,7 +22,7 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const PARAMS = "<hudson.model.ParametersDefinitionProperty><parameterDefinitions>" +
   ["ORBIT_DEPLOYMENT_ID", "ORBIT_COMMIT"].map((n) => `<hudson.model.StringParameterDefinition><name>${n}</name><defaultValue></defaultValue><trim>false</trim></hudson.model.StringParameterDefinition>`).join("") +
   "</parameterDefinitions></hudson.model.ParametersDefinitionProperty>";
-/** 안내의 Jenkinsfile 을 job 에 직접 넣은 Pipeline 설정 — afterFirstRun 이면 Jenkins 가 첫 빌드 뒤 적는 파라미터 정의까지. */
+/** 안내의 Jenkinsfile 을 job 에 직접 넣은 Pipeline 설정 - afterFirstRun 이면 Jenkins 가 첫 빌드 뒤 적는 파라미터 정의까지. */
 const pipelineXml = (afterFirstRun: boolean) => `<?xml version='1.1' encoding='UTF-8'?>
 <flow-definition plugin="workflow-job">
   <properties>${afterFirstRun ? PARAMS : ""}</properties>
@@ -79,7 +79,7 @@ test("ORB-221 권장 조건은 확인 실패로 만들지 않는다 - Git 이 OR
   assert.deepEqual(checkLines(r.checks).map((l) => l.tone), ["ok", "ok", "warn", "muted", "warn"]);
   const scm = `<flow-definition><properties>${PARAMS}</properties><definition class="org.jenkinsci.plugins.workflow.cps.CpsScmFlowDefinition" plugin="workflow-cps"><scriptPath>Jenkinsfile</scriptPath></definition></flow-definition>`;
   assert.deepEqual(jobChecks(scm, { artifact: "orbit-deploy.json" }).map((c) => c.status), ["ok", "ok", "unknown", "unknown", "unknown"]);
-  // Codex 1차 반례: 스크립트에 파라미터 선언만 있고 checkout 없음, 보관은 주석에만 — 거짓 "됨"을 내지 않는다.
+  // Codex 1차 반례: 스크립트에 파라미터 선언만 있고 checkout 없음, 보관은 주석에만 - 거짓 "됨"을 내지 않는다.
   const fake = pipelineXml(true).replace(/<script>[\s\S]*<\/script>/, `<script>${esc("pipeline { agent any\n parameters { string(name: 'ORBIT_COMMIT') }\n stages { stage('x') { steps { sh 'echo $ORBIT_COMMIT' /* archiveArtifacts 'orbit-deploy.json' */ } } } }")}</script>`);
   assert.deepEqual(jobChecks(fake, { artifact: "orbit-deploy.json" }).slice(2).map((c) => c.status), ["unknown", "unknown", "unknown"]);
   // Freestyle: ORBIT_COMMIT 글자가 빌드 명령에만 있고 Branch Specifier 는 main → 빠짐. 다른 파일을 보관 → 빠짐, 글롭 → 못 봄.
@@ -140,7 +140,7 @@ test("ORB-222 웹: 저장 두 번은 둘째가 409, 이름 바꾸기도 같은 �
     const verify = await api.post(`/api/deploy/targets/${made.id}/verify`, { version: archived.version });
     assert.equal(verify.status, 409);
     assert.match(String((verify.json as { error: { message: string } }).error.message), /TARGET_ARCHIVED/);
-    // 꺼진 대상 이름도 다시 쓸 수 없다(지우지 않는다 — 다시 켜서 쓴다).
+    // 꺼진 대상 이름도 다시 쓸 수 없다(지우지 않는다 - 다시 켜서 쓴다).
     assert.equal((await api.post("/api/deploy/targets", body)).status, 409);
     const on = await api.patch(`/api/deploy/targets/${made.id}`, { version: archived.version, archived: false });
     assert.equal(on.status, 200);
@@ -209,7 +209,7 @@ test("ORB-222 reject: 배포 카드를 받은 대상·배포 기록이 있는 �
   try {
     const ws = await serve(w.app);
     const api = client(ws, await login(w.app, ws, w.owner.id));
-    await w.card(); // 카드만 받고 답하지 않음 — 이것도 이력이다
+    await w.card(); // 카드만 받고 답하지 않음 - 이것도 이력이다
     let t = getTarget(w.app, w.target.id);
     const r = await api.del(`/api/deploy/targets/${t.id}?version=${t.version}`);
     assert.equal(r.status, 409);
@@ -260,7 +260,7 @@ test("ORB-222 reject: 시크릿 저장소 정리가 중간에 실패하면 대�
     const api = client(ws, await login(w.app, ws, w.owner.id));
     const t = getTarget(w.app, w.target.id);
     const vault = w.app.vault;
-    // 사용자 이름은 지워지고 토큰에서 실패 — 부분 실패.
+    // 사용자 이름은 지워지고 토큰에서 실패 - 부분 실패.
     w.app.vault = { ...vault, delete: async (ref: string) => { if (ref.endsWith("/token")) throw new Error("locked"); await vault.delete(ref); } };
     const down = await api.del(`/api/deploy/targets/${t.id}?version=${t.version}`);
     assert.equal(down.status, 409);
@@ -278,7 +278,7 @@ test("ORB-222 reject: 시크릿 저장소 정리가 중간에 실패하면 대�
     await assert.rejects(w.card(), /JOB_CONFIG_UNVERIFIED|CREDENTIALS_MISSING/);
     const listed = await api.get(`/api/deploy/targets?projectId=${w.project.id}`);
     assert.equal((listed.json as { targets: { id: string; deleting?: boolean; used: boolean }[] }).targets.find((x) => x.id === t.id)?.deleting, true);
-    // 다시 지우기 — 이어서 끝난다.
+    // 다시 지우기 - 이어서 끝난다.
     const again = await api.del(`/api/deploy/targets/${t.id}?version=${half.version}`);
     assert.equal(again.status, 200, JSON.stringify(again.json));
     assert.throws(() => getTarget(w.app, t.id), /배포 대상 없음/);
@@ -299,7 +299,7 @@ test("ORB-222 reject: 시크릿 저장소를 지우는 사이 들어온 카드 �
     await inVault;
     const card = w.card().then(() => "issued", (e: unknown) => String((e as Error).message));
     const put = setSecret(w.app, t.id, "token", "new-token-value", w.owner.id).then(() => "set", (e: unknown) => String((e as Error).message));
-    const cardResult = await card; // 금고가 멈춘 동안 카드 발급은 끝까지 간다 — 그리고 거절돼야 한다
+    const cardResult = await card; // 금고가 멈춘 동안 카드 발급은 끝까지 간다 - 그리고 거절돼야 한다
     release();
     assert.deepEqual(await deleting, { ok: true });
     assert.match(cardResult, /JOB_CONFIG_UNVERIFIED|SETTINGS_CHANGED/, "지우는 중인 대상으로 카드가 나갔다: " + cardResult);
@@ -324,7 +324,7 @@ test("ORB-222 reject: 시크릿 저장소 넣기가 먼저 시작돼 멈춘 사�
     const deleting = deleteTarget(w.app, t.id, t.version, w.owner.id).then(() => "deleted", (e: unknown) => String((e as Error).message));
     release();
     await put;
-    // 넣기가 판을 올렸으니 예전 판으로 낸 삭제는 거절 — 대상과 새 토큰이 함께 남는다(따로 놀지 않는다).
+    // 넣기가 판을 올렸으니 예전 판으로 낸 삭제는 거절 - 대상과 새 토큰이 함께 남는다(따로 놀지 않는다).
     assert.match(await deleting, /SETTINGS_CHANGED/);
     w.app.vault = vault;
     assert.equal(getTarget(w.app, t.id).deleting, undefined);

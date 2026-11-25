@@ -1,4 +1,4 @@
-// 머지 게이트 칸(ORB-15) — 저장소 화면 아래. 판정(통과/보류 + 이유) → 빈틈 메우기(지적 처리·사람 검토 기록) → 병합 → 결과.
+// 머지 게이트 칸(ORB-15) - 저장소 화면 아래. 판정(통과/보류 + 이유) → 빈틈 메우기(지적 처리·사람 검토 기록) → 병합 → 결과.
 // 자동 병합은 없다. 병합·기록은 확인창을 여는 순간 본 판정 해시를 얼려 보내고, 서버가 병합 직전에 다시 판정해 다르면 막는다.
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { CircleCheck, GitBranch, GitMerge, ShieldAlert, Upload, UserCheck } from "lucide-react";
@@ -24,10 +24,10 @@ import type { ProjectMember } from "@/lib/types";
 
 const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 - 새로 고쳐 주세요"));
 
-/** 열린 필수 지적 처리 단추가 꺼진 이유 — 처리 이유 칸이 비었을 때. */
+/** 열린 필수 지적 처리 버튼이 꺼진 이유 - 처리 이유 칸이 비었을 때. */
 export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
-// why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) — 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
-// fixes(ORB-253): 보류 이유를 푸는 길 — 저장소 화면이 단추를 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 단추를 그리지 않는다.
+// why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) - 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
+// fixes(ORB-253): 보류 이유를 푸는 길 - 저장소 화면이 버튼을 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 버튼을 그리지 않는다.
 export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeInProgress = false, merging = false, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, onPushBusy, refusal: heldRefusal, targets, decisionHere = false, confirmedMerge, openCardReady = false }: { openCardReady?: boolean; decisionHere?: boolean; confirmedMerge?: MergeResult; /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; settling?: boolean; mergeInProgress?: boolean; merging?: boolean; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void; targets?: Pick<MergeGate, "targetRef" | "branches"> & { holdReasons: MergeGate["explain"] } }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
@@ -35,7 +35,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
   const [ownRefusal, setRefusal] = useState<GateRefusal | null>(null);
   const refusal = heldRefusal !== undefined ? heldRefusal : ownRefusal;
   const [pushed, setPushed] = useState<string | null>(null);
-  // 병합·사람 검토 본문은 얼린 판정의 head·base 로 간다(mergeBody) — 판정을 읽을 때만 범위를 붙이면 된다.
+  // 병합·사람 검토 본문은 얼린 판정의 head·base 로 간다(mergeBody) - 판정을 읽을 때만 범위를 붙이면 된다.
   // 거절되면(ORB-252) 그 판정을 더는 믿지 않는다: 보류로 보이고(shownGate) 곧바로 다시 읽는다. 새 판정이 오면 풀린다.
   const refused = activeRefusal(gate.data, refusal);
   const g = shownGate(gate.data, refusal);
@@ -55,7 +55,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
       const text = refusalText(message);
       if (!message.startsWith("MERGE_IN_PROGRESS: ")) updateRefusal({ hash: f.gateHash, text });
       refresh();
-      // 글만 바꾸고 status·code 는 지킨다 — 409 면 공통 알림의 「새로 읽기」 단추가 그대로 붙는다(묶음 B2: ORB-256)
+      // 글만 바꾸고 status·code 는 지킨다 - 409 면 공통 알림의 「새로 읽기」 버튼이 그대로 붙는다(묶음 B2: ORB-256)
       const changed = merge && /^(GATE_CHANGED|TARGET_MOVED):/.test(message);
       const out: Error & { status?: unknown; code?: unknown } = new Error(changed ? `카드가 바뀌어서 멈췄어요. ${text}` : text);
       if (e !== null && typeof e === "object") {
@@ -117,12 +117,12 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
   const mergeChanged = (f: SeenGate | null) => changedSince(f, mergeSeen());
   const branch = branchName(g.targetRef);
   const ev = g.evidence;
-  // 사람 검토 '검토함'은 이 변경의 최신 검사 영수증이 있어야 서버가 받는다 — 없으면 미리 끄고 이유와 「검사 실행」을 보인다(ORB-253).
+  // 사람 검토 '검토함'은 이 변경의 최신 검사 영수증이 있어야 서버가 받는다 - 없으면 미리 끄고 이유와 「검사 실행」을 보인다(ORB-253).
   const approveWhy = humanApproveWhy(ev?.check);
-  // 지적 「고쳤음」·「수용」이 꺼진 이유 — 지적마다 되풀이하지 않고 목록 아래 오른쪽에 한 줄(ORB-316 재확인 4).
+  // 지적 「고쳤음」·「수용」이 꺼진 이유 - 지적마다 되풀이하지 않고 목록 아래 오른쪽에 한 줄(ORB-316 재확인 4).
   const resolveWhy = firstWhy(why, [reason.trim() === "", FINDING_REASON_WHY]);
   // 서버가 이 줄의 길을 따로 골랐으면(승인 쪽 STALE → 결정 카드, ORB-290) 그 길을, 아니면 코드의 기본 길.
-  // 합칠 것이 없는 변경이면 검사·리뷰를 다시 권하는 단추를 그리지 않는다(ORB-318). 서버가 '단추 없음'을 고른 줄도(대상 가지가 움직임).
+  // 합칠 것이 없는 변경이면 검사·리뷰를 다시 권하는 버튼을 그리지 않는다(ORB-318). 서버가 '버튼 없음'을 고른 줄도(대상 가지가 움직임).
   const nothing = nothingToMerge(g);
   const fixFor = (code: string, fix?: GateFix | "none"): ReactNode => {
     if (nothing || fix === "none") return null;
@@ -157,7 +157,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
                   </span>
                   <span className="min-w-0 flex-1 break-words">
                     {gateReasonText(x, openCardReady)}
-                    {/* 서버가 '단추 없음'을 고른 줄(대상 가지가 움직임) — 「검사 실행」 대신 실제로 푸는 명령 한 줄(ORB-328 6) */}
+                    {/* 서버가 '버튼 없음'을 고른 줄(대상 가지가 움직임) - 「검사 실행」 대신 실제로 푸는 명령 한 줄(ORB-328 6) */}
                     {x.fix === "none" && (
                       <span className="mt-1 block text-xs text-muted-foreground" data-testid="target-moved-step">
                         변경 branch 에서 합친 새 커밋 만들기: <code className="font-mono">git merge {branch}</code>
@@ -250,7 +250,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
                 approveWhy !== null && (
                   <p className="flex flex-wrap items-center justify-end gap-2 text-xs text-pretty text-muted-foreground" data-testid="human-needs-check">
                     {approveWhy}
-                    {/* 대상 가지가 움직였으면 같은 tree 를 다시 검사해도 안 풀린다 — 「검사 실행」을 붙이지 않는다(ORB-328 6) */}
+                    {/* 대상 가지가 움직였으면 같은 tree 를 다시 검사해도 안 풀린다 - 「검사 실행」을 붙이지 않는다(ORB-328 6) */}
                     {ev?.check.targetMoved !== true && fixes.check}
                   </p>
                 )
@@ -372,7 +372,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
           <span className="mr-auto text-xs text-muted-foreground">
             판정 <span className="font-mono">{short(g.gateHash.replace("sha256:", ""), 12)}</span>
           </span>
-          {/* 결정 권한이 없으면 병합 단추를 숨기고 이유 한 줄(ORB-244). */}
+          {/* 결정 권한이 없으면 병합 버튼을 숨기고 이유 한 줄(ORB-244). */}
           {why === null && !decisionHere && (
           <ActionButton
             className="rounded-md px-6"
@@ -408,7 +408,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
           ) : (
             !mergeReady && !merged && (
               <p className="basis-full text-right text-xs text-pretty text-muted-foreground" data-testid="merge-off">
-                {/* 합칠 것이 없으면 '보류 이유를 풀라'고 하지 않는다 — 위 '풀지 않아도 돼요'와 같은 말(ORB-328 1~4) */}
+                {/* 합칠 것이 없으면 '보류 이유를 풀라'고 하지 않는다 - 위 '풀지 않아도 돼요'와 같은 말(ORB-328 1~4) */}
                 {merging ? MERGING_TEXT : mergeInProgress ? MERGE_IN_PROGRESS_TEXT : settling ? "merge를 마쳤어요. 새 판정을 기다려요." : gate.refreshing ? "새 판정을 기다려요." : nothing ? nothingMergeText(branch) : MERGE_OFF_TEXT}
               </p>
             )
@@ -450,9 +450,9 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
   );
 }
 
-// 병합 뒤 원격 push(ORB-199) — 병합을 끝낸 상태에서만 그린다. 누르면 서버 미리 보기(원격·주소·브랜치·commit)를 읽고,
+// 병합 뒤 원격 push(ORB-199) - 병합을 끝낸 상태에서만 그린다. 누르면 서버 미리 보기(원격·주소·브랜치·commit)를 읽고,
 // 확인창에서 [push] 를 눌러야 그 미리 보기의 지문(viewHash)으로만 보낸다. 미리 보기는 원격을 읽으므로 화면이 저절로 다시 읽지 않는다.
-// 결정 권한(전체 owner·프로젝트 owner·approver)이 없으면 버튼을 끄고 이유를 보인다(ORB-208, 표시용 — 서버가 다시 검사한다).
+// 결정 권한(전체 owner·프로젝트 owner·approver)이 없으면 버튼을 끄고 이유를 보인다(ORB-208, 표시용 - 서버가 다시 검사한다).
 function PushBox({ base, projectId, mergeSha, onPushed, onPushReady, onPushBusy }: { base: string; projectId: string; mergeSha: string | null; onPushed:(sha:string|null)=>void; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void }) {
   const pending = useRef(false);
   const session = useStore(sessionStore);

@@ -1,4 +1,4 @@
-// orbit card — 결정 카드 발급·보기·목록·답·적용. 접수(answer)와 적용(apply)은 따로다.
+// orbit card - 결정 카드 발급·보기·목록·답·적용. 접수(answer)와 적용(apply)은 따로다.
 // 종료 코드: 0 끝남 · 1 규칙상 못 함(오래됨·이미 처리됨·화면 바뀜…) · 2 시작 못 함(승인 안 된 저장소·정책 없음·카드 없음) · 64 사용법.
 import { resolve } from "node:path";
 import { type Assessment, type CardProgress, assessCard, prepareCardAssessment, renderCard } from "../runner/card.ts";
@@ -146,7 +146,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
   const version = versionFlag === undefined ? rec.latest : Number(versionFlag);
 
   if (sub === "answer") {
-    // 사람이 답하기 전에 같은 화면을 본다 — 이 화면의 해시를 "본 화면"으로 접수 조건에 쓴다.
+    // 사람이 답하기 전에 같은 화면을 본다 - 이 화면의 해시를 "본 화면"으로 접수 조건에 쓴다.
     if (!json) io.out(`${renderCard(view, progressOf(rec, version))}\n`);
     let name = str(p.flags.by);
     if (name === undefined) {
@@ -158,7 +158,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
     name = name.trim();
     if (!/^[^\u0000-\u001f\u007f-\u009f]{1,100}$/.test(name)) throw new UsageError("답한 사람의 이름은 제어 문자 없는 1~100자여야 한다 - --by 로 알려 주세요");
     const identityVerified = verified && p.flags.unverified !== true;
-    // 화면을 보여 주는 사이 변경·정책이 바뀌었을 수 있다 — 접수 직전에 다시 읽은 값으로 최신성을 본다. 못 읽으면 접수하지 않는다.
+    // 화면을 보여 주는 사이 변경·정책이 바뀌었을 수 있다 - 접수 직전에 다시 읽은 값으로 최신성을 본다. 못 읽으면 접수하지 않는다.
     const assess = await reread();
     const latest = assess?.() ?? null;
     if (latest === null || !latest.ok) return refuse("거절됨(NOT_READABLE): 접수하기 직전에 변경을 다시 읽지 못했다 - 저장소·정책 상태를 확인하세요");
@@ -176,7 +176,7 @@ export async function cardMain(sub: string | undefined, rest: readonly string[],
     return EXIT.ok;
   }
 
-  // apply — 적용 직전에도 대상을 다시 읽는다.
+  // apply - 적용 직전에도 대상을 다시 읽는다.
   const assess = await reread();
   const latest = assess?.() ?? null;
   if (latest === null || !latest.ok) return refuse("거절됨(NOT_READABLE): 적용하기 직전에 변경을 다시 읽지 못했다 - 저장소·정책 상태를 확인하세요");

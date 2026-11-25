@@ -1,5 +1,5 @@
 #!/bin/bash
-# Jenkins 확인 — 서버 안에서 sudo 로. 임시 admin 비밀번호는 화면에 내지 않는다.
+# Jenkins 확인 - 서버 안에서 sudo 로. 임시 admin 비밀번호는 화면에 내지 않는다.
 P=$(cat /var/lib/jenkins/secrets/initialAdminPassword)
 curl -s -u "admin:$P" "http://127.0.0.1:8080/pluginManager/api/json?tree=plugins%5BshortName,version,active%5D" \
  | python3 -c 'import json,sys; ps=json.load(sys.stdin)["plugins"]; print("plugins", len(ps), sorted(p["shortName"]+"@"+p["version"] for p in ps if p["shortName"] in ("git","git-client","credentials","ssh-credentials","scm-api")))'

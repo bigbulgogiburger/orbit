@@ -1,4 +1,4 @@
-// ORB-200 화면 — 권한 넓히기 승인 요청의 이름표와 근거 run 표시. 근거 run 은 id 와 실행 목록 링크만(run 상세 화면은 없다), 두뇌 글·권장은 그리지 않는다.
+// ORB-200 화면 - 권한 넓히기 승인 요청의 이름표와 근거 run 표시. 근거 run 은 id 와 실행 목록 링크만(run 상세 화면은 없다), 두뇌 글·권장은 그리지 않는다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -56,7 +56,7 @@ function text(n: unknown): string {
   if (typeof n === "object") return text((n as VNode).children);
   return String(n);
 }
-/** 실제 runs.tsx 를 vm 에서 그린다 — useApi 는 부른 길을 적고 미리 준 응답을 돌려준다. */
+/** 실제 runs.tsx 를 vm 에서 그린다 - useApi 는 부른 길을 적고 미리 준 응답을 돌려준다. */
 function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown; error?: Error; readOrder?: number }>, get?: (p: string) => Promise<unknown>, project = "", nextReadOrder = () => 0, deferUpdates = false, live?: {
   runChangeStore: { get: () => { id: string | null; projectId?: string | null; order: number } | null; subscribe: (listener: () => void) => () => void };
   reload: (path: string | null) => void;
@@ -67,7 +67,7 @@ function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown;
   let cursor = 0;
   const module = { exports: {} as Record<string, (p: unknown) => unknown> };
   const common = ui("components/common.tsx");
-  const emptySource = common.slice(common.indexOf("export function EmptyState("), common.indexOf("/** 먼저 할 일 단추들"));
+  const emptySource = common.slice(common.indexOf("export function EmptyState("), common.indexOf("/** 먼저 할 일 버튼들"));
   const jsx = (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children });
   const emptyState = runInNewContext(transformSync(`${emptySource.replace("export ", "")}\nEmptyState;`, {
     loader: "tsx", jsx: "transform", jsxFactory: "jsx",
@@ -79,13 +79,13 @@ function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown;
       if (name === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (name === "@/hooks/use-api") return { nextReadOrder, useApi: (p: string | null) => { if (p !== null) calls.push(p); /* null 은 요청하지 않음(use-api) */ const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, readOrder: r.readOrder, loading: false, reload: () => live?.reload(p) }; } };
       if (name === "@/lib/api") return { enc: encodeURIComponent, get };
-      // ORB-294: 빈 실행 기록은 에이전트 유무로 길을 고른다 — 일하는 에이전트가 있으면 두뇌 목록을 읽지 않는다
+      // ORB-294: 빈 실행 기록은 에이전트 유무로 길을 고른다 - 일하는 에이전트가 있으면 두뇌 목록을 읽지 않는다
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, agents: [{ status: "active" }], projects: [{ id: "p&x", name: "프로젝트" }] }) };
       if (name === "@/hooks/use-permit") return { usePermit: () => ({ whyCreate: () => null, estop: { now: undefined, canLift: false } }) };
       if (name === "@/lib/empty") return { ...empty, runsEmpty: () => ({ title: "실행 기록이 없어요", hint: "", action: { label: "하트비트로", href: "#/heartbeat" } }) }; // 실행 기록 빈 상태 고르기는 진짜(ORB-312)
       if (name === "@/lib/clarify") return clarify;
-      if (name === "@/lib/run-text") return runText; // ORB-255 — 실행 줄 글·종류 이름(진짜 모듈)
-      if (name === "@/lib/run-filter") return runFilter; // ORB-297 — 거르기 주소(진짜 모듈)
+      if (name === "@/lib/run-text") return runText; // ORB-255 - 실행 줄 글·종류 이름(진짜 모듈)
+      if (name === "@/lib/run-filter") return runFilter; // ORB-297 - 거르기 주소(진짜 모듈)
       if (name === "react") return {
         useState: (v: unknown) => {
           const at = cursor++;
@@ -127,10 +127,10 @@ function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown;
   };
 }
 const renderRuns = (focus: RunFocus, responses: Parameters<typeof runsScreen>[1]) => runsScreen(focus, responses)();
-// 목록은 기본 거르기(관측 정기 읽기 숨김, ORB-297)로 읽는다 — 가리킨 실행은 그 거르기와 상관없이 따로 읽는다.
+// 목록은 기본 거르기(관측 정기 읽기 숨김, ORB-297)로 읽는다 - 가리킨 실행은 그 거르기와 상관없이 따로 읽는다.
 const LIST_PATH = runFilter.runsQuery(runFilter.DEFAULT_RUN_FILTER);
 const LIST = { [LIST_PATH]: { data: { runs: [] } } };
-// 거른 목록이 비면 거르지 않은 전체가 있는지 한 번 더 본다(ORB-312 1) — 처음 빈 상태인지 거르기 안내인지 고르려고.
+// 거른 목록이 비면 거르지 않은 전체가 있는지 한 번 더 본다(ORB-312 1) - 처음 빈 상태인지 거르기 안내인지 고르려고.
 const ANY_PATH = "/api/runs?limit=1";
 const oldRun = { id: "run-old-1", kind: "delegate", status: "held", summary: "근거", error: null, outcome: "no-change", costUsd: null, costStatus: "none", refs: {}, startedAt: "2026-10-01T00:00:00Z", agentId: null, brain: "ro", usage: null };
 
@@ -401,7 +401,7 @@ test("FX10-Runs 첫 쪽과 이어 읽은 쪽에 맞춰 프로젝트별 실행 �
     const button = (label: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === label);
     const click = (label: string) => {
       const action = button(label);
-      assert.ok(action, `${label} 단추가 보여야 해요`);
+      assert.ok(action, `${label} 버튼이 보여야 해요`);
       (action.props.onClick as () => void)();
     };
     const readMore = async () => {

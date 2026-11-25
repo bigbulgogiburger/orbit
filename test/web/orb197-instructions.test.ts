@@ -1,4 +1,4 @@
-// ORB-197 R1b — 에이전트 상세의 지침 고치기가 부르는 서버 길(PATCH /api/agents/:id {instructions, version})을 실제 서버로 확인한다.
+// ORB-197 R1b - 에이전트 상세의 지침 고치기가 부르는 서버 길(PATCH /api/agents/:id {instructions, version})을 실제 서버로 확인한다.
 // 화면은 code === "CONFLICT" 만 "새로 읽기" 로 다루므로, 낡은 판이 정말 409 CONFLICT 로 오는지가 중요하다(HOLD 도 409).
 import assert from "node:assert/strict";
 import test, { after } from "node:test";

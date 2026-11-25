@@ -1,4 +1,4 @@
-// 일감 상태 아이콘 — 글꼴마다 크기가 다른 기호(◯·■) 대신 같은 크기의 그림으로. 늘 글자 이름표와 같이 쓴다.
+// 일감 상태 아이콘 - 글꼴마다 크기가 다른 기호(◯·■) 대신 같은 크기의 그림으로. 늘 글자 이름표와 같이 쓴다.
 import { Circle, CircleCheck, CircleDashed, CircleDot, CircleEllipsis, CircleSlash, CircleX } from "lucide-react";
 import { cn } from "cn";
 import { WORK, type ToneName } from "@/lib/labels";

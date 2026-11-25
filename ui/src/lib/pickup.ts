@@ -1,5 +1,5 @@
-// 일 집기 글(ORB-288) — 스스로 집기로 집은 일감과 하트비트 깨우기 결과를 사람이 읽는 말로. React 없는 순수 함수(시험이 직접 import).
-// 집기는 담당을 바꾸지 않고 착수 카드만 낸다(서버 그대로) — 화면은 "누가 집어 무엇을 기다리는지"만 보인다. 효력은 적용된 카드뿐이다.
+// 일 집기 글(ORB-288) - 스스로 집기로 집은 일감과 하트비트 깨우기 결과를 사람이 읽는 말로. React 없는 순수 함수(시험이 직접 import).
+// 집기는 담당을 바꾸지 않고 착수 카드만 낸다(서버 그대로) - 화면은 "누가 집어 무엇을 기다리는지"만 보인다. 효력은 적용된 카드뿐이다.
 import { nextSteps, splitCode, type NextStep } from "./plain.ts";
 import { candidateCardHref } from "./decision.ts";
 import { isCode, outcomeLabel } from "./run-text.ts";
@@ -7,12 +7,12 @@ import { isCode, outcomeLabel } from "./run-text.ts";
 type StartCard = { id: string; status: string; payload?: Record<string, unknown> | null; createdBy?: string | null };
 type QueueRow = { approvalId: string; agentId?: string | null; claimedAt: string | null };
 
-/** 집은 에이전트와 지금 기다리는 것 — 열린 카드는 결정, 답한 카드는 적용, 적용돼 줄 선 것은 다음 틱 시작. 없으면 null. */
+/** 집은 에이전트와 지금 기다리는 것 - 열린 카드는 결정, 답한 카드는 적용, 적용돼 줄 선 것은 다음 틱 시작. 없으면 null. */
 export type Picked = { agentId: string; text: string; href: string };
 
 const agentOfCard = (c: StartCard): string | null => (typeof c.payload?.agentId === "string" && c.payload.agentId !== "" ? c.payload.agentId : null);
 
-/** 카드를 낸 에이전트(스스로 집기) — 리드가 직속 담당의 일감을 집으면 낸 쪽은 리드, 일할 쪽은 담당이다(ORB-300). 사람이 낸 카드는 null. */
+/** 카드를 낸 에이전트(스스로 집기) - 리드가 직속 담당의 일감을 집으면 낸 쪽은 리드, 일할 쪽은 담당이다(ORB-300). 사람이 낸 카드는 null. */
 const pickerOfCard = (c: StartCard): string | null => (typeof c.createdBy === "string" && c.createdBy.startsWith("agent:") && c.createdBy.length > 6 ? c.createdBy.slice(6) : null);
 
 export function pickedBy(cards: readonly StartCard[], queue: readonly QueueRow[] = []): Picked | null {
@@ -34,18 +34,18 @@ export function pickedBy(cards: readonly StartCard[], queue: readonly QueueRow[]
 type WakeLike = { status: string; work: string; outcome: string | null; error: string | null; projectId: string | null; target?: Record<string, unknown> | null };
 
 /**
- * 깨우기 한 줄 — state 는 표지 키(보류는 ✓ 끝이 아니라 held), text 는 결과 문장, code 는 원값(작은 표지로만).
+ * 깨우기 한 줄 - state 는 표지 키(보류는 ✓ 끝이 아니라 held), text 는 결과 문장, code 는 원값(작은 표지로만).
  * 보류 이유는 코드 접두를 떼어 reason 으로, 그 코드로 풀러 갈 길(steps)을 고른다. link 는 착수 카드가 있는 일감으로.
  */
 export type WakeLine = { state: string; text: string | null; code: string | null; reason: string | null; reasonCode: string | null; steps: NextStep[]; link: { text: string; href: string } | null };
 
 /**
- * 막혀 멈춘 결과 — 일꾼이 hold 를 붙여 끝낸 것(`<결과>:hold`)과 맡기기가 입장 검사에서 막힌 것(held).
- * 막힘을 풀면 서버가 옛 기록을 `<결과>:hold:reset` 으로 바꿔 다시 센다(resetHeldPickups) — 그래도 그때 보류였던 사실은 같다(Codex r1).
+ * 막혀 멈춘 결과 - 일꾼이 hold 를 붙여 끝낸 것(`<결과>:hold`)과 맡기기가 입장 검사에서 막힌 것(held).
+ * 막힘을 풀면 서버가 옛 기록을 `<결과>:hold:reset` 으로 바꿔 다시 센다(resetHeldPickups) - 그래도 그때 보류였던 사실은 같다(Codex r1).
  */
 export const isHeldOutcome = (o: string | null | undefined): boolean => typeof o === "string" && /^(?:held|[a-z-]+:hold)(?::reset)?$/.test(o);
 
-/** 일감 집기(pickup) 결과 — 착수 카드를 낸 것은 '제안을 받았다'가 아니라 사람의 결정을 기다리는 것이다. */
+/** 일감 집기(pickup) 결과 - 착수 카드를 낸 것은 '제안을 받았다'가 아니라 사람의 결정을 기다리는 것이다. */
 const PICKUP: Record<string, string> = {
   proposed: "착수 카드를 냈어요 - 결정을 기다려요",
   queued: "착수 카드가 이미 적용돼 시작을 기다려요",
@@ -63,7 +63,7 @@ export function wakeLine(w: WakeLike): WakeLine {
   const pickup = w.work === "pickup" && Object.hasOwn(PICKUP, outcome) ? PICKUP[outcome]! : null;
   if (pickup !== null) line.text = pickup;
   else if (held) {
-    // 깨우기 줄의 보류는 이 표가 먼저(멈춤을 푼 뒤·집기) — 실행 줄의 일반 보류 문장(run-text held:, ORB-291)보다 구체적이다.
+    // 깨우기 줄의 보류는 이 표가 먼저(멈춤을 푼 뒤·집기) - 실행 줄의 일반 보류 문장(run-text held:, ORB-291)보다 구체적이다.
     const known = outcomeLabel(outcome);
     line.text = outcome.endsWith(":reset")
       ? "보류했어요 - 그 뒤 멈춤을 풀어 다시 집어요"
@@ -88,7 +88,7 @@ const WAKE_SOURCE: Record<string, string> = { change: "새 변경", timer: "할 
 const WAKE_WORK: Record<string, string> = { watch: "변경 검사", pickup: "이슈 집기", routine: "정기 점검" };
 
 /**
- * 깨우기의 출처·일 이름(ORB-301) — 관측 진단 깨움(target.observe)은 '트래커 · 일감 집기'가 아니라 '관측 진단'이고,
+ * 깨우기의 출처·일 이름(ORB-301) - 관측 진단 깨움(target.observe)은 '트래커 · 일감 집기'가 아니라 '관측 진단'이고,
  * 사람이 누른 진단은 '사람이 깨움'(서버가 manual·human 으로 남김), 자동 진단은 '관측 일감'.
  */
 export function wakeWho(w: { source: string; work: string; trigger: string; target?: Record<string, unknown> | null }): { source: string; work: string } {

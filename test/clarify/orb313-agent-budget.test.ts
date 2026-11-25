@@ -1,4 +1,4 @@
-// ORB-313 에이전트 예산은 그 에이전트의 일감 대화에도 걸린다 — 입장 요청·run·원장에 그 에이전트 id. 에이전트 만들기 대화는 지금처럼 전체·프로젝트 예산만.
+// ORB-313 에이전트 예산은 그 에이전트의 일감 대화에도 걸린다 - 입장 요청·run·원장에 그 에이전트 id. 에이전트 만들기 대화는 지금처럼 전체·프로젝트 예산만.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { createBudget, getBudget, usageOfBudget } from "../../src/budget/budget.ts";

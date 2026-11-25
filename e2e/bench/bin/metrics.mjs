@@ -1,7 +1,7 @@
 #!/usr/bin/env node
-// 여정 계수 — node bin/metrics.mjs <회차 폴더>/<세션> [--json]
+// 여정 계수 - node bin/metrics.mjs <회차 폴더>/<세션> [--json]
 // actions.jsonl(드라이버가 자동으로 적은 원본)에서 여정마다 누른 횟수·입력·화면 이동·헛누름·걸린 시간(참고)을 센다.
-// 계수 규칙의 원문은 frozen/counting-rules.md — 이 파일은 그 규칙을 그대로 옮긴 것이다.
+// 계수 규칙의 원문은 frozen/counting-rules.md - 이 파일은 그 규칙을 그대로 옮긴 것이다.
 import { existsSync, readFileSync } from "node:fs";
 
 const dir = (process.argv[2] ?? "").replace(/\\/g, "/");
@@ -28,7 +28,7 @@ for (let k = 0; k < rows.length; k++) {
     else if (kind === "stuck") cur.stuck.push({ at: r.at, i: r.i, text });
     else if (kind === "waste") { cur.waste.push({ at: r.at, i: r.i, text }); }
     else if (kind === "tool") {
-      // 바로 앞 누름을 도구 탓(측정 도구의 헛디딤)으로 돌린다 — 누른 횟수에서 뺀다
+      // 바로 앞 누름을 도구 탓(측정 도구의 헛디딤)으로 돌린다 - 누른 횟수에서 뺀다
       const last = cur.pressList[cur.pressList.length - 1];
       if (last && !last.tool) { last.tool = true; cur.presses -= last.weight ?? 1; cur.toolNoise++; cur.klmSec -= KLM.press * (last.weight ?? 1); if (last.nav) cur.navs--; }
     } else if (kind === "model-start") modelOpen = Date.parse(r.at);

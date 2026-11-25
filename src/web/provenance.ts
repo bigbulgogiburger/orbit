@@ -1,6 +1,6 @@
-// 출처별 근거(ORB-5) — 범위(head·base) 하나를 두고 누가 무엇을 말했는지 나눠 보인다: 호스트 보고 · 이 PC 직접 검사 · AI 제안 · 사람 결정.
+// 출처별 근거(ORB-5) - 범위(head·base) 하나를 두고 누가 무엇을 말했는지 나눠 보인다: 호스트 보고 · 이 PC 직접 검사 · AI 제안 · 사람 결정.
 // 이 판은 읽기만 한다(효력 없음). 승인 효력은 적용된 카드 답만이고(머지 게이트), 호스트 "성공"·AI "지적 없음"은 승인이 아니다.
-//  · 미입증 주장: 호스트가 성공이라 했지만 Orbit 이 확인하지 못한 것 — 계약 판정(judgeEvidence)의 이유를 사람 말로.
+//  · 미입증 주장: 호스트가 성공이라 했지만 Orbit 이 확인하지 못한 것 - 계약 판정(judgeEvidence)의 이유를 사람 말로.
 //  · 빠졌을 수 있는 것: 호스트 검사 없음·도는 중·결과 모름·필수 검사 목록 안 읽음·직접 검사 없음·AI 리뷰 없음·적용된 결정 없음·head 없음·PR head 바뀜.
 import { judgeEvidence } from "../contract/judge.ts";
 import type { CheckReceipt, Current, HoldReason } from "../contract/types.ts";
@@ -11,7 +11,7 @@ import { type HeadMatch, type HostChange, externalOfMatches, hostChangesOfHead }
 import { type CardState } from "./gitcards.ts";
 import { cardStateOff } from "./offload.ts";
 
-/** 호스트 보고를 두고 Orbit 이 확인하지 못한 것 — 계약 판정 이유 → 사람 말(호스트 보고용). */
+/** 호스트 보고를 두고 Orbit 이 확인하지 못한 것 - 계약 판정 이유 → 사람 말(호스트 보고용). */
 const HOST_UNPROVEN: Partial<Record<HoldReason, string>> = {
   OTHER_TREE: "이 PC 의 tree 와 맞춰 보지 못했어요",
   POLICY_UNPROTECTED: "어떤 검사 규칙으로 돌았는지 몰라요",
@@ -56,12 +56,12 @@ export type Provenance = {
   base?: string;
   tree?: string;
   host: { changes: HostChangeLink[]; evidence: HostEvidenceView[] };
-  /** 이 범위의 head 를 바깥 코드로 만드는 변경(검사 문과 같은 규칙 — 서버가 판정) — 없으면 null. */
+  /** 이 범위의 head 를 바깥 코드로 만드는 변경(검사 문과 같은 규칙 - 서버가 판정) - 없으면 null. */
   external: HostChangeLink | null;
   self: { state: string; label: string; receiptId: string | null; reasons: string[]; counts: string | null } | null;
   ai: { state: string; label: string; reviewId: string | null; total: number; requiredOpen: number; reason: string | null } | null;
   human: { applied: { version: number; answer: string | null; answeredBy: string | null } | null; pendingAnswers: number; latestState: string | null } | null;
-  /** 카드 판(직접 검사·AI·결정)을 못 만든 까닭 — 정책을 못 읽음 등. */
+  /** 카드 판(직접 검사·AI·결정)을 못 만든 까닭 - 정책을 못 읽음 등. */
   cardReason: string | null;
   unproven: string[];
   missing: string[];
@@ -70,7 +70,7 @@ export type Provenance = {
 const toolOf = (r: CheckReceipt): string => (r.adapter === undefined || r.adapter === null ? "?" : `${r.adapter.host} ${r.adapter.tool}`);
 const short = (s: string): string => s.slice(0, 12);
 
-/** 같은 저장소 판정은 hostChangesOfHead 가 했다 — 판정에는 그 보고의 저장소 이름표를 그대로 쓴다. */
+/** 같은 저장소 판정은 hostChangesOfHead 가 했다 - 판정에는 그 보고의 저장소 이름표를 그대로 쓴다. */
 function evidenceViews(hc: HostChange, current: Current): HostEvidenceView[] {
   return hc.evidence.map((r) => {
     const reasons = r.result === "passed" ? judgeEvidence(r, { ...current, repo: r.subject.repo }).reasons : [];
@@ -87,7 +87,7 @@ function evidenceViews(hc: HostChange, current: Current): HostEvidenceView[] {
   });
 }
 
-/** 바깥 변경 하나만 두고 본 빈틈(호스트 쪽) — head 가 이 PC 에 없어도 쓸 수 있다. */
+/** 바깥 변경 하나만 두고 본 빈틈(호스트 쪽) - head 가 이 PC 에 없어도 쓸 수 있다. */
 export function hostGaps(hc: HostChange): string[] {
   const out: string[] = [];
   if (hc.status !== "ok") out.push(`${hc.display} 을 마지막에 읽지 못했어요 - ${hc.message}`);
@@ -98,7 +98,7 @@ export function hostGaps(hc: HostChange): string[] {
   if (running.length > 0) out.push(`${hc.display}: 아직 도는 중이거나 결과를 모르는 호스트 검사 - ${running.join(", ")}`);
   const notRun = hc.evidence.filter((r) => r.result === "not-run").map((r) => r.scope[0] ?? "?");
   if (notRun.length > 0) out.push(`${hc.display}: 돌지 않은(건너뜀·취소) 호스트 검사 - ${notRun.join(", ")}`);
-  // 호스트의 필수 검사 목록(보호 규칙)은 읽지 않는다 — 요구되는 검사가 여기 다 있는지는 모른다.
+  // 호스트의 필수 검사 목록(보호 규칙)은 읽지 않는다 - 요구되는 검사가 여기 다 있는지는 모른다.
   out.push(`${hc.display}: merge에 필요한 검사 목록은 읽지 않았어요. 이 기록에 필요한 검사가 다 있는지 몰라요.`);
   for (const n of hc.notes) out.push(`${hc.display}: ${n}`);
   if (hc.crossRepo === true) out.push(`${hc.display}: 다른 저장소(fork)에서 온 변경이에요 - 이 PC 에서 돌리려면 사람이 확인해야 해요`);
@@ -120,7 +120,7 @@ export async function provenanceOf(app: App, path: string, repoRoot: string, hea
     tree = cs.view.tree;
     baseCommit = cs.base;
   } else {
-    // 카드 판을 못 만들었어도(정책을 못 읽음 등) 호스트 보고는 보인다 — head 만 이 PC 에서 읽는다.
+    // 카드 판을 못 만들었어도(정책을 못 읽음 등) 호스트 보고는 보인다 - head 만 이 PC 에서 읽는다.
     const c = (await resolveCommit(path, head ?? "HEAD"));
     if (c === null) return { ...empty, reason: cs.reason ?? `head 를 찾지 못했어요: ${head ?? "HEAD"}` };
     headCommit = c;

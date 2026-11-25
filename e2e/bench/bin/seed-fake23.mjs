@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 예행용(기록용 아님) — node bin/seed-fake23.mjs <J2|J3> <홈>
+// 예행용(기록용 아님) - node bin/seed-fake23.mjs <J2|J3> <홈>
 // J2·J3 의 시작 상태를 '시험용 모델(fake)'로 만든다. 실제 모델(구독 사용량)을 쓰지 않고 고친 빌드의 화면 흐름만 미리 걷기 위한 것.
 //   - 모델 이름은 대본과 같은 'claude'(종류만 fake). 되묻기 대화는 정해 둔 답(질문 2번 → 초안), 위임은 정해 둔 파일 고침.
 //   - AI 리뷰는 가짜 리뷰 에이전트(프로필 이름 claude, bin/fake-reviewer.mjs).
@@ -22,7 +22,7 @@ const meta = { journey, home, at: new Date().toISOString(), vars: {}, fake: true
 const repo = freshRepo(home);
 meta.repo = repo;
 
-// 가짜 리뷰 에이전트 프로필 — 대본이 'AI 리뷰 모델은 claude' 라고 하므로 이름은 claude
+// 가짜 리뷰 에이전트 프로필 - 대본이 'AI 리뷰 모델은 claude' 라고 하므로 이름은 claude
 mkdirSync(HOME_DIR, { recursive: true });
 writeFileSync(`${HOME_DIR}/agents.json`, JSON.stringify({
   schemaVersion: 0,

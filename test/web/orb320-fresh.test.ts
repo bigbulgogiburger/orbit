@@ -1,5 +1,5 @@
 import { fieldParts } from "../helpers/field-parts.ts";
-// ORB-320 — 빈 서버(fresh)의 두뇌·에이전트 만들기 흐름 결함. 1번(Major): 두뇌 화면이 서버가 보관한 마지막 연결 확인을 읽지 않아 '아직 안 함'.
+// ORB-320 - 빈 서버(fresh)의 두뇌·에이전트 만들기 흐름 결함. 1번(Major): 두뇌 화면이 서버가 보관한 마지막 연결 확인을 읽지 않아 '아직 안 함'.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -27,7 +27,7 @@ test("ORB-320 1 [Major] 모델 카드가 서버가 보관한 마지막 연결 �
   assert.equal(statusFor(b, {}), "pass", "홈 첫 세팅 판정과 다르다");
   assert.equal(brainStep({ brains: [b] }, false, {}).state, "done", "홈 첫 세팅이 연결됨이 아니다");
   assert.equal(PROBE_STATE.pass.text, "연결됨");
-  // 설정이 바뀌어 서버가 null 을 주거나 모양이 이상하면 모름 — '연결됨'을 지어내지 않는다(fail-closed)
+  // 설정이 바뀌어 서버가 null 을 주거나 모양이 이상하면 모름 - '연결됨'을 지어내지 않는다(fail-closed)
   for (const lastProbe of [null, undefined, { status: "ok", at: "x" }, "pass"] as unknown[]) assert.equal(savedProbe(brain({ lastProbe } as Partial<Brain>)), null, String(lastProbe));
   const page = ui("pages/brains.tsx");
   assert.match(page, /const saved = probe \? null : savedProbe\(b\);/);
@@ -67,7 +67,7 @@ test("ORB-320 3 은퇴한 에이전트 - 깨우기 간격·새 오브·하트비
   assert.match(org, /: canManage && <p role="status"/);
 });
 
-test("ORB-320 4 모델 카드 단추 줄 - 종류와 상관없이 윗줄 확인, 아랫줄 고치기·지우기", () => {
+test("ORB-320 4 모델 카드 버튼 줄 - 종류와 상관없이 윗줄 확인, 아랫줄 고치기·지우기", () => {
   const page = ui("pages/brains.tsx");
   const box = page.slice(page.indexOf('data-testid="brain-actions"'), page.indexOf("</article>", page.indexOf('data-testid="brain-actions"')));
   const top = box.indexOf('<div className="flex flex-wrap items-center gap-2">');
@@ -82,7 +82,7 @@ test("ORB-320 4 모델 카드 단추 줄 - 종류와 상관없이 윗줄 확인,
   assert.match(below, /<DeleteBrain/);
 });
 
-test("ORB-320 5·6 같은 말 한 번·단추 이름은 「」로 실제 이름 - 키 거절, 폴더 찾기", () => {
+test("ORB-320 5·6 같은 말 한 번·버튼 이름은 「」로 실제 이름 - 키 거절, 폴더 찾기", () => {
   const t = keyRejectText(new Error("시크릿 저장소 잠김"), "sk-secret");
   assert.match(t, /「키 저장」을 누르면 키만 보내요/);
   assert.doesNotMatch(t, /저장을 누르면/);
@@ -108,7 +108,7 @@ test("ORB-320 7·14 실행 줄 - 예산 없음으로 막힌 대화는 이유 한
   assert.doesNotMatch(runLine({ kind: "manual", status: "succeeded", summary: "만들기 대화의 두뇌 답을 자료로 받았어요", refs: {} }).text, /자료로 받았어요/);
 });
 
-test("ORB-320 8 막힌 대화는 보내기·Enter·초안 단추를 끄고 이유 줄, 「다시 보낼게요」로만 다시 켠다", () => {
+test("ORB-320 8 막힌 대화는 보내기·Enter·초안 버튼을 끄고 이유 줄, 「다시 보낼게요」로만 다시 켠다", () => {
   const c = ui("components/clarify-chat.tsx");
   assert.match(c, /const stuck = band && unlockedAt !== session\.chat\.length;/);
   assert.match(c, /if \(!stuck && text\.trim\(\) !== ""\) void send\(text\);/);
@@ -155,7 +155,7 @@ test("ORB-320 15 #/work 빈 칸 - 제목 아래 할 일 설명, 「새 이슈」
   assert.match(w, /aria-describedby=\{dir\.projects\.length === 0 \? "work-new-why" : undefined\}/);
 });
 
-// 진짜 clarify-chat 을 React 없이 그린다 — 상태는 여러 번 그려도 이어진다(누른 단추가 다음 그림에 반영).
+// 진짜 clarify-chat 을 React 없이 그린다 - 상태는 여러 번 그려도 이어진다(누른 버튼이 다음 그림에 반영).
 type VNode = { type: unknown; props: Record<string, any>; children: unknown[] };
 function chatHarness(session: unknown) {
   const sent: string[] = [];
@@ -194,9 +194,9 @@ test("ORB-320 8 동작 - 막힌 대화에서 남은 질문의 보기·초안·�
   const h = chatHarness(session);
   let tree = h.render();
   const option = tree.find((n) => typeof n.props.onClick === "function" && textOf(n).includes("리뷰 담당"));
-  assert.ok(option, "질문 보기 단추를 찾지 못했다");
-  assert.equal(option.props.disabled, true, "막힌 대화인데 보기 단추가 켜져 있다");
-  option.props.onClick(); // 꺼진 단추를 억지로 눌러도
+  assert.ok(option, "질문 보기 버튼을 찾지 못했다");
+  assert.equal(option.props.disabled, true, "막힌 대화인데 보기 버튼이 켜져 있다");
+  option.props.onClick(); // 꺼진 버튼을 억지로 눌러도
   const draft = tree.find((n) => typeof n.props.onClick === "function" && textOf(n).includes("지금 초안 만들기"));
   assert.equal(draft?.props.disabled, true);
   draft!.props.onClick();

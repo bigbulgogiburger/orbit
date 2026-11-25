@@ -18,7 +18,7 @@ function load() {
       if (name === "@/hooks/use-directory") return { useDir: () => ({ agentOf: () => undefined }) };
       if (name === "react") return { useState: () => [undefined, () => {}] };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: () => {} };
-      if (name === "@/lib/work-title") return workTitle; // ORB-295 — 진짜 모듈
+      if (name === "@/lib/work-title") return workTitle; // ORB-295 - 진짜 모듈
       return new Proxy({}, { get: (_, key) => String(key) });
     },
   });

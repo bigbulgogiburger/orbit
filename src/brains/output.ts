@@ -31,7 +31,7 @@ export const publicBrainRun = (run: BrainAdapter["run"]): BrainAdapter["run"] =>
     ...(r.denials === undefined ? {} : { denials: publicDenials(r.denials, mask) }) };
 };
 
-/** 거부 도구 이름(ORB-200)도 공개 출구를 지난다 — 고정 목록 이름이라도 비밀 값과 겹치면 "기타"로 합친다(어떤 칸에도 비밀 글자를 남기지 않는다). */
+/** 거부 도구 이름(ORB-200)도 공개 출구를 지난다 - 고정 목록 이름이라도 비밀 값과 겹치면 "기타"로 합친다(어떤 칸에도 비밀 글자를 남기지 않는다). */
 function publicDenials(ds: BrainDenial[], mask: (s: string) => string): BrainDenial[] {
   const m = new Map<string, number>();
   for (const d of ds) {

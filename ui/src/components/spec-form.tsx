@@ -1,4 +1,4 @@
-// 간단한 폼 — fields 표로 그리고, 보낼 값은 옛 화면과 같은 규칙으로 만든다:
+// 간단한 폼 - fields 표로 그리고, 보낼 값은 옛 화면과 같은 규칙으로 만든다:
 // 글자는 앞뒤 공백을 지우고 비면 보내지 않는다 · 숫자 칸은 Number · 체크는 true/false.
 import { useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Loader2 } from "lucide-react";
@@ -23,14 +23,14 @@ export type FieldSpec = {
   placeholder?: string;
   value?: string | boolean;
   hint?: string;
-  /** 체크박스를 켜면 바로 보이는 경고(ORB-269 — 평문 http 처럼 켜는 순간 알아야 하는 것). */
+  /** 체크박스를 켜면 바로 보이는 경고(ORB-269 - 평문 http 처럼 켜는 순간 알아야 하는 것). */
   warnWhenChecked?: string;
   mono?: boolean;
   /** 두 칸 너비로 그린다(넓은 화면). */
   wide?: boolean;
-  /** "고급 설정" 접힘 안에 그린다 — 값은 다른 칸과 똑같이 보낸다(ORB-197). */
+  /** "고급 설정" 접힘 안에 그린다 - 값은 다른 칸과 똑같이 보낸다(ORB-197). */
   advanced?: boolean;
-  /** 칸 아래에 붙는 고르기 도구(예: 폴더 찾기, ORB-217) — 고른 값은 칸에 그대로 넣는다. */
+  /** 칸 아래에 붙는 고르기 도구(예: 폴더 찾기, ORB-217) - 고른 값은 칸에 그대로 넣는다. */
   pick?: (value: string, set: (v: string) => void) => ReactNode;
   paste?: PasteParser;
 };
@@ -56,15 +56,15 @@ export function SpecForm({
   footer?: ReactNode;
   className?: string;
   columns?: 1 | 2;
-  /** 지금 값으로는 보낼 수 없는 이유(ORB-272) — 있으면 제출 단추를 끄고 그 아래 이유 한 줄. */
+  /** 지금 값으로는 보낼 수 없는 이유(ORB-272) - 있으면 제출 버튼을 끄고 그 아래 이유 한 줄. */
   blockWhy?: (v: Readonly<Record<string, string | boolean>>) => string | null;
-  /** 서버 거절이 한 칸의 문제면(같은 이름 등) 4초 알림 대신 그 칸 아래 빨간 한 줄로 — 그 칸을 고치면 지운다(ORB-329 16, #273). */
+  /** 서버 거절이 한 칸의 문제면(같은 이름 등) 4초 알림 대신 그 칸 아래 빨간 한 줄로 - 그 칸을 고치면 지운다(ORB-329 16, #273). */
   fieldError?: (err: unknown) => { field: string; text: string } | null;
-  /** 다른 안내가 이미 말한 이유 — blockWhy 가 이 글이면 단추는 끄되 이유 줄을 또 쓰지 않는다(ORB-329 12). */
+  /** 다른 안내가 이미 말한 이유 - blockWhy 가 이 글이면 버튼은 끄되 이유 줄을 또 쓰지 않는다(ORB-329 12). */
   whyShownAbove?: string | null;
-  /** 에이전트 만들기 창에서는 이유를 제출 단추 바로 위에 둔다. */
+  /** 에이전트 만들기 창에서는 이유를 제출 버튼 바로 위에 둔다. */
   whyBeforeSubmit?: boolean;
-  /** 그려지자마자 첫 칸에 초점(만들기 창) - 자료를 읽은 뒤에 양식이 그려지면 창이 '닫기' 단추에 준 초점이 그대로 남았다. */
+  /** 그려지자마자 첫 칸에 초점(만들기 창) - 자료를 읽은 뒤에 양식이 그려지면 창이 '닫기' 버튼에 준 초점이 그대로 남았다. */
   focusFirst?: boolean;
 }) {
   const uid = useId();
@@ -72,7 +72,7 @@ export function SpecForm({
   const init = () => Object.fromEntries(fields.map((f) => [f.name, f.value ?? (f.type === "checkbox" ? false : "")])) as Record<string, string | boolean>;
   const [vals, setVals] = useState<Record<string, string | boolean>>(init);
   const [busy, setBusy] = useState(false);
-  // 같은 순간 두 번 제출(빠른 두 번 클릭·엔터+클릭)을 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
+  // 같은 순간 두 번 제출(빠른 두 번 클릭·엔터+클릭)을 그 자리에서 막는다 - busy 는 다시 그린 뒤에야 버튼을 끈다(ORB-261).
   const pending = useRef(false);
   const pasteRevision = useRef(0);
   const [fieldErr, setFieldErr] = useState<{ field: string; text: string } | null>(null);
@@ -138,7 +138,7 @@ export function SpecForm({
                 </span>
               </label>
             );
-          // 고정폭은 값(id·주소)에만 — 한국어 자리표시 글은 비례 글꼴(#316 규칙, ORB-325 8·9).
+          // 고정폭은 값(id·주소)에만 - 한국어 자리표시 글은 비례 글꼴(#316 규칙, ORB-325 8·9).
           const input = (
             <Input
               {...fieldAria(id, { help: f.hint, error: fieldErr?.field === f.name, required: f.required })}

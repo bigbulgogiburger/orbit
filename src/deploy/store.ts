@@ -21,13 +21,13 @@ export function ensureDeploy(app: App): void {
     "CREATE TABLE deploy_intents (id TEXT PRIMARY KEY, data TEXT NOT NULL);" +
     "CREATE TABLE deployments (id TEXT PRIMARY KEY, approval_id TEXT NOT NULL UNIQUE, card_id TEXT NOT NULL, version INTEGER NOT NULL, target_id TEXT NOT NULL, unresolved INTEGER NOT NULL, data TEXT NOT NULL, UNIQUE(card_id,version));" +
     "CREATE UNIQUE INDEX deploy_one_target ON deployments(target_id) WHERE unresolved=1;",
-    // ORB-233 프로젝트마다 기본 배포 대상 하나 — 대상 칸에 두지 않는다(대상 해시가 바뀌어 낸 카드가 낡지 않게).
+    // ORB-233 프로젝트마다 기본 배포 대상 하나 - 대상 칸에 두지 않는다(대상 해시가 바뀌어 낸 카드가 낡지 않게).
     "CREATE TABLE deploy_defaults (project_id TEXT PRIMARY KEY, target_id TEXT NOT NULL);",
-    // ORB-273 마지막 대상 확인 결과 — 대상 칸(JSON)에 두지 않는다(대상 해시·설정 잠금과 무관하게). 이유는 코드만(비밀·원문 없음).
+    // ORB-273 마지막 대상 확인 결과 - 대상 칸(JSON)에 두지 않는다(대상 해시·설정 잠금과 무관하게). 이유는 코드만(비밀·원문 없음).
     "CREATE TABLE deploy_verifications (target_id TEXT PRIMARY KEY, at TEXT NOT NULL, ok INTEGER NOT NULL, reason TEXT NOT NULL);"
   ]);
 }
-/** 마지막 대상 확인(ORB-273) — 실패 이유는 다음 확인 전까지 대상 칸에 남는다. reason 은 오류 코드(대문자 낱말)만. */
+/** 마지막 대상 확인(ORB-273) - 실패 이유는 다음 확인 전까지 대상 칸에 남는다. reason 은 오류 코드(대문자 낱말)만. */
 export type LastVerify = { at: string; ok: boolean; reason: string };
 export function recordVerify(app: App, targetId: string, ok: boolean, error?: unknown): void {
   const m = error instanceof Error ? /^([A-Z][A-Z0-9_]{2,59})\b/.exec(error.message) : null;
@@ -95,7 +95,7 @@ export function saveTarget(app: App, target: Target): void {
     app.bus.emit("deploy", { id: target.id, projectId: target.projectId });
   });
 }
-/** 저장하기 전에 SSH 원천을 확인한다 — 없거나 호스트 키를 확인하지 않은 원천, 제공자가 없는 경우 모두 거절(fail-closed). */
+/** 저장하기 전에 SSH 원천을 확인한다 - 없거나 호스트 키를 확인하지 않은 원천, 제공자가 없는 경우 모두 거절(fail-closed). */
 export function assertTunnelSource(app: App, spec: TargetSpec): void {
   if (spec.transport.kind !== "ssh-tunnel") return;
   let snap: string | undefined;
@@ -144,9 +144,9 @@ export function pinnedTransportIdentity(app:App,t:Target,expected?:string):strin
 export function transportIdentityChanged(app:App,t:Target):boolean {
   try{pinnedTransportIdentity(app,t);return false;}catch{return true;}
 }
-/** 기본 대상으로 쓸 수 있는가 — 켜지고 확인됐고 끄거나 지우는 중이 아님(ORB-233). */
+/** 기본 대상으로 쓸 수 있는가 - 켜지고 확인됐고 끄거나 지우는 중이 아님(ORB-233). */
 export const defaultable = (t: Target): boolean => t.enabled && !!t.configHash && !t.archived && !t.deleting;
-/** 프로젝트의 기본 대상 id — 저장돼 있어도 지금 쓸 수 없으면(확인 필요 등) null. 다시 확인하면 돌아온다. */
+/** 프로젝트의 기본 대상 id - 저장돼 있어도 지금 쓸 수 없으면(확인 필요 등) null. 다시 확인하면 돌아온다. */
 export function defaultTarget(app: App, projectId: string): string | null {
   ensureDeploy(app);
   const r = one<{ target_id: string }>(app.db, "SELECT target_id FROM deploy_defaults WHERE project_id=?", projectId);
@@ -179,12 +179,12 @@ export function dropDefault(app: App, t: Target, actor: string, reason: "archive
   run(app.db, "DELETE FROM deploy_defaults WHERE project_id=? AND target_id=?", t.projectId, t.id);
   audit(app, actor, "deploy.target.default", t.projectId, { targetId: null, previous: t.id, reason });
 }
-/** 이 대상으로 배포 카드를 발급했거나(deploy_intents) 배포 기록이 있으면 쓰인 대상이다(ORB-222 — 지우지 않고 끄기만). */
+/** 이 대상으로 배포 카드를 발급했거나(deploy_intents) 배포 기록이 있으면 쓰인 대상이다(ORB-222 - 지우지 않고 끄기만). */
 export function targetUsed(app: App, id: string): boolean {
   ensureDeploy(app);
   return !!one(app.db, "SELECT 1 FROM deployments WHERE target_id=?", id) || !!one(app.db, "SELECT 1 FROM deploy_intents WHERE json_extract(data,'$.targetId')=?", id);
 }
-/** 이 대상으로 받아 둔 열린·접수된 배포 카드 수 — 끄면 이 카드들이 만료된다는 것을 끄기 확인창이 미리 말한다(ORB-318). */
+/** 이 대상으로 받아 둔 열린·접수된 배포 카드 수 - 끄면 이 카드들이 만료된다는 것을 끄기 확인창이 미리 말한다(ORB-318). */
 export function openCards(app: App, id: string): number {
   ensureApprovals(app);
   return one<{ n: number }>(app.db, "SELECT COUNT(*) AS n FROM approvals WHERE kind='deploy' AND status IN ('open','answered') AND json_extract(payload,'$.targetId')=?", id)?.n ?? 0;

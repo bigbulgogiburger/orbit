@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 회차 지휘 — node bin/round.mjs <회차> <명령> <묶음> [--build base|after]
+// 회차 지휘 - node bin/round.mjs <회차> <명령> <묶음> [--build base|after]
 //   묶음: A = J1×3 · B = J4×3 · C = J5×3 · D = J6×3(개발 모드 홈) · E = J2·J3(실제 모델, 1명씩) · F = J7×3(배포 실패 뒤 다시 배포) · D1·D2·D3 = J6 한 명씩(계수 규칙: 찬 홈은 차례로) · E2·E3 = J2·J3 따로
 //   seed    그 묶음의 홈을 등록(없으면)하고 여정 시작 상태를 심고 대본을 놓는다. 끝에 측정자 목록(JSON)을 찍는다
 //   lanes   측정자 목록(JSON)만 다시 찍는다(워크플로 args 로 넘긴다)

@@ -1,4 +1,4 @@
-// 머지 게이트 화면 규칙(ui/src/lib/merge-gate.ts) — React 없이 순수 함수만.
+// 머지 게이트 화면 규칙(ui/src/lib/merge-gate.ts) - React 없이 순수 함수만.
 // 확인창을 연 뒤 판정이 바뀌면 바뀜으로 막고 보내는 본문은 얼린 판정 그대로, 병합 버튼은 통과·범위 앎·깨끗한 체크아웃일 때만.
 import assert from "node:assert/strict";
 import test from "node:test";

@@ -1,5 +1,5 @@
-// 스킬 꾸러미 — SKILL.md + 참고 글·코드·양식. 제안 → 카드 적용 → 활성. 파일은 자료이며 실행하지 않는다.
-// 켜기는 이 화면에 없다 — 승인 카드 화면에서 답·적용한다(적용할 때 기준 판·제안 바이트를 다시 확인).
+// 스킬 꾸러미 - SKILL.md + 참고 글·코드·양식. 제안 → 카드 적용 → 활성. 파일은 자료이며 실행하지 않는다.
+// 켜기는 이 화면에 없다 - 승인 카드 화면에서 답·적용한다(적용할 때 기준 판·제안 바이트를 다시 확인).
 import { DraftLauncher, DraftList } from "./skill-draft";
 import { Fragment, useId, useRef, useState } from "react";
 import { keepDefaultProject, skillScopeValue } from "@/lib/project-pick";
@@ -123,7 +123,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
     ok: active ? "껐어요" : "거뒀어요",
     after: onChange,
   };
-  // 줄은 ListRow 하나, 펼치기는 그 밖의 형제 단추(aria-expanded) - summary 안에 끄기·거두기·되돌리기 단추를 겹쳐 넣지 않는다(sism.tsx 와 같은 틀).
+  // 줄은 ListRow 하나, 펼치기는 그 밖의 형제 버튼(aria-expanded) - summary 안에 끄기·거두기·되돌리기 버튼을 겹쳐 넣지 않는다(sism.tsx 와 같은 틀).
   // 카드 표지·만료 경고·거절 안내는 접힌 줄에서도 보인다. 펼치면 본문(설명·파일)만 더 보인다.
   return (
     <div className="min-w-0">
@@ -191,12 +191,12 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
   const [text, setText] = useState(TEMPLATE);
   const defaultProject = useRef("");
   defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
-  // 칸에 보이는 값 = 상태 값(ORB-312 6) — 프로젝트가 없으면 owner 의 기본은 '전체'다(전에는 '전체'가 보이는데 상태는 빈 프로젝트라 꺼졌다).
+  // 칸에 보이는 값 = 상태 값(ORB-312 6) - 프로젝트가 없으면 owner 의 기본은 '전체'다(전에는 '전체'가 보이는데 상태는 빈 프로젝트라 꺼졌다).
   const value = skillScopeValue(target, defaultProject.current, isOwner);
   const projectId = value !== "global" ? value : "";
   const scope = value === "global" ? "global" : "project";
   const size = new TextEncoder().encode(text).length;
-  // 꺼진 「제안하기」의 이유(ORB-265) — 보기 전용·크기·범위
+  // 꺼진 「제안하기」의 이유(ORB-265) - 보기 전용·크기·범위
   const proposeWhy = firstWhy([readOnly, WHY_VIEWER], overSizeWhy(size, 24), [scope === "project" && projectId === "", isOwner ? "범위를 골라 주세요 - 프로젝트가 없으면 '전체'를 고르거나 프로젝트를 먼저 만들어 주세요" : "스킬을 둘 프로젝트가 없어요 - 프로젝트를 먼저 만들어 주세요(전체 범위는 owner 만)"]);
   return (
     <Section title="직접 제안하기" description="이름·한 줄 설명 아래에 절차를 적어요.">
@@ -240,7 +240,7 @@ function ProposeForm({ readOnly, isOwner, onDone }: { readOnly: boolean; isOwner
   );
 }
 
-/** 요약 부탁 줄의 이유(ORB-314 K-28) — 코드 접두는 떼어 작은 표지로, 예산이면 「예산 보기」. */
+/** 요약 부탁 줄의 이유(ORB-314 K-28) - 코드 접두는 떼어 작은 표지로, 예산이면 「예산 보기」. */
 function ReasonLine({ reason, projectId }: { reason: string; projectId: string | null }) {
   const { code, text, detail } = skillSummaryReason(reason);
   return (
@@ -331,7 +331,7 @@ export function SkillsPage() {
     q.reload();
     bumpChange();
   };
-  // 거절된 제안은 '꺼짐' 탭으로(ORB-263) — 제안 탭에 남아 켜기 카드가 적용된 것처럼 읽히지 않게.
+  // 거절된 제안은 '꺼짐' 탭으로(ORB-263) - 제안 탭에 남아 켜기 카드가 적용된 것처럼 읽히지 않게.
   const by = (st: SkillStatus) => q.data?.skills.filter((s) => skillTabOf(s) === st) ?? [];
   const clearFilters = () => {
     const skills = projectId !== "" ? all.data?.skills ?? [] : q.data?.skills ?? [];
@@ -387,7 +387,7 @@ export function SkillsPage() {
               <TabsContent key={t} value={t}>
                 {by(t).length === 0 ? (
                   projectId !== "" && all.error ? <ErrorState error={all.error} onRetry={all.reload} /> : projectId !== "" && !all.data ? <Shimmer className="h-10" /> :
-                  // 프로젝트로 거른 때만 '거르기 안내'. 거르기가 없으면 탭에 맞는 말과, 스킬이 있는 탭 이름을 단 단추.
+                  // 프로젝트로 거른 때만 '거르기 안내'. 거르기가 없으면 탭에 맞는 말과, 스킬이 있는 탭 이름을 단 버튼.
                   projectId !== "" && all.data?.skills.length !== 0 ? (
                     <EmptyState onClearFilters={clearFilters} compact />
                   ) : (

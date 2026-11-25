@@ -1,4 +1,4 @@
-// 결정 서랍(decisions.ts) — 발급 멱등·버전, 접수 거절, 중복, 적용·만료, 서랍 검사. git 없이 계약 값(current())과 임시 서랍으로 시험한다.
+// 결정 서랍(decisions.ts) - 발급 멱등·버전, 접수 거절, 중복, 적용·만료, 서랍 검사. git 없이 계약 값(current())과 임시 서랍으로 시험한다.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

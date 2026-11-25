@@ -160,7 +160,7 @@ test("ORB-376 홈의 모델 목록 구독 하나를 첫 세팅·담당 빈 칸·
   }
 });
 
-test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 하나 - 줄 안에 단추·링크가 없고, href 는 서버가 준 답하는 화면 그대로", () => {
+test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 하나 - 줄 안에 버튼·링크가 없고, href 는 서버가 준 답하는 화면 그대로", () => {
   const items = [att("decide", "#/projects/p/repos/r?head=abc&base=def", "shop-api · 결제 재시도 이슈")];
   const n = home({ dir: { attention: { items, counts: {}, summary: { projects: 1, agents: 1, running: 0 } } } });
   const row = decisionRows(n)[0]!;
@@ -172,9 +172,9 @@ test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 �
   const grab = (v: any): void => { if (Array.isArray(v)) v.forEach(grab); else if (v && typeof v === "object" && "children" in v) { inside.push(v); v.children.forEach(grab); } };
   grab(row.children);
   const pressable = inside.filter((x) => ["a", "button", "Button", "ActionButton", "AgentChip", "IdChip"].includes(x.type));
-  assert.deepEqual(pressable.map((x) => x.type), ["Button", "a"], "asChild 링크 단추 하나만 렌더한다");
+  assert.deepEqual(pressable.map((x) => x.type), ["Button", "a"], "asChild 링크 버튼 하나만 렌더한다");
   assert.equal(pressable[0]?.props.asChild, true);
-  // 홈 소스 어디에도 줄마다 채운 '결정하러 가기' 단추가 없다
+  // 홈 소스 어디에도 줄마다 채운 '결정하러 가기' 버튼이 없다
   assert.doesNotMatch(src("pages/home.tsx"), /variant=\{item\.group === "attention" && item\.filter === "decide" \? "default"/);
 });
 
@@ -208,7 +208,7 @@ test("ORB-363 기다리는 일이 없으면 다음 할 일을 말한다 - 이슈
   assert.equal(withIssues.some((x) => x.type === "SetupDone"), false);
   const fresh = home({ dir: { work: [], workLoaded: true } });
   assert.ok(fresh.some((x) => x.type === "SetupDone"), "에이전트 있음 + 이슈 0 인데 세팅 끝 안내가 없다");
-  assert.equal(fresh.some((x) => x.type === "EmptyState"), false, "세팅 끝 안내와 빈 상태가 같은 주 단추를 두 번 둔다");
+  assert.equal(fresh.some((x) => x.type === "EmptyState"), false, "세팅 끝 안내와 빈 상태가 같은 주 버튼을 두 번 둔다");
   const unread = home({ dir: { work: [], workLoaded: false } });
   assert.equal(unread.some((x) => x.type === "SetupDone"), false, "이슈 목록을 못 읽었는데 '첫 세팅이 끝났어요'");
   assert.doesNotMatch(textOf(unread.find((x) => x.type === "EmptyState")?.props.hint), /이슈가 (하나도 )?없/);
@@ -302,13 +302,13 @@ test("ORB-363 H4 역할 설명 줄은 고른 값에 따라 바뀌고, 고르는 
   assert.notEqual(setup.ROLE_DOES.lead, setup.ROLE_DOES.builder);
   const c = src("components/create-dialogs.tsx");
   assert.match(c, /\{ name: "role", label: "역할", type: "select", options: Object\.entries\(ROLE\)\.map\(\(\[k, name\]\): \[string, string\] => \[k, ROLE_USE\[k\] \? `\$\{name\} - \$\{ROLE_USE\[k\]\}` : name\]\), value: role, pick: \(v\) => <RoleHelp role=\{v\} \/>, wide: true \}/);
-  const help = c.slice(c.indexOf("function RoleHelp"), c.indexOf("/** 에이전트 만들기 — 설명해서"));
+  const help = c.slice(c.indexOf("function RoleHelp"), c.indexOf("/** 에이전트 만들기 - 설명해서"));
   assert.match(help, /const does = ROLE_DOES\[role\];/);
   assert.match(help, /\{role !== "lead" && <> \{START_MODE\.notLead\}<\/>\}/, "담당이 아니면 두 선택이 언제 효과가 있는지");
   // 역할 원값 표지의 툴팁은 '원인 코드'가 아니라 역할 원값(리뷰 H-6)
   assert.match(help, /<CodeHint code=\{role\} title="역할 원값" \/>/);
   assert.doesNotMatch(c, /`\$\{label\} \(\$\{value\}\)`/, "고르는 글에 영어 원값이 남았다");
-  // 역할 문장에 서버가 하지 않는 일을 지어내지 않는다 — reviewer·qa 는 서버가 따로 다루지 않는다고 말한다
+  // 역할 문장에 서버가 하지 않는 일을 지어내지 않는다 - reviewer·qa 는 서버가 따로 다루지 않는다고 말한다
   assert.match(setup.ROLE_DOES.reviewer!, /따로 바꾸는 동작은 없어요/);
   assert.match(setup.ROLE_DOES.qa!, /따로 바꾸는 동작은 없어요/);
   // 일을 시작하는 방식: 기본 꺼짐 · 둘째는 승인을 건너뛴다는 것을 글이 말한다
@@ -349,7 +349,7 @@ test("ORB-363 H4 꼭 채워야 하는 칸은 '필수' · 칸 이름은 위 · �
   const ab = src("components/agent-builder.tsx");
   assert.match(ab, /<Field label="대화할 모델" htmlFor="builder-brain" required /);
   assert.match(ab, /<Field label="어떤 에이전트가 필요한가요\?" htmlFor="builder-text" required /);
-  // 고르는 줄에는 모델 이름만 — 종류·로그인·모델 글은 칸 아래 도움말(잘리던 것)
+  // 고르는 줄에는 모델 이름만 - 종류·로그인·모델 글은 칸 아래 도움말(잘리던 것)
   assert.match(ab, /<NativeSelectOption key=\{b\.name\} value=\{b\.name\}>\n\s*\{b\.name\}\n\s*<\/NativeSelectOption>/);
   // 초안 카드의 칸 이름은 양식과 같은 말
   assert.match(ab, /const DRAFT_LABEL: Readonly<Record<string, string>> = \{ name: "이름", title: "직함", role: "역할", instructions: "지침" \};/);
@@ -383,7 +383,7 @@ test("ORB-363 덧붙임 16:55 실행 소식 줄 끝에 실행 번호 칩(복사)
   for (const r of rows) {
     const id = textOf(r.props.title) + textOf(r.props.meta);
     assert.doesNotMatch(id, /run-abc123456789|run-nocost000000/, "실행 번호가 문장 속에 있다");
-    // 칩은 줄 링크 밖(action 자리) - 링크 안에 단추를 넣지 않는다
+    // 칩은 줄 링크 밖(action 자리) - 링크 안에 버튼을 넣지 않는다
     assert.equal(JSON.stringify(r.props.badges ?? null).includes("IdChip"), false);
   }
   const chips = n.filter((x) => x.type === "IdChip").map((x) => x.props.id);

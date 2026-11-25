@@ -1,4 +1,4 @@
-// ORB-302 — 작은 말·이유 줄 중복(UAT44 E-11·G-28·B-11·B-45·Z-04·Z-06 부수). 7곳 중 2·3·5 는 앞선 묶음이 이미 고쳤다(dev-guide).
+// ORB-302 - 작은 말·이유 줄 중복(UAT44 E-11·G-28·B-11·B-45·Z-04·Z-06 부수). 7곳 중 2·3·5 는 앞선 묶음이 이미 고쳤다(dev-guide).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -50,7 +50,7 @@ test("ORB-302 4 초안 카드: 대화에 이미 보인 모델의 마지막 말�
   assert.match(ui("components/work-chat.tsx"), /draft=\{draft\}\n\s*chat=\{current\.chat\}/);
   for (const id of ["work", "agent"]) {
     const ins = purposeOf(id).instructions;
-    assert.match(ins, /해요체로 쓴다 — 예: '정리했어요'/, `${id} 대화 모델에게 말투를 정하지 않았다`);
+    assert.match(ins, /해요체로 쓴다 - 예: '정리했어요'/, `${id} 대화 모델에게 말투를 정하지 않았다`);
   }
 });
 
@@ -64,9 +64,9 @@ test("ORB-302 6 답할 수 없는 사람의 승인 카드 안내: 답할 수 있
   assert.doesNotMatch(choose, /나는 이 카드에 답할 권한이 없어요/);
 });
 
-test("ORB-302 7 모델 카드: 꺼진 단추의 이유는 그 단추 바로 아래 하나만 - 카드 끝에서 읽기 전용 이유를 다시 그리지 않는다", () => {
+test("ORB-302 7 모델 카드: 꺼진 버튼의 이유는 그 버튼 바로 아래 하나만 - 카드 끝에서 읽기 전용 이유를 다시 그리지 않는다", () => {
   const b = ui("pages/brains.tsx");
-  assert.match(b, /disabled=\{unsupported \|\| probeWhy !== null\} disabledReason=\{unsupported \? "지원하지 않는 종류예요 - 새 모델을 연결해 주세요" : probeWhy\} onAct=\{\(\) => post<unknown>\(`\/api\/brains\/\$\{enc\(b\.name\)\}\/probe`/, "연결 확인 이유가 그 단추 아래가 아니다");
+  assert.match(b, /disabled=\{unsupported \|\| probeWhy !== null\} disabledReason=\{unsupported \? "지원하지 않는 종류예요 - 새 모델을 연결해 주세요" : probeWhy\} onAct=\{\(\) => post<unknown>\(`\/api\/brains\/\$\{enc\(b\.name\)\}\/probe`/, "연결 확인 이유가 그 버튼 아래가 아니다");
   assert.doesNotMatch(b, /<Why why=\{probeWhy \?\? \(ro !== undefined && !owner \? READONLY_PROBE_OWNER : null\)\}/, "카드 끝에 읽기 전용 이유가 또 그려진다");
-  assert.equal(b.match(/READONLY_PROBE_OWNER/g)?.length, 3, "정의 1 + 읽기 전용 단추(툴팁·이유) 2 - 다른 곳에 더 그리지 않는다");
+  assert.equal(b.match(/READONLY_PROBE_OWNER/g)?.length, 3, "정의 1 + 읽기 전용 버튼(툴팁·이유) 2 - 다른 곳에 더 그리지 않는다");
 });

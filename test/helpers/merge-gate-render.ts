@@ -8,7 +8,7 @@ import * as decision from "../../ui/src/lib/decision.ts";
 
 const source = readFileSync(new URL("../../ui/src/components/merge-gate.tsx", import.meta.url), "utf8");
 
-/** 머지 게이트 칸을 진짜 소스로 그린다(React 없이 — jsx 를 객체로). useState 는 순서대로 미리 준 값. */
+/** 머지 게이트 칸을 진짜 소스로 그린다(React 없이 - jsx 를 객체로). useState 는 순서대로 미리 준 값. */
 export function renderPanel(gate: mergeGate.MergeGate | undefined, states: unknown[], post: (path: string, body: unknown) => Promise<unknown>, refreshing = false,
   { error = null, settling = false, fixes, openCardReady }: { error?: Error | null; settling?: boolean; fixes?: Record<string, unknown>; openCardReady?: boolean } = {}) {
   const module = { exports: {} as Record<string, any> };

@@ -21,13 +21,13 @@ export const FLAGS: Record<TemplateSpec["cli"], readonly string[]> = {
   az: ["--workspace", "--analytics-query", "--timespan", "--output", "--only-show-errors", "--subscription"],
   gcloud: ["--project", "--limit", "--format", "--freshness", "--order", "--bucket", "--location", "--view"], ncloud: [], nhncloud: [],
 };
-// A diagnosis brain fills the slots, so a slot may only window or narrow the approved read — never pick the
+// A diagnosis brain fills the slots, so a slot may only window or narrow the approved read - never pick the
 // log group, project or whole query (D-028 fixed reads). Azure's query and gcloud's positional LOG_FILTER are the whole read, so they take no slot.
 export const SLOT_FLAGS: Record<TemplateSpec["cli"], Partial<Record<"start" | "end" | "filter", readonly string[]>>> = {
   aws: { start: ["--start-time"], end: ["--end-time"], filter: ["--filter-pattern"] },
   az: {}, gcloud: {}, ncloud: {}, nhncloud: {},
 };
-// ORB-298: 만들기 대화 지시문과 정적 검사가 같은 표를 본다 — 클라우드마다 사람에게 물을 칸(그 CLI 읽기에 실제로 쓰는 것만)과
+// ORB-298: 만들기 대화 지시문과 정적 검사가 같은 표를 본다 - 클라우드마다 사람에게 물을 칸(그 CLI 읽기에 실제로 쓰는 것만)과
 // 데몬 OS 별 실행 파일 예. 예는 programProblem 을 통과해야 한다(test/observe/orb298-template-rules.test.ts).
 export const ASK_FIELDS: Record<TemplateSpec["cli"], readonly string[]> = {
   aws: ["리전(--region)", "로그 그룹 이름(--log-group-name)", "CLI 자체 로그인이면 쓸 프로필 이름(--profile, 기본 프로필이면 빼요)"],
@@ -71,7 +71,7 @@ export function programProblem(spec: TemplateSpec): string | null {
   const name = typeof exe === "string" ? basename(exe.replaceAll("\\", "/")).toLowerCase() : "";
   if (!clean(exe, 512) || !exe || exe.startsWith("-") || /\.(?:cmd|bat)$/i.test(exe) || (!absolute(exe) && /[\\/]/.test(exe))) return "셸 없이 실행할 실제 파일만 허용해요(.cmd/.bat 금지)";
   if (!Array.isArray(prefix) || prefix.length > 4 || !prefix.every(p => clean(p, 512))) return "진입 인자가 올바르지 않아요";
-  // Windows 에서 UNC 경로는 찾기·실행만으로 바깥 SMB 연결(자격 전송)을 연다 — 이 PC 의 파일이나 CLI 이름만(Codex 델타9).
+  // Windows 에서 UNC 경로는 찾기·실행만으로 바깥 SMB 연결(자격 전송)을 연다 - 이 PC 의 파일이나 CLI 이름만(Codex 델타9).
   if (networkPath(exe) || prefix.some(networkPath)) return "네트워크(UNC)·장치 경로는 허용하지 않아요 - 이 PC 의 파일 경로나 CLI 이름만 써요";
   if (/^python(?:3(?:\.\d+)?)?(?:\.exe)?$/.test(name)) {
     if (prefix[0] !== "-I") return "python 진입은 격리 모드 -I 가 필요해요";
@@ -122,7 +122,7 @@ export function checkTemplate(input: unknown): TemplateCheck {
     const names = new Set<string>();
     const envOk = spec.env.length <= 3 && spec.env.every(e => object(e) && keys(e, ["name", "field"]) && typeof e.name === "string" && !names.has(e.name) && (names.add(e.name), true) && Object.hasOwn(KEY_ENV[spec.cli], e.name) && KEY_ENV[spec.cli][e.name] === e.field && SECRET_FIELDS.includes(e.field));
     add("environment", envOk, envOk ? "자식 전용 자격 이름 허용 목록" : "허용되지 않은 자격 환경 이름이에요");
-    // ORB-298 Codex r1: AWS CLI 는 --profile 이 있으면 환경 키를 버리고 그 프로필 자격을 쓴다 — 금고 키(env 매핑) 틀에는 넣지 못한다.
+    // ORB-298 Codex r1: AWS CLI 는 --profile 이 있으면 환경 키를 버리고 그 프로필 자격을 쓴다 - 금고 키(env 매핑) 틀에는 넣지 못한다.
     const profileOk = !(spec.env.length > 0 && hasProfile(spec)); // GUARD:orb298-keys-profile
     add("profile", profileOk, profileOk ? "자격 출처 하나" : "시크릿 저장소 키 템플릿에는 --profile 을 넣을 수 없어요 - 프로필이 시크릿 저장소 키 대신 쓰여요");
   } catch { add("shape", false, "템플릿의 값 모양을 확인하세요"); }

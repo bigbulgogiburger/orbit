@@ -1,4 +1,4 @@
-// 앱 문맥 — 모든 부품이 받는 한 묶음(설정 폴더·DB·환경·시계·이벤트 버스). 전역 상태를 두지 않는다.
+// 앱 문맥 - 모든 부품이 받는 한 묶음(설정 폴더·DB·환경·시계·이벤트 버스). 전역 상태를 두지 않는다.
 import { randomBytes } from "node:crypto";
 import type { Db } from "./db.ts";
 import { Bus } from "./bus.ts";
@@ -10,7 +10,7 @@ export type App = {
   env: NodeJS.ProcessEnv;
   now: () => Date;
   bus: Bus;
-  /** 이 데몬(또는 CLI) 실행의 고유 값 — 임대가 어느 실행 것인지 가린다. */
+  /** 이 데몬(또는 CLI) 실행의 고유 값 - 임대가 어느 실행 것인지 가린다. */
   bootId: string;
   vault: Vault;
   /** 시작 환경에서 한 번만 정한다. 나중 환경 교체·웹·DB 로 바꾸지 않는다. */

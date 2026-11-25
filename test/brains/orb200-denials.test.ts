@@ -1,4 +1,4 @@
-// ORB-200 — 두뇌 실행 결과의 권한 거부 세기(BrainRun.denials). 어댑터가 이미 있는 구조 거부 경로에서만 세고(모델 글·최종 답·stderr 일반 문장은 안 봄),
+// ORB-200 - 두뇌 실행 결과의 권한 거부 세기(BrainRun.denials). 어댑터가 이미 있는 구조 거부 경로에서만 세고(모델 글·최종 답·stderr 일반 문장은 안 봄),
 // 읽기 전용 실행에서만 싣는다. 도구 이름은 고정 목록에 있을 때만 그대로, 아니면 "기타".
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

@@ -1,4 +1,4 @@
-// ⌘K(Ctrl+K) 명령 팔레트 — 화면 이동, 프로젝트·저장소·에이전트·일감·승인 카드 찾기, 자주 하는 동작.
+// ⌘K(Ctrl+K) 명령 팔레트 - 화면 이동, 프로젝트·저장소·에이전트·일감·승인 카드 찾기, 자주 하는 동작.
 import { useEffect } from "react";
 import { Bell, Bot, FolderGit2, FolderPlus, GitBranch, ListTodo, Monitor, Moon, Plus, Stamp, Sun, Target, UserPlus, BrainCircuit } from "lucide-react";
 import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, CommandItem, CommandList, CommandSeparator, CommandShortcut } from "@/components/ui/command";
@@ -118,7 +118,7 @@ export function CommandPalette() {
               <Bell /> 알림 모두 읽음
             </CommandItem>
             )}
-            {/* 검색값에는 보이는 이름을 그대로 넣고 동의어를 덧붙인다(ORB-267) — '어두운 테마'로도 찾아진다. 보이는 이름은 위 막대 메뉴의 THEME_LABEL(store.ts)과 같은 말(ORB-315) */}
+            {/* 검색값에는 보이는 이름을 그대로 넣고 동의어를 덧붙인다(ORB-267) - '어두운 테마'로도 찾아진다. 보이는 이름은 위 막대 메뉴의 THEME_LABEL(store.ts)과 같은 말(ORB-315) */}
             <CommandItem value="동작 밝은 테마 밝게 light" onSelect={run(() => setTheme("light"))}>
               <Sun /> 밝은 테마
             </CommandItem>

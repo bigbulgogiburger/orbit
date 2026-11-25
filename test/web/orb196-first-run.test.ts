@@ -1,6 +1,6 @@
-// ORB-196 첫 세팅 — 빈 앱에서 첫 세팅 카드가 부르는 API 그대로(두뇌 → 예산 → 저장소 → 에이전트) 간 뒤 일감을 맡기면 막힘 없이 시작한다.
+// ORB-196 첫 세팅 - 빈 앱에서 첫 세팅 카드가 부르는 API 그대로(두뇌 → 예산 → 저장소 → 에이전트) 간 뒤 일감을 맡기면 막힘 없이 시작한다.
 // 막혀야 하는 것: 예산을 건너뛰고 맡기면 통과가 아니라 BUDGET_UNSET 보류이고, 그 이유와 예산 화면으로 가는 길(#/budget)이 보인다. 정책은 저절로 생기지 않는다.
-// 앱은 진짜 makeApp(시험용 두뇌를 미리 넣지 않음) + 데몬 bootstrap(실제 입장 검사 — 예산·ESTOP·무인)으로 만든다. 두뇌는 개발 모드의 fake.
+// 앱은 진짜 makeApp(시험용 두뇌를 미리 넣지 않음) + 데몬 bootstrap(실제 입장 검사 - 예산·ESTOP·무인)으로 만든다. 두뇌는 개발 모드의 fake.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { makeApp } from "../../src/core/app.ts";
@@ -35,18 +35,18 @@ type Json = Record<string, any>;
 async function setupWithout(o: Awaited<ReturnType<typeof emptyWorld>>["o"], withBudget: boolean) {
   const agents0 = (await o.get("/api/agents?all=1")).json as { agents: unknown[] };
   assert.equal(showFirstSetup({ ready: true, agents: agents0.agents }), true, "빈 앱에서는 첫 세팅이 뜬다");
-  // 개발 모드는 저장 없는 시험용 fake 를 늘 보여 준다(ORB-195) — 그 밖에 저장된 두뇌는 없어야 한다.
+  // 개발 모드는 저장 없는 시험용 fake 를 늘 보여 준다(ORB-195) - 그 밖에 저장된 두뇌는 없어야 한다.
   const listed = ((await o.get("/api/brains")).json as Json).brains as Json[];
   assert.deepEqual(listed.filter((b) => !(b.name === "fake" && b.kind === "fake")).map((b) => b.name), [], "빈 앱에 모델이 미리 있다");
   assert.equal(((await o.get("/api/budget")).json as Json).unset.global, true);
 
-  // ① 두뇌 — 만들고 연결 확인
+  // ① 두뇌 - 만들고 연결 확인
   const brain = await o.post("/api/brains", { name: "first", kind: "fake", permission: "workspace-write", timeoutSec: 10, inactivitySec: 10, options: { scenario: "ok" } });
   assert.equal(brain.status, 200, brain.text);
   const probe = await o.post("/api/brains/first/probe");
   assert.equal(probe.status, 200, probe.text);
   assert.notEqual((probe.json as Json).status, "fail", probe.text);
-  // ② 예산 — 사람이 "정하기"를 누를 때만
+  // ② 예산 - 사람이 "정하기"를 누를 때만
   if (withBudget) {
     const b = await o.post("/api/budgets", budgetBody("30", false));
     assert.equal(b.status, 200, b.text);
@@ -56,7 +56,7 @@ async function setupWithout(o: Awaited<ReturnType<typeof emptyWorld>>["o"], with
   const repo = await o.post("/api/repos", { path: dir });
   assert.equal(repo.status, 200, repo.text);
   const project = repo.json as Json;
-  // ④ 에이전트 — 기존 만들기 양식과 같은 본문(프로젝트 담당)
+  // ④ 에이전트 - 기존 만들기 양식과 같은 본문(프로젝트 담당)
   const agent = await o.post("/api/agents", { name: "first-lead", role: "lead", projectId: project.id, brain: "first" });
   assert.equal(agent.status, 200, agent.text);
   const agents1 = (await o.get("/api/agents?all=1")).json as { agents: unknown[] };
@@ -99,6 +99,6 @@ test("ORB-196-first-run: 예산을 건너뛰고 위임하면 BUDGET_UNSET 보류
   assert.ok(item, `예산 화면으로 가는 항목이 없다: ${JSON.stringify(att.items.map((i) => [i.title, i.href]))}`);
   assert.match(String(item.why), /예산 미설정/);
   assert.match(String(item.why), /지금 정하세요/);
-  // 다른 보류(예산 아님)는 그대로 에이전트 화면으로 — 이 갈래만 바뀌었다
+  // 다른 보류(예산 아님)는 그대로 에이전트 화면으로 - 이 갈래만 바뀌었다
   assert.ok(!att.items.some((i) => i.href === "#/budget" && !/예산/.test(String(i.why))));
 });

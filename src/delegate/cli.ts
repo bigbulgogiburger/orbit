@@ -1,4 +1,4 @@
-// orbit work delegate <일감 id> — 터미널에서 일감을 담당 에이전트에게 맡긴다(웹 "담당에게 맡기기" 버튼과 같은 함수).
+// orbit work delegate <일감 id> - 터미널에서 일감을 담당 에이전트에게 맡긴다(웹 "담당에게 맡기기" 버튼과 같은 함수).
 // 사람이 터미널에서 직접 친 명령(stdin·stdout 이 TTY, 두뇌·검사의 자식 프로세스가 아님)만 사람이 시킨 일(trigger human)로 본다. 파이프·에이전트가 돌린 명령은 자동(auto)이라
 // 무인 실행 조건·ESTOP 입장 검사를 그대로 거친다(두뇌가 이 명령으로 스스로 일을 시작해 무인 조건을 건너뛰지 못하게).
 import { userInfo } from "node:os";
@@ -50,7 +50,7 @@ async function main(rest: readonly string[], io: Io, home: string): Promise<numb
   }
 }
 
-// `orbit work delegate` — org.ts 의 work 묶음이 모르는 하위 명령을 "<묶음>-<하위>" 이름으로 넘긴다.
+// `orbit work delegate` - org.ts 의 work 묶음이 모르는 하위 명령을 "<묶음>-<하위>" 이름으로 넘긴다.
 registerCommand("work-delegate", {
   usage: "  orbit work delegate <이슈 id> [--agent id] [--repo 루트커밋] [--json]  담당 에이전트에게 위임(후보 worktree → 검사·리뷰·결정 카드)",
   // org.ts 를 거쳐 오면 sub 가 비고(rest = [id, …]), `orbit work-delegate <id>` 로 바로 부르면 sub 가 id 다.

@@ -43,14 +43,14 @@ registerApprovalKind("observe-template", {
   },
 });
 /**
- * 고정 카드 본문 — 사람이 읽는 줄(ORB-315 H-26). JSON 원문(영어 키·true)을 보이지 않고, 명령 틀 화면처럼 실행 파일·인자 목록·검사 줄로 쓴다.
+ * 고정 카드 본문 - 사람이 읽는 줄(ORB-315 H-26). JSON 원문(영어 키·true)을 보이지 않고, 명령 틀 화면처럼 실행 파일·인자 목록·검사 줄로 쓴다.
  * 인자는 한 줄에 하나씩. 안전한 글자(영숫자·- _ . / : = @ % + , ⟨⟩)로만 된 인자는 그대로, 그 밖(빈 값·공백·따옴표·별표·역슬래시…)은
- * JSON 문자열로 감싸 서로 다른 인자가 같게 보이지 않게 한다 — 화면 본문이 **굵게** 를 해석하므로 별표는 \u002a 로 적는다(Codex r1).
+ * JSON 문자열로 감싸 서로 다른 인자가 같게 보이지 않게 한다 - 화면 본문이 **굵게** 를 해석하므로 별표는 \u002a 로 적는다(Codex r1).
  * 고정 값 전부(payload)는 그대로 카드에 남는다.
  */
 const SAFE_ARG = /^[A-Za-z0-9_\-./:=@%+,⟨⟩]+$/;
 const argText = (x: string): string => (SAFE_ARG.test(x) ? x : JSON.stringify(x).replace(/\*/g, "\\u002a")); // GUARD:orb315-arg-quote
-/** 정적 검사 규칙 키 → 사람이 읽는 이름(ORB-327) — 카드 본문이 영어 내부 키(program·read-verb·slots…)로 시작하지 않게. 모르는 키는 '검사'. */
+/** 정적 검사 규칙 키 → 사람이 읽는 이름(ORB-327) - 카드 본문이 영어 내부 키(program·read-verb·slots…)로 시작하지 않게. 모르는 키는 '검사'. */
 export const TEMPLATE_RULE_NAME: Readonly<Record<string, string>> = {
   shape: "템플릿 모양", program: "실행 파일", "read-verb": "읽기 명령", arguments: "인자", slots: "빈칸", parse: "결과 읽기", pagination: "쪽 넘김", environment: "환경 변수", profile: "프로필",
 };

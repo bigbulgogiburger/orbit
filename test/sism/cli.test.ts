@@ -1,4 +1,4 @@
-// orbit sm — 터미널에서 고객사·SLA·요청·공수·확정 카드·보고서. 종료 코드 0 끝남 · 2 규칙상 거절(입력·없음) · 64 사용법.
+// orbit sm - 터미널에서 고객사·SLA·요청·공수·확정 카드·보고서. 종료 코드 0 끝남 · 2 규칙상 거절(입력·없음) · 64 사용법.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";

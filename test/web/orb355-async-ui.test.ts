@@ -151,7 +151,7 @@ test("ORB-355 push 미리 읽기는 완료까지 기다리고 이중 읽기·옛
   s.all("ActionButton")[1]!.props.onBusyChange(true);
   assert.equal(s.all("ActionButton")[0]!.props.disabled,true,"push 중엔 미리 읽기 금지");
   s.all("ActionButton")[1]!.props.onBusyChange(false);
-  const again=load();assert.equal(s.all("ActionButton").length,1,"다시 읽는 동안 옛 push 단추 제거");await again;
+  const again=load();assert.equal(s.all("ActionButton").length,1,"다시 읽는 동안 옛 push 버튼 제거");await again;
 });
 
 test("ORB-355 트래커·모니터링 비밀도 지연·성공·실패를 칸에 보이고 중복 저장하지 않는다",async()=>{

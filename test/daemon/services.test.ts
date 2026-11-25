@@ -1,4 +1,4 @@
-// 데몬 서비스 시험 — registerService 로 더한 서비스의 start 가 데몬 시작 때 app 과 함께 불리고, 내려갈 때 stop 이 거꾸로 불리는지,
+// 데몬 서비스 시험 - registerService 로 더한 서비스의 start 가 데몬 시작 때 app 과 함께 불리고, 내려갈 때 stop 이 거꾸로 불리는지,
 // 켜다 실패한 서비스가 데몬을 막지 않는지(그리고 stop 도 부르지 않는지), stop 이 던져도 나머지가 끝까지 내려가는지, 같은 이름은 거절하는지.
 // 서비스 목록은 프로세스 전역이라 이 파일에서만 쓰는 고유한 이름을 쓴다.
 import assert from "node:assert/strict";

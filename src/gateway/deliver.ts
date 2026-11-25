@@ -1,5 +1,5 @@
-// 배송 — notify 가 남긴 알림을 켜진 창구로 보낸다. 창구마다 결과를 sent·ambiguous·refused·failed 로 기록하고(배송 기록 칸 = 창구 id),
-// 한 번 기록된 알림은 그 창구로 다시 보내지 않는다(ambiguous 포함 — 중복 방지). 비긴급은 주의력 예산 안에서만, 넘치면 묶음 대기열로.
+// 배송 - notify 가 남긴 알림을 켜진 창구로 보낸다. 창구마다 결과를 sent·ambiguous·refused·failed 로 기록하고(배송 기록 칸 = 창구 id),
+// 한 번 기록된 알림은 그 창구로 다시 보내지 않는다(ambiguous 포함 - 중복 방지). 비긴급은 주의력 예산 안에서만, 넘치면 묶음 대기열로.
 // 보내는 본문은 비밀 가리기를 한 번 거친다(데몬 환경의 비밀 모양 값 + 창구 비밀 값 + 토큰 모양).
 import { type Approval, getApproval } from "../approvals/approvals.ts";
 import { type App, newId } from "../core/app.ts";
@@ -16,7 +16,7 @@ import { type Outgoing, sendWebhook } from "./webhook.ts";
 
 export type SendOpts = { timeoutMs?: number; signal?: AbortSignal };
 
-/** 비밀 가리기 — 데몬 환경의 비밀 모양 값 + 모든 창구의 비밀 값 + 알려진 토큰 모양. */
+/** 비밀 가리기 - 데몬 환경의 비밀 모양 값 + 모든 창구의 비밀 값 + 알려진 토큰 모양. */
 export function maskOut(app: App, s: string): string {
   return outputMasker(secretValues(app.env, channelSecretValues(app)))(s);
 }
@@ -59,7 +59,7 @@ async function sendKind(app: App, ch: Channel, o: Outgoing, approval: Approval |
     case "slack":
       return sendSlack(app, ch, messageText(o, approval, false), opts);
     case "telegram": {
-      // 보류 버튼은 그 카드의 선택지에 "보류"가 있을 때만 — 없으면 눌러도 접수되지 않으니 버튼 없이 "웹에서 답하세요" 만.
+      // 보류 버튼은 그 카드의 선택지에 "보류"가 있을 때만 - 없으면 눌러도 접수되지 않으니 버튼 없이 "웹에서 답하세요" 만.
       const hold = approval !== null && approval.options.some((x) => x.answer === "hold") ? approval : null;
       return sendTelegram(app, ch, messageText(o, approval, hold !== null), hold, opts);
     }
@@ -71,8 +71,8 @@ function delivered(app: App, notificationId: string, channelId: string): boolean
   return one(app.db, "SELECT 1 FROM notification_deliveries WHERE notification_id = ? AND channel = ?", notificationId, channelId) !== undefined;
 }
 
-/** 보내기 직전 표식 — 결과를 받기 전에 죽거나 겹쳐 불려도 "모름"으로 남아 다시 보내지 않는다. 결과가 오면 덮어쓴다. */
-const IN_FLIGHT = "보내는 중 — 결과를 아직 몰라요(다시 보내지 않아요)"; // DB detail 로 저장·비교하는 고정 표지 — 바꾸지 않는다(ORB-340)
+/** 보내기 직전 표식 - 결과를 받기 전에 죽거나 겹쳐 불려도 "모름"으로 남아 다시 보내지 않는다. 결과가 오면 덮어쓴다. */
+const IN_FLIGHT = "보내는 중 — 결과를 아직 몰라요(다시 보내지 않아요)"; // DB detail 로 저장·비교하는 고정 표지 - 바꾸지 않는다(ORB-340)
 
 /** 429 등 미배송이 확실한 중단만 되돌린다. 상대가 받았는지 모르는 배송은 ambiguous를 그대로 둔다. */
 function deferUnsent(app: App, channelId: string, ns: Notification[], digestDate?: string): void {
@@ -88,7 +88,7 @@ function deferUnsent(app: App, channelId: string, ns: Notification[], digestDate
 export type DeliverOutcome = SendResult | { status: "queued"; detail: string } | null;
 
 /**
- * 알림 하나를 창구 하나로. 이미 기록됐거나(어떤 결과든) 묶음 대기 중이면 아무것도 하지 않는다(null) — 다시 보내지 않는다.
+ * 알림 하나를 창구 하나로. 이미 기록됐거나(어떤 결과든) 묶음 대기 중이면 아무것도 하지 않는다(null) - 다시 보내지 않는다.
  * 비긴급이 오늘 상한을 넘으면 보내지 않고 묶음 대기열에 넣는다. 보낸 결과는 배송 기록(창구 = 창구 id)으로 남긴다.
  * 자리 잡기·대기열은 첫 await 전에 끝난다(같은 알림이 겹쳐 와도 한 번만 센다).
  */
@@ -111,7 +111,7 @@ export async function deliverToChannel(app: App, ch: Channel, n: Notification, o
 }
 
 /**
- * 이 프로세스가 바깥으로 보내는가 — 데몬 서비스 "gateway-send" 가 켠다. 오래 살지 않는 CLI 는 보내지 않는다(결과를 받기 전에 끝나며 DB 를 닫아
+ * 이 프로세스가 바깥으로 보내는가 - 데몬 서비스 "gateway-send" 가 켠다. 오래 살지 않는 CLI 는 보내지 않는다(결과를 받기 전에 끝나며 DB 를 닫아
  * "보내는 중(모름)"으로 남고 다시 안 보낸다). CLI 가 남긴 알림은 데몬 틱이 sweepUnsent 로 이어 보낸다.
  */
 let sending = false;
@@ -120,11 +120,11 @@ export function setGatewaySending(on: boolean): void {
 }
 export const gatewaySending = (): boolean => sending;
 
-/** 데몬 틱이 이어 보내는 범위 — 이보다 오래된 알림은 보내지 않는다(창구를 늦게 켜도 지난 알림이 쏟아지지 않게). */
+/** 데몬 틱이 이어 보내는 범위 - 이보다 오래된 알림은 보내지 않는다(창구를 늦게 켜도 지난 알림이 쏟아지지 않게). */
 export const SWEEP_WINDOW_MS = 30 * 60_000;
 
 /**
- * 데몬 틱(attention): 보내지 않는 프로세스(CLI)가 남긴 최근 알림을 켜진 창구로 이어 보낸다 — 30분 안이고 창구를 마지막으로 고친 뒤의 것,
+ * 데몬 틱(attention): 보내지 않는 프로세스(CLI)가 남긴 최근 알림을 켜진 창구로 이어 보낸다 - 30분 안이고 창구를 마지막으로 고친 뒤의 것,
  * 그 창구에 배송 기록·묶음 대기가 없는 것만. 보내기 직전 표식(deliverToChannel)이 있어 겹친 틱·배송기가 두 번 보내지 않는다.
  */
 export async function sweepUnsent(app: App, opts: SendOpts = {}): Promise<number> {
@@ -158,7 +158,7 @@ export async function sweepUnsent(app: App, opts: SendOpts = {}): Promise<number
   return n;
 }
 
-/** notify 에 끼우는 배송기 하나 — 켜진 창구 모두로 나눠 보내고 창구마다 기록한다(자기 이름으로는 기록하지 않는다). 데몬에서만 보낸다. */
+/** notify 에 끼우는 배송기 하나 - 켜진 창구 모두로 나눠 보내고 창구마다 기록한다(자기 이름으로는 기록하지 않는다). 데몬에서만 보낸다. */
 export const gatewayDeliverer: Deliverer = async (app, n) => {
   if (!sending) return null;
   const chans = listChannels(app, { enabledOnly: true });
@@ -178,7 +178,7 @@ export const gatewayDeliverer: Deliverer = async (app, n) => {
   return null;
 };
 
-/** 묶음 한 통 — 몇 건이 넘쳤는지와 제목 몇 줄. 자세한 것은 웹에. */
+/** 묶음 한 통 - 몇 건이 넘쳤는지와 제목 몇 줄. 자세한 것은 웹에. */
 function digestOutgoing(app: App, ns: Notification[]): Outgoing {
   const shown = ns.slice(0, 15).map((n) => `• ${n.title}`);
   const more = ns.length > shown.length ? [`… 그리고 ${ns.length - shown.length}건 더`] : [];
@@ -194,7 +194,7 @@ function digestOutgoing(app: App, ns: Notification[]): Outgoing {
 }
 
 /**
- * 틱 작업(registerTickTask "attention") — 켜진 창구마다 묶음 대기열을 한 통으로 보낸다(창구마다 UTC 하루 한 통).
+ * 틱 작업(registerTickTask "attention") - 켜진 창구마다 묶음 대기열을 한 통으로 보낸다(창구마다 UTC 하루 한 통).
  * 대기열은 덩어리 하나로 가져가므로 겹친 틱이 두 번 보내지 않는다. 묶음 결과는 들어 있던 알림마다 배송 기록으로 남는다(모름이어도 다시 안 보냄).
  */
 export async function flushDigests(app: App, opts: SendOpts = {}): Promise<{ channelId: string; count: number; status: string }[]> {
@@ -225,7 +225,7 @@ export async function flushDigests(app: App, opts: SendOpts = {}): Promise<{ cha
   return out;
 }
 
-/** 시험 발송 — 사람이 누른 한 통. 주의력 예산을 쓰지 않고, 결과는 창구 줄(마지막 시험)과 감사에 남는다. 꺼진 창구도 시험할 수 있다. */
+/** 시험 발송 - 사람이 누른 한 통. 주의력 예산을 쓰지 않고, 결과는 창구 줄(마지막 시험)과 감사에 남는다. 꺼진 창구도 시험할 수 있다. */
 export async function testChannel(app: App, id: string, actor: string, opts: SendOpts = {}): Promise<SendResult> {
   assertActive(app);
   const ch = getChannel(app, id);

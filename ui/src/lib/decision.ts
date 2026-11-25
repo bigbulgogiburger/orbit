@@ -1,4 +1,4 @@
-// 결정 카드(git 변경)·승인 카드의 답·적용·효력 규칙 — React 없는 순수 함수(test/web 이 직접 읽는다).
+// 결정 카드(git 변경)·승인 카드의 답·적용·효력 규칙 - React 없는 순수 함수(test/web 이 직접 읽는다).
 // 1) 확인창을 여는 순간 본 카드를 얼려 두고 그것으로만 보낸다. 열린 사이 카드가 바뀌면 확인을 막는다.
 // 2) "효력 있음"은 적용됐고 지금도 최신(fresh)이고 답한 사람의 신원이 확인됐을 때만. 아니면 상태와 무관하게 "효력 없음".
 import { ANSWER } from "./labels.ts";
@@ -13,20 +13,20 @@ export type RepoRange = { head?: string; base?: string };
 
 const REV = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 
-/** 주소 글자에서 범위 — 커밋 id(소문자 16진 40·64자)가 둘 다 있을 때만. 아니면 기본 변경. */
+/** 주소 글자에서 범위 - 커밋 id(소문자 16진 40·64자)가 둘 다 있을 때만. 아니면 기본 변경. */
 export function repoRangeOf(head: string | null, base: string | null): RepoRange {
   return head !== null && base !== null && REV.test(head) && REV.test(base) ? { head, base } : {};
 }
 
 /**
- * 주소의 범위를 쓰지 못한 이유(ORB-252) — head·base 중 하나라도 적혔는데 커밋 id(40·64자)가 아니거나 하나만 있으면 한 줄. 없으면 null.
- * 그때 화면은 기본 범위를 보이므로, 주소와 다르다는 것을 말없이 넘기지 않는다(가지 이름은 풀지 않는다 — 움직이는 이름으로 결정하지 않게).
+ * 주소의 범위를 쓰지 못한 이유(ORB-252) - head·base 중 하나라도 적혔는데 커밋 id(40·64자)가 아니거나 하나만 있으면 한 줄. 없으면 null.
+ * 그때 화면은 기본 범위를 보이므로, 주소와 다르다는 것을 말없이 넘기지 않는다(가지 이름은 풀지 않는다 - 움직이는 이름으로 결정하지 않게).
  */
 export function rangeProblemOf(head: string | null, base: string | null): string | null {
   if (head === null && base === null) return null;
   const bad = [["head", head], ["base", base]].filter(([, v]) => v === null || !REV.test(v as string)).map(([k]) => k);
   if (bad.length === 0) return null;
-  // 하나만 틀려도 범위 전체(head·base 둘 다)를 버린다 — 맞게 적은 쪽도 쓰지 않았다고 말한다(ORB-290 S58).
+  // 하나만 틀려도 범위 전체(head·base 둘 다)를 버린다 - 맞게 적은 쪽도 쓰지 않았다고 말한다(ORB-290 S58).
   const good = [["head", head], ["base", base]].filter(([k, v]) => v !== null && !bad.includes(k as string)).map(([k]) => k);
   const dropped = good.length > 0 ? ` 범위는 둘이 함께 있어야 해서 주소의 ${good.join("·")} 도 쓰지 않았어요.` : "";
   return `주소의 ${bad.join("·")} 를 읽지 못했어요 - 커밋 id(40자)여야 해요. branch 이름은 쓸 수 없어요.${dropped} 지금은 기본 범위(지금 HEAD)를 보여요`;
@@ -38,7 +38,7 @@ export function rangeUrl(url: string, r: RepoRange): string {
   return `${url}${url.includes("?") ? "&" : "?"}head=${r.head}&base=${r.base}`;
 }
 
-/** 위임 후보의 카드 주소 — 그 후보 범위로 연다. 범위를 모르면 null(기본 변경을 그 카드인 척 열지 않는다). */
+/** 위임 후보의 카드 주소 - 그 후보 범위로 연다. 범위를 모르면 null(기본 변경을 그 카드인 척 열지 않는다). */
 export function candidateCardHref(repoHref: string, head: string | null, base: string | null): string | null {
   const r = repoRangeOf(head, base);
   return r.head === undefined ? null : rangeUrl(repoHref, r);
@@ -56,17 +56,17 @@ export function seenOf(cardId: string | null | undefined, viewHash: string | nul
   return { cardId, viewHash, version };
 }
 
-/** 얼린 값과 지금 값이 다르면 true — 지금 값을 못 읽어도(null) true. 확인 버튼을 막는 데 쓴다. */
+/** 얼린 값과 지금 값이 다르면 true - 지금 값을 못 읽어도(null) true. 확인 버튼을 막는 데 쓴다. */
 export function changedSince<T>(frozen: T | null, now: T | null): boolean {
   return frozen === null || now === null || JSON.stringify(frozen) !== JSON.stringify(now);
 }
 
-/** git 결정 카드 답 — 본문은 얼린 카드에서만 만든다(서버는 카드 id·화면 해시·버전이 지금 카드와 다르면 409). */
+/** git 결정 카드 답 - 본문은 얼린 카드에서만 만든다(서버는 카드 id·화면 해시·버전이 지금 카드와 다르면 409). */
 export function gitAnswerBody(answer: string, seen: Seen): { answer: string; cardId: string; seenViewHash: string; version: number } {
   return { answer, cardId: seen.cardId, seenViewHash: seen.viewHash, version: seen.version };
 }
 
-/** 승인 카드 답 — 본문은 얼린 카드에서만 만든다(서버는 화면 해시로 묶는다). */
+/** 승인 카드 답 - 본문은 얼린 카드에서만 만든다(서버는 화면 해시로 묶는다). */
 export function approvalAnswerBody(answer: string, seen: Seen): { answer: string; seenViewHash: string } {
   return { answer, seenViewHash: seen.viewHash };
 }
@@ -96,7 +96,7 @@ const STALE_TEXT: Record<string, string> = {
   STALE_UNKNOWN: "지금도 최신인지 확인할 수 없어요",
 };
 
-/** 표에 있는 낡은 이유만 쉬운 말로, 없으면 null(경보 카드 — 코드를 본문에 두지 않는다, ORB-255). */
+/** 표에 있는 낡은 이유만 쉬운 말로, 없으면 null(경보 카드 - 코드를 본문에 두지 않는다, ORB-255). */
 export const staleTextKnown = (code: string | null | undefined): string | null => (code ? (STALE_TEXT[code] ?? null) : null);
 
 /** 낡은 이유 코드 → 쉬운 말. 모르는 코드는 코드를 괄호로 붙인다. */
@@ -109,7 +109,7 @@ type Applied = Pick<VersionLike, "state" | "applied" | "fresh" | "answer" | "ide
 const appliedFresh = (v: Applied | undefined): v is Applied => v !== undefined && v.state === "APPLIED" && v.applied === true && v.fresh === true;
 
 /**
- * 효력 있음 — 머지 게이트가 효력으로 치는 조건과 같다: 적용됐고, 적용 기록이 있고, 지금도 최신이고, 거절이거나 신원이 확인된 승인.
+ * 효력 있음 - 머지 게이트가 효력으로 치는 조건과 같다: 적용됐고, 적용 기록이 있고, 지금도 최신이고, 거절이거나 신원이 확인된 승인.
  * 승인은 신원 값이 없거나 모르면 효력 없음(게이트가 IDENTITY_UNVERIFIED 로 막는다). 거절은 신원과 무관하게 게이트가 막는다(막는 쪽이라 fail-closed). 보류는 적용돼도 효력이 없다.
  */
 export function isEffective(v: Applied | undefined): boolean {
@@ -121,7 +121,7 @@ function isUnverified(v: Applied | undefined): boolean {
   return appliedFresh(v) && v.answer === "approve" && v.identityVerified !== true;
 }
 
-/** 적용됐지만 기록만 — 보류(승인도 거절도 아님)는 적용해도 효력이 없다. */
+/** 적용됐지만 기록만 - 보류(승인도 거절도 아님)는 적용해도 효력이 없다. */
 export function isRecordOnly(v: Applied | undefined): boolean {
   return appliedFresh(v) && v.answer !== "approve" && v.answer !== "reject";
 }
@@ -162,7 +162,7 @@ export function cardStatusOf(latest: VersionLike | undefined, viewHash: string |
 
 export type StatusText = { tone: "info" | "warn" | "ok" | "brand"; title: string; detail: string };
 
-/** 신원 미확인 승인의 이유 한 줄 — 게이트가 IDENTITY_UNVERIFIED 로 막는 것과 같은 말. */
+/** 신원 미확인 승인의 이유 한 줄 - 게이트가 IDENTITY_UNVERIFIED 로 막는 것과 같은 말. */
 const UNVERIFIED_APPROVE = "신원을 확인하지 못한 답이라 적용해도 merge 게이트가 '사람 승인'으로 세지 않아요.";
 
 const answerName = (a: string | null) => (a === null ? "?" : (ANSWER[a] ?? a));
@@ -195,14 +195,14 @@ export function cardStatusText(s: CardStatus): StatusText {
   }
 }
 
-/** 답 선택지를 보일까 — 최신 버전이 열린(OPEN) 동안. 답할 수 있는지는 cardStatusOf(...).kind === "open" 으로 따로 본다
+/** 답 선택지를 보일까 - 최신 버전이 열린(OPEN) 동안. 답할 수 있는지는 cardStatusOf(...).kind === "open" 으로 따로 본다
  *  (근거가 바뀌거나 새 버전이 나와도 열려 있던 확인창이 사라지지 않고 "바뀌었어요"를 보이게). */
 export function optionsVisible(latest: VersionLike | undefined): boolean {
   return latest !== undefined && latest.state === "OPEN";
 }
 
 /**
- * 추천을 보일까(ORB-252) — 아직 정할 것이 있을 때만(카드 없음·열림·효력 없음·근거 바뀜). 이미 답·적용된 카드에서는 숨긴다:
+ * 추천을 보일까(ORB-252) - 아직 정할 것이 있을 때만(카드 없음·열림·효력 없음·근거 바뀜). 이미 답·적용된 카드에서는 숨긴다:
  * 카드 화면은 제 답을 보지 않으므로(순환 방지) 답한 뒤의 추천은 게이트와 엇갈려 보일 수 있다.
  */
 export function recommendVisible(s: CardStatus): boolean {
@@ -232,7 +232,7 @@ export function versionLine(v: VersionLike): string {
 
 /**
  * 이 변경에 카드가 아직 없을 때, 바로 앞 변경(다른 tree)에 답한 카드가 있으면 그 답이 왜 여기 쓰이지 않는지 한 줄(ORB-252 E-09). 없으면 null.
- * others 는 서버가 최신 발급 순으로 준다. 같은 base 에서 갈라진 카드(같은 가지의 앞 커밋)만 본다 — 관계없는 다른 가지의 답으로 안내하지 않는다(ORB-290 S37).
+ * others 는 서버가 최신 발급 순으로 준다. 같은 base 에서 갈라진 카드(같은 가지의 앞 커밋)만 본다 - 관계없는 다른 가지의 답으로 안내하지 않는다(ORB-290 S37).
  */
 export function priorAnswerNote(others: readonly { answer: string | null; state: string; base?: string }[] | undefined, base: string | null): string | null {
   if (base === null) return null;
@@ -242,7 +242,7 @@ export function priorAnswerNote(others: readonly { answer: string | null; state:
 }
 
 /**
- * 아직 사람의 답이나 적용을 기다리는 다른 변경의 카드(열림·접수됨) — 저장소 화면의 '결정을 기다리는 변경' 묶음.
+ * 아직 사람의 답이나 적용을 기다리는 다른 변경의 카드(열림·접수됨) - 저장소 화면의 '결정을 기다리는 변경' 묶음.
  * 카드 상태 비교는 화면이 아니라 여기서만 한다(화면이 효력·적용 표시를 스스로 정하지 않게 - ui-bundle 고정).
  */
 export function waitingCards<T extends { state: string }>(others: readonly T[] | null | undefined): T[] {
@@ -250,7 +250,7 @@ export function waitingCards<T extends { state: string }>(others: readonly T[] |
 }
 
 /**
- * 열린 카드의 상태 줄 한 문장 — 검사가 통과했고 AI 리뷰가 '지적 없음'이어도 승인이 아니다. 사람의 결정이 필요하다고 말한다.
+ * 열린 카드의 상태 줄 한 문장 - 검사가 통과했고 AI 리뷰가 '지적 없음'이어도 승인이 아니다. 사람의 결정이 필요하다고 말한다.
  * 그 밖(검사 미통과·안 돌림·AI 지적 있음·모름)에는 읽고 고르라는 말만 한다 - 모르는 상태를 통과처럼 말하지 않는다.
  */
 export function openCardLead(checksState: string | null | undefined, aiState: string | null | undefined): string {
@@ -258,8 +258,8 @@ export function openCardLead(checksState: string | null | undefined, aiState: st
 }
 
 /**
- * 결정할 변경이 없는가(ORB-252) — 이미 합친 변경이거나 base 와 head 가 같은 빈 변경. 그때는 카드 받기·답·적용을 보이지 않는다.
- * 모르면(병합 기록을 못 읽음) 결정할 변경이 있다고 본다 — 단추가 남을 뿐 서버가 다시 막는다.
+ * 결정할 변경이 없는가(ORB-252) - 이미 합친 변경이거나 base 와 head 가 같은 빈 변경. 그때는 카드 받기·답·적용을 보이지 않는다.
+ * 모르면(병합 기록을 못 읽음) 결정할 변경이 있다고 본다 - 버튼이 남을 뿐 서버가 다시 막는다.
  */
 export function noDecisionOf(card: { head: string; base: string }, merged: boolean): "merged" | "empty" | null {
   if (merged) return "merged";
@@ -272,7 +272,7 @@ export const NO_DECISION_TEXT: Record<"merged" | "empty", { title: string; detai
 };
 
 /**
- * 다른 곳(다른 탭·터미널)에서 먼저 답했는가(ORB-252 E-10) — 답이 없던 같은 카드 버전에 내가 보내지 않은 답이 생겼으면 true.
+ * 다른 곳(다른 탭·터미널)에서 먼저 답했는가(ORB-252 E-10) - 답이 없던 같은 카드 버전에 내가 보내지 않은 답이 생겼으면 true.
  * 그때 열려 있던 확인창이 말없이 닫히므로 알림 한 줄을 띄운다. 답 없이 근거만 바뀐 것(화면 해시)·새 버전·다른 카드는 답이 아니다.
  */
 export type AnswerMark = { cardId: string | null; version: number | null; answered: boolean };
@@ -281,14 +281,14 @@ export function answeredElsewhere(prev: AnswerMark | null, now: AnswerMark, sent
 }
 export const ANSWERED_ELSEWHERE = "다른 곳에서 먼저 답했어요 - 카드를 새로 읽었어요";
 
-/** 같은 저장소의 다른 변경(다른 tree) 카드 — 이 변경에는 효력이 없으니 '적용됨'으로 보이지 않는다. */
+/** 같은 저장소의 다른 변경(다른 tree) 카드 - 이 변경에는 효력이 없으니 '적용됨'으로 보이지 않는다. */
 export function otherBadgeKey(state: string): string {
   return state === "APPLIED" ? "ELSEWHERE" : state;
 }
 
 // ── 3. 적용 ──
 
-/** git 카드 적용 대상 — 접수됐고 최신인 버전만. 확인창을 열 때 얼린다(카드 id 포함 — 다른 tree 의 카드로 바뀌면 다르다). */
+/** git 카드 적용 대상 - 접수됐고 최신인 버전만. 확인창을 열 때 얼린다(카드 id 포함 - 다른 tree 의 카드로 바뀌면 다르다). */
 export type GitApplyTarget = { cardId: string; version: number; answer: string | null; answeredBy: string | null; identityVerified: boolean };
 
 export function gitApplyTargetOf(cardId: string | null | undefined, latest: VersionLike | undefined): GitApplyTarget | null {
@@ -315,7 +315,7 @@ export function gitApplyText(t: GitApplyTarget): string {
   return `${who} ${what} 적용할 때 변경·정책이 그대로인지 다시 확인해요.`;
 }
 
-// ── 4. 접수·적용 알림 — 글과 색만 정한다. 효력 판정은 위 isEffective 가 그대로 맡는다. ──
+// ── 4. 접수·적용 알림 - 글과 색만 정한다. 효력 판정은 위 isEffective 가 그대로 맡는다. ──
 
 /** 접수는 효력이 없어 초록으로 보이지 않는다(§5.12). */
 export const RECEIPT_TONE = "warn";
@@ -325,7 +325,7 @@ export function receiptToast(label: string): ToastLine {
   return { text: `'${label}'${ro(label)} 접수했어요 - 적용해야 효력이 생겨요`, tone: RECEIPT_TONE };
 }
 
-/** 적용 알림 — 승인만 ok. 보류·거절·모르는 답은 초록으로 가지 않는다(fail-closed). */
+/** 적용 알림 - 승인만 ok. 보류·거절·모르는 답은 초록으로 가지 않는다(fail-closed). */
 export function applyToast(answer: string | null | undefined, label: string, already = false): ToastLine {
   if (already) return { text: "이미 적용돼 있었어요", tone: "info" };
   return answer === "approve"
@@ -333,27 +333,27 @@ export function applyToast(answer: string | null | undefined, label: string, alr
     : { text: `'${label}' 적용했어요 - 승인 효력은 없어요`, tone: "warn" };
 }
 
-/** git 카드 적용 알림 — 신원을 확인하지 못한 승인은 적용해도 효력이 없다고 말한다. */
+/** git 카드 적용 알림 - 신원을 확인하지 못한 승인은 적용해도 효력이 없다고 말한다. */
 export function gitApplyToast(t: GitApplyTarget, label: string, already = false): ToastLine {
   if (!already && t.answer === "approve" && !t.identityVerified) return { text: `'${label}' 적용했어요 - 신원을 확인하지 못한 답이라 승인 효력은 없어요`, tone: "warn" };
   return applyToast(t.answer, label, already);
 }
 
-/** 선택지 이름의 끝 괄호 덧말을 뗀 짧은 이름 — "한도 올리고 재개(새 한도: 5회)" → "한도 올리고 재개". 표지·확인창 제목용. */
+/** 선택지 이름의 끝 괄호 덧말을 뗀 짧은 이름 - "한도 올리고 재개(새 한도: 5회)" → "한도 올리고 재개". 표지·확인창 제목용. */
 export const shortLabel = (label: string): string => label.replace(/\s*\([^()]*\)$/, "") || label;
 
-/** 누른 선택지 낱말('시작'·'켜기'·'확정') — 없으면 승인·거절·보류 사전. */
+/** 누른 선택지 낱말('시작'·'켜기'·'확정') - 없으면 승인·거절·보류 사전. */
 export function chosenLabel(a: { options?: readonly { answer: string; label: string }[] | null; answer: string | null }): string {
   return a.options?.find((o) => o.answer === a.answer)?.label ?? answerName(a.answer);
 }
 
-/** AI 리뷰 단추 설명 — '지적 없음' 안내는 실제로 지적이 없을 때만 붙인다. */
+/** AI 리뷰 버튼 설명 - '지적 없음' 안내는 실제로 지적이 없을 때만 붙인다. */
 export function aiReviewTitle(state: string | null | undefined): string {
   const base = "고정한 diff 만 AI 에게 읽혀요(저장소·토큰은 주지 않아요)";
   return state === "NO_FINDINGS" ? `${base}. 지적 없음은 승인이 아니에요` : base;
 }
 
-/** 승인 카드 적용 대상 — 접수된 카드만. 확인창을 열 때 얼린다. */
+/** 승인 카드 적용 대상 - 접수된 카드만. 확인창을 열 때 얼린다. */
 export type ApprovalLike = {
   id: string;
   version: number;
@@ -375,7 +375,7 @@ export function approvalApplyTargetOf(a: ApprovalLike | undefined): ApprovalAppl
 
 /** 무엇이 켜지는지(무인 로컬 실행 등)와 누가 접수했는지. */
 /**
- * 적용된 카드 결과 줄의 글 — 상태 표지(✓ 적용됨 · 켜기/한도 올리고 재개/거절 …)가 이미 답 이름을 말하므로 되풀이하지 않는다(ORB-317 T015 · ORB-326 8).
+ * 적용된 카드 결과 줄의 글 - 상태 표지(✓ 적용됨 · 켜기/한도 올리고 재개/거절 …)가 이미 답 이름을 말하므로 되풀이하지 않는다(ORB-317 T015 · ORB-326 8).
  * 표지가 떼어 낸 끝 괄호 덧말(새 한도: 1회)만 남긴다.
  */
 export function appliedLineText(a: { kind?: string; answer: string | null; options?: readonly { answer: string; label: string }[]; applyResult?: string | null }, showResult: boolean): string {
@@ -387,8 +387,8 @@ export function appliedLineText(a: { kind?: string; answer: string | null; optio
 export function approvalApplyText(a: ApprovalLike): { title: string; text: string } {
   const who = `${a.answeredByName ?? "?"} 님이 '${chosenLabel(a)}'${ro(chosenLabel(a))} 접수한 답을 적용해요.`; // 누른 선택지 낱말(한도 올리고 재개·확정·켜기 …)
   const tail = "적용할 때 서버가 기한·권한·최신 여부를 다시 확인해요.";
-  // 제목은 누른 답 이름으로 — '켜기'·'한도 올리고 재개'로 답한 것을 제목에서 '승인'이라 부르지 않는다(ORB-317 S093·ORB-314 재확인 7). 괄호 덧말(새 한도 …)은 본문에.
-  // 답이 아직 없는 카드(열린 카드도 화면이 미리 글을 만든다)는 이름이 없다 — 그때는 예전 제목(ORB-208 시험 카드)
+  // 제목은 누른 답 이름으로 - '켜기'·'한도 올리고 재개'로 답한 것을 제목에서 '승인'이라 부르지 않는다(ORB-317 S093·ORB-314 재확인 7). 괄호 덧말(새 한도 …)은 본문에.
+  // 답이 아직 없는 카드(열린 카드도 화면이 미리 글을 만든다)는 이름이 없다 - 그때는 예전 제목(ORB-208 시험 카드)
   const label: string | undefined = a.answer ? chosenLabel(a) : undefined;
   const name = typeof label === "string" && label !== "" ? shortLabel(label) : "";
   const asked = name === "" ? "이 답을 적용할까요?" : `'${name}'${josa(name, "을", "를")} 적용할까요?`; // GUARD:orb317-apply-title
@@ -405,7 +405,7 @@ export function approvalApplyText(a: ApprovalLike): { title: string; text: strin
   return { title: asked, text: `${who} 적용하면 '${a.title}' 결정의 효력이 지금 생겨요. ${tail}` };
 }
 
-// ── 역할로 끄는 버튼(ORB-208) — 표시용. 권한 검사는 서버가 한다(버튼을 꺼도 서버의 403 은 그대로). ──
+// ── 역할로 끄는 버튼(ORB-208) - 표시용. 권한 검사는 서버가 한다(버튼을 꺼도 서버의 403 은 그대로). ──
 
 export type RolePerson = { id: string; role: string };
 export type RoleMember = { personId: string; role: string };
@@ -414,7 +414,7 @@ export const OWNER_ONLY_APPLY = "전체 owner 만 적용할 수 있어요";
 
 /**
  * 이 프로젝트의 결정 권한(서버 canApprove 와 같은 뜻): 전체 owner, 또는 그 프로젝트의 owner·approver 구성원.
- * 구성원 목록을 아직 못 읽었으면(전체 owner 가 아닐 때) null — 모름은 켜지 않는다.
+ * 구성원 목록을 아직 못 읽었으면(전체 owner 가 아닐 때) null - 모름은 켜지 않는다.
  */
 export function canDecideProject(person: RolePerson | null | undefined, members: readonly RoleMember[] | null | undefined): boolean | null {
   if (person === null || person === undefined) return false;
@@ -424,14 +424,14 @@ export function canDecideProject(person: RolePerson | null | undefined, members:
   return m !== undefined && (m.role === "owner" || m.role === "approver");
 }
 
-/** 이 프로젝트에서 결정·검사·리뷰·카드 단추를 못 누르는 이유(ORB-244) — 할 수 있으면 null. 구성원 목록을 모르면 '확인 중'(켜지 않음). */
+/** 이 프로젝트에서 결정·검사·리뷰·카드 버튼을 못 누르는 이유(ORB-244) - 할 수 있으면 null. 구성원 목록을 모르면 '확인 중'(켜지 않음). */
 export function decideWhy(person: RolePerson | null | undefined, members: readonly RoleMember[] | null | undefined): string | null {
   if (person?.role === "viewer") return WHY_VIEWER;
   const ok = canDecideProject(person, members);
   return ok === true ? null : ok === null ? WHY_UNKNOWN : WHY_DECIDE;
 }
 
-/** 승인 요청 상세의 '적용'을 역할로 끌 이유 — 권한 넓히기(brain-permission)는 전체 owner 만. 다른 종류는 null(지금 규칙 그대로). */
+/** 승인 요청 상세의 '적용'을 역할로 끌 이유 - 권한 넓히기(brain-permission)는 전체 owner 만. 다른 종류는 null(지금 규칙 그대로). */
 export function applyRoleBlock(kind: string, role: string | null | undefined): string | null {
   return kind === "brain-permission" && role !== "owner" ? OWNER_ONLY_APPLY : null;
 }

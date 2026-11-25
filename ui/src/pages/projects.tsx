@@ -1,5 +1,5 @@
 import { span } from "@/lib/format";
-// 프로젝트 — 목록(카드)과 상세(담당 에이전트가 "누가 지켜보나"를 머리에).
+// 프로젝트 - 목록(카드)과 상세(담당 에이전트가 "누가 지켜보나"를 머리에).
 import { ArrowRight, FolderGit2, FolderPlus, GitBranch, Plus, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkIcon } from "@/components/status-icon";
@@ -95,7 +95,7 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
   );
 }
 
-/** 프로젝트 구성원 — 추가·역할 변경·빼기는 전체 owner·프로젝트 owner 만(서버도 403). 그 밖의 사람은 목록만 본다. */
+/** 프로젝트 구성원 - 추가·역할 변경·빼기는 전체 owner·프로젝트 owner 만(서버도 403). 그 밖의 사람은 목록만 본다. */
 function MembersSection({ projectId, members, canManage, reload }: { projectId: string; members: ProjectMember[]; canManage: boolean; reload: () => void }) {
   const dir = useDir();
   const [personId, setPersonId] = useState("");
@@ -150,7 +150,7 @@ function MembersSection({ projectId, members, canManage, reload }: { projectId: 
 }
 
 /**
- * 지켜볼 가지 — 맡기기·되묻기는 첫째 가지의 지금 커밋에서 시작하고, 담당 에이전트는 이 가지들의 새 커밋을 본다(#243).
+ * 지켜볼 가지 - 맡기기·되묻기는 첫째 가지의 지금 커밋에서 시작하고, 담당 에이전트는 이 가지들의 새 커밋을 본다(#243).
  * 바꾸기는 전체 owner·프로젝트 owner 만(서버 PATCH 도 403). 그 밖의 사람에게는 칸을 끄고 이유를 보인다.
  */
 function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolean; reload: () => void }) {
@@ -184,7 +184,7 @@ function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolea
 }
 
 /**
- * 무인 실행 안내(ORB-300) — 서버가 입장 규칙(unattendedAdmission)으로 만든 두 줄을 그대로 보인다. 격리 장소가 있으면 그렇다고 말하고,
+ * 무인 실행 안내(ORB-300) - 서버가 입장 규칙(unattendedAdmission)으로 만든 두 줄을 그대로 보인다. 격리 장소가 있으면 그렇다고 말하고,
  * 무인 맡기기·진단은 두뇌 실행 장소까지 격리여야 한다는 것을 같은 자리에서 말한다(예전엔 허용 카드만 보고 '격리 장소가 없으면…'이라 했다).
  */
 function UnattendedLines({ u }: { u: UnattendedView }) {
@@ -282,7 +282,7 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
       {decisions === undefined ? <ListGroup title="기다리는 결정"><ListSkeleton rows={3} /></ListGroup> : decisions.length > 0 && <ListGroup title="기다리는 결정" count={decisions.length} className="[&_[data-list-row]>a]:min-h-14 [&_[data-list-row]>a]:py-2 [&_[data-list-row-text]]:flex-col! [&_[data-list-row-text]]:items-start! [&_[data-list-row-text]]:gap-y-0">{decisionRows(decisions, dir, permit.estop)}</ListGroup>}
       {otherApprovals.length > 0 && <ListGroup title="열린 승인 카드" count={otherApprovals.length}>{otherApprovals.map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} title={a.title} wrapTitle badges={<StateBadge k={a.status} />} time={<When iso={a.createdAt} />} />)}</ListGroup>}
       <Section title="이슈" action={<Button asChild variant="ghost" size="sm"><a href={`#/work?project=${enc(p.id)}`}>모두 보기 <ArrowRight /></a></Button>}>
-        <ListGroup empty={<span>{decideWhy === null ? "열린 이슈가 없어요. 머리의 이슈 단추로 새 일을 만들 수 있어요." : "열린 이슈가 없어요."}</span>}>{openWork.slice(0, 30).map((w) => <ListRow key={w.id} href={`#/work/${enc(w.id)}`} title={w.title} icon={<WorkIcon status={w.status} className="size-4" />} badges={<StateBadge k={w.status} table={WORK} />} meta={w.assigneeAgentId ? dir.agentOf(w.assigneeAgentId)?.name ?? "담당 확인 못 함" : "담당 없음"} time={<When iso={w.updatedAt} />} />)}</ListGroup>
+        <ListGroup empty={<span>{decideWhy === null ? "열린 이슈가 없어요. 머리의 이슈 버튼으로 새 일을 만들 수 있어요." : "열린 이슈가 없어요."}</span>}>{openWork.slice(0, 30).map((w) => <ListRow key={w.id} href={`#/work/${enc(w.id)}`} title={w.title} icon={<WorkIcon status={w.status} className="size-4" />} badges={<StateBadge k={w.status} table={WORK} />} meta={w.assigneeAgentId ? dir.agentOf(w.assigneeAgentId)?.name ?? "담당 확인 못 함" : "담당 없음"} time={<When iso={w.updatedAt} />} />)}</ListGroup>
         {openWork.length > 30 && <p className="text-xs text-muted-foreground">열린 이슈 {openWork.length}건 가운데 앞의 30건이에요.</p>}
       </Section>
       {deployReadable && <DeployPanel projectId={p.id} settings actionVariant="outline" targetRead={targets} />}

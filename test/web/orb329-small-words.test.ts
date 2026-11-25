@@ -1,10 +1,10 @@
-// ORB-329 — 같은 말 두세 번·빈 상태·끝 알림·이유 자리·배포 기록 10줄(22곳). 고친 것을 되돌리면 여기 단언이 빨개진다.
+// ORB-329 - 같은 말 두세 번·빈 상태·끝 알림·이유 자리·배포 기록 10줄(22곳). 고친 것을 되돌리면 여기 단언이 빨개진다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { unreadableBody } from "../../src/observe/index.ts";
 import { PROBE_NOT_YET, envRejectText } from "../../ui/src/lib/brains.ts";
-import { channelNameTaken, deliveryDetail } from "../../ui/src/lib/channel-text.ts";
+import { channelNameTaken, deliveryDetail, deliveryTitle } from "../../ui/src/lib/channel-text.ts";
 import { DEPLOY_PAGE, deployMoreText } from "../../ui/src/lib/deploy-text.ts";
 import { deployTargetsEmpty, onlyClosedWork, pickupAheadText, projectsEmptyHint } from "../../ui/src/lib/empty.ts";
 import { WHY_CREATE_SCOPED } from "../../ui/src/lib/permissions.ts";
@@ -15,13 +15,13 @@ const count = (s: string, needle: string): number => s.split(needle).length - 1;
 
 test("ORB-329 1·2 배포 대상 칸: 「배포 대상 추가」 입구는 칸 머리 하나, 빈 상태 '아직 배포 대상이 없어요'는 한 번", () => {
   const d = read("ui/src/components/deploy.tsx");
-  // 머리에는 owner용 링크와 그 외 역할의 꺼진 단추 중 하나만 보여요.
+  // 머리에는 owner용 링크와 그 외 역할의 꺼진 버튼 중 하나만 보여요.
   assert.match(d, /const addHead=settings&&\(q\.data\.canConfigure\s*\? [^\n]*href=\{deployWizardHref\(projectId\)\}[^\n]*배포 대상 추가[^\n]*\n\s*: [^\n]*disabled[^\n]*배포 대상 추가/);
   assert.doesNotMatch(d, /<summary[^>]*>배포 대상 추가<\/summary>/, "옛 접힘 줄 '▶ 배포 대상 추가'가 남았다");
   assert.equal(count(d, "href={deployWizardHref(projectId)}"), 1);
   // 이 칸에서 켜진 대상이 없으면 카드 받기 칸(같은 '아직 배포 대상이 없어요' + 세 번째 입구)을 그리지 않는다
   assert.match(d, /q\.data\.canApprove&&!\(settings&&!q\.data\.targets\.some\(t=>!t\.archived\)&&\(dir\.projectOf\(projectId\)\?\.repos\.length\?\?0\)>0\)&&<RequestCard/);
-  // 빈 상태 안내는 실제 입구(칸 머리)를 가리킨다 — '아래'에 있던 접힘 줄은 없다
+  // 빈 상태 안내는 실제 입구(칸 머리)를 가리킨다 - '아래'에 있던 접힘 줄은 없다
   assert.doesNotMatch(deployTargetsEmpty(0, true).hint, /아래 「배포 대상 추가」/);
   assert.match(deployTargetsEmpty(0, true).hint, /칸 머리의 「배포 대상 추가」/);
 });
@@ -69,6 +69,15 @@ test("ORB-329 9 알림 채널 시험 발송: '모름 · 다시 안 보냄' 옆�
   assert.doesNotMatch(c, />\{(?:ch\.testDetail|test\.detail|r\.detail)\}</, "배송 기록·카드 줄이 원문 그대로");
 });
 
+test("ORB-432 배송 '보내는 중' 글은 화면(본문 · 풍선)에서만 - 로 - DB 에 저장 · 비교하는 서버 글은 그대로", () => {
+  const SAVED = "보내는 중 — 결과를 아직 몰라요(다시 보내지 않아요)";
+  assert.ok(read("src/gateway/deliver.ts").includes(`const IN_FLIGHT = "${SAVED}";`), "저장 · 비교하는 서버 글(IN_FLIGHT)이 바뀌었다");
+  assert.equal(deliveryDetail("ambiguous", SAVED), "보내는 중 - 결과를 아직 몰라요");
+  assert.equal(deliveryTitle(SAVED), "보내는 중 - 결과를 아직 몰라요(다시 보내지 않아요)");
+  assert.equal(deliveryTitle("연결이 끊겼어요 - 상대가 받았는지 몰라요"), "연결이 끊겼어요 - 상대가 받았는지 몰라요", "다른 글은 그대로");
+  assert.doesNotMatch(read("ui/src/pages/channels.tsx"), /title=\{(?:ch\.testDetail|test\.detail|r\.detail)\}/, "풍선에 저장된 원문(긴 줄표)이 그대로");
+});
+
 test("ORB-329 10·11·13 스킬 만들기: 모델 0 이면 빈 고르기 칸·두 번째 이유 없이, 모델 이름표는 '이름 · 종류 · 로그인 · 모델' 한 꼴", () => {
   const s = read("ui/src/pages/skill-draft.tsx");
   assert.match(s, /\{!noBrain && <Field label="만들기 모델"[^\n]*<NativeSelect[^\n]*aria-label="만들기 모델"/);
@@ -77,10 +86,10 @@ test("ORB-329 10·11·13 스킬 만들기: 모델 0 이면 빈 고르기 칸·�
   assert.equal(count(s, "{brainPickText(b)}"), 2);
 });
 
-test("ORB-329 12 에이전트 양식: 모델 안내가 말한 이유를 두 번 그리지 않는다(단추는 그대로 꺼짐)", () => {
+test("ORB-329 12 에이전트 양식: 모델 안내가 말한 이유를 두 번 그리지 않는다(버튼은 그대로 꺼짐)", () => {
   const f = read("ui/src/components/spec-form.tsx");
   assert.match(f, /const whyLine = why !== null && why !== whyShownAbove \? why : null;/);
-  assert.match(f, /disabled=\{busy \|\| why !== null\}/, "이유를 숨기며 단추까지 켰다");
+  assert.match(f, /disabled=\{busy \|\| why !== null\}/, "이유를 숨기며 버튼까지 켰다");
   assert.match(f, /const reason = whyLine !== null && <p[^>]+>\{whyLine\}<\/p>/);
   const dialog = read("ui/src/components/create-dialogs.tsx");
   assert.match(dialog, /whyShownAbove=\{noBrain \? AGENT_NEED_BRAIN : null\}/);
@@ -153,7 +162,7 @@ test("ORB-329 22 옛 탭의 만들기 창: 뼈대만 끝없이 남지 않고 '�
 
 // ── 이슈 댓글(UAT46 사람별·여정·마지막 레인) 덧붙임 3건 ──
 
-test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는 한 번, 켜진 단추 옆이 아니라 빈 상태 글에, 할 수 있는 일만 안내", () => {
+test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는 한 번, 켜진 버튼 옆이 아니라 빈 상태 글에, 할 수 있는 일만 안내", () => {
   const hint = projectsEmptyHint(false, true, WHY_CREATE_SCOPED);
   assert.match(hint, /^저장소 없는 빈 프로젝트는 만들 수 있어요\. /);
   assert.equal(count(hint, WHY_CREATE_SCOPED), 1);
@@ -162,7 +171,7 @@ test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는
   const p = read("ui/src/pages/projects.tsx");
   assert.match(p, /\{projects\.length > 0 && <Why why=\{createWhy\} \/>\}/, "프로젝트가 없는데 머리에도 이유를 쓴다");
   assert.match(p, /hint=\{projectsEmptyHint\(canRepo, canProject, createWhy\)\}/);
-  assert.equal(count(p, "<Why why={createWhy}"), 1, "빈 상태 단추 줄에도 같은 이유가 붙어 있다");
+  assert.equal(count(p, "<Why why={createWhy}"), 1, "빈 상태 버튼 줄에도 같은 이유가 붙어 있다");
 });
 
 test("ORB-329 덧붙임 2 하트비트 '격리 실행 환경 · docker 엔진 확인 전' 줄에 헬스 체크하러 가는 길", () => {

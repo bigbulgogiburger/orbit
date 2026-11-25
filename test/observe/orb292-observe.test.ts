@@ -1,4 +1,4 @@
-// ORB-292 — 관측이 막혔을 때 진짜 이유: 넣은 ssh 경로 없음(H-17)·AWS 프로필 없음(S52), 지문 확인 전에는 정기 읽기를 돌리지 않음(S50).
+// ORB-292 - 관측이 막혔을 때 진짜 이유: 넣은 ssh 경로 없음(H-17)·AWS 프로필 없음(S52), 지문 확인 전에는 정기 읽기를 돌리지 않음(S50).
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -23,7 +23,7 @@ after(cleanup);
 const shim = fileURLToPath(new URL("./fake-tool.mjs", import.meta.url));
 let seq = 0;
 
-/** 가짜 도구 — 기본은 fake-tool.mjs, special 이 답하면 그 결과(띄우지 못함·정해진 stderr). */
+/** 가짜 도구 - 기본은 fake-tool.mjs, special 이 답하면 그 결과(띄우지 못함·정해진 stderr). */
 function world(special: (tool: string) => Awaited<ReturnType<Tool>> | null = () => null, app = memApp({ vault: createMemoryVault() })) {
   app.env = { ...childEnv(process.env), HOME: app.home, USERPROFILE: app.home };
   const owner = addPerson(app, { name: "주인" }, "test");

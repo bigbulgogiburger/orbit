@@ -50,7 +50,7 @@ route("PATCH","/api/deploy/targets/:id",c=>{
         t.enabled=false;
       }
       else if(typeof c.body.archived==="boolean"){
-        // 끄기·다시 켜기(ORB-222) — 지우지 않는다. 끄면 확인·카드 발급을 받지 않고, 다시 켜도 대상 확인을 새로 해야 쓸 수 있다.
+        // 끄기·다시 켜기(ORB-222) - 지우지 않는다. 끄면 확인·카드 발급을 받지 않고, 다시 켜도 대상 확인을 새로 해야 쓸 수 있다.
         only(c.body,["version","archived"]);
         if (settingsLocked(c.app,t.id)) fail("TARGET_SETTINGS_LOCKED: 진행 중이거나 결과를 모르는 배포가 있어요. 끝나거나 결과 모름을 확인한 뒤 꺼 주세요.");
         if(c.body.archived){t.archived=true;dropDefault(c.app,t,c.actor,"archived");}else delete t.archived;
@@ -75,7 +75,7 @@ route("PATCH","/api/deploy/targets/:id",c=>{
         if(!settingsLocked(c.app,t.id))delete t.transportIdentity;
       }
       t.version++;saveTarget(c.app,t);
-      audit(c.app,c.actor,"deploy.target.update",t.id,{version:t.version,fields:Object.keys(c.body).filter(k=>k!=="version")}); // 필드 이름만 — 값은 넣지 않는다(D-003)
+      audit(c.app,c.actor,"deploy.target.update",t.id,{version:t.version,fields:Object.keys(c.body).filter(k=>k!=="version")}); // 필드 이름만 - 값은 넣지 않는다(D-003)
       return publicTarget(t,secrets.matches);
     });
   });

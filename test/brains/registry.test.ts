@@ -1,5 +1,5 @@
 import { TEST_BRAINS } from "../helpers/app.ts";
-// 두뇌 레지스트리 — 프로필 검사(명령줄에 끼어들 수 없게)·내장 목록·저장/삭제·건강검진.
+// 두뇌 레지스트리 - 프로필 검사(명령줄에 끼어들 수 없게)·내장 목록·저장/삭제·건강검진.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { listAudit } from "../../src/core/audit.ts";
@@ -209,7 +209,7 @@ test("reject: DB 에 직접 들어간 위험한 프로필도 꺼낼 때 다시 �
 
 test("probe: 어댑터가 없는 종류는 fail(NO_ADAPTER)", async () => {
   const app = memApp();
-  // 다섯 종류 모두 어댑터가 생겼다(hermes·orbit 은 ORB-33) — 어댑터 없는 길은 등록되지 않은 종류로 본다.
+  // 다섯 종류 모두 어댑터가 생겼다(hermes·orbit 은 ORB-33) - 어댑터 없는 길은 등록되지 않은 종류로 본다.
   const ghost = { ...getBrain(app, "fake"), name: "ghost", kind: "ghost" as unknown as BrainKind };
   const p = await probeBrain(app, ghost, true);
   assert.equal(p.status, "fail");

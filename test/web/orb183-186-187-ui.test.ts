@@ -1,5 +1,5 @@
 import { approvalDecision } from "../helpers/approval-decision-mock.ts";
-// ORB-183·186·187 화면 시험 — 알림 색, 좁은 폭·긴 이름, 글·권한·표시·동작. 순수 함수는 직접 부르고, 배선은 소스를 읽거나 vm 에서 그려 본다.
+// ORB-183·186·187 화면 시험 - 알림 색, 좁은 폭·긴 이름, 글·권한·표시·동작. 순수 함수는 직접 부르고, 배선은 소스를 읽거나 vm 에서 그려 본다.
 import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
@@ -170,7 +170,7 @@ test("ORB-183-wiring: 적용됨은 초록 면이 아니라 배지 + 글이고, �
 test("ORB-183-wiring: 적용 결과가 없으면 끝에 빈 · 이 남지 않는다", () => {
   const empty = textOf(renderApproval(card({ status: "applied", answer: "approve", applyResult: null })));
   assert.doesNotMatch(empty, /'시작'\s*·/);
-  // ORB-326 8: 답 이름은 표지(✓ 적용됨 · 시작)가 말한다 — 결과 줄은 결과만, 앞에 빈 · 도 없이
+  // ORB-326 8: 답 이름은 표지(✓ 적용됨 · 시작)가 말한다 - 결과 줄은 결과만, 앞에 빈 · 도 없이
   assert.doesNotMatch(empty, /'시작'/);
   const done = textOf(renderApproval(card({ status: "applied", answer: "approve", applyResult: "켰어요" })));
   assert.match(done, /켰어요/);
@@ -218,7 +218,7 @@ test("ORB-186-layout: 승인 상세 ID 칩은 칸 폭을 넘지 않는다", () =
   assert.match(s, /group\/id inline-flex h-6 max-w-full min-w-0/);
   assert.match(s, /<span className="min-w-0 truncate" style=\{\{ maxWidth: max \}\}>/);
 });
-// ORB-248(UAT43): 옆으로 밀기는 360px 에서 '보고서' 탭이 잘린 채 스크롤 표시도 없었다 — 막대 안에서 줄을 바꾸고(WRAP_TABS: 높이 고정 해제),
+// ORB-248(UAT43): 옆으로 밀기는 360px 에서 '보고서' 탭이 잘린 채 스크롤 표시도 없었다 - 막대 안에서 줄을 바꾸고(WRAP_TABS: 높이 고정 해제),
 // 탭 하나하나의 글자는 여전히 꺾이지 않는다.
 test("ORB-186-layout: SI/SM 탭은 한 줄에서 가로로 넘길 수 있고, 탭 글자는 꺾이지 않는다(ORB-402)", () => {
   const s = ui("pages/sism.tsx");
@@ -247,10 +247,10 @@ function untitledTruncates(src: string): string[] {
 }
 const walk = (d: string): string[] => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? walk(p) : [p]; });
 
-// 낱낱이 사유가 있는 예외 — 고정 글자·이미 Tooltip 이 전체를 보여 주는 칩·마우스로 짚을 수 없는 cmdk 줄.
+// 낱낱이 사유가 있는 예외 - 고정 글자·이미 Tooltip 이 전체를 보여 주는 칩·마우스로 짚을 수 없는 cmdk 줄.
 const TITLE_ALLOWED: [RegExp, RegExp][] = [
-  [/components[\\/]common\.tsx$/, /style=\{\{ maxWidth: max \}\}/], // IdChip — Tooltip 이 전체를 보인다
-  [/components[\\/]command-palette\.tsx$/, /truncate/], // ⌘K 줄 — 전체 글자는 검색어로 찾는다
+  [/components[\\/]common\.tsx$/, /style=\{\{ maxWidth: max \}\}/], // IdChip - Tooltip 이 전체를 보인다
+  [/components[\\/]command-palette\.tsx$/, /truncate/], // ⌘K 줄 - 전체 글자는 검색어로 찾는다
 ];
 test("ORB-186-title: 동적 글자를 말줄임한 곳에는 title 이 있다", () => {
   const bad: string[] = [];
@@ -335,7 +335,7 @@ test("ORB-187-text: 모델 헬스 체크 줄에 내부 코드 접두가 없다",
 test("ORB-187-text: '실측 대기' 문장이 화면에 없다", () => {
   assert.doesNotMatch(ui("components/deploy.tsx"), /실측 대기/);
 });
-test("ORB-187-text: 닫기 단추는 '닫기'", () => {
+test("ORB-187-text: 닫기 버튼은 '닫기'", () => {
   for (const f of ["components/ui/dialog.tsx", "components/ui/sheet.tsx"]) {
     assert.doesNotMatch(ui(f), />Close</);
     assert.match(ui(f), />닫기</);
@@ -367,16 +367,16 @@ test("ORB-187-text: 머지 게이트 검사 상태는 STATE 표 글자(대괄호
   assert.equal(labels.STATE.NOT_RUN!.text, "미실행");
 });
 
-// ── 권한 단추 ──
+// ── 권한 버튼 ──
 
-test("ORB-187-role: canAnswer 가 없거나 false면 답 단추는 비활성", () => {
+test("ORB-187-role: canAnswer 가 없거나 false면 답 버튼은 비활성", () => {
   for (const canAnswer of [false, undefined]) {
     const panel = approvalPanel(card({ canAnswer, canApply: true }));
     assert.match(panel.primary.disabledReason, /권한/);
     assert.match(panel.defer.disabledReason, /권한/);
   }
 });
-test("ORB-187-role: canAnswer 와 canApply 모두 true일 때 답 단추가 살아 있다", () => {
+test("ORB-187-role: canAnswer 와 canApply 모두 true일 때 답 버튼이 살아 있다", () => {
   const panel = approvalPanel(card({ canAnswer: true, canApply: true }));
   assert.equal(panel.primary.disabledReason, null);
   assert.equal(panel.defer.disabledReason, null);
@@ -401,7 +401,7 @@ test("ORB-187-role: 하트비트의 모두 멈춤·지금 한 바퀴는 viewer �
 });
 test("ORB-187-role: 모델 추가는 owner 만 누를 수 있다(ORB-195: 숨김 → 비활성 + 이유)", () => {
   assert.match(ui("pages/brains.tsx"), /<Button className="rounded-md" disabled=\{!owner\} title=\{owner \? undefined : OWNER_ONLY_REASON\} onClick=\{\(\) => openCreate\("brain"\)\} aria-describedby=\{owner \? undefined : "brain-add-why"\}>/);
-  // ORB-244: ⌘K 는 공통 판단(canCreate("brain") — 전체 owner 만)으로 보인다.
+  // ORB-244: ⌘K 는 공통 판단(canCreate("brain") - 전체 owner 만)으로 보인다.
   assert.match(ui("components/command-palette.tsx"), /\{can\("brain"\) && \(\s+<CommandItem value="동작 모델 추가 brain"/);
   for (const role of ["approver", "viewer"]) assert.equal(permissions.canCreate("brain", { id: "x", role }, {}, []), false, role);
   assert.equal(permissions.canCreate("brain", { id: "x", role: "owner" }, {}, []), true);
@@ -412,7 +412,7 @@ test("ORB-187-role: 전체 무제한은 owner 만", () => {
   assert.match(s, /const owner = session\?\.person\.role === "owner";/);
 });
 test("ORB-187-role: 저장소 답·적용·카드 받기는 viewer 에게 비활성 + 이유", () => {
-  // ORB-244: viewer 만이 아니라 결정 권한(decideWhy — viewer 는 WHY_VIEWER)으로 끄고, 이유는 title 과 눈에 보이는 줄(Why) 둘 다.
+  // ORB-244: viewer 만이 아니라 결정 권한(decideWhy - viewer 는 WHY_VIEWER)으로 끄고, 이유는 title 과 눈에 보이는 줄(Why) 둘 다.
   const s = ui("pages/repo.tsx");
   assert.match(s, /const viewer = session\?\.person\.role === "viewer";/);
   assert.match(s, /const why = viewer \? WHY_VIEWER_ACTION : decideWhy\(session\?\.person \?\? null, proj\.data\?\.members\);/);
@@ -440,7 +440,7 @@ test("ORB-187-role: 배포 읽기는 owner·구성원일 때만 부른다(403 �
   const s = ui("components/deploy.tsx");
   assert.match(s, /useApi<\{members:ProjectMember\[\]\}>\(!owner&&projectId\?"\/api\/projects\/"\+enc\(projectId\):null\)/);
   assert.match(s, /readable===true\?"\/api\/deploy\/targets\?projectId="\+enc\(projectId\):null/);
-  // ORB-255: 일감 상세는 기록을 아예 읽지 않는다(history=false) — 읽을 때도 readable 이 먼저
+  // ORB-255: 일감 상세는 기록을 아예 읽지 않는다(history=false) - 읽을 때도 readable 이 먼저
   assert.match(s, /readable===true&&history\?"\/api\/deploy\/deployments\?projectId="\+enc\(projectId\):null/);
   assert.match(s, /function useApprovalDeployments\(projectId:[^\n]+\{\s*const readable=useDeployReadable\(projectId\);\s*const q=useApi[^\n]+\(readable===true&&projectId\?"\/api\/deploy\/deployments\?projectId="\+enc\(projectId\):null\)/);
   assert.equal(s.split("useApprovalDeployments(a.projectId)").length - 1, 2);
@@ -557,7 +557,7 @@ const observeRun = (tree: Node): Node | null => {
   const n = nodes(tree).find((x) => typeof x.type === "function" && (x.type as { name?: string }).name === "ObserveRun");
   return n === undefined ? null : ((n.type as (p: unknown) => Node | null)(n.props));
 };
-test("ORB-250 실행 기록이 없으면 한 번 실행 단추 · 적용 문구 그대로", () => {
+test("ORB-250 실행 기록이 없으면 한 번 실행 버튼 · 적용 문구 그대로", () => {
   const tree = renderApproval(observeCard(), "approver", { data: { execution: null }, error: null });
   const run = nodes(observeRun(tree)).find(n => n.type === "ActionButton");
   assert.ok(run);
@@ -565,12 +565,12 @@ test("ORB-250 실행 기록이 없으면 한 번 실행 단추 · 적용 문구 
   assert.equal(run.props.ok, labels.actionRunToast, "누른 직후 결과 알림이 없다");
   assert.match(textOf(tree), /아직 실행하지 않았어요/);
 });
-test("ORB-250 실행한 카드는 단추 대신 상태 표지·결과·실행 기록 링크, '아직 실행하지 않았어요' 를 숨긴다", () => {
+test("ORB-250 실행한 카드는 버튼 대신 상태 표지·결과·실행 기록 링크, '아직 실행하지 않았어요' 를 숨긴다", () => {
   const execution = { approvalId: "a1", runId: "run-abc123", status: "failed", result: "실행했지만 실패했어요(종료 코드 1) - 서버: Access denied" };
   const tree = renderApproval(observeCard(), "approver", { data: { execution }, error: null });
   const run = observeRun(tree)!;
   const all = nodes(run);
-  assert.equal(all.some((x) => x.type === "ActionButton"), false, "실행한 카드에 실행 단추가 켜져 있다");
+  assert.equal(all.some((x) => x.type === "ActionButton"), false, "실행한 카드에 실행 버튼이 켜져 있다");
   const badge = all.find((x) => x.type === "StateBadge")!;
   assert.equal(badge.props.k, "failed");
   assert.equal(badge.props.table, labels.ACTION_RUN);
@@ -579,7 +579,7 @@ test("ORB-250 실행한 카드는 단추 대신 상태 표지·결과·실행 �
   assert.ok(all.some((x) => x.type === "a" && x.props.href === "#/runs?run=run-abc123"));
   assert.doesNotMatch(textOf(tree), /아직 실행하지 않았어요/, "실행 뒤에도 '아직 실행하지 않았어요'");
 });
-test("ORB-250 reject: 실행 기록을 아직 못 읽었거나 못 읽으면 단추를 켜지 않는다", () => {
+test("ORB-250 reject: 실행 기록을 아직 못 읽었거나 못 읽으면 버튼을 켜지 않는다", () => {
   assert.equal(observeRun(renderApproval(observeCard(), "approver", { data: undefined, error: null })), null);
   const failed = observeRun(renderApproval(observeCard(), "approver", { data: undefined, error: new Error("x") }))!;
   assert.equal(nodes(failed).some((x) => x.type === "ActionButton"), false);
@@ -591,7 +591,7 @@ test("ORB-250 실행 결과 표지는 원값 대신 기호+글자 - 이슈 모�
     assert.ok(m.sym !== "" && m.text !== k && /[가-힣]/.test(m.text), k);
   }
   assert.deepEqual(labels.actionRunToast({ status: "unknown", result: "결과 모름 - …" }), { text: "결과 모름 - …", tone: "warn" });
-  // ORB-281 — 서버 결과 글이 스스로 상태를 말하면 표지 글을 또 붙이지 않는다(같은 말 두 번 없음).
+  // ORB-281 - 서버 결과 글이 스스로 상태를 말하면 표지 글을 또 붙이지 않는다(같은 말 두 번 없음).
   const once = (status: string, result: string) => {
     const t = labels.actionRunToast({ status, result }).text;
     for (const word of ["결과 모름", "실행했지만 실패", "실행하지 않았어요", "실행 안 함", "실행함 · 성공", "이미 한 번 실행했어요"]) assert.ok(t.split(word).length <= 2, `${status}: '${word}' 가 두 번 - ${t}`);

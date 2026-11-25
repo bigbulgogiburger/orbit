@@ -40,7 +40,7 @@ type SidebarContextProps = {
   mobileTriggerRef: React.RefObject<HTMLButtonElement | null>
   mobileFocusRef: React.RefObject<MobileFocus>
   isMobile: boolean
-  /** 태블릿 폭에서 펼친 메뉴 — 본문을 밀지 않고 위에 덮는다. */
+  /** 태블릿 폭에서 펼친 메뉴 - 본문을 밀지 않고 위에 덮는다. */
   overlay: boolean
   toggleSidebar: () => void
 }
@@ -95,7 +95,7 @@ function SidebarProvider({
     focus.open = false
     _setOpenMobile(false)
   }, [isMobile])
-  // 태블릿 폭에서는 아이콘만 남긴 접힌 메뉴로 시작한다. 거기서 사람이 펼친 것은 이번 화면에만 — 넓은 화면의 저장된 설정을 바꾸지 않는다.
+  // 태블릿 폭에서는 아이콘만 남긴 접힌 메뉴로 시작한다. 거기서 사람이 펼친 것은 이번 화면에만 - 넓은 화면의 저장된 설정을 바꾸지 않는다.
   const [narrowOpen, setNarrowOpen] = React.useState(false)
 
   // This is the internal state of the sidebar.
@@ -157,13 +157,13 @@ function SidebarProvider({
   const state = open ? "expanded" : "collapsed"
   const overlay = isNarrow && !isMobile && open
 
-  // 좁은 폭에 들어올 때마다 접힌 메뉴로 시작한다 — 덮은 채 넓혔다 다시 좁혀도 본문을 가리지 않는다.
+  // 좁은 폭에 들어올 때마다 접힌 메뉴로 시작한다 - 덮은 채 넓혔다 다시 좁혀도 본문을 가리지 않는다.
   React.useEffect(() => {
     setNarrowOpen(false)
   }, [isNarrow])
 
   // 덮은 메뉴는 Esc·메뉴 링크 누르기·다른 화면으로 이동하면 닫는다(바깥 누르기는 Sidebar 의 가림막).
-  // 덮는 동안 본문은 손이 닿지 않게(inert) 하고 키보드 포커스를 메뉴 안으로 옮긴다 — 닫으면 연 자리로 돌려준다(#65 Codex r1).
+  // 덮는 동안 본문은 손이 닿지 않게(inert) 하고 키보드 포커스를 메뉴 안으로 옮긴다 - 닫으면 연 자리로 돌려준다(#65 Codex r1).
   React.useEffect(() => {
     if (!overlay) return
     const close = () => setNarrowOpen(false)
@@ -277,7 +277,7 @@ function Sidebar({
             session.closeSeq = null
             const active = document.activeElement
             if (active && active !== document.body && !(event.target as HTMLElement).contains(active)) return
-            // 화면 이동은 기존 본문 초점 규칙을 따른다. 같은 화면에서 닫을 때만 연 단추로.
+            // 화면 이동은 기존 본문 초점 규칙을 따른다. 같은 화면에서 닫을 때만 연 버튼으로.
             const target = session.from === (window.location.hash || "#/") ? mobileTriggerRef.current : document.getElementById("view")
             if (target?.isConnected && !target.matches(":disabled") && !target.closest('[inert], [hidden], [aria-hidden="true"]') && target.getClientRects().length) restoreFocus(target)
           }}
@@ -608,7 +608,7 @@ function SidebarMenuButton({
 } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const Comp = asChild ? Slot.Root : "button"
   const { isMobile, state } = useSidebar()
-  // 툴팁은 접힌 메뉴에서만 연다 — 늘 제어형으로 두고, 못 여는 동안 열린 상태를 비운다(펼쳤다 접을 때 옛 툴팁이 다시 뜨지 않게, #65 Codex r2).
+  // 툴팁은 접힌 메뉴에서만 연다 - 늘 제어형으로 두고, 못 여는 동안 열린 상태를 비운다(펼쳤다 접을 때 옛 툴팁이 다시 뜨지 않게, #65 Codex r2).
   const canTip = state === "collapsed" && !isMobile
   const [tipOpen, setTipOpen] = React.useState(false)
   React.useEffect(() => {
@@ -636,7 +636,7 @@ function SidebarMenuButton({
     }
   }
 
-  // 펼친 메뉴에서는 툴팁을 열지도 않는다 — 숨긴 채 열린 툴팁이 Esc 를 먼저 먹어 덮는 메뉴가 안 닫혔다(#65).
+  // 펼친 메뉴에서는 툴팁을 열지도 않는다 - 숨긴 채 열린 툴팁이 Esc 를 먼저 먹어 덮는 메뉴가 안 닫혔다(#65).
   return (
     <Tooltip open={canTip && tipOpen} onOpenChange={(o) => setTipOpen(canTip && o)}>
       <TooltipTrigger asChild>{button}</TooltipTrigger>

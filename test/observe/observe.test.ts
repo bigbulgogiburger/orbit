@@ -90,7 +90,7 @@ test("unconfirmed host is unreadable, not no-errors; duplicate failure notificat
 test("two observers create one incident, repeat poll adds none; closed incident reopens same work", async () => {
   const w = world(); const a = await w.source(); const b = await w.source({ agentId: w.ops.id });
   await Promise.all([readSource(w.app, a.id), readSource(w.app, b.id)]);
-  // 같은 서버·같은 로그(로그 시각이 붙은 같은 줄)를 두 원천이 읽어도 에러는 한 번 — 예전엔 2회로 세어 실제보다 두 배로 읽혔다(ORB-318)
+  // 같은 서버·같은 로그(로그 시각이 붙은 같은 줄)를 두 원천이 읽어도 에러는 한 번 - 예전엔 2회로 세어 실제보다 두 배로 읽혔다(ORB-318)
   const items = listWork(w.app); assert.equal(items.length, 1); assert.equal(incidentFor(w.app, items[0]!.id)!.count, 1);
   assert.deepEqual(new Set(incidentFor(w.app, items[0]!.id)!.sourceIds), new Set([a.id, b.id]), "두 소스 모두 이 사건을 본 것으로 남는다");
   await readSource(w.app, a.id); assert.equal(incidentFor(w.app, items[0]!.id)!.count, 1);
@@ -118,12 +118,12 @@ test("ORB-318 묶음 Codex r1: 같은 시각·같은 글이 한 소스에 한 �
   const items = listWork(w.app); assert.equal(items.length, 1);
   assert.equal(incidentFor(w.app, items[0]!.id)!.count, 1, "두 소스가 같은 줄을 읽었는데 두 번 셌다");
   transitionWork(w.app, items[0]!.id, "cancelled", "test");
-  // 같은 밀리초에 같은 글이 한 번 더 찍혔다 — A 가 먼저 읽으면 새 발생이다(B 는 아직 하나만 셌다)
+  // 같은 밀리초에 같은 글이 한 번 더 찍혔다 - A 가 먼저 읽으면 새 발생이다(B 는 아직 하나만 셌다)
   w.fixture(line + line);
   await readSource(w.app, a.id);
   assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2, "한 소스의 추가 발생을 다른 소스 겹침으로 버렸다");
   assert.equal(getWork(w.app, items[0]!.id).status, "todo", "추가 발생이 닫힌 사건을 다시 열지 않았다");
-  // B 가 같은 두 번째 줄을 읽으면 그건 A 가 이미 센 것 — 그대로 2
+  // B 가 같은 두 번째 줄을 읽으면 그건 A 가 이미 센 것 - 그대로 2
   await readSource(w.app, b.id);
   assert.equal(incidentFor(w.app, items[0]!.id)!.count, 2, "두 번째 발생을 소스마다 셌다");
 });
@@ -136,7 +136,7 @@ test("ORB-318 묶음 Codex r2: 늦게 읽는 소스가 상한(소스마다 500�
   for (const p of pieces) work = collect(w.app, a, p, p.at).incident.workItemId;
   assert.equal(incidentFor(w.app, work)!.count, 501);
   for (const p of pieces) collect(w.app, b, p, p.at);
-  // 맨 처음 한 줄은 A 의 상한(500) 밖으로 밀려 알 수 없으니 한 번 더 셀 수 있다(안전한 쪽) — 그 밖은 모두 겹침
+  // 맨 처음 한 줄은 A 의 상한(500) 밖으로 밀려 알 수 없으니 한 번 더 셀 수 있다(안전한 쪽) - 그 밖은 모두 겹침
   assert.equal(incidentFor(w.app, work)!.count, 502, "다른 소스의 열쇠가 밀려나 연쇄로 다시 셌다");
 });
 test("ORB-318 Codex r1: 다른 서버의 같은 시각·같은 글은 겹침이 아니다 - 소스마다 세고, 닫힌 사건은 다시 연다", async () => {
@@ -386,7 +386,7 @@ test("observations are settled on the agent ledger without spending brain runs (
   const w = world(); const s = await w.source();
   createBudget(w.app, { scope: "agent", scopeId: w.watcher.id, metric: "runs", window: "day", limit: 1 }, "test");
   await readSource(w.app, s.id);
-  // ORB-223: 두뇌 없는 SSH 읽기는 실행 횟수에 들지 않는다 — 한도 1 이어도 두 번째 읽기가 막히지 않는다.
+  // ORB-223: 두뇌 없는 SSH 읽기는 실행 횟수에 들지 않는다 - 한도 1 이어도 두 번째 읽기가 막히지 않는다.
   assert.equal((await readSource(w.app, s.id)).status, "ok");
   const rows = all<{ status: string; counts_run: number }>(w.app.db, "SELECT status, counts_run FROM cost_events WHERE agent_id = ?", w.watcher.id);
   assert.deepEqual(rows.map((r) => [r.status, r.counts_run]), [["none", 0], ["none", 0]]);
@@ -659,7 +659,7 @@ test("ORB-115 Authorization 머리는 방식 낱말 뒤 값까지 가리고, 그
     ["ERROR call map[Authorization:[Basic ZmFrZTpmYWtlLXB3]]", "ERROR call map[Authorization:[[가림]]]"],
     [`ERROR call {"Authorization"=>"Bearer ${long}"}`, 'ERROR call {"Authorization"=>[가림]}'],
     ['ERROR call {"Authorization" => "Basic ZmFrZTpmYWtlLXB3"}', 'ERROR call {"Authorization" => [가림]}'],
-    // 방식 낱말 뒤가 대입 꼴이면 그 따옴표 값 끝까지 통째로 — 다음 비밀의 꼬리가 새지 않는다(Codex r2·델타 1~3).
+    // 방식 낱말 뒤가 대입 꼴이면 그 따옴표 값 끝까지 통째로 - 다음 비밀의 꼬리가 새지 않는다(Codex r2·델타 1~3).
     ['ERROR call Authorization=basic token="fake private value"', "ERROR call Authorization=[가림]"],
     ['ERROR call Authorization: Bearer password="fake secret tail"', "ERROR call Authorization: [가림]"],
     ["ERROR call Authorization: Basic secret='fake other tail' kept", "ERROR call Authorization: [가림] kept"],
@@ -671,31 +671,31 @@ test("ORB-115 Authorization 머리는 방식 낱말 뒤 값까지 가리고, 그
     // 대입이 이어져도, 낱자 사이에서 따옴표가 열려도 한 덩어리(Codex 델타 4).
     ['ERROR Authorization: Bearer token="first": password=" second private tail"', "ERROR Authorization: [가림]"],
     ['ERROR call Authorization: Bearer x" fake open tail" kept', "ERROR call Authorization: [가림]"],
-    // 낱자 뒤 따옴표는 머리를 감싼 닫는 따옴표일 수 있다 — 따옴표 짝을 가를 수 없으니 줄 끝까지(Codex 델타 5).
+    // 낱자 뒤 따옴표는 머리를 감싼 닫는 따옴표일 수 있다 - 따옴표 짝을 가를 수 없으니 줄 끝까지(Codex 델타 5).
     ['ERROR msg="Authorization: Bearer abc" password="fake private tail"', 'ERROR msg="Authorization: [가림]'],
-    // 비밀 열쇠와 구분자로 끝나는 따옴표 값은 실은 다음 값을 여는 따옴표 — 공백으로 시작하는 뒤 값도 새지 않는다.
+    // 비밀 열쇠와 구분자로 끝나는 따옴표 값은 실은 다음 값을 여는 따옴표 - 공백으로 시작하는 뒤 값도 새지 않는다.
     ["ERROR msg='password=' token=' fake lead tail'", "ERROR msg='password=[가림]"],
     // 닫힌 따옴표 값 바로 뒤에 붙은 글자도 짝이 어긋난 신호.
     ['ERROR msg="token=" x="fake tail"', 'ERROR msg="token=[가림]'],
-    // 같은 대입이 앞줄에 따로 있고 뒤 덩어리 안에도 있으면 — 가림은 제자리마다(앞 가림이 뒤 덩어리를 바꿔 읽기가 막히지 않는다).
+    // 같은 대입이 앞줄에 따로 있고 뒤 덩어리 안에도 있으면 - 가림은 제자리마다(앞 가림이 뒤 덩어리를 바꿔 읽기가 막히지 않는다).
     ['ERROR token="fake private value"\nERROR Authorization: Bearer token="fake private value"\nERROR database unavailable',
       "ERROR token=[가림]\nERROR Authorization: [가림]\nERROR database unavailable"],
-    // 가림은 원문 순서대로 — 앞에 있는 AWS 키(출력 가림이 먼저 ***)·뒤에 있는 개인 키 블록도 제자리에서.
+    // 가림은 원문 순서대로 - 앞에 있는 AWS 키(출력 가림이 먼저 ***)·뒤에 있는 개인 키 블록도 제자리에서.
     ["ERROR AKIAFAKEORDER0000001 then password=fake-after", "ERROR *** then password=[가림]"],
     ["ERROR password=fake-before\n-----BEGIN PRIVATE KEY-----\nZmFrZQ==\n-----END PRIVATE KEY-----", "ERROR password=[가림]\n[가림: 개인 키]"],
     // 방식 낱말 뒤의 따옴표 자격 증명(공백 포함)도 통째로.
     ['ERROR call Authorization: Bearer "fake quoted cred value" kept', "ERROR call Authorization: [가림] kept"],
     ["ERROR call Authorization: Basic 'fake sq cred value'", "ERROR call Authorization: [가림]"],
-    // 머리를 감싼 닫는 따옴표 — 자격 증명까지 가린다. base64 끝 = 뒤 따옴표는 대입과 가를 수 없어 줄 끝까지 가린다(새지 않는 쪽).
+    // 머리를 감싼 닫는 따옴표 - 자격 증명까지 가린다. base64 끝 = 뒤 따옴표는 대입과 가를 수 없어 줄 끝까지 가린다(새지 않는 쪽).
     ["ERROR upstream 'Authorization: Basic dXNlcjpwYXNz'", "ERROR upstream 'Authorization: [가림]"],
     ['ERROR upstream msg="Authorization: Bearer fake-wrapped-tok"', 'ERROR upstream msg="Authorization: [가림]'],
     ["ERROR upstream 'Authorization: Basic dXNlcjpwYXNzMQ='", "ERROR upstream 'Authorization: [가림]"],
     ['ERROR upstream "Authorization: Basic dXNlcjpwYXNzMQ==" kept', 'ERROR upstream "Authorization: [가림]'],
-    // authorization 이 아닌 열쇠 뒤에서는 Bearer·Basic·DPoP·Token 만 방식 낱말로 본다(ORB-182 K3 — 뒤 낱말까지 더 가리는 쪽). 그 밖의 낱말은 과잉 가림 없음.
+    // authorization 이 아닌 열쇠 뒤에서는 Bearer·Basic·DPoP·Token 만 방식 낱말로 본다(ORB-182 K3 - 뒤 낱말까지 더 가리는 쪽). 그 밖의 낱말은 과잉 가림 없음.
     ["ERROR password: Token expired for user bob", "ERROR password: [가림] for user bob"],
     ["ERROR password: Other expired for user bob", "ERROR password: [가림] expired for user bob"],
   ] as const) assert.equal(safeLog(line, []), want, line);
-  // 출력 가림 뒤 다른 줄과 같은 글자가 된 대입도 모두 가린다(제자리 하나만 바꾸면 엉뚱한 줄을 바꿔 진짜 대입이 남았다 — Codex 델타 5).
+  // 출력 가림 뒤 다른 줄과 같은 글자가 된 대입도 모두 가린다(제자리 하나만 바꾸면 엉뚱한 줄을 바꿔 진짜 대입이 남았다 - Codex 델타 5).
   assert.equal(safeLog('ERROR ***="fake private value"\nERROR password="fake private value"', ["password"]), "ERROR ***=[가림]\nERROR ***=[가림]");
   // 다른 열쇠 값이 방식 낱말이어도 다음 대입의 값이 새지 않는다(Codex r1, ORB-182 뒤로는 한 덩어리로 가린다).
   for (const scheme of ["basic", "Bearer", "token"]) {
@@ -731,7 +731,7 @@ test("ORB-115 조합: 머리 모양 × 방식 × 자격 증명 × 뒤 대입 × 
       if (marks.some((m) => out.includes(m))) bad.push(`${line} => ${out}`);
     } catch { bad.push(`HOLD ${line}`); }
   }
-  // 같은 대입이 따로 한 줄, 또 방식 낱말 뒤 덩어리 안에도 — 앞뒤 어느 순서든 막힘 0 · 표지 0 · 다음 줄 그대로.
+  // 같은 대입이 따로 한 줄, 또 방식 낱말 뒤 덩어리 안에도 - 앞뒤 어느 순서든 막힘 0 · 표지 0 · 다음 줄 그대로.
   const assignments = followers.filter((f) => /token|password|secret|api_key|passphrase/.test(f)).map((f) => f.replace(/^[,:]? */, ""));
   for (const k of keys) for (const sc of schemes) for (const a of assignments) for (const sx of suffixes) {
     const line = "ERROR " + k + sc + a + sx;
@@ -742,7 +742,7 @@ test("ORB-115 조합: 머리 모양 × 방식 × 자격 증명 × 뒤 대입 × 
       } catch { bad.push(`HOLD ${raw}`); }
     }
   }
-  // 머리를 감싼 따옴표(" ') 뒤에 비밀 대입이 올 때 — 닫는 따옴표를 여는 따옴표로 잘못 읽어도 뒤 값이 새지 않는다.
+  // 머리를 감싼 따옴표(" ') 뒤에 비밀 대입이 올 때 - 닫는 따옴표를 여는 따옴표로 잘못 읽어도 뒤 값이 새지 않는다.
   const leads = [...assignments, 'token=" fake lead FFE"', "token=' fake lead FFE'", 'password="  fake lead FFE"'];
   for (const q of ['"', "'"]) for (const k of ["Authorization: ", "password=", "token: ", "secret="]) for (const sc of ["", "Bearer "])
     for (const v of ["", "abc", "abc=", "'x'", '"x"']) for (const a of leads) for (const gap of [" ", ", ", " x ", ""]) {
@@ -755,7 +755,7 @@ test("ORB-115 조합: 머리 모양 × 방식 × 자격 증명 × 뒤 대입 × 
   assert.deepEqual(bad.slice(0, 5), []);
 });
 test("R3-2 journal JSON messages distinguish stacks, decode bytes, preserve fallback and event time", async () => {
-  // 기록 시각(09:00:00.123Z)을 고정해 두었으니 시계도 고정한다 — 벽시계면 그 시각이 지난 뒤 since 밖으로 밀려 실패했다(2026-10-20 09:00Z 부터).
+  // 기록 시각(09:00:00.123Z)을 고정해 두었으니 시계도 고정한다 - 벽시계면 그 시각이 지난 뒤 since 밖으로 밀려 실패했다(2026-10-20 09:00Z 부터).
   const w = world(clock(new Date("2026-10-20T09:00:00Z")).now); const s = await w.source({ errorPattern: "^WARN quota exceeded$",
     connection: { ...w.connection, log: { kind: "journalctl", service: "app", since: w.app.now().toISOString() } } });
   const timestamp = "1792486800123456";
@@ -1110,7 +1110,7 @@ test("ORB-144 aws 없음은 cli-missing, 자격 실패는 login 코드로 남고
   const w = world();
   const s = await addSource(w.app, { ...w.input, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fake/app", pattern: "", auth: { kind: "profile", name: "ops" } } }, w.owner.id);
   const shimTool = (tool: string, args: string[], o: Parameters<typeof runArgv>[2]) => runArgv(process.execPath, [shim, tool, ...args], { ...o, env: { ...o.env, ORBIT_FAKE_CONFIG: join(w.app.home, "fake-config.json"), ORBIT_FAKE_RECORD: join(w.app.home, "fake-record.jsonl") } });
-  // 실제 찾기 규칙(resolveExecutable)으로, PATH 에 aws 가 없는 PC — 자식은 뜨지 않는다.
+  // 실제 찾기 규칙(resolveExecutable)으로, PATH 에 aws 가 없는 PC - 자식은 뜨지 않는다.
   injectTool(w.app, (tool, args, o) => runArgv(tool, args, { ...o, env: withoutPath(o.env) }));
   const missing = await readSource(w.app, s.id);
   assert.equal(missing.status, "unreadable"); assert.equal(missing.problemCode, "cli-missing");
@@ -1176,12 +1176,12 @@ test("ORB-144 인증 뒤 실패도 실행 근거 - aws login 세션 만료는 �
   expire();
   const expired = await readSource(w.app, s.id);
   assert.equal(expired.problemCode, "login"); assert.equal(expired.problem, CLI_TEXT.login("aws")); assert.equal(loginNeeded(), true);
-  // The CLI answered with exit 0 but the body is not CloudWatch JSON — the login was accepted.
+  // The CLI answered with exit 0 but the body is not CloudWatch JSON - the login was accepted.
   w.fixture("not-json");
   const parsed = await readSource(w.app, s.id);
   assert.equal(parsed.status, "unreadable"); assert.equal(parsed.lastAuth?.outcome, "ran"); assert.equal(loginNeeded(), false);
   expire(); await readSource(w.app, s.id); assert.equal(loginNeeded(), true);
-  // A failure with an unknown cause (no fixed signature) says nothing about the login — no evidence changes.
+  // A failure with an unknown cause (no fixed signature) says nothing about the login - no evidence changes.
   const before = getSource(w.app, s.id);
   w.fixture("", { stderr: "Could not connect to the endpoint URL", exitCode: 255 });
   const unknown = await readSource(w.app, s.id);
@@ -1225,7 +1225,7 @@ test("ORB-144 reject: an expired AWS SSO session is an sso problem with `aws sso
   assert.equal(cliStatusOf(w.app, getSource(w.app, s.id), childEnv(w.app.env))!.loginNeeded, false);
 });
 
-// ORB-182 — UAT41 서버 3대 결함 묶음
+// ORB-182 - UAT41 서버 3대 결함 묶음
 const orbCode = (code: string) => (e: unknown): boolean => e instanceof OrbitError && e.code === code;
 const orbSince = "2026-11-09T07:56:06.123Z";
 
@@ -1553,7 +1553,7 @@ test("ORB-250 서버 말을 가리다 막혀도(여러 줄 개인 키 블록·�
     assert.equal(r.result.includes(body), false, "키 본문이 결과에 나왔다");
   }
 });
-// ORB-259 — 확인(probe)은 연결만 본다 · 모두 멈춤은 '멈춤' · 다음 정기 읽기 시각
+// ORB-259 - 확인(probe)은 연결만 본다 · 모두 멈춤은 '멈춤' · 다음 정기 읽기 시각
 test("ORB-259 probe checks the connection only: no lastReadAt/lastAttemptAt/cursor change, no work, lastProbeAt set", async () => {
   const c = clock(new Date("2026-11-15T01:00:00.000Z"));
   const w = world(c.now); const s = await w.source();
@@ -1620,14 +1620,14 @@ test("ORB-259 감사(I-17) 모두 멈춤 동안 정기 읽기가 여러 번 돌�
   for (let i = 0; i < 3; i++) { await observeTick(w.app); c.advance(3_600_000); }
   for (const s of [a, b]) assert.equal(getSource(w.app, s.id).status, "stopped");
   assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0);
-  // 모두 멈춤을 켰다는 알림(heartbeat.estop) 하나만 — 관측이 원천마다 더 쌓지 않는다.
+  // 모두 멈춤을 켰다는 알림(heartbeat.estop) 하나만 - 관측이 원천마다 더 쌓지 않는다.
   assert.deepEqual(listNotifications(w.app).filter((n) => n.kind.startsWith("observe.")).map((n) => n.kind), []);
   const stopNotes = listNotifications(w.app).filter(n => n.kind === "heartbeat.estop" || /ESTOP/.test(`${n.title} ${n.body}`));
   assert.deepEqual(stopNotes.map(({ kind, title }) => ({ kind, title })), [
     { kind: "heartbeat.estop", title: "모두 멈춤을 켰어요. 새 자동 실행을 시작하지 않아요." },
   ]);
 });
-// ── ORB-270 — ssh 클라이언트 자신의 경고 줄은 관측 자료가 아니다 ──
+// ── ORB-270 - ssh 클라이언트 자신의 경고 줄은 관측 자료가 아니다 ──
 const PQ_NOTICE = ["** WARNING: connection is not using a post-quantum key exchange algorithm.", '** This session may be vulnerable to "store now, decrypt later" attacks.', "** The server may need to be upgraded. See https://openssh.com/pq.html"];
 test("ORB-270 ssh 는 LogLevel=ERROR 로 돌고, 경고 3줄은 조각·이슈 내용에 붙지 않는다(원격 stderr 는 그대로)", async () => {
   const w = world(); const s = await w.source();

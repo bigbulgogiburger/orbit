@@ -1,4 +1,4 @@
-// 웹 화면 번들 시험 — ui/(React·shadcn 소스)를 빌드한 web/ 가 CSP 와 같은 출처 규칙을 지키는지, 소스·번들이 서로 맞는지,
+// 웹 화면 번들 시험 - ui/(React·shadcn 소스)를 빌드한 web/ 가 CSP 와 같은 출처 규칙을 지키는지, 소스·번들이 서로 맞는지,
 // 결정 카드 답·적용이 사람이 본 카드로만 가는지. ui 의존성(React) 없이 파일과 ui/src/lib 의 순수 함수만 읽는다.
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -51,7 +51,7 @@ const noHidden = (name: string) => name === "node_modules" || name.startsWith(".
 const relOf = (base: string, p: string) => relative(base, p).split(sep).join("/");
 const read = (p: string) => readFileSync(p, "utf8").replace(/\r\n/g, "\n");
 
-/** 브라우저에서 도는 ui 소스 — src 의 코드와 public 의 스크립트, 그리고 index.html. */
+/** 브라우저에서 도는 ui 소스 - src 의 코드와 public 의 스크립트, 그리고 index.html. */
 function runtimeSources(): { rel: string; text: string }[] {
   const files = [...walk(join(UI, "src"), noHidden), ...walk(join(UI, "public"), noHidden), join(UI, "index.html")].filter((p) => /\.(?:tsx?|jsx?|mjs|html)$/.test(p));
   return files.map((p) => ({ rel: relOf(UI, p), text: read(p) }));
@@ -78,7 +78,7 @@ function referencedPaths(html: string): string[] {
   return [...html.matchAll(/\s(?:src|href)\s*=\s*["']([^"']+)["']/gi)].map((m) => m[1] as string);
 }
 
-/** 같은 출처 경로인지 — / 로 시작하고 // 는 아니며 스킴이 없다. 맞으면 web/ 안의 상대 경로를 돌려준다. */
+/** 같은 출처 경로인지 - / 로 시작하고 // 는 아니며 스킴이 없다. 맞으면 web/ 안의 상대 경로를 돌려준다. */
 function sameOriginPath(ref: string): string | null {
   if (!ref.startsWith("/") || ref.startsWith("//") || ref.includes("\\")) return null;
   const path = ref.split(/[?#]/)[0] as string;
@@ -137,7 +137,7 @@ test("reject: 다른 출처·프로토콜 상대·경로 탈출 참조", () => {
   assert.equal(sameOriginPath("/assets/index-abc.js?v=1"), "assets/index-abc.js");
 });
 
-// ── 2. 빌드된 CSS 에 @import·외부 주소 없음(Vite 가 모두 합치므로 정상 빌드엔 @import 가 없다 — 있으면 바깥에서 받아 온다).
+// ── 2. 빌드된 CSS 에 @import·외부 주소 없음(Vite 가 모두 합치므로 정상 빌드엔 @import 가 없다 - 있으면 바깥에서 받아 온다).
 //      CSS 파서는 이스케이프(@\69mport = @import)를 풀어 읽으므로 원문과 이스케이프를 푼 사본을 둘 다 본다.
 
 /** CSS 이스케이프를 푼다: \ + 16진 1~6자리 + 선택 공백 하나, \ + 줄바꿈(지움), \ + 그 밖의 한 글자. */
@@ -155,7 +155,7 @@ const bothCss = (css: string): string[] => {
   return u === css ? [css] : [css, u];
 };
 
-/** 스킴(https:·ftp: …)이나 // 로 시작하면 바깥 주소 — data: 만 예외. */
+/** 스킴(https:·ftp: …)이나 // 로 시작하면 바깥 주소 - data: 만 예외. */
 const isExternal = (ref: string) => /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i.test(ref) && !/^data:/i.test(ref);
 
 function cssProblems(css: string): string[] {
@@ -194,7 +194,7 @@ test("reject: @import·외부 주소를 덧붙인 css 사본 - 문자열·url()�
   ]) {
     assert.notDeepEqual(cssProblems(`${css}\n${bad}\n`), [], bad);
   }
-  // 이스케이프를 제대로 푼다 — 그리고 안전한 것은 걸리지 않는다
+  // 이스케이프를 제대로 푼다 - 그리고 안전한 것은 걸리지 않는다
   assert.equal(unescapeCss("@\\69mport"), "@import");
   assert.equal(unescapeCss("@\\49 MPORT"), "@IMPORT");
   assert.equal(unescapeCss("u\\72l("), "url(");
@@ -204,8 +204,8 @@ test("reject: @import·외부 주소를 덧붙인 css 사본 - 문자열·url()�
   }
 });
 
-// ── 3. ui 소스에 HTML 을 문자열로 꽂거나 문자열을 코드로 돌리는 길이 없다 — 원문과 "주석을 지운 사본" 둘 다, 대소문자 무시 ──
-//      (원문만 보면 document/**/.write 를 놓치고, 지운 사본만 보면 문자열 속 /* … */ 가 코드를 지운다 — 둘의 합으로 본다.)
+// ── 3. ui 소스에 HTML 을 문자열로 꽂거나 문자열을 코드로 돌리는 길이 없다 - 원문과 "주석을 지운 사본" 둘 다, 대소문자 무시 ──
+//      (원문만 보면 document/**/.write 를 놓치고, 지운 사본만 보면 문자열 속 /* … */ 가 코드를 지운다 - 둘의 합으로 본다.)
 //      런타임에서는 CSP Trusted Types 가 문자열 HTML 대입을, unsafe-eval 없음이 eval·Function 을 한 번 더 막는다.
 
 const FORBIDDEN: [string, RegExp][] = [
@@ -215,7 +215,7 @@ const FORBIDDEN: [string, RegExp][] = [
   ["document.write", /document\s*\.\s*write/i],
   ['["위험한 이름"]', /\[\s*["'`]\s*(?:function|constructor|eval|innerhtml|outerhtml|insertadjacenthtml|write|writeln|cookie|srcdoc|__proto__|localstorage|sessionstorage|indexeddb)\s*["'`]\s*\]/i],
   ["eval", /\beval\b/i],
-  // JS 는 대소문자를 가린다 — 소문자 function( 은 함수 식이라 이것만 대문자로 본다.
+  // JS 는 대소문자를 가린다 - 소문자 function( 은 함수 식이라 이것만 대문자로 본다.
   ["Function(", /\bFunction\s*\(/],
   [".constructor(", /\.\s*constructor\s*\(/i],
   ["srcdoc", /srcdoc/i],
@@ -238,15 +238,15 @@ const FORBIDDEN: [string, RegExp][] = [
   ["atob(", /\batob\s*\(/i],
 ];
 
-// 주석(블록·줄)을 정규식으로 지운 사본 — 빠르지만 문자열 속 // 가 그 뒤 코드까지 지울 수 있다(아래 Codex r10 반례).
+// 주석(블록·줄)을 정규식으로 지운 사본 - 빠르지만 문자열 속 // 가 그 뒤 코드까지 지울 수 있다(아래 Codex r10 반례).
 const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
 
-// 진짜 JS 해석기(esbuild — tsx 가 쓰는 것)로 주석만 지운 사본 — 문자열·템플릿·정규식 리터럴·줄 끝 글자(CR·U+2028·U+2029)를 규격대로 다룬다.
+// 진짜 JS 해석기(esbuild - tsx 가 쓰는 것)로 주석만 지운 사본 - 문자열·템플릿·정규식 리터럴·줄 끝 글자(CR·U+2028·U+2029)를 규격대로 다룬다.
 // 해석하지 못한 소스는 그 자체를 문제로 본다(fail-closed). HTML 처럼 JS 가 아닌 파일은 이 사본이 없다.
 const LOADERS: Readonly<Record<string, Loader>> = { ".tsx": "tsx", ".ts": "ts", ".jsx": "jsx", ".js": "js", ".mjs": "js" };
 const loaderOf = (rel: string): Loader | null => LOADERS[extname(rel)] ?? null;
 
-/** 검사할 사본들: 원문 + 정규식으로 주석 지운 사본 + 해석기로 주석 지운 사본(JS 일 때) — 셋 중 하나라도 걸리면 금지다. */
+/** 검사할 사본들: 원문 + 정규식으로 주석 지운 사본 + 해석기로 주석 지운 사본(JS 일 때) - 셋 중 하나라도 걸리면 금지다. */
 function textsOf(src: string, loader: Loader | null): { texts: string[]; parseError: boolean } {
   const texts = [src, stripComments(src)];
   if (loader === null) return { texts, parseError: false };
@@ -337,7 +337,7 @@ test("reject: 금지 API·우회 표기를 하나씩 넣은 ui 소스 사본", (
     ["계산된 이름 [`…${}`]", "el[`inner${k}`] = s;"],
   ];
   for (const [name, line] of inject) {
-    // 반례는 올바른 JS 여야 한다 — 해석 실패로 걸린 것이 아니라 그 규칙으로 걸려야 한다.
+    // 반례는 올바른 JS 여야 한다 - 해석 실패로 걸린 것이 아니라 그 규칙으로 걸려야 한다.
     assert.equal(textsOf(`${base}\n${line}\n`, "tsx").parseError, false, `반례가 JS 가 아니다: ${line}`);
     assert.ok(forbiddenIn(`${base}\n${line}\n`).includes(name), `${name} ← ${line}`);
   }
@@ -415,7 +415,7 @@ test("reject: 허용 밖 키·변수 키·다른 저장소를 쓰는 사본", ()
   assert.deepEqual(storageProblems('localStorage.getItem("orbit-theme"); localStorage.setItem("orbit-sidebar", String(x));'), []);
 });
 
-// ── 5. 빌드 도장 — {source: ui 소스 해시, output: web/ 해시}. ui/scripts/stamp.mjs 와 같은 규칙을 여기서 따로 계산한다 ──
+// ── 5. 빌드 도장 - {source: ui 소스 해시, output: web/ 해시}. ui/scripts/stamp.mjs 와 같은 규칙을 여기서 따로 계산한다 ──
 
 type Entry = { rel: string; bytes: Buffer };
 const TEXT = /\.(?:html|js|mjs|css|svg|json|txt|map)$/i;
@@ -460,7 +460,7 @@ test("reject: 번들 js·index.html·글꼴을 바꾼 web/ 사본, 소스를 바
   assert.notEqual(outputHash(swap((e) => e.rel === "index.html", Buffer.from("<!doctype html>"))), stamp.output);
   assert.notEqual(outputHash(swap((e) => e.rel.endsWith(".woff2"), Buffer.from("x"))), stamp.output);
   assert.notEqual(outputHash([...out, { rel: "assets/extra.js", bytes: Buffer.from("1") }]), stamp.output);
-  // CRLF 로 바뀐 텍스트는 같은 것으로 본다(git autocrlf) — 글꼴 같은 바이트 파일은 그대로 비교
+  // CRLF 로 바뀐 텍스트는 같은 것으로 본다(git autocrlf) - 글꼴 같은 바이트 파일은 그대로 비교
   assert.equal(outputHash(out.map((e) => (TEXT.test(e.rel) ? { ...e, bytes: Buffer.from(e.bytes.toString("latin1").replace(/\n/g, "\r\n"), "latin1") } : e))), stamp.output);
   const src = sourceEntries();
   assert.notEqual(sourceHash(src.map((e) => (e.rel === "src/main.tsx" ? { ...e, bytes: Buffer.concat([e.bytes, Buffer.from("\n// x\n")]) } : e))), stamp.source);
@@ -506,7 +506,7 @@ test("FX18-3 changing the shared model address validator changes the UI source s
 });
 
 test("reject: ui/ 에 git 이 추적하지 않는 파일(무시된 잡파일 포함)이 있으면 stamp.mjs 가 도장을 쓰지 않고 그 이름을 알린다 - 없으면 이 시험과 같은 규칙의 도장을 쓴다(#59)", () => {
-  // 임시 저장소에 ui/scripts/stamp.mjs 만 복사한다 — 스크립트는 자기 위치에서 ui/·web/ 를 찾는다.
+  // 임시 저장소에 ui/scripts/stamp.mjs 만 복사한다 - 스크립트는 자기 위치에서 ui/·web/ 를 찾는다.
   const top = mkdtempSync(join(tmpdir(), "orbit-stamp-"));
   try {
     const put = (rel: string, text: string) => {
@@ -541,7 +541,7 @@ test("reject: ui/ 에 git 이 추적하지 않는 파일(무시된 잡파일 포
     writeFileSync(stampFile, "changed\n");
     assert.equal(run(alias, "--compare").status, 1, "달라진 도장을 같다고 했다");
     writeFileSync(stampFile, before);
-    // Git bash 충돌 기록(무시됨)과 아직 git 에 안 더한 새 파일 — 둘 다 이름을 알리고 도장을 그대로 둔다.
+    // Git bash 충돌 기록(무시됨)과 아직 git 에 안 더한 새 파일 - 둘 다 이름을 알리고 도장을 그대로 둔다.
     put("ui/src/bash.exe.stackdump", "Stack trace:\n");
     put("ui/src/new.ts", "export const x = 1;\n");
     const dirty = run();
@@ -585,7 +585,7 @@ test("reject: 외부 글꼴·스크립트·그림을 부르는 사본", () => {
   assert.deepEqual(externalRefs("a{background:url(/assets/a.png)} b{mask:url(\"data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg'/>\")}"), []);
 });
 
-// ── 7. 링크 해석 — 잘못 인코딩된 길·알림 링크 하나가 화면 전체를 죽이지 않는다(ui/src/lib/route.ts) ──
+// ── 7. 링크 해석 - 잘못 인코딩된 길·알림 링크 하나가 화면 전체를 죽이지 않는다(ui/src/lib/route.ts) ──
 
 test("route: 잘못 인코딩된 길은 던지지 않고 '없는 화면', 바깥 링크는 null(링크 없이 카드만)", () => {
   for (const [bad, seg] of [
@@ -650,7 +650,7 @@ test("화면 소스: 저장소 화면·머지 게이트는 주소의 범위(rang
   const weak = flow.replace(/, \.\.\.range/g, ",");
   assert.notEqual(weak, flow);
   assert.equal(scopedWrites(weak), false, "범위를 뺀 사본은 걸린다");
-  // 범위 링크는 하트비트만이 아니라 바깥 변경(host-changes)에서도 온다 — 안내가 출처를 하트비트로 못박으면 거짓말이다(UAT18)
+  // 범위 링크는 하트비트만이 아니라 바깥 변경(host-changes)에서도 온다 - 안내가 출처를 하트비트로 못박으면 거짓말이다(UAT18)
   assert.match(src("src/components/host-changes.tsx"), /rangeUrl\(/, "바깥 변경이 범위 링크를 만든다는 전제가 깨졌다");
   const notice = (text: string) => (text.match(/이 카드는 정해 둔 커밋 범위만 다뤄요\.[^]*?<\/details>/) ?? [""])[0]; // ORB-366: 굵은 안내 상자 → 한 줄 + 접힌 설명. 두 출처는 접힌 설명에 그대로 있어야 한다
   assert.match(notice(src("src/pages/repo.tsx")), /하트비트[^.]*바깥 변경/, "범위 안내가 두 출처(하트비트·바깥 변경)를 다 말하지 않는다");
@@ -665,7 +665,7 @@ test("reject: 보호 없는 decode 를 쓰는 화면 사본(home·use-route)", (
   assert.ok(/decodeURI(?:Component)?\s*\(/.test(`${home.text}\nconst id = decodeURIComponent(m[1]);\n`), "사본에 넣은 보호 없는 decode 는 걸린다");
 });
 
-// ── 8. 결정 카드 답·적용 — 확인창을 연 순간 본 카드로만 보낸다(ui/src/lib/decision.ts) ──
+// ── 8. 결정 카드 답·적용 - 확인창을 연 순간 본 카드로만 보낸다(ui/src/lib/decision.ts) ──
 
 const ver = (o: Partial<VersionLike>): VersionLike => ({
   version: 1,
@@ -768,7 +768,7 @@ test("효력: 정책이 바뀐(fresh:false) 적용은 상태와 무관하게 '�
   assert.equal(cardStatusOf(ok, "H1").kind, "effective");
   assert.equal(cardStatusText(cardStatusOf(ok, "H1")).title, "적용됨 · 효력 있음");
   assert.equal(versionBadgeKey(ok), "APPLIED");
-  // 보류는 적용돼도(최신이어도) 효력이 없다 — "기록만"
+  // 보류는 적용돼도(최신이어도) 효력이 없다 - "기록만"
   const hold = ver({ state: "APPLIED", answer: "hold", answeredBy: "kim", applied: true, fresh: true });
   assert.equal(isEffective(hold), false);
   assert.equal(cardStatusOf(hold, "H1").kind, "recorded");
@@ -807,7 +807,7 @@ test("적용 확인창 문구: 무엇이 켜지는지와 접수한 사람 - 무�
   assert.match(rej.text, /기록만/);
   assert.doesNotMatch(rej.text, /켜져요/);
   assert.match(approvalApplyText(a({ kind: "budget", title: "예산 올리기" })).text, /'예산 올리기' 결정의 효력/); // ORB-432: 효과 → 효력
-  // 적용 대상 얼리기 — 접수된 카드만, 열린 사이 답·버전이 바뀌면 바뀜
+  // 적용 대상 얼리기 - 접수된 카드만, 열린 사이 답·버전이 바뀌면 바뀜
   const t1 = approvalApplyTargetOf(a({}));
   assert.ok(t1 !== null);
   assert.equal(approvalApplyTargetOf(a({ status: "open" })), null);

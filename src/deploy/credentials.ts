@@ -13,7 +13,7 @@ function fieldOf(v: unknown): SecretField {
   return v;
 }
 const chains = new Map<string, Promise<unknown>>();
-/** 한 대상의 금고 쓰기(넣기·지우기·대상 삭제)를 한 줄로 세운다 — 삭제 중에 넣은 값이 금고에 홀로 남지 않게(ORB-222). 데몬은 한 프로세스다. */
+/** 한 대상의 금고 쓰기(넣기·지우기·대상 삭제)를 한 줄로 세운다 - 삭제 중에 넣은 값이 금고에 홀로 남지 않게(ORB-222). 데몬은 한 프로세스다. */
 export function serialTarget<T>(id: string, fn: () => Promise<T>): Promise<T> {
   const next = (chains.get(id) ?? Promise.resolve()).catch(() => {}).then(fn);
   const tail = next.catch(() => {});

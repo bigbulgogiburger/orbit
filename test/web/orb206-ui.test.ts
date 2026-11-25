@@ -1,5 +1,5 @@
 import { fieldParts } from "../helpers/field-parts.ts";
-// ORB-206 화면 — 되묻기 대화의 막힌 줄. 화면 lib 가 줄의 code 로 '지금 정하기'(#/budget) 링크를 정하고, 막힌 줄은 한 번만 보인다.
+// ORB-206 화면 - 되묻기 대화의 막힌 줄. 화면 lib 가 줄의 code 로 '지금 정하기'(#/budget) 링크를 정하고, 막힌 줄은 한 번만 보인다.
 // 다시 나면 빨개지는 것: 예산 미설정 막힘에 다음 길이 없는 것, 같은 글이 말풍선과 띠로 두 번 보이는 것, 코드가 있는데 일반 알림을 또 띄우는 것.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -62,7 +62,7 @@ const textOf = (n: unknown): string => (Array.isArray(n) ? n.map(textOf).join(""
 const sessionWith = (chat: unknown[]) => ({ id: "clr-1", purpose: "agent", projectId: null, agentId: null, brain: "b", status: "open", asked: 0, maxAsk: 20, busy: null, chat, draft: null, missing: [], slotLabels: {} });
 const UNSET_TEXT = "예산을 아직 정하지 않아 멈췄어요 - 예산을 정한 뒤 다시 보내 주세요";
 
-/** 목록(스크롤 칸 ol) 안의 노드 — "목록 밖"은 이 집합에 없음으로 본다. */
+/** 목록(스크롤 칸 ol) 안의 노드 - "목록 밖"은 이 집합에 없음으로 본다. */
 const insideList = (tree: VNode[]): Set<VNode> => {
   const set = new Set<VNode>();
   const add = (n: VNode) => { set.add(n); for (const c of n.children.flat(Infinity as 1)) if (typeof c === "object" && c !== null && "children" in c) add(c as VNode); };

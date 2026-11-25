@@ -1,4 +1,4 @@
-// ORB-276 옛 탭 입력 보존 — 띠가 뜨기 전에 온 다른 사람 응답이 작성 중인 폼을 지우지 않게.
+// ORB-276 옛 탭 입력 보존 - 띠가 뜨기 전에 온 다른 사람 응답이 작성 중인 폼을 지우지 않게.
 // 서버는 응답마다 누구 기준으로 만들었는지(X-Orbit-Person)를 싣고, 화면은 이 탭 사람 것이 아니면 그 자리에서 띠를 먼저 띄우고 결과를 버린다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -26,7 +26,7 @@ test("ORB-276 서버: 로그인한 응답은 성공·거절 모두 누구 기준
       assert.equal(r.headers["x-orbit-person"], encodeURIComponent(who), `${path} ${r.status}`);
     }
   }
-  // 보는 이의 바꾸기 거절(403)에도 — 옛 탭이 이 거절로 폼을 닫지 않게
+  // 보는 이의 바꾸기 거절(403)에도 - 옛 탭이 이 거절로 폼을 닫지 않게
   const denied = await call(ws.port, "/api/projects", { method: "POST", headers: { cookie: v.cookie, "x-orbit-csrf": v.csrf, "content-type": "application/json" }, body: { name: "x" } });
   assert.equal(denied.status, 403);
   assert.equal(denied.headers["x-orbit-person"], encodeURIComponent(viewer.id));
@@ -44,7 +44,7 @@ test("ORB-276 판정: 이 탭 사람과 응답 주인이 다르면 다른 사람
   assert.equal(foreignReader("psn_a", null), false, "로그인 확인 전에 끝난 응답(401·종료 중)");
 });
 
-/** main.tsx 와 같은 연결 — 이 탭 사람(me)과 띠 저장소를 흉내 낸다. */
+/** main.tsx 와 같은 연결 - 이 탭 사람(me)과 띠 저장소를 흉내 낸다. */
 function wire(me: string, latest: { person: { id: string; name: string }; csrf: string }) {
   const band: { value: SessionChange | null } = { value: null };
   const current = { person: { id: me, name: "옛 사람" }, csrf: "옛값" };

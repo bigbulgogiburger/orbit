@@ -1,4 +1,4 @@
-// orbit tracker CLI 시험 — main([...], io) 를 같은 프로세스에서 부른다(가짜 gh 를 PATH 앞에 둔 환경, 임시 ORBIT_HOME).
+// orbit tracker CLI 시험 - main([...], io) 를 같은 프로세스에서 부른다(가짜 gh 를 PATH 앞에 둔 환경, 임시 ORBIT_HOME).
 // 종료 코드: 0 끝남 · 1 가져오기 실패 · 2 틀린 값·없는 대상·도구 없음 · 64 사용법.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";

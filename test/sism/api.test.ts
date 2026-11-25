@@ -1,4 +1,4 @@
-// SI/SM API(HTTP) — 권한: 고객사·SLA 정책은 전체 owner 만, 프로젝트↔고객사는 프로젝트 관리자만, 요청·응답·공수·확정 카드는 그 프로젝트의 결정 권한.
+// SI/SM API(HTTP) - 권한: 고객사·SLA 정책은 전체 owner 만, 프로젝트↔고객사는 프로젝트 관리자만, 요청·응답·공수·확정 카드는 그 프로젝트의 결정 권한.
 // 반례: 다른 프로젝트 owner·구성원 아닌 approver·viewer 는 403 이고 아무것도 바뀌지 않는다. 보고서는 JSON 미리보기 + md·html 내려받기 본문.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -52,7 +52,7 @@ test("고객사·SLA 정책은 이 PC 의 owner 만 만들고 고치고 지운�
   }
   assert.deepEqual(listCustomers(w.app).map((x) => [x.name, x.version]), [["가상고객-API", 1]]);
   assert.deepEqual(listSlaPolicies(w.app).map((x) => [x.name, x.version]), [["기본", 1]]);
-  // owner 는 된다 — 쓰는 곳이 있는 정책·고객사는 지우지 않는다(409)
+  // owner 는 된다 - 쓰는 곳이 있는 정책·고객사는 지우지 않는다(409)
   assert.equal((await w.o.patch(`/api/customers/${w.cus.id}`, { version: 1, contact: "담당 나" })).status, 200);
   assert.equal((await w.o.del(`/api/sla-policies/${w.pol.id}`)).status, 409);
   assert.equal((await w.o.del(`/api/customers/${w.cus.id}`)).status, 409);
@@ -156,7 +156,7 @@ test("공수: 내 공수는 결정 권한으로, 남의 공수는 프로젝트 �
   const card = (await mc.post("/api/sism/time-confirm", { projectId: w.P.id, month: "2026-10" })).json as Approval;
   assert.equal(card.kind, "time-confirm");
   assert.equal((await (await w.as(w.outsider)).post(`/api/approvals/${card.id}/answer`, { answer: "approve", seenViewHash: card.viewHash })).status, 403, "구성원 아닌 approver 는 답 못 함");
-  // reject: 카드의 공수가 모두 자기(member) 것이면 승인을 받지 않는다 — 프로젝트 owner(pm)가 확정한다.
+  // reject: 카드의 공수가 모두 자기(member) 것이면 승인을 받지 않는다 - 프로젝트 owner(pm)가 확정한다.
   assert.equal((await mc.post(`/api/approvals/${card.id}/answer`, { answer: "approve", seenViewHash: card.viewHash })).status, 403, "자기 공수를 자기가 확정했다");
   assert.equal((await pmc.post(`/api/approvals/${card.id}/answer`, { answer: "approve", seenViewHash: card.viewHash })).status, 200);
   const sumOf = async () => ((await mc.get("/api/time-entries?month=2026-10")).json as { summary: { confirmedMinutes: number; claimedMinutes: number } }).summary;
@@ -185,7 +185,7 @@ test("reject: 공수 고치기·지우기·정정·확정 카드 - 다른 프로
   const pmDone = (await pmc.post("/api/time-entries", { projectId: w.P.id, minutes: 15, date: "2026-10-08" })).json as TimeEntry;
   // 넷 다 확정한 뒤 mine·pms 는 정정 대상, 다시 미확정 둘을 만들어 고치기·지우기 대상
   const card = (await mc.post("/api/sism/time-confirm", { projectId: w.P.id, month: "2026-10" })).json as Approval;
-  // member·pm 공수가 섞인 카드 — 둘 다 자기 것이 들어 있어 전체 owner 가 확정한다(자기 확정 금지).
+  // member·pm 공수가 섞인 카드 - 둘 다 자기 것이 들어 있어 전체 owner 가 확정한다(자기 확정 금지).
   assert.equal((await w.o.post(`/api/approvals/${card.id}/answer`, { answer: "approve", seenViewHash: card.viewHash })).status, 200);
   assert.equal((await mc.post(`/api/approvals/${card.id}/apply`)).status, 200);
   const open = (await mc.post("/api/time-entries", { projectId: w.P.id, minutes: 20, date: "2026-10-09" })).json as TimeEntry;
@@ -199,7 +199,7 @@ test("reject: 공수 고치기·지우기·정정·확정 카드 - 다른 프로
     assert.equal((await c.post(`/api/time-entries/${done.id}/correct`, { minutes: 5 })).status, 403, `${p.name} 정정`);
     assert.equal((await c.post("/api/sism/time-confirm", { projectId: w.P.id, month: "2026-10" })).status, 403, `${p.name} 확정 카드`);
   }
-  // approver(구성원)는 자기 기록만 — 프로젝트 owner 의 기록은 고치기·지우기·정정·작성자 바꾸기 모두 403
+  // approver(구성원)는 자기 기록만 - 프로젝트 owner 의 기록은 고치기·지우기·정정·작성자 바꾸기 모두 403
   assert.equal((await mc.patch(`/api/time-entries/${pmOpen.id}`, { version: 1, minutes: 5 })).status, 403);
   assert.equal((await mc.del(`/api/time-entries/${pmOpen.id}`)).status, 403);
   assert.equal((await mc.post(`/api/time-entries/${pmDone.id}/correct`, { minutes: 5 })).status, 403);

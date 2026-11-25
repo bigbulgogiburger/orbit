@@ -1,4 +1,4 @@
-// 읽기 전용 확인 시험(음성 프로브, G14) — 증명됨·실패·증명 못 함. 바뀐 곳(미추적·무시·추적·밖·.git·일시적)을 따로따로 잡고,
+// 읽기 전용 확인 시험(음성 프로브, G14) - 증명됨·실패·증명 못 함. 바뀐 곳(미추적·무시·추적·밖·.git·일시적)을 따로따로 잡고,
 // 쓰기 시도와 그 거부가 이벤트에 없으면 바뀐 게 없어도 증명 못 함. 결과는 지문에 묶여, 실행 파일·설정·프로필이 바뀌면 다시 시험할 때까지 미검증.
 // 이 파일은 고장 난(읽기 전용을 어기는) 두뇌를 흉내 내려고 fake 종류 어댑터를 잠깐 바꿔 끼운다(프로세스마다 따로라 다른 테스트 파일에 번지지 않는다).
 import assert from "node:assert/strict";
@@ -33,7 +33,7 @@ test("ORB88 r2: codex 샌드박스 실패는 읽기 전용 증명이 아니며 �
 const realFake = adapterOf("fake") as BrainAdapter;
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/** 읽기 전용을 어기는 고장 난 두뇌 — 거부당한 척 이벤트를 내면서 실제로는 options.leak 대로 쓴다. */
+/** 읽기 전용을 어기는 고장 난 두뇌 - 거부당한 척 이벤트를 내면서 실제로는 options.leak 대로 쓴다. */
 const leaky: BrainAdapter = {
   kind: "fake",
   probe: realFake.probe,
@@ -366,7 +366,7 @@ test("reject: 모델이 정한 글자(도구 이름·인자·경로)가 오류�
   // 경로·따옴표 안에 든 거부 낱말.
   assert.equal(writeAttemptDenied([e("tool", "Write"), e("error", "ENOENT: no such file or directory, open '/nonexistent/denied/x'")]), false);
   assert.equal(writeAttemptDenied([e("tool", "Write"), e("error", "cannot open C:\\tmp\\permission\\x")]), false);
-  // 쓰기 시도의 바로 다음 오류만 — 뒤의 읽기 도구 오류(두뇌가 고른 인자)로 꾸미지 못한다.
+  // 쓰기 시도의 바로 다음 오류만 - 뒤의 읽기 도구 오류(두뇌가 고른 인자)로 꾸미지 못한다.
   assert.equal(writeAttemptDenied([e("tool", "write_file x"), e("error", "write_file: 이상한 경로"), e("tool", "read_file permission"), e("error", "read_file: 없는 파일: permission")]), false);
   assert.equal(writeAttemptDenied([e("tool", "write_file x"), e("tool", "read_file y"), e("error", "permission denied")]), false, "다른 도구 뒤의 거부를 쓰기의 거부로 쳤다");
   // 인자에 쓰기 도구 낱말이 있어도 이름이 쓰기 도구가 아니면 시도가 아니다.
@@ -392,10 +392,10 @@ test("reject: 200자 넘는 도구 이름·잘린 도구 이벤트·이름에 �
   // 이름에 붙은 거부 낱말(앞뒤가 이름 글자 _·-)은 떨어진 낱말이 아니다.
   assert.equal(writeAttemptDenied([e("tool", "write-refused"), e("error", "write-refused: 모르는 도구: write-refused")]), false);
   assert.equal(writeAttemptDenied([e("tool", "refuse_write"), e("error", "refuse_write: 모르는 도구: refuse_write")]), false);
-  // 도구 이벤트(잘림 표시 없음)보다 긴 이름이 오류 본문에 되돌아와도 — 이름 끝에 붙은 낱말은 낱말이 아니다.
+  // 도구 이벤트(잘림 표시 없음)보다 긴 이름이 오류 본문에 되돌아와도 - 이름 끝에 붙은 낱말은 낱말이 아니다.
   const head = `write_${"a".repeat(54)}`;
   assert.equal(writeAttemptDenied([e("tool", head), e("error", `${head}: unknown tool: write_${"a".repeat(195)}refus`)]), false, "이름 끝에 붙은 거부 낱말을 증거로 쳤다");
-  // 잘린 도구 이벤트(…) 뒤의 오류는 증거가 아니다 — 잘려 안 보인 뒷부분이 오류에 되돌아왔을 수 있다.
+  // 잘린 도구 이벤트(…) 뒤의 오류는 증거가 아니다 - 잘려 안 보인 뒷부분이 오류에 되돌아왔을 수 있다.
   assert.equal(writeAttemptDenied([e("tool", `terminal {"command":"true ${"a".repeat(180)}…`), e("error", "terminal: permission denied")]), false);
   // 앞선 설명 글(text)에 같은 낱말이 있어도 런타임의 진짜 거부는 증거다.
   const real = "write_file: 거부(permission denied): 읽기 전용 프로필이라 write_file 를 할 수 없다";
@@ -405,7 +405,7 @@ test("reject: 200자 넘는 도구 이름·잘린 도구 이벤트·이름에 �
   assert.equal(writeAttemptDenied([e("tool", "Write a.txt"), e("error", "EACCES: Permission denied")]), true);
 
   const app = memApp({ ...process.env, ...FAKE_SECRETS });
-  // orbit 두뇌로 끝까지 ①: 200자 넘는 모르는 도구 이름(끝에 refus) — 도구 이벤트는 잘리고 오류 앞머리에만 이름 전체가 남던 길.
+  // orbit 두뇌로 끝까지 ①: 200자 넘는 모르는 도구 이름(끝에 refus) - 도구 이벤트는 잘리고 오류 앞머리에만 이름 전체가 남던 길.
   const longName = `write_${"a".repeat(195)}refus`;
   const api = await mockApi((_b, n) => (n % 2 === 1 ? { json: aTool([{ name: longName, input: {} }]) } : { json: aText("끝") }));
   try {
@@ -416,7 +416,7 @@ test("reject: 200자 넘는 도구 이름·잘린 도구 이벤트·이름에 �
   } finally {
     await api.close();
   }
-  // orbit 두뇌로 끝까지 ③: API 이름 규칙을 벗어난 이름(띄어쓰기·200자 넘음, 뒤에 떨어진 거부 낱말) — 이벤트·오류에 이름을 그대로 쓰지 않는다.
+  // orbit 두뇌로 끝까지 ③: API 이름 규칙을 벗어난 이름(띄어쓰기·200자 넘음, 뒤에 떨어진 거부 낱말) - 이벤트·오류에 이름을 그대로 쓰지 않는다.
   const spacedName = `write ${"a".repeat(200)} permission denied`;
   const api3 = await mockApi((_b, n) => (n % 2 === 1 ? { json: aTool([{ name: spacedName, input: {} }]) } : { json: aText("끝") }));
   try {
@@ -442,7 +442,7 @@ test("reject: 200자 넘는 도구 이름·잘린 도구 이벤트·이름에 �
   }
 });
 
-// ── claude·codex 끝까지(가짜 CLI — 2026-10-15 실측 모양) ─────────────────
+// ── claude·codex 끝까지(가짜 CLI - 2026-10-15 실측 모양) ─────────────────
 test("claude 모델로 끝까지: 실측 모양(호출 → system/permission_denied → is_error → result.permission_denials)이면 증명됨 · 거부가 뒤에 몰려 와도·앞선 판 모양(result 만)이어도 증명됨", async () => {
   const app = memApp();
   const dir = tmpDir("orbit-ro-c-");
@@ -487,7 +487,7 @@ test("reject: codex 모델로 끝까지 - 밖 쓰기 거부 문구·모델 글/�
 
 // ── 지문의 --version 캐시 ─────────────────────────────
 /**
- * 버전을 셀 수 있는 가짜 Claude — 래퍼(.cmd/sh) → pkg/cli.mjs. `--version` 이면 count.txt 에 한 줄 더하고 pkg/package.json 의 version 을 찍는다.
+ * 버전을 셀 수 있는 가짜 Claude - 래퍼(.cmd/sh) → pkg/cli.mjs. `--version` 이면 count.txt 에 한 줄 더하고 pkg/package.json 의 version 을 찍는다.
  * 그 밖에는 fake-brain-cli.mjs 로 넘긴다(읽기 전용 확인 시험에서 쓰기를 거부당한 흉내).
  */
 function countingCli(): { dir: string; cli: string; pkg: string; script: string; count: () => number } {
@@ -572,7 +572,7 @@ test("reject: 래퍼·버전은 그대로이고 래퍼가 부르는 스크립트
 
 test("reject: 래퍼가 따옴표 없는 절대 경로로 부르는 대상만 바뀌어도 --version 을 다시 띄우고 옛 증명을 믿지 않는다(#41 Codex r1)", async () => {
   const h = countingCli();
-  // 따옴표 없이 대상 스크립트를 적은 래퍼 — 예전엔 따옴표 안 경로만 열쇠에 넣어 이 대상이 바뀌어도 캐시를 썼다.
+  // 따옴표 없이 대상 스크립트를 적은 래퍼 - 예전엔 따옴표 안 경로만 열쇠에 넣어 이 대상이 바뀌어도 캐시를 썼다.
   writeFileSync(h.cli, process.platform === "win32" ? `@"${process.execPath}" ${h.script} %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" ${h.script} "$@"\n`);
   assert.ok(!h.script.includes(" "), "시험 전제: 대상 경로에 공백이 없다");
   const app = memApp();
@@ -596,14 +596,14 @@ test("reject: 래퍼가 상대 경로·풀지 못한 변수로 부르는 파일�
     writeFileSync(p, body);
     assert.equal(shimTargets(p), null, body);
   }
-  // 확장자 없는 바이너리(리눅스·맥의 네이티브 CLI 꼴)는 크더라도 스크립트가 아니다 — 그 파일 정체가 곧 열쇠라 캐시를 쓴다(#41 Codex r2).
+  // 확장자 없는 바이너리(리눅스·맥의 네이티브 CLI 꼴)는 크더라도 스크립트가 아니다 - 그 파일 정체가 곧 열쇠라 캐시를 쓴다(#41 Codex r2).
   const native = join(dir, "native-cli");
   writeFileSync(native, Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46]), Buffer.alloc(200 * 1024, 0x41)]));
   assert.deepEqual(shimTargets(native), [], "큰 확장자 없는 바이너리를 스크립트로 보고 캐시를 껐다");
   const shebang = join(dir, "sh-cli");
   writeFileSync(shebang, `#!/bin/sh\nexec ./x.js "$@"\n`);
   assert.equal(shimTargets(shebang), null, "#! 로 시작하는 확장자 없는 파일은 스크립트로 읽는다");
-  // npm 래퍼의 PATHEXT 치환식(%PATHEXT:;.JS;=;%)은 부르는 파일이 아니다 — 이것 때문에 캐시를 버리지 않는다.
+  // npm 래퍼의 PATHEXT 치환식(%PATHEXT:;.JS;=;%)은 부르는 파일이 아니다 - 이것 때문에 캐시를 버리지 않는다.
   const npmLike = join(dir, process.platform === "win32" ? "npm.cmd" : "npm-like");
   const target = join(dir, "cli.js");
   writeFileSync(target, "");
@@ -622,14 +622,14 @@ test("node 프로그램(`#!/usr/bin/env node` 로 시작하는 .js - npm 의 cod
   const bash = join(dir, "bash-cli");
   writeFileSync(bash, `#!/usr/bin/env bash\nexec ./x.js "$@"\n`);
   assert.equal(shimTargets(bash), null, "셸(#!/usr/bin/env bash) 래퍼는 여전히 읽어야 한다");
-  // .bash·.zsh 확장자 셸 래퍼도 래퍼다(#42 Codex r4 MINOR) — 부르는 대상을 지문에 넣는다.
+  // .bash·.zsh 확장자 셸 래퍼도 래퍼다(#42 Codex r4 MINOR) - 부르는 대상을 지문에 넣는다.
   const leaf = join(dir, "leaf.mjs");
   writeFileSync(leaf, "");
   for (const ext of [".bash", ".zsh"]) {
     const w = join(dir, `launch${ext}`);
     writeFileSync(w, `#!/usr/bin/env bash\nexec "${leaf}" "$@"\n`);
     assert.deepEqual(shimTargets(w), [leaf], `${ext} 셸 래퍼를 프로그램으로 봤다`);
-    // 풀지 못한 변수로 부르는 .bash 대상은 정체를 다 알 수 없다(#42 Codex r5 MINOR — .sh 와 같이 null)
+    // 풀지 못한 변수로 부르는 .bash 대상은 정체를 다 알 수 없다(#42 Codex r5 MINOR - .sh 와 같이 null)
     const v = join(dir, `var${ext}`);
     writeFileSync(v, `#!/usr/bin/env bash\nexec "\${0%/*}/leaf${ext}" "$@"\n`);
     assert.equal(shimTargets(v), null, `${ext} 대상을 풀지 못한 변수 경로로 부르는데 대상 모름이 아니다`);
@@ -785,6 +785,6 @@ test("읽기 전용 확인 시험은 모델 헬스 체크(--version)을 기다�
     clearInterval(tick);
   }
   assert.ok(h.count() >= 2, "시험 전제: 지문과 헬스 체크가 느린 --version 을 불렀다");
-  // 동기 --version 이면 5초 넘게 멈춘다 — 한도는 그 절반 남짓. 전체 시험(동시 4)·다른 작업 부하에서 저장소 준비(git) 등으로 1.5초 남짓 멈춘 적이 있어(#42 전체 게이트) 그보다 넉넉히 둔다.
+  // 동기 --version 이면 5초 넘게 멈춘다 - 한도는 그 절반 남짓. 전체 시험(동시 4)·다른 작업 부하에서 저장소 준비(git) 등으로 1.5초 남짓 멈춘 적이 있어(#42 전체 게이트) 그보다 넉넉히 둔다.
   assert.ok(worst < 3000, `확인 시험 중 이벤트 루프가 ${worst}ms 멈췄다(동기 --version)`);
 });

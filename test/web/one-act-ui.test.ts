@@ -99,7 +99,7 @@ test("기록 없음 안내와 새 시도가 함께 보여요", async () => {
 
 const mergeConfirm = { title: "main 에 merge 할까요?", body: "되돌릴 수 없어요.", label: "merge" };
 
-test("RF1 B2: 활동 알림이 와도 열린 merge 확인 단추가 그대로 켜져 있어요", async () => {
+test("RF1 B2: 활동 알림이 와도 열린 merge 확인 버튼이 그대로 켜져 있어요", async () => {
   const api = apiHarness();
   const gatePath = "/api/projects/p/repos/r/merge-gate", cardPath = "/api/projects/p/repos/r/card";
   const gate = api.mount(), card = api.mount();
@@ -379,7 +379,7 @@ test("실행이 막혀도 승인만 고른 답은 이어서 적용할 수 있어
   assert.equal(applies, 1);
 });
 
-test("실행 전용 단추는 미실행 확인 뒤에만 나오고 확인 창에서 실행만 보내요", async () => {
+test("실행 전용 버튼은 미실행 확인 뒤에만 나오고 확인 창에서 실행만 보내요", async () => {
   const calls: string[] = [];
   let reached: oneAct.OneActReadResult = "apply";
   const h = harness({

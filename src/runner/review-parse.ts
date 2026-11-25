@@ -1,4 +1,4 @@
-// 로컬 AI 리뷰의 글 — 고정 지침·prompt.md 만들기·지침 지문·에이전트 답 해석.
+// 로컬 AI 리뷰의 글 - 고정 지침·prompt.md 만들기·지침 지문·에이전트 답 해석.
 // 답은 정해진 JSON 하나만 읽는다. 읽지 못한 답을 "지적 없음"으로 보는 길이 없다(호출하는 쪽은 ok:false 를 실패로 기록한다).
 import type { AgentProfile } from "./agents.ts";
 import { REVIEW_ENTRY } from "./agents.ts";
@@ -31,7 +31,7 @@ export function buildPrompt(diff: string): string {
 
 /**
  * 지침이 바뀌거나 에이전트 설정(이름·명령·모델·답 읽는 모양)이 바뀌면 지문이 달라져 옛 리뷰가 오래됨이 된다.
- * 답 읽는 모양은 평문(text)이 아닐 때만 넣는다 — 평문 프로파일의 옛 지문(옛 리뷰)이 이 칸이 생겼다는 이유만으로 오래됨이 되지 않게.
+ * 답 읽는 모양은 평문(text)이 아닐 때만 넣는다 - 평문 프로파일의 옛 지문(옛 리뷰)이 이 칸이 생겼다는 이유만으로 오래됨이 되지 않게.
  */
 export function instructionsFingerprint(profile: AgentProfile): string {
   const agent = { name: profile.name, cli: profile.cli, argv: profile.argv, model: profile.model, ...(profile.output === "text" ? {} : { output: profile.output }) };

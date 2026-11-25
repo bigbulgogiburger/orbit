@@ -1,4 +1,4 @@
-// 리뷰 에이전트 구조화 출력 읽기 — 실측 표본(Claude Code 2.1.300 `--output-format json`, codex-cli 0.162.1 `exec --json`, 2026-10-15)에서
+// 리뷰 에이전트 구조화 출력 읽기 - 실측 표본(Claude Code 2.1.300 `--output-format json`, codex-cli 0.162.1 `exec --json`, 2026-10-15)에서
 // 답 글과 사용량을 읽는다. 막혀야 하는 것(reject:): JSON 아님·잘림·결과 없음·실패 알림·턴 안 끝남·같은 키 두 번은 답을 못 읽음,
 // 사용량 칸이 없거나 이상하면 0 이 아니라 모름, 리뷰 사용량을 모르면 위임 run 전체 사용량도 모름.
 import assert from "node:assert/strict";
@@ -136,7 +136,7 @@ test("reject: 답 글이 있는데 입력이나 출력 토큰이 0 이면 CLI �
   assert.equal(claude(claudeOut({ usage: { ...zero, input_tokens: 10 }, modelUsage: undefined })).spend.usage, null, "claude 출력 0");
   assert.equal(codex(codexOut({ usage: { input_tokens: 0, cached_input_tokens: 0, output_tokens: 0 } })).spend.usage, null, "codex 0 토큰");
   assert.equal(codex(codexOut({ usage: { input_tokens: 500, cached_input_tokens: 0, output_tokens: 0 } })).spend.usage, null, "codex 출력 0");
-  // 답 글이 없는 실패에서는 0 이 실제일 수 있다(모델을 안 불렀음) — 그대로 둔다.
+  // 답 글이 없는 실패에서는 0 이 실제일 수 있다(모델을 안 불렀음) - 그대로 둔다.
   const noReply = claude(claudeOut({ subtype: "error_during_execution", is_error: true, result: undefined, usage: zero, modelUsage: undefined }));
   assert.deepEqual(noReply.spend.usage, { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 });
 });
@@ -183,7 +183,7 @@ test("reject: codex 가 실패를 알렸거나(turn.failed·error) 턴이 끝나
   assert.match(noAnswer.ok ? "" : noAnswer.reason, /agent_message/);
   assert.notEqual(noAnswer.spend.usage, null, "턴은 끝났으니 사용량은 안다");
 
-  // 설정 경고(item 의 error)는 실패가 아니다 — 표본에 두 줄 있다.
+  // 설정 경고(item 의 error)는 실패가 아니다 - 표본에 두 줄 있다.
   assert.equal(codex(codexOut()).ok, true);
 });
 

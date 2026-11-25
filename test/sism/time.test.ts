@@ -1,4 +1,4 @@
-// 공수 — 범위 검사, 미확정은 합계 밖(따로 표시), "공수 확정" 카드(스냅샷·접수만으로는 미확정·적용하면 그 기록들만·낡음), 확정 기록 불변, 정정 기록, M/M, 달 경계.
+// 공수 - 범위 검사, 미확정은 합계 밖(따로 표시), "공수 확정" 카드(스냅샷·접수만으로는 미확정·적용하면 그 기록들만·낡음), 확정 기록 불변, 정정 기록, M/M, 달 경계.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { type Approval, applyApproval, getApproval, receiveApproval } from "../../src/approvals/approvals.ts";
@@ -59,7 +59,7 @@ test("공수 확정 카드: 미확정 기록의 스냅샷(id·분·날짜·작�
   const w = setup();
   const a = w.add(120, "2026-10-01");
   const b = w.add(45, "2026-10-02");
-  w.add(60, "2026-11-01"); // 다른 달 — 묶지 않는다
+  w.add(60, "2026-11-01"); // 다른 달 - 묶지 않는다
   const card = requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test");
   assert.equal(card.kind, "time-confirm");
   assert.equal(card.subjectKey, `${w.project.id}:2026-10`);
@@ -93,7 +93,7 @@ test("접수만으로는 미확정 그대로 - 적용해야 카드에 보인 기
   const a = w.add(120, "2026-10-01");
   const b = w.add(45, "2026-10-02");
   const card = requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test");
-  const late = w.add(30, "2026-10-03"); // 카드 뒤에 생긴 기록 — 카드에 없다
+  const late = w.add(30, "2026-10-03"); // 카드 뒤에 생긴 기록 - 카드에 없다
   receiveApproval(w.app, { id: card.id, answer: "approve", personId: w.approver.id, seenViewHash: card.viewHash, channel: "web", identityVerified: true });
   assert.equal(getTimeEntry(w.app, a.id).status, "claimed", "접수만으로 확정됐다");
   assert.equal(w.sum().confirmedMinutes, 0);
@@ -206,7 +206,7 @@ test("reject: 미확정 기록의 정정·같은 기록의 정정 두 번·정�
 test("M/M: 확정 160시간 = 1 M/M, ORBIT_MM_HOURS 를 바꾸면 그 기준으로(틀린 값은 160)", () => {
   const w = setup();
   for (let d = 1; d <= 8; d++) w.add(1200, `2026-10-${String(d).padStart(2, "0")}`); // 8 × 20시간 = 160시간
-  w.add(600, "2026-10-09"); // 미확정 — M/M 밖
+  w.add(600, "2026-10-09"); // 미확정 - M/M 밖
   const card = requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test");
   assert.equal((card.payload.entries as unknown[]).length, 9);
   approveAndApply(w.app, card, w.approver);
@@ -245,7 +245,7 @@ test("reject: 자기 공수는 자기가 확정하지 않는다 - 섞인 카드�
   assert.equal(getTimeEntry(w.app, theirs.id).status, "confirmed");
   assert.equal(getTimeEntry(w.app, mine.id).status, "claimed", "승인한 사람이 자기 공수를 확정했다");
   assert.match(getApproval(w.app, card.id).applyResult ?? "", /자신의 공수 1건은 남겼어요/);
-  // 남은 카드는 자기 것뿐 — 승인을 받지 않고, 다른 사람(owner)은 확정한다. 거절·보류는 받는다.
+  // 남은 카드는 자기 것뿐 - 승인을 받지 않고, 다른 사람(owner)은 확정한다. 거절·보류는 받는다.
   const own = requestTimeConfirm(w.app, { projectId: w.project.id, month: "2026-10" }, "test");
   throwsCode(() => receiveApproval(w.app, { id: own.id, answer: "approve", personId: w.approver.id, seenViewHash: own.viewHash, channel: "web", identityVerified: true }), "FORBIDDEN", "자기 공수뿐인 카드를 승인했다");
   assert.equal(getApproval(w.app, own.id).status, "open");

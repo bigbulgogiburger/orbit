@@ -1,4 +1,4 @@
-// ORB-340 — 사람이 보는 문구에 억지 한글 용어(두뇌·일감·관측·창구·금고…)와 긴 줄표가 다시 들어오지 않는다.
+// ORB-340 - 사람이 보는 문구에 억지 한글 용어(두뇌·일감·관측·창구·금고…)와 긴 줄표가 다시 들어오지 않는다.
 // 주석·정규식·옛 서버 글을 맞춰 보는 비교 문자열·모델 지시문·카드 화면 해시에 든 선택지 글은 범위 밖이다.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -16,7 +16,7 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 type Seg = { kind: "code" | "comment" | "regex" | "str"; a: number; b: number };
-/** 아주 작은 TS/TSX 토크나이저 — 주석·정규식·문자열과 나머지(JSX 글 포함)를 가른다. */
+/** 아주 작은 TS/TSX 토크나이저 - 주석·정규식·문자열과 나머지(JSX 글 포함)를 가른다. */
 export function segments(s: string): Seg[] {
   const out: Seg[] = [];
   const n = s.length;
@@ -118,7 +118,7 @@ export function segments(s: string): Seg[] {
   return out;
 }
 
-/** 옛 서버 글·저장된 글을 맞춰 보는 자리(비교·찾기·객체 키·RegExp 원문)의 문자열 — 옛 말이 있어야 맞는다. */
+/** 옛 서버 글·저장된 글을 맞춰 보는 자리(비교·찾기·객체 키·RegExp 원문)의 문자열 - 옛 말이 있어야 맞는다. */
 function functional(s: string, g: Seg): boolean {
   const prev = s.slice(Math.max(0, g.a - 40), g.a);
   const next = s.slice(g.b, g.b + 6);
@@ -172,7 +172,7 @@ const OLD = /두뇌|일감|관측|창구|금고|원천|실행 장소|검진|입�
 
 /** 서버에서 범위 밖인 것과 이유. 파일 통째 또는 함수·상수 이름. */
 const SERVER_SKIP_FILES: Readonly<Record<string, string>> = {
-  "src/runner/review-parse.ts": "AI 리뷰 지시문 — 지시문 해시가 리뷰 프로파일 지문에 든다",
+  "src/runner/review-parse.ts": "AI 리뷰 지시문 - 지시문 해시가 리뷰 프로파일 지문에 든다",
   "src/skills/draft-format.ts": "스킬 만들기 모델 지시문",
   "src/observe/template-draft-format.ts": "명령 템플릿 제안 모델 지시문",
   "src/clarify/format.ts": "되묻기 자료 블록(모델 지시문)",
@@ -192,13 +192,13 @@ const SERVER_SKIP_FNS: Readonly<Record<string, readonly string[]>> = {
   "src/sism/time.ts": ["CONFIRM_OPTIONS"],
   "src/budget/budget.ts": ["options"],
   "src/heartbeat/gates.ts": ["options"],
-  // DB 에 저장하고 글자 그대로 다시 비교하는 고정 표지 — 바꾸면 옛 행을 못 알아본다(Codex 리뷰 ORB-340)
+  // DB 에 저장하고 글자 그대로 다시 비교하는 고정 표지 - 바꾸면 옛 행을 못 알아본다(Codex 리뷰 ORB-340)
   "src/budget/ledger.ts": ["BRAINLESS_FIX", "DEPLOY_FIX"],
   "src/delegate/start-card.ts": ["START_OPTIONS", "ESTOP_WAIT"],
   "src/gateway/deliver.ts": ["IN_FLIGHT"],
   "src/observe/transport.ts": ["HOST_UNCONFIRMED_OLD"],
 };
-/** 화면에서 범위 밖 — 서버 고정 표지와 글자까지 같아야 하는 비교용 상수. */
+/** 화면에서 범위 밖 - 서버 고정 표지와 글자까지 같아야 하는 비교용 상수. */
 const UI_SKIP_FNS: Readonly<Record<string, readonly string[]>> = {
   "ui/src/pages/work.tsx": ["ESTOP_WAIT"],
   // 저장된 실행 요약에서 고지만 걷어 내는 대조 문장과 구분자 배열.
@@ -217,12 +217,12 @@ export function oldTermHits(file: string, src: string, skip: [number, number][] 
     if (functional(src, g)) continue;
     seen++;
     const m = OLD.exec(t);
-    if (m) hits.push(`${file}:${src.slice(0, g.a).split("\n").length}: '${m[0]}' — ${t.trim().slice(0, 60)}`);
+    if (m) hits.push(`${file}:${src.slice(0, g.a).split("\n").length}: '${m[0]}' - ${t.trim().slice(0, 60)}`);
   }
   return { hits, seen };
 }
 
-test("ORB-340 화면: ui/src 의 보이는 글에 옛 용어·긴 줄표(—)가 없다", () => {
+test("ORB-340 화면: ui/src 의 보이는 글에 옛 용어·긴 줄표가 없다", () => {
   const hits: string[] = [];
   let seen = 0;
   for (const f of walk("ui/src")) {
@@ -231,11 +231,11 @@ test("ORB-340 화면: ui/src 의 보이는 글에 옛 용어·긴 줄표(—)가
     hits.push(...r.hits);
     seen += r.seen;
   }
-  assert.ok(seen > 1500, `검사한 화면 글이 너무 적다(${seen}) — 검사기가 글을 못 찾고 있다`);
+  assert.ok(seen > 1500, `검사한 화면 글이 너무 적다(${seen}) - 검사기가 글을 못 찾고 있다`);
   assert.deepEqual(hits, []);
 });
 
-test("ORB-340 서버: OrbitError·run 요약·알림·CLI 의 사람용 글에 옛 용어·긴 줄표(—)가 없다(지시문·카드 해시 글은 범위 밖)", () => {
+test("ORB-340 서버: OrbitError·run 요약·알림·CLI 의 사람용 글에 옛 용어·긴 줄표가 없다(지시문·카드 해시 글은 범위 밖)", () => {
   const hits: string[] = [];
   let seen = 0;
   for (const f of walk("src")) {
@@ -249,7 +249,7 @@ test("ORB-340 서버: OrbitError·run 요약·알림·CLI 의 사람용 글에 �
   assert.deepEqual(hits, []);
 });
 
-test("reject: 검사기가 옛 용어·긴 줄표를 실제로 잡는다 — 주석·정규식·비교 문자열·지시문은 넘긴다", () => {
+test("reject: 검사기가 옛 용어·긴 줄표를 실제로 잡는다 - 주석·정규식·비교 문자열·지시문은 넘긴다", () => {
   const bad = [
     `const a = "두뇌를 골라 주세요";`,
     `const b = <p>일감 보기</p>;`,

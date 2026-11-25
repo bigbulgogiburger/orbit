@@ -1,4 +1,4 @@
-// 저장소 변경 화면 — 결정 카드(계약 v0)를 결정 렌즈 순서로: 다음 행동 → 왜 지금 → 추천 → 확인된 범위 → 빈틈 → 효력.
+// 저장소 변경 화면 - 결정 카드(계약 v0)를 결정 렌즈 순서로: 다음 행동 → 왜 지금 → 추천 → 확인된 범위 → 빈틈 → 효력.
 // 답은 "접수"일 뿐이고 "적용"해야 효력이 생긴다. 화면을 그린 뒤 변경이 바뀌면 서버가 본 화면 해시로 거절한다.
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, FlaskConical, ScanEye, ShieldAlert, Sparkles } from "lucide-react";
@@ -62,7 +62,7 @@ function Findings({ findings }: { findings: { id: string; required: boolean; tex
   );
 }
 
-// initialTarget: 주소의 ?target= — 배포 거절의 「병합 화면에서 원격으로 push」가 main 이 아닌 가지의 병합 범위를 그 가지로 연다(ORB-318 Z-09, Codex r1)
+// initialTarget: 주소의 ?target= - 배포 거절의 「병합 화면에서 원격으로 push」가 main 이 아닌 가지의 병합 범위를 그 가지로 연다(ORB-318 Z-09, Codex r1)
 export function RepoPage({ id, root, range, rangeProblem = null, initialTarget = "" }: { id: string; root: string; range: RepoRange; rangeProblem?: string | null; initialTarget?: string }) {
   const dir = useDir();
   const base = `/api/projects/${enc(id)}/repos/${enc(root)}`;
@@ -99,10 +99,10 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const err = proj.error ?? card.error;
   const session = useStore(sessionStore);
   const sessionChanged = useStore(sessionChangeStore) !== null;
-  // 검사·AI 리뷰·카드 받기·답·적용은 이 프로젝트의 결정 권한(서버 asApprover)이 있는 사람만 — 꺼짐 + 이유 한 줄(ORB-244).
+  // 검사·AI 리뷰·카드 받기·답·적용은 이 프로젝트의 결정 권한(서버 asApprover)이 있는 사람만 - 꺼짐 + 이유 한 줄(ORB-244).
   const viewer = session?.person.role === "viewer";
   const why = viewer ? WHY_VIEWER_ACTION : decideWhy(session?.person ?? null, proj.data?.members);
-  // 다른 곳(다른 탭·터미널)에서 먼저 답하면 열려 있던 답·확인창이 말없이 사라진다 — 알림 한 줄(ORB-252 E-10). 내가 보낸 답은 알리지 않는다.
+  // 다른 곳(다른 탭·터미널)에서 먼저 답하면 열려 있던 답·확인창이 말없이 사라진다 - 알림 한 줄(ORB-252 E-10). 내가 보낸 답은 알리지 않는다.
   const sentByMe = useRef(false);
   const lastMark = useRef<AnswerMark | null>(null);
   const cd = card.data;
@@ -141,7 +141,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     ? JSON.stringify([base, range.head, range.base, cd.cardId, cd.latest, cd.viewHash]) : null;
   const renewalAttempt = useRef<string | null>(null);
   const [renewal, setRenewal] = useState<{ key: string; pending: boolean; failed: boolean } | null>(null);
-  // 방금 merge한 응답의 판정을 기억해, 새 판정을 읽기 전까지 두 단추를 함께 막는다.
+  // 방금 merge한 응답의 판정을 기억해, 새 판정을 읽기 전까지 두 버튼을 함께 막는다.
   const [mergedNow, setMergedNow] = useState<{ before: MergeGate; until: number } | null>(null);
   const rememberMerge = (r: MergeResult) => {
     if (gate.data?.gateHash === r.gateHash && gate.data.targetRef === r.targetRef) setMergedNow({ before: gate.data, until: Date.now() + MERGED_NOW_MS });
@@ -198,7 +198,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const project = proj.data.project;
   const repo = project.repos.find((r) => r.rootCommit === root);
   const lead = dir.leadOf(project.id);
-  // 이 범위가 받은 바깥 변경(PR·MR)의 코드면 검사 확인 창이 그 사실을 따로 묻고, 확인했을 때만 trustExternal(확인 창에 보인 그 head 커밋)을 보낸다 —
+  // 이 범위가 받은 바깥 변경(PR·MR)의 코드면 검사 확인 창이 그 사실을 따로 묻고, 확인했을 때만 trustExternal(확인 창에 보인 그 head 커밋)을 보낸다 -
   // 서버는 검사할 커밋이 그 커밋일 때만 돌린다(그사이 가지가 움직이면 다시 묻는다).
   const external = externalOf(prov.data);
 
@@ -207,8 +207,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       {rangeProblem}
     </Notice>
   );
-  // 「검사 실행」·「AI 리뷰」 — 머리 단추와 게이트 보류 이유 줄의 '푸는 길' 이 같은 단추를 쓴다(ORB-253).
-  // primary: 머리에서 다음 할 일이면 채운 단추로(ORB-290 C-15) — 게이트 이유 줄의 작은 단추는 늘 테두리.
+  // 「검사 실행」·「AI 리뷰」 - 머리 버튼과 게이트 보류 이유 줄의 '푸는 길' 이 같은 버튼을 쓴다(ORB-253).
+  // primary: 머리에서 다음 할 일이면 채운 버튼으로(ORB-290 C-15) - 게이트 이유 줄의 작은 버튼은 늘 테두리.
   const checkHelp = "이 변경을 임시 작업 폴더에 꺼내 내 PC 권한으로 검사해요.";
   const checkButton = (small = false, primary = false, disabledReason = why) => (
     <div className="min-w-0 max-w-60 space-y-1">
@@ -257,7 +257,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     </ActionButton>
   );
 
-  // 게이트 보류 이유를 푸는 길(ORB-253) — 검사·리뷰는 같은 단추, 카드·지적은 그 칸으로 옮겨 간다.
+  // 게이트 보류 이유를 푸는 길(ORB-253) - 검사·리뷰는 같은 버튼, 카드·지적은 그 칸으로 옮겨 간다.
   const jump = (target: string, label: string) => (
     <button type="button" className="min-h-6 text-xs font-medium text-primary underline-offset-2 hover:underline" onClick={() => focusSection(target)}>
       {label}

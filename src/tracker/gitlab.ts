@@ -1,14 +1,14 @@
-// GitLab 어댑터 — REST v4 를 Node fetch 로 부른다(자식 프로세스 없음). 구버전 GitLab 도 읽는다: 없는 칸은 기본값.
-// 토큰은 부르는 쪽이 환경변수에서 읽어 넘긴 값을 PRIVATE-TOKEN 머리로만 쓴다 — 주소·로그·오류 문장에 넣지 않는다.
+// GitLab 어댑터 - REST v4 를 Node fetch 로 부른다(자식 프로세스 없음). 구버전 GitLab 도 읽는다: 없는 칸은 기본값.
+// 토큰은 부르는 쪽이 환경변수에서 읽어 넘긴 값을 PRIVATE-TOKEN 머리로만 쓴다 - 주소·로그·오류 문장에 넣지 않는다.
 // 다른 주소로 넘기는 응답(3xx)은 따라가지 않는다(따라가면 토큰 머리가 다른 서버로 간다).
-// 이 PC 밖 평문 http 기준 주소는 트래커 설정 allowPlainHttp 가 있어야 부른다(core/url.ts — 토큰이 암호화 없이 나간다).
+// 이 PC 밖 평문 http 기준 주소는 트래커 설정 allowPlainHttp 가 있어야 부른다(core/url.ts - 토큰이 암호화 없이 나간다).
 import { PLAIN_HTTP_BLOCKED, sendBlockReason } from "../core/url.ts";
 import { workSignal } from "../core/drain.ts";
 import { retryTrackerRead } from "./http.ts";
 import type { ExtIssue, FetchOutcome, WriteOutcome } from "./types.ts";
 
 export const PER_PAGE = 100;
-/** 한 번 가져오기에서 읽는 페이지 수 상한(넘으면 truncated — 다음 가져오기가 이어 읽는다). */
+/** 한 번 가져오기에서 읽는 페이지 수 상한(넘으면 truncated - 다음 가져오기가 이어 읽는다). */
 export const MAX_PAGES = 10;
 /**
  * 지난 가져오기가 끝까지 읽었을 때 다음 가져오기는 cursor 보다 이만큼 앞에서 다시 읽는다(겹침). 같은 iid 는 한 번만 쓴다.
@@ -22,7 +22,7 @@ const MAX_BODY = 16 * 1024 * 1024;
 const PROJECT_PATH = /^(?:[0-9]{1,12}|[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}(?:\/[A-Za-z0-9_.][A-Za-z0-9_.-]{0,99}){1,9})$/;
 export const isProjectPath = (v: string): boolean => v.length <= 150 && PROJECT_PATH.test(v) && !v.split("/").some((s) => s === "." || s === "..");
 
-/** 기준 주소 — http(s), 자격 정보·질의·조각 없음. 끝 / 를 뗀 모양을 돌려준다(틀리면 null). 하위 경로(https://host/gitlab)도 된다. */
+/** 기준 주소 - http(s), 자격 정보·질의·조각 없음. 끝 / 를 뗀 모양을 돌려준다(틀리면 null). 하위 경로(https://host/gitlab)도 된다. */
 export function normalizeBaseUrl(v: string): string | null {
   if (v.length > 200) return null;
   let u: URL;
@@ -41,7 +41,7 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object
 
 /**
  * GitLab 이슈 JSON 하나 → 이슈. 옛 판에 없는 칸은 기본값(본문 null → "", 라벨 없음 → []).
- * 번호는 프로젝트 안 번호 iid 만 쓴다 — 전역 id 로 대신하면 그 숫자로 댓글(notes)을 달 때 다른 이슈에 달린다(6단 #41). iid 가 없으면 건너뛴다.
+ * 번호는 프로젝트 안 번호 iid 만 쓴다 - 전역 id 로 대신하면 그 숫자로 댓글(notes)을 달 때 다른 이슈에 달린다(6단 #41). iid 가 없으면 건너뛴다.
  */
 export function glIssueOf(v: unknown, webBase: string): ExtIssue | null {
   if (!isObj(v)) return null;
@@ -122,9 +122,9 @@ const msOf = (v: unknown): number => (typeof v === "string" && v.length <= 64 ? 
 const isoOf = (ms: number): string => new Date(ms).toISOString();
 
 /**
- * 창(한 순간 묶음) 안에서 요청 상한에 닿아 멈췄을 때의 cursor — `<창 시작 ISO>|c=<created_after ISO 또는 ->|p=<쪽>`.
+ * 창(한 순간 묶음) 안에서 요청 상한에 닿아 멈췄을 때의 cursor - `<창 시작 ISO>|c=<created_after ISO 또는 ->|p=<쪽>`.
  * 창 시작만 저장하면 다음 가져오기가 창을 처음부터 다시 읽어, 창이 한 번의 상한보다 크면 영영 그 창을 못 벗어난다(리뷰 r1).
- * 우리만 쓰고 읽는 값이다. 모양이 틀리면 창 정보 없이 읽는다(시각을 못 읽으면 처음부터 — 더 읽을 뿐 놓치지 않는다).
+ * 우리만 쓰고 읽는 값이다. 모양이 틀리면 창 정보 없이 읽는다(시각을 못 읽으면 처음부터 - 더 읽을 뿐 놓치지 않는다).
  */
 const ISO_MS = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z`;
 const WIN_CURSOR = new RegExp(String.raw`^(${ISO_MS})\|c=(${ISO_MS}|-)\|p=([1-9]\d{0,8})$`);
@@ -132,7 +132,7 @@ const PLAIN_CURSOR = new RegExp(`^${ISO_MS}$`);
 type WinPos = { created: number | null; page: number };
 function cursorOf(cursor: string): { start: number; win: WinPos | null } {
   const m = WIN_CURSOR.exec(cursor);
-  if (m === null) return { start: PLAIN_CURSOR.test(cursor) ? Date.parse(cursor) : Number.NaN, win: null }; // Date.parse 는 엉뚱한 글도 시각으로 읽는다 — 우리가 쓴 모양만
+  if (m === null) return { start: PLAIN_CURSOR.test(cursor) ? Date.parse(cursor) : Number.NaN, win: null }; // Date.parse 는 엉뚱한 글도 시각으로 읽는다 - 우리가 쓴 모양만
   const start = Date.parse(m[1] as string);
   const created = m[2] === "-" ? null : Date.parse(m[2] as string);
   if (!Number.isFinite(start) || (created !== null && !Number.isFinite(created))) return { start: Number.NaN, win: null };
@@ -141,17 +141,17 @@ function cursorOf(cursor: string): { start: number; win: WinPos | null } {
 const winCursor = (from: number, w: WinPos): string => `${isoOf(from)}|c=${w.created === null ? "-" : isoOf(w.created)}|p=${w.page}`;
 
 /**
- * 이슈를 가져온다. 처음(cursor 없음)은 열린 것만, 그다음은 cursor 근처부터 바뀐 것을 상태 무관하게 — 닫힌 것도 보여야 닫힘을 안다.
+ * 이슈를 가져온다. 처음(cursor 없음)은 열린 것만, 그다음은 cursor 근처부터 바뀐 것을 상태 무관하게 - 닫힌 것도 보여야 닫힘을 안다.
  *
- * 페이지 넘김(6단 #41 — GitLab 문서 직접 대조, docs/research/gateway-api-check-2026-10-15.md): `updated_after` 는 "on or after"(같은 시각 포함),
+ * 페이지 넘김(6단 #41 - GitLab 문서 직접 대조, docs/research/gateway-api-check-2026-10-15.md): `updated_after` 는 "on or after"(같은 시각 포함),
  * 이슈 목록의 keyset 페이지(`pagination=keyset`)는 GitLab 18.3 부터라 옛 판에는 없다. 그래서 page 오프셋 대신 **우리가 updated_at 으로 keyset** 을 한다:
- *  · 한 묶음(100개)을 읽으면 다음 요청은 page=1 · updated_after=(그 묶음의 가장 늦은 시각 − 1ms) — 읽는 사이 앞쪽 이슈가 갱신돼 뒤로 가도
+ *  · 한 묶음(100개)을 읽으면 다음 요청은 page=1 · updated_after=(그 묶음의 가장 늦은 시각 − 1ms) - 읽는 사이 앞쪽 이슈가 갱신돼 뒤로 가도
  *    오프셋처럼 한 칸 밀려 다른 이슈를 건너뛰지 않는다. 경계(같은 시각)의 이슈는 다시 오고 iid 로 한 번만 쓴다.
  *  · 한 묶음이 모두 1ms 안이라 앞으로 못 가면(100개 넘게 같은 순간에 바뀜) 그 1~2ms 창(updated_after·updated_before)만 created_at 으로 keyset 한다.
- *    created_at 까지 100개 넘게 같으면 그 작은 창 안에서만 오프셋으로 넘긴다(남은 한계 — 아래 truncated 와 별개로 결과 note 에 적는다).
- *  · 서버가 updated_after 를 무시하면(아주 옛 판 — 거른 결과에 더 이른 이슈가 섞임) 오프셋으로 넘긴다.
- *  · 끝까지 읽으면 cursor = 본 가장 늦은 시각. 요청 상한에 닿으면(truncated) cursor = 다 읽은 경계(그보다 이른 것은 모두 읽음) — 다음은 겹침 없이 거기서 잇는다.
- *    창 안에서 멈췄으면 창 안 위치(created_after·쪽)까지 cursor 에 적어 다음 번이 그 자리에서 잇는다(창 cursor — 겹침 없이).
+ *    created_at 까지 100개 넘게 같으면 그 작은 창 안에서만 오프셋으로 넘긴다(남은 한계 - 아래 truncated 와 별개로 결과 note 에 적는다).
+ *  · 서버가 updated_after 를 무시하면(아주 옛 판 - 거른 결과에 더 이른 이슈가 섞임) 오프셋으로 넘긴다.
+ *  · 끝까지 읽으면 cursor = 본 가장 늦은 시각. 요청 상한에 닿으면(truncated) cursor = 다 읽은 경계(그보다 이른 것은 모두 읽음) - 다음은 겹침 없이 거기서 잇는다.
+ *    창 안에서 멈췄으면 창 안 위치(created_after·쪽)까지 cursor 에 적어 다음 번이 그 자리에서 잇는다(창 cursor - 겹침 없이).
  *    끝까지 읽은 다음 번은 cursor − OVERLAP_MS 부터(늦게 저장된 이슈를 놓치지 않게).
  */
 export async function fetchIssues(o: { baseUrl: string; projectPath: string; token: string | null; cursor: string | null; overlapMs?: number; allowPlainHttp?: boolean }): Promise<FetchOutcome> {
@@ -186,7 +186,7 @@ export async function fetchIssues(o: { baseUrl: string; projectPath: string; tok
     for (const x of rows) {
       const i = glIssueOf(x, webBase);
       if (i === null) {
-        // 겹쳐 읽어 같은 줄이 다시 와도 한 번만 센다(전역 id 가 있으면 그것으로 — 번호로는 쓰지 않는다).
+        // 겹쳐 읽어 같은 줄이 다시 와도 한 번만 센다(전역 id 가 있으면 그것으로 - 번호로는 쓰지 않는다).
         if (isObj(x) && typeof x.id === "number") badIds.add(x.id);
         else badAnon++;
         continue;
@@ -237,7 +237,7 @@ export async function fetchIssues(o: { baseUrl: string; projectPath: string; tok
     if (mode === "window" && win !== null) {
       const got = take(v, win.from, win.page === 1 ? win.created : null);
       if (!full) {
-        // 이 창(한 순간)은 다 읽었다 — 창 끝 다음부터 다시 updated_at keyset.
+        // 이 창(한 순간)은 다 읽었다 - 창 끝 다음부터 다시 updated_at keyset.
         lower = win.to;
         win = null;
         mode = "keyset";
@@ -248,7 +248,7 @@ export async function fetchIssues(o: { baseUrl: string; projectPath: string; tok
         win.created = got.topCreated - 1;
         win.page = 1;
       } else {
-        crowded = true; // 만든 시각까지 100개 넘게 같다(또는 서버가 created_after 를 모른다) — 이 작은 창 안에서만 오프셋
+        crowded = true; // 만든 시각까지 100개 넘게 같다(또는 서버가 created_after 를 모른다) - 이 작은 창 안에서만 오프셋
         win.page++;
       }
       continue;
@@ -264,7 +264,7 @@ export async function fetchIssues(o: { baseUrl: string; projectPath: string; tok
       continue;
     }
     if (got.ignored || !Number.isFinite(got.top)) {
-      // 서버가 updated_after 를 모르거나(아주 옛 판) 시각 칸이 없다 — 시각으로 넘길 수 없으니 오프셋으로(예전 방식).
+      // 서버가 updated_after 를 모르거나(아주 옛 판) 시각 칸이 없다 - 시각으로 넘길 수 없으니 오프셋으로(예전 방식).
       mode = "offset";
       page = 2;
       continue;
@@ -274,7 +274,7 @@ export async function fetchIssues(o: { baseUrl: string; projectPath: string; tok
       page = 1;
       continue;
     }
-    // 한 묶음이 모두 [lower, lower+1ms] 안 — 그 창을 created_at 으로 읽는다(창 끝은 넉넉히 +2ms, 겹친 것은 iid 로 한 번만).
+    // 한 묶음이 모두 [lower, lower+1ms] 안 - 그 창을 created_at 으로 읽는다(창 끝은 넉넉히 +2ms, 겹친 것은 iid 로 한 번만).
     mode = "window";
     win = { from: lower, to: lower + 2, created: null, page: 1 };
   }
@@ -283,8 +283,8 @@ export async function fetchIssues(o: { baseUrl: string; projectPath: string; tok
   let cursor: string | null;
   if (complete) cursor = Number.isFinite(maxAt) ? isoOf(maxAt) : o.cursor;
   else {
-    // 다 읽은 경계 — 창 안에서 멈췄으면 창 시작 + 창 안 위치(다음 번이 그 자리에서 잇는다), 아니면 지금 lower.
-    // 이미 지난번에 지나간 곳보다 뒤로 가지 않는다(겹침 구간만 읽다 멈춘 경우 — 그때 창 위치는 버리고 지난 cursor 시각에서 잇는다).
+    // 다 읽은 경계 - 창 안에서 멈췄으면 창 시작 + 창 안 위치(다음 번이 그 자리에서 잇는다), 아니면 지금 lower.
+    // 이미 지난번에 지나간 곳보다 뒤로 가지 않는다(겹침 구간만 읽다 멈춘 경우 - 그때 창 위치는 버리고 지난 cursor 시각에서 잇는다).
     const frontier = mode === "window" && win !== null ? win.from : mode === "keyset" ? lower : null;
     if (frontier === null) cursor = o.cursor;
     else if (mode === "window" && win !== null && !(Number.isFinite(start) && win.from < start)) cursor = winCursor(win.from, win);
@@ -296,16 +296,16 @@ export async function fetchIssues(o: { baseUrl: string; projectPath: string; tok
   return out;
 }
 
-/** 외부 이슈에 메모(댓글) 남기기 — 사람이 누를 때만. iid 는 프로젝트 안 번호다(전역 id 가 아니다). */
+/** 외부 이슈에 메모(댓글) 남기기 - 사람이 누를 때만. iid 는 프로젝트 안 번호다(전역 id 가 아니다). */
 export async function postNote(o: { baseUrl: string; projectPath: string; token: string | null; iid: number; body: string; allowPlainHttp?: boolean }): Promise<{ ok: true } | { ok: false; message: string }> {
   const r = await request(`${issuesUrl(o.baseUrl, o.projectPath)}/${o.iid}/notes`, o.token, { method: "POST", json: { body: o.body }, allowPlainHttp: o.allowPlainHttp });
   return r.ok ? { ok: true } : { ok: false, message: r.message };
 }
 
-/** 새 이슈 하나(ORB-236) — 쓰기 경로는 POST /api/v4/projects/<path>/issues 하나. */
+/** 새 이슈 하나(ORB-236) - 쓰기 경로는 POST /api/v4/projects/<path>/issues 하나. */
 export async function createGitLabIssue(o: { baseUrl: string; projectPath: string; token: string | null; title: string; description: string; allowPlainHttp?: boolean }): Promise<WriteOutcome> {
   if (!isProjectPath(o.projectPath)) return { ok: false, sent: false, message: "GitLab 프로젝트 경로 모양을 확인하세요" };
-  // 종료 신호를 요청 전에 직접 본다 — request 의 ABORTED 는 보내기 전·중을 가리지 못한다(Codex r2).
+  // 종료 신호를 요청 전에 직접 본다 - request 의 ABORTED 는 보내기 전·중을 가리지 못한다(Codex r2).
   if (workSignal()?.aborted) return { ok: false, sent: false, message: "종료 중이라 GitLab 이슈를 만들지 않았어요" };
   const r = await request(issuesUrl(o.baseUrl, o.projectPath), o.token, { method: "POST", json: { title: o.title, description: o.description }, allowPlainHttp: o.allowPlainHttp });
   // 분명히 안 만들어진 것만 failed: 평문 http 막힘(보내기 전)·넘김 응답·4xx. 연결 끊김·시간 초과·5xx·201 뒤 본문 끊김은 모름.

@@ -83,7 +83,7 @@ export function apiHarness(src = source, o: { doc?: boolean } = {}) {
     data: unknown; error: Error | null; loading: boolean; refreshing: boolean; reload: () => void;
     readOrder?: number; readAt?: number; attemptAt?: number; recheck: () => void; reading?: boolean; slow?: boolean;
   };
-  /** 훅 하나 — 같은 모듈(나눠 쓰기 상태)을 쓴다. */
+  /** 훅 하나 - 같은 모듈(나눠 쓰기 상태)을 쓴다. */
   const mount = () => {
     const me = { slots: [] as unknown[], effects: [] as { deps: unknown[]; setup: () => (() => void) | undefined; cleanup?: (() => void) | undefined }[], pending: [] as (() => void)[], slot: 0, effect: 0 };
     return {

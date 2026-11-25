@@ -1,4 +1,4 @@
-// 결정 카드 — 검사 영수증·AI 리뷰·신선도로 그때그때 만드는 한 장짜리 화면. 같은 정보가 늘 같은 순서로 나온다:
+// 결정 카드 - 검사 영수증·AI 리뷰·신선도로 그때그때 만드는 한 장짜리 화면. 같은 정보가 늘 같은 순서로 나온다:
 // 해야 할 행동 → 대상·최신성 → 실패·미실행 → AI 지적 → 확인 범위·빈틈 → 결정 효력. 어느 호스트 서비스도 모른다.
 import { createHash } from "node:crypto";
 import { freshnessOf, sameRepo } from "../contract/freshness.ts";
@@ -34,7 +34,7 @@ export type CardView = {
   policy: { source: string; fingerprint: string };
   checks: { state: StatusState; label: string; receiptId: string | null; reasons: string[]; staleReason: string | null; counts: string | null };
   ai: { state: ReviewState | "UNKNOWN"; label: string; reviewId: string | null; total: number; requiredOpen: number; staleReason: string | null; reason: string | null; findings: { id: string; required: boolean; text: string }[] };
-  /** 이 변경의 지금 값과 맞는 사람 검토 기록(ORB-252) — 있을 때만 싣는다(없으면 칸이 없어 옛 카드 화면 해시가 그대로다). */
+  /** 이 변경의 지금 값과 맞는 사람 검토 기록(ORB-252) - 있을 때만 싣는다(없으면 칸이 없어 옛 카드 화면 해시가 그대로다). */
   humans?: { verdict: "approve" | "reject"; reviewer: string; checkedScope: string; identityVerified: boolean; at: string }[];
   checkedScope: string[];
   gaps: string[];
@@ -52,7 +52,7 @@ const OPTIONS: readonly CardOption[] = [
 const clean = (s: string, max = 240): string => s.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").trim().slice(0, max);
 const short = (s: string): string => s.slice(0, 12);
 
-/** 화면 해시 — 사람이 본 화면의 지문. head 커밋은 빼서(amend) 같은 내용이면 같은 해시다. */
+/** 화면 해시 - 사람이 본 화면의 지문. head 커밋은 빼서(amend) 같은 내용이면 같은 해시다. */
 export function viewHash(view: CardView): string {
   return `sha256:${createHash("sha256").update(JSON.stringify({ ...view, head: "" })).digest("hex")}`;
 }
@@ -86,7 +86,7 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
   if (!policyUnchanged(home, ctx.repo.rootCommit, contract)) return { ok: false, code: "BAD_POLICY", message: "카드를 준비하는 동안 고정 정책이 바뀌었어요 - 다시 확인해 주세요" }; // GUARD:orb79-card-policy
 
   const receipts = loadReceipts(ctx.store);
-  // 머지 게이트와 같은 출처 — 이 변경(changeId)의 영수증만 본다. 저장소의 다른 변경이 같은 tree 를 검사했어도 이 변경의 검사로 치지 않는다(ORB-290 S59·S35).
+  // 머지 게이트와 같은 출처 - 이 변경(changeId)의 영수증만 본다. 저장소의 다른 변경이 같은 tree 를 검사했어도 이 변경의 검사로 치지 않는다(ORB-290 S59·S35).
   const checks = statusOf(receipts.receipts.filter((r) => r.changeId === changeId), current);
   const receipt = checks.receiptId === null ? undefined : receipts.receipts.find((r) => r.id === checks.receiptId);
   const counts = receipt === undefined || receipt.report.counts === "unknown" ? null : `테스트 ${receipt.report.counts.run}개 중 통과 ${receipt.report.counts.passed} · 실패 ${receipt.report.counts.failed} · 건너뜀 ${receipt.report.counts.skipped}`;
@@ -94,7 +94,7 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
 
   const reviews = loadReviews(ctx.store);
   const changeReviews = reviews.reviews.filter((r) => r.changeId === changeId && sameRepo(r.subject.repo, ctx.repo)); // GUARD:orb149-change
-  // 사람이 "고쳤음·수용" 으로 처리한 지적은 머지 게이트처럼 겹쳐 본다 — 게이트는 처리됐다는데 카드는 열려 있다고 하지 않게.
+  // 사람이 "고쳤음·수용" 으로 처리한 지적은 머지 게이트처럼 겹쳐 본다 - 게이트는 처리됐다는데 카드는 열려 있다고 하지 않게.
   const resolutions = loadResolutions(ctx.store);
   let aiView: CardView["ai"] = { state: "UNKNOWN", label: "[알 수 없음]", reviewId: null, total: 0, requiredOpen: 0, staleReason: null, reason: "에이전트 설정을 읽지 못해 AI 리뷰 상태를 알 수 없다", findings: [] };
   let otherOpen: ReturnType<typeof otherProfileOpenFindings> = [];
@@ -103,10 +103,10 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
     const choice = chooseReviewProfile(agents, agentName, changeReviews);
     if (choice.profile !== undefined) {
       const cur = currentForDiff(ctx, choice.profile, diff); // GUARD:orb149-cur
-      // 머지 게이트·CLI 와 같은 기준 — 맞는 리뷰 전부에 사람의 처리(고쳤음·수용)를 겹쳐 센다. 앞선 필수 지적을 깨끗한 새 리뷰가 가리지 못하고, 처리한 지적을 열림으로 세지 않는다.
+      // 머지 게이트·CLI 와 같은 기준 - 맞는 리뷰 전부에 사람의 처리(고쳤음·수용)를 겹쳐 센다. 앞선 필수 지적을 깨끗한 새 리뷰가 가리지 못하고, 처리한 지적을 열림으로 세지 않는다.
       const resolved = withResolutions(changeReviews, resolutions.items);
       otherOpen = otherProfileOpenFindings(agents, choice.name, resolved, cur);
-      // 이 변경의 리뷰만 — 다른 변경의 리뷰를 '오래됨'으로 빌려 보이지 않고 머지 게이트처럼 '미실행'(ORB-301 — 카드와 게이트가 엇갈리지 않게).
+      // 이 변경의 리뷰만 - 다른 변경의 리뷰를 '오래됨'으로 빌려 보이지 않고 머지 게이트처럼 '미실행'(ORB-301 - 카드와 게이트가 엇갈리지 않게).
       const s = liveReviewStatusOf(withResolutions(changeReviews, resolutions.items), cur);
       aiView = {
         state: s.state,
@@ -116,26 +116,26 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
         requiredOpen: s.findings.requiredOpen,
         staleReason: s.staleReason,
         reason: s.reason === null ? null : clean(s.reason),
-        // 지적 글은 저장된 원문 상한까지 그대로 — 화면이 세 줄로 접고 「전체 보기」로 펼친다(ORB-248, 240자에서 낱말 중간이 끊기던 문제).
+        // 지적 글은 저장된 원문 상한까지 그대로 - 화면이 세 줄로 접고 「전체 보기」로 펼친다(ORB-248, 240자에서 낱말 중간이 끊기던 문제).
         findings: s.live
           .slice(0, 10)
           .map((f) => ({ id: f.id, required: f.required, text: `${clean(f.text, MAX_FINDING_TEXT)}${f.resolution === null ? "" : ` (사람이 '${f.resolution.kind === "fixed" ? "고쳤음" : "수용"}'으로 처리)`}` })),
       };
     }
   } catch {
-    // 위 기본값(알 수 없음)을 그대로 쓴다 — 빈틈으로 보인다.
+    // 위 기본값(알 수 없음)을 그대로 쓴다 - 빈틈으로 보인다.
   }
 
-  // 사람 검토 기록 — 머지 게이트와 같은 기준(계약 judge): 이 변경·같은 저장소·지금 값과 맞는 것만. 승인 검토는 이 변경의 검사 영수증을 가리킬 때만
-  // AI 리뷰를 대신하고, 거절 검토는 같은 사람의 더 늦은 신원 확인된 승인 검토가 없으면 막는다. 승인(머지 허용)은 아니다 — 승인은 이 카드의 적용된 답뿐이다.
+  // 사람 검토 기록 - 머지 게이트와 같은 기준(계약 judge): 이 변경·같은 저장소·지금 값과 맞는 것만. 승인 검토는 이 변경의 검사 영수증을 가리킬 때만
+  // AI 리뷰를 대신하고, 거절 검토는 같은 사람의 더 늦은 신원 확인된 승인 검토가 없으면 막는다. 승인(머지 허용)은 아니다 - 승인은 이 카드의 적용된 답뿐이다.
   const humans = loadHumanReviews(ctx.store);
   const changeCheckIds = new Set(receipts.receipts.filter((r) => r.changeId === changeId).map((r) => r.id));
   const liveHumans = humans.reviews
     .filter((h) => h.changeId === changeId && sameRepo(h.subject.repo, ctx.repo) && freshnessOf(h, current).fresh)
     .sort((a, b) => (a.at < b.at ? 1 : -1));
-  // 리뷰를 한 기록: 이 변경의 검사 영수증을 가리키는 검토(승인·거절 모두 — 계약 judge 의 reviewHumans).
+  // 리뷰를 한 기록: 이 변경의 검사 영수증을 가리키는 검토(승인·거절 모두 - 계약 judge 의 reviewHumans).
   const humanReviewed = liveHumans.filter((h) => h.checkReceiptIds.length > 0 && h.checkReceiptIds.every((id) => changeCheckIds.has(id)));
-  // 거절은 같은 사람의 더 늦은 신원 확인 **승인 검토**로만 뒤집힌 것으로 본다. 이 카드 자신의 답은 보지 않는다 —
+  // 거절은 같은 사람의 더 늦은 신원 확인 **승인 검토**로만 뒤집힌 것으로 본다. 이 카드 자신의 답은 보지 않는다 -
   // 카드 화면이 제 답에 기대면 새 버전 발급이 화면 해시를 바꿔 방금 받은 카드가 '근거가 바뀌었어요' 가 된다(순환). 이미 답한 카드의 추천은 화면이 숨긴다.
   const overturned = (h: (typeof liveHumans)[number]) =>
     humanReviewed.some((a) => a.verdict === "approve" && a.reviewer.name === h.reviewer.name && a.reviewer.identityVerified === true && Date.parse(a.at) > Date.parse(h.at));
@@ -162,7 +162,7 @@ function assessPrepared(ctx: RepoContext, home: string, contract: Policy, change
       gaps.push(`검사 영수증이 오래됐다(${checks.staleReason ?? "?"}) — 'orbit check run' 을 다시 해야 한다`);
       break;
   }
-  // AI 리뷰 빈틈은 사람 검토 기록(신원 확인됨)이 리뷰를 대신하면 비운다 — 게이트도 그때는 리뷰를 요구하지 않는다.
+  // AI 리뷰 빈틈은 사람 검토 기록(신원 확인됨)이 리뷰를 대신하면 비운다 - 게이트도 그때는 리뷰를 요구하지 않는다.
   if (humanReviewed.length > 0 && !humanVerified && aiView.state !== "NO_FINDINGS" && aiView.state !== "FINDINGS") gaps.push("사람 검토 기록의 신원이 확인되지 않았어요 — 리뷰로 쓸 수 없어요");
   if (!humanVerified) switch (aiView.state) {
     case "NOT_RUN":
@@ -230,15 +230,15 @@ export function renderCard(view: CardView, p: CardProgress): string {
   L.push("1) 해야 할 행동");
   L.push(`   ${view.question}`);
   L.push(`   선택: ${view.options.map((o) => `${o.answer}(${o.label})`).join(" · ")}`);
-  L.push(`   추천(규칙 기반): ${view.recommend.answer} — ${view.recommend.reason}`);
+  L.push(`   추천(규칙 기반): ${view.recommend.answer} - ${view.recommend.reason}`);
   L.push("2) 대상·최신성");
   L.push(`   저장소 ${view.repo} · base ${short(view.base)} → head ${short(view.head)} · tree ${short(view.tree)} · ${freshLabel}`);
   L.push(`   정책 ${view.policy.source === "user-pinned" ? "내가 고정한 정책" : "base 커밋의 정책"} (${view.policy.fingerprint.slice(0, 19)})`);
   L.push("3) 실패·미실행");
-  L.push(`   검사 ${view.checks.label}${view.checks.reasons.length > 0 ? ` — ${view.checks.reasons.join(", ")}` : ""}${view.checks.staleReason !== null ? ` — 오래된 이유 ${view.checks.staleReason}` : ""}`);
+  L.push(`   검사 ${view.checks.label}${view.checks.reasons.length > 0 ? ` - ${view.checks.reasons.join(", ")}` : ""}${view.checks.staleReason !== null ? ` - 오래된 이유 ${view.checks.staleReason}` : ""}`);
   if (view.checks.counts !== null) L.push(`   ${view.checks.counts}`);
   L.push("4) AI 지적");
-  L.push(`   ${view.ai.label}${view.ai.state === "NO_FINDINGS" ? " — 지적 없음은 승인이나 통과가 아닙니다" : ""}${view.ai.reason !== null ? ` — ${view.ai.reason}` : ""}${view.ai.staleReason !== null ? ` — 오래된 이유 ${view.ai.staleReason}` : ""}`);
+  L.push(`   ${view.ai.label}${view.ai.state === "NO_FINDINGS" ? " - 지적 없음은 승인이나 통과가 아닙니다" : ""}${view.ai.reason !== null ? ` - ${view.ai.reason}` : ""}${view.ai.staleReason !== null ? ` - 오래된 이유 ${view.ai.staleReason}` : ""}`);
   if (view.ai.total > 0) L.push(`   지적 ${view.ai.total}개 (필수 ${view.ai.requiredOpen}개 열림)`);
   for (const f of view.ai.findings) L.push(`   - ${f.id} ${f.required ? "[필수]" : "[제안]"} ${f.text}`);
   for (const h of view.humans ?? []) L.push(`   사람 검토: ${h.verdict === "approve" ? "검토함" : "거절"} · ${h.reviewer}(신원 ${h.identityVerified ? "확인됨" : "확인 안 됨"}) · ${h.checkedScope} · ${h.at}`);
@@ -250,10 +250,10 @@ export function renderCard(view: CardView, p: CardProgress): string {
     for (const g of view.gaps) L.push(`   - ${g}`);
   }
   L.push("6) 결정 효력");
-  for (const o of view.options) L.push(`   ${o.answer} — ${o.effect}`);
+  for (const o of view.options) L.push(`   ${o.answer} - ${o.effect}`);
   L.push("진행 상황 (접수와 적용은 따로 기록됩니다)");
   L.push(`   접수: ${p.answer === null ? "아직 없음" : `${p.answer.answer} · ${p.answer.by.name}(신원 ${p.answer.by.identityVerified === true ? "확인됨" : "확인 안 됨"}) · ${p.answer.channel} · ${p.answer.at}`}`);
   L.push(`   적용: ${p.applied === null ? "아직 안 됨" : `적용됨 · ${p.applied.at}`}`);
-  if (p.expiredReason !== null) L.push(`   만료: ${p.expiredReason} — 새 버전을 발급받아 다시 정하세요`);
+  if (p.expiredReason !== null) L.push(`   만료: ${p.expiredReason} - 새 버전을 발급받아 다시 정하세요`);
   return L.join("\n");
 }

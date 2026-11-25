@@ -1,10 +1,10 @@
-// 스킬 만들기 대화의 표지·문구(ORB-264) — 순수 함수.
+// 스킬 만들기 대화의 표지·문구(ORB-264) - 순수 함수.
 import { heldToast, splitCode } from "./plain.ts";
 
 export type ChatRow = { role: string; text: string; rejected?: boolean; stopped?: boolean };
 export type TurnReply = { status: string; reason?: string };
 
-/** ORB-264 전에는 멈춘 턴도 이 글로 '답 거절' 이 됐다 — 옛 줄도 멈춤으로 읽는다. */
+/** ORB-264 전에는 멈춘 턴도 이 글로 '답 거절' 이 됐다 - 옛 줄도 멈춤으로 읽는다. */
 const OLD_STOP = "사람 또는 데몬이 중단했다";
 export function chatTag(m: ChatRow): string {
   if (m.stopped || (m.rejected && m.text === OLD_STOP)) return " · 멈춤";
@@ -14,21 +14,21 @@ export function chatText(m: ChatRow): string {
   return m.rejected && m.text === OLD_STOP ? "멈췄어요" : m.text;
 }
 
-/** 보내기 뒤 알림 — 멈춘 턴은 경고가 아니고 보낸 글은 입력 칸에 남는다. */
+/** 보내기 뒤 알림 - 멈춘 턴은 경고가 아니고 보낸 글은 입력 칸에 남는다. */
 export function turnToast(r: TurnReply): string | { text: string; tone: "info" | "warn" } {
   if (r.status === "done") return "답을 받았어요";
   if (r.status === "cancelled") return { text: "멈췄어요 - 보낸 글은 입력 칸에 남겨 뒀어요", tone: "info" };
   return { text: r.reason ?? "답을 받지 못했어요", tone: "warn" };
 }
-/** 보낸 글을 비울지 — 멈춘 턴이면 다시 보낼 수 있게 남긴다. */
+/** 보낸 글을 비울지 - 멈춘 턴이면 다시 보낼 수 있게 남긴다. */
 export const keepMessage = (r: TurnReply): boolean => r.status === "cancelled";
 
-/** '만드는 중' 목록 줄 이름 — 서버가 준 스킬 이름·첫 말, 없으면 아직 말하지 않은 대화. */
+/** '만드는 중' 목록 줄 이름 - 서버가 준 스킬 이름·첫 말, 없으면 아직 말하지 않은 대화. */
 export function draftLabel(d: { title?: string | null }): string {
   return d.title?.trim() ? d.title : "아직 말하지 않은 대화";
 }
 
-/** 질문 카드에 답한 뒤에도 질문과 고른 답을 기록에 남긴다 — 고른 답은 바로 다음 사람 말. */
+/** 질문 카드에 답한 뒤에도 질문과 고른 답을 기록에 남긴다 - 고른 답은 바로 다음 사람 말. */
 export function answeredLabel(chat: readonly ChatRow[], i: number): string | null {
   const next = chat[i + 1];
   return next?.role === "human" ? next.text : null;
@@ -45,7 +45,7 @@ export function busyNote(busy: string | null): string | null {
 }
 
 type CellLike = { status: string; reason?: string };
-/** 시험 칸이 모두 같은 이유로 막혔으면 그 이유 하나(ORB-314 K-49) — 칸마다 되풀이하지 않고 한 번만 보인다. 하나라도 다르면 null. */
+/** 시험 칸이 모두 같은 이유로 막혔으면 그 이유 하나(ORB-314 K-49) - 칸마다 되풀이하지 않고 한 번만 보인다. 하나라도 다르면 null. */
 export function sharedHeldReason(cells: readonly CellLike[] | null | undefined): string | null {
   const all = cells ?? [];
   const first = all[0]?.reason;
@@ -53,22 +53,22 @@ export function sharedHeldReason(cells: readonly CellLike[] | null | undefined):
   return first;
 }
 
-/** 「시험 돌리기」 뒤 알림 — 모두 같은 이유로 막혔으면 끝났다고 하지 않고 막힘 한 장(코드는 떼고 다음 길), 아니면 끝남. */
+/** 「시험 돌리기」 뒤 알림 - 모두 같은 이유로 막혔으면 끝났다고 하지 않고 막힘 한 장(코드는 떼고 다음 길), 아니면 끝남. */
 export function testToast(r: { cells?: readonly CellLike[] } | null | undefined): string | ReturnType<typeof heldToast> {
   const shared = sharedHeldReason(r?.cells);
   return shared === null ? "시험이 끝났어요 - 각 칸의 상태와 채점을 확인하세요" : heldToast(shared, "시험을 시작하지 못했어요");
 }
 
-/** 지난 시험이 모두 멈춤으로 막혔는데 지금은 풀렸을 때의 말 — 지금 일처럼 '중이에요'라고 하지 않는다(ORB-324). */
+/** 지난 시험이 모두 멈춤으로 막혔는데 지금은 풀렸을 때의 말 - 지금 일처럼 '중이에요'라고 하지 않는다(ORB-324). */
 export const TEST_ESTOP_LIFTED = "그때 모두 멈춤 중이라 시험을 시작하지 않았어요 - 지금은 풀렸으니 다시 시험할 수 있어요.";
 /**
  * 시험 칸의 막힌 이유 → 보일 글·코드·풀러 가는 길을 보일지. 모두 멈춤으로 막힌 지난 시험인데 지금 풀렸으면(estopNow === false) 지난 일로 말하고 길은 없앤다.
- * 지금 상태를 모르면(옛 서버 — undefined) 예전처럼 저장된 이유 그대로.
+ * 지금 상태를 모르면(옛 서버 - undefined) 예전처럼 저장된 이유 그대로.
  */
 export function heldReasonView(reason: string, estopNow: boolean | undefined, canLift = true): { code: string | null; text: string; steps: boolean } {
   const { code, text } = splitCode(reason);
   if (code === "ESTOP" && estopNow === false) return { code, text: TEST_ESTOP_LIFTED, steps: false }; // GUARD:orb324-test-estop-lifted
-  // 모두 멈춤은 전체 owner 만 푼다 — 풀 수 없는 사람에겐 '풀기' 길을 보이지 않는다. 길을 보이면 문장 끝 '(하트비트에서 풀 수 있어요)'는 같은 말 두 번이라 뗀다(ORB-324 댓글 2)
+  // 모두 멈춤은 전체 owner 만 푼다 - 풀 수 없는 사람에겐 '풀기' 길을 보이지 않는다. 길을 보이면 문장 끝 '(하트비트에서 풀 수 있어요)'는 같은 말 두 번이라 뗀다(ORB-324 댓글 2)
   if (code === "ESTOP") return canLift ? { code, text: text.replace(/\s*\(하트비트에서 풀 수 있어요\)/, ""), steps: true } : { code, text, steps: false }; // GUARD:orb324-test-estop-once
   return { code, text, steps: true };
 }

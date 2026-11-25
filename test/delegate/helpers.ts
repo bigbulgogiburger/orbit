@@ -1,5 +1,5 @@
-// 위임 시험 도우미 — 임시 git 저장소(정책·TAP 검사 포함)를 승인한 프로젝트·담당 에이전트·일감이 있는 앱을 만든다. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
-// 앱은 데몬 모듈(daemon.ts → 모든 API)을 읽지 않고 표만 만든다 — 다른 기능 모듈의 입장 검사가 끼지 않게(대역은 stubAdmissions 로만).
+// 위임 시험 도우미 - 임시 git 저장소(정책·TAP 검사 포함)를 승인한 프로젝트·담당 에이전트·일감이 있는 앱을 만든다. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 앱은 데몬 모듈(daemon.ts → 모든 API)을 읽지 않고 표만 만든다 - 다른 기능 모듈의 입장 검사가 끼지 않게(대역은 stubAdmissions 로만).
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { ensureApprovals } from "../../src/approvals/approvals.ts";
@@ -20,7 +20,7 @@ import { type WorkItem, createWork } from "../../src/org/work.ts";
 import { commonDir, git } from "../../src/runner/git.ts";
 import { cleanupAll, initRepo, projectFiles, tapScript, tmp } from "../runner/helpers.ts";
 
-/** 시험이 켜고 끄는 막음 — 위임 입장 검사에 끼운다(이름이 다른 레인과 겹치지 않는다). */
+/** 시험이 켜고 끄는 막음 - 위임 입장 검사에 끼운다(이름이 다른 레인과 겹치지 않는다). */
 export const gate: { block: ((r: AdmissionRequest) => boolean) | null } = { block: null };
 
 /** 이 레인이 등록하지 않는 필수 입장 검사만 대역으로 채운다(이미 있으면 그대로). 채운 이름을 돌려준다. */
@@ -82,7 +82,7 @@ export function world(o: WorldOpts = {}): World {
   return { app, home, dir, base, project, agent, work, owner };
 }
 
-/** 시험용 두뇌(fake) — 시나리오별. 시간 제한은 프로필 하한(10초). */
+/** 시험용 두뇌(fake) - 시나리오별. 시간 제한은 프로필 하한(10초). */
 export function fakeBrain(app: App, name: string, scenario: string, options: Record<string, unknown> = {}): string {
   saveBrain(app, { name, kind: "fake", permission: "workspace-write", timeoutSec: 10, inactivitySec: 10, options: { scenario, ...options } }, "test");
   return name;

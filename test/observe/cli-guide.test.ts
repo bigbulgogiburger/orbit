@@ -1,4 +1,4 @@
-// 관측 CLI 안내(ORB-144) — 공식 https 설치 문서·로그인 명령 표, 찾기만 하는 판정(실행·--version 없음), 구조화 코드로만 로그인 필요.
+// 관측 CLI 안내(ORB-144) - 공식 https 설치 문서·로그인 명령 표, 찾기만 하는 판정(실행·--version 없음), 구조화 코드로만 로그인 필요.
 import assert from "node:assert/strict";
 import { copyFileSync, linkSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -11,7 +11,7 @@ import { withoutPath } from "../helpers/env.ts";
 
 after(cleanupAll);
 const win = process.platform === "win32";
-/** 실행되지 않는 가짜 CLI 파일 — 판정이 파일을 찾기만 하는지 보는 용도(실제 aws 등은 건드리지 않는다). */
+/** 실행되지 않는 가짜 CLI 파일 - 판정이 파일을 찾기만 하는지 보는 용도(실제 aws 등은 건드리지 않는다). */
 function fakeCli(dir: string, name: string): string {
   const p = join(dir, name + (win ? ".exe" : ""));
   try { linkSync(process.execPath, p); } catch { copyFileSync(process.execPath, p); }
@@ -115,7 +115,7 @@ test("reject: ncloud·nhncloud·ssh 등 안내 밖의 CLI 는 null(표시 안 �
 
 test("loginFailed 는 ORB-143 의 고정 서명만 보고, CliProblemError 는 늘 HOLD", () => {
   for (const s of ["An error occurred (ExpiredToken)", "Unable to locate credentials", "Please run az login", "AADSTS700082", "gcloud auth login required", "invalid_grant", "credential has expired"]) assert.equal(loginFailed(s), true, s);
-  // aws login (CLI 2.32+) session expiry — botocore LoginRefreshRequired (Codex delta4).
+  // aws login (CLI 2.32+) session expiry - botocore LoginRefreshRequired (Codex delta4).
   assert.equal(loginFailed("Your session has expired or credentials have changed. Please reauthenticate using 'aws login'."), true);
   // AWS SSO token expiry (botocore tokens.py) and SSO session expiry (Codex delta8).
   assert.equal(loginFailed("Error when retrieving token from sso: Token has expired and refresh failed"), true);

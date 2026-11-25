@@ -1,4 +1,4 @@
-// ORB-196 R2 — POST /api/brains 의 createOnly: 같은 이름이 있으면 서버가 409 로 거절하고 기존 두뇌를 한 글자도 바꾸지 않는다.
+// ORB-196 R2 - POST /api/brains 의 createOnly: 같은 이름이 있으면 서버가 409 로 거절하고 기존 두뇌를 한 글자도 바꾸지 않는다.
 // 막혀야 하는 것: 화면이 이름 중복을 확인(GET)한 뒤 만들기(POST) 전에 다른 창이 같은 이름을 만든 경우, 첫 세팅의 "이걸로 연결"이
 // 기존 읽기 전용 두뇌를 고치기 권한(workspace-write)으로 덮어쓰는 것. 막는 것은 서버다(화면 미리 읽기는 안내용).
 import assert from "node:assert/strict";
@@ -29,7 +29,7 @@ const READ_ONLY = { name: "claude", kind: "claude-code", label: "읽기만", mod
 const plan = connectBody("claude-code", [], { brains: [] });
 if (!("body" in plan)) throw new Error("첫 세팅 본문을 만들지 못했다");
 const FIRST_SETUP = plan.body;
-// 시험 앱에는 미리 넣은 두뇌들이 있다 — 이 시험이 다루는 이름(claude)의 행만 본다.
+// 시험 앱에는 미리 넣은 두뇌들이 있다 - 이 시험이 다루는 이름(claude)의 행만 본다.
 const rowsOf = (app: ReturnType<typeof memApp>) => all<Record<string, unknown>>(app.db, "SELECT * FROM brains WHERE name = 'claude'");
 const auditOf = (app: ReturnType<typeof memApp>) => all<Record<string, unknown>>(app.db, "SELECT * FROM audit WHERE action LIKE 'brain.%' AND subject = 'claude' ORDER BY id");
 
@@ -127,7 +127,7 @@ test("ORB-196-R3: createOnly 성공 길도 시크릿 저장소 호출 0번 - 키
 
 // ── R4: 원자적 만들기 "전에" 그 이름을 읽는 길이 생기면 실패하는 회귀 시험 ──
 // a 의 DB 를 시험 안에서만 얇게 감싼다: 트랜잭션 밖에서 brains 표를 읽는 문장이 **다 읽은 직후**(첫 한 번) 다른 연결 b 가 같은 이름의
-// vault-key 행을 동기적으로 넣는다(키는 미리 금고에 넣어 둔다 — 금고 쓰기는 비동기라 행만 그 순간에). 다른 프로세스가 사전 검사와 기존 행 조회 사이에
+// vault-key 행을 동기적으로 넣는다(키는 미리 금고에 넣어 둔다 - 금고 쓰기는 비동기라 행만 그 순간에). 다른 프로세스가 사전 검사와 기존 행 조회 사이에
 // 끼어든 상태를 그대로 만든다. R2 흐름(사전 검사 → before → eraseKey)이면 before 가 그 행을 보고 그 키를 지운다.
 // 지금 코드는 createOnly 에서 트랜잭션 밖 brains 읽기가 없다 → 끼어들기가 일어나지 않고 그대로 만들어지며 금고 호출은 0번이다.
 function interposeAfterFirstOutsideRead(db: ReturnType<typeof openDb>, onRead: () => void) {

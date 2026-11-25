@@ -1,4 +1,4 @@
-// 시드 공통 도구 — CLI 래퍼(orbit.mjs)와 브라우저 드라이버(web.mjs api)를 자식 프로세스로 부른다.
+// 시드 공통 도구 - CLI 래퍼(orbit.mjs)와 브라우저 드라이버(web.mjs api)를 자식 프로세스로 부른다.
 // 로그인 링크·쿠키는 다루지 않는다(로그인은 중계 주소로, API 는 로그인한 브라우저 세션 안에서).
 import { BIN, ROOT, brokerLogin, homeDir, workFile } from "./lib.mjs";
 import { execFileSync, spawnSync } from "node:child_process";

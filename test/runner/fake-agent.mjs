@@ -1,5 +1,5 @@
 // 테스트용 가짜 AI 리뷰 에이전트(테스트 파일이 아니라서 돌지 않는다).
-// 사용: node fake-agent.mjs <모드> [인자] <첫 마디>   — prompt.md 는 cwd 에서 읽고, 답은 stdout 으로 낸다.
+// 사용: node fake-agent.mjs <모드> [인자] <첫 마디>   - prompt.md 는 cwd 에서 읽고, 답은 stdout 으로 낸다.
 import { spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 
@@ -98,7 +98,7 @@ switch (mode) {
     writeFileSync(arg, "ran");
     out([{ required: true, text: "첫 실행의 지적" }]);
     break;
-  case "raw": // 인자 경로의 파일을 글자 그대로 stdout 에 낸다(구조화 출력 실측 표본과 그 변형 — helpers.ts writeStructuredAgent)
+  case "raw": // 인자 경로의 파일을 글자 그대로 stdout 에 낸다(구조화 출력 실측 표본과 그 변형 - helpers.ts writeStructuredAgent)
     process.stdout.write(readFileSync(arg, "utf8"));
     break;
   case "orphan": { // stdout·stderr 파이프를 쥔 자식을 남기고 먼저 끝난다(20초 뒤 자식도 끝난다)

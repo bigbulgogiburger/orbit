@@ -1,4 +1,4 @@
-// ORB-244 권한별 단추 — 화면의 공통 판단(ui/src/lib/permissions.ts)이 서버 규칙(viewer 막기·mustOwner·mustApprove·mustManage)과 같은 표인지,
+// ORB-244 권한별 버튼 - 화면의 공통 판단(ui/src/lib/permissions.ts)이 서버 규칙(viewer 막기·mustOwner·mustApprove·mustManage)과 같은 표인지,
 // 입구들(위 막대·⌘K·만들기 창·각 화면)이 그 판단 하나를 쓰는지, 서버가 화면에 필요한 값(myRoles·answerBy)을 주고 403 은 그대로인지.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -99,7 +99,7 @@ test("ORB-244 같은 판단: 위 막대·⌘K·홈 피드·프로젝트·조직�
   for (const w of ["work", "repo", "project", "agent", "goal", "brain", "person"]) assert.match(ui("components/command-palette.tsx"), new RegExp(`\\{can\\("${w}"\\) && \\(`), w);
   const home = ui("pages/home.tsx");
   assert.match(home, /permit\.canCreate\("repo"\) \?/);
-  // 에이전트 빈 상태(ORB-247 AgentEmpty 와 합침): 만들 수 없으면 단추 대신 이유 한 줄 — 홈·프로젝트 상세·조직도
+  // 에이전트 빈 상태(ORB-247 AgentEmpty 와 합침): 만들 수 없으면 버튼 대신 이유 한 줄 - 홈·프로젝트 상세·조직도
   assert.match(home, /const agentWhy = permit\.whyCreate\("agent"\);[\s\S]*<HomeAgentEmpty brains=\{brains\} why=\{agentWhy\} \/>/);
   assert.match(ui("pages/projects.tsx"), /!lead \? <Button[^>]*disabled=\{manageWhy !== null\}[^>]*onClick=\{\(\) => openCreate\("agent", \{ projectId: p\.id \}\)\}/);
   assert.match(ui("pages/org.tsx"), /<AgentEmpty compact=\{false\} why=\{agentWhy === null \? null : ""\}/);
@@ -111,7 +111,7 @@ test("ORB-244 같은 판단: 위 막대·⌘K·홈 피드·프로젝트·조직�
   assert.match(dlg, /\.\.\.\(owner \? \[\["", "새 프로젝트로 만들기"\]/);
 });
 
-test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변경·모델·승인·머지·배포", () => {
+test("ORB-244 화면: 꺼진 버튼 이유가 눈에 보이는 줄(Why)로 - 변경·모델·승인·머지·배포", () => {
   const repo = ui("pages/repo.tsx");
   assert.match(repo, /const why = viewer \? WHY_VIEWER_ACTION : decideWhy\(/);
   assert.match(repo, /meta=\{viewer && <Why why=\{WHY_VIEWER\} \/>\}/);
@@ -120,7 +120,7 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   assert.match(gate, /disabled=\{scope\.trim\(\) === "" \|\| why !== null \|\| \(v === "approve" && approveWhy !== null\)\}/, "사람 검토 기록");
   assert.match(gate, /\{why === null && !decisionHere && \(\s+<ActionButton\n\s+className="rounded-md px-6"\n\s+disabled=\{!mergeReady\}/, "merge");
   assert.match(gate, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, false, settling\);/);
-  // 묶음 B2: 권한 이유(why)가 없으면 ORB-253 의 판정 보류 이유 줄(merge-off)을 보인다 — 어느 쪽이든 눈에 보이는 줄
+  // 묶음 B2: 권한 이유(why)가 없으면 ORB-253 의 판정 보류 이유 줄(merge-off)을 보인다 - 어느 쪽이든 눈에 보이는 줄
   assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!mergeReady && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{merging \? MERGING_TEXT : mergeInProgress \? MERGE_IN_PROGRESS_TEXT : settling \? "[^"]+" : gate.refreshing \? "[^"]+" : nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "merge 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
   const brains = ui("pages/brains.tsx");
   assert.match(brains, /disabled=\{unsupported \|\| probeWhy !== null\}/, "연결 확인");
@@ -135,7 +135,7 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   assert.match(one, /<\/Button>\s*\)\}\s*<Why id=\{reasonId\} why=\{activeReason\} className="text-sm text-foreground" \/>/);
   const org = ui("pages/org.tsx");
   assert.match(org, /!q\.data\.canManageLook \? \(\n\s+<Why /, "멈추기·은퇴는 관리 권한 없으면 숨김 + 이유");
-  // 이미 배포된(또는 기록을 못 읽는) 카드에 요청 단추를 그리지 않는다
+  // 이미 배포된(또는 기록을 못 읽는) 카드에 요청 버튼을 그리지 않는다
   const deploy = ui("components/deploy.tsx");
   const da = deploy.slice(deploy.indexOf("export function DeployApproval"));
   assert.ok(da.indexOf("d?<DeploymentStatus") < da.indexOf("승인한 배포 요청"));
@@ -143,7 +143,7 @@ test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변
   assert.match(da, /:q\.data===undefined\?<p/);
   assert.match(da, /:a\.canApply!==true\?<Why/);
   assert.match(da, /:q\.error\?<ErrorState error=\{q\.error\} onRetry=\{q\.reload\}\/>/, "기록 읽기 실패가 '읽는 중'에 멈춘다(Codex R1)");
-  // 설명해서 만들기(기본 경로)도 같은 판단 — 관리하는 프로젝트만, 없음(전사)은 전체 owner 만(Codex R1)
+  // 설명해서 만들기(기본 경로)도 같은 판단 - 관리하는 프로젝트만, 없음(전사)은 전체 owner 만(Codex R1)
   const builder = ui("components/agent-builder.tsx");
   assert.match(builder, /new Set\(usePermit\(\)\.projectsFor\("manage"\)\)/);
   assert.match(builder, /\{owner && <NativeSelectOption value="">없음\(전사\)<\/NativeSelectOption>\}/);

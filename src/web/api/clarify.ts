@@ -1,8 +1,8 @@
 // 되묻기 대화 API(ORB-197·198).
 // 에이전트 만들기 대화(purpose agent): 모든 길은 그 프로젝트를 관리하는 사람(canManageProject, 프로젝트 없는 대화는 전체 owner)만.
-// 일감 대화(purpose work, ORB-198): 시작·턴·초안·닫기·맡기기는 그 프로젝트의 결정 권한(canApprove — 일감 만들기·맡기기와 같은 권한), 읽기는 로그인한 사람 누구나(viewer 는 읽기만).
-// 질문 수·예산 1번을 맡은 run·점유는 서버만 정한다 — 요청 본문의 asked·charged_run·counts_run 같은 값은 읽지 않는다.
-// 맡기기(commit)는 이 층에만 있다 — src/clarify/ 는 createWork·beginDelegate 를 import 하지 않는다(모듈 경계). 여기서 기존 길을 같은 권한 검사·같은 규칙으로 부른다.
+// 일감 대화(purpose work, ORB-198): 시작·턴·초안·닫기·맡기기는 그 프로젝트의 결정 권한(canApprove - 일감 만들기·맡기기와 같은 권한), 읽기는 로그인한 사람 누구나(viewer 는 읽기만).
+// 질문 수·예산 1번을 맡은 run·점유는 서버만 정한다 - 요청 본문의 asked·charged_run·counts_run 같은 값은 읽지 않는다.
+// 맡기기(commit)는 이 층에만 있다 - src/clarify/ 는 createWork·beginDelegate 를 import 하지 않는다(모듈 경계). 여기서 기존 길을 같은 권한 검사·같은 규칙으로 부른다.
 import { exportNewWork } from "../../core/hooks.ts";
 import type { App } from "../../core/app.ts";
 import { audit } from "../../core/audit.ts";
@@ -25,7 +25,7 @@ function mustManage(app: App, person: Person, projectId: string | null): void {
 function mustApprove(app: App, person: Person, projectId: string | null): void {
   if (!canApprove(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 결정 권한이 없어요`);
 }
-/** 대화를 바꾸는 길의 권한 — 목적마다 다르다. */
+/** 대화를 바꾸는 길의 권한 - 목적마다 다르다. */
 const mustChange = (app: App, person: Person, s: Session): void => (s.purpose === "work" ? mustApprove(app, person, s.projectId) : mustManage(app, person, s.projectId));
 const optProject = (v: unknown): string | null => (v === undefined || v === null || v === "" ? null : idOf(v, "프로젝트"));
 const sessionFor = (app: App, person: Person, id: unknown) => {
@@ -37,14 +37,14 @@ const sessionFor = (app: App, person: Person, id: unknown) => {
 route("GET", "/api/clarify", ({ app, query, person }) => {
   const purpose = query.get("purpose") ?? "agent";
   if (purpose === "work") {
-    // 일감 대화 목록 — 에이전트 또는 일감 하나로 좁힌다(읽기 전용, 로그인한 사람 누구나).
+    // 일감 대화 목록 - 에이전트 또는 일감 하나로 좁힌다(읽기 전용, 로그인한 사람 누구나).
     const agentId = query.get("agentId");
     const workItemId = query.get("workItemId");
     const refinement = query.get("refinement");
     if (refinement !== null && refinement !== "0" && refinement !== "1") throw new OrbitError("BAD_INPUT", "refinement 는 0 또는 1로 골라 주세요");
     if (agentId === null && workItemId === null) throw new OrbitError("BAD_INPUT", "agentId 나 workItemId 를 주세요");
     const sessions = listSessions(app, { purpose, ...(agentId !== null ? { agentId: idOf(agentId, "에이전트") } : {}), ...(workItemId !== null ? { workItemId: idOf(workItemId, "이슈") } : {}), ...(refinement !== null ? { refinement: refinement === "1" } : {}) }).map((s) => viewOf(app, s));
-    // 화면이 입력·[맡기기]를 보일지 — 서버가 다시 검사한다(이 값은 표시용).
+    // 화면이 입력·[맡기기]를 보일지 - 서버가 다시 검사한다(이 값은 표시용).
     let canChat = false;
     if (agentId !== null) { try { canChat = canApprove(app, person.id, getAgent(app, idOf(agentId, "에이전트")).projectId); } catch { canChat = false; } }
     if (workItemId !== null) canChat = canApprove(app, person.id, getWork(app, idOf(workItemId, "이슈")).projectId);
@@ -117,7 +117,7 @@ route("POST", "/api/clarify/:id/apply", ({ app, params, body, person, actor }) =
 });
 
 /**
- * 맡기기(ORB-198) — 사람이 화면에서 본(고친) 최종 값 {title, body, kind, priority} 로 기존 createWork(담당 = 대화의 에이전트, 출처 local, 만든 사람 = 누른 사람)
+ * 맡기기(ORB-198) - 사람이 화면에서 본(고친) 최종 값 {title, body, kind, priority} 로 기존 createWork(담당 = 대화의 에이전트, 출처 local, 만든 사람 = 누른 사람)
  * → 기존 beginDelegate(웹 맡기기와 같은 권한 검사). 초안 값을 서버가 몰래 쓰지 않는다. 대화는 drafted 일 때만, 한 번만(점유 → saved 연결을 맡기기 전에 적는다).
  * 맡기기가 보류·거절이면 일감은 남고 이유를 돌려준다(사람이 일감을 만들고 맡기기를 눌렀을 때와 같은 결과).
  */
@@ -130,14 +130,14 @@ route("POST", "/api/clarify/:id/commit", async ({ app, params, body, person, act
   if (extra.length > 0) throw new OrbitError("BAD_INPUT", `위임에 받지 않는 칸이에요: ${extra.slice(0, 5).join(", ")}`);
   if (s.status !== "drafted") throw new OrbitError("CONFLICT", "초안이 나온 대화만 위임할 수 있어요(이미 맡겼거나 닫혔거나 아직 대화 중)");
   if (s.projectId === null || s.agentId === null) throw new OrbitError("CONFLICT", "에이전트·프로젝트가 없는 대화예요");
-  // 사람 글이라도 비밀은 가린다(대화 글과 같은 규칙) — 일감 본문에 원문 비밀이 남지 않게.
+  // 사람 글이라도 비밀은 가린다(대화 글과 같은 규칙) - 일감 본문에 원문 비밀이 남지 않게.
   const title = humanText(body.title, app, 200);
   const text = body.body === undefined || body.body === null || body.body === "" ? "" : humanText(body.body, app, 20_000);
   const owner = claim(app, s.id, "commit", ["drafted"]);
   if (owner === null) throw new OrbitError("CONFLICT", "이 대화는 이미 맡겼거나 지금 다른 요청을 처리 중이에요");
   let workId: string;
   try {
-    // 일감 만들기와 대화 잇기는 한 덩어리 — 잇지 못하면 일감도 남지 않는다(두 번 만들어지는 틈이 없다).
+    // 일감 만들기와 대화 잇기는 한 덩어리 - 잇지 못하면 일감도 남지 않는다(두 번 만들어지는 틈이 없다).
     workId = tx(app.db, () => {
       const w = createWork(app, { projectId: s.projectId!, title, body: text, kind: body.kind, priority: body.priority, assigneeAgentId: s.agentId, source: "local" }, actor);
       if (!linkWork(app, s.id, owner, w.id)) throw new OrbitError("CONFLICT", "대화를 이슈에 연결하지 못했어요");

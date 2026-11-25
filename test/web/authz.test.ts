@@ -1,4 +1,4 @@
-// 변경 API 의 권한 범위 — "viewer 는 못 바꾼다" 만으로는 부족하다. 어느 프로젝트의 권한인지 본다.
+// 변경 API 의 권한 범위 - "viewer 는 못 바꾼다" 만으로는 부족하다. 어느 프로젝트의 권한인지 본다.
 // 프로젝트 설정·저장소 승인·에이전트 = 그 프로젝트 owner(또는 전체 owner), 일감 = 그 프로젝트 owner·approver,
 // 목표 = 전체 owner·approver, 두뇌(실행할 CLI 정의) = 전체 owner. 거절은 403 이고 아무것도 바뀌지 않는다.
 import assert from "node:assert/strict";
@@ -238,7 +238,7 @@ test("ORB-198-authz: 이슈 대화(/api/clarify purpose work)는 그 프로젝�
   for (const [who, cl] of [["viewer", v], ["구성원 아님", b]] as const) {
     assert.equal((await cl.post("/api/clarify", { purpose: "work", agentId, text: "x" })).status, 403, `${who} 대화 시작`);
   }
-  // approver(캐럴)는 시작할 수 있다 — 일감 만들기·맡기기와 같은 권한
+  // approver(캐럴)는 시작할 수 있다 - 일감 만들기·맡기기와 같은 권한
   const started = await c.post("/api/clarify", { purpose: "work", agentId, text: "알파 일" });
   assert.equal(started.status, 200, started.text);
   const id = (started.json as { session: { id: string; status: string } }).session.id;

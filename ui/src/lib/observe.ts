@@ -1,4 +1,4 @@
-// 관측 화면의 표지·문구 판정(ORB-259) — 순수 함수. 상태 원값(skipped·unreadable 등)을 화면에 그대로 내지 않는다.
+// 관측 화면의 표지·문구 판정(ORB-259) - 순수 함수. 상태 원값(skipped·unreadable 등)을 화면에 그대로 내지 않는다.
 import { ago, localStamp } from "./format.ts";
 import type { StateMeta } from "./labels.ts";
 import { heldToast, nextSteps, ro, splitCode, type NextStep } from "./plain.ts";
@@ -7,14 +7,14 @@ import type { Approval } from "./types.ts";
 const STOPPED_TEXT = "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.";
 const storedProblemText = (text: string): string => text === "모두 멈춤(ESTOP) 중이에요 - 하트비트에서 풀 수 있어요" ? STOPPED_TEXT : text;
 
-/** 원천 표지 — '읽었어요' 는 정기 읽기가 한 번이라도 됐을 때만(확인(probe)은 에러를 모으지 않는다). */
+/** 원천 표지 - '읽었어요' 는 정기 읽기가 한 번이라도 됐을 때만(확인(probe)은 에러를 모으지 않는다). */
 export const SOURCE_STATE: Record<string, StateMeta> = {
   ok: { sym: "✓", text: "읽었어요", tone: "ok" },
   catchingUp: { sym: "↻", text: "밀린 로그 따라잡는 중", tone: "info" },
   checked: { sym: "✓", text: "연결 확인됨", tone: "ok" },
   unreadable: { sym: "✕", text: "못 읽음", tone: "warn" },
   stopped: { sym: "⏸", text: "멈춤", tone: "warn" },
-  // 예산 한도로 Orbit 이 읽기를 멈춤(ORB-314 H-17) — 서버는 멀쩡하니 '못 읽음'이 아니다.
+  // 예산 한도로 Orbit 이 읽기를 멈춤(ORB-314 H-17) - 서버는 멀쩡하니 '못 읽음'이 아니다.
   budget: { sym: "⏸", text: "멈춤(예산)", tone: "warn" },
   new: { sym: "·", text: "아직 안 읽음", tone: "muted" },
 };
@@ -24,13 +24,13 @@ export function sourceState(s: { status: string; lastReadAt: string | null; prob
   return s.status === "ok" && !s.lastReadAt ? "checked" : s.status;
 }
 
-/** 원천 경고 칸(ORB-314) — 코드 접두는 떼어 작은 표지로, 막힘 코드면 풀러 가는 길. */
+/** 원천 경고 칸(ORB-314) - 코드 접두는 떼어 작은 표지로, 막힘 코드면 풀러 가는 길. */
 export function sourceProblem(problem: string, projectId: string | null | undefined): { text: string; code: string | null; steps: NextStep[] } {
   const { code, text } = splitCode(problem);
   return { text: storedProblemText(text), code, steps: nextSteps(code, projectId) };
 }
 
-/** 다음 정기 읽기를 사람 말로 — 이미 지났거나 1분 안이면 "곧". */
+/** 다음 정기 읽기를 사람 말로 - 이미 지났거나 1분 안이면 "곧". */
 export function nextReadText(nextReadAt: string | null | undefined, now = Date.now()): string | null {
   if (!nextReadAt) return null;
   const t = Date.parse(nextReadAt);
@@ -43,9 +43,9 @@ export type ProbeReply = { status: string; problem: string | null; nextReadAt?: 
 /** 서버 POST /api/observe/work/:id/diagnose 응답. */
 export type DiagnoseReply = { status: string; data: { summary: string } };
 
-/** 서버에서 찾는 법 — 서비스 이름을 모를 때(#340). */
+/** 서버에서 찾는 법 - 서비스 이름을 모를 때(#340). */
 export const SERVICE_LIST_COMMAND = "systemctl list-units --type=service --state=running";
-/** 로그 읽기 종류별로 서버에서 실제로 도는 명령 모양(서버 src/observe/commands.ts readWords 와 같은 꼴, #340) — 넣은 이름을 채워 보인다. */
+/** 로그 읽기 종류별로 서버에서 실제로 도는 명령 모양(서버 src/observe/commands.ts readWords 와 같은 꼴, #340) - 넣은 이름을 채워 보인다. */
 export function logCommandSample(log: string, target: string, lines: string): string {
   const t = target.trim();
   if (log === "journalctl") return `journalctl -u ${t || "<서비스 이름>"} --since <마지막으로 읽은 때> --no-pager --output=json`;
@@ -53,7 +53,7 @@ export function logCommandSample(log: string, target: string, lines: string): st
   return `docker logs --timestamps --since <마지막으로 읽은 때> ${t || "<컨테이너 이름>"}`;
 }
 
-/** '연결 시험' 을 누른 뒤 알림 — 확인은 연결만 보고 에러는 정기 읽기에 모은다. */
+/** '연결 시험' 을 누른 뒤 알림 - 확인은 연결만 보고 에러는 정기 읽기에 모은다. */
 export function probeResult(r: ProbeReply, now = Date.now()): { text: string; tone: "ok" | "warn"; action?: { label: string; run: () => void } } {
   if ("pendingHost" in r && r.pendingHost && !("hostKey" in r && r.hostKey)) {
     return { text: "서버 지문을 대조한 뒤 아래에서 확인하세요", tone: "warn" };
@@ -66,11 +66,11 @@ export function probeResult(r: ProbeReply, now = Date.now()): { text: string; to
   if (r.status === "stopped") return { text: r.problem === null ? STOPPED_TEXT : storedProblemText(r.problem), tone: "warn" };
   // #427 지문 바뀜은 아래 띠가 이유와 다음 길을 말한다 - 결과 줄은 같은 글을 되풀이하지 않는다
   if (r.status === "unreadable" && r.problemNext === "host-changed") return { text: "못 읽음 - 서버 지문이 확인한 값과 달라요. 아래 안내를 봐 주세요", tone: "warn" };
-  // 코드 접두는 떼고, 예산·멈춤이면 풀러 가는 단추(ORB-314 H-17)
+  // 코드 접두는 떼고, 예산·멈춤이면 풀러 가는 버튼(ORB-314 H-17)
   return heldToast(r.problem ?? "이유를 알 수 없어요", "연결을 확인하지 못했어요", " - ");
 }
 
-/** 진단 표지 — 서버 observe_diagnostics 의 상태 넷. */
+/** 진단 표지 - 서버 observe_diagnostics 의 상태 넷. */
 export const DIAG_STATE: Record<string, StateMeta> = {
   running: { sym: "●", text: "진단 중", tone: "info" },
   succeeded: { sym: "✓", text: "끝남", tone: "ok" },
@@ -85,7 +85,7 @@ export type { NextStep };
  */
 export function diagnosisNote(summary: string, projectId: string | null | undefined, estopNow?: boolean): { reason: string; links: NextStep[] } {
   const { code, text } = splitCode(summary);
-  // 모두 멈춤 때문에 건너뛴 옛 진단인데 지금은 풀렸으면 — 그때 일로 말하고 「모두 멈춤 풀기」를 보이지 않는다(ORB-301). 모르면(undefined) 예전처럼.
+  // 모두 멈춤 때문에 건너뛴 옛 진단인데 지금은 풀렸으면 - 그때 일로 말하고 「모두 멈춤 풀기」를 보이지 않는다(ORB-301). 모르면(undefined) 예전처럼.
   if (code === "ESTOP" && estopNow === false) return { reason: ESTOP_LIFTED, links: [] };
   return { reason: text, links: nextSteps(code, projectId) };
 }
@@ -98,7 +98,7 @@ export function diagnoseToast(d: DiagnoseReply): { text: string; tone: "ok" | "w
   return { text: `진단: ${DIAG_STATE[d.status]?.text ?? "상태를 알 수 없어요"}`, tone: d.status === "failed" ? "bad" : "warn" };
 }
 
-/** 관측 원천 카드의 진단 시작 방식 한 줄(ORB-300) — 만들 때 고른 「리드가 진단 시작」과 같은 말. 값을 모르면 사람 단추 쪽(자동이라 말하지 않는다). */
+/** 관측 원천 카드의 진단 시작 방식 한 줄(ORB-300) - 만들 때 고른 「리드가 진단 시작」과 같은 말. 값을 모르면 사람 버튼 쪽(자동이라 말하지 않는다). */
 export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
   return autoDiagnose === true
     ? "진단은 새 에러를 볼 때 저절로 시작해요. 무인 실행 조건이 있어야 돌아요."
@@ -107,14 +107,14 @@ export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
 
 // ── ORB-367 에러에서 이슈까지 가는 길 ────────────────────────────────────────
 
-/** 서버 읽기 결과 수(src/observe/types.ts ReadResult) — 서로 다른 이슈 수. more = 밀린 로그·다음 쪽이 남음. */
+/** 서버 읽기 결과 수(src/observe/types.ts ReadResult) - 서로 다른 이슈 수. more = 밀린 로그·다음 쪽이 남음. */
 export type ReadResult = { created: number; updated: number; more: boolean; lines?: number; issueIds?: string[] };
-/** 소스가 만든 열린 이슈(서버 SourceIssues) — null 은 모름(손상 행), 숫자를 쓰지 않는다. */
+/** 소스가 만든 열린 이슈(서버 SourceIssues) - null 은 모름(손상 행), 숫자를 쓰지 않는다. */
 export type SourceIssues = { open: number; latest: { id: string; title: string } | null } | null;
 /** 못 읽음의 다음 길(서버 PROBLEM_NEXT). 없으면 옛 행·모르는 실패. */
 export type ProblemNext = "retry" | "connection" | "host" | "host-changed" | "secrets" | "settings";
 
-/** 소스 표지 — 읽는 중·쉬는 중(모두 멈춤)을 서버 상태보다 먼저. 나머지는 sourceState 그대로. */
+/** 소스 표지 - 읽는 중·쉬는 중(모두 멈춤)을 서버 상태보다 먼저. 나머지는 sourceState 그대로. */
 export const SOURCE_BADGE: Record<string, StateMeta> = {
   ...SOURCE_STATE,
   setupPending: { sym: "○", text: "붙이는 중", tone: "info" },
@@ -128,7 +128,7 @@ export function sourceBadge(s: { status: string; lastReadAt: string | null; prob
   return sourceState(s);
 }
 
-/** 다음 정기 읽기 한 줄 — 서버가 준 시각이 있고 읽을 수 있는 상태일 때만. 못 읽음·멈춤·쉬는 중이면 null(그 상태의 다음 길을 대신 보인다). */
+/** 다음 정기 읽기 한 줄 - 서버가 준 시각이 있고 읽을 수 있는 상태일 때만. 못 읽음·멈춤·쉬는 중이면 null(그 상태의 다음 길을 대신 보인다). */
 export function nextReadLine(s: { status: string; nextReadAt?: string | null; readPaused?: boolean }, now = Date.now()): string | null {
   if (s.readPaused === true || (s.status !== "ok" && s.status !== "new")) return null;
   if (!s.nextReadAt) return null;
@@ -142,7 +142,7 @@ export function nextReadLine(s: { status: string; nextReadAt?: string | null; re
   return `${ago(s.nextReadAt, now)} 다시 읽어요`;
 }
 
-/** 소스 요약의 "만든 이슈" 글 — 모르면 null(숫자를 지어내지 않는다), 0 이면 "만든 이슈 없음". */
+/** 소스 요약의 "만든 이슈" 글 - 모르면 null(숫자를 지어내지 않는다), 0 이면 "만든 이슈 없음". */
 export function issuesLine(issues: SourceIssues | undefined): string | null {
   if (issues === undefined) return null;
   if (issues === null) return "열린 이슈 확인 못 함";
@@ -192,7 +192,7 @@ export function readResultText(r: ProbeReply & { readResult?: ReadResult; hostKe
 }
 
 /**
- * 못 읽음 띠의 다음 길(ORB-367) — 이유 한 문장 옆에 무엇을 하면 되는지. 서버가 붙인 problemNext 와 소스 종류로만 가른다(문구 맞추기 없음).
+ * 못 읽음 띠의 다음 길(ORB-367) - 이유 한 문장 옆에 무엇을 하면 되는지. 서버가 붙인 problemNext 와 소스 종류로만 가른다(문구 맞추기 없음).
  * retry·connection·모름은 [지금 다시 읽기], settings·secrets·connection 은 그 설정을 여는 길(전체 owner 만 고칠 수 있다).
  * 연결 설정과 지문 다시 받기는 SSH 소스에만 있다. 다른 소스에 이 값이 오면 모르는 다음 길로 처리한다.
  */
@@ -216,12 +216,12 @@ export function unreadableNext(next: ProblemNext | null | undefined, isOwner: bo
   }
 }
 
-/** 고를 수 있는 모니터링 에이전트 — 그 프로젝트의 일하는(active) 에이전트. */
+/** 고를 수 있는 모니터링 에이전트 - 그 프로젝트의 일하는(active) 에이전트. */
 type PickAgent = { id: string; name: string; role: string; projectId: string | null; reportsTo: string | null; status: string; holds?: readonly string[] };
 export const monitorCandidates = <T extends PickAgent>(agents: readonly T[], projectId: string): T[] =>
   projectId === "" ? [] : agents.filter((a) => a.projectId === projectId && a.status === "active");
 /**
- * 소스 담당 미리 고르기(ORB-367) — 후보가 하나면 그것. 여럿이면 서버 routeAgent 가 소스 담당 없이 고르는 규칙과 같게:
+ * 소스 담당 미리 고르기(ORB-367) - 후보가 하나면 그것. 여럿이면 서버 routeAgent 가 소스 담당 없이 고르는 규칙과 같게:
  * 일하는 리드의 직속 ops 먼저, 다음 builder, 같은 순위는 id 순. 규칙이 아무도 못 고르면 ""(짐작하지 않는다 - 사람이 고른다).
  */
 export function defaultMonitorAgent(agents: readonly PickAgent[], projectId: string): string {
@@ -279,16 +279,16 @@ export function templateStage(templates: readonly StageTemplate[]): { tone: "ok"
   return { tone: "info", label: "시험 읽기 대기", text: `v${t.version} 카드를 적용했어요. 시험 읽기를 눌러 연결을 확인해요.` };
 }
 
-/** 명령 틀 정적 검사 규칙 키 → 사람이 읽는 이름(ORB-327 — 서버 카드 본문 src/observe/template-card.ts 와 같은 표). 모르는 키는 '검사'. */
+/** 명령 틀 정적 검사 규칙 키 → 사람이 읽는 이름(ORB-327 - 서버 카드 본문 src/observe/template-card.ts 와 같은 표). 모르는 키는 '검사'. */
 const TEMPLATE_RULE_NAME: Readonly<Record<string, string>> = {
   shape: "템플릿 모양", program: "실행 파일", "read-verb": "읽기 명령", arguments: "인자", slots: "빈칸", parse: "결과 읽기", pagination: "쪽 넘김", environment: "환경 변수", profile: "프로필",
 };
 export const templateRuleName = (rule: string): string => (Object.hasOwn(TEMPLATE_RULE_NAME, rule) ? TEMPLATE_RULE_NAME[rule]! : "검사");
 
 /**
- * 진단 결과 자료를 사람이 읽는 줄로(ORB-327 댓글 1) — journald JSON 한 줄({"MESSAGE":…,"__REALTIME_TIMESTAMP":"<마이크로초>"})은
+ * 진단 결과 자료를 사람이 읽는 줄로(ORB-327 댓글 1) - journald JSON 한 줄({"MESSAGE":…,"__REALTIME_TIMESTAMP":"<마이크로초>"})은
  * '<이 PC 시각> <MESSAGE>' 로, 아래 '가린 로그 조각'과 같은 꼴. JSON 이 아니거나 MESSAGE 글이 없는 줄은 그대로(원문을 지어내지 않는다).
- * journald 꼴만 — 시각(__REALTIME_TIMESTAMP)이 있고 모든 키가 journald 필드 꼴(대문자·숫자·밑줄)일 때. 앱이 찍은 JSON({"MESSAGE":…,"status":503})은 다른 칸을 잃지 않게 그대로(Codex d1).
+ * journald 꼴만 - 시각(__REALTIME_TIMESTAMP)이 있고 모든 키가 journald 필드 꼴(대문자·숫자·밑줄)일 때. 앱이 찍은 JSON({"MESSAGE":…,"status":503})은 다른 칸을 잃지 않게 그대로(Codex d1).
  */
 export function readableResult(text: string): string {
   return text.split("\n").map((line) => {

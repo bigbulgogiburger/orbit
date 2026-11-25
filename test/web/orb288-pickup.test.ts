@@ -1,4 +1,4 @@
-// ORB-288 — '일 집기' 칸이 저장 뒤 두 칸으로 겹치던 것(S75) · 집은 일감에 집은 에이전트가 안 보이던 것(D-21) ·
+// ORB-288 - '일 집기' 칸이 저장 뒤 두 칸으로 겹치던 것(S75) · 집은 일감에 집은 에이전트가 안 보이던 것(D-21) ·
 // 깨우기 결과 '제안을 받았어요 proposed'(S72) · 막힌 집기가 '✓ 끝 · 다른 결과 held:hold'(S62).
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -18,7 +18,7 @@ after(cleanup);
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 
-/** 한 JSX 묶음 안의 key 식(짝 맞는 중괄호 안 글자) 목록 — `pickup:${a.id}:${a.version}` 처럼 안에 중괄호가 있어도. */
+/** 한 JSX 묶음 안의 key 식(짝 맞는 중괄호 안 글자) 목록 - `pickup:${a.id}:${a.version}` 처럼 안에 중괄호가 있어도. */
 function keysIn(jsx: string): string[] {
   const out: string[] = [];
   for (const m of jsx.matchAll(/\bkey=\{/g)) {
@@ -60,7 +60,7 @@ test("ORB-288 D-21 - the work item's 담당 칸 names who picked it and what it 
   const card = (status: string, agentId: unknown = "ag1") => ({ id: "ap/1", status, payload: { agentId } });
   assert.deepEqual(pickedBy([card("open")]), { agentId: "ag1", text: "착수 카드 결정 대기", href: "#/approvals/ap%2F1" });
   assert.deepEqual(pickedBy([card("answered")]), { agentId: "ag1", text: "착수 카드 적용 대기", href: "#/approvals/ap%2F1" });
-  // 적용·거절·낡은 카드는 집음 표시가 아니다 — 적용된 것은 줄(queue)에 서 있을 때만 '다음 틱에 시작'.
+  // 적용·거절·낡은 카드는 집음 표시가 아니다 - 적용된 것은 줄(queue)에 서 있을 때만 '다음 틱에 시작'.
   for (const s of ["applied", "stale", "expired", "rejected"]) assert.equal(pickedBy([card(s)]), null, s);
   assert.deepEqual(pickedBy([card("applied")], [{ approvalId: "ap1", agentId: "ag2", claimedAt: null }]), { agentId: "ag2", text: "착수 카드 적용됨 · 다음 틱에 시작", href: "#/approvals/ap1" });
   assert.equal(pickedBy([], [{ approvalId: "ap1", agentId: "ag2", claimedAt: "2026-11-15T00:00:00Z" }]), null, "이미 시작한 줄은 기다림이 아니다");
@@ -87,7 +87,7 @@ test("ORB-288 S72·S62 - wake lines: a pickup that raised a start card says so w
   assert.equal(held.reasonCode, "no_isolated_executor");
   assert.ok(held.steps.some((s) => s.href === "#/exec"), "풀러 갈 길이 없다");
   assert.equal(held.code, "held:hold");
-  // 막힘을 풀면 서버가 옛 기록을 'held:hold:reset' 으로 바꾼다(resetHeldPickups) — 여전히 보류 이력이다(Codex r1).
+  // 막힘을 풀면 서버가 옛 기록을 'held:hold:reset' 으로 바꾼다(resetHeldPickups) - 여전히 보류 이력이다(Codex r1).
   const reset = wakeLine({ ...base, outcome: "held:hold:reset", error: "no_isolated_executor: 격리 실행 환경도 이 PC 무인 실행 허용 카드도 없어요" });
   assert.equal(reset.state, "held");
   assert.equal(reset.text, "보류했어요 - 그 뒤 멈춤을 풀어 다시 집어요");

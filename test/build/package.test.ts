@@ -1,4 +1,4 @@
-// 배포 묶음(npm pack) 모양 — package.json files 가 가리키는 원본이 저장소에 있다(ORB-48: README.md 가 빠져 있었다).
+// 배포 묶음(npm pack) 모양 - package.json files 가 가리키는 원본이 저장소에 있다(ORB-48: README.md 가 빠져 있었다).
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";

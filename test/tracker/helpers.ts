@@ -1,4 +1,4 @@
-// 트래커 시험 도우미 — 가짜 gh 를 PATH 앞에 둔 환경·메모리 DB 앱·GitLab 모의 서버·DB 전체 훑기. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 트래커 시험 도우미 - 가짜 gh 를 PATH 앞에 둔 환경·메모리 DB 앱·GitLab 모의 서버·DB 전체 훑기. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
 import { chmodSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -35,7 +35,7 @@ export type FakeGh = {
   setFail: (code: number, stderr: string) => void;
   /** 이 저장소를 부를 때 gh 가 ms 만큼 늦게 답한다(겹치는 틱 재현). */
   setDelay: (repo: string, ms: number) => void;
-  /** 'gh api --method GET <경로>' 의 답(ORB-5) — 본문(JSON 값·글) 또는 {fail:{code, stderr}}. undefined 면 그 경로를 지운다(404). */
+  /** 'gh api --method GET <경로>' 의 답(ORB-5) - 본문(JSON 값·글) 또는 {fail:{code, stderr}}. undefined 면 그 경로를 지운다(404). */
   setApi: (path: string, body: unknown) => void;
   calls: () => { args: string[]; envKeys: string[] }[];
   comments: () => { number: number; repo: string; bodyFile: string; body: string }[];
@@ -98,7 +98,7 @@ export function trackerApp(o: { env?: NodeJS.ProcessEnv; now?: () => Date } = {}
 
 export const project = (app: App, name = "알파"): string => createProject(app, { name }, "test").id;
 
-/** DB 의 모든 표를 글로 훑는다 — 비밀 값이 어디에도 없는지 볼 때. */
+/** DB 의 모든 표를 글로 훑는다 - 비밀 값이 어디에도 없는지 볼 때. */
 export function dumpDb(app: App): string {
   const tables = all<{ name: string }>(app.db, "SELECT name FROM sqlite_master WHERE type = 'table'").map((r) => r.name);
   return tables.map((t) => JSON.stringify(all<Record<string, unknown>>(app.db, `SELECT * FROM "${t}"`))).join("\n");
@@ -139,9 +139,9 @@ export async function gitlabMock(reply: (req: Seen) => { status: number; body?: 
 export type GlRow = { id: number; iid?: number; title: string; state: "opened" | "closed"; updated_at: string; created_at: string; description?: string };
 
 /**
- * GitLab REST v4 이슈 목록을 문서대로 흉내 내는 모의 서버(6단 #41 — docs.gitlab.com 대조): state 거르기, updated_after·updated_before·created_after 는
+ * GitLab REST v4 이슈 목록을 문서대로 흉내 내는 모의 서버(6단 #41 - docs.gitlab.com 대조): state 거르기, updated_after·updated_before·created_after 는
  * "on or after / on or before"(같은 시각 포함), order_by(created_at 기본·updated_at)·sort(desc 기본·asc) + 같은 값은 id 순, page·per_page(기본 20·최대 100) 오프셋.
- * onRequest(n, q) 는 n 번째 요청을 처리하기 **전에** 부른다 — 읽는 사이 이슈가 바뀌는 것을 흉내 낸다. notes POST 는 notes 에 남는다.
+ * onRequest(n, q) 는 n 번째 요청을 처리하기 **전에** 부른다 - 읽는 사이 이슈가 바뀌는 것을 흉내 낸다. notes POST 는 notes 에 남는다.
  * 진짜 GitLab 은 시각을 ms 보다 잘게 저장하고 JSON 에는 ms 까지 잘라 보인다(gitlab.com 실측 2026-10-15: 보인 시각 T 로 updated_after=T&updated_before=T 를
  * 물으면 그 이슈가 안 나오고, updated_before=T+1ms 면 나온다). 그래서 거르기는 "보인 시각 + 0.5ms" 를 실제 시각으로 비교한다.
  */
@@ -181,5 +181,5 @@ export async function gitlabFake(rows: GlRow[], o: { onRequest?: (n: number, q: 
 /** 분 단위 시각(ISO, ms 까지). */
 export const minuteAt = (base: string, min: number): string => new Date(Date.parse(base) + min * 60_000).toISOString();
 
-/** 같은 모의 서버로 가지만 규칙상 "이 PC 밖"으로 치는 주소 — IPv4-mapped IPv6(::ffff:127.0.0.1)는 loopback 목록에 넣지 않는다(엄격). */
+/** 같은 모의 서버로 가지만 규칙상 "이 PC 밖"으로 치는 주소 - IPv4-mapped IPv6(::ffff:127.0.0.1)는 loopback 목록에 넣지 않는다(엄격). */
 export const outsideUrl = (loopbackUrl: string): string => loopbackUrl.replace("://127.0.0.1:", "://[::ffff:127.0.0.1]:");

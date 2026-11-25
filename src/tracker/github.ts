@@ -1,4 +1,4 @@
-// GitHub Issues 어댑터 — `gh` CLI 를 그대로 부른다(gh 자체 인증을 쓴다 — Orbit 은 GitHub 토큰을 다루지 않는다).
+// GitHub Issues 어댑터 - `gh` CLI 를 그대로 부른다(gh 자체 인증을 쓴다 - Orbit 은 GitHub 토큰을 다루지 않는다).
 // gh 를 PATH 에서 직접 찾고, 없으면 "사용 불가". 자식 환경은 허용 목록(childEnv)이라 GH_TOKEN·GITHUB_TOKEN 같은 토큰은 넘어가지 않는다.
 // 셸은 Windows 의 .cmd·.bat 일 때만 쓰고(그때는 안전 문자 인자만), 그 밖에는 셸 없이 argv 로 띄운다. 댓글 본문은 인자가 아니라 stdin 으로.
 import { spawn } from "node:child_process";
@@ -11,7 +11,7 @@ import { childEnv } from "../runner/secrets.ts";
 import type { ExtIssue, FetchOutcome } from "./types.ts";
 import { githubIssueUrl, githubIssueUrlPattern } from "./web-links.ts";
 
-/** owner/name — GitHub 이름 규칙 안(사용자·조직 39자, 저장소 100자). 셸·경로 메타문자가 끼어들 수 없다. */
+/** owner/name - GitHub 이름 규칙 안(사용자·조직 39자, 저장소 100자). 셸·경로 메타문자가 끼어들 수 없다. */
 export const GITHUB_REPO = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})\/[A-Za-z0-9._-]{1,100}$/;
 export const isRepo = (v: string): boolean => GITHUB_REPO.test(v) && !/\/\.{1,2}$/.test(v);
 
@@ -26,7 +26,7 @@ const GH_EXTRA_ENV = ["XDG_CONFIG_HOME", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_AD
 
 export function ghEnv(parent: NodeJS.ProcessEnv): Record<string, string> {
   const env = childEnv(parent);
-  delete env.ORBIT_CHECK; // 검사 자식 표식 — gh 는 검사가 아니다
+  delete env.ORBIT_CHECK; // 검사 자식 표식 - gh 는 검사가 아니다
   for (const k of GH_EXTRA_ENV) {
     const v = parent[k];
     if (v !== undefined && v !== "") env[k] = v;
@@ -37,7 +37,7 @@ export function ghEnv(parent: NodeJS.ProcessEnv): Record<string, string> {
   return env;
 }
 
-/** PATH 에서 gh 실행 파일을 찾는다(절대 경로 폴더만 — 현재 폴더의 gh 를 집지 않는다). 없으면 null. */
+/** PATH 에서 gh 실행 파일을 찾는다(절대 경로 폴더만 - 현재 폴더의 gh 를 집지 않는다). 없으면 null. */
 export function findGh(env: NodeJS.ProcessEnv): string | null {
   const win = process.platform === "win32";
   const key = Object.keys(env).find((k) => k.toUpperCase() === "PATH");
@@ -52,7 +52,7 @@ export function findGh(env: NodeJS.ProcessEnv): string | null {
         if (!win) accessSync(p, constants.X_OK);
         return p;
       } catch {
-        /* 없다 — 다음 */
+        /* 없다 - 다음 */
       }
     }
   }
@@ -61,7 +61,7 @@ export function findGh(env: NodeJS.ProcessEnv): string | null {
 
 export type GhRun = { started: boolean; code: number | null; stdout: string; stderr: string; timedOut: boolean; truncated: boolean };
 
-/** gh 를 한 번 띄운다 — 시간 상한(넘으면 프로세스 트리 끊기)·출력 상한. stdin 을 주면 써 넣고 닫는다. */
+/** gh 를 한 번 띄운다 - 시간 상한(넘으면 프로세스 트리 끊기)·출력 상한. stdin 을 주면 써 넣고 닫는다. */
 export function runGh(file: string, args: readonly string[], env: Record<string, string>, o: { stdin?: string; timeoutMs?: number } = {}): Promise<GhRun> {
   const signal = workSignal();
   if (signal?.aborted) return Promise.resolve({ started: false, code: null, stdout: "", stderr: "종료 중이라 gh 를 시작하지 않았어요", timedOut: false, truncated: false });
@@ -84,7 +84,7 @@ export function runGh(file: string, args: readonly string[], env: Record<string,
     let child: ReturnType<typeof spawn>;
     try {
       if (viaShell) {
-        // .cmd 는 셸로만 돈다 — 실행 파일 경로와 인자를 안전 문자 화이트리스트로만 허락하고 띄어쓰기만 따옴표로 감싼다.
+        // .cmd 는 셸로만 돈다 - 실행 파일 경로와 인자를 안전 문자 화이트리스트로만 허락하고 띄어쓰기만 따옴표로 감싼다.
         assertSafeArgs(file, args);
         const line = [file, ...args].map((a) => (a.includes(" ") ? `"${a}"` : a)).join(" ");
         child = spawn(line, { cwd: tmpdir(), env, shell: true, windowsHide: true, stdio: ["pipe", "pipe", "pipe"] });
@@ -136,7 +136,7 @@ export function runGh(file: string, args: readonly string[], env: Record<string,
   });
 }
 
-/** gh 결과 → 실패 설명(첫 줄 몇 줄만 — 저장 전에 부르는 쪽이 비밀 모양을 가린다). */
+/** gh 결과 → 실패 설명(첫 줄 몇 줄만 - 저장 전에 부르는 쪽이 비밀 모양을 가린다). */
 function whyFailed(r: GhRun): string {
   if (!r.started) return `gh 를 띄우지 못했어요: ${r.stderr.trim().slice(0, 200)}`;
   if (r.timedOut) return "gh 가 시간 안에 끝나지 않았어요";
@@ -204,7 +204,7 @@ export async function viewIssue(parent: NodeJS.ProcessEnv, repo: string, n: numb
   }
 }
 
-/** 외부 이슈에 댓글(사람이 누를 때만). 본문은 stdin(--body-file -)으로 — 명령줄에 싣지 않는다. */
+/** 외부 이슈에 댓글(사람이 누를 때만). 본문은 stdin(--body-file -)으로 - 명령줄에 싣지 않는다. */
 export async function commentIssue(parent: NodeJS.ProcessEnv, repo: string, n: number, body: string): Promise<{ ok: true } | { ok: false; unavailable: boolean; message: string }> {
   const gh = findGh(parent);
   if (gh === null) return { ok: false, unavailable: true, message: "gh(GitHub CLI)가 이 PC 에 없어요" };
@@ -212,7 +212,7 @@ export async function commentIssue(parent: NodeJS.ProcessEnv, repo: string, n: n
   return r.code === 0 ? { ok: true } : { ok: false, unavailable: !r.started, message: whyFailed(r) };
 }
 
-/** gh 로그인 방식으로 새 이슈 하나(ORB-236) — gh issue create 가 찍는 이슈 주소에서 번호를 읽는다. 본문은 stdin 으로(인자·로그에 남지 않게). */
+/** gh 로그인 방식으로 새 이슈 하나(ORB-236) - gh issue create 가 찍는 이슈 주소에서 번호를 읽는다. 본문은 stdin 으로(인자·로그에 남지 않게). */
 export async function createIssueGh(parent: NodeJS.ProcessEnv, repo: string, title: string, body: string): Promise<import("./types.ts").WriteOutcome> {
   if (!isRepo(repo)) return { ok: false, sent: false, message: "GitHub 저장소 모양을 확인하세요" };
   const gh = findGh(parent);

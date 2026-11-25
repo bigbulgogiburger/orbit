@@ -28,7 +28,7 @@ export function chatTemplateDraft(app: App, id: string, message: unknown, actor:
     if (e instanceof OrbitError && e.code === "NOT_FOUND") throw new OrbitError("HOLD", "대화의 모델이 없어요 - 모델을 다시 골라 주세요");
     throw e;
   }
-  // ORB-234: 증명 대신 "바꿀 수 없게" — 읽기 전용·noTools·빈 폴더로 돌리고, 도구 흔적이 오면 그 턴을 버린다.
+  // ORB-234: 증명 대신 "바꿀 수 없게" - 읽기 전용·noTools·빈 폴더로 돌리고, 도구 흔적이 오면 그 턴을 버린다.
   if (!noToolChat(selected)) throw new OrbitError("HOLD", noToolChatRefusal("명령 템플릿 제안"));
   const profile = { ...selected, permission: "read-only" as const, options: { ...selected.options, allowBash: false, noTools: true, toolsets: [], allowedTools: [] } };
   if (run(app.db, "UPDATE observe_template_drafts SET busy = 'chat' WHERE id = ? AND busy IS NULL", id) !== 1) throw new OrbitError("CONFLICT", "이미 대화 중이에요");

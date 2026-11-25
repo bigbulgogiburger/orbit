@@ -1,4 +1,4 @@
-// 예산·비용 원장(ORB-29) — 원장 멱등·모르는 값은 0 이 아님·미설정은 막힘·hard 멈춤과 카드 적용으로만 재개·soft 한 번·창 넘김·범위·동시 입장·카드 낡음.
+// 예산·비용 원장(ORB-29) - 원장 멱등·모르는 값은 0 이 아님·미설정은 막힘·hard 멈춤과 카드 적용으로만 재개·soft 한 번·창 넘김·범위·동시 입장·카드 낡음.
 // 막혀야 하는 것: 예산 없는 위임, 한도 0, 접수만 된 카드로 재개, 도는 run 을 빼고 센 동시 입장, 정산 안 된 run 이 있는 토큰 예산, 낡은 카드 적용, 음수·NaN 한도.
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -28,7 +28,7 @@ import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
 import { type CostStatus, type Usage, endRun, reapRuns, startRun } from "../../src/org/runs.ts";
 import { clock, orgApp, throwsCode } from "../org/helpers.ts";
 
-// 이 레인이 등록하지 않는 필수 입장 검사(ESTOP·무인 실행 조건 — ORB-28)만 대역으로 채운다.
+// 이 레인이 등록하지 않는 필수 입장 검사(ESTOP·무인 실행 조건 - ORB-28)만 대역으로 채운다.
 for (const n of ["estop", "unattended"]) if (!hasAdmission(n)) registerAdmission(n, () => ({ ok: true }));
 
 type RunOpt = { agent?: "a1" | "a2"; usage?: Usage | null; costUsd?: number | null; costStatus?: CostStatus; brain?: string | null; status?: "succeeded" | "failed" | "held"; kind?: "delegate" | "watch"; workItemId?: string };
@@ -91,7 +91,7 @@ test("비용 원장: run 이 끝나면 한 줄 - 같은 run 을 두 번 알려�
   const m = windowRange("month", w.c.now());
   assert.equal(listCosts(w.app, { from: m.start, to: m.end }).events.length, 1, "같은 run 이 두 줄");
   assert.equal(listCosts(w.app, { from: m.start, to: m.end }).totals.tokens, 128);
-  // reject: 덧붙이기만 — 고치기·지우기는 DB 가 막는다
+  // reject: 덧붙이기만 - 고치기·지우기는 DB 가 막는다
   assert.throws(() => run(w.app.db, "UPDATE cost_events SET usd = 0"), /append-only/);
   assert.throws(() => run(w.app.db, "DELETE FROM cost_events"), /append-only/);
 });
@@ -209,7 +209,7 @@ test("hard 도달: 사건·긴급 알림·카드. 접수만으로는 안 풀리�
   const inc = getIncident(w.app, card.payload.incidentId as string);
   assert.equal(inc.resolution, "raised");
   assert.equal(inc.approvalId, card.id);
-  // 토큰 예산의 hard 는 그대로 — 여전히 막힌다
+  // 토큰 예산의 hard 는 그대로 - 여전히 막힌다
   const a = budgetAdmission(w.app, w.req());
   assert.equal(codeOf(a), "BUDGET_HARD");
   assert.match(a.ok ? "" : a.reason, /토큰/);
@@ -217,7 +217,7 @@ test("hard 도달: 사건·긴급 알림·카드. 접수만으로는 안 풀리�
   assert.equal(softOpen, 1, "soft 사건까지 풀렸다");
   assert.ok(listAudit(w.app, { subject: runs.id }).some((e) => e.action === "budget.raise"));
   assert.equal(getBudget(w.app, toks.id).limit, 240);
-  // 다른 프로젝트는 전체 runs 예산만 본다 — 올라간 한도 안이라 통과
+  // 다른 프로젝트는 전체 runs 예산만 본다 - 올라간 한도 안이라 통과
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ agent: "a2" }))), "OK");
 });
 
@@ -306,14 +306,14 @@ test("동시 입장(토큰·시간·금액): 정산 안 된 run(도는 중·사�
   const x = w.begin();
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ agent: "a2" }))), "BUDGET_UNSETTLED");
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ runId: x }))), "OK");
-  // 사용량을 모르는 run — 0 으로 치지 않는다
+  // 사용량을 모르는 run - 0 으로 치지 않는다
   w.end(x, { usage: null, costUsd: 0.5, costStatus: "estimated" });
   assert.equal(costOfRun(w.app, x)?.usageKnown, false);
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ agent: "a2" }))), "BUDGET_UNKNOWN_USAGE", "사용량 모름을 기다리면 풀리는 미정산으로 안내했다");
   // 다음 날이면 그 창의 모르는 사용량은 지나갔다
   w.c.advance(86_400);
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ agent: "a2" }))), "OK");
-  // 원장 기록이 실패한 run(끝났는데 줄이 없음) — 듣는 쪽을 거치지 않고 끝난 run 을 흉내낸다
+  // 원장 기록이 실패한 run(끝났는데 줄이 없음) - 듣는 쪽을 거치지 않고 끝난 run 을 흉내낸다
   const y = w.begin({ agent: "a2" });
   run(
     w.app.db,
@@ -334,7 +334,7 @@ test("reject: 사용량 없이 성공·실패·취소한 run, 회수된 run(leas
   const w = world();
   w.budget({ metric: "tokens", limit: 1_000_000 });
   w.budget({ scope: "project", scopeId: w.p1.id, metric: "runs", limit: 10 });
-  // 두뇌가 끝까지 돌았는데 사용량·비용 상태가 빠진 run(endRun 의 기본값 none) — 두뇌를 안 부른 것으로 치면 0 토큰·0 회가 된다
+  // 두뇌가 끝까지 돌았는데 사용량·비용 상태가 빠진 run(endRun 의 기본값 none) - 두뇌를 안 부른 것으로 치면 0 토큰·0 회가 된다
   for (const status of ["succeeded", "failed", "cancelled"] as const) {
     const id = w.begin();
     w.c.advance(1);
@@ -344,7 +344,7 @@ test("reject: 사용량 없이 성공·실패·취소한 run, 회수된 run(leas
     assert.equal(e?.usageKnown, false, `${status}: 모르는 사용량을 0 으로 적었다`);
     assert.equal(e?.inTok, null);
   }
-  // 데몬이 죽어 임대가 끝난 run — 회수(reap)가 비용 상태 없이 failed 로 닫는다
+  // 데몬이 죽어 임대가 끝난 run - 회수(reap)가 비용 상태 없이 failed 로 닫는다
   const r = startRun(w.app, { kind: "delegate", agentId: w.a1.id, projectId: w.p1.id, brain: "fake", leaseSec: 1 });
   w.c.advance(5);
   assert.deepEqual(reapRuns(w.app).map((x) => x.id), [r.id]);
@@ -357,7 +357,7 @@ test("reject: 사용량 없이 성공·실패·취소한 run, 회수된 run(leas
   // 틱이 다시 돌아도 모르는 사용량은 그대로 모름이다(창이 넘어가야 풀린다)
   assert.deepEqual(await runTickTasks(w.app, w.c.now()), []);
   assert.equal(codeOf(budgetAdmission(w.app, w.req())), "BUDGET_UNKNOWN_USAGE");
-  // 보류로 끝났고 비용 상태 none — 입장·probe 에서 막혀 두뇌를 부르지 않은 run 만 none
+  // 보류로 끝났고 비용 상태 none - 입장·probe 에서 막혀 두뇌를 부르지 않은 run 만 none
   const held = w.begin({ agent: "a2" });
   endRun(w.app, held, { status: "held", outcome: "admission-blocked" });
   assert.equal(costOfRun(w.app, held)?.status, "none");
@@ -367,7 +367,7 @@ test("reject: 토큰 예산의 사용량 모름을 '기다리면 풀리는 미�
   const w = world();
   const b = w.budget({ metric: "tokens", limit: 1_000_000 });
   const stateOf = () => budgetOverview(w.app).policies.find((p) => p.id === b.id)?.state;
-  // 도는 run 만 있으면 미정산 — 끝나 원장에 들어가면 풀린다
+  // 도는 run 만 있으면 미정산 - 끝나 원장에 들어가면 풀린다
   const x = w.begin();
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ agent: "a2" }))), "BUDGET_UNSETTLED");
   assert.equal(stateOf(), "unsettled");
@@ -385,7 +385,7 @@ test("reject: 토큰 예산의 사용량 모름을 '기다리면 풀리는 미�
   // 틱·시간이 창 안에서 흘러도 그대로다
   w.c.advance(3600);
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ agent: "a2" }))), "BUDGET_UNKNOWN_USAGE");
-  // 알림만으로 바꾸면 막지 않는다 — 사용량 모름 표시는 남는다
+  // 알림만으로 바꾸면 막지 않는다 - 사용량 모름 표시는 남는다
   updateBudget(w.app, b.id, b.version, { hardStop: false }, "test");
   assert.equal(codeOf(budgetAdmission(w.app, w.req({ agent: "a2" }))), "OK");
   assert.equal(stateOf(), "unknown-usage");
@@ -404,7 +404,7 @@ test("사용량 모름으로 막는 토큰 예산은 알림 하나(같은 창에
   assert.equal(unknownNotes().length, 1, "막는 토큰 예산의 사용량 모름을 알리지 않았거나 run 마다 알렸다");
   assert.match(unknownNotes()[0]?.body ?? "", /2026-10-14 0시\(UTC\) 전에는 풀리지 않아요/);
   assert.match(unknownNotes()[0]?.body ?? "", /알림만/);
-  // 알림만 정책(p2) — 위임을 막지 않으니 막는다고 알리지 않는다
+  // 알림만 정책(p2) - 위임을 막지 않으니 막는다고 알리지 않는다
   w.finish({ agent: "a2", usage: null });
   assert.equal(unknownNotes().filter((n) => n.title.includes(w.p2.name)).length, 0, "알림만 정책을 막는다고 알렸다");
 });
@@ -439,7 +439,7 @@ test("reject: 한도에 닿았는데 이 창에 사용량 모름이 있으면 '�
 
 test("사용량 모름 알림의 미확인 항목 - 정책을 나중에 만들거나 멈춤으로 바꿔도 막을 때 알리고, hard 사건 중에는 쓸 수 없는 탈출구를 알리지 않고, 한도 0 은 '창이 끝나면 풀린다'고 하지 않는다", () => {
   const unknownNotes = (w: ReturnType<typeof world>) => w.notes("warn").filter((n) => n.title.includes("사용량을 모르는 run"));
-  // ① 사용량 모름 run 이 원장에 있는 뒤에 정책을 만든다(원장 변화가 없어 평가가 돌지 않는다) — 막는 순간 알린다
+  // ① 사용량 모름 run 이 원장에 있는 뒤에 정책을 만든다(원장 변화가 없어 평가가 돌지 않는다) - 막는 순간 알린다
   const a = world();
   a.finish({ usage: null });
   a.budget({ metric: "tokens", limit: 1_000_000 });
@@ -456,14 +456,14 @@ test("사용량 모름 알림의 미확인 항목 - 정책을 나중에 만들�
   updateBudget(b.app, pol.id, pol.version, { hardStop: true }, "test");
   assert.equal(codeOf(budgetAdmission(b.app, b.req())), "BUDGET_UNKNOWN_USAGE");
   assert.equal(unknownNotes(b).length, 1);
-  // ② hard 사건 중 — '알림만으로 바꾸기'는 막혀 있으니 사용량 모름 알림(그 탈출구 안내)을 내지 않는다
+  // ② hard 사건 중 - '알림만으로 바꾸기'는 막혀 있으니 사용량 모름 알림(그 탈출구 안내)을 내지 않는다
   const c = world();
   c.budget({ metric: "tokens", limit: 100 });
   c.finish({ usage: { in: 100, out: 20, cacheRead: 0, cacheWrite: 0 } });
   assert.equal(c.notes("urgent").filter((n) => n.title.includes("예산 한도에 닿아")).length, 1);
   c.finish({ usage: null });
   assert.equal(unknownNotes(c).length, 0, "hard 사건 중에 쓸 수 없는 탈출구를 알렸다");
-  // ③ 한도 0 — 새 창에서도 0 ≥ 0 이라 저절로 안 풀린다
+  // ③ 한도 0 - 새 창에서도 0 ≥ 0 이라 저절로 안 풀린다
   const d = world();
   d.finish({ usage: null });
   d.budget({ metric: "tokens", limit: 0 });
@@ -476,7 +476,7 @@ test("사용량 모름 알림의 미확인 항목 - 정책을 나중에 만들�
   assert.doesNotMatch(zeroNote?.body ?? "", /에 풀려요/);
   const zeroCard = listApprovals(d.app, { kind: "budget-raise", status: ["open"] })[0];
   assert.match(zeroCard?.options.find((o) => o.answer === "reject")?.effect ?? "", /저절로 풀리지 않아요/, "한도 0 카드가 창이 넘어가면 풀린다고 했다");
-  // 창이 넘어가도 한도 0 은 다시 멈춘다 — '멈춤이 풀렸어요'라고 알리지 않는다
+  // 창이 넘어가도 한도 0 은 다시 멈춘다 - '멈춤이 풀렸어요'라고 알리지 않는다
   d.c.advance(86_400);
   rollWindows(d.app, d.c.now());
   const rolled = d.notes("info").filter((n) => n.title.includes("다음 집계 기간이 시작")); // ORB-432: 예산 '창' → '집계 기간'

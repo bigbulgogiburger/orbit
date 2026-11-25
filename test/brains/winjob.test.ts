@@ -1,6 +1,6 @@
-// Windows 작업 개체(winjob.ts)와 runStream 의 멈춤 확인 — Codex 리뷰 r2 재현: 첫 스냅샷 전에 성공 종료한 두뇌가
+// Windows 작업 개체(winjob.ts)와 runStream 의 멈춤 확인 - Codex 리뷰 r2 재현: 첫 스냅샷 전에 성공 종료한 두뇌가
 // detached·stdio ignore 로 띄운 자식(중간 부모가 먼저 죽은 손주 포함)을 놓치고 treeStopped=true 라고 하면 안 된다.
-// 기대: 자식은 끝나서 늦게 쓰려던 파일이 생기지 않고, treeStopped 는 true(끊고 확인함) — 확인 못 했으면 false. "살아 있는데 true" 는 절대 안 된다.
+// 기대: 자식은 끝나서 늦게 쓰려던 파일이 생기지 않고, treeStopped 는 true(끊고 확인함) - 확인 못 했으면 false. "살아 있는데 true" 는 절대 안 된다.
 // Windows 전용(POSIX 는 프로세스 그룹으로 본다).
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn } from "node:child_process";
@@ -35,7 +35,7 @@ after(async () => {
     }
   }
   await until(() => [...mine].every((p) => !alive(p)), 5000);
-  // 방금 끝난 프로세스의 폴더를 Windows 가 놓기까지 잠깐 걸린다(EBUSY) — 조금씩 기다리며 다시 지운다.
+  // 방금 끝난 프로세스의 폴더를 Windows 가 놓기까지 잠깐 걸린다(EBUSY) - 조금씩 기다리며 다시 지운다.
   for (const d of dirs.splice(0)) {
     for (let i = 0; ; i++) {
       try {
@@ -272,7 +272,7 @@ test("보조 프로세스 환경: 출발대는 Orbit 부모 환경(토큰·NODE_
   process.env.GITHUB_TOKEN = FAKE_SECRETS.GITHUB_TOKEN;
   process.env.ANTHROPIC_API_KEY = FAKE_SECRETS.ANTHROPIC_API_KEY;
   try {
-    // 대조: 환경을 물려받은 node 는 덫에 걸리고 토큰 이름도 본다 — 덫이 실제로 작동한다.
+    // 대조: 환경을 물려받은 node 는 덫에 걸리고 토큰 이름도 본다 - 덫이 실제로 작동한다.
     const ctl = spawn(process.execPath, ["-e", "0"], { stdio: "ignore" });
     assert.ok(await exited(ctl, 10_000));
     assert.equal(dumps().length, 1, "시험 전제: 대조 프로세스가 덫에 걸려야 한다");
@@ -356,7 +356,7 @@ test("reject: 넣을 수 없는 pid 는 이유를 돌려준다", { skip }, async
   }
 });
 
-// ORB-48: 보조를 띄울 때마다 하는 C# 컴파일은 PC 전체에서 줄을 선다(12개 동시면 마지막이 15초+) — 실행마다 보조를 띄우던 때는 몰리면
+// ORB-48: 보조를 띄울 때마다 하는 C# 컴파일은 PC 전체에서 줄을 선다(12개 동시면 마지막이 15초+) - 실행마다 보조를 띄우던 때는 몰리면
 // 준비 상한을 넘겨 멈춤을 확인하지 못했다(전량 시험 간헐 실패). 지금은 보조 하나가 상자 여럿을 쥔다.
 const long = (): ChildProcess => {
   const c = spawn(process.execPath, ["-e", "setTimeout(() => {}, 30000)"], { detached: true, stdio: "ignore" });
@@ -426,7 +426,7 @@ test("데몬이 강제로 죽으면(보조의 stdin 이 닫힘) 보조가 쥔 �
   const kids = [Number(m[1]), Number(m[2])];
   for (const p of kids) mine.add(p);
   assert.ok(kids.every(alive), "시험 전제: 상자 안 프로세스가 살아 있다");
-  process.kill(h.pid); // 데몬 강제 종료와 같다 — 그 프로세스 하나만(트리째가 아니다) 끝낸다
+  process.kill(h.pid); // 데몬 강제 종료와 같다 - 그 프로세스 하나만(트리째가 아니다) 끝낸다
   assert.ok(await exited(h, 10_000));
   assert.ok(await until(() => kids.every((p) => !alive(p)), 15_000), "데몬이 죽었는데 상자 안 프로세스가 남았다");
 });
@@ -455,7 +455,7 @@ test("reject: onSpawn 콜백이 던져도 runStream 은 거절(reject)되지 않
   assert.ok(await until(() => !alive(pid), 5000), "출발대가 살아 남았다");
 });
 
-/** 실행되면 표식 파일을 남기는 두뇌 — "시작 신호가 나갔는가"를 눈으로 본다. */
+/** 실행되면 표식 파일을 남기는 두뇌 - "시작 신호가 나갔는가"를 눈으로 본다. */
 function markerBrain(): { dir: string; cli: string; marker: string } {
   const dir = tmpDir();
   const marker = join(dir, "ran.txt");
@@ -508,7 +508,7 @@ for (const [name, thrown, said] of CASES) {
   }
 }
 
-// ── 셸 없는 길(.exe — node.exe 를 argv 배열로) — 상자·멈춤 확인·중단·시간 초과·환경이 셸 길(.cmd)과 똑같아야 한다 ─────────
+// ── 셸 없는 길(.exe - node.exe 를 argv 배열로) - 상자·멈춤 확인·중단·시간 초과·환경이 셸 길(.cmd)과 똑같아야 한다 ─────────
 /** 같은 가짜 두뇌를 셸 없이 띄운다: 실행 파일은 node.exe, 인자는 brain.cjs 경로(한글·공백 폴더 안). */
 function directBrain(): { dir: string; cli: string; args: string[]; out: string } {
   const base = tmpDir();
@@ -570,7 +570,7 @@ test("셸 없는 길: 중단·시간 초과 - 남긴 detached 자식까지 상�
     });
     const child = pidIn(`${out}.pid`);
     assert.equal(r.ended, how === "cancel" ? "cancelled" : "timeout", how);
-    // 자식은 그냥 두면 20초 동안 산다 — 지금 없으면 상자째 끊긴 것이다.
+    // 자식은 그냥 두면 20초 동안 산다 - 지금 없으면 상자째 끊긴 것이다.
     assert.equal(alive(child), false, `${how}: 끊은 뒤에도 자식이 살아 있다`);
     assert.equal(r.treeStopped, true, r.stderr);
     if (how === "cancel") {
