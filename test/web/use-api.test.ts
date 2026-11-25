@@ -513,3 +513,18 @@ test("#436 걷기 8 의 2: 나눠 쓰는 목록이 바뀌면 누르지 않은 �
   assert.deepEqual({ a: a.notified(), b: b.notified() }, gone);
   assert.equal(h.mount().render(TP).data, undefined, "떠난 뒤 끝난 읽기가 남았어요");
 });
+
+// ORB-434: 일반 「배포 카드 받기」의 커밋 읽기(head)는 전체 신호로 돈다. 화면은 읽은 값이 있어야 제출을 켜므로, 알림이 잦아도 첫 읽기가 끝나면 값이 오고 다시 읽는 동안에도 값을 지녀야 한다(D7-3 처럼 계속 꺼지지 않게).
+test("ORB-434 커밋 읽기(head)는 알림이 잦아도 첫 읽기가 끝나면 값을 주고, 그 뒤 다시 읽는 동안에도 값을 지녀요", async () => {
+  const h = harness();
+  const HP = "/api/deploy/targets/t/head?root=root&branch=main&remote=origin";
+  const head = { commit: "a".repeat(40), tree: "b".repeat(40) };
+  h.render(HP);
+  for (let tick = 1; tick <= 5; tick++) h.render(HP, tick);
+  assert.equal(h.of(HP).length, 1, "끝나지 않은 읽기 위에 새 읽기를 쌓았어요");
+  h.of(HP)[0]!.resolve(head); await settle();
+  const after = h.render(HP, 5);
+  assert.deepEqual(after.data, head, "알림이 잦아 첫 커밋 읽기가 값을 주지 못했어요");
+  for (let tick = 6; tick <= 10; tick++) assert.deepEqual(h.render(HP, tick).data, head, "다시 읽는 동안 커밋이 비었어요");
+  assert.ok(h.of(HP).length <= 3, `알림마다 새 읽기를 쌓았어요(${h.of(HP).length})`);
+});

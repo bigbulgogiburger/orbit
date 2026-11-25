@@ -110,7 +110,7 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
   const jsx = (type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children });
   const names = new Proxy({}, { get: (_t, key) => key === "__esModule" ? false : String(key) });
   runInNewContext(transformSync(source()+"\nexport { RequestCard, TargetEditor };", { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
-    module, exports: module.exports, jsx, Fragment: "Fragment", URLSearchParams,
+    module, exports: module.exports, jsx, Fragment: "Fragment", URLSearchParams, Error, // ORB-434: 시험이 던진 ApiError 도 화면의 e instanceof Error 를 지나요
     location: { hash: route?.hash ?? "" }, window: { addEventListener() {}, removeEventListener() {} },
     document: { getElementById: (id: string) => !route || route.settings.has(id) ? ({ focus: () => focused.push(id) }) : null },
     require(n: string) {
@@ -793,4 +793,129 @@ test("#436 걷기 8 의 7 · 8: 옛 목록의 대상 줄은 그때 상태(색 �
   const form = nodes(requestHarness().render({ readingTargets: true }));
   assert.equal(form.find(n => n.type === "Button" && n.props.type === "submit")?.props.disabled, true, "읽는 동안 제출이 켜져 있어요");
   assert.equal(draw({}).some(n => n.props["data-testid"] === "card-link-reading"), false);
+});
+
+// ── ORB-434 화면: 배포 카드 발급에 사람이 보던 커밋(expectedCommit)을 싣고, 그 사이 바뀌면(409 COMMIT_CHANGED) '바뀌어서 멈췄어요' + 다시 읽기 ──
+const HEAD_COMMIT = "a".repeat(40);
+const CHANGED_RAW = "COMMIT_CHANGED: 그 사이 배포 branch 의 commit 이 바뀌어서 멈췄어요. 지금 commit 을 다시 확인하고 카드를 받아 주세요";
+const changedError = () => new ApiError(409, { code: "HOLD", message: CHANGED_RAW, detail: { expectedCommit: HEAD_COMMIT, currentCommit: "b".repeat(40) } });
+const textOf = (n: unknown): string => nodes(n).map(x => x.children.filter(c => typeof c === "string").join("")).join("");
+const submitForm = (tree: unknown) => nodes(tree).find(n => n.type === "form")!.props.onSubmit({ preventDefault() {}, currentTarget: { querySelectorAll: () => [] } });
+
+test("ORB-434 409 COMMIT_CHANGED 는 코드가 아니라 '바뀌어서 멈췄어요'로 읽혀요 - 서버 글 · 코드만 온 글 모두", () => {
+  assert.equal(new ApiError(409, { code: "HOLD", message: CHANGED_RAW }).message, deployText.COMMIT_CHANGED_TEXT);
+  assert.equal(new ApiError(409, { code: "HOLD", message: "COMMIT_CHANGED" }).message, deployText.COMMIT_CHANGED_TEXT);
+  assert.equal(new ApiError(409, { code: "HOLD", message: CHANGED_RAW }).hint, "COMMIT_CHANGED");
+  assert.match(deployText.COMMIT_CHANGED_TEXT, /바뀌어서 멈췄어요\. 커밋을 다시 확인하고 카드를 받아 주세요\.$/);
+  // 카드를 받은 뒤 바뀐 것(STALE_COMMIT)은 그대로 따로예요
+  assert.notEqual(deployText.deployErrorText("STALE_COMMIT"), deployText.COMMIT_CHANGED_TEXT);
+});
+
+test("ORB-434 일반 「배포 카드 받기」: 배포할 커밋을 먼저 읽어 보이고, 읽기 전에는 카드를 받지 않으며, 받을 때 그 커밋을 그대로 보내요", async () => {
+  const headPath = "/api/deploy/targets/t/head?root=root&branch=main&remote=origin";
+  let reloads = 0;
+  const queries: Record<string, unknown> = {};
+  const h = requestHarness(queries);
+  // 읽기 전: 확인 중이라고 말하고 제출 버튼은 꺼져 있어요 - 눌러도 POST 없음
+  let tree = h.render({ selectedTargetId: "t" });
+  assert.match(textOf(nodes(tree).find(n => n.props["data-testid"] === "deploy-head")), /배포할 커밋을 확인하고 있어요/);
+  assert.equal(nodes(tree).find(n => n.type === "Button" && n.props.type === "submit")?.props.disabled, true);
+  await submitForm(tree);
+  assert.equal(h.sent.length, 0, "커밋을 읽기 전에 카드를 받았어요");
+  // 읽은 뒤: 사람에게 짧은 id 를 보이고, 보낼 때는 온전한 id
+  queries[headPath] = { data: { commit: HEAD_COMMIT, tree: "c".repeat(40) }, error: null, reload() { reloads++; } };
+  queries["POST /api/deploy/targets/t/cards"] = { id: "card", payload: { commit: HEAD_COMMIT } };
+  tree = h.render({ selectedTargetId: "t" });
+  const shown = nodes(tree).find(n => n.props["data-testid"] === "deploy-head")!;
+  assert.equal(nodes(shown).find(n => n.type === "code")?.children.join(""), HEAD_COMMIT.slice(0, 12));
+  assert.equal(nodes(tree).find(n => n.type === "Button" && n.props.type === "submit")?.props.disabled, false);
+  await submitForm(tree);
+  assert.equal(h.sent.length, 1);
+  const [path, body] = h.sent[0] as [string, Record<string, unknown>];
+  assert.equal(path, "/api/deploy/targets/t/cards");
+  assert.equal(body.expectedCommit, HEAD_COMMIT);
+  // branch 를 바꾸면 읽는 주소가 바뀌어(그 주소의 읽기는 아직 없음) 다시 카드를 받지 않아요
+  nodes(tree).find(n => n.type === "Field" && n.props.label === "배포 branch")!.children.flatMap(nodes).find(n => n.type === "Input")!.props.onChange({ target: { value: "release" } });
+  tree = h.render({ selectedTargetId: "t" });
+  assert.equal(nodes(tree).find(n => n.type === "Button" && n.props.type === "submit")?.props.disabled, true, "branch 를 바꿨는데 옛 커밋으로 카드를 받을 수 있어요");
+  assert.equal(reloads, 0);
+});
+
+test("ORB-434 일반 양식에서 409 COMMIT_CHANGED: '바뀌어서 멈췄어요'와 「커밋 다시 읽기」 - 누르면 커밋을 다시 읽고 오류를 지워요", async () => {
+  const headPath = "/api/deploy/targets/t/head?root=root&branch=main&remote=origin";
+  let reloads = 0;
+  const queries: Record<string, unknown> = {
+    [headPath]: { data: { commit: HEAD_COMMIT, tree: "c".repeat(40) }, error: null, reload() { reloads++; } },
+    get ["POST /api/deploy/targets/t/cards"]() { return Promise.reject(changedError()); },
+  };
+  const h = requestHarness(queries);
+  await submitForm(h.render({ selectedTargetId: "t" }));
+  const tree = h.render({ selectedTargetId: "t" });
+  const alert = nodes(tree).find(n => n.props.role === "alert")!;
+  assert.match(textOf(alert), /바뀌어서 멈췄어요/);
+  const again = nodes(alert).find(n => n.type === "Button" && n.children.join("") === "커밋 다시 읽기")!;
+  again.props.onClick();
+  assert.equal(reloads, 1);
+  assert.equal(nodes(h.render({ selectedTargetId: "t" })).some(n => n.props.role === "alert"), false, "다시 읽었는데 옛 오류가 남았어요");
+});
+
+test("ORB-434 이어서 배포: 두 발급 호출 모두 합친 커밋을 기대 커밋으로 보내고, 409 면 그 자리에 「커밋 다시 읽기」가 생겨요", async () => {
+  const listed = { error: null, data: { canApprove: true, targets: [{ id: "stage", name: "시험", enabled: true, parameters: {} }] } };
+  const pushed = { error: null, data: { state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin" } };
+  let pushReloads = 0;
+  // 1) 매개변수가 모두 고정인 대상 - ActionButton 의 issue()
+  const ok = requestHarness({ "/api/deploy/targets?projectId=p": listed, "/api/projects/p/repos/root/push": pushed,
+    "POST /api/deploy/targets/stage/cards": { id: "issued", payload: { commit: "merged" } } });
+  await nodes(ok.renderFollow()).find(n => n.type === "ActionButton")!.props.onAct();
+  assert.equal((ok.sent[0] as [string, Record<string, unknown>])[1].expectedCommit, "merged");
+  const failing = requestHarness({ "/api/deploy/targets?projectId=p": listed,
+    "/api/projects/p/repos/root/push": { ...pushed, reload() { pushReloads++; } },
+    get ["POST /api/deploy/targets/stage/cards"]() { return Promise.reject(changedError()); } });
+  assert.equal(nodes(failing.renderFollow()).some(n => n.props["data-testid"] === "commit-changed-reread"), false);
+  await assert.rejects(nodes(failing.renderFollow()).find(n => n.type === "ActionButton")!.props.onAct(), (e: Error) => e.message === deployText.COMMIT_CHANGED_TEXT);
+  const reread = nodes(failing.renderFollow()).find(n => n.props["data-testid"] === "commit-changed-reread")!;
+  assert.equal(reread.children.join(""), "커밋 다시 읽기");
+  reread.props.onClick();
+  assert.equal(pushReloads, 1);
+  assert.equal(nodes(failing.renderFollow()).some(n => n.props["data-testid"] === "commit-changed-reread"), false);
+  // 2) 고를 매개변수가 있는 대상 - RequestCard(follow)
+  const req = requestHarness({ "POST /api/deploy/targets/t/cards": { id: "card", payload: { commit: "merged" } } });
+  let accepted = 0;
+  await submitForm(req.render({ selectedTargetId: "t", root: "root", follow: { branch: "main", remote: "origin", commit: "merged", accept() { accepted++; } } }));
+  assert.equal((req.sent[0] as [string, Record<string, unknown>])[1].expectedCommit, "merged");
+  assert.equal(accepted, 1);
+  // 받은 카드의 커밋을 다시 대조하는 막힘은 그대로(이슈 #434)
+  const other = requestHarness({ "POST /api/deploy/targets/t/cards": { id: "card", payload: { commit: "other" } } });
+  await submitForm(other.render({ selectedTargetId: "t", root: "root", follow: { branch: "main", remote: "origin", commit: "merged", accept() { accepted++; } } }));
+  assert.match(textOf(nodes(other.render({ selectedTargetId: "t", root: "root", follow: { branch: "main", remote: "origin", commit: "merged", accept() {} } })).find(n => n.props.role === "alert")), /그 사이 branch가 바뀌었어요/);
+  assert.equal(accepted, 1);
+});
+
+test("ORB-434 커밋을 다시 읽지 못하면 옛 커밋이 남아 있어도 카드를 받지 않고, 그 자리의 「커밋 다시 읽기」가 다시 읽어요", async () => {
+  const headPath = "/api/deploy/targets/t/head?root=root&branch=main&remote=origin";
+  let reloads = 0;
+  const h = requestHarness({ [headPath]: { data: { commit: HEAD_COMMIT, tree: "c".repeat(40) }, error: new Error("배포할 커밋을 읽지 못했어요."), reload() { reloads++; } } });
+  const tree = h.render({ selectedTargetId: "t" });
+  assert.equal(nodes(tree).find(n => n.type === "Button" && n.props.type === "submit")?.props.disabled, true, "읽기에 실패했는데 옛 커밋으로 카드를 받을 수 있어요");
+  await submitForm(tree);
+  assert.equal(h.sent.length, 0);
+  const shown = nodes(tree).find(n => n.props["data-testid"] === "deploy-head")!;
+  assert.equal(shown.props.role, "alert");
+  assert.match(textOf(shown), /배포할 커밋을 읽지 못했어요/);
+  assert.equal(nodes(shown).some(n => n.type === "code"), false, "읽지 못한 커밋을 배포할 커밋처럼 보여요");
+  nodes(shown).find(n => n.type === "Button" && n.children.join("") === "커밋 다시 읽기")!.props.onClick();
+  assert.equal(reloads, 1);
+});
+
+test("ORB-434 이어서 배포: 다시 읽은 원격 커밋이 합친 커밋과 다르면 같은 요청을 되풀이하지 않고 꺼진 까닭을 보여요", async () => {
+  const listed = { error: null, data: { canApprove: true, targets: [{ id: "stage", name: "시험", enabled: true, parameters: {} }] } };
+  const push = { error: null, refreshing: false, data: { state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin" },
+    reload() { push.data = { ...push.data, sha: "moved" }; } }; // 그 사이 누가 branch 에 더 올렸어요
+  const h = requestHarness({ "/api/deploy/targets?projectId=p": listed, "/api/projects/p/repos/root/push": push,
+    get ["POST /api/deploy/targets/stage/cards"]() { return Promise.reject(changedError()); } });
+  await assert.rejects(nodes(h.renderFollow()).find(n => n.type === "ActionButton")!.props.onAct());
+  nodes(h.renderFollow()).find(n => n.props["data-testid"] === "commit-changed-reread")!.props.onClick();
+  const button = nodes(h.renderFollow()).find(n => n.type === "ActionButton")!;
+  assert.equal(button.props.disabled, true, "branch 가 움직였는데 같은 카드 요청을 다시 보낼 수 있어요");
+  assert.match(button.props.disabledReason, /원격에 있는 커밋을 다시 확인해 주세요/);
 });
