@@ -40,7 +40,8 @@ test("strip renders the real state, explanation, and stop emphasis for active, q
   const cases = [
     { data: run(), connected: true, state: "active", strong: "모델이 변경을 만들고 있어요.", reason: /마지막 움직임 8초 전/, motion: true },
     { data: run({ lastProgressAt: at(-30) }), connected: true, state: "quiet", strong: "모델이 변경을 만들고 있어요.", reason: /조용할 수 있어요/, motion: false },
-    { data: run({ lastProgressAt: at(-120) }), connected: true, state: "long-quiet", strong: "모델이 변경을 만들고 있어요.", reason: /더 기다리거나, 멈추고 다시 위임할 수 있어요/, motion: false },
+    // 리뷰 C 낮음: 오래 조용하면 굵은 글이 그 경고예요(quiet 와 굵은 글부터 달라요)
+    { data: run({ lastProgressAt: at(-120) }), connected: true, state: "long-quiet", strong: "2분 넘게 새 움직임이 없어요.", reason: /더 기다리거나, 멈추고 다시 위임할 수 있어요/, motion: false },
     { data: run({ stage: "check", lastProgressAt: at(-120) }), connected: true, state: "busy", strong: "에이전트가 만든 변경을 검사하고 있어요.", reason: /PC 에서 돌리는 단계/, motion: false },
     { data: run({ stage: "card" }), connected: true, state: "busy", strong: "결정 카드를 준비하고 있어요.", reason: /PC 에서 돌리는 단계/, motion: false },
     { data: run({ stage: "check", lastProgressAt: null }), connected: true, state: "unknown", strong: "지금 상태를 확인하지 못했어요.", reason: /마지막 신호 시각을 못 읽었어요/, motion: false },
@@ -59,13 +60,20 @@ test("strip renders the real state, explanation, and stop emphasis for active, q
     assert.match(strip, new RegExp(`<button[^>]*data-variant="${state === "long-quiet" ? "default" : "outline"}"[^>]*>[\\s\\S]*?멈추기</button>`));
     const stream = render("ActivityStream", { run: data, connected });
     assert.match(stream, new RegExp(`data-live="${state}"`));
-    // #436: 조용하다는 말은 머리 띠에 한 번 - 띠 문장 · 줄기의 '지금' 줄은 단계와 할 일 · 단계 시간만 말한다
+    // #436 가 10: 조용하다는 말과 단계 시간은 머리 띠에만 - 줄기의 '지금' 줄은 지금 하는 일(단계 글)만 말한다.
+    // long-quiet 는 굵은 경고 한 번을 더 해요(리뷰 C 낮음). 줄기는 어느 쪽도 같은 말을 되풀이하지 않아요
     if (state === "quiet" || state === "long-quiet") {
       // 화면 읽기용 글(sr-only)은 aria-hidden 으로 숨긴 보이는 시각 글의 짝이라 세지 않는다 - 눈에 보이는 글만 센다
-      const page = (strip + stream).replace(/<span class="sr-only">[^<]*<\/span>/g, " ").replace(/<[^>]+>/g, " ");
-      assert.equal((page.match(/째 조용해요|새 움직임이 없어요|넘게 새 움직임|아직 실행 중|끝나지 않았어요/g) ?? []).length, 2, page);
+      const visible = (html: string) => html.replace(/<span class="sr-only">[^<]*<\/span>/g, " ").replace(/<[^>]+>/g, " ");
+      const page = visible(strip + stream);
+      assert.equal((page.match(/째 조용해요|새 움직임이 없어요|넘게 새 움직임|아직 실행 중|끝나지 않았어요/g) ?? []).length, state === "quiet" ? 2 : 3, page);
       assert.match(page, /조용해요[\s\S]*아직 실행 중 · 모델 단계/);
-      assert.match(stream.replace(/<[^>]+>/g, " "), /지금\s+\S*\s*모델 단계 \d+분째/);
+      // 머리 띠의 단계 시간은 넓으면 p-sub, 좁으면(<560px) ls-mobile-time 하나만 보여요(issue-activity.css) - 줄기는 되풀이하지 않아요
+      assert.equal((visible(strip).match(/모델 단계 \d+분째/g) ?? []).length, 2, visible(strip));
+      assert.match(strip, /<span class="ls-mobile-time">/);
+      const now = visible(/<li class="act-line is-now">[\s\S]*?<\/li>/.exec(stream)?.[0] ?? "");
+      assert.match(now, /지금\s+변경을 만드는 중/);
+      assert.doesNotMatch(now, /조용|새 움직임|아직 실행 중|분째/);
     }
     assert.match(stream, new RegExp(`class="ag-node" data-dot="${state === "long-quiet" ? "warn-diamond" : state}"`));
   }

@@ -282,7 +282,9 @@ test("ORB-220 creation wizard keeps fingerprint comparison optional and probes t
   assert.match(comparison, /<Field label="서버 관리자나 AWS에서 받은 지문" htmlFor=\{id\} help=\{help\}>/);
   // #436: 지문을 받는 도구는 이름(ssh-keyscan)으로 - 「서버 지문을 받는 도구」라고만 하면 무엇을 깔아야 하는지 모른다
   assert.match(ui, /PATH에서 ssh와 ssh-keyscan\(서버 지문 받기\)을 찾아요/);
-  assert.match(ui, /서버 지문은 고른 ssh 옆의 ssh-keyscan\(없으면 PATH의 것\)으로 받아요/);
+  // 리뷰 C 낮음(가 17): 원래 지적은 「지문 / 서버 확인」 두 말이었다 - 시간 다 됨 안내에 「지문」 문장을 더 넣지 않고 한 문장으로 할 일만 말해요
+  assert.match(ui, /<p className="basis-full">계속 시간이 다 되면 ssh-keyscan이 같이 든 다른 OpenSSH의 ssh 실행 파일을 골라 주세요\.<\/p>/);
+  assert.doesNotMatch(ui, /고른 ssh 옆의 ssh-keyscan|없으면 PATH의 것/);
   assert.doesNotMatch(ui, /서버 지문을 받는 도구/);
   assert.match(comparison, /className="min-h-0 w-full font-mono text-xs"\s*rows=\{3\}/);
   assert.match(comparison, /ssh-keygen -lf \/etc\/ssh\/ssh_host_ed25519_key\.pub/);

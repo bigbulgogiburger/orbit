@@ -167,4 +167,27 @@ test("#436 바꿔 보인 승인 카드에는 원문 접힘이 있고 원문 글�
   // 바꾼 글이 없는 카드(표로 옮기기만 · 그대로)는 접힘이 없다
   assert.equal(raw(cardBody({ kind: "observe-action", body: "호스트: H\n서버 지문: F\n정확한 명령: C\n이유(자료): 점검" }).all), undefined);
   assert.equal(raw(cardBody({ body: "## 넓어지는 범위\n- 읽기" }).all), undefined);
+  // 리뷰 C 낮음: 줄 순서만 바뀐 명령 틀 카드 · 「적용 후」 이름만 붙은 무인 끄기 카드는 바꾼 글이 아니에요(안내 글이 사실과 맞게)
+  const template = ["실행 파일: aws", "", "인자(한 줄이 인자 하나):", "1. ec2", "2. describe-instances", "", "고정 해시: abc", "",
+    "정적 검사(거르기):", "- ✓ 실행 파일 · 허용된 CLI", "", "거르기 결과예요 - 연결 확인은 적용 뒤 명령 템플릿 화면의 시험 읽기에서 해요. 적용만으로 실행하거나 켜지지 않아요."].join("\n");
+  assert.deepEqual(cardText.approvalBodyView("observe-template", template).rows, [["실행 파일", "aws"], ["고정 해시", "abc"]], "명령 틀 카드를 표로 옮겨요");
+  assert.equal(raw(cardBody({ kind: "observe-template", body: template }).all), undefined);
+  const off = "끄면 담당 에이전트는 변화 감지·알림까지만 하고, 코드 실행은 사람이 누를 때만 해요.";
+  assert.deepEqual(cardText.approvalBodyView("unattended-local", off).rows, [["적용 후", off]]);
+  assert.equal(raw(cardBody({ kind: "unattended-local", body: off }).all), undefined);
+  // 대조: 줄 글을 바꿔 보인 무인 켜기 카드는 접힘이 있어요
+  const on = ["켜면 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령을 돌리고 모델에게 일을 위임해요.",
+    "검사 명령은 저장소 코드(head)를 내 권한으로 실행해요 - worktree 는 보안 샌드박스가 아니에요."].join("\n");
+  assert.equal(text(nodes(raw(cardBody({ kind: "unattended-local", body: on }).all)).find((n) => n.type === "pre")), on);
+  // 제목을 바꿔 보였으면 본문이 그대로여도 접힘이 있고 원문 제목이 그 안에 있어요(제목도 확인값 입력)
+  const title = "shop: '점검'을 모델 에게 위임할까요?";
+  const titled = raw(cardBody({ kind: "observe-action", title, body: "호스트: H\n서버 지문: F\n정확한 명령: C\n이유(자료): 점검" }).all);
+  assert.ok(titled, "바꿔 보인 제목의 원문이 없어요");
+  assert.equal(text(nodes(titled).find((n) => n.props?.["data-testid"] === "card-raw-title")), `제목 원문: ${title}`);
+  assert.equal(raw(cardBody({ kind: "observe-action", title: "그대로인 제목", body: "호스트: H\n서버 지문: F\n정확한 명령: C\n이유(자료): 점검" }).all), undefined);
+  // 판단 규칙 자체: 보이는 줄이 원문에 없거나, 원문 줄이 화면에서 빠지면 바꾼 것 - 순서만 다르거나 값에 이름만 붙인 것은 아니에요
+  assert.equal(cardText.bodyRewritten("가\n나", { rows: [], rest: "가" }), true, "원문 줄이 빠졌는데 접힘이 없어요");
+  assert.equal(cardText.bodyRewritten("가", { rows: [], rest: "가\n다" }), true, "원문에 없는 줄이 보이는데 접힘이 없어요");
+  assert.equal(cardText.bodyRewritten("가\n나", { rows: [["이름", "나"]], rest: "가" }), false);
+  assert.equal(cardText.bodyRewritten("열쇠: 값\n나", { rows: [["열쇠", "값"]], rest: "나" }), false);
 });

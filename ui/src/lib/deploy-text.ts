@@ -4,6 +4,8 @@ import type { Deployment } from "./types.ts";
 
 /** 카드를 받는 사이 배포 branch 의 커밋이 바뀌어 멈춘 것(ORB-434, 서버 409 COMMIT_CHANGED) - 상태 · 이유 · 다음 행동. */
 export const COMMIT_CHANGED_TEXT = "그 사이 배포 branch 의 커밋이 바뀌어서 멈췄어요. 커밋을 다시 확인하고 카드를 받아 주세요.";
+/** 「이어서 배포」의 409 - 합친 커밋에 묶인 자리라 다시 읽어도 같은 요청뿐이다. 지금 커밋은 배포 칸에서 받는다. */
+export const FOLLOW_COMMIT_MOVED_TEXT = "합친 뒤 branch 가 더 움직였어요. 배포 칸에서 지금 커밋으로 카드를 받아 주세요.";
 export type DeployStep = { label: string; state: "done" | "current" | "failed" | "skipped" | "pending" };
 /** 서버가 확인한 단계만 표시한다. 현재 단계를 모르면 앞 단계도 통과로 추정하지 않는다. */
 export function deploymentView(d: Pick<Deployment, "status" | "reason" | "appVerification">): {

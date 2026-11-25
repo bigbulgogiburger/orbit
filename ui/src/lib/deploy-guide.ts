@@ -45,9 +45,9 @@ export const TOKEN_HOW = "Jenkins에서 내 이름 → Security(또는 설정) �
 
 /** Freestyle job 설정 순서. */
 export const FREESTYLE_STEPS: readonly string[] = [
-  "새 Item → Freestyle project 를 만들어요.",
-  "General 에서 '이 빌드는 매개변수가 있습니다'를 켜고 문자열 매개변수 ORBIT_DEPLOYMENT_ID, ORBIT_COMMIT 을 하나씩 추가해요(기본값은 비워 둬요).",
-  "소스 코드 관리 → Git: 저장소 주소를 넣고 Branch Specifier 칸에 ${ORBIT_COMMIT} 을 적어요.",
+  "새 Item → Freestyle project를 만들어요.",
+  "General에서 '이 빌드는 매개변수가 있습니다'를 켜고 문자열 매개변수 ORBIT_DEPLOYMENT_ID와 ORBIT_COMMIT을 하나씩 추가해요(기본값은 비워 둬요).",
+  "소스 코드 관리 → Git: 저장소 주소를 넣고 Branch Specifier 칸에 ${ORBIT_COMMIT}을 적어요.",
   "Build Steps 에 평소 배포 명령을 넣어요.",
   "(선택) 빌드 후 조치 → Archive the artifacts 로 앱 확인 JSON 파일(예: orbit-deploy.json)을 보관하고, 같은 경로를 3단계의 「앱 확인 파일」 칸에 적어요.",
 ];
@@ -72,7 +72,7 @@ export const JENKINSFILE_EXAMPLE = `pipeline {
         sh './deploy.sh'   // 평소 배포 명령
       }
     }
-    stage('App check') {   // 선택 - 없으면 이 단계를 지우고 artifact 칸을 비워 두세요
+    stage('App check') {   // 선택 - 없으면 이 단계를 지우고 앱 확인 파일 칸을 비워 두세요
       steps {
         // 배포한 앱이 알려 주는 커밋을 {"commit":"<40자>"} 모양으로 남겨요(예: 앱의 /version 응답).
         sh 'curl -fsS https://app.example.com/version > orbit-deploy.json'

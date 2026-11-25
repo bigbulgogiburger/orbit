@@ -228,6 +228,10 @@ function feedNotice(n: Notification): { title: string; body: string; href?: stri
         return { title: "실행이 끝났다는 신호 없이 멈췄어요.", body: "결과는 쓰지 않고 실패로 닫았어요.",
           href: runId ? `#/runs?run=${encodeURIComponent(runId)}` : undefined };
       }
+      // ref 가 실행 목록(#/runs)뿐이던 판의 알림도 서버가 남긴 dedupeKey(hb:reaped:<run id>)로 그 실행을 연다(#436 가 19)
+      if (n.ref === "#/runs" && n.dedupeKey?.startsWith("hb:reaped:") && n.dedupeKey.length > "hb:reaped:".length) {
+        return { title: copy.title, body, href: `#/runs?run=${encodeURIComponent(n.dedupeKey.slice("hb:reaped:".length))}` };
+      }
       break;
     case "tracker.sync":
       if (first === "GitLab 에 연결하지 못했어요") body = "GitLab에 연결하지 못했어요. 트래커 화면에서 주소와 연결 상태를 확인해 주세요.";

@@ -40,6 +40,6 @@ test("ORB-233 설정 목록: 기본 표시, 켜지고 확인된 대상에만 '�
   assert.match(fn, /if\(!\(t\.enabled&&t\.configHash&&!t\.archived&&!t\.deleting\)\)return null;/);
   assert.match(fn, /api\("PUT","\/api\/deploy\/default",\{projectId,targetId:t\.id\}\)\} after=\{reload\}>기본으로</);
   const block = src.slice(src.indexOf("q.data!.canConfigure&&<details id={deployTargetEditorId(t.id)}"), src.indexOf("꺼진 대상 {"));
-  assert.match(block, /<DefaultButton t=\{t\} projectId=\{projectId\} isDefault=\{isDefault\} reload=\{reload\}\/>/);
+  assert.match(block, /<DefaultButton t=\{t\} projectId=\{projectId\} isDefault=\{isDefault\} reload=\{reload\} why=\{q\.error\?TARGETS_FAILED_WHY:rereading\}\/>/); // 리뷰 C: 다시 읽는 중 · 읽기 실패면 꺼짐
   assert.match(deployErrorText("TARGET_NOT_READY"), /대상 확인/);
 });

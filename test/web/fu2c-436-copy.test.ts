@@ -6,10 +6,12 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { authChip } from "../../ui/src/lib/brains.ts";
 import { timeConfirmCount, timeConfirmText } from "../../ui/src/lib/card-text.ts";
-import { APP_CHECK_SKIPPED, ARTIFACT_DETAILS, FREESTYLE_STEPS, checkLines } from "../../ui/src/lib/deploy-guide.ts";
+import { APP_CHECK_SKIPPED, ARTIFACT_DETAILS, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, checkLines } from "../../ui/src/lib/deploy-guide.ts";
 import { approvalApplyText, type ApprovalLike } from "../../ui/src/lib/decision.ts";
 import { BRAIN_KIND, cardTitleText, noticeText } from "../../ui/src/lib/labels.ts";
-import { gateReasonText } from "../../ui/src/lib/merge-gate.ts";
+import { gateChangedText, gateReasonText, type MergeGate } from "../../ui/src/lib/merge-gate.ts";
+import { repoAction } from "../../ui/src/lib/one-act-card.ts";
+import type { CardState } from "../../ui/src/lib/types.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import type { Brain } from "../../ui/src/lib/types.ts";
 
@@ -21,6 +23,37 @@ test("#436-1 merge 쪽 'head' 는 속성 줄과 같은 '끝 커밋'으로 - 완�
   const g = ui("components/merge-gate.tsx");
   assert.match(g, /confirm=\{`끝 커밋\(\$\{short\(g\.head, 10\)\}\)을 \$\{branch\} 에 합쳐요/);
   assert.doesNotMatch(g, /confirm=\{`head /);
+});
+
+// 리뷰 C 낮음: 가 1 의 고침이 완료 요약 한 길에만 닿았다 - 확인 창의 낡음 글과 한 번 누름의 보류 글도 같은 표를 지나요
+test("#436-1 확인 창의 「판정이 바뀌었어요」와 한 번 누름의 보류 글도 서버 'head' 글을 「끝 커밋」으로 바꿔 보여요", async () => {
+  const server = { code: "ALREADY_MERGED", text: "head 가 이미 대상 branch 에 들어 있어요 - 합칠 것이 없어요", fix: null };
+  assert.equal(gateChangedText({ verdict: "HOLD", reasons: ["ALREADY_MERGED"], explain: [server] } as never),
+    "merge 판정이 바뀌었어요 - 끝 커밋이 이미 대상 branch에 들어 있어요. 합칠 것이 없어요. 닫고 바뀐 판정을 확인해 주세요.");
+  // Orbit 밖에서 합쳐 병합 기록이 없는 판정 - mergedStateOf 거름을 지나 보류 글로 가요
+  const view = { head: "head", base: "base", tree: "tree" } as NonNullable<CardState["view"]>;
+  const card = { available: true, cardId: "card", latest: 1, viewHash: "seen", view, versions: [] } as unknown as CardState;
+  const gate = { head: "head", base: "base", headTree: "tree", targetOid: "base", gateHash: "g", targetRef: "refs/heads/main", verdict: "HOLD",
+    reasons: ["ALREADY_MERGED"], evidence: null, blockers: [{ code: "ALREADY_MERGED", message: "이미 합친 변경이에요" }], mergedRecord: null,
+    checkedOut: null, explain: [server], notes: [], projectId: "project", resultTree: null, changeId: "change", policy: null, requiredScopes: [],
+    branches: ["refs/heads/main"], recentMerges: [] } as unknown as MergeGate;
+  const io = { get: async <T>(path: string) => (path.includes("/merge-gate") ? gate : card) as T, post: async () => assert.fail("보류인데 썼어요") };
+  const action = repoAction({ base: "/repo", card, range: {}, answer: "approve", current: () => card, merge: gate }, io);
+  assert.equal(typeof action.execute, "function");
+  const execute = action.execute as (view: { seenViewHash: string }) => Promise<unknown>;
+  assert.deepEqual(await execute({ seenViewHash: "seen" }), { status: "hold", feedback: { text: "끝 커밋이 이미 대상 branch에 들어 있어요. 합칠 것이 없어요." } });
+});
+
+// 리뷰 C 낮음(가 12 남은 곳): 착수 카드 제목 「모델 에게」와 Jenkins 준비 접힘의 「${ORBIT_COMMIT} 을」이 본문 · 옆 줄과 띄어쓰기가 달랐어요
+test("#436-12 착수 카드 제목과 Jenkins 준비 접힘은 영어 이름 뒤 조사를 붙여 써요 - 저장 제목은 그대로", () => {
+  assert.equal(cardTitleText("shop: '점검'을 모델 에게 위임할까요?"), "shop: '점검'을 모델에게 위임할까요?");
+  assert.equal(cardTitleText("shop: '점검'을 codex reviewer 에게 위임할까요?"), "shop: '점검'을 codex reviewer에게 위임할까요?");
+  assert.equal(cardTitleText("shop: '점검'을 모델에게 위임할까요?"), "shop: '점검'을 모델에게 위임할까요?");
+  assert.equal(noticeText({ kind: "approval.new", title: "결정 카드: shop: '점검'을 모델 에게 위임할까요?", body: "" }).title, "승인 카드: shop: '점검'을 모델에게 위임할까요?");
+  for (const line of [...JENKINS_NEEDS, ...FREESTYLE_STEPS]) {
+    assert.doesNotMatch(line, /[A-Za-z_}')] (?:을|를|와|과|에서|으로|의|이|가|은|는)(?=[\s.,(]|$)/, line);
+  }
+  assert.ok(FREESTYLE_STEPS.some(line => line.includes("${ORBIT_COMMIT}을 적어요")));
 });
 
 test("#436-2 push 가 끝났으면(PushBox 가 알린 커밋이 이 merge 커밋) push 안내를 같이 보이지 않아요", () => {
@@ -60,11 +93,16 @@ test("#436-11 공수 확인 창은 실제로 확정되는 수를 말하고, 모�
   assert.equal(timeConfirmText(payload, "p-me"), "답한 사람의 기록 1건은 빼고 1건(1시간)을 확정해요. ");
   assert.equal(timeConfirmText(payload, "p-lee"), "이 카드의 기록 2건(1시간 30분)을 확정해요. ");
   assert.equal(timeConfirmText({ entries: [{ personId: "p-me", minutes: 30 }] }, "p-me"), "이 카드의 기록은 모두 답한 사람의 것이라 확정되는 기록이 없어요. ");
+  // 리뷰 C 낮음: 열린 카드는 누르는 사람이 곧 답하는 사람이라 「내 기록」. 남이 답한 카드를 적용할 때만 「답한 사람의 기록」
+  assert.equal(timeConfirmText(payload, "p-me", "p-me"), "내 기록 1건은 빼고 1건(1시간)을 확정해요. ");
+  assert.equal(timeConfirmText(payload, "p-me", "p-lee"), "답한 사람의 기록 1건은 빼고 1건(1시간)을 확정해요. ");
+  assert.equal(timeConfirmText({ entries: [{ personId: "p-me", minutes: 30 }] }, "p-me", "p-me"), "이 카드의 기록은 모두 내 기록이라 확정되는 기록이 없어요. ");
+  assert.equal(timeConfirmText(payload, null, null), "", "누가 답하는지 모르면 「내 기록」으로 치지 않아요");
   for (const [p, who] of [[payload, null], [payload, undefined], [{}, "p-me"], [{ entries: [{ personId: 1, minutes: 30 }] }, "p-me"], [{ entries: [{ personId: "p", minutes: -1 }] }, "x"]] as const) {
     assert.equal(timeConfirmText(p as Record<string, unknown>, who), "");
   }
   // 이미 답한 카드는 답한 사람, 열린 카드는 지금 누르는 사람 기준 - 서버 apply 와 같은 규칙
-  assert.match(ui("components/approval-decision.tsx"), /timeConfirmText\(card\.payload, card\.status === "answered" \? card\.answeredBy : session\?\.person\.id\)/);
+  assert.match(ui("components/approval-decision.tsx"), /timeConfirmText\(card\.payload, card\.status === "answered" \? card\.answeredBy : session\?\.person\.id, session\?\.person\.id\)/);
 });
 
 test("#436-6 · 7 · 8 배포 안내: 안 씀을 두 번 말하지 않고, 같은 칸은 한 이름, 토큰 길은 한 번", () => {
@@ -76,7 +114,8 @@ test("#436-6 · 7 · 8 배포 안내: 안 씀을 두 번 말하지 않고, 같�
   // 같은 칸은 3단계 이름 「앱 확인 파일」로 부른다 - 안내에 칸 이름 대신 영어 낱말(artifact)을 쓰지 않는다
   const [failed] = checkLines([{ id: "artifact", status: "unknown", required: false }]);
   assert.doesNotMatch(ARTIFACT_DETAILS[0]!, /artifact/);
-  for (const line of [FREESTYLE_STEPS.at(-1)!, failed!.label, failed!.fix ?? ""]) {
+  // 리뷰 C 중간 4: 같은 2단계 접힘의 Pipeline 예시 주석도 같은 이름이에요(복사해 쓰는 글)
+  for (const line of [FREESTYLE_STEPS.at(-1)!, failed!.label, failed!.fix ?? "", JENKINSFILE_EXAMPLE]) {
     assert.match(line, /앱 확인 파일/, line);
     assert.doesNotMatch(line, /`artifact`|artifact 칸/, line);
   }
@@ -135,11 +174,16 @@ test("#436-14 실행 환경이 이 PC 이면 원값(local)을 또 쓰지 않아�
   assert.match(p, /\{p\.execLocation === "local" \? "이 PC" : <>등록한 환경<CodeHint code=\{p\.execLocation\} title="실행 환경 이름" \/><\/>\}/);
 });
 
-test("#436-15 성공한 실행 줄의 결과 코드(JENKINS_SUCCESS_APP_PENDING)는 문장 옆이 아니라 아래 기록 줄에 작게", () => {
+test("#436-15 성공한 실행 줄의 결과 코드(JENKINS_SUCCESS_APP_PENDING)는 문장 옆 · 메타 줄이 아니라 접힌 「문의할 때 알려 줄 코드」 안에", () => {
   const r = ui("pages/runs.tsx");
   assert.match(r, /const quietCode = r\.status === "succeeded" && !line\.reason;/);
   assert.match(r, /\{!line\.reason && !quietCode && <CodeHint code=\{inquiryCode\} \/>\}/);
-  assert.match(r, /<IdChip id=\{r\.id\} max="6rem" className="min-h-6" \/>\{quietCode && <CodeHint code=\{inquiryCode\} title="결과 코드 - 문의할 때 알려 주세요" \/>\}/);
+  // 리뷰 C 낮음: 같은 작은 글로 메타 줄에 옮겼을 뿐이었다 - open 없는 접힘(가 16 의 지원 코드와 같은 꼴) 안에만 있어요
+  const meta = r.slice(r.indexOf("meta={<span"), r.indexOf("className={live ? \"run-live-row\""));
+  assert.ok(meta.length > 0 && !/quietCode|CodeHint/.test(meta), "결과 코드가 아직 메타 줄에 있어요");
+  const fold = /\{quietCode && inquiryCode && <details className="text-xs text-muted-foreground" data-testid="run-code">\n\s*<summary className="min-h-6 w-fit cursor-pointer">문의할 때 알려 줄 코드<\/summary>\n\s*<p className="mt-1"><CodeHint code=\{inquiryCode\} title="결과 코드 - 문의할 때 알려 주세요" \/><\/p>\n\s*<\/details>\}/.exec(r);
+  assert.ok(fold, "결과 코드를 접힌 자리에 두지 않았어요");
+  assert.doesNotMatch(fold[0], /\bopen\b/);
 });
 
 /** home.tsx 의 경보 줄 함수만 떼어 실제로 부른다(orb255 Z-24 와 같은 방법). */

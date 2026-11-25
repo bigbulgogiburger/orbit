@@ -455,7 +455,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           {key !== "read" && <Button size="sm" variant="outline" onClick={rerun} disabled={!!running}>다시 시험</Button>}
           {row.reason === "hostkey-timeout" && hostTimeouts > 2 && <>
             <Button size="sm" variant="outline" disabled={!!running} onClick={() => edit("sshPath", 1, row.text)}>SSH 실행 파일 정하기</Button>
-            <p className="basis-full">서버 지문은 고른 ssh 옆의 ssh-keyscan(없으면 PATH의 것)으로 받아요. 계속 시간이 다 되면 다른 OpenSSH의 ssh 실행 파일을 골라 주세요.</p>
+            <p className="basis-full">계속 시간이 다 되면 ssh-keyscan이 같이 든 다른 OpenSSH의 ssh 실행 파일을 골라 주세요.</p>
           </>}
         </div>,
       };

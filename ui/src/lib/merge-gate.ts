@@ -67,7 +67,7 @@ export function gateForCard(gate: MergeGate | undefined, view: { head: string; b
 export function gateChangedText(now: Pick<MergeGate, "verdict" | "reasons" | "explain"> | null | undefined): string {
   const why = now == null ? "판정을 읽지 못했어요"
     : now.reasons.includes("TARGET_MOVED") ? "그 사이 대상 branch 가 움직였어요" // GUARD:orb317-gate-changed
-    : now.verdict === "HOLD" ? (now.explain[0]?.text.replace(/[.。]?$/, "") ?? "지금 판정은 보류예요")
+    : now.verdict === "HOLD" ? (now.explain[0] ? gateReasonText(now.explain[0]).replace(/[.。]?$/, "") : "지금 판정은 보류예요") // 서버 글은 보류 이유 표를 지나요(ORB-436 가 1)
     : "변경·검사 기록이 바뀌어 판정을 새로 했어요";
   return `merge 판정이 바뀌었어요 - ${why}. 닫고 바뀐 판정을 확인해 주세요.`;
 }

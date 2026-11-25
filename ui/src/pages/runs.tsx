@@ -129,11 +129,16 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
                 {r.brain && <span>모델 {r.brain}</span>}
                 {commit && <span>커밋 <code className="font-mono text-xs">{commit}</code></span>}
                 {r.usage && <span className="tnum">토큰 입력 {num(r.usage.in)} · 출력 {num(r.usage.out)}</span>}
-                <span className="tnum">{cost}</span><IdChip id={r.id} max="6rem" className="min-h-6" />{quietCode && <CodeHint code={inquiryCode} title="결과 코드 - 문의할 때 알려 주세요" />}
+                <span className="tnum">{cost}</span><IdChip id={r.id} max="6rem" className="min-h-6" />
               </span>} className={live ? "run-live-row" : undefined} time={<When iso={r.startedAt} className="text-xs" />}
               action={change ? <Button size="sm" variant="ghost" asChild><a href={change}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button size="sm" variant="ghost" asChild><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />
               {/* 이유와 다음 길은 줄 글과 같은 안쪽 여백에 둔다(줄 왼쪽 끝에 붙지 않게). 둘 다 없으면 이 칸도 없다 */}
               <div className="px-3 pb-2 empty:hidden">
+              {/* 성공한 줄의 결과 코드는 문장 옆 · 메타 줄이 아니라 접힌 자리에(#436 가 15 - 가 16 의 지원 코드와 같은 꼴) */}
+              {quietCode && inquiryCode && <details className="text-xs text-muted-foreground" data-testid="run-code">
+                <summary className="min-h-6 w-fit cursor-pointer">문의할 때 알려 줄 코드</summary>
+                <p className="mt-1"><CodeHint code={inquiryCode} title="결과 코드 - 문의할 때 알려 주세요" /></p>
+              </details>}
               {line.reason && (
                 <p className={`whitespace-pre-wrap break-words text-sm [overflow-wrap:anywhere] ${r.status === "failed" ? "text-destructive" : "text-foreground"}`}>
                   {line.reason} <CodeHint code={inquiryCode} />

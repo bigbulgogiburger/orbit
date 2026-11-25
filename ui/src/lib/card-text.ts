@@ -4,6 +4,7 @@
 import { deployErrorText, SSH_TUNNEL_LABEL } from "./deploy-text.ts";
 import { deployFormHref } from "./deploy-guide.ts";
 import { SANDBOX_TEXT, hideCodes, isCode } from "./run-text.ts";
+import { cardTitleText } from "./labels.ts";
 
 /** 저장된 본문과 지문은 그대로 두고, 긴 해시가 차지할 표시 자리만 나눈다. */
 export function bodyHashParts(text: string): SubjectPart[] {
@@ -137,12 +138,14 @@ export function timeConfirmCount(payload: Record<string, unknown> | null | undef
 /** 서버 fmtMinutes(src/sism/time.ts)와 같은 꼴 - '1시간 30분' · '45분'. */
 const minutesText = (m: number): string => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ""}` : `${m}분`);
 /** 공수 확인 창 앞머리 - 실제로 확정되는 수. 모르면 빈 글(수를 말하지 않는다). */
-export function timeConfirmText(payload: Record<string, unknown> | null | undefined, answerer: string | null | undefined): string {
+/** me: 지금 화면의 사람. 답하는(답한) 사람이 곧 나면 「내 기록」 - 남 이야기처럼 읽히지 않게(#436 가 11). */
+export function timeConfirmText(payload: Record<string, unknown> | null | undefined, answerer: string | null | undefined, me?: string | null): string {
   const n = timeConfirmCount(payload, answerer);
   if (n === null) return "";
-  if (n.count === 0) return "이 카드의 기록은 모두 답한 사람의 것이라 확정되는 기록이 없어요. ";
+  const mine = typeof me === "string" && me === answerer;
+  if (n.count === 0) return mine ? "이 카드의 기록은 모두 내 기록이라 확정되는 기록이 없어요. " : "이 카드의 기록은 모두 답한 사람의 것이라 확정되는 기록이 없어요. ";
   return n.own === 0 ? `이 카드의 기록 ${n.count}건(${minutesText(n.minutes)})을 확정해요. `
-    : `답한 사람의 기록 ${n.own}건은 빼고 ${n.count}건(${minutesText(n.minutes)})을 확정해요. `;
+    : `${mine ? "내" : "답한 사람의"} 기록 ${n.own}건은 빼고 ${n.count}건(${minutesText(n.minutes)})을 확정해요. `;
 }
 
 function budgetBodyCheck(line: string): string {
@@ -189,10 +192,19 @@ const FILE_HEADERS = ["── 파일 목록 ──", "── 모든 파일 · �
  * 화면이 본문 글을 바꿔 보였는가(#436 · 리뷰 D5-2) - 줄을 표(rows)로 옮기기만 한 것은 바꾼 것이 아니다.
  * 바꿨으면 승인 카드 화면이 「카드 원문 보기」 접힘으로 서버 원문을 같이 보인다(확인값은 원문에 묶여 있다).
  */
+/** 화면이 카드 제목을 바꿔 보였으면(cardTitleText) 그 원문 - 「카드 원문 보기」 접힘에 함께 둔다(제목도 확인값 입력이다). 그대로면 null. */
+export function rewrittenTitle(title: string | null | undefined): string | null {
+  return typeof title === "string" && cardTitleText(title) !== title ? title : null;
+}
+
 export function bodyRewritten(body: string, view: ApprovalBodyView): boolean {
   if (view.files !== undefined) return true;
-  const shown = [...view.rows.map(([key, value]) => `${key}: ${value}`), ...(view.rest === "" ? [] : [view.rest])].join("\n");
-  return shown !== body;
+  // 줄을 표로 옮기거나 순서만 바꾸거나 「적용 후」 같은 이름만 붙인 것은 바꾼 글이 아니다(리뷰 C 낮음) - 원문 줄이 모두 그대로 보이고
+  // 보이는 줄이 모두 원문에 있으면 접힘이 없다. 표의 한 칸은 「이름: 값」 원문 줄이거나 값만 원문 줄이면 그대로 옮긴 것으로 친다.
+  const lines = (text: string) => text.split("\n").map((line) => line.trim()).filter(Boolean);
+  const original = new Set(lines(body));
+  const shown = [...view.rows.map(([key, value]) => original.has(`${key}: ${value}`) ? `${key}: ${value}` : value), ...lines(view.rest)];
+  return shown.some((line) => !original.has(line.trim())) || [...original].some((line) => !shown.some((s) => s.trim() === line));
 }
 
 export function approvalBodyView(kind: string, body: string, payload?: Record<string, unknown> | null): ApprovalBodyView {

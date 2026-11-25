@@ -118,7 +118,7 @@ test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 - 문장
   // 확인 실패 뒤에도 목록을 다시 읽는다 - 대상 확인 버튼·'이대로 다시 확인' 둘 다(Codex r1 MAJOR)
   assert.match(d, /catch\(e\)\{setChecks\(checksOf\(e\)\);reload\(\);throw e;\}/);
   assert.match(d, /catch\(e\)\{cardError\(e\);reload\(\);\}finally\{pending\.current=false;setBusy\(false\);\}/);
-  assert.match(d, /const cardError=\(e:unknown\)=>\{setError\(e instanceof Error\?e\.message:/);
+  assert.match(d, /const cardError=\(e:unknown\)=>\{setError\(follow&&commitChanged\(e\)\?FOLLOW_COMMIT_MOVED_TEXT:e instanceof Error\?e\.message:/); // 리뷰 C: 이어서 배포 409 만 다음 길 글로
   assert.match(d, /<p>연결 \{transportText\(t\.transport,sourceNames\)\} · 로그인 정보 \{loginStatus\}<\/p>\s+<p>연결 주소 \{t\.endpoint\}<\/p>\s+<p>Jenkins job \{t\.job\}<\/p>\s+\{confirmed&&<p>마지막 확인[^\n]*\n\s+<\/div>\s+<LastVerifyLine t=\{t\}\/>/);
   assert.match(d, /function LastVerifyLine[\s\S]{0,300}마지막 확인 실패 - \{fail\.text\}/);
   // 순수 함수만 떼어 실제로 부른다(React 없이)

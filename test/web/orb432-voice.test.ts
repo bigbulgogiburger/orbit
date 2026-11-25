@@ -345,6 +345,11 @@ test("ORB-432 F15 화면 글에 금지 낱말이 없다 - 장소 · 비상 정�
   assert.equal(bannedHits("x.tsx", '  if (x) { y } else s = s.replace(/옛 글 — 머지/, "새 글");').length, 0, "} 뒤의 정규식 리터럴은 글이 아니다");
   assert.equal(bannedHits("x.tsx", '      <Why why={w} />저장소 {n}개').length, 0, "스스로 닫는 태그 뒤 글은 읽되 '저장소'는 '장소'가 아니다");
   assert.equal(bannedHits("x.tsx", '      <Why why={w} />격리 장소 {n}개').length, 1, "스스로 닫는 태그 뒤 글");
+  // 리뷰 C 낮음: 「: /경로 …</p>」를 정규식으로 읽어 닫는 태그까지 지우면 글이 사라진다 - 닫는 / 뒤가 . , ) ; ] · 줄 끝일 때만 정규식
+  assert.equal(bannedHits("x.tsx", "      <p>경로: /var 격리 장소</p>").length, 1, ": 뒤의 경로는 글이다");
+  assert.equal(bannedHits("x.tsx", "      <p>(/etc 아래 격리 장소)</p>").length, 1, "( 뒤의 경로는 글이다");
+  assert.equal(bannedHits("x.tsx", "      <p>a, /b 격리 장소</p>").length, 1, ", 뒤의 경로는 글이다");
+  assert.equal(bannedHits("x.tsx", '  const ok = [/옛 글 — 머지/, /권장/];').length, 0, "] , 앞에서 끝나는 정규식 리터럴은 그대로 지운다");
   assert.equal(bannedHits("x.tsx", '  // 주석의 비상 정지').length, 0, "주석은 화면 글이 아니다");
 });
 

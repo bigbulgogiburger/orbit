@@ -170,16 +170,17 @@ export function activityView(run: ActivityRun, now: number, { connected, outcome
     }, `움직이는 중 · ${ago}${last ? ` ${last.text}` : ""}`) };
   }
   const quiet = `${age}째 조용해요`;
-  // 이슈 화면은 머리 띠(main · sub) · 띠 문장(detail) · 활동 줄기(stream)를 한 화면에 같이 보인다. 조용하다는 말은 머리 띠 한 번만 하고,
-  // 띠 문장은 지금 단계와 할 일, 줄기의 '지금' 줄은 단계 시간만 말한다(#436: 같은 상태를 네 번 말했다).
+  // 이슈 화면은 머리 띠(main · sub) · 띠 문장(detail) · 활동 줄기(stream)를 한 화면에 같이 보인다. 조용하다는 말과 단계 시간은 머리 띠에만 두고,
+  // 줄기의 '지금' 줄은 지금 하는 일(단계 글)만 말한다(#436 가 10: 같은 상태 · 같은 단계 시간을 거듭 말했다).
+  // 오래 조용하면 띠 문장의 굵은 글이 그 경고다 - quiet 와 굵은 글부터 달라야 한다(리뷰 C 낮음: 경고가 sub 한 줄로 약해졌다).
   return { ...base, ...(state === "quiet"
     ? version(quiet, `아직 실행 중 · ${stageTimeText}`, `${name} · ${age}째 조용`, {
       main: stageSentence, sub: "모델이 생각하거나 긴 명령을 돌릴 때는 조용할 수 있어요.",
-    }, stageTimeText)
+    }, stage)
     : version(quiet, `아직 실행 중 · ${stageTimeText}`, `${name} · ${age}째 조용`, {
-      main: stageSentence,
+      main: `${age} 넘게 새 움직임이 없어요.`,
       sub: "더 기다리거나, 멈추고 다시 위임할 수 있어요.",
-    }, stageTimeText)) };
+    }, stage)) };
 }
 
 type View = ReturnType<typeof activityView>;

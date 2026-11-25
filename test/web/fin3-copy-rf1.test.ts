@@ -245,7 +245,12 @@ test("FIN4 RF1 홈의 옛 회수 알림도 그 실행을 여는 링크가 돼요
   const current = { ...old, id: "n-new", title: "실행이 끝났다는 신호 없이 멈췄어요.", body: "결과는 쓰지 않고 실패로 닫았어요.",
     ref: "#/runs?run=run-current" };
   const older = { ...old, id: "n-older", body: old.body.replace("run-mwv6oazm-abcd1234 - ", "run-earlier — ") };
-  const html = homeHtml(Date.parse(iso), { feed: "notice", notes: [old, older, current] });
+  // #436 가 19: ref 가 #/runs 뿐이던 판도 서버가 남긴 dedupeKey(hb:reaped:<run id>)로 그 실행을 열어요. 다른 열쇠는 실행 번호로 읽지 않아요
+  const middle = { ...current, id: "n-middle", ref: "#/runs", dedupeKey: "hb:reaped:run-middle" };
+  const otherKey = { ...current, id: "n-other", ref: "#/runs", dedupeKey: "hb:stale:run-not-a-reap" };
+  const html = homeHtml(Date.parse(iso), { feed: "notice", notes: [old, older, current, middle, otherKey] });
+  assert.match(html, /href="#\/runs\?run=run-middle"/);
+  assert.doesNotMatch(html, /not-a-reap/);
   assert.match(html, /href="#\/runs\?run=run-mwv6oazm-abcd1234"/);
   assert.match(html, /href="#\/runs\?run=run-current"/);
   assert.match(html, /href="#\/runs\?run=run-earlier"/);

@@ -168,11 +168,15 @@ export const APPROVAL_NOTICE_BODY = "승인 카드에서 내용을 보고 정해
  */
 const OLD_UNATTENDED_OFF_TITLE = /^(.+): 무인 로컬 실행을 끌까요\?$/;
 const TIME_CONFIRM_TITLE = /^(.+): (\d{4}-\d{2}) 공수 \d+건\([^()]*\)을 확정할까요\?$/;
+/** 착수 카드 제목(src/delegate/start-card.ts) - 「모델 에게」를 본문 · 다른 글과 같은 붙임으로(#436 가 12). */
+const START_TITLE = /^(.+) 에게 위임할까요\?$/;
 export function cardTitleText(title: string): string {
   const off = OLD_UNATTENDED_OFF_TITLE.exec(title);
   if (off) return `${off[1]}: 이 PC 무인 실행 허용을 끌까요?`;
   const time = TIME_CONFIRM_TITLE.exec(title);
-  return time ? `${time[1]}: ${time[2]} 공수를 확정할까요?` : title;
+  if (time) return `${time[1]}: ${time[2]} 공수를 확정할까요?`;
+  const start = START_TITLE.exec(title);
+  return start ? `${start[1]}에게 위임할까요?` : title;
 }
 export function noticeText(n: { kind: string; title: string; body: string }): { title: string; body: string } {
   if (n.kind !== "approval.new") return { title: n.title, body: n.body };
