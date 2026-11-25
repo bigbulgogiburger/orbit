@@ -61,6 +61,7 @@ graph LR
 | `cli/card.ts` | `orbit card issue·show·list·answer·apply` |
 
 - 카드·게이트의 한 계산 안에서는 처음 해석한 OID와 diff를 patch-id·리뷰 지문에 공유한다(`includeDiff`). `readContext`·정책·`changeOf`·카드·게이트 계산은 Promise이며 호출부가 await한다. 승인과 base 고정 뒤 common-dir와 diff→patch-id만 겹친다. base 후보·외부 head·위임 입장은 기존 순서대로 처리한다. 요청 사이의 ref·HEAD·승인 설정·판정 캐시는 없고, 접수·적용·병합 직전 재검증은 각각 새로 읽는다(ORB-79, [설계·측정](../../../docs/ORB-79-dev-guide.md)).
+- 머지 판정의 읽기 길(`mergeGate` - 화면 GET · `orbit merge gate`)만 범위에서 고정한 top · head · base OID 를 `readContext({ fixed })` 로 넘겨 같은 질문을 다시 하지 않고, 화면용 Git(`worktree list` → `status` · `for-each-ref`, 판정 값에 안 들어감)을 함께 띄운다. 대상 가지는 지금처럼 두 번 읽는다. 쓰기 직전 판정(`merge.ts` 의 `judgeGate(app, req)`)은 넘기지 않아 질문 · 순서가 그대로다(#433, `test/merge/orb433-gate-reads.test.ts`).
 
 ## 핵심 패턴
 영수증 결과는 기본 `"failed"` 이고, 증거가 명시적으로 갖춰질 때만 `"passed"` 가 된다(D8 이 이 줄을 바꿔 테스트가 잡는지 본다):

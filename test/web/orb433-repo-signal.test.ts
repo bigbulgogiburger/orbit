@@ -2,71 +2,12 @@
 // 다른 프로젝트의 실행 알림마다 판정을 다시 읽으면(MD3: 한 번에 12~32초) 그동안 merge 버튼이 꺼진다.
 // 지키는 것: 닿는 알림(이 프로젝트 · 프로젝트 번호 없음 · 못 읽은 알림 · 묶음 없는 다시 읽기)은 빠짐없이 읽는다 - 놓치면 낡은 판정이 남는다.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import { hookHarness, loadStore, read, settle } from "./orb433-signal-harness.ts";
 
-const read = (rel: string) => readFileSync(new URL(`../../ui/src/${rel}`, import.meta.url), "utf8");
-
-type Scope = { note: (batch: unknown, at: number) => void; tick: (projectId: string, total: number) => number };
-type Store = { bumpChange: (batch?: unknown) => void; createChangeScope: () => Scope } & Record<string, unknown>;
-/** 진짜 lib/store.ts 를 React 없이(orb314 와 같은 방법). 부를 때마다 새 저장소. */
-function loadStore(): Store {
-  const module = { exports: {} as Record<string, unknown> };
-  const deps: Record<string, unknown> = { react: { useSyncExternalStore: (_s: unknown, get: () => unknown) => get() } };
-  runInNewContext(transformSync(read("lib/store.ts"), { loader: "ts", format: "cjs" }).code, { module, exports: module.exports, setTimeout, clearTimeout, require: (n: string) => deps[n] ?? {} });
-  return module.exports as Store;
-}
-
-// ── 실제 use-api.ts 를 실제 store.ts 와 작은 React 대역으로 돌린다(요청은 시험이 푼다) ──
-function hookHarness() {
-  const store = loadStore();
-  const requests: { path: string; resolve: (v: unknown) => void }[] = [];
-  type Slots = { slots: unknown[]; effects: { deps: unknown[]; cleanup?: (() => void) | undefined }[]; pending: (() => void)[]; slot: number; effect: number };
-  let cur: Slots | null = null;
-  const react = {
-    useSyncExternalStore(_s: unknown, get: () => unknown) { return get(); },
-    useState(initial: unknown) {
-      const c = cur!; const i = c.slot++;
-      if (!(i in c.slots)) c.slots[i] = initial;
-      return [c.slots[i], (v: unknown) => { c.slots[i] = typeof v === "function" ? (v as (x: unknown) => unknown)(c.slots[i]) : v; }];
-    },
-    useRef(initial: unknown) { const c = cur!; const i = c.slot++; if (!(i in c.slots)) c.slots[i] = { current: initial }; return c.slots[i]; },
-    useCallback(fn: unknown) { return fn; },
-    useEffect(fn: () => (() => void) | undefined, deps: unknown[]) {
-      const c = cur!; const i = c.effect++; const prev = c.effects[i];
-      if (!prev || deps.some((v, n) => !Object.is(v, prev.deps[n]))) c.pending.push(() => { prev?.cleanup?.(); c.effects[i] = { deps, cleanup: fn() }; });
-    },
-  };
-  class ApiError extends Error { status = 500; }
-  const module = { exports: {} as Record<string, unknown> };
-  runInNewContext(transformSync(read("hooks/use-api.ts"), { loader: "ts", format: "cjs" }).code, {
-    module, exports: module.exports, Error, Date, setInterval() {}, setTimeout() { return 0; }, clearTimeout() {},
-    AbortSignal: { timeout: () => new AbortController().signal },
-    require(name: string) {
-      if (name === "react") return react;
-      if (name === "@/lib/api") return { ApiError, get: (path: string) => new Promise((resolve) => requests.push({ path, resolve })) };
-      if (name === "@/lib/store") return store;
-      throw new Error(`Unexpected import: ${name}`);
-    },
-  });
-  const useApi = module.exports.useApi as (path: string | null, projectId?: string) => { refreshing: boolean; data?: unknown };
-  const mount = (path: string, projectId?: string) => {
-    const me: Slots = { slots: [], effects: [], pending: [], slot: 0, effect: 0 };
-    return () => {
-      me.slot = 0; me.effect = 0; cur = me;
-      const r = useApi(path, projectId);
-      cur = null;
-      for (const fn of me.pending.splice(0)) fn();
-      return r;
-    };
-  };
-  return { bump: store.bumpChange, mount, requests, of: (path: string) => requests.filter((r) => r.path === path).length };
-}
-const settle = () => new Promise<void>((r) => setImmediate(r));
-
-const P = "prj-viewed", A = "prj-other";
+const P ="prj-viewed", A = "prj-other";
 const GATE = `/api/projects/${P}/repos/root/merge-gate?head=h&base=b`;
 const CARD = `/api/projects/${P}/repos/root/card`;
 const ATTENTION = "/api/attention";
@@ -223,8 +164,14 @@ test("#433 저장소 화면은 카드 · 판정 · 출처 세 읽기에 그 프�
   assert.match(repo, /useApi<MergeGate>\([^;]*, id\);/);
   assert.match(repo, /useApi<Provenance>\([^;]*, id\);/);
   const store = read("lib/store.ts");
-  assert.match(store, /export const bumpChange = \(batch\?: unknown\) => \{\s*const at = changeStore\.get\(\) \+ 1;\s*changeScope\.note\(batch, at\);\s*changeStore\.set\(at\);\s*\};/);
+  // 묶음을 다 적은 뒤에 번호를 올린다: 처음은 저장소 화면의 기록, 끝은 번호 올리기, 그 사이에는 묶음 기록만.
+  // B2: attention 의 기록(orb433-attention-quiet)도 그 사이에 있어야 한다. 다른 읽기의 기록(예: C 의 deployScope)이 같은 자리에 더 있어도 된다.
+  const bump = /export const bumpChange = \(batch\?: unknown\) => \{([\s\S]*?)\n\};/.exec(store)?.[1] ?? "";
+  const steps = bump.split("\n").map((l) => l.trim().replace(/\s*\/\/.*$/, "")).filter((l) => l !== "");
+  assert.deepEqual([steps[0], steps[1], steps.at(-1)], ["const at = changeStore.get() + 1;", "changeScope.note(batch, at);", "changeStore.set(at);"], bump);
+  assert.ok(steps.slice(1, -1).every((l) => /^\w+Scope\.note\(batch, at\);$/.test(l)), `번호를 올리기 전에는 묶음 기록만: ${bump}`);
+  assert.ok(steps.includes("attentionScope.note(batch, at);"), `attention 의 묶음 기록이 없다: ${bump}`);
   assert.match(store, /get: \(\) => changeScope\.tick\(projectId, changeStore\.get\(\)\), subscribe: changeStore\.subscribe/);
   const api = read("hooks/use-api.ts");
-  assert.match(api, /const signal = projectId !== undefined \? projectChange\(projectId\) : path === "\/api\/activity" \? activityChange : changeStore;/);
+  assert.match(api, /const signal = projectId !== undefined \? projectChange\(projectId\) : path === "\/api\/activity" \? activityChange : path === "\/api\/attention" \? attentionChange : changeStore;/);
 });

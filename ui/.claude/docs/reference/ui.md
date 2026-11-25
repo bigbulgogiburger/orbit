@@ -29,6 +29,7 @@ graph TD
 - `main.tsx` 가 `/api/session` 을 먼저 읽는다 - 401 이면 `LoginScreen`, 연결 실패는 `OfflineScreen`. 성공하면 `setCsrf` 뒤 `EventSource("/api/events")` 하나만 연다
 - SSE 는 "무엇이 바뀌었다"만 알린다(내용 없음). 첫 `change`부터 250ms 뒤에 `bumpChange`로 다시 읽는다. 묶음 안의 후속 신호가 읽기 시점을 늦추지 않는다.
 - 저장소 화면의 카드 · 판정 · 출처는 `useApi(path, projectId)` - 그 프로젝트에 닿을 수 있는 묶음에만 다시 읽는다(#433, `lib/store.ts` `projectChange`). main.tsx 가 묶음의 `{topic, projectId}` 를 `bumpChange(notes)` 로 넘기고, 다른 프로젝트 번호가 붙은 알림만 건너뛴다(한 저장소는 한 프로젝트에만 붙는다). 프로젝트 번호 없는 알림 · 못 읽은 알림 · 인자 없는 `bumpChange()`(사람이 누른 다시 읽기 · 화면 동작 뒤)는 읽는다. 시험 `test/web/orb433-repo-signal.test.ts`
+- 사이드바 · 지금 할 일의 `/api/attention` 은 `attentionChange`(`lib/store.ts`, #433) - 조용한 주제(`ATTENTION_QUIET_TOPICS`: attention 이 읽는 것을 바꾸지 않는 주제)만 든 묶음에는 다시 읽지 않는다. 다른 주제가 하나라도 섞이거나 모르면 읽는다. 목록은 서버에서 attention 이 읽는 표를 쓰는 코드가 내는 주제와 겹치면 안 된다(`test/web/orb433-attention-quiet.test.ts` 소스 대조).
 - `useApi(path)` - 처음엔 skeleton, 다시 읽을 땐 보던 데이터를 둔 채 바꿔 끼운다. 길이 바뀌면 그 세대 응답은 버린다(늦게 온 옛 응답이 새 화면을 덮지 않게, `test/web/use-api.test.ts`). 다시 읽는 동안은 `refreshing: true`(머지 게이트 머리 "다시 확인 중…", ORB-208)
 - `DirectoryProvider`의 공용 최근 실행은 정기 읽기를 포함한 `/api/runs?limit=60`이다. mood는 이 목록 상한과 독립적인 `/api/agents`의 `runStates`로 계산한다. `HomePage` 피드만 `/api/runs?limit=60&hide=observe-read-succeeded`를 별도로 읽는다. 실행·알림 중 한 요청이 실패해도 받은 카드는 유지하고 해당 부분의 짧은 오류 줄과 그 요청만 다시 시도하는 버튼을 표시한다. 아직 받은 행이 없으면 로딩을 보이며, 실패를 빈 결과로 표시하지 않는다.
 - `lib/api.ts` - fetch 가 응답 없이 던지면(TypeError) "Orbit 에 연결하지 못했어요 - 다시 연결되면 한 번 더 해 주세요"(`networkErrorOf`). HTTP 오류 응답의 글은 그대로

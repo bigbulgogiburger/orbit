@@ -82,11 +82,54 @@ export function createChangeScope() {
     },
   };
 }
+// 사이드바 · 지금 할 일의 "사람이 볼 것"(GET /api/attention)을 다시 읽게 하는 알림만 센다(#433 두 번째). attention 한 번 읽기는 저장소마다 카드를 계산해
+// 실행 중에는 그 읽기가 PC 와 판정 git 을 같이 느리게 했다. 그 목록을 바꿀 수 없는 알림 묶음에는 다시 읽지 않는다.
+/**
+ * GET /api/attention 의 어느 칸도 바꿀 수 없는 알림 주제. attention 이 읽는 것마다 그 값을 쓰는 서버 코드가 내는 주제를 따라가 골랐다:
+ * - 알림(notify) → notification · 결정 카드(approvals) → approval · run → run · 일감(막힘 · 출처) → work · tracker
+ * - 에이전트 멈춤 → agent · 예산 알림 · 원장 → budget · ESTOP → heartbeat · 프로젝트 · 저장소 · 권한 → project · person
+ * - 저장소 카드(git · .git/orbit) → card · receipt · review · merge · project, 감시 · 위임 후보 → run · work
+ * 아래 주제를 내는 코드가 위 것을 쓸 때는 그 주제도 같이 낸다(일감 → work, 알림 → notification, 결정 카드 → approval).
+ * 그래서 아래 주제만 건너뛴다. 여기 없는 주제(위 것과 처음 보는 주제)는 읽는다 - 판단이 안 서면 읽는 쪽이다.
+ */
+export const ATTENTION_QUIET_TOPICS: ReadonlySet<string> = new Set([
+  "activity", "memory", "skill", "clarify", "channel", "goal", "routine", "wake", "exec", "deploy", "observe", "sism",
+]);
+
+/** 조용한 주제만 든 묶음인가 - 배열이 아니거나 비었거나(사람이 누른 다시 읽기 · 화면 동작 뒤 · 못 읽은 알림) 모르는 모양이 하나라도 있으면 아니다. */
+function quietBatch(batch: unknown, quiet: ReadonlySet<string>): boolean {
+  if (!Array.isArray(batch) || batch.length === 0) return false;
+  return (batch as unknown[]).every((n) => typeof n === "object" && n !== null && typeof (n as { topic?: unknown }).topic === "string" && quiet.has((n as { topic: string }).topic));
+}
+
+/**
+ * 묶음 기록(위 createChangeScope 와 같은 꼴 · 같은 규칙). note(묶음, at) 는 전체 변경 번호를 at 으로 올리기 바로 전에 한 번 부른다.
+ * tick(전체 번호) = 그 읽기를 다시 하게 한(조용한 주제만 든 묶음이 아닌, 또는 모르는) 마지막 묶음의 전체 번호. 전체 번호와 같은 눈금이고 줄지 않는다.
+ * 적지 않고 오른 전체 번호가 있으면 모름 - 다시 읽는다.
+ */
+export function createQuietScope(quiet: ReadonlySet<string>) {
+  /** 마지막으로 적은 묶음의 전체 번호. */
+  let noted = 0;
+  /** 다시 읽게 한 마지막 묶음의 전체 번호. */
+  let last = 0;
+  return {
+    note(batch: unknown, at: number): void {
+      if (at - 1 > noted) last = at - 1;
+      noted = at;
+      if (!quietBatch(batch, quiet)) last = at;
+    },
+    tick(total: number): number {
+      return total > noted ? total : last;
+    },
+  };
+}
 const changeScope = createChangeScope();
+const attentionScope = createQuietScope(ATTENTION_QUIET_TOPICS);
 /** batch: 이 다시 읽기를 부른 서버 알림 묶음(main.tsx, #433). 없거나 배열이 아니면 모름 - 저장소 읽기까지 모두 다시 읽는다. */
 export const bumpChange = (batch?: unknown) => {
   const at = changeStore.get() + 1;
   changeScope.note(batch, at);
+  attentionScope.note(batch, at); // #433: attention 은 그 목록을 바꿀 수 있는 묶음에만
   changeStore.set(at);
 };
 const projectSignals = new Map<string, ChangeSignal>();
@@ -99,6 +142,8 @@ export function projectChange(projectId: string): ChangeSignal {
   }
   return s;
 }
+/** 사이드바 · 지금 할 일의 attention 읽기 신호(#433) - 그 목록을 바꿀 수 있는(또는 모르는) 알림 묶음에만 오른다. */
+export const attentionChange: ChangeSignal = { get: () => attentionScope.tick(changeStore.get()), subscribe: changeStore.subscribe };
 /** 실행 기록에서 첫 쪽으로 확인할 수 없는 변경을 찾는 신호. 읽기 순서와 같은 번호를 쓴다. */
 export const runChangeStore = createStore<{ id: string | null; projectId: string | null; order: number } | null>(null);
 
