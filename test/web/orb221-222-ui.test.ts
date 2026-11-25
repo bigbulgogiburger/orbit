@@ -46,7 +46,7 @@ test("ORB-222 새 대상 저장 성공 뒤에만 끝 화면으로 가고 새 마
 
 test("ORB-222 대상마다 '끄기'(전체 owner·잠금이면 못 누름), 꺼진 대상은 기본 목록에서 빠지고 '꺼진 대상' 접힘에 '다시 켜기'", () => {
   assert.match(src, /q\.data\.targets\.filter\(t=>!t\.archived\)\.map\(\(t,index\)=>/);
-  assert.match(src, /disabled=\{t\.settingsLocked\}[^>]*confirmLabel="끄기" onAct=\{\(\)=>api\("PATCH","\/api\/deploy\/targets\/"\+enc\(t\.id\),\{version:t\.version,archived:true\}\)\}/);
+  assert.match(src, /disabled=\{t\.settingsLocked\|\|!!q\.error\}[^>]*confirmLabel="끄기" onAct=\{\(\)=>api\("PATCH","\/api\/deploy\/targets\/"\+enc\(t\.id\),\{version:t\.version,archived:true\}\)\}/);
   assert.match(src, /<summary className="cursor-pointer text-sm font-medium">꺼진 대상 \{q\.data\.targets\.filter\(t=>t\.archived\)\.length\}개<\/summary>/);
   assert.match(src, /\{version:t\.version,archived:false\}\)\} after=\{reload\}>다시 켜기</);
   // 끄기 버튼은 설정 권한(canConfigure) 블록 안에만 있다.
@@ -130,11 +130,11 @@ test("ORB-222 한 번도 쓰이지 않은 대상만 '완전히 지우기'(확인
   const { deployErrorText } = await import("../../ui/src/lib/deploy-text.ts");
   const fn = src.slice(src.indexOf("function DeleteTarget("), src.indexOf("function VerifyTarget("));
   assert.match(fn, /if\(t\.used\)return <span[^>]*>\{TARGET_KEEP_NOTE\}<\/span>;/, "쓰인 대상에 지우기 버튼을 보인다");
-  assert.match(fn, /disabled=\{t\.settingsLocked\} confirm=\{TARGET_DELETE_CONFIRM\} confirmLabel="완전히 지우기" onAct=\{\(\)=>del\("\/api\/deploy\/targets\/"\+enc\(t\.id\)\+"\?version="\+t\.version\)\}/);
+  assert.match(fn, /disabled=\{t\.settingsLocked\|\|readFailed\} confirm=\{TARGET_DELETE_CONFIRM\} confirmLabel="완전히 지우기" onAct=\{\(\)=>del\("\/api\/deploy\/targets\/"\+enc\(t\.id\)\+"\?version="\+t\.version\)\}/);
   // 켜진 대상 목록(설정 권한 블록 안)과 꺼진 대상 접힘 둘 다에 있다.
   const block = src.slice(src.indexOf("q.data!.canConfigure&&<details id={deployTargetEditorId(t.id)}"), src.indexOf("꺼진 대상 {"));
-  assert.match(block, /<DeleteTarget t=\{t\} reload=\{reload\}\/>/);
-  assert.match(src, /다시 켜기<\/ActionButton>\}\{q\.data!\.canConfigure&&<DeleteTarget t=\{t\} reload=\{reload\}\/>\}/);
+  assert.match(block, /<DeleteTarget t=\{t\} reload=\{reload\} readFailed=\{!!q\.error\}\/>/);
+  assert.match(src, /다시 켜기<\/ActionButton>\}\{q\.data!\.canConfigure&&<DeleteTarget t=\{t\} reload=\{reload\} readFailed=\{!!q\.error\}\/>\}/);
   for (const must of ["사용자 이름·토큰도 함께 지워져요", "되돌릴 수 없어요", "배포 카드나 배포 기록이 없는 대상만"]) assert.ok(TARGET_DELETE_CONFIRM.includes(must), must);
   assert.match(TARGET_KEEP_NOTE, /이력 보존/);
   assert.match(deployErrorText("TARGET_USED"), /끄기만/);

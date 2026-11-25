@@ -14,6 +14,7 @@ import * as empty from "../../ui/src/lib/empty.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import { branchName } from "../../ui/src/lib/merge-gate.ts";
+import * as confirmText from "../../ui/src/lib/confirm.ts";
 import { DEPLOY_REQUEST_CONFIRM } from "../../ui/src/lib/confirm.ts";
 import { fieldAria } from "../helpers/field-mock.ts";
 import { apiHarness } from "../helpers/use-api-mock.ts";
@@ -146,6 +147,7 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
       if (n === "@/lib/paste-connect") return { hasJenkinsCredentials: () => false };
       if (n === "@/lib/concurrent") return concurrent;
       if (n === "@/lib/plain") return plain;
+      if (n === "@/lib/confirm") return confirmText; // F6 D7-4: SecretInput 을 펼쳐 그릴 때 확인 창 글이 필요해요
       if (n === "@/hooks/use-directory") return { useDir: () => ({ projectOf: () => ({ repos: [{ rootCommit: "root", name: "저장소" }] }) }) };
       if (n === "@/hooks/use-api") return { useApi: (path: string | null) => (path !== null && queries[path]) || { data: undefined, reload() {} } };
       if (n === "@/lib/api") return {
@@ -402,6 +404,122 @@ test("F5 라: 읽기에 실패한 채 보이는 옛 목록에는 읽은 시각 �
   assert.equal(fresh.find(n => n.type === "fieldset" && n.props.className === "min-w-0 space-y-4")!.props.disabled, false);
   assert.equal(links(fresh).length, 2);
   assert.equal(fresh.find(n => fn(n, "RequestCard"))?.props.readingTargets, false);
+});
+
+// F6 D7-1: 「F5 나」(그 시험은 대조로 그대로 둬요)에 30초째 변경 신호 하나를 더한 판이에요. 신호로 줄 선 읽기는 60초 오류를 가리지 않아요.
+test("F6 D7-1: 첫 읽기 중에 변경 신호가 와도 60초에 오류와 다시 읽기가 보이고, 사람이 누른 다시 읽기 동안만 오류 대신 '읽는 중'이에요", async () => {
+  const h = apiHarness();
+  const targetPath = "/api/deploy/targets?projectId=p";
+  const read = h.mount();
+  const panel = requestHarness({ get [targetPath]() { return read.render(targetPath); } });
+  const draw = () => panel.renderPanel({ root: "root" });
+  draw();
+  h.advance(30_000);
+  await new Promise(setImmediate);
+  read.render(targetPath, 1); // 30초째 활동이 아닌 변경 신호 - 다음 읽기가 줄을 서요
+  assert.equal(h.of(targetPath).length, 1);
+  h.advance(30_000); // 첫 읽기의 60초 한도
+  await new Promise(setImmediate);
+  assert.equal(h.of(targetPath).length, 2, "신호로 줄 선 읽기가 나갔어요");
+  assert.equal(read.render(targetPath).reading, true, "신호로 다시 읽는 중이에요");
+  const failed = draw();
+  const error = nodes(failed).find(n => n.type === "ErrorState");
+  assert.match(error?.props.error.message ?? "", /배포 대상 응답이 늦어요/, "신호로 도는 읽기가 60초 오류와 다시 읽기를 가렸어요");
+  assert.deepEqual(statusLines(failed), []);
+  assert.equal(nodes(failed).some(n => fn(n, "RequestCard")), false, "목록을 읽기 전에 카드 받기가 생겼어요");
+
+  // 사람이 누른 다시 읽기: 앞 읽기가 도는 중이라 줄만 서고, 그동안은 옛 오류 대신 읽는 중이에요(F5 나 그대로)
+  error!.props.onRetry();
+  draw(); // 이 그리기의 효과가 다시 읽기를 줄 세워요
+  const retrying = draw();
+  assert.equal(h.of(targetPath).length, 2);
+  assert.equal(nodes(retrying).some(n => n.type === "ErrorState"), false, "누른 다시 읽기가 도는 동안 옛 오류만 보여요");
+  assert.deepEqual(statusLines(retrying), ["배포 대상을 읽는 중이에요…"]);
+  // 누른 읽기를 기다리는 동안 신호가 더 오고 앞 신호 읽기가 실패해도 옛 오류가 드러나지 않아요
+  read.render(targetPath, 2);
+  h.of(targetPath)[1]!.reject(new Error("연결이 끊겼어요"));
+  await new Promise(setImmediate);
+  assert.equal(h.of(targetPath).length, 3, "누른 다시 읽기가 나갔어요");
+  const pressed = draw();
+  assert.equal(nodes(pressed).some(n => n.type === "ErrorState"), false, "누른 다시 읽기가 도는데 옛 오류가 보여요");
+  assert.deepEqual(statusLines(pressed), ["배포 대상을 읽는 중이에요…"]);
+  // 누른 읽기가 실패로 끝나면, 뒤에 신호 읽기가 줄 서 있어도 오류와 다시 읽기가 다시 보여요
+  read.render(targetPath, 3);
+  h.of(targetPath)[2]!.reject(new Error("다시 읽기도 끊겼어요"));
+  await new Promise(setImmediate);
+  assert.equal(h.of(targetPath).length, 4, "뒤에 줄 선 신호 읽기가 나갔어요");
+  assert.equal(read.render(targetPath).reading, true);
+  const again = draw();
+  assert.match(nodes(again).find(n => n.type === "ErrorState")?.props.error.message ?? "", /다시 읽기도 끊겼어요/);
+  assert.deepEqual(statusLines(again), []);
+  assert.equal(nodes(again).some(n => fn(n, "RequestCard")), false);
+  h.of(targetPath)[3]!.resolve(listed);
+  await new Promise(setImmediate);
+  assert.equal(nodes(draw()).find(n => fn(n, "RequestCard"))?.props.readingTargets, false);
+});
+
+test("F6 D7-4: 읽기에 실패한 채 보이는 옛 목록에서는 끄기 · 완전히 지우기 · 로그인 정보 지우기가 꺼져 있어요 - 열린 확인 창의 확정도 이 값을 봐요", () => {
+  const checked = { id: "checked", name: "확인한 대상", enabled: true, configHash: "hash", parameters: {}, credentialRevision: 1, secrets: { username: true, token: true },
+    transport: { kind: "https" }, endpoint: "https://ci.example.invalid", job: "folder/job", lastVerify: { ok: true, at: "2026-11-24T01:02:03Z" }, version: 3 };
+  const off = { ...checked, id: "off", name: "꺼진 대상", archived: true };
+  const data = { targets: [checked, off], defaultTargetId: null, canApprove: true, canConfigure: true };
+  // 확인 창을 여는 ActionButton 만 모아요. SecretInput · DeleteTarget 은 함수 부품이라 받은 값으로 그 자리에서 펼쳐요
+  const confirmButtons = (q: Record<string, unknown>) => {
+    const h = requestHarness({ "/api/deploy/targets?projectId=p": { data, reload() {}, refreshing: false, ...q } });
+    const all = nodes(h.renderPanel({ settings: true }));
+    const parts = all.filter(n => fn(n, "SecretInput") || fn(n, "DeleteTarget"));
+    const open = [...all, ...parts.flatMap(n => nodes((n.type as (props: unknown) => unknown)(n.props)))];
+    return { parts, buttons: open.filter(n => n.type === "ActionButton" && n.props.confirm) };
+  };
+  const label = (n: Node) => n.children.join("");
+  const failed = confirmButtons({ error: new Error("배포 대상 응답이 늦어요.") });
+  assert.deepEqual(failed.buttons.map(label).sort(), ["끄기", "완전히 지우기", "완전히 지우기", "지우기", "지우기"]);
+  for (const button of failed.buttons) {
+    assert.equal(button.props.disabled, true, `${label(button)} 확정이 켜져 있어요`);
+    assert.equal(button.props.disabledReason ?? null, null, `${label(button)} 에 맞지 않는 이유 글이 붙어요`);
+  }
+  assert.ok(failed.parts.length === 4 && failed.parts.every(n => n.props.readFailed === true));
+  // 대조: 방금 읽은 목록이면 모두 켜져 있어요
+  const fresh = confirmButtons({ error: null });
+  assert.equal(fresh.buttons.length, 5);
+  for (const button of fresh.buttons) assert.equal(button.props.disabled, false, label(button));
+  // 대조: 잠긴 대상은 오류가 없어도 꺼지고 원래 이유를 보여요
+  const locked = requestHarness({ "/api/deploy/targets?projectId=p": { data: { ...data, targets: [{ ...checked, settingsLocked: true }] }, error: null, reload() {}, refreshing: false } });
+  const lockedOff = nodes(locked.renderPanel({ settings: true })).find(n => n.type === "ActionButton" && label(n) === "끄기")!;
+  assert.equal(lockedOff.props.disabled, true);
+  assert.equal(lockedOff.props.disabledReason, "진행 중이거나 결과를 모르는 배포가 있어 끌 수 없어요");
+});
+
+test("F6 D7-5: 첫 읽기의 늦음 글은 8초째 그 타이머가 다시 그려서 떠요 - 뒤에 신호가 줄 서도 실제 요청의 시작부터 재요", async () => {
+  const h = apiHarness();
+  const targetPath = "/api/deploy/targets?projectId=p";
+  const read = h.mount();
+  const panel = requestHarness({ get [targetPath]() { return read.render(targetPath); } });
+  const draw = () => panel.renderPanel({ root: "root" });
+  draw(); draw();
+  assert.equal(h.timers(), 1, "읽는 동안 늦음 타이머가 하나예요");
+  h.advance(5000);
+  read.render(targetPath, 1); // 5초째 변경 신호 - 다음 읽기가 줄을 서요
+  assert.deepEqual(statusLines(draw()), ["배포 대상을 읽는 중이에요…"]);
+  assert.equal(h.of(targetPath).length, 1);
+  h.advance(2999);
+  assert.equal(h.timers(), 1, "8초 전에 타이머가 울렸어요");
+  h.advance(1); // 앞 요청의 8초째
+  assert.equal(h.timers(), 0, "앞 요청의 8초째에 늦음 타이머가 울리지 않았어요");
+  assert.deepEqual(statusLines(draw()), [SLOW_TEXT]);
+});
+
+test("F6 D7-5: 이어서 배포는 배포 대상을 다시 읽는 동안 꺼지고 그 까닭을 말해요", () => {
+  const draw = (q: Record<string, unknown>) => nodes(requestHarness({
+    "/api/deploy/targets?projectId=p": { data: listed, error: null, reload() {}, ...q },
+    "/api/projects/p/repos/root/push": pushReady,
+  }).renderFollow()).find(n => n.type === "ActionButton");
+  const refreshing = draw({ refreshing: true, reading: true });
+  assert.equal(refreshing?.props.disabled, true, "다시 읽는 동안 이어서 배포가 켜져 있어요");
+  assert.equal(refreshing?.props.disabledReason, "배포 대상을 다시 읽고 있어요.");
+  const ready = draw({ refreshing: false });
+  assert.equal(ready?.props.disabled, false);
+  assert.equal(ready?.props.disabledReason, null);
 });
 
 test("S5 fix1 shows a card link or one resume action and keeps management inside closed settings", () => {

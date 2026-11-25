@@ -108,7 +108,7 @@ test("배포 칸: 구성원인지 읽는 중에도 칸 제목이 먼저 - 구성
   assert.match(d, / if\(owner\)return true;\n if\(detail\.data\)return detail\.data\.members\.some\(m=>m\.personId===session\?\.person\.id\);\n if\(!projectId\)return false;\n return detail\.error\?\?undefined;/);
   assert.match(d, / if\(readable instanceof Error\)return <Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^\n]*<ErrorState error=\{readable\} onRetry=\{\(\)=>bumpChange\(\)\}\/><\/Section>;\n/);
   assert.ok(d.indexOf(" if(readable instanceof Error)return <Section") < d.indexOf(" if(!q.data)return readable!==false?"), "읽기 실패가 '읽는 중' 갈래로 먼저 샌다");
-  assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^]*?\{q\.error&&!q\.reading\?<ErrorState error=\{q\.error\} onRetry=\{q\.reload\}\/>:<p role="status"[^>]*>\{q\.slow\?TARGETS_SLOW:"배포 대상을 읽는 중이에요…"\}<\/p>\}\s*<\/Section>:null;/);
+  assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^]*?\{q\.error&&!q\.reloading\?<ErrorState error=\{q\.error\} onRetry=\{q\.reload\}\/>:<p role="status"[^>]*>\{q\.slow\?TARGETS_SLOW:"배포 대상을 읽는 중이에요…"\}<\/p>\}\s*<\/Section>:null;/);
   // 모르는 동안(undefined)에는 배포 API 를 부르지 않는다 - 구성원이 아닌 사람의 화면이 403 을 내지 않게
   assert.match(d, /const localTargets=useApi<DeployTargetList>\(!targetRead&&readable===true\?"\/api\/deploy\/targets\?projectId="\+enc\(projectId\):null\);/);
   assert.equal(d.match(/useApi<[^\n]+>\(readable===true/g)?.length, 3, "기록·소스·카드의 기록은 모두 '읽을 수 있음'일 때만");
