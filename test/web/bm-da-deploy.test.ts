@@ -170,9 +170,9 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
       for (const run of effects.splice(0)) run();
       return tree;
     },
-    renderFollow() {
+    renderFollow(props: Record<string, unknown> = {}) {
       index=0;
-      return module.exports.FollowOnDeploy({ projectId: "p", root: "root", targetRef: "refs/heads/main", commit: "merged", pushed: true });
+      return module.exports.FollowOnDeploy({ projectId: "p", root: "root", targetRef: "refs/heads/main", commit: "merged", pushed: true, ...props });
     },
   };
 }
@@ -538,7 +538,8 @@ test("리뷰 C(레인 A 의 parametersHidden): 토큰을 확인하지 못해 규
     const h = requestHarness({ "/api/deploy/targets?projectId=p": { data: { targets: [t], defaultTargetId: null, canApprove: true, canConfigure: true }, error: null, reload() {}, refreshing: false } });
     return nodes(h.renderPanel({ settings: true })).find(n => n.props["data-testid"] === "target-params-hidden");
   };
-  assert.equal(line({ ...target, parametersHidden: "token-unverified" })?.children.join(""), "토큰을 확인하지 못해 값을 가렸어요.");
+  // 리뷰 C2 다음에 4: 다음 행동까지 말해요
+  assert.equal(line({ ...target, parametersHidden: "token-unverified" })?.children.join(""), "토큰을 확인하지 못해 값을 가렸어요. 잠시 뒤 다시 열어 주세요.");
   assert.equal(line(target), undefined, "토큰을 읽은 대상에도 가렸다고 말해요");
 });
 
@@ -1046,4 +1047,91 @@ test("리뷰 C 중간 1: 대상 · branch 를 바꾸면 고정을 바로 비워�
   assert.equal(nodes(headLine(tree)).find(n => n.type === "code")?.children.join(""), D.slice(0, 12));
   await submitForm(tree);
   assert.equal((h.sent[0] as [string, Record<string, unknown>])[1].expectedCommit, D);
+});
+test("리뷰 C2 낮음: 이어서 배포에서 409 없이 원격 커밋만 합친 커밋과 다르거나 push 를 안 했으면 발급을 끄고 그 까닭을 말해요", () => {
+  const listed = { error: null, data: { canApprove: true, targets: [{ id: "stage", name: "시험", enabled: true, parameters: {} }] } };
+  const scene = (state: string, sha: string, pushed: boolean) => nodes(requestHarness({ "/api/deploy/targets?projectId=p": listed,
+    "/api/projects/p/repos/root/push": { error: null, refreshing: false, data: { state, sha, localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin" }, reload() {} },
+  }).renderFollow({ pushed }));
+  for (const [state, sha, pushed, why] of [["up-to-date", "moved", true, "원격에 있는 커밋을 다시 확인해 주세요."],
+    ["ahead", "merged", false, "이 커밋을 원격으로 push한 뒤 배포 카드를 받을 수 있어요."]] as const) {
+    const tree = scene(state, sha, pushed);
+    const button = tree.find(n => n.type === "ActionButton")!;
+    assert.equal(button.props.disabled, true, `${why} 인데 카드를 받을 수 있어요`);
+    assert.equal(button.props.disabledReason, why);
+    assert.ok(tree.some(n => n.type === "Button" && n.children.join("") === "원격 다시 읽기"), "409 가 아닌 막힘에는 원격 다시 읽기가 있어요");
+    assert.equal(tree.some(n => n.props["data-testid"] === "commit-changed-next"), false);
+  }
+  // 대조: 원격에 합친 커밋이 그대로 있으면 켜져요
+  assert.equal(scene("up-to-date", "merged", true).find(n => n.type === "ActionButton")!.props.disabled, false);
+});
+
+test("리뷰 C2 다음에 1: 매개변수를 고르는 이어서 배포 양식도 409 뒤에는 제출을 끄고, 그 까닭은 바로 아래 알림 글이에요", async () => {
+  const followProps = { selectedTargetId: "t", root: "root", follow: { branch: "main", remote: "origin", commit: "merged", accept() {} } };
+  const moved = requestHarness({ get ["POST /api/deploy/targets/t/cards"]() { return Promise.reject(changedError()); } });
+  assert.equal(submitButton(moved.render(followProps)).props.disabled, false);
+  await submitForm(moved.render(followProps));
+  const again = moved.render(followProps);
+  const stuck = submitButton(again);
+  assert.equal(stuck.props.disabled, true, "409 뒤에도 같은 합친 커밋으로 다시 낼 수 있어요");
+  const why = nodes(again).find(n => n.props.id !== undefined && n.props.id === stuck.props["aria-describedby"]);
+  assert.equal(why?.children.filter(c => typeof c === "string").join(""), deployText.FOLLOW_COMMIT_MOVED_TEXT, "꺼진 제출의 까닭이 그 글이 아니에요");
+  await submitForm(again);
+  assert.equal(moved.sent.length, 1, "409 뒤 제출이 같은 요청을 다시 보내요");
+  // 대조: 일반 양식의 409 는 「커밋 다시 읽기」로 풀 수 있어 이 꺼짐이 없어요(커밋 고정이 따로 막아요)
+  const plain = requestHarness({ [HEAD_PATH]: { data: { commit: HEAD_COMMIT, tree: "c".repeat(40) }, error: null, reload() {} },
+    get ["POST /api/deploy/targets/t/cards"]() { return Promise.reject(changedError()); } });
+  await submitForm(plain.render({ selectedTargetId: "t" }));
+  assert.equal(submitButton(plain.render({ selectedTargetId: "t" })).props.disabled, false);
+});
+
+test("리뷰 C2 다음에 3: 바뀜 줄이 뜬 동안 「이대로 다시 확인하고 카드 받기」도 꺼지고 까닭을 말해요", async () => {
+  const head = { data: { commit: HEAD_COMMIT, tree: "c".repeat(40) }, error: null as Error | null, reload() {} };
+  const h = requestHarness({ [HEAD_PATH]: head,
+    get ["POST /api/deploy/targets/t/cards"]() { return Promise.reject(new ApiError(409, { code: "HOLD", message: "STALE_JOB_CONFIG" })); } });
+  const props = { selectedTargetId: "t", canConfigure: true };
+  await submitForm(h.render(props));
+  const reconfirm = (tree: unknown) => nodes(tree).find(n => n.type === "Button" && n.children.join("") === "이대로 다시 확인하고 카드 받기")!;
+  const why = (tree: unknown) => nodes(tree).find(n => n.type === "Why" && n.props.id === "request-reconfirm-why")!;
+  const before = h.render(props);
+  assert.equal(reconfirm(before).props.disabled, false, "커밋이 그대로인데 다시 확인이 꺼져요");
+  assert.equal(why(before).props.why, null);
+  head.data = { commit: "d".repeat(40), tree: "c".repeat(40) }; // 알림으로 다시 읽었더니 커밋이 바뀌었어요
+  const after = h.render(props);
+  assert.equal(reconfirm(after).props.disabled, true, "바뀜 줄이 떴는데 다시 확인이 켜져 있어요");
+  assert.equal(why(after).props.why, "「새 커밋으로 다시 확인」을 먼저 눌러 주세요.");
+  assert.equal(reconfirm(after).props["aria-describedby"], "request-reconfirm-why");
+  head.error = new Error("배포할 커밋을 읽지 못했어요.");
+  assert.equal(why(h.render(props)).props.why, "배포할 커밋을 아직 확인하지 못했어요.");
+});
+
+test("리뷰 C2 다음에 4: 토큰을 확인하지 못해 값을 가린 대상은 카드 받기 양식에 가린 글을 값 칸 · 선택지로 보이지 않고, 제출을 끄고 까닭을 말해요", async () => {
+  const MASK = "(토큰을 확인하지 못해 가렸어요)";
+  const hiddenTarget = { id: "t", name: "가린 대상", enabled: true, parametersHidden: "token-unverified",
+    parameters: { ENV: { kind: "fixed", value: MASK }, ZONE: { kind: "enum", values: [MASK, MASK] } } };
+  const head = { [HEAD_PATH]: { data: { commit: HEAD_COMMIT, tree: "c".repeat(40) }, error: null, reload() {} } };
+  const h = requestHarness(head);
+  const tree = h.render({ selectedTargetId: "t", targets: [hiddenTarget] });
+  assert.equal(JSON.stringify(tree).includes(MASK), false, "가린 글이 값 칸이나 선택지로 보여요");
+  const submit = submitButton(tree);
+  assert.equal(submit.props.disabled, true, "가린 값으로 카드를 받을 수 있어요");
+  const why = nodes(tree).find(n => n.props["data-testid"] === "deploy-params-hidden")!;
+  assert.equal(why.children.join(""), "토큰을 확인하지 못해 값을 가렸어요. 잠시 뒤 다시 열어 주세요.");
+  assert.equal(submit.props["aria-describedby"], why.props.id);
+  await submitForm(tree);
+  assert.equal(h.sent.length, 0, "가린 글을 매개변수 값으로 보내요");
+  // 낡은 설정으로 멈춘 뒤 목록을 다시 읽었더니 가린 대상이면 「이대로 다시 확인하고 카드 받기」도 꺼지고 같은 까닭을 가리켜요
+  const staleH = requestHarness({ ...head, get ["POST /api/deploy/targets/t/cards"]() { return Promise.reject(new ApiError(409, { code: "HOLD", message: "STALE_JOB_CONFIG" })); } });
+  await submitForm(staleH.render({ selectedTargetId: "t", canConfigure: true }));
+  const masked = staleH.render({ selectedTargetId: "t", canConfigure: true, targets: [hiddenTarget] });
+  const reconfirm = nodes(masked).find(n => n.type === "Button" && n.children.join("") === "이대로 다시 확인하고 카드 받기")!;
+  assert.equal(reconfirm.props.disabled, true, "가린 대상으로 다시 확인하고 카드를 받을 수 있어요");
+  assert.equal(reconfirm.props["aria-describedby"], "request-hidden-why");
+  // 대조: 가리지 않은 대상은 칸과 선택지가 그대로 나오고 제출이 켜져 있어요
+  const open = requestHarness(head).render({ selectedTargetId: "t",
+    targets: [{ id: "t", name: "대상", enabled: true, parameters: { ENV: { kind: "fixed", value: "prod" }, ZONE: { kind: "enum", values: ["a", "b"] } } }] });
+  assert.equal(submitButton(open).props.disabled, false);
+  assert.deepEqual(nodes(open).filter(n => n.type === "Field" && ["ENV", "ZONE"].includes(n.props.label)).map(n => n.props.label), ["ENV", "ZONE"]);
+  assert.deepEqual(nodes(open).filter(n => n.type === "option" && n.children.join("") !== "" && ["a", "b"].includes(n.children.join(""))).map(n => n.children.join("")), ["a", "b"]);
+  assert.equal(nodes(open).some(n => n.props["data-testid"] === "deploy-params-hidden"), false);
 });

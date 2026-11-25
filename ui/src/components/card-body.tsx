@@ -25,7 +25,8 @@ function cardTimes(kind: string, text: string): string {
 export function CardBody({ a }: { a: Approval }) {
   const view = approvalBodyView(a.kind, a.body, a.payload);
   const rawTitle = rewrittenTitle(a.title);
-  const literal = a.kind === "observe-action" || view.literal === true;
+  // 명령 틀 카드도 글자 그대로 그려요(리뷰 C2) - 인자의 역따옴표가 Markdown 코드 꾸밈으로 빠지면 사람이 승인하는 명령이 원문과 달라 보여요
+  const literal = a.kind === "observe-action" || a.kind === "observe-template" || view.literal === true;
   const skill = a.kind === "skill-activate";
   const tech = (row: [string, string]) => skill && row[0] === "제안 해시";
   const previewAt = skill ? view.rest.indexOf("── SKILL.md 미리보기 ──") : -1;

@@ -6,6 +6,8 @@ import type { Deployment } from "./types.ts";
 export const COMMIT_CHANGED_TEXT = "그 사이 배포 branch 의 커밋이 바뀌어서 멈췄어요. 커밋을 다시 확인하고 카드를 받아 주세요.";
 /** 「이어서 배포」의 409 - 합친 커밋에 묶인 자리라 다시 읽어도 같은 요청뿐이다. 지금 커밋은 배포 칸에서 받는다. */
 export const FOLLOW_COMMIT_MOVED_TEXT = "합친 뒤 branch 가 더 움직였어요. 배포 칸에서 지금 커밋으로 카드를 받아 주세요.";
+/** 토큰을 확인하지 못해 서버가 규칙 값을 가린 대상(레인 A parametersHidden) - 대상 줄과 카드 받기 양식의 까닭. */
+export const PARAMS_HIDDEN_TEXT = "토큰을 확인하지 못해 값을 가렸어요. 잠시 뒤 다시 열어 주세요.";
 export type DeployStep = { label: string; state: "done" | "current" | "failed" | "skipped" | "pending" };
 /** 서버가 확인한 단계만 표시한다. 현재 단계를 모르면 앞 단계도 통과로 추정하지 않는다. */
 export function deploymentView(d: Pick<Deployment, "status" | "reason" | "appVerification">): {

@@ -29,6 +29,7 @@ function text(n: any): string {
   return typeof n === "object" ? text(n.children) : String(n);
 }
 import { inlineParts, parseMarkdown } from "../../ui/src/lib/markdown.ts";
+import { templateCardBody } from "../../src/observe/template-card.ts";
 const render = (text: string) => nodes(load("components/markdown.tsx", { "@/lib/markdown": { parseMarkdown, inlineParts } }).render("Markdown", { text }));
 test("빈 본문은 빈 블록", () => assert.deepEqual(parseMarkdown(""), []));
 // 본문 머리글은 화면 제목(h1) 아래로 한 단 내린다(ORB-263 - 한 화면에 h1 이 둘이 되지 않게). # → h2 … ###### → h6.
@@ -44,7 +45,7 @@ test("일감과 서식이 있는 승인 카드 본문만 Markdown으로 그리�
   assert.match(ui("pages/approvals.tsx"), /<CardBody a=\{a\} \/>/);
   const approval = ui("components/card-body.tsx");
   assert.match(approval, /approvalBodyView\(a\.kind, a\.body, a\.payload\)/);
-  assert.match(approval, /const literal = a\.kind === "observe-action" \|\| view\.literal === true/);
+  assert.match(approval, /const literal = a\.kind === "observe-action" \|\| a\.kind === "observe-template" \|\| view\.literal === true/); // 리뷰 C2: 명령 틀 카드도 글자 그대로
   assert.match(approval, /literal \? <Prose text=\{summary\} \/> : <Markdown text=\{cardTimes\(a\.kind, summary\)\} \/>/);
   assert.match(ui("components/clarify-chat.tsx"), /<Prose/);
   assert.doesNotMatch(ui("components/markdown.tsx"), /dangerouslySetInnerHTML|innerHTML|<style/);
@@ -190,4 +191,22 @@ test("#436 바꿔 보인 승인 카드에는 원문 접힘이 있고 원문 글�
   assert.equal(cardText.bodyRewritten("가", { rows: [], rest: "가\n다" }), true, "원문에 없는 줄이 보이는데 접힘이 없어요");
   assert.equal(cardText.bodyRewritten("가\n나", { rows: [["이름", "나"]], rest: "가" }), false);
   assert.equal(cardText.bodyRewritten("열쇠: 값\n나", { rows: [["열쇠", "값"]], rest: "나" }), false);
+});
+test("리뷰 C2 중간: 명령 틀 카드는 인자의 역따옴표까지 글자 그대로 보이고, 고정 해시도 줄이지 않아요", () => {
+  // 리뷰 프로브의 인자(정적 검사를 모두 지나요) - Markdown 으로 그리면 역따옴표 두 글자가 빠지고 ERROR 만 코드 꾸밈이 돼요
+  const arg = "`ERROR` timeout";
+  const hash = "3f".repeat(32);
+  const body = templateCardBody("aws", ["logs", "filter-log-events", "--log-group-name", "/app/api", "--filter-pattern", arg], hash,
+    { items: [{ rule: "program", ok: true, reason: "허용된 CLI" }] });
+  const { all } = cardBody({ kind: "observe-template", body });
+  const shown = all.find((n) => n.type === "div" && n.props.className?.includes("whitespace-pre-wrap"));
+  assert.ok(shown, "명령 틀 카드 본문이 글자 그대로(Prose) 그려지지 않아요");
+  assert.ok(text(shown).includes(`6. ${JSON.stringify(arg)}`), "승인하는 명령의 인자가 원문과 다르게 보여요");
+  assert.equal(all.some((n) => n.type === "code"), false, "인자 글자가 코드 꾸밈으로 바뀌어 보여요");
+  // 보이는 글이 원문 줄 그대로라 바꾼 글이 없어요 - 접힘이 있다면 그 안은 원문 전체
+  const fold = all.find((n) => n.type === "details" && n.props["data-testid"] === "card-raw");
+  assert.ok(fold === undefined || text(nodes(fold).find((n) => n.type === "pre")) === body);
+  // 고정 해시(64자 hex)는 IdChip 으로 줄이지 않고 표 칸에 그대로 둬요
+  assert.deepEqual(cardText.bodyHashParts(hash), [{ text: hash }]);
+  assert.deepEqual(all.find((n) => n.type === "KV")?.props.rows.map(([key]: [string]) => key), ["실행 파일", "고정 해시"]);
 });
