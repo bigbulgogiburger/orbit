@@ -1,5 +1,5 @@
-// 시험 조각 검사 — package.json 의 test:s1..test:sN 패턴을 풀어 (가) 합집합 = test/**/*.test.ts 전체 (나) 조각끼리 겹침 0 을 확인한다.
-// 하나라도 어긋나면 exit 1 — 게이트의 첫 조각이 이걸 먼저 돌려, 새 폴더의 시험이 어느 조각에도 안 들어가 조용히 빠지는 길을 막는다.
+// 시험 조각 검사 - package.json 의 test:s1..test:sN 패턴을 풀어 (가) 합집합 = test/**/*.test.ts 전체 (나) 조각끼리 겹침 0 을 확인한다.
+// 하나라도 어긋나면 exit 1 - 게이트의 첫 조각이 이걸 먼저 돌려, 새 폴더의 시험이 어느 조각에도 안 들어가 조용히 빠지는 길을 막는다.
 // 시험을 돌리지 않는다(파일 목록 비교만). 사용: node scripts/check-test-shards.mjs [package.json 경로] [test/ 가 있는 폴더]
 import { readFileSync, globSync } from "node:fs";
 import { dirname, resolve } from "node:path";

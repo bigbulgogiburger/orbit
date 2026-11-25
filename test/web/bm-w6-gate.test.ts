@@ -29,7 +29,7 @@ test("역할 선택지: 고르기 전에도 뜻이 보인다 - 이름 + 쓰임 �
 
 test("배포 칸: 읽는 중에도 칸 제목과 읽는 중이라는 말이 먼저 보인다 - 읽을 수 없는 사람에게는 칸이 없다", () => {
   const d = ui("components/deploy.tsx");
-  assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^]*?\{q\.error\?<ErrorState error=\{q\.error\} onRetry=\{q\.reload\}\/>:<p role="status"[^>]*>배포 대상을 읽는 중이에요…<\/p>\}\s*<\/Section>:null;/);
+  assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^]*?\{q\.error&&!q\.reloading\?<ErrorState error=\{q\.error\} onRetry=\{q\.reload\}\/>:<p role="status"[^>]*>\{q\.slow\?TARGETS_SLOW:"배포 대상을 읽는 중이에요…"\}<\/p>\}\s*<\/Section>:null;/);
   assert.doesNotMatch(d, /if\(!q\.data\)return null;/, "읽는 동안 배포 칸이 통째로 없다");
   // 읽기 실패는 여전히 그 말이 먼저다(읽는 중으로 숨기지 않는다)
   const firstReadError = d.indexOf("if(q.error instanceof ApiError&&[401,403,404].includes(q.error.status))");

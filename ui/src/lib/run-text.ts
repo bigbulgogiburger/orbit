@@ -303,10 +303,13 @@ export function reviewBadge(r: Pick<R, "kind" | "status" | "outcome">, text: str
   return /지적 없음/.test(text) ? "NO_FINDINGS" : "UNKNOWN";
 }
 
-/** 실행 줄 공통 표지. 위임 자체가 끝났어도 후보 검사가 실패했으면 검사 결과를 보여요. */
+/** 실행 줄 공통 표지. 위임 자체가 끝났어도 후보 검사가 실패했으면 검사 결과를, 통과를 확인하지 못했으면 '검사 미확인'을 보여요(모름은 성공이 아니에요, F6). */
 export function runBadge(r: R, text: string): string {
-  if (r.status === "succeeded" && r.kind === "delegate" && r.outcome === "candidate"
-    && (r.refs?.checkState === "FAILED" || text.startsWith("검사 실패."))) return "check-failed";
+  if (r.status === "succeeded" && r.kind === "delegate" && r.outcome === "candidate") {
+    if (r.refs?.checkState === "FAILED" || text.startsWith("검사 실패.")) return "check-failed";
+    // checkState 가 없는 옛 기록만 요약 머리(candidateText 가 바꾼 '검사 통과.')로 통과를 읽어요
+    return r.refs?.checkState === "PASS" || (r.refs?.checkState === undefined && text.startsWith("검사 통과.")) ? "succeeded" : "check-unknown";
+  }
   return reviewBadge(r, text) ?? r.status;
 }
 

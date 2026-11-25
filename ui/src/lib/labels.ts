@@ -32,6 +32,7 @@ export const STATE: Record<string, StateMeta> = {
   running: { sym: "●", text: "실행 중", tone: "info" },
   succeeded: { sym: "✓", text: "성공", tone: "ok" },
   "check-failed": { sym: "✕", text: "검사 실패", tone: "bad" },
+  "check-unknown": { sym: "?", text: "검사 미확인", tone: "warn" },
   failed: { sym: "✕", text: "실패", tone: "bad" },
   cancelled: { sym: "○", text: "취소", tone: "muted" },
   held: { sym: "◇", text: "보류", tone: "warn" },
@@ -57,7 +58,7 @@ const RESULT_LEAD = /^(?:결과 모름|실행 결과 모름|실행했지만 실�
 export function actionResultIsSentence(result: string): boolean {
   return RESULT_LEAD.test(result.trim());
 }
-/** 결과 글 머리 중 상태 표지(✕ 실행했지만 실패·? 결과 모름·- 실행 안 함)가 이미 말한 부분. 실패의 괄호(종료 코드)는 살린다. */
+/** 결과 글 머리 중 상태 표지(✕ 실행했지만 실패·? 결과 모름·○ 실행 안 함)가 이미 말한 부분. 실패의 괄호(종료 코드)는 살린다. */
 const BADGE_SAID: Readonly<Record<string, RegExp>> = {
   failed: /^실행했지만 실패했어요(?:\(([^()]*)\))?\s*(?:[—-]\s*)?/,
   unknown: /^(?:실행 )?결과 모름\s*(?:[—-]\s*)?/,

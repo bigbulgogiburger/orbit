@@ -12,13 +12,15 @@ export function activityRender(now: number, options: {
   components?: readonly string[];
   wrapper?: string;
   mocks?: Record<string, unknown>;
+  /** 들머리 글을 직접 준다(내보내지 않은 화면 부품을 그릴 때 - 소스 끝에 export 를 붙여서). */
+  source?: string;
 } = {}) {
   const { outputFiles } = buildSync({
     absWorkingDir: ui(""), tsconfig: ui("tsconfig.json"),
     stdin: {
-      contents: (options.components ?? ["run-line", "live-band", "live-pulse", "orbit-track"])
+      contents: options.source ?? (options.components ?? ["run-line", "live-band", "live-pulse", "orbit-track"])
         .map(name => `export * from "./src/components/${name}.tsx";`).join("\n"),
-      resolveDir: ui(""),
+      resolveDir: ui(""), ...(options.source === undefined ? {} : { loader: "tsx" as const }),
     },
     bundle: true, write: false, platform: "node", format: "cjs",
     external: ["react", "cn", "lucide-react", "radix-ui", "class-variance-authority", "@/hooks/use-api", "@/lib/store", ...Object.keys(options.mocks ?? {})],

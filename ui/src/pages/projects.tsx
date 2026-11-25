@@ -229,7 +229,8 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
   const decisions = attentionFailed ? undefined : dir.attention?.items.filter((i) => i.projectId === p.id && (i.kind === "decide" || i.kind === "apply"));
   const approvals = d.approvals.filter((a) => a.status === "open" || a.status === "answered");
   const openWork = d.work.filter((w) => w.status !== "done" && w.status !== "cancelled");
-  const deployWhy = targets.error ? "배포 대상을 확인하지 못했어요"
+  // 대상을 못 읽어 꺼졌으면 다음 할 일을, 다시 읽는 중이면 읽는 중이라고(F5)
+  const deployWhy = targets.error ? (targets.refreshing ? "배포 대상을 다시 읽고 있어요." : "배포 대상을 아직 읽지 못했어요. 아래 배포 대상 칸에서 다시 읽어 주세요.")
     : targets.data?.canApprove !== true ? decideWhy ?? "배포 카드를 요청할 권한을 확인하지 못했어요"
     : !targets.data.targets.some((t) => t.enabled && !t.archived && !t.deleting) ? "확인된 배포 대상이 없어요. 아래에서 대상을 켜고 확인해 주세요." : null;
   const decision = decisions?.[0];

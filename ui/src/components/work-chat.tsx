@@ -13,6 +13,7 @@ import { WorkDraftCard } from "@/components/work-draft-card";
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
 import { candidateRunHref } from "@/lib/pickup";
+import { candidateText, runBadge } from "@/lib/run-text";
 import { roleName, WORK } from "@/lib/labels";
 import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNextStep, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
 import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
@@ -22,7 +23,7 @@ import { usePermit } from "@/hooks/use-permit";
 import { useDir } from "@/hooks/use-directory";
 
 type TurnReply = { session: unknown; result: TurnResult };
-type RunsView = { runs: { id: string; status: string; outcome?: string | null; projectId?: string | null; refs?: Record<string, unknown> }[]; startCards: { id: string; status: string; title: string }[] };
+type RunsView = { runs: { id: string; kind: string; status: string; outcome?: string | null; projectId?: string | null; refs?: Record<string, unknown>; summary?: string }[]; startCards: { id: string; status: string; title: string }[] };
 
 function chatReadNotice(session: ClarifySession) {
   const notice = readNotice(session);
@@ -110,7 +111,8 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
       {q.error ? <Notice tone="warn">확인 못 함 - 실행 상태를 읽지 못했어요. <Button size="sm" variant="outline" onClick={q.reload}>다시 읽기</Button></Notice> : !q.data ? <ListSkeleton rows={3} /> : null}
       {(q.data?.runs ?? []).map((r) => (
         <p key={r.id} className="flex flex-wrap items-center gap-2">
-          <StateBadge k={r.status} />
+          {/* 다른 실행 줄과 같은 표지 - 후보를 만들었어도 검사가 실패했으면 '성공'이 아니라 '검사 실패'(F5) */}
+          <StateBadge k={runBadge(r, candidateText(r.summary ?? ""))} />
           <a href={`#/runs?run=${enc(r.id)}`} className="text-xs text-primary hover:underline">
             실행 기록 보기
           </a>

@@ -38,26 +38,111 @@ test("RF1 B2: 활동 신호는 공유 활동 읽기만 갱신하고 merge 확인
   assert.equal(h.of(gate).length, 2);
 });
 
-test("RF1 MC: 배포 대상 읽기가 8초 안에 오지 않으면 이유가 보이고 다시 읽기는 새 요청을 써요", async () => {
+// F5: 8초는 '늦다'를 보이는 때일 뿐 끊지 않는다(대상 하나도 PC 가 바쁘면 6.5~7.1초, #435). 끝은 60초다.
+test("F5 배포 대상 읽기가 8초를 넘겨도 오류가 아니라 '읽는 중'이고, 그동안 다시 읽기를 불러도 요청은 1개예요", async () => {
   const h = harness();
   const path = "/api/deploy/targets?projectId=p";
   h.render(path);
   h.advance(7999);
   await settle();
-  assert.equal(h.render(path).loading, true);
-  h.advance(1);
+  const early = h.render(path);
+  assert.equal(early.loading, true);
+  assert.equal(early.slow, false);
+  h.advance(1001); // 9초째
   await settle();
   const slow = h.render(path);
-  assert.equal(slow.loading, false);
-  assert.match(slow.error?.message ?? "", /배포 대상 응답이 늦어요/);
+  assert.equal(slow.loading, true);
+  assert.equal(slow.error, null, "9초는 오류가 아니에요");
+  assert.equal(slow.reading, true);
+  assert.equal(slow.slow, true);
   slow.reload();
   h.render(path);
+  assert.equal(h.of(path).length, 1, "읽는 중에 다시 읽기가 새 요청을 보냈어요");
+  h.requests[0]!.resolve({ targets: [{ id: "staging" }] });
+  await settle();
+  const done = h.render(path);
+  assert.equal(done.error, null);
+  assert.deepEqual(done.data, { targets: [{ id: "staging" }] });
+  assert.equal(done.slow, false);
+  // 누른 다시 읽기는 앞 요청이 끝난 뒤 한 번만 나가요(진행 중 1 + 다음 1, ORB-369) - 겹쳐 보내지 않아요.
   assert.equal(h.of(path).length, 2);
+  h.requests[1]!.resolve({ targets: [{ id: "staging" }] });
+  await settle();
+  assert.equal(h.render(path).reading, false);
+  assert.equal(h.timers(), 0, "끝난 읽기가 '늦음' 타이머를 남겼어요");
+});
+
+test("F5 배포 대상 읽기는 60초에 끊고 오류와 다시 읽기를 보여요 - 다시 읽기는 새 요청이고 그동안은 읽는 중이에요", async () => {
+  const h = harness();
+  const path = "/api/deploy/targets?projectId=p";
+  h.render(path);
+  h.advance(59_999);
+  await settle();
+  assert.equal(h.render(path).loading, true);
+  assert.equal(h.render(path).error, null);
+  h.advance(1);
+  await settle();
+  const failed = h.render(path);
+  assert.equal(failed.loading, false);
+  assert.equal(failed.reading, false);
+  assert.match(failed.error?.message ?? "", /배포 대상 응답이 늦어요/);
+  failed.reload();
+  h.render(path); // 이 그리기의 효과가 새 요청을 보낸다
+  const retry = h.render(path);
+  assert.equal(h.of(path).length, 2);
+  assert.equal(retry.reading, true, "오류 뒤 다시 읽는 중인지 알 수 있어요");
   h.requests[1]!.resolve({ targets: [{ id: "staging" }] });
   h.requests[0]!.resolve({ targets: [] });
   await settle();
   assert.equal(h.render(path).error, null);
   assert.deepEqual(h.render(path).data, { targets: [{ id: "staging" }] });
+});
+
+// F6 D7-5: 이 가짜 React 는 상태를 바꿔도 다시 그리지 않아요. 그래서 '늦음' 타이머가 몇 개 걸렸고 언제 울렸는지를 직접 봐요.
+test("F6 D7-5 배포 대상을 읽는 동안 늦음 타이머는 하나이고, 60초가 아니라 8초째에 울려요", async () => {
+  const h = harness();
+  const path = "/api/deploy/targets?projectId=p";
+  h.render(path); // 이 그리기의 효과가 요청을 보내요
+  const reading = h.render(path);
+  assert.equal(reading.reading, true);
+  assert.equal(reading.slow, false);
+  assert.equal(h.timers(), 1, "읽는 동안 늦음 타이머가 하나가 아니에요");
+  h.advance(7999);
+  assert.equal(h.timers(), 1, "8초 전에 타이머가 울렸어요");
+  h.advance(1);
+  assert.equal(h.timers(), 0, "8초째에 타이머가 울리지 않았어요");
+  const slow = h.render(path);
+  assert.equal(slow.slow, true);
+  assert.equal(slow.error, null);
+  assert.equal(h.timers(), 0, "울린 뒤 같은 읽기에 타이머를 다시 걸었어요");
+});
+
+test("F6 D7-5 늦음은 이 화면이 다시 읽기를 부른 때가 아니라 지금 도는 실제 요청의 시작부터 재요", async () => {
+  const h = harness();
+  const path = "/api/deploy/targets?projectId=p";
+  h.render(path); h.render(path);
+  h.advance(5000);
+  h.render(path).reload(); // 5초째 다시 읽기 - 앞 요청이 도는 중이라 줄만 서요
+  h.render(path); h.render(path);
+  assert.equal(h.of(path).length, 1);
+  assert.equal(h.timers(), 1);
+  h.advance(3000); // 앞 요청의 8초째
+  assert.equal(h.timers(), 0, "앞 요청의 8초째에 타이머가 울리지 않았어요");
+  const slow = h.render(path);
+  assert.equal(slow.slow, true, "다시 읽기를 부른 때부터 쟀어요");
+  assert.equal(slow.reading, true);
+});
+
+test("F5 다른 주소의 읽기는 8초 · 60초와 상관없어요", async () => {
+  const h = harness();
+  h.render("/card");
+  h.advance(61_000);
+  await settle();
+  const state = h.render("/card");
+  assert.equal(state.loading, true);
+  assert.equal(state.error, null);
+  assert.equal(state.slow, false);
+  assert.equal(h.timers(), 0);
 });
 
 test("RVE-3 공유 GET의 읽기 순서는 예약이나 완료 시점이 아닌 실제 요청 시작이에요", async () => {

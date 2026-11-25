@@ -222,7 +222,7 @@ export function oldTermHits(file: string, src: string, skip: [number, number][] 
   return { hits, seen };
 }
 
-test("ORB-340 화면: ui/src 의 보이는 글에 옛 용어·긴 줄표(-)가 없다", () => {
+test("ORB-340 화면: ui/src 의 보이는 글에 옛 용어·긴 줄표가 없다", () => {
   const hits: string[] = [];
   let seen = 0;
   for (const f of walk("ui/src")) {
@@ -235,7 +235,7 @@ test("ORB-340 화면: ui/src 의 보이는 글에 옛 용어·긴 줄표(-)가 �
   assert.deepEqual(hits, []);
 });
 
-test("ORB-340 서버: OrbitError·run 요약·알림·CLI 의 사람용 글에 옛 용어·긴 줄표(-)가 없다(지시문·카드 해시 글은 범위 밖)", () => {
+test("ORB-340 서버: OrbitError·run 요약·알림·CLI 의 사람용 글에 옛 용어·긴 줄표가 없다(지시문·카드 해시 글은 범위 밖)", () => {
   const hits: string[] = [];
   let seen = 0;
   for (const f of walk("src")) {

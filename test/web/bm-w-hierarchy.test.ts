@@ -295,6 +295,23 @@ test("W4 배포 입구는 공개 도우미를 한 번 부르고 권한·대상�
   }
   assert.equal(opened, 1);
 });
+test("F5 마 머리 「배포」가 대상을 못 읽어 꺼지면 다음 할 일을, 다시 읽는 중이면 읽는 중이라고 말해요", () => {
+  const draw = (deploy: Record<string, unknown>) => {
+    const render = screen("pages/projects.tsx", {
+      "@/components/deploy": { DeployPanel: "DeployPanel", openDeployForm() {} },
+      "@/hooks/use-permit": { usePermit: () => ({ person: { id: "owner", role: "owner" }, why: () => null, estop: {} }) },
+      "@/hooks/use-api": { useApi: (p: string | null) => p !== null && p.startsWith("/api/deploy")
+        ? { data: { targets: [{ id: "target", enabled: true }], canApprove: true }, error: null, reload() {}, ...deploy }
+        : { data: p === null ? undefined : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} } },
+    });
+    const actions = nodes(nodes(render("ProjectPage", { id: "p" })).find((n) => n.type === "PageHeader")!.props.actions);
+    return { disabled: actions.find((n) => n.type === "Button" && text(n) === "배포")!.props.disabled, why: actions.find((n) => n.type === "Why")?.props.why };
+  };
+  const failure = new Error("배포 대상 응답이 늦어요.");
+  assert.deepEqual(draw({ error: failure }), { disabled: true, why: "배포 대상을 아직 읽지 못했어요. 아래 배포 대상 칸에서 다시 읽어 주세요." });
+  assert.deepEqual(draw({ error: failure, refreshing: true }), { disabled: true, why: "배포 대상을 다시 읽고 있어요." });
+  assert.deepEqual(draw({}), { disabled: false, why: null }, "읽은 목록이면 켜져요");
+});
 test("W8 첫 말은 같은 순간 두 번 제출해도 한 번 보내고 실패 뒤 다시 보낼 수 있다", async () => {
   const requests: { reject: (e: Error) => void }[] = [];
   const props = { agentId: "agent", list: { data: { sessions: [], canChat: true }, error: null, reload() {} } };

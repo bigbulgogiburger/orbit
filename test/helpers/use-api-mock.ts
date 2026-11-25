@@ -49,16 +49,24 @@ export function apiHarness(src = source, o: { doc?: boolean } = {}) {
   }) };
   let now = 0;
   const deadlines = new Map<AbortController, number>();
+  // 가짜 시계에 묶인 타이머(F5 - 배포 대상 읽기의 '늦음' 알림). advance 가 때가 된 것을 부른다.
+  const timers = new Map<number, { at: number; run: () => void }>();
+  let timerId = 0;
   function advance(ms: number) {
     now += ms;
     for (const [controller, deadline] of deadlines) {
       if (deadline <= now) { deadlines.delete(controller); controller.abort(); }
+    }
+    for (const [id, timer] of timers) {
+      if (timer.at <= now) { timers.delete(id); timer.run(); }
     }
   }
   // esbuild 의 CJS 내보내기는 module.exports 를 교체한다.
   const module = { exports: {} as Record<string, unknown> };
   runInNewContext(transformSync(src, { loader: "ts", format: "cjs" }).code, {
     module, exports: module.exports, Error, setInterval() {}, Date: { now: () => now }, ...(o.doc === true ? { document: doc } : {}),
+    setTimeout(run: () => void, ms: number) { timers.set(++timerId, { at: now + ms, run }); return timerId; },
+    clearTimeout(id: number) { timers.delete(id); },
     AbortSignal: { timeout(ms: number) {
       const controller = new AbortController();
       deadlines.set(controller, now + ms);
@@ -73,7 +81,7 @@ export function apiHarness(src = source, o: { doc?: boolean } = {}) {
   });
   const useApi = module.exports.useApi as (path: string | null) => {
     data: unknown; error: Error | null; loading: boolean; refreshing: boolean; reload: () => void;
-    readOrder?: number; readAt?: number; attemptAt?: number; recheck: () => void;
+    readOrder?: number; readAt?: number; attemptAt?: number; recheck: () => void; reading?: boolean; slow?: boolean;
   };
   /** 훅 하나 - 같은 모듈(나눠 쓰기 상태)을 쓴다. */
   const mount = () => {
@@ -96,6 +104,8 @@ export function apiHarness(src = source, o: { doc?: boolean } = {}) {
   const first = mount();
   return {
     requests, ApiError, changed, doc, mount, advance, nextReadOrder: module.exports.nextReadOrder as () => number,
+    /** 아직 부르지 않은 가짜 타이머 수 - 끝난 읽기가 타이머를 남기지 않는지 본다. */
+    timers: () => timers.size,
     bumpActivity: module.exports.bumpActivity as (() => void) | undefined,
     of: (path: string) => requests.filter((r) => r.path === path),
     show() { doc.hidden = false; for (const f of listeners) f(); },
