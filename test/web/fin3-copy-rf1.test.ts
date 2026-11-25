@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { activityRender } from "../helpers/activity-render.ts";
 import { bannedHits } from "../helpers/voice.ts";
@@ -55,6 +56,44 @@ test("FIN3 RF1 실행 줄 360px: 검사 실패와 AI 지적은 말줄임 없이 
   for (const cell of badges.slice(0, 2)) assertCheckFailedBadge(cell);
   assert.match(badges[2]!, /지적 있음/);
   assert.doesNotMatch(badges[2]!, /성공/);
+});
+
+test("FIN5 D6-1 · D6-2 검사 실패 위임은 이슈 위임 줄 · 에이전트 실행 줄 · 대화 결과 칸에서도 '검사 실패'예요", () => {
+  // 새 요약 꼴(refs.checkState)과 옛 요약 꼴(요약 글의 '검사 FAILED'만) 둘 다 - 옛 꼴은 candidateText 를 거쳐야 잡혀요.
+  const runs = [
+    { ...base, id: "run-new-candidate", kind: "delegate", outcome: "candidate", refs: { checkState: "FAILED" },
+      summary: "검사 실패. AI 리뷰 지적 2개예요. 결정 카드에서 변경을 보고 정해 주세요." },
+    { ...base, id: "run-old-candidate", kind: "delegate", outcome: "candidate",
+      summary: "후보 cf862a597f22 · 검사 FAILED · 리뷰 있음 · 결정 카드 v1" },
+  ];
+  const now = Date.parse(iso);
+  const useApi = () => ({ data: { runs, startCards: [] }, error: null, reload() {} });
+
+  // 에이전트 화면 대화의 위임 결과 칸(WorkResult)
+  const chat = activityRender(now, { components: ["work-chat", "ui/tooltip"], wrapper: "TooltipProvider",
+    mocks: { "@/hooks/use-api": { useApi, useNow: () => now } } })("WorkResult", { workItemId: "w1" });
+  const chatRows = [...chat.matchAll(/<p class="flex flex-wrap items-center gap-2">([\s\S]*?)<\/p>/g)].map(match => match[1]!);
+  assert.equal(chatRows.length, 2);
+  for (const row of chatRows) assertCheckFailedBadge(row);
+
+  // 에이전트 상세의 실행 줄(AgentRunRows)
+  const agentRows = activityRender(now, { components: ["../pages/org", "ui/tooltip"], wrapper: "TooltipProvider",
+    mocks: { "@/hooks/use-api": { useApi, useNow: () => now }, "@/hooks/use-permit": { usePermit: () => ({ estop: undefined }) } } })(
+    "AgentRunRows", { runs, agent: { id: "a1", role: "dev", projectId: "p" } });
+  const agentBadges = badgeCells(agentRows);
+  assert.equal(agentBadges.length, 2);
+  for (const cell of agentBadges) assertCheckFailedBadge(cell);
+
+  // 이슈 화면의 위임 줄(DelegateRunRow) - 내보내지 않은 부품이라 시험 쪽에서만 export 를 붙여 그려요.
+  const work = readFileSync(new URL("../../ui/src/pages/work.tsx", import.meta.url), "utf8");
+  const delegateRow = activityRender(now, { source: `${work}\nexport { DelegateRunRow };\nexport { TooltipProvider } from "@/components/ui/tooltip";`, wrapper: "TooltipProvider",
+    mocks: { "@/hooks/use-api": { useApi, useNow: () => now } } });
+  for (const run of runs) {
+    const row = delegateRow("DelegateRunRow", { r: { ...run, live: false }, w: { id: "w1", projectId: "p" }, reload() {} });
+    const head = /<div class="flex min-w-0 flex-wrap items-center gap-2">([\s\S]*?)<\/div>/.exec(row);
+    assert.ok(head, run.id);
+    assertCheckFailedBadge(head[1]!);
+  }
 });
 
 test("FIN4 RF1 홈 막힘과 실행 기록의 예산 보류 줄은 계산식을 풍선말로만 보여요", () => {

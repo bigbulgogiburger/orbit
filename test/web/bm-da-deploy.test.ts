@@ -238,7 +238,8 @@ test("FIN4 S3 4: 설정 칸에서 네 규칙의 예시를 바로 읽고 서버�
   assert.throws(() => parameters(target as Target, { COLOR: "red", NOTE: "메모", COUNT: "6" }), /배포 파라미터 값 오류/);
 });
 
-test("RF1 MC: merge 뒤 배포 대상 읽기가 늦으면 이유와 다시 읽기를 보여 줘요", () => {
+// F5: 이 오류는 이제 8초가 아니라 60초 한도에서 와요(use-api.test 의 F5 시험). 오류가 온 뒤의 모습은 그대로예요.
+test("RF1 MC · F5: merge 뒤 배포 대상 읽기가 60초 한도를 넘기면 이유와 다시 읽기를 보여 줘요", () => {
   let retries = 0;
   const failed = { data: undefined, error: new Error("배포 대상 응답이 늦어요."), reload() { retries++; } };
   const queries = { "/api/deploy/targets?projectId=p": failed };
@@ -295,6 +296,114 @@ test("RF1 MC: 1초마다 활동 알림이 와도 merge 뒤 두 배포 칸이 조
     }
   }
 });
+const SLOW_TEXT = "배포 대상을 아직 읽고 있어요. 평소보다 오래 걸려요.";
+const statusLines = (tree: unknown) => nodes(tree).filter(n => n.props.role === "status").map(n => n.children.join(""));
+const pushReady = { error: null, data: { state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin" } };
+const listed = { targets: [{ id: "staging", name: "Staging", enabled: true, parameters: {} }], canApprove: true, canConfigure: false, defaultTargetId: null };
+
+test("F5 가: 배포 대상 첫 읽기가 9초째여도 오류가 아니라 '아직 읽는 중'이고 카드 받기는 없어요 - 목록이 오면 켜져요", async () => {
+  const h = apiHarness();
+  const targetPath = "/api/deploy/targets?projectId=p";
+  const panelRead = h.mount(), followRead = h.mount();
+  const panel = requestHarness({ get [targetPath]() { return panelRead.render(targetPath); } });
+  const follow = requestHarness({ get [targetPath]() { return followRead.render(targetPath); }, "/api/projects/p/repos/root/push": pushReady });
+  panel.renderPanel({ root: "root" }); follow.renderFollow();
+  h.advance(9000);
+  await new Promise(setImmediate);
+  const slowPanel = panel.renderPanel({ root: "root" });
+  assert.deepEqual(statusLines(slowPanel), [SLOW_TEXT]);
+  assert.equal(nodes(slowPanel).some(n => n.type === "ErrorState"), false, "9초는 오류가 아니에요");
+  assert.equal(nodes(slowPanel).some(n => fn(n, "RequestCard")), false, "목록을 읽기 전에 카드 받기가 생겼어요");
+  assert.equal(follow.renderFollow(), null);
+  assert.equal(h.of(targetPath).length, 1, "같은 요청을 끊지 않고 기다려요");
+  h.of(targetPath)[0]!.resolve(listed);
+  await new Promise(setImmediate);
+  const readyPanel = panel.renderPanel({ root: "root" });
+  assert.deepEqual(statusLines(readyPanel), []);
+  assert.equal(nodes(readyPanel).find(n => fn(n, "RequestCard"))?.props.readingTargets, false);
+  assert.equal(nodes(follow.renderFollow()).find(n => n.type === "ActionButton")?.props.disabled, false);
+});
+
+test("F5 나: 60초에 오류와 다시 읽기, 다시 읽는 동안은 오류 대신 '읽는 중'이에요", async () => {
+  const h = apiHarness();
+  const targetPath = "/api/deploy/targets?projectId=p";
+  const read = h.mount();
+  const panel = requestHarness({ get [targetPath]() { return read.render(targetPath); } });
+  panel.renderPanel({ root: "root" });
+  h.advance(60_000);
+  await new Promise(setImmediate);
+  const failed = nodes(panel.renderPanel({ root: "root" }));
+  const error = failed.find(n => n.type === "ErrorState");
+  assert.match(error?.props.error.message ?? "", /배포 대상 응답이 늦어요/);
+  assert.deepEqual(statusLines(failed), []);
+  error!.props.onRetry();
+  panel.renderPanel({ root: "root" }); // 이 그리기의 효과가 새 요청을 보낸다
+  const retrying = panel.renderPanel({ root: "root" });
+  assert.equal(h.of(targetPath).length, 2);
+  assert.equal(nodes(retrying).some(n => n.type === "ErrorState"), false, "누른 다시 읽기가 도는 동안 옛 오류만 보여요");
+  assert.deepEqual(statusLines(retrying), ["배포 대상을 읽는 중이에요…"]);
+  h.advance(8000);
+  await new Promise(setImmediate);
+  assert.deepEqual(statusLines(panel.renderPanel({ root: "root" })), [SLOW_TEXT]);
+  h.of(targetPath)[1]!.resolve(listed);
+  await new Promise(setImmediate);
+  assert.equal(nodes(panel.renderPanel({ root: "root" })).find(n => fn(n, "RequestCard"))?.props.readingTargets, false);
+});
+
+test("F5 가: 보던 목록을 다시 읽는 것이 늦으면 같은 글을 보이고, 카드 받기는 '읽는 중'이라며 꺼져 있어요", () => {
+  const q = { data: listed, error: null, refreshing: true, reading: true, slow: true, reload() {} };
+  const tree = requestHarness({ "/api/deploy/targets?projectId=p": q }).renderPanel({ root: "root" });
+  assert.deepEqual(statusLines(tree), [SLOW_TEXT]);
+  assert.equal(nodes(tree).find(n => fn(n, "RequestCard"))?.props.readingTargets, true);
+  const form = nodes(requestHarness().render({ readingTargets: true }));
+  assert.equal(form.find(n => n.type === "Button" && n.props.type === "submit")?.props.disabled, true);
+  assert.ok(statusLines(form).some(line => line.includes("읽는 중")), statusLines(form).join(" / "));
+});
+
+test("F5 라: 읽기에 실패한 채 보이는 옛 목록에는 읽은 시각 줄이 붙고, 그 목록으로는 새 행동이 모두 꺼져요", () => {
+  const checked = { id: "checked", name: "확인한 대상", enabled: true, configHash: "hash", parameters: {}, credentialRevision: 1, secrets: { username: true, token: true },
+    transport: { kind: "https" }, endpoint: "https://ci.example.invalid", job: "folder/job", lastVerify: { ok: true, at: "2026-11-24T01:02:03Z" }, version: 3 };
+  const draft = { ...checked, id: "draft", name: "붙이던 대상", enabled: false, configHash: null, lastVerify: null };
+  const off = { ...checked, id: "off", name: "꺼진 대상", archived: true };
+  const data = { targets: [checked, draft, off], defaultTargetId: null, canApprove: true, canConfigure: true };
+  const readAt = new Date(2026, 10, 25, 9, 5).getTime();
+  const draw = (q: Record<string, unknown>) => nodes(requestHarness({ "/api/deploy/targets?projectId=p": { data, reload() {}, refreshing: false, readAt, ...q } }).renderPanel({ settings: true }));
+  const links = (all: Node[]) => all.filter(n => n.type === "a" && (n.props.href === "#/projects/p?deploy=1&deployTarget=checked" || n.props.href === deployWizard.deployWizardHref("p", 2, "draft")));
+  const actions = (all: Node[]) => all.filter(n => n.type === "ActionButton" || ["TargetEditor", "SecretInput", "VerifyTarget", "DeleteTarget", "DefaultButton"].some(name => fn(n, name)));
+
+  const failed = draw({ error: new Error("배포 대상 응답이 늦어요.") });
+  assert.ok(failed.some(n => n.type === "ErrorState"));
+  const line = failed.find(n => n.props["data-testid"] === "deploy-targets-stale");
+  assert.equal(line?.children.join(""), "아래는 09:05 에 읽은 목록이에요. 지금과 다를 수 있어요.");
+  assert.ok(failed.some(n => n.type === "b" && n.children.includes("확인한 대상")), "옛 목록은 그대로 보여요");
+  const fieldset = failed.find(n => n.type === "fieldset" && n.props.className === "min-w-0 space-y-4")!;
+  assert.equal(fieldset.props.disabled, true);
+  const inside = new Set(nodes(fieldset.children));
+  // 켜진 대상 둘 × (설정 저장 · 이름 · 토큰 · 대상 확인 · 끄기 · 지우기 · 기본) + 꺼진 대상 (다시 켜기 · 지우기)
+  assert.equal(actions(failed).length, 16);
+  assert.deepEqual(actions(failed).filter(n => !inside.has(n)), [], "꺼진 묶음 밖에 대상별 행동이 남았어요");
+  assert.deepEqual(links(failed), [], "옛 목록으로 카드 받기 · 이어서 붙이기 길을 열었어요");
+  assert.equal(failed.find(n => fn(n, "RequestCard"))?.props.readingTargets, true);
+  const flatStatus = (all: Node[]) => all.filter(n => n.props.role === "status").map(n => n.children.join("")); // draw() 는 이미 펼친 목록이에요
+  assert.deepEqual(flatStatus(failed), [], "실패만 했으면 읽는 중 줄이 없어요");
+
+  // 실패한 채 다시 읽는 중: 오류(다시 읽기)는 남고 읽는 중 줄이 더해져요. 옛 목록 줄과 꺼짐도 남아요
+  const retrying = draw({ error: new Error("배포 대상 응답이 늦어요."), refreshing: true, reading: true });
+  assert.ok(retrying.some(n => n.type === "ErrorState"), "카드 받기 이유의 '다시 읽어 주세요'가 가리킬 곳이 사라졌어요");
+  assert.deepEqual(flatStatus(retrying), ["배포 대상 갱신 중…"]);
+  assert.ok(retrying.some(n => n.props["data-testid"] === "deploy-targets-stale"));
+  assert.equal(retrying.find(n => n.type === "fieldset" && n.props.className === "min-w-0 space-y-4")!.props.disabled, true);
+  assert.deepEqual(links(retrying), []);
+  assert.equal(retrying.find(n => fn(n, "RequestCard"))?.props.readingTargets, true);
+
+  // 대조: 같은 목록을 방금 읽었으면 시각 줄이 없고 행동이 켜져 있어요
+  const fresh = draw({ error: null });
+  assert.equal(fresh.some(n => n.props["data-testid"] === "deploy-targets-stale"), false);
+  assert.equal(fresh.find(n => n.type === "fieldset" && n.props.className === "min-w-0 space-y-4")!.props.disabled, false);
+  assert.equal(links(fresh).length, 2);
+  assert.equal(fresh.find(n => fn(n, "RequestCard"))?.props.readingTargets, false);
+});
+
 test("S5 fix1 shows a card link or one resume action and keeps management inside closed settings", () => {
   const checked = { id: "checked", name: "확인한 대상", enabled: true, configHash: "hash", parameters: {}, credentialRevision: 1, secrets: { username: true, token: null },
     transport: { kind: "https" }, endpoint: "https://ci.example.invalid", job: "folder/job", lastVerify: { ok: true, at: "2026-11-24T01:02:03Z" }, version: 3 };
