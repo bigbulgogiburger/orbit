@@ -290,6 +290,10 @@ function useDeployReadable(projectId:string|null|undefined):boolean|undefined|Er
  if(!projectId)return false;
  return detail.error??undefined;
 }
+/** 배포 대상 읽기가 8초를 넘겼을 때(F5) - 오류가 아니라 아직 읽는 중이다. 목록이 오면 그대로 이어 간다. */
+const TARGETS_SLOW="배포 대상을 아직 읽고 있어요. 평소보다 오래 걸려요.";
+/** 읽기에 실패한 채 전에 읽은 목록을 보일 때 붙이는 한 줄(F5). 그 목록으로는 새 행동을 켜지 않는다. */
+const staleTargetsLine=(readAt?:number)=>`아래는 ${readAt===undefined?"전에":new Date(readAt).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hourCycle:"h23"})+" 에"} 읽은 목록이에요. 지금과 다를 수 있어요.`;
 /** history=false — 이 자리와 이어지지 않은 지난 배포 기록은 그리지 않는다(일감 상세, ORB-255). 기록은 프로젝트 화면에 있다. */
 export function DeployPanel({projectId,root,settings=false,history=true,actionVariant="default",targetRead}:{projectId:string;root?:string;settings?:boolean;history?:boolean;actionVariant?:DeployActionVariant;targetRead?:ApiState<DeployTargetList>}) {
  const localReadable=useDeployReadable(targetRead?null:projectId),[shownRows,setShownRows]=useState(DEPLOY_PAGE),dir=useDir();
@@ -333,17 +337,21 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
  // 읽는 중에도 칸 제목은 먼저 보인다 - 느리게 뜨는 동안 칸이 통째로 없으면 '배포가 어디 있는지'가 화면에 없어 다른 길을 찾아 헤맨다(예행 측정 J4·J7).
  // 구성원인지 아직 읽는 중(undefined)일 때도 같다. 읽을 수 없다고 확인된 사람(false)에게만 칸 자체가 없다
  if(!q.data)return readable!==false?<Section id="deploy-panel" title={settings?"배포 대상":"배포"} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요.">
-  {q.error?<ErrorState error={q.error} onRetry={q.reload}/>:<p role="status" className="text-xs text-muted-foreground">배포 대상을 읽는 중이에요…</p>}
+  {q.error&&!q.reading?<ErrorState error={q.error} onRetry={q.reload}/>:<p role="status" className="text-xs text-muted-foreground">{q.slow?TARGETS_SLOW:"배포 대상을 읽는 중이에요…"}</p>}
  </Section>:null;
  const addHead=settings&&(q.data.canConfigure
   ? <Button asChild variant="ghost" size="sm"><a id={deployAddId(projectId)} href={deployWizardHref(projectId)}><Plus/> 배포 대상 추가</a></Button>
   : <div className="grid justify-items-start gap-1 sm:justify-items-end"><Button variant="outline" size="sm" disabled aria-describedby="deploy-add-why"><Plus/> 배포 대상 추가</Button><Why id="deploy-add-why" why={DEPLOY_OWNER_REASON}/></div>);
  // 목록과 배포 기록은 늘 보이고, 대상별 관리 기능과 카드 받는 양식은 따로 접는다.
  return <Section id="deploy-panel" title={settings?"배포 대상":"배포"} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요." action={addHead}><div className={actionVariant==="outline"?"space-y-4 secondary-actions":"space-y-4"}>
-  {q.error?<ErrorState error={q.error} onRetry={q.reload}/>:q.refreshing&&<p role="status" className="text-xs text-muted-foreground">배포 대상 갱신 중…</p>}
+  {/* 실패한 채 다시 읽는 중이면 오류(다시 읽기)와 읽는 중을 둘 다 - 카드 받기 이유 글의 '다시 읽어 주세요'가 가리킬 곳이 남고, 누른 다시 읽기가 도는 것도 보인다(F5) */}
+  {q.error&&<ErrorState error={q.error} onRetry={q.reload}/>}{q.refreshing&&<p role="status" className="text-xs text-muted-foreground">{q.slow?TARGETS_SLOW:"배포 대상 갱신 중…"}</p>}
+  {/* 마지막 읽기가 실패했으면 아래 목록은 그 전에 읽은 것이다(F5) - 지금 것처럼 두지 않고, 그 목록으로 새 행동을 켜지 않는다 */}
+  {settings&&q.error&&<p className="text-xs text-muted-foreground" data-testid="deploy-targets-stale">{staleTargetsLine(q.readAt)}</p>}
   {!!src.data?.skipped&&<Notice tone="warn">설정을 읽지 못한 소스 {src.data.skipped}개는 목록에서 건너뛰었어요.</Notice>}
   {settings&&!q.data.targets.some(t=>!t.archived)&&<EmptyState compact {...deployTargetsEmpty(q.data.targets.filter(t=>t.archived).length,q.data.canConfigure)}/>}
-  {settings&&q.data.targets.filter(t=>!t.archived).map((t,index)=>{
+  {/* 옛 목록(읽기 실패)이면 대상별 행동(설정 저장·끄기·지우기·기본·다시 켜기)은 모두 꺼진다(F5). 다시 읽은 목록으로만 한다 */}
+  {settings&&q.data.targets.length>0&&<fieldset disabled={!!q.error} className="min-w-0 space-y-4">{q.data.targets.filter(t=>!t.archived).map((t,index)=>{
    const confirmed=t.enabled&&!!t.configHash&&!t.deleting&&!t.transportIdentityChanged&&t.lastVerify?.ok!==false;
    const login=[t.secrets?.username,t.secrets?.token];
    const loginStatus=login.some(value=>value==null)?"확인 불가":login.every(Boolean)?"있음":"없음";
@@ -363,8 +371,8 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
     </div>
     <LastVerifyLine t={t}/>
     {t.transportIdentityChanged&&<Notice tone="warn">연결 방식 정체가 바뀌어 조정할 수 없어요. {t.settingsLocked?"전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":"연결 설정을 저장한 뒤 대상을 다시 확인해 주세요."}</Notice>}
-    {confirmed&&q.data!.canApprove&&<Button asChild variant="outline" size="sm"><a href={cardHref} onClick={()=>{if(location.hash===cardHref)openDeployForm();}}>배포 카드 받기</a></Button>}
-    {q.data!.canConfigure&&!t.enabled&&!t.settingsLocked&&!t.deleting&&<Button asChild variant="outline" size="sm"><a href={deployWizardHref(projectId,2,t.id)}>이어서 붙이기</a></Button>}
+    {!q.error&&confirmed&&q.data!.canApprove&&<Button asChild variant="outline" size="sm"><a href={cardHref} onClick={()=>{if(location.hash===cardHref)openDeployForm();}}>배포 카드 받기</a></Button>}
+    {!q.error&&q.data!.canConfigure&&!t.enabled&&!t.settingsLocked&&!t.deleting&&<Button asChild variant="outline" size="sm"><a href={deployWizardHref(projectId,2,t.id)}>이어서 붙이기</a></Button>}
     {q.data!.canConfigure&&<details id={deployTargetEditorId(t.id)} className="min-w-0">
      <summary className="w-fit cursor-pointer text-sm font-medium">설정</summary>
      <div className="mt-3 min-w-0 space-y-3 border-t pt-3">
@@ -382,7 +390,7 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
     </details>}
    </div>;
   })}
-  {settings&&q.data.targets.some(t=>t.archived)&&<details id={deployOffId(projectId)} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">꺼진 대상 {q.data.targets.filter(t=>t.archived).length}개</summary><ul className="mt-2 space-y-2">{q.data.targets.filter(t=>t.archived).map(t=><li key={t.id} className="flex flex-wrap items-center gap-2 text-sm"><b>{t.name}</b><StateBadge k="archived" table={TARGET_STATE}/><span className="break-all text-xs text-muted-foreground">{t.endpoint} · {t.job}</span>{q.data!.canConfigure&&<ActionButton variant="outline" size="sm" disabled={t.settingsLocked} disabledReason="진행 중이거나 결과를 모르는 배포가 있어 다시 켤 수 없어요" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:false})} after={reload}>다시 켜기</ActionButton>}{q.data!.canConfigure&&<DeleteTarget t={t} reload={reload}/>}</li>)}</ul></details>}
+  {q.data.targets.some(t=>t.archived)&&<details id={deployOffId(projectId)} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">꺼진 대상 {q.data.targets.filter(t=>t.archived).length}개</summary><ul className="mt-2 space-y-2">{q.data.targets.filter(t=>t.archived).map(t=><li key={t.id} className="flex flex-wrap items-center gap-2 text-sm"><b>{t.name}</b><StateBadge k="archived" table={TARGET_STATE}/><span className="break-all text-xs text-muted-foreground">{t.endpoint} · {t.job}</span>{q.data!.canConfigure&&<ActionButton variant="outline" size="sm" disabled={t.settingsLocked} disabledReason="진행 중이거나 결과를 모르는 배포가 있어 다시 켤 수 없어요" onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:false})} after={reload}>다시 켜기</ActionButton>}{q.data!.canConfigure&&<DeleteTarget t={t} reload={reload}/>}</li>)}</ul></details>}</fieldset>}
   {/* 이 칸(프로젝트 화면)에서 켜진 대상이 없으면 위 빈 상태가 이미 할 일을 말한다 — 카드 받기 칸이 같은 말을 또 하지 않게(ORB-329 2). 저장소가 없으면 그 안내는 카드 받기 칸에만 있어 남긴다 */}
   {q.data.canApprove&&!(settings&&!q.data.targets.some(t=>!t.archived)&&(dir.projectOf(projectId)?.repos.length??0)>0)&&<RequestCard pendingTargets={pendingTargets} readingTargets={readingTargets} targetReadError={!!q.error} selectedTargetId={selectedTargetId} projectId={projectId} targets={q.data.targets} defaultId={q.data.defaultTargetId} root={root} canConfigure={q.data.canConfigure} here={settings} reload={reload} actionVariant={actionVariant}/>}
   {!history&&<p className="text-xs text-muted-foreground">이 프로젝트의 배포 기록은 <a className="underline" href={"#/projects/"+enc(projectId)+"?deploy=panel"}>프로젝트 화면</a>에서 봐요.</p>}

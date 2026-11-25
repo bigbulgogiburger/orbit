@@ -340,7 +340,9 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
         const live = sessions.get(session.sid);
         if (!live || live.personId !== session.personId) throw new OrbitError("FORBIDDEN", "웹 세션이 만료됐어요");
       };
-      const out = await m.handler({ app, params: m.params, query: url.searchParams, body, person, session, assertSessionLive, actor: `person:${person.id}` });
+      // 응답 소켓이 닫혔으면 받을 쪽이 없다(F5) - 끊긴 요청은 res.destroyed 가 참이 된다. 길이 쓸 때만 본다.
+      const clientGone = (): boolean => res.destroyed;
+      const out = await m.handler({ app, params: m.params, query: url.searchParams, body, person, session, assertSessionLive, actor: `person:${person.id}`, clientGone });
       sendJson(res, 200, out ?? { ok: true });
     } catch (e) {
       if (e instanceof OrbitError) return sendJson(res, HTTP_OF[e.code], { error: { code: e.code, message: e.message, detail: e.detail } });

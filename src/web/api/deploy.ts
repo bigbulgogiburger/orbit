@@ -20,6 +20,9 @@ route("GET","/api/deploy/targets",async c=>{
   const result=[];
   for(const {id} of targets(c.app,projectId)) {
     const item=await serialTarget(id, async () => {
+      // 요청한 쪽이 끊겼으면(F5) 이 대상부터 금고를 읽지 않는다. 이미 시작한 대상의 읽기는 끝나게 두고, 잘린 목록은 돌려주지 않는다.
+      // 같은 대상 줄에서 기다리다 차례가 온 끊긴 요청도 여기서 멈춘다.
+      if(c.clientGone?.())throw new OrbitError("UNAVAILABLE","요청이 끊겨 배포 대상 읽기를 멈췄어요");
       if(!one(c.app.db,"SELECT 1 FROM deploy_targets WHERE id=?",id))return;
       const t=getTarget(c.app,id);
       const secrets=await targetSecretSnapshot(c.app,id);

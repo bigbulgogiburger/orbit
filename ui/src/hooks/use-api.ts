@@ -6,7 +6,8 @@ import { ApiError, get } from "@/lib/api";
 import { changeStore, sessionChangeStore } from "@/lib/store";
 
 /** refreshing: 보던 데이터를 둔 채 다시 읽는 중(ORB-208) — 처음 읽기(loading)와 따로. */
-export type ApiState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refreshing: boolean; reload: () => void; readOrder?: number };
+// F5: reading 은 이 주소의 읽기가 아직 끝나지 않았다(오류 뒤 다시 읽는 중도), slow 는 그 읽기가 평소보다 오래 걸린다(배포 대상만), readAt 은 지금 보이는 data 를 읽은 시각.
+export type ApiState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refreshing: boolean; reload: () => void; readOrder?: number; readAt?: number; reading?: boolean; slow?: boolean };
 
 /** 읽기를 부른 까닭 — 처음 보이기·주소 바뀜(mount), 서버의 "바뀌었다"(signal), 사람이 누른 다시 읽기(manual). */
 export type ReadKind = "mount" | "signal" | "manual";
@@ -21,11 +22,11 @@ export type ReadKind = "mount" | "signal" | "manual";
  */
 export function createReader(fetch: (path: string) => Promise<unknown>, hidden: () => boolean) {
   type Next = { epoch: number; urgent: boolean; promise: Promise<unknown>; begin: () => void };
-  type Entry = { inflight: { epoch: number; promise: Promise<unknown> } | null; next: Next | null };
+  type Entry = { inflight: { epoch: number; promise: Promise<unknown>; at: number } | null; next: Next | null };
   const entries = new Map<string, Entry>();
   const start = (path: string, entry: Entry, epoch: number): Promise<unknown> => {
     const promise = fetch(path);
-    entry.inflight = { epoch, promise };
+    entry.inflight = { epoch, promise, at: Date.now() };
     const done = () => {
       entry.inflight = null;
       pump(entry);
@@ -70,6 +71,10 @@ export function createReader(fetch: (path: string) => Promise<unknown>, hidden: 
     visible() {
       for (const entry of [...entries.values()]) pump(entry);
     },
+    /** 그 주소에서 지금 돌고 있는 요청을 시작한 시각(F5). 뒤에 줄 선 신호·다시 읽기와 상관없이 실제 요청의 나이를 잰다. */
+    since(path: string): number | undefined {
+      return entries.get(path)?.inflight?.at;
+    },
   };
 }
 
@@ -77,10 +82,19 @@ const isHidden = () => typeof document !== "undefined" && document.hidden;
 let readOrder = 0;
 /** 같은 목록을 다른 주소에서 읽을 때 늦게 끝난 이전 읽기를 구분한다. */
 export const nextReadOrder = () => ++readOrder;
+/** 배포 대상 읽기 - 대상마다 금고를 읽어서 PC 가 바쁘면 대상 하나에도 몇 초가 걸린다(#435). */
+const isDeployTargets = (path: string) => path === "/api/deploy/targets" || path.startsWith("/api/deploy/targets?");
+/** 이만큼 지나도 오지 않으면 '아직 읽고 있어요'를 보인다. 오류가 아니고 요청도 끊지 않는다(F5). */
+export const DEPLOY_TARGETS_SLOW_MS = 8_000;
+/**
+ * 그래도 끝은 있다(F5). 금고 읽기 한 번의 한도 15초 × 대상 2개의 읽기 4번(대상마다 token · username) = 60초.
+ * 넘으면 끊고 오류 + 「다시 읽기」. 서버는 끊긴 요청의 남은 대상을 읽지 않는다(src/web/api/deploy.ts).
+ */
+export const DEPLOY_TARGETS_LIMIT_MS = 60_000;
 const reader = createReader(async (path) => {
   const order = nextReadOrder();
   const readAt = Date.now();
-  const deadline = path === "/api/deploy/targets" || path.startsWith("/api/deploy/targets?") ? AbortSignal.timeout(8000) : undefined;
+  const deadline = isDeployTargets(path) ? AbortSignal.timeout(DEPLOY_TARGETS_LIMIT_MS) : undefined;
   try {
     const data = deadline ? await get(path, deadline) : await get(path);
     return { data, readOrder: order, readAt };
@@ -176,8 +190,18 @@ export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number;
   const recheck = useCallback(() => setRequest(request => ({ ...request })), []);
   // 효과가 돌기 전 첫 렌더에서도 다른 주소의 결과를 반환하지 않는다.
   const { data, error, readOrder, readAt } = result.path === path ? result : { data: undefined, error: null, readOrder: undefined, readAt: undefined };
+  const reading = path !== null && inflight.path === path && inflight.settled < inflight.started;
   const refreshing = path !== null && data !== undefined && inflight.path === path && inflight.settled < inflight.started;
-  return { data, error, loading: path !== null && data === undefined && error === null, refreshing, reload, readOrder, readAt,
+  // 배포 대상 읽기가 늦으면(F5) 끊지 않고 '평소보다 오래 걸려요'만 알린다. 지금 도는 실제 요청의 시작부터 잰다.
+  const since = path !== null && reading && isDeployTargets(path) ? reader.since(path) : undefined;
+  const [, wake] = useState(0);
+  useEffect(() => {
+    if (since === undefined) return;
+    const timer = setTimeout(() => wake((n) => n + 1), Math.max(0, since + DEPLOY_TARGETS_SLOW_MS - Date.now()));
+    return () => clearTimeout(timer);
+  }, [since]);
+  const slow = since !== undefined && Date.now() - since >= DEPLOY_TARGETS_SLOW_MS;
+  return { data, error, loading: path !== null && data === undefined && error === null, refreshing, reading, slow, reload, readOrder, readAt,
     attemptAt: inflight.path === path ? inflight.attemptAt : undefined, recheck };
 }
 

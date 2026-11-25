@@ -189,6 +189,13 @@ test("RF1 D3-1 only a confirmed card remedy can clear approval STALE", () => {
   }
   const otherReason = "다른 변경에서 받은 승인이 낡았어요.";
   assert.ok(staleText({}, { ...staleGate, explain: [{ ...stale, text: otherReason }] }).includes(otherReason));
+  // FIN5 D6-3: 카드로 풀리는 STALE 과 다른 보류 이유가 함께면 주 행동이 꺼져 있어요. 그러면 바꿔 보이지 않고 서버 원문이 남아요.
+  const finding = { code: "REQUIRED_FINDING_OPEN", text: "열린 필수 지적이 있어요 - '고쳤음' 또는 '수용'으로 처리하세요" };
+  const mixed: mergeGate.MergeGate = { ...staleGate, reasons: ["STALE", "REQUIRED_FINDING_OPEN"], explain: [{ ...stale, text: STALE_OWN_ANSWER_TEXT }, finding] };
+  assert.ok(reason(mixed, superseded), "다른 보류 이유가 있으면 주 행동이 꺼져요");
+  const mixedText = staleText({}, mixed);
+  assert.ok(mixedText.includes(STALE_OWN_ANSWER_TEXT), "주 행동이 꺼졌는데 STALE 을 바꿔 보였어요");
+  assert.doesNotMatch(mixedText, /앞선 승인은 효력을 잃었어요/);
   const pending = withApproval({ answer: "approve", pending: "approve" });
   assert.ok(reason(pending, { latest: 1, versions: [ver({ identityVerified: false })] }), "unverified approval");
   assert.equal(reason(pending, { latest: 1, versions: [ver({})] }), null);
