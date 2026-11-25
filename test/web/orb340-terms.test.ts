@@ -366,8 +366,6 @@ const SERVER_TRANSLATIONESE_LEFT: Readonly<Record<string, readonly (readonly [st
   "src/delegate/start-card.ts": [["거절로 기록합니다", START_CARD], ["보류로만 기록합니다", START_CARD]],
   "src/runner/card.ts": [["승인으로 접수하고", DECISION_CARD], ["거절로 접수합니다", DECISION_CARD], ["보류로만 기록합니다", DECISION_CARD]],
   "src/web/api/core.ts": [["주소 변경 여부", "레인 B 가 같은 묶음에서 고치는 파일이라 손대지 않음(#436)"]],
-  "src/deploy/job-config.ts": [["사용 여부", "레인 A 영역(src/deploy/) - 고친 글은 따로 넘긴 patch 에 있음(#436)"]],
-  "src/merge/push.ts": [["LFS 여부를", "레인 B 영역(src/merge/) - 고친 글은 따로 넘긴 patch 에 있음(#436)"]],
 };
 
 test("ORB-436 서버: 사람에게 가는 글에 번역투 무늬(습니다 · 됩니다 · 여부 · 해당 · 진행 · 불가 …)가 없다 - 모델 지시문만 범위 밖", () => {

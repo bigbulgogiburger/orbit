@@ -190,7 +190,7 @@ const REPO_SCOPES = new Set(["local", "worktree"]);
 /** 저장소 범위 설정 사전 검사 - 주소 바꾸기는 늘 거절, 나머지는 안내용(pushSpawns.skipAdvisory 는 시험에서 "구조가 막는다"를 보이려고만 끈다). */
 function checkRepoConfig(all: readonly ScopedEntry[]): void {
   const keys = unsafeRepoKeys(all.filter((e) => REPO_SCOPES.has(e.scope)), { advisory: pushSpawns.skipAdvisory !== true });
-  if (keys.length > 0) throw new Refusal("REPO_CONFIG_UNSAFE", `이 저장소의 git 설정에 push 목적지나 실행 프로그램을 바꾸는 항목이 있어요(${keys.slice(0, 10).join(", ")}${keys.length > 10 ? ` 외 ${keys.length - 10}개` : ""}) - 터미널에서 직접 push 하세요`);
+  if (keys.length > 0) throw new Refusal("REPO_CONFIG_UNSAFE", `이 저장소의 git 설정에 push 목적지나 실행 프로그램을 바꾸는 항목이 있어요: ${keys.slice(0, 10).join(", ")}${keys.length > 10 ? ` 외 ${keys.length - 10}개` : ""}. 터미널에서 직접 push 하세요`);
 }
 
 /**
@@ -223,7 +223,7 @@ const POINTER_VERSION = /^version https:\/\/(?:git-lfs|hawser)\.github\.com\/spe
 const POINTER_OID = /^oid sha256:[0-9a-f]{64}$/;
 const MAX_SCAN_OBJECTS = 500_000;
 const SCAN_TIMEOUT_SEC = 60;
-const SCAN_TOO_BIG = "저장소가 커서 LFS 여부를 확인하지 못했어요 - 터미널에서 push 하세요";
+const SCAN_TOO_BIG = "저장소가 커서 LFS 를 쓰는지 확인하지 못했어요 - 터미널에서 push 하세요";
 /**
  * **넉넉하게(거절 쪽으로)** 본다(R5) - git-lfs 는 앞 빈 줄·앞뒤 공백·CRLF·키 순서·확장 줄(ext-0-…)이 섞인 비정규 포인터도 읽는다.
  * 그래서 1024B 이하 blob 안 **어느 줄이든**(앞뒤 공백·CR 무시) 규격 줄(`version https://git-lfs.github.com/spec/…`·옛 hawser)이 있고
@@ -240,7 +240,7 @@ const MAX_ATTR_COMMITS = 200;
 const MAX_ATTR_BYTES = 256 * 1024;
 const ZERO_OID = /^0+$/;
 const ATTR_PATHSPEC = ":(glob)**/.gitattributes";
-const LFS_HINT = "git-lfs 저장소는 터미널에서 push 하세요(Orbit 은 훅을 끄고 올려 LFS 객체가 올라가지 않아요)";
+const LFS_HINT = "Orbit 은 훅을 끄고 올려서 LFS 객체가 올라가지 않아요. git-lfs 저장소는 터미널에서 push 하세요";
 
 /** 이 blob 들 중 하나라도 filter=lfs 를 담았나(크기 초과·읽기 실패도 참 - 애매하면 거절 쪽). */
 async function blobsMarkLfs(top: string, oids: readonly string[]): Promise<boolean> {
@@ -360,7 +360,7 @@ const AUTH_FAIL = /Authentication failed|could not read (?:Username|Password)|te
 /** 원격이 앞서 있어 거부된 것 - porcelain 요약의 거부 사유(non-fast-forward·fetch first·stale info)만. 그 밖의 거부(remote rejected - 보호 브랜치·pre-receive 훅 등)는 REMOTE_REJECTED. */
 const NON_FF = /non-fast-forward|fetch first|stale info/i;
 const REJECTED = "원격이 push 를 거부했어요";
-const AUTH_HINT = "원격 인증에 실패했어요 - 터미널에서 한 번 `git push` 로 로그인한 뒤 다시 눌러 주세요(Orbit 은 토큰을 받지 않아요)";
+const AUTH_HINT = "원격 인증에 실패했어요. Orbit 은 토큰을 받지 않아요. 터미널에서 한 번 `git push` 로 로그인한 뒤 다시 눌러 주세요";
 const AHEAD = "원격이 앞서 있어요 - 터미널에서 pull 한 뒤 다시 merge 하세요";
 
 type NetResult = { exitCode: number | "unknown"; stdout: string; stderr: string; timedOut: boolean; started: boolean };
@@ -529,7 +529,7 @@ async function readFacts(app: App, projectId: string, path: string): Promise<Fac
   if (pushUrls.length !== 1) throw new Refusal("PUSH_URL_UNCLEAR", pushUrls.length === 0 ? "원격의 push 주소를 읽지 못했어요" : "push 주소가 둘 이상이라 어디로 갈지 하나로 보일 수 없어요 - 터미널에서 하나로 정해 주세요(`git remote set-url --push`)");
   // 상대 로컬 경로 원격(`../r.git`)은 git 이 실제 저장소 최상위 기준으로 푼다(2026-11-11 이 PC git 2.56 실측 - 하위 폴더에서 불러도 최상위 기준).
   // 네트워크 git 은 임시 저장소에서 돌므로 그대로 넘기면 다른 곳을 가리킨다 - 여기서 절대 경로로 고정하고, 미리 보기·지문·감사에도 그 경로를 쓴다.
-  if (driveRelative(pushUrls[0] as string)) throw new Refusal("PUSH_URL_UNCLEAR", "드라이브 상대 경로(예: C:repo.git) 원격은 어느 폴더인지 하나로 정할 수 없어요 - 절대 경로로 바꾸거나 터미널에서 push 하세요");
+  if (driveRelative(pushUrls[0] as string)) throw new Refusal("PUSH_URL_UNCLEAR", "C:repo.git 같은 드라이브 상대 경로 원격은 어느 폴더인지 하나로 정할 수 없어요 - 절대 경로로 바꾸거나 터미널에서 push 하세요");
   const rawUrl = pinLocalPath(pushUrls[0] as string, top);
   // 이미 푼 주소를 일회용 원격에 다시 넣으면 insteadOf·pushInsteadOf 가 한 번 더 걸릴 수 있다 - 그 주소에 걸리는 규칙이 하나라도 있으면 거절한다.
   // (저장소 범위 규칙은 위에서 이미 거절했다 - 여기서 걸리는 것은 사용자 전역·시스템 규칙이다.) 키·값은 -z 로 읽는다(공백 든 키에도 안전).
@@ -573,7 +573,7 @@ const sameFacts = (a: Facts, b: Facts): boolean => a.sha === b.sha && a.localRef
 /** 지금 상태로 push 계획을 세운다. 규칙상 못 하면 Refusal(코드·이유) - 이유 글에는 가린 값만 넣는다. */
 async function planPush(app: App, projectId: string, path: string): Promise<Plan> {
   const f = await readFacts(app, projectId, path);
-  if (!(await gitSupportsConfigEnv(f.top))) throw new Refusal("GIT_TOO_OLD", "이 PC 의 git 이 너무 오래됐어요(2.31 이상 필요) - 검증한 주소로만 보내는 방법을 쓸 수 없어 push 하지 않아요. 터미널에서 `git push` 로 올려 주세요");
+  if (!(await gitSupportsConfigEnv(f.top))) throw new Refusal("GIT_TOO_OLD", "이 PC 의 git 이 너무 오래됐어요. 2.31 이상이 필요해요. 검증한 주소로만 보내는 방법을 쓸 수 없어서 push 하지 않아요. 터미널에서 `git push` 로 올려 주세요");
   const pin = { name: `orbit-push-${randomBytes(6).toString("hex")}`, url: f.rawUrl };
 
   // ④ 원격이 앞서 있는가 - push 전에 **push 대상 주소**의 브랜치 끝을 읽는다(fetch 주소가 아니라 같은 일회용 원격으로, 깨끗한 임시 저장소에서).
@@ -674,7 +674,7 @@ export async function pushNow(app: App, req: { projectId: string; path: string; 
       throw e;
     }
     const where = { branch: p.dstRef, localBranch: p.localRef, remote: p.remote, url: p.url, sha: p.sha };
-    if (p.viewHash !== seen) return refuse("VIEW_CHANGED", "미리 보기 뒤 원격·주소·브랜치·commit 이 바뀌었어요 - 다시 미리 보기를 여세요", where);
+    if (p.viewHash !== seen) return refuse("VIEW_CHANGED", "미리 보기를 연 뒤 push 할 곳이나 commit 이 바뀌었어요 - 미리 보기를 다시 열어 주세요", where);
     if (p.upToDate) {
       const tracking = updateTracking(p.top, trackingBefore(p.top, p.remote, p.dstRef, p.sha.length), p.sha);
       audit(app, `person:${person.id}`, "merge.push", subject, { projectId: req.projectId, ...where, pushed: false, tracking, channel: req.via.channel });
