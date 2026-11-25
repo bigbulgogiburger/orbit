@@ -39,7 +39,66 @@ export type Live = "connecting" | "on" | "off";
 export const liveStore = createStore<Live>("connecting");
 /** 서버가 변경을 알릴 때마다 1 씩 오른다. 데이터 훅이 이 값을 보고 다시 읽는다. */
 export const changeStore = createStore(0);
-export const bumpChange = () => changeStore.set((n) => n + 1);
+
+// 알림 묶음이 어느 프로젝트에 닿는지 센다(#433). 저장소 화면의 카드 · 판정 · 출처는 그 프로젝트에 닿는 묶음에만 다시 읽는다 -
+// 다른 프로젝트의 실행 알림마다 다시 읽으면 읽는 동안 merge 버튼이 꺼지고 일꾼도 그 읽기로 바빠진다.
+// 한 저장소는 한 프로젝트에만 붙는다(서버 project_repos 의 기본 키가 루트 커밋). 그래서 다른 프로젝트 번호가 붙은 알림은 이 저장소의 git · 기록을 바꾸지 않는다.
+// 모르면 닿는 것으로 센다: 프로젝트 번호 없는 알림, 읽지 못한 알림(main.tsx 가 null 로 넘김), 묶음 없이 부른 다시 읽기(사람이 누른 「새로 읽기」 · 화면 동작 뒤).
+/** 알림 한 건 - 주제와 프로젝트 번호만(서버가 내용은 싣지 않는다). projectId 가 null 이면 모름. */
+export type ChangeNote = { topic: string; projectId: string | null };
+/** 다시 읽기 신호 - useSyncExternalStore 에 넘기는 모양. */
+export type ChangeSignal = { get: () => number; subscribe: (notify: () => void) => () => void };
+const isNote = (n: unknown): n is ChangeNote =>
+  typeof n === "object" && n !== null && typeof (n as ChangeNote).topic === "string" &&
+  ((n as ChangeNote).projectId === null || typeof (n as ChangeNote).projectId === "string");
+/**
+ * 묶음 기록. note(묶음, at) 는 전체 변경 번호를 at 으로 올리기 바로 전에 한 번 부른다.
+ * tick(프로젝트, 전체 번호) = 그 프로젝트에 닿은(또는 모르는) 마지막 묶음의 전체 번호. 전체 번호와 같은 눈금이라
+ * 같은 주소를 전체 신호로 읽는 화면과 나눠 써도 "진행 중인 읽기가 그 신호 뒤에 시작했나"(use-api 의 epoch 비교)가 맞다. 줄지 않는다.
+ * 적지 않고 오른 전체 번호가 있으면 모름 - 모든 프로젝트에 닿은 것으로 본다.
+ */
+export function createChangeScope() {
+  /** 마지막으로 적은 묶음의 전체 번호. */
+  let noted = 0;
+  /** 모든 프로젝트에 닿은(모르는) 마지막 묶음의 전체 번호. */
+  let lastAll = 0;
+  /** 프로젝트마다 닿은 마지막 묶음의 전체 번호. */
+  const last = new Map<string, number>();
+  return {
+    /** 배열이 아니거나 모르는 알림이 하나라도 있으면 모든 프로젝트에 닿은 것으로 적는다. activity 는 데이터 읽기에 닿지 않는다(main.tsx 와 같다). */
+    note(batch: unknown, at: number): void {
+      if (at - 1 > noted) lastAll = at - 1;
+      noted = at;
+      if (!Array.isArray(batch)) { lastAll = at; return; }
+      const projects = new Set<string>();
+      for (const n of batch as unknown[]) {
+        if (!isNote(n) || (n.topic !== "activity" && (n.projectId === null || n.projectId === ""))) { lastAll = at; return; }
+        if (n.topic !== "activity") projects.add(n.projectId as string);
+      }
+      for (const p of projects) last.set(p, at);
+    },
+    tick(projectId: string, total: number): number {
+      return total > noted ? total : Math.max(lastAll, last.get(projectId) ?? 0);
+    },
+  };
+}
+const changeScope = createChangeScope();
+/** batch: 이 다시 읽기를 부른 서버 알림 묶음(main.tsx, #433). 없거나 배열이 아니면 모름 - 저장소 읽기까지 모두 다시 읽는다. */
+export const bumpChange = (batch?: unknown) => {
+  const at = changeStore.get() + 1;
+  changeScope.note(batch, at);
+  changeStore.set(at);
+};
+const projectSignals = new Map<string, ChangeSignal>();
+/** 저장소 화면의 카드 · 판정 · 출처 읽기 신호(#433) - 그 프로젝트에 닿을 수 있는 알림 묶음에만 오른다. 프로젝트마다 같은 객체. */
+export function projectChange(projectId: string): ChangeSignal {
+  let s = projectSignals.get(projectId);
+  if (s === undefined) {
+    s = { get: () => changeScope.tick(projectId, changeStore.get()), subscribe: changeStore.subscribe };
+    projectSignals.set(projectId, s);
+  }
+  return s;
+}
 /** 실행 기록에서 첫 쪽으로 확인할 수 없는 변경을 찾는 신호. 읽기 순서와 같은 번호를 쓴다. */
 export const runChangeStore = createStore<{ id: string | null; projectId: string | null; order: number } | null>(null);
 

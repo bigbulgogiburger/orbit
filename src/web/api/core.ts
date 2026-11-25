@@ -152,7 +152,8 @@ function workOfRange(app: Parameters<typeof getWork>[0], projectId: string, root
   }
 }
 route("GET", "/api/projects/:id/repos/:root/card", async ({ app, params, query }) => {
-  const cs = await cardStateOff(app, repoPath(app, params), safeRev(query.get("head")), safeRev(query.get("base")));
+  // 저장소 화면은 이 카드와 판정이 와야 merge 버튼을 켠다 - attention 의 저장소마다 카드 뒤에 줄 서지 않게 판정 읽기 줄로(#433).
+  const cs = await cardStateOff(app, repoPath(app, params), safeRev(query.get("head")), safeRev(query.get("base")), undefined, false, "read");
   return { ...cs, work: workOfRange(app, params.id as string, params.root as string, cs.head) };
 });
 route("POST", "/api/projects/:id/repos/:root/card/issue", asApprover(({ app, params, body, actor, person }) => issueGitCardOff(app, repoPath(app, params), actor, { head: safeRev(body.head as string), base: safeRev(body.base as string), renew: body.renew === true, beforeWrite: () => { mustApprove(app, person, params.id as string); repoPath(app, params); } })));

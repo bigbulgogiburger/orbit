@@ -31,8 +31,16 @@ export type Reply = { id: number; ok: true; value: unknown } | { id: number; ok:
 const SIZE = Math.max(1, Math.min(4, availableParallelism() - 2));
 const WORKER = new URL(`./offload-worker${import.meta.url.endsWith(".ts") ? ".ts" : ".js"}`, import.meta.url);
 
+/**
+ * 일꾼 줄(#433). "read" 는 열어 둔 저장소 화면이 merge 버튼을 켜기 전에 기다리는 읽기(판정 · 그 화면의 카드)만 쓴다.
+ * attention 의 저장소마다 카드 · 실행의 맥락 읽기 · 카드 발급 증거가 "shared" 일꾼을 다 채워도 그 뒤에 줄 서지 않게
+ * (저장소 20개에서 판정 GET 이 그 뒤에서 가운데값 15초를 기다렸다). 같은 줄의 일꾼끼리만 일을 나눈다.
+ */
+export type Lane = "shared" | "read";
+const LANE_SIZE: Readonly<Record<Lane, number>> = { shared: SIZE, read: 2 };
+
 export type OffloadStop = { confirmed: boolean; forced: boolean };
-type Slot = { w: Worker; busy: number; dead: boolean; answered: boolean; stop?: { ack: (confirmed: boolean) => void; done: Promise<OffloadStop> } };
+type Slot = { w: Worker; lane: Lane; busy: number; dead: boolean; answered: boolean; stop?: { ack: (confirmed: boolean) => void; done: Promise<OffloadStop> } };
 type Wait = { slot: Slot; finish: (reply?: Reply) => void; off: () => void };
 const pool: Slot[] = [];
 const waiting = new Map<number, Wait>();
@@ -117,7 +125,7 @@ function stopSlot(s: Slot, countCrash = true): Promise<OffloadStop> {
   return stop.done;
 }
 
-function spawnSlot(): Slot | null {
+function spawnSlot(lane: Lane): Slot | null {
   let w: Worker;
   try {
     w = new Worker(WORKER);
@@ -125,7 +133,7 @@ function spawnSlot(): Slot | null {
     crashes = MAX_CRASHES;
     return null;
   }
-  const s: Slot = { w, busy: 0, dead: false, answered: false };
+  const s: Slot = { w, lane, busy: 0, dead: false, answered: false };
   w.unref();
   w.on("message", (r: (Reply & { stopConfirmed?: boolean }) | { control: "stopped"; confirmed: boolean }) => {
     if ("control" in r) { s.stop?.ack(r.confirmed); return; }
@@ -152,17 +160,18 @@ function spawnSlot(): Slot | null {
   return s;
 }
 
-function pick(): Slot | null {
+function pick(lane: Lane): Slot | null {
   for (let i = pool.length - 1; i >= 0; i--) if (pool[i]?.dead === true) pool.splice(i, 1);
-  const idle = pool.find((s) => s.busy === 0);
+  const mine = pool.filter((s) => s.lane === lane);
+  const idle = mine.find((s) => s.busy === 0);
   if (idle !== undefined) return idle;
-  if (pool.length < SIZE) return spawnSlot();
-  return pool.reduce((a, b) => (a.busy <= b.busy ? a : b));
+  if (mine.length < LANE_SIZE[lane]) return spawnSlot(lane);
+  return mine.reduce((a, b) => (a.busy <= b.busy ? a : b));
 }
 
-async function run<T>(app: App, j: Job): Promise<T> {
+async function run<T>(app: App, j: Job, lane: Lane = "shared"): Promise<T> {
   assertActive(app);
-  const s = offloadEnabled() ? pick() : null;
+  const s = offloadEnabled() ? pick(lane) : null;
   if (s === null) {
     const value = await runForAppTask(app, async signal => {
       const value = await inline(app, j);
@@ -213,9 +222,9 @@ export async function terminateOffload(): Promise<OffloadStop> {
   return { confirmed: results.every(r => r.confirmed), forced: results.some(r => r.forced) };
 }
 
-/** cardState 를 일꾼 스레드에서. */
-export function cardStateOff(app: App, path: string, head?: string, base?: string, reviewBrain?: string, reuse?: boolean): Promise<CardState> {
-  return run<CardState>(app, { kind: "card", path, head, base, reviewBrain, reuse });
+/** cardState 를 일꾼 스레드에서. lane: 저장소 화면이 merge 버튼 전에 기다리는 카드 읽기만 "read"(#433). */
+export function cardStateOff(app: App, path: string, head?: string, base?: string, reviewBrain?: string, reuse?: boolean, lane: Lane = "shared"): Promise<CardState> {
+  return run<CardState>(app, { kind: "card", path, head, base, reviewBrain, reuse }, lane);
 }
 
 /** readContext 를 일꾼 스레드에서(#55) - runCheck·runReview 의 readContext 칸에 넘긴다. 결과는 같은 함수의 값이다. */
@@ -228,8 +237,8 @@ export function assessOff(app: App, path: string, head?: string, base?: string):
   return run<{ ctx: RepoContext; a: Assessment }>(app, { kind: "assess", path, head, base });
 }
 
-/** mergeGate 를 일꾼 스레드에서 - 프로젝트의 저장소 목록은 여기서(DB) 읽어 넘긴다. */
+/** mergeGate 를 일꾼 스레드에서(판정 읽기 줄 "read", #433) - 프로젝트의 저장소 목록은 여기서(DB) 읽어 넘긴다. */
 export function mergeGateOff(app: App, req: GateRequest): Promise<GateResult> {
   const projectRepos = req.projectRepos ?? getProject(app, req.projectId).repos.map((r) => r.rootCommit);
-  return run<GateResult>(app, { kind: "gate", req: { ...req, projectRepos } });
+  return run<GateResult>(app, { kind: "gate", req: { ...req, projectRepos } }, "read");
 }
