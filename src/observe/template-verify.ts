@@ -39,11 +39,11 @@ export async function testTemplate(app: App, templateId: string, actor: string):
   try {
     // Find only (same rule as the real read and doctor) - never run the CLI or ask its version here.
     if (!findCli(tpl.spec.program, childEnv(app.env))) throw new CliProblemError("cli-missing", CLI_TEXT.missingEntry);
-    pass("cli", moduleEntry(tpl.spec.program) ? "python 을 찾았어요 - 모듈 설치 여부는 ③ 응답에서 확인해요" : "셸 없이 실행할 CLI 파일을 찾았어요"); phase = "credentials";
+    pass("cli", moduleEntry(tpl.spec.program) ? "python 을 찾았어요. 모듈이 설치됐는지는 ③ 응답에서 확인해요" : "셸 없이 실행할 CLI 파일을 찾았어요"); phase = "credentials";
     const credentials = await loadCredentials(app, s, tpl.spec);
     pass("credentials", s.connection.kind === "cli-template" && s.connection.auth.kind === "keys" ? "필요한 시크릿 저장소 필드를 읽었어요" : "CLI 로그인 응답을 확인해요"); phase = "response";
     const events = await templateRead(app, s, tpl, credentials, { start: s.cursor.since, end: app.now().getTime() }, () => check(runId), {
-      response: () => { pass("response", "CLI 응답 완료(종료 코드 0, 잘림 없음) - 남은 페이지는 ④에서 확인해요"); phase = "parse"; },
+      response: () => { pass("response", "CLI 가 잘림 없이 종료 코드 0 으로 답했어요. 남은 페이지는 ④에서 확인해요"); phase = "parse"; },
       parsed: async events => {
         pass("parse", `로그 ${events.length}줄을 해석했어요 - ${tpl.spec.cli === "aws" && tpl.spec.args[1] === "get-log-events" ? "전진 토큰 반복으로 끝 확인" : "남은 페이지 없음"}`); phase = "errors";
         const pieces = await errorsInMessages(events, s);
@@ -52,7 +52,7 @@ export async function testTemplate(app: App, templateId: string, actor: string):
     });
     const sample = events.flatMap(e => e.text.split(/\r?\n/)).slice(0, 20).join("\n").slice(0, 2000);
     if (credentials.values.some(v => v.length >= 4 && sample.includes(v))) throw new TemplateReadError("sample", "가린 뒤에도 비밀 값이 남아 샘플을 보여 줄 수 없어요");
-    check(runId); pass("sample", "가린 샘플을 확인했어요(최대 20줄·2000자)", sample);
+    check(runId); pass("sample", "가린 샘플을 확인했어요. 최대 20줄, 2000자까지 보여요", sample);
     report.ok = report.steps.length === 6 && report.steps.every(s => s.ok === true);
     outcome = "ran";
   } catch (e) {

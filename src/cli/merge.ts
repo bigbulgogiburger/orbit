@@ -77,20 +77,20 @@ export async function mergeMain(sub: string | undefined, rest: readonly string[]
         return g.verdict === "PASS" ? EXIT.ok : EXIT.notPass;
       }
       case "run": {
-        if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): merge 는 사람이 터미널에서 직접 해야 합니다(파이프·에이전트·자동 실행은 받지 않습니다)");
+        if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): merge 는 사람이 터미널에서 직접 해야 해요. 파이프나 에이전트, 자동 실행은 받지 않아요");
         const r = (await mergeNow(app, { ...range, person: who(), seenGateHash: str(p.flags.gate), via }));
-        show(r, `merge 했다: ${r.targetRef} ${short(r.oldOid)} → ${short(r.newOid)} (합친 tree ${short(r.mergedTree)})${r.syncedWorktree === null ? "" : `\n  작업 폴더를 빨리 감기로 맞췄다: ${r.syncedWorktree}`}`);
+        show(r, `merge 했어요: ${r.targetRef} ${short(r.oldOid)} → ${short(r.newOid)}\n  합친 결과 tree: ${short(r.mergedTree)}${r.syncedWorktree === null ? "" : `\n  작업 폴더를 빨리 감기로 맞췄어요: ${r.syncedWorktree}`}`);
         return EXIT.ok;
       }
       case "review": {
-        if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): 사람 검토 기록은 사람이 터미널에서 직접 남겨야 합니다");
+        if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): 사람 검토 기록은 사람이 터미널에서 직접 남겨야 해요");
         const h = (await recordHumanReview(app, { ...range, person: who(), seenGateHash: str(p.flags.gate), verdict: p.pos[0], checkedScope: str(p.flags.scope), via }));
         show(h, `사람 검토를 남겼다: ${h.id} [${h.verdict}] tree ${short(h.subject.tree)}`);
         return EXIT.ok;
       }
       case "push": {
         // 미리 보기도 원격을 읽으므로 사람이 터미널에서 칠 때만. push 는 미리 보기가 보인 지문(--view)을 다시 줘야 한다.
-        if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): 원격 push 는 사람이 터미널에서 직접 해야 합니다(파이프·에이전트·자동 실행은 받지 않습니다)");
+        if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): 원격 push 는 사람이 터미널에서 직접 해야 해요. 파이프나 에이전트, 자동 실행은 받지 않아요");
         const view = str(p.flags.view);
         if (view === undefined) {
           const v = (await previewPush(app, { projectId: project.id, path: read.ctx.top, person: who(), via }));
@@ -108,7 +108,7 @@ export async function mergeMain(sub: string | undefined, rest: readonly string[]
         return EXIT.ok;
       }
       case "resolve": {
-        if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): 지적 처리는 사람이 터미널에서 직접 해야 합니다");
+        if (!via.interactive) return refuse("거절됨(NOT_INTERACTIVE): 지적 처리는 사람이 터미널에서 직접 해야 해요");
         const r = (await resolveFinding(app, { projectId: project.id, path: read.ctx.top, person: who(), reviewId: p.pos[0], findingId: p.pos[1], kind: p.pos[2], reason: str(p.flags.reason), via }));
         show(r, `처리했다: ${r.reviewId} ${r.findingId} → ${r.kind === "fixed" ? "고쳤음" : "수용"}`);
         return EXIT.ok;

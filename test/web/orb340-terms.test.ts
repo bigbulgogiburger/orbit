@@ -306,3 +306,121 @@ test("reject: 카드 해시 원문은 남겨도 준비 실패 오류는 사람�
   assert.equal(hits.length, 1);
   assert.match(hits[0]!, /고정 정책/);
 });
+
+// ── ORB-436 레인 D: 서버의 사람 글에 번역투가 다시 들어오지 않는다 ──
+// 무늬는 말투 기계 셈(copy-lint)과 같은 표(docs/research/ux-2026-11/ruler-copy-patterns.json 의 translationese)를 읽는다.
+// 범위 밖은 같은 갈래표(ruler-copy-scope.json)의 model 뿐이다 - 두뇌 호출로만 가는 지시문이고, 근거는 갈래표의 why 에 있다.
+// bound(확인값 · 증명 지문 · 저장 비교에 묶인 글)는 지금 바꾸지 못할 뿐 사람이 읽는 글이라 걷는다. 남은 것은 아래 표에 까닭과 함께 둔다.
+type ScopeGroup = { files?: Record<string, string>; names?: Record<string, { names: string[]; why: string }> };
+const COPY_SCOPE = JSON.parse(readFileSync(join(ROOT, "docs/research/ux-2026-11/ruler-copy-scope.json"), "utf8")) as { model: ScopeGroup; bound: ScopeGroup };
+const TRANSLATIONESE = (JSON.parse(readFileSync(join(ROOT, "docs/research/ux-2026-11/ruler-copy-patterns.json"), "utf8")) as { translationese: { id: string; re: string }[] })
+  .translationese.map((p) => [p.id, new RegExp(p.re)] as const);
+
+/** 갈래표 이름의 범위 - spans 와 같되, 값이 따옴표 글인 속성 · 상수(예: description: "…")는 그 글만 덮는다(옆 칸 · 뒤 글까지 빼지 않게). */
+export function scopeSpans(src: string, names: readonly string[]): [number, number][] {
+  const segs = segments(src);
+  const code = segs.filter((g) => g.kind === "code");
+  const out: [number, number][] = [];
+  for (const nm of names) {
+    const generic = spans(src, [nm]);
+    for (const m of src.matchAll(new RegExp(String.raw`(function ${nm}\b|const ${nm}\b|\b${nm}\(|\b${nm}: )`, "g"))) {
+      if (!code.some((g) => m.index >= g.a && m.index < g.b)) continue;
+      let i = m.index + m[0].length;
+      if (m[0].startsWith("const ")) { while (i < src.length && src[i] !== "=") i++; i++; }
+      while (i < src.length && /\s/.test(src[i]!)) i++;
+      const str = src[i] === '"' || src[i] === "'" ? segs.find((g) => g.kind === "str" && g.a === i) : undefined;
+      if (str) out.push([m.index, str.b]);
+      else out.push(...generic.filter(([a]) => a === m.index));
+    }
+  }
+  return out;
+}
+
+/** 사람 글(주석 · 정규식 · 비교 글 · 표 열쇠 · skip 범위 밖의 문자열)에서 번역투 무늬를 찾는다. 글은 따옴표 · 템플릿 이음매를 벗겨 본다. */
+export function translationeseHits(src: string, skip: [number, number][] = []): { hits: { line: number; id: string; text: string }[]; seen: number } {
+  const hits: { line: number; id: string; text: string }[] = [];
+  let seen = 0;
+  for (const g of segments(src)) {
+    if (g.kind !== "str" || skip.some(([a, b]) => g.a < b && g.b > a) || functional(src, g)) continue;
+    const t = src.slice(g.a, g.b).replace(/^["'`}]/, "").replace(/(?:["'`]|\$\{)$/, "");
+    if (!/[가-힣]/.test(t)) continue;
+    seen++;
+    for (const [id, re] of TRANSLATIONESE) if (re.test(t)) hits.push({ line: src.slice(0, g.a).split("\n").length, id, text: t });
+  }
+  return { hits, seen };
+}
+
+/**
+ * 남긴 번역투 - 파일마다 [글 조각, 까닭]. 걸린 글은 조각 하나를 담아야 하고, 조각마다 아직 걸린 글이 있어야 한다(고치면 여기서 지운다).
+ */
+const SAME_AS_UI_STATUS = "화면 상태 낱말(ui/src/lib/labels.ts 의 사용 가능 · 사용 불가)과 같은 말 - 터미널만 바꾸면 말이 갈린다";
+const START_CARD = "착수 카드 선택지(START_OPTIONS) - 승인 카드 viewHash 에 든다(approvals.ts:151). 바꾸면 열린 카드가 밀려난다";
+const DECISION_CARD = "결정 카드 선택지(OPTIONS) - 카드 화면 해시(runner/card.ts viewHash)에 든다(#436 마). 화면은 바꿔 보이는 표로 고친다";
+const SERVER_TRANSLATIONESE_LEFT: Readonly<Record<string, readonly (readonly [string, string])[]>> = {
+  "src/cli/doctor.ts": [["사용 불가", SAME_AS_UI_STATUS]],
+  "src/cli/exec.ts": [["사용 불가", SAME_AS_UI_STATUS]],
+  "src/cli/tracker.ts": [["사용 불가", SAME_AS_UI_STATUS]],
+  "src/tracker/tracker.ts": [["사용 불가", SAME_AS_UI_STATUS]],
+  "src/cli/org.ts": [["확인 불가", "화면 비밀 상태 낱말(ui/CLAUDE.md 의 있음 · 없음 · 확인 불가)과 같은 말"]],
+  "src/sism/report.ts": [["해당 없음", "비율을 낼 수 없는 칸 - 화면 sism.tsx 의 같은 칸과 같은 말"]],
+  "src/delegate/start-card.ts": [["거절로 기록합니다", START_CARD], ["보류로만 기록합니다", START_CARD]],
+  "src/runner/card.ts": [["승인으로 접수하고", DECISION_CARD], ["거절로 접수합니다", DECISION_CARD], ["보류로만 기록합니다", DECISION_CARD]],
+  "src/web/api/core.ts": [["주소 변경 여부", "레인 B 가 같은 묶음에서 고치는 파일이라 손대지 않음(#436)"]],
+  "src/deploy/job-config.ts": [["사용 여부", "레인 A 영역(src/deploy/) - 고친 글은 따로 넘긴 patch 에 있음(#436)"]],
+  "src/merge/push.ts": [["LFS 여부를", "레인 B 영역(src/merge/) - 고친 글은 따로 넘긴 patch 에 있음(#436)"]],
+};
+
+test("ORB-436 서버: 사람에게 가는 글에 번역투 무늬(습니다 · 됩니다 · 여부 · 해당 · 진행 · 불가 …)가 없다 - 모델 지시문만 범위 밖", () => {
+  const found: string[] = [];
+  let seen = 0;
+  for (const f of walk("src")) {
+    if (Object.hasOwn(COPY_SCOPE.model.files ?? {}, f)) continue;
+    const src = readFileSync(join(ROOT, f), "utf8");
+    const names = [...(COPY_SCOPE.model.names?.["*"]?.names ?? []), ...(COPY_SCOPE.model.names?.[f]?.names ?? [])];
+    const r = translationeseHits(src, scopeSpans(src, names));
+    seen += r.seen;
+    for (const h of r.hits) if (!(SERVER_TRANSLATIONESE_LEFT[f] ?? []).some(([frag]) => h.text.includes(frag))) found.push(`${f}:${h.line} ${h.id} ${h.text.trim().slice(0, 70)}`);
+  }
+  assert.ok(seen > 2000, `검사한 서버 글이 너무 적다(${seen}) - 검사기가 글을 못 찾고 있다`);
+  assert.deepEqual(found, [], "새 번역투 - 해요체 · 쉬운 말로 고친다(화면 글 규칙과 같다)");
+  // 남긴 목록이 낡지 않게 - 조각마다 아직 걸린 글이 있어야 한다
+  for (const [f, frags] of Object.entries(SERVER_TRANSLATIONESE_LEFT)) {
+    const hits = translationeseHits(readFileSync(join(ROOT, f), "utf8")).hits;
+    for (const [frag, why] of frags) assert.ok(why.trim().length > 0 && hits.some((h) => h.text.includes(frag)), `${f}: 남긴 목록의 '${frag}' 는 이제 걸리지 않는다 - 목록에서 지운다`);
+  }
+});
+
+test("ORB-436 갈래표: 모든 항목에 근거(why)가 있고, 이름마다 그 파일에서 범위를 실제로 찾는다", () => {
+  for (const kind of ["model", "bound"] as const) {
+    const g = COPY_SCOPE[kind];
+    for (const [f, why] of Object.entries(g.files ?? {})) {
+      assert.ok(why.trim().length > 10, `${kind} ${f}: 근거가 없다`);
+      assert.ok(statSync(join(ROOT, f)).isFile(), `${kind} ${f}: 없는 파일`);
+    }
+    for (const [f, e] of Object.entries(g.names ?? {})) {
+      assert.ok(e.why.trim().length > 10, `${kind} ${f}: 근거가 없다`);
+      if (f === "*") continue;
+      const src = readFileSync(join(ROOT, f), "utf8");
+      for (const nm of e.names) assert.ok(scopeSpans(src, [nm]).length > 0, `${kind} ${f}: '${nm}' 범위를 못 찾는다 - 이름이 바뀌었으면 갈래표도 고친다`);
+    }
+  }
+});
+
+test("reject: 번역투 검사기가 사람 글은 잡고, 갈래표 범위 · 비교 글 · 표 열쇠 · 주석 · 정규식은 넘긴다", () => {
+  for (const s of [
+    `throw new OrbitError("BAD_INPUT", "저장소를 찾을 수 없습니다");`,
+    "const why = `승인 여부를 정해 주세요: ${x}`;",
+    `io.out("해당 카드가 없어요");`,
+    `return { reason: "연결 불가" };`,
+  ]) assert.equal(translationeseHits(s).hits.length, 1, s);
+  for (const s of [
+    `// 저장소를 찾을 수 없습니다`,
+    `if (old === "저장소를 찾을 수 없습니다") x();`,
+    `const r = /설치 여부/;`,
+    `const m = { "옛 글 됩니다": "새 글" };`,
+  ]) assert.deepEqual(translationeseHits(s).hits, [], s);
+  const src = `const SYSTEM = ["해요체로 쓴다 - '했습니다'가 아니다"];\nconst t = { description: "도구 설명이 있습니다", label: "사람 글이 있습니다" };\nconst shown = "보이는 글이 있습니다";`;
+  const hits = translationeseHits(src, scopeSpans(src, ["SYSTEM", "description"])).hits.map((h) => h.text);
+  assert.deepEqual(hits, ["사람 글이 있습니다", "보이는 글이 있습니다"],"범위는 그 이름의 값만 - 옆 칸 · 뒤 글은 걷는다");
+  assert.equal(translationeseHits(src).hits.length, 4, "범위를 빼지 않으면 지시문 · 도구 설명도 잡는다");
+});

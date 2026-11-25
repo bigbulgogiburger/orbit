@@ -37,7 +37,7 @@ test("tick: 앞 틱이 도는 동안 두 번째 tick 은 busy - 같은 DB 를 �
   assert.equal(second.ok, false, "겹치는 틱이 돌았다");
   const other = makeApp({ home: w.home, db: w.app.db });
   const third = await tick(other);
-  assert.deepEqual([third.ok, third.ok === false && third.reason], [false, "다른 실행(데몬·CLI)의 틱이 돌아요"]);
+  assert.deepEqual([third.ok, third.ok === false && third.reason], [false, "데몬이나 CLI 의 다른 실행에서 틱이 돌아요"]);
   open();
   gate = null;
   assert.equal((await first).ok, true);

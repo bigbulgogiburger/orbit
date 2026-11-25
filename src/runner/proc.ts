@@ -20,7 +20,7 @@ const TASKKILL_TIMEOUT_MS = 5000;
 /** 끊기가 끝난 뒤 자식의 exit 알림을 더 기다려 주는 시간 - 알림이 끊기 보조의 끝보다 조금 늦게 와도 "못 끊음"으로 보지 않게. */
 const EXIT_CONFIRM_MS = 1000;
 /** runArgv 가 시간 초과로 끊었는데 자식(docker·ssh 클라이언트 등)이 끝났음을 확인하지 못했을 때의 note(#59 r3). */
-export const UNCONFIRMED_KILL_NOTE = "시간 초과로 끊었지만 프로세스가 끝났는지 확인하지 못했어요(끊기 보조가 실패했거나 상한에 걸렸어요)";
+export const UNCONFIRMED_KILL_NOTE = "시간 초과로 끊었지만 프로세스가 끝났는지 확인하지 못했어요. 끊기 보조가 실패했거나 상한에 걸렸어요";
 
 /**
  * 트리를 끊는다 - 끊는 보조(taskkill)가 끝나면(상한 5초) 풀린다. 종료 보조 프로세스도 부모 환경(토큰·키)을 물려받지 않게 거른 환경으로 띄운다.
@@ -70,7 +70,7 @@ export async function runCommand(cmd: string, cwd: string, env: Record<string, s
     const r = await runShell(cmd, cwd, env, timeoutSec, maxBytes, box, o);
     if (await box.settle()) return r;
     await box.abandon();
-    return { ...r, exitCode: "unknown", note: "명령이 끝난 뒤 작업 개체가 비었음을 확인하지 못했어요(보조 프로세스가 답하지 않거나 도중에 끝났어요) - 종료 코드를 믿지 않아요. 보조를 끝내 상자째 정리했어요" };
+    return { ...r, exitCode: "unknown", note: "명령이 끝난 뒤 작업 개체가 비었음을 확인하지 못했어요. 보조 프로세스가 답하지 않았거나 도중에 끝났어요. 그래서 종료 코드를 믿지 않고, 보조를 끝내 상자째 정리했어요" };
   } finally {
     await box.close();
   }
@@ -233,7 +233,7 @@ export function runArgv(cli: string, args: readonly string[], o: ArgvOptions): P
   return new Promise((resolve) => {
     const exe = resolveExecutable(cli, o.env);
     if (exe === null) {
-      resolve({ started: false, exitCode: "unknown", stdout: "", stderr: `실행 파일을 PATH 에서 찾지 못했어요(셸 없이 띄울 수 있는 것만): ${cli}`, timedOut: false, truncated: false, bytes: Buffer.alloc(0) });
+      resolve({ started: false, exitCode: "unknown", stdout: "", stderr: `셸 없이 띄울 수 있는 실행 파일을 PATH 에서 찾지 못했어요: ${cli}`, timedOut: false, truncated: false, bytes: Buffer.alloc(0) });
       return;
     }
     const out: Buffer[] = [];

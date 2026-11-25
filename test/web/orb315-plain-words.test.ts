@@ -173,7 +173,7 @@ test("ORB-315 재확인 S090: 실행 메모리 줄의 결과는 이름 - candida
   const row = (ref: string) => app.db.prepare("SELECT title, body FROM memories WHERE ref = ? AND kind = 'run'").get(ref) as { title: string; body: string };
   assert.match(row("run-a").body, /결과: 후보 준비됨/);
   assert.match(row("run-b").body, /결과: 시작 조건에 막힘\(예산 한도\)/);
-  assert.match(row("run-c").title, /: Jenkins 빌드 성공\(앱 확인은 따로\)$/);
+  assert.match(row("run-c").title, /: Jenkins 빌드 성공, 앱은 아직 확인 전$/);
   for (const ref of ["run-a", "run-b", "run-c"]) assert.doesNotMatch(row(ref).body.split("\n")[0]!, /결과: [a-z]+[-:_]|결과: [A-Z_]{4,}/, `${ref} 결과가 원값이다`);
 });
 

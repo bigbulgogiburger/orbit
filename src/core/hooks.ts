@@ -181,7 +181,7 @@ export function contextFor(app: App, r: ContextRequest, maxBytes = 24 * 1024): {
 }
 
 export function onRunEnded(name: string, fn: RunListener): void {
-  once(runListeners, name, "run 끝 듣기");
+  once(runListeners, name, "실행 끝 듣기");
   runListeners.set(name, fn);
 }
 

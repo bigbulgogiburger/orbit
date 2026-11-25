@@ -294,7 +294,7 @@ test("ESTOP blocks reads, diagnosis and applied action, including human diagnosi
   setEstop(w.app, { on: true, by: "test" }); const before = w.calls().length;
   assert.equal((await readSource(w.app, s.id)).status, "stopped", "모두 멈춤은 못 읽음이 아니라 멈춤(ORB-259)");
   assert.match((await diagnose(w.app, work.id, s.id, "human")).data.summary, /ESTOP/);
-  await assert.rejects(executeAction(w.app, c.id), /ESTOP/); assert.equal(w.calls().length, before);
+  await assert.rejects(executeAction(w.app, c.id), /모두 멈춤 중이라 실행하지 않았어요/); assert.equal(w.calls().length, before);
   setEstop(w.app, { on: false, by: "test" });
   createBudget(w.app, { scope: "agent", scopeId: w.watcher.id, metric: "runs", window: "day", limit: 0 }, "test");
   assert.match((await readSource(w.app, s.id)).problem!, /BUDGET_HARD/); assert.equal(w.calls().length, before);
@@ -1524,7 +1524,7 @@ test("ORB-250 결과 문구에 비밀 값이 없다(비밀번호 연결의 서�
 test("ORB-250 사람이 누른 실행이 ESTOP 에 걸리면 해요체 '실행하지 않았어요' - 줄을 남기지 않아 풀고 다시 누를 수 있다 · 옛 'failed+결과 모름' 줄은 모름으로", async () => {
   const w = world(); const { card } = await orbApplied(w);
   setEstop(w.app, { on: true, by: "test" });
-  await assert.rejects(executeAction(w.app, card.id), /^Error: 모두 멈춤\(ESTOP\) 중이라 실행하지 않았어요 - 풀고 다시 눌러 주세요$/);
+  await assert.rejects(executeAction(w.app, card.id), /^Error: 모두 멈춤 중이라 실행하지 않았어요\. 모두 멈춤을 푼 뒤 다시 눌러 주세요$/);
   assert.equal(executionOf(w.app, card.id), null);
   setEstop(w.app, { on: false, by: "test" });
   assert.equal((await executeAction(w.app, card.id)).status, "succeeded");

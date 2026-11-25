@@ -14,7 +14,7 @@ function mustApprove(app: App, person: Person, projectId: string | null): void {
 
 /** 정기 점검은 자동 실행 정의다 - 전체 owner 이거나 그 프로젝트의 owner 만 만들고 고친다. */
 function mustManage(app: App, person: Person, projectId: string): void {
-  if (!canManageProject(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 정기 점검을 바꿀 수 없어요(프로젝트 owner 만 할 수 있어요)`);
+  if (!canManageProject(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 정기 점검을 바꿀 수 없어요. 프로젝트 owner 만 할 수 있어요`);
 }
 
 route("GET", "/api/heartbeat", ({ app }) => heartbeatOverview(app));
@@ -34,13 +34,13 @@ route("POST", "/api/heartbeat/tick", async ({ app, person }) => {
 });
 
 route("POST", "/api/heartbeat/estop", ({ app, body, actor, person }) => {
-  if (typeof body.on !== "boolean") throw new OrbitError("BAD_INPUT", "on 은 true·false 다");
+  if (typeof body.on !== "boolean") throw new OrbitError("BAD_INPUT", "on 은 true 나 false 예요");
   if (!body.on && person.role !== "owner") throw new OrbitError("FORBIDDEN", `${person.name} 님은 모두 멈춤을 풀 수 없어요 - 이 PC 전체의 자동 실행을 다시 켜는 일이라 owner 만 할 수 있어요`);
   // 푸는 사람은 자기가 본 멈춤(언제 누가 왜)을 푼다 - 그 사이 다시 멈췄거나 깨진 파일로 바뀌었으면 풀지 않는다(본 것과 지금이 다르면 409).
   if (!body.on) {
-    if (body.seenAt !== null && typeof body.seenAt !== "string") throw new OrbitError("BAD_INPUT", "seenAt 은 화면에서 본 멈춤 시각(문자열 또는 null)이에요");
-    if (body.seenBroken !== undefined && typeof body.seenBroken !== "boolean") throw new OrbitError("BAD_INPUT", "seenBroken 은 true·false 다");
-    if (body.seenBrokenId !== undefined && typeof body.seenBrokenId !== "string") throw new OrbitError("BAD_INPUT", "seenBrokenId 는 화면에서 본 깨진 파일 표시(문자열)다");
+    if (body.seenAt !== null && typeof body.seenAt !== "string") throw new OrbitError("BAD_INPUT", "seenAt 은 화면에서 본 멈춤 시각이에요. 문자열이나 null 로 보내 주세요");
+    if (body.seenBroken !== undefined && typeof body.seenBroken !== "boolean") throw new OrbitError("BAD_INPUT", "seenBroken 은 true 나 false 예요");
+    if (body.seenBrokenId !== undefined && typeof body.seenBrokenId !== "string") throw new OrbitError("BAD_INPUT", "seenBrokenId 는 화면에서 본 깨진 파일 표시예요. 문자열로 보내 주세요");
     const now = estopState(app.home);
     if (now.on) {
       // 깨진 파일은 깨진 것을 본 사람만 푼다. 유효한 멈춤은 본 시각이 같아야 하고, 깨졌다고 본 화면으로는 풀지 않는다.

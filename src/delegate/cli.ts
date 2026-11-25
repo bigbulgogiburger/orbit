@@ -52,7 +52,7 @@ async function main(rest: readonly string[], io: Io, home: string): Promise<numb
 
 // `orbit work delegate` - org.ts 의 work 묶음이 모르는 하위 명령을 "<묶음>-<하위>" 이름으로 넘긴다.
 registerCommand("work-delegate", {
-  usage: "  orbit work delegate <이슈 id> [--agent id] [--repo 루트커밋] [--json]  담당 에이전트에게 위임(후보 worktree → 검사·리뷰·결정 카드)",
+  usage: "  orbit work delegate <이슈 id> [--agent id] [--repo 루트커밋] [--json]  담당 에이전트에게 위임해요. 후보 worktree 에서 일한 뒤 검사와 리뷰, 결정 카드로 넘어가요",
   // org.ts 를 거쳐 오면 sub 가 비고(rest = [id, …]), `orbit work-delegate <id>` 로 바로 부르면 sub 가 id 다.
   run: (sub, rest, io, home) => main(sub === undefined ? rest : [sub, ...rest], io, home),
 });

@@ -27,35 +27,35 @@ import { VERSION } from "../version.ts";
 export { EXIT };
 export type { Io };
 
-const USAGE = `orbit - 확정한 변경을 내 PC 에서 직접 검사하고 검사 기록을 남깁니다.
+const USAGE = `orbit - 확정한 변경을 내 PC 에서 직접 검사하고 검사 기록을 남겨요.
 
 ${DAEMON_USAGE}
 ${ORG_USAGE}
 
-  orbit repo add [경로] [--name 이름]            저장소를 승인합니다(승인한 저장소에서만 검사 명령을 돌립니다)
+  orbit repo add [경로] [--name 이름]            저장소를 승인해요. 승인한 저장소에서만 검사 명령을 돌려요
   orbit repo list [--json]                       승인한 저장소 목록
-  orbit policy pin <파일> [--repo 경로]          정책(검사 규칙표)을 내 PC 에 고정합니다
+  orbit policy pin <파일> [--repo 경로]          정책(검사 규칙표)을 내 PC 에 고정해요
   orbit policy show [--repo 경로] [--base 리비전] [--json]
   orbit check run [--repo 경로] [--base 리비전] [--head 리비전] [--trust-external 커밋] [--json]
-        (--trust-external <head 커밋 40자>: head 가 받은 바깥 변경(PR·MR)의 코드일 때, 그 커밋을 읽고 이 PC 에서 돌려도 된다는 사람의 확인 - 없거나 커밋이 다르면 돌리지 않는다)
+        (--trust-external <head 커밋 40자>: head 가 받은 바깥 변경(PR·MR)의 코드일 때, 그 커밋을 읽고 이 PC 에서 돌려도 된다는 사람의 확인 - 없거나 커밋이 다르면 돌리지 않아요)
   orbit check status [--repo 경로] [--base 리비전] [--head 리비전] [--json]
   orbit check list [--repo 경로] [--json]
   orbit review run [--agent 이름] [--repo 경로] [--base 리비전] [--head 리비전] [--json]
-                                                 고정한 diff 를 내 PC 의 AI 에게 읽기만 시킵니다(저장소는 주지 않습니다)
+                                                 고정한 diff 를 내 PC 의 AI 에게 읽기만 시켜요. 저장소는 주지 않아요
   orbit review status [--agent 이름] [--repo 경로] [--base 리비전] [--head 리비전] [--json]
   orbit review list [--agent 이름] [--repo 경로] [--base 리비전] [--head 리비전] [--json]
   orbit card issue [--renew] [--repo 경로] [--base 리비전] [--head 리비전] [--agent 이름] [--json]
-                                                 결정 카드를 발급합니다(증거가 달라졌거나 --renew 면 새 버전)
-  orbit card show [--card 아이디] [--version N] [같은 옵션]    카드를 같은 순서의 화면으로 봅니다
+                                                 결정 카드를 발급해요. 증거가 달라졌거나 --renew 를 주면 새 버전을 만들어요
+  orbit card show [--card 아이디] [--version N] [같은 옵션]    카드를 같은 순서의 화면으로 봐요
   orbit card list [--repo 경로] [--json]
   orbit card answer <approve|reject|hold> [--card 아이디] [--version N] [--by 이름] [--unverified]
-                                                 답을 접수합니다(터미널에서 직접. 파이프·에이전트는 --unverified 로만, 신원 미확인으로 기록)
-  orbit card apply [--card 아이디] [--version N]  접수한 답을 최신성을 다시 확인한 뒤 적용합니다
-  orbit --version                                이 Orbit 의 버전을 보입니다(-v·version 도 같음)
+                                                 답을 접수해요. 터미널에서 직접 쳐야 해요. 파이프나 에이전트는 --unverified 로만 접수하고, 신원 미확인으로 남겨요
+  orbit card apply [--card 아이디] [--version N]  접수한 답을 적용해요. 적용하기 직전에 최신인지 다시 확인해요
+  orbit --version                                버전을 보여요. -v 나 version 도 같아요
 
 종료 코드: 0 통과 · 1 통과 아님 · 2 실행·발행 못 함(규칙이 거절한 값·없는 대상 포함) · 64 사용법 오류(모르는 명령·옵션, 빠진 인자, 정해진 선택지 밖 옵션 값)
   review run: 0 = 리뷰가 끝나 기록됨(지적이 있든 없든) · 1 = 안 끝남(실패·중단·미실행)
-  review status: 0 = 최신 리뷰가 "지적 없음"일 때만(승인이 아닙니다) · 1 = 그 밖의 모든 상태
+  review status: 0 = 최신 리뷰가 "지적 없음"일 때만(승인이 아니에요) · 1 = 그 밖의 모든 상태
   card: 0 = 끝남(발급·접수·적용) · 1 = 규칙상 못 함(오래됨·이미 처리됨·화면 바뀜) · 2 = 시작 못 함(승인 안 된 저장소·정책 없음·카드 없음)
 `;
 
@@ -70,11 +70,11 @@ const START = `orbit - 내 PC에서 도는 에이전트 관제 화면이에요. 
 처음이면
   1. orbit up       Orbit을 띄워요. 뒤에서 돌리려면 orbit up --detach를 써요.
   2. orbit open     브라우저에서 화면을 열어요.
-  3. 화면의 첫 세팅에서 프로젝트·저장소·모델·에이전트를 연결해요.
+  3. 화면의 첫 세팅에서 프로젝트와 저장소, 모델, 에이전트를 연결해요.
 
   orbit doctor     이 PC의 준비 상태를 봐요.
   orbit down       Orbit을 내려요.
-전체 명령: orbit help all · 묶음별: orbit help <묶음>(예: orbit help card)
+전체 명령은 orbit help all 로, 묶음별 명령은 orbit help <묶음> 으로 봐요. 예: orbit help card
 `;
 
 /** 한 명령 묶음의 사용법 - 그 묶음 줄·이어지는 들여쓴 줄(8칸 이상 - 옵션 풀이 줄 포함)·종료 코드 줄. 그런 묶음이 없으면 null. */
@@ -146,7 +146,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
   // 버전은 홀로만 - 뒤에 무엇이 붙으면(--help 포함) 사용법 오류다.
   if (group === "--version" || group === "-v" || group === "version") {
     if (sub !== undefined) {
-      io.err(`orbit ${group} 뒤에는 아무것도 붙이지 않습니다: ${argv.join(" ")}\n\n${usage()}`);
+      io.err(`orbit ${group} 뒤에는 아무것도 붙일 수 없어요: ${argv.join(" ")}\n\n${usage()}`);
       return EXIT.usage;
     }
     io.out(`${VERSION}\n`);
@@ -168,7 +168,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
     if (group === "repo" && sub === "add") {
       const p = parseArgs(rest, { values: ["name"], bools: ["json"], maxPos: 1 });
       const entry = approveRepo({ home, repoDir: resolve(io.cwd, p.pos[0] ?? "."), name: str(p.flags.name), now: now() });
-      show(p.flags.json === true, { approved: entry }, `승인했다: ${entry.localName} (루트 ${short(entry.rootCommit)}, ${entry.path})`);
+      show(p.flags.json === true, { approved: entry }, `저장소를 승인했어요: ${entry.localName}, 루트 커밋 ${short(entry.rootCommit)}, 경로 ${entry.path}`);
       return EXIT.ok;
     }
     if (group === "repo" && sub === "list") {
@@ -249,7 +249,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
             `지문: ${contract.fingerprint}`,
             ...pf.commands.map((c) => `  - ${c.name}: ${c.run}${c.report === "tap" ? "  (TAP 보고)" : ""}`),
             `최소 실행 ${pf.minRun} · 건너뜀 허용 ${pf.maxSkipped} · 제한 시간 ${pf.timeoutSec}초 · 연결 ${pf.borrow.join(", ") || "없음"}`,
-            ...(headChanged ? ["알림: head 가 정책 파일을 바꿨다(적용되지 않음)"] : []),
+            ...(headChanged ? ["알림: head 가 정책 파일을 바꿨어요. 바뀐 정책은 적용하지 않아요"] : []),
           ].join("\n"),
         );
         return EXIT.ok;
@@ -301,7 +301,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
           ...(o.execution === undefined ? [] : [`  주의: ${oneLine(o.execution.isolationWarning)}`]),
           `  본 것: base ${short(r.subject.baseCommit)} · head ${short(r.subject.headCommit)} · tree ${short(r.subject.tree)} · diff ${r.subject.diffFingerprint.slice(0, 19)}`,
           `  상태: ${r.status}${r.notRunReason !== null ? ` - ${oneLine(r.notRunReason)}` : ""}`,
-          ...(r.status === "succeeded" && r.findings.length === 0 ? ["  지적 없음 - 이것은 승인이나 통과가 아닙니다(사람 검토와 검사 기록은 따로 필요합니다)"] : []),
+          ...(r.status === "succeeded" && r.findings.length === 0 ? ["  지적 없음 - 승인이나 통과가 아니에요. 사람 검토와 검사 기록이 따로 있어야 해요"] : []),
           ...(r.findings.length > 0
             ? [`  지적 ${r.findings.length}개 (필수 ${o.status.findings.requiredOpen}개 열림)`, ...r.findings.map((f) => `   - ${f.id} ${f.required ? "[필수]" : "[제안]"} ${oneLine(f.text)}`)]
             : []),
@@ -334,8 +334,9 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
           json,
           { state: s.state, label: s.label, reviewId: s.reviewId, staleReason: s.staleReason, reason: s.reason, findings: s.findings, head: ctx.headCommit, tree: ctx.headTree, agent: profile.name, invalidReviews: loaded.invalid, invalidResolutions: resolutions.invalid },
           [
-            `${s.label} tree ${short(ctx.headTree)} (에이전트 ${profile.name})`,
-            ...(s.state === "NO_FINDINGS" ? ["  지적 없음은 승인이나 통과가 아닙니다"] : []),
+            `${s.label} tree ${short(ctx.headTree)}`,
+            `  에이전트: ${profile.name}`,
+            ...(s.state === "NO_FINDINGS" ? ["  지적 없음은 승인이나 통과가 아니에요"] : []),
             ...(s.state === "FINDINGS" ? [`  지적 ${s.findings.total}개 (필수 ${s.findings.requiredOpen}개 열림)`] : []),
             ...(s.staleReason !== null ? [`  오래된 이유: ${s.staleReason}`] : []),
             ...(s.reason !== null ? [`  사유: ${oneLine(s.reason)}`] : []),

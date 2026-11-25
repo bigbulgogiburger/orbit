@@ -446,7 +446,7 @@ test("ORB-264 reject: 두 번 다 틀리면 해요체 다음 길 · 세 번째�
     assert.equal(buildRuns(w.app).length - before.runs, 2, "자동 재요청은 한 번만");
     const last = draftChat(w.app, w.draft).at(-1)!;
     assert.equal(last.rejected, true);
-    assert.equal(last.text, "모델 답 모양이 맞지 않아 받지 않았어요 - 한 번 더 눌러 주세요(걸린 규칙은 실행 기록에 있어요)");
+    assert.equal(last.text, "모델 답 모양이 맞지 않아 받지 않았어요. 한 번 더 눌러 주세요. 걸린 규칙은 실행 기록에 있어요");
     assert.equal(r.reason, last.text);
     assert.match(getRun(w.app, r.runId).error ?? "", /evals\/evals\.json: skill_name·evals 모양이 틀려요/, "걸린 규칙은 실행 기록에");
     assert.equal(getDraft(w.app, w.draft.id).iteration, 0);

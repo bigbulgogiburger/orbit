@@ -210,7 +210,7 @@ test("reject: ssh - 원격 worktree 만들기가 장소 고장(시간 초과)으
     return runOnSsh(w.app, { location: "far", runId: "run-1", base: w.base, candidateDir: w.cand, profile: brain({ cli: "fake-claude" }), task: { prompt: "MODE=ok" } });
   };
   const leftDir = (w: ReturnType<typeof sshCandWorld>) => existsSync(join(w.remote, ".orbit-wt", "run-1"));
-  const doubt = (notes: readonly string[]) => notes.some((x) => x.includes("남았는지 확인할 수 없어요"));
+  const doubt = (notes: readonly string[]) => notes.some((x) => x.includes("남았는지 알 수 없어요"));
   // 실제 Git 생성과 선택한 잠금이 끝날 시간을 준다. 가짜 ssh 는 그 뒤에도 계속 응답하지 않는다.
   const worktreeTimeoutSec = 8;
   try {
@@ -253,7 +253,7 @@ test("reject: ssh - 원격 worktree 만들기가 장소 고장(시간 초과)으
     writeFileSync(join(planted, "keep.txt"), "심어 둔 것");
     const t = await run(taken);
     assert.deepEqual([t.outcome, t.infraFailed], ["hold", false], JSON.stringify(t));
-    assert.match(t.reason ?? "", /자리가 이미 있어요/);
+    assert.match(t.reason ?? "", /자리가 이미 있거나 확인하지 못했어요/);
     assert.equal(readFileSync(join(planted, "keep.txt"), "utf8"), "심어 둔 것", "우리가 만들지 않은 자리를 지웠다");
     const words = sshCalls(taken.bin).map(remoteWords);
     assert.equal(words.some((c) => c.includes("add") || c.includes("remove")), false, `이미 있던 자리에 만들거나 지우러 갔다 ${JSON.stringify(words)}`);

@@ -50,7 +50,7 @@ test("빈 설정: Node·git·쓰기 ✓, 바깥으로 보내는 곳에 알림 �
 });
 
 // ORB-199 R6: 병합 결과 push 는 승인된 저장소가 있을 때만 바깥 목록에 - 저장소가 몇 개든 한 줄, 원격 주소·호스트는 적지 않는다(읽지도 않는다).
-const GIT_PUSH = { what: "git push(merge 결과 올리기)", to: "각 저장소에 git 으로 정해 둔 원격", when: "사람이 merge 뒤 push 를 누를 때만 - 미리 보기 때 원격 브랜치 끝을 읽고(ls-remote), 확인하면 그 commit 을 올린다. 강제·삭제·태그 없음" };
+const GIT_PUSH = { what: "git push(merge 결과 올리기)", to: "각 저장소에 git 으로 정해 둔 원격", when: "사람이 merge 뒤 push 를 누를 때만 보내요. 미리 보기 때 원격 브랜치 끝을 읽어요(ls-remote). 확인하면 그 commit 을 올려요. 강제 push 와 브랜치 삭제는 하지 않고, 태그도 올리지 않아요" };
 
 test("git push(ORB-199): 승인된 저장소가 없으면 바깥 목록에 그 줄이 없다", async () => {
   const home = tmp("orbit-doctor-");
@@ -133,7 +133,7 @@ test("사람이 켠 것만 목록에: 켠 webhook·GitLab 트래커·Orbit 모�
   assert.deepEqual(to(/Orbit 모델 my-orbit/), ["llm.example.test"]);
   assert.deepEqual(to(/ssh 실행 환경/), ["build.example.test"]);
   const monitoring = r.egress.find((e) => e.what === "모니터링 소스 ssh-logs");
-  assert.equal(monitoring?.to, "logs.example.test:2222 (사용자가 정한 곳만)");
+  assert.equal(monitoring?.to, "사용자가 정한 logs.example.test:2222 에만");
   assert.match(monitoring?.when ?? "", /전체 owner가 연결 시험을 누르면 이 PC에서 이름을 찾고 SSH 포트의 TCP 연결을 확인해요/);
   const all = `${JSON.stringify(r)}\n${doctorText(r)}`;
   for (const [name, value] of Object.entries(SECRETS)) {
@@ -228,8 +228,8 @@ test("docker 장소: 이미지 레지스트리(이미지가 없으면 docker 가
   updateChannel(app, sl.id, { enabled: true }, "t");
   const r = await doctorReport(app, home, { ...bareEnv(), ORBIT_DOC_SLACK: `https://hooks.slack-gov.example.test${slackPath}` });
   const to = (what: RegExp) => r.egress.filter((e) => what.test(e.what)).map((e) => e.to);
-  assert.deepEqual(to(/box의 이미지/), ["registry.local:5000(이미지 레지스트리)"], "brainNetwork none 이어도 이미지 받기는 바깥 길이다");
-  assert.deepEqual(to(/hub의 이미지/), ["docker.io(이미지 레지스트리)"]);
+  assert.deepEqual(to(/box의 이미지/), ["이미지 레지스트리 registry.local:5000"], "brainNetwork none 이어도 이미지 받기는 바깥 길이다");
+  assert.deepEqual(to(/hub의 이미지/), ["이미지 레지스트리 docker.io"]);
   assert.deepEqual(to(/hub의 context far-engine/), ["그 docker context 가 가리키는 docker 엔진"]);
   assert.deepEqual(to(/알림 채널 팀/), ["hooks.slack-gov.example.test"], "Slack 은 실제로 보내는 호스트");
   assert.equal(`${JSON.stringify(r)}${doctorText(r)}`.includes(slackPath), false, "Slack 비밀 주소의 경로가 보고서에 나왔다");

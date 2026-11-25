@@ -35,7 +35,7 @@ export function readSecretLine(input: NodeJS.ReadStream = process.stdin, prompt:
       }
     };
     const end = (): void => finish();
-    if (tty) { prompt("비밀 값(화면에 표시하지 않음): "); input.setRawMode(true); }
+    if (tty) { prompt("비밀 값을 넣어 주세요. 화면에는 보이지 않아요: "); input.setRawMode(true); }
     input.setEncoding("utf8");
     input.on("data", data).once("end", end).once("error", fail);
     input.resume();

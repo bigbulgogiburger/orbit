@@ -78,7 +78,7 @@ function onlyKeys(o: Record<string, unknown>, allowed: readonly string[], where:
 
 function safeArg(v: unknown, where: string): string {
   if (typeof v !== "string" || !SAFE_ARG.test(v) || v.endsWith("\\")) {
-    throw new AgentsError(`${where}: 안전하지 않은 인자(영문·숫자와 _ @ + = : , . / \\ - 공백만, 200자까지, 백슬래시로 끝나면 안 됨)`);
+    throw new AgentsError(`${where}: 안전하지 않은 인자예요. 영문과 숫자, 공백, 기호 _ @ + = : , . / \\ - 만 200자까지 쓸 수 있어요. 백슬래시로 끝나면 안 돼요`);
   }
   return v;
 }
@@ -93,7 +93,7 @@ function parseOne(name: string, v: unknown): AgentProfile {
     throw new AgentsError(`${where}.cli: 이름만(PATH 에서 찾음) 또는 절대 경로여야 해요`);
   }
   const argvIn = v.argv ?? [];
-  if (!Array.isArray(argvIn) || argvIn.length > 32) throw new AgentsError(`${where}.argv: 문자열 배열(최대 32개)이어야 해요`);
+  if (!Array.isArray(argvIn) || argvIn.length > 32) throw new AgentsError(`${where}.argv: 32개까지의 문자열 배열이어야 해요`);
   const argv = argvIn.map((a, i) => safeArg(a, `${where}.argv[${i}]`));
   const model = v.model ?? null;
   if (model !== null && (typeof model !== "string" || !MODEL.test(model))) throw new AgentsError(`${where}.model: 안전한 모델 이름이어야 해요`);

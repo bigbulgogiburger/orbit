@@ -189,7 +189,7 @@ function record(app: App, r: Row, out: WriteOutcome, values: string[]): void {
     audit(app, "tracker", "tracker.export", r.work_item_id, { trackerId: r.tracker_id, key: out.key });
   } else {
     const status: ExportStatus = out.sent ? "unknown" : "failed";
-    const reason = maskOf(app, values)(out.message).slice(0, 300) + (out.sent ? " - 만들어졌는지 몰라 다시 보내지 않았어요(트래커에서 확인해 주세요)" : "");
+    const reason = maskOf(app, values)(out.message).slice(0, 300) + (out.sent ? " - 만들어졌는지 몰라서 다시 보내지 않았어요. 트래커에서 확인해 주세요." : "");
     run(app.db, "UPDATE tracker_exports SET status = ?, reason = ?, at = ? WHERE work_item_id = ? AND tracker_id = ?", status, reason, at, r.work_item_id, r.tracker_id);
     audit(app, "tracker", "tracker.export.fail", r.work_item_id, { trackerId: r.tracker_id, status });
     notify(app, {

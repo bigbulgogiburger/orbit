@@ -14,7 +14,7 @@ export const DB_FILE = "orbit.db";
 /** 여는 단계의 I/O 계열 오류(SQLITE_IOERR_* - 기본 코드 10)를 다시 시도하는 횟수·간격. 합쳐 1초 남짓 - 잠금 거절·다른 오류는 다시 하지 않는다. */
 export const OPEN_IO_RETRIES = 5;
 const OPEN_IO_WAIT_MS = 200;
-export const OPEN_IO_TEXT = "설정 폴더의 DB 를 열지 못했어요(디스크 입출력 오류) - 방금 꺼진 Orbit 이나 다른 프로그램이 파일을 잠깐 쥐고 있을 수 있어요. 잠시 뒤 다시 실행해 주세요. 계속되면 디스크 공간과 설정 폴더 권한을 확인해 주세요";
+export const OPEN_IO_TEXT = "디스크 입출력 오류로 설정 폴더의 DB 를 열지 못했어요. 방금 꺼진 Orbit 이나 다른 프로그램이 파일을 잠깐 쥐고 있을 수 있어요. 잠시 뒤 다시 실행해 주세요. 계속되면 디스크 공간과 설정 폴더 권한을 확인해 주세요";
 
 /** SQLite 확장 오류 코드의 기본 코드가 SQLITE_IOERR(10)인가 - 잠금(5 BUSY)·못 엶(14 CANTOPEN)·손상(11) 등은 아니다. */
 export const isIoError = (e: unknown): boolean => typeof (e as { errcode?: unknown })?.errcode === "number" && ((e as { errcode: number }).errcode & 0xff) === 10;

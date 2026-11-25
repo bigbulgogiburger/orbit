@@ -36,7 +36,7 @@ export async function sealGit(cwd: string, o: { allowNoGit?: boolean } = {}): Pr
       if (!isRealDir(cwd)) throw hold("작업 폴더가 이 PC 에 있는 폴더가 아니라 컨테이너에 넘기지 않아요");
       return { cwd, gitfile: null, gitlinks: [] };
     }
-    throw hold("작업 폴더 맨 위에 .git 이 없어 컨테이너에 넘기지 않아요(컨테이너가 만든 .git 을 이 PC 의 git 이 믿게 돼요)");
+    throw hold("작업 폴더 맨 위에 .git 이 없어 컨테이너에 넘기지 않아요. 넘기면 컨테이너가 만든 .git 을 이 PC 의 git 이 믿게 돼요");
   }
   if (!st.isFile()) throw hold("작업 폴더의 .git 이 파일(worktree)이 아니라 컨테이너에 넘기지 않아요 - 저장소 설정을 컨테이너가 바꿀 수 있어요");
   const gitfile = readFileSync(dot, "utf8");
@@ -79,7 +79,7 @@ function present(p: string): boolean {
 export function sealBroken(s: GitSeal): string | null {
   const dot = join(s.cwd, ".git");
   // 넘길 때 .git 이 없던 폴더 - 끝난 뒤에도 없어야 한다(컨테이너가 심은 .git 을 이 PC 의 git 이 믿지 않게).
-  if (s.gitfile === null) return present(dot) ? "작업 폴더에 .git 이 새로 생겼어요(컨테이너가 만들었어요)" : null;
+  if (s.gitfile === null) return present(dot) ? "작업 폴더에 .git 이 새로 생겼어요. 컨테이너가 만들었어요" : null;
   try {
     if (!lstatSync(dot).isFile() || readFileSync(dot, "utf8") !== s.gitfile) return "작업 폴더의 .git 이 바뀌었어요";
   } catch {

@@ -1,0 +1,212 @@
+{
+  "note": "말투 기계 셈(copy-lint)의 서버 글 갈래표(ORB-436, 2026-11-25). model 은 '사람 글' 셈에서 빼고, bound 는 세되 따로 적는다. 이름은 함수 · 상수 · 호출 · 속성 이름(그 본문 · 값 전체), files 는 파일 통째. 근거(why)는 그 글이 가는 곳을 가리키는 코드 자리다.",
+  "model": {
+    "files": {},
+    "names": {
+      "*": {
+        "names": [
+          "dataBlock",
+          "registerContext"
+        ],
+        "why": "모델 지시문의 [자료] 묶음을 만드는 함수와 맥락 등록 - 반환값은 지시문에만 붙는다(skills/draft-runs.ts:115 · observe/template-draft-runs.ts:51 · core/hooks.ts 의 buildContext)"
+      },
+      "src/brains/orbit.ts": {
+        "names": [
+          "SYSTEM"
+        ],
+        "why": "모델 API 요청의 system 칸으로만 간다(orbit.ts:146 · 180)"
+      },
+      "src/brains/orbit-tools.ts": {
+        "names": [
+          "description"
+        ],
+        "why": "도구 설명 - 모델 API 의 tools[].description 으로만 간다(orbit.ts:146 tools.map)"
+      },
+      "src/brains/orb-look.ts": {
+        "names": [
+          "prompt"
+        ],
+        "why": "runBrain 의 prompt 로만 간다(orb-look.ts:49)"
+      },
+      "src/brains/readonly-probe.ts": {
+        "names": [
+          "promptFor"
+        ],
+        "why": "읽기 전용 확인 시험의 runBrain prompt 로만 간다(readonly-probe.ts:494)"
+      },
+      "src/clarify/engine.ts": {
+        "names": [
+          "promptFor",
+          "agentContext"
+        ],
+        "why": "되묻기 두뇌 호출의 prompt 로만 간다(engine.ts:325), agentContext 는 promptFor 안에서만 쓴다(engine.ts:225)"
+      },
+      "src/clarify/purposes.ts": {
+        "names": [
+          "instructions"
+        ],
+        "why": "목적별 instructions 속성 - engine.ts:227 의 promptFor 가 지시문 머리로만 쓴다. 칸의 ask(사람에게 대신 묻는 질문)는 사람 글이라 넣지 않는다"
+      },
+      "src/delegate/delegate.ts": {
+        "names": [
+          "promptFor"
+        ],
+        "why": "위임 두뇌 호출의 prompt 로만 간다(delegate.ts:360)"
+      },
+      "src/observe/operations.ts": {
+        "names": [
+          "diagnosisPrompt",
+          "readInstructions"
+        ],
+        "why": "진단 두뇌 호출의 prompt 로만 간다(operations.ts:279), readInstructions 는 diagnosisPrompt 안에서만 쓴다(operations.ts:231)"
+      },
+      "src/observe/template-draft-format.ts": {
+        "names": [
+          "templateInstructions"
+        ],
+        "why": "명령 템플릿 제안 두뇌 호출의 prompt 로만 간다(template-draft-runs.ts:51)"
+      },
+      "src/skills/draft-format.ts": {
+        "names": [
+          "BUILD_INSTRUCTIONS",
+          "TEST_INSTRUCTIONS",
+          "GRADE_INSTRUCTIONS",
+          "RETRY_INSTRUCTIONS"
+        ],
+        "why": "스킬 만들기 · 시험 · 채점 두뇌 호출의 prompt 로만 간다(skills/draft-runs.ts:115 · 130 · 186 · 192)"
+      },
+      "src/skills/summary.ts": {
+        "names": [
+          "promptFor"
+        ],
+        "why": "스킬 요약 두뇌 호출의 prompt 로만 간다(summary.ts:258)"
+      },
+      "src/memory/memory.ts": {
+        "names": [
+          "memoryContext"
+        ],
+        "why": "registerContext 로 위임 지시문 맥락에만 붙는다(memory.ts:728)"
+      },
+      "src/skills/skills.ts": {
+        "names": [
+          "skillsContext"
+        ],
+        "why": "registerContext 로 위임 지시문 맥락에만 붙는다(skills.ts:443)"
+      }
+    }
+  },
+  "bound": {
+    "files": {
+      "src/brains/claude.ts": "읽기 전용 증명 지문에 파일 바이트가 든다(readonly-probe.ts:66 PROOF_SOURCES) - 글자 하나만 바꿔도 모든 claude 프로필의 증명이 풀린다",
+      "src/brains/codex.ts": "읽기 전용 증명 지문에 파일 바이트가 든다(readonly-probe.ts:66 PROOF_SOURCES)",
+      "src/brains/stream.ts": "읽기 전용 증명 지문에 파일 바이트가 든다(readonly-probe.ts:66 PROOF_SOURCES)",
+      "src/brains/output.ts": "읽기 전용 증명 지문에 파일 바이트가 든다(readonly-probe.ts:66 PROOF_SOURCES)",
+      "src/brains/env.ts": "읽기 전용 증명 지문에 파일 바이트가 든다(readonly-probe.ts:66 PROOF_SOURCES)",
+      "src/brains/auth.ts": "읽기 전용 증명 지문에 파일 바이트가 든다(readonly-probe.ts:66 PROOF_SOURCES)",
+      "src/brains/readonly-probe.ts": "읽기 전용 증명 지문에 파일 바이트가 든다(readonly-probe.ts:69 proofSourceFiles)",
+      "src/brains/orbit.ts": "프로세스 안 두뇌의 증명 지문에 파일 바이트가 든다(readonly-probe.ts:60 IN_PROCESS)",
+      "src/brains/orbit-tools.ts": "프로세스 안 두뇌의 증명 지문에 파일 바이트가 든다(readonly-probe.ts:60 IN_PROCESS)",
+      "src/brains/fake.ts": "프로세스 안 두뇌의 증명 지문에 파일 바이트가 든다(readonly-probe.ts:60 IN_PROCESS)"
+    },
+    "names": {
+      "*": {
+        "names": [
+          "migrate"
+        ],
+        "why": "DB 이동 단계 - 저장된 옛 글과 맞춰 본다"
+      },
+      "src/runner/card.ts": {
+        "names": [
+          "OPTIONS",
+          "assessPrepared"
+        ],
+        "why": "결정 카드 view(질문 · 추천 이유 · 빈틈 · 선택지)는 화면 해시에 든다(card.ts:56 viewHash) - 바꾸면 열린 카드가 낡은 것이 된다(#436 마). 그리는 틀 renderCard 는 해시 밖이라 넣지 않는다(test/runner/card.test.ts:228)"
+      },
+      "src/approvals/approvals.ts": {
+        "names": [
+          "DEFAULT_OPTIONS"
+        ],
+        "why": "승인 카드 viewHash 에 선택지가 든다(approvals.ts:151)"
+      },
+      "src/sism/time.ts": {
+        "names": [
+          "CONFIRM_OPTIONS"
+        ],
+        "why": "승인 카드 viewHash 에 선택지가 든다(approvals.ts:151)"
+      },
+      "src/budget/budget.ts": {
+        "names": [
+          "options",
+          "raiseCardText"
+        ],
+        "why": "선택지와 승인 카드 제목 · 본문 - viewHash 에 든다(approvals.ts:151 · 193). 바꾸면 다음 발급 때 열린 카드가 view-changed 로 밀려나고 본 화면 답이 CONFLICT(approvals.ts:202 · 308)"
+      },
+      "src/heartbeat/gates.ts": {
+        "names": [
+          "options"
+        ],
+        "why": "승인 카드 viewHash 에 선택지가 든다(approvals.ts:151)"
+      },
+      "src/skills/skills.ts": {
+        "names": [
+          "OPTIONS",
+          "packageApprovalBody",
+          "proposeSkill"
+        ],
+        "why": "선택지와 승인 카드 제목 · 본문 - viewHash 에 든다(approvals.ts:151 · 193). 바꾸면 다음 발급 때 열린 카드가 view-changed 로 밀려나고 본 화면 답이 CONFLICT(approvals.ts:202 · 308)"
+      },
+      "src/delegate/start-card.ts": {
+        "names": [
+          "START_OPTIONS",
+          "ESTOP_WAIT",
+          "proposeDelegateStart"
+        ],
+        "why": "START_OPTIONS 와 착수 카드 본문은 viewHash(approvals.ts:151), ESTOP_WAIT 는 DB 에 저장하고 글자로 다시 맞춰 본다(화면 work.tsx 도 같은 글)"
+      },
+      "src/budget/ledger.ts": {
+        "names": [
+          "BRAINLESS_FIX",
+          "DEPLOY_FIX"
+        ],
+        "why": "DB 에 저장하고 글자 그대로 다시 맞춰 보는 고정 표지"
+      },
+      "src/gateway/deliver.ts": {
+        "names": [
+          "IN_FLIGHT"
+        ],
+        "why": "DB 에 저장하고 글자 그대로 다시 맞춰 보는 고정 표지"
+      },
+      "src/observe/transport.ts": {
+        "names": [
+          "HOST_UNCONFIRMED_OLD"
+        ],
+        "why": "저장된 옛 글과 맞춰 보는 비교용 상수"
+      },
+      "src/approvals/brain-permission.ts": {
+        "names": [
+          "bodyOf",
+          "OPENS"
+        ],
+        "why": "승인 카드 제목 · 본문 - viewHash 에 든다(approvals.ts:151 · 193). 바꾸면 다음 발급 때 열린 카드가 view-changed 로 밀려나고 본 화면 답이 CONFLICT(approvals.ts:202 · 308)"
+      },
+      "src/approvals/kinds.ts": {
+        "names": [
+          "requestUnattendedLocal"
+        ],
+        "why": "승인 카드 제목 · 본문 - viewHash 에 든다(approvals.ts:151 · 193). 바꾸면 다음 발급 때 열린 카드가 view-changed 로 밀려나고 본 화면 답이 CONFLICT(approvals.ts:202 · 308)"
+      },
+      "src/observe/operations.ts": {
+        "names": [
+          "proposeAction"
+        ],
+        "why": "승인 카드 제목 · 본문 - viewHash 에 든다(approvals.ts:151 · 193). 바꾸면 다음 발급 때 열린 카드가 view-changed 로 밀려나고 본 화면 답이 CONFLICT(approvals.ts:202 · 308)"
+      },
+      "src/observe/template-card.ts": {
+        "names": [
+          "templateCardBody"
+        ],
+        "why": "승인 카드 제목 · 본문 - viewHash 에 든다(approvals.ts:151 · 193). 바꾸면 다음 발급 때 열린 카드가 view-changed 로 밀려나고 본 화면 답이 CONFLICT(approvals.ts:202 · 308)"
+      }
+    }
+  }
+}

@@ -49,7 +49,7 @@ export function consumeNonce(app: App, ch: Channel, nonce: string): { ok: true; 
   ensureGateway(app);
   return tx(app.db, () => {
     const row = one<NonceRow>(app.db, "SELECT * FROM channel_nonces WHERE nonce = ?", nonce);
-    if (row === undefined || row.channel_id !== ch.id) return { ok: false, reason: "모르는 버튼이에요(다른 알림 채널 것이거나 지워졌어요)" };
+    if (row === undefined || row.channel_id !== ch.id) return { ok: false, reason: "모르는 버튼이에요. 다른 알림 채널의 버튼이거나 이미 지워졌어요" };
     if (row.used_at !== null) return { ok: false, reason: "이미 쓴 버튼이에요" };
     const now = app.now().toISOString();
     if (row.expires_at <= now) return { ok: false, reason: "기한이 지난 버튼이에요" };

@@ -141,7 +141,7 @@ function whyFailed(r: GhRun): string {
   if (!r.started) return `gh 를 띄우지 못했어요: ${r.stderr.trim().slice(0, 200)}`;
   if (r.timedOut) return "gh 가 시간 안에 끝나지 않았어요";
   const first = r.stderr.trim().split(/\r?\n/).slice(0, 3).join(" ").slice(0, 300);
-  return `gh 실패(종료 코드 ${String(r.code)})${first === "" ? "" : `: ${first}`}`;
+  return `gh 가 종료 코드 ${String(r.code)} 로 실패했어요${first === "" ? "" : `: ${first}`}`;
 }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);

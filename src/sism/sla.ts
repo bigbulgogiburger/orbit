@@ -200,7 +200,7 @@ export function submitRequest(app: App, i: RequestInput, actor: string): { item:
     const day = receivedAt.slice(0, 10);
     if (customer !== null && customer.contractStart !== null && day < customer.contractStart) contractNote = `계약 시작(${customer.contractStart}) 전에 받은 요청이에요`;
     if (customer !== null && customer.contractEnd !== null && day > customer.contractEnd) contractNote = `계약 기간(${customer.contractEnd}까지)이 끝난 뒤 받은 요청이에요`;
-    if (contractNote !== null) warnings.push(`${contractNote} - 계약을 확인하세요(날짜는 UTC 기준)`);
+    if (contractNote !== null) warnings.push(`${contractNote}. 계약을 확인하세요. 날짜는 UTC 기준이에요`);
 
     const target = policy === null ? null : policy.targets[priority];
     const at = (m: number): string | null => (policy === null ? null : addSlaMinutes(received, m, policy).toISOString());

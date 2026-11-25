@@ -88,10 +88,12 @@ test("보고서 공수: 확정 기록만 합계·M/M, 미확정은 추정으로 
   assert.equal(r.time.mm, 0.013);
   const html = renderReportHtml(r);
   assert.match(html, /<th>확정<\/th><td class="n">2시간<\/td>/);
-  assert.match(html, /미확정\(추정 - 합계에 넣지 않음\)<\/th><td class="n">30분/);
+  assert.match(html, /미확정\(추정\)<\/th><td class="n">30분/);
+  assert.match(html, /미확정 시간은 추정이라 합계에 넣지 않았어요\./);
   const md = renderReportMarkdown(r);
   assert.match(md, /\| 확정 \| 2시간 \| 1 \|/);
-  assert.match(md, /\| 미확정\(추정 - 합계에 넣지 않음\) \| 30분 \| 1 \|/);
+  assert.match(md, /\| 미확정\(추정\) \| 30분 \| 1 \|/);
+  assert.match(md, /미확정 시간은 추정이라 합계에 넣지 않았어요\./);
 });
 
 test("비용: 원장 표가 없으면 '비용 원장 없음'(0 을 지어내지 않는다), 있으면 그 달·그 고객사 프로젝트만 읽고 가격 모름·구독은 따로", () => {

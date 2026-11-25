@@ -236,7 +236,7 @@ export async function runReview(opts: ReviewOptions): Promise<ReviewOutcome> {
           status = "aborted";
           reason = `제한 시간(${profile.timeoutSec}초)을 넘겨 중단했어요`;
         } else if (r.exitCode !== 0) reason = `에이전트가 종료 코드 ${r.exitCode} 로 끝났어요`;
-        else if (r.truncated) reason = "에이전트 출력이 상한을 넘었어요(뒤쪽 답을 믿을 수 없어요)";
+        else if (r.truncated) reason = "에이전트 출력이 상한을 넘었어요. 그래서 뒤쪽 답을 믿을 수 없어요";
         else if (structured !== null && !structured.ok) reason = `답을 읽지 못했어요: ${structured.reason}`;
         else {
           const parsed = parseReviewOutput(structured === null ? stdout : structured.text);

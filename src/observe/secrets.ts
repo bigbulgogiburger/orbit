@@ -45,7 +45,7 @@ export function validateSecret(field: SecretField, value: unknown): asserts valu
     Buffer.byteLength(value) > (field === "key" ? 64_000 : 1023) ||
     (field !== "key" && /[\r\n]/.test(value)) ||
     (field === "key" && !/^-----BEGIN ((?:OPENSSH |RSA |EC |ENCRYPTED )?)PRIVATE KEY-----\r?\n[\s\S]+-----END \1PRIVATE KEY-----\s*$/.test(value))) {
-    throw new OrbitError("BAD_INPUT", "비밀 값의 형식·크기를 확인하세요(키 64KB, 그 밖 1023바이트 이하)");
+    throw new OrbitError("BAD_INPUT", "비밀 값의 형식과 크기를 확인해 주세요. 키는 64KB, 그 밖의 값은 1023바이트까지예요");
   }
 }
 export type CredentialSnapshot = {

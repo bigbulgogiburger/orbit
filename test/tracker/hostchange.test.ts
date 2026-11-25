@@ -466,7 +466,7 @@ test("CLI: orbit change add·list·show·refresh·remove - 그리고 orbit check
   const list = await orbit("change", "list", "--tracker", t.id);
   assert.match(list.out, /o\/n#7 {2}열림 {2}고친 것 #7/);
   const show = await orbit("change", "show", hc.id);
-  assert.match(show.out, /호스트 보고\(읽기만 - 승인이 아니다\)/);
+  assert.match(show.out, /호스트 보고는 읽어 오기만 했어요\. 승인이 아니에요/);
   assert.match(show.out, /✓ 성공 {2}ci\/test/);
   assert.match(show.out, /빠졌을 수 있는 것:[\s\S]*merge에 필요한 검사 목록은 읽지 않았어요/);
   assert.equal((await orbit("change", "add", t.id, "https://github.com/x/y/pull/7")).code, 1, "다른 저장소 PR 이 CLI 로 들어왔다");

@@ -629,7 +629,7 @@ export async function reconcile(app: App, now: Date = app.now(), opts: { workerO
   // ⓪
   const estopAtStart = estopState(app.home).on;
   // ①
-  step("run 회수", () => {
+  step("실행 회수", () => {
     for (const r of reapRuns(app)) {
       rep.reaped++;
       say(app, { projectId: r.projectId, kind: "heartbeat.reaped", severity: "warn", title: "실행이 끝났다는 신호 없이 멈췄어요.", body: "결과는 쓰지 않고 실패로 닫았어요.", ref: `#/runs?run=${encodeURIComponent(r.id)}`, dedupeKey: `hb:reaped:${r.id}` });

@@ -40,7 +40,7 @@ export function parseCron(text: unknown): Cron {
   const t = text.trim();
   if (t.length === 0 || t.length > 100) throw bad("은 1~100자예요");
   const parts = t.split(/\s+/);
-  if (parts.length !== 5) throw bad(`은 5칸(분 시 일 월 요일)이에요: ${parts.length}칸`);
+  if (parts.length !== 5) throw bad(`은 분 시 일 월 요일 5칸으로 적어요. 지금은 ${parts.length}칸이에요`);
   const [mi, ho, dm, mo, dw] = parts.map((p, i) => field(p, FIELDS[i] as [string, number, number]));
   return {
     text: parts.join(" "),

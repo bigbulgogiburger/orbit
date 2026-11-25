@@ -33,7 +33,7 @@ export function plainHttpOfText(raw: string, allowPlainHttp: boolean): PlainHttp
 }
 
 /** 막힌 평문 http 를 사람에게 보이는 이유. */
-export const PLAIN_HTTP_BLOCKED = "평문 http 주소라 보내지 않았어요 - 토큰·내용이 암호화 없이 나가요. https 로 바꾸거나, 폐쇄망 등 꼭 필요할 때만 그 설정의 allowPlainHttp 를 켜요(owner)";
+export const PLAIN_HTTP_BLOCKED = "평문 http 주소라 보내지 않았어요. 토큰·내용이 암호화 없이 나가요. https 로 바꿔 주세요. 폐쇄망 등 꼭 필요할 때만 그 설정의 allowPlainHttp 를 켜요. 켜는 일은 owner 만 할 수 있어요";
 /** 명시로 허용한 평문 http 경고(목록·검진·감사에 쓴다). */
 export const PLAIN_HTTP_WARNING = "평문 http - 토큰·내용이 암호화 없이 나가요(allowPlainHttp 켜짐)";
 

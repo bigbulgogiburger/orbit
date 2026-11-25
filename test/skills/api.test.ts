@@ -88,7 +88,7 @@ test("reject: run 에서 스킬 요약 요청 - 그 프로젝트의 결정 권�
   assert.equal((await b.post(`/api/runs/${r.id}/skill-proposal`, {})).status, 403);
   const res = await c.post(`/api/runs/${r.id}/skill-proposal`, {});
   assert.equal(res.status, 409);
-  assert.match(res.text, /위임 run 만/);
+  assert.match(res.text, /위임 실행만/);
   const list = (await c.get(`/api/skills?projectId=${alpha.id}`)).json as { candidates: unknown[] };
   assert.equal(list.candidates.length, 0);
 });
