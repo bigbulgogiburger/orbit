@@ -20,7 +20,7 @@ test("real TLS + web API issues, receives and applies once; viewer/outsider/owne
  }
  const approver=addPerson(w.app,{name:"approver"},"test");setMember(w.app,w.project.id,approver.id,"approver","test");
  const c=client(ws,await login(w.app,ws,approver.id));
- const issued=await c.post("/api/deploy/targets/"+w.target.id+"/cards",{root:w.root,branch:w.branch,remote:"origin",parameters:{},reason:"real API fixture"});
+ const issued=await c.post("/api/deploy/targets/"+w.target.id+"/cards",{root:w.root,branch:w.branch,remote:"origin",parameters:{},reason:"real API fixture",expectedCommit:w.head()});
  assert.equal(issued.status,200,issued.text);const a=issued.json as {id:string;version:number;viewHash:string};
  assert.equal(w.state.posts,0);
  assert.equal((await c.post("/api/approvals/"+a.id+"/answer",{answer:"approve",seenViewHash:a.viewHash})).status,200);

@@ -7,7 +7,7 @@ import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
 import { assertNameFree, assertTunnelSource, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, openCards, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault, lastVerify } from "../../deploy/store.ts";
 import { assertPublicParameters, clearSecret, createTarget, holdVaultCheck, keepRetiredTokenSlots, publicTarget, restoreMaskedParameters, retainedRuleTokenMatcher, serialTarget, serialTargets, setSecret, targetSecretSnapshot, targetSecretSnapshots } from "../../deploy/credentials.ts";
-import { approve } from "../../deploy/card.ts";
+import { approve, gitSnapshot } from "../../deploy/card.ts";
 import { execute, requestCard, verifyTarget, reconcile, releaseUnknown, deleteTarget } from "../../deploy/operations.ts";
 import { deploymentTransport } from "../../deploy/transport.ts";
 function read(c: Ctx, projectId: string): void {
@@ -105,6 +105,11 @@ route("PUT","/api/deploy/targets/:id/secret",async c=>{
 });
 route("DELETE","/api/deploy/targets/:id/secret",async c=>{await clearSecret(c.app,c.params.id!,c.query.get("field"),c.person.id);return {ok:true};});
 route("POST","/api/deploy/targets/:id/cards",c=>requestCard(c.app,c.params.id!,c.body,c.person.id,deploymentTransport));
+// 카드 받기 양식이 사람에게 보여 줄 commit(#434) - 발급 때 고정할 바로 그 값(로컬 branch, 원격 추적 branch 에 들어 있음까지). 쓰기 없음, 발급과 같은 권한.
+route("GET","/api/deploy/targets/:id/head",c=>{
+  const t=getTarget(c.app,c.params.id!);approve(c.app,c.person.id,t.projectId);
+  return gitSnapshot(c.app,{projectId:t.projectId,root:text(c.query.get("root"),"저장소",{max:100}),branch:c.query.get("branch")??"",remote:c.query.get("remote")??"origin"});
+});
 route("GET","/api/deploy/deployments",c=>{
   const projectId=c.query.get("projectId")??undefined;if(projectId)read(c,projectId);else if(c.person.role!=="owner")throw new OrbitError("FORBIDDEN","프로젝트 필요");
   return {deployments:deployments(c.app,projectId)};

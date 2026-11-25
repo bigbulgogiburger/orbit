@@ -48,6 +48,26 @@ export async function gitSnapshot(app: App, i: Pick<DeployIntent, "projectId" | 
     return { commit, tree };
   } catch (e) { if (e instanceof OrbitError) throw e; return fail("COMMIT_UNVERIFIED"); }
 }
+const COMMIT_ID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
+const commitChanged = (expected: string, current: string): OrbitError =>
+  new OrbitError("HOLD", "COMMIT_CHANGED: 그 사이 배포 branch 의 commit 이 바뀌어서 멈췄어요. 지금 commit 을 다시 확인하고 카드를 받아 주세요", { expectedCommit: expected, currentCommit: current });
+/**
+ * 발급 요청의 기대 commit(#434) - 사람이 보고 있던 온전한 commit id. 배포 branch 가 아직 그 commit 인지 본다.
+ * 없거나 모양이 틀리면 BAD_INPUT(fail-closed), 다르면 COMMIT_CHANGED. 원격에 있는지(COMMIT_NOT_ON_REMOTE)보다 먼저 본다 - 본 것이 낡았다는 것이 먼저.
+ */
+export async function assertExpectedCommit(app: App, projectId: string, input: Record<string, unknown>): Promise<string> {
+  const expected = input.expectedCommit;
+  if (typeof expected !== "string" || !COMMIT_ID.test(expected)) {
+    throw new OrbitError("BAD_INPUT", "배포할 commit 을 확인하지 못했어요. 지금 commit 을 다시 확인하고 카드를 받아 주세요", { field: "expectedCommit" });
+  }
+  const path = repoPath(app, { projectId, root: text(input.root, "저장소") });
+  const branch = refPart(input.branch); refPart(input.remote ?? "origin"); // 모양 거절(BAD_INPUT)이 COMMIT_CHANGED 보다 먼저
+  let current: string;
+  try { current = (await gitAsync(path, ["rev-parse", "--verify", "refs/heads/" + branch + "^{commit}"])).trim(); }
+  catch { return fail("COMMIT_UNVERIFIED"); }
+  if (current !== expected) throw commitChanged(expected, current);
+  return expected;
+}
 export function finalGit(app: App, i: DeployIntent): void {
   const path = repoPath(app, i);
   const r = tryGit(path, ["rev-parse", "--verify", "refs/heads/" + i.branch + "^{commit}"]);
@@ -105,12 +125,15 @@ export function parameters(t: Target, input: unknown): Record<string, string> {
     out[name] = x;
   } return out;
 }
-export async function issueCard(app: App, t: Target, input: Record<string, unknown>, personId: string): Promise<Approval> {
+/** beforeWrite 는 카드를 쓰는 트랜잭션 맨 앞에서 부른다 - 거절되면 그 쓰기도 함께 사라진다(#434 쓰기 0건). */
+export async function issueCard(app: App, t: Target, input: Record<string, unknown>, personId: string, beforeWrite?: () => void): Promise<Approval> {
   approve(app, personId, t.projectId); ensureDeploy(app); admission(app, t.projectId);
-  only(input, ["root", "branch", "remote", "parameters", "reason", "evidence"]);
+  only(input, ["root", "branch", "remote", "parameters", "reason", "evidence", "expectedCommit"]);
   if (!t.enabled || !t.configHash) fail("JOB_CONFIG_UNVERIFIED: 대상 확인을 먼저 해 주세요");
+  const expected = await assertExpectedCommit(app, t.projectId, input);
   const base = { projectId: t.projectId, root: text(input.root, "저장소"), branch: refPart(input.branch), remote: refPart(input.remote ?? "origin") };
   const git = await gitSnapshot(app, base);
+  if (git.commit !== expected) throw commitChanged(expected, git.commit);
   const repo = getProject(app, t.projectId).repos.find(r => r.rootCommit === base.root)!;
   let recorded: string;
   try { recorded = await readDeployEvidence(storeFor(await commonDirAsync(repo.path)), { rootCommit: repo.rootCommit, localName: repo.name, hostUrl: null }, git.tree); }
@@ -133,7 +156,10 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
   const hasSecretValue = (value: unknown): boolean => typeof value === "string" ? mask(value) !== value :
     value !== null && typeof value === "object" && Object.values(value).some(hasSecretValue); // GUARD:deploy-r1-value-only
   if (hasSecretValue(i) || Object.values(i.parameters).some(looksLikeJenkinsToken)) fail("SECRET_IN_CARD");
+  // 위의 기록·자격 읽기를 기다리는 사이 branch 가 움직였을 수 있다 - 쓰기 직전에 한 번 더 보고, 여기부터 쓰기까지는 기다림이 없다.
+  await assertExpectedCommit(app, t.projectId, input);
   return tx(app.db, () => {
+    beforeWrite?.();
     if (targetHash(app, getTarget(app, t.id)) !== i.targetHash) fail("SETTINGS_CHANGED");
     assertTransportIdentity(app,t,identity);
     run(app.db, "INSERT INTO deploy_intents VALUES (?,?)", i.deploymentId, JSON.stringify(i));

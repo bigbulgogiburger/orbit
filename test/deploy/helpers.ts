@@ -80,8 +80,10 @@ export async function world(tls?: {key:Buffer;cert:Buffer}, disk = false, opts: 
   await setSecret(app, target.id, "username", "jenkins-user", owner.id);
   await setSecret(app, target.id, "token", TOKEN, owner.id);
   target = await verifyTarget(app, target.id, getTarget(app, target.id).version, owner.id, transport);
-  const card = async () => requestCard(app, target.id, { root, branch, remote: "origin", reason: "모의 배포", parameters: {} }, owner.id, transport);
+  // 사람이 보고 있던 commit(#434) - 시험 저장소의 지금 branch 끝. 서버가 돌려준 값이 아니라 시험이 직접 읽는다.
+  const head = () => git(repo.dir, ["rev-parse", "refs/heads/" + branch]).trim();
+  const card = async (expectedCommit = head()) => requestCard(app, target.id, { root, branch, remote: "origin", reason: "모의 배포", parameters: {}, expectedCommit }, owner.id, transport);
   const answer = (a: Awaited<ReturnType<typeof card>>) => receiveApproval(app, { id: a.id, answer: "approve", personId: owner.id, seenViewHash: a.viewHash, channel: "web", identityVerified: true });
   const close = async () => { server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); };
-  return { app, owner, project: p, root, repo, branch, target, transport, state, card, answer, close };
+  return { app, owner, project: p, root, repo, branch, head, target, transport, state, card, answer, close };
 }

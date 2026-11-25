@@ -54,9 +54,9 @@ test("ORB-356 missing or corrupt evidence stays visibly unverified and user evid
     const a = await w.card(); assert.match(a.body, /검사.*없음/); assert.match(a.body, /AI 리뷰.*없음/);
     const store = storeFor(commonDir(w.repo.dir)); mkdirSync(store.receipts, { recursive: true });
     writeFileSync(join(store.receipts, "invalid.json"), "invalid");
-    const b = await requestCard(w.app, w.target.id, { root: w.root, branch: w.branch, reason: "test", evidence: "사람이 적은 근거" }, w.owner.id, w.transport);
+    const b = await requestCard(w.app, w.target.id, { root: w.root, branch: w.branch, reason: "test", evidence: "사람이 적은 근거", expectedCommit: w.head() }, w.owner.id, w.transport);
     assert.match(b.body, /읽지 못한 기록/); assert.match(b.body, /추가 자료: 사람이 적은 근거/);
-    const legacy = await requestCard(w.app, w.target.id, { root: w.root, branch: w.branch, reason: "test", evidence: "검사·리뷰·머지 증거 미제공" }, w.owner.id, w.transport);
+    const legacy = await requestCard(w.app, w.target.id, { root: w.root, branch: w.branch, reason: "test", evidence: "검사·리뷰·머지 증거 미제공", expectedCommit: w.head() }, w.owner.id, w.transport);
     assert.doesNotMatch(legacy.body, /미제공/);
   } finally { await w.close(); }
 });
