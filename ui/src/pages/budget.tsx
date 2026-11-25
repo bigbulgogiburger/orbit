@@ -147,12 +147,12 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
   const detailId = `policy-${p.id}-detail`;
   // "계속 멈춤" 으로 적용된 뒤에는 카드가 이미 끝났으므로 카드로 가라고 하지 않고 서버가 준 문장만 보인다(R10).
   const keptNote = p.openIncident?.keptStoppedNote ?? null; // 창 끝 시각은 이 PC 시각 한 꼴로 그린다(ORB-314 재확인 4)
-  // 줄은 누르지 않는 줄, 카드 링크와 펼치기 단추는 줄 밖 형제(summary 안에 링크·단추를 겹쳐 넣지 않는다 - sism 요청 줄과 같은 꼴)
+  // 줄은 누르지 않는 줄, 카드 링크와 펼치기 버튼은 줄 밖 형제(summary 안에 링크·버튼을 겹쳐 넣지 않는다 - sism 요청 줄과 같은 꼴)
   return (
     <div id={`policy-${p.id}`} className="min-w-0">
         <ListRow title={p.scope === "global" ? "모든 프로젝트" : p.scopeName} wrapTitle
           meta={<span className="tnum">{SCOPE[p.scope]} · {METRIC[p.metric]} · {WINDOW[p.window]} · {unknown ? "확인 못 함" : fmt(p.metric, p.used)} / {p.unlimited ? "무제한" : fmt(p.metric, p.limit)}</span>}
-          badges={<><StateBadge k={badge} table={POLICY_BADGE} />{/* 좁은 화면에서는 「카드로 가기」 단추 안의 표지를 숨기므로 같은 사실을 여기 둔다 - 줄이면서 사실을 빼지 않는다 */}{p.openIncident?.approvalId && !keptNote && p.openIncident.approvalStatus && <StateBadge k={p.openIncident.approvalStatus} className="sm:hidden" />}{costUnknown && <Tone tone="warn"><span aria-hidden="true">?</span> 확인 못 한 비용 있음</Tone>}</>}
+          badges={<><StateBadge k={badge} table={POLICY_BADGE} />{/* 좁은 화면에서는 「카드로 가기」 버튼 안의 표지를 숨기므로 같은 사실을 여기 둔다 - 줄이면서 사실을 빼지 않는다 */}{p.openIncident?.approvalId && !keptNote && p.openIncident.approvalStatus && <StateBadge k={p.openIncident.approvalStatus} className="sm:hidden" />}{costUnknown && <Tone tone="warn"><span aria-hidden="true">?</span> 확인 못 한 비용 있음</Tone>}</>}
           action={
             <span className="flex items-center gap-1">
               {p.openIncident?.approvalId && !keptNote && <Button size="sm" variant="outline" asChild><a href={`#/approvals/${enc(p.openIncident.approvalId)}`}>카드로 가기 {p.openIncident.approvalStatus && <StateBadge k={p.openIncident.approvalStatus} className="hidden min-h-6 sm:inline-flex" />}</a></Button>}
@@ -270,7 +270,7 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
 type Draft = { scope: Scope; scopeId: string; metric: Metric; window: Win; limit: string; unlimited: boolean; softPct: string; hardStop: boolean };
 const EMPTY: Draft = { scope: "global", scopeId: "", metric: "runs", window: "day", limit: "", unlimited: false, softPct: "80", hardStop: true };
 
-/** 정책 줄로 옮겨 접혀 있으면 펼치고(그 줄의 펼치기 단추) 첫 칸에 초점. */
+/** 정책 줄로 옮겨 접혀 있으면 펼치고(그 줄의 펼치기 버튼) 첫 칸에 초점. */
 function focusPolicy(id: string): void {
   const el = document.getElementById(`policy-${id}`);
   if (!el) return;
@@ -365,7 +365,7 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
           </Notice>
         </div>
       )}
-      {/* 꺼진 「만들기」 이유는 단추 줄 아래 오른쪽(ORB-316 I-03 · #295 FormActions) */}
+      {/* 꺼진 「만들기」 이유는 버튼 줄 아래 오른쪽(ORB-316 I-03 · #295 FormActions) */}
       <FormActions className="mt-4 gap-y-1.5">
         <ActionButton
           className="rounded-md px-5"

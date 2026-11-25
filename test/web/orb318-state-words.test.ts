@@ -35,7 +35,7 @@ const H = (c: string): string => c.repeat(40);
 test("ORB-318 Z-09 push 안 한 merge 커밋: 링크는 「원격으로 push」가 있는 merge 범위(head·base) 화면으로 - 기본 범위로 보내지 않는다", async () => {
   // 화면: 서버가 준 병합 범위로만 길을 그린다
   assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p 1", repoRoot: "abc", merged: { mergedHead: H("a"), mergedBase: H("b") } }), [{ text: "merge 화면에서 원격으로 push", href: `#/projects/p%201/repos/abc?head=${H("a")}&base=${H("b")}` }]);
-  assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p1", repoRoot: "abc" }), [], "merge 범위를 모르는데 단추 없는 기본 범위로 보냈다");
+  assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p1", repoRoot: "abc" }), [], "merge 범위를 모르는데 버튼 없는 기본 범위로 보냈다");
   assert.equal(mergedRangeOf({ mergedHead: "main", mergedBase: H("b") }), null, "커밋 id 가 아닌 값으로 주소를 짓는다");
   // main 이 아닌 가지에 병합했으면 그 가지로 연다 — 병합 기록은 대상 가지가 같아야 찾는다(Codex r1)
   assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p", repoRoot: "abc", merged: { mergedHead: H("a"), mergedBase: H("b"), mergedTarget: "release/1.2" } })[0]?.href, `#/projects/p/repos/abc?head=${H("a")}&base=${H("b")}&target=release%2F1.2`);
@@ -62,7 +62,7 @@ test("ORB-318 Z-09 push 안 한 merge 커밋: 링크는 「원격으로 push」�
 
 const gate = (blockers: string[], verdict = "HOLD"): MergeGate => ({ verdict, blockers: blockers.map((code) => ({ code, message: code })), reasons: [], explain: [], evidence: null } as unknown as MergeGate);
 
-test("ORB-318 T059·S109 합칠 것이 없는 변경: 판정은 보류 그대로, 화면은 검사·리뷰를 다시 권하지 않는다(풀 길 단추·사람 검토 칸·머리 단추 없음)", () => {
+test("ORB-318 T059·S109 합칠 것이 없는 변경: 판정은 보류 그대로, 화면은 검사·리뷰를 다시 권하지 않는다(풀 길 버튼·사람 검토 칸·머리 버튼 없음)", () => {
   assert.equal(nothingToMerge(gate(["ALREADY_MERGED"])), true);
   assert.equal(nothingToMerge(gate(["CONFLICT"])), false);
   assert.equal(nothingToMerge(gate(["ALREADY_MERGED"], "PASS")), false);

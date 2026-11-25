@@ -25,7 +25,7 @@ const OPTS = [
   { answer: "hold", label: "보류", effect: "h" },
 ];
 
-test("ORB-254 공통 답 선택지: 승인이 마지막(거절·보류·승인), 추천한 답의 줄에만 '추천' 표지 - 단추는 카드가 넘긴 것 그대로", () => {
+test("ORB-254 공통 답 선택지: 승인이 마지막(거절·보류·승인), 추천한 답의 줄에만 '추천' 표지 - 버튼은 카드가 넘긴 것 그대로", () => {
   const { answerOptions } = cardAnswers(jsx);
   const tree = answerOptions(OPTS, "hold", (o: { answer: string }) => ({ type: "BTN", props: { answer: o.answer }, children: [] }));
   const btns = nodes(tree).filter((n) => n.type === "BTN").map((n) => n.props.answer);
@@ -35,13 +35,13 @@ test("ORB-254 공통 답 선택지: 승인이 마지막(거절·보류·승인),
   // 표지는 추천한 답(보류)의 줄 안에 있다 - 다른 답 줄에는 없다
   const rows = nodes(tree).filter((n) => typeof n.props.key === "string");
   assert.deepEqual(rows.filter((r) => nodes(r).some((n) => n.type === "Tone" && text(n) === "추천")).map((r) => r.props.key), ["hold"]);
-  // 줄마다 답 이름 · 적용하면 일어나는 일 · 단추 하나
+  // 줄마다 답 이름 · 적용하면 일어나는 일 · 버튼 하나
   for (const r of rows) assert.equal(nodes(r).filter((n) => n.type === "BTN").length, 1);
   // 두 선택지여도 승인이 오른쪽(마지막)
   assert.deepEqual(nodes(answerOptions(OPTS.slice(0, 2), null, (o: { answer: string }) => ({ type: "BTN", props: { answer: o.answer }, children: [] }))).filter((n) => n.type === "BTN").map((n) => n.props.answer), ["reject", "approve"]);
 });
 
-test("ORB-254 두 카드는 공용 결정 판, 같은 추천 형식과 보류·거절 단추를 쓴다", () => {
+test("ORB-254 두 카드는 공용 결정 판, 같은 추천 형식과 보류·거절 버튼을 쓴다", () => {
   const repo = src("ui/src/pages/repo.tsx");
   const appr = src("ui/src/pages/approvals.tsx");
   const choices = src("ui/src/components/approval-decision.tsx");

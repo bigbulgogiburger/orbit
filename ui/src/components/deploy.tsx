@@ -137,10 +137,10 @@ function TargetEditor({projectId,target,reload,actionVariant}:{projectId:string;
  },{endpoint:"Jenkins 주소",job:"고정 job"});
  const sources=useApi<{sources:{id:string;name:string;connection:{kind:string}}[];skipped?:number}>(kind==="ssh-tunnel"?"/api/observe/sources?projectId="+enc(projectId):null);
  useEffect(()=>{const ssh=sources.data?.sources.filter(s=>s.connection.kind==="ssh");if(source===""&&ssh?.length===1)setSource(ssh[0]!.id);},[sources.data,source]);
- // 브라우저 기본 풍선 대신 앱 안내(ORB-265) — 빈 필수 칸·job 경로 규칙을 저장 단추 아래 한 줄로
+ // 브라우저 기본 풍선 대신 앱 안내(ORB-265) — 빈 필수 칸·job 경로 규칙을 저장 버튼 아래 한 줄로
  const jobWhy=jobPathWhy(job);
  const missing=missingWhy([["대상 이름",name],["Jenkins 주소",endpoint],["고정 job",job],...(kind==="ssh-tunnel"?[["SSH 소스",source] as const]:[])]);
- // job 규칙 안내는 칸 바로 아래 한 번만 — 단추 아래 이유 줄은 그 칸을 가리킨다(ORB-316 G-05: 같은 안내 두 번)
+ // job 규칙 안내는 칸 바로 아래 한 번만 — 버튼 아래 이유 줄은 그 칸을 가리킨다(ORB-316 G-05: 같은 안내 두 번)
  const saveWhy=firstWhy(missing,jobWhy===null?null:JOB_FIX_WHY);
  // 공백만 넣은 필수 칸도 저장 전에 막는다(기준선의 trim 기준 - 브라우저 required 는 공백을 값으로 친다)
  const blank=new Set(([["name",name],["endpoint",endpoint],["job",job],...(kind==="ssh-tunnel"?[["source",source]]:[])] as [string,string][]).filter(([,v])=>v.trim()==="").map(([k])=>id+k));
@@ -211,7 +211,7 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,
   bumpChange();
  };
  const cardError=(e:unknown)=>{setError(e instanceof Error?e.message:"카드 발급 실패");setErrorCode(e instanceof ApiError?e.hint:null);setErrorDetail(e instanceof ApiError?e.detail:null);setStale(e instanceof ApiError&&e.raw.startsWith("STALE_JOB_CONFIG"));};
- // 고를 대상·저장소가 없으면 칸 대신 먼저 할 일 + 갈 곳(ORB-247 G-33 — 칸은 다 열리고 단추만 이유 없이 꺼져 있었다)
+ // 고를 대상·저장소가 없으면 칸 대신 먼저 할 일 + 갈 곳(ORB-247 G-33 — 칸은 다 열리고 버튼만 이유 없이 꺼져 있었다)
  // 꺼진 대상만 있으면 그 대상을 가리키고, 같은 화면(프로젝트 설정)이면 그 칸을 펼친다(ORB-292 G-13·S30).
  const need=deployNeed(usable.length,targets.filter(t=>!t.archived).length,project?.repos.length??0,projectId,{offTargets:targets.filter(t=>t.archived).length,here,manage:canConfigure});
  // 카드 받는 양식만 접는다(요약 「배포 카드 받기」). 먼저 할 일(NeedBox)은 양식이 아니라 펼쳐 둔다. openDeployForm·deploy=1 이 접힘을 펴고 첫 칸에 초점.
@@ -411,8 +411,8 @@ export function DeployResultBadge({a}:{a:Approval}) {
 export function DeployApproval({a,allowRequest=true,initial}:{a:Approval;allowRequest?:boolean;initial?:Deployment}) {
  const {readable,q}=useApprovalDeployments(a.projectId);
  const d=q.data?.deployments.find(d=>d.approvalId===a.id)??(initial?.approvalId===a.id?initial:undefined);
- // ORB-244: 배포 기록을 읽어 이 카드의 배포가 아직 없을 때만, 그리고 결정 권한이 있을 때만 요청 단추를 그린다.
- // 기록을 못 읽는 사람(구성원 아님)·읽는 중에는 단추 대신 상태 글 — 이미 보낸 배포를 안 보낸 것처럼 보이지 않게.
+ // ORB-244: 배포 기록을 읽어 이 카드의 배포가 아직 없을 때만, 그리고 결정 권한이 있을 때만 요청 버튼을 그린다.
+ // 기록을 못 읽는 사람(구성원 아님)·읽는 중에는 버튼 대신 상태 글 — 이미 보낸 배포를 안 보낸 것처럼 보이지 않게.
  const approved=a.status==="applied"&&a.answer==="approve";
  const status=d?<DeploymentStatus d={d} reload={q.reload}/>
   :!approved?null

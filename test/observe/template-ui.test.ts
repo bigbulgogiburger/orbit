@@ -55,7 +55,7 @@ runInNewContext(code, {
   require: (name: string) => {
     if (name === "@/components/common") return parts;
     if (name === "@/lib/brains") return brainsLib;
-    if (name === "@/lib/form-why") return formWhy; // ORB-265 꺼진 단추 이유
+    if (name === "@/lib/form-why") return formWhy; // ORB-265 꺼진 버튼 이유
     if (name === "@/lib/format") return formatLib; // ORB-315 시험 시각 한 꼴
     if (name === "@/lib/permissions") return permissions;
     if (name === "@/lib/observe") return observeLib; // ORB-327 정적 검사 규칙 이름
@@ -138,7 +138,7 @@ test("fix14-T 더 높은 판에 고정 카드가 있으면 낮은 판의 켜기�
     assert.ok(older);
     if (next.approvalId) {
       assert.match(older, /<button disabled="">켜기<\/button><p>더 새 (?:고정 )?카드가 있어요<\/p>/);
-      // 서버는 낮은 판의 시험 읽기도 같은 신선도 검사로 거절한다 - 단추도 끄고 같은 까닭(RV7)
+      // 서버는 낮은 판의 시험 읽기도 같은 신선도 검사로 거절한다 - 버튼도 끄고 같은 까닭(RV7)
       assert.match(older, /<button disabled="">시험 읽기<\/button><p>더 새 (?:고정 )?카드가 있어요<\/p>/);
       assert.match(older, /시험 읽기 통과/);
       assert.doesNotMatch(older, /켜기를 눌러야/);

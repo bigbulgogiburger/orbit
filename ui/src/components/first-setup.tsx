@@ -166,7 +166,7 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
                 const why = p?.checks.find((c) => c.level === "error")?.message ?? [...(p?.checks ?? [])].reverse().find((c) => c.level === "warn")?.message;
                 // 로그인·키를 '지금 확인하지 못한' 주의(probeUnchecked)는 막힘이 아니다 - 이 칸은 '됨'이고(brainStep) 위임도 막지 않는다. 그래서 '다시 눌러라'만 되풀이하지 않고 갈 길을 말한다(예행 측정 J1 - 눌러도 같은 글이 돌았다)
                 // 못 본 것(로그인·키)을 '됐다'고 말하지 않는다 - 나중에 없다고 밝혀져도 참인 말(다음 칸으로 가도 된다 · 다시 보는 길)만 쓴다
-                // 자동 연결 확인이 도는 중인 새 모델(지금 연결하는 그 종류만) - 결과가 올 때까지 단추와 '연결 확인 전'을 보이지 않는다
+                // 자동 연결 확인이 도는 중인 새 모델(지금 연결하는 그 종류만) - 결과가 올 때까지 버튼과 '연결 확인 전'을 보이지 않는다
                 const auto = connecting === b.kind && st === undefined;
                 return (
                   <li key={b.name} className="flex flex-wrap items-center gap-2 text-sm">
@@ -296,7 +296,7 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
                   나중에
                 </Button>
               </div>
-              {/* 칸이 비었을 때 「정하기」가 꺼진 이유 — 단추 줄 사이가 아니라 줄 밖에, 실제 단추 이름으로(ORB-294 S23) */}
+              {/* 칸이 비었을 때 「정하기」가 꺼진 이유 — 버튼 줄 사이가 아니라 줄 밖에, 실제 버튼 이름으로(ORB-294 S23) */}
               <Why why={limitWhy} />
             </div>
           )}

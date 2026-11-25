@@ -25,7 +25,7 @@ export function ClarifyChat({
   draftLabel?: string;
   /** 읽기만(권한 없음·지난 대화) — 입력·보기 버튼을 그리지 않는다. */
   readOnly?: boolean;
-  /** 상세 화면에 들어갈 때는 전송과 추천 답을 보조 단추로 그린다. */
+  /** 상세 화면에 들어갈 때는 전송과 추천 답을 보조 버튼으로 그린다. */
   actionVariant?: "default" | "outline";
   /** 모두 멈춤 맥락(ORB-324) — 부모가 usePermit().estop 을 넘긴다. 없으면 저장된 글·길 그대로. */
   estop?: EstopCtx;

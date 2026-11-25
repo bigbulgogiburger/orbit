@@ -259,11 +259,11 @@ function watch(canManage: boolean, states: unknown[] = []) {
   return mod.WatchBranches({ p: { id: "p 1", watchBranches: ["main"] }, canManage, reload: () => {} });
 }
 
-test("ORB-243 프로젝트 화면 감시 branch: 관리자는 쉼표로 여럿 바꾸고 PATCH 로 보낸다 - 그대로·빈 값이면 단추 꺼짐", async () => {
+test("ORB-243 프로젝트 화면 감시 branch: 관리자는 쉼표로 여럿 바꾸고 PATCH 로 보낸다 - 그대로·빈 값이면 버튼 꺼짐", async () => {
   calls.length = 0;
   const same = watch(true);
   assert.equal(byType(same, "Input")[0]!.props.disabled, false);
-  assert.equal(buttons(same)[0]!.props.disabled, true, "바뀐 게 없는데 단추가 켜졌다");
+  assert.equal(buttons(same)[0]!.props.disabled, true, "바뀐 게 없는데 버튼이 켜졌다");
   assert.equal(buttons(watch(true, [" , "]))[0]!.props.disabled, true, "빈 목록을 보낼 수 있다");
   const b = buttons(watch(true, ["master, develop "]))[0]!;
   assert.equal(b.props.disabled, false);
@@ -271,7 +271,7 @@ test("ORB-243 프로젝트 화면 감시 branch: 관리자는 쉼표로 여럿 �
   eq(calls.at(-1), { method: "PATCH", path: "/api/projects/p%201", body: { watchBranches: ["master", "develop"] } });
 });
 
-test("ORB-243 reject: 관리 권한이 없으면 감시 branch 칸·단추가 꺼지고 이유가 보인다", () => {
+test("ORB-243 reject: 관리 권한이 없으면 감시 branch 칸·버튼이 꺼지고 이유가 보인다", () => {
   const tree = watch(false, ["master"]);
   assert.equal(byType(tree, "Input")[0]!.props.disabled, true);
   assert.equal(buttons(tree)[0]!.props.disabled, true);
@@ -583,7 +583,7 @@ test("ORB-272 S004: 양식 탭도 프로젝트 기본은 '없음' - 말없이 �
   assert.equal(agentForm("owner", { projectId: "p1" }).fields.find((x) => x.name === "projectId")!.value, "p1");
   // 설명 탭도 같은 기본(preset 없으면 '')
   assert.match(readFileSync(new URL("../../ui/src/components/create-dialogs.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n"), /<AgentBuilder\n\s+projectId=\{preset\.projectId \?\? ""\}/);
-  // 꺼진 이유는 단추 아래 한 줄로, Enter 로도 보내지 않는다
+  // 꺼진 이유는 버튼 아래 한 줄로, Enter 로도 보내지 않는다
   const sf = readFileSync(new URL("../../ui/src/components/spec-form.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(sf, /disabled=\{busy \|\| why !== null\} aria-describedby=/);
   assert.match(sf, /if \(pending\.current \|\| why !== null\) return;/);

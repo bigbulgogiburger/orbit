@@ -1,6 +1,6 @@
 // 검사가 막히거나 실패했을 때 "다음에 무엇을 하면 되는지"(ORB-253) — React 없는 순수 함수, 시험이 직접 부른다.
 // 1) 정책(.orbit/policy.json)이 없으면 원문 코드 대신 어디에 무엇을 두는지 + 최소 예시. Orbit 이 저장소에 파일을 쓰지는 않는다.
-// 2) 결정 카드 빈틈의 터미널 안내('orbit check run')는 화면 단추 기준으로 바꿔 보인다 — 카드 화면 해시는 서버 글 그대로라 바꾸지 않는다.
+// 2) 결정 카드 빈틈의 터미널 안내('orbit check run')는 화면 버튼 기준으로 바꿔 보인다 — 카드 화면 해시는 서버 글 그대로라 바꾸지 않는다.
 // 3) 게이트 보류 이유마다 그것을 푸는 길(검사 실행·AI 리뷰·결정 카드·지적 처리).
 import { staleTextKnown } from "./decision.ts";
 import { josa } from "./plain.ts";
@@ -41,7 +41,7 @@ const RUN_CHECK = "「검사 실행」을 눌러 주세요(터미널에서는 or
 
 /**
  * 카드 빈틈 글을 화면 기준으로(ORB-290 S36) — 서버 빈틈은 카드 화면 해시에 든 글이라 서버 글을 바꾸지 않고 화면에서만 바꾼다.
- * 반말을 해요체로, 문장 속 영어 코드(STALE_TREE·DIRTY_WORKTREE …)는 떼어 code 로(화면은 작은 표지로), 터미널 명령 안내는 「검사 실행」 단추로.
+ * 반말을 해요체로, 문장 속 영어 코드(STALE_TREE·DIRTY_WORKTREE …)는 떼어 code 로(화면은 작은 표지로), 터미널 명령 안내는 「검사 실행」 버튼으로.
  * 모르는 글은 그대로 둔다.
  */
 export function gapView(g: string): { text: string; code: string | null } {
@@ -114,8 +114,8 @@ export function failuresHead(shown: number, total: number): string {
 }
 
 /**
- * 변경 화면 머리의 주 단추(채운 단추) 하나 — 다음 할 일(ORB-290 C-15). 검사가 통과가 아니면 「검사 실행」, 검사는 됐고 AI 리뷰가 없거나 낡았으면 「AI 리뷰」,
- * 둘 다 됐으면 없음(테두리 단추 둘). 판정에는 쓰지 않는다.
+ * 변경 화면 머리의 주 버튼(채운 버튼) 하나 — 다음 할 일(ORB-290 C-15). 검사가 통과가 아니면 「검사 실행」, 검사는 됐고 AI 리뷰가 없거나 낡았으면 「AI 리뷰」,
+ * 둘 다 됐으면 없음(테두리 버튼 둘). 판정에는 쓰지 않는다.
  */
 export function headerPrimary(check: string | null | undefined, ai: string | null | undefined): GateFix | null {
   if (check !== "PASS") return "check";

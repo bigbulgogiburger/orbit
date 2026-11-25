@@ -1,5 +1,5 @@
 // ORB-245 같은 브라우저에서 다시 로그인한 뒤의 옛 탭 — 서버는 CSRF 불일치를 SESSION_CHANGED(한국어 문구, 비밀 없음)로,
-// 화면은 그 코드를 받거나 창에 초점이 돌아올 때 사람이 바뀐 것을 알아채 띠·새로 고침 단추를 띄우고 옛 신원을 보이지 않는다.
+// 화면은 그 코드를 받거나 창에 초점이 돌아올 때 사람이 바뀐 것을 알아채 띠·새로 고침 버튼을 띄우고 옛 신원을 보이지 않는다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
@@ -131,7 +131,7 @@ test("ORB-245 띠: 바뀌지 않았으면 안 그림, 바뀌면 글 + 새로 고
   assert.match(tree.props.className, /z-\[60\]/, "모달 덮개(z-50) 아래에 깔린다");
   assert.match(tree.props.className, /pointer-events-auto/);
   const btn = flat(tree).find((n) => n.type === "Button" && /새로 고침/.test(textOf(n)));
-  assert.ok(btn, "새로 고침 단추가 없다");
+  assert.ok(btn, "새로 고침 버튼이 없다");
   assert.equal(reloads.length, 0, "그리기만 했는데 새로 고쳤다(적던 값이 사라진다)");
   btn.props.onClick();
   assert.equal(reloads.length, 1);

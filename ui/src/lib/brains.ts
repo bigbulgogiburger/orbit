@@ -18,7 +18,7 @@ export const OWNER_ONLY_REASON = "전체 owner 만 모델을 만들고 고치고
 export const NEED_BRAIN = "먼저 모델을 연결해 주세요.";
 /** 연결 확인을 아직 안 한 두뇌 — 홈 첫 세팅·두뇌 화면이 같은 말(ORB-329 20). */
 export const PROBE_NOT_YET = "연결 확인 전";
-/** 두뇌가 없어 에이전트를 못 만들 때 — 홈·조직도·만들기 창 두 탭이 같은 말과 같은 단추를 쓴다(ORB-294 B-30·S31). */
+/** 두뇌가 없어 에이전트를 못 만들 때 — 홈·조직도·만들기 창 두 탭이 같은 말과 같은 버튼을 쓴다(ORB-294 B-30·S31). */
 export const AGENT_NEED_BRAIN = "에이전트는 모델이 있어야 만들 수 있어요 - 먼저 모델을 연결해 주세요.";
 export const BRAIN_LINK = "모델 연결하러 가기";
 export const NEED_TOOL_BLOCK_BRAIN = "쓸 수 있는 모델이 없어요 - Claude Code·Codex·API 모델 중 하나를 연결해 주세요.";
@@ -432,7 +432,7 @@ export function brainDeleteErrorText(err: unknown): string {
 export function keyRejectText(err: unknown, secret: string): string {
   const why = err instanceof Error ? brainErrorText(err) : "";
   const safe = why !== "" && (secret === "" || !why.includes(secret));
-  return `모델은 저장했어요. 키는 받지 않았어요${safe ? `: ${why.replace(/[.。]\s*$/, "")}` : ""}. 키를 다시 넣고 「키 저장」을 누르면 키만 보내요.`; // 실제 단추 이름(ORB-320 5)
+  return `모델은 저장했어요. 키는 받지 않았어요${safe ? `: ${why.replace(/[.。]\s*$/, "")}` : ""}. 키를 다시 넣고 「키 저장」을 누르면 키만 보내요.`; // 실제 버튼 이름(ORB-320 5)
 }
 
 /** codex 의 'Windows 샌드박스' 고르기 칸은 Orbit 이 Windows 에서 돌 때만 쓸모 있다(ORB-241). 모르는 OS 면 숨긴다 — 이미 고른 '격리 약함'은 표지로 따로 보인다. */

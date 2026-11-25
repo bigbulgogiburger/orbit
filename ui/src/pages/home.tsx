@@ -1,5 +1,5 @@
 // 홈: 머리글과 거르기 → 지금 일하는 중 → 결정과 막힘 → 세팅 → 에이전트 소식. 프로젝트는 곁칸에 둔다.
-// 결정 자체는 카드를 끝까지 본 화면에서만 한다(본 화면 해시) — 줄은 그 화면으로 데려갈 뿐, 홈에서 바로 답하는 단추는 없다.
+// 결정 자체는 카드를 끝까지 본 화면에서만 한다(본 화면 해시) — 줄은 그 화면으로 데려갈 뿐, 홈에서 바로 답하는 버튼은 없다.
 // 읽는 중·못 읽음을 0·"없어요"로 그리지 않는다(숫자는 자리 표시·"-", 목록은 ListSkeleton·ErrorState).
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useQueryState } from "@/hooks/use-route";
@@ -59,7 +59,7 @@ type FeedItem = {
   steps?: NextStep[];
 };
 
-/** 사유 코드의 다음 길 — 이미 큰 단추(href)로 가는 곳은 빼고. */
+/** 사유 코드의 다음 길 — 이미 큰 버튼(href)으로 가는 곳은 빼고. */
 const stepsOf = (code: string | null, projectId: string | null, href: string | null, estop?: EstopCtx): NextStep[] => liftSteps(nextSteps(code, projectId), estop).filter((x) => x.href !== href);
 
 const DAY = 24 * 3600 * 1000;
@@ -299,9 +299,9 @@ function RowBadge({ item }: { item: FeedItem }) {
 }
 
 /**
- * 피드 한 줄(ORB-363 — 150px 카드에서 목록 줄로). 줄 전체가 그 일을 처리하는 화면으로 가는 링크 하나이고, 줄마다 채운 단추를 두지 않는다.
+ * 피드 한 줄(ORB-363 — 150px 카드에서 목록 줄로). 줄 전체가 그 일을 처리하는 화면으로 가는 링크 하나이고, 줄마다 채운 버튼을 두지 않는다.
  * 앞: 누가 묻는지(오브 20px·사람) · 제목 / 덧붙임: 누가 · 프로젝트 · 왜 지금인지(말줄임 + title) / 오른쪽: 표지 하나 + 원인 코드 + 시각.
- * 줄 안에 누르는 것을 넣지 않는다: 알림 「읽음」은 줄 끝 단추 하나(action), 사유 코드의 다음 길(ORB-291)은 줄 바로 아래 형제 줄.
+ * 줄 안에 누르는 것을 넣지 않는다: 알림 「읽음」은 줄 끝 버튼 하나(action), 사유 코드의 다음 길(ORB-291)은 줄 바로 아래 형제 줄.
  * still·repeat 는 오브 표정 규칙(ORB-266 S024). wrap: 가리면 안 되는 제목(결정·막힘 줄)은 자르지 않고 줄바꿈한다(J6-1).
  */
 function FeedCard({ item, still = false, repeat = false, wrap = false }: { item: FeedItem; still?: boolean; repeat?: boolean; wrap?: boolean }) {
@@ -348,7 +348,7 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
         action={
           canRead || item.run ? (
             <>
-              {/* 실행 번호는 줄 링크 밖 줄 끝 칩(눌러 복사, 전체 값은 title) — 링크 안에 단추를 넣지 않는다 */}
+              {/* 실행 번호는 줄 링크 밖 줄 끝 칩(눌러 복사, 전체 값은 title) — 링크 안에 버튼을 넣지 않는다 */}
               {item.run && <IdChip id={item.run.id} max="6rem" />}
               {canRead && (
                 <ActionButton size="sm" variant="ghost" onAct={() => post(`/api/notifications/${encodeURIComponent(item.notificationId!)}/read`, {})} after={bumpChange}>

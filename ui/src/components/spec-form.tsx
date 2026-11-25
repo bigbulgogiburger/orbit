@@ -56,15 +56,15 @@ export function SpecForm({
   footer?: ReactNode;
   className?: string;
   columns?: 1 | 2;
-  /** 지금 값으로는 보낼 수 없는 이유(ORB-272) — 있으면 제출 단추를 끄고 그 아래 이유 한 줄. */
+  /** 지금 값으로는 보낼 수 없는 이유(ORB-272) — 있으면 제출 버튼을 끄고 그 아래 이유 한 줄. */
   blockWhy?: (v: Readonly<Record<string, string | boolean>>) => string | null;
   /** 서버 거절이 한 칸의 문제면(같은 이름 등) 4초 알림 대신 그 칸 아래 빨간 한 줄로 — 그 칸을 고치면 지운다(ORB-329 16, #273). */
   fieldError?: (err: unknown) => { field: string; text: string } | null;
-  /** 다른 안내가 이미 말한 이유 — blockWhy 가 이 글이면 단추는 끄되 이유 줄을 또 쓰지 않는다(ORB-329 12). */
+  /** 다른 안내가 이미 말한 이유 — blockWhy 가 이 글이면 버튼은 끄되 이유 줄을 또 쓰지 않는다(ORB-329 12). */
   whyShownAbove?: string | null;
-  /** 에이전트 만들기 창에서는 이유를 제출 단추 바로 위에 둔다. */
+  /** 에이전트 만들기 창에서는 이유를 제출 버튼 바로 위에 둔다. */
   whyBeforeSubmit?: boolean;
-  /** 그려지자마자 첫 칸에 초점(만들기 창) - 자료를 읽은 뒤에 양식이 그려지면 창이 '닫기' 단추에 준 초점이 그대로 남았다. */
+  /** 그려지자마자 첫 칸에 초점(만들기 창) - 자료를 읽은 뒤에 양식이 그려지면 창이 '닫기' 버튼에 준 초점이 그대로 남았다. */
   focusFirst?: boolean;
 }) {
   const uid = useId();
@@ -72,7 +72,7 @@ export function SpecForm({
   const init = () => Object.fromEntries(fields.map((f) => [f.name, f.value ?? (f.type === "checkbox" ? false : "")])) as Record<string, string | boolean>;
   const [vals, setVals] = useState<Record<string, string | boolean>>(init);
   const [busy, setBusy] = useState(false);
-  // 같은 순간 두 번 제출(빠른 두 번 클릭·엔터+클릭)을 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
+  // 같은 순간 두 번 제출(빠른 두 번 클릭·엔터+클릭)을 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 버튼을 끈다(ORB-261).
   const pending = useRef(false);
   const pasteRevision = useRef(0);
   const [fieldErr, setFieldErr] = useState<{ field: string; text: string } | null>(null);

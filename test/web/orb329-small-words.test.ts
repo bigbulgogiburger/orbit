@@ -15,7 +15,7 @@ const count = (s: string, needle: string): number => s.split(needle).length - 1;
 
 test("ORB-329 1·2 배포 대상 칸: 「배포 대상 추가」 입구는 칸 머리 하나, 빈 상태 '아직 배포 대상이 없어요'는 한 번", () => {
   const d = read("ui/src/components/deploy.tsx");
-  // 머리에는 owner용 링크와 그 외 역할의 꺼진 단추 중 하나만 보여요.
+  // 머리에는 owner용 링크와 그 외 역할의 꺼진 버튼 중 하나만 보여요.
   assert.match(d, /const addHead=settings&&\(q\.data\.canConfigure\s*\? [^\n]*href=\{deployWizardHref\(projectId\)\}[^\n]*배포 대상 추가[^\n]*\n\s*: [^\n]*disabled[^\n]*배포 대상 추가/);
   assert.doesNotMatch(d, /<summary[^>]*>배포 대상 추가<\/summary>/, "옛 접힘 줄 '▶ 배포 대상 추가'가 남았다");
   assert.equal(count(d, "href={deployWizardHref(projectId)}"), 1);
@@ -77,10 +77,10 @@ test("ORB-329 10·11·13 스킬 만들기: 모델 0 이면 빈 고르기 칸·�
   assert.equal(count(s, "{brainPickText(b)}"), 2);
 });
 
-test("ORB-329 12 에이전트 양식: 모델 안내가 말한 이유를 두 번 그리지 않는다(단추는 그대로 꺼짐)", () => {
+test("ORB-329 12 에이전트 양식: 모델 안내가 말한 이유를 두 번 그리지 않는다(버튼은 그대로 꺼짐)", () => {
   const f = read("ui/src/components/spec-form.tsx");
   assert.match(f, /const whyLine = why !== null && why !== whyShownAbove \? why : null;/);
-  assert.match(f, /disabled=\{busy \|\| why !== null\}/, "이유를 숨기며 단추까지 켰다");
+  assert.match(f, /disabled=\{busy \|\| why !== null\}/, "이유를 숨기며 버튼까지 켰다");
   assert.match(f, /const reason = whyLine !== null && <p[^>]+>\{whyLine\}<\/p>/);
   const dialog = read("ui/src/components/create-dialogs.tsx");
   assert.match(dialog, /whyShownAbove=\{noBrain \? AGENT_NEED_BRAIN : null\}/);
@@ -153,7 +153,7 @@ test("ORB-329 22 옛 탭의 만들기 창: 뼈대만 끝없이 남지 않고 '�
 
 // ── 이슈 댓글(UAT46 사람별·여정·마지막 레인) 덧붙임 3건 ──
 
-test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는 한 번, 켜진 단추 옆이 아니라 빈 상태 글에, 할 수 있는 일만 안내", () => {
+test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는 한 번, 켜진 버튼 옆이 아니라 빈 상태 글에, 할 수 있는 일만 안내", () => {
   const hint = projectsEmptyHint(false, true, WHY_CREATE_SCOPED);
   assert.match(hint, /^저장소 없는 빈 프로젝트는 만들 수 있어요\. /);
   assert.equal(count(hint, WHY_CREATE_SCOPED), 1);
@@ -162,7 +162,7 @@ test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는
   const p = read("ui/src/pages/projects.tsx");
   assert.match(p, /\{projects\.length > 0 && <Why why=\{createWhy\} \/>\}/, "프로젝트가 없는데 머리에도 이유를 쓴다");
   assert.match(p, /hint=\{projectsEmptyHint\(canRepo, canProject, createWhy\)\}/);
-  assert.equal(count(p, "<Why why={createWhy}"), 1, "빈 상태 단추 줄에도 같은 이유가 붙어 있다");
+  assert.equal(count(p, "<Why why={createWhy}"), 1, "빈 상태 버튼 줄에도 같은 이유가 붙어 있다");
 });
 
 test("ORB-329 덧붙임 2 하트비트 '격리 실행 환경 · docker 엔진 확인 전' 줄에 헬스 체크하러 가는 길", () => {

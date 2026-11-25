@@ -99,7 +99,7 @@ test("ORB-263 거절 적용 → '✕ 거절됨'·꺼짐 탭(옛 '제안' 줄도)
   const page = read("ui/src/pages/skills.tsx");
   assert.match(page, /const by = \(st: SkillStatus\) => q\.data\?\.skills\.filter\(\(s\) => skillTabOf\(s\) === st\)/);
   assert.match(page, /\{state === "rejected" && \(/); assert.match(page, /\{REJECTED_NOTE\}/);
-  assert.match(page, /s\.status !== "retired" && state !== "rejected" && \(/, "거절된 옛 제안에 거두기 단추");
+  assert.match(page, /s\.status !== "retired" && state !== "rejected" && \(/, "거절된 옛 제안에 거두기 버튼");
   assert.match(page, /\{badge \? <Tone tone=\{badge\.tone\}/);
 });
 // ── ORB-264 — 만들기 대화: 멈춤 표지·보낸 글 남기기·답한 질문 기록·목록 이름·닫기 확인창 ──

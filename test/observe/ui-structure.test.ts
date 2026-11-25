@@ -75,12 +75,12 @@ test("ORB-270 받은 지문이 확인된 지문과 같으면 다시 확인을 �
   assert.equal(sameFingerprint({ pendingHost: { fingerprint: fp }, hostKey: null }), false);
   assert.equal(sameFingerprint({ pendingHost: null, hostKey: { fingerprint: fp } }), false);
   const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
-  // ORB-367: 같으면 띠가 아니라 한 줄 상태(띠는 막힌 것만) · 다를 때만 확인 단추가 든 띠
+  // ORB-367: 같으면 띠가 아니라 한 줄 상태(띠는 막힌 것만) · 다를 때만 확인 버튼이 든 띠
   assert.match(ui, /const matchingFingerprint = !!s\.pendingHost && sameFingerprint\(s\);/);
   assert.match(ui, /\{matchingFingerprint && \(\s*<p className=\{LINE\}>/);
   assert.match(ui, /받은 지문이 확인된 지문과 같아요/);
   assert.match(ui, /const hostBand = !!s\.pendingHost && !matchingFingerprint;/);
-  assert.match(ui, /\{hostBand && \(\s*<Notice tone="warn">/, "저장 단추는 다를 때만");
+  assert.match(ui, /\{hostBand && \(\s*<Notice tone="warn">/, "저장 버튼은 다를 때만");
 });
 test("ORB-270 칸 이름이 있는 저장 거절은 그 단계·칸으로 - 해요체, 모르는 칸은 맨 아래 그대로", () => {
   const msg = (f: string) => `모니터링 설정 또는 명령의 모양이 허용 목록과 맞지 않아요 - 「${f}」 칸을 확인하세요`;
@@ -99,7 +99,7 @@ test("ORB-270 칸 이름이 있는 저장 거절은 그 단계·칸으로 - 해�
   assert.match(field, /<Field label=\{label\} htmlFor=\{htmlFor\} help=\{help\} error=\{error\} required=\{required\}>/);
   assert.match(field, /fieldAria\(htmlFor, \{ help, error, required \}\)/);
 });
-test("ORB-270 액션 템플릿 목록은 고를 때 보인 이름 · 저장 단추가 꺼진 이유 · 저장 뒤 칸 비움+알림", () => {
+test("ORB-270 액션 템플릿 목록은 고를 때 보인 이름 · 저장 버튼이 꺼진 이유 · 저장 뒤 칸 비움+알림", () => {
   assert.equal(actionLine({ name: "UAT-restart", kind: "systemctl-restart", target: "orbit-e2e-app" }), "UAT-restart: 서비스 재시작 · orbit-e2e-app");
   assert.equal(actionLine({ name: "c", kind: "docker-restart", target: "app" }), "c: 컨테이너 재시작 · app");
   assert.equal(actionLine({ name: "x", kind: "future-kind", target: "t" }), "x: future-kind · t");

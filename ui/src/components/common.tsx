@@ -125,8 +125,8 @@ export function CodeHint({ code, className, title = "원인 코드 - 문의할 �
 }
 
 /**
- * 머리 오른쪽 주 단추 → 같은 화면 안의 양식(id 를 가진 Section)으로 옮겨 첫 칸에 초점(ORB-266).
- * 만들기 주 단추는 늘 머리 오른쪽 하나 — 양식이 본문 오른쪽 칸에 있어도 단추 자리는 같다.
+ * 머리 오른쪽 주 버튼 → 같은 화면 안의 양식(id 를 가진 Section)으로 옮겨 첫 칸에 초점(ORB-266).
+ * 만들기 주 버튼은 늘 머리 오른쪽 하나 — 양식이 본문 오른쪽 칸에 있어도 버튼 자리는 같다.
  */
 export function jumpToForm(id: string): void {
   const el = document.getElementById(id);
@@ -152,7 +152,7 @@ export function PageHeader({
   meta?: ReactNode;
 }) {
   return (
-    // 제목과 주 단추를 나란히 두는 것은 넓은 화면(lg)부터 — 768 처럼 사이드바가 있는 중간 폭에서 거르기 상자들이 부제를 76px 로 누르던 것(ORB-295 S17)
+    // 제목과 주 버튼을 나란히 두는 것은 넓은 화면(lg)부터 — 768 처럼 사이드바가 있는 중간 폭에서 거르기 상자들이 부제를 76px 로 누르던 것(ORB-295 S17)
     <header className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
       <div className="flex min-w-0 items-start gap-4 lg:flex-1">
         {icon}
@@ -176,14 +176,14 @@ export function PageHeader({
             </nav>
           )}
           <h1 className="text-xl font-semibold tracking-[-0.01em] text-balance break-words">{title}</h1>
-          {/* 머리 규칙(ORB-266, ui.md): 제목 → 한 줄 부제 → (있으면) 상태 칩 → 주 단추는 오른쪽 하나 */}
+          {/* 머리 규칙(ORB-266, ui.md): 제목 → 한 줄 부제 → (있으면) 상태 칩 → 주 버튼은 오른쪽 하나 */}
           {description && <p className="mt-1.5 max-w-[72ch] text-sm text-pretty text-muted-foreground">{description}</p>}
           {meta && <div className="mt-2 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">{meta}</div>}
         </div>
       </div>
-      {/* 머리 주 단추는 크기 하나(ORB-295 J-36·Z-23) — 화면마다 size 를 따로 적어 36·32px 가 섞이던 것을 여기서 32px(sm)로 맞춘다 */}
-      {/* 단추 묶음은 폭 상한 안에서 접힌다 — 꺼진 이유 줄(p) 길이만큼 묶음이 넓어져 제목·부제를 5px 로 누르던 것(ORB-325 1, viewer 하트비트).
-          바로 아래 이유 줄은 단추들 아래 오른쪽 한 줄(#316 규칙, 일감 화면 「새 일감」 이유) */}
+      {/* 머리 주 버튼은 크기 하나(ORB-295 J-36·Z-23) — 화면마다 size 를 따로 적어 36·32px 가 섞이던 것을 여기서 32px(sm)로 맞춘다 */}
+      {/* 버튼 묶음은 폭 상한 안에서 접힌다 — 꺼진 이유 줄(p) 길이만큼 묶음이 넓어져 제목·부제를 5px 로 누르던 것(ORB-325 1, viewer 하트비트).
+          바로 아래 이유 줄은 버튼들 아래 오른쪽 한 줄(#316 규칙, 일감 화면 「새 일감」 이유) */}
       {actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:max-w-[min(36rem,60%)] *:data-[slot=button]:h-8 *:data-[slot=button]:gap-1 [&>p]:order-last [&>p]:basis-full [&>p]:text-right">{actions}</div>}
     </header>
   );
@@ -257,8 +257,8 @@ export function EmptyState({ title = "지금은 할 일이 없어요", hint, act
   );
 }
 
-/** 먼저 할 일 단추들(ORB-247) — 만들기 창을 열거나 그 화면으로 간다. before: 창을 닫는 등 누르기 직전에 할 일. */
-/** plus — 만들기 단추(create)에 「+」를 붙인다: 같은 화면의 다른 빈 칸 만들기 단추(「+ 저장소 붙이기」·「+ 일감 만들기」)와 같은 모양(ORB-316 C-11). */
+/** 먼저 할 일 버튼들(ORB-247) — 만들기 창을 열거나 그 화면으로 간다. before: 창을 닫는 등 누르기 직전에 할 일. */
+/** plus — 만들기 버튼(create)에 「+」를 붙인다: 같은 화면의 다른 빈 칸 만들기 버튼(「+ 저장소 붙이기」·「+ 일감 만들기」)과 같은 모양(ORB-316 C-11). */
 export function NeedButtons({ actions, before, size = "sm", plus = false }: { actions: readonly NeedAction[]; before?: () => void; size?: "sm" | "default"; plus?: boolean }) {
   return (
     <>
@@ -285,7 +285,7 @@ export function NeedButtons({ actions, before, size = "sm", plus = false }: { ac
 export function AgentEmpty({ projectId, compact = true, hint, why = null }: { projectId?: string; compact?: boolean; hint?: string; why?: string | null }) {
   const brains = useApi<unknown>("/api/brains");
   const { action, hint: need } = agentAction(brains.error === null ? brains.data : undefined, projectId);
-  // 만들 권한이 없으면(ORB-244) 단추 대신 눈에 보이는 이유 한 줄 — 두뇌 연결 안내도 그 사람의 일이 아니다.
+  // 만들 권한이 없으면(ORB-244) 버튼 대신 눈에 보이는 이유 한 줄 — 두뇌 연결 안내도 그 사람의 일이 아니다.
   return (
     <EmptyState
       compact={compact}
@@ -297,8 +297,8 @@ export function AgentEmpty({ projectId, compact = true, hint, why = null }: { pr
 }
 
 /**
- * 프로젝트가 하나도 없어 칸을 쓸 수 없을 때(ORB-294 Z-26 — SI/SM 고객사 탭 등) — 맨 글 한 줄 대신 먼저 할 일과 만들기 단추.
- * 단추는 그 사람이 할 수 있는 것만, 하나도 없으면 이유 한 줄(ORB-244).
+ * 프로젝트가 하나도 없어 칸을 쓸 수 없을 때(ORB-294 Z-26 — SI/SM 고객사 탭 등) — 맨 글 한 줄 대신 먼저 할 일과 만들기 버튼.
+ * 버튼은 그 사람이 할 수 있는 것만, 하나도 없으면 이유 한 줄(ORB-244).
  */
 export function ProjectNeed() {
   const permit = usePermit();
@@ -317,7 +317,7 @@ export function ProjectNeed() {
   );
 }
 
-/** 고를 것이 없어 칸 대신 보이는 "먼저 ○○ 가 필요해요 + 단추"(ORB-247). */
+/** 고를 것이 없어 칸 대신 보이는 "먼저 ○○ 가 필요해요 + 버튼"(ORB-247). */
 export function NeedBox({ need, before }: { need: Need; before?: () => void }) {
   return (
     <div role="status" className="flex flex-col gap-2.5 rounded-lg bg-warn-soft px-3 py-3 text-[13px] leading-[18px]">
@@ -329,7 +329,7 @@ export function NeedBox({ need, before }: { need: Need; before?: () => void }) {
   );
 }
 
-/** 읽기 오류 — 이유(코드 접두 뗀 글)·작은 코드 표지·막힘 코드의 다음 길, 없는 대상이면 목록으로 가는 단추(back)(ORB-260). */
+/** 읽기 오류 — 이유(코드 접두 뗀 글)·작은 코드 표지·막힘 코드의 다음 길, 없는 대상이면 목록으로 가는 버튼(back)(ORB-260). */
 export function ErrorState({ error, onRetry, back }: { error: Error; onRetry?: () => void; back?: NextStep }) {
   const v = errorView(error);
   return (
@@ -502,14 +502,14 @@ export function ActionButton<T, F = undefined>({
   variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
   size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-sm";
   disabled?: boolean;
-  /** 꺼졌을 때 단추 바로 뒤에 보이는 이유 한 줄(ORB-265) — title(마우스 올림)만으로 두지 않는다. 켜져 있으면 그리지 않는다. */
+  /** 꺼졌을 때 버튼 바로 뒤에 보이는 이유 한 줄(ORB-265) — title(마우스 올림)만으로 두지 않는다. 켜져 있으면 그리지 않는다. */
   disabledReason?: string | null;
   "aria-label"?: string;
   "aria-describedby"?: string;
   title?: string;
   className?: string;
   danger?: boolean;
-  /** 확인창이 "지금은 할 수 없어요" 를 말할 때 — 실행 단추 없이 「닫기」만(ORB-251, J-33). 서버 거절을 일부러 부르지 않는다. */
+  /** 확인창이 "지금은 할 수 없어요" 를 말할 때 — 실행 버튼 없이 「닫기」만(ORB-251, J-33). 서버 거절을 일부러 부르지 않는다. */
   blocked?: boolean;
   busyLabel?: string;
   /** 다른 판정으로 이동해도 내부 요청은 끝까지 처리하고, 진행만 현재 판정에서 보여 준다. */
@@ -517,7 +517,7 @@ export function ActionButton<T, F = undefined>({
   onBusyChange?: (busy: boolean) => void;
 }) {
   installActionInput();
-  // 다른 탭에서 로그인이 바뀐 옛 탭(ORB-245)이면 어떤 실행 단추도 — 이미 열린 확인창의 실행까지 — 끈다(화면 fail-closed, api 도 막는다).
+  // 다른 탭에서 로그인이 바뀐 옛 탭(ORB-245)이면 어떤 실행 버튼도 — 이미 열린 확인창의 실행까지 — 끈다(화면 fail-closed, api 도 막는다).
   const sessionChanged = useStore(sessionChangeStore) !== null;
   const off = disabled === true || sessionChanged;
   const [busy, setBusy] = useState(false);
@@ -538,7 +538,7 @@ export function ActionButton<T, F = undefined>({
   const why = disabled === true && !sessionChanged ? disabledReason : null;
   const description = [ariaDescribedBy, why ? whyId : null, showProgress || result ? `${whyId}-result` : null].filter(Boolean).join(" ") || undefined;
   const returnFocus = useRef<ReturnType<typeof actionFocusReturn> | null>(null);
-  // 같은 순간 두 번 누르기를 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 단추를 끈다(ORB-261).
+  // 같은 순간 두 번 누르기를 그 자리에서 막는다 — busy 는 다시 그린 뒤에야 버튼을 끈다(ORB-261).
   const running = useRef(false);
   useLayoutEffect(() => () => {
     const restore = returnFocus.current;
@@ -657,11 +657,11 @@ export function ActionButton<T, F = undefined>({
 }
 
 /**
- * 칸 안 주 단추 자리 한 규칙(ORB-295 K-50) — 오른쪽 아래. ActionButton 이 단추 뒤에 그리는 이유 줄(p)은 단추 줄 아래 오른쪽 정렬 한 줄
- * (양식 SpecForm·승인 카드 적용 줄과 같은 모양). 주 단추를 맨 오른쪽에 둔다. 단추 사이에 이유 줄이 끼어도 그림에서는 단추들 뒤로 간다.
+ * 칸 안 주 버튼 자리 한 규칙(ORB-295 K-50) — 오른쪽 아래. ActionButton 이 버튼 뒤에 그리는 이유 줄(p)은 버튼 줄 아래 오른쪽 정렬 한 줄
+ * (양식 SpecForm·승인 카드 적용 줄과 같은 모양). 주 버튼을 맨 오른쪽에 둔다. 버튼 사이에 이유 줄이 끼어도 그림에서는 버튼들 뒤로 간다.
  */
 export function FormActions({ children, className }: { children: ReactNode; className?: string }) {
-  // 이유 줄(p)은 order-last 로 모든 단추 뒤 — 꺼진 단추가 둘 이상이어도 단추끼리는 한 줄에 남는다(Codex r1: 「멈추기」 이유가 「보내기」를 다음 줄로 밀었다)
+  // 이유 줄(p)은 order-last 로 모든 버튼 뒤 — 꺼진 버튼이 둘 이상이어도 버튼끼리는 한 줄에 남는다(Codex r1: 「멈추기」 이유가 「보내기」를 다음 줄로 밀었다)
   return <div className={cn("flex flex-wrap items-center justify-end gap-2 [&>p]:order-last [&>p]:basis-full [&>p]:text-right", className)}>{children}</div>;
 }
 
@@ -740,7 +740,7 @@ export function Prose({ text, className }: { text: string; className?: string })
   return <div className={cn("text-sm leading-relaxed whitespace-pre-wrap break-words", className)}>{text}</div>;
 }
 
-/** 꺼진 단추 옆에 눈에 보이는 이유 한 줄(ORB-244) — title(마우스 올림)만으로 두지 않는다. 이유가 없으면 아무것도 그리지 않는다. */
+/** 꺼진 버튼 옆에 눈에 보이는 이유 한 줄(ORB-244) — title(마우스 올림)만으로 두지 않는다. 이유가 없으면 아무것도 그리지 않는다. */
 export function Why({ why, className, id }: { why: string | null | undefined; className?: string; id?: string }) {
   if (!why) return null;
   return <p id={id} className={cn("text-xs text-pretty text-muted-foreground", className)}>{why}</p>;
@@ -748,7 +748,7 @@ export function Why({ why, className, id }: { why: string | null | undefined; cl
 
 /**
  * 긴 글을 세 줄까지만 보이고 끝은 말줄임 — 「전체 보기」로 펼친다(ORB-248, AI 지적). 짧으면 그대로.
- * 글자 수(LONG_TEXT_AT)는 그리기 전 짐작일 뿐 — 그린 뒤 실제로 세 줄을 넘어 잘렸을 때만 단추를 둔다(넓은 화면에서 다 보이는데 붙던 것, ORB-317 S069).
+ * 글자 수(LONG_TEXT_AT)는 그리기 전 짐작일 뿐 — 그린 뒤 실제로 세 줄을 넘어 잘렸을 때만 버튼을 둔다(넓은 화면에서 다 보이는데 붙던 것, ORB-317 S069).
  */
 export const LONG_TEXT_AT = 160;
 export function LongText({ text, className }: { text: string; className?: string }) {
@@ -809,12 +809,12 @@ export function PowerActionButton<T, F = undefined>({
 export const WRAP_TABS =
   "h-auto group-data-horizontal/tabs:h-auto max-w-full flex-wrap justify-start rounded-none [&>[data-slot=tabs-trigger]]:h-8 [&>[data-slot=tabs-trigger]]:flex-none";
 
-/** 알림 띠 - 한 화면에 같은 말의 띠는 하나. 행동이 있으면 action 으로 오른쪽 단추 하나. */
+/** 알림 띠 - 한 화면에 같은 말의 띠는 하나. 행동이 있으면 action 으로 오른쪽 버튼 하나. */
 export function Notice({ tone = "info", children, icon, action }: { tone?: ToneName; children: ReactNode; icon?: ReactNode; action?: ReactNode }) {
   return (
     <div role="status" className={cn("flex min-w-0 flex-wrap items-start gap-2.5 rounded-lg px-3 py-3 text-[13px] leading-[18px]", TONE_CLASS[tone])}>
       {icon && <span className="mt-0.5 shrink-0">{icon}</span>}
-      {/* 색 띠 안의 글 링크는 띠의 글색 + 밑줄 - 브랜드색 링크는 다크 경고 띠 위에서 대비가 모자랐다. 단추 모양 링크(data-slot)는 그대로 둔다 */}
+      {/* 색 띠 안의 글 링크는 띠의 글색 + 밑줄 - 브랜드색 링크는 다크 경고 띠 위에서 대비가 모자랐다. 버튼 모양 링크(data-slot)는 그대로 둔다 */}
       <div className="min-w-0 flex-[1_1_12rem] text-pretty [&_a:not([data-slot])]:font-medium [&_a:not([data-slot])]:text-current [&_a:not([data-slot])]:underline [&_a:not([data-slot])]:underline-offset-2">{children}</div>
       {action && <div className="shrink-0 self-center">{action}</div>}
     </div>
@@ -829,7 +829,7 @@ export function Notice({ tone = "info", children, icon, action }: { tone?: ToneN
  * 목록 묶음 — 테두리 상자 하나 안에서 줄(ListRow)이 선으로 나뉜다.
  * 머리(title·count·action)는 준 것만 그린다. 줄이 없으면 empty 한 줄, empty 도 없으면 아무것도 그리지 않는다
  * (읽는 중에는 ListSkeleton 을 쓴다 - 읽는 중에 "없어요"를 보이지 않는다).
- * collapsed 면 머리만 그린다 - 접은 묶음이 통째로 사라지면 다시 펼 단추도 없어진다. 펼치는 단추는 action 으로 준다(aria-expanded 는 그 단추에).
+ * collapsed 면 머리만 그린다 - 접은 묶음이 통째로 사라지면 다시 펼 버튼도 없어진다. 펼치는 버튼은 action 으로 준다(aria-expanded 는 그 버튼에).
  */
 export function ListGroup({
   title,
@@ -883,8 +883,8 @@ export function ListGroup({
 }
 
 /**
- * 목록 한 줄 — [앞 기호] [제목 · 덧붙임] [오른쪽: 표지 셋까지 · 시각] (+ 줄 끝 단추 하나).
- * href 가 있으면 줄 전체가 링크 하나다. 링크 안에 단추·링크를 또 넣지 않는다 - 줄 안 행동은 action 으로 주면 링크 바깥 형제로 그린다.
+ * 목록 한 줄 — [앞 기호] [제목 · 덧붙임] [오른쪽: 표지 셋까지 · 시각] (+ 줄 끝 버튼 하나).
+ * href 가 있으면 줄 전체가 링크 하나다. 링크 안에 버튼·링크를 또 넣지 않는다 - 줄 안 행동은 action 으로 주면 링크 바깥 형제로 그린다.
  * 덧붙임이 내려가면 제목 시작선에 맞춘다. 오른쪽 묶음과 행동 칸은 첫 줄 높이에 맞춘다. 좁아서 자리가 모자라면 오른쪽 묶음도 줄을 바꾼다.
  * 한 줄 줄은 제목이 먼저다(긴 제목은 덧붙임을 줄인다 - 덧붙임에 바닥 폭을 주면 홈 피드처럼 좁은 칸에서 제목이 더 잘린다). 덧붙임이 칩 여러 개이거나 꼭 보여야 하면 twoLine 으로 둔다.
  * 제목은 한 줄 말줄임(전체 글은 title). 가리면 안 되는 제목은 wrapTitle 로 줄바꿈한다.
@@ -988,7 +988,7 @@ export function ListSkeleton({ rows = 4, className }: { rows?: number; className
 }
 
 /**
- * 지금 상태 줄 — 상세 화면 머리 바로 아래 한 줄: [상태 표지] [지금 무슨 상태이고 왜인지 한 문장] [다음 할 일 단추 하나].
+ * 지금 상태 줄 — 상세 화면 머리 바로 아래 한 줄: [상태 표지] [지금 무슨 상태이고 왜인지 한 문장] [다음 할 일 버튼 하나].
  * 할 일이 없으면 action 없이 문장만. 모르면 "확인 못 함"을 말한다(모름을 '문제 없음'으로 쓰지 않는다).
  * 상태색은 표지에만 - 줄 바탕은 카드색이고, bad·warn 일 때만 그 옅은 바탕.
  */

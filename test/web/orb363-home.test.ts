@@ -160,7 +160,7 @@ test("ORB-376 홈의 모델 목록 구독 하나를 첫 세팅·담당 빈 칸·
   }
 });
 
-test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 하나 - 줄 안에 단추·링크가 없고, href 는 서버가 준 답하는 화면 그대로", () => {
+test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 하나 - 줄 안에 버튼·링크가 없고, href 는 서버가 준 답하는 화면 그대로", () => {
   const items = [att("decide", "#/projects/p/repos/r?head=abc&base=def", "shop-api · 결제 재시도 이슈")];
   const n = home({ dir: { attention: { items, counts: {}, summary: { projects: 1, agents: 1, running: 0 } } } });
   const row = decisionRows(n)[0]!;
@@ -172,9 +172,9 @@ test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 �
   const grab = (v: any): void => { if (Array.isArray(v)) v.forEach(grab); else if (v && typeof v === "object" && "children" in v) { inside.push(v); v.children.forEach(grab); } };
   grab(row.children);
   const pressable = inside.filter((x) => ["a", "button", "Button", "ActionButton", "AgentChip", "IdChip"].includes(x.type));
-  assert.deepEqual(pressable.map((x) => x.type), ["Button", "a"], "asChild 링크 단추 하나만 렌더한다");
+  assert.deepEqual(pressable.map((x) => x.type), ["Button", "a"], "asChild 링크 버튼 하나만 렌더한다");
   assert.equal(pressable[0]?.props.asChild, true);
-  // 홈 소스 어디에도 줄마다 채운 '결정하러 가기' 단추가 없다
+  // 홈 소스 어디에도 줄마다 채운 '결정하러 가기' 버튼이 없다
   assert.doesNotMatch(src("pages/home.tsx"), /variant=\{item\.group === "attention" && item\.filter === "decide" \? "default"/);
 });
 
@@ -208,7 +208,7 @@ test("ORB-363 기다리는 일이 없으면 다음 할 일을 말한다 - 이슈
   assert.equal(withIssues.some((x) => x.type === "SetupDone"), false);
   const fresh = home({ dir: { work: [], workLoaded: true } });
   assert.ok(fresh.some((x) => x.type === "SetupDone"), "에이전트 있음 + 이슈 0 인데 세팅 끝 안내가 없다");
-  assert.equal(fresh.some((x) => x.type === "EmptyState"), false, "세팅 끝 안내와 빈 상태가 같은 주 단추를 두 번 둔다");
+  assert.equal(fresh.some((x) => x.type === "EmptyState"), false, "세팅 끝 안내와 빈 상태가 같은 주 버튼을 두 번 둔다");
   const unread = home({ dir: { work: [], workLoaded: false } });
   assert.equal(unread.some((x) => x.type === "SetupDone"), false, "이슈 목록을 못 읽었는데 '첫 세팅이 끝났어요'");
   assert.doesNotMatch(textOf(unread.find((x) => x.type === "EmptyState")?.props.hint), /이슈가 (하나도 )?없/);
@@ -383,7 +383,7 @@ test("ORB-363 덧붙임 16:55 실행 소식 줄 끝에 실행 번호 칩(복사)
   for (const r of rows) {
     const id = textOf(r.props.title) + textOf(r.props.meta);
     assert.doesNotMatch(id, /run-abc123456789|run-nocost000000/, "실행 번호가 문장 속에 있다");
-    // 칩은 줄 링크 밖(action 자리) - 링크 안에 단추를 넣지 않는다
+    // 칩은 줄 링크 밖(action 자리) - 링크 안에 버튼을 넣지 않는다
     assert.equal(JSON.stringify(r.props.badges ?? null).includes("IdChip"), false);
   }
   const chips = n.filter((x) => x.type === "IdChip").map((x) => x.props.id);

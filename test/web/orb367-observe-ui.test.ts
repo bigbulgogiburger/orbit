@@ -240,7 +240,7 @@ test("ORB-367 못 읽음 띠: 이유 + 다음 길 - 다시 하면 풀리는 실�
   const fix = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...base, status: "unreadable", problem: "못 읽음 - sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)", problemNext: "settings" }] });
   assert.match(fix, /연결 설정을 고쳐 주세요\.[\s\S]*연결 설정 열기/);
   assert.doesNotMatch(fix, /<aside>[\s\S]*지금 다시 읽기[\s\S]*<\/aside>/);
-  // CloudWatch 처럼 SSH 가 아닌 소스는 연결 설정 칸이 없다 - 옛 행처럼 settings·connection 이 붙어 와도 열 곳 없는 단추·SSH 용 글을 보이지 않고 다시 읽기만(review2 O1-1).
+  // CloudWatch 처럼 SSH 가 아닌 소스는 연결 설정 칸이 없다 - 옛 행처럼 settings·connection 이 붙어 와도 열 곳 없는 버튼·SSH 용 글을 보이지 않고 다시 읽기만(review2 O1-1).
   const cloud = { ...base, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/app", pattern: "", auth: { kind: "default" } } };
   for (const problemNext of ["settings", "connection"]) {
     const html = render("pages/observe.tsx", "ObservePage", {}, { sources: [{ ...cloud, status: "unreadable", problem: "못 읽음 - 연결·권한·명령·출력 상한을 확인하세요 (종료 코드 254)", problemNext }] });

@@ -15,7 +15,7 @@ export class ApiError extends Error {
     // 배포 오류 코드는 여기서 한 번에 번역한다(토스트·ErrorState·카드 적용 오류가 모두 지난다). code 필드는 그대로.
     // 남은 "<코드>: <이유>" 의 코드는 화면 글에서 뗀다(ORB-260) — 원문은 raw 에.
     super(err?.message !== undefined ? splitCode(deployErrorText(err.message)).text : `요청 실패(${status})`);
-    // 코드만 온 글("ESTOP" — 배포 입장 거절)도 막힘 코드로 친다. 아니면 다음 길(하트비트) 단추가 빠진다(ORB-314 재확인 9·10).
+    // 코드만 온 글("ESTOP" — 배포 입장 거절)도 막힘 코드로 친다. 아니면 다음 길(하트비트) 버튼이 빠진다(ORB-314 재확인 9·10).
     this.hint = err?.message !== undefined ? (splitCode(err.message).code ?? (/^[A-Z][A-Z0-9_]{2,59}$/.test(err.message) ? err.message : null)) : null;
     this.raw = err?.message ?? "";
     this.status = status;
@@ -45,7 +45,7 @@ export const recheckSession = () => onSessionChanged();
 let mutationBlock: () => string | null = () => null;
 /**
  * 바꾸는 요청을 보내기 전에 막을 이유(묶음 1) — main.tsx 가 "다른 탭에서 로그인이 바뀌었으면 막는다" 로 정한다.
- * 화면 단추 하나하나가 놓쳐도(이미 열린 확인창·서버 권한 값으로 켠 단추) 옛 탭의 바꾸는 요청은 여기서 보내지 않는다. 읽기는 막지 않는다.
+ * 화면 버튼 하나하나가 놓쳐도(이미 열린 확인창·서버 권한 값으로 켠 버튼) 옛 탭의 바꾸는 요청은 여기서 보내지 않는다. 읽기는 막지 않는다.
  */
 export const setMutationBlock = (f: () => string | null) => {
   mutationBlock = f;

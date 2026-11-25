@@ -1,5 +1,5 @@
-// 창을 닫으면 초점을 연 단추로(ORB-267) — 만들기 창·⌘K 명령창. 확인창은 ActionButton 이 따로 한다.
-// 메뉴 항목에서 연 창은 닫힐 때 그 항목이 이미 없다 — 그 메뉴를 연 단추(트리거)를 기억한다.
+// 창을 닫으면 초점을 연 버튼으로(ORB-267) — 만들기 창·⌘K 명령창. 확인창은 ActionButton 이 따로 한다.
+// 메뉴 항목에서 연 창은 닫힐 때 그 항목이 이미 없다 — 그 메뉴를 연 버튼(트리거)을 기억한다.
 
 type El = { closest(sel: string): unknown; focus(o?: { preventScroll?: boolean }): void; isConnected: boolean };
 type Doc = { activeElement: unknown; body: unknown; querySelector(sel: string): unknown };

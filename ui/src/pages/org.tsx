@@ -103,7 +103,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
         description="에이전트를 만들고 보고 대상을 정해요."
         actions={
           agentWhy === null ? (
-            // 두뇌가 없으면 홈 첫 세팅 ④처럼 꺼 둔다(ORB-294 B-30) — 이유는 아래 빈 상태가 단추와 함께 말하고, 빈 상태가 없을 때만 여기 한 줄.
+            // 두뇌가 없으면 홈 첫 세팅 ④처럼 꺼 둔다(ORB-294 B-30) — 이유는 아래 빈 상태가 버튼과 함께 말하고, 빈 상태가 없을 때만 여기 한 줄.
             <>
               <Button className="rounded-md" disabled={noBrain} title={noBrain ? AGENT_NEED_BRAIN : undefined} onClick={() => openCreate("agent", presetProject ? { projectId: presetProject } : undefined)}>
                 <Plus /> 에이전트 만들기
@@ -126,7 +126,7 @@ export function OrgPage({ presetProject }: { presetProject: string }) {
       {roots.length > 0 && <details open={orbitOpen} onToggle={(e) => setOrbitOpen(e.currentTarget.open)} className="min-w-0"><summary className="cursor-pointer text-xs text-muted-foreground">에이전트 궤도</summary><div className="flex max-h-[200px] justify-center overflow-hidden"><OrbitHero me="나" agents={dir.agents.filter((a) => a.status !== "retired")} moodOf={dir.moodOf} size={180} /></div></details>}
       {roots.length === 0 ? (
         <div className="surface">
-          {/* 만들 수 없는 이유는 머리(PageHeader)에 이미 있다 — 빈 상태에는 단추만 숨긴다(빈 이유 "" 는 그리지 않음) */}
+          {/* 만들 수 없는 이유는 머리(PageHeader)에 이미 있다 — 빈 상태에는 버튼만 숨긴다(빈 이유 "" 는 그리지 않음) */}
           <AgentEmpty compact={false} why={agentWhy === null ? null : ""} hint="담당 에이전트를 만들면 프로젝트 주위를 돌며 대신 지켜봐요." />
         </div>
       ) : (
@@ -193,7 +193,7 @@ export function AgentPage({ id }: { id: string }) {
   const message = reading ? "지금 상태를 가져오고 있어요." : unknown ? "지금 무엇을 하는지 확인하지 못했어요."
     : a.status === "retired" ? RETIRED_NOTE
     : a.status === "paused" ? "멈춰 있어요. 다시 시작하면 일을 맡을 수 있어요."
-    // 사유는 속성에, 푸는 단추는 머리에(관리하는 사람만) 있다.
+    // 사유는 속성에, 푸는 버튼은 머리에(관리하는 사람만) 있다.
     : a.holds.length > 0 ? q.data.canManageLook ? "멈춤 사유가 있어 새 일을 시작하지 않아요. 속성에서 사유를 보고 '멈춤 풀기'를 누를 수 있어요." : `멈춤 사유가 있어 새 일을 시작하지 않아요. 속성에서 사유를 보고 ${a.projectId === null ? "전체 owner" : "이 프로젝트를 관리하는 사람"}에게 풀어 달라고 부탁해 주세요.`
     : running?.kind === "delegate" ? delegateStage(running)
     : running ? ((t: string) => `${t}${josa(t, "을", "를")} 하는 중이에요.`)(runningWork?.title ?? "맡은 일")
@@ -674,7 +674,7 @@ function OrbLookEditor({ agent, canManage, retired, refresh }: { agent: Agent; c
         <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-md border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
         <div className="flex flex-wrap gap-2">{LOOK_EXAMPLES.map(example => <Button key={example} variant="outline" size="sm" disabled={busy} className="h-auto max-w-full whitespace-normal text-left" onClick={() => changePrompt(example)}>{example}</Button>)}</div>
         <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">모델 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className={`block w-full ${SELECT_CLASS}`}><option value="" disabled={defaultBlocked}>에이전트 모델 ({agent.brain}){defaultBlocked ? " (쓸 수 없는 종류)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canChatWithoutTools(b) ? " (쓸 수 없는 종류)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canChatWithoutTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">모델 목록을 읽지 못했어요. 에이전트 모델을 확인하거나 다시 읽어 주세요.</p>}</div>
-        {/* 「모델에게 위임」은 맨 오른쪽, 꺼진 단추의 이유는 단추 줄 아래 오른쪽 한 줄(ORB-316 K-50 · ORB-294 S43). */}
+        {/* 「모델에게 위임」은 맨 오른쪽, 꺼진 버튼의 이유는 버튼 줄 아래 오른쪽 한 줄(ORB-316 K-50 · ORB-294 S43). */}
         <FormActions><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button><Button variant="secondary" disabled={busy || !proposal} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("apply")}>적용</Button><Button variant="outline" disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 위임" : "모델에게 위임"}</Button>
           <Why id="orb-why" why={idleWhy} /></FormActions>
       </>}

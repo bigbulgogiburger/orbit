@@ -64,7 +64,7 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
   // 막힌 일감이 있으면 처음부터 펼쳐 둔다 — 목표에서 막힌 일감까지 한 번에(ORB-257)
   const [open, setOpen] = useState(g.blocked > 0);
   const detailId = `goal-${g.id}-detail`;
-  // 줄은 누르지 않는 줄, '아래에 목표 추가'와 펼치기 단추는 줄 밖 형제(summary 안에 단추를 겹쳐 넣지 않는다). 펼친 안은 펼쳤을 때만 그려 서버에 묻는다.
+  // 줄은 누르지 않는 줄, '아래에 목표 추가'와 펼치기 버튼은 줄 밖 형제(summary 안에 버튼을 겹쳐 넣지 않는다). 펼친 안은 펼쳤을 때만 그려 서버에 묻는다.
   return (
     <div className={cn(depth > 0 && "border-l border-border pl-3")}>
       <ListRow twoLine title={g.title} icon={g.status === "done" ? <Check className="size-4" /> : <Target className="size-4" />}
@@ -79,7 +79,7 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
         } />
       {open && <div id={detailId} className="space-y-3 border-t border-border p-3">
             {g.body && <p className="text-sm break-words">{g.body}</p>}
-            {/* 숫자(이슈 n/m · 막힘 · %)는 머리 줄에 이미 있다 - 여기는 그 목록으로 가는 길과 끝내기 단추를 한 줄에(같은 숫자 줄이 두 번이었고 단추가 혼자 떠 있었다) */}
+            {/* 숫자(이슈 n/m · 막힘 · %)는 머리 줄에 이미 있다 - 여기는 그 목록으로 가는 길과 끝내기 버튼을 한 줄에(같은 숫자 줄이 두 번이었고 버튼이 혼자 떠 있었다) */}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs">
               <a href={workListHref({ goalId: g.id })} className="inline-flex min-h-6 min-w-6 items-center font-medium text-primary hover:underline" title="이 목표(하위 목표 포함)의 이슈 목록">
                 이슈 목록 보기

@@ -66,7 +66,7 @@ export function probeResult(r: ProbeReply, now = Date.now()): { text: string; to
   if (r.status === "stopped") return { text: r.problem === null ? STOPPED_TEXT : storedProblemText(r.problem), tone: "warn" };
   // #427 지문 바뀜은 아래 띠가 이유와 다음 길을 말한다 - 결과 줄은 같은 글을 되풀이하지 않는다
   if (r.status === "unreadable" && r.problemNext === "host-changed") return { text: "못 읽음 - 서버 지문이 확인한 값과 달라요. 아래 안내를 봐 주세요", tone: "warn" };
-  // 코드 접두는 떼고, 예산·멈춤이면 풀러 가는 단추(ORB-314 H-17)
+  // 코드 접두는 떼고, 예산·멈춤이면 풀러 가는 버튼(ORB-314 H-17)
   return heldToast(r.problem ?? "이유를 알 수 없어요", "연결을 확인하지 못했어요", " - ");
 }
 
@@ -98,7 +98,7 @@ export function diagnoseToast(d: DiagnoseReply): { text: string; tone: "ok" | "w
   return { text: `진단: ${DIAG_STATE[d.status]?.text ?? "상태를 알 수 없어요"}`, tone: d.status === "failed" ? "bad" : "warn" };
 }
 
-/** 관측 원천 카드의 진단 시작 방식 한 줄(ORB-300) — 만들 때 고른 「리드가 진단 시작」과 같은 말. 값을 모르면 사람 단추 쪽(자동이라 말하지 않는다). */
+/** 관측 원천 카드의 진단 시작 방식 한 줄(ORB-300) — 만들 때 고른 「리드가 진단 시작」과 같은 말. 값을 모르면 사람 버튼 쪽(자동이라 말하지 않는다). */
 export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
   return autoDiagnose === true
     ? "진단은 새 에러를 볼 때 저절로 시작해요. 무인 실행 조건이 있어야 돌아요."

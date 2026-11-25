@@ -21,7 +21,7 @@ export function sessionChangeText(c: SessionChange): string {
   return `${head} - 이 탭은 옛 로그인이라 바꾸는 일이 막혀요. 「새로 고침」을 누르면 새 로그인으로 다시 열려요(적던 글은 먼저 옮겨 두세요).`;
 }
 
-/** 띠가 뜬 동안 꺼진 단추·막힌 요청의 이유(묶음 1 — 옛 탭에서는 바꾸는 일을 화면도 모두 막는다). */
+/** 띠가 뜬 동안 꺼진 버튼·막힌 요청의 이유(묶음 1 — 옛 탭에서는 바꾸는 일을 화면도 모두 막는다). */
 export const SESSION_CHANGED_REASON = "다른 탭에서 로그인이 바뀌었어요 - 새로 고침해 주세요";
 
 /**

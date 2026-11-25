@@ -54,7 +54,7 @@ test("ORB-314 H-17 모니터링 소스 - 예산으로 막히면 표지는 '멈�
   assert.match(page, /<CodeHint code=\{pr\.code\} \/>/);
 });
 
-test("ORB-314 H-17 「연결·읽기 확인」 알림 - 코드 접두 없음 + 「예산 보기」 단추", () => {
+test("ORB-314 H-17 「연결·읽기 확인」 알림 - 코드 접두 없음 + 「예산 보기」 버튼", () => {
   const t = probeResult({ status: "unreadable", problem: HARD });
   assert.equal(t.tone, "warn");
   assert.equal(t.text, "연결을 확인하지 못했어요 - 예산 한도에 닿아 멈춰 있어요(전체 실행 횟수 하루(UTC)) - 승인 카드로 한도를 올리고 재개하세요");

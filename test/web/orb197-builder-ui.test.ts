@@ -55,7 +55,7 @@ test("ORB-218/342-ui 되묻기 모델이 없으면 위쪽 양식 탭으로 이�
   assert.ok(none.length > 0, "모델 없음 분기를 찾지 못했다");
   const notice = none.indexOf("{NO_TOOL_GUARANTEE}");
   assert.ok(notice >= 0);
-  assert.equal((b.match(/\{FORM_INSTEAD\}/g) ?? []).length, 0, "위쪽 탭과 겹치는 직접 양식 단추가 있다");
+  assert.equal((b.match(/\{FORM_INSTEAD\}/g) ?? []).length, 0, "위쪽 탭과 겹치는 직접 양식 버튼이 있다");
   assert.match(ui("components/create-dialogs.tsx"), /m === "describe" \? "설명해서 만들기" : "양식으로 직접"/);
   assert.match(none, /<Notice tone="info">\{NO_TOOL_GUARANTEE\}<\/Notice>/);
   assert.equal(/tone="warn"/.test(none), false, "모델 없음 안내가 경고 톤이다");

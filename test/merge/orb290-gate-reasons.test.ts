@@ -97,7 +97,7 @@ test("ORB-290 S33·C-15 - no English code inside gate sentences, chips carry a s
   assert.equal(headerPrimary("PASS", "STALE"), "review");
   assert.equal(headerPrimary("PASS", "NO_FINDINGS"), null);
   const repo = ui("pages/repo.tsx");
-  // 합칠 것이 없으면 주 행동을 권하지 않고, 필요한 검사는 상태 줄의 채운 단추 하나로 실행한다.
+  // 합칠 것이 없으면 주 행동을 권하지 않고, 필요한 검사는 상태 줄의 채운 버튼 하나로 실행한다.
   assert.match(repo, /!nothingHere && main === "check" \? checkButton\(false, true\)/);
   assert.match(repo, /!nothingHere && main === "review" \? reviewButton\(false, true\)/);
   assert.match(repo, /variant=\{primary \? "default" : "outline"\}/);

@@ -115,7 +115,7 @@ test("ORB-273 대상 확인 성패는 기록과 새로 읽기 신호에 남고, 
 
 test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 - 문장 + 자격이면 고칠 칸 · 모르는 코드도 한국어", async () => {
   const d = ui("components/deploy.tsx");
-  // 확인 실패 뒤에도 목록을 다시 읽는다 — 대상 확인 단추·'이대로 다시 확인' 둘 다(Codex r1 MAJOR)
+  // 확인 실패 뒤에도 목록을 다시 읽는다 — 대상 확인 버튼·'이대로 다시 확인' 둘 다(Codex r1 MAJOR)
   assert.match(d, /catch\(e\)\{setChecks\(checksOf\(e\)\);reload\(\);throw e;\}/);
   assert.match(d, /catch\(e\)\{cardError\(e\);reload\(\);\}finally\{pending\.current=false;setBusy\(false\);\}/);
   assert.match(d, /const cardError=\(e:unknown\)=>\{setError\(e instanceof Error\?e\.message:/);

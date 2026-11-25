@@ -151,7 +151,7 @@ test("ORB-208-refresh 머지 게이트의 다시 확인 안내와 마지막으�
   const s = ui("components/merge-gate.tsx");
   assert.match(s, /\{gate\.refreshing && \(/);
   assert.match(s, /다시 확인 중…/);
-  assert.match(s, /disabled=\{!mergeReady\}/, "merge 단추가 판정에 연동되지 않았다");
+  assert.match(s, /disabled=\{!mergeReady\}/, "merge 버튼이 판정에 연동되지 않았다");
   assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, false, settling\)/);
 });
 

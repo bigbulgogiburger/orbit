@@ -141,7 +141,7 @@ test("reject: 카드 뒤 이슈 version·담당·모델·모델 프로필·기�
     await pick(w);
     const a = answer(w, startCards(w)[0] as Approval);
     change(w);
-    // ORB-289 E-22: 적용을 누르기 전, 카드를 다시 읽기만 해도 낡음으로 만료된다(답 단추가 남지 않게). 적용은 그 이유로 거절 — 효력 없음은 그대로.
+    // ORB-289 E-22: 적용을 누르기 전, 카드를 다시 읽기만 해도 낡음으로 만료된다(답 버튼이 남지 않게). 적용은 그 이유로 거절 — 효력 없음은 그대로.
     assert.equal(getApproval(w.app, a.id).status, "expired", `${what}: 열었는데 아직 답할 수 있게 보인다`);
     assert.throws(() => applyApproval(w.app, a.id, `person:${w.owner.id}`), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT" && /적용할 수 없는 상태예요\(expired\)/.test(e.message) && why.test(e.message), what);
     assert.equal(getApproval(w.app, a.id).status, "expired", what);

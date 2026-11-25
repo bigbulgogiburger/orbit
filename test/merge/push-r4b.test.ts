@@ -80,7 +80,7 @@ test("ORB-199-R4b 화면·CLI: 거절 코드를 따로 옮기지 않고 서버 �
   const cli = readFileSync(new URL("../../src/cli/merge.ts", import.meta.url), "utf8");
   // push 버튼은 ActionButton — 실패하면 오류 글(e.message = "코드: 사유")을 토스트로 그대로 보인다.
   assert.match(box.slice(box.indexOf("function PushBox")), /<ActionButton/);
-  // ORB-256·292: 알림에 다음 길 단추가 더 붙을 뿐 — 글은 여전히 e.message 그대로(공통 failToast)
+  // ORB-256·292: 알림에 다음 길 버튼이 더 붙을 뿐 — 글은 여전히 e.message 그대로(공통 failToast)
   assert.match(common, /failToast\(e\);/);
   assert.match(readFileSync(new URL("../../ui/src/lib/store.ts", import.meta.url), "utf8"), /toast\(e instanceof Error \? e\.message : String\(e\), "bad", action\);/);
   // 미리 보기 거절은 서버 reason 그대로, CLI 는 "거절됨(코드): 글"·"[거절] 코드: 이유" 그대로.

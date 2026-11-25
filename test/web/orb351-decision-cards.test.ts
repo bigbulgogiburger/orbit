@@ -282,7 +282,7 @@ test("ORB-351 자동 발급 실패: 꺼진 승인 곁에 이유와 수동 새 �
   await Promise.resolve();
   const tree = view.render(); view.effects();
   const recovery = nodes(tree).find((n) => n.props["data-testid"] === "card-answer-recovery");
-  assert.ok(recovery, "승인 단추 곁에 복구 안내가 없다");
+  assert.ok(recovery, "승인 버튼 곁에 복구 안내가 없다");
   assert.match(nodes(recovery).find((n) => n.type === "Why")?.props.why ?? "", /새 카드.*자동.*못/);
   assert.match(textOf(recovery), /새 카드 받기/);
   assert.match(choices(tree)?.disabledReason, /바뀌/);

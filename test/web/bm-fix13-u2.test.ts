@@ -93,7 +93,7 @@ function screen(file: string, exported: string, props: object, useApi: (path: st
 const hostProps = { trackerId: "tr-1", projectId: "prj-1", kind: "github", onChange() {} };
 const change = { id: "hc-1", display: "#7", title: "로그 점검", state: "open", status: "ok", evidence: [], bound: null };
 
-test("OFC2 바깥 변경을 다시 읽지 못해도 받은 줄과 줄 단추를 유지하고 위에 다시 읽기를 표시한다", () => {
+test("OFC2 바깥 변경을 다시 읽지 못해도 받은 줄과 줄 버튼을 유지하고 위에 다시 읽기를 표시한다", () => {
   let reloaded = 0;
   const reload = () => { reloaded++; };
   const components = screen("components/host-changes.tsx", "HostChanges", hostProps, () => ({ data: { changes: [change] }, error: new Error("읽기 실패"), reload }));

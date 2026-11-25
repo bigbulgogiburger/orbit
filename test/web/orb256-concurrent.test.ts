@@ -71,7 +71,7 @@ test("ORB-256 두 탭 지침 ② 탭2 가 고치는 중에 탭1 이 저장 - 덮
   t = h.render("탭1 두 번째 저장");
   assert.equal(h.area(t).props.value, "탭2 가 쓰는 중", "쓰던 글을 남의 글로 덮었다");
   const btn = h.reload(t);
-  assert.ok(btn, "「새로 읽기」 단추가 없다");
+  assert.ok(btn, "「새로 읽기」 버튼이 없다");
   assert.ok(text(nodes(t).find((n) => n.type === "Notice")).includes(concurrent.CONFLICT_NOTICE), "무엇을 누르면 어떻게 되는지 안내가 없다");
   assert.equal(h.save(t).props.disabled, true, "충돌 중인데 저장이 켜져 있다(남의 글을 덮어쓴다)");
   btn!.props.onClick();
@@ -86,7 +86,7 @@ test("ORB-256 두 탭 지침 ② 탭2 가 고치는 중에 탭1 이 저장 - 덮
   assert.equal(h.area(t).props.value, "이제 내 글");
 });
 
-test("ORB-256 버전 충돌 409 알림에는 「새로 읽기」 - 모든 실행 단추 공통, 누르면 화면의 읽기를 다시(ORB-292: HOLD 409 는 새로 읽기 아님)", () => {
+test("ORB-256 버전 충돌 409 알림에는 「새로 읽기」 - 모든 실행 버튼 공통, 누르면 화면의 읽기를 다시(ORB-292: HOLD 409 는 새로 읽기 아님)", () => {
   assert.equal(concurrent.isConflictError({ status: 409, code: "HOLD" }), true);
   assert.equal(concurrent.isConflictError({ status: 400, code: "CONFLICT" }), true);
   assert.equal(concurrent.isConflictError({ status: 403, code: "FORBIDDEN" }), false);
@@ -98,12 +98,12 @@ test("ORB-256 버전 충돌 409 알림에는 「새로 읽기」 - 모든 실행
   const common = ui("components/common.tsx");
   assert.match(common, /failToast\(e\);/);
   assert.match(ui("lib/store.ts"), /next\.kind === "reload" \? \{ label: RELOAD_LABEL, run: bumpChange \}/);
-  // 알림이 단추를 그린다(있을 때만)
+  // 알림이 버튼을 그린다(있을 때만)
   const store = ui("lib/store.ts");
   assert.match(store, /export function toast\(text: string, tone: Tone = "info", action\?: ToastAction\)/);
   assert.match(ui("components/toaster.tsx"), /t\.action\?\.run\(\);\n\s+dismissToast\(t\.id\);/);
   // 지침 저장처럼 오류 글을 바꿔 다시 던지는 곳도 코드를 남긴다
-  assert.doesNotMatch(clarify.CONFLICT_TEXT, /새로 읽기/, "알림 글과 단추가 '새로 읽기'를 두 번 말한다");
+  assert.doesNotMatch(clarify.CONFLICT_TEXT, /새로 읽기/, "알림 글과 버튼이 '새로 읽기'를 두 번 말한다");
   assert.match(ui("pages/org.tsx"), /throw Object\.assign\(new Error\(instructionsErrorText\(e\)\), \{ code: \(e as \{ code\?: unknown \} \| null\)\?\.code \}\);/);
 });
 
@@ -144,7 +144,7 @@ test("ORB-256 다른 곳에서 먼저 답한 승인 카드 - 열려 있던 같�
   assert.match(ui("lib/one-act-card.ts"), /onReceipt\?\.\(true\);[\s\S]*\/answer[\s\S]*finally \{ onReceipt\?\.\(false, ok\); \}/);
 });
 
-test("ORB-256 고르던 배포 대상이 다른 곳에서 꺼지면 단추가 이유 없이 꺼지지 않게 한 줄", () => {
+test("ORB-256 고르던 배포 대상이 다른 곳에서 꺼지면 버튼이 이유 없이 꺼지지 않게 한 줄", () => {
   const all = [{ id: "t1", name: "운영" }, { id: "t2", name: "검증" }];
   assert.equal(concurrent.lostTargetName(all, [{ id: "t2" }], "t1"), "운영");
   assert.equal(concurrent.lostTargetName(all, [{ id: "t1" }, { id: "t2" }], "t1"), null);

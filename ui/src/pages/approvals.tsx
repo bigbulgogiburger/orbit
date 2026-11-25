@@ -115,7 +115,7 @@ export function ApprovalPage({ id }: { id: string }) {
   // 끝난(만료·대체) 카드면 같은 카드의 열린 새 판을 찾아 그리로 가는 길을 보인다(ORB-289).
   const ended = q.data?.status === "expired" || q.data?.status === "superseded";
   const live = useApi<{ approvals: Approval[] }>(ended ? "/api/approvals?status=open&status=answered" : null);
-  // 다른 곳(다른 탭·사람)에서 먼저 답하면 열려 있던 답 단추·확인창이 말없이 사라진다 — 알림 한 줄(ORB-256 E-10). 내가 보낸 답은 알리지 않는다.
+  // 다른 곳(다른 탭·사람)에서 먼저 답하면 열려 있던 답 버튼·확인창이 말없이 사라진다 — 알림 한 줄(ORB-256 E-10). 내가 보낸 답은 알리지 않는다.
   const watch = useRef<AnswerWatch>(WATCH0);
   const mark: ApprovalMark | null = q.data ? { id: q.data.id, version: q.data.version, status: q.data.status } : null;
   useEffect(() => {
@@ -234,8 +234,8 @@ import { DeployApproval, DeployResultBadge, DeploymentStatus } from "@/component
 import { josa } from "@/lib/plain";
 
 /**
- * 서버 행동 카드의 실행(ORB-250) — 실행 기록이 있으면 상태 표지·결과·실행 기록 링크를 보이고 단추 대신 "이미 한 번 실행했어요".
- * 기록을 아직 못 읽었으면 단추를 켜지 않는다(이미 실행한 카드를 다시 누르게 하지 않게).
+ * 서버 행동 카드의 실행(ORB-250) — 실행 기록이 있으면 상태 표지·결과·실행 기록 링크를 보이고 버튼 대신 "이미 한 번 실행했어요".
+ * 기록을 아직 못 읽었으면 버튼을 켜지 않는다(이미 실행한 카드를 다시 누르게 하지 않게).
  */
 function ObserveRun({ a, exec, failed, refresh, deciding, why }: { a: Approval; exec: ObserveExecution | null | undefined; failed: boolean; refresh: () => void; deciding: boolean; why: string | null }) {
   const { reason: budgetReason, retry } = useObserveExecutionBlock(a, exec === null && a.status === "applied" && a.answer === "approve" && !deciding && why === null);

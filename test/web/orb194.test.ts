@@ -144,7 +144,7 @@ test("ORB-194-C: 기록이 없거나 모르거나 판정이 어긋나면 지금�
   assert.equal(merge.mergedStateOf(undefined), null);
 });
 
-test("ORB-194-C: 합친 상태에서도 merge 단추는 꺼져 있고, 판정 값은 그대로 보류다", () => {
+test("ORB-194-C: 합친 상태에서도 merge 버튼은 꺼져 있고, 판정 값은 그대로 보류다", () => {
   const g = gate({ mergedRecord: record });
   assert.equal(merge.canMerge(g), false);
   assert.equal(g.verdict, "HOLD");
@@ -160,7 +160,7 @@ test("ORB-194-C: 칸 맨 위는 합친 상태를 먼저 보이고(merge commit·
   // 병합 기록이 있으면 접고, 합칠 것이 없는 변경(기록 없음)도 접는다(ORB-318) — 그 밖에는 그대로 펼친다
   assert.match(s, /\{merged \? \(\s*<details(?![^>]*\bopen\b)[^>]*>\s*<summary[^>]*>[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*\) : nothing \? \([\s\S]*?<details(?![^>]*\bopen\b)[^>]*data-testid="nothing-to-merge"[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*<\/>\s*\) : \(\s*warnings\s*\)\}/);
   assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, false, settling\);/);
-  assert.match(s, /disabled=\{!mergeReady\}/, "merge 단추가 현재 판정에 연결된다");
+  assert.match(s, /disabled=\{!mergeReady\}/, "merge 버튼이 현재 판정에 연결된다");
   const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(s)?.[1] ?? "";
   assert.match(summary, /합친 뒤에 남은 안내/);
 });

@@ -1,7 +1,7 @@
 // 토스트 — 직접 만든 작은 알림(런타임에 스타일 태그를 꽂는 라이브러리는 CSP 에 막힌다).
-// 알림은 아래 단추의 클릭을 막지 않는다(UAT: 오른쪽 아래 상자가 루틴의 "켜기"를 4초쯤 덮어 클릭이 헛돌았다):
-// 상자 본문은 클릭이 그대로 통과하고(pointer-events-none) 닫기 단추만 클릭을 받는다. 본문이 포인터를 못 받으니
-// 창의 pointermove 로 포인터가 상자 위에 왔는지 보고, 위에 있으면 상자를 흐리게 해 아래 단추가 보이게 한다(닫기 단추 위에서는 그대로).
+// 알림은 아래 버튼의 클릭을 막지 않는다(UAT: 오른쪽 아래 상자가 루틴의 "켜기"를 4초쯤 덮어 클릭이 헛돌았다):
+// 상자 본문은 클릭이 그대로 통과하고(pointer-events-none) 닫기 버튼만 클릭을 받는다. 본문이 포인터를 못 받으니
+// 창의 pointermove 로 포인터가 상자 위에 왔는지 보고, 위에 있으면 상자를 흐리게 해 아래 버튼이 보이게 한다(닫기 버튼 위에서는 그대로).
 import { useEffect, useRef, useState } from "react";
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X } from "lucide-react";
 import { cn } from "cn";

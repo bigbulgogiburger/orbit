@@ -77,7 +77,7 @@ test("r1 J7-1: '새로 만들기'에서 배포를 시작할 수 있다(⌘K 와 
   assert.match(top, /\{p\.name\} 배포/);
 });
 
-test("r1 J4-2·J7-2: 실행 단추 뒤 초점을 돌릴 때 복사 칩을 건너뛴다(풍선이 저절로 열려 옆 줄을 가렸다)", () => {
+test("r1 J4-2·J7-2: 실행 버튼 뒤 초점을 돌릴 때 복사 칩을 건너뛴다(풍선이 저절로 열려 옆 줄을 가렸다)", () => {
   const common = read("ui/src/components/common.tsx");
   assert.match(common, /aria-label=\{`\$\{id\} 복사`\}\n\s*title=\{id\}\n\s*data-copy-chip=""/);
   assert.match(common, /querySelectorAll<HTMLButtonElement>\("button"\)\) if \(candidate\.getAttribute\("data-copy-chip"\) === null && focus\(candidate\)\) return;/);

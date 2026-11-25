@@ -179,7 +179,7 @@ export const APPROVAL_KIND: Record<string, string> = {
   "brain-permission": "권한 넓히기",
 };
 export const approvalKindText = (kind: string): string => APPROVAL_KIND[kind] ?? "다른 종류 카드";
-/** 권한이 없어 막힌 단추의 이유. 서버 403 은 그대로다 — 이것은 보이는 모양일 뿐이다. */
+/** 권한이 없어 막힌 버튼의 이유. 서버 403 은 그대로다 — 이것은 보이는 모양일 뿐이다. */
 export const VIEW_ONLY_REASON = "보기만 할 수 있는 계정이라 누를 수 없어요";
 export const SEVERITY: Record<string, StateMeta> = {
   info: { sym: "●", text: "정보", tone: "info" },

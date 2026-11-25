@@ -113,7 +113,7 @@ test("ORB-328 5·6 대상 branch 움직임: TARGET_MOVED 도 같은 한 문장 -
   assert.equal(nodes(why).some((n) => n.type === "CHECK-FIX"), false, "같은 tree 를 다시 검사할 뿐인 「검사 실행」");
   const step = byId(tree, "target-moved-step")!;
   assert.match(text(step), /git merge main/);
-  // 단추가 있는 줄에는 명령 줄을 붙이지 않는다
+  // 버튼이 있는 줄에는 명령 줄을 붙이지 않는다
   assert.equal(byId(renderGate({}), "target-moved-step"), undefined);
 });
 

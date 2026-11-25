@@ -61,7 +61,7 @@ export async function withMergeRequest<T>(repo: string, seen: SeenGate, act: () 
 
 // ── 토스트 ──
 export type Tone = "ok" | "bad" | "info" | "warn";
-/** action: 알림 안의 단추 하나(예: 409 의 「새로 읽기」, ORB-256). */
+/** action: 알림 안의 버튼 하나(예: 409 의 「새로 읽기」, ORB-256). */
 export type ToastAction = { label: string; run: () => void };
 export type Toast = { id: number; text: string; tone: Tone; action?: ToastAction };
 export const toastStore = createStore<Toast[]>([]);
@@ -71,7 +71,7 @@ export function toast(text: string, tone: Tone = "info", action?: ToastAction) {
   toastStore.set((xs) => [...xs.slice(-3), action === undefined ? { id, text, tone } : { id, text, tone, action }]);
   setTimeout(() => dismissToast(id), tone === "bad" ? 8000 : 4200);
 }
-/** 실패 알림(ORB-292) — 이유 + 다음 길 단추 하나: 버전 충돌만 「새로 읽기」, 막힘 코드는 그 화면, 다른 프로젝트를 가리키면 그 프로젝트. */
+/** 실패 알림(ORB-292) — 이유 + 다음 길 버튼 하나: 버전 충돌만 「새로 읽기」, 막힘 코드는 그 화면, 다른 프로젝트를 가리키면 그 프로젝트. */
 const shownFails = new WeakSet<object>();
 /** 화면 안 줄이 이미 같은 글과 다음 길을 보이는 실패 — failToast 가 알림으로 한 번 더 띄우지 않는다(ORB-314 재확인 9). */
 export const markShownFail = (e: unknown): void => {
@@ -125,7 +125,7 @@ export const nextTheme = (t: Theme): Theme => (t === "system" ? "light" : t === 
 export type CreateKind = "project" | "repo" | "work" | "agent" | "goal" | "brain" | "person";
 export type CreateIntent = { kind: CreateKind; preset?: Record<string, string> } | null;
 export const createStore_ = createStore<CreateIntent>(null);
-// 창을 닫으면 초점을 연 단추로 돌린다(ORB-267) — 여는 순간의 초점(메뉴면 그 트리거, ⌘K 안이면 ⌘K 를 연 곳)을 기억한다.
+// 창을 닫으면 초점을 연 버튼으로 돌린다(ORB-267) — 여는 순간의 초점(메뉴면 그 트리거, ⌘K 안이면 ⌘K 를 연 곳)을 기억한다.
 let createOpener: ReturnType<typeof openerOf> = null;
 let paletteOpener: ReturnType<typeof openerOf> = null;
 const hasDom = (): boolean => typeof document !== "undefined";
@@ -135,7 +135,7 @@ export const openCreate = (kind: CreateKind, preset?: Record<string, string>) =>
   if (hasDom()) createOpener = createOpenerFor(document, { createOpen: createStore_.get() !== null, current: createOpener, palette: paletteOpener });
   createStore_.set({ kind, preset });
 };
-/** 만들기 창 안에 진행 중인 대화가 있는지(ORB-251) — 있으면 Esc·바깥 누르기·닫기 단추가 바로 닫지 않고 묻는다. */
+/** 만들기 창 안에 진행 중인 대화가 있는지(ORB-251) — 있으면 Esc·바깥 누르기·닫기 버튼이 바로 닫지 않고 묻는다. */
 export const createDirtyStore = createStore(false);
 export const closeCreate = () => {
   createDirtyStore.set(false);

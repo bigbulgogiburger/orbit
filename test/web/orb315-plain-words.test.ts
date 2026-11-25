@@ -197,7 +197,7 @@ test("ORB-315 재확인: 옛 빌드가 저장한 반말·조사 고정 요약은
   assert.equal(runLine({ kind: "delegate", status: "held", summary: "입장 검사에서 막혔다 — 일감은 할 일로 남는다" }).text.includes("막혔다"), false, "실행 기록 줄이 옛 반말을 그대로 그린다");
 });
 
-test("ORB-315 사람별 E-27: 무인 허용 요청 알림은 카드 내부 id 를 글에 붙이지 않고 카드로 가는 단추를 단다", () => {
+test("ORB-315 사람별 E-27: 무인 허용 요청 알림은 카드 내부 id 를 글에 붙이지 않고 카드로 가는 버튼을 단다", () => {
   const src = read("ui/src/pages/projects.tsx");
   assert.doesNotMatch(src, /효력이 생겨요 \(\$\{a\.id\}\)/, "알림 글 끝에 카드 id 원문이 붙는다");
   assert.match(src, /text: "승인 카드를 만들었어요 - 답하고 적용해야 효력이 생겨요",\s+tone: "ok",\s+action: \{ label: "카드 열기", run: \(\) => go\(`#\/approvals\/\$\{enc\(a\.id\)\}`\) \}/);

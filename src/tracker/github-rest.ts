@@ -6,7 +6,7 @@ import type { ExtIssue, FetchOutcome, WriteOutcome } from "./types.ts";
 import { githubIssueUrl } from "./web-links.ts";
 
 /** 토큰 거절(401·403) 문장 하나 — 가져오기 실패와 연결 확인이 같은 말을 해 트래커 줄에 한 줄로 보인다(ORB-292 S67).
- * 단추 이름(넣기·바꾸기)은 토큰 유무에 따라 바뀌니 박지 않는다(S68). */
+ * 버튼 이름(넣기·바꾸기)은 토큰 유무에 따라 바뀌니 박지 않는다(S68). */
 export const githubTokenRejected = (status: number): string => `GitHub 이 토큰을 받아들이지 않았어요(HTTP ${status}) - 트래커 줄의 토큰 칸에서 새 토큰을 넣어 주세요`;
 
 type Reply = { ok: true; v: unknown } | { ok: false; message: string; status?: number };

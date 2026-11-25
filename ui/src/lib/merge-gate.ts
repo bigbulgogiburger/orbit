@@ -250,7 +250,7 @@ export function activeRefusal(g: MergeGate | null | undefined, r: GateRefusal | 
   return g === null || g === undefined || g.gateHash === r.hash ? r : null;
 }
 
-/** 화면에 보일 판정 — 걸린 거절이 있으면 서버 값이 통과여도 보류로 보인다(fail-closed, 병합 단추도 canMerge 로 꺼진다). 판정 값 자체는 바꾸지 않는다. */
+/** 화면에 보일 판정 — 걸린 거절이 있으면 서버 값이 통과여도 보류로 보인다(fail-closed, 병합 버튼도 canMerge 로 꺼진다). 판정 값 자체는 바꾸지 않는다. */
 export function shownGate(g: MergeGate | null | undefined, r: GateRefusal | null): MergeGate | null | undefined {
   return g !== null && g !== undefined && activeRefusal(g, r) !== null ? { ...g, verdict: "HOLD" } : g;
 }

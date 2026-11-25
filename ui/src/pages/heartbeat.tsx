@@ -167,7 +167,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         <Field label="멈추는 이유(선택)" htmlFor="estop-reason">
         <Input id="estop-reason" value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} placeholder="예: 배포 중이라 잠깐" className="max-w-md" /></Field>
       </div>
-      {/* 꺼진 이유 줄이 가로 칸(sm:flex-row)의 셋째 칸으로 붙어 설명 칸 폭을 0 으로 밀었다(ORB-316 I-15, viewer) — 단추와 이유를 한 묶음(FormActions)에 넣고 폭을 묶는다 */}
+      {/* 꺼진 이유 줄이 가로 칸(sm:flex-row)의 셋째 칸으로 붙어 설명 칸 폭을 0 으로 밀었다(ORB-316 I-15, viewer) — 버튼과 이유를 한 묶음(FormActions)에 넣고 폭을 묶는다 */}
       <FormActions className="shrink-0 sm:max-w-64">
       <ActionButton
         onAct={(r: string) => post("/api/heartbeat/estop", { on: true, reason: r === "" ? undefined : r })}
@@ -419,7 +419,7 @@ export function HeartbeatPage() {
         title="하트비트"
         description="에이전트가 언제 깨어나 무엇을 살폈는지 보고, 필요하면 멈춰요."
         actions={
-          // 두 단추는 한 줄, 꺼진 이유는 그 아래 오른쪽(FormActions) — 「점검 더하기」 이유는 이름을 붙여 어느 단추 것인지 말한다(ORB-316 persons 3). 같은 말이면 한 번만.
+          // 두 버튼은 한 줄, 꺼진 이유는 그 아래 오른쪽(FormActions) — 「점검 더하기」 이유는 이름을 붙여 어느 버튼 것인지 말한다(ORB-316 persons 3). 같은 말이면 한 번만.
           <FormActions>
 
             <Button

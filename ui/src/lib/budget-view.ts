@@ -68,7 +68,7 @@ export function policyEditWhy(why: (action: "owner" | "manage", projectId?: stri
 }
 
 /**
- * '계속 멈춤'으로 정한 hard 사건 동안 꺼진 단추의 이유(ORB-330) — 한도 0 이면 창이 넘어가도 0 ≥ 0 이라 다음 맡기기에서 바로 다시 멈춘다
+ * '계속 멈춤'으로 정한 hard 사건 동안 꺼진 버튼의 이유(ORB-330) — 한도 0 이면 창이 넘어가도 0 ≥ 0 이라 다음 맡기기에서 바로 다시 멈춘다
  * (승인 카드 '계속 멈춤' 설명 '한도가 0 이라 창이 넘어가도 저절로 풀리지 않아요'와 같은 말). 그때는 창이 끝난 뒤 새 승인 카드로 한도를 올리는 것이 다음 길.
  */
 export function keptStoppedWhy(what: "hardStop" | "delete", limit: number): string {

@@ -209,7 +209,7 @@ test("후보의 정확한 저장소·head·base가 있어야 변경 링크를 �
   for (const bad of [{ ...r, projectId: null }, { ...r, refs: {} }, { ...r, refs: { ...r.refs, base: "" } }, { ...r, refs: { ...r.refs, repoRoot: "" } }]) assert.equal(pickup.candidateRunHref(bad), null);
 });
 
-test("W1 위임할 에이전트를 바꾸면 머리와 본문 단추가 같은 선택을 쓰고 이슈 이동에는 남기지 않는다", () => {
+test("W1 위임할 에이전트를 바꾸면 머리와 본문 버튼이 같은 선택을 쓰고 이슈 이동에는 남기지 않는다", () => {
   let current = { ...work, status: "todo" };
   const render = screen("pages/work.tsx", { "@/hooks/use-api": { useApi: (p: string) => ({ data: p.endsWith("/runs") ? { runs: [], startCards: [], queue: [] } : current, error: null, reload() {} }) } });
   const first = nodes(render("WorkItemPage", { id: "w" }));

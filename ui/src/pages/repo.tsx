@@ -141,7 +141,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     ? JSON.stringify([base, range.head, range.base, cd.cardId, cd.latest, cd.viewHash]) : null;
   const renewalAttempt = useRef<string | null>(null);
   const [renewal, setRenewal] = useState<{ key: string; pending: boolean; failed: boolean } | null>(null);
-  // 방금 merge한 응답의 판정을 기억해, 새 판정을 읽기 전까지 두 단추를 함께 막는다.
+  // 방금 merge한 응답의 판정을 기억해, 새 판정을 읽기 전까지 두 버튼을 함께 막는다.
   const [mergedNow, setMergedNow] = useState<{ before: MergeGate; until: number } | null>(null);
   const rememberMerge = (r: MergeResult) => {
     if (gate.data?.gateHash === r.gateHash && gate.data.targetRef === r.targetRef) setMergedNow({ before: gate.data, until: Date.now() + MERGED_NOW_MS });
@@ -207,8 +207,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       {rangeProblem}
     </Notice>
   );
-  // 「검사 실행」·「AI 리뷰」 — 머리 단추와 게이트 보류 이유 줄의 '푸는 길' 이 같은 단추를 쓴다(ORB-253).
-  // primary: 머리에서 다음 할 일이면 채운 단추로(ORB-290 C-15) — 게이트 이유 줄의 작은 단추는 늘 테두리.
+  // 「검사 실행」·「AI 리뷰」 — 머리 버튼과 게이트 보류 이유 줄의 '푸는 길' 이 같은 버튼을 쓴다(ORB-253).
+  // primary: 머리에서 다음 할 일이면 채운 버튼으로(ORB-290 C-15) — 게이트 이유 줄의 작은 버튼은 늘 테두리.
   const checkHelp = "이 변경을 임시 작업 폴더에 꺼내 내 PC 권한으로 검사해요.";
   const checkButton = (small = false, primary = false, disabledReason = why) => (
     <div className="min-w-0 max-w-60 space-y-1">
@@ -257,7 +257,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
     </ActionButton>
   );
 
-  // 게이트 보류 이유를 푸는 길(ORB-253) — 검사·리뷰는 같은 단추, 카드·지적은 그 칸으로 옮겨 간다.
+  // 게이트 보류 이유를 푸는 길(ORB-253) — 검사·리뷰는 같은 버튼, 카드·지적은 그 칸으로 옮겨 간다.
   const jump = (target: string, label: string) => (
     <button type="button" className="min-h-6 text-xs font-medium text-primary underline-offset-2 hover:underline" onClick={() => focusSection(target)}>
       {label}

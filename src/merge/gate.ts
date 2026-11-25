@@ -210,7 +210,7 @@ export type ExplainFacts = { aiFindings: boolean; cardApproved: boolean; anyAnsw
 
 /**
  * 대상 가지가 이 변경의 base 뒤로 움직여 합친 결과 tree 가 head tree 와 다를 때(ORB-318 S077) — head tree 를 방금 검사했어도 게이트는 합친 결과를 본다.
- * 「검사 실행」은 head tree 를 다시 검사할 뿐이라 풀리지 않으니 그 단추를 권하지 않는다. 판정(HOLD)은 그대로다.
+ * 「검사 실행」은 head tree 를 다시 검사할 뿐이라 풀리지 않으니 그 버튼을 권하지 않는다. 판정(HOLD)은 그대로다.
  */
 export const TARGET_MOVED_TEXT = "대상 branch 가 이 변경 뒤로 움직여, 합친 결과가 검사·리뷰한 tree 와 달라요 - 대상 branch 를 이 변경 branch 에 합쳐 새 커밋을 만든 뒤 그 변경으로 검사·리뷰해 주세요";
 
@@ -439,7 +439,7 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     chk.state !== "STALE" && ai.state !== "STALE" && humanList.every((h) => h.fresh);
   // 효력 잃은 승인이 이 변경 카드의 것인가(새 버전·정책 변경) — 그러면 '다른 변경의 답'이 아니다(Codex r1).
   const ownStale = decisions.events.some((e) => e.type === "answer-received" && e.answer === "approve" && e.cardId === cardId) || (topAnswer !== null && !topFresh && topAnswer.answer === "approve");
-  // 방금 head tree 를 검사했는데 합친 결과 tree 가 달라 낡은 것인가(대상 가지가 움직였다) — 문구·단추만 고른다(ORB-318 S077).
+  // 방금 head tree 를 검사했는데 합친 결과 tree 가 달라 낡은 것인가(대상 가지가 움직였다) — 문구·버튼만 고른다(ORB-318 S077).
   const targetMoved = chk.state === "STALE" && resultTree !== null && resultTree !== ctx.headTree && mine(receipts.receipts).some((r) => r.subject.tree === ctx.headTree);
   const facts: ExplainFacts = { aiFindings: ai.state === "FINDINGS", cardApproved, anyAnswer, approvalStaleOnly, pendingAnswer: pending, ownStale, targetMoved };
   const lastApplied = decisions.events.filter((e): e is Extract<DecisionEvent, { type: "answer-received" }> => e.type === "answer-received" && e.cardId === cardId).sort((a, b) => (a.at < b.at ? 1 : -1))[0];

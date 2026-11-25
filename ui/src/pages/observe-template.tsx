@@ -161,7 +161,7 @@ export function TemplateVersionPanel({ template: t, blockedByNewerCard, newerOpe
   const cardClosed = templateCardClosed(t);
   const applied = t.card?.status === "applied" && t.card.answer === "approve" && t.card.identityVerified === true && t.card.channel !== "messenger";
   const canEnable = isOwner && !blockedByNewerCard && applied && t.status === "applied" && report?.ok === true && report.templateId === t.id && report.hash === t.hash && report.steps.length === 6 && report.steps.every((step) => step.ok === true);
-  // 꺼진 단추의 이유(ORB-265)
+  // 꺼진 버튼의 이유(ORB-265)
   const notApplied = !applied || !["applied", "enabled"].includes(t.status);
   const testWhy = firstWhy([!canTest, "시험 읽기는 전체 owner·approver 만 할 수 있어요"], [cardClosed, "닫힌 카드로는 시험 읽기를 할 수 없어요"], [blockedByNewerCard, "더 새 고정 카드가 있어요"], [notApplied, "고정 승인 카드에 답하고 적용한 뒤에 할 수 있어요"]);
   const enableWhy = canEnable ? null : firstWhy(
@@ -296,7 +296,7 @@ export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; d
   const stage = templateStage(templates);
   return <div className="space-y-6">
     <PageHeader title={`${source.name} · ${CLOUD_NAMES[source.connection.cloud ?? ""] ?? "클라우드"} 읽기 명령 템플릿`} description="대화 → 제안 → 카드 적용 → 시험 읽기 → 켜기" actions={<a href="#/observe" className="text-sm text-primary hover:underline">모니터링 소스 목록</a>} />
-    {/* 지금 단계와 다음 할 일(ORB-367 O1-4) — 단추는 아래 각 단계 자리에 그대로 둔다(건너뛰기 단추 없음) */}
+    {/* 지금 단계와 다음 할 일(ORB-367 O1-4) — 버튼은 아래 각 단계 자리에 그대로 둔다(건너뛰기 버튼 없음) */}
     <StatusStrip tone={stage.tone} label={stage.label}>{stage.text}</StatusStrip>
     {skipped}
     <p className="text-[13px] leading-[18px] text-muted-foreground">사람이 카드를 적용하기 전에는 실행하지 않아요. 시험을 통과한 뒤 사람이 켜야 정기적으로 읽어요.</p>

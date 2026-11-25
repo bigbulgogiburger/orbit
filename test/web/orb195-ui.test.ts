@@ -609,7 +609,7 @@ test("ORB-273 키 실패 뒤 목록이 다시 읽혀도(방금 만든 모델이 
   assert.equal(f.radio("claude-code").props.disabled, true, "종류가 잠기지 않았다");
   assert.equal(f.radio("cli-login").props.disabled, true, "로그인 방식이 잠기지 않았다");
   assert.equal(f.inputs().find((n) => n.props.type === "password")!.props.disabled, false, "키 칸은 열려 있어야 한다");
-  // ORB-320 5: 빨간 글이 '두뇌는 저장했어요'를 이미 말하면 회색 글은 되풀이하지 않고 다른 길만, 단추 이름은 실제 「키 저장」
+  // ORB-320 5: 빨간 글이 '두뇌는 저장했어요'를 이미 말하면 회색 글은 되풀이하지 않고 다른 길만, 버튼 이름은 실제 「키 저장」
   const shown = text(f.render());
   assert.match(shown, /키를 다시 넣고 「키 저장」을 누르면 키만 보내요/);
   assert.match(shown, /다른 설정은 창을 닫고 모델 「고치기」에서 바꿔 주세요/);
@@ -883,7 +883,7 @@ function pageOf(data: unknown, role: string | null, delError?: Error) {
       ...Object.fromEntries(["ActionButton", "ErrorState", "PageSkeleton", "StateBadge", "Tone"].map((k) => [k, k])),
       PageHeader: ({ title, description, actions }: Record<string, unknown>) => ({ type: "header", props: {}, children: [title, description, actions] }),
       EmptyState: ({ title, hint, action }: Record<string, unknown>) => ({ type: "empty", props: {}, children: [title, hint, action] }),
-      // ORB-325: 머리 「두뇌 더하기」의 꺼진 이유 줄이 단추 곁 Why 로 옮겨 왔다 — 진짜처럼 이유가 없으면 그리지 않는다
+      // ORB-325: 머리 「두뇌 더하기」의 꺼진 이유 줄이 버튼 곁 Why 로 옮겨 왔다 — 진짜처럼 이유가 없으면 그리지 않는다
       Why: ({ why, id }: Record<string, unknown>) => (why ? { type: "p", props: { id }, children: [why] } : null),
     },
   });
@@ -906,11 +906,11 @@ test("ORB-195-UI reject: owner 가 아니면 만들기·고치기·지우기가 
     // ORB-244(B-45): 연결 확인은 서버가 전체 owner·approver 만 받는다(mustApprove(null)) — viewer·로그인 없음은 꺼짐 + 이유, approver 는 켜짐.
     const probe = p.press(/연결 확인/)!;
     if (role === "approver") assert.notEqual(probe.props.disabled, true, "approver 의 연결 확인은 막지 않는다");
-    else { assert.equal(probe.props.disabled, true, `${role}: 연결 확인이 켜져 있다`); assert.ok(probe.props.disabledReason, "꺼진 이유가 없다"); /* ORB-302: 이유는 단추 아래 한 줄(disabledReason) */ }
+    else { assert.equal(probe.props.disabled, true, `${role}: 연결 확인이 켜져 있다`); assert.ok(probe.props.disabledReason, "꺼진 이유가 없다"); /* ORB-302: 이유는 버튼 아래 한 줄(disabledReason) */ }
   }
 });
 
-test("ORB-195-UI owner 면 단추가 살아 있고 고치기는 그 모델로 연다", () => {
+test("ORB-195-UI owner 면 버튼이 살아 있고 고치기는 그 모델로 연다", () => {
   const p = pageOf({ brains: [brain({ name: "a", auth: { mode: "cli-login" } })] }, "owner");
   for (const l of [...ACT, /모델 추가/]) assert.equal(p.press(l)!.props.disabled, false, String(l));
   assert.equal(p.html.includes(brains.OWNER_ONLY_REASON), false);
@@ -955,7 +955,7 @@ test("ORB-195-UI unsupported 모델은 안내와 지우기만", () => {
   assert.deepEqual(pressable.filter((t) => !/모델 추가/.test(t)).map((t) => t.trim()), ["지우기"]);
 });
 
-test("ORB-195-UI 빈 목록: 안내 + 만들기 단추 하나, 깨진 응답은 빈 목록으로 보이지 않는다", () => {
+test("ORB-195-UI 빈 목록: 안내 + 만들기 버튼 하나, 깨진 응답은 빈 목록으로 보이지 않는다", () => {
   const p = pageOf({ brains: [] }, "owner");
   assert.match(p.html, /아직 모델이 없어요/);
   assert.match(p.html, /에이전트가 쓸 AI/);
@@ -1120,7 +1120,7 @@ function skillLauncher(data: unknown) {
     "@/hooks/use-directory": { useDir: () => ({ projects: [] }) },
     "@/lib/project-pick": { keepDefaultProject: (c: string) => c },
     "@/lib/api": { enc: encodeURIComponent, post: async () => ({}) },
-    "@/lib/form-why": formWhy, // ORB-265: 꺼진 단추의 이유
+    "@/lib/form-why": formWhy, // ORB-265: 꺼진 버튼의 이유
     "@/lib/permissions": permissions,
   });
   const tree = mod.exports.DraftLauncher({ readOnly: false, isOwner: true }) as Node;
@@ -1139,7 +1139,7 @@ test("ORB-195-UI 스킬 만들기: 옛 종류를 빼고 쓸 수 있는 첫 모�
 test("ORB-195-UI reject: 스킬 만들기에 쓸 모델이 없으면 고를 수 없고 모델부터 만들라고 한다", () => {
   for (const list of [[], [brain({ name: "old", unsupported: true })]]) {
     const f = skillLauncher({ brains: list });
-    // ORB-329 10·11: 고를 것이 없으면 이름 없는 빈 고르기 칸을 그리지 않고, 단추 아래 '골라 주세요'를 또 쓰지 않는다
+    // ORB-329 10·11: 고를 것이 없으면 이름 없는 빈 고르기 칸을 그리지 않고, 버튼 아래 '골라 주세요'를 또 쓰지 않는다
     assert.equal(f.select, undefined, "고를 모델이 없는데 빈 고르기 칸이 있다");
     assert.equal(f.start.props.disabled, true);
     assert.equal(f.start.props.disabledReason, null);

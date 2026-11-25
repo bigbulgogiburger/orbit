@@ -48,7 +48,7 @@ test("ORB-291 S03·S76 화면: 예전 글의 소문자 코드도 걷어 내고, 
   assert.equal(line.reasonCode, "no_isolated_executor");
 });
 
-test("ORB-291 사유마다 그 일로 가는 단추 - 무인 조건 없음·예산·모두 멈춤 (홈 피드·이슈 보류 줄 배선)", () => {
+test("ORB-291 사유마다 그 일로 가는 버튼 - 무인 조건 없음·예산·모두 멈춤 (홈 피드·이슈 보류 줄 배선)", () => {
   assert.deepEqual(nextSteps("no_isolated_executor", "p1").map((x) => x.href), ["#/exec", "#/projects/p1"]);
   assert.deepEqual(nextSteps("BUDGET_HARD").map((x) => x.href), ["#/budget"]);
   assert.deepEqual(nextSteps("ESTOP").map((x) => x.href), ["#/heartbeat"]);

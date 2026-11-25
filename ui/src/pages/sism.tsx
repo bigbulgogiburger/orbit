@@ -301,7 +301,7 @@ function RequestsTab({ adding, onDone }: { adding: boolean; onDone: () => void }
   );
 }
 
-/** 요청 한 줄. full 이면 고객사·프로젝트·요청자와 "응답함" 단추까지(보고서 미리보기에서는 읽기만). */
+/** 요청 한 줄. full 이면 고객사·프로젝트·요청자와 "응답함" 버튼까지(보고서 미리보기에서는 읽기만). */
 function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "customerName" | "projectName" | "reporter" | "projectId">>; full?: boolean }) {
   const closed = r.status === "done" || r.status === "cancelled";
   const deadlines = [
@@ -315,7 +315,7 @@ function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "cust
   const noSla = noSlaWhy(r);
   const [open, setOpen] = useState(false);
   const detailId = useId();
-  // 줄은 이슈로 가는 링크 하나, 펼치기는 링크 밖 형제 단추(aria-expanded) - summary 안에 링크·단추를 겹쳐 넣지 않는다.
+  // 줄은 이슈로 가는 링크 하나, 펼치기는 링크 밖 형제 버튼(aria-expanded) - summary 안에 링크·버튼을 겹쳐 넣지 않는다.
   // 표지는 셋까지: 우선순위 · 기한(SLA 가 없으면 'SLA 없음') · 상태(계약 기간 밖이면 그 경고가 상태 자리를 쓰고 상태는 펼친 칸에)
   return (
     <div className="min-w-0">
@@ -461,7 +461,7 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
   defaultProject.current = keepDefaultProject(defaultProject.current, projects.map((p) => p.id));
   const project = projects.find((p) => p.id === pid) ?? projects.find((p) => p.id === defaultProject.current);
   const current = customers.find((c) => c.id === project?.customerId);
-  // 할 일이 없으면 주 단추를 끈다(ORB-265) — 끊을 고객사가 없는데 「끊기」, 이미 이은 고객사에 「잇기」
+  // 할 일이 없으면 주 버튼을 끈다(ORB-265) — 끊을 고객사가 없는데 「끊기」, 이미 이은 고객사에 「잇기」
   const linkWhy = firstWhy([project === undefined, "프로젝트를 골라 주세요"], [cid === "" && !project?.customerId, "해제할 고객사가 없어요 - 연결할 고객사를 골라 주세요"], [cid !== "" && cid === project?.customerId, "이미 이 고객사에 연결되어 있어요"]);
   return (
     <Section title="프로젝트 연결" description="프로젝트를 고객사에 연결하면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 owner 만 바꿔요.">
@@ -646,7 +646,7 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
           ))}
         </NativeSelect></Field>
         <Input type="month" aria-label="달" value={month} onChange={(e) => setMonth(e.target.value)} className="h-8 w-40 font-mono text-[13px]" />
-        {/* 꺼진 이유는 단추 아래 오른쪽(#316 규칙) — 단추 홀로 ml-auto 였을 때 이유 줄이 왼쪽 거르기 칸 아래로 갔다(ORB-325 6) */}
+        {/* 꺼진 이유는 버튼 아래 오른쪽(#316 규칙) — 버튼 홀로 ml-auto 였을 때 이유 줄이 왼쪽 거르기 칸 아래로 갔다(ORB-325 6) */}
         <FormActions className="ml-auto">
           <ActionButton
             size="sm"

@@ -42,7 +42,7 @@ test("O3 예산: 모르는 비용은 수치·여유로 표시하지 않고 정�
   assert.match(s, /확인 못 한 비용 있음/);
   assert.match(s, /unknown \? "확인 못 함"/);
   assert.match(s, /<Field label="한도/);
-  // 펼침은 줄 밖 펼치기 단추(aria-expanded) + 숨는 상세 - summary 안에 링크·단추를 겹쳐 넣지 않는다(O3a-10). 그린 결과는 bm-o3-render 가 본다.
+  // 펼침은 줄 밖 펼치기 버튼(aria-expanded) + 숨는 상세 - summary 안에 링크·버튼을 겹쳐 넣지 않는다(O3a-10). 그린 결과는 bm-o3-render 가 본다.
   assert.match(s, /<div id=\{`policy-\$\{p\.id\}`\}/);
   assert.match(s, /aria-expanded=\{open\} aria-controls=\{detailId\}/);
   assert.match(s, /<div id=\{detailId\} hidden=\{!open\}/);

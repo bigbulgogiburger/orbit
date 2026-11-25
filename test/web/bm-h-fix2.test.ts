@@ -78,7 +78,7 @@ test("리뷰 H-1·PINT-3·H-7 화면 글이 서버 사실과 같다 - 짧은 해
   }
 });
 
-test("ORB-402 좁은 에이전트 양식에서 만들기가 꺼진 이유와 제출 단추가 붙는다", () => {
+test("ORB-402 좁은 에이전트 양식에서 만들기가 꺼진 이유와 제출 버튼이 붙는다", () => {
   const { SpecForm } = load("components/spec-form.tsx", {
     react: { useId: () => "form", useState: (v: unknown) => [typeof v === "function" ? v() : v, () => {}], useRef: (current: unknown) => ({ current }) },
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },

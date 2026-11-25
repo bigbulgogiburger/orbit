@@ -99,7 +99,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
   const [label, setLabel] = useState(() => (stored ? brainDescription(stored) : ""));
   const [timeout, setTimeoutText] = useState(String(stored?.timeoutSec ?? ""));
   const [busy, setBusy] = useState(false);
-  // 같은 순간 두 번 저장을 그 자리에서 막는다(ORB-261) — busy 는 다시 그린 뒤에야 단추를 끈다.
+  // 같은 순간 두 번 저장을 그 자리에서 막는다(ORB-261) — busy 는 다시 그린 뒤에야 버튼을 끈다.
   const pending = useRef(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [fieldProblem, setFieldProblem] = useState<{ field: string; text: string } | null>(null);

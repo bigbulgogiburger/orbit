@@ -31,7 +31,7 @@ export function isStaleConflict(e: unknown): boolean {
   return STALE_TEXT.test(raw);
 }
 
-/** 거절 알림의 단추 — 버전 충돌이면 「새로 읽기」, 막힘 코드면 그 화면, 다른 프로젝트를 가리키면 그 프로젝트. 없으면 null. */
+/** 거절 알림의 버튼 — 버전 충돌이면 「새로 읽기」, 막힘 코드면 그 화면, 다른 프로젝트를 가리키면 그 프로젝트. 없으면 null. */
 export type ErrorNext = { kind: "reload" } | { kind: "go"; label: string; href: string };
 
 /** 적용 직전 확인에 걸려 서버가 카드를 만료했는가 — 그 카드 종류(서버 detail.expired·kind). 아니면 null. */

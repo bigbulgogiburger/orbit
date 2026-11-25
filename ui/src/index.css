@@ -733,7 +733,7 @@ html[data-page-hidden="true"] *::after {
   display: inline-block;
   min-width: 4.5rem;
 }
-/* 빈 행동 칸도 줄 링크와 펼치기 단추의 누르는 영역에 포함한다. */
+/* 빈 행동 칸도 줄 링크와 펼치기 버튼의 누르는 영역에 포함한다. */
 [data-list-row]:has(> [data-list-row-action]:empty) > :is(a, button) {
   margin-inline-end: calc(-1 * var(--list-row-reserve, 0px));
   padding-inline-end: calc(0.75rem + var(--list-row-reserve, 0px));
@@ -791,7 +791,7 @@ html[data-page-hidden="true"] *::after {
   }
 }
 
-/* 구역에 포함한 공용 양식과 조작은 보조 단추로 표시한다. */
+/* 구역에 포함한 공용 양식과 조작은 보조 버튼으로 표시한다. */
 .secondary-actions [data-slot="button"][data-variant="default"] {
   border-color: var(--border);
   background-color: var(--card);

@@ -1,5 +1,5 @@
-// ORB-266 — 디자인 일관성: 머리 순서(제목 → 부제 → 상태 칩) · 만들기 주 단추는 머리 오른쪽 하나(양식으로 초점 이동) ·
-// 위 막대 제목 = 사이드바 이름 · 사이드바 아이콘 서로 다름 · 양식 모양(칸 이름 13px·알약 고르기 상자·오른쪽 주 단추) ·
+// ORB-266 — 디자인 일관성: 머리 순서(제목 → 부제 → 상태 칩) · 만들기 주 버튼은 머리 오른쪽 하나(양식으로 초점 이동) ·
+// 위 막대 제목 = 사이드바 이름 · 사이드바 아이콘 서로 다름 · 양식 모양(칸 이름 13px·알약 고르기 상자·오른쪽 주 버튼) ·
 // 고정폭은 id 에만 · 홈 피드 오브 움직임 상한. 화면 시험은 React 없이 소스를 읽고, 순수 함수는 직접 부른다(ui/CLAUDE.md).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -47,7 +47,7 @@ test("ORB-266 위 막대 제목 = 사이드바 이름, 사이드바 아이콘은
   }
 });
 
-test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) - 양식이 본문에 있으면 jumpToForm 으로 그 칸에 초점, 칸 머리의 투명 '추가' 없음", () => {
+test("ORB-266 만들기 주 버튼은 머리 오른쪽(채운 알약) - 양식이 본문에 있으면 jumpToForm 으로 그 칸에 초점, 칸 머리의 투명 '추가' 없음", () => {
   for (const [page, id] of [["pages/trackers.tsx", "add-tracker"], ["pages/heartbeat.tsx", "routines"], ["pages/budget.tsx", "new-policy"], ["pages/skills.tsx", "skill-draft"], ["pages/memory.tsx", "memo-new"]] as const) {
     const src = ui(page);
     const head = headerOf(src);
@@ -56,13 +56,13 @@ test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) - 양식�
       assert.match(head, new RegExp(`jumpToForm\\("${id}"\\)`));
       assert.match(src, /adding && <Section variant="boxed"/);
     } else if (["pages/budget.tsx", "pages/skills.tsx", "pages/memory.tsx"].includes(page)) {
-      assert.match(head, /actions=[\s\S]*<Button[\s\S]*set(?:Creating|NoteOpen)\(\(v\) => !v\)/, `${page}: 머리 단추가 만들기를 열지 않는다`);
+      assert.match(head, /actions=[\s\S]*<Button[\s\S]*set(?:Creating|NoteOpen)\(\(v\) => !v\)/, `${page}: 머리 버튼이 만들기를 열지 않는다`);
       assert.match(head, new RegExp(`jumpToForm\\("${id}"\\)`), `${page}: 열 때 양식 칸으로 초점을 옮기지 않는다`);
       assert.doesNotMatch(head, /variant="ghost"[\s\S]*새 스킬 만들기|variant="ghost"[\s\S]*메모 남기기/);
     } else if (page === "pages/heartbeat.tsx") {
       assert.match(head, /actions=[\s\S]*<Button[\s\S]*setAdding\(true\)[\s\S]*jumpToForm\("routines"\)/);
     } else {
-      assert.match(head, new RegExp(`actions=[\\s\\S]*<Button\\s+size="sm"\\s+className="rounded-full"[\\s\\S]*jumpToForm\\("${id}"\\)`), `${page}: 머리 주 단추가 양식(${id})으로 가지 않는다`);
+      assert.match(head, new RegExp(`actions=[\\s\\S]*<Button\\s+size="sm"\\s+className="rounded-full"[\\s\\S]*jumpToForm\\("${id}"\\)`), `${page}: 머리 주 버튼이 양식(${id})으로 가지 않는다`);
     }
     assert.match(src, new RegExp(`<Section[^>]*\\bid="${id}"`), `${page}: 양식 칸에 id=${id} 가 없다`);
   }
@@ -71,7 +71,7 @@ test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) - 양식�
   assert.match(ui("app.tsx"), /case "execAdd": return <ExecAddPage query=\{r\.query\} \/>/);
   assert.match(ui("app.tsx"), /getElementById\("view"\)[\s\S]*main\?\.focus\(\{ preventScroll: true \}\)/);
   const hb = ui("pages/heartbeat.tsx");
-  assert.doesNotMatch(hb, /variant="ghost"[^>]*>\s*<CalendarClock \/> \{adding \? "닫기" : "점검 추가"\}/, "하트비트 '점검 추가'가 아직 칸 머리 투명 단추다");
+  assert.doesNotMatch(hb, /variant="ghost"[^>]*>\s*<CalendarClock \/> \{adding \? "닫기" : "점검 추가"\}/, "하트비트 '점검 추가'가 아직 칸 머리 투명 버튼이다");
   const st = ui("pages/settings.tsx");
   assert.match(headerOf(st), /actions=[\s\S]*openCreate\("person"\)[\s\S]*사람 추가/, "사람 추가가 머리에 없다");
   assert.doesNotMatch(st, /variant="ghost"[^>]*onClick=\{\(\) => openCreate\("person"\)\}/, "사람 칸 머리의 투명 '추가'가 남았다");
@@ -79,7 +79,7 @@ test("ORB-266 만들기 주 단추는 머리 오른쪽(채운 알약) - 양식�
   assert.match(c, /export function jumpToForm\(id: string\): void \{[\s\S]{0,200}closest\("section"\)[\s\S]{0,300}\.focus\(\{ preventScroll: true \}\)/);
 });
 
-test("ORB-266 양식 모양: 배포·모니터링·하트비트의 칸 이름 13px 굵게 · 고르기 상자 알약 36px · 제출 단추 오른쪽 알약", () => {
+test("ORB-266 양식 모양: 배포·모니터링·하트비트의 칸 이름 13px 굵게 · 고르기 상자 알약 36px · 제출 버튼 오른쪽 알약", () => {
   const d = ui("components/deploy.tsx");
   assert.equal((d.match(/<form (?:ref=\{formRef\} )?className=\{DEPLOY_FORM\}/g) ?? []).length, 2, "배포 양식 둘이 공통 템플릿을 쓰지 않는다");
   const form = /const DEPLOY_FORM =\s*"([^"]+)"/.exec(d)?.[1] ?? "";

@@ -26,7 +26,7 @@ import type { ActivityRun } from "@/lib/activity";
 import { candidateCardHref } from "@/lib/decision";
 import "@/components/issue-activity.css";
 
-/** 실행 기록이 없을 때(ORB-294) — 에이전트가 없으면 만들러(두뇌가 없으면 두뇌 연결로), 있으면 하트비트로. 만들 권한이 없으면 단추 대신 이유. */
+/** 실행 기록이 없을 때(ORB-294) — 에이전트가 없으면 만들러(두뇌가 없으면 두뇌 연결로), 있으면 하트비트로. 만들 권한이 없으면 버튼 대신 이유. */
 function RunsEmpty() {
   const dir = useDir();
   const permit = usePermit();
@@ -176,7 +176,7 @@ function FilterChip({ on, onClick, children }: { on: boolean; onClick: () => voi
 export function RunsPage({ focus = { asked: false, id: null }, project = "" }: { focus?: RunFocus; project?: string }) {
   const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const dir = useDir();
-  // 프로젝트 화면의 링크에서 오면 그 프로젝트만(RV3-B4) - 프로젝트 단추로 풀 수 있다
+  // 프로젝트 화면의 링크에서 오면 그 프로젝트만(RV3-B4) - 프로젝트 버튼으로 풀 수 있다
   const [filter, setFilter] = useState<RunFilter>(project !== "" ? { ...DEFAULT_RUN_FILTER, projectId: project } : DEFAULT_RUN_FILTER);
   const q = useApi<RunPage>(runsQuery(filter));
   const activity = useActivity();

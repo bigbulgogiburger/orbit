@@ -277,7 +277,7 @@ function Sidebar({
             session.closeSeq = null
             const active = document.activeElement
             if (active && active !== document.body && !(event.target as HTMLElement).contains(active)) return
-            // 화면 이동은 기존 본문 초점 규칙을 따른다. 같은 화면에서 닫을 때만 연 단추로.
+            // 화면 이동은 기존 본문 초점 규칙을 따른다. 같은 화면에서 닫을 때만 연 버튼으로.
             const target = session.from === (window.location.hash || "#/") ? mobileTriggerRef.current : document.getElementById("view")
             if (target?.isConnected && !target.matches(":disabled") && !target.closest('[inert], [hidden], [aria-hidden="true"]') && target.getClientRects().length) restoreFocus(target)
           }}

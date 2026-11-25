@@ -259,7 +259,7 @@ export function openCardLead(checksState: string | null | undefined, aiState: st
 
 /**
  * 결정할 변경이 없는가(ORB-252) — 이미 합친 변경이거나 base 와 head 가 같은 빈 변경. 그때는 카드 받기·답·적용을 보이지 않는다.
- * 모르면(병합 기록을 못 읽음) 결정할 변경이 있다고 본다 — 단추가 남을 뿐 서버가 다시 막는다.
+ * 모르면(병합 기록을 못 읽음) 결정할 변경이 있다고 본다 — 버튼이 남을 뿐 서버가 다시 막는다.
  */
 export function noDecisionOf(card: { head: string; base: string }, merged: boolean): "merged" | "empty" | null {
   if (merged) return "merged";
@@ -347,7 +347,7 @@ export function chosenLabel(a: { options?: readonly { answer: string; label: str
   return a.options?.find((o) => o.answer === a.answer)?.label ?? answerName(a.answer);
 }
 
-/** AI 리뷰 단추 설명 — '지적 없음' 안내는 실제로 지적이 없을 때만 붙인다. */
+/** AI 리뷰 버튼 설명 — '지적 없음' 안내는 실제로 지적이 없을 때만 붙인다. */
 export function aiReviewTitle(state: string | null | undefined): string {
   const base = "고정한 diff 만 AI 에게 읽혀요(저장소·토큰은 주지 않아요)";
   return state === "NO_FINDINGS" ? `${base}. 지적 없음은 승인이 아니에요` : base;
@@ -424,7 +424,7 @@ export function canDecideProject(person: RolePerson | null | undefined, members:
   return m !== undefined && (m.role === "owner" || m.role === "approver");
 }
 
-/** 이 프로젝트에서 결정·검사·리뷰·카드 단추를 못 누르는 이유(ORB-244) — 할 수 있으면 null. 구성원 목록을 모르면 '확인 중'(켜지 않음). */
+/** 이 프로젝트에서 결정·검사·리뷰·카드 버튼을 못 누르는 이유(ORB-244) — 할 수 있으면 null. 구성원 목록을 모르면 '확인 중'(켜지 않음). */
 export function decideWhy(person: RolePerson | null | undefined, members: readonly RoleMember[] | null | undefined): string | null {
   if (person?.role === "viewer") return WHY_VIEWER;
   const ok = canDecideProject(person, members);

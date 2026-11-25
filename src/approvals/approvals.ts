@@ -386,7 +386,7 @@ export function answerByOf(kind: string): "approve" | "manage" {
   return KINDS.get(kind)?.answerBy === "manage" ? "manage" : "approve";
 }
 
-/** 이 사람이 이 카드에 답할 수 있는가 — 화면 단추를 살릴지 정하는 값일 뿐이고, 권한은 receiveApproval 이 다시 본다. 선택지가 모두 막혀 있으면 거짓. */
+/** 이 사람이 이 카드에 답할 수 있는가 — 화면 버튼을 살릴지 정하는 값일 뿐이고, 권한은 receiveApproval 이 다시 본다. 선택지가 모두 막혀 있으면 거짓. */
 export function canAnswerApproval(app: App, personId: string, a: Approval): boolean {
   if (getPerson(app, personId).role === "viewer") return false;
   const kind = KINDS.get(a.kind);
@@ -394,7 +394,7 @@ export function canAnswerApproval(app: App, personId: string, a: Approval): bool
   return kind?.answerBlock === undefined || a.options.some((o) => kind.answerBlock?.(app, a, personId, o.answer) === null);
 }
 
-/** 이 사람에게 막힌 선택지와 이유 — 자기 공수 승인처럼 선택지마다 다를 때 화면이 그 단추만 막게 한다. 권한은 receiveApproval 이 다시 본다. */
+/** 이 사람에게 막힌 선택지와 이유 — 자기 공수 승인처럼 선택지마다 다를 때 화면이 그 버튼만 막게 한다. 권한은 receiveApproval 이 다시 본다. */
 export function blockedAnswers(app: App, personId: string, a: Approval): Record<string, string> {
   const block = KINDS.get(a.kind)?.answerBlock;
   const out: Record<string, string> = {};

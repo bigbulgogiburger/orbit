@@ -123,7 +123,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
     ok: active ? "껐어요" : "거뒀어요",
     after: onChange,
   };
-  // 줄은 ListRow 하나, 펼치기는 그 밖의 형제 단추(aria-expanded) - summary 안에 끄기·거두기·되돌리기 단추를 겹쳐 넣지 않는다(sism.tsx 와 같은 틀).
+  // 줄은 ListRow 하나, 펼치기는 그 밖의 형제 버튼(aria-expanded) - summary 안에 끄기·거두기·되돌리기 버튼을 겹쳐 넣지 않는다(sism.tsx 와 같은 틀).
   // 카드 표지·만료 경고·거절 안내는 접힌 줄에서도 보인다. 펼치면 본문(설명·파일)만 더 보인다.
   return (
     <div className="min-w-0">
@@ -387,7 +387,7 @@ export function SkillsPage() {
               <TabsContent key={t} value={t}>
                 {by(t).length === 0 ? (
                   projectId !== "" && all.error ? <ErrorState error={all.error} onRetry={all.reload} /> : projectId !== "" && !all.data ? <Shimmer className="h-10" /> :
-                  // 프로젝트로 거른 때만 '거르기 안내'. 거르기가 없으면 탭에 맞는 말과, 스킬이 있는 탭 이름을 단 단추.
+                  // 프로젝트로 거른 때만 '거르기 안내'. 거르기가 없으면 탭에 맞는 말과, 스킬이 있는 탭 이름을 단 버튼.
                   projectId !== "" && all.data?.skills.length !== 0 ? (
                     <EmptyState onClearFilters={clearFilters} compact />
                   ) : (

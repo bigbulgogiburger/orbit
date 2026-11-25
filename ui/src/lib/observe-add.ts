@@ -42,7 +42,7 @@ export const ACTION_KIND: Record<string, string> = {
 export function actionLine(a: { name: string; kind: string; target: string }): string {
   return `${a.name}: ${ACTION_KIND[a.kind] ?? a.kind} · ${a.target}`;
 }
-/** 행동 틀 저장 단추가 꺼진 이유 — 켜질 수 있으면 null. */
+/** 행동 틀 저장 버튼이 꺼진 이유 — 켜질 수 있으면 null. */
 const ACTION_WORD = /^[A-Za-z0-9][A-Za-z0-9_.@:-]{0,199}$/;
 export function actionSaveBlocked(name: string, target: string): string | null {
   if (!name.trim() && !target.trim()) return "액션 템플릿 이름과 대상을 넣으면 저장할 수 있어요";

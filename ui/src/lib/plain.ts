@@ -151,12 +151,12 @@ export function errorView(error: Error): { title: string; text: string; code: st
   const e = error as Error & { status?: unknown; hint?: unknown };
   const split = splitCode(error.message);
   const code = typeof e.hint === "string" ? e.hint : split.code;
-  // 모양이 틀린 주소(서버 idOf — '<무엇> 주소가 올바르지 않아요', 400)도 그 대상은 없다 — 목록으로 가는 단추를 같이 준다(ORB-292 Z-27).
+  // 모양이 틀린 주소(서버 idOf — '<무엇> 주소가 올바르지 않아요', 400)도 그 대상은 없다 — 목록으로 가는 버튼을 같이 준다(ORB-292 Z-27).
   const notFound = e.status === 404 || (e.status === 400 && /주소가 올바르지 않아요$/.test(split.text));
   return { title: notFound ? "찾지 못했어요" : "읽지 못했어요", text: split.text, code, steps: nextSteps(code), notFound };
 }
 
-/** 보류 알림 — 코드 접두를 떼고, 막힘 코드면 그 화면으로 가는 단추를 붙인다(ESTOP·BUDGET_·no_isolated_executor). sep 은 앞말과 이유 사이(ORB-314). */
+/** 보류 알림 — 코드 접두를 떼고, 막힘 코드면 그 화면으로 가는 버튼을 붙인다(ESTOP·BUDGET_·no_isolated_executor). sep 은 앞말과 이유 사이(ORB-314). */
 export function heldToast(hold: string | null | undefined, lead = "보류됐어요", sep = ": "): { text: string; tone: "warn"; action?: { label: string; run: () => void } } {
   const { code, text } = splitCode(hold ?? "");
   const out = { text: text === "" ? lead : `${lead}${sep}${text}`, tone: "warn" as const };

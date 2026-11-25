@@ -86,7 +86,7 @@ route("GET", "/api/attention", ({ app, person }) => attentionWithDecisionTimes(a
 route("GET", "/api/audit", ({ app, query }) => ({ entries: listAudit(app, { subject: query.get("subject") ?? undefined, limit: limitOf(query, 100) }) }));
 
 // ── 프로젝트·사람 ──
-// myRoles(ORB-244): 로그인한 사람 자신의 구성원 역할만 — 화면이 할 수 없는 단추를 미리 끈다(서버 검사는 그대로).
+// myRoles(ORB-244): 로그인한 사람 자신의 구성원 역할만 — 화면이 할 수 없는 버튼을 미리 끈다(서버 검사는 그대로).
 // rolesFor(묶음 1): 그 역할이 누구의 것인지 — 다른 탭에서 로그인이 바뀐 옛 탭이 새 사람의 역할을 제 것으로 쓰지 않게(응답 순서에 기대지 않음).
 route("GET", "/api/projects", ({ app, person }) => ({ projects: syncProjects(app), myRoles: myRolesOf(app, person.id), rolesFor: person.id }));
 route("POST", "/api/projects", ({ app, body, actor }) => createProject(app, { name: body.name, mode: body.mode, customerId: body.customerId }, actor));
@@ -195,7 +195,7 @@ route("GET", "/api/agents/:id", ({ app, params, person }) => {
 });
 route("POST", "/api/agents/:id/look/suggest", asAgentManager(({ app, params, body }) => suggestOrbLook(app, params.id as string, body)));
 route("PUT", "/api/agents/:id/look", asAgentManager(({ app, params, body, actor }) => {
-  if (body.look === null) throw new OrbitError("BAD_INPUT", "기본 모양은 기본으로 단추를 쓰세요");
+  if (body.look === null) throw new OrbitError("BAD_INPUT", "기본 모양은 기본으로 버튼을 쓰세요");
   return setAgentLook(app, params.id as string, body.look, actor);
 }));
 route("DELETE", "/api/agents/:id/look", asAgentManager(({ app, params, actor }) => setAgentLook(app, params.id as string, null, actor)));

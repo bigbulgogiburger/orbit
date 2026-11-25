@@ -1,4 +1,4 @@
-// ORB-248 — 화면 배치: 긴 글이 칸·카드 밖으로 넘치지 않고, 머리 단추 자리에 경고가 끼지 않고, 좁은 폭에서 칩·탭이 엇갈리지 않는다.
+// ORB-248 — 화면 배치: 긴 글이 칸·카드 밖으로 넘치지 않고, 머리 버튼 자리에 경고가 끼지 않고, 좁은 폭에서 칩·탭이 엇갈리지 않는다.
 // 화면 시험은 React 를 띄우지 않고 소스 글자를 읽는다(ui/CLAUDE.md). 긴 AI 지적은 서버가 원문 상한까지 보내는지 진짜 카드·게이트로 잰다.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -33,7 +33,7 @@ test("ORB-248 긴 글 넘침: textarea 가 가장 긴 낱말만큼 넓어지지 
   assert.ok(LONG_WORD.length > 300);
 });
 
-test("ORB-248 모니터링 추가 실패는 머리 단추 자리가 아니라 마법사 본문에", () => {
+test("ORB-248 모니터링 추가 실패는 머리 버튼 자리가 아니라 마법사 본문에", () => {
   const o = ui("pages/observe.tsx");
   const page = o.slice(o.indexOf("export function ObservePage"));
   const header = page.slice(page.indexOf("<PageHeader"), page.indexOf("{!!q.data.skipped"));
@@ -102,7 +102,7 @@ test("ORB-248 에이전트 만들기: 모델 칸은 한 줄 전체 · '양식으
   const b = ui("components/agent-builder.tsx");
   const form = b.slice(b.indexOf('data-testid="agent-builder"'));
   assert.ok(form.length > 0);
-  assert.equal(/\{FORM_INSTEAD\}/.test(form), false, "탭과 글 단추로 두 번 보인다");
+  assert.equal(/\{FORM_INSTEAD\}/.test(form), false, "탭과 글 버튼으로 두 번 보인다");
   assert.equal(/sm:grid-cols-2/.test(form.slice(0, form.indexOf("builder-text"))), false, "모델 칸이 반 칸이라 글이 잘린다");
   assert.match(ui("components/create-dialogs.tsx"), /m === "describe" \? "설명해서 만들기" : "양식으로 직접"/);
 });

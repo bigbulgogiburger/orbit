@@ -396,7 +396,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
             <Trash2 /> 떼기
           </ActionButton>
         </span>
-        {/* 꺼진 단추의 이유는 한 번씩 — 보기 전용이면 두 이유가 같은 말이라 한 줄(ORB-299) */}
+        {/* 꺼진 버튼의 이유는 한 번씩 — 보기 전용이면 두 이유가 같은 말이라 한 줄(ORB-299) */}
         <Why why={decideWhy} className="w-full text-right" />
         {manageWhy !== decideWhy && <Why why={manageWhy} className="w-full text-right" />}
         {t.plainHttp === "blocked" && plainOnWhy !== manageWhy && <Why why={plainOnWhy} className="w-full text-right" />}

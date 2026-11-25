@@ -1,4 +1,4 @@
-// ORB-294 — 빈 화면·꺼진 단추·확인창 말이 엇갈리던 곳(UAT44 D-28·Z-26·C-11·B-30·S31·S27·S65·S29·S04·S43·S64·S69·S23·S42).
+// ORB-294 — 빈 화면·꺼진 버튼·확인창 말이 엇갈리던 곳(UAT44 D-28·Z-26·C-11·B-30·S31·S27·S65·S29·S04·S43·S64·S69·S23·S42).
 // 순수 판정(ui/src/lib/empty.ts·confirm.ts)은 직접 부르고, 실행 기록 빈 상태는 runs.tsx 를 React 없이 실제로 그려 보고(orb255 와 같은 방식),
 // 나머지 화면 연결은 소스 글자로 본다(ui/CLAUDE.md — ui 안에는 시험이 없다).
 import assert from "node:assert/strict";
@@ -35,7 +35,7 @@ test("ORB-294 D-28 runsEmpty: 일하는 에이전트가 없으면 만들러(모�
 
 type Node = { type: unknown; props: Record<string, unknown>; children: unknown[] };
 const calls: (string | null)[] = [];
-/** runs.tsx 를 React 없이 그려, 빈 실행 기록이 보이는 빈 상태(EmptyState)의 제목·안내·단추를 꺼낸다. */
+/** runs.tsx 를 React 없이 그려, 빈 실행 기록이 보이는 빈 상태(EmptyState)의 제목·안내·버튼을 꺼낸다. */
 function renderEmpty(d: { ready?: boolean; agents: { status: string }[]; brains: unknown; why?: string | null }): { title?: unknown; hint?: unknown; actions?: unknown } {
   const module = { exports: {} as Record<string, any> };
   calls.length = 0;
@@ -59,7 +59,7 @@ function renderEmpty(d: { ready?: boolean; agents: { status: string }[]; brains:
   return JSON.parse(JSON.stringify({ title: inner.props.title, hint: inner.props.hint, actions: action?.type === "NeedButtons" ? action.props.actions : action?.type === "Why" ? { why: action.props.why } : undefined }));
 }
 
-test("ORB-294 D-28 실행 기록 빈 상태를 실제로 그리면 그 일로 가는 단추가 있다 · 만들 권한이 없으면 이유", () => {
+test("ORB-294 D-28 실행 기록 빈 상태를 실제로 그리면 그 일로 가는 버튼이 있다 · 만들 권한이 없으면 이유", () => {
   assert.deepEqual(renderEmpty({ agents: [], brains: BRAINS }), { title: "아직 일하는 에이전트가 없어요", hint: "에이전트를 만들면 깨어나 일한 기록이 여기에 남아요.", actions: [{ label: "에이전트 만들기", create: "agent" }] });
   assert.deepEqual(renderEmpty({ agents: [], brains: NO_BRAINS }).actions, [{ label: BRAIN_LINK, href: "#/brains" }]);
   assert.deepEqual(renderEmpty({ agents: [{ status: "active" }], brains: BRAINS }).actions, [{ label: "하트비트로", href: "#/heartbeat" }]);
@@ -73,24 +73,24 @@ test("ORB-294 D-28 실행 기록 빈 상태를 실제로 그리면 그 일로 �
   assert.deepEqual(renderEmpty({ ready: false, agents: [], brains: BRAINS }), { title: "실행 기록이 없어요" });
 });
 
-test("ORB-294 Z-26·C-11 고객사 탭 프로젝트 빈 칸은 만들기 단추, 프로젝트 상세 이슈 빈 칸에 안내 한 줄", () => {
+test("ORB-294 Z-26·C-11 고객사 탭 프로젝트 빈 칸은 만들기 버튼, 프로젝트 상세 이슈 빈 칸에 안내 한 줄", () => {
   const sism = ui("pages/sism.tsx");
   assert.doesNotMatch(sism, /프로젝트가 없어요\.<\/p>/, "맨 글 한 줄이 남았다");
   assert.equal((sism.match(/<ProjectNeed \/>/g) ?? []).length, 2, "프로젝트 잇기·공수 입력 두 칸");
   const common = ui("components/common.tsx");
   const need = common.slice(common.indexOf("export function ProjectNeed"), common.indexOf("/** 고를 것이 없어 칸 대신"));
-  assert.match(need, /NEED_PROJECT\.actions\.filter\(\(a\) => a\.create !== undefined && permit\.whyCreate\(a\.create\) === null\)/, "할 수 없는 사람에게 단추를 보인다");
+  assert.match(need, /NEED_PROJECT\.actions\.filter\(\(a\) => a\.create !== undefined && permit\.whyCreate\(a\.create\) === null\)/, "할 수 없는 사람에게 버튼을 보인다");
   assert.match(need, /<NeedButtons actions=\{actions\} \/>/);
   assert.match(need, /<Why why=\{permit\.whyCreate\("project"\)\} \/>/);
   assert.deepEqual(empty.NEED_PROJECT.actions.map((a) => a.create), ["repo", "project"]);
   const projects = ui("pages/projects.tsx");
-  // 안내 한 줄은 그대로 - 머리의 이슈 단추를 가리키는 말은 그 단추가 그려질 때(decideWhy === null)만(리뷰 W-7)
-  assert.match(projects, /<ListGroup empty=\{<span>\{decideWhy === null \? "열린 이슈가 없어요\. 머리의 이슈 단추로 새 일을 만들 수 있어요\." : "열린 이슈가 없어요\."\}<\/span>\}/);
-  assert.match(projects, /\{decideWhy === null && <Button variant="outline" onClick=\{\(\) => openCreate\("work", \{ projectId: p\.id \}\)\}>/, "빈 안내가 가리키는 단추의 조건이나 변형이 다르다");
+  // 안내 한 줄은 그대로 - 머리의 이슈 버튼을 가리키는 말은 그 버튼이 그려질 때(decideWhy === null)만(리뷰 W-7)
+  assert.match(projects, /<ListGroup empty=\{<span>\{decideWhy === null \? "열린 이슈가 없어요\. 머리의 이슈 버튼으로 새 일을 만들 수 있어요\." : "열린 이슈가 없어요\."\}<\/span>\}/);
+  assert.match(projects, /\{decideWhy === null && <Button variant="outline" onClick=\{\(\) => openCreate\("work", \{ projectId: p\.id \}\)\}>/, "빈 안내가 가리키는 버튼의 조건이나 변형이 다르다");
   assert.match(projects, /openCreate\("work", \{ projectId: p\.id \}\)/);
 });
 
-test("ORB-294 B-30·S31 모델이 없으면 만들기 창 두 탭·조직도·홈이 같은 말·같은 단추", () => {
+test("ORB-294 B-30·S31 모델이 없으면 만들기 창 두 탭·조직도·홈이 같은 말·같은 버튼", () => {
   assert.equal(NEED_BRAIN, "먼저 모델을 연결해 주세요.");
   assert.match(AGENT_NEED_BRAIN, /먼저 모델을 연결해 주세요/);
   const b = ui("components/agent-builder.tsx");
@@ -101,14 +101,14 @@ test("ORB-294 B-30·S31 모델이 없으면 만들기 창 두 탭·조직도·�
   const reason = none.indexOf("{AGENT_NEED_BRAIN}");
   const entries = none.indexOf('data-testid="agent-builder-brain-entries"');
   const link = none.indexOf("{noBrain && <BrainLinkButton />}", entries);
-  assert.ok(reason >= 0 && entries > reason && link > entries, "이유보다 단추가 먼저이거나 모델 화면 단추가 입구 줄에 없다");
-  assert.ok(none.indexOf("이 PC 에서 찾기", entries) > link && none.indexOf("API 키로 모델 만들기", entries) > link, "입구 단추가 한 줄에 모이지 않았다");
+  assert.ok(reason >= 0 && entries > reason && link > entries, "이유보다 버튼이 먼저이거나 모델 화면 버튼이 입구 줄에 없다");
+  assert.ok(none.indexOf("이 PC 에서 찾기", entries) > link && none.indexOf("API 키로 모델 만들기", entries) > link, "입구 버튼이 한 줄에 모이지 않았다");
   assert.match(b, /function BrainLinkButton\(\) \{[\s\S]{0,200}<a href="#\/brains" onClick=\{\(\) => closeCreate\(\)\}>\s*\{BRAIN_LINK\}/);
   const dialogs = ui("components/create-dialogs.tsx");
   assert.match(dialogs, /<span aria-hidden="true">▲<\/span> \{AGENT_NEED_BRAIN\}/);
   assert.match(dialogs, /\{BRAIN_LINK\}/);
   assert.doesNotMatch(dialogs, /모델부터 만들어 주세요|모델 화면으로 가기/);
-  // 조직도 머리 단추도 홈 첫 세팅 ④처럼 두뇌가 없으면 꺼진다
+  // 조직도 머리 버튼도 홈 첫 세팅 ④처럼 두뇌가 없으면 꺼진다
   const org = ui("pages/org.tsx");
   assert.match(org, /const noBrain = brains\.error === null && brains\.data !== undefined && !canMakeAgent\(brains\.data\);/);
   assert.match(org, /<Button className="rounded-md" disabled=\{noBrain\}/);
@@ -132,7 +132,7 @@ test("ORB-294 S27·S65 지울 수 없는 대상의 확인창은 처음부터 '�
   assert.equal(execDeleteConfirm("box", 0).body, "실행 환경 box를 지워요. 되돌릴 수 없어요.", "조사를 손으로 박지 않는다 - 영문은 읽는 소리로(박스, ORB-293)");
 });
 
-test("ORB-294 S29·S42·S43 오브 꾸미기 - 은퇴는 은퇴라고, 거절은 오류 색·기호, 꺼진 단추는 보이는 이유 한 줄", () => {
+test("ORB-294 S29·S42·S43 오브 꾸미기 - 은퇴는 은퇴라고, 거절은 오류 색·기호, 꺼진 버튼은 보이는 이유 한 줄", () => {
   const org = ui("pages/org.tsx");
   assert.match(org, /canManage=\{q\.data\.canManageLook && a\.status !== "retired"\} retired=\{a\.status === "retired"\}/);
   assert.match(org, /\{retired \? "은퇴한 에이전트는 꾸밀 수 없어요\." : "이 프로젝트를 관리할 수 있는 사람만 오브를 꾸밀 수 있어요\."\}/);
@@ -146,7 +146,7 @@ test("ORB-294 S29·S42·S43 오브 꾸미기 - 은퇴는 은퇴라고, 거절은
   assert.match(editor, /"모델에게 위임해 새 오브가 나오면 적용할 수 있어요"/);
 });
 
-test("ORB-294 S04·S64·S69·S23 꺼진 단추의 이유는 툴팁이 아니라 보이는 한 줄, 한 번만, 단추 줄 밖에", () => {
+test("ORB-294 S04·S64·S69·S23 꺼진 버튼의 이유는 툴팁이 아니라 보이는 한 줄, 한 번만, 버튼 줄 밖에", () => {
   const budget = ui("pages/budget.tsx");
   assert.doesNotMatch(budget, /title=\{hard \? "멈춘 동안은/, "멈춤 체크 이유가 툴팁뿐");
   assert.doesNotMatch(budget, /"바꾼 것이 없어요" : undefined/, "설정 바꾸기 이유가 툴팁뿐");
@@ -162,6 +162,6 @@ test("ORB-294 S04·S64·S69·S23 꺼진 단추의 이유는 툴팁이 아니라 
   const row = setup.slice(setup.indexOf('htmlFor="setup-budget-limit"'), setup.indexOf("<Why why={limitWhy} />"));
   assert.ok(row.length > 0);
   assert.doesNotMatch(row, /disabledReason=/, "이유 글이 「정하기」와 「무제한」 사이에 낀다");
-  // 이유 줄은 단추 줄(「정하기」「무제한」「나중에」)이 닫힌 바로 뒤 — 단추 사이에 끼지 않는다(Codex r1: 늘 참이던 단언을 바꿈)
-  assert.match(setup, /나중에\s*<\/Button>\s*<\/div>\s*(?:\{\/\*[^*]*\*\/\}\s*)?<Why why=\{limitWhy\} \/>/, "이유 줄이 단추 줄 바로 뒤가 아니다");
+  // 이유 줄은 버튼 줄(「정하기」「무제한」「나중에」)이 닫힌 바로 뒤 — 버튼 사이에 끼지 않는다(Codex r1: 늘 참이던 단언을 바꿈)
+  assert.match(setup, /나중에\s*<\/Button>\s*<\/div>\s*(?:\{\/\*[^*]*\*\/\}\s*)?<Why why=\{limitWhy\} \/>/, "이유 줄이 버튼 줄 바로 뒤가 아니다");
 });

@@ -6,7 +6,7 @@ import { BUDGET_DUP_WHY, DRAFT_CLOSED_WHY, JOB_FIX_WHY, JOB_PATH_WHY, draftButto
 import { actionResultIsSentence } from "../../ui/src/lib/labels.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
-/** FormActions 를 여는 줄부터 닫는 줄까지 — 그 안에 단추와 이유 줄이 같이 있어야 이유가 단추 줄 아래 오른쪽에 온다. */
+/** FormActions 를 여는 줄부터 닫는 줄까지 — 그 안에 버튼과 이유 줄이 같이 있어야 이유가 버튼 줄 아래 오른쪽에 온다. */
 const formActionsAround = (src: string, needle: string): string => {
   const at = src.indexOf(needle);
   assert.ok(at >= 0, `찾지 못함: ${needle}`);
@@ -36,7 +36,7 @@ test("ORB-316 1 배포 대상 줄: 360 폭에서 낱말 가운데서 꺾지 않�
   assert.match(line[1]!, /\[overflow-wrap:anywhere\]/, "긴 주소가 칸 밖으로 넘친다");
 });
 
-test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대상 추가」는 머리 오른쪽 단추(저장소·에이전트 칸과 같은 템플릿)", () => {
+test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대상 추가」는 머리 오른쪽 버튼(저장소·에이전트 칸과 같은 템플릿)", () => {
   const d = ui("components/deploy.tsx");
   const panel = d.slice(d.indexOf("export function DeployPanel"));
   assert.doesNotMatch(panel, /<details id="deploy-panel"/, "배포 칸 전체가 접혔다(DA-1)"); assert.match(panel, /<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요\." action=\{addHead\}>/);
@@ -47,8 +47,8 @@ test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대
   assert.match(ui("pages/projects.tsx"), /get\("deploy"\) === "add" && [^\n]+\{\s+return <DeployWizardPage/);
 });
 
-test("ORB-316 8 배포 대상 추가: job 안내는 칸 아래 한 번, 단추 아래 이유 줄은 FormActions 로 오른쪽", () => {
-  // 순수: job 이 틀리면 단추 이유는 칸을 가리키는 짧은 말 — 같은 안내 전문이 두 번 나오지 않는다
+test("ORB-316 8 배포 대상 추가: job 안내는 칸 아래 한 번, 버튼 아래 이유 줄은 FormActions 로 오른쪽", () => {
+  // 순수: job 이 틀리면 버튼 이유는 칸을 가리키는 짧은 말 — 같은 안내 전문이 두 번 나오지 않는다
   const job = jobPathWhy("../x");
   assert.equal(job, JOB_PATH_WHY);
   const save = firstWhy(null, job === null ? null : JOB_FIX_WHY);
@@ -57,9 +57,9 @@ test("ORB-316 8 배포 대상 추가: job 안내는 칸 아래 한 번, 단추 �
   assert.match(JOB_FIX_WHY, /위 고정 job 칸/);
   const d = ui("components/deploy.tsx");
   assert.match(d, /const saveWhy=firstWhy\(missing,jobWhy===null\?null:JOB_FIX_WHY\);/);
-  assert.doesNotMatch(d, /const saveWhy=firstWhy\(missing,jobWhy\);/, "칸 아래와 단추 아래에 같은 안내가 두 번");
+  assert.doesNotMatch(d, /const saveWhy=firstWhy\(missing,jobWhy\);/, "칸 아래와 버튼 아래에 같은 안내가 두 번");
   const box = formActionsAround(d, '{busy?"저장 중…":"연결 정보 저장"}</Button>');
-  assert.match(box, /<Why id=\{id\+"save-why"\} why=\{saveWhy\}\/>/, "이유 줄이 단추와 같은 FormActions 안에 없다(왼쪽 끝에 붙는다)");
+  assert.match(box, /<Why id=\{id\+"save-why"\} why=\{saveWhy\}\/>/, "이유 줄이 버튼과 같은 FormActions 안에 없다(왼쪽 끝에 붙는다)");
 });
 
 test("ORB-316 2 모니터링 행동 결과: 안내 문장은 비례 글꼴(진단 이유와 같게), 서버 출력 원문만 고정폭 pre", () => {
@@ -77,12 +77,12 @@ test("ORB-316 2 모니터링 행동 결과: 안내 문장은 비례 글꼴(진�
   assert.match(a, /\{exec\.result && \(actionResultIsSentence\(exec\.result\) \? <p className="whitespace-pre-wrap break-words">\{actionResultBody\(exec\.status, exec\.result\)\}<\/p> : <pre/); // ORB-329 8: 표지가 말한 머리 떼기
 });
 
-test("ORB-316 4 오브 꾸미기: 주 단추 「모델에게 위임」는 맨 오른쪽, 이유 줄은 단추 줄 아래 오른쪽 · '새 오브' 빈 칸은 지금 오브와 같은 크기의 자리", () => {
+test("ORB-316 4 오브 꾸미기: 주 버튼 「모델에게 위임」는 맨 오른쪽, 이유 줄은 버튼 줄 아래 오른쪽 · '새 오브' 빈 칸은 지금 오브와 같은 크기의 자리", () => {
   const org = ui("pages/org.tsx");
   const box = formActionsAround(org, '"모델에게 위임"}</Button>');
   const order = ["기본으로</Button>", ">적용</Button>", '"모델에게 위임"}</Button>'].map((s) => box.indexOf(s));
-  assert.ok(order.every((i) => i >= 0), "세 단추가 한 FormActions 안에 없다");
-  assert.deepEqual([...order].sort((x, y) => x - y), order, "주 단추가 맨 오른쪽이 아니다");
+  assert.ok(order.every((i) => i >= 0), "세 버튼이 한 FormActions 안에 없다");
+  assert.deepEqual([...order].sort((x, y) => x - y), order, "주 버튼이 맨 오른쪽이 아니다");
   assert.match(box, /<Why id="orb-why" why=\{idleWhy\} \/>/, "이유 줄이 FormActions 밖(왼쪽)이다");
   assert.doesNotMatch(org, /모델에게 위임하면<br \/>여기에 보여요/);
   assert.match(org, /data-testid="orb-empty-slot" className="flex size-20 [^"]*rounded-full border-2 border-dashed/, "빈 자리가 지금 오브(80px)와 같은 크기가 아니다");
@@ -96,10 +96,10 @@ test("ORB-316 5 다른 변경 카드: 답 줄은 남은 폭이 좁으면 다음 
   assert.doesNotMatch(r, /<span className="flex-1[^\n]*답:/, "답을 좁은 한 칸에 가두지 않는다");
 });
 
-test("ORB-316 6 빈 프로젝트: 에이전트 만들기 단추에도 「+」 · 저장소가 없으면 '감시 branch' 줄을 그리지 않는다", () => {
+test("ORB-316 6 빈 프로젝트: 에이전트 만들기 버튼에도 「+」 · 저장소가 없으면 '감시 branch' 줄을 그리지 않는다", () => {
   const c = ui("components/common.tsx");
   assert.match(c, /\{plus && a\.create && <Plus \/>\}/);
-  assert.match(c, /action=\{why === null \? <NeedButtons actions=\{\[action\]\} plus \/> : <Why why=\{why\} \/>\}/, "AgentEmpty 단추에 + 가 없다");
+  assert.match(c, /action=\{why === null \? <NeedButtons actions=\{\[action\]\} plus \/> : <Why why=\{why\} \/>\}/, "AgentEmpty 버튼에 + 가 없다");
   const p = ui("pages/projects.tsx");
   assert.match(p, /\{p\.repos\.length > 0 && <WatchBranches /, "저장소 0개인데 감시 branch 줄이 보인다");
 });
@@ -110,14 +110,14 @@ test("ORB-316 7 프로젝트 이슈 목록: 상태 표지 폭이 달라도 제�
   assert.match(p, /badges=\{<StateBadge k=\{w\.status\} table=\{WORK\} \/>\}/, "상태 이름과 색을 잃으면 안 된다");
 });
 
-test("ORB-316 9 새 예산 정책: 꺼진 「만들기」 이유는 FormActions 로 단추 줄 아래 오른쪽", () => {
+test("ORB-316 9 새 예산 정책: 꺼진 「만들기」 이유는 FormActions 로 버튼 줄 아래 오른쪽", () => {
   const b = ui("pages/budget.tsx");
   const box = formActionsAround(b, "disabledReason={createWhy}");
   assert.match(box, /<Plus \/> 만들기/);
   assert.doesNotMatch(b, /<div className="mt-4 flex flex-wrap justify-end gap-y-1\.5">\n\s*<ActionButton/, "FormActions 아닌 div - 이유가 폼 왼쪽 끝으로 떨어진다");
 });
 
-test("ORB-316 10 실행 환경 「바꾸기」: 지금 실행 환경과 같아 꺼지면 이유가 눈에 보이는 한 줄(단추 아래 오른쪽) - title 에만 두지 않는다", () => {
+test("ORB-316 10 실행 환경 「바꾸기」: 지금 실행 환경과 같아 꺼지면 이유가 눈에 보이는 한 줄(버튼 아래 오른쪽) - title 에만 두지 않는다", () => {
   const e = ui("pages/exec.tsx");
   assert.match(e, /export const EXEC_SAME_WHY = "지금 실행 환경과 같아요 - 다른 실행 환경을 고르면 바꿀 수 있어요";/);
   assert.match(e, /projects\.length > 0 && <p[^>]*>\{locations\.length < 2 \? "고를 다른 실행 환경이 없어요 - 먼저 실행 환경을 만들어 주세요" : EXEC_SAME_WHY\}/);
@@ -136,13 +136,13 @@ test("ORB-316 재확인 4 머지 게이트 열린 필수 지적: 꺼진 「고�
   assert.match(box, /<\/ul>\n\s*\{!gate\.refreshing && <Why id="findings-why" why=\{resolveWhy\} className="text-right" \/>\}/, "이유 줄이 지적 목록 아래 오른쪽에 없다");
 });
 
-test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요' 전문은 노란 상자에 한 번 - 단추 아래는 위 「그 정책 고치기」를 가리키는 짧은 말", () => {
+test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요' 전문은 노란 상자에 한 번 - 버튼 아래는 위 「그 정책 고치기」를 가리키는 짧은 말", () => {
   const b = ui("pages/budget.tsx");
   assert.match(b, /\[dup !== null, BUDGET_DUP_WHY\]\);/);
   assert.equal((b.match(/같은 범위·지표·집계 기간의 정책이 이미 있어요/g) ?? []).length, 1, "같은 경고 문장이 두 번"); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
   assert.doesNotMatch(BUDGET_DUP_WHY, /같은 범위·지표·(창|집계 기간)의 정책/);
   assert.match(BUDGET_DUP_WHY, /「그 정책 고치기」/);
-  assert.ok(b.includes("그 정책 고치기\n"), "단추 아래 말이 가리키는 단추 이름이 상자에 없다");
+  assert.ok(b.includes("그 정책 고치기\n"), "버튼 아래 말이 가리키는 버튼 이름이 상자에 없다");
 });
 
 test("ORB-316 재확인 6 Telegram 알림 채널 카드: 한국어 이름표('보내는 곳(토큰 포함)'·'대화방')는 비례 글꼴, 주소·id 만 고정폭", () => {
@@ -154,38 +154,38 @@ test("ORB-316 재확인 6 Telegram 알림 채널 카드: 한국어 이름표('�
 
 });
 
-test("ORB-316 재확인 8 만들기 대화 닫기 확인창: '다시 열 수 없어요' - 실행 단추는 위험 색(#251 확인창 모양)", () => {
+test("ORB-316 재확인 8 만들기 대화 닫기 확인창: '다시 열 수 없어요' - 실행 버튼은 위험 색(#251 확인창 모양)", () => {
   const s = ui("pages/skill-draft.tsx");
   const at = s.indexOf("confirmTitle={CLOSE_DRAFT.title}");
   const tag = s.slice(s.lastIndexOf("<ActionButton", at), at);
-  assert.match(tag, /\sdanger\s/, "닫기 확인 단추가 보라색 기본 단추다");
-  // ActionButton 은 danger 면 확인창 실행 단추를 destructive 로 그린다
+  assert.match(tag, /\sdanger\s/, "닫기 확인 버튼이 보라색 기본 버튼이다");
+  // ActionButton 은 danger 면 확인창 실행 버튼을 destructive 로 그린다
   assert.match(ui("components/common.tsx"), /variant=\{danger \? "destructive" : "default"\}/);
 });
 
-test("ORB-316 재확인 9 닫힌 스킬 만들기 화면: '닫힌 대화예요'는 머리에 한 번 - 꺼진 단추마다 되풀이하지 않는다", () => {
-  assert.equal(draftLockWhy({ status: "closed", busy: null }), DRAFT_CLOSED_WHY, "닫힘 판정은 그대로(단추는 꺼진다)");
+test("ORB-316 재확인 9 닫힌 스킬 만들기 화면: '닫힌 대화예요'는 머리에 한 번 - 꺼진 버튼마다 되풀이하지 않는다", () => {
+  assert.equal(draftLockWhy({ status: "closed", busy: null }), DRAFT_CLOSED_WHY, "닫힘 판정은 그대로(버튼은 꺼진다)");
   assert.equal(draftButtonWhy(DRAFT_CLOSED_WHY, true), null);
   assert.equal(draftButtonWhy("보낼 말을 적어 주세요", false), "보낼 말을 적어 주세요", "열린 대화의 이유 줄은 그대로");
   const s = ui("pages/skill-draft.tsx");
   assert.match(s, /\{closed && <div className="lg:col-span-2" data-testid="draft-closed"><Notice tone="muted">\{DRAFT_CLOSED_WHY\}<\/Notice><\/div>\}/);
   // 보내기·멈추기·시험 문장 저장·시험 돌리기·의견 저장·의견 반영해 고치기·제안하기 + 질문 카드
-  assert.equal((s.match(/draftButtonWhy\(/g) ?? []).length, 8, "닫힘 이유를 숨기지 않은 단추가 있다");
+  assert.equal((s.match(/draftButtonWhy\(/g) ?? []).length, 8, "닫힘 이유를 숨기지 않은 버튼이 있다");
   for (const raw of ["disabledReason={sendWhy}", "disabledReason={saveWhy}", "disabledReason={testWhy}", "disabledReason={lockWhy}", "disabledReason={improveWhy}", "disabledReason={editWhy}", "<Why why={lockWhy} />"])
     assert.ok(!s.includes(raw), `닫힌 대화에서 같은 이유가 되풀이된다: ${raw}`);
 });
 
-test("ORB-316 persons 1(Major I-15) viewer 비상 정지 칸: 꺼진 이유 줄이 가로 칸의 셋째 칸이 되어 설명 칸을 0 폭으로 밀지 않는다 - 단추와 이유를 폭이 묶인 한 묶음에", () => {
+test("ORB-316 persons 1(Major I-15) viewer 비상 정지 칸: 꺼진 이유 줄이 가로 칸의 셋째 칸이 되어 설명 칸을 0 폭으로 밀지 않는다 - 버튼과 이유를 폭이 묶인 한 묶음에", () => {
   const h = ui("pages/heartbeat.tsx");
   const panel = h.slice(h.indexOf('<section className="surface flex flex-col gap-4 p-5 sm:flex-row sm:items-end">'), h.indexOf("<OctagonPause /> 모두 멈춤"));
   assert.ok(panel.length > 0, "비상 정지 칸을 찾지 못했다");
   assert.match(panel, /<\/div>\n[^\n]*\n\s*<FormActions className="shrink-0 sm:max-w-64">\n\s*<ActionButton\n\s*onAct=\{\(r: string\) => post\("\/api\/heartbeat\/estop"/, "「모두 멈춤」이 칸의 바로 아래 자식 - 이유 줄(p)이 가로 칸의 셋째 칸으로 붙는다");
   assert.match(h, /<OctagonPause \/> 모두 멈춤\n\s*<\/ActionButton>\n\s*<\/FormActions>/);
-  // ActionButton 은 단추 뒤에 이유 줄(p)을 형제로 그린다 — 그래서 묶음이 필요하다(이 전제가 바뀌면 이 시험도 다시 본다)
+  // ActionButton 은 버튼 뒤에 이유 줄(p)을 형제로 그린다 — 그래서 묶음이 필요하다(이 전제가 바뀌면 이 시험도 다시 본다)
   assert.match(ui("components/common.tsx"), /export function FormActions[^]*?\[&>p\]:basis-full/);
 });
 
-test("ORB-316 persons 3 하트비트 머리: 꺼진 「점검 추가」에 이름을 붙인 이유 한 줄 - 두 단추는 한 줄, 이유는 그 아래 오른쪽", () => {
+test("ORB-316 persons 3 하트비트 머리: 꺼진 「점검 추가」에 이름을 붙인 이유 한 줄 - 두 버튼은 한 줄, 이유는 그 아래 오른쪽", () => {
   const h = ui("pages/heartbeat.tsx");
   const head = h.slice(h.indexOf("        actions={\n"), h.indexOf("<EstopPanel"));
   assert.match(head, /<FormActions>\s*<Button/);
@@ -194,7 +194,7 @@ test("ORB-316 persons 3 하트비트 머리: 꺼진 「점검 추가」에 이�
   assert.match(head, /<Why id="routine-why-head" why=\{addRoutineWhy !== null \? `「점검 추가」 - \$\{addRoutineWhy\}` : null\} \/>\n\s*<\/FormActions>/, "머리의 꺼진 「점검 추가」 곁에 이유가 없다");
 });
 
-test("ORB-316 persons 2(H-19) 모니터링 이슈의 꺼진 「… 카드 만들기」: 그 단추 줄 바로 아래 이유 한 줄", () => {
+test("ORB-316 persons 2(H-19) 모니터링 이슈의 꺼진 「… 카드 만들기」: 그 버튼 줄 바로 아래 이유 한 줄", () => {
   const o = ui("pages/observe.tsx");
   assert.match(o, /\{a\.name\} 카드 만들기\n\s*<\/ActionButton>\n\s*\)\)\}\n\s*<\/div>\n[^\n]*\n\s*\{d\.actions\.length > 0 && <Why id="action-card-why" why=\{actWhy\} \/>\}/);
 });

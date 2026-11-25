@@ -67,7 +67,7 @@ function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown;
   let cursor = 0;
   const module = { exports: {} as Record<string, (p: unknown) => unknown> };
   const common = ui("components/common.tsx");
-  const emptySource = common.slice(common.indexOf("export function EmptyState("), common.indexOf("/** 먼저 할 일 단추들"));
+  const emptySource = common.slice(common.indexOf("export function EmptyState("), common.indexOf("/** 먼저 할 일 버튼들"));
   const jsx = (type: unknown, props: Record<string, unknown> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children });
   const emptyState = runInNewContext(transformSync(`${emptySource.replace("export ", "")}\nEmptyState;`, {
     loader: "tsx", jsx: "transform", jsxFactory: "jsx",
@@ -401,7 +401,7 @@ test("FX10-Runs 첫 쪽과 이어 읽은 쪽에 맞춰 프로젝트별 실행 �
     const button = (label: string) => render().nodes.find((n) => ["Button", "button"].includes(String(n.type)) && text(n) === label);
     const click = (label: string) => {
       const action = button(label);
-      assert.ok(action, `${label} 단추가 보여야 해요`);
+      assert.ok(action, `${label} 버튼이 보여야 해요`);
       (action.props.onClick as () => void)();
     };
     const readMore = async () => {

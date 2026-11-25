@@ -99,7 +99,7 @@ test("배포 중 서버가 모두 멈춤을 확인하면 같은 카드에 다음
   assert.deepEqual(failures, [{ e: error, result: { status: "failed", feedback: state.feedback } }]);
 });
 
-test("배포 요청이 끊기면 기록만 읽고 실행 전용 단추를 열지 않아요", async () => {
+test("배포 요청이 끊기면 기록만 읽고 실행 전용 버튼을 열지 않아요", async () => {
   const a = { ...approval("deploy"), status: "answered", answer: "approve" } as const;
   const { calls, io } = network(path => path.includes("/deploy/") ? { deployments: [{ approvalId: a.id, status: "unknown" }] } : a, () => { throw new Error("network"); });
   const machine = createOneAct(() => {});

@@ -76,7 +76,7 @@ test("ORB-268 정책: 같은 범위·지표·창이면 만들기 전에 알리�
   const b = ui("pages/budget.tsx");
   assert.match(b, /disabled=\{!ready \|\| dup !== null\}/);
   assert.match(b, /onClick=\{\(\) => focusPolicy\(dup\)\}/);
-  // 정책 줄은 details 가 아니라 펼치기 단추(O3a-10) - 「그 정책 고치기」는 그 줄을 찾아 접혀 있으면 그 단추로 펼친다
+  // 정책 줄은 details 가 아니라 펼치기 버튼(O3a-10) - 「그 정책 고치기」는 그 줄을 찾아 접혀 있으면 그 버튼으로 펼친다
   assert.match(b, /<div id=\{`policy-\$\{p\.id\}`\}/);
   assert.match(b, /function focusPolicy[\s\S]{0,300}button\[aria-controls="policy-\$\{id\}-detail"\]\[aria-expanded="false"\]`\)\?\.click\(\)/);
   assert.match(b, /\{canEdit && creating && <NewPolicy reload=\{q\.reload\} policies=\{o\.policies\} \/>\}/);

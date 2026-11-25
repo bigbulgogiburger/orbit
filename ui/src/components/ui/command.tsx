@@ -46,7 +46,7 @@ function CommandDialog({
   description?: string
   className?: string
   showCloseButton?: boolean
-  /** 닫힐 때 초점 — 연 단추로 돌릴 때(ORB-267) */
+  /** 닫힐 때 초점 — 연 버튼으로 돌릴 때(ORB-267) */
   onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>["onCloseAutoFocus"]
 }) {
   return (

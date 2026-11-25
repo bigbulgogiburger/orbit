@@ -40,7 +40,7 @@ test("ORB-272 S040: 「API 키로 연결」로 연 모델 창은 키 방식 - �
   assert.equal(brains.initialAuthMode(null, claude, ok, "api-key"), "vault-key");
   assert.equal(brains.initialAuthMode(null, claude, no, "api-key"), "env", "시크릿 저장소가 안 되면 키를 환경변수 이름으로");
   assert.equal(brains.initialAuthMode("cli-login", claude, ok, "api-key"), "cli-login", "고칠 때 저장된 방식을 몰래 바꿨다");
-  // 첫 세팅 단추 → 만들기 창 → 두뇌 창까지 그 뜻이 이어진다
+  // 첫 세팅 버튼 → 만들기 창 → 두뇌 창까지 그 뜻이 이어진다
   assert.match(ui("components/first-setup.tsx"), /onClick=\{\(\) => openCreate\("brain", \{ preferAuth: "api-key" \}\)\}>\s*API 키로 연결/);
   assert.match(ui("components/create-dialogs.tsx"), /<BrainForm [^>]*preferAuth=\{intent\.preset\?\.preferAuth === "api-key" \? "api-key" : undefined\}/);
   assert.match(ui("components/brain-dialog.tsx"), /initialAuthMode\(storedMode, initialKind, vault, preferAuth\)/);

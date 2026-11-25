@@ -150,7 +150,7 @@ test("ORB-252 거절 판단: GATE_CHANGED·TARGET_MOVED 는 코드 접두 없는
   assert.equal(canMerge(PASS), true);
   const held = shownGate(PASS, r)!;
   assert.equal(held.verdict, "HOLD", "거절된 판정을 통과로 보였다");
-  assert.equal(canMerge(held), false, "거절 뒤에도 merge 단추가 켜져 있다");
+  assert.equal(canMerge(held), false, "거절 뒤에도 merge 버튼이 켜져 있다");
   assert.equal(PASS.verdict, "PASS", "서버 판정 값 자체를 바꿨다");
   const moved = { ...PASS, gateHash: `sha256:${"b".repeat(64)}`, verdict: "HOLD" as const, reasons: ["TARGET_MOVED"] };
   assert.equal(activeRefusal(moved, r), null, "새 판정이 왔는데 거절이 남았다");
@@ -193,7 +193,7 @@ test("ORB-252 화면: 「merge」이 GATE_CHANGED 로 거절되면 그 판정으
   await assert.rejects(btn.props.onAct(frozen), (e: Error) => !/GATE_CHANGED|바뀌었다/.test(e.message) && /판정이 바뀌었어요/.test(e.message));
   assert.equal(reloads.length, 1, "거절 뒤 판정을 다시 읽지 않았다");
   assert.equal(JSON.stringify(sets[REFUSAL_SLOT]), JSON.stringify([{ hash: PASS.gateHash, text: refusalText("GATE_CHANGED: x") }]), "거절을 그 판정 해시로 기억하지 않았다");
-  // 묶음 B2: 서버 409 거절이면 다시 던진 오류도 409 로 남아 공통 알림(ORB-256)이 「새로 읽기」 단추를 붙인다
+  // 묶음 B2: 서버 409 거절이면 다시 던진 오류도 409 로 남아 공통 알림(ORB-256)이 「새로 읽기」 버튼을 붙인다
   const conflict = Object.assign(new Error("GATE_CHANGED: 화면에서 본 뒤 판정이 바뀌었어요 - 새로 고쳐 다시 확인하세요"), { status: 409, code: "GATE_CHANGED" });
   const c409 = renderPanel(PASS, [], async () => { throw conflict; });
   const b409 = mergeButton(c409.tree);
@@ -209,7 +209,7 @@ test("ORB-252 화면: 거절이 걸린 동안(같은 판정 해시) 칸은 보�
   assert.equal(mergeButton(held.tree).props.disabled, true, "거절 뒤에도 merge 가 켜져 있다");
   assert.match(all, /판정을 다시 확인해야 해요/);
   const again = flat(held.tree).find((n) => n.type === "Button" && /판정 다시 읽기/.test(textOf(n)));
-  assert.ok(again, "다시 읽기 단추가 없다");
+  assert.ok(again, "다시 읽기 버튼이 없다");
   again.props.onClick();
   assert.equal(held.reloads.length, 1);
   // 다시 읽기는 거절을 바로 지우지 않는다 - 보던 응답을 적어 두고 새 응답이 올 때 푼다(RV6: 다시 읽는 동안 통과로 보이지 않게)

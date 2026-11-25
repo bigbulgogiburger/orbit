@@ -159,13 +159,13 @@ test("ORB-253 화면: 실패한 검사 칸에 실패 테스트 이름(TAP 고정
   assert.match(ui("components/merge-gate.tsx"), /\{ev && ev\.check\.state === "FAILED" && ev\.check\.receiptId !== null && <CheckFailures base=\{base\} receiptId=\{ev\.check\.receiptId\} \/>\}/);
 });
 
-test("ORB-253 화면: 정책 없음 안내 - 할 일 순서·예시·복사 단추", () => {
+test("ORB-253 화면: 정책 없음 안내 - 할 일 순서·예시·복사 버튼", () => {
   const tree = renderHelp("NoPolicyHelp", {});
   const all = text(tree);
   assert.ok(all.includes(checkHelp.NO_POLICY_TITLE));
   for (const s of checkHelp.NO_POLICY_STEPS) assert.ok(all.includes(s), `단계가 안 보인다: ${s}`);
   assert.ok(nodes(tree).some((n) => n.type === "pre" && text(n) === checkHelp.POLICY_EXAMPLE), "예시가 없다");
-  assert.ok(nodes(tree).some((n) => n.type === "Button" && text(n) === "복사"), "복사 단추가 없다");
+  assert.ok(nodes(tree).some((n) => n.type === "Button" && text(n) === "복사"), "복사 버튼이 없다");
 });
 
 /** 진짜 merge-gate.tsx 를 그린다 — 화면 규칙(lib)은 진짜, 컴포넌트는 이름만. */
@@ -221,7 +221,7 @@ test("ORB-253 화면: 검사 기록이 없거나 오래됐으면 '검토함으�
   assert.equal(checkHelp.humanApproveWhy(null), checkHelp.HUMAN_NEEDS_CHECK);
 });
 
-test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 단추 - 아는 이유만, merge 가 꺼졌으면 그 이유를 글로", () => {
+test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 버튼 - 아는 이유만, merge 가 꺼졌으면 그 이유를 글로", () => {
   const tree = renderGate({ state: "NOT_RUN", label: "", receiptId: null });
   const rows = nodes(tree).find((n) => n.props["aria-label"] === "보류 이유")!;
   const items = nodes(rows).filter((n) => n.type === "li");
@@ -236,7 +236,7 @@ test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 단추 - 아�
   assert.equal(checkHelp.fixOf("NO_EVIDENCE"), "check");
   assert.equal(checkHelp.fixOf("NO_APPLIED_APPROVAL"), "card");
   assert.equal(checkHelp.fixOf("SOMETHING_NEW"), null);
-  // 저장소 화면이 실제 단추를 넘긴다
+  // 저장소 화면이 실제 버튼을 넘긴다
   const repo = ui("pages/repo.tsx");
   assert.match(repo, /<MergeGatePanel base=\{base\} gate=\{gate\} setTarget=\{setTarget\} why=\{why\}[^>]*? fixes=\{gateFixes\} onPushReady=\{setPushReady\} onMerged=\{rememberMerge\}[^>]*\/>/);
   assert.match(repo, /check: checkButton\(true, false, gateFixBlock\),\n\s+review: reviewButton\(true, false, gateFixBlock\),\n\s+card: jump\("decision-card", FIX_LABEL\.card\),\n\s+findings: jump\("open-findings", FIX_LABEL\.findings\),/);
@@ -244,8 +244,8 @@ test("ORB-253 화면: 게이트 보류 이유 줄마다 푸는 길 단추 - 아�
   assert.match(repo, /<section id="decision-card" /);
 });
 
-test("ORB-253 카드 미확인 항목의 터미널 안내는 화면 단추 기준으로 - 다른 미확인 항목 글은 그대로", () => {
-  // ORB-290 S36: 해요체 + 문장 속 코드는 떼어 작은 표지(code)로 — 터미널 안내는 「검사 실행」 단추로.
+test("ORB-253 카드 미확인 항목의 터미널 안내는 화면 버튼 기준으로 - 다른 미확인 항목 글은 그대로", () => {
+  // ORB-290 S36: 해요체 + 문장 속 코드는 떼어 작은 표지(code)로 — 터미널 안내는 「검사 실행」 버튼으로.
   assert.equal(checkHelp.gapText("검사 영수증이 오래됐다(STALE_TREE) — 'orbit check run' 을 다시 해야 한다"), "검사 기록이 오래됐어요 - 새 커밋이 와서 변경 내용(tree)이 바뀌었어요 - 「검사 실행」을 눌러 주세요(터미널에서는 orbit check run)");
   assert.equal(checkHelp.gapView("검사 영수증이 오래됐다(STALE_TREE) — 'orbit check run' 을 다시 해야 한다").code, "STALE_TREE");
   assert.equal(checkHelp.gapView("AI 리뷰가 없다 — 머지 게이트는 AI 리뷰나 사람 검토 기록을 요구한다").text,

@@ -147,7 +147,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
           <Button size="sm" className="rounded-md" onClick={() => openCreate("work", projectId ? { projectId } : undefined)} disabled={dir.projects.length === 0} title={dir.projects.length === 0 ? WORK_NEED_PROJECT.why : undefined} aria-describedby={dir.projects.length === 0 ? "work-new-why" : undefined}>
             <Plus /> 새 이슈
           </Button>
-          {/* 꺼진 이유를 단추 옆 한 줄로(ORB-320 15) */}
+          {/* 꺼진 이유를 버튼 옆 한 줄로(ORB-320 15) */}
           <Why id="work-new-why" why={dir.projects.length === 0 ? WORK_NEED_PROJECT.why : null} />
         </>
       }
@@ -244,7 +244,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
             if (xs.length === 0) return null;
             const isFolded = folded[st] === true && st !== status; // 상태로 거른 줄은 접지 않는다(끝 거르기도 바로 보이게)
             return (
-              // 접힌 묶음도 머리·개수·펼치기 단추는 남긴다(collapsed) - 통째로 사라지면 다시 펼 길이 없다(리뷰 W-1)
+              // 접힌 묶음도 머리·개수·펼치기 버튼은 남긴다(collapsed) - 통째로 사라지면 다시 펼 길이 없다(리뷰 W-1)
               <ListGroup key={st} collapsed={isFolded} title={<StateBadge k={st} table={WORK} />} count={xs.length} action={<Button variant="ghost" size="sm" onClick={() => setFolded((f) => ({ ...f, [st]: !isFolded }))} aria-expanded={!isFolded} aria-label={`${WORK[st]!.text} ${isFolded ? "펼치기" : "접기"}`}><ChevronDown className={cn("size-4", isFolded && "-rotate-90")} /></Button>}>
                 {!isFolded && xs.map((w) => <Row key={w.id} w={w} projectName={pname(w.projectId)}
                   activity={w.checkoutRunId ? activityById.get(w.checkoutRunId) : undefined} connected={activity.connected} />)}
@@ -612,7 +612,7 @@ function DelegateRuns({ w, v, reload, className, stopInStrip, stopWhy }: {
   );
 }
 
-/** 「담당에게 맡기기」 단추를 감싼 자리 — 스스로 집지 않는 일감의 안내 줄이 여기로 초점을 옮긴다(ORB-300). */
+/** 「담당에게 맡기기」 버튼을 감싼 자리 — 스스로 집지 않는 일감의 안내 줄이 여기로 초점을 옮긴다(ORB-300). */
 export const DELEGATE_START_ID = "work-delegate-start";
 /**
  * 스스로 집기 안내(ORB-300 Z-05) — 리드가 스스로 집을 일감이면 그렇다고, 아니면 이유와 「담당에게 맡기기」 길을 한 줄로.
@@ -711,7 +711,7 @@ function CandidateReceipt({ run, projectId }: { run: DelegateRun; projectId: str
 
 export function WorkItemPage({ id }: { id: string }) {
   const [delegateChoice, setDelegateChoice] = useState<{ workId: string; agentId: string } | null>(null);
-  // 맡기기 보류 이유(두 위임 단추가 같이 씀, W-4)와 Grilling 접힘(사람이 여닫은 값, W-5) - 둘 다 이슈마다 따로
+  // 맡기기 보류 이유(두 위임 버튼이 같이 씀, W-4)와 Grilling 접힘(사람이 여닫은 값, W-5) - 둘 다 이슈마다 따로
   const [delegateHold, setDelegateHold] = useState<{ workId: string; hold: string | null } | null>(null);
   const [chatFold, setChatFold] = useState<{ workId: string; open: boolean } | null>(null);
   const q = useApi<WorkDetail>(`/api/work/${enc(id)}`);

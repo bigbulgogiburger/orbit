@@ -340,7 +340,7 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
   );
 }
 
-/** 만들기 창을 열어도 할 수 없는 경우의 이유(위 막대·⌘K·각 화면 단추가 같은 판단을 쓴다). 할 수 있으면 null. */
+/** 만들기 창을 열어도 할 수 없는 경우의 이유(위 막대·⌘K·각 화면 버튼이 같은 판단을 쓴다). 할 수 있으면 null. */
 function createBlock(kind: Exclude<CreateKind, "brain">, preset: Record<string, string>, permit: ReturnType<typeof usePermit>): string | null {
   const pid = preset.projectId ? preset.projectId : null;
   if (kind === "work") return pid !== null ? permit.why("decide", pid) : permit.whyCreate("work");
@@ -368,7 +368,7 @@ export function CreateDialogs() {
   const wide = intent?.kind === "agent" || intent?.kind === "work" || intent?.kind === "brain";
   const dirty = useStore(createDirtyStore);
   const [askClose, setAskClose] = useState(false);
-  // Esc·바깥 누르기·닫기 단추 — 진행 중인 대화가 있으면 바로 닫지 않고 창 안에서 묻는다(ORB-251).
+  // Esc·바깥 누르기·닫기 버튼 — 진행 중인 대화가 있으면 바로 닫지 않고 창 안에서 묻는다(ORB-251).
   const step = (ev: CloseEvent) => {
     const r = closeAsk(ev, dirty);
     setAskClose(r.asking);

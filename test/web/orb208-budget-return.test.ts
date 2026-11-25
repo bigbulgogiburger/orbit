@@ -35,7 +35,7 @@ function text(n: any): string {
   if (Array.isArray(n)) return n.map(text).join("");
   return typeof n === "object" ? text(n.children) : String(n);
 }
-/** 예산 머리 단추 줄에서 '대화로 돌아가기' — ORB-266 이 같은 줄에 「정책 만들기」를 더했다. */
+/** 예산 머리 버튼 줄에서 '대화로 돌아가기' — ORB-266 이 같은 줄에 「정책 만들기」를 더했다. */
 function backButton(v: VNode): VNode | undefined {
   return nodes(v.children[0].props.actions).find((n) => typeof n.props?.onClick === "function" && text(n) === "대화로 돌아가기");
 }
@@ -119,9 +119,9 @@ test("이슈 대화 복귀는 목록의 다른 열린 대화 대신 지정 세�
  }
  assert.deepEqual(posts, []);
 });
-test("예산 저장 후에도 돌아가기 단추 유지, 누를 때만 이동", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); const moved: string[] = []; let saved = false;
+test("예산 저장 후에도 돌아가기 버튼 유지, 누를 때만 이동", () => { const s = store(); s.sessionStore.set(person); s.rememberChatReturn(session(), "#/agents/a"); const moved: string[] = []; let saved = false;
  const h = load("pages/budget.tsx", { ...budgetDeps, "@/lib/store": s, "@/hooks/use-route": { go: (p: string) => moved.push(p) }, "@/lib/api": { enc: encodeURIComponent }, "@/hooks/use-api": { useApi: () => ({ data: { policies: [], incidents: [], unset: { global: false }, month: { key: "2026-11" }, totals: { month: {}, byBrain: [], byProject: [] }, saved }, error: null }) } });
- const first = h.render("BudgetPage", {}) as VNode; assert.ok(backButton(first), "대화로 돌아가기 단추가 없다"); saved = true; const after = h.render("BudgetPage", {}) as VNode; assert.equal(moved.length, 0); backButton(after)!.props.onClick(); assert.deepEqual(moved, ["#/agents/a"]); });
+ const first = h.render("BudgetPage", {}) as VNode; assert.ok(backButton(first), "대화로 돌아가기 버튼이 없다"); saved = true; const after = h.render("BudgetPage", {}) as VNode; assert.equal(moved.length, 0); backButton(after)!.props.onClick(); assert.deepEqual(moved, ["#/agents/a"]); });
 
 test("해시 없는 첫 홈에서도 예산 복귀 주소 보존", () => { const s = store(); s.sessionStore.set(person); assert.equal(s.rememberChatReturn(session({ purpose: "agent", agentId: null }), ""), true); assert.equal(s.beginChatReturn(), "#/"); assert.equal(s.restoreAgentChat("#/"), true); });
 

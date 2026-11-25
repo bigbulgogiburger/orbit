@@ -1,4 +1,4 @@
-// 꺼진 단추의 이유(ORB-265) — 단추를 끄는 조건과 보이는 이유 글을 한 목록에서 같이 만든다(조건만 있고 이유가 없는 단추가 생기지 않게).
+// 꺼진 버튼의 이유(ORB-265) — 버튼을 끄는 조건과 보이는 이유 글을 한 목록에서 같이 만든다(조건만 있고 이유가 없는 버튼이 생기지 않게).
 // React 없는 순수 함수라 시험이 직접 부른다.
 import { josa } from "./plain.ts";
 
@@ -14,7 +14,7 @@ export function firstWhy(...rules: readonly (readonly [boolean, string] | string
 
 /** 서버 배포 대상 job 규칙(src/deploy/store.ts)과 같은 판정 — 틀리면 무엇이 틀렸고 어떻게 고치는지. 비었으면 null(빈 칸은 따로 말한다). */
 export const JOB_PATH_WHY = "job 경로는 '/' 로 나눈 이름(영문·숫자·_ . - 와 띄어쓰기)만 쓸 수 있고 '.'·'..'·빈 조각은 안 돼요 - 예: folder/job";
-/** 저장 단추 아래 이유 줄 — job 규칙 전문은 칸 바로 아래에 한 번만 있다(ORB-316 G-05: 같은 안내가 두 번 나왔다). */
+/** 저장 버튼 아래 이유 줄 — job 규칙 전문은 칸 바로 아래에 한 번만 있다(ORB-316 G-05: 같은 안내가 두 번 나왔다). */
 export const JOB_FIX_WHY = "위 고정 job 칸의 안내대로 경로를 고쳐 주세요";
 /** 새 예산 정책 「만들기」 아래 이유 줄 — '같은 정책이 이미 있어요' 전문은 위 노란 상자에 한 번만(ORB-316 재확인 5). */
 export const BUDGET_DUP_WHY = "위 「그 정책 고치기」로 있는 정책을 고쳐 주세요";
@@ -42,7 +42,7 @@ export function evalsWhy(items: readonly { id: number; prompt: string; expectati
 }
 
 export const DRAFT_CLOSED_WHY = "닫힌 대화예요 - 새 대화를 시작해 주세요";
-/** 닫힌 대화는 머리에 한 번 알리고 꺼진 단추마다 같은 이유를 되풀이하지 않는다(ORB-316 재확인 9) — 닫힘이 아닌 이유는 그대로. */
+/** 닫힌 대화는 머리에 한 번 알리고 꺼진 버튼마다 같은 이유를 되풀이하지 않는다(ORB-316 재확인 9) — 닫힘이 아닌 이유는 그대로. */
 export function draftButtonWhy(why: string | null, closed: boolean): string | null {
   return closed ? null : why;
 }

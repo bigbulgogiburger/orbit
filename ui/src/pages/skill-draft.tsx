@@ -39,7 +39,7 @@ export function DraftLauncher({ readOnly, isOwner, targetSkillId }: { readOnly: 
   const project = target || defaultProject.current || (isOwner ? "global" : "");
   const usable = pickableBrains(brains.data);
   const chosenBrain = pickBrain(brain, usable);
-  // 두뇌가 0 이면 고를 칸 대신 바로 위 '먼저 두뇌를 연결해 주세요' 한 줄이 이유다 — 단추 아래에 '골라 주세요'를 또 쓰지 않는다(ORB-329 10·11)
+  // 두뇌가 0 이면 고를 칸 대신 바로 위 '먼저 두뇌를 연결해 주세요' 한 줄이 이유다 — 버튼 아래에 '골라 주세요'를 또 쓰지 않는다(ORB-329 10·11)
   const noBrain = brains.data !== undefined && usable.length === 0;
   const startWhy = firstWhy([readOnly, WHY_VIEWER], [!chosenBrain, brains.data === undefined ? "모델 목록을 읽는 중이에요" : "쓸 수 있는 모델을 골라 주세요"], [!targetSkillId && !project, "만들 범위(프로젝트)를 골라 주세요 - 프로젝트가 없으면 먼저 만들어 주세요"]);
   return <div className="space-y-2">
@@ -211,7 +211,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
         {d.iteration < 0 && <NativeSelectOption value={-1}>초안 전</NativeSelectOption>}
         {Array.from({ length: d.iteration + 1 }, (_, i) => <NativeSelectOption key={i} value={i}>반복 {i}{i === d.iteration ? " · 지금" : ""}</NativeSelectOption>)}
       </NativeSelect>
-      {/* 초점만으로는 탭을 바꾸지 않는다 — 저장 뒤 단추가 다시 그려지면 초점 되돌리기가 첫 탭('초안')에 닿아 탭이 바뀌었다(ORB-317 K-55) */}
+      {/* 초점만으로는 탭을 바꾸지 않는다 — 저장 뒤 버튼이 다시 그려지면 초점 되돌리기가 첫 탭('초안')에 닿아 탭이 바뀌었다(ORB-317 K-55) */}
       <Tabs value={tab} onValueChange={setTab} activationMode="manual"><TabsList><TabsTrigger value="draft">초안</TabsTrigger><TabsTrigger value="tests">시험</TabsTrigger><TabsTrigger value="grades">평가</TabsTrigger></TabsList>
         <TabsContent value="draft"><div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <nav aria-label="초안 파일 나무">{detail.files.map((f) => <button key={f.path} type="button" aria-current={selected === f.path ? "true" : undefined} onClick={() => setSelected(f.path)} className="block w-full rounded p-2 text-left text-xs break-all hover:bg-muted">{f.path}</button>)}</nav>

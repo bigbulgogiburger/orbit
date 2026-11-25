@@ -407,7 +407,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       endRun(app, d.runId, { status: d.status === "succeeded" ? "succeeded" : "held", outcome: notCalled ? "unavailable" : d.status === "succeeded" ? "diagnosed" : "skipped", summary: d.data.summary, usage: notCalled ? null : totals, costUsd: notCalled ? null : usd, costStatus: notCalled ? "none" : usd === null ? "unpriced" : "reported" });
     }
     if (wakeId) operationsWake()?.end(app, wakeId, d.status);
-    // 시작도 못 하고 건너뛴 것(모두 멈춤 등)이 바로 앞 기록과 같은 이유면 새 줄을 쌓지 않는다 — 자동 진단과 사람 단추가 거의 같이 불려 같은 '건너뜀'이 두 줄 생겼다(ORB-318).
+    // 시작도 못 하고 건너뛴 것(모두 멈춤 등)이 바로 앞 기록과 같은 이유면 새 줄을 쌓지 않는다 — 자동 진단과 사람 버튼이 거의 같이 불려 같은 '건너뜀'이 두 줄 생겼다(ORB-318).
     const same = !claimed && !rejected && d.status === "skipped"
       ? one<{ id: string; data: string; status: string }>(app.db, "SELECT id, data, status FROM observe_diagnostics WHERE work_item_id = ? AND source_id = ? ORDER BY rowid DESC LIMIT 1", workId, sourceId)
       : undefined;

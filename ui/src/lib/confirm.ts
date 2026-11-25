@@ -11,7 +11,7 @@ export type ConfirmText = { title: string; body: string; label: string };
 
 export type FrozenConfirmation<F> = Readonly<{ v: F }>;
 
-/** 확인 창을 여는 순간(창이 없으면 실행 단추를 누른 순간)의 값을 잡아 둔다. */
+/** 확인 창을 여는 순간(창이 없으면 실행 버튼을 누른 순간)의 값을 잡아 둔다. */
 export function freezeConfirmation<F>(take?: () => F): FrozenConfirmation<F> {
   return { v: take ? take() : (undefined as F) };
 }
@@ -58,7 +58,7 @@ export function brainDeleteConfirm(b: Pick<Brain, "name" | "auth" | "keyPresent"
   return { title: "모델을 지울까요?", body: parts.join(" "), label: "지우기", users };
 }
 
-/** 관측 원천 지우기(ORB-295 Z-23·S55) — 다른 되돌릴 수 없는 일과 같은 모양: '…을 지울까요?' + 사라지는 것 + 빨강 행동 이름 단추. */
+/** 관측 원천 지우기(ORB-295 Z-23·S55) — 다른 되돌릴 수 없는 일과 같은 모양: '…을 지울까요?' + 사라지는 것 + 빨강 행동 이름 버튼. */
 export function observeSourceDeleteConfirm(name: string): ConfirmText {
   return {
     title: `${name} 소스를 지울까요?`,
@@ -88,7 +88,7 @@ export function builderDirty(text: string, chatLines: number): boolean {
 export const CLOSE_CHAT_CONFIRM = "대화를 닫을까요? 지금까지 답은 사라져요.";
 
 /**
- * 만들기 창 닫기 묻기의 상태 전이 — request(Esc·바깥·닫기 단추)·keep(계속 쓰기)·confirm(닫기)·clean(대화가 비었음:
+ * 만들기 창 닫기 묻기의 상태 전이 — request(Esc·바깥·닫기 버튼)·keep(계속 쓰기)·confirm(닫기)·clean(대화가 비었음:
  * 양식으로 직접·저장 뒤 닫힘). 대화가 비면 묻던 것도 지워 다음 창에 남지 않게 한다.
  */
 export type CloseEvent = "request" | "keep" | "confirm" | "clean";

@@ -323,7 +323,7 @@ export function canApprove(app: App, personId: string, projectId: string | null)
   return m !== undefined && (m.role === "owner" || m.role === "approver");
 }
 
-/** 이 사람 자신의 프로젝트 구성원 역할(projectId → 역할) — 화면이 단추를 미리 끄는 데 쓴다(ORB-244, 표시용 · 서버 검사는 그대로). */
+/** 이 사람 자신의 프로젝트 구성원 역할(projectId → 역할) — 화면이 버튼을 미리 끄는 데 쓴다(ORB-244, 표시용 · 서버 검사는 그대로). */
 export function myRolesOf(app: App, personId: string): Record<string, string> {
   ensureOrg(app);
   const out: Record<string, string> = {};

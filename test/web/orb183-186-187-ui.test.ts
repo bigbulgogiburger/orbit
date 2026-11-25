@@ -335,7 +335,7 @@ test("ORB-187-text: 모델 헬스 체크 줄에 내부 코드 접두가 없다",
 test("ORB-187-text: '실측 대기' 문장이 화면에 없다", () => {
   assert.doesNotMatch(ui("components/deploy.tsx"), /실측 대기/);
 });
-test("ORB-187-text: 닫기 단추는 '닫기'", () => {
+test("ORB-187-text: 닫기 버튼은 '닫기'", () => {
   for (const f of ["components/ui/dialog.tsx", "components/ui/sheet.tsx"]) {
     assert.doesNotMatch(ui(f), />Close</);
     assert.match(ui(f), />닫기</);
@@ -367,16 +367,16 @@ test("ORB-187-text: 머지 게이트 검사 상태는 STATE 표 글자(대괄호
   assert.equal(labels.STATE.NOT_RUN!.text, "미실행");
 });
 
-// ── 권한 단추 ──
+// ── 권한 버튼 ──
 
-test("ORB-187-role: canAnswer 가 없거나 false면 답 단추는 비활성", () => {
+test("ORB-187-role: canAnswer 가 없거나 false면 답 버튼은 비활성", () => {
   for (const canAnswer of [false, undefined]) {
     const panel = approvalPanel(card({ canAnswer, canApply: true }));
     assert.match(panel.primary.disabledReason, /권한/);
     assert.match(panel.defer.disabledReason, /권한/);
   }
 });
-test("ORB-187-role: canAnswer 와 canApply 모두 true일 때 답 단추가 살아 있다", () => {
+test("ORB-187-role: canAnswer 와 canApply 모두 true일 때 답 버튼이 살아 있다", () => {
   const panel = approvalPanel(card({ canAnswer: true, canApply: true }));
   assert.equal(panel.primary.disabledReason, null);
   assert.equal(panel.defer.disabledReason, null);
@@ -557,7 +557,7 @@ const observeRun = (tree: Node): Node | null => {
   const n = nodes(tree).find((x) => typeof x.type === "function" && (x.type as { name?: string }).name === "ObserveRun");
   return n === undefined ? null : ((n.type as (p: unknown) => Node | null)(n.props));
 };
-test("ORB-250 실행 기록이 없으면 한 번 실행 단추 · 적용 문구 그대로", () => {
+test("ORB-250 실행 기록이 없으면 한 번 실행 버튼 · 적용 문구 그대로", () => {
   const tree = renderApproval(observeCard(), "approver", { data: { execution: null }, error: null });
   const run = nodes(observeRun(tree)).find(n => n.type === "ActionButton");
   assert.ok(run);
@@ -565,12 +565,12 @@ test("ORB-250 실행 기록이 없으면 한 번 실행 단추 · 적용 문구 
   assert.equal(run.props.ok, labels.actionRunToast, "누른 직후 결과 알림이 없다");
   assert.match(textOf(tree), /아직 실행하지 않았어요/);
 });
-test("ORB-250 실행한 카드는 단추 대신 상태 표지·결과·실행 기록 링크, '아직 실행하지 않았어요' 를 숨긴다", () => {
+test("ORB-250 실행한 카드는 버튼 대신 상태 표지·결과·실행 기록 링크, '아직 실행하지 않았어요' 를 숨긴다", () => {
   const execution = { approvalId: "a1", runId: "run-abc123", status: "failed", result: "실행했지만 실패했어요(종료 코드 1) - 서버: Access denied" };
   const tree = renderApproval(observeCard(), "approver", { data: { execution }, error: null });
   const run = observeRun(tree)!;
   const all = nodes(run);
-  assert.equal(all.some((x) => x.type === "ActionButton"), false, "실행한 카드에 실행 단추가 켜져 있다");
+  assert.equal(all.some((x) => x.type === "ActionButton"), false, "실행한 카드에 실행 버튼이 켜져 있다");
   const badge = all.find((x) => x.type === "StateBadge")!;
   assert.equal(badge.props.k, "failed");
   assert.equal(badge.props.table, labels.ACTION_RUN);
@@ -579,7 +579,7 @@ test("ORB-250 실행한 카드는 단추 대신 상태 표지·결과·실행 �
   assert.ok(all.some((x) => x.type === "a" && x.props.href === "#/runs?run=run-abc123"));
   assert.doesNotMatch(textOf(tree), /아직 실행하지 않았어요/, "실행 뒤에도 '아직 실행하지 않았어요'");
 });
-test("ORB-250 reject: 실행 기록을 아직 못 읽었거나 못 읽으면 단추를 켜지 않는다", () => {
+test("ORB-250 reject: 실행 기록을 아직 못 읽었거나 못 읽으면 버튼을 켜지 않는다", () => {
   assert.equal(observeRun(renderApproval(observeCard(), "approver", { data: undefined, error: null })), null);
   const failed = observeRun(renderApproval(observeCard(), "approver", { data: undefined, error: new Error("x") }))!;
   assert.equal(nodes(failed).some((x) => x.type === "ActionButton"), false);

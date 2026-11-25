@@ -52,7 +52,7 @@ test("INT-B1 ① 트래커 '새 이슈를 트래커에도 만들기' 켜기·끄
   assert.equal(permissions.whyNot("owner", { id: "v", role: "viewer" }, {}), permissions.WHY_VIEWER);
 });
 
-test("INT-B1 ③ 옛 탭: 단추가 놓쳐도(서버 권한 값으로 켠 배포 단추·이미 열린 확인창) 바꾸는 요청은 보내지 않는다 - 읽기는 그대로", async () => {
+test("INT-B1 ③ 옛 탭: 버튼이 놓쳐도(서버 권한 값으로 켠 배포 버튼·이미 열린 확인창) 바꾸는 요청은 보내지 않는다 - 읽기는 그대로", async () => {
   const { ApiError, api, setMutationBlock } = await import("../../ui/src/lib/api.ts");
   const { SESSION_CHANGED_REASON } = await import("../../ui/src/lib/session-change.ts");
   const realFetch = globalThis.fetch;
@@ -78,7 +78,7 @@ test("INT-B1 ③ 옛 탭: 단추가 놓쳐도(서버 권한 값으로 켠 배포
     setMutationBlock(() => null);
   }
   assert.match(ui("main.tsx"), /setMutationBlock\(\(\) => \(sessionChangeStore\.get\(\) !== null \? SESSION_CHANGED_REASON : null\)\);/);
-  // 모든 실행 단추(ActionButton)도 띠를 본다 — 배포 화면처럼 usePermit 을 안 쓰는 단추까지
+  // 모든 실행 버튼(ActionButton)도 띠를 본다 — 배포 화면처럼 usePermit 을 안 쓰는 버튼까지
   const common = ui("components/common.tsx");
   assert.match(common, /const sessionChanged = useStore\(sessionChangeStore\) !== null;/);
   assert.match(common, /disabled=\{stale \|\| frozen === null \|\| off\}/);
@@ -104,20 +104,20 @@ function renderButton(props: Record<string, unknown>, changed: boolean) {
   return module.exports.Button(props).props as Record<string, unknown>;
 }
 
-test("INT-B1 ④ 옛 탭: 공통 Button 의 폼 제출 단추(배포 카드 받기·연결 정보 저장·비밀 저장 등)는 꺼지고 이유를 보인다 - 찾기 폼·일반 단추는 그대로", async () => {
+test("INT-B1 ④ 옛 탭: 공통 Button 의 폼 제출 버튼(배포 카드 받기·연결 정보 저장·비밀 저장 등)은 꺼지고 이유를 보인다 - 찾기 폼·일반 버튼은 그대로", async () => {
   const on = renderButton({ type: "submit", children: "내용을 고정하고 카드 받기", disabled: false }, true);
-  assert.equal(on.disabled, true, "옛 탭에서 제출 단추가 켜져 있다");
+  assert.equal(on.disabled, true, "옛 탭에서 제출 버튼이 켜져 있다");
   assert.match(String(on.title), /다른 탭에서 로그인이 바뀌었어요/);
   assert.equal(renderButton({ type: "submit", disabled: false }, false).disabled, false, "띠가 없는데 껐다");
   assert.equal(renderButton({ type: "submit", keepOnSessionChange: true }, true).disabled, undefined, "읽기만 하는 찾기 폼까지 껐다");
-  assert.equal(renderButton({ type: "button", onClick() {} }, true).disabled, undefined, "읽기용 일반 단추(탭·펼치기)까지 껐다");
+  assert.equal(renderButton({ type: "button", onClick() {} }, true).disabled, undefined, "읽기용 일반 버튼(탭·펼치기)까지 껐다");
   assert.equal("keepOnSessionChange" in renderButton({ type: "submit", keepOnSessionChange: true }, true), false, "DOM 에 모르는 속성을 넘긴다");
   // 실제 배포 폼의 JSX로 진행 문구와 props를 계산한 뒤 진짜 공통 Button을 그린다.
   const deploy = ui("components/deploy.tsx");
   const submits = [...deploy.matchAll(/<Button\b[^>]*\btype="submit"[^>]*>[\s\S]*?<\/Button>/g)].map(m => m[0]);
   for (const [label, pendingLabel] of [["저장", "저장 중…"], ["연결 정보 저장", "저장 중…"], ["내용을 고정하고 카드 받기", "받는 중…"]] as const) {
     const matching = submits.filter(source => source.includes(`"${label}"`));
-    assert.equal(matching.length, 1, `${label}: 실제 제출 단추가 하나여야 한다`);
+    assert.equal(matching.length, 1, `${label}: 실제 제출 버튼이 하나여야 한다`);
     const code = transformSync(`module.exports = (${matching[0]});`, { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx" }).code;
     for (const busy of [false, true]) for (const changed of [false, true]) {
       const module = { exports: {} as Record<string, unknown> };

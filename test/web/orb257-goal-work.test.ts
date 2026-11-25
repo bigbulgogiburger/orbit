@@ -181,11 +181,11 @@ test("ORB-257 목표 화면(실제로 그림): 막힘 숫자 = 목표·막힘으
   assert.match(text(g1List), /PG 계약 대기막힘/);
   assert.equal(hrefs(g1List).includes("#/work/w-other"), false, "다른 목표의 이슈가 섞였다");
   assert.equal(hrefs(g1List).includes("#/work/w-cxl"), false, "취소된 이슈가 섞였다");
-  // 막힘 없는 목표(g3)는 접혀 있다 — 단추 하나로 편다
-  // 펼치기는 줄 밖 단추(aria-expanded) - summary 안에 단추를 겹쳐 넣지 않는다(O3a-10)
+  // 막힘 없는 목표(g3)는 접혀 있다 — 버튼 하나로 편다
+  // 펼치기는 줄 밖 버튼(aria-expanded) - summary 안에 버튼을 겹쳐 넣지 않는다(O3a-10)
   const toggles = flat(tree).filter((n) => "aria-expanded" in n.props);
   assert.deepEqual(toggles.map((n) => n.props["aria-expanded"]), [true, true, false]);
-  assert.equal(flat(tree).filter((n) => n.type === "summary").length, 0, "목표 줄이 아직 summary 안에 단추를 둔다");
+  assert.equal(flat(tree).filter((n) => n.type === "summary").length, 0, "목표 줄이 아직 summary 안에 버튼을 둔다");
 });
 
 test("ORB-257 이슈 목록(실제로 그림): 주소의 목표·상태로 걸러 막힌 이슈만 · 거르는 중 표시와 풀기 · 목표 칸이 주소를 바꾼다", () => {

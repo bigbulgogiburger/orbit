@@ -142,7 +142,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
           ))}
         </div>
       )}
-      {/* 단추 줄은 종류와 상관없이 같은 배치 — 윗줄 확인, 아랫줄 고치기·지우기(ORB-320 4) */}
+      {/* 버튼 줄은 종류와 상관없이 같은 배치 — 윗줄 확인, 아랫줄 고치기·지우기(ORB-320 4) */}
       <div className="mt-auto flex flex-col gap-2 border-t border-border/60 pt-3" data-testid="brain-actions">
         <div className="flex flex-wrap items-center gap-2">
           {ro !== undefined && (
@@ -195,7 +195,7 @@ export function BrainsPage() {
         title="모델"
         description="에이전트가 쓸 AI 를 연결해요."
         actions={
-          // 꺼진 이유는 머리 단추 아래 오른쪽(PageHeader 의 이유 줄 자리) — 본문 왼쪽 끝에 따로 떨어져 있던 것(ORB-325 댓글 2)
+          // 꺼진 이유는 머리 버튼 아래 오른쪽(PageHeader 의 이유 줄 자리) — 본문 왼쪽 끝에 따로 떨어져 있던 것(ORB-325 댓글 2)
           <>
             <Button className="rounded-md" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} onClick={() => openCreate("brain")} aria-describedby={owner ? undefined : "brain-add-why"}>
               <Plus /> 모델 추가
