@@ -51,7 +51,8 @@ test("orbit sm: 정책·고객사·잇기·요청(기한)·공수(미확정)·�
   assert.ok(existsSync(file));
   const md = readFileSync(file, "utf8");
   assert.match(md, /# 월간 운영 보고서 - 가상고객-CLI 2026-10/);
-  assert.match(md, /\| 미확정\(추정 - 합계에 넣지 않음\) \| 1시간 30분 \| 1 \|/);
+  assert.match(md, /\| 미확정\(추정\) \| 1시간 30분 \| 1 \|/);
+  assert.match(md, /미확정 시간은 추정이라 합계에 넣지 않았어요\./);
   const html = await run("sm", "report", "--customer", cus.id, "--month", "2026-10", "--format", "html");
   assert.match(html.out, /^<!doctype html>/);
 });

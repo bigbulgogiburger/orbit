@@ -7,15 +7,15 @@ import { type ExecLocation, createLocation, deleteLocation, doctorLocation, isol
 import { EXIT, type Io, UsageError, missingArgument, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
-const USAGE = `  orbit exec list [--json]                        실행 환경 목록(local·ssh·docker)·격리 여부·마지막 헬스 체크
+const USAGE = `  orbit exec list [--json]                        local, ssh, docker 실행 환경 목록과 격리되는지, 마지막 헬스 체크
   orbit exec add docker <이름> --image <이미지> [--brain-network none|bridge] [--context <docker context>]
-                                                  컨테이너 - 검사는 늘 네트워크 없음(격리). bridge 면 모델만 바깥(모델 API)에 닿는다.
+                                                  컨테이너 - 검사는 늘 네트워크 없음(격리). bridge 면 모델만 바깥의 모델 API 에 닿는다.
                                                   context 가 없으면 이 PC 의 기본 엔진(default) - 원격 엔진 context 는 쓸 수 없다
-  orbit exec add ssh <이름> --host <호스트> --root </원격/저장소> [--user u] [--port 22]   모델만 원격(격리 아님 · 검사는 이 PC)
+  orbit exec add ssh <이름> --host <호스트> --root </원격/저장소> [--user u] [--port 22]   모델만 원격에서 돌고 검사는 이 PC 에서, 격리 아님
                                                   모델 프로필의 location 을 이 장소로 고른 모델이 원격 worktree 에서 돈다
-  orbit exec rm <이름|id>                         지우기(프로젝트가 쓰는 중이면 거절)
-  orbit exec doctor [이름|id]                     docker·ssh 가 이 PC 에 있고 답하는지(20초 제한)
-  orbit exec use <프로젝트 id> <이름|local>       프로젝트의 실행 환경 고르기(사람이 터미널에서만)`;
+  orbit exec rm <이름|id>                         지우기, 쓰는 프로젝트가 있으면 거절
+  orbit exec doctor [이름|id]                     docker 와 ssh 가 이 PC 에 있고 답하는지(20초 제한)
+  orbit exec use <프로젝트 id> <이름|local>       프로젝트의 실행 환경 고르기는 사람이 터미널에서만`;
 
 function actorOf(): string {
   try {
@@ -36,7 +36,7 @@ async function execMain(sub: string | undefined, rest: readonly string[], io: Io
   const json = p.flags.json === true;
   const show = (value: unknown, text: string): void => io.out(json ? `${JSON.stringify(value, null, 2)}\n` : `${text}\n`);
   if ((sub === "add" || sub === "rm" || sub === "use") && io.interactive !== true) {
-    io.err("거절됨: 실행 환경은 사람이 터미널에서 직접 바꿔요 - 에이전트·파이프로는 바꾸지 않아요(웹 화면에서도 할 수 있어요)\n");
+    io.err("거절됨: 실행 환경은 사람이 터미널에서 직접 바꿔요. 에이전트나 파이프로는 바꾸지 않아요. 웹 화면에서도 바꿀 수 있어요\n");
     return EXIT.refused;
   }
   const need = (i: number, what: string): string => {

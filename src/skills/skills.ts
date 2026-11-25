@@ -296,7 +296,7 @@ export function retireSkill(app: App, id: string, actor: string, seenStatus: Ski
   return tx(app.db, () => {
     const s = getSkill(app, id);
     if (s.status === "retired") throw new OrbitError("CONFLICT", "이미 꺼진 스킬이에요");
-    if (seenStatus !== null && seenStatus !== s.status) throw new OrbitError("CONFLICT", `그 사이 상태가 바뀌었어요(본 것: ${seenStatus}, 지금: ${s.status}) - 새로 읽고 다시 정하세요`);
+    if (seenStatus !== null && seenStatus !== s.status) throw new OrbitError("CONFLICT", `그 사이 스킬 상태가 바뀌었어요(${seenStatus} → ${s.status}). 새로 읽고 다시 정하세요`);
     run(app.db, "UPDATE skills SET status = 'retired', retired_at = ? WHERE id = ? AND status = ?", app.now().toISOString(), s.id, s.status);
     audit(app, actor, "skill.retire", s.id, { name: s.name, version: s.version, was: s.status });
     app.bus.emit("skill", { id: s.id, projectId: s.projectId ?? undefined });
@@ -345,9 +345,9 @@ function staleOf(app: App, a: Approval): string | null {
     const target = dirname(activePath(app, s));
     if (diskExists(target) && packageHash(app, target) !== s.proposalHash) return "같은 판 자리에 다른 파일이 있어요";
   } catch {
-    return "같은 판 자리를 안전하게 읽을 수 없어요(링크·정션·잘못된 경로)";
+    return "같은 판 자리를 안전하게 읽을 수 없어요. 링크나 정션이거나 경로가 잘못됐어요";
   }
-  if (!skillPackage(app, s).hashOk) return "제안 파일이 사람이 본 것과 달라요(바뀌었거나 없어요)";
+  if (!skillPackage(app, s).hashOk) return "제안 파일이 사람이 본 것과 달라요. 파일이 바뀌었거나 없어요";
   return null;
 }
 

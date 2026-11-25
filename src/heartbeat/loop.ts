@@ -46,7 +46,7 @@ export async function tick(app: App, now?: Date): Promise<TickOutcome> {
   } catch (e) {
     return { ok: false, busy: true, reason: `틱 잠금을 잡지 못했어요: ${(e as Error).message}` };
   }
-  if (!got) return { ok: false, busy: true, reason: "다른 실행(데몬·CLI)의 틱이 돌아요" };
+  if (!got) return { ok: false, busy: true, reason: "데몬이나 CLI 의 다른 실행에서 틱이 돌아요" };
   const p = runForApp(app, () => reconcile(app, now)).finally(() => {
     inflight.delete(app);
     try {

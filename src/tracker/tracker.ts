@@ -304,7 +304,7 @@ function plainFlagOf(v: unknown): boolean {
 
 function tokenEnvOf(v: unknown): string | null {
   if (absent(v)) return null;
-  if (typeof v !== "string" || !TOKEN_ENV.test(v)) throw new OrbitError("BAD_INPUT", "토큰 환경변수 이름은 ORBIT_ 로 시작하는 대문자·숫자·_ 이름이어야 해요(예: ORBIT_GITLAB_TOKEN) - 값이 아니라 이름을 적으세요");
+  if (typeof v !== "string" || !TOKEN_ENV.test(v)) throw new OrbitError("BAD_INPUT", "토큰 환경변수 이름은 ORBIT_ 로 시작하고 대문자와 숫자, _ 만 써야 해요. 예: ORBIT_GITLAB_TOKEN. 값이 아니라 이름을 적어 주세요");
   return v;
 }
 
@@ -329,32 +329,32 @@ export function addTracker(app: App, input: TrackerInput, actor: string): Tracke
   if (kind === "github") {
     if (allowPlainHttp) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 를 써요 - 평문 http 허용은 GitLab 주소에만 둬요");
     const repo = text(input.repo, "저장소(owner/name)", { max: 140 }).toLowerCase();
-    if (!isRepo(repo)) throw new OrbitError("BAD_INPUT", "저장소는 owner/name 모양이어야 해요(영문·숫자·._-)");
+    if (!isRepo(repo)) throw new OrbitError("BAD_INPUT", "저장소는 owner/name 모양이어야 해요. 영문과 숫자, . _ - 만 쓸 수 있어요");
     if (!absent(input.tokenEnv)) throw new OrbitError("BAD_INPUT", "GitHub 은 gh 자체 로그인을 써요 - Orbit 에 토큰 이름을 적지 않아요");
     config = { repo };
     sourceKey = `github:${repo}`;
   } else if (kind === "jira") {
     if (allowPlainHttp) throw new OrbitError("BAD_INPUT", "Jira Cloud 는 https 사이트만 써요");
     const baseUrl = normalizeJiraUrl(text(input.baseUrl, "Jira 사이트 주소", { max: 200 }));
-    if (baseUrl === null) throw new OrbitError("BAD_INPUT", "Jira Cloud 사이트 루트 주소를 적으세요(https://<site>.atlassian.net, 자격 정보·경로·?·# 없이)");
+    if (baseUrl === null) throw new OrbitError("BAD_INPUT", "Jira Cloud 사이트의 루트 주소만 적어 주세요. https://<site>.atlassian.net 꼴이에요. 자격 정보와 경로, ? 나 # 같은 글자는 넣지 않아요");
     if (absent(input.projectKey) === absent(input.jql)) throw new OrbitError("BAD_INPUT", "Jira 프로젝트 키 또는 JQL 중 하나만 적으세요");
     const projectKey = absent(input.projectKey) ? undefined : text(input.projectKey, "Jira 프로젝트 키", { max: 50 }).toUpperCase();
     if (projectKey !== undefined && !PROJECT_KEY.test(projectKey)) throw new OrbitError("BAD_INPUT", "Jira 프로젝트 키는 영문 대문자로 시작하는 대문자·숫자·_ 이어야 해요");
     const jql = projectKey === undefined ? text(input.jql, "JQL", { max: 2000 }) : undefined;
     tokenEnv = tokenEnvOf(input.tokenEnv);
     emailEnv = tokenEnvOf(input.emailEnv);
-    if (auth === "env" && (tokenEnv === null || emailEnv === null || tokenEnv === emailEnv)) throw new OrbitError("BAD_INPUT", "Jira 이메일·API 토큰은 서로 다른 환경변수 이름 두 개를 적으세요(ORBIT_ 로 시작, 값은 적지 않음)");
+    if (auth === "env" && (tokenEnv === null || emailEnv === null || tokenEnv === emailEnv)) throw new OrbitError("BAD_INPUT", "Jira 이메일과 API 토큰에는 서로 다른 환경변수 이름 두 개를 적어 주세요. 이름은 ORBIT_ 로 시작하고, 값은 적지 않아요");
     const values = [emailEnv === null ? undefined : app.env[emailEnv], tokenEnv === null ? undefined : app.env[tokenEnv]].filter((v): v is string => typeof v === "string" && v !== "");
     if (outputMasker(values)(jql ?? "") !== (jql ?? "")) throw new OrbitError("BAD_INPUT", "JQL 에 인증 값을 넣지 마세요");
     config = { baseUrl, ...(projectKey === undefined ? { jql } : { projectKey }) };
     sourceKey = `jira:${new URL(baseUrl).host}/${projectKey ?? `jql-${createHash("sha256").update(jql as string).digest("hex")}`}`;
   } else {
     const baseUrl = normalizeBaseUrl(text(input.baseUrl, "GitLab 주소", { max: 200 }));
-    if (baseUrl === null) throw new OrbitError("BAD_INPUT", "GitLab 주소는 http(s)://호스트[/경로] 모양이어야 해요(아이디·비밀번호·?·# 없이)");
+    if (baseUrl === null) throw new OrbitError("BAD_INPUT", "GitLab 주소는 http(s)://호스트[/경로] 모양이어야 해요. 아이디와 비밀번호, ? 나 # 같은 글자는 넣지 않아요");
     const projectPath = text(input.projectPath, "GitLab 프로젝트 경로", { max: 150 });
     if (!isProjectPath(projectPath)) throw new OrbitError("BAD_INPUT", "GitLab 프로젝트는 group/project 경로 또는 숫자 id 여야 해요");
     if (plainHttpOfText(baseUrl, allowPlainHttp) === "blocked")
-      throw new OrbitError("BAD_INPUT", "GitLab 주소가 평문 http 다 - 토큰·이슈 내용이 암호화 없이 나가요. https 로 적거나, 폐쇄망 등 꼭 필요할 때만 '평문 http 허용(allowPlainHttp)'을 함께 켜요");
+      throw new OrbitError("BAD_INPUT", "GitLab 주소가 평문 http 예요. 토큰과 이슈 내용이 암호화 없이 나가요. https 로 적어 주세요. 폐쇄망처럼 꼭 필요할 때만 '평문 http 허용(allowPlainHttp)'을 함께 켜요");
     tokenEnv = tokenEnvOf(input.tokenEnv);
     config = { baseUrl, projectPath, ...(allowPlainHttp ? { allowPlainHttp: true } : {}) };
     if (auth === "env" && tokenEnv === null) throw new OrbitError("BAD_INPUT", "env 인증에는 토큰 환경변수 이름을 적으세요");
@@ -558,7 +558,7 @@ export async function readTrackerAuth(app: App, t: Tracker): Promise<TrackerAuth
       // 금고 방식에는 환경변수가 없다 - 사람이 셸을 고치러 가지 않게, 넣는 곳을 그대로 알려 준다(ORB-122).
       const vault = t.auth === "token";
       const missing = (what: string, field: "email" | "token"): string => vault
-        ? `시크릿 저장소에 Jira ${what}이 없어요 - 트래커 화면의 비밀 칸이나 orbit tracker secret set ${t.id} --field ${field} 로 넣어 주세요`
+        ? `시크릿 저장소에 Jira ${what}이 없어요. 트래커 화면의 비밀 칸에 넣어 주세요. 터미널에서는 orbit tracker secret set ${t.id} --field ${field} 로 넣어요`
         : `Jira ${what} 환경변수가 비어 있어요 - 데몬을 띄운 셸에 넣어 주세요`;
       if (email === null) return { ok: false, values, message: missing("이메일", "email") };
       if (token === null) return { ok: false, values, message: missing("API 토큰", "token") };
@@ -603,7 +603,7 @@ type Fetched = { outcome: FetchOutcome; token: string | null; notes: string[]; c
 
 const GITLAB_V3 = "GITLAB_V3";
 const GITLAB_V3_MESSAGE =
-  "이 GitLab 은 API v3 판이에요(마지막 기능 확인) - 이 Orbit 의 이슈 가져오기는 v4 경로만 불러 묻지 않았어요. 검사·카드·머지 게이트(git 범위 경로)는 그대로 써요. 서버를 올렸으면 '기능 확인'을 다시 누르세요";
+  "마지막 기능 확인에서 이 GitLab 은 API v3 판이었어요. 이 Orbit 의 이슈 가져오기는 v4 경로만 불러서 서버에 묻지 않았어요. 검사와 카드, 머지 게이트는 git 범위 경로로 그대로 써요. 서버를 올렸으면 '기능 확인'을 다시 눌러 주세요";
 
 async function fetchOf(app: App, t: Tracker, cursor: string | null, tok: TrackerAuthSnapshot): Promise<Fetched> {
   // 인증을 읽지 못했어도 이미 확인한 v3 서버에는 기존 안내를 유지한다.
@@ -813,7 +813,7 @@ async function syncTrackerWork(app: App, id: string, actor: string): Promise<Syn
       // 그 사이 뗀 것만 그대로 올린다. 그 밖의 저장 중 오류(DB 잠김·제약·바깥 값이 검사에 걸림 등)는 덩어리째 되돌려졌으니 실패로 남기고 알린다
       // - 남기지 않으면 성공도 실패도 아닌 채 틱마다 바깥을 다시 두드리고, 사람은 아무 소식도 못 듣는다.
       if (e === gone) throw e;
-      return fail("failed", "STORE", `가져온 이슈를 저장하지 못했어요(바꾼 것은 모두 되돌림): ${(e as Error).message ?? String(e)}`);
+      return fail("failed", "STORE", `가져온 이슈를 저장하지 못해서 바꾼 것을 모두 되돌렸어요: ${(e as Error).message ?? String(e)}`);
     }
   } finally {
     running.delete(id);

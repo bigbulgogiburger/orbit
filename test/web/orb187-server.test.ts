@@ -388,7 +388,7 @@ test("ORB-187-server-text ssh 의 CP949 8진 표기는 안내로 바뀌고 앞�
 
 test("ORB-187-server-text 머지 게이트 STALE 안내는 이 변경으로 다시 받으라고 말한다", () => {
   const s = readFileSync(new URL("../../src/merge/gate.ts", import.meta.url), "utf8");
-  assert.match(s, /STALE: "이 변경에 맞는 기록이 아니에요\(새 커밋·정책 변경 또는 다른 변경의 답\)/);
+  assert.match(s, /STALE: "이 변경에 맞는 기록이 아니에요\. 새 커밋이나 정책 변경이 있었거나, 다른 변경에 준 답이에요 - 이 변경으로/);
 });
 
 test("ORB-187-server-field canApply - 프로젝트 구성원 approver·owner 참, 비구성원 approver·viewer 거짓(목록·단건 같음)", async () => {

@@ -73,9 +73,9 @@ export const CLI_TEXT = {
   envKeys: "이 PC 환경변수의 AWS 키(AWS_ACCESS_KEY_ID)가 거절됐거나 만료됐어요 - 환경변수 키가 로그인보다 먼저 쓰여서 aws login 으로는 고쳐지지 않아요. 환경변수를 확인하세요",
   profile: `${AWS_PROFILE_MISSING}. 이 PC 의 AWS 설정(~/.aws/config)과 소스의 프로필 이름을 확인해 주세요`,
   profileHidden: "프로필 이름이 비밀처럼 보여 숨겼어요. 올바른 프로필 이름으로 소스를 다시 만들어 주세요",
-  permission: "읽기 권한이 없어요 - 로그인·키는 받아들여졌지만 이 로그를 읽을 IAM·역할 권한(예: logs:FilterLogEvents)이 없어요. 권한 정책을 확인하세요",
+  permission: "읽기 권한이 없어요. 로그인과 키는 통과했지만 이 로그를 읽을 IAM·역할 권한이 없어요. logs:FilterLogEvents 같은 권한이 있는지 권한 정책을 확인해 주세요",
   unknown: "템플릿의 python 진입점을 정하면 확인해요",
-  module: "python 모듈 진입점(-m)은 실행하지 않고는 설치 여부를 알 수 없어요 - 시험 읽기 ③ 응답에서 확인해요",
+  module: "python 모듈 진입점(-m)은 실행해 봐야 설치됐는지 알 수 있어요. 시험 읽기 ③ 응답에서 확인해요",
 } as const;
 
 /** 실패를 문자열이 아닌 코드로 남기는 HOLD - 읽기 경로가 던지고 index.ts 가 Source.problemCode 로 저장한다. */

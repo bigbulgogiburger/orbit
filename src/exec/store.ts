@@ -57,7 +57,7 @@ function onlyKeys(v: Record<string, unknown>, keys: readonly string[], what: str
 
 export function parseName(v: unknown): string {
   const name = text(v, "실행 환경 이름", { max: 40 });
-  if (!NAME.test(name)) throw new OrbitError("BAD_INPUT", "실행 환경 이름은 영어 소문자로 시작하는 2~40자(소문자·숫자·-)");
+  if (!NAME.test(name)) throw new OrbitError("BAD_INPUT", "실행 환경 이름은 영어 소문자로 시작해야 해요. 2~40자로, 소문자와 숫자, - 만 쓸 수 있어요");
   if (name === "local") throw new OrbitError("BAD_INPUT", "local 은 늘 있는 이름이에요");
   if (isId(name)) throw new OrbitError("BAD_INPUT", "실행 환경 이름이 id 모양이면 헷갈려요 - 다른 이름을 쓰세요");
   return name;
@@ -67,12 +67,12 @@ export function parseDockerConfig(v: unknown): DockerConfig {
   if (!isObj(v)) throw new OrbitError("BAD_INPUT", "docker 설정은 객체여야 해요");
   onlyKeys(v, ["image", "network", "brainNetwork", "context"], "docker 설정");
   const image = text(v.image, "이미지", { max: 200 });
-  if (!IMAGE.test(image) || image.includes("..")) throw new OrbitError("BAD_INPUT", "이미지 이름이 안전하지 않아요(예: node:22-bookworm)");
-  if (v.network !== undefined && v.network !== "none") throw new OrbitError("BAD_INPUT", "docker 검사 네트워크는 none 고정이에요(컨테이너 안 검사가 밖으로 나가지 않게) - 모델만 나가게 하려면 brainNetwork 를 bridge 로");
+  if (!IMAGE.test(image) || image.includes("..")) throw new OrbitError("BAD_INPUT", "이미지 이름이 안전하지 않아요. 예: node:22-bookworm");
+  if (v.network !== undefined && v.network !== "none") throw new OrbitError("BAD_INPUT", "docker 검사 네트워크는 none 으로 고정이에요. 컨테이너 안 검사가 밖으로 나가지 않게 해요. 모델만 밖으로 나가게 하려면 brainNetwork 를 bridge 로 적어 주세요");
   const bn = v.brainNetwork === undefined || v.brainNetwork === null || v.brainNetwork === "" ? "none" : v.brainNetwork;
   if (bn !== "none" && bn !== "bridge") throw new OrbitError("BAD_INPUT", "모델 네트워크는 none(기본) 또는 bridge 만");
   const ctxIn = v.context === undefined || v.context === null || v.context === "" ? null : text(v.context, "docker context", { max: 63 });
-  if (ctxIn !== null && !CONTEXT.test(ctxIn)) throw new OrbitError("BAD_INPUT", "docker context 이름이 안전하지 않아요(영문·숫자로 시작, 영문·숫자·_ . + - 만)");
+  if (ctxIn !== null && !CONTEXT.test(ctxIn)) throw new OrbitError("BAD_INPUT", "docker context 이름이 안전하지 않아요. 영문이나 숫자로 시작하고, 영문과 숫자, _ . + - 만 쓸 수 있어요");
   return { image, network: "none", brainNetwork: bn, context: ctxIn === "default" ? null : ctxIn };
 }
 
@@ -80,12 +80,12 @@ export function parseSshConfig(v: unknown): SshConfig {
   if (!isObj(v)) throw new OrbitError("BAD_INPUT", "ssh 설정은 객체여야 해요");
   onlyKeys(v, ["host", "user", "port", "remoteRoot"], "ssh 설정");
   const host = text(v.host, "호스트", { max: 253 });
-  if (!HOST.test(host) || host.includes("..")) throw new OrbitError("BAD_INPUT", "호스트 이름이 안전하지 않아요(영문·숫자·점·- 만, - 로 시작 못 함)");
+  if (!HOST.test(host) || host.includes("..")) throw new OrbitError("BAD_INPUT", "호스트 이름이 안전하지 않아요. 영문과 숫자, 점, - 만 쓸 수 있고 - 로 시작하면 안 돼요");
   const user = v.user === undefined || v.user === null || v.user === "" ? null : text(v.user, "사용자", { max: 32 });
   if (user !== null && !USER.test(user)) throw new OrbitError("BAD_INPUT", "사용자 이름이 안전하지 않아요");
   const port = v.port === undefined || v.port === null || v.port === "" ? null : intIn(v.port, "포트", 1, 65535);
   const rootIn = text(v.remoteRoot, "원격 저장소 경로", { max: 251 }).replace(/\/+$/, "");
-  if (!REMOTE_ROOT.test(rootIn) || rootIn.split("/").some((s) => s === ".." || s === ".")) throw new OrbitError("BAD_INPUT", "원격 저장소 경로는 / 로 시작하는 절대 경로(영문·숫자·_ . / - 만, .. 금지)");
+  if (!REMOTE_ROOT.test(rootIn) || rootIn.split("/").some((s) => s === ".." || s === ".")) throw new OrbitError("BAD_INPUT", "원격 저장소 경로는 / 로 시작하는 절대 경로여야 해요. 영문과 숫자, _ . / - 만 쓸 수 있고 .. 은 안 돼요");
   return { host, user, port, remoteRoot: rootIn };
 }
 

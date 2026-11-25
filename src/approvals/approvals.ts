@@ -309,7 +309,7 @@ export function receiveApproval(app: App, i: ReceiveInput): Approval {
     if (!a.options.some((o) => o.answer === i.answer)) throw new OrbitError("BAD_INPUT", `선택지에 없는 답: ${i.answer}`);
     const person = getPerson(app, i.personId);
     if (!canApprove(app, person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 결정을 할 수 있는 사람이 아니에요`);
-    if (!mayManage(app, KINDS.get(a.kind), person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 카드에 답할 수 없어요 - 설정을 바꾸는 카드라 프로젝트 owner(프로젝트가 없으면 전체 owner)만 답할 수 있어요`);
+    if (!mayManage(app, KINDS.get(a.kind), person.id, a.projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 카드에 답할 수 없어요. 설정을 바꾸는 카드라 프로젝트 owner 만 답할 수 있어요. 프로젝트가 없는 카드는 전체 owner 만 답해요`);
     const blocked = KINDS.get(a.kind)?.answerBlock?.(app, a, person.id, i.answer) ?? null;
     if (blocked !== null) throw new OrbitError("FORBIDDEN", `${person.name}: ${blocked}`);
     const n = run(
@@ -368,7 +368,7 @@ function answererRevoked(app: App, a: Approval): string | null {
   if (a.answeredBy === null) return "답한 사람이 기록되지 않았어요";
   try {
     if (!canApprove(app, a.answeredBy, a.projectId)) return "답한 사람의 결정 권한이 없어졌어요";
-    if (!mayManage(app, KINDS.get(a.kind), a.answeredBy, a.projectId)) return "답한 사람이 이 설정을 바꿀 권한(프로젝트 owner)이 없어요";
+    if (!mayManage(app, KINDS.get(a.kind), a.answeredBy, a.projectId)) return "답한 사람에게 이 설정을 바꿀 권한이 없어요. 프로젝트 owner 만 바꿀 수 있어요";
     return KINDS.get(a.kind)?.answerBlock?.(app, a, a.answeredBy, a.answer ?? "") ?? null;
   } catch {
     return "답한 사람을 찾을 수 없어요";

@@ -292,7 +292,7 @@ export async function fetchIssues(o: { baseUrl: string; projectPath: string; tok
   }
   const issues = [...byIid.values()];
   const out: FetchOutcome = { ok: true, issues, cursor, truncated, skipped: badIds.size + badAnon };
-  if (crowded) out.note = "같은 순간에 바뀌고 만들어진 이슈가 100개를 넘어 그 부분은 순서대로 넘겨 읽었어요(읽는 사이 그중 하나가 바뀌면 한 개를 놓칠 수 있어요)";
+  if (crowded) out.note = "같은 순간에 바뀌고 만들어진 이슈가 100개를 넘어서 그 부분은 차례로 넘겨 읽었어요. 읽는 사이에 그중 하나가 바뀌면 한 개를 놓칠 수 있어요";
   return out;
 }
 

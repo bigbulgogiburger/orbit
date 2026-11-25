@@ -135,10 +135,10 @@ async function targetSnapshot(file: string): Promise<Snapshot> {
 
 function noticeFor(before: Snapshot, after: Snapshot, targets: ReadonlySet<string>): string | null {
   if (before.projects === null || after.projects === null || JSON.stringify(before.remainder ?? []) !== JSON.stringify(after.remainder ?? []))
-    return `Codex 저장소 신뢰 전후 비교를 확인하지 못했어요(${before.problem ?? after.problem ?? "설정 파일에서 Orbit이 알아보지 못한 부분이 바뀌었어요"}): ${clean(after.file)}. 사용자 설정은 자동 수정하지 않아요.`;
+    return `Codex 저장소 신뢰 전후 비교를 확인하지 못했어요. ${before.problem ?? after.problem ?? "설정 파일에서 Orbit이 알아보지 못한 부분이 바뀌었어요"}: ${clean(after.file)}. 사용자 설정은 자동 수정하지 않아요.`;
   const paths = [...targets].filter((p) => before.projects!.get(p) !== after.projects!.get(p));
   if (paths.length === 0) return null;
-  return `Codex 실행 중 모니터링: 해당 저장소의 trust 항목 ${paths.length}개가 추가·변경·삭제되었어요. 동시 실행이 있으면 원인은 확정할 수 없어요. ${paths.map(clean).join(" · ")} (${clean(after.file)}). 이후 대화형 Codex의 저장소 신뢰 판단과 프로젝트 설정 읽기에 영향을 줄 수 있어요. 항목 관리는 사용자가 정하며 Orbit은 자동 수정하지 않아요.`;
+  return `Codex 실행 중 모니터링: 이 실행이 쓰는 저장소의 trust 항목 ${paths.length}개가 생기거나 바뀌거나 지워졌어요. 같은 때 다른 실행이 있었다면 누가 바꿨는지는 알 수 없어요. ${paths.map(clean).join(" · ")} (${clean(after.file)}). 앞으로 대화형 Codex의 저장소 신뢰 판단과 프로젝트 설정 읽기가 달라질 수 있어요. 항목은 사용자가 관리해요. Orbit은 자동으로 고치지 않아요.`;
 }
 
 export async function codexTrustNotice(before: Snapshot, after: Snapshot, cwd: string): Promise<string | null> {
@@ -166,7 +166,7 @@ export async function watchCodexTrust<T>(env: NodeJS.ProcessEnv, cwd: string, ex
     try {
       const notice = before !== undefined && targets !== undefined
         ? noticeFor(before, await targetSnapshot(file), targets)
-        : `Codex 저장소 신뢰 전후 비교를 확인하지 못했어요(대상 경로·설정 위치 확인 실패): ${clean(file)}. 사용자 설정은 자동 수정하지 않아요.`;
+        : `Codex 저장소 신뢰 전후 비교를 확인하지 못했어요. 대상 경로나 설정 위치를 찾지 못했어요: ${clean(file)}. 사용자 설정은 자동 수정하지 않아요.`;
       if (notice !== null) await observe(observed, outputMasker(secretValues(env))(notice).slice(0, 3500));
     } catch { observationFailed(); }
   }

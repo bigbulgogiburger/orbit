@@ -163,7 +163,7 @@ test("ORB-200-① 근거 run 하나당 1장 · 같은 프로필·목표의 열�
   assert.equal(getApproval(w.app, a.id).payload.evidenceRunId, first);
   // 열린 요청이 기한으로 닫힌 뒤에도 같은 근거 run 으로는 다시 내지 않는다(다른 run 으로는 낼 수 있다).
   run(w.app.db, "UPDATE approvals SET status = 'expired', expired_reason = 'deadline' WHERE id = ?", a.id);
-  assert.match(String(proposeBrainPermission(w.app, first)), /같은 근거 run/);
+  assert.match(String(proposeBrainPermission(w.app, first)), /같은 근거 실행으로/);
   assert.equal(listApprovals(w.app, { kind: BRAIN_PERMISSION_KIND, status: ["open"] }).length, 0);
   proposeBrainPermission(w.app, second);
   assert.equal(listApprovals(w.app, { kind: BRAIN_PERMISSION_KIND, status: ["open"] }).length, 1);

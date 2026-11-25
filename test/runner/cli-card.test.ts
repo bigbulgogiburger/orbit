@@ -65,7 +65,7 @@ test("card show: 발급 전엔 미리보기, 발급 후엔 상태 글자와 접�
   const s = await cardScenario({ check: "pass", review: "none" });
   const preview = await orbit(["card", "show", ...range(s)], s);
   assert.equal(preview.code, EXIT.ok);
-  assert.match(preview.out, /카드가 아직 발급되지 않았다/);
+  assert.match(preview.out, /카드가 아직 발급되지 않았어요/);
   await orbit(["card", "issue", ...range(s)], s);
   const shown = await orbit(["card", "show", ...range(s)], s);
   assert.match(shown.out, /\[열림\]/);
@@ -78,7 +78,7 @@ test("card show: 발급 전엔 미리보기, 발급 후엔 상태 글자와 접�
   const j = JSON.parse(changed.out) as { viewChangedSinceIssue: boolean; state: string };
   assert.equal(j.viewChangedSinceIssue, true);
   const text = await orbit(["card", "show", ...range(s)], s);
-  assert.match(text.out, /발급 때 화면과 지금 증거가 다릅니다[\s\S]*orbit card issue/);
+  assert.match(text.out, /발급 때 화면과 지금 증거가 달라서[\s\S]*orbit card issue/);
 });
 
 test("card answer 비대화형: 사람이 터미널에서 친 게 아니면 접수하지 않고(2) 답 파일이 생기지 않는다 - 에이전트가 자기 작업을 승인하지 못한다", async () => {
@@ -99,7 +99,7 @@ test("card answer: 사람이 직접 치면 신원 확인됨으로 접수하고 �
   assert.equal(r.code, EXIT.ok, r.err);
   assert.match(r.out, /결정 카드 card-[0-9a-f]{12} · 버전 1/);
   assert.match(r.out, /접수했다: approve \(dhpyun, 신원 확인됨\)/);
-  assert.match(r.out, /접수일 뿐입니다[\s\S]*orbit card apply/);
+  assert.match(r.out, /접수일 뿐이에요[\s\S]*orbit card apply/);
   const shown = await orbit(["card", "show", ...range(s)], s);
   assert.match(shown.out, /\[접수됨·적용 전\]/);
   assert.match(shown.out, /접수: approve · dhpyun\(신원 확인됨\)/);

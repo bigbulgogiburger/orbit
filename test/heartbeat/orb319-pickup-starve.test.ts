@@ -41,7 +41,7 @@ test("ORB-319 Z-05: 앞 이슈의 착수 카드가 만료되면 다음 틱에 �
   assert.deepEqual(pickupStatus(w.app, getWork(w.app, second.id)), { by: w.lead.id, why: null }, "앞 카드가 끝났는데 뒤 이슈가 다음 틱에 집히지 않는다고 말한다");
   const s = pickupStatus(w.app, getWork(w.app, first.id));
   assert.equal(s?.by, null, "만료된 카드의 이슈를 '다음 틱에 집어요'라고 약속한다");
-  assert.match(s?.why ?? "", /시작 없이 끝나\(만료·거절·보류\)/);
+  assert.match(s?.why ?? "", /시작 없이 끝났어요\. 만료나 거절, 보류로 끝나서/);
 
   const r = await reconcile(w.app);
   assert.deepEqual(r.results.map((x) => [x.work, x.status]), [["pickup", "done"]], JSON.stringify(r));

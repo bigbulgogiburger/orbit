@@ -18,7 +18,7 @@ import { type Ctx, route } from "../router.ts";
 type App = Ctx["app"];
 
 function mustManage(app: App, person: Person, projectId: string): void {
-  if (!canManageProject(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 트래커 설정 권한이 없어요(프로젝트 owner 만 할 수 있어요)`);
+  if (!canManageProject(app, person.id, projectId)) throw new OrbitError("FORBIDDEN", `${person.name} 님은 이 프로젝트의 트래커 설정 권한이 없어요. 프로젝트 owner 만 할 수 있어요`);
 }
 
 function mustOwnerForToken(person: Person, tokenEnv: unknown): void {

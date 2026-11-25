@@ -322,7 +322,7 @@ test("startDaemon: 지난 실행에서 주인이 사라진 run 은 시작할 때
   const { d, logs } = await up(home);
   const after1 = getRun(d.app, r.id);
   assert.deepEqual([after1.status, after1.outcome], ["failed", "orphaned"]);
-  assert.ok(logs.some((l) => /run 1건을 정리했어요/.test(l)), logs.join("\n"));
+  assert.ok(logs.some((l) => /실행 기록 1건을 정리했어요/.test(l)), logs.join("\n"));
   await down(d);
 });
 

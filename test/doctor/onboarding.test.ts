@@ -69,7 +69,7 @@ test("Codex 신뢰 폴더가 있거나 읽지 못했을 때 근거와 다음 행
   const text = doctorText(r);
   assert.match(text, /Codex.*믿기로.*2개/); assert.match(text, /경로 이름/); assert.match(text, /config.toml.*검토/);
   assert.match(text, /자동.*삭제하지 않아요/); assert.doesNotMatch(text, /다\.?$/m);
-  r.items[2]!.detail = "사용자 Codex trust 항목을 확인하지 못했다(설정 읽기 실패 또는 크기 상한 초과) - 자동 수정하지 않는다";
+  r.items[2]!.detail = "사용자 Codex trust 항목을 확인하지 못했어요. 설정을 읽지 못했거나 크기 상한을 넘었어요. 자동으로 고치지 않아요";
   assert.match(doctorText(r), /확인하지 못했어요/);
   assert.doesNotMatch(doctorText(r).split("\n").find((l) => l.includes("Codex 저장소 신뢰"))!, /0개/);
 });

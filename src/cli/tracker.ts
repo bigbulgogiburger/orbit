@@ -18,11 +18,11 @@ const USAGE = `  orbit tracker list [--project id] [--json]
   orbit tracker add gitlab --project <id> --base-url <주소> --path <group/proj> [--token-env ORBIT_…] [--allow-plain-http]
                                                   (--allow-plain-http: 이 PC 밖 http 주소 허용 - 폐쇄망 등 꼭 필요할 때만, 토큰이 암호화 없이 나간다)
   orbit tracker add jira --project <id> --base-url <사이트> (--project-key <키> | --jql <JQL>) --email-env ORBIT_… --token-env ORBIT_…
-                                                  (Jira Cloud: 이메일·토큰은 값이 아닌 환경변수 이름, 읽기만)
-  orbit tracker sync <트래커 id> [--json]          지금 가져오기 - 제목·본문은 트래커가 원본(덮어씀)
+                                                  (Jira Cloud: 이메일과 토큰은 값이 아닌 환경변수 이름, 읽기만)
+  orbit tracker sync <트래커 id> [--json]          지금 가져오기 - 제목과 본문은 트래커가 원본(덮어씀)
   orbit tracker probe <트래커 id> [--json]         GitLab 기능 확인 / Jira Cloud 인증·서버 정보 확인(읽기만)
-  orbit tracker remove <트래커 id>                 떼기(가져온 이슈는 남는다)
-  orbit tracker comment <이슈 id> --text <글>      검토 중·완료 이슈의 외부 이슈에 댓글(사람이 직접)`;
+  orbit tracker remove <트래커 id>                 트래커만 떼고 가져온 이슈는 남김
+  orbit tracker comment <이슈 id> --text <글>      검토 중이거나 완료된 이슈의 외부 이슈에 사람이 직접 댓글`;
 
 const MARK: Record<CapState, string> = { available: "✓", unavailable: "✕", unknown: "?" };
 const CAP_LABEL: Record<GitLabCap, string> = { issues: "이슈", mergeRequests: "MR", mrNotes: "MR 댓글", commitStatus: "커밋 상태", pipelines: "파이프라인" };
@@ -35,7 +35,7 @@ function probeText(display: string, p: GitLabProbe): string {
   const out = [`GitLab 기능 확인: ${display} · API ${p.apiVersion} · ${p.serverVersion === null ? "버전 모름" : `GitLab ${p.serverVersion}`}${p.gitRangeOnly === true ? " · git 범위 경로만" : ""}`];
   out.push(`  ${MARK[p.project.state]} ${pad("프로젝트")}${oneLine(p.project.reason, 160)}`);
   for (const k of GITLAB_CAPS) out.push(`  ${MARK[p.caps[k].state]} ${pad(CAP_LABEL[k])}${oneLine(p.caps[k].reason, 160)}`);
-  out.push(`  ? ${pad("쓰기 권한")}써 보지 않음(댓글·상태를 남겨 보면 흔적이 남는다)`);
+  out.push(`  ? ${pad("쓰기 권한")}써 보지 않았어요. 댓글이나 상태를 남겨 보면 흔적이 남아요`);
   for (const n of p.notes) out.push(`  · ${oneLine(n, 200)}`);
   return out.join("\n");
 }
@@ -55,7 +55,7 @@ export async function trackerSecretCommand(app: App, op: "set" | "clear", id: st
     const t = getTracker(app, id);
     if (t.auth !== "token") throw new OrbitError("BAD_INPUT", "토큰 입력 방식(--auth token) 트래커만 비밀을 넣는다");
     if (field === "email" && t.kind !== "jira") throw new OrbitError("BAD_INPUT", "이메일은 Jira 에만 입력한다");
-    if (op === "set" && !(await app.vault.status()).ok) throw new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소 사용 불가 - 환경변수 이름 방식(GitHub 은 gh 로그인)을 사용하세요");
+    if (op === "set" && !(await app.vault.status()).ok) throw new OrbitError("UNAVAILABLE", "OS 자격 증명 저장소를 쓸 수 없어요. 환경변수 이름 방식을 써 주세요. GitHub 은 gh 로그인을 쓰면 돼요");
     const r = op === "set" ? await setTrackerSecret(app, id, field, await readValue(), actorOf()) : await clearTrackerSecret(app, id, field, actorOf());
     io.out(`${r.field}: ${r.present ? "있음" : "없음"}\n`);
     return EXIT.ok;
@@ -71,7 +71,7 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
     // 일반 파서는 오류에 모르는 인자 원문을 넣는다. 비밀 명령에서는 그 전에 고정 문장으로 거절한다.
     const [op, id, flag, field] = rest;
     if ((op !== "set" && op !== "clear") || !isId(id) || !id.startsWith("trk-") || rest.length !== 2 && !(rest.length === 4 && flag === "--field" && (field === "token" || field === "email")))
-      throw new UsageError("사용법: tracker secret set|clear <id> [--field token|email] - 비밀 값은 인자로 받지 않는다");
+      throw new UsageError("사용법: tracker secret set|clear <id> [--field token|email]. 비밀 값은 인자로 받지 않아요");
     const app = openApp(home, io.env);
     try { return await trackerSecretCommand(app, op, id, field === "email" ? "email" : "token", io); }
     finally { app.db.close(); }
@@ -154,7 +154,7 @@ async function trackerMain(sub: string | undefined, rest: readonly string[], io:
       }
       case "remove": {
         const r = await removeTracker(app, need("트래커 id"), actor);
-        show(r, r.warning ?? "뗐다(가져온 이슈는 그대로)");
+        show(r, r.warning ?? "뗐어요. 가져온 이슈는 그대로 남아요");
         return EXIT.ok;
       }
       case "comment": {

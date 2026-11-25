@@ -159,7 +159,7 @@ function ghWhy(r: { started: boolean; timedOut: boolean; code: number | null; st
   if (!r.started) return "gh 를 띄우지 못했어요";
   if (r.timedOut) return "gh 가 시간 안에 끝나지 않았어요";
   const first = mask(r.stderr.trim().split(/\r?\n/).slice(0, 2).join(" ")).slice(0, 240);
-  return `gh 실패(종료 코드 ${String(r.code)})${first === "" ? "" : `: ${first}`}`;
+  return `gh 가 종료 코드 ${String(r.code)} 로 실패했어요${first === "" ? "" : `: ${first}`}`;
 }
 
 async function ghJson(app: App, gh: string, args: string[], mask: (x: string) => string): Promise<{ ok: true; v: unknown } | { ok: false; message: string }> {
@@ -248,7 +248,7 @@ async function readGitHub(app: App, t: Tracker, n: number, tok: TrackerAuthSnaps
 
 async function readGitLab(t: Tracker, n: number, tok: TrackerAuthSnapshot, mask: (x: string) => string): Promise<HostRead> {
   if (t.lastProbe?.apiVersion === "v3")
-    return { ok: false, status: "unavailable", message: "이 GitLab 은 API v3 판이에요(마지막 기능 확인) - 이 Orbit 은 v4 판 MR 만 읽어요. 검사·카드·머지 게이트(git 범위 경로)는 그대로 써요" };
+    return { ok: false, status: "unavailable", message: "마지막 기능 확인에서 이 GitLab 은 API v3 판이었어요. 이 Orbit 은 v4 판 MR 만 읽어요. 검사와 카드, 머지 게이트는 git 범위 경로로 그대로 써요" };
   if (!tok.ok) return { ok: false, status: "unavailable", message: tok.message };
   const base = `${String(t.config.baseUrl)}/api/v4/projects/${encodeURIComponent(String(t.config.projectPath))}`;
   const get = (url: string) => request(url, tok.token, { allowPlainHttp: t.config.allowPlainHttp === true });
@@ -343,7 +343,7 @@ const treeIn = async (g: LocalGit, oid: string): Promise<string | null> => {
   const r = await g.run(["rev-parse", "--verify", "--quiet", `${oid}^{tree}`]);
   return r.status === 0 ? oidOf(r.stdout.trim()) : null;
 };
-const OLD_GIT_PARTIAL = "부분 복제(partial clone) 저장소인데 이 PC 의 git 이 --no-lazy-fetch 를 몰라, 받아 오지 않고는 그 커밋이 있는지 확인할 수 없어요 - git 을 새로 올리세요";
+const OLD_GIT_PARTIAL = "이 저장소는 부분 복제(partial clone)예요. 그런데 이 PC 의 git 이 --no-lazy-fetch 를 몰라요. 그래서 받아 오지 않고는 그 커밋이 있는지 알 수 없어요. git 을 새 버전으로 올려 주세요";
 
 // 원격 주소의 엄격한 꼴 - git 의 해석과 갈릴 수 있는 글자(%·@·: 가 사용자·경로에 섞임, 공백 등)는 아예 받지 않는다(그 원격을 믿지 않음 = 닫힘, Codex r3).
 const R_USER = String.raw`[A-Za-z0-9._-]{1,64}`;
@@ -461,11 +461,11 @@ async function bindLocal(app: App, projectId: string, t: Tracker, n: number, met
     const tree = top === undefined ? null : (await treeIn(top.g, head));
     return { bound: null, local: tree === null ? null : { repoRoot: null, headTree: tree }, note: null, unbound: OLD_GIT_PARTIAL, fetchHint: null, identity: idOfRepo(top?.r ?? first) };
   }
-  if (top === undefined) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 이 이 PC 의 프로젝트 저장소에 없어요 - Orbit 은 받아 오지 않아요(직접 받으세요)`, fetchHint: (await hintFor(first.path)), identity: idOfRepo(first) };
+  if (top === undefined) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 이 이 PC 의 프로젝트 저장소에 없어요. Orbit 은 받아 오지 않으니 직접 받아 주세요`, fetchHint: (await hintFor(first.path)), identity: idOfRepo(first) };
   // 같은 커밋은 어느 저장소에서든 같은 tree 다(내용 주소). 이름표(첫 커밋)가 다른 저장소 여럿에 있으면 어느 저장소의 변경인지 모른다 -
   // 바깥 코드 판별은 그 프로젝트의 어느 저장소에서든 걸리게 하고(repoRoot null), 묶기는 그 호스트 저장소를 원격으로 둔 이름표가 하나일 때만 한다.
   const headTree = (await treeIn(top.g, head));
-  if (headTree === null) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 의 tree 를 읽지 못했어요`, fetchHint: null, identity: idOfRepo(top.r) };
+  if (headTree === null) return { ...none, unbound: `head 커밋 ${head.slice(0, 12)} 의 파일 내용을 읽지 못했어요`, fetchHint: null, identity: idOfRepo(top.r) };
   const roots = [...new Set(holders.map((x) => x.r.rootCommit))];
   const tracked: typeof holders = [];
   for (const x of holders) if (await remoteFor(x.r.path, t) !== null) tracked.push(x);
@@ -484,7 +484,7 @@ async function bindLocal(app: App, projectId: string, t: Tracker, n: number, met
   let baseFrom: "host" | "local" = "host";
   if (meta.hostBase !== null) {
     if ((await hasCommit(g, meta.hostBase)) !== "yes")
-      return { bound: null, local, note: null, unbound: `호스트가 알려 준 base 쪽 커밋 ${meta.hostBase.slice(0, 12)} 이 이 PC 저장소에 없어요 - 이 PC 의 branch 로 대신하면 범위가 틀어질 수 있어 묶지 않아요(직접 받으세요)`, fetchHint: (await hintFor(holder.path)), identity };
+      return { bound: null, local, note: null, unbound: `호스트가 알려 준 base 쪽 커밋 ${meta.hostBase.slice(0, 12)} 이 이 PC 저장소에 없어요. 이 PC 의 branch 로 대신하면 범위가 틀어질 수 있어서 묶지 않아요. 직접 받아 주세요`, fetchHint: (await hintFor(holder.path)), identity };
     from = meta.hostBase;
   } else if (meta.baseRef !== null) {
     const lb = (await localBaseRef(g, holder.path, t, meta.baseRef));

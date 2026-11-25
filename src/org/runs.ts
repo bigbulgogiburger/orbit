@@ -166,7 +166,7 @@ export function startRun(app: App, o: { kind: RunKind; agentId?: string | null; 
 export function getRun(app: App, id: string): Run {
   ensureRuns(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM runs WHERE id = ?", id);
-  if (r === undefined) throw new OrbitError("NOT_FOUND", `run 이 없어요: ${id}`);
+  if (r === undefined) throw new OrbitError("NOT_FOUND", `실행 기록이 없어요: ${id}`);
   return toRun(r);
 }
 

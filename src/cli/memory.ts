@@ -43,9 +43,9 @@ const MEMORY_USAGE = `  orbit memory search <질의> --project <id> [--json]   �
   orbit memory handoff --project <id> [--work <이슈 id>] [--set <파일>]   handoff 문서 보기·새 판`;
 const SKILL_USAGE = `  orbit skill list [--project id] [--status proposed|active|retired] [--json]
   orbit skill show <id>
-  orbit skill add <SKILL.md|폴더> [--project id]       제안(프로젝트 없으면 전체) → 승인 카드를 적용해야 켜짐
+  orbit skill add <SKILL.md|폴더> [--project id]       --project 가 없으면 전체에 제안 → 승인 카드를 적용해야 켜짐
   orbit skill retire|revert <id>                       끄기 · 옛 판을 새 제안으로
-  orbit skill from-run <run id>                        검사를 통과한 위임 run 에서 스킬 요약 요청(모델을 한 번 더 부름)`;
+  orbit skill from-run <run id>                        검사를 통과한 위임 실행에서 스킬 요약을 요청해 모델을 한 번 더 부름`;
 
 registerCommand("memory", {
   usage: MEMORY_USAGE,
@@ -64,8 +64,8 @@ registerCommand("memory", {
           if (json) io.out(`${JSON.stringify(r, null, 2)}\n`);
           else {
             const lines = r.results.map((m) => `${m.id}  [${KIND_LABEL[m.kind]}] ${oneLine(m.title, 120)}  ${m.at.slice(0, 16)}`);
-            if (r.index !== "ok") lines.unshift(`(색인: ${r.index} - ${r.staleReason ?? ""})`);
-            if (r.truncated) lines.push("(일부만 찾았다 - 상한에 닿았다. 질의를 좁혀 보세요)");
+            if (r.index !== "ok") lines.unshift(`색인 상태 ${r.index}: ${r.staleReason ?? ""}`);
+            if (r.truncated) lines.push("상한에 닿아 일부만 찾았어요. 질의를 좁혀 보세요");
             io.out(`${lines.length === 0 ? "찾은 메모리가 없다" : lines.join("\n")}\n`);
           }
           return EXIT.ok;
@@ -90,7 +90,7 @@ registerCommand("memory", {
           // 쓰기 전에 대상이 이 프로젝트의 것인지 본다(다른 프로젝트 일감에 새 판을 남기지 않게).
           if (getHandoff(app, scope, id).projectId !== project) throw new UsageError("그 이슈는 이 프로젝트의 것이 아니다");
           const h = set === undefined ? getHandoff(app, scope, id) : putHandoff(app, scope, id, { body: readSmall(io, set, HANDOFF_MAX_BYTES, "handoff 문서") }, actorOf());
-          io.out(json ? `${JSON.stringify(h, null, 2)}\n` : h.latest === null ? "handoff 문서가 아직 없다\n" : `${h.latest.body}\n\n(판 ${h.versions}개 · 최신 ${h.latest.at.slice(0, 16)})\n`);
+          io.out(json ? `${JSON.stringify(h, null, 2)}\n` : h.latest === null ? "handoff 문서가 아직 없다\n" : `${h.latest.body}\n\n판 ${h.versions}개 중 최신 ${h.latest.at.slice(0, 16)}\n`);
           return EXIT.ok;
         }
       }
@@ -127,7 +127,7 @@ registerCommand("skill", {
         case "show": {
           const s = getSkill(app, need("스킬 id"));
           const t = skillPackage(app, s);
-          io.out(json ? `${JSON.stringify({ skill: s, ...t }, null, 2)}\n` : `${s.name} v${s.version} [${s.status}]${t.hashOk ? "" : " - 파일이 기록된 해시와 다르다(믿지 마세요)"}\n${t.files.map((f) => `${f.path} · ${f.size}바이트${f.role === "code" ? " · 실행 코드 - Orbit 은 실행하지 않습니다" : ""}`).join("\n")}\n\n${t.text ?? "(파일을 읽지 못했다)"}\n`);
+          io.out(json ? `${JSON.stringify({ skill: s, ...t }, null, 2)}\n` : `${s.name} v${s.version} [${s.status}]${t.hashOk ? "" : " - 파일이 기록된 해시와 달라요. 믿지 마세요"}\n${t.files.map((f) => `${f.path} · ${f.size}바이트${f.role === "code" ? " · 실행 코드 - Orbit 은 실행하지 않아요" : ""}`).join("\n")}\n\n${t.text ?? "(파일을 읽지 못했어요)"}\n`);
           return EXIT.ok;
         }
         case "add": {

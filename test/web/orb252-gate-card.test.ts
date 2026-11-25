@@ -45,8 +45,8 @@ test("ORB-252 이유 문구: 승인이 없으면 '승인은 살아 있지만'·'
   const none = { aiFindings: false, cardApproved: false, anyAnswer: false };
   assert.doesNotMatch(reasonText("RECHECK_REQUIRED", none), /승인은 살아 있지만/);
   assert.match(reasonText("RECHECK_REQUIRED", none), /다시 검사/);
-  assert.doesNotMatch(reasonText("STALE", none), /다른 변경의 답|결정/);
-  assert.match(reasonText("STALE", none), /새 커밋·정책 변경/);
+  assert.doesNotMatch(reasonText("STALE", none), /다른 변경(?:의|에 준) 답|결정/);
+  assert.match(reasonText("STALE", none), /새 커밋이나 정책 변경/);
   // 승인·답이 있으면 원래 문구(그 말이 맞다)
   const live = { aiFindings: false, cardApproved: true, anyAnswer: true };
   assert.equal(reasonText("RECHECK_REQUIRED", live), REASON_TEXT.RECHECK_REQUIRED);

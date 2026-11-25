@@ -41,14 +41,14 @@ test("reject: ORB95 r4 A doctor masks its prefix and raw version before its cap 
 
 for (const mode of ["context-error", "remote-engine", "remote-scheme"] as const) test(`reject: ORB95 r4 A engineProblem ${mode} masks assembled diagnosis before its cap`, () => {
   const text = mode === "context-error" ? tail : mode === "remote-scheme" ? `${tail}://fake` : `tcp://${tail}`;
-  const secret = mode === "context-error" ? `docker context fake 를 읽지 못했어요 - ${tail}` : `원격 docker 엔진이에요(${mode === "remote-scheme" ? tail : "tcp"}://…) - 원격 엔진에는 이 PC 작업공간을 붙일 수 없어(-v) 돌리지 않아요`;
+  const secret = mode === "context-error" ? `docker context fake 를 읽지 못했어요 - ${tail}` : `원격 docker 엔진이에요(${mode === "remote-scheme" ? tail : "tcp"}://…). 원격 엔진에는 이 PC 작업공간을 -v 로 붙일 수 없어서 돌리지 않아요`;
   const r = engineProblem("fake", { ok: mode !== "context-error", stdout: text, stderr: text }, (s) => maskSecrets(s, [secret]));
   assert.ok(r?.includes("***"));
   assert.equal(r?.includes(tail.slice(0, 35)), false);
 });
 
 test("reject: ORB95 r4 A SSH masks a composed infrastructure reason without changing its classification", async () => {
-  const secret = "원격 연결 실패(실행 환경 고장) - ssh: connect to host fake.invalid port 22: Connection refused";
+  const secret = "원격에 연결하지 못했어요. 실행 환경 고장이에요 - ssh: connect to host fake.invalid port 22: Connection refused";
   const bin = fakeBin(["ssh"], { ssh: { fail: true } });
   const db = openDb(":memory:");
   try {

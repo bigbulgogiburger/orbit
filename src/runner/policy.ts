@@ -84,7 +84,7 @@ export function parsePolicy(text: string): PolicyFile {
     if (!Array.isArray(o.borrow) || o.borrow.length > 8) bad("정책.borrow: 8개 이하 배열이어야 해요");
     borrow = (o.borrow as unknown[]).map((b, i) => {
       if (typeof b !== "string" || !BORROW_RE.test(b) || b === "." || b === ".." || b.toLowerCase() === ".git") {
-        bad(`정책.borrow[${i}]: 폴더 이름 한 단계여야 해요(경로·'..'·.git 불가)`);
+        bad(`정책.borrow[${i}]: 폴더 이름 한 단계여야 해요. 경로나 '..', .git 은 쓸 수 없어요`);
       }
       return b as string;
     });

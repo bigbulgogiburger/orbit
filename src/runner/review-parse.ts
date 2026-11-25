@@ -79,7 +79,7 @@ function candidateJson(stdout: string): string | null {
 
 export function parseReviewOutput(stdout: string): ParsedReview {
   const json = candidateJson(stdout);
-  if (json === null) return bad("답이 JSON 하나가 아니에요(앞뒤 설명이나 여러 덩어리)");
+  if (json === null) return bad("답이 JSON 하나가 아니에요. 앞뒤에 설명이 붙었거나 여러 덩어리로 왔어요");
   let v: unknown;
   try {
     v = JSON.parse(json);

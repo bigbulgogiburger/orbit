@@ -556,7 +556,7 @@ const RUN_OUTCOME_LABEL: Readonly<Record<string, string>> = {
   // ORB-315 재확인 S090 - 이번 빌드가 쓴 기억 줄에 남던 원값
   candidate: "후보 준비됨", "deploy-succeeded": "배포 성공", "deploy-failed": "배포 실패", "deploy-aborted": "배포 중단", "deploy-held": "배포 보류",
   PASS: "통과", FAIL: "실패", FAILED: "실패", HOLD: "보류", NO_FINDINGS: "지적 없음", BUDGET_SPARE: "예산 여유를 남기려 건너뜀",
-  JENKINS_SUCCESS_APP_PENDING: "Jenkins 빌드 성공(앱 확인은 따로)",
+  JENKINS_SUCCESS_APP_PENDING: "Jenkins 빌드 성공, 앱은 아직 확인 전",
   // ORB-327 - 이번 빌드가 쓴 기억 줄에 남던 원값
   "stopped-by-person": "사람이 멈춤",
 };

@@ -186,7 +186,7 @@ function digestOutgoing(app: App, ns: Notification[]): Outgoing {
     id: newId("dgs", app.now()),
     kind: "gateway.digest",
     severity: "info",
-    title: `비긴급 알림 ${ns.length}건을 묶어 보내요(오늘 상한을 넘었어요)`,
+    title: `오늘 상한을 넘어서 비긴급 알림 ${ns.length}건을 묶어 보내요`,
     body: [...shown, ...more, "", "자세한 내용은 Orbit 웹의 '지금 할 일'에서 보세요."].join("\n"),
     ref: "#/now",
     at: app.now().toISOString(),

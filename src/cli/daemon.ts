@@ -12,10 +12,10 @@ import { ENV_ALLOW, forwardBlockReason } from "../runner/secrets.ts";
 import { EXIT, type Io, UsageError, parseArgs, str } from "./common.ts";
 
 export const DAEMON_USAGE = `  orbit up [--port N] [--detach] [--open] [--json]
-                                                 Orbit 을 띄웁니다(웹 http://127.0.0.1:4747). --detach 면 뒤에서 돌고 이 창은 돌아옵니다
-  orbit open [--as 이름] [--print] [--json]      브라우저 로그인 링크를 받습니다(한 번 쓰는 링크, 10분)
-  orbit down                                     떠 있는 Orbit 을 내립니다
-  orbit status [--json]                          떠 있는지·주소`;
+                                                 Orbit 을 띄워요. 웹 주소는 기본으로 http://127.0.0.1:4747 이에요. --detach 면 뒤에서 돌고 이 창은 돌아와요
+  orbit open [--as 이름] [--print] [--json]      로그인 링크를 받아요. 링크는 브라우저에서 한 번만, 10분 안에 쓸 수 있어요
+  orbit down                                     Orbit 을 내려요
+  orbit status [--json]                          떠 있는지와 주소를 봐요`;
 
 /**
  * 브라우저를 여는 자식은 Orbit 바깥 프로그램이다 - 허용 목록만 넘긴다(비밀 모양이 아닌 이름의 비밀도 있으니 막는 목록으로는 모자란다).
@@ -69,7 +69,7 @@ export function daemonStatusText(info: Pick<DaemonInfo, "url" | "pid" | "started
 
 /** 첫 세팅 안내는 up 에서만, 조건부로 - open·--as 는 세팅이 끝났거나 다른 사람의 링크일 수 있다. */
 export function daemonLoginText(link: string, firstRunHint = false): string {
-  return `아래 링크를 브라우저에 붙여 넣으면 로그인돼요(한 번만, 10분 안에):\n  ${link}\n${firstRunHint ? "처음이면 화면의 첫 세팅 안내를 따라 주세요. " : ""}내리기: orbit down`;
+  return `아래 링크를 브라우저에 붙여 넣으면 로그인돼요. 링크는 한 번만, 10분 안에 쓸 수 있어요:\n  ${link}\n${firstRunHint ? "처음이면 화면의 첫 세팅 안내를 따라 주세요. " : ""}내리기: orbit down`;
 }
 
 export function daemonUpText(url: string, link: string, mode: string, logFile?: string): string {

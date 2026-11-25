@@ -166,7 +166,7 @@ test("gh 실패(로그인 안 됨, 종료 코드 1) → failed·이유에 gh 의
   gh.setFail(1, "\u001b[31mTo get started with GitHub CLI, please run:\u001b[0m  gh auth login");
   const r = await syncTracker(app, t.id, "test");
   assert.equal(r.status, "failed");
-  assert.match(r.message, /gh 실패\(종료 코드 1\).*gh auth login/);
+  assert.match(r.message, /gh 가 종료 코드 1 로 실패했어요.*gh auth login/);
   assert.ok(!r.message.includes("\u001b"), "바깥 도구의 색 코드(제어 문자)를 그대로 남겼다");
   assert.ok(listNotifications(app).some((n) => n.kind === "tracker.sync"), "제어 문자가 섞인 실패가 알림으로 남지 않았다");
   assert.equal(getTracker(app, t.id).lastSyncAt, null, "실패를 성공한 가져오기로 적었다");
@@ -327,7 +327,7 @@ test("reject: 가져온 이슈를 저장하다 오류가 나면 덩어리째 되
   gh.setIssues("o/n", [ghIssue(1, "멀쩡한 일"), ghIssue(2, "터지는 일")]);
   const r = await syncTracker(app, t.id, "test");
   assert.equal(r.status, "failed", "저장 오류가 실패 결과로 남지 않았다");
-  assert.match(r.message, /저장하지 못했어요/);
+  assert.match(r.message, /저장하지 못해서 바꾼 것을 모두 되돌렸어요/);
   assert.equal(listWork(app).length, 0, "덩어리의 일부만 저장됐다");
   const t1 = getTracker(app, t.id);
   assert.equal(t1.lastAttemptAt, now.toISOString(), "실패한 시도를 적지 않았다(틱이 매번 다시 두드린다)");

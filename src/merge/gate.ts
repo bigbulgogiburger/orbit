@@ -71,14 +71,14 @@ export type GateEvidence = {
 /** 계약 보류 이유 → 쉬운 말. */
 export const REASON_TEXT: Readonly<Record<HoldReason, string>> = {
   NO_EVIDENCE: "필수 검사를 통과한 검사 기록이 없어요 - 검사를 실행하세요",
-  OTHER_TREE: "검사한 tree 가 합친 결과 tree 와 달라요 - 대상 branch 를 먼저 이 변경에 합치고 다시 검사하세요",
+  OTHER_TREE: "검사한 코드와 합친 결과의 코드가 달라요 - 대상 branch 를 먼저 이 변경에 합치고 다시 검사하세요",
   POLICY_UNPROTECTED: "검사 정책이 보호된 곳(base 커밋·내가 고정한 정책)에서 오지 않았어요",
-  IDENTITY_UNVERIFIED: "신원이 확인되지 않은 기록이에요(검사 중 HEAD 가 바뀌었거나 신원 미확인 답)",
+  IDENTITY_UNVERIFIED: "신원이 확인되지 않은 기록이에요. 검사 중에 HEAD 가 바뀌었거나, 신원을 확인하지 못한 답이에요",
   NO_REPORT_OR_ZERO_RUN: "테스트 보고를 읽지 못했거나 실제로 돈 테스트가 모자라요",
-  MASKED_FAILURE: "가려진 실패가 있어요(종료 코드 0 인데 실패 흔적)",
+  MASKED_FAILURE: "가려진 실패가 있어요. 종료 코드는 0 인데 실패한 흔적이 남았어요",
   AI_NOT_APPROVAL: "AI 리뷰의 '지적 없음'은 승인이 아니에요 - 결정 카드에 사람이 승인하고 적용해야 해요",
   DIRTY_WORKTREE: "검사 중 낯선 파일이 생겼어요",
-  STALE: "이 변경에 맞는 기록이 아니에요(새 커밋·정책 변경 또는 다른 변경의 답) - 이 변경으로 검사·리뷰·결정을 다시 받아 주세요",
+  STALE: "이 변경에 맞는 기록이 아니에요. 새 커밋이나 정책 변경이 있었거나, 다른 변경에 준 답이에요 - 이 변경으로 검사와 리뷰, 결정을 다시 받아 주세요",
   AI_REVIEW_FAILED: "AI 리뷰가 실패·중단됐어요 - 다시 돌리거나 사람 검토 기록을 남기세요",
   REQUIRED_FINDING_OPEN: "열린 필수 지적이 있어요 - '고쳤음' 또는 '수용'으로 처리하세요",
   REJECTED: "거절된 결정이 있어요",
@@ -213,7 +213,7 @@ export type ExplainFacts = { aiFindings: boolean; cardApproved: boolean; anyAnsw
  * 대상 가지가 이 변경의 base 뒤로 움직여 합친 결과 tree 가 head tree 와 다를 때(ORB-318 S077) - head tree 를 방금 검사했어도 게이트는 합친 결과를 본다.
  * 「검사 실행」은 head tree 를 다시 검사할 뿐이라 풀리지 않으니 그 버튼을 권하지 않는다. 판정(HOLD)은 그대로다.
  */
-export const TARGET_MOVED_TEXT = "대상 branch 가 이 변경 뒤로 움직여, 합친 결과가 검사·리뷰한 tree 와 달라요 - 대상 branch 를 이 변경 branch 에 합쳐 새 커밋을 만든 뒤 그 변경으로 검사·리뷰해 주세요";
+export const TARGET_MOVED_TEXT = "대상 branch 가 이 변경 뒤로 움직여, 합친 결과가 검사·리뷰한 코드와 달라요 - 대상 branch 를 이 변경 branch 에 합쳐 새 커밋을 만든 뒤 그 변경으로 검사·리뷰해 주세요";
 
 /** 승인 쪽 STALE 문구(ORB-290) - 검사를 다시 하라고 하지 않는다. 판정(HOLD)은 그대로다. */
 export const STALE_PENDING_APPLY_TEXT = "이 변경의 결정 카드에 승인이 접수됐지만 아직 적용 전이에요 - 결정 카드에서 「적용」을 눌러야 효력이 생겨요";
@@ -231,9 +231,9 @@ export function reasonText(r: HoldReason, facts: ExplainFacts | null): string {
     // TARGET_MOVED 자신도 같은 사실이라 따로 한 줄 더 말하지 않는다(ORB-328 5·6 - 같은 말 두 줄).
     if ((r === "STALE" || r === "NO_EVIDENCE" || r === "OTHER_TREE" || r === "RECHECK_REQUIRED" || r === "TARGET_MOVED") && facts.targetMoved === true && facts.approvalStaleOnly !== true) return TARGET_MOVED_TEXT;
     if (r === "AI_NOT_APPROVAL" && facts.aiFindings) return "AI 리뷰가 끝났어요(지적 있음) - AI 리뷰는 승인이 아니에요. 결정 카드에 사람이 승인하고 적용해야 해요";
-    if (r === "RECHECK_REQUIRED" && !facts.cardApproved) return "합친 결과가 검사한 tree 와 달라져 다시 검사해야 해요";
+    if (r === "RECHECK_REQUIRED" && !facts.cardApproved) return "합친 결과가 검사한 코드와 달라져서 다시 검사해야 해요";
     if (r === "STALE" && facts.approvalStaleOnly === true) return facts.pendingAnswer === "approve" ? STALE_PENDING_APPLY_TEXT : facts.ownStale === true ? STALE_OWN_ANSWER_TEXT : STALE_OTHER_ANSWER_TEXT;
-    if (r === "STALE" && !facts.anyAnswer) return "이 변경에 맞는 기록이 아니에요(새 커밋·정책 변경) - 이 변경으로 검사·리뷰를 다시 받아 주세요";
+    if (r === "STALE" && !facts.anyAnswer) return "이 변경에 맞는 기록이 아니에요. 새 커밋이나 정책 변경이 있었어요 - 이 변경으로 검사와 리뷰를 다시 받아 주세요";
   }
   return REASON_TEXT[r];
 }

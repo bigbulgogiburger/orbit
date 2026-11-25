@@ -114,7 +114,7 @@ const SECRET_ENV = /^ORBIT_[A-Z0-9_]{1,60}$/;
 
 function secretEnvOf(v: unknown): string | null {
   if (v === undefined || v === null || v === "") return null;
-  if (typeof v !== "string" || !SECRET_ENV.test(v)) throw new OrbitError("BAD_INPUT", "비밀은 값이 아니라 환경변수 이름(ORBIT_ 로 시작하는 대문자, 예: ORBIT_TELEGRAM_TOKEN)으로 적어요");
+  if (typeof v !== "string" || !SECRET_ENV.test(v)) throw new OrbitError("BAD_INPUT", "비밀은 값이 아니라 환경변수 이름으로 적어요. 이름은 ORBIT_ 로 시작하는 대문자예요. 예: ORBIT_TELEGRAM_TOKEN");
   return v;
 }
 
@@ -130,7 +130,7 @@ export function httpUrl(v: unknown, what: string, allowPlainHttp?: boolean): str
   if (u.protocol !== "http:" && u.protocol !== "https:") throw new OrbitError("BAD_INPUT", `${what}: http(s) 주소만 쓸 수 있어요`);
   if (u.username !== "" || u.password !== "") throw new OrbitError("BAD_INPUT", `${what}에 사용자·비밀번호를 넣지 않아요 - 비밀은 환경변수 이름으로 넣어 주세요`);
   if (allowPlainHttp !== undefined && plainHttpOf(u, allowPlainHttp) === "blocked")
-    throw new OrbitError("BAD_INPUT", `${what}: 평문 http 예요 - 토큰·내용이 암호화 없이 나가요. https 로 적거나, 폐쇄망 등 꼭 필요할 때만 '평문 http 허용(allowPlainHttp)'을 함께 켜요`);
+    throw new OrbitError("BAD_INPUT", `${what}: 평문 http 주소예요. 토큰·내용이 암호화 없이 나가요. https 로 적어 주세요. 폐쇄망 등 꼭 필요할 때만 '평문 http 허용(allowPlainHttp)'을 함께 켜요`);
   return s;
 }
 
@@ -161,7 +161,7 @@ function configOf(kind: ChannelKind, v: unknown, prev?: ChannelConfig): ChannelC
   if (kind === "webhook") out.url = httpUrl(c.url, "webhook 주소", rule(c.url, prev?.url));
   if (kind === "telegram") {
     const chat = typeof c.chatId === "number" ? String(c.chatId) : c.chatId;
-    if (typeof chat !== "string" || !CHAT_ID.test(chat)) throw new OrbitError("BAD_INPUT", "대화방 id(chatId)는 숫자(그룹은 -로 시작) 또는 @채널이름이어야 해요");
+    if (typeof chat !== "string" || !CHAT_ID.test(chat)) throw new OrbitError("BAD_INPUT", "대화방 id(chatId)는 숫자나 @채널이름이어야 해요. 그룹 대화방 id 는 - 로 시작해요");
     out.chatId = chat;
     out.apiBase = c.apiBase === undefined || c.apiBase === null || c.apiBase === "" ? DEFAULT_TELEGRAM_API : httpUrl(c.apiBase, "API 기준 주소", rule(c.apiBase, prev?.apiBase)).replace(/\/+$/, "");
   }

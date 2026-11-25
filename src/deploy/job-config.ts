@@ -18,13 +18,13 @@ export const BUILD_WRITTEN = ["actions"] as const;
 /** 맨 위 칸 이름 → 화면 이름. 표에 없는 칸은 원래 이름 그대로 보인다. */
 const LABEL: Record<string, string> = {
   properties: "파라미터·job 속성",
-  definition: "파이프라인 정의(스크립트·SCM)",
+  definition: "파이프라인 스크립트와 SCM",
   scm: "소스(SCM)",
   builders: "빌드 단계",
   publishers: "게시 단계",
   buildWrappers: "빌드 환경",
   triggers: "빌드 트리거",
-  disabled: "사용 여부",
+  disabled: "job 켜짐·꺼짐",
   description: "설명",
   concurrentBuild: "동시 빌드",
   assignedNode: "실행 노드",
@@ -188,7 +188,7 @@ export function changedParts(before: { configHash: string | null; configParts?: 
   const old = before.configParts;
   // ORB-297 S11: ORB-232 이전 판 지문(칸 정보 없음) - 그때 계산(몸 통째 해시)으로 지금 몸이 같으면 바뀐 것이 없다(호출 쪽이 새 판으로 다시 고정).
   // 다르면 어느 칸인지 알 수 없을 뿐 바뀐 것은 맞다 - 지금처럼 막는다(fail-closed).
-  if (!old) return before.configHash !== null && now.legacy === before.configHash ? [] : ["이전 판 지문이라 어느 칸인지 알 수 없어요(대상 확인 뒤 job 이 바뀌었거나 빌드가 job 설정을 다시 썼어요)"]; // GUARD:orb297-legacy
+  if (!old) return before.configHash !== null && now.legacy === before.configHash ? [] : ["이전 판 지문이라 어느 칸인지 알 수 없어요. 대상 확인 뒤 job 이 바뀌었거나 빌드가 job 설정을 다시 썼어요"]; // GUARD:orb297-legacy
   const names = new Set([...Object.keys(old), ...Object.keys(now.parts)]);
   const changed = [...names].filter((k) => old[k] !== now.parts[k]).map(partLabel);
   return changed.length > 0 ? [...new Set(changed)] : ["job 맨 바깥 형식"];

@@ -244,14 +244,15 @@ export function renderCard(view: CardView, p: CardProgress): string {
   for (const h of view.humans ?? []) L.push(`   사람 검토: ${h.verdict === "approve" ? "검토함" : "거절"} · ${h.reviewer}(신원 ${h.identityVerified ? "확인됨" : "확인 안 됨"}) · ${h.checkedScope} · ${h.at}`);
   L.push("5) 확인 범위·빈틈");
   L.push(`   확인한 것: ${view.checkedScope.length > 0 ? view.checkedScope.join(", ") : "없음"}`);
-  if (view.gaps.length === 0) L.push("   빈틈: 없음(그래도 이 카드는 사람이 코드를 읽었는지·의도에 맞는지는 확인하지 않았습니다)");
+  if (view.gaps.length === 0) L.push("   빈틈: 없음. 그래도 이 카드는 사람이 코드를 읽었는지, 의도에 맞는지는 확인하지 않았어요");
   else {
     L.push("   빈틈:");
     for (const g of view.gaps) L.push(`   - ${g}`);
   }
   L.push("6) 결정 효력");
   for (const o of view.options) L.push(`   ${o.answer} - ${o.effect}`);
-  L.push("진행 상황 (접수와 적용은 따로 기록됩니다)");
+  L.push("진행 상황");
+  L.push("   접수와 적용은 따로 기록해요");
   L.push(`   접수: ${p.answer === null ? "아직 없음" : `${p.answer.answer} · ${p.answer.by.name}(신원 ${p.answer.by.identityVerified === true ? "확인됨" : "확인 안 됨"}) · ${p.answer.channel} · ${p.answer.at}`}`);
   L.push(`   적용: ${p.applied === null ? "아직 안 됨" : `적용됨 · ${p.applied.at}`}`);
   if (p.expiredReason !== null) L.push(`   만료: ${p.expiredReason} - 새 버전을 발급받아 다시 정하세요`);

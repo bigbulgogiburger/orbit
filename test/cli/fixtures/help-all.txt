@@ -1,46 +1,46 @@
-orbit - 확정한 변경을 내 PC 에서 직접 검사하고 검사 기록을 남깁니다.
+orbit - 확정한 변경을 내 PC 에서 직접 검사하고 검사 기록을 남겨요.
 
   orbit up [--port N] [--detach] [--open] [--json]
-                                                 Orbit 을 띄웁니다(웹 http://127.0.0.1:4747). --detach 면 뒤에서 돌고 이 창은 돌아옵니다
-  orbit open [--as 이름] [--print] [--json]      브라우저 로그인 링크를 받습니다(한 번 쓰는 링크, 10분)
-  orbit down                                     떠 있는 Orbit 을 내립니다
-  orbit status [--json]                          떠 있는지·주소
+                                                 Orbit 을 띄워요. 웹 주소는 기본으로 http://127.0.0.1:4747 이에요. --detach 면 뒤에서 돌고 이 창은 돌아와요
+  orbit open [--as 이름] [--print] [--json]      로그인 링크를 받아요. 링크는 브라우저에서 한 번만, 10분 안에 쓸 수 있어요
+  orbit down                                     Orbit 을 내려요
+  orbit status [--json]                          떠 있는지와 주소를 봐요
   orbit project list|show <id>|add <이름> [--mode general|si|sm] [--json]
   orbit person list|add <이름> [--role approver|viewer] [--json]
   orbit agent list [--project id]|add <이름> --project <id> [--role lead|builder|reviewer|qa|ops] [--brain 모델] [--title 직함]
   orbit agent pause|resume <id>
   orbit goal list|add <제목> [--parent id] [--json]
   orbit work list [--project id] [--status 상태]|add <제목> --project <id> [--goal id] [--priority P1~P4] [--kind 종류]
-  orbit work move <id> <상태>                     (backlog·todo·in_review·blocked·done·cancelled)
-  orbit brain list|probe <이름> [--json]          Claude Code·Codex·API 직접 목록·연결 확인
+  orbit work move <id> <상태>                     상태는 backlog, todo, in_review, blocked, done, cancelled 중 하나
+  orbit brain list|probe <이름> [--json]          Claude Code와 Codex, API 직접 모델의 목록과 연결 확인
   orbit brain add|edit <이름> --kind claude-code|codex|orbit --auth cli-login|vault-key|env [--model 이름] [--env 이름,이름]
   orbit brain rm <이름>
   orbit brain key set|clear <이름>                키는 숨김 입력 또는 표준 입력 한 줄(인자 금지)
-  orbit change add <트래커 id> <번호|주소> [--json]   바깥 변경(PR·MR) 받기 - 그 트래커의 저장소 것만, 호스트에 읽기만 묻는다
+  orbit change add <트래커 id> <번호|주소> [--json]   바깥 변경을 받아요. GitHub PR 이나 GitLab MR 중 그 트래커 저장소의 것만 받아요. 호스트에는 읽기만 물어요
   orbit change list [--tracker id] [--project id] [--json]
-  orbit change show <바깥 변경 id> [--json]          묶인 범위·호스트 보고·빠졌을 수 있는 것
-  orbit change refresh <바깥 변경 id> [--json]       다시 읽기(사람이 칠 때만)
-  orbit change remove <바깥 변경 id>                 지우기(이 PC 기록만)
-  orbit heartbeat status [--json]                 ESTOP·마지막 틱·프로젝트별 담당 에이전트·최근 깨움(wake)
-  orbit heartbeat tick [--json]                   지금 한 바퀴(다른 틱이 돌면 건너뜀)
-  orbit heartbeat estop on [--reason 이유] | off   모두 멈춤(ORBIT_HOME/ESTOP 파일) 켜기·끄기
+  orbit change show <바깥 변경 id> [--json]          묶인 범위와 호스트 보고, 빠졌을 수 있는 것을 봐요
+  orbit change refresh <바깥 변경 id> [--json]       다시 읽어요. 사람이 칠 때만 돼요
+  orbit change remove <바깥 변경 id>                 이 PC 기록만 지워요
+  orbit heartbeat status [--json]                 모두 멈춤 상태와 마지막 틱, 프로젝트별 담당 에이전트, 최근 깨움(wake)
+  orbit heartbeat tick [--json]                   지금 한 바퀴 돌기, 다른 틱이 돌고 있으면 건너뜀
+  orbit heartbeat estop on [--reason 이유] | off   모두 멈춤(ORBIT_HOME/ESTOP 파일) 켜고 끄기
   orbit heartbeat routine list [--project id] | add --project <id> --kind deps|secrets|docs|custom --schedule "<분 시 일 월 요일>" [--command 이름]
-  orbit heartbeat routine on|off <id>             정기 점검 켜기·끄기(UTC cron, 놓친 실행은 몰아 돌리지 않음)
-  orbit budget list [--json]                      예산 정책별 사용·남은 양·상태(창은 UTC)
+  orbit heartbeat routine on|off <id>             정기 점검 켜고 끄기(UTC cron, 놓친 실행은 몰아 돌리지 않음)
+  orbit budget list [--json]                      예산 정책별 쓴 양과 남은 양, 상태(UTC 기준)
   orbit budget set --scope global|project|agent [--id 대상] --metric runs|tokens|wall_ms|usd --window day|month
-                   (--limit N | --unlimited) [--soft 80] [--alert-only]   정책 만들기·고치기(사람이 터미널에서만)
-  orbit budget rm <정책 id>                       정책 지우기(사람이 터미널에서만)
+                   (--limit N | --unlimited) [--soft 80] [--alert-only]   정책 만들기·고치기는 사람이 터미널에서만
+  orbit budget rm <정책 id>                       정책 지우기는 사람이 터미널에서만
   orbit budget costs [--project id] [--agent id] [--json]   이번 달(UTC) 비용 원장
-  orbit work delegate <이슈 id> [--agent id] [--repo 루트커밋] [--json]  담당 에이전트에게 위임(후보 worktree → 검사·리뷰·결정 카드)
+  orbit work delegate <이슈 id> [--agent id] [--repo 루트커밋] [--json]  담당 에이전트에게 위임해요. 후보 worktree 에서 일한 뒤 검사와 리뷰, 결정 카드로 넘어가요
   orbit memory search <질의> --project <id> [--json]   메모리 검색(3글자 미만 낱말은 LIKE, 최대 50건)
   orbit memory add <제목> --project <id> [--body 글] [--kind note|fact]
   orbit memory reindex --project <id>                  색인을 파일 원본에서 다시 만들기
   orbit memory handoff --project <id> [--work <이슈 id>] [--set <파일>]   handoff 문서 보기·새 판
   orbit skill list [--project id] [--status proposed|active|retired] [--json]
   orbit skill show <id>
-  orbit skill add <SKILL.md|폴더> [--project id]       제안(프로젝트 없으면 전체) → 승인 카드를 적용해야 켜짐
+  orbit skill add <SKILL.md|폴더> [--project id]       --project 가 없으면 전체에 제안 → 승인 카드를 적용해야 켜짐
   orbit skill retire|revert <id>                       끄기 · 옛 판을 새 제안으로
-  orbit skill from-run <run id>                        검사를 통과한 위임 run 에서 스킬 요약 요청(모델을 한 번 더 부름)
+  orbit skill from-run <run id>                        검사를 통과한 위임 실행에서 스킬 요약을 요청해 모델을 한 번 더 부름
   orbit merge gate [--repo 경로] [--head rev] [--base rev] [--target branch] [--agent 이름] [--json]   머지 게이트 판정(0 통과 · 1 보류)
   orbit merge run --gate <판정 해시> [--repo …] [--head …] [--base …] [--target …] [--by 이름]       merge - 터미널에서 사람이 직접(gate 가 보인 해시를 다시)
   orbit merge review approve|reject --gate <판정 해시> --scope <확인한 범위> [--repo …] [--by 이름]   사람 검토 기록
@@ -50,25 +50,25 @@ orbit - 확정한 변경을 내 PC 에서 직접 검사하고 검사 기록을 �
   orbit sm sla list|add <이름> [--p1 응답/해결(분)] [--p2 …] [--p3 …] [--p4 …] [--business-hours] [--utc-offset 분]
   orbit sm link <프로젝트 id> --customer <고객사 id|none>      프로젝트를 고객사에 연결
   orbit sm request <제목> --project <id> --kind incident|change|inquiry [--priority P1~P4] [--body 내용] [--reporter 이름]
-  orbit sm requests [--project id] [--customer id] [--all] [--json]   (기본은 열린 요청만)
+  orbit sm requests [--project id] [--customer id] [--all] [--json]   기본은 열린 요청만
   orbit sm respond <이슈 id>                       첫 응답을 기록
   orbit sm time add <분> --project <id> --by <이름> [--date YYYY-MM-DD] [--work 이슈id] [--note 메모]
-  orbit sm time list|confirm [--project id] [--month YYYY-MM] [--json]   confirm: "공수 확정" 카드를 냄(답·적용은 웹에서)
+  orbit sm time list|confirm [--project id] [--month YYYY-MM] [--json]   confirm: "공수 확정" 카드를 내고 답과 적용은 웹에서
   orbit sm report --customer <id> --month YYYY-MM [--format md|html|json] [--out 파일]   월간 운영 보고서(UTC 기준)
-  orbit exec list [--json]                        실행 환경 목록(local·ssh·docker)·격리 여부·마지막 헬스 체크
+  orbit exec list [--json]                        local, ssh, docker 실행 환경 목록과 격리되는지, 마지막 헬스 체크
   orbit exec add docker <이름> --image <이미지> [--brain-network none|bridge] [--context <docker context>]
-                                                  컨테이너 - 검사는 늘 네트워크 없음(격리). bridge 면 모델만 바깥(모델 API)에 닿는다.
+                                                  컨테이너 - 검사는 늘 네트워크 없음(격리). bridge 면 모델만 바깥의 모델 API 에 닿는다.
                                                   context 가 없으면 이 PC 의 기본 엔진(default) - 원격 엔진 context 는 쓸 수 없다
-  orbit exec add ssh <이름> --host <호스트> --root </원격/저장소> [--user u] [--port 22]   모델만 원격(격리 아님 · 검사는 이 PC)
+  orbit exec add ssh <이름> --host <호스트> --root </원격/저장소> [--user u] [--port 22]   모델만 원격에서 돌고 검사는 이 PC 에서, 격리 아님
                                                   모델 프로필의 location 을 이 장소로 고른 모델이 원격 worktree 에서 돈다
-  orbit exec rm <이름|id>                         지우기(프로젝트가 쓰는 중이면 거절)
-  orbit exec doctor [이름|id]                     docker·ssh 가 이 PC 에 있고 답하는지(20초 제한)
-  orbit exec use <프로젝트 id> <이름|local>       프로젝트의 실행 환경 고르기(사람이 터미널에서만)
-  orbit channel list [--json]                     알림 채널 목록(종류·켜짐·오늘 비긴급 N/상한)
+  orbit exec rm <이름|id>                         지우기, 쓰는 프로젝트가 있으면 거절
+  orbit exec doctor [이름|id]                     docker 와 ssh 가 이 PC 에 있고 답하는지(20초 제한)
+  orbit exec use <프로젝트 id> <이름|local>       프로젝트의 실행 환경 고르기는 사람이 터미널에서만
+  orbit channel list [--json]                     알림 채널마다 종류와 켜짐, 오늘 보낸 비긴급 알림 N/상한
   orbit channel add <이름> --kind telegram|slack|webhook [--url 주소] [--chat 대화방id] [--api-base 주소] [--secret-env ORBIT_이름] [--cap N] [--allow-plain-http]
-  orbit channel plain-http <id> --on|--off        이 PC 밖 평문 http 주소로 보내기 허용(폐쇄망 등 꼭 필요할 때만 - 토큰·내용이 암호화 없이 나간다)
-  orbit channel enable|disable|remove|test <id>   켜기·끄기·지우기·시험 발송(비밀은 --secret-env 의 환경변수에서)
-  orbit channel allow <id> --telegram-user <숫자> --person <사람id>   메신저 사용자 = Orbit 사람(보류 버튼을 받을 사람)
+  orbit channel plain-http <id> --on|--off        폐쇄망처럼 꼭 필요할 때만 이 PC 밖 평문 http 주소로 보내기 허용 - 토큰과 내용이 암호화 없이 나감
+  orbit channel enable|disable|remove|test <id>   켜고 끄기와 지우기, --secret-env 환경변수의 비밀로 시험 발송
+  orbit channel allow <id> --telegram-user <숫자> --person <사람id>   메신저 사용자를 보류 버튼을 받을 Orbit 사람과 연결
   orbit channel disallow <id> --telegram-user <숫자>
   orbit tracker list [--project id] [--json]
   orbit tracker secret set|clear <id> [--field token|email]   값은 숨김 입력 또는 표준 입력 한 줄(인자 금지)
@@ -77,45 +77,45 @@ orbit - 확정한 변경을 내 PC 에서 직접 검사하고 검사 기록을 �
   orbit tracker add gitlab --project <id> --base-url <주소> --path <group/proj> [--token-env ORBIT_…] [--allow-plain-http]
                                                   (--allow-plain-http: 이 PC 밖 http 주소 허용 - 폐쇄망 등 꼭 필요할 때만, 토큰이 암호화 없이 나간다)
   orbit tracker add jira --project <id> --base-url <사이트> (--project-key <키> | --jql <JQL>) --email-env ORBIT_… --token-env ORBIT_…
-                                                  (Jira Cloud: 이메일·토큰은 값이 아닌 환경변수 이름, 읽기만)
-  orbit tracker sync <트래커 id> [--json]          지금 가져오기 - 제목·본문은 트래커가 원본(덮어씀)
+                                                  (Jira Cloud: 이메일과 토큰은 값이 아닌 환경변수 이름, 읽기만)
+  orbit tracker sync <트래커 id> [--json]          지금 가져오기 - 제목과 본문은 트래커가 원본(덮어씀)
   orbit tracker probe <트래커 id> [--json]         GitLab 기능 확인 / Jira Cloud 인증·서버 정보 확인(읽기만)
-  orbit tracker remove <트래커 id>                 떼기(가져온 이슈는 남는다)
-  orbit tracker comment <이슈 id> --text <글>      검토 중·완료 이슈의 외부 이슈에 댓글(사람이 직접)
-  orbit doctor [--json]                           이 PC 준비 상태(Node·git·설정·데몬·모델·리뷰 에이전트·실행 환경)와 바깥으로 보내는 곳 · 텔레메트리 없음 (✕ 가 있으면 종료 1)
+  orbit tracker remove <트래커 id>                 트래커만 떼고 가져온 이슈는 남김
+  orbit tracker comment <이슈 id> --text <글>      검토 중이거나 완료된 이슈의 외부 이슈에 사람이 직접 댓글
+  orbit doctor [--json]                           이 PC 준비 상태와 바깥으로 보내는 곳 · 텔레메트리 없음 (✕ 가 있으면 종료 1)
   orbit observe source add --config <JSON 파일>       공개 설정만; 비밀 인증은 별도 시크릿 저장소 입력
   orbit observe source secret set|clear <id> --field password|key|passphrase|access-id|secret-key
-                                                     숨김 입력 또는 표준 입력(키는 PEM 여러 줄); 값 인자 금지
+                                                     숨김 입력 또는 표준 입력, 키는 PEM 여러 줄도 받음; 값 인자 금지
   orbit observe source list|probe|scan-host|remove [id] [--json]
-  orbit observe source scan-host <id> --expect <SHA256:…> (알고 있는 지문과 같을 때만 바로 저장, 다르면 막음)
-  orbit observe source confirm-host <id> --fingerprint <SHA256:…> (사람이 터미널에서 확인)
-  orbit observe source configure <id> [--ssh-path <절대 경로>] [--sudo on|off] (전체 owner)
+  orbit observe source scan-host <id> --expect <SHA256:…>   알고 있는 지문과 같을 때만 바로 저장하고 다르면 막음
+  orbit observe source confirm-host <id> --fingerprint <SHA256:…>   사람이 터미널에서 확인
+  orbit observe source configure <id> [--ssh-path <절대 경로>] [--sudo on|off]   전체 owner 만
   orbit observe tick [--json]                          고정 읽기 명령 한 바퀴
   orbit observe action list <source-id>
-  orbit observe action set <source-id> --name <이름> --kind systemctl-restart|docker-restart --target <이름> (전체 owner)
+  orbit observe action set <source-id> --name <이름> --kind systemctl-restart|docker-restart --target <이름>   전체 owner 만
 
-  orbit repo add [경로] [--name 이름]            저장소를 승인합니다(승인한 저장소에서만 검사 명령을 돌립니다)
+  orbit repo add [경로] [--name 이름]            저장소를 승인해요. 승인한 저장소에서만 검사 명령을 돌려요
   orbit repo list [--json]                       승인한 저장소 목록
-  orbit policy pin <파일> [--repo 경로]          정책(검사 규칙표)을 내 PC 에 고정합니다
+  orbit policy pin <파일> [--repo 경로]          정책(검사 규칙표)을 내 PC 에 고정해요
   orbit policy show [--repo 경로] [--base 리비전] [--json]
   orbit check run [--repo 경로] [--base 리비전] [--head 리비전] [--trust-external 커밋] [--json]
-        (--trust-external <head 커밋 40자>: head 가 받은 바깥 변경(PR·MR)의 코드일 때, 그 커밋을 읽고 이 PC 에서 돌려도 된다는 사람의 확인 - 없거나 커밋이 다르면 돌리지 않는다)
+        (--trust-external <head 커밋 40자>: head 가 받은 바깥 변경(PR·MR)의 코드일 때, 그 커밋을 읽고 이 PC 에서 돌려도 된다는 사람의 확인 - 없거나 커밋이 다르면 돌리지 않아요)
   orbit check status [--repo 경로] [--base 리비전] [--head 리비전] [--json]
   orbit check list [--repo 경로] [--json]
   orbit review run [--agent 이름] [--repo 경로] [--base 리비전] [--head 리비전] [--json]
-                                                 고정한 diff 를 내 PC 의 AI 에게 읽기만 시킵니다(저장소는 주지 않습니다)
+                                                 고정한 diff 를 내 PC 의 AI 에게 읽기만 시켜요. 저장소는 주지 않아요
   orbit review status [--agent 이름] [--repo 경로] [--base 리비전] [--head 리비전] [--json]
   orbit review list [--agent 이름] [--repo 경로] [--base 리비전] [--head 리비전] [--json]
   orbit card issue [--renew] [--repo 경로] [--base 리비전] [--head 리비전] [--agent 이름] [--json]
-                                                 결정 카드를 발급합니다(증거가 달라졌거나 --renew 면 새 버전)
-  orbit card show [--card 아이디] [--version N] [같은 옵션]    카드를 같은 순서의 화면으로 봅니다
+                                                 결정 카드를 발급해요. 증거가 달라졌거나 --renew 를 주면 새 버전을 만들어요
+  orbit card show [--card 아이디] [--version N] [같은 옵션]    카드를 같은 순서의 화면으로 봐요
   orbit card list [--repo 경로] [--json]
   orbit card answer <approve|reject|hold> [--card 아이디] [--version N] [--by 이름] [--unverified]
-                                                 답을 접수합니다(터미널에서 직접. 파이프·에이전트는 --unverified 로만, 신원 미확인으로 기록)
-  orbit card apply [--card 아이디] [--version N]  접수한 답을 최신성을 다시 확인한 뒤 적용합니다
-  orbit --version                                이 Orbit 의 버전을 보입니다(-v·version 도 같음)
+                                                 답을 접수해요. 터미널에서 직접 쳐야 해요. 파이프나 에이전트는 --unverified 로만 접수하고, 신원 미확인으로 남겨요
+  orbit card apply [--card 아이디] [--version N]  접수한 답을 적용해요. 적용하기 직전에 최신인지 다시 확인해요
+  orbit --version                                버전을 보여요. -v 나 version 도 같아요
 
 종료 코드: 0 통과 · 1 통과 아님 · 2 실행·발행 못 함(규칙이 거절한 값·없는 대상 포함) · 64 사용법 오류(모르는 명령·옵션, 빠진 인자, 정해진 선택지 밖 옵션 값)
   review run: 0 = 리뷰가 끝나 기록됨(지적이 있든 없든) · 1 = 안 끝남(실패·중단·미실행)
-  review status: 0 = 최신 리뷰가 "지적 없음"일 때만(승인이 아닙니다) · 1 = 그 밖의 모든 상태
+  review status: 0 = 최신 리뷰가 "지적 없음"일 때만(승인이 아니에요) · 1 = 그 밖의 모든 상태
   card: 0 = 끝남(발급·접수·적용) · 1 = 규칙상 못 함(오래됨·이미 처리됨·화면 바뀜) · 2 = 시작 못 함(승인 안 된 저장소·정책 없음·카드 없음)

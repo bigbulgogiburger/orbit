@@ -43,7 +43,7 @@ test("review run(지적 없음): 종료 0, 라벨에 승인 아님, 통과라는
   const run = await orbit(["review", "run", "--base", p.base, "--head", p.head], p.dir, p.home);
   assert.equal(run.code, EXIT.ok, run.err);
   assert.match(run.out, /\[지적 없음 · 승인 아님\]/);
-  assert.match(run.out, /승인이나 통과가 아닙니다/);
+  assert.match(run.out, /승인이나 통과가 아니에요/);
   assert.equal(/\[통과\]/.test(run.out), false);
   const json = await orbit(["review", "run", "--base", p.base, "--head", p.head, "--json"], p.dir, p.home);
   const j = JSON.parse(json.out) as { outcome: string; status: string; state: string; findings: unknown[] };
@@ -120,7 +120,7 @@ test("review status: 기록 없으면 [미실행] 1 → 지적 없음이면 0(�
   const clean = await orbit(["review", "status", "--base", p.base, "--head", p.head], p.dir, p.home);
   assert.equal(clean.code, EXIT.ok);
   assert.match(clean.out, /\[지적 없음 · 승인 아님\]/);
-  assert.match(clean.out, /승인이나 통과가 아닙니다/);
+  assert.match(clean.out, /승인이나 통과가 아니에요/);
 
   // 에이전트 설정을 바꾸면 지침 지문이 달라져 앞 기록은 이 에이전트 기준으로 오래됨이다.
   writeAgents(p.home, "findings", { name: "fake" });
