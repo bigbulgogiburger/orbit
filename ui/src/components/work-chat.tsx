@@ -13,7 +13,7 @@ import { WorkDraftCard } from "@/components/work-draft-card";
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
 import { candidateRunHref } from "@/lib/pickup";
-import { candidateText, runBadge } from "@/lib/run-text";
+import { CHECK_WHEN_CLASS, candidateText, checkWhen, runBadge } from "@/lib/run-text";
 import { roleName, WORK } from "@/lib/labels";
 import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNextStep, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
 import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
@@ -113,6 +113,7 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
         <p key={r.id} className="flex flex-wrap items-center gap-2">
           {/* 다른 실행 줄과 같은 표지 - 후보를 만들었어도 검사가 실패했으면 '성공'이 아니라 '검사 실패'(F5) */}
           <StateBadge k={runBadge(r, candidateText(r.summary ?? ""))} />
+          {checkWhen(r) && <span className={CHECK_WHEN_CLASS} data-testid="check-when">{checkWhen(r)}</span>}
           <a href={`#/runs?run=${enc(r.id)}`} className="text-xs text-primary hover:underline">
             실행 기록 보기
           </a>

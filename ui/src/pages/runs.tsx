@@ -19,7 +19,7 @@ import { COST_STATUS } from "@/lib/labels";
 import { DEFAULT_RUN_FILTER, type RunFilter, runsQuery } from "@/lib/run-filter";
 import { runChangeStore, sessionChangeStore } from "@/lib/store";
 import { runsEmpty, runsListEmpty } from "@/lib/empty";
-import { type RunLine, runBadge, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
+import { CHECK_WHEN_CLASS, PROBLEM_BADGES, type RunLine, checkWhen, runBadge, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
 import type { ActivityRun } from "@/lib/activity";
@@ -122,6 +122,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
                 ))}
                 {live ? <span className="work-live-status"><LiveRunLine run={live} connected={connected} variant="row" /></span>
                   : <StateBadge k={runBadge(r, line.text)} />}
+                {!live && checkWhen(r) && <span className={CHECK_WHEN_CLASS} data-testid="check-when">{checkWhen(r)}</span>}
               </span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={20} className="text-xs font-medium text-foreground" />}
                 {live?.project?.name && <span className="rl-project max-w-full truncate" title={live.project.name}>{live.project.name}</span>}
@@ -264,7 +265,12 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   }
   if (q.error && !current) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!page) return <PageSkeleton />;
-  const { runs, nextCursor } = page;
+  // 「문제만」은 서버가 실패 · 보류 · 성공 실행을 주고, 화면이 줄 표지(runBadge)와 같은 규칙으로 문제 줄만 남긴다(ORB-436) -
+  // 위임은 끝났어도 검사가 실패했거나 통과를 확인하지 못한 후보도 문제다. 쪽 · 이어 읽기 · 빈틈 확인은 서버가 준 줄 그대로 쓴다.
+  const { runs: readRuns, nextCursor } = page;
+  const runs = filter.problemsOnly ? readRuns.filter((r) => PROBLEM_BADGES.has(runBadge(r, runLine(r, estop?.now).text))) : readRuns;
+  // 읽은 쪽에 문제 줄이 없어도 더 읽을 기록이 남았으면 '없음'이라고 하지 않는다
+  const moreToRead = typeof nextCursor === "string" && nextCursor !== "";
   const displayedIds = new Set(runs.filter(run => run.status === "running").map(run => run.id));
   if (focus.asked && focus.id !== null) displayedIds.add(focus.id);
   const live = activity.runs.filter(run => run.status === "running" && displayedIds.has(run.id));
@@ -299,7 +305,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
           <div role="group" aria-label="실행 기록 거르기" className="flex flex-wrap items-center gap-1.5" data-testid="run-filter">
             <div role="group" aria-label="실행 결과" className="flex items-center gap-1">
               <FilterChip on={!filter.problemsOnly} onClick={() => set({ problemsOnly: false })}>전체 결과</FilterChip>
-              <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>실패·보류만</FilterChip>
+              <FilterChip on={filter.problemsOnly} onClick={() => set({ problemsOnly: true })}>문제만</FilterChip>
             </div>
             <label className="inline-flex min-h-8 cursor-pointer items-center gap-2 px-2.5 text-xs font-medium">
               <Checkbox checked={filter.hideObserveReads} onCheckedChange={(checked) => set({ hideObserveReads: checked === true })} />
@@ -310,12 +316,14 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
         }
        
       >
-        {runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
+        {runs.length === 0 && readRuns.length > 0 && moreToRead ? (
+          <p role="status" className="text-sm text-muted-foreground" data-testid="problems-none-yet">읽은 {readRuns.length}건에는 문제 실행이 없어요. 더 보기로 이전 기록을 확인해 주세요.</p>
+        ) : runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
           <EmptyState onClearFilters={() => set({ problemsOnly: false, hideObserveReads: false, projectId: undefined })} compact />
         ) : (
           <RunRows runs={runs} activities={activities} connected={activity.connected} estop={estop} />
         )}
-        {typeof nextCursor === "string" && nextCursor !== "" && (current !== null || !needsReread) ? (
+        {moreToRead && (current !== null || !needsReread) ? (
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
             <p role={current?.failed ? "alert" : "status"} className="text-xs text-muted-foreground">
               {current?.failed ? "이전 기록을 이어 읽지 못했어요." : "아직 더 읽을 기록이 있어요."}

@@ -6,7 +6,7 @@ const ui = (path: string) => readFileSync(new URL(`../../ui/src/${path}`, import
 
 test("ORB-386: the result group is separate from the independent observation filter", () => {
   const page = ui("pages/runs.tsx");
-  assert.match(page, /role="group" aria-label="실행 결과"[^>]*>[\s\S]*?>전체 결과<\/FilterChip>[\s\S]*?>실패·보류만<\/FilterChip>\s*<\/div>\s*<label/);
+  assert.match(page, /role="group" aria-label="실행 결과"[^>]*>[\s\S]*?>전체 결과<\/FilterChip>[\s\S]*?>문제만<\/FilterChip>\s*<\/div>\s*<label/);
   assert.match(page, /<Checkbox checked=\{filter\.hideObserveReads\}/);
 });
 

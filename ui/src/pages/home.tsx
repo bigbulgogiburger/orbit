@@ -22,7 +22,7 @@ import { setupDone, showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref, parseHash, withQuery } from "@/lib/route";
 import { ATTENTION, cardTitleText, noticeText, recommendLine, SEVERITY, STATE, type StateMeta, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
-import { appendRunReason, candidateText, codeIn, hideCodes, isCode, runBadge, runKindLabel, runLine, runNewsTitle, statusOnlyText, storedReasonText } from "@/lib/run-text";
+import { CHECK_WHEN_CLASS, appendRunReason, candidateText, checkWhen, codeIn, hideCodes, isCode, runBadge, runKindLabel, runLine, runNewsTitle, statusOnlyText, storedReasonText } from "@/lib/run-text";
 import { holdText } from "@/pages/org";
 import { type EstopCtx, josa, liftSteps, nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
@@ -304,7 +304,7 @@ const authorKey = (it: FeedItem): string => (it.author.kind === "agent" ? it.aut
 function RowBadge({ item }: { item: FeedItem }) {
   if (item.attKind === "decide") return <StateBadge k="open" />;
   if (item.attKind === "apply") return <StateBadge k="answered" />;
-  if (item.runState) return <StateBadge k={item.runState} />;
+  if (item.runState) return <><StateBadge k={item.runState} />{item.run && checkWhen(item.run) && <span className={CHECK_WHEN_CLASS} data-testid="check-when">{checkWhen(item.run)}</span>}</>;
   return <Tone tone={item.tone}>{item.sym && <span aria-hidden="true">{item.sym}</span>}{item.label}</Tone>;
 }
 

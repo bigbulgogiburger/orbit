@@ -303,15 +303,29 @@ export function reviewBadge(r: Pick<R, "kind" | "status" | "outcome">, text: str
   return /지적 없음/.test(text) ? "NO_FINDINGS" : "UNKNOWN";
 }
 
+/** 위임해 후보를 만든 실행 - 줄 표지를 위임 때의 검사 결과로 그린다. runBadge 와 checkWhen 이 같은 조건을 쓴다(ORB-436). */
+const candidateRun = (r: Pick<R, "kind" | "status" | "outcome">): boolean => r.status === "succeeded" && r.kind === "delegate" && r.outcome === "candidate";
+
 /** 실행 줄 공통 표지. 위임 자체가 끝났어도 후보 검사가 실패했으면 검사 결과를, 통과를 확인하지 못했으면 '검사 미확인'을 보여요(모름은 성공이 아니에요, F6). */
 export function runBadge(r: R, text: string): string {
-  if (r.status === "succeeded" && r.kind === "delegate" && r.outcome === "candidate") {
+  if (candidateRun(r)) {
     if (r.refs?.checkState === "FAILED" || text.startsWith("검사 실패.")) return "check-failed";
     // checkState 가 없는 옛 기록만 요약 머리(candidateText 가 바꾼 '검사 통과.')로 통과를 읽어요
     return r.refs?.checkState === "PASS" || (r.refs?.checkState === undefined && text.startsWith("검사 통과.")) ? "succeeded" : "check-unknown";
   }
   return reviewBadge(r, text) ?? r.status;
 }
+
+/**
+ * 실행 줄의 검사 표지는 위임 때의 결과예요(ORB-436 · 리뷰 8 의 D8-2). 그 뒤 사람이 같은 변경을 다시 검사해도 이 표지는 그대로예요.
+ * 그래서 검사 결과로 그린 표지 곁에 '위임 때'를 보이는 글로 둬요(title 이 아니라). 같은 변경의 더 새 검사 기록은 그것을 이미 받는 이슈 화면만 같이 보여요.
+ */
+export const CHECK_WHEN = "위임 때";
+export const checkWhen = (r: Pick<R, "kind" | "status" | "outcome">): string | null => (candidateRun(r) ? CHECK_WHEN : null);
+/** '위임 때' 글의 틀 - 표지(Tone)처럼 줄을 바꾸지 않고 줄어들지 않아요. 좁은 폭에서는 감싼 줄(flex-wrap)이 통째로 다음 줄로 넘겨요. */
+export const CHECK_WHEN_CLASS = "shrink-0 whitespace-nowrap text-xs text-muted-foreground";
+/** 실행 기록 「문제만」에 드는 줄 표지(ORB-436) - 실패 · 보류와, 위임 때 검사가 실패했거나 통과를 확인하지 못한 후보. runBadge 의 결과로 고른다. */
+export const PROBLEM_BADGES: ReadonlySet<string> = new Set(["failed", "held", "check-failed", "check-unknown"]);
 
 export const runHeadWraps = (r: Pick<R, "status" | "outcome"> & Partial<Pick<R, "kind">>): boolean => r.status === "held" || r.status === "failed" || r.status === "cancelled"
   || r.kind === "review" || (r.kind === "delegate" && r.outcome === "candidate");
