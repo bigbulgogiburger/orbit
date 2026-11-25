@@ -61,7 +61,7 @@ test("ORB-299 I-15 예산 화면: 정책 카드는 이유가 있으면 바꾸기
 
 test("ORB-299 Z-35·H-19 이슈 상세: 위임·상태 바꾸기는 그 프로젝트의 결정 권한(서버 delegate·asWorkApprover)", () => {
   const w = ui("pages/work.tsx");
-  assert.match(w, /const decideWhy = usePermit\(\)\.why\("decide", w\.projectId\);\n\s*const why =\n\s*decideWhy \?\? \(/, "위임 이유에 권한이 먼저 오지 않는다");
+  assert.match(w, /const permit = usePermit\(\);\n\s*const decideWhy = permit\.why\("decide", w\.projectId\);[\s\S]*const why =\n\s*decideWhy \?\? \(/, "위임 이유에 권한이 먼저 오지 않는다");
   assert.match(buttonWith(w, "/delegate`"), /disabled=\{why !== null\}\s*disabledReason=\{why\}/);
   gated(w, "/transition`", "statusWhy", /const statusWhy = permit\.why\("decide", w\.projectId\);/);
   assert.match(w, /<ObservationNote workId=\{w\.id\} projectId=\{w\.projectId\} \/>/);
@@ -75,7 +75,8 @@ test("ORB-299 H-19 모니터링: 연결·읽기 확인·진단·행동 카드 �
   assert.match(buttonWith(o, "onAct={() => connect(s)}"), /disabled=\{probeWhy !== null \|\| reading\}\s*disabledReason=\{probeWhy\}/);
   // #419: 「지금 읽기」는 지문 다시 확인 중에도 꺼진다 - 이유는 권한(probeWhy)이 먼저.
   assert.match(buttonWith(o, "onAct={() => connect(s, true)}"), /disabled=\{readWhy !== null \|\| reading\}\s*disabledReason=\{readWhy\}/);
-  assert.match(o, /const readWhy = probeWhy \?\? \(fingerprintNeedsReview \? "서버 지문을 먼저 다시 확인해야 해요" : null\);/);
+  // #427: 지문 이유도 확인할 수 있는 사람(owner)과 없는 사람을 나눈다.
+  assert.match(o, /const readWhy = probeWhy \?\? \(fingerprintNeedsReview\s*\? \(isOwner \? "서버 지문을 먼저 다시 확인해야 해요" : "전체 owner 가 서버 지문을 다시 확인해야 해요"\) : null\);/);
   assert.match(o, /const probeWhy = permit\.why\("decide", s\.projectId\) \?\? \(/);
   const actDef = /const actWhy = usePermit\(\)\.why\("decide", projectId\);/;
   gated(o, "/diagnose`", "actWhy", actDef);

@@ -27,6 +27,7 @@ import { NEED_PROJECT, type Need, type NeedAction, agentAction } from "@/lib/emp
 import { usePermit } from "@/hooks/use-permit";
 import { errorView, type NextStep } from "@/lib/plain";
 import { focusSection } from "@/lib/focus-section";
+import { confirmationChanged, freezeConfirmation, type FrozenConfirmation } from "@/lib/confirm";
 
 /** 긴 id — 고정폭 칩, 말줄임, 마우스를 올리면 전체, 누르면 복사. */
 export function IdChip({ id, className, max = "9rem" }: { id: string | null | undefined; className?: string; max?: string }) {
@@ -530,7 +531,7 @@ export function ActionButton<T, F = undefined>({
   }, [busy]);
   const [result, setResult] = useState<{ text: string; tone: ToastTone; steps?: NextStep[] } | null>(null);
   const [asking, setAsking] = useState(false);
-  const [frozen, setFrozen] = useState<{ v: F } | null>(null);
+  const [frozen, setFrozen] = useState<FrozenConfirmation<F> | null>(null);
   const whyRef = useRef<string | null>(null);
   if (whyRef.current === null) whyRef.current = `act-why-${++whySeq}`;
   const whyId = whyRef.current;
@@ -544,8 +545,7 @@ export function ActionButton<T, F = undefined>({
     returnFocus.current = null;
     if (restore) requestAnimationFrame(() => restore());
   }, []);
-  const take = (): F => (freeze ? freeze() : (undefined as F));
-  const stale = frozen !== null && changed !== undefined && changed(frozen.v);
+  const stale = confirmationChanged(frozen, changed);
   const run = async (v: F) => {
     if (running.current) return;
     running.current = true;
@@ -594,8 +594,9 @@ export function ActionButton<T, F = undefined>({
         onClick={(e) => {
           if (busy || running.current || off) return;
           returnFocus.current = actionFocusReturn(e.currentTarget, ++actionSequence, inputSeq);
-          if (!confirm) return void run(take());
-          setFrozen({ v: take() });
+          const snapshot = freezeConfirmation(freeze);
+          if (!confirm) return void run(snapshot.v);
+          setFrozen(snapshot);
           setAsking(true);
         }}
       >
@@ -692,7 +693,7 @@ export function Actor({ actor, size = 22, className, link = true }: { actor: str
 }
 
 /** 에이전트 칩 — 마스코트 + 이름(링크). */
-export function AgentChip({ id, size = 24, className, showMood }: { id: string | null | undefined; size?: number; className?: string; showMood?: boolean }) {
+export function AgentChip({ id, size = 24, className, showMood, wrapName }: { id: string | null | undefined; size?: number; className?: string; showMood?: boolean; wrapName?: boolean }) {
   const dir = useDir();
   const a = dir.agentOf(id);
   if (!id) return <span className="text-muted-foreground">없음</span>;
@@ -709,9 +710,9 @@ export function AgentChip({ id, size = 24, className, showMood }: { id: string |
         <span className="text-xs font-normal whitespace-nowrap text-muted-foreground">· {MOOD_TEXT[mood]}</span>
       </a>
     ) : (
-      <a href={`#/agents/${encodeURIComponent(a.id)}`} className={cn("inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline", className)}>
+      <a href={`#/agents/${encodeURIComponent(a.id)}`} className={cn("inline-flex min-w-0 items-center gap-1.5 font-medium hover:underline", wrapName && "max-w-full", className)}>
         <Mascot look={a.look} seed={a.id} mood={mood} size={size} />
-        <span className="truncate" title={a.name}>{a.name}</span>
+        <span className={wrapName ? "[overflow-wrap:anywhere]" : "truncate"} title={a.name}>{a.name}</span>
       </a>
     )
   );

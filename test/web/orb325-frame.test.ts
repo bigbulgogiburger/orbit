@@ -44,13 +44,11 @@ test("ORB-325 1·10 머리 바로 아래 이유 줄(p)은 단추들 아래 오�
   formActionsAround(ui("pages/heartbeat.tsx"), "<CalendarClock /> 점검 추가");
 });
 
-test("ORB-325 2 홈 요약 숫자: 좁은 폭(세 칸 격자)에서도 칸 테두리 안에 - 이름은 짧게, 칸은 글 길이만큼 넓어지지 않는다", () => {
-  // ORB-363: 요약 칩(SummaryPill)이 숫자(Stat) 셋으로 바뀌었다. 뜻은 같다 - 좁은 폭에서 이름·덧붙임이 칸 밖으로 넘치지 않는다.
+test("ORB-325 2 홈 거르기 칩은 좁은 폭에서 줄바꿈하고 짧은 이름과 개수만 보여요", () => {
   const h = ui("pages/home.tsx");
-  const stat = h.slice(h.indexOf("function StatFilter"), h.indexOf("/** 모니터링이 만든 이슈"));
-  assert.match(stat, /<div onClickCapture=\{go\} className=\{cn\("min-w-0 rounded-lg sm:w-44"/, "칸(격자 칸)이 글 길이만큼 넓어진다");
-  assert.match(h, /<div className="-mt-3 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="기다리는 일 요약">/);
-  assert.doesNotMatch(h, /label=\{`[^`]*\$\{/, "숫자 이름에 수를 이어 붙인 긴 글('막힘·미확인 항목 15 · 알림 55')이 남았다");
+  assert.match(ui("index.css"), /\.home-chip \{[^}]+display: inline-flex;[^}]+min-height: 32px;/);
+  assert.match(h, /<div className="flex flex-wrap gap-2" role="group" aria-label="홈 거르기">/);
+  assert.doesNotMatch(h, /<FeedChip[^\n]+\slabel=\{`[^`]*\$\{/, "칩 이름 안에 개수와 분류가 겹치면 줄이 넓어진다");
   // 덧붙임(hint)은 Stat 이 한 줄 말줄임 + title 로 그린다(공용 부품)
   assert.match(ui("components/common.tsx"), /<span className="min-w-0 truncate text-xs text-subtle-foreground" title=\{typeof hint === "string" \? hint : undefined\}>\{hint\}<\/span>/);
 });
@@ -61,16 +59,18 @@ test("ORB-325 3 실행 기록 보류·실패 줄: 이유 문장은 말줄임으�
   assert.equal(runHeadWraps({ status: "cancelled" }), true);
   assert.equal(runHeadWraps({ status: "succeeded" }), false, "성공 줄의 긴 요약은 한 줄 말줄임 그대로");
   assert.equal(runHeadWraps({ status: "running" }), false);
+  assert.equal(runHeadWraps({ status: "succeeded", kind: "review" }), true);
+  assert.equal(runHeadWraps({ status: "succeeded", kind: "delegate", outcome: "candidate" }), true);
   const r = ui("pages/runs.tsx");
   assert.match(r, /const wrap = runHeadWraps\(r\);/);
   assert.match(r, /<span className=\{wrap \? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0\.5" : "flex min-w-0 items-center gap-2"\}>/);
-  assert.match(r, /<span className=\{wrap \? "min-w-0 flex-\[1_1_12rem\] break-keep text-sm text-muted-foreground \[overflow-wrap:anywhere\]" : "truncate text-sm text-muted-foreground"\} title=\{wrap \? undefined : text\}>/);
+  assert.match(r, /<span className=\{wrap \? "min-w-0 flex-\[1_1_12rem\] break-keep text-sm text-muted-foreground \[overflow-wrap:anywhere\]" : "truncate text-sm text-muted-foreground"\} title=\{line\.detail \?\? \(wrap \? undefined : text\)\}>/);
   assert.doesNotMatch(r, /<span className="truncate text-sm text-muted-foreground" title=\{(?:line\.)?text\}>/, "모든 줄을 말줄임 - 보류 이유가 '예' 한 글자로");
 });
 
 test("ORB-325 4·5 예산 사건 줄: 이름·지표를 말줄임으로 자르지 않는다('uat-budg…'·'전체 · 실…') - 좁으면 다음 줄로", () => {
   const b = ui("pages/budget.tsx");
-  const row = b.slice(b.indexOf('<ListGroup aria-label="예산 사건"'), b.indexOf('<Section title="이번 달 합계"'));
+  const row = b.slice(b.indexOf('<ListGroup aria-label="예산 멈춤 기록"'), b.indexOf('<Section title="이번 달 합계"'));
   assert.match(row, /<ListRow key=\{i\.id\} wrapTitle/);
   assert.match(row, /title=\{`\$\{i\.scopeName\}\$\{i\.metric \? ` · \$\{METRIC\[i\.metric\]\}` : ""\}`\}/);
   assert.doesNotMatch(row, /truncate/, "사건 이름 칸이 다시 말줄임");
@@ -89,13 +89,13 @@ test("ORB-325 7 에이전트 만들기 '설명해서 만들기' 탭: 꺼진 「�
   assert.doesNotMatch(a, /<div className="flex flex-wrap items-center justify-end gap-2">\n\s*<ActionButton className="rounded-full px-5"/, "이유 줄이 text-align start 로 창 왼쪽 끝에");
 });
 
-test("ORB-325 8 실행 환경 '새 장소' 양식: 340px 곁 칸에서 한 열 - 이미지·docker context 예시 글이 잘리지 않는다", () => {
-  const e = ui("pages/exec.tsx");
-  const add = e.slice(e.indexOf("function AddLocation"), e.indexOf("export function ExecPage"));
-  assert.doesNotMatch(e, /lg:grid-cols-\[minmax\(0,1fr\)_340px\]/, "만들기 양식은 목록 아래 전체 폭이어야 한다");
-  assert.match(e, /adding && <Section variant="boxed" title="새 장소" id="new-location"/);
-  assert.equal((add.match(/<SpecForm\n/g) ?? []).length, 2);
-  assert.doesNotMatch(add, /columns=\{2\}/, "곁 칸에서 두 열 - 칸이 140px 로 좁아 예시가 잘린다");
+test("ORB-325 8 실행 환경 전체 페이지 양식은 좁은 폭에서 한 열로 예시를 보여 준다", () => {
+  const add = ui("pages/exec-add.tsx");
+  assert.match(add, /function DockerLocation\(\)[\s\S]*<ConnectWizard[\s\S]*<SpecForm[\s\S]*node:22-bookworm[\s\S]*docker context/);
+  assert.match(add, /grid min-w-0 gap-3 sm:grid-cols-2[\s\S]*원격 저장소 경로/);
+  assert.doesNotMatch(add, /columns=\{2\}|340px/);
+  const wizard = ui("components/connect-wizard.tsx");
+  assert.match(wizard, /grid min-w-0 gap-7 @\[900px\]:grid-cols-\[200px_minmax\(0,720px\)\]/);
 });
 
 test("ORB-325 8·9 고정폭 입력칸의 한국어 자리표시 글은 비례 글꼴 - 고정폭은 값(id·번호·주소)에만", () => {

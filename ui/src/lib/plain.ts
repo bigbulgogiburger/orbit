@@ -39,7 +39,7 @@ export function skillSummaryReason(message: string): { code: string | null; text
   const outcome = /^모델 결과가 완료가 아니에요\(([a-z][a-z0-9_-]*)\)(?:: ([\s\S]*))?$/.exec(text);
   if (outcome) {
     const reason = outcome[2];
-    return { code: code ?? outcome[1]!, text: reason ? `모델 결과가 완료가 아니에요. ${reason}` : "모델 결과가 완료가 아니에요." };
+    return { code: code ?? outcome[1]!, text: reason ? `모델이 요약을 끝내지 못했어요. ${reason}` : "모델이 요약을 끝내지 못했어요." };
   }
   return { code, text };
 }
@@ -51,7 +51,7 @@ export function nextSteps(code: string | null | undefined, projectId?: string | 
   if (!code) return [];
   if (code === "no_isolated_executor") {
     const links: NextStep[] = [{ text: "실행 환경 정하기", href: "#/exec" }];
-    if (projectId) links.push({ text: "프로젝트에서 무인 실행 허용 요청", href: `#/projects/${encodeURIComponent(projectId)}` });
+    if (projectId) links.push({ text: "이 PC 무인 실행 허용 요청", href: `#/projects/${encodeURIComponent(projectId)}` });
     return links;
   }
   if (code === "ESTOP") return [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }];
@@ -70,7 +70,7 @@ export function liftSteps(steps: readonly NextStep[], ctx: EstopCtx | undefined)
   return steps.filter((x) => x.href !== "#/heartbeat" || (ctx.now !== false && ctx.canLift)); // GUARD:orb324-lift-steps
 }
 /** 지난 모두 멈춤 — 지금은 풀렸을 때 그때 일로 말하는 꼬리. */
-export const ESTOP_PAST_TAIL = "지금은 풀렸으니 다시 해 주세요";
+export const ESTOP_PAST_TAIL = "지금은 풀렸어요. 같은 일을 다시 시작해 주세요"; // ORB-432 F11: 무엇을 다시 할지
 
 // 조사 고르기(ORB-293) — 서버 src/core/josa.ts 와 같은 규칙 한 벌(화면은 서버 소스를 가져오지 않는다). 두 쪽이 같은 답을 내는지 시험(test/web/orb293-josa)이 본다.
 // 한글 끝 글자는 받침을 그대로, 영문·숫자로 끝나면 읽는 소리(Codex=코덱스·v5=오·origin=오리진·json=제이슨·고객사A=에이)로.
@@ -209,7 +209,7 @@ export function memoryBodyView(body: string): { text: string; code: string | nul
   const text = shown.replace(/결과: (admission:)?([A-Za-z][A-Za-z0-9_]{1,59})(?![A-Za-z0-9_:-])/g, (all, adm: string | undefined, c: string) => {
     if (adm === undefined && nextSteps(c).length === 0) return all;
     code ??= c;
-    return "결과: 사전 검사에서 막혔어요";
+    return "결과: 시작 전 확인에서 멈췄어요";
   });
   return { text, code };
 }

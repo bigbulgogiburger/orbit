@@ -4,6 +4,11 @@ import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import type { GateResult } from "../../src/merge/gate.ts";
 import { type Person, createProject, setMember } from "../../src/org/projects.ts";
+import { defaultBase, tryGit } from "../../src/runner/git.ts";
+import { createOneAct } from "../../ui/src/lib/one-act.ts";
+import { repoAction, type DecisionIo } from "../../ui/src/lib/one-act-card.ts";
+import type { CardState } from "../../ui/src/lib/types.ts";
+import type { MergeGate } from "../../ui/src/lib/merge-gate.ts";
 import { call, cleanup, client, login, serve } from "../web/helpers.ts";
 import { decide, mergeWorld, oidOf } from "./helpers.ts";
 
@@ -42,6 +47,65 @@ test("API: 판정 보기 → 적용된 승인 뒤 PASS → 틀린 해시 409 →
   assert.equal(g2.verdict, "HOLD");
   assert.ok(g2.blockers.some((b) => b.code === "ALREADY_MERGED"));
   assert.equal(g2.recentMerges[0]?.newOid, r.newOid);
+});
+
+test("RF1 N1: 기본 base가 움직이고 merge 응답을 잃으면 얼린 범위에서 같은 카드의 적용을 확인해요", async () => {
+  const h = await httpWorld();
+  assert.notEqual(tryGit(h.path, ["symbolic-ref", "-q", "refs/remotes/origin/HEAD"]).status, 0);
+  assert.equal(defaultBase(h.path, h.s.head), h.s.base);
+  await decide(h, "approve", false);
+  const cardPath = `${h.base}/card`;
+  const frozenPath = `${cardPath}?head=${h.s.head}&base=${h.s.base}`;
+  const before = (await h.own.get(cardPath)).json as CardState;
+  const gate = (await h.own.get(`${h.base}/merge-gate`)).json as MergeGate;
+  assert.equal(before.view?.base, h.s.base);
+  assert.equal(before.cardId !== undefined && before.viewHash !== undefined, true);
+  let current = before;
+  let merged = false;
+  let blockFrozenRead = true;
+  const reads: string[] = [];
+  const writes: string[] = [];
+  const io: DecisionIo = {
+    get: async <T>(path: string) => {
+      reads.push(path);
+      if (merged && blockFrozenRead && path === frozenPath) throw new Error("card read unavailable");
+      const response = await h.own.get(path);
+      assert.equal(response.status, 200, response.text);
+      return response.json as T;
+    },
+    post: async <T>(path: string, body?: unknown) => {
+      writes.push(path);
+      const response = await h.own.post(path, body);
+      assert.equal(response.status, 200, response.text);
+      if (path.endsWith("/merge")) {
+        merged = true;
+        current = (await h.own.get(cardPath)).json as CardState;
+        throw new Error("merge response lost");
+      }
+      return response.json as T;
+    },
+  };
+  const action = repoAction({
+    base: h.base, card: before, range: {}, answer: "approve", merge: gate,
+    current: () => current, currentTarget: () => merged ? undefined : gate.targetRef,
+  }, io);
+  const machine = createOneAct(() => {});
+  const seen = before.viewHash!;
+  await machine.press(seen, action, true);
+  await machine.confirm(seen);
+  assert.equal(merged, true, "서버에서 merge가 끝나야 해요");
+  assert.equal(defaultBase(h.path, h.s.head), h.s.head);
+  assert.equal(current.view?.base, h.s.head);
+  assert.notEqual(current.cardId, before.cardId);
+  assert.deepEqual(machine.state, {
+    status: "unreadable", completed: ["receive", "apply"],
+    feedback: { text: "이 변경은 이미 대상 branch 에 들어가 있어요. 이 카드로 한 일인지는 확인하지 못했어요." },
+  });
+  assert.ok(reads.includes(frozenPath));
+  blockFrozenRead = false;
+  await machine.readAgain();
+  assert.deepEqual(machine.state, { status: "done", completed: ["receive", "apply", "execute"] });
+  assert.deepEqual(writes, [`${h.base}/card/apply`, `${h.base}/merge`]);
 });
 
 test("reject: API merge·사람 검토·지적 처리 - viewer·구성원 아닌 approver·다른 프로젝트 owner 는 403 이고 아무것도 안 바뀐다", async () => {

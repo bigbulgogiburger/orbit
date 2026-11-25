@@ -63,7 +63,7 @@ type CostEvent = { id: number; runId: string; agentId: string | null; brain: str
 const METRIC: Record<Metric, string> = { runs: "실행 횟수", tokens: "토큰", wall_ms: "걸린 시간", usd: "금액(USD)" };
 const WINDOW: Record<Win, string> = { day: "하루", month: "한 달" };
 const SCOPE: Record<Scope, string> = { global: "전체", project: "프로젝트", agent: "에이전트" };
-const RESOLUTION: Record<string, string> = { raised: "카드로 한도 올림", window: "창이 넘어가 풀림", deleted: "정책을 지움" };
+const RESOLUTION: Record<string, string> = { raised: "카드로 한도 올림", window: "다음 집계 기간에 풀림", deleted: "정책을 지움" };
 
 const POLICY_STATE: Record<string, StateMeta> = {
   unlimited: { sym: "∞", text: "무제한", tone: "muted" },
@@ -74,7 +74,7 @@ const POLICY_STATE: Record<string, StateMeta> = {
   // 서버가 새 위임을 막는 모름 상태(BLOCKING_UNKNOWN) - 셋 다 '막힘'·bad. 왜·어떻게 풀리는지는 펼친 안내(blockedUnknownText)에.
   unpriced: { sym: "?", text: "가격 모름 - 막힘", tone: "bad" },
   "unknown-usage": { sym: "?", text: "사용량 모름 - 막힘", tone: "bad" },
-  unsettled: { sym: "◇", text: "정산 전 실행 - 막힘", tone: "bad" },
+  unsettled: { sym: "◇", text: "사용량을 아직 못 센 실행으로 막혔어요", tone: "bad" },
 };
 /** 정책 줄 표지 - 서버 상태 표에 더해: 표에 없는 상태(모름)와, '한도에서 멈춤'이 꺼져 막지는 않는 모름 상태. */
 const POLICY_BADGE: Record<string, StateMeta> = {
@@ -164,15 +164,15 @@ function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null;
         {!p.unlimited && !unknown && <div className="px-3 pb-1"><LimitBar p={p} /></div>}
       <div id={detailId} hidden={!open} className="space-y-3 border-t border-border p-3">
       {p.unlimited ? (
-        <p className="text-xs text-muted-foreground">무제한 - 이번 창 사용 {unknown ? "확인 못 함" : fmt(p.metric, p.used)} · 창 끝 <When iso={p.windowEnd} /></p>
+        <p className="text-xs text-muted-foreground">무제한 - 이번 기간 사용 {unknown ? "확인 못 함" : fmt(p.metric, p.used)} · 기간 끝 <When iso={p.windowEnd} /></p>
       ) : (
-        <p className="text-xs text-muted-foreground">경고 비율 {p.softPct}% · 창 끝 <When iso={p.windowEnd} /> · 남음 {p.remaining === null || unknown ? "확인 못 함" : fmt(p.metric, p.remaining)}</p>
+        <p className="text-xs text-muted-foreground">경고 비율 {p.softPct}% · 기간 끝 <When iso={p.windowEnd} /> · 남음 {p.remaining === null || unknown ? "확인 못 함" : fmt(p.metric, p.remaining)}</p>
       )}
       {(p.unpriced > 0 || p.unknownUsage > 0 || p.unsettledRuns > 0 || p.subscription > 0) && (
         <div className="flex flex-wrap gap-1.5 text-xs">
           {p.unpriced > 0 && <Tone tone="warn"><span aria-hidden="true">?</span> 가격 모름 {p.unpriced}건</Tone>}
           {p.unknownUsage > 0 && <Tone tone="warn"><span aria-hidden="true">?</span> 사용량 모름 {p.unknownUsage}건</Tone>}
-          {p.unsettledRuns > 0 && <Tone tone="info"><span aria-hidden="true">◇</span> 정산 전 실행 {p.unsettledRuns}건</Tone>}
+          {p.unsettledRuns > 0 && <Tone tone="info"><span aria-hidden="true">◇</span> 사용량을 아직 못 센 실행 {p.unsettledRuns}건</Tone>}
           {p.subscription > 0 && <Tone tone="brand"><span aria-hidden="true">↻</span> 구독 {p.subscription}건(금액 합계와 따로)</Tone>}
         </div>
       )}
@@ -358,7 +358,7 @@ function NewPolicy({ reload, policies }: { reload: () => void; policies: readonl
       {dup !== null && (
         <div className="mt-4">
           <Notice tone="warn" icon={<span aria-hidden="true">!</span>}>
-            같은 범위·지표·창의 정책이 이미 있어요 - 새로 만들지 말고 그 정책을 고쳐 주세요.{" "}
+            같은 범위·지표·집계 기간의 정책이 이미 있어요 - 새로 만들지 말고 그 정책을 고쳐 주세요.{" "}
             <button type="button" className="font-semibold underline underline-offset-2" onClick={() => focusPolicy(dup)}>
               그 정책 고치기
             </button>
@@ -520,7 +520,7 @@ export function BudgetPage() {
         meta={
           <>
             {stopped > 0 && <Tone tone="bad">■ 멈춘 예산 {stopped}</Tone>}
-            {o.unsettledRuns > 0 && <Tone tone="info">◇ 정산 전 실행 {o.unsettledRuns}</Tone>}
+            {o.unsettledRuns > 0 && <Tone tone="info">◇ 사용량을 아직 못 센 실행 {o.unsettledRuns}건</Tone>}
             {(o.deploys?.month ?? 0) > 0 && <Tone tone="muted" title="배포는 모델을 부르지 않아 예산에 세지 않아요">↑ 이번 달 배포 {o.deploys?.month} · 예산 밖(참고)</Tone>}
             <Tone tone="muted">
               <Gauge className="size-3" aria-hidden="true" /> {o.month.key}
@@ -546,13 +546,13 @@ export function BudgetPage() {
       <div className="grid items-start gap-6 lg:grid-cols-2">
         {/* 해요체 쉬운 말(ORB-312 2) + 관측 읽기도 멈춘다(ORB-314) — 두 고침을 함께 */}
         {/* 사건 상태와 시각은 카드 행동과 함께 첫 줄 오른쪽에 맞춘다. */}
-        <Section title="사건" description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요. 멈춤은 카드를 적용하거나 다음 창으로 넘어가야 풀려요.">
+        <Section title="멈춤 기록" description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요. 멈춤은 카드를 적용하거나 다음 집계 기간이 시작돼야 풀려요.">
           {o.incidents.length === 0 ? (
             <EmptyState compact title="조용해요" hint="한도에 가까워지면 여기에 남아요." />
           ) : (
-            <ListGroup aria-label="예산 사건" className="[--list-row-action-width:9.5rem]">{o.incidents.map((i) => <ListRow key={i.id} wrapTitle twoLine
+            <ListGroup aria-label="예산 멈춤 기록" className="[--list-row-action-width:9.5rem]">{o.incidents.map((i) => <ListRow key={i.id} wrapTitle twoLine
               title={`${i.scopeName}${i.metric ? ` · ${METRIC[i.metric]}` : ""}`}
-              meta={i.resolvedAt ? `${INCIDENT_STATE[i.level]?.text ?? "사건"} → ${RESOLUTION[i.resolution ?? ""] ?? "풀림"}` : "열림"}
+              meta={i.resolvedAt ? `${INCIDENT_STATE[i.level]?.text ?? "멈춤"} → ${RESOLUTION[i.resolution ?? ""] ?? "풀림"}` : "열림"}
               badges={i.resolvedAt ? <Tone tone="muted"><span aria-hidden="true">✓</span> 풀림</Tone> : <><StateBadge k={i.level} table={INCIDENT_STATE} />{i.level === "hard" && <CodeHint code="BUDGET_HARD" />}</>}
               time={<When iso={i.resolvedAt ?? i.openedAt} />}
               action={i.approvalId ? <Button size="sm" variant="ghost" asChild><a href={`#/approvals/${enc(i.approvalId)}`}>카드 {i.approvalStatus && <StateBadge k={i.approvalStatus} className="min-h-6" />}</a></Button> : undefined} />)}</ListGroup>

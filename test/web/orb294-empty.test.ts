@@ -136,7 +136,7 @@ test("ORB-294 S29·S42·S43 오브 꾸미기 - 은퇴는 은퇴라고, 거절은
   const org = ui("pages/org.tsx");
   assert.match(org, /canManage=\{q\.data\.canManageLook && a\.status !== "retired"\} retired=\{a\.status === "retired"\}/);
   assert.match(org, /\{retired \? "은퇴한 에이전트는 꾸밀 수 없어요\." : "이 프로젝트를 관리할 수 있는 사람만 오브를 꾸밀 수 있어요\."\}/);
-  assert.match(org, /\{mood !== "retired" && <span className="font-medium text-foreground">\{MOOD_TEXT\[mood\]\}<\/span>\}/, "머리에 '은퇴'가 두 번");
+  assert.match(org, /\{!live && mood !== "retired" && <span className="font-medium text-foreground">\{MOOD_TEXT\[mood\]\}<\/span>\}/, "머리에 '은퇴'가 두 번");
   const editor = org.slice(org.indexOf("function OrbLookEditor"));
   assert.match(editor, /setFailed\(true\); setMessage\(/);
   assert.match(editor, /failed && message\s*\? <p role="alert" className="break-words text-sm text-destructive"><span aria-hidden="true">✕<\/span> \{message\}<\/p>/);

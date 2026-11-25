@@ -36,7 +36,7 @@ test("RV3-B2·B3: 맨 위 띠는 거절된 판정을 믿지 않고, 원격을 �
   assert.doesNotMatch(repo, /canMerge\(gate\.data\)/, "맨 위 띠가 거절을 모르는 판정을 쓴다");
   assert.match(repo, /const gateView = shownGate\(gate\.data, refusal\)/);
   assert.match(repo, /const mergeReady = mergeRequest === undefined && gate\.error === null && canSubmitMerge\(gateView, gate\.refreshing, settling\)/);
-  assert.match(repo, /: mergeReady \? <Button onClick=\{\(\) => activateGate\("merge"\)\}/);
+  assert.match(repo, /: mergeReady && !ownsDecision \? <Button onClick=\{\(\) => activateGate\("merge"\)\}/);
   assert.match(repo, /: mergeReady \? "merge 할 수 있어요\."/);
   // 거절은 이 화면이 쥐고(판정 해시마다, RV7~RV9) 칸에도 내려 준다(RV7)
   assert.match(repo, /onPushed=\{setPushedNow\} onRefusal=\{takeRefusal\} refusal=\{refusal\}/);
@@ -52,9 +52,10 @@ test("RV3-B2·B3: 맨 위 띠는 거절된 판정을 믿지 않고, 원격을 �
 test("RV3-B5·M3: 홈은 다시 읽지 못한 대기열을 지금 상태로 말하지 않고, 모니터링 목록을 못 읽어도 '모두 보기' 길을 남긴다", () => {
   const home = read("ui/src/pages/home.tsx");
   assert.match(home, /const attFailed = \(att === undefined && dir\.attentionError != null\) \|\| \(att !== undefined && dir\.attentionStale === true\);/);
-  assert.match(home, /const waitingKnown = !attLoading && !attFailed;/);
+  assert.match(home, /const waitingKnown = !changed && !attLoading && !attFailed;/);
   assert.match(home, /const waitingNote = waitingKnown && waitingCount === 0/);
-  assert.match(home, /changed \? null : \(waitingNote \?\? homeLead\(\{ loading: queueLoading, failed: attFailed/);
+  assert.match(home, /title=\{changed \?[^\n]+: attFailed \|\| \(emptyUnconfirmed && monitoringFailed\) \? "기다리는 일을 확인하지 못했어요"/);
+  assert.match(home, /description=\{changed \? undefined : attFailed \|\| \(emptyUnconfirmed && monitoringFailed\)/);
   assert.match(home, /title="모니터링이 만든 이슈"\n[^\n]*\n\s*action=\{<a href="#\/work\?monitoring=1"/);
 });
 
@@ -85,8 +86,8 @@ test("r1 J4-2·J7-2: 실행 단추 뒤 초점을 돌릴 때 복사 칩을 건너
 test("r1 J4-1: 기록 칸 - 배포 번호는 번호만, 감사용 번호·지문은 접어 둔다(지우지 않는다)", () => {
   const page = read("ui/src/pages/approvals.tsx");
   assert.match(page, /const shown = a\.kind === "deploy" && parts\.some\(\(p\) => p\.id\) \? parts\.filter\(\(p\) => p\.id\) : parts;/);
-  assert.match(page, /<summary[^>]*>번호와 지문 - 문의·감사할 때 써요<\/summary>/);
-  for (const row of ["카드 번호", "카드 묶음 번호", "본 화면 지문", "버전"]) assert.ok(page.includes(`["${row}",`), row);
+  assert.match(page, /<summary[^>]*>문의할 때 쓰는 번호<\/summary>/);
+  for (const row of ["카드 번호", "같은 요청의 공통 번호", "본 카드 내용의 확인값", "버전"]) assert.ok(page.includes(`["${row}",`), row);
 });
 
 test("RV1-1(화면): 이름을 가린 파일은 내용을 읽으러 가지 않고 까닭을 말한다", () => {

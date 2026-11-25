@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { after, test } from "node:test";
 import { createBudget } from "../../src/budget/budget.ts";
 import { one, run } from "../../src/core/db.ts";
@@ -15,6 +16,12 @@ after(cleanup);
 
 const password = "Orb412FixturePassword";
 const target = { host: "example.invalid", port: 22, user: "operator", auth: { kind: "password" } };
+
+function fixtureKeyFile(home: string) {
+  const path = join(home, "orbit-key");
+  writeFileSync(path, "-----BEGIN OPENSSH PRIVATE KEY-----\nZml4dHVyZQ==\n-----END OPENSSH PRIVATE KEY-----\n");
+  return { kind: "key-file", path, passphrase: false };
+}
 
 async function world(vault: Vault = createMemoryVault()) {
   const app = memApp({ vault });
@@ -94,7 +101,7 @@ test("FX14a-4 edits and lists SSH sources without password refs when the vault i
   const agent = await w.create("agent-operator", { kind: "agent" });
   assert.equal(agent.status, 200);
   const { id } = agent.json as Source;
-  const saved = await w.api.patch(`/api/observe/sources/${id}`, { target: { ...target, user: "key-operator", auth: { kind: "key-file", path: "/tmp/orbit-key", passphrase: false } } });
+  const saved = await w.api.patch(`/api/observe/sources/${id}`, { target: { ...target, user: "key-operator", auth: fixtureKeyFile(w.app.home) } });
   assert.equal(saved.status, 200);
   assert.equal(passwordReads, 0);
   const held = await w.api.patch(passwordPath, { target: { ...target, user: "changed", auth: { kind: "agent" } } });
@@ -130,7 +137,7 @@ test("FX15a-3 a legacy agent source stays editable when the OS vault tool is mis
   const listed = await w.api.get("/api/observe/sources");
   assert.equal(listed.status, 200);
   assert.match(listed.text, /"user":"operator"/);
-  const key = { kind: "key-file", path: "/tmp/orbit-key", passphrase: false };
+  const key = fixtureKeyFile(w.app.home);
   const saved = await w.api.patch(path, { target: { ...target, user: "key-operator", auth: key } });
   assert.equal(saved.status, 200);
   assert.match(saved.text, /"user":"key-operator"/);
@@ -315,9 +322,9 @@ test("ORB-412 rechecks the source after a periodic read starts during a vault lo
 });
 
 test("ORB-412 checks both SSH wizard fields before the source POST", () => {
-  const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
-  const submit = ui.slice(ui.indexOf("const submit = async"), ui.indexOf("created = true"));
-  assert.match(submit, /f\.user\?\.trim\(\) === f\.password[\s\S]*?showErrors\(\{ user:[\s\S]*?post<Source>/);
+  const ui = readFileSync(new URL("../../ui/src/pages/observe-wizard.tsx", import.meta.url), "utf8");
+  const submit = ui.slice(ui.indexOf("const start ="), ui.indexOf("const edit ="));
+  assert.match(submit, /f\.user!\.trim\(\) === f\.password[\s\S]*user: "", password: ""[\s\S]*missing\.user[\s\S]*showErrors\(missing, 1\); return;[\s\S]*post<Source>/);
 });
 
 test("ORB-412 checks the password ref for the generated source ID before creating", async () => {

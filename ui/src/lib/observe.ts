@@ -4,6 +4,9 @@ import type { StateMeta } from "./labels.ts";
 import { heldToast, nextSteps, ro, splitCode, type NextStep } from "./plain.ts";
 import type { Approval } from "./types.ts";
 
+const STOPPED_TEXT = "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.";
+const storedProblemText = (text: string): string => text === "모두 멈춤(ESTOP) 중이에요 - 하트비트에서 풀 수 있어요" ? STOPPED_TEXT : text;
+
 /** 원천 표지 — '읽었어요' 는 정기 읽기가 한 번이라도 됐을 때만(확인(probe)은 에러를 모으지 않는다). */
 export const SOURCE_STATE: Record<string, StateMeta> = {
   ok: { sym: "✓", text: "읽었어요", tone: "ok" },
@@ -24,7 +27,7 @@ export function sourceState(s: { status: string; lastReadAt: string | null; prob
 /** 원천 경고 칸(ORB-314) — 코드 접두는 떼어 작은 표지로, 막힘 코드면 풀러 가는 길. */
 export function sourceProblem(problem: string, projectId: string | null | undefined): { text: string; code: string | null; steps: NextStep[] } {
   const { code, text } = splitCode(problem);
-  return { text, code, steps: nextSteps(code, projectId) };
+  return { text: storedProblemText(text), code, steps: nextSteps(code, projectId) };
 }
 
 /** 다음 정기 읽기를 사람 말로 — 이미 지났거나 1분 안이면 "곧". */
@@ -36,7 +39,7 @@ export function nextReadText(nextReadAt: string | null | undefined, now = Date.n
 }
 
 /** 서버 POST /api/observe/sources/:id/probe 응답. */
-export type ProbeReply = { status: string; problem: string | null; nextReadAt?: string | null };
+export type ProbeReply = { status: string; problem: string | null; nextReadAt?: string | null; problemNext?: string | null };
 /** 서버 POST /api/observe/work/:id/diagnose 응답. */
 export type DiagnoseReply = { status: string; data: { summary: string } };
 
@@ -60,7 +63,9 @@ export function probeResult(r: ProbeReply, now = Date.now()): { text: string; to
     const when = nextReadText(r.nextReadAt, now);
     return { text: `연결을 확인했어요 - 에러는 정기 읽기${when ? `(다음: ${when})` : ""}에 모아요`, tone: "ok" };
   }
-  if (r.status === "stopped") return { text: r.problem ?? "모두 멈춤(ESTOP) 중이에요 - 하트비트에서 풀 수 있어요", tone: "warn" };
+  if (r.status === "stopped") return { text: r.problem === null ? STOPPED_TEXT : storedProblemText(r.problem), tone: "warn" };
+  // #427 지문 바뀜은 아래 띠가 이유와 다음 길을 말한다 - 결과 줄은 같은 글을 되풀이하지 않는다
+  if (r.status === "unreadable" && r.problemNext === "host-changed") return { text: "못 읽음 - 서버 지문이 확인한 값과 달라요. 아래 안내를 봐 주세요", tone: "warn" };
   // 코드 접두는 떼고, 예산·멈춤이면 풀러 가는 단추(ORB-314 H-17)
   return heldToast(r.problem ?? "이유를 알 수 없어요", "연결을 확인하지 못했어요", " - ");
 }
@@ -96,8 +101,8 @@ export function diagnoseToast(d: DiagnoseReply): { text: string; tone: "ok" | "w
 /** 관측 원천 카드의 진단 시작 방식 한 줄(ORB-300) — 만들 때 고른 「리드가 진단 시작」과 같은 말. 값을 모르면 사람 단추 쪽(자동이라 말하지 않는다). */
 export function diagnoseStartText(autoDiagnose: boolean | undefined): string {
   return autoDiagnose === true
-    ? "진단 시작: 새 에러를 보면 자동으로 - 격리 실행 환경이나 적용된 무인 허용 카드가 있어야 돌아요"
-    : "진단 시작: 사람이 이슈에서 진단 단추를 누를 때";
+    ? "진단은 새 에러를 볼 때 저절로 시작해요. 무인 실행 조건이 있어야 돌아요."
+    : "진단은 이슈 화면에서 「진단」을 누를 때 시작해요.";
 }
 
 // ── ORB-367 에러에서 이슈까지 가는 길 ────────────────────────────────────────
@@ -112,6 +117,7 @@ export type ProblemNext = "retry" | "connection" | "host" | "host-changed" | "se
 /** 소스 표지 — 읽는 중·쉬는 중(모두 멈춤)을 서버 상태보다 먼저. 나머지는 sourceState 그대로. */
 export const SOURCE_BADGE: Record<string, StateMeta> = {
   ...SOURCE_STATE,
+  setupPending: { sym: "○", text: "붙이는 중", tone: "info" },
   reading: { sym: "↻", text: "읽는 중", tone: "info" },
   paused: { sym: "⏸", text: "쉬는 중", tone: "muted" },
 };
@@ -143,16 +149,40 @@ export function issuesLine(issues: SourceIssues | undefined): string | null {
   return issues.open === 0 ? "열린 이슈 없음" : `만든 이슈: 열린 ${issues.open}건`;
 }
 
+/** issueIds 는 새 이슈부터 담는다. 같은 이슈는 한 번만 세고, 새 이슈로 만든 적이 있으면 만든 수에 넣는다. */
+export function mergeSetupReadResults(earlier: ReadResult | undefined, latest: ReadResult): ReadResult {
+  if (!earlier) return latest;
+  const earlierIds = earlier.issueIds ?? [];
+  const latestIds = latest.issueIds ?? [];
+  const earlierCreated = earlierIds.slice(0, earlier.created);
+  const latestCreated = latestIds.slice(0, latest.created);
+  const earlierUpdated = earlierIds.slice(earlier.created);
+  const latestUpdated = latestIds.slice(latest.created);
+  const createdIds = new Set([...earlierCreated, ...latestCreated]);
+  const updatedIds = [...new Set([...earlierUpdated, ...latestUpdated])].filter(id => !createdIds.has(id));
+  return {
+    ...latest,
+    created: createdIds.size + (earlier.created - earlierCreated.length) + (latest.created - latestCreated.length),
+    updated: updatedIds.length + (earlier.updated - earlierUpdated.length) + (latest.updated - latestUpdated.length),
+    issueIds: [...createdIds, ...updatedIds],
+  };
+}
+
+export function readIssueHref({ created, updated, issueIds }: ReadResult, issuesHref: string): string {
+  const directId = created + updated === 1 && Array.isArray(issueIds) && issueIds.length === 1 ? issueIds[0] : undefined;
+  return typeof directId === "string" && directId !== "" ? `#/work/${encodeURIComponent(directId)}` : issuesHref;
+}
+
 /**
  * 「지금 읽기」가 끝난 뒤 결과 글(ORB-367). 서버가 수를 줬을 때만 "만들었어요·더했어요·새 에러가 없어요" 를 말하고,
  * 만든 수는 에러 이슈와 수치 초과 이슈를 함께 센 것이라 종류에 묶이지 않게 "이슈 N건" 으로 말한다(review2 O1-4).
  * 못 읽음·지문 대기·이미 읽는 중·옛 서버(수 없음)는 probeResult 로 넘긴다(모르는 것을 "없음"으로 말하지 않는다).
  */
 export function readResultText(r: ProbeReply & { readResult?: ReadResult; hostKey?: unknown; pendingHost?: unknown; reading?: boolean }, issuesHref: string, go: (href: string) => void, now = Date.now()): { text: string; tone: "ok" | "warn" | "bad"; action?: { label: string; run: () => void } } {
-  if (r.reading === true || r.status !== "ok" || r.readResult === undefined) return probeResult(r, now);
-  const { created, updated, more, lines, issueIds } = r.readResult;
-  const directId = created + updated === 1 && Array.isArray(issueIds) && issueIds.length === 1 ? issueIds[0] : undefined;
-  const view = { label: "이슈 보기", run: () => go(typeof directId === "string" && directId !== "" ? `#/work/${encodeURIComponent(directId)}` : issuesHref) };
+  const { readResult } = r;
+  if (r.reading === true || r.status !== "ok" || readResult === undefined) return probeResult(r, now);
+  const { created, updated, more, lines } = readResult;
+  const view = { label: "이슈 보기", run: () => go(readIssueHref(readResult, issuesHref)) };
   if (created > 0 && updated > 0) return { text: `이슈 ${created}건을 만들고, 이미 있는 이슈 ${updated}건에 횟수를 더했어요`, tone: "ok", action: view };
   if (created > 0) return { text: `이슈 ${created}건을 만들었어요`, tone: "ok", action: view };
   if (updated > 0) return { text: `이미 있는 이슈 ${updated}건에 횟수를 더했어요`, tone: "ok", action: view };
@@ -175,7 +205,8 @@ export function unreadableNext(next: ProblemNext | null | undefined, isOwner: bo
     case "host": return { hint: "서버 지문을 확인해야 읽을 수 있어요 - 「지금 읽기」로 지문을 받아 대조해 주세요.", retry: false, open: null };
     case "host-changed": return isOwner
       ? {
-        hint: "서버 관리자에게 바뀐 이유를 확인한 뒤, 지문을 다시 받아 대조해 주세요.",
+        // #427 이유 글을 되풀이하지 않는다
+        hint: "받은 지문은 대조용으로만 들어와요. 확인하기 전에는 확인된 지문이 바뀌지 않아요.",
         retry: false, open: null, scanHost: true,
       }
       : { hint: "전체 owner 에게 서버 지문 확인을 부탁하세요.", retry: false, open: null };

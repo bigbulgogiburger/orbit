@@ -1,6 +1,8 @@
 // 배포 대상(Jenkins) 처음 연결 안내와 "대상 확인" 결과 문장(ORB-221). 화면 문구는 여기 한 곳 — 서버는 조건 id·상태만 보낸다(src/deploy/jenkins.ts jobChecks).
-import type { JobCheck } from "./types.ts";
+import type { DeployTarget, JobCheck } from "./types.ts";
 export { looksLikeJenkinsToken, matchesJenkinsToken, someParameterValue } from "../../../src/deploy/parameter-secrets.ts";
+
+export type DeployTargetList = { targets: DeployTarget[]; defaultTargetId: string | null; canApprove: boolean; canConfigure: boolean };
 
 /** 카드 받는 양식의 접힘(결정 권한이 있을 때만 있다). 배포 칸 자체(deploy-panel)는 접지 않는다. */
 export const DEPLOY_FORM_ID = "deploy-card-form";
@@ -26,13 +28,19 @@ export function openDeployForm(doc: Pick<Document, "getElementById"> = document)
 
 /** 처음 연결하는 사람이 job 에 갖춰야 할 것 — 화면 체크리스트. */
 export const JENKINS_NEEDS: readonly string[] = [
-  "job 에 문자열 파라미터 ORBIT_DEPLOYMENT_ID 와 ORBIT_COMMIT 이 각각 하나씩 있어요(종류는 '문자열 매개변수' - 선택·텍스트 매개변수는 안 돼요).",
-  "Git 으로 ${ORBIT_COMMIT} 커밋을 받아 빌드해요 - 그래야 Jenkins 가 '이 커밋으로 빌드했다'(lastBuiltRevision)를 알려 줘 Orbit 이 맞는 커밋인지 확인해요.",
-  "토큰을 만든 Jenkins 사용자에게 전체 읽기(Overall/Read)·job 읽기(Job/Read)·job 설정 읽기(Job/ExtendedRead - config.xml)·빌드(Job/Build) 권한이 있어요.",
-  "(선택) 배포한 앱이 실제로 도는 커밋을 {\"commit\":\"<40자>\"} 모양 JSON 파일로 남기고 artifact 로 보관해요.",
+  "job에 ORBIT_DEPLOYMENT_ID와 ORBIT_COMMIT을 하나씩 추가해 주세요.",
+  "두 이름에는 문자열 매개변수를 써 주세요. 선택이나 텍스트는 안 돼요.",
+  "Git에서 ${ORBIT_COMMIT}을 받아 빌드하도록 설정해 주세요.",
+  "Jenkins가 사용한 커밋을 알려 주면 Orbit에서 배포 요청과 대조해요.",
+  "토큰을 만든 사용자에게 Overall/Read, Job/Read, Job/Build 권한을 주세요.",
+  "매개변수 종류와 job 설정 변경을 확인하려면 Job/ExtendedRead 권한도 주세요.",
+  "이 권한이 없으면 매개변수 이름만 확인해요.",
+  "job 설정이 바뀌었는지는 확인하지 않아요.",
+  '(선택) 앱이 쓰는 커밋을 {"commit":"<40자>"} 형식으로 남겨 주세요.',
+  "그 파일을 Jenkins 빌드 결과물로 보관해 주세요.",
 ];
 
-export const TOKEN_HOW = "토큰 만들기: Jenkins 오른쪽 위 사용자 이름 → Security(또는 설정) → API Token → Add new Token. 만든 값은 한 번만 보이니 바로 아래 '시크릿 저장소'에 넣어 주세요. 사용자 이름은 그 Jenkins 로그인 아이디예요.";
+export const TOKEN_HOW = "Jenkins 오른쪽 위에서 사용자 이름을 눌러 주세요. Security(또는 설정) → API Token → Add new Token을 열어 주세요. 한 번만 보이는 값을 위 「API 토큰」 칸에 넣어 주세요. 토큰은 시크릿 저장소에만 둬요. 사용자 이름은 그 Jenkins 로그인 아이디예요.";
 
 /** Freestyle job 설정 순서. */
 export const FREESTYLE_STEPS: readonly string[] = [
@@ -73,9 +81,14 @@ export const JENKINSFILE_EXAMPLE = `pipeline {
   }
 }`;
 
-export const PIPELINE_FIRST_RUN = "Pipeline 은 Jenkinsfile 의 parameters 가 첫 빌드가 끝나야 job 설정에 들어가요. 저장한 뒤 Jenkins 에서 '지금 빌드'를 한 번 눌러 주세요(실패해도 괜찮아요). 그 전에 '대상 확인'을 하면 파라미터가 없다고 나와요.";
+export const PIPELINE_FIRST_RUN = "Pipeline은 첫 빌드에서 매개변수를 job에 등록해요. 대상 확인 전에 Jenkins에서 「지금 빌드」를 한 번 눌러 주세요.";
 
-export const ARTIFACT_HINT = "앱이 정말 그 커밋으로 도는지 보는 칸이에요. 빌드가 끝나면 이 경로의 artifact 를 읽어 {\"commit\":\"<40자>\"} 가 배포한 커밋과 같은지 봐요. 비우면 'Jenkins 빌드 성공 · 앱 검증 미설정' - 빌드는 그 커밋으로 됐지만 앱이 그 커밋으로 도는지는 모른다는 뜻이에요. 예: orbit-deploy.json";
+export const ARTIFACT_HINT = "배포한 커밋으로 앱이 도는지 확인할 때 써요.";
+export const ARTIFACT_DETAILS = [
+  '빌드가 끝나면 이 경로의 artifact 를 읽어서 {"commit":"<40자>"} 가 배포한 커밋과 같은지 봐요.',
+  "비우면 빌드가 성공했는지만 확인해요.",
+];
+export const APP_CHECK_UNSET = "앱 확인 안 함(선택)";
 
 /** 완전 삭제(ORB-222 덧붙임) — 한 번도 쓰이지 않은 대상만. 쓰인 대상은 이력 보존을 위해 끄기만. */
 /** 카드 받기 폼의 대상(ORB-233): 사람이 고른 것(selected — 아직 안 건드렸으면 null) → 기본 → 쓸 수 있는 대상이 하나뿐이면 그것 → 그 밖엔 없음. 첫 번째를 말없이 고르지 않는다. */
@@ -95,13 +108,13 @@ export function targetOffConfirm(openCards: number): string {
 }
 
 const CHECK_TEXT: Record<JobCheck["id"], { label: string; fix: string }> = {
-  "repository-access": { label: "Jenkins 의 저장소 읽기 권한", fix: "Jenkins 의 SSH 공개 키를 저장소 배포 키로 등록했는지 또는 job 의 저장소 자격이 맞는지 직접 확인해 주세요." },
-  "param:ORBIT_DEPLOYMENT_ID": { label: "문자열 파라미터 ORBIT_DEPLOYMENT_ID", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_DEPLOYMENT_ID 를 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },
-  "param:ORBIT_COMMIT": { label: "문자열 파라미터 ORBIT_COMMIT", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_COMMIT 을 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },
+  "repository-access": { label: "Jenkins 의 저장소 읽기 권한", fix: "Jenkins 의 SSH 공개 키가 저장소 배포 키로 등록됐는지 확인해 주세요. 또는 job 의 저장소 자격 증명(Credentials)이 맞는지 확인해 주세요." },
+  "param:ORBIT_DEPLOYMENT_ID": { label: "문자열 매개변수 ORBIT_DEPLOYMENT_ID", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_DEPLOYMENT_ID 를 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },
+  "param:ORBIT_COMMIT": { label: "문자열 매개변수 ORBIT_COMMIT", fix: "job 설정 '이 빌드는 매개변수가 있습니다'에 문자열 매개변수 ORBIT_COMMIT 을 하나 추가해 주세요. Pipeline 이면 Jenkinsfile 에 넣고 한 번 빌드해 주세요." },
   "git:ORBIT_COMMIT": { label: "빌드가 ORBIT_COMMIT 커밋을 받음(Git)", fix: "Git Branch Specifier 를 ${ORBIT_COMMIT} 으로(Pipeline 은 checkout 의 branches 에 params.ORBIT_COMMIT) 바꿔 주세요. 안 하면 배포 결과가 '빌드 커밋 확인 못 함'이 돼요." },
   artifact: { label: "앱 확인 artifact 보관", fix: "빌드가 artifact 칸의 파일을 보관(archiveArtifacts · Archive the artifacts)하는지 확인해 주세요. 안 하면 '앱 자료 미확인'이 돼요." },
 };
-const STATUS_TEXT: Record<JobCheck["status"], string> = { ok: "됨", missing: "빠짐", unknown: "여기서 못 봄", off: "쓰지 않음" };
+const STATUS_TEXT: Record<JobCheck["status"], string> = { ok: "됨", missing: "빠짐", unknown: "여기서 못 봄", off: "안 씀" };
 
 export type CheckLine = { id: JobCheck["id"]; label: string; state: string; tone: "ok" | "bad" | "warn" | "muted"; fix: string | null; required: boolean };
 
@@ -111,8 +124,9 @@ export function checkLines(checks: readonly JobCheck[]): CheckLine[] {
     const t = CHECK_TEXT[c.id] ?? { label: c.id, fix: "" };
     if (c.id === "repository-access") return { id: c.id, label: t.label, state: "확인 불가 - job 설정 조회로는 저장소 접근을 확인할 수 없어요", tone: "warn", fix: t.fix, required: false };
     const tone = c.status === "ok" ? "ok" : c.status === "off" ? "muted" : c.required && c.status === "missing" ? "bad" : "warn";
-    const note = c.status === "unknown" ? " - Pipeline 스크립트·글롭은 Orbit 이 해석하지 않아 직접 확인해 주세요" : c.status === "off" ? " - artifact 칸을 비웠어요" : "";
-    return { id: c.id, label: t.label, state: STATUS_TEXT[c.status] + note, tone, fix: c.status === "missing" || c.status === "unknown" ? t.fix : null, required: c.required };
+    const note = c.status === "unknown" ? " - Pipeline 스크립트·글롭은 Orbit 이 해석하지 않아 직접 확인해 주세요" : "";
+    const label = c.id === "artifact" && c.status === "off" ? APP_CHECK_UNSET : t.label;
+    return { id: c.id, label, state: STATUS_TEXT[c.status] + note, tone, fix: c.status === "missing" || c.status === "unknown" ? t.fix : null, required: c.required };
   });
 }
 

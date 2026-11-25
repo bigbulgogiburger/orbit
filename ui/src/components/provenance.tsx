@@ -42,7 +42,7 @@ export const externalOf = (p: Provenance | undefined): HostChangeLink | null => 
 export const CHANGE_STATE: Record<HostChangeLink["state"], { text: string; tone: ToneName }> = {
   open: { text: "열림", tone: "info" },
   closed: { text: "닫힘", tone: "muted" },
-  merged: { text: "머지됨", tone: "ok" },
+  merged: { text: "merge 됨", tone: "ok" },
   unknown: { text: "상태 모름", tone: "muted" },
 };
 const RESULT: Record<string, { sym: string; tone: ToneName }> = { passed: { sym: "✓", tone: "ok" }, failed: { sym: "✕", tone: "bad" }, "not-run": { sym: "○", tone: "muted" }, unknown: { sym: "?", tone: "warn" } };
@@ -72,7 +72,7 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
     <Section title="출처별 근거" description="누가 무엇을 말했는지 나눠 봐요 - 읽기만 하는 판이에요. 효력은 적용된 결정 카드 답뿐이에요." id="provenance">
       <div className="space-y-4">
         <ListGroup>
-          <Column icon={<Globe className="size-3.5" aria-hidden="true" />} title="호스트 보고" note="GitHub·GitLab 이 알려 준 것 - Orbit 이 확인하지 못해 혼자서는 통과가 아니에요.">
+          <Column icon={<Globe className="size-3.5" aria-hidden="true" />} title="GitHub·GitLab이 알려 준 것" note="Orbit이 확인하지 않은 기록이에요. 이 기록만으로는 검사를 통과할 수 없어요.">
             {p.host.changes.length === 0 ? (
               <span className="text-sm text-muted-foreground">없음</span>
             ) : (
@@ -81,7 +81,7 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
                   <div key={c.id} className="flex min-w-0 flex-wrap items-center gap-1.5 text-sm">
                     <code className="max-w-full truncate rounded bg-secondary px-1.5 py-0.5 font-mono text-xs" title={c.display}>{c.display}</code>
                     <Tone tone={CHANGE_STATE[c.state].tone}>{CHANGE_STATE[c.state].text}</Tone>
-                    {!c.current && <Tone tone="warn">옛 head</Tone>}
+                    {!c.current && <Tone tone="warn">이전 커밋</Tone>}
                     {c.status !== "ok" && <Tone tone="bad">못 읽음</Tone>}
                     {isWebUrl(c.url) && (
                       <a href={c.url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-0.5 text-xs text-primary hover:underline">
@@ -112,7 +112,7 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
               </>
             )}
           </Column>
-          <Column icon={<FlaskConical className="size-3.5" aria-hidden="true" />} title="이 PC 직접 검사" note="Orbit 이 이 tree 를 직접 돌린 검사 기록 - 계약 판정을 거친 것만 통과예요.">
+          <Column icon={<FlaskConical className="size-3.5" aria-hidden="true" />} title="이 PC 직접 검사" note="Orbit 이 이 변경으로 직접 돌린 검사예요. 판정 규칙을 통과한 것만 통과로 쳐요.">
             {p.self === null ? <span className="text-sm text-muted-foreground">볼 수 없음</span> : <StateBadge k={p.self.state} />}
             {p.self?.counts && <p className="tnum text-xs">{p.self.counts}</p>}
             {p.self && p.self.reasons.length > 0 && <p className="text-xs text-pretty text-muted-foreground">{p.self.reasons.join(", ")}</p>}
@@ -182,14 +182,14 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
         </div>
         {p.head && (
           <p className="text-xs text-muted-foreground">
-            head <span className="font-mono">{short(p.head, 12)}</span>
+            끝 커밋 <span className="font-mono">{short(p.head, 12)}</span>
             {p.base && (
               <>
                 {" "}
-                · base <span className="font-mono">{short(p.base, 12)}</span>
+                · 시작 커밋 <span className="font-mono">{short(p.base, 12)}</span>
               </>
             )}
-            {p.host.changes[0] && <When iso={p.host.changes[0].fetchedAt} prefix=" · 호스트 읽은 때 " className="text-xs" />}
+            {p.host.changes[0] && <When iso={p.host.changes[0].fetchedAt} prefix=" · 가져온 시각 " className="text-xs" />}
           </p>
         )}
       </div>
@@ -202,14 +202,14 @@ export function externalConfirmText(c: HostChangeLink, head: string | undefined)
   return (
     <>
       <span className="block rounded-xl bg-bad-soft px-3 py-2 font-semibold text-bad">
-        바깥 변경 {c.display} 의 코드예요 - 다른 사람이 쓴 코드를 내 PC 권한으로 실행해요.
+        바깥 변경 {c.display}의 코드예요. 다른 사람이 쓴 코드를 내 PC 권한으로 실행해요.
       </span>
       <span className="mt-2 block text-pretty">
         제목: <span className="break-words">{c.title}</span>
         <br />
-        믿고 돌릴 head: <code className="font-mono text-xs">{head === undefined ? "(모름)" : head.slice(0, 12)}</code> - 이 커밋만 믿어요. 그사이 branch 가 움직이면 다시 물어요.
+        실행할 커밋 <code className="font-mono text-xs">{head === undefined ? "(모름)" : head.slice(0, 12)}</code>. 그사이 branch가 움직이면 다시 물어요.
         <br />
-        내용을 직접 읽어 보고 믿을 수 있을 때만 실행하세요. 이 확인은 감사 기록(누가·어느 head)에 남아요. 자동 검사(하트비트)는 바깥 코드를 돌리지 않아요.
+        내용을 읽어 보고 믿을 수 있을 때만 실행해 주세요. 누가 어느 커밋의 실행에 동의했는지 감사 기록에 남아요. 하트비트는 바깥 코드를 자동으로 검사하지 않아요.
       </span>
     </>
   );

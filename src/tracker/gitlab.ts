@@ -98,7 +98,7 @@ export async function request(url: string, token: string | null, o: { method?: "
   } catch (e) {
     if (stop?.aborted) return { ok: false, code: "ABORTED", message: "종료 신호로 GitLab 요청을 중단했어요" };
     const name = (e as Error).name;
-    return name === "TimeoutError" || name === "AbortError" ? { ok: false, code: "TIMEOUT", message: "GitLab 이 시간 안에 답하지 않았어요" } : { ok: false, code: "NETWORK", message: "GitLab 에 연결하지 못했어요" };
+    return name === "TimeoutError" || name === "AbortError" ? { ok: false, code: "TIMEOUT", message: "GitLab 이 시간 안에 답하지 않았어요" } : { ok: false, code: "NETWORK", message: "GitLab에 연결하지 못했어요. 트래커 화면에서 주소와 연결 상태를 확인해 주세요." };
   }
   if (res.type === "opaqueredirect" || (res.status >= 300 && res.status < 400)) {
     await res.body?.cancel().catch(() => {});
@@ -111,8 +111,8 @@ export async function request(url: string, token: string | null, o: { method?: "
     return { ok: false, code: "NETWORK", status: res.status, message: "GitLab 응답을 끝까지 읽지 못했어요" };
   }
   if (text === null) return { ok: false, code: "TOO_BIG", status: res.status, message: "GitLab 응답이 너무 커요" };
-  if (res.status === 401 || res.status === 403) return { ok: false, code: `HTTP_${res.status}`, status: res.status, message: `GitLab 인증 실패(${res.status}) - 토큰 환경변수와 권한을 확인하세요` };
-  if (res.status === 404) return { ok: false, code: "HTTP_404", status: 404, message: "GitLab 프로젝트를 찾지 못했어요(404) - 경로·권한을 확인하세요" };
+  if (res.status === 401 || res.status === 403) return { ok: false, code: `HTTP_${res.status}`, status: res.status, message: `GitLab 이 토큰을 받지 않았어요(${res.status}). 트래커 화면에서 토큰 환경변수 이름과 토큰 권한을 확인해 주세요.` }; // ORB-432 F11
+  if (res.status === 404) return { ok: false, code: "HTTP_404", status: 404, message: "GitLab 프로젝트를 찾지 못했어요(404). 트래커 화면에서 프로젝트 경로와 토큰 권한을 확인해 주세요." };
   if (res.status < 200 || res.status >= 300) return { ok: false, code: `HTTP_${res.status}`, status: res.status, message: `GitLab 이 오류로 답했어요(${res.status})` };
   return { ok: true, status: res.status, text };
 }

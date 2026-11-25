@@ -46,10 +46,10 @@ test("ORB-315 2 착수 카드: 이슈를 백로그로 옮겨 낡은 이유는 �
 
 test("ORB-315 3 위임 기록: 검사 결과는 실행 기록과 같은 이름표(검사 통과) - 이슈 상세도 같은 함수를 쓴다", () => {
   const summary = "후보 2c4e94be7a49 · 검사 PASS · 결정 카드 v1";
-  assert.equal(candidateText(summary), "후보 2c4e94be7a49 · 검사 통과 · 결정 카드 v1");
+  assert.equal(candidateText(summary), "검사 통과. 결정 카드에서 변경을 보고 정해 주세요.");
   assert.equal(candidateText(summary), runLine({ kind: "delegate", status: "succeeded", summary }).text, "이슈 상세와 실행 기록의 말이 다르다");
   assert.equal(candidateText("결정 카드를 만들지 못했어요"), "결정 카드를 만들지 못했어요");
-  assert.match(read("ui/src/pages/work.tsx"), /plainText\(r\.error \?\? candidateText\(r\.summary \?\? ""\)\)/);
+  assert.match(read("ui/src/pages/work.tsx"), /const summary = candidateText\(r\.summary \?\? ""\);[\s\S]*storedReasonText\(r\.error\) : summary/);
 });
 
 test("ORB-315 6 Z-31: 실행 기록 줄·보류 토스트·예산 화면의 예산 창 끝은 이 PC 시각 - '0시(UTC)' 원문이 없다", () => {
@@ -91,14 +91,17 @@ test("ORB-315 8 명령 템플릿 고정 카드: 본문은 사람이 읽는 줄(J
 });
 
 test("ORB-315 2 끝난 카드: 추천 상자는 아직 답을 받는 카드에만", () => {
-  const s=read("ui/src/pages/approvals.tsx"); const at=s.indexOf('{isOpen && <section id="answer-card" tabIndex={-1} aria-label="답하기"'); assert.ok(at>0); const answers=s.slice(at,s.indexOf('</section>}',at)); assert.match(answers, /answerOptions\(a\.options, a\.recommend, /); assert.equal(s.split("answerOptions(").length - 1, 1, "답하기 구역 밖에서도 추천을 그린다"); assert.match(read("ui/src/components/card-answers.tsx"), /recommend === o\.answer && <Tone/);
+  const decision = read("ui/src/components/approval-decision.tsx");
+  assert.match(decision, /recommendation=\{card\.status === "open" && card\.recommend/);
+  assert.equal(decision.match(/recommendLine\(/g)?.length, 1);
+  assert.match(read("ui/src/components/one-act.tsx"), /\(ready \|\| asking\) && recommendation/);
 });
 
 test("ORB-315 9 명령 템플릿: Windows 진입점 안내는 Windows 데몬일 때만(세션 platform) · 만들기 대화 AI 답은 해요체 지시", () => {
   const src = read("ui/src/pages/observe-template.tsx");
   assert.match(src, /const windows = platform === "win32";/);
   assert.match(src, /<ReadOnlyCloudHelp guides=\{guides\} platform=\{session\?\.platform\} \/>/);
-  assert.match(read("ui/src/pages/observe.tsx"), /<ReadOnlyCloudHelp guides=\{guides\} platform=\{session\?\.platform\} \/>/);
+  assert.match(read("ui/src/pages/observe-cloud-add.tsx"), /<ReadOnlyCloudHelp guides=\{q\.data\.cliGuides\} platform=\{session\?\.platform\} \/>/);
   for (const [cloud, auth] of [["aws", "cli-login"], ["azure", "cli-login"], ["ncp", "keys"]] as const)
     assert.match(templateInstructions(cloud, auth, "darwin"), /사람에게 보이는 말\(ask·notes\)은 해요체로 쓴다/, `${cloud} 지시에 해요체가 없다`);
 });
@@ -109,7 +112,7 @@ test("ORB-315 5 Z-34 용어: worktree·tree 는 괄호 풀이, '사전 검사(ES
   assert.match(requestUnattendedLocal(app, p.id, true, "test").body, /worktree 는 보안 샌드박스가 아니에요/);
   const work = read("ui/src/pages/work.tsx");
   assert.doesNotMatch(work, /[^(]worktree 는 보안/);
-  assert.match(work, /변경 내용\(tree\) <IdChip id=\{tree\}/);
+  assert.match(work, /변경 내용 식별자 <IdChip id=\{tree\}/);
   assert.doesNotMatch(read("src/delegate/delegate.ts"), /사전 검사\(ESTOP/);
   const store = read("ui/src/lib/store.ts");
   assert.match(store, /THEME_LABEL: Readonly<Record<Theme, string>> = \{ system: "시스템 테마 따라가기", light: "밝은 테마", dark: "어두운 테마" \}/);
@@ -132,15 +135,17 @@ test("ORB-315 재확인 T069: 위임 막힘 글의 이슈 상태는 한국어 �
 
 test("ORB-315 재확인 T073: 위임 기록은 오류와 요약을 둘 다 보이고, 카드가 없어도 후보 커밋이 있으면 저장소에서 볼 길이 있다", () => {
   const work = read("ui/src/pages/work.tsx");
-  assert.match(work, /const besideHead = r\.error && r\.summary \? summaryBesideHead\(candidateText\(r\.summary\), outcomeText\(r\.outcome\)\) : null;/);
+  assert.match(work, /const summary = candidateText\(r\.summary \?\? ""\);\s*const besideHead = r\.error && summary \? summaryBesideHead\(summary, outcomeText\(r\.outcome\)\) : null;/);
   assert.match(work, /\{besideHead !== null && <p[^>]*>\{localizeDayStarts\(besideHead\)\}<\/p>\}/);
   // Codex d2: 머리와 앞머리만 같으면 뒤 설명은 남긴다 — 같은 말만 빼고, 다른 말은 그대로
-  assert.equal(summaryBesideHead("사전 검사에서 막혔어요 - 이슈는 할 일로 남아요", "사전 검사에서 막혔어요"), "이슈는 할 일로 남아요", "뒤 설명까지 숨겼다");
+  for (const sep of [". ", " — "]) {
+    assert.equal(summaryBesideHead(`시작 전 확인에서 멈췄어요${sep}이슈는 할 일로 남아요.`, "시작 전 확인에서 멈췄어요"), "이슈는 할 일로 남아요.", "뒤 설명까지 숨겼다");
+  }
   assert.equal(summaryBesideHead("사전 검사에서 막혔어요", "사전 검사에서 막혔어요 - 예산"), null, "같은 말을 두 번 보인다");
   assert.equal(summaryBesideHead("후보 브랜치는 남아 있어요", "검사 직전 보류"), "후보 브랜치는 남아 있어요");
   assert.equal(summaryBesideHead("사전 검사에서 막혔어요요약", "사전 검사에서 막혔어요"), "사전 검사에서 막혔어요요약", "낱말 중간에서 잘랐다");
   assert.match(work, /const candidateHref = cards\.length === 0 && r\.status !== "running" \? rangeHref : null; \/\/ GUARD:orb315-candidate-link/);
-  assert.match(work, /\{candidateHref !== null && \([^]*?href=\{candidateHref\}[^]*?저장소에서 후보 변경 보기/);
+  assert.match(work, /\{candidateHref !== null && \([^]*?href=\{candidateHref\}[^]*?저장소에서 바뀐 내용 보기/);
 });
 
 test("ORB-315 재확인 T048: 승인 기록 '대상'은 원문 id 대신 이름 - 아는 조각만 바꾸고 원문은 풍선으로", () => {
@@ -186,7 +191,7 @@ test("ORB-315 재확인: 진단 지시는 AI 답을 해요체로 - Orbit 이 덧
 });
 
 test("ORB-315 재확인: 옛 빌드가 저장한 반말·조사 고정 요약은 지금 말로 - 모르는 글은 그대로", () => {
-  assert.equal(storedSummaryText("입장 검사에서 막혔다 — 일감은 할 일로 남는다"), "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요");
+  assert.equal(storedSummaryText("입장 검사에서 막혔다 — 일감은 할 일로 남는다"), "시작 전 확인에서 멈췄어요. 이슈는 할 일로 남아요.");
   assert.equal(storedSummaryText("스킬 deploy-check v2 을 제안했다 — 승인 카드를 적용해야 켜진다"), "스킬 deploy-check v2를 제안했어요 - 승인 카드를 적용해야 켜져요");
   assert.equal(storedSummaryText("처음 보는 글이다"), "처음 보는 글이다");
   assert.equal(runLine({ kind: "delegate", status: "held", summary: "입장 검사에서 막혔다 — 일감은 할 일로 남는다" }).text.includes("막혔다"), false, "실행 기록 줄이 옛 반말을 그대로 그린다");

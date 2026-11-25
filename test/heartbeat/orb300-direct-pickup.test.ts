@@ -84,7 +84,7 @@ test("ORB-300 pickupStatus: 집기가 꺼진 리드는 이유를 말하고, 할 
   assert.equal(pickupStatus(w.app, { ...getWork(w.app, item.id), status: "done" }), null);
 });
 
-test("ORB-300 2·3 unattendedView: docker 격리 장소 프로젝트는 '격리 있음' · 자동 검사 열림 · 무인 위임·진단은 모델 실행 환경 때문에 닫힘(입장 규칙과 같은 이유)", () => {
+test("ORB-300 2·3 unattendedView: docker 격리 실행 환경 프로젝트는 '격리 있음' · 자동 검사 열림 · 무인 위임·진단은 모델 실행 환경 때문에 닫힘(입장 규칙과 같은 이유)", () => {
   const w = world({ agent: { brain: "fake" } });
   const none = unattendedView(w.app, w.project.id, "fake");
   assert.deepEqual([none.isolated, none.allowLocal, none.checks.ok, none.delegate.ok], [false, false, false, false]);
@@ -92,17 +92,17 @@ test("ORB-300 2·3 unattendedView: docker 격리 장소 프로젝트는 '격리 
   createLocation(w.app, { kind: "docker", name: "box", config: { image: "node:22" } }, "test");
   setProjectLocation(w.app, w.project.id, "box", "test");
   const boxed = unattendedView(w.app, w.project.id, "fake");
-  assert.equal(boxed.isolated, true, "docker 격리 장소가 있는데 없다고 말한다");
+  assert.equal(boxed.isolated, true, "docker 격리 실행 환경이 있는데 없다고 말한다");
   assert.equal(boxed.checks.ok, true);
   assert.match(boxed.checks.reason, /격리 실행 환경이 검사를 감싸/);
   assert.equal(boxed.delegate.ok, false, "모델이 이 PC 에서 도는데 무인 위임이 열린다고 말한다");
   assert.match(boxed.delegate.reason, /모델이 이 PC 에서 돌아요/);
 
   saveBrain(w.app, { name: "boxed", kind: "fake", location: "box" }, "test");
-  assert.equal(unattendedView(w.app, w.project.id, "boxed").delegate.ok, true, "모델도 격리 장소인데 막혔다고 말한다");
+  assert.equal(unattendedView(w.app, w.project.id, "boxed").delegate.ok, true, "모델도 격리 실행 환경인데 막혔다고 말한다");
 
   unattendedCard(w);
   const allowed = unattendedView(w.app, w.project.id, "fake");
   assert.deepEqual([allowed.allowLocal, allowed.checks.ok, allowed.delegate.ok], [true, true, true]);
-  assert.match(allowed.delegate.reason, /무인 로컬 실행 허용 카드/);
+  assert.match(allowed.delegate.reason, /이 PC 무인 실행 허용 카드/);
 });

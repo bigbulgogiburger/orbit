@@ -29,7 +29,7 @@ test("ORB-316 1·3 배포 기록 줄: 고정폭은 id·번호에만, 한국어 �
 
 test("ORB-316 1 배포 대상 줄: 360 폭에서 낱말 가운데서 꺾지 않는다('SS / H 터널') - 긴 주소만 넘칠 때 아무 데서나", () => {
   const d = ui("components/deploy.tsx");
-  const line = /<p className="([^"]*)">\{t\.endpoint\} · \{t\.job\} · \{transportText\(/.exec(d); // 묶음 B5: 운반 이름표는 ORB-317 transportText
+  const line = /<div className="([^"]*)">\s*<p>연결 \{transportText\(t\.transport,sourceNames\)\} · 로그인 정보 \{loginStatus\}<\/p>\s*<p>연결 주소 \{t\.endpoint\}<\/p>/.exec(d);
   assert.ok(line, "대상 줄을 찾지 못했다");
   assert.doesNotMatch(line[1]!, /break-all/, "break-all 은 '터널'·'SSH' 가운데서도 꺾는다");
   assert.match(line[1]!, /break-keep/);
@@ -41,9 +41,10 @@ test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대
   const panel = d.slice(d.indexOf("export function DeployPanel"));
   assert.doesNotMatch(panel, /<details id="deploy-panel"/, "배포 칸 전체가 접혔다(DA-1)"); assert.match(panel, /<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요\." action=\{addHead\}>/);
   assert.doesNotMatch(panel, /<p className="text-sm text-muted-foreground">사람이 적용한 카드로/, "설명이 본문 크기 문단으로 남았다");
-  assert.match(panel, /const addHead=settings&&q\.data\.canConfigure\?<Button variant="ghost" size="sm"\s+onClick=\{\(\)=>focusSection\(deployAddId\(projectId\)\)\}><Plus\/> 배포 대상 추가<\/Button>:undefined;/);
-  // 머리 단추가 펼칠 양식의 id 는 그 양식(TargetEditor details)의 id 와 같다
-  assert.match(d, /<details id=\{target\?deployTargetEditorId\(target\.id\):deployAddId\(projectId\)\}/);
+  assert.match(panel, /const addHead=settings&&\(q\.data\.canConfigure\s*\? <Button asChild variant="ghost" size="sm"><a id=\{deployAddId\(projectId\)\} href=\{deployWizardHref\(projectId\)\}><Plus\/> 배포 대상 추가<\/a><\/Button>/);
+  assert.match(panel, /disabled aria-describedby="deploy-add-why"[^\n]*<Why id="deploy-add-why" why=\{DEPLOY_OWNER_REASON\}/);
+  assert.match(d, /<details id=\{deployTargetEditorId\(t\.id\)\}/);
+  assert.match(ui("pages/projects.tsx"), /get\("deploy"\) === "add" && [^\n]+\{\s+return <DeployWizardPage/);
 });
 
 test("ORB-316 8 배포 대상 추가: job 안내는 칸 아래 한 번, 단추 아래 이유 줄은 FormActions 로 오른쪽", () => {
@@ -116,9 +117,9 @@ test("ORB-316 9 새 예산 정책: 꺼진 「만들기」 이유는 FormActions 
   assert.doesNotMatch(b, /<div className="mt-4 flex flex-wrap justify-end gap-y-1\.5">\n\s*<ActionButton/, "FormActions 아닌 div - 이유가 폼 왼쪽 끝으로 떨어진다");
 });
 
-test("ORB-316 10 실행 환경 「바꾸기」: 지금 장소와 같아 꺼지면 이유가 눈에 보이는 한 줄(단추 아래 오른쪽) - title 에만 두지 않는다", () => {
+test("ORB-316 10 실행 환경 「바꾸기」: 지금 실행 환경과 같아 꺼지면 이유가 눈에 보이는 한 줄(단추 아래 오른쪽) - title 에만 두지 않는다", () => {
   const e = ui("pages/exec.tsx");
-  assert.match(e, /export const EXEC_SAME_WHY = "지금 장소와 같아요 - 다른 장소를 고르면 바꿀 수 있어요";/);
+  assert.match(e, /export const EXEC_SAME_WHY = "지금 실행 환경과 같아요 - 다른 실행 환경을 고르면 바꿀 수 있어요";/);
   assert.match(e, /projects\.length > 0 && <p[^>]*>\{locations\.length < 2 \? "고를 다른 실행 환경이 없어요 - 먼저 실행 환경을 만들어 주세요" : EXEC_SAME_WHY\}/);
   assert.doesNotMatch(e, /title=\{pick === p\.execLocation \?/, "이유가 마우스 올림(title)에만 있다");
   // ORB-318 S124 로 viewer 이유가 앞에 붙었다 — 같은 disabledReason 이 FormActions 안에 있는지 본다
@@ -129,17 +130,17 @@ test("ORB-316 재확인 4 머지 게이트 열린 필수 지적: 꺼진 「고�
   const g = ui("components/merge-gate.tsx");
   assert.match(g, /export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";/);
   assert.match(g, /const resolveWhy = firstWhy\(why, \[reason\.trim\(\) === "", FINDING_REASON_WHY\]\);/);
-  const box = g.slice(g.indexOf('id="open-findings"'), g.indexOf("{needsHuman(g) && ("));
+  const box = g.slice(g.indexOf('id="open-findings"'), g.indexOf("{!gate.refreshing && needsHuman(g)"));
   assert.match(box, /disabled=\{resolveWhy !== null\}/);
   assert.doesNotMatch(box, /disabled=\{reason\.trim\(\) === "" \|\| why !== null\}/, "이유 없이 꺼진다");
-  assert.match(box, /<\/ul>\n\s*<Why id="findings-why" why=\{resolveWhy\} className="text-right" \/>/, "이유 줄이 지적 목록 아래 오른쪽에 없다");
+  assert.match(box, /<\/ul>\n\s*\{!gate\.refreshing && <Why id="findings-why" why=\{resolveWhy\} className="text-right" \/>\}/, "이유 줄이 지적 목록 아래 오른쪽에 없다");
 });
 
 test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요' 전문은 노란 상자에 한 번 - 단추 아래는 위 「그 정책 고치기」를 가리키는 짧은 말", () => {
   const b = ui("pages/budget.tsx");
   assert.match(b, /\[dup !== null, BUDGET_DUP_WHY\]\);/);
-  assert.equal((b.match(/같은 범위·지표·창의 정책이 이미 있어요/g) ?? []).length, 1, "같은 경고 문장이 두 번");
-  assert.doesNotMatch(BUDGET_DUP_WHY, /같은 범위·지표·창의 정책/);
+  assert.equal((b.match(/같은 범위·지표·집계 기간의 정책이 이미 있어요/g) ?? []).length, 1, "같은 경고 문장이 두 번"); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
+  assert.doesNotMatch(BUDGET_DUP_WHY, /같은 범위·지표·(창|집계 기간)의 정책/);
   assert.match(BUDGET_DUP_WHY, /「그 정책 고치기」/);
   assert.ok(b.includes("그 정책 고치기\n"), "단추 아래 말이 가리키는 단추 이름이 상자에 없다");
 });

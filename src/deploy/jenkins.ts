@@ -1,5 +1,5 @@
 import type { DeploymentConnection, Target, Deployment, HttpReply, JobCheck } from "./types.ts";
-import { jobDefinition, type JobConfig } from "./job-config.ts";
+import { jobDefinition, jobParameters, type JobConfig } from "./job-config.ts";
 import { fail, hash, jobPath } from "./store.ts";
 import { OrbitError } from "../core/errors.ts";
 import { failureKind } from "./failure.ts";
@@ -52,10 +52,11 @@ export class Jenkins {
       d.failure = { kind: failureKind(r.body) };
     } catch { /* Optional evidence must never replace the observed build outcome. */ }
   }
-  async request(method: "GET" | "POST", path: string, body?: string, beforeSend?: () => void) {
+  async request(method: "GET" | "POST", path: string, body?: string, beforeSend?: () => void, onResponse?: () => void) {
     if (method === "GET" && (++this.gets > 120 || Date.now() - this.started > 600_000)) fail("POLL_LIMIT"); // GUARD:deploy-r2-poll-limit
     // GUARD:deploy-no-repost
     const r = await this.connection.request(method, path, this.auth, body, beforeSend);
+    onResponse?.();
     if (r.status === 401) fail("AUTH_REJECTED");
     if (r.status === 403) fail("PERMISSION_DENIED_OR_TOKEN_REVOKED");
     if (r.status >= 300 && r.status < 400) fail("REDIRECT_REJECTED");
@@ -67,10 +68,10 @@ export class Jenkins {
    * config.xml 을 못 읽으면(403 — Jenkins ExtendedRead 권한 없음) 막지 않고, Read 권한만으로 되는 api/json 의 파라미터 이름으로
    * 예약 파라미터만 확인한 뒤 unread 로 진행한다(ORB-235) — 그 사실은 카드 본문·화면에 보인다.
    */
-  async inspect(): Promise<{ config: JobConfig; checks: JobCheck[] }> {
+  async inspect(verification?: { onResponse: () => void; visible: (value: string) => boolean }): Promise<{ config: JobConfig; checks: JobCheck[]; parameters?: ReturnType<typeof jobParameters> }> {
     try {
       let r: HttpReply;
-      try { r = await this.request("GET", jobPath(this.target) + "/config.xml"); }
+      try { r = await this.request("GET", jobPath(this.target) + "/config.xml", undefined, undefined, verification?.onResponse); }
       catch (e) { if (e instanceof Error && e.message === "PERMISSION_DENIED_OR_TOKEN_REVOKED") return await this.parameterNames(); throw e; } // GUARD:orb235-unread
       if (r.status === 404) fail("JOB_NOT_FOUND");
       const root = /^\s*(?:<\?xml[^>]*>\s*)?<(project|flow-definition|maven2-moduleset|org[.\w-]+)[\s>]/.exec(r.body)?.[1];
@@ -79,7 +80,7 @@ export class Jenkins {
       const checks = jobChecks(r.body, this.target);
       if (checks.some(c => c.required && c.status !== "ok")) throw new OrbitError("HOLD", "RESERVED_PARAMETER_UNDECLARED", { checks });
       const config = jobDefinition(r.body, root) ?? fail("JOB_CONFIG_UNVERIFIED");
-      return { config: { ...config, legacy: hash(r.body) }, checks }; // ORB-297: 이전 판 지문과 견줄 몸 통째 해시
+      return { config: { ...config, legacy: hash(r.body) }, checks, ...(verification ? { parameters: jobParameters(r.body, root, verification.visible) } : {}) }; // ORB-297: 이전 판 지문과 견줄 몸 통째 해시
     } catch (e) { if (e instanceof OrbitError && e.code==="HOLD" && e.message.startsWith("TRANSPORT_IDENTITY_CHANGED:")) throw e;
       if (e instanceof Error && /^(AUTH_REJECTED|PERMISSION_DENIED|RESERVED_PARAMETER|JOB_NOT_FOUND)/.test(e.message)) throw e;
       if (!(e instanceof OrbitError) || e.message.startsWith("TRANSPORT_") || e.message === "HTTP_TIMEOUT") return fail("JENKINS_UNREACHABLE"); // GUARD:orb185-unreachable

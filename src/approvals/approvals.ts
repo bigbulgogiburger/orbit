@@ -152,9 +152,10 @@ export function approvalViewHash(v: { kind: string; subjectKey: string; projectI
 }
 
 export const DEFAULT_OPTIONS: readonly ApprovalOption[] = [
-  { answer: "approve", label: "승인", effect: "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다." },
-  { answer: "reject", label: "거절", effect: "거절로 기록합니다. 효과는 없습니다." },
-  { answer: "hold", label: "보류", effect: "보류로만 기록합니다. 다시 정하려면 새 카드를 받으세요." },
+  // ORB-432: 새 카드부터 이 글. 옛 카드는 저장된 글 그대로(확인값도 그대로)이고 화면 card-text 표가 같은 글로 바꿔 보인다.
+  { answer: "approve", label: "승인", effect: "적용하면 조건을 다시 확인한 뒤 바로 반영해요." },
+  { answer: "reject", label: "거절", effect: "거절로 기록해요. 이 카드의 요청은 실행하지 않아요." },
+  { answer: "hold", label: "보류", effect: "보류로만 기록해요. 다시 정하려면 새 카드를 받아 주세요." },
 ];
 
 export type IssueInput = {
@@ -220,8 +221,8 @@ export function issueApproval(app: App, i: IssueInput): Approval {
         projectId: i.projectId,
         kind: "approval.new",
         severity: "warn",
-        title: `결정 카드: ${title}`.slice(0, 200),
-        body: "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정돼요.",
+        title: `승인 카드: ${title}`.slice(0, 200), // ORB-432: 승인 카드를 '결정 카드'라 부르지 않는다(옛 알림은 화면 noticeText 가 바꿔 보인다)
+        body: "승인 카드에서 내용을 보고 정해 주세요.",
         ref: `#/approvals/${id}`,
         dedupeKey: `approval:${id}`,
       });

@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ActionButton, Actor, AgentChip, CodeHint, EmptyState, ErrorState, Field, FormActions, IdChip, ListGroup, ListRow, StatusStrip, NeedBox, NeedButtons, Notice, PageHeader, PageSkeleton, PowerActionButton, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { NEED_PROJECT, routineNeed } from "@/lib/empty";
+import { useActivity } from "@/hooks/use-activity";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
@@ -72,7 +73,7 @@ const WAKE_STATE: Record<string, StateMeta> = {
   failed: { sym: "✕", text: "실패", tone: "bad" },
 };
 const SKIP: Record<string, string> = {
-  no_isolated_executor: "격리 실행 환경도 무인 허용 카드도 없어요 - 검사는 사람이 누르세요",
+  no_isolated_executor: "무인 실행 조건이 없어 건너뛰었어요. 검사는 사람이 시작해 주세요.",
   no_project: "프로젝트가 없어졌어요",
   ESTOP: "모두 멈춤 중이라 건너뛰었어요",
   superseded: "더 새 변경이 와서 건너뛰었어요",
@@ -84,27 +85,27 @@ const SKIP: Record<string, string> = {
   repo_gone: "저장소가 프로젝트에서 빠졌어요",
   overlap: "앞 실행과 겹쳐 건너뛰었어요",
   coalesced: "앞 실행에 합쳤어요",
-  ADMISSION_MISSING: "필수 사전 검사가 아직 붙지 않았어요",
-  ADMISSION_ERROR: "사전 검사가 실패했어요",
+  ADMISSION_MISSING: "시작 전에 필요한 확인을 준비하지 못했어요",
+  ADMISSION_ERROR: "시작 전 확인에 실패했어요",
 };
 const KIND: Record<string, string> = { deps: "의존성", secrets: "비밀 스캔", docs: "문서", custom: "정책 명령" };
 
 export function unattendedTone(u: Unattended, dockerEngine: boolean | null | undefined): { tone: ToneName; sym: string; text: string } {
   // 격리 배지는 docker 엔진이 되는 것이 확인됐을 때만 — 안 되면 경고, 모르면 확인 전으로 보인다(모름을 통과처럼 보이지 않는다).
-  if (u.isolated && dockerEngine === true) return { tone: "ok", sym: "◆", text: "격리 장소에서 무인 실행" };
-  if (u.isolated && dockerEngine === false) return { tone: "warn", sym: "!", text: "docker 엔진이 안 돼요 - 격리 장소에서 못 돌아요" };
-  if (u.isolated) return { tone: "muted", sym: "?", text: "격리 장소 · docker 엔진 확인 전" };
-  if (u.allowLocal) return { tone: "warn", sym: "!", text: "무인 로컬 실행 허용(격리 아님)" };
+  if (u.isolated && dockerEngine === true) return { tone: "ok", sym: "◆", text: "격리 실행 환경에서 무인 실행" };
+  if (u.isolated && dockerEngine === false) return { tone: "warn", sym: "!", text: "docker 엔진이 안 돼요 - 격리 실행 환경에서 못 돌아요" };
+  if (u.isolated) return { tone: "muted", sym: "?", text: "격리 실행 환경 · docker 엔진 확인 전" };
+  if (u.allowLocal) return { tone: "warn", sym: "!", text: "이 PC 무인 실행 허용(격리 아님)" };
   return { tone: "muted", sym: "○", text: "무인 실행 꺼짐 · 변경은 알림만" };
 }
 
 /** 격리 장소인데 docker 엔진을 아직 모르거나 안 될 때 할 일(ORB-329 덧붙임 2) — 실행 장소 화면의 「검진」이 엔진을 확인한다. */
-export const ISOLATED_CHECK_TEXT = "실행 환경 화면에서 「헬스 체크」를 누르면 docker 엔진을 확인해요 - 되면 '격리 장소에서 무인 실행'으로 바뀌어요.";
+export const ISOLATED_CHECK_TEXT = "실행 환경에서 docker 엔진 연결을 확인해 주세요. 연결되면 '격리 실행 환경에서 무인 실행'으로 표시돼요.";
 /** 검진은 전체 owner 만 된다(서버 mustOwner) — 그 밖의 사람에게는 누구에게 부탁할지(Codex 델타). */
-export const ISOLATED_CHECK_ASK = "docker 엔진을 아직 확인하지 않았어요 - 실행 환경 헬스 체크는 전체 owner 가 해요. 그분께 부탁해 주세요.";
+export const ISOLATED_CHECK_ASK = "docker 엔진 연결을 아직 확인하지 못했어요. 전체 owner에게 연결 확인을 부탁해 주세요.";
 
 /** 격리 장소도 무인 허용도 없을 때 할 일(ORB-273 — 이유가 title 에만 있었다): 글 + 「실행 장소」·「무인 실행 허용 요청」(그 프로젝트 화면). */
-export const NO_UNATTENDED_TEXT = "격리 실행 환경도, 적용된 무인 로컬 실행 허용 카드도 없어요 - 새 변경은 알리기만 하고 검사는 사람이 눌러요.";
+export const NO_UNATTENDED_TEXT = "무인 실행 조건이 없어요. 새 변경은 알리기만 하고 검사는 사람이 시작해요.";
 export function NoUnattendedNext({ projectId, showEnvironment = true }: { projectId: string | null; showEnvironment?: boolean }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -128,7 +129,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         <OctagonPause className="size-10 shrink-0 text-bad" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <h2 className="text-base font-semibold text-bad">모두 멈춤 중</h2>
-          <p className="mt-1 text-sm text-pretty">새 자동 실행(검사·위임·정기 점검)을 시작하지 않아요. 사람이 시작한 위임도 새로 시작하지 않고, 돌고 있으면 후보 검사 전에 멈춰요. 배포도 받거나 적용하지 않아요. 사람이 직접 누르는 검사·리뷰는 그대로 돼요.</p>
+          <p className="mt-1 text-sm text-pretty">새 자동 실행(검사·위임·정기 점검)을 시작하지 않아요. 사람이 시작한 위임도 새로 시작하지 않고, 이미 돌고 있으면 검사 전에 멈춰요. 배포도 받거나 적용하지 않아요. 사람이 직접 누르는 검사·리뷰는 그대로 돼요.</p>
           {estop.broken && <p className="mt-1 text-sm text-bad">{estop.problem ?? "모두 멈춤 표시를 읽지 못해 멈춘 것으로 봐요."}</p>}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
             {estop.reason && <span className="min-w-0 break-words">이유: {estop.reason}</span>}
@@ -160,7 +161,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
     <section className="surface flex flex-col gap-4 p-5 sm:flex-row sm:items-end">
       <div className="min-w-0 flex-1">
         <h2 className="flex items-center gap-2 text-sm font-semibold">
-          <Power className="size-4 text-muted-foreground" aria-hidden="true" /> 비상 정지
+          <Power className="size-4 text-muted-foreground" aria-hidden="true" /> 모두 멈춤
         </h2>
         <p className="mt-1 text-sm text-pretty text-muted-foreground">누르면 이 PC 의 Orbit 이 새 자동 실행·위임(사람이 시작한 것도)·배포를 바로 멈춰요. 「다시 돌리기」를 누르면 다시 돌아요.</p>
         <Field label="멈추는 이유(선택)" htmlFor="estop-reason">
@@ -176,7 +177,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
         title={canStop ? undefined : VIEW_ONLY_REASON}
         disabledReason={VIEW_ONLY_REASON}
         confirmTitle="모두 멈출까요?"
-        confirm="새 자동 실행(검사·위임·정기 점검)과 사람이 시작한 위임을 시작하지 않아요. 이미 도는 위임은 후보 검사 전에 멈추고, 그 밖에 이미 도는 실행은 끝까지 가요. 배포도 멈춰요 - 배포 카드를 받거나 적용할 수 없어요."
+        confirm="새 자동 실행(검사·위임·정기 점검)과 사람이 시작한 위임을 시작하지 않아요. 이미 도는 위임은 검사 전에 멈추고, 그 밖에 이미 도는 실행은 끝까지 가요. 배포도 멈춰요 - 배포 카드를 받거나 적용할 수 없어요."
         confirmLabel="모두 멈춤"
         danger
         variant="destructive"
@@ -207,7 +208,7 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
   return (
     <div>
       <ListRow title={<a href={`#/projects/${enc(c.id)}`} title={`${c.name} · 저장소 ${c.repos}개 · ${c.watchBranches.join(", ")}`} className="inline-flex min-h-6 items-center hover:underline">{c.name}</a>}
-        meta={<span className="inline-flex flex-wrap items-center gap-2">{lead ? <AgentChip id={lead.id} size={20} className="min-h-6" /> : "담당 없음"}{c.currentRun ? `${runKindLabel(c.currentRun)} 도는 중${c.strikes > 0 ? ` · 연속 실패 ${c.strikes}` : ""}${cooling ? ` · ${coolText}` : ""}` : c.strikes > 0 ? `연속 실패 ${c.strikes}${cooling ? ` · ${coolText}` : ""}` : cooling ? coolText : "실행 중인 일 없음"}<span>저장소 {c.repos}개 · {c.watchBranches.length > 0 ? `${c.watchBranches.join(", ")} 지켜봄` : "지켜보는 branch 없음"}</span></span>}
+        meta={<span className="inline-flex flex-wrap items-center gap-2">{lead ? <AgentChip id={lead.id} size={20} className="min-h-6" /> : "담당 없음"}{c.currentRun ? `${runKindLabel(c.currentRun)} 도는 중${c.strikes > 0 ? ` · 연속 실패 ${c.strikes}` : ""}${cooling ? ` · ${coolText}` : ""}` : c.strikes > 0 ? `연속 실패 ${c.strikes}${cooling ? ` · ${coolText}` : ""}` : cooling ? coolText : "실행 중인 일 없음"}<span>{c.repos === 0 ? "저장소 없음 · 지켜볼 branch 없음" : `저장소 ${c.repos}개 · ${c.watchBranches.length > 0 ? `지켜보는 branch ${c.watchBranches.join(", ")}` : "지켜볼 branch 없음"}`}</span></span>}
         badges={<Tone tone={u.tone}><span aria-hidden="true">{u.sym}</span>{u.text}</Tone>}
         time={<When iso={c.lastWakeAt} />} action={<>
       {lead && c.repos > 0 ? (
@@ -243,11 +244,14 @@ function WakeRow({ w }: { w: Wake }) {
   const detail = w.status === "failed" ? w.error : null;
   const line = wakeLine(w);
   const who = wakeWho(w);
+  const reason = hideCodes(w.reason);
+  const title = reason.startsWith(`${who.work}:`) || reason === who.work ? reason : `${who.work} · ${reason}`;
+  const code = line.reasonCode ?? line.code ?? w.skipReason;
   return (
     <div>
-      <ListRow title={`${who.work} · ${hideCodes(w.reason)}`} titleText={`${who.work} · ${hideCodes(w.reason)}`} wrapTitle
-        meta={<span className="inline-flex flex-wrap items-center gap-2">{who.source}{w.projectId && <span>{dir.projectOf(w.projectId)?.name ?? "프로젝트 확인 못 함"}</span>}{w.agentId && <AgentChip id={w.agentId} size={20} className="min-h-6" />}{line.text && <span>{line.text}</span>}{w.coalesced > 0 && <span>{w.coalesced}번 합침</span>}{w.runId && <IdChip id={w.runId} max="6rem" className="min-h-6" />}</span>}
-        badges={<><StateBadge k={line.state} table={WAKE_STATE} /><CodeHint code={line.reasonCode ?? line.code ?? w.skipReason} /></>}
+      <ListRow title={title} titleText={title} wrapTitle
+        meta={<span className="inline-flex flex-wrap items-center gap-2">{who.source}{w.projectId && <span>{dir.projectOf(w.projectId)?.name ?? "프로젝트 확인 못 함"}</span>}{w.agentId && <AgentChip id={w.agentId} size={20} className="min-h-6" />}{line.text && <span title={code === "proposed" ? code : undefined}>{line.text}</span>}{w.coalesced > 0 && <span>{w.coalesced}번 합침</span>}{w.runId && <IdChip id={w.runId} max="6rem" className="min-h-6" />}</span>}
+        badges={<><StateBadge k={line.state} table={WAKE_STATE} /><CodeHint code={code === "proposed" && line.text ? null : code} /></>}
         time={<When iso={w.at} />} action={line.link ? <Button size="sm" variant="ghost" asChild><a href={line.link.href}>{line.link.text}</a></Button> : undefined} />
       {noUnattended && <p className="px-3 pb-2 text-xs break-words">{SKIP.no_isolated_executor} <NoUnattendedNext projectId={w.projectId} /></p>}
       {/* 막힘·실패는 이유와 풀러 가는 길을 접지 않는다 - 건너뜀처럼 볼 일이 적은 이유만 접는다 */}
@@ -293,7 +297,7 @@ function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
         <PowerActionButton enabled={r.enabled}
           disabled={routineWhy !== null}
           onAct={() => api("PATCH", `/api/routines/${enc(r.id)}`, { enabled: !r.enabled })}
-          confirm={!r.enabled && r.kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요. 무인 실행 조건(격리 장소·허용 카드)이 있을 때만 돌아요." : undefined}
+          confirm={!r.enabled && r.kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요. 무인 실행 조건(격리 실행 환경·허용 카드)이 있을 때만 돌아요." : undefined}
           confirmLabel="켜기"
           ok={r.enabled ? "껐어요" : "켰어요"}
           after={onChanged}
@@ -374,7 +378,7 @@ function AddRoutine({ onChanged }: { onChanged: () => void }) {
       <ActionButton
         variant="outline"
         onAct={() => post("/api/routines", { projectId, kind, schedule: schedule.trim(), ...(kind === "custom" ? { command } : {}) })}
-        confirm={kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요(보안 샌드박스 아님). 무인 실행 조건(격리 장소·허용 카드)이 있을 때만 돌아요." : undefined}
+        confirm={kind === "custom" ? "정책 명령은 저장소 코드를 내 권한으로 돌려요(보안 샌드박스 아님). 무인 실행 조건(격리 실행 환경·허용 카드)이 있을 때만 돌아요." : undefined}
         confirmLabel="추가"
         ok="정기 점검을 추가했어요"
         after={onChanged}
@@ -393,6 +397,8 @@ export function HeartbeatPage() {
   const viewer = session === null || session.person.role === "viewer";
   const q = useApi<Overview>("/api/heartbeat");
   const rq = useApi<{ routines: Routine[] }>("/api/routines");
+  const activity = useActivity();
+  const delegations = activity.connected ? activity.runs.filter(run => run.status === "running" && run.kind === "delegate").length : 0;
   const [adding, setAdding] = useState(false);
   const dir = useDir();
   const permit = usePermit();
@@ -403,21 +409,10 @@ export function HeartbeatPage() {
     rq.reload();
     bumpChange();
   };
-  const err = q.error ?? rq.error;
-  if (err)
-    return (
-      <ErrorState
-        error={err}
-        onRetry={() => {
-          q.reload();
-          rq.reload();
-        }}
-      />
-    );
-  if (!q.data || !rq.data) return <PageSkeleton />;
+  if (!q.data) return q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : <PageSkeleton />;
   const o = q.data;
   const last = o.tick.last;
-  const routines = rq.data.routines;
+  const routines = rq.data?.routines;
   return (
     <div className="space-y-7">
       <PageHeader
@@ -444,6 +439,8 @@ export function HeartbeatPage() {
           </FormActions>
         }
       />
+      {q.error && <StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>지금 하트비트 상태를 읽지 못했어요. 마지막으로 읽은 내용을 보여요.</StatusStrip>}
+      {delegations > 0 && <a href="#/" className="block text-sm text-primary hover:underline">지금 · 방금 끝난 일 → 홈 (실행 중 {delegations}건)</a>}
       {/* 모두 멈춤 중에도 「지금 한 번 살피기」는 남는다 - 틱은 돌되 자동 깨우기는 건너뛰고 사람이 직접 깨운 것만 처리한다(서버 reconcile 의 claimDue) */}
       <StatusStrip tone={o.estop.on ? "bad" : o.tick.running ? "info" : "muted"} label={o.estop.on ? "모두 멈춤" : o.tick.running ? "돌고 있음" : "쉬는 중"}
         code={o.estop.on ? "ESTOP" : null}
@@ -465,13 +462,13 @@ export function HeartbeatPage() {
         {last?.at ? <When iso={last.at} prefix="마지막 확인 " /> : "아직 확인한 적 없어요"} · {o.estop.on ? "다음 확인: 멈춤 중(새 자동 실행 없음)" : o.tick.nextAt ? <When iso={o.tick.nextAt} prefix="다음 확인 " /> : "자동 확인을 돌리지 않아요"}{o.tick.intervalSec !== null && ` · 간격 ${span(o.tick.intervalSec * 1000)}`}
       </StatusStrip>
       {o.projects.some((c) => !c.unattended.isolated && !c.unattended.allowLocal) && <Notice tone="warn">{NO_UNATTENDED_TEXT} <NoUnattendedNext projectId={null} /> · 프로젝트 줄의 「무인 실행 허용 요청」으로 요청할 수 있어요.</Notice>}
-      {o.projects.some((c) => c.unattended.isolated && c.dockerEngine !== true) && <Notice tone="warn">{session?.person.role === "owner" ? <>{ISOLATED_CHECK_TEXT} <a href="#/exec" className="inline-flex min-h-6 items-center underline">실행 환경에서 헬스 체크하기</a></> : ISOLATED_CHECK_ASK}</Notice>}
+      {o.projects.some((c) => c.unattended.isolated && c.dockerEngine !== true) && <Notice tone="warn">{session?.person.role === "owner" ? <>{ISOLATED_CHECK_TEXT} <a href="#/exec" className="inline-flex min-h-6 items-center underline">실행 환경 보기</a></> : ISOLATED_CHECK_ASK}</Notice>}
       {last?.errors && last.errors.length > 0 && (
         <Notice tone="warn" icon={<span aria-hidden="true">!</span>}>
           지난 확인에서 오류가 있었어요: {last.errors.join(" / ")}
         </Notice>
       )}
-      <Section title="누가 제어 중" description="프로젝트마다 담당 에이전트 하나가 지켜봐요. 담당이 없거나 쉬는 중이면 지켜보지 않아요.">
+      <Section title="프로젝트별 담당" description="프로젝트마다 담당 에이전트 하나가 지켜봐요. 담당이 없거나 쉬는 중이면 지켜보지 않아요.">
         {o.projects.length === 0 ? (
           <EmptyState compact title="아직 지켜볼 프로젝트가 없어요" hint="저장소를 붙이고 담당 에이전트를 두면 여기서 돌기 시작해요." action={<span className="secondary-actions contents"><NeedButtons actions={NEED_PROJECT.actions} /></span>} />
         ) : (
@@ -485,7 +482,7 @@ export function HeartbeatPage() {
       <Section
         title="정기 점검"
         id="routines"
-        description="의존성·비밀·문서는 읽기만 하고, 정책 명령은 무인 실행 조건을 따라요. 놓친 실행은 몰아서 돌리지 않아요."
+        description="정기 점검은 의존성, 비밀, 문서를 읽기만 해요. 검사 명령은 무인 실행 조건이 있을 때만 돌아요. 놓친 실행은 몰아서 돌리지 않아요."
         action={
           adding ? (
             <Button size="sm" variant="ghost" className="rounded-md" onClick={() => setAdding(false)}>
@@ -497,7 +494,8 @@ export function HeartbeatPage() {
       >
         <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">일정 시간대 안내</summary><Why why="정기 점검 일정은 UTC 기준이에요. 다음 확인 시각은 이 PC 시간대로 보여요." /></details>
         <Why id="routine-why" why={addRoutineWhy} className="px-3 pb-2" />
-        {routines.length === 0 && !adding ? (
+        {rq.error && routines && <StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={rq.reload}>다시 읽기</Button>}>정기 점검을 다시 읽지 못했어요. 마지막으로 읽은 내용을 보여요.</StatusStrip>}
+        {!routines ? (rq.error ? <ErrorState error={rq.error} onRetry={rq.reload} /> : <PageSkeleton />) : routines.length === 0 && !adding ? (
           <EmptyState compact title="정기 점검이 없어요" hint="매주 의존성·비밀·문서를 살펴보게 해 보세요." action={<Button size="sm" variant="outline" className="rounded-md" disabled={addRoutineWhy !== null} aria-describedby={addRoutineWhy ? "routine-why" : undefined} onClick={() => { setAdding(true); setTimeout(() => jumpToForm("routines"), 0); }}><CalendarClock /> 점검 추가</Button>} />
         ) : (
           <ListGroup>

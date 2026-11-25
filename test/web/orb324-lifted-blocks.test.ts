@@ -18,7 +18,7 @@ import { liftSteps, nextSteps } from "../../ui/src/lib/plain.ts";
 import { ESTOP_REASON_PAST, ESTOP_RUN_PAST, runLine, runSteps } from "../../ui/src/lib/run-text.ts";
 import { TEST_ESTOP_LIFTED, heldReasonView } from "../../ui/src/lib/skill-draft.ts";
 import { cleanup, clock, memApp } from "./helpers.ts";
-import { att, home, textOf } from "./home-render.ts";
+import { att, home, queueLinks, textOf } from "./home-render.ts";
 
 after(cleanup);
 
@@ -115,10 +115,13 @@ test("ORB-324 ① 홈 피드: 알림 칸과 겹친 '내 차례' 줄은 알림 id
     { ...att("blocked", href, "중복되는 알림"), notificationId: note.id, why: "서버가 채운 이유" },
     { ...att("blocked", href, "같은 주소의 별도 알림"), notificationId: "other-note" },
   ];
-  const rows = home({ dir: { attention: { items, summary: { running: 0 } } }, notes: [note] })
-    .filter((n) => n.type === "ListRow" && n.props.href === href);
-  assert.deepEqual(rows.map((n) => n.props.title).sort(), ["같은 주소의 별도 알림", "표시할 알림"]);
-  assert.doesNotMatch(textOf(rows.find((n) => n.props.title === note.title)?.props.meta), /observe\.cleanup/);
+  const page = home({ dir: { attention: { items, summary: { running: 0 } } }, notes: [note] });
+  const queue = page.filter((n) => n.type === "span" && n.props.className === "d-title");
+  assert.deepEqual(queue.map(textOf), ["같은 주소의 별도 알림"]);
+  assert.deepEqual(queueLinks(page).map((n) => n.props.href), [href]);
+  const news = page.filter((n) => n.type === "ListRow" && n.props.href === href);
+  assert.deepEqual(news.map((n) => n.props.title), ["표시할 알림"]);
+  assert.doesNotMatch(textOf(news[0]!.props.meta), /observe\.cleanup/);
 });
 
 test("ORB-324 ③ 스킬 시험 칸: 모두 멈춤으로 막힌 지난 시험이 지금 풀렸으면 지난 일로 말하고 '풀러 가기'를 없앤다 - 지금 켜져 있거나 모르면 예전처럼", () => {
@@ -242,13 +245,13 @@ test("ORB-324 댓글 1 풀린 모두 멈춤: 대화 띠·실행 줄은 그때 �
   // 맡기기 입장 거절(Codex d1): 결과 'admission:ESTOP' · 이유는 코드 없는 문장 — 요약은 그대로, 이유만 그때 일로
   const adm = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요", error: "모두 멈춤(ESTOP) 중이에요 - 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요", refs: {} };
   const admPast = runLine(adm, false);
-  assert.equal(admPast.text, "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요");
+  assert.equal(admPast.text, "시작 전 확인에서 멈췄어요. 이슈는 할 일로 남아요.");
   assert.equal(admPast.reason, ESTOP_REASON_PAST);
   assert.doesNotMatch(runLine(adm, true).reason ?? "", /그때/);
   // 후보를 만든 뒤 검사 직전 멈춤(Codex d1): '후보 브랜치는 남아 있어요' 요약을 지우지 않는다
   const cand = { kind: "delegate", status: "held", outcome: "admission:ESTOP", summary: "검사 직전 사전 검사(모두 멈춤·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 - 후보 브랜치는 남아 있어요", error: "ESTOP: 모두 멈춤(ESTOP) 중이에요 - 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요", refs: {} };
   const candPast = runLine(cand, false);
-  assert.match(candPast.text, /후보 브랜치는 남아 있어요/);
+  assert.match(candPast.text, /변경을 담은 branch는 남아 있어요/);
   assert.equal(candPast.reason, ESTOP_REASON_PAST);
   assert.equal(candPast.reasonCode, null);
 

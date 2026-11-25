@@ -71,7 +71,7 @@ test("무인 실행 조건: 허용 카드가 없으면 자동 감시·위임·�
   assert.deepEqual(unattendedOf(w.app, w.project.id).ok, false);
 });
 
-test("reject: 접수만 된(적용 안 된) 무인 허용 카드로는 자동 감시를 열지 않는다 - 적용하면 열린다", () => {
+test("reject: 접수만 된(적용 안 된) 이 PC 무인 실행 허용 카드로는 자동 감시를 열지 않는다 - 적용하면 열린다", () => {
   const w = world();
   const id = unattendedCard(w, false);
   const a = admit(w.app, req(w.project.id, "auto"));
@@ -96,11 +96,11 @@ test("무인 실행 조건: 격리 실행 환경(exec_locations.isolated)가 붙
   assert.equal(admit(w.app, req(w.project.id, "auto")).ok, false, "isolated 칸 없는 표를 격리로 봤다");
 });
 
-test("reject: 실행 환경 이름이 모호하면 격리로 보지 않는다 - 기본값 local 은 같은 이름의 격리 장소가 있어도 격리 아님, id·name 이 여러 줄에 걸리면 모두 격리여야 함", () => {
+test("reject: 실행 환경 이름이 모호하면 격리로 보지 않는다 - 기본값 local 은 같은 이름의 격리 실행 환경이 있어도 격리 아님, id·name 이 여러 줄에 걸리면 모두 격리여야 함", () => {
   const w = world();
   w.app.db.exec("CREATE TABLE exec_locations (id TEXT PRIMARY KEY, kind TEXT, name TEXT, isolated INTEGER)");
   w.app.db.prepare("INSERT INTO exec_locations VALUES ('loc-1', 'docker', 'local', 1)").run();
-  assert.equal(admit(w.app, req(w.project.id, "auto")).ok, false, "기본값 local 을 이름이 local 인 격리 장소로 봤다");
+  assert.equal(admit(w.app, req(w.project.id, "auto")).ok, false, "기본값 local 을 이름이 local 인 격리 실행 환경으로 봤다");
   // 'box' 는 격리 줄의 이름이자 비격리 줄의 id 다 — 아무 줄 하나로 열지 않는다.
   w.app.db.prepare("INSERT INTO exec_locations VALUES ('loc-2', 'docker', 'box', 1), ('box', 'ssh', 'other', 0)").run();
   w.app.db.prepare("UPDATE projects SET exec_location = 'box' WHERE id = ?").run(w.project.id);
@@ -109,7 +109,7 @@ test("reject: 실행 환경 이름이 모호하면 격리로 보지 않는다 - 
   assert.deepEqual(admit(w.app, req(w.project.id, "auto")), { ok: true }, "모호함이 풀렸는데 격리로 보지 않는다");
 });
 
-test("reject: 보관한 프로젝트는 격리 장소·적용된 허용 카드가 있어도 무인 실행을 하지 않는다(남은 wake·재시도 포함)", () => {
+test("reject: 보관한 프로젝트는 격리 실행 환경·적용된 허용 카드가 있어도 무인 실행을 하지 않는다(남은 wake·재시도 포함)", () => {
   const w = world();
   unattendedCard(w);
   assert.deepEqual(admit(w.app, req(w.project.id, "auto")), { ok: true });
@@ -133,22 +133,22 @@ test("reject: 가리키는 곳이 없는(깨진) ESTOP 링크도 멈춤으로 �
   assert.equal(admit(w.app, req(w.project.id, "auto")).ok, false);
 });
 
-test("reject: 격리 실행 환경(docker)는 검사만 감싼다 - 무인 위임은 모델도 격리 장소에서 돌 때만, 정책 명령 루틴은 늘 무인 로컬 실행 허용 카드가 있어야 한다(4단 통합)", () => {
+test("reject: 격리 실행 환경(docker)은 검사만 감싼다 - 무인 위임은 모델도 격리 실행 환경에서 돌 때만, 정책 명령 루틴은 늘 이 PC 무인 실행 허용 카드가 있어야 한다(4단 통합)", () => {
   const w = world();
   w.app.db.exec("CREATE TABLE exec_locations (id TEXT PRIMARY KEY, kind TEXT, name TEXT, config TEXT, isolated INTEGER)");
   w.app.db.prepare("INSERT INTO exec_locations VALUES ('loc-1', 'docker', 'box', '{}', 1)").run();
   w.app.db.prepare("UPDATE projects SET exec_location = 'box' WHERE id = ?").run(w.project.id);
   const as = (kind: "watch" | "delegate" | "routine", brain: string | null) => admit(w.app, { ...req(w.project.id, "auto", kind), brain });
-  assert.deepEqual(as("watch", null), { ok: true }, "격리 장소에서 자동 검사가 막혔다");
+  assert.deepEqual(as("watch", null), { ok: true }, "격리 실행 환경에서 자동 검사가 막혔다");
   saveBrain(w.app, { name: "boxed", kind: "fake", location: "box" }, "test");
   saveBrain(w.app, { name: "here", kind: "fake" }, "test");
   for (const brain of ["here", null, "no-such-brain"]) {
     const a = as("delegate", brain);
     assert.equal(a.ok === false && a.code, "no_isolated_executor", `모델(${brain})가 이 PC 에서 도는데 무인 위임이 열렸다`);
   }
-  assert.deepEqual(as("delegate", "boxed"), { ok: true }, "모델도 격리 장소인데 무인 위임이 막혔다");
+  assert.deepEqual(as("delegate", "boxed"), { ok: true }, "모델도 격리 실행 환경인데 무인 위임이 막혔다");
   const rt = as("routine", null);
-  assert.equal(rt.ok === false && rt.code, "no_isolated_executor", "격리 장소만으로 정책 명령 루틴이 이 PC 에서 열렸다");
+  assert.equal(rt.ok === false && rt.code, "no_isolated_executor", "격리 실행 환경만으로 정책 명령 루틴이 이 PC 에서 열렸다");
   assert.deepEqual(admit(w.app, { ...req(w.project.id, "human", "delegate"), brain: "here" }), { ok: true }, "사람이 누른 위임까지 막았다");
   unattendedCard(w);
   assert.deepEqual(as("delegate", "here"), { ok: true }, "허용 카드를 적용했는데 위임이 막혔다");
@@ -173,7 +173,9 @@ test("ORB-145 ESTOP: 사람 위임 입장(stage start)·검사 직전(stage chec
   for (const [stage, card] of [[undefined, undefined], ["start", true], ["start", false], ["check", true], ["check", false]] as const) {
     const a = admit(w.app, human(w.project.id, stage, card));
     assert.equal(a.ok === false && a.code, "ESTOP", `사람 위임(${stage}/${card})이 ESTOP 을 지나갔다`);
-    assert.match(a.ok === false ? a.reason : "", /사람이 시작한 위임도/); // ORB-291·ORB-340: 보이는 말은 '위임'(옛 '맡기기' 아님)
+    const expected = stage === "check" ? /^모두 멈춤 중이에요\./ : /^모두 멈춤 중이라 위임을 시작하지 않았어요\./;
+    assert.match(a.ok === false ? a.reason : "", expected);
+    assert.match(a.ok === false ? a.reason : "", /하트비트에서 상태를 확인해 주세요\./);
     assert.doesNotMatch(a.ok === false ? a.reason : "", /맡기기/);
   }
   // 자동 일의 이유 문구는 그대로다.
@@ -210,7 +212,7 @@ test("ORB-145 무인 조건: 착수 카드 위임의 검사 단계는 격리도 
   for (const brain of [null, "here"]) {
     const a = admit(w.app, human(w.project.id, "check", true, brain));
     assert.equal(a.ok === false && a.code, "no_isolated_executor", `착수 카드 위임이 무인 조건 없이 후보 검사로 갔다(모델 ${brain})`);
-    assert.match(a.ok === false ? a.reason : "", /격리 실행 환경도/);
+    assert.match(a.ok === false ? a.reason : "", /무인 실행 조건이 없어요/); // ORB-432 F4: 무인 실행 조건 한 문장 + 다음 행동
   }
   const none = admit(w.app, human(null, "check", true));
   assert.equal(none.ok === false && none.code, "no_isolated_executor", "프로젝트 없는 착수 카드 검사가 열렸다");
@@ -233,7 +235,7 @@ test("ORB-145 무인 조건: 착수 카드 위임의 입장(stage start)·직접
   }
 });
 
-test("ORB-145 무인 조건: 적용된 허용 카드 또는 격리 장소(모델은 local)면 착수 카드 검사 단계가 열린다 - 접수만 된 카드·보관 프로젝트는 막힘", () => {
+test("ORB-145 무인 조건: 적용된 허용 카드 또는 격리 실행 환경(모델은 local)면 착수 카드 검사 단계가 열린다 - 접수만 된 카드·보관 프로젝트는 막힘", () => {
   // 허용 카드: 접수만 → 막힘, 적용 → 열림.
   const w = world();
   const id = unattendedCard(w, false);
@@ -251,11 +253,11 @@ test("ORB-145 무인 조건: 적용된 허용 카드 또는 격리 장소(모델
   v.app.db.prepare("INSERT INTO exec_locations VALUES ('loc-1', 'docker', 'box', '{}', 1)").run();
   v.app.db.prepare("UPDATE projects SET exec_location = 'box' WHERE id = ?").run(v.project.id);
   saveBrain(v.app, { name: "here", kind: "fake" }, "test");
-  assert.deepEqual(admit(v.app, human(v.project.id, "check", true, "here")), { ok: true }, "격리 장소인데 모델이 local 이라고 착수 카드 검사를 막았다");
+  assert.deepEqual(admit(v.app, human(v.project.id, "check", true, "here")), { ok: true }, "격리 실행 환경인데 모델이 local 이라고 착수 카드 검사를 막았다");
   // 같은 조건의 자동 위임은 두뇌도 격리여야 한다(기존 규칙 그대로).
   const auto = admit(v.app, { ...req(v.project.id, "auto", "delegate"), brain: "here", stage: "check" });
   assert.equal(auto.ok === false && auto.code, "no_isolated_executor", "자동 위임의 모델 격리 요구가 사라졌다");
   updateProject(v.app, v.project.id, { archived: true }, "test");
   const va = admit(v.app, human(v.project.id, "check", true, "here"));
-  assert.equal(va.ok === false && va.code, "no_isolated_executor", "보관 프로젝트의 격리 장소로 착수 카드 검사가 열렸다");
+  assert.equal(va.ok === false && va.code, "no_isolated_executor", "보관 프로젝트의 격리 실행 환경으로 착수 카드 검사가 열렸다");
 });

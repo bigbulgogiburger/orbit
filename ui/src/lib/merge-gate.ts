@@ -210,12 +210,23 @@ const REFUSAL_TEXT: Record<string, string> = {
   MERGE_RESULT_UNKNOWN: "merge 뒤 branch 상태를 확인하지 못했어요 - 판정을 다시 읽었어요. 터미널에서 'git log' 와 작업 폴더를 확인해 주세요",
 };
 
+/** 같은 서버 이유라도 지금 할 수 있는 행동에 맞춰 화면에서만 바꿔 보여요. */
+export function gateReasonText({ code, text, fix }: MergeGate["explain"][number], openCardReady = false): string {
+  if (openCardReady && code === "STALE" && fix === "card" && text === "이 변경 카드의 승인이 그 뒤 새 카드 버전이나 정책 변경으로 효력을 잃었어요 - 결정 카드에서 새 카드를 받아 다시 정해 주세요") {
+    return "앞선 승인은 효력을 잃었어요. 새 카드가 열려 있으니 아래에서 다시 정해 주세요.";
+  }
+  if (code === "REQUIRED_FINDING_OPEN" && text === "열린 필수 지적이 있어요 - '고쳤음' 또는 '수용'으로 처리하세요") {
+    return "열린 필수 지적이 있어요. ‘고쳤음’이나 ‘수용’으로 처리해 주세요.";
+  }
+  return text;
+}
+
 /** 서버 거절 글 → 한국어 이유. 앞의 코드 접두(GATE_CHANGED: …)는 사람에게 보이지 않는다. 모르는 거절은 서버 글 그대로 + 다시 읽었다는 말. */
 export function refusalText(message: string): string {
   const m = /^([A-Z][A-Z_]+): /.exec(message);
   if (m !== null && REFUSAL_TEXT[m[1]!] !== undefined) return REFUSAL_TEXT[m[1]!]!;
   // ORB-260 전·후 서버 글 둘 다
-  if (message.startsWith("머지 게이트가 보류다") || message.startsWith("머지 게이트가 보류예요")) return "머지 게이트가 보류예요 - 합치지 않았어요. 판정을 다시 읽었어요";
+  if (/^머지 게이트가 보류(?:다|예요)/.test(message)) return "merge 게이트가 보류예요. 합치지 않았어요. 판정을 다시 읽었어요.";
   return `${m === null ? message : message.slice(m[0].length)} - 판정을 다시 읽었어요`;
 }
 

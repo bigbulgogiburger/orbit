@@ -7,7 +7,7 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { fieldName, invalidWhy } from "../../ui/src/lib/form-why.ts";
 import { waitsOn } from "../../ui/src/lib/pickup.ts";
-import { reviewBadge } from "../../ui/src/lib/run-text.ts";
+import { runBadge } from "../../ui/src/lib/run-text.ts";
 import { START_MODE } from "../../ui/src/lib/setup.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
@@ -102,33 +102,33 @@ test("이슈 대화: 예시를 누르면 초점이 첫 말 칸으로 가고(단�
   assert.match(chat, /onClick=\{\(\) => \{ setText\(ex\); document\.getElementById\(firstId\)\?\.focus\(\); \}\}/);
   assert.match(chat, /<Textarea \{\.\.\.fieldAria\(firstId\)\}/, "초점을 옮길 칸의 id 가 firstId 가 아니다");
   assert.doesNotMatch(chat, /onClick=\{\(\) => \{ setText\(ex\);[^}]*(send|start|post)\(/, "예시를 누르는 것만으로 보내면 안 된다");
-  assert.match(chat, /<Section title=\{titled \? "Grilling으로 정리" : undefined\} description=\{titled \? WORK_CHAT_NOTE : undefined\}>/);
+  assert.match(chat, /<Section title=\{titled \? "질문으로 이슈 다듬기" : undefined\} description=\{titled \? WORK_CHAT_NOTE : undefined\}>/);
   assert.match(chat, /\{!titled && <p className="[^"]*">\{WORK_CHAT_NOTE\}<\/p>\}/, "제목을 숨길 때 설명까지 사라진다");
   const work = ui("pages/work.tsx");
-  assert.match(work, /<summary className="[^"]*">Grilling으로 정리<\/summary><div className="mt-3"><ExistingWorkChat titled=\{false\} /);
+  assert.match(work, /<summary className="[^"]*">질문으로 이슈 다듬기<\/summary><div className="mt-3"><ExistingWorkChat titled=\{false\} /);
   // 이슈 상세의 말: 가져갈 쪽과 이슈의 담당을 섞지 않는다 · 통용어는 그대로 · 역할 원값은 표의 말로
   assert.match(work, /가져갈 에이전트: <AgentChip id=\{pickup\.by\}/);
   assert.match(work, /\["버전", <span className="tnum">v\{w\.version\}<\/span>\]/);
   assert.doesNotMatch(work, /고친 판/);
-  assert.match(work, /\{a\.name\} · \{ROLE\[a\.role\] \?\? a\.role\}<\/NativeSelectOption>/);
+  assert.match(work, /\{a\.name\} · \{roleName\(a\.role\)\}<\/NativeSelectOption>/); // ORB-432: 같은 ROLE 표를 roleName 한 곳에서
 });
 
 test("홈: 없는 곳을 가리키지 않고, 끝난 AI 리뷰를 초록 '성공'으로 그리지 않는다", () => {
   const home = ui("pages/home.tsx");
   assert.match(home, /const where = hiddenWhere\(hidden, showNews && filter !== "run"\);/, "Run 기록 거르기에서는 알림 줄이 아래에 없다");
-  assert.match(home, /if \(item\.run\) return <StateBadge k=\{reviewBadge\(item\.run, runLine\(item\.run\)\.text\) \?\? item\.run\.status\} \/>;/);
-  assert.match(home, /r\.status === "succeeded" \? \(reviewBadge\(r, line\.text\) === null \? "ok" : "info"\)/);
+  assert.match(home, /const runState = runBadge\(r, line\.text\);/);
+  assert.match(home, /if \(item\.runState\) return <StateBadge k=\{item\.runState\} \/>;/);
   // '지적 없음'은 승인이 아니다 - 끝난 리뷰는 리뷰 결과 표지로
-  assert.equal(reviewBadge({ kind: "review", status: "succeeded", outcome: "NO_FINDINGS" }, ""), "NO_FINDINGS");
-  assert.equal(reviewBadge({ kind: "review", status: "succeeded", outcome: null }, "뜻 모를 답"), "UNKNOWN", "모르는 리뷰 결과는 성공이 아니다");
-  assert.equal(reviewBadge({ kind: "delegate", status: "succeeded", outcome: null }, ""), null);
+  assert.equal(runBadge({ kind: "review", status: "succeeded", outcome: "NO_FINDINGS" }, ""), "NO_FINDINGS");
+  assert.equal(runBadge({ kind: "review", status: "succeeded", outcome: null }, "뜻 모를 답"), "UNKNOWN", "모르는 리뷰 결과는 성공이 아니다");
+  assert.equal(runBadge({ kind: "delegate", status: "succeeded", outcome: null }, ""), "succeeded");
   // 결정·막힘 줄은 왜 지금인지가 한 줄에서 잘리지 않는다
   assert.match(home, /<span className=\{wrap \? "line-clamp-2 break-words" : "block truncate"\} title=\{metaText\}>/);
 });
 
 test("하트비트: 풍선말(title)로만 있던 사실을 줄에 쓰고, 막힘·실패의 이유와 풀 길은 접지 않는다", () => {
   const h = ui("pages/heartbeat.tsx");
-  assert.match(h, /<span>저장소 \{c\.repos\}개 · \{c\.watchBranches\.length > 0 \? `\$\{c\.watchBranches\.join\(", "\)\} 지켜봄` : "지켜보는 branch 없음"\}<\/span>/);
+  assert.ok(h.includes('<span>{c.repos === 0 ? "저장소 없음 · 지켜볼 branch 없음" : `저장소 ${c.repos}개 · ${c.watchBranches.length > 0 ? `지켜보는 branch ${c.watchBranches.join(", ")}` : "지켜볼 branch 없음"}`}</span>'));
   assert.match(h, /도는 중\$\{c\.strikes > 0 \? ` · 연속 실패 \$\{c\.strikes\}` : ""\}/, "실행 중에는 연속 실패가 보이지 않는다");
   assert.match(h, /\$\{absTime\(c\.cooldownUntil!\)\}까지 쉬는 중/);
   assert.match(h, /\(w\.status === "failed" \|\| line\.state === "held" \|\| line\.steps\.length > 0\n\s*\? <div className="px-3 pb-2 text-xs">/);
@@ -140,7 +140,7 @@ test("하트비트: 풍선말(title)로만 있던 사실을 줄에 쓰고, 막�
 
 test("배포 칸·승인 화면·목표: 줄이면서 빠진 사실과 가리킬 곳", () => {
   const deploy = ui("components/deploy.tsx");
-  assert.match(deploy, /\},\[q\.data!==undefined,projectId,deployRoute,dir\.ready\]\);/, "프로젝트 목록이 늦게 읽히면 양식 자리를 다시 열지 않는다");
+  assert.match(deploy, /\},\[q\.data!==undefined,projectId,deployRoute,dir\.ready,linkReady,waitingForLink\]\);/, "프로젝트 목록이 늦게 읽혀 도착했고 대상도 준비되면 양식 자리를 다시 연다");
   assert.match(ui("pages/goals.tsx"), /aria-expanded=\{open\} aria-controls=\{open \? detailId : undefined\}/);
   assert.match(ui("pages/goals.tsx"), /\{open && <div id=\{detailId\}/);
   // 보이는 칸 이름(Field label)과 다른 aria-label 을 두지 않는다 - 이름이 둘이면 화면 낭독기와 눈이 다른 이름을 듣는다
@@ -165,9 +165,9 @@ test("색 띠(Notice) 안의 글 링크는 띠의 글색 + 밑줄이다 - 브랜
 
 test("실행 환경·모델·메모리: 한 줄로 줄이면서 사실을 빠뜨리지 않는다", () => {
   const exec = ui("pages/exec.tsx");
-  assert.match(exec, /hint: "검사는 늘 네트워크 없음\. claude·codex 같은 클라우드 모델은 bridge 여야 모델 API 에 닿아요\."/);
+  assert.match(ui("pages/exec-add.tsx"), /hint: "모델이 클라우드 API를 쓰면 bridge를 골라 주세요\. 검사는 늘 네트워크 없이 돌아요\."/);
   // 목록 줄 안의 칸 이름은 화면 낭독기에만 - 줄마다 같은 이름이 줄 위로 삐져나오지 않는다. 이름 자체는 남는다(aria-label 도 그대로)
-  assert.match(exec, /<Field label="바꿀 장소" htmlFor=\{`project-location-\$\{p\.id\}`\} className="\[&>label\]:sr-only">/);
+  assert.match(exec, /<Field label="바꿀 실행 환경" htmlFor=\{`project-location-\$\{p\.id\}`\} className="\[&>label\]:sr-only">/);
   assert.match(exec, /aria-label=\{`실행 환경 - \$\{p\.name\}`\}/);
   const dialog = ui("components/brain-dialog.tsx");
   assert.match(dialog, /help="Orbit 을 띄운 터미널의 이 변수를 이 모델에게만 넘겨요\. 값은 저장하지 않아요\."/);

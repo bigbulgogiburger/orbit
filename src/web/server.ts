@@ -10,11 +10,12 @@ import { type IncomingMessage, type Server, type ServerResponse, createServer } 
 import { extname, join, normalize, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
+import { ACTIVITY_TOPIC } from "../core/activity-types.ts";
 import type { App } from "../core/app.ts";
 import { CSRF_HEADER, LOGIN_PATH, LOGIN_TOKEN_PARAM, SESSION_COOKIE_PREFIX, maskOrbitAuth, registerSessionSecrets } from "../core/auth-secrets.ts";
 import { drain, runForApp, shuttingDown } from "../core/drain.ts";
 import { HTTP_OF, OrbitError } from "../core/errors.ts";
-import { getPerson } from "../org/projects.ts";
+import { getPerson, myRolesOf } from "../org/projects.ts";
 import { type Session, Sessions, consumeLoginToken, sameSecret } from "./auth.ts";
 import { type Method, match } from "./router.ts";
 
@@ -301,7 +302,7 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
     res.setHeader("X-Orbit-Person", encodeURIComponent(session.personId));
 
     if (url.pathname === "/api/events" && method === "GET") {
-      const stop = streamEvents(app, req, res);
+      const stop = streamEvents(app, req, res, session.personId, () => sessions.isLive(session.sid));
       streams.add(stop);
       res.once("close", () => streams.delete(stop));
       return;
@@ -339,7 +340,9 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
         const live = sessions.get(session.sid);
         if (!live || live.personId !== session.personId) throw new OrbitError("FORBIDDEN", "웹 세션이 만료됐어요");
       };
-      const out = await m.handler({ app, params: m.params, query: url.searchParams, body, person, session, assertSessionLive, actor: `person:${person.id}` });
+      // 응답 소켓이 닫혔으면 받을 쪽이 없다(F5) - 끊긴 요청은 res.destroyed 가 참이 된다. 길이 쓸 때만 본다.
+      const clientGone = (): boolean => res.destroyed;
+      const out = await m.handler({ app, params: m.params, query: url.searchParams, body, person, session, assertSessionLive, actor: `person:${person.id}`, clientGone });
       sendJson(res, 200, out ?? { ok: true });
     } catch (e) {
       if (e instanceof OrbitError) return sendJson(res, HTTP_OF[e.code], { error: { code: e.code, message: e.message, detail: e.detail } });
@@ -405,7 +408,7 @@ export function startWeb(app: App, o: { port?: number; host?: string; webDir?: s
 }
 
 /** SSE — events 표를 seq 순서로 흘린다. Last-Event-ID 가 있으면 그 다음부터(놓친 것 다시). 1초마다 다른 프로세스의 기록도 읽는다. */
-function streamEvents(app: App, req: IncomingMessage, res: ServerResponse): () => void {
+function streamEvents(app: App, req: IncomingMessage, res: ServerResponse, personId: string, sessionLive: () => boolean): () => void {
   res.writeHead(200, { "Content-Type": "text/event-stream; charset=utf-8", "Cache-Control": "no-store", Connection: "keep-alive" });
   res.write("retry: 3000\n\n");
   const last = Number(req.headers["last-event-id"] ?? NaN);
@@ -428,8 +431,18 @@ function streamEvents(app: App, req: IncomingMessage, res: ServerResponse): () =
   const flush = (): void => {
     if (stopped) return;
     try {
+      // Existing topics keep their current scope. Check the activity scope anew on delivery and replay.
+      let scope: { owner: boolean; roles: Record<string, string> } | undefined;
       for (const e of app.bus.since(seq, 200)) {
         seq = e.seq;
+        if (e.topic === ACTIVITY_TOPIC) {
+          if (scope === undefined) {
+            if (!sessionLive()) { stop(); return; }
+            const owner = getPerson(app, personId).role === "owner";
+            scope = { owner, roles: owner ? {} : myRolesOf(app, personId) };
+          }
+          if (!scope.owner && (e.projectId === undefined || !Object.hasOwn(scope.roles, e.projectId))) continue;
+        }
         res.write(`id: ${e.seq}\nevent: change\ndata: ${JSON.stringify({ topic: e.topic, id: e.id ?? null, projectId: e.projectId ?? null })}\n\n`);
       }
     } catch {

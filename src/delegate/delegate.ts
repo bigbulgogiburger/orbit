@@ -14,7 +14,7 @@ import { all, migrate, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { cleanupWork, runForApp, shutdownSignal, shuttingDown, trackBackground } from "../core/drain.ts";
 import { admit, checkWrapperFor, contextFor, externalHeadOf, registerPending, registerTickTask } from "../core/hooks.ts";
-import { notify } from "../notify/notify.ts";
+import { notify, splitReason } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { getProject } from "../org/projects.ts";
 import { type Run, type RunRefs, type RunStatus, endRun, getRun, releaseEndedCheckouts, startRun, touchRun } from "../org/runs.ts";
@@ -170,14 +170,9 @@ function outcomeOf(app: App, runId: string): DelegateOutcome {
   return { runId: r.id, status: r.status, outcome: r.outcome ?? "", hold: r.status === "succeeded" ? null : (r.error ?? r.outcome), workStatus: ws, refs: r.refs };
 }
 
-/** 알림 본문의 검사 상태는 사람 말로(ORB-326 7 — 홈 피드 '검사 PASS'). 실행 요약 원문(refs·화면 번역이 읽는 것)은 그대로 둔다. 모르는 코드는 그대로. */
-const CHECK_WORD: Readonly<Record<string, string>> = { PASS: "통과", FAILED: "실패", HOLD: "보류", UNVERIFIED: "미검증", NOT_RUN: "미실행", STALE: "오래됨", UNKNOWN: "알 수 없음" };
-export const noticeSummary = (summary: string): string =>
-  summary.replace(/ · 검사 ([A-Z_]+)/, (all, code: string) => (Object.hasOwn(CHECK_WORD, code) ? ` · 검사 ${CHECK_WORD[code]}` : all)); // GUARD:orb326-notice-check-word
-
-function tell(app: App, w: WorkItem, runId: string, severity: "info" | "warn", title: string, body: string): void {
+function tell(app: App, w: WorkItem, runId: string, severity: "info" | "warn", title: string, body: string, code?: string | null): void {
   try {
-    notify(app, { projectId: w.projectId, kind: severity === "info" ? "delegate.ready" : "delegate.held", severity, title: clean(title, 200), body: clean(body, 2000), ref: `#/work/${w.id}`, dedupeKey: `delegate:${runId}` });
+    notify(app, { projectId: w.projectId, kind: severity === "info" ? "delegate.ready" : "delegate.held", severity, title: clean(title, 200), body: clean(body, 2000), code, ref: `#/work/${w.id}`, dedupeKey: `delegate:${runId}` });
   } catch {
     /* 알림 실패가 run 결과를 바꾸지 않는다 */
   }
@@ -203,7 +198,7 @@ export async function beginDelegate(app: App, i: DelegateInput): Promise<Started
   if (await resolveCommitAsync(repo.path, base) !== base) throw new OrbitError("HOLD", "base 커밋을 저장소에서 찾지 못했어요");
   // 사람이 받은 바깥 변경(PR·MR, ORB-5)의 코드 위에서는 위임하지 않는다 — 두뇌가 그 코드를 작업공간에서 돌릴 수 있고, 후보 검사도 그 코드를 돌린다.
   const ext = await externalHeadOf(app, { repoRoot: repo.root, commit: base, tree: await treeOfAsync(repo.path, base) }); // GUARD:orb79-external-await
-  if (ext !== null) throw new OrbitError("HOLD", `base 가 바깥 변경 ${ext.display} 의 코드예요 - 위임은 바깥 코드 위에서 돌지 않아요(머지됐으면 그 바깥 변경을 '다시 읽기' 하세요)`);
+  if (ext !== null) throw new OrbitError("HOLD", `시작 커밋에 바깥 변경 ${ext.display}의 코드가 있어 위임하지 않았어요. 이미 merge했다면 그 변경의 「다시 읽기」를 눌러 주세요.`);
   const work = maskWorkText(app, w0);
   const branch = `orbit/${w0.id}`;
   // 착수 카드로 시작한 위임인가 — 카드 id 하나가 원천이다(검사 직전 무인 실행 조건을 본다, ORB-145).
@@ -224,7 +219,7 @@ export async function beginDelegate(app: App, i: DelegateInput): Promise<Started
     const refs: RunRefs = { repoRoot: repo.root, base, branch, trigger: i.trigger, notSandbox: true, ...(i.approvalId ? { approvalId: i.approvalId } : {}), ...(i.trigger === "auto" && i.wakeId ? { wakeId: i.wakeId } : {}) };
     const run = startRun(app, { kind: "delegate", agentId: agent.id, projectId: w.projectId, workItemId: w.id, brain: agent.brain, refs });
     if (!adm.ok) {
-      endRun(app, run.id, { status: "held", outcome: `admission:${adm.code}`, error: clean(adm.reason), summary: "사전 검사에서 막혔어요 - 이슈는 할 일로 남아요" });
+      endRun(app, run.id, { status: "held", outcome: `admission:${adm.code}`, error: clean(adm.reason), summary: "시작 전 확인에서 멈췄어요. 이슈는 할 일로 남아요." });
       return { run, hold: `${adm.code}: ${adm.reason}` };
     }
     if (checkoutWork(app, w.id, run.id, agent.id) === null) throw new OrbitError("CONFLICT", "이미 누가 집었어요");
@@ -234,7 +229,8 @@ export async function beginDelegate(app: App, i: DelegateInput): Promise<Started
   });
   if (started.hold !== null) {
     // 알림 글에는 코드(BUDGET_HARD·no_isolated_executor: …)를 빼고 이유만 — 코드는 알림의 code 칸으로 따로(notify 의 splitReason, ORB-291)
-    tell(app, work, started.run.id, "warn", `위임 보류: ${work.title}`, `사전 검사에서 막혔어요 - ${started.hold}`);
+    const { body, code } = splitReason(started.hold);
+    tell(app, work, started.run.id, "warn", `위임 보류: ${work.title}`, `시작 전 확인에서 멈췄어요. ${body}`, code);
     return { runId: started.run.id, status: "held", hold: started.hold, done: Promise.resolve(outcomeOf(app, started.run.id)) };
   }
   const ctrl = new AbortController();
@@ -290,6 +286,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
   let br: BrainRun | null = null;
   // 이 run 안에서 부른 리뷰 에이전트의 사용량 — 위임 run 의 원장 줄에 두뇌 사용량과 함께 센다(모르면 전체가 모름).
   let rvSpend: ReviewSpend | null = null;
+  let reviewText = "AI 리뷰 기록이 없어요.";
   let wt: string | null = null;
   let cleanupNeeded = false;
   let checkHold: { code: string; reason: string } | undefined;
@@ -316,13 +313,16 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       sessionKey: br?.sessionKey ?? null,
       refs: { ...refs, stage: "done", retryable: status === "held" && workTo === "todo" && (TEMPORARY.has(br?.outcome ?? "") || outcome === "brain-missing" || outcome === "brain-unavailable" || outcome === "worktree-failed"), ...(br === null ? {} : { brainOutcome: br.outcome, usageComplete: br.usageComplete && spent.usage !== null }) },
     });
-    if (status === "succeeded") tell(app, w, c.runId, "info", `후보가 준비됐어요: ${w.title}`, `${noticeSummary(o.summary)}. 결정 카드에서 검사·리뷰를 보고 정해 주세요.`);
-    else tell(app, w, c.runId, "warn", `위임 ${status === "cancelled" ? "멈춤" : "보류"}: ${w.title}`, `${o.summary}${o.error === undefined ? "" : ` - ${o.error}`}`);
+    if (status === "succeeded") tell(app, w, c.runId, "info", `변경이 준비됐어요: ${w.title}`, o.summary);
+    else {
+      const { body, code } = splitReason(o.error ?? "");
+      tell(app, w, c.runId, "warn", `위임 ${status === "cancelled" ? "멈춤" : "보류"}: ${w.title}`, `${o.summary.replace(/\.?$/, ".")}${body === "" ? "" : ` ${body}`}`, code);
+    }
     return outcomeOf(app, c.runId);
   };
   const cancelled = (where: string): DelegateOutcome => finish("cancelled", "cancelled", "todo", { summary: `사람이 멈췄어요(${where})` });
   const admissionHeld = (a: { code: string; reason: string }): DelegateOutcome => {
-    const summary = c.trigger === "auto" ? "검사 직전 무인 실행 조건이 바뀌어 후보를 검사하지 않았어요" : "검사 직전 사전 검사(모두 멈춤·무인 실행 조건 등)에 막혀 후보를 검사하지 않았어요 - 후보 브랜치는 남아 있어요";
+    const summary = c.trigger === "auto" ? "검사 직전에 멈췄어요. 무인 실행 조건이 바뀌었어요." : "검사 직전에 멈췄어요. 변경을 담은 branch는 남아 있어요.";
     return finish("held", `admission:${a.code}`, "blocked", { summary, error: `${a.code}: ${a.reason}` });
   };
 
@@ -341,7 +341,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     if (profile.location !== "local") refs.brainLocation = profile.location;
     const probe = await probeBrain(app, profile);
     if (probe.status !== "pass" && probe.status !== "warn") {
-      return finish("held", "brain-unavailable", "todo", { summary: `모델 헬스 체크를 통과하지 못했어요(${probe.status})`, error: probe.checks.map((x) => x.message).join(" · ") });
+      return finish("held", "brain-unavailable", "todo", { summary: "모델 연결을 확인하지 못했어요.", error: probe.checks.map((x) => x.message).join(" · ") });
     }
     if (c.signal.aborted) return cancelled("시작 전");
 
@@ -372,7 +372,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     if (mustHold(br)) {
       if (br.outcome === "cancelled" && br.providerStopped === true) return cancelled("모델 실행 중");
       if (br.providerStopped === "unknown") return finish("held", `brain:${br.outcome}`, "blocked", { summary: "모델이 끝났는지(자식 프로세스가 멈췄는지) 확인하지 못했어요", error: br.error ?? undefined });
-      return finish("held", `brain:${br.outcome}`, TEMPORARY.has(br.outcome) ? "todo" : "blocked", { summary: `모델이 일을 마치지 못했어요(${br.outcome})`, error: br.error ?? undefined });
+      return finish("held", `brain:${br.outcome}`, TEMPORARY.has(br.outcome) ? "todo" : "blocked", { summary: "모델이 일을 마치지 못했어요.", error: br.error ?? undefined });
     }
     if (c.signal.aborted) return cancelled("모델 실행 뒤");
 
@@ -476,7 +476,13 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       rvSpend = rv.kind === "review" ? rv.spend : null;
       audit(app, c.actor, "delegate.review", c.runId, { outcome: rv.kind });
       app.bus.emit("review", { projectId: w.projectId });
-      if (rv.kind === "review") { Object.assign(refs, reviewRunInfo(rv)); refs.reviewIds = [rv.review.id]; }
+      if (rv.kind === "review") {
+        Object.assign(refs, reviewRunInfo(rv));
+        refs.reviewIds = [rv.review.id];
+        reviewText = rv.review.status === "succeeded"
+          ? `AI 리뷰 지적 ${rv.review.findings.length}개예요.`
+          : rv.review.status === "not-run" ? "AI 리뷰를 하지 않았어요." : "AI 리뷰를 마치지 못했어요.";
+      }
       else refs.reviewRefused = clean(`${rv.code}: ${rv.message}`, 300);
       if (c.signal.aborted) return cancelled("리뷰 뒤");
     }
@@ -491,8 +497,10 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       return finish("held", "card-failed", "blocked", { summary: "결정 카드를 만들지 못했어요", error: (e as Error).message });
     }
 
-    // 9. 검토 대기. 진척 주장은 영수증·리뷰·카드 id 로만. 검사 결과는 원값(PASS) 대신 낱말(통과) — 이 요약이 '후보가 준비됐어요' 알림 본문·기억 줄로 그대로 간다(ORB-327) GUARD:orb327-candidate-name
-    return finish("succeeded", "candidate", "in_review", { summary: `후보 ${commit.slice(0, 12)} · 검사 ${STATUS_NAME[chk.status.state]}${refs.reviewIds ? " · 리뷰 있음" : ""} · 결정 카드 v${String(refs.cardVersion)}` });
+    // 검사·리뷰·카드의 근거는 refs로 남기고 요약은 알림에도 쓴다. GUARD:orb327-candidate-name
+    return finish("succeeded", "candidate", "in_review", {
+      summary: `검사 ${STATUS_NAME[chk.status.state]}. ${reviewText} 결정 카드에서 변경을 보고 정해 주세요.`,
+    });
   } catch (e) {
     if (checkHold !== undefined) return admissionHeld(checkHold);
     if (c.signal.aborted) return cancelled("종료 처리");

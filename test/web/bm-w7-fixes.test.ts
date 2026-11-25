@@ -28,7 +28,7 @@ test("방금 끝낸 merge 기억은 같은 읽기 응답에만 쓰고 새 응답
   assert.match(r, /if \(!keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)\) \{ setMergedNow\(null\); return; \}/);
   assert.match(r, /setTimeout\(\(\) => setMergedNow\(null\), Math\.max\(0, mergedNow\.until - Date\.now\(\)\)\)/);
   assert.match(r, /until: Date\.now\(\) \+ MERGED_NOW_MS \}\)/);
-  assert.equal(r.split("setMergedNow(").length - 1, 3, "기억을 넣는 곳은 merge 가 끝난 자리 하나, 지우는 곳은 효과 안 둘");
+  assert.equal(r.split("setMergedNow(").length - 1, 4, "기존 merge와 결정 판 성공 때만 기억하고 효과 안에서만 지운다");
   assert.match(r, /const matchedGate = gateForCard\(gateRead\.data, cardView\);\s+const gate = \{\s+\.\.\.gateRead,\s+data: matchedGate,/);
   assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null &&\s+keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)/);
 });
@@ -108,9 +108,10 @@ test("배포 칸: 구성원인지 읽는 중에도 칸 제목이 먼저 - 구성
   assert.match(d, / if\(owner\)return true;\n if\(detail\.data\)return detail\.data\.members\.some\(m=>m\.personId===session\?\.person\.id\);\n if\(!projectId\)return false;\n return detail\.error\?\?undefined;/);
   assert.match(d, / if\(readable instanceof Error\)return <Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^\n]*<ErrorState error=\{readable\} onRetry=\{\(\)=>bumpChange\(\)\}\/><\/Section>;\n/);
   assert.ok(d.indexOf(" if(readable instanceof Error)return <Section") < d.indexOf(" if(!q.data)return readable!==false?"), "읽기 실패가 '읽는 중' 갈래로 먼저 샌다");
-  assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^\n]*<p role="status"[^>]*>배포 대상을 읽는 중이에요…<\/p><\/Section>:null;/);
+  assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^]*?\{q\.error&&!q\.reloading\?<ErrorState error=\{q\.error\} onRetry=\{q\.reload\}\/>:<p role="status"[^>]*>\{q\.slow\?TARGETS_SLOW:"배포 대상을 읽는 중이에요…"\}<\/p>\}\s*<\/Section>:null;/);
   // 모르는 동안(undefined)에는 배포 API 를 부르지 않는다 - 구성원이 아닌 사람의 화면이 403 을 내지 않게
-  assert.equal(d.match(/useApi<[^\n]+>\(readable===true/g)?.length, 4, "배포 API 네 곳(대상·기록·소스·카드의 기록)이 모두 '읽을 수 있음'일 때만");
+  assert.match(d, /const localTargets=useApi<DeployTargetList>\(!targetRead&&readable===true\?"\/api\/deploy\/targets\?projectId="\+enc\(projectId\):null\);/);
+  assert.equal(d.match(/useApi<[^\n]+>\(readable===true/g)?.length, 3, "기록·소스·카드의 기록은 모두 '읽을 수 있음'일 때만");
   for (const component of ["DeployResultBadge", "DeployApproval"]) {
     const at = d.indexOf(`export function ${component}`);
     assert.ok(at >= 0 && d.slice(at).split("\n")[1]?.trim() === "const {readable,q}=useApprovalDeployments(a.projectId);");
@@ -148,7 +149,7 @@ test("목표·예산·출처별 근거: 줄이면서 사실을 빼지 않는다"
   assert.match(b, /badges=\{i\.resolvedAt \? <Tone tone="muted"><span aria-hidden="true">✓<\/span> 풀림<\/Tone> : <><StateBadge k=\{i\.level\} table=\{INCIDENT_STATE\} \/>\{i\.level === "hard" && <CodeHint code="BUDGET_HARD" \/>\}<\/>\}/);
   // 풀린 줄의 시각은 풀린 때다 - 연 때를 '풀림' 옆에 두면 그때 풀린 것처럼 읽힌다
   assert.match(b, /time=\{<When iso=\{i\.resolvedAt \?\? i\.openedAt\} \/>\}/);
-  assert.match(b, /i\.resolvedAt \? .\$\{INCIDENT_STATE\[i\.level\]\?\.text \?\? "사건"\} → \$\{RESOLUTION\[i\.resolution \?\? ""\] \?\? "풀림"\}. : "열림"/);
+  assert.match(b, /i\.resolvedAt \? .\$\{INCIDENT_STATE\[i\.level\]\?\.text \?\? "멈춤"\} → \$\{RESOLUTION\[i\.resolution \?\? ""\] \?\? "풀림"\}. : "열림"/);
   // 출처별 근거: 가운데 칸(상태 표지)이 폭 0 으로 눌려 글이 한 글자씩 쪼개지지 않게 바닥 폭
   assert.match(ui("components/provenance.tsx"), /<div className="min-w-40 flex-1 space-y-1\.5">\{children\}<\/div>/);
 });
@@ -182,7 +183,7 @@ test("상세 화면 틀: 프로젝트·에이전트 상세는 머리 아래 첫 
   const p = ui("pages/projects.tsx");
   assert.doesNotMatch(p, /<p className="flex flex-wrap gap-2 text-xs">프로젝트 id/, "속성이 설정 상자 끝의 맨 글로 남았다");
   // 프로젝트: 첫 단은 기다리는 결정·이슈·배포 대상까지
-  const deploy = p.indexOf('<DeployPanel projectId={p.id} settings actionVariant="outline" />');
+  const deploy = p.indexOf('<DeployPanel projectId={p.id} settings actionVariant="outline" targetRead={targets} />');
   assert.ok(p.indexOf(GRID) < deploy && deploy < p.indexOf('aria-label="프로젝트 속성"'), "배포 대상이 첫 단 밖에 있다");
   // 상자 안 상자: 배포 카드 받기의 '먼저 할 일' 띠를 테두리 상자로 한 번 더 감싸지 않는다
   assert.match(ui("components/deploy.tsx"), /return need\?<div id=\{DEPLOY_FORM_ID\} tabIndex=\{-1\} className="min-w-0 space-y-2"><h3 className="text-sm font-medium">배포 카드 받기<\/h3><NeedBox need=\{need\}\/><\/div>/);
@@ -194,7 +195,7 @@ test("조용한 상태 표지의 기호: 꺼짐·은퇴·아직 안 함·확인 
   assert.match(ui("lib/skills.ts"), /retired: \{ label: "꺼짐", sym: "○", tone: "muted" \}/);
   assert.match(ui("pages/heartbeat.tsx"), /return \{ tone: "muted", sym: "○", text: "무인 실행 꺼짐 · 변경은 알림만" \};/);
   assert.match(ui("pages/exec.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 확인 전<\/Tone>/);
-  assert.match(ui("pages/exec.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 아직 헬스 체크 안 함<\/Tone>/);
+  assert.match(ui("pages/exec.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 아직 연결 확인 전<\/Tone>/);
   assert.match(ui("pages/trackers.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 확인 전<\/Tone>/);
   for (const f of ["pages/exec.tsx", "pages/trackers.tsx", "pages/heartbeat.tsx"]) assert.doesNotMatch(ui(f), /<Tone tone="muted">- |sym: "-"/, f);
   // 실행·이슈 취소는 ORB-390의 ○. SLA는 서버 보고서와 함께 바꿀 때까지 두 표가 동일해야 한다.
@@ -310,11 +311,21 @@ test("상세 화면(에이전트·프로젝트)은 결정 목록을 따로 다�
 });
 
 test("모니터링: '모니터링 에이전트가 멈추면' 안내는 서버 규칙 그대로 - 이미 만든 이슈는 옮기지 않고, 받을 에이전트가 없으면 비워 둔다", () => {
-  const o = ui("pages/observe.tsx");
+  const ssh = ui("pages/observe-wizard.tsx");
+  const cloud = ui("pages/observe-cloud-add.tsx");
+  assert.match(ssh, /const agentField = \(\) => <>\s*\{select\("agentId"[\s\S]*?\{!!f\.projectId && <ObserveAgentHelp \/>\}/);
+  assert.match(ssh, /aria-label="읽을 로그 설정"[\s\S]*?\{agentField\(\)\}/);
+  assert.match(cloud, /\{!!f\.project && <>\s*\{choice\("agent"[^\n]*\n\s*<ObserveAgentHelp \/>/);
+  const o = ui("components/observe-agent-help.tsx");
   assert.match(o, /<summary className="cursor-pointer">모니터링 에이전트가 멈추면 새 이슈는 누구에게 가나요\?<\/summary>/);
-  assert.match(o, /이 소스의 모니터링 에이전트가 일할 수 없으면\(멈춤·은퇴·멈춤 사유\), 새 에러 이슈는 프로젝트 담당\(lead\) 바로 아래의 운영 에이전트에게 먼저 가고,\s+없으면 바로 아래의 구현 에이전트에게 가요\./);
-  assert.match(o, /둘 다 없거나 담당이 일할 수 없으면 맡은 에이전트 없이 만들어져 사람이 고르기를 기다려요\. 이미 만든 이슈의 담당은 바뀌지 않아요\./);
-  assert.doesNotMatch(o, /이슈를 맡은 에이전트가 멈추면/, "열린 이슈가 다른 에이전트에게 넘어간다고 말한다(서버는 옮기지 않는다)");
+  assert.match(o, /모니터링 에이전트가 일할 수 없으면 프로젝트 담당 바로 아래에서 새 담당을 찾아요\./);
+  assert.match(o, /<li>일할 수 있는 운영 에이전트를 먼저 골라요\.<\/li>\s*<li>없으면 일할 수 있는 구현 에이전트를 골라요\./);
+  assert.match(o, /프로젝트 담당이 일할 수 없거나 맡을 에이전트가 없으면 담당을 비워 둬요\. 이슈에서 직접 골라 주세요\./);
+  assert.match(o, /이미 만든 이슈의 담당은 그대로예요\./);
+  assert.match(o, /보고 대상은 <a href="#\/org" className="underline">조직의 에이전트 설정<\/a>에서 바꿀 수 있어요\./);
+  for (const page of [ui("pages/observe.tsx"), ssh, cloud, o]) {
+    assert.doesNotMatch(page, /이슈를 맡은 에이전트가 멈추면/, "열린 이슈가 다른 에이전트에게 넘어간다고 말한다(서버는 옮기지 않는다)");
+  }
   // 글이 기대는 서버 규칙(src/observe/group.ts routeAgent): 소스의 에이전트가 일할 수 있으면 그 에이전트, 아니면 활성 담당의 직속 ops → builder, 없으면 담당 없음
   const g = readFileSync(new URL("../../src/observe/group.ts", import.meta.url), "utf8").replaceAll("\r\n", "\n");
   assert.match(g, /const assigned = listAgents\(app, \{ projectId \}\)\.find\(a => a\.id === sourceAgentId && canWork\(a\)\);/);

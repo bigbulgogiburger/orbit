@@ -1,5 +1,5 @@
 // ORB-363 홈을 "나를 기다리는 것" 대기열로 · 첫 세팅의 끝 · 에이전트 만들기 창.
-// 진짜 home.tsx 를 esbuild 로 바꿔 vm 에서 그린다(React 없음) — 함수 컴포넌트(StatFilter·FeedCard·MonitoringGroup)는 펼쳐 그리고, 공용 부품은 이름만 남긴다.
+// 진짜 home.tsx 를 VM에서 그린다. 거르기·결정·모니터링 줄을 펼치고, 공용 부품은 이름을 남긴다.
 // 막혀야 하는 것: 읽는 중·못 읽음을 0·"없어요"로 그리기, 결정보다 막힘이 먼저, 줄 안에 또 누르는 것, ?feed= 거르기를 잃기,
 // 이슈 목록을 못 읽었는데 "첫 세팅이 끝났어요", 역할 설명이 고른 값과 따로 놀기, 모니터링 묶음이 새 요청을 부르거나 담당을 지어내기.
 import assert from "node:assert/strict";
@@ -11,17 +11,17 @@ import * as plain from "../../ui/src/lib/plain.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 import * as brains from "../../ui/src/lib/brains.ts";
-import { type DirOver, type Node, allText, att, home, loose, ready, src, subtitle, textOf } from "./home-render.ts";
+import { type DirOver, type Node, allText, att, chips, chipValue, decisionLinks, decisionRows, headline, home, loose, queueLinks, queueTotal, ready, src, subtitle, textOf } from "./home-render.ts";
 
-test("ORB-381 홈 담당 에이전트: 읽는 중, 실패와 재시도, 받은 목록과 빈 상태를 구분한다", () => {
+test("ORB-381 홈 프로젝트와 담당: 읽는 중, 실패와 재시도, 받은 목록과 빈 상태를 구분한다", () => {
   const descendants = (v: unknown): Node[] => {
     if (Array.isArray(v)) return v.flatMap(descendants);
     if (v === null || typeof v !== "object" || !("children" in v)) return [];
     return [v as Node, ...descendants(v.children)];
   };
   const crew = (dir: DirOver) => {
-    const section = home({ dir }).find((n) => n.type === "Section" && n.props.title === "담당 에이전트");
-    assert.ok(section, "담당 에이전트 구역이 없다");
+    const section = home({ dir }).find((n) => n.type === "Section" && n.props.title === "프로젝트");
+    assert.ok(section, "프로젝트 구역이 없다");
     return descendants(section.children);
   };
   const loading = crew({ ready: false });
@@ -31,26 +31,27 @@ test("ORB-381 홈 담당 에이전트: 읽는 중, 실패와 재시도, 받은 �
   const error = new Error("디렉터리 읽기 실패");
   const retired = { id: "a2", name: "은퇴한 에이전트", role: "lead", projectId: "p", status: "retired", holds: [] };
   const current = { ...retired, id: "live agent", name: "운영 담당", status: "active" };
-  const dir = { ready: false, readyError: error, agents: [retired, current], reloadDirectory: () => { dir.ready = true; } };
+  const dir = { ready: false, readyError: error, agents: [retired, current], leadOf: () => current, reloadDirectory: () => { dir.ready = true; } };
   const failed = crew(dir);
   assert.deepEqual(failed.map((n) => n.type), ["ErrorState"]);
   assert.equal(failed[0]?.props.error, error);
   failed[0]?.props.onRetry();
   const loaded = crew(dir);
   assert.deepEqual(loaded.map((n) => n.type), ["ListGroup", "ListRow"]);
-  assert.equal(loaded[1]?.props.title, "운영 담당");
-  assert.equal(loaded[1]?.props.href, "#/agents/live%20agent");
-
-  const empty = crew({ ready: true, agents: [retired] });
+  assert.equal(loaded[1]?.props.title, "shop-api");
+  assert.equal(loaded[1]?.props.href, "#/projects/p");
+  assert.match(textOf(loaded[1]?.props.meta), /담당 운영 담당 · 결정 0 · 일하는 중 0/);
+  assert.doesNotMatch(textOf(loaded[1]?.props.meta), /은퇴한 에이전트/);
+  const empty = home({ dir: { ready: true, agents: [retired], projects: [] } });
   assert.ok(empty.some((n) => n.type === "HomeAgentEmpty"), "받은 목록이 비면 에이전트 빈 상태를 그린다");
   assert.equal(empty.some((n) => ["ListSkeleton", "ListRow", "ErrorState"].includes(n.type)), false);
 });
 
 test("ORB-363 읽는 중에는 숫자 자리 표시 · 목록 자리 표시 - 0·'없어요'를 보이지 않는다", () => {
-  const n = home({ dir: { attention: undefined, attentionError: null } });
-  const stats = n.filter((x) => x.type === "Stat");
+  const n = home({ dir: { attention: undefined, attentionError: null }, activity: { runs: [], connected: false, loading: true, data: undefined } });
+  const stats = chips(n);
   assert.equal(stats.length, 3);
-  for (const s of stats) assert.equal(s.props.value, undefined, `${textOf(s.props.label)}: 읽는 중인데 값이 있다`);
+  for (const s of stats) assert.equal(chipValue(s), undefined, `${textOf(s)}: 읽는 중인데 값이 있다`);
   assert.ok(n.some((x) => x.type === "ListSkeleton"), "목록 자리 표시가 없다");
   assert.match(subtitle(n), /확인하는 중이에요\./);
   assert.doesNotMatch(subtitle(n) + allText(n), /없어요|0건/);
@@ -59,8 +60,8 @@ test("ORB-363 읽는 중에는 숫자 자리 표시 · 목록 자리 표시 - 0�
 
 test("ORB-363 못 읽으면 숫자는 '-'(null) · 목록은 ErrorState(다시 하기) - '0건'이라고 하지 않는다", () => {
   let retried = 0;
-  const n = home({ dir: { attention: undefined, attentionError: new Error("읽기 실패"), reloadAttention: () => { retried++; } } });
-  for (const s of n.filter((x) => x.type === "Stat")) assert.equal(s.props.value, null);
+  const n = home({ dir: { attention: undefined, attentionError: new Error("읽기 실패"), reloadAttention: () => { retried++; } }, activity: { runs: [], connected: false, error: new Error("읽기 실패") } });
+  assert.deepEqual(chips(n).map(chipValue), [null, null, null]);
   const err = n.find((x) => x.type === "ErrorState");
   assert.ok(err, "못 읽음 표시가 없다");
   err.props.onRetry();
@@ -76,24 +77,25 @@ test("ORB-363 묶음 순서는 일의 순서 - 결정(결정 대기 → 접수�
   const groups = n.filter((x) => x.type === "ListGroup" && x.props.title !== undefined);
   assert.deepEqual(groups.map((g) => g.props.title).slice(0, 2), ["결정", "막힘·확인 필요"]);
   assert.deepEqual(groups.slice(0, 2).map((g) => g.props.count), [2, 1]);
-  const rows = n.filter((x) => x.type === "ListRow" && x.props.wrapTitle === true);
-  assert.deepEqual(rows.map((r) => r.props.title), ["정할 카드", "적용할 카드", "막힌 이슈"]);
-  const badges = n.filter((x) => x.type === "StateBadge").map((b) => b.props.k);
+  const rows = queueLinks(n);
+  assert.deepEqual(rows.map(r => r.props.href), ["#/approvals/c1", "#/approvals/c2", "#/work/w1"]);
+  const badges = n.filter((x) => x.type === "StateBadge" && x.props.text === undefined).map((b) => b.props.k);
   assert.deepEqual(badges.slice(0, 2), ["open", "answered"], "결정 줄 상태는 labels 의 '결정 대기'·'접수됨 · 적용 대기'");
   assert.equal(labels.STATE.open!.text, "결정 대기");
   assert.equal(labels.STATE.answered!.text, "접수됨 · 적용 대기");
   // 숫자 셋은 같은 피드에서 센다(ORB-317) · 머리 부제의 수도 같다
-  assert.deepEqual(n.filter((x) => x.type === "Stat").map((s) => s.props.value), [2, 1, 2]);
-  assert.match(subtitle(n), /사람이 볼 일이 3건 있어요\./);
+  assert.deepEqual(chips(n).map(chipValue), [2, 1, 0], "셋째 수는 독립 활동 API 값이다");
+  assert.equal(queueTotal(n), "3");
 });
 
-test("ORB-402 홈 숫자 상자를 같은 높이로 채우고 실행 기록 탭 이름을 맞춘다", () => {
+test("ORB-402 홈 거르기 칩은 같은 높이이고 적용 대기 수와 실행 기록 탭이 보인다", () => {
   const items = [att("apply", "#/approvals/c2", "적용할 카드")];
   const n = home({ dir: { attention: { items, summary: { running: 0 } } } });
-  const stats = n.filter((x) => x.type === "Stat");
+  const stats = chips(n);
   assert.equal(stats.length, 3);
-  for (const stat of stats) assert.match(stat.props.className ?? "", /\bh-full\b/);
-  assert.equal(stats[0]!.props.hint, "적용 대기 1");
+  for (const stat of stats) assert.equal(stat.props.className, "home-chip");
+  assert.match(src("index.css"), /\.home-chip \{[^}]*min-height: 32px/);
+  assert.ok(n.some(x => x.type === "StateBadge" && x.props.text === "적용 대기 1"));
   assert.match(textOf(n.find((x) => x.type === "TabsTrigger" && x.props.value === "run")), /^실행 기록/);
 });
 
@@ -113,9 +115,9 @@ test("ORB-402 늦게 받은 알림은 볼 일 수를 바꾸지 않고 알림 링
   const note = { id: "n1", title: "급한 알림", body: "확인해 주세요", ref: "#/agents/a1", severity: "warn", readAt: null };
   for (const notes of [[], [note]]) {
     const n = home({ dir, notes });
-    assert.match(subtitle(n), /사람이 볼 일이 1건/);
-    assert.equal(n.filter((x) => x.type === "Stat")[1]!.props.value, 1);
-    assert.equal(n.filter((x) => x.type === "ListRow" && x.props.title === urgent.title && x.props.href === urgent.href).length, 1);
+    assert.equal(queueTotal(n), "1");
+    assert.equal(chipValue(chips(n)[1]!), 1);
+    assert.equal(queueLinks(n).filter(x => x.props.href === urgent.href).length + n.filter((x) => x.type === "ListRow" && x.props.title === urgent.title && x.props.href === urgent.href).length, 1);
     if (notes.length) assert.equal(n.find((x) => x.type === "ListRow" && x.props.title === urgent.title)!.props.wrapTitle, true);
   }
 });
@@ -127,13 +129,16 @@ test("ORB-383 merge 결정과 승인 카드의 종류가 구분되고 실제 카
     att("apply", "#/projects/p/repos/root?head=c&base=d", "적용 대기 merge"),
     att("apply", "#/approvals/c2", "적용 대기 카드"),
   ];
-  const rows = home({ dir: { attention: { items, summary: { running: 0 } } } }).filter((x) => x.type === "ListRow");
+  const nodes = home({ dir: { attention: { items, summary: { running: 0 } } } });
+  const rows = decisionRows(nodes);
   for (const [i, item] of items.entries()) {
-    const row = rows.find((x) => x.props.href === item.href)!;
-    assert.match(textOf(row.props.badges), i % 2 === 0 ? /merge 결정/ : /승인 카드/);
-    assert.equal(row.props.action, undefined);
+    const row = rows[i]!;
+    assert.equal(decisionLinks(nodes)[i]?.props.href, item.href);
+    assert.match(textOf(row), i % 2 === 0 ? /merge 결정/ : /승인 카드/);
+    assert.equal(JSON.stringify(row.children).match(/"type":"a"/g)?.length, 1);
+    assert.doesNotMatch(JSON.stringify(row.children), /"type":"(?:button|ActionButton)"/);
   }
-  assert.equal(rows[0]!.props.href, items[0]!.href);
+  assert.equal(decisionLinks(nodes)[0]!.props.href, items[0]!.href);
   assert.doesNotMatch(src("pages/home.tsx"), /\bverb:/);
 });
 
@@ -158,15 +163,17 @@ test("ORB-376 홈의 모델 목록 구독 하나를 첫 세팅·담당 빈 칸·
 test("ORB-363 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 하나 - 줄 안에 단추·링크가 없고, href 는 서버가 준 답하는 화면 그대로", () => {
   const items = [att("decide", "#/projects/p/repos/r?head=abc&base=def", "shop-api · 결제 재시도 이슈")];
   const n = home({ dir: { attention: { items, counts: {}, summary: { projects: 1, agents: 1, running: 0 } } } });
-  const row = n.find((x) => x.type === "ListRow" && x.props.title === "shop-api · 결제 재시도 이슈")!;
-  assert.equal(row.props.href, "#/projects/p/repos/r?head=abc&base=def", "줄이 가리키는 곳이 바뀌었다");
-  assert.equal(row.props.wrapTitle, true, "결정 줄 제목(이슈 이름)을 말줄임으로 가리면 안 된다(J6-1)");
-  assert.equal(row.props.action, undefined, "결정 줄에 줄 끝 단추가 있다 - 홈에서 바로 답하지 않는다");
+  const row = decisionRows(n)[0]!;
+  assert.equal(decisionLinks(n)[0]!.props.href, "#/projects/p/repos/r?head=abc&base=def", "줄이 가리키는 곳이 바뀌었다");
+  assert.match(textOf(row), /shop-api · 결제 재시도 이슈/);
+  assert.match(src("index.css"), /\.d-title \{[^}]+text-wrap: pretty/);
+  assert.doesNotMatch(src("index.css").match(/\.d-title \{[^}]+}/)![0], /nowrap|ellipsis/);
   const inside: Node[] = [];
   const grab = (v: any): void => { if (Array.isArray(v)) v.forEach(grab); else if (v && typeof v === "object" && "children" in v) { inside.push(v); v.children.forEach(grab); } };
-  for (const k of ["title", "meta", "badges", "icon", "time"]) grab(row.props[k]);
+  grab(row.children);
   const pressable = inside.filter((x) => ["a", "button", "Button", "ActionButton", "AgentChip", "IdChip"].includes(x.type));
-  assert.deepEqual(pressable.map((x) => x.type), [], "줄 안에 누르는 것이 있다");
+  assert.deepEqual(pressable.map((x) => x.type), ["Button", "a"], "asChild 링크 단추 하나만 렌더한다");
+  assert.equal(pressable[0]?.props.asChild, true);
   // 홈 소스 어디에도 줄마다 채운 '결정하러 가기' 단추가 없다
   assert.doesNotMatch(src("pages/home.tsx"), /variant=\{item\.group === "attention" && item\.filter === "decide" \? "default"/);
 });
@@ -182,8 +189,8 @@ test("ORB-363 ?feed= 거르기 - 값이 있으면 그 묶음만, 숫자는 그 �
   const runOnly = home({ dir, feed: "run" });
   assert.equal(runOnly.some((x) => x.props.id === "wait-title"), false, "Run 기록만 볼 때 대기열이 섞였다");
   const all = home({ dir });
-  assert.deepEqual(all.filter((x) => x.type === "Stat").map((s) => s.props.href), ["#/?feed=decide", "#/?feed=alert", "#/?feed=run"]);
-  const on = home({ dir, feed: "decide" }).find((x) => x.type === "Stat")!;
+  assert.deepEqual(chips(all).map((s) => s.props.href), ["#/?feed=decide", "#/?feed=alert", "#/?feed=run"]);
+  const on = chips(home({ dir, feed: "decide" })).find(x => x.props["aria-pressed"])!;
   assert.equal(on.props.href, "#/", "고른 숫자를 다시 누르면 전체로");
   const s = src("pages/home.tsx");
   assert.match(s, /useQueryState\("feed", "all"\)/);
@@ -233,12 +240,15 @@ test("ORB-363 정한 예산을 한 줄로 - 지어내지 않는다", () => {
   assert.match(src("components/first-setup.tsx"), /\{budgetSummary\(budget\.data\) \?\? "정해져 있어요"\} · 바꾸려면/);
 });
 
-test("ORB-363 머리 부제 - 읽는 중·못 읽음·N건·없음을 다른 말로", () => {
-  assert.equal(empty.homeLead({ loading: true, failed: false, total: 0, agents: 1 }), "확인하는 중이에요.");
-  assert.equal(empty.homeLead({ loading: false, failed: true, total: 0, agents: 1 }), "기다리는 일을 확인하지 못했어요.");
-  assert.equal(empty.homeLead({ loading: false, failed: false, total: 29, agents: 1 }), "사람이 볼 일이 29건 있어요.");
-  assert.equal(empty.homeLead({ loading: false, failed: false, total: 0, agents: 0 }), empty.quietLead(0));
-  for (const s of [empty.homeLead({ loading: false, failed: false, total: 29, agents: 1 }), empty.quietLead(0), empty.quietLead(2)]) assert.ok(s.length <= 80, s);
+test("ORB-363 머리글 - 읽는 중·못 읽음·기다리는 결정·없음을 다른 말로", () => {
+  const items = Array.from({ length: 29 }, (_, i) => att("decide", `#/approvals/${i}`, `카드 ${i}`));
+  const titles = [
+    headline(home({ dir: { attention: undefined } })),
+    headline(home({ dir: { attention: undefined, attentionError: new Error("시험 오류") } })),
+    headline(home({ dir: { attention: { items } } })), headline(home()),
+  ];
+  assert.deepEqual(titles, ["기다리는 일을 확인하는 중이에요", "기다리는 일을 확인하지 못했어요", "결정 29건이 기다려요", "지금 정할 일이 없어요"]);
+  for (const title of titles) assert.ok(title.length <= 80, title);
   assert.equal(empty.homeQuiet({ firstSetup: true, setupDone: false, projects: 0, workLoaded: false, work: 0 }), "none");
   assert.equal(empty.homeQuiet({ firstSetup: false, setupDone: true, projects: 1, workLoaded: true, work: 0 }), "none");
   assert.equal(empty.homeQuiet({ firstSetup: false, setupDone: false, projects: 0, workLoaded: true, work: 0 }), "no-project");
@@ -406,11 +416,11 @@ test("ORB-402-21 uses the attention origin even when both separately loaded list
   assert.deepEqual(links("막힘·확인 필요"), ["#/work/ordinary"]);
   assert.deepEqual(links("출처 확인이 필요한 이슈"), ["#/work/unknown", "#/work/legacy"]);
   assert.deepEqual(links("모니터링이 만든 이슈"), ["#/work/new-monitor"]);
-  assert.match(subtitle(page), /사람이 볼 일이 1건/);
+  assert.equal(queueTotal(page), "1");
   const unknownOnly = home({ dir: { attention: { ...base, items: [rows[2]] } } });
   assert.match(subtitle(unknownOnly), /출처를 확인하지 못한 이슈/);
   assert.doesNotMatch(subtitle(unknownOnly), /0건|없어요/);
-  assert.equal(unknownOnly.filter((n) => n.type === "Stat")[1]?.props.value, null);
+  assert.equal(chipValue(chips(unknownOnly)[1]!), null);
   const loadingDirectory = home({ dir: { ready: false, attention: { ...base, items: [rows[2]] } } });
   assert.match(subtitle(loadingDirectory), /출처를 확인하지 못한 이슈/);
   assert.equal(Object.hasOwn(rows[3]!, "workOrigin"), false);
@@ -418,7 +428,7 @@ test("ORB-402-21 uses the attention origin even when both separately loaded list
     const legacy = home({ dir: { ready, attention: { ...base, items: [rows[3]] } } });
     assert.match(subtitle(legacy), /출처를 확인하지 못한 이슈/);
     assert.doesNotMatch(subtitle(legacy), /0건|없어요/);
-    assert.equal(legacy.filter((n) => n.type === "Stat")[1]?.props.value, null);
+    assert.equal(chipValue(chips(legacy)[1]!), null);
   }
 });
 
@@ -456,7 +466,7 @@ test("리뷰 H-3 뺀 줄이 있으면 '지금 기다리는 일이 없어요' 대
   const note = { id: "n1", projectId: "p", kind: "x", severity: "urgent", title: "급한 알림", body: "멈췄어요", ref: "#/agents/a1", at: "2026-11-19T00:00:00Z", readAt: null };
   const dir = { work: [{ id: "w" }], workLoaded: true, attention: { items: [urgent], counts: {}, summary: { projects: 1, agents: 1, running: 0 } } };
   const n = home({ dir, notes: [note] });
-  assert.deepEqual(n.filter((x) => x.type === "Stat").map((s) => s.props.value), [0, 0, 0], "숫자 칩 세는 법(ORB-317)은 그대로");
+  assert.deepEqual(chips(n).map(chipValue), [0, 0, 0], "숫자 칩 세는 법(ORB-317)은 그대로");
   assert.doesNotMatch(subtitle(n), /기다리는 일이 없어요/, "서버가 볼 일이라고 한 알림이 있는데 '없어요'");
   assert.match(subtitle(n), /알림 1건은 아래 에이전트 소식에 있어요\./);
   assert.equal(n.filter((x) => x.type === "EmptyState").length, 0, "뺀 줄이 있는데 '지금 기다리는 일이 없어요' 큰 빈 상태");
@@ -467,6 +477,6 @@ test("리뷰 H-3 뺀 줄이 있으면 '지금 기다리는 일이 없어요' 대
   assert.match(subtitle(both), /알림 1건은 에이전트 소식의 알림 칸에, 모니터링 이슈는 아래 '모니터링이 만든 이슈'에 있어요\./);
   // 뺀 줄이 없으면 예전대로(머리글·큰 빈 상태 하나)
   const quiet = home({ dir: { work: [{ id: "w" }], workLoaded: true } });
-  assert.match(subtitle(quiet), /지금 기다리는 일이 없어요/);
+  assert.equal(headline(quiet), "지금 정할 일이 없어요");
   assert.equal(quiet.filter((x) => x.type === "EmptyState").length, 1);
 });

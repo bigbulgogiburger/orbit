@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { workTitleView } from "../../ui/src/lib/work-title.ts";
+import { type MergeGate } from "../../ui/src/lib/merge-gate.ts";
+import { renderPanel } from "../helpers/merge-gate-render.ts";
+import { type Node } from "./home-render.ts";
 
 const read = (path: string) => readFileSync(new URL(`../../ui/src/${path}`, import.meta.url), "utf8");
 
@@ -39,10 +42,49 @@ test("ORB-386 최근 실행은 5건과 프로젝트 범위 전체 링크를 제�
   assert.ok(s.includes("runs={d.runs.slice(0, 5)}") && s.includes("모두 보기"));
 });
 
-test("ORB-401 게이트 갱신 중엔 보류이고 방금 merge한 응답으로는 요청을 다시 보내지 않는다", () => {
-  const s = read("components/merge-gate.tsx");
-  assert.ok(s.includes('gate.refreshing ? "HOLD"') && s.includes("canSubmitMerge(g, gate.refreshing, settling)"));
-  assert.ok(s.includes("gate.refreshing ? null :"));
+test("ORB-401 갱신 중엔 마지막 판정을 보이고 첫 읽기·실패·merge 직후엔 요청을 막는다", async () => {
+  const head = "a".repeat(40), base = "b".repeat(40), targetRef = "refs/heads/main";
+  const pass: MergeGate = {
+    verdict: "PASS", reasons: [], blockers: [], explain: [], notes: [], gateHash: "loaded-gate",
+    projectId: "p", targetRef, targetOid: base, head, base, headTree: head, resultTree: head, changeId: "change",
+    policy: null, requiredScopes: [], checkedOut: null, branches: [targetRef], recentMerges: [],
+    evidence: {
+      decision: { cardId: "card", answer: "approve", effective: true },
+      check: { state: "PASS", label: "통과", receiptId: "check" },
+      ai: { state: "NO_FINDINGS", label: "지적 없음", reviewId: "review", reason: null }, openFindings: [], humanReviews: [],
+    },
+  };
+  const writes: unknown[] = [];
+  const post = async (_path: string, body: unknown) => {
+    writes.push(body);
+    return { targetRef, head, base, oldOid: base, newOid: "c".repeat(40), gateHash: pass.gateHash };
+  };
+  const flatten = (value: unknown): Node[] => Array.isArray(value) ? value.flatMap(flatten)
+    : value && typeof value === "object" && "children" in value ? [value as Node, ...flatten((value as Node).children)] : [];
+  const view = (gate: MergeGate | undefined, opts: Parameters<typeof renderPanel>[4] = {}) =>
+    flatten(renderPanel(gate, [], post, true, opts).tree);
+  const badge = (nodes: Node[]) => nodes.find(n => n.type === "StateBadge")?.props.k;
+  const merge = (nodes: Node[]) => nodes.find(n => n.type === "ActionButton" && n.props.confirmLabel === "merge");
+  const refreshing = view(pass);
+  assert.equal(badge(refreshing), "PASS");
+  assert.ok(refreshing.some(n => n.props["data-testid"] === "gate-refreshing" && n.children.includes("다시 확인 중…")));
+  const enabled = merge(refreshing)!;
+  assert.equal(enabled.props.disabled, false);
+  const held = view({ ...pass, verdict: "HOLD", reasons: ["NO_EVIDENCE"] });
+  assert.equal(badge(held), "HOLD");
+  assert.equal(merge(held)?.props.disabled, true);
+  for (const unreadable of [view(undefined), view(pass, { error: new Error("read failed") })]) {
+    assert.equal(badge(unreadable), "HOLD");
+    assert.equal(merge(unreadable), undefined);
+  }
+  const frozen = enabled.props.freeze();
+  await enabled.props.onAct(frozen);
+  const settled = view(pass, { settling: true });
+  assert.equal(badge(settled), "succeeded");
+  const blocked = merge(settled)!;
+  assert.equal(blocked.props.disabled, true);
+  await assert.rejects(blocked.props.onAct(frozen));
+  assert.deepEqual(writes, [{ head, base, target: targetRef, seenGateHash: pass.gateHash }]);
 });
 
 test("ORB-382 변경된 diff 줄은 탭과 줄 끝 CR까지 보여 준다", () => {

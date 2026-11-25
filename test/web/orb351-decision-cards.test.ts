@@ -5,6 +5,8 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
+import * as act from "../../ui/src/lib/one-act-card.ts";
+import { recommendLine } from "../../ui/src/lib/labels.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
@@ -12,6 +14,7 @@ import * as setup from "../../ui/src/lib/setup.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import * as runText from "../../ui/src/lib/run-text.ts";
 import { STATE } from "../../ui/src/lib/labels.ts";
 import type { CardState, CardVersion } from "../../ui/src/lib/types.ts";
 
@@ -31,6 +34,7 @@ const card = (): CardState => ({
 });
 const nodes = (n: unknown): Node[] => Array.isArray(n) ? n.flatMap(nodes) : n !== null && typeof n === "object" && "children" in n ? [n as Node, ...nodes((n as Node).children)] : [];
 const textOf = (n: unknown): string => Array.isArray(n) ? n.map(textOf).join("") : n !== null && typeof n === "object" && "children" in n ? textOf((n as Node).children) : typeof n === "string" || typeof n === "number" ? String(n) : "";
+const choices = (n: unknown) => nodes(n).find(x => x.type === "DecidePanel")?.props;
 const buttons = (n: unknown) => nodes(n).filter((x) => x.type === "ActionButton");
 
 /** 프레임워크 대신 훅 저장소와 효과 실행만 대역. 화면·카드 답 부품·판정 함수는 실제 코드다. */
@@ -52,11 +56,13 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       };
       if (n === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (n === "@/lib/decision") return decision;
+      if (n === "@/lib/one-act-card") return act;
       if (n === "@/lib/card-text") return cardText;
       if (n === "@/lib/merge-gate") return mergeGate;
       if (n === "@/lib/check-help") return checkHelp;
       if (n === "@/lib/setup") return setup;
       if (n === "@/lib/plain") return plain;
+      if (n === "@/lib/run-text") return runText;
       if (n === "@/lib/format") return format;
       if (n === "@/lib/form-why") return formWhy;
       if (n === "@/components/provenance") return { ...names, externalOf: () => null };
@@ -64,7 +70,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (n === "@/lib/store") return { bumpChange() {}, toast() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }) };
       if (n === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
-      if (n === "@/lib/labels") return { ANSWER: {}, STATE: {} };
+      if (n === "@/lib/labels") return { recommendLine, ANSWER: {}, STATE: {} };
       return names;
     },
   });
@@ -152,7 +158,8 @@ test("RVE-1 merge 행동과 확인값은 화면의 head·base·tree와 현재 �
   }
   view.setGate(next);
   view.setCard(nextCard, true);
-  assert.deepEqual(paint().enabled, [false, false]);
+  assert.deepEqual(paint().enabled, [false, true]);
+  assert.equal(paint().action!.props.changed(frozen), true);
   view.setCard(nextCard);
   const fresh = paint();
   assert.deepEqual(fresh.enabled, [true, true]);
@@ -246,7 +253,7 @@ test("ORB-351 맡기기 기록: 결정 카드 id 자체가 그 후보 head·base
 test("ORB-351 AI 리뷰 뒤: 화면을 열면 같은 범위의 card issue를 한 번만 호출하고 새 카드에서 답을 다시 받는다", async () => {
   const view = repo();
   const old = view.render();
-  assert.equal(buttons(old).find((n) => textOf(n) === "승인")?.props.disabled, true);
+  assert.match(choices(old)?.disabledReason, /바뀌/);
   view.effects();
   await Promise.resolve();
   assert.equal(view.requests.length, 1);
@@ -260,9 +267,11 @@ test("ORB-351 AI 리뷰 뒤: 화면을 열면 같은 범위의 card issue를 한
   fresh.versions = [{ ...version }, { ...version, version: 2, issuedViewHash: fresh.viewHash ?? null }];
   view.setCard(fresh);
   const updated = view.render();
-  const approve = buttons(updated).find((n) => textOf(n) === "승인");
-  assert.equal(approve?.props.disabled, false);
-  assert.equal(approve?.props.freeze().version, 2);
+  const freshChoices = choices(updated)!;
+  assert.equal(freshChoices.disabledReason, null);
+  assert.equal(freshChoices.applyOnly.disabledReason, null);
+  assert.equal(freshChoices.viewHash, fresh.viewHash);
+  assert.match(freshChoices.key, /:card-1:2$/);
   assert.equal(fresh.versions[1]?.answer, null);
   assert.ok(view.requests.every((r) => r.path.endsWith("/issue")), "자동으로 답하거나 적용했다");
 });
@@ -276,7 +285,7 @@ test("ORB-351 자동 발급 실패: 꺼진 승인 곁에 이유와 수동 새 �
   assert.ok(recovery, "승인 단추 곁에 복구 안내가 없다");
   assert.match(nodes(recovery).find((n) => n.type === "Why")?.props.why ?? "", /새 카드.*자동.*못/);
   assert.match(textOf(recovery), /새 카드 받기/);
-  assert.equal(buttons(tree).find((n) => textOf(n) === "승인")?.props.disabled, true);
+  assert.match(choices(tree)?.disabledReason, /바뀌/);
   assert.equal(view.requests.length, 1);
   const retry = buttons(recovery).find((n) => textOf(n) === "새 카드 받기");
   assert.equal(retry?.props.disabled, false);
@@ -286,21 +295,25 @@ test("ORB-351 열린 확인창: v1을 보고 열었어도 리뷰 뒤와 v2 발�
   const initial = card();
   initial.viewHash = version.issuedViewHash!;
   const view = repo({ c: initial });
-  const first = buttons(view.render()).find((n) => textOf(n) === "승인");
-  const frozen = first?.props.freeze();
-  assert.equal(frozen.version, 1);
+  const first = choices(view.render())!;
+  const frozen = { seenViewHash: first.viewHash };
+  const receive = first.applyOnly.action.receive;
+  assert.match(first.key, /:card-1:1$/);
+  assert.equal(frozen.seenViewHash, "before-review");
   view.setCard(card());
-  const stale = buttons(view.render()).find((n) => textOf(n) === "승인");
-  assert.equal(stale?.props.changed(frozen), true);
+  assert.match(choices(view.render())?.disabledReason, /바뀌/);
+  assert.equal((await receive(frozen)).status, "stale");
   view.effects();
   await Promise.resolve();
   const fresh = card();
   fresh.latest = 2;
   fresh.versions = [{ ...version, version: 2, issuedViewHash: fresh.viewHash! }];
   view.setCard(fresh);
-  const next = buttons(view.render()).find((n) => textOf(n) === "승인");
-  assert.equal(next?.props.changed(frozen), true, "새 카드를 안 본 채 v1 확인창에서 승인할 수 있다");
-  assert.equal(next?.props.freeze().version, 2);
+  const next = choices(view.render())!;
+  assert.equal((await receive(frozen)).status, "stale", "새 카드를 안 본 채 v1 확인창에서 승인할 수 있다");
+  assert.match(next.key, /:card-1:2$/);
+  assert.notEqual(next.viewHash, frozen.seenViewHash);
+  assert.ok(view.requests.every(r => r.path.endsWith("/issue")));
 });
 
 test("ORB-351 연속 근거 변경: 먼저 시작한 발급 응답이 늦게 와도 다음 발급 중 수동 버튼을 켜지 않는다", async () => {
@@ -318,6 +331,61 @@ test("ORB-351 연속 근거 변경: 먼저 시작한 발급 응답이 늦게 와
   assert.equal(buttons(recovery).find((n) => textOf(n) === "새 카드 받기")?.props.disabled, true, "이전 근거의 늦은 응답이 다음 발급의 대기 상태를 지웠다");
   finish[1]!();
   await new Promise((resolve) => setImmediate(resolve));
+});
+
+test("ORB-429 확인 중에는 기존 창을 유지하고 변경을 알아도 그 창에서 자동 발급하지 않아요", async () => {
+  const initial = card();
+  initial.viewHash = version.issuedViewHash!;
+  const view = repo({ c: initial });
+  const original = choices(view.render())!;
+  original.onStateChange({ status: "confirming", changed: false, completed: [] });
+  view.setCard(card());
+  const changed = choices(view.render())!;
+  view.effects();
+  await Promise.resolve();
+  assert.equal(changed.key, original.key);
+  assert.notEqual(changed.viewHash, original.viewHash);
+  assert.deepEqual(view.requests, []);
+
+  const next = card();
+  next.latest = 2;
+  next.versions = [{ ...version, version: 2, issuedViewHash: next.viewHash! }];
+  view.setCard(next);
+  const stillOpen = choices(view.render())!;
+  assert.equal(stillOpen.key, original.key);
+  assert.notEqual(stillOpen.confirmationId, original.confirmationId);
+  stillOpen.onStateChange({ status: "ready", completed: [] });
+  assert.notEqual(choices(view.render())?.key, original.key);
+});
+
+test("RF1 N1: 기본 범위가 빈 변경으로 바뀌어도 직전 merge 결과와 다시 읽을 자리가 남아요", () => {
+  const initial = card();
+  const view = repo({ c: initial });
+  const original = choices(view.render({}))!;
+  original.onStateChange({ status: "sending", step: "execute", completed: ["receive", "apply"] });
+  view.setCard({ ...initial, cardId: "empty", latest: 0, versions: [],
+    view: { ...initial.view!, base: initial.view!.head }, viewHash: "empty-view" });
+  const during = choices(view.render({}))!;
+  assert.equal(during.key, original.key);
+  assert.equal(during.hideReady, true);
+  original.onStateChange({ status: "unreadable", completed: ["receive", "apply"], feedback: { text: "결과를 확인하지 못했어요." } });
+  assert.equal(choices(view.render({}))?.key, original.key);
+  original.onStateChange({ status: "done", completed: ["receive", "apply", "execute"] });
+  assert.equal(choices(view.render({}))?.key, original.key);
+  assert.equal(original.primary.done.title, "main 에 merge 했어요.");
+  assert.equal(choices(view.render())?.key === original.key, false);
+  view.setCard({ ...initial, cardId: "other", latest: 0, versions: [], view: { ...initial.view!, head: H("e"), base: H("e") } });
+  assert.equal(choices(view.render({})), undefined);
+});
+
+test("ORB-429 검사 범위가 채워져도 같은 커밋의 변경 범위로 보지 않아요", () => {
+  const initial = card();
+  const view = repo({ c: initial });
+  const before = choices(view.render())!.confirmationEvidence;
+  view.setCard({ ...initial, view: { ...initial.view!, checkedScope: ["test"] } });
+  const after = choices(view.render())!.confirmationEvidence;
+  assert.equal(after.scope, before.scope);
+  assert.notEqual(after.checks, before.checks);
 });
 
 test("ORB-351 자동 발급 제한: viewer·카드 없음·확인 불가·접수·적용·빈 변경·잘못된 범위는 자동 발급하지 않는다", () => {

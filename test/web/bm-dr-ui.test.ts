@@ -29,14 +29,14 @@ test("DR: decision header, strip, changed lines, sticky answers and deployment r
   const s = src("pages/repo.tsx");
   assert.match(s, /이 변경을 merge 해도 될까요/);
   assert.match(s, /<StatusStrip/);
-  assert.ok(s.indexOf("<StatusStrip") < s.indexOf('<Section title="답하기"'));
-  assert.match(s, /lg:sticky lg:top-4/);
+  assert.ok(s.indexOf("<StatusStrip", s.indexOf("return <div")) < s.indexOf("{decisionActions}"));
+  assert.match(s, /min-\[960px\]:data-\[merged=false\]:sticky min-\[960px\]:top-\[72px\]/);
   assert.match(s, /<RepoChanges/);
   assert.match(s, /<DeployPanel/);
-  assert.match(s, /const answerButton = \(o: CardOption\) => <ActionButton\s+variant="outline"/);
-  assert.doesNotMatch(s, /danger=\{o.answer === "reject"\}/);
-  assert.match(s, /freeze=\{seenNow\}/);
-  assert.match(s, /gitAnswerBody\(o.answer, f\)/);
+  assert.match(s, /<DecidePanel[^]*?defer=\{canAnswer[^]*?reject=\{canAnswer/);
+  assert.match(s, /repoAction\(\{/);
+  assert.match(src("lib/one-act-card.ts"), /gitAnswerBody\(answer, \{[^]*?viewHash: seen\.seenViewHash/);
+  assert.match(src("components/one-act.tsx"), /\[defer, reject\]\.map\(\(item, index\)[^]*?onClick=\{e => press\(item, index === 0 \? "defer" : "reject", e\.currentTarget\)\}/);
   assert.match(src("components/merge-gate.tsx"), /<NextUp/);
 });
 test("DR: diff is immutable read separate from SSE, accessible and errors are explicit", () => {

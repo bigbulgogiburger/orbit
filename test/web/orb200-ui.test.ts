@@ -20,10 +20,11 @@ test("ORB-200-ui 승인 요청 종류 이름 - brain-permission 은 '권한 넓�
   assert.equal(labels.approvalKindText("brain-permission"), "권한 넓히기");
 });
 
-test("ORB-200-ui 근거 run - 서버 payload 의 run id 만(모양 검사·10개 상한), 실행 목록 링크, 본문·모델 글을 따로 그리지 않는다", () => {
+test("ORB-200-ui 근거가 된 실행 - 서버 payload 의 run id 만(모양 검사·10개 상한), 실행 목록 링크, 본문·모델 글을 따로 그리지 않는다", () => {
   const s = ui("pages/approvals.tsx");
   const fn = s.slice(s.indexOf("function EvidenceRuns"), s.indexOf("\n}\n", s.indexOf("function EvidenceRuns")));
-  assert.ok(fn.length > 0, "근거 run 블록이 없다");
+  assert.ok(fn.length > 0, "근거가 된 실행 묶음이 없다");
+  assert.match(fn, /aria-label="근거가 된 실행"/);
   assert.match(s, /\{\(a\.kind === "brain-permission" \|\| a\.kind === "skill-activate"\) && <EvidenceRuns a=\{a\} \/>\}/);
   assert.match(fn, /a\.kind === "brain-permission" \? \[p\.evidenceRunId\] : Array\.isArray\(p\.evidenceRunIds\)/);
   assert.match(fn, /RUN_ID_RE\.test\(x\)/);
@@ -75,6 +76,7 @@ function runsScreen(focus: RunFocus, responses: Record<string, { data?: unknown;
     module, exports: module.exports, Fragment: "Fragment",
     jsx,
     require(name: string) {
+      if (name === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (name === "@/hooks/use-api") return { nextReadOrder, useApi: (p: string | null) => { if (p !== null) calls.push(p); /* null 은 요청하지 않음(use-api) */ const r = p === null ? {} : responses[p] ?? {}; return { data: r.data, error: r.error ?? null, readOrder: r.readOrder, loading: false, reload: () => live?.reload(p) }; } };
       if (name === "@/lib/api") return { enc: encodeURIComponent, get };
       // ORB-294: 빈 실행 기록은 에이전트 유무로 길을 고른다 — 일하는 에이전트가 있으면 두뇌 목록을 읽지 않는다

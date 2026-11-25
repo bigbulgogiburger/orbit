@@ -78,7 +78,14 @@ for (const adapter of adapters) {
     assert.equal(r.cost.status, adapter.kind === "claude-code" ? "estimated" : "unpriced");
     assert.equal(r.providerStopped, true);
     absent({ r, events }, secret);
-    for (const e of events) { assert.deepEqual(Object.keys(e).sort(), ["at", "kind", "text"]); assert.ok(!Number.isNaN(Date.parse(e.at))); assert.ok(["init", "text", "tool", "usage", "error", "other"].includes(e.kind)); }
+    assert.equal(events.filter(e => e.kind === "tool").length, adapter.kind === "claude-code" ? 1 : 0);
+    for (const e of events) {
+      const writeActivity = adapter.kind === "claude-code" && e.kind === "tool";
+      assert.deepEqual(Object.keys(e).sort(), writeActivity ? ["activityTool", "at", "kind", "text"] : ["at", "kind", "text"]);
+      if (writeActivity) assert.deepEqual(e.activityTool, { kind: "write", target: null });
+      assert.ok(!Number.isNaN(Date.parse(e.at)));
+      assert.ok(["init", "text", "tool", "usage", "error", "other"].includes(e.kind));
+    }
     absent(rows, secret);
     const log = join(cwd, "safe.log");
     writeFileSync(log, r.log);

@@ -10,7 +10,7 @@ import { transformSync } from "esbuild";
 import { STATE } from "../../ui/src/lib/labels.ts";
 import { heldToast } from "../../ui/src/lib/plain.ts";
 import { errorView } from "../../ui/src/lib/plain.ts";
-import { CLOSE_CHAT_CONFIRM, brainDeleteConfirm, builderDirty, closeAsk, objectParticle, retireConfirm, secretDeleteConfirm, type CloseEvent } from "../../ui/src/lib/confirm.ts";
+import { CLOSE_CHAT_CONFIRM, brainDeleteConfirm, builderDirty, closeAsk, confirmationChanged, freezeConfirmation, objectParticle, retireConfirm, secretDeleteConfirm, type CloseEvent } from "../../ui/src/lib/confirm.ts";
 
 const source = readFileSync(new URL("../../ui/src/components/common.tsx", import.meta.url), "utf8").replaceAll("\r\n", "\n");
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
@@ -252,6 +252,7 @@ function harness(shared?: any, withListGroup = false) {
       if (name === "react") return new Proxy({}, { get: (_, key) => runtime.hooks[key] });
       if (name === "cn") return { cn: (...xs: unknown[]) => xs.filter(Boolean).join(" ") };
       if (name === "@/lib/plain") return { errorView };
+      if (name === "@/lib/confirm") return { confirmationChanged, freezeConfirmation };
       if (name === "@/lib/store") return { toast: (...args: unknown[]) => messages.push(args), failToast: (e: unknown) => messages.push([e instanceof Error ? e.message : String(e), "bad"]), sessionChangeStore: SESSION_CHANGE_STORE, useStore: (st: unknown) => (st === SESSION_CHANGE_STORE ? sessionChanged : null) };
       if (name === "@/lib/session-change") return { SESSION_CHANGED_REASON: "다른 탭에서 로그인이 바뀌었어요 - 새로 고침해 주세요" };
       return new Proxy({}, { get: (_, key) => String(key) });
@@ -578,6 +579,18 @@ test("호출자가 준 disabled 는 실제 disabled 로 유지하고 실행하�
   h.click();
   assert.equal(h.calls, 0);
   assert.equal(h.find("AlertDialog")!.props.open, false);
+});
+
+test("F6 D7-4: 확인창을 열어 둔 뒤 호출자가 disabled 를 참으로 바꾸면 그 창의 확정이 꺼지고 실행하지 않는다", () => {
+  const h = harness(); h.click();
+  assert.equal(h.find("AlertDialog")!.props.open, true);
+  assert.equal(h.find("AlertDialogAction")!.props.disabled, false, "시험 전제: 열린 창의 확정이 켜져 있다");
+  h.props.disabled = true; h.render(); // 배포 대상 읽기가 실패해 옛 목록이 된 때처럼
+  assert.equal(h.find("AlertDialogAction")!.props.disabled, true, "열린 확인창의 확정이 켜져 있다");
+  let prevented = false;
+  h.find("AlertDialogAction")!.props.onClick({ preventDefault() { prevented = true; } });
+  assert.equal(prevented, true);
+  assert.equal(h.calls, 0, "꺼진 확정으로 실행했다");
 });
 
 test("묶음 1: 다른 탭에서 로그인이 바뀌면 단추와 이미 열린 확인창의 실행이 모두 꺼지고 실행하지 않는다", () => {

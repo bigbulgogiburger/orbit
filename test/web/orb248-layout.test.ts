@@ -33,34 +33,29 @@ test("ORB-248 긴 글 넘침: textarea 가 가장 긴 낱말만큼 넓어지지 
   assert.ok(LONG_WORD.length > 300);
 });
 
-test("ORB-248 모니터링 머리: 소스 추가의 경고는 머리 단추 자리(actions)가 아니라 머리 아래 본문에", () => {
+test("ORB-248 모니터링 추가 실패는 머리 단추 자리가 아니라 마법사 본문에", () => {
   const o = ui("pages/observe.tsx");
-  const add = o.slice(o.indexOf("function AddSource("), o.indexOf("export function ObservePage"));
-  assert.ok(add.length > 0);
-  // 창(Dialog) 안의 안내는 괜찮다 — 창 밖(머리 단추 자리)에 그리는 것만 막는다
-  const outside = add.slice(add.lastIndexOf("return (\n    <>"), add.indexOf("<Dialog open"));
-  assert.ok(outside.includes("소스 추가</Button>"), "창 밖 부분을 찾지 못했다");
-  assert.equal(/<Notice\b/.test(outside), false, "AddSource 가 창 밖 Notice 를 직접 그린다 - PageHeader actions 안에서 제목을 세로로 쪼갠다");
-  for (const what of ["인증 저장 실패", "서버 지문은 저장하지 않았어요", "서버 지문을 받지 못했어요"]) {
-    assert.match(add, new RegExp(`onNotice\\(\`소스는 만들었어요\\. ${what}`), what);
-  }
   const page = o.slice(o.indexOf("export function ObservePage"));
-  const header = page.slice(page.indexOf("<PageHeader"), page.indexOf("/>", page.indexOf("onNotice={setAddNotice}")) + 2);
-  assert.match(header, /onNotice=\{setAddNotice\}/);
-  assert.equal(/Notice tone/.test(header), false);
-  assert.match(page, /onNotice=\{setAddNotice\} \/> : undefined\}\n\s*\/>\n\s*\{addNotice && <Notice tone="warn">\{addNotice\}<\/Notice>\}/);
+  const header = page.slice(page.indexOf("<PageHeader"), page.indexOf("{!!q.data.skipped"));
+  assert.match(header, /href="#\/observe\/new\?step=1"/);
+  assert.doesNotMatch(header, /<Notice\b|role="alert"/);
+  const wizard = ui("pages/observe-wizard.tsx");
+  assert.match(wizard, /<ConnectWizard[\s\S]*\{notice && <p role="alert"/);
+  assert.match(wizard, /row\.reason === "host-changed" \? <div[\s\S]*<Notice tone="warn"/);
+  assert.match(ui("pages/observe-cloud-add.tsx"), /<ConnectWizard[\s\S]*\{errors\.form && <p role="alert"/);
 });
 
-test("ORB-248 탭 줄: 홈·SI/SM·실행 환경은 막대 안에서 줄을 바꾼다(높이 고정 h-9 를 풀고 탭은 줄지 않음)", () => {
+test("ORB-248 탭 줄: 홈과 실행 환경은 좁은 폭에서 줄을 바꾼다", () => {
   const c = ui("components/common.tsx");
   const wrap = /export const WRAP_TABS =\s*"([^"]+)"/.exec(c)?.[1] ?? "";
   for (const cls of ["group-data-horizontal/tabs:h-auto", "flex-wrap", "max-w-full", "[&>[data-slot=tabs-trigger]]:flex-none"]) assert.ok(wrap.split(" ").includes(cls), cls);
   assert.equal(wrap.includes("overflow-x-auto"), false);
-  for (const p of ["pages/home.tsx", "pages/exec.tsx"]) {
-    const s = ui(p);
-    assert.match(s, /<TabsList className=\{WRAP_TABS\}>/, p);
-    assert.equal(/flex-nowrap justify-start overflow-x-auto/.test(s), false, p);
-  }
+  const home = ui("pages/home.tsx");
+  assert.match(home, /<TabsList className=\{WRAP_TABS\}>/);
+  assert.doesNotMatch(home, /flex-nowrap justify-start overflow-x-auto/);
+  const exec = ui("pages/exec-add.tsx");
+  assert.match(exec, /<div className="flex flex-wrap gap-2">\s*<Button asChild[^\n]*>docker · 격리[\s\S]*?ssh · 원격 모델/);
+  assert.doesNotMatch(exec, /flex-nowrap justify-start overflow-x-auto/);
   const sism = ui("pages/sism.tsx");
   const nav = sism.slice(sism.indexOf('<nav aria-label="SI/SM 화면"'), sism.indexOf("</nav>"));
   assert.match(nav, /flex max-w-full overflow-x-auto/);
@@ -76,14 +71,16 @@ test("ORB-248 커밋 칩: 이름표와 값이 한 덩어리(Labeled, 줄바꿈 �
   assert.match(labeled, /<span className="min-w-0 truncate" title=\{typeof label === "string" \? label : undefined\}>\{label\}<\/span>/);
   assert.equal(/shrink-0">\{label\}/.test(labeled), false);
   const r = ui("pages/repo.tsx");
-  for (const l of ["base", "head", "tree"]) assert.ok(r.includes(`["${l}", <IdChip id={v.${l}} />]`), l);
+  for (const [label, ref] of [["시작 커밋", "base"], ["끝 커밋", "head"], ["변경 내용 식별자", "tree"]] as const) {
+    assert.ok(r.includes(`["${label}", <IdChip id={v.${ref}} />]`), label);
+  }
   assert.match(r, /<KV rows=/);
   assert.match(r, /<IdChip id=\{v\.policy\.fingerprint\}/);
   assert.doesNotMatch(r, /<span>head<\/span>\s*<IdChip/);
   const g = ui("components/merge-gate.tsx");
-  for (const [l, v] of [["← head", "head"], ["base", "base"]] as const) assert.match(g, new RegExp(`<Labeled label="${l}" className="ml-1"><IdChip id=\\{g\\.${v}\\}`), l);
+  for (const [l, v] of [["끝 커밋", "head"], ["시작 커밋", "base"]] as const) assert.match(g, new RegExp(`<Labeled label="${l}" className="ml-1"><IdChip id=\\{g\\.${v}\\}`), l);
   assert.match(g, /<Labeled label=\{`\$\{branch\} 끝`\}><IdChip id=\{g\.targetOid\}/);
-  assert.match(g, /<Labeled label="합친 tree" className="ml-1">\{g\.resultTree \?/);
+  assert.match(g, /<Labeled label="합친 결과" className="ml-1">\{g\.resultTree \?/);
 });
 
 test("ORB-248 배포 줄: queue·build 는 글자 중간에서 끊기지 않는다(덩어리마다 줄바꿈 금지, 긴 id 만 아무 데서나)", () => {

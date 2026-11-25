@@ -416,7 +416,9 @@ test("ESTOP arriving during vault lookup prevents the actual AWS child from star
   await setSourceSecret(w.app, s.id, "access-id", "FAKEACCESSID", w.owner.id);
   await setSourceSecret(w.app, s.id, "secret-key", "fake-aws-secret", w.owner.id);
   w.app.vault = { status: async () => ({ ok: true, backend: "memory" }), set: async () => {}, delete: async () => {}, get: async (ref) => { setEstop(w.app, { on: true, by: "test" }); return w.vault.get(ref) ?? null; } };
-  assert.match((await readSource(w.app, s.id)).problem!, /ESTOP/);
+  const stopped = await readSource(w.app, s.id);
+  assert.equal(stopped.status, "stopped");
+  assert.equal(stopped.problem, "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.");
   assert.equal(w.calls().length, 0);
 });
 test("R1-2 remote secrets are masked before persistence, context and diagnosis", async () => {
@@ -1582,7 +1584,7 @@ test("ORB-259 ESTOP makes the source 'stopped' (not unreadable), sends no unread
   setEstop(w.app, { on: true, by: "test" });
   for (const probe of [false, true]) {
     const r = await readSource(w.app, s.id, probe);
-    assert.equal(r.status, "stopped"); assert.match(r.problem!, /모두 멈춤\(ESTOP\) 중이에요 - 하트비트에서 풀 수 있어요/);
+    assert.equal(r.status, "stopped"); assert.equal(r.problem, "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.");
   }
   assert.equal(w.calls().length, calls, "멈춤이면 서버에 명령을 보내지 않는다");
   assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0, "멈춤은 못 읽음 알림이 아니다");
@@ -1620,7 +1622,10 @@ test("ORB-259 감사(I-17) 모두 멈춤 동안 정기 읽기가 여러 번 돌�
   assert.equal(listNotifications(w.app).filter((n) => n.kind === "observe.unreadable").length, 0);
   // 모두 멈춤을 켰다는 알림(heartbeat.estop) 하나만 — 관측이 원천마다 더 쌓지 않는다.
   assert.deepEqual(listNotifications(w.app).filter((n) => n.kind.startsWith("observe.")).map((n) => n.kind), []);
-  assert.equal(listNotifications(w.app).filter((n) => /ESTOP/.test(`${n.title} ${n.body}`)).length, 1);
+  const stopNotes = listNotifications(w.app).filter(n => n.kind === "heartbeat.estop" || /ESTOP/.test(`${n.title} ${n.body}`));
+  assert.deepEqual(stopNotes.map(({ kind, title }) => ({ kind, title })), [
+    { kind: "heartbeat.estop", title: "모두 멈춤을 켰어요. 새 자동 실행을 시작하지 않아요." },
+  ]);
 });
 // ── ORB-270 — ssh 클라이언트 자신의 경고 줄은 관측 자료가 아니다 ──
 const PQ_NOTICE = ["** WARNING: connection is not using a post-quantum key exchange algorithm.", '** This session may be vulnerable to "store now, decrypt later" attacks.', "** The server may need to be upgraded. See https://openssh.com/pq.html"];

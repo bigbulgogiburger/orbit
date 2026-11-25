@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { noticeSummary } from "../../src/delegate/delegate.ts";
+import { candidateText } from "../../ui/src/lib/run-text.ts";
 import { receiptConfirmText, subjectParts, type SubjectPart } from "../../ui/src/lib/card-text.ts";
 import { appliedLineText } from "../../ui/src/lib/decision.ts";
 import { ATTENTION, STATE } from "../../ui/src/lib/labels.ts";
@@ -23,8 +23,8 @@ test("ORB-326 1 스킬 켜기 카드 대상: 'skill · skl-…' 대신 '스킬 �
 
 test("ORB-326 2 예산 한도 카드 대상: 사건 id 대신 예산 이름·지표, 꼴이 다르면 id 칩", () => {
   const ps = subjectParts({ kind: "budget-raise", subjectKey: "bin-mwii6qmq-84565d40", title: "uat-budget: 예산 한도에 닿았어요 - 실행 횟수 하루", payload: {} }, nameOf);
-  assert.equal(shown(ps), "uat-budget · 실행 횟수 하루 사건");
-  assert.equal(shown(subjectParts({ kind: "budget-raise", subjectKey: "bin-mwii6qmq-84565d40", title: "다른 제목", payload: {} }, nameOf)), "예산 사건 · [bin-mwii6qmq-84565d40]");
+  assert.equal(shown(ps), "uat-budget · 실행 횟수 하루 멈춤"); // ORB-432: 예산 '사건' → '멈춤'
+  assert.equal(shown(subjectParts({ kind: "budget-raise", subjectKey: "bin-mwii6qmq-84565d40", title: "다른 제목", payload: {} }, nameOf)), "예산 멈춤 · [bin-mwii6qmq-84565d40]");
 });
 
 test("ORB-326 3 모니터링 행동 카드 대상: 이슈 제목·소스 이름·행동 이름(원문 id 는 아는 이름이 없을 때만 칩)", () => {
@@ -38,7 +38,7 @@ test("ORB-326 4 배포 카드: 대상 배포 id 는 고정폭 칩, '카드' 줄�
   assert.deepEqual(ps, [{ text: "배포" }, { text: "dpl-mwif0exa-e0bcab20", id: true }]);
   const page = read("ui/src/pages/approvals.tsx");
   assert.match(page, /\["카드 번호", <span title=\{a\.id\}><IdChip id=\{a\.id\} \/><\/span>\]/, "'카드' 줄이 주소의 카드 id 가 아니다");
-  assert.match(page, /\["카드 묶음 번호", <span title=\{a\.cardId\}><IdChip id=\{a\.cardId\} \/><\/span>\]/);
+  assert.match(page, /\["같은 요청의 공통 번호", <span title=\{a\.cardId\}><IdChip id=\{a\.cardId\} \/><\/span>\]/);
   assert.doesNotMatch(page, /\["카드 번호", [^\n]*<IdChip id=\{a\.cardId\}/);
   // id 조각은 IdChip(고정폭)으로 그린다
   assert.match(page, /\{p\.id \? <IdChip id=\{p\.text\} \/> : /);
@@ -66,10 +66,10 @@ test("ORB-326 7 홈 '적용 대기' 표지는 승인 화면과 같은 꼴, 새 �
   assert.equal(ATTENTION.apply!.sym, STATE.ANSWERED!.sym);
   assert.equal(ATTENTION.apply!.label, STATE.ANSWERED!.text);
   assert.notEqual(ATTENTION.apply!.sym, "✓", "적용 전 카드에 성공 기호(✓)");
-  assert.equal(noticeSummary("후보 9cc69ce4e4ff · 검사 PASS · 결정 카드 v1"), "후보 9cc69ce4e4ff · 검사 통과 · 결정 카드 v1");
-  assert.equal(noticeSummary("후보 9cc69ce4e4ff · 검사 FAILED · 리뷰 있음 · 결정 카드 v2"), "후보 9cc69ce4e4ff · 검사 실패 · 리뷰 있음 · 결정 카드 v2");
-  assert.equal(noticeSummary("후보 9cc69ce4e4ff · 검사 WEIRD"), "후보 9cc69ce4e4ff · 검사 WEIRD", "모르는 코드를 지어냈다");
-  assert.match(read("src/delegate/delegate.ts"), /`후보가 준비됐어요: \$\{w\.title\}`, `\$\{noticeSummary\(o\.summary\)\}\. /);
+  assert.equal(candidateText("후보 9cc69ce4e4ff · 검사 PASS · 결정 카드 v1"), "검사 통과. 결정 카드에서 변경을 보고 정해 주세요.");
+  assert.equal(candidateText("후보 9cc69ce4e4ff · 검사 FAILED · 리뷰 있음 · 결정 카드 v2"), "검사 실패. AI 리뷰 기록이 있어요. 결정 카드에서 변경을 보고 정해 주세요.");
+  assert.equal(candidateText("후보 9cc69ce4e4ff · 검사 WEIRD"), "검사 WEIRD.", "모르는 코드를 지어냈다");
+  assert.match(read("src/delegate/delegate.ts"), /`변경이 준비됐어요: \$\{w\.title\}`, o\.summary/);
 });
 
 test("ORB-326 8 적용된 카드 결과 줄: 표지가 말한 답 이름(켜기·한도 올리고 재개)을 되풀이하지 않고 괄호 덧말만", () => {
@@ -83,7 +83,7 @@ test("ORB-326 8 적용된 카드 결과 줄: 표지가 말한 답 이름(켜기�
 
 test("ORB-326 9·10 거절 접수 확인창: '효력이 생겨요' 와 '효과는 없어요' 가 엇갈리지 않는다", () => {
   const t = receiptConfirmText("reject", "거절로 기록합니다. 효과는 없습니다.");
-  assert.equal(t, "접수만으로는 아직 확정이 아니에요 - '적용'을 눌러야 거절이 확정돼요. 거절로 기록해요. 효과는 없어요.");
+  assert.equal(t, "접수만으로는 아직 확정이 아니에요 - '적용'을 눌러야 거절이 확정돼요. 거절로 기록해요. 이 카드의 요청은 실행하지 않아요."); // ORB-432: '효과는 없어요' 대신 무엇을 안 하는지
   assert.doesNotMatch(t, /효력이|생겨요/);
   // 승인은 그대로 '적용해야 효력이 생겨요'
   assert.match(receiptConfirmText("approve", "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다."), /^접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요\./);
@@ -107,7 +107,7 @@ test("ORB-326 덧붙임 1 홈 소식: 사람이 받은 카드의 '누가'는 리
     cleanup();
   }
   const home = read("ui/src/pages/home.tsx");
-  assert.match(home, /author: authorFor\(dir, i\.projectId, href, i\.by\),/);
+  assert.match(home, /author: authorFor\(dir, i\.projectId, href, i\.by \?\? \(i\.agentId \? `agent:\$\{i\.agentId\}` : undefined\)\),/);
   // 사람이 낸 카드면 리드를 짐작하기 전에 그 사람으로
   assert.match(home, /const who = by \? dir\.actor\(by\) : null;[^\n]*\n\s*if \(who\?\.kind === "person" && who\.id\) return \{ kind: "person", id: who\.id, name: who\.name \};/);
   assert.ok(home.indexOf('if (who?.kind === "person"') < home.indexOf("const lead = dir.leadOf(projectId);"));

@@ -198,7 +198,7 @@ export async function doctorReport(app: App, home: string, env: NodeJS.ProcessEn
     switch (c.kind) {
       case "ssh":
         to = `${"alias" in c.target ? `SSH 설정 별칭 ${c.target.alias}` : `${c.target.host}:${c.target.port}`} (사용자가 정한 곳만)`;
-        when = "하트비트·연결 확인·진단, 바꾸기는 적용된 사람 카드가 있을 때 한 번"; break;
+        when = "전체 owner가 연결 시험을 누르면 이 PC에서 이름을 찾고 SSH 포트의 TCP 연결을 확인해요. 하트비트·연결 확인·진단에서 읽어요. 서버 조치는 적용된 사람 카드로 한 번만 실행해요."; break;
       case "cloudwatch":
         to = `${c.region} 리전 logs (aws CLI, 사용자가 정한 곳만)`;
         when = "CloudWatch 로그 읽기·진단만 (배포·쓰기 없음)"; break;

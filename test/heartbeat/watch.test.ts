@@ -29,18 +29,30 @@ test("변경 감시: 처음 틱은 기준만 잡고, 새 커밋이 오면 무인
   const [wk] = listWakes(w.app, { projectId: w.project.id });
   assert.deepEqual([wk?.source, wk?.work, wk?.status, wk?.skipReason, wk?.trigger], ["change", "watch", "skipped", "no_isolated_executor", "auto"]);
   assert.equal(wk?.target.head, head);
-  assert.match(wk?.error ?? "", /실행 환경을 정하거나 프로젝트에서 무인 로컬 실행 허용 카드를 받아 주세요/, "건너뛴 이유가 화면에 보일 글로 남지 않았다"); // ORB-291 S53: 다음 길을 말한다
+  assert.match(wk?.error ?? "", /무인 실행 조건이 없어요\. 실행 환경을 docker 로 정하거나 이 PC 무인 실행을 허용해 주세요/, "건너뛴 이유가 화면에 보일 글로 남지 않았다"); // ORB-291 S53: 다음 길을 말한다
   assert.deepEqual(listRuns(w.app, { projectId: w.project.id }), [], "무인 조건 없이 검사 run 이 생겼다");
   const n = listNotifications(w.app, { projectId: w.project.id }).find((x) => x.kind === "heartbeat.watch");
   assert.equal(n?.severity, "warn");
-  assert.match(n?.title ?? "", /변경 감지 - 무인 검사 조건이 없어 검사하지 않았어요/);
+  assert.match(n?.title ?? "", /새 커밋을 봤어요\. 무인 실행 조건이 없어 검사는 사람이 시작해요\./);
   assert.equal(n?.code, "no_isolated_executor", "알림에 사유 코드가 없어 홈 피드 다음 길이 빠진다(ORB-291)");
   const r2 = await reconcile(w.app);
   assert.deepEqual([r2.queued, r2.claimed], [0, 0], "같은 tree 를 다시 했다");
   assert.equal(listWakes(w.app, { projectId: w.project.id }).length, 1);
 });
 
-test("reject: 접수만 된(적용 안 된) 무인 허용 카드로는 자동 검사를 하지 않는다", async () => {
+test("회수 알림의 링크가 회수된 실행을 열어요", async () => {
+  let now = new Date("2026-11-25T00:00:00.000Z");
+  const w = world({ now: () => now });
+  const expired = startRun(w.app, { kind: "watch", projectId: w.project.id, leaseSec: 60 });
+  now = new Date(now.getTime() + 61_000);
+  const tick = await reconcile(w.app);
+  assert.equal(tick.reaped, 1);
+  const note = listNotifications(w.app, { projectId: w.project.id }).find(n => n.kind === "heartbeat.reaped");
+  assert.equal(note?.ref, `#/runs?run=${expired.id}`);
+  assert.equal(listRuns(w.app, { projectId: w.project.id }).find(r => r.id === expired.id)?.outcome, "lease-expired");
+});
+
+test("reject: 접수만 된(적용 안 된) 이 PC 무인 실행 허용 카드로는 자동 검사를 하지 않는다", async () => {
   const w = world();
   unattendedCard(w, false);
   await reconcile(w.app);

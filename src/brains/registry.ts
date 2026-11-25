@@ -7,6 +7,8 @@ import { assertActive, cleanupForApp, runForApp, shutdownSignal } from "../core/
 import { audit } from "../core/audit.ts";
 import { all, jsonCol, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, intIn, oneOfValue, text } from "../core/errors.ts";
+import { recordRunActivity } from "../org/run-activity.ts";
+import { getRun } from "../org/runs.ts";
 import { forwardBlockReason, MODEL_KEY_NAMES, outputMasker, SUBSCRIPTION_TOKEN_NAMES, subscriptionTokenAllowed } from "../runner/secrets.ts";
 import { hasModelAddressSecrets, keepDisplayedAddress, modelAddress, MODEL_ADDRESS_FORMAT, MODEL_ADDRESS_SECRET } from "./address.ts";
 import { authOf, brainSecretValues, keyDestination, keyEnvOf, withBrainKey } from "./auth.ts";
@@ -247,12 +249,32 @@ export async function stageForLocation(localFile: string): Promise<string> {
   return stage === undefined ? localFile : stage(localFile);
 }
 
+/** Activity observes local run events independently of the original decision callbacks. */
+function activityEvents(app: App, task: BrainTask): BrainTask["onEvent"] {
+  const { runId, onEvent } = task;
+  if (runId === undefined) return onEvent;
+  let record: BrainTask["onEvent"] | null;
+  return (event) => {
+    onEvent?.(event);
+    try {
+      if (record === undefined) {
+        record = null;
+        const run = getRun(app, runId);
+        if (run.status === "running" && (run.kind === "delegate" || (run.refs.observe === true && run.refs.operation === "diagnosis"))) {
+          record = recordRunActivity(app, run);
+        }
+      }
+      record?.(event);
+    } catch { /* A missed display signal cannot change a model run's result. */ }
+  };
+}
+
 /** 두뇌를 돌린다. 어댑터가 없거나, 최근(10분 안) 건강검진이 통과(pass·warn)하지 않았으면 unavailable(→ HOLD). */
 export async function runBrain(app: App, profile: BrainProfile, task: BrainTask): Promise<BrainRun> {
   assertActive(app);
   if (profile.unsupported || (profile.kind as string) === "hermes") return emptyRun("unavailable", "더 지원하지 않는 모델 종류예요 - 모델을 다시 골라 주세요");
   if (profile.kind === "fake" && !developmentMode(app)) return emptyRun("unavailable", "시험용 모델은 개발 모드에서만 쓸 수 있어요 - 모델을 다시 골라 주세요");
-  task = { ...task, signal: task.signal === undefined ? shutdownSignal(app) : AbortSignal.any([shutdownSignal(app), task.signal]) };
+  task = { ...task, signal: task.signal === undefined ? shutdownSignal(app) : AbortSignal.any([shutdownSignal(app), task.signal]), onEvent: activityEvents(app, task) };
   if (authOf(profile).mode === "vault-key") {
     if (profile.location !== "local" || keyEnvOf(profile) === null) return emptyRun("unavailable", "시크릿 저장소 API 키는 지원하는 모델의 local 실행에서만 쓸 수 있어요");
     let value: string | null;

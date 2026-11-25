@@ -106,6 +106,33 @@ test("ORB-276 화면 api: 다른 사람 응답이면 띠를 먼저 띄우고 결
   }
 });
 
+test("RF1 MC: 기한이 지난 배포 대상 응답은 본문을 읽다가 끊겨도 성공으로 돌려주지 않아요", async () => {
+  const original = globalThis.fetch;
+  const controller = new AbortController();
+  let forwarded: AbortSignal | null | undefined;
+  let bodyStarted!: () => void;
+  const readingBody = new Promise<void>(resolve => { bodyStarted = resolve; });
+  try {
+    globalThis.fetch = async (_path, init) => {
+      forwarded = init?.signal;
+      return {
+        ok: true, headers: new Headers(),
+        json: () => new Promise((_resolve, reject) => {
+          controller.signal.addEventListener("abort", () => reject(controller.signal.reason), { once: true });
+          bodyStarted();
+        }),
+      } as Response;
+    };
+    const request = get("/api/deploy/targets?projectId=p", controller.signal);
+    await readingBody;
+    controller.abort();
+    await assert.rejects(request, { name: "AbortError" });
+    assert.equal(forwarded, controller.signal);
+  } finally {
+    globalThis.fetch = original;
+  }
+});
+
 test("ORB-276 연결: main.tsx 가 응답 주인 검사를 걸고, 세션 다시 읽기는 readSession 으로 - 읽기 훅은 띠가 뜬 뒤 결과를 넣지 않는다", () => {
   const main = ui("main.tsx");
   assert.match(main, /setReaderBlock\(blockForeignReader\);/);

@@ -4,7 +4,9 @@ import { createRequire } from "node:module";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import { chipValue, knownActivity } from "./home-render.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
+import * as act from "../../ui/src/lib/one-act-card.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
@@ -79,7 +81,7 @@ function screen(file: string, component: string, mocks: Record<string, unknown>)
   const modules: Record<string, unknown> = {
     react, "@/lib/api": { enc: encodeURIComponent }, "@/lib/labels": labels, "@/lib/empty": empty,
     "@/lib/plain": plain, "@/lib/format": format, "@/lib/merge-gate": merge, "@/lib/check-help": checkHelp,
-    "@/lib/decision": decision, "@/lib/form-why": formWhy, "@/lib/note-page": notePage,
+    "@/lib/decision": decision, "@/lib/one-act-card": act, "@/lib/form-why": formWhy, "@/lib/note-page": notePage,
     "@/lib/route": route, "@/lib/setup": setup, "@/lib/feed-motion": feedMotion, "@/lib/run-text": runText,
     cn: { cn: (...values: unknown[]) => values.filter(Boolean).join(" ") },
     ...mocks,
@@ -112,7 +114,7 @@ test("RV5: 프로젝트 상세의 저장소 붙이기는 머리와 설정 중 �
   ] as const) {
     const creates: unknown[][] = [];
     const view = screen("pages/projects.tsx", "ProjectPage", {
-      "@/hooks/use-api": { useApi: (path: string) => loaded(path.startsWith("/api/deploy/") ? { targets: [] } : { project, agents, approvals, work: [], runs: [], members: [] }) },
+      "@/hooks/use-api": { useApi: (path: string | null) => loaded(path === null ? undefined : path.startsWith("/api/deploy/") ? { targets: [] } : { project, agents, approvals, work: [], runs: [], members: [] }) },
       "@/hooks/use-directory": { useDir: () => ({ attention, people: [], projectOf: () => project, leadOf: () => undefined }) },
       "@/hooks/use-permit": { usePermit: () => ({ why: () => allowed ? null : "권한이 없어요" }) },
       "@/lib/store": { openCreate: (kind: string, options: { projectId: string }) => creates.push([kind, { ...options }]) },
@@ -256,6 +258,7 @@ function home(dir: object) {
     "@/hooks/use-permit": { usePermit: () => ({ why: () => null, whyCreate: () => null }) },
     "@/hooks/use-api": { useApi: () => loaded({ channels: [], runs: [], notifications: [] }) },
     "@/hooks/use-route": { useQueryState: () => ["all", noop] },
+    "@/hooks/use-activity": { useActivity: () => knownActivity },
     "@/lib/store": { useStore: () => null },
   }).render();
 }
@@ -290,7 +293,7 @@ test("FX 2: 다른 branch의 진행 표시는 숨기고 같은 저장소의 두 
     "@/lib/api": api, "@/lib/store": store, "@/components/provenance": { externalOf: () => null },
     "@/lib/card-text": { reasonText: (v: string) => v },
     "@/hooks/use-directory": { useDir: () => ({ leadOf: () => null }) },
-    "@/hooks/use-api": { useApi: (path: string) => path.includes("/merge-gate") ? path.includes("target=") ? q2 : q1
+    "@/hooks/use-api": { useApi: (path: string | null) => path === null ? loaded(undefined) : path.includes("/merge-gate") ? path.includes("target=") ? q2 : q1
       : loaded(path.includes("/card") ? card : path.includes("/provenance") ? undefined : { project, members: [] }) },
   });
   const panel = screen("components/merge-gate.tsx", "MergeGatePanel", { "@/lib/api": api, "@/lib/store": store });
@@ -336,11 +339,13 @@ test("FX 2: 다른 branch의 진행 표시는 숨기고 같은 저장소의 두 
 
 test("OD4·RV3-B5: 오래된 대기열이면 결정 숫자와 적용 대기 보조 글을 함께 숨겨요", () => {
   const attention = { items: [{ kind: "apply", projectId: project.id, href: "#/approvals/a", title: "카드", why: "답 접수" }], summary: { running: 0 } };
-  const stat = (attentionStale: boolean) => home({ attention, attentionStale }).find((n) => n.type === "Stat")!.props;
-  assert.equal(stat(false).value, 1);
-  assert.equal(stat(false).hint, "적용 대기 1");
-  assert.equal(stat(true).value, null);
-  assert.equal(stat(true).hint, undefined);
+  const view = (attentionStale: boolean) => home({ attention, attentionStale });
+  const chip = (nodes: Node[]) => nodes.find(n => n.props["data-feed"] === "decide")!;
+  const hint = (view: Node[]) => nodes(view.find(n => n.type === "ListGroup" && n.props.title === "결정")?.props.action).find(n => n.type === "StateBadge" && n.props.k === "answered")?.props.text;
+  assert.equal(chipValue(chip(view(false))), 1);
+  assert.equal(hint(view(false)), "적용 대기 1");
+  assert.equal(chipValue(chip(view(true))), null);
+  assert.equal(hint(view(true)), undefined);
 });
 
 test("RV3-M3: 모니터링 세부 목록을 기다리거나 못 읽어도 아는 수와 모두 보기 길이 남아요", () => {

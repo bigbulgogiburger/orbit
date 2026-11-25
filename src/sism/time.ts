@@ -319,7 +319,7 @@ export const snapshotHash = (entries: readonly TimeSnap[]): string => `sha256:${
 const CONFIRM_OPTIONS: readonly ApprovalOption[] = [
   { answer: "approve", label: "확정", effect: "적용하면 이 카드에 보인 기록들만 확정돼요. 확정한 기록은 고칠 수 없고, 바로잡을 땐 정정 기록을 새로 써요." },
   { answer: "reject", label: "거절", effect: "확정하지 않아요. 기록은 미확정(추정) 그대로 남아요." },
-  { answer: "hold", label: "보류", effect: "보류로만 기록합니다. 다시 정하려면 새 카드를 받으세요." },
+  { answer: "hold", label: "보류", effect: "보류로만 기록해요. 다시 정하려면 새 카드를 받아 주세요." }, // ORB-432: 새 카드부터(옛 카드는 화면 표)
 ];
 
 /** 카드 본문의 기록 한 줄 — 내부 기록 id 원문 대신 번호(ORB-296 S48). 무엇을 확정하는지는 payload(entries·hash)가 정하고, 본문은 사람이 읽는 글이다. */

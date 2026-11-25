@@ -9,12 +9,14 @@ import { transformSync } from "esbuild";
 import { REASON_TEXT, reasonText } from "../../src/merge/gate.ts";
 import { recordHumanReview } from "../../src/merge/merge.ts";
 import { cardState, issueGitCard } from "../../src/web/gitcards.ts";
+import * as act from "../../ui/src/lib/one-act-card.ts";
+import { recommendLine } from "../../ui/src/lib/labels.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
-import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import { cardAnswers, cardText } from "../helpers/card-answers-mock.ts";
+import { renderPanel } from "../helpers/merge-gate-render.ts";
 import { type MergeGate, activeRefusal, canMerge, refusalText, shownGate } from "../../ui/src/lib/merge-gate.ts";
 import { cleanup } from "./helpers.ts";
 import { decide, gateOf, mergeWorld, web } from "../merge/helpers.ts";
@@ -107,7 +109,7 @@ test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 - �
   // 이미 답·적용된 카드에서는 화면이 추천을 숨긴다 — 게이트와 엇갈린 추천을 보이지 않게
   for (const kind of ["effective", "answered", "unverified", "recorded"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), false, kind);
   for (const kind of ["none", "open", "view-changed"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), true, kind);
-  assert.match(ui("pages/repo.tsx"), /\{!reviewing && noDecision === null && recommendVisible\(st\) && <ListRow /);
+  assert.match(ui("pages/repo.tsx"), /recommendation=\{!reviewing && recommendVisible\(st\) \?/);
 });
 
 test("ORB-252 카드(Codex R2): 사람 검토 기록이 없는 카드는 화면이 옛 판과 같다 - 칸도 문구도 그대로라 열린 카드의 화면 해시가 바뀌지 않는다", async () => {
@@ -140,8 +142,8 @@ test("ORB-252 거절 판단: GATE_CHANGED·TARGET_MOVED 는 코드 접두 없는
   assert.match(t, /판정이 바뀌었어요/);
   assert.doesNotMatch(refusalText("TARGET_MOVED: refs/heads/main 가 그 사이 움직였어요 - 바꾸지 않았다. 새로 고쳐 다시 판정하세요"), /TARGET_MOVED/);
   assert.doesNotMatch(refusalText("RECHECK_REQUIRED: 합친 결과 tree 가 판정 때와 달라요"), /RECHECK_REQUIRED/);
-  assert.match(refusalText("머지 게이트가 보류다: NO_REVIEW"), /보류예요/);
-  assert.match(refusalText("머지 게이트가 보류예요: NO_REVIEW"), /보류예요/);
+  assert.equal(refusalText("머지 게이트가 보류다: NO_REVIEW"), "merge 게이트가 보류예요. 합치지 않았어요. 판정을 다시 읽었어요.");
+  assert.equal(refusalText("머지 게이트가 보류예요: NO_REVIEW"), "merge 게이트가 보류예요. 합치지 않았어요. 판정을 다시 읽었어요.");
   assert.match(refusalText("모르는 거절"), /^모르는 거절 - 판정을 다시 읽었어요$/);
 
   const r = { hash: PASS.gateHash, text: t };
@@ -156,38 +158,30 @@ test("ORB-252 거절 판단: GATE_CHANGED·TARGET_MOVED 는 코드 접두 없는
   assert.equal(shownGate(PASS, null), PASS);
 });
 
-/** 머지 게이트 칸을 진짜 소스로 그린다(React 없이 — jsx 를 객체로). useState 는 순서대로 미리 준 값. */
-function renderPanel(gate: MergeGate, states: unknown[], post: (path: string, body: unknown) => Promise<unknown>) {
-  const module = { exports: {} as Record<string, any> };
-  const sets: unknown[][] = Array.from({ length: 8 }, () => []);
-  let i = 0;
-  const reloads: number[] = [];
-  const names = new Proxy({}, { get: (_t, k) => (k === "__esModule" ? false : String(k)) });
-  runInNewContext(transformSync(ui("components/merge-gate.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
-    module, exports: module.exports, Fragment: "Fragment",
-    jsx: (type: unknown, props: Record<string, any> | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
-    require(name: string) {
-      if (name === "react") return { useState: (v: unknown) => { const k = i++; return [k < states.length && states[k] !== undefined ? states[k] : v, (x: unknown) => sets[k]?.push(x)]; } };
-      if (name === "@/lib/merge-gate") return mergeGate;
-      if (name === "@/lib/check-help") return checkHelp; // 묶음 B2: ORB-253 의 풀 길·검토함 이유
-      if (name === "@/lib/form-why") return formWhy; // ORB-316: 지적 처리 이유 줄
-      if (name === "@/lib/decision") return { ...decision, canDecideProject: () => true };
-      if (name === "@/lib/api") return { enc: encodeURIComponent, get: async () => ({}), post };
-      if (name === "@/lib/format") return { short: (v: string | null) => String(v ?? "").slice(0, 10) };
-      if (name === "@/lib/labels") return { STATE: {} };
-      if (name === "@/lib/store") return { bumpChange() {}, sessionStore: {}, useStore: () => ({ person: { role: "owner" } }), withMergeRequest: (_repo: string, _seen: unknown, act: () => unknown) => act() };
-      if (name === "@/hooks/use-api") return { useApi: () => ({ data: null, error: null, reload() {} }) };
-      return names;
-    },
-  });
-  const tree = module.exports.MergeGatePanel({ base: "/api/x", gate: { data: gate, error: null, refreshing: false, reload: () => reloads.push(1) }, setTarget() {} });
-  return { tree, sets, reloads };
-}
 const flat = (n: any): any[] => (Array.isArray(n) ? n.flatMap(flat) : n === null || typeof n !== "object" ? [] : [n, ...(n.children ?? []).flatMap(flat)]);
 const textOf = (n: any): string => (Array.isArray(n) ? n.map(textOf).join("") : n === null || n === undefined || typeof n === "boolean" ? "" : typeof n !== "object" ? String(n) : (n.children ?? []).map(textOf).join(""));
 const mergeButton = (tree: any) => flat(tree).find((n) => n.type === "ActionButton" && n.props.confirmLabel === "merge");
 // MergeGatePanel 의 useState 순서: scope, reason, last, refusal
 const REFUSAL_SLOT = 3;
+
+test("RF1 F1 direct merge retains the seen gate during refresh and surfaces a stale server refusal", async () => {
+  const writes: unknown[] = [];
+  const post = async (_path: string, body: unknown) => {
+    writes.push(body);
+    throw Object.assign(new Error("GATE_CHANGED: 그 사이 판정이 바뀌었어요."), { status: 409 });
+  };
+  const before = mergeButton(renderPanel(PASS, [], post).tree);
+  const frozen = before.props.freeze();
+  const pending = mergeButton(renderPanel(PASS, [], post, true).tree);
+  assert.equal(pending.props.disabled, false);
+  assert.equal(pending.props.changed(frozen), false);
+  await assert.rejects(pending.props.onAct(frozen), /카드가 바뀌어서 멈췄어요/);
+  assert.deepEqual(writes, [{ head: PASS.head, base: PASS.base, target: PASS.targetRef, seenGateHash: PASS.gateHash }]);
+  const moved = mergeButton(renderPanel({ ...PASS, gateHash: "new" }, [], post).tree);
+  assert.equal(moved.props.changed(frozen), true);
+  await assert.rejects(moved.props.onAct(frozen), /카드가 바뀌어서 멈췄어요/);
+  assert.equal(writes.length, 1);
+});
 
 test("ORB-252 화면: 「merge」이 GATE_CHANGED 로 거절되면 그 판정으로 거절을 기억하고 곧바로 다시 읽는다 - 알림은 한국어 이유만", async () => {
   const { tree, sets, reloads } = renderPanel(PASS, [], async () => {
@@ -235,7 +229,7 @@ test("ORB-252 화면: 거절이 걸린 동안(같은 판정 해시) 칸은 보�
   assert.equal(mergeButton(fresh.tree).props.disabled, false);
 });
 
-test("ORB-252 화면: 사람 검토 기록 요청도 같은 거절 처리, merge 뒤엔 '빨리 감기로 맞춰요' 안내를 보이지 않고 조사는 'branch 가'", () => {
+test("ORB-252 화면: 사람 검토 기록 요청도 같은 거절 처리, merge 뒤엔 '새 커밋으로 맞춰요' 안내를 보이지 않고 조사는 'branch 가'", () => {
   const s = ui("components/merge-gate.tsx");
   assert.match(s, /guard\(f, post\(`\$\{base\}\/human-review`/);
   assert.match(s, /guard\(f, post<MergeResult>\(`\$\{base\}\/merge`/);
@@ -266,6 +260,7 @@ function renderRepo(view: Record<string, unknown>, extra: Record<string, unknown
       if (name === "react") return { useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }), useEffect: () => {} };
       if (name === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (name === "@/lib/decision") return decision;
+      if (name === "@/lib/one-act-card") return act;
       if (name === "@/lib/merge-gate") return mergeGate;
       if (name === "@/lib/check-help") return checkHelp; // 묶음 B2: ORB-253
       if (name === "@/lib/card-text") return cardText; // 묶음 B2: ORB-254
@@ -274,7 +269,7 @@ function renderRepo(view: Record<string, unknown>, extra: Record<string, unknown
       if (name === "@/hooks/use-directory") return { useDir: () => ({ leadOf: () => null }) };
       if (name === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
-      if (name === "@/lib/labels") return { ANSWER: {}, STATE: {} };
+      if (name === "@/lib/labels") return { recommendLine, ANSWER: {}, STATE: {} };
       if (name === "@/lib/format") return { short: (v: string) => v };
       if (name === "@/lib/store") return { bumpChange() {}, toast() {}, mergeRequests: "merges", sessionStore: {}, useStore: (key: unknown) => key === "merges" ? new Map() : { person: { role: "owner" } } };
       return names;
@@ -331,7 +326,8 @@ test("ORB-252 E-10: 열린 카드가 내가 보내지 않은 사이 답해지면
   const s = ui("pages/repo.tsx");
   assert.match(s, /if \(answeredElsewhere\(lastMark\.current, nowMark, sentByMe\.current\)\) toast\(ANSWERED_ELSEWHERE, "warn"\);/);
   assert.match(s, /answered: nowLatest !== undefined && nowLatest\.answer !== null/, "알림을 답이 아닌 카드 상태(열림)로 정한다");
-  assert.match(s, /sentByMe\.current = true;\n\s+return post\(`\$\{base\}\/card\/answer`/);
+  assert.match(s, /onReceipt: ok => \{ sentByMe\.current = ok !== false/);
+  assert.match(ui("lib/one-act-card.ts"), /onReceipt\?\.\(null\);[\s\S]*\/card\/answer[\s\S]*finally \{ onReceipt\?\.\(ok\); \}/);
 });
 
 test("ORB-252 C-14: 주소의 base 가 커밋 id 가 아니면(base=main) 말없이 버리지 않고 안내 - 범위는 기본으로", () => {

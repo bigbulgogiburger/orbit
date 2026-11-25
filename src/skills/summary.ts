@@ -248,7 +248,7 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
     return { adm, r };
   });
   if (!adm.ok) {
-    endRun(app, r.id, { status: "held", outcome: adm.code, error: adm.reason, summary: "사전 검사에서 막혀 요약하지 않았어요" });
+    endRun(app, r.id, { status: "held", outcome: adm.code, error: adm.reason, summary: "시작 전 확인에서 멈춰 요약하지 않았어요" });
     settle(app, sourceRunId, "held", { reason: `${adm.code}: ${adm.reason}` });
     return { outcome: "held", runId: r.id, reason: `${adm.code}: ${adm.reason}` };
   }
@@ -260,7 +260,7 @@ async function summarize(app: App, sourceRunId: string, trigger: "human" | "auto
     } });
     const cost = { usage: res.usage, costUsd: res.cost.usd, costStatus: res.cost.status, sessionKey: res.sessionKey };
     if (mustHold(res)) {
-      const reason = `모델 결과가 완료가 아니에요(${res.outcome})${res.error ? `: ${res.error}` : ""}`;
+      const reason = `모델이 요약을 끝내지 못했어요.${res.error ? ` ${res.error}` : ""}`;
       endRun(app, r.id, { status: "held", outcome: res.outcome, error: reason, summary: "모델이 요약을 끝내지 못했어요", ...cost });
       settle(app, sourceRunId, "held", { reason });
       return { outcome: "held", runId: r.id, reason };

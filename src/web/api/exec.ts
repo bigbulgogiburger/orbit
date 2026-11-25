@@ -1,9 +1,15 @@
 // 실행 장소 API(ORB-33) — 목록·만들기·지우기·검진은 이 PC 전체 설정이라 전체 owner 만, 프로젝트에 장소 고르기는 그 프로젝트의 관리자(canManageProject)만.
 // 장소를 고르는 것은 무인 실행을 여는 일(docker = 격리)이라 "viewer 아님" 만으로 통과시키지 않는다.
-import { OrbitError } from "../../core/errors.ts";
-import { type ExecLocation, createLocation, deleteLocation, doctorLocation, getLocation, isolatedLocationOf, lastDoctor, lastLocationDoctor, listLocations, projectsUsing, setProjectLocation, switchDockerContext } from "../../exec/index.ts";
-import { type Person, canManageProject, listProjects } from "../../org/projects.ts";
-import { route } from "../router.ts";
+import { createHash } from "node:crypto";
+import { OrbitError, text } from "../../core/errors.ts";
+import { type ExecLocation, createLocation, deleteLocation, doctorLocation, getLocation, isolatedLocationOf, lastDoctor, lastLocationDoctor, listLocations, projectsUsing, setProjectLocation, sshCopyPin, switchDockerContext } from "../../exec/index.ts";
+import { rememberLocationDoctor } from "../../exec/doctor.ts";
+import { parseSshConfig, type SshConfig, type SshCopyPin } from "../../exec/store.ts";
+import { previewSshLocation } from "../../exec/ssh-preview.ts";
+import { getSource, owner } from "../../observe/store.ts";
+import { normalizeFingerprint, scanSshHostKey, sshAliasAddress } from "../../observe/transport.ts";
+import { type Person, type Project, canManageProject, getProject, listProjects } from "../../org/projects.ts";
+import { type Ctx, route } from "../router.ts";
 
 function mustOwner(person: Person, what: string): void {
   if (person.role !== "owner") throw new OrbitError("FORBIDDEN", `${what} - 이 PC 전체 설정이라 owner 만 할 수 있어요`);
@@ -11,7 +17,21 @@ function mustOwner(person: Person, what: string): void {
 
 /** 화면에 보일 장소 한 줄 — 어느 프로젝트가 쓰는지와 함께. */
 // lastDoctor: 이 데몬에서 누른 마지막 장소 검진(ORB-297 S61 — 새로 고침 뒤에도 그대로, 설정이 바뀌면 null).
-const view = (app: Parameters<typeof listLocations>[0], loc: ExecLocation) => ({ ...loc, usedBy: projectsUsing(app, loc).map((p) => ({ id: p.id, name: p.name })), lastDoctor: lastLocationDoctor(app, loc) });
+const view = (app: Parameters<typeof listLocations>[0], loc: ExecLocation) => {
+  let hostKey: { fingerprint: string } | undefined;
+  let hostKeyUnreadable = false;
+  if (loc.kind === "ssh") {
+    try {
+      const pin = sshCopyPin(app, loc.id);
+      if (pin) hostKey = { fingerprint: pin.fingerprint };
+    } catch (error) {
+      if (!(error instanceof OrbitError && error.code === "HOLD")) throw error;
+      hostKeyUnreadable = true;
+    }
+  }
+  return { ...loc, ...(hostKey ? { hostKey } : {}), ...(hostKeyUnreadable ? { hostKeyUnreadable: true } : {}),
+    usedBy: projectsUsing(app, loc).map((p) => ({ id: p.id, name: p.name })), lastDoctor: hostKeyUnreadable ? null : lastLocationDoctor(app, loc) };
+};
 
 route("GET", "/api/exec-locations", ({ app }) => {
   const locations = listLocations(app).map((l) => view(app, l));
@@ -22,8 +42,117 @@ route("GET", "/api/exec-locations", ({ app }) => {
   return { locations, doctor: lastDoctor(app), projects };
 });
 
-route("POST", "/api/exec-locations", ({ app, body, actor, person }) => {
+function savedServer(app: Ctx["app"], selection: Record<string, unknown>) {
+  if (Object.keys(selection).some(key => !["sourceId", "projectId", "fingerprint", "remoteRoot"].includes(key))) {
+    throw new OrbitError("BAD_INPUT", "서버를 고른 뒤 원격 저장소 경로를 넣어 주세요");
+  }
+  const project = getProject(app, text(selection.projectId, "프로젝트", { max: 80 }));
+  const source = getSource(app, text(selection.sourceId, "모니터링 소스", { max: 80 }));
+  if (source.projectId !== project.id) throw new OrbitError("FORBIDDEN", "이 프로젝트에 붙인 서버를 골라 주세요");
+  if (project.archived) throw new OrbitError("HOLD", "보관한 프로젝트의 서버를 고를 수 없어요");
+  if (source.connection.kind !== "ssh") throw new OrbitError("BAD_INPUT", "SSH 서버를 골라 주세요");
+  if (source.setupPending || !source.hostKey || source.problemNext === "host-changed" ||
+    source.pendingHost && source.pendingHost.fingerprint !== source.hostKey.fingerprint ||
+    selection.fingerprint !== undefined && selection.fingerprint !== source.hostKey.fingerprint) {
+    throw new OrbitError("HOLD", "모니터링에서 서버를 확인하고 다시 골라 주세요");
+  }
+  const target = source.connection.target;
+  if (!("alias" in target) && target.auth.kind === "password") {
+    throw new OrbitError("HOLD", "실행 환경에는 이 PC 의 SSH 키가 필요해요. SSH 키로 접속할 수 있는 서버를 골라 주세요");
+  }
+  const address = "alias" in target ? { host: target.alias } : { host: target.host, user: target.user, port: target.port };
+  const identityFile = "auth" in target && target.auth.kind === "key-file" ? target.auth.path : undefined;
+  return { project, config: { ...address, remoteRoot: selection.remoteRoot },
+    pin: { ...source.hostKey, ...(identityFile === undefined ? {} : { identityFile }) } };
+}
+
+async function scanExecHost(app: Ctx["app"], config: SshConfig) {
+  const address = config.user !== null ? { host: config.host, port: config.port ?? 22 } :
+    await sshAliasAddress(app, config.host, undefined, 5);
+  return scanSshHostKey(app, { host: address.host, port: config.port ?? address.port });
+}
+
+async function checkedExecHost(app: Ctx["app"], config: SshConfig, value: unknown) {
+  const expected = normalizeFingerprint(value);
+  const pin = await scanExecHost(app, config);
+  if (pin.fingerprint !== expected) throw new OrbitError("HOLD", "서버가 보낸 값이 확인한 값과 달라요. 서버를 다시 확인해 주세요", { reason: "fingerprint-mismatch" });
+  return pin;
+}
+
+// One recent server-side result per owner, scoped to the exact tested settings and pin.
+type CommitPreview = { binding: string; missingAt: number | null };
+const commitPreviews = new WeakMap<Ctx["app"], Map<string, CommitPreview>>();
+const previewBinding = (config: SshConfig, pin: SshCopyPin, projectId: string | null) =>
+  createHash("sha256").update(JSON.stringify([config, pin.key, pin.fingerprint, pin.identityFile, projectId])).digest("hex");
+
+async function testExecSsh(app: Ctx["app"], personId: string, config: SshConfig, pin: SshCopyPin, project: Project | null) {
+  const previews = commitPreviews.get(app) ?? new Map<string, CommitPreview>();
+  commitPreviews.set(app, previews);
+  const evidence: CommitPreview = { binding: previewBinding(config, pin, project?.id ?? null), missingAt: null };
+  previews.set(personId, evidence);
+  try {
+    const result = await previewSshLocation(app, config, pin, project?.repos.length === 1 ? project.repos[0]?.path : undefined);
+    if (result.connected && result.git && result.hasCommit === false) evidence.missingAt = performance.now();
+    return result;
+  } finally {
+    if (evidence.missingAt === null && previews.get(personId) === evidence) previews.delete(personId);
+  }
+}
+
+function savedExecSsh(app: Ctx["app"], personId: string, loc: ExecLocation, config: SshConfig, pin: SshCopyPin, projectId: string | null) {
+  const previews = commitPreviews.get(app);
+  const evidence = previews?.get(personId);
+  if (evidence?.missingAt != null && evidence.binding === previewBinding(config, pin, projectId)) {
+    previews?.delete(personId);
+    if (performance.now() - evidence.missingAt < 10 * 60_000) rememberLocationDoctor(app, loc, {
+      location: loc.name, kind: loc.kind, ok: true, reason: null, tool: null, warnings: [], suggestContext: null,
+      detail: null, at: app.now().toISOString(), commitMissing: true,
+    });
+  }
+  return view(app, loc);
+}
+
+route("POST", "/api/exec-locations/ssh-host", async ({ app, person, body }) => {
+  mustOwner(person, "실행 환경 서버 확인");
+  const { fingerprint } = await scanExecHost(app, parseSshConfig(body));
+  owner(app, person.id);
+  return { algorithm: "ED25519", fingerprint };
+});
+
+route("POST", "/api/exec-locations/ssh-preview", async ({ app, person, body }) => {
+  mustOwner(person, "실행 환경 시험");
+  if (Object.hasOwn(body, "sourceId")) {
+    const { project, config, pin } = savedServer(app, body);
+    return testExecSsh(app, person.id, parseSshConfig(config), pin, project);
+  }
+  const { fingerprint, projectId, ...fields } = body;
+  const config = parseSshConfig(fields);
+  const project = projectId === undefined ? null : getProject(app, text(projectId, "프로젝트", { max: 80 }));
+  if (project?.archived) throw new OrbitError("HOLD", "보관한 프로젝트의 서버는 시험할 수 없어요");
+  const pin = await checkedExecHost(app, config, fingerprint);
+  owner(app, person.id);
+  return testExecSsh(app, person.id, config, pin, project);
+});
+
+route("POST", "/api/exec-locations", async ({ app, body, actor, person }) => {
   mustOwner(person, "실행 환경 만들기");
+  if (body.kind === "ssh" && body.config && typeof body.config === "object" && !Array.isArray(body.config)) {
+    const selection = body.config as Record<string, unknown>;
+    if (Object.hasOwn(selection, "sourceId")) {
+      const { config, pin, project } = savedServer(app, selection);
+      const parsed = parseSshConfig(config);
+      return savedExecSsh(app, person.id, createLocation(app, { ...body, config }, actor, pin), parsed, pin, project.id);
+    }
+    if (Object.hasOwn(selection, "fingerprint")) {
+      const { fingerprint, ...fields } = selection;
+      const config = parseSshConfig(fields);
+      const pin = await checkedExecHost(app, config, fingerprint);
+      owner(app, person.id);
+      const { previewProjectId, ...location } = body;
+      const projectId = previewProjectId === undefined ? null : text(previewProjectId, "프로젝트", { max: 80 });
+      return savedExecSsh(app, person.id, createLocation(app, { ...location, config }, actor, pin), config, pin, projectId);
+    }
+  }
   return view(app, createLocation(app, body, actor)); // 모르는 칸(isolated 등)은 통째로 거절 — 격리는 종류로만 정한다
 });
 

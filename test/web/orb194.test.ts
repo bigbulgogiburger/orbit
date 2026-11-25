@@ -22,9 +22,9 @@ test("ORB-194-A: 신원 확인된 승인만 '효력 있음' - 확인 못 했거�
     const text = decision.cardStatusText(decision.cardStatusOf(v, "H1"));
     assert.equal(text.title, "적용됨 · 효력 없음", String(identityVerified));
     assert.match(text.detail, /신원을 확인하지 못한 답이라/);
-    assert.match(text.detail, /머지 게이트/);
+    assert.match(text.detail, /merge 게이트/);
     assert.equal(text.tone, "warn");
-    assert.doesNotMatch(JSON.stringify(text), /효력 있음|입력\(승인\)이 돼요/);
+    assert.doesNotMatch(JSON.stringify(text), /효력 있음|입력\(승인\)이 돼요|'사람 승인' 조건이 채워져요/); // ORB-432: 새 긍정 글도
     assert.equal(decision.needIssue(decision.cardStatusOf(v, "H1")), true, "다시 정하려면 새 카드");
     assert.equal(decision.versionBadgeKey(v), "VOID");
     assert.match(decision.versionLine(v), /신원 미확인/);
@@ -40,7 +40,7 @@ test("ORB-194-A: 신원 미확인 거절은 게이트처럼 효력 있음(막음
     assert.equal(status.kind, "effective", String(identityVerified));
     const text = decision.cardStatusText(status);
     assert.equal(text.title, "적용됨 · 효력 있음");
-    assert.match(text.detail, /머지 게이트가 이 tree 를 거절로 막아요/);
+    assert.match(text.detail, /merge 게이트가 이 변경의 merge를 막아요/);
     assert.match(text.detail, /신원을 확인하지 못한 답이지만 거절은 안전을 위해 그대로 막아요/);
     assert.equal(decision.needIssue(status), true);
     assert.equal(decision.versionBadgeKey(v), "APPLIED");
@@ -62,8 +62,8 @@ test("ORB-194-A: 신원 미확인 답을 적용하는 확인창·알림·접수 
   assert.ok(target !== null);
   const dialog = decision.gitApplyText(target);
   assert.match(dialog, /신원을 확인하지 못한 답이라/);
-  assert.doesNotMatch(dialog, /입력\(승인\)이 돼요/);
-  assert.match(decision.gitApplyText({ ...target, identityVerified: true }), /입력\(승인\)이 돼요/, "대조: 확인된 답은 그대로");
+  assert.doesNotMatch(dialog, /입력\(승인\)이 돼요|'사람 승인' 조건이 채워져요/);
+  assert.match(decision.gitApplyText({ ...target, identityVerified: true }), /'사람 승인' 조건이 채워져요/, "대조: 확인된 답은 그대로"); // ORB-432 기준서 35번
 
   const status = decision.cardStatusText(decision.cardStatusOf(answered, "H1"));
   assert.match(status.detail, /신원을 확인하지 못한 답이라/);
@@ -74,7 +74,7 @@ test("ORB-194-A: 신원 미확인 답을 적용하는 확인창·알림·접수 
   assert.doesNotMatch(toast.text, /이제 효력이 있어요/);
   assert.deepEqual(decision.gitApplyToast({ ...target, identityVerified: true }, "승인", false), decision.applyToast("approve", "승인", false), "대조: 확인된 답은 기존 알림");
   assert.deepEqual(decision.gitApplyToast(target, "승인", true), decision.applyToast("approve", "승인", true), "이미 적용은 기존 알림");
-  assert.match(read("ui/src/pages/repo.tsx"), /ok=\{\(r\) => gitApplyToast\(applyTarget, chosenLabel\(\{ options: v\.options, answer: applyTarget\.answer \}\), r\.already\)\}/);
+  assert.match(read("ui/src/lib/one-act-card.ts"), /canSubmitMerge\(g, false, false\)/);
 });
 
 // ── B. 위임 후보 카드 링크 ──
@@ -153,13 +153,13 @@ test("ORB-194-C: 합친 상태에서도 merge 단추는 꺼져 있고, 판정 �
 test("ORB-194-C: 칸 맨 위는 합친 상태를 먼저 보이고(merge commit·시각), 경고는 접힌 보조 정보로 내린다", () => {
   const s = read("ui/src/components/merge-gate.tsx");
   assert.match(s, /const merged = mergedStateOf\(g\);/);
-  assert.match(s, /gate\.refreshing \? "판정을 기다려요" : merged \|\| settling \? "합쳤어요" : pass \? "합쳐도 돼요" : nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/, "방금 끝낸 요청과 서버 기록이 없으면 현재 판정을 표시");
-  assert.match(s, /k=\{gate\.refreshing \? "HOLD" : merged \|\| settling \? "succeeded" : pass \? "PASS" : "HOLD"\}/);
+  assert.match(s, /merged \|\| settling \? "합쳤어요" : pass \? "합쳐도 돼요" : nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/, "방금 끝낸 요청과 서버 기록이 없으면 현재 판정을 표시");
+  assert.match(s, /k=\{merged \|\| settling \? "succeeded" : pass \? "PASS" : "HOLD"\}/);
   assert.match(s, /<IdChip id=\{merged\.newOid\}/);
   assert.match(s, /<When iso=\{merged\.at\}/);
   // 병합 기록이 있으면 접고, 합칠 것이 없는 변경(기록 없음)도 접는다(ORB-318) — 그 밖에는 그대로 펼친다
-  assert.match(s, /\{gate\.refreshing \? null : merged \? \(\s*<details(?![^>]*\bopen\b)[^>]*>\s*<summary[^>]*>[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*\) : nothing \? \([\s\S]*?<details(?![^>]*\bopen\b)[^>]*data-testid="nothing-to-merge"[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*<\/>\s*\) : \(\s*warnings\s*\)\}/);
-  assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, gate\.refreshing, settling\);/);
+  assert.match(s, /\{merged \? \(\s*<details(?![^>]*\bopen\b)[^>]*>\s*<summary[^>]*>[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*\) : nothing \? \([\s\S]*?<details(?![^>]*\bopen\b)[^>]*data-testid="nothing-to-merge"[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*<\/>\s*\) : \(\s*warnings\s*\)\}/);
+  assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, false, settling\);/);
   assert.match(s, /disabled=\{!mergeReady\}/, "merge 단추가 현재 판정에 연결된다");
   const summary = /<summary[^>]*>([\s\S]*?)<\/summary>/.exec(s)?.[1] ?? "";
   assert.match(summary, /합친 뒤에 남은 안내/);

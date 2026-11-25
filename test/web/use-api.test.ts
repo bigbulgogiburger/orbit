@@ -5,91 +5,145 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { runInNewContext } from "node:vm";
-import { transformSync } from "esbuild";
+
+import { apiHarness as harness } from "../helpers/use-api-mock.ts";
 
 const source = readFileSync(new URL("../../ui/src/hooks/use-api.ts", import.meta.url), "utf8");
 
-type Req = { path: string; resolve: (v: unknown) => void; reject: (e: unknown) => void };
-
-/** 모듈 하나(같은 나눠 쓰기 상태)에 훅 여러 개를 띄울 수 있다. doc: 화면 숨김 흉내(없으면 document 없음). */
-function harness(src = source, o: { doc?: boolean } = {}) {
-  const requests: Req[] = [];
-  let tick = 0;
-  const changed = { current: null as unknown };
-  const listeners: (() => void)[] = [];
-  const doc = { hidden: false, addEventListener: (_: string, f: () => void) => { listeners.push(f); } };
-  class ApiError extends Error {
-    status: number;
-    constructor(status: number) { super(String(status)); this.status = status; }
-  }
-  // 지금 렌더 중인 훅의 칸
-  let cur: { slots: unknown[]; effects: { deps: unknown[]; setup: () => (() => void) | undefined; cleanup?: (() => void) | undefined }[]; pending: (() => void)[]; slot: number; effect: number } | null = null;
-  const react = {
-    useState(initial: unknown) {
-      const c = cur!; const i = c.slot++;
-      if (!(i in c.slots)) c.slots[i] = initial;
-      return [c.slots[i], (v: unknown) => { c.slots[i] = typeof v === "function" ? (v as (x: unknown) => unknown)(c.slots[i]) : v; }];
-    },
-    useRef(initial: unknown) {
-      const c = cur!; const i = c.slot++;
-      if (!(i in c.slots)) c.slots[i] = { current: initial };
-      return c.slots[i];
-    },
-    useCallback(fn: unknown) { return fn; },
-    useEffect(fn: () => (() => void) | undefined, deps: unknown[]) {
-      const c = cur!; const i = c.effect++;
-      const prev = c.effects[i];
-      if (!prev || deps.some((v, n) => !Object.is(v, prev.deps[n]))) {
-        c.pending.push(() => {
-          prev?.cleanup?.();
-          c.effects[i] = { deps, setup: fn, cleanup: fn() };
-        });
-      }
-    },
-  };
-  const api = { ApiError, get: (path: string) => new Promise((resolve, reject) => requests.push({ path, resolve, reject })) };
-  // esbuild 의 CJS 내보내기는 module.exports 를 교체한다.
-  const module = { exports: {} as Record<string, unknown> };
-  runInNewContext(transformSync(src, { loader: "ts", format: "cjs" }).code, {
-    module, exports: module.exports, Error, setInterval() {}, ...(o.doc === true ? { document: doc } : {}),
-    require(name: string) {
-      if (name === "react") return react;
-      if (name === "@/lib/api") return api;
-      if (name === "@/lib/store") return { changeStore: {}, sessionChangeStore: { get: () => changed.current }, useStore: () => tick };
-      throw new Error(`Unexpected import: ${name}`);
-    },
-  });
-  const useApi = module.exports.useApi as (path: string | null) => { data: unknown; error: Error | null; loading: boolean; refreshing: boolean; reload: () => void; readOrder?: number };
-  /** 훅 하나 — 같은 모듈(나눠 쓰기 상태)을 쓴다. */
-  const mount = () => {
-    const me = { slots: [] as unknown[], effects: [] as { deps: unknown[]; setup: () => (() => void) | undefined; cleanup?: (() => void) | undefined }[], pending: [] as (() => void)[], slot: 0, effect: 0 };
-    return {
-      render(path: string | null = "/card", nextTick = tick) {
-        me.slot = 0; me.effect = 0; tick = nextTick; cur = me;
-        const result = useApi(path);
-        cur = null;
-        for (const fn of me.pending.splice(0)) fn();
-        return result;
-      },
-      unmount() { for (const e of me.effects) e.cleanup?.(); },
-      restartEffects() {
-        for (const e of me.effects) e.cleanup?.();
-        for (const e of me.effects) e.cleanup = e.setup();
-      },
-    };
-  };
-  const first = mount();
-  return {
-    requests, ApiError, changed, doc, mount, nextReadOrder: module.exports.nextReadOrder as () => number,
-    of: (path: string) => requests.filter((r) => r.path === path),
-    show() { doc.hidden = false; for (const f of listeners) f(); },
-    render: first.render, unmount: first.unmount, restartEffects: first.restartEffects,
-  };
-}
-
 // 나눠 쓰는 요청은 한 번 더 이어서 풀리므로 이번 차례의 일이 다 끝날 때까지 기다린다.
 const settle = () => new Promise<void>((r) => setImmediate(r));
+
+test("RF1 B2: 활동 신호는 공유 활동 읽기만 갱신하고 merge 확인용 읽기는 움직이지 않아요", async () => {
+  const h = harness();
+  const path = "/api/activity";
+  const activity = h.mount(), sibling = h.mount();
+  const gate = "/api/repos/r/merge-gate";
+  activity.render(path); sibling.render(path); h.render(gate);
+  assert.deepEqual(h.requests.map(req => req.path), [path, gate]);
+  for (const req of h.requests) req.resolve({});
+  await settle();
+  assert.ok(h.bumpActivity);
+  for (let i = 0; i < 20; i++) {
+    h.bumpActivity();
+    activity.render(path); sibling.render(path); h.render(gate);
+    assert.equal(h.render(gate).refreshing, false);
+    assert.equal(h.of(gate).length, 1);
+    assert.equal(h.of(path).length, i + 2);
+    h.requests.at(-1)!.resolve({});
+    await settle();
+  }
+  activity.render(path, 1); sibling.render(path, 1); h.render(gate, 1);
+  assert.equal(h.render(gate, 1).refreshing, true);
+  assert.equal(h.of(path).length, 22);
+  assert.equal(h.of(gate).length, 2);
+});
+
+// F5: 8초는 '늦다'를 보이는 때일 뿐 끊지 않는다(대상 하나도 PC 가 바쁘면 6.5~7.1초, #435). 끝은 60초다.
+test("F5 배포 대상 읽기가 8초를 넘겨도 오류가 아니라 '읽는 중'이고, 그동안 다시 읽기를 불러도 요청은 1개예요", async () => {
+  const h = harness();
+  const path = "/api/deploy/targets?projectId=p";
+  h.render(path);
+  h.advance(7999);
+  await settle();
+  const early = h.render(path);
+  assert.equal(early.loading, true);
+  assert.equal(early.slow, false);
+  h.advance(1001); // 9초째
+  await settle();
+  const slow = h.render(path);
+  assert.equal(slow.loading, true);
+  assert.equal(slow.error, null, "9초는 오류가 아니에요");
+  assert.equal(slow.reading, true);
+  assert.equal(slow.slow, true);
+  slow.reload();
+  h.render(path);
+  assert.equal(h.of(path).length, 1, "읽는 중에 다시 읽기가 새 요청을 보냈어요");
+  h.requests[0]!.resolve({ targets: [{ id: "staging" }] });
+  await settle();
+  const done = h.render(path);
+  assert.equal(done.error, null);
+  assert.deepEqual(done.data, { targets: [{ id: "staging" }] });
+  assert.equal(done.slow, false);
+  // 누른 다시 읽기는 앞 요청이 끝난 뒤 한 번만 나가요(진행 중 1 + 다음 1, ORB-369) - 겹쳐 보내지 않아요.
+  assert.equal(h.of(path).length, 2);
+  h.requests[1]!.resolve({ targets: [{ id: "staging" }] });
+  await settle();
+  assert.equal(h.render(path).reading, false);
+  assert.equal(h.timers(), 0, "끝난 읽기가 '늦음' 타이머를 남겼어요");
+});
+
+test("F5 배포 대상 읽기는 60초에 끊고 오류와 다시 읽기를 보여요 - 다시 읽기는 새 요청이고 그동안은 읽는 중이에요", async () => {
+  const h = harness();
+  const path = "/api/deploy/targets?projectId=p";
+  h.render(path);
+  h.advance(59_999);
+  await settle();
+  assert.equal(h.render(path).loading, true);
+  assert.equal(h.render(path).error, null);
+  h.advance(1);
+  await settle();
+  const failed = h.render(path);
+  assert.equal(failed.loading, false);
+  assert.equal(failed.reading, false);
+  assert.match(failed.error?.message ?? "", /배포 대상 응답이 늦어요/);
+  failed.reload();
+  h.render(path); // 이 그리기의 효과가 새 요청을 보낸다
+  const retry = h.render(path);
+  assert.equal(h.of(path).length, 2);
+  assert.equal(retry.reading, true, "오류 뒤 다시 읽는 중인지 알 수 있어요");
+  h.requests[1]!.resolve({ targets: [{ id: "staging" }] });
+  h.requests[0]!.resolve({ targets: [] });
+  await settle();
+  assert.equal(h.render(path).error, null);
+  assert.deepEqual(h.render(path).data, { targets: [{ id: "staging" }] });
+});
+
+// F6 D7-5: 이 가짜 React 는 상태를 바꿔도 다시 그리지 않아요. 그래서 '늦음' 타이머가 몇 개 걸렸고 언제 울렸는지를 직접 봐요.
+test("F6 D7-5 배포 대상을 읽는 동안 늦음 타이머는 하나이고, 60초가 아니라 8초째에 울려요", async () => {
+  const h = harness();
+  const path = "/api/deploy/targets?projectId=p";
+  h.render(path); // 이 그리기의 효과가 요청을 보내요
+  const reading = h.render(path);
+  assert.equal(reading.reading, true);
+  assert.equal(reading.slow, false);
+  assert.equal(h.timers(), 1, "읽는 동안 늦음 타이머가 하나가 아니에요");
+  h.advance(7999);
+  assert.equal(h.timers(), 1, "8초 전에 타이머가 울렸어요");
+  h.advance(1);
+  assert.equal(h.timers(), 0, "8초째에 타이머가 울리지 않았어요");
+  const slow = h.render(path);
+  assert.equal(slow.slow, true);
+  assert.equal(slow.error, null);
+  assert.equal(h.timers(), 0, "울린 뒤 같은 읽기에 타이머를 다시 걸었어요");
+});
+
+test("F6 D7-5 늦음은 이 화면이 다시 읽기를 부른 때가 아니라 지금 도는 실제 요청의 시작부터 재요", async () => {
+  const h = harness();
+  const path = "/api/deploy/targets?projectId=p";
+  h.render(path); h.render(path);
+  h.advance(5000);
+  h.render(path).reload(); // 5초째 다시 읽기 - 앞 요청이 도는 중이라 줄만 서요
+  h.render(path); h.render(path);
+  assert.equal(h.of(path).length, 1);
+  assert.equal(h.timers(), 1);
+  h.advance(3000); // 앞 요청의 8초째
+  assert.equal(h.timers(), 0, "앞 요청의 8초째에 타이머가 울리지 않았어요");
+  const slow = h.render(path);
+  assert.equal(slow.slow, true, "다시 읽기를 부른 때부터 쟀어요");
+  assert.equal(slow.reading, true);
+});
+
+test("F5 다른 주소의 읽기는 8초 · 60초와 상관없어요", async () => {
+  const h = harness();
+  h.render("/card");
+  h.advance(61_000);
+  await settle();
+  const state = h.render("/card");
+  assert.equal(state.loading, true);
+  assert.equal(state.error, null);
+  assert.equal(state.slow, false);
+  assert.equal(h.timers(), 0);
+});
 
 test("RVE-3 공유 GET의 읽기 순서는 예약이나 완료 시점이 아닌 실제 요청 시작이에요", async () => {
   const h = harness();
@@ -102,6 +156,32 @@ test("RVE-3 공유 GET의 읽기 순서는 예약이나 완료 시점이 아닌 
   assert.equal(sibling.render("/card", 0).readOrder, first);
   h.requests[1]!.resolve("after"); await settle();
   assert.ok(h.render("/card", 1).readOrder! > otherRead);
+});
+
+test("activity background rechecks share one request and failure retains the last successful read time", async () => {
+  const h = harness();
+  const sibling = h.mount();
+  const path = "/api/activity";
+  h.render(path);
+  sibling.render(path);
+  h.requests[0]!.resolve({ runs: [] });
+  await settle();
+  const first = h.render(path);
+  const other = sibling.render(path);
+  assert.equal(typeof first.readAt, "number");
+  assert.equal(first.readAt, other.readAt);
+  h.advance(1000);
+  first.recheck();
+  other.recheck();
+  h.render(path);
+  sibling.render(path);
+  assert.equal(h.requests.length, 2);
+  h.requests[1]!.reject(new Error("background read failed"));
+  await settle();
+  assert.equal(h.render(path).readAt, first.readAt);
+  assert.equal(sibling.render(path).error?.message, "background read failed");
+  assert.equal(h.render(path).attemptAt, first.readAt! + 1000);
+  assert.equal(sibling.render(path).readAt, first.readAt);
 });
 
 test("같은 path: 뒤 신호가 대기 중이어도 앞 요청의 새 응답을 적용하고, 끝나면 신호 뒤 요청의 응답으로 바꾼다", async () => {

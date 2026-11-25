@@ -8,7 +8,9 @@ import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as brainsLib from "../../ui/src/lib/brains.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
+import { roleName } from "../../ui/src/lib/labels.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
+import { connectPasteMock } from "../helpers/connect-paste-mock.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import type { Agent } from "../../src/org/agents.ts";
 import { cleanup, client, login, memApp, serve } from "./helpers.ts";
@@ -22,7 +24,7 @@ const { renderToStaticMarkup } = req("react-dom/server");
 // Data hooks and shared visual components are fixtures; the page conditions remain real.
 function screen(file: string, name: string, props: Record<string, unknown>, data: Record<string, unknown> = {}, states: unknown[] = []) {
   const raw = readFileSync(new URL(`../../ui/src/${file}`, import.meta.url), "utf8");
-  const extras = file === "pages/observe.tsx" ? "\nexport { AddSource };" : file === "components/create-dialogs.tsx" ? "\nexport { CreateBody };" : "";
+  const extras = file === "components/create-dialogs.tsx" ? "\nexport { CreateBody };" : "";
   const module = { exports: {} as Record<string, any> };
   let stateIndex = 0;
   const part = ({ children, title, description }: any) => React.createElement("div", {}, title, description, children);
@@ -47,19 +49,21 @@ function screen(file: string, name: string, props: Record<string, unknown>, data
       if (key === "@/components/mascot") return { Mascot: () => null, paletteOf: () => ({ deep: "blue" }) };
       if (key === "@/hooks/use-directory") return { useDir: () => dir, MOOD_TEXT: { idle: "대기" } };
       if (key === "@/hooks/use-api") return { useNow: () => Date.now(), useApi: (path: string) => ({ data: data[path] ?? (path === "/api/brains" ? { brains: [] } : undefined), reload: noOp }) };
+      if (key === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (key === "@/lib/store") return { useStore: () => ({ person: { role: "owner" } }), sessionStore: {}, bumpChange: noOp };
       if (key === "@/lib/permissions") return permissions;
       if (key === "@/hooks/use-permit") return permitMock({ useStore: () => ({ person: { role: "owner" } }) }, { useDir: () => dir });
       if (key === "@/lib/api") return { enc: encodeURIComponent };
       if (key === "@/lib/brains") return brainsLib;
       if (key === "@/lib/confirm") return confirmLib; // 확인창 문구는 순수 함수 — 진짜를 쓴다(ORB-251)
-      if (key === "@/lib/labels") return { ROLE: {}, MODE: {}, WORK_KIND: {}, BRAIN_KIND: {} };
+      if (key === "@/lib/labels") return { ROLE: {}, MODE: {}, WORK_KIND: {}, BRAIN_KIND: {}, roleName };
       if (key === "cn") return { cn: () => "" };
       if (key === "lucide-react") return new Proxy({}, { get: () => () => null });
       if (key === "@/pages/observe-template") return { CLOUD_CLI: {}, CLOUD_NAMES: {} };
       if (key === "@/components/observe-metrics") return new Proxy({ // 수치 감시 칸(ORB-346)은 대역, 기본값은 진짜와 같은 모양
         defaultMetrics: () => ({ enabled: true, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 }),
       } as Record<string, unknown>, { get: (o, k: string) => o[k] ?? part });
+      if (key === "@/components/connect-paste") return connectPasteMock;
       if (key.startsWith("@/")) return parts;
       if (key.endsWith("orb-look.ts")) return { parseOrbLook: () => null };
       return req(key);
@@ -80,22 +84,24 @@ test("ORB-152 manual diagnosis shows provider disclosure next to actual diagnost
 });
 
 test("ORB-152 auto diagnosis choice shows provider disclosure in the source form", () => {
-  const html = screen("pages/observe.tsx", "AddSource", { done() {}, vault: { ok: true } }, {}, [true, 3]);
-  assert.match(html, /담당 에이전트의 진단 시작/);
-  assert.match(html, /새 에러를 보면 자동 진단/);
-  assert.match(html, notice);
+  const src = (file: string) => readFileSync(new URL(`../../ui/src/pages/${file}`, import.meta.url), "utf8");
+  for (const [file, field] of [["observe-wizard.tsx", "select"], ["observe-cloud-add.tsx", "choice"]] as const) {
+    const form = src(file);
+    const choice = form.slice(form.indexOf(`{${field}("auto", "진단 시작"`));
+    assert.ok(choice.startsWith(`{${field}("auto", "진단 시작"`));
+    assert.match(choice, /\["on", "무인 실행 조건이 있으면 새 에러를 볼 때 자동 진단"\]/);
+    const end = choice.indexOf(notice.exec(choice)?.[0] ?? "missing");
+    assert.ok(end !== -1 && end < 250, "공개 안내가 자동 진단 칸에 보여요");
+  }
 });
 
-test("ORB-160 source form step 3 keeps a space between the vault and fingerprint sentences", () => {
-  const html = screen("pages/observe.tsx", "AddSource", { done() {}, vault: { ok: true } }, {}, [true, 3]);
-  // ORB-367: 저장소가 준비됐을 때도 뜨던 일반 띠("…저장은 막혀요. 지문은…")는 지웠다(띠는 막힌 것만) - 지문 안내는 그 칸의 도움말 한 줄로.
-  // 두 문장이 붙어 보이는 일은 여전히 없어야 한다.
-  assert.match(html, /넣으면 받은 지문과 같을 때만 저장해요\. 비우면 저장한 뒤 받은 지문을 보여 드려요\./);
-  // GUARD:orb160-space 가 지키던 뜻 - 지문 대조 안내가 저장 전 3단계에 접히지 않은 글로 보인다(review2 O1-2). 접힌 「지문은 어디서 구하나요?」 안의 글은 세지 않는다.
-  const shown = html.replace(/<details[\s\S]*?<\/details>/g, "");
-  assert.match(shown, /보여 드려요\. 받은 지문은 서버 관리자가 알려 준 지문과 직접 대조해 주세요\./);
-  assert.doesNotMatch(html, /시크릿 저장소가 준비되지 않았다면 비밀 인증 저장은 막혀요/, "준비된 저장소에 막힘 띠를 보였다");
-  assert.doesNotMatch(html, /막혀요\.(?:<!-- -->)?지문은/);
+test("ORB-160 source form keeps visible server guidance readable and folds the optional comparison", () => {
+  const src = (file: string) => readFileSync(new URL(`../../ui/src/${file}`, import.meta.url), "utf8");
+  assert.match(src("lib/connect-steps.ts"), /처음 붙는 서버라서 맞는 서버인지 한 번만 확인해요\. 다음부터는 묻지 않아요\./);
+  const wizard = src("pages/observe-wizard.tsx");
+  assert.match(wizard, /detail: mismatch \? "[^"]+" : row\.next,[\s\S]*<FingerprintMatch/);
+  assert.match(wizard, /needsVault && !vault\?\.ok \?/);
+  assert.match(src("components/fingerprint-match.tsx"), /<details className="space-y-2">\s*<summary[^>]*>더 확실히 확인하기 \(선택\)/);
 });
 
 test("ORB-153 create labels automatic pickup as project lead only and start as the assignee's setting", () => {
@@ -106,7 +112,7 @@ test("ORB-153 create labels automatic pickup as project lead only and start as t
   // 리뷰 H-1·PINT-3: 서버 사실대로 - 스스로 가져오기만 담당 에이전트만 효과가 있고(pickupProject 는 리드만),
   // 바로 시작은 담당이 가져온 이슈를 맡은 에이전트의 설정으로 정한다(start-card 일꾼이 pickupWorker 의 autoStart 를 읽는다).
   assert.equal(html.split("담당 에이전트만").length - 1, 1, "스스로 가져오기에만 '담당 에이전트만'이 붙어야 한다");
-  assert.match(html, /새 이슈를 스스로 가져와요[^(]*\(담당 에이전트만 효과가 있어요\.\)/);
+  assert.match(html, /새 이슈를 스스로 가져와요[^(]*\(담당 에이전트만 작동하는 설정이에요\.\)/); // ORB-432: '효과' → '작동'
   assert.match(html, /그 이슈를 맡은 에이전트\(담당 자신이나 담당의 직속\)의 이 설정으로 정해요/);
   // 바로 시작은 결정 권한(approver·owner)이 있는 사람이 Orbit 에서 만든 이슈만 - 그 밖(트래커 포함)은 승인을 묻는다(autoStartSource)
   assert.match(html, /Orbit 에서 결정 권한이 있는 사람이 만든 이슈만 바로 시작하고, 그 밖의 이슈\(트래커에서 가져온 것 포함\)는 승인을 물어요/);

@@ -1,7 +1,19 @@
 // 서버가 돌려주는 모양(src/org·src/approvals·src/web 의 타입을 화면에 필요한 만큼만 옮겼다).
 import type { OrbLook } from "../../../src/core/orb-look.ts";
+import type { ProblemNext } from "./observe.ts";
 export type Person = { id: string; name: string; role: "owner" | "approver" | "viewer"; createdAt: string };
 export type Session = { person: Person; csrf: string; version: string; bootId: string; now: string; platform?: string };
+
+/** SSH 연결 시험 응답의 단계 하나. */
+export type SshProbeStep = {
+  step: "resolve" | "tcp" | "hostkey" | "auth" | "read";
+  state: "ok" | "blocked" | "skipped" | "unknown";
+  ms: number;
+  reason: string;
+  problemNext: ProblemNext | null;
+  admission?: "BUDGET_HARD" | "BUDGET_UNSET" | "BUDGET_RESERVED" | "BUDGET_UNSETTLED" | "BUDGET_UNKNOWN_USAGE" | "BUDGET_UNPRICED" | "ESTOP" | "stopped";
+  hostKey?: { algorithm: "ED25519"; fingerprint: string };
+};
 /** 저장소 붙이기의 폴더 찾기(ORB-217) — src/web/folders.ts 의 FolderList. */
 export type FolderList = {
   platform: string;
@@ -163,8 +175,8 @@ export type Notification = {
 
 export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";
 /** code·run: 화면이 쉬운 말로 바꿀 재료(src/web/attention.ts, ORB-255 Z-24). */
-export type AttentionItem = { kind: AttentionKind; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; /** 위임 후보의 줄 - 그 후보를 만든 에이전트(서버가 싣는다) */ agentId?: string; workOrigin?: "monitoring" | "ordinary" | "unknown"; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> }; by?: string; /** 알림에서 온 줄 — 알림 칸과 겹침을 id 로 가른다(ORB-324) */ notificationId?: string };
-export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number; /** 지금 모두 멈춤인지(ORB-324) — 옛 서버는 보내지 않는다 */ estop?: boolean } };
+export type AttentionItem = { kind: AttentionKind; cardKind?: string; mark: string; title: string; why: string; projectId: string | null; href: string; at: string | null; /** 위임 후보의 줄 - 그 후보를 만든 에이전트(서버가 싣는다) */ agentId?: string; workOrigin?: "monitoring" | "ordinary" | "unknown"; code?: string; run?: { kind: string; status: string; outcome: string | null; summary: string; error: string | null; brain: string | null; refs: Record<string, unknown> }; by?: string; /** 알림에서 온 줄 — 알림 칸과 겹침을 id 로 가른다(ORB-324) */ notificationId?: string };
+export type Attention = { items: AttentionItem[]; readOnlyDecisions?: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number; /** 지금 모두 멈춤인지(ORB-324) — 옛 서버는 보내지 않는다 */ estop?: boolean } };
 
 export type BrainAuthMode = "cli-login" | "vault-key" | "env";
 /** keyPresent: null = 금고를 읽지 못해 확인 불가(vault-key 일 때만 뜻이 있음). unsupported: 더 지원하지 않는 종류 — 표시하고 지우기만. 응답 읽기는 lib/brains.ts. */
@@ -204,6 +216,7 @@ export type CardVersion = {
   fresh: boolean;
   staleReason: string | null;
   issuedViewHash: string | null;
+  answeredAt?: string;
 };
 export type CardState = {
   available: boolean;

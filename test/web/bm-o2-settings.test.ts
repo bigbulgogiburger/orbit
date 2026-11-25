@@ -25,12 +25,24 @@ for (const page of pages) {
   });
 }
 test("O2 creation forms are opened from one header action", () => {
-  for (const page of ["trackers", "channels", "exec"]) {
+  const legacyColumns = /grid-cols-\[minmax\(0,1fr\)_(?:340|360)px\]/;
+  for (const page of ["trackers", "channels"]) {
     const text = source(`pages/${page}.tsx`);
     assert.match(text, /adding &&/);
     assert.match(text, /variant="boxed"/);
-    assert.doesNotMatch(text, /grid-cols-\[minmax\(0,1fr\)_(?:340|360)px\]/);
+    assert.doesNotMatch(text, legacyColumns);
   }
+  const exec = source("pages/exec.tsx");
+  const header = exec.slice(exec.indexOf("<PageHeader"), exec.indexOf("<details", exec.indexOf("<PageHeader")));
+  assert.match(header, /actions=\{\s*owner \? <Button asChild[^>]*>\s*<a href="#\/exec\/new"><Plus \/> 실행 환경 만들기<\/a>\s*<\/Button> : undefined\s*\}/);
+  assert.equal([...exec.matchAll(/href="#\/exec\/new"/g)].length, 1);
+  assert.doesNotMatch(exec, /adding &&|<SpecForm/);
+  assert.doesNotMatch(exec, legacyColumns);
+  assert.match(source("app.tsx"), /case "execAdd": return <ExecAddPage query=\{r\.query\} \/>/);
+  const wizard = source("pages/exec-add.tsx");
+  assert.match(wizard, /<ConnectWizard[\s\S]*?<SpecForm/);
+  assert.match(wizard, /\{ssh \? <SshLocation query=\{query\} \/> : <DockerLocation \/>\}/);
+  assert.doesNotMatch(wizard, legacyColumns);
 });
 test("O2 model form uses named fields and advanced settings", () => {
   const text = source("components/brain-dialog.tsx");
@@ -137,7 +149,7 @@ test("O2 location row distinguishes unchecked, failed and nonisolated", () => {
     assert.match(JSON.stringify(badges), /"isolated":false/);
     if (lastDoctor === null) assert.match(text(badges), /확인 전/);
     else assert.match(JSON.stringify(badges), /"k":"fail"/);
-    assert.match(text(row.props.action), /헬스 체크/);
+    assert.match(text(row.props.action), /연결 확인/);
   }
 });
 
@@ -344,7 +356,7 @@ test("O2-4 channel row shows one failure badge for missing secret, button pollin
   const badgesOf = (ch: Record<string, unknown>) => screen("pages/channels.tsx", "ChannelCard", { ch: { ...ok, ...ch }, owner: true, people: [], onChange() {} }).nodes().find((n) => n.type === "ListRow")!.props.badges as Node;
   assert.equal(text(badgesOf({})).trim(), "● 켜짐", "정상 채널에 문제 표지가 붙었다");
   assert.match(text(badgesOf({ secretPresent: false })), /✕ 비밀 값 없음/);
-  assert.match(text(badgesOf({ pollError: "getUpdates 401" })), /✕ 버튼 받기 오류/);
+  assert.match(text(badgesOf({ pollError: "getUpdates 401" })), /✕ 단추 받기 오류/); // ORB-432: 버튼 → 단추
   assert.match(text(badgesOf({ last: { status: "failed", detail: "", at: "" } })), /✕ 마지막 배송 실패/);
   const unknown = badgesOf({ last: { status: "ambiguous", detail: "", at: "" } });
   assert.match(text(unknown), /마지막 배송 모름/);
@@ -380,14 +392,46 @@ test("REMOVED-5 location doctor failure: reason and the fix button show without 
   assert.equal(walk(viewer.render()).some((n) => fnName(n) === "SuggestContext"), false, "엔진 바꾸기는 전체 owner 에게만");
 });
 
+test("RF2 doctor badge reports reachability only for connection failures", () => {
+  const badge = (kind: string, reason: string, unreachable?: true) => {
+    const l = { id: "exec", name: "exec", kind, config: {}, usedBy: [], lastDoctor: { kind, ok: false, reason, unreachable } };
+    const row = screen("pages/exec.tsx", "LocationRow", { l, owner: true, onChange() {} }).nodes().find(n => n.type === "ListRow")!;
+    return walk(row.props.badges).find(n => n.type === "StateBadge")?.props.text ?? "";
+  };
+  for (const [kind, reason] of [
+    ["ssh", "원격 저장소를 찾지 못했어요"], ["ssh", "확인한 서버와 달라요"], ["ssh", "설치 안 됨"],
+    ["ssh", "로그인 정보를 받지 않았어요"], ["docker", "설치 안 됨"], ["docker", "원격 엔진은 쓸 수 없어요"],
+  ] as const) {
+    const text = badge(kind, reason);
+    assert.doesNotMatch(text, /닿지 못/, reason);
+    assert.equal(text, "확인에 실패했어요", reason);
+  }
+  assert.match(badge("ssh", "포트를 확인해 주세요", true), /원격에 닿지 못/);
+  assert.match(badge("docker", "엔진이 꺼져 있어요", true), /엔진에 닿지 못/);
+});
+
+test("RF2 a row with an unreadable server key shows its warning and owner delete control", () => {
+  const l = { id: "broken", name: "broken", kind: "ssh", config: {}, usedBy: [], hostKeyUnreadable: true,
+    lastDoctor: { kind: "ssh", ok: true, reason: null } };
+  const ui = screen("pages/exec.tsx", "LocationRow", { l, owner: true, onChange() {} });
+  const row = ui.nodes().find(n => n.type === "ListRow")!;
+  const badges = walk(row.props.badges).filter(n => n.type === "StateBadge");
+  assert.ok(badges.some(n => n.props.text === "서버 열쇠를 읽지 못했어요"));
+  assert.ok(!badges.some(n => n.props.k === "pass"));
+  row.props.onClick();
+  const expanded = ui.nodes().find(n => n.props.hidden === false)!;
+  assert.ok(walk(expanded).some(n => n.type === "ActionButton" && text(n).includes("지우기")));
+});
+
 test("TEXT-5 execution environment keeps developer terms docker·ssh·bridge·docker context", () => {
   const e = source("pages/exec.tsx");
+  const wizard = source("pages/exec-add.tsx");
   assert.match(e, /const KIND_TEXT: Record<Kind, string> = \{ local: "이 PC", docker: "컨테이너\(docker\)", ssh: "원격\(ssh\)" \};/);
-  assert.match(e, /<TabsTrigger value="docker">docker · 격리<\/TabsTrigger>/);
-  assert.match(e, /<TabsTrigger value="ssh">ssh · 원격 모델<\/TabsTrigger>/);
-  assert.match(e, /\["bridge", "bridge - 모델이 바깥에 나감"\]/);
-  assert.match(e, /\{ name: "context", label: "docker context", placeholder: "비우면 default\(이 PC\)"/);
-  assert.doesNotMatch(e, /컨테이너 엔진|"허용 - 모델/);
+  assert.match(wizard, /<a href="#\/exec\/new\?kind=docker"[^>]*>docker · 격리<\/a>/);
+  assert.match(wizard, /<a href="#\/exec\/new\?kind=ssh"[^>]*>ssh · 원격 모델<\/a>/);
+  assert.match(wizard, /\["bridge", "bridge - 모델이 바깥에 나감"\]/);
+  assert.match(wizard, /\{ name: "context", label: "docker context", placeholder: "비우면 default\(이 PC\)"/);
+  for (const page of [e, wizard]) assert.doesNotMatch(page, /컨테이너 엔진|"허용 - 모델/);
 });
 
 test("O2-8 model form: a timeout error inside the folded advanced settings opens the fold and focuses the field", async () => {

@@ -73,18 +73,28 @@ test("ORB-328 1~4 합칠 것이 없는 변경: 꺼진 「merge」 이유는 '합
   const nothing = renderGate({ blockers: [{ code: "ALREADY_MERGED", message: "이미 들어 있어요" }] });
   assert.ok(byId(nothing, "nothing-to-merge"), "합칠 것이 없는 게이트가 아니다(시험 전제)");
   const off = byId(nothing, "merge-off");
-  assert.equal(text(off), checkHelp.nothingMergeText("main"));
+  assert.equal(text(off), "합칠 것이 없어요. 끝 커밋이 이미 main branch에 들어 있어요.");
+  assert.ok(text(nothing).includes("끝 커밋이 이미 main branch에 들어 있어요. 검사·리뷰를 다시 하지 않아도 돼요."));
+  assert.doesNotMatch(text(nothing), /head 가 이미/);
   assert.equal(text(off).includes("풀어 주세요"), false, "위 '풀지 않아도 돼요'와 반대 말");
   const merge = nodes(nothing).find((n) => n.type === "ActionButton" && text(n).includes("merge"))!;
   assert.equal(merge.props.disabled, true, "판정 조건(canMerge)은 그대로");
   const actionRow = nodes(nothing).find((n) => n.props["data-repo-action"] === "merge");
   assert.ok(actionRow);
   assert.deepEqual(nodes(actionRow).filter((n) => n.props["data-testid"] === "merge-off").map(text), [checkHelp.nothingMergeText("main")]);
-  assert.equal(text(nothing).includes("다른 작업 폴더에 체크아웃돼 있어요"), false, "합칠 것이 없는데 'merge 하면 그 폴더도 맞춰요'");
+  assert.equal(text(nothing).includes("다른 작업 폴더에 열려 있어요"), false, "합칠 것이 없는데 'merge 하면 그 폴더도 맞춰요'");
   // 보통 보류는 그대로 — 풀어야 할 이유가 있다
   const hold = renderGate({});
   assert.equal(text(byId(hold, "merge-off")), checkHelp.MERGE_OFF_TEXT);
-  assert.ok(text(hold).includes("다른 작업 폴더에 체크아웃돼 있어요"), "보통 보류에서는 체크아웃 안내가 남는다");
+  assert.ok(text(hold).includes("다른 작업 폴더에 열려 있어요"), "보통 보류에서는 체크아웃 안내가 남는다");
+});
+
+test("FIN4 RF1 열린 필수 지적의 보류 이유에서 처리할 두 답을 안내해요", () => {
+  const code = "REQUIRED_FINDING_OPEN";
+  const tree = renderGate({ reasons: [code], explain: [{ code, text: reasonText(code, null) }] });
+  const reasons = nodes(tree).find(n => n.props["aria-label"] === "보류 이유");
+  assert.match(text(reasons), /열린 필수 지적이 있어요\. ‘고쳤음’이나 ‘수용’으로 처리해 주세요\./);
+  assert.doesNotMatch(text(reasons), /처리하세요/);
 });
 
 test("ORB-328 5·6 대상 branch 움직임: TARGET_MOVED 도 같은 한 문장 - 사람 검토 칸은 위 줄을 가리키기만, 「검사 실행」 대신 합치는 명령", () => {
@@ -137,7 +147,7 @@ test("ORB-328 7 다른 변경 카드: 설명은 실제 거르기(다른 base 도
   const r = ui("pages/repo.tsx");
   assert.match(r, /title="결정을 기다리는 변경"/);
   assert.match(r, /지난 변경/);
-  assert.match(r, /o\.tree === v\?\.tree && " · 같은 내용 · base 다름"/);
+  assert.match(r, /o\.tree === v\?\.tree && " · 변경 내용 같음 · 시작 커밋 다름"/);
   assert.match(r, /이 변경에는 효력 없음/);
 
 });

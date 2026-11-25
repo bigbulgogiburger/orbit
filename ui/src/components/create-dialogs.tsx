@@ -199,7 +199,7 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
             value: "",
             hint: d.reviewProfilesError
               ? "리뷰 프로필 목록을 읽지 못했어요 - 지금은 안 쓰고 만든 뒤 에이전트 상세에서 고를 수 있어요"
-              : "안 고르면 AI 리뷰 없이 돌아요 - 머지는 사람 검토 기록이 있어야 열려요",
+              : "안 고르면 AI 리뷰 없이 돌아요 - merge 는 사람 검토 기록이 있어야 할 수 있어요",
             advanced: true,
           }, // GUARD:orb184-review-brain
           { name: "reportsTo", label: "보고 대상", type: "select", options: [["", "없음"], ...d.agents.filter((a) => a.status !== "retired").map((a): [string, string] => [a.id, a.name])], value: role === "ops" ? d.agents.find((a) => a.projectId === preset.projectId && a.role === "lead" && a.status !== "retired")?.id ?? "" : "", advanced: role !== "ops" },

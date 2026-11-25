@@ -29,10 +29,11 @@ test("역할 선택지: 고르기 전에도 뜻이 보인다 - 이름 + 쓰임 �
 
 test("배포 칸: 읽는 중에도 칸 제목과 읽는 중이라는 말이 먼저 보인다 - 읽을 수 없는 사람에게는 칸이 없다", () => {
   const d = ui("components/deploy.tsx");
-  assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^\n]*<p role="status"[^>]*>배포 대상을 읽는 중이에요…<\/p><\/Section>:null;/);
+  assert.match(d, /if\(!q\.data\)return readable!==false\?<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\}[^]*?\{q\.error&&!q\.reloading\?<ErrorState error=\{q\.error\} onRetry=\{q\.reload\}\/>:<p role="status"[^>]*>\{q\.slow\?TARGETS_SLOW:"배포 대상을 읽는 중이에요…"\}<\/p>\}\s*<\/Section>:null;/);
   assert.doesNotMatch(d, /if\(!q\.data\)return null;/, "읽는 동안 배포 칸이 통째로 없다");
   // 읽기 실패는 여전히 그 말이 먼저다(읽는 중으로 숨기지 않는다)
-  assert.ok(d.indexOf("if(q.error)return <Notice") >= 0 && d.indexOf("if(q.error)return <Notice") < d.indexOf("if(!q.data)return readable!==false?"));
+  const firstReadError = d.indexOf("if(q.error instanceof ApiError&&[401,403,404].includes(q.error.status))");
+  assert.ok(firstReadError >= 0 && firstReadError < d.indexOf("if(!q.data)return readable!==false?"));
 });
 
 test("결정 화면: merge 를 방금 끝냈으면 판정을 다시 읽기 전에도 맨 위 띠가 옛 [merge 하기]를 보이지 않는다 - 표시만, 서버가 성공으로 답한 것만", () => {
@@ -45,7 +46,7 @@ test("결정 화면: merge 를 방금 끝냈으면 판정을 다시 읽기 전�
   assert.match(r, /if \(gate\.data\?\.gateHash === r\.gateHash && gate\.data\.targetRef === r\.targetRef\) setMergedNow\(\{ before: gate\.data, until: Date\.now\(\) \+ MERGED_NOW_MS \}\)/);
   assert.match(r, /const matchedGate = gateForCard\(gateRead\.data, cardView\);\s+const gate = \{\s+\.\.\.gateRead,\s+data: matchedGate,/);
   assert.match(r, /const settling = !!v && merged === null && gate\.error === null && mergedNow !== null &&\s+keepMergedNow\(mergedNow, gate\.data, Date\.now\(\)\)/);
-  assert.match(r, /: settling \? null\s+: mergeReady \?/, "끝난 merge 의 단추가 띠에 남는다");
+  assert.match(r, /: settling \? null\s+: mergeReady && !ownsDecision \?/, "끝난 merge 의 단추가 띠에 남는다");
   assert.match(r, /: settling \? "merge 했어요\. 화면을 새로 읽고 있어요\." : merged \?/);
   assert.match(r, /: settling \? "merge 됨" : gate\.error \? "확인 못 함" : merged \? "merge 됨"/);
   assert.match(r, /const approved = isEffective\(latest\) && latest\?\.answer === "approve"/);
@@ -56,7 +57,7 @@ test("결정 화면: 위임 후보의 범위면 그 이슈 이름을 머리에 �
   const r = ui("pages/repo.tsx");
   assert.match(r, /const asked = c\.work \?\? null;/);
   assert.match(r, /description=\{v \? <>\{asked && <><a href=[^>]*>\{asked\.title\}<\/a> · <\/>\}\{changeTotals === "failed" \? "파일 확인 못 함"/);
-  assert.match(r, /에이전트가 위임으로 만든 변경, 하트비트가 본 새 커밋, 트래커의 바깥 변경\(PR·MR\)에서 열면/);
+  assert.match(r, /<Why why="[^"]*두 커밋은 카드를 연 곳에서 정해져요\. 위임 변경, 하트비트가 본 새 커밋, 트래커의 바깥 변경\(PR·MR\) 중 하나예요\./);
 });
 
 test("실행 기록·하트비트·설정·첫 세팅: 같은 상태는 같은 이름으로, 줄이면서 사실을 빼지 않는다", () => {
@@ -130,7 +131,7 @@ function labelClashes(src: string): { clashes: { label: string; aria: string }[]
   return { clashes, fields, dynamic };
 }
 // 의도한 예외 - 이유와 함께. 줄마다 하나씩 있는 고르기 상자라 칸 이름은 눈에서 숨기고(sr-only) 낭독 이름에 그 줄의 프로젝트 이름을 넣는다.
-const CLASH_OK: Readonly<Record<string, readonly string[]>> = { "pages/exec.tsx": ["바꿀 장소"] };
+const CLASH_OK: Readonly<Record<string, readonly string[]>> = { "pages/exec.tsx": ["바꿀 실행 환경"] };
 test("칸 이름: 보이는 칸 이름(Field label)을 품지 않는 aria-label 을 또 주지 않는다 - 전체 화면 소스", () => {
   assert.deepEqual(labelClashes('<Field label="가" htmlFor="x"><Input aria-label="나" /></Field>').clashes, [{ label: "가", aria: "나" }], "약하게 만든 사본이 걸리지 않는다");
   assert.deepEqual(labelClashes('<Field key="k" htmlFor="x" label="가"><Input aria-label="나" /></Field>').clashes, [{ label: "가", aria: "나" }], "label 이 첫 속성이 아닌 칸을 건너뛴다");
@@ -192,6 +193,19 @@ test("상자 안 목록은 bare, 머리는 아래 여백 없음 - 상자 안 상
     const s = ui(f);
     for (let j = s.indexOf("<PageHeader"); j >= 0; j = s.indexOf("<PageHeader", j + 1)) {
       headers++;
+      if (f === "pages/home.tsx") {
+        // 머리와 거르기 칩이 한 묶음이고, 그 묶음과 활동 띠 사이에 구역 간격을 둔다.
+        const inner = wrapper(s, j);
+        assert.equal(inner.trim(), '<div className="space-y-4">');
+        assert.match(wrapper(s, j - inner.length), /^<div className="home-page space-y-6 sm:space-y-7">\s*$/);
+        assert.match(s.slice(j), /^<PageHeader\b[^]*?aria-label="홈 거르기"[^]*?<\/div>\s*<\/div>\s*\{showBand && !changed && <LiveBand/);
+        continue;
+      }
+      if (f === "pages/org.tsx" && wrapper(s, j).trim() === "</StatusStrip>}") {
+        // 에이전트 상태 재읽기 실패 띠도 머리와 같은 바깥 틀의 간격을 쓴다.
+        assert.match(s.slice(0, j), /<div className="space-y-7">\s*\{q\.error && <StatusStrip\b[^\n]*<\/StatusStrip>\}\s*$/);
+        continue;
+      }
       const held = /const (\w+) = (?:\([^()]*\) => |\()?\s*$/.exec(s.slice(Math.max(0, j - 64), j));
       if (held === null) { assert.match(wrapper(s, j), SPACED, `${f}: 머리를 감싼 틀에 구역 간격이 없다`); continue; }
       // 변수에 담아 여러 갈래에서 쓰는 머리 - 쓰는 자리마다 그 바로 앞의 틀을 본다

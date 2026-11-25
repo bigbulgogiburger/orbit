@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import { codeParts, errorView, nextSteps } from "../../ui/src/lib/plain.ts";
-import { deployAddId, deployListId, deployNeed, deployOffId } from "../../ui/src/lib/empty.ts";
+import { deployListId, deployNeed, deployOffId } from "../../ui/src/lib/empty.ts";
 import { agentFormWhy } from "../../ui/src/lib/clarify.ts";
 import { focusSection } from "../../ui/src/lib/focus-section.ts";
 import { ApiError } from "../../ui/src/lib/api.ts";
@@ -88,7 +88,7 @@ test("ORB-292 G-13 꺼진 대상만 있으면 새로 더하게 이끌지 않고 
 test("ORB-292 S30 같은 화면(프로젝트)에서는 주소 대신 그 칸을 펼치고 초점 - '프로젝트 설정에서' 같은 틀린 말 없음", () => {
   const off = deployNeed(0, 0, 1, "p1", { offTargets: 1, here: true });
   assert.deepEqual(off?.actions, [{ label: "꺼진 대상 보기", focus: deployOffId("p1") }]);
-  assert.deepEqual(deployNeed(0, 0, 1, "p1", { here: true })?.actions, [{ label: "배포 대상 추가", focus: deployAddId("p1") }]);
+  assert.deepEqual(deployNeed(0, 0, 1, "p1", { here: true })?.actions, [{ label: "배포 대상 추가", href: "#/projects/p1?deploy=add" }]);
   assert.deepEqual(deployNeed(0, 1, 1, "p1", { here: true })?.actions, [{ label: "배포 대상 보기", focus: deployListId("p1") }]);
   for (const o of [{}, { here: true }, { offTargets: 1 }]) assert.doesNotMatch(deployNeed(0, 0, 1, "p1", o)?.text ?? "", /프로젝트 설정에서/);
   // 더하거나 켤 수 없는 사람에게는 할 수 없는 단추 대신 누구에게 부탁할지
@@ -128,7 +128,9 @@ test("ORB-292 S30 칸으로 가기: 접힌 「배포 대상 추가」를 펼치�
   log.length = 0;
   focusSection("없음", doc);
   assert.deepEqual(log, []);
-  assert.match(read("ui/src/components/deploy.tsx"), /<details id=\{target\?deployTargetEditorId\(target\.id\):deployAddId\(projectId\)\}/);
+  const deploy = read("ui/src/components/deploy.tsx");
+  assert.match(deploy, /<details id=\{deployTargetEditorId\(t\.id\)\}/);
+  assert.match(deploy, /const id=deployTargetEditorId\(selectedTargetId\);\s*focusSection\(document\.getElementById\(id\)\?id:"deploy-panel"\);/);
 });
 
 // ── 담당 중복 (B-25) ──

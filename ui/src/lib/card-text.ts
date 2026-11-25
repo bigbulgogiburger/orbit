@@ -1,9 +1,9 @@
 // 결정 카드·승인 카드에 보이는 글을 해요체로(ORB-254) — React 없는 순수 함수, 시험이 직접 부른다.
 // 결정 카드의 선택지 효과·추천 이유는 서버 카드 화면(해시)에 든 글이라 서버 글을 바꾸지 않고 화면에서만 바꿔 보인다.
 // 모르는 글은 그대로 둔다(지어내지 않는다).
-import { deployErrorText } from "./deploy-text.ts";
+import { deployErrorText, SSH_TUNNEL_LABEL } from "./deploy-text.ts";
 import { deployFormHref } from "./deploy-guide.ts";
-import { hideCodes, isCode } from "./run-text.ts";
+import { SANDBOX_TEXT, hideCodes, isCode } from "./run-text.ts";
 
 /** 저장된 본문과 지문은 그대로 두고, 긴 해시가 차지할 표시 자리만 나눈다. */
 export function bodyHashParts(text: string): SubjectPart[] {
@@ -19,37 +19,157 @@ export function bodyHashParts(text: string): SubjectPart[] {
   return parts;
 }
 
-/** 현재 배포 본문의 알려진 다섯 줄만 표로 읽는다. 옛 모양은 통째로 남긴다. */
-export function cardBodyView(body: string): { rows: [string, string][]; rest: string } {
+const DEPLOY_FIELDS = {
+  "프로젝트": "프로젝트", "대상": "대상", "연결 방식": "연결 방식", "고정 커밋": "고정 커밋",
+  "고정 tree": "고정한 변경 내용",
+};
+const DEPLOY_RECORDS_HEADER = "같은 tree 의 Orbit 기록(자료만, 승인 효력 없음):";
+const DEPLOY_RECORDS_UNREADABLE = "Orbit 기록을 읽지 못했어요(미확인 자료, 승인 효력 없음).";
+const DEPLOY_MERGE_COUNTS = /^적용된 머지 결정 기록 (\d+)건\(승인 (\d+), 거절 (\d+), 그 밖 (\d+); 과거 자료, 현재 효력은 다시 확인해야 해요\)$/;
+const DEPLOY_BODY_LINES: Record<string, string> = {
+  "보낼 파라미터 전문(비밀 없음):": "Jenkins에 보낼 매개변수(비밀 없음):",
+  "SSH 터널(등록 SSH 소스)": SSH_TUNNEL_LABEL,
+  "주의: 이 Jenkins 계정은 job 설정(config.xml)을 읽을 권한(ExtendedRead)이 없어, job 정의가 바뀌었는지 확인하지 않고 보내요. 파라미터 이름(ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT)만 확인했어요.":
+    "이 계정으로는 Jenkins job 설정을 읽을 수 없어요. job 설정 변경 여부는 확인하지 않고 보내요. 필수 매개변수 두 개의 이름만 확인했어요.",
+  [DEPLOY_RECORDS_HEADER]: "같은 변경 내용의 Orbit 기록이에요. 승인 효력은 없어요.",
+  "검사 기록 없음": "검사 기록이 없어요.",
+  "AI 리뷰 기록 없음": "AI 리뷰 기록이 없어요.",
+  "적용된 머지 결정 기록 없음": "적용된 merge 결정 기록이 없어요.",
+  "기한 20분 · 적용된 카드로 한 번만 요청해요. 머지 승인과 배포 승인은 별개예요.":
+    "카드 기한은 20분이에요. 적용된 카드로 한 번만 요청해요. merge 승인과 배포 승인은 별개예요.",
+  "config.xml 밖의 스크립트·의존성 내용은 확인하지 못해요. Jenkins·클라우드 과금은 Orbit 원장 밖이에요.":
+    "config.xml 밖의 스크립트와 의존성은 확인하지 못해요. Jenkins와 클라우드 요금은 Orbit 예산에 잡히지 않아요.",
+};
+
+const lineCopy = (table: Record<string, string>, line: string): string => Object.hasOwn(table, line) ? table[line]! : line;
+
+function deployRecordText(evidence: string): string {
+  const separator = "\n추가 자료: ";
+  const divider = evidence.indexOf(separator);
+  const records = divider < 0 ? [] : evidence.slice(0, divider).split("\n");
+  const [heading, checks, reviews, merges, unread] = records;
+  // 옛 본문은 증거 전체가 자유 입력이다. 구분 줄이나 머리글만으로 Orbit 기록이라 보지 않는다.
+  const known = records.length === 1 && heading === DEPLOY_RECORDS_UNREADABLE ||
+    (records.length === 4 || (records.length === 5 && unread === "읽지 못한 기록이 있어요. 연결된 기록이 전부라고 확인할 수 없어요.")) &&
+    heading === DEPLOY_RECORDS_HEADER &&
+    /^(?:검사 기록 없음|검사 \d+건\(통과 \d+, 실패 \d+, 미실행 \d+, 모름 \d+\))$/.test(checks ?? "") &&
+    /^(?:AI 리뷰 기록 없음|AI 리뷰 \d+건\(실패·중단·미실행 \d+, 지적 \d+건, 지적 없음도 승인이 아니에요\))$/.test(reviews ?? "") &&
+    (merges === "적용된 머지 결정 기록 없음" || DEPLOY_MERGE_COUNTS.test(merges ?? ""));
+  if (!known) return `추가 자료(확인하지 않았어요): ${evidence}`;
+  const shown = records.map(line => {
+    const counts = DEPLOY_MERGE_COUNTS.exec(line);
+    return counts ? `적용된 merge 결정 ${counts[1]}건(승인 ${counts[2]}, 거절 ${counts[3]}, 그 밖 ${counts[4]}).\n지금도 효력이 있는지 다시 확인해 주세요.`
+      : lineCopy(DEPLOY_BODY_LINES, line);
+  });
+  const extra = evidence.slice(divider + separator.length);
+  const extraText = extra === "없음" ? "추가 자료가 없어요." : `추가 자료(확인하지 않았어요): ${extra}`;
+  return `참고 기록\n${shown.join("\n")}\n\n${extraText}`;
+}
+
+/** 배포 본문의 알려진 다섯 줄만 표로 읽고, 저장된 자유 글은 payload와 대조해 그대로 보여 준다. */
+export function cardBodyView(body: string, payload?: Record<string, unknown> | null): { rows: [string, string][]; rest: string; literal?: true } {
   const lines = body.split("\n");
-  const keys = ["프로젝트", "대상", "연결 방식", "고정 커밋", "고정 tree"];
-  if (!keys.every((key, i) => lines[i]?.startsWith(`${key}: `)) || (lines.length > keys.length && lines[keys.length] !== "")) {
+  const fields = Object.entries(DEPLOY_FIELDS);
+  if (!fields.every(([key], i) => lines[i]?.startsWith(`${key}: `)) || (lines.length > fields.length && lines[fields.length] !== "")) {
     return { rows: [], rest: body };
   }
-  return { rows: keys.map((key, i) => [key, lines[i]!.slice(key.length + 2)]), rest: lines.slice(5).join("\n") };
+  const rows: [string, string][] = fields.map(([key, label], i) => {
+    const value = lines[i]!.slice(key.length + 2);
+    return [label, key === "연결 방식" ? lineCopy(DEPLOY_BODY_LINES, value) : value];
+  });
+  const rest = lines.slice(fields.length).join("\n");
+  const { reason, evidence } = payload ?? {};
+  if (typeof reason !== "string" || typeof evidence !== "string") return { rows, rest };
+  const envelope = `\n\n이유(자료): ${reason}\n증거와 미확인 항목(미검증 자료): ${evidence}\n\n`;
+  const at = rest.indexOf(envelope);
+  if (at < 0) return { rows, rest };
+  const before = rest.slice(0, at).split("\n").map(line => lineCopy(DEPLOY_BODY_LINES, line)).join("\n");
+  const after = rest.slice(at + envelope.length).split("\n").map(line => lineCopy(DEPLOY_BODY_LINES, line)).join("\n");
+  return { rows, literal: true, rest: `${before}\n\n배포 이유: ${reason}\n\n${deployRecordText(evidence)}\n\n${after}` };
 }
 
 type ApprovalBodyView = ReturnType<typeof cardBodyView> & { files?: string[][] };
-const FILE_HEADER = "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──";
+const START_BODY_LINES: Record<string, string> = {
+  "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요.": SANDBOX_TEXT,
+  "시작하면 모델이 worktree에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요.":
+    "모델이 worktree에서 파일을 고쳐요. Orbit이 변경을 커밋하고 검사·리뷰를 거쳐 결정 카드를 만들어요. merge는 하지 않아요.",
+  "후보 검사: 격리 실행 환경이 있으면 그 안에서, 적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서 검사해요. 둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요.":
+    "docker 실행 환경이 있으면 그 안에서 검사해요. 이 PC 무인 실행을 허용했으면 이 PC에서 검사해요. 둘 다 없으면 검사하지 않고 보류한 뒤 알려요.",
+  "모두 멈춤이 켜지면 이 위임은 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.":
+    "모두 멈춤이 켜지면 이 위임은 시작하지 않아요. 이미 돌고 있으면 검사 전에 멈춰요.",
+  "카드를 낸 뒤 이슈·담당·모델 프로필·기본 브랜치가 바뀌면 이 카드는 낡아 적용되지 않아요.":
+    "카드를 낸 뒤 이슈, 담당, 모델 프로필 또는 기본 branch가 바뀌면 이 카드는 낡아 적용되지 않아요.",
+};
+const UNATTENDED_BODY_LINES: Record<string, string> = {
+  "검사 명령은 저장소 코드(head)를 내 권한으로 실행해요 - worktree 는 보안 샌드박스가 아니에요.":
+    "검사는 저장소 코드를 내 계정 권한으로 실행해요. " + SANDBOX_TEXT,
+  "격리 실행 환경(docker)을 붙이면 이 허용 없이도 자동 검사는 돼요. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요. ssh 는 모델만 원격이고 검사는 이 PC 라 격리가 아니에요.":
+    "docker 실행 환경이 있으면 이 허용 없이도 자동 검사를 해요.\n이 허용 없이 자동 위임이나 진단을 하려면 모델도 docker에서 돌아야 해요.\n프로젝트에 SSH 실행 환경을 붙여도 검사는 이 PC에서 해요.",
+};
+const TIME_BODY_LINES: Record<string, string> = {
+  "확정하면 이 기록들은 고칠 수 없고, 바로잡을 일은 정정 기록으로 새로 써요. 월 합계·M/M·보고서는 확정한 기록만 세요.":
+    "확정한 기록은 고칠 수 없어요. 바로잡을 일은 정정 기록으로 새로 써요. 월 합계, 인월(M/M), 보고서에는 확정한 기록만 들어가요.",
+  "자기 공수는 자기가 확정하지 않아요 - 승인해도 답한 사람의 기록은 남겨 두고, 다른 승인자가 다음 카드로 확정해요.":
+    "내 공수는 내가 확정할 수 없어요. 승인하면 다른 사람의 기록만 확정돼요. 내 기록은 다른 승인자가 다음 카드에서 확정해요.",
+};
+
+function budgetBodyCheck(line: string): string {
+  const check = /^적용 직전에 다시 봐요: 정책이 그 사이 바뀌지 않았는지 · 새 한도가 지금 사용량보다 큰지 · 정산 안 된 run 이 없는지( · 가격 모르는 사용량이 없는지| · 사용량을 모르는 run 이 없는지)?\. 하나라도 아니면 카드는 만료돼요\.$/.exec(line);
+  if (!check) return line;
+  const extra = check[1]?.includes("가격") ? "모든 사용량의 요금을 아는지도 확인해요. "
+    : check[1] ? "모든 실행의 토큰 사용량을 아는지도 확인해요. " : "";
+  return "적용 직전에 세 가지를 다시 봐요. 정책이 그대로인지, 새 한도가 지금 사용량보다 큰지, 사용량을 다 셌는지예요. " + extra + "하나라도 맞지 않으면 카드는 만료돼요.";
+}
+
+const BUDGET_EXPIRY: Record<string, string> = {
+  "정산 안 된 run 이 있어요": "사용량을 아직 못 센 실행이 있어요.",
+  "사용량을 모르는 run 이 남아 있어요": "토큰 사용량을 확인하지 못한 실행이 있어요.",
+};
+
+export function approvalExpiryText(kind: string | undefined, reason: string): string {
+  if (kind !== "budget-raise") return reason;
+  const reply = /^(?:적용 직전 확인에 걸려 카드를 만료했어요\(효력 없음\)|적용할 수 없는 상태예요\(expired\)): /.exec(reason);
+  const detail = reply === null ? reason : reason.slice(reply[0].length);
+  const shown = lineCopy(BUDGET_EXPIRY, detail);
+  if (shown === detail) return reason;
+  return reply === null ? shown : `카드가 만료돼 적용할 수 없어요. ${shown}`;
+}
+
+export const OBSERVE_DECISION_TEXT = "「승인하고 지금 한 번 실행」을 누르면 승인을 적용하고 서버에서 한 번만 실행해요. 「승인만 해 두기」를 누르면 실행은 나중에 따로 눌러요.";
+const OBSERVE_RULES = "모두 멈춤·예산을 다시 확인해요. 배포 권한은 없고 AWS 는 읽기만 해요.";
+const OLD_OBSERVE_FOOTER = "\n\n승인을 적용한 뒤 사람이 '한 번 실행' 을 누르면 한 번만 실행해요. " + OBSERVE_RULES;
+const OLD_OBSERVE_APPLIED = "사람 승인이 적용됐어요. 아직 실행하지 않았어요 - 카드의 '한 번 실행' 을 누르면 모두 멈춤·예산을 다시 보고 한 번만 실행해요.";
+const UNATTENDED_APPLIED: Record<string, string> = {
+  "무인 로컬 실행을 켰어요": "이 PC 무인 실행을 허용했어요",
+  "무인 로컬 실행을 껐어요": "이 PC 무인 실행 허용을 껐어요",
+};
+
+export function applyResultText(kind: string | undefined, text: string): string {
+  if (kind === "unattended-local") return lineCopy(UNATTENDED_APPLIED, text);
+  return kind === "observe-action" && text === OLD_OBSERVE_APPLIED
+    ? "사람 승인을 적용했어요. 실행 결과는 이 카드에서 확인해 주세요." : text;
+}
+/** 스킬 카드 본문의 파일 목록 머리 - 새 카드는 "── 파일 목록 ──", 옛 카드는 옛 머리(ORB-432). 둘 다 읽는다. */
+const FILE_HEADERS = ["── 파일 목록 ──", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──"];
 
 /** 카드 본문에서 형식을 확인한 값만 꺼낸다. 이전 형식은 본문 전체를 돌려준다. */
-export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
+export function approvalBodyView(kind: string, body: string, payload?: Record<string, unknown> | null): ApprovalBodyView {
   const fallback = { rows: [], rest: body };
-  if (kind === "deploy") return cardBodyView(body);
+  if (kind === "deploy") return cardBodyView(body, payload);
   const lines = body.split("\n");
+  if (kind === "time-confirm") return { rows: [], rest: lines.map((line, i) => i === 1 || i === 2 ? lineCopy(TIME_BODY_LINES, line) : line).join("\n") };
   if (kind === "budget-raise") {
     const used = /^지금 사용 (.+) \/ 한도 (.+) - 새 위임이 멈춰 있어요\.$/.exec(lines[0] ?? "");
     const next = /^'한도 올리고 재개'를 적용하면 이 예산의 한도를 올리고\(새 한도: ([^)]+)\)/.exec(lines[1] ?? "");
     const metric = /^(?:\$[\d,.]+|[\d,.]+\s*(?:회|토큰|분)?)$/;
     if (!used || !next || ![used[1]!, used[2]!, next[1]!].every(v => metric.test(v))) return fallback;
-    // 수치와 함께 저장된 적용 조건은 문장째 남긴다.
-    return { rows: [["지금 사용", used[1]!], ["한도", used[2]!], ["새 한도", next[1]!]], rest: body };
+    return { rows: [["지금 사용", used[1]!], ["한도", used[2]!], ["새 한도", next[1]!]], rest: lines.map((line, i) => i === 2 ? budgetBodyCheck(line) : line).join("\n") };
   }
   if (kind === "unattended-local") {
     const first = lines[0] ?? "";
     const on = "켜면 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령을 돌리고 모델에게 일을 위임해요.";
     const off = "끄면 담당 에이전트는 변화 감지·알림까지만 하고, 코드 실행은 사람이 누를 때만 해요.";
-    return first === on || first === off ? { rows: [["적용 후", first]], rest: lines.slice(1).join("\n") } : fallback;
+    return first === on || first === off ? { rows: [["적용 후", first]], rest: lines.slice(1).map(line => lineCopy(UNATTENDED_BODY_LINES, line)).join("\n") } : fallback;
   }
   // 자유 글은 줄 경계를 확정할 수 있는 곳까지만 표로 읽는다.
   // 모니터링 이유와 그 아래 안내는 글 전체를 본문에 둔다.
@@ -57,7 +177,7 @@ export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
     : kind === "observe-action" ? ["호스트", "서버 지문", "정확한 명령"]
     : kind === "observe-template" ? ["실행 파일", "고정 해시"]
     : kind === "skill-activate" ? ["설명", "범위", "출처", "제안 해시"] : [];
-  const end = kind === "skill-activate" ? lines.indexOf(FILE_HEADER)
+  const end = kind === "skill-activate" ? lines.findIndex((l) => FILE_HEADERS.includes(l))
     : kind === "observe-template" ? lines.indexOf("정적 검사(거르기):") : fields.length;
   if (fields.length === 0 || end < fields.length || !lines[0]?.startsWith(`${fields[0]}: `)) return fallback;
   if (kind === "delegate-start" || kind === "observe-action") {
@@ -77,9 +197,12 @@ export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
     const matches = header.flatMap((line, i) => line.startsWith(prefix) ? [i] : []);
     if (matches.length !== 1) return fallback;
     const index = matches[0]!;
-    const value = header[index]!.slice(prefix.length);
+    const raw = header[index]!.slice(prefix.length);
+    const value = kind === "delegate-start" && key === "저장소"
+      ? raw.replace(/^(.+ · )기본 브랜치 (\S+ 의 커밋 [a-f0-9]{12} 에서 시작)$/, "$1기본 branch $2") : raw;
     if (value.trim() === "") return fallback;
-    rows.push([key, value]);
+    const runSummary = kind === "skill-activate" && key === "출처" ? /^run (run-[A-Za-z0-9-]{1,80}) 의 요약\(모델이 쓴 글 - 자료일 뿐\)$/.exec(value) : null;
+    rows.push([key, runSummary ? `실행 ${runSummary[1]}의 요약이에요. 모델이 쓴 참고 자료예요.` : value]);
     extracted.add(index);
   }
   const files: string[][] = [];
@@ -95,30 +218,44 @@ export function approvalBodyView(kind: string, body: string): ApprovalBodyView {
     if (files.length === 0) return fallback;
     extracted.add(end);
   }
-  const rest = lines.filter((_line, i) => !extracted.has(i)).join("\n");
+  const rawRest = lines.flatMap((line, i) => {
+    if (extracted.has(i)) return [];
+    if (kind === "delegate-start" && i >= fields.length + 1 && i >= lines.length - 5) return [lineCopy(START_BODY_LINES, line)];
+    if (kind === "skill-activate" && i === 2 && line === "처음 만드는 스킬이에요(적용할 때 그 사이 같은 이름이 켜졌으면 만료).") {
+      return ["처음 만드는 스킬이에요. 적용 전에 같은 이름의 스킬이 켜지면 이 카드는 만료돼요."];
+    }
+    if (kind === "skill-activate" && i === 4 && lines[3]?.startsWith("출처: ")) {
+      return [line.replace(/^근거 run (\d+)개: /, "근거가 된 실행 $1개: ")];
+    }
+    return [line];
+  }).join("\n");
+  const rest = kind === "observe-action" && rawRest.endsWith(OLD_OBSERVE_FOOTER)
+    ? rawRest.slice(0, -OLD_OBSERVE_FOOTER.length) + "\n\n" + OBSERVE_DECISION_TEXT + " " + OBSERVE_RULES : rawRest;
   return files.length ? { rows, files, rest } : { rows, rest };
 }
 
 const EFFECT: Readonly<Record<string, string>> = {
   "승인으로 접수하고, 적용할 때 변경이 그대로인지 다시 확인합니다. 이것은 이 tree·정책에 대한 사람의 승인 기록이며 머지를 허용하는 것이 아닙니다(머지해도 되는지는 머지 게이트가 따로 판정합니다).":
-    "승인으로 접수하고, 적용할 때 변경이 그대로인지 다시 확인해요. 이 tree·정책에 대한 사람의 승인 기록이고 머지를 허용하는 것은 아니에요(머지해도 되는지는 머지 게이트가 따로 판정해요).",
+    "승인으로 접수해요. 적용할 때 변경이 그대로인지 다시 확인해요. 승인은 merge 조건 중 하나예요. merge할 수 있는지는 merge 게이트가 따로 봐요.",
   "거절로 접수합니다. 이 tree 는 머지 게이트가 거절로 막습니다. 뒤집으려면 같은 사람이 새 카드 버전에서 승인해야 합니다.":
-    "거절로 접수해요. 이 tree 는 머지 게이트가 거절로 막아요. 뒤집으려면 같은 사람이 새 카드 버전에서 승인해야 해요.",
+    "거절로 접수해요. 이 변경은 merge 할 수 없게 막혀요. 바꾸려면 같은 사람이 새 카드 버전에서 승인해야 해요.",
   "보류로만 기록합니다. 승인도 거절도 아니라 효력이 없습니다. 이 카드 버전에는 더 답할 수 없고, 다시 정하려면 새 버전을 받으세요.":
     "보류로만 기록해요. 승인도 거절도 아니라 효력이 없어요. 이 카드 버전에는 더 답할 수 없고, 다시 정하려면 새 버전을 받아 주세요.",
-  // 승인 카드 선택지(서버 기본·종류별) — 카드 화면 해시에 든 글이라 화면에서만 바꿔 보인다
-  "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다.": "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 내요.",
-  "거절로 기록합니다. 효과는 없습니다.": "거절로 기록해요. 효과는 없어요.",
+  // 승인 카드 선택지(서버 기본·종류별) — 옛 카드에 저장된 글(카드 화면 해시에 든 글)이라 화면에서만 바꿔 보인다. 값 = 새 카드의 서버 글(ORB-432). 착수 카드는 서버 글을 두므로 늘 이 표를 거친다
+  "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다.": "적용하면 조건을 다시 확인한 뒤 바로 반영해요.",
+  "거절로 기록합니다. 효과는 없습니다.": "거절로 기록해요. 이 카드의 요청은 실행하지 않아요.",
   "보류로만 기록합니다. 다시 정하려면 새 카드를 받으세요.": "보류로만 기록해요. 다시 정하려면 새 카드를 받아 주세요.",
-  "적용할 때 기준 판과 제안 바이트가 그대로인지 다시 확인하고 켭니다. 같은 이름의 옛 판은 은퇴합니다.": "적용할 때 기준 판과 제안한 스킬 파일 내용이 그대로인지 다시 확인하고 켜요. 같은 이름의 옛 판은 은퇴해요.",
+  "적용할 때 기준 판과 제안 바이트가 그대로인지 다시 확인하고 켭니다. 같은 이름의 옛 판은 은퇴합니다.": "적용할 때 기준 판과 제안한 스킬 파일 내용이 그대로인지 다시 확인하고 켜요. 같은 이름의 이전 판은 꺼져요.",
   "거절로 기록합니다. 스킬은 켜지지 않습니다.": "거절로 기록해요. 스킬은 켜지지 않아요.",
   "보류로만 기록합니다. 스킬은 켜지지 않습니다.": "보류로만 기록해요. 스킬은 켜지지 않아요.",
-  "멈춤을 풀고 실패 횟수를 0 으로 돌립니다. 다음 틱부터 다시 돕니다.": "멈춤을 풀고 실패 횟수를 0 으로 돌려요. 다음 틱부터 다시 돌아요.",
+  "멈춤을 풀고 실패 횟수를 0 으로 돌립니다. 다음 틱부터 다시 돕니다.": "멈춤을 풀고 실패 횟수를 0 으로 돌려요. 다음 정기 확인부터 다시 돌아요.",
   "그대로 멈춰 둡니다(기록만). 풀려면 새 카드를 받거나 에이전트 화면에서 풉니다.": "그대로 멈춰 둬요(기록만). 풀려면 새 카드를 받거나 에이전트 화면에서 풀어 주세요.",
-  "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작합니다.": "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작해요.",
+  "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작합니다.": "적용하면 다음 정기 확인 때 이 카드 내용 그대로 위임을 시작해요.",
   "거절로 기록합니다. 시작하지 않습니다.": "거절로 기록해요. 시작하지 않아요.",
   "보류로만 기록합니다. 시작하지 않습니다.": "보류로만 기록해요. 시작하지 않아요.",
-  "적용 직전에 조건을 다시 보고, 맞으면 이 예산의 한도만 바꾸고 이 사건만 풉니다.": "적용 직전에 조건을 다시 보고, 맞으면 이 예산의 한도만 바꾸고 이 사건만 풀어요.",
+  "적용 직전에 조건을 다시 보고, 맞으면 이 예산의 한도만 바꾸고 이 사건만 풉니다.": "적용 직전에 조건을 다시 확인해요. 맞으면 이 예산의 한도만 올리고 이번 멈춤만 풀어요.",
+  "기록만 해요. 창이 넘어가면 저절로 풀려요.": "기록만 해요. 다음 집계 기간이 시작되면 저절로 풀려요.",
+  "기록만 해요. 한도가 0 이라 창이 넘어가도 저절로 풀리지 않아요.": "기록만 해요. 한도가 0 이라 다음 집계 기간이 시작돼도 저절로 풀리지 않아요.",
   "보류로만 기록합니다.": "보류로만 기록해요.",
 };
 
@@ -163,7 +300,7 @@ export function subjectParts(a: SubjectCard, nameOf: (id: string) => string | nu
     case "budget-raise": {
       // 제목 '<예산 이름>: 예산 한도에 닿았어요 — <지표> <창>' 에서 이름·지표만 빌린다(서버가 쓴 꼴이 아니면 id 칩).
       const m = /^(.+): 예산 한도에 닿았어요 [—-] (.+)$/.exec(title);
-      return m ? [{ text: m[1]! }, { text: `${m[2]!} 사건` }] : [{ text: "예산 사건" }, { text: key, id: true }];
+      return m ? [{ text: m[1]! }, { text: `${m[2]!} 멈춤` }] : [{ text: "예산 멈춤" }, { text: key, id: true }];
     }
     case "observe-action": {
       // subjectKey = <일감 id>:<원천 id>:<행동 이름> — 원천 이름은 제목 '<원천 이름>: <행동> 실행할까요?' 앞부분
@@ -214,21 +351,25 @@ export function effectText(effect: string): string {
   return EFFECT[effect] ?? effect;
 }
 
-/** 결정 카드 추천 이유(해요체). */
-export function reasonText(reason: string): string {
+/** 결정 카드 추천 이유(해요체). 같은 카드의 AI 리뷰(`ai`)를 받으면 지적이 있는 카드에 'AI 지적 없음'이라 말하지 않는다(ORB-432). */
+export function reasonText(reason: string, ai?: { total: number }): string {
   if (reason === "검사가 실패했다") return "검사가 실패했어요";
   const finding = /^열린 필수 지적이 (\d+)건 있다$/.exec(reason);
   if (finding) return `열린 필수 지적이 ${finding[1]}건 있어요`;
   const gaps = /^빈틈이 (\d+)개 있다 — 먼저 메우세요$/.exec(reason);
   if (gaps) return `미확인 항목이 ${gaps[1]}개 있어요 - 먼저 확인해 주세요`;
-  if (reason === "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요") return "검사 통과·미확인 항목 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정해 주세요";
-  if (reason === "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요") return "검사 통과·사람 검토 기록 있음·미확인 항목 없음. 그래도 내용을 직접 보고 정해 주세요";
+  if (reason === "검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요") {
+    return ai !== undefined && ai.total > 0
+      ? `검사를 통과했고 열린 필수 지적은 없어요. AI 지적 ${ai.total}개는 내용을 직접 보고 정해 주세요`
+      : "검사를 통과했고 따로 확인할 항목이 없어요. AI 리뷰 결과만으로 정하지 말고 내용을 직접 보고 정해 주세요";
+  }
+  if (reason === "검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요") return "검사를 통과했고 사람 검토 기록이 있어요. 따로 확인할 항목이 없어요. 그래도 내용을 직접 보고 정해 주세요";
   return reason;
 }
 
 /** 승인 카드 종류 표지 — 요청 방향에 맞게(무인 로컬 실행 '끄기' 요청을 '허용' 이라 부르지 않는다). */
 export function kindLabel(kind: string, payload: Record<string, unknown> | null | undefined, table: Readonly<Record<string, string>>): string {
-  if (kind === "unattended-local" && payload?.allow === false) return "무인 로컬 실행 끄기";
+  if (kind === "unattended-local" && payload?.allow === false) return "이 PC 무인 실행 끄기";
   return table[kind] ?? "다른 종류 카드";
 }
 
@@ -279,5 +420,6 @@ export function endedCardView(a: EndedCard, newer: { id: string } | null = null)
     return { title: "만료", text, code, next: again };
   }
   if (code !== null) return { title: "만료", text: "조건이 바뀌어 만료됐어요 - 다시 정하려면 새 카드를 받아 주세요.", code, next: again };
-  return { title: "만료", text: reason === "" ? "만료됐어요 - 다시 정하려면 새 카드를 받아 주세요." : hideCodes(reason), code: null, next: again };
+  const shownReason = approvalExpiryText(a.kind, reason);
+  return { title: "만료", text: shownReason === "" ? "만료됐어요 - 다시 정하려면 새 카드를 받아 주세요." : hideCodes(shownReason), code: null, next: again };
 }

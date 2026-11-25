@@ -4,6 +4,7 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
 import * as empty from "../../ui/src/lib/empty.ts";
+import { knownActivity } from "./home-render.ts";
 
 const ui = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 type N = { type: any; props: Record<string, any>; children: any[] };
@@ -15,7 +16,7 @@ function sidebar(data: Partial<typeof loaded>, errors: string[] = []) {
     attention: data["/api/attention"],
     approvals: data["/api/approvals?status=open&status=answered"]?.approvals ?? [],
     work: data["/api/work"]?.items ?? [], workCounts: data["/api/work"]?.counts,
-    agents: data["/api/agents?all=1"]?.agents ?? [], moodOf: () => "idle",
+    agents: data["/api/agents?all=1"]?.agents ?? [], runs: [], moodOf: () => "idle",
     countReady: {
       attention: available("/api/attention"), approvals: available("/api/approvals?status=open&status=answered"),
       work: available("/api/work"), agents: available("/api/agents?all=1"),
@@ -23,12 +24,14 @@ function sidebar(data: Partial<typeof loaded>, errors: string[] = []) {
   };
   runInNewContext(transformSync(ui("components/app-sidebar.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx" }).code, {
     module, exports: module.exports,
+    Fragment: "Fragment",
     jsx: (type: any, props: any, ...children: any[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "cn") return { cn: (...xs: any[]) => xs.filter(Boolean).join(" ") };
       if (name === "@/lib/store") return { useStore: () => null };
       if (name === "@/lib/empty") return empty;
       if (name === "@/hooks/use-route") return { useRoute: () => ({ name: "home" }) };
+      if (name === "@/hooks/use-activity") return { useActivity: () => knownActivity };
       if (name === "@/hooks/use-directory") return { useDir: () => dir, MOOD_TEXT: { idle: "쉬는 중" } };
       if (name === "@/components/ui/sidebar") return new Proxy({ useSidebar: () => ({ isMobile: false }) }, { get: (t, k) => k in t ? t[k as keyof typeof t] : String(k) });
       return loose;
@@ -45,7 +48,8 @@ function sidebar(data: Partial<typeof loaded>, errors: string[] = []) {
   return { nodes, nav: module.exports.NAV, badges: nodes.filter(n => n.type === "SidebarMenuBadge") };
 }
 const loaded = {
-  "/api/attention": { items: [{ kind: "decide", href: "#/approvals/a" }, { kind: "blocked", href: "#/work/b" }], summary: { projects: 3, running: 1 } },
+  "/api/attention": { items: [{ kind: "decide", href: "#/approvals/a" }, { kind: "blocked", href: "#/work/b" }],
+    summary: { projects: 3, running: 1 }, readOnlyDecisions: undefined as { kind: string; href: string }[] | undefined },
   "/api/approvals?status=open&status=answered": { approvals: [{}, {}] },
   "/api/work": { items: [], counts: { open: 502, blocked: 7 } },
   "/api/agents?all=1": { agents: [{ status: "active", holds: ["budget"] }] },
@@ -55,7 +59,7 @@ test("ORB-362 shell: sidebar counts hide before loading and on failure, includin
   assert.equal(sidebar({}).badges.length, 0);
   assert.equal(sidebar(loaded).badges.length, 6);
   assert.equal(sidebar(loaded, Object.keys(loaded)).badges.length, 0);
-  assert.equal(sidebar({ "/api/attention": { items: [], summary: { projects: 0, running: 0 } }, "/api/approvals?status=open&status=answered": { approvals: [] }, "/api/work": { items: [], counts: { open: 0, blocked: 0 } }, "/api/agents?all=1": { agents: [] } }).badges.length, 0);
+  assert.equal(sidebar({ "/api/attention": { items: [], summary: { projects: 0, running: 0 }, readOnlyDecisions: undefined }, "/api/approvals?status=open&status=answered": { approvals: [] }, "/api/work": { items: [], counts: { open: 0, blocked: 0 } }, "/api/agents?all=1": { agents: [] } }).badges.length, 0);
 });
 
 test("ORB-362 shell: counts are tabular 12px numbers, only home and approvals have primary color", () => {
@@ -68,6 +72,15 @@ test("ORB-362 shell: counts are tabular 12px numbers, only home and approvals ha
   const work = badges.find(b => String(b.props["aria-label"]).includes("열린 이슈"))!;
   assert.equal(work.children.at(-1), 502);
   assert.match(work.props["aria-label"], /막힌 이슈 7건/);
+});
+
+test("RF1 B4: sidebar counts only actionable items even when the viewer can open decisions", () => {
+  const base = loaded["/api/attention"];
+  const readOnlyDecisions = [{ kind: "decide", href: "#/approvals/read" }];
+  const waiting = (items: typeof base.items) => sidebar({ "/api/attention": { ...base, items, readOnlyDecisions } })
+    .badges.find(b => /^볼 일/.test(b.props["aria-label"]));
+  assert.equal(waiting([]), undefined);
+  assert.equal(waiting(base.items)?.props["aria-label"], "볼 일 1건");
 });
 
 test("ORB-362 shell: navigation labels and order are preserved", () => {

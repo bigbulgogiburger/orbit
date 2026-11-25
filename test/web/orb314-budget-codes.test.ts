@@ -85,12 +85,12 @@ test("ORB-314 I-04 대화 초안 「위임」 보류 - 알림 본문에 코드 �
 test("ORB-314 K-50 메모리 목록 - '결과: admission:BUDGET_HARD' 는 문장으로, 코드는 작은 표지·다음 길", () => {
   const v = memoryBodyView("종류: 위임 · 상태: 보류 · 결과: admission:BUDGET_HARD · 모델: codex\n오류: 예산 한도에 닿아 시작하지 않았어요");
   assert.doesNotMatch(v.text, /admission:|BUDGET_HARD/);
-  assert.match(v.text, /결과: 사전 검사에서 막혔어요 · 모델: codex/);
+  assert.match(v.text, /결과: 시작 전 확인에서 멈췄어요 · 모델: codex/);
   assert.equal(v.code, "BUDGET_HARD");
   assert.deepEqual(memoryBodyView("결과: completed"), { text: "결과: completed", code: null });
   // 스킬 요약 보류는 outcome 이 접두 없는 코드(src/skills/summary.ts) — 같은 문장·표지·다음 길(Codex r1)
   const skill = memoryBodyView("종류: 스킬 요약 · 상태: 보류 · 결과: BUDGET_HARD · 모델: codex");
-  assert.equal(skill.text, "종류: 스킬 요약 · 상태: 보류 · 결과: 사전 검사에서 막혔어요 · 모델: codex");
+  assert.equal(skill.text, "종류: 스킬 요약 · 상태: 보류 · 결과: 시작 전 확인에서 멈췄어요 · 모델: codex");
   assert.equal(skill.code, "BUDGET_HARD");
   assert.deepEqual(memoryBodyView("결과: ESTOP").code, "ESTOP");
   // 다음 길이 없는 코드 모양 낱말·더 긴 낱말의 앞부분은 건드리지 않는다
@@ -109,8 +109,8 @@ test("ORB-314 예산 화면 - 계속 멈춤 정책은 '창이 끝나면', soft �
   // 계속 멈춤 이유는 keptStoppedWhy 로(ORB-330 — 한도 0 이면 창이 끝나도 안 풀린다는 말로 갈림). 한도 > 0 문장은 그대로
   assert.match(page, /disabledReason=\{keptNote \? keptStoppedWhy\("delete", p\.limit\) :/);
   assert.match(page, /keptNote \? keptStoppedWhy\("hardStop", p\.limit\) :/);
-  assert.equal(keptStoppedWhy("delete", 3), "계속 멈춤으로 정한 동안은 지우지 못해요 - 창이 끝나 풀린 뒤에 지울 수 있어요");
-  assert.match(keptStoppedWhy("hardStop", 3), /^멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 - 계속 멈춤으로 정해 창이 끝나면 풀려요/);
+  assert.equal(keptStoppedWhy("delete", 3), "계속 멈춤으로 정한 동안은 지우지 못해요 - 집계 기간이 끝나 풀린 뒤에 지울 수 있어요"); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
+  assert.match(keptStoppedWhy("hardStop", 3), /^멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 - 계속 멈춤으로 정해 집계 기간이 끝나면 풀려요/);
   assert.match(page, /모델을 부르는 일\(위임·리뷰\)과 모니터링 읽기는 예산 안에서만 시작해요/);
   // ORB-312 2 가 soft·hard 원어를 쉬운 말로 바꿨다 — 관측 읽기도 멈춘다는 말은 그대로 본다
   assert.match(page, /한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요/);
@@ -140,7 +140,7 @@ test("ORB-314 재확인 1·3·4 같은 기한은 한 꼴 - 보류 알림·스킬
 });
 
 test("ORB-314 재확인 5·7·8 서버 안내에 'ESTOP' 원어 대신 '모두 멈춤' - 위임 보류·예산 카드·모니터링 행동 카드", () => {
-  assert.match(src("delegate/delegate.ts"), /사전 검사\(모두 멈춤·무인 실행 조건 등\)/);
+  assert.match(src("delegate/delegate.ts"), /검사 직전에 멈췄어요\. 변경을 담은 branch는 남아 있어요\./);
   assert.doesNotMatch(src("delegate/delegate.ts"), /사전 검사\(ESTOP·/);
   const ops = src("observe/operations.ts");
   assert.doesNotMatch(ops, /[^(]ESTOP·예산/);
@@ -159,7 +159,8 @@ test("ORB-314 재확인 5·7·8 서버 안내에 'ESTOP' 원어 대신 '모두 �
 test("ORB-314 재확인 6 홈 알림 - 본문이 빈 알림에 종류 코드(heartbeat.estop)를 대신 그리지 않는다", () => {
   const home = ui("pages/home.tsx");
   assert.doesNotMatch(home, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \|\| n\.kind\)/);
-  assert.match(home, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \?\? ""\)/);
+  assert.match(home, /const first = copy\.body\.split\("\\n"\)\[0\] \?\? "";\s*let body = storedReasonText\(first\);/);
+  assert.match(home, /const copy = feedNotice\(n\);[\s\S]*body: copy\.body,/);
 });
 
 test("ORB-314 재확인 7 예산 한도 올리기 카드 - 확인창 제목·적용 표지가 답 이름('한도 올리고 재개')으로", () => {
@@ -183,22 +184,16 @@ test("ORB-314 재확인 9·10·Z-38 모두 멈춤 중 배포 거절 - 코드만 
   assert.deepEqual(deployNextSteps(e.hint, { projectId: "p", repoRoot: "r" }), [{ text: "하트비트에서 모두 멈춤 풀기", href: "#/heartbeat" }]);
   assert.match(ui("components/deploy.tsx"), /setErrorCode\(e instanceof ApiError\?e\.hint:null\)/);
   assert.match(ui("components/deploy.tsx"), /deployNextSteps\(errorCode,/);
-  assert.match(ui("pages/approvals.tsx"), /deployNextSteps\(applyFail\.code\)/);
-  // 코드 모양이 아닌 글은 지어내지 않는다
+  assert.match(ui("lib/one-act-card.ts"), /deployNextSteps\(error\.hint,/);
   assert.equal(new ApiError(400, { message: "Bad thing" }).hint, null);
-  const page = ui("pages/approvals.tsx");
-  // 오류 줄은 적용 칸 밖(요청 중 만료돼도 남음)이고 지금 카드의 줄만 그린다 — Codex d3(되살림, d6)
-  const fail = page.indexOf('data-testid="deploy-apply-fail"');
-  assert.ok(page.lastIndexOf("</ApplyRow>") >= 0 && fail > page.lastIndexOf("</ApplyRow>"), "오류 줄이 적용 칸(applyTarget) 안에 있다 - 만료되면 사라진다");
-  assert.match(page, /\{applyFail !== null && applyFail\.id === id && \(/);
-  // 알림은 미뤄 두고, 그 거절(번호)을 그린 줄이 실제로 커밋됐을 때만 버린다 — 오류 상자·뼈대·화면 떠남·옛 줄이면 띄운다(Codex d3~d6)
-  assert.match(page, /if \(showing\.current === id && e instanceof ApiError && !isStaleConflict\(e\)\) \{ markShownFail\(e\); pendingFail\.current\.push\(\{ e, seq: failSeq\.current \}\); \}/);
-  assert.match(page, /setApplyFail\(\{ id, seq: \+\+failSeq\.current, text:/);
-  assert.match(page, /<p ref=\{failLine\} data-seq=\{applyFail\.seq\} role="alert" data-testid="deploy-apply-fail"/);
-  assert.match(page, /const v = pendingFailVerdict\(p\.seq, lineSeq\);\n\s+if \(v === "show"\) showFail\(p\.e\);\n\s+return v === "wait";/);
-  assert.match(page, /showing\.current = null;\n\s+const left = pendingFail\.current;\n\s+pendingFail\.current = \[\];\n\s+for \(const p of left\) showFail\(p\.e\);/);
-  const check = page.indexOf("if (pendingFail.current.length === 0) return;");
-  assert.ok(check >= 0 && check < page.indexOf("if (q.error) return <ErrorState"), "줄 확인이 없거나 조기 반환 뒤라 오류 화면에서 돌지 않는다");
+  const decision = ui("components/approval-decision.tsx");
+  const result = ui("components/one-act.tsx");
+  assert.match(ui("pages/approvals.tsx"), /<ApprovalDecision key=\{[^}]+[\s\S]{0,350}onDeployment=\{setDeployment\}/);
+  assert.match(decision, /if \(mounted\.current\) pendingRefusal\.current = \{ error, feedback \};\s+else showFail\(error\)/);
+  assert.match(decision, /pendingRefusal\.current\?\.feedback === state\.feedback\) pendingRefusal\.current = undefined/);
+  assert.match(decision, /mounted\.current = false;[\s\S]{0,200}if \(pending\) showFail\(pending\.error\)/);
+  assert.match(result, /if \(copy && resultRef\.current\) onResultShown\?\.\(state\)/);
+  assert.match(result, /state\.status === "failed" \? "alert"/);
   // 판정 표: 줄 없음 → 띄움 · 같은 번호 → 버림 · 옛 줄(새 상태 아직) → 기다림 · 더 새 줄(밀린 거절) → 띄움
   assert.equal(pendingFailVerdict(2, null), "show", "오류 상자·뼈대로 그렸는데 알림을 버렸다");
   assert.equal(pendingFailVerdict(2, 2), "drop");

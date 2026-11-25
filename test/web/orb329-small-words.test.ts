@@ -15,10 +15,10 @@ const count = (s: string, needle: string): number => s.split(needle).length - 1;
 
 test("ORB-329 1·2 배포 대상 칸: 「배포 대상 추가」 입구는 칸 머리 하나, 빈 상태 '아직 배포 대상이 없어요'는 한 번", () => {
   const d = read("ui/src/components/deploy.tsx");
-  // 새 대상 양식의 접힘 제목은 숨김(입구가 아니다) — 보이는 '배포 대상 추가' 글은 머리 단추 하나
-  assert.match(d, /<summary className="sr-only" tabIndex=\{-1\} aria-hidden="true">배포 대상 추가<\/summary>/);
-  assert.doesNotMatch(d, /\{target\?"연결 설정 바꾸기":"배포 대상 추가"\}/, "옛 접힘 줄 '▶ 배포 대상 추가'가 남았다");
-  assert.equal(count(d, "<Plus/> 배포 대상 추가"), 1);
+  // 머리에는 owner용 링크와 그 외 역할의 꺼진 단추 중 하나만 보여요.
+  assert.match(d, /const addHead=settings&&\(q\.data\.canConfigure\s*\? [^\n]*href=\{deployWizardHref\(projectId\)\}[^\n]*배포 대상 추가[^\n]*\n\s*: [^\n]*disabled[^\n]*배포 대상 추가/);
+  assert.doesNotMatch(d, /<summary[^>]*>배포 대상 추가<\/summary>/, "옛 접힘 줄 '▶ 배포 대상 추가'가 남았다");
+  assert.equal(count(d, "href={deployWizardHref(projectId)}"), 1);
   // 이 칸에서 켜진 대상이 없으면 카드 받기 칸(같은 '아직 배포 대상이 없어요' + 세 번째 입구)을 그리지 않는다
   assert.match(d, /q\.data\.canApprove&&!\(settings&&!q\.data\.targets\.some\(t=>!t\.archived\)&&\(dir\.projectOf\(projectId\)\?\.repos\.length\?\?0\)>0\)&&<RequestCard/);
   // 빈 상태 안내는 실제 입구(칸 머리)를 가리킨다 — '아래'에 있던 접힘 줄은 없다
@@ -35,7 +35,7 @@ test("ORB-329 3·4·5 은퇴한 에이전트: 은퇴 문장은 머리 띠 한 �
   assert.match(org, /ok=\{retiredToast\(a\.name\)/);
   assert.doesNotMatch(org, /ok=\{RETIRED_NOTE/, "알림이 띠와 같은 문장");
   assert.equal(count(org, "? RETIRED_NOTE"), 1, "은퇴 문장을 화면에 두 번 그린다");
-  assert.match(org, /const pickupHint = a\.status === "retired" \? "은퇴해서 이 설정은 효과가 없어요" : "담당 에이전트만 쓸 수 있는 설정이에요";/);
+  assert.match(org, /const pickupHint = a\.status === "retired" \? "은퇴해서 이 설정은 작동하지 않아요" : "담당 에이전트만 쓸 수 있는 설정이에요";/);
 });
 
 test("ORB-329 6 명령 템플릿 시험 읽기: 단계 이유가 이미 말한 로그인·CLI 없음 문장을 상자에서 또 쓰지 않는다", () => {
@@ -165,12 +165,12 @@ test("ORB-329 덧붙임 1 approver 의 빈 프로젝트 화면: 권한 안내는
   assert.equal(count(p, "<Why why={createWhy}"), 1, "빈 상태 단추 줄에도 같은 이유가 붙어 있다");
 });
 
-test("ORB-329 덧붙임 2 하트비트 '격리 장소 · docker 엔진 확인 전' 줄에 헬스 체크하러 가는 길", () => {
+test("ORB-329 덧붙임 2 하트비트 '격리 실행 환경 · docker 엔진 확인 전' 줄에 헬스 체크하러 가는 길", () => {
   const h = read("ui/src/pages/heartbeat.tsx");
   assert.match(h, /o\.projects\.some\(\(c\) => c\.unattended\.isolated && c\.dockerEngine !== true\)/);
-  assert.match(h, /session\?\.person\.role === "owner" \? <>\{ISOLATED_CHECK_TEXT\} <a href="#\/exec"[^>]*>실행 환경에서 헬스 체크하기<\/a><\/> : ISOLATED_CHECK_ASK/);
-  assert.match(h, /export const ISOLATED_CHECK_ASK = "[^"]*전체 owner 가 해요\. 그분께 부탁해 주세요\."/);
-  assert.match(h, /export const ISOLATED_CHECK_TEXT = "실행 환경 화면에서 「헬스 체크」를 누르면 docker 엔진을 확인해요/);
+  assert.match(h, /session\?\.person\.role === "owner" \? <>\{ISOLATED_CHECK_TEXT\} <a href="#\/exec"[^>]*>실행 환경 보기<\/a><\/> : ISOLATED_CHECK_ASK/);
+  assert.match(h, /export const ISOLATED_CHECK_ASK = "[^"]*전체 owner에게 연결 확인을 부탁해 주세요\."/); // ORB-432: 높임 대상이 흐린 '그분께' 대신 누구인지(기준서 문장 모양)
+  assert.match(h, /export const ISOLATED_CHECK_TEXT = "실행 환경에서 docker 엔진 연결을 확인해 주세요/);
 });
 
 test("ORB-329 덧붙임 3 담당 칸 '앞 이슈 … 다음 차례': 앞에 여럿이면 몇 개인지", () => {

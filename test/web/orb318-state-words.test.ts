@@ -69,7 +69,7 @@ test("ORB-318 T059·S109 합칠 것이 없는 변경: 판정은 보류 그대로
   const m = read("ui/src/components/merge-gate.tsx");
   assert.match(m, /const nothing = nothingToMerge\(g\);\n\s*const fixFor = \(code: string, fix\?: GateFix \| "none"\): ReactNode => \{\n\s*if \(nothing \|\| fix === "none"\) return null;/, "합칠 것이 없는데 「검사 실행」·「AI 리뷰」를 줄마다 단다");
   assert.match(m, /\) : nothing \? \(\n\s*<>\n\s*<Notice tone="info"[^]*?<b>합칠 것이 없어요<\/b>[^]*?data-testid="nothing-to-merge"[^]*?\{warnings\}/, "남은 안내를 접지 않고 늘어놓는다");
-  assert.match(m, /\{needsHuman\(g\) && !nothing && \(/, "합칠 것이 없는데 사람 검토 칸이 「검사 실행」을 권한다");
+  assert.match(m, /\{!gate\.refreshing && needsHuman\(g\) && !nothing && \(/, "합칠 것이 없는데 사람 검토 칸이 「검사 실행」을 권한다");
   assert.match(m, /nothing \? "합칠 것이 없어요" : "아직 합치면 안 돼요"/);
   const repo = read("ui/src/pages/repo.tsx");
   assert.match(repo, /const nothingHere = noDecision !== null \|\| \(gate\.error === null && nothingToMerge\(gate\.data\)\);/);
@@ -147,7 +147,9 @@ test("ORB-318 T070·T086 확인창·카드 문구는 실행 환경을 본다 - d
   const kinds = read("src/approvals/kinds.ts");
   assert.doesNotMatch(kinds, /이 허용 없이도 무인 실행이 돼요/, "docker 만으로 무인 위임·진단까지 열린다고 한다");
   assert.match(kinds, /무인 위임·진단은 모델의 실행 환경도 격리여야 열려요/);
-  assert.match(read("ui/src/pages/exec.tsx"), /사람 없는 자동 검사\(하트비트\)가 열려요\. 무인 위임·진단은 모델의 실행 환경도 격리여야 열려요\./);
+  const exec = read("ui/src/pages/exec.tsx");
+  assert.match(exec, /const DOCKER_MODEL_NOTE = "자동 위임과 진단은 모델도 docker에서 돌아야 해요\."/);
+  assert.match(exec, /자동 검사는 네트워크 없이 docker 안에서 돌아요\. \$\{DOCKER_MODEL_NOTE\}/);
 });
 
 test("ORB-318 S135 '모델을 Claude Code 로 바꾼 뒤' 링크: 같은 화면이면 모델 고르기 칸으로 옮긴다", () => {

@@ -14,7 +14,7 @@ import * as runText from "../../ui/src/lib/run-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as budgetView from "../../ui/src/lib/budget-view.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
-import { otherActorName, WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
+import { otherActorName, roleName, WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
 import * as clarifyLib from "../../ui/src/lib/clarify.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
@@ -48,6 +48,7 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
     jsx(type: unknown, props: Node["props"] | null, ...children: unknown[]) { return { type, props: props ?? {}, children }; },
     Fragment: "Fragment",
     require(name: string) {
+      if (name === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (name === "react") return react;
       if (name === "@/components/common" && !(name in mocks)) return new Proxy(settingsFrame, { get: (target, key) => target[String(key)] ?? String(key) });
       if (name === "@/hooks/use-directory" && !(name in mocks)) return { useDir: () => ({ agentOf: () => undefined }) };
@@ -150,7 +151,7 @@ function agentPage(canManageLook: boolean, over: Record<string, unknown> = {}) {
     "@/hooks/use-api": apiOf({ "/api/agents/a1": { agent: a, runs: [], canManageLook, reviewBrainKnown: null }, "/api/brains": BRAINS }),
     "@/hooks/use-directory": { useDir: () => dirOf(), MOOD_TEXT: { idle: "대기" } },
     "@/components/mascot": { Mascot: "Mascot", paletteOf: () => ({ deep: "blue" }) },
-    "@/lib/labels": { ROLE: { lead: "담당" } },
+    "@/lib/labels": { roleName },
     "@/lib/brains": brainsLib,
     "@/lib/store": sessionOf("owner"),
   });
@@ -410,7 +411,7 @@ test("ORB-185 reject: owner 가 아니면 다시 돌리기 버튼이 없다", ()
 test("ORB-185 격리 배지는 docker 엔진이 확인됐을 때만 뜬다", () => {
   const { unattendedTone } = estopMod("owner");
   const iso = { ok: true, isolated: true, allowLocal: false, reason: "" };
-  assert.equal(unattendedTone(iso, true).text, "격리 장소에서 무인 실행");
+  assert.equal(unattendedTone(iso, true).text, "격리 실행 환경에서 무인 실행");
   assert.equal(unattendedTone(iso, true).tone, "ok");
   const bad = unattendedTone(iso, false);
   assert.equal(bad.tone, "warn");
@@ -420,11 +421,15 @@ test("ORB-185 격리 배지는 docker 엔진이 확인됐을 때만 뜬다", () 
   assert.match(unknown.text, /docker 엔진 확인 전/);
 });
 
-test("ORB-185 reject: 엔진 값이 없거나 거짓이면 '격리 장소에서 무인 실행' 이라 말하지 않는다 · 격리 아닌 쪽은 그대로", () => {
+test("ORB-185 reject: 엔진 값이 없거나 거짓이면 '격리 실행 환경에서 무인 실행' 이라 말하지 않는다 · 격리 아닌 쪽은 그대로", () => {
   const { unattendedTone } = estopMod("owner");
   const iso = { ok: true, isolated: true, allowLocal: false, reason: "" };
-  for (const engine of [false, null, undefined]) assert.doesNotMatch(unattendedTone(iso, engine).text, /^격리 장소에서 무인 실행$/);
-  assert.equal(unattendedTone({ ok: true, isolated: false, allowLocal: true, reason: "" }, true).text, "무인 로컬 실행 허용(격리 아님)");
+  for (const engine of [false, null, undefined]) {
+    const badge = unattendedTone(iso, engine);
+    assert.notEqual(badge.tone, "ok");
+    assert.doesNotMatch(badge.text, /격리 (?:실행 환경|장소)에서 무인 실행/);
+  }
+  assert.equal(unattendedTone({ ok: true, isolated: false, allowLocal: true, reason: "" }, true).text, "이 PC 무인 실행 허용(격리 아님)");
   assert.equal(unattendedTone({ ok: false, isolated: false, allowLocal: false, reason: "" }, null).text, "무인 실행 꺼짐 · 변경은 알림만");
 });
 

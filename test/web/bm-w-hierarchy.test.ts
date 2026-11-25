@@ -55,6 +55,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/hooks/use-mobile") return { useIsNarrow: () => true };
       if (n === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}) };
       if (n === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null, estop: {} }) };
+      if (n === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (n === "@/hooks/use-directory") return { MOOD_TEXT: { idle: "쉬는 중" }, useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, moodOf: () => "idle", work: [], agents: [], ready: true }) };
       if (n === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       return names;
@@ -76,7 +77,10 @@ test("W1 머리 다음 상태 줄에 막힌 이유와 직접 되돌리기가 있
   assert.ok(strip, "상태 줄이 없다");
   assert.match(text(strip), /모델이 일을 마치지 못했어요.*할 일.*다시 위임/);
   assert.doesNotMatch(text(strip), /failed/);
-  assert.equal(strip.props.code, "failed");
+  assert.equal(strip.props.code, null, "원인 코드를 보이는 표지로 되풀이하지 않아요");
+  const reason = nodes(strip).find(n => n.type === "span" && n.props.title === "failed");
+  assert.ok(reason, "문의할 원인 코드는 이유의 풍선말에 남아요");
+  assert.match(text(reason), /모델이 일을 마치지 못했어요/);
   assert.ok(nodes(strip.props.action).some((n) => n.type === "ActionButton" && !n.props.disabled));
   assert.ok(all.indexOf(strip) < all.findIndex((n) => n.type === "Section" && n.props.title === "내용"));
   assert.ok(all.some((n) => n.type === "ExistingWorkChat"));
@@ -96,7 +100,7 @@ test("W1 모르는 상태·실행 읽기 실패·읽기 전은 확인 못 함이
   const strip = nodes(workScreen({ ...work, status: "in_review" }, v)).find((n) => n.type === "StatusStrip")!;
   const a = nodes(strip.props.action).find((n) => n.type === "a")!;
   assert.equal(a.props.href, `#/projects/p/repos/root?head=${"b".repeat(40)}&base=${"a".repeat(40)}`);
-  assert.equal(text(a), "바뀐 내용 보고 결정하기");
+  assert.equal(text(a), "바뀐 내용 보고 정하기");
 });
 test("W3 blocked의 상태 이름은 기호·색을 유지한 막힘이다", () => {
   assert.deepEqual(labels.WORK.blocked, { sym: "■", text: "막힘", tone: "bad" });
@@ -116,7 +120,8 @@ test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 
   for (const attention of [undefined, { items: [{ projectId: "p", kind: "decide", title: "바뀐 내용", why: "검토해 주세요", href: "#/projects/p/repos/r?head=b&base=a" }] }]) {
     const tree = screen("pages/projects.tsx", {
       "@/hooks/use-directory": { useDir: () => ({ attention, moodOf: () => "idle", agentOf: () => undefined, projectOf: () => project, leadOf: () => undefined }) },
-      "@/hooks/use-api": { useApi: (path: string) => ({ data: path.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [work], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+      "@/hooks/use-permit": { usePermit: () => ({ person: { id: "owner", role: "owner" }, why: () => null, estop: {} }) },
+      "@/hooks/use-api": { useApi: (path: string | null) => ({ data: path === null ? undefined : path.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [work], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
     })("ProjectPage", { id: "p" });
     const all = nodes(tree);
     const ix = (title: string) => all.findIndex((n) => n.type === "Section" && n.props.title === title);
@@ -133,7 +138,7 @@ test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 
       assert.doesNotMatch(text(strip), /없어요|0건/);
       const failed = nodes(screen("pages/projects.tsx", {
         "@/hooks/use-directory": { useDir: () => ({ attention, attentionError: new Error("못 읽음"), moodOf: () => "idle", agentOf: () => undefined }) },
-        "@/hooks/use-api": { useApi: (path: string) => ({ data: path.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [work], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+        "@/hooks/use-api": { useApi: (path: string | null) => ({ data: path === null ? undefined : { project, agents: [], work: [work], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
       })("ProjectPage", { id: "p" })).find((n) => n.type === "StatusStrip")!;
       assert.equal(failed.props.label, "확인 못 함");
       assert.doesNotMatch(text(failed), /없어요|0건/);
@@ -142,7 +147,9 @@ test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 
       const group = all.find((n) => n.type === "ListGroup" && n.props.title === "기다리는 결정")!;
       const shared = nodes(group.children).find((n) => typeof n.type === "function");
       assert.ok(typeof shared?.type === "function");
-      assert.ok(nodes(shared.type(shared.props)).some((n) => n.type === "ListRow" && n.props.href === attention.items[0]!.href && n.props.title === "바뀐 내용"));
+      const row = nodes(shared.type(shared.props)).find(n => n.props.className === "d-row");
+      assert.match(text(row), /바뀐 내용/);
+      assert.ok(nodes(row?.children).some(n => n.type === "a" && n.props.href === attention.items[0]!.href));
     }
   }
 });
@@ -258,7 +265,7 @@ test("W4·W6 이전 Directory 값이 남아 있어도 결정 재읽기 실패를
     const draw = (attentionStale: boolean) => {
       const asked: (string | null)[] = [];
       const render = screen(file!, {
-        "@/hooks/use-api": { useApi: (p: string | null) => { asked.push(p); return { data: p?.startsWith("/api/deploy") ? { targets: [], canApprove: false } : { project, agent: a, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }; } },
+        "@/hooks/use-api": { useApi: (p: string | null) => { asked.push(p); return { data: p === null ? undefined : p.startsWith("/api/deploy") ? { targets: [], canApprove: false } : { project, agent: a, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }; } },
         "@/hooks/use-directory": { MOOD_TEXT: { idle: "쉬는 중" }, useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, attentionError: null, attentionStale, moodOf: () => "idle", work: [], agents: [], ready: true }) },
       });
       const strip = nodes(render(name!, { id: "p" })).find((n) => n.type === "StatusStrip")!;
@@ -278,7 +285,8 @@ test("W4 배포 입구는 공개 도우미를 한 번 부르고 권한·대상�
   for (const canApprove of [true, false, undefined]) {
     const render = screen("pages/projects.tsx", {
       "@/components/deploy": { DeployPanel: "DeployPanel", openDeployForm: () => opened++ },
-      "@/hooks/use-api": { useApi: (p: string) => ({ data: p.startsWith("/api/deploy") ? { targets: [{ id: "target", enabled: true }], canApprove } : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+      "@/hooks/use-permit": { usePermit: () => ({ person: { id: "owner", role: "owner" }, why: () => null, estop: {} }) },
+      "@/hooks/use-api": { useApi: (p: string | null) => ({ data: p === null ? undefined : p.startsWith("/api/deploy") ? { targets: [{ id: "target", enabled: true }], canApprove } : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
     });
     const header = nodes(render("ProjectPage", { id: "p" })).find((n) => n.type === "PageHeader")!;
     const button = nodes(header.props.actions).find((n) => n.type === "Button" && text(n) === "배포")!;
@@ -286,6 +294,23 @@ test("W4 배포 입구는 공개 도우미를 한 번 부르고 권한·대상�
     if (!button.props.disabled) button.props.onClick();
   }
   assert.equal(opened, 1);
+});
+test("F5 마 머리 「배포」가 대상을 못 읽어 꺼지면 다음 할 일을, 다시 읽는 중이면 읽는 중이라고 말해요", () => {
+  const draw = (deploy: Record<string, unknown>) => {
+    const render = screen("pages/projects.tsx", {
+      "@/components/deploy": { DeployPanel: "DeployPanel", openDeployForm() {} },
+      "@/hooks/use-permit": { usePermit: () => ({ person: { id: "owner", role: "owner" }, why: () => null, estop: {} }) },
+      "@/hooks/use-api": { useApi: (p: string | null) => p !== null && p.startsWith("/api/deploy")
+        ? { data: { targets: [{ id: "target", enabled: true }], canApprove: true }, error: null, reload() {}, ...deploy }
+        : { data: p === null ? undefined : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} } },
+    });
+    const actions = nodes(nodes(render("ProjectPage", { id: "p" })).find((n) => n.type === "PageHeader")!.props.actions);
+    return { disabled: actions.find((n) => n.type === "Button" && text(n) === "배포")!.props.disabled, why: actions.find((n) => n.type === "Why")?.props.why };
+  };
+  const failure = new Error("배포 대상 응답이 늦어요.");
+  assert.deepEqual(draw({ error: failure }), { disabled: true, why: "배포 대상을 아직 읽지 못했어요. 아래 배포 대상 칸에서 다시 읽어 주세요." });
+  assert.deepEqual(draw({ error: failure, refreshing: true }), { disabled: true, why: "배포 대상을 다시 읽고 있어요." });
+  assert.deepEqual(draw({}), { disabled: false, why: null }, "읽은 목록이면 켜져요");
 });
 test("W8 첫 말은 같은 순간 두 번 제출해도 한 번 보내고 실패 뒤 다시 보낼 수 있다", async () => {
   const requests: { reject: (e: Error) => void }[] = [];

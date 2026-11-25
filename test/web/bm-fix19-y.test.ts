@@ -3,11 +3,14 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
+import { ApiError } from "../../ui/src/lib/api.ts";
 import * as clarify from "../../ui/src/lib/clarify.ts";
 import * as concurrent from "../../ui/src/lib/concurrent.ts";
 import * as confirm from "../../ui/src/lib/confirm.ts";
 import * as deployGuide from "../../ui/src/lib/deploy-guide.ts";
+import * as deployRulesHelp from "../../ui/src/lib/deploy-rules-help.ts";
 import * as deployText from "../../ui/src/lib/deploy-text.ts";
+import * as deployWizard from "../../ui/src/lib/deploy-wizard.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as empty from "../../ui/src/lib/empty.ts";
 import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
@@ -15,11 +18,15 @@ import * as format from "../../ui/src/lib/format.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as notePage from "../../ui/src/lib/note-page.ts";
+import * as pickup from "../../ui/src/lib/pickup.ts";
+import * as pasteConnect from "../../ui/src/lib/paste-connect.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import * as route from "../../ui/src/lib/route.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 import { fieldAria } from "../helpers/field-mock.ts";
+import { connectPasteMock } from "../helpers/connect-paste-mock.ts";
+import { knownActivity } from "./home-render.ts";
 
 const src = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const noop = () => {};
@@ -33,15 +40,17 @@ function load(path: string, mocks: Record<string, unknown> = {}) {
       useId: () => "field", useRef: (current: unknown) => ({ current }),
       useState: (initial: unknown) => [typeof initial === "function" ? initial() : initial, noop],
     },
+    "@/components/connect-paste": connectPasteMock,
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
     "@/hooks/use-route": { useRoute: () => ({ name: "home" }), useQueryState: () => ["all", noop] },
+    "@/hooks/use-activity": { useActivity: () => knownActivity },
     "@/hooks/use-permit": { usePermit: () => ({ why: () => null }) },
     "@/components/ui/sidebar": new Proxy({ useSidebar: () => ({ isMobile: false }) }, {
       get: (target, key) => key === "useSidebar" ? target.useSidebar : String(key),
     }),
     "@/lib/decision": decision, "@/lib/empty": empty, "@/lib/feed-motion": feedMotion, "@/lib/format": format,
-    "@/lib/labels": labels, "@/lib/note-page": notePage, "@/lib/plain": plain, "@/lib/route": route,
-    "@/lib/run-text": runText, "@/lib/setup": setup, "@/lib/api": { enc: encodeURIComponent },
+    "@/lib/labels": labels, "@/lib/note-page": notePage, "@/lib/pickup": pickup, "@/lib/plain": plain, "@/lib/route": route,
+    "@/lib/run-text": runText, "@/lib/setup": setup, "@/lib/api": { ApiError, enc: encodeURIComponent },
     "@/lib/session-change": { rolesForMe: () => ({ roles: null, foreign: false }) },
     "@/lib/store": { useStore: () => null, sessionStore: "session", sessionChangeStore: "changed" },
     ...mocks,
@@ -128,59 +137,77 @@ function home(mocks: Record<string, unknown>) {
   });
 }
 
-test("Y2 홈 머리와 사이드바는 같은 볼 일 수를 표시하고 알림과 별도 모니터링 묶음은 집계에서 뺀다", () => {
+const queueCount = (view: Node[]) => text(view.find(n => /^기다리는 일 \d+건$/.test(n.props["aria-label"] ?? "")));
+const homeView = (d: ReturnType<typeof directory>) => nodes(home(d.mocks).HomePage());
+
+test("Y2 홈 대기열 머리와 사이드바는 같은 수를 표시하고 알림과 별도 모니터링 묶음은 집계에서 뺀다", () => {
   const ready = directory();
-  const headline = (d: ReturnType<typeof directory>) => text(nodes(home(d.mocks).HomePage()).find(n => n.type === "PageHeader")?.props.description);
   const count = ready.badges.find(n => String(n.props["aria-label"]).startsWith("볼 일"));
   assert.equal(text(count), "3");
   assert.equal(count?.props["aria-label"], "볼 일 3건");
-  assert.match(headline(ready), /사람이 볼 일이 3건/);
-  assert.doesNotMatch(headline(directory({}, undefined)), /[0-9]+건/);
-  assert.doesNotMatch(headline(directory(reads, "/api/attention")), /[0-9]+건/);
-  assert.doesNotMatch(headline(directory(reads, undefined, true)), /[0-9]+건/);
+  assert.equal(queueCount(homeView(ready)), "3");
+  assert.equal(queueCount(homeView(directory({}, undefined))), "");
+  assert.equal(queueCount(homeView(directory(reads, "/api/attention"))), "");
+  assert.equal(queueCount(homeView(directory(reads, undefined, true))), "");
 });
 
 test("ORB-402-21 홈 숫자는 대기열 출처로만 가르고 모니터링 묶음의 별도 오류를 알린다", () => {
   const monitoringPath = "/api/work?monitoring=1&status=backlog&status=todo&status=in_progress&status=in_review&status=blocked";
   const { [monitoringPath]: _m, ...withoutMonitoring } = reads;
-  const headline = (d: ReturnType<typeof directory>) => text(nodes(home(d.mocks).HomePage()).find(n => n.type === "PageHeader")?.props.description);
   const homeBadge = (d: ReturnType<typeof directory>) => d.badges.find(n => String(n.props["aria-label"]).startsWith("볼 일"));
   const loading = directory(withoutMonitoring);
   assert.equal(text(homeBadge(loading)), "3");
-  assert.match(headline(loading), /사람이 볼 일이 3건/);
+  assert.equal(queueCount(homeView(loading)), "3");
   const failed = directory(reads, monitoringPath);
   assert.equal(text(homeBadge(failed)), "3");
-  assert.match(headline(failed), /사람이 볼 일이 3건/);
+  assert.equal(queueCount(homeView(failed)), "3");
   const failedPage = nodes(home(failed.mocks).HomePage());
   assert.match(failedPage.map(text).join(" "), /확인하지 못했어요.*다시 읽기/);
   // 일반 이슈 읽기 실패도 결정 수를 가리지 않는다.
   const workFailed = directory(reads, "/api/work");
   assert.equal(text(homeBadge(workFailed)), "3");
-  assert.match(headline(workFailed), /사람이 볼 일이 3건/);
+  assert.equal(queueCount(homeView(workFailed)), "3");
 });
 
-function projectPage(mocks: Record<string, unknown>, agents: unknown[] = [lead]) {
+function projectPage(mocks: Record<string, unknown>, agents: unknown[] = [lead], member = true) {
+  const person = { id: "reader", role: "member" };
+  const requests: string[] = [];
   const page = load("pages/projects.tsx", {
     ...mocks, "@/pages/home": home(mocks), "@/pages/org": { holdText: (s: string) => s },
-    "@/hooks/use-api": { useApi: (p: string) => ({ data: p.startsWith("/api/projects/") ? { project, agents, approvals: [], runs: [], work: [] } : undefined }) },
+    "@/hooks/use-permit": { usePermit: () => ({ person, why: () => null }) },
+    "@/hooks/use-api": { useApi: (p: string | null) => {
+      if (p) requests.push(p);
+      const members = member ? [{ personId: person.id, role: "viewer" }] : [];
+      return { data: p?.startsWith("/api/projects/") ? { project, members, agents, approvals: [], runs: [], work: [] } : undefined };
+    } },
   });
-  return nodes(page.ProjectPage({ id: "p" }));
+  const view = nodes(page.ProjectPage({ id: "p" }));
+  assert.equal(requests.includes("/api/deploy/targets?projectId=p"), member);
+  return view;
 }
+
+test("S5 fix1 only reads and shows the project deployment panel for a project member", () => {
+  const { mocks } = directory();
+  assert.ok(projectPage(mocks).some(node => node.type === "DeployPanel"));
+  assert.equal(projectPage(mocks, [lead], false).some(node => node.type === "DeployPanel"), false);
+});
 
 test("Y3 프로젝트 결정 줄은 홈과 같은 표지와 시각을 오른쪽에 보여 준다", () => {
   const { mocks } = directory();
   const projectRows = projectPage(mocks);
   const homeRows = nodes(home(mocks).HomePage());
   for (const [item, state] of [[card, "open"], [answered, "answered"]] as const) {
-    const row = (view: Node[]) => view.find(n => n.type === "ListRow" && n.props.href === item.href);
+    const row = (view: Node[]) => view.find(n => n.props.className === "d-row" && nodes(n.children).some(link => link.type === "a" && link.props.href === item.href));
     const projectRow = row(projectRows);
     const homeRow = row(homeRows);
     assert.ok(projectRow && homeRow);
-    assert.equal(projectRow.props.wrapTitle, true);
-    assert.equal(nodes(projectRow.props.badges).find(n => n.type === "StateBadge")?.props.k, state);
-    assert.equal(text(projectRow.props.meta), text(homeRow.props.meta));
-    assert.equal(projectRow.props.time?.props.iso, homeRow.props.time?.props.iso);
-    assert.equal(projectRow.props.time?.props.iso, item.at);
+    const end = (r: Node) => nodes(r.children).find(n => n.props.className === "d-end")!;
+    const meta = (r: Node) => nodes(r.children).find(n => n.props.className === "d-meta")!;
+    for (const r of [projectRow, homeRow]) {
+      assert.equal(nodes(end(r).children).find(n => n.type === "StateBadge")?.props.k, state);
+      assert.equal(nodes(end(r).children).find(n => n.type === "When")?.props.iso, item.at);
+    }
+    assert.equal(text(meta(projectRow)), text(meta(homeRow)));
   }
 });
 
@@ -234,8 +261,10 @@ function deployPanel({ settings = false, history = true, hasRepo = true, actionV
 } = {}) {
   const target = { id: "t", name: "대상", enabled: true, parameters: {}, transport: { kind: "https" }, secrets: {}, revisions: {} };
   const view = load("components/deploy.tsx", {
+    "@/components/connect-paste": load("components/connect-paste.tsx", { "@/lib/paste-connect": pasteConnect }),
     "@/components/common": fields, "@/lib/confirm": confirm, "@/lib/concurrent": concurrent,
-    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-text": deployText, "@/lib/form-why": formWhy,
+    "@/lib/deploy-guide": deployGuide, "@/lib/deploy-rules-help": deployRulesHelp, "@/lib/deploy-text": deployText, "@/lib/deploy-wizard": deployWizard,
+    "@/lib/form-why": formWhy, "@/lib/paste-connect": pasteConnect,
     "@/hooks/use-directory": { useDir: () => ({ projectOf: () => ({ repos: hasRepo ? [{ rootCommit: "r", name: "저장소" }] : [] }) }) },
     "@/hooks/use-api": { useApi: (p: string | null) => ({ data: p?.startsWith("/api/deploy/targets?") ? { targets: [target], canApprove, canConfigure: true } : undefined, reload: noop }) },
     "@/lib/store": { useStore: () => ({ person: { role: "owner" } }) },
@@ -250,13 +279,15 @@ test("Y19b 프로젝트·이슈 배포의 제출과 저장은 테두리형이고
     assert.ok(rendered.some(n => text(n) === "내용을 고정하고 카드 받기" && n.props.variant === "outline"));
     assert.equal(rendered.filter(n => variantOf(n) === "default").length, 0, "상세 배포 구역에 채운 단추가 남았다");
     if (opts.settings) {
+      const add = nodes(site).filter(n => n.type === "a" && n.props.id === "deploy-add-p");
+      assert.deepEqual(add.map(n => [text(n).trim(), n.props.href]), [["배포 대상 추가", "#/projects/p?deploy=add&step=1"]]);
       assert.match(rendered.map(text).join("|"), /연결 정보 저장/);
       assert.equal(rendered.filter(n => text(n) === "저장").length, 2, "사용자 이름·토큰 저장");
     }
   }
   assert.ok(buttons(deployPanel()).some(n => text(n) === "내용을 고정하고 카드 받기" && variantOf(n) === "default"));
   assert.equal(nodes(deployPanel({ history: false, actionVariant: "outline", canApprove: false })).some(n => n.props.id === deployGuide.DEPLOY_FORM_ID), false);
-  assert.match(src("pages/projects.tsx"), /<DeployPanel projectId=\{p\.id\} settings actionVariant="outline" \/>/);
+  assert.match(src("pages/projects.tsx"), /<DeployPanel projectId=\{p\.id\} settings actionVariant="outline" targetRead=\{targets\} \/>/);
   assert.match(src("pages/work.tsx"), /<DeployPanel projectId=\{w\.projectId\} history=\{false\} actionVariant="outline" \/>/);
 });
 
@@ -308,8 +339,8 @@ test("Y19b 두 상세 대화는 시작·Grilling·전송·초안 제출을 테�
   for (const component of ["AgentWorkChat", "ExistingWorkChat"] as const) {
     const refine = component === "ExistingWorkChat" ? refinement : undefined;
     const views = [
-      [draw(component, []), [refine ? "Grilling으로 정리" : "대화 시작"]],
-      [draw(component, [{ ...openChat, refinement: refine }]), ["보내기", "그대로(권장)"]],
+      [draw(component, []), [refine ? "질문으로 이슈 다듬기" : "대화 시작"]],
+      [draw(component, [{ ...openChat, refinement: refine }]), ["보내기", "그대로(추천)"]],
       [draw(component, [{ ...openChat, status: "drafted", draft, refinement: refine }]), [refine ? "같은 이슈에 저장" : "위임"]],
     ] as const;
     for (const [actions, labels] of views) {
@@ -320,5 +351,5 @@ test("Y19b 두 상세 대화는 시작·Grilling·전송·초안 제출을 테�
   }
   const standalone = buttons(chat.ClarifyChat({ session: openChat, onSend: noop }));
   assert.ok(standalone.some(n => text(n).trim() === "보내기" && variantOf(n) === "default"));
-  assert.ok(standalone.some(n => text(n).trim() === "그대로(권장)" && variantOf(n) === "default"));
+  assert.ok(standalone.some(n => text(n).trim() === "그대로(추천)" && variantOf(n) === "default"));
 });

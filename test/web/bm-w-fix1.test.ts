@@ -13,6 +13,7 @@ import * as emptyLib from "../../ui/src/lib/empty.ts";
 import * as workTitle from "../../ui/src/lib/work-title.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import { ApiError } from "../../ui/src/lib/api.ts";
+import type { ActivityRun } from "../../ui/src/lib/activity.ts";
 
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
@@ -88,6 +89,7 @@ function workListHtml(props: Record<string, unknown>): string {
           useApi: (p: string) => ({ data: p.startsWith("/api/work") ? { items: ITEMS.filter((w) => !props.status || w.status === props.status) } : { roots: [] }, error: null, reload() {} }),
         };
       }
+      if (name === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [{ id: "p1", name: "프로젝트" }], projectOf: () => ({ name: "프로젝트" }), agentOf: () => undefined }) };
       return stubs();
     },
@@ -165,6 +167,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/lib/store") return { bumpChange() {}, openCreate() {}, toast() {}, useStore: () => null, chatReturnStore: {}, clearChatReturn() {} };
       if (n === "@/lib/api") return { enc: encodeURIComponent, post: async () => ({}), api: async () => ({}) };
       if (n === "@/hooks/use-permit") return { usePermit: () => ({ why: () => null, estop: {} }) };
+      if (n === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (n === "@/hooks/use-directory") return { MOOD_TEXT: { idle: "쉬는 중" }, useDir: () => ({ agentOf: () => ({ name: "담당" }), projectOf: () => null, leadOf: () => null, attention: { items: [] }, moodOf: () => "idle", work: [], agents: [], ready: true }) };
       if (n === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       return names;
@@ -188,11 +191,89 @@ function workPage(w: Record<string, unknown>, runs: unknown[], extra: Record<str
 }
 const stripOf = (tree: unknown): Node => nodes(tree).find((n) => n.type === "StatusStrip")!;
 
+const liveFixture: ActivityRun = {
+  id: "run", kind: "delegate", status: "running", stage: "check",
+  agent: { id: "agent", name: "담당", role: "lead", look: null },
+  project: { id: "p", name: "프로젝트" }, issue: { id: "w", title: "이슈 제목" },
+  startedAt: "2026-11-24T08:00:00.000Z", stageStartedAt: "2026-11-24T08:00:00.000Z",
+  endedAt: null, lastProgressAt: "2026-11-24T08:00:10.000Z", waitingForHuman: false, activities: [],
+};
+
+test("ORB-430 issue detail connects only its checkout and keeps the delegation record and sidebar", () => {
+  const records = [run({ id: "older", status: "running" }), run({ status: "running", live: true })];
+  const tree = nodes(workPage({ status: "in_progress", checkoutRunId: "run" }, records, {
+    "@/hooks/use-activity": { useActivity: () => ({ runs: [{ ...liveFixture, id: "older" }, liveFixture], connected: false }) },
+  })("WorkItemPage", { id: "w" }));
+  const strip = tree.find(n => n.type === "LiveStrip")!;
+  assert.equal(strip.props.run, liveFixture);
+  assert.equal(strip.props.connected, false);
+  assert.equal(strip.props.live, true);
+  assert.equal(tree.find(n => n.type === "ActivityStream")?.props.run, liveFixture);
+  assert.equal(fnNamed(tree, "DelegateRuns")[0]?.props.v.runs, records);
+  assert.equal(fnNamed(tree, "DelegateRuns")[0]?.props.stopInStrip, "run");
+  assert.equal(fnNamed(tree, "DelegateBox").length, 1);
+  assert.ok(tree.some(n => n.type === "aside"));
+});
+
+test("ORB-430 completion receipt uses only the completed candidate's scope, check and review", () => {
+  const head = "a".repeat(40), base = "b".repeat(40), tree = "c".repeat(40);
+  const record = run({ status: "succeeded", outcome: "candidate", kind: "delegate",
+    startedAt: liveFixture.startedAt, endedAt: "2026-11-24T08:04:50.000Z",
+    refs: { repoRoot: base, commit: head, base, tree, checkState: "PASS",
+      receiptIds: ["check"], reviewIds: ["review"], cardIds: ["card"], cardVersion: 1 },
+  });
+  const calls: (string | null)[] = [];
+  let reviewId = "review";
+  let matchedHead = head;
+  const render = workPage({}, [], {
+    "@/hooks/use-api": { useApi: (path: string | null) => {
+      calls.push(path);
+      const data = path?.endsWith("/runs") ? { runs: [record], startCards: [], queue: [] }
+        : path?.includes("/provenance?") ? { available: true, head: matchedHead, base, tree,
+          self: { state: "PASS", receiptId: "check", counts: "테스트 6개 중 통과 6 · 실패 0 · 건너뜀 0" },
+          ai: { state: "NO_FINDINGS", reviewId, total: 0 } }
+        : path?.includes("/changes?") ? { totals: { files: 2 } }
+        : { ...work, status: "in_review" };
+      return { data, error: null, reload() {} };
+    } },
+  });
+  function facts() {
+    const screen = render("WorkItemPage", { id: "w" });
+    assert.match(text(stripOf(screen).props.action), /바뀐 내용 보고 정하기/);
+    const receipt = fnNamed(nodes(screen), "CandidateReceipt")[0]!;
+    return text((receipt.type as (props: unknown) => unknown)(receipt.props));
+  }
+  assert.match(facts(), /4분 50초 걸렸어요.*파일 2개 고침.*검사 6\/6 통과.*AI 리뷰 지적 0개 \(승인 아님\).*결정 카드 v1/);
+  assert.equal(calls.filter(path => path?.includes("?head=")).length, 2);
+  assert.ok(calls.filter(path => path?.includes("?head=")).every(path => path?.endsWith("head=" + head + "&base=" + base)));
+  reviewId = "another-review";
+  assert.doesNotMatch(facts(), /AI 리뷰/);
+  matchedHead = "d".repeat(40);
+  assert.doesNotMatch(facts(), /6\/6|AI 리뷰/);
+});
+
+test("ORB-430 issue and run rows attach live activity without borrowing another run", () => {
+  const item = { ...work, status: "in_progress", checkoutRunId: "run" };
+  const row = screen("pages/work.tsx");
+  assert.equal(nodes(row("Row", { w: item, projectName: "프로젝트", activity: liveFixture, connected: true }))
+    .find(n => n.type === "ListRow")?.props.className, "work-live-row");
+  const other = row("Row", { w: { ...item, checkoutRunId: "other" }, projectName: "프로젝트", activity: liveFixture, connected: true });
+  assert.equal(nodes(other).find(n => n.type === "ListRow")?.props.className, undefined);
+  const rows = screen("pages/runs.tsx", { "@/lib/utils": { cn: (...parts: unknown[]) => parts.filter(Boolean).join(" ") } });
+  const current = run({ kind: "delegate", projectId: "p", workItemId: "w", status: "running", summary: "", costUsd: null });
+  const rendered = rows("RunRows", { runs: [current], activities: new Map([["run", liveFixture]]), connected: true });
+  const listRow = nodes(rendered).find(n => n.type === "ListRow")!;
+  assert.match(text(listRow.props.title), /이슈 제목/);
+  assert.ok(nodes(listRow.props.badges).some(n => n.type === "RunLine" && n.props.variant === "row"));
+  const done = rows("RunRows", { runs: [{ ...current, status: "succeeded" }], activities: new Map([["run", liveFixture]]) });
+  assert.ok(nodes(nodes(done).find(n => n.type === "ListRow")!.props.badges).some(n => n.type === "StateBadge" && n.props.k === "succeeded"));
+});
+
 test("ORB-375 현재 checkout의 실행 단계만 표시하고 완료를 추정하지 않는다", () => {
   for (const [stage, expected] of [
     ["brain", /모델이 변경을 만들고/],
-    ["check", /후보 커밋을 검사하고/],
-    ["review", /AI 리뷰 단계/],
+    ["check", /에이전트가 만든 변경을 검사하고/],
+    ["review", /AI가 리뷰하고/],
     ["card", /결정 카드를 준비하고/],
     ["done", /확인하지 못했어요/],
     [undefined, /확인하지 못했어요/],
@@ -231,17 +312,17 @@ test("ORB-381 이슈 상세의 만든 이: 사람·에이전트 이름과 터미
 test("W-3 막힘의 이유는 최근 실행이 보류·실패일 때만 그 실행에서 - 후보를 만든 실행이면 원인을 지어내지 않는다", () => {
   const candidate = run({ status: "succeeded", outcome: "candidate" });
   const strip = stripOf(workPage({ status: "blocked" }, [candidate])("WorkItemPage", { id: "w" }));
-  assert.match(text(strip), /막혔어요 - 이유를 확인하지 못했어요/);
-  assert.doesNotMatch(text(strip), /후보 준비됨|결정 카드에서 정해요/);
+  assert.match(text(strip), /막혔어요\. 이유를 확인하지 못했어요/);
+  assert.doesNotMatch(text(strip), /변경이 준비됐어요|결정 카드에서 정해요/);
   assert.equal(strip.props.code, null);
   // 막힘 사건이 그 성공 실행을 가리켜도(정상 API 에선 없지만) 보류·실패가 아니면 원인으로 쓰지 않는다(RV7)
   const pointed = stripOf(workPage({ status: "blocked", blockedBy: { kind: "run", runId: "run" } }, [candidate])("WorkItemPage", { id: "w" }));
-  assert.match(text(pointed), /막혔어요 - 이유를 확인하지 못했어요/);
-  assert.doesNotMatch(text(pointed), /후보 준비됨|결정 카드에서 정해요/);
+  assert.match(text(pointed), /막혔어요\. 이유를 확인하지 못했어요/);
+  assert.doesNotMatch(text(pointed), /변경이 준비됐어요|결정 카드에서 정해요/);
   assert.equal(pointed.props.code, null);
   // 실제로 보류된 실행이면 그 이유·코드를 쓴다
   const held = stripOf(workPage({ status: "blocked", blockedBy: { kind: "run", runId: "run" } }, [run({ status: "held", outcome: "admission:no_isolated_executor" })])("WorkItemPage", { id: "w" }));
-  assert.match(text(held), /막혔어요 - 사전 검사에서 막혔어요/);
+  assert.match(text(held), /막혔어요\. 시작 전 확인에서 멈췄어요/);
   assert.equal(held.props.code, "no_isolated_executor");
 });
 
@@ -264,6 +345,43 @@ test("W-3 검토 중인데 후보 범위를 모르면 검토 중 문장과 위�
   assert.equal(text(strip.props.action), "위임 기록 보기");
   // 백로그는 그대로
   assert.match(text(stripOf(workPage({ status: "backlog" }, [])("WorkItemPage", { id: "w" }))), /아직 할 일로 옮기지 않았어요/);
+});
+
+test("RF1 D3-3 and D3-5 keep the last candidate result while refreshing and warn on read failure", () => {
+  const render = (runRead: { data?: unknown; loading: boolean; refreshing: boolean; error: Error | null }) =>
+    stripOf(workPage({}, [], {
+      "@/hooks/use-api": { useNow: () => 0, useApi: (path: string) => ({
+        ...(path.endsWith("/runs") ? runRead : { data: path.startsWith("/api/clarify") ? { sessions: [] } : { ...work, status: "in_review" }, error: null }),
+        reload() {},
+      }) },
+    })("WorkItemPage", { id: "w" }));
+  const empty = { runs: [], startCards: [], queue: [] };
+  const settled = { data: empty, loading: false, refreshing: false, error: null };
+  const initial = { ...settled, data: undefined, loading: true };
+  const pending = render(initial);
+  assert.match(text(pending), /바뀐 내용의 범위를 읽고 있어요/);
+  assert.doesNotMatch(text(pending), /확인하지 못했어요/);
+  assert.equal(pending.props.tone, "muted");
+  assert.equal(pending.props.state, undefined);
+  for (const refreshing of [false, true]) {
+    const unknown = render({ ...settled, refreshing });
+    assert.match(text(unknown), /바뀐 내용의 범위를 확인하지 못했어요/);
+    assert.equal(unknown.props.state, "in_review");
+    assert.equal(unknown.props.tone, "warn");
+  }
+  for (const read of [initial, { ...settled, refreshing: true }]) {
+    const failed = render({ ...read, error: new Error("read failed") });
+    assert.match(text(failed), /확인하지 못했어요/);
+    assert.doesNotMatch(text(failed), /읽고 있어요/);
+    assert.equal(failed.props.tone, "warn");
+    assert.equal(failed.props.icon, "?");
+    assert.equal(failed.props.state, undefined);
+  }
+  const candidate = run({ status: "succeeded", outcome: "candidate", refs: { repoRoot: "repo", commit: "a".repeat(40), base: "b".repeat(40) } });
+  const ready = render({ ...settled, data: { ...empty, runs: [candidate] }, refreshing: true });
+  assert.match(text(ready), /에이전트가 일을 끝냈어요/);
+  assert.equal(ready.props.state, "in_review");
+  assert.equal(text(ready.props.action), "바뀐 내용 보고 정하기");
 });
 
 test("ORB-402-8 상태 줄의 위임 단추로 받은 예산 보류는 이유와 '지금 정하기'를 한 곳에 보여 준다", () => {
@@ -361,6 +479,28 @@ test("ORB-375 에이전트 상세도 진행 중인 위임의 카드 단계와 �
   assert.match(message({}), /현재 단계를 확인하지 못했어요/);
 });
 
+test("ORB-430 organization and agent detail use the matching mini row", () => {
+  const a = { ...agent, holds: [], reports: [] };
+  const neighbor = { ...a, id: "neighbor", name: "다른 에이전트" };
+  const runRecord = run({ status: "running", kind: "delegate", projectId: "p", refs: { stage: "check" } });
+  const render = screen("pages/org.tsx", {
+    "@/hooks/use-activity": { useActivity: () => ({ runs: [liveFixture], connected: false }) },
+    "@/hooks/use-permit": { usePermit: () => ({ whyCreate: () => null, why: () => null }) },
+    "@/hooks/use-api": { useApi: (path: string | null) => ({
+      data: path === "/api/org" ? { roots: [a, neighbor] }
+        : path?.startsWith("/api/agents/") ? { agent: a, runs: [runRecord], canManageLook: false }
+        : { sessions: [], brains: [] }, error: null, reload() {},
+    }) },
+  });
+  const cards = nodes(expand(render("OrgPage", { presetProject: "" }))).filter(n => n.type === "ListRow");
+  assert.equal(cards[0]?.props.title.props.run, liveFixture);
+  assert.equal(cards[0]?.props.title.props.variant, "mini");
+  assert.equal(cards[1]?.props.title, neighbor.name);
+  const detail = render("AgentPage", { id: a.id });
+  assert.ok(nodes(stripOf(detail)).some(n => n.type === "RunLine" && n.props.run === liveFixture
+    && n.props.variant === "mini" && n.props.connected === false));
+});
+
 test("RVB 열린 권한 요청은 접힘 밖에서 한 번에 열고, 닫힌 카드·과거 실행은 기록에 남긴다", () => {
   const permissions = [
     run({ id: "run-open", status: "held", writeDenied: true, permissionRequestId: "open-card", permissionRequest: { id: "open-card", status: "open" } }),
@@ -437,7 +577,7 @@ function projectPage(decideWhy: string | null) {
   return nodes(screen("pages/projects.tsx", {
     "@/components/deploy": { DeployPanel: "DeployPanel", openDeployForm() {} },
     "@/hooks/use-permit": { usePermit: () => ({ why: (k: string) => (k === "decide" ? decideWhy : null), estop: {} }) },
-    "@/hooks/use-api": { useApi: (p: string) => ({ data: p.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
+    "@/hooks/use-api": { useApi: (p: string | null) => ({ data: p === null ? undefined : p.startsWith("/api/deploy") ? { targets: [] } : { project, agents: [], work: [], runs: [], approvals: [], members: [] }, error: null, reload() {} }) },
   })("ProjectPage", { id: "p" }));
 }
 

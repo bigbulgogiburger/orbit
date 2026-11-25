@@ -24,7 +24,9 @@ test("ORB-182-ui readable badge carries a symbol and the note explains the one-t
   assert.match(lib, /ok: \{ sym: "✓", text: "읽었어요", tone: "ok" \}/);
   assert.match(lib, /SOURCE_BADGE: Record<string, StateMeta> = \{\s*\.\.\.SOURCE_STATE,/);
   assert.match(lib, /return sourceState\(s\);/);
-  assert.match(ui, /적용 뒤 카드의 '한 번 실행' 을 눌러야 실행돼요/);
+  assert.match(ui, /<p className="text-sm">\s*\{OBSERVE_DECISION_TEXT\}\s*<\/p>/);
+  const cardText = readFileSync(new URL("../../ui/src/lib/card-text.ts", import.meta.url), "utf8");
+  assert.match(cardText, /^export const OBSERVE_DECISION_TEXT = "「승인하고 지금 한 번 실행」을 누르면 승인을 적용하고 서버에서 한 번만 실행해요\. 「승인만 해 두기」를 누르면 실행은 나중에 따로 눌러요\.";$/m);
 });
 
 // ORB-259 — 관측 화면 문구: 확인 결과·원천 표지·진단 표지는 사람 말로(상태 원값을 그대로 내지 않음)
@@ -34,7 +36,7 @@ test("ORB-259 probe toast says errors are gathered by regular reads; stopped/unr
   assert.equal(ok.tone, "ok"); assert.equal(ok.text, "연결을 확인했어요 - 에러는 정기 읽기(다음: 5분 뒤)에 모아요");
   assert.equal(probeResult({ status: "ok", problem: null, nextReadAt: "2026-11-15T01:00:20.000Z" }, now).text, "연결을 확인했어요 - 에러는 정기 읽기(다음: 곧)에 모아요");
   assert.equal(probeResult({ status: "ok", problem: null }, now).text, "연결을 확인했어요 - 에러는 정기 읽기에 모아요");
-  assert.match(probeResult({ status: "stopped", problem: null }, now).text, /모두 멈춤\(ESTOP\) 중이에요/);
+  assert.equal(probeResult({ status: "stopped", problem: null }, now).text, "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.");
   assert.equal(probeResult({ status: "unreadable", problem: "못 읽음 - 호스트 키 확인 전" }, now).text, "연결을 확인하지 못했어요 - 못 읽음 - 호스트 키 확인 전");
   assert.equal(nextReadText(null, now), null); assert.equal(nextReadText("엉망", now), null);
 });
@@ -87,10 +89,15 @@ test("ORB-270 칸 이름이 있는 저장 거절은 그 단계·칸으로 - 해�
   assert.equal(fieldProblem(msg("서버 지문(SHA256:… 43자)"))?.step, 3);
   assert.equal(fieldProblem(msg("모르는 칸")), null);
   assert.equal(fieldProblem("모니터링 설정 또는 명령의 모양이 허용 목록과 맞지 않아요"), null);
-  const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
-  assert.match(ui, /if \(problem\) \{ showErrors\(\{ \[problem\.key\]: problem\.text \}\); setStep\(problem\.step\); \} else setError\(message\);/);
+  const ui = readFileSync(new URL("../../ui/src/pages/observe-wizard.tsx", import.meta.url), "utf8");
+  assert.match(ui, /if \(mapped\) showErrors\(\{ \[mapped\.key\]: mapped\.text \}, \["target", "lines"\]\.includes\(mapped\.key\) \? 3 : 1\);/);
+  assert.match(ui, /else if \(!message\) message = "요청 결과를 확인하지 못했어요[^"]*";\s*setNotice\(message\);/);
   // ORB-367: 칸 아래 오류는 공용 Field 의 error(role="alert") 로 그 칸에 묶인다
-  assert.match(ui, /<Field label=\{label\} htmlFor=\{fid\(key\)\} required=\{required\.has\(key\)\}\s*help=\{help\} error=\{fieldError\[key\]\}>/);
+  assert.match(ui, /const fieldError = \(key: string\) => errors\[key\] \?\? \(recovery\?\.field === key \? recovery\.reason : undefined\);/);
+  assert.match(ui, /<ServerInput\s+id=\{fid\(key\)\}[^\n]*\r?\n\s+onChange=\{value => change\(key, value\)\} error=\{fieldError\(key\)\}/);
+  const field = readFileSync(new URL("../../ui/src/components/server-fields.tsx", import.meta.url), "utf8");
+  assert.match(field, /<Field label=\{label\} htmlFor=\{htmlFor\} help=\{help\} error=\{error\} required=\{required\}>/);
+  assert.match(field, /fieldAria\(htmlFor, \{ help, error, required \}\)/);
 });
 test("ORB-270 액션 템플릿 목록은 고를 때 보인 이름 · 저장 단추가 꺼진 이유 · 저장 뒤 칸 비움+알림", () => {
   assert.equal(actionLine({ name: "UAT-restart", kind: "systemctl-restart", target: "orbit-e2e-app" }), "UAT-restart: 서비스 재시작 · orbit-e2e-app");

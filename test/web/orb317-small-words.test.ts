@@ -12,12 +12,13 @@ import { NO_POLICY_STEPS } from "../../ui/src/lib/check-help.ts";
 import { SKILL_AGAIN, errorNext, isStaleConflict } from "../../ui/src/lib/concurrent.ts";
 import { appVerificationText, transportText } from "../../ui/src/lib/deploy-text.ts";
 import { deployTargetsEmpty } from "../../ui/src/lib/empty.ts";
-import { gateChangedText } from "../../ui/src/lib/merge-gate.ts";
+import { gateChangedText, type MergeGate } from "../../ui/src/lib/merge-gate.ts";
 import { josa } from "../../ui/src/lib/plain.ts";
 import { deployReasonLine, runLine } from "../../ui/src/lib/run-text.ts";
 import { world } from "../deploy/helpers.ts";
+import { renderPanel } from "../helpers/merge-gate-render.ts";
 import { cleanup } from "./helpers.ts";
-import { att, home, textOf } from "./home-render.ts";
+import { att, chips, chipValue, home, queueLinks, textOf, type Node } from "./home-render.ts";
 
 after(cleanup);
 const read = (p: string): string => readFileSync(new URL(`../../${p}`, import.meta.url), "utf8");
@@ -26,22 +27,45 @@ const times = (s: string, re: RegExp): number => (s.match(new RegExp(re.source, 
 test("ORB-317 1·2 승인 접수 확인창: '다시 확인'을 한 번만 말하고, 보류는 '적용해야 생겨요'를 붙이지 않는다", () => {
   const approve = receiptConfirmText("approve", "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다.");
   assert.equal(times(approve, /다시 확인/), 1, approve);
-  assert.match(approve, /^접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요\. 접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 내요\.$/);
+  assert.match(approve, /^접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요\. 적용하면 조건을 다시 확인한 뒤 바로 반영해요\.$/); // ORB-432: 입력(옛 서버 글)은 그대로, 화면 글만 새 글
   const skill = receiptConfirmText("approve", "적용할 때 기준 판과 제안 바이트가 그대로인지 다시 확인하고 켭니다. 같은 이름의 옛 판은 은퇴합니다.");
   assert.equal(times(skill, /다시 확인/), 1, skill);
   // 효과 글이 다시 확인을 말하지 않으면 공통 안내가 말한다
   assert.equal(times(receiptConfirmText("approve", "적용하면 착수 대기열에 들어가고, 다음 하트비트 틱에 이 스냅샷 그대로 위임을 시작합니다."), /다시 확인/), 1);
   const hold = receiptConfirmText("hold", "보류로만 기록합니다. 스킬은 켜지지 않습니다.");
   assert.equal(hold, "보류로만 기록해요. 스킬은 켜지지 않아요.");
-  assert.match(read("ui/src/pages/approvals.tsx"), /confirm=\{receiptConfirmText\(o\.answer, o\.effect\)\}/);
+  const panel = read("ui/src/components/approval-decision.tsx");
+  assert.match(panel, /selectedEffect \? effectText\(selectedEffect\) : "조건이 그대로면 답을 적용해요"/);
+  assert.match(panel, /defer = .*choice\("hold", "보류", true\)/);
+  assert.match(panel, /reject = .*choice\("reject", "거절", true\)/);
+  assert.match(read("ui/src/components/one-act.tsx"), /press\(item, index === 0 \? "defer" : "reject", e\.currentTarget\)/);
 });
 
-test("ORB-317 3 merge 확인창: 바뀐 것은 '카드'가 아니라 merge 판정 - 이유(대상 branch 움직임)를 말하고 해요체", () => {
-  const moved = gateChangedText({ verdict: "HOLD", reasons: ["TARGET_MOVED"], explain: [{ code: "TARGET_MOVED", text: "대상 branch 가 이 변경의 base 에서 움직였어요 - 대상 branch 를 먼저 이 변경에 합치고 다시 검사하세요" }] });
+test("ORB-317 3 merge 확인창은 멈춤과 바뀐 대상 branch의 이유를 함께 보여 준다", async () => {
+  const targetRef = "refs/heads/main";
+  const gate: MergeGate = {
+    verdict: "HOLD", reasons: ["TARGET_MOVED"],
+    explain: [{ code: "TARGET_MOVED", text: "대상 branch 가 이 변경의 base 에서 움직였어요 - 대상 branch 를 먼저 이 변경에 합치고 다시 검사하세요" }],
+    targetRef, branches: [targetRef], targetOid: "a".repeat(40), head: "b".repeat(40), base: "c".repeat(40),
+    headTree: "d".repeat(40), resultTree: "e".repeat(40), gateHash: "new-gate", projectId: "p", changeId: "change",
+    blockers: [], notes: [], policy: null, requiredScopes: [], evidence: null, checkedOut: null, recentMerges: [],
+  };
+  const moved = gateChangedText(gate);
   assert.equal(moved, "merge 판정이 바뀌었어요 - 그 사이 대상 branch 가 움직였어요. 닫고 바뀐 판정을 확인해 주세요.");
   assert.doesNotMatch(moved, /카드/);
   assert.match(gateChangedText({ verdict: "HOLD", reasons: ["NO_REVIEW"], explain: [{ code: "NO_REVIEW", text: "AI 리뷰가 없어요." }] }), /- AI 리뷰가 없어요\. 닫고/);
-  assert.match(read("ui/src/components/merge-gate.tsx"), /staleNote=\{gateChangedText\(g\)\}/);
+  const { tree } = renderPanel(gate, [], async () => assert.fail("바뀐 판정으로 merge를 요청했다"));
+  const find = (item: unknown): Node | undefined => {
+    if (Array.isArray(item)) return item.map(find).find(Boolean);
+    if (!item || typeof item !== "object" || !("children" in item)) return undefined;
+    const node = item as Node;
+    return node.type === "ActionButton" && node.props.confirmLabel === "merge" ? node : find(node.children);
+  };
+  const action = find(tree)!;
+  const seen = { ...action.props.freeze(), gateHash: "seen-gate" };
+  assert.equal(action.props.changed(seen), true);
+  assert.equal(textOf(action.props.staleNote), `카드가 바뀌어서 멈췄어요. ${moved}`);
+  await assert.rejects(action.props.onAct(seen), /대상 branch 가 움직였어요/);
   assert.doesNotMatch(read("ui/src/components/common.tsx"), /닫고 새 내용을 확인하세요/);
 });
 
@@ -87,17 +111,22 @@ test("ORB-317 9·10 홈 요약 칩은 탭과 같은 피드에서 세고, 실행 
   ];
   const dir = { attention: { items, counts: { decide: 80, apply: 80, blocked: 80, gap: 80, alert: 80 }, summary: { running: 0 } } };
   const notes = [{ id: "n1", kind: "system", severity: "urgent", ref: "#/agents/a1", title: "소식", body: "", at: new Date().toISOString(), readAt: null }];
+  const allChips = chips(home({ dir, notes }));
   for (const [feed, label, expected] of [["decide", "결정", items.slice(0, 2)], ["alert", "막힘·확인 필요", items.slice(2, 5)]] as const) {
     const page = home({ dir, notes, feed });
-    const rows = page.filter((n) => n.type === "ListRow" && expected.some((item) => item.href === n.props.href));
+    const rows = queueLinks(page);
     assert.deepEqual(rows.map((n) => n.props.href), expected.map((item) => item.href));
-    const selected = page.find((n) => n.type === "Stat" && textOf(n.props.label).startsWith(label));
-    assert.equal(selected?.props.href, "#/");
-    assert.equal(selected?.props.value, rows.length);
+    const selected = chips(page).find((n) => n.props["data-feed"] === feed);
+    assert.ok(selected);
+    assert.equal(selected.props["aria-pressed"], true);
+    assert.equal(selected.props.href, "#/");
+    assert.equal(chipValue(selected), rows.length);
     const group = page.find((n) => n.type === "ListGroup" && n.props.title === label);
     assert.equal(group?.props.count, rows.length);
-    const chip = home({ dir, notes }).find((n) => n.type === "Stat" && n.props.href === `#/?feed=${feed}`);
-    assert.equal(chip?.props.value, rows.length);
+    const chip = allChips.find((n) => n.props.href === `#/?feed=${feed}`);
+    assert.ok(chip);
+    assert.equal(chip.props["aria-pressed"], false);
+    assert.equal(chipValue(chip), rows.length);
   }
   assert.match(read("ui/src/pages/runs.tsx"), /✕ 실패 \{failed\} · 보이는 \{runs\.length\}건 중/);
 });
@@ -177,7 +206,7 @@ test("ORB-315 재확인(이 branch 에서) - 스킬 켜기 효과 글에 '제안
   assert.equal(appVerificationText("앱 검증 대기 · 실측 대기", "failed"), "");
   assert.equal(appVerificationText("앱 자료의 커밋 일치", "succeeded"), "앱 자료의 커밋 일치");
   assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "src-1" }, new Map([["src-1", "e2e-server"]])), "SSH 터널 · 소스 e2e-server");
-  assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "gone" }, new Map()), "SSH 터널(등록 SSH 소스)", "모르는 소스 이름을 지어냈다");
+  assert.equal(transportText({ kind: "ssh-tunnel", sourceId: "gone" }, new Map()), "붙인 서버를 거쳐서 (SSH 터널)", "모르는 소스 이름을 지어냈다");
   const deploy = read("ui/src/components/deploy.tsx");
   assert.match(deploy, /\{transportText\(t\.transport,sourceNames\)\}/);
   assert.doesNotMatch(deploy, /<span className="min-w-0 break-all">\{d\.id\}<\/span>/);

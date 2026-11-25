@@ -13,6 +13,8 @@ export type Ctx = {
   person: Person;
   session: Session;
   actor: string;
+  /** 요청한 쪽이 응답 전에 끊겼는지(F5). 긴 읽기가 남은 일을 멈출 때만 본다 - 지금은 배포 대상 목록만 쓴다. */
+  clientGone?: () => boolean;
 };
 export type Handler = (c: Ctx) => unknown | Promise<unknown>;
 type Route = { method: Method; parts: string[]; handler: Handler };

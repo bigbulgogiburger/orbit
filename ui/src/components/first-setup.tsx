@@ -19,10 +19,10 @@ import { BUDGET_DEFAULT_LIMIT, BUDGET_LIMIT_HINT, CLI_NAME, DETECT_LABEL, LIST_U
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, DetectedBrain } from "@/lib/types";
 import { josa } from "@/lib/plain";
+import { SANDBOX_TEXT } from "@/lib/run-text";
 import { agentAction } from "@/lib/empty";
 
 const OWNER_ONLY = "전체 owner 가 할 수 있어요 - owner 에게 부탁해 주세요.";
-const SANDBOX = "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 계정 권한으로 돌아요.";
 const STATE_CHIP: Record<StepState, { text: string; tone: ToneName }> = {
   done: { text: "됨", tone: "ok" },
   todo: { text: "할 일", tone: "warn" },
@@ -209,7 +209,7 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
                           <ActionButton
                             size="sm"
                             confirmTitle={`${label} 로 연결할까요?`}
-                            confirm={`이 PC 에 로그인된 ${label}${josa(label, "을", "를")} 모델로 만들어요. 권한은 고치기까지(작업공간 안)예요. ${SANDBOX}`}
+                            confirm={`이 PC 에 로그인된 ${label}${josa(label, "을", "를")} 모델로 만들어요. 권한은 고치기까지(작업공간 안)예요. ${SANDBOX_TEXT}`}
                             confirmLabel="연결"
                             disabled={taken === null}
                             title={taken === null ? LIST_UNREAD : undefined}
@@ -335,7 +335,7 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
 }
 
 /** 담당(lead)을 저장한 뒤에도 홈에 이어지는 운영 시작 안내. 완료는 실제 소스 목록으로만 판단한다. */
-export function OperatingSetup({ brains }: { brains: BrainRead }) {
+export function OperatingSetup({ brains, collapsed = false }: { brains: BrainRead; collapsed?: boolean }) {
   const dir = useDir();
   const owner = useStore(sessionStore)?.person.role === "owner";
   const project = dir.projects.find((p) => !p.archived && p.mode === "sm");
@@ -345,7 +345,7 @@ export function OperatingSetup({ brains }: { brains: BrainRead }) {
   if (ops && sources.data?.sources.some((s) => s.agentId === ops.id)) return null;
   const brainWhy = modelReadText(brains) ?? (canMakeAgent(brains.data) ? null : NEED_BRAIN);
   const canCreate = owner && brainWhy === null;
-  return (
+  const card = (
     <section className="surface p-4 sm:p-5" aria-label="운영 시작 안내">
       <h2 className="mb-2 text-base font-semibold">운영 모니터링 시작하기</h2>
       {!!sources.data?.skipped && <Notice tone="warn">설정을 읽지 못한 소스 {sources.data.skipped}개는 목록에서 건너뛰었어요.</Notice>}
@@ -370,6 +370,17 @@ export function OperatingSetup({ brains }: { brains: BrainRead }) {
       </ol>
     </section>
   );
+  if (!collapsed) return card;
+  const remaining = sources.data && !sources.error && !sources.data.skipped && brains.data !== undefined && !brains.error
+    ? 1 + Number(!ops) + Number(!lead) + Number(!canMakeAgent(brains.data)) : null;
+  return <details className="home-setup">
+    <summary>
+      <Stethoscope className="size-4 shrink-0" aria-hidden="true" />
+      <span>{remaining === null ? "운영 모니터링 세팅을 이어서 할 수 있어요." : <>운영 모니터링 세팅이 <strong className="tnum">{remaining}단계</strong> 남았어요.</>}{" 서버를 붙이면 에러를 이슈로 묶어 드려요."}</span>
+      <span className="home-setup-link">이어서 하기</span>
+    </summary>
+    {card}
+  </details>;
 }
 
 /**

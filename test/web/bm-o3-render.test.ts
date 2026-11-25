@@ -80,6 +80,7 @@ function page(name: string, extras = "", data: Record<string, unknown> = {}, rol
       if (id === "react") return { ...React, useState: (initial: unknown) => { const index = stateIndex++; const [value] = React.useState(index in seed ? seed[index] : initial); return [value, (next: unknown) => stateChanges.push({ index, value: next })]; } };
       if (id === "@/components/common") return common;
       if (id === "@/hooks/use-api") return { useApi: (path: string) => ({ data: data[path], error: null, loading: false, reload: noop }) };
+      if (id === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
       if (id === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [], agents: [], work: [], agentOf: noop, projectOf: noop }) };
       if (id === "@/hooks/use-permit") return { usePermit: () => ({ why: () => role === "viewer" ? "보기만 할 수 있어요" : null, projectsFor: () => [], estop: { now: false, canLift: role === "owner" } }) };
       if (id === "@/hooks/use-route") return { go: noop, useQueryState: (_: string, initial: string) => React.useState(initial) };
@@ -121,7 +122,7 @@ test("FX 4: 설정의 긴 계정 이름 옆 역할은 잘림 없이 바로 읽�
 test("O3 정책 렌더: 가격·사용량·정산 모름은 0/여유/막대가 아니고 멈춤은 숨기지 않는다", () => {
   const mod = page("budget", "export { PolicyCard };");
   // 서버가 실제로 만드는 조합: 금액+가격 모름, 토큰+사용량 모름, 걸린 시간+정산 전 실행 - '한도에서 멈춤'이 켜져 있으면 새 위임을 막는다
-  for (const [unknown, label] of [[{ metric: "usd", state: "unpriced", unpriced: 1 }, "가격 모름 - 막힘"], [{ metric: "tokens", state: "unknown-usage", unknownUsage: 2 }, "사용량 모름 - 막힘"], [{ metric: "wall_ms", state: "unsettled", unsettledRuns: 3 }, "정산 전 실행 - 막힘"]] as const) {
+  for (const [unknown, label] of [[{ metric: "usd", state: "unpriced", unpriced: 1 }, "가격 모름 - 막힘"], [{ metric: "tokens", state: "unknown-usage", unknownUsage: 2 }, "사용량 모름 - 막힘"], [{ metric: "wall_ms", state: "unsettled", unsettledRuns: 3 }, "사용량을 아직 못 센 실행으로 막혔어요"]] as const) {
     const [row, detail] = policyParts(mod, policy(unknown));
     assert.match(row, /확인 못 함/);
     assert.match(row, new RegExp(`data-tone="bad">${label}<`), `${label} 표지가 '막힘'·bad 가 아니다`);
@@ -221,7 +222,7 @@ test("O3b-3 후보 줄: run id 칩은 그대로, 커밋 해시는 글 안의 고
   assert.match(out, /<code data-id="true">run-cand<\/code>/, "후보 줄에서 run id 칩이 사라졌다");
   assert.doesNotMatch(out, /data-id="true">b2b7fbf3eaaa/, "run id 칩 자리에 커밋 해시");
   assert.match(out, /<code class="font-mono text-xs">b2b7fbf3eaaa<\/code>/);
-  assert.match(out, /검사 통과 · 결정 카드 v1/);
+  assert.match(out, /검사 통과\. 결정 카드에서 변경을 보고 정해 주세요\./);
 });
 
 test("O3 변경 링크: commit/base/저장소가 전부 올 때만 후보 범위, 빠지거나 잘못되면 이슈만", () => {
@@ -377,7 +378,7 @@ test("O3b-5·6 스킬 줄: summary 안에 단추 없음 - 펼치기는 형제 �
   assert.match(expired, /카드가 만료됐어요 - 기준 판이 바뀌었어요\. 켜려면 다시 제안하세요\./);
   // 적용된 카드는 답과 함께(초록 승인 / 거절) - 접힌 줄에서
   const applied = html(SkillRow, { s: skillOf({ status: "active", activatedAt: new Date().toISOString(), card: { id: "apr-ok", status: "applied", answer: "approve", answeredByName: "승인자", expiredReason: null, version: 1 } }), readOnly: false, onChange: noop });
-  assert.match(applied, /적용됨 · 승인/);
+  assert.match(applied, /켰어요/);
   assert.match(applied, /<a href="#\/approvals\/apr-ok"[^>]*>승인 카드 보기/);
   assert.doesNotMatch(applied, /tabindex="0"/);
   const rejected = html(SkillRow, { s: skillOf({ status: "retired", card: { id: "apr-no", status: "applied", answer: "reject", answeredByName: "승인자", expiredReason: null, version: 1 } }), readOnly: false, onChange: noop });
@@ -406,7 +407,7 @@ test("O3b-4 스킬 후보 막힘 이유: 프로젝트와 같이 묶여 '무인 �
   assert.match(out, /run-b1[\s\S]*data-skill-candidate-reason/);
   assert.doesNotMatch(notices[1]!, /run-a[12]/);
   for (const n of notices) {
-    assert.match(n, /프로젝트에서 무인 실행 허용 요청/);
+    assert.match(n, /이 PC 무인 실행 허용 요청/);
     assert.match(n, /#\/exec/);
     assert.doesNotMatch(n.replace(/<code data-code="true">[^<]*<\/code>/g, ""), /no_isolated_executor:/, "이유 글에 코드 접두가 남았다");
   }
@@ -434,7 +435,7 @@ test("O3a 정책 렌더: 지표와 상관없는 모름 건수(실행 횟수 정�
   const [unlimited, unlimitedDetail] = policyParts(mod, policy({ ...runs, unlimited: true, state: "unlimited", used: 2, limit: 0, remaining: null }));
   assert.match(unlimited, /data-state="unlimited"[^>]*>무제한</);
   assert.match(unlimited, /2회 \/ 무제한/);
-  assert.match(unlimitedDetail, /무제한 - 이번 창 사용 2회/);
+  assert.match(unlimitedDetail, /무제한 - 이번 기간 사용 2회/); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
   assert.doesNotMatch(unlimitedDetail, /남음 확인 못 함/);
   // 서버 상태가 모름이 아닌데 모르는 비용만 있으면 정보 표지 하나를 덧붙인다 - 서버 표지(여유)는 그대로
   const [extra] = policyParts(mod, policy({ metric: "runs", state: "ok", used: 1, limit: 5, remaining: 4, unpriced: 1 }));
@@ -447,7 +448,7 @@ test("O3a 정책 렌더: 가격 모름·사용량 모름·정산 전 실행·구
   const [, detail] = policyParts(mod, policy({ state: "unpriced", unpriced: 1, unknownUsage: 2, unsettledRuns: 3, subscription: 4 }));
   assert.match(detail, /aria-hidden="true">\?<\/span> 가격 모름 1건/);
   assert.match(detail, /aria-hidden="true">\?<\/span> 사용량 모름 2건/);
-  assert.match(detail, /aria-hidden="true">◇<\/span> 정산 전 실행 3건/);
+  assert.match(detail, /aria-hidden="true">◇<\/span> 사용량을 아직 못 센 실행 3건/);
   assert.match(detail, /aria-hidden="true">↻<\/span> 구독 4건/);
   for (const [scope, kind] of [["global", "전체"], ["project", "프로젝트"], ["agent", "에이전트"]] as const) {
     const [row] = policyParts(mod, policy({ scope, scopeId: scope === "global" ? null : "x-1", scopeName: "같은 이름" }));
@@ -521,12 +522,12 @@ test("O3a 하트비트 줄: 깨움의 실행 ID 는 늘 보이고, 격리 표지
   assert.match(done, /<code data-id="true">run-77<\/code>/, "이유가 없는 깨움에서 실행 ID 가 안 보인다");
   const c = { id: "prj-1", name: "결제", repos: 1, watchBranches: ["main"], lead: null, unattended: { ok: true, isolated: true, allowLocal: false, reason: "" }, dockerEngine: true, currentRun: null, lastWakeAt: null, strikes: 0, cooldownUntil: null };
   const texts = [true, false, null].map((dockerEngine) => html(ControlRow, { c: { ...c, dockerEngine }, onChanged: noop }));
-  assert.match(texts[0]!, /격리 장소에서 무인 실행/);
+  assert.match(texts[0]!, /격리 실행 환경에서 무인 실행/);
   assert.match(texts[1]!, /docker 엔진이 안 돼요/);
   assert.match(texts[2]!, /docker 엔진 확인 전/);
   assert.equal(new Set(texts.map((t) => /data-tone="(\w+)"/.exec(t)?.[1])).size, 3, "세 경우가 같은 표지로 합쳐졌다");
   // 안내문이 가리키는 표지 이름이 실제 표지 글에 있다
-  const quoted = /되면 '([^']+)'으로 바뀌어요/.exec(page("heartbeat").ISOLATED_CHECK_TEXT)?.[1];
+  const quoted = /연결되면 '([^']+)'으로 표시돼요/.exec(page("heartbeat").ISOLATED_CHECK_TEXT)?.[1];
   assert.ok(quoted && texts[0]!.includes(quoted), "안내문이 가리키는 표지가 화면에 없다");
 });
 

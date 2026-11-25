@@ -61,7 +61,7 @@ test("ORB-301 Z-37 - a deploy card whose branch got a new commit expires as STAL
 
 test("ORB-301 - on an applied deploy card the deploy result sits above the body ('적용한 결과는 위에' is true); 기한 only while waiting", () => {
   const src = ui("pages/approvals.tsx");
-  const deploy = src.indexOf('<DeployApproval a={a} />');
+  const deploy = src.indexOf('<DeployApproval a={a} initial={deployment}');
   const note = src.indexOf("{APPLIED_BODY_NOTE}");
   const body = src.indexOf("<CardBody a={a}");
   assert.ok(deploy > 0 && note > 0 && body > 0);
@@ -112,7 +112,10 @@ test("ORB-301 - a diagnosis a person pressed is recorded as a human wake ('사�
   }
   assert.deepEqual(wakeWho({ source: "tracker", work: "pickup", trigger: "auto", target: { workItemId: "w" } }), { source: "트래커", work: "이슈 집기" });
   assert.match(ui("pages/heartbeat.tsx"), /meta=\{<span[^>]*>\{who\.source\}/);
-  assert.match(ui("pages/heartbeat.tsx"), /title=\{`\$\{who\.work\} · \$\{hideCodes\(w\.reason\)\}/);
+  const heartbeat = ui("pages/heartbeat.tsx");
+  assert.match(heartbeat, /const reason = hideCodes\(w\.reason\);/);
+  assert.ok(heartbeat.includes('const title = reason.startsWith(`${who.work}:`) || reason === who.work ? reason : `${who.work} · ${reason}`;'));
+  assert.match(heartbeat, /<ListRow title=\{title\} titleText=\{title\}/);
 });
 
 test("ORB-301 - home news title follows the run status (a stopped delegation is not '마쳤어요'); one chip for 막힘·미확인 항목·알림; tree wording on the decision card", () => {
@@ -124,8 +127,8 @@ test("ORB-301 - home news title follows the run status (a stopped delegation is 
   const home = ui("pages/home.tsx");
   assert.match(home, /title: runNewsTitle\(what, r\.status\),/);
   assert.doesNotMatch(home, /실행을 마쳤어요`/);
-  // 칩이 둘이면 같은 거르기(alert)로 둘 다 눌린 모양이 됐다 — 거르기마다 숫자 하나(ORB-363 이후 숫자는 StatFilter).
-  const chips = [...home.matchAll(/<StatFilter f="(\w+)"/g)].map((m) => m[1]);
+  // 거르기마다 눌린 상태를 가진 칩 하나만 둔다.
+  const chips = [...home.matchAll(/<FeedChip f="(\w+)"/g)].map((m) => m[1]);
   assert.equal(new Set(chips).size, chips.length, `같은 거르기 칩이 둘이다: ${chips.join(",")}`);
   assert.ok(chips.includes("alert"));
   const repo = ui("pages/repo.tsx");

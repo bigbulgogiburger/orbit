@@ -5,7 +5,7 @@ import { budgetNoticeLive } from "../budget/budget.ts";
 import type { App } from "../core/app.ts";
 import { orbitAuthMasker } from "../core/auth-secrets.ts";
 import { listAgents } from "../org/agents.ts";
-import { type Person, type Project, type ProjectRepo, canApprove, listProjects } from "../org/projects.ts";
+import { type Person, type Project, type ProjectRepo, canApprove, listProjects, myRolesOf } from "../org/projects.ts";
 import { type Run, listRuns } from "../org/runs.ts";
 import { type WorkOrigin, listWork } from "../org/work.ts";
 import { estopState } from "../heartbeat/index.ts";
@@ -16,6 +16,7 @@ import { cardStateOff } from "./offload.ts";
 export type AttentionKind = "decide" | "apply" | "gap" | "blocked" | "alert";
 export type AttentionItem = {
   kind: AttentionKind;
+  cardKind?: string;
   /** 화면 기호(색 없이도 읽힌다). */
   mark: string;
   title: string;
@@ -93,7 +94,7 @@ function candidatesToRead(found: readonly Candidate[], s: CardState, ws: CardSta
 const MARK: Readonly<Record<AttentionKind, string>> = { decide: "◆ 결정", apply: "▲ 적용 대기", gap: "◇ 미확인 항목", blocked: "■ 막힘", alert: "● 알림" };
 const ORDER: readonly AttentionKind[] = ["decide", "apply", "gap", "blocked", "alert"];
 
-export type Attention = { items: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number; /** 지금 모두 멈춤인지(ORB-324) — 화면이 지난 멈춤을 지금 일처럼 말하지 않게 */ estop: boolean } };
+export type Attention = { items: AttentionItem[]; readOnlyDecisions?: AttentionItem[]; counts: Record<AttentionKind, number>; summary: { projects: number; running: number; agents: number; /** 지금 모두 멈춤인지(ORB-324) — 화면이 지난 멈춤을 지금 일처럼 말하지 않게 */ estop: boolean } };
 /** 저장소 하나의 카드 상태 — 기본 범위(s)와, 범위가 다르면 하트비트 감시 카드(ws), 위임 후보 카드들. */
 type RepoCards = { s: CardState; watch: { head: string; base: string } | null; ws: CardState | null; candidates: { c: Candidate; cs: CardState }[] };
 
@@ -212,6 +213,10 @@ export async function attentionAsync(app: App, person: Person, read: ReadCard = 
 }
 
 /** 정책 없는 저장소(ORB-253) — 원문 코드 대신 무엇을 하면 되는지. 자세한 안내·예시는 저장소 화면에. */
+/** 결정 카드 질문(src/runner/card.ts - 카드 화면 해시에 든 글이라 그대로 둔다)을 홈 피드에서는 지금 말로(ORB-432 머지 → merge). 모르는 질문은 그대로. */
+const QUESTION: Readonly<Record<string, string>> = { "이 변경을 머지해도 되는지 정해 주세요": "이 변경을 merge 할지 정해 주세요" };
+export const questionText = (q: string): string => (Object.hasOwn(QUESTION, q) ? QUESTION[q]! : q);
+
 export const NO_POLICY_WHY = "검사 규칙(.orbit/policy.json)이 없어요 - 저장소 화면에서 만드는 법과 예시를 보세요";
 
 /** 본문이 빈 알림의 이유 줄 — 종류 원값(heartbeat.estop) 대신 쉬운 말(ORB-324). */
@@ -256,9 +261,19 @@ function liveNotice(app: App): (n: Notification) => boolean {
 
 function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Project, r: ProjectRepo) => RepoCards): Attention {
   const items: AttentionItem[] = [];
+  const readOnlyDecisions: AttentionItem[] = [];
+  const viewerMembership = person.role === "viewer" ? myRolesOf(app, person.id) : null;
   const mask = orbitAuthMasker(app);
   const push = (kind: AttentionKind, i: Omit<AttentionItem, "kind" | "mark">): void => {
     items.push({ kind, mark: MARK[kind], ...i });
+  };
+  // Read-only decision rows follow the same project membership scope as activity.
+  const openCard = (mayDecide: boolean, i: Omit<AttentionItem, "kind" | "mark">): void => {
+    const row = { ...i, title: mask(i.title), why: mask(i.why) };
+    if (mayDecide) push("decide", row);
+    else if (viewerMembership && i.projectId !== null && Object.hasOwn(viewerMembership, i.projectId)) {
+      readOnlyDecisions.push({ ...row, kind: "decide", mark: MARK.decide });
+    }
   };
 
   for (const p of projects) {
@@ -272,7 +287,7 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
         else if (mayDecide) push("decide", { title, why: "증거가 모였어요 - 결정 카드를 받으세요", projectId: p.id, href, at: null, ...from });
         return;
       }
-      if (latest.state === "OPEN" && latest.fresh && mayDecide) push("decide", { title, why: s.view?.question ?? "결정해 주세요", projectId: p.id, href, at: null, ...from });
+      if (latest.state === "OPEN" && latest.fresh) openCard(mayDecide, { title, why: questionText(s.view?.question ?? "결정해 주세요"), projectId: p.id, href, at: null, ...from });
       else if (latest.state === "ANSWERED" && !latest.applied) push("apply", { title, why: latest.answer === "approve" && latest.identityVerified !== true ? `${latest.answeredBy ?? "?"} 님이 ${answered("approve")} 답했어요 - 신원을 확인하지 못한 답이라 적용해도 승인 효력이 없어요` : `${latest.answeredBy ?? "?"} 님이 ${answered(latest.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: p.id, href, at: null, ...from });
       else if (latest.state === "EXPIRED" || !latest.fresh) push("gap", { title, why: "변경이 바뀌어 옛 카드가 만료됐어요 - 새 카드가 필요해요", ...codeOf(latest.staleReason ?? latest.expiredReason), projectId: p.id, href, at: null, ...from });
     };
@@ -314,8 +329,8 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
 
   for (const a of listApprovals(app, { status: ["open", "answered"] })) {
     const href = `#/approvals/${a.id}`;
-    if (a.status === "open" && canApprove(app, person.id, a.projectId)) push("decide", { title: mask(a.title), why: a.recommend === null ? "결정해 주세요" : `권장: ${Object.hasOwn(RECOMMEND_NAME, a.recommend) ? RECOMMEND_NAME[a.recommend] : a.recommend}`, projectId: a.projectId, href, at: a.createdAt, by: a.createdBy });
-    else if (a.status === "answered") push("apply", { title: mask(a.title), why: `${answered(a.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt, by: a.createdBy });
+    if (a.status === "open") openCard(canApprove(app, person.id, a.projectId), { cardKind: a.kind, title: a.title, why: a.recommend === null ? "결정해 주세요" : `권장: ${Object.hasOwn(RECOMMEND_NAME, a.recommend) ? RECOMMEND_NAME[a.recommend] : a.recommend}`, projectId: a.projectId, href, at: a.createdAt, by: a.createdBy });
+    else if (a.status === "answered") push("apply", { cardKind: a.kind, title: mask(a.title), why: `${answered(a.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt, by: a.createdBy });
   }
 
   for (const ag of listAgents(app)) {
@@ -341,5 +356,6 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
 
   items.sort((x, y) => ORDER.indexOf(x.kind) - ORDER.indexOf(y.kind) || (y.at ?? "").localeCompare(x.at ?? ""));
   const counts = Object.fromEntries(ORDER.map((k) => [k, items.filter((i) => i.kind === k).length])) as Record<AttentionKind, number>;
-  return { items, counts, summary: { projects: projects.length, running: runs.filter((r) => r.status === "running").length, agents: listAgents(app).length, estop: estopState(app.home).on } };
+  readOnlyDecisions.sort((x, y) => (y.at ?? "").localeCompare(x.at ?? ""));
+  return { items, ...(readOnlyDecisions.length > 0 ? { readOnlyDecisions } : {}), counts, summary: { projects: projects.length, running: runs.filter((r) => r.status === "running").length, agents: listAgents(app).length, estop: estopState(app.home).on } };
 }

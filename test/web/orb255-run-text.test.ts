@@ -7,10 +7,34 @@ import test from "node:test";
 import { runInNewContext } from "node:vm";
 import { transformSync } from "esbuild";
 import * as clarify from "../../ui/src/lib/clarify.ts";
-import { DEPLOY_STATE, STATE, TARGET_STATE } from "../../ui/src/lib/labels.ts";
+import { DEPLOY_STATE, noticeText, STATE, TARGET_STATE } from "../../ui/src/lib/labels.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
+import { sshStepRows, type SshProbeStep } from "../../ui/src/lib/connect-steps.ts";
 
 const { deployReasonLine, deployRetryable, isCode, outcomeLabel, runKindLabel, runLine } = runText;
+
+test("S4 fix3 timeout in a connection test describes the test, while a model timeout stays model-specific", () => {
+  for (const error of ["timeout", "hostkey-timeout"]) {
+    const row = runLine({ kind: "manual", status: "failed", outcome: "unreadable", error, refs: { observe: true, operation: "probe" } });
+    assert.match(row.reason ?? "", /서버.*시간/);
+    assert.doesNotMatch(row.reason ?? "", /모델/);
+  }
+  assert.match(runLine({ kind: "delegate", status: "failed", error: "timeout" }).reason ?? "", /모델/);
+});
+
+test("S4 fix5 recent connection failures use the wizard's SSH reasons", () => {
+  const explain = (error: string) => runLine({ kind: "manual", status: "failed", outcome: "unreadable", error, refs: { observe: true, operation: "probe" } });
+  for (const [step, reason] of [["resolve", "dns-failed"], ["tcp", "tcp-failed"], ["hostkey", "hostkey-timeout"],
+    ["hostkey", "host-unconfirmed"], ["hostkey", "host-changed"], ["hostkey", "fingerprint-mismatch"],
+    ["auth", "auth-rejected"], ["auth", "key-missing"], ["read", "read-rejected"], ["read", "timeout"]] as const) {
+    const row: SshProbeStep = { step, state: "blocked", reason, ms: 0, problemNext: null };
+    assert.equal(explain(reason).reason, sshStepRows([row])[0]?.text, reason);
+  }
+  assert.equal(explain("tcp-failed").reason, "SSH 포트에 닿지 않았어요.");
+  assert.equal(explain("unknown-ssh-code").reason, "이유를 코드로만 남겼어요");
+  assert.equal(explain("unknown-ssh-code").reasonCode, "unknown-ssh-code");
+  assert.match(sshStepRows([{ step: "hostkey", state: "blocked", reason: "hostkey-timeout", ms: 0, problemNext: "retry" }])[0]?.next ?? "", /1분쯤 뒤/);
+});
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 /** 사람에게 보이는 본문에 남으면 안 되는 영어 코드 모양 — 대문자_대문자, 또는 띄어쓰기 없는 소문자 결과 코드. */
 const ENGLISH_CODE = /\b[A-Z]{2,}_[A-Z_]+\b|\b(unreadable|deploy-[a-z]+|observe-[a-z]+|lease-expired|check-refused|weird_thing)\b/;
@@ -82,7 +106,7 @@ function renderRuns(runs: unknown[]): { body: string; hints: string[] } {
 test("ORB-255 실행 기록 화면(고정 run 을 실제로 그림): 본문에 영어 사유 코드가 없고 종류는 배포·모니터링 읽기, 코드는 보조 표지에만", () => {
   const r = renderRuns(FIXED);
   assert.doesNotMatch(r.body, ENGLISH_CODE, r.body);
-  assert.doesNotMatch(r.body, /직접/, "배포·모니터링 실행이 '직접'으로 보인다");
+  assert.doesNotMatch(r.body, /사람이 시작/, "배포·모니터링 실행에 시작 방식만 보인다");
   assert.match(r.body, /배포/);
   assert.match(r.body, /모니터링 읽기/);
   assert.match(r.body, /위임/);
@@ -100,7 +124,7 @@ test("ORB-255 runKindLabel: 'manual' 을 refs 로 나눈다 - 배포·모니터�
   assert.equal(runKindLabel({ kind: "manual", refs: { clarify: { id: "c" } } }), "에이전트 만들기 대화");
   assert.equal(runKindLabel({ kind: "delegate", refs: {} }), "위임");
   assert.equal(runKindLabel({ kind: "observe-template" }), "명령 템플릿 만들기");
-  assert.equal(runKindLabel({ kind: "manual", refs: {} }), "직접");
+  assert.equal(runKindLabel({ kind: "manual", refs: {} }), "사람이 시작");
   // 서버가 남기는 관측 run 의 operation 이 표와 맞는지(서버 소스 글자)
   const obs = readFileSync(new URL("../../src/observe/index.ts", import.meta.url), "utf8");
   assert.match(obs, /refs: \{ observe: true, sourceId: id, operation: probe \? "probe" : "read"/);
@@ -125,7 +149,7 @@ test("ORB-255 배포 기록: 상태 표지는 기호 + 글자, 이유는 문장 
   assert.match(d, /<StatusStrip tone=\{view\.tone\} label=\{view\.label\} icon=\{<span aria-hidden="true">\{view\.symbol\}/);
   assert.match(d, /code=\{view\.calm\?undefined:why\.code\}/);
   assert.match(d, /deployRetryable\(d\.status\)&&[^\n]*href=\{deployFormHref\(d\.projectId,d\.targetId\)\}>새 배포 카드 받기<\/a>/);
-  assert.match(d, /<StateBadge k=\{t\.enabled\?"enabled":"unverified"\} table=\{TARGET_STATE\}\/>/);
+  assert.match(d, /<StateBadge k=\{confirmed\?"enabled":"unverified"\} table=\{TARGET_STATE\}\/>/);
   assert.match(d, /<StateBadge k="archived" table=\{TARGET_STATE\}\/>/);
   assert.match(d, /sym=\{ok:"✓",bad:"✕",warn:"!",muted:"○"\}/, "대상 확인 체크리스트 표지에 기호가 없다");
 });
@@ -153,7 +177,7 @@ test("ORB-255 상태 표지: 표에 없는 키는 '?' 없이 글자만 · 지난
   assert.equal(outcomeLabel("사람이 쓴 결과"), "사람이 쓴 결과");
   assert.equal(isCode("사람이 쓴 결과"), false);
   // ORB-288: 깨우기 결과 문장은 wakeLine(lib/pickup.ts) 이 outcomeLabel 로 만들고, 원값은 CodeHint 로만
-  assert.match(ui("pages/heartbeat.tsx"), /line\.text && <span>\{line\.text\}<\/span>/);
+  assert.match(ui("pages/heartbeat.tsx"), /line\.text && <span title=\{code === "proposed" \? code : undefined\}>\{line\.text\}<\/span>/);
   assert.match(ui("lib/pickup.ts"), /else line\.text = outcomeLabel\(outcome\);/);
 });
 
@@ -231,7 +255,7 @@ test("ORB-255 Z-24 서버 알림: run 알림에 화면용 run 사본(종류·결
   assert.match(src, /why: "변경이 바뀌어 옛 카드가 만료됐어요 - 새 카드가 필요해요", \.\.\.codeOf\(latest\.staleReason \?\? latest\.expiredReason\)/);
   assert.equal(/옛 카드가 만료됐다\(\$\{/.test(src), false, "코드를 why 글에 넣는다");
   // 맡기기 보류 알림 본문에 코드 앞머리를 넣지 않는다 · 공수 카드 만료 이유에 내부 id 를 붙이지 않는다
-  assert.match(readFileSync(new URL("../../src/delegate/delegate.ts", import.meta.url), "utf8"), /`위임 보류: \$\{work\.title\}`, `사전 검사에서 막혔어요 - \$\{started\.hold\}`/); // ORB-291: 코드는 notify 가 떼어 code 칸으로(orb291 시험이 본문을 본다)
+  assert.match(readFileSync(new URL("../../src/delegate/delegate.ts", import.meta.url), "utf8"), /const \{ body, code \} = splitReason\(started\.hold\)[\s\S]*`위임 보류: \$\{work\.title\}`, `시작 전 확인에서 멈췄어요\. \$\{body\}`, code/); // ORB-291: 코드는 notify 가 떼어 code 칸으로(orb291 시험이 본문을 본다)
   assert.doesNotMatch(readFileSync(new URL("../../src/sism/time.ts", import.meta.url), "utf8"), /return `[^`]*: \$\{String\(e\.id\)\}`/);
 });
 
@@ -261,13 +285,14 @@ test("ORB-255 Z-24 홈 피드(실제로 그림): run 알림 제목은 종류 이
   // attentionTitle·attentionBody 만 떼어 실제로 부른다
   const start = h.indexOf("/** 경보 카드 제목");
   const end = h.indexOf("function buildFeed(");
-  const code = transformSync(`${h.slice(start, end)}\nmodule.exports = { attentionTitle, attentionBody };`, { loader: "tsx", format: "cjs" }).code;
-  const mod = { exports: {} as { attentionTitle: (i: unknown) => string; attentionBody: (i: unknown) => string } };
-  runInNewContext(code, { module: mod, runKindLabel: runText.runKindLabel, runLine: runText.runLine, hideCodes: runText.hideCodes, staleTextKnown: decision.staleTextKnown });
+  const code = transformSync(`${h.slice(start, end)}\nmodule.exports = { attentionTitle, attentionBody, feedNotice };`, { loader: "tsx", format: "cjs" }).code;
+  const mod = { exports: {} as { attentionTitle: (i: unknown) => string; attentionBody: (i: unknown) => string; feedNotice: (n: unknown) => { body: string } } };
+  runInNewContext(code, { module: mod, runKindLabel: runText.runKindLabel, runLine: runText.runLine, appendRunReason: runText.appendRunReason, hideCodes: runText.hideCodes, staleTextKnown: decision.staleTextKnown,
+    noticeText, storedReasonText: runText.storedReasonText });
   const base = { kind: "alert", mark: "!", projectId: null, href: "#/runs", at: null };
   const runItem = { ...base, title: "run manual · c1", why: "실패: unreadable", run: { kind: "manual", status: "failed", outcome: "unreadable", summary: "", error: "SSH 연결이 끊겼어요", brain: "c1", refs: { observe: true, operation: "read" } } };
   assert.equal(mod.exports.attentionTitle(runItem), "모니터링 읽기 실행 · c1");
-  assert.equal(mod.exports.attentionBody(runItem), "실패: 서버를 읽지 못했어요 - SSH 연결이 끊겼어요");
+  assert.equal(mod.exports.attentionBody(runItem), "실패: 서버를 읽지 못했어요. SSH 연결이 끊겼어요");
   const rejected = { ...runItem, run: { ...runItem.run, kind: "delegate", outcome: "rejected", error: null, refs: {} } };
   assert.equal(mod.exports.attentionBody(rejected), "실패: 모델 답을 받아들이지 않았어요");
   assert.equal(mod.exports.attentionTitle(rejected), "위임 실행 · c1");
@@ -276,7 +301,7 @@ test("ORB-255 Z-24 홈 피드(실제로 그림): run 알림 제목은 종류 이
   assert.equal(mod.exports.attentionBody({ ...stale, code: "WEIRD_CODE" }), "변경이 바뀌어 옛 카드가 만료됐어요 - 새 카드가 필요해요");
   for (const i of [runItem, rejected, stale]) assert.doesNotMatch(mod.exports.attentionBody(i), ENGLISH_CODE);
   // 빈 본문에 종류 코드(heartbeat.estop)를 대신 그리지 않는다(ORB-314 재확인 6)
-  assert.match(h, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \?\? ""\)/);
+  assert.equal(mod.exports.feedNotice({ kind: "heartbeat.estop", title: "모두 멈춤을 켰어요.", body: "" }).body, "");
   // ORB-289: 만료·대체 이유는 endedCardView(lib/card-text.ts) 가 문장으로 — 코드 원값은 작은 표지로만
   assert.match(ui("pages/approvals.tsx"), /"이 카드는 끝났어요\. " \+ \(endedView\?\.text/);
   assert.match(ui("pages/approvals.tsx"), /code=\{endedView\?\.code\}/);
@@ -289,13 +314,13 @@ test("ORB-389 에이전트 멈춤은 사람 말로, 원값은 원인 코드 표�
   const start = h.indexOf("/** 경보 카드 제목");
   const end = h.indexOf("function buildFeed(");
   const code = transformSync(`${org.slice(org.indexOf("const HOLD_TEXT"), org.indexOf("function NodeCard"))}\n${h.slice(start, end)}\nmodule.exports = { attentionBody };`, { loader: "tsx", format: "cjs" }).code;
-  const mod = { exports: {} as { attentionBody: (i: unknown) => string } };
+  const mod = { exports: {} as { attentionBody: (i: unknown) => string; feedNotice: (n: unknown) => { body: string } } };
   runInNewContext(code, { module: mod, exports: mod.exports, parseHash: routes.parseHash, hideCodes: runText.hideCodes });
   const item = { kind: "blocked", href: "#/agents/a", why: "멈춤: heartbeat-stuck, OTHER_HOLD" };
   assert.match(mod.exports.attentionBody(item), /같은 일이 계속 끝나지 못해 멈췄어요/);
   assert.doesNotMatch(mod.exports.attentionBody(item), /heartbeat-stuck|OTHER_HOLD/);
   assert.match(h, /(?:const|\?\?) [^\n]*attentionHoldCodes\(i\)/);
-  assert.match(org, /<CodeHint code=\{line\.hash\} title="후보 커밋 해시"/);
+  assert.match(org, /<CodeHint code=\{commit\} title="변경을 담은 커밋"/);
   assert.doesNotMatch(org, /멈춤 풀기: \{r\}/);
 });
 

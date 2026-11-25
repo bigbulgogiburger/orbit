@@ -190,7 +190,9 @@ test("ORB-375 성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·검�
   assert.equal(wtAt, join(w.app.home, "worktrees", run.id));
   assert.equal(wtAt.startsWith(commonDir(w.dir)), false, "worktree 가 .git 안에 있다");
   assert.equal(git(w.dir, ["worktree", "list", "--porcelain"]).split("\n").filter((l) => l.startsWith("worktree ")).length, 1, "git worktree 목록에도 남지 않는다");
-  assert.ok(listNotifications(w.app).some((n) => n.kind === "delegate.ready"), "후보 준비 알림");
+  const notice = listNotifications(w.app).find((n) => n.kind === "delegate.ready");
+  assert.match(notice?.title ?? "", /^변경이 준비됐어요:/, "변경 준비 알림");
+  assert.match(notice?.body ?? "", /검사 통과\. AI 리뷰 지적 \d+개예요\. 결정 카드에서 변경을 보고 정해 주세요\./);
 });
 
 test("ORB-375 리뷰 설정이 없으면 검사 뒤 바로 카드 준비 단계로 간다", async () => {
@@ -305,7 +307,7 @@ test("reject: 사전 검사가 막으면 run 은 보류(이유 기록)이고 이
       "SELECT title, body, code FROM notifications WHERE kind = 'delegate.held' AND dedupe_key = ?", `delegate:${s.runId}`);
     assert.ok(notice, "위임 보류 알림을 저장했다");
     assert.equal(notice.title, "위임 보류: 기존 이슈 x-orbit-csrf: required /login?t=***");
-    assert.equal(notice.body, "사전 검사에서 막혔어요 - 시험이 막았다");
+    assert.equal(notice.body, "시작 전 확인에서 멈췄어요. 시험이 막았다");
     assert.equal(notice.code, "TEST_GATE");
     assert.deepEqual(leftoverWorktrees(w), []);
   } finally {

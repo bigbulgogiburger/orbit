@@ -96,21 +96,15 @@ export function deployNeed(usableTargets: number, liveTargets: number, repos: nu
   // 다른 화면이면 그 칸이 펼쳐져 보이는 주소로(프로젝트 화면 맨 위가 아니라 배포 대상 칸의 그 자리)
   const go = (label: string, spot: DeploySpot): NeedAction => {
     const focus = deploySpotId(projectId, spot)!;
-    return o.here === true ? { label, focus } : { label, href: deploySpotHref(projectId, spot) };
+    return o.here === true && spot !== "add" ? { label, focus } : { label, href: deploySpotHref(projectId, spot) };
   };
   const where = o.here === true ? "위 배포 대상 칸" : "프로젝트 화면의 배포 대상 칸";
   if (repos === 0) return { text: "먼저 이 프로젝트에 저장소가 필요해요 - 배포 카드는 저장소의 확정 커밋을 고정해요.", actions: [{ label: "저장소 붙이기", create: "repo", preset: { projectId } }] };
   if (liveTargets === 0 && (o.offTargets ?? 0) > 0) return { text: `켜진 배포 대상이 없어요 - ${where}에서 꺼진 대상을 다시 켜고 대상 확인을 해 주세요.`, actions: [go("꺼진 대상 보기", "off")] };
   if (liveTargets === 0) return { text: `아직 배포 대상이 없어요 - ${where}에서 Jenkins 배포 대상을 먼저 추가해 주세요.`, actions: [go("배포 대상 추가", "add")] };
-  if (usableTargets === 0) return { text: `쓸 수 있는 배포 대상이 없어요 - ${where}에서 대상을 확인(대상 확인·사용)해 주세요.`, actions: [go(o.here === true ? "배포 대상 보기" : "배포 대상 보러 가기", "list")] };
+  if (usableTargets === 0) return { text: `연결을 확인한 배포 대상이 없어요. ${where}에서 이어서 붙이거나 설정에서 연결을 다시 확인해 주세요.`, actions: [go(o.here === true ? "배포 대상 보기" : "배포 대상 보러 가기", "list")] };
   return null;
 }
-
-/** 홈 머리 한 줄(볼 일이 0건일 때) — 에이전트가 하나도 없으면 "지켜보고 있어요" 대신 첫 세팅 안내(ORB-247). 은퇴도 "있음"(첫 세팅과 같은 기준). */
-export const quietLead = (agents: number): string =>
-  agents === 0
-    ? "아직 에이전트가 없어요. 아래 첫 세팅부터 해요."
-    : "지금 기다리는 일이 없어요. 에이전트들이 지켜보고 있어요.";
 
 /** 옛 서버 응답과 모르는 출처의 이슈는 확인할 줄로 남긴다. */
 export const unknownWorkOrigin = (item: AttentionItem): boolean =>
@@ -118,19 +112,15 @@ export const unknownWorkOrigin = (item: AttentionItem): boolean =>
   (item.workOrigin !== "ordinary" && item.workOrigin !== "monitoring" &&
     item.kind === "blocked" && item.notificationId === undefined && item.href.startsWith("#/work/"));
 
-/** 홈 머리와 메뉴의 볼 일: 결정·적용과 막힘·확인 필요. 알림의 로딩·페이지 수와는 무관하다. */
+/** 홈 대기열과 메뉴의 볼 일: 결정·적용과 막힘·확인 필요. 알림의 로딩·페이지 수와는 무관하다. */
 export function homeWaitingCount(items: readonly AttentionItem[]): number {
   return items.filter((i) => i.notificationId === undefined && i.workOrigin !== "monitoring" && !unknownWorkOrigin(i)).length;
 }
 
-/**
- * 홈 머리 부제의 뒷말(ORB-363 H1) — 기다리는 수. 읽는 중이면 "확인하는 중", 못 읽었으면 "확인하지 못했어요"(0건이라고 쓰지 않는다).
- * total 은 사이드바와 같은 대기열에서 센 수.
- */
-export function homeLead(s: { loading: boolean; failed: boolean; total: number; agents: number }): string {
-  if (s.loading) return "확인하는 중이에요.";
-  if (s.failed) return "기다리는 일을 확인하지 못했어요.";
-  return s.total > 0 ? `사람이 볼 일이 ${s.total}건 있어요.` : quietLead(s.agents);
+export function homeQueueHeading(decisions: number, blocked: number) {
+  if (decisions > 0) return { text: "결정 ", count: decisions, tail: "이 기다려요" };
+  if (blocked > 0) return { text: "막힌 일이 ", count: blocked, tail: " 있어요" };
+  return { text: "지금 정할 일이 없어요", count: null, tail: "" };
 }
 
 /**

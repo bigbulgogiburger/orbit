@@ -44,10 +44,10 @@ export function deploymentView(d: Pick<Deployment, "status" | "reason" | "appVer
 const BUDGET_TEXT: Record<string, string> = {
   BUDGET_UNSET: "예산이 정해지지 않아 배포하지 않았어요. 예산 화면에서 한도를 정하거나 '무제한'을 골라 주세요.",
   BUDGET_HARD: "예산 한도에 닿아 배포하지 않았어요. 예산 화면에서 사용량을 보고, 한도를 올리는 카드로 다시 열어 주세요.",
-  BUDGET_UNPRICED: "가격을 모르는 사용량이 지금 예산 창(하루·한 달, UTC 기준)에 있어 배포하지 않았어요 - 모르는 금액을 0원으로 치지 않아요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
-  BUDGET_UNSETTLED: "아직 끝나지 않았거나 정산되지 않은 실행이 있어 배포하지 않았어요. 그 실행이 끝난 뒤 다시 해 주세요(예산 화면에서 볼 수 있어요).",
+  BUDGET_UNPRICED: "가격을 모르는 사용량이 이번 예산 집계 기간(하루·한 달, UTC 기준)에 있어 배포하지 않았어요 - 모르는 금액을 0원으로 치지 않아요. 예산 화면에서 어떤 실행인지 확인해 주세요.",
+  BUDGET_UNSETTLED: "사용량을 아직 못 센 실행이 있어 배포하지 않았어요. 예산 화면에서 확인한 뒤 다시 해 주세요.",
   BUDGET_RESERVED: "지금 도는 실행까지 세면 실행 횟수 한도가 차서 배포하지 않았어요. 예산 화면에서 한도를 확인해 주세요.",
-  BUDGET_UNKNOWN_USAGE: "사용량을 모르는 실행이 이 예산 창에 있어 배포하지 않았어요. 예산 화면에서 확인해 주세요.",
+  BUDGET_UNKNOWN_USAGE: "사용량을 모르는 실행이 이번 예산 집계 기간에 있어 배포하지 않았어요. 예산 화면에서 확인해 주세요.",
 };
 
 // 모든 배포 거절·결과 코드(ORB-235·#232) — 무엇이 일어났는지 + 다음에 무엇을 하면 되는지. 서버 코드가 늘면 시험이 빠진 코드를 잡는다.
@@ -79,14 +79,14 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
   JOB_CONFIG_UNVERIFIED: "대상 설정을 확인하지 못했어요. 대상 확인을 먼저 해 주세요.",
   JOB_NOT_FOUND: "Jenkins 에서 job 을 찾지 못했어요. job 이름·폴더 경로와 읽기 권한을 확인한 뒤 대상 확인을 다시 해 주세요.",
   STALE_JOB_CONFIG: "대상 확인 뒤 Jenkins job 설정이 바뀌었어요. 맞게 바꾼 거라면 '이대로 다시 확인'을 눌러 주세요(전체 owner).",
-  RESERVED_PARAMETER_UNDECLARED: "Jenkins job 에 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT 문자열 파라미터가 하나씩 선언돼 있지 않아요. job 설정에 추가한 뒤 대상 확인을 다시 해 주세요.",
+  RESERVED_PARAMETER_UNDECLARED: "Jenkins job에 필수 문자열 매개변수가 빠져 있어요. ORBIT_DEPLOYMENT_ID와 ORBIT_COMMIT을 하나씩 추가해 주세요. 그런 다음 대상을 다시 확인해 주세요.",
   TARGET_UNAVAILABLE: "배포 대상이 꺼져 있거나 아직 확인되지 않았어요. 설정에서 대상 확인·사용을 눌러 주세요.",
   TARGET_UNRESOLVED: "이 대상에 아직 끝나지 않았거나 결과를 모르는 배포가 있어요. 그 배포를 '상태 다시 확인'하거나, 결과 모름으로 잠금을 푼 뒤 다시 해 주세요.",
   TARGET_SETTINGS_LOCKED: "진행 중이거나 결과를 모르는 배포가 있어 연결 설정을 바꿀 수 없어요. 그 배포가 끝난 뒤 바꿔 주세요.",
   SETTINGS_CHANGED: "카드를 받은 뒤 배포 대상 설정이 바뀌었어요. 배포 카드를 새로 받아 주세요.",
   JOB_IDENTITY_CHANGED: "배포를 보낸 뒤 대상의 Jenkins 주소나 job 이 바뀌어 결과를 맞출 수 없어요. 전체 owner 가 결과 모름으로 잠금을 풀어 주세요.",
-  FIXED_PARAMETER_CHANGED: "고정된 파라미터 값을 바꿀 수 없어요. 대상의 허용 파라미터 규칙을 확인해 주세요.",
-  SECRET_IN_CARD: "카드 내용에 시크릿 저장소의 비밀 값이 들어 있어 카드를 만들지 않았어요. 이유·증거·파라미터에서 토큰을 빼 주세요.",
+  FIXED_PARAMETER_CHANGED: "고정한 매개변수 값은 바꿀 수 없어요. 배포 대상의 매개변수 규칙을 확인해 주세요.",
+  SECRET_IN_CARD: "비밀 값이 들어 있어 카드를 만들지 않았어요. 이유, 참고 자료, 매개변수에서 비밀 값을 빼 주세요.",
   // 커밋·카드
   COMMIT_NOT_ON_REMOTE: "고른 커밋이 원격에 올라가 있지 않아요. git push 한 뒤 카드를 새로 받아 주세요.",
   COMMIT_UNVERIFIED: "배포 branch 의 커밋을 읽지 못했어요. branch 이름과 저장소를 확인해 주세요.",
@@ -133,7 +133,7 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
   BUILD_CHAIN_INVALID: "대기열과 빌드가 같은 요청인지 확인하지 못했어요. '상태 다시 확인'으로 알아봐 주세요.",
   BUILD_UNKNOWN: "Jenkins 빌드 정보를 읽지 못했어요. '상태 다시 확인'을 다시 눌러 주세요.",
   BUILD_RESULT_UNKNOWN: "Jenkins 빌드 결과가 성공·실패·중단 중 무엇인지 알 수 없어요. Jenkins 에서 확인해 주세요.",
-  BUILD_PARAMETERS_MISMATCH: "Jenkins 빌드의 파라미터가 보낸 값과 달라요. Jenkins 에서 확인해 주세요.",
+  BUILD_PARAMETERS_MISMATCH: "Jenkins 빌드의 매개변수가 보낸 값과 달라요. Jenkins에서 확인해 주세요.",
   BUILD_COMMIT_UNVERIFIED: "빌드가 어느 커밋을 썼는지 확인하지 못했어요. Jenkins 빌드 기록에서 확인해 주세요.",
   BUILT_OTHER_COMMIT: "Jenkins 가 카드와 다른 커밋을 빌드했어요. job 의 소스 설정을 확인해 주세요.",
   LOCATION_INVALID: "Jenkins 가 알려 준 대기열·빌드 주소가 이 job 의 것이 아니에요. '상태 다시 확인'으로 알아봐 주세요.",
@@ -151,20 +151,34 @@ export const appVerificationText = (text: string, status?: string): string =>
   // 빌드가 실패·중단됐으면 앱을 확인할 일이 없다 — '앱 검증 대기'라 말하지 않는다(ORB-315 재확인 S034)
   status === "failed" || status === "aborted" ? "" : text.replace(/\s*·\s*실측 대기$/, ""); // GUARD:orb317-app-verify
 
-const TRANSPORT_TEXT: Readonly<Record<string, string>> = { https: "HTTPS", "ssh-tunnel": "SSH 터널(등록 SSH 소스)" };
-/** 배포 대상 운반 글 — SSH 터널이면 어느 원천인지 이름까지(ORB-315 재확인 T012). 이름을 못 읽으면 예전 글 그대로(지어내지 않는다). */
+export const SSH_TUNNEL_LABEL = "붙인 서버를 거쳐서 (SSH 터널)";
+const TRANSPORT_TEXT: Readonly<Record<string, string>> = { https: "HTTPS", "ssh-tunnel": SSH_TUNNEL_LABEL };
+/** 배포 대상의 연결 방식과 확인할 수 있는 서버 이름을 보여 준다. */
 export function transportText(t: { kind: string; sourceId?: string }, names: ReadonlyMap<string, string>): string {
   if (t.kind === "ssh-tunnel" && t.sourceId !== undefined && names.has(t.sourceId)) return `SSH 터널 · 소스 ${names.get(t.sourceId)}`; // GUARD:orb317-ssh-name
   return TRANSPORT_TEXT[t.kind] ?? t.kind;
 }
 
+const DEPLOY_DETAIL_TEXT: Record<string, string> = {
+  "배포 파라미터 객체 필요": "보낼 매개변수는 이름과 값이 있는 JSON 객체로 적어 주세요.",
+  "배포 파라미터 값 오류": "보낼 매개변수 값이 규칙에 맞지 않아요. 값을 확인해 주세요.",
+  "허용 파라미터 규칙에 토큰이 들어 있어요 - 규칙에서 빼 주세요": "매개변수 규칙에 토큰이 들어 있어요. 규칙에서 빼 주세요.",
+  "파라미터에 지금 토큰이 들어 있어요 - 먼저 빼 주세요": "매개변수에 지금 토큰이 들어 있어요. 규칙에서 먼저 빼 주세요.",
+  "고정값·선택값에는 Jenkins 토큰을 넣을 수 없어요 - 토큰은 시크릿 저장소에 넣고 파라미터에는 일반 값만 적어 주세요":
+    "고정값이나 선택값에는 Jenkins 토큰을 넣을 수 없어요. 토큰은 시크릿 저장소에 넣어 주세요.",
+  "파라미터 규칙 오류": "매개변수 규칙이 올바르지 않아요. JSON의 이름과 규칙을 확인해 주세요.",
+  "예약/파라미터 이름 오류": "쓸 수 없는 매개변수 이름이에요. 예약된 이름이나 오타가 있는지 확인해 주세요.",
+  "아직 끝나지 않았거나 정산되지 않은 실행이 있어 배포하지 않았어요. 그 실행이 끝난 뒤 다시 해 주세요(예산 화면에서 볼 수 있어요).": BUDGET_TEXT.BUDGET_UNSETTLED!,
+};
+
 export function deployErrorText(message: string): string {
+  const shown = (text: string) => Object.hasOwn(DEPLOY_DETAIL_TEXT, text) ? DEPLOY_DETAIL_TEXT[text]! : text;
   const m = /^([A-Z][A-Z_]{2,59})(?::\s*([\s\S]*))?$/.exec(message);
-  if (!m) return message;
+  if (!m) return shown(message);
   const sentence = DEPLOY_ERROR_TEXT[m[1]!];
   if (sentence === undefined) return message;
   const detail = m[2]?.trim();
-  return detail ? detail : sentence;
+  return detail ? shown(detail) : sentence;
 }
 
 const BUDGET_SENTENCES = new Set(Object.values(BUDGET_TEXT));

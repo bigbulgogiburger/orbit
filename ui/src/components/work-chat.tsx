@@ -13,7 +13,8 @@ import { WorkDraftCard } from "@/components/work-draft-card";
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
 import { candidateRunHref } from "@/lib/pickup";
-import { WORK } from "@/lib/labels";
+import { candidateText, runBadge } from "@/lib/run-text";
+import { roleName, WORK } from "@/lib/labels";
 import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNextStep, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
 import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
 import { focusSection } from "@/lib/focus-section";
@@ -22,7 +23,7 @@ import { usePermit } from "@/hooks/use-permit";
 import { useDir } from "@/hooks/use-directory";
 
 type TurnReply = { session: unknown; result: TurnResult };
-type RunsView = { runs: { id: string; status: string; outcome?: string | null; projectId?: string | null; refs?: Record<string, unknown> }[]; startCards: { id: string; status: string; title: string }[] };
+type RunsView = { runs: { id: string; kind: string; status: string; outcome?: string | null; projectId?: string | null; refs?: Record<string, unknown>; summary?: string }[]; startCards: { id: string; status: string; title: string }[] };
 
 function chatReadNotice(session: ClarifySession) {
   const notice = readNotice(session);
@@ -65,7 +66,7 @@ export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { t
   const notice = current ? chatReadNotice(current) : null;
   const draft = current?.status === "drafted" ? workDraftOf(current.draft) : null;
   return (
-    <Section title={titled ? "Grilling으로 정리" : undefined} description={titled ? WORK_CHAT_NOTE : undefined}>
+    <Section title={titled ? "질문으로 이슈 다듬기" : undefined} description={titled ? WORK_CHAT_NOTE : undefined}>
       <div className="space-y-3">
         {/* 접힌 칸 안에서는 접힘 제목이 이 칸의 제목이다 - 같은 제목을 두 번 그리지 않고 설명만 남긴다 */}
         {!titled && <p className="text-[13px] leading-[18px] text-pretty text-muted-foreground">{WORK_CHAT_NOTE}</p>}
@@ -81,12 +82,12 @@ export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { t
           {can && <ActionButton variant="ghost" size="sm" onAct={() => post(`/api/clarify/${enc(current.id)}/close`, {})} after={refresh} confirmTitle="정리 대화를 닫을까요?" confirm="이슈 내용은 바뀌지 않아요. 새 대화에서 다시 정리할 수 있어요." confirmLabel="닫기">대화 닫기</ActionButton>}
         </> : <>
           <label className="block space-y-1 text-sm font-medium">대화할 에이전트
-            <NativeSelect aria-label="정리할 에이전트" value={agentId} onChange={(e) => setPicked(e.target.value)} disabled={!can}>
+            <NativeSelect value={agentId} onChange={(e) => setPicked(e.target.value)} disabled={!can}>
               {agents.length === 0 && <NativeSelectOption value="">에이전트 없음</NativeSelectOption>}
-              {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {a.role}</NativeSelectOption>)}
+              {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {roleName(a.role)}</NativeSelectOption>)}
             </NativeSelect>
           </label>
-          <ActionButton variant="outline" busyLabel="정리 대화 요청을 보내는 중…" disabled={why !== null || !can} disabledReason={why} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>Grilling으로 정리</ActionButton>
+          <ActionButton variant="outline" busyLabel="정리 대화 요청을 보내는 중…" disabled={why !== null || !can} disabledReason={why} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>질문으로 이슈 다듬기</ActionButton>
         </>}
         {sessions.map((s) => <details key={s.id} className="rounded-lg bg-muted/40 px-3 py-2">
           <summary className="cursor-pointer text-sm">{s.status === "saved" ? "저장한 정리 대화·원문" : s === current ? "정리 전 요청" : "닫은 정리 대화·원문"}</summary>
@@ -110,7 +111,8 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
       {q.error ? <Notice tone="warn">확인 못 함 - 실행 상태를 읽지 못했어요. <Button size="sm" variant="outline" onClick={q.reload}>다시 읽기</Button></Notice> : !q.data ? <ListSkeleton rows={3} /> : null}
       {(q.data?.runs ?? []).map((r) => (
         <p key={r.id} className="flex flex-wrap items-center gap-2">
-          <StateBadge k={r.status} />
+          {/* 다른 실행 줄과 같은 표지 - 후보를 만들었어도 검사가 실패했으면 '성공'이 아니라 '검사 실패'(F5) */}
+          <StateBadge k={runBadge(r, candidateText(r.summary ?? ""))} />
           <a href={`#/runs?run=${enc(r.id)}`} className="text-xs text-primary hover:underline">
             실행 기록 보기
           </a>

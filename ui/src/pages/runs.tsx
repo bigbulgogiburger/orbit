@@ -4,8 +4,11 @@ import { Coins } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ActivityStatus } from "@/components/live-pulse";
+import { RunLine as LiveRunLine } from "@/components/run-line";
 import { AgentChip, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, NeedButtons, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { nextReadOrder, useApi } from "@/hooks/use-api";
+import { useActivity } from "@/hooks/use-activity";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { type EstopCtx, type NextStep, liftSteps, nextSteps } from "@/lib/plain";
@@ -16,10 +19,12 @@ import { COST_STATUS } from "@/lib/labels";
 import { DEFAULT_RUN_FILTER, type RunFilter, runsQuery } from "@/lib/run-filter";
 import { runChangeStore, sessionChangeStore } from "@/lib/store";
 import { runsEmpty, runsListEmpty } from "@/lib/empty";
-import { type RunLine, reviewBadge, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
+import { type RunLine, runBadge, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
+import type { ActivityRun } from "@/lib/activity";
 import { candidateCardHref } from "@/lib/decision";
+import "@/components/issue-activity.css";
 
 /** 실행 기록이 없을 때(ORB-294) — 에이전트가 없으면 만들러(두뇌가 없으면 두뇌 연결로), 있으면 하트비트로. 만들 권한이 없으면 단추 대신 이유. */
 function RunsEmpty() {
@@ -51,17 +56,13 @@ function rowSteps(r: Run, line: RunLine, estop?: EstopCtx): NextStep[] {
   return steps.length > 0 || r.status !== "held" || code === undefined ? steps : liftSteps(nextSteps(code, r.projectId), estop);
 }
 
-const WORKTREE_NOTE = "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요";
-const WORKTREE_SUFFIX = " - " + WORKTREE_NOTE;
 const STORED_OUTCOME_SUFFIX = /\s*\((failed|cancelled|timeout|unavailable|rejected)\)(?=\s*(?:[.!]|$))/;
 
-function hasWorktreeNote(r: Run): boolean {
-  return r.kind === "delegate" && typeof r.summary === "string" && (r.summary === WORKTREE_NOTE || r.summary.endsWith(WORKTREE_SUFFIX));
-}
+type RunActivities = { activities?: ReadonlyMap<string, ActivityRun>; connected?: boolean };
 
-/** 실행 줄 — 늘 두 줄(위: 종류 + 요약, 아래: 에이전트·모델·토큰·비용·id). 한 줄에 두면 긴 요약이 덧붙임을 폭 0 으로 눌러 칩이 세로로 쌓였다(가로 스크롤 없음). */
+/** 실행 종류와 요약 아래에 에이전트, 모델, 토큰, 비용, 실행 id를 둔다. */
 /** estop: 모두 멈춤 맥락(ORB-324) — 부모 화면이 usePermit().estop 을 넘긴다. 없으면 예전처럼(저장된 글·길 그대로). */
-export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAgent?: boolean; estop?: EstopCtx }) {
+export function RunRows({ runs, showAgent = true, estop, activities, connected = false }: { runs: Run[]; showAgent?: boolean; estop?: EstopCtx } & RunActivities) {
   if (runs.length === 0) return <RunsEmpty />;
   const safety = new Map<string, { number: number; roles: Set<string> }>();
   const rowWarnings = runs.map((r) => {
@@ -81,33 +82,35 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
   const marked = numbered || new Set(rowWarnings.map((warnings) => [...warnings.values()].flat().join("·"))).size > 1;
   return (
     <div className="space-y-2">
-    {runs.some(hasWorktreeNote) && <Notice tone="warn">{WORKTREE_NOTE}</Notice>}
+    {/* 샌드박스 고지는 착수 카드 · 이슈 위임 칸 · 첫 세팅에서 한 번씩 - 실행 줄 · 실행 기록에서는 뺀다(ORB-432 F3, runLine 이 요약에서 걷는다) */}
     {[...safety].map(([text, warning]) => <Notice key={text} tone="warn"><span>{numbered && `경고 ${warning.number} · `}{[...warning.roles].join("·")} · {text}</span> <a href="#/exec" className="inline-flex min-h-6 items-center underline">실행 환경 보기</a></Notice>)}
     <ListGroup aria-label="실행 기록">
       {runs.map((r, i) => {
+        const signal = r.status === "running" ? activities?.get(r.id) : undefined;
+        const live = signal?.status === "running" && (!signal.project || signal.project.id === r.projectId)
+          && (!signal.issue || signal.issue.id === r.workItemId) ? signal : undefined;
         const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? "확인 못 함");
-        const line = hasWorktreeNote(r)
-          ? runLine({ ...r, summary: r.summary === WORKTREE_NOTE ? "" : r.summary.slice(0, -WORKTREE_SUFFIX.length) }, estop?.now)
-          : runLine(r, estop?.now);
+        const line = runLine(r, estop?.now);
         const legacyOutcome = STORED_OUTCOME_SUFFIX.exec(line.text);
         const admission = r.outcome === "admission:ESTOP" && estop?.now === false ? undefined : /^admission:(\S+)$/.exec(r.outcome ?? "")?.[1];
         const inquiryCode = (line.reasonCode ?? line.code ?? admission ?? legacyOutcome?.[1])?.replace(/^admission:/, "");
         const text = legacyOutcome === null ? line.text : line.text.replace(STORED_OUTCOME_SUFFIX, "");
         const wrap = runHeadWraps(r);
         const kind = runKindLabel(r);
-        const summary = text.startsWith(kind) ? text.slice(kind.length).trim() : text;
-        const review = reviewBadge(r, line.text);
+        const prefix = text.startsWith(`${kind}를 `) ? `${kind}를 ` : `${kind} `;
+        const summary = text === kind ? "" : text.startsWith(prefix) ? text.slice(prefix.length) : text;
+        const commit = line.hash;
         const change = r.projectId && typeof r.refs.repoRoot === "string" && r.refs.repoRoot !== ""
           ? candidateCardHref(`#/projects/${enc(r.projectId)}/repos/${enc(r.refs.repoRoot)}`, typeof r.refs.commit === "string" ? r.refs.commit : null, typeof r.refs.base === "string" ? r.refs.base : null) : null;
         return (
           <div key={r.id}>
           <ListRow twoLine wrapTitle={wrap} title={<span>
+              {live?.issue?.title && <span className="block truncate" title={live.issue.title}>{live.issue.title}</span>}
               {/* 보류·실패 줄의 이유 문장은 접어서 다 보인다 — 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게(ORB-325 3) */}
               <span className={wrap ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" : "flex min-w-0 items-center gap-2"}>
                 <span className="shrink-0 text-sm font-medium">{kind}</span>{" "}
-                <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={wrap ? undefined : text}>
-                  {/* 커밋 해시는 고정폭(ORB-295 Z-15) — 글의 나머지는 비례 글꼴. run id 칩은 meta 에 따로 늘 남는다 */}
-                  {line.hash ? summary.split(line.hash).flatMap((part, i) => (i === 0 ? [part] : [<code key={i} className="font-mono text-xs">{line.hash}</code>, part])) : summary}
+                <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={line.detail ?? (wrap ? undefined : text)}>
+                  {summary}
                 </span>
                 {!line.reason && <CodeHint code={inquiryCode} />}
               </span>
@@ -115,13 +118,16 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
                 {marked && [...rowWarnings[i]!].map(([warning, roles]) => (
                   <Tone key={warning} tone="warn"><span aria-hidden="true">▲</span> 격리 약함 · {roles.join("·")}{numbered && ` · 경고 ${safety.get(warning)!.number}`}</Tone>
                 ))}
-                <StateBadge k={review ?? r.status} />
+                {live ? <span className="work-live-status"><LiveRunLine run={live} connected={connected} variant="row" /></span>
+                  : <StateBadge k={runBadge(r, line.text)} />}
               </span>} meta={<span className="inline-flex flex-wrap items-center gap-2">
                 {showAgent && r.agentId && <AgentChip id={r.agentId} size={20} className="text-xs font-medium text-foreground" />}
+                {live?.project?.name && <span className="rl-project max-w-full truncate" title={live.project.name}>{live.project.name}</span>}
                 {r.brain && <span>모델 {r.brain}</span>}
-                {r.usage && <span className="tnum">토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}
+                {commit && <span>커밋 <code className="font-mono text-xs">{commit}</code></span>}
+                {r.usage && <span className="tnum">토큰 입력 {num(r.usage.in)} · 출력 {num(r.usage.out)}</span>}
                 <span className="tnum">{cost}</span><IdChip id={r.id} max="6rem" className="min-h-6" />
-              </span>} time={<When iso={r.startedAt} className="text-xs" />}
+              </span>} className={live ? "run-live-row" : undefined} time={<When iso={r.startedAt} className="text-xs" />}
               action={change ? <Button size="sm" variant="ghost" asChild><a href={change}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button size="sm" variant="ghost" asChild><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />
               {/* 이유와 다음 길은 줄 글과 같은 안쪽 여백에 둔다(줄 왼쪽 끝에 붙지 않게). 둘 다 없으면 이 칸도 없다 */}
               <div className="px-3 pb-2 empty:hidden">
@@ -146,14 +152,14 @@ export function RunRows({ runs, showAgent = true, estop }: { runs: Run[]; showAg
 }
 
 /** 주소가 가리킨 실행 하나(#/runs?run=<id>) — 최근 목록 밖이어도 따로 읽어 맨 위에 보인다. 모양이 틀리거나 못 읽으면(404·권한 없음) 안내. */
-function FocusedRun({ focus }: { focus: RunFocus }) {
+function FocusedRun({ focus, activities, connected }: { focus: RunFocus } & RunActivities) {
   const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const one = useApi<{ run: Run }>(focus.id === null ? null : `/api/runs/${enc(focus.id)}`);
   if (focus.id === null || one.error) return <Notice tone="warn">그 실행을 찾지 못했어요. {focus.id && <IdChip id={focus.id} />}</Notice>;
   if (!one.data) return <PageSkeleton />;
   return (
     <Section title="가리킨 실행">
-      <RunRows runs={[one.data.run]} estop={estop} />
+      <RunRows runs={[one.data.run]} activities={activities} connected={connected} estop={estop} />
     </Section>
   );
 }
@@ -173,6 +179,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   // 프로젝트 화면의 링크에서 오면 그 프로젝트만(RV3-B4) - 프로젝트 단추로 풀 수 있다
   const [filter, setFilter] = useState<RunFilter>(project !== "" ? { ...DEFAULT_RUN_FILTER, projectId: project } : DEFAULT_RUN_FILTER);
   const q = useApi<RunPage>(runsQuery(filter));
+  const activity = useActivity();
   const [loaded, setLoaded] = useState<LoadedRuns | null>(null);
   const pending = useRef<Promise<unknown> | null>(null);
   const continuationStarted = useRef(false);
@@ -256,6 +263,10 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   if (q.error && !current) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!page) return <PageSkeleton />;
   const { runs, nextCursor } = page;
+  const displayedIds = new Set(runs.filter(run => run.status === "running").map(run => run.id));
+  if (focus.asked && focus.id !== null) displayedIds.add(focus.id);
+  const live = activity.runs.filter(run => run.status === "running" && displayedIds.has(run.id));
+  const activities = new Map(live.map(run => [run.id, run]));
   const running = runs.filter((r) => r.status === "running").length;
   const failed = runs.filter((r) => r.status === "failed").length;
   const spent = runs.reduce((s, r) => s + (r.costUsd ?? 0), 0);
@@ -275,10 +286,11 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
           </>
         }
       />
+      <ActivityStatus runs={live} connected={activity.connected} />
       {q.error && <Notice tone="warn" action={<Button size="sm" variant="outline" onClick={q.reload}>다시 읽기</Button>}>최근 실행을 다시 읽지 못했어요.</Notice>}
       {estop.now === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
       <details className="text-xs text-muted-foreground"><summary className="min-h-6 cursor-pointer">비용을 읽는 기준</summary><Why why="비용은 실행이 남긴 사용량 기록에서만 읽어요. 확인 못 한 비용은 0원이 아니에요." /></details>
-      {focus.asked && <FocusedRun focus={focus} />}
+      {focus.asked && <FocusedRun focus={focus} activities={activities} connected={activity.connected} />}
       <Section
         title={`최근 ${runs.length}건`}
         action={
@@ -299,7 +311,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
         {runsListEmpty(runs.length, filtered, any.error === null ? any.data?.runs.length : undefined) === "filtered" ? (
           <EmptyState onClearFilters={() => set({ problemsOnly: false, hideObserveReads: false, projectId: undefined })} compact />
         ) : (
-          <RunRows runs={runs} estop={estop} />
+          <RunRows runs={runs} activities={activities} connected={activity.connected} estop={estop} />
         )}
         {typeof nextCursor === "string" && nextCursor !== "" && (current !== null || !needsReread) ? (
           <div className="flex flex-wrap items-center justify-center gap-2 pt-2">

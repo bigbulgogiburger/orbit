@@ -33,7 +33,7 @@ test("ORB-244 판단 표: 전체 owner 는 모두, viewer 는 아무것도(누�
     assert.equal(whyNot(a, owner, null, null), null, a);
     assert.equal(whyNot(a, viewer, { p1: "owner" }, "p1"), WHY_VIEWER, a);
   }
-  assert.match(WHY_VIEWER, /owner 에게/);
+  assert.match(WHY_VIEWER, /전체 owner에게 역할을 부탁해 주세요/);
   assert.match(WHY_OWNER, /owner 에게 부탁해 주세요/);
 });
 
@@ -82,12 +82,12 @@ test("ORB-244 메뉴: 만들기 항목은 어디서든 할 수 있을 때만 - a
 
 test("ORB-244 카드: 답할 사람·적용할 사람을 글로 - 관리 카드(무인 실행)는 프로젝트 owner·전체 owner", () => {
   // ORB-296 S16: 한국어 뜻을 앞에, 원래 역할은 괄호로
-  assert.equal(answererText("manage", "p1"), "이 프로젝트 관리자(프로젝트 owner)·전체 관리자(owner)");
-  assert.equal(answererText("manage", null), "전체 관리자(owner)");
-  assert.equal(answererText("approve", "p1"), "이 프로젝트에서 결정할 수 있는 사람(owner·approver)·전체 관리자(owner)");
+  assert.equal(answererText("manage", "p1"), "이 프로젝트 관리자(프로젝트 owner)·전체 owner");
+  assert.equal(answererText("manage", null), "전체 owner");
+  assert.equal(answererText("approve", "p1"), "이 프로젝트에서 결정할 수 있는 사람(owner·approver)·전체 owner");
   assert.match(answererText("approve", "p1"), /approver/);
   assert.match(answererText(undefined, "p1"), /approver/, "모르는 종류는 결정 권한으로");
-  assert.equal(applierText("brain-permission", null), "전체 관리자(owner)");
+  assert.equal(applierText("brain-permission", null), "전체 owner");
   assert.match(MEMBER_ROLE.owner!, /^프로젝트 owner/, "구성원 역할 이름이 전체 owner 로 오해되지 않게");
 });
 
@@ -113,20 +113,26 @@ test("ORB-244 같은 판단: 위 막대·⌘K·홈 피드·프로젝트·조직�
 
 test("ORB-244 화면: 꺼진 단추 이유가 눈에 보이는 줄(Why)로 - 변경·모델·승인·머지·배포", () => {
   const repo = ui("pages/repo.tsx");
-  assert.match(repo, /const why = decideWhy\(/);
+  assert.match(repo, /const why = viewer \? WHY_VIEWER_ACTION : decideWhy\(/);
+  assert.match(repo, /meta=\{viewer && <Why why=\{WHY_VIEWER\} \/>\}/);
   assert.match(repo, /<MergeGatePanel [^>]*why=\{why\}/);
   const gate = ui("components/merge-gate.tsx");
   assert.match(gate, /disabled=\{scope\.trim\(\) === "" \|\| why !== null \|\| \(v === "approve" && approveWhy !== null\)\}/, "사람 검토 기록");
-  assert.match(gate, /\{why === null && \(\n\s+<ActionButton\n\s+className="rounded-md px-6"\n\s+disabled=\{!mergeReady\}/, "merge");
-  assert.match(gate, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, gate\.refreshing, settling\);/);
+  assert.match(gate, /\{why === null && !decisionHere && \(\s+<ActionButton\n\s+className="rounded-md px-6"\n\s+disabled=\{!mergeReady\}/, "merge");
+  assert.match(gate, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, false, settling\);/);
   // 묶음 B2: 권한 이유(why)가 없으면 ORB-253 의 판정 보류 이유 줄(merge-off)을 보인다 — 어느 쪽이든 눈에 보이는 줄
   assert.match(gate, /\{why !== null \? \(\s*<Why why=\{why\} className="basis-full text-right" \/>\s*\) : \(\s*!mergeReady && !merged && \(\s*<p [^>]*data-testid="merge-off">\s*\{\/\*[^]*?\*\/\}\s*\{merging \? MERGING_TEXT : mergeInProgress \? MERGE_IN_PROGRESS_TEXT : settling \? "[^"]+" : gate.refreshing \? "[^"]+" : nothing \? nothingMergeText\(branch\) : MERGE_OFF_TEXT\}/, "merge 못 하는 이유가 title 만"); // ORB-328: 합칠 것이 없으면 그 말로
   const brains = ui("pages/brains.tsx");
   assert.match(brains, /disabled=\{unsupported \|\| probeWhy !== null\}/, "연결 확인");
   assert.match(brains, /disabled=\{!owner\}\n\s+title=\{owner \? undefined : READONLY_PROBE_OWNER\}/, "읽기 전용 확인");
   const appr = ui("pages/approvals.tsx");
-  assert.match(appr, /답할 수 있는 사람: \{answererText\(a\.answerBy, a\.projectId\)\}/);
-  assert.match(appr, /<Why why=\{applyWhy\}/);
+  assert.match(appr, /<ApprovalDecision[^]*?card=\{a\}/);
+  const decision = ui("components/approval-decision.tsx");
+  assert.match(decision, /disabledReason: !value \? [^:]+ : reasonFor\(card, value, applyOnly, now\)/);
+  const one = ui("components/one-act.tsx");
+  assert.match(one, /const activeReason = ready \? primaryReason/);
+  assert.match(one, /disabled=\{Boolean\(primaryReason\)\}/);
+  assert.match(one, /<\/Button>\s*\)\}\s*<Why id=\{reasonId\} why=\{activeReason\} className="text-sm text-foreground" \/>/);
   const org = ui("pages/org.tsx");
   assert.match(org, /!q\.data\.canManageLook \? \(\n\s+<Why /, "멈추기·은퇴는 관리 권한 없으면 숨김 + 이유");
   // 이미 배포된(또는 기록을 못 읽는) 카드에 요청 단추를 그리지 않는다

@@ -31,6 +31,8 @@ export const STATE: Record<string, StateMeta> = {
   superseded: { sym: "↻", text: "대체됨", tone: "muted" },
   running: { sym: "●", text: "실행 중", tone: "info" },
   succeeded: { sym: "✓", text: "성공", tone: "ok" },
+  "check-failed": { sym: "✕", text: "검사 실패", tone: "bad" },
+  "check-unknown": { sym: "?", text: "검사 미확인", tone: "warn" },
   failed: { sym: "✕", text: "실패", tone: "bad" },
   cancelled: { sym: "○", text: "취소", tone: "muted" },
   held: { sym: "◇", text: "보류", tone: "warn" },
@@ -127,11 +129,13 @@ export const PRIORITY: Record<string, { text: string; tone: ToneName }> = {
 
 export const MODE: Record<string, string> = { general: "일반", si: "SI(구축)", sm: "SM(운영)" };
 export const ROLE: Record<string, string> = { lead: "담당", builder: "구현", reviewer: "리뷰", qa: "QA", ops: "운영" };
+/** 에이전트 역할 원값 → 화면 이름. 한 화면의 두 고르기 칸이 같은 이름을 쓰게 한 곳에서(ORB-432). 표에 없으면 원값 그대로. */
+export const roleName = (role: string): string => (Object.hasOwn(ROLE, role) ? ROLE[role]! : role);
 export const PERSON_ROLE: Record<string, string> = { owner: "전체 owner(전체 설정 관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
 /** 프로젝트 구성원 역할 — 전체 owner 와 헷갈리지 않게 '프로젝트 owner'(ORB-244). */
 export const MEMBER_ROLE: Record<string, string> = { owner: "프로젝트 owner(관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
 export const BRAIN_KIND: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", orbit: "API 직접", fake: "가짜(시험용)" };
-export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약", review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 템플릿 만들기" };
+export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "사람이 시작", "skill-summary": "스킬 요약", review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 템플릿 만들기" };
 /** 배포 상태(ORB-255) — 색만으로 구분하지 않게 기호 + 글자. 서버 Deployment.status 전부. */
 export const DEPLOY_STATE: Record<string, StateMeta> = {
   reserved: { sym: "○", text: "요청 준비", tone: "info" },
@@ -144,17 +148,27 @@ export const DEPLOY_STATE: Record<string, StateMeta> = {
   unknown: { sym: "?", text: "모름 · 재전송하지 않음", tone: "warn" },
   held: { sym: "◇", text: "보류", tone: "warn" },
 };
-/** 배포 대상 상태(ORB-255) — 확인됨·설정 확인 필요·꺼짐. */
+/** 배포 대상 상태(ORB-255). 서버 상태와 화면 문구는 따로 둔다. */
 export const TARGET_STATE: Record<string, StateMeta> = {
   enabled: { sym: "✓", text: "확인됨", tone: "ok" },
-  unverified: { sym: "!", text: "설정 확인 필요", tone: "warn" },
+  unverified: { sym: "!", text: "연결 시험이 남았어요", tone: "warn" },
   archived: { sym: "○", text: "꺼짐", tone: "muted" },
 };
 export const COST_STATUS: Record<string, string> = { reported: "보고됨", estimated: "추정", unpriced: "가격 모름", subscription: "구독", none: "비용 없음" };
 export const ANSWER: Record<string, string> = { approve: "승인", reject: "거절", hold: "보류" };
+/** 홈 피드의 서버 글 '권장: <답>'을 승인 카드 목록과 같은 '추천: <답>'으로(ORB-432). 서버는 한글 답 이름을, 옛 빌드는 영어 원값을 보낸다. */
+/** 승인 카드 새 알림(approval.new): 옛 빌드가 저장한 제목 '결정 카드: …'과 본문을 지금 말로(ORB-432). 저장된 글은 그대로 두고 화면에서만 바꿔 보인다. */
+const OLD_APPROVAL_NOTICE_BODY = "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정돼요.";
+const PRE_ONE_ACT_NOTICE_BODY = "승인 카드에서 답한 뒤 「적용」을 눌러 주세요.";
+export const APPROVAL_NOTICE_BODY = "승인 카드에서 내용을 보고 정해 주세요.";
+export function noticeText(n: { kind: string; title: string; body: string }): { title: string; body: string } {
+  if (n.kind !== "approval.new") return { title: n.title, body: n.body };
+  return { title: n.title.startsWith("결정 카드: ") ? `승인 카드: ${n.title.slice("결정 카드: ".length)}` : n.title, body: n.body === OLD_APPROVAL_NOTICE_BODY || n.body === PRE_ONE_ACT_NOTICE_BODY ? APPROVAL_NOTICE_BODY : n.body };
+}
+export const recommendLine = (body: string): string => body.replace(/^권장: (.+)$/, (_, a: string) => `추천: ${Object.hasOwn(ANSWER, a) ? ANSWER[a] : a}`);
 /** 승인 카드 종류(registerApprovalKind 전부) — 모르는 값은 코드를 그대로 보이지 않는다. */
 export const APPROVAL_KIND: Record<string, string> = {
-  "unattended-local": "무인 로컬 실행 허용",
+  "unattended-local": "이 PC 무인 실행 허용",
   "budget-raise": "예산 한도 올리고 재개",
   "delegate-start": "위임 착수",
   deploy: "Jenkins 배포 요청",

@@ -1,29 +1,30 @@
-// 홈 — "나를 기다리는 것" 대기열(ORB-363). 위에서 아래로: 머리(인사 + 기다리는 수) → 숫자 셋 → (필요할 때만) 첫 세팅·세팅 끝 안내·운영 세팅
-// → 나를 기다리는 것(① 결정 ② 막힘·확인 필요, 줄 하나 = 그 일을 처리하는 화면으로 가는 링크 하나) → 모니터링이 만든 이슈 → 에이전트 소식(알림·Run 기록).
+// 홈: 머리글과 거르기 → 지금 일하는 중 → 결정과 막힘 → 세팅 → 에이전트 소식. 프로젝트는 곁칸에 둔다.
 // 결정 자체는 카드를 끝까지 본 화면에서만 한다(본 화면 해시) — 줄은 그 화면으로 데려갈 뿐, 홈에서 바로 답하는 단추는 없다.
 // 읽는 중·못 읽음을 0·"없어요"로 그리지 않는다(숫자는 자리 표시·"-", 목록은 ListSkeleton·ErrorState).
-import { useMemo, useState, type MouseEvent } from "react";
+import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useQueryState } from "@/hooks/use-route";
-import { Bell, CheckCheck, FolderGit2, TriangleAlert } from "lucide-react";
+import { Bell, CheckCheck, FolderGit2, GitMerge, Rocket, Server, Sparkles, Stamp, Stethoscope, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ActionButton, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, ListSkeleton, Notice, PageHeader, Section, Stat, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
-import { HOME_QUIET, homeLead, homeQuiet, homeWaitingCount, monitoringRows, unknownWorkOrigin } from "@/lib/empty";
+import { ActionButton, CodeHint, EmptyState, ErrorState, IdChip, ListGroup, ListRow, ListSkeleton, Notice, PageHeader, Section, StateBadge, Tone, When, Why, WRAP_TABS } from "@/components/common";
+import { HOME_QUIET, homeQueueHeading, homeQuiet, homeWaitingCount, monitoringRows, unknownWorkOrigin } from "@/lib/empty";
 import { FirstSetup, HomeAgentEmpty, OperatingSetup, SetupDone } from "@/components/first-setup";
+import { LiveBand } from "@/components/live-band";
 import { Mascot } from "@/components/mascot";
+import { useActivity } from "@/hooks/use-activity";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir, type Directory } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { post } from "@/lib/api";
-import { greeting, localizeTimes } from "@/lib/format";
+import { localizeTimes } from "@/lib/format";
 import { setupDone, showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref, parseHash, withQuery } from "@/lib/route";
-import { ANSWER, ATTENTION, MODE, SEVERITY, type ToneName } from "@/lib/labels";
+import { ATTENTION, noticeText, recommendLine, SEVERITY, STATE, type StateMeta, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
-import { codeIn, hideCodes, isCode, reviewBadge, runKindLabel, runLine, runNewsTitle } from "@/lib/run-text";
+import { appendRunReason, candidateText, codeIn, hideCodes, isCode, runBadge, runKindLabel, runLine, runNewsTitle, storedReasonText } from "@/lib/run-text";
 import { holdText } from "@/pages/org";
-import { type EstopCtx, liftSteps, nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
+import { type EstopCtx, josa, liftSteps, nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
 import { NOTE_PAGE, canLoadMoreNotes, notesQuery } from "@/lib/note-page";
 import { bumpChange, openCreate, sessionChangeStore, useStore } from "@/lib/store";
@@ -49,7 +50,10 @@ type FeedItem = {
   notificationId?: string;
   /** 나를 기다리는 것 줄의 종류 — 요약 칩이 탭과 같은 피드에서 센다(ORB-317 Z-12). */
   attKind?: AttentionItem["kind"];
+  decisionKind?: "merge" | "deploy" | "server" | "skill" | "approval";
   run?: Run;
+  runState?: string;
+  detail?: string;
   /** 막힘 사유 코드(작은 표지)와 그 사유를 풀러 가는 길(ORB-291) — 본문에는 코드를 두지 않는다. */
   code?: string | null;
   steps?: NextStep[];
@@ -90,11 +94,10 @@ function attentionHoldCodes(i: AttentionItem): string[] | null {
 }
 
 /** 경보 카드 본문 — 결과 코드(rejected·unreadable)·낡음 코드(STALE_UNKNOWN)를 본문에 두지 않는다(ORB-255 Z-24). */
-function attentionBody(i: AttentionItem, estopNow?: boolean): string {
+function attentionBody(i: AttentionItem, line = i.run ? runLine(i.run) : undefined): string {
   // 예산 미설정 경보(#/budget)는 서버 글이 이미 이유 + 할 일이다
-  if (i.run && i.href !== "#/budget") {
-    const l = runLine(i.run, estopNow);
-    return `${i.run.status === "failed" ? "실패" : "보류"}: ${l.text}${l.reason ? ` - ${l.reason}` : ""}`;
+  if (i.run && line && i.href !== "#/budget") {
+    return appendRunReason(`${i.run.status === "failed" ? "실패" : "보류"}: ${line.text}`, line.reason);
   }
   if (i.code !== undefined) {
     const t = staleTextKnown(i.code);
@@ -160,24 +163,67 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
   const meta = ATTENTION[i.kind]!;
   const href = inAppHref(i.href);
   // 실행 보류의 사유 코드는 표지와 다음 길에 쓴다(ORB-291).
-  const code = i.run ? (runLine(i.run).reasonCode ?? codeIn(i.run.outcome) ?? codeIn(i.run.error)) : (attentionHoldCodes(i)?.find(isCode) ?? codeIn(i.why));
+  const line = i.run ? runLine(i.run, estop?.now) : undefined;
+  const code = i.run ? (line?.reasonCode ?? codeIn(i.run.outcome) ?? codeIn(i.run.error)) : (attentionHoldCodes(i)?.find(isCode) ?? codeIn(i.why));
+  const decision = i.kind === "decide" || i.kind === "apply";
+  const route = decision && href ? parseHash(href) : null;
+  const kind = route?.name === "approval" ? i.cardKind : null;
+  const title = attentionTitle(i);
+  const body = recommendLine(attentionBody(i, line));
   return {
     key: `att-${idx}-${i.href}`,
     group: "attention",
-    filter: i.kind === "decide" || i.kind === "apply" ? "decide" : "alert",
+    filter: decision ? "decide" : "alert",
     attKind: i.kind,
     label: meta.label,
     sym: meta.sym,
     tone: meta.tone,
     at: i.at,
-    author: authorFor(dir, i.projectId, href, i.by),
+    author: authorFor(dir, i.projectId, href, i.by ?? (i.agentId ? `agent:${i.agentId}` : undefined)),
     projectId: i.projectId,
-    ...titledByWhy(attentionTitle(i), attentionBody(i, estop?.now).replace(/^권장: (\w+)$/, (_, a: string) => `추천: ${ANSWER[a] ?? a}`), dir.projectOf(i.projectId)?.name),
+    ...(decision ? { title, body } : titledByWhy(title, body, dir.projectOf(i.projectId)?.name)),
+    decisionKind: !decision ? undefined : route?.name === "repo" ? "merge" : kind === "deploy" ? "deploy"
+      : kind === "observe-action" ? "server" : kind === "skill-activate" ? "skill" : "approval",
     href,
     notificationId: i.notificationId,
+    detail: line?.detail,
     code,
     steps: stepsOf(code, i.projectId, href, estop),
   };
+}
+
+function feedNotice(n: Notification): { title: string; body: string; href?: string } {
+  const copy = noticeText(n);
+  const first = copy.body.split("\n")[0] ?? "";
+  let body = storedReasonText(first);
+  switch (n.kind) {
+    case "delegate.ready":
+      return { title: copy.title.replace(/^후보가 준비됐어요: /, "변경이 준비됐어요: "), body: candidateText(body) };
+    case "delegate.held":
+      body = body.replace(/^사전 검사에서 막혔어요 - /, "시작 전 확인에서 멈췄어요. ")
+        .replace(/^모델이 일을 마치지 못했어요\([a-z-]+\)(?: - |$)/, "모델이 일을 마치지 못했어요. ")
+        .replace(/모두 멈춤 중이에요 - 사람이 시작한 위임도 새로 시작하거나 후보 검사로 넘어가지 않아요$/, "모두 멈춤 중이에요. 하트비트에서 상태를 확인해 주세요.");
+      break;
+    case "heartbeat.watch":
+      return { title: copy.title.replace(/: 변경 감지 - 무인 검사 조건이 없어 검사하지 않았어요$/, ": 새 커밋을 봤어요. 무인 실행 조건이 없어 검사는 사람이 시작해요.")
+        .replace(/: 변경 감지 - 자동 검사를 시작하지 않았어요$/, ": 새 커밋을 봤어요. 자동 검사는 시작하지 않았어요."), body };
+    case "heartbeat.estop":
+      if (copy.title === "모두 멈춤(ESTOP) - 새 자동 실행을 시작하지 않아요") {
+        return { title: "모두 멈춤을 켰어요. 새 자동 실행을 시작하지 않아요.", body };
+      }
+      break;
+    case "heartbeat.reaped":
+      if (copy.title === "실행 하나가 끝을 알리지 못하고 사라졌어요") {
+        const runId = /^\S+ run (run-[a-z0-9-]+) [—-] 결과를 믿지 않아요\(실패로 닫음\)\.$/.exec(first)?.[1];
+        return { title: "실행이 끝났다는 신호 없이 멈췄어요.", body: "결과는 쓰지 않고 실패로 닫았어요.",
+          href: runId ? `#/runs?run=${encodeURIComponent(runId)}` : undefined };
+      }
+      break;
+    case "tracker.sync":
+      if (first === "GitLab 에 연결하지 못했어요") body = "GitLab에 연결하지 못했어요. 트래커 화면에서 주소와 연결 상태를 확인해 주세요.";
+      break;
+  }
+  return { title: copy.title, body };
 }
 
 function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): FeedItem[] {
@@ -190,7 +236,10 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
   for (const n of notes) {
     if (n.ref && monitoringHrefs.has(n.ref)) continue;
     const sev = SEVERITY[n.severity]!;
-    const href = inAppHref(n.ref);
+    const copy = feedNotice(n);
+    const href = copy.href ?? inAppHref(n.ref);
+    const steps = stepsOf(n.code ?? codeIn(n.body), n.projectId, href, estop);
+    if (n.kind === "tracker.sync" && href === "#/trackers" && n.severity === "warn") steps.push({ text: "트래커 보기", href });
     items.push({
       key: `n-${n.id}`,
       group: "news",
@@ -201,11 +250,11 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
       at: n.at,
       author: authorFor(dir, n.projectId, href),
       projectId: n.projectId,
-      title: n.title,
-      body: hideCodes(n.body.split("\n")[0] ?? ""), // 코드 앞머리는 뗌(ORB-255) · 빈 본문에 종류 코드를 그리지 않음(ORB-314)
+      title: copy.title,
+      body: copy.body,
       href,
       code: n.code ?? codeIn(n.body),
-      steps: stepsOf(n.code ?? codeIn(n.body), n.projectId, href, estop),
+      steps,
       unread: n.readAt === null,
       notificationId: n.id,
     });
@@ -217,19 +266,22 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
     const agent = dir.agentOf(r.agentId);
     const what = runKindLabel(r);
     const line = runLine(r, estop?.now); // 결과 코드(unreadable·JENKINS_FAILURE…)를 본문에 그대로 두지 않는다(ORB-255)
+    const runState = runBadge(r, line.text);
     items.push({
       key: `r-${r.id}`,
       group: "news",
       filter: "run",
       label: r.status === "running" ? "일하는 중" : "실행 결과",
-      tone: r.status === "running" ? "info" : r.status === "succeeded" ? (reviewBadge(r, line.text) === null ? "ok" : "info") : r.status === "failed" ? "bad" : "muted",
+      tone: STATE[runState]?.tone ?? "muted",
       at: r.endedAt ?? r.startedAt,
       author: agent ? { kind: "agent", agent } : { kind: "system" },
       projectId: r.projectId,
       title: runNewsTitle(what, r.status),
-      body: line.reason ? `${line.text} - ${line.reason}` : line.text,
+      body: appendRunReason(line.text, line.reason),
       href: r.agentId ? `#/agents/${encodeURIComponent(r.agentId)}` : "#/runs",
       run: r,
+      runState,
+      detail: line.detail,
     });
   }
   const news = items.filter((i) => i.group === "news").sort((a, b) => (b.at ?? "").localeCompare(a.at ?? ""));
@@ -242,7 +294,7 @@ const authorKey = (it: FeedItem): string => (it.author.kind === "agent" ? it.aut
 function RowBadge({ item }: { item: FeedItem }) {
   if (item.attKind === "decide") return <StateBadge k="open" />;
   if (item.attKind === "apply") return <StateBadge k="answered" />;
-  if (item.run) return <StateBadge k={reviewBadge(item.run, runLine(item.run).text) ?? item.run.status} />; // 끝난 AI 리뷰는 '성공'이 아니라 리뷰 결과로('지적 없음'은 승인이 아니다)
+  if (item.runState) return <StateBadge k={item.runState} />;
   return <Tone tone={item.tone}>{item.sym && <span aria-hidden="true">{item.sym}</span>}{item.label}</Tone>;
 }
 
@@ -264,9 +316,8 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
   const where = project && !item.title.startsWith(project.name) ? project.name : null;
   // 실행 비용은 문장이 아니라 덧붙임 끝 작은 글(값이 있을 때만, 예전 글 그대로)
   const cost = item.run && item.run.costUsd !== null ? `비용 $${item.run.costUsd.toFixed(4)}` : null;
-  const metaText = [who, where, item.body ? localizeTimes(item.body) : null, cost].filter(Boolean).join(" · ");
+  const metaText = [who, where, item.body ? localizeTimes(item.body) : null, cost].filter(Boolean).join(" · ") + (item.detail ? `\n${item.detail}` : "");
   const canRead = Boolean(canChange && item.unread && item.notificationId);
-  const decisionRoute = item.filter === "decide" && item.href !== null ? parseHash(item.href).name : null;
   return (
     <div>
       <ListRow
@@ -289,8 +340,6 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
         badges={
           <>
             {item.unread && <span className="size-2 rounded-full bg-primary" aria-label="읽지 않음" />}
-            {decisionRoute === "repo" && <Tone tone="muted">merge 결정</Tone>}
-            {decisionRoute === "approval" && <Tone tone="muted">승인 카드</Tone>}
             <RowBadge item={item} />
             <CodeHint code={item.code} />
           </>
@@ -323,6 +372,70 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
   );
 }
 
+const decisionIcons = { merge: GitMerge, deploy: Rocket, server: Server, skill: Sparkles, approval: Stamp };
+const queueStates: Record<string, StateMeta> = {
+  open: { ...STATE.open!, tone: "brand" },
+  answered: { ...STATE.answered!, tone: "warn" },
+  blocked: { sym: "◇", text: "막힘", tone: "warn" },
+  gap: { sym: "△", text: "미확인 항목", tone: "warn" },
+  alert: { sym: "■", text: "알림", tone: "muted" },
+};
+const blockDestinations: Record<string, string> = {
+  budget: "예산 정하기", workItem: "이슈 보기", agent: "에이전트 보기", repo: "변경 보기",
+  approval: "승인 카드 보기", exec: "실행 환경 보기", heartbeat: "하트비트 보기", now: "알림 보기", runs: "실행 기록 보기",
+};
+
+function queueAction(item: FeedItem): NextStep | undefined {
+  if (item.attKind === "decide" || item.attKind === "apply") {
+    return item.href ? { href: item.href, text: item.attKind === "decide" ? "정하기" : "이어서 적용" } : undefined;
+  }
+  return item.steps?.[0] ?? (item.href ? { href: item.href, text: blockDestinations[parseHash(item.href).name] ?? "확인하기" } : undefined);
+}
+
+function QueueBadge({ state, text }: { state: string; text?: string }) {
+  return <StateBadge k={state} table={queueStates} className={cn("queue-badge", state === "open" && "queue-badge-open")} text={text} />;
+}
+
+function DecisionRow({ item, primary = false, readOnly = false }: { item: FeedItem; primary?: boolean; readOnly?: boolean }) {
+  const dir = useDir();
+  const kind = item.decisionKind;
+  const Icon = kind ? decisionIcons[kind] : TriangleAlert;
+  const state = item.attKind === "decide" ? "open" : item.attKind === "apply" ? "answered" : item.attKind ?? "alert";
+  const action = readOnly ? (item.href ? { href: item.href, text: "보기" } : undefined) : queueAction(item);
+  const author = item.author;
+  const who = author.kind === "agent" ? author.agent.name : author.kind === "person" ? `${author.name} 님` : "Orbit";
+  const project = dir.projectOf(item.projectId)?.name;
+  const question = kind === "merge" && item.body === "이 변경을 merge 할지 정해 주세요";
+  const title = question ? `‘${item.title}’${josa(item.title, "을", "를")} merge 할까요?` : item.title;
+  const body = question ? "" : item.body;
+  const recommendation = body === "추천: 승인";
+  return <div className="d-row" data-queue-kind={item.attKind}>
+    <span className="d-kind" title={kind === "merge" ? "merge 결정" : kind ? "승인 카드" : undefined}>
+      <Icon className="size-4" aria-hidden="true" />
+      {kind && <span className="sr-only">{kind === "merge" ? "merge 결정" : "승인 카드"}</span>}
+    </span>
+    <span className="d-title">{title}</span>
+    <span className="d-meta">
+      <span className="inline-flex min-w-0 items-center gap-1 text-foreground">
+        {author.kind === "agent" ? <Mascot look={author.agent.look} seed={author.agent.id} size={18} />
+          : author.kind === "person" ? <span className="avatar-sm" aria-hidden="true">{who.slice(0, 1)}</span>
+            : <Mascot seed="orbit" system size={18} />}
+        {who}
+      </span>
+      {project && !item.title.startsWith(project) && <span>{project}</span>}
+      {recommendation ? <span className="text-ok">✓ 추천 승인</span> : body && <span title={item.detail}>{localizeTimes(body)}</span>}
+    </span>
+    <div className="d-end">
+      <span className="d-status">
+        <QueueBadge state={state} />{item.at && <When iso={item.at} />}<CodeHint code={item.code} />
+      </span>
+      {action && <Button asChild size="sm" variant={primary ? "default" : "outline"} className="queue-action">
+        <a href={action.href} aria-label={`${title} ${action.text}`} data-queue-action={item.attKind}>{action.text}</a>
+      </Button>}
+    </div>
+  </div>;
+}
+
 /**
  * 줄 목록 — 같은 에이전트가 이어지면 첫 줄만 표정, 움직이는 오브는 위에서 몇 개만(ORB-266).
  * 컴포넌트가 아니라 줄 배열을 돌려준다 — ListGroup 이 줄 수를 세어 빈 묶음(empty)을 가르기 때문.
@@ -336,7 +449,7 @@ function feedRows(items: readonly FeedItem[], wrap = false) {
 /** 프로젝트 상세도 홈과 같은 결정 줄과 배치를 쓴다. */
 export function decisionRows(items: readonly AttentionItem[], dir: Directory, estop?: EstopCtx) {
   const feed = items.map((item, i) => attentionFeedItem(item, i, dir, estop));
-  return feedRows(orderedDecisions(feed), true);
+  return orderedDecisions(feed).map(item => <DecisionRow key={item.key} item={item} />);
 }
 
 function orderedDecisions(feed: readonly FeedItem[]) {
@@ -350,7 +463,7 @@ type Filter = (typeof FILTERS)[number];
  * 숫자 하나 + 거르기(ORB-363). 링크 주소는 그 거르기(?feed=)라 새 탭에서도 같은 묶음이 열리고, 이 화면 안에서 누르면 주소를 바꾸며(뒤로 가기 때 기억, ORB-262)
  * 그 묶음만 보인다 — 다시 누르면 전체로. 숫자는 Stat 규칙: 읽는 중 자리 표시, 못 읽으면 "-".
  */
-function StatFilter({ f, filter, setFilter, label, value, hint }: { f: Filter; filter: Filter; setFilter: (f: Filter) => void; label: string; value: number | null | undefined; hint?: string }) {
+function FeedChip({ f, filter, setFilter, label, value, symbol }: { f: Filter; filter: Filter; setFilter: (f: Filter) => void; label: string; value: number | null | undefined; symbol: string }) {
   const on = filter === f;
   const go = (e: MouseEvent) => {
     if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return; // 새 탭으로 여는 것은 그대로
@@ -358,10 +471,21 @@ function StatFilter({ f, filter, setFilter, label, value, hint }: { f: Filter; f
     setFilter(on ? "all" : f);
   };
   return (
-    <div onClickCapture={go} className={cn("min-w-0 rounded-lg sm:w-44", on && "ring-2 ring-primary")}>
-      <Stat className="h-full" label={<>{label}{on && <span className="sr-only"> - 지금 이것만 보는 중</span>}</>} value={value} hint={hint} href={withQuery("#/", { feed: on ? null : f })} />
-    </div>
+    <a className="home-chip" role="button" data-feed={f} aria-pressed={on} href={withQuery("#/", { feed: on ? null : f })} onClick={go}
+      onKeyDown={e => { if (e.key === " ") { e.preventDefault(); setFilter(on ? "all" : f); } }}>
+      <span className="home-chip-symbol" aria-hidden="true">{symbol}</span>{" "}{label}{" "}
+      {value === undefined ? <span className="h-3 w-3 rounded-sm bg-muted" aria-label="읽는 중" />
+        : <span className="tnum font-semibold" aria-label={value === null ? "확인 못 함" : undefined}>{value ?? "-"}</span>}
+    </a>
   );
+}
+
+function HomeSetup({ collapsed, children }: { collapsed: boolean; children: ReactNode }) {
+  if (!collapsed) return children;
+  return <details className="home-setup">
+    <summary><Stethoscope className="size-4 shrink-0" aria-hidden="true" /><span>세팅을 이어서 할 수 있어요.</span><span className="home-setup-link">이어서 하기</span></summary>
+    <div className="space-y-3">{children}</div>
+  </details>;
 }
 
 /** 모니터링이 만든 열린 이슈. 별도 목록에서 빠진 대기열 이슈도 링크를 남긴다. */
@@ -407,9 +531,11 @@ function MonitoringGroup({ waiting }: { waiting: readonly AttentionItem[] }) {
 export function HomePage() {
   const dir = useDir();
   const permit = usePermit();
+  const activity = useActivity();
   const [noteLimit, setNoteLimit] = useState(NOTE_PAGE);
   const notes = useApi<{ notifications: Notification[] }>(notesQuery(noteLimit));
   const feedRuns = useApi<{ runs: Run[] }>("/api/runs?limit=60&hide=observe-read-succeeded");
+  const outcomes = useMemo(() => new Map(feedRuns.data?.runs.map(({ id, outcome, summary }) => [id, { outcome, summary }])), [feedRuns.data]);
   const channels = useApi<{ channels: { enabled: boolean; today: { nonUrgentSent: number; cap: number } }[] }>("/api/channels");
   const liveChannels = channels.data?.channels.filter((c) => c.enabled) ?? [];
   // 고른 탭은 주소(?feed=)에 남긴다 — 「열어 보기」 뒤 뒤로가기로 돌아와도 같은 탭(ORB-262).
@@ -429,21 +555,23 @@ export function HomePage() {
   const news = feed.filter((x) => x.group === "news");
   const shownNews = filter === "notice" || filter === "run" ? news.filter((x) => x.filter === filter) : news;
   const unread = (notes.data?.notifications ?? []).filter((n) => n.readAt === null).length;
-  // 다른 탭에서 로그인이 바뀌었으면 옛 이름으로 인사하지 않는다(ORB-245).
+  // 다른 탭에서 로그인이 바뀌었으면 옛 수를 보여 주지 않는다(ORB-245).
   const changed = useStore(sessionChangeStore) !== null;
   // 기다리는 일: 읽는 중(자리 표시) · 못 읽음("-"·ErrorState) · 읽음을 가른다 — 모름을 0 으로 그리지 않는다.
   // 한 번 읽은 목록을 다시 읽지 못하면(attentionStale) 그 목록을 지금 상태로 말하지 않는다 - 프로젝트·에이전트 화면과 같이 못 읽음으로 다룬다(RV3-B5)
   const attFailed = (att === undefined && dir.attentionError != null) || (att !== undefined && dir.attentionStale === true);
   const attLoading = att === undefined && !attFailed;
   const num = (n: number): number | null | undefined => (changed || attFailed ? null : attLoading ? undefined : n);
-  const waitingItems = attFailed ? [] : att?.items ?? [];
+  const waitingItems = changed || attFailed ? [] : att?.items ?? [];
+  const readOnlyDecisions = changed || attFailed ? [] : att?.readOnlyDecisions ?? [];
   const unknownRows = waitingItems.filter(unknownWorkOrigin).map((i, idx) => attentionFeedItem(i, idx, dir, estop));
   const waiting = decideRows.length + blockedRows.length + alertRows.length + unknownRows.length;
   const waitingCount = homeWaitingCount(waitingItems);
   const monitoringPending = dir.monitoringWork === undefined && !dir.monitoringError;
   const monitoringFailed = dir.monitoringError != null;
-  const waitingKnown = !attLoading && !attFailed;
-  const blockedCount = unknownRows.length > 0 ? null : num(c.gap + c.blocked + c.alert);
+  const waitingKnown = !changed && !attLoading && !attFailed;
+  const flagged = c.gap + c.blocked + c.alert;
+  const blockedCount = unknownRows.length > 0 ? null : num(flagged);
   // 피드에서 뺀 줄(모니터링 이슈·알림과 겹친 경고)이 있으면 '지금 기다리는 일이 없어요' 대신 어디에 있는지 말한다(리뷰 H-2·H-3)
   const hidden = hiddenAttention(dir, notes.data?.notifications ?? []);
   const showNews = filter === "all" || filter === "notice" || filter === "run";
@@ -463,49 +591,86 @@ export function HomePage() {
   const liveProjects = dir.projects.filter((p) => !p.archived).length;
   const quiet = homeQuiet({ firstSetup: first, setupDone: done, projects: liveProjects, workLoaded: dir.workLoaded === true, work: dir.work.length });
   const showQueue = filter === "all" || filter === "decide" || filter === "alert";
+  const showDecisions = filter !== "alert";
+  const showBlockers = filter !== "decide";
+  const queueRows = [...showDecisions ? decideRows : [], ...showBlockers ? [...blockedRows, ...alertRows, ...unknownRows] : []];
+  const primaryRow = queueRows.find(item => queueAction(item) !== undefined);
+  const queueLinks = new Map<string, string>();
+  for (const item of queueRows) {
+    for (const step of item.steps?.slice(1) ?? []) queueLinks.set(step.href, step.text);
+    if (item.steps?.length && item.href && !queueLinks.has(item.href)) {
+      queueLinks.set(item.href, blockDestinations[parseHash(item.href).name] ?? "관련 화면 보기");
+    }
+  }
+  const waitingRows = (items: readonly FeedItem[]) => items.map(item => <DecisionRow key={item.key} item={item} primary={item === primaryRow} />);
+  const showBand = filter === "all" || filter === "run";
+  const running = activity.runs.filter(r => r.status === "running");
+  const activityLoading = activity.loading && activity.data === undefined;
+  const activityKnown = !changed && activity.connected && !activityLoading && !activity.error;
+  const workers = new Set<string>();
+  const workersByProject = new Map<string, Set<string>>();
+  const projectsWithUnknownWorker = new Set<string>();
+  for (const run of running) {
+    if (run.agent) workers.add(run.agent.id);
+    if (run.project && !run.agent) projectsWithUnknownWorker.add(run.project.id);
+    if (run.project && run.agent) {
+      const projectWorkers = workersByProject.get(run.project.id) ?? new Set<string>();
+      projectWorkers.add(run.agent.id);
+      workersByProject.set(run.project.id, projectWorkers);
+    }
+  }
+  const runningCount = activityKnown && running.every(r => r.agent !== null) ? workers.size : activityLoading && !changed ? undefined : null;
+  const collapsedSetup = running.length > 0 || decideRows.length > 0;
+  const decisionsByProject = new Map<string, number>();
+  for (const row of decideRows) {
+    if (row.projectId) decisionsByProject.set(row.projectId, (decisionsByProject.get(row.projectId) ?? 0) + 1);
+  }
+  const heading = homeQueueHeading(decideRows.length, flagged);
+  const activitySummary = runningCount === undefined ? "에이전트 활동을 읽는 중이에요."
+    : runningCount === null ? "에이전트 활동을 확인하지 못했어요."
+      : runningCount === 0 ? "지금 일하는 에이전트는 없어요." : `에이전트 ${runningCount}명이 일하는 중이에요.`;
   const feedLoading = (feedRuns.loading || notes.loading) && shownNews.length === 0;
   const feedError = feedRuns.error ?? notes.error;
   const newsCount = (f: "notice" | "run") => news.filter((x) => x.filter === f).length;
   const tabCount = (n: number) => (feedLoading || n === 0 ? null : <span className="tnum text-subtle-foreground">{n}</span>);
 
   return (
-    <div className="space-y-7">
-      <PageHeader
-        title="홈"
-        description={
-          <>
-            {changed ? <>{greeting()} - 로그인 {IDENTITY_CHECK}</> : <>{greeting()}.</>}{" "}
-            {changed ? null : (waitingNote ?? homeLead({ loading: queueLoading, failed: attFailed || (emptyUnconfirmed && monitoringFailed), total: waitingCount, agents: dir.agents.length }))}
-          </>
-        }
-      />
-
-      <div className="-mt-3 grid grid-cols-3 gap-2 sm:flex sm:flex-wrap" role="group" aria-label="기다리는 일 요약">
-        <StatFilter f="decide" filter={filter} setFilter={setFilter} label="결정" value={num(c.decide + c.apply)} hint={!changed && !attFailed && c.apply > 0 ? `적용 대기 ${c.apply}` : undefined} />
-        {/* 막힘·빈틈·경보는 한 거르기(alert)라 숫자도 하나 — 따로 두면 하나를 눌러도 둘 다 눌린 모양이 됐다(ORB-301). */}
-        <StatFilter f="alert" filter={filter} setFilter={setFilter} label="막힘·확인 필요" value={blockedCount} />
-        <StatFilter f="run" filter={filter} setFilter={setFilter} label="실행 중" value={num(att?.summary.running ?? 0)} />
+    <div className="home-page space-y-6 sm:space-y-7">
+      <div className="space-y-4">
+        <PageHeader
+          title={changed ? <>로그인 {IDENTITY_CHECK}</> : attFailed || (emptyUnconfirmed && monitoringFailed) ? "기다리는 일을 확인하지 못했어요"
+            : queueLoading ? "기다리는 일을 확인하는 중이에요"
+              : heading.count === null && waitingNote !== null ? "확인할 일이 있어요"
+                : <>{heading.text}{heading.count !== null && <span className={cn("tnum", decideRows.length > 0 && "text-primary")}>{heading.count}건</span>}{heading.tail}</>}
+          description={changed ? undefined : attFailed || (emptyUnconfirmed && monitoringFailed) ? "기다리는 일을 확인하지 못했어요. 다시 읽어 주세요."
+            : queueLoading ? "기다리는 일을 확인하는 중이에요." : waitingNote ?? <>{activitySummary}{flagged > 0 && <> 막혔거나 확인할 일이 {flagged}건 있어요.</>}</>}
+        />
+        <div className="flex flex-wrap gap-2" role="group" aria-label="홈 거르기">
+          <FeedChip f="decide" filter={filter} setFilter={setFilter} label="결정" value={num(c.decide + c.apply)} symbol="◆" />
+          <FeedChip f="alert" filter={filter} setFilter={setFilter} label="막힘·확인" value={blockedCount} symbol="◇" />
+          <FeedChip f="run" filter={filter} setFilter={setFilter} label="일하는 중" value={runningCount} symbol="●" />
+        </div>
       </div>
 
-      {first && <FirstSetup brains={brains} />}
-      {done && <SetupDone brains={brains} />}
-      {operating && <OperatingSetup brains={brains} />}
+      {showBand && !changed && <LiveBand runs={activity.runs} connected={activity.connected} disconnected={activity.disconnected}
+        loading={activityLoading} error={Boolean(activity.error)} onRetry={activity.reload} outcomes={outcomes} />}
 
-      <div className="grid gap-7 xl:grid-cols-[minmax(0,1fr)_280px]">
-        <div className="min-w-0 space-y-7">
+      <div className="home-cols">
+        <div className="min-w-0 space-y-6 sm:space-y-7">
           {showQueue && (
             <section aria-labelledby="wait-title" className="min-w-0 space-y-3">
               <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
                 <h2 id="wait-title" className="text-base font-semibold tracking-[-0.01em]">
                   나를 기다리는 것
                 </h2>
+                {waitingKnown && <span className="tnum text-xs text-subtle-foreground" aria-label={`기다리는 일 ${waitingCount}건`}>{waitingCount}</span>}
                 {filter !== "all" && (
                   <button type="button" onClick={() => setFilter("all")} className="text-xs text-primary underline-offset-2 hover:underline">
                     {filter === "decide" ? "결정만 보는 중" : "막힘·확인 필요만 보는 중"} · 모두 보기
                   </button>
                 )}
               </div>
-              {queueLoading ? (
+              {changed ? null : queueLoading ? (
                 <ListSkeleton rows={5} />
               ) : attFailed ? (
                 <ErrorState error={dir.attentionError ?? new Error("기다리는 일을 새로 읽지 못했어요")} onRetry={dir.reloadAttention} />
@@ -514,7 +679,7 @@ export function HomePage() {
                   <div className="surface">
                     <EmptyState
                       title="아직 프로젝트가 없어요"
-                      hint="저장소를 붙이면 담당 에이전트가 새 변경·이슈·기한을 지켜보고, 사람이 볼 일만 여기로 가져와요."
+                      hint="저장소를 붙이면 담당 에이전트가 새 변경·이슈·기한을 지켜보고, 확인할 일만 여기로 가져와요."
                       action={
                         permit.canCreate("repo") ? (
                           <Button onClick={() => openCreate("repo")}>
@@ -545,19 +710,27 @@ export function HomePage() {
                 )
               ) : (
                 <>
-                  {filter !== "alert" && (
-                    <ListGroup title="결정" count={decideRows.length} empty={filter === "decide" ? "기다리는 결정이 없어요." : undefined}>
-                      {feedRows(decideRows, true)}
+                  {showDecisions && (
+                    <ListGroup title="결정" count={decideRows.length} action={decideRows.length > 0 ? <span className="flex flex-wrap justify-end gap-1 tnum">
+                      {c.decide > 0 && <QueueBadge state="open" text={`결정 대기 ${c.decide}`} />}
+                      {c.apply > 0 && <QueueBadge state="answered" text={`적용 대기 ${c.apply}`} />}
+                    </span> : undefined} empty={filter === "decide" ? "기다리는 결정이 없어요." : undefined}>
+                      {waitingRows(decideRows)}
                     </ListGroup>
                   )}
-                  {filter !== "decide" && (
+                  {showBlockers && (
                     // 걸러 낸 화면에서도 뺀 줄(막힌 모니터링 이슈·급한 알림)이 있으면 '막힌 일이 없어요'라고 하지 않는다(리뷰 H-2)
-                    <ListGroup title="막힘·확인 필요" count={waitingKnown ? blockedRows.length : undefined} empty={filter === "alert" && waitingKnown && alertRows.length === 0 && unknownRows.length === 0 && !monitoringFailed && !monitoringPending ? (where ?? "막힌 일이 없어요.") : undefined}>
-                      {feedRows(blockedRows, true)}
+                    <ListGroup title="막힘·확인 필요" count={waitingKnown ? blockedRows.length : undefined}
+                      action={c.gap + c.alert > 0 ? <span className="tnum text-xs text-muted-foreground">막힘 {c.blocked} · 미확인 {c.gap} · 경고 {c.alert}</span> : undefined}
+                      empty={filter === "alert" && waitingKnown && alertRows.length === 0 && unknownRows.length === 0 && !monitoringFailed && !monitoringPending ? (where ?? "막힌 일이 없어요.") : undefined}>
+                      {waitingRows(blockedRows)}
                     </ListGroup>
                   )}
-                  {filter !== "decide" && alertRows.length > 0 && <ListGroup title="확인이 필요한 알림">{feedRows(alertRows, true)}</ListGroup>}
-                  {filter !== "decide" && unknownRows.length > 0 && <ListGroup title="출처 확인이 필요한 이슈">{feedRows(unknownRows, true)}</ListGroup>}
+                  {showBlockers && alertRows.length > 0 && <ListGroup title="확인이 필요한 알림">{waitingRows(alertRows)}</ListGroup>}
+                  {showBlockers && unknownRows.length > 0 && <ListGroup title="출처 확인이 필요한 이슈">{waitingRows(unknownRows)}</ListGroup>}
+                  {queueLinks.size > 0 && <nav aria-label="막힌 일을 풀 다른 길" className="flex flex-wrap gap-x-3 gap-y-2 text-xs text-primary">
+                    {[...queueLinks].map(([href, label]) => <a key={href} href={href} className="hover:underline">{label}</a>)}
+                  </nav>}
                 </>
               )}
               {/* 모니터링이 만든 이슈는 거르기와 상관없이 보인다(기준선의 띠처럼, 리뷰 H-2) */}
@@ -565,6 +738,22 @@ export function HomePage() {
             </section>
           )}
           {!showQueue && <MonitoringGroup waiting={waitingItems} />}
+          {showQueue && showDecisions && readOnlyDecisions.length > 0 && (
+            <ListGroup title="볼 수 있는 결정" count={readOnlyDecisions.length}>
+              {readOnlyDecisions.map((item, index) => {
+                const row = attentionFeedItem(item, index, dir, estop);
+                return <DecisionRow key={row.key} item={row} readOnly />;
+              })}
+            </ListGroup>
+          )}
+
+          {filter === "all" && !changed && <>
+            {(first || done) && <HomeSetup collapsed={collapsedSetup}>
+              {first && <FirstSetup brains={brains} />}
+              {done && <SetupDone brains={brains} />}
+            </HomeSetup>}
+            {operating && <OperatingSetup brains={brains} collapsed={collapsedSetup} />}
+          </>}
 
           {showNews && (
             <section aria-labelledby="feed-title" className="min-w-0 space-y-3">
@@ -619,47 +808,35 @@ export function HomePage() {
           )}
         </div>
 
-        <aside className="min-w-0 space-y-6" aria-label="사이드 패널">
-          <Section id="crew-title" title="담당 에이전트" action={<a href="#/org" className="text-xs text-muted-foreground hover:text-foreground">조직도 →</a>}>
-            {/* 읽는 중에는 '없어요'를 단정하지 않는다 - 빈 상태가 잠깐 그려지면 그 안의 단추가 모델 목록을 한 번 더 읽었다 */}
-            {!dir.ready ? (
-              // 못 읽은 것은 읽는 중과 다르다 - 뼈대만 끝없이 남기지 않고 다시 읽는 길을 준다
-              dir.readyError ? <ErrorState error={dir.readyError} onRetry={dir.reloadDirectory} /> : <ListGroup><ListSkeleton rows={3} /></ListGroup>
-            ) : activeAgents.length === 0 ? (
-              <div className="surface px-3 py-1">
-                <HomeAgentEmpty brains={brains} why={agentWhy} />
-              </div>
-            ) : (
-              <ListGroup>
-                {activeAgents.slice(0, 8).map((a) => {
-                  const mood = dir.moodOf(a);
-                  return <ListRow key={a.id} href={`#/agents/${encodeURIComponent(a.id)}`} icon={<span className="mascot-still"><Mascot look={a.look} seed={a.id} mood={mood} size={20} /></span>} title={a.name} meta={MOOD_TEXT[mood]} />;
-                })}
-              </ListGroup>
-            )}
-          </Section>
+        {filter === "all" && !changed && <aside className="min-w-0" aria-label="사이드 패널">
           <Section id="proj-title" title="프로젝트" action={<a href="#/projects" className="text-xs text-muted-foreground hover:text-foreground">모두 →</a>}>
-            {dir.projects.length === 0 ? (
+            {!dir.ready ? (
+              dir.readyError ? <ErrorState error={dir.readyError} onRetry={dir.reloadDirectory} /> : <ListGroup><ListSkeleton rows={3} /></ListGroup>
+            ) : dir.projects.length === 0 ? (
               <p className="text-[13px] text-muted-foreground">아직 없어요.</p>
             ) : (
               <ListGroup>
                 {dir.projects.slice(0, 6).map((p) => {
-                  const open = (att?.items ?? []).filter((i) => i.projectId === p.id).length;
+                  const lead = dir.leadOf(p.id);
+                  const decisions = waitingKnown ? decisionsByProject.get(p.id) ?? 0 : "-";
+                  const projectWorkers = activityKnown && !projectsWithUnknownWorker.has(p.id) ? workersByProject.get(p.id)?.size ?? 0 : "-";
                   return (
                     <ListRow
                       key={p.id}
                       href={`#/projects/${encodeURIComponent(p.id)}`}
-                      icon={<FolderGit2 className="size-4 text-muted-foreground" aria-hidden="true" />}
+                      icon={lead ? <Mascot look={lead.look} seed={lead.id} size={24} /> : <FolderGit2 className="size-4 text-muted-foreground" aria-hidden="true" />}
                       title={p.name}
-                      meta={`${MODE[p.mode] ?? p.mode} · 저장소 ${p.repos.length}`}
-                      badges={open > 0 ? <Tone tone="brand">{open}</Tone> : undefined}
+                      wrapTitle
+                      twoLine
+                      meta={<span className="break-words">담당 {lead?.name ?? "없음"} · 결정 {decisions} · 일하는 중 {projectWorkers}</span>}
                     />
                   );
                 })}
               </ListGroup>
             )}
           </Section>
-        </aside>
+          {dir.ready && activeAgents.length === 0 && <div className="surface mt-3 px-3 py-1"><HomeAgentEmpty brains={brains} why={agentWhy} /></div>}
+        </aside>}
       </div>
     </div>
   );

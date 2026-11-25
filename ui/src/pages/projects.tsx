@@ -207,12 +207,17 @@ function UnattendedLines({ u }: { u: UnattendedView }) {
   );
 }
 
-export function ProjectPage({ id }: { id: string }) {
+export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams }) {
   const dir = useDir();
   const permit = usePermit();
   const q = useApi<ProjectDetail>(`/api/projects/${enc(id)}`);
-  const targets = useApi<{ targets: { id: string; enabled: boolean; archived?: true; deleting?: true }[]; canApprove: boolean }>(`/api/deploy/targets?projectId=${enc(id)}`);
-  if (q.error) return <><StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>프로젝트를 읽지 못했어요.</StatusStrip><ErrorState error={q.error} onRetry={q.reload} back={{ text: "프로젝트 목록으로", href: "#/projects" }} /></>;
+  const deployReadable = permit.person?.role === "owner" || q.data?.members.some(member => member.personId === permit.person?.id);
+  // Keep the read alive when switching between the target list and its wizard.
+  const targets = useApi<DeployTargetList>(deployReadable ? `/api/deploy/targets?projectId=${enc(id)}` : null);
+  if (query?.get("deploy") === "add" && (deployReadable !== undefined || !q.error)) {
+    return <DeployWizardPage projectId={id} targetId={query.get("deployTarget")} requestedStep={query.get("step")} readable={deployReadable} targets={targets} />;
+  }
+  if (q.error) return <>{!errorView(q.error).notFound && <StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>프로젝트를 읽지 못했어요.</StatusStrip>}<ErrorState error={q.error} onRetry={q.reload} back={{ text: "프로젝트 목록으로", href: "#/projects" }} /></>;
   if (!q.data) return <><StatusStrip tone="muted" label="읽는 중">프로젝트를 가져오고 있어요.</StatusStrip><PageSkeleton /></>;
   const d = q.data;
   const p = d.project;
@@ -224,7 +229,8 @@ export function ProjectPage({ id }: { id: string }) {
   const decisions = attentionFailed ? undefined : dir.attention?.items.filter((i) => i.projectId === p.id && (i.kind === "decide" || i.kind === "apply"));
   const approvals = d.approvals.filter((a) => a.status === "open" || a.status === "answered");
   const openWork = d.work.filter((w) => w.status !== "done" && w.status !== "cancelled");
-  const deployWhy = targets.error ? "배포 대상을 확인하지 못했어요"
+  // 대상을 못 읽어 꺼졌으면 다음 할 일을, 다시 읽는 중이면 읽는 중이라고(F5)
+  const deployWhy = targets.error ? (targets.refreshing ? "배포 대상을 다시 읽고 있어요." : "배포 대상을 아직 읽지 못했어요. 아래 배포 대상 칸에서 다시 읽어 주세요.")
     : targets.data?.canApprove !== true ? decideWhy ?? "배포 카드를 요청할 권한을 확인하지 못했어요"
     : !targets.data.targets.some((t) => t.enabled && !t.archived && !t.deleting) ? "확인된 배포 대상이 없어요. 아래에서 대상을 켜고 확인해 주세요." : null;
   const decision = decisions?.[0];
@@ -279,7 +285,7 @@ export function ProjectPage({ id }: { id: string }) {
         <ListGroup empty={<span>{decideWhy === null ? "열린 이슈가 없어요. 머리의 이슈 단추로 새 일을 만들 수 있어요." : "열린 이슈가 없어요."}</span>}>{openWork.slice(0, 30).map((w) => <ListRow key={w.id} href={`#/work/${enc(w.id)}`} title={w.title} icon={<WorkIcon status={w.status} className="size-4" />} badges={<StateBadge k={w.status} table={WORK} />} meta={w.assigneeAgentId ? dir.agentOf(w.assigneeAgentId)?.name ?? "담당 확인 못 함" : "담당 없음"} time={<When iso={w.updatedAt} />} />)}</ListGroup>
         {openWork.length > 30 && <p className="text-xs text-muted-foreground">열린 이슈 {openWork.length}건 가운데 앞의 30건이에요.</p>}
       </Section>
-      <DeployPanel projectId={p.id} settings actionVariant="outline" />
+      {deployReadable && <DeployPanel projectId={p.id} settings actionVariant="outline" targetRead={targets} />}
         </div>
         {/* 읽기 전용 속성은 곁칸 - 맨 아래 설정 상자 끝의 두 줄(실행 환경·프로젝트 id)로 묻혀 있었다. 바꾸는 것(담당·저장소·에이전트·구성원)은 본문의 설정에 남는다 */}
         <aside className="min-w-0 lg:sticky lg:top-4" aria-label="프로젝트 속성">
@@ -335,4 +341,6 @@ export function ProjectPage({ id }: { id: string }) {
 }
 
 import { DeployPanel, openDeployForm } from "@/components/deploy";
-import { josa } from "@/lib/plain";
+import { DeployWizardPage } from "@/components/deploy-wizard";
+import type { DeployTargetList } from "@/lib/deploy-guide";
+import { errorView, josa } from "@/lib/plain";

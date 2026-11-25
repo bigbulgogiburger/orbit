@@ -46,6 +46,7 @@ test("ORB-249 헬스 체크: default 소켓이 없고 desktop-linux 가 있으�
   assert.equal(before.ok, false);
   assert.equal(before.suggestContext, "desktop-linux");
   assert.match(before.reason ?? "", /^데몬 꺼짐 - 이 PC 의 기본 docker 엔진\(context default\)에 닿지 못했어요/);
+  assert.equal(before.unreachable, true);
   assert.equal(/Cannot connect|failed to connect|[A-Za-z]{12,}/.test(before.reason ?? ""), false, `요약에 영어 원문이 섞였다: ${before.reason}`);
   assert.match(before.detail ?? "", /Cannot connect to the Docker daemon at unix:\/\/\/var\/run\/docker\.sock\. Is the docker daemon running\?$/, "원문이 끝까지 오지 않았다");
   // 목록은 읽기만 — 제안한 엔진에 접속(version)하지 않았다
@@ -75,7 +76,7 @@ test("ORB-249 reject: 원격 context(tcp·ssh·다른 PC 파이프)는 제안하
   const loc = getLocation(app, "box");
   assert.equal(loc.kind === "docker" && loc.config.context, null, "원격 context 로 바뀌었다");
   createLocation(app, { kind: "ssh", name: "far-ssh", config: { host: "build.example.invalid", remoteRoot: "/srv/r" } }, "test");
-  await assert.rejects(switchDockerContext(app, "far-ssh", "desktop-linux", "test"), /docker 장소만/);
+  await assert.rejects(switchDockerContext(app, "far-ssh", "desktop-linux", "test"), /docker 실행 환경만/); // ORB-432: '장소' → '실행 환경'
 });
 
 test("ORB-249 헬스 체크: default 엔진이 되면 제안 없음 · context 를 고른 장소는 목록을 읽지 않는다", async () => {
