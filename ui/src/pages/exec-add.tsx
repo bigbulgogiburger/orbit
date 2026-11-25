@@ -42,7 +42,8 @@ function DockerLocation() {
 
 const stages = ["서버 고르기", "시험", "저장"];
 type Host = { algorithm: string; fingerprint: string };
-type Preview = { connected: boolean; git: boolean; hasCommit: boolean | null; commitShort: string | null; ms: number };
+// gitMissing: 서버가 git 명령을 못 찾음(경로 탓이 아님). 서버가 그렇게 확인한 때만 true - 없으면 지금처럼 경로를 본다.
+type Preview = { connected: boolean; git: boolean; gitMissing?: true; hasCommit: boolean | null; commitShort: string | null; ms: number };
 
 function SshLocation({ query }: { query: URLSearchParams }) {
   const dir = useDir();
@@ -162,6 +163,7 @@ function SshLocation({ query }: { query: URLSearchParams }) {
   });
   const commitMissing = preview?.connected && preview.git && preview.hasCommit === false;
   const missingGit = preview?.connected && !preview.git;
+  const noGitTool = missingGit && preview?.gitMissing === true;
   const monitorHref = `#/observe/new?step=1${project ? "&project=" + enc(project) : ""}`;
   const retryCommit = () => withRequest(async () => {
     setPreview(null);
@@ -179,9 +181,11 @@ function SshLocation({ query }: { query: URLSearchParams }) {
         </details>
       </div> },
     { step: "git", label: "git 있음", state: preview?.connected ? preview.git ? "ok" : "fail" : preview ? "skip" : "wait",
-      detail: missingGit ? "이 경로에 git 저장소가 없어요." : undefined,
-      next: missingGit ? "서버에서 이 저장소를 받아 둔 폴더를 적어 주세요. 아직 없으면 서버에서 git clone으로 먼저 받아 주세요." : undefined,
-      controls: missingGit && <Button size="sm" variant="outline" disabled={busy} onClick={() => {
+      detail: noGitTool ? "서버에 git이 없어요." : missingGit ? "이 경로에 git 저장소가 없어요." : undefined,
+      next: noGitTool ? "서버에 git을 설치한 뒤 다시 시험해 주세요."
+        : missingGit ? "서버에서 이 저장소를 받아 둔 폴더를 적어 주세요. 아직 없으면 서버에서 git clone으로 먼저 받아 주세요." : undefined,
+      controls: noGitTool ? <Button size="sm" variant="outline" disabled={busy || !direct && !chosen} onClick={retryCommit}>다시 시험</Button>
+        : missingGit && <Button size="sm" variant="outline" disabled={busy} onClick={() => {
         focusPathOnReturn.current = true;
         move(1);
       }}>경로 고치기</Button> },
