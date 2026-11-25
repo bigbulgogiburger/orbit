@@ -27,19 +27,24 @@ export type RepoContext = {
 
 export type ContextResult = { ok: true; ctx: RepoContext } | { ok: false; code: ContextCode; message: string };
 
-export type ContextOptions = { repoDir: string; home: string; base?: string; head?: string; includeDiff?: boolean };
+/**
+ * fixed: 같은 계산이 방금 고정한 답 - repoDir 의 toplevel, 그 저장소에서 해석한 head · base 커밋 OID(#433, 판정 읽기 길만).
+ * 주면 그 세 질문(경로 → toplevel, OID → 같은 OID)을 다시 하지 않는다. ref 는 다시 읽지 않던 것이라 결과가 같다.
+ * 쓰기 직전 판정 · 검사 · 리뷰 · 카드는 넘기지 않는다(지금과 같은 길). 요청 사이로 넘기지 않는다.
+ */
+export type ContextOptions = { repoDir: string; home: string; base?: string; head?: string; includeDiff?: boolean; fixed?: { top: string; head: string; base: string } };
 
 const repoUnconfirmed = { ok: false, code: "UNAVAILABLE", message: "저장소를 확인하지 못했어요 - 다시 읽어 주세요" } as const;
 
 export async function readContext(opts: ContextOptions): Promise<ContextResult> {
   let top: string;
   try {
-    top = await toplevel(opts.repoDir, REPO_IDENTITY_TIMEOUT_SEC);
+    top = opts.fixed?.top ?? await toplevel(opts.repoDir, REPO_IDENTITY_TIMEOUT_SEC);
   } catch (e) {
     if (e instanceof GitError && e.timedOut) return repoUnconfirmed;
     return { ok: false, code: "NOT_A_REPO", message: `git 저장소가 아니에요: ${opts.repoDir}` };
   }
-  const headCommit = (await resolveCommit(top, opts.head ?? "HEAD"));
+  const headCommit = opts.fixed?.head ?? (await resolveCommit(top, opts.head ?? "HEAD"));
   if (headCommit === null) return { ok: false, code: "BAD_REV", message: `검사할 head 를 찾지 못했어요: ${opts.head ?? "HEAD"}` };
 
   let root: string;
@@ -61,7 +66,7 @@ export async function readContext(opts: ContextOptions): Promise<ContextResult> 
   let baseNote: string | null = null;
   let baseFallback = false;
   if (opts.base !== undefined) {
-    const b = (await resolveCommit(top, opts.base));
+    const b = opts.fixed?.base ?? (await resolveCommit(top, opts.base));
     if (b === null) return { ok: false, code: "BAD_REV", message: `base 를 찾지 못했어요: ${opts.base}` };
     baseCommit = b;
   } else {

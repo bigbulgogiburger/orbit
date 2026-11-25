@@ -169,8 +169,9 @@ export type Range = { top: string; ctx: RepoContext; targetRef: string; targetTi
 /**
  * 판정할 범위를 다시 읽는다: 대상 가지의 지금 끝 · head · base(안 주면 대상 끝과 head 의 공통 조상) · 저장소 문맥.
  * 이 프로젝트의 저장소가 아니면 거절한다. 읽지 못한 것은 막힘으로 돌려준다.
+ * readOnly(판정 읽기 길만, #433): 여기서 고정한 top · head · base OID 를 저장소 문맥 읽기에 넘겨 같은 질문을 다시 하지 않는다. 쓰기 직전 판정은 넘기지 않는다.
  */
-export async function readRange(app: App, req: GateRequest): Promise<{ range: Range | null; top: string | null; targetRef: string; blockers: GateBlocker[]; head: string | null; base: string | null }> {
+export async function readRange(app: App, req: GateRequest, readOnly = false): Promise<{ range: Range | null; top: string | null; targetRef: string; blockers: GateBlocker[]; head: string | null; base: string | null }> {
   const roots = req.projectRepos ?? getProject(app, req.projectId).repos.map((r) => r.rootCommit);
   let top: string;
   try {
@@ -194,7 +195,7 @@ export async function readRange(app: App, req: GateRequest): Promise<{ range: Ra
     if (base === null) blockers.push({ code: "NO_BASE", message: "대상 branch 와 head 의 공통 조상이 없어요 - base 를 알려 주세요" });
   }
   if (blockers.length > 0 || targetTip === null || head === null || base === null) return { range: null, top, targetRef, blockers, head, base };
-  const read = (await readContext({ repoDir: top, home: app.home, head, base, includeDiff: true }));
+  const read = (await readContext({ repoDir: top, home: app.home, head, base, includeDiff: true, ...(readOnly ? { fixed: { top, head, base } } : {}) }));
   if (!read.ok) return { range: null, top, targetRef, blockers: [{ code: read.code, message: read.message }], head, base };
   if (!roots.includes(read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니에요");
   return { range: { top, ctx: read.ctx, targetRef, targetTip }, top, targetRef, blockers: [], head, base };
@@ -252,17 +253,19 @@ function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocke
   return rows.filter((x, i) => x.text !== TARGET_MOVED_TEXT || rows.findIndex((y) => y.text === TARGET_MOVED_TEXT) === i);
 }
 
-/** 판정 하나. 어떤 경우에도 던지지 않고(입력 모양·권한 오류 제외) HOLD 와 이유로 돌려준다. */
+/** 판정 하나(보여 주기만 하는 읽기 길 - 화면 GET · `orbit merge gate`). 어떤 경우에도 던지지 않고(입력 모양·권한 오류 제외) HOLD 와 이유로 돌려준다. */
 export async function mergeGate(app: App, req: GateRequest): Promise<GateResult> {
-  return (await judgeGate(app, req)).gate;
+  return (await judgeGate(app, req, true)).gate;
 }
 
 /**
  * 판정과, 그 판정에 쓴 범위(저장소 문맥)를 함께 돌려준다. 병합·사람 검토 기록은 이 범위를 그대로 써야 한다 -
  * 판정 뒤 저장소를 다시 읽으면(예: head 를 "HEAD" 로 줬는데 그 사이 커밋이 옴) 사람이 보지 않은 커밋에 기록이 붙을 수 있다.
+ * readOnly 는 읽기 길(mergeGate)만 켠다(#433): 이미 고정한 top · OID 를 다시 묻지 않고, 화면용 Git(판정 값에 안 들어감)을 함께 띄운다.
+ * 쓰기 직전 판정(merge.ts)은 끄고 부른다 - 질문 · 순서가 그대로다. 값과 판정 해시는 둘이 같다.
  */
-export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: GateResult; range: Range | null }> {
-  const rr = (await readRange(app, req));
+export async function judgeGate(app: App, req: GateRequest, readOnly = false): Promise<{ gate: GateResult; range: Range | null }> {
+  const rr = (await readRange(app, req, readOnly));
   const empty = async (blockers: GateBlocker[]): Promise<GateResult> => {
     const key = { projectId: req.projectId, targetRef: rr.targetRef, head: rr.head, base: rr.base, blockers: blockers.map((b) => b.code) };
     return {
@@ -451,7 +454,11 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     decision: { cardId, answer: lastApplied?.answer ?? null, effective: cardApproved, pending },
   };
 
-  const wt = (await checkedOutAt(ctx.top, targetRef));
+  // 화면용 Git - 읽기 길은 셋(worktree list → status · for-each-ref)을 함께 띄워 여기서 함께 기다린다. 쓰기 길은 지금처럼 차례로.
+  const shown = readOnly
+    ? (await Promise.all([checkedOutAt(ctx.top, targetRef).then(async (p) => (p === null ? null : { path: p, clean: (await isClean(p)) })), branchesOf(ctx.top)]))
+    : null;
+  const wt = shown === null ? (await checkedOutAt(ctx.top, targetRef)) : null;
   const recentMerges = loadMergeObservations(ctx.store)
     .items.filter((m) => sameRepo(m.repo, ctx.repo))
     .sort((a, b) => (a.at < b.at ? 1 : -1))
@@ -502,8 +509,8 @@ export async function judgeGate(app: App, req: GateRequest): Promise<{ gate: Gat
     policy: pol.ok ? { source: pol.value.contract.source, fingerprint: policyFp } : null,
     requiredScopes,
     evidence,
-    checkedOut: wt === null ? null : { path: wt, clean: (await isClean(wt)) },
-    branches: (await branchesOf(ctx.top)),
+    checkedOut: shown !== null ? shown[0] : wt === null ? null : { path: wt, clean: (await isClean(wt)) },
+    branches: shown !== null ? shown[1] : (await branchesOf(ctx.top)),
     recentMerges,
   };
   // 화면용 Git을 기다리는 사이의 변경도 옛 PASS로 내보내지 않는다. 요청 사이에는 기억하지 않는다.

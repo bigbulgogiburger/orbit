@@ -4,7 +4,7 @@ import { recordCodexTrust } from "../brains/codex-trust.ts";
 import type { App } from "../core/app.ts";
 import { assertActive, runForApp } from "../core/drain.ts";
 import { audit } from "../core/audit.ts";
-import { one, tx } from "../core/db.ts";
+import { all, one, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { type HeadRef, admit, checkWrapperFor, externalHeadOf } from "../core/hooks.ts";
 import { loadMergeObservations } from "../merge/records.ts";
@@ -169,13 +169,29 @@ async function mergedIntoDefault(ctx: RepoContext, a: Assessment): Promise<boole
 
 type Issued = { kind: string; version: number; cardId: string; head: string; base: string };
 
+/**
+ * 카드 · 검사 기록 · 리뷰 알림에 달 프로젝트 번호(#433) - 이 저장소를 보이는 프로젝트가 하나로 확인될 때만. 모르면 번호 없이(화면은 모든 저장소 화면에서 다시 읽는다).
+ * 한 첫 커밋은 한 프로젝트에만 붙는다(project_repos 기본 키). 같은 폴더가 다른 첫 커밋으로 다른 프로젝트에도 붙어 있으면 그 화면도 이 폴더를 읽으니 모름으로 둔다.
+ * 알림의 덧붙임일 뿐이라 읽지 못해도 쓰기를 실패시키지 않는다(모름).
+ */
+function noticeProjectOf(app: App, ctx: RepoContext): string | undefined {
+  try {
+    const key = normalizePath(ctx.top);
+    const rows = all<{ project_id: string; root_commit: string; path: string }>(app.db, "SELECT project_id, root_commit, path FROM project_repos");
+    const ids = new Set(rows.filter((r) => r.root_commit === ctx.repo.rootCommit || normalizePath(r.path) === key).map((r) => r.project_id));
+    return ids.size === 1 ? [...ids][0] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function issueAssessed(app: App, actor: string, { ctx, a }: { ctx: RepoContext; a: Assessment }, renew: boolean, merged: boolean): Issued {
   if (!a.ok) throw new OrbitError("HOLD", `카드를 만들 수 없어요(${a.code}): ${a.message}`);
   if (merged) throw new OrbitError("CONFLICT", "이미 합친 변경이에요 - 새 카드를 낼 수 없어요"); // GUARD:orb187-merged-target
   const r = issueCard(ctx.store, { cardId: a.cardId, target: a.target, question: a.view.question, options: a.view.options.map((x) => x.answer), viewHash: a.hash, view: a.view, renew, now: app.now() });
   if (r.kind === "refused") throw new OrbitError("CONFLICT", `${r.code}: ${r.message}`);
   audit(app, actor, "card.issue", a.cardId, { version: r.version, kind: r.kind });
-  app.bus.emit("card", { id: a.cardId });
+  app.bus.emit("card", { id: a.cardId, projectId: noticeProjectOf(app, ctx) });
   return { kind: r.kind, version: r.version, cardId: a.cardId, head: ctx.headCommit, base: ctx.baseCommit };
 }
 
@@ -308,7 +324,7 @@ export async function checkNow(app: App, path: string, actor: string, o: { head?
   await runForApp(app, () => wrap?.prepare?.());
   const r = await runForApp(app, () => runCheck({ repoDir: ctx.top, home: app.home, env: app.env, app, head: o.head, base: o.base, now: app.now, wrap, admit: externalGate(app, actor, o.trustExternal ?? null, "web"), readContext: (c) => readContextOff(app, c) }));
   audit(app, actor, "check.run", path, { outcome: r.kind });
-  app.bus.emit("receipt", {});
+  app.bus.emit("receipt", { projectId: noticeProjectOf(app, ctx) });
   if (r.kind === "refused") return { outcome: "refused", code: r.code, message: `${r.code}: ${r.message}` };
   return { outcome: "receipt", status: r.status.state, receiptId: r.receipt.id };
 }
@@ -378,9 +394,10 @@ export async function reviewNow(
   actor: string,
   o: { agent?: string; head?: string; base?: string; onExecution?: ReviewOptions["onExecution"]; runId?: string } = {},
 ): Promise<{ outcome: string; state?: string; reviewId?: string; reviewStatus?: string; reviewReason?: string | null; message?: string; spend?: ReviewSpend | null; execution?: ReviewExecution }> {
-  const r = await runForApp(app, () => runReview({ repoDir: path, home: app.home, env: app.env, agent: o.agent, head: o.head, base: o.base, now: app.now, readContext: (c) => readContextOff(app, c), onExecution: o.onExecution, onCodexTrust: (notice) => recordCodexTrust(app, notice, o.runId) }));
+  let seen: RepoContext | undefined; // 알림의 프로젝트 번호에만 쓴다(#433) - 리뷰가 읽은 문맥 그대로
+  const r = await runForApp(app, () => runReview({ repoDir: path, home: app.home, env: app.env, agent: o.agent, head: o.head, base: o.base, now: app.now, readContext: async (c) => { const x = await readContextOff(app, c); if (x.ok) seen = x.ctx; return x; }, onExecution: o.onExecution, onCodexTrust: (notice) => recordCodexTrust(app, notice, o.runId) }));
   audit(app, actor, "review.run", path, { outcome: r.kind });
-  app.bus.emit("review", {});
+  app.bus.emit("review", { projectId: seen === undefined ? undefined : noticeProjectOf(app, seen) });
   if (r.kind === "refused") return { outcome: "refused", message: `${r.code}: ${r.message}` };
   return { outcome: "review", state: r.status.state, reviewId: r.review.id, reviewStatus: r.review.status, reviewReason: r.review.notRunReason, spend: r.spend, execution: r.execution };
 }

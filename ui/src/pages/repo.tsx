@@ -78,10 +78,11 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   // 머리의 파일 수 - null 은 읽는 중, "failed" 는 못 읽음(실패를 진행 중으로 보이지 않는다). 커밋 수는 서버가 주지 않아 쓰지 않는다.
   const [changeTotals, setChangeTotals] = useState<{ files: number; added: number; deleted: number } | "failed" | null>(null);
   const cardPath = rangeUrl(`${base}/card`, range);
-  const card = useApi<CardState>(cardPath);
+  // 카드 · 판정 · 출처는 이 프로젝트에 닿을 수 있는 알림에만 다시 읽는다(#433) - 다른 프로젝트의 실행 알림마다 읽으면 그동안 merge 버튼이 꺼진다.
+  const card = useApi<CardState>(cardPath, id);
   const cardView = card.data?.available ? card.data.view : undefined;
   const gateRange = cardView && repoRangeOf(cardView.head, cardView.base);
-  const gateRead = useApi<MergeGate>(gateRange?.head ? rangeUrl(target === "" ? `${base}/merge-gate` : `${base}/merge-gate?target=${enc(target)}`, gateRange) : null);
+  const gateRead = useApi<MergeGate>(gateRange?.head ? rangeUrl(target === "" ? `${base}/merge-gate` : `${base}/merge-gate?target=${enc(target)}`, gateRange) : null, id);
   const matchedGate = gateForCard(gateRead.data, cardView);
   const gate = {
     ...gateRead,
@@ -95,7 +96,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const targets = rawGate && { targetRef: rawGate.targetRef, branches: rawGate.branches, holdReasons };
   const merging = mergeRequest !== undefined && gate.error === null &&
     gate.data?.targetRef === mergeRequest.target && gate.data.gateHash === mergeRequest.gateHash;
-  const prov = useApi<Provenance>(rangeUrl(`${base}/provenance`, range));
+  const prov = useApi<Provenance>(rangeUrl(`${base}/provenance`, range), id);
   const err = proj.error ?? card.error;
   const session = useStore(sessionStore);
   const sessionChanged = useStore(sessionChangeStore) !== null;

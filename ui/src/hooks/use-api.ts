@@ -3,7 +3,7 @@
 // React 가 폼 입력 상태를 따로 들고 있으므로, 다시 읽어도 쓰던 글은 지워지지 않는다.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, get } from "@/lib/api";
-import { changeStore, sessionChangeStore } from "@/lib/store";
+import { attentionChange, changeStore, projectChange, sessionChangeStore } from "@/lib/store";
 
 /** refreshing: 보던 데이터를 둔 채 다시 읽는 중(ORB-208) - 처음 읽기(loading)와 따로. */
 // F5: reading 은 이 주소의 읽기가 아직 끝나지 않았다(오류 뒤 다시 읽는 중도), slow 는 그 읽기가 평소보다 오래 걸린다(배포 대상만), readAt 은 지금 보이는 data 를 읽은 시각.
@@ -128,8 +128,9 @@ const activityChange = {
   },
 };
 
-export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number; attemptAt?: number; recheck: () => void } {
-  const signal = path === "/api/activity" ? activityChange : changeStore;
+/** projectId: 그 프로젝트에 닿을 수 있는 알림 묶음에만 다시 읽는다(#433, 저장소 화면의 카드 · 판정 · 출처). 없으면 모든 변경에. */
+export function useApi<T>(path: string | null, projectId?: string): ApiState<T> & { readAt?: number; attemptAt?: number; recheck: () => void } {
+  const signal = projectId !== undefined ? projectChange(projectId) : path === "/api/activity" ? activityChange : path === "/api/attention" ? attentionChange : changeStore;
   const tick = useSyncExternalStore(signal.subscribe, signal.get, signal.get);
   const [result, setResult] = useState<{
     path: string | null; data: T | undefined; error: ApiError | Error | null; readOrder?: number; readAt?: number;

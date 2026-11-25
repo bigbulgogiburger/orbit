@@ -75,7 +75,8 @@ export function apiHarness(src = source, o: { doc?: boolean } = {}) {
     require(name: string) {
       if (name === "react") return react;
       if (name === "@/lib/api") return api;
-      if (name === "@/lib/store") return { changeStore: { get: () => tick }, sessionChangeStore: { get: () => changed.current }, useStore: () => tick };
+      // attentionChange(#433): 이 대역의 신호는 묶음 기록 없이 오른다 - 진짜 store 도 그때는 모름으로 보고 전체 번호를 그대로 쓴다(orb433-attention-quiet).
+      if (name === "@/lib/store") return { changeStore: { get: () => tick }, attentionChange: { get: () => tick }, sessionChangeStore: { get: () => changed.current }, useStore: () => tick };
       throw new Error(`Unexpected import: ${name}`);
     },
   });

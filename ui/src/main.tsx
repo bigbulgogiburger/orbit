@@ -34,28 +34,36 @@ function connect() {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let sessionCheck: ReturnType<typeof setTimeout> | undefined;
   let refreshAll = false;
+  // 이 묶음의 알림(주제 · 프로젝트 번호) - 저장소 화면이 다른 프로젝트의 알림에는 다시 읽지 않게(#433). 못 읽은 알림이 있으면 null(모름).
+  let notes: { topic: string; projectId: string | null }[] | null = [];
   es = new EventSource("/api/events");
   es.addEventListener("open", () => liveStore.set("on"));
   es.addEventListener("change", (event) => {
     let activityOnly = false;
+    let note: { topic: string; projectId: string | null } | null = null;
     try {
       const change: unknown = JSON.parse(event.data);
       if (typeof change === "object" && change !== null && "topic" in change) {
         activityOnly = change.topic === "activity";
+        const projectId = "projectId" in change && typeof change.projectId === "string" && change.projectId !== "" ? change.projectId : null;
+        if (typeof change.topic === "string") note = { topic: change.topic, projectId };
         if (change.topic === "run") {
           const id = "id" in change && typeof change.id === "string" ? change.id : null;
-          const projectId = "projectId" in change && typeof change.projectId === "string" && change.projectId !== "" ? change.projectId : null;
           runChangeStore.set({ id, projectId, order: nextReadOrder() });
         }
       }
     } catch { /* 형식을 못 읽어도 아래 공통 다시 읽기는 계속한다. */ }
     // 첫 알림부터 250ms 동안 모은다. 다른 주제가 섞이면 활동까지 한 번에 다시 읽는다.
     refreshAll ||= !activityOnly;
+    if (note === null) notes = null;
+    else notes?.push(note);
     timer ??= setTimeout(() => {
       timer = undefined;
       const all = refreshAll;
+      const batch = notes;
       refreshAll = false;
-      if (all) bumpChange();
+      notes = [];
+      if (all) bumpChange(batch);
       else bumpActivity();
     }, 250);
   });
