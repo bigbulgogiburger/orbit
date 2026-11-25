@@ -798,7 +798,7 @@ test("RF2 retesting the server with a new key discards the old fingerprint compa
   ui.paste(pasteLabel, "ssh -i /fixture/key.pem reader@fixture.invalid");
   ui.click("연결 시험하기");
   await ui.settle();
-  const field = "서버 관리자나 AWS 가 알려 준 지문";
+  const field = "서버 관리자나 AWS에서 받은 지문";
   ui.paste(field, a);
   const visible = () => ui.nodes.map(textOf).join(" ");
   assert.match(visible(), /붙여 넣은 값과 서버가 보낸 값이 같아요/);
@@ -963,7 +963,7 @@ test("FIN4 Jenkins completion distinguishes reserved-only jobs, jobs with rules,
     props.requestedStep = "3";
     ui.render();
     if (ruleCount) {
-      ui.change("매개변수 규칙 (JSON)", '{"NOTE":{"kind":"string","max":80}}');
+      ui.change("보낼 매개변수 규칙(JSON)", '{"NOTE":{"kind":"string","max":80}}');
       ui.change("앱 확인 파일", "orbit-deploy.json");
     }
     ui.click("배포 대상 저장");

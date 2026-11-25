@@ -134,7 +134,7 @@ export const roleName = (role: string): string => (Object.hasOwn(ROLE, role) ? R
 export const PERSON_ROLE: Record<string, string> = { owner: "전체 owner(전체 설정 관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
 /** 프로젝트 구성원 역할 - 전체 owner 와 헷갈리지 않게 '프로젝트 owner'(ORB-244). */
 export const MEMBER_ROLE: Record<string, string> = { owner: "프로젝트 owner(관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
-export const BRAIN_KIND: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", orbit: "API 직접", fake: "가짜(시험용)" };
+export const BRAIN_KIND: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", orbit: "API 직접", fake: "시험용 모델" }; // ORB-436: 서버 이름표(시험용 모델(실제 모델 아님))와 같은 말
 export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "사람이 시작", "skill-summary": "스킬 요약", review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 템플릿 만들기" };
 /** 배포 상태(ORB-255) - 색만으로 구분하지 않게 기호 + 글자. 서버 Deployment.status 전부. */
 export const DEPLOY_STATE: Record<string, StateMeta> = {
@@ -161,9 +161,22 @@ export const ANSWER: Record<string, string> = { approve: "승인", reject: "거�
 const OLD_APPROVAL_NOTICE_BODY = "Orbit 웹의 승인 카드에서 보고 답하세요. 답은 적용해야 확정돼요.";
 const PRE_ONE_ACT_NOTICE_BODY = "승인 카드에서 답한 뒤 「적용」을 눌러 주세요.";
 export const APPROVAL_NOTICE_BODY = "승인 카드에서 내용을 보고 정해 주세요.";
+/**
+ * 승인 카드 제목 - 저장된 제목(확인값 입력)은 그대로 두고 화면에서만 지금 말로(#436). 모르는 제목은 그대로.
+ * - 옛 무인 끄기 카드 '무인 로컬 실행을 끌까요?' → 종류 이름(이 PC 무인 실행 허용)과 같은 말
+ * - 공수 확정의 'N건(합계)': 적용할 때 승인한 사람의 기록은 빠져서 실제로 확정되는 수와 다를 수 있다. 틀릴 수 있는 수는 빼고 보인다
+ */
+const OLD_UNATTENDED_OFF_TITLE = /^(.+): 무인 로컬 실행을 끌까요\?$/;
+const TIME_CONFIRM_TITLE = /^(.+): (\d{4}-\d{2}) 공수 \d+건\([^()]*\)을 확정할까요\?$/;
+export function cardTitleText(title: string): string {
+  const off = OLD_UNATTENDED_OFF_TITLE.exec(title);
+  if (off) return `${off[1]}: 이 PC 무인 실행 허용을 끌까요?`;
+  const time = TIME_CONFIRM_TITLE.exec(title);
+  return time ? `${time[1]}: ${time[2]} 공수를 확정할까요?` : title;
+}
 export function noticeText(n: { kind: string; title: string; body: string }): { title: string; body: string } {
   if (n.kind !== "approval.new") return { title: n.title, body: n.body };
-  return { title: n.title.startsWith("결정 카드: ") ? `승인 카드: ${n.title.slice("결정 카드: ".length)}` : n.title, body: n.body === OLD_APPROVAL_NOTICE_BODY || n.body === PRE_ONE_ACT_NOTICE_BODY ? APPROVAL_NOTICE_BODY : n.body };
+  return { title: cardTitleText(n.title.startsWith("결정 카드: ") ? `승인 카드: ${n.title.slice("결정 카드: ".length)}` : n.title), body: n.body === OLD_APPROVAL_NOTICE_BODY || n.body === PRE_ONE_ACT_NOTICE_BODY ? APPROVAL_NOTICE_BODY : n.body };
 }
 export const recommendLine = (body: string): string => body.replace(/^권장: (.+)$/, (_, a: string) => `추천: ${Object.hasOwn(ANSWER, a) ? ANSWER[a] : a}`);
 /** 승인 카드 종류(registerApprovalKind 전부) - 모르는 값은 코드를 그대로 보이지 않는다. */

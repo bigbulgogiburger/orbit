@@ -94,6 +94,8 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
         const legacyOutcome = STORED_OUTCOME_SUFFIX.exec(line.text);
         const admission = r.outcome === "admission:ESTOP" && estop?.now === false ? undefined : /^admission:(\S+)$/.exec(r.outcome ?? "")?.[1];
         const inquiryCode = (line.reasonCode ?? line.code ?? admission ?? legacyOutcome?.[1])?.replace(/^admission:/, "");
+        // 성공한 줄의 코드(JENKINS_SUCCESS_APP_PENDING 등)는 문의할 원인이 아니라 기록용이다 - 문장 옆이 아니라 아래 작은 기록 줄로(#436)
+        const quietCode = r.status === "succeeded" && !line.reason;
         const text = legacyOutcome === null ? line.text : line.text.replace(STORED_OUTCOME_SUFFIX, "");
         const wrap = runHeadWraps(r);
         const kind = runKindLabel(r);
@@ -112,7 +114,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
                 <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={line.detail ?? (wrap ? undefined : text)}>
                   {summary}
                 </span>
-                {!line.reason && <CodeHint code={inquiryCode} />}
+                {!line.reason && !quietCode && <CodeHint code={inquiryCode} />}
               </span>
               </span>} badges={<span className="contents">
                 {marked && [...rowWarnings[i]!].map(([warning, roles]) => (
@@ -126,7 +128,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
                 {r.brain && <span>모델 {r.brain}</span>}
                 {commit && <span>커밋 <code className="font-mono text-xs">{commit}</code></span>}
                 {r.usage && <span className="tnum">토큰 입력 {num(r.usage.in)} · 출력 {num(r.usage.out)}</span>}
-                <span className="tnum">{cost}</span><IdChip id={r.id} max="6rem" className="min-h-6" />
+                <span className="tnum">{cost}</span><IdChip id={r.id} max="6rem" className="min-h-6" />{quietCode && <CodeHint code={inquiryCode} title="결과 코드 - 문의할 때 알려 주세요" />}
               </span>} className={live ? "run-live-row" : undefined} time={<When iso={r.startedAt} className="text-xs" />}
               action={change ? <Button size="sm" variant="ghost" asChild><a href={change}>바뀐 내용 보기</a></Button> : r.workItemId ? <Button size="sm" variant="ghost" asChild><a href={`#/work/${enc(r.workItemId)}`}>이슈 보기</a></Button> : undefined} />
               {/* 이유와 다음 길은 줄 글과 같은 안쪽 여백에 둔다(줄 왼쪽 끝에 붙지 않게). 둘 다 없으면 이 칸도 없다 */}

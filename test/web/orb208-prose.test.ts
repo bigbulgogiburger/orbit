@@ -149,3 +149,22 @@ test("ORB-325 11 인라인 코드(`확인 필요`)는 code 요소로 - 백틱 �
   assert.deepEqual(inlineParts("**필수 `name` 값**"), [{ text: "필수 ", bold: true }, { text: "name", bold: true, code: true }, { text: " 값", bold: true }]);
   assert.equal(text(render("**필수 `name` 값**")).includes("*"), false);
 });
+
+// #436 · 리뷰 D5-2: 화면이 본문 글을 바꿔 보이면 서버 원문을 「카드 원문 보기」 접힘으로 같이 보인다(확인값은 원문에 묶여 있다). 줄을 표로 옮기기만 한 카드는 접힘이 없다.
+test("#436 바꿔 보인 승인 카드에는 원문 접힘이 있고 원문 글자는 그대로예요", () => {
+  const raw = (all: VNode[]) => all.find((n) => n.type === "details" && n.props["data-testid"] === "card-raw");
+  const start = "이슈: 점검\n담당 에이전트: 모델\n저장소: shop · 기본 브랜치 main 의 커밋 0123456789ab 에서 시작\n출처: 직접 입력\n\n본문";
+  const started = cardBody({ kind: "delegate-start", body: start });
+  assert.deepEqual(cardText.approvalBodyView("delegate-start", start).rows[2], ["저장소", "shop · 기본 branch main의 커밋 0123456789ab에서 시작"]);
+  const fold = raw(started.all);
+  assert.ok(fold, "바꿔 보인 착수 카드에 원문 접힘이 없다");
+  assert.equal(text(nodes(fold).find((n) => n.type === "summary")), "카드 원문 보기");
+  assert.equal(text(nodes(fold).find((n) => n.type === "pre")), start);
+  const time = "shop 의 2026-10 미확정 공수 2건(합계 1시간 30분)을 확정할까요?";
+  const confirm = cardBody({ kind: "time-confirm", body: time });
+  assert.ok(confirm.all.some((n) => text(n) === "shop의 2026-10 미확정 공수 2건(합계 1시간 30분)이 이 카드에 들어 있어요."));
+  assert.equal(text(nodes(raw(confirm.all)).find((n) => n.type === "pre")), time);
+  // 바꾼 글이 없는 카드(표로 옮기기만 · 그대로)는 접힘이 없다
+  assert.equal(raw(cardBody({ kind: "observe-action", body: "호스트: H\n서버 지문: F\n정확한 명령: C\n이유(자료): 점검" }).all), undefined);
+  assert.equal(raw(cardBody({ body: "## 넓어지는 범위\n- 읽기" }).all), undefined);
+});

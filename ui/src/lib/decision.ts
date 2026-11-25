@@ -397,10 +397,10 @@ export function approvalApplyText(a: ApprovalLike): { title: string; text: strin
     const allow = a.payload?.allow !== false;
     return allow
       ? {
-          title: "무인 로컬 실행을 켤까요?",
-          text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 켜져요 - 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령(저장소 코드)을 내 권한으로 돌리고 모델에게 일을 위임해요. ${tail}`,
+          title: "이 PC 무인 실행을 허용할까요?",
+          text: `${who} 적용하면 이 프로젝트에서 이 PC 무인 실행이 켜져요 - 담당 에이전트가 사람 없이 이 PC 에서 저장소의 검사 명령(저장소 코드)을 내 권한으로 돌리고 모델에게 일을 위임해요. ${tail}`,
         }
-      : { title: "무인 로컬 실행을 끌까요?", text: `${who} 적용하면 이 프로젝트의 무인 로컬 실행이 꺼져요 - 코드 실행은 사람이 누를 때만 해요. ${tail}` };
+      : { title: "이 PC 무인 실행 허용을 끌까요?", text: `${who} 적용하면 이 프로젝트의 이 PC 무인 실행이 꺼져요 - 코드 실행은 사람이 누를 때만 해요. ${tail}` };
   }
   return { title: asked, text: `${who} 적용하면 '${a.title}' 결정의 효력이 지금 생겨요. ${tail}` };
 }

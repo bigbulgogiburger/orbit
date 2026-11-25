@@ -12,7 +12,7 @@ import { useApi, type ApiState } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, del, enc, post } from "@/lib/api";
 import { DEPLOY_PAGE, deploymentView, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, failureHelp, SSH_TUNNEL_LABEL, transportText } from "@/lib/deploy-text";
-import { APP_CHECK_UNSET, ARTIFACT_DETAILS, ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, TOKEN_HOW, checkLines, checksOf, DEPLOY_FORM_ID, deployFormHref, deploySettingsHref, deployTargetEditorId, looksLikeJenkinsToken, matchesJenkinsToken, openDeployForm, pickTarget, someParameterValue, targetOffConfirm, type DeployTargetList } from "@/lib/deploy-guide";
+import { APP_CHECK_UNSET, ARTIFACT_DETAILS, ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, checkLines, checksOf, DEPLOY_FORM_ID, deployFormHref, deploySettingsHref, deployTargetEditorId, looksLikeJenkinsToken, matchesJenkinsToken, openDeployForm, pickTarget, someParameterValue, targetOffConfirm, type DeployTargetList } from "@/lib/deploy-guide";
 import { DEPLOY_OWNER_REASON, deployWizardHref } from "@/lib/deploy-wizard";
 import { PARAM_RULES_EXAMPLE, PARAM_RULES_HELP } from "@/lib/deploy-rules-help";
 export { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "@/lib/deploy-guide";
@@ -58,10 +58,9 @@ export function JenkinsGuide() {
  const [copied,setCopied]=useState("");
  return <details className="min-w-0 rounded-md border bg-muted/30 p-3 text-sm"><summary className="cursor-pointer font-medium">Jenkins 준비하기 - 처음 연결하면 먼저 읽어 주세요</summary>
   <div className="mt-2 space-y-3">
-   <div><p className="font-medium">job 에 필요한 것</p><ul className="list-disc space-y-1 pl-5">{JENKINS_NEEDS.map(x=><li key={x}>{x}</li>)}</ul></div>
-   <p>{TOKEN_HOW}</p>
-   <div><p className="font-medium">Freestyle job 이면</p><ol className="list-decimal space-y-1 pl-5">{FREESTYLE_STEPS.map(x=><li key={x}>{x}</li>)}</ol></div>
-   <div><div className="flex items-center gap-2"><p className="font-medium">Pipeline job 이면 - 스크립트 예시</p><Button type="button" size="xs" variant="outline" onClick={()=>{navigator.clipboard?.writeText(JENKINSFILE_EXAMPLE).then(()=>setCopied("복사했어요"),()=>setCopied("복사하지 못했어요 - 직접 골라 복사해 주세요"));}}>복사</Button>{copied&&<span role="status" className="text-xs text-muted-foreground">{copied}</span>}</div>
+   <div><p className="font-medium">job에 필요한 것</p><ul className="list-disc space-y-1 pl-5">{JENKINS_NEEDS.map(x=><li key={x}>{x}</li>)}</ul></div>
+   <div><p className="font-medium">Freestyle job이면</p><ol className="list-decimal space-y-1 pl-5">{FREESTYLE_STEPS.map(x=><li key={x}>{x}</li>)}</ol></div>
+   <div><div className="flex items-center gap-2"><p className="font-medium">Pipeline job이면 - 스크립트 예시</p><Button type="button" size="xs" variant="outline" onClick={()=>{navigator.clipboard?.writeText(JENKINSFILE_EXAMPLE).then(()=>setCopied("복사했어요"),()=>setCopied("복사하지 못했어요 - 직접 골라 복사해 주세요"));}}>복사</Button>{copied&&<span role="status" className="text-xs text-muted-foreground">{copied}</span>}</div>
     <pre className="mt-1 max-h-72 overflow-auto rounded-md border bg-background p-2 text-xs">{JENKINSFILE_EXAMPLE}</pre>
     <p className="mt-1 text-xs text-muted-foreground">{PIPELINE_FIRST_RUN}</p></div>
   </div></details>;

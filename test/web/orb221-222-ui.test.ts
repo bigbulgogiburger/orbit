@@ -99,7 +99,11 @@ test("FIN4 Jenkins setup shows the shared rule help and a valid, scrollable JSON
 
 test("FIN4 Jenkins setup points to the token field above and names repository credentials", () => {
   assert.match(wizard, /credentialField\("token", "API 토큰"[\s\S]*?<JenkinsGuide \/>/);
-  assert.match(TOKEN_HOW, /위 「API 토큰」 칸에 넣어 주세요\. 토큰은 시크릿 저장소에만 둬요\./);
+  assert.match(TOKEN_HOW, /위 「API 토큰」 칸에 넣어 주세요\./);
+  // #436: 토큰 만드는 길은 로그인 단계의 안내 띠 한 곳에서만 - 준비 안내 접힘(JenkinsGuide)에서 또 말하지 않는다
+  assert.equal((wizard.match(/\{TOKEN_HOW\}/g) ?? []).length, 1);
+  assert.doesNotMatch(src, /TOKEN_HOW|Add new Token/);
+  assert.doesNotMatch(wizard.replace("{TOKEN_HOW}", ""), /Add new Token/);
   const [repository] = checkLines([{ id: "repository-access", status: "unknown", required: false }]);
   assert.match(repository?.fix ?? "", /저장소 자격 증명\(Credentials\)/);
 });
@@ -112,7 +116,9 @@ test("FIN4 Jenkins guide can shrink inside the wizard while its Pipeline code sc
 test("FIN4 the checklist gives skipped app checks their own label and muted badge", () => {
   const [off, unknown] = checkLines([{ id: "artifact", status: "off", required: false }, { id: "artifact", status: "unknown", required: false }]);
   assert.equal(APP_CHECK_UNSET, "앱 확인 안 함(선택)");
-  assert.deepEqual(off, { id: "artifact", label: APP_CHECK_UNSET, state: "안 씀", tone: "muted", fix: null, required: false });
+  // #436: 표지가 '안 씀'을 말하니 이름은 칸 이름만 - 「○ 안 씀 · 앱 확인 안 함(선택)」처럼 같은 말을 두 번 하지 않는다
+  assert.deepEqual(off, { id: "artifact", label: "앱 확인 파일(선택)", state: "안 씀", tone: "muted", fix: null, required: false });
+  assert.doesNotMatch(off!.label, /안 함|안 씀/);
   assert.match(unknown!.state, /^여기서 못 봄/);
   assert.ok(unknown!.fix);
   assert.match(src, /\{c\.label\}\{c\.required\|\|c\.tone==="muted"\?"":" \(추천\)"\}/);

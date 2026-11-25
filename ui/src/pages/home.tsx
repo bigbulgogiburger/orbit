@@ -20,9 +20,9 @@ import { post } from "@/lib/api";
 import { localizeTimes } from "@/lib/format";
 import { setupDone, showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref, parseHash, withQuery } from "@/lib/route";
-import { ATTENTION, noticeText, recommendLine, SEVERITY, STATE, type StateMeta, type ToneName } from "@/lib/labels";
+import { ATTENTION, cardTitleText, noticeText, recommendLine, SEVERITY, STATE, type StateMeta, type ToneName } from "@/lib/labels";
 import { staleTextKnown } from "@/lib/decision";
-import { appendRunReason, candidateText, codeIn, hideCodes, isCode, runBadge, runKindLabel, runLine, runNewsTitle, storedReasonText } from "@/lib/run-text";
+import { appendRunReason, candidateText, codeIn, hideCodes, isCode, runBadge, runKindLabel, runLine, runNewsTitle, statusOnlyText, storedReasonText } from "@/lib/run-text";
 import { holdText } from "@/pages/org";
 import { type EstopCtx, josa, liftSteps, nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
@@ -82,7 +82,7 @@ function authorFor(dir: Directory, projectId: string | null, href: string | null
 
 /** 경보 카드 제목 - run 경보는 'run delegate' 대신 종류 이름(맡기기·배포·관측 읽기…). */
 function attentionTitle(i: AttentionItem): string {
-  if (!i.run) return i.title;
+  if (!i.run) return cardTitleText(i.title); // 승인 카드 제목은 목록 · 상세와 같은 글로(ORB-436)
   return `${runKindLabel(i.run)} 실행${i.run.brain ? ` · ${i.run.brain}` : ""}`;
 }
 
@@ -97,7 +97,8 @@ function attentionHoldCodes(i: AttentionItem): string[] | null {
 function attentionBody(i: AttentionItem, line = i.run ? runLine(i.run) : undefined): string {
   // 예산 미설정 경보(#/budget)는 서버 글이 이미 이유 + 할 일이다
   if (i.run && line && i.href !== "#/budget") {
-    return appendRunReason(`${i.run.status === "failed" ? "실패" : "보류"}: ${line.text}`, line.reason);
+    // 줄 글이 상태 한마디뿐이면 앞머리를 붙이지 않는다 - 「실패: 실패했어요」(#436)
+    return appendRunReason(statusOnlyText(line.text) ? line.text : `${i.run.status === "failed" ? "실패" : "보류"}: ${line.text}`, line.reason);
   }
   if (i.code !== undefined) {
     const t = staleTextKnown(i.code);
@@ -188,8 +189,17 @@ function attentionFeedItem(i: AttentionItem, idx: number, dir: Directory, estop?
     notificationId: i.notificationId,
     detail: line?.detail,
     code,
-    steps: stepsOf(code, i.projectId, href, estop),
+    steps: withObserveStep(stepsOf(code, i.projectId, href, estop), i.run, href),
   };
+}
+
+/**
+ * 서버를 읽지 못한 모니터링 실행(읽기 · 연결 확인) - 풀러 가는 곳은 모니터링의 서버 목록이다(#436: 「에이전트 보기」뿐이었다).
+ * 그 목록이 서버마다 이유와 「이어서 붙이기」 등 다음 행동을 보인다. ?source= 는 명령 템플릿 화면이라 쓰지 않는다.
+ */
+function withObserveStep(steps: NextStep[], run: AttentionItem["run"], href: string | null): NextStep[] {
+  if (run?.refs.observe !== true || typeof run.refs.sourceId !== "string" || (run.status !== "failed" && run.status !== "held")) return steps;
+  return href === "#/observe" || steps.some((x) => x.href === "#/observe") ? steps : [...steps, { text: "모니터링에서 서버 확인하기", href: "#/observe" }];
 }
 
 function feedNotice(n: Notification): { title: string; body: string; href?: string } {
@@ -277,7 +287,7 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
       author: agent ? { kind: "agent", agent } : { kind: "system" },
       projectId: r.projectId,
       title: runNewsTitle(what, r.status),
-      body: appendRunReason(line.text, line.reason),
+      body: statusOnlyText(line.text) ? (line.reason ?? "") : appendRunReason(line.text, line.reason),
       href: r.agentId ? `#/agents/${encodeURIComponent(r.agentId)}` : "#/runs",
       run: r,
       runState,

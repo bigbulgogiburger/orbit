@@ -140,6 +140,8 @@ export type Approval = {
   payload?: Record<string, unknown>;
   status: "open" | "answered" | "applied" | "expired" | "superseded";
   answer: string | null;
+  /** 답한 사람 id - 서버가 카드를 그대로 펼쳐 싣는다. 공수 확인 창이 실제로 확정되는 수를 셀 때만 쓴다(#436) */
+  answeredBy?: string | null;
   answeredByName: string | null;
   identityVerified: boolean | null;
   channel: string | null;

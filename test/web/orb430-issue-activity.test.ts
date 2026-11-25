@@ -39,8 +39,8 @@ const { render } = harness();
 test("strip renders the real state, explanation, and stop emphasis for active, quiet, long-quiet, busy and unknown", () => {
   const cases = [
     { data: run(), connected: true, state: "active", strong: "모델이 변경을 만들고 있어요.", reason: /마지막 움직임 8초 전/, motion: true },
-    { data: run({ lastProgressAt: at(-30) }), connected: true, state: "quiet", strong: "모델이 변경을 만들고 있어요.", reason: /30초째 새 움직임이 없어요/, motion: false },
-    { data: run({ lastProgressAt: at(-120) }), connected: true, state: "long-quiet", strong: "2분 넘게 새 움직임이 없어요.", reason: /실행은 아직 끝나지 않았어요/, motion: false },
+    { data: run({ lastProgressAt: at(-30) }), connected: true, state: "quiet", strong: "모델이 변경을 만들고 있어요.", reason: /조용할 수 있어요/, motion: false },
+    { data: run({ lastProgressAt: at(-120) }), connected: true, state: "long-quiet", strong: "모델이 변경을 만들고 있어요.", reason: /더 기다리거나, 멈추고 다시 위임할 수 있어요/, motion: false },
     { data: run({ stage: "check", lastProgressAt: at(-120) }), connected: true, state: "busy", strong: "에이전트가 만든 변경을 검사하고 있어요.", reason: /PC 에서 돌리는 단계/, motion: false },
     { data: run({ stage: "card" }), connected: true, state: "busy", strong: "결정 카드를 준비하고 있어요.", reason: /PC 에서 돌리는 단계/, motion: false },
     { data: run({ stage: "check", lastProgressAt: null }), connected: true, state: "unknown", strong: "지금 상태를 확인하지 못했어요.", reason: /마지막 신호 시각을 못 읽었어요/, motion: false },
@@ -59,6 +59,14 @@ test("strip renders the real state, explanation, and stop emphasis for active, q
     assert.match(strip, new RegExp(`<button[^>]*data-variant="${state === "long-quiet" ? "default" : "outline"}"[^>]*>[\\s\\S]*?멈추기</button>`));
     const stream = render("ActivityStream", { run: data, connected });
     assert.match(stream, new RegExp(`data-live="${state}"`));
+    // #436: 조용하다는 말은 머리 띠에 한 번 - 띠 문장 · 줄기의 '지금' 줄은 단계와 할 일 · 단계 시간만 말한다
+    if (state === "quiet" || state === "long-quiet") {
+      // 화면 읽기용 글(sr-only)은 aria-hidden 으로 숨긴 보이는 시각 글의 짝이라 세지 않는다 - 눈에 보이는 글만 센다
+      const page = (strip + stream).replace(/<span class="sr-only">[^<]*<\/span>/g, " ").replace(/<[^>]+>/g, " ");
+      assert.equal((page.match(/째 조용해요|새 움직임이 없어요|넘게 새 움직임|아직 실행 중|끝나지 않았어요/g) ?? []).length, 2, page);
+      assert.match(page, /조용해요[\s\S]*아직 실행 중 · 모델 단계/);
+      assert.match(stream.replace(/<[^>]+>/g, " "), /지금\s+\S*\s*모델 단계 \d+분째/);
+    }
     assert.match(stream, new RegExp(`class="ag-node" data-dot="${state === "long-quiet" ? "warn-diamond" : state}"`));
   }
 });

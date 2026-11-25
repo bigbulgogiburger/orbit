@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import { IdChip, KV, Prose } from "@/components/common";
 import { Markdown } from "@/components/markdown";
-import { approvalBodyView, bodyHashParts } from "@/lib/card-text";
+import { approvalBodyView, bodyHashParts, bodyRewritten } from "@/lib/card-text";
 import { localizeTimes } from "@/lib/format";
 import type { Approval } from "@/lib/types";
 
@@ -52,6 +52,11 @@ export function CardBody({ a }: { a: Approval }) {
       {technicalRows}
       {files}
       {previewAt >= 0 && <Markdown text={view.rest.slice(previewAt)} />}
+    </details>}
+    {bodyRewritten(a.body, view) && <details className="min-w-0 space-y-2 rounded-lg border p-3" data-testid="card-raw">
+      <summary className="min-h-6 cursor-pointer text-sm font-medium">카드 원문 보기</summary>
+      <p className="text-xs text-muted-foreground">위 글은 읽기 쉽게 바꿔 보인 것이에요. 카드의 확인값은 이 원문에 묶여 있어요.</p>
+      <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words text-xs">{a.body}</pre>
     </details>}
   </div>;
 }

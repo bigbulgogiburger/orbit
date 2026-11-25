@@ -113,6 +113,38 @@ const TIME_BODY_LINES: Record<string, string> = {
     "내 공수는 내가 확정할 수 없어요. 승인하면 다른 사람의 기록만 확정돼요. 내 기록은 다른 승인자가 다음 카드에서 확정해요.",
 };
 
+/**
+ * 공수 카드 본문 첫 줄 '… 미확정 공수 N건(합계 …)을 확정할까요?' - 승인한 사람의 기록은 빠져서 N건이 다 확정되지 않을 수 있다(#436).
+ * 카드에 든 수로만 말한다. 몇 건이 확정되는지는 확인 창이 답한 사람으로 센다(timeConfirmCount).
+ */
+function timeBodyHead(line: string): string {
+  const m = /^(.+) 의 (\d{4}-\d{2}) 미확정 공수 (\d+)건\(합계 ([^()]*)\)을 확정할까요\?$/.exec(line);
+  return m ? `${m[1]}의 ${m[2]} 미확정 공수 ${m[3]}건(합계 ${m[4]})이 이 카드에 들어 있어요.` : line;
+}
+
+/**
+ * 공수 카드를 이 사람이 승인해 적용하면 실제로 확정되는 수(#436) - 서버 apply 와 같은 규칙: 답한 사람의 기록은 빼고 나머지만.
+ * payload.entries 를 못 읽거나 답한 사람을 모르면 null(수를 지어내지 않는다).
+ */
+export function timeConfirmCount(payload: Record<string, unknown> | null | undefined, answerer: string | null | undefined): { total: number; own: number; count: number; minutes: number } | null {
+  const entries = payload?.entries;
+  if (!answerer || !Array.isArray(entries) || entries.length === 0) return null;
+  const rows = entries.map((e: unknown) => (typeof e === "object" && e !== null ? e as { personId?: unknown; minutes?: unknown } : {} as { personId?: unknown; minutes?: unknown }));
+  if (!rows.every((e) => typeof e.personId === "string" && typeof e.minutes === "number" && Number.isFinite(e.minutes) && e.minutes >= 0)) return null;
+  const kept = rows.filter((e) => e.personId !== answerer);
+  return { total: rows.length, own: rows.length - kept.length, count: kept.length, minutes: kept.reduce((sum: number, e) => sum + (e.minutes as number), 0) };
+}
+/** 서버 fmtMinutes(src/sism/time.ts)와 같은 꼴 - '1시간 30분' · '45분'. */
+const minutesText = (m: number): string => (m >= 60 ? `${Math.floor(m / 60)}시간${m % 60 ? ` ${m % 60}분` : ""}` : `${m}분`);
+/** 공수 확인 창 앞머리 - 실제로 확정되는 수. 모르면 빈 글(수를 말하지 않는다). */
+export function timeConfirmText(payload: Record<string, unknown> | null | undefined, answerer: string | null | undefined): string {
+  const n = timeConfirmCount(payload, answerer);
+  if (n === null) return "";
+  if (n.count === 0) return "이 카드의 기록은 모두 답한 사람의 것이라 확정되는 기록이 없어요. ";
+  return n.own === 0 ? `이 카드의 기록 ${n.count}건(${minutesText(n.minutes)})을 확정해요. `
+    : `답한 사람의 기록 ${n.own}건은 빼고 ${n.count}건(${minutesText(n.minutes)})을 확정해요. `;
+}
+
 function budgetBodyCheck(line: string): string {
   const check = /^적용 직전에 다시 봐요: 정책이 그 사이 바뀌지 않았는지 · 새 한도가 지금 사용량보다 큰지 · 정산 안 된 run 이 없는지( · 가격 모르는 사용량이 없는지| · 사용량을 모르는 run 이 없는지)?\. 하나라도 아니면 카드는 만료돼요\.$/.exec(line);
   if (!check) return line;
@@ -153,11 +185,21 @@ export function applyResultText(kind: string | undefined, text: string): string 
 const FILE_HEADERS = ["── 파일 목록 ──", "── 모든 파일 · 경로 | 바이트 | sha256 앞 12자 ──"];
 
 /** 카드 본문에서 형식을 확인한 값만 꺼낸다. 이전 형식은 본문 전체를 돌려준다. */
+/**
+ * 화면이 본문 글을 바꿔 보였는가(#436 · 리뷰 D5-2) - 줄을 표(rows)로 옮기기만 한 것은 바꾼 것이 아니다.
+ * 바꿨으면 승인 카드 화면이 「카드 원문 보기」 접힘으로 서버 원문을 같이 보인다(확인값은 원문에 묶여 있다).
+ */
+export function bodyRewritten(body: string, view: ApprovalBodyView): boolean {
+  if (view.files !== undefined) return true;
+  const shown = [...view.rows.map(([key, value]) => `${key}: ${value}`), ...(view.rest === "" ? [] : [view.rest])].join("\n");
+  return shown !== body;
+}
+
 export function approvalBodyView(kind: string, body: string, payload?: Record<string, unknown> | null): ApprovalBodyView {
   const fallback = { rows: [], rest: body };
   if (kind === "deploy") return cardBodyView(body, payload);
   const lines = body.split("\n");
-  if (kind === "time-confirm") return { rows: [], rest: lines.map((line, i) => i === 1 || i === 2 ? lineCopy(TIME_BODY_LINES, line) : line).join("\n") };
+  if (kind === "time-confirm") return { rows: [], rest: lines.map((line, i) => i === 0 ? timeBodyHead(line) : i === 1 || i === 2 ? lineCopy(TIME_BODY_LINES, line) : line).join("\n") };
   if (kind === "budget-raise") {
     const used = /^지금 사용 (.+) \/ 한도 (.+) - 새 위임이 멈춰 있어요\.$/.exec(lines[0] ?? "");
     const next = /^'한도 올리고 재개'를 적용하면 이 예산의 한도를 올리고\(새 한도: ([^)]+)\)/.exec(lines[1] ?? "");
@@ -199,7 +241,7 @@ export function approvalBodyView(kind: string, body: string, payload?: Record<st
     const index = matches[0]!;
     const raw = header[index]!.slice(prefix.length);
     const value = kind === "delegate-start" && key === "저장소"
-      ? raw.replace(/^(.+ · )기본 브랜치 (\S+ 의 커밋 [a-f0-9]{12} 에서 시작)$/, "$1기본 branch $2") : raw;
+      ? raw.replace(/^(.+ · )기본 브랜치 (\S+) 의 커밋 ([a-f0-9]{12}) 에서 시작$/, "$1기본 branch $2의 커밋 $3에서 시작") : raw; // ORB-436: 아래 줄('기본 branch가')과 같은 띄어쓰기
     if (value.trim() === "") return fallback;
     const runSummary = kind === "skill-activate" && key === "출처" ? /^run (run-[A-Za-z0-9-]{1,80}) 의 요약\(모델이 쓴 글 - 자료일 뿐\)$/.exec(value) : null;
     rows.push([key, runSummary ? `실행 ${runSummary[1]}의 요약이에요. 모델이 쓴 참고 자료예요.` : value]);
