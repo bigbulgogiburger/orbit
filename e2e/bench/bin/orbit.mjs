@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 측정용 CLI 래퍼 — node bin/orbit.mjs <홈> <orbit 명령…>
+// 측정용 CLI 래퍼 - node bin/orbit.mjs <홈> <orbit 명령…>
 // 그 홈의 ORBIT_HOME·빌드·모드를 강제한다. 로그인 링크는 가린다. 표준 입력은 그대로 넘긴다.
 import { spawnSync } from "node:child_process";
 import { BUILDS, envFor, getHome, maskLinks } from "./lib.mjs";

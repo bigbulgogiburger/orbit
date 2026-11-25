@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 측정자 기록 감사 — node bin/audit-lanes.mjs <워크플로 기록 폴더> <회차 폴더>
+// 측정자 기록 감사 - node bin/audit-lanes.mjs <워크플로 기록 폴더> <회차 폴더>
 // (1) 측정자 대화 기록에서 금지된 일(제품 저장소 읽기·CLI·curl·git)을 찾고 (2) 드라이버 기록에서 eval·api 사용을 찾는다.
 import { config } from "./lib.mjs";
 import { maskText, redact } from "./redact.mjs";

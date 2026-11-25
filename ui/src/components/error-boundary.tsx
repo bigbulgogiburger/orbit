@@ -1,4 +1,4 @@
-// 그리다 터진 오류가 화면 전체를 지우지 않게 — 그 칸만 오류 카드로 바꾼다(React 오류 경계는 클래스로만 만든다).
+// 그리다 터진 오류가 화면 전체를 지우지 않게 - 그 칸만 오류 카드로 바꾼다(React 오류 경계는 클래스로만 만든다).
 import { Component, type ReactNode } from "react";
 import { ErrorState } from "@/components/common";
 

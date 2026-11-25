@@ -1,9 +1,9 @@
-// 도장 규칙 — 초록 승격 금지 9종 + 게이트 이유. 순수 함수.
+// 도장 규칙 - 초록 승격 금지 9종 + 게이트 이유. 순수 함수.
 // 판정 기본값은 "HOLD" 이고, 모든 조건이 명시적으로 참일 때만 "PASS" 다. "unknown" 은 늘 걸린 것으로 친다.
 import { freshnessOf, sameRepo } from "./freshness.ts";
 import type { CheckReceipt, Current, DecisionEvent, DecisionTarget, HoldReason, MergeGateInput, Verdict } from "./types.ts";
 
-// 이유 출력 순서(결정적) — types.ts 의 HoldReason 순서.
+// 이유 출력 순서(결정적) - types.ts 의 HoldReason 순서.
 const REASON_ORDER: readonly HoldReason[] = [
   "NO_EVIDENCE",
   "OTHER_TREE",
@@ -102,7 +102,7 @@ export function judgeMergeGate(input: MergeGateInput): Verdict {
 
   if (input.expectedTargetOid !== current.baseCommit) found.add("TARGET_MOVED");
   if (!sameRepo(change.repo, current.repo)) found.add("STALE");
-  // 머지할 변경과 판정에 쓴 현재 값이 같은 head·patch-id 여야 한다 — 다른 변경의 기록으로 도장을 찍지 않는다.
+  // 머지할 변경과 판정에 쓴 현재 값이 같은 head·patch-id 여야 한다 - 다른 변경의 기록으로 도장을 찍지 않는다.
   if (
     change.head.tree !== current.headTree ||
     change.head.commits[change.head.commits.length - 1] !== current.headCommits[current.headCommits.length - 1] ||
@@ -117,7 +117,7 @@ export function judgeMergeGate(input: MergeGateInput): Verdict {
   const humans = input.humanReviews.filter((x) => x.changeId === change.id);
 
   // ── 승인: fresh 한 사람 approve 또는 fresh 한 answer-received(발급된 최신 카드 버전, 만료 안 됨) ──
-  // 카드 최신 버전은 발급 이벤트로만 정한다 — 답이 스스로 버전을 올릴 수 없다.
+  // 카드 최신 버전은 발급 이벤트로만 정한다 - 답이 스스로 버전을 올릴 수 없다.
   const latestCard = new Map<string, number>();
   const issued = new Map<string, DecisionTarget>();
   const expired = new Set<string>();
@@ -208,7 +208,7 @@ export function judgeMergeGate(input: MergeGateInput): Verdict {
     // 가장 가까운(이유가 가장 적은) 기록의 이유를 보여 준다.
     const closest = candidates.reduce((a, b) => (b.reasons.size < a.reasons.size ? b : a));
     for (const r of closest.reasons) found.add(r);
-    // 승인은 살아 있는데 합친 결과 tree 가 달라졌다 — 승인 만료가 아니라 재검사 필요(결정 5).
+    // 승인은 살아 있는데 합친 결과 tree 가 달라졌다 - 승인 만료가 아니라 재검사 필요(결정 5).
     if (closest.receipt.subject.tree !== current.resultTree && hasApproval) found.add("RECHECK_REQUIRED");
   }
 

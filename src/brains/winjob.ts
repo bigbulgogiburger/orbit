@@ -1,13 +1,13 @@
-// Windows 작업 개체(Job Object) — 두뇌와 그 자손을 한 상자에 묶어 두고, 끝날 때 "상자 안에 살아 있는 프로세스 0개"를 운영체제 숫자로 확인한다.
-// 상자 안 프로세스가 만드는 자식은 자동으로 같은 상자에 든다(빠져나가기 허용 플래그를 주지 않는다) — 중간 부모가 먼저 죽어도 손주를 놓치지 않는다.
+// Windows 작업 개체(Job Object) - 두뇌와 그 자손을 한 상자에 묶어 두고, 끝날 때 "상자 안에 살아 있는 프로세스 0개"를 운영체제 숫자로 확인한다.
+// 상자 안 프로세스가 만드는 자식은 자동으로 같은 상자에 든다(빠져나가기 허용 플래그를 주지 않는다) - 중간 부모가 먼저 죽어도 손주를 놓치지 않는다.
 // node 에는 작업 개체 API 가 없어서 PowerShell 보조 프로세스(Add-Type C#)가 핸들을 쥔다. 보조가 죽거나 stdin 이 닫히면 핸들이 닫혀
-// 상자 안 프로세스가 모두 끝난다(KILL_ON_JOB_CLOSE) — 데몬이 죽어도 고아 두뇌가 남지 않는다.
+// 상자 안 프로세스가 모두 끝난다(KILL_ON_JOB_CLOSE) - 데몬이 죽어도 고아 두뇌가 남지 않는다.
 // 보조 하나가 상자 여러 개를 쥔다(ORB-48): 보조를 띄울 때마다 하는 C# 컴파일이 PC 전체에서 줄을 서서(12개 동시면 마지막이 15초+)
 // 실행마다 보조를 띄우면 몰릴 때 준비 시간을 넘겨 멈춤을 확인하지 못했다. 그래서 node 프로세스마다(보조 실행 파일·준비 상한별로) 하나를 두고 같이 쓴다.
-// 한 줄 프로토콜(요청 `<seq> <명령>`, 답 `job <seq> <답>` — 준비 답은 seq 0):
+// 한 줄 프로토콜(요청 `<seq> <명령>`, 답 `job <seq> <답>` - 준비 답은 seq 0):
 //   시작 → `ready`|`err …` · `new` → `ok <id>`|`err …` · `assign <id> <pid>` → `ok`|`err …` · `count <id>` → `<n>` · `kill <id>` → `ok`|`err …` · `close <id>` → `ok`(핸들을 닫아 안의 것도 끝난다)
-// 답이 상한 안에 오지 않으면 그 보조는 은퇴시킨다(새 상자는 새 보조로, 옛 보조는 쥔 상자가 모두 닫히면 끝낸다) — 늦은 답은 seq 로 걸러 엉뚱한 요청에 붙지 않는다.
-// 보조 프로세스·출발대에는 Orbit 부모 환경을 주지 않는다(허용 목록 childEnv · 최소 SystemRoot) — 토큰·모델 키가 새지 않게. 두뇌 환경은 시작 메시지로만 간다.
+// 답이 상한 안에 오지 않으면 그 보조는 은퇴시킨다(새 상자는 새 보조로, 옛 보조는 쥔 상자가 모두 닫히면 끝낸다) - 늦은 답은 seq 로 걸러 엉뚱한 요청에 붙지 않는다.
+// 보조 프로세스·출발대에는 Orbit 부모 환경을 주지 않는다(허용 목록 childEnv · 최소 SystemRoot) - 토큰·모델 키가 새지 않게. 두뇌 환경은 시작 메시지로만 간다.
 // 한계: 서비스가 대신 띄우는 프로세스(WMI·작업 스케줄러·COM 서버)는 상자 밖에서 생긴다.
 import { type ChildProcess, spawn } from "node:child_process";
 import { workSignal } from "../core/drain.ts";
@@ -91,9 +91,9 @@ const ENCODED = Buffer.from(SCRIPT, "utf16le").toString("base64");
 
 /** 보조 프로세스 준비(PowerShell 시작 + Add-Type 컴파일) 상한. */
 export const READY_MS = 20_000;
-/** 명령 하나의 답 상한 — 넘으면 그 보조를 은퇴시킨다(새 상자는 새 보조로). */
+/** 명령 하나의 답 상한 - 넘으면 그 보조를 은퇴시킨다(새 상자는 새 보조로). */
 const ASK_MS = 10_000;
-/** 쥔 상자가 하나도 없을 때 보조를 남겨 두는 시간 — 그사이 새 실행이 오면 컴파일 없이 바로 쓴다. */
+/** 쥔 상자가 하나도 없을 때 보조를 남겨 두는 시간 - 그사이 새 실행이 오면 컴파일 없이 바로 쓴다. */
 const IDLE_MS = 120_000;
 
 export type WinJob = {
@@ -103,12 +103,12 @@ export type WinJob = {
   count: () => Promise<number | null>;
   /** 상자 안 프로세스를 모두 끝낸다. */
   kill: () => Promise<boolean>;
-  /** 남은 프로세스가 없음을 확인한다 — 있으면 끊고 다시 센다. 확인하지 못하면 false. */
+  /** 남은 프로세스가 없음을 확인한다 - 있으면 끊고 다시 센다. 확인하지 못하면 false. */
   settle: () => Promise<boolean>;
   /** 상자를 닫는다(핸들이 닫혀 상자에 남은 것도 끝난다). 보조가 닫았다고 답하면 true. 닫은 상자는 셀 수 없다(null). */
   close: () => Promise<boolean>;
   /**
-   * 이 상자를 쥔 보조 프로세스를 끝낸다 — 운영체제가 핸들을 닫아 상자 안 프로세스가 모두 끝난다(같은 보조가 쥔 다른 상자도 함께).
+   * 이 상자를 쥔 보조 프로세스를 끝낸다 - 운영체제가 핸들을 닫아 상자 안 프로세스가 모두 끝난다(같은 보조가 쥔 다른 상자도 함께).
    * 보조가 답하지 않아 남은 프로세스를 확인·종료할 수 없을 때의 마지막 길. 보조가 끝날 때까지(최대 3초) 기다린다.
    */
   abandon: () => Promise<void>;
@@ -120,7 +120,7 @@ export function defaultJobShell(): string {
 
 const sleep = (ms: number): Promise<void> => new Promise((r) => setTimeout(r, ms));
 
-/** 보조 프로세스 하나 — 상자 여러 개를 번호로 쥔다. */
+/** 보조 프로세스 하나 - 상자 여러 개를 번호로 쥔다. */
 type Broker = {
   /** 준비되면 null, 못 하면 이유. */
   ready: Promise<string | null>;
@@ -129,7 +129,7 @@ type Broker = {
   /** 상자를 하나 더 쥔다 / 놓는다(놓다가 0 이 되면 쉬는 시간 뒤 끝낸다). */
   hold: () => void;
   drop: () => void;
-  /** 보조를 끝낸다(쥔 상자가 모두 닫힌다) — 끝날 때까지 최대 3초 기다린다. */
+  /** 보조를 끝낸다(쥔 상자가 모두 닫힌다) - 끝날 때까지 최대 3초 기다린다. */
   abort: () => Promise<void>;
 };
 
@@ -150,7 +150,7 @@ function startBroker(key: string, shell: string, readyMs: number): Broker {
   const pending = new Map<number, (l: string | null) => void>();
   let readyOk: (v: string | null) => void = () => {};
   const ready = new Promise<string | null>((r) => (readyOk = r));
-  /** 이 보조에 새 상자를 더 맡기지 않는다 — 쥔 상자가 다 닫히면 끝낸다. */
+  /** 이 보조에 새 상자를 더 맡기지 않는다 - 쥔 상자가 다 닫히면 끝낸다. */
   const retire = (): void => {
     retired = true;
     if (brokers.get(key) === b) brokers.delete(key);
@@ -188,7 +188,7 @@ function startBroker(key: string, shell: string, readyMs: number): Broker {
         return;
       }
       const n = ++seq;
-      // 상한이 지나도 바로 포기하지 않고 한 번 미룬다 — 이벤트 루프가 잠깐 막혔다 풀린 경우 이미 와 있는 답을 먼저 읽게(가짜 시간 초과 방지).
+      // 상한이 지나도 바로 포기하지 않고 한 번 미룬다 - 이벤트 루프가 잠깐 막혔다 풀린 경우 이미 와 있는 답을 먼저 읽게(가짜 시간 초과 방지).
       const t = setTimeout(
         () =>
           setImmediate(() => {
@@ -229,7 +229,7 @@ function startBroker(key: string, shell: string, readyMs: number): Broker {
           done();
           return;
         }
-        // 이 타이머는 붙잡아 둔다(unref 하지 않는다) — 보조·파이프는 unref 라, 기다리는 동안 node 가 먼저 끝나 약속이 풀리지 않는 일을 막는다.
+        // 이 타이머는 붙잡아 둔다(unref 하지 않는다) - 보조·파이프는 unref 라, 기다리는 동안 node 가 먼저 끝나 약속이 풀리지 않는 일을 막는다.
         const t = setTimeout(done, 3000);
         helper.once("close", () => {
           clearTimeout(t);
@@ -252,7 +252,7 @@ function startBroker(key: string, shell: string, readyMs: number): Broker {
     return b;
   }
   const h = helper;
-  // 보조가 node 를 붙잡지 않게 한다 — node 가 끝나면 stdin 이 닫혀 보조도 끝나고 쥔 상자도 닫힌다.
+  // 보조가 node 를 붙잡지 않게 한다 - node 가 끝나면 stdin 이 닫혀 보조도 끝나고 쥔 상자도 닫힌다.
   h.unref();
   (h.stdin as unknown as { unref?: () => void } | null)?.unref?.();
   (h.stdout as unknown as { unref?: () => void } | null)?.unref?.();
@@ -264,14 +264,14 @@ function startBroker(key: string, shell: string, readyMs: number): Broker {
   h.stdin?.on("error", () => {
     /* 보조가 먼저 끝나도 데몬이 죽지 않게 */
   });
-  // 상한이 지나도 한 번 미룬다 — 이벤트 루프가 막혔다 풀린 경우 이미 와 있는 준비 답을 먼저 읽게(ask 와 같다).
+  // 상한이 지나도 한 번 미룬다 - 이벤트 루프가 막혔다 풀린 경우 이미 와 있는 준비 답을 먼저 읽게(ask 와 같다).
   readyT = setTimeout(
     () =>
       setImmediate(() => {
         if (readyDone || dead) return;
         timedOut = true;
         h.kill();
-        // 끊은 보조의 close 를 기다리는 동안 node 가 먼저 끝나지 않게 붙잡아 둔다(보조·파이프는 unref) — 3초 안에 안 오면 여기서 끝낸 것으로 본다.
+        // 끊은 보조의 close 를 기다리는 동안 node 가 먼저 끝나지 않게 붙잡아 둔다(보조·파이프는 unref) - 3초 안에 안 오면 여기서 끝낸 것으로 본다.
         const t = setTimeout(die, 3000);
         h.once("close", () => clearTimeout(t));
       }),
@@ -380,8 +380,8 @@ function boxOf(b: Broker, id: string): WinJob {
 }
 
 /**
- * Windows 출발대 — `node -e` 로 띄우는 짧은 코드. 상자에 들어간 뒤 부모가 IPC 로 보낸 "시작" 메시지를 받아야 진짜 명령을 띄운다(상자에 넣기 전에 손주를 만들 틈이 없다).
- * 메시지는 둘 중 하나: {file, args, env} — 셸 없이 그 실행 파일을 argv 배열로(.exe) · {line, env, shell} — runStream 이 안전 문자로만 만든 명령줄을 그대로 셸에(.cmd 래퍼, 새 따옴표 처리 없음).
+ * Windows 출발대 - `node -e` 로 띄우는 짧은 코드. 상자에 들어간 뒤 부모가 IPC 로 보낸 "시작" 메시지를 받아야 진짜 명령을 띄운다(상자에 넣기 전에 손주를 만들 틈이 없다).
+ * 메시지는 둘 중 하나: {file, args, env} - 셸 없이 그 실행 파일을 argv 배열로(.exe) · {line, env, shell} - runStream 이 안전 문자로만 만든 명령줄을 그대로 셸에(.cmd 래퍼, 새 따옴표 처리 없음).
  * stdin·stdout·stderr 는 물려준다(지시는 stdin 으로 그대로 간다). 종료 코드를 그대로 돌려준다.
  * 부모가 시작 신호 전에 죽으면 IPC 가 닫혀 아무것도 띄우지 않고 끝난다. 큰따옴표·줄바꿈이 없는 한 줄이라 인자 따옴표 처리에 흔들리지 않는다.
  */
@@ -392,5 +392,5 @@ export const LAUNCHER_ARGS: readonly string[] = ["-e", LAUNCHER];
 
 export type LaunchMessage = { file: string; args: string[]; env: Record<string, string> } | { line: string; env: Record<string, string>; shell: string };
 
-/** 출발대 자신의 환경 — 두뇌 환경(NODE_OPTIONS 등)이 상자에 넣기 전의 출발대에 끼어들지 못하게 최소로만. 두뇌 환경은 시작 메시지로 간다. */
+/** 출발대 자신의 환경 - 두뇌 환경(NODE_OPTIONS 등)이 상자에 넣기 전의 출발대에 끼어들지 못하게 최소로만. 두뇌 환경은 시작 메시지로 간다. */
 export const launcherEnv = (): Record<string, string> => ({ SystemRoot: process.env.SystemRoot ?? "C:\\Windows" });

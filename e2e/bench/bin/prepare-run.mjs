@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 회차 준비 — node bin/prepare-run.mjs <회차 이름> <세션> <여정> <홈>
+// 회차 준비 - node bin/prepare-run.mjs <회차 이름> <세션> <여정> <홈>
 // 고정된 여정 대본(frozen/journeys/<여정>.md)의 빈칸({HOME}·{REPO} 등)만 채워 <회차 폴더>/<세션>/journey.md 로 놓는다.
 // 대본 글 자체는 건드리지 않는다. 고정본의 sha256 을 같이 적는다.
 import { ROOT, brokerLogin, ports, BIN, BENCH_DIR, safeName, workFile } from "./lib.mjs";

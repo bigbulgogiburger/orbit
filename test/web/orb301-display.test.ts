@@ -1,4 +1,4 @@
-// ORB-301 — 표시가 실제 상태를 못 따라가던 곳(UAT44 Z-37·Z-01·Z-36): 만료 배포 카드 이유(STALE_COMMIT 이 '확인 못 함'으로 묶임) ·
+// ORB-301 - 표시가 실제 상태를 못 따라가던 곳(UAT44 Z-37·Z-01·Z-36): 만료 배포 카드 이유(STALE_COMMIT 이 '확인 못 함'으로 묶임) ·
 // 적용 결과 줄의 ESTOP 원어 · 배포 결과가 본문 아래 · 풀린 ESTOP 뒤에도 '모두 멈춤 풀기' · 사람이 누른 진단이 '트래커 · 일감 집기' ·
 // 사람이 멈춘 맡기기가 '마쳤어요' · 홈 칩 둘이 같은 거르기 · '새 커밋이 오면'(동작은 tree 기준). 판정(HOLD·적용된 답만 효력)은 그대로.
 import assert from "node:assert/strict";
@@ -34,7 +34,7 @@ test("ORB-301 Z-37 - a deploy card whose branch got a new commit expires as STAL
   const w = await deployWorld();
   try {
     const a = await w.card();
-    commit(w.repo.dir, { "next.txt": "next\n" }, "next"); // 로컬 배포 가지에 새 커밋 — 카드의 커밋과 달라짐
+    commit(w.repo.dir, { "next.txt": "next\n" }, "next"); // 로컬 배포 가지에 새 커밋 - 카드의 커밋과 달라짐
     const seen = getApproval(w.app, a.id);
     assert.equal(seen.status, "expired", "새 커밋 뒤에도 카드가 열려 있다");
     assert.equal(seen.expiredReason, "STALE_COMMIT", "새 커밋을 '배포 내용을 확인하지 못함'으로 묶었다");
@@ -150,7 +150,7 @@ test("ORB-301 Z-01 - after the context location's doctor reaches the engine, the
   const r = await doctorLocation(app, "desk", "test");
   assert.equal(r.ok, true, r.reason ?? "");
   assert.equal(engine(), true, "장소 헬스 체크가 '엔진 연결 됨'인데 하트비트는 아직 확인 전이다");
-  // context 를 바꾸면 옛 결과는 따라오지 않는다 — 다시 모름(fail-closed).
+  // context 를 바꾸면 옛 결과는 따라오지 않는다 - 다시 모름(fail-closed).
   await switchDockerContext(app, "desk", "other", "test");
   assert.equal(engine(), null);
 });

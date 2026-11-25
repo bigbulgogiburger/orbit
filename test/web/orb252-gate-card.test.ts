@@ -1,4 +1,4 @@
-// ORB-252 변경 화면의 게이트·결정 카드가 실제 판정과 엇갈리던 곳 — 화면 표시도 모르면 보류(fail-closed).
+// ORB-252 변경 화면의 게이트·결정 카드가 실제 판정과 엇갈리던 곳 - 화면 표시도 모르면 보류(fail-closed).
 // 서버: 이유 문구를 실제 상태별로(지적 있음·승인 없음·답 없음) 가르고, 결정 카드가 사람 검토 기록을 게이트와 같은 기준으로 본다.
 // 화면: 병합·사람 검토가 판정 변경으로 거절되면 곧바로 보류로 보이고 다시 읽으며, 빈 변경·병합된 변경엔 카드 받기가 없다.
 import assert from "node:assert/strict";
@@ -98,7 +98,7 @@ test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 - �
   await recordHumanReview(w.app, { projectId: w.projectId, path: w.path, person: w.owner, via: web, seenGateHash: g.gateHash, verdict: "reject", checkedScope: "처음엔 문제로 봤어요" });
   const before = await cardState(w.app, w.path, w.s.head, w.s.base);
   await new Promise((r) => setTimeout(r, 5));
-  await decide(w); // 같은 사람이 카드로 승인·적용 — 게이트는 거절이 뒤집혀 통과
+  await decide(w); // 같은 사람이 카드로 승인·적용 - 게이트는 거절이 뒤집혀 통과
   assert.equal((await gateOf(w)).verdict, "PASS");
   const applied = await cardState(w.app, w.path, w.s.head, w.s.base);
   assert.equal(applied.viewHash, before.viewHash, "제 답을 보고 화면이 바뀌었다(순환)");
@@ -106,7 +106,7 @@ test("ORB-252 카드(Codex R3): 카드 화면은 제 답을 보지 않는다 - �
   const st = await cardState(w.app, w.path, w.s.head, w.s.base);
   const latest = st.versions?.find((v) => v.version === renewed.version);
   assert.equal(decision.cardStatusOf(latest, st.viewHash).kind, "open", "방금 받은 새 버전이 '근거가 바뀌었어요' 다");
-  // 이미 답·적용된 카드에서는 화면이 추천을 숨긴다 — 게이트와 엇갈린 추천을 보이지 않게
+  // 이미 답·적용된 카드에서는 화면이 추천을 숨긴다 - 게이트와 엇갈린 추천을 보이지 않게
   for (const kind of ["effective", "answered", "unverified", "recorded"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), false, kind);
   for (const kind of ["none", "open", "view-changed"] as const) assert.equal(decision.recommendVisible({ kind } as decision.CardStatus), true, kind);
   assert.match(ui("pages/repo.tsx"), /recommendation=\{!reviewing && recommendVisible\(st\) \?/);
@@ -320,7 +320,7 @@ test("ORB-252 E-10: 열린 카드가 내가 보내지 않은 사이 답해지면
   assert.equal(decision.answeredElsewhere(open, { cardId: "c", version: 2, answered: true }, false), false, "새 버전을 답이라 했다");
   assert.equal(decision.answeredElsewhere(null, answered, false), false);
   assert.equal(decision.answeredElsewhere(answered, answered, false), false);
-  // (Codex R1) 답 없이 근거만 바뀌어(화면 해시 — view-changed) 열림이 아니게 돼도 답이 아니다: 표시는 답의 유무로만 정한다
+  // (Codex R1) 답 없이 근거만 바뀌어(화면 해시 - view-changed) 열림이 아니게 돼도 답이 아니다: 표시는 답의 유무로만 정한다
   assert.equal(decision.answeredElsewhere(open, { cardId: "c", version: 1, answered: false }, false), false);
   assert.match(decision.ANSWERED_ELSEWHERE, /다른 곳에서 먼저 답했어요/);
   const s = ui("pages/repo.tsx");

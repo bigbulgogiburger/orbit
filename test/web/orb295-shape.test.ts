@@ -1,5 +1,5 @@
-// ORB-295 — 화면끼리 모양이 다르던 곳(UAT44 Z-23·S55·J-36·K-50·Z-22·S17·S18·S19·H-21·S01·S28·Z-15·S46).
-// 순수 판정(confirm·work-title·run-text)은 직접 부르고, 화면 연결은 소스 글자로 본다(ui/CLAUDE.md — ui 안에는 시험이 없다).
+// ORB-295 - 화면끼리 모양이 다르던 곳(UAT44 Z-23·S55·J-36·K-50·Z-22·S17·S18·S19·H-21·S01·S28·Z-15·S46).
+// 순수 판정(confirm·work-title·run-text)은 직접 부르고, 화면 연결은 소스 글자로 본다(ui/CLAUDE.md - ui 안에는 시험이 없다).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -29,7 +29,7 @@ test("ORB-295 Z-23·S55 소스 지우기 확인창은 다른 되돌릴 수 없�
 test("ORB-295 J-36·S17 머리: 주 버튼 크기는 PageHeader 한 곳에서 32px, 제목과 버튼을 나란히 두는 것은 넓은 화면부터", () => {
   const c = ui("components/common.tsx");
   const head = c.slice(c.indexOf("export function PageHeader"), c.indexOf("export function Section"));
-  // ORB-325 1: 같은 묶음에 폭 상한·이유 줄 자리가 더해졌다 — 버튼 32px 맞춤은 그대로
+  // ORB-325 1: 같은 묶음에 폭 상한·이유 줄 자리가 더해졌다 - 버튼 32px 맞춤은 그대로
   assert.match(head, /\{actions && <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 lg:max-w-\[min\(36rem,60%\)\] \*:data-\[slot=button\]:h-8 \*:data-\[slot=button\]:gap-1 [^"]*">\{actions\}<\/div>\}/);
   // 머리는 아래 여백을 갖지 않는다 - 머리와 본문 사이는 화면 틀의 구역 간격 하나(겹치면 48px 로 벌어졌다)
   assert.match(head, /<header className="relative flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">/);

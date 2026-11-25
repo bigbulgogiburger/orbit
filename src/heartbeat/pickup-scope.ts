@@ -1,5 +1,5 @@
-// 리드 스스로 집기의 대상(ORB-300 Z-05) — 담당이 없거나 리드 자신, 또는 리드의 직속 에이전트가 담당인 할 일.
-// 관측이 만든 일감은 수리 담당(ops)이 정해져 있어 예전 규칙(빈 담당·리드만)으로는 끝내 집히지 않았다. 담당은 바꾸지 않는다 —
+// 리드 스스로 집기의 대상(ORB-300 Z-05) - 담당이 없거나 리드 자신, 또는 리드의 직속 에이전트가 담당인 할 일.
+// 관측이 만든 일감은 수리 담당(ops)이 정해져 있어 예전 규칙(빈 담당·리드만)으로는 끝내 집히지 않았다. 담당은 바꾸지 않는다 -
 // 착수 카드는 그 담당이 일하는 카드로 나간다. 일감 화면은 같은 규칙으로 '누가 집는지 / 왜 안 집는지'를 말한다.
 import type { App } from "../core/app.ts";
 import { one } from "../core/db.ts";
@@ -15,17 +15,17 @@ function agentOrNull(app: App, id: string): Agent | null {
   }
 }
 
-/** 이 리드가 스스로 집을 수 있는 담당인가 — 없음·리드 자신·리드 직속. */
+/** 이 리드가 스스로 집을 수 있는 담당인가 - 없음·리드 자신·리드 직속. */
 export function pickupCovers(app: App, lead: Agent, w: Pick<WorkItem, "assigneeAgentId">): boolean {
   if (w.assigneeAgentId === null || w.assigneeAgentId === lead.id) return true;
   return agentOrNull(app, w.assigneeAgentId)?.reportsTo === lead.id;
 }
 
-/** 집으면 실제로 일할 에이전트 — 담당이 있으면 그 담당, 없으면 리드. */
+/** 집으면 실제로 일할 에이전트 - 담당이 있으면 그 담당, 없으면 리드. */
 export const pickupWorker = (lead: Agent, w: Pick<WorkItem, "assigneeAgentId">): string => w.assigneeAgentId ?? lead.id;
 
 /**
- * 이 run 이 이 집기(wake)의 일인가 — 리드 자신이 일했거나, 리드가 집은 직속 담당(지금 일감의 담당)이 일했을 때만.
+ * 이 run 이 이 집기(wake)의 일인가 - 리드 자신이 일했거나, 리드가 집은 직속 담당(지금 일감의 담당)이 일했을 때만.
  * 담당이 그 사이 바뀌었으면 맞지 않는다(그 run 의 종료로 리드의 집기를 닫지 않는다).
  */
 export function pickupRunOwner(app: App, wakeAgentId: string | null, runAgentId: string | null, w: Pick<WorkItem, "assigneeAgentId">): boolean {
@@ -61,7 +61,7 @@ export function pickupVersion(app: App, projectId: string, workItemId: string, v
 
 export type PickupCandidate = { work: WorkItem; revision: number; held: { total: number; n: number; last: string | null }; key: string[] };
 
-/** 이 일감을 지금 집으면 접수될 집기와 그 열쇠 — 막혀 끝난 집기 수만큼 again-N 을 붙여 같은 판이라도 다시 접수된다(Codex r1). */
+/** 이 일감을 지금 집으면 접수될 집기와 그 열쇠 - 막혀 끝난 집기 수만큼 again-N 을 붙여 같은 판이라도 다시 접수된다(Codex r1). */
 function pickupCandidate(app: App, projectId: string, w: WorkItem): PickupCandidate {
   const revision = pickupVersion(app, projectId, w.id, w.version);
   const held = heldPickups(app, projectId, w.id, revision);
@@ -69,8 +69,8 @@ function pickupCandidate(app: App, projectId: string, w: WorkItem): PickupCandid
 }
 
 /**
- * 이 판으로 집기가 이미 끝난 일감인가(ORB-319) — 같은 열쇠의 집기가 끝났고(done) 그 일감의 착수 카드가 더 결정·적용을 기다리지 않는다(만료·거절·적용).
- * 같은 열쇠는 다시 접수되지 않으니(enqueueWake ON CONFLICT) 이런 일감에 머물면 뒤 일감이 영원히 굶는다. 다시 집는 건 지금 규칙 그대로 — 판이 바뀌거나(새 열쇠) 사람이 맡길 때.
+ * 이 판으로 집기가 이미 끝난 일감인가(ORB-319) - 같은 열쇠의 집기가 끝났고(done) 그 일감의 착수 카드가 더 결정·적용을 기다리지 않는다(만료·거절·적용).
+ * 같은 열쇠는 다시 접수되지 않으니(enqueueWake ON CONFLICT) 이런 일감에 머물면 뒤 일감이 영원히 굶는다. 다시 집는 건 지금 규칙 그대로 - 판이 바뀌거나(새 열쇠) 사람이 맡길 때.
  * 확인하다 오류가 나면 끝나지 않은 것으로 본다(예전처럼 그 일감에서 기다림).
  */
 function pickupSpent(app: App, c: PickupCandidate): boolean {
@@ -85,12 +85,12 @@ function pickupSpent(app: App, c: PickupCandidate): boolean {
 }
 
 /**
- * 리드가 다음에 집을 할 일 — 우선순위(P1→P4)·SLA 기한 순(listWork 정렬)으로 아무도 안 집었고 이 리드가 집을 수 있는 담당인 할 일 중,
+ * 리드가 다음에 집을 할 일 - 우선순위(P1→P4)·SLA 기한 순(listWork 정렬)으로 아무도 안 집었고 이 리드가 집을 수 있는 담당인 할 일 중,
  * 이 판으로 집기가 이미 끝난 것은 건너뛴 첫 하나(한 틱에 하나). 일감 화면도 같은 함수로 '다음 틱에 집는지'를 말한다.
  */
 export function nextPickup(app: App, projectId: string, lead: Agent, page = 200): PickupCandidate | null {
   ensureHeartbeat(app); // 일감 화면은 하트비트가 한 번도 돌기 전에도 묻는다
-  // 끝난 집기는 할 일로 남아 앞자리를 차지하므로 한 쪽(page)만 보면 그 뒤가 다시 굶는다 — 끝까지 넘겨 본다(Codex r1). GUARD:orb319-page-all
+  // 끝난 집기는 할 일로 남아 앞자리를 차지하므로 한 쪽(page)만 보면 그 뒤가 다시 굶는다 - 끝까지 넘겨 본다(Codex r1). GUARD:orb319-page-all
   for (let offset = 0; ; offset += page) {
     const rows = listWork(app, { projectId, status: "todo", limit: page, offset });
     for (const w of rows) {
@@ -103,7 +103,7 @@ export function nextPickup(app: App, projectId: string, lead: Agent, page = 200)
 }
 
 /**
- * 이 일감 앞에서 먼저 집힐 할 일 수 — nextPickup 과 같은 순서·같은 거르기로 센다(ORB-329 덧붙임 3: '앞 일감 하나'만 말해 바로 다음처럼 읽혔다).
+ * 이 일감 앞에서 먼저 집힐 할 일 수 - nextPickup 과 같은 순서·같은 거르기로 센다(ORB-329 덧붙임 3: '앞 일감 하나'만 말해 바로 다음처럼 읽혔다).
  * 이 일감에 닿기 전까지 센 수. 끝까지 못 만나면(걸러짐) null.
  */
 export function pickupAhead(app: App, projectId: string, lead: Agent, workId: string, page = 200): number | null {
@@ -120,12 +120,12 @@ export function pickupAhead(app: App, projectId: string, lead: Agent, workId: st
   }
 }
 
-/** after: 이 일감보다 먼저 집을 할 일(있으면) — 한 틱에 하나라 '다음 틱'이 아니라 그 일감 다음 차례다(ORB-319). ahead: 그 앞에 있는 할 일 수(첫 차례 포함). */
+/** after: 이 일감보다 먼저 집을 할 일(있으면) - 한 틱에 하나라 '다음 틱'이 아니라 그 일감 다음 차례다(ORB-319). ahead: 그 앞에 있는 할 일 수(첫 차례 포함). */
 export type PickupStatus = { by: string | null; why: string | null; after?: { id: string; title: string; ahead?: number } };
 /**
- * 일감 화면용 — 할 일이고 아무도 안 집었을 때만. by: 스스로 집을 리드, why: 스스로 집지 않는 이유(그러면 사람이 「담당에게 맡기기」).
- * 집는다고 바로 시작하는 것은 아니다(무인 조건·예산·카드는 따로) — 그건 집은 뒤 깨우기 줄·착수 카드가 말한다.
- * '다음 틱에 집어요'는 하트비트와 같은 함수(nextPickup)가 이 일감을 고를 때만 — 이 판으로 집기가 끝났거나 앞 일감이 있으면 그 사실을 말한다(ORB-319).
+ * 일감 화면용 - 할 일이고 아무도 안 집었을 때만. by: 스스로 집을 리드, why: 스스로 집지 않는 이유(그러면 사람이 「담당에게 맡기기」).
+ * 집는다고 바로 시작하는 것은 아니다(무인 조건·예산·카드는 따로) - 그건 집은 뒤 깨우기 줄·착수 카드가 말한다.
+ * '다음 틱에 집어요'는 하트비트와 같은 함수(nextPickup)가 이 일감을 고를 때만 - 이 판으로 집기가 끝났거나 앞 일감이 있으면 그 사실을 말한다(ORB-319).
  */
 export function pickupStatus(app: App, w: WorkItem): PickupStatus | null {
   if (w.status !== "todo" || w.checkoutRunId !== null) return null;

@@ -1,25 +1,25 @@
 #!/usr/bin/env node
-// 모니터링 측정 준비를 스크립트로 — node bin/seed-monitor.mjs <홈> [--with-source] [--ssh-path <ssh.exe>] [--log tail|journalctl]
+// 모니터링 측정 준비를 스크립트로 - node bin/seed-monitor.mjs <홈> [--with-source] [--ssh-path <ssh.exe>] [--log tail|journalctl]
 //
-// 만드는 것(이미 있으면 이름으로 찾아 다시 쓴다 — 여러 번 돌려도 된다)
-//   · 프로젝트 shop-ops (mode sm)                         — CLI `project add`
+// 만드는 것(이미 있으면 이름으로 찾아 다시 쓴다 - 여러 번 돌려도 된다)
+//   · 프로젝트 shop-ops (mode sm)                         - CLI `project add`
 //   · 모델 프로필: 개발 모드 홈이면 'fake'. 아니면 'bench-nokey'(API 직접·시크릿 저장소 키 방식·키는 넣지 않음)
 //       → 에이전트를 만들 수는 있지만 모델을 실제로 부를 수 없다(구독·키 사용 0). 진단·위임을 누르면 키 없음으로 막힌다.
-//   · 예산: 전체 · 실행 횟수 · 하루 30회 (홈 첫 세팅의 '정하기'와 같은 값)  — 웹 API POST /api/budgets
-//   · 에이전트 shop-lead(lead) · shop-ops-agent(ops, shop-lead 에 보고) — 웹 API POST /api/agents (스스로 집기·바로 시작 끔)
+//   · 예산: 전체 · 실행 횟수 · 하루 30회 (홈 첫 세팅의 '정하기'와 같은 값)  - 웹 API POST /api/budgets
+//   · 에이전트 shop-lead(lead) · shop-ops-agent(ops, shop-lead 에 보고) - 웹 API POST /api/agents (스스로 집기·바로 시작 끔)
 //   · --with-source 면 모니터링 소스 'shop-api 서버'도: SSH 127.0.0.1:<ports.ssh> · 사용자 bench · 키 파일 sshd\client_ed25519
 //       · 로그 tail /var/log/shop-api/app.log 100줄(--log journalctl 이면 journalctl -u shop-api) · 자동 진단 끔 · 수치 감시 기본(켬, 90%·5분)
 //       그리고 지문 확인까지: scan-host 에 mock-sshd 호스트 공개 열쇠로 계산한 지문을 expectedFingerprint 로 넣어 기계 대조 → hostKey 저장.
-//       연결 시험·읽기는 하지 않는다(첫 읽기는 하트비트 정기 읽기가 한다 — 바로 읽으려면 화면의 '지금 읽기').
-//   기본(소스 없음)은 여정 측정용 — 소스 추가는 사람이 화면에서 한다.
+//       연결 시험·읽기는 하지 않는다(첫 읽기는 하트비트 정기 읽기가 한다 - 바로 읽으려면 화면의 '지금 읽기').
+//   기본(소스 없음)은 여정 측정용 - 소스 추가는 사람이 화면에서 한다.
 //
 // 전제: 그 홈 데몬이 떠 있어야 한다(없으면 daemon.mjs <홈> up 을 부른다) · 상주 드라이버·로그인 중계.
 //       --with-source 면 mock-sshd 가 떠 있어야 지문을 받는다(node bin/mock-sshd.mjs up).
 // 브라우저 세션 'seed-<홈>' 을 잠깐 열어 웹 API 를 부르고 끝에 닫는다(쿠키·CSRF 는 드라이버 안에만). 기록은 BENCH_RUN(없으면 runs/seed).
-// 회차 시작 전: node bin/log-append.mjs --reset (가짜 로그는 모든 홈이 같이 본다 — 홈 둘을 동시에 돌리면 서로의 에러가 섞인다).
+// 회차 시작 전: node bin/log-append.mjs --reset (가짜 로그는 모든 홈이 같이 본다 - 홈 둘을 동시에 돌리면 서로의 에러가 섞인다).
 // 홈이 dev 가 아니면 화면 홈을 여는 것만으로 Orbit 이 이 PC 의 claude·codex 를 찾고 `claude auth status`·`codex login status` 를 돌린다(모델 호출은 아님).
-// Git Bash 에서 web.mjs 로 '/' 로 시작하는 인자(api 경로·서버 경로)를 넘길 때는 MSYS_NO_PATHCONV=1 — 안 그러면 Git 설치 폴더 아래의 경로 로 바뀐다(이 스크립트는 알아서 붙인다).
-// 출력: 마지막 줄에 만든·찾은 id 를 JSON 한 줄로 — {"home","projectId","brain","budgetId","leadId","opsAgentId","sourceId","fingerprint"}
+// Git Bash 에서 web.mjs 로 '/' 로 시작하는 인자(api 경로·서버 경로)를 넘길 때는 MSYS_NO_PATHCONV=1 - 안 그러면 Git 설치 폴더 아래의 경로 로 바뀐다(이 스크립트는 알아서 붙인다).
+// 출력: 마지막 줄에 만든·찾은 id 를 JSON 한 줄로 - {"home","projectId","brain","budgetId","leadId","opsAgentId","sourceId","fingerprint"}
 import { ROOT, BIN, ports, brokerLogin, getHome } from "./lib.mjs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";

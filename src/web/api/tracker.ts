@@ -1,10 +1,10 @@
-// 트래커 API — 외부 트래커(GitHub Issues·GitLab·Jira Cloud) 붙이기·떼기·지금 가져오기·일감의 트래커 정보. Jira 는 댓글 금지.
+// 트래커 API - 외부 트래커(GitHub Issues·GitLab·Jira Cloud) 붙이기·떼기·지금 가져오기·일감의 트래커 정보. Jira 는 댓글 금지.
 // 권한: 붙이기·고치기·떼기는 프로젝트 설정이라 canManageProject, 지금 가져오기·기능 확인·댓글은 그 프로젝트 일이라 canApprove. 읽기는 로그인한 사람.
-// 토큰 환경변수 이름(GitLab·Jira)·이메일 환경변수 이름(Jira)을 정하거나 바꾸는 것은 전체 owner 만 — 데몬 환경의 비밀이라 이 PC 전체 설정이다.
+// 토큰 환경변수 이름(GitLab·Jira)·이메일 환경변수 이름(Jira)을 정하거나 바꾸는 것은 전체 owner 만 - 데몬 환경의 비밀이라 이 PC 전체 설정이다.
 // 프로젝트 owner 가 아무 ORBIT_* 이름을 자기가 고른 주소에 묶으면 다른 프로젝트·창구의 비밀이 그 서버로 간다(4단 리뷰 r1).
 // 평문 http 허용(allowPlainHttp)은 프로젝트 설정이라 canManageProject 로 켜되, 토큰이 걸린 트래커면 그 토큰(데몬 환경의 비밀)이 암호화 없이
 // 나가게 되니 전체 owner 만 켠다(6단 #41). 끄는 것은 프로젝트 owner 도 한다.
-// 바깥 변경(PR·MR, ORB-5) 받기·다시 읽기·지우기는 그 프로젝트 일이라 canApprove — 권한 없는 사람이 바깥 코드를 이 PC 로 들이지 못하게. 읽기는 로그인한 사람.
+// 바깥 변경(PR·MR, ORB-5) 받기·다시 읽기·지우기는 그 프로젝트 일이라 canApprove - 권한 없는 사람이 바깥 코드를 이 PC 로 들이지 못하게. 읽기는 로그인한 사람.
 import { OrbitError, idOf, intIn } from "../../core/errors.ts";
 import { type Person, canApprove, canManageProject, getProject } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
@@ -76,7 +76,7 @@ route("PATCH", "/api/trackers/:id", ({ app, params, body, person, actor }) => {
   mustManage(app, person, t.projectId);
   if (body.tokenEnv !== t.tokenEnv) mustOwnerForToken(person, body.tokenEnv); // 지우기(빈 값)는 비밀을 덜 쓰는 쪽이라 프로젝트 owner 도 한다
   if (body.emailEnv !== t.emailEnv) mustOwnerForToken(person, body.emailEnv);
-  // 새 일감을 바깥 트래커에도 만들기(ORB-236) — 바깥으로 글이 나가는 길이라 켜고 끄기는 전체 owner 만.
+  // 새 일감을 바깥 트래커에도 만들기(ORB-236) - 바깥으로 글이 나가는 길이라 켜고 끄기는 전체 owner 만.
   if (body.exportNew !== undefined && body.exportNew !== t.exportNew && person.role !== "owner") throw new OrbitError("FORBIDDEN", "새 이슈를 트래커에도 만들기는 전체 owner 만 켜고 끌 수 있어요");
   // 평문 http 를 새로 켜는데 토큰이 걸려 있으면(지금 것이든 이번에 바꾸는 것이든) 전체 owner 만.
   mustOwnerForPlainToken(person, body.allowPlainHttp === true && t.config.allowPlainHttp !== true, body.tokenEnv !== undefined ? body.tokenEnv : t.tokenEnv);
@@ -96,7 +96,7 @@ route("POST", "/api/trackers/:id/sync", async ({ app, params, person, actor }) =
   return syncTracker(app, t.id, actor);
 });
 
-// GitLab 기능 확인(ORB-16) — 가져오기와 같은 권한(그 프로젝트 결정 권한). 읽기 요청만 보내지만 그 GitLab 에 토큰으로 묻는 일이라 아무나 누르지 못한다.
+// GitLab 기능 확인(ORB-16) - 가져오기와 같은 권한(그 프로젝트 결정 권한). 읽기 요청만 보내지만 그 GitLab 에 토큰으로 묻는 일이라 아무나 누르지 못한다.
 route("POST", "/api/trackers/:id/probe", async ({ app, params, person, actor }) => {
   const t = getTracker(app, idOf(params.id, "트래커"));
   mustApprove(app, person, t.projectId);
@@ -135,7 +135,7 @@ route("DELETE", "/api/host-changes/:id", ({ app, params, person, actor }) => {
   return { ok: true };
 });
 
-// 범위 하나의 출처별 근거(읽기만 — 효력 없음).
+// 범위 하나의 출처별 근거(읽기만 - 효력 없음).
 route("GET", "/api/projects/:id/repos/:root/provenance", ({ app, params, query }) =>
   provenanceOf(app, repoOf(app, params.id as string, params.root as string).path, params.root as string, safeRev(query.get("head")), safeRev(query.get("base"))),
 );

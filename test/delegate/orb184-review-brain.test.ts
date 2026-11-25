@@ -1,4 +1,4 @@
-// ORB-184 — 에이전트에 고른 리뷰 두뇌가 위임까지 이어지는가: 고르면 run 에 리뷰 id 가 남고 머지 게이트 이유에 NO_REVIEW 가 없다, 안 고르면 지금처럼 NO_REVIEW 로 막힌다.
+// ORB-184 - 에이전트에 고른 리뷰 두뇌가 위임까지 이어지는가: 고르면 run 에 리뷰 id 가 남고 머지 게이트 이유에 NO_REVIEW 가 없다, 안 고르면 지금처럼 NO_REVIEW 로 막힌다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { delegate } from "../../src/delegate/index.ts";

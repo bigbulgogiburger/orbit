@@ -1,6 +1,6 @@
-// 실행 장소 시험 도우미 — PATH 에 놓을 가짜 docker·ssh·taskkill(fake-exec.mjs 로 넘긴다), 앱·사람. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 실행 장소 시험 도우미 - PATH 에 놓을 가짜 docker·ssh·taskkill(fake-exec.mjs 로 넘긴다), 앱·사람. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
 // Windows 의 가짜는 .exe 여야 한다: 실행 장소는 셸 없이(.cmd 는 셸이 해석하므로 거절) 실행 파일을 띄우기 때문이다.
-// 그래서 csc(.NET Framework 기본 컴파일러)로 아주 작은 전달기 exe 를 한 번 만들어(프로세스당 1회) 이름만 바꿔 복사한다 —
+// 그래서 csc(.NET Framework 기본 컴파일러)로 아주 작은 전달기 exe 를 한 번 만들어(프로세스당 1회) 이름만 바꿔 복사한다 -
 // 전달기는 자기 이름(docker·ssh)과 같은 폴더의 fake-exec.json 을 붙여 `node fake-exec.mjs <도구> <설정> <인자…>` 를 부른다.
 import { spawnSync } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -112,7 +112,7 @@ export function withPath(base: NodeJS.ProcessEnv, dir: string): NodeJS.ProcessEn
   return out;
 }
 
-/** 이름만으로 부를 수 있는 가짜 두뇌 CLI(claude 흉내)를 dir 에 둔다 — fake-claude(.cmd). */
+/** 이름만으로 부를 수 있는 가짜 두뇌 CLI(claude 흉내)를 dir 에 둔다 - fake-claude(.cmd). */
 export function fakeBrainOnPath(dir: string, name = "fake-claude"): void {
   if (process.platform === "win32") writeFileSync(join(dir, `${name}.cmd`), `@"${process.execPath}" "${FAKE_BRAIN}" claude %*\r\n`);
   else {

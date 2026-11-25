@@ -1,6 +1,6 @@
 // 리뷰 에이전트 격리 시험용 가짜 claude·codex(#42). 이름이 claude·codex 인 래퍼(.cmd·sh)가 `node 이 파일 <폴더> <인자...>` 로 부른다.
 // 설정은 그 폴더의 cfg.json(자식 환경은 허용 목록뿐이라 환경변수로 못 넘긴다):
-//   servers: 켜진 MCP 서버 이름들(설정 파일에 있음) · pluginOff: 꺼진 채 보이는 서버 이름들(설정 파일에 없음 — 플러그인이 내놓은 것)
+//   servers: 켜진 MCP 서버 이름들(설정 파일에 있음) · pluginOff: 꺼진 채 보이는 서버 이름들(설정 파일에 없음 - 플러그인이 내놓은 것)
 //   features: `features list` 에 나올 기능 이름들 · out: 리뷰 실행 때 stdout 으로 낼 파일
 //   failMcp: mcp list 를 종료 1 로 · ignoreOverrides: `-c mcp_servers.<n>.enabled=false` 를 무시하고 켜진 채로 답한다
 // 실제 codex 처럼 설정 파일에 없는 서버를 -c 로 끄면 transport 없는 설정이라 거절한다(2026-10-15 실측). 리뷰 실행(목록 읽기가 아닌 호출)의 인자는 seen.json 에 남긴다.

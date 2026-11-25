@@ -1,4 +1,4 @@
-// CLI 명령 묶음 등록부 — 기능 모듈이 자기 명령(예: budget·merge·sm)을 더한다. main.ts 를 레인마다 고치지 않게.
+// CLI 명령 묶음 등록부 - 기능 모듈이 자기 명령(예: budget·merge·sm)을 더한다. main.ts 를 레인마다 고치지 않게.
 import type { Io } from "./common.ts";
 
 export type CommandGroup = {

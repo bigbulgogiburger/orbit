@@ -1,4 +1,4 @@
-// ORB-314 — 예산 멈춤 안내: 'BUDGET_HARD:'·'admission:' 원문은 본문에서 떼어 작은 표지로, 예산이면 「예산 보기」.
+// ORB-314 - 예산 멈춤 안내: 'BUDGET_HARD:'·'admission:' 원문은 본문에서 떼어 작은 표지로, 예산이면 「예산 보기」.
 // 관측 원천이 예산으로 막히면 '못 읽음'이 아니라 멈춤 표지, 계속 멈춤 정책은 '창이 끝나면', soft 표지는 쉬운 말, 홈 소식 표지에 기호.
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +26,7 @@ import { hideCodes, runLine, runSteps } from "../../ui/src/lib/run-text.ts";
 const ROOT = join(import.meta.dirname, "..", "..");
 const ui = (p: string): string => readFileSync(join(ROOT, "ui", "src", p), "utf8").replaceAll("\r\n", "\n");
 const src = (p: string): string => readFileSync(join(ROOT, "src", p), "utf8").replaceAll("\r\n", "\n");
-/** 진짜 lib/store.ts 를 React 없이 — 실패 알림(failToast)이 무엇을 띄우는지 본다. */
+/** 진짜 lib/store.ts 를 React 없이 - 실패 알림(failToast)이 무엇을 띄우는지 본다. */
 function loadStore(): Record<string, any> {
   const module = { exports: {} as Record<string, any> };
   const deps: Record<string, unknown> = { react: { useSyncExternalStore: (_s: unknown, read: () => unknown) => read() }, "./route": route, "./focus-return": focusReturn, "./concurrent": concurrent };
@@ -88,7 +88,7 @@ test("ORB-314 K-50 메모리 목록 - '결과: admission:BUDGET_HARD' 는 문장
   assert.match(v.text, /결과: 시작 전 확인에서 멈췄어요 · 모델: codex/);
   assert.equal(v.code, "BUDGET_HARD");
   assert.deepEqual(memoryBodyView("결과: completed"), { text: "결과: completed", code: null });
-  // 스킬 요약 보류는 outcome 이 접두 없는 코드(src/skills/summary.ts) — 같은 문장·표지·다음 길(Codex r1)
+  // 스킬 요약 보류는 outcome 이 접두 없는 코드(src/skills/summary.ts) - 같은 문장·표지·다음 길(Codex r1)
   const skill = memoryBodyView("종류: 스킬 요약 · 상태: 보류 · 결과: BUDGET_HARD · 모델: codex");
   assert.equal(skill.text, "종류: 스킬 요약 · 상태: 보류 · 결과: 시작 전 확인에서 멈췄어요 · 모델: codex");
   assert.equal(skill.code, "BUDGET_HARD");
@@ -106,13 +106,13 @@ test("ORB-314 예산 화면 - 계속 멈춤 정책은 '창이 끝나면', soft �
   const page = ui("pages/budget.tsx");
   assert.doesNotMatch(page, /soft 도달/);
   assert.match(page, /soft: \{ sym: "▲", text: "경고"/);
-  // 계속 멈춤 이유는 keptStoppedWhy 로(ORB-330 — 한도 0 이면 창이 끝나도 안 풀린다는 말로 갈림). 한도 > 0 문장은 그대로
+  // 계속 멈춤 이유는 keptStoppedWhy 로(ORB-330 - 한도 0 이면 창이 끝나도 안 풀린다는 말로 갈림). 한도 > 0 문장은 그대로
   assert.match(page, /disabledReason=\{keptNote \? keptStoppedWhy\("delete", p\.limit\) :/);
   assert.match(page, /keptNote \? keptStoppedWhy\("hardStop", p\.limit\) :/);
   assert.equal(keptStoppedWhy("delete", 3), "계속 멈춤으로 정한 동안은 지우지 못해요 - 집계 기간이 끝나 풀린 뒤에 지울 수 있어요"); // ORB-432: 예산 '창' → '집계 기간', '사건' → '멈춤'
   assert.match(keptStoppedWhy("hardStop", 3), /^멈춘 동안은 '한도에서 멈춤'을 바꾸지 못해요 - 계속 멈춤으로 정해 집계 기간이 끝나면 풀려요/);
   assert.match(page, /모델을 부르는 일\(위임·리뷰\)과 모니터링 읽기는 예산 안에서만 시작해요/);
-  // ORB-312 2 가 soft·hard 원어를 쉬운 말로 바꿨다 — 관측 읽기도 멈춘다는 말은 그대로 본다
+  // ORB-312 2 가 soft·hard 원어를 쉬운 말로 바꿨다 - 관측 읽기도 멈춘다는 말은 그대로 본다
   assert.match(page, /한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요/);
 });
 
@@ -125,7 +125,7 @@ test("ORB-314 I-20 홈 소식 표지 - 결정 요청·적용 대기·미확인 �
   assert.match(page, /\{item\.sym && <span aria-hidden="true">\{item\.sym\}<\/span>\}\{item\.label\}/);
 });
 
-// ── UAT45 재확인 댓글(같은 원인) — '멈춤(예산·모두 멈춤) 안내 전체' ──
+// ── UAT45 재확인 댓글(같은 원인) - '멈춤(예산·모두 멈춤) 안내 전체' ──
 
 test("ORB-314 재확인 1·3·4 같은 기한은 한 꼴 - 보류 알림·스킬 줄 이유의 '0시(UTC)' 는 이 PC 시각, 대시 세 마디 없음", () => {
   const hold = "BUDGET_HARD: 예산 한도에 닿아 멈춰 있어요(uat-budget 실행 횟수 하루(UTC)) - 계속 멈춤으로 정해서 창이 끝나는 2026-11-16 0시(UTC)에 풀려요";
@@ -133,7 +133,7 @@ test("ORB-314 재확인 1·3·4 같은 기한은 한 꼴 - 보류 알림·스킬
   assert.equal(t.text, `보류됐어요: 예산 한도에 닿아 멈춰 있어요(uat-budget 실행 횟수 하루(UTC)) - 계속 멈춤으로 정해서 창이 끝나는 ${localStamp("2026-11-16T00:00:00Z")}에 풀려요`);
   assert.doesNotMatch(t.text, /0시\(UTC\)/);
   assert.equal(t.text.split(" - ").length, 2, "대시로 이은 마디가 셋 이상이다");
-  // 서버 문장 자체도 '정했어요 — 창이 끝나는' 두 마디를 잇지 않는다
+  // 서버 문장 자체도 '정했어요 - 창이 끝나는' 두 마디를 잇지 않는다
   assert.match(src("budget/budget.ts"), /return `\$\{what\} 정해서 \$\{stuckTail\(b, u\)\}/);
   // 예산 카드의 계속 멈춤 안내도 같은 꼴로 그린다
   assert.match(ui("pages/budget.tsx"), /localizeDayStarts\(keptNote\)/);
@@ -238,7 +238,7 @@ test("ORB-314 사람별 재확인 - 진단 건너뜀 문장에 '(ESTOP)' 없음,
   const page = ui("pages/observe.tsx");
   // ORB-316 H-21 과 합침: 성공이어도 서버가 쓴 안내 문장이면 비례 글꼴
   assert.match(page, /: e\.status === "succeeded" && !actionResultIsSentence\(e\.result\)\s*\? <pre className="whitespace-pre-wrap break-all text-xs">\{e\.result\}<\/pre>/);
-  // ORB-329 8: 문장은 표지가 말한 머리를 뗀 본문(actionResultBody)으로 — 여전히 비례 글꼴 NOTE_CLASS
+  // ORB-329 8: 문장은 표지가 말한 머리를 뗀 본문(actionResultBody)으로 - 여전히 비례 글꼴 NOTE_CLASS
   assert.match(page, /<p className=\{NOTE_CLASS\} data-testid="action-result-note">\s*\{actionResultBody\(e\.status, e\.result\)\}\s*<\/p>/);
   assert.match(page, /const NOTE_CLASS = "whitespace-pre-wrap break-words text-xs text-pretty";/);
   assert.doesNotMatch(page.match(/const NOTE_CLASS = "([^"]*)"/)![1]!, /font-mono/);
@@ -267,7 +267,7 @@ test("ORB-314 K-49 스킬 시험이 모두 멈춤으로 막힘 - 칸 이유는 �
   assert.match(page, /hideReason=\{shared !== null\}/);
   assert.match(page, /\{cell\.reason && !hideReason && <HoldReason reason=\{cell\.reason\} estop=\{estop\} \/>\}/);
   assert.doesNotMatch(page, /<Notice tone="warn">\{cell\.reason\}<\/Notice>/, "코드 접두를 본문에 그대로 그린다");
-  // 코드 떼기는 heldReasonView(splitCode) 가 한다(ORB-324) — 칸은 그 결과로 길과 표지를 그린다
+  // 코드 떼기는 heldReasonView(splitCode) 가 한다(ORB-324) - 칸은 그 결과로 길과 표지를 그린다
   assert.match(page, /const \{ code, text, steps \} = heldReasonView\(reason, estop, canLift\);[\s\S]{0,300}nextSteps\(code\)[\s\S]{0,300}<CodeHint code=\{code\} className="ml-2" \/>/);
   // 길 링크를 보이면 문장 끝 '(하트비트에서 풀 수 있어요)'는 같은 말이라 뗀다(ORB-324 댓글 2)
   assert.equal(heldReasonView(reason, true).text, "모두 멈춤 중이에요 - 사람이 누른 일도 새로 시작하지 않아요"); // 표지 옆 문장에 '(ESTOP)' 원어는 빼고(ORB-327)

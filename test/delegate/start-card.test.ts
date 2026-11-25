@@ -1,4 +1,4 @@
-// 착수 카드·하트비트 일꾼 시험(ORB-12 · spec §5.3) — 집기와 착수를 나눈다.
+// 착수 카드·하트비트 일꾼 시험(ORB-12 · spec §5.3) - 집기와 착수를 나눈다.
 // 통과해야 하는 것: autoStart 끔이면 카드만(같은 화면이면 같은 카드), 적용된 카드 → 대기열 → 틱이 trigger human 으로 한 번만 시작(스냅샷 base),
 // autoStart 켬 + 사람이 Orbit 에서 만든 일감은 바로 시작(trigger auto).
 // 막혀야 하는 것(reject:): 접수만 된 카드로 시작, 카드 뒤 일감·담당·두뇌·두뇌 프로필·base 가 바뀐 카드 적용, 트래커·CLI·두뇌가 만든 일감의 autoStart,
@@ -32,7 +32,7 @@ const startCards = (w: World): Approval[] => listApprovals(w.app, { kind: DELEGA
 const answer = (w: World, a: Approval, ans = "approve"): Approval => receiveApproval(w.app, { id: a.id, answer: ans, personId: w.owner.id, seenViewHash: a.viewHash, channel: "web", identityVerified: true });
 const delegateRuns = (w: World) => listRuns(w.app).filter((r) => r.kind === "delegate");
 const okBrain = (w: World): void => {
-  // 빠른 두뇌(바뀐 것 없음 → 보류) — 착수가 일어났는지만 볼 때.
+  // 빠른 두뇌(바뀐 것 없음 → 보류) - 착수가 일어났는지만 볼 때.
   w.app.db.prepare("UPDATE agents SET brain = ?, version = version + 1 WHERE id = ?").run(fakeBrain(w.app, "fake-ok", "ok"), w.agent.id);
 };
 
@@ -141,7 +141,7 @@ test("reject: 카드 뒤 이슈 version·담당·모델·모델 프로필·기�
     await pick(w);
     const a = answer(w, startCards(w)[0] as Approval);
     change(w);
-    // ORB-289 E-22: 적용을 누르기 전, 카드를 다시 읽기만 해도 낡음으로 만료된다(답 버튼이 남지 않게). 적용은 그 이유로 거절 — 효력 없음은 그대로.
+    // ORB-289 E-22: 적용을 누르기 전, 카드를 다시 읽기만 해도 낡음으로 만료된다(답 버튼이 남지 않게). 적용은 그 이유로 거절 - 효력 없음은 그대로.
     assert.equal(getApproval(w.app, a.id).status, "expired", `${what}: 열었는데 아직 답할 수 있게 보인다`);
     assert.throws(() => applyApproval(w.app, a.id, `person:${w.owner.id}`), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT" && /적용할 수 없는 상태예요\(expired\)/.test(e.message) && why.test(e.message), what);
     assert.equal(getApproval(w.app, a.id).status, "expired", what);
@@ -205,7 +205,7 @@ test("reject: autoStart 여도 트래커 이슈·CLI(신원 미확인)·모델�
     const r = await pick(w);
     assert.equal(r.outcome, "proposed", what);
     assert.equal(r.runId, null, what);
-    // 카드를 낸 것은 사람의 결정을 기다리는 정상 경로다 — hold 를 붙이면 하트비트가 "진척 없음"으로 세어 쿨다운·멈춤 카드를 낸다.
+    // 카드를 낸 것은 사람의 결정을 기다리는 정상 경로다 - hold 를 붙이면 하트비트가 "진척 없음"으로 세어 쿨다운·멈춤 카드를 낸다.
     assert.equal(r.hold, undefined, `${what}: 카드를 낸 것을 막힘(hold)으로 보고했다`);
     assert.match((startCards(w)[0] as Approval).body, /자동 착수\(autoStart\)가 켜져 있지만 이 이슈는 카드를 거쳐요/, `${what}: 카드 본문에 이유가 없어요`);
     assert.equal(delegateRuns(w).length, 0, `${what}: 카드 없이 시작했다`);
@@ -320,7 +320,7 @@ test("reject: 줄을 집은 뒤 시작 기록 전에 죽으면 - 오래된 집�
   const done = delegationDone(runs[0]!.id);
   if (done !== null) await done;
 
-  // run 은 시작됐는데 줄에 적기 전에 죽었으면 — 회수는 그 run 을 적고 다시 시작하지 않는다.
+  // run 은 시작됐는데 줄에 적기 전에 죽었으면 - 회수는 그 run 을 적고 다시 시작하지 않는다.
   setClaim(old);
   assert.deepEqual((await startQueued(w.app)).started, []);
   assert.equal(delegateRuns(w).length, 1, "이미 시작된 위임을 또 시작했다");

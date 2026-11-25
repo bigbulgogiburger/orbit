@@ -1,4 +1,4 @@
-// 두뇌 — 에이전트가 생각할 때 쓰는 AI. Claude Code·Codex·API 직접 가운데 사용자가 만들고 고치고 지운다. 응답 읽기·표시 결정은 lib/brains.ts.
+// 두뇌 - 에이전트가 생각할 때 쓰는 AI. Claude Code·Codex·API 직접 가운데 사용자가 만들고 고치고 지운다. 응답 읽기·표시 결정은 lib/brains.ts.
 import { span } from "@/lib/format";
 import { useState } from "react";
 import { BrainCircuit, Pencil, Plus, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
@@ -14,7 +14,7 @@ import { brainDeleteConfirm } from "@/lib/confirm";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
 import type { Brain, BrainProbe, ReadOnlyStatus } from "@/lib/types";
 
-/** orbit 두뇌 주소의 평문 http 표시(서버가 최종 판정 — 막힌 것은 검진·실행에서 이유와 함께 거절된다). */
+/** orbit 두뇌 주소의 평문 http 표시(서버가 최종 판정 - 막힌 것은 검진·실행에서 이유와 함께 거절된다). */
 function plainHttpOf(b: Brain): "allowed" | "blocked" | null {
   const opts = b.options;
   const base = opts?.baseUrl;
@@ -29,7 +29,7 @@ function plainHttpOf(b: Brain): "allowed" | "blocked" | null {
   return opts?.allowPlainHttp === true ? "allowed" : "blocked";
 }
 
-/** 읽기 전용 확인 결과 배지 — 증명됨이어도 지문이 바뀌었으면(current=false) 효력이 없다고 보인다. */
+/** 읽기 전용 확인 결과 배지 - 증명됨이어도 지문이 바뀌었으면(current=false) 효력이 없다고 보인다. */
 function ReadOnlyBadge({ s }: { s: ReadOnlyStatus | null }) {
   if (s === null) return <Tone tone="muted"><span aria-hidden="true">○</span> 읽기 전용 확인 안 함</Tone>;
   if (!s.current) return <Tone tone="warn" title="확인한 뒤 프로필·CLI 가 바뀌었어요 - 다시 확인해야 믿어요"><span aria-hidden="true">↻</span> 읽기 전용 확인 낡음</Tone>;
@@ -75,7 +75,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
   const keyState = brainKeyState(b, probe);
   const key = keyState === null ? null : keyChip(keyState);
   const login = probe ? loginView(b, probe) : null;
-  // 이 카드에서 아직 누르지 않았으면 서버가 보관한 마지막 연결 확인 — 새로 열어도 '아직 안 함'으로 돌아가지 않고 홈 첫 세팅과 같은 말(ORB-320 1)
+  // 이 카드에서 아직 누르지 않았으면 서버가 보관한 마지막 연결 확인 - 새로 열어도 '아직 안 함'으로 돌아가지 않고 홈 첫 세팅과 같은 말(ORB-320 1)
   const saved = probe ? null : savedProbe(b);
   const savedState = saved ? PROBE_STATE[saved.status] : null;
   return (
@@ -142,7 +142,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
           ))}
         </div>
       )}
-      {/* 버튼 줄은 종류와 상관없이 같은 배치 — 윗줄 확인, 아랫줄 고치기·지우기(ORB-320 4) */}
+      {/* 버튼 줄은 종류와 상관없이 같은 배치 - 윗줄 확인, 아랫줄 고치기·지우기(ORB-320 4) */}
       <div className="mt-auto flex flex-col gap-2 border-t border-border/60 pt-3" data-testid="brain-actions">
         <div className="flex flex-wrap items-center gap-2">
           {ro !== undefined && (
@@ -195,7 +195,7 @@ export function BrainsPage() {
         title="모델"
         description="에이전트가 쓸 AI 를 연결해요."
         actions={
-          // 꺼진 이유는 머리 버튼 아래 오른쪽(PageHeader 의 이유 줄 자리) — 본문 왼쪽 끝에 따로 떨어져 있던 것(ORB-325 댓글 2)
+          // 꺼진 이유는 머리 버튼 아래 오른쪽(PageHeader 의 이유 줄 자리) - 본문 왼쪽 끝에 따로 떨어져 있던 것(ORB-325 댓글 2)
           <>
             <Button className="rounded-md" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} onClick={() => openCreate("brain")} aria-describedby={owner ? undefined : "brain-add-why"}>
               <Plus /> 모델 추가

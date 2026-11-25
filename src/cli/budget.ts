@@ -1,5 +1,5 @@
-// orbit budget — 예산 정책·비용 원장을 터미널에서 본다·정한다. 웹과 같은 함수·같은 규칙을 쓴다.
-// 바꾸는 명령(set·rm)은 사람이 터미널에서 직접 칠 때만 받는다 — 에이전트·파이프가 예산을 풀거나 무제한으로 바꾸지 못하게.
+// orbit budget - 예산 정책·비용 원장을 터미널에서 본다·정한다. 웹과 같은 함수·같은 규칙을 쓴다.
+// 바꾸는 명령(set·rm)은 사람이 터미널에서 직접 칠 때만 받는다 - 에이전트·파이프가 예산을 풀거나 무제한으로 바꾸지 못하게.
 import { userInfo } from "node:os";
 import { type BudgetView, METRIC_LABEL, WINDOW_LABEL, budgetOverview, createBudget, deleteBudget, fmtMetric, listBudgets, updateBudget } from "../budget/budget.ts";
 import { BUDGET_METRICS, BUDGET_SCOPES, BUDGET_WINDOWS, listCosts, windowRange } from "../budget/ledger.ts";

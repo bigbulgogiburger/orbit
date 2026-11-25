@@ -1,4 +1,4 @@
-// 원격 push 리뷰 1차(ORB-199 R1) — "사람이 본 것과 정확히 같은 것만 나가거나, 아무것도 안 나간다".
+// 원격 push 리뷰 1차(ORB-199 R1) - "사람이 본 것과 정확히 같은 것만 나가거나, 아무것도 안 나간다".
 // 자식 git 은 검증한 push 주소 하나만 가진 일회용 원격으로만 원격을 읽고(ls-remote) 올린다(push). 조회 뒤 브랜치·주소가 바뀌면 push 하지 않는다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -75,9 +75,9 @@ test("ORB-199-R1 push 주소 둘 이상 → 미리 보기에서 거절, insteadO
   assert.equal(pushSpawns.calls.length, 0, "주소가 둘인데 원격을 읽었다");
 
   const m = await mergedWorld();
-  // 원격 주소 X 는 insteadOf 로 b 로 풀린다(git 은 한 번만 바꾼다). 그런데 b 에도 다른 규칙이 걸려 있다 — 풀린 b 를 일회용 원격에 다시 넣으면
+  // 원격 주소 X 는 insteadOf 로 b 로 풀린다(git 은 한 번만 바꾼다). 그런데 b 에도 다른 규칙이 걸려 있다 - 풀린 b 를 일회용 원격에 다시 넣으면
   // 그 규칙이 한 번 더 걸려 사람이 본 b 가 아닌 곳으로 갈 수 있으니 거절해야 한다.
-  // (R2) 저장소 범위의 insteadOf 는 그 자체로 거절한다(REPO_CONFIG_UNSAFE) — 원격을 읽기 전에. 전역 규칙의 연쇄는 push-r2 의 전역 시험이 PUSH_URL_UNCLEAR 로 본다.
+  // (R2) 저장소 범위의 insteadOf 는 그 자체로 거절한다(REPO_CONFIG_UNSAFE) - 원격을 읽기 전에. 전역 규칙의 연쇄는 push-r2 의 전역 시험이 PUSH_URL_UNCLEAR 로 본다.
   const b = bare();
   git(m.w.path, ["remote", "add", "origin", "https://a.invalid/r.git"]);
   git(m.w.path, ["config", `url.${b}.insteadOf`, "https://a.invalid/r.git"]);
@@ -133,7 +133,7 @@ test("ORB-199-R1 F3: 원격 끝을 읽은 뒤 push 직전에 브랜치가 움직
     assert.equal(pushes().length, 0);
     assert.deepEqual([tipOf(b), tipOf(evil)], ["", ""]);
   }
-  // ③ 그 사이 fetch 주소가 다른 곳으로 바뀌어 fetch≠push 가 됨(push 주소는 그대로) — 검증한 push 주소로만 가고 fetch 쪽은 건드리지 않는다
+  // ③ 그 사이 fetch 주소가 다른 곳으로 바뀌어 fetch≠push 가 됨(push 주소는 그대로) - 검증한 push 주소로만 가고 fetch 쪽은 건드리지 않는다
   {
     const { w, newOid } = await mergedWorld();
     const b = bare();
@@ -154,5 +154,5 @@ test("ORB-199-R1 F4: merge 뒤 같은 저장소 감사가 1500건 쌓여도 게�
   for (let i = 0; i < 1500; i++) audit(w.app, `person:${w.owner.id}`, "merge.push.refused", `repo:${root}`, { projectId: w.projectId, code: "REMOTE_UNREADABLE", channel: "web" });
   const v = await previewPush(w.app, req(w));
   assert.equal(v.state, "ready", v.reason ?? "");
-  // (R2) "다른 commit 의 merge.run 은 근거가 아니다"는 올바른 기록이 없는 상태에서 봐야 조건 누락을 잡는다 — push-r2 의 F3 시험(조건마다 하나씩 틀린 기록만 → GATE_NOT_PASSED)으로 옮겼다.
+  // (R2) "다른 commit 의 merge.run 은 근거가 아니다"는 올바른 기록이 없는 상태에서 봐야 조건 누락을 잡는다 - push-r2 의 F3 시험(조건마다 하나씩 틀린 기록만 → GATE_NOT_PASSED)으로 옮겼다.
 });

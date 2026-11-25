@@ -1,4 +1,4 @@
-// orbit skill CLI 시험 — 파일에서 제안하면 카드가 나오고(켜지 않는다), 틀린 SKILL.md 는 거절(2), 끄기·목록.
+// orbit skill CLI 시험 - 파일에서 제안하면 카드가 나오고(켜지 않는다), 틀린 SKILL.md 는 거절(2), 끄기·목록.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

@@ -31,7 +31,7 @@ function row(n = 1, fields: Record<string, unknown> = {}) {
   return { id: String(1000 + n), key: `EX-${n}`, fields: { summary: `이슈 ${n}`, description: doc(`본문 ${n}`), status: { statusCategory: { key: "new" } }, updated: "2026-10-19T00:00:00.000+0000", labels: ["bug"], assignee: { displayName: "담당자" }, ...fields } };
 }
 const page = (rows: unknown[] = [], extra: Record<string, unknown> = {}) => ({ isLast: true, issues: rows, ...extra });
-// 동기화는 검색 전에 계정(myself)·프로젝트(project/EX)를 확인한다 — 기본은 둘 다 정상으로 답하고, access:false 면 reply 가 직접 답한다.
+// 동기화는 검색 전에 계정(myself)·프로젝트(project/EX)를 확인한다 - 기본은 둘 다 정상으로 답하고, access:false 면 reply 가 직접 답한다.
 async function mock(reply: (s: Seen) => { status: number; body?: unknown; headers?: Record<string, string> }, o: { access?: boolean } = {}) {
   const access = o.access ?? true;
   const m = await gitlabMock((s) => {
@@ -264,7 +264,7 @@ test("Jira GET 전용: 댓글·바깥 변경·HTTP 쓰기 메서드를 네트워
     assert.equal(r.ok, false);
     if (!r.ok) assert.equal(r.code, "READ_ONLY");
   }
-  // 프로젝트 확인 경로는 project/<키> 하나만 — 하위 경로·질의·소문자·다른 API 는 네트워크 전에 거절
+  // 프로젝트 확인 경로는 project/<키> 하나만 - 하위 경로·질의·소문자·다른 API 는 네트워크 전에 거절
   for (const path of ["/rest/api/3/project/EX/role", "/rest/api/3/project/EX?expand=lead", "/rest/api/3/project/ex", "/rest/api/3/project/", "/rest/api/3/issue/EX-1/comment", "/rest/api/3/project/EX/../../issue"]) {
     const r = await jiraRequest(m.base, path, { email: EMAIL, token: TOKEN });
     assert.equal(r.ok ? "ok" : r.code, "READ_ONLY", path);
@@ -330,7 +330,7 @@ const failures: [string, (s: Seen) => { status: number; body?: unknown; headers?
   ["둘째 페이지 실패", (s) => new URL(s.url, "http://127.0.0.1").searchParams.has("nextPageToken") ? { status: 500 } : { status: 200, body: page([row(2)], { isLast: false, nextPageToken: "second" }) }],
   ["중복 id", () => ({ status: 200, body: page([row(2), row(2)]) })],
   ["모르는 상태", () => ({ status: 200, body: page([row(2), row(1, { status: { statusCategory: { key: "mystery" } } })]) })],
-  // 글자로 바꾸면 허용 목록과 같아 보이는 꼴(["done"]·{toString}) — 글자가 아니면 모르는 상태다(Codex r1)
+  // 글자로 바꾸면 허용 목록과 같아 보이는 꼴(["done"]·{toString}) - 글자가 아니면 모르는 상태다(Codex r1)
   ["상태 범주가 배열", () => ({ status: 200, body: page([row(2), row(1, { status: { statusCategory: { key: ["done"] } } })]) })],
   ["상태 범주가 숫자", () => ({ status: 200, body: page([row(2), row(1, { status: { statusCategory: { key: 2 } } })]) })],
   ["잘못된 ADF", () => ({ status: 200, body: page([row(2), row(1, { description: { type: "doc", version: 1, content: [null] } })]) })],

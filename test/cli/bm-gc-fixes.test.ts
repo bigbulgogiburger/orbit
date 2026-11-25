@@ -1,4 +1,4 @@
-// 리뷰 2차 고침 레인 GC(CLI·README·UAT 도구) — C-1~C-6 을 고정한다. 데몬을 띄우지 않고, 링크는 가짜 토큰만 쓴다.
+// 리뷰 2차 고침 레인 GC(CLI·README·UAT 도구) - C-1~C-6 을 고정한다. 데몬을 띄우지 않고, 링크는 가짜 토큰만 쓴다.
 import assert from "node:assert/strict";
 import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
@@ -22,7 +22,7 @@ async function run(args: string[]) {
   return { code, out, err };
 }
 
-// ── C-1: daemon.sh 의 가리기는 출력 문구가 아니라 링크 모양으로 — 새 up·open 출력에 걸어 토큰이 남지 않는지 본다.
+// ── C-1: daemon.sh 의 가리기는 출력 문구가 아니라 링크 모양으로 - 새 up·open 출력에 걸어 토큰이 남지 않는지 본다.
 function sedBinary(): string | null {
   const candidates = ["sed", ...(process.platform === "win32" ? ["C:\\Program Files\\Git\\usr\\bin\\sed.exe"] : [])];
   for (const c of candidates) {

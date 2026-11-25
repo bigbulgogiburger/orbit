@@ -1,5 +1,5 @@
 // 홈: 머리글과 거르기 → 지금 일하는 중 → 결정과 막힘 → 세팅 → 에이전트 소식. 프로젝트는 곁칸에 둔다.
-// 결정 자체는 카드를 끝까지 본 화면에서만 한다(본 화면 해시) — 줄은 그 화면으로 데려갈 뿐, 홈에서 바로 답하는 버튼은 없다.
+// 결정 자체는 카드를 끝까지 본 화면에서만 한다(본 화면 해시) - 줄은 그 화면으로 데려갈 뿐, 홈에서 바로 답하는 버튼은 없다.
 // 읽는 중·못 읽음을 0·"없어요"로 그리지 않는다(숫자는 자리 표시·"-", 목록은 ListSkeleton·ErrorState).
 import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
 import { useQueryState } from "@/hooks/use-route";
@@ -37,7 +37,7 @@ type FeedItem = {
   group: "attention" | "news";
   filter: "decide" | "alert" | "run" | "notice";
   label: string;
-  /** 표지 기호(ORB-314) — 색만으로 뜻을 나르지 않는다. */
+  /** 표지 기호(ORB-314) - 색만으로 뜻을 나르지 않는다. */
   sym?: string;
   tone: ToneName;
   at: string | null;
@@ -48,24 +48,24 @@ type FeedItem = {
   href: string | null;
   unread?: boolean;
   notificationId?: string;
-  /** 나를 기다리는 것 줄의 종류 — 요약 칩이 탭과 같은 피드에서 센다(ORB-317 Z-12). */
+  /** 나를 기다리는 것 줄의 종류 - 요약 칩이 탭과 같은 피드에서 센다(ORB-317 Z-12). */
   attKind?: AttentionItem["kind"];
   decisionKind?: "merge" | "deploy" | "server" | "skill" | "approval";
   run?: Run;
   runState?: string;
   detail?: string;
-  /** 막힘 사유 코드(작은 표지)와 그 사유를 풀러 가는 길(ORB-291) — 본문에는 코드를 두지 않는다. */
+  /** 막힘 사유 코드(작은 표지)와 그 사유를 풀러 가는 길(ORB-291) - 본문에는 코드를 두지 않는다. */
   code?: string | null;
   steps?: NextStep[];
 };
 
-/** 사유 코드의 다음 길 — 이미 큰 버튼(href)으로 가는 곳은 빼고. */
+/** 사유 코드의 다음 길 - 이미 큰 버튼(href)으로 가는 곳은 빼고. */
 const stepsOf = (code: string | null, projectId: string | null, href: string | null, estop?: EstopCtx): NextStep[] => liftSteps(nextSteps(code, projectId), estop).filter((x) => x.href !== href);
 
 const DAY = 24 * 3600 * 1000;
 
 function authorFor(dir: Directory, projectId: string | null, href: string | null, by?: string): Author {
-  // 카드를 낸 이를 서버가 알려 주면 그대로 — 사람이 받은 배포 카드를 리드가 낸 것처럼 보이지 않게(ORB-326 덧붙임 1)
+  // 카드를 낸 이를 서버가 알려 주면 그대로 - 사람이 받은 배포 카드를 리드가 낸 것처럼 보이지 않게(ORB-326 덧붙임 1)
   const who = by ? dir.actor(by) : null; // GUARD:orb326-feed-by
   if (who?.kind === "person" && who.id) return { kind: "person", id: who.id, name: who.name };
   if (who?.kind === "system") return { kind: "system" }; // Orbit 이 낸 카드(두뇌 권한 요청 등)를 리드가 낸 것처럼 보이지 않게(Codex 델타)
@@ -80,7 +80,7 @@ function authorFor(dir: Directory, projectId: string | null, href: string | null
   return lead ? { kind: "agent", agent: lead } : { kind: "system" };
 }
 
-/** 경보 카드 제목 — run 경보는 'run delegate' 대신 종류 이름(맡기기·배포·관측 읽기…). */
+/** 경보 카드 제목 - run 경보는 'run delegate' 대신 종류 이름(맡기기·배포·관측 읽기…). */
 function attentionTitle(i: AttentionItem): string {
   if (!i.run) return i.title;
   return `${runKindLabel(i.run)} 실행${i.run.brain ? ` · ${i.run.brain}` : ""}`;
@@ -93,7 +93,7 @@ function attentionHoldCodes(i: AttentionItem): string[] | null {
     : null;
 }
 
-/** 경보 카드 본문 — 결과 코드(rejected·unreadable)·낡음 코드(STALE_UNKNOWN)를 본문에 두지 않는다(ORB-255 Z-24). */
+/** 경보 카드 본문 - 결과 코드(rejected·unreadable)·낡음 코드(STALE_UNKNOWN)를 본문에 두지 않는다(ORB-255 Z-24). */
 function attentionBody(i: AttentionItem, line = i.run ? runLine(i.run) : undefined): string {
   // 예산 미설정 경보(#/budget)는 서버 글이 이미 이유 + 할 일이다
   if (i.run && line && i.href !== "#/budget") {
@@ -108,7 +108,7 @@ function attentionBody(i: AttentionItem, line = i.run ? runLine(i.run) : undefin
   return hideCodes(i.why);
 }
 
-/** 피드의 '나를 기다리는 것' 줄을 종류별로 — 요약 칩과 탭이 같은 수를 보인다. */
+/** 피드의 '나를 기다리는 것' 줄을 종류별로 - 요약 칩과 탭이 같은 수를 보인다. */
 export function feedCounts(feed: readonly Pick<FeedItem, "attKind">[]): Record<AttentionItem["kind"], number> {
   const c: Record<AttentionItem["kind"], number> = { decide: 0, apply: 0, gap: 0, blocked: 0, alert: 0 };
   for (const x of feed) if (x.attKind !== undefined) c[x.attKind] += 1;
@@ -131,13 +131,13 @@ function monitoringGroupRows(dir: MonitoringDirectory, waiting: readonly Attenti
 function feedSkips(dir: MonitoringDirectory, items: readonly AttentionItem[], notes: readonly Pick<Notification, "id">[]) {
   const { m, missing } = monitoringGroupRows(dir, items);
   const monitoringHrefs = new Set([...(m?.rows ?? []).map((w) => workHref(w.id)), ...missing.map((i) => i.href)]);
-  // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 — 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다(같은 알림 id 로 — 빈 본문의 이유 줄은 서버가 쉬운 말로 채워 글자로는 못 가른다, ORB-324).
+  // 읽지 않은 경고 알림은 /api/attention 에도 들어온다 - 알림 칸에서 한 번만 보이게 겹친 줄은 뺀다(같은 알림 id 로 - 빈 본문의 이유 줄은 서버가 쉬운 말로 채워 글자로는 못 가른다, ORB-324).
   const noteIds = new Set(notes.map((n) => n.id));
   return { monitoringHrefs, noteIds };
 }
 
 /**
- * 피드에서 뺀 '나를 기다리는 것' 줄 수(리뷰 H-2·H-3) — 서버가 볼 일이라고 한 줄이 다른 칸에 있으니 '없어요'라고 하지 않는다.
+ * 피드에서 뺀 '나를 기다리는 것' 줄 수(리뷰 H-2·H-3) - 서버가 볼 일이라고 한 줄이 다른 칸에 있으니 '없어요'라고 하지 않는다.
  * buildFeed 와 같은 기준·같은 차례(모니터링 먼저). 숫자 칩은 그대로 피드에서 센다(ORB-317).
  */
 export function hiddenAttention(dir: Pick<Directory, "attention"> & MonitoringDirectory, notes: readonly Pick<Notification, "id">[]): { monitoring: number; notes: number } {
@@ -151,7 +151,7 @@ export function hiddenAttention(dir: Pick<Directory, "attention"> & MonitoringDi
   return h;
 }
 
-/** 뺀 줄이 어디에 있는지 한 줄 — 없으면 null. 에이전트 소식이 지금 안 보이는 거르기면 '아래'라고 하지 않는다. */
+/** 뺀 줄이 어디에 있는지 한 줄 - 없으면 null. 에이전트 소식이 지금 안 보이는 거르기면 '아래'라고 하지 않는다. */
 export function hiddenWhere(h: { monitoring: number; notes: number }, newsShown: boolean): string | null {
   const parts: string[] = [];
   if (h.notes > 0) parts.push(newsShown ? `알림 ${h.notes}건은 아래 에이전트 소식에` : `알림 ${h.notes}건은 에이전트 소식의 알림 칸에`);
@@ -290,7 +290,7 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
 
 const authorKey = (it: FeedItem): string => (it.author.kind === "agent" ? it.author.agent.id : it.author.kind === "person" ? `person:${it.author.id}` : "system");
 
-/** 줄의 상태 표지 하나 — 결정 줄은 승인 카드 화면과 같은 말(lib/labels STATE 의 "결정 대기"·"접수됨 · 적용 대기"), 실행 줄은 실행 상태, 나머지는 소식 표지. */
+/** 줄의 상태 표지 하나 - 결정 줄은 승인 카드 화면과 같은 말(lib/labels STATE 의 "결정 대기"·"접수됨 · 적용 대기"), 실행 줄은 실행 상태, 나머지는 소식 표지. */
 function RowBadge({ item }: { item: FeedItem }) {
   if (item.attKind === "decide") return <StateBadge k="open" />;
   if (item.attKind === "apply") return <StateBadge k="answered" />;
@@ -299,7 +299,7 @@ function RowBadge({ item }: { item: FeedItem }) {
 }
 
 /**
- * 피드 한 줄(ORB-363 — 150px 카드에서 목록 줄로). 줄 전체가 그 일을 처리하는 화면으로 가는 링크 하나이고, 줄마다 채운 버튼을 두지 않는다.
+ * 피드 한 줄(ORB-363 - 150px 카드에서 목록 줄로). 줄 전체가 그 일을 처리하는 화면으로 가는 링크 하나이고, 줄마다 채운 버튼을 두지 않는다.
  * 앞: 누가 묻는지(오브 20px·사람) · 제목 / 덧붙임: 누가 · 프로젝트 · 왜 지금인지(말줄임 + title) / 오른쪽: 표지 하나 + 원인 코드 + 시각.
  * 줄 안에 누르는 것을 넣지 않는다: 알림 「읽음」은 줄 끝 버튼 하나(action), 사유 코드의 다음 길(ORB-291)은 줄 바로 아래 형제 줄.
  * still·repeat 는 오브 표정 규칙(ORB-266 S024). wrap: 가리면 안 되는 제목(결정·막힘 줄)은 자르지 않고 줄바꿈한다(J6-1).
@@ -348,7 +348,7 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
         action={
           canRead || item.run ? (
             <>
-              {/* 실행 번호는 줄 링크 밖 줄 끝 칩(눌러 복사, 전체 값은 title) — 링크 안에 버튼을 넣지 않는다 */}
+              {/* 실행 번호는 줄 링크 밖 줄 끝 칩(눌러 복사, 전체 값은 title) - 링크 안에 버튼을 넣지 않는다 */}
               {item.run && <IdChip id={item.run.id} max="6rem" />}
               {canRead && (
                 <ActionButton size="sm" variant="ghost" onAct={() => post(`/api/notifications/${encodeURIComponent(item.notificationId!)}/read`, {})} after={bumpChange}>
@@ -437,8 +437,8 @@ function DecisionRow({ item, primary = false, readOnly = false }: { item: FeedIt
 }
 
 /**
- * 줄 목록 — 같은 에이전트가 이어지면 첫 줄만 표정, 움직이는 오브는 위에서 몇 개만(ORB-266).
- * 컴포넌트가 아니라 줄 배열을 돌려준다 — ListGroup 이 줄 수를 세어 빈 묶음(empty)을 가르기 때문.
+ * 줄 목록 - 같은 에이전트가 이어지면 첫 줄만 표정, 움직이는 오브는 위에서 몇 개만(ORB-266).
+ * 컴포넌트가 아니라 줄 배열을 돌려준다 - ListGroup 이 줄 수를 세어 빈 묶음(empty)을 가르기 때문.
  */
 function feedRows(items: readonly FeedItem[], wrap = false) {
   const authors = items.map(authorKey);
@@ -461,7 +461,7 @@ type Filter = (typeof FILTERS)[number];
 
 /**
  * 숫자 하나 + 거르기(ORB-363). 링크 주소는 그 거르기(?feed=)라 새 탭에서도 같은 묶음이 열리고, 이 화면 안에서 누르면 주소를 바꾸며(뒤로 가기 때 기억, ORB-262)
- * 그 묶음만 보인다 — 다시 누르면 전체로. 숫자는 Stat 규칙: 읽는 중 자리 표시, 못 읽으면 "-".
+ * 그 묶음만 보인다 - 다시 누르면 전체로. 숫자는 Stat 규칙: 읽는 중 자리 표시, 못 읽으면 "-".
  */
 function FeedChip({ f, filter, setFilter, label, value, symbol }: { f: Filter; filter: Filter; setFilter: (f: Filter) => void; label: string; value: number | null | undefined; symbol: string }) {
   const on = filter === f;
@@ -538,14 +538,14 @@ export function HomePage() {
   const outcomes = useMemo(() => new Map(feedRuns.data?.runs.map(({ id, outcome, summary }) => [id, { outcome, summary }])), [feedRuns.data]);
   const channels = useApi<{ channels: { enabled: boolean; today: { nonUrgentSent: number; cap: number } }[] }>("/api/channels");
   const liveChannels = channels.data?.channels.filter((c) => c.enabled) ?? [];
-  // 고른 탭은 주소(?feed=)에 남긴다 — 「열어 보기」 뒤 뒤로가기로 돌아와도 같은 탭(ORB-262).
+  // 고른 탭은 주소(?feed=)에 남긴다 - 「열어 보기」 뒤 뒤로가기로 돌아와도 같은 탭(ORB-262).
   const [feedRaw, setFeed] = useQueryState("feed", "all");
   const filter: Filter = (FILTERS as readonly string[]).includes(feedRaw) ? (feedRaw as Filter) : "all";
   const setFilter = (f: Filter) => setFeed(f);
   const att = dir.attention;
-  const estop = permit.estop; // 모두 멈춤 맥락(ORB-324) — 지난 멈춤은 그때 일로, 풀 수 없는 사람에겐 '풀기' 길 없음
+  const estop = permit.estop; // 모두 멈춤 맥락(ORB-324) - 지난 멈춤은 그때 일로, 풀 수 없는 사람에겐 '풀기' 길 없음
   const feed = useMemo(() => buildFeed({ ...dir, runs: feedRuns.data?.runs ?? [] }, notes.data?.notifications ?? [], estop), [dir, feedRuns.data, notes.data, estop?.now, estop?.canLift]); // eslint-disable-line react-hooks/exhaustive-deps
-  // 요약 수는 목록과 같은 피드에서 센다 — 알림 칸과 겹쳐 빠진 경보까지 /api/attention 수로 세면 칩(66)과 탭(50)이 달랐다(ORB-317 Z-12).
+  // 요약 수는 목록과 같은 피드에서 센다 - 알림 칸과 겹쳐 빠진 경보까지 /api/attention 수로 세면 칩(66)과 탭(50)이 달랐다(ORB-317 Z-12).
   const waitingFeed = feed.filter((x) => x.notificationId === undefined);
   const c = feedCounts(waitingFeed); // GUARD:orb317-chip-feed
   // 결정 묶음은 일의 순서대로: 결정 대기 → 접수됨 · 적용 대기. 막힘 묶음은 서버 순서 그대로.
@@ -557,7 +557,7 @@ export function HomePage() {
   const unread = (notes.data?.notifications ?? []).filter((n) => n.readAt === null).length;
   // 다른 탭에서 로그인이 바뀌었으면 옛 수를 보여 주지 않는다(ORB-245).
   const changed = useStore(sessionChangeStore) !== null;
-  // 기다리는 일: 읽는 중(자리 표시) · 못 읽음("-"·ErrorState) · 읽음을 가른다 — 모름을 0 으로 그리지 않는다.
+  // 기다리는 일: 읽는 중(자리 표시) · 못 읽음("-"·ErrorState) · 읽음을 가른다 - 모름을 0 으로 그리지 않는다.
   // 한 번 읽은 목록을 다시 읽지 못하면(attentionStale) 그 목록을 지금 상태로 말하지 않는다 - 프로젝트·에이전트 화면과 같이 못 읽음으로 다룬다(RV3-B5)
   const attFailed = (att === undefined && dir.attentionError != null) || (att !== undefined && dir.attentionStale === true);
   const attLoading = att === undefined && !attFailed;

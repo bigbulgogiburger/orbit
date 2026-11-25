@@ -1,4 +1,4 @@
-// 병합 뒤 원격 push 의 웹·CLI 길(ORB-199) — 병합 버튼과 같은 사람·권한·CSRF·ESTOP 규칙. 요청 본문의 원격·브랜치·강제 옵션은 쓰지 않는다.
+// 병합 뒤 원격 push 의 웹·CLI 길(ORB-199) - 병합 버튼과 같은 사람·권한·CSRF·ESTOP 규칙. 요청 본문의 원격·브랜치·강제 옵션은 쓰지 않는다.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

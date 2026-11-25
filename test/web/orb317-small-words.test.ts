@@ -1,4 +1,4 @@
-// ORB-317 — 작은 말 결함: 조사(도우미), 같은 말 두 번, 상황과 안 맞는 안내, 다음 길. 고친 것을 되돌리면 여기 단언이 빨개진다.
+// ORB-317 - 작은 말 결함: 조사(도우미), 같은 말 두 번, 상황과 안 맞는 안내, 다음 길. 고친 것을 되돌리면 여기 단언이 빨개진다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
@@ -171,7 +171,7 @@ test("ORB-317 재확인 5·9 적용 카드: 결과 줄에 같은 답 이름을 �
   const card = (answer: string) => ({ id: "apr-1", version: 1, kind: "skill-activate", title: "스킬 켜기: x v1", answer, answeredByName: "pyeondohun", options: opts, payload: {} }) as unknown as ApprovalLike;
   assert.equal(approvalApplyText(card("approve")).title, "'켜기'를 적용할까요?"); // ORB-314 와 같은 꼴(조사 고르기)
   assert.equal(approvalApplyText(card("hold")).title, "'보류'를 적용할까요?");
-  // 묶음 B5 전량 게이트: 답이 아직 없는 카드도 화면이 글을 미리 만든다 — 이름이 없으면 터지지 않고 예전 제목
+  // 묶음 B5 전량 게이트: 답이 아직 없는 카드도 화면이 글을 미리 만든다 - 이름이 없으면 터지지 않고 예전 제목
   assert.equal(approvalApplyText({ ...card("approve"), answer: null, options: [] } as never).title, "이 답을 적용할까요?");
   assert.match(read("ui/src/pages/approvals.tsx"), /appliedLineText\(a, ran === null\)/);
 });
@@ -184,7 +184,7 @@ test("ORB-317 재확인 6 모니터링 실패 줄: '서버를 읽지 못했어�
 
 test("ORB-317 재확인 7·10·11 확인창 제목·다음 길 - 배포 대상 끄기는 질문 제목, 고객사 같은 이름은 할 일, 액션 템플릿 이름은 틀린 칸과 쓸 글자", () => {
   assert.match(read("ui/src/components/deploy.tsx"), /confirmTitle=\{`배포 대상 \$\{t\.name\}\$\{josa\(t\.name,"을","를"\)\} 끌까요\?`\} confirm=\{targetOffConfirm\(t\.openCards\?\?0\)\}/);
-  // ORB-329 17: 목록은 양식 위에 있다 — 배치(아래·위)를 말하지 않고 '고객사 목록에서'
+  // ORB-329 17: 목록은 양식 위에 있다 - 배치(아래·위)를 말하지 않고 '고객사 목록에서'
   assert.match(read("src/sism/customers.ts"), /같은 이름의 고객사가 있어요: \$\{name\} - 다른 이름을 쓰거나, 고객사 목록에서 그 고객사를 고쳐 주세요/);
   assert.match(actionSaveBlocked("UAT45-e2e6-템플릿", "uat45-e2e6-svc") ?? "", /액션 템플릿 이름은 영문·숫자로 시작하고 영문·숫자와 _ \. @ : - 만/);
   assert.match(actionSaveBlocked("restart-svc", "서비스") ?? "", /대상 서비스·컨테이너 이름은/);

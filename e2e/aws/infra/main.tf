@@ -1,4 +1,4 @@
-# Orbit 종단 시험(E2E) — EC2 한 대: 시범 앱 + Jenkins(127.0.0.1 전용).
+# Orbit 종단 시험(E2E) - EC2 한 대: 시범 앱 + Jenkins(127.0.0.1 전용).
 # 끝나면 `terraform destroy` 로 전부 지운다. 비밀 열쇠는 ../.secrets 에만 있고 state 에는 공개 열쇠만 들어간다.
 
 terraform {

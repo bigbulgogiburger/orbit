@@ -1,5 +1,5 @@
-// 해시 길(#/projects/…) 해석 — React 없는 순수 함수(test/web 이 직접 읽는다). 확장자 있는 id 가 서버에서 404 나지 않게 해시로 다닌다.
-// 잘못 인코딩된 길(%·%E0 …)은 던지지 않는다 — 길은 '없는 화면', 바깥에서 온 링크(알림 ref)는 링크 없이 카드만.
+// 해시 길(#/projects/…) 해석 - React 없는 순수 함수(test/web 이 직접 읽는다). 확장자 있는 id 가 서버에서 404 나지 않게 해시로 다닌다.
+// 잘못 인코딩된 길(%·%E0 …)은 던지지 않는다 - 길은 '없는 화면', 바깥에서 온 링크(알림 ref)는 링크 없이 카드만.
 
 export type RouteMatch = { name: string; params: Record<string, string>; query: URLSearchParams; path: string };
 
@@ -70,9 +70,9 @@ export function parseHash(hash: string): RouteMatch {
   return { name: "notFound", params: {}, query, path };
 }
 
-/** run id 모양 — 승인 요청의 근거 run 링크와 실행 화면이 같은 검사를 쓴다. */
+/** run id 모양 - 승인 요청의 근거 run 링크와 실행 화면이 같은 검사를 쓴다. */
 export const RUN_ID_RE = /^run-[A-Za-z0-9-]{1,80}$/;
-/** 실행 화면이 가리킬 run(#/runs?run=<id>, ORB-200 R1). asked = 주소에 run 이 있음, id = 모양이 맞을 때만(틀리면 null — 서버에 묻지 않는다). */
+/** 실행 화면이 가리킬 run(#/runs?run=<id>, ORB-200 R1). asked = 주소에 run 이 있음, id = 모양이 맞을 때만(틀리면 null - 서버에 묻지 않는다). */
 export type RunFocus = { asked: boolean; id: string | null };
 export function runFocusOf(query: URLSearchParams): RunFocus {
   const v = query.get("run");
@@ -93,7 +93,7 @@ export function agentIdOfHref(href: string | null | undefined): string | null {
 }
 
 /**
- * 지금 해시의 질의 칸만 바꾼 새 해시(ORB-262) — 화면에서 고른 값(프로젝트·검색어·탭·달)을 주소에 남겨 뒤로가기로 돌아와도 그대로.
+ * 지금 해시의 질의 칸만 바꾼 새 해시(ORB-262) - 화면에서 고른 값(프로젝트·검색어·탭·달)을 주소에 남겨 뒤로가기로 돌아와도 그대로.
  * 값이 null·빈 글이면 그 칸을 뺀다. 길(경로)은 그대로.
  */
 export function withQuery(hash: string, patch: Record<string, string | null>): string {

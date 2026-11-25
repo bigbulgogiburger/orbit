@@ -1,4 +1,4 @@
-// 기억 — 프로젝트마다 쌓이는 기억 서랍(원본은 파일, 검색 색인은 언제든 다시 만드는 사본). 검색·메모·인계 문서.
+// 기억 - 프로젝트마다 쌓이는 기억 서랍(원본은 파일, 검색 색인은 언제든 다시 만드는 사본). 검색·메모·인계 문서.
 // 검색은 늘 한 프로젝트 범위. 3글자 미만 낱말도 찾고(LIKE), 상한(50건·최근 5000줄)에 닿으면 "일부만 찾음"을 보인다.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { keepDefaultProject } from "@/lib/project-pick";
@@ -67,7 +67,7 @@ function completedReview(m: Memory): string | null {
 function ResultRow({ m, review }: { m: Memory; review: string | null }) {
   const dir = useDir();
   const [open, setOpen] = useState(false);
-  // '결과: admission:BUDGET_HARD' 는 화면에서만 문장으로 — 코드는 작은 표지, 예산이면 「예산 보기」(ORB-314 K-50)
+  // '결과: admission:BUDGET_HARD' 는 화면에서만 문장으로 - 코드는 작은 표지, 예산이면 「예산 보기」(ORB-314 K-50)
   const view = memoryBodyView(m.body);
   const automatic = m.kind === "run";
   const commit = review === null ? null : /^커밋: ([0-9a-f]{7,64})$/m.exec(m.body)?.[1]?.slice(0, 12);
@@ -98,7 +98,7 @@ function ResultRow({ m, review }: { m: Memory; review: string | null }) {
 }
 
 function SearchPanel({ projectId, readOnly }: { projectId: string; readOnly: boolean }) {
-  // 검색어·종류는 주소에 남긴다 — 결과의 「일감 보기」 뒤 뒤로가기로 돌아와도 같은 결과(ORB-262).
+  // 검색어·종류는 주소에 남긴다 - 결과의 「일감 보기」 뒤 뒤로가기로 돌아와도 같은 결과(ORB-262).
   const [q, setQ] = useQueryState("q", "");
   const [draft, setDraft] = useState(q);
   const [kindRaw, setKindRaw] = useQueryState("kind", "");
@@ -213,7 +213,7 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
   const path = workId === "" ? `/api/handoff/project/${enc(projectId)}` : `/api/handoff/work/${enc(workId)}`;
   const h = useApi<Handoff>(path);
   const [text, setText] = useState("");
-  // base: 글 칸에 불러온 판의 id. 보낼 때 이 id 를 baseId 로 보낸다 — 그 사이 다른 사람이 새 판을 쓰면 서버가 409 로 막는다.
+  // base: 글 칸에 불러온 판의 id. 보낼 때 이 id 를 baseId 로 보낸다 - 그 사이 다른 사람이 새 판을 쓰면 서버가 409 로 막는다.
   const [base, setBase] = useState<{ path: string; id: string; body: string } | null>(null);
   const loaded = h.data !== undefined && h.data !== null;
   const latestId = h.data?.latest?.id ?? "";
@@ -340,7 +340,7 @@ export function MemoryPage({ presetProject }: { presetProject: string }) {
   const dir = useDir();
   const session = useStore(sessionStore);
   const readOnly = session?.person.role === "viewer";
-  // 고른 프로젝트는 주소(?project=)에 남긴다 — 뒤로가기로 돌아와도 같은 서랍(ORB-262).
+  // 고른 프로젝트는 주소(?project=)에 남긴다 - 뒤로가기로 돌아와도 같은 서랍(ORB-262).
   const [pickedRaw, setPicked] = useQueryState("project", "");
   const picked = pickedRaw || presetProject;
   const projects = dir.projects;

@@ -1,4 +1,4 @@
-// 로컬 머지 게이트(ORB-15) — 새 head·대상 이동·CAS·충돌·작업 폴더. 원래 gate.test.ts 의 시험 본문을 그대로 나눴다.
+// 로컬 머지 게이트(ORB-15) - 새 head·대상 이동·CAS·충돌·작업 폴더. 원래 gate.test.ts 의 시험 본문을 그대로 나눴다.
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";

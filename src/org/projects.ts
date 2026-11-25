@@ -1,4 +1,4 @@
-// 프로젝트 — 일의 단위. 저장소 0~N개를 묶는다(저장소 승인은 기존 `approveRepo` 그대로 — 승인한 저장소에서만 검사 명령을 돈다).
+// 프로젝트 - 일의 단위. 저장소 0~N개를 묶는다(저장소 승인은 기존 `approveRepo` 그대로 - 승인한 저장소에서만 검사 명령을 돈다).
 // 사람(people)·프로젝트 구성원(project_members)이 "누가 이 프로젝트 결정을 할 수 있나"를 정한다.
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
@@ -19,7 +19,7 @@ export type Project = {
   customerId: string | null;
   watchBranches: string[];
   archived: boolean;
-  /** 격리 실행 장소 없이 이 PC 에서 무인 검사·위임을 돌려도 된다고 사람이 결정했는가(기본 false — 무인 실행은 코드 실행이다). */
+  /** 격리 실행 장소 없이 이 PC 에서 무인 검사·위임을 돌려도 된다고 사람이 결정했는가(기본 false - 무인 실행은 코드 실행이다). */
   allowUnattendedLocal: boolean;
   /** 무인 실행 결정이 적용된 횟수(순번). 켜기 카드의 낡음 판정에 쓴다. */
   unattendedRev: number;
@@ -109,7 +109,7 @@ export function createProject(app: App, input: { name: unknown; mode?: unknown; 
 const DEFAULT_WATCH = '["main"]';
 
 /**
- * 프로젝트에 처음 붙는 저장소면 지켜볼 가지를 그 저장소의 지금 가지로 맞춘다(#243) — `git init` 기본이 master 인 저장소가
+ * 프로젝트에 처음 붙는 저장소면 지켜볼 가지를 그 저장소의 지금 가지로 맞춘다(#243) - `git init` 기본이 master 인 저장소가
  * 늘 ["main"] 으로 붙어 맡기기가 "기본 브랜치 커밋 없음"으로 막혔다. 사람이 이미 바꾼 값(기본값이 아님)은 건드리지 않는다.
  */
 function watchFirstRepo(app: App, projectId: string, repo: ApprovedRepo, actor: string): void {
@@ -121,7 +121,7 @@ function watchFirstRepo(app: App, projectId: string, repo: ApprovedRepo, actor: 
   try {
     watch = validBranches([b]);
   } catch {
-    return; // 안전한 이름이 아니면 기본값 그대로 — 사람이 프로젝트 화면에서 고친다
+    return; // 안전한 이름이 아니면 기본값 그대로 - 사람이 프로젝트 화면에서 고친다
   }
   run(app.db, "UPDATE projects SET watch_branches = ?, updated_at = ? WHERE id = ?", JSON.stringify(watch), app.now().toISOString(), projectId);
   audit(app, actor, "project.watch", projectId, { from: ["main"], to: watch, reason: "first-repo" });
@@ -133,7 +133,7 @@ export function linkRepo(app: App, projectId: string, repo: ApprovedRepo, actor:
   return tx(app.db, () => {
     getProject(app, projectId);
     const cur = one<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE root_commit = ?", repo.rootCommit);
-    // 어느 프로젝트인지와 그리로 가는 길(detail.projectId — 화면 알림의 「그 프로젝트로 가기」, ORB-292 S56).
+    // 어느 프로젝트인지와 그리로 가는 길(detail.projectId - 화면 알림의 「그 프로젝트로 가기」, ORB-292 S56).
     if (cur !== undefined && cur.project_id !== projectId) {
       const other = getProject(app, cur.project_id);
       throw new OrbitError("CONFLICT", `이 저장소는 이미 '${other.name}' 프로젝트에 붙어 있어요 - 한 저장소는 한 프로젝트에만 붙어요. 그 프로젝트에서 써 주세요`, { projectId: other.id });
@@ -157,13 +157,13 @@ export function addRepo(app: App, o: { repoDir: string; name?: unknown; projectI
 }
 
 /**
- * 저장소 붙이기 + 이미 같은 프로젝트에 붙어 있던 저장소를 다시 붙인 것인지(reattached, ORB-272) — 화면이 "새로 붙였어요" 와 "이미 붙어 있어 그리로 데려왔어요" 를 가른다.
+ * 저장소 붙이기 + 이미 같은 프로젝트에 붙어 있던 저장소를 다시 붙인 것인지(reattached, ORB-272) - 화면이 "새로 붙였어요" 와 "이미 붙어 있어 그리로 데려왔어요" 를 가른다.
  * 판정·효과는 addRepo 와 같다(뜻만 더 알려 준다).
  */
 export function attachRepo(app: App, o: { repoDir: string; name?: unknown; projectId?: unknown; actor: string }): { project: Project; reattached: boolean } {
   ensureOrg(app);
   const name = o.name === undefined || o.name === null || o.name === "" ? undefined : text(o.name, "저장소 이름", { max: 80 });
-  // 붙일 프로젝트부터 확인한다 — 거절될 요청이 저장소 승인(이 PC 에서 검사 명령을 돌려도 됨)을 남기지 않게.
+  // 붙일 프로젝트부터 확인한다 - 거절될 요청이 저장소 승인(이 PC 에서 검사 명령을 돌려도 됨)을 남기지 않게.
   const targetId = o.projectId !== undefined && o.projectId !== null && o.projectId !== "" ? getProject(app, idOf(o.projectId, "프로젝트")).id : null;
   let approved: ApprovedRepo;
   try {
@@ -222,7 +222,7 @@ export function updateProject(app: App, id: string, patch: Record<string, unknow
   });
 }
 
-/** 무인 로컬 실행 허용을 바꾼다 — 승인 카드의 "적용" 단계만 부른다(직접 노출하지 않는다). */
+/** 무인 로컬 실행 허용을 바꾼다 - 승인 카드의 "적용" 단계만 부른다(직접 노출하지 않는다). */
 export function setUnattendedLocal(app: App, id: string, allow: boolean, actor: string): Project {
   getProject(app, id);
   run(app.db, "UPDATE projects SET allow_unattended_local = ?, unattended_rev = unattended_rev + 1, updated_at = ? WHERE id = ?", allow ? 1 : 0, app.now().toISOString(), id);
@@ -303,7 +303,7 @@ export function removeMember(app: App, projectId: string, personId: string, acto
   app.bus.emit("project", { id: projectId, projectId });
 }
 
-/** 이 사람이 프로젝트 구성원을 바꿀 수 있는가 — 전체 owner 이거나 그 프로젝트의 owner 일 때만(자기 권한을 스스로 올리지 못하게). */
+/** 이 사람이 프로젝트 구성원을 바꿀 수 있는가 - 전체 owner 이거나 그 프로젝트의 owner 일 때만(자기 권한을 스스로 올리지 못하게). */
 export function canManageProject(app: App, personId: string, projectId: string): boolean {
   const p = getPerson(app, personId);
   if (p.role === "owner") return true;
@@ -323,7 +323,7 @@ export function canApprove(app: App, personId: string, projectId: string | null)
   return m !== undefined && (m.role === "owner" || m.role === "approver");
 }
 
-/** 이 사람 자신의 프로젝트 구성원 역할(projectId → 역할) — 화면이 버튼을 미리 끄는 데 쓴다(ORB-244, 표시용 · 서버 검사는 그대로). */
+/** 이 사람 자신의 프로젝트 구성원 역할(projectId → 역할) - 화면이 버튼을 미리 끄는 데 쓴다(ORB-244, 표시용 · 서버 검사는 그대로). */
 export function myRolesOf(app: App, personId: string): Record<string, string> {
   ensureOrg(app);
   const out: Record<string, string> = {};

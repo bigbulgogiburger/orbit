@@ -1,4 +1,4 @@
-// ORB-326 — 승인 카드 기록 칸 '대상' 원값·카드 id 어긋남·상태 표지 한 꼴·결과 줄 되풀이·거절 확인창 엇갈림. 고친 것을 되돌리면 여기 단언이 빨개진다.
+// ORB-326 - 승인 카드 기록 칸 '대상' 원값·카드 id 어긋남·상태 표지 한 꼴·결과 줄 되풀이·거절 확인창 엇갈림. 고친 것을 되돌리면 여기 단언이 빨개진다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

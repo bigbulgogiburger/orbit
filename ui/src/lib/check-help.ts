@@ -1,13 +1,13 @@
-// 검사가 막히거나 실패했을 때 "다음에 무엇을 하면 되는지"(ORB-253) — React 없는 순수 함수, 시험이 직접 부른다.
+// 검사가 막히거나 실패했을 때 "다음에 무엇을 하면 되는지"(ORB-253) - React 없는 순수 함수, 시험이 직접 부른다.
 // 1) 정책(.orbit/policy.json)이 없으면 원문 코드 대신 어디에 무엇을 두는지 + 최소 예시. Orbit 이 저장소에 파일을 쓰지는 않는다.
-// 2) 결정 카드 빈틈의 터미널 안내('orbit check run')는 화면 버튼 기준으로 바꿔 보인다 — 카드 화면 해시는 서버 글 그대로라 바꾸지 않는다.
+// 2) 결정 카드 빈틈의 터미널 안내('orbit check run')는 화면 버튼 기준으로 바꿔 보인다 - 카드 화면 해시는 서버 글 그대로라 바꾸지 않는다.
 // 3) 게이트 보류 이유마다 그것을 푸는 길(검사 실행·AI 리뷰·결정 카드·지적 처리).
 import { staleTextKnown } from "./decision.ts";
 import { josa } from "./plain.ts";
 
 export const POLICY_PATH = ".orbit/policy.json";
 
-/** 가장 작은 검사 규칙 — node:test 를 TAP 으로 돌리는 예. 저장소에 맞게 명령만 바꾸면 된다. */
+/** 가장 작은 검사 규칙 - node:test 를 TAP 으로 돌리는 예. 저장소에 맞게 명령만 바꾸면 된다. */
 export const POLICY_EXAMPLE = `{
   "schemaVersion": 0,
   "commands": [
@@ -31,7 +31,7 @@ export function isNoPolicy(code: string | null | undefined, message?: string | n
   return code === "NO_POLICY" || (typeof message === "string" && /^NO_POLICY\b/.test(message));
 }
 
-/** 「검사 실행」이 영수증을 못 냈을 때 알림 글 — 정책 없음은 원문 대신 쉬운 말로. */
+/** 「검사 실행」이 영수증을 못 냈을 때 알림 글 - 정책 없음은 원문 대신 쉬운 말로. */
 export function checkFailText(message: string | null | undefined): string {
   if (isNoPolicy(null, message)) return `검사 못 함 - ${NO_POLICY_TITLE}. 화면의 안내를 따라 만들어 주세요`;
   return `검사 못 함: ${message ?? "이유를 모르겠어요"}`;
@@ -40,7 +40,7 @@ export function checkFailText(message: string | null | undefined): string {
 const RUN_CHECK = "「검사 실행」을 눌러 주세요(터미널에서는 orbit check run)";
 
 /**
- * 카드 빈틈 글을 화면 기준으로(ORB-290 S36) — 서버 빈틈은 카드 화면 해시에 든 글이라 서버 글을 바꾸지 않고 화면에서만 바꾼다.
+ * 카드 빈틈 글을 화면 기준으로(ORB-290 S36) - 서버 빈틈은 카드 화면 해시에 든 글이라 서버 글을 바꾸지 않고 화면에서만 바꾼다.
  * 반말을 해요체로, 문장 속 영어 코드(STALE_TREE·DIRTY_WORKTREE …)는 떼어 code 로(화면은 작은 표지로), 터미널 명령 안내는 「검사 실행」 버튼으로.
  * 모르는 글은 그대로 둔다.
  */
@@ -65,7 +65,7 @@ export function gapView(g: string): { text: string; code: string | null } {
   return { text: g, code: null };
 }
 
-/** 카드 빈틈 글(해요체·코드 뗌) — 글만. */
+/** 카드 빈틈 글(해요체·코드 뗌) - 글만. */
 export const gapText = (g: string): string => gapView(g).text;
 
 /** 게이트 보류 이유(코드) → 푸는 길. 모르는 코드는 길을 지어내지 않는다(null). */
@@ -92,10 +92,10 @@ export function fixOf(code: string): GateFix | null {
 }
 export const FIX_LABEL: Readonly<Record<GateFix, string>> = { check: "검사 실행", review: "AI 리뷰", card: "결정 카드로", findings: "지적 처리로" };
 
-/** 사람 검토 '검토함(승인)' 기록은 이 변경의 최신 검사 영수증이 있어야 남길 수 있다(서버도 거절) — 없으면 이유. 거절 기록은 영수증이 없어도 된다. */
+/** 사람 검토 '검토함(승인)' 기록은 이 변경의 최신 검사 영수증이 있어야 남길 수 있다(서버도 거절) - 없으면 이유. 거절 기록은 영수증이 없어도 된다. */
 export const HUMAN_NEEDS_CHECK = "검사를 먼저 해야 '검토함'으로 남길 수 있어요 - 「검사 실행」을 눌러 주세요";
-/** 대상 가지가 움직여 합친 결과가 검사한 tree 와 다를 때 — 「검사 실행」으로는 안 풀린다(ORB-318 S077, 서버 TARGET_MOVED_TEXT 와 같은 길). */
-// 같은 사실은 위 보류 이유 줄이 한 번 말한다 — 여기서는 그 줄을 가리키기만(ORB-328 5·6, 같은 말 세 번).
+/** 대상 가지가 움직여 합친 결과가 검사한 tree 와 다를 때 - 「검사 실행」으로는 안 풀린다(ORB-318 S077, 서버 TARGET_MOVED_TEXT 와 같은 길). */
+// 같은 사실은 위 보류 이유 줄이 한 번 말한다 - 여기서는 그 줄을 가리키기만(ORB-328 5·6, 같은 말 세 번).
 export const HUMAN_TARGET_MOVED = "위 보류 이유대로 대상 branch 를 합친 새 커밋을 검사해야 '검토함'으로 남길 수 있어요";
 export function humanApproveWhy(check: { state: string; receiptId: string | null; targetMoved?: boolean } | null | undefined): string | null {
   if (check === null || check === undefined) return HUMAN_NEEDS_CHECK;
@@ -105,18 +105,18 @@ export function humanApproveWhy(check: { state: string; receiptId: string | null
 
 /** 「병합」이 꺼진 이유를 눈에 보이게(title 만이 아니라). */
 export const MERGE_OFF_TEXT = "판정이 통과일 때만 합칠 수 있어요 - 위 보류 이유를 먼저 풀어 주세요";
-/** 합칠 것이 없는 변경(head 가 이미 대상 가지에 있음)의 「병합」 꺼짐 이유 — 위 '풀지 않아도 돼요'와 엇갈리지 않게 풀라고 하지 않는다(ORB-328 1~4). */
+/** 합칠 것이 없는 변경(head 가 이미 대상 가지에 있음)의 「병합」 꺼짐 이유 - 위 '풀지 않아도 돼요'와 엇갈리지 않게 풀라고 하지 않는다(ORB-328 1~4). */
 export const endCommitInTargetText = (branch: string): string => `끝 커밋이 이미 ${branch} branch에 들어 있어요.`;
 export const nothingMergeText = (branch: string): string => `합칠 것이 없어요. ${endCommitInTargetText(branch)}`;
 
-/** 실패 이름 칸 머리 — 보이는 수와 전체 수(상한을 넘으면 그렇다고). 이름을 못 찾았으면 로그로 안내. */
+/** 실패 이름 칸 머리 - 보이는 수와 전체 수(상한을 넘으면 그렇다고). 이름을 못 찾았으면 로그로 안내. */
 export function failuresHead(shown: number, total: number): string {
   if (total === 0) return "실패한 테스트 이름을 찾지 못했어요 - 아래 로그를 확인해 주세요";
   return total > shown ? `실패한 테스트 ${total}개 중 ${shown}개` : `실패한 테스트 ${total}개`;
 }
 
 /**
- * 변경 화면 머리의 주 버튼(채운 버튼) 하나 — 다음 할 일(ORB-290 C-15). 검사가 통과가 아니면 「검사 실행」, 검사는 됐고 AI 리뷰가 없거나 낡았으면 「AI 리뷰」,
+ * 변경 화면 머리의 주 버튼(채운 버튼) 하나 - 다음 할 일(ORB-290 C-15). 검사가 통과가 아니면 「검사 실행」, 검사는 됐고 AI 리뷰가 없거나 낡았으면 「AI 리뷰」,
  * 둘 다 됐으면 없음(테두리 버튼 둘). 판정에는 쓰지 않는다.
  */
 export function headerPrimary(check: string | null | undefined, ai: string | null | undefined): GateFix | null {

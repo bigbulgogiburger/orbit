@@ -1,4 +1,4 @@
-// GitLab 페이지 넘김·iid·평문 http 시험(6단 #41) — 문서대로 거르고 정렬하는 모의 GitLab(gitlabFake)으로 "읽는 사이 바뀜"을 재현한다.
+// GitLab 페이지 넘김·iid·평문 http 시험(6단 #41) - 문서대로 거르고 정렬하는 모의 GitLab(gitlabFake)으로 "읽는 사이 바뀜"을 재현한다.
 // 막아야 하는 것:
 //  · 오프셋(page=2…)으로 넘기다 앞쪽 이슈가 갱신돼 뒤로 가면 한 칸씩 밀려 다른 이슈 하나를 영영 건너뛰기
 //  · cursor 를 "본 가장 늦은 시각" 그대로 쓰면 늦게 저장된(더 이른 시각의) 이슈를 놓치기
@@ -77,7 +77,7 @@ test("reject: 늦게 저장된(본 가장 늦은 시각보다 이른) 이슈를 
 });
 
 test("상한에 닿아 멈춘 경계에 같은 시각 이슈가 여럿 걸려도 다음 가져오기가 겹침 없이 이어 읽어 하나도 놓치지 않는다(같은 이슈 두 번 없음)", async () => {
-  // 1050개 — 980~1010번은 같은 순간(BASE+980분)에 바뀌었다. 한 번에 MAX_PAGES 요청까지만 읽으니 첫 가져오기는 중간에 멈춘다.
+  // 1050개 - 980~1010번은 같은 순간(BASE+980분)에 바뀌었다. 한 번에 MAX_PAGES 요청까지만 읽으니 첫 가져오기는 중간에 멈춘다.
   const rows = openRows(1050, (i) => (i >= 980 && i <= 1010 ? minuteAt(BASE, 980) : minuteAt(BASE, i)));
   const m = await fake(rows);
   const app = trackerApp();
@@ -90,7 +90,7 @@ test("상한에 닿아 멈춘 경계에 같은 시각 이슈가 여럿 걸려도
   const firstRound = m.seen.length;
   const r2 = await syncTracker(app, t.id, "test");
   assert.equal(r2.status, "ok", r2.message);
-  // 멈춘 다음 번은 겹침 없이(멈춘 경계에서) 잇는다 — 겹침만 다시 읽다 또 멈추지 않게.
+  // 멈춘 다음 번은 겹침 없이(멈춘 경계에서) 잇는다 - 겹침만 다시 읽다 또 멈추지 않게.
   const resumed = Date.parse(qsOf(m, firstRound).get("updated_after") ?? "");
   assert.ok(resumed > Date.parse(minuteAt(BASE, 900)), "멈춘 경계보다 한참 앞에서 다시 읽었다");
   assert.equal(r2.truncated, false, r2.message);
@@ -189,7 +189,7 @@ test("reject: 한 순간에 바뀐 이슈가 한 번 가져오기(요청 상한)
   for (let k = 0; k < 4 && (results.length === 0 || results[results.length - 1]!.truncated); k++) results.push(await syncTracker(app, t.id, "test"));
   for (const r of results) assert.equal(r.status, "ok", r.message);
   assert.equal(results[0]!.truncated, true, "첫 가져오기가 상한에 닿지 않았다(시험 전제)");
-  // 둘째 가져오기의 첫 요청은 창 안(created_at·created_after)에서 바로 잇는다 — 창 앞 updated_at 묶음부터 다시 읽지 않는다.
+  // 둘째 가져오기의 첫 요청은 창 안(created_at·created_after)에서 바로 잇는다 - 창 앞 updated_at 묶음부터 다시 읽지 않는다.
   const resumed = qsOf(m, MAX_PAGES);
   assert.equal(resumed.get("order_by"), "created_at", "멈춘 창 안에서 잇지 않았다");
   assert.ok(resumed.get("created_after") !== null && Date.parse(resumed.get("created_after") ?? "") > Date.parse(minuteAt(BASE, 700)), "창 안 위치(created_after)를 잃었다");

@@ -1,4 +1,4 @@
-// ORB-267 — 키보드·⌘K: 보이는 이름 그대로 찾아진다(실제 cmdk 필터), 창을 Esc 로 닫으면 초점이 연 버튼으로, 두뇌 창 선택지 이름에 장식 기호가 없다.
+// ORB-267 - 키보드·⌘K: 보이는 이름 그대로 찾아진다(실제 cmdk 필터), 창을 Esc 로 닫으면 초점이 연 버튼으로, 두뇌 창 선택지 이름에 장식 기호가 없다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -25,7 +25,7 @@ test("ORB-267 ⌘K: 목록에 보이는 이름을 그대로 쳐도 찾아진다 
 });
 
 type FakeEl = { name: string; inMenu?: boolean; inDialog?: boolean; hidden?: boolean; isConnected: boolean; focused?: boolean; closest(sel: string): unknown; focus(): void };
-// 초점 받는 쪽 문서 — 숨겨진 요소는 focus() 를 불러도 초점이 옮겨지지 않는다(브라우저와 같게)
+// 초점 받는 쪽 문서 - 숨겨진 요소는 focus() 를 불러도 초점이 옮겨지지 않는다(브라우저와 같게)
 const focusDoc = { activeElement: null as unknown };
 const el = (name: string, o: Partial<FakeEl> = {}): FakeEl => {
   const e: FakeEl = { name, isConnected: true, ...o, closest(sel: string) { return (sel.includes("menu") && e.inMenu) || (sel.includes("dialog") && e.inDialog) ? {} : null; }, focus() { if (!e.hidden) { e.focused = true; focusDoc.activeElement = e; } } };
@@ -44,7 +44,7 @@ test("ORB-267 연 버튼 메모리: 보통 버튼은 그것, 메뉴 항목이면
   const paletteOpener = el("찾기 버튼");
   assert.equal(openerFrom(doc(el("cmdk 입력", { inDialog: true })), paletteOpener), paletteOpener, "⌘K 안에서 연 만들기 창이 ⌘K 입력으로 돌아가려 한다");
   assert.equal(openerFrom(doc(btn), paletteOpener), btn);
-  // 만들기 창 안에서 다른 만들기 창으로 바꾸면(에이전트 → 「API 키로 두뇌 만들기」) 처음 연 곳을 그대로 — 옛 ⌘K 자리로 덮지 않는다
+  // 만들기 창 안에서 다른 만들기 창으로 바꾸면(에이전트 → 「API 키로 두뇌 만들기」) 처음 연 곳을 그대로 - 옛 ⌘K 자리로 덮지 않는다
   const inAgent = doc(el("API 키로 모델 만들기", { inDialog: true }));
   assert.equal(createOpenerFor(inAgent, { createOpen: true, current: btn, palette: paletteOpener }), btn, "만들기 창을 바꾸며 처음 연 버튼을 잃었다");
   assert.equal(createOpenerFor(inAgent, { createOpen: true, current: btn, palette: null }), btn);
@@ -55,7 +55,7 @@ test("ORB-267 연 버튼 메모리: 보통 버튼은 그것, 메뉴 항목이면
   assert.equal(focusBack(live, focusDoc), true);
   assert.equal(live.focused, true);
   assert.equal(focusBack(el("사라짐", { isConnected: false }), focusDoc), false);
-  // 화면에는 있지만 숨겨진 버튼(좁은 화면의 넓은 화면용 찾기 버튼) — 초점이 안 옮겨졌으니 false, 창 기본 동작에 맡긴다
+  // 화면에는 있지만 숨겨진 버튼(좁은 화면의 넓은 화면용 찾기 버튼) - 초점이 안 옮겨졌으니 false, 창 기본 동작에 맡긴다
   assert.equal(focusBack(el("숨은 찾기 버튼", { hidden: true }), focusDoc), false, "숨은 요소로 초점을 못 옮겼는데 성공이라 한다");
   assert.equal(focusBack(null, focusDoc), false);
 });

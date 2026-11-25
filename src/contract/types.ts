@@ -1,4 +1,4 @@
-// Orbit 계약 v0 — git 객체(commit·tree) 로 주소를 잡는 기록 양식.
+// Orbit 계약 v0 - git 객체(commit·tree) 로 주소를 잡는 기록 양식.
 // 호스트 이름은 이 파일에 쓰지 않는다. 호스트 칸은 adapter.ts 의 타입을 `adapter` 에만 담는다.
 // 타입은 별칭·리터럴 유니온·평범한 객체만 쓴다(나중 JSON Schema 로 옮기기 위해).
 import type { HostAnswerRef, HostChangeRef, HostEvidenceRef } from "./adapter.ts";
@@ -164,7 +164,7 @@ export type DecisionEvent =
   | { schemaVersion: 0; type: "expired"; cardId: string; cardVersion: number; reason: StaleReason; at: string };
 
 /**
- * 판정 시점에 git 에서 다시 읽은 값. `baseCommit` 은 목표 ref 의 지금 끝이다 —
+ * 판정 시점에 git 에서 다시 읽은 값. `baseCommit` 은 목표 ref 의 지금 끝이다 -
  * `MergeGateInput.expectedTargetOid` 와 다르면 목표가 움직인 것이다.
  */
 export type Current = {

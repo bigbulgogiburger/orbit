@@ -1,4 +1,4 @@
-// 일감 대화 시험 도우미(ORB-198) — *.test.ts 가 아니라서 시험으로 돌지 않는다.
+// 일감 대화 시험 도우미(ORB-198) - *.test.ts 가 아니라서 시험으로 돌지 않는다.
 // 승인된 git 저장소 하나(추적 안 된 .env 가 작업 폴더에 있다)를 가진 프로젝트 · 그 프로젝트 담당 에이전트 · 그 에이전트의 두뇌(시험용 fake, 읽기 전용).
 // proved: 그 두뇌의 읽기 전용 확인 기록을 지금 지문으로 심는다("stale" 이면 낡은 지문, false 면 안 심음).
 import { writeFileSync } from "node:fs";
@@ -22,7 +22,7 @@ export async function workWorld(o: WorkWorldOpts = {}) {
   const owner = addPerson(app, { name: "주인", role: "owner" }, "test");
   if (o.budget !== false) createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   const { dir } = initRepo(FILES);
-  writeFileSync(join(dir, ".env"), `TOKEN=${ENV_SECRET}\n`); // 추적 안 된 파일 — 사본에 들어가면 안 된다
+  writeFileSync(join(dir, ".env"), `TOKEN=${ENV_SECRET}\n`); // 추적 안 된 파일 - 사본에 들어가면 안 된다
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   if (o.repos === 2) addRepo(app, { repoDir: initRepo({ "OTHER.md": "다른 저장소\n" }).dir, projectId: project.id, actor: "test" });
   saveBrain(app, { name: "reader", kind: "fake", permission: o.permission ?? "read-only", options: { scenario: "ok", reply: o.reply ?? ask("무엇을 할까요?"), replies: o.replies ?? {}, ...o.options } }, "test");

@@ -1,4 +1,4 @@
-// 데몬 시험 — startDaemon 이 daemon.json(pid·port·bootId)을 쓰고, daemon.stop 파일을 보면 스스로 내려가 daemon.json 을 지우는지,
+// 데몬 시험 - startDaemon 이 daemon.json(pid·port·bootId)을 쓰고, daemon.stop 파일을 보면 스스로 내려가 daemon.json 을 지우는지,
 // runningDaemon 이 pid·healthz bootId 로만 "떠 있음"을 인정하는지(위조·죽은 pid·깨진 파일은 아님), bootstrap 이 모든 표를 만드는지,
 // 시작할 때 남은 daemon.stop 에 바로 죽지 않는지, 주인이 사라진 run 을 거두는지.
 import assert from "node:assert/strict";
@@ -90,7 +90,7 @@ test("reject: 다른 프로세스의 데몬이 자리를 쥐고 있으면 거절
   }
 });
 
-/** 같은 폴더를 가리키는 다른 경로들 — 링크(Windows 는 junction)·대소문자(Windows)·8.3 짧은 이름(Windows, 꺼져 있으면 빠짐). */
+/** 같은 폴더를 가리키는 다른 경로들 - 링크(Windows 는 junction)·대소문자(Windows)·8.3 짧은 이름(Windows, 꺼져 있으면 빠짐). */
 function aliasesOf(home: string): string[] {
   const out: string[] = [];
   const link = `${home}-link`;
@@ -130,7 +130,7 @@ test("자리: 링크로 띄운 뒤 링크가 다른 폴더를 가리키게 바�
     rmSync(link, { force: true, recursive: false }); // 링크만 지운다(대상 폴더는 그대로)
     symlinkSync(b, link, kind);
     await assert.rejects(startDaemon({ home: a, port: 0, log: () => {} }), /이미 다른 Orbit 데몬/, "링크가 바뀐 뒤 원래 폴더에 두 번째 데몬이 떴다");
-    const second = await up(link); // 지금 링크는 b — 다른 설정 폴더이므로 뜬다
+    const second = await up(link); // 지금 링크는 b - 다른 설정 폴더이므로 뜬다
     assert.equal(await within(first.d.stopped, 1600), false, "링크가 바뀌었다고 원래 데몬이 자리를 잃은 것으로 봤다");
     await down(second.d);
     await down(first.d);
@@ -235,7 +235,7 @@ test("bootstrap: 모든 모듈의 표를 만들고 두 번 불러도 괜찮다",
     const steps = all<{ n: number }>(db, "SELECT COUNT(*) AS n FROM schema_steps")[0]?.n;
     bootstrap(app);
     assert.equal(all<{ n: number }>(db, "SELECT COUNT(*) AS n FROM schema_steps")[0]?.n, steps, "두 번째 bootstrap 이 단계를 다시 적용했다");
-    // 감사 기록은 덧붙이기만 — 고치거나 지울 수 없다.
+    // 감사 기록은 덧붙이기만 - 고치거나 지울 수 없다.
     run(db, "INSERT INTO audit (at, actor, action, subject) VALUES ('t', 'a', 'x', 's')");
     assert.throws(() => run(db, "UPDATE audit SET actor = 'b'"), /append-only/);
     assert.throws(() => run(db, "DELETE FROM audit"), /append-only/);
@@ -326,7 +326,7 @@ test("startDaemon: 지난 실행에서 주인이 사라진 run 은 시작할 때
   await down(d);
 });
 
-// 실패한 시작이 DB 를 열어 둔 채 남으면 Windows 에서 폴더가 잠긴다 — 그래서 자식 프로세스에서 확인한다(자식이 끝나면 잠금도 풀린다).
+// 실패한 시작이 DB 를 열어 둔 채 남으면 Windows 에서 폴더가 잠긴다 - 그래서 자식 프로세스에서 확인한다(자식이 끝나면 잠금도 풀린다).
 // WAL 모드에서 마지막 연결이 닫히면 -wal·-shm 파일이 지워지므로, 실패 직후 그 파일이 남았는지로 "열어 둠"을 본다.
 test("startDaemon: 이미 쓰이는 포트를 직접 주면 빈 포트로 몰래 바꾸지 않고 실패하며, daemon.json 을 남기지 않고 DB 를 닫는다", async () => {
   const { d } = await up();

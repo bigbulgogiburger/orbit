@@ -1,6 +1,6 @@
-// 실행 장소(ORB-33) — 두뇌·검사를 어디서 돌릴지. local(이 PC, 늘 있음·격리 아님) · docker(컨테이너, 검사는 늘 --network none — 격리) · ssh(원격 — 두뇌만 원격, 검사는 이 PC 라 격리 아님).
+// 실행 장소(ORB-33) - 두뇌·검사를 어디서 돌릴지. local(이 PC, 늘 있음·격리 아님) · docker(컨테이너, 검사는 늘 --network none - 격리) · ssh(원격 - 두뇌만 원격, 검사는 이 PC 라 격리 아님).
 // 어느 두뇌가 그 장소에서 도는지는 두뇌 프로필의 location 이 정한다(하트비트 무인 위임 검사·착수 카드 지문도 그 칸을 본다). 프로젝트의 장소는 검사 자리를 정한다.
-// 격리(isolated)는 사람이 고르는 칸이 아니라 종류로 정한다 — 하트비트가 이 칸을 읽어 사람 없는 자동 실행을 연다(거짓 1 은 fail-open).
+// 격리(isolated)는 사람이 고르는 칸이 아니라 종류로 정한다 - 하트비트가 이 칸을 읽어 사람 없는 자동 실행을 연다(거짓 1 은 fail-open).
 // 그래서 DB 도 CHECK 로 "docker ⇔ isolated = 1" 을 한 번 더 막는다. 표에는 local 줄이 없다(가상).
 import { createHash } from "node:crypto";
 import { type App, newId } from "../core/app.ts";
@@ -13,9 +13,9 @@ export const EXEC_KINDS = ["local", "ssh", "docker"] as const;
 export type ExecKind = (typeof EXEC_KINDS)[number];
 
 /**
- * docker 설정. network 는 검사(check)용으로 none 고정이다. brainNetwork(#41)는 두뇌 실행에만 쓴다(기본 none) — bridge 면 두뇌 컨테이너가 바깥(모델 API)에 닿고,
+ * docker 설정. network 는 검사(check)용으로 none 고정이다. brainNetwork(#41)는 두뇌 실행에만 쓴다(기본 none) - bridge 면 두뇌 컨테이너가 바깥(모델 API)에 닿고,
  * 두뇌에게 허락한 모델 키 이름(envAllow)만 컨테이너 안으로 간다. 격리 판정은 파일 격리 기준이라 bridge 여도 그대로(1)지만 목록·검진·감사에 "두뇌가 네트워크에 나감" 이 보인다.
- * context(#41)는 docker CLI 의 context 이름 — 없으면 `default`(이 PC 의 기본 엔진)를 못 박아 부른다. 원격 엔진 context 는 이 PC 작업공간을 붙일 수 없어 실행 때 HOLD.
+ * context(#41)는 docker CLI 의 context 이름 - 없으면 `default`(이 PC 의 기본 엔진)를 못 박아 부른다. 원격 엔진 context 는 이 PC 작업공간을 붙일 수 없어 실행 때 HOLD.
  */
 export type DockerConfig = { image: string; network: "none"; brainNetwork: "none" | "bridge"; context: string | null };
 export type SshConfig = { host: string; user: string | null; port: number | null; remoteRoot: string };
@@ -41,13 +41,13 @@ export function ensureExec(app: App): void {
   ]);
 }
 
-// ── 입력 검사 — 모두 나중에 명령줄 인자가 되므로 셸 메타문자·앞머리 `-`(옵션 끼워 넣기)를 막는다 ──
+// ── 입력 검사 - 모두 나중에 명령줄 인자가 되므로 셸 메타문자·앞머리 `-`(옵션 끼워 넣기)를 막는다 ──
 const NAME = /^[a-z][a-z0-9-]{1,39}$/;
 const IMAGE = /^[A-Za-z0-9][A-Za-z0-9._/:@-]{0,199}$/;
 const HOST = /^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/;
 const USER = /^[A-Za-z_][A-Za-z0-9_.-]{0,31}$/;
 const REMOTE_ROOT = /^\/[A-Za-z0-9_./-]{1,250}$/;
-/** docker context 이름 — docker 규칙(영문·숫자로 시작, 영문·숫자·_ . + -)과 같고 `-` 로 시작 못 함(옵션 끼워 넣기). */
+/** docker context 이름 - docker 규칙(영문·숫자로 시작, 영문·숫자·_ . + -)과 같고 `-` 로 시작 못 함(옵션 끼워 넣기). */
 const CONTEXT = /^[A-Za-z0-9][A-Za-z0-9_.+-]{0,62}$/;
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -92,7 +92,7 @@ export function parseSshConfig(v: unknown): SshConfig {
 const toLocation = (r: Record<string, unknown>): ExecLocation | null => {
   const kind = String(r.kind);
   const base = { id: String(r.id), name: String(r.name), createdAt: String(r.created_at), builtin: false as const };
-  // 줄의 격리 칸과 종류가 어긋나면(손으로 고친 DB) 쓰지 않는다 — 격리로 읽지도, 실행하지도 않는다.
+  // 줄의 격리 칸과 종류가 어긋나면(손으로 고친 DB) 쓰지 않는다 - 격리로 읽지도, 실행하지도 않는다.
   try {
     if (kind === "docker" && Number(r.isolated) === 1) return { ...base, kind, isolated: true, config: parseDockerConfig(jsonCol(r.config, null)) };
     if (kind === "ssh" && Number(r.isolated) === 0) return { ...base, kind, isolated: false, config: parseSshConfig(jsonCol(r.config, null)) };
@@ -108,7 +108,7 @@ export function listLocations(app: App): ExecLocation[] {
   return [LOCAL, ...rows.map(toLocation).filter((x): x is ExecLocation => x !== null)];
 }
 
-/** id 또는 이름으로 찾는다(local 은 가상). 못 찾거나 여러 줄에 걸리거나 줄이 깨졌으면 null — 모르는 장소다. */
+/** id 또는 이름으로 찾는다(local 은 가상). 못 찾거나 여러 줄에 걸리거나 줄이 깨졌으면 null - 모르는 장소다. */
 export function findLocation(app: App, key: string): ExecLocation | null {
   if (key === "local") return LOCAL;
   ensureExec(app);
@@ -123,7 +123,7 @@ export function getLocation(app: App, key: string): ExecLocation {
   return loc;
 }
 
-/** 그 장소(id·이름 둘 다)를 고른 프로젝트 — 보관한 프로젝트 포함. */
+/** 그 장소(id·이름 둘 다)를 고른 프로젝트 - 보관한 프로젝트 포함. */
 export function projectsUsing(app: App, loc: ExecLocation): Project[] {
   return listProjects(app, { includeArchived: true }).filter((p) => p.execLocation === loc.name || p.execLocation === loc.id);
 }
@@ -167,8 +167,8 @@ export function createLocation(app: App, input: unknown, actor: string, sshPin?:
 }
 
 /**
- * docker 장소의 엔진(context)만 바꾼다(ORB-249) — 이미지·네트워크는 그대로. 이름 규칙은 만들 때와 같다(parseDockerConfig).
- * 이 PC 엔진인지는 부르는 쪽(switchDockerContext)이 바꾸기 직전에 본다 — 실행 때도 같은 확인으로 원격이면 HOLD.
+ * docker 장소의 엔진(context)만 바꾼다(ORB-249) - 이미지·네트워크는 그대로. 이름 규칙은 만들 때와 같다(parseDockerConfig).
+ * 이 PC 엔진인지는 부르는 쪽(switchDockerContext)이 바꾸기 직전에 본다 - 실행 때도 같은 확인으로 원격이면 HOLD.
  */
 export function setDockerContext(app: App, key: string, context: string, actor: string): ExecLocation {
   ensureExec(app);
@@ -197,13 +197,13 @@ export function deleteLocation(app: App, key: string, actor: string): void {
   });
 }
 
-/** 프로젝트의 실행 장소(못 찾으면 null — 모르는 장소). */
+/** 프로젝트의 실행 장소(못 찾으면 null - 모르는 장소). */
 export function locationOfProject(app: App, projectId: string): ExecLocation | null {
   return findLocation(app, getProject(app, projectId).execLocation);
 }
 
 /**
- * 그 프로젝트에 격리 실행 장소가 있는가 — 하트비트(ORB-28)와 같은 규칙: exec_location 값과 같은 id 또는 name 의 줄이 있고,
+ * 그 프로젝트에 격리 실행 장소가 있는가 - 하트비트(ORB-28)와 같은 규칙: exec_location 값과 같은 id 또는 name 의 줄이 있고,
  * 그 줄들이 모두 kind ≠ local · isolated = 1 일 때만. local·모르는 이름·깨진 줄은 격리 아님(fail-closed).
  */
 export function isolatedLocationOf(app: App, projectId: string): boolean {
@@ -211,7 +211,7 @@ export function isolatedLocationOf(app: App, projectId: string): boolean {
 }
 
 /**
- * 표의 줄만 보고(설정을 읽지 않고) 격리라고 말하는가 — 하트비트의 판정과 글자 그대로 같은 규칙. strict 면 줄의 설정까지 읽혀야 한다.
+ * 표의 줄만 보고(설정을 읽지 않고) 격리라고 말하는가 - 하트비트의 판정과 글자 그대로 같은 규칙. strict 면 줄의 설정까지 읽혀야 한다.
  * 검사 감싸개가 "표는 격리라는데 감쌀 수 없는" 경우를 찾아 이 PC 로 넘어가지 않게 쓴다.
  */
 export function isolatedRows(app: App, projectId: string, strict = false): boolean {
@@ -233,7 +233,7 @@ export function setProjectLocation(app: App, projectId: string, key: unknown, ac
   const loc = findLocation(app, name);
   if (loc === null) throw new OrbitError("BAD_INPUT", `없는 실행 환경이에요: ${name}`);
   const project = updateProject(app, projectId, { execLocation: loc.name }, actor);
-  // 두뇌가 네트워크에 나가는 장소(bridge)를 고른 것도 감사에 남긴다 — 이 프로젝트의 관리자(canManageProject)가 켠 것이다.
+  // 두뇌가 네트워크에 나가는 장소(bridge)를 고른 것도 감사에 남긴다 - 이 프로젝트의 관리자(canManageProject)가 켠 것이다.
   audit(app, actor, "exec.use", projectId, { location: loc.name, kind: loc.kind, isolated: loc.isolated, ...(loc.kind === "docker" ? { brainNetwork: loc.config.brainNetwork } : {}) });
   return { project, location: loc };
 }

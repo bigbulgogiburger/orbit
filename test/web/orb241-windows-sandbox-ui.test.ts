@@ -1,4 +1,4 @@
-// ORB-241 — codex 카드의 'Windows 샌드박스' 칸은 Orbit 이 Windows 에서 돌 때만 보인다(서버가 platform 을 준다). 선택지는 쉬운 말,
+// ORB-241 - codex 카드의 'Windows 샌드박스' 칸은 Orbit 이 Windows 에서 돌 때만 보인다(서버가 platform 을 준다). 선택지는 쉬운 말,
 // 이미 '격리 약함'으로 저장된 두뇌는 어느 OS 에서든 경고 표지가 보인다(숨겨서 모르게 하지 않는다).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";

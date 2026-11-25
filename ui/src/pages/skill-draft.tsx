@@ -24,7 +24,7 @@ type EvalCase = { id: number; prompt: string; expected_output?: string; expectat
 type Question = { text: string; options: { label: string; description: string }[]; recommended: number };
 type Cell = { evalId: number; side: "with_skill" | "baseline"; status: string; output?: string; outputTruncated?: boolean; reason?: string; runId?: string; gradeRunId?: string; durationMs?: number; gradeStatus: string; gradeReason?: string; grade?: { expectations: { text: string; passed: boolean; evidence: string }[] } };
 type Stats = { passed: number; total: number; passRate: number | null; ungraded: number; truncated: number; averageMs: number | null; averageTokens: number | null; unknownTokens: number };
-type Detail = { draft: Draft; iteration: number; chat: { role: string; text: string; question?: Question; rejected?: boolean; stopped?: boolean; at: string; runId?: string }[]; files: { path: string; content: string; role?: string }[]; evals: EvalCase[]; feedback: Record<string, string>; results: { attempt: string; cells: Cell[] } | null; comparison: { withSkill: Stats; baseline: Stats; delta: { passRate: number | null; averageMs: number | null; averageTokens: number | null } }; /** 지금 모두 멈춤인지(ORB-324) — 옛 서버는 보내지 않는다 */ estop?: boolean };
+type Detail = { draft: Draft; iteration: number; chat: { role: string; text: string; question?: Question; rejected?: boolean; stopped?: boolean; at: string; runId?: string }[]; files: { path: string; content: string; role?: string }[]; evals: EvalCase[]; feedback: Record<string, string>; results: { attempt: string; cells: Cell[] } | null; comparison: { withSkill: Stats; baseline: Stats; delta: { passRate: number | null; averageMs: number | null; averageTokens: number | null } }; /** 지금 모두 멈춤인지(ORB-324) - 옛 서버는 보내지 않는다 */ estop?: boolean };
 const STATUS: Record<string, string> = { pending: "대기", running: "진행 중", done: "완료", held: "막힘", failed: "실패", cancelled: "중단", open: "만드는 중", proposed: "제안함", closed: "닫힘" };
 const rate = (v: number | null) => v === null ? "채점 못 함" : `${(v * 100).toFixed(1)}%`;
 const metric = (v: number | null) => v === null ? "모름" : v.toFixed(0);
@@ -39,7 +39,7 @@ export function DraftLauncher({ readOnly, isOwner, targetSkillId }: { readOnly: 
   const project = target || defaultProject.current || (isOwner ? "global" : "");
   const usable = pickableBrains(brains.data);
   const chosenBrain = pickBrain(brain, usable);
-  // 두뇌가 0 이면 고를 칸 대신 바로 위 '먼저 두뇌를 연결해 주세요' 한 줄이 이유다 — 버튼 아래에 '골라 주세요'를 또 쓰지 않는다(ORB-329 10·11)
+  // 두뇌가 0 이면 고를 칸 대신 바로 위 '먼저 두뇌를 연결해 주세요' 한 줄이 이유다 - 버튼 아래에 '골라 주세요'를 또 쓰지 않는다(ORB-329 10·11)
   const noBrain = brains.data !== undefined && usable.length === 0;
   const startWhy = firstWhy([readOnly, WHY_VIEWER], [!chosenBrain, brains.data === undefined ? "모델 목록을 읽는 중이에요" : "쓸 수 있는 모델을 골라 주세요"], [!targetSkillId && !project, "만들 범위(프로젝트)를 골라 주세요 - 프로젝트가 없으면 먼저 만들어 주세요"]);
   return <div className="space-y-2">
@@ -99,7 +99,7 @@ function FeedbackEditor({ detail, lockWhy, closed, refresh }: { detail: Detail; 
     <ActionButton size="sm" variant="outline" className="ml-2" disabled={improveWhy !== null} disabledReason={draftButtonWhy(improveWhy, closed)} onAct={async () => { await save(); return post<{ status: string; reason?: string }>(`/api/skills/drafts/${enc(detail.draft.id)}/improve`, {}); }} after={refresh} ok={(r) => r.status === "done" ? "의견을 반영했어요" : { text: r.reason ?? "고치지 못했어요", tone: "warn" }}>의견 반영해 고치기</ActionButton>
   </div>;
 }
-/** 막힌 이유 — 코드 접두는 떼어 작은 표지로, 풀러 가는 길(모두 멈춤이면 하트비트)을 붙인다(ORB-314 K-49). */
+/** 막힌 이유 - 코드 접두는 떼어 작은 표지로, 풀러 가는 길(모두 멈춤이면 하트비트)을 붙인다(ORB-314 K-49). */
 function HoldReason({ reason, estop }: { reason: string; estop?: boolean }) {
   const canLift = usePermit().estop?.canLift ?? false; // 모르면 '풀기' 길을 보이지 않는다(ORB-324)
   const { code, text, steps } = heldReasonView(reason, estop, canLift);
@@ -122,7 +122,7 @@ function CellView({ cell, hideReason = false, estop }: { cell?: Cell; hideReason
   </div>;
 }
 function Results({ detail }: { detail: Detail }) {
-  // 모든 칸이 같은 이유로 막혔으면 이유는 위에 한 번만(ORB-314 K-49) — 칸에는 '막힘' 표지만
+  // 모든 칸이 같은 이유로 막혔으면 이유는 위에 한 번만(ORB-314 K-49) - 칸에는 '막힘' 표지만
   const shared = sharedHeldReason(detail.results?.cells);
   return <div className="space-y-4">{shared !== null && <HoldReason reason={shared} estop={detail.estop} />}{detail.evals.map((e) => <div key={e.id} className="space-y-2">
     <h3 className="font-medium break-words">사례 {e.id} · {e.prompt}</h3>
@@ -149,7 +149,7 @@ function Comparison({ detail }: { detail: Detail }) {
     <Notice tone="info">채점 못 한 칸은 통과율 분모에서 뺐어요. 채점 통과는 승인이 아니에요.</Notice>
   </div>;
 }
-/** 대화마다 고른 탭(초안·시험·평가) — 저장 뒤 새 반복을 다시 읽어 화면이 다시 그려져도 방금 보던 탭에 머문다(ORB-295 S46). */
+/** 대화마다 고른 탭(초안·시험·평가) - 저장 뒤 새 반복을 다시 읽어 화면이 다시 그려져도 방금 보던 탭에 머문다(ORB-295 S46). */
 const draftTab = new Map<string, string>();
 
 function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => void }) {
@@ -211,7 +211,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
         {d.iteration < 0 && <NativeSelectOption value={-1}>초안 전</NativeSelectOption>}
         {Array.from({ length: d.iteration + 1 }, (_, i) => <NativeSelectOption key={i} value={i}>반복 {i}{i === d.iteration ? " · 지금" : ""}</NativeSelectOption>)}
       </NativeSelect>
-      {/* 초점만으로는 탭을 바꾸지 않는다 — 저장 뒤 버튼이 다시 그려지면 초점 되돌리기가 첫 탭('초안')에 닿아 탭이 바뀌었다(ORB-317 K-55) */}
+      {/* 초점만으로는 탭을 바꾸지 않는다 - 저장 뒤 버튼이 다시 그려지면 초점 되돌리기가 첫 탭('초안')에 닿아 탭이 바뀌었다(ORB-317 K-55) */}
       <Tabs value={tab} onValueChange={setTab} activationMode="manual"><TabsList><TabsTrigger value="draft">초안</TabsTrigger><TabsTrigger value="tests">시험</TabsTrigger><TabsTrigger value="grades">평가</TabsTrigger></TabsList>
         <TabsContent value="draft"><div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
           <nav aria-label="초안 파일 나무">{detail.files.map((f) => <button key={f.path} type="button" aria-current={selected === f.path ? "true" : undefined} onClick={() => setSelected(f.path)} className="block w-full rounded p-2 text-left text-xs break-all hover:bg-muted">{f.path}</button>)}</nav>

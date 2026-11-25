@@ -1,4 +1,4 @@
-// 스킬 요약 시험(ORB-30, D-026·§5.7) — 검사를 통과한 위임 run 이 끝나면 요청 줄만 남고(리스너 안에서 두뇌를 부르지 않는다),
+// 스킬 요약 시험(ORB-30, D-026·§5.7) - 검사를 통과한 위임 run 이 끝나면 요청 줄만 남고(리스너 안에서 두뇌를 부르지 않는다),
 // 틱(또는 사람 버튼)이 별도 run(kind skill-summary)으로 입장 검사(ESTOP·예산)를 거쳐 두뇌에게 요약을 시킨다.
 // 막히면 그 run 이 held 로 이유를 남기고, 두뇌 답은 자료라 형식·이름·비밀 규칙을 어기면 거절한다. 두뇌에게는 저장소를 주지 않는다.
 import assert from "node:assert/strict";
@@ -24,14 +24,14 @@ import { fakeCli } from "../brains/helpers.ts";
 
 // 이 레인이 등록하지 않는 필수 입장 검사(estop·budget)는 비어 있을 때만 대역으로 채운다(통합 뒤 진짜와 부딪히지 않게).
 for (const n of ["estop", "budget", "unattended"]) if (!hasAdmission(n)) registerAdmission(n, () => ({ ok: true }));
-// 시험용 문 — 켜면 review 일(스킬 요약)을 막는다(ESTOP·예산 hard 를 흉내).
+// 시험용 문 - 켜면 review 일(스킬 요약)을 막는다(ESTOP·예산 hard 를 흉내).
 const gate = { block: false };
 registerAdmission("skill-summary-test-gate", (_app, r) => (gate.block && r.kind === "review" ? { ok: false, code: "TEST_ESTOP", reason: "시험용 비상 정지" } : { ok: true }));
-// 자동(auto) 일만 막는 문 — 진짜 ESTOP 처럼 사람(human) 요청은 통과시킨다.
+// 자동(auto) 일만 막는 문 - 진짜 ESTOP 처럼 사람(human) 요청은 통과시킨다.
 const autoGate = { block: false };
 registerAdmission("skill-summary-auto-gate", (_app, r) => (autoGate.block && r.kind === "review" && r.trigger === "auto" ? { ok: false, code: "TEST_AUTO_ESTOP", reason: "자동 일만 막는 시험용 비상 정지" } : { ok: true }));
 
-// 두뇌가 받은 일(작업 폴더·지시)을 엿본다 — 실제 동작은 원래 시험용 두뇌에 맡긴다.
+// 두뇌가 받은 일(작업 폴더·지시)을 엿본다 - 실제 동작은 원래 시험용 두뇌에 맡긴다.
 const seen: { cwd: string; prompt: string; filesAtStart: number }[] = [];
 const fake = adapterOf("fake");
 assert.ok(fake !== undefined);
@@ -56,7 +56,7 @@ type World = { app: App; projectId: string; repo: string; receiptId: string; tre
 
 let shared: { repo: string; receiptId: string; tree: string; head: string; home: string } | null = null;
 
-/** 통과 영수증이 든 실제 저장소 하나(파일 전체가 함께 쓴다 — 검사 실행은 한 번만). */
+/** 통과 영수증이 든 실제 저장소 하나(파일 전체가 함께 쓴다 - 검사 실행은 한 번만). */
 async function repoWithPassedReceipt(): Promise<NonNullable<typeof shared>> {
   if (shared !== null) return shared;
   const { dir, head: base } = initRepo(projectFiles(tapScript({ pass: 3 })));
@@ -266,7 +266,7 @@ test("reject: 대상이 아닌 run - 실패한 위임·위임 아닌 run 은 요
   endRun(w.app, watch.id, { status: "succeeded", outcome: "ok", refs: { receiptIds: [w.receiptId] } });
   assert.equal(getSkillRequest(w.app, watch.id), null);
   await assert.rejects(requestSkillProposal(w.app, watch.id, "person:owner"), /위임 run 만/);
-  delegated(w, "fake-skill"); // ORB-200: 자동 요청은 되풀이(2개째)부터 — 앞선 통과 run 하나
+  delegated(w, "fake-skill"); // ORB-200: 자동 요청은 되풀이(2개째)부터 - 앞선 통과 run 하나
   const ghost = delegated(w, "fake-skill", { receiptIds: ["rcpt-ghost-0000"] });
   assert.equal(getSkillRequest(w.app, ghost.id)?.status, "queued");
   const before = seen.length;
@@ -298,7 +298,7 @@ test("reject: 요약 중에 데몬이 죽은 뒤 - 요청 줄이 '진행 중'에
   const orphan = startRun(w.app, { kind: "skill-summary", projectId: w.projectId, brain: "fake-skill", refs: { sourceRunId: dead.id } });
   endRun(w.app, orphan.id, { status: "failed", outcome: "orphaned", error: "실행이 끝을 알리지 못하고 사라졌다" });
   run(w.app.db, "UPDATE skill_requests SET status = 'running', summary_run_id = ? WHERE run_id = ?", orphan.id, dead.id);
-  // 다른 실행이 아직 돌리는 중인 모양: 요청 running, 요약 run 도 running — 건드리지 않는다.
+  // 다른 실행이 아직 돌리는 중인 모양: 요청 running, 요약 run 도 running - 건드리지 않는다.
   const busy = delegated(w, "fake-skill");
   const live = startRun(w.app, { kind: "skill-summary", projectId: w.projectId, brain: "fake-skill", refs: { sourceRunId: busy.id } });
   run(w.app.db, "UPDATE skill_requests SET status = 'running', summary_run_id = ? WHERE run_id = ?", live.id, busy.id);
@@ -354,7 +354,7 @@ test("reject: 요약 지시에 비밀을 넣지 않는다 - 이슈 글·run 요�
 test("reject: 사람이 아닌 요청(trigger auto - 비대화형 CLI·모델·검사 자식)은 자동으로 기록돼 자동 전용 사전 검사(ESTOP)에 걸린다 - 사람 요청은 그대로(Codex r1)", async () => {
   const w = await world();
   brain(w.app, "fake-auto", { scenario: "ok", reply: SKILL });
-  // ORB-200 R1: 사람이 아닌 요청은 되풀이(같은 에이전트의 통과 run 2개)를 다시 센다 — 앞선 run 하나를 둬서 ESTOP 길까지 가게 한다.
+  // ORB-200 R1: 사람이 아닌 요청은 되풀이(같은 에이전트의 통과 run 2개)를 다시 센다 - 앞선 run 하나를 둬서 ESTOP 길까지 가게 한다.
   delegated(w, "fake-auto");
   const d = delegated(w, "fake-auto");
   autoGate.block = true;
@@ -385,7 +385,7 @@ test("reject: ORB95 r6 A summary prompt masks partial source text before another
   assert.ok(prompt.includes("***"));
 });
 
-// ── ORB-200: 자동 요약은 "되풀이"가 근거일 때만 — 같은 프로젝트·같은 에이전트의 통과한 위임 run 이 이번 것 포함 2개 이상 ──
+// ── ORB-200: 자동 요약은 "되풀이"가 근거일 때만 - 같은 프로젝트·같은 에이전트의 통과한 위임 run 이 이번 것 포함 2개 이상 ──
 
 test("ORB-200-skill 되풀이 세기 - 1개로는 요청 0, 2개째에 1 · 다른 에이전트·다른 프로젝트·담당 없음·실패 run 은 세지 않는다", async () => {
   const w = await world();
@@ -433,7 +433,7 @@ test("ORB-200-skill 사람 버튼은 그대로 run 하나가 근거 - 승인 요
   assert.match(a.body, new RegExp(`근거 run 1개: ${d.id}`));
 });
 
-// R1(Codex MAJOR): 업그레이드 전 줄은 evidence_run_ids 가 NULL — 줄에 적힌 목록이 아니라 DB 에서 다시 센 값으로만 판정한다.
+// R1(Codex MAJOR): 업그레이드 전 줄은 evidence_run_ids 가 NULL - 줄에 적힌 목록이 아니라 DB 에서 다시 센 값으로만 판정한다.
 const oldRow = (w: World, runId: string, evidence: string | null): void => {
   getSkillRequest(w.app, runId); // 표 만들기(ensureSkillRequests)
   run(w.app.db, "DELETE FROM skill_requests WHERE run_id = ?", runId);
@@ -503,7 +503,7 @@ test("ORB-200-R1 줄에 적힌 목록은 참고일 뿐 - 남의 run 을 적어 �
   assert.equal(skillCards(w), 0);
 });
 
-// R2(Codex 델타 MAJOR): 근거 목록 상한은 통과 영수증을 확인한 **뒤에** 적용한다 — 영수증 없는 최근 후보가 통과 run 을 밀어내지 않게.
+// R2(Codex 델타 MAJOR): 근거 목록 상한은 통과 영수증을 확인한 **뒤에** 적용한다 - 영수증 없는 최근 후보가 통과 run 을 밀어내지 않게.
 /** 만든 순서대로 started_at 을 1분씩 늘려 박는다(최근 순 정렬을 정해 두기). 그 뒤 대기 줄을 비우고 source 하나만 옛 모양 자동 줄로. */
 function arrange(w: World, inOrder: Run[], source: Run): void {
   inOrder.forEach((r, i) => run(w.app.db, "UPDATE runs SET started_at = ? WHERE id = ?", new Date(Date.UTC(2026, 9, 1, 0, i)).toISOString(), r.id));
@@ -518,7 +518,7 @@ test("ORB-200-R2 통과 A·B 사이에 검사 기록 없는 후보 9개가 더 �
   const a = delegated(w, "fake-skill");
   const ghosts = Array.from({ length: 9 }, (_, i) => ghost(w, i));
   const b = delegated(w, "fake-skill");
-  // 리스너는 영수증을 보지 않는다 — 후보가 2개 이상이니 줄은 넣고(근거는 참고로 적기만), 판정은 시작 때 다시 센다.
+  // 리스너는 영수증을 보지 않는다 - 후보가 2개 이상이니 줄은 넣고(근거는 참고로 적기만), 판정은 시작 때 다시 센다.
   assert.equal(getSkillRequest(w.app, b.id)?.status, "queued", "리스너가 후보 ≥ 2 인데 줄을 넣지 않았다");
   assert.equal(getSkillRequest(w.app, b.id)?.trigger, "auto");
   arrange(w, [a, ...ghosts, b], b);

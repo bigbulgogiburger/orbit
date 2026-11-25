@@ -1,4 +1,4 @@
-// "지금 할 일"(attention) 시험 — 열린 승인 카드는 답할 권한이 있는 사람에게만 decide, 접수된 답은 apply, 막힌 일감·멈춤 사유가 있는
+// "지금 할 일"(attention) 시험 - 열린 승인 카드는 답할 권한이 있는 사람에게만 decide, 접수된 답은 apply, 막힌 일감·멈춤 사유가 있는
 // 에이전트는 blocked, 24시간 안 실패·보류 run 만 alert, git 카드는 빈틈 → decide → apply → (적용 후 없음) → 새 커밋이면 다시 빈틈.
 // 순서는 decide → apply → gap → blocked → alert.
 import assert from "node:assert/strict";

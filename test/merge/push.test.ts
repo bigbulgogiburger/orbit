@@ -1,4 +1,4 @@
-// 병합 뒤 원격 push(ORB-199) — 실제 git + 임시 bare 원격. 사람이 미리 보기(viewHash)를 본 뒤에만, Orbit 병합 기록의 결과 commit 을,
+// 병합 뒤 원격 push(ORB-199) - 실제 git + 임시 bare 원격. 사람이 미리 보기(viewHash)를 본 뒤에만, Orbit 병합 기록의 결과 commit 을,
 // upstream 또는 하나뿐인 원격으로, 강제 없이 올린다. 못 하면 git push 자식을 띄우지 않고 이유를 보인다.
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, writeFileSync } from "node:fs";
@@ -62,7 +62,7 @@ test("ORB-199-push 성공: 실제 merge 길로 merge → bare 원격(base 가 �
   assert.equal(remoteTip(remote), newOid);
   const argv = pushes();
   assert.equal(argv.length, 1);
-  // 원격 자리는 검증한 주소 하나만 가진 일회용 이름(R1) — 저장소 설정의 원격 이름을 다시 읽지 않는다.
+  // 원격 자리는 검증한 주소 하나만 가진 일회용 이름(R1) - 저장소 설정의 원격 이름을 다시 읽지 않는다.
   assert.deepEqual(argv[0]?.slice(0, 4), ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no"]);
   assert.match(argv[0]?.[4] ?? "", /^orbit-push-[0-9a-f]{12}$/);
   assert.equal(argv[0]?.[5], `${newOid}:refs/heads/main`);
@@ -74,7 +74,7 @@ test("ORB-199-push 성공: 실제 merge 길로 merge → bare 원격(base 가 �
   assert.equal((row.detail as { sha: string }).sha, newOid);
   assert.equal(row.actor, `person:${w.owner.id}`);
 
-  // 다시 보면 이미 올라가 있음 — push 자식을 띄우지 않는다.
+  // 다시 보면 이미 올라가 있음 - push 자식을 띄우지 않는다.
   const v2 = await previewPush(w.app, req(w));
   assert.equal(v2.state, "up-to-date");
   const r2 = await pushNow(w.app, { ...req(w), viewHash: v2.viewHash });
@@ -214,7 +214,7 @@ test("ORB-199-마스킹: https://user:secret@… 원격 - 응답·오류·감사
   await assert.rejects(() => pushNow(w.app, { ...req(w), viewHash: `sha256:${"4".repeat(64)}` }), (e: Error) => { msg = e.message; return true; });
   assert.doesNotMatch(msg, /s3cr3tvalue/);
   assert.doesNotMatch(JSON.stringify(listAudit(w.app, { limit: 50 })), /s3cr3tvalue/);
-  // (R1) 원격 끝은 push 주소에서 읽는다 — 자격 정보가 든 push 주소의 실제 git 오류 글에도 비밀이 없고, 주소(호스트·경로)는 읽을 수 있게 남는다.
+  // (R1) 원격 끝은 push 주소에서 읽는다 - 자격 정보가 든 push 주소의 실제 git 오류 글에도 비밀이 없고, 주소(호스트·경로)는 읽을 수 있게 남는다.
   const remote = bare();
   git(w.path, ["remote", "set-url", "origin", remote]);
   git(w.path, ["config", "--add", "remote.origin.pushurl", "https://user:s3cr3tvalue@example.invalid/push.git"]);
@@ -222,7 +222,7 @@ test("ORB-199-마스킹: https://user:secret@… 원격 - 응답·오류·감사
   assert.deepEqual([v2.state, v2.code], ["refused", "REMOTE_UNREADABLE"], v2.reason ?? "");
   assert.match(v2.reason ?? "", /example\.invalid\/push\.git/, "가린 뒤 주소를 읽을 수 없다");
   assert.doesNotMatch(JSON.stringify(v2), /s3cr3tvalue/);
-  // ssh 사용자 이름(git@)은 비밀이 아니다 — 가리면 주소의 같은 글자(github·.git)까지 가려져 사람이 본 주소를 읽을 수 없다.
+  // ssh 사용자 이름(git@)은 비밀이 아니다 - 가리면 주소의 같은 글자(github·.git)까지 가려져 사람이 본 주소를 읽을 수 없다.
   assert.deepEqual(credentialsOf("ssh://git@github.example/org/repo.git"), []);
   assert.deepEqual(credentialsOf("https://user:s3cr3t@h/x.git"), ["s3cr3t"]);
   assert.deepEqual(credentialsOf("https://ghp_tokenvalue1234@h/x.git"), ["ghp_tokenvalue1234"]);
@@ -248,7 +248,7 @@ test("ORB-199-ssh 에이전트: push·ls-remote 자식 환경에만 SSH_AUTH_SOC
       assert.ok(names.includes("SSH_AUTH_SOCK"), JSON.stringify(names));
       for (const bad of ["GIT_ASKPASS", "SSH_ASKPASS", "GIT_SSH_COMMAND", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]) assert.ok(!names.includes(bad), `${bad} 가 push 자식에 넘어갔다`);
     }
-    // 병합 등 다른 git 호출이 쓰는 환경(invocation)에는 없다 — 허용 목록을 넓히지 않았다.
+    // 병합 등 다른 git 호출이 쓰는 환경(invocation)에는 없다 - 허용 목록을 넓히지 않았다.
     const other = Object.keys(invocation(["status"]).env);
     for (const bad of ["SSH_AUTH_SOCK", "GIT_ASKPASS", "ANTHROPIC_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN"]) assert.ok(!other.includes(bad), bad);
     // 값은 감사·응답에 쓰지 않는다.
@@ -273,8 +273,8 @@ test("ORB-199-시간 초과: push 가 상한을 넘으면 트리를 끊고 성�
   const { w } = await mergedWorld();
   const remote = bare();
   git(w.path, ["remote", "add", "origin", remote]);
-  // push 만 오래 걸리게 — **받는 쪽**(원격 bare) pre-receive 훅이 잠든다. Orbit 이 끄는 것은 보내는 쪽 저장소의 훅이다. ls-remote 는 훅을 부르지 않는다.
-  // (R1 전에는 remote.origin.receivepack, R2 전에는 보내는 쪽 pre-push 훅을 썼다 — 이제 저장소 범위 receivepack 은 거절, 보내는 쪽 훅은 끈다.)
+  // push 만 오래 걸리게 - **받는 쪽**(원격 bare) pre-receive 훅이 잠든다. Orbit 이 끄는 것은 보내는 쪽 저장소의 훅이다. ls-remote 는 훅을 부르지 않는다.
+  // (R1 전에는 remote.origin.receivepack, R2 전에는 보내는 쪽 pre-push 훅을 썼다 - 이제 저장소 범위 receivepack 은 거절, 보내는 쪽 훅은 끈다.)
   const hook = join(remote, "hooks", "pre-receive");
   writeFileSync(hook, "#!/bin/sh\nsleep 30\n");
   chmodSync(hook, 0o755);
@@ -333,7 +333,7 @@ test("ORB-242 push 하는 동안 사람이 원격 추적 branch 를 바꿨으면
   assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), other, "사람이 바꾼 값을 덮었다");
   const tracking = () => (listAudit(w.app, { limit: 50 }).find((a) => a.action === "merge.push")?.detail as { tracking?: string }).tracking;
   assert.equal(tracking(), "moved");
-  // 다시 보면 이미 올라가 있음 — 원격 끝이 newOid 임을 방금 읽었으니 git push 처럼 그 값으로 맞춘다
+  // 다시 보면 이미 올라가 있음 - 원격 끝이 newOid 임을 방금 읽었으니 git push 처럼 그 값으로 맞춘다
   const v2 = await previewPush(w.app, req(w));
   assert.equal((await pushNow(w.app, { ...req(w), viewHash: v2.viewHash })).state, "up-to-date");
   assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), newOid);
@@ -341,7 +341,7 @@ test("ORB-242 push 하는 동안 사람이 원격 추적 branch 를 바꿨으면
   const v3 = await previewPush(w.app, req(w));
   await pushNow(w.app, { ...req(w), viewHash: v3.viewHash });
   assert.equal(tracking(), "unchanged");
-  // fetch 규칙을 바꾸면 git push 도 그 ref 를 갱신하지 않는다 — Orbit 도 건드리지 않는다
+  // fetch 규칙을 바꾸면 git push 도 그 ref 를 갱신하지 않는다 - Orbit 도 건드리지 않는다
   git(w.path, ["update-ref", "refs/remotes/origin/main", w.s.base]);
   git(w.path, ["config", "--replace-all", "remote.origin.fetch", "+refs/heads/main:refs/remotes/origin/only-main"]);
   const v4 = await previewPush(w.app, req(w));
@@ -357,7 +357,7 @@ test("ORB-242 push 하는 동안 원격 추적 branch 가 심볼릭 ref 로 바�
   git(w.path, ["remote", "add", "origin", remote]);
   git(w.path, ["fetch", "-q", "origin"]);
   git(w.path, ["branch", "victim", w.s.base]);
-  // 옛값과 같은 commit 을 가리키는 로컬 가지로 심볼릭 — 옛값 비교만으로는 통과한다
+  // 옛값과 같은 commit 을 가리키는 로컬 가지로 심볼릭 - 옛값 비교만으로는 통과한다
   const hook = join(remote, "hooks", "pre-receive");
   writeFileSync(hook, `#!/bin/sh\nunset GIT_DIR GIT_QUARANTINE_PATH GIT_OBJECT_DIRECTORY GIT_ALTERNATE_OBJECT_DIRECTORIES\ngit -C "${w.path}" symbolic-ref refs/remotes/origin/main refs/heads/victim\ncat >/dev/null\nexit 0\n`);
   chmodSync(hook, 0o755);
@@ -383,7 +383,7 @@ test("ORB-242 원격 추적 branch 를 쓸 때 저장소의 reference-transactio
   assert.equal(git(w.path, ["rev-parse", "refs/remotes/origin/main"]).trim(), newOid);
   assert.equal(existsSync(mark), false, "저장소 훅이 Orbit 권한으로 돌았다");
 
-  // 원격 추적 가지를 로컬 가지(victim)를 가리키는 심볼릭 ref 로 — 따라가 쓰면 victim 이 push commit 으로 바뀐다
+  // 원격 추적 가지를 로컬 가지(victim)를 가리키는 심볼릭 ref 로 - 따라가 쓰면 victim 이 push commit 으로 바뀐다
   const m = await mergedWorld();
   const r2 = bare();
   git(m.w.path, ["push", "-q", r2, `${m.w.s.base}:refs/heads/main`]);

@@ -1,7 +1,7 @@
-// 창구 — 알림을 메신저(Telegram·Slack)·webhook 으로도 보낸다. 웹(이 화면)은 늘 켜져 있고, 여기 창구는 켜고 끄는 부품이다(기본 꺼짐).
-// 메신저로는 알림과 "보류"만 — 승인·거절은 이 웹에서만. 비밀은 값이 아니라 환경변수 이름으로만 적고, 화면에는 있음·없음만 보인다.
+// 창구 - 알림을 메신저(Telegram·Slack)·webhook 으로도 보낸다. 웹(이 화면)은 늘 켜져 있고, 여기 창구는 켜고 끄는 부품이다(기본 꺼짐).
+// 메신저로는 알림과 "보류"만 - 승인·거절은 이 웹에서만. 비밀은 값이 아니라 환경변수 이름으로만 적고, 화면에는 있음·없음만 보인다.
 // 창구는 이 PC 전체 설정이라 바꾸는 일은 전체 owner 만 한다(다른 사람은 보기만).
-// 이 PC 밖 평문 http 주소는 '평문 http 허용'을 켠 창구만 보낸다 — 켜졌으면 경고, 꺼진 채 http 면 "막힘(보내지 않음)"을 늘 보인다.
+// 이 PC 밖 평문 http 주소는 '평문 http 허용'을 켠 창구만 보낸다 - 켜졌으면 경고, 꺼진 채 http 면 "막힘(보내지 않음)"을 늘 보인다.
 import { useState } from "react";
 import { ro } from "@/lib/plain";
 import { BellRing, ChevronDown, ChevronRight, FlaskConical, Hash, KeyRound, LockOpen, Plus, Send, Trash2, UserPlus, Webhook, X } from "lucide-react";
@@ -29,7 +29,7 @@ type ChannelView = {
   config: { url?: string; chatId?: string; apiBase?: string; dailyCap: number; allowPlainHttp?: boolean };
   secretEnv: string | null;
   secretPresent: boolean;
-  /** 보내는 곳의 평문 http 상태(서버 판정) — allowed: 허용해서 암호화 없이 나감 · blocked: 허용 안 해 보내지 않음. */
+  /** 보내는 곳의 평문 http 상태(서버 판정) - allowed: 허용해서 암호화 없이 나감 · blocked: 허용 안 해 보내지 않음. */
   plainHttp: "https" | "loopback" | "allowed" | "blocked" | null;
   enabled: boolean;
   allowList: AllowView[];
@@ -46,7 +46,7 @@ type DeliveryRow = { notificationId: string; title: string; severity: string; ki
 type QueuedRow = { notificationId: string; title: string; severity: string; queuedAt: string };
 type SendResult = { status: string; detail: string };
 
-/** 배송 결과 — 늘 기호 + 글자. 모름(ambiguous)은 다시 보내지 않는다. */
+/** 배송 결과 - 늘 기호 + 글자. 모름(ambiguous)은 다시 보내지 않는다. */
 const DELIVERY: Record<string, StateMeta> = {
   sent: { sym: "✓", text: "보냄", tone: "ok" },
   ambiguous: { sym: "?", text: "모름 · 다시 안 보냄", tone: "warn" },
@@ -80,7 +80,7 @@ function channelProblem(ch: ChannelView): { tone: "bad" | "warn"; text: string; 
 
 const patch = <T,>(path: string, body: unknown) => api<T>("PATCH", path, body);
 
-/** 평문 http 허용 칸 — 이 PC 밖 http 주소로 보내야 할 때만(폐쇄망 등). */
+/** 평문 http 허용 칸 - 이 PC 밖 http 주소로 보내야 할 때만(폐쇄망 등). */
 const PLAIN_FIELD: FieldSpec = {
   name: "allowPlainHttp",
   label: "평문 http 허용(꼭 필요할 때만)",
@@ -233,7 +233,7 @@ function AllowList({ ch, owner, people, onChange }: { ch: ChannelView; owner: bo
   );
 }
 
-/** 시험 발송도 배송 기록에 '시험' 표지로 한 줄(ORB-269) — 서버는 마지막 시험 결과만 카드에 둔다(알림 배송 줄과는 따로). */
+/** 시험 발송도 배송 기록에 '시험' 표지로 한 줄(ORB-269) - 서버는 마지막 시험 결과만 카드에 둔다(알림 배송 줄과는 따로). */
 function DeliveryLog({ ch }: { ch: ChannelView }) {
   const q = useApi<{ deliveries: DeliveryRow[]; queued: QueuedRow[] }>(`/api/channels/${enc(ch.id)}/deliveries`);
   if (q.error) return <p className="text-xs text-bad">{q.error.message}</p>;
@@ -281,7 +281,7 @@ function DeliveryLog({ ch }: { ch: ChannelView }) {
 function CapEditor({ ch, onChange }: { ch: ChannelView; onChange: () => void }) {
   const [cap, setCap] = useState(String(ch.config.dailyCap));
   const n = Number(cap);
-  // 틀린 값이면 그 이유, 지금과 같아 꺼졌으면 그 이유 — 꺼진 버튼마다 눈에 보이는 한 줄(ORB-294 S64, 툴팁만으로 두지 않는다)
+  // 틀린 값이면 그 이유, 지금과 같아 꺼졌으면 그 이유 - 꺼진 버튼마다 눈에 보이는 한 줄(ORB-294 S64, 툴팁만으로 두지 않는다)
   const badWhy = cap === "" || !Number.isInteger(n) || n < 0 || n > 1000 ? "0~1000 사이 정수를 넣어 주세요" : null;
   const capWhy = badWhy ?? (n === ch.config.dailyCap ? "지금 상한과 같아요 - 숫자를 바꾸면 저장할 수 있어요" : null);
   const ok = capWhy === null;

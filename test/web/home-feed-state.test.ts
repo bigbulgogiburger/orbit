@@ -46,7 +46,7 @@ function render(feed: Record<string, unknown>, notes: Record<string, unknown> = 
 
 test("ORB-347 feed state shows loading while the run request is pending", () => {
   const nodes = render({ ...ready(undefined), loading: true });
-  // 읽는 중은 줄 모양 자리 표시(ListSkeleton) — "없어요"·빈 묶음이 아니다(ORB-363)
+  // 읽는 중은 줄 모양 자리 표시(ListSkeleton) - "없어요"·빈 묶음이 아니다(ORB-363)
   assert.ok(nodes.some(n => n.type === "ListSkeleton"));
   assert.equal(nodes.some(n => n.type === "EmptyState" || (n.type === "ListGroup" && n.props.empty !== undefined)), false);
 });
@@ -70,7 +70,7 @@ test("ORB-347 feed state handles notification failures and stale run failures ex
 
 test("ORB-347 feed state is empty only after successful empty responses", () => {
   const nodes = render(ready({ runs: [] }));
-  // 소식 칸의 빈 상태는 그림 없는 한 줄(큰 빈 상태는 화면에 하나, ORB-363) — 읽기를 마친 뒤에만
+  // 소식 칸의 빈 상태는 그림 없는 한 줄(큰 빈 상태는 화면에 하나, ORB-363) - 읽기를 마친 뒤에만
   assert.ok(nodes.some(n => n.type === "ListGroup" && n.props.empty === "이 칸은 비어 있어요."));
   assert.equal(nodes.some(n => n.type === "ErrorState" || n.type === "ListSkeleton"), false);
 });

@@ -1,6 +1,6 @@
-// 에이전트와 채팅해서 일감 만들기(ORB-198) — 에이전트 상세 화면의 대화창. 그 에이전트의 열린 대화 하나를 잇거나 새로 시작한다.
+// 에이전트와 채팅해서 일감 만들기(ORB-198) - 에이전트 상세 화면의 대화창. 그 에이전트의 열린 대화 하나를 잇거나 새로 시작한다.
 // 묻는 말엔 바로 답, 시키는 말엔 되묻기(질문 n/20) → 일감 초안 → 사람이 고친 값으로 [맡기기](POST /api/clarify/:id/commit) 하나.
-// 이 창은 일감을 만들지 않는다 — 만들기·맡기기는 서버 commit 이 기존 길(createWork·beginDelegate)로 한다. 맡긴 뒤 결과는 기존 GET /api/work/:id/runs 로 그린다.
+// 이 창은 일감을 만들지 않는다 - 만들기·맡기기는 서버 commit 이 기존 길(createWork·beginDelegate)로 한다. 맡긴 뒤 결과는 기존 GET /api/work/:id/runs 로 그린다.
 // 입력·[맡기기]는 결정 권한이 있는 사람에게만 보이지만, 권한 검사는 서버가 한다(버튼 숨김이 검사가 아니다).
 import { useEffect, useId, useRef, useState } from "react";
 import { MessageSquarePlus } from "lucide-react";
@@ -98,7 +98,7 @@ export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { t
   );
 }
 
-/** 맡긴 뒤 — 기존 위임 기록(실행 상태·착수 카드 링크)을 그대로 읽는다. 새로 저장하지 않는다. */
+/** 맡긴 뒤 - 기존 위임 기록(실행 상태·착수 카드 링크)을 그대로 읽는다. 새로 저장하지 않는다. */
 export function WorkResult({ workItemId }: { workItemId: string }) {
   const q = useApi<RunsView>(`/api/work/${enc(workItemId)}/runs`);
   const cards = (q.data?.startCards ?? []).filter((c) => c.status === "open" || c.status === "answered");
@@ -140,7 +140,7 @@ export function AgentWorkChat({ agentId, list }: { agentId: string; list: ApiSta
   const firstId = useId();
   const startingRef = useRef(false);
   const [starting, setStarting] = useState(false);
-  const estop = usePermit().estop; // 모두 멈춤 맥락 — 지난 멈춤은 그때 일로, 풀 수 없는 사람에겐 '풀기' 길 없음(ORB-324)
+  const estop = usePermit().estop; // 모두 멈춤 맥락 - 지난 멈춤은 그때 일로, 풀 수 없는 사람에겐 '풀기' 길 없음(ORB-324)
   const [text, setText] = useState("");
   const [noBrain, setNoBrain] = useState<string | null>(null);
   const [result, setResult] = useState<CommitResult | null>(null);
@@ -204,7 +204,7 @@ export function AgentWorkChat({ agentId, list }: { agentId: string; list: ApiSta
       {notice && (
         <Notice tone={notice.tone}>
           {notice.text}
-          {/* 같은 화면 주소로 가는 링크는 아무 일도 안 한다 — 그 칸이 이 화면에 있으면 거기로 옮긴다(ORB-318 S135). 칸이 없으면(관리 권한 없음) 주소로 */}
+          {/* 같은 화면 주소로 가는 링크는 아무 일도 안 한다 - 그 칸이 이 화면에 있으면 거기로 옮긴다(ORB-318 S135). 칸이 없으면(관리 권한 없음) 주소로 */}
           {next && <> - <a href={next.href} className="font-medium underline" onClick={(e) => { if (next.focus && document.getElementById(next.focus)) { e.preventDefault(); focusSection(next.focus); } }}>{next.href === "#/brains" ? "모델 화면으로" : next.text}</a></>}
         </Notice>
       )}
@@ -287,7 +287,7 @@ export function AgentWorkChat({ agentId, list }: { agentId: string; list: ApiSta
           </button>
         </Notice>
       )}
-      {/* 맡긴 뒤 결과 — 방금 맡긴 것, 아니면(새로 고침 뒤) 가장 최근에 맡긴 대화의 일감. 기존 위임 기록을 읽기만 한다. */}
+      {/* 맡긴 뒤 결과 - 방금 맡긴 것, 아니면(새로 고침 뒤) 가장 최근에 맡긴 대화의 일감. 기존 위임 기록을 읽기만 한다. */}
       {holdHref && (
         <Notice tone="warn">
           <a href={holdHref} className="font-medium underline">

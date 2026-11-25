@@ -1,4 +1,4 @@
-// 상태 이름표 — 색에 기대지 않게 늘 기호 + 글자(옛 web/lib.js 의 STATE·WORK 표를 그대로 옮겼다).
+// 상태 이름표 - 색에 기대지 않게 늘 기호 + 글자(옛 web/lib.js 의 STATE·WORK 표를 그대로 옮겼다).
 export type ToneName = "ok" | "bad" | "warn" | "info" | "muted" | "brand";
 export type StateMeta = { sym: string; text: string; tone: ToneName };
 
@@ -43,7 +43,7 @@ export const STATE: Record<string, StateMeta> = {
   fail: { sym: "✕", text: "사용 불가", tone: "bad" },
 };
 
-/** 서버 행동 실행 결과(ORB-250) — 서버 src/observe/operations.ts `outcomeOf` 의 값. 원값(failed 등)을 그대로 보이지 않는다. */
+/** 서버 행동 실행 결과(ORB-250) - 서버 src/observe/operations.ts `outcomeOf` 의 값. 원값(failed 등)을 그대로 보이지 않는다. */
 export const ACTION_RUN: Record<string, StateMeta> = {
   running: { sym: "●", text: "실행 중", tone: "info" },
   succeeded: { sym: "✓", text: "실행함 · 성공", tone: "ok" },
@@ -53,18 +53,18 @@ export const ACTION_RUN: Record<string, StateMeta> = {
 };
 /** 서버 결과 글(`src/observe/operations.ts` outcomeOf·다시 누름)이 스스로 상태를 말하며 시작하는 말머리. */
 const RESULT_LEAD = /^(?:결과 모름|실행 결과 모름|실행했지만 실패했어요|실행하지 않았어요|이미 한 번 실행했어요)/;
-/** 결과 글이 서버가 쓴 안내 문장이면 true — 문장은 비례 글꼴, 서버 출력 원문만 고정폭 pre(ORB-316 H-21). */
+/** 결과 글이 서버가 쓴 안내 문장이면 true - 문장은 비례 글꼴, 서버 출력 원문만 고정폭 pre(ORB-316 H-21). */
 export function actionResultIsSentence(result: string): boolean {
   return RESULT_LEAD.test(result.trim());
 }
-/** 결과 글 머리 중 상태 표지(✕ 실행했지만 실패·? 결과 모름·— 실행 안 함)가 이미 말한 부분. 실패의 괄호(종료 코드)는 살린다. */
+/** 결과 글 머리 중 상태 표지(✕ 실행했지만 실패·? 결과 모름·- 실행 안 함)가 이미 말한 부분. 실패의 괄호(종료 코드)는 살린다. */
 const BADGE_SAID: Readonly<Record<string, RegExp>> = {
   failed: /^실행했지만 실패했어요(?:\(([^()]*)\))?\s*(?:[—-]\s*)?/,
   unknown: /^(?:실행 )?결과 모름\s*(?:[—-]\s*)?/,
   "not-run": /^실행하지 않았어요\s*(?:[—-]\s*)?/,
 };
 /**
- * 표지 옆 결과 본문 — 표지가 말한 상태를 본문 머리에서 다시 말하지 않는다(ORB-329 8: '✕ 실행했지만 실패' + '실행했지만 실패했어요(…)').
+ * 표지 옆 결과 본문 - 표지가 말한 상태를 본문 머리에서 다시 말하지 않는다(ORB-329 8: '✕ 실행했지만 실패' + '실행했지만 실패했어요(…)').
  * 지울 머리가 없으면 그대로. 알림(actionRunToast)은 표지 없이 글만 보이므로 이것을 쓰지 않는다.
  */
 export function actionResultBody(status: string, result: string): string {
@@ -74,8 +74,8 @@ export function actionResultBody(status: string, result: string): string {
   return [m[1]?.trim(), text.slice(m[0].length).trim()].filter((x) => x).join(" - ");
 }
 /**
- * 실행을 누른 직후 알림 글 — 서버가 준 결과(이미 가린 것). 결과 글이 스스로 상태를 말하면 그대로, 아니면(성공의 서버 출력 등) 표지 글자를 앞에
- * 한 번만 붙인다 — '결과 모름 — 결과 모름 — …' 처럼 같은 말이 두 번 나오지 않게(ORB-281).
+ * 실행을 누른 직후 알림 글 - 서버가 준 결과(이미 가린 것). 결과 글이 스스로 상태를 말하면 그대로, 아니면(성공의 서버 출력 등) 표지 글자를 앞에
+ * 한 번만 붙인다 - '결과 모름 - 결과 모름 - …' 처럼 같은 말이 두 번 나오지 않게(ORB-281).
  */
 export function actionRunToast(r: { status: string; result: string }): { text: string; tone: "ok" | "bad" | "warn" } {
   const label = ACTION_RUN[r.status]?.text ?? "결과 모름";
@@ -104,7 +104,7 @@ export const WORK_NEXT: Record<string, string[]> = {
   cancelled: ["backlog"],
   in_progress: [],
 };
-/** 일감 종류까지 보는 다음 상태 — 관측 장애(incident)의 할 일은 사람이 바로 끝(done)으로 옮길 수 있다(서버 예외와 같은 조건). 표(WORK_NEXT)는 그대로. */
+/** 일감 종류까지 보는 다음 상태 - 관측 장애(incident)의 할 일은 사람이 바로 끝(done)으로 옮길 수 있다(서버 예외와 같은 조건). 표(WORK_NEXT)는 그대로. */
 export function workNextOf(w: { status: string; kind: string }): string[] {
   const base = WORK_NEXT[w.status] ?? [];
   return w.kind === "incident" && w.status === "todo" ? ["done", ...base] : base;
@@ -131,16 +131,16 @@ export const ROLE: Record<string, string> = { lead: "담당", builder: "구현",
 /** 에이전트 역할 원값 → 화면 이름. 한 화면의 두 고르기 칸이 같은 이름을 쓰게 한 곳에서(ORB-432). 표에 없으면 원값 그대로. */
 export const roleName = (role: string): string => (Object.hasOwn(ROLE, role) ? ROLE[role]! : role);
 export const PERSON_ROLE: Record<string, string> = { owner: "전체 owner(전체 설정 관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
-/** 프로젝트 구성원 역할 — 전체 owner 와 헷갈리지 않게 '프로젝트 owner'(ORB-244). */
+/** 프로젝트 구성원 역할 - 전체 owner 와 헷갈리지 않게 '프로젝트 owner'(ORB-244). */
 export const MEMBER_ROLE: Record<string, string> = { owner: "프로젝트 owner(관리)", approver: "approver(결정 가능)", viewer: "viewer(보기만)" };
 export const BRAIN_KIND: Record<string, string> = { "claude-code": "Claude Code", codex: "Codex", orbit: "API 직접", fake: "가짜(시험용)" };
 export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "사람이 시작", "skill-summary": "스킬 요약", review: "AI 리뷰", "skill-build": "스킬 만들기", "skill-test": "스킬 시험", "skill-grade": "스킬 채점", "observe-template": "명령 템플릿 만들기" };
-/** 배포 상태(ORB-255) — 색만으로 구분하지 않게 기호 + 글자. 서버 Deployment.status 전부. */
+/** 배포 상태(ORB-255) - 색만으로 구분하지 않게 기호 + 글자. 서버 Deployment.status 전부. */
 export const DEPLOY_STATE: Record<string, StateMeta> = {
   reserved: { sym: "○", text: "요청 준비", tone: "info" },
   queued: { sym: "◷", text: "대기", tone: "info" },
   running: { sym: "●", text: "실행 중", tone: "info" },
-  // 앱 검증은 아직 — 성공 색(초록)이 아니라 대기 색(ORB-255 Z-24)
+  // 앱 검증은 아직 - 성공 색(초록)이 아니라 대기 색(ORB-255 Z-24)
   succeeded: { sym: "◷", text: "Jenkins 빌드 성공 · 앱 검증 대기", tone: "info" },
   failed: { sym: "✕", text: "실패", tone: "bad" },
   aborted: { sym: "✕", text: "중단", tone: "bad" },
@@ -165,7 +165,7 @@ export function noticeText(n: { kind: string; title: string; body: string }): { 
   return { title: n.title.startsWith("결정 카드: ") ? `승인 카드: ${n.title.slice("결정 카드: ".length)}` : n.title, body: n.body === OLD_APPROVAL_NOTICE_BODY || n.body === PRE_ONE_ACT_NOTICE_BODY ? APPROVAL_NOTICE_BODY : n.body };
 }
 export const recommendLine = (body: string): string => body.replace(/^권장: (.+)$/, (_, a: string) => `추천: ${Object.hasOwn(ANSWER, a) ? ANSWER[a] : a}`);
-/** 승인 카드 종류(registerApprovalKind 전부) — 모르는 값은 코드를 그대로 보이지 않는다. */
+/** 승인 카드 종류(registerApprovalKind 전부) - 모르는 값은 코드를 그대로 보이지 않는다. */
 export const APPROVAL_KIND: Record<string, string> = {
   "unattended-local": "이 PC 무인 실행 허용",
   "budget-raise": "예산 한도 올리고 재개",
@@ -179,17 +179,17 @@ export const APPROVAL_KIND: Record<string, string> = {
   "brain-permission": "권한 넓히기",
 };
 export const approvalKindText = (kind: string): string => APPROVAL_KIND[kind] ?? "다른 종류 카드";
-/** 권한이 없어 막힌 버튼의 이유. 서버 403 은 그대로다 — 이것은 보이는 모양일 뿐이다. */
+/** 권한이 없어 막힌 버튼의 이유. 서버 403 은 그대로다 - 이것은 보이는 모양일 뿐이다. */
 export const VIEW_ONLY_REASON = "보기만 할 수 있는 계정이라 누를 수 없어요";
 export const SEVERITY: Record<string, StateMeta> = {
   info: { sym: "●", text: "정보", tone: "info" },
   warn: { sym: "▲", text: "주의", tone: "warn" },
   urgent: { sym: "■", text: "긴급", tone: "bad" },
 };
-/** 홈 '나를 기다리는 것' 표지 — 색만으로 두지 않고 기호도(ORB-314 I-20, #299 규칙). */
+/** 홈 '나를 기다리는 것' 표지 - 색만으로 두지 않고 기호도(ORB-314 I-20, #299 규칙). */
 export const ATTENTION: Record<string, { sym: string; label: string; tone: ToneName; verb: string }> = {
   decide: { sym: "◆", label: "결정 요청", tone: "brand", verb: "결정하러 가기" },
-  // 승인 화면 표지와 같은 꼴(ORB-326 7) — ✓ 는 성공·적용됨에만, 빈틈은 겹치지 않게 △
+  // 승인 화면 표지와 같은 꼴(ORB-326 7) - ✓ 는 성공·적용됨에만, 빈틈은 겹치지 않게 △
   apply: { sym: "▲", label: "접수됨 · 적용 대기", tone: "warn", verb: "적용하러 가기" },
   gap: { sym: "△", label: "미확인 항목", tone: "warn", verb: "살펴보기" },
   blocked: { sym: "◇", label: "막힘", tone: "bad", verb: "풀러 가기" },

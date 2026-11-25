@@ -1,4 +1,4 @@
-// 로컬 머지 게이트(ORB-15) — 통과 병합·권한·요청 경로. 원래 gate.test.ts 의 시험 본문을 그대로 나눴다.
+// 로컬 머지 게이트(ORB-15) - 통과 병합·권한·요청 경로. 원래 gate.test.ts 의 시험 본문을 그대로 나눴다.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";

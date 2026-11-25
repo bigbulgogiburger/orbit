@@ -124,7 +124,7 @@ test("시험은 문장마다 두 run·채점도 각각 run, scripts/assets 본�
   assert.deepEqual(calls.map((c) => c.brain), ["tester", "grader", "tester", "grader", "tester", "grader", "tester", "grader"]);
   for (const c of calls) { assert.ok(c.empty); assert.equal(c.permission, "read-only"); assert.ok(!c.prompt.includes(files[2]!.content)); assert.ok(!c.prompt.includes(files[3]!.content)); }
   assert.match(calls[0]!.prompt, /REFERENCE_MARKER/); assert.doesNotMatch(calls[2]!.prompt, /REFERENCE_MARKER/);
-  // 시험 run 은 일을 시킨다 — "스킬 시험"이라고 알리지 않고, 비교(스킬 없음)에는 스킬 칸 자체가 없다(UAT39).
+  // 시험 run 은 일을 시킨다 - "스킬 시험"이라고 알리지 않고, 비교(스킬 없음)에는 스킬 칸 자체가 없다(UAT39).
   for (const i of [0, 2]) { assert.ok(calls[i]!.prompt.startsWith("너는 아래 [자료] 사용자 요청을 받은 AI 도우미다")); assert.ok(calls[i]!.prompt.includes("## [자료] 사용자 요청")); assert.ok(!calls[i]!.prompt.includes("스킬 시험이다")); }
   assert.ok(calls[0]!.prompt.includes("## [자료] 스킬")); assert.ok(!calls[2]!.prompt.includes("## [자료] 스킬")); assert.ok(!calls[2]!.prompt.includes("스킬 없음"));
   const runs = listRuns(w.app, { limit: 100 });
@@ -412,7 +412,7 @@ test("reject: ORB133-fix1 공백·한 글자·기호뿐인 근거는 통과·실
   assert.equal(comparison(results).withSkill.passRate, null);
 });
 
-// ── ORB-264 — evals.json 모양 거절은 같은 턴에 한 번 다시 묻기 · 멈춘 턴은 '멈춤' · 목록 이름 ──
+// ── ORB-264 - evals.json 모양 거절은 같은 턴에 한 번 다시 묻기 · 멈춘 턴은 '멈춤' · 목록 이름 ──
 const wrongEvalsFile = () => answer({ draft: { files: [...files, { path: "evals/evals.json", content: JSON.stringify({ evals: cases }) }] }, evals: undefined });
 const buildRuns = (app: App) => listRuns(app).filter((r) => r.kind === "skill-build");
 test("ORB-264 지시문은 files 의 evals/evals.json 모양({skill_name, evals})을 알려 준다", () => {
@@ -498,7 +498,7 @@ test("ORB-264 '만드는 중' 이름은 비밀을 가린다", async () => {
   writeFileSync(draftPath(w.app, w.draft.id, "chat.jsonl"), `${JSON.stringify({ role: "human", text: `${secret} 키`, at: "2026-11-15T00:00:00.000Z" })}\n`);
   const title = draftTitle(w.app, getDraft(w.app, w.draft.id));
   assert.ok(title !== null && !title.includes(secret), String(title));
-  // 공백 든 비밀 — 공백을 접어 비밀이 다시 생겨도 가린다.
+  // 공백 든 비밀 - 공백을 접어 비밀이 다시 생겨도 가린다.
   const spaced = world({ env: { SERVICE_PASSWORD: "alpha bravo" } });
   writeFileSync(draftPath(spaced.app, spaced.draft.id, "chat.jsonl"), `${JSON.stringify({ role: "human", text: "alpha  bravo 써요", at: "2026-11-15T00:00:00.000Z" })}\n`);
   const t2 = draftTitle(spaced.app, getDraft(spaced.app, spaced.draft.id));

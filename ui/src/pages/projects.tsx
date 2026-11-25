@@ -1,5 +1,5 @@
 import { span } from "@/lib/format";
-// 프로젝트 — 목록(카드)과 상세(담당 에이전트가 "누가 지켜보나"를 머리에).
+// 프로젝트 - 목록(카드)과 상세(담당 에이전트가 "누가 지켜보나"를 머리에).
 import { ArrowRight, FolderGit2, FolderPlus, GitBranch, Plus, ShieldOff } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkIcon } from "@/components/status-icon";
@@ -95,7 +95,7 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
   );
 }
 
-/** 프로젝트 구성원 — 추가·역할 변경·빼기는 전체 owner·프로젝트 owner 만(서버도 403). 그 밖의 사람은 목록만 본다. */
+/** 프로젝트 구성원 - 추가·역할 변경·빼기는 전체 owner·프로젝트 owner 만(서버도 403). 그 밖의 사람은 목록만 본다. */
 function MembersSection({ projectId, members, canManage, reload }: { projectId: string; members: ProjectMember[]; canManage: boolean; reload: () => void }) {
   const dir = useDir();
   const [personId, setPersonId] = useState("");
@@ -150,7 +150,7 @@ function MembersSection({ projectId, members, canManage, reload }: { projectId: 
 }
 
 /**
- * 지켜볼 가지 — 맡기기·되묻기는 첫째 가지의 지금 커밋에서 시작하고, 담당 에이전트는 이 가지들의 새 커밋을 본다(#243).
+ * 지켜볼 가지 - 맡기기·되묻기는 첫째 가지의 지금 커밋에서 시작하고, 담당 에이전트는 이 가지들의 새 커밋을 본다(#243).
  * 바꾸기는 전체 owner·프로젝트 owner 만(서버 PATCH 도 403). 그 밖의 사람에게는 칸을 끄고 이유를 보인다.
  */
 function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolean; reload: () => void }) {
@@ -184,7 +184,7 @@ function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolea
 }
 
 /**
- * 무인 실행 안내(ORB-300) — 서버가 입장 규칙(unattendedAdmission)으로 만든 두 줄을 그대로 보인다. 격리 장소가 있으면 그렇다고 말하고,
+ * 무인 실행 안내(ORB-300) - 서버가 입장 규칙(unattendedAdmission)으로 만든 두 줄을 그대로 보인다. 격리 장소가 있으면 그렇다고 말하고,
  * 무인 맡기기·진단은 두뇌 실행 장소까지 격리여야 한다는 것을 같은 자리에서 말한다(예전엔 허용 카드만 보고 '격리 장소가 없으면…'이라 했다).
  */
 function UnattendedLines({ u }: { u: UnattendedView }) {

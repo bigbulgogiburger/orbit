@@ -7,7 +7,7 @@ import { mintLoginToken } from "../web/auth.ts";
 import { LOGIN_PATH, LOGIN_TOKEN_PARAM } from "../core/auth-secrets.ts";
 import { type DaemonInfo, readDaemonFile } from "./daemon.ts";
 
-/** 떠 있는 데몬 — daemon.json 의 pid 가 살아 있고 /healthz 가 같은 bootId 로 답할 때만. */
+/** 떠 있는 데몬 - daemon.json 의 pid 가 살아 있고 /healthz 가 같은 bootId 로 답할 때만. */
 export async function runningDaemon(home: string): Promise<DaemonInfo | null> {
   const info = readDaemonFile(home);
   if (info === null || !pidAlive(info.pid)) return null;
@@ -21,7 +21,7 @@ export async function runningDaemon(home: string): Promise<DaemonInfo | null> {
   }
 }
 
-/** 이 PC 의 사람 — 이름을 주면 그 사람(없으면 거절), 안 주면 owner(아무도 없으면 OS 사용자 이름으로 owner 를 만든다). */
+/** 이 PC 의 사람 - 이름을 주면 그 사람(없으면 거절), 안 주면 owner(아무도 없으면 OS 사용자 이름으로 owner 를 만든다). */
 export function localPerson(app: App, name?: string): Person {
   if (name !== undefined) {
     const p = personByName(app, name);

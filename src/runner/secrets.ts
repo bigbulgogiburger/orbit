@@ -1,7 +1,7 @@
-// 비밀 약속 — 환경변수로만 읽고, 검사 자식 프로세스에는 허용 목록만 넘기고, 로그에는 값을 남기지 않는다.
+// 비밀 약속 - 환경변수로만 읽고, 검사 자식 프로세스에는 허용 목록만 넘기고, 로그에는 값을 남기지 않는다.
 // 한계: .npmrc 처럼 파일에 든 토큰은 환경변수가 아니라 여기서 가릴 수 없다.
 
-/** 검사 자식 프로세스가 받아도 되는 환경변수 이름(대소문자 무시 — Windows 는 `Path`/`PATH` 가 섞인다). */
+/** 검사 자식 프로세스가 받아도 되는 환경변수 이름(대소문자 무시 - Windows 는 `Path`/`PATH` 가 섞인다). */
 export const ENV_ALLOW: readonly string[] = [
   "PATH",
   "PATHEXT",
@@ -13,7 +13,7 @@ export const ENV_ALLOW: readonly string[] = [
   "TMP",
   "TMPDIR",
   "HOME",
-  // 맥 Claude Code 는 키체인 로그인을 계정 이름(USER)으로 찾는다 — 없으면 "로그인 안 됨"(ORB-216). 비밀 아님.
+  // 맥 Claude Code 는 키체인 로그인을 계정 이름(USER)으로 찾는다 - 없으면 "로그인 안 됨"(ORB-216). 비밀 아님.
   "USER",
   "USERPROFILE",
   "HOMEDRIVE",
@@ -48,10 +48,10 @@ export const SECRET_ASSIGNMENT_NAME = [
 export const SECRET_ASSIGNMENT_KEY = `(?:[a-z][a-z0-9_.-]*[_-])?${SECRET_ASSIGNMENT_NAME}`;
 
 // 자식에게 이름으로 넘겨도 되는가. 호스트·Orbit·클라우드·메신저 인증은 어떤 자식에도 넘기지 않는다.
-// 비밀 모양 이름은 모델 제공자 키(ANTHROPIC_API_KEY 등)만 허락한다 — 모르는 비밀 이름은 막는다(fail-closed).
+// 비밀 모양 이름은 모델 제공자 키(ANTHROPIC_API_KEY 등)만 허락한다 - 모르는 비밀 이름은 막는다(fail-closed).
 const HOST_OR_ORBIT =
   /^(?:ORBIT|GH|GITHUB|GITLAB|GL|CI|BITBUCKET|AZURE_DEVOPS|SYSTEM_ACCESSTOKEN|NPM|NODE_AUTH|YARN|GIT|SSH|AWS|GCP|GOOGLE_APPLICATION|AZURE_CLIENT|AZURE_TENANT|DOCKER|KUBE|VAULT|JIRA|ATLASSIAN|SLACK|TELEGRAM|DISCORD|MATTERMOST)(?:_|$)/;
-/** 모델 인증 이름 — 하나씩 인식하고, 구독 토큰은 허락한 Claude Code 자식에만 전달한다. */
+/** 모델 인증 이름 - 하나씩 인식하고, 구독 토큰은 허락한 Claude Code 자식에만 전달한다. */
 export const MODEL_KEY_NAMES: ReadonlySet<string> = new Set([
   "ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_OAUTH_TOKEN",
   "OPENAI_API_KEY", "CODEX_API_KEY", "OPENAI_BASE_URL", "AZURE_OPENAI_API_KEY",
@@ -90,7 +90,7 @@ export function childEnv(parent: NodeJS.ProcessEnv): Record<string, string> {
   out.NoDefaultCurrentDirectoryInExePath = "1";
   out.NO_COLOR = "1";
   out.ORBIT_CHECK = "1";
-  // 자식(검사 명령·두뇌·보조 프로세스) 안의 git 도 replace refs 를 따르지 않는다 — Orbit 이 판정한 커밋과 자식이 git 으로 읽는 내용이 같아야 한다.
+  // 자식(검사 명령·두뇌·보조 프로세스) 안의 git 도 replace refs 를 따르지 않는다 - Orbit 이 판정한 커밋과 자식이 git 으로 읽는 내용이 같아야 한다.
   out.GIT_NO_REPLACE_OBJECTS = "1";
   return out;
 }
@@ -116,8 +116,8 @@ const TOKEN_SHAPES: readonly RegExp[] = [
   /Bearer\s+[A-Za-z0-9._~+/=-]{20,}/g,
 ];
 
-// 값은 원문뿐 아니라 JSON 문자열 안에 든 모양(`"` → `\"`)으로도 로그에 남는다 — 에이전트 답이 JSON 이고 그 안에 또 JSON 이 들어간다.
-// 8겹까지 가린다(더 깊은 중첩은 일부러 짜야 나오는 우회라 한계). 겹마다 백슬래시가 불어나므로 깊은 겹의 폭주만 길이 상한으로 막는다 —
+// 값은 원문뿐 아니라 JSON 문자열 안에 든 모양(`"` → `\"`)으로도 로그에 남는다 - 에이전트 답이 JSON 이고 그 안에 또 JSON 이 들어간다.
+// 8겹까지 가린다(더 깊은 중첩은 일부러 짜야 나오는 우회라 한계). 겹마다 백슬래시가 불어나므로 깊은 겹의 폭주만 길이 상한으로 막는다 -
 // 상한은 max(1MiB, 값 길이×4) 라서 0~2겹(최대 4배)은 값이 아무리 길어도 버려지지 않는다.
 const MAX_ESCAPE_DEPTH = 8;
 const MIN_VARIANT_LIMIT = 1024 * 1024;
@@ -323,7 +323,7 @@ function outputWindowSlot(units: Int32Array, at: number, hash: number, table: In
   return -1;
 }
 
-/** 오류 글은 정리 앞뒤로 가린다 — 정리가 공백 든 비밀을 다시 만들 수 있다. 자르기는 마지막에만 한다. */
+/** 오류 글은 정리 앞뒤로 가린다 - 정리가 공백 든 비밀을 다시 만들 수 있다. 자르기는 마지막에만 한다. */
 export function maskedShort(value: unknown, mask: (s: string) => string, n: number, ellipsis = false): string {
   const text = mask(mask(String(value)).replace(/[\p{Cc}\p{Cf}\s]+/gu, " ").trim());
   return text.length > n ? `${text.slice(0, n)}${ellipsis ? "…" : ""}` : text;

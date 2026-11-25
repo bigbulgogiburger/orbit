@@ -1,4 +1,4 @@
-// ORB-187 서버 쪽 — 사람에게 보이는 문구(변수 뒤 조사·내부 코드·ISO 원문), 거절(없는 SSH 원천·이미 합친 변경·권한 403 유지),
+// ORB-187 서버 쪽 - 사람에게 보이는 문구(변수 뒤 조사·내부 코드·ISO 원문), 거절(없는 SSH 원천·이미 합친 변경·권한 403 유지),
 // 화면이 받는 값(canAnswer·slaComputed)과 감사·실패 기억. 화면 쪽은 orb183-186-187-ui.test.ts.
 import assert from "node:assert/strict";
 import cp from "node:child_process";
@@ -235,7 +235,7 @@ test("ORB-187-server-refuse 이미 합친 변경에는 새 카드를 내지 않�
   // head·base 를 안 주는 기본 저장소 화면 경로도 막는다(병합 뒤 기본 base 가 달라져 changeId 만으로는 못 잡는다).
   await throwsCode(() => issueGitCardOff(w.app, w.path, "test", { renew: true }), "CONFLICT", /이미 합친 변경/);
   await throwsCode(() => issueGitCard(w.app, w.path, "test", { renew: true }), "CONFLICT", /이미 합친 변경/);
-  // 카드 단위는 (base, head) 범위다 — 다른 base 로 고른 범위(release 승격 등)는 막지 않는다.
+  // 카드 단위는 (base, head) 범위다 - 다른 base 로 고른 범위(release 승격 등)는 막지 않는다.
   const otherBase = (await tryGit(w.path, ["commit-tree", `${w.s.base}^{tree}`, "-m", "같은 tree 다른 커밋"], { configs: ["user.name=t", "user.email=t@example.invalid"] })).stdout.trim();
   assert.match(otherBase, /^[0-9a-f]{40}$/);
   assert.ok((await issueGitCardOff(w.app, w.path, "test", { head: w.s.head, base: otherBase })).version >= 1, "다른 base 범위의 카드가 막혔다");

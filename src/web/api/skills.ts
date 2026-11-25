@@ -1,4 +1,4 @@
-// 스킬 API(ORB-30) — 목록·본문 보기·제안·끄기·되돌리기·run 에서 스킬 요약 요청. 켜기는 여기서 하지 않는다(승인 카드 적용으로만).
+// 스킬 API(ORB-30) - 목록·본문 보기·제안·끄기·되돌리기·run 에서 스킬 요약 요청. 켜기는 여기서 하지 않는다(승인 카드 적용으로만).
 // 권한: 프로젝트 스킬은 그 프로젝트의 owner·approver, 전체 스킬(모든 프로젝트 두뇌 지시에 붙음)은 전체 owner 만.
 import type { App } from "../../core/app.ts";
 import { OrbitError, idOf, oneOfValue } from "../../core/errors.ts";
@@ -42,7 +42,7 @@ route("POST", "/api/skills/drafts", ({ app, person, actor, body }) => {
 route("GET", "/api/skills/drafts/:id", ({ app, person, params, query }) => {
   const d = getDraft(app, idOf(params.id, "만들기 대화"));
   mustDecide(app, person, d.scope, d.projectId);
-  // estop: 지금 모두 멈춤인지(ORB-324) — 지난 시험이 모두 멈춤으로 막혔어도 지금 풀렸으면 화면이 지난 일로 말한다. 켜고 끄면 하트비트 변경 알림으로 다시 읽는다.
+  // estop: 지금 모두 멈춤인지(ORB-324) - 지난 시험이 모두 멈춤으로 막혔어도 지금 풀렸으면 화면이 지난 일로 말한다. 켜고 끄면 하트비트 변경 알림으로 다시 읽는다.
   return { ...draftDetail(app, d.id, query.has("iteration") ? intIn(query.get("iteration"), "반복", -1, d.iteration) : undefined), estop: estopState(app.home).on };
 });
 for (const action of ["turn", "test", "stop", "evals", "feedback", "improve", "propose", "close"] as const) {
@@ -85,7 +85,7 @@ route("POST", "/api/skills", ({ app, body, actor, person }) => {
   return proposeSkill(app, { text: body.text, files: body.files, scope, projectId }, actor);
 });
 
-// status: 화면이 확인창을 열 때 본 상태(제안·켜짐). 주면 그 사이 바뀌었을 때 409 — "제안 거두기"를 눌렀는데 그 사이 켜진 스킬을 끄지 않게.
+// status: 화면이 확인창을 열 때 본 상태(제안·켜짐). 주면 그 사이 바뀌었을 때 409 - "제안 거두기"를 눌렀는데 그 사이 켜진 스킬을 끄지 않게.
 route("POST", "/api/skills/:id/retire", ({ app, params, body, actor, person }) => {
   const s = getSkill(app, idOf(params.id, "스킬"));
   mustDecide(app, person, s.scope, s.projectId);
@@ -99,7 +99,7 @@ route("POST", "/api/skills/:id/revert", ({ app, params, actor, person }) => {
   return revertSkill(app, s.id, actor);
 });
 
-// 사람이 "이 run 에서 스킬 제안"을 누름 — 두뇌를 한 번 더 부르는 별도 run(예산이 쓰인다)이라 그 프로젝트의 결정 권한이 있어야 한다.
+// 사람이 "이 run 에서 스킬 제안"을 누름 - 두뇌를 한 번 더 부르는 별도 run(예산이 쓰인다)이라 그 프로젝트의 결정 권한이 있어야 한다.
 route("POST", "/api/runs/:id/skill-proposal", async ({ app, params, actor, person }) => {
   const r = getRun(app, idOf(params.id, "run"));
   mustDecide(app, person, r.projectId === null ? "global" : "project", r.projectId);

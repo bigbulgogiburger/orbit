@@ -1,5 +1,5 @@
 import { fieldParts } from "../helpers/field-parts.ts";
-// ORB-198 화면 — 에이전트 대화창·일감 초안 카드·맡기기·결과 표시. 진짜 소스를 esbuild 로 바꿔 vm 에서 그린다(React 없음) + 소스 글자 검사.
+// ORB-198 화면 - 에이전트 대화창·일감 초안 카드·맡기기·결과 표시. 진짜 소스를 esbuild 로 바꿔 vm 에서 그린다(React 없음) + 소스 글자 검사.
 // 막혀야 하는 것: [맡기기] 전에 요청을 보내는 것, 담당·자동 시작 같은 칸을 보내는 것, 초안 값을 사람이 고친 값 대신 보내는 것, 모델 글을 HTML 로 그리는 것.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -15,7 +15,7 @@ const ui = (p: string) => readFileSync(join(uiDir, p), "utf8").replaceAll("\r\n"
 const code = (p: string) => ui(p).replace(/^\s*\/\/.*$/gm, "").replace(/\/\*[\s\S]*?\*\//g, "");
 
 type VNode = { type: unknown; props: Record<string, any>; children: unknown[] };
-/** 컴포넌트 하나를 그린다 — useState 는 다시 그려도 값이 남는다(호출 순서 고정). */
+/** 컴포넌트 하나를 그린다 - useState 는 다시 그려도 값이 남는다(호출 순서 고정). */
 function mount(file: string, name: string, props: Record<string, unknown>, extra: Record<string, unknown> = {}) {
   const module = { exports: {} as Record<string, any> };
   const state: unknown[] = [];
@@ -65,7 +65,7 @@ test("ORB-198-ui 초안 카드 - 서버 초안으로 채우고, 고친 값만 [�
   await btn.props.onClick();
   await new Promise((r) => setTimeout(r, 0));
   assert.deepEqual(sent, [{ title: "사람이 고친 제목", body: DRAFT.body, kind: "task", priority: "P1" }]);
-  // 모델 글은 글자 그대로(Prose) — HTML 로 넣지 않는다
+  // 모델 글은 글자 그대로(Prose) - HTML 로 넣지 않는다
   const card = code("components/work-draft-card.tsx");
   assert.equal(/\bpost\b|\bapi\(|fetch\(|innerHTML|dangerouslySetInnerHTML/.test(card), false, "초안 카드가 직접 요청을 보내거나 HTML 을 넣는다");
   assert.match(card, /const notes = draftNotesToShow\(draft\.notes, chat\);[\s\S]*<Prose text=\{notes\}/); // ORB-302: 대화에 이미 보인 말은 빼고, 남은 글은 그대로 Prose
@@ -134,7 +134,7 @@ test("ORB-198-ui 에이전트 대화창 소스 - 요청은 /api/clarify(시작·
   assert.match(work, /<ClarifyChat session=\{s\} readOnly /);
 });
 
-// ── #234 감사(S135) — 코드를 못 읽는 일감 대화에는 읽게 하는 다음 길 ──
+// ── #234 감사(S135) - 코드를 못 읽는 일감 대화에는 읽게 하는 다음 길 ──
 test("ORB-234 코드를 읽지 않는 이유마다 고칠 곳 링크 - 서버 이유 글과 맞춘다", () => {
   const s = (reason: string | null, read = false, projectId: string | null = "p 1") => ({ purpose: "work", repo: { read, reason }, projectId }) as const;
   assert.deepEqual(clarify.readNextStep(s("이 모델은 Claude Code 가 아니에요"), "a/1"), { text: "코드를 읽게 하려면 이 에이전트의 모델을 Claude Code 로 바꾼 뒤 새 대화를 시작해 주세요(이 대화는 시작할 때의 모델을 계속 써요)", href: "#/agents/a%2F1", focus: "agent-brain" }); // ORB-318 S135: 같은 화면이면 두뇌 고르기 칸으로
@@ -144,7 +144,7 @@ test("ORB-234 코드를 읽지 않는 이유마다 고칠 곳 링크 - 서버 �
   assert.match(clarify.readNextStep(s("기본 브랜치(master)의 커밋을 찾지 못했어요"), "a")!.text, /감시 branch/);
   for (const x of [s(null, true), s("프로젝트가 없는 대화예요", false, null), s("저장소 사본을 만들지 못했어요"), s("프로젝트에 저장소가 여럿이에요", false, null)]) assert.equal(clarify.readNextStep(x, "a"), null, JSON.stringify(x));
   assert.equal(clarify.readNextStep({ purpose: "agent", repo: null, projectId: null }, "a"), null);
-  // 서버 이유 글이 바뀌면 다음 길이 조용히 사라진다 — 서버 원문(readPlan 의 none("…"))과 맞는지 본다.
+  // 서버 이유 글이 바뀌면 다음 길이 조용히 사라진다 - 서버 원문(readPlan 의 none("…"))과 맞는지 본다.
   const engine = readFileSync(new URL("../../src/clarify/engine.ts", import.meta.url), "utf8");
   for (const head of ["이 모델은 Claude Code 가 아니에요", "이 모델의 읽기 전용 확인", "프로젝트에 승인된 저장소가 없어요", "프로젝트에 저장소가 여럿이에요", "기본 브랜치("]) assert.ok(engine.includes(`"${head}`) || engine.includes(`\`${head}`), head);
   const chat = readFileSync(new URL("../../ui/src/components/work-chat.tsx", import.meta.url), "utf8");

@@ -1,4 +1,4 @@
-// ORB-292 — 막혔을 때 다음 길(UAT44): 버전 충돌만 「새로 읽기」, 막힘 코드는 그 화면, 꺼진 배포 대상·담당 중복·이미 붙은 저장소·트래커 토큰 문구.
+// ORB-292 - 막혔을 때 다음 길(UAT44): 버전 충돌만 「새로 읽기」, 막힘 코드는 그 화면, 꺼진 배포 대상·담당 중복·이미 붙은 저장소·트래커 토큰 문구.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
@@ -155,12 +155,12 @@ test("ORB-292 B-25·S56·K-42 서버 거절 문구가 다음 길을 말한다", 
   const p = createProject(app, { name: "가게" }, "test");
   createAgent(app, { name: "shop-lead", role: "lead", projectId: p.id }, "test");
   assert.throws(() => createAgent(app, { name: "shop-lead2", role: "lead", projectId: p.id }, "test"), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT" && /shop-lead/.test(e.message) && /역할을 구현·리뷰 등으로 바꾸면/.test(e.message));
-  // 이미 붙은 저장소 — 어느 프로젝트인지 + detail.projectId(화면 「그 프로젝트로 가기」)
+  // 이미 붙은 저장소 - 어느 프로젝트인지 + detail.projectId(화면 「그 프로젝트로 가기」)
   const repo = { rootCommit: "a".repeat(40), localName: "shop", path: "/nonexistent/orb292", hostUrl: null, approvedAt: "2026-11-15T00:00:00Z" };
   linkRepo(app, p.id, repo, "test");
   const q = createProject(app, { name: "다른 곳" }, "test");
   assert.throws(() => linkRepo(app, q.id, repo, "test"), (e: unknown) => e instanceof OrbitError && e.code === "CONFLICT" && e.message.includes("'가게' 프로젝트") && e.detail.projectId === p.id);
-  // 고객사 지우기 — 0 인 항목은 말하지 않고, 있는 항목의 다음 길
+  // 고객사 지우기 - 0 인 항목은 말하지 않고, 있는 항목의 다음 길
   const c = createCustomer(app, { name: "고객A" }, "test");
   linkProjectCustomer(app, p.id, c.id, "test");
   assert.throws(() => deleteCustomer(app, c.id, "test"), (e: unknown) => e instanceof OrbitError && /프로젝트 1개/.test(e.message) && !/요청 0건/.test(e.message) && /프로젝트 연결/.test(e.message));

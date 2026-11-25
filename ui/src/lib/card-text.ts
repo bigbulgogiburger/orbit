@@ -1,4 +1,4 @@
-// 결정 카드·승인 카드에 보이는 글을 해요체로(ORB-254) — React 없는 순수 함수, 시험이 직접 부른다.
+// 결정 카드·승인 카드에 보이는 글을 해요체로(ORB-254) - React 없는 순수 함수, 시험이 직접 부른다.
 // 결정 카드의 선택지 효과·추천 이유는 서버 카드 화면(해시)에 든 글이라 서버 글을 바꾸지 않고 화면에서만 바꿔 보인다.
 // 모르는 글은 그대로 둔다(지어내지 않는다).
 import { deployErrorText, SSH_TUNNEL_LABEL } from "./deploy-text.ts";
@@ -241,7 +241,7 @@ const EFFECT: Readonly<Record<string, string>> = {
     "거절로 접수해요. 이 변경은 merge 할 수 없게 막혀요. 바꾸려면 같은 사람이 새 카드 버전에서 승인해야 해요.",
   "보류로만 기록합니다. 승인도 거절도 아니라 효력이 없습니다. 이 카드 버전에는 더 답할 수 없고, 다시 정하려면 새 버전을 받으세요.":
     "보류로만 기록해요. 승인도 거절도 아니라 효력이 없어요. 이 카드 버전에는 더 답할 수 없고, 다시 정하려면 새 버전을 받아 주세요.",
-  // 승인 카드 선택지(서버 기본·종류별) — 옛 카드에 저장된 글(카드 화면 해시에 든 글)이라 화면에서만 바꿔 보인다. 값 = 새 카드의 서버 글(ORB-432). 착수 카드는 서버 글을 두므로 늘 이 표를 거친다
+  // 승인 카드 선택지(서버 기본·종류별) - 옛 카드에 저장된 글(카드 화면 해시에 든 글)이라 화면에서만 바꿔 보인다. 값 = 새 카드의 서버 글(ORB-432). 착수 카드는 서버 글을 두므로 늘 이 표를 거친다
   "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다.": "적용하면 조건을 다시 확인한 뒤 바로 반영해요.",
   "거절로 기록합니다. 효과는 없습니다.": "거절로 기록해요. 이 카드의 요청은 실행하지 않아요.",
   "보류로만 기록합니다. 다시 정하려면 새 카드를 받으세요.": "보류로만 기록해요. 다시 정하려면 새 카드를 받아 주세요.",
@@ -260,7 +260,7 @@ const EFFECT: Readonly<Record<string, string>> = {
 };
 
 /**
- * 기록 칸 '대상'(subjectKey) — 'prj-…:2026-11' 같은 원문 id 대신 이름으로(ORB-315 재확인 T048). 이름을 아는 조각(프로젝트·에이전트)만 바꾸고
+ * 기록 칸 '대상'(subjectKey) - 'prj-…:2026-11' 같은 원문 id 대신 이름으로(ORB-315 재확인 T048). 이름을 아는 조각(프로젝트·에이전트)만 바꾸고
  * 나머지는 그대로 둔다(지어내지 않는다). 원문은 화면이 풍선(title)으로 남긴다.
  */
 export function subjectText(subjectKey: string | null | undefined, nameOf: (id: string) => string | null | undefined): string {
@@ -268,7 +268,7 @@ export function subjectText(subjectKey: string | null | undefined, nameOf: (id: 
   return subjectKey.split(":").map((part) => nameOf(part) ?? part).join(" · "); // GUARD:orb315-subject-name
 }
 
-/** 기록 칸 '대상' 한 조각 — id 는 고정폭 칩으로(ORB-316 '고정폭은 id 에만'), 나머지는 글. */
+/** 기록 칸 '대상' 한 조각 - id 는 고정폭 칩으로(ORB-316 '고정폭은 id 에만'), 나머지는 글. */
 export type SubjectPart = { text: string; id?: true };
 export type SubjectCard = { kind: string; subjectKey: string | null | undefined; title?: string | null; payload?: Record<string, unknown> | null };
 
@@ -277,7 +277,7 @@ const isIdLike = (s: string): boolean => /^[a-z]{2,6}-[a-z0-9]{4,}(?:-[a-z0-9]+)
 const str = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
 /**
- * 기록 칸 '대상'을 종류별로 이름 조각으로(ORB-326) — 스킬은 이름·판, 예산은 정책 이름·지표, 일감은 제목, 관측 원천은 이름,
+ * 기록 칸 '대상'을 종류별로 이름 조각으로(ORB-326) - 스킬은 이름·판, 예산은 정책 이름·지표, 일감은 제목, 관측 원천은 이름,
  * 무인 허용의 'on'/'off' 는 켜기/끄기. 이름을 모르는 id 는 칩(원값)으로 남기고, 'skill' 같은 영어 종류 낱말은 한국어로. 지어내지 않는다.
  * 이름은 카드가 이미 가진 값(payload·제목)과 화면 목록(nameOf)에서만 찾는다.
  */
@@ -298,12 +298,12 @@ export function subjectParts(a: SubjectCard, nameOf: (id: string) => string | nu
       return [{ text: "스킬" }, name ? { text: typeof p.version === "number" ? `${name} v${p.version}` : name } : { text: id, id: true }];
     }
     case "budget-raise": {
-      // 제목 '<예산 이름>: 예산 한도에 닿았어요 — <지표> <창>' 에서 이름·지표만 빌린다(서버가 쓴 꼴이 아니면 id 칩).
+      // 제목 '<예산 이름>: 예산 한도에 닿았어요 - <지표> <창>' 에서 이름·지표만 빌린다(서버가 쓴 꼴이 아니면 id 칩).
       const m = /^(.+): 예산 한도에 닿았어요 [—-] (.+)$/.exec(title);
       return m ? [{ text: m[1]! }, { text: `${m[2]!} 멈춤` }] : [{ text: "예산 멈춤" }, { text: key, id: true }];
     }
     case "observe-action": {
-      // subjectKey = <일감 id>:<원천 id>:<행동 이름> — 원천 이름은 제목 '<원천 이름>: <행동> 실행할까요?' 앞부분
+      // subjectKey = <일감 id>:<원천 id>:<행동 이름> - 원천 이름은 제목 '<원천 이름>: <행동> 실행할까요?' 앞부분
       const [workId = "", sourceId = "", ...rest] = key.split(":");
       const source = /^(.+): .+ 실행할까요\?$/.exec(title)?.[1];
       return [named(workId), source ? { text: source } : named(sourceId), ...(rest.length > 0 ? [{ text: rest.join(":") }] : [])];
@@ -334,14 +334,14 @@ export function subjectParts(a: SubjectCard, nameOf: (id: string) => string | nu
 }
 
 /**
- * 승인 카드 접수 확인창 본문 — 공통 안내와 선택지 효과가 같은 말을 두 번 하지 않게(ORB-317 E-24·G-15).
+ * 승인 카드 접수 확인창 본문 - 공통 안내와 선택지 효과가 같은 말을 두 번 하지 않게(ORB-317 E-24·G-15).
  * 보류는 효력이 없는 기록이라 '적용해야 생겨요'를 붙이지 않고, 거절은 '확정'으로 말하고, 효과 글이 이미 '다시 확인'을 말하면 공통 안내에서 그 말을 뺀다.
  */
 export function receiptConfirmText(answer: string, effect: string): string {
   const e = effectText(effect);
   if (answer === "hold") return e;
   const recheck = /다시 확인|다시 보고|다시 봐/.test(e); // GUARD:orb317-receipt-once
-  // 거절은 '효력이 생겨요' 뒤에 '효과는 없어요'가 붙어 엇갈린다 — 적용해야 거절이 확정된다고만(ORB-326 9·10)
+  // 거절은 '효력이 생겨요' 뒤에 '효과는 없어요'가 붙어 엇갈린다 - 적용해야 거절이 확정된다고만(ORB-326 9·10)
   if (answer === "reject") return `접수만으로는 아직 확정이 아니에요 - '적용'을 눌러야 거절이 확정돼요. ${e}`; // GUARD:orb326-reject-confirm
   return recheck || answer !== "approve" ? `접수만으로는 효력이 없어요 - '적용'을 눌러야 생겨요. ${e}` : `접수만으로는 효력이 없어요 - '적용'을 눌러야 생기고, 적용할 때 조건을 다시 확인해요. ${e}`;
 }
@@ -367,13 +367,13 @@ export function reasonText(reason: string, ai?: { total: number }): string {
   return reason;
 }
 
-/** 승인 카드 종류 표지 — 요청 방향에 맞게(무인 로컬 실행 '끄기' 요청을 '허용' 이라 부르지 않는다). */
+/** 승인 카드 종류 표지 - 요청 방향에 맞게(무인 로컬 실행 '끄기' 요청을 '허용' 이라 부르지 않는다). */
 export function kindLabel(kind: string, payload: Record<string, unknown> | null | undefined, table: Readonly<Record<string, string>>): string {
   if (kind === "unattended-local" && payload?.allow === false) return "이 PC 무인 실행 끄기";
   return table[kind] ?? "다른 종류 카드";
 }
 
-/** 적용된 카드의 본문은 카드를 낸 때의 상황이다 — 지금 상태로 읽지 않게 한 줄. */
+/** 적용된 카드의 본문은 카드를 낸 때의 상황이다 - 지금 상태로 읽지 않게 한 줄. */
 /** 답을 받은 길(서버 Channel: web·cli·messenger). 표에 없는 값은 null - 화면이 '확인 못 함' + 줄 끝 원값 표지로 보인다(아는 길을 모른다고 하지 않는다). */
 const CHANNEL = new Map([["web", "웹 화면"], ["cli", "터미널"], ["messenger", "메신저(알림 채널)"]]);
 export const channelLabel = (channel: string | null | undefined): string | null => CHANNEL.get(channel ?? "") ?? null;
@@ -381,7 +381,7 @@ export const channelLabel = (channel: string | null | undefined): string | null 
 export const APPLIED_BODY_NOTE = "아래 본문은 카드를 낸 때의 상황이에요 - 적용한 결과는 위에 있어요.";
 
 /**
- * 끝난(만료·대체) 카드의 이유 — 서버가 남긴 원값(deadline·view-changed·TARGET_UNAVAILABLE…)을 한국어 문장과 다음 길로(ORB-289).
+ * 끝난(만료·대체) 카드의 이유 - 서버가 남긴 원값(deadline·view-changed·TARGET_UNAVAILABLE…)을 한국어 문장과 다음 길로(ORB-289).
  * 원값은 code 로만 돌려준다(화면은 작은 표지로). 열린·접수·적용된 카드는 null. newer = 같은 카드의 열린 새 판(있으면 그리로 간다).
  */
 export type EndedCard = { kind: string; status: string; expiredReason: string | null; projectId: string | null; payload?: Record<string, unknown> | null };
@@ -396,7 +396,7 @@ export function endedCardView(a: EndedCard, newer: { id: string } | null = null)
   const project = a.projectId ? `#/projects/${encodeURIComponent(a.projectId)}` : null;
   const workId = typeof a.payload?.workItemId === "string" && a.payload.workItemId !== "" ? a.payload.workItemId : null;
   const work = workId ? `#/work/${encodeURIComponent(workId)}` : null;
-  // 이 카드를 다시 받는 곳 — 새 판이 이미 있으면 그 판, 배포는 프로젝트의 배포 칸, 착수는 그 일감(하트비트가 다시 집거나 사람이 맡긴다).
+  // 이 카드를 다시 받는 곳 - 새 판이 이미 있으면 그 판, 배포는 프로젝트의 배포 칸, 착수는 그 일감(하트비트가 다시 집거나 사람이 맡긴다).
   const again: EndedView["next"] = newer
     ? { text: "새 판 보기", href: `#/approvals/${encodeURIComponent(newer.id)}` }
     : a.kind === "deploy" && project
@@ -406,7 +406,7 @@ export function endedCardView(a: EndedCard, newer: { id: string } | null = null)
         : a.kind === "time-confirm"
           ? { text: "공수 탭에서 카드 새로 받기", href: "#/sism?tab=time" } // ORB-318 S083: 만료 띠에 다음 길
         : a.kind === "skill-activate"
-          ? { text: "스킬 화면에서 다시 제안", href: "#/skills" } // ORB-317 K-53 — 알림(errorNext)과 같은 길
+          ? { text: "스킬 화면에서 다시 제안", href: "#/skills" } // ORB-317 K-53 - 알림(errorNext)과 같은 길
           : null;
   if (a.status === "superseded" || reason === "view-changed")
     return { title: "대체됨", text: newer ? "카드 내용이 바뀌어 새 판이 나왔어요 - 새 판에서 답해 주세요." : "카드 내용이 바뀌어 새 판으로 대체됐어요.", code, next: again };

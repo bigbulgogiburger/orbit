@@ -1,4 +1,4 @@
-// 기억 API 시험(ORB-30) — 검색은 늘 한 프로젝트(projectId 필수), 바꾸는 길(메모·재색인·인계 문서)은 그 프로젝트의 owner·approver 만.
+// 기억 API 시험(ORB-30) - 검색은 늘 한 프로젝트(projectId 필수), 바꾸는 길(메모·재색인·인계 문서)은 그 프로젝트의 owner·approver 만.
 // 다른 프로젝트 owner·구성원 아닌 approver·viewer 는 403 이고 아무것도 남지 않는다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";

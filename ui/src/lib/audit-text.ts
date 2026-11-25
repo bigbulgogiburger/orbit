@@ -1,6 +1,6 @@
-// 감사 기록 줄의 글(ORB-269) — 서버가 남기는 동작 코드(tracker.secret.clear 같은 영어 낱말)를 사람이 읽는 말로.
+// 감사 기록 줄의 글(ORB-269) - 서버가 남기는 동작 코드(tracker.secret.clear 같은 영어 낱말)를 사람이 읽는 말로.
 // 화면 본문은 이 표의 말, 원래 코드는 작은 보조 표지로만. 대상은 아는 이름(에이전트·프로젝트·일감·사람·detail.name), 없으면 id.
-// React 없는 순수 값(시험이 직접 import — 서버의 audit(…) 동작 이름이 표에 다 있는지 소스를 훑어 본다).
+// React 없는 순수 값(시험이 직접 import - 서버의 audit(…) 동작 이름이 표에 다 있는지 소스를 훑어 본다).
 
 /** 동작 코드 → 화면 글. 새 동작을 서버에 더하면 여기에도 더한다(시험이 빠진 것을 잡는다). */
 export const AUDIT_ACTION: Record<string, string> = {
@@ -165,7 +165,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   "work.finish": "이슈 끝냄",
 };
 
-/** 표에 없는 새 동작도 영어 코드만 보이지 않게 — 앞 낱말(영역)로 "○○ 기록". */
+/** 표에 없는 새 동작도 영어 코드만 보이지 않게 - 앞 낱말(영역)로 "○○ 기록". */
 const AREA: Record<string, string> = {
   agent: "에이전트", approval: "승인 카드", brain: "모델", budget: "예산", card: "결정 카드", channel: "알림 채널", check: "검사",
   clarify: "되묻기 대화", codex: "codex", daemon: "Orbit", delegate: "위임", deploy: "배포", exec: "실행 환경", gateway: "메신저",
@@ -175,13 +175,13 @@ const AREA: Record<string, string> = {
 };
 
 export function auditActionText(action: string): string {
-  // 자기 칸만 찾는다 — "__proto__"·"constructor" 같은 상속 이름이 글 대신 객체로 나오지 않게.
+  // 자기 칸만 찾는다 - "__proto__"·"constructor" 같은 상속 이름이 글 대신 객체로 나오지 않게.
   if (Object.hasOwn(AUDIT_ACTION, action)) return AUDIT_ACTION[action]!;
   const head = action.split(".")[0] ?? "";
   return Object.hasOwn(AREA, head) ? `${AREA[head]} 기록` : "기타 기록";
 }
 
-/** 대상 이름 — 아는 이름(부르는 쪽이 찾은 것) → detail 의 name 글 → 없음(화면은 id 칩만). */
+/** 대상 이름 - 아는 이름(부르는 쪽이 찾은 것) → detail 의 name 글 → 없음(화면은 id 칩만). */
 export function auditSubjectName(known: string | null | undefined, detail: unknown): string | null {
   if (known) return known;
   if (detail !== null && typeof detail === "object" && !Array.isArray(detail)) {

@@ -1,4 +1,4 @@
-// ORB-302 — 작은 말·이유 줄 중복(UAT44 E-11·G-28·B-11·B-45·Z-04·Z-06 부수). 7곳 중 2·3·5 는 앞선 묶음이 이미 고쳤다(dev-guide).
+// ORB-302 - 작은 말·이유 줄 중복(UAT44 E-11·G-28·B-11·B-45·Z-04·Z-06 부수). 7곳 중 2·3·5 는 앞선 묶음이 이미 고쳤다(dev-guide).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

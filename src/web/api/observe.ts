@@ -44,9 +44,9 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
   let skipped = 0;
   const projectId = query.has("projectId") ? word(query.get("projectId")) : undefined;
   // Native vault reads can launch PowerShell; keep the list bounded to one child at a time.
-  // 모두 멈춤 중이면 정기 읽기를 돌리지 않는다 — '다음 정기 읽기: 곧' 대신 멈춤으로 보이게(ORB-291 S08)
+  // 모두 멈춤 중이면 정기 읽기를 돌리지 않는다 - '다음 정기 읽기: 곧' 대신 멈춤으로 보이게(ORB-291 S08)
   const paused = estopState(app.home).on;
-  // 소스가 만든 열린 이슈(ORB-367) — 프로젝트마다 한 번만 훑는다. 모르면(손상 행) null, 화면은 숫자를 쓰지 않는다.
+  // 소스가 만든 열린 이슈(ORB-367) - 프로젝트마다 한 번만 훑는다. 모르면(손상 행) null, 화면은 숫자를 쓰지 않는다.
   const issueMaps = new Map<string, Map<string, SourceIssues> | null>();
   const issuesOf = (s: { id: string; projectId: string }): SourceIssues | null => {
     if (!issueMaps.has(s.projectId)) issueMaps.set(s.projectId, openIssuesBySource(app, s.projectId));
@@ -81,7 +81,7 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
   }
   // A later vault lookup can yield after earlier rows were collected. Recheck all identities without awaiting.
   const live = new Set(listSourceIds(app, projectId));
-  // cliGuides: the one table of official install links and login commands (cli-guide.ts) — the screen never hardcodes them.
+  // cliGuides: the one table of official install links and login commands (cli-guide.ts) - the screen never hardcodes them.
   return { sources: sources.filter(s => live.has(s.id)), skipped, cliGuides: cliGuides() };
 });
 route("POST", "/api/observe/sources", (c) => addSource(c.app, c.body, c.person.id));
@@ -107,7 +107,7 @@ route("POST", "/api/observe/sources/:id/scan-host", async (c) => {
   return publicConnection(c.app, await scanHost(c.app, c.params.id!, c.person.id, c.body.expectedFingerprint));
 });
 route("POST", "/api/observe/sources/:id/confirm-host", (c) => publicConnection(c.app, confirmHost(c.app, c.params.id!, c.body.fingerprint, c.person.id)));
-// 확인(probe)은 연결만 본다 — 응답에 다음 정기 읽기 시각을 실어 화면이 "에러는 정기 읽기에 모아요" 를 말하게 한다(ORB-259).
+// 확인(probe)은 연결만 본다 - 응답에 다음 정기 읽기 시각을 실어 화면이 "에러는 정기 읽기에 모아요" 를 말하게 한다(ORB-259).
 route("GET", "/api/observe/sources/:id/probe", c => sshProbeProgress(c.app, c.params.id!, c.person.id));
 route("POST", "/api/observe/sources/:id/probe", async (c) => {
   if (c.body.steps === true) return probeSshSource(c.app, c.params.id!, c.person.id, c.body);
@@ -130,7 +130,7 @@ route("GET", "/api/observe/work/:id", async (c) => {
   const w = getWork(c.app, c.params.id!);
   const incident = incidentFor(c.app, w.id);
   const sources = incident ? listSources(c.app, w.projectId).filter((s) => incident.sourceIds.includes(s.id)) : [];
-  // estop: 지금 모두 멈춤인지(ORB-301) — 'ESTOP 이라 건너뛴' 옛 진단 줄이 풀린 뒤에도 「모두 멈춤 풀기」를 계속 보이지 않게. 켜고 끄면 하트비트 변경 알림으로 화면이 다시 읽는다.
+  // estop: 지금 모두 멈춤인지(ORB-301) - 'ESTOP 이라 건너뛴' 옛 진단 줄이 풀린 뒤에도 「모두 멈춤 풀기」를 계속 보이지 않게. 켜고 끄면 하트비트 변경 알림으로 화면이 다시 읽는다.
   const visible = [];
   for (const source of sources) visible.push(await publicSource(c.app, source));
   return { incident, sources: visible, diagnoses: diagnoses(c.app, w.id), actions: sources.flatMap((s) => actionsFor(c.app, s.id)), executions: incident ? executionsFor(c.app, w.id) : [], estop: estopState(c.app.home).on };
@@ -143,7 +143,7 @@ route("POST", "/api/observe/work/:id/action", (c) => {
   const w = getWork(c.app, c.params.id!); approve(c, w.projectId);
   return proposeAction(c.app, String(c.body.sourceId), w.id, c.body.name, typeof c.body.reason === "string" ? c.body.reason : "사람 제안", c.actor);
 });
-// 카드의 실행 기록 — 카드를 볼 수 있는 사람(GET /api/approvals/:id 와 같은 범위)이 읽는다. 쓰기 없음(ORB-250).
+// 카드의 실행 기록 - 카드를 볼 수 있는 사람(GET /api/approvals/:id 와 같은 범위)이 읽는다. 쓰기 없음(ORB-250).
 route("GET", "/api/observe/actions/:id/execution", async (c) => {
   const { getApproval } = await import("../../approvals/approvals.ts");
   const a = getApproval(c.app, c.params.id!);

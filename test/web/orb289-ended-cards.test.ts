@@ -1,4 +1,4 @@
-// ORB-289 — 낡은·만료된 승인 카드가 답할 수 있게 보이던 것(E-22) · 만료 이유 영어 원값(G-27 deadline · G-34 TARGET_UNAVAILABLE) ·
+// ORB-289 - 낡은·만료된 승인 카드가 답할 수 있게 보이던 것(E-22) · 만료 이유 영어 원값(G-27 deadline · G-34 TARGET_UNAVAILABLE) ·
 // 끝난 카드의 '기한: N분 뒤'(G-34·S54) · '결과는 위에' 인데 아래(S54) · 거절 적용도 초록 '✓ 적용됨'(S15) · '승인 요청' 이름(E-24).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -23,7 +23,7 @@ test("ORB-289 E-22 - a start card whose work item changed is stale the moment it
   await workerOf("delegate")!(w.app, { agentId: w.agent.id, workItemId: w.work.id, reason: "시험 집기" });
   const card = listApprovals(w.app, { kind: DELEGATE_START }).find((a) => a.subjectKey === w.work.id && a.status === "open") as Approval;
   assert.ok(card, "착수 카드가 없다");
-  // 일감을 「백로그로」→「할 일로」 — 판(version)만 오르고 상태는 다시 할 일.
+  // 일감을 「백로그로」→「할 일로」 - 판(version)만 오르고 상태는 다시 할 일.
   const v = getWork(w.app, w.work.id).version;
   updateWork(w.app, w.work.id, v, { status: "backlog" }, "test");
   updateWork(w.app, w.work.id, v + 1, { status: "todo" }, "test");
@@ -77,7 +77,7 @@ test("ORB-289 approvals page - 기한 only while waiting, result/status above th
   assert.ok(status < body && applied < body && observe < body, "'적용한 결과는 위에 있어요' 인데 결과가 본문 아래다");
   assert.match(src, /<a href=\{endedView\.next\.href\} className="inline-block text-sm text-primary underline">/);
   assert.match(src, /x\.cardId === a\.cardId && x\.version > a\.version/);
-  // 적용 표지: 답과 함께 — 거절 적용은 승인 적용과 다른 모양(스킬 카드와 같은 cardBadge).
+  // 적용 표지: 답과 함께 - 거절 적용은 승인 적용과 다른 모양(스킬 카드와 같은 cardBadge).
   assert.match(src, /const b = cardBadge\(a\);/);
   assert.equal((src.match(/<CardState a=\{a\} \/>/g) ?? []).length, 2, "지난 목록·머리: 적용 상태는 StatusStrip");
   const approve = cardBadge({ status: "applied", answer: "approve" });

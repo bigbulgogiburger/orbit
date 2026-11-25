@@ -1,4 +1,4 @@
-// ORB-266 — 디자인 일관성: 머리 순서(제목 → 부제 → 상태 칩) · 만들기 주 버튼은 머리 오른쪽 하나(양식으로 초점 이동) ·
+// ORB-266 - 디자인 일관성: 머리 순서(제목 → 부제 → 상태 칩) · 만들기 주 버튼은 머리 오른쪽 하나(양식으로 초점 이동) ·
 // 위 막대 제목 = 사이드바 이름 · 사이드바 아이콘 서로 다름 · 양식 모양(칸 이름 13px·알약 고르기 상자·오른쪽 주 버튼) ·
 // 고정폭은 id 에만 · 홈 피드 오브 움직임 상한. 화면 시험은 React 없이 소스를 읽고, 순수 함수는 직접 부른다(ui/CLAUDE.md).
 import assert from "node:assert/strict";
@@ -24,7 +24,7 @@ test("ORB-266 머리: 부제가 상태 칩보다 먼저 · 승인 카드 상세�
   assert.ok(detail.length > 0);
   assert.doesNotMatch(detail, /icon=\{/, "승인 카드 상세에 장식 아이콘 타일이 남았다");
   assert.doesNotMatch(ap, /<Stamp\b/);
-  // ORB-295 Z-22: 에이전트 얼굴은 머리 왼쪽 타일(icon)이 아니라 상태 줄(meta) 맨 앞 — 이동 경로·제목이 다른 상세와 같은 자리에서 시작
+  // ORB-295 Z-22: 에이전트 얼굴은 머리 왼쪽 타일(icon)이 아니라 상태 줄(meta) 맨 앞 - 이동 경로·제목이 다른 상세와 같은 자리에서 시작
   const org = ui("pages/org.tsx");
   const head = org.slice(org.indexOf('crumbs={[{ label: "에이전트·조직도"'), org.indexOf("actions={", org.indexOf('crumbs={[{ label: "에이전트·조직도"')));
   assert.ok(head.length > 0);

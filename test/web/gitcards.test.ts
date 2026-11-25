@@ -1,4 +1,4 @@
-// git 결정 카드 API 시험(HTTP) — 정책·검사·가짜 AI 리뷰가 갖춰진 실제 임시 저장소를 프로젝트에 붙이고
+// git 결정 카드 API 시험(HTTP) - 정책·검사·가짜 AI 리뷰가 갖춰진 실제 임시 저장소를 프로젝트에 붙이고
 // GET card → issue → answer(본 화면 해시) → apply 한 바퀴. 막혀야 하는 것: 틀린 화면 해시(409), 권한 없는 답(403),
 // 새 커밋 뒤 옛 답의 효력(이 변경 카드에 없음), 안전하지 않은 리비전(-x·a..b·셸 메타 → 400), 다른 프로젝트의 저장소(404).
 import assert from "node:assert/strict";
@@ -21,7 +21,7 @@ async function world(opts: Parameters<typeof cardScenario>[0] = { check: "pass",
   const s = await cardScenario(opts);
   const app = memApp({ home: s.home });
   const owner = addPerson(app, { name: "주인" }, "test");
-  // 리뷰 버튼은 리뷰 에이전트를 부르는 일이라 예산 입장 검사를 거친다(미설정은 통과가 아니다) — "무제한" 을 명시한 전체 예산 위에서 시작한다.
+  // 리뷰 버튼은 리뷰 에이전트를 부르는 일이라 예산 입장 검사를 거친다(미설정은 통과가 아니다) - "무제한" 을 명시한 전체 예산 위에서 시작한다.
   createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   const project = addRepo(app, { repoDir: s.dir, actor: "test" });
   const root = (project.repos[0] as Project["repos"][number]).rootCommit;

@@ -1,4 +1,4 @@
-// ORB-198 일감 대화 → 맡기기(commit) — 진짜 makeApp + bootstrap(memApp) + 웹 서버. 시험용 두뇌(fake)로 채팅 → 초안 → commit → 일감 + 위임 run.
+// ORB-198 일감 대화 → 맡기기(commit) - 진짜 makeApp + bootstrap(memApp) + 웹 서버. 시험용 두뇌(fake)로 채팅 → 초안 → commit → 일감 + 위임 run.
 // 막혀야 하는 것: 맡기기 전 일감·위임 run, viewer·결정 권한 없는 사람의 시작·턴·맡기기(403), CSRF 없는 요청, 두 번째 맡기기·초안 전 맡기기(409),
 // 본문에 담당·자동 시작 같은 칸(400), 비밀 원문이 DB·감사·run·일감 본문에 남는 것.
 import assert from "node:assert/strict";
@@ -348,7 +348,7 @@ for (const [label, replies, msgs, expectAsked] of [
     assert.equal(r.session.status, "drafted", JSON.stringify(r));
     assert.equal(r.session.asked, expectAsked);
     assert.deepEqual(counts(w.app), { work: 0, delegate: 0 }, "위임 전에 이슈·위임 run 이 생겼다");
-    // 사람이 화면에서 고친 최종 값으로 맡긴다 — 초안 값이 아니라
+    // 사람이 화면에서 고친 최종 값으로 맡긴다 - 초안 값이 아니라
     const d = r.session.draft!;
     const c = await w.o.post(`/api/clarify/${r.session.id}/commit`, { title: `${d.title} (사람이 고침)`, body: `${d.body}\n\n사람이 덧붙임`, kind: d.kind, priority: d.priority });
     assert.equal(c.status, 200, c.text);
@@ -363,7 +363,7 @@ for (const [label, replies, msgs, expectAsked] of [
     assert.equal(out.delegate.hold, null);
     assert.equal(out.session.status, "saved");
     assert.equal(out.session.workItemId, work.id);
-    // 결과가 대화창에도 — 기존 GET /api/work/:id/runs
+    // 결과가 대화창에도 - 기존 GET /api/work/:id/runs
     const runs = (await w.o.get(`/api/work/${work.id}/runs`)).json as { runs: { id: string }[] };
     assert.deepEqual(runs.runs.map((x) => x.id), [out.delegate.runId]);
     // 일감 상세의 "이 일감을 만든 대화"
@@ -399,7 +399,7 @@ test("ORB-198-commit 위임 전 work_items·delegate run 0행(직접 SELECT), �
   assert.equal(r.session.status, "drafted");
   assert.equal(one<{ n: number }>(w.app.db, "SELECT COUNT(*) AS n FROM work_items")!.n, 0);
   assert.equal(one<{ n: number }>(w.app.db, "SELECT COUNT(*) AS n FROM runs WHERE kind = 'delegate'")!.n, 0);
-  // 모두 멈춤(ESTOP) — 사람이 일감을 만들고 맡기기를 눌렀을 때와 같은 결과
+  // 모두 멈춤(ESTOP) - 사람이 일감을 만들고 맡기기를 눌렀을 때와 같은 결과
   assert.equal((await w.o.post("/api/heartbeat/estop", { on: true, reason: "시험" })).status < 300, true);
   const c = (await w.o.post(`/api/clarify/${r.session.id}/commit`, { title: "보류될 일" })).json as Commit;
   assert.equal(c.session.status, "saved");
@@ -426,7 +426,7 @@ test("ORB-198-authz 이슈 대화는 approver 이상만 시작·턴·초안·위
     assert.equal((await c.get(`/api/clarify/${r.session.id}`)).status, 200, `${p.name} 읽기`);
     assert.equal((await c.get(`/api/clarify?purpose=work&agentId=${w.agent.id}`)).status, 200, `${p.name} 목록`);
   }
-  // CSRF 머리 없이 — 거절, 일감 0
+  // CSRF 머리 없이 - 거절, 일감 0
   const s = await login(w.app, w.ws, w.owner.id);
   const noCsrf = await call(w.ws.port, `/api/clarify/${r.session.id}/commit`, { method: "POST", headers: { cookie: s.cookie, "content-type": "application/json" }, body: { title: "t" } });
   assert.equal(noCsrf.status, 403, noCsrf.text);

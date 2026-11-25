@@ -31,7 +31,7 @@ function text(n: any): string {
 import { inlineParts, parseMarkdown } from "../../ui/src/lib/markdown.ts";
 const render = (text: string) => nodes(load("components/markdown.tsx", { "@/lib/markdown": { parseMarkdown, inlineParts } }).render("Markdown", { text }));
 test("빈 본문은 빈 블록", () => assert.deepEqual(parseMarkdown(""), []));
-// 본문 머리글은 화면 제목(h1) 아래로 한 단 내린다(ORB-263 — 한 화면에 h1 이 둘이 되지 않게). # → h2 … ###### → h6.
+// 본문 머리글은 화면 제목(h1) 아래로 한 단 내린다(ORB-263 - 한 화면에 h1 이 둘이 되지 않게). # → h2 … ###### → h6.
 test("여섯 단계 머리글은 한 단 내린 요소로 - 본문에 h1 없음", () => { for (let n = 1; n <= 6; n++) { const r = render(`${"#".repeat(n)} 목표`); assert.ok(r.some(x => x.type === `h${Math.min(6, n + 1)}` && text(x) === "목표")); assert.equal(r.some(x => x.type === "h1"), false); } });
 test("문단 줄바꿈을 보존", () => assert.ok(render("첫 줄\n둘째 줄").some(x => x.type === "p" && text(x) === "첫 줄\n둘째 줄")));
 for (const mark of ["-", "*", "+"]) test(`목록 ${mark}는 li로`, () => assert.equal(render(`${mark} 첫째\n${mark} 둘째`).filter(x => x.type === "li").length, 2));
@@ -108,7 +108,7 @@ test("REMOVED-1 배포 카드는 알려진 다섯 줄만 표(해시 칩)로 떼�
   assert.ok(all.some((n) => n.type === "li" && text(n) === "머지 승인과 배포 승인은 별개예요"));
 });
 
-// ── ORB-263 — 스킬 카드 미리보기: 굵게·머리말 원문을 그대로 내지 않는다 ──
+// ── ORB-263 - 스킬 카드 미리보기: 굵게·머리말 원문을 그대로 내지 않는다 ──
 test("ORB-263 굵게(**)는 strong 으로, 짝 없는 별표는 글자 그대로", () => {
   const r = render("1. **범위와 성공 조건을 정한다.** 그다음");
   assert.ok(r.some(x => x.type === "strong" && text(x) === "범위와 성공 조건을 정한다."));
@@ -127,7 +127,7 @@ test("ORB-263 머리말(--- · ---json)은 접힌 '머리말' 로 - 원문 줄�
   // 스킬 카드 본문처럼 앞 문단 바로 다음 줄에 와도 머리말이다.
   const card = parseMarkdown("── SKILL.md 미리보기 ──\n---\nname: uat-keep\ndescription: 리뷰 순서\n---\n# 리뷰 절차");
   assert.deepEqual(card.map(b => b.kind), ["paragraph", "frontmatter", "heading"]);
-  // 서버(yamlHead)처럼 첫 줄의 빈 줄·# 주석은 건너뛰고 본다 — 주석이 머리글로 새지 않는다.
+  // 서버(yamlHead)처럼 첫 줄의 빈 줄·# 주석은 건너뛰고 본다 - 주석이 머리글로 새지 않는다.
   const commented = parseMarkdown("---\n# comment\n\nname: demo\ndescription: demo\n---\n# body\n");
   assert.deepEqual(commented.map(b => b.kind), ["frontmatter", "heading"]);
   assert.equal(commented[0]?.kind === "frontmatter" && commented[0].text.includes("# comment"), true);
@@ -137,7 +137,7 @@ test("ORB-263 머리말(--- · ---json)은 접힌 '머리말' 로 - 원문 줄�
   assert.equal(parseMarkdown("---\nname: x").some(b => b.kind === "frontmatter"), false);
 });
 
-// ── ORB-325 11 — 스킬 카드 SKILL.md 미리보기: 인라인 코드 백틱을 원문으로 내지 않는다 ──
+// ── ORB-325 11 - 스킬 카드 SKILL.md 미리보기: 인라인 코드 백틱을 원문으로 내지 않는다 ──
 test("ORB-325 11 인라인 코드(`확인 필요`)는 code 요소로 - 백틱 글자가 남지 않고, 코드 안 별표는 굵게가 아니다", () => {
   const r = render("2. 모르면 `확인 필요`로 표시한다\n5. `미정` 또는 `확인 필요` 그대로");
   const codes = r.filter(x => x.type === "code").map(text);
@@ -145,7 +145,7 @@ test("ORB-325 11 인라인 코드(`확인 필요`)는 code 요소로 - 백틱 �
   assert.equal(text(r).includes("`"), false, "백틱이 글자로 남았다");
   assert.deepEqual(inlineParts("`a **b**`"), [{ text: "a **b**", bold: false, code: true }]);
   assert.deepEqual(inlineParts("짝 없는 ` 하나"), [{ text: "짝 없는 ` 하나", bold: false }]);
-  // Codex r1: 굵게 안의 코드는 굵은 코드 — 굵게 구분자가 코드에 갈려 별표가 글자로 남지 않는다
+  // Codex r1: 굵게 안의 코드는 굵은 코드 - 굵게 구분자가 코드에 갈려 별표가 글자로 남지 않는다
   assert.deepEqual(inlineParts("**필수 `name` 값**"), [{ text: "필수 ", bold: true }, { text: "name", bold: true, code: true }, { text: " 값", bold: true }]);
   assert.equal(text(render("**필수 `name` 값**")).includes("*"), false);
 });

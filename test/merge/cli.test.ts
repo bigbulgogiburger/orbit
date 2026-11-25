@@ -1,5 +1,5 @@
-// orbit merge(CLI) — gate 는 판정만(0 통과·1 보류), run 은 터미널에서 사람이 직접 칠 때만 병합한다.
-// 막혀야 하는 것: 비대화형 run(파이프·에이전트·하트비트 — 종료 2, main 그대로), 판정 해시 없이 run(64), 다른 해시(1).
+// orbit merge(CLI) - gate 는 판정만(0 통과·1 보류), run 은 터미널에서 사람이 직접 칠 때만 병합한다.
+// 막혀야 하는 것: 비대화형 run(파이프·에이전트·하트비트 - 종료 2, main 그대로), 판정 해시 없이 run(64), 다른 해시(1).
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { main } from "../../src/cli/main.ts";

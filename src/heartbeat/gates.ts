@@ -1,4 +1,4 @@
-// 하트비트가 끼우는 문 — 입장 검사 두 개(ESTOP·무인 실행 조건)와 승인 카드 종류 하나(heartbeat-stuck).
+// 하트비트가 끼우는 문 - 입장 검사 두 개(ESTOP·무인 실행 조건)와 승인 카드 종류 하나(heartbeat-stuck).
 // 모듈을 읽는 순간 등록한다(데몬·웹·CLI 어디서 읽어도 같은 한 번).
 import { type Approval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
 import { getBrain } from "../brains/registry.ts";
@@ -15,7 +15,7 @@ import { claimWake, clearStrikes, enqueueWake, finishWake, resetHeldPickups, set
 
 registerOpsWake({
   begin: (app, r) => {
-    // 깨움 출처는 사실대로(ORB-301) — 사람이 누른 진단은 '사람이 깨움'(manual·human), 자동 진단만 관측 일감에서 온 깨움(tracker·auto).
+    // 깨움 출처는 사실대로(ORB-301) - 사람이 누른 진단은 '사람이 깨움'(manual·human), 자동 진단만 관측 일감에서 온 깨움(tracker·auto).
     const human = r.trigger === "human";
     const { wake } = enqueueWake(app, { projectId: r.projectId, agentId: r.agentId, source: human ? "manual" : "tracker", trigger: human ? "human" : "auto", work: "pickup", reason: "모니터링 이슈 진단", key: ["observe", r.workItemId, String(r.version)], target: { workItemId: r.workItemId, observe: true } });
     if (claimWake(app, wake.id, 900) === null) return null;
@@ -44,7 +44,7 @@ const tableExists = (app: App, name: string): boolean => one(app.db, "SELECT 1 F
 /**
  * 그 프로젝트의 실행 장소가 격리 장소인가. exec_locations 표(ORB-33)가 없으면 격리 없음으로 본다.
  * 표 모양을 모르는 채로 읽으므로 isolated 칸이 없거나 읽다 오류가 나면 격리 없음이다(fail-closed). local 은 늘 격리 아님.
- * 이름이 id·name 여러 줄에 걸리면(모호함) 걸린 줄이 모두 격리일 때만 격리로 본다 — 아무 줄 하나를 골라 열지 않는다.
+ * 이름이 id·name 여러 줄에 걸리면(모호함) 걸린 줄이 모두 격리일 때만 격리로 본다 - 아무 줄 하나를 골라 열지 않는다.
  */
 function isolatedLocation(app: App, location: string): boolean {
   if (location === "local" || !tableExists(app, "exec_locations")) return false;
@@ -61,7 +61,7 @@ function isolatedLocation(app: App, location: string): boolean {
   }
 }
 
-/** 사람 없이 이 프로젝트에서 코드를 돌려도 되는가(G4) — 격리 실행 장소가 있거나, "무인 로컬 실행 허용" 카드가 적용됐을 때만. */
+/** 사람 없이 이 프로젝트에서 코드를 돌려도 되는가(G4) - 격리 실행 장소가 있거나, "무인 로컬 실행 허용" 카드가 적용됐을 때만. */
 export function unattendedOf(app: App, projectId: string | null): Unattended {
   if (projectId === null) return { ok: false, isolated: false, allowLocal: false, reason: "프로젝트가 없는 무인 실행은 하지 않아요" };
   let p;
@@ -70,7 +70,7 @@ export function unattendedOf(app: App, projectId: string | null): Unattended {
   } catch {
     return { ok: false, isolated: false, allowLocal: false, reason: "프로젝트를 찾지 못했어요" };
   }
-  // 보관한 프로젝트는 무인으로 돌리지 않는다 — 보관 전에 접수된 wake·재시도가 남아 있어도.
+  // 보관한 프로젝트는 무인으로 돌리지 않는다 - 보관 전에 접수된 wake·재시도가 남아 있어도.
   if (p.archived) return { ok: false, isolated: false, allowLocal: false, reason: "보관한 프로젝트라 무인 실행을 하지 않아요" };
   const isolated = isolatedLocation(app, p.execLocation);
   const allowLocal = p.allowUnattendedLocal;
@@ -79,7 +79,7 @@ export function unattendedOf(app: App, projectId: string | null): Unattended {
   return { ok: false, isolated, allowLocal, reason: "무인 실행 조건이 없어요. 실행 환경을 docker 로 정하거나 이 PC 무인 실행을 허용해 주세요." }; // ORB-432 F4: 상태 → 다음 행동, 한 이름
 }
 
-// ESTOP — 자동 일, 위임(사람이 시작한 것도 — 새 시작과 진행 중 후보 검사 직전, ORB-145), 관측·오브 제안을 막는다.
+// ESTOP - 자동 일, 위임(사람이 시작한 것도 - 새 시작과 진행 중 후보 검사 직전, ORB-145), 관측·오브 제안을 막는다.
 // 사람이 직접 누른 검사(watch)·리뷰(review)의 기존 동작은 유지한다.
 registerAdmission("estop", (app, r) => {
   if (!r.skillDraft && r.trigger !== "auto" && r.kind !== "deploy" && r.kind !== "delegate" && r.kind !== "orb-look" /* GUARD:deploy-estop */ && !r.kind.startsWith("observe")) return { ok: true };
@@ -93,8 +93,8 @@ registerAdmission("estop", (app, r) => {
   return { ok: false, code: "ESTOP", reason };
 });
 
-// 무인 실행 조건 — 자동(auto)으로 시작하는 감시(검사)·위임·루틴(custom)에 건다. 리뷰(저장소를 주지 않음)는 대상이 아니다.
-// 사람 위임은 착수 카드로 시작한 위임의 후보 검사 직전(stage check)에만 건다(ORB-145) — 착수 카드는 두뇌 실행 승인이지 모델이 쓴 코드를
+// 무인 실행 조건 - 자동(auto)으로 시작하는 감시(검사)·위임·루틴(custom)에 건다. 리뷰(저장소를 주지 않음)는 대상이 아니다.
+// 사람 위임은 착수 카드로 시작한 위임의 후보 검사 직전(stage check)에만 건다(ORB-145) - 착수 카드는 두뇌 실행 승인이지 모델이 쓴 코드를
 // 이 PC 에서 돌리라는 승인이 아니다. 두뇌는 이미 사람 승인으로 돌았으므로 두뇌 실행 장소의 격리는 요구하지 않는다(검사는 프로젝트 장소가 감싼다).
 export function unattendedAdmission(app: App, r: AdmissionRequest): Admission {
   if (r.kind === "delegate" && r.trigger === "human") {
@@ -106,7 +106,7 @@ export function unattendedAdmission(app: App, r: AdmissionRequest): Admission {
   const u = unattendedOf(app, r.projectId);
   if (!u.ok) return { ok: false, code: NO_ISOLATED, reason: u.reason };
   if (u.allowLocal) return { ok: true };
-  // 여기부터는 격리 장소 덕에 열린 경우 — 격리 장소(docker)가 감싸는 것은 검사(watch)뿐이다.
+  // 여기부터는 격리 장소 덕에 열린 경우 - 격리 장소(docker)가 감싸는 것은 검사(watch)뿐이다.
   // 위임은 두뇌가 작업 사본을 고치므로 두뇌 자신도 격리 장소에서 돌아야 하고(검사는 프로젝트 장소가 감싼다), 정책 명령 루틴은 늘 이 PC 에서 돈다.
   if ((r.kind === "delegate" || r.kind === "observe-diagnose") && !isolatedLocation(app, brainLocationOf(app, r.brain))) {
     return { ok: false, code: NO_ISOLATED, reason: "모델이 이 PC 에서 돌아요 - 무인 위임은 모델의 실행 환경도 격리 실행 환경이거나 이 PC 무인 실행 허용 카드가 있어야 해요" };
@@ -117,7 +117,7 @@ export function unattendedAdmission(app: App, r: AdmissionRequest): Admission {
 registerAdmission("unattended", unattendedAdmission);
 
 /**
- * 프로젝트 화면의 무인 실행 안내(ORB-300) — 위 입장 규칙(unattendedAdmission)을 그대로 불러 만든다. 화면이 따로 규칙을 말하지 않게:
+ * 프로젝트 화면의 무인 실행 안내(ORB-300) - 위 입장 규칙(unattendedAdmission)을 그대로 불러 만든다. 화면이 따로 규칙을 말하지 않게:
  * 격리 장소가 있으면 그렇다고 말하고, 자동 검사와 무인 맡기기·진단(두뇌 실행 장소까지 격리여야 함)이 각각 열리는지 이유와 함께.
  */
 export type UnattendedView = { isolated: boolean; allowLocal: boolean; checks: { ok: boolean; reason: string }; delegate: { ok: boolean; reason: string } };
@@ -133,7 +133,7 @@ export function unattendedView(app: App, projectId: string, leadBrain: string | 
   };
 }
 
-/** 두뇌 프로필의 실행 장소(모르면 local — 격리로 보지 않는다). */
+/** 두뇌 프로필의 실행 장소(모르면 local - 격리로 보지 않는다). */
 function brainLocationOf(app: App, brain: string | null | undefined): string {
   if (typeof brain !== "string" || brain === "") return "local";
   try {
@@ -143,7 +143,7 @@ function brainLocationOf(app: App, brain: string | null | undefined): string {
   }
 }
 
-// 막힘 카드 — 연속으로 끝나지 못하면 담당 에이전트를 멈춰 두고 사람에게 묻는다. "다시 시도" 만 효과가 있고, "멈춤" 은 그대로 둔다(기록만).
+// 막힘 카드 - 연속으로 끝나지 못하면 담당 에이전트를 멈춰 두고 사람에게 묻는다. "다시 시도" 만 효과가 있고, "멈춤" 은 그대로 둔다(기록만).
 // 담당을 자동으로 바꾸지 않는다.
 // 시각·agent.version 대신 append-only 감사 번호로 그 hold/그 run을 구분한다.
 function stuckHold(app: App, agentId: string): number | null {
@@ -157,7 +157,7 @@ function stuckIncident(app: App, agentId: string): { id: number; holdId: number 
 
 registerApprovalKind("heartbeat-stuck", {
   label: "막힌 담당 에이전트",
-  // 멈춘 담당 에이전트를 다시 돌리는 설정 변경이다 — 프로젝트 owner 만 답·적용(Codex r2).
+  // 멈춘 담당 에이전트를 다시 돌리는 설정 변경이다 - 프로젝트 owner 만 답·적용(Codex r2).
   answerBy: "manage",
   expireWhenStale: true,
   staleReason: (app, a) => {
@@ -174,7 +174,7 @@ registerApprovalKind("heartbeat-stuck", {
   apply: (app, a, actor) => {
     releaseAgent(app, String(a.payload.agentId), STUCK_HOLD, actor);
     clearStrikes(app, String(a.payload.projectId));
-    // 같은 일감의 막힌 집기 이력도 여기서 새로 센다 — 안 그러면 다음 막힘 한 번에 다시 멈추고, 늘어난 대기도 그대로 남는다(Codex r3).
+    // 같은 일감의 막힌 집기 이력도 여기서 새로 센다 - 안 그러면 다음 막힘 한 번에 다시 멈추고, 늘어난 대기도 그대로 남는다(Codex r3).
     resetHeldPickups(app, String(a.payload.projectId));
     return "멈춤을 풀고 실패 횟수를 0 으로 돌렸어요";
   },
@@ -209,7 +209,7 @@ export function raiseStuck(app: App, projectId: string, agentId: string, strikes
       recommend: null,
       payload: { projectId, agentId, holdId, runId, incidentId: incident.id },
       createdBy: "heartbeat",
-      // 막힘은 하트비트가 긴급(urgent) 알림으로 이 카드를 따로 가리킨다 — 새 카드 알림을 겹쳐 내지 않는다.
+      // 막힘은 하트비트가 긴급(urgent) 알림으로 이 카드를 따로 가리킨다 - 새 카드 알림을 겹쳐 내지 않는다.
       quiet: true,
     });
   });

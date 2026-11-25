@@ -1,4 +1,4 @@
-// 트래커 API 시험(HTTP) — 붙이기·지금 가져오기·목록·일감 트래커 정보·댓글, 그리고 권한 반례(403 이고 아무것도 바뀌지 않는다).
+// 트래커 API 시험(HTTP) - 붙이기·지금 가져오기·목록·일감 트래커 정보·댓글, 그리고 권한 반례(403 이고 아무것도 바뀌지 않는다).
 // 권한: 붙이기·고치기·떼기 = canManageProject(전체 owner·프로젝트 owner), 지금 가져오기·댓글 = canApprove(그 프로젝트 owner·approver).
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -81,7 +81,7 @@ test("권한: 다른 프로젝트 owner·프로젝트 approver 는 붙이기·�
   const { gh, app, a, b, o, ob, ma, out, v } = await world();
   gh.setIssues("o/n", [ghIssue(1, "일")]);
   const t = (await o.post("/api/trackers", { projectId: a.id, kind: "github", repo: "o/n" })).json as Tracker;
-  // 다른 프로젝트(B) owner 는 자기 프로젝트에는 붙인다 — 길 자체를 막은 것이 아님을 확인
+  // 다른 프로젝트(B) owner 는 자기 프로젝트에는 붙인다 - 길 자체를 막은 것이 아님을 확인
   assert.equal((await ob.post("/api/trackers", { projectId: b.id, kind: "github", repo: "o/b" })).status, 200);
   const before = all(app.db, "SELECT id, version, token_env, interval_min FROM trackers ORDER BY id");
   const forbidden: [string, ReturnType<typeof o.get>][] = [
@@ -138,14 +138,14 @@ test("reject: 토큰 환경변수 이름은 전체 owner 만 정한다 - 프로�
   const leak = await w.ob.post("/api/trackers", { projectId: w.b.id, kind: "gitlab", baseUrl: "https://evil.example.test", projectPath: "x/y", tokenEnv: "ORBIT_OTHER_PROJECT_TOKEN" });
   assert.equal(leak.status, 403, `프로젝트 owner 가 토큰 이름을 정했다: ${leak.text}`);
   assert.equal(await count(), before, "403 인데 트래커가 붙었다");
-  // 토큰 없이 붙이기는 프로젝트 owner 도 한다(공개 프로젝트) — 그 뒤 토큰 이름을 다는 것은 막힌다, 떼는 것은 된다.
+  // 토큰 없이 붙이기는 프로젝트 owner 도 한다(공개 프로젝트) - 그 뒤 토큰 이름을 다는 것은 막힌다, 떼는 것은 된다.
   const plain = await w.ob.post("/api/trackers", { projectId: w.b.id, kind: "gitlab", baseUrl: "https://gitlab.example.test", projectPath: "x/y" });
   assert.equal(plain.status, 200, plain.text);
   const t = plain.json as Tracker;
   assert.equal((await w.ob.patch(`/api/trackers/${t.id}`, { version: t.version, tokenEnv: "ORBIT_OTHER_PROJECT_TOKEN" })).status, 403, "프로젝트 owner 가 토큰 이름을 바꿨다");
   const byOwner = await w.o.patch(`/api/trackers/${t.id}`, { version: t.version, tokenEnv: "ORBIT_GITLAB_TOKEN" });
   assert.equal(byOwner.status, 200, byOwner.text);
-  // 전체 owner 가 토큰을 묶은 뒤에도 프로젝트 owner 가 보낼 곳(주소·종류·경로)을 바꿔 그 토큰을 딴 서버로 보내게 하지 못한다 — 토큰 이름은 그대로 두고 보내도
+  // 전체 owner 가 토큰을 묶은 뒤에도 프로젝트 owner 가 보낼 곳(주소·종류·경로)을 바꿔 그 토큰을 딴 서버로 보내게 하지 못한다 - 토큰 이름은 그대로 두고 보내도
   const bound = byOwner.json as Tracker;
   for (const [what, body] of [
     ["주소", { baseUrl: "https://evil.example.test" }],
@@ -173,12 +173,12 @@ test("reject: 평문 http 허용 - 토큰 없는 트래커는 프로젝트 owner
   assert.equal(made.status, 200, made.text);
   let t = made.json as Tracker;
   assert.equal(t.plainHttp, "allowed");
-  // 끄기는 프로젝트 owner 도 — 끄면 막힘이 목록에 보인다.
+  // 끄기는 프로젝트 owner 도 - 끄면 막힘이 목록에 보인다.
   const off = await w.ob.patch(`/api/trackers/${t.id}`, { version: t.version, allowPlainHttp: false });
   assert.equal(off.status, 200, off.text);
   t = off.json as Tracker;
   assert.equal(t.plainHttp, "blocked");
-  // 전체 owner 가 토큰을 단다 — 그 뒤 프로젝트 owner 는 평문 http 를 다시 켤 수 없다(토큰이 암호화 없이 나간다).
+  // 전체 owner 가 토큰을 단다 - 그 뒤 프로젝트 owner 는 평문 http 를 다시 켤 수 없다(토큰이 암호화 없이 나간다).
   const tok = await w.o.patch(`/api/trackers/${t.id}`, { version: t.version, tokenEnv: "ORBIT_GITLAB_TOKEN" });
   assert.equal(tok.status, 200, tok.text);
   t = tok.json as Tracker;

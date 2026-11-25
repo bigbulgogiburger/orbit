@@ -1,17 +1,17 @@
 // 시험용 가짜 docker·ssh(테스트 파일이 아니라 돌지 않는다). 받은 인자를 기록하고, 정해진 대로 흉내 낸다.
 // 사용: node fake-exec.mjs <docker|ssh|taskkill> <설정 JSON 경로> [실제 인자...]   (bin 폴더의 docker·ssh·taskkill(.exe) 가 이렇게 부른다)
 // 설정: { log, docker: { version, down, defaultDown, exitWith, rmFails, tamperGit, plantGit, makeGit, contexts, contextDelayMs, contextListArray, sawEnv }, ssh: { map: [[원격 앞머리, 이 PC 폴더]...], fail, home, hangOn, failOn } }
-//  · docker [--context <c>] … — 앞머리 --context 는 기록만 하고 벗긴다. contexts: {이름: 엔진 주소} — `context inspect <c> --format …` 이 그 주소를 답한다(없으면 실패).
-//    defaultDown: default 엔진(/var/run/docker.sock)만 없다 — 다른 context 의 version 은 답한다(맥 Docker Desktop 흉내, ORB-249).
-//    `context ls --format json` 은 default(unix:///var/run/docker.sock)와 contexts 를 한 줄에 하나씩(docker 28) — contextListArray 면 배열 하나(옛 판).
-//  · docker run … -v <src>:/w [-v <src>/.git:/w/.git:ro] [-v <q>:/orbit-q:ro] [-e NAME…] -w /w <image> <명령…> — 컨테이너 대신 이 PC 의 <src> 에서 명령을 돌린다
+//  · docker [--context <c>] … - 앞머리 --context 는 기록만 하고 벗긴다. contexts: {이름: 엔진 주소} - `context inspect <c> --format …` 이 그 주소를 답한다(없으면 실패).
+//    defaultDown: default 엔진(/var/run/docker.sock)만 없다 - 다른 context 의 version 은 답한다(맥 Docker Desktop 흉내, ORB-249).
+//    `context ls --format json` 은 default(unix:///var/run/docker.sock)와 contexts 를 한 줄에 하나씩(docker 28) - contextListArray 면 배열 하나(옛 판).
+//  · docker run … -v <src>:/w [-v <src>/.git:/w/.git:ro] [-v <q>:/orbit-q:ro] [-e NAME…] -w /w <image> <명령…> - 컨테이너 대신 이 PC 의 <src> 에서 명령을 돌린다
 //    (`sh -c <명령>` 은 이 PC 셸로). 명령 인자의 /w·/orbit-q 경로는 이 PC 폴더로 바꾼다. -e 이름의 값이 이 가짜의 환경에 있으면 컨테이너 안(자식)에도 넘긴다(docker 처럼).
 //    sawEnv: 경로를 주면 -e 로 받은 이름과 값이 있었는지(값은 남기지 않음)를 그 파일에 JSON 으로 남긴다.
 //    tamperGit: 명령 전에 <src>/.git 을 "gitdir: <값>" 으로 바꾼다(읽기 전용 붙이기를 우회한 컨테이너 흉내)
 //    plantGit {path, gitdir, files}: <src>/<path>/.git 을 "gitdir: <gitdir>" 로 만들고 files 를 그 안에 쓴다(서브모듈 자리에 심기).
-//    makeGit: 명령 전에 <src>/.GIT 폴더를 만든다(.git 이 없던 작업공간에 컨테이너가 .git 을 심는 흉내 — 대소문자 다른 이름).
-//  · docker rm -f <이름> — 이미 끝나 지워진 컨테이너처럼 "No such container"(1). rmFails 면 지우지 못함(1).
-//  · ssh … <dest> -- <말…> — 원격 대신 이 PC 에서 돌린다. 원격 경로 앞머리는 map 으로 이 PC 폴더로 바꾸고, `env -C <dir>` 는 그 폴더에서 돈다.
+//    makeGit: 명령 전에 <src>/.GIT 폴더를 만든다(.git 이 없던 작업공간에 컨테이너가 .git 을 심는 흉내 - 대소문자 다른 이름).
+//  · docker rm -f <이름> - 이미 끝나 지워진 컨테이너처럼 "No such container"(1). rmFails 면 지우지 못함(1).
+//  · ssh … <dest> -- <말…> - 원격 대신 이 PC 에서 돌린다. 원격 경로 앞머리는 map 으로 이 PC 폴더로 바꾸고, `env -C <dir>` 는 그 폴더에서 돈다.
 //    원격의 `mkdir -m 700 <경로>` 는 새 폴더를 만들고(이미 있으면 실패), `dd of=<경로>` 는 stdin 을 그 파일에 쓰고, `rm -f|-rf <경로…>` 는 지운다(원격 POSIX 도구 흉내). hangOn: 이 낱말이 든 원격 명령은 답하지 않는다(무응답). hangOnReadyFile 은 그 명령에 닿았을 때 남긴다.
 //    hangAfter: 이 낱말이 든 원격 명령은 돌리되 끝나도 답하지 않는다(원격은 했는데 답을 못 받음, #60). hangAfterReadyFile 은 명령과 선택한 잠금이 성공한 뒤 남긴다.
 //    `test -e <경로>` 는 있으면 0·없으면 1.
@@ -32,7 +32,7 @@ function run(cmd, args, cwd, shell, env = process.env, hangAfter = false, afterE
     process.stderr.write(`fake: ${String(e)}\n`);
     process.exit(127);
   });
-  // hangAfter: 명령은 끝까지 돌렸지만 답이 돌아오지 않는 연결 흉내 — 끝난 뒤에도 이 가짜가 나가지 않는다.
+  // hangAfter: 명령은 끝까지 돌렸지만 답이 돌아오지 않는 연결 흉내 - 끝난 뒤에도 이 가짜가 나가지 않는다.
   c.on("exit", (code) => {
     if (code === 0) afterExit?.();
     if (hangAfter) setTimeout(() => process.exit(code ?? 1), 600_000);
@@ -57,7 +57,7 @@ if (tool === "docker") {
     process.exit(0);
   }
   if (argv[0] === "context" && argv[1] === "inspect") {
-    // contextDelayMs: 느린 docker 흉내 — 이 가짜 프로세스만 그만큼 멈췄다가 답한다(부른 쪽이 그동안 막히는지 보려고).
+    // contextDelayMs: 느린 docker 흉내 - 이 가짜 프로세스만 그만큼 멈췄다가 답한다(부른 쪽이 그동안 막히는지 보려고).
     if (typeof d.contextDelayMs === "number") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, d.contextDelayMs);
     const host = (d.contexts ?? {})[argv[2]];
     if (host === undefined) {
@@ -109,7 +109,7 @@ if (tool === "docker") {
     process.exit(125);
   }
   if (typeof d.tamperGit === "string") {
-    rmSync(join(src, ".git"), { force: true }); // Windows 의 .git 은 숨김 파일이라 덮어쓰기가 막힌다 — 지우고 쓴다
+    rmSync(join(src, ".git"), { force: true }); // Windows 의 .git 은 숨김 파일이라 덮어쓰기가 막힌다 - 지우고 쓴다
     writeFileSync(join(src, ".git"), `gitdir: ${d.tamperGit}\n`);
   }
   if (d.plantGit !== undefined) {
@@ -195,7 +195,7 @@ if (tool === "docker") {
     } else if (words[0] === "test" && words[1] === "-e" && words.length === 3) {
       process.exit(existsSync(words[2]) ? 0 : 1);
     } else {
-      // lockAfterAdd: 만들다 죽은 git 흉내 — worktree add 뒤 그 worktree 를 initializing 으로 잠근 채 둔다.
+      // lockAfterAdd: 만들다 죽은 git 흉내 - worktree add 뒤 그 worktree 를 initializing 으로 잠근 채 둔다.
       const lock = s.lockAfterAdd === true && words[0] === "git" && words.includes("worktree") && words.includes("add");
       const hang = typeof s.hangAfter === "string" && remoteCmd.includes(s.hangAfter);
       const afterExit = () => {
@@ -209,10 +209,10 @@ if (tool === "docker") {
     }
   }
 } else if (tool === "taskkill") {
-  // 느린 taskkill 흉내(Windows 시험) — delayMs 만큼 이 가짜만 멈췄다가 진짜 taskkill 로 그대로 끊는다(부른 쪽이 그동안 막히는지 보려고).
+  // 느린 taskkill 흉내(Windows 시험) - delayMs 만큼 이 가짜만 멈췄다가 진짜 taskkill 로 그대로 끊는다(부른 쪽이 그동안 막히는지 보려고).
   const t = cfg.taskkill ?? {};
   if (typeof t.delayMs === "number") Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, t.delayMs);
-  // noKill: 끊기에 실패한 taskkill 흉내 — 아무것도 끊지 않고 실패로 끝난다(#59 r3).
+  // noKill: 끊기에 실패한 taskkill 흉내 - 아무것도 끊지 않고 실패로 끝난다(#59 r3).
   if (t.noKill === true) {
     process.stderr.write("fake taskkill: 끊지 않음\n");
     process.exit(1);

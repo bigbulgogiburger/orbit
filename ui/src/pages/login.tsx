@@ -14,7 +14,7 @@ function Shell({ children }: { children: ReactNode }) {
   );
 }
 
-/** 터미널 명령 상자 — 화면의 명령 표기는 이것 하나(OPEN_CMD), 전역 설치는 아래 한 줄. */
+/** 터미널 명령 상자 - 화면의 명령 표기는 이것 하나(OPEN_CMD), 전역 설치는 아래 한 줄. */
 function OpenCommand() {
   return (
     <div className="w-full space-y-1.5">
@@ -62,7 +62,7 @@ export function LoginScreen({ ended = false }: { ended?: boolean }) {
 }
 
 /**
- * 이미 쓴(또는 틀린·지난) 로그인 링크 — 서버가 401 로 이 앱을 돌려주면 로그인 안내와 같은 모양으로(ORB-258).
+ * 이미 쓴(또는 틀린·지난) 로그인 링크 - 서버가 401 로 이 앱을 돌려주면 로그인 안내와 같은 모양으로(ORB-258).
  * 다시 로그인시키지는 않는다. 이 브라우저에 세션이 있으면 홈으로 가는 길만 하나 더.
  */
 export function UsedLinkScreen({ signedIn }: { signedIn: boolean }) {

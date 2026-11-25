@@ -1,5 +1,5 @@
-// 위임 실행 경로(#79 R3) — 무거운 읽기는 비동기, 후보 작업공간·담기·커밋·ref 쓰기는 동기다.
-// 카드 발급의 증거 읽기(맥락·화면 — patch-id·diff)는 일꾼 스레드에서 한다(issueGitCardOff). 효력(답 접수·적용)은 그때 이 스레드에서 화면을 새로 만들어 대조한다.
+// 위임 실행 경로(#79 R3) - 무거운 읽기는 비동기, 후보 작업공간·담기·커밋·ref 쓰기는 동기다.
+// 카드 발급의 증거 읽기(맥락·화면 - patch-id·diff)는 일꾼 스레드에서 한다(issueGitCardOff). 효력(답 접수·적용)은 그때 이 스레드에서 화면을 새로 만들어 대조한다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { delegate } from "../../src/delegate/index.ts";

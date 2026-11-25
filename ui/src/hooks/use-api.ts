@@ -1,23 +1,23 @@
-// 읽기 훅 — 처음엔 skeleton, 서버가 "바뀌었다"를 알리면(SSE) 조용히 다시 읽는다(보던 데이터는 그대로 두고 바꿔 끼운다).
+// 읽기 훅 - 처음엔 skeleton, 서버가 "바뀌었다"를 알리면(SSE) 조용히 다시 읽는다(보던 데이터는 그대로 두고 바꿔 끼운다).
 // 같은 주소의 읽기는 화면 전체에서 나눠 쓰고, 끝나지 않은 요청 위에 새 요청을 쌓지 않는다(createReader, ORB-369).
 // React 가 폼 입력 상태를 따로 들고 있으므로, 다시 읽어도 쓰던 글은 지워지지 않는다.
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, get } from "@/lib/api";
 import { changeStore, sessionChangeStore } from "@/lib/store";
 
-/** refreshing: 보던 데이터를 둔 채 다시 읽는 중(ORB-208) — 처음 읽기(loading)와 따로. */
+/** refreshing: 보던 데이터를 둔 채 다시 읽는 중(ORB-208) - 처음 읽기(loading)와 따로. */
 export type ApiState<T> = { data: T | undefined; error: ApiError | Error | null; loading: boolean; refreshing: boolean; reload: () => void; readOrder?: number };
 
-/** 읽기를 부른 까닭 — 처음 보이기·주소 바뀜(mount), 서버의 "바뀌었다"(signal), 사람이 누른 다시 읽기(manual). */
+/** 읽기를 부른 까닭 - 처음 보이기·주소 바뀜(mount), 서버의 "바뀌었다"(signal), 사람이 누른 다시 읽기(manual). */
 export type ReadKind = "mount" | "signal" | "manual";
 
 /**
- * 같은 주소의 GET 을 나눠 쓰고 겹쳐 쌓지 않는다(ORB-369) — 주소마다 "진행 중 1 + 다음 1".
+ * 같은 주소의 GET 을 나눠 쓰고 겹쳐 쌓지 않는다(ORB-369) - 주소마다 "진행 중 1 + 다음 1".
  * - 진행 중인 요청이 이미 그 변경 신호(epoch = 변경 번호) 뒤에 시작한 것이면 함께 기다린다(사이드바·홈이 같은 주소를 읽어도 요청 1개).
- * - 아니면(신호가 그 뒤에 왔거나 사람이 다시 읽기를 눌렀으면) "한 번 더"만 표시해 두고, 진행 중인 것이 끝나면 딱 한 번 다시 읽는다 —
+ * - 아니면(신호가 그 뒤에 왔거나 사람이 다시 읽기를 눌렀으면) "한 번 더"만 표시해 두고, 진행 중인 것이 끝나면 딱 한 번 다시 읽는다 -
  *   그 사이 신호가 몇 번 와도 한 번이고, 그 응답은 신호 뒤에 시작한 요청의 것이다(신호를 버리지 않는다).
  * - 화면이 숨겨져 있을 때 온 신호는 모아 두었다가 다시 보일 때 한 번 읽는다. 처음 보이기와 사람이 누른 다시 읽기는 기다리지 않는다.
- * 응답을 기억해 두지 않는다 — 끝나면 비운다.
+ * 응답을 기억해 두지 않는다 - 끝나면 비운다.
  */
 export function createReader(fetch: (path: string) => Promise<unknown>, hidden: () => boolean) {
   type Next = { epoch: number; urgent: boolean; promise: Promise<unknown>; begin: () => void };
@@ -66,7 +66,7 @@ export function createReader(fetch: (path: string) => Promise<unknown>, hidden: 
       pump(entry);
       return next.promise as Promise<T>;
     },
-    /** 화면이 다시 보였다 — 모아 둔 신호를 읽는다. */
+    /** 화면이 다시 보였다 - 모아 둔 신호를 읽는다. */
     visible() {
       for (const entry of [...entries.values()]) pump(entry);
     },
@@ -121,9 +121,9 @@ export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number;
   }>({ path: null, data: undefined, error: null });
   const [request, setRequest] = useState({ manual: 0 });
   const requests = useRef<{ started: number; applied: number; settled: number } | null>(null);
-  // 지난번 읽기를 부른 값 — 이번 읽기가 신호인지 사람이 누른 것인지 가른다.
+  // 지난번 읽기를 부른 값 - 이번 읽기가 신호인지 사람이 누른 것인지 가른다.
   const last = useRef<{ tick: number; manual: number } | null>(null);
-  // 이 세대(path)에서 시작한 요청 수와 끝난(성공·실패·버림) 가장 늦은 요청 번호 — 다시 읽는 중인지 보이기만 한다.
+  // 이 세대(path)에서 시작한 요청 수와 끝난(성공·실패·버림) 가장 늦은 요청 번호 - 다시 읽는 중인지 보이기만 한다.
   const [inflight, setInflight] = useState<{ path: string | null; started: number; settled: number; attemptAt?: number }>({ path: null, started: 0, settled: 0 });
 
   useEffect(() => {
@@ -149,7 +149,7 @@ export function useApi<T>(path: string | null): ApiState<T> & { readAt?: number;
       setInflight(previous => ({ ...previous, settled: scope.settled }));
     };
     // 뒤 요청이 대기 중이어도 지금까지 적용한 응답보다 새로우면 바로 보여 준다.
-    // 다른 탭에서 로그인이 바뀐 옛 탭(띠가 뜬 동안)은 새 결과를 넣지 않고 마지막에 본 값을 그대로 둔다(묶음 1) —
+    // 다른 탭에서 로그인이 바뀐 옛 탭(띠가 뜬 동안)은 새 결과를 넣지 않고 마지막에 본 값을 그대로 둔다(묶음 1) -
     // 그 읽기는 새 쿠키(다른 사람)로 나가서, 권한 값이 바뀌어 열린 폼이 사라지면 적던 값을 잃는다. 바꾸는 요청은 api.ts 가 막는다.
     const apply = () => {
       if (requests.current !== scope || started <= scope.applied || sessionChangeStore.get() !== null) return false;

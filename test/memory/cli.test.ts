@@ -1,4 +1,4 @@
-// orbit memory CLI 시험 — 메모·검색(2글자)·인계 문서·재색인. --project 가 없으면 사용법 오류(64), 틀린 값은 거절(2).
+// orbit memory CLI 시험 - 메모·검색(2글자)·인계 문서·재색인. --project 가 없으면 사용법 오류(64), 틀린 값은 거절(2).
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";

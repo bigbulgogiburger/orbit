@@ -1,4 +1,4 @@
-// 측정용 브라우저 드라이버 — 세션마다 헤드리스 Edge 를 CDP 로 붙잡고 있는 작은 서버(127.0.0.1의 설정 포트).
+// 측정용 브라우저 드라이버 - 세션마다 헤드리스 Edge 를 CDP 로 붙잡고 있는 작은 서버(127.0.0.1의 설정 포트).
 // bin/web.mjs CLI 로만 부른다. 누른 것·친 것·옮긴 화면을 세션별 actions.jsonl 에 자동으로 적는다(누른 횟수·화면 이동 수의 원본).
 // 로그인 링크·쿠키·CSRF 는 출력·기록에 남기지 않는다. 비밀 칸에 넣은 값은 길이만 적는다.
 import { loopback, ROOT as WORK, config, ports, workFile } from "./lib.mjs";
@@ -251,7 +251,7 @@ async function settle(s, t0page, max = 8000) {
   return last && t0page !== null ? Math.round(last.lastMut - t0page) : null;
 }
 
-/** 누른 뒤 무엇이 바뀌었나 — DOM 변화 기록 수·새 요청 수. 페이지가 통째로 바뀌었으면(새 문서) 변화로 본다. */
+/** 누른 뒤 무엇이 바뀌었나 - DOM 변화 기록 수·새 요청 수. 페이지가 통째로 바뀌었으면(새 문서) 변화로 본다. */
 async function effectSince(s, st0) {
   if (!st0) return null;
   try {
@@ -431,7 +431,7 @@ const commands = {
   async pid(s) { return { pid: s.pid, port: s.port }; },
 };
 
-/** 화면 전체를 찍는다 — 안쪽 스크롤 칸이 있는 틀이라 내용 높이만큼 창을 잠깐 키운다. */
+/** 화면 전체를 찍는다 - 안쪽 스크롤 칸이 있는 틀이라 내용 높이만큼 창을 잠깐 키운다. */
 function inputCounts(meta, value) {
   const chars = [...String(value ?? "")];
   meta.chars = chars.length;
@@ -525,7 +525,7 @@ http.createServer(async (req, res) => {
       error = ["fill", "type", "api", "cdp", "eval"].includes(cmd) ? "입력 또는 진단 명령을 마치지 못했습니다." : e.message;
     }
   }
-  // 기록 — 측정의 원본
+  // 기록 - 측정의 원본
   if (!SILENT.has(cmd)) {
     s = sessions.get(session);
     const hash1 = s ? await hashOf(s) : null;

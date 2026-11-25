@@ -1,8 +1,8 @@
-// 바깥으로 나가는 코드의 자리(ORB-17) — Orbit 이 네트워크를 쓰는 곳은 아래 표의 파일뿐이다. 새 파일이 바깥에 닿으면(텔레메트리·업데이트 확인 등)
-// 이 시험이 실패한다 — 그 길이 사람이 켠 것인지 정하고 표·`orbit doctor` 의 "바깥으로 보낼 수 있는 곳"·README 에 같이 적어야 통과한다.
+// 바깥으로 나가는 코드의 자리(ORB-17) - Orbit 이 네트워크를 쓰는 곳은 아래 표의 파일뿐이다. 새 파일이 바깥에 닿으면(텔레메트리·업데이트 확인 등)
+// 이 시험이 실패한다 - 그 길이 사람이 켠 것인지 정하고 표·`orbit doctor` 의 "바깥으로 보낼 수 있는 곳"·README 에 같이 적어야 통과한다.
 // 그 밖의 바깥 도구(gh·ssh·docker·두뇌 CLI)는 사람이 만든 설정(트래커·실행 장소·두뇌)으로만 띄우고 doctor 가 목록에 보인다.
-// git push(ORB-199)는 사람이 병합 뒤 [push] 를 누를 때만, 저장소에 git 으로 정해 둔 원격으로 ls-remote·push 를 띄운다 — 아래 GIT_NETWORK 표의 파일에만 있다.
-// 이 소스 글자 검사는 이중 방어다 — 실제로 뜬 git 의 argv(강제·삭제·태그 없음)는 test/merge/push.test.ts 가 pushSpawns 로 확인한다.
+// git push(ORB-199)는 사람이 병합 뒤 [push] 를 누를 때만, 저장소에 git 으로 정해 둔 원격으로 ls-remote·push 를 띄운다 - 아래 GIT_NETWORK 표의 파일에만 있다.
+// 이 소스 글자 검사는 이중 방어다 - 실제로 뜬 git 의 argv(강제·삭제·태그 없음)는 test/merge/push.test.ts 가 pushSpawns 로 확인한다.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const SRC = fileURLToPath(new URL("../../src/", import.meta.url));
 
-/** 네트워크를 쓰는 파일과 그 까닭 — 이 밖에는 없어야 한다. */
+/** 네트워크를 쓰는 파일과 그 까닭 - 이 밖에는 없어야 한다. */
 const ALLOWED: Readonly<Record<string, string>> = {
   "deploy/transport.ts": "사람이 고정한 Jenkins HTTPS 또는 소유한 loopback SSH 터널만",
   "observe/deploy-tunnel.ts": "사용자가 등록한 SSH 소스의 loopback 포트 예약만",
@@ -33,12 +33,12 @@ const NETWORK: readonly RegExp[] = [
   /\bnew\s+WebSocket\b/,
   /\bEventSource\s*\(/,
 ];
-/** 어디에도 없어야 하는 것 — 웹 요청 도구. */
+/** 어디에도 없어야 하는 것 - 웹 요청 도구. */
 const WEB_TOOLS: readonly RegExp[] = [/["'](?:curl|wget)(?:\.exe)?["']/i, /Invoke-(?:WebRequest|RestMethod)|Net\.WebClient|System\.Net\.Http/];
-/** git 의 네트워크 하위 명령 글자 — 아래 GIT_NETWORK 표의 파일에만, 그 파일에 허용한 낱말만 있어야 한다. */
+/** git 의 네트워크 하위 명령 글자 - 아래 GIT_NETWORK 표의 파일에만, 그 파일에 허용한 낱말만 있어야 한다. */
 const GIT_NET_WORD = /["'](fetch|pull|push|clone|ls-remote|submodule|archive)["']/g;
 
-/** git 네트워크 하위 명령 글자가 있는 파일 — 까닭과 그 파일에 허용한 낱말. 표에 있는데 실제로는 없는 파일도 실패한다(표가 낡지 않게). */
+/** git 네트워크 하위 명령 글자가 있는 파일 - 까닭과 그 파일에 허용한 낱말. 표에 있는데 실제로는 없는 파일도 실패한다(표가 낡지 않게). */
 const GIT_NETWORK: Readonly<Record<string, { why: string; words: readonly string[]; spawnsGit: boolean }>> = {
   "merge/push.ts": {
     why: "사람이 merge 뒤 [push] 를 눌렀을 때만 - 저장소에 git 으로 정해 둔 원격으로 ls-remote·push(Orbit 이 만든 깨끗한 임시 저장소에서)",
@@ -51,7 +51,7 @@ const GIT_NETWORK: Readonly<Record<string, { why: string; words: readonly string
     spawnsGit: false,
   },
 };
-/** push 에 붙으면 안 되는 인자 — 강제·삭제·mirror·태그·전부. */
+/** push 에 붙으면 안 되는 인자 - 강제·삭제·mirror·태그·전부. */
 const PUSH_BANNED_FLAGS = ["--force", "--force-with-lease", "--delete", "--mirror", "--tags", "--all"] as const;
 
 function files(dir: string): string[] {
@@ -66,12 +66,12 @@ const usesNetwork = (text: string): boolean => NETWORK.some((re) => re.test(text
 const gitNetWords = (text: string): string[] => [...new Set([...text.matchAll(GIT_NET_WORD)].map((m) => m[1] ?? ""))].sort();
 /** `["push", …]` 꼴 인자 배열들(한 줄 안). */
 const pushArgvs = (text: string): string[] => [...text.matchAll(/\[\s*["']push["'][^\]\n]*\]/g)].map((m) => m[0]);
-/** push 인자에 허용하는 옵션 — 정확히 이 셋. 그 밖의 '-' 글자(-f·-d·--prune·--follow-tags…)는 무엇이든 위반이다(금지 목록이 아니라 허용 목록, R6b). */
+/** push 인자에 허용하는 옵션 - 정확히 이 셋. 그 밖의 '-' 글자(-f·-d·--prune·--follow-tags…)는 무엇이든 위반이다(금지 목록이 아니라 허용 목록, R6b). */
 const PUSH_ALLOWED_OPTIONS = ["--porcelain", "--no-follow-tags", "--recurse-submodules=no"] as const;
-/** push 인자에 허용하는 식 글자 — 미리 보기에서 검증한 주소 하나만 가진 일회용 원격 이름. */
+/** push 인자에 허용하는 식 글자 - 미리 보기에서 검증한 주소 하나만 가진 일회용 원격 이름. */
 const PUSH_ALLOWED_EXPRS = ["p.pin.name"] as const;
 type ArgItem = { kind: "str" | "tpl" | "expr"; value: string };
-/** 실제 소스의 네트워크 git 인자 모양 — 항목 수·순서·식 글자까지 통째로 고정한다(R6c). 바뀌면 이 표와 test/merge/push.test.ts 를 같이 본다. */
+/** 실제 소스의 네트워크 git 인자 모양 - 항목 수·순서·식 글자까지 통째로 고정한다(R6c). 바뀌면 이 표와 test/merge/push.test.ts 를 같이 본다. */
 const PUSH_ARGV_SHAPE: readonly ArgItem[] = [
   { kind: "str", value: "push" },
   { kind: "str", value: "--porcelain" },
@@ -87,18 +87,18 @@ const LS_REMOTE_ARGV_SHAPE: readonly ArgItem[] = [
 ];
 /** `["ls-remote", …]` 꼴 인자 배열들(한 줄 안). */
 const lsRemoteArgvs = (text: string): string[] => [...text.matchAll(/\[\s*["']ls-remote["'][^\]\n]*\]/g)].map((m) => m[0]);
-/** push 인자 배열(`[…]` 한 줄)을 항목으로 — 따옴표 글자("…"·'…')·템플릿(`…`)·그 밖의 식(변수 이름 등). */
+/** push 인자 배열(`[…]` 한 줄)을 항목으로 - 따옴표 글자("…"·'…')·템플릿(`…`)·그 밖의 식(변수 이름 등). */
 const pushArgItems = (argv: string): ArgItem[] =>
   [...argv.slice(1, -1).matchAll(/"([^"]*)"|'([^']*)'|`([^`]*)`|([^,\s][^,]*)/g)].map((m): ArgItem =>
     m[1] !== undefined ? { kind: "str", value: m[1] } : m[2] !== undefined ? { kind: "str", value: m[2] } : m[3] !== undefined ? { kind: "tpl", value: m[3] } : { kind: "expr", value: (m[4] ?? "").trim() });
 /**
  * push 인자 배열 하나의 위반(구조로): 따옴표·템플릿 글자 중 '-' 로 시작하는 것은 PUSH_ALLOWED_OPTIONS 의 따옴표 글자여야 하고(템플릿 옵션은 늘 위반),
- * '+' 로 시작하는 refspec(강제)·':' 로 시작하는 refspec(삭제)은 위반이다 — 지금 소스의 `${sha}:${ref}` 꼴만 지난다.
+ * '+' 로 시작하는 refspec(강제)·':' 로 시작하는 refspec(삭제)은 위반이다 - 지금 소스의 `${sha}:${ref}` 꼴만 지난다.
  */
 function pushArgViolations(file: string, argv: string): string[] {
   const out: string[] = [];
   for (const it of pushArgItems(argv).slice(1)) {
-    // 식은 허용한 글자(원격 일회용 이름) 하나만 — 변수 옵션(const f = "-f")·전개(...extra)·다른 식은 값을 알 수 없으니 위반(R6c).
+    // 식은 허용한 글자(원격 일회용 이름) 하나만 - 변수 옵션(const f = "-f")·전개(...extra)·다른 식은 값을 알 수 없으니 위반(R6c).
     if (it.kind === "expr") {
       if (!(PUSH_ALLOWED_EXPRS as readonly string[]).includes(it.value)) out.push(`${file}: push 인자 식 ${it.value}(허용 밖 식)`);
       continue;
@@ -111,11 +111,11 @@ function pushArgViolations(file: string, argv: string): string[] {
 }
 
 /**
- * 파일 하나의 바깥 길 위반(순수 함수 — 실제 훑기와 reject 시험이 같이 쓴다). 빈 목록이면 통과.
+ * 파일 하나의 바깥 길 위반(순수 함수 - 실제 훑기와 reject 시험이 같이 쓴다). 빈 목록이면 통과.
  *  · 웹 요청 도구 글자: 어디에도 없어야 한다.
  *  · git 네트워크 하위 명령 글자: GIT_NETWORK 표의 파일에만, 그 파일에 허용한 낱말만.
  *  · 표의 파일: git 을 띄우지 않는다는 파일은 child_process 를 import 하지 않는다. 강제·삭제·mirror·태그 인자는 따옴표 글자로 파일 어디에도 없고
- *    (`--all` 은 원격 주소를 읽는 `git remote get-url --push --all` 이 쓰므로 파일 전체 검사에서 뺀다). push 인자 배열은 구조로 본다(pushArgViolations —
+ *    (`--all` 은 원격 주소를 읽는 `git remote get-url --push --all` 이 쓰므로 파일 전체 검사에서 뺀다). push 인자 배열은 구조로 본다(pushArgViolations -
  *    옵션은 허용 목록 셋만, '+'·':' 로 시작하는 refspec 없음). git 을 띄우는 파일에서 따옴표 글자 "push"·"ls-remote" 수가 해석한 배열 수와 다르면 실패.
  */
 function egressViolations(file: string, text: string): string[] {
@@ -144,7 +144,7 @@ function egressViolations(file: string, text: string): string[] {
   return out;
 }
 
-/** 코드·주석에 글자로 적힌 주소의 호스트와 그 까닭 — 이 밖의 호스트가 적히면(텔레메트리 주소 등) 실패한다. 모두 사람이 켠 것의 기본값이거나 이 PC 다. */
+/** 코드·주석에 글자로 적힌 주소의 호스트와 그 까닭 - 이 밖의 호스트가 적히면(텔레메트리 주소 등) 실패한다. 모두 사람이 켠 것의 기본값이거나 이 PC 다. */
 const KNOWN_HOSTS: Readonly<Record<string, string>> = {
   "127.0.0.1": "이 PC(데몬·로컬 웹)",
   "api.anthropic.com": "Orbit 모델 Anthropic 기본 주소(사람이 만든 프로필)",
@@ -153,11 +153,11 @@ const KNOWN_HOSTS: Readonly<Record<string, string>> = {
   "api.telegram.org": "Telegram 알림 채널 기본 API(사람이 켠 알림 채널)",
   host: "주석 속 예시(https://host/gitlab)",
 };
-// 주소의 방식·호스트는 대소문자를 가리지 않는다(HTTPS://X 도 같은 주소) — 소문자로 맞춰 본다. 목록 확인은 자기 칸만(constructor 같은 물려받은 이름 제외).
+// 주소의 방식·호스트는 대소문자를 가리지 않는다(HTTPS://X 도 같은 주소) - 소문자로 맞춰 본다. 목록 확인은 자기 칸만(constructor 같은 물려받은 이름 제외).
 const urlHosts = (text: string): string[] => [...text.matchAll(/\b(?:https?|wss?):\/\/([A-Za-z0-9.-]+)/gi)].map((m) => (m[1] ?? "").toLowerCase());
 const unknownHosts = (text: string): string[] => urlHosts(text).filter((h) => !Object.hasOwn(KNOWN_HOSTS, h));
 /**
- * 화면·doctor 에 보이는 공식 설치 문서 링크의 호스트와 그 까닭(ORB-144) — Orbit 은 이 주소에 접속하지 않는다(사람이 눌러 브라우저로 연다).
+ * 화면·doctor 에 보이는 공식 설치 문서 링크의 호스트와 그 까닭(ORB-144) - Orbit 은 이 주소에 접속하지 않는다(사람이 눌러 브라우저로 연다).
  * 바깥 길 표(KNOWN_HOSTS)와 따로 두고, 이 글자는 안내 한 곳(DOC_LINK_FILE)에만 있어야 하며 그 파일은 네트워크를 쓰지 않아야 한다.
  */
 const DOC_LINK_HOSTS: Readonly<Record<string, string>> = {
@@ -167,7 +167,7 @@ const DOC_LINK_HOSTS: Readonly<Record<string, string>> = {
 };
 const DOC_LINK_FILE = "observe/cli-guide.ts";
 /**
- * 규격 식별자로 쓰는 주소 글자(ORB-199) — 접속하지 않는다. git-lfs 포인터 파일 첫머리의 규격 줄(`version https://git-lfs.github.com/spec/v1`,
+ * 규격 식별자로 쓰는 주소 글자(ORB-199) - 접속하지 않는다. git-lfs 포인터 파일 첫머리의 규격 줄(`version https://git-lfs.github.com/spec/v1`,
  * 옛 판 hawser)을 알아보려고 push 모듈이 그 글자를 적는다. 그 한 파일(SPEC_HOST_FILE)에서만 빼 주고, 그 파일은 웹 요청 코드를 쓰지 않아야 한다.
  */
 const SPEC_HOSTS: Readonly<Record<string, string>> = {
@@ -176,21 +176,21 @@ const SPEC_HOSTS: Readonly<Record<string, string>> = {
 };
 const SPEC_HOST_FILE = "merge/push.ts";
 /**
- * 트래커 일감의 웹 링크 호스트(ORB-236) — 만든 이슈의 주소를 보이고 gh 가 찍은 주소를 알아보려고 적는다. 접속하지 않는다(사람이 눌러 연다).
+ * 트래커 일감의 웹 링크 호스트(ORB-236) - 만든 이슈의 주소를 보이고 gh 가 찍은 주소를 알아보려고 적는다. 접속하지 않는다(사람이 눌러 연다).
  * 그 한 파일(WEB_LINK_FILE)에서만 빼 주고, 그 파일은 네트워크·자식 프로세스를 쓰지 않아야 한다.
  */
 const WEB_LINK_HOSTS: Readonly<Record<string, string>> = {
   "github.com": "GitHub 이슈 웹 주소(만든 이슈 링크·gh 출력 모양) - 접속하지 않는다",
 };
 const WEB_LINK_FILE = "tracker/web-links.ts";
-/** 파일 하나의 모르는 주소 호스트(순수 함수) — 문서 링크·규격 식별자는 각자 정해 둔 한 파일에서만 뺀다. */
+/** 파일 하나의 모르는 주소 호스트(순수 함수) - 문서 링크·규격 식별자는 각자 정해 둔 한 파일에서만 뺀다. */
 const hostViolations = (file: string, text: string): string[] =>
   unknownHosts(text)
     .filter((h) => !(file === DOC_LINK_FILE && Object.hasOwn(DOC_LINK_HOSTS, h)))
     .filter((h) => !(file === SPEC_HOST_FILE && Object.hasOwn(SPEC_HOSTS, h)))
     .filter((h) => !(file === WEB_LINK_FILE && Object.hasOwn(WEB_LINK_HOSTS, h)))
     .map((h) => `${file}: ${h}`);
-/** 모든 fetch 호출이 `http://127.0.0.1:` 로 시작하는 주소 글자인가 — 평범한 문자열·변수로 부르면 아니다. */
+/** 모든 fetch 호출이 `http://127.0.0.1:` 로 시작하는 주소 글자인가 - 평범한 문자열·변수로 부르면 아니다. */
 const loopbackOnly = (text: string): boolean => {
   const calls = [...text.matchAll(/\bfetch\s*\(/g)].length;
   const local = [...text.matchAll(/\bfetch\s*\(\s*`http:\/\/127\.0\.0\.1:/g)].length;
@@ -216,12 +216,12 @@ test("git 네트워크 표의 파일은 허용 범위 안에서만(ORB-199) - pu
   const argvs = pushArgvs(push);
   assert.equal(argvs.length, 1, "시험 전제: push 인자 배열을 하나 찾는다");
   for (const f of PUSH_BANNED_FLAGS) assert.equal(argvs[0]!.includes(f), false, `push 인자에 ${f}`);
-  // 실제 네트워크 git 인자는 모양 그대로(R6c) — 항목 수·순서·식 글자까지. 전개(...)나 다른 식·인자가 끼면 실패한다.
+  // 실제 네트워크 git 인자는 모양 그대로(R6c) - 항목 수·순서·식 글자까지. 전개(...)나 다른 식·인자가 끼면 실패한다.
   assert.deepEqual(pushArgItems(argvs[0]!), PUSH_ARGV_SHAPE);
   const ls = lsRemoteArgvs(push);
   assert.equal(ls.length, 1, "ls-remote 인자 배열은 하나뿐이어야 한다");
   assert.deepEqual(pushArgItems(ls[0]!), LS_REMOTE_ARGV_SHAPE);
-  // 실제 push 인자는 허용 목록 그대로 — 옵션 글자는 정확히 셋(순서까지), refspec 은 `${sha}:${ref}` 꼴 하나.
+  // 실제 push 인자는 허용 목록 그대로 - 옵션 글자는 정확히 셋(순서까지), refspec 은 `${sha}:${ref}` 꼴 하나.
   const items = pushArgItems(argvs[0]!);
   assert.deepEqual(items.filter((i) => i.value.startsWith("-")).map((i) => i.value), [...PUSH_ALLOWED_OPTIONS]);
   assert.deepEqual(items.filter((i) => i.kind === "tpl").map((i) => i.value), ["${p.sha}:${p.dstRef}"]);
@@ -243,7 +243,7 @@ test("이 PC 안쪽만 쓰는 두 파일: 데몬 클라이언트의 모든 fetch
 });
 
 test("코드·주석에 글자로 적힌 주소는 정해 둔 호스트뿐이다(텔레메트리·업데이트 주소가 생기면 실패)", () => {
-  // 문서 링크 호스트·규격 식별자 호스트는 각자 정해 둔 한 파일에서만 빼 준다 — 다른 파일에 적히면 여전히 모르는 호스트다.
+  // 문서 링크 호스트·규격 식별자 호스트는 각자 정해 둔 한 파일에서만 빼 준다 - 다른 파일에 적히면 여전히 모르는 호스트다.
   const found = files(SRC).flatMap((f) => hostViolations(rel(f), readFileSync(f, "utf8")));
   assert.deepEqual(found, []);
   assert.ok(files(SRC).some((f) => urlHosts(readFileSync(f, "utf8")).includes("api.telegram.org")), "시험 전제: 주소 글자를 실제로 찾는다");
@@ -273,7 +273,7 @@ test("reject: git 네트워크 판정기 - 표 밖 파일의 push·ls-remote·cl
   assert.deepEqual(egressViolations("merge/push.ts", 'netGit(c, ["fetch", n]); netGit(c, ["clone", u]);'), ["merge/push.ts: git clone(이 파일에 허용 안 됨)", "merge/push.ts: git fetch(이 파일에 허용 안 됨)"]);
   assert.deepEqual(egressViolations("merge/push.ts", 'netGit(c, ["push", "--force", p.pin.name, `${p.sha}:${p.dstRef}`]);'), ["merge/push.ts: --force", "merge/push.ts: push 인자 --force(허용 밖 옵션)"]);
   assert.deepEqual(egressViolations("merge/push.ts", 'netGit(c, ["push", "--all", p.pin.name]);'), ["merge/push.ts: push 인자 --all(허용 밖 옵션)"]);
-  // R6b: 금지 목록이 아니라 허용 목록 — 단축 옵션·처음 보는 옵션·강제/삭제 refspec 도 잡는다.
+  // R6b: 금지 목록이 아니라 허용 목록 - 단축 옵션·처음 보는 옵션·강제/삭제 refspec 도 잡는다.
   const real = (args: string): string => `netGit(clean, ["push", "--porcelain", "--no-follow-tags", "--recurse-submodules=no", ${args}], p.pin);`;
   assert.deepEqual(egressViolations("merge/push.ts", real('"-f", p.pin.name, `${p.sha}:${p.dstRef}`')), ["merge/push.ts: push 인자 -f(허용 밖 옵션)"]);
   assert.deepEqual(egressViolations("merge/push.ts", real('"-d", p.pin.name, `${p.sha}:${p.dstRef}`')), ["merge/push.ts: push 인자 -d(허용 밖 옵션)"]);
@@ -283,11 +283,11 @@ test("reject: git 네트워크 판정기 - 표 밖 파일의 push·ls-remote·cl
   assert.deepEqual(egressViolations("merge/push.ts", real('p.pin.name, "+refs/heads/main:refs/heads/main"')), ["merge/push.ts: push refspec 강제(+) +refs/heads/main:refs/heads/main"]);
   assert.deepEqual(egressViolations("merge/push.ts", real("`--${opt}`, p.pin.name, `${p.sha}:${p.dstRef}`")), ["merge/push.ts: push 인자 --${opt}(허용 밖 옵션)"], "템플릿으로 만든 옵션도 잡는다");
   assert.deepEqual(egressViolations("merge/push.ts", real("p.pin.name, `${p.sha}:${p.dstRef}`")), [], "지금 소스 꼴은 지난다");
-  // R6c: 식은 허용한 글자 하나만 — 변수 옵션·전개·인자 하나 더 붙이기를 잡는다.
+  // R6c: 식은 허용한 글자 하나만 - 변수 옵션·전개·인자 하나 더 붙이기를 잡는다.
   assert.deepEqual(egressViolations("merge/push.ts", `const forceFlag = "-f"; ${real("forceFlag, p.pin.name, `${p.sha}:${p.dstRef}`")}`), ["merge/push.ts: push 인자 식 forceFlag(허용 밖 식)"]);
   assert.deepEqual(egressViolations("merge/push.ts", real("...extra, p.pin.name, `${p.sha}:${p.dstRef}`")), ["merge/push.ts: push 인자 식 ...extra(허용 밖 식)"]);
   assert.deepEqual(egressViolations("merge/push.ts", real("p.pin.name, `${p.sha}:${p.dstRef}`, moreRef")), ["merge/push.ts: push 인자 식 moreRef(허용 밖 식)"]);
-  // R6e: 해석하지 못한 호출은 실패 — 기존 호출을 둔 채 하위 명령 글자가 한 번 더 나오면 잡는다.
+  // R6e: 해석하지 못한 호출은 실패 - 기존 호출을 둔 채 하위 명령 글자가 한 번 더 나오면 잡는다.
   const multiLine = 'netGit(clean, [\n  "push",\n  "-f",\n  p.pin.name,\n  `${p.sha}:${p.dstRef}`,\n], p.pin);';
   assert.deepEqual(egressViolations("merge/push.ts", `${real("p.pin.name, `${p.sha}:${p.dstRef}`")}\n${multiLine}`),
     ["merge/push.ts: 해석 못 한 git push 글자(따옴표 글자 2번, 해석한 인자 배열 1개)"], "리뷰 재현: 여러 줄 배열로 push 하나 더");
@@ -336,7 +336,7 @@ test("문서 링크 호스트(DOC_LINK_HOSTS)는 모니터링 CLI 안내 한 곳
   assert.equal(Object.hasOwn(ALLOWED, DOC_LINK_FILE), false, "안내 파일이 네트워크 파일 표에 있다");
   assert.equal(/["'](?:node:)?child_process["']/.test(guide), false, "안내 파일이 child_process 를 쓴다");
   for (const h of Object.keys(DOC_LINK_HOSTS)) assert.equal(Object.hasOwn(KNOWN_HOSTS, h), false, `${h} 는 바깥 길 표가 아니라 문서 링크 표에만`);
-  // 호스트 글자(주소 꼴이 아니어도)가 다른 src 파일에 있으면 실패 — 주소를 쪼개 숨기거나 다른 곳에 링크를 흩지 않는다.
+  // 호스트 글자(주소 꼴이 아니어도)가 다른 src 파일에 있으면 실패 - 주소를 쪼개 숨기거나 다른 곳에 링크를 흩지 않는다.
   const elsewhere = files(SRC).filter((f) => rel(f) !== DOC_LINK_FILE)
     .flatMap((f) => { const t = readFileSync(f, "utf8").toLowerCase(); return Object.keys(DOC_LINK_HOSTS).filter((h) => t.includes(h)).map((h) => `${rel(f)}: ${h}`); });
   assert.deepEqual(elsewhere, []);

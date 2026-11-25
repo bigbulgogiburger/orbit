@@ -1,4 +1,4 @@
-// 두뇌 화면의 응답 읽기와 표시 결정(ORB-195) — React 없는 순수 함수라 루트 시험이 직접 부른다.
+// 두뇌 화면의 응답 읽기와 표시 결정(ORB-195) - React 없는 순수 함수라 루트 시험이 직접 부른다.
 // 서버 응답 모양에 기대는 곳을 여기 한 곳에 모았다. 칸이 없거나 모르는 값이면 늘 안전한 쪽(키 확인 불가·방식 모름·고를 수 없음)으로 읽는다.
 import { BRAIN_KIND, type ToneName } from "./labels.ts";
 import type { Brain, BrainAuthMode, BrainProbe, ReadOnlyStatus } from "./types.ts";
@@ -16,9 +16,9 @@ export type LoginView = BrainChip & { hint: string | null };
 
 export const OWNER_ONLY_REASON = "전체 owner 만 모델을 만들고 고치고 지울 수 있어요";
 export const NEED_BRAIN = "먼저 모델을 연결해 주세요.";
-/** 연결 확인을 아직 안 한 두뇌 — 홈 첫 세팅·두뇌 화면이 같은 말(ORB-329 20). */
+/** 연결 확인을 아직 안 한 두뇌 - 홈 첫 세팅·두뇌 화면이 같은 말(ORB-329 20). */
 export const PROBE_NOT_YET = "연결 확인 전";
-/** 두뇌가 없어 에이전트를 못 만들 때 — 홈·조직도·만들기 창 두 탭이 같은 말과 같은 버튼을 쓴다(ORB-294 B-30·S31). */
+/** 두뇌가 없어 에이전트를 못 만들 때 - 홈·조직도·만들기 창 두 탭이 같은 말과 같은 버튼을 쓴다(ORB-294 B-30·S31). */
 export const AGENT_NEED_BRAIN = "에이전트는 모델이 있어야 만들 수 있어요 - 먼저 모델을 연결해 주세요.";
 export const BRAIN_LINK = "모델 연결하러 가기";
 export const NEED_TOOL_BLOCK_BRAIN = "쓸 수 있는 모델이 없어요 - Claude Code·Codex·API 모델 중 하나를 연결해 주세요.";
@@ -32,7 +32,7 @@ const KIND_BLURB: Record<string, string> = {
   orbit: "API 주소와 키로 모델을 바로 불러요(다른 회사·사내 모델도)",
 };
 const TOOL_BLOCK_KINDS: readonly string[] = ["claude-code", "fake"];
-/** 도구 없는 대화(관측 진단·오브 꾸미기·명령 틀 제안)에 쓸 수 있는 종류(ORB-234) — 서버 src/brains/types.ts 의 NO_TOOL_CHAT_KINDS 와 같다. */
+/** 도구 없는 대화(관측 진단·오브 꾸미기·명령 틀 제안)에 쓸 수 있는 종류(ORB-234) - 서버 src/brains/types.ts 의 NO_TOOL_CHAT_KINDS 와 같다. */
 const CHAT_KINDS: readonly string[] = ["claude-code", "codex", "orbit", "fake"];
 const NAME_PREFIX: Record<string, string> = { "claude-code": "claude", codex: "codex", orbit: "api" };
 
@@ -41,7 +41,7 @@ const isAuthMode = (v: unknown): v is BrainAuthMode => AUTH_MODES.includes(v as 
 
 // ── 목록·상태 ──
 
-/** GET /api/brains 의 brains. 모양이 깨졌으면 null — "두뇌가 없다"로 단정하지 않는다. */
+/** GET /api/brains 의 brains. 모양이 깨졌으면 null - "두뇌가 없다"로 단정하지 않는다. */
 export function readBrains(raw: unknown): Brain[] | null {
   if (!isRecord(raw) || !Array.isArray(raw.brains)) return null;
   return raw.brains.filter((b): b is Brain => isRecord(b) && typeof b.name === "string" && b.name !== "");
@@ -53,21 +53,21 @@ export const isUnsupported = (b: Brain): boolean => b.unsupported !== undefined 
 /** GET /api/brains 응답에서 고를 수 있는 두뇌. 응답이 깨졌으면 빈 목록. */
 export const pickableBrains = (raw: unknown): Brain[] => (readBrains(raw) ?? []).filter((b) => !isUnsupported(b));
 
-/** 명령 도구를 끌 수 있는 두뇌 — 서버의 되묻기 대화와 같은 조건이다(틀 제안·오브 꾸미기는 ORB-234 부터 canChatWithoutTools). 읽기 전용은 서버가 실행할 때 강제하므로 저장된 값을 보지 않는다. */
+/** 명령 도구를 끌 수 있는 두뇌 - 서버의 되묻기 대화와 같은 조건이다(틀 제안·오브 꾸미기는 ORB-234 부터 canChatWithoutTools). 읽기 전용은 서버가 실행할 때 강제하므로 저장된 값을 보지 않는다. */
 export const canBlockTools = (b: Brain): boolean => !isUnsupported(b) && TOOL_BLOCK_KINDS.includes(b.kind);
 
-/** 오브 꾸미기·명령 틀 제안에 고를 수 있는 두뇌(ORB-234) — 서버가 읽기 전용·도구 없이 돌리고 도구 흔적이면 결과를 버린다. 지원 끝난 종류만 빠진다. */
+/** 오브 꾸미기·명령 틀 제안에 고를 수 있는 두뇌(ORB-234) - 서버가 읽기 전용·도구 없이 돌리고 도구 흔적이면 결과를 버린다. 지원 끝난 종류만 빠진다. */
 export const canChatWithoutTools = (b: Brain): boolean => !isUnsupported(b) && CHAT_KINDS.includes(b.kind);
 
 /** 지금 고른 이름이 목록에 있으면 그대로, 아니면 첫 번째, 없으면 빈 글자(고를 수 없음). 이름을 박아 두지 않는다. */
 export const pickBrain = (current: string, list: Brain[]): string => (list.some((b) => b.name === current) ? current : (list[0]?.name ?? ""));
 
-/** 저장소를 고치는 역할(담당·구현) — 쓰기 가능(workspace-write) 두뇌여야 한다(ORB-312 3). */
+/** 저장소를 고치는 역할(담당·구현) - 쓰기 가능(workspace-write) 두뇌여야 한다(ORB-312 3). */
 export const WRITE_ROLES: readonly string[] = ["lead", "builder"];
 export const AGENT_PICK_BRAIN = "모델을 골라 주세요 - 담당·구현은 쓰기 가능하고 연결 확인을 통과한 모델이 맞아요";
 /**
- * 에이전트 만들기의 두뇌 기본값(ORB-312 3) — 사람이 연결 확인을 통과시킨(pass·warn) 두뇌 중에서, 담당·구현이면 쓰기 가능한 것.
- * 맞는 것이 없으면 빈 글자 — 이름 순 첫 두뇌(읽기만·연결 미확인일 수 있다)로 말없이 잡지 않고 사람이 고르게 한다.
+ * 에이전트 만들기의 두뇌 기본값(ORB-312 3) - 사람이 연결 확인을 통과시킨(pass·warn) 두뇌 중에서, 담당·구현이면 쓰기 가능한 것.
+ * 맞는 것이 없으면 빈 글자 - 이름 순 첫 두뇌(읽기만·연결 미확인일 수 있다)로 말없이 잡지 않고 사람이 고르게 한다.
  */
 export function defaultBrainFor(role: string, list: readonly Brain[]): string {
   const probed = list.filter((b) => b.lastProbe?.status === "pass" || b.lastProbe?.status === "warn");
@@ -75,19 +75,19 @@ export function defaultBrainFor(role: string, list: readonly Brain[]): string {
   return fit[0]?.name ?? "";
 }
 
-/** 에이전트의 두뇌가 쓸 수 있는 목록에 없는가 — 목록을 제대로 읽었을 때만 판단한다(아직 못 읽었거나 깨졌으면 모르니 경고하지 않는다). */
+/** 에이전트의 두뇌가 쓸 수 있는 목록에 없는가 - 목록을 제대로 읽었을 때만 판단한다(아직 못 읽었거나 깨졌으면 모르니 경고하지 않는다). */
 export function brainGone(raw: unknown, name: string): boolean {
   return readBrains(raw) !== null && !pickableBrains(raw).some((b) => b.name === name);
 }
 
 export const UNSUPPORTED_BRAIN = "더 지원하지 않는 종류의 모델이에요 - 모델을 다시 골라 주세요";
-/** 에이전트의 두뇌가 목록에 지원 끝남(unsupported)으로 왔는가(ORB-208) — 목록에 그 이름이 아예 없으면(못 찾음) false. */
+/** 에이전트의 두뇌가 목록에 지원 끝남(unsupported)으로 왔는가(ORB-208) - 목록에 그 이름이 아예 없으면(못 찾음) false. */
 export function brainUnsupported(raw: unknown, name: string): boolean {
   const b = (readBrains(raw) ?? []).find((x) => x.name === name);
   return b !== undefined && isUnsupported(b);
 }
 
-/** 지원 끝난 두뇌로 보일까 — 목록에 unsupported 로 왔거나, 서버가 등록부에 없는 옛 내장 이름이라고 알려 줬을 때(brainRetired, ORB-208). */
+/** 지원 끝난 두뇌로 보일까 - 목록에 unsupported 로 왔거나, 서버가 등록부에 없는 옛 내장 이름이라고 알려 줬을 때(brainRetired, ORB-208). */
 export const brainNotSupported = (raw: unknown, name: string, retired: unknown): boolean => retired === true || brainUnsupported(raw, name);
 
 /** 설명 글. 서버는 설명이 없으면 이름을 채워 주므로, 이름과 같으면 없는 것으로 본다. */
@@ -109,12 +109,12 @@ const AUTH_CHIP: Record<BrainAuthMode, BrainChip> = {
 export function authChip(b: Brain): BrainChip {
   const mode = authModeOf(b);
   if (mode === null) return { sym: "?", text: "로그인 방식 확인 불가", tone: "warn" };
-  // 환경변수 방식은 어떤 변수인지까지 — 「고치기」를 열지 않아도 보이게(ORB-320 13)
+  // 환경변수 방식은 어떤 변수인지까지 - 「고치기」를 열지 않아도 보이게(ORB-320 13)
   const env = mode === "env" ? envNameOf(b) : "";
   return env !== "" ? { ...AUTH_CHIP[mode], text: `${AUTH_CHIP[mode].text} ${env}` } : AUTH_CHIP[mode];
 }
 
-/** true 만 있음, false 만 없음 — 그 밖의 모든 값은 확인 불가다. */
+/** true 만 있음, false 만 없음 - 그 밖의 모든 값은 확인 불가다. */
 export const keyStateOf = (v: unknown): KeyState => (v === true ? "present" : v === false ? "absent" : "unknown");
 
 /** API 키 방식 두뇌의 키 상태. 연결 확인이 값을 주면(null 포함) 목록 값보다 앞선다. 다른 방식이면 null. */
@@ -199,7 +199,7 @@ export function keyEnvFor(kind: BrainKindOption, api: "anthropic" | "openai"): s
   return kind.keyEnv !== null && typeof kind.keyEnv === "object" ? kind.keyEnv[api] : kind.keyEnv;
 }
 
-/** GET /api/brains/kinds. 못 읽었거나 깨졌으면 고를 수 있는 종류 0 — 화면이 목록을 지어내지 않는다. */
+/** GET /api/brains/kinds. 못 읽었거나 깨졌으면 고를 수 있는 종류 0 - 화면이 목록을 지어내지 않는다. */
 export function readBrainKinds(raw: unknown): BrainCatalog {
   const o = isRecord(raw) ? raw : {};
   const v = isRecord(o.vault) ? o.vault : {};
@@ -242,8 +242,8 @@ export function defaultAuthMode(kind: BrainKindOption, vault: VaultState): Brain
 }
 
 /**
- * 고칠 때는 저장된 방식을 그대로 둔다 — 금고가 잠시 안 돼도 저장만으로 방식이 몰래 바뀌지 않게.
- * 새로 만들 때 「API 키로 연결」로 열었으면(prefer "api-key", ORB-272) 키 방식이 골라진 채 — 금고가 되면 금고 키, 안 되면 환경변수 이름.
+ * 고칠 때는 저장된 방식을 그대로 둔다 - 금고가 잠시 안 돼도 저장만으로 방식이 몰래 바뀌지 않게.
+ * 새로 만들 때 「API 키로 연결」로 열었으면(prefer "api-key", ORB-272) 키 방식이 골라진 채 - 금고가 되면 금고 키, 안 되면 환경변수 이름.
  */
 export function initialAuthMode(stored: BrainAuthMode | null, kind: BrainKindOption, vault: VaultState, prefer?: "api-key"): BrainAuthMode | null {
   if (stored !== null && kind.authModes.includes(stored)) return stored;
@@ -304,7 +304,7 @@ export function brainFormProblem(c: BrainFormCheck): string | null {
     if (!c.keyFilled && c.storedMode !== "vault-key") return "API 키를 넣어 주세요";
   }
   if (c.mode === "env") {
-    // 이름을 비울 수 있다 — 기본 이름이 있는 종류는 그것을 쓰고, 없는 종류(개발용 fake)는 넘길 변수가 없다.
+    // 이름을 비울 수 있다 - 기본 이름이 있는 종류는 그것을 쓰고, 없는 종류(개발용 fake)는 넘길 변수가 없다.
     const name = c.env.trim() || c.keyEnv;
     if (name && !ENV_NAME_RE.test(name)) return "환경변수 이름은 영어·숫자·_ 만 써요";
   }
@@ -321,10 +321,10 @@ export function brainFormProblem(c: BrainFormCheck): string | null {
 
 // ── 보낼 본문 ──
 
-/** 두뇌 고르기 칸의 이름표 — 설명 탭(clarifyBrainText)과 같은 '이름 · 종류 · 로그인 · 모델' 한 꼴. 'codex — codex' 처럼 이름을 두 번 쓰지 않는다(ORB-320 2). */
+/** 두뇌 고르기 칸의 이름표 - 설명 탭(clarifyBrainText)과 같은 '이름 · 종류 · 로그인 · 모델' 한 꼴. 'codex - codex' 처럼 이름을 두 번 쓰지 않는다(ORB-320 2). */
 export const brainPickText = (b: Brain): string => [b.name, brainKindText(b), authChip(b).text, b.model ? `모델 ${b.model}` : "기본 모델"].join(" · ");
 
-/** 연결 확인 결과 표지 — 홈 첫 세팅과 두뇌 카드가 같은 말을 한다(ORB-320 1). */
+/** 연결 확인 결과 표지 - 홈 첫 세팅과 두뇌 카드가 같은 말을 한다(ORB-320 1). */
 export const PROBE_STATE: Readonly<Record<BrainProbe["status"], { sym: string; text: string; tone: ToneName }>> = {
   pass: { sym: "✓", text: "연결됨", tone: "ok" },
   warn: { sym: "▲", text: "확인 일부 못 함", tone: "warn" },
@@ -337,7 +337,7 @@ export const PROBE_STATE: Readonly<Record<BrainProbe["status"], { sym: string; t
  */
 export const readOnlyOnRow = (s: ReadOnlyStatus | null | undefined): boolean => s !== undefined && !(s !== null && s.current && s.verdict === "proved");
 
-/** 서버가 보관한 마지막 연결 확인(ORB-272 — 지금 설정과 같을 때만 온다). 모양이 이상하면 null(모름 — '아직 안 함'). */
+/** 서버가 보관한 마지막 연결 확인(ORB-272 - 지금 설정과 같을 때만 온다). 모양이 이상하면 null(모름 - '아직 안 함'). */
 export function savedProbe(b: Brain): { status: BrainProbe["status"]; at: string | null } | null {
   const last: unknown = b.lastProbe;
   if (last === null || typeof last !== "object") return null;
@@ -348,7 +348,7 @@ export function savedProbe(b: Brain): { status: BrainProbe["status"]; at: string
 
 const DISPLAY_ONLY = ["builtin", "keyPresent", "unsupported", "lastProbe", "probeGen", "baseUrlWarning"] as const;
 
-/** 저장된 두뇌에서 화면용 칸을 뗀 프로필 — 이 화면에 없는 칸(cli·envAllow·location·options…)을 다시 보내 잃지 않게 한다. */
+/** 저장된 두뇌에서 화면용 칸을 뗀 프로필 - 이 화면에 없는 칸(cli·envAllow·location·options…)을 다시 보내 잃지 않게 한다. */
 export function storedProfile(b: Brain): Record<string, unknown> {
   const out: Record<string, unknown> = { ...b };
   for (const k of DISPLAY_ONLY) delete out[k];
@@ -427,7 +427,7 @@ export function brainDeleteErrorText(err: unknown): string {
 
 
 /**
- * 키 칸 바로 아래 빨간 글(ORB-273 S047) — 창은 열어 둔 채 다시 넣게 한다. 이유 안의 '—' 와 겹치지 않게 ':' 로 잇고, 키 값이 섞인 이유는 버린다.
+ * 키 칸 바로 아래 빨간 글(ORB-273 S047) - 창은 열어 둔 채 다시 넣게 한다. 이유 안의 '-' 와 겹치지 않게 ':' 로 잇고, 키 값이 섞인 이유는 버린다.
  */
 export function keyRejectText(err: unknown, secret: string): string {
   const why = err instanceof Error ? brainErrorText(err) : "";
@@ -435,9 +435,9 @@ export function keyRejectText(err: unknown, secret: string): string {
   return `모델은 저장했어요. 키는 받지 않았어요${safe ? `: ${why.replace(/[.。]\s*$/, "")}` : ""}. 키를 다시 넣고 「키 저장」을 누르면 키만 보내요.`; // 실제 버튼 이름(ORB-320 5)
 }
 
-/** codex 의 'Windows 샌드박스' 고르기 칸은 Orbit 이 Windows 에서 돌 때만 쓸모 있다(ORB-241). 모르는 OS 면 숨긴다 — 이미 고른 '격리 약함'은 표지로 따로 보인다. */
+/** codex 의 'Windows 샌드박스' 고르기 칸은 Orbit 이 Windows 에서 돌 때만 쓸모 있다(ORB-241). 모르는 OS 면 숨긴다 - 이미 고른 '격리 약함'은 표지로 따로 보인다. */
 export const showWindowsSandbox = (platform: string | undefined): boolean => platform === "win32";
-/** 고르기 칸 선택지 — 영어 원문 대신 무엇이 달라지는지. */
+/** 고르기 칸 선택지 - 영어 원문 대신 무엇이 달라지는지. */
 export const WINDOWS_SANDBOX_OPTIONS: [value: "user" | "unelevated", label: string][] = [
   ["user", "내 Codex 설정 그대로(기본)"],
   ["unelevated", "관리자 설정 없이(격리 약함)"],

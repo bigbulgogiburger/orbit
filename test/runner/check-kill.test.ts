@@ -1,7 +1,7 @@
-// 검사 자식과 프로세스 상자(ORB-48) — Windows 전용. 검사 명령은 작업 개체(brains/winjob.ts)에 들어가 돈다.
+// 검사 자식과 프로세스 상자(ORB-48) - Windows 전용. 검사 명령은 작업 개체(brains/winjob.ts)에 들어가 돈다.
 // ① 정상 종료한 검사가 남긴 백그라운드 자식도 상자째 끝나 임시 책상이 지워진다.
-// ② 검사 중에 Orbit(데몬)이 강제로 죽어도(그 프로세스 하나만 — 트리째가 아니다) 검사 명령과 손주까지 끝난다 — 예전에는 cmd.exe 만 끝나고 나머지가 남았다.
-// 각 시험은 상자를 못 만들게 한 대조(옛 길)에서 자식이 남는 것도 같이 보인다 — 시험이 결함을 실제로 잡는다.
+// ② 검사 중에 Orbit(데몬)이 강제로 죽어도(그 프로세스 하나만 - 트리째가 아니다) 검사 명령과 손주까지 끝난다 - 예전에는 cmd.exe 만 끝나고 나머지가 남았다.
+// 각 시험은 상자를 못 만들게 한 대조(옛 길)에서 자식이 남는 것도 같이 보인다 - 시험이 결함을 실제로 잡는다.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -49,7 +49,7 @@ const pidsIn = (file: string): number[] => {
   return ps;
 };
 
-/** 승인한 시험 저장소 — tap.mjs 는 자식을 남기는 검사 스크립트. */
+/** 승인한 시험 저장소 - tap.mjs 는 자식을 남기는 검사 스크립트. */
 function repoWith(tap: string): { dir: string; home: string } {
   const { dir } = initRepo(projectFiles(tap, policyText({ timeoutSec: 120 })));
   const home = tmp("orbit-home-");
@@ -122,7 +122,7 @@ test("데몬이 강제로 죽으면(그 프로세스만) 검사 명령과 손주
         "",
       ].join("\n"),
     );
-    // 데몬 대역이 죽으면 검사 정리가 돌지 않는다 — 임시 검사 폴더(orbit-check-*)가 이 시험 폴더에 생기게 해서 끝에 같이 지운다.
+    // 데몬 대역이 죽으면 검사 정리가 돌지 않는다 - 임시 검사 폴더(orbit-check-*)가 이 시험 폴더에 생기게 해서 끝에 같이 지운다.
     const own = join(pidDir, "tmp");
     mkdirSync(own);
     const d: ChildProcess = spawn(process.execPath, ["--import", "tsx", stand, checkUrl, s.dir, s.home, boxed ? "" : join(s.home, "no-such-powershell.exe")], {
@@ -137,7 +137,7 @@ test("데몬이 강제로 죽으면(그 프로세스만) 검사 명령과 손주
     assert.ok(await until(() => existsSync(kids) && readFileSync(kids, "utf8").trim().split(" ").length === 3, 90_000), "검사 명령이 시작되지 않았다");
     const ps = pidsIn(kids);
     assert.ok(ps.every(alive), "시험 전제: 검사 명령·자식·손주가 살아 있다");
-    process.kill(d.pid); // 데몬 강제 종료 — 그 프로세스 하나만(orbit down 의 강제 종료 길과 같다)
+    process.kill(d.pid); // 데몬 강제 종료 - 그 프로세스 하나만(orbit down 의 강제 종료 길과 같다)
     if (boxed) assert.ok(await until(() => ps.every((p) => !alive(p)), 15_000), `데몬이 죽었는데 검사 프로세스가 남았다: ${ps.filter(alive).join(",")}`);
     else {
       await later(3000);
@@ -165,7 +165,7 @@ function helperPids(): number[] {
 test("검사 도중 상자를 쥔 보조가 죽으면(명령은 종료 코드 0 으로 끊긴다) 그 검사는 통과가 아니다 - 끝까지 돌았다면 실패했을 typecheck", { skip }, async () => {
   const pidDir = tmp("orbit-kill-");
   const mark = join(pidDir, "up.txt");
-  // typecheck: 보고 없이 종료 코드만 보는 명령 — 15초 뒤 종료 코드 2(실패)로 끝날 것을 도중에 끊는다. test: TAP 통과.
+  // typecheck: 보고 없이 종료 코드만 보는 명령 - 15초 뒤 종료 코드 2(실패)로 끝날 것을 도중에 끊는다. test: TAP 통과.
   const files = projectFiles(`console.log(${JSON.stringify(tapText({ pass: 1 }))});\n`, policyText({ timeoutSec: 120, commands: [{ name: "typecheck", run: "node slow.mjs", report: "none" }, { name: "test", run: "node tap.mjs", report: "tap" }] }), {
     "slow.mjs": `import { writeFileSync } from "node:fs";\nwriteFileSync(${JSON.stringify(mark)}, "1");\nsetTimeout(() => process.exit(2), 15000);\n`,
   });

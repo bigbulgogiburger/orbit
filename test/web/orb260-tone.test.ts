@@ -1,4 +1,4 @@
-// ORB-260 — 화면에 닿는 서버 문구는 해요체, 'CODE:' 접두는 보조 표지로, 막힘 코드는 다음 길, 조사는 받침에 맞게.
+// ORB-260 - 화면에 닿는 서버 문구는 해요체, 'CODE:' 접두는 보조 표지로, 막힘 코드는 다음 길, 조사는 받침에 맞게.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -44,7 +44,7 @@ function callSpans(s: string): string[] {
 }
 const LITERAL = /"((?:[^"\\\n]|\\.)*)"|`((?:[^`\\]|\\.)*)`/g;
 /**
- * 문장 끝 '-다' — 과거(…았다·었다·했다·됐다), 현재(…ㄴ다·는다), 합쇼체(…니다), 지정사(…이다·…다), 없다·있다·않다.
+ * 문장 끝 '-다' - 과거(…았다·었다·했다·됐다), 현재(…ㄴ다·는다), 합쇼체(…니다), 지정사(…이다·…다), 없다·있다·않다.
  * 사전형 이음('읽다 시간이'·'합치다 충돌')과 '보다·마다' 는 문장 끝이 아니라 치지 않는다.
  */
 function plainEnding(text: string): string | null {
@@ -54,7 +54,7 @@ function plainEnding(text: string): string | null {
     const prev = w.charCodeAt(w.length - 2) - 0xac00;
     const final = prev >= 0 && prev <= 11171 ? prev % 28 : -1;
     if (final === 20 || final === 4 || /(니다|이다|없다|있다|않다|는다)$/.test(w)) return w;
-    // 받침 없는 낱말 + 다(코드다·모양이다 줄임) — 뒤에 띄고 한글이 이어지면 '-다가' 이음이라 문장 끝이 아니다
+    // 받침 없는 낱말 + 다(코드다·모양이다 줄임) - 뒤에 띄고 한글이 이어지면 '-다가' 이음이라 문장 끝이 아니다
     if (!/^ [가-힣]/.test(text.slice(m.index! + w.length))) return w;
   }
   return null;

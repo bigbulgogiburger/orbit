@@ -1,4 +1,4 @@
-// run 종류 skill-summary(ORB-30) — 1단계 표(옛 CHECK)만 있는 DB 도 2단계가 표를 새로 만들어 옮기고, 옛 run 은 그대로 남는다.
+// run 종류 skill-summary(ORB-30) - 1단계 표(옛 CHECK)만 있는 DB 도 2단계가 표를 새로 만들어 옮기고, 옛 run 은 그대로 남는다.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { makeApp } from "../../src/core/app.ts";

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
-// 측정용 모의 SSH 서버 — Orbit 모니터링(SSH 소스)의 "서버" 대역. 진짜 셸은 없다: 정해진 읽기 명령만 흉내 낸다.
+// 측정용 모의 SSH 서버 - Orbit 모니터링(SSH 소스)의 "서버" 대역. 진짜 셸은 없다: 정해진 읽기 명령만 흉내 낸다.
 //
 // 쓰는 법
 //   node bin/mock-sshd.mjs up [--port N]   뒤에서 띄운다(PID: runtime/mock-sshd.pid, 기록: logs/mock-sshd.log)
 //   node bin/mock-sshd.mjs down               내린다(PID 파일의 프로세스만 끈다)
 //   node bin/mock-sshd.mjs status             떠 있는지·포트·지문
-//   node bin/mock-sshd.mjs fingerprint        서버 지문(SHA256:…) 한 줄 — Orbit 지문 확인 칸과 대조용
+//   node bin/mock-sshd.mjs fingerprint        서버 지문(SHA256:…) 한 줄 - Orbit 지문 확인 칸과 대조용
 //   node bin/mock-sshd.mjs run [--port N]  앞에서 돈다(디버깅용, Ctrl+C 로 끝)
 //
 // 접속 정보(Orbit 소스 추가 양식에 넣는 값)
@@ -13,11 +13,11 @@
 //   로그: 파일(tail) /var/log/shop-api/app.log  또는  journalctl 서비스 shop-api (root/journal/shop-api.log)
 //   손으로 시험: ssh -F none -p <ports.ssh> -i sshd/client_ed25519 -o UserKnownHostsFile=NUL bench@127.0.0.1 uptime
 //
-// 열쇠(측정 전용 시험 열쇠 — 새로 만들지 않는다)
+// 열쇠(측정 전용 시험 열쇠 - 새로 만들지 않는다)
 //   호스트 열쇠 sshd/host_ed25519 · 받아 주는 클라이언트 공개 열쇠 sshd/client_ed25519.pub
 //   비밀번호·키보드 입력 인증은 받지 않는다. 사용자 이름은 bench 만.
 //
-// 흉내 내는 명령(Orbit src/observe/commands.ts readWords 가 보내는 꼴 — 낱말마다 작은따옴표. 'sudo' '-n' 앞머리도 받는다)
+// 흉내 내는 명령(Orbit src/observe/commands.ts readWords 가 보내는 꼴 - 낱말마다 작은따옴표. 'sudo' '-n' 앞머리도 받는다)
 //   tail -n N -- /절대/경로            → sshd/root/<경로> 의 마지막 N줄 (없으면 tail 오류, 종료 1)
 //   journalctl --no-pager --output=json --all --utc -u <서비스> --since "<YYYY-MM-DD HH:MM:SS[.mmm]> UTC"
 //                                      → root/journal/<서비스>.log 의 "ISO시각 메시지" 줄을 journald JSON 줄로(__REALTIME_TIMESTAMP 마이크로초·MESSAGE 등), --since 이후만
@@ -45,7 +45,7 @@ const HOST = "127.0.0.1";
 
 const [cmd = "status", ...rest] = process.argv.slice(2);
 const portArg = rest.indexOf("--port");
-// PID 파일은 "<pid> <port>" — --port 를 안 주면 down·status 는 PID 파일의 포트를 쓴다.
+// PID 파일은 "<pid> <port>" - --port 를 안 주면 down·status 는 PID 파일의 포트를 쓴다.
 const savedPort = (() => { try { return Number(readFileSync(PID_FILE, "utf8").trim().split(/\s+/)[1]) || null; } catch { return null; } })();
 const PORT = portArg >= 0 ? Number(rest[portArg + 1]) : (cmd !== "up" && cmd !== "run" && savedPort) || ports.ssh;
 if (PORT !== ports.ssh) { console.error("모의 SSH 포트는 bench.config.json의 ports.ssh와 같아야 합니다."); process.exit(2); }
@@ -55,13 +55,13 @@ const hostPub = () => readFileSync(`${SSHD}/host_ed25519.pub`, "utf8").trim().sp
 const fingerprint = () => `SHA256:${createHash("sha256").update(Buffer.from(hostPub()[1], "base64")).digest("base64").replace(/=+$/, "")}`;
 const readPid = () => { try { return Number(readFileSync(PID_FILE, "utf8").trim().split(/\s+/)[0]) || null; } catch { return null; } };
 const alive = (pid) => { if (!pid) return false; try { process.kill(pid, 0); return true; } catch { return false; } };
-/** PID 파일이 낡아 다른 프로그램이 그 번호를 받았을 수 있다 — 그 PID 가 127.0.0.1:<포트> 를 듣고 있을 때만 우리 서버로 본다. */
+/** PID 파일이 낡아 다른 프로그램이 그 번호를 받았을 수 있다 - 그 PID 가 127.0.0.1:<포트> 를 듣고 있을 때만 우리 서버로 본다. */
 function ownsPort(pid, port) {
   if (!alive(pid)) return false;
   const r = spawnSync("netstat", ["-ano", "-p", "TCP"], { encoding: "utf8", windowsHide: true });
   return String(r.stdout ?? "").split(/\r?\n/).some((l) => { const c = l.trim().split(/\s+/); return c[1] === `${HOST}:${port}` && c[3] === "LISTENING" && Number(c[4]) === pid; });
 }
-/** PID 파일이 없어져도 찾는다 — 127.0.0.1:<포트> 를 듣는 PID 중 명령줄에 mock-sshd.mjs run 이 든 것만(다른 프로그램은 절대 안 건드림). */
+/** PID 파일이 없어져도 찾는다 - 127.0.0.1:<포트> 를 듣는 PID 중 명령줄에 mock-sshd.mjs run 이 든 것만(다른 프로그램은 절대 안 건드림). */
 function serverPid(port) {
   const r = spawnSync("netstat", ["-ano", "-p", "TCP"], { encoding: "utf8", windowsHide: true });
   const line = String(r.stdout ?? "").split(/\r?\n/).map((l) => l.trim().split(/\s+/)).find((c) => c[1] === `${HOST}:${port}` && c[3] === "LISTENING");
@@ -119,7 +119,7 @@ const allowed = utils.parseKey(readFileSync(`${SSHD}/client_ed25519.pub`));
 if (allowed instanceof Error) throw allowed;
 const allowedPub = allowed.getPublicSSH();
 
-/** 낱말 풀기 — '…' 이어 붙이기('"'"' 꼴 포함)와 "…"(특수 문자 없을 때), 맨 낱말(안전한 글자만). 그 밖은 null(=거절). 아무것도 실행하지 않는다. */
+/** 낱말 풀기 - '…' 이어 붙이기('"'"' 꼴 포함)와 "…"(특수 문자 없을 때), 맨 낱말(안전한 글자만). 그 밖은 null(=거절). 아무것도 실행하지 않는다. */
 function parseWords(line) {
   const words = [];
   let i = 0;
@@ -157,7 +157,7 @@ function metrics() {
 }
 const START = Date.parse("2026-11-01T00:00:00Z");
 function procStat() {
-  // 누적 카운터 — 시간에 따라 늘고, 1초 사이의 차이가 metrics.json 의 cpu % 가 되게.
+  // 누적 카운터 - 시간에 따라 늘고, 1초 사이의 차이가 metrics.json 의 cpu % 가 되게.
   const p = Math.min(100, Math.max(0, metrics().cpu)) / 100;
   const jiffies = Math.floor((Date.now() - START) / 10) * 4; // 4 CPU · 100Hz
   const user = Math.floor(jiffies * p * 0.8), system = Math.floor(jiffies * p * 0.2), idle = jiffies - user - system;
@@ -214,7 +214,7 @@ function answer(words0) {
     for (const [index, line] of lines.entries()) {
       const s = stamped(line);
       if (!s || s.ms < since) continue;
-      // 마이크로초 꼬리는 파일 안 줄 번호로 — 같은 줄은 읽을 때마다 같은 시각이어야 Orbit 이 겹친 줄을 거른다.
+      // 마이크로초 꼬리는 파일 안 줄 번호로 - 같은 줄은 읽을 때마다 같은 시각이어야 Orbit 이 겹친 줄을 거른다.
       const micro = String(BigInt(s.ms) * 1000n + BigInt(index % 1000));
       const level = /\b(?:ERROR|FATAL)\b/.test(s.rest) ? "3" : /\bWARN(?:ING)?\b/.test(s.rest) ? "4" : "6";
       out.push(JSON.stringify({ __CURSOR: `s=bench;i=${micro}`, __REALTIME_TIMESTAMP: micro, __MONOTONIC_TIMESTAMP: String((s.ms - START) * 1000), _BOOT_ID: "0b1e5c0ffee000000000000000000001", PRIORITY: level, _SYSTEMD_UNIT: `${svc.replace(/\.service$/, "")}.service`, SYSLOG_IDENTIFIER: svc.replace(/\.service$/, ""), _PID: "955", _HOSTNAME: "bench-shop-01", MESSAGE: s.rest }));

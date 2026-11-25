@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 여정 완주의 바깥 확인 — node bin/check-journey.mjs <J1…J6> <홈>
+// 여정 완주의 바깥 확인 - node bin/check-journey.mjs <J1…J6> <홈>
 // 화면이 아니라 제품 상태(CLI 읽기 전용 출력·git·모의 서버 기록)로 "정말 끝났는가"를 본다. 감사자만 쓴다(측정자는 쓰지 않는다).
 import { BIN } from "./lib.mjs";
 import { execFileSync, spawnSync } from "node:child_process";

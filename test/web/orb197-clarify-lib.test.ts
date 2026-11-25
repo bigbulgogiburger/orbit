@@ -1,4 +1,4 @@
-// ORB-197 화면의 되묻기 대화 판정(ui/src/lib/clarify.ts) — 순수 함수. 초안은 정해진 칸만 양식에 넣고, 지침 저장 오류는 code 로 가른다.
+// ORB-197 화면의 되묻기 대화 판정(ui/src/lib/clarify.ts) - 순수 함수. 초안은 정해진 칸만 양식에 넣고, 지침 저장 오류는 code 로 가른다.
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as c from "../../ui/src/lib/clarify.ts";

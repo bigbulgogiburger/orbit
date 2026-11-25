@@ -1,4 +1,4 @@
-// 결정 카드 화면(card.ts) — 실제 임시 git 저장소에서 검사 영수증·AI 리뷰로 카드를 만들어 본다.
+// 결정 카드 화면(card.ts) - 실제 임시 git 저장소에서 검사 영수증·AI 리뷰로 카드를 만들어 본다.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -28,7 +28,7 @@ async function assess(s: Scn, agent?: string): Promise<Extract<Assessment, { ok:
 const fresh = { fresh: true } as const;
 const progress = (state: Parameters<typeof renderCard>[1]["state"] = "OPEN") => ({ version: 1, state, fresh, answer: null, applied: null, expiredReason: null });
 
-test("정상 카드: 검사 통과 + AI 지적 없음 — 빈틈 없음이면 approve 가능, 단 AI 지적 없음이 근거가 아니라고 적는다", async () => {
+test("정상 카드: 검사 통과 + AI 지적 없음 - 빈틈 없음이면 approve 가능, 단 AI 지적 없음이 근거가 아니라고 적는다", async () => {
   const s = await cardScenario({ check: "pass", review: "clean" });
   const { view, cardId } = (await assess(s));
   assert.match(cardId, /^card-[0-9a-f]{12}$/);
@@ -131,8 +131,8 @@ test("화면 해시: 같은 증거면 같고, amend 로 커밋만 바뀌어도 �
   assert.equal(a3.view.tree, a1.view.tree);
   assert.equal(a3.hash, a1.hash, "amend 가 카드 해시를 바꿨다");
 
-  // 새 커밋: tree 가 바뀌어 해시가 달라진다. 검사는 머지 게이트와 같은 출처(이 변경의 영수증)만 보므로 새 tree 는 '미실행'(ORB-290 S35 — 게이트와 엇갈리지 않게),
-  // AI 리뷰도 이 변경의 것만 — 앞 변경 리뷰를 '오래됨'으로 빌려 보이지 않고 게이트처럼 '미실행'(ORB-301).
+  // 새 커밋: tree 가 바뀌어 해시가 달라진다. 검사는 머지 게이트와 같은 출처(이 변경의 영수증)만 보므로 새 tree 는 '미실행'(ORB-290 S35 - 게이트와 엇갈리지 않게),
+  // AI 리뷰도 이 변경의 것만 - 앞 변경 리뷰를 '오래됨'으로 빌려 보이지 않고 게이트처럼 '미실행'(ORB-301).
   const newHead = commit(s.dir, { "more.txt": "more\n" }, "more");
   const a4 = (await assess({ ...s, head: newHead }));
   assert.notEqual(a4.hash, a1.hash);
@@ -155,7 +155,7 @@ test("호스트 중립: 카드·상태기계 코드(card.ts·decisions.ts)에 �
   // 'orbit check run' 은 우리 명령 이름이라 호스트 말이 아니다.
   const host = /GitHub|GitLab|\bPR\b|\bMR\b|pull request|merge request|(?<!orbit )check run|reaction|webhook/i;
   for (const f of ["src/runner/card.ts", "src/runner/decisions.ts", "src/cli/card.ts"]) {
-    // 주석도 지우지 않고 파일 전문을 본다 — 주석에 호스트 단어가 있어도 규칙 위반이다.
+    // 주석도 지우지 않고 파일 전문을 본다 - 주석에 호스트 단어가 있어도 규칙 위반이다.
     const text = readFileSync(new URL(`../../${f}`, import.meta.url), "utf8");
     assert.equal(host.test(text), false, `${f} 에 호스트 단어가 있다: ${host.exec(text)?.[0]}`);
   }
@@ -170,7 +170,7 @@ test("AI 가 쓴 지적 글의 C1 제어 문자(0x80–0x9f, 8비트 CSI·NEL)�
   assert.equal(/[\u0080-\u009f]/.test(renderCard(a.view, progress())), false, "화면 글에 C1 제어 문자가 있다");
 });
 
-test("앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못한다 — 카드도 머지 게이트처럼 맞는 리뷰 전부를 센다", async () => {
+test("앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못한다 - 카드도 머지 게이트처럼 맞는 리뷰 전부를 센다", async () => {
   const s = await cardScenario({ check: "pass", review: "none" });
   const answers = join(tmp("orbit-ans-"), "answers.json");
   writeFileSync(answers, JSON.stringify([{ required: true, text: "막아야 하는 문제" }]));
@@ -189,7 +189,7 @@ test("앞선 열린 필수 지적을 나중의 깨끗한 리뷰가 가리지 못
   assert.match(renderCard(a.view, progress()), /\[필수\] 막아야 하는 문제/);
 });
 
-test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게이트처럼 겹쳐 본다 — 처리했는데 카드가 '열린 필수 지적 · 거절 추천'으로 남지 않는다. 신원 확인 안 된 처리·읽지 못한 처리 기록은 처리로 치지 않는다", async () => {
+test("reject: 사람이 처리한 필수 지적(고쳤음·수용)을 머지 게이트처럼 겹쳐 본다 - 처리했는데 카드가 '열린 필수 지적 · 거절 추천'으로 남지 않는다. 신원 확인 안 된 처리·읽지 못한 처리 기록은 처리로 치지 않는다", async () => {
   const resolve = async (s: Scn, identityVerified: boolean) => {
     const read = (await readContext({ repoDir: s.dir, home: s.home, base: s.base, head: s.head }));
     assert.ok(read.ok);

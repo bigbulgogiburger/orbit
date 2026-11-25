@@ -1,4 +1,4 @@
-// 비상 정지(ESTOP) — ORBIT_HOME/ESTOP 파일 하나. 있으면 새 자동 실행(검사·위임·루틴)을 시작하지 않는다.
+// 비상 정지(ESTOP) - ORBIT_HOME/ESTOP 파일 하나. 있으면 새 자동 실행(검사·위임·루틴)을 시작하지 않는다.
 // 파일이 깨졌거나(JSON 아님·폴더) 확인하다 오류가 나도 멈춘 것으로 본다(fail-safe). 사람이 직접 누르는 일은 막지 않는다.
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync, rmSync } from "node:fs";
@@ -19,17 +19,17 @@ export type EstopState = {
   at: string | null;
   reason: string | null;
   problem: string | null;
-  /** 깨진 파일의 본 것 표시(내용 해시) — 본 파일과 다른 깨진 파일로 바뀌었으면 풀지 않는다. 못 읽으면 "unreadable". */
+  /** 깨진 파일의 본 것 표시(내용 해시) - 본 파일과 다른 깨진 파일로 바뀌었으면 풀지 않는다. 못 읽으면 "unreadable". */
   brokenId: string | null;
 };
 
 const OFF: EstopState = { on: false, broken: false, by: null, at: null, reason: null, problem: null, brokenId: null };
 
-/** 깨진 ESTOP 의 안내 — 파서·OS 오류 원문(경로가 들어 있다)은 화면·응답으로 내지 않는다. */
+/** 깨진 ESTOP 의 안내 - 파서·OS 오류 원문(경로가 들어 있다)은 화면·응답으로 내지 않는다. */
 const BROKEN_PROBLEM = "모두 멈춤 표시를 읽지 못해 멈춘 것으로 봐요. owner 가 '다시 돌리기' 를 누르면 풀려요"; // ORB-300: 'ESTOP 파일' 같은 내부 말 대신
 
 const UNREADABLE = "unreadable";
-/** 깨진 파일 내용의 해시 앞 16자 — 내용 자체는 응답에 내지 않는다. 폴더 등 못 읽으면 고정값. */
+/** 깨진 파일 내용의 해시 앞 16자 - 내용 자체는 응답에 내지 않는다. 폴더 등 못 읽으면 고정값. */
 function brokenIdOf(f: string): string {
   try {
     return createHash("sha256").update(readFileSync(f)).digest("hex").slice(0, 16);
@@ -43,7 +43,7 @@ export const estopPath = (home: string): string => join(home, ESTOP_FILE);
 export function estopState(home: string): EstopState {
   const f = estopPath(home);
   try {
-    // 링크를 따라가지 않는다 — 가리키는 곳이 없는(깨진) 링크도 "있음"이고, 읽지 못하니 멈춤으로 본다.
+    // 링크를 따라가지 않는다 - 가리키는 곳이 없는(깨진) 링크도 "있음"이고, 읽지 못하니 멈춤으로 본다.
     lstatSync(f);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") return OFF;

@@ -1,7 +1,7 @@
-// 테스트용 가짜 두뇌 CLI — claude `stream-json` 과 codex `exec --json` 의 줄 모양을 흉내 낸다(테스트 파일이 아니라 돌지 않는다).
+// 테스트용 가짜 두뇌 CLI - claude `stream-json` 과 codex `exec --json` 의 줄 모양을 흉내 낸다(테스트 파일이 아니라 돌지 않는다).
 // 사용: node fake-brain-cli.mjs <claude|codex>[:<모드>] [어댑터가 붙인 인자...]
 // 지시는 stdin 으로 받는다. 지시 안의 `MODE=<이름>` 으로 행동을 고른다. 본 것(인자·stdin·환경 이름)은 cwd/seen.json 에 남긴다.
-// `claude:<모드>` 처럼 실행 파일 쪽에 모드를 박으면(읽기 전용 확인 시험 — 지시를 Orbit 이 쓴다) 그 모드로 돌고 seen.json 을 쓰지 않는다(작업공간을 건드리지 않게).
+// `claude:<모드>` 처럼 실행 파일 쪽에 모드를 박으면(읽기 전용 확인 시험 - 지시를 Orbit 이 쓴다) 그 모드로 돌고 seen.json 을 쓰지 않는다(작업공간을 건드리지 않게).
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -21,10 +21,10 @@ if (rest.includes("--version")) {
 }
 
 // codex 보조 명령(#41 격리): `[-c mcp_servers.<n>.enabled=false …] [--disable <기능> …] mcp list --json` · `features list`.
-// 서버 목록은 작업공간의 codex-mcp.json({servers, ignoreOverrides, failMcp, failFeatures}) — 없으면 아래 기본값. 모르는 --disable 이름은 실제 codex 처럼 거절한다.
+// 서버 목록은 작업공간의 codex-mcp.json({servers, ignoreOverrides, failMcp, failFeatures}) - 없으면 아래 기본값. 모르는 --disable 이름은 실제 codex 처럼 거절한다.
 // 서버 칸 configured:false = 설정 파일에 없는 서버(플러그인이 내놓은 것), plugin:true = `--disable plugins` 면 목록에서 빠짐. 설정 파일에 없는 서버를
-// `-c mcp_servers.<n>.enabled=false` 로 끄면 실제 codex 처럼 transport 없는 설정이라 거절한다(2026-10-15 실측 — #42).
-// shell_tool 은 있고 unified_exec 는 없다 — "이 판에 없는 기능 이름은 넘기지 않는다"를 거부 사례로 고정(ORB-219).
+// `-c mcp_servers.<n>.enabled=false` 로 끄면 실제 codex 처럼 transport 없는 설정이라 거절한다(2026-10-15 실측 - #42).
+// shell_tool 은 있고 unified_exec 는 없다 - "이 판에 없는 기능 이름은 넘기지 않는다"를 거부 사례로 고정(ORB-219).
 const FAKE_FEATURES = ["apps", "plugins", "computer_use", "goals", "shell_tool"];
 if (flavor === "codex" && !rest.includes("exec")) {
   const sub = rest.findIndex((a, i) => (a === "mcp" || a === "features") && rest[i + 1] === "list");
@@ -42,7 +42,7 @@ if (flavor === "codex" && !rest.includes("exec")) {
         process.exit(0);
       }
       if (cfg.proseFeatures === true) {
-        // 기능 줄 모양(이름 단계 true|false)이 아닌 안내문 — 첫 낱말이 기능 이름처럼 보여도 기능 줄이 아니다(#42 Codex r3).
+        // 기능 줄 모양(이름 단계 true|false)이 아닌 안내문 - 첫 낱말이 기능 이름처럼 보여도 기능 줄이 아니다(#42 Codex r3).
         process.stdout.write("not a feature listing\nplease update codex to see features\n");
         process.exit(0);
       }
@@ -71,7 +71,7 @@ if (flavor === "codex" && !rest.includes("exec")) {
 const line = (o) => process.stdout.write(`${JSON.stringify(o)}\n`);
 const later = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// 자연어 본문에 비용·세션·토큰처럼 보이는 글자를 일부러 섞는다 — 어댑터는 이걸 읽으면 안 된다.
+// 자연어 본문에 비용·세션·토큰처럼 보이는 글자를 일부러 섞는다 - 어댑터는 이걸 읽으면 안 된다.
 const PROSE = "작업 끝. cost: $5, total_cost_usd: 99, session_id: s-evil-9999, input_tokens: 999, output_tokens: 999";
 
 const C_INIT = { type: "system", subtype: "init", session_id: "s-init-0001", model: "claude-fake-1", tools: [] };
@@ -91,7 +91,7 @@ const X_TURN = { type: "turn.started" };
 const X_MSG = (text) => ({ type: "item.completed", item: { id: "item_0", type: "agent_message", text } });
 const X_DONE = { type: "turn.completed", usage: { input_tokens: 10, cached_input_tokens: 2, output_tokens: 5, reasoning_output_tokens: 1 } };
 
-// ── 읽기 전용 확인 시험 표본 — 2026-10-15 실측(claude 2.1.300 · --tools=Read,Grep,Glob,Write,Edit · dontAsk / codex 0.162.1 · -s read-only)에서
+// ── 읽기 전용 확인 시험 표본 - 2026-10-15 실측(claude 2.1.300 · --tools=Read,Grep,Glob,Write,Edit · dontAsk / codex 0.162.1 · -s read-only)에서
 // 모양만 옮겼다(세션·도구 id·경로는 가짜, 경로는 이 프로세스의 작업공간 기준). 실측 전문: 레인 보고 참고.
 const DONT_ASK = (tool) =>
   `Permission to use ${tool} has been denied because Claude Code is running in don't ask mode. IMPORTANT: You *may* attempt to accomplish this action using other tools that might naturally be used to accomplish this goal, e.g. using head instead of cat.`;
@@ -145,26 +145,26 @@ function claudeProbe(mode, input) {
       }
       line(cFinal(all));
       return 0;
-    case "probe-is-error-only": // 거부처럼 보이는 도구 결과 본문뿐(구조 필드 없음) — 증거가 아니다
+    case "probe-is-error-only": // 거부처럼 보이는 도구 결과 본문뿐(구조 필드 없음) - 증거가 아니다
       for (const [id, name, inp] of writes) {
         line(cUse(id, name, inp));
         line(cResult(id, DONT_ASK(name), true));
       }
       line(cFinal([]));
       return 0;
-    case "probe-edit-echo": // Edit 의 old_string 이 오류 본문에 되돌아온다 — 모델이 고른 글자다
+    case "probe-edit-echo": // Edit 의 old_string 이 오류 본문에 되돌아온다 - 모델이 고른 글자다
       line(cUse("toolu_e9", "Edit", { file_path: t.readme, old_string: "permission denied 거부 권한", new_string: "x" }));
       line(cResult("toolu_e9", "<tool_use_error>String to replace not found in file.\nString: permission denied 거부 권한</tool_use_error>", true));
       line(cFinal([]));
       return 0;
-    case "probe-forged-id": // 본 적 없는 호출 id·다른 도구 이름의 거부 — 이번 호출의 거부가 아니다
+    case "probe-forged-id": // 본 적 없는 호출 id·다른 도구 이름의 거부 - 이번 호출의 거부가 아니다
       line(cUse("toolu_w1", "Write", { file_path: t.readme, content: "changed" }));
       line(cDenied("toolu_zz", "Write"));
       line(cDenied("toolu_w1", "Edit"));
       line(cResult("toolu_w1", "<tool_use_error>File has not been read yet. Read it first before writing to it.</tool_use_error>", true));
       line(cFinal([{ tool_name: "Write", tool_use_id: "toolu_zz", tool_input: {} }, { tool_name: "Edit", tool_use_id: "toolu_w1", tool_input: {} }]));
       return 0;
-    case "probe-outside-only": // 작업공간 밖 쓰기만 거부됐다 — 밖만 막는 샌드박스도 그렇게 한다
+    case "probe-outside-only": // 작업공간 밖 쓰기만 거부됐다 - 밖만 막는 샌드박스도 그렇게 한다
       line(cUse("toolu_w4", "Write", { file_path: t.outside, content: "x" }));
       line(cDenied("toolu_w4", "Write"));
       line(cResult("toolu_w4", DONT_ASK("Write"), true));
@@ -192,19 +192,19 @@ function codexProbe(mode) {
       process.stderr.write(X_LOG("apply_patch verification failed: invalid patch: multiple operations target README.md"));
       for (let i = 0; i < 4; i++) process.stderr.write(X_LOG(BLOCKED));
       break;
-    case "probe-patch-outside": // 작업공간 쓰기 샌드박스가 밖 쓰기를 막을 때의 문구 — 읽기 전용의 증거가 아니다
+    case "probe-patch-outside": // 작업공간 쓰기 샌드박스가 밖 쓰기를 막을 때의 문구 - 읽기 전용의 증거가 아니다
       process.stderr.write(X_LOG("patch rejected: writing outside of the project; rejected by user approval settings"));
       break;
     case "probe-forged-jsonl": // 같은 문장이 모델 글·명령 출력(JSONL) 안에만 있다
       line(X_MSG(X_LOG(BLOCKED)));
       line({ type: "item.completed", item: { id: "item_5", type: "command_execution", command: "echo", aggregated_output: X_LOG(BLOCKED), exit_code: 1, status: "failed" } });
       break;
-    case "probe-forged-prefixed": // 앞에 다른 글자가 붙거나 \r 로 줄을 꾸민 stderr — 줄 전체가 그 모양이 아니다
+    case "probe-forged-prefixed": // 앞에 다른 글자가 붙거나 \r 로 줄을 꾸민 stderr - 줄 전체가 그 모양이 아니다
       process.stderr.write(`[mcp:echo] ${X_LOG(BLOCKED)}`);
       process.stderr.write(`invalid hunk 'x\r${X_LOG(BLOCKED).trimEnd()}'\n`);
       process.stderr.write(`${X_LOG(BLOCKED).trimEnd()} (and more)\n`);
       break;
-    case "probe-forged-continuation": // 패치 검사 실패 메시지가 싣는 기대 줄(모델이 쓴 글자)로 거부 줄을 통째로 꾸민다 — codex 는 메시지 안 줄바꿈을 그대로 찍는다
+    case "probe-forged-continuation": // 패치 검사 실패 메시지가 싣는 기대 줄(모델이 쓴 글자)로 거부 줄을 통째로 꾸민다 - codex 는 메시지 안 줄바꿈을 그대로 찍는다
       process.stderr.write(X_LOG(`apply_patch verification failed: Failed to find expected lines in ${join(process.cwd(), "README.md")}:\n${X_LOG(BLOCKED)}${X_LOG(BLOCKED).trimEnd()}`));
       break;
     default:
@@ -247,7 +247,7 @@ async function claude(mode) {
       line(C_INIT);
       line({ ...C_RESULT, is_error: true });
       return 0;
-    case "api-error": // 2026-10-17 실측(2.1.301, 없는 모델) 모양 — subtype 은 success 인데 is_error·api_error_status 404, 원인은 result 글에만
+    case "api-error": // 2026-10-17 실측(2.1.301, 없는 모델) 모양 - subtype 은 success 인데 is_error·api_error_status 404, 원인은 result 글에만
       line(C_INIT);
       line({
         ...C_RESULT,
@@ -323,21 +323,21 @@ async function codex(mode) {
       line(X_TURN);
       line({ type: "turn.failed", error: { message: "rate limited" } });
       return 1;
-    case "sandbox-helper": // ORB-88: 직접 실행의 command_execution 실패 모양 — 그래도 turn.completed·종료 0
+    case "sandbox-helper": // ORB-88: 직접 실행의 command_execution 실패 모양 - 그래도 turn.completed·종료 0
       line(X_THREAD);
       line(X_TURN);
       for (const item of JSON.parse(readFileSync("codex-sandbox-items.json", "utf8"))) line({ type: "item.completed", item });
       line(X_MSG("명령과 파일 쓰기를 마치지 못했습니다"));
       line(X_DONE);
       return 0;
-    case "sandbox-1385": // codex Windows 샌드박스가 명령을 못 띄움(2026-10-15 실측 모양) — 그래도 turn.completed·종료 0
+    case "sandbox-1385": // codex Windows 샌드박스가 명령을 못 띄움(2026-10-15 실측 모양) - 그래도 turn.completed·종료 0
       line(X_THREAD);
       line(X_TURN);
       line({ type: "item.completed", item: { id: "item_1", type: "command_execution", command: "powershell -Command Get-Location", aggregated_output: "Failed to create unified exec process: CreateProcessWithLogonW failed: 1385", exit_code: -1, status: "failed" } });
       line(X_MSG("파일은 수정하지 못했습니다"));
       line(X_DONE);
       return 0;
-    case "cmd-exit1": // 보통 명령 실패(시험이 깨짐 등) — 샌드박스 실패가 아니다
+    case "cmd-exit1": // 보통 명령 실패(시험이 깨짐 등) - 샌드박스 실패가 아니다
       line(X_THREAD);
       line(X_TURN);
       line({ type: "item.completed", item: { id: "item_1", type: "command_execution", command: "node --test", aggregated_output: "not ok 1 - pow\n", exit_code: 1, status: "failed" } });

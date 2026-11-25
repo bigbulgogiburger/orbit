@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 시범 저장소 만들기 — node bin/make-repo.mjs <폴더> [이름=shop-api]
+// 시범 저장소 만들기 - node bin/make-repo.mjs <폴더> [이름=shop-api]
 // 의존성 없는 작은 Node 프로젝트(검사 규칙 .orbit/policy.json 포함) + 같은 자리 옆에 bare 원격(<폴더>.git, origin)을 만든다.
 // 커밋 시각을 고정해 어느 회차든 같은 뿌리 커밋이 나온다.
 import { execFileSync } from "node:child_process";

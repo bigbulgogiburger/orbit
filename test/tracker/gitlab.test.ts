@@ -1,4 +1,4 @@
-// 트래커(GitLab) 시험 — 로컬 모의 HTTP 서버(포트 0)로 REST v4 가져오기·cursor·외부 닫힘·구버전 응답·401 알림·토큰 비밀·넘김 거절·댓글.
+// 트래커(GitLab) 시험 - 로컬 모의 HTTP 서버(포트 0)로 REST v4 가져오기·cursor·외부 닫힘·구버전 응답·401 알림·토큰 비밀·넘김 거절·댓글.
 // 막혀야 하는 것: 토큰 값이 DB(감사·알림·결과 포함)에 남기, 토큰 없이 조용히 보내기, 3xx 를 따라가 다른 서버에 토큰 머리 보내기, ORBIT_ 아닌 이름.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -58,7 +58,7 @@ test("GitLab 가져오기: 처음은 열린 것만(state=opened)·PRIVATE-TOKEN 
   const r2 = await syncTracker(app, t.id, "test");
   assert.equal(r2.status, "ok", r2.message);
   const second = m.seen[1]!;
-  // cursor(마지막으로 본 updated_at 02:00)보다 겹침(5분) 앞에서 — 늦게 저장된 이슈를 놓치지 않게(6단 #41). 같은 이슈는 iid 로 한 번만 쓴다.
+  // cursor(마지막으로 본 updated_at 02:00)보다 겹침(5분) 앞에서 - 늦게 저장된 이슈를 놓치지 않게(6단 #41). 같은 이슈는 iid 로 한 번만 쓴다.
   assert.equal(qs(second).get("updated_after"), "2026-10-14T01:55:00.000Z", "cursor − 겹침으로 이어 읽지 않았다");
   assert.equal(qs(second).get("state"), null, "닫힘을 보려면 상태 무관으로 읽어야 한다");
   assert.equal(r2.closed, 1);
@@ -114,7 +114,7 @@ test("reject: 토큰 환경변수가 비어 있으면 요청을 보내지 않고
   assert.equal(t.tokenPresent, false);
   const r = await syncTracker(app, t.id, "test");
   assert.equal(r.status, "failed");
-  assert.match(r.message, /ORBIT_GL_TOKEN이 비어 있어요/); // ORB-317: 조사 도우미(토큰 — 받침 있음)
+  assert.match(r.message, /ORBIT_GL_TOKEN이 비어 있어요/); // ORB-317: 조사 도우미(토큰 - 받침 있음)
   assert.equal(m.seen.length, 0, "토큰 없이 조용히 요청을 보냈다");
   for (const tokenEnv of ["GITLAB_TOKEN", "orbit_x", "ORBIT_", "glpat-abcdefghijklmnop"]) throwsCode(() => addTracker(app, { projectId: pid, kind: "gitlab", baseUrl: m.base, projectPath: "g/q", tokenEnv }, "test"), "BAD_INPUT", tokenEnv);
   for (const baseUrl of ["https://user:pw@gl.example", "ftp://gl.example", "gl.example", "https://gl.example/?x=1", "https://gl.example/#a", "file:///etc"]) throwsCode(() => addTracker(app, { projectId: pid, kind: "gitlab", baseUrl, projectPath: "g/q" }, "test"), "BAD_INPUT", baseUrl);

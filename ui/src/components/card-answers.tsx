@@ -1,13 +1,13 @@
-// 사람 결정 카드의 공통 모양(ORB-254) — 결정 카드(저장소 변경)와 승인 카드가 같은 부품으로 그린다.
+// 사람 결정 카드의 공통 모양(ORB-254) - 결정 카드(저장소 변경)와 승인 카드가 같은 부품으로 그린다.
 // 적용 버튼은 답하기 맨 위 한 줄, 답 선택지는 줄 목록이고 승인이 마지막(실수로 누르기 어렵게), 추천은 그 답 이름 옆 표지 하나.
-// 순서는 표시용 사본만 바꾼다 — 서버 선택지·화면 해시는 그대로다.
+// 순서는 표시용 사본만 바꾼다 - 서버 선택지·화면 해시는 그대로다.
 import type { ReactNode } from "react";
 import { Lightbulb } from "lucide-react";
 import { Tone } from "@/components/common";
 import { approveLast } from "@/lib/approvals";
 import { effectText } from "@/lib/card-text";
 
-/** 적용(그리고 카드 받기) 버튼 줄 — 두 카드 모두 맨 위 오른쪽. */
+/** 적용(그리고 카드 받기) 버튼 줄 - 두 카드 모두 맨 위 오른쪽. */
 export function ApplyRow({ children }: { children: ReactNode }) {
   return (
     <div className="flex flex-wrap items-start justify-end gap-2" data-testid="apply-row">

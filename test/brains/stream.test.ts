@@ -1,4 +1,4 @@
-// 두뇌 자식 실행(runStream) — 안전 인자 화이트리스트, JSONL 줄 나누기, 잘린 줄, 크기·무활동·시간 초과·중단, 멈춤 확인.
+// 두뇌 자식 실행(runStream) - 안전 인자 화이트리스트, JSONL 줄 나누기, 잘린 줄, 크기·무활동·시간 초과·중단, 멈춤 확인.
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -223,7 +223,7 @@ test("reject: 실행 파일을 찾을 때 현재 폴더(작업공간)·PATH 의 
 test("reject: 셸 없는 길의 인자 - 한글·공백은 되지만 셸 메타·따옴표·제어 문자·WorstFit 글자(ʺ ＂ ＆)·끝 역슬래시·빈 인자·긴 인자는 안 된다", () => {
   assert.doesNotThrow(() => assertDirectArgs("C:\\Program Files (x86)\\h\\hermes.exe", ["C:\\Users\\홍길동\\작업 공간", "/home/홍길동/x", "日本語", "é", "--in", "."]));
   const bad = ["a;b", "a&b", "a|b", "a>b", "a<b", "$(id)", "`id`", "%PATH%", "!x!", "a^b", 'a"b', "a'b", "a\nb", "a\tb", "a\u0000b", "a(b)", "a*b", "a?b", "dir\\", "", "가".repeat(301), "aʺb", "a＂b", "a＆b", "a\u3000b"];
-  // WorstFit(1252 최적 맞춤): 결합 부호 U+030E→" · U+0302→^ · U+0300→` · 흡착음 글자 U+01C0→| · U+01C3→! — 낱자(\p{L})·결합 부호(\p{M})라도 ASCII 메타문자로 바뀐다.
+  // WorstFit(1252 최적 맞춤): 결합 부호 U+030E→" · U+0302→^ · U+0300→` · 흡착음 글자 U+01C0→| · U+01C3→! - 낱자(\p{L})·결합 부호(\p{M})라도 ASCII 메타문자로 바뀐다.
   bad.push("a\u030Eb", "a\u0302b", "a\u0300b", "a\u01C0b", "a\u01C3b", "a\u20D2b", "a\u1DC0b", "a\uFE20b");
   for (const a of bad) assert.throws(() => assertDirectArgs("C:\\x\\h.exe", ["-p", a]), /안전하지 않은 인자/, JSON.stringify(a));
   for (const f of ['C:\\a"b.exe', "C:\\a&b\\h.exe", "C:\\%X%\\h.exe", "C:\\a\nb.exe"]) assert.throws(() => assertDirectArgs(f, []), /실행 파일/, JSON.stringify(f));
@@ -270,7 +270,7 @@ test("크기 상한: 넘치면 truncated 로 표시하고 자식을 끊는다", 
 
 test("reject: which(지문·헬스 체크가 보는 실행 파일)는 Windows 에서 띄우는 길과 같은 파일을 고른다 - 확장자 없는 sh 래퍼·현재 폴더의 파일이 아니라 PATH 의 .cmd", { skip: win ? false : "Windows 전용(PATHEXT)" }, () => {
   const d = tmpDir();
-  writeFileSync(join(d, "tool"), "#!/bin/sh\n"); // npm 이 .cmd 옆에 두는 sh 래퍼 — cmd 는 이것을 띄우지 않는다(`where` 는 이것을 먼저 내놓는다)
+  writeFileSync(join(d, "tool"), "#!/bin/sh\n"); // npm 이 .cmd 옆에 두는 sh 래퍼 - cmd 는 이것을 띄우지 않는다(`where` 는 이것을 먼저 내놓는다)
   writeFileSync(join(d, "tool.cmd"), "@echo off\r\n");
   const env = { PATH: `${d};${join(process.env.SystemRoot ?? "C:\\Windows", "System32")}`, PATHEXT: ".COM;.EXE;.BAT;.CMD", SystemRoot: process.env.SystemRoot ?? "C:\\Windows" }; // where.exe 도 찾을 수 있게(약화 대조가 같은 이유로 실패하게)
   assert.equal(which("tool", env), join(d, "tool.cmd"));

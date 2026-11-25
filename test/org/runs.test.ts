@@ -1,4 +1,4 @@
-// run 기록(org/runs) — 한 번만 끝난다(두 번째 endRun 은 false), 회수(reapRuns): 내 실행의 run 은 임대가 끝나야, 다른 실행의 run 은
+// run 기록(org/runs) - 한 번만 끝난다(두 번째 endRun 은 false), 회수(reapRuns): 내 실행의 run 은 임대가 끝나야, 다른 실행의 run 은
 // 주인 프로세스가 죽었을 때만 failed 로 닫고, 임대가 남았거나 주인이 살아 있으면 건드리지 않는다. 거둔 run 은 나중에 성공으로 바뀌지 않는다.
 import assert from "node:assert/strict";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
@@ -29,7 +29,7 @@ function livePid(): number {
   return c.pid;
 }
 
-/** 같은 DB·같은 시계를 쓰는 다른 실행(bootId 가 다르다) — 데몬을 다시 띄운 것과 같다. */
+/** 같은 DB·같은 시계를 쓰는 다른 실행(bootId 가 다르다) - 데몬을 다시 띄운 것과 같다. */
 const nextBoot = (app: App): App => makeApp({ home: app.home, db: app.db, now: app.now });
 
 test("startRun: running 으로 시작하고 임대 끝·실행 id·주인 pid 를 남긴다", () => {

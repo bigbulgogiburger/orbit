@@ -1,4 +1,4 @@
-// ORB-196 두뇌 찾기(GET /api/brains/detect) — 만들기 전에 이 PC 의 Claude Code·Codex CLI 와 로그인 상태만 읽는다.
+// ORB-196 두뇌 찾기(GET /api/brains/detect) - 만들기 전에 이 PC 의 Claude Code·Codex CLI 와 로그인 상태만 읽는다.
 // 막혀야 하는 것: 구독 토큰·모델 키가 감지 자식에 가는 것, 응답에 경로·계정 정보가 섞이는 것, 저장(두뇌 행·감사)이 남는 것, 여러 번 불러 자식이 불어나는 것.
 // 가짜 CLI 는 받은 환경의 비밀 이름을 trace 에 적는다(값은 가짜).
 import assert from "node:assert/strict";

@@ -1,4 +1,4 @@
-// ORB-194 화면 규칙 — 카드 효력 표시·위임 후보 카드 링크·병합 뒤 맨 위 상태·권리 표기. React 없이 순수 함수와 소스 글자만 본다.
+// ORB-194 화면 규칙 - 카드 효력 표시·위임 후보 카드 링크·병합 뒤 맨 위 상태·권리 표기. React 없이 순수 함수와 소스 글자만 본다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -157,7 +157,7 @@ test("ORB-194-C: 칸 맨 위는 합친 상태를 먼저 보이고(merge commit·
   assert.match(s, /k=\{merged \|\| settling \? "succeeded" : pass \? "PASS" : "HOLD"\}/);
   assert.match(s, /<IdChip id=\{merged\.newOid\}/);
   assert.match(s, /<When iso=\{merged\.at\}/);
-  // 병합 기록이 있으면 접고, 합칠 것이 없는 변경(기록 없음)도 접는다(ORB-318) — 그 밖에는 그대로 펼친다
+  // 병합 기록이 있으면 접고, 합칠 것이 없는 변경(기록 없음)도 접는다(ORB-318) - 그 밖에는 그대로 펼친다
   assert.match(s, /\{merged \? \(\s*<details(?![^>]*\bopen\b)[^>]*>\s*<summary[^>]*>[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*\) : nothing \? \([\s\S]*?<details(?![^>]*\bopen\b)[^>]*data-testid="nothing-to-merge"[\s\S]*?\{warnings\}<\/div>\s*<\/details>\s*<\/>\s*\) : \(\s*warnings\s*\)\}/);
   assert.match(s, /const mergeReady = !mergeInProgress && canSubmitMerge\(g, false, settling\);/);
   assert.match(s, /disabled=\{!mergeReady\}/, "merge 버튼이 현재 판정에 연결된다");

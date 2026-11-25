@@ -1,4 +1,4 @@
-// 승인 카드 상태기계 — 화면 해시에 묶인 답, 접수 ≠ 적용, 적용 직전 낡음 판정, 만료, 효력은 적용된 승인만.
+// 승인 카드 상태기계 - 화면 해시에 묶인 답, 접수 ≠ 적용, 적용 직전 낡음 판정, 만료, 효력은 적용된 승인만.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { beforeEach, test } from "node:test";
@@ -273,7 +273,7 @@ test("reject: 덩어리 밖에서 본 뒤 잠금을 기다리는 사이 기한�
   const a = w.issue({ ttlSec: 30 });
   w.answer(a, "approve");
   w.tick(29);
-  // 첫 시계 읽기(sweepExpired)는 기한 전, 그다음 읽기(잠금을 얻은 뒤)는 기한 뒤 — 다른 연결이 잠금을 쥐고 있던 것과 같다.
+  // 첫 시계 읽기(sweepExpired)는 기한 전, 그다음 읽기(잠금을 얻은 뒤)는 기한 뒤 - 다른 연결이 잠금을 쥐고 있던 것과 같다.
   const real = w.app.now;
   let reads = 0;
   w.app.now = () => (++reads === 1 ? real() : new Date(real().getTime() + 2000));

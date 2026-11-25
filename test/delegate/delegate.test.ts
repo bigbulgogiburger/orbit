@@ -1,4 +1,4 @@
-// 위임 시험(ORB-12) — 실제 임시 git 저장소에서 fake 두뇌(edit·ok·fail·hang·truncate)와 가짜 claude CLI 로 돌린다.
+// 위임 시험(ORB-12) - 실제 임시 git 저장소에서 fake 두뇌(edit·ok·fail·hang·truncate)와 가짜 claude CLI 로 돌린다.
 // 통과해야 하는 것: 성공하면 후보 커밋(Orbit 신원, 훅 안 돎)·브랜치 ref·영수증·리뷰·카드·검토 대기, 작업공간은 치워진다.
 // 막혀야 하는 것(reject:): 실패·잘림·멈춤·변경 없음은 보류이고 영수증 없음, 입장 검사 막힘은 할 일로 남음, 이미 집힌 일감, 동시 두 번,
 // 두뇌가 "다 했다" 글만 내고 결과 이벤트가 없음, 두뇌 자식 환경의 토큰.
@@ -27,7 +27,7 @@ after(cleanup);
 const human = (workItemId: string) => ({ workItemId, actor: "person:test", trigger: "human" as const });
 const receiptsOf = (dir: string) => loadReceipts(storeFor(commonDir(dir))).receipts;
 
-/** 시험 자리 — 이 프로젝트의 run 하나와 그 run 이름의 실제 worktree(끝냄 = 회수된 것처럼 orphaned). */
+/** 시험 자리 - 이 프로젝트의 run 하나와 그 run 이름의 실제 worktree(끝냄 = 회수된 것처럼 orphaned). */
 function leftover(w: ReturnType<typeof world>, kind: "delegate" | "watch", end: boolean): string {
   const r = startRun(w.app, { kind, agentId: w.agent.id, projectId: w.project.id, workItemId: w.work.id, brain: "fake", refs: { repoRoot: w.project.repos[0]?.rootCommit } });
   git(w.dir, ["worktree", "add", "--detach", "--quiet", join(w.home, "worktrees", r.id), w.base]);
@@ -55,7 +55,7 @@ test("남은 작업공간(#64): 회수된(orphaned) 위임 run 의 worktree 는 
   for (const keep of [running, other, "keep-me", "run-zz-00000000"]) assert.ok(existsSync(join(root, keep)), `${keep} 를 지웠다`);
   assert.deepEqual(cleanupAudit(w).map(([s]) => s).sort(), [...orphans].sort());
   assert.ok(cleanupAudit(w).every(([, removed]) => removed));
-  // 한 프로세스에서 자리마다 한 번만 — 치운 자리를 다시 두드리지 않는다.
+  // 한 프로세스에서 자리마다 한 번만 - 치운 자리를 다시 두드리지 않는다.
   mkdirSync(join(root, orphans[0] as string));
   assert.deepEqual(await sweepLeftoverWorktrees(w.app), [], "같은 자리를 다시 시도했다");
   for (const id of [running, other]) git(w.dir, ["worktree", "remove", "--force", join(root, id)]);
@@ -79,7 +79,7 @@ test("reject: 남은 작업공간(#64 Codex r2) - 안의 junction 을 따라 바
   // ③ 살아 있는 두뇌 자식처럼 그 폴더를 현재 폴더로 쓰는 프로세스
   const busy = leftover(w, "delegate", true);
   const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: join(root, busy), stdio: "ignore" });
-  // ④ 앞선 정리가 중간에 멈춰 남은 .sweep 자리(#64 Codex r3) — 그 안 폴더를 현재 폴더로 쓰는 프로세스
+  // ④ 앞선 정리가 중간에 멈춰 남은 .sweep 자리(#64 Codex r3) - 그 안 폴더를 현재 폴더로 쓰는 프로세스
   const half = leftover(w, "delegate", true);
   const halfDir = join(root, `${half}.sweep`);
   renameSync(join(root, half), halfDir);
@@ -98,7 +98,7 @@ test("reject: 남은 작업공간(#64 Codex r2) - 안의 junction 을 따라 바
     assert.equal(existsSync(join(root, slot)), false, "자리 링크가 남았다");
     assert.ok(existsSync(join(root, busy)), "쓰는 프로세스가 있는데 지웠다");
     assert.ok(existsSync(join(halfDir, "WIP.txt")) && existsSync(join(halfDir, ".git")), "남은 .sweep 자리를 쓰는 프로세스가 있는데 지웠다");
-    // .sweep 자리의 git 등록은 앞선 정리가 이름을 바꿀 때 이미 풀렸다(등록된 경로가 사라지면 prune 이 푼다) — 여기서 지킬 것은 파일이다.
+    // .sweep 자리의 git 등록은 앞선 정리가 이름을 바꿀 때 이미 풀렸다(등록된 경로가 사라지면 prune 이 푼다) - 여기서 지킬 것은 파일이다.
     assert.deepEqual(cleanupAudit(w).filter(([s]) => s === busy || s === half).sort(), [[busy, false], [half, false]].sort());
     assert.deepEqual(await sweepLeftoverWorktrees(w.app), [], "쓰는 중인 자리를 치웠다");
     assert.equal(cleanupAudit(w).filter(([s]) => s === busy || s === half).length, 2, "남김 기록을 틱마다 다시 남겼다");
@@ -128,9 +128,9 @@ test("reject: 위임 흐름의 정리(#64 Codex r2) - 모델이 작업공간 안
 });
 
 test("ORB-375 성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·검사 기록·리뷰·카드·검토 대기 - 작업공간은 치우고 저장소 훅은 돌지 않는다", async () => {
-  // 리뷰 에이전트는 구조화 출력(claude-json 실측 표본, 지적 없음) — 그 토큰이 위임 run 사용량에 더해진다(#41).
+  // 리뷰 에이전트는 구조화 출력(claude-json 실측 표본, 지적 없음) - 그 토큰이 위임 run 사용량에 더해진다(#41).
   const w = world({ reviewBrain: "fake", reviewProfile: (home) => writeStructuredAgent(home, "claude-json", claudeOut({ result: '{"findings":[]}' })) });
-  // 저장소가 심은 훅(커밋·체크아웃 때 표시 파일을 남김) — 위임은 이 훅을 내 권한으로 돌리지 않아야 한다.
+  // 저장소가 심은 훅(커밋·체크아웃 때 표시 파일을 남김) - 위임은 이 훅을 내 권한으로 돌리지 않아야 한다.
   const marks = tmp("orbit-dlg-marks-");
   const mark = join(marks, "hook-ran").split("\\").join("/");
   for (const h of ["pre-commit", "commit-msg", "post-commit", "post-checkout"]) writeFileSync(join(w.dir, ".git", "hooks", h), `#!/bin/sh\necho ${h} >> "${mark}"\n`, { mode: 0o755 });
@@ -179,13 +179,13 @@ test("ORB-375 성공: 후보 커밋(Orbit 신원·base 위)·브랜치 ref·검�
   assert.equal(run.refs.notSandbox, true);
   assert.match(run.summary, /보안 샌드박스가 아니에요/);
   assert.equal(run.costStatus, "estimated", "모델 비용은 구조 이벤트 값");
-  // 두뇌(fake: 120·30) + 리뷰 에이전트(표본: 4·992·캐시 52505·31796) — 이 run 안에서 부른 것을 모두 센다.
+  // 두뇌(fake: 120·30) + 리뷰 에이전트(표본: 4·992·캐시 52505·31796) - 이 run 안에서 부른 것을 모두 센다.
   assert.deepEqual(run.usage, { in: 124, out: 1022, cacheRead: 52505, cacheWrite: 31796 });
   const wi = getWork(w.app, w.work.id);
   assert.equal(wi.status, "in_review");
   assert.equal(wi.checkoutRunId, null);
   assert.deepEqual(leftoverWorktrees(w), [], "작업공간을 치웠다");
-  // 후보 자리는 저장소 .git 밖(Orbit 홈 아래) — .git 안이면 Claude Code 가 민감한 경로로 보고 쓰기를 거절한다(#41 실측).
+  // 후보 자리는 저장소 .git 밖(Orbit 홈 아래) - .git 안이면 Claude Code 가 민감한 경로로 보고 쓰기를 거절한다(#41 실측).
   const wtAt = run.refs.worktree as string;
   assert.equal(wtAt, join(w.app.home, "worktrees", run.id));
   assert.equal(wtAt.startsWith(commonDir(w.dir)), false, "worktree 가 .git 안에 있다");
@@ -374,7 +374,7 @@ test("모델 자식 환경: 부모의 토큰(GH_TOKEN·ANTHROPIC_API_KEY…)이 
   w.app.db.prepare("UPDATE agents SET brain = 'claude-fake' WHERE id = ?").run(w.agent.id);
   const r = await delegate(w.app, human(w.work.id));
   assert.equal(r.status, "succeeded", `${r.outcome} ${r.hold ?? ""}`);
-  // 가짜 CLI 는 본 것(환경 이름·stdin·인자)을 작업공간의 seen.json 에 남긴다 — 후보 커밋에 들어 있다.
+  // 가짜 CLI 는 본 것(환경 이름·stdin·인자)을 작업공간의 seen.json 에 남긴다 - 후보 커밋에 들어 있다.
   const seen = JSON.parse(git(w.dir, ["show", `${String(runOf(w.app, r.runId).refs.commit)}:seen.json`])) as { envKeys: string[]; stdin: string; argv: string[] };
   for (const k of Object.keys(FAKE_SECRETS)) assert.equal(seen.envKeys.includes(k), false, `모델이 ${k} 를 받았다`);
   assert.match(seen.stdin, /## \[자료 · 일감\] 할 일/);

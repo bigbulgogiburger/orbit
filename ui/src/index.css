@@ -1,7 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-/* 글꼴은 번들 안에 — 필요한 글자 조각(unicode-range)만 내려받는다. 외부 CDN 없음(폐쇄망). */
+/* 글꼴은 번들 안에 - 필요한 글자 조각(unicode-range)만 내려받는다. 외부 CDN 없음(폐쇄망). */
 @import "pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -44,7 +44,7 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  /* 상태색 — 늘 기호·글자와 같이 쓴다(색에 기대지 않는다). */
+  /* 상태색 - 늘 기호·글자와 같이 쓴다(색에 기대지 않는다). */
   --color-ok: var(--ok);
   --color-ok-soft: var(--ok-soft);
   --color-warn: var(--warn);
@@ -180,7 +180,7 @@
     color-scheme: light;
     scrollbar-gutter: stable;
   }
-  /* 다크에서 브라우저 기본 스크롤 막대·입력 칸이 흰 띠로 남지 않게(ORB-295 S19·S28) — 막대 색도 테마 토큰으로 */
+  /* 다크에서 브라우저 기본 스크롤 막대·입력 칸이 흰 띠로 남지 않게(ORB-295 S19·S28) - 막대 색도 테마 토큰으로 */
   html.dark {
     color-scheme: dark;
   }

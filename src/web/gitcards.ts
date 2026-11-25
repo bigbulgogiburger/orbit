@@ -1,4 +1,4 @@
-// git 결정 카드(계약 v0)를 웹에서 — CLI `orbit card` 와 같은 함수·같은 규칙(접수 ≠ 적용, 본 화면 해시, 접수·적용 직전 재확인).
+// git 결정 카드(계약 v0)를 웹에서 - CLI `orbit card` 와 같은 함수·같은 규칙(접수 ≠ 적용, 본 화면 해시, 접수·적용 직전 재확인).
 // 웹 세션 사람은 터미널이 만든 한 번 쓰는 토큰으로 들어왔으므로 신원 확인됨(channel "web")으로 접수한다.
 import { recordCodexTrust } from "../brains/codex-trust.ts";
 import type { App } from "../core/app.ts";
@@ -62,12 +62,12 @@ export type CardState = {
   view?: CardView;
   viewHash?: string;
   head?: string;
-  /** 이 변경의 base 커밋 — head 와 같으면 빈 변경(결정할 것이 없다). */
+  /** 이 변경의 base 커밋 - head 와 같으면 빈 변경(결정할 것이 없다). */
   base?: string;
-  versions?: { version: number; state: string; answer: string | null; answeredBy: string | null; /** 답한 사람의 신원이 확인됐는가 — 답이 없거나 모르면 false. */ identityVerified: boolean; applied: boolean; expiredReason: string | null; fresh: boolean; staleReason: string | null; issuedViewHash: string | null; issuedAt?: string; answeredAt?: string }[];
+  versions?: { version: number; state: string; answer: string | null; answeredBy: string | null; /** 답한 사람의 신원이 확인됐는가 - 답이 없거나 모르면 false. */ identityVerified: boolean; applied: boolean; expiredReason: string | null; fresh: boolean; staleReason: string | null; issuedViewHash: string | null; issuedAt?: string; answeredAt?: string }[];
   latest?: number;
   invalid?: string[];
-  /** 같은 저장소의 다른 변경(다른 base·tree)의 카드 — 읽기만 한다. 이 변경에는 효력이 없다. */
+  /** 같은 저장소의 다른 변경(다른 base·tree)의 카드 - 읽기만 한다. 이 변경에는 효력이 없다. */
   others?: { cardId: string; version: number; state: string; answer: string | null; tree: string; head: string; base: string; at: string }[];
 };
 
@@ -110,7 +110,7 @@ export async function cardState(app: App, path: string, head?: string, base?: st
       answeredAt: v.answer?.at,
     };
   });
-  // 다른 변경의 카드는 만료를 기록하지 않는다 — 다른 가지(branch)의 살아 있는 카드를 이 화면이 만료시키면 안 된다.
+  // 다른 변경의 카드는 만료를 기록하지 않는다 - 다른 가지(branch)의 살아 있는 카드를 이 화면이 만료시키면 안 된다.
   const others = listCardIds(ctx.store)
     .filter((id) => id !== a.cardId)
     .flatMap((id) => {
@@ -134,7 +134,7 @@ export async function cardState(app: App, path: string, head?: string, base?: st
 }
 
 /**
- * 검사 영수증 하나의 로그와 실패한 테스트 이름(ORB-253) — 읽기만. 이 저장소의 영수증이 아니면 NOT_FOUND.
+ * 검사 영수증 하나의 로그와 실패한 테스트 이름(ORB-253) - 읽기만. 이 저장소의 영수증이 아니면 NOT_FOUND.
  * 로그는 검사가 쓸 때 이미 비밀을 가렸다. 저장소 승인이 철회됐으면 읽지 않는다(readContext 가 막는다).
  */
 export async function checkLogOf(app: App, path: string, receiptId: string): Promise<CheckLog> {
@@ -144,14 +144,14 @@ export async function checkLogOf(app: App, path: string, receiptId: string): Pro
   return r;
 }
 
-/** 카드를 낼 지금 증거 — 비동기 Git으로 맥락 읽기 + 카드 화면 만들기. 일꾼 스레드도 이 함수를 돈다(#55). */
+/** 카드를 낼 지금 증거 - 비동기 Git으로 맥락 읽기 + 카드 화면 만들기. 일꾼 스레드도 이 함수를 돈다(#55). */
 export async function assessFor(app: App, path: string, head?: string, base?: string): Promise<{ ctx: RepoContext; a: Assessment }> {
   const ctx = (await ctxOf(app, path, head, base));
   return { ctx, a: (await assessCard(ctx, app.home)) };
 }
 
 /**
- * 기본 대상 가지(main·master)에 이미 합친 변경인가 — 카드의 단위는 (base, head) 범위다.
+ * 기본 대상 가지(main·master)에 이미 합친 변경인가 - 카드의 단위는 (base, head) 범위다.
  * 같은 범위를 그 가지에 합친 기록이 있거나, head·base 를 안 줘 빈 변경이 됐는데 head 가 그 가지에 이미 들어 있으면 참.
  * 다른 base 로 고른 범위(release 승격 등)와 다른 가지에만 합친 변경은 막지 않는다. 발급을 막기만 하므로 통과로 가는 길이 생기지 않는다. 모르면 막지 않는다.
  */
@@ -181,17 +181,17 @@ function issueAssessed(app: App, actor: string, { ctx, a }: { ctx: RepoContext; 
 
 export async function issueGitCard(app: App, path: string, actor: string, o: { head?: string; base?: string; renew?: boolean; beforeWrite?: () => void } = {}): Promise<Issued> {
   const assessed = await assessFor(app, path, o.head, o.base);
-  const merged = await mergedIntoDefault(assessed.ctx, assessed.a); // GUARD:orb187-no-await-after-recheck — 아래 재확인 뒤로는 await 를 두지 않는다
+  const merged = await mergedIntoDefault(assessed.ctx, assessed.a); // GUARD:orb187-no-await-after-recheck - 아래 재확인 뒤로는 await 를 두지 않는다
   assertActive(app);
   if (!contextApproved(assessed.ctx, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐어요");
   o.beforeWrite?.();
   return issueAssessed(app, actor, assessed, o.renew === true, merged);
 }
 
-/** issueGitCard 와 같되 증거 읽기는 일꾼 스레드에서(#55) — 데몬의 위임·하트비트·웹이 쓴다. 발급(쓰기)은 이 스레드에서 한다. */
+/** issueGitCard 와 같되 증거 읽기는 일꾼 스레드에서(#55) - 데몬의 위임·하트비트·웹이 쓴다. 발급(쓰기)은 이 스레드에서 한다. */
 export async function issueGitCardOff(app: App, path: string, actor: string, o: { head?: string; base?: string; renew?: boolean; beforeWrite?: () => void } = {}): Promise<Issued> {
   const assessed = await assessOff(app, path, o.head, o.base);
-  const merged = await mergedIntoDefault(assessed.ctx, assessed.a); // GUARD:orb187-no-await-after-recheck — 아래 재확인 뒤로는 await 를 두지 않는다
+  const merged = await mergedIntoDefault(assessed.ctx, assessed.a); // GUARD:orb187-no-await-after-recheck - 아래 재확인 뒤로는 await 를 두지 않는다
   assertActive(app);
   if (!contextApproved(assessed.ctx, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐어요");
   o.beforeWrite?.();
@@ -199,7 +199,7 @@ export async function issueGitCardOff(app: App, path: string, actor: string, o: 
 }
 
 /**
- * 사람이 화면에서 본 카드가 지금 이 변경의 카드인지 — 다른 변경(다른 base·tree)의 카드를 보고 누른 답·적용이 지금 카드에 붙지 않게.
+ * 사람이 화면에서 본 카드가 지금 이 변경의 카드인지 - 다른 변경(다른 base·tree)의 카드를 보고 누른 답·적용이 지금 카드에 붙지 않게.
  * 웹은 카드 id 를 늘 보낸다(없으면 거절, 다르면 409).
  */
 function sameCard(seen: unknown, current: string): void {
@@ -217,7 +217,7 @@ export async function answerGitCard(app: App, projectId: string, path: string, p
   sameCard(o.cardId, a.cardId);
   const rec = loadCard(ctx.store, a.cardId);
   if (rec === null || rec.versions.length === 0) throw new OrbitError("NOT_FOUND", "카드가 아직 발급되지 않았어요");
-  // CLI 처럼 지금 다시 만든 화면이 사람이 본 화면과 같아야 한다 — 그새 근거(검사·AI 지적·사람의 처리)가 바뀌었으면 옛 화면을 보고 누른 답이다.
+  // CLI 처럼 지금 다시 만든 화면이 사람이 본 화면과 같아야 한다 - 그새 근거(검사·AI 지적·사람의 처리)가 바뀌었으면 옛 화면을 보고 누른 답이다.
   if (o.seenViewHash !== a.hash) throw new OrbitError("CONFLICT", `VIEW_CHANGED: ${VIEW_CHANGED_MESSAGE}`);
   const version = typeof o.version === "number" ? o.version : rec.latest;
   const latest = (await reread(app, path, o.head, o.base));
@@ -238,7 +238,7 @@ export async function answerGitCard(app: App, projectId: string, path: string, p
 }
 
 export async function applyGitCard(app: App, projectId: string, path: string, actor: string, o: { cardId: unknown; version: unknown; head?: string; base?: string; beforeWrite?: () => void }): Promise<{ cardId: string; version: number; already: boolean }> {
-  // 적용은 화면에서 본 카드·버전 그대로만 — 빠지면 "지금 최신"으로 넘겨짚지 않는다.
+  // 적용은 화면에서 본 카드·버전 그대로만 - 빠지면 "지금 최신"으로 넘겨짚지 않는다.
   if (typeof o.version !== "number" || !Number.isInteger(o.version) || o.version < 1) throw new OrbitError("BAD_INPUT", "적용할 카드 버전(version)이 없어요");
   const ctx = (await ctxOf(app, path, o.head, o.base));
   const a = (await assessCard(ctx, app.home));
@@ -264,7 +264,7 @@ export async function applyGitCard(app: App, projectId: string, path: string, ac
   return { cardId: a.cardId, version, already: r.already };
 }
 
-/** 사람이 준 신뢰 값 — 확인한 head 커밋(40자). 없으면 null, 다른 꼴이면 BAD_INPUT(아무 값이나 "믿음"으로 받지 않는다). */
+/** 사람이 준 신뢰 값 - 확인한 head 커밋(40자). 없으면 null, 다른 꼴이면 BAD_INPUT(아무 값이나 "믿음"으로 받지 않는다). */
 export function trustHeadOf(v: unknown): string | null {
   if (v === undefined || v === null || v === false) return null;
   if (typeof v === "string" && /^[0-9a-f]{40}$/.test(v)) return v;
@@ -272,8 +272,8 @@ export function trustHeadOf(v: unknown): string | null {
 }
 
 /**
- * 검사 앞의 바깥 코드 문(ORB-5) — head 가 사람이 받은 바깥 변경(PR·MR)의 코드면, 사람이 그 head 커밋을 보고 이 PC 에서 돌려도 된다고 확인했을 때
- * (trust = 확인한 head 커밋), 그리고 검사가 실제로 쓸 커밋이 바로 그 커밋일 때만 연다 — 확인 창을 보는 사이 가지가 움직이면 새 커밋은 다시 묻는다.
+ * 검사 앞의 바깥 코드 문(ORB-5) - head 가 사람이 받은 바깥 변경(PR·MR)의 코드면, 사람이 그 head 커밋을 보고 이 PC 에서 돌려도 된다고 확인했을 때
+ * (trust = 확인한 head 커밋), 그리고 검사가 실제로 쓸 커밋이 바로 그 커밋일 때만 연다 - 확인 창을 보는 사이 가지가 움직이면 새 커밋은 다시 묻는다.
  * 확인은 감사 hostchange.trust(그 head·tree)로 남는다. 웹 검사와 CLI 검사가 같은 문을 쓴다.
  */
 export function externalGate(app: App, actor: string, trust: string | null, where: string): (h: HeadRef) => Promise<{ code: "EXTERNAL_HEAD"; message: string } | null> {
@@ -294,8 +294,8 @@ export function externalGate(app: App, actor: string, trust: string | null, wher
 }
 
 /**
- * 사람이 누른 검사 — 저장소 코드를 내 권한으로 실행한다(사람이 직접 고른 행동). 그 저장소 프로젝트의 실행 장소가 docker 면 컨테이너 안에서 돈다(ORB-33).
- * head 가 바깥 변경의 코드면 trustExternal(확인한 그 head 커밋)이 있어야 돈다(externalGate) — 하트비트 자동 검사는 이 확인을 줄 수 없어 늘 거절된다(합의안: 외부 PR/MR 코드 자동 실행 금지).
+ * 사람이 누른 검사 - 저장소 코드를 내 권한으로 실행한다(사람이 직접 고른 행동). 그 저장소 프로젝트의 실행 장소가 docker 면 컨테이너 안에서 돈다(ORB-33).
+ * head 가 바깥 변경의 코드면 trustExternal(확인한 그 head 커밋)이 있어야 돈다(externalGate) - 하트비트 자동 검사는 이 확인을 줄 수 없어 늘 거절된다(합의안: 외부 PR/MR 코드 자동 실행 금지).
  */
 export async function checkNow(app: App, path: string, actor: string, o: { head?: string; base?: string; trustExternal?: string | null } = {}): Promise<{ outcome: string; status?: string; receiptId?: string; message?: string; code?: string }> {
   assertActive(app);
@@ -314,9 +314,9 @@ export async function checkNow(app: App, path: string, actor: string, o: { head?
 }
 
 /**
- * AI 리뷰를 run(kind review)으로 남기며 돌린다 — 리뷰 에이전트를 부르는 일이라 입장 검사(ESTOP·예산)를 먼저 통과해야 하고,
- * 끝나면 예산 원장에 한 run 으로 잡힌다(사용량을 모르면 토큰·금액 예산은 "모름" — 0 으로 치지 않는다). 막히면 리뷰하지 않고 held 를 돌려준다.
- * 에이전트를 부르지 않고 끝난 리뷰(거절·not-run)는 run 을 held 로 닫는다 — 예산 원장이 "두뇌를 안 부름"으로 보고 횟수를 세지 않는다.
+ * AI 리뷰를 run(kind review)으로 남기며 돌린다 - 리뷰 에이전트를 부르는 일이라 입장 검사(ESTOP·예산)를 먼저 통과해야 하고,
+ * 끝나면 예산 원장에 한 run 으로 잡힌다(사용량을 모르면 토큰·금액 예산은 "모름" - 0 으로 치지 않는다). 막히면 리뷰하지 않고 held 를 돌려준다.
+ * 에이전트를 부르지 않고 끝난 리뷰(거절·not-run)는 run 을 held 로 닫는다 - 예산 원장이 "두뇌를 안 부름"으로 보고 횟수를 세지 않는다.
  */
 export async function reviewAsRun(
   app: App,
@@ -325,14 +325,14 @@ export async function reviewAsRun(
   o: { agent?: string; head?: string; base?: string; trigger: "human" | "auto"; projectId: string; agentId?: string | null; refs?: Record<string, unknown> },
 ): Promise<{ outcome: string; state?: string; reviewId?: string; reviewStatus?: string; message?: string; code?: string; runId?: string }> {
   assertActive(app);
-  // 임대는 리뷰 에이전트의 제한 시간 + 여유 — 짧으면 도는 중에 회수돼 예산 자리를 놓친다. 설정을 못 읽으면 최대(3600초)로 둔다.
+  // 임대는 리뷰 에이전트의 제한 시간 + 여유 - 짧으면 도는 중에 회수돼 예산 자리를 놓친다. 설정을 못 읽으면 최대(3600초)로 둔다.
   let timeoutSec = 3600;
   try {
     timeoutSec = pickAgent(loadAgents(app.home), o.agent)?.timeoutSec ?? 3600;
   } catch {
     /* 설정 오류는 리뷰가 거절로 알려 준다 */
   }
-  // 입장 검사와 run 만들기는 한 덩어리(BEGIN IMMEDIATE)다 — 다른 실행(데몬·CLI)이 그 사이에 들어와 같은 예산 자리를 함께 차지하지 않게(Codex r2).
+  // 입장 검사와 run 만들기는 한 덩어리(BEGIN IMMEDIATE)다 - 다른 실행(데몬·CLI)이 그 사이에 들어와 같은 예산 자리를 함께 차지하지 않게(Codex r2).
   const started = tx(app.db, () => {
     const adm = admit(app, { kind: "review", trigger: o.trigger, agentId: o.agentId ?? null, projectId: o.projectId });
     return adm.ok ? { adm, run: startRun(app, { kind: "review", agentId: o.agentId ?? null, projectId: o.projectId, leaseSec: timeoutSec + 300, refs: o.refs ?? {} }) } : { adm, run: null };
@@ -345,7 +345,7 @@ export async function reviewAsRun(
     const failed = r.reviewStatus === "failed" || r.reviewStatus === "aborted";
     // 리뷰 기록에서 이미 가린 이유만 기존 오류 길이 상한 안에서 옮긴다(원래 출력을 다시 읽지 않는다).
     const reason = failed ? (reviewReason ?? "").slice(0, 300) : null;
-    // 에이전트를 부른 리뷰는 구조화 출력에서 읽은 사용량을 두뇌 위임 run 과 같은 칸(usage·costUsd·costStatus)에 남긴다 — 모르면 null(원장 usage_known=0).
+    // 에이전트를 부른 리뷰는 구조화 출력에서 읽은 사용량을 두뇌 위임 run 과 같은 칸(usage·costUsd·costStatus)에 남긴다 - 모르면 null(원장 usage_known=0).
     const used = spend ?? UNKNOWN_SPEND;
     endRun(
       app,

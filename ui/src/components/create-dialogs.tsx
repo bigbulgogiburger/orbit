@@ -1,4 +1,4 @@
-// 만들기 대화상자 — 어디서든(버튼·⌘K·새로 만들기 메뉴) 연다. 보내는 값과 성공 뒤 행동은 옛 화면과 같다.
+// 만들기 대화상자 - 어디서든(버튼·⌘K·새로 만들기 메뉴) 연다. 보내는 값과 성공 뒤 행동은 옛 화면과 같다.
 import { Bot, BrainCircuit, FolderGit2, FolderPlus, ListTodo, Target, UserPlus } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useEffect, useState } from "react";
@@ -52,7 +52,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
   const projectOpts: [string, string][] = d.projects.map((p) => [p.id, p.name]);
   switch (kind) {
     case "repo": {
-      // 예시는 Orbit 이 도는 PC 의 운영체제를 따르고, 폴더 찾기는 전체 owner 만(서버도 403) — ORB-217. 첫 세팅·새로 만들기가 이 양식 하나를 쓴다.
+      // 예시는 Orbit 이 도는 PC 의 운영체제를 따르고, 폴더 찾기는 전체 owner 만(서버도 403) - ORB-217. 첫 세팅·새로 만들기가 이 양식 하나를 쓴다.
       const session = sessionStore.get();
       const owner = session?.person.role === "owner";
       return {
@@ -64,16 +64,16 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
             hint: owner ? "경로를 모르면 「폴더 찾기」로 이 PC 의 폴더를 열어 골라요." : undefined,
           },
           { name: "name", label: "이름(선택)" },
-          // 새 프로젝트로 붙이기(프로젝트 없음)는 전체 owner 만(서버 mustManage) — 아니면 관리하는 프로젝트만 보인다(ORB-244).
+          // 새 프로젝트로 붙이기(프로젝트 없음)는 전체 owner 만(서버 mustManage) - 아니면 관리하는 프로젝트만 보인다(ORB-244).
           { name: "projectId", label: "붙일 프로젝트", type: "select", options: [...(owner ? [["", "새 프로젝트로 만들기"] as [string, string]] : []), ...projectOpts], value: preset.projectId ?? (owner ? "" : (projectOpts[0]?.[0] ?? "")) },
         ],
         onSubmit: async (v) => {
           const p = await post<Project & { reattached?: boolean }>("/api/repos", v);
-          // 지켜볼 가지는 서버가 저장소의 지금 가지로 정한다(#243) — 맡기기가 어느 가지에서 시작하는지 붙일 때 보인다.
+          // 지켜볼 가지는 서버가 저장소의 지금 가지로 정한다(#243) - 맡기기가 어느 가지에서 시작하는지 붙일 때 보인다.
           // 이미 붙어 있던 저장소면 새로 붙인 것처럼 말하지 않는다(ORB-272).
           const t = attachToast(p);
           toast(t.text, t.tone);
-          // 첫 세팅(ORB-196)에서 연 창은 홈에 머문다(stay) — 다음 단계가 홈 카드에 있다.
+          // 첫 세팅(ORB-196)에서 연 창은 홈에 머문다(stay) - 다음 단계가 홈 카드에 있다.
           if (preset.stay !== "1") go(`#/projects/${encodeURIComponent(p.id)}`);
         },
       };
@@ -114,7 +114,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
         submit: "만들기",
         columns: 2,
         fields: agentFields(preset, d, projectOpts),
-        // 두뇌가 있는데 고른 값이 목록에 없으면(역할에 맞는 두뇌가 없어 빈 값 포함, ORB-312 3) '골라 주세요'가 먼저 — 두뇌가 하나도 없을 때의 빈 값은 agentFormWhy 가 '먼저 연결'로 말한다(ORB-320 11)
+        // 두뇌가 있는데 고른 값이 목록에 없으면(역할에 맞는 두뇌가 없어 빈 값 포함, ORB-312 3) '골라 주세요'가 먼저 - 두뇌가 하나도 없을 때의 빈 값은 agentFormWhy 가 '먼저 연결'로 말한다(ORB-320 11)
         blockWhy: (v) => (d.brains.length > 0 && !d.brains.some((b) => b.name === v.brain) ? AGENT_PICK_BRAIN : agentFormWhy(v, d.owner === true, d.agents)),
         onSubmit: async (v) => {
           if (v.brain === undefined) throw new Error(AGENT_NEED_BRAIN);
@@ -154,20 +154,20 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
   }
 }
 
-type Directory = { projects: Project[]; agents: Agent[]; brains: BrainList["brains"]; reviewProfiles: string[]; reviewProfilesError: boolean; /** 전체 owner 인가 — 프로젝트 없는 에이전트(전사)는 전체 owner 만(ORB-244). */ owner?: boolean };
+type Directory = { projects: Project[]; agents: Agent[]; brains: BrainList["brains"]; reviewProfiles: string[]; reviewProfilesError: boolean; /** 전체 owner 인가 - 프로젝트 없는 에이전트(전사)는 전체 owner 만(ORB-244). */ owner?: boolean };
 
 /**
- * 에이전트 양식 칸. 설명해서 만든 초안(ORB-197)은 이름·직함·역할·지침만 기본값으로 채운다(draftPreset) —
+ * 에이전트 양식 칸. 설명해서 만든 초안(ORB-197)은 이름·직함·역할·지침만 기본값으로 채운다(draftPreset) -
  * 두뇌는 역할에 맞는 것만 기본값(defaultBrainFor, ORB-312), AI 리뷰 두뇌·보고 대상·깨우는 간격은 양식 기본값이고, 스스로 집기·바로 시작 스위치는 preset 과 무관하게 늘 꺼진 채로 시작한다(사람이 직접 켠다).
  */
 export function agentFields(preset: Record<string, string>, d: Directory, projectOpts: [string, string][] = d.projects.map((p): [string, string] => [p.id, p.name])): FieldSpec[] {
   const role = preset.role !== undefined && Object.hasOwn(ROLE, preset.role) ? preset.role : "lead";
   const brain = defaultBrainFor(role, d.brains);
-  // 담당이 아직 없는 프로젝트인가 — 칸에서 지금 고른 프로젝트로 판단한다(창을 연 순간의 preset 이 아니라, 리뷰 H-5). 기본값 '담당'은 그대로(ORB-363 H4)
+  // 담당이 아직 없는 프로젝트인가 - 칸에서 지금 고른 프로젝트로 판단한다(창을 연 순간의 preset 이 아니라, 리뷰 H-5). 기본값 '담당'은 그대로(ORB-363 H4)
   const leadMissing = (pid: string) => pid !== "" && !d.agents.some((a) => a.projectId === pid && a.role === "lead" && a.status !== "retired");
   return [
           { name: "name", label: "이름(영어 소문자·숫자·-)", required: true, placeholder: "shop-lead", mono: true, value: preset.name ?? "" },
-          // 프로젝트 없는 에이전트는 전체 owner 만(서버 mustManage) — 아니면 관리하는 프로젝트만(ORB-244).
+          // 프로젝트 없는 에이전트는 전체 owner 만(서버 mustManage) - 아니면 관리하는 프로젝트만(ORB-244).
           // 전체 owner 에게 두 탭(설명해서·양식)의 기본은 같다: 고를 수 있는 프로젝트가 꼭 하나면 그것을 미리 고르고(고를 것이 하나 - 예행 측정 J2), 여럿이면 '없음' - 말없이 목록 첫 프로젝트로 잡지 않는다(ORB-272).
           // owner 가 아니면 '없음'이 없다: 양식은 하나면 그것·여럿이면 '프로젝트를 고르세요', 설명 탭은 관리하는 첫 프로젝트(빈 값을 고를 수 없다).
           // 정해 준 값(프로젝트 화면에서 연 창 · 대화 초안의 프로젝트, 빈 값 포함)이 있으면 그대로. 고르지 않으면 「만들기」가 꺼지고 이유(agentFormWhy). 설명 탭은 agent-builder 의 initialBuilderProject.
@@ -181,9 +181,9 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
             name: "brain",
             label: "모델",
             type: "select",
-            // 역할에 맞는 두뇌만 기본값으로(ORB-312 3) — 맞는 것이 없으면 '두뇌를 고르세요'가 보이고 상태도 빈 값(보이는 값 = 보낼 값), 「만들기」는 이유와 함께 꺼진다.
-            // '고르세요'는 늘 둔다 — 창을 연 채 두뇌 목록이 다시 읽혀 기본값이 바뀌어도(양식 상태는 처음 값) 빈 상태가 칸에 그대로 보이게(Codex r1). 이름표는 ORB-320 2 의 한 꼴.
-            // 고르는 줄에는 이름만 — 종류·로그인 방식·모델은 칸 아래 한 줄(긴 글이 칸에서 잘리던 것, ORB-363 J1·J2 Minor)
+            // 역할에 맞는 두뇌만 기본값으로(ORB-312 3) - 맞는 것이 없으면 '두뇌를 고르세요'가 보이고 상태도 빈 값(보이는 값 = 보낼 값), 「만들기」는 이유와 함께 꺼진다.
+            // '고르세요'는 늘 둔다 - 창을 연 채 두뇌 목록이 다시 읽혀 기본값이 바뀌어도(양식 상태는 처음 값) 빈 상태가 칸에 그대로 보이게(Codex r1). 이름표는 ORB-320 2 의 한 꼴.
+            // 고르는 줄에는 이름만 - 종류·로그인 방식·모델은 칸 아래 한 줄(긴 글이 칸에서 잘리던 것, ORB-363 J1·J2 Minor)
             options: d.brains.length > 0 ? [["", "모델을 고르세요"] as [string, string], ...d.brains.map((b): [string, string] => [b.name, b.name])] : [["", "고를 수 있는 모델이 없어요"]],
             value: brain,
             pick: (v) => {
@@ -205,7 +205,7 @@ export function agentFields(preset: Record<string, string>, d: Directory, projec
           { name: "reportsTo", label: "보고 대상", type: "select", options: [["", "없음"], ...d.agents.filter((a) => a.status !== "retired").map((a): [string, string] => [a.id, a.name])], value: role === "ops" ? d.agents.find((a) => a.projectId === preset.projectId && a.role === "lead" && a.status !== "retired")?.id ?? "" : "", advanced: role !== "ops" },
           { name: "title", label: "직함(선택)", value: preset.title ?? "" },
           { name: "heartbeatSec", label: "깨우는 간격(초)", type: "number", value: "300", advanced: true },
-          // 일을 시작하는 방식(담당 에이전트만) — 뜻·기본값(둘 다 꺼짐)·켜지는 조건은 그대로, 말만 쉽게(ORB-363 덧붙임). 둘째는 승인을 건너뛴다는 것을 글이 말한다.
+          // 일을 시작하는 방식(담당 에이전트만) - 뜻·기본값(둘 다 꺼짐)·켜지는 조건은 그대로, 말만 쉽게(ORB-363 덧붙임). 둘째는 승인을 건너뛴다는 것을 글이 말한다.
           // 스스로 가져오기는 담당만, 바로 시작은 담당이 가져온 이슈를 맡은 에이전트의 설정으로 정한다(리뷰 H-1 - 담당이 아니어도 효과가 있다)
           { name: "autoPickup", label: START_MODE.pickup, hint: START_MODE.pickupHint, type: "checkbox", value: false }, // GUARD:orb153-pickup-label
           { name: "autoStart", label: START_MODE.start, hint: START_MODE.startHint, type: "checkbox", value: false }, // GUARD:orb153-start-label
@@ -228,7 +228,7 @@ function RoleHelp({ role }: { role: string }) {
   );
 }
 
-/** 에이전트 만들기 — 설명해서 만들기(되묻기 대화, ORB-197)와 양식으로 직접. 초안은 양식을 채울 뿐이고 저장은 양식의 [만들기]만. */
+/** 에이전트 만들기 - 설명해서 만들기(되묻기 대화, ORB-197)와 양식으로 직접. 초안은 양식을 채울 뿐이고 저장은 양식의 [만들기]만. */
 function AgentCreate({ preset }: { preset: Record<string, string> }) {
   const [mode, setMode] = useState<"describe" | "form">(preset.mode === "form" ? "form" : "describe");
   const [filled, setFilled] = useState<Record<string, string>>(preset);
@@ -238,7 +238,7 @@ function AgentCreate({ preset }: { preset: Record<string, string> }) {
   if (blocked !== null) return <Notice tone="warn">{blocked}</Notice>;
   return (
     <div className="flex flex-col gap-4">
-      {/* 만드는 방법 두 갈래 — 밑줄 탭(F 의 탭 모양, ORB-363 J2) */}
+      {/* 만드는 방법 두 갈래 - 밑줄 탭(F 의 탭 모양, ORB-363 J2) */}
       <Tabs value={mode} onValueChange={(v) => setMode(v === "form" ? "form" : "describe")}>
         <TabsList aria-label="만드는 방법" className={WRAP_TABS}>
           {(["describe", "form"] as const).map((m) => (
@@ -305,10 +305,10 @@ function CreateBody({ kind, preset }: { kind: Exclude<CreateKind, "brain">; pres
   const goals = useApi<{ roots: Goal[] }>(needGoals ? "/api/goals" : null);
   const ready = dir.ready && (!needBrains || brains.data !== undefined) && (!needGoals || goals.data !== undefined);
   if (!ready) return <CreateLoading />;
-  // 프로젝트가 없으면 칸 대신 먼저 할 일 + 「저장소 붙이기」「빈 프로젝트 만들기」 — 같은 창에서 그 만들기로 바뀐다(ORB-247)
+  // 프로젝트가 없으면 칸 대신 먼저 할 일 + 「저장소 붙이기」「빈 프로젝트 만들기」 - 같은 창에서 그 만들기로 바뀐다(ORB-247)
   const need = kind === "work" ? workNeed(dir.projects) : null;
   if (need !== null) return <NeedBox need={need} />;
-  // 권한(ORB-244): 할 수 없는 사람에게는 양식 대신 이유 한 줄 — 프로젝트 칸은 그 사람이 할 수 있는 프로젝트만.
+  // 권한(ORB-244): 할 수 없는 사람에게는 양식 대신 이유 한 줄 - 프로젝트 칸은 그 사람이 할 수 있는 프로젝트만.
   const blocked = createBlock(kind, preset, permit);
   if (blocked !== null) return <Notice tone="warn">{blocked}</Notice>;
   const scoped = kind === "work" || kind === "repo" || kind === "agent" ? new Set(permit.projectsFor(kind === "work" ? "decide" : "manage")) : null;
@@ -368,13 +368,13 @@ export function CreateDialogs() {
   const wide = intent?.kind === "agent" || intent?.kind === "work" || intent?.kind === "brain";
   const dirty = useStore(createDirtyStore);
   const [askClose, setAskClose] = useState(false);
-  // Esc·바깥 누르기·닫기 버튼 — 진행 중인 대화가 있으면 바로 닫지 않고 창 안에서 묻는다(ORB-251).
+  // Esc·바깥 누르기·닫기 버튼 - 진행 중인 대화가 있으면 바로 닫지 않고 창 안에서 묻는다(ORB-251).
   const step = (ev: CloseEvent) => {
     const r = closeAsk(ev, dirty);
     setAskClose(r.asking);
     if (r.close) closeCreate();
   };
-  // 대화가 비면(양식으로 직접·저장 뒤 닫힘) 묻던 것도 지운다 — 다음 창에 남지 않게.
+  // 대화가 비면(양식으로 직접·저장 뒤 닫힘) 묻던 것도 지운다 - 다음 창에 남지 않게.
   useEffect(() => {
     if (!dirty) setAskClose(closeAsk("clean", dirty).asking);
   }, [dirty]);

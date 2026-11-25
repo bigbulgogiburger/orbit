@@ -1,10 +1,10 @@
-// 측정용 웹 API 클라이언트 — 로그인 중계로 그 홈의 사람으로 로그인하고 쿠키·CSRF는 메모리에 둔다.
+// 측정용 웹 API 클라이언트 - 로그인 중계로 그 홈의 사람으로 로그인하고 쿠키·CSRF는 메모리에 둔다.
 // 링크·쿠키·CSRF 는 출력·파일에 남기지 않는다.
 //   import { login } from "./orbit-http.mjs";
 //   const s = await login("t3-a");              // owner
 //   const m = await login("t3-a", "민지");       // 그 사람으로(사람이 먼저 있어야 한다)
 //   await s.get("/api/projects"); await s.post("/api/work", {...}); await s.req("PATCH", "/api/work/x", {...})
-//   실패(HTTP 4xx·5xx)는 Error(코드·메시지) — s.try(...) 는 던지지 않고 {status, body} 를 돌려준다.
+//   실패(HTTP 4xx·5xx)는 Error(코드·메시지) - s.try(...) 는 던지지 않고 {status, body} 를 돌려준다.
 import { loopback, brokerLogin, getHome } from "./lib.mjs";
 import { maskText, redact } from "./redact.mjs";
 

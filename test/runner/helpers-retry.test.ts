@@ -1,4 +1,4 @@
-// 시험 준비 도우미의 git 일시 오류 재시도(ORB-48) — 준비만 다시 하고, 다른 오류·끝까지 막힌 경우는 숨기지 않는다.
+// 시험 준비 도우미의 git 일시 오류 재시도(ORB-48) - 준비만 다시 하고, 다른 오류·끝까지 막힌 경우는 숨기지 않는다.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { GitError } from "../../src/runner/git.ts";

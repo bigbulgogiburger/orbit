@@ -1,4 +1,4 @@
-// ORB-271 — 시각 표기 한 꼴: 기한은 이 PC 시각 + 지남/남음(홈 알림·일감 상세 같은 꼴), 서버 본문의 "이름: ISO/(UTC)" 줄은 화면이 바꿔 보이고
+// ORB-271 - 시각 표기 한 꼴: 기한은 이 PC 시각 + 지남/남음(홈 알림·일감 상세 같은 꼴), 서버 본문의 "이름: ISO/(UTC)" 줄은 화면이 바꿔 보이고
 // 로그 조각의 시각은 그대로, 초·밀리초 원값은 '20분'·'약 9초', 관측 자료는 상대 시각, 공수 날짜는 'UTC 기준'.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -24,7 +24,7 @@ test("ORB-271 같은 기한은 한 꼴 - 홈 알림 본문의 '(UTC)' 줄과 이
   // 이름표 없는 줄(로그 조각)의 시각은 증거라 그대로
   const log = "[자료: 가린 로그, 최대 50줄]\n2026-11-14T19:45:50.190Z ERROR db timeout\nat: 2026-11-14T19:45:50Z";
   assert.equal(localizeTimes(log), log);
-  // 로그 안의 한국어 "이름: 시각" 줄도 증거 — 자료 표시 뒤·울타리 안은 그대로(Codex r1 MAJOR)
+  // 로그 안의 한국어 "이름: 시각" 줄도 증거 - 자료 표시 뒤·울타리 안은 그대로(Codex r1 MAJOR)
   const evidence = "처음: 2026-11-14T19:45:50.190Z\n[자료: 가린 로그, 최대 50줄]\n발생 시각: 2026-11-14T19:45:50.190Z";
   const out = localizeTimes(evidence).split("\n");
   assert.match(out[0]!, /^처음: \d+월/);
@@ -33,13 +33,13 @@ test("ORB-271 같은 기한은 한 꼴 - 홈 알림 본문의 '(UTC)' 줄과 이
   const f = localizeTimes(fenced).split("\n");
   assert.equal(f[1], "발생 시각: 2026-11-14T19:45:50.190Z");
   assert.match(f[3]!, /^해결 기한: \d+월/);
-  // 긴 울타리 안의 짧은 ``` 는 내용 — 닫지 않는다(Codex r2 MAJOR) · CRLF 줄도 같은 판정(r2 MINOR)
+  // 긴 울타리 안의 짧은 ``` 는 내용 - 닫지 않는다(Codex r2 MAJOR) · CRLF 줄도 같은 판정(r2 MINOR)
   const nested = ["````text", "```", "발생 시각: 2026-11-14T19:45:50.190Z", "```", "````", "처음: 2026-11-14T19:45:50.190Z"].join("\n");
   const n = localizeTimes(nested).split("\n");
   assert.equal(n[2], "발생 시각: 2026-11-14T19:45:50.190Z");
   assert.match(n[5]!, /^처음: \d+월/, "울타리를 닫은 뒤 줄은 다시 바꾼다");
   assert.match(localizeTimes("~~~\n발생 시각: 2026-11-14T19:45:50Z\n~~~"), /발생 시각: 2026-11-14T19:45:50Z/);
-  // 닫는 줄에 다른 울타리 글자가 섞이면 내용 — 닫지 않는다(Codex r3 MAJOR)
+  // 닫는 줄에 다른 울타리 글자가 섞이면 내용 - 닫지 않는다(Codex r3 MAJOR)
   const mixed = ["~~~text", "~~~```", "발생 시각: 2026-11-14T19:45:50.190Z", "~~~", "처음: 2026-11-14T19:45:50.190Z"].join("\n").split("\n");
   assert.equal(localizeTimes(mixed.join("\n")).split("\n")[2], "발생 시각: 2026-11-14T19:45:50.190Z");
   assert.match(localizeTimes(mixed.join("\n")).split("\n")[4]!, /^처음: \d+월/);

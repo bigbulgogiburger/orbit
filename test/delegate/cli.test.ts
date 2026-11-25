@@ -1,4 +1,4 @@
-// orbit work delegate 시험 — 같은 프로세스에서 main([...], io) 를 부른다.
+// orbit work delegate 시험 - 같은 프로세스에서 main([...], io) 를 부른다.
 // 사람이 터미널에서 친 명령(interactive)만 사람이 시킨 일(trigger human)이다. 파이프·에이전트가 돌린 명령은 자동(auto)으로 보고
 // 무인 실행 조건·비상 정지 입장 검사를 거친다(reject: 두뇌가 이 명령으로 무인 조건을 건너뛰지 못한다).
 import assert from "node:assert/strict";
@@ -112,7 +112,7 @@ test("heartbeat tick(CLI): 적용된 착수 카드로 시작한 위임을 DB 를
     receiveApproval(app, { id: card.approval.id, answer: "approve", personId: owner.id, seenViewHash: card.approval.viewHash, channel: "web", identityVerified: true });
     applyApproval(app, card.approval.id, "test");
     // D-024 (2026-11-07 변경, #145): a start-card delegation's candidate check runs only with an applied
-    // "unattended local execution" card (or an isolated executor) — without it the run is held (start-card-unattended.test.ts).
+    // "unattended local execution" card (or an isolated executor) - without it the run is held (start-card-unattended.test.ts).
     const local = requestUnattendedLocal(app, p.id, true, "test");
     receiveApproval(app, { id: local.id, answer: "approve", personId: owner.id, seenViewHash: local.viewHash, channel: "web", identityVerified: true });
     applyApproval(app, local.id, "test");

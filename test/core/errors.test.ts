@@ -1,4 +1,4 @@
-// 입력 검사(core/errors) — 글·선택지·정수·숫자·id 검사의 경계값. 경계 밖·제어 문자·모양이 틀린 id 는 BAD_INPUT 으로 막혀야 한다.
+// 입력 검사(core/errors) - 글·선택지·정수·숫자·id 검사의 경계값. 경계 밖·제어 문자·모양이 틀린 id 는 BAD_INPUT 으로 막혀야 한다.
 import assert from "node:assert/strict";
 import test from "node:test";
 import { newId } from "../../src/core/app.ts";

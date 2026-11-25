@@ -1,7 +1,7 @@
 // 외부 트래커(GitHub Issues·GitLab) → 일감. 원본 규칙(D-007 2026-10-13 변경, 명세 §5.4):
-//  · 트래커가 있는 일감의 제목·본문·외부 상태(열림·닫힘)는 트래커가 원본 — 가져올 때마다 사본 칸을 덮어쓴다(Orbit 에서는 읽기만).
+//  · 트래커가 있는 일감의 제목·본문·외부 상태(열림·닫힘)는 트래커가 원본 - 가져올 때마다 사본 칸을 덮어쓴다(Orbit 에서는 읽기만).
 //  · Orbit 은 실행 칸(담당·run·체크아웃·Orbit 상태)만 가진다. 외부가 닫혀도 Orbit 상태는 자동으로 바꾸지 않고 알림만.
-//  · Orbit 쪽 상태를 트래커로 자동 역동기화하지 않는다 — 댓글은 사람이 누를 때만(commentOnWork).
+//  · Orbit 쪽 상태를 트래커로 자동 역동기화하지 않는다 - 댓글은 사람이 누를 때만(commentOnWork).
 //  · 외부 본문은 자료다: 제어·방향 문자를 빼고 64KB 로 자른다. 실행하지 않고, 화면은 글자로만 보인다.
 //  · 인증: 트래커별 OS 금고(ref 만 DB) 또는 환경변수 이름, GitHub 은 gh 자체 인증도 고른다. HTTP 인증 값은 머리로만 쓴다(DB·감사·오류에 없음).
 //  · GitLab 기준 주소가 이 PC 밖 평문 http 면 설정 allowPlainHttp 가 있어야 부른다(core/url.ts). 없으면 가져오기·댓글을 하지 않고 이유를 남긴다.
@@ -35,9 +35,9 @@ export type TrackerAuth = "gh" | "none" | "env" | "token";
 export const BODY_MAX_BYTES = 64 * 1024;
 export const TITLE_MAX = 200;
 export const DEFAULT_INTERVAL_MIN = 15;
-/** 목록에서 사라진 열린 이슈를 한 번에 몇 개까지 하나씩 확인하나(GitHub — 닫혔는지 확인된 것만 닫힘으로 적는다). */
+/** 목록에서 사라진 열린 이슈를 한 번에 몇 개까지 하나씩 확인하나(GitHub - 닫혔는지 확인된 것만 닫힘으로 적는다). */
 export const VIEW_LIMIT = 20;
-/** GitLab 토큰 환경변수 이름 — Orbit 이 읽는 비밀은 ORBIT_ 로 시작하는 이름뿐이다(runner/secrets.ts readSecret). */
+/** GitLab 토큰 환경변수 이름 - Orbit 이 읽는 비밀은 ORBIT_ 로 시작하는 이름뿐이다(runner/secrets.ts readSecret). */
 const TOKEN_ENV = /^ORBIT_[A-Z0-9_]{1,60}$/;
 
 export type SyncStatus = "ok" | "unavailable" | "failed";
@@ -61,24 +61,24 @@ export type Tracker = {
   projectId: string;
   kind: TrackerKind;
   auth: TrackerAuth;
-  /** 외부 참조 앞부분 — "github:owner/name" · "gitlab:host/group/proj". 일감 externalRef = sourceKey + "#번호". */
+  /** 외부 참조 앞부분 - "github:owner/name" · "gitlab:host/group/proj". 일감 externalRef = sourceKey + "#번호". */
   sourceKey: string;
-  /** 사람이 읽는 이름 — owner/name · host/group/proj. */
+  /** 사람이 읽는 이름 - owner/name · host/group/proj. */
   display: string;
   config: { repo?: string; baseUrl?: string; projectPath?: string; projectKey?: string; jql?: string; allowPlainHttp?: boolean };
-  /** GitLab 기준 주소의 평문 http 상태(https·loopback·allowed·blocked) — GitHub 은 null. blocked 면 가져오지 않는다. */
+  /** GitLab 기준 주소의 평문 http 상태(https·loopback·allowed·blocked) - GitHub 은 null. blocked 면 가져오지 않는다. */
   plainHttp: PlainHttp | null;
   tokenEnv: string | null;
   emailEnv: string | null;
   /** null = 금고를 읽지 못해 확인 불가(token 방식만). */
   emailPresent: boolean | null;
-  /** 토큰 환경변수가 지금 이 프로세스에 있는가(값은 보이지 않는다). token 방식은 금고 항목 — null 이면 확인 불가. */
+  /** 토큰 환경변수가 지금 이 프로세스에 있는가(값은 보이지 않는다). token 방식은 금고 항목 - null 이면 확인 불가. */
   tokenPresent: boolean | null;
   intervalMin: number;
   lastSyncAt: string | null;
   lastAttemptAt: string | null;
   lastResult: SyncResult | null;
-  /** GitLab 기능 확인의 마지막 결과(ORB-16, 사람이 누를 때만) — 없으면 null. GitHub 은 늘 null. */
+  /** GitLab 기능 확인의 마지막 결과(ORB-16, 사람이 누를 때만) - 없으면 null. GitHub 은 늘 null. */
   lastProbe: GitLabProbe | null;
   lastJiraProbe: JiraProbe | null;
   lastGithubProbe: GithubProbe | null;
@@ -108,11 +108,11 @@ export function ensureTracker(app: App): void {
        external_state TEXT NOT NULL CHECK (external_state IN ('open','closed')), external_updated_at TEXT,
        synced_at TEXT NOT NULL, closed_at TEXT);
      CREATE INDEX tracker_items_tracker ON tracker_items(tracker_id, external_state);`,
-    // 목록에서 사라진 이슈를 마지막으로 열어 본 때 — 열어 볼 수 없는 이슈(지워짐 등)가 확인 칸을 늘 차지하지 않게 돌려 가며 본다.
+    // 목록에서 사라진 이슈를 마지막으로 열어 본 때 - 열어 볼 수 없는 이슈(지워짐 등)가 확인 칸을 늘 차지하지 않게 돌려 가며 본다.
     "ALTER TABLE tracker_items ADD COLUMN checked_at TEXT;",
-    // GitLab 기능 확인의 마지막 결과(ORB-16) — 트래커마다 한 줄, 다시 확인하면 덮어쓴다.
+    // GitLab 기능 확인의 마지막 결과(ORB-16) - 트래커마다 한 줄, 다시 확인하면 덮어쓴다.
     "CREATE TABLE tracker_probes (tracker_id TEXT PRIMARY KEY REFERENCES trackers(id), at TEXT NOT NULL, result TEXT NOT NULL);",
-    // 사람이 받은 바깥 변경(PR·MR, ORB-5) — 한 변경 한 줄, 다시 읽으면 덮어쓴다. host_change_heads 는 그 변경에서 본 head 전부(밀려난 옛 head 도) —
+    // 사람이 받은 바깥 변경(PR·MR, ORB-5) - 한 변경 한 줄, 다시 읽으면 덮어쓴다. host_change_heads 는 그 변경에서 본 head 전부(밀려난 옛 head 도) -
     // 검사가 "바깥 코드인가"를 묻는 칸이다(PR 이 움직여도 이 PC 에 남은 옛 head 를 이 PC 코드로 치지 않게).
     `CREATE TABLE host_changes (
        id TEXT PRIMARY KEY, project_id TEXT NOT NULL REFERENCES projects(id), tracker_id TEXT NOT NULL REFERENCES trackers(id), number INTEGER NOT NULL,
@@ -137,7 +137,7 @@ export function ensureTracker(app: App): void {
      ALTER TABLE trackers ADD COLUMN token_ref TEXT;
      ALTER TABLE trackers ADD COLUMN email_ref TEXT;
      UPDATE trackers SET auth = CASE WHEN kind = 'github' THEN 'gh' WHEN token_env IS NOT NULL AND token_env <> '' THEN 'env' ELSE 'none' END;`,
-    // ORB-236 새 일감을 이 트래커에도 만들기(기본 꺼짐) · 내보낸 기록 — 일감·트래커마다 한 줄. 내보낸 이슈는 가져오기에서 다시 들이지 않는다.
+    // ORB-236 새 일감을 이 트래커에도 만들기(기본 꺼짐) · 내보낸 기록 - 일감·트래커마다 한 줄. 내보낸 이슈는 가져오기에서 다시 들이지 않는다.
     `ALTER TABLE trackers ADD COLUMN export_new INTEGER NOT NULL DEFAULT 0;
      CREATE TABLE tracker_exports (
        work_item_id TEXT NOT NULL REFERENCES work_items(id), tracker_id TEXT NOT NULL, kind TEXT NOT NULL, target_key TEXT NOT NULL, display TEXT NOT NULL,
@@ -152,9 +152,9 @@ export function ensureTracker(app: App): void {
 // ── 외부 글 다듬기(자료) ─────────────────────────────────
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/g;
-/** 보이는 순서를 뒤집거나 숨는 글자(방향 제어·폭 없는 공백·BOM 등) — 제목·본문 눈속임에 쓰인다(core/errors.ts 와 같은 목록). */
+/** 보이는 순서를 뒤집거나 숨는 글자(방향 제어·폭 없는 공백·BOM 등) - 제목·본문 눈속임에 쓰인다(core/errors.ts 와 같은 목록). */
 const INVISIBLE = /[\u00ad\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u3164\ufeff\uffa0]/g;
-/** 짝 없는 대리 문자 — 저장·화면에서 깨진다. */
+/** 짝 없는 대리 문자 - 저장·화면에서 깨진다. */
 const LONE_SURROGATE = /[\ud800-\udbff](?![\udc00-\udfff])|(?<![\ud800-\udbff])[\udc00-\udfff]/g;
 const CUT_NOTE = "\n\n…(트래커 본문이 64KB 를 넘어 여기서 잘랐어요 - 전체는 트래커에서 보세요)";
 
@@ -217,7 +217,7 @@ export function isoOf(v: string | null): string | null {
   return Number.isFinite(n) ? new Date(n).toISOString() : null;
 }
 
-/** 바깥 주소는 http(s) 만 — 다른 스킴(스크립트 주소 등)은 버린다. */
+/** 바깥 주소는 http(s) 만 - 다른 스킴(스크립트 주소 등)은 버린다. */
 export function safeUrl(u: string | null): string | null {
   if (u === null || u.length > 500) return null;
   try {
@@ -295,7 +295,7 @@ export type TrackerInput = { projectId: unknown; kind: unknown; auth?: unknown; 
 
 const absent = (v: unknown): boolean => v === undefined || v === null || v === "";
 
-/** 평문 http 허용 칸 — 없으면 false, 참·거짓만. */
+/** 평문 http 허용 칸 - 없으면 false, 참·거짓만. */
 function plainFlagOf(v: unknown): boolean {
   if (v === undefined || v === null || v === false) return false;
   if (v === true) return true;
@@ -310,8 +310,8 @@ function tokenEnvOf(v: unknown): string | null {
 
 const KIND_NAME: Record<TrackerKind, string> = { github: "GitHub", gitlab: "GitLab", jira: "Jira" };
 /**
- * 트래커를 붙인다(프로젝트 설정 — 권한은 부르는 쪽이 canManageProject 로 본다. 토큰 이름은 전체 owner). 같은 프로젝트에 같은 원본은 한 번만.
- * GitLab 기준 주소가 이 PC 밖 평문 http 면 allowPlainHttp: true 를 함께 줘야 붙는다(폐쇄망 옛 GitLab — 막아 버리지 않되 명시로만).
+ * 트래커를 붙인다(프로젝트 설정 - 권한은 부르는 쪽이 canManageProject 로 본다. 토큰 이름은 전체 owner). 같은 프로젝트에 같은 원본은 한 번만.
+ * GitLab 기준 주소가 이 PC 밖 평문 http 면 allowPlainHttp: true 를 함께 줘야 붙는다(폐쇄망 옛 GitLab - 막아 버리지 않되 명시로만).
  */
 export function addTracker(app: App, input: TrackerInput, actor: string): Tracker {
   ensureTracker(app);
@@ -376,7 +376,7 @@ export function addTracker(app: App, input: TrackerInput, actor: string): Tracke
 }
 
 /**
- * 고칠 수 있는 칸: 토큰 환경변수 이름(GitLab)·간격·평문 http 허용(GitLab). 원본(저장소·주소)은 바꾸지 않는다 — 지우고 다시 붙인다.
+ * 고칠 수 있는 칸: 토큰 환경변수 이름(GitLab)·간격·평문 http 허용(GitLab). 원본(저장소·주소)은 바꾸지 않는다 - 지우고 다시 붙인다.
  * 평문 http 허용을 끄는 것은 늘 된다(그 뒤 http 주소면 가져오지 않고 이유를 남긴다). 켜는 권한은 부르는 쪽(API)이 본다.
  */
 export function updateTracker(app: App, id: string, version: number, patch: Record<string, unknown>, actor: string): Tracker {
@@ -414,7 +414,7 @@ export function updateTracker(app: App, id: string, version: number, patch: Reco
   });
 }
 
-/** 트래커를 뗀다. 가져온 일감은 지우지 않는다(실행 기록이 걸려 있다) — 사본은 그 자리에서 멈춘다. */
+/** 트래커를 뗀다. 가져온 일감은 지우지 않는다(실행 기록이 걸려 있다) - 사본은 그 자리에서 멈춘다. */
 export function removeTracker(app: App, id: string, actor: string): Promise<{ ok: true; warning?: string }> {
   ensureTracker(app);
   if (getTracker(app, id).auth === "token") return withTrackerSecrets(app, id, async () => {
@@ -436,7 +436,7 @@ function removeTrackerRows(app: App, id: string, actor: string): void {
     const cur = getTracker(app, id);
     run(app.db, "DELETE FROM tracker_items WHERE tracker_id = ?", id);
     run(app.db, "DELETE FROM tracker_probes WHERE tracker_id = ?", id);
-    // 내보낸 기록은 남긴다(일감에 바깥 키·주소가 보이게) — 아직 안 보낸 것만 못 보냄으로(ORB-236).
+    // 내보낸 기록은 남긴다(일감에 바깥 키·주소가 보이게) - 아직 안 보낸 것만 못 보냄으로(ORB-236).
     run(app.db, "UPDATE tracker_exports SET status = 'failed', reason = '보내기 전에 트래커를 떼어 냈어요' WHERE tracker_id = ? AND status = 'pending'", id);
     run(app.db, "DELETE FROM host_change_heads WHERE change_id IN (SELECT id FROM host_changes WHERE tracker_id = ?)", id);
     run(app.db, "DELETE FROM host_changes WHERE tracker_id = ?", id);
@@ -448,12 +448,12 @@ function removeTrackerRows(app: App, id: string, actor: string): void {
 
 // ── GitLab 기능 확인(ORB-16) ─────────────────────────────
 
-/** GitHub 연결 확인 결과(ORB-269) — 원인별 해요체 한 줄 + 다음 길(cause), 마지막 결과는 줄에 남는다. 값·토큰은 담지 않는다. */
+/** GitHub 연결 확인 결과(ORB-269) - 원인별 해요체 한 줄 + 다음 길(cause), 마지막 결과는 줄에 남는다. 값·토큰은 담지 않는다. */
 export type GithubProbeCause = "ok" | "token-rejected" | "not-found" | "no-secret" | "env-empty" | "vault" | "gh-missing" | "gh-failed" | "network" | "refused";
 export type GithubProbe = { at: string; ok: boolean; cause: GithubProbeCause; message: string; readOnly: true };
 
 type ProbeReply = { ok: true } | { ok: false; status?: number | string; code?: string };
-/** 순수 함수 — 인증 읽기 결과와 GitHub 응답(REST 상태 코드 또는 gh 결과 코드)으로 문장을 고른다. 서버가 준 글은 쓰지 않는다. */
+/** 순수 함수 - 인증 읽기 결과와 GitHub 응답(REST 상태 코드 또는 gh 결과 코드)으로 문장을 고른다. 서버가 준 글은 쓰지 않는다. */
 export function githubProbeOf(repo: string, auth: Tracker["auth"], tok: { ok: true } | { ok: false; code?: string; message: string }, r: ProbeReply | null, at: string): GithubProbe {
   const out = (ok: boolean, cause: GithubProbeCause, message: string): GithubProbe => ({ at, ok, cause, message, readOnly: true });
   if (!tok.ok) {
@@ -492,7 +492,7 @@ export async function probeGithubTracker(app: App, id: string, actor: string): P
 }
 
 /**
- * 버전·API 판·기능별 사용 가능 여부를 읽기 요청으로만 확인하고 마지막 결과로 남긴다(사람이 누를 때만 — 틱에서 부르지 않는다).
+ * 버전·API 판·기능별 사용 가능 여부를 읽기 요청으로만 확인하고 마지막 결과로 남긴다(사람이 누를 때만 - 틱에서 부르지 않는다).
  * GitHub 트래커는 gh CLI 가 맡아 대상이 아니다. 토큰 환경변수가 비면 묻지 않는다. 결과의 글은 고정 문장·상태 코드·다듬은 버전뿐이고,
  * 서버가 준 버전 글자까지 모든 글을 비밀 가리기에 통과시킨다(서버가 토큰을 되돌려 줘도 DB·감사·화면에 남지 않게).
  */
@@ -555,7 +555,7 @@ export async function readTrackerAuth(app: App, t: Tracker): Promise<TrackerAuth
     const token = t.auth === "token" ? await storedSecret(app, t.id, "token") : t.tokenEnv === null ? null : readSecret(t.tokenEnv, app.env);
     if (token !== null) values.push(token, encodeURIComponent(token));
     if (t.kind === "jira") {
-      // 금고 방식에는 환경변수가 없다 — 사람이 셸을 고치러 가지 않게, 넣는 곳을 그대로 알려 준다(ORB-122).
+      // 금고 방식에는 환경변수가 없다 - 사람이 셸을 고치러 가지 않게, 넣는 곳을 그대로 알려 준다(ORB-122).
       const vault = t.auth === "token";
       const missing = (what: string, field: "email" | "token"): string => vault
         ? `시크릿 저장소에 Jira ${what}이 없어요 - 트래커 화면의 비밀 칸이나 orbit tracker secret set ${t.id} --field ${field} 로 넣어 주세요`
@@ -579,14 +579,14 @@ export async function readTrackerAuth(app: App, t: Tracker): Promise<TrackerAuth
 
 const running = new Set<string>();
 
-/** 한 줄로 다듬기 — 줄바꿈·제어·숨는 글자·짝 없는 대리 문자를 빼고 겹친 공백을 하나로. */
+/** 한 줄로 다듬기 - 줄바꿈·제어·숨는 글자·짝 없는 대리 문자를 빼고 겹친 공백을 하나로. */
 const flatten = (x: string): string =>
   x.replace(/[\t\n\r\u000b\u000c\u2028\u2029]+/g, " ").replace(CONTROL, "").replace(INVISIBLE, "").replace(LONE_SURROGATE, "").replace(/ {2,}/g, " ");
 
 /**
- * 저장·알림에 남길 문장: 바깥 도구가 낸 제어·숨은 문자(색 코드 등)를 빼 한 줄로 다듬은 글자에 **한 번** 비밀 값·토큰 모양을 가린다 —
+ * 저장·알림에 남길 문장: 바깥 도구가 낸 제어·숨은 문자(색 코드 등)를 빼 한 줄로 다듬은 글자에 **한 번** 비밀 값·토큰 모양을 가린다 -
  * 다듬기 전에 가리면 숨는 글자(U+200B 등)로 쪼갠 비밀이 빠져나가거나 앞부분만 가려져 뒷부분이 남는다(Codex ORB-5 r3·r5).
- * 비밀 값은 그 변형(JSON 이스케이프 등)까지 같은 다듬기를 거친 꼴로 준비한다 — 줄바꿈·겹친 공백이 든 비밀이 이스케이프로 새도 맞게(r4).
+ * 비밀 값은 그 변형(JSON 이스케이프 등)까지 같은 다듬기를 거친 꼴로 준비한다 - 줄바꿈·겹친 공백이 든 비밀이 이스케이프로 새도 맞게(r4).
  */
 export const maskOf = (app: App, extra: (string | null)[] = []): ((x: string) => string) => {
   const raw = [...secretValues(app.env), ...extra.filter((v): v is string => v !== null && v.length >= 4)];
@@ -627,8 +627,8 @@ async function fetchOf(app: App, t: Tracker, cursor: string | null, tok: Tracker
     const notes: string[] = [];
     const checked: number[] = [];
     if (!outcome.ok) return { outcome, token: tok.token, notes, checked };
-    // 목록(열린 것)에서 사라진 이슈는 닫혔거나 목록 상한 밖이다 — 하나씩 열어 닫힘이 확인된 것만 닫힘으로 적는다.
-    // 마지막으로 소식을 들은 때(목록에서 본 때·열어 본 때 중 늦은 것)가 오래된 것부터 — 열어 볼 수 없는 이슈가 늘 앞자리를 차지하지 않게.
+    // 목록(열린 것)에서 사라진 이슈는 닫혔거나 목록 상한 밖이다 - 하나씩 열어 닫힘이 확인된 것만 닫힘으로 적는다.
+    // 마지막으로 소식을 들은 때(목록에서 본 때·열어 본 때 중 늦은 것)가 오래된 것부터 - 열어 볼 수 없는 이슈가 늘 앞자리를 차지하지 않게.
     const seen = new Set(outcome.issues.map((i) => i.number));
     const missing = all<{ number: number }>(
       app.db,
@@ -646,7 +646,7 @@ async function fetchOf(app: App, t: Tracker, cursor: string | null, tok: Tracker
     if (missing.length > VIEW_LIMIT) notes.push(`목록에서 사라진 이슈 ${missing.length - VIEW_LIMIT}개는 다음에 확인`);
     return { outcome, token: tok.token, notes, checked };
   }
-  // 지난번이 끝까지 읽었으면 cursor 보다 조금 앞에서(겹침) — 늦게 저장된 이슈를 놓치지 않게. 상한에 닿아 멈췄으면 멈춘 경계에서 겹침 없이 잇는다.
+  // 지난번이 끝까지 읽었으면 cursor 보다 조금 앞에서(겹침) - 늦게 저장된 이슈를 놓치지 않게. 상한에 닿아 멈췄으면 멈춘 경계에서 겹침 없이 잇는다.
   const outcome = await fetchIssues({
     baseUrl: t.config.baseUrl as string,
     projectPath: t.config.projectPath as string,
@@ -663,7 +663,7 @@ type Counts = Pick<SyncResult, "created" | "updated" | "closed" | "reopened" | "
 
 /** 이슈 하나를 일감 사본에 맞춘다(덩어리 안에서 부른다). 닫힌 이슈는 새로 가져오지 않는다. */
 function applyIssue(app: App, t: Tracker, i: ExtIssue, actor: string, at: string, c: Counts): void {
-  // Orbit 이 이 트래커에 만든 이슈(ORB-236)는 이미 Orbit 일감이 있다 — 다시 들여오면 같은 일이 둘이 된다.
+  // Orbit 이 이 트래커에 만든 이슈(ORB-236)는 이미 Orbit 일감이 있다 - 다시 들여오면 같은 일이 둘이 된다.
   if (isExported(app, t, i.number, i.body)) { c.unchanged++; return; } // GUARD:orb236-no-reimport
   const ref = `${t.sourceKey}#${i.key ?? i.number}`;
   const title = cleanTitle(i.title);
@@ -704,7 +704,7 @@ function applyIssue(app: App, t: Tracker, i: ExtIssue, actor: string, at: string
   }
   let changed = false;
   if (w.title !== title || w.body !== body) {
-    // 트래커가 원본이다 — 사본을 덮어쓰고 version 을 올린다(그 사이 낸 착수 카드는 낡음이 된다).
+    // 트래커가 원본이다 - 사본을 덮어쓰고 version 을 올린다(그 사이 낸 착수 카드는 낡음이 된다).
     run(app.db, "UPDATE work_items SET title = ?, body = ?, updated_at = ?, version = version + 1 WHERE id = ?", title, body, at, w.id);
     audit(app, actor, "tracker.update", w.id, { trackerId: t.id, externalRef: ref, fields: [...(w.title !== title ? ["title"] : []), ...(w.body !== body ? ["body"] : [])] });
     c.updated++;
@@ -744,11 +744,11 @@ function summary(r: SyncResult): string {
 }
 
 /**
- * 지금 가져온다. 바깥을 먼저 읽고(네트워크·gh — 덩어리 밖), 쓰기는 한 덩어리로. 실패해도 일감은 지우지 않고 알림(warn, 하루 한 번)만 남긴다.
+ * 지금 가져온다. 바깥을 먼저 읽고(네트워크·gh - 덩어리 밖), 쓰기는 한 덩어리로. 실패해도 일감은 지우지 않고 알림(warn, 하루 한 번)만 남긴다.
  * 같은 트래커를 이 프로세스에서 겹쳐 돌리지 않는다(CONFLICT).
  */
 export async function syncTracker(app: App, id: string, actor: string): Promise<SyncResult> {
-  // 큐를 기다리기 전에도 진행 중으로 표시한다 — 같은 틱이 느린 트래커 뒤에 다시 줄 서지 않게.
+  // 큐를 기다리기 전에도 진행 중으로 표시한다 - 같은 틱이 느린 트래커 뒤에 다시 줄 서지 않게.
   if (running.has(id)) throw new OrbitError("CONFLICT", "이 트래커는 지금 가져오는 중이에요");
   running.add(id);
   try { return await runForApp(app, () => withTrackerSecrets(app, id, () => syncTrackerWork(app, id, actor))); }
@@ -771,7 +771,7 @@ async function syncTrackerWork(app: App, id: string, actor: string): Promise<Syn
     } catch (e) {
       got = { outcome: { ok: false, status: "failed", code: "ERROR", message: `가져오다 멈췄어요: ${(e as Error).message ?? String(e)}` }, token: null, notes: [], checked: [] };
     }
-    /** 실패를 남긴다 — 마지막 시도·결과·경고 알림(하루 한 번). 일감은 건드리지 않는다. 틱은 마지막 시도로부터 간격을 재므로 매 틱 다시 두드리지 않는다. */
+    /** 실패를 남긴다 - 마지막 시도·결과·경고 알림(하루 한 번). 일감은 건드리지 않는다. 틱은 마지막 시도로부터 간격을 재므로 매 틱 다시 두드리지 않는다. */
     const fail = (status: "unavailable" | "failed", code: string, message: string): SyncResult => {
       const r = { ...emptyResult(id, at, status, mask(message).slice(0, 500)), code };
       tx(app.db, () => {
@@ -811,7 +811,7 @@ async function syncTrackerWork(app: App, id: string, actor: string): Promise<Syn
       });
     } catch (e) {
       // 그 사이 뗀 것만 그대로 올린다. 그 밖의 저장 중 오류(DB 잠김·제약·바깥 값이 검사에 걸림 등)는 덩어리째 되돌려졌으니 실패로 남기고 알린다
-      // — 남기지 않으면 성공도 실패도 아닌 채 틱마다 바깥을 다시 두드리고, 사람은 아무 소식도 못 듣는다.
+      // - 남기지 않으면 성공도 실패도 아닌 채 틱마다 바깥을 다시 두드리고, 사람은 아무 소식도 못 듣는다.
       if (e === gone) throw e;
       return fail("failed", "STORE", `가져온 이슈를 저장하지 못했어요(바꾼 것은 모두 되돌림): ${(e as Error).message ?? String(e)}`);
     }
@@ -832,7 +832,7 @@ export async function tickTracker(app: App, now: Date): Promise<SyncResult[]> {
   for (const { id } of rows) {
     if (shuttingDown(app)) break;
     if (running.has(id)) continue;
-    // 목록을 읽은 뒤 앞 트래커를 기다리는 사이 다른 바퀴(틱은 시작만 하고 돌아온다)가 이미 가져왔을 수 있다 — 바로 앞에서 다시 읽는다.
+    // 목록을 읽은 뒤 앞 트래커를 기다리는 사이 다른 바퀴(틱은 시작만 하고 돌아온다)가 이미 가져왔을 수 있다 - 바로 앞에서 다시 읽는다.
     const r = one<{ last_attempt_at: string | null; interval_min: number }>(app.db, "SELECT last_attempt_at, interval_min FROM trackers WHERE id = ?", id);
     if (r === undefined) continue;
     const last = r.last_attempt_at === null ? NaN : Date.parse(r.last_attempt_at);
@@ -840,13 +840,13 @@ export async function tickTracker(app: App, now: Date): Promise<SyncResult[]> {
     try {
       out.push(await syncTracker(app, id, "system:tracker"));
     } catch {
-      /* 그 사이 떨어졌거나 겹쳤다 — 다음 바퀴에 */
+      /* 그 사이 떨어졌거나 겹쳤다 - 다음 바퀴에 */
     }
   }
   return out;
 }
 
-// 하트비트 틱에 끼운다 — 네트워크·gh 를 기다리느라 틱을 붙잡지 않게 시작만 하고 돌아온다(겹침은 running 이 막아요).
+// 하트비트 틱에 끼운다 - 네트워크·gh 를 기다리느라 틱을 붙잡지 않게 시작만 하고 돌아온다(겹침은 running 이 막아요).
 registerTickTask("tracker", (app, now) => {
   if (shuttingDown(app)) return;
   void trackBackground(app, "tracker", tickTracker(app, now)).catch(() => {});
@@ -866,7 +866,7 @@ export type WorkTrackerInfo = {
   externalAssignee: string | null;
   /** 외부 이슈에 댓글을 남길 수 있는 상태인가(검토 중·완료 + 연결된 트래커 있음). */
   commentable: boolean;
-  /** 이 일감을 트래커에 만든 기록(ORB-236) — 만듦(키·주소) · 못 만듦(이유) · 모름 · 보내는 중. */
+  /** 이 일감을 트래커에 만든 기록(ORB-236) - 만듦(키·주소) · 못 만듦(이유) · 모름 · 보내는 중. */
   exports: WorkExport[];
 };
 
@@ -891,7 +891,7 @@ export function trackerInfoOfWork(app: App, workId: string): WorkTrackerInfo {
   };
 }
 
-/** 외부 이슈에 댓글 — 사람이 누를 때만(자동 발송 없음). 일감이 검토 중·완료일 때만. 권한은 부르는 쪽이 canApprove 로 본다. */
+/** 외부 이슈에 댓글 - 사람이 누를 때만(자동 발송 없음). 일감이 검토 중·완료일 때만. 권한은 부르는 쪽이 canApprove 로 본다. */
 export async function commentOnWork(app: App, workId: string, body: unknown, actor: string): Promise<{ ok: true; externalRef: string }> {
   assertActive(app);
   ensureTracker(app);

@@ -75,7 +75,7 @@ test("D5 ESTOP blocks a human draft brain before invocation", async () => {
   setEstop(w.app, { on: true, by: w.owner.id, reason: "시험 멈춤" }); await chatTemplateDraft(w.app, d.id, "템플릿을 만들어 주세요", w.owner.id);
   assert.equal(seen.length, before); assert.equal(listRuns(w.app, { kind: "observe-template" })[0]!.status, "held");
 });
-// ORB-234: codex 두뇌도 틀 제안에 — 진짜 codex 없이, 같은 기록을 남기는 codex 칸(이 파일 프로세스 안에서만).
+// ORB-234: codex 두뇌도 틀 제안에 - 진짜 codex 없이, 같은 기록을 남기는 codex 칸(이 파일 프로세스 안에서만).
 function recordingCodex(): void {
   registerAdapter({ kind: "codex", probe: fake.probe, run: async (p, task, env) => {
     seen.push({ prompt: task.prompt, cwd: task.cwd, permission: p.permission, empty: readdirSync(task.cwd).length === 0, noTools: p.options.noTools });

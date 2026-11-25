@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 6조합 사진을 화면마다 두 장의 모음 사진으로 — node bin/sheet.mjs <shots 폴더> [이름 일부]
+// 6조합 사진을 화면마다 두 장의 모음 사진으로 - node bin/sheet.mjs <shots 폴더> [이름 일부]
 //   <이름>.sheetA.png : 1280 다크 + 768 라이트 + 768 다크 (넓은 화면·태블릿)
 //   <이름>.sheetB.png : 360 라이트 + 360 다크, 긴 화면은 두 단으로 이어서 (폰)
 // 1280 라이트는 원본을 그대로 본다. 드라이버(web.mjs)의 'sheets' 세션으로 그린다.
@@ -40,7 +40,7 @@ for (const b of bases) {
     web("goto", url(hp));
     web("eval", "Promise.all([...document.images].map((i) => i.complete ? 1 : new Promise((r) => { i.onload = r; i.onerror = r; })))");
     web("eval", `(async () => 1)()`);
-    // shot 은 <BENCH_RUN>/sheets/shots/ 아래에 찍힌다 — 끝나고 원래 폴더 옆으로 옮긴다
+    // shot 은 <BENCH_RUN>/sheets/shots/ 아래에 찍힌다 - 끝나고 원래 폴더 옆으로 옮긴다
     web("shot", `${b}.${k}`, "--full");
   }
   n++;

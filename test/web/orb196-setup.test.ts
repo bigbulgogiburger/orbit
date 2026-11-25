@@ -1,4 +1,4 @@
-// ORB-196 첫 세팅 판정 — ui/src/lib/setup.ts 의 순수 함수를 직접 부른다. 못 읽은 것은 "됨"이 아니다(fail-closed).
+// ORB-196 첫 세팅 판정 - ui/src/lib/setup.ts 의 순수 함수를 직접 부른다. 못 읽은 것은 "됨"이 아니다(fail-closed).
 import assert from "node:assert/strict";
 import test from "node:test";
 import * as setup from "../../ui/src/lib/setup.ts";
@@ -6,7 +6,7 @@ import type { BrainProbe } from "../../ui/src/lib/types.ts";
 
 const brain = (name: string, over: Record<string, unknown> = {}) => ({ name, kind: "claude-code", label: name, model: null, permission: "workspace-write", timeoutSec: 900, ...over });
 const probe = (status: BrainProbe["status"]): BrainProbe => ({ status, checks: [], version: null, at: "" });
-/** 이 카드에서 돌린 연결 확인 — 그때 그 두뇌의 인증 지문과 같이. */
+/** 이 카드에서 돌린 연결 확인 - 그때 그 두뇌의 인증 지문과 같이. */
 const seen = (b: ReturnType<typeof brain>, status: BrainProbe["status"]): setup.SeenProbe => ({ probe: probe(status), auth: setup.authPrint(b as never) });
 const project = (repos: number, archived = false) => ({ id: `p${repos}`, archived, repos: Array.from({ length: repos }, () => ({}) as never) });
 

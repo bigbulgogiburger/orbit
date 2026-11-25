@@ -1,5 +1,5 @@
-// 착수 카드 위임과 실제 하트비트 게이트(ORB-145) — 착수 카드는 두뇌 실행 승인이지 모델이 쓴 코드를 이 PC 에서 돌리라는 승인이 아니다.
-// 이 파일만 실제 입장 검사(estop·unattended·budget — 데몬 bootstrap)를 쓴다. 다른 위임 시험은 stubAdmissions() 대역 그대로다.
+// 착수 카드 위임과 실제 하트비트 게이트(ORB-145) - 착수 카드는 두뇌 실행 승인이지 모델이 쓴 코드를 이 PC 에서 돌리라는 승인이 아니다.
+// 이 파일만 실제 입장 검사(estop·unattended·budget - 데몬 bootstrap)를 쓴다. 다른 위임 시험은 stubAdmissions() 대역 그대로다.
 // 통과해야 하는 것: 적용된 무인 로컬 실행 허용 카드가 있으면 후보 검사가 돈다, ESTOP 이 풀리면 기다리던 착수가 다음 틱에 시작한다.
 // 막혀야 하는 것(reject:): 허용 카드·격리 없이 착수 카드 위임의 후보 검사, 진행 중 ESTOP 뒤 후보 검사, ESTOP 중 사람의 직접 맡김,
 // ESTOP 중 틱마다 늘어나는 감사·알림.
@@ -171,7 +171,7 @@ test("ORB-145 R9: ESTOP 중 적용된 착수 카드는 줄을 집지 않고 대�
   const v = (await c.get(`/api/work/${w.work.id}/runs`)).json as { queue: { approvalId: string; claimedAt: string | null; result: string | null }[] };
   assert.deepEqual(v.queue.map((x) => [x.approvalId, x.claimedAt, x.result]), [[a.id, null, ESTOP_WAIT]]);
 
-  // 풀면 다음 틱에 시작한다 — 대기 이유는 시작 기록으로 덮인다.
+  // 풀면 다음 틱에 시작한다 - 대기 이유는 시작 기록으로 덮인다.
   setEstop(w.app, { on: false, by: "person:test" });
   const done = await tickAndSettle(w);
   assert.equal(done.length, 1, "ESTOP 을 풀었는데 시작하지 않았다");

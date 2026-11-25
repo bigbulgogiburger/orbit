@@ -1,4 +1,4 @@
-// 셸 명령 실행(proc.ts) — 제한 시간이 지나면 파이프를 쥔 자식이 남아 있어도 반드시 돌려준다.
+// 셸 명령 실행(proc.ts) - 제한 시간이 지나면 파이프를 쥔 자식이 남아 있어도 반드시 돌려준다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -89,7 +89,7 @@ test("시간 초과로 트리를 끊을 때 taskkill 이 끝나기를 기다리�
     assert.equal(r.timedOut, true);
     assert.ok(bin.calls().some((c) => c.tool === "taskkill"), "가짜 taskkill 을 거치지 않았다(시험이 느린 길을 재지 못함)");
     assert.ok(max < 2000, `느린 taskkill 이 끝나기를 기다리며 이 스레드가 ${Math.round(max)}ms 멈췄다`);
-    // 유예(2초)가 taskkill(3초)보다 먼저 끝나도 끊기가 끝난 뒤에 돌려준다 — 살아 있는 docker 클라이언트보다 컨테이너 정리가 먼저 돌지 않게(#59 r2).
+    // 유예(2초)가 taskkill(3초)보다 먼저 끝나도 끊기가 끝난 뒤에 돌려준다 - 살아 있는 docker 클라이언트보다 컨테이너 정리가 먼저 돌지 않게(#59 r2).
     const pid = Number(readFileSync(pidFile, "utf8"));
     const alive = (() => {
       try {
@@ -116,7 +116,7 @@ const isAlive = (pid: number): boolean => {
   }
 };
 
-/** 자기 pid 를 파일에 적고 60초 사는 자식 — 끊기에 실패하면 살아 남는다. */
+/** 자기 pid 를 파일에 적고 60초 사는 자식 - 끊기에 실패하면 살아 남는다. */
 const LINGER = "require('fs').writeFileSync(process.argv[1], String(process.pid)); setTimeout(() => {}, 60000)";
 
 test("reject: taskkill 이 끊지 못하면(실패로 끝남) runArgv 는 자식이 끝났는지 모른다는 note 를 붙인다(#59 r3)", { skip: process.platform !== "win32" }, async () => {

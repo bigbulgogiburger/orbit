@@ -1,4 +1,4 @@
-// ORB-254 — 결정 카드(저장소 변경)와 승인 카드가 같은 부품으로 같은 모양: 답 순서(승인 마지막)·적용 자리(맨 위 오른쪽 줄)·추천 모양.
+// ORB-254 - 결정 카드(저장소 변경)와 승인 카드가 같은 부품으로 같은 모양: 답 순서(승인 마지막)·적용 자리(맨 위 오른쪽 줄)·추천 모양.
 // 카드 안 말투는 해요체(서버 카드 화면 해시에 든 글은 화면에서만 바꿔 보인다), 종류 표지는 요청 방향에 맞게, 적용 확인창은 누른 낱말로.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -69,7 +69,7 @@ test("ORB-254 두 카드는 공용 결정 판, 같은 추천 형식과 보류·�
 });
 
 test("ORB-254 카드 안 말투 해요체 - 서버 결정 카드 선택지 효과·추천 이유는 화면에서 바꿔 보이고, 모르는 글은 그대로", () => {
-  // 서버 선택지 효과 글을 소스에서 직접 읽는다 — 서버 글이 바뀌면 이 시험이 알린다(화면 해시 때문에 서버 글은 그대로 둔다)
+  // 서버 선택지 효과 글을 소스에서 직접 읽는다 - 서버 글이 바뀌면 이 시험이 알린다(화면 해시 때문에 서버 글은 그대로 둔다)
   const effects = [...src("src/runner/card.ts").matchAll(/\{ answer: "(?:approve|reject|hold)", label: "[^"]+", effect: "([^"]+)" \}/g)].map((m) => m[1]!);
   assert.equal(effects.length, 3, "시험 전제: 서버 선택지 셋");
   for (const e of effects) {
@@ -78,7 +78,7 @@ test("ORB-254 카드 안 말투 해요체 - 서버 결정 카드 선택지 효�
     assert.doesNotMatch(shown, /니다/, shown);
   }
   assert.equal(cardText.effectText("모르는 효과입니다"), "모르는 효과입니다");
-  // 승인 카드 종류마다의 선택지 효과도 — src 전체에서 합니다체 효과 글을 모아 모두 바꿔 보이는지(새 종류가 생기면 알린다)
+  // 승인 카드 종류마다의 선택지 효과도 - src 전체에서 합니다체 효과 글을 모아 모두 바꿔 보이는지(새 종류가 생기면 알린다)
   const all = new Set<string>();
   const walk = (dir: URL): void => {
     for (const e of readdirSync(dir, { withFileTypes: true })) {
@@ -94,7 +94,7 @@ test("ORB-254 카드 안 말투 해요체 - 서버 결정 카드 선택지 효�
   assert.equal(cardText.reasonText("열린 필수 지적이 3건 있다"), "열린 필수 지적이 3건 있어요");
   assert.equal(cardText.reasonText("빈틈이 2개 있다 — 먼저 메우세요"), "미확인 항목이 2개 있어요 - 먼저 확인해 주세요");
   assert.match(cardText.reasonText("검사 통과·빈틈 없음. 단 AI 지적 없음은 승인 근거가 아니니 내용을 직접 보고 정하세요"), /정해 주세요$/);
-  // 서버 추천 이유 글도 소스에서 — 모두 바꿔 보인다
+  // 서버 추천 이유 글도 소스에서 - 모두 바꿔 보인다
   const card = src("src/runner/card.ts");
   assert.match(card, /reason: checks\.state === "FAILED" \? "검사가 실패했다" : aiView\.requiredOpen > 0 \? `열린 필수 지적이 \$\{aiView\.requiredOpen\}건 있다` : `\$\{humanRejects\[0\]!\.reviewer\.name\} 님이 사람 검토에서 거절했어요`/);
   // 묶음 B2: ORB-252 가 더한 추천 이유(사람 검토 기록 있음)도 해요체로
@@ -102,7 +102,7 @@ test("ORB-254 카드 안 말투 해요체 - 서버 결정 카드 선택지 효�
   assert.equal(cardText.reasonText("검사 통과·사람 검토 기록 있음·빈틈 없음. 그래도 내용을 직접 보고 정하세요"), "검사를 통과했고 사람 검토 기록이 있어요. 따로 확인할 항목이 없어요. 그래도 내용을 직접 보고 정해 주세요");
   assert.match(card, /reason: `빈틈이 \$\{gaps\.length\}개 있다 — 먼저 메우세요`/);
   // 확인창의 효과 글도 해요체로
-  // ORB-317: 확인창 본문은 receiptConfirmText(같은 말 두 번 없이) — 그 안에서 효과 글은 effectText 를 지난다
+  // ORB-317: 확인창 본문은 receiptConfirmText(같은 말 두 번 없이) - 그 안에서 효과 글은 effectText 를 지난다
   assert.match(src("ui/src/components/approval-decision.tsx"), /effectText\(selectedEffect\)/);
   assert.match(src("ui/src/lib/card-text.ts"), /export function receiptConfirmText\(answer: string, effect: string\): string \{\n  const e = effectText\(effect\);/);
   for (const ans of ["approve", "reject", "hold"]) assert.doesNotMatch(cardText.receiptConfirmText(ans, "접수한 뒤 적용할 때 조건을 다시 확인하고 효과를 냅니다."), /니다/);

@@ -1,4 +1,4 @@
-// ORB-197 되묻기 대화의 예산(G1) — 턴마다 run(토큰·시간·금액은 run 마다 원장에), 실행 횟수(runs) 지표만 대화 하나를 1번으로 센다.
+// ORB-197 되묻기 대화의 예산(G1) - 턴마다 run(토큰·시간·금액은 run 마다 원장에), 실행 횟수(runs) 지표만 대화 하나를 1번으로 센다.
 // 막혀야 하는 것: 0번으로 두뇌를 부른 대화(첫 턴이 정산 전·두뇌 못 부름인데 다음 턴이 공짜), 한도가 찬 뒤 이어지는 턴, 남의 대화·일반 위임이 공짜가 되는 것,
 // 과거 원장 집계가 바뀌는 것, 호출하는 쪽이 넘긴 값으로 "이어지는 턴" 이 되는 것. 기존 test/budget/* 는 고치지 않는다.
 import assert from "node:assert/strict";
@@ -21,7 +21,7 @@ function world() {
   const p = createProject(app, { name: "가-프로젝트" }, "test");
   const lead = createAgent(app, { name: "lead-a", projectId: p.id }, "test");
   const usage = { in: 100, out: 20, cacheRead: 0, cacheWrite: 0 };
-  /** 되묻기 대화의 턴 하나(run 종류 manual + refs.clarify — 엔진과 같은 모양). called=false 면 두뇌를 부르지 못하고 보류로 끝난다(원장 status none). */
+  /** 되묻기 대화의 턴 하나(run 종류 manual + refs.clarify - 엔진과 같은 모양). called=false 면 두뇌를 부르지 못하고 보류로 끝난다(원장 status none). */
   const turn = (conv: string, n: number, called = true) => {
     const id = startRun(app, { kind: "manual", projectId: p.id, brain: "fake", refs: { clarify: { id: conv, purpose: "agent", turn: n } } }).id;
     c.advance(5);
@@ -150,7 +150,7 @@ test("ORB-197-R1b ⑦ 예산 판정과 사람에게 보이는 '실행 횟수'는
   assert.equal(ov.totals.byBrain.find((x) => x.key === "fake")?.runs, used, "예산 화면의 모델별 실행 횟수가 판정과 다르다");
   const costs = listCosts(w.app, { from: "2026-11-01T00:00:00.000Z", to: "2026-12-01T00:00:00.000Z" });
   assert.equal(costs.totals.runs, used, "비용 목록·CLI 합계(totals.runs)가 판정과 다르다");
-  // 원장 줄(비용 건수)은 턴마다 하나 — sism 월간 보고서의 '건수'는 실행 횟수가 아니라 이 비용 줄 수다(가격 상태별).
+  // 원장 줄(비용 건수)은 턴마다 하나 - sism 월간 보고서의 '건수'는 실행 횟수가 아니라 이 비용 줄 수다(가격 상태별).
   assert.equal(costs.totals.events, 5);
   assert.equal(costs.events.length, 5);
 });

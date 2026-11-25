@@ -1,9 +1,9 @@
 #!/usr/bin/env node
-// 모의 Jenkins(HTTPS) — Orbit 배포 기능(src/deploy/jenkins.ts)이 부르는 Jenkins REST 길을 흉내 낸다. 진짜 Jenkins·진짜 비밀 없음.
+// 모의 Jenkins(HTTPS) - Orbit 배포 기능(src/deploy/jenkins.ts)이 부르는 Jenkins REST 길을 흉내 낸다. 진짜 Jenkins·진짜 비밀 없음.
 //
 // 쓰는 법
 //   node bin/mock-jenkins.mjs up     --home <홈> | --port N   뒤에서 띄운다(pid 파일 runtime/mock-jenkins-<port>.pid, 로그 logs/mock-jenkins-<port>.log)
-//   node bin/mock-jenkins.mjs down   --home <홈> | --port N   pid 로만 내린다(이름으로 죽이지 않는다 — 떠 있는 서버가 알려 준 pid 와 pid 파일이 같을 때만)
+//   node bin/mock-jenkins.mjs down   --home <홈> | --port N   pid 로만 내린다(이름으로 죽이지 않는다 - 떠 있는 서버가 알려 준 pid 와 pid 파일이 같을 때만)
 //   node bin/mock-jenkins.mjs status --home <홈> | --port N   떠 있으면 /__bench/state 를 한 줄 JSON 으로
 //   node bin/mock-jenkins.mjs reset  --home <홈> | --port N   빌드·카운터 비우기(= GET /__bench/reset)
 //   node bin/mock-jenkins.mjs serve  --home <홈> | --port N   앞에서 돈다(Ctrl+C 로 끝)
@@ -22,13 +22,13 @@
 //   /__bench/reset                              빌드·카운터를 비운다(빌드 번호가 다시 1부터)
 //
 // 흉내 내는 Jenkins 길(Orbit 소스에서 실제로 부르는 것만)
-//   GET  /job/<job>/config.xml                               Freestyle job — 문자열 파라미터 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT, Git Branch Specifier ${ORBIT_COMMIT}
+//   GET  /job/<job>/config.xml                               Freestyle job - 문자열 파라미터 ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT, Git Branch Specifier ${ORBIT_COMMIT}
 //   GET  /job/<job>/api/json?tree=property[...]              파라미터 이름(ExtendedRead 가 없을 때 Orbit 이 쓰는 길)
 //   GET  /job/<job>/api/json?tree=builds[...]                최근 빌드 20개(응답 소실 뒤 조정용 탐색)
 //   POST /job/<job>/buildWithParameters                      201 + Location: <주소>/queue/item/<id>/
 //   GET  /queue/item/<id>/api/json                           대기 중 WaitingItem → 시작되면 LeftItem + executable{number,url}
 //   GET  /queue/api/json?tree=items[...]                     지금 대기 중인 항목
-//   GET  /job/<job>/<n>/api/json                             building·result·actions(parameters, 체크아웃 뒤 lastBuiltRevision.SHA1=ORBIT_COMMIT — publickey 실패는 체크아웃 전이라 없음)
+//   GET  /job/<job>/<n>/api/json                             building·result·actions(parameters, 체크아웃 뒤 lastBuiltRevision.SHA1=ORBIT_COMMIT - publickey 실패는 체크아웃 전이라 없음)
 //   GET  /job/<job>/<n>/consoleText                          콘솔 글(실패 이유별)
 //   GET  /job/<job>/<n>/artifact/<path>                      {"commit": ORBIT_COMMIT} (대상에 artifact 를 정했을 때)
 //   GET  /job/<job>/<n>/  ·  /job/<job>/                     사람이 볼 HTML(인증 없음)
@@ -75,14 +75,14 @@ export function ensureTls() {
     ssl("req", "-newkey", "rsa:2048", "-nodes", "-sha256", "-keyout", f("server.key"), "-out", f("server.csr"), "-config", f("server.cnf"));
     ssl("x509", "-req", "-in", f("server.csr"), "-CA", f("ca.pem"), "-CAkey", f("ca.key"), "-CAcreateserial", "-days", "825", "-sha256", "-extfile", f("server.ext"), "-out", f("server.pem"));
   }
-  // 이 PC 에 원래 있던 추가 CA(회사 CA 등)를 지우지 않도록 묶음으로 둔다 — NODE_EXTRA_CA_CERTS 는 파일 하나만 받는다.
+  // 이 PC 에 원래 있던 추가 CA(회사 CA 등)를 지우지 않도록 묶음으로 둔다 - NODE_EXTRA_CA_CERTS 는 파일 하나만 받는다.
   const prior = process.env.NODE_EXTRA_CA_CERTS && !process.env.NODE_EXTRA_CA_CERTS.replace(/\\/g, "/").startsWith(TLS_DIR) && existsSync(process.env.NODE_EXTRA_CA_CERTS) ? readFileSync(process.env.NODE_EXTRA_CA_CERTS, "utf8").trim() + "\n" : "";
   const bundle = prior + readFileSync(f("ca.pem"), "utf8");
   if (!existsSync(f("bundle.pem")) || readFileSync(f("bundle.pem"), "utf8") !== bundle) writeFileSync(f("bundle.pem"), bundle);
   return { ca: f("ca.pem"), bundle: f("bundle.pem"), key: f("server.key"), cert: f("server.pem") };
 }
 
-// job 설정 — 매번 같은 바이트여야 한다(Orbit 이 대상 확인 때 지문을 고정하고 카드·적용 때 다시 견준다).
+// job 설정 - 매번 같은 바이트여야 한다(Orbit 이 대상 확인 때 지문을 고정하고 카드·적용 때 다시 견준다).
 const configXml = (job) => `<?xml version='1.1' encoding='UTF-8'?>
 <project>
   <description>${job} - orbit-bench 모의 Jenkins(가짜). 배포 스크립트 없음.</description>
@@ -228,7 +228,7 @@ export function createMock({ port, jobs = [DEFAULT_JOB], tls }) {
       if (m[3] === "consoleText") return send(res, 200, ph === "done" ? consoleFor(b) : "Started by remote API\n(진행 중)\n", "text/plain;charset=utf-8");
       if (m[3].startsWith("artifact/")) return ph === "done" && b.result === "SUCCESS" ? send(res, 200, { commit: b.params.ORBIT_COMMIT }) : send(res, 404, "Not Found", "text/plain");
       const actions = [{ _class: "hudson.model.ParametersAction", parameters: paramList(b) }, { _class: "hudson.model.CauseAction", causes: [{ shortDescription: `Started by remote API (user ${USER})` }] }];
-      // 진짜 Jenkins 처럼 체크아웃을 마친 뒤(빌드 중·끝)에 리비전이 붙는다 — 실패(publickey)는 체크아웃 전에 끝나므로 리비전이 없다.
+      // 진짜 Jenkins 처럼 체크아웃을 마친 뒤(빌드 중·끝)에 리비전이 붙는다 - 실패(publickey)는 체크아웃 전에 끝나므로 리비전이 없다.
       if (ph !== "queued" && !(ph === "done" && b.result === "FAILURE" && b.reason === "publickey")) actions.push({ _class: "hudson.plugins.git.util.BuildData", lastBuiltRevision: { SHA1: b.params.ORBIT_COMMIT, branch: [{ SHA1: b.params.ORBIT_COMMIT, name: "detached" }] } });
       return send(res, 200, { _class: "hudson.model.FreeStyleBuild", actions, building: ph !== "done", displayName: "#" + b.number, duration: ph === "done" ? b.buildMs : 0, fullDisplayName: `${b.job} #${b.number}`, id: String(b.number), number: b.number, queueId: b.queueId, result: ph === "done" ? b.result : null, timestamp: b.postedAt + b.queueMs, url: `${origin}/job/${b.job}/${b.number}/` });
     }
@@ -293,7 +293,7 @@ if (isMain) {
     if (!existsSync(pf)) { console.log(`pid 파일 없음(이미 내려감?): ${port}`); process.exit(0); }
     const pid = Number(readFileSync(pf, "utf8"));
     const st = await stateOf();
-    // 남은 pid 파일(재부팅·실패한 up)로 엉뚱한 프로세스를 죽이지 않게 — 그 포트의 모의 서버가 스스로 알린 pid 와 같을 때만.
+    // 남은 pid 파일(재부팅·실패한 up)로 엉뚱한 프로세스를 죽이지 않게 - 그 포트의 모의 서버가 스스로 알린 pid 와 같을 때만.
     if (st && st.pid === pid) { try { process.kill(pid); console.log(`DOWN mock-jenkins ${port} pid ${pid}`); } catch (e) { console.log(`pid ${pid} 를 못 내림: ${e.code}`); } }
     else console.log(st ? `pid 파일(${pid})과 떠 있는 서버(pid ${st.pid})가 다르다 - 죽이지 않고 pid 파일만 지운다` : `${port} 에 모의 서버가 없다 - pid 파일만 지운다`);
     rmSync(pf, { force: true });

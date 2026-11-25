@@ -3,7 +3,7 @@ export type WorkExport = { trackerId: string; kind: string; display: string; sta
 
 const KIND: Record<string, string> = { github: "GitHub", gitlab: "GitLab", jira: "Jira" };
 
-/** 상태별 문장·색. 만듦만 ok, 못 만듦은 bad, 모름은 warn — 모름을 만듦으로 보이지 않는다. */
+/** 상태별 문장·색. 만듦만 ok, 못 만듦은 bad, 모름은 warn - 모름을 만듦으로 보이지 않는다. */
 export function exportLine(e: WorkExport): { tone: "ok" | "bad" | "warn" | "muted"; text: string } {
   const where = `${KIND[e.kind] ?? e.kind} ${e.display}`;
   switch (e.status) {

@@ -1,4 +1,4 @@
-// 실행 기록 — 에이전트가 깨어나 한 일(지켜보기·맡기기·정기 점검·알림·배포·관측). 비용은 구조 이벤트에서만 읽는다.
+// 실행 기록 - 에이전트가 깨어나 한 일(지켜보기·맡기기·정기 점검·알림·배포·관측). 비용은 구조 이벤트에서만 읽는다.
 // 결과·사유 코드는 run-text 표로 한국어 문장이 되고, 원래 코드는 작은 보조 표지(CodeHint)로만 보인다(ORB-255).
 import { Coins } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
@@ -26,7 +26,7 @@ import type { ActivityRun } from "@/lib/activity";
 import { candidateCardHref } from "@/lib/decision";
 import "@/components/issue-activity.css";
 
-/** 실행 기록이 없을 때(ORB-294) — 에이전트가 없으면 만들러(두뇌가 없으면 두뇌 연결로), 있으면 하트비트로. 만들 권한이 없으면 버튼 대신 이유. */
+/** 실행 기록이 없을 때(ORB-294) - 에이전트가 없으면 만들러(두뇌가 없으면 두뇌 연결로), 있으면 하트비트로. 만들 권한이 없으면 버튼 대신 이유. */
 function RunsEmpty() {
   const dir = useDir();
   const permit = usePermit();
@@ -61,7 +61,7 @@ const STORED_OUTCOME_SUFFIX = /\s*\((failed|cancelled|timeout|unavailable|reject
 type RunActivities = { activities?: ReadonlyMap<string, ActivityRun>; connected?: boolean };
 
 /** 실행 종류와 요약 아래에 에이전트, 모델, 토큰, 비용, 실행 id를 둔다. */
-/** estop: 모두 멈춤 맥락(ORB-324) — 부모 화면이 usePermit().estop 을 넘긴다. 없으면 예전처럼(저장된 글·길 그대로). */
+/** estop: 모두 멈춤 맥락(ORB-324) - 부모 화면이 usePermit().estop 을 넘긴다. 없으면 예전처럼(저장된 글·길 그대로). */
 export function RunRows({ runs, showAgent = true, estop, activities, connected = false }: { runs: Run[]; showAgent?: boolean; estop?: EstopCtx } & RunActivities) {
   if (runs.length === 0) return <RunsEmpty />;
   const safety = new Map<string, { number: number; roles: Set<string> }>();
@@ -106,7 +106,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
           <div key={r.id}>
           <ListRow twoLine wrapTitle={wrap} title={<span>
               {live?.issue?.title && <span className="block truncate" title={live.issue.title}>{live.issue.title}</span>}
-              {/* 보류·실패 줄의 이유 문장은 접어서 다 보인다 — 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게(ORB-325 3) */}
+              {/* 보류·실패 줄의 이유 문장은 접어서 다 보인다 - 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게(ORB-325 3) */}
               <span className={wrap ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" : "flex min-w-0 items-center gap-2"}>
                 <span className="shrink-0 text-sm font-medium">{kind}</span>{" "}
                 <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={line.detail ?? (wrap ? undefined : text)}>
@@ -136,7 +136,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
                   {line.reason} <CodeHint code={inquiryCode} />
                 </p>
               )}
-              {/* 막힌 실행은 풀러 가는 길(ORB-314 재확인 12 — 모두 멈춤이면 하트비트, 예산이면 예산) - 위임 사전 검사 막힘은 결과 코드로 */}
+              {/* 막힌 실행은 풀러 가는 길(ORB-314 재확인 12 - 모두 멈춤이면 하트비트, 예산이면 예산) - 위임 사전 검사 막힘은 결과 코드로 */}
               {rowSteps(r, line, estop).map((x) => (
                 <a key={x.href} href={x.href} className="mt-1 mr-3 inline-flex min-h-6 items-center text-xs font-medium text-primary hover:underline" data-testid="run-next-step">
                   {x.text}
@@ -151,7 +151,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
   );
 }
 
-/** 주소가 가리킨 실행 하나(#/runs?run=<id>) — 최근 목록 밖이어도 따로 읽어 맨 위에 보인다. 모양이 틀리거나 못 읽으면(404·권한 없음) 안내. */
+/** 주소가 가리킨 실행 하나(#/runs?run=<id>) - 최근 목록 밖이어도 따로 읽어 맨 위에 보인다. 모양이 틀리거나 못 읽으면(404·권한 없음) 안내. */
 function FocusedRun({ focus, activities, connected }: { focus: RunFocus } & RunActivities) {
   const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const one = useApi<{ run: Run }>(focus.id === null ? null : `/api/runs/${enc(focus.id)}`);
@@ -221,7 +221,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   const needsReread = filter.problemsOnly && outstanding.size > 0;
   const filtered = filter.problemsOnly || filter.hideObserveReads || !!filter.projectId;
   const projectName = filter.projectId ? dir.projects.find((p) => p.id === filter.projectId)?.name ?? "고른 프로젝트" : null;
-  // 거른 목록이 비었을 때만 거르지 않은 전체가 하나라도 있는지 본다(ORB-312 1) — 0건이면 거르기 안내가 아니라 처음 빈 상태.
+  // 거른 목록이 비었을 때만 거르지 않은 전체가 하나라도 있는지 본다(ORB-312 1) - 0건이면 거르기 안내가 아니라 처음 빈 상태.
   const any = useApi<{ runs: Run[] }>(filtered && page?.runs.length === 0 ? "/api/runs?limit=1" : null);
   function resetPages() {
     pending.current = null;
@@ -278,7 +278,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
         meta={
           <>
             {running > 0 && <Tone tone="info">● 실행 중 {running}</Tone>}
-            {/* 지금 거르기로 읽은 줄 안의 수 — 범위를 같이 말한다(ORB-317 D-19) */}
+            {/* 지금 거르기로 읽은 줄 안의 수 - 범위를 같이 말한다(ORB-317 D-19) */}
             {failed > 0 && <Tone tone="bad">✕ 실패 {failed} · 보이는 {runs.length}건 중</Tone>}
             <Tone tone="muted">
               <Coins className="size-3" aria-hidden="true" /> {usd(spent)}{runs.some((r) => r.costUsd === null) && " + 확인 못 한 비용"}

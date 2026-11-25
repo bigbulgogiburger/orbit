@@ -1,5 +1,5 @@
-// 스킬 API 시험(ORB-30) — 프로젝트 스킬은 그 프로젝트의 owner·approver, 전체 스킬은 전체 owner 만 제안·끄기·되돌리기.
-// 켜기는 스킬 API 에 없다 — 승인 카드(/api/approvals/:id/answer → apply)로만 켜진다. run 에서 스킬 요약 요청도 그 프로젝트의 결정 권한이 필요하다.
+// 스킬 API 시험(ORB-30) - 프로젝트 스킬은 그 프로젝트의 owner·approver, 전체 스킬은 전체 owner 만 제안·끄기·되돌리기.
+// 켜기는 스킬 API 에 없다 - 승인 카드(/api/approvals/:id/answer → apply)로만 켜진다. run 에서 스킬 요약 요청도 그 프로젝트의 결정 권한이 필요하다.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test, { after } from "node:test";
@@ -96,7 +96,7 @@ test("reject: run 에서 스킬 요약 요청 - 그 프로젝트의 결정 권�
 test("reject: 끄기는 본 상태를 보낸다 - '제안 거두기'를 연 사이 그 판이 켜졌으면 409 이고 켜진 스킬은 그대로", async () => {
   const { app, a, c, alpha } = await world();
   const p = (await c.post("/api/skills", { scope: "project", projectId: alpha.id, text: md("hotfix", "1. 되돌림 확인") })).json as Proposal;
-  // 화면은 '제안' 상태를 보고 거두기 확인창을 열었다 — 그 사이 카드가 적용돼 켜진다.
+  // 화면은 '제안' 상태를 보고 거두기 확인창을 열었다 - 그 사이 카드가 적용돼 켜진다.
   assert.equal((await c.post(`/api/approvals/${p.approval.id}/answer`, { answer: "approve", seenViewHash: p.approval.viewHash })).status, 200);
   assert.equal((await a.post(`/api/approvals/${p.approval.id}/apply`, {})).status, 200);
   const late = await c.post(`/api/skills/${p.skill.id}/retire`, { status: "proposed" });

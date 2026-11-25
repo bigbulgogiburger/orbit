@@ -1,4 +1,4 @@
-// 저장소 붙이기 창의 폴더 찾기(ORB-217) — 이 PC 의 폴더를 한 층만 읽어 준다.
+// 저장소 붙이기 창의 폴더 찾기(ORB-217) - 이 PC 의 폴더를 한 층만 읽어 준다.
 // 비동기 fs 만 쓰고(핸들러 안 무거운 동기 훑기 금지), 하위 폴더는 `.git` 이 있는지만 본다. 경로는 어디에도 기록하지 않는다.
 import { access, readdir, realpath, stat } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -21,7 +21,7 @@ export type FolderList = {
 
 const exists = (p: string): Promise<boolean> => access(p).then(() => true, () => false);
 
-/** 이 PC 사용자의 홈 폴더 — app.env 를 따라야 시험이 실제 홈을 읽지 않는다. */
+/** 이 PC 사용자의 홈 폴더 - app.env 를 따라야 시험이 실제 홈을 읽지 않는다. */
 export function homeOf(app: App, platform: NodeJS.Platform = process.platform): string {
   const v = platform === "win32" ? app.env.USERPROFILE : app.env.HOME;
   return typeof v === "string" && v !== "" ? v : homedir();
@@ -49,7 +49,7 @@ export async function listFolders(app: App, input: { path?: unknown; hidden?: bo
   let all: { name: string }[];
   try {
     const shown = (await readdir(path, { withFileTypes: true })).filter((d) => input.hidden === true || !d.name.startsWith("."));
-    // 바로가기(심볼릭 링크·윈도우 junction)는 대상이 폴더일 때만 넣는다 — 들어가면 realpath 가 실제 경로로 바꾼다.
+    // 바로가기(심볼릭 링크·윈도우 junction)는 대상이 폴더일 때만 넣는다 - 들어가면 realpath 가 실제 경로로 바꾼다.
     const isFolder = await Promise.all(shown.map((d) => d.isDirectory() ? true : d.isSymbolicLink() ? stat(join(path, d.name)).then((s) => s.isDirectory(), () => false) : false));
     all = shown.filter((_, i) => isFolder[i]);
   } catch {

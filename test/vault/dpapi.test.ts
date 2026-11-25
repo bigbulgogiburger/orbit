@@ -27,7 +27,7 @@ test("Windows 실제 CurrentUser DPAPI: orbit-test ref 쓰기→읽기→지우�
       p.stdin?.end(dir);
     });
     assert.equal(result, "current-user-only");
-    // 있는 항목 덮어쓰기(화면의 '바꾸기') — 새 값이 읽히고 파일은 하나 그대로(UAT38: Replace 가 늘 실패해 금고가 잠김).
+    // 있는 항목 덮어쓰기(화면의 '바꾸기') - 새 값이 읽히고 파일은 하나 그대로(UAT38: Replace 가 늘 실패해 금고가 잠김).
     await vault.set(ref, "fake-only-바꾼-값-0987654321");
     assert.equal(await vault.get(ref), "fake-only-바꾼-값-0987654321");
     assert.equal(readdirSync(dir).length, 1);

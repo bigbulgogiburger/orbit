@@ -1,5 +1,5 @@
 #!/bin/bash
-# 측정 데몬: daemon.sh up|down <e2e|fresh>  — 포그라운드로 뜬다(Herdr pane 에서). 로그인 링크는 출력 문구가 아니라 링크 모양(/login?t=…)으로 찾아 화면에서 가린다(데몬 로그 줄 포함).
+# 측정 데몬: daemon.sh up|down <e2e|fresh>  - 포그라운드로 뜬다(Herdr pane 에서). 로그인 링크는 출력 문구가 아니라 링크 모양(/login?t=…)으로 찾아 화면에서 가린다(데몬 로그 줄 포함).
 set -uo pipefail
 OP="${1:?up|down}"; WHO="${2:?e2e|fresh}"; W=~/development/orbit-wt/UAT43
 case "$WHO" in e2e) H=~/.config/orbit; PORT=4747;; fresh) H=~/development/orbit-uat/homes/fresh; PORT=4798;; *) exit 64;; esac

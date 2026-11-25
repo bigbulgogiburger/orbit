@@ -1,12 +1,12 @@
-// 실행 장소 모듈(ORB-33) — 읽히는 순간 끼우는 지점에 자기를 등록한다(다른 기능 모듈을 import 하지 않는다).
-//  · 검사 감싸개(registerCheckWrapper): 실행 장소가 docker 인 프로젝트의 검사는 컨테이너 안에서 돈다(늘 --network none). ssh·local·모르는 장소는 감싸지 않는다(이 PC) —
+// 실행 장소 모듈(ORB-33) - 읽히는 순간 끼우는 지점에 자기를 등록한다(다른 기능 모듈을 import 하지 않는다).
+//  · 검사 감싸개(registerCheckWrapper): 실행 장소가 docker 인 프로젝트의 검사는 컨테이너 안에서 돈다(늘 --network none). ssh·local·모르는 장소는 감싸지 않는다(이 PC) -
 //    그때 격리 판정도 0 이라 하트비트의 무인 실행이 열리지 않는다. 설정된 docker context 가 원격 엔진이면 이 PC 로 넘어가지 않고 HOLD(#41).
 //  · 장소 이름 검사(registerLocationCheck): 프로젝트에 없는 장소 이름을 고르면 400.
 //  · 두뇌 감싸개(registerLocationWrapper): BrainProfile.location 이 docker·ssh 면 두뇌 명령을 그 장소용으로 바꾼다. 모르는 장소면 HOLD.
-//    docker 는 작업공간의 .git 을 넘기기 전에 확인하고(seal.ts — .git 이 아예 없는 빈 작업공간은 그대로 넘기고 끝난 뒤 .git 이 생겼는지 본다),
-//    CLI 지시 파일은 그 파일만 든 폴더를 /orbit-q 로 읽기 전용으로 붙인다. 끝나면 컨테이너를 지운 뒤 .git 이 그대로인지 본다 —
+//    docker 는 작업공간의 .git 을 넘기기 전에 확인하고(seal.ts - .git 이 아예 없는 빈 작업공간은 그대로 넘기고 끝난 뒤 .git 이 생겼는지 본다),
+//    CLI 지시 파일은 그 파일만 든 폴더를 /orbit-q 로 읽기 전용으로 붙인다. 끝나면 컨테이너를 지운 뒤 .git 이 그대로인지 본다 -
 //    못 지웠으면 공급자가 멈췄는지 모름, .git 이 바뀌었으면 결과를 믿지 않는다.
-//    ssh 는 세션(ssh.ts)이 원격 worktree 를 만들고·지시 파일을 옮기고·끝나면 바뀐 것을 작업 폴더로 가져온다 — 위임은 따로 알 것 없이 이 길로 간다(#41).
+//    ssh 는 세션(ssh.ts)이 원격 worktree 를 만들고·지시 파일을 옮기고·끝나면 바뀐 것을 작업 폴더로 가져온다 - 위임은 따로 알 것 없이 이 길로 간다(#41).
 //    끊겨 끝난 실행(시간 초과·무활동·중단)이면 원격이 멈췄는지 모른다.
 import { copyFileSync, lstatSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -24,11 +24,11 @@ import { sshSession } from "./ssh.ts";
 import { findLocation, isolatedRows, locationOfProject } from "./store.ts";
 import { QUERY_MOUNT, contextInspectArgs, dockerCheckWrap, dockerHead, engineProblem, wrapCommand } from "./wrap.ts";
 
-/** 지시 파일 하나의 상한 — 그 파일만 컨테이너에 붙인다. */
+/** 지시 파일 하나의 상한 - 그 파일만 컨테이너에 붙인다. */
 const STAGE_BYTES = 8 * 1024 * 1024;
 const STAGE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$/;
 
-/** 설정된 context 의 엔진이 이 PC 인지 지금 본다(15초 제한) — 문제(없으면 null). 엔진 메타데이터만 읽는 로컬 명령이라 데몬에 닿지 않는다. */
+/** 설정된 context 의 엔진이 이 PC 인지 지금 본다(15초 제한) - 문제(없으면 null). 엔진 메타데이터만 읽는 로컬 명령이라 데몬에 닿지 않는다. */
 async function engineAt(exe: string, context: string, env: Record<string, string>, values: readonly string[]): Promise<string | null> {
   const r = await runArgv(exe, contextInspectArgs(context), { cwd: tmpdir(), env, timeoutSec: 15, maxBytes: 64 * 1024 });
   return engineProblem(context, { ok: r.started && !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr }, outputMask(r, values));
@@ -40,13 +40,13 @@ registerCheckWrapper((app, projectId) => {
   if (loc !== null && loc.kind === "docker") {
     const env = childEnv(app.env);
     const values = secretValues(app.env);
-    // 원격 엔진(context)이면 이 PC 책상을 붙일 수 없다 — 빈 폴더에서 검사가 "통과"하는 길을 막는다. context 가 없으면 default(이 PC)라 묻지 않는다.
+    // 원격 엔진(context)이면 이 PC 책상을 붙일 수 없다 - 빈 폴더에서 검사가 "통과"하는 길을 막는다. context 가 없으면 default(이 PC)라 묻지 않는다.
     const context = loc.config.context;
     const exe = context === null ? "docker" : resolveExecutable("docker", env);
     if (exe === null) throw new OrbitError("HOLD", "이 PC에서 docker 실행 파일을 찾지 못했어요. 실행 환경에서 「연결 확인」을 눌러 주세요.");
     const wrap = dockerCheckWrap(loc, env, "docker", outputMasker(values));
     if (context === null) return wrap;
-    // 엔진 확인은 prepare 에서 비동기로 한 번만 — 감싸개를 고르는 덩어리(트랜잭션) 밖에서, 데몬 스레드를 막지 않게(#59).
+    // 엔진 확인은 prepare 에서 비동기로 한 번만 - 감싸개를 고르는 덩어리(트랜잭션) 밖에서, 데몬 스레드를 막지 않게(#59).
     // prepare 를 건너뛰고 감싸개를 불러도 첫 명령 전에 같은 확인을 기다린다(실패면 던진다).
     let ready: Promise<void> | null = null;
     const prepare = (): Promise<void> =>
@@ -63,7 +63,7 @@ registerCheckWrapper((app, projectId) => {
   return undefined;
 });
 
-// 그 장소(docker)의 마지막 검진이 엔진에 닿았는가 — 지금 설정에서 나온 결과만(lastLocationDoctor), 없으면 null(ORB-301).
+// 그 장소(docker)의 마지막 검진이 엔진에 닿았는가 - 지금 설정에서 나온 결과만(lastLocationDoctor), 없으면 null(ORB-301).
 registerLocationEngine((app, name) => {
   const loc = findLocation(app, name);
   if (loc === null || loc.kind !== "docker") return null;
@@ -72,7 +72,7 @@ registerLocationEngine((app, name) => {
 
 registerLocationCheck((app, name) => (findLocation(app, name) === null ? outputMasker(secretValues(app.env))(`없는 실행 환경이에요: ${name} - 실행 환경 화면에서 먼저 만드세요`) : null));
 
-/** 지시 파일 폴더를 둘 곳 — 원본이 Orbit 이 만든 임시 폴더(orbit-…) 안이면 그 옆(어댑터가 고른 임시 뿌리), 아니면 이 PC 임시 폴더. */
+/** 지시 파일 폴더를 둘 곳 - 원본이 Orbit 이 만든 임시 폴더(orbit-…) 안이면 그 옆(어댑터가 고른 임시 뿌리), 아니면 이 PC 임시 폴더. */
 const stageRoot = (localFile: string): string => (basename(dirname(localFile)).startsWith("orbit-") ? dirname(dirname(localFile)) : tmpdir());
 
 registerLocationWrapper(async (app, location, cwd) => {
@@ -102,7 +102,7 @@ registerLocationWrapper(async (app, location, cwd) => {
         const problem = await engineAt(exe, loc.config.context, env, secretValues(app.env));
         return problem === null ? null : { hold: problem, temporary: false };
       },
-      // 지시 파일 — 그 파일만 든 새 폴더를 만들어 /orbit-q 로 읽기 전용으로 붙인다(옆 파일이 컨테이너에 보이지 않게).
+      // 지시 파일 - 그 파일만 든 새 폴더를 만들어 /orbit-q 로 읽기 전용으로 붙인다(옆 파일이 컨테이너에 보이지 않게).
       stage: async (localFile) => {
         const name = basename(localFile);
         if (!STAGE_NAME.test(name)) throw new OrbitError("HOLD", "지시 파일 이름이 안전하지 않아 컨테이너에 붙이지 않아요");

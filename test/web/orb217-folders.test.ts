@@ -1,4 +1,4 @@
-// ORB-217 — 저장소 붙이기의 폴더 찾기: 서버가 이 PC 의 폴더를 한 층 읽어 주고(전체 owner 만), 예시 경로는 운영체제를 따른다.
+// ORB-217 - 저장소 붙이기의 폴더 찾기: 서버가 이 PC 의 폴더를 한 층 읽어 주고(전체 owner 만), 예시 경로는 운영체제를 따른다.
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -23,7 +23,7 @@ function fakeHome(): string {
     symlinkSync(join(home, "note.txt"), join(home, "note-link")); // 파일 바로가기는 안 나온다
   } catch (e) {
     // Windows 는 개발자 모드·관리자 권한 없이 파일 바로가기를 못 만든다(EPERM, junction 은 폴더만).
-    // 그때는 "파일 바로가기는 목록에 안 나온다" 확인만 빠지고 나머지 확인은 그대로 돈다 — 맥·리눅스에서는 늘 확인한다.
+    // 그때는 "파일 바로가기는 목록에 안 나온다" 확인만 빠지고 나머지 확인은 그대로 돈다 - 맥·리눅스에서는 늘 확인한다.
     if (!(process.platform === "win32" && (e as NodeJS.ErrnoException).code === "EPERM")) throw e;
   }
   return home;

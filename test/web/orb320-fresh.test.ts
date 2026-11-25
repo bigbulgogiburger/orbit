@@ -1,5 +1,5 @@
 import { fieldParts } from "../helpers/field-parts.ts";
-// ORB-320 — 빈 서버(fresh)의 두뇌·에이전트 만들기 흐름 결함. 1번(Major): 두뇌 화면이 서버가 보관한 마지막 연결 확인을 읽지 않아 '아직 안 함'.
+// ORB-320 - 빈 서버(fresh)의 두뇌·에이전트 만들기 흐름 결함. 1번(Major): 두뇌 화면이 서버가 보관한 마지막 연결 확인을 읽지 않아 '아직 안 함'.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -27,7 +27,7 @@ test("ORB-320 1 [Major] 모델 카드가 서버가 보관한 마지막 연결 �
   assert.equal(statusFor(b, {}), "pass", "홈 첫 세팅 판정과 다르다");
   assert.equal(brainStep({ brains: [b] }, false, {}).state, "done", "홈 첫 세팅이 연결됨이 아니다");
   assert.equal(PROBE_STATE.pass.text, "연결됨");
-  // 설정이 바뀌어 서버가 null 을 주거나 모양이 이상하면 모름 — '연결됨'을 지어내지 않는다(fail-closed)
+  // 설정이 바뀌어 서버가 null 을 주거나 모양이 이상하면 모름 - '연결됨'을 지어내지 않는다(fail-closed)
   for (const lastProbe of [null, undefined, { status: "ok", at: "x" }, "pass"] as unknown[]) assert.equal(savedProbe(brain({ lastProbe } as Partial<Brain>)), null, String(lastProbe));
   const page = ui("pages/brains.tsx");
   assert.match(page, /const saved = probe \? null : savedProbe\(b\);/);
@@ -155,7 +155,7 @@ test("ORB-320 15 #/work 빈 칸 - 제목 아래 할 일 설명, 「새 이슈」
   assert.match(w, /aria-describedby=\{dir\.projects\.length === 0 \? "work-new-why" : undefined\}/);
 });
 
-// 진짜 clarify-chat 을 React 없이 그린다 — 상태는 여러 번 그려도 이어진다(누른 버튼이 다음 그림에 반영).
+// 진짜 clarify-chat 을 React 없이 그린다 - 상태는 여러 번 그려도 이어진다(누른 버튼이 다음 그림에 반영).
 type VNode = { type: unknown; props: Record<string, any>; children: unknown[] };
 function chatHarness(session: unknown) {
   const sent: string[] = [];

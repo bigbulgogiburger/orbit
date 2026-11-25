@@ -1,6 +1,6 @@
-// GitLab 기능 확인(ORB-16) — 버전·API(v3/v4)·기능별(이슈·MR·MR 댓글·커밋 상태·파이프라인) 사용 가능 여부를 읽기 요청으로만 본다.
-// 기능마다 available·unavailable·unknown 과 이유. 모르는 것(인증 실패·연결 실패·모양이 다른 응답·앞 단계 실패)은 unknown — 통과로 치지 않는다.
-// 쓰기 권한은 써 보지 않는다(흔적이 남는다) — 모든 요청이 GET 이고 write 는 늘 unknown. 버전이 8.11 미만이거나 v3 인데 버전을 모르면 git 범위 경로만.
+// GitLab 기능 확인(ORB-16) - 버전·API(v3/v4)·기능별(이슈·MR·MR 댓글·커밋 상태·파이프라인) 사용 가능 여부를 읽기 요청으로만 본다.
+// 기능마다 available·unavailable·unknown 과 이유. 모르는 것(인증 실패·연결 실패·모양이 다른 응답·앞 단계 실패)은 unknown - 통과로 치지 않는다.
+// 쓰기 권한은 써 보지 않는다(흔적이 남는다) - 모든 요청이 GET 이고 write 는 늘 unknown. 버전이 8.11 미만이거나 v3 인데 버전을 모르면 git 범위 경로만.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { listAudit } from "../../src/core/audit.ts";
@@ -25,9 +25,9 @@ const SHA = "0123456789abcdef0123456789abcdef01234567";
 const TOKEN = "glpat-probe-fake-0123456789";
 
 type Profile = {
-  /** 서버에 있는 API 판 — v4 는 9.0 부터, v3 는 9.x 까지. */
+  /** 서버에 있는 API 판 - v4 는 9.0 부터, v3 는 9.x 까지. */
   apis: ("v3" | "v4")[];
-  /** /version 이 돌려줄 버전(null 이면 그 경로가 없다 — 8.13 전). */
+  /** /version 이 돌려줄 버전(null 이면 그 경로가 없다 - 8.13 전). */
   version: string | null;
   path?: string;
   mrs?: { id: number; iid: number }[];
@@ -37,11 +37,11 @@ type Profile = {
   override?: [RegExp, number][];
   /** 모든 요청에 200 HTML(프록시 첫 화면 흉내). */
   html?: boolean;
-  /** 목록 경로가 오류를 배열로 감싸 200 으로 돌려준다(프록시 흉내) — [{ message, iid }]. 정규식이면 그 경로만. */
+  /** 목록 경로가 오류를 배열로 감싸 200 으로 돌려준다(프록시 흉내) - [{ message, iid }]. 정규식이면 그 경로만. */
   junkRows?: boolean | RegExp;
 };
 
-/** GitLab 모의 서버 — 판(v3/v4)·버전·MR·기본 가지·파이프라인 유무를 정한다. MR 댓글 경로의 번호는 v4 = iid, v3 = 전역 id. */
+/** GitLab 모의 서버 - 판(v3/v4)·버전·MR·기본 가지·파이프라인 유무를 정한다. MR 댓글 경로의 번호는 v4 = iid, v3 = 전역 id. */
 async function glServer(p: Profile): Promise<Mock> {
   const path = p.path ?? "g/p";
   const mrs = p.mrs ?? [{ id: 9001, iid: 3 }];
@@ -252,7 +252,7 @@ test("가져오기: 마지막 확인이 v3 판이면 서버에 묻지 않고 '�
   await syncTracker(app, t.id, "test");
   const warns = listNotifications(app).filter((n) => n.kind === "tracker.sync");
   assert.equal(warns.length, 1, "같은 확인 결과로 알림이 두 번 쌓였다");
-  // 확인하기 전(판을 모름)에는 여느 때처럼 묻는다 — 판을 모르는데 막지 않는다
+  // 확인하기 전(판을 모름)에는 여느 때처럼 묻는다 - 판을 모르는데 막지 않는다
   const fresh = addTracker(app, { projectId: project(app, "베타"), kind: "gitlab", baseUrl: m.base, projectPath: "g/p", tokenEnv: "ORBIT_GL_V3" }, "test");
   const before = m.seen.length;
   await syncTracker(app, fresh.id, "test");

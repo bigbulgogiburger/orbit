@@ -1,4 +1,4 @@
-// ORB-184·185 서버 API — 고를 리뷰 프로필 이름, 프로젝트 구성원(목록·추가·역할·빼기와 권한), 구성원 추가로 생기는 결정 권한, 관측 일감 끝내기, docker 엔진 검진 값.
+// ORB-184·185 서버 API - 고를 리뷰 프로필 이름, 프로젝트 구성원(목록·추가·역할·빼기와 권한), 구성원 추가로 생기는 결정 권한, 관측 일감 끝내기, docker 엔진 검진 값.
 // 막혀야 하는 것(reject:): 권한 없는 구성원 변경, 구성원 아닌 사람의 결정 답, 조회 권한뿐인 사람의 전이, 일반 일감의 todo→done, 리뷰 프로필 응답의 argv·env.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";

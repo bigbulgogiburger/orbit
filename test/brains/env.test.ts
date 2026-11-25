@@ -1,5 +1,5 @@
 import { TEST_BRAINS } from "../helpers/app.ts";
-// 두뇌 자식 프로세스 환경 — 토큰류는 envAllow 로 이름을 적지 않으면 넘어가지 않는다. 기본 허용(PATH 등)만.
+// 두뇌 자식 프로세스 환경 - 토큰류는 envAllow 로 이름을 적지 않으면 넘어가지 않는다. 기본 허용(PATH 등)만.
 import assert from "node:assert/strict";
 import { after, test } from "node:test";
 import { claudeAdapter } from "../../src/brains/claude.ts";

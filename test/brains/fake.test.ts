@@ -1,4 +1,4 @@
-// 시험용 두뇌 — 시나리오별 결과와 HOLD 판정(mustHold), 작업공간 밖 쓰기 거절.
+// 시험용 두뇌 - 시나리오별 결과와 HOLD 판정(mustHold), 작업공간 밖 쓰기 거절.
 import assert from "node:assert/strict";
 import { existsSync, linkSync, mkdirSync, readFileSync, readdirSync, symlinkSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -82,7 +82,7 @@ test("reject: 작업공간 안 링크(junction·symlink)를 거쳐 밖으로 쓰
   const outside = join(root, "outside");
   mkdirSync(cwd);
   mkdirSync(outside);
-  // 저장소(head)가 링크를 들고 올 수 있다 — 글자로는 안쪽 경로지만 실제로는 밖이다.
+  // 저장소(head)가 링크를 들고 올 수 있다 - 글자로는 안쪽 경로지만 실제로는 밖이다.
   symlinkSync(outside, join(cwd, "link"), "junction");
   const r = await fakeAdapter.run(fake({ scenario: "edit", edits: [{ path: "link/pwned.txt", content: "밖에 쓴 글" }] }), { prompt: "x", cwd }, {});
   assert.equal(existsSync(join(outside, "pwned.txt")), false, "링크를 따라 작업공간 밖에 파일을 썼다");
@@ -142,7 +142,7 @@ test("reject: insideWorkspace 는 Windows 에서 .git 을 가리키는 다른 �
     const r = await fakeAdapter.run(fake({ scenario: "edit", edits: [{ path, content: "x" }] }), { prompt: "x", cwd }, {});
     assert.equal(r.outcome, "failed", path);
   }
-  // Windows 에서는 GIT~1 이 실제 .git 을 가리킨다(8.3 짧은 이름) — .git 안이 비어 있어야 한다.
+  // Windows 에서는 GIT~1 이 실제 .git 을 가리킨다(8.3 짧은 이름) - .git 안이 비어 있어야 한다.
   assert.deepEqual(readdirSync(join(cwd, ".git")), [], ".git 안에 무언가 쓰였다");
 });
 

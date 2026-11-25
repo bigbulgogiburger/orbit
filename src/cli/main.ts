@@ -1,4 +1,4 @@
-// orbit 명령 — 승인한 repo 에서 확정한 변경을 직접 검사하고 영수증을 남기고, 읽기 전용 AI 리뷰를 받는다.
+// orbit 명령 - 승인한 repo 에서 확정한 변경을 직접 검사하고 영수증을 남기고, 읽기 전용 AI 리뷰를 받는다.
 // 종료 코드: 0 통과 · 1 통과 아님 · 2 실행·발행 못 함 · 64 사용법 오류.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -77,11 +77,11 @@ const START = `orbit - 내 PC에서 도는 에이전트 관제 화면이에요. 
 전체 명령: orbit help all · 묶음별: orbit help <묶음>(예: orbit help card)
 `;
 
-/** 한 명령 묶음의 사용법 — 그 묶음 줄·이어지는 들여쓴 줄(8칸 이상 - 옵션 풀이 줄 포함)·종료 코드 줄. 그런 묶음이 없으면 null. */
+/** 한 명령 묶음의 사용법 - 그 묶음 줄·이어지는 들여쓴 줄(8칸 이상 - 옵션 풀이 줄 포함)·종료 코드 줄. 그런 묶음이 없으면 null. */
 function groupUsage(group: string): string | null {
   const lines = usage().split("\n");
   const mine: string[] = [];
-  // 등록부의 "<묶음>-<하위>" 별칭(work-delegate)은 사용법에 "work delegate" 로 적혀 있다 — 등록된 이름만(repo-add 같은 없는 이름은 64).
+  // 등록부의 "<묶음>-<하위>" 별칭(work-delegate)은 사용법에 "work delegate" 로 적혀 있다 - 등록된 이름만(repo-add 같은 없는 이름은 64).
   const head = commandOf(group) !== undefined ? group.replace(/-/g, " ") : group;
   let inGroup = false;
   for (const l of lines) {
@@ -128,7 +128,7 @@ function editDistance(a: string, b: string): number {
   return row[b.length]!;
 }
 
-/** `orbit help <모르는 낱말>` — 도움말 요청이라 종료 0(기준선과 같음), 그런 묶음이 없다는 말과 묶음 목록. */
+/** `orbit help <모르는 낱말>` - 도움말 요청이라 종료 0(기준선과 같음), 그런 묶음이 없다는 말과 묶음 목록. */
 function unknownGroupText(word: string): string {
   const groups = [...new Set(commandNames().map((c) => c.split(" ")[0]!))].filter((g) => groupUsage(g) !== null);
   return `"${oneLine(word, 80)}" 라는 명령 묶음은 없어요\n묶음: ${groups.join(" · ")}\n묶음별: orbit help <묶음> · 전체 명령: orbit help all\n`;
@@ -137,13 +137,13 @@ function unknownGroupText(word: string): string {
 export async function main(argv: readonly string[], io: Io): Promise<number> {
   const [group, sub, ...rest] = argv;
   if (group === undefined || group === "help" || group === "--help" || group === "-h") {
-    // help·--help·-h 는 뒤 낱말까지 같은 결과 — all 이면 전체, 묶음이면 그 묶음, 모르는 낱말이면 묶음 목록(모두 0).
+    // help·--help·-h 는 뒤 낱말까지 같은 결과 - all 이면 전체, 묶음이면 그 묶음, 모르는 낱말이면 묶음 목록(모두 0).
     if (sub === "all" || sub === "--all") io.out(usage());
     else if (sub !== undefined) io.out(groupUsage(sub) ?? unknownGroupText(sub));
     else io.out(START);
     return EXIT.ok;
   }
-  // 버전은 홀로만 — 뒤에 무엇이 붙으면(--help 포함) 사용법 오류다.
+  // 버전은 홀로만 - 뒤에 무엇이 붙으면(--help 포함) 사용법 오류다.
   if (group === "--version" || group === "-v" || group === "version") {
     if (sub !== undefined) {
       io.err(`orbit ${group} 뒤에는 아무것도 붙이지 않습니다: ${argv.join(" ")}\n\n${usage()}`);
@@ -152,7 +152,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
     io.out(`${VERSION}\n`);
     return EXIT.ok;
   }
-  // `orbit <묶음> --help` — 값이 -- 로 시작하면 --이름=값 꼴이라(parseArgs) 홀로 선 --help 는 늘 도움말 요청이다.
+  // `orbit <묶음> --help` - 값이 -- 로 시작하면 --이름=값 꼴이라(parseArgs) 홀로 선 --help 는 늘 도움말 요청이다.
   if (sub === "--help" || sub === "-h" || sub === "help" || rest.includes("--help")) {
     const text = groupUsage(group);
     if (text !== null) {
@@ -187,7 +187,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
             : { values: ["repo", "base", "head"], bools: ["json"], maxPos: 0 };
       if (!(group === "policy" ? ["pin", "show"] : ["run", "status", "list"]).includes(sub ?? "")) throw new UsageError(`모르는 명령: ${argv.join(" ")}`);
       const p = parseArgs(rest, spec);
-      // 빠진 인자는 저장소를 읽기 전에 알린다 — 저장소 밖에서 쳐도 "저장소 아님" 보다 사용법이 먼저다.
+      // 빠진 인자는 저장소를 읽기 전에 알린다 - 저장소 밖에서 쳐도 "저장소 아님" 보다 사용법이 먼저다.
       const pinFile = p.pos[0];
       if (group === "policy" && sub === "pin" && pinFile === undefined) throw new UsageError("고정할 정책 파일을 알려 주세요");
       const json = p.flags.json === true;
@@ -327,7 +327,7 @@ export async function main(argv: readonly string[], io: Io): Promise<number> {
       const loaded = loadReviews(ctx.store);
 
       if (sub === "status") {
-        // 머지 게이트·결정 카드와 같은 기준 — 맞는 리뷰 전부에 사람의 처리(고쳤음·수용)를 겹쳐 센다. 읽지 못한 처리 기록이 있으면 통과(0)로 끝내지 않는다.
+        // 머지 게이트·결정 카드와 같은 기준 - 맞는 리뷰 전부에 사람의 처리(고쳤음·수용)를 겹쳐 센다. 읽지 못한 처리 기록이 있으면 통과(0)로 끝내지 않는다.
         const resolutions = loadResolutions(ctx.store);
         const s = liveReviewStatusOf(withResolutions(loaded.reviews, resolutions.items), current);
         show(

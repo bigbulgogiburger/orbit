@@ -1,6 +1,6 @@
-// 월간 운영 보고서(고객사·달) — 요청 건수·SLA 준수율·평균 응답/해결 시간·처리한 변경·공수(확정만)·비용.
-// 달의 경계와 모든 시각은 UTC 다(보고서에 적는다). 비용은 비용 원장(cost_events 표)이 있을 때만 읽는다 — 예산 모듈을 import 하지 않는다.
-// 내보내기: HTML(인쇄용 독립 문서 — 스크립트 없음, 스타일은 <style> 하나) · Markdown. 사용자 문자열은 모두 HTML 이스케이프한다.
+// 월간 운영 보고서(고객사·달) - 요청 건수·SLA 준수율·평균 응답/해결 시간·처리한 변경·공수(확정만)·비용.
+// 달의 경계와 모든 시각은 UTC 다(보고서에 적는다). 비용은 비용 원장(cost_events 표)이 있을 때만 읽는다 - 예산 모듈을 import 하지 않는다.
+// 내보내기: HTML(인쇄용 독립 문서 - 스크립트 없음, 스타일은 <style> 하나) · Markdown. 사용자 문자열은 모두 HTML 이스케이프한다.
 import { ensureApprovals } from "../approvals/approvals.ts";
 import type { App } from "../core/app.ts";
 import { all, jsonCol, one } from "../core/db.ts";
@@ -36,11 +36,11 @@ export type CostSummary = {
   knownUsd: number;
   reported: { count: number; usd: number };
   estimated: { count: number; usd: number };
-  /** 가격을 모르는 사용 — 0 이 아니라 "모름"이다. */
+  /** 가격을 모르는 사용 - 0 이 아니라 "모름"이다. */
   unpriced: { count: number };
-  /** 구독 CLI 사용 — 금액 합계에 넣지 않고 따로 센다. */
+  /** 구독 CLI 사용 - 금액 합계에 넣지 않고 따로 센다. */
   subscription: { count: number };
-  /** 아는 토큰의 합 — 사용량을 모르는 줄은 0 으로 넣지 않고 tokensUnknown 으로 센다. */
+  /** 아는 토큰의 합 - 사용량을 모르는 줄은 0 으로 넣지 않고 tokensUnknown 으로 센다. */
   tokens: number | null;
   tokensUnknown: number;
 };
@@ -55,7 +55,7 @@ export type MonthlyReport = {
   requests: {
     /** 이 달에 받은 요청 전체 수. */
     total: number;
-    /** 아래 숫자(종류·우선순위·준수율·평균)를 센 요청 수 — 상한(MAX_REPORT_REQUESTS)을 넘으면 total 보다 작다. */
+    /** 아래 숫자(종류·우선순위·준수율·평균)를 센 요청 수 - 상한(MAX_REPORT_REQUESTS)을 넘으면 total 보다 작다. */
     counted: number;
     countsTruncated: boolean;
     byKind: Record<string, number>;
@@ -64,7 +64,7 @@ export type MonthlyReport = {
     cancelled: number;
     outOfContract: number;
     items: ReportItem[];
-    /** 목록(items)이 상한에서 잘렸는가 — 숫자 합계는 잘리지 않는다. */
+    /** 목록(items)이 상한에서 잘렸는가 - 숫자 합계는 잘리지 않는다. */
     itemsTruncated: boolean;
   };
   sla: { respond: Rate; resolve: Rate };
@@ -104,7 +104,7 @@ const tableExists = (app: App, name: string): boolean => one(app.db, "SELECT 1 F
 function costOf(app: App, projectIds: string[], fromIso: string, toIso: string): CostSummary {
   const none = (note: string): CostSummary => ({ available: false, note, knownUsd: 0, reported: { count: 0, usd: 0 }, estimated: { count: 0, usd: 0 }, unpriced: { count: 0 }, subscription: { count: 0 }, tokens: null, tokensUnknown: 0 });
   if (!tableExists(app, "cost_events")) return none("비용 원장 없음 - 예산 기능을 켜면 비용이 여기에 모예요");
-  // 보정 보기(ORB-223)가 있으면 그것을 읽는다 — 덧붙인 보정(두뇌 없는 관측 run → none)이 반영된 값이다.
+  // 보정 보기(ORB-223)가 있으면 그것을 읽는다 - 덧붙인 보정(두뇌 없는 관측 run → none)이 반영된 값이다.
   const ledger = one(app.db, "SELECT 1 FROM sqlite_master WHERE type = 'view' AND name = 'cost_ledger'") !== undefined ? "cost_ledger" : "cost_events";
   const cols = new Set(all<{ name: string }>(app.db, `PRAGMA table_info(${ledger})`).map((c) => String(c.name)));
   if (!["project_id", "usd", "status", "at"].every((c) => cols.has(c))) return none("비용 원장의 모양을 읽지 못했어요 - 비용을 싣지 않았어요");
@@ -139,7 +139,7 @@ function costOf(app: App, projectIds: string[], fromIso: string, toIso: string):
   return out;
 }
 
-/** 고객사·달의 월간 운영 보고서. 시계는 app.now — 아직 기한 전인 요청은 "진행 중"으로 분모에서 뺀다. */
+/** 고객사·달의 월간 운영 보고서. 시계는 app.now - 아직 기한 전인 요청은 "진행 중"으로 분모에서 뺀다. */
 export function monthlyReport(app: App, i: { customerId: unknown; month: unknown }): MonthlyReport {
   ensureSism(app);
   ensureRuns(app);
@@ -236,11 +236,11 @@ export function monthlyReport(app: App, i: { customerId: unknown; month: unknown
 
 // ── 내보내기 ──
 
-/** HTML 이스케이프 — 보고서에 들어가는 사용자 문자열은 모두 이것을 거친다. */
+/** HTML 이스케이프 - 보고서에 들어가는 사용자 문자열은 모두 이것을 거친다. */
 export const esc = (s: unknown): string =>
   String(s ?? "").replace(/[&<>"']/g, (c) => (c === "&" ? "&amp;" : c === "<" ? "&lt;" : c === ">" ? "&gt;" : c === '"' ? "&quot;" : "&#39;"));
 
-/** Markdown 표 칸 — HTML 이스케이프 + 링크·강조·코드·표 문법 글자를 글자 그대로. 줄바꿈은 공백으로. (# 은 줄 머리가 아니면 뜻이 없고, 엔티티 &#39; 를 깨므로 두지 않는다) */
+/** Markdown 표 칸 - HTML 이스케이프 + 링크·강조·코드·표 문법 글자를 글자 그대로. 줄바꿈은 공백으로. (# 은 줄 머리가 아니면 뜻이 없고, 엔티티 &#39; 를 깨므로 두지 않는다) */
 export const mdText = (s: unknown): string => esc(s).replace(/[\r\n]+/g, " ").replace(/([\\`*_[\]|])/g, "\\$1");
 
 const KIND_TEXT: Readonly<Record<string, string>> = { incident: "장애", change: "변경", inquiry: "문의" };
@@ -259,7 +259,7 @@ function rateLine(r: Rate): string {
 const countsNote = (q: MonthlyReport["requests"]): string =>
   q.countsTruncated ? `요청이 많아 앞의 ${q.counted}건만 셌어요 - 종류·우선순위·준수율·평균은 이 ${q.counted}건의 숫자예요(전체 ${q.total}건).` : "";
 
-/** 토큰 합계 안내 — 사용량을 모르는 줄은 합계에 넣지 않았다고 적는다. */
+/** 토큰 합계 안내 - 사용량을 모르는 줄은 합계에 넣지 않았다고 적는다. */
 const tokensNote = (k: CostSummary): string =>
   k.tokens === null ? "" : `토큰 합계 ${k.tokens.toLocaleString("en-US")}${k.tokensUnknown > 0 ? ` - 사용량 모름 ${k.tokensUnknown}건은 합계에 넣지 않았어요` : ""}`;
 
@@ -281,7 +281,7 @@ footer{margin-top:32px;font-size:12px;border-top:1px solid var(--line);padding-t
 const row = (cells: string[], th = false): string => `<tr>${cells.map((c) => (th ? `<th>${c}</th>` : `<td>${c}</td>`)).join("")}</tr>`;
 const numRow = (label: string, ...vals: string[]): string => `<tr><th>${label}</th>${vals.map((v) => `<td class="n">${v}</td>`).join("")}</tr>`;
 
-/** 인쇄용 독립 HTML — 스크립트 없음, 외부 자원 없음, 스타일은 <style> 하나. */
+/** 인쇄용 독립 HTML - 스크립트 없음, 외부 자원 없음, 스타일은 <style> 하나. */
 export function renderReportHtml(r: MonthlyReport): string {
   const c = r.customer;
   const contract = c.contractStart === null && c.contractEnd === null ? "계약 기간 미등록" : `계약 ${esc(c.contractStart ?? "?")} ~ ${esc(c.contractEnd ?? "?")}`;
@@ -358,7 +358,7 @@ ${parts.join("\n")}
 `;
 }
 
-/** Markdown 보고서 — 사용자 문자열은 HTML 이스케이프 + Markdown 문법 글자 이스케이프. */
+/** Markdown 보고서 - 사용자 문자열은 HTML 이스케이프 + Markdown 문법 글자 이스케이프. */
 export function renderReportMarkdown(r: MonthlyReport): string {
   const c = r.customer;
   const t = r.time;
@@ -410,7 +410,7 @@ export function renderReportMarkdown(r: MonthlyReport): string {
 export const REPORT_FORMATS = ["json", "html", "md"] as const;
 export type ReportFormat = (typeof REPORT_FORMATS)[number];
 
-/** 내려받을 파일 — 이름은 고객사 id·달만 쓴다(사용자 글자를 파일 이름에 넣지 않는다). */
+/** 내려받을 파일 - 이름은 고객사 id·달만 쓴다(사용자 글자를 파일 이름에 넣지 않는다). */
 export function reportFile(r: MonthlyReport, format: "html" | "md"): { filename: string; contentType: string; body: string } {
   const base = `orbit-report-${r.month}-${r.customer.id}`;
   return format === "html"

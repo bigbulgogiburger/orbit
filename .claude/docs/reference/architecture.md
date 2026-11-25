@@ -6,9 +6,9 @@
 ## 개요
 - 스캔 경로: `src/*/`(22개 모듈, 약 33K 줄), `src/version.ts`, `bin/orbit.mjs`, `package.json`, `tsconfig*.json`, `docs/planning/spec-v0.6.md`, `docs/planning/debate/consensus-v0.5.md`
 - 세 층이다
-  1. **계약 v0**(`src/contract/`) — 디스크·git·네트워크·시계를 모르는 순수 함수 → [domain-contract.md](domain-contract.md)
-  2. **검사 러너·CLI**(`src/runner/`·`src/cli/`, ORB-3·6·13) — git·프로세스·파일을 만지며 계약 양식을 채운다 → [runner.md](runner.md)
-  3. **v0.6 제어면**(ORB-27 뼈대 + 3단·4단·5단) — 데몬·sqlite·127.0.0.1 웹·조직·두뇌·승인 카드·기능 모듈. 러너는 함수로 다시 쓴다
+  1. **계약 v0**(`src/contract/`) - 디스크·git·네트워크·시계를 모르는 순수 함수 → [domain-contract.md](domain-contract.md)
+  2. **검사 러너·CLI**(`src/runner/`·`src/cli/`, ORB-3·6·13) - git·프로세스·파일을 만지며 계약 양식을 채운다 → [runner.md](runner.md)
+  3. **v0.6 제어면**(ORB-27 뼈대 + 3단·4단·5단) - 데몬·sqlite·127.0.0.1 웹·조직·두뇌·승인 카드·기능 모듈. 러너는 함수로 다시 쓴다
 - 변경(change)의 주소는 **저장소 identity(루트 커밋 + 로컬 이름) + base/head commit + head tree**. 호스트 번호(PR·MR)는 선택 칸 `adapter` 에만
 - 증거 세 종류를 섞지 않는다: 로컬 검사 기록(자기 신고) / 로컬 AI 리뷰(제안, "지적 없음" ≠ 승인) / 사람 결정. 호스트 CI 는 선택 원천(`host-reported`)
 
@@ -35,31 +35,31 @@ graph LR
 ## 모듈 지도
 | 모듈 | 책임 (대표 API) | 자세히 |
 |------|-----------------|--------|
-| `runner/` | 승인 repo·정책·임시 worktree 검사·TAP·영수증·상태·비밀 가리기, AI 리뷰, 결정 카드(`.git/orbit/{receipts,reviews,decisions}/`) — 계약을 가져다 쓰기만 | [runner.md](runner.md) |
+| `runner/` | 승인 repo·정책·임시 worktree 검사·TAP·영수증·상태·비밀 가리기, AI 리뷰, 결정 카드(`.git/orbit/{receipts,reviews,decisions}/`) - 계약을 가져다 쓰기만 | [runner.md](runner.md) |
 | `cli/` | `orbit` 명령 등록부(`registerCommand`, `registry.ts`, 진입 `main(argv, io)`)·종료 코드 0·1·2·64. `main.ts`·`card.ts`·`common.ts`(repo·policy·check·review·card), `daemon.ts`(up·open·down·status), `org.ts`(project·person·agent·goal·work·brain), v0.6 `heartbeat·budget·memory·skill·merge·sm·exec·channel·tracker·change·observe·doctor`·`work delegate`(등록 이름 `work-delegate`). `bin/orbit.mjs` 가 개발 사본은 `src/cli/run.ts` 를 타입 지우기로, 배포본은 `dist/cli/run.js`(Node 22.13 미만 거절) | [runner.md](runner.md) |
-| `core/` | `db.ts`(`openDb`, `ORBIT_HOME/orbit.db`, WAL, 모듈별 `migrate(db, 모듈, 단계)` 덧붙이기만, `tx` = `BEGIN IMMEDIATE`)·`app.ts`(`makeApp`·`newId`, `App {home, db, env, now, bus, bootId}` — 전역 상태 없음, 시계는 `now` 하나)·`bus.ts`(`Bus`, events 표·SSE·Last-Event-ID, 내용 안 실음)·`audit.ts`(UPDATE·DELETE 거절 트리거)·`errors.ts`(`OrbitError` → `HTTP_OF`/종료 코드)·`hooks.ts`·`url.ts`(https 기본, 이 PC 안 http 허용, 그 밖은 `allowPlainHttp` 명시만 — 창구·GitLab 트래커·orbit 두뇌 `baseUrl` 이 함께 씀, #41) | 아래 hooks |
-| `org/` | 사람(전체 역할 + 프로젝트 구성원 역할)·프로젝트(저장소 0~N, `project_repos`)·담당 에이전트(프로젝트당 lead 1, reportsTo 순환 거절, version CAS)·목표·일감(조건부 UPDATE 체크아웃, 전이 표)·run(임대·`reapRuns`) — `createProject`·`createAgent`·`checkoutWork`·`startRun`·`endRun` | [web-api.md](web-api.md) 권한 |
+| `core/` | `db.ts`(`openDb`, `ORBIT_HOME/orbit.db`, WAL, 모듈별 `migrate(db, 모듈, 단계)` 덧붙이기만, `tx` = `BEGIN IMMEDIATE`)·`app.ts`(`makeApp`·`newId`, `App {home, db, env, now, bus, bootId}` - 전역 상태 없음, 시계는 `now` 하나)·`bus.ts`(`Bus`, events 표·SSE·Last-Event-ID, 내용 안 실음)·`audit.ts`(UPDATE·DELETE 거절 트리거)·`errors.ts`(`OrbitError` → `HTTP_OF`/종료 코드)·`hooks.ts`·`url.ts`(https 기본, 이 PC 안 http 허용, 그 밖은 `allowPlainHttp` 명시만 - 창구·GitLab 트래커·orbit 두뇌 `baseUrl` 이 함께 씀, #41) | 아래 hooks |
+| `org/` | 사람(전체 역할 + 프로젝트 구성원 역할)·프로젝트(저장소 0~N, `project_repos`)·담당 에이전트(프로젝트당 lead 1, reportsTo 순환 거절, version CAS)·목표·일감(조건부 UPDATE 체크아웃, 전이 표)·run(임대·`reapRuns`) - `createProject`·`createAgent`·`checkoutWork`·`startRun`·`endRun` | [web-api.md](web-api.md) 권한 |
 | `brains/` | 두뇌 칸 claude-code·codex·orbit(개발 모드만 fake), 격리·env·읽기 전용 확인 | [brains.md](brains.md) |
 | `exec/` | 실행 장소 local·ssh·docker, `.git` 울타리 | [brains.md](brains.md) |
-| `approvals/` | git 밖 승인 카드 — viewHash 묶음·접수 ≠ 적용·적용 직전 `staleReason`·기한(`App.now`)·효력은 적용된 답만. 종류는 `registerApprovalKind`(`kinds.ts` 의 `unattended-local` 등) — `issueApproval`·`receiveApproval`·`applyApproval`·`approvedFor` | — |
-| `notify/` | 알림(커밋된 뒤에만 배송, dedupeKey 한 번만)·배송 기록 — `notify`·`registerDeliverer` | — |
+| `approvals/` | git 밖 승인 카드 - viewHash 묶음·접수 ≠ 적용·적용 직전 `staleReason`·기한(`App.now`)·효력은 적용된 답만. 종류는 `registerApprovalKind`(`kinds.ts` 의 `unattended-local` 등) - `issueApproval`·`receiveApproval`·`applyApproval`·`approvedFor` | - |
+| `notify/` | 알림(커밋된 뒤에만 배송, dedupeKey 한 번만)·배송 기록 - `notify`·`registerDeliverer` | - |
 | `web/` + `ui/`→`web/` | 루프백 서버·세션·CSRF·API·SSE(서버) / React 화면 소스 `ui/` | [web-api.md](web-api.md) · [ui.md](../../../ui/.claude/docs/reference/ui.md) |
-| `daemon/` | `orbit up/down/status` 단일 데몬(`daemon.json`·`daemon.stop`), 시작 때 run 회수·만료 카드 정리, 서비스 목록 — `startDaemon`·`registerService` | — |
+| `daemon/` | `orbit up/down/status` 단일 데몬(`daemon.json`·`daemon.stop`), 시작 때 run 회수·만료 카드 정리, 서비스 목록 - `startDaemon`·`registerService` | - |
 | `vault/` (#109) | `app.vault` OS 금고(DPAPI·keychain·secret-service) | [secrets.md](secrets.md) |
 | `heartbeat/` (#28) | 틱 `reconcile`·ESTOP·무인 실행 조건·자동 착수 재시도 | 아래 |
-| `budget/` (#29) | 비용 원장·예산 입장 검사(미설정은 통과 아님 D-025, 가격 모름·정산 안 됨은 막힘)·한도 올리기 카드. 리뷰 토큰은 리뷰 에이전트 구조화 출력에서 | — |
+| `budget/` (#29) | 비용 원장·예산 입장 검사(미설정은 통과 아님 D-025, 가격 모름·정산 안 됨은 막힘)·한도 올리기 카드. 리뷰 토큰은 리뷰 에이전트 구조화 출력에서 | - |
 | `delegate/` (#12) | 위임: 후보 worktree → 두뇌 → 후보 커밋 → 검사·리뷰·결정 카드 | 아래 |
 | `memory/` (#30) | 기억(FTS·결정 기억·인계 문서, 비밀 가리기 먼저) | 아래 |
 | `skills/` (#30·132·133·136) | 스킬 꾸러미·승인 카드·주입·만들기 대화(시험·채점) | [skills.md](skills.md) |
-| `clarify/` (#197) | 되묻기 대화(에이전트 만들기 — 도구 0개 두뇌가 최대 20번 되묻고 초안, 저장은 화면의 기존 `POST /api/agents`)·표 `clarify_sessions` | [clarify.md](clarify.md) |
+| `clarify/` (#197) | 되묻기 대화(에이전트 만들기 - 도구 0개 두뇌가 최대 20번 되묻고 초안, 저장은 화면의 기존 `POST /api/agents`)·표 `clarify_sessions` | [clarify.md](clarify.md) |
 | `merge/` (#15) | 로컬 머지 게이트 | [runner.md](runner.md) "연결" |
-| `sism/` (#31) | SI/SM: 고객사·SLA(틱 알림)·요청·공수(확정 카드 `time-confirm`, 자기 공수는 자기가 확정하지 않음)·월간 보고서 | — |
+| `sism/` (#31) | SI/SM: 고객사·SLA(틱 알림)·요청·공수(확정 카드 `time-confirm`, 자기 공수는 자기가 확정하지 않음)·월간 보고서 | - |
 | `gateway/` (#32) | 알림 창구 telegram·slack·webhook | 아래 |
 | `tracker/` (#32·#5) | 외부 트래커 GitHub·GitLab·Jira, 바깥 변경(PR·MR) | 아래 |
 | `observe/` (#52) | 서버 관측(ssh·CloudWatch) → 일감·진단·카드 | [observe.md](observe.md) |
-| `deploy/` (#168) | 적용된 배포 카드로 Jenkins job 한 번 — 대상·금고 ref·원자적 소비·unknown 조정 | [deploy.md](deploy.md) |
+| `deploy/` (#168) | 적용된 배포 카드로 Jenkins job 한 번 - 대상·금고 ref·원자적 소비·unknown 조정 | [deploy.md](deploy.md) |
 
-## 끼우는 지점(hook) — 기능 모듈은 서로 부르지 않고 여기에 등록한다
+## 끼우는 지점(hook) - 기능 모듈은 서로 부르지 않고 여기에 등록한다
 `src/core/hooks.ts` 의 부르는 쪽 API: `admit`·`contextFor`·`emitRunEnded`·`workerOf`·`runTickTasks`.
 
 | 지점 | 등록 | 규칙 |
@@ -69,19 +69,19 @@ graph LR
 | 맥락 | `registerContext(name, order, fn)` → `contextFor` | 24KB 상한, 넘치면 자르고 표시, `[자료]` 울타리(기억·스킬·인계 문서·관측) |
 | run 끝 | `onRunEnded` ← `endRun` | 듣는 쪽 오류는 run 결과를 바꾸지 않음(비용 원장·기억·스킬 제안·자동 위임 재시도) |
 | 일꾼 · 틱 작업 | `registerWorker` · `registerTickTask` | 하트비트가 부른다. 틱 작업은 무비용, 서로 실패를 막지 않음 |
-| 새 일감 내보내기 | `registerWorkExporter` ← `exportNewWork(app, workId, "observe"|"chat")` | 일감을 만든 덩어리 안에서 부른다 — 트래커가 pending 줄만 적고 바깥 요청은 `afterCommit` 뒤(ORB-236). 등록 없으면 아무것도 안 함 |
+| 새 일감 내보내기 | `registerWorkExporter` ← `exportNewWork(app, workId, "observe"|"chat")` | 일감을 만든 덩어리 안에서 부른다 - 트래커가 pending 줄만 적고 바깥 요청은 `afterCommit` 뒤(ORB-236). 등록 없으면 아무것도 안 함 |
 | 창구 · 서비스 · 명령 · API · 승인 종류 · 두뇌 | `registerDeliverer` · `registerService` · `registerCommand` · `route` · `registerApprovalKind` · `registerAdapter` | 같은 이름 두 번 등록은 오류. 새 모듈은 `web/routes.ts`·`daemon/index.ts`·`cli/commands.ts`·`brains/index.ts` 에 import 한 줄만 |
 
 ## 모듈별 메모 (따로 문서가 없는 것)
-- **heartbeat** — 한 틱: 회수 → 재시도 → 변화 감지·일감 집기·루틴 → 틱 작업 → 프로젝트 잠금·실행. 자동 착수 위임은 종료 훅으로 원래 claimed wake 를 닫고 일시 실패를 재시도·소진 카드로 잇는다. checkout/finish 두 번만 오른 판은 같은 pickupVersion 으로 센다(#67). 건너뛴 예약은 같은 시도·계보로 재개하고, 연결 전 끊김은 run 의 wakeId 로 먼저 복원. 후보 성공만 실패 횟수를 지우며 모르는 종료는 결정 카드로 멈춘다(#67 r1). 막힘 카드는 hold 감사 번호·run 사건마다 새로 내고, 옛 답은 재사용하지 않으며 다른 경로로 푼 사건은 만료(#67 r2)
-- **delegate** — 후보 worktree 는 저장소 밖 `<ORBIT_HOME>/worktrees/<run>`(`.git` 안이면 Claude Code 가 쓰기를 거절). 착수 카드 `delegate-start`(읽을 때도 낡음을 봐 바로 만료 — 답 버튼이 남지 않음, `expireWhenStale`, #289)·대기열·하트비트 일꾼. 자동 집기의 wakeId·시작 전 workVersion 을 run 에 묶고 종료 때 retryable 여부를 남겨 onRunEnded 로 알린다(#67). 작업공간은 git 이 아니라 fs 로 먼저 지우고(링크·junction 은 안 따라감 — `git worktree remove --force` 는 Windows 에서 안의 junction 을 따라가 바깥을 지웠다) `worktree prune` 으로 등록을 지운다. 데몬 강제 종료로 orphaned 된 위임 worktree 는 틱 작업 `delegate-leftovers` 가 치운다 — DB 에 있는 끝난 위임 run 의 자리만, Windows 는 자리 이름이 바뀔 때만(어느 프로세스가 현재 폴더로 쓰면 안 바뀜 = 두뇌 자식이 살아 있음), 다른 OS 는 지우지 않고 감사에 남김, 틱마다 3자리(#64)
-- **memory** — 색인 stale 동안 결정 기억은 두뇌 입력에서 빼고 이유를 자료 블록에 남기며, 메모·실패 기억·인계 문서는 기존 경로 유지(#73). 결정 효력 재확인은 DB 쓰기·감사·사건 없이 같은 대상의 새 판만 읽고 approvals 의 기한 순수 함수(App.now·정각 포함)를 재사용. 기한 안 open·answered 는 승인·거절 모두 옛 결정을 가리고, 기한 지난 미적용 새 판은 가리지 않으며 적용된 새 판은 기한과 무관(#74)
-- **gateway** — 배송기 "gateway"(데몬만 보냄, CLI 알림은 틱이 30분 안의 것만 이어 보냄)·비긴급 하루 상한 묶음("attention" 틱)·telegram 버튼 답(보류만). 비밀은 환경변수 이름만, 전체 owner 가 아니면 webhook 주소는 호스트만. 평문 http 는 창구 `allowPlainHttp`(전체 owner)로만 — 꺼진 채 저장된 http 는 보내지 않고 failed+이유·목록 "막힘". 429 는 retry_after·Retry-After 10초 이하면 한 번만 다시(`docs/research/gateway-api-check-2026-10-15.md`)
-- **tracker** — GitHub Issues(gh 또는 OS 금고 토큰)·GitLab(none·금고 토큰·환경변수 이름)·Jira Cloud(금고 이메일/API 토큰 또는 환경변수 이름). 제목·본문·외부 상태는 트래커가 원본(읽기만), Orbit 은 실행 칸만. 댓글은 사람이 누를 때만, 사람이 만드는 일감의 출처는 늘 local. 새 일감 내보내기(ORB-236, `tracker/export.ts`): 연결 스위치 `exportNew`(기본 꺼짐·전체 owner) — 관측 새 사건·만들기 대화 일감만, 글은 요약+Orbit 링크(daemon.json 의 127.0.0.1 주소를 알 때만 전체 주소), 쓰기 경로 고정 하나씩, `tracker_exports`(pending→sending→created|failed|unknown, 모름은 다시 안 보냄), 내보낸 이슈는 가져오기에서 건너뜀(같은 프로젝트·`target_key` — Jira 는 사이트 단위). GitLab: 번호는 iid 만(없으면 건너뜀), 페이지는 updated_at keyset(+한 순간 100개 넘으면 created_at 창, 창 안에서 멈추면 창 위치까지 cursor 에)·끝까지 읽은 다음은 cursor−5분 겹침, 평문 http 는 `allowPlainHttp`(토큰 걸린 트래커는 전체 owner)
-- **바깥 변경** (`tracker/hostchange.ts`·`web/provenance.ts`, #5) — 사람이 고른 PR·MR 하나를 그 트래커 저장소에서만 읽기로 받아(본문·댓글 안 읽음, git 으로 안 받아 옴) 이 PC git 객체(merge-base·head·tree)에 묶는다. 호스트 검사는 `CheckReceipt`(host-reported)로 그 줄에만 — 증거·머지 게이트 밖. 본 head 는 모두 바깥 코드: 검사는 사람이 그 커밋을 믿을 때만 — 웹 `trustExternal`·CLI `--trust-external <커밋>`, 검사할 커밋이 바로 그 커밋일 때만(`web/gitcards.ts` `externalGate`), 하트비트 자동 검사·정기 점검은 hooks `externalHeadOf` 로 `skipped(external_head)`, 위임은 HOLD. 호스트 보고(check run·status·pipeline)는 그 변경 줄에만, 호스트에는 읽기만. 출처 판(`GET …/repos/:root/provenance`)이 호스트 보고·직접 검사·AI·적용된 결정을 나누고 미입증 주장·빠졌을 수 있는 것을 보인다
+- **heartbeat** - 한 틱: 회수 → 재시도 → 변화 감지·일감 집기·루틴 → 틱 작업 → 프로젝트 잠금·실행. 자동 착수 위임은 종료 훅으로 원래 claimed wake 를 닫고 일시 실패를 재시도·소진 카드로 잇는다. checkout/finish 두 번만 오른 판은 같은 pickupVersion 으로 센다(#67). 건너뛴 예약은 같은 시도·계보로 재개하고, 연결 전 끊김은 run 의 wakeId 로 먼저 복원. 후보 성공만 실패 횟수를 지우며 모르는 종료는 결정 카드로 멈춘다(#67 r1). 막힘 카드는 hold 감사 번호·run 사건마다 새로 내고, 옛 답은 재사용하지 않으며 다른 경로로 푼 사건은 만료(#67 r2)
+- **delegate** - 후보 worktree 는 저장소 밖 `<ORBIT_HOME>/worktrees/<run>`(`.git` 안이면 Claude Code 가 쓰기를 거절). 착수 카드 `delegate-start`(읽을 때도 낡음을 봐 바로 만료 - 답 버튼이 남지 않음, `expireWhenStale`, #289)·대기열·하트비트 일꾼. 자동 집기의 wakeId·시작 전 workVersion 을 run 에 묶고 종료 때 retryable 여부를 남겨 onRunEnded 로 알린다(#67). 작업공간은 git 이 아니라 fs 로 먼저 지우고(링크·junction 은 안 따라감 - `git worktree remove --force` 는 Windows 에서 안의 junction 을 따라가 바깥을 지웠다) `worktree prune` 으로 등록을 지운다. 데몬 강제 종료로 orphaned 된 위임 worktree 는 틱 작업 `delegate-leftovers` 가 치운다 - DB 에 있는 끝난 위임 run 의 자리만, Windows 는 자리 이름이 바뀔 때만(어느 프로세스가 현재 폴더로 쓰면 안 바뀜 = 두뇌 자식이 살아 있음), 다른 OS 는 지우지 않고 감사에 남김, 틱마다 3자리(#64)
+- **memory** - 색인 stale 동안 결정 기억은 두뇌 입력에서 빼고 이유를 자료 블록에 남기며, 메모·실패 기억·인계 문서는 기존 경로 유지(#73). 결정 효력 재확인은 DB 쓰기·감사·사건 없이 같은 대상의 새 판만 읽고 approvals 의 기한 순수 함수(App.now·정각 포함)를 재사용. 기한 안 open·answered 는 승인·거절 모두 옛 결정을 가리고, 기한 지난 미적용 새 판은 가리지 않으며 적용된 새 판은 기한과 무관(#74)
+- **gateway** - 배송기 "gateway"(데몬만 보냄, CLI 알림은 틱이 30분 안의 것만 이어 보냄)·비긴급 하루 상한 묶음("attention" 틱)·telegram 버튼 답(보류만). 비밀은 환경변수 이름만, 전체 owner 가 아니면 webhook 주소는 호스트만. 평문 http 는 창구 `allowPlainHttp`(전체 owner)로만 - 꺼진 채 저장된 http 는 보내지 않고 failed+이유·목록 "막힘". 429 는 retry_after·Retry-After 10초 이하면 한 번만 다시(`docs/research/gateway-api-check-2026-10-15.md`)
+- **tracker** - GitHub Issues(gh 또는 OS 금고 토큰)·GitLab(none·금고 토큰·환경변수 이름)·Jira Cloud(금고 이메일/API 토큰 또는 환경변수 이름). 제목·본문·외부 상태는 트래커가 원본(읽기만), Orbit 은 실행 칸만. 댓글은 사람이 누를 때만, 사람이 만드는 일감의 출처는 늘 local. 새 일감 내보내기(ORB-236, `tracker/export.ts`): 연결 스위치 `exportNew`(기본 꺼짐·전체 owner) - 관측 새 사건·만들기 대화 일감만, 글은 요약+Orbit 링크(daemon.json 의 127.0.0.1 주소를 알 때만 전체 주소), 쓰기 경로 고정 하나씩, `tracker_exports`(pending→sending→created|failed|unknown, 모름은 다시 안 보냄), 내보낸 이슈는 가져오기에서 건너뜀(같은 프로젝트·`target_key` - Jira 는 사이트 단위). GitLab: 번호는 iid 만(없으면 건너뜀), 페이지는 updated_at keyset(+한 순간 100개 넘으면 created_at 창, 창 안에서 멈추면 창 위치까지 cursor 에)·끝까지 읽은 다음은 cursor−5분 겹침, 평문 http 는 `allowPlainHttp`(토큰 걸린 트래커는 전체 owner)
+- **바깥 변경** (`tracker/hostchange.ts`·`web/provenance.ts`, #5) - 사람이 고른 PR·MR 하나를 그 트래커 저장소에서만 읽기로 받아(본문·댓글 안 읽음, git 으로 안 받아 옴) 이 PC git 객체(merge-base·head·tree)에 묶는다. 호스트 검사는 `CheckReceipt`(host-reported)로 그 줄에만 - 증거·머지 게이트 밖. 본 head 는 모두 바깥 코드: 검사는 사람이 그 커밋을 믿을 때만 - 웹 `trustExternal`·CLI `--trust-external <커밋>`, 검사할 커밋이 바로 그 커밋일 때만(`web/gitcards.ts` `externalGate`), 하트비트 자동 검사·정기 점검은 hooks `externalHeadOf` 로 `skipped(external_head)`, 위임은 HOLD. 호스트 보고(check run·status·pipeline)는 그 변경 줄에만, 호스트에는 읽기만. 출처 판(`GET …/repos/:root/provenance`)이 호스트 보고·직접 검사·AI·적용된 결정을 나누고 미입증 주장·빠졌을 수 있는 것을 보인다
 
 ## 핵심 패턴
-호스트 이름을 모르는 검사기 — `validate.ts` 는 표만 읽는다:
+호스트 이름을 모르는 검사기 - `validate.ts` 는 표만 읽는다:
 ```ts
 // src/contract/adapter-validate.ts
 export const CHANGE_REF_VARIANTS: readonly Variant[] = [
@@ -97,17 +97,17 @@ export const CHANGE_REF_VARIANTS: readonly Variant[] = [
 - 해당 없는 칸 → `null` (`"unknown"` 과 다르다)
 
 ## 의존성 & 관계
-- import 는 확장자 포함(`./types.ts`, `allowImportingTsExtensions`). 개발 실행은 빌드 없이(테스트 `tsx`, CLI 타입 지우기), 배포는 `npm run build` → `dist/` — [build-config.md](build-config.md)
+- import 는 확장자 포함(`./types.ts`, `allowImportingTsExtensions`). 개발 실행은 빌드 없이(테스트 `tsx`, CLI 타입 지우기), 배포는 `npm run build` → `dist/` - [build-config.md](build-config.md)
 - 이슈 연결 이력: ORB-3 검사 영수증 · ORB-6 결정 카드(게이트 입력 `loadEffectiveDecisionEvents`) · ORB-13 AI 리뷰 · ORB-14·27 이름표·웹 답(`gitcards.ts`) · ORB-15 머지 게이트(`MergeObservation` `.git/orbit/merges/`, AI 지적 `resolution`) · ORB-28 하트비트 · ORB-12 위임 · ORB-29 예산 · ORB-30 기억·스킬 · ORB-31 SI/SM · ORB-32 창구·트래커 · ORB-33 실행 장소·hermes·orbit 두뇌 · ORB-52 관측 · ORB-109 금고 · ORB-130~140 스킬 만들기
 
 ## 변경 시 주의사항
-- NEVER 핵심 4파일(`types`·`validate`·`freshness`·`judge`)에 호스트 단어 — `test/contract/host-neutral.test.ts` 정규식 `/pull.?request|check.?run|reaction|merge.?request|\bPR\b|\bMR\b/i`
-- NEVER 필드 이름을 조용히 바꾸지 않는다 — 모든 기록에 `schemaVersion: 0`, 모르는 키는 거부. 바꾸면 fixture·`docs/contract-v0.md`·dev-guide 를 같이 고친다
-- NEVER 계약 안에서 파일·git·네트워크를 부르지 않는다 — 바깥 층(`src/runner/`)의 일
-- NEVER 계약에 벽시계·git 밖 결정을 넣지 않는다 — 시간 기한은 `App.now` 를 받는 바깥 모듈, git 밖 결정은 `src/approvals`(명세 v0.6 G1·G2)
-- NEVER 기능 모듈(하트비트·위임·예산·기억·스킬·창구·관측…)끼리 직접 import 하지 않는다 — `core/hooks.ts` 등 등록부를 거친다(병렬 레인이 같은 파일을 고치지 않게)
-- NEVER DB 마이그레이션 단계를 고치지 않는다 — 덧붙이기만(CHECK 를 넓힐 때는 표 재작성 단계를 새로, 예: runs 4단계)
+- NEVER 핵심 4파일(`types`·`validate`·`freshness`·`judge`)에 호스트 단어 - `test/contract/host-neutral.test.ts` 정규식 `/pull.?request|check.?run|reaction|merge.?request|\bPR\b|\bMR\b/i`
+- NEVER 필드 이름을 조용히 바꾸지 않는다 - 모든 기록에 `schemaVersion: 0`, 모르는 키는 거부. 바꾸면 fixture·`docs/contract-v0.md`·dev-guide 를 같이 고친다
+- NEVER 계약 안에서 파일·git·네트워크를 부르지 않는다 - 바깥 층(`src/runner/`)의 일
+- NEVER 계약에 벽시계·git 밖 결정을 넣지 않는다 - 시간 기한은 `App.now` 를 받는 바깥 모듈, git 밖 결정은 `src/approvals`(명세 v0.6 G1·G2)
+- NEVER 기능 모듈(하트비트·위임·예산·기억·스킬·창구·관측…)끼리 직접 import 하지 않는다 - `core/hooks.ts` 등 등록부를 거친다(병렬 레인이 같은 파일을 고치지 않게)
+- NEVER DB 마이그레이션 단계를 고치지 않는다 - 덧붙이기만(CHECK 를 넓힐 때는 표 재작성 단계를 새로, 예: runs 4단계)
 - 사이드이펙트: `types.ts` 변경은 `validate.ts`(스펙 객체)·fixture 3건·`helpers.ts` 기준 입력에 동시에 퍼진다
 
 ## 배포 모듈 (ORB-168)
-- [deploy.md](deploy.md) 로 옮겼다 — 대상·금고·카드·조정·잠금 해제·운반 정체·시험
+- [deploy.md](deploy.md) 로 옮겼다 - 대상·금고·카드·조정·잠금 해제·운반 정체·시험

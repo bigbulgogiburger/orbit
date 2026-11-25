@@ -1,6 +1,6 @@
 // 화면 알림(토스트)이 아래 버튼을 가리지 않는다(#41, UAT: 오른쪽 아래 380px 상자가 루틴의 "켜기"를 4초쯤 덮어 클릭이 헛돎).
 // 소스 모양으로 고정한다(빌드·브라우저 없이): 상자 본문은 클릭이 통과(pointer-events-none)하고 클릭을 받는 것은 닫기 버튼 하나뿐,
-// 흐리게 하기(opacity)는 들어오는 움직임(toast-in — fill-mode both 라 끝난 뒤에도 불투명도를 붙잡음)과 다른 요소에, 알림 영역은 role=status·aria-live.
+// 흐리게 하기(opacity)는 들어오는 움직임(toast-in - fill-mode both 라 끝난 뒤에도 불투명도를 붙잡음)과 다른 요소에, 알림 영역은 role=status·aria-live.
 // 막혀야 하는 것(reject:): 옛 모양(상자 전체가 pointer-events-auto), 닫기 표시 없는 클릭 받는 요소, toast-in 과 같은 요소의 opacity, 접근성 속성 빠짐.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -34,7 +34,7 @@ function toasterProblems(src: string): string[] {
 
 test("토스트: 본문은 클릭이 통과하고 닫기 버튼만 클릭을 받는다 · 흐리게 하기는 안쪽 상자 · role=status·aria-live", () => {
   assert.deepEqual(toasterProblems(SRC), []);
-  // 클릭을 받는 요소는 닫기 버튼과, 있을 때만 그리는 알림 버튼(409 의 「새로 읽기」, ORB-256) 둘뿐 — 둘 다 data-toast-close 버튼(toasterProblems 가 본다)
+  // 클릭을 받는 요소는 닫기 버튼과, 있을 때만 그리는 알림 버튼(409 의 「새로 읽기」, ORB-256) 둘뿐 - 둘 다 data-toast-close 버튼(toasterProblems 가 본다)
   assert.equal((SRC.match(/pointer-events-auto/g) ?? []).length, 2, "클릭을 받는 요소는 닫기 버튼과 알림 버튼뿐");
   assert.match(SRC, /\{t\.action && \(\n\s+<button\n\s+type="button"\n\s+data-toast-close=""/, "알림 버튼은 알림에 action 이 있을 때만");
   assert.match(SRC, /aria-label="알림 닫기"/);

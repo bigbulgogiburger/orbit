@@ -19,7 +19,7 @@ test("answer alone sends zero; simultaneous/two-tab/repeated/restarted card has 
   await execute(w.app,a.id,w.owner.id,seen(a),()=>{},w.transport);
   w.app.bootId="new-boot";recoverDeployments(w.app);
   await execute(w.app,a.id,w.owner.id,seen(a),()=>{},w.transport);assert.equal(w.state.posts,1);
-  // 배포 run 은 두뇌 원장에 들지 않는다(ORB-235) — 두뇌 예산의 실행 횟수를 쓰지 않는다.
+  // 배포 run 은 두뇌 원장에 들지 않는다(ORB-235) - 두뇌 예산의 실행 횟수를 쓰지 않는다.
   assert.equal(all(w.app.db,"SELECT 1 FROM cost_events").length,0);
   assert.deepEqual(Object.keys(w.state.params).sort(),["ORBIT_COMMIT","ORBIT_DEPLOYMENT_ID"]);
  } finally{await w.close();}

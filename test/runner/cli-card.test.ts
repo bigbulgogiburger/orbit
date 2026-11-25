@@ -1,4 +1,4 @@
-// orbit card (ORB-6) CLI 시험 — 종료 코드·비대화형 거절·--unverified·JSON·다른 프로세스 동시 답.
+// orbit card (ORB-6) CLI 시험 - 종료 코드·비대화형 거절·--unverified·JSON·다른 프로세스 동시 답.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { existsSync, readdirSync, writeFileSync } from "node:fs";
@@ -81,7 +81,7 @@ test("card show: 발급 전엔 미리보기, 발급 후엔 상태 글자와 접�
   assert.match(text.out, /발급 때 화면과 지금 증거가 다릅니다[\s\S]*orbit card issue/);
 });
 
-test("card answer 비대화형: 사람이 터미널에서 친 게 아니면 접수하지 않고(2) 답 파일이 생기지 않는다 — 에이전트가 자기 작업을 승인하지 못한다", async () => {
+test("card answer 비대화형: 사람이 터미널에서 친 게 아니면 접수하지 않고(2) 답 파일이 생기지 않는다 - 에이전트가 자기 작업을 승인하지 못한다", async () => {
   const { s } = await issued();
   const r = await orbit(["card", "answer", "approve", ...range(s), "--by", "agent"], s, false);
   assert.equal(r.code, EXIT.refused);
@@ -208,7 +208,7 @@ test("card list·show --json: 카드 목록과 기계가 읽을 상태가 나오
   assert.match(missing.err, /NO_CARD/);
 });
 
-test("card answer: 카드를 보여 주는 사이 대상이 바뀌면(출력 도중 새 커밋) 접수하지 않는다 — 접수 직전에 다시 읽은 값으로 최신성을 본다", async () => {
+test("card answer: 카드를 보여 주는 사이 대상이 바뀌면(출력 도중 새 커밋) 접수하지 않는다 - 접수 직전에 다시 읽은 값으로 최신성을 본다", async () => {
   const { s } = await issued();
   const log: string[] = [];
   let moved = false;

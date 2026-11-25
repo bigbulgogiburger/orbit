@@ -1,6 +1,6 @@
-// ORB-273 — 실패·막힘 이유가 4초 알림·툴팁에만 남지 않게: 대상 확인 실패는 다음 확인 전까지 대상 줄에(이유 코드만 저장),
+// ORB-273 - 실패·막힘 이유가 4초 알림·툴팁에만 남지 않게: 대상 확인 실패는 다음 확인 전까지 대상 줄에(이유 코드만 저장),
 // SLA 기한 없음 줄에 이유 + 고객사 잇기, 하트비트 무인 꺼짐·건너뜀에 이유 글 + 실행 장소 길, 변경 감지 알림 본문 첫 줄에 이유.
-// (두뇌 키 거절 — 창 유지·키 칸 아래 이유 — 는 test/web/orb195-ui.test.ts 가 실제로 그려 본다.)
+// (두뇌 키 거절 - 창 유지·키 칸 아래 이유 - 는 test/web/orb195-ui.test.ts 가 실제로 그려 본다.)
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -115,7 +115,7 @@ test("ORB-273 대상 확인 성패는 기록과 새로 읽기 신호에 남고, 
 
 test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 - 문장 + 자격이면 고칠 칸 · 모르는 코드도 한국어", async () => {
   const d = ui("components/deploy.tsx");
-  // 확인 실패 뒤에도 목록을 다시 읽는다 — 대상 확인 버튼·'이대로 다시 확인' 둘 다(Codex r1 MAJOR)
+  // 확인 실패 뒤에도 목록을 다시 읽는다 - 대상 확인 버튼·'이대로 다시 확인' 둘 다(Codex r1 MAJOR)
   assert.match(d, /catch\(e\)\{setChecks\(checksOf\(e\)\);reload\(\);throw e;\}/);
   assert.match(d, /catch\(e\)\{cardError\(e\);reload\(\);\}finally\{pending\.current=false;setBusy\(false\);\}/);
   assert.match(d, /const cardError=\(e:unknown\)=>\{setError\(e instanceof Error\?e\.message:/);
@@ -141,7 +141,7 @@ test("ORB-273 배포 대상 줄(누구나 봄): 마지막 확인 실패 - 문장
 
 test("ORB-273 SLA 기한 없음 줄: 이유 + 「고객사에 잇기」(고객사 없음) / 「고객사 SLA 정책 정하기」(정책 없음)", async () => {
   const s = ui("pages/sism.tsx");
-  // 고객사 탭으로 가며 이 요청의 프로젝트를 실어 보낸다(ORB-292 S49 — 잇기 칸이 그 프로젝트를 골라 둔다)
+  // 고객사 탭으로 가며 이 요청의 프로젝트를 실어 보낸다(ORB-292 S49 - 잇기 칸이 그 프로젝트를 골라 둔다)
   assert.match(s, /\{noSlaWhy\(r\) && <p>\{noSlaWhy\(r\)\} <a href=\{`#\/sism\?tab=customers\$\{r\.projectId \? `&project=\$\{enc\(r\.projectId\)\}` : ""\}`\}[^>]*>\{r\.customerName === null \? "고객사 연결" : "고객사 SLA 정책 정하기"\}/);
   const fn = /export function noSlaWhy[\s\S]*?\n\}/.exec(s)![0];
   const js = (await import("esbuild")).transformSync(fn.replace("export function", "function") + "\nreturn noSlaWhy;", { loader: "ts" }).code;

@@ -1,4 +1,4 @@
-// ORB-329 — 같은 말 두세 번·빈 상태·끝 알림·이유 자리·배포 기록 10줄(22곳). 고친 것을 되돌리면 여기 단언이 빨개진다.
+// ORB-329 - 같은 말 두세 번·빈 상태·끝 알림·이유 자리·배포 기록 10줄(22곳). 고친 것을 되돌리면 여기 단언이 빨개진다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -21,7 +21,7 @@ test("ORB-329 1·2 배포 대상 칸: 「배포 대상 추가」 입구는 칸 �
   assert.equal(count(d, "href={deployWizardHref(projectId)}"), 1);
   // 이 칸에서 켜진 대상이 없으면 카드 받기 칸(같은 '아직 배포 대상이 없어요' + 세 번째 입구)을 그리지 않는다
   assert.match(d, /q\.data\.canApprove&&!\(settings&&!q\.data\.targets\.some\(t=>!t\.archived\)&&\(dir\.projectOf\(projectId\)\?\.repos\.length\?\?0\)>0\)&&<RequestCard/);
-  // 빈 상태 안내는 실제 입구(칸 머리)를 가리킨다 — '아래'에 있던 접힘 줄은 없다
+  // 빈 상태 안내는 실제 입구(칸 머리)를 가리킨다 - '아래'에 있던 접힘 줄은 없다
   assert.doesNotMatch(deployTargetsEmpty(0, true).hint, /아래 「배포 대상 추가」/);
   assert.match(deployTargetsEmpty(0, true).hint, /칸 머리의 「배포 대상 추가」/);
 });

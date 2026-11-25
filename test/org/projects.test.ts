@@ -1,4 +1,4 @@
-// 프로젝트·사람(org/projects) — 첫 사람 owner, 같은 이름 거절, 결정 권한 행렬(canApprove), 실제 임시 git 저장소로 addRepo·syncProjects,
+// 프로젝트·사람(org/projects) - 첫 사람 owner, 같은 이름 거절, 결정 권한 행렬(canApprove), 실제 임시 git 저장소로 addRepo·syncProjects,
 // 무인 로컬 실행 허용은 updateProject 로 못 바꾸고 setUnattendedLocal(카드 적용)로만.
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -189,7 +189,7 @@ test("addRepo: 저장소 이름이 이미 프로젝트 이름으로 쓰이면 -2
   assert.equal(projectCount(app), 2);
 });
 
-/** `git init` 기본 가지가 master 인 저장소(#243) — initRepo 는 늘 main 이라 따로 만든다. */
+/** `git init` 기본 가지가 master 인 저장소(#243) - initRepo 는 늘 main 이라 따로 만든다. */
 function masterRepo(seed = "a"): string {
   const dir = tmp();
   git(dir, ["init", "-q", "-b", "master"]);
@@ -206,7 +206,7 @@ test("ORB-243 master 만 있는 저장소를 붙이면 감시 branch 가 master 
   assert.match(baseOf(repo), /^[0-9a-f]{40}$/, "master 의 커밋을 base 로 잡아야 한다");
   const a = listAudit(app, { subject: p.id }).find((x) => x.action === "project.watch");
   assert.deepEqual((a?.detail as { to?: unknown } | undefined)?.to, ["master"]);
-  // main 저장소는 그대로 main — 감사도 남기지 않는다
+  // main 저장소는 그대로 main - 감사도 남기지 않는다
   const m = addRepo(app, { repoDir: initRepo({ "b.txt": "b\n" }).dir, actor: "x" });
   assert.deepEqual(m.watchBranches, ["main"]);
   assert.equal(listAudit(app, { subject: m.id }).some((x) => x.action === "project.watch"), false);
@@ -219,7 +219,7 @@ test("ORB-243 지금 branch(HEAD)가 develop 이면 develop - branch 가 아닌 
   assert.deepEqual(addRepo(app, { repoDir: dev, actor: "x" }).watchBranches, ["develop"]);
   const tagged = masterRepo("tagged");
   git(tagged, ["checkout", "-q", "-b", "develop"]);
-  git(tagged, ["tag", "develop"]); // 같은 이름 태그 — 줄인 이름이 heads/develop 이 되던 경우(Codex 리뷰)
+  git(tagged, ["tag", "develop"]); // 같은 이름 태그 - 줄인 이름이 heads/develop 이 되던 경우(Codex 리뷰)
   assert.deepEqual(addRepo(app, { repoDir: tagged, actor: "x" }).watchBranches, ["develop"]);
   const detached = masterRepo("detached");
   git(detached, ["checkout", "-q", "--detach"]);

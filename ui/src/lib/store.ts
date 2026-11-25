@@ -1,4 +1,4 @@
-// 화면 전역 상태 — 작은 저장소 몇 개(useSyncExternalStore). 라이브러리 없이.
+// 화면 전역 상태 - 작은 저장소 몇 개(useSyncExternalStore). 라이브러리 없이.
 import { useSyncExternalStore } from "react";
 import type { Session } from "./types";
 import type { SessionChange } from "./session-change";
@@ -31,7 +31,7 @@ export function useStore<T>(s: Store<T>): T {
 
 // ── 세션(로그인한 사람·버전) ──
 export const sessionStore = createStore<Session | null>(null);
-/** 다른 탭에서 로그인이 바뀌었음(ORB-245) — 값이 있으면 위쪽 띠를 띄우고 신원 자리는 "확인 필요". 새로 고침 전까지 그대로. */
+/** 다른 탭에서 로그인이 바뀌었음(ORB-245) - 값이 있으면 위쪽 띠를 띄우고 신원 자리는 "확인 필요". 새로 고침 전까지 그대로. */
 export const sessionChangeStore = createStore<SessionChange | null>(null);
 
 // ── 실시간 연결과 "무엇이 바뀌었다" 신호 ──
@@ -71,13 +71,13 @@ export function toast(text: string, tone: Tone = "info", action?: ToastAction) {
   toastStore.set((xs) => [...xs.slice(-3), action === undefined ? { id, text, tone } : { id, text, tone, action }]);
   setTimeout(() => dismissToast(id), tone === "bad" ? 8000 : 4200);
 }
-/** 실패 알림(ORB-292) — 이유 + 다음 길 버튼 하나: 버전 충돌만 「새로 읽기」, 막힘 코드는 그 화면, 다른 프로젝트를 가리키면 그 프로젝트. */
+/** 실패 알림(ORB-292) - 이유 + 다음 길 버튼 하나: 버전 충돌만 「새로 읽기」, 막힘 코드는 그 화면, 다른 프로젝트를 가리키면 그 프로젝트. */
 const shownFails = new WeakSet<object>();
-/** 화면 안 줄이 이미 같은 글과 다음 길을 보이는 실패 — failToast 가 알림으로 한 번 더 띄우지 않는다(ORB-314 재확인 9). */
+/** 화면 안 줄이 이미 같은 글과 다음 길을 보이는 실패 - failToast 가 알림으로 한 번 더 띄우지 않는다(ORB-314 재확인 9). */
 export const markShownFail = (e: unknown): void => {
   if (typeof e === "object" && e !== null) shownFails.add(e);
 };
-/** 표시해 둔 실패가 끝내 화면에 안 그려졌을 때 — 표시를 지우고 알림으로 띄운다. */
+/** 표시해 둔 실패가 끝내 화면에 안 그려졌을 때 - 표시를 지우고 알림으로 띄운다. */
 export function showFail(e: unknown) {
   if (typeof e === "object" && e !== null) shownFails.delete(e);
   failToast(e);
@@ -92,7 +92,7 @@ export const dismissToast = (id: number) => toastStore.set((xs) => xs.filter((x)
 
 // ── 테마: system → light → dark. 고른 값은 브라우저 저장소의 orbit-theme 키, 기본은 시스템 ──
 export type Theme = "system" | "light" | "dark";
-/** 테마 이름 — 위 막대 「테마 바꾸기」 메뉴와 ⌘K 가 같은 말을 쓴다(ORB-315 Z-34). */
+/** 테마 이름 - 위 막대 「테마 바꾸기」 메뉴와 ⌘K 가 같은 말을 쓴다(ORB-315 Z-34). */
 export const THEME_LABEL: Readonly<Record<Theme, string>> = { system: "시스템 테마 따라가기", light: "밝은 테마", dark: "어두운 테마" };
 function loadTheme(): Theme {
   try {
@@ -125,7 +125,7 @@ export const nextTheme = (t: Theme): Theme => (t === "system" ? "light" : t === 
 export type CreateKind = "project" | "repo" | "work" | "agent" | "goal" | "brain" | "person";
 export type CreateIntent = { kind: CreateKind; preset?: Record<string, string> } | null;
 export const createStore_ = createStore<CreateIntent>(null);
-// 창을 닫으면 초점을 연 버튼으로 돌린다(ORB-267) — 여는 순간의 초점(메뉴면 그 트리거, ⌘K 안이면 ⌘K 를 연 곳)을 기억한다.
+// 창을 닫으면 초점을 연 버튼으로 돌린다(ORB-267) - 여는 순간의 초점(메뉴면 그 트리거, ⌘K 안이면 ⌘K 를 연 곳)을 기억한다.
 let createOpener: ReturnType<typeof openerOf> = null;
 let paletteOpener: ReturnType<typeof openerOf> = null;
 const hasDom = (): boolean => typeof document !== "undefined";
@@ -135,7 +135,7 @@ export const openCreate = (kind: CreateKind, preset?: Record<string, string>) =>
   if (hasDom()) createOpener = createOpenerFor(document, { createOpen: createStore_.get() !== null, current: createOpener, palette: paletteOpener });
   createStore_.set({ kind, preset });
 };
-/** 만들기 창 안에 진행 중인 대화가 있는지(ORB-251) — 있으면 Esc·바깥 누르기·닫기 버튼이 바로 닫지 않고 묻는다. */
+/** 만들기 창 안에 진행 중인 대화가 있는지(ORB-251) - 있으면 Esc·바깥 누르기·닫기 버튼이 바로 닫지 않고 묻는다. */
 export const createDirtyStore = createStore(false);
 export const closeCreate = () => {
   createDirtyStore.set(false);
@@ -144,7 +144,7 @@ export const closeCreate = () => {
 
 // ── 명령 팔레트 ──
 export const paletteStore = createStore(false);
-/** ⌘K 열기·닫기 — 열 때 초점이 있던 곳을 기억한다(닫히면 그리로). */
+/** ⌘K 열기·닫기 - 열 때 초점이 있던 곳을 기억한다(닫히면 그리로). */
 export const setPalette = (open: boolean) => {
   if (open && !paletteStore.get() && hasDom()) paletteOpener = openerOf(document);
   paletteStore.set(open);

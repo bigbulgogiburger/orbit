@@ -1,5 +1,5 @@
-// 프로젝트 기억(ORB-30, D-011) — 원본은 파일, 검색 색인은 언제든 파일에서 다시 만드는 사본이다.
-//  · 원본: ORBIT_HOME/memory/<projectId>/memories.jsonl — 덧붙이기만. 한 줄 = {id, kind, title, body, ref, workItemId, at}. 쓰기는 파일 먼저, 그다음 색인.
+// 프로젝트 기억(ORB-30, D-011) - 원본은 파일, 검색 색인은 언제든 파일에서 다시 만드는 사본이다.
+//  · 원본: ORBIT_HOME/memory/<projectId>/memories.jsonl - 덧붙이기만. 한 줄 = {id, kind, title, body, ref, workItemId, at}. 쓰기는 파일 먼저, 그다음 색인.
 //  · 색인: memories(일반 표) + memories_fts(FTS5 trigram). 파일과 줄 수·크기가 다르거나 색인이 깨지면 fts_stale 로 표시하고 파일에서 다시 만든다.
 //  · 검색은 늘 한 프로젝트 범위(질의 함수 한 곳에서 project_id 를 건다). trigram 은 3글자 미만 낱말을 못 찾으므로 그런 낱말은 LIKE 로 찾는다.
 //  · 작업량 상한(동기 SQLite 라 데몬이 멈추지 않게): 결과 최대 50, LIKE 는 프로젝트의 최근 5000줄만 훑는다. 상한에 닿으면 truncated.
@@ -41,7 +41,7 @@ export function ensureMemory(app: App): void {
      CREATE TABLE memory_files (project_id TEXT PRIMARY KEY, bytes INTEGER NOT NULL, lines INTEGER NOT NULL, stale INTEGER NOT NULL DEFAULT 0, stale_reason TEXT, rebuilt_at TEXT);
      CREATE TABLE memory_seen (approval_id TEXT PRIMARY KEY, at TEXT NOT NULL);`,
   ]);
-  // FTS 표는 다시 만들 수 있는 색인이라 단계 기록 밖에서 둔다 — 지워졌으면 다시 만든다(그 뒤 다시 채우는 일은 건강 검사가 한다).
+  // FTS 표는 다시 만들 수 있는 색인이라 단계 기록 밖에서 둔다 - 지워졌으면 다시 만든다(그 뒤 다시 채우는 일은 건강 검사가 한다).
   app.db.exec("CREATE VIRTUAL TABLE IF NOT EXISTS memories_fts USING fts5(title, body, tokenize='trigram')");
 }
 
@@ -62,7 +62,7 @@ const fileSize = (f: string): number => {
 };
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f­​‎‏‪-‮⁠-⁤⁦-⁯﻿]/g;
-/** 시스템이 만든 글(run 요약·오류)은 거절하지 않고 다듬는다 — 제어·방향 문자를 빼고 길이를 자른다. 사람이 쓴 글은 text() 로 거절한다. */
+/** 시스템이 만든 글(run 요약·오류)은 거절하지 않고 다듬는다 - 제어·방향 문자를 빼고 길이를 자른다. 사람이 쓴 글은 text() 로 거절한다. */
 const clean = (s: string, max: number): string => s.replace(/\r\n/g, "\n").replace(CONTROL, " ").slice(0, max);
 const oneLineClean = (s: string, max: number): string => clean(s, max * 2).replace(/\s+/g, " ").trim().slice(0, max);
 
@@ -101,7 +101,7 @@ function markStale(app: App, projectId: string, reason: string): void {
   }
 }
 
-/** 한 줄을 읽어 기억으로(모양이 틀리면 null — 그 줄만 건너뛴다). */
+/** 한 줄을 읽어 기억으로(모양이 틀리면 null - 그 줄만 건너뛴다). */
 function parseLine(line: string): Omit<Memory, "projectId"> | null {
   try {
     const v = JSON.parse(line) as Record<string, unknown>;
@@ -135,7 +135,7 @@ export function rebuildMemoryIndex(app: App, projectId: string): RebuildResult {
       throw first;
     }
   }
-  // 깨진 세그먼트 위에서는 줄 지우기·넣기가 오류 없이 끝나도 색인이 여전히 깨져 있을 수 있다 — 다시 보고, 깨졌으면 통째로.
+  // 깨진 세그먼트 위에서는 줄 지우기·넣기가 오류 없이 끝나도 색인이 여전히 깨져 있을 수 있다 - 다시 보고, 깨졌으면 통째로.
   if (ftsCorruption(app, true) === null) return r;
   return rebuildAll(app).get(projectId) ?? rebuildProject(app, projectId);
 }
@@ -153,7 +153,7 @@ function rebuildProject(app: App, projectId: string): RebuildResult {
     for (const line of raw.toString("utf8").split("\n")) {
       if (line.trim() === "") continue;
       const m = parseLine(line);
-      // 이 프로젝트 줄은 위에서 지웠다 — 그래도 같은 id 가 있으면 다른 프로젝트 파일의 줄이다(파일을 베껴 옴). 건너뛴다(넣으면 UNIQUE 로 재색인이 늘 실패한다).
+      // 이 프로젝트 줄은 위에서 지웠다 - 그래도 같은 id 가 있으면 다른 프로젝트 파일의 줄이다(파일을 베껴 옴). 건너뛴다(넣으면 UNIQUE 로 재색인이 늘 실패한다).
       if (m === null || seen.has(m.id) || one(app.db, "SELECT 1 FROM memories WHERE id = ?", m.id) !== undefined) {
         skipped++;
         continue;
@@ -172,7 +172,7 @@ function rebuildProject(app: App, projectId: string): RebuildResult {
   });
 }
 
-/** FTS 표 자체가 깨졌을 때 — 표를 새로 만들고 파일이 있는 모든 프로젝트를 다시 채운다. */
+/** FTS 표 자체가 깨졌을 때 - 표를 새로 만들고 파일이 있는 모든 프로젝트를 다시 채운다. */
 function rebuildAll(app: App): Map<string, RebuildResult> {
   app.db.exec("DROP TABLE IF EXISTS memories_fts");
   app.db.exec("CREATE VIRTUAL TABLE memories_fts USING fts5(title, body, tokenize='trigram')");
@@ -184,11 +184,11 @@ function rebuildAll(app: App): Map<string, RebuildResult> {
   return out;
 }
 
-/** FTS 무결성 확인 간격 — 다른 실행(데몬·CLI)이 DB 를 바꿨으면(data_version) 바로, 아니면 이만큼 지난 뒤에만(2만 건에 0.2초 남짓 든다). */
+/** FTS 무결성 확인 간격 - 다른 실행(데몬·CLI)이 DB 를 바꿨으면(data_version) 바로, 아니면 이만큼 지난 뒤에만(2만 건에 0.2초 남짓 든다). */
 const INTEGRITY_EVERY_MS = 60_000;
 const integrityChecked = new WeakMap<object, { version: number; at: number }>();
 
-/** FTS 색인이 그 안의 글과 맞는가 — 깨졌으면 이유, 맞거나 아직 다시 볼 때가 아니면 null. 줄 수가 같아도 내용이 깨지면 검색이 조용히 0건을 낸다. */
+/** FTS 색인이 그 안의 글과 맞는가 - 깨졌으면 이유, 맞거나 아직 다시 볼 때가 아니면 null. 줄 수가 같아도 내용이 깨지면 검색이 조용히 0건을 낸다. */
 function ftsCorruption(app: App, force = false): string | null {
   const version = Number(one<{ data_version: number }>(app.db, "PRAGMA data_version")?.data_version ?? -1);
   const now = app.now().getTime();
@@ -206,7 +206,7 @@ function ftsCorruption(app: App, force = false): string | null {
 
 export type IndexState = { index: "ok" | "rebuilt" | "stale"; staleReason: string | null };
 
-/** 색인이 파일과 맞는지 본다 — 안 맞으면 fts_stale 로 표시하고 다시 만든다. 다시 만들지 못하면 stale 로 돌려준다(검색은 그동안 약해진다). */
+/** 색인이 파일과 맞는지 본다 - 안 맞으면 fts_stale 로 표시하고 다시 만든다. 다시 만들지 못하면 stale 로 돌려준다(검색은 그동안 약해진다). */
 export function ensureFresh(app: App, projectId: string): IndexState {
   ensureMemory(app);
   let reason: string | null = null;
@@ -253,13 +253,13 @@ export function ensureFresh(app: App, projectId: string): IndexState {
 
 export type MemoryInput = { projectId: string; kind: MemoryKind; title: string; body: string; ref?: string | null; workItemId?: string | null };
 
-/** 기억 한 건을 남긴다 — 파일에 먼저 덧붙이고 색인에 넣는다. 색인에 못 넣으면 낡음 표시만(원본은 이미 파일에 있다). 글은 비밀을 가린 뒤 저장한다. */
+/** 기억 한 건을 남긴다 - 파일에 먼저 덧붙이고 색인에 넣는다. 색인에 못 넣으면 낡음 표시만(원본은 이미 파일에 있다). 글은 비밀을 가린 뒤 저장한다. */
 export function addMemory(app: App, i: MemoryInput, actor: string): Memory {
   ensureMemory(app);
   const p = getProject(app, i.projectId);
   const kind = oneOfValue(i.kind, MEMORY_KINDS, "메모리 종류");
   const mask = maskFor(app);
-  // 가리기를 자르기보다 먼저 한다 — 먼저 자르면 상한에 걸친 비밀의 앞 조각이 모양·값과 맞지 않아 그대로 남는다.
+  // 가리기를 자르기보다 먼저 한다 - 먼저 자르면 상한에 걸친 비밀의 앞 조각이 모양·값과 맞지 않아 그대로 남는다.
   const m: Omit<Memory, "projectId"> = {
     id: newId("mem", app.now()),
     kind,
@@ -309,7 +309,7 @@ export function addNote(app: App, i: { projectId: unknown; title: unknown; body?
 export type SearchHit = Memory & { seq: number };
 export type SearchResult = { results: SearchHit[]; truncated: boolean; mode: "fts" | "like" | "recent"; index: IndexState["index"]; staleReason: string | null; terms: string[] };
 
-/** 질의를 낱말로 — 공백으로 나누고, 큰따옴표로 묶은 구절은 한 낱말로 본다. 최대 8개, 낱말마다 100자. */
+/** 질의를 낱말로 - 공백으로 나누고, 큰따옴표로 묶은 구절은 한 낱말로 본다. 최대 8개, 낱말마다 100자. */
 export function queryTerms(q: string): string[] {
   const out: string[] = [];
   const re = /"([^"]*)"|(\S+)/g;
@@ -324,14 +324,14 @@ export function queryTerms(q: string): string[] {
 const charLen = (s: string): number => [...s].length;
 const ftsTerm = (t: string): string => `"${t.replace(/"/g, '""')}"`;
 const likeTerm = (t: string): string => `%${t.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-/** 짧은 낱말 하나 — 제목이나 본문에 들어 있으면 맞다(%·_·\ 는 글자 그대로). */
+/** 짧은 낱말 하나 - 제목이나 본문에 들어 있으면 맞다(%·_·\ 는 글자 그대로). */
 const LIKE_ONE = "(m.title LIKE ? ESCAPE '\\' OR m.body LIKE ? ESCAPE '\\')";
 
 /**
  * 한 프로젝트의 기억을 찾는다(다른 프로젝트 기억은 질의 자체가 보지 않는다).
- *  · 3글자 이상 낱말은 FTS(trigram), 3글자 미만 낱말은 LIKE(ESCAPE). 기본은 모든 낱말(AND), any 면 하나라도(OR — 두뇌 맥락용,
+ *  · 3글자 이상 낱말은 FTS(trigram), 3글자 미만 낱말은 LIKE(ESCAPE). 기본은 모든 낱말(AND), any 면 하나라도(OR - 두뇌 맥락용,
  *    두 길의 결과를 합쳐 맞은 낱말 수로 줄 세운다. 글자·숫자 없는 낱말과 1글자 낱말은 쓰지 않는다).
- *  · 3글자 이상 낱말이 하나도 없으면 LIKE 만으로 — 프로젝트의 최근 5000줄만 훑는다.
+ *  · 3글자 이상 낱말이 하나도 없으면 LIKE 만으로 - 프로젝트의 최근 5000줄만 훑는다.
  *  · 결과 최대 50. 상한에 닿으면(오래된 줄을 훑지 않은 경우 포함) truncated.
  */
 export function searchMemory(app: App, o: { projectId: string; q: string; kinds?: readonly MemoryKind[]; limit?: number; any?: boolean; excludeKinds?: readonly MemoryKind[] }): SearchResult {
@@ -361,9 +361,9 @@ export function searchMemory(app: App, o: { projectId: string; q: string; kinds?
   const long = terms.filter((t) => charLen(t) >= 3);
   const short = terms.filter((t) => charLen(t) < 3);
   if (o.any === true) {
-    // 하나라도(두뇌 맥락용) — 긴 낱말은 FTS, 짧은 낱말은 LIKE(최근 창)로 따로 찾아 합치고, 맞은 낱말 수가 많은 것부터.
+    // 하나라도(두뇌 맥락용) - 긴 낱말은 FTS, 짧은 낱말은 LIKE(최근 창)로 따로 찾아 합치고, 맞은 낱말 수가 많은 것부터.
     // 한국어 낱말은 대부분 2글자라, 영어 식별자 하나가 섞였다고 짧은 낱말을 버리면 관련 기억을 놓친다(#64).
-    // 글자·숫자가 없는 낱말(—)·1글자 낱말은 거의 모든 기억에 맞으니 쓰지 않는다.
+    // 글자·숫자가 없는 낱말(-)·1글자 낱말은 거의 모든 기억에 맞으니 쓰지 않는다.
     const words = short.filter((t) => charLen(t) >= 2 && /[\p{L}\p{N}]/u.test(t));
     const found = new Map<number, Row>();
     let cut = false;
@@ -418,7 +418,7 @@ export function searchMemory(app: App, o: { projectId: string; q: string; kinds?
       return { ...done([], "fts", false), index: "stale", staleReason: `FTS 검색 실패: ${(e as Error).message}` };
     }
   }
-  // 3글자 미만 낱말뿐 — LIKE 로 최근 5000줄만 훑는다.
+  // 3글자 미만 낱말뿐 - LIKE 로 최근 5000줄만 훑는다.
   const rows = all<Row>(
     app.db,
     `SELECT m.* FROM (SELECT * FROM memories WHERE project_id = ? ORDER BY seq DESC LIMIT ?) m
@@ -435,7 +435,7 @@ export function getMemory(app: App, id: string): Memory {
   return toMemory(r);
 }
 
-// ── 인계 문서(handoff) — 프로젝트·일감별 "다음 할 일" 하나. 덮어쓰지 않고 새 판을 덧붙이며, 가장 최근 판만 맥락에 들어간다. ──
+// ── 인계 문서(handoff) - 프로젝트·일감별 "다음 할 일" 하나. 덮어쓰지 않고 새 판을 덧붙이며, 가장 최근 판만 맥락에 들어간다. ──
 
 export type HandoffScope = "project" | "work";
 export type Handoff = { scope: HandoffScope; targetId: string; projectId: string; latest: Memory | null; versions: number; maxBytes: number };
@@ -475,9 +475,9 @@ export function putHandoff(app: App, scope: unknown, id: unknown, i: { body: unk
   return getHandoff(app, t.scope, t.targetId);
 }
 
-// ── 결정 기억 — 적용된 승인 카드를 모은다. 넣기 직전에 원본 카드를 다시 본다. ──
+// ── 결정 기억 - 적용된 승인 카드를 모은다. 넣기 직전에 원본 카드를 다시 본다. ──
 
-/** 이 결정이 지금도 효력이 있는가 — 적용된 승인 · 그 카드의 가장 최근 적용된 승인 · 기한 안 미적용/적용된 더 새 판이 없음 · 카드 밖에서 효과가 풀리지 않음(종류의 effectLive). */
+/** 이 결정이 지금도 효력이 있는가 - 적용된 승인 · 그 카드의 가장 최근 적용된 승인 · 기한 안 미적용/적용된 더 새 판이 없음 · 카드 밖에서 효과가 풀리지 않음(종류의 effectLive). */
 export function decisionStillEffective(app: App, approvalId: string | null): boolean {
   if (approvalId === null) return false;
   let a: Approval;
@@ -510,7 +510,7 @@ export function collectDecisions(app: App, limit = 100): number {
   );
   let n = 0;
   for (const r of rows) {
-    // 먼저 "봤다"를 집는다 — 다른 실행(데몬·CLI)이 같은 카드를 동시에 집어도 한쪽만 기억을 남긴다(못 남겨도 다시 시도하지 않는 것은 전과 같다).
+    // 먼저 "봤다"를 집는다 - 다른 실행(데몬·CLI)이 같은 카드를 동시에 집어도 한쪽만 기억을 남긴다(못 남겨도 다시 시도하지 않는 것은 전과 같다).
     if (run(app.db, "INSERT OR IGNORE INTO memory_seen (approval_id, at) VALUES (?, ?)", r.id, app.now().toISOString()) !== 1) continue;
     const a = getApproval(app, r.id);
     if (a.projectId !== null) {
@@ -529,14 +529,14 @@ export function collectDecisions(app: App, limit = 100): number {
         );
         n++;
       } catch {
-        /* 프로젝트가 사라졌으면 남길 곳이 없다 — 다시 시도하지 않는다 */
+        /* 프로젝트가 사라졌으면 남길 곳이 없다 - 다시 시도하지 않는다 */
       }
     }
   }
   return n;
 }
 
-// ── run 끝 — 요약(run)과 실패 원인(failure) ──
+// ── run 끝 - 요약(run)과 실패 원인(failure) ──
 
 const RUN_KIND_LABEL: Readonly<Record<string, string>> = {
   watch: "지켜보기", delegate: "위임", routine: "정기 점검", alert: "알림", manual: "직접", "skill-summary": "스킬 요약",
@@ -553,11 +553,11 @@ const RUN_OUTCOME_LABEL: Readonly<Record<string, string>> = {
   error: "오류", crash: "멈춤(오류)", ok: "성공", ran: "실행함", review: "리뷰", "review-error": "리뷰 오류", "review-not-run": "리뷰 안 함",
   "review-refused": "리뷰 거절", "check-refused": "검사 거절", "no-repo": "저장소 없음", "no-command": "명령 없음", "external-head": "바깥 커밋",
   problems: "문제 있음", receipt: "검사 기록", unreadable: "못 읽음", "deploy-unknown": "배포 결과 모름",
-  // ORB-315 재확인 S090 — 이번 빌드가 쓴 기억 줄에 남던 원값
+  // ORB-315 재확인 S090 - 이번 빌드가 쓴 기억 줄에 남던 원값
   candidate: "후보 준비됨", "deploy-succeeded": "배포 성공", "deploy-failed": "배포 실패", "deploy-aborted": "배포 중단", "deploy-held": "배포 보류",
   PASS: "통과", FAIL: "실패", FAILED: "실패", HOLD: "보류", NO_FINDINGS: "지적 없음", BUDGET_SPARE: "예산 여유를 남기려 건너뜀",
   JENKINS_SUCCESS_APP_PENDING: "Jenkins 빌드 성공(앱 확인은 따로)",
-  // ORB-327 — 이번 빌드가 쓴 기억 줄에 남던 원값
+  // ORB-327 - 이번 빌드가 쓴 기억 줄에 남던 원값
   "stopped-by-person": "사람이 멈춤",
 };
 /** 결과 원값 → 이름. 'admission:<코드>'(맡기기 시작 조건 막힘)는 '시작 조건에 막힘'. 표에 없으면 원문 그대로(지어내지 않는다). */
@@ -565,13 +565,13 @@ const ADMISSION_LABEL: Readonly<Record<string, string>> = { BUDGET_HARD: "예산
 const outcomeName = (o: string | null): string | null => {
   if (o === null) return null;
   if (Object.hasOwn(RUN_OUTCOME_LABEL, o)) return RUN_OUTCOME_LABEL[o]!;
-  // 스킬 시험·대화 보류는 결과에 입장 코드를 접두 없이 남긴다(ESTOP·BUDGET_HARD) — 제목 '직접 보류: BUDGET_HARD' 대신 이름으로(ORB-327) GUARD:orb327-bare-admission
+  // 스킬 시험·대화 보류는 결과에 입장 코드를 접두 없이 남긴다(ESTOP·BUDGET_HARD) - 제목 '직접 보류: BUDGET_HARD' 대신 이름으로(ORB-327) GUARD:orb327-bare-admission
   if (Object.hasOwn(ADMISSION_LABEL, o)) return `시작 조건에 막힘(${ADMISSION_LABEL[o]})`;
   if (!o.startsWith("admission:")) return o;
   const why = ADMISSION_LABEL[o.slice("admission:".length)];
   return why === undefined ? "시작 조건에 막힘" : `시작 조건에 막힘(${why})`; // GUARD:orb315-memory-outcome
 };
-/** 입장 막힘 결과의 코드(BUDGET_HARD·ESTOP…) — 결과는 이름으로 적어도 코드는 '코드:' 줄로 남겨 화면이 표지·풀러 가는 길을 그린다(ORB-327 Codex r1). */
+/** 입장 막힘 결과의 코드(BUDGET_HARD·ESTOP…) - 결과는 이름으로 적어도 코드는 '코드:' 줄로 남겨 화면이 표지·풀러 가는 길을 그린다(ORB-327 Codex r1). */
 const admissionCodeOf = (o: string | null): string | null => {
   if (o === null) return null;
   const c = o.startsWith("admission:") ? o.slice("admission:".length) : o;
@@ -579,10 +579,10 @@ const admissionCodeOf = (o: string | null): string | null => {
 };
 /** 요약 첫 줄이 코드 하나뿐이면(JENKINS_SUCCESS_APP_PENDING 등) 제목에는 그 이름을 쓴다. */
 const headName = (line: string): string => (/^[A-Z][A-Z0-9_]{2,}$/.test(line) ? (RUN_OUTCOME_LABEL[line] ?? line) : line);
-/** 에러로 보이는 줄 — 관측 조각은 에러 앞 정상 로그가 길 수 있어 앞부분만 자르면 에러 줄이 빠진다(ORB-262, Codex r1). */
+/** 에러로 보이는 줄 - 관측 조각은 에러 앞 정상 로그가 길 수 있어 앞부분만 자르면 에러 줄이 빠진다(ORB-262, Codex r1). */
 const ERROR_LINE = /error|exception|fatal|panic|traceback|fail|denied|refused|timeout|에러|오류|실패/i;
 /**
- * 실패 기억 본문에 넣을 일감 내용(ORB-262) — 관측 일감이면 에러 줄이 여기 있다. 가린 뒤(GUARD:orb187 — 가리고 자른다)
+ * 실패 기억 본문에 넣을 일감 내용(ORB-262) - 관측 일감이면 에러 줄이 여기 있다. 가린 뒤(GUARD:orb187 - 가리고 자른다)
  * 에러로 보이는 줄을 최대 8줄(줄마다 200자) 고르고, 없으면 앞 400자.
  */
 function workBodyOf(app: App, workItemId: string | null): string {
@@ -609,7 +609,7 @@ const RUN_STATUS_LABEL: Readonly<Record<string, string>> = { succeeded: "성공"
 function workTitleOf(app: App, workItemId: string | null): string {
   if (workItemId === null) return "";
   try {
-    return [...maskFor(app)(maskOrbitAuth(app, getWork(app, workItemId).title))].slice(0, 80).join(""); // GUARD:orb187-mask-then-cut — 자른 뒤 가리면 비밀 앞부분이 남는다
+    return [...maskFor(app)(maskOrbitAuth(app, getWork(app, workItemId).title))].slice(0, 80).join(""); // GUARD:orb187-mask-then-cut - 자른 뒤 가리면 비밀 앞부분이 남는다
   } catch {
     return "";
   }
@@ -646,7 +646,7 @@ export function recordRun(app: App, r: Run): void {
   );
   if (r.status === "failed" || r.status === "held") {
     const work = workTitleOf(app, r.workItemId);
-    // 일감 제목·내용(관측 일감이면 에러 줄)도 본문에 — 에러 낱말(예: TypeError)로 지난 실패를 다시 찾게(ORB-262, 명세 §8 수용 7).
+    // 일감 제목·내용(관측 일감이면 에러 줄)도 본문에 - 에러 낱말(예: TypeError)로 지난 실패를 다시 찾게(ORB-262, 명세 §8 수용 7).
     const workBody = workBodyOf(app, r.workItemId);
     addMemory(
       app,
@@ -680,7 +680,7 @@ registerTickTask("memory", (app) => {
   collectDecisions(app);
 });
 
-// ── 두뇌 맥락 — 인계 문서(최신 판) + 질의와 관련된 기억 top-5. 결정 기억은 넣기 직전 원본 카드를 다시 본다. ──
+// ── 두뇌 맥락 - 인계 문서(최신 판) + 질의와 관련된 기억 top-5. 결정 기억은 넣기 직전 원본 카드를 다시 본다. ──
 
 const sourceTitle = (m: Memory): string => `${KIND_LABEL[m.kind]} · ${m.at.slice(0, 10)} · ${m.ref ?? "출처 없음"} - ${m.title}`;
 
@@ -704,7 +704,7 @@ export function memoryContext(app: App, r: { projectId: string | null; workItemI
   for (const h of handoffs) if (h.latest !== null) parts.push({ title: sourceTitle(h.latest), body: h.latest.body });
   const found = searchMemory(app, { projectId: r.projectId, q: r.query, any: true, limit: MAX_RESULTS, excludeKinds: ["handoff"] });
   if (found.index === "stale") parts.push({ title: "메모리 색인 상태", body: "메모리 색인이 낡아 결정 메모리를 쓰지 않았어요(fts_stale)." });
-  if (found.mode === "recent") return parts; // 질의가 비면 관련 기억이 없다 — 아무거나 넣지 않는다
+  if (found.mode === "recent") return parts; // 질의가 비면 관련 기억이 없다 - 아무거나 넣지 않는다
   let n = 0;
   for (const m of found.results) {
     if (n >= topK) break;

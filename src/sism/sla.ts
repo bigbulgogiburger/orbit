@@ -1,4 +1,4 @@
-// SM 요청과 SLA — 요청을 받으면 고객사의 SLA 정책으로 응답·해결 기한을 계산해 일감 칸(sla_respond_by·sla_resolve_by)에 넣고,
+// SM 요청과 SLA - 요청을 받으면 고객사의 SLA 정책으로 응답·해결 기한을 계산해 일감 칸(sla_respond_by·sla_resolve_by)에 넣고,
 // 기한 설정은 sla_events('set')로 따로 남긴다(계약의 freshness 는 손대지 않는다). 시계는 App.now 한 곳(G1).
 // 하트비트 틱 작업 "sla" 가 기한의 75% 가 지나면 주의(warn), 넘기면 긴급(urgent) 알림을 한 번씩 낸다. 완료·취소된 일감은 보지 않는다.
 import type { App } from "../core/app.ts";
@@ -22,12 +22,12 @@ export type SlaTargetName = "respond" | "resolve";
 
 const MIN = 60_000;
 const DAY = 24 * 60 * MIN;
-/** 임박 알림을 내는 지점 — 기한까지 걸리는 시간의 75%. */
+/** 임박 알림을 내는 지점 - 기한까지 걸리는 시간의 75%. */
 export const WARN_RATIO = 0.75;
 
 /**
  * start 부터 minutes 분 뒤의 기한. 업무 시간 계산이 아니면 그대로 더한다.
- * 업무 시간이면 월~금, bizStartHour~bizEndHour(UTC+utcOffsetMin 의 벽시계)만 센다 — 업무 시간 밖에 받은 요청은 다음 업무 시작부터 센다.
+ * 업무 시간이면 월~금, bizStartHour~bizEndHour(UTC+utcOffsetMin 의 벽시계)만 센다 - 업무 시간 밖에 받은 요청은 다음 업무 시작부터 센다.
  * 공휴일은 모른다(주말만 뺀다).
  */
 export function addSlaMinutes(start: Date, minutes: number, c: SlaClock): Date {
@@ -36,7 +36,7 @@ export function addSlaMinutes(start: Date, minutes: number, c: SlaClock): Date {
   const off = c.utcOffsetMin * MIN;
   let t = start.getTime() + off; // 그 시간대의 벽시계를 UTC 칸에 담아 계산한다
   let left = minutes * MIN;
-  // 하루에 최소 1시간은 센다 — 60일 시한도 이 횟수 안에 끝난다.
+  // 하루에 최소 1시간은 센다 - 60일 시한도 이 횟수 안에 끝난다.
   for (let guard = 0; guard < 4000; guard++) {
     const d = new Date(t);
     const day0 = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
@@ -154,7 +154,7 @@ export function getRequest(app: App, workItemId: string): SmRequest {
   return toRequest(app, r, app.now());
 }
 
-/** 요청 목록 — open 이면 끝나지 않은 것만(우선순위·기한 순). */
+/** 요청 목록 - open 이면 끝나지 않은 것만(우선순위·기한 순). */
 export function listRequests(app: App, f: { customerId?: string; projectId?: string; open?: boolean; limit?: number } = {}): SmRequest[] {
   ensureSism(app);
   const where: string[] = [];
@@ -176,7 +176,7 @@ export function listRequests(app: App, f: { customerId?: string; projectId?: str
 export type RequestInput = { projectId: unknown; kind: unknown; priority: unknown; title: unknown; body?: unknown; reporter?: unknown };
 
 /**
- * SM 요청 접수 — 일감(kind incident·change·inquiry)을 만들고, 프로젝트의 고객사 SLA 정책으로 기한을 계산한다.
+ * SM 요청 접수 - 일감(kind incident·change·inquiry)을 만들고, 프로젝트의 고객사 SLA 정책으로 기한을 계산한다.
  * 고객사·정책이 없으면 기한 없이 받고 경고를 돌려준다. 계약 기간(UTC 날짜) 밖이면 받되 경고를 남긴다.
  */
 export function submitRequest(app: App, i: RequestInput, actor: string): { item: WorkItem; request: SmRequest; warnings: string[]; slaComputed: boolean } {
@@ -246,18 +246,18 @@ export function respondWork(app: App, workItemId: string, actor: string): { item
 
 const TARGET_TEXT: Readonly<Record<SlaTargetName, string>> = { respond: "응답", resolve: "해결" };
 
-/** 틱 한 바퀴가 보는 일감 수 상한 — 아직 위반 알림을 내지 않은 기한이 가장 이른 것부터. */
+/** 틱 한 바퀴가 보는 일감 수 상한 - 아직 위반 알림을 내지 않은 기한이 가장 이른 것부터. */
 export const SLA_SCAN_LIMIT = 2000;
 
 /**
- * 틱 작업 한 바퀴 — 끝나지 않은 일감의 기한을 보고 75% 지남(warn)·넘김(urgent) 알림을 한 번씩 낸다.
+ * 틱 작업 한 바퀴 - 끝나지 않은 일감의 기한을 보고 75% 지남(warn)·넘김(urgent) 알림을 한 번씩 낸다.
  * 같은 (일감, 기한, 단계)는 sla_events 의 유일 색인과 알림 dedupeKey 로 두 번 나가지 않는다. 코드를 실행하지 않는다(무비용).
  */
 export function slaTick(app: App, now: Date): { warned: number; breached: number } {
   ensureSism(app);
   let warned = 0;
   let breached = 0;
-  // 위반 알림까지 낸 기한(그 기한 그대로)은 더 볼 일이 없다 — 빼지 않으면 오래 열린 위반 일감이 상한을 채워 새 요청이 밀린다.
+  // 위반 알림까지 낸 기한(그 기한 그대로)은 더 볼 일이 없다 - 빼지 않으면 오래 열린 위반 일감이 상한을 채워 새 요청이 밀린다.
   // 순서도 "아직 볼 기한" 중 가장 이른 것으로(응답한 일감의 지난 응답 기한이 앞자리를 차지하지 않게).
   const rows = all<{ id: string }>(
     app.db,

@@ -1,4 +1,4 @@
-// ORB-269 — 설정 화면 글: 감사 기록은 영어 동작 코드 대신 한국어 이름표(코드는 작은 보조), 트래커 연결 확인은 원인별 해요체 + 줄에 남는 결과,
+// ORB-269 - 설정 화면 글: 감사 기록은 영어 동작 코드 대신 한국어 이름표(코드는 작은 보조), 트래커 연결 확인은 원인별 해요체 + 줄에 남는 결과,
 // 창구 시험 발송은 배송 기록에 '시험' 줄, 상한 칸 이름표·토큰 없음 뜻은 보이는 글, 평문 http 체크는 켜는 순간 경고.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
@@ -13,7 +13,7 @@ import { cleanupAll } from "../runner/helpers.ts";
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
 const TOKEN = "fake-probe-credential-abcdefghijklmnopqrstuvwxyz";
 
-/** 서버 소스의 audit(…) 동작 이름을 모두 모은다 — 글자 그대로·삼항 양쪽·`budget.${level}`(soft·hard). */
+/** 서버 소스의 audit(…) 동작 이름을 모두 모은다 - 글자 그대로·삼항 양쪽·`budget.${level}`(soft·hard). */
 function serverActions(): Set<string> {
   const out = new Set<string>();
   const walk = (dir: URL): void => {
@@ -67,7 +67,7 @@ test("ORB-269 감사 기록 화면: 본문은 이름표·대상 이름, 원래 �
   assert.doesNotMatch(s, /sessionStorage|localStorage/, "화면 저장소 규칙(ui-bundle) 밖");
 });
 
-// ── 트래커 연결 확인(GitHub) — 진짜 함수를 127.0.0.1 가짜 GitHub 에 ─────────────────────────────
+// ── 트래커 연결 확인(GitHub) - 진짜 함수를 127.0.0.1 가짜 GitHub 에 ─────────────────────────────
 
 const nativeFetch = globalThis.fetch;
 let githubBase = "";

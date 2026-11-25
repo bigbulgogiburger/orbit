@@ -1,4 +1,4 @@
-// Jira Cloud — 사용자가 붙인 사이트에 GET 만 보낸다. 인증 값은 머리에만, 넘김은 따라가지 않는다.
+// Jira Cloud - 사용자가 붙인 사이트에 GET 만 보낸다. 인증 값은 머리에만, 넘김은 따라가지 않는다.
 import { workSignal } from "../core/drain.ts";
 import { isLoopbackHost } from "../core/url.ts";
 import { retryTrackerRead } from "./http.ts";
@@ -26,11 +26,11 @@ export function normalizeJiraUrl(v: string): string | null {
 }
 
 export type JiraAuth = { email: string; token: string };
-/** 쓰기 경로는 이것 하나(ORB-236 — 새 일감 이슈 만들기). 댓글·상태 바꾸기는 보내지 않는다. */
+/** 쓰기 경로는 이것 하나(ORB-236 - 새 일감 이슈 만들기). 댓글·상태 바꾸기는 보내지 않는다. */
 const CREATE_PATH = "/rest/api/3/issue";
 type Reply = { ok: true; value: unknown } | { ok: false; code: string; message: string };
 
-/** 경로도 고정된 읽기 목록과 쓰기 하나(새 이슈 만들기 POST /rest/api/3/issue, ORB-236)만 — 잘못 연결한 댓글·상태 변경 호출은 네트워크 전에 막는다. */
+/** 경로도 고정된 읽기 목록과 쓰기 하나(새 이슈 만들기 POST /rest/api/3/issue, ORB-236)만 - 잘못 연결한 댓글·상태 변경 호출은 네트워크 전에 막는다. */
 export async function jiraRequest(baseUrl: string, path: string, auth: JiraAuth, o: { method?: string; json?: unknown } = {}): Promise<Reply> {
   const write = o.method === "POST";
   if (write ? path !== CREATE_PATH || o.json === undefined : (o.method ?? "GET") !== "GET" || !/^\/rest\/api\/3\/(?:(?:myself|serverInfo|search\/jql)(?:\?|$)|project\/[A-Z][A-Z0-9_]{0,49}$)/.test(path))
@@ -131,7 +131,7 @@ export function jiraIssueOf(v: unknown, baseUrl: string): ExtIssue | null {
 
 type Check = { ok: true } | { ok: false; code: string; message: string };
 
-/** 로그인된 계정인지 — Jira Cloud 는 틀린 인증을 익명으로 보고 검색에 200 빈 결과를 줄 수 있다(UAT35). */
+/** 로그인된 계정인지 - Jira Cloud 는 틀린 인증을 익명으로 보고 검색에 200 빈 결과를 줄 수 있다(UAT35). */
 async function checkAccount(baseUrl: string, auth: JiraAuth): Promise<Check> {
   const me = await jiraRequest(baseUrl, "/rest/api/3/myself", auth);
   if (!me.ok) return me;
@@ -140,7 +140,7 @@ async function checkAccount(baseUrl: string, auth: JiraAuth): Promise<Check> {
   return { ok: true };
 }
 
-/** 프로젝트가 있고 이 계정이 볼 수 있는지 — 없는 프로젝트의 검색도 200 빈 결과라 "가져올 것 없음"과 구분하지 못한다(UAT35). */
+/** 프로젝트가 있고 이 계정이 볼 수 있는지 - 없는 프로젝트의 검색도 200 빈 결과라 "가져올 것 없음"과 구분하지 못한다(UAT35). */
 async function checkProject(baseUrl: string, auth: JiraAuth, key: string): Promise<Check> {
   const p = await jiraRequest(baseUrl, `/rest/api/3/project/${key}`, auth);
   if (!p.ok) return p.code === "404" ? { ok: false, code: "404", message: `Jira 프로젝트 ${key} 를 찾지 못했거나 이 계정에 볼 권한이 없어요 - 프로젝트 키를 확인하세요` } : p;
@@ -149,7 +149,7 @@ async function checkProject(baseUrl: string, auth: JiraAuth, key: string): Promi
 }
 
 /** 모든 페이지를 검증한 뒤에만 성공. 중간 실패·상한·토큰 반복이면 부분 목록도 반영하지 않는다. 매번 전체 필터를 읽어 닫힘도 본다.
- * 검색 전에 계정(그리고 프로젝트 키 방식이면 프로젝트)을 확인한다 — 익명·없는 프로젝트의 빈 결과를 성공으로 치지 않는다. */
+ * 검색 전에 계정(그리고 프로젝트 키 방식이면 프로젝트)을 확인한다 - 익명·없는 프로젝트의 빈 결과를 성공으로 치지 않는다. */
 export async function fetchJiraIssues(o: { baseUrl: string; jql: string; auth: JiraAuth; projectKey?: string }): Promise<FetchOutcome> {
   const account = await checkAccount(o.baseUrl, o.auth);
   if (!account.ok) return { ...account, status: "failed" };
@@ -199,10 +199,10 @@ export async function probeJira(o: { baseUrl: string; auth: JiraAuth; now: () =>
   return result(true, "OK", `Jira Cloud 인증·서버 정보${o.projectKey === undefined ? "" : "·프로젝트"} 확인 완료(읽기만)`, server.value.version);
 }
 
-/** 새 이슈 하나 만들기(ORB-236). 본문은 글자 문단만(ADF). 결과: created(키·주소) · failed(분명히 안 만들어짐 — 4xx·보내기 전 거절) · unknown(보냈는지·만들어졌는지 모름 — 연결 끊김·5xx·응답 모양). */
+/** 새 이슈 하나 만들기(ORB-236). 본문은 글자 문단만(ADF). 결과: created(키·주소) · failed(분명히 안 만들어짐 - 4xx·보내기 전 거절) · unknown(보냈는지·만들어졌는지 모름 - 연결 끊김·5xx·응답 모양). */
 export async function createJiraIssue(o: { baseUrl: string; auth: JiraAuth; projectKey: string; summary: string; text: string; link?: string | null }): Promise<WriteOutcome> {
   if (!PROJECT_KEY.test(o.projectKey)) return { ok: false, sent: false, message: "Jira 프로젝트 키 모양이 아니에요" };
-  // 줄마다 문단. Orbit 링크가 든 줄은 그 주소 부분만 눌러지는 링크(link mark)로 — 글자 주소는 ADF 에서 링크가 되지 않는다.
+  // 줄마다 문단. Orbit 링크가 든 줄은 그 주소 부분만 눌러지는 링크(link mark)로 - 글자 주소는 ADF 에서 링크가 되지 않는다.
   const para = (l: string) => {
     const at = o.link ? l.indexOf(o.link) : -1;
     if (o.link == null || at < 0) return { type: "paragraph", content: [{ type: "text", text: l }] };

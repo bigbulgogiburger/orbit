@@ -1,5 +1,5 @@
-// ORB-293 — 조사 고르기(UAT44 S24·S26·S27·S05·S10·S32·S39·S40·S41·S44·S65·S66·S70·K-42·Z-23).
-// 서버(src/core/josa.ts)와 화면(ui/src/lib/plain.ts)은 같은 규칙 한 벌씩 — 같은 답을 내는지, 문구에 '을(를)' 같은 병기가 남지 않는지 본다.
+// ORB-293 - 조사 고르기(UAT44 S24·S26·S27·S05·S10·S32·S39·S40·S41·S44·S65·S66·S70·K-42·Z-23).
+// 서버(src/core/josa.ts)와 화면(ui/src/lib/plain.ts)은 같은 규칙 한 벌씩 - 같은 답을 내는지, 문구에 '을(를)' 같은 병기가 남지 않는지 본다.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -42,7 +42,7 @@ test("ORB-293 읽는 소리 표: 한글 받침 · 숫자 · 알파벳 이름 · 
     ["호스트 *", "를"], ["(모름)", "을"], ["끝.", "을"],
   ];
   for (const [w, want] of cases) assert.equal(obj(w), want, w);
-  // '(으)로' — ㄹ 받침과 받침 없음은 '로'
+  // '(으)로' - ㄹ 받침과 받침 없음은 '로'
   for (const [w, want] of [["파일", "로"], ["시작", "으로"], ["local", "로"], ["PR", "로"], ["origin", "으로"], ["main", "으로"], ["approve", "로"], ["10", "으로"], ["1", "로"]] as const) assert.equal(server.ro(w), want, w);
 });
 
@@ -61,7 +61,7 @@ test("ORB-293 서버와 화면의 조사 규칙은 같은 답을 낸다", () => 
     "이슈", "에이전트", "파일", "Codex", "codex", "uat-lead", "v5", "origin", ".orbit/policy.json", "uat-box", "UAT-고객사A", "approve", "token", "",
     "ESTOP", "PR", "GitHub", "GitLab", "root", "book", "type", "check", "10", "100000000", "1000000000000", "0007", "x", "Y", "hello world", "\"따옴표\"", "a.b.",
   ];
-  // 무작위 조합도 — 한글·영문·숫자·기호 끝
+  // 무작위 조합도 - 한글·영문·숫자·기호 끝
   const pool = "가각간갈감갑갓강개걀abcdeghiklmnoprstuvwxyzABKLMNPRT0123456789-._ '\")*";
   let seed = 293;
   const rnd = (n: number): number => ((seed = (seed * 1103515245 + 12345) % 2 ** 31), seed % n);
@@ -83,7 +83,7 @@ test("ORB-293 S66 빈 칸 안내: 칸 이름에서 필수 별표를 빼고, 한 
   assert.doesNotMatch(read("ui/src/components/spec-form.tsx"), />\s*\*\s*</, "별표를 입력 이름에 직접 붙이면 안 된다");
 });
 
-/** 진짜 required-hint.ts 를 흉내 문서 위에 한 번 설치하고, 같은 폼을 여러 번 제출한다 — 브라우저처럼 칸마다 invalid 를 보내고 그 사이에 마이크로태스크를 돌린다. */
+/** 진짜 required-hint.ts 를 흉내 문서 위에 한 번 설치하고, 같은 폼을 여러 번 제출한다 - 브라우저처럼 칸마다 invalid 를 보내고 그 사이에 마이크로태스크를 돌린다. */
 function installHint(): { toasts: string[]; submit: (labels: string[]) => Promise<void> } {
   const toasts: string[] = [];
   const handlers: Record<string, ((e: unknown) => void)[]> = {};
@@ -95,11 +95,11 @@ function installHint(): { toasts: string[]; submit: (labels: string[]) => Promis
     require: (name: string) => (name === "./form-why" ? { fieldName, invalidWhy } : name === "./store" ? { toast: (t: string) => toasts.push(t) } : assert.fail(name)),
   });
   module.exports.installRequiredHint();
-  const form = { elements: [] as unknown[] }; // 같은 폼 — 제출마다 칸만 바꾼다
+  const form = { elements: [] as unknown[] }; // 같은 폼 - 제출마다 칸만 바꾼다
   const submit = async (labels: string[]): Promise<void> => {
     form.elements = labels.map((text) => {
       const attrs: Record<string, string> = {};
-      // label 안: 이름 글 + 눈에만 보이는 별표(aria-hidden) — 복제본에서 지워지는 것만 이름에 남는다
+      // label 안: 이름 글 + 눈에만 보이는 별표(aria-hidden) - 복제본에서 지워지는 것만 이름에 남는다
       const star = { removed: false, remove() { this.removed = true; } };
       const label = { cloneNode: () => ({ querySelectorAll: (sel: string) => (sel.includes('[aria-hidden="true"]') ? [star] : []), get textContent() { return `${text}${star.removed ? "" : " *"}`; } }) };
       return { form, labels: [label], validity: { valid: false, valueMissing: true }, getAttribute: (n: string) => attrs[n] ?? null, setAttribute: (n: string, v: string) => void (attrs[n] = v), focus() {} };
@@ -117,7 +117,7 @@ test("ORB-293 S66 한 번 제출에 빈 칸이 둘이어도 알림은 한 장, �
   const h = installHint();
   await h.submit(["호스트", "원격 저장소 경로"]);
   assert.deepEqual(h.toasts, ["호스트·원격 저장소 경로를 모두 채워 주세요"]);
-  // 같은 폼의 다음 제출(다음 태스크)에는 다시 알린다 — 억제가 영구로 남지 않는다(Codex r2)
+  // 같은 폼의 다음 제출(다음 태스크)에는 다시 알린다 - 억제가 영구로 남지 않는다(Codex r2)
   await h.submit(["이름"]);
   assert.deepEqual(h.toasts, ["호스트·원격 저장소 경로를 모두 채워 주세요", "이름을 채워 주세요"]);
 });
@@ -138,7 +138,7 @@ test("ORB-293 보고된 자리는 도우미로: 착수 카드·막힘 카드·�
   assert.equal(`dev-lead${plain.josa("dev-lead", "이", "가")} 물어요`, "dev-lead가 물어요");
 });
 
-/** 사람에게 보이는 문구 리터럴에 병기 조사가 0 — 서버·화면 모두(주석 줄은 뺀다). */
+/** 사람에게 보이는 문구 리터럴에 병기 조사가 0 - 서버·화면 모두(주석 줄은 뺀다). */
 test("ORB-293 정적 검사: src·ui/src 문구에 '을(를)'·'이(가)'·'은(는)'·'(으)로'·'과(와)'가 없다", () => {
   const walk = (dir: string): string[] =>
     readdirSync(join(ROOT, dir)).flatMap((n) => {

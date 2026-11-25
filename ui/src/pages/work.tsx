@@ -1,4 +1,4 @@
-// 일감 — Linear 같은 촘촘한 목록(상태별 묶음)과 보드, 일감 상세(전이). 진행 중으로 들어가는 길은 담당 에이전트의 집기(checkout)뿐이다.
+// 일감 - Linear 같은 촘촘한 목록(상태별 묶음)과 보드, 일감 상세(전이). 진행 중으로 들어가는 길은 담당 에이전트의 집기(checkout)뿐이다.
 import { useState } from "react";
 import { Bot, ChevronDown, CircleStop, Columns3, GitCommitHorizontal, Plus, Receipt, Rows3, ScanSearch, ShieldAlert, Stamp } from "lucide-react";
 import { cn } from "cn";
@@ -57,7 +57,7 @@ function PriorityChip({ p }: { p: string }) {
 
 const SOURCE_NAME: Record<string, string> = { github: "GitHub", gitlab: "GitLab", jira: "Jira" };
 
-/** 트래커에서 들여온 일감의 출처 — 목록에서도 원본을 알아보게 짧게("GitHub #3"), 전체 참조는 title 로. */
+/** 트래커에서 들여온 일감의 출처 - 목록에서도 원본을 알아보게 짧게("GitHub #3"), 전체 참조는 title 로. */
 export function SourceChip({ w, className }: { w: WorkItem; className?: string }) {
   if (w.externalRef?.startsWith("observe:")) return <Tone tone="info" className={className}>{observeSourceLabel(w.labels)}</Tone>;
   if (w.source === "local") return null;
@@ -85,7 +85,7 @@ export function Row({ w, projectName, activity, connected = false }: { w: WorkIt
       {live && <span className="work-live-status"><RunLine run={live} connected={connected} variant="row" /></span>}</>} time={<When iso={w.updatedAt} />} />;
 }
 
-/** 일감 목록 — 프로젝트·목표(하위 목표 포함)·상태로 거르고, 거르기는 주소(#/work?project=&goal=&status=)에 남는다(ORB-257). */
+/** 일감 목록 - 프로젝트·목표(하위 목표 포함)·상태로 거르고, 거르기는 주소(#/work?project=&goal=&status=)에 남는다(ORB-257). */
 export function WorkPage({ projectId, goalId = "", status = "", monitoring = false, sourceId }: { projectId: string; goalId?: string; status?: string; monitoring?: boolean; sourceId?: string }) {
   const dir = useDir();
   const q = useApi<{ items: WorkItem[] }>(workApiPath({ projectId, goalId, status, monitoring, sourceId }));
@@ -140,7 +140,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
   const header = (
     <PageHeader
       title="이슈"
-      // 가운뎃점 덩어리는 한 줄로 — 브라우저가 '·' 앞에서 꺾어 둘째 줄이 '·끝내요.'로 시작하던 것(ORB-325 10, 묶음 때 1280 실제 화면에서 확인)
+      // 가운뎃점 덩어리는 한 줄로 - 브라우저가 '·' 앞에서 꺾어 둘째 줄이 '·끝내요.'로 시작하던 것(ORB-325 10, 묶음 때 1280 실제 화면에서 확인)
       description="이슈를 만들고, 에이전트에게 맡기고, 진행을 봐요."
       actions={
         <>
@@ -320,7 +320,7 @@ const OUTCOME: Record<string, string> = {
 function outcomeText(o: string | null): string {
   if (!o) return "진행 중";
   if (isBudgetUnset(o)) return "예산이 정해지지 않아 막혔어요";
-  // 코드는 제목에 두지 않는다 — 아래 이유 줄의 작은 표지와 다음 길로(ORB-291 S03)
+  // 코드는 제목에 두지 않는다 - 아래 이유 줄의 작은 표지와 다음 길로(ORB-291 S03)
   if (o.startsWith("admission:")) return "시작 전 확인에서 멈췄어요";
   if (o.startsWith("brain:")) return "모델이 일을 마치지 못했어요";
   return OUTCOME[o] ?? "결과를 확인하지 못했어요";
@@ -329,10 +329,10 @@ function outcomeText(o: string | null): string {
 const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
 const strOf = (v: unknown): string | null => (typeof v === "string" && v !== "" ? v : null);
 
-/** 보류 사유 코드 — outcome "admission:<코드>" 가 먼저, 없으면 이유 글의 "<코드>: " 앞머리(ORB-291). */
+/** 보류 사유 코드 - outcome "admission:<코드>" 가 먼저, 없으면 이유 글의 "<코드>: " 앞머리(ORB-291). */
 const holdCode = (outcome: string | null, error: string | null | undefined): string | null => (outcome?.startsWith("admission:") ? outcome.slice("admission:".length) : splitCode(error ?? "").code);
 
-/** 보류 사유의 작은 코드 표지와 그 사유를 풀러 가는 길(ORB-291 S03·S73) — 모르는 코드는 표지만. */
+/** 보류 사유의 작은 코드 표지와 그 사유를 풀러 가는 길(ORB-291 S03·S73) - 모르는 코드는 표지만. */
 function HoldSteps({ code, projectId }: { code: string | null; projectId: string }) {
   if (code === null) return null;
   return (
@@ -347,7 +347,7 @@ function HoldSteps({ code, projectId }: { code: string | null; projectId: string
   );
 }
 
-/** 예산 미설정으로 막혔을 때 — 이유와 예산 화면으로 가는 "지금 정하기"(ORB-196). 예산 유무를 화면에서 다시 계산하지 않고 서버가 준 보류 이유만 본다. */
+/** 예산 미설정으로 막혔을 때 - 이유와 예산 화면으로 가는 "지금 정하기"(ORB-196). 예산 유무를 화면에서 다시 계산하지 않고 서버가 준 보류 이유만 본다. */
 function BudgetUnsetNote() {
   return (
     <Notice tone="warn">
@@ -366,7 +366,7 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
   const agent = dir.agentOf(pickedAgent || w.assigneeAgentId || dir.leadOf(w.projectId)?.id || null);
   const agents = dir.agents.filter((a) => a.status !== "retired" && (a.projectId === w.projectId || a.projectId === null));
   const repos = project?.repos.length ?? 0;
-  // 맡기기는 그 프로젝트의 결정 권한(서버 delegate mustApprove 와 같은 판정) — 없으면 누르기 전에 이유(ORB-299 Z-35·H-19)
+  // 맡기기는 그 프로젝트의 결정 권한(서버 delegate mustApprove 와 같은 판정) - 없으면 누르기 전에 이유(ORB-299 Z-35·H-19)
   const permit = usePermit();
   const decideWhy = permit.why("decide", w.projectId);
   const noRepo = dir.ready && repos === 0;
@@ -472,7 +472,7 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true
   const tree = strOf(r.refs.tree);
   const root = strOf(r.refs.repoRoot);
   const cards = idsOf(r.refs.cardIds);
-  // 카드가 없어도 후보 커밋이 남았으면(검사 직전 보류 등) 그 변경을 볼 길을 준다 — '검사는 사람이 누르세요'의 그 화면(ORB-315 재확인 T073)
+  // 카드가 없어도 후보 커밋이 남았으면(검사 직전 보류 등) 그 변경을 볼 길을 준다 - '검사는 사람이 누르세요'의 그 화면(ORB-315 재확인 T073)
   const rangeHref = commit && root ? candidateCardHref(`#/projects/${enc(w.projectId)}/repos/${enc(root)}`, commit, strOf(r.refs.base)) : null;
   const cardHref = cards.length > 0 ? rangeHref : null;
   const candidateHref = cards.length === 0 && r.status !== "running" ? rangeHref : null; // GUARD:orb315-candidate-link
@@ -494,7 +494,7 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true
         <CodeHint code={brainCode === "failed" ? null : brainCode} />
         <When iso={r.startedAt} className="text-xs" />
       </div>
-      {/* 요약(무슨 일이 있었는지)과 오류(왜)가 둘 다 있으면 둘 다 — 오류만 보이면 '후보 브랜치는 남아 있어요' 같은 요약이 가려졌다(ORB-315 재확인 T073) */}
+      {/* 요약(무슨 일이 있었는지)과 오류(왜)가 둘 다 있으면 둘 다 - 오류만 보이면 '후보 브랜치는 남아 있어요' 같은 요약이 가려졌다(ORB-315 재확인 T073) */}
       {besideHead !== null && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(besideHead)}</p>}
       {(r.error || summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(r.error ? storedReasonText(r.error) : summary)}</p>}
       {r.status === "held" && !isBudgetUnset(r.outcome) && <HoldSteps code={holdCode(r.outcome, r.error)} projectId={w.projectId} />}
@@ -612,11 +612,11 @@ function DelegateRuns({ w, v, reload, className, stopInStrip, stopWhy }: {
   );
 }
 
-/** 「담당에게 맡기기」 버튼을 감싼 자리 — 스스로 집지 않는 일감의 안내 줄이 여기로 초점을 옮긴다(ORB-300). */
+/** 「담당에게 맡기기」 버튼을 감싼 자리 - 스스로 집지 않는 일감의 안내 줄이 여기로 초점을 옮긴다(ORB-300). */
 export const DELEGATE_START_ID = "work-delegate-start";
 /**
- * 스스로 집기 안내(ORB-300 Z-05) — 리드가 스스로 집을 일감이면 그렇다고, 아니면 이유와 「담당에게 맡기기」 길을 한 줄로.
- * 집는다고 바로 시작하는 것은 아니다(무인 조건·카드는 따로) — 그래서 '집어요'까지만 말한다.
+ * 스스로 집기 안내(ORB-300 Z-05) - 리드가 스스로 집을 일감이면 그렇다고, 아니면 이유와 「담당에게 맡기기」 길을 한 줄로.
+ * 집는다고 바로 시작하는 것은 아니다(무인 조건·카드는 따로) - 그래서 '집어요'까지만 말한다.
  */
 function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
   if (!pickup) return null;
@@ -624,13 +624,13 @@ function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
     return (
       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground" data-testid="pickup-line">
         가져갈 에이전트: <AgentChip id={pickup.by} size={18} /> ·{" "}
-        {pickup.after ? ( // GUARD:orb319-ui-after — 앞 일감이 있으면 '다음 틱'이라 약속하지 않는다
+        {pickup.after ? ( // GUARD:orb319-ui-after - 앞 일감이 있으면 '다음 틱'이라 약속하지 않는다
           <>
             앞 이슈{" "}
             <a href={`#/work/${enc(pickup.after.id)}`} className="font-medium text-primary hover:underline">
               {pickup.after.title}
             </a>{" "}
-            {/* 앞에 여럿이면 몇 개인지(ORB-329 덧붙임 3) — 바로 다음처럼 읽히지 않게 */}
+            {/* 앞에 여럿이면 몇 개인지(ORB-329 덧붙임 3) - 바로 다음처럼 읽히지 않게 */}
             {pickupAheadText(pickup.after.ahead)}
           </>
         ) : (
@@ -649,7 +649,7 @@ function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
 }
 
 /**
- * 담당 칸(ORB-288) — 스스로 집기는 담당을 바꾸지 않고 착수 카드만 낸다. 그래서 담당이 '없음'이어도 누가 집어 무엇을 기다리는지
+ * 담당 칸(ORB-288) - 스스로 집기는 담당을 바꾸지 않고 착수 카드만 낸다. 그래서 담당이 '없음'이어도 누가 집어 무엇을 기다리는지
  * (카드 결정·적용·다음 틱 시작)를 같은 칸에 보인다. 담당 자체는 서버 값 그대로, 카드는 적용돼야 효력이 있다.
  */
 function AssigneeCell({ w, picked }: { w: WorkDetail; picked: Picked | null }) {
@@ -856,7 +856,7 @@ export function WorkItemPage({ id }: { id: string }) {
 
 import { DeployPanel } from "@/components/deploy";
 
-/** 이 일감을 만든 대화(ORB-198) — 읽기 전용. 대화에서 맡긴 일감에만 보인다. */
+/** 이 일감을 만든 대화(ORB-198) - 읽기 전용. 대화에서 맡긴 일감에만 보인다. */
 function MadeByChat({ workId }: { workId: string }) {
   const estop = usePermit().estop; // 모두 멈춤 맥락(ORB-324)
   const q = useApi<{ sessions: unknown[] }>(`/api/clarify?purpose=work&workItemId=${enc(workId)}`);
@@ -879,7 +879,7 @@ function MadeByChat({ workId }: { workId: string }) {
 import { ClarifyChat } from "@/components/clarify-chat";
 import { readSession } from "@/lib/clarify";
 
-/** 출처 칸 — 관측 지문 원문은 '자세히' 안으로(ORB-302 1). */
+/** 출처 칸 - 관측 지문 원문은 '자세히' 안으로(ORB-302 1). */
 function OriginCell({ w }: { w: WorkDetail }) {
   const o = workOriginView(w);
   if (o.raw === null) return <span>{o.text}</span>;
@@ -894,7 +894,7 @@ function OriginCell({ w }: { w: WorkDetail }) {
   );
 }
 
-/** 기한 한 꼴(ORB-271) — 이 PC 시각 + 지남/남음, 지났으면 경고 색 · 마우스 올리면 정확한 시각. 홈 알림 본문과 같은 꼴. */
+/** 기한 한 꼴(ORB-271) - 이 PC 시각 + 지남/남음, 지났으면 경고 색 · 마우스 올리면 정확한 시각. 홈 알림 본문과 같은 꼴. */
 function Deadline({ iso }: { iso: string }) {
   const now = useNow();
   const d = deadlineText(iso, Math.max(now, Date.now()));

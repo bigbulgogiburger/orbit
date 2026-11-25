@@ -1,4 +1,4 @@
-// ORB-256 — 같은 것을 두 탭(또는 두 사람)이 볼 때: 지침 칸이 되돌아가지 않고 「새로 읽기」로 풀림, 409 알림에 「새로 읽기」,
+// ORB-256 - 같은 것을 두 탭(또는 두 사람)이 볼 때: 지침 칸이 되돌아가지 않고 「새로 읽기」로 풀림, 409 알림에 「새로 읽기」,
 // 다른 곳에서 먼저 답한 승인 카드 알림, 고르던 배포 대상이 꺼지면 한 줄.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -13,7 +13,7 @@ type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 const nodes = (v: unknown): Node[] => (Array.isArray(v) ? v.flatMap(nodes) : v && typeof v === "object" && "children" in v ? [v as Node, ...(v as Node).children.flatMap(nodes)] : []);
 const text = (v: unknown): string => (Array.isArray(v) ? v.map(text).join("") : v && typeof v === "object" && "children" in v ? text((v as Node).children) : typeof v === "string" ? v : "");
 
-/** 진짜 InstructionsEditor 를 작은 React 대역(상태 칸)으로 여러 번 그린다 — 다른 탭의 저장은 agent 값을 바꿔 다시 그리는 것으로. */
+/** 진짜 InstructionsEditor 를 작은 React 대역(상태 칸)으로 여러 번 그린다 - 다른 탭의 저장은 agent 값을 바꿔 다시 그리는 것으로. */
 function editorHarness() {
   const slots: unknown[] = [];
   let i = 0;
@@ -92,7 +92,7 @@ test("ORB-256 버전 충돌 409 알림에는 「새로 읽기」 - 모든 실행
   assert.equal(concurrent.isConflictError({ status: 403, code: "FORBIDDEN" }), false);
   assert.equal(concurrent.isConflictError(new Error("x")), false);
   assert.equal(concurrent.isConflictError(null), false);
-  // ORB-292: 「새로 읽기」는 다른 곳에서 먼저 바뀐 거절만 — 판정 보류(HOLD)는 다시 읽어도 그대로다
+  // ORB-292: 「새로 읽기」는 다른 곳에서 먼저 바뀐 거절만 - 판정 보류(HOLD)는 다시 읽어도 그대로다
   assert.equal(concurrent.isStaleConflict({ status: 409, code: "CONFLICT", raw: "다른 곳에서 먼저 고쳤어요 - 새로 읽고 다시 하세요", detail: { version: 3 } }), true);
   assert.equal(concurrent.isStaleConflict({ status: 409, code: "HOLD", raw: "BUDGET_UNSET: 예산 미설정이에요", hint: "BUDGET_UNSET" }), false);
   const common = ui("components/common.tsx");
@@ -122,7 +122,7 @@ test("ORB-256 다른 곳에서 먼저 답한 승인 카드 - 열려 있던 같�
   assert.deepEqual(seq([mark(open), mark({ ...open, status: "answered" })]), [false, true], "남이 답했는데 조용하다");
   assert.deepEqual(seq([mark(open), mark({ ...open, status: "applied" })]), [false, true]);
   assert.deepEqual(seq([mark(open), sent, mark({ ...open, status: "answered" }), done(true)]), [false, false, false, false], "내 답인데 알렸다");
-  // Codex r2: 내 답이 먼저 끝나고 그 뒤에 다시 읽어도(after=refresh) 내 답이다 — 적용까지 이어져도 조용
+  // Codex r2: 내 답이 먼저 끝나고 그 뒤에 다시 읽어도(after=refresh) 내 답이다 - 적용까지 이어져도 조용
   assert.deepEqual(seq([mark(open), sent, done(true), mark({ ...open, status: "answered" }), mark({ ...open, status: "applied" })]), [false, false, false, false, false], "내 답 뒤 다시 읽기를 남의 답이라 했다");
   // Codex r1: 내 요청이 가는 중에 남이 먼저 답함 → 내 요청 실패 → 그때 알린다(영영 빠지지 않는다)
   assert.deepEqual(seq([mark(open), sent, mark({ ...open, status: "answered" }), done(false)]), [false, false, false, true], "남의 답을 내 요청 실패 뒤에도 알리지 않았다");
@@ -150,7 +150,7 @@ test("ORB-256 고르던 배포 대상이 다른 곳에서 꺼지면 버튼이 �
   assert.equal(concurrent.lostTargetName(all, [{ id: "t1" }, { id: "t2" }], "t1"), null);
   assert.equal(concurrent.lostTargetName(all, [{ id: "t2" }], null), null, "고른 적 없음");
   assert.equal(concurrent.lostTargetName([], [], "t9"), "고르던 대상", "목록에서 사라져도(지워짐) 한 줄");
-  // Codex r1: 사람이 직접 고르지 않았어도 미리 골라져 보이던(기본) 대상이 꺼지면 — 다른 대상으로 말없이 바꾸지 않는다
+  // Codex r1: 사람이 직접 고르지 않았어도 미리 골라져 보이던(기본) 대상이 꺼지면 - 다른 대상으로 말없이 바꾸지 않는다
   assert.equal(concurrent.lostTargetName(all, [{ id: "t2" }], null, "t1"), "운영");
   assert.equal(concurrent.lostTargetName(all, [{ id: "t2" }], "t2", "t1"), null, "사람이 다시 고르면 풀린다");
   assert.equal(concurrent.lostTargetName(all, [{ id: "t1" }, { id: "t2" }], null, "t1"), null);

@@ -1,4 +1,4 @@
-// ORB-208 덧붙임 1 — 옛 판에서 hermes(더 지원하지 않는 옛 내장 두뇌)를 쓰던 에이전트. 등록부에 줄이 없어 "못 찾음"과 구분되지 않던 것을
+// ORB-208 덧붙임 1 - 옛 판에서 hermes(더 지원하지 않는 옛 내장 두뇌)를 쓰던 에이전트. 등록부에 줄이 없어 "못 찾음"과 구분되지 않던 것을
 // 서버가 에이전트 상세 응답의 brainRetired 로 알린다. 실행·건강검진은 그대로 막힌다(글만 정확해진다).
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -17,7 +17,7 @@ async function world() {
   saveBrain(app, { name: "cc", kind: "claude-code", permission: "read-only", options: {} }, "test");
   const ws = await serve(app);
   const o = client(ws, await login(app, ws, owner.id));
-  /** 에이전트 하나를 만들고 두뇌 이름만 바꾼다(옛 판에서 올라온 줄 흉내 — 저장 검사를 거치지 않는다). */
+  /** 에이전트 하나를 만들고 두뇌 이름만 바꾼다(옛 판에서 올라온 줄 흉내 - 저장 검사를 거치지 않는다). */
   const agentWith = (name: string, brain: string) => {
     const a = createAgent(app, { name, projectId: p.id, role: "qa" }, "test");
     run(app.db, "UPDATE agents SET brain = ? WHERE id = ?", brain, a.id);

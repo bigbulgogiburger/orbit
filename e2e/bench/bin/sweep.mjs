@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 화면 전수 촬영 — node bin/sweep.mjs <홈> <회차 이름> [--only 글자] [--person 이름]
+// 화면 전수 촬영 - node bin/sweep.mjs <홈> <회차 이름> [--only 글자] [--person 이름]
 // 모든 화면(목록·상세·주요 대화상자)을 1280·768·360 × 라이트·다크로 찍고, 화면 글(.txt)과 자동 훑기 결과(.scan.json)를 남긴다.
 // 결과: runs/<회차 이름>/sw/shots/<키>-<폭>-<테마>.png · <키>.txt · <키>.scan.json · ../sweep.json(요약)
 // 감사용이라 주소로 직접 간다(여정 측정이 아니다). 상세 화면의 id 는 로그인한 세션의 읽기 API 로 찾는다.

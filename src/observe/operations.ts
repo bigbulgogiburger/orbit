@@ -19,8 +19,8 @@ import { enabledTemplate } from "./template-card.ts";
 import { fillSlots, type SlotValues } from "./template.ts";
 import type { Action, Source, Template } from "./types.ts";
 
-export type Diagnosis = { id: string; sourceId: string; runId: string | null; status: string; data: { rounds: { proposal: unknown; result: string }[]; summary: string; approvalId?: string }; /** 진단을 시작한 때(id 에 든 시각, ORB-324) — 같은 문장의 건너뜀 줄을 구분한다. 못 읽으면 null. */ at?: string | null };
-/** 진단 id(diag-<36진 밀리초>-<hex>, newId) 의 시각 — 표에 시각 열이 없어 id 에서 읽는다. 모양이 아니면 null. */
+export type Diagnosis = { id: string; sourceId: string; runId: string | null; status: string; data: { rounds: { proposal: unknown; result: string }[]; summary: string; approvalId?: string }; /** 진단을 시작한 때(id 에 든 시각, ORB-324) - 같은 문장의 건너뜀 줄을 구분한다. 못 읽으면 null. */ at?: string | null };
+/** 진단 id(diag-<36진 밀리초>-<hex>, newId) 의 시각 - 표에 시각 열이 없어 id 에서 읽는다. 모양이 아니면 null. */
 function atOfId(id: string): string | null {
   const m = /^diag-([0-9a-z]+)-[0-9a-f]+$/.exec(id);
   const t = m === null ? NaN : parseInt(m[1]!, 36);
@@ -109,7 +109,7 @@ export async function executeAction(app: App, approvalId: string): Promise<{ sta
 const AGAIN = "같은 카드로 다시 실행하지 않아요";
 const OLD_UNKNOWN = "실행 결과 모름"; // ORB-250 전: 모든 실패를 failed + 이 글로 적었다
 /**
- * 행동 결과를 셋으로(ORB-250) — 원격 명령을 띄우지 못했거나 sudo 가 거절했으면 "실행 안 함", 서버가 0 아닌 종료 코드로 답했으면 "실패",
+ * 행동 결과를 셋으로(ORB-250) - 원격 명령을 띄우지 못했거나 sudo 가 거절했으면 "실행 안 함", 서버가 0 아닌 종료 코드로 답했으면 "실패",
  * 끊김·시간 초과·출력 상한·ssh 자체 실패(255)·그 밖 모르는 것은 "모름". 서버 말은 가린 첫 줄만, 호스트·비밀은 sshRead 가 가렸다.
  */
 function outcomeOf(e: unknown, l: SshLaunch | null): { status: string; result: string } {
@@ -134,7 +134,7 @@ export function executionsFor(app: App, workId: string): ExecutionView[] {
   ensureObserve(app);
   return all<{ approval_id: string; run_id: string | null; status: string; result: string | null }>(app.db, "SELECT e.approval_id, e.run_id, e.status, e.result FROM observe_executions e JOIN approvals a ON a.id = e.approval_id WHERE json_extract(a.payload, '$.workId') = ? ORDER BY e.rowid DESC LIMIT 20", workId).map(viewOf);
 }
-/** 카드 하나의 실행 기록(없으면 null) — 카드 화면이 "이미 한 번 실행했어요"·결과를 보인다. */
+/** 카드 하나의 실행 기록(없으면 null) - 카드 화면이 "이미 한 번 실행했어요"·결과를 보인다. */
 export function executionOf(app: App, approvalId: string): ExecutionView | null {
   ensureObserve(app);
   const r = one<{ approval_id: string; run_id: string | null; status: string; result: string | null }>(app.db, "SELECT approval_id, run_id, status, result FROM observe_executions WHERE approval_id = ?", approvalId);
@@ -388,7 +388,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       if (commands.length === 0) break;
       if (round === 2) d.data.summary += "\n3라운드 상한에 닿았어요. 마지막 읽기 결과는 자료로 남기고 여기서 멈췄어요.";
     }
-    if (refused > 0) { // 실패는 HOLD — 두뇌 요약·읽은 자료는 남기되 진단은 보류로 끝낸다(ORB-162). GUARD:orb162-held
+    if (refused > 0) { // 실패는 HOLD - 두뇌 요약·읽은 자료는 남기되 진단은 보류로 끝낸다(ORB-162). GUARD:orb162-held
       d.status = "skipped";
       const note = `읽지 못한 읽기 ${refused}개가 있어 보류로 끝냈어요 - 진단 결과 자료에서 이유를 보세요.`;
       // 실제로 읽은 결과가 하나도 없으면 두뇌 요약은 확인되지 않은 추측이라 보류 화면에 올리지 않는다(ORB-159 결정과 같음).
@@ -407,7 +407,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       endRun(app, d.runId, { status: d.status === "succeeded" ? "succeeded" : "held", outcome: notCalled ? "unavailable" : d.status === "succeeded" ? "diagnosed" : "skipped", summary: d.data.summary, usage: notCalled ? null : totals, costUsd: notCalled ? null : usd, costStatus: notCalled ? "none" : usd === null ? "unpriced" : "reported" });
     }
     if (wakeId) operationsWake()?.end(app, wakeId, d.status);
-    // 시작도 못 하고 건너뛴 것(모두 멈춤 등)이 바로 앞 기록과 같은 이유면 새 줄을 쌓지 않는다 — 자동 진단과 사람 버튼이 거의 같이 불려 같은 '건너뜀'이 두 줄 생겼다(ORB-318).
+    // 시작도 못 하고 건너뛴 것(모두 멈춤 등)이 바로 앞 기록과 같은 이유면 새 줄을 쌓지 않는다 - 자동 진단과 사람 버튼이 거의 같이 불려 같은 '건너뜀'이 두 줄 생겼다(ORB-318).
     const same = !claimed && !rejected && d.status === "skipped"
       ? one<{ id: string; data: string; status: string }>(app.db, "SELECT id, data, status FROM observe_diagnostics WHERE work_item_id = ? AND source_id = ? ORDER BY rowid DESC LIMIT 1", workId, sourceId)
       : undefined;
@@ -418,4 +418,4 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
   }
   return d;
 }
-// 적용된 행동 카드를 틱이 돌리지 않는다 — 서버를 바꾸는 길은 사람이 '한 번 실행' 을 누르는 POST /api/observe/actions/:id/execute 하나다(ORB-182). GUARD:orb182-no-auto-exec
+// 적용된 행동 카드를 틱이 돌리지 않는다 - 서버를 바꾸는 길은 사람이 '한 번 실행' 을 누르는 POST /api/observe/actions/:id/execute 하나다(ORB-182). GUARD:orb182-no-auto-exec

@@ -1,4 +1,4 @@
-// ORB-265 — 꺼진 버튼에는 눈에 보이는 이유 한 줄. title(마우스 올림)·자리글·브라우저 풍선만으로 두지 않는다.
+// ORB-265 - 꺼진 버튼에는 눈에 보이는 이유 한 줄. title(마우스 올림)·자리글·브라우저 풍선만으로 두지 않는다.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import test from "node:test";
@@ -11,7 +11,7 @@ const files = (dir = ""): string[] =>
     e.isDirectory() ? (dir + e.name === "components/ui" ? [] : files(`${dir}${e.name}/`)) : e.name.endsWith(".tsx") ? [dir + e.name] : [],
   );
 
-/** 여는 태그 끝(중괄호 밖의 '>')까지 — `=>` 는 건너뛴다. */
+/** 여는 태그 끝(중괄호 밖의 '>')까지 - `=>` 는 건너뛴다. */
 function openTag(s: string, at: number): string {
   let depth = 0;
   for (let i = at; i < s.length; i++) {
@@ -34,8 +34,8 @@ function propExpr(tag: string, name: string): string | null {
   return null;
 }
 
-// 이유 줄 없이 꺼질 수 있는 실행 버튼 — 이유를 같은 자리에 이미 따로 보이는 것만(최소).
-// 바꾼 것이 없어 꺼진 저장 버튼은 줄을 깔지 않는다(입력 전부터 같은 줄이 늘어서지 않게) — title 로만.
+// 이유 줄 없이 꺼질 수 있는 실행 버튼 - 이유를 같은 자리에 이미 따로 보이는 것만(최소).
+// 바꾼 것이 없어 꺼진 저장 버튼은 줄을 깔지 않는다(입력 전부터 같은 줄이 늘어서지 않게) - title 로만.
 const ALLOW: Readonly<Record<string, string>> = {
   "components/first-setup.tsx|taken === null": "목록을 못 읽은 이유(LIST_UNREAD)를 같은 줄에 이미 보인다",
   "components/merge-gate.tsx|loading || decide !== true": "결정 권한이 없으면 NO_DECIDE_PUSH 줄을 바로 아래 보인다(ORB-208), loading 은 읽는 중",
@@ -123,7 +123,7 @@ test("ORB-265 UAT 목록 화면마다 꺼진 버튼에 그 이유 글이 이어�
   // 위 이유 글이 끄는 조건과 한 목록에서 나온다(조건만 바뀌고 이유가 어긋나지 않게)
   assert.match(read("pages/budget.tsx"), /const ready = createWhy === null;/);
   assert.match(read("pages/sism.tsx"), /disabled=\{linkWhy !== null\}/);
-  // 계산한 이유를 조건으로 버리지 않는다(Codex r1 — 켜지지 않은 틀의 「끄기」)
+  // 계산한 이유를 조건으로 버리지 않는다(Codex r1 - 켜지지 않은 틀의 「끄기」)
   for (const f of files()) assert.doesNotMatch(read(f), /disabledReason=\{[^}]*\? \w*Why : null\}/, f);
 });
 

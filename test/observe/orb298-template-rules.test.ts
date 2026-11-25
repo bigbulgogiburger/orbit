@@ -1,4 +1,4 @@
-// ORB-298 — 명령 틀 만들기 대화 지시문이 원천의 클라우드·데몬 OS 를 따른다: 맥 AWS 대화에 Windows 경로·workspace id 필수 문구가 없고,
+// ORB-298 - 명령 틀 만들기 대화 지시문이 원천의 클라우드·데몬 OS 를 따른다: 맥 AWS 대화에 Windows 경로·workspace id 필수 문구가 없고,
 // 지시문이 말하는 동사·옵션·칸·실행 파일 예가 정적 검사(template.ts)와 같은 표에서 나와 어긋나지 않는다.
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";

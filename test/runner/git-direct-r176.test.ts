@@ -1,4 +1,4 @@
-// ORB-176 — 데몬 문맥(작업 신호)의 git 읽기는 git 하나만 띄운다.
+// ORB-176 - 데몬 문맥(작업 신호)의 git 읽기는 git 하나만 띄운다.
 // #79 는 Windows 에서 읽기마다 작업 개체 보조(PowerShell)와 node 실행기를 더 띄워, 실제 데몬의 카드·출처·게이트가 두 배 가까이 느려졌다(UAT40 7회차).
 import assert from "node:assert/strict";
 import cp from "node:child_process";

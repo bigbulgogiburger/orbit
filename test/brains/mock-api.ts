@@ -1,4 +1,4 @@
-// 모의 모델 API 서버(127.0.0.1, 포트 0) — orbit 두뇌 시험용. 요청마다 각본 함수가 답을 정한다. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 모의 모델 API 서버(127.0.0.1, 포트 0) - orbit 두뇌 시험용. 요청마다 각본 함수가 답을 정한다. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
 import { type IncomingHttpHeaders, createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 

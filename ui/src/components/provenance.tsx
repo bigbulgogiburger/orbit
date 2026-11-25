@@ -1,5 +1,5 @@
-// 출처별 근거(ORB-5) — 범위 하나를 두고 누가 무엇을 말했는지: 호스트 보고 · 이 PC 직접 검사 · AI 제안 · 사람 결정.
-// 읽기만 하는 판이다 — 승인 효력은 적용된 결정 카드 답만이고, 호스트 "성공"·AI "지적 없음"은 승인이 아니다.
+// 출처별 근거(ORB-5) - 범위 하나를 두고 누가 무엇을 말했는지: 호스트 보고 · 이 PC 직접 검사 · AI 제안 · 사람 결정.
+// 읽기만 하는 판이다 - 승인 효력은 적용된 결정 카드 답만이고, 호스트 "성공"·AI "지적 없음"은 승인이 아니다.
 // 바깥 글(PR 제목·검사 이름)은 자료라서 글자로만 그린다.
 import { Bot, ExternalLink, FlaskConical, Globe, ShieldAlert, ShieldQuestion, UserCheck } from "lucide-react";
 import type { ReactNode } from "react";
@@ -36,7 +36,7 @@ export type Provenance = {
   missing: string[];
 };
 
-/** 이 범위가 사람이 받은 바깥 변경의 코드인가 — 서버가 검사 문과 같은 규칙으로 고른 것(화면은 다시 판정하지 않는다). 검사 때 서버가 또 본다. */
+/** 이 범위가 사람이 받은 바깥 변경의 코드인가 - 서버가 검사 문과 같은 규칙으로 고른 것(화면은 다시 판정하지 않는다). 검사 때 서버가 또 본다. */
 export const externalOf = (p: Provenance | undefined): HostChangeLink | null => p?.external ?? null;
 
 export const CHANGE_STATE: Record<HostChangeLink["state"], { text: string; tone: ToneName }> = {
@@ -197,7 +197,7 @@ export function ProvenancePanel({ p }: { p: Provenance | undefined }) {
   );
 }
 
-/** 바깥 head 검사 확인 창의 글 — 사람이 그 코드를 이 PC 에서 돌려도 된다고 정하는 자리(확인 창 설명 칸 안이라 글 요소만 쓴다). */
+/** 바깥 head 검사 확인 창의 글 - 사람이 그 코드를 이 PC 에서 돌려도 된다고 정하는 자리(확인 창 설명 칸 안이라 글 요소만 쓴다). */
 export function externalConfirmText(c: HostChangeLink, head: string | undefined): ReactNode {
   return (
     <>

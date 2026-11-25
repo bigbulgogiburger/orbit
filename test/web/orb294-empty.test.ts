@@ -1,6 +1,6 @@
-// ORB-294 — 빈 화면·꺼진 버튼·확인창 말이 엇갈리던 곳(UAT44 D-28·Z-26·C-11·B-30·S31·S27·S65·S29·S04·S43·S64·S69·S23·S42).
+// ORB-294 - 빈 화면·꺼진 버튼·확인창 말이 엇갈리던 곳(UAT44 D-28·Z-26·C-11·B-30·S31·S27·S65·S29·S04·S43·S64·S69·S23·S42).
 // 순수 판정(ui/src/lib/empty.ts·confirm.ts)은 직접 부르고, 실행 기록 빈 상태는 runs.tsx 를 React 없이 실제로 그려 보고(orb255 와 같은 방식),
-// 나머지 화면 연결은 소스 글자로 본다(ui/CLAUDE.md — ui 안에는 시험이 없다).
+// 나머지 화면 연결은 소스 글자로 본다(ui/CLAUDE.md - ui 안에는 시험이 없다).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -29,7 +29,7 @@ test("ORB-294 D-28 runsEmpty: 일하는 에이전트가 없으면 만들러(모�
     assert.equal(some.title, "실행 기록이 없어요");
     assert.deepEqual(some.action, { label: "하트비트로", href: "#/heartbeat" });
   }
-  // 두뇌 목록을 못 읽었으면(undefined) 에이전트 만들기 — 만들기 창이 다시 안내한다(agentAction 과 같은 기준)
+  // 두뇌 목록을 못 읽었으면(undefined) 에이전트 만들기 - 만들기 창이 다시 안내한다(agentAction 과 같은 기준)
   assert.equal(empty.runsEmpty([], undefined).action.create, "agent");
 });
 
@@ -162,6 +162,6 @@ test("ORB-294 S04·S64·S69·S23 꺼진 버튼의 이유는 툴팁이 아니라 
   const row = setup.slice(setup.indexOf('htmlFor="setup-budget-limit"'), setup.indexOf("<Why why={limitWhy} />"));
   assert.ok(row.length > 0);
   assert.doesNotMatch(row, /disabledReason=/, "이유 글이 「정하기」와 「무제한」 사이에 낀다");
-  // 이유 줄은 버튼 줄(「정하기」「무제한」「나중에」)이 닫힌 바로 뒤 — 버튼 사이에 끼지 않는다(Codex r1: 늘 참이던 단언을 바꿈)
+  // 이유 줄은 버튼 줄(「정하기」「무제한」「나중에」)이 닫힌 바로 뒤 - 버튼 사이에 끼지 않는다(Codex r1: 늘 참이던 단언을 바꿈)
   assert.match(setup, /나중에\s*<\/Button>\s*<\/div>\s*(?:\{\/\*[^*]*\*\/\}\s*)?<Why why=\{limitWhy\} \/>/, "이유 줄이 버튼 줄 바로 뒤가 아니다");
 });

@@ -1,5 +1,5 @@
-// ORB-290 — 머지 게이트 이유 줄이 엉뚱한 길을 가리키던 것(E-13·S34) · 카드와 게이트의 검사 상태가 엇갈리던 것(S59·S35) ·
-// 문장 속 영어 코드(S33) · 게이트 칩 기호(C-15). 판정(HOLD)은 그대로 — 바뀌는 것은 보이는 글과 길뿐이다.
+// ORB-290 - 머지 게이트 이유 줄이 엉뚱한 길을 가리키던 것(E-13·S34) · 카드와 게이트의 검사 상태가 엇갈리던 것(S59·S35) ·
+// 문장 속 영어 코드(S33) · 게이트 칩 기호(C-15). 판정(HOLD)은 그대로 - 바뀌는 것은 보이는 글과 길뿐이다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test, { after } from "node:test";
@@ -108,7 +108,7 @@ test("ORB-290 S33·C-15 - no English code inside gate sentences, chips carry a s
 });
 
 test("ORB-290 Codex r1 - the change's own approval lost to a renewed card: not '다른 변경의 답'; an answered-but-stale approval is not told to '적용'", async () => {
-  // ① 같은 변경 카드를 새 버전으로 받으면 적용된 승인은 효력을 잃는다 — 다른 변경의 답이라고 하지 않는다.
+  // ① 같은 변경 카드를 새 버전으로 받으면 적용된 승인은 효력을 잃는다 - 다른 변경의 답이라고 하지 않는다.
   const w = await mergeWorld();
   await decide(w, "approve", true);
   assert.equal((await gateOf(w)).verdict, "PASS");

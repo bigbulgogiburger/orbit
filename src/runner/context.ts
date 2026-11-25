@@ -18,7 +18,7 @@ export type RepoContext = {
   baseCommit: string;
   /** base 를 따로 안 줬고 기본 base 도 못 찾아 head 를 base 로 쓴 경우의 안내. */
   baseNote: string | null;
-  /** 위 경우 true — head 가 곧 base 라서 head 의 정책을 "보호된 base 정책"으로 믿을 수 없다. */
+  /** 위 경우 true - head 가 곧 base 라서 head 의 정책을 "보호된 base 정책"으로 믿을 수 없다. */
   baseFallback: boolean;
   patchId: string;
   /** 같은 계산의 카드/리뷰 지문에만 넘기는 고정 OID diff. 요청 사이에는 보관하지 않는다. */
@@ -99,7 +99,7 @@ export async function readContext(opts: ContextOptions): Promise<ContextResult> 
 
 /**
  * 정책을 읽는다(고정본 > base). 기본 base 를 못 찾아 head 가 base 를 대신한 경우 head 의 정책을 보호된 정책으로 승격하지 않고
- * NO_BASE 로 거절한다 — 사용자 고정본이 있으면 base 가 정책에 쓰이지 않으니 그대로 통과한다.
+ * NO_BASE 로 거절한다 - 사용자 고정본이 있으면 base 가 정책에 쓰이지 않으니 그대로 통과한다.
  */
 export async function resolvePolicyFor(ctx: RepoContext, home: string): Promise<PolicyResolution> {
   const r = (await resolvePolicy({ repoDir: ctx.top, home, rootCommit: ctx.repo.rootCommit, baseCommit: ctx.baseCommit }));

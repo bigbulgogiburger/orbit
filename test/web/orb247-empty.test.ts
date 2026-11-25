@@ -1,5 +1,5 @@
-// ORB-247 — 빈 화면: 먼저 할 일을 말만 하지 않고 그 일을 하는 버튼을, 고를 것이 없으면 「다음」·제출을 끄고 이유를, 빈 상태 모양은 EmptyState 하나로.
-// 순수 판정(ui/src/lib/empty.ts)은 직접 부르고, 화면 연결은 소스 글자로 본다(React 를 띄우지 않는다 — ui/CLAUDE.md).
+// ORB-247 - 빈 화면: 먼저 할 일을 말만 하지 않고 그 일을 하는 버튼을, 고를 것이 없으면 「다음」·제출을 끄고 이유를, 빈 상태 모양은 EmptyState 하나로.
+// 순수 판정(ui/src/lib/empty.ts)은 직접 부르고, 화면 연결은 소스 글자로 본다(React 를 띄우지 않는다 - ui/CLAUDE.md).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";
@@ -38,7 +38,7 @@ test("ORB-247 workNeed·deployNeed: 고를 것이 없을 때만 먼저 할 일 -
   assert.equal(workNeed([]), NEED_PROJECT);
   assert.equal(workNeed(P), null);
   assert.match(deployNeed(0, 0, 0, "p 1")?.text ?? "", /저장소/);
-  // 이 프로젝트에 붙인다 — preset 이 없으면 저장소 양식 기본값이 '새 프로젝트'라 저장소 수가 계속 0(Codex r1)
+  // 이 프로젝트에 붙인다 - preset 이 없으면 저장소 양식 기본값이 '새 프로젝트'라 저장소 수가 계속 0(Codex r1)
   assert.deepEqual(deployNeed(0, 0, 0, "p 1")?.actions[0], { label: "저장소 붙이기", create: "repo", preset: { projectId: "p 1" } });
   assert.match(deployNeed(0, 0, 1, "p 1")?.text ?? "", /배포 대상이 없어요/);
   // 다른 화면이면 프로젝트 화면의 배포 대상 칸 그 자리로(맨 위가 아니라 칸을 펼치고 초점, DA-2)
@@ -78,7 +78,7 @@ test("ORB-247 이슈 만들기·배포 카드 받기: 고를 것이 없으면 �
   assert.match(d, /const need=deployNeed\(usable\.length,targets\.filter\(t=>!t\.archived\)\.length,project\?\.repos\.length\?\?0,projectId,\{offTargets:targets\.filter\(t=>t\.archived\)\.length,here,manage:canConfigure\}\);/);
   // 먼저 할 일이 있으면 양식(접힘) 대신 NeedBox - 양식이 아니라 접지 않는다
   assert.match(d, /return need\?<div id=\{DEPLOY_FORM_ID\} tabIndex=\{-1\} className="min-w-0 space-y-2"><h3 className="text-sm font-medium">배포 카드 받기<\/h3><NeedBox need=\{need\}\/><\/div>\n\s*:<details id=\{follow\?undefined:DEPLOY_FORM_ID\}[^\n]*<form/);
-  // 배포 대상 칸 빈 상태는 꺼진 대상 수를 아는 deployTargetsEmpty 로(ORB-317 G-13) — 대상이 정말 없을 때의 글은 그대로
+  // 배포 대상 칸 빈 상태는 꺼진 대상 수를 아는 deployTargetsEmpty 로(ORB-317 G-13) - 대상이 정말 없을 때의 글은 그대로
   assert.match(d, /<EmptyState compact \{\.\.\.deployTargetsEmpty\(q\.data\.targets\.filter\(t=>t\.archived\)\.length,q\.data\.canConfigure\)\}\/>/);
   assert.match(ui("lib/empty.ts"), /return \{ title: "아직 배포 대상이 없어요"/);
 });

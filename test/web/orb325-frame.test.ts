@@ -1,4 +1,4 @@
-// ORB-325 — UAT46 화면 틀: 보기 전용·결정 계정 하트비트 머리 무너짐(Major) 외 좁은 폭 넘침·잘림·이유 줄 자리. 고친 것을 되돌리면 이 단언들이 실패한다.
+// ORB-325 - UAT46 화면 틀: 보기 전용·결정 계정 하트비트 머리 무너짐(Major) 외 좁은 폭 넘침·잘림·이유 줄 자리. 고친 것을 되돌리면 이 단언들이 실패한다.
 // 11번(SKILL.md 미리보기 인라인 코드)은 그리기 시험이 있는 orb208-prose.test.ts 에.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -6,7 +6,7 @@ import test from "node:test";
 import { runHeadWraps } from "../../ui/src/lib/run-text.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
-/** FormActions 를 여는 줄부터 닫는 줄까지 — 그 안에 버튼과 이유 줄이 같이 있어야 이유가 버튼 줄 아래 오른쪽에 온다. */
+/** FormActions 를 여는 줄부터 닫는 줄까지 - 그 안에 버튼과 이유 줄이 같이 있어야 이유가 버튼 줄 아래 오른쪽에 온다. */
 const formActionsAround = (src: string, needle: string): string => {
   const at = src.indexOf(needle);
   assert.ok(at >= 0, `찾지 못함: ${needle}`);
@@ -25,7 +25,7 @@ test("ORB-325 1(Major) 머리 버튼 묶음은 폭 상한 안에서 접힌다 - 
   const head = pageHeader();
   const actions = /\{actions && <div className="([^"]*)">\{actions\}<\/div>\}/.exec(head);
   assert.ok(actions, "머리 버튼 묶음을 찾지 못했다");
-  // 폭 상한이 없으면 shrink-0 묶음이 이유 줄(p)의 한 줄 길이만큼 넓어진다 — viewer 하트비트에서 제목이 '하/트/비/트'
+  // 폭 상한이 없으면 shrink-0 묶음이 이유 줄(p)의 한 줄 길이만큼 넓어진다 - viewer 하트비트에서 제목이 '하/트/비/트'
   assert.match(actions[1]!, /(^| )lg:max-w-\[min\(36rem,60%\)\]( |$)/, "버튼 묶음에 폭 상한이 없다");
   // 제목 칸은 남은 폭을 다 쓴다(묶음이 상한까지 넓어도 제목은 45% 이상)
   assert.match(head, /<div className="flex min-w-0 items-start gap-4 lg:flex-1">\n\s*\{icon\}/, "제목 칸이 남은 폭을 차지하지 않는다");
@@ -38,9 +38,9 @@ test("ORB-325 1·10 머리 바로 아래 이유 줄(p)은 버튼들 아래 오�
   // 일감 화면: 이유 줄이 머리 버튼 묶음의 바로 아래 자식(위 규칙이 닿는 자리)
   const w = ui("pages/work.tsx");
   assert.match(w, /<Plus \/> 새 이슈\n\s*<\/Button>\n[^\n]*\n\s*<Why id="work-new-why" why=\{dir\.projects\.length === 0 \? WORK_NEED_PROJECT\.why : null\} \/>\n\s*<\/>/);
-  // 일감 부제의 가운뎃점 덩어리는 한 줄 — 둘째 줄이 '·끝내요.'로 시작하지 않게(묶음 때 실제 1280 화면에서 확인, break-keep 은 '·' 앞 꺾기를 못 막음)
+  // 일감 부제의 가운뎃점 덩어리는 한 줄 - 둘째 줄이 '·끝내요.'로 시작하지 않게(묶음 때 실제 1280 화면에서 확인, break-keep 은 '·' 앞 꺾기를 못 막음)
   assert.match(ui("pages/work.tsx"), /description="이슈를 만들고, 에이전트에게 맡기고, 진행을 봐요\."/);
-  // 하트비트: 머리 버튼과 이유는 FormActions 한 묶음(ORB-316 persons 3) — 그 묶음이 폭 상한 안에 든다
+  // 하트비트: 머리 버튼과 이유는 FormActions 한 묶음(ORB-316 persons 3) - 그 묶음이 폭 상한 안에 든다
   formActionsAround(ui("pages/heartbeat.tsx"), "<CalendarClock /> 점검 추가");
 });
 
@@ -106,7 +106,7 @@ test("ORB-325 8·9 고정폭 입력칸의 한국어 자리표시 글은 비례 �
 
 test("ORB-325 댓글 1 하트비트 머리(1440 viewer·approver): 이유 줄 두 개가 묶음을 넓혀 부제를 230px 기둥으로 접지 않는다 - 머리 템플릿의 폭 상한이 하트비트 머리에 닿는다", () => {
   const h = ui("pages/heartbeat.tsx");
-  // 하트비트는 머리 버튼·이유를 PageHeader actions 로 넘긴다(따로 만든 머리가 아니다) — 그래서 위 1번 폭 상한이 그대로 듣는다
+  // 하트비트는 머리 버튼·이유를 PageHeader actions 로 넘긴다(따로 만든 머리가 아니다) - 그래서 위 1번 폭 상한이 그대로 듣는다
   const head = h.slice(h.indexOf("<PageHeader\n        title=\"하트비트\""), h.indexOf("<EstopPanel"));
   assert.ok(head.length > 0, "하트비트 머리가 PageHeader 가 아니다");
   assert.match(head, /actions=\{\n[^\n]*\n\s*<FormActions>/);

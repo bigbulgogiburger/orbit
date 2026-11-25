@@ -1,4 +1,4 @@
-// ORB-221·222 화면 — 배포 대상 추가 창의 Jenkins 준비 안내·artifact 설명, 저장 뒤 창 닫고 비우기, 끄기·꺼진 대상 접기, 확인 결과 체크리스트.
+// ORB-221·222 화면 - 배포 대상 추가 창의 Jenkins 준비 안내·artifact 설명, 저장 뒤 창 닫고 비우기, 끄기·꺼진 대상 접기, 확인 결과 체크리스트.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

@@ -1,7 +1,7 @@
-// git 답 기억 시험 — 객체 id(내용 주소)로만 묻고 커밋 그래프를 따라가지 않는 질문(트리·경로의 blob·blob 내용)만 다시 git 을 띄우지 않는다.
-// ref·이름 리비전·그래프 질문(루트 커밋·merge-base — shallow 경계·graft 로 바뀜)은 매번 다시 본다. Orbit 의 git 은 replace refs 를 따르지 않아
+// git 답 기억 시험 - 객체 id(내용 주소)로만 묻고 커밋 그래프를 따라가지 않는 질문(트리·경로의 blob·blob 내용)만 다시 git 을 띄우지 않는다.
+// ref·이름 리비전·그래프 질문(루트 커밋·merge-base - shallow 경계·graft 로 바뀜)은 매번 다시 본다. Orbit 의 git 은 replace refs 를 따르지 않아
 // 같은 커밋 id 는 늘 실제 트리다(Codex r9: replace 로 바꿔치기한 트리와 기억한 트리가 어긋나 낡은 승인이 적용되던 길).
-// (카드 화면이 git 을 열네 번 띄워 바쁜 PC 에서 수 초 걸리던 것을 줄인 것 — 바뀔 수 있는 답을 기억해 옛 상태를 보이면 안 된다.)
+// (카드 화면이 git 을 열네 번 띄워 바쁜 PC 에서 수 초 걸리던 것을 줄인 것 - 바뀔 수 있는 답을 기억해 옛 상태를 보이면 안 된다.)
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
 import { spawnSync } from "node:child_process";

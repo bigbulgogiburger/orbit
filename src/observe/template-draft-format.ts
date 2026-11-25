@@ -7,7 +7,7 @@ import { safeLog } from "./transport.ts";
 type Cloud = keyof typeof CLOUD_CLI;
 const listOr = (xs: readonly string[]) => xs.join(" 또는 ");
 /**
- * ORB-298: 지시문은 이 원천의 클라우드와 데몬 OS 로 만든다 — 그 CLI 의 읽기 동사·옵션·칸·물을 칸·실행 파일 예를
+ * ORB-298: 지시문은 이 원천의 클라우드와 데몬 OS 로 만든다 - 그 CLI 의 읽기 동사·옵션·칸·물을 칸·실행 파일 예를
  * 정적 검사(template.ts)와 같은 표에서 꺼내므로, 맥 데몬의 AWS 대화에 Windows 경로·workspace id 가 끼지 않는다.
  */
 export function templateInstructions(cloud: Cloud, auth: "cli-login" | "keys", platform: NodeJS.Platform = process.platform): string {

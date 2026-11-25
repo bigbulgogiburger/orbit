@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 모의 SSH 서버(mock-sshd.mjs)의 가짜 로그에 줄을 덧붙인다 — 지금 시각(ISO, UTC)을 앞에 붙여 한 줄.
+// 모의 SSH 서버(mock-sshd.mjs)의 가짜 로그에 줄을 덧붙인다 - 지금 시각(ISO, UTC)을 앞에 붙여 한 줄.
 //
 // 쓰는 법
 //   node bin/log-append.mjs app "OrderService failed to charge card: gateway timeout orderId=1042" --level ERROR
@@ -11,7 +11,7 @@
 //   --level 생략 = INFO. --count N 이면 같은 줄을 N번(1ms 씩 다른 시각) 넣는다.
 //   node bin/log-append.mjs --reset
 //       → 가짜 로그(app.log · journal/* · docker/*)를 비우고 app.log·journal:shop-api 에 INFO 시작 줄 하나만 남긴다(회차 시작 전 깨끗한 바닥).
-//         tail 은 since 거르기가 없어 지난 회차의 ERROR 줄이 남아 있으면 첫 읽기에 다시 잡힌다 — 회차마다 먼저 돌린다.
+//         tail 은 since 거르기가 없어 지난 회차의 ERROR 줄이 남아 있으면 첫 읽기에 다시 잡힌다 - 회차마다 먼저 돌린다.
 //
 // Orbit 은 ERROR·FATAL·panic·Traceback·…Exception 낱말이 든 줄을 에러로 본다. 시각·숫자는 지문에서 지워지므로
 // 같은 메시지를 여러 번 넣으면 이슈 하나에 횟수만 늘어난다(숫자만 다른 orderId 도 같은 이슈).

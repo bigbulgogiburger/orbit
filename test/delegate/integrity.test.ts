@@ -1,7 +1,7 @@
-// 위임 무결성 반례(리뷰 뒤 더함) — 후보는 "Orbit 이 base 바로 위에 만든 커밋 하나" 여야 하고, 본 것과 다른 일을 맡기지 않는다.
+// 위임 무결성 반례(리뷰 뒤 더함) - 후보는 "Orbit 이 base 바로 위에 만든 커밋 하나" 여야 하고, 본 것과 다른 일을 맡기지 않는다.
 // 막혀야 하는 것(reject:):
-//  · 두뇌가 스스로 git 커밋으로 HEAD 를 옮긴 작업공간 — 그 위에 Orbit 이 커밋하면 후보 이력에 두뇌가 내 git 신원으로 만든 커밋이 섞인다.
-//  · 덩어리 밖 확인과 run 자리 잡기 사이에 일감 version·담당 에이전트 설정이 바뀜(다른 프로세스·입장 검사) — run 을 남기지 않고 거절.
+//  · 두뇌가 스스로 git 커밋으로 HEAD 를 옮긴 작업공간 - 그 위에 Orbit 이 커밋하면 후보 이력에 두뇌가 내 git 신원으로 만든 커밋이 섞인다.
+//  · 덩어리 밖 확인과 run 자리 잡기 사이에 일감 version·담당 에이전트 설정이 바뀜(다른 프로세스·입장 검사) - run 을 남기지 않고 거절.
 // 이 파일은 시험용 두뇌(fake) 어댑터를 감싸므로 다른 시험 파일과 프로세스를 나눠 돈다(node --test 는 파일마다 따로 돈다).
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
@@ -68,7 +68,7 @@ test("reject: 확인 뒤 run 자리 잡기 덩어리 안에서 이슈 version·�
   ];
   for (const [what, change] of cases) {
     const w = world();
-    // 입장 검사 자리에서 바꾼다 — 덩어리 밖 확인은 이미 지난 뒤다(다른 프로세스가 그 사이 고친 것과 같다).
+    // 입장 검사 자리에서 바꾼다 - 덩어리 밖 확인은 이미 지난 뒤다(다른 프로세스가 그 사이 고친 것과 같다).
     gate.block = (q) => {
       if (q.kind === "delegate") change(w);
       return false;

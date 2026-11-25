@@ -1,4 +1,4 @@
-// 화면 시험 하네스용(ORB-254) — 결정 카드·승인 카드가 함께 쓰는 진짜 ui/src/components/card-answers.tsx 를
+// 화면 시험 하네스용(ORB-254) - 결정 카드·승인 카드가 함께 쓰는 진짜 ui/src/components/card-answers.tsx 를
 // 하네스의 jsx 대역으로 불러 준다. 답 버튼이 그 부품 안에서 그려지므로, 이름만 돌려주는 대역을 쓰면 시험이 버튼을 못 본다.
 import { readFileSync } from "node:fs";
 import { runInNewContext } from "node:vm";

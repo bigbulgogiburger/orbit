@@ -1,4 +1,4 @@
-// ORB-318 — 게이트·카드·확인창이 실제 상태와 다른 말을 하던 자리(UAT45 재확인 T036·T059·S109·S077·S083·T070·T086·S135·T063·S107 + 여정 Z-09·두 원천).
+// ORB-318 - 게이트·카드·확인창이 실제 상태와 다른 말을 하던 자리(UAT45 재확인 T036·T059·S109·S077·S083·T070·T086·S135·T063·S107 + 여정 Z-09·두 원천).
 // 고친 것을 되돌리면 이 단언들이 실패한다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -37,7 +37,7 @@ test("ORB-318 Z-09 push 안 한 merge 커밋: 링크는 「원격으로 push」�
   assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p 1", repoRoot: "abc", merged: { mergedHead: H("a"), mergedBase: H("b") } }), [{ text: "merge 화면에서 원격으로 push", href: `#/projects/p%201/repos/abc?head=${H("a")}&base=${H("b")}` }]);
   assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p1", repoRoot: "abc" }), [], "merge 범위를 모르는데 버튼 없는 기본 범위로 보냈다");
   assert.equal(mergedRangeOf({ mergedHead: "main", mergedBase: H("b") }), null, "커밋 id 가 아닌 값으로 주소를 짓는다");
-  // main 이 아닌 가지에 병합했으면 그 가지로 연다 — 병합 기록은 대상 가지가 같아야 찾는다(Codex r1)
+  // main 이 아닌 가지에 병합했으면 그 가지로 연다 - 병합 기록은 대상 가지가 같아야 찾는다(Codex r1)
   assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p", repoRoot: "abc", merged: { mergedHead: H("a"), mergedBase: H("b"), mergedTarget: "release/1.2" } })[0]?.href, `#/projects/p/repos/abc?head=${H("a")}&base=${H("b")}&target=release%2F1.2`);
   assert.equal(mergedRangeOf({ mergedHead: H("a"), mergedBase: H("b"), mergedTarget: "../x" })?.target, null, "branch 꼴이 아닌 값을 주소로 넘긴다");
   assert.match(read("ui/src/app.tsx"), /initialTarget=\{branchOk\(r\.query\.get\("target"\)\) \? r\.query\.get\("target"\)! : ""\}/);
@@ -107,7 +107,7 @@ test("ORB-318 S077 대상 branch 가 움직여 합친 결과가 다르면: 원�
   const owner = addPerson(app, { name: "주인" }, "test");
   const project = addRepo(app, { repoDir: dir, actor: "test" });
   const w = { s: { dir, home, base: tip, head }, app, owner, project, projectId: project.id, path: dir } as World;
-  await decide(w); // 승인이 살아 있으면 RECHECK_REQUIRED 도 같이 나온다 — 같은 원인 두 줄이 한 줄로 합쳐지는지 본다
+  await decide(w); // 승인이 살아 있으면 RECHECK_REQUIRED 도 같이 나온다 - 같은 원인 두 줄이 한 줄로 합쳐지는지 본다
   const g = await gateOf(w, { base: tip });
   assert.ok(g.reasons.includes("OTHER_TREE") && g.reasons.includes("RECHECK_REQUIRED"), g.reasons.join(","));
   assert.equal(g.verdict, "HOLD", "판정은 보류 그대로");
@@ -191,7 +191,7 @@ test("ORB-318 J-28 viewer 트래커 PR 「받기」: 서버(mustApprove)와 같�
   assert.match(h, /<Why why=\{why\} className="text-right" \/>/, "꺼진 이유가 보이지 않는다");
   assert.equal((h.match(/disabled=\{why !== null\}/g) ?? []).length, 3, "번호 칸·다시 읽기·지우기 가운데 켜진 채 거절되는 것이 있다");
   assert.match(read("ui/src/pages/trackers.tsx"), /<HostChanges trackerId=\{t\.id\} kind=\{t\.kind\} projectId=\{t\.projectId\} onChange=\{onChange\} \/>/);
-  // 서버 판정과 같은가 — 받기·다시 읽기·지우기 모두 결정 권한
+  // 서버 판정과 같은가 - 받기·다시 읽기·지우기 모두 결정 권한
   const api = read("src/web/api/tracker.ts");
   assert.equal((api.match(/mustApprove\(app, person, (?:t|hc)\.projectId\);/g) ?? []).length >= 3, true);
 });
@@ -218,6 +218,6 @@ test("ORB-318 S035 로그인이 바뀐 옛 탭: 본문이 끝없는 로딩 뼈�
   const c = read("ui/src/components/common.tsx");
   assert.match(c, /export function PageSkeleton\(\) \{\n[^\n]*\n\s*const changed = useStore\(sessionChangeStore\) !== null;\n\s*if \(changed\) return <EmptyState title="새로 고침해야 보여요" hint=\{STALE_TAB_HINT\} \/>;/);
   assert.match(c, /STALE_TAB_HINT = "다른 탭에서 로그인이 바뀌어[^"]*「새로 고침」/);
-  // 전제: 옛 탭은 새 결과를 넣지 않는다(#276) — 이 전제가 바뀌면 이 안내도 다시 본다
+  // 전제: 옛 탭은 새 결과를 넣지 않는다(#276) - 이 전제가 바뀌면 이 안내도 다시 본다
   assert.match(read("ui/src/hooks/use-api.ts"), /sessionChangeStore\.get\(\) !== null\) return false;/);
 });

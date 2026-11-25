@@ -1,4 +1,4 @@
-// 머지 게이트 서랍 — 사람 검토 기록·AI 지적 처리(고쳤음·수용)·병합 관측. <git 공통 폴더>/orbit/{human-reviews,resolutions,merges}(앞의 둘은 runner 에서 다시 내보냄)
+// 머지 게이트 서랍 - 사람 검토 기록·AI 지적 처리(고쳤음·수용)·병합 관측. <git 공통 폴더>/orbit/{human-reviews,resolutions,merges}(앞의 둘은 runner 에서 다시 내보냄)
 // 한 번 쓰면 덮어쓰지 않는다(배타 생성). 읽을 때 계약 검사기로 확인하고, 읽지 못한 파일은 숨기지 않고 invalid 로 알린다(게이트는 그걸 보류로 친다).
 import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
@@ -51,7 +51,7 @@ export function loadMergeObservations(store: Store): { items: MergeObservation[]
 const MERGED_LOOKUP = 100;
 
 /**
- * 이 head 를 이 가지에 합친 Orbit 병합 기록 — 화면용이고 판정에는 쓰지 않는다. 못 찾거나 못 읽으면 null(화면은 보류 그대로).
+ * 이 head 를 이 가지에 합친 Orbit 병합 기록 - 화면용이고 판정에는 쓰지 않는다. 못 찾거나 못 읽으면 null(화면은 보류 그대로).
  * 기록에는 head 가 없고 변경 id 는 base 에 따라 달라지므로(병합 뒤 기본 범위의 base 는 head 자신), 병합 커밋의 부모로 잇는다: 첫째 = 병합 전 끝, 둘째 = 이 head(--no-ff).
  */
 export async function mergedRecordOf(path: string, root: string, head: string, targetRef: string): Promise<{ targetRef: string; newOid: string; at: string } | null> {

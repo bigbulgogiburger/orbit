@@ -1,4 +1,4 @@
-// ORB-208 화면 — 권한 없는 사람의 버튼 끄기·이유, 한국어 안내, Enter 전송, 게이트 다시 읽는 중 표시. React 없이 ui/src 의 순수 함수와 소스 글자를 본다.
+// ORB-208 화면 - 권한 없는 사람의 버튼 끄기·이유, 한국어 안내, Enter 전송, 게이트 다시 읽는 중 표시. React 없이 ui/src 의 순수 함수와 소스 글자를 본다.
 // 다시 나면 빨개지는 것: 결정 권한 없는 사람에게 push·권한 넓히기 '적용'이 켜지는 것, 영어 "Failed to fetch", 조합 중 Enter 로 보내지는 것.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -96,7 +96,7 @@ test("ORB-208-budget 예산 칸 안내 - 값이 있는데 정수 모양이 아�
   for (const bad of ["-1", "1.5", "abc", "1e3", "1234567890"]) assert.equal(setup.budgetLimitInvalid(bad), true, bad);
   for (const ok of ["", "  ", "0", "30", " 7 "]) assert.equal(setup.budgetLimitInvalid(ok), false, JSON.stringify(ok));
   assert.equal(setup.BUDGET_LIMIT_HINT, "0 이상의 정수를 적어 주세요");
-  // ORB-363: 안내는 예산 칸(Field) 바로 아래 오류 줄 — 같은 조건(값이 있는데 정수 모양이 아닐 때만)
+  // ORB-363: 안내는 예산 칸(Field) 바로 아래 오류 줄 - 같은 조건(값이 있는데 정수 모양이 아닐 때만)
   assert.match(ui("components/first-setup.tsx"), /error=\{budgetLimitInvalid\(limit\) \? BUDGET_LIMIT_HINT : null\}/);
 });
 
@@ -164,7 +164,7 @@ test("ORB-208-refresh useApi.refreshing - 처음 읽기는 loading(refreshing �
   assert.equal(first.refreshing, false);
   h.requests[0]!.resolve("판정 1"); await settle();
   assert.equal(h.render("/gate").refreshing, false);
-  h.render("/gate", 1); // 서버가 "바뀌었다" — 다시 읽기 시작
+  h.render("/gate", 1); // 서버가 "바뀌었다" - 다시 읽기 시작
   const during = h.render("/gate", 1);
   assert.equal(during.data, "판정 1", "다시 읽는 동안 보던 데이터를 비웠다");
   assert.equal(during.refreshing, true);

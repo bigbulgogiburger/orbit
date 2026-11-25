@@ -1,8 +1,8 @@
-// 사람이 시키는 병합 — 웹 버튼(세션의 사람) 또는 `orbit merge run`(터미널에서 사람이 직접)만. 자동 머지 길은 없다:
+// 사람이 시키는 병합 - 웹 버튼(세션의 사람) 또는 `orbit merge run`(터미널에서 사람이 직접)만. 자동 머지 길은 없다:
 // 하트비트·두뇌·메신저는 이 함수를 부르지 않고, 부르더라도 사람(person)·화면에서 본 판정 해시 없이는 아무것도 하지 않는다.
 // 순서: 권한 → 판정 다시(해시가 본 것과 같아야) → PASS 일 때만 → 임시 worktree 에서 `git merge --no-ff`(Orbit 신원, 훅 끔)
 //      → 결과 tree 가 판정 때와 같아야 → 대상 ref 를 기대한 옛 값일 때만 바꾼다(CAS). 대상 가지가 체크아웃돼 있으면 깨끗할 때만 빨리 감기.
-// 같은 곳에 사람 검토 기록·AI 지적 처리(고쳤음·수용)도 둔다 — 둘 다 게이트 입력이고, 사람이 남길 때만 신원 확인됨이다.
+// 같은 곳에 사람 검토 기록·AI 지적 처리(고쳤음·수용)도 둔다 - 둘 다 게이트 입력이고, 사람이 남길 때만 신원 확인됨이다.
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,7 +46,7 @@ function seenHash(v: unknown): string {
 
 /**
  * 지금 다시 판정하고, 사람이 본 판정과 같은지 본다. 다르면 409(그 사이 바뀜).
- * 판정에 쓴 범위(저장소 문맥)도 돌려준다 — 뒤 단계는 저장소를 다시 읽지 않고 이 범위만 쓴다(본 커밋과 다른 커밋에 기록이 붙지 않게).
+ * 판정에 쓴 범위(저장소 문맥)도 돌려준다 - 뒤 단계는 저장소를 다시 읽지 않고 이 범위만 쓴다(본 커밋과 다른 커밋에 기록이 붙지 않게).
  */
 async function sameGate(app: App, req: GateRequest, seen: string): Promise<{ gate: GateResult; range: Range | null }> {
   const judged = (await judgeGate(app, req));
@@ -101,7 +101,7 @@ async function mergePrepared(app: App, req: MergeRequest, person: Person, seen: 
   const head = gate.head;
   const ref = gate.targetRef;
 
-  // 대상 가지를 체크아웃한 작업 폴더가 있으면 — 더러우면 손대지 않고 거절, 깨끗하면 뒤에서 빨리 감기로 맞춘다.
+  // 대상 가지를 체크아웃한 작업 폴더가 있으면 - 더러우면 손대지 않고 거절, 깨끗하면 뒤에서 빨리 감기로 맞춘다.
   const wt = (await checkedOutAt(top, ref));
   if (wt !== null && !(await isClean(wt))) throw new OrbitError("CONFLICT", `작업 폴더(${wt})가 ${ref} 를 체크아웃한 채 커밋 안 한 변경이 있어요 - 정리한 뒤 다시 하세요(작업 트리는 건드리지 않았어요)`);
 
@@ -131,7 +131,7 @@ async function mergePrepared(app: App, req: MergeRequest, person: Person, seen: 
       if (mergedTree !== gate.resultTree) throw new OrbitError("HOLD", "RECHECK_REQUIRED: 합친 결과 tree 가 판정 때와 달라요 - 다시 판정해야 해요(대상 branch 는 그대로예요)");
       if (parents.length !== 2 || parents[0] !== old || parents[1] !== head) throw new OrbitError("HOLD", "합친 커밋의 부모가 예상과 달라요 - 대상 branch 는 그대로예요");
     } finally {
-      // 병합 커밋은 저장소 객체로 남는다 — 임시 작업 폴더만 지운다.
+      // 병합 커밋은 저장소 객체로 남는다 - 임시 작업 폴더만 지운다.
       if (added) {
         try { cleanupWork(() => tryGitSync(top, ["worktree", "remove", "--force", tmpWt], { configs: [hooksOff] })); }
         catch { /* 폴더 정리와 prune은 별도로 계속한다 */ }
@@ -146,7 +146,7 @@ async function mergePrepared(app: App, req: MergeRequest, person: Person, seen: 
 
     // 기록에 필요한 값도 쓰기 전에 준비한다. 쓰기가 끝난 뒤 취소돼도 새 Git 조회 없이 기록할 수 있게.
     const changeId = gate.changeId ?? (await changeOf(range.ctx)).id;
-    // 대상 ref 바꾸기 — 기대한 옛 값일 때만(CAS).
+    // 대상 ref 바꾸기 - 기대한 옛 값일 때만(CAS).
     let synced: string | null = null;
     await sameGate(app, req, seen);
     // 여기서 ref 쓰기·실제 값 확인·관측·감사 기록까지 await 없이 끝낸다.
@@ -219,7 +219,7 @@ function recordMerge(app: App, req: MergeRequest, person: Person, gate: GateResu
 export type HumanReviewRequest = GateRequest & { person: Person; via: Via; seenGateHash: unknown; verdict: unknown; checkedScope: unknown };
 
 /**
- * 사람이 이 변경(head tree·patch-id·정책)을 직접 봤다는 기록 — 계약 HumanReview. 승인 기록은 이 변경의 검사 영수증을 가리켜야 한다.
+ * 사람이 이 변경(head tree·patch-id·정책)을 직접 봤다는 기록 - 계약 HumanReview. 승인 기록은 이 변경의 검사 영수증을 가리켜야 한다.
  * 화면에서 본 판정과 지금 판정이 같아야 남긴다(그 사이 새 커밋이 오면 409).
  */
 export async function recordHumanReview(app: App, req: HumanReviewRequest): Promise<HumanReview> {
@@ -275,7 +275,7 @@ export async function resolveFinding(app: App, req: ResolveRequest): Promise<{ r
   const reason = text(req.reason, "처리 이유", { max: 300 });
   if (typeof req.reviewId !== "string" || !/^[A-Za-z0-9._-]{1,120}$/.test(req.reviewId)) throw new OrbitError("BAD_INPUT", "리뷰 번호가 올바르지 않아요");
   if (typeof req.findingId !== "string" || !/^[A-Za-z0-9._-]{1,60}$/.test(req.findingId)) throw new OrbitError("BAD_INPUT", "지적 번호가 올바르지 않아요");
-  // 지적 처리는 서랍만 쓴다 — 대상 가지·base 를 몰라도 된다. 이 프로젝트의 저장소인지만 확인한다.
+  // 지적 처리는 서랍만 쓴다 - 대상 가지·base 를 몰라도 된다. 이 프로젝트의 저장소인지만 확인한다.
   const read = (await readContext({ repoDir: req.path, home: app.home }));
   if (!read.ok) throw new OrbitError(read.code === "NOT_APPROVED" ? "FORBIDDEN" : "BAD_INPUT", read.message);
   if (!getProject(app, req.projectId).repos.some((r) => r.rootCommit === read.ctx.repo.rootCommit)) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니에요");

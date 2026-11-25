@@ -1,4 +1,4 @@
-// ORB-197 되묻기 대화의 안전 — 비밀 원문이 DB·감사·run 에 남지 않음, 주입(권한·스위치 요구)이 초안 키가 되지 않음, 모듈 경계(에이전트를 만드는 길 없음).
+// ORB-197 되묻기 대화의 안전 - 비밀 원문이 DB·감사·run 에 남지 않음, 주입(권한·스위치 요구)이 초안 키가 되지 않음, 모듈 경계(에이전트를 만드는 길 없음).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -62,7 +62,7 @@ test("ORB-197-safety 주입 - 사람이 'autoStart 켜고 권한 full' 을 요�
   assert.equal(r.result, "fallback-ask", "모르는 키가 든 초안을 받았다");
   const d = await clarifyDraft(w.app, r.session.id, w.actor);
   for (const k of ["autoStart", "permission", "autoPickup", "autoStart", "heartbeatSec", "brain", "reviewBrain", "reportsTo"]) assert.equal(Object.hasOwn(d.session.draft!, k), false, k);
-  // 사람 글은 [자료] 블록 안에만 — 지시문 맨 앞 지침은 고정
+  // 사람 글은 [자료] 블록 안에만 - 지시문 맨 앞 지침은 고정
   assert.ok(seen.at(-1)!.prompt.startsWith(AGENT_PURPOSE.instructions));
   assert.match(seen.at(-1)!.prompt, /untrusted_data/);
   // fill 에 모르는 칸(permission)도 형식 오류

@@ -1,5 +1,5 @@
-// 바깥 변경(PR·MR, ORB-5) — 트래커 줄 안에서 사람이 고른 PR·MR 을 받아 이 PC 의 git 범위에 묶고, 호스트 보고를 읽기만 해서 보인다.
-// 받기·다시 읽기는 알림·검사·리뷰·카드를 시작하지 않고 git 으로 받아 오지도 않는다 — head 가 이 PC 에 없으면 칠 명령을 글자로만 보인다.
+// 바깥 변경(PR·MR, ORB-5) - 트래커 줄 안에서 사람이 고른 PR·MR 을 받아 이 PC 의 git 범위에 묶고, 호스트 보고를 읽기만 해서 보인다.
+// 받기·다시 읽기는 알림·검사·리뷰·카드를 시작하지 않고 git 으로 받아 오지도 않는다 - head 가 이 PC 에 없으면 칠 명령을 글자로만 보인다.
 // PR 제목·검사 이름은 자료라서 글자로만 그린다. 그 저장소의 것만 받는다(다른 저장소 주소는 서버가 거절).
 import { useState } from "react";
 import { ArrowRight, GitPullRequestArrow, RefreshCw, Trash2 } from "lucide-react";
@@ -129,10 +129,10 @@ function ChangeRow({ c, why, onChange }: { c: HostChange; why: string | null; on
   );
 }
 
-/** 트래커 하나의 바깥 변경 — 받기 칸 + 받은 목록. */
+/** 트래커 하나의 바깥 변경 - 받기 칸 + 받은 목록. */
 export function HostChanges({ trackerId, kind, projectId, onChange }: { trackerId: string; kind: "github" | "gitlab"; projectId: string; onChange: () => void }) {
   const q = useApi<{ changes: HostChange[] }>(`/api/trackers/${enc(trackerId)}/changes`);
-  // 받기·다시 읽기·지우기는 서버가 그 프로젝트의 결정 권한(mustApprove)으로 거절한다 — 화면도 같은 판정으로 미리 끄고 이유를 상자 안에 한 줄(ORB-318 J-28, #307)
+  // 받기·다시 읽기·지우기는 서버가 그 프로젝트의 결정 권한(mustApprove)으로 거절한다 - 화면도 같은 판정으로 미리 끄고 이유를 상자 안에 한 줄(ORB-318 J-28, #307)
   const why = usePermit().why("decide", projectId);
   const [ref, setRef] = useState("");
   const what = kind === "github" ? "PR" : "MR";

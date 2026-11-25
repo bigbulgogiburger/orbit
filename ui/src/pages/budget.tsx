@@ -1,4 +1,4 @@
-// 예산 — 한도별 사용(막대·soft 선·상태 기호), 미설정 경고와 "무제한으로 두기", 사건과 카드로 가는 길, 비용 원장(보고·추정·가격 모름·구독 구분).
+// 예산 - 한도별 사용(막대·soft 선·상태 기호), 미설정 경고와 "무제한으로 두기", 사건과 카드로 가는 길, 비용 원장(보고·추정·가격 모름·구독 구분).
 // 창(하루·한 달)은 UTC 로 자른다. 정책 없는 범위의 위임은 막힌다(예산 미설정 ≠ 통과). 한도 0 은 0 이다.
 import { useMemo, useState } from "react";
 import { ChevronDown, Gauge, Infinity as InfinityIcon, Plus, Trash2 } from "lucide-react";
@@ -99,7 +99,7 @@ function fmt(metric: Metric, n: number): string {
 
 const tokensOf = (e: CostEvent): number => (e.inTok ?? 0) + (e.outTok ?? 0) + (e.cacheRead ?? 0) + (e.cacheWrite ?? 0);
 
-/** 한도 막대 — 사용/한도, soft 선, 상태별 색(늘 기호·글자와 같이). */
+/** 한도 막대 - 사용/한도, soft 선, 상태별 색(늘 기호·글자와 같이). */
 function LimitBar({ p }: { p: Policy }) {
   const pct = p.limit <= 0 ? 100 : Math.min(100, (p.used / p.limit) * 100);
   return (
@@ -119,16 +119,16 @@ function LimitBar({ p }: { p: Policy }) {
   );
 }
 
-/** editWhy: 이 정책을 바꾸거나 지울 수 없는 이유(없으면 null) — 있으면 바꾸기·지우기 칸 대신 이유 한 줄(ORB-299 I-15). */
+/** editWhy: 이 정책을 바꾸거나 지울 수 없는 이유(없으면 null) - 있으면 바꾸기·지우기 칸 대신 이유 한 줄(ORB-299 I-15). */
 function PolicyCard({ p, editWhy, reload }: { p: Policy; editWhy: string | null; reload: () => void }) {
   const [limit, setLimit] = useState(limitForInput(p.metric, p.limit));
   const [softPct, setSoftPct] = useState(String(p.softPct));
   const [hardStop, setHardStop] = useState(p.hardStop);
-  // 확인창을 여는 순간의 정책 판(version)과 새 값을 얼린다 — 그 사이 정책이 바뀌면 막고, 보낼 때는 얼린 값만 쓴다.
+  // 확인창을 여는 순간의 정책 판(version)과 새 값을 얼린다 - 그 사이 정책이 바뀌면 막고, 보낼 때는 얼린 값만 쓴다.
   const frozen = () => ({ id: p.id, version: p.version, limit: limitToServer(p.metric, limit) });
-  // 확인창은 지금 한도와 새 한도를 같은 단위·반올림 없이(ORB-296 S02 — '0분 → 600'처럼 섞였다)
+  // 확인창은 지금 한도와 새 한도를 같은 단위·반올림 없이(ORB-296 S02 - '0분 → 600'처럼 섞였다)
   const limitChange = limitChangeText(p.metric, p.limit, limit);
-  // 경고 비율·멈춤 여부도 카드에서 고친다(ORB-268 S015 — 한도 숫자만 받던 것). 멈춤 중이면 서버가 멈춤 여부는 막고 경고 비율만 받는다.
+  // 경고 비율·멈춤 여부도 카드에서 고친다(ORB-268 S015 - 한도 숫자만 받던 것). 멈춤 중이면 서버가 멈춤 여부는 막고 경고 비율만 받는다.
   const settings = () => ({ id: p.id, version: p.version, softPct: softPct.trim(), hardStop });
   const settingsChanged = softPct.trim() !== String(p.softPct) || hardStop !== p.hardStop;
   const changed = (f: { id: string; version: number }) => f.version !== p.version;
@@ -282,7 +282,7 @@ function focusPolicy(id: string): void {
 function NewPolicy({ reload, policies }: { reload: () => void; policies: readonly Policy[] }) {
   const dir = useDir();
   const permit = usePermit();
-  // 전체 범위는 전체 owner 만(서버 mustManage) — 아니면 처음 범위를 프로젝트로, 전체는 고를 수 없게(ORB-299 I-15)
+  // 전체 범위는 전체 owner 만(서버 mustManage) - 아니면 처음 범위를 프로젝트로, 전체는 고를 수 없게(ORB-299 I-15)
   const globalWhy = permit.why("owner");
   const start: Draft = globalWhy === null ? EMPTY : { ...EMPTY, scope: "project" };
   const [draft, setD] = useState<Draft>(start);
@@ -453,7 +453,7 @@ function SumLine({ s }: { s: Sum }) {
 }
 
 function Ledger() {
-  // 두뇌 줄만(기본) · 전부 — 관측 읽기처럼 두뇌 없는 run 의 줄이 5분마다 쌓여 두뇌 줄을 묻던 것(ORB-268 S005)
+  // 두뇌 줄만(기본) · 전부 - 관측 읽기처럼 두뇌 없는 run 의 줄이 5분마다 쌓여 두뇌 줄을 묻던 것(ORB-268 S005)
   const [brainOnly, setBrainOnly] = useState(true);
   const q = useApi<{ events: CostEvent[]; totals: Sum }>(`/api/costs?limit=100${brainOnly ? "&brainOnly=1" : ""}`);
   const any = useApi<{ events: CostEvent[] }>(brainOnly && q.data?.events.length === 0 ? "/api/costs?limit=1" : null);
@@ -544,7 +544,7 @@ export function BudgetPage() {
       )}
       {canEdit && creating && <NewPolicy reload={q.reload} policies={o.policies} />}
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        {/* 해요체 쉬운 말(ORB-312 2) + 관측 읽기도 멈춘다(ORB-314) — 두 고침을 함께 */}
+        {/* 해요체 쉬운 말(ORB-312 2) + 관측 읽기도 멈춘다(ORB-314) - 두 고침을 함께 */}
         {/* 사건 상태와 시각은 카드 행동과 함께 첫 줄 오른쪽에 맞춘다. */}
         <Section title="멈춤 기록" description="경고 선에 닿으면 알림만 하고, 한도에 닿으면 새 위임과 모니터링 읽기를 멈춰요. 멈춤은 카드를 적용하거나 다음 집계 기간이 시작돼야 풀려요.">
           {o.incidents.length === 0 ? (

@@ -1,7 +1,7 @@
-// 실행 장소 도구 건강검진 — docker·ssh 가 이 PC 에 있고 답하는지. 없는 도구를 "가능"으로 보이지 않는다(실패·시간 초과·이상한 답은 모두 사용 불가).
-// 실행과 같은 방법(셸 없이, PATH 에서만 찾은 실행 파일, docker 는 같은 --context)으로 묻는다 — 검진은 되는데 실행은 못 하는 엇갈림이 없게. 결과는 표에 남겨 화면에 보인다.
+// 실행 장소 도구 건강검진 - docker·ssh 가 이 PC 에 있고 답하는지. 없는 도구를 "가능"으로 보이지 않는다(실패·시간 초과·이상한 답은 모두 사용 불가).
+// 실행과 같은 방법(셸 없이, PATH 에서만 찾은 실행 파일, docker 는 같은 --context)으로 묻는다 - 검진은 되는데 실행은 못 하는 엇갈림이 없게. 결과는 표에 남겨 화면에 보인다.
 // 장소 검진(#41)은 그 장소만의 것도 본다: docker 는 그 context 의 엔진이 이 PC 인지(원격 엔진은 쓸 수 없음)·두뇌 네트워크가 열렸는지(경고),
-// ssh 는 그 호스트에 실제로 닿고 원격 저장소가 있는지(BatchMode — 암호를 묻지 않는다).
+// ssh 는 그 호스트에 실제로 닿고 원격 저장소가 있는지(BatchMode - 암호를 묻지 않는다).
 import { tmpdir } from "node:os";
 import type { App } from "../core/app.ts";
 import { assertActive, runForApp } from "../core/drain.ts";
@@ -20,21 +20,21 @@ export const EXEC_TOOLS = ["docker", "ssh"] as const;
 export type ExecTool = (typeof EXEC_TOOLS)[number];
 const missingTool = (tool: ExecTool): string =>
   `이 PC에서 ${tool} 실행 파일을 찾지 못했어요. ${tool}${josa(tool, "을", "를")} 설치하고 Orbit을 다시 띄워 주세요. 실행 환경에서 「연결 확인」을 눌러 주세요.`;
-/** detail: 실패했을 때 docker 가 낸 원문(가린 뒤, 화면의 접힌 '자세히') — 표에는 남기지 않는다(지금 검진에만). */
+/** detail: 실패했을 때 docker 가 낸 원문(가린 뒤, 화면의 접힌 '자세히') - 표에는 남기지 않는다(지금 검진에만). */
 export type ToolDoctor = { tool: ExecTool; ok: boolean; version: string | null; reason: string | null; at: string; detail?: string | null; unreachable?: true };
 /**
- * warnings: 쓸 수는 있지만 사람이 알아야 하는 것(두뇌가 네트워크에 나감 등) — 화면·CLI 에 그대로 보인다.
+ * warnings: 쓸 수는 있지만 사람이 알아야 하는 것(두뇌가 네트워크에 나감 등) - 화면·CLI 에 그대로 보인다.
  * suggestContext(ORB-249): context 를 비운 docker 장소가 default 엔진에 닿지 못했을 때, 이 PC 에 있는 다른 이 PC 엔진 context(맥 Docker Desktop 의 desktop-linux·colima 등).
  * 원격(tcp·ssh) context 는 제안하지 않는다. 없으면 null.
  */
 export type LocationDoctor = { location: string; kind: ExecLocation["kind"]; ok: boolean; reason: string | null; tool: ToolDoctor | null; warnings: string[]; suggestContext: string | null; detail: string | null; at?: string; commitMissing?: true; unreachable?: true };
 
-// ORB-297 S61: 장소 검진 마지막 결과 — 이 데몬이 켜져 있는 동안만 기억한다(새로 고침 뒤에도 보이게, ORB-272 연결 확인과 같은 방식).
+// ORB-297 S61: 장소 검진 마지막 결과 - 이 데몬이 켜져 있는 동안만 기억한다(새로 고침 뒤에도 보이게, ORB-272 연결 확인과 같은 방식).
 // 데몬을 다시 켜면 엔진·네트워크가 달라졌을 수 있어 '아직 검진 안 함'으로 돌아간다. 검진을 시작할 때의 장소(id·종류·설정·만든 시각)
 // 지문과 함께 남겨, 검진 중·뒤에 설정(context 등)이 바뀌거나 지우고 다시 만들면 옛 결과가 따라오지 않는다. 가린 글만 남는다(비밀 값 없음).
 const lastLocationDoctors = new WeakMap<App, Map<string, { print: string; result: LocationDoctor }>>();
 const locationPrint = (loc: ExecLocation): string => JSON.stringify({ id: loc.id, kind: loc.kind, config: loc.config, createdAt: loc.createdAt });
-/** 그 장소의 마지막 검진 결과 — 지금 설정에서 나온 것만. 없으면 null(화면: 검진 표지 없음). */
+/** 그 장소의 마지막 검진 결과 - 지금 설정에서 나온 것만. 없으면 null(화면: 검진 표지 없음). */
 export function lastLocationDoctor(app: App, loc: ExecLocation): LocationDoctor | null {
   const m = lastLocationDoctors.get(app)?.get(loc.id);
   return m && m.print === locationPrint(loc) ? m.result : null;
@@ -49,10 +49,10 @@ export function rememberLocationDoctor(app: App, loc: ExecLocation, result: Loca
 
 export const DOCTOR_TIMEOUT_SEC = 20;
 
-/** 두뇌가 바깥에 나가는 docker 장소의 경고 문구 — 목록·검진·CLI 가 같은 말을 쓴다. */
+/** 두뇌가 바깥에 나가는 docker 장소의 경고 문구 - 목록·검진·CLI 가 같은 말을 쓴다. */
 export const BRIDGE_WARNING = "모델이 네트워크에 나감(bridge) - 모델 컨테이너가 바깥(모델 API·사내망·이 PC 에서 열린 포트 등)에 닿고 모델에게 허락한 모델 키가 안으로 가요. 격리 판정은 파일 기준이라 그대로이고, 검사는 늘 네트워크 없음";
 
-/** 한 줄 요약 — 한국어 Windows ssh 가 CP949 바이트를 8진 표기로 내보낸 부분은 사람이 못 읽으니 안내로 바꾼다. */
+/** 한 줄 요약 - 한국어 Windows ssh 가 CP949 바이트를 8진 표기로 내보낸 부분은 사람이 못 읽으니 안내로 바꾼다. */
 export const firstLine = (s: string, values?: readonly string[]): string => {
   const mask = values === undefined ? (text: string): string => text : outputMasker(values);
   return mask((mask(s).split(/\r?\n/).find((l) => l.trim() !== "") ?? "")
@@ -62,14 +62,14 @@ export const firstLine = (s: string, values?: readonly string[]): string => {
     .slice(0, 200);
 };
 
-/** 실패 원문(접힌 '자세히') — 가리고 제어 문자만 지운다. 한 줄 요약보다 길게(끝이 잘리지 않게, 상한 2000자). */
+/** 실패 원문(접힌 '자세히') - 가리고 제어 문자만 지운다. 한 줄 요약보다 길게(끝이 잘리지 않게, 상한 2000자). */
 export const detailText = (s: string, values: readonly string[]): string | null => {
   const mask = outputMasker(values);
   const t = mask(mask(s).replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]+/g, " ").replace(/\r?\n+/g, "\n").trim()).slice(0, 2000);
   return t === "" ? null : t;
 };
 
-/** 도구 하나를 묻는다(20초 제한). docker 는 서버(데몬) 버전까지 받아야 사용 가능이다 — 늘 context 를 못 박는다(없으면 default = 이 PC). */
+/** 도구 하나를 묻는다(20초 제한). docker 는 서버(데몬) 버전까지 받아야 사용 가능이다 - 늘 context 를 못 박는다(없으면 default = 이 PC). */
 export async function checkTool(app: App, tool: ExecTool, docker: Pick<DockerConfig, "context"> = { context: null }): Promise<ToolDoctor> {
   return runForApp(app, () => checkToolWork(app, tool, docker));
 }
@@ -88,7 +88,7 @@ async function checkToolWork(app: App, tool: ExecTool, docker: Pick<DockerConfig
   if (tool === "docker") {
     const v = firstLine(text.stdout, values);
     if (r.exitCode !== 0) {
-      // 요약은 해요체 한국어, docker 원문은 detail(화면의 접힌 '자세히') — ORB-249: 영어 원문이 200자에서 잘려 보이던 문제.
+      // 요약은 해요체 한국어, docker 원문은 detail(화면의 접힌 '자세히') - ORB-249: 영어 원문이 200자에서 잘려 보이던 문제.
       const line = firstLine(r.stderr);
       const daemon = !/permission denied|access (?:is )?denied/i.test(line) &&
         /(?:cannot|failed to|error during|unable to) connect|connection refused|timed out|i\/o timeout/i.test(line);
@@ -108,7 +108,7 @@ async function checkToolWork(app: App, tool: ExecTool, docker: Pick<DockerConfig
   return { tool, ok: true, version: v, reason: null, at: at() };
 }
 
-/** 검진하고 결과를 남긴다(도구 표 — 이 PC 의 기본 엔진·ssh 클라이언트). */
+/** 검진하고 결과를 남긴다(도구 표 - 이 PC 의 기본 엔진·ssh 클라이언트). */
 export async function doctorTool(app: App, tool: ExecTool, actor: string): Promise<ToolDoctor> {
   assertActive(app);
   ensureExec(app);
@@ -127,10 +127,10 @@ function record(app: App, d: ToolDoctor): void {
   );
 }
 
-/** Orbit 이 docker CLI 에 넘기지 않는 데몬 환경 이름 — 있으면 사람이 헷갈리지 않게 알린다. */
+/** Orbit 이 docker CLI 에 넘기지 않는 데몬 환경 이름 - 있으면 사람이 헷갈리지 않게 알린다. */
 const IGNORED_DOCKER_ENV = ["DOCKER_HOST", "DOCKER_CONTEXT", "DOCKER_CERT_PATH", "DOCKER_TLS_VERIFY"];
 
-/** 실행 장소 하나의 검진 — local 은 늘 쓸 수 있다(이 PC). */
+/** 실행 장소 하나의 검진 - local 은 늘 쓸 수 있다(이 PC). */
 export async function doctorLocation(app: App, key: string, actor: string): Promise<LocationDoctor> {
   return runForApp(app, () => doctorLocationWork(app, key, actor));
 }
@@ -149,7 +149,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
   let sshDetail: string | null = null;
   let unreachable: true | undefined;
   if (loc.kind === "docker") {
-    // context 를 고른 장소는 그 엔진이 이 PC 인지 먼저 본다(엔진 메타데이터만 읽는 로컬 명령) — 원격 엔진이면 그쪽에 접속(version)하지도 않는다.
+    // context 를 고른 장소는 그 엔진이 이 PC 인지 먼저 본다(엔진 메타데이터만 읽는 로컬 명령) - 원격 엔진이면 그쪽에 접속(version)하지도 않는다.
     if (loc.config.context !== null) {
       const r = await runArgv("docker", contextInspectArgs(loc.config.context), { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 64 * 1024 });
       reason = !r.started ? missingTool("docker") : engineProblem(loc.config.context, { ok: !r.timedOut && r.exitCode === 0, stdout: r.stdout, stderr: r.stderr }, outputMask(r, values));
@@ -158,7 +158,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
     unreachable = tool.unreachable;
     if (loc.config.context === null) record(app, tool); // 기본 엔진 검진만 도구 표에 남긴다(context 장소는 그 장소의 것)
     if (loc.config.context === null && !tool.ok && reason === null) {
-      // default 엔진에 못 닿았으면 이 PC 의 다른 이 PC 엔진 context 를 찾아 제안한다(맥 Docker Desktop = desktop-linux, ORB-249). 목록만 읽는다 — 그 엔진에 접속하지 않는다.
+      // default 엔진에 못 닿았으면 이 PC 의 다른 이 PC 엔진 context 를 찾아 제안한다(맥 Docker Desktop = desktop-linux, ORB-249). 목록만 읽는다 - 그 엔진에 접속하지 않는다.
       const l = await runArgv("docker", [...contextListArgs], { cwd: tmpdir(), env, timeoutSec: DOCTOR_TIMEOUT_SEC, maxBytes: 256 * 1024 });
       if (l.started && !l.timedOut && l.exitCode === 0) suggestContext = localContexts(l.stdout)[0] ?? null;
     }
@@ -170,7 +170,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
     record(app, tool);
     warnings.push("격리 아님 - 모델만 원격에서 돌고 검사는 이 PC 에서 돌아요");
     if (tool.ok) {
-      // 원격에 실제로 닿고 원격 저장소가 있는가 — 위임 때와 같은 앞머리(BatchMode)·같은 말 규칙.
+      // 원격에 실제로 닿고 원격 저장소가 있는가 - 위임 때와 같은 앞머리(BatchMode)·같은 말 규칙.
       const pin = await prepareSshPin(app, loc);
       const r = await (async () => {
         try {
@@ -178,7 +178,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
         } finally { await pin?.close(); }
       })();
       const text = maskedOutput(r, values);
-      // 요약은 해요체 한국어 + 다음 길, ssh 원문은 detail(화면의 접힌 '자세히') — ORB-249 감사 J-32
+      // 요약은 해요체 한국어 + 다음 길, ssh 원문은 detail(화면의 접힌 '자세히') - ORB-249 감사 J-32
       if (!r.started) reason = "ssh 프로그램을 시작하지 못했어요. 설치 상태를 확인해 주세요.";
       else if (r.timedOut) {
         reason = `원격이 ${DOCTOR_TIMEOUT_SEC}초 안에 답하지 않았어요 - 호스트 이름·포트·방화벽을 확인해 주세요`;
@@ -193,7 +193,7 @@ async function doctorLocationWork(app: App, key: string, actor: string): Promise
     }
   }
   const ok = tool.ok && reason === null;
-  // ORB-297 S60: context 를 고른 장소가 그 엔진에 닿았으면 docker 프로그램도 이 PC 에 있는 것 — 도구 표가 옛 '쓸 수 없음'을 계속 말하지 않게.
+  // ORB-297 S60: context 를 고른 장소가 그 엔진에 닿았으면 docker 프로그램도 이 PC 에 있는 것 - 도구 표가 옛 '쓸 수 없음'을 계속 말하지 않게.
   if (loc.kind === "docker" && loc.config.context !== null && ok) record(app, tool);
   audit(app, actor, "exec.doctor", loc.id, { ok, kind: loc.kind, ...(warnings.length > 0 ? { warnings: warnings.length } : {}) });
   const problem = tool.ok ? reason : tool.reason;
@@ -227,7 +227,7 @@ function sshFailure(stderr: string, pinned: boolean): { reason: string; unreacha
 }
 
 /**
- * 검진이 제안한 context 로 docker 장소를 바꾼다(ORB-249, 전체 owner — 부르는 쪽이 확인). 바꾸기 직전에 그 context 의 엔진이 이 PC 인지 다시 본다 —
+ * 검진이 제안한 context 로 docker 장소를 바꾼다(ORB-249, 전체 owner - 부르는 쪽이 확인). 바꾸기 직전에 그 context 의 엔진이 이 PC 인지 다시 본다 -
  * 원격(tcp·ssh)·없는 context 는 저장하지 않는다(실행 때도 같은 확인으로 HOLD). 엔진 메타데이터만 읽고 그 엔진에 접속하지 않는다.
  */
 export async function switchDockerContext(app: App, key: string, context: unknown, actor: string): Promise<ExecLocation> {
@@ -244,7 +244,7 @@ export async function switchDockerContext(app: App, key: string, context: unknow
   });
 }
 
-/** 마지막 검진 결과(검진하지 않은 도구는 null — 화면에 "아직 검진 안 함", 가능으로 보이지 않는다). */
+/** 마지막 검진 결과(검진하지 않은 도구는 null - 화면에 "아직 검진 안 함", 가능으로 보이지 않는다). */
 export function lastDoctor(app: App): Record<ExecTool, ToolDoctor | null> {
   ensureExec(app);
   const out: Record<ExecTool, ToolDoctor | null> = { docker: null, ssh: null };

@@ -1,4 +1,4 @@
-// git 실행 — 셸 없이 인자 배열로만 부른다(리비전·경로가 명령으로 해석되지 않게).
+// git 실행 - 셸 없이 인자 배열로만 부른다(리비전·경로가 명령으로 해석되지 않게).
 // 무거운 읽기는 비동기(tryGitAsync)로, 쓰기는 동기 실행과 직후 기록을 한 구간으로 유지한다(#79 R3).
 // 두 길은 같은 인자·환경 규칙(invocation)을 쓴다.
 import { spawn, spawnSync } from "node:child_process";
@@ -28,19 +28,19 @@ type AsyncGitOptions = GitOptions & { timeoutSec?: number };
 
 /**
  * git 을 띄운 횟수(시험이 "다시 띄우지 않았다"를 확인할 때만 읽는다).
- * sync 를 배열로 두면 동기로 띄운 git 의 인자를 적는다 — 시험이 읽기·쓰기의 실행 방식을 확인할 때만 켠다.
+ * sync 를 배열로 두면 동기로 띄운 git 의 인자를 적는다 - 시험이 읽기·쓰기의 실행 방식을 확인할 때만 켠다.
  */
 export const gitSpawns: { n: number; sync: string[][] | null; calls: string[][] | null } = { n: 0, sync: null, calls: null };
 
 const OID = /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/;
 const MEMO_BYTES = 8 * 1024 * 1024; // 기억 전체 상한(바이트)
-const MEMO_VALUE_MAX = 256 * 1024; // 답 하나 상한(바이트) — 넘으면 기억하지 않는다
+const MEMO_VALUE_MAX = 256 * 1024; // 답 하나 상한(바이트) - 넘으면 기억하지 않는다
 const memo = new Map<string, { v: string; bytes: number }>();
 let memoBytes = 0;
 
 /**
- * 객체 id(내용 주소)로만 묻고 커밋 그래프를 따라가지 않는 질문 — 커밋의 트리·커밋 안 경로의 blob·blob 내용 — 의 답은 바뀌지 않는다
- * (Orbit 의 git 은 replace refs 를 따르지 않는다 — 아래 GIT_NO_REPLACE_OBJECTS — 그래서 같은 id 는 늘 같은 내용이다).
+ * 객체 id(내용 주소)로만 묻고 커밋 그래프를 따라가지 않는 질문 - 커밋의 트리·커밋 안 경로의 blob·blob 내용 - 의 답은 바뀌지 않는다
+ * (Orbit 의 git 은 replace refs 를 따르지 않는다 - 아래 GIT_NO_REPLACE_OBJECTS - 그래서 같은 id 는 늘 같은 내용이다).
  * 같은 프로세스에서 같은 질문에 git 을 다시 띄우지 않게 성공한 답만 기억한다(작은 답만, 전체 바이트 상한 안에서 오래된 것부터 버림).
  * 루트 커밋·merge-base 처럼 그래프를 따라가는 답(shallow 경계·graft 로 바뀜), ref·작업 폴더·저장소 설정(diff 출력)에 따라 바뀌는 답은 기억하지 않는다.
  */
@@ -84,9 +84,9 @@ const memoKey = (...parts: string[]): string => parts.join("\0");
 
 // git 은 검사 대상 head 가 저장소 설정(core.fsmonitor 등)에 걸어 둔 프로그램을 실행할 수 있다.
 // 그래서 부모 환경을 그대로 주지 않고 허용 목록 환경만 준다(GIT_DIR 류도 자연히 빠진다). fsmonitor 는 늘 끈다.
-// replace refs(`git replace`)도 따르지 않는다 — 같은 커밋 id 가 저장소 안 바꿔치기 목록에 따라 다른 트리를 보이면, 판정·검사·리뷰·병합이
+// replace refs(`git replace`)도 따르지 않는다 - 같은 커밋 id 가 저장소 안 바꿔치기 목록에 따라 다른 트리를 보이면, 판정·검사·리뷰·병합이
 // 서로 다른 내용을 볼 수 있다. Orbit 은 늘 실제 객체만 본다.
-/** git 에 넘길 인자·환경 — 동기·비동기 두 길이 함께 쓴다(한쪽만 규칙이 바뀌지 않게). */
+/** git 에 넘길 인자·환경 - 동기·비동기 두 길이 함께 쓴다(한쪽만 규칙이 바뀌지 않게). */
 export function invocation(args: string[], opts: GitOptions = {}): { full: string[]; env: NodeJS.ProcessEnv } {
   const env: NodeJS.ProcessEnv = { ...childEnv(process.env), GIT_TERMINAL_PROMPT: "0", GIT_OPTIONAL_LOCKS: "0", GIT_NO_REPLACE_OBJECTS: "1" };
   const full = ["-c", "core.fsmonitor=false", ...(opts.configs ?? []).flatMap((c) => ["-c", c]), ...args];
@@ -121,7 +121,7 @@ export function tryGit(cwd: string, args: string[], opts: GitOptions = {}): GitR
 }
 
 /**
- * 띄우지 못했을 때의 글 — OS 오류 원문("spawnSync git ENOENT") 대신 사람이 읽는 문장으로.
+ * 띄우지 못했을 때의 글 - OS 오류 원문("spawnSync git ENOENT") 대신 사람이 읽는 문장으로.
  * 없는 폴더에서 띄워도 ENOENT 라서(#246), 작업 폴더가 있을 때만 "git 을 못 찾았다"로 본다.
  */
 function gitSpawnError(e: Error, cwd: string): string {
@@ -138,7 +138,7 @@ export function git(cwd: string, args: string[], opts: GitOptions = {}): string 
 /**
  * 읽기 전용. tryGit 과 같은 인자·환경으로 띄우되 이벤트 루프를 막지 않는다. 취소·출력 상한 때 트리를 끊는다.
  * 쓰기는 tryGit으로 실행하고 직후 기록까지 같은 동기 구간에서 끝낸다.
- * git 은 늘 바로 띄운다(#176) — 읽기마다 작업 개체·실행기 프로세스를 두면 카드·출처·게이트가 두 배 가까이 느려졌다.
+ * git 은 늘 바로 띄운다(#176) - 읽기마다 작업 개체·실행기 프로세스를 두면 카드·출처·게이트가 두 배 가까이 느려졌다.
  * 그래서 Windows 에서는 취소한 트리를 끊되 전체 종료를 증명하지 못하므로 모름(GIT_STOP_UNCONFIRMED)으로 끝낸다.
  * 띄우지 못하면(ENOENT 등) status null 과 그 오류 글.
  */
@@ -200,7 +200,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: AsyncGitOptions =
     const abort = (): void => { void stop("Git 실행이 취소됐어요"); };
     try {
       // Node의 signal 옵션은 루트만 먼저 끊는다. 트리를 찾을 수 있을 때 직접 끊고 close까지 기다린다.
-      // 실행기·작업 개체를 거치지 않는다(#176) — 읽기마다 node·PowerShell 을 더 띄우는 비용이 git 실행 시간과 맞먹었다.
+      // 실행기·작업 개체를 거치지 않는다(#176) - 읽기마다 node·PowerShell 을 더 띄우는 비용이 git 실행 시간과 맞먹었다.
       child = spawn("git", full, { cwd, env, windowsHide: true, detached: process.platform !== "win32", stdio: [opts.input === undefined ? "ignore" : "pipe", "pipe", "pipe"] }); // GUARD:orb176-direct-spawn
     } catch (e) {
       finish({ status: null, stdout: "", stderr: String(e) });
@@ -228,7 +228,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: AsyncGitOptions =
       closed = true;
       closedDone?.();
       if (stopping) return;
-      // 자연 종료에는 취소 확인을 붙이지 않는다 — 어느 플랫폼이든 종료 코드대로 반환한다.
+      // 자연 종료에는 취소 확인을 붙이지 않는다 - 어느 플랫폼이든 종료 코드대로 반환한다.
       const stderr = Buffer.concat(err).toString("utf8");
       if (over) finish({ status: null, stdout: "", stderr: `git 출력이 ${MAX_GIT_OUTPUT}바이트를 넘었어요` });
       else finish({ status: code, stdout: Buffer.concat(out).toString("utf8"), stderr: stderr !== "" || spawnError === null ? stderr : gitSpawnError(spawnError, cwd) }); // GUARD:orb79-r3-normal-exit
@@ -238,7 +238,7 @@ export function tryGitAsync(cwd: string, args: string[], opts: AsyncGitOptions =
     if (signal?.aborted) abort();
     if (opts.input !== undefined) {
       child.stdin?.on("error", () => {
-        /* git 이 입력을 다 읽기 전에 끝나면 EPIPE — 결과는 종료 코드로 본다 */
+        /* git 이 입력을 다 읽기 전에 끝나면 EPIPE - 결과는 종료 코드로 본다 */
       });
       child.stdin?.end(opts.input);
     }
@@ -335,11 +335,11 @@ export function remoteUrl(cwd: string): string | null {
 }
 
 /**
- * 프로젝트가 지켜볼 가지 후보(#243) — 저장소의 지금 가지(HEAD 가 가리키는 가지, 그 가지에 커밋이 있을 때),
+ * 프로젝트가 지켜볼 가지 후보(#243) - 저장소의 지금 가지(HEAD 가 가리키는 가지, 그 가지에 커밋이 있을 때),
  * 없으면 main → master 순으로 있는 것. 셋 다 없으면 null(부르는 쪽이 기본값을 그대로 둔다).
  */
 export function watchBranchOf(cwd: string): string | null {
-  // --short 는 같은 이름 태그가 있으면 "heads/<가지>" 로 줄여 준다 — 전체 ref 를 받아 refs/heads/ 만 뗀다.
+  // --short 는 같은 이름 태그가 있으면 "heads/<가지>" 로 줄여 준다 - 전체 ref 를 받아 refs/heads/ 만 뗀다.
   const sym = tryGit(cwd, ["symbolic-ref", "--quiet", "HEAD"]);
   const ref = sym.status === 0 ? one(sym.stdout) : "";
   const head = ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : "";

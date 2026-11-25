@@ -1,4 +1,4 @@
-// orbit heartbeat — 하트비트를 터미널에서 본다·한 바퀴 돌린다·모두 멈춤(ESTOP)을 켜고 끈다·정기 점검을 더하고 켜고 끈다.
+// orbit heartbeat - 하트비트를 터미널에서 본다·한 바퀴 돌린다·모두 멈춤(ESTOP)을 켜고 끈다·정기 점검을 더하고 켜고 끈다.
 // 웹과 같은 함수·같은 규칙. 데몬이 떠 있어도 틱 잠금(DB)으로 두 틱이 겹치지 않는다.
 import { userInfo } from "node:os";
 import { OrbitError } from "../core/errors.ts";
@@ -44,7 +44,7 @@ async function heartbeatMain(sub: string | undefined, rest: readonly string[], i
     }
     if (sub === "tick") {
       const r = await tick(app);
-      // 틱이 시작한 위임·스킬 요약은 데몬이 아니라 이 프로세스가 돌린다 — DB 를 닫기 전에 끝까지 기다린다(안 그러면 도중에 끊겨 회수된다).
+      // 틱이 시작한 위임·스킬 요약은 데몬이 아니라 이 프로세스가 돌린다 - DB 를 닫기 전에 끝까지 기다린다(안 그러면 도중에 끊겨 회수된다).
       const pending = pendingCount();
       if (pending > 0) io.err(`틱이 시작한 일 ${pending}건이 끝나기를 기다립니다(이 창에서 끝까지 돌립니다)…\n`);
       await awaitPending();
@@ -58,7 +58,7 @@ async function heartbeatMain(sub: string | undefined, rest: readonly string[], i
     if (sub === "estop") {
       const on = p.pos[0];
       if (on !== "on" && on !== "off") throw new UsageError("heartbeat estop on|off");
-      // 켜기(멈춤)는 누구나 — 안전한 쪽. 풀기는 이 PC 의 자동 실행을 다시 켜는 일이라 터미널의 사람만(자동화·두뇌·검사 자식은 못 푼다).
+      // 켜기(멈춤)는 누구나 - 안전한 쪽. 풀기는 이 PC 의 자동 실행을 다시 켜는 일이라 터미널의 사람만(자동화·두뇌·검사 자식은 못 푼다).
       if (on === "off" && !humanAtTerminal(io)) {
         io.err("거절됨(NOT_INTERACTIVE): 모두 멈춤 풀기는 사람이 터미널에서 직접 해야 합니다(파이프·에이전트·검사 안에서는 받지 않습니다)\n");
         return EXIT.refused;

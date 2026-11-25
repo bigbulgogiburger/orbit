@@ -1,4 +1,4 @@
-// 원격 push 리뷰 델타 2(ORB-199 R3) — 목록이 아니라 구조로 막는다: 네트워크 git(ls-remote·push)은 Orbit 이 만든 깨끗한 임시 bare 저장소에서
+// 원격 push 리뷰 델타 2(ORB-199 R3) - 목록이 아니라 구조로 막는다: 네트워크 git(ls-remote·push)은 Orbit 이 만든 깨끗한 임시 bare 저장소에서
 // 돌고(객체는 alternates 로 빌림), 실제 저장소의 .git/config·worktree 설정·훅·info 를 읽지 않는다. 실제 저장소에서는 네트워크 없는 읽기만.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
@@ -34,7 +34,7 @@ const tipOf = (remote: string, branch = "main"): string => git(remote, ["for-eac
 const req = (w: World, path = w.path) => ({ projectId: w.projectId, path, person: w.owner, via: web });
 const fwd = (p: string): string => p.replace(/\\/g, "/");
 const abs = (w: World, p: string): string => p.trim().replace(/^(?![A-Za-z]:|\/)/, `${w.path}/`);
-/** 표식 파일을 만드는 실행 파일(sh) — 저장소 설정이 이것을 부르면 표식이 생긴다. */
+/** 표식 파일을 만드는 실행 파일(sh) - 저장소 설정이 이것을 부르면 표식이 생긴다. */
 function marker(name: string): { script: string; mark: string } {
   const d = tmp(`orbit-push-mark-${name}-`);
   const mark = join(d, "ran.txt");
@@ -83,7 +83,7 @@ test("ORB-199-R3 리뷰 F1 재현: 저장소의 push.gpgSign + gpg.program(표�
   assert.equal((await pushNow(w.app, { ...req(w), viewHash: v.viewHash })).state, "pushed");
   assert.equal(tipOf(remote), newOid);
   assert.equal(existsSync(gpg.mark), false, "저장소가 정한 서명 프로그램이 사람 자격으로 돌았다");
-  // 시험이 의미 있는가 — 같은 저장소에서 사람이 직접 push 하면 그 프로그램이 돈다(서명 실패로 push 는 안 됨).
+  // 시험이 의미 있는가 - 같은 저장소에서 사람이 직접 push 하면 그 프로그램이 돈다(서명 실패로 push 는 안 됨).
   const other = bare();
   git(other, ["config", "receive.certNonceSeed", "orbit-r3-seed"]);
   assert.throws(() => git(w.path, ["push", "-q", other, `${newOid}:refs/heads/main`]));
@@ -100,7 +100,7 @@ test("ORB-199-R3 구조가 막는다: 안내용 사전 거절을 끈 채(시험 
   // 사전 안내는 키 이름으로 거절한다(기본).
   const v0 = await previewPush(w.app, req(w));
   assert.deepEqual([v0.state, v0.code], ["refused", "REPO_CONFIG_UNSAFE"], v0.reason ?? "");
-  // 안내를 끄면 원격 읽기까지 간다 — 그래도 저장소의 ssh 명령은 돌지 않는다(기본 ssh 로 없는 호스트 → 원격 읽기 실패).
+  // 안내를 끄면 원격 읽기까지 간다 - 그래도 저장소의 ssh 명령은 돌지 않는다(기본 ssh 로 없는 호스트 → 원격 읽기 실패).
   pushSpawns.skipAdvisory = true;
   pushSpawns.timeoutSec = 30;
   pushSpawns.calls = [];
@@ -173,7 +173,7 @@ test("ORB-199-R3 실제 저장소 .git(객체 제외)이 push 전후 같고, 임
   assert.equal(pushSpawns.cleanDirs.length, 3);
   for (const d of pushSpawns.cleanDirs) assert.equal(existsSync(d), false, `임시 저장소가 남았다: ${d}`);
 
-  // ② 실패(원격이 받기를 거부) ③ 시간 초과 — 둘 다 임시 저장소가 남지 않는다.
+  // ② 실패(원격이 받기를 거부) ③ 시간 초과 - 둘 다 임시 저장소가 남지 않는다.
   for (const kind of ["fail", "timeout"] as const) {
     const m = await mergedWorld();
     const r = bare();
@@ -185,7 +185,7 @@ test("ORB-199-R3 실제 저장소 .git(객체 제외)이 push 전후 같고, 임
     pushSpawns.cleanDirs = [];
     if (kind === "timeout") pushSpawns.timeoutSec = 2;
     if (kind === "timeout") await throwsCode(() => pushNow(m.w.app, { ...req(m.w), viewHash: v.viewHash }), "HOLD", /PUSH_TIMEOUT/);
-    else await assert.rejects(() => pushNow(m.w.app, { ...req(m.w), viewHash: v.viewHash })); // 원격이 거부 — 성공으로 치지 않는다(코드는 porcelain 해석 몫)
+    else await assert.rejects(() => pushNow(m.w.app, { ...req(m.w), viewHash: v.viewHash })); // 원격이 거부 - 성공으로 치지 않는다(코드는 porcelain 해석 몫)
     pushSpawns.timeoutSec = null;
     assert.ok(pushSpawns.cleanDirs.length >= 1);
     for (const d of pushSpawns.cleanDirs) assert.equal(existsSync(d), false, `${kind}: 임시 저장소가 남았다`);
@@ -213,7 +213,7 @@ test("ORB-199-R3 linked worktree(git worktree add)에서 미리 보기·push 해
   git(w.path, ["remote", "add", "origin", remote]);
   const wt = join(tmp("orbit-push-wt-"), "wt");
   git(w.path, ["worktree", "add", "--detach", "-q", wt, newOid]);
-  addRepo(w.app, { repoDir: wt, actor: "test" }); // linked worktree 도 사람이 승인해야 한다(기존 규칙 — 승인 없으면 FORBIDDEN)
+  addRepo(w.app, { repoDir: wt, actor: "test" }); // linked worktree 도 사람이 승인해야 한다(기존 규칙 - 승인 없으면 FORBIDDEN)
   const v = await previewPush(w.app, req(w, wt));
   assert.equal(v.state, "ready", v.reason ?? "");
   assert.equal((await pushNow(w.app, { ...req(w, wt), viewHash: v.viewHash })).state, "pushed");

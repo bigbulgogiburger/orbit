@@ -1,4 +1,4 @@
-// 5칸 cron 일정(분 시 일 월 요일) — 자체 해석, 시각은 UTC. 쓸 수 있는 글자는 `*`·숫자·`,`·`-`·`/` 뿐이다(이름·L·W·#·? 없음).
+// 5칸 cron 일정(분 시 일 월 요일) - 자체 해석, 시각은 UTC. 쓸 수 있는 글자는 `*`·숫자·`,`·`-`·`/` 뿐이다(이름·L·W·#·? 없음).
 // 일과 요일이 둘 다 `*` 로 시작하지 않으면 둘 중 하나만 맞아도 되고, 하나라도 `*` 로 시작하면 둘 다 맞아야 한다(Vixie cron). 요일 7 은 일요일(0)과 같다.
 import { OrbitError } from "../core/errors.ts";
 
@@ -55,7 +55,7 @@ export function parseCron(text: unknown): Cron {
 }
 
 // 보통 cron(Vixie)과 같다: 일·요일 칸 중 하나라도 `*` 로 시작하면(`*/2` 포함) 둘 다 맞아야 하고, 아니면 하나만 맞아도 된다.
-// `*` 로 시작해도 칸의 값 집합은 그대로 본다 — `*/2` 를 "매일" 로 넘기지 않는다(Codex r1).
+// `*` 로 시작해도 칸의 값 집합은 그대로 본다 - `*/2` 를 "매일" 로 넘기지 않는다(Codex r1).
 function dayMatches(c: Cron, t: Date): boolean {
   const d = c.dom.has(t.getUTCDate());
   const w = c.dow.has(t.getUTCDay());

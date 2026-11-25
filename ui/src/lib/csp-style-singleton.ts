@@ -1,4 +1,4 @@
-// react-style-singleton 대체(vite.config 의 alias) — 원본은 스타일 태그를 문서에 꽂아 CSP(style-src 'self')에 막힌다.
+// react-style-singleton 대체(vite.config 의 alias) - 원본은 스타일 태그를 문서에 꽂아 CSP(style-src 'self')에 막힌다.
 // 같은 세 함수를 생성자 스타일시트(document.adoptedStyleSheets)로 만든다. CSSOM 이라 인라인 스타일 규칙에 걸리지 않는다.
 // 쓰는 곳: Radix Dialog·Sheet·Select·DropdownMenu 의 스크롤 잠금(react-remove-scroll-bar·react-remove-scroll).
 import { useEffect } from "react";

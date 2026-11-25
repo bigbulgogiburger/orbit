@@ -1,4 +1,4 @@
-// orbit doctor(ORB-17) — 준비 상태와 "바깥으로 보내는 곳" 목록. 사람이 켠 창구·트래커·Orbit 두뇌·ssh 장소만 목록에 생기고,
+// orbit doctor(ORB-17) - 준비 상태와 "바깥으로 보내는 곳" 목록. 사람이 켠 창구·트래커·Orbit 두뇌·ssh 장소만 목록에 생기고,
 // 비밀은 환경변수 이름과 있음/없음만 보인다(값은 보고서 어디에도 없다). 텔레메트리는 없다.
 import assert from "node:assert/strict";
 import childProcess from "node:child_process";
@@ -29,7 +29,7 @@ after(() => {
 });
 
 const SECRETS = { ORBIT_DOC_HOOK: "hook-secret-value-0123456789", ORBIT_DOC_GL: "glpat-doctor-fake-0123456789", ANTHROPIC_API_KEY: "sk-ant-doctor-fake-0123456789" };
-/** 이 파일이 쓰는 비밀 이름을 뺀 부모 환경 — "없음" 단언이 부모에 같은 이름이 있어도 흔들리지 않게(Codex r2). */
+/** 이 파일이 쓰는 비밀 이름을 뺀 부모 환경 - "없음" 단언이 부모에 같은 이름이 있어도 흔들리지 않게(Codex r2). */
 const bareEnv = (): NodeJS.ProcessEnv => {
   const e = { ...process.env };
   for (const k of [...Object.keys(SECRETS), "ORBIT_DOC_SLACK"]) delete e[k];
@@ -49,7 +49,7 @@ test("빈 설정: Node·git·쓰기 ✓, 바깥으로 보내는 곳에 알림 �
   assert.match(doctorText(r), /\[텔레메트리\] 없음/);
 });
 
-// ORB-199 R6: 병합 결과 push 는 승인된 저장소가 있을 때만 바깥 목록에 — 저장소가 몇 개든 한 줄, 원격 주소·호스트는 적지 않는다(읽지도 않는다).
+// ORB-199 R6: 병합 결과 push 는 승인된 저장소가 있을 때만 바깥 목록에 - 저장소가 몇 개든 한 줄, 원격 주소·호스트는 적지 않는다(읽지도 않는다).
 const GIT_PUSH = { what: "git push(merge 결과 올리기)", to: "각 저장소에 git 으로 정해 둔 원격", when: "사람이 merge 뒤 push 를 누를 때만 - 미리 보기 때 원격 브랜치 끝을 읽고(ls-remote), 확인하면 그 commit 을 올린다. 강제·삭제·태그 없음" };
 
 test("git push(ORB-199): 승인된 저장소가 없으면 바깥 목록에 그 줄이 없다", async () => {
@@ -196,7 +196,7 @@ test("모델 CLI 는 찾기만 하고 실행하지 않는다(모델 키를 넘�
   const app = memApp({ home });
   const dir = tmp("orbit-doctor-cli-");
   const mark = join(dir, "ran.txt");
-  // 실행되면 표시 파일을 남기고 키를 찍는 가짜 두뇌 CLI — doctor 가 실행했다면 표시가 생긴다.
+  // 실행되면 표시 파일을 남기고 키를 찍는 가짜 두뇌 CLI - doctor 가 실행했다면 표시가 생긴다.
   const cli = join(dir, process.platform === "win32" ? "fake-brain.cmd" : "fake-brain.sh");
   writeFileSync(cli, process.platform === "win32" ? `@echo off\r\necho ran> "${mark}"\r\necho %ANTHROPIC_API_KEY%\r\n` : `#!/bin/sh\necho ran > "${mark}"\necho "$ANTHROPIC_API_KEY"\n`, { mode: 0o755 });
   saveBrain(app, { name: "my-claude", kind: "claude-code", cli, envAllow: ["ANTHROPIC_API_KEY"] }, "t");
@@ -249,8 +249,8 @@ test("CLI: orbit doctor --json 은 종료 0 과 보고서, 모르는 인자는 �
   assert.equal(await main(["doctor", "extra"], io), 64);
 });
 
-// ── 관측 CLI(ORB-144) — 찾기만(실행·설치·로그인 확인 없음), 없으면 ! 와 공식 설치 문서 링크·로그인 명령.
-/** PATH 를 대소문자 모든 이름에서 지우고 dir 하나(또는 빈 값)로 — 이 PC 의 실제 aws 가 끼어들지 않게. */
+// ── 관측 CLI(ORB-144) - 찾기만(실행·설치·로그인 확인 없음), 없으면 ! 와 공식 설치 문서 링크·로그인 명령.
+/** PATH 를 대소문자 모든 이름에서 지우고 dir 하나(또는 빈 값)로 - 이 PC 의 실제 aws 가 끼어들지 않게. */
 const withPath = (dir: string): NodeJS.ProcessEnv => {
   const e = bareEnv();
   for (const k of Object.keys(e)) if (k.toUpperCase() === "PATH") delete e[k];
@@ -326,7 +326,7 @@ test("모니터링 CLI: 마지막 읽기가 로그인 실패면 ! + 로그인 �
   const w = await observeWorld();
   const dir = tmp("orbit-doctor-aws-");
   const aws = join(dir, process.platform === "win32" ? "aws.exe" : "aws");
-  // POSIX: a tiny script, not a hard link to node — linking/unlinking node changes its ctime, which is part of the
+  // POSIX: a tiny script, not a hard link to node - linking/unlinking node changes its ctime, which is part of the
   // brain version key, so a concurrent read-only proof test would see a different fingerprint (ORB-225).
   if (process.platform === "win32") { try { linkSync(process.execPath, aws); } catch { copyFileSync(process.execPath, aws); } }
   else writeFileSync(aws, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
@@ -340,7 +340,7 @@ test("모니터링 CLI: 마지막 읽기가 로그인 실패면 ! + 로그인 �
   if (w.keys) {
     const k = getSource(w.app, w.keys.id); k.problemCode = "keys"; k.lastAuth = { at: failedAt, templateId: null, outcome: "keys" }; saveSource(w.app, k);
     const rk = await doctorReport(w.app, w.home, withPath(dir));
-    // A rejected key is a warning (Codex delta9) — still without a login command, since a login cannot fix a key.
+    // A rejected key is a warning (Codex delta9) - still without a login command, since a login cannot fix a key.
     assert.equal(cliItem(rk, "keys")?.level, "warn"); assert.equal(cliItem(rk, "keys")!.detail.includes("aws login"), false);
     assert.match(cliItem(rk, "keys")!.detail, /키가 거절됐거나 만료됐어요/);
   }

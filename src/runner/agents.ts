@@ -1,4 +1,4 @@
-// 에이전트 프로파일 — 로컬 AI 리뷰를 맡길 CLI. 명령줄은 안전 문자 화이트리스트로만 만든다:
+// 에이전트 프로파일 - 로컬 AI 리뷰를 맡길 CLI. 명령줄은 안전 문자 화이트리스트로만 만든다:
 // 웹 요청·이슈 텍스트·diff 같은 바깥 글이 셸 명령에 끼어들 수 없다(셸은 Windows 의 `.cmd` 설치 때문에 쓴다).
 import { existsSync, readFileSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
@@ -30,17 +30,17 @@ export class AgentsError extends Error {}
 export const AGENTS_FILE = "agents.json";
 
 const NAME = /^[a-z][a-z0-9_-]{0,31}$/;
-// 따옴표·% ^ & | < > ` $ ; ( ) ! 줄바꿈은 없다 — cmd.exe 와 sh 어느 쪽에서도 메타문자가 되지 않는 글자만.
+// 따옴표·% ^ & | < > ` $ ; ( ) ! 줄바꿈은 없다 - cmd.exe 와 sh 어느 쪽에서도 메타문자가 되지 않는 글자만.
 const SAFE_ARG = /^[A-Za-z0-9_@+=:,./\\ -]{1,200}$/;
 const BARE_COMMAND = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 const MODEL = /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,63}$/;
 const ENV_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 
 /**
- * 내장 프로파일. 읽기 전용 플래그는 기본값일 뿐이다(CLI 버전마다 다를 수 있다) — 틀리면 agents.json 으로 같은 이름을 덮어쓴다.
- * 구조화 출력 플래그(`--json`·`--output-format json`)는 사용량(토큰)을 알려고 붙인다 — 읽기 전용 플래그는 그대로다.
+ * 내장 프로파일. 읽기 전용 플래그는 기본값일 뿐이다(CLI 버전마다 다를 수 있다) - 틀리면 agents.json 으로 같은 이름을 덮어쓴다.
+ * 구조화 출력 플래그(`--json`·`--output-format json`)는 사용량(토큰)을 알려고 붙인다 - 읽기 전용 플래그는 그대로다.
  * 2026-10-15 실측: codex-cli 0.162.1 `exec --json` · Claude Code 2.1.300 `--output-format json`(빈 임시 폴더 + prompt.md, 둘 다 종료 0).
- * claude 는 보이는 도구를 Read 하나로 줄이고(--tools) 사용자 계정 도구를 싣지 않는다(CLAUDE_REVIEW_ISOLATION) — codex 의 격리는 부를 때마다 이 판에서 확인한다(review.ts, #42).
+ * claude 는 보이는 도구를 Read 하나로 줄이고(--tools) 사용자 계정 도구를 싣지 않는다(CLAUDE_REVIEW_ISOLATION) - codex 의 격리는 부를 때마다 이 판에서 확인한다(review.ts, #42).
  */
 export const BUILTIN_AGENTS: Readonly<Record<string, Omit<AgentProfile, "name">>> = {
   codex: { cli: "codex", argv: ["exec", "--json", "--sandbox", "read-only", "--skip-git-repo-check"], model: null, env: [], timeoutSec: 900, output: "codex-jsonl" },
@@ -55,19 +55,19 @@ export const BUILTIN_AGENTS: Readonly<Record<string, Omit<AgentProfile, "name">>
 };
 
 /**
- * claude 리뷰 에이전트에 늘 붙이는 인자(#42) — 설정 파일의 허용 규칙·훅·env·플러그인(--restricted)과 사용자 MCP 서버(--strict-mcp-config, 메일·트래커처럼
- * 사용자 계정으로 바깥에 닿는 도구)를 싣지 않는다. 두뇌 칸과 같은 규칙(src/brains/claude.ts). 프로파일에 같은 글자가 있어도 늘 앞에 붙인다 — 다른 옵션의
+ * claude 리뷰 에이전트에 늘 붙이는 인자(#42) - 설정 파일의 허용 규칙·훅·env·플러그인(--restricted)과 사용자 MCP 서버(--strict-mcp-config, 메일·트래커처럼
+ * 사용자 계정으로 바깥에 닿는 도구)를 싣지 않는다. 두뇌 칸과 같은 규칙(src/brains/claude.ts). 프로파일에 같은 글자가 있어도 늘 앞에 붙인다 - 다른 옵션의
  * 값일 수 있어서다(#42 Codex r3). 그래서 내장 프로파일 argv 에는 적지 않는다.
  */
 export const CLAUDE_REVIEW_ISOLATION = ["--restricted", "--strict-mcp-config"] as const;
 
-/** 실행 파일 이름으로 본 에이전트 집안 — Orbit 이 사용자 계정 도구를 끄는 법을 아는 CLI 만. 다른 CLI 는 프로파일 주인의 몫이다. */
+/** 실행 파일 이름으로 본 에이전트 집안 - Orbit 이 사용자 계정 도구를 끄는 법을 아는 CLI 만. 다른 CLI 는 프로파일 주인의 몫이다. */
 export function agentFamily(cli: string): "claude" | "codex" | null {
   const base = (cli.split(/[\\/]/).at(-1) ?? "").toLowerCase().replace(/\.(exe|cmd|bat)$/, "");
   return base === "claude" ? "claude" : base === "codex" ? "codex" : null;
 }
 
-/** 리뷰 실행기가 허용하는 Windows 샌드박스 선택 — 정확한 첫 한 쌍만 해당한다. */
+/** 리뷰 실행기가 허용하는 Windows 샌드박스 선택 - 정확한 첫 한 쌍만 해당한다. */
 export const usesUnelevatedSandbox = (p: AgentProfile): boolean => agentFamily(p.cli) === "codex" && p.argv[0] === "-c" && p.argv[1] === "windows.sandbox=unelevated";
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -109,7 +109,7 @@ function parseOne(name: string, v: unknown): AgentProfile {
   if (typeof timeoutSec !== "number" || !Number.isInteger(timeoutSec) || timeoutSec < 10 || timeoutSec > 3600) {
     throw new AgentsError(`${where}.timeoutSec: 10~3600 사이 정수여야 해요`);
   }
-  // 모양을 적지 않으면 평문(text) — 모르는 모양에서 사용량을 지어내지 않는다. 모르는 값은 거절한다.
+  // 모양을 적지 않으면 평문(text) - 모르는 모양에서 사용량을 지어내지 않는다. 모르는 값은 거절한다.
   const output = v.output ?? "text";
   if (typeof output !== "string" || !(AGENT_OUTPUTS as readonly string[]).includes(output)) throw new AgentsError(`${where}.output: ${AGENT_OUTPUTS.join("·")} 중 하나여야 해요`);
   return { name, cli, argv, model: model as string | null, env, timeoutSec, output: output as AgentOutput };
@@ -161,10 +161,10 @@ export function pickAgent(agents: Agents, name: string | undefined): AgentProfil
   return agents.byName.get(name ?? agents.defaultName);
 }
 
-/** 에이전트에게 주는 첫 마디 — 고정 문장이다(diff·이슈 글은 들어가지 않는다). */
+/** 에이전트에게 주는 첫 마디 - 고정 문장이다(diff·이슈 글은 들어가지 않는다). */
 export const REVIEW_ENTRY = "Read the file prompt.md in the current directory and follow it exactly. Reply with only the JSON object it asks for.";
 
-// Windows(cmd): 공백이 있을 때만 큰따옴표. POSIX(sh): 작은따옴표로 모두 감싼다 — 화이트리스트에 작은따옴표가 없고, 백슬래시도 글자 그대로 남는다.
+// Windows(cmd): 공백이 있을 때만 큰따옴표. POSIX(sh): 작은따옴표로 모두 감싼다 - 화이트리스트에 작은따옴표가 없고, 백슬래시도 글자 그대로 남는다.
 const quote = (a: string, win: boolean): string => (win ? (a.includes(" ") ? `"${a}"` : a) : `'${a}'`);
 
 /** 셸에 넘길 한 줄. 모든 조각이 위 화이트리스트를 통과했으므로 메타문자가 없다. */

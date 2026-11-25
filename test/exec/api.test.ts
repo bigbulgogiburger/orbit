@@ -1,4 +1,4 @@
-// 실행 장소 API·CLI 시험(HTTP) — 만들기·지우기·검진은 이 PC 전체 설정이라 전체 owner 만, 프로젝트에 장소 고르기는 그 프로젝트의 관리자만.
+// 실행 장소 API·CLI 시험(HTTP) - 만들기·지우기·검진은 이 PC 전체 설정이라 전체 owner 만, 프로젝트에 장소 고르기는 그 프로젝트의 관리자만.
 // 막혀야 하는 것(403, 아무것도 바뀌지 않음): approver·viewer 의 만들기·지우기·검진, 다른 프로젝트 owner·구성원 approver·viewer 의 장소 고르기.
 // 없는 장소 이름 고르기는 400(PATCH 길도 같다). CLI 의 바꾸는 명령(add·rm·use)은 사람이 터미널에서 칠 때만.
 import assert from "node:assert/strict";
@@ -111,7 +111,7 @@ test("reject: 프로젝트에 장소 고르기는 그 프로젝트 관리자만 
     const c = await as(who);
     const r = await c.post(`/api/projects/${p.id}/exec-location`, { location: "box" });
     assert.equal(r.status, 403, `${who.name} 가 장소를 골랐다(무인 실행이 열린다)`);
-    // 같은 칸을 고치는 다른 길(PATCH /api/projects/:id)도 같은 권한이다 — 옆문으로 무인 실행을 열지 못하게.
+    // 같은 칸을 고치는 다른 길(PATCH /api/projects/:id)도 같은 권한이다 - 옆문으로 무인 실행을 열지 못하게.
     const viaPatch = await c.patch(`/api/projects/${p.id}`, { execLocation: "box" });
     assert.equal(viaPatch.status, 403, `${who.name} 가 PATCH 로 장소를 골랐다(무인 실행이 열린다)`);
     assert.equal((await c.patch(`/api/projects/${p.id}`, { name: "바뀜" })).status, 403, `${who.name} 가 남의 프로젝트 설정을 고쳤다`);

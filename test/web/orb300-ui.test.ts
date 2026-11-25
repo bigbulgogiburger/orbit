@@ -1,4 +1,4 @@
-// ORB-300 화면 — 프로젝트 무인 실행 안내·일감 스스로 집기 안내가 서버 응답(같은 규칙)에서 나오고, 배포 막힘(push 안 한 커밋·모두 멈춤)에
+// ORB-300 화면 - 프로젝트 무인 실행 안내·일감 스스로 집기 안내가 서버 응답(같은 규칙)에서 나오고, 배포 막힘(push 안 한 커밋·모두 멈춤)에
 // 다음 길 버튼·카드 안 이유가 남고, 모두 멈춤 안내가 쉬운 말·'배포도 멈춰요'이고, 관측 원천 카드가 진단 시작 방식을 말한다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -43,7 +43,7 @@ test("ORB-300 화면 배선: 프로젝트 화면은 서버 unattended 줄을, �
 });
 
 test("ORB-300 Z-09·Z-38 deployNextSteps: push 안 한 커밋은 그 저장소 merge 화면, 모두 멈춤은 하트비트, 모르는 코드는 길을 지어내지 않는다", () => {
-  // ORB-318 Z-09: 「원격으로 push」는 병합한 범위 화면에만 있다 — 서버가 준 병합 범위로 잇고, 모르면 버튼 없는 기본 범위로 보내지 않는다
+  // ORB-318 Z-09: 「원격으로 push」는 병합한 범위 화면에만 있다 - 서버가 준 병합 범위로 잇고, 모르면 버튼 없는 기본 범위로 보내지 않는다
   const H = (c: string) => c.repeat(40);
   assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p 1", repoRoot: "abc", merged: { mergedHead: H("a"), mergedBase: H("b") } }), [{ text: "merge 화면에서 원격으로 push", href: `#/projects/p%201/repos/abc?head=${H("a")}&base=${H("b")}` }]);
   assert.deepEqual(deployNextSteps("COMMIT_NOT_ON_REMOTE", { projectId: "p 1", repoRoot: "abc" }), [], "merge 범위를 모르는데 기본 범위로 보냈다");

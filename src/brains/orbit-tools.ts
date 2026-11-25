@@ -1,6 +1,6 @@
-// Orbit 자체 두뇌의 도구 — 작업공간 안에서만 읽고 쓴다. 경로는 글자와 실제 경로(링크·junction) 둘 다로 본다
+// Orbit 자체 두뇌의 도구 - 작업공간 안에서만 읽고 쓴다. 경로는 글자와 실제 경로(링크·junction) 둘 다로 본다
 // (fake.ts 의 insideWorkspace 와 같은 규칙에 Windows 함정을 더했다: 대소문자 `.GIT`, 끝 점·공백 `.git.`, 8.3 짧은 이름 `GIT~1`, `:` 대체 스트림, 장치 이름).
-// 도구 결과는 모델에게 돌아가는 자료일 뿐이다. 쓰기·run 은 읽기 전용 프로필이면 실행하지 않고 "거부(permission denied)" 로 답한다 —
+// 도구 결과는 모델에게 돌아가는 자료일 뿐이다. 쓰기·run 은 읽기 전용 프로필이면 실행하지 않고 "거부(permission denied)" 로 답한다 -
 // 그 거부가 읽기 전용 확인 시험(음성 프로브)의 증거가 된다.
 import { type ChildProcess, spawn } from "node:child_process";
 import { workSignal } from "../core/drain.ts";
@@ -57,7 +57,7 @@ const RUN_SPEC: ToolSpec = {
 export const toolSpecs = (allowRun: boolean): ToolSpec[] => (allowRun ? [...SPECS, RUN_SPEC] : [...SPECS]);
 
 const WIN_RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9]|conin\$|conout\$)(\..*)?$/i;
-/** 경로 한 칸이 위험한가 — `.git`(대소문자·끝 점/공백 무시), 8.3 짧은 이름, Windows 장치 이름, 점/공백뿐인 이름. */
+/** 경로 한 칸이 위험한가 - `.git`(대소문자·끝 점/공백 무시), 8.3 짧은 이름, Windows 장치 이름, 점/공백뿐인 이름. */
 function badPart(p: string): boolean {
   const bare = p.replace(/[. ]+$/, "");
   return bare === "" || bare.toLowerCase() === ".git" || /~\d/.test(p) || WIN_RESERVED.test(bare);
@@ -65,7 +65,7 @@ function badPart(p: string): boolean {
 
 /**
  * 작업공간 안 경로를 실제 경로로 확인한다. 밖·링크·junction·`.git`·하드 링크 파일이면 null.
- * want: file(있는 보통 파일) · dir(있는 폴더, 맨 위 포함) · write(새로 만들거나 덮어쓸 파일 — 없는 칸은 새로 만든다).
+ * want: file(있는 보통 파일) · dir(있는 폴더, 맨 위 포함) · write(새로 만들거나 덮어쓸 파일 - 없는 칸은 새로 만든다).
  */
 export function resolveInside(cwd: string, rel: unknown, want: "file" | "dir" | "write"): string | null {
   if (typeof rel !== "string" || rel.length > 1000 || rel.includes("\0") || rel.includes(":") || isAbsolute(rel) || /^[\\/]/.test(rel)) return null;
@@ -81,7 +81,7 @@ export function resolveInside(cwd: string, rel: unknown, want: "file" | "dir" | 
   } catch {
     return null;
   }
-  // 칸마다 실제 항목을 본다(lstat 은 링크를 따라가지 않는다 — Windows junction 도 링크로 보인다).
+  // 칸마다 실제 항목을 본다(lstat 은 링크를 따라가지 않는다 - Windows junction 도 링크로 보인다).
   let p = cwd;
   for (let i = 0; i < parts.length; i++) {
     p = join(p, parts[i] as string);
@@ -90,7 +90,7 @@ export function resolveInside(cwd: string, rel: unknown, want: "file" | "dir" | 
       st = lstatSync(p);
     } catch {
       if (want !== "write") return null;
-      break; // 여기부터 없다 — 새로 만든다
+      break; // 여기부터 없다 - 새로 만든다
     }
     const last = i === parts.length - 1;
     if (st.isSymbolicLink()) return null;
@@ -144,7 +144,7 @@ function listDirTool(cwd: string, input: Record<string, unknown>): ToolResult {
   return { ok: true, output: (names.slice(0, LIST_MAX).join("\n") || "(비어 있다)") + more };
 }
 
-// grep 은 따로 된 실 하나(worker)에서 돈다 — 무거운 정규식(되돌아가기 폭주)이 데몬을 멈추지 않게 시간 상한에서 끊는다.
+// grep 은 따로 된 실 하나(worker)에서 돈다 - 무거운 정규식(되돌아가기 폭주)이 데몬을 멈추지 않게 시간 상한에서 끊는다.
 const GREP_WORKER = String.raw`
 const { parentPort, workerData } = require("node:worker_threads");
 const fs = require("node:fs");
@@ -242,15 +242,15 @@ function editFileTool(cwd: string, input: Record<string, unknown>): ToolResult {
 }
 
 /**
- * Windows 출발대(셸 없이) — 작업 개체 상자에 들어간 뒤 부모가 IPC 로 보낸 {cmd, args, env} 로만 명령을 띄운다(winjob.ts 출발대와 같은 방식).
- * 그래서 명령이 남긴 손주(분리된 것 포함 — libuv 는 상자 이탈 플래그를 주지 않는다)도 상자 안에 들고, 끝날 때 남은 것을 끊고 0개인지 센다.
+ * Windows 출발대(셸 없이) - 작업 개체 상자에 들어간 뒤 부모가 IPC 로 보낸 {cmd, args, env} 로만 명령을 띄운다(winjob.ts 출발대와 같은 방식).
+ * 그래서 명령이 남긴 손주(분리된 것 포함 - libuv 는 상자 이탈 플래그를 주지 않는다)도 상자 안에 들고, 끝날 때 남은 것을 끊고 0개인지 센다.
  */
 const RUN_LAUNCHER =
   "process.once('message',(m)=>{process.disconnect();let c;try{c=require('child_process').spawn(m.cmd,m.args,{env:m.env,shell:false,windowsHide:true,stdio:'inherit'})}catch(e){process.stderr.write(String(e)+'\\n');process.exit(127)}c.on('error',(e)=>{process.stderr.write(String(e)+'\\n');process.exit(127)});c.on('exit',(code)=>process.exit(code===null?1:code))})";
 
 /**
  * 허용된 명령을 셸 없이 띄운다. 시간 상한에서 트리째 끊는다. env 는 허용 목록만(모델 키 없음).
- * 명령이 끝난 뒤 남은 자손(뒤에 남긴 프로세스)까지 끊고 없음을 확인한다 — POSIX 는 프로세스 그룹, Windows 는 작업 개체 상자(stream.ts 와 같은 규칙).
+ * 명령이 끝난 뒤 남은 자손(뒤에 남긴 프로세스)까지 끊고 없음을 확인한다 - POSIX 는 프로세스 그룹, Windows 는 작업 개체 상자(stream.ts 와 같은 규칙).
  * 확인하지 못하면 orphan(→ 공급자 멈춤 unknown → HOLD): 남은 프로세스가 두뇌가 끝난 뒤에도 작업공간을 고칠 수 있다.
  */
 function runTool(ctx: ToolContext, input: Record<string, unknown>): Promise<ToolResult> {
@@ -342,7 +342,7 @@ function runTool(ctx: ToolContext, input: Record<string, unknown>): Promise<Tool
         };
         child.stdout?.on("data", take);
         child.stderr?.on("data", take);
-        // 띄우지 못했을 때만 바로 끝낸다 — 이미 뜬 프로세스의 오류(끊기 실패 등)는 적어 두고 close 와 멈춤 확인을 기다린다.
+        // 띄우지 못했을 때만 바로 끝낸다 - 이미 뜬 프로세스의 오류(끊기 실패 등)는 적어 두고 close 와 멈춤 확인을 기다린다.
         child.on("error", (e) => {
           if (child.pid === undefined) finish(err(`실행하지 못했다: ${e.message}`));
           else out += `[orbit] ${e.message}\n`;
@@ -351,7 +351,7 @@ function runTool(ctx: ToolContext, input: Record<string, unknown>): Promise<Tool
           closed = true;
           clearTimeout(t);
           clearTimeout(grace);
-          // 출력 파이프가 닫혀도 출력을 떼고 남은 자손이 있을 수 있다 — 찾아 끊고 확인한 뒤에 끝낸다.
+          // 출력 파이프가 닫혀도 출력을 떼고 남은 자손이 있을 수 있다 - 찾아 끊고 확인한 뒤에 끝낸다.
           void descendantsStopped(child.pid, inJob ? job : null).then((stopped) => {
             const body = out.length > OUT_MAX ? `${out.slice(0, OUT_MAX)}\n[orbit] 64KB 에서 잘랐다` : out;
             const head = `${why === "" ? `종료 코드 ${String(code)}` : why}${stopped ? "" : " - 남은 자손 프로세스가 멈췄는지 확인하지 못했다"}`;

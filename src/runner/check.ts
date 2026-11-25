@@ -1,4 +1,4 @@
-// 검사 러너 — 확정한 head 커밋을 깨끗한 임시 책상(git worktree)에 꺼내 정책대로 직접 돌리고 영수증 한 장을 남긴다.
+// 검사 러너 - 확정한 head 커밋을 깨끗한 임시 책상(git worktree)에 꺼내 정책대로 직접 돌리고 영수증 한 장을 남긴다.
 // 성공을 종료 코드 0 으로 선언하지 않는다: TAP 요약·최소 실행 수·건너뜀·가려진 실패·낯선 파일·검사 중 HEAD 이동을 함께 본다.
 import { execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
@@ -37,13 +37,13 @@ export type RunOptions = {
    * 실행 장소(ORB-33): 있으면 정책 명령을 이 PC 셸 없이 이 함수가 만든 argv 로 띄운다(예: docker 컨테이너 안 `sh -c <명령>`).
    * 정책은 그대로 base·고정본에서 읽고, TAP 해석·영수증·종료 코드 규칙도 그대로다.
    * after 가 문제를 돌려주면(장소가 책상의 .git 을 바꿨거나 컨테이너를 지웠는지 모름) 남은 명령을 돌리지 않고, 그 책상을 이 PC 의 git 으로 읽지 않는다(실패).
-   * 감싼 실행에서는 연결 폴더(borrow)를 붙이지 않는다 — 장소 안에서 이 PC 폴더에 닿는 길을 만들지 않게.
+   * 감싼 실행에서는 연결 폴더(borrow)를 붙이지 않는다 - 장소 안에서 이 PC 폴더에 닿는 길을 만들지 않게.
    */
   wrap?: (c: { run: string; cwd: string }) => Promise<{ cli: string; args: string[]; after?: () => Promise<string | null> }>;
   /** 시험용: Windows 작업 개체 보조 프로세스 실행 파일(proc.ts runCommand). */
   jobShell?: string;
   /**
-   * 돌리기 전에 부르는 쪽이 묻는 문(ORB-5) — 검사가 실제로 쓸 저장소 이름표(첫 커밋)·head 커밋·tree(이미 읽은 같은 값)를 받아, 문제를 돌려주면 아무것도 하지 않고 거절한다.
+   * 돌리기 전에 부르는 쪽이 묻는 문(ORB-5) - 검사가 실제로 쓸 저장소 이름표(첫 커밋)·head 커밋·tree(이미 읽은 같은 값)를 받아, 문제를 돌려주면 아무것도 하지 않고 거절한다.
    * 따로 읽고 나중에 돌리면 그 사이 가지가 움직여 다른 커밋을 돌릴 수 있어서, 같은 읽기 결과로 묻는다.
    */
   admit?: (head: { repoRoot: string; commit: string; tree: string }) => { code: "EXTERNAL_HEAD"; message: string } | null | Promise<{ code: "EXTERNAL_HEAD"; message: string } | null>;
@@ -61,7 +61,7 @@ export type RunOutcome =
 
 const versionCache = new Map<string, string>();
 
-/** 명령의 첫 낱말에 `--version` 을 물어 도구 버전을 적는다. 못 구하면 "unknown". 이벤트 루프를 막지 않는다(#55 — Windows 셸로 묻는 npm 은 수백 ms). */
+/** 명령의 첫 낱말에 `--version` 을 물어 도구 버전을 적는다. 못 구하면 "unknown". 이벤트 루프를 막지 않는다(#55 - Windows 셸로 묻는 npm 은 수백 ms). */
 async function toolVersion(cmd: string, env: Record<string, string>): Promise<string> {
   const signal = workSignal();
   signal?.throwIfAborted();
@@ -69,7 +69,7 @@ async function toolVersion(cmd: string, env: Record<string, string>): Promise<st
   if (!/^[A-Za-z0-9._-]{1,40}$/.test(token)) return "unknown";
   const hit = versionCache.get(token);
   if (hit !== undefined) return hit;
-  // 임시 책상이 아닌 곳에서 묻는다 — head 가 심은 실행 파일이 걸리지 않게.
+  // 임시 책상이 아닌 곳에서 묻는다 - head 가 심은 실행 파일이 걸리지 않게.
   const out = await new Promise<string | null>((res) => {
     execFile(token, ["--version"], { cwd: tmpdir(), env, signal, shell: process.platform === "win32", encoding: "utf8", timeout: 20_000, windowsHide: true }, (err, stdout) => res(err === null ? stdout : null));
   });
@@ -81,7 +81,7 @@ async function toolVersion(cmd: string, env: Record<string, string>): Promise<st
 
 /**
  * 임시 책상의 낯선 파일: 추가·수정된 것. 연결해 온 폴더는 뺀다.
- * 서브모듈 변경도 본다 — head 의 .gitmodules `ignore = all` 이 검사를 꺼 버리지 못하게 명령줄로 못 박는다.
+ * 서브모듈 변경도 본다 - head 의 .gitmodules `ignore = all` 이 검사를 꺼 버리지 못하게 명령줄로 못 박는다.
  */
 async function strayPaths(wt: string, borrowed: readonly string[]): Promise<string[]> {
   const args = ["status", "--porcelain=v1", "-z", "--untracked-files=all", "--ignore-submodules=none", "--", "."];
@@ -124,7 +124,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
     notes.push("head 가 정책 파일을 바꿨어요. 적용한 정책은 base 의 것이에요(head 의 변경은 무시)");
   }
 
-  // 영수증이 가리킬 변경 기록(정식 관리는 뒤 이슈 — 여기서는 최소 기록).
+  // 영수증이 가리킬 변경 기록(정식 관리는 뒤 이슈 - 여기서는 최소 기록).
   const change = (await changeOf(ctx));
   const changeId = change.id;
 
@@ -135,13 +135,13 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
   const linked: string[] = [];
   let added = false;
   try {
-    // 훅을 끄고 꺼낸다 — 깨끗한 책상을 만드는 데 내 저장소의 훅이 끼지 않게.
+    // 훅을 끄고 꺼낸다 - 깨끗한 책상을 만드는 데 내 저장소의 훅이 끼지 않게.
     const add = tryGitSync(ctx.top, ["worktree", "add", "--detach", "--quiet", wt, ctx.headCommit], { configs: [`core.hooksPath=${noHooks}`] });
     if (add.status !== 0) return { kind: "refused", code: "SETUP_FAILED", message: `임시 책상을 못 만들었어요: ${mask(add.stderr.trim())}` };
     added = true;
     const identityBefore = (await gitAsync(wt, ["rev-parse", "HEAD^{tree}"])).trim() === ctx.headTree;
 
-    // 연결해 온 폴더는 검사 도중 수정될 수 있다(막을 수 없다) — 전후 지문을 비교해 바뀌면 낯선 파일로 기록한다.
+    // 연결해 온 폴더는 검사 도중 수정될 수 있다(막을 수 없다) - 전후 지문을 비교해 바뀌면 낯선 파일로 기록한다.
     const before = new Map<string, Map<string, string>>();
     if (opts.wrap !== undefined && policy.borrow.length > 0) notes.push(`실행 환경 안에서는 연결 폴더를 붙이지 않았어요(${policy.borrow.join(", ")}) - 실행 환경이 이 PC 폴더에 닿지 않게`);
     for (const name of opts.wrap === undefined ? policy.borrow : []) {
@@ -165,7 +165,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
         results.push({ cmd, r, version: await toolVersion(cmd.run, env) });
         continue;
       }
-      // 실행 장소 안에서 돈다 — 이 PC 의 도구 버전은 그 안의 도구가 아니므로 적지 않는다(unknown).
+      // 실행 장소 안에서 돈다 - 이 PC 의 도구 버전은 그 안의 도구가 아니므로 적지 않는다(unknown).
       const w = await opts.wrap({ run: cmd.run, cwd: wt });
       let r: CommandResult;
       let afterProblem: string | null = null;
@@ -179,7 +179,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       }
       if (r.started && r.exitCode === 125) notes.push(`실행 환경 고장일 수 있어요(${w.cli} 종료 코드 125 - 명령이 돌기 전에 실행 환경이 실패): ${cmd.name}`);
       results.push({ cmd, r, version: "unknown" });
-      // 정리(after)는 늘 시도하되, 시간 초과로 끊은 장소 클라이언트가 끝났는지 모르면 정리 결과를 믿지 않는다 —
+      // 정리(after)는 늘 시도하되, 시간 초과로 끊은 장소 클라이언트가 끝났는지 모르면 정리 결과를 믿지 않는다 -
       // 살아 있는 클라이언트가 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있다(#59 r3).
       placeProblem = afterProblem ?? (r.timedOut && r.note !== undefined ? `${r.note} - 실행 환경 클라이언트(docker 등)가 살아 있으면 정리 뒤에 늦게 만든 것(컨테이너 등)이 남을 수 있어요` : null);
       if (placeProblem !== null) {
@@ -193,7 +193,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
     const stray: string[] = [];
     let identityVerified = identityBefore;
     if (placeProblem !== null) {
-      // 장소가 책상의 .git 을 바꿨을 수 있다 — 이 PC 의 git 으로 읽으면 장소가 심은 설정을 이 PC 에서 실행하게 된다.
+      // 장소가 책상의 .git 을 바꿨을 수 있다 - 이 PC 의 git 으로 읽으면 장소가 심은 설정을 이 PC 에서 실행하게 된다.
       identityVerified = false;
       stray.push(`(실행 환경 문제로 책상을 읽지 않음: ${placeProblem})`);
     } else {
@@ -221,7 +221,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
     const strayMasked = stray.map(mask);
 
     const tapRun = results.find((x) => x.cmd.report === "tap");
-    // 요약 해석은 원본 출력으로 한다 — 가림이 숫자(`# tests 3600`)를 바꿔 정상 검사를 거짓 미검증으로 만들지 않게. 저장·해시는 가린 텍스트(원본에서 파생한 문장 `tap.reason` 도 저장 전에 가린다).
+    // 요약 해석은 원본 출력으로 한다 - 가림이 숫자(`# tests 3600`)를 바꿔 정상 검사를 거짓 미검증으로 만들지 않게. 저장·해시는 가린 텍스트(원본에서 파생한 문장 `tap.reason` 도 저장 전에 가린다).
     const tapText = tapRun === undefined ? "" : mask(tapRun.r.truncated ? maskTruncatedOutput(tapRun.r.stdout, secrets) : tapRun.r.stdout);
     const tap =
       tapRun === undefined || !tapRun.r.started
@@ -244,7 +244,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       counts.run - counts.skipped < policy.minRun ||
       counts.skipped > policy.maxSkipped;
 
-    // 기본값은 "failed" — 모든 증거가 명시적으로 갖춰졌을 때만 "passed" 가 된다.
+    // 기본값은 "failed" - 모든 증거가 명시적으로 갖춰졌을 때만 "passed" 가 된다.
     let result: CheckReceipt["result"] = "failed";
     if (executed.length === 0) result = "not-run";
     else if (!failedEvidence && insufficient) result = "unknown";
@@ -297,7 +297,7 @@ export async function runCheck(opts: RunOptions): Promise<RunOutcome> {
       );
     }
 
-    // 영수증은 마지막에 확정한다 — 로그를 못 쓰면 통과 영수증이 남지 않게.
+    // 영수증은 마지막에 확정한다 - 로그를 못 쓰면 통과 영수증이 남지 않게.
     saveChange(ctx.store, change);
     const logPath = saveLog(ctx.store, id, mask(`${logLines.join("\n")}\n`));
     const receiptPath = saveReceipt(ctx.store, receipt);

@@ -1,4 +1,4 @@
-// ORB-248 — 화면 배치: 긴 글이 칸·카드 밖으로 넘치지 않고, 머리 버튼 자리에 경고가 끼지 않고, 좁은 폭에서 칩·탭이 엇갈리지 않는다.
+// ORB-248 - 화면 배치: 긴 글이 칸·카드 밖으로 넘치지 않고, 머리 버튼 자리에 경고가 끼지 않고, 좁은 폭에서 칩·탭이 엇갈리지 않는다.
 // 화면 시험은 React 를 띄우지 않고 소스 글자를 읽는다(ui/CLAUDE.md). 긴 AI 지적은 서버가 원문 상한까지 보내는지 진짜 카드·게이트로 잰다.
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -16,7 +16,7 @@ after(cleanupAll);
 after(cleanup);
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
-/** 띄어쓰기 없는 긴 글(주소 등) — UAT43 에서 308자로 배포 카드가 2729px 까지 늘어났다. */
+/** 띄어쓰기 없는 긴 글(주소 등) - UAT43 에서 308자로 배포 카드가 2729px 까지 늘어났다. */
 const LONG_WORD = `https://example.invalid/${"a".repeat(300)}`;
 /** 240자를 훌쩍 넘는 AI 지적(낱말 사이 띄어쓰기 있음). 끝 표식이 잘리지 않고 오는지 본다. */
 const LONG_FINDING = `${"이 함수는 입력을 검사하지 않고 그대로 씁니다. ".repeat(30)}끝표식`;
@@ -66,7 +66,7 @@ test("ORB-248 탭 줄: 홈과 실행 환경은 좁은 폭에서 줄을 바꾼다
 test("ORB-248 커밋 칩: 이름표와 값이 한 덩어리(Labeled, 줄바꿈 안 됨) - 변경 화면 카드 머리·머지 게이트", () => {
   const c = ui("components/common.tsx");
   assert.match(c, /export function Labeled\([\s\S]{0,200}whitespace-nowrap/);
-  // 긴 가지 이름표('feature/…/validation 끝')는 줄지도 못하면 카드 밖으로 넘친다(Codex r1) — 이름표는 말줄임
+  // 긴 가지 이름표('feature/…/validation 끝')는 줄지도 못하면 카드 밖으로 넘친다(Codex r1) - 이름표는 말줄임
   const labeled = c.slice(c.indexOf("export function Labeled("), c.indexOf("export const WRAP_TABS"));
   assert.match(labeled, /<span className="min-w-0 truncate" title=\{typeof label === "string" \? label : undefined\}>\{label\}<\/span>/);
   assert.equal(/shrink-0">\{label\}/.test(labeled), false);
@@ -86,9 +86,9 @@ test("ORB-248 커밋 칩: 이름표와 값이 한 덩어리(Labeled, 줄바꿈 �
 test("ORB-248 배포 줄: queue·build 는 글자 중간에서 끊기지 않는다(덩어리마다 줄바꿈 금지, 긴 id 만 아무 데서나)", () => {
   const d = ui("components/deploy.tsx");
   // ORB-296 G-31: 'queue 3 · build 3' → '대기열 #3 · 빌드 #3'
-  // ORB-316: 번호만 고정폭 span — 덩어리 줄바꿈 금지(whitespace-nowrap)는 그대로
+  // ORB-316: 번호만 고정폭 span - 덩어리 줄바꿈 금지(whitespace-nowrap)는 그대로
   assert.match(d, /<span className="whitespace-nowrap">· 빌드 \{d\.buildNumber==null\?"미확인":<span className="font-mono">#\{d\.buildNumber\}<\/span>\}<\/span>/);
-  // ORB-317: 배포 기록 id 는 본문에서 빼고(풍선) 대기열이 줄 맨 앞 — 앞 '· ' 없이도 덩어리째 줄바꿈 금지
+  // ORB-317: 배포 기록 id 는 본문에서 빼고(풍선) 대기열이 줄 맨 앞 - 앞 '· ' 없이도 덩어리째 줄바꿈 금지
   assert.match(d, /<span className="whitespace-nowrap">대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}<\/span>/);
   assert.equal(/<p className="break-all font-mono text-xs">\{d\.id\} · queue/.test(d), false);
 });

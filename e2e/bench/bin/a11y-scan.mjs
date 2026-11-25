@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 접근성 훑기 — node bin/a11y-scan.mjs <홈> <결과 이름> [촬영 회차 이름]
+// 접근성 훑기 - node bin/a11y-scan.mjs <홈> <결과 이름> [촬영 회차 이름]
 // 화면마다(1280 라이트) 이름 없는 입력 칸·이름 없는 단추·24px 미만 누를 곳·제목 구조·키보드 초점 표시를 센다. 결과: runs/a11y/<결과 이름>.json
 // 주소로 직접 간다(감사용). 상세 화면 길은 앞선 촬영(sweep)이 남긴 scan.json 의 route 에서 가져온다(있으면).
 import { browserDomSource } from "./dom-rules.mjs";

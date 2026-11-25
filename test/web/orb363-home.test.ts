@@ -302,13 +302,13 @@ test("ORB-363 H4 역할 설명 줄은 고른 값에 따라 바뀌고, 고르는 
   assert.notEqual(setup.ROLE_DOES.lead, setup.ROLE_DOES.builder);
   const c = src("components/create-dialogs.tsx");
   assert.match(c, /\{ name: "role", label: "역할", type: "select", options: Object\.entries\(ROLE\)\.map\(\(\[k, name\]\): \[string, string\] => \[k, ROLE_USE\[k\] \? `\$\{name\} - \$\{ROLE_USE\[k\]\}` : name\]\), value: role, pick: \(v\) => <RoleHelp role=\{v\} \/>, wide: true \}/);
-  const help = c.slice(c.indexOf("function RoleHelp"), c.indexOf("/** 에이전트 만들기 — 설명해서"));
+  const help = c.slice(c.indexOf("function RoleHelp"), c.indexOf("/** 에이전트 만들기 - 설명해서"));
   assert.match(help, /const does = ROLE_DOES\[role\];/);
   assert.match(help, /\{role !== "lead" && <> \{START_MODE\.notLead\}<\/>\}/, "담당이 아니면 두 선택이 언제 효과가 있는지");
   // 역할 원값 표지의 툴팁은 '원인 코드'가 아니라 역할 원값(리뷰 H-6)
   assert.match(help, /<CodeHint code=\{role\} title="역할 원값" \/>/);
   assert.doesNotMatch(c, /`\$\{label\} \(\$\{value\}\)`/, "고르는 글에 영어 원값이 남았다");
-  // 역할 문장에 서버가 하지 않는 일을 지어내지 않는다 — reviewer·qa 는 서버가 따로 다루지 않는다고 말한다
+  // 역할 문장에 서버가 하지 않는 일을 지어내지 않는다 - reviewer·qa 는 서버가 따로 다루지 않는다고 말한다
   assert.match(setup.ROLE_DOES.reviewer!, /따로 바꾸는 동작은 없어요/);
   assert.match(setup.ROLE_DOES.qa!, /따로 바꾸는 동작은 없어요/);
   // 일을 시작하는 방식: 기본 꺼짐 · 둘째는 승인을 건너뛴다는 것을 글이 말한다
@@ -349,7 +349,7 @@ test("ORB-363 H4 꼭 채워야 하는 칸은 '필수' · 칸 이름은 위 · �
   const ab = src("components/agent-builder.tsx");
   assert.match(ab, /<Field label="대화할 모델" htmlFor="builder-brain" required /);
   assert.match(ab, /<Field label="어떤 에이전트가 필요한가요\?" htmlFor="builder-text" required /);
-  // 고르는 줄에는 모델 이름만 — 종류·로그인·모델 글은 칸 아래 도움말(잘리던 것)
+  // 고르는 줄에는 모델 이름만 - 종류·로그인·모델 글은 칸 아래 도움말(잘리던 것)
   assert.match(ab, /<NativeSelectOption key=\{b\.name\} value=\{b\.name\}>\n\s*\{b\.name\}\n\s*<\/NativeSelectOption>/);
   // 초안 카드의 칸 이름은 양식과 같은 말
   assert.match(ab, /const DRAFT_LABEL: Readonly<Record<string, string>> = \{ name: "이름", title: "직함", role: "역할", instructions: "지침" \};/);

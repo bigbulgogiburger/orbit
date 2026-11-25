@@ -1,6 +1,6 @@
 // 연결(junction·심볼릭 링크)과 연결해 온 폴더 다루기.
-// 임시 책상을 지우기 전에 모든 연결을 끊는다 — git 이나 재귀 삭제가 연결을 따라가 내 원본 폴더를 지우지 않게.
-// 둘 다 폴더 전체를 훑는다(연결해 온 node_modules 는 수만 개) — 데몬이 멈추지 않게 비동기로 훑는다(#55).
+// 임시 책상을 지우기 전에 모든 연결을 끊는다 - git 이나 재귀 삭제가 연결을 따라가 내 원본 폴더를 지우지 않게.
+// 둘 다 폴더 전체를 훑는다(연결해 온 node_modules 는 수만 개) - 데몬이 멈추지 않게 비동기로 훑는다(#55).
 import { lstat, readdir, realpath, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
 
@@ -60,7 +60,7 @@ export async function snapshotDir(root: string, skipTop: readonly string[] = TOO
       snap.set(rel === "" ? "." : rel, "unreadable");
       return;
     }
-    // 한 폴더의 항목 정보는 한꺼번에 묻는다(하나씩 기다리면 수만 개에서 몇 배 느리다) — 지문은 이름으로 찾으므로 순서와 무관하다.
+    // 한 폴더의 항목 정보는 한꺼번에 묻는다(하나씩 기다리면 수만 개에서 몇 배 느리다) - 지문은 이름으로 찾으므로 순서와 무관하다.
     const kept = names.filter((name) => !(rel === "" && skipTop.includes(name)));
     const stats = await Promise.all(kept.map((name) => lstat(join(dir, name)).catch(() => null)));
     for (const [i, name] of kept.entries()) {

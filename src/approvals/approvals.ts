@@ -1,7 +1,7 @@
-// 승인 카드(git 밖 결정) — 예산 올리기·스킬 켜기·착수 승인·무인 로컬 실행 허용·SLA 예외·공수 확정 같은 결정.
+// 승인 카드(git 밖 결정) - 예산 올리기·스킬 켜기·착수 승인·무인 로컬 실행 허용·SLA 예외·공수 확정 같은 결정.
 // git 결정 카드(src/runner/decisions.ts, 계약 v0)는 그대로 두고, 같은 규칙을 따로 지킨다:
 //   발급 화면 해시(viewHash)에 답이 묶인다 · 접수 ≠ 적용 · 적용 직전에 그 종류의 조건을 다시 확인한다 · 만료가 있다 · 효력은 적용된 답만.
-// cardId 는 sha256(kind:subjectKey) 앞 12자 — 같은 대상에 같은 종류의 열린 카드는 하나다(화면이 바뀌면 옛 버전은 superseded).
+// cardId 는 sha256(kind:subjectKey) 앞 12자 - 같은 대상에 같은 종류의 열린 카드는 하나다(화면이 바뀌면 옛 버전은 superseded).
 import { createHash } from "node:crypto";
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
@@ -47,12 +47,12 @@ export type Approval = {
 export type ApprovalKind = {
   label: string;
   /**
-   * 답할 수 있는 사람. "approve"(기본) = 그 프로젝트의 owner·approver. "manage" = 그 프로젝트 owner(프로젝트가 없으면 전체 owner) —
+   * 답할 수 있는 사람. "approve"(기본) = 그 프로젝트의 owner·approver. "manage" = 그 프로젝트 owner(프로젝트가 없으면 전체 owner) -
    * 설정을 바꾸거나 자동 실행을 켜는 카드(무인 로컬 실행·예산 한도)는 카드로 설정 API 의 권한을 우회하지 못하게 manage 로 둔다.
    * 접수할 때와 적용할 때 둘 다 본다(그 사이 역할이 바뀌면 낡음).
    */
   answerBy?: "approve" | "manage";
-  /** 이 사람이 이 답을 할 수 없는 이유(없으면 null) — 예: 자기 공수뿐인 카드의 승인. 접수할 때와 적용할 때 둘 다 본다. */
+  /** 이 사람이 이 답을 할 수 없는 이유(없으면 null) - 예: 자기 공수뿐인 카드의 승인. 접수할 때와 적용할 때 둘 다 본다. */
   answerBlock?: (app: App, a: Approval, personId: string, answer: string) => string | null;
   /** 적용 직전에 부른다. 문자열을 돌려주면 그 이유로 만료시키고 적용하지 않는다. */
   staleReason?: (app: App, a: Approval) => string | null;
@@ -61,12 +61,12 @@ export type ApprovalKind = {
   /** 답에 따른 효과. 효과가 없으면 null 을 돌려준다. 던지면 적용하지 않고 답은 접수 상태로 남는다. */
   apply: (app: App, a: Approval, actor: string) => string | null;
   /**
-   * 승인이 아닌 답(거절·보류 …)을 적용할 때 부른다(ORB-263) — 효과는 내지 않고 그 답으로 닫을 것만 닫는다(예: 거절된 스킬 제안).
+   * 승인이 아닌 답(거절·보류 …)을 적용할 때 부른다(ORB-263) - 효과는 내지 않고 그 답으로 닫을 것만 닫는다(예: 거절된 스킬 제안).
    * 승인 효력은 여전히 apply 뿐이다. 던지면 적용하지 않고 답은 접수 상태로 남는다.
    */
   applyDecline?: (app: App, a: Approval, actor: string) => string | null;
   /**
-   * 적용된 승인의 효과가 아직 살아 있는가 — 카드 밖에서 효과가 풀릴 수 있는 종류만 둔다(예: 스킬은 끄기·새 판으로 은퇴).
+   * 적용된 승인의 효과가 아직 살아 있는가 - 카드 밖에서 효과가 풀릴 수 있는 종류만 둔다(예: 스킬은 끄기·새 판으로 은퇴).
    * 결정 기억이 두뇌 맥락에 들어가기 직전에 부른다(D-020: 효력 없는 결정은 다음 작업에 쓰지 않는다). 없으면 살아 있다고 본다.
    */
   effectLive?: (app: App, a: Approval) => boolean;
@@ -90,7 +90,7 @@ export function approvalMemoryText(a: Approval, fallback = a.body): string {
   return k?.memoryText === undefined ? fallback : k.memoryText(a);
 }
 
-/** 적용된 승인의 효과가 아직 살아 있나 — 종류가 판정을 두지 않았으면 true, 판정이 던지면 false(모르면 살아 있다고 치지 않는다). */
+/** 적용된 승인의 효과가 아직 살아 있나 - 종류가 판정을 두지 않았으면 true, 판정이 던지면 false(모르면 살아 있다고 치지 않는다). */
 export function approvalEffectLive(app: App, a: Approval): boolean {
   const k = KINDS.get(a.kind);
   if (k?.effectLive === undefined) return true;
@@ -146,7 +146,7 @@ const toApproval = (r: Record<string, unknown>): Approval => ({
 
 export const cardIdFor = (kind: string, subjectKey: string): string => `apr-${createHash("sha256").update(`${kind}:${subjectKey}`).digest("hex").slice(0, 12)}`;
 
-/** 사람이 보는 화면과 효과 입력(payload)의 지문 — 제목·본문·선택지·추천·대상·payload. 이 해시를 본 사람만 답할 수 있고, payload 가 바뀌면 다른 카드다. */
+/** 사람이 보는 화면과 효과 입력(payload)의 지문 - 제목·본문·선택지·추천·대상·payload. 이 해시를 본 사람만 답할 수 있고, payload 가 바뀌면 다른 카드다. */
 export function approvalViewHash(v: { kind: string; subjectKey: string; projectId: string | null; title: string; body: string; options: ApprovalOption[]; recommend: string | null; payload: Record<string, unknown> }): string {
   return `sha256:${createHash("sha256").update(JSON.stringify([v.kind, v.subjectKey, v.projectId, v.title, v.body, v.options, v.recommend, v.payload])).digest("hex")}`;
 }
@@ -167,10 +167,10 @@ export type IssueInput = {
   options?: readonly ApprovalOption[];
   recommend?: string | null;
   payload?: Record<string, unknown>;
-  /** 카드 기한(초). 생략하면 7일, 최대 90일 — 기한 없는 카드는 없다. */
+  /** 카드 기한(초). 생략하면 7일, 최대 90일 - 기한 없는 카드는 없다. */
   ttlSec?: number;
   createdBy: string;
-  /** 새 카드 알림(approval.new)을 내지 않는다 — 부르는 쪽이 같은 카드를 가리키는 알림을 따로 낼 때만. */
+  /** 새 카드 알림(approval.new)을 내지 않는다 - 부르는 쪽이 같은 카드를 가리키는 알림을 따로 낼 때만. */
   quiet?: boolean;
 };
 
@@ -179,7 +179,7 @@ export const MAX_TTL_SEC = 90 * 24 * 3600;
 
 /**
  * 카드를 낸다. 같은 화면의 열린 카드가 있으면 그대로 돌려준다. 화면이 다르면 옛 버전을 superseded 로 닫고 새 버전을 낸다
- * (옛 화면을 본 답은 받지 않는다). 이미 답이 접수된 카드는 화면이 바뀌어도 바꾸지 않는다 — 적용 때 다시 확인한다.
+ * (옛 화면을 본 답은 받지 않는다). 이미 답이 접수된 카드는 화면이 바뀌어도 바꾸지 않는다 - 적용 때 다시 확인한다.
  */
 export function issueApproval(app: App, i: IssueInput): Approval {
   ensureApprovals(app);
@@ -214,7 +214,7 @@ export function issueApproval(app: App, i: IssueInput): Approval {
     );
     audit(app, i.createdBy, "approval.issue", id, { kind: i.kind, cardId, version });
     app.bus.emit("approval", { id, projectId: i.projectId ?? undefined });
-    // 새 카드(새 버전 포함)는 알림 하나로 사람에게 간다 — 알림 창구가 메신저로 보내고 보류 버튼을 붙인다. 카드 줄과 같은 덩어리라 되돌려지면 알림도 없다.
+    // 새 카드(새 버전 포함)는 알림 하나로 사람에게 간다 - 알림 창구가 메신저로 보내고 보류 버튼을 붙인다. 카드 줄과 같은 덩어리라 되돌려지면 알림도 없다.
     // 본문은 웹에서만 보인다(카드 본문에는 저장소 자료가 섞일 수 있어 메신저로 내보내지 않는다).
     if (i.quiet !== true) {
       notify(app, {
@@ -289,14 +289,14 @@ export function sweepExpired(app: App): number {
 }
 
 /**
- * seenViewHash: 사람이 본 화면의 해시 — 웹·터미널(신원 확인됨) 답은 발급 화면과 같아야 한다.
- * 신원 미확인 경로(메신저)는 "보류"만 받고 본 화면 증거를 요구하지 않는다(null) — 대상은 카드 id(=그 버전)로만 묶는다.
+ * seenViewHash: 사람이 본 화면의 해시 - 웹·터미널(신원 확인됨) 답은 발급 화면과 같아야 한다.
+ * 신원 미확인 경로(메신저)는 "보류"만 받고 본 화면 증거를 요구하지 않는다(null) - 대상은 카드 id(=그 버전)로만 묶는다.
  */
 export type ReceiveInput = { id: string; answer: string; personId: string; seenViewHash: string | null; channel: Channel; identityVerified: boolean };
 
 /**
  * 답을 접수한다(효력 없음). 조건: 열린 카드 · 기한 안 · 사람이 본 화면 = 발급 화면 · 선택지 안의 답 · 이 사람이 이 프로젝트의 결정을 할 수 있음.
- * 신원이 확인되지 않은 경로(메신저 등)는 "보류"만 받는다 — 승인·거절은 화면 해시가 있는 웹·CLI 에서.
+ * 신원이 확인되지 않은 경로(메신저 등)는 "보류"만 받는다 - 승인·거절은 화면 해시가 있는 웹·CLI 에서.
  */
 export function receiveApproval(app: App, i: ReceiveInput): Approval {
   ensureApprovals(app);
@@ -336,7 +336,7 @@ export function applyApproval(app: App, id: string, actor: string): Approval {
     const a = getApproval(app, id);
     if (a.status === "applied") return { a, stale: null };
     if (a.status !== "answered") throw new OrbitError("CONFLICT", a.status === "open" ? "아직 답이 접수되지 않았어요" : `적용할 수 없는 상태예요(${a.status})${a.expiredReason === null ? "" : `: ${a.expiredReason}`}`);
-    // 잠금을 얻은 뒤 기한을 다시 본다 — 덩어리 밖 sweepExpired 와 잠금 사이에 기한이 지났을 수 있다.
+    // 잠금을 얻은 뒤 기한을 다시 본다 - 덩어리 밖 sweepExpired 와 잠금 사이에 기한이 지났을 수 있다.
     if (approvalDeadlinePassed(a.expiresAt, app.now().toISOString())) {
       run(app.db, "UPDATE approvals SET status = 'expired', expired_reason = 'deadline' WHERE id = ? AND status = 'answered'", a.id);
       audit(app, actor, "approval.expire", a.id, { reason: "deadline" });
@@ -381,12 +381,12 @@ function mayManage(app: App, kind: ApprovalKind | undefined, personId: string, p
   return projectId === null ? getPerson(app, personId).role === "owner" : canManageProject(app, personId, projectId);
 }
 
-/** 이 종류의 카드에 누가 답하나 — 화면이 "답할 수 있는 사람"을 카드에 보이는 데 쓴다(ORB-244). 모르는 종류는 approve(결정 권한). */
+/** 이 종류의 카드에 누가 답하나 - 화면이 "답할 수 있는 사람"을 카드에 보이는 데 쓴다(ORB-244). 모르는 종류는 approve(결정 권한). */
 export function answerByOf(kind: string): "approve" | "manage" {
   return KINDS.get(kind)?.answerBy === "manage" ? "manage" : "approve";
 }
 
-/** 이 사람이 이 카드에 답할 수 있는가 — 화면 버튼을 살릴지 정하는 값일 뿐이고, 권한은 receiveApproval 이 다시 본다. 선택지가 모두 막혀 있으면 거짓. */
+/** 이 사람이 이 카드에 답할 수 있는가 - 화면 버튼을 살릴지 정하는 값일 뿐이고, 권한은 receiveApproval 이 다시 본다. 선택지가 모두 막혀 있으면 거짓. */
 export function canAnswerApproval(app: App, personId: string, a: Approval): boolean {
   if (getPerson(app, personId).role === "viewer") return false;
   const kind = KINDS.get(a.kind);
@@ -394,7 +394,7 @@ export function canAnswerApproval(app: App, personId: string, a: Approval): bool
   return kind?.answerBlock === undefined || a.options.some((o) => kind.answerBlock?.(app, a, personId, o.answer) === null);
 }
 
-/** 이 사람에게 막힌 선택지와 이유 — 자기 공수 승인처럼 선택지마다 다를 때 화면이 그 버튼만 막게 한다. 권한은 receiveApproval 이 다시 본다. */
+/** 이 사람에게 막힌 선택지와 이유 - 자기 공수 승인처럼 선택지마다 다를 때 화면이 그 버튼만 막게 한다. 권한은 receiveApproval 이 다시 본다. */
 export function blockedAnswers(app: App, personId: string, a: Approval): Record<string, string> {
   const block = KINDS.get(a.kind)?.answerBlock;
   const out: Record<string, string> = {};

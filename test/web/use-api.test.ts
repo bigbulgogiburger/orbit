@@ -1,6 +1,6 @@
 // 실제 훅을 작은 React 대역으로 실행한다. 요청 완료 순서는 시험이 직접 정하고 React·DOM 의존성은 추가하지 않는다.
 // ORB-369: 같은 주소의 읽기는 화면 전체에서 나눠 쓰고(요청 1개), 끝나지 않은 요청 위에 새 요청을 쌓지 않는다(진행 중 1 + 다음 1).
-// 그래서 "뒤 요청이 앞 요청보다 먼저 끝나는" 순서는 이제 생기지 않는다 — 옛 시험의 그 순서는 "앞 응답 → 뒤 응답" 순서로 바꿔
+// 그래서 "뒤 요청이 앞 요청보다 먼저 끝나는" 순서는 이제 생기지 않는다 - 옛 시험의 그 순서는 "앞 응답 → 뒤 응답" 순서로 바꿔
 // 같은 뜻(신호 뒤 요청의 응답으로 끝남 · 옛 응답이 새 응답을 덮지 않음)을 본다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -197,7 +197,7 @@ test("path 변경은 데이터를 비우고, 같은 path 로 돌아와도 옛 �
   h.of("/card")[1]!.resolve("old A"); h.of("/other")[0]!.reject(new Error("old other error")); await settle();
   assert.equal(h.render().data, undefined);
   assert.equal(h.render().error, null);
-  // 돌아온 세대는 신호 2 뒤에 시작한 한 번 더(돌아온 뒤 시작)의 응답을 받는다 — 새 요청을 또 쌓지 않는다
+  // 돌아온 세대는 신호 2 뒤에 시작한 한 번 더(돌아온 뒤 시작)의 응답을 받는다 - 새 요청을 또 쌓지 않는다
   assert.equal(h.of("/card").length, 3);
   h.of("/card")[2]!.resolve("current A"); await settle();
   assert.equal(h.render().data, "current A");

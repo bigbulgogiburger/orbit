@@ -1,4 +1,4 @@
-// ORB-316 — 공통 틀(#295·#305) 덜 맞은 자리(UAT45 Z-21·H-21·G-31·K-50·E-09·C-11·C-15·G-05·I-03·J-31). 고친 것을 되돌리면 이 단언들이 실패한다.
+// ORB-316 - 공통 틀(#295·#305) 덜 맞은 자리(UAT45 Z-21·H-21·G-31·K-50·E-09·C-11·C-15·G-05·I-03·J-31). 고친 것을 되돌리면 이 단언들이 실패한다.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
@@ -6,7 +6,7 @@ import { BUDGET_DUP_WHY, DRAFT_CLOSED_WHY, JOB_FIX_WHY, JOB_PATH_WHY, draftButto
 import { actionResultIsSentence } from "../../ui/src/lib/labels.ts";
 
 const ui = (p: string): string => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8").replaceAll("\r\n", "\n");
-/** FormActions 를 여는 줄부터 닫는 줄까지 — 그 안에 버튼과 이유 줄이 같이 있어야 이유가 버튼 줄 아래 오른쪽에 온다. */
+/** FormActions 를 여는 줄부터 닫는 줄까지 - 그 안에 버튼과 이유 줄이 같이 있어야 이유가 버튼 줄 아래 오른쪽에 온다. */
 const formActionsAround = (src: string, needle: string): string => {
   const at = src.indexOf(needle);
   assert.ok(at >= 0, `찾지 못함: ${needle}`);
@@ -21,7 +21,7 @@ test("ORB-316 1·3 배포 기록 줄: 고정폭은 id·번호에만, 한국어 �
   const d = ui("components/deploy.tsx");
   const row = d.slice(d.indexOf("<p className=\"flex flex-wrap gap-x-2"), d.indexOf("{appVerificationText(d.appVerification,d.status)"));
   assert.doesNotMatch(row, /<p className="[^"]*font-mono/, "줄 전체에 고정폭을 걸었다 - '대기열'·'빌드'까지 ui-monospace");
-  // 묶음 B5: 기록 id 는 ORB-317(UAT45 재확인 12)이 본문에서 빼 풍선으로 옮겼다 — 본문에는 번호만 고정폭
+  // 묶음 B5: 기록 id 는 ORB-317(UAT45 재확인 12)이 본문에서 빼 풍선으로 옮겼다 - 본문에는 번호만 고정폭
   assert.match(row, /<p className="flex flex-wrap gap-x-2 text-xs" title=\{"배포 기록 "\+d\.id\}>/);
   assert.match(row, />대기열 \{d\.queueId==null\?"미확인":<span className="font-mono">#\{d\.queueId\}<\/span>\}/);
   assert.match(row, /· 빌드 \{d\.buildNumber==null\?"미확인":<span className="font-mono">#\{d\.buildNumber\}<\/span>\}/);
@@ -48,7 +48,7 @@ test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대
 });
 
 test("ORB-316 8 배포 대상 추가: job 안내는 칸 아래 한 번, 버튼 아래 이유 줄은 FormActions 로 오른쪽", () => {
-  // 순수: job 이 틀리면 버튼 이유는 칸을 가리키는 짧은 말 — 같은 안내 전문이 두 번 나오지 않는다
+  // 순수: job 이 틀리면 버튼 이유는 칸을 가리키는 짧은 말 - 같은 안내 전문이 두 번 나오지 않는다
   const job = jobPathWhy("../x");
   assert.equal(job, JOB_PATH_WHY);
   const save = firstWhy(null, job === null ? null : JOB_FIX_WHY);
@@ -66,11 +66,11 @@ test("ORB-316 2 모니터링 행동 결과: 안내 문장은 비례 글꼴(진�
   assert.equal(actionResultIsSentence("실행했지만 실패했어요(종료 코드 4) - 서버: 권한이 모자라 보여요."), true);
   assert.equal(actionResultIsSentence("  결과 모름 - 연결이 끊겼어요"), true);
   assert.equal(actionResultIsSentence("Active: active (running)\nMain PID: 1234"), false, "서버 출력 원문은 고정폭으로 남는다");
-  // 재확인 3: ORB-250 전 옛 기록('실행 결과 모름 — …')도 안내 문장이다
+  // 재확인 3: ORB-250 전 옛 기록('실행 결과 모름 - …')도 안내 문장이다
   assert.equal(actionResultIsSentence("실행 결과 모름 - 자동으로 다시 실행하지 않아요"), true, "옛 '실행 결과 모름' 글이 고정폭 pre 로 남는다");
   const o = ui("pages/observe.tsx");
-  // ORB-314(실행 안 함·실패·모름은 문장)과 합침 — 성공이어도 안내 문장이면 비례(NOTE_CLASS), 성공한 서버 출력 원문만 pre
-  // ORB-329 8: 문장 본문은 actionResultBody(표지가 말한 머리 떼기)를 지난다 — 비례 글꼴 NOTE_CLASS 는 그대로
+  // ORB-314(실행 안 함·실패·모름은 문장)과 합침 - 성공이어도 안내 문장이면 비례(NOTE_CLASS), 성공한 서버 출력 원문만 pre
+  // ORB-329 8: 문장 본문은 actionResultBody(표지가 말한 머리 떼기)를 지난다 - 비례 글꼴 NOTE_CLASS 는 그대로
   assert.match(o, /e\.status === "succeeded" && !actionResultIsSentence\(e\.result\)\n\s*\? <pre className="whitespace-pre-wrap break-all text-xs">\{e\.result\}<\/pre>\n[^\n]*\n\s*: actionResultBody\(e\.status, e\.result\) !== "" && \(\s*<p className=\{NOTE_CLASS\} data-testid="action-result-note">\s*\{actionResultBody\(e\.status, e\.result\)\}\s*<\/p>\s*\)\}/);
   assert.doesNotMatch(/const NOTE_CLASS = "([^"]*)"/.exec(o)![1]!, /font-mono/);
   const a = ui("pages/approvals.tsx");
@@ -122,7 +122,7 @@ test("ORB-316 10 실행 환경 「바꾸기」: 지금 실행 환경과 같아 �
   assert.match(e, /export const EXEC_SAME_WHY = "지금 실행 환경과 같아요 - 다른 실행 환경을 고르면 바꿀 수 있어요";/);
   assert.match(e, /projects\.length > 0 && <p[^>]*>\{locations\.length < 2 \? "고를 다른 실행 환경이 없어요 - 먼저 실행 환경을 만들어 주세요" : EXEC_SAME_WHY\}/);
   assert.doesNotMatch(e, /title=\{pick === p\.execLocation \?/, "이유가 마우스 올림(title)에만 있다");
-  // ORB-318 S124 로 viewer 이유가 앞에 붙었다 — 같은 disabledReason 이 FormActions 안에 있는지 본다
+  // ORB-318 S124 로 viewer 이유가 앞에 붙었다 - 같은 disabledReason 이 FormActions 안에 있는지 본다
   formActionsAround(e, "disabledReason={manageWhy !== null ? (quiet ? null : manageWhy) : target === undefined");
 });
 
@@ -181,7 +181,7 @@ test("ORB-316 persons 1(Major I-15) viewer 비상 정지 칸: 꺼진 이유 줄�
   assert.ok(panel.length > 0, "비상 정지 칸을 찾지 못했다");
   assert.match(panel, /<\/div>\n[^\n]*\n\s*<FormActions className="shrink-0 sm:max-w-64">\n\s*<ActionButton\n\s*onAct=\{\(r: string\) => post\("\/api\/heartbeat\/estop"/, "「모두 멈춤」이 칸의 바로 아래 자식 - 이유 줄(p)이 가로 칸의 셋째 칸으로 붙는다");
   assert.match(h, /<OctagonPause \/> 모두 멈춤\n\s*<\/ActionButton>\n\s*<\/FormActions>/);
-  // ActionButton 은 버튼 뒤에 이유 줄(p)을 형제로 그린다 — 그래서 묶음이 필요하다(이 전제가 바뀌면 이 시험도 다시 본다)
+  // ActionButton 은 버튼 뒤에 이유 줄(p)을 형제로 그린다 - 그래서 묶음이 필요하다(이 전제가 바뀌면 이 시험도 다시 본다)
   assert.match(ui("components/common.tsx"), /export function FormActions[^]*?\[&>p\]:basis-full/);
 });
 

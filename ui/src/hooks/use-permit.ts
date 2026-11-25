@@ -15,7 +15,7 @@ export function usePermit() {
     /** 메뉴·빈 화면의 만들기를 못 하는 이유(할 수 있으면 null). */
     whyCreate: (what: CreateWhat) => whyNotCreate(what, person, dir.myRoles, ids),
     projectsFor: (action: "decide" | "manage") => allowedProjects(action, person, dir.myRoles, ids),
-    /** 모두 멈춤 맥락(ORB-324) — 지금 멈춤인지(모르면 undefined)·풀 수 있는 사람(전체 owner)인지. 지난 멈춤·풀 수 없는 사람에게 '풀기' 길을 숨긴다. */
+    /** 모두 멈춤 맥락(ORB-324) - 지금 멈춤인지(모르면 undefined)·풀 수 있는 사람(전체 owner)인지. 지난 멈춤·풀 수 없는 사람에게 '풀기' 길을 숨긴다. */
     estop: { now: dir.attention?.summary.estop, canLift: whyNot("owner", person, dir.myRoles) === null },
   };
 }

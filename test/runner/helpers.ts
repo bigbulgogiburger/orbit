@@ -1,4 +1,4 @@
-// 러너 테스트 도우미 — 임시 git 저장소·가짜 TAP 출력·정책 파일을 만든다. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
+// 러너 테스트 도우미 - 임시 git 저장소·가짜 TAP 출력·정책 파일을 만든다. (*.test.ts 가 아니라서 테스트로 돌지 않는다)
 import { spawnSync } from "node:child_process";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -33,8 +33,8 @@ export function write(dir: string, files: Record<string, string>): void {
 }
 
 /**
- * 시험 저장소를 만들 때 git 이 새 개체 파일을 못 쓰는 일시 오류(ORB-48 — 전량 실행 부하에서 간헐적으로 "insufficient permission for adding an object").
- * 이 PC 의 실시간 백신 감시가 새 파일 생성을 잠깐 막는 것으로 보인다(재현 못 함 — 가설). 판정이 아니라 준비(픽스처)만 다시 시도한다.
+ * 시험 저장소를 만들 때 git 이 새 개체 파일을 못 쓰는 일시 오류(ORB-48 - 전량 실행 부하에서 간헐적으로 "insufficient permission for adding an object").
+ * 이 PC 의 실시간 백신 감시가 새 파일 생성을 잠깐 막는 것으로 보인다(재현 못 함 - 가설). 판정이 아니라 준비(픽스처)만 다시 시도한다.
  */
 const TRANSIENT_GIT = /insufficient permission for adding an object|failed to insert into database|unable to create temporary file/i;
 class SilentFixtureGitError extends GitError {}
@@ -73,7 +73,7 @@ function writeFixtureGit(cwd: string, args: string[], configs?: string[]): void 
 
 export function commit(dir: string, files: Record<string, string>, message = "c"): string {
   write(dir, files);
-  // add·commit 은 다시 해도 같은 결과다 — 개체 쓰기가 실패하면 index·ref 를 바꾸기 전에 멈춘다.
+  // add·commit 은 다시 해도 같은 결과다 - 개체 쓰기가 실패하면 index·ref 를 바꾸기 전에 멈춘다.
   retryTransient(() => {
     writeFixtureGit(dir, ["add", "-A"]);
     writeFixtureGit(dir, ["commit", "-q", "-m", message], IDENTITY);
@@ -159,7 +159,7 @@ export function writeAgents(home: string, mode: string, o: AgentSetup = {}): voi
   writeFileSync(join(home, "agents.json"), JSON.stringify({ schemaVersion: 0, agents: { [name]: entry }, default: name }, null, 2));
 }
 
-// ── 구조화 출력 실측 표본(2026-10-15, 세션 id·사용자 경로는 가짜로 바꿈) — Claude Code 2.1.300 `-p --output-format json`, codex-cli 0.162.1 `exec --json` ──
+// ── 구조화 출력 실측 표본(2026-10-15, 세션 id·사용자 경로는 가짜로 바꿈) - Claude Code 2.1.300 `-p --output-format json`, codex-cli 0.162.1 `exec --json` ──
 
 export const CLAUDE_SAMPLE = fileURLToPath(new URL("./fixtures/review-claude-2.1.300.json", import.meta.url));
 export const CODEX_SAMPLE = fileURLToPath(new URL("./fixtures/review-codex-0.162.1.jsonl", import.meta.url));
@@ -171,7 +171,7 @@ export function claudeOut(over: Record<string, unknown> = {}): string {
   return `${JSON.stringify(o)}\n`;
 }
 
-/** codex JSONL 표본의 사본 — 마지막 답 글·turn.completed 의 usage 를 바꾸거나 줄을 고친다(map 이 null 을 주면 그 줄을 뺀다). */
+/** codex JSONL 표본의 사본 - 마지막 답 글·turn.completed 의 usage 를 바꾸거나 줄을 고친다(map 이 null 을 주면 그 줄을 뺀다). */
 export function codexOut(o: { answer?: string; usage?: unknown; map?: (e: Record<string, unknown>) => Record<string, unknown> | null } = {}): string {
   const events = readFileSync(CODEX_SAMPLE, "utf8").split(/\r?\n/).filter((l) => l.trim() !== "").map((l) => JSON.parse(l) as Record<string, unknown>);
   const lastAnswer = events.map((e, i) => ({ e, i })).filter(({ e }) => (e.item as { type?: string } | undefined)?.type === "agent_message" && e.type === "item.completed").at(-1)?.i;

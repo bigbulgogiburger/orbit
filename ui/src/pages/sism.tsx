@@ -1,4 +1,4 @@
-// SI/SM — 고객사 운영 묶음. 하위 탭(주소 #/sism?tab=…): 요청(SLA 기한·임박·위반) · 고객사(계약·SLA·프로젝트 잇기) · SLA 정책 · 공수(확정 카드) · 보고서(미리보기·내려받기).
+// SI/SM - 고객사 운영 묶음. 하위 탭(주소 #/sism?tab=…): 요청(SLA 기한·임박·위반) · 고객사(계약·SLA·프로젝트 잇기) · SLA 정책 · 공수(확정 카드) · 보고서(미리보기·내려받기).
 // 규칙: 서버 글은 React 텍스트로만 · 지우기는 확인창 · 공수 합계는 확정 기록만(미확정은 추정으로 따로) · 시각은 UTC 기준이라고 적는다.
 import { useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { keepDefaultProject } from "@/lib/project-pick";
@@ -112,8 +112,8 @@ const offsetText = (m: number) => {
 };
 const refresh = () => bumpChange();
 
-/** 기한이 하나도 없는 열린 요청의 이유(ORB-273 — 4초 알림만 있었다). 서버 판정과 같은 갈래: 고객사 없음 / 고객사 SLA 정책 없음. */
-// 보고서 줄은 고객사 안의 줄이라 customerName 이 없다(undefined) — 그때는 고객사가 있는 것으로 본다.
+/** 기한이 하나도 없는 열린 요청의 이유(ORB-273 - 4초 알림만 있었다). 서버 판정과 같은 갈래: 고객사 없음 / 고객사 SLA 정책 없음. */
+// 보고서 줄은 고객사 안의 줄이라 customerName 이 없다(undefined) - 그때는 고객사가 있는 것으로 본다.
 export function noSlaWhy(r: { respond: string; resolve: string; customerName?: string | null }): string | null {
   if (r.respond !== "none" || r.resolve !== "none") return null;
   return r.customerName === null ? "고객사에 연결하지 않은 프로젝트라 SLA 기한을 계산하지 않았어요 -" : "이 고객사의 SLA 정책이 없거나 이 우선순위 시한이 없어 기한을 계산하지 않았어요 -";
@@ -461,7 +461,7 @@ function LinkProject({ customers, projects }: { customers: Customer[]; projects:
   defaultProject.current = keepDefaultProject(defaultProject.current, projects.map((p) => p.id));
   const project = projects.find((p) => p.id === pid) ?? projects.find((p) => p.id === defaultProject.current);
   const current = customers.find((c) => c.id === project?.customerId);
-  // 할 일이 없으면 주 버튼을 끈다(ORB-265) — 끊을 고객사가 없는데 「끊기」, 이미 이은 고객사에 「잇기」
+  // 할 일이 없으면 주 버튼을 끈다(ORB-265) - 끊을 고객사가 없는데 「끊기」, 이미 이은 고객사에 「잇기」
   const linkWhy = firstWhy([project === undefined, "프로젝트를 골라 주세요"], [cid === "" && !project?.customerId, "해제할 고객사가 없어요 - 연결할 고객사를 골라 주세요"], [cid !== "" && cid === project?.customerId, "이미 이 고객사에 연결되어 있어요"]);
   return (
     <Section title="프로젝트 연결" description="프로젝트를 고객사에 연결하면 그 프로젝트의 요청에 고객사 SLA 가 붙어요. 프로젝트 owner 만 바꿔요.">
@@ -624,7 +624,7 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
   const dir = useDir();
   const defaultProject = useRef("");
   defaultProject.current = keepDefaultProject(defaultProject.current, dir.projects.map((p) => p.id));
-  // 고른 프로젝트·달은 주소에 남긴다 — 다른 탭에 갔다가 뒤로가기로 돌아와도 그대로(ORB-262).
+  // 고른 프로젝트·달은 주소에 남긴다 - 다른 탭에 갔다가 뒤로가기로 돌아와도 그대로(ORB-262).
   const [projectId, setProjectId] = useQueryState("project", "");
   const [month, setMonth] = useQueryState("month", thisMonth());
   const [fixing, setFixing] = useState<TimeEntry | null>(null);
@@ -646,7 +646,7 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
           ))}
         </NativeSelect></Field>
         <Input type="month" aria-label="달" value={month} onChange={(e) => setMonth(e.target.value)} className="h-8 w-40 font-mono text-[13px]" />
-        {/* 꺼진 이유는 버튼 아래 오른쪽(#316 규칙) — 버튼 홀로 ml-auto 였을 때 이유 줄이 왼쪽 거르기 칸 아래로 갔다(ORB-325 6) */}
+        {/* 꺼진 이유는 버튼 아래 오른쪽(#316 규칙) - 버튼 홀로 ml-auto 였을 때 이유 줄이 왼쪽 거르기 칸 아래로 갔다(ORB-325 6) */}
         <FormActions className="ml-auto">
           <ActionButton
             size="sm"

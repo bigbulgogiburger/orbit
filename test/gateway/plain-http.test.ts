@@ -1,5 +1,5 @@
-// 창구 평문 http 시험(6단 #41) — https 가 기본, 이 PC 안(loopback) http 는 그냥 된다, 그 밖 http 는 창구 설정 allowPlainHttp 가 있어야 보낸다.
-// 막아야 하는 것: 허락 없이 이 PC 밖 http 주소로 토큰·알림 보내기(이미 저장된 항목 포함 — 그때는 조용히 막지 않고 이유를 남긴다),
+// 창구 평문 http 시험(6단 #41) - https 가 기본, 이 PC 안(loopback) http 는 그냥 된다, 그 밖 http 는 창구 설정 allowPlainHttp 가 있어야 보낸다.
+// 막아야 하는 것: 허락 없이 이 PC 밖 http 주소로 토큰·알림 보내기(이미 저장된 항목 포함 - 그때는 조용히 막지 않고 이유를 남긴다),
 // owner 아닌 사람이 허용 켜기. 시험 주소: ::ffff:127.0.0.1 은 규칙상 loopback 이 아니지만(엄격) 실제로는 이 PC 의 모의 서버로 간다.
 import assert from "node:assert/strict";
 import test, { after } from "node:test";
@@ -57,7 +57,7 @@ test("reject: webhook - 이 PC 밖 http 주소는 허용 없이 만들 수 없�
   const r = await deliverToChannel(app, ch, note(app, "하나"));
   assert.equal(r?.status, "sent", JSON.stringify(r));
   assert.equal(m.hits.length, 1);
-  // 허용을 끈다(주소는 그대로) — 이미 저장된 http 항목이 플래그 없는 모양. 고치기는 되지만 보내지 않는다.
+  // 허용을 끈다(주소는 그대로) - 이미 저장된 http 항목이 플래그 없는 모양. 고치기는 되지만 보내지 않는다.
   const off = updateChannel(app, ch.id, { config: { allowPlainHttp: false } }, actor);
   assert.equal(off.config.allowPlainHttp, undefined);
   assert.equal(channelPlainHttp(app, off), "blocked");
@@ -85,7 +85,7 @@ test("reject: telegram - 이 PC 밖 http API 기준 주소는 허용 없이 만�
   assert.equal(r?.status, "failed");
   assert.match(r?.detail ?? "", /평문 http/);
   assert.equal(tg.sent.length, 1, "허락 없는 평문 http 로 토큰을 실어 보냈다");
-  updateChannel(app, ch.id, { enabled: true }, actor); // 받기는 켜진 창구만 — 켜도 허락 없는 평문 http 로는 부르지 않는다
+  updateChannel(app, ch.id, { enabled: true }, actor); // 받기는 켜진 창구만 - 켜도 허락 없는 평문 http 로는 부르지 않는다
   const { pollTelegramOnce } = await import("../../src/gateway/telegram.ts");
   const p = await pollTelegramOnce(app, off.id, { timeoutSec: 0 });
   assert.equal(p.ok, false);

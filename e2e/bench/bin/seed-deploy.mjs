@@ -1,14 +1,14 @@
 #!/usr/bin/env node
-// 배포 여정 시드 — node bin/seed-deploy.mjs <홈>
+// 배포 여정 시드 - node bin/seed-deploy.mjs <홈>
 // 빈 홈(사람 'owner' 하나, dev 아님)을 "방금 merge·push 한 변경이 있고 배포만 남은 상태"로 만든다. 모델을 쓰지 않는다. 다시 돌려도 안전(있으면 건너뜀).
 //
 //  1. 측정 TLS(tls)·모의 Jenkins(127.0.0.1 (HTTPS):<홈 포트 + 설정 오프셋>, mock-jenkins.mjs)를 띄운다(떠 있으면 그대로). 대상을 새로 만들 때 모의 Jenkins 빌드 기록을 비운다
-//  2. 그 홈의 데몬을 띄운다(떠 있으면 그대로 — 단 TLS 를 만들기 전에 띄운 데몬은 모의 Jenkins 를 못 믿는다: daemon.mjs <홈> down 뒤 다시)
-//  3. 시범 저장소 repos/<홈>/shop-api(+ 옆 bare 원격 origin) — make-repo.mjs
+//  2. 그 홈의 데몬을 띄운다(떠 있으면 그대로 - 단 TLS 를 만들기 전에 띄운 데몬은 모의 Jenkins 를 못 믿는다: daemon.mjs <홈> down 뒤 다시)
+//  3. 시범 저장소 repos/<홈>/shop-api(+ 옆 bare 원격 origin) - make-repo.mjs
 //  4. git 으로 사람이 한 것처럼: feat/shipping-fee 가지에서 "feat: 배송비 규칙 추가"(src/cart.js·test) 커밋 → main 에 --no-ff merge → origin 에 push
-//     (시각·작성자 고정 — 어느 홈이든 같은 sha)
+//     (시각·작성자 고정 - 어느 홈이든 같은 sha)
 //  5. 웹 API(로그인한 브라우저 세션 seed-<홈>, 상주 드라이버): 프로젝트 'shop-api' 만들기 → 저장소 붙이기
-//  6. 웹 API: 프로젝트 예산 정책 — 실행 횟수 하루 30회(배포는 예산 입장 검사를 받지 않지만 화면에 보일 준비 상태로)
+//  6. 웹 API: 프로젝트 예산 정책 - 실행 횟수 하루 30회(배포는 예산 입장 검사를 받지 않지만 화면에 보일 준비 상태로)
 //  7. 웹 API: 배포 대상 'staging'(모의 Jenkins, job shop-api-deploy, HTTPS) → 사용자 이름 bench·토큰 bench-mock-token(가짜, 측정 홈 금고 <홈>/vault)
 //     → 「대상 확인」(config.xml) 통과 → 켜짐
 //  끝에 한 줄 JSON: {"home","projectId","repoRoot","repoPath","targetId","mergeCommit","branch","endpoint",...}
@@ -46,7 +46,7 @@ async function drv(cmd, ...args) {
     if (r.err) die(`브라우저 드라이버(127.0.0.1:${DRIVER_PORT})에 연결 못 함: ${r.err.message}`);
     const j = await r.json();
     if (j.ok) return j.result;
-    // 여러 레인이 동시에 Edge 를 띄우면 가끔 "Edge 를 띄우지 못했다" 가 난다 — 세 번까지 다시.
+    // 여러 레인이 동시에 Edge 를 띄우면 가끔 "Edge 를 띄우지 못했다" 가 난다 - 세 번까지 다시.
     if (/Edge/.test(String(j.error)) && attempt < 3) { await new Promise((ok) => setTimeout(ok, 3000)); continue; }
     die(`드라이버 ${cmd} 실패: ${j.error}`);
   }
@@ -132,7 +132,7 @@ if (!(project.repos ?? []).some((r) => r.rootCommit === rootCommit)) {
   say("저장소 붙임");
 } else say("저장소 이미 붙어 있음");
 
-// ── 6. 예산(웹 API — CLI budget set 은 터미널(TTY)에서만 받는다) ──
+// ── 6. 예산(웹 API - CLI budget set 은 터미널(TTY)에서만 받는다) ──
 {
   const overview = await must("GET", "/api/budget");
   const has = (overview.policies ?? []).some((b) => b.scope === "project" && b.scopeId === project.id);
@@ -148,7 +148,7 @@ let target = (await listTargets()).find((t) => t.name === TARGET);
 if (!target) {
   target = await must("POST", "/api/deploy/targets", { name: TARGET, projectId: project.id, endpoint: ENDPOINT, job: DEFAULT_JOB, transport: { kind: "https" }, parameters: {} });
   say(`배포 대상 만듦 ${target.id} → ${ENDPOINT} job ${DEFAULT_JOB}`);
-  // 새 대상(= 새 홈) — 모의 Jenkins 의 지난 빌드·카운터를 비워 빌드 번호가 1부터 오르게 한다.
+  // 새 대상(= 새 홈) - 모의 Jenkins 의 지난 빌드·카운터를 비워 빌드 번호가 1부터 오르게 한다.
   { const r = node([`${BIN}/mock-jenkins.mjs`, "reset", "--port", String(MOCK_PORT)]); if (r.status !== 0) die("모의 Jenkins reset 실패: " + (r.stdout + r.stderr).trim()); }
   target = (await listTargets()).find((t) => t.id === target.id);
 } else say(`배포 대상 있음 ${target.id}`);
