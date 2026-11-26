@@ -20,7 +20,7 @@ import { type Agent, canWork, getAgent } from "../org/agents.ts";
 import { canApprove, getPerson, getProject } from "../org/projects.ts";
 import { ensureRuns } from "../org/runs.ts";
 import { type WorkItem, getWork } from "../org/work.ts";
-import { type RepoChoice, SANDBOX_NOTE, agentFor, baseOf, beginDelegate, brainFingerprint, clean, ensureDelegate, repoFor } from "./delegate.ts";
+import { type RepoChoice, SANDBOX_NOTE, agentFor, baseOf, beginDelegate, brainFingerprint, clean, ensureDelegate, mustNotWait, repoFor, WAITING_ON, waitHold } from "./delegate.ts";
 
 export const DELEGATE_START = "delegate-start";
 
@@ -45,13 +45,20 @@ const statusText = (status: string): string => `'${STATUS_TEXT[status] ?? "다�
 export const ESTOP_CARD_NOTE = "모두 멈춤이 켜지면 이 위임은 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.";
 /** ESTOP 중이라 적용된 착수 줄을 집지 않고 기다릴 때 대기열 줄 result 에 남기는 고정 문구(화면이 이 값을 보고 안내를 바꾼다). */
 export const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작"; // DB delegate_queue.result 에 저장·비교하는 고정 표지 - 바꾸지 않는다(ORB-340)
+/**
+ * 적용된 착수 줄이 앞 이슈(먼저 끝나야 할 이슈)를 기다려 집지 않고 남을 때 result 에 남기는 고정 표지(#471 리뷰) - 화면이 이 값을 보고 안내를 바꾼다.
+ * DB 에 저장·비교하는 값이라 바꾸지 않는다(ui/src/pages/work.tsx 와 글자까지 같다).
+ */
+export const PREREQ_WAIT = "앞 이슈를 기다려요 - 먼저 끝나야 할 이슈가 끝나면 다음 정기 확인 때 시작해요";
 
 /** 지금 상태의 착수 스냅샷. 일감이 할 일이 아니거나 담당·저장소·두뇌를 정할 수 없으면 던진다. */
 export function snapshotFor(app: App, workItemId: string, agentId?: string | null): { snap: StartSnapshot; work: WorkItem; agent: Agent; repo: RepoChoice } {
   const work = getWork(app, workItemId);
   if (work.status !== "todo" || work.checkoutRunId !== null) throw new OrbitError("CONFLICT", work.status === "todo" ? "이미 위임된 이슈예요" : `할 일 상태가 아니에요 - 지금 ${statusText(work.status)}예요`);
   const agent = agentFor(app, work, agentId);
-  const repo = repoFor(app, work.projectId);
+  // 앞 이슈가 끝나지 않았으면 카드를 내지 않는다(#471). 저장소는 이슈에 고른 것(#469) - 여럿인데 안 골랐으면 보류.
+  mustNotWait(app, work);
+  const repo = repoFor(app, work.projectId, null, work);
   const profile = getBrain(app, agent.brain);
   const snap: StartSnapshot = { agentId: agent.id, workItemId: work.id, workVersion: work.version, baseCommit: baseOf(repo), brain: agent.brain, brainFingerprint: brainFingerprint(profile), repoRoot: repo.root };
   return { snap, work, agent, repo };
@@ -90,7 +97,7 @@ export function startStaleReason(app: App, payload: Record<string, unknown>, o: 
   }
   let repo: RepoChoice;
   try {
-    repo = repoFor(app, work.projectId, p.repoRoot);
+    repo = repoFor(app, work.projectId, p.repoRoot, work);
   } catch (e) {
     return `저장소를 정할 수 없어요: ${(e as Error).message}`;
   }
@@ -114,6 +121,9 @@ registerApprovalKind(DELEGATE_START, {
   apply: (app, a) => {
     ensureDelegate(app);
     const p = a.payload as unknown as StartSnapshot;
+    // 앞 이슈가 그 사이 다시 열렸으면(이 이슈의 version 은 그대로라 낡음이 아니다) 적용하지 않는다 - 던지면 덩어리가 되돌아가 카드는 답을 받은 채 남고,
+    // 앞 이슈가 끝난 뒤 다시 적용할 수 있다(#471). 낡음(staleReason)에 넣지 않는다 - 읽기만 해도 카드가 만료된다.
+    mustNotWait(app, getWork(app, p.workItemId));
     run(app.db, "INSERT INTO delegate_queue (approval_id, work_item_id, agent_id, at) VALUES (?, ?, ?, ?) ON CONFLICT(approval_id) DO NOTHING", a.id, p.workItemId, p.agentId, app.now().toISOString());
     app.bus.emit("work", { id: p.workItemId, projectId: a.projectId ?? undefined });
     return "착수 대기열에 넣었어요 - 다음 하트비트 틱에 시작해요";
@@ -317,15 +327,52 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
   }
   // 시작 조회 상한 밖의 줄도 즉시 지운다 - 앞줄이 바쁜 프로젝트를 기다려도 ESTOP 이유가 남지 않게 한다.
   run(app.db, "UPDATE delegate_queue SET result = NULL WHERE claimed_at IS NULL AND result = ?", ESTOP_WAIT);
-  const rows = all<{ approval_id: string }>(app.db, "SELECT approval_id FROM delegate_queue WHERE claimed_at IS NULL ORDER BY at LIMIT 20");
-  for (const { approval_id: id } of rows) {
-    // 프로젝트당 동시 1 run(하트비트 잠금과 같은 규칙) - 그 프로젝트에 도는 run 이 있으면 이번 틱에는 집지 않고 기다린다.
-    const pid = one<{ project_id: string | null }>(app.db, "SELECT project_id FROM approvals WHERE id = ?", id)?.project_id ?? null;
+  // 앞 이슈를 기다리던 줄은 상한(20)을 고르기 전에 앞 이슈가 끝났는지 먼저 본다(#471 리뷰 2차) - 끝난 줄은 앞으로, 아직 기다리는 줄은 뒤로.
+  // 기다리는 줄이 20개를 넘어도 풀린 줄이 밀리지 않는다. 이슈를 못 읽으면 앞으로 보내 아래 확인이 끝내게 한다(모름을 기다림으로 숨기지 않는다).
+  type QueueRow = { approval_id: string; result: string | null; work_item_id: string; at: string };
+  const fresh = all<QueueRow>(app.db, "SELECT approval_id, result, work_item_id, at FROM delegate_queue WHERE claimed_at IS NULL AND (result IS NULL OR result <> ?) ORDER BY at", PREREQ_WAIT);
+  const ready: QueueRow[] = [];
+  const still: QueueRow[] = [];
+  for (const r of all<QueueRow>(app.db, "SELECT approval_id, result, work_item_id, at FROM delegate_queue WHERE claimed_at IS NULL AND result = ? ORDER BY at", PREREQ_WAIT)) {
+    let waiting: boolean;
+    try {
+      waiting = waitHold(app, getWork(app, r.work_item_id)) !== null;
+    } catch {
+      waiting = false;
+    }
+    (waiting ? still : ready).push(r);
+  }
+  // 새 줄과 풀린 줄은 들어온 순서대로(풀린 줄이 새 줄 20개 뒤로 밀리지 않게), 아직 기다리는 줄은 그 뒤.
+  // 프로젝트당 동시 1 run(하트비트 잠금과 같은 규칙) - 도는 run 이 있는 프로젝트의 줄은 상한(20)을 고르기 전에 빼서
+  // 한 프로젝트의 줄이 다른 프로젝트의 착수를 막지 않게 한다(#471 리뷰 3차). 프로젝트는 카드가 없을 수 있어 이슈에서 읽는다.
+  const busy = new Map<string, boolean>();
+  const projectBusy = (r: QueueRow): boolean => {
+    const pid = one<{ project_id: string | null }>(app.db, "SELECT project_id FROM approvals WHERE id = ?", r.approval_id)?.project_id
+      ?? one<{ project_id: string }>(app.db, "SELECT project_id FROM work_items WHERE id = ?", r.work_item_id)?.project_id ?? null;
+    if (pid === null) return false;
+    if (!busy.has(pid)) busy.set(pid, one(app.db, "SELECT 1 FROM runs WHERE project_id = ? AND status = 'running' LIMIT 1", pid) !== undefined);
+    return busy.get(pid)!;
+  };
+  const rows: QueueRow[] = [];
+  for (const r of [...[...fresh, ...ready].sort((x, y) => (x.at < y.at ? -1 : x.at > y.at ? 1 : 0)), ...still]) {
+    if (rows.length >= 20) break;
+    if (projectBusy(r)) {
+      out.waiting.push(r.approval_id);
+      continue;
+    }
+    rows.push(r);
+  }
+  for (const { approval_id: id, result: wasWaiting, work_item_id: workItemId } of rows) {
+    // 집기 직전에 다시 본다 - 이번 틱에 앞 줄이 같은 프로젝트에서 run 을 시작했으면 기다린다(프로젝트당 동시 1 run, 리뷰 4차).
+    const pid = one<{ project_id: string | null }>(app.db, "SELECT project_id FROM approvals WHERE id = ?", id)?.project_id
+      ?? one<{ project_id: string }>(app.db, "SELECT project_id FROM work_items WHERE id = ?", workItemId)?.project_id ?? null;
     if (pid !== null && one(app.db, "SELECT 1 FROM runs WHERE project_id = ? AND status = 'running' LIMIT 1", pid) !== undefined) {
       out.waiting.push(id);
       continue;
     }
-    const claimed = tx(app.db, () => run(app.db, "UPDATE delegate_queue SET claimed_at = ? WHERE approval_id = ? AND claimed_at IS NULL", app.now().toISOString(), id) === 1);
+    const claimedAt = app.now().toISOString();
+    // 집을 때 기다림 표지를 지운다(ESTOP 표지와 같다) - 집은 뒤 멈추면 recoverStaleClaims(result IS NULL)가 줄을 되살린다.
+    const claimed = tx(app.db, () => run(app.db, "UPDATE delegate_queue SET claimed_at = ?, result = NULL WHERE approval_id = ? AND claimed_at IS NULL", claimedAt, id) === 1);
     if (!claimed) continue;
     const record = (result: string, runId: string | null): void => {
       run(app.db, "UPDATE delegate_queue SET started_run_id = ?, result = ? WHERE approval_id = ?", runId, clean(result, 300), id);
@@ -364,6 +411,30 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
       skip(`낡음: ${stale}`);
       continue;
     }
+    // 앞 이슈가 그 사이 다시 열렸으면(#471 리뷰) 적용된 승인을 소진하지 않는다 - 집음을 풀고 줄을 남겨, 앞 이슈가 끝나면 다음 틱에 다시 집는다.
+    // 효력은 그대로 적용된 카드 답뿐이고, 기다리는 사이 이슈가 바뀌면 위 낡음 확인이 줄을 끝낸다. 감사 · 알림은 처음 기다릴 때만.
+    const wait = (why: string): void => {
+      run(app.db, "UPDATE delegate_queue SET claimed_at = NULL, result = ? WHERE approval_id = ? AND claimed_at = ? AND started_run_id IS NULL", PREREQ_WAIT, id, claimedAt);
+      out.waiting.push(id);
+      if (wasWaiting === PREREQ_WAIT) return;
+      audit(app, "system", "delegate.queue.wait", id, { reason: clean(why, 200) });
+      try {
+        notify(app, { projectId: a.projectId, kind: "delegate.held", severity: "info", title: "앞 이슈가 끝나기를 기다려요", body: clean(`적용된 착수 카드를 아직 시작하지 않아요 - ${why}. 그 이슈가 끝나면 다음 정기 확인 때 시작해요`, 1000), ref: typeof p.workItemId === "string" ? `#/work/${p.workItemId}` : null, dedupeKey: `delegate-queue-wait:${id}` });
+      } catch {
+        /* 알림 실패는 결과를 바꾸지 않는다 */
+      }
+    };
+    let waitWhy: string | null;
+    try {
+      waitWhy = waitHold(app, getWork(app, p.workItemId));
+    } catch (e) {
+      skip((e as Error).message ?? String(e));
+      continue;
+    }
+    if (waitWhy !== null) {
+      wait(waitWhy);
+      continue;
+    }
     try {
       // seenVersion: 카드가 묶은 일감 version 과 다르면 run 자리 잡기 덩어리 안에서도 거절된다.
       const s = (await beginDelegate(app, { workItemId: p.workItemId, agentId: p.agentId, actor: `person:${a.answeredBy}`, reason: `착수 카드 ${a.id} 적용`, trigger: "human", baseCommit: p.baseCommit, repoRoot: p.repoRoot, approvalId: a.id, seenVersion: p.workVersion, beforeStart: () => {
@@ -375,7 +446,9 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
       record(s.status === "running" ? "시작함" : `보류: ${s.hold ?? ""}`, s.runId);
       out.started.push(s.runId);
     } catch (e) {
-      skip((e as Error).message ?? String(e));
+      // 시작 덩어리 안에서 앞 이슈 기다림으로 멈췄으면(run 을 남기지 않았다) 줄을 소진하지 않는다.
+      if (e instanceof OrbitError && e.code === "HOLD" && e.detail.reason === WAITING_ON) wait(e.message);
+      else skip((e as Error).message ?? String(e));
     }
   }
   return out;

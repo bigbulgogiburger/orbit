@@ -12,6 +12,7 @@ import * as goalWork from "../../ui/src/lib/goal-work.ts";
 import * as emptyLib from "../../ui/src/lib/empty.ts";
 import * as workTitle from "../../ui/src/lib/work-title.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
+import * as workLinks from "../../ui/src/lib/work-links.ts";
 import { ApiError } from "../../ui/src/lib/api.ts";
 import type { ActivityRun } from "../../ui/src/lib/activity.ts";
 
@@ -161,6 +162,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/lib/pickup") return pickup;
       if (n === "@/lib/work-title") return workTitle;
       if (n === "@/lib/run-text") return runText;
+      if (n === "@/lib/work-links") return workLinks; // 이슈 화면의 저장소와 순서 칸(#469) - expand 가 그 부품까지 그린다
       if (n === "@/lib/setup") return setup;
       if (n === "@/lib/brains") return brains;
       if (n === "@/lib/confirm") return confirm;

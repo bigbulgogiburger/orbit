@@ -65,5 +65,15 @@ export function ensureOrg(app: App): void {
     `ALTER TABLE agents ADD COLUMN auto_start INTEGER NOT NULL DEFAULT 0;
      ALTER TABLE projects ADD COLUMN unattended_rev INTEGER NOT NULL DEFAULT 0;`,
     `ALTER TABLE agents ADD COLUMN look TEXT;`,
+    // 4단계(#469~#473): 이슈의 저장소 칸 · 약속 메모, 저장소별 기본 브랜치(없으면 프로젝트 감시 브랜치) · 그 브랜치를 못 찾았는지(감시가 채움),
+    // 먼저 끝나야 할 이슈(의존). 옛 이슈는 저장소 칸이 비어 있어 지금과 똑같이 동작한다.
+    `ALTER TABLE work_items ADD COLUMN repo_root TEXT;
+     ALTER TABLE work_items ADD COLUMN promise_note TEXT NOT NULL DEFAULT '';
+     ALTER TABLE project_repos ADD COLUMN base_branch TEXT;
+     ALTER TABLE project_repos ADD COLUMN branch_missing INTEGER NOT NULL DEFAULT 0;
+     CREATE TABLE work_deps (
+       work_id TEXT NOT NULL REFERENCES work_items(id), depends_on TEXT NOT NULL REFERENCES work_items(id),
+       created_at TEXT NOT NULL, PRIMARY KEY (work_id, depends_on), CHECK (work_id <> depends_on));
+     CREATE INDEX work_deps_on ON work_deps(depends_on);`,
   ]);
 }

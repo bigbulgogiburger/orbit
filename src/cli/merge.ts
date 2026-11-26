@@ -5,7 +5,7 @@ import { resolve } from "node:path";
 import { OrbitError } from "../core/errors.ts";
 import { localPerson } from "../daemon/client.ts";
 import { openApp } from "../daemon/daemon.ts";
-import { type GateResult, mergeGate } from "../merge/gate.ts";
+import { type GateResult, mergeGate, repoTargetOf } from "../merge/gate.ts";
 import { mergeNow, recordHumanReview, resolveFinding } from "../merge/merge.ts";
 import { PUSH_HOOKS_NOTE, previewPush, pushNow } from "../merge/push.ts";
 import { projectOfRepo, syncProjects } from "../org/projects.ts";
@@ -65,7 +65,8 @@ export async function mergeMain(sub: string | undefined, rest: readonly string[]
     syncProjects(app);
     const project = projectOfRepo(app, read.ctx.repo.rootCommit);
     if (project === null) return refuse("거절됨(NO_PROJECT): 이 저장소가 붙은 프로젝트가 없다 - 'orbit repo add' 로 먼저 승인하세요");
-    const range = { projectId: project.id, path: read.ctx.top, head: str(p.flags.head), base: str(p.flags.base), targetRef: str(p.flags.target), agent: str(p.flags.agent) };
+    // --target 이 없으면 이 저장소의 기본 브랜치(#470) - 화면 판정과 같은 기본값.
+    const range = { projectId: project.id, path: read.ctx.top, head: str(p.flags.head), base: str(p.flags.base), targetRef: str(p.flags.target) ?? repoTargetOf(app, project.id, read.ctx.repo.rootCommit), agent: str(p.flags.agent) };
     // 터미널에서 사람이 직접 치는가 - stdin·stdout 모두 TTY 일 때만(run.ts). 파이프·에이전트가 돌린 명령은 아니다.
     const via = { channel: "cli" as const, interactive: humanAtTerminal(io) };
     const who = () => localPerson(app, str(p.flags.by));

@@ -11,7 +11,7 @@ import { OrbitError, optText } from "../core/errors.ts";
 import { admit, externalHeadOf, onRunEnded, runTickTasks, workerOf } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
-import { type Project, getProject, listProjects } from "../org/projects.ts";
+import { type Project, getProject, listProjects, repoBranch, setRepoBranchMissing } from "../org/projects.ts";
 import { endRun, getRun, pidAlive, reapRuns, startRun } from "../org/runs.ts";
 import { createWork, getWork } from "../org/work.ts";
 import { loadAgents } from "../runner/agents.ts";
@@ -19,7 +19,7 @@ import { resolveCommit, treeOf } from "../runner/git.ts";
 import { STATUS_NAME, type StatusState } from "../runner/status.ts";
 import { checkNow, issueGitCardOff, reviewAsRun } from "../web/gitcards.ts";
 import { estopState } from "./estop.ts";
-import { heldPickups, nextPickup, pickupCovers, pickupRunOwner, pickupWorker } from "./pickup-scope.ts";
+import { heldPickups, nextPickup, pickupBlocked, pickupCovers, pickupRunOwner, pickupWorker } from "./pickup-scope.ts";
 import { STUCK_HOLD, raiseStuck } from "./gates.ts";
 import "./gates.ts";
 import { type CheckOut, ROUTINE_LABEL, type Routine, advanceRoutine, customCheck, depsCheck, docsCheck, dueRoutines, getRoutine, recordRoutineResult, routineTarget, secretsCheck } from "./routines.ts";
@@ -105,8 +105,14 @@ type Head = { commit_id: string; tree: string };
 
 function watchProject(app: App, p: Project, lead: Agent, rep: TickReport): void {
   for (const repo of p.repos) {
-    for (const branch of p.watchBranches) {
+    // 저장소에 기본 브랜치를 정했으면 그 브랜치를, 아니면 지금처럼 프로젝트 감시 브랜치들을 본다(#470).
+    // 일할 브랜치(repoBranch)를 못 찾으면 말없이 넘기지 않고 저장소 줄에 표시한다 - 바뀔 때만 쓰고 알린다(알림 폭주 금지).
+    const main = repoBranch(p, repo);
+    const branches = repo.baseBranch !== null ? [repo.baseBranch] : p.watchBranches;
+    let missing: boolean | null = null;
+    for (const branch of branches) {
       const commit = resolveCommit(repo.path, `refs/heads/${branch}`);
+      if (branch === main) missing = commit === null;
       if (commit === null) continue;
       const tree = treeOf(repo.path, commit);
       tx(app.db, () => {
@@ -131,6 +137,20 @@ function watchProject(app: App, p: Project, lead: Agent, rep: TickReport): void 
         if (r.created) rep.queued++;
       });
     }
+    // 일할 브랜치가 감시 목록 밖이면(감시 branch 를 비웠을 때 등) 따로 본다 - 옛 표시가 그대로 남지 않게(#470 리뷰).
+    if (missing === null) missing = resolveCommit(repo.path, `refs/heads/${main}`) === null;
+    if (setRepoBranchMissing(app, repo.rootCommit, missing) && missing) {
+      say(app, {
+        projectId: p.id,
+        kind: "heartbeat.watch",
+        severity: "warn",
+        title: `${p.name}: ${repo.name} 저장소에서 ${main} 브랜치를 찾지 못했어요`,
+        body: `이 저장소의 새 커밋을 볼 수 없고, 위임도 이 브랜치에서 시작하지 못해요.\n프로젝트 화면에서 이 저장소의 기본 브랜치를 저장소에 있는 브랜치로 바꿔 주세요.`,
+        ref: `#/projects/${p.id}/repos/${repo.rootCommit}`,
+        // 못 찾음으로 바뀔 때마다 한 번 - 같은 열쇠는 한 번만 남으므로 바뀐 시각을 넣는다.
+        dedupeKey: `hb:branch-missing:${repo.rootCommit}:${app.now().toISOString()}`,
+      });
+    }
   }
 }
 
@@ -149,7 +169,7 @@ function pickupProject(app: App, p: Project, lead: Agent, rep: TickReport, looku
   const paused = one<{ id: string }>(app.db,
     `SELECT id FROM wakes WHERE work = 'pickup' AND source IN ('timer', 'retry') AND status = 'skipped'
       AND project_id = ? AND agent_id = ? AND json_extract(target, '$.workItemId') = ? AND json_extract(target, '$.workVersion') = ?
-      AND (skip_reason IN ('auto_pickup_off', 'agent_unavailable') OR (skip_reason = 'no-worker' AND ?)) ORDER BY rowid DESC LIMIT 1`,
+      AND (skip_reason IN ('auto_pickup_off', 'agent_unavailable', 'waiting_on', 'repo_unset') OR (skip_reason = 'no-worker' AND ?)) ORDER BY rowid DESC LIMIT 1`,
     p.id, lead.id, pick.id, pick.version, lookup("delegate") !== undefined ? 1 : 0);
   if (paused !== undefined) {
     if (dbRun(app.db, "UPDATE wakes SET status = 'queued', skip_reason = NULL, ended_at = NULL, error = NULL WHERE id = ? AND status = 'skipped'", paused.id) === 1) {
@@ -398,6 +418,9 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
   if (work.status !== "todo" || work.checkoutRunId !== null || work.version !== t.workVersion || !pickupCovers(app, agent, work)) {
     return skip(app, w, "stale", "그 사이 이슈가 바뀌었어요");
   }
+  // 접수한 뒤 앞 이슈가 다시 열렸거나 저장소가 빠졌으면 집지 않고 이유를 남긴다(#469·#471) - 막힘으로 세지 않고, 풀리면 같은 예약을 되살린다.
+  const blocked = pickupBlocked(app, work, getProject(app, work.projectId).repos);
+  if (blocked !== null) return skip(app, w, blocked.code, blocked.why);
   const worker = lookup("delegate");
   if (worker === undefined) {
     say(app, {
@@ -420,6 +443,18 @@ async function doPickup(app: App, w: Wake, lookup: WorkerLookup): Promise<Done> 
     return { status: "claimed", reason: "started" };
   }
   const hold = typeof res.hold === "string" && res.hold !== "" ? res.hold : null;
+  // 일꾼이 준비하는 사이 앞 이슈가 다시 열렸거나 저장소가 빠져 run 없이 멈췄으면 막힘(진척 없음)이 아니라 기다림이다(#471 리뷰) -
+  // 집기 전 확인과 같은 이유로 건너뛰고, 실패로 세지 않는다. 풀리면 같은 예약을 되살린다(pickupProject 의 paused).
+  if (hold !== null && res.runId === null) {
+    let fresh;
+    try {
+      fresh = getWork(app, work.id);
+    } catch {
+      fresh = null;
+    }
+    const waiting = fresh === null ? null : pickupBlocked(app, fresh, getProject(app, fresh.projectId).repos);
+    if (waiting !== null) return skip(app, w, waiting.code, waiting.why);
+  }
   finishWake(app, w.id, "done", { outcome: hold === null ? res.outcome : `${res.outcome}:hold`, runId: res.runId, error: hold });
   // 같은 일감·version 이 막힌 수도 막힘 판정에 넣는다 - 다른 일(정기 점검 등)의 성공이 프로젝트 막힘 횟수를 지워도 같은 일감이 STUCK_AFTER 번 막히면 멈추고 묻는다(Codex r2).
   if (hold !== null) strikeProject(app, work.projectId, agent.id, `진척 없음: ${hold}`, heldPickups(app, work.projectId, work.id, Number(w.target.pickupVersion ?? work.version)).n);

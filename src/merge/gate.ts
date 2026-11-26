@@ -7,7 +7,7 @@ import { judgeMergeGate } from "../contract/judge.ts";
 import type { Current, DecisionEvent, HoldReason, MergeGateInput } from "../contract/types.ts";
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
-import { getProject } from "../org/projects.ts";
+import { getProject, repoBranch } from "../org/projects.ts";
 import { loadAgents } from "../runner/agents.ts";
 import { changeOf } from "../runner/change.ts";
 import { type RepoContext, readContext, resolvePolicyFor } from "../runner/context.ts";
@@ -89,6 +89,19 @@ export const REASON_TEXT: Readonly<Record<HoldReason, string>> = {
 };
 
 const BRANCH_REF = /^refs\/heads\/[A-Za-z0-9._/-]{1,180}$/;
+
+/**
+ * 대상 branch 를 안 줬을 때 쓸 이 저장소의 기본 브랜치(#470) - 저장소에 기본 브랜치를 정했으면 그 브랜치(repoBranch, 위임이 시작한 branch 와 같다).
+ * 그 branch 가 없어도 main 으로 바꿔 대지 않는다 - 판정이 NO_TARGET(HOLD)으로 멈춘다.
+ * 정하지 않았거나 이 프로젝트의 저장소가 아니면 undefined - 지금까지의 기본(main → master)을 그대로 쓴다(감시 branch 는 체크아웃한 작업 branch 일 수 있어 대상으로 삼지 않는다).
+ * DB 를 읽으므로 서버 쪽(웹 길 · CLI · 카드 발급)에서 부른다 - 일꾼 스레드의 판정은 받은 targetRef 만 본다.
+ */
+export function repoTargetOf(app: App, projectId: string, root: string): string | undefined {
+  const p = getProject(app, projectId);
+  const r = p.repos.find((x) => x.rootCommit === root);
+  // 저장된 이름은 늘 refs/heads/<이름> 으로 푼다 - 위임 base · 감시 · 존재 확인과 같은 규칙(이름을 다시 해석하지 않는다, #470 리뷰 2차).
+  return r === undefined || r.baseBranch === null ? undefined : `refs/heads/${repoBranch(p, r)}`;
+}
 
 /** 대상 가지 이름 → `refs/heads/…`. 안 주면 main → master 순서로 있는 것. 모양이 틀리면 BAD_INPUT. */
 export async function targetRefOf(top: string, v: unknown): Promise<string> {
