@@ -59,7 +59,7 @@ function nodes(n: unknown, out: Node[] = []): Node[] {
   if (Array.isArray(n)) n.forEach((x) => nodes(x, out));
   else if (isNode(n)) {
     if (typeof n.type === "function") nodes((n.type as (p: unknown) => unknown)({ ...n.props, children: n.children }), out);
-    else { out.push(n); n.children.forEach((c) => nodes(c, out)); }
+    else { out.push(n); n.children.forEach((c) => nodes(c, out)); nodes(n.props.action, out); }
   }
   return out;
 }
@@ -73,7 +73,7 @@ const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
 const tick = () => new Promise((r) => setImmediate(r));
 
 /** brainsError: 화면의 두뇌 목록 읽기 오류. fresh: "이걸로 연결"을 누른 순간 다시 읽는 GET /api/brains 응답("fail" 이면 실패). */
-type Opts = { role?: "owner" | "approver" | "viewer"; brains?: unknown; budget?: unknown; projects?: unknown[]; agents?: unknown[]; detect?: unknown; brainsError?: boolean; fresh?: unknown; brainConflict?: boolean };
+type Opts = { role?: "owner" | "approver" | "viewer"; brains?: unknown; budget?: unknown; projects?: unknown[]; agents?: unknown[]; detect?: unknown; brainsError?: boolean; fresh?: unknown; brainConflict?: boolean; sources?: unknown; agentsUnread?: boolean };
 
 function setupView(o: Opts = {}) {
   const gets: string[] = [];
@@ -83,12 +83,14 @@ function setupView(o: Opts = {}) {
   const data: Record<string, unknown> = {
     "/api/brains": o.brains ?? { brains: [] },
     "/api/budget": o.budget ?? { unset: { global: true, projects: [] }, policies: [] },
+    "/api/observe/sources?projectId=ops-project": o.sources,
   };
   const mod = loadUi("components/first-setup.tsx", "", {
     "@/lib/brains": brains,
     "@/lib/setup": setup,
     "@/hooks/use-api": { useApi: (p: string | null) => (p === "/api/brains" && o.brainsError ? { data: undefined, error: new Error("읽기 실패"), reload() { reloads.push(p); } } : { data: p === null ? undefined : data[p], error: null, reload() { if (p !== null) reloads.push(p); } }) },
-    "@/hooks/use-directory": { useDir: () => ({ ready: true, projects: o.projects ?? [], agents: o.agents ?? [] }) },
+    "@/hooks/use-directory": { useDir: () => ({ ready: true, countReady: { agents: !o.agentsUnread }, projects: o.projects ?? [], agents: o.agents ?? [] }) },
+    "@/hooks/use-permit": { usePermit: () => ({ whyCreate: () => null }) },
     "@/lib/api": {
       enc: encodeURIComponent,
       get: async (p: string) => {
@@ -110,11 +112,85 @@ function setupView(o: Opts = {}) {
   });
   const models = { data: o.brainsError ? undefined : data["/api/brains"], error: o.brainsError ? new Error("읽기 실패") : null, reload() { reloads.push("/api/brains"); } };
   const render = () => { mod.rewind(); const t = mod.exports.FirstSetup({ brains: models }) as Node; mod.done(); return t; };
-  const operating = () => { mod.rewind(); return mod.exports.OperatingSetup({ brains: models }) as Node; };
-  return { render, operating, gets, posts, created, reloads, effects: mod.effects };
+  const operating = (collapsed = false) => { mod.rewind(); return mod.exports.OperatingSetup({ brains: models, collapsed }) as Node; };
+  const done = () => mod.exports.SetupDone({ brains: models }) as Node;
+  return { render, operating, done, gets, posts, created, reloads, effects: mod.effects };
 }
 
 const byText = (t: Node, type: string, want: RegExp) => nodes(t).filter((n) => n.type === type && want.test(text(n)));
+
+const devProject = { id: "dev-project", name: "개발 프로젝트", mode: "general", archived: false, repos: [{}] };
+const opsProject = { id: "ops-project", name: "운영 프로젝트", mode: "sm", archived: false, repos: [] };
+const setupModel = { brains: [{ name: "fixture-model", kind: "fake", permission: "workspace-write" }] };
+const setupBudget = { unset: { global: false, projects: [] }, policies: [{ scope: "global", metric: "runs", window: "day", limit: 30 }] };
+
+test("ORB-462: 개발 ③ 뒤 운영으로 전환해도 개발 ④와 프로젝트가 보이고, 운영 ③ 뒤에는 반대 방향도 이어진다", () => {
+  const projects = [devProject];
+  const v = setupView({ projects, brains: setupModel, budget: setupBudget });
+  const initial = v.render();
+  assert.match(text(initial), /저장소를 붙였어요/);
+  assert.doesNotMatch(text(initial), /길 ④.*남았어요/);
+  byText(initial, "Button", /운영 \(SM/)[0]!.props.onClick();
+  const sm = v.render();
+  assert.match(text(sm), /개발 길 ④ 첫 에이전트가 남았어요 - 프로젝트 개발 프로젝트/);
+  const [resumeDev] = byText(sm, "Button", /^개발 에이전트 만들기$/);
+  assert.ok(resumeDev);
+  resumeDev.props.onClick();
+  assert.deepEqual(plain(v.created.at(-1)), ["agent", { projectId: devProject.id, stay: "1" }]);
+
+  projects.push(opsProject);
+  byText(v.render(), "Button", /개발 \(SI/)[0]!.props.onClick();
+  const si = v.render();
+  assert.match(text(si), /운영 길 ④ 담당 에이전트가 남았어요 - 프로젝트 운영 프로젝트/);
+  byText(si, "Button", /^운영 세팅 이어서 하기$/)[0]!.props.onClick();
+  const lead = byText(v.render(), "Button", /^담당 에이전트 만들기$/)[0]!;
+  lead.props.onClick();
+  assert.equal((v.created.at(-1)?.[1] as { projectId: string }).projectId, opsProject.id);
+});
+
+test("ORB-462: 운영 프로젝트만 있으면 개발 에이전트에 같은 프로젝트를 미리 고르지 않는다", () => {
+  const v = setupView({ projects: [{ ...opsProject, repos: [{}] }], brains: setupModel });
+  byText(v.render(), "Button", /개발 \(SI/)[0]!.props.onClick();
+  const si = v.render();
+  assert.doesNotMatch(text(si), /저장소를 붙였어요/);
+  byText(si, "Button", /^\s*에이전트 만들기$/)[0]!.props.onClick();
+  assert.deepEqual(plain(v.created.at(-1)), ["agent", { projectId: "", stay: "1" }]);
+});
+
+test("ORB-462: 운영 소스까지 붙여도 개발 안내는 남고, 선택한 개발 프로젝트에 에이전트가 생기면 사라진다", () => {
+  const lead = { id: "lead", role: "lead", name: "ops-lead", projectId: opsProject.id, status: "active" };
+  const ops = { id: "ops", role: "ops", name: "ops-agent", projectId: opsProject.id, reportsTo: lead.id, status: "active" };
+  const agents = [lead];
+  const opts = { projects: [opsProject, devProject], agents, brains: setupModel, budget: setupBudget, sources: { sources: [{ projectId: opsProject.id, agentId: ops.id }] } };
+  const v = setupView(opts);
+  const pending = /개발 길 ④ 첫 에이전트가 남았어요 - 프로젝트 개발 프로젝트/;
+  assert.match(text(v.operating(true)), pending);
+  assert.notEqual(v.done().props.title, "첫 세팅이 끝났어요");
+  agents.push(ops);
+  assert.match(text(v.operating(true)), pending);
+  assert.doesNotMatch(text(v.operating(true)), /운영 모니터링 시작하기/);
+  assert.doesNotMatch(text(setupView({ ...opts, agentsUnread: true }).operating()), pending);
+  assert.equal(byText(setupView({ ...opts, role: "viewer" }).operating(), "Button", /^개발 에이전트 만들기$/).length, 0);
+  agents.push({ ...lead, id: "dev", projectId: devProject.id });
+  assert.equal(v.operating(), null);
+});
+
+test("ORB-462: 에이전트 창 머리에 첫 세팅에서 미리 고른 실제 프로젝트 이름이 보인다", () => {
+  const draw = (preset: Record<string, string>) => {
+    const createStore_ = {};
+    const mod = loadUi("components/create-dialogs.tsx", "", {
+      "@/lib/store": { createStore_, useStore: (store: unknown) => store === createStore_ ? { kind: "agent", preset } : false },
+      "@/lib/confirm": { closeAsk: () => ({ asking: false }) },
+      "@/hooks/use-directory": { useDir: () => ({ ready: true, projects: [opsProject, devProject] }) },
+      "@/hooks/use-permit": { usePermit: () => ({ why: () => null, whyCreate: () => null }) },
+    });
+    return text(nodes(mod.exports.CreateDialogs()).find((n) => n.type === "DialogHeader"));
+  };
+  assert.match(draw({ stay: "1", projectId: devProject.id }), /처음 고른 프로젝트 개발 프로젝트/);
+  assert.match(draw({ stay: "1", projectId: opsProject.id }), /처음 고른 프로젝트 운영 프로젝트/);
+  assert.doesNotMatch(draw({ stay: "1", projectId: "missing" }), /처음 고른 프로젝트|missing/);
+  assert.doesNotMatch(draw({ projectId: devProject.id }), /처음 고른 프로젝트/);
+});
 
 test("ORB-345: first setup offers operations without a repository and creates an SM project on the same page", () => {
   const v = setupView();

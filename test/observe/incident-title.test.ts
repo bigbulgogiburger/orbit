@@ -6,7 +6,7 @@ import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { getWork, listWork } from "../../src/org/work.ts";
 import { addSource, confirmHost, getSource, incidentFor, injectTool, readSource, safeLog, scanHost, setSourceSecret, type Connection } from "../../src/observe/index.ts";
-import { errorsIn, hash, normalize, titleText } from "../../src/observe/group.ts";
+import { collect, errorsIn, hash, normalize, titleText } from "../../src/observe/group.ts";
 import { secretValues } from "../../src/runner/secrets.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
@@ -227,4 +227,27 @@ test("ORB-157 fingerprints cursor identities and retained display snippets survi
   assert.ok(getWork(w.app, work.id).body.endsWith(snippet));
   assert.doesNotMatch(getWork(w.app, work.id).body, /[\u200B\u202E\u0007]/);
   assert.equal(listWork(w.app).length, 2);
+});
+
+test("ORB-458 incident body shows local first and last times and keeps the ISO evidence and grouping", async t => {
+  const tz = process.env.TZ;
+  process.env.TZ = "Asia/Seoul";
+  t.after(() => { if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz; });
+  const w = await world();
+  const message = "ERROR database busy";
+  const [piece] = await errorsIn(message, w.source);
+  assert.ok(piece);
+  const firstAt = "2026-11-26T04:35:33.941Z";
+  const lastAt = "2026-11-26T15:01:00.000Z";
+  const first = collect(w.app, w.source, piece, firstAt);
+  const original = getWork(w.app, first.incident.workItemId);
+  const next = collect(w.app, w.source, { ...piece, eventKey: "second-occurrence" }, lastAt);
+  assert.equal(next.incident.workItemId, original.id);
+  assert.equal(next.incident.count, 2);
+  assert.deepEqual([next.incident.firstAt, next.incident.lastAt], [firstAt, lastAt]);
+  const updated = getWork(w.app, original.id);
+  assert.equal(updated.title, original.title);
+  assert.equal(updated.externalRef, `observe:${piece.fingerprint}`);
+  assert.ok(updated.body.includes(`처음: 2026-11-26 13:35 (UTC+9) (${firstAt})`));
+  assert.ok(updated.body.includes(`마지막: 2026-11-27 00:01 (UTC+9) (${lastAt})`));
 });

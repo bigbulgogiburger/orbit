@@ -617,6 +617,7 @@ function workTitleOf(app: App, workItemId: string | null): string {
 
 export function recordRun(app: App, r: Run): void {
   if (r.projectId === null || r.status === "running") return;
+  if (r.refs.observe === true && r.refs.operation === "read" && r.refs.trigger !== "human") return; // #455: 정기 읽기만 빼고 사람이 누른 지금 읽기는 남긴다
   const outcome = outcomeName(r.outcome);
   const code = admissionCodeOf(r.outcome); // GUARD:orb327-keep-code
   const head = headName(r.summary.split("\n")[0]?.trim() ?? "") || outcome || "";

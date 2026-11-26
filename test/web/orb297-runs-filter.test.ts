@@ -16,7 +16,7 @@ function world(now?: () => Date) {
   const owner = addPerson(app, { name: "주인", role: "owner" }, "test");
   const p = createProject(app, { name: "기록" }, "test");
   const a = createAgent(app, { name: "ops", projectId: p.id }, "test");
-  const add = (kind: "manual" | "delegate", status: "succeeded" | "failed" | "held", refs: Record<string, unknown> = {}) => {
+  const add = (kind: "manual" | "delegate" | "routine", status: "succeeded" | "failed" | "held", refs: Record<string, unknown> = {}) => {
     const id = startRun(app, { kind, agentId: a.id, projectId: p.id, refs }).id;
     endRun(app, id, { status, outcome: status === "held" ? "BUDGET_HARD" : "completed" });
     return id;
@@ -101,13 +101,14 @@ test("ORB-347 home filter hides only successful reads and keeps failures, holds,
   const w = world();
   const refs = { observe: true, operation: "read", trigger: "auto" };
   w.add("manual", "succeeded", refs);
+  w.add("routine", "succeeded", refs);
   const keep = [
-    w.add("manual", "failed", refs), w.add("manual", "held", refs),
+    w.add("routine", "failed", refs), w.add("manual", "held", refs),
     w.add("manual", "succeeded", { ...refs, trigger: "human" }),
     w.add("manual", "succeeded", { observe: true, operation: "read" }),
     w.add("manual", "succeeded", { observe: true, operation: "probe" }),
     w.add("manual", "succeeded", { observe: true, operation: "diagnosis" }),
-    w.add("manual", "succeeded", {}), w.add("delegate", "succeeded"),
+    w.add("manual", "succeeded", {}), w.add("delegate", "succeeded"), w.add("routine", "succeeded"),
     startRun(w.app, { kind: "manual", refs }).id,
   ];
   const cancelled = startRun(w.app, { kind: "manual", refs });

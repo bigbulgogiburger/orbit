@@ -9,6 +9,7 @@ import * as confirm from "../../ui/src/lib/confirm.ts";
 import * as doctor from "../../ui/src/lib/exec-doctor.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import { focusSection } from "../../ui/src/lib/focus-section.ts";
 
 const source = (name: string) => readFileSync(new URL(`../../ui/src/${name}`, import.meta.url), "utf8");
 const pages = ["sism", "trackers", "channels", "exec", "brains"];
@@ -55,8 +56,10 @@ test("O2 model form uses named fields and advanced settings", () => {
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 /** extra.document: 화면 코드가 보는 document 대역 · extra.common: 공용 부품 가운데 진짜(또는 대역)로 바꿀 것(나머지는 이름 글자). */
-function screen(file: string, component: string, props: Record<string, any>, role = "owner", queries: Record<string, any> = {}, extra: { document?: unknown; common?: Record<string, unknown> } = {}) {
+function screen(file: string, component: string, props: Record<string, any>, role = "owner", queries: Record<string, any> = {}, extra: { document?: { getElementById(id: string): unknown }; common?: Record<string, unknown>; query?: Record<string, string> } = {}) {
   const state: any[] = [];
+  const effects: (() => void)[] = [];
+  const effectDeps: (readonly unknown[])[] = [];
   let index = 0;
   const module = { exports: {} as Record<string, any> };
   const parts = new Proxy({}, { get: (_, key) => String(key) });
@@ -71,17 +74,24 @@ function screen(file: string, component: string, props: Record<string, any>, rol
     require(key: string) {
       if (key === "react") return {
         useState: (init: any) => { const i = index++; if (!(i in state)) state[i] = typeof init === "function" ? init() : init; return [state[i], (v: any) => { state[i] = typeof v === "function" ? v(state[i]) : v; }]; },
+        useEffect: (effect: () => void, deps: unknown[]) => {
+          const i = index++;
+          if (deps.some((value, j) => value !== effectDeps[i]?.[j]) || !effectDeps[i]) effects.push(effect);
+          effectDeps[i] = deps;
+        },
         useRef: (init: any) => ({ current: init }), useId: () => "fixture",
       };
       if (key === "cn") return { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") };
       if (key === "@/lib/api") return { enc: encodeURIComponent, post: async (...args: unknown[]) => { calls.push(args); return {}; }, api: async (...args: unknown[]) => { calls.push(args); return {}; } };
       if (key === "@/hooks/use-permit") return { usePermit: () => ({ why: () => role === "owner" ? null : "관리 권한이 필요해요" }) };
       if (key === "@/hooks/use-api") return { useApi: (path: string) => ({ data: queries[path], reload() {} }) };
+      if (key === "@/hooks/use-route") return { useQueryState: (key: string, initial: string) => [extra.query?.[key] ?? initial, (value: string) => { if (extra.query) extra.query[key] = value; }] };
       if (key === "@/hooks/use-directory") return { useDir: () => ({ agents: [], projects: [], projectOf: () => undefined }) };
       if (key === "@/lib/store") return { useStore: () => ({ person: { role } }), bumpChange() {} };
       const libs: Record<string, unknown> = { brains, labels, confirm, "exec-doctor": doctor, format, plain };
       if (key.startsWith("@/lib/") && libs[key.slice(6)]) return libs[key.slice(6)];
       if (key === "@/components/common") return common;
+      if (key === "@/lib/focus-section") return { focusSection: (id: string) => focusSection(id, extra.document) };
       return parts;
     },
   });
@@ -94,7 +104,7 @@ function screen(file: string, component: string, props: Record<string, any>, rol
     }
     return out;
   };
-  return { render, nodes: () => all(render()), calls };
+  return { render, nodes: () => all(render()), calls, commit: () => effects.splice(0).forEach((effect) => effect()) };
 }
 const text = (n: unknown): string => Array.isArray(n) ? n.map(text).join("") : n && typeof n === "object" && "children" in n ? text((n as Node).children) : typeof n === "string" ? n : "";
 const brain = { name: "fixture-model", kind: "codex", label: "", permission: "workspace-write", timeoutSec: 60, auth: { mode: "cli-login" }, model: null };
@@ -242,7 +252,7 @@ const walk = (node: unknown, out: Node[] = []): Node[] => {
 const fnName = (n: Node): string => (typeof n.type === "function" ? (n.type as Function).name : "");
 
 /** 실제 common.tsx 의 Section·jumpToForm 을 꺼내 아주 작은 DOM 대역 위에서 돌린다(id 가 어디에 붙는지는 진짜 Section 이 정한다). */
-type El = { tag: string; props: Record<string, any>; parent: El | null; kids: El[]; focused: boolean; closest(tag: string): El | null; querySelector(sel: string): El | null; focus(): void; scrollIntoView(): void };
+type El = { tag: string; props: Record<string, any>; parent: El | null; kids: El[]; focused: boolean; scrolled: boolean; closest(tag: string): El | null; querySelector(sel: string): El | null; focus(): void; scrollIntoView(): void };
 const h = (type: unknown, props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children });
 function commonParts(document: unknown): { Section: Function; jumpToForm: (id: string) => void } {
   const src = source("components/common.tsx").replace(/\r\n/g, "\n");
@@ -261,7 +271,7 @@ function mount(node: unknown, parent: El | null, out: El[]): void {
   if (typeof n.type === "function") return mount((n.type as Function)({ ...n.props, children: n.children.length <= 1 ? n.children[0] : n.children }), parent, out);
   if (n.type === "Fragment") return mount(n.children, parent, out);
   const el: El = {
-    tag: String(n.type), props: n.props, parent, kids: [], focused: false,
+    tag: String(n.type), props: n.props, parent, kids: [], focused: false, scrolled: false,
     closest(tag) { let e: El | null = el; while (e && e.tag !== tag) e = e.parent; return e; },
     querySelector(sel) {
       const tags = ["input", "select", "textarea"].filter((t) => sel.includes(t));
@@ -269,7 +279,7 @@ function mount(node: unknown, parent: El | null, out: El[]): void {
       return find(el);
     },
     focus() { for (const e of out) e.focused = false; el.focused = true; },
-    scrollIntoView() {},
+    scrollIntoView() { el.scrolled = true; },
   };
   parent?.kids.push(el);
   out.push(el);
@@ -288,13 +298,54 @@ test("O2-1 SI/SM header buttons move focus to the first field of the form they o
     mount(h(Section, { variant: "boxed", id, title: "새 양식" }, h("input", { type: "hidden", name: "v" }), h("input", { name: "title" })), null, els);
     assert.equal(document.getElementById(id)?.tag, "h2", "Section 은 id 를 제목 h2 에 붙인다");
     assert.equal(document.getElementById(id)?.querySelector("input, select, textarea"), null, "h2 안에서 칸을 찾으면 늘 비어 있다(옛 코드의 길)");
-    const s = screen("pages/sism.tsx", "SismPage", { tab }, "owner", {}, { document, common: { jumpToForm: (x: string) => { asked.push(x); jumpToForm(x); } } });
+    const s = screen("pages/sism.tsx", "SismPage", { tab }, "owner", { "/api/sla-policies": { policies: [{ id: "policy" }] }, "/api/customers": { customers: [] } }, { document, common: { jumpToForm: (x: string) => { asked.push(x); jumpToForm(x); } } });
     const header = s.nodes().find((n) => n.type === "PageHeader")!;
-    (header.props.actions as Node).props.onClick();
+    walk(header.props.actions).find((n) => n.type === "Button")!.props.onClick();
+    s.render();
+    s.commit();
     assert.equal(asked.at(-1), id, `${tab}: 머리 버튼이 열린 양식으로 가지 않는다`);
     const input = els.find((e) => e.tag === "input" && e.props.name === "title")!;
     assert.equal(input.focused, true, `${tab}: 머리 버튼이 연 양식의 첫 칸으로 초점이 가지 않는다`);
   }
+});
+
+test("ORB-463: 고객사 머리에서 정책이 필요함을 알리고 SLA 양식의 첫 칸으로 이동한다", () => {
+  const els: El[] = [];
+  const document = { getElementById: (id: string) => els.find((el) => el.props.id === id) ?? null };
+  const { Section, jumpToForm } = commonParts(document);
+  const data: Record<string, unknown> = { "/api/customers": { customers: [] } };
+  const customer = screen("pages/sism.tsx", "SismPage", { tab: "customers" }, "owner", data, { document, common: { jumpToForm } });
+  const actions = () => customer.nodes().find((n) => n.type === "PageHeader")!.props.actions as Node;
+  walk(actions()).find((n) => n.type === "Button" && text(n).includes("고객사 추가"))!.props.onClick();
+  assert.doesNotMatch(text(actions()), /먼저 SLA 정책/);
+  customer.commit();
+
+  data["/api/sla-policies"] = { policies: [] };
+  const header = actions();
+  assert.match(text(header), /먼저 SLA 정책을 추가해 주세요/);
+  const slaLink = walk(header).find((n) => n.type === "a" && text(n) === "SLA 정책 추가")!;
+  assert.ok(slaLink);
+  mount(slaLink, null, els);
+  customer.commit();
+  assert.equal(document.getElementById(slaLink.props.id)?.focused, true);
+  assert.equal(document.getElementById(slaLink.props.id)?.scrolled, true);
+  assert.equal(customer.nodes().find((n) => fnName(n) === "CustomersTab")?.props.adding, false);
+
+  const query = Object.fromEntries(new URLSearchParams(String(slaLink.props.href).split("?")[1]));
+  assert.equal(query.tab, "sla");
+  const sla = screen("pages/sism.tsx", "SismPage", { tab: query.tab }, "owner", data, { query, document, common: { Section, jumpToForm } });
+  const tab = sla.nodes().find((n) => fnName(n) === "SlaTab")!;
+  assert.equal(tab.props.adding, true);
+  const form = walk((tab.type as Function)(tab.props)).find((n) => n.type === Section && n.props.id === "sism-add-sla")!;
+  const fields = walk(form).find((n) => n.type === "SpecForm")!.props.fields;
+  mount(h(Section, form.props, ...fields.map((field: { name: string }) => h("input", { name: field.name }))), null, els);
+  sla.commit();
+  assert.equal(els.find((el) => el.tag === "input" && el.props.name === "name")?.focused, true);
+  assert.equal(document.getElementById("sism-add-sla")?.closest("section")?.scrolled, true);
+  tab.props.onDone();
+  assert.equal(sla.nodes().find((n) => fnName(n) === "SlaTab")?.props.adding, false);
+  const viewer = screen("pages/sism.tsx", "SismPage", { tab: "sla" }, "viewer", data, { query: { add: "1" } });
+  assert.equal(viewer.nodes().find((n) => fnName(n) === "SlaTab")?.props.adding, false);
 });
 
 test("O2-2·O2-6·REMOVED-4 tracker row: a failed import shows on the row without a connection check, import stays reachable after a failed check, closed count and project issues link", async () => {

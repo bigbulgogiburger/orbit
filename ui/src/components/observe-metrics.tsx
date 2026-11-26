@@ -1,4 +1,4 @@
-import { ActionButton, Field, fieldAria } from "@/components/common";
+import { ActionButton, Field, When, fieldAria } from "@/components/common";
 import { Input } from "@/components/ui/input";
 import { api, enc } from "@/lib/api";
 import { useId, useState } from "react";
@@ -10,6 +10,57 @@ export type MetricConfig = {
   diskPercent: number;
   durationMinutes: number;
 };
+const readings = [["cpu", "CPU"], ["memory", "메모리"], ["disk", "디스크"]] as const;
+type Reading = typeof readings[number][0];
+const limitKey = { cpu: "cpuPercent", memory: "memoryPercent", disk: "diskPercent" } as const satisfies Record<Reading, keyof MetricConfig>;
+export type MetricState = {
+  last: Record<Reading, number> & { at: string };
+  aboveSince: Partial<Record<Reading, string>>;
+};
+export const UNSAVED_OBSERVE_CHANGES = "저장하지 않은 변경이 있어요";
+
+/** 기준값은 목록 다시 읽기로만 바뀌고, 사람이 고친 칸만 그 위에 남는다(#446 · 리뷰 네 번).
+ * - 고친 칸(touched)만 기억한다. 손대지 않은 칸은 늘 최신 서버 값을 따른다.
+ * - 저장 성공 응답은 보내는 사이 목록이 바뀌지 않았을 때만 기준값이 된다(서버가 고쳐 쓴 값 반영 · 늦은 응답이 더 새 목록 값을 되돌리지 않게).
+ *   바뀌었으면 그 목록을 그대로 두고, 저장 뒤 다시 읽은 목록(after={reload})이 내용이 다를 때 기준값이 된다.
+ * - 저장 중이 아니면, 기준값과 같아진 칸은 고친 칸에서 뺀다(되돌린 값이 뒤의 서버 변경을 덮어쓰지 않게).
+ * - 저장 중에는 고친 칸을 놓지 않는다(보내는 값과 다른 되돌림 · 실패에도 남게). 저장이 끝나면 보낸 값과 같은 칸만 놓는다. */
+export function useObserveSettings<T extends object>(loaded: T, equal = (a: T, b: T) => JSON.stringify(a) === JSON.stringify(b)) {
+  // sentFrom 은 저장을 보낼 때의 목록 - 응답이 올 때 지금 목록과 같아야 응답을 기준으로 쓴다.
+  type State = { loaded: T; saved: T; draft: T; touched: string[]; sending: boolean; sentFrom: T | null };
+  const [state, setState] = useState<State>({ loaded, saved: loaded, draft: loaded, touched: [], sending: false, sentFrom: null });
+  const field = (o: T, key: string) => o[key as keyof T];
+  const overlay = (base: T, draft: T, touched: string[]) =>
+    touched.length ? { ...base, ...Object.fromEntries(touched.map(key => [key, field(draft, key)])) } as T : base;
+  if (!equal(loaded, state.loaded)) {
+    const touched = state.touched.filter(key => state.sending || !Object.is(field(state.draft, key), field(loaded, key)));
+    setState({ ...state, loaded, saved: loaded, touched, draft: overlay(loaded, state.draft, touched) });
+  }
+  const value = overlay(state.saved, state.draft, state.touched);
+  return {
+    value,
+    dirty: !equal(value, state.saved),
+    setValue: (next: T) => setState(current => {
+      const shown = overlay(current.saved, current.draft, current.touched);
+      const changed = Object.keys(next).filter(key => !Object.is(field(next, key), field(shown, key)));
+      const touched = [...new Set([...current.touched, ...changed])]
+        .filter(key => current.sending || !Object.is(field(next, key), field(current.saved, key)));
+      return { ...current, draft: next, touched };
+    }),
+    /** 저장 요청을 보내기 직전에 true, 실패하면 false. 성공은 commit 이 정리한다. */
+    sending: (on: boolean) => setState(current => ({ ...current, sending: on, sentFrom: on ? current.loaded : null })),
+    /** 저장 성공 - 보낸 값과 같은 칸만 고친 칸에서 놓는다. 보내는 사이 목록이 안 바뀌었으면 응답을 기준값으로, 바뀌었으면 지금 목록을 둔다. */
+    commit: (sent: T, response: T) => setState(current => {
+      const quiet = current.sentFrom !== null && equal(current.sentFrom, current.loaded);
+      const saved = quiet ? response : current.saved;
+      // 보낸 값이나 새 기준값과 같아진 칸은 더는 고친 칸이 아니다(리뷰 7차)
+      const touched = current.touched.filter(key => !Object.is(field(current.draft, key), field(sent, key)) && !Object.is(field(current.draft, key), field(saved, key)));
+      // 여러 탭이 같은 설정을 동시에 저장하는 경합은 화면만으로 가릴 수 없다 - 서버 버전 검사(409) 후속 이슈에서 다룬다(리뷰 7차)
+      return { ...current, saved, sending: false, sentFrom: null, touched, draft: overlay(saved, current.draft, touched) };
+    }),
+  };
+}
+
 export const defaultMetrics = (): MetricConfig => ({
   enabled: true, cpuPercent: 90, memoryPercent: 90,
   diskPercent: 90, durationMinutes: 5,
@@ -66,13 +117,21 @@ export function MetricSettings({ sourceId, config, reload }: {
   config?: MetricConfig;
   reload: () => void;
 }) {
-  const [value, setValue] = useState(config ?? defaultMetrics);
+  const { value, setValue, dirty, commit, sending } = useObserveSettings(config ?? defaultMetrics());
+  const hint = useId();
   return (
     <div className="grid min-w-0 gap-3 sm:col-span-2">
       <MetricFields value={value} onChange={setValue} />
-      <div className="flex justify-end">
-        <ActionButton variant="outline"
-          onAct={() => api("PATCH", `/api/observe/sources/${enc(sourceId)}`, { metrics: value })}
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {dirty && <p id={hint} role="status" className="text-xs text-muted-foreground">{UNSAVED_OBSERVE_CHANGES}</p>}
+        <ActionButton variant={dirty ? "default" : "outline"} aria-describedby={dirty ? hint : undefined}
+          onAct={async () => {
+            sending(true);
+            try {
+              const saved = await api<{ metrics?: MetricConfig }>("PATCH", `/api/observe/sources/${enc(sourceId)}`, { metrics: value });
+              if (saved.metrics) commit(value, saved.metrics); else sending(false);
+            } catch (error) { sending(false); throw error; }
+          }}
           after={reload} ok="수치 감시 설정을 저장했어요 - 지속 시간을 새로 세어요">
           수치 감시 설정 저장
         </ActionButton>
@@ -80,13 +139,24 @@ export function MetricSettings({ sourceId, config, reload }: {
     </div>
   );
 }
-export function MetricSummary({ config }: { config?: MetricConfig }) {
+export function MetricSummary({ config, state }: { config?: MetricConfig; state?: MetricState }) {
   const c = config ?? defaultMetrics();
+  if (!c.enabled) return <p className="text-xs text-muted-foreground">수치 감시 꺼짐</p>;
+  if (!state) return <p className="text-xs text-muted-foreground">아직 읽은 수치가 없어요</p>;
+  const at = Date.parse(state.last.at);
   return (
-    <p className="text-xs text-muted-foreground">
-      {c.enabled
-        ? `수치 감시 켜짐 · CPU ${c.cpuPercent}% · 메모리 ${c.memoryPercent}% · 디스크 ${c.diskPercent}% 초과 ${c.durationMinutes}분`
-        : "수치 감시 꺼짐"}
-    </p>
+    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+      <p>최근 수치 <When iso={state.last.at} /></p>
+      <ul className="flex min-w-0 flex-wrap gap-x-3 gap-y-1">
+        {readings.map(([key, label]) => {
+          const value = state.last[key], limit = c[limitKey[key]];
+          const minutes = Math.floor((at - Date.parse(state.aboveSince[key] ?? "")) / 60_000);
+          const threshold = value <= limit ? `${limit}% 이하` : minutes >= 0
+            ? `${limit}% 초과 ${minutes ? `${minutes}분` : "1분 미만"} · 기준 ${c.durationMinutes}분`
+            : `${limit}% 초과 · 지속 시간 확인 못 함`;
+          return <li key={key}><span className="font-medium">{label} {value}%</span> <span className="text-muted-foreground">({threshold})</span></li>;
+        })}
+      </ul>
+    </div>
   );
 }

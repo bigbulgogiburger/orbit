@@ -213,7 +213,7 @@ export function endRun(app: App, id: string, e: RunEnd): boolean {
 }
 
 /** 모니터링 정기 읽기를 고르는 조건(SQL) - listRuns 의 거르기와 hasSuccessfulObserveReads 가 같은 조건을 쓴다. */
-const OBSERVE_READ_SQL = `(CASE WHEN kind = 'manual' AND json_valid(refs) THEN
+const OBSERVE_READ_SQL = `(CASE WHEN kind IN ('manual', 'routine') AND json_valid(refs) THEN
   json_extract(refs, '$.observe') = 1 AND json_extract(refs, '$.operation') = 'read' AND json_extract(refs, '$.trigger') = 'auto' END)`;
 /** 이 프로젝트에 성공한 모니터링 정기 읽기가 하나라도 있나 - 프로젝트 상세가 '최근 실행'에서 그것을 뺐다고 말할지 정한다(hideSuccessfulObserveReads 가 빼는 바로 그 줄). */
 export function hasSuccessfulObserveReads(app: App, projectId: string): boolean {

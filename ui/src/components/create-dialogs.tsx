@@ -362,6 +362,9 @@ const HEAD: Record<CreateKind, { icon: typeof Bot; title: string; description: s
 
 export function CreateDialogs() {
   const intent = useStore(createStore_);
+  const dir = useDir();
+  const setupProjectId = intent?.kind === "agent" && intent.preset?.stay === "1" ? intent.preset.projectId : undefined;
+  const setupProject = setupProjectId ? dir.projects.find((p) => p.id === setupProjectId && !p.archived) : undefined;
   const editBrain = intent?.kind === "brain" ? intent.preset?.edit : undefined;
   const head = intent ? (editBrain !== undefined ? { ...HEAD.brain, title: "모델 고치기", description: editBrain } : HEAD[intent.kind]) : null;
   const I = head?.icon ?? Bot;
@@ -392,6 +395,7 @@ export function CreateDialogs() {
               </span>
               <div className="min-w-0 space-y-1">
                 <DialogTitle className="text-base font-semibold">{head.title}</DialogTitle>
+                {setupProject && <p className="break-words text-sm font-medium">처음 고른 프로젝트 {setupProject.name}</p>}
                 <DialogDescription className="text-pretty">{head.description}</DialogDescription>
               </div>
             </DialogHeader>

@@ -60,7 +60,8 @@ test("ORB-247 프로젝트가 없으면 먼저 만드는 길을 보이고 연결
   const wizard = ui("pages/observe-wizard.tsx");
   assert.match(wizard, /const missingSetup = observeNeed\(projects, dir\.agents, f\.projectId!\)/);
   assert.match(wizard, /projects\.length > 0 && select\("projectId"/);
-  assert.match(wizard, /projects\.length > 0 && \(!f\.agentId \|\| step === 3\) && agentField\(\)/);
+  // #458: 자동으로 고른 담당도 1단계에서 늘 보이고 바꿀 수 있다 - 프로젝트가 없으면 여전히 칸이 없다
+  assert.match(wizard, /projects\.length > 0 && agentField\(\)/);
   assert.match(wizard, /\{missingSetup && <NeedBox need=\{missingSetup\}/);
   assert.match(wizard, /next=\{step === 1 \? \{ label: "연결 시험하기", reason: [\s\S]*!projects\.length \? "프로젝트를 먼저 만들면 서버를 붙일 수 있어요\."/);
   assert.match(wizard, /이 프로젝트에 담당 에이전트가 없어요/);

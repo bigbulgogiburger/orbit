@@ -7,7 +7,7 @@ import { readWords } from "./commands.ts";
 import { checkKeyFile } from "./key-file.ts";
 import { loadCredentials } from "./secrets.ts";
 import { getSource, owner, saveSource, sshHostIdentity } from "./store.ts";
-import { confirmHost, scanSshHostKey, SSH_HOST_SCAN_SEC, sshAddress, sshRead } from "./transport.ts";
+import { checkSshLogTarget, confirmHost, scanSshHostKey, SSH_HOST_SCAN_SEC, sshAddress, sshRead } from "./transport.ts";
 import { PROBLEM_NEXT, type ProblemNext, type Source } from "./types.ts";
 
 export const SSH_PROBE_STEPS = ["resolve", "tcp", "hostkey", "auth", "read"] as const;
@@ -47,7 +47,8 @@ function testPort(host: string, port: number, ms: number): Promise<void> {
   });
 }
 
-const REASONS = new Set(["timeout", "hostkey-timeout", "host-unconfirmed", "host-changed", "fingerprint-mismatch", "key-missing", "key-unreadable", "key-format", "key-unverified"]);
+const REASONS = new Set(["timeout", "hostkey-timeout", "host-unconfirmed", "host-changed", "fingerprint-mismatch", "key-missing", "key-unreadable", "key-format", "key-unverified", "key-permissions",
+  "service-not-found", "container-not-found", "log-file-not-found", "log-target-unverified"]);
 
 /** Read-only evidence on the same lock/admission path as readSource(probe). Only a public key fingerprint can leave this function. */
 export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe, admitted: () => void): Promise<void> {
@@ -91,7 +92,7 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
       const reason = detail.admission ? "admission-blocked" : row.step === "hostkey" && specific === "timeout" ? "hostkey-timeout"
         : specific ?? (detail.next === "host-changed" ? "host-changed" : fallback);
       const problemNext = PROBLEM_NEXT.find(value => value === detail.next) ?? next;
-      const known = !!(specific || detail.admission || detail.next === "host-changed" || typeof detail.serverExit === "number") || index < 2;
+      const known = specific !== "log-target-unverified" && (!!(specific || detail.admission || detail.next === "host-changed" || typeof detail.serverExit === "number") || index < 2);
       if (detail.admission) admissionBlocked(row, detail.admission, problemNext);
       else Object.assign(row, { state: known ? "blocked" : "unknown", reason, problemNext });
       if (reason === "host-unconfirmed") for (const later of probe.steps.slice(index + 1)) later.reason = reason;
@@ -149,6 +150,7 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
     if (source.connection.kind !== "ssh") return;
     const log = source.connection.log;
     const words = readWords(log.kind === "tail" ? log : { ...log, since: source.cursor.since }, true);
-    await sshRead(app, source, words, credentials, [0], fresh, undefined, undefined, undefined, { timeoutSec });
+    if (log.kind === "journalctl") await checkSshLogTarget(app, source, log.service, credentials, fresh, timeoutSec);
+    await sshRead(app, source, words, credentials, [0], fresh, undefined, undefined, undefined, { timeoutSec, logTarget: "read" });
   });
 }

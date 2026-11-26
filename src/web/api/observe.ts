@@ -18,11 +18,34 @@ const fingerprintOnly = (host: Source["hostKey"]) => host === null ? null : { fi
 const publicConnection = async (app: Ctx["app"], source: Source) => ({
   ...await publicSource(app, source), hostKey: fingerprintOnly(source.hostKey), pendingHost: fingerprintOnly(source.pendingHost),
 });
+
+function listedMetricState(s: Source): Source["metricState"] {
+  if (s.connection.kind !== "ssh" || !s.metrics?.enabled || !s.metricState) return;
+  try {
+    const last = obj(s.metricState.last);
+    const at = iso(last.at);
+    const { cpu, memory, disk } = last;
+    const percent = (n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= 100;
+    if (!percent(cpu) || !percent(memory) || !percent(disk)) return;
+    const aboveSince: NonNullable<Source["metricState"]>["aboveSince"] = {};
+    for (const key of ["cpu", "memory", "disk"] as const) {
+      const since = s.metricState.aboveSince?.[key];
+      if (since === undefined) continue;
+      try {
+        const start = iso(since);
+        if (Date.parse(start) <= Date.parse(at)) aboveSince[key] = start;
+      } catch { /* 손상된 초과 시작 시각은 표시하지 않는다. */ }
+    }
+    return { last: { cpu, memory, disk, at }, aboveSince };
+  } catch { return; } // 손상된 수치가 있어도 소스의 나머지 정보는 보인다.
+}
+
 /**
  * 목록 응답은 화면(모니터링 · 배포 칸 · 명령 템플릿)이 읽는 필드만 골라 만든다(#360). 저장 행을 그대로 펼치면 모양 검사를 통과한
  * 손상 행의 남은 필드(읽기 위치 `cursor` · 서버 키 원문 · 합성 값)가 응답에 실린다. 서버 키는 지문만, 수치 감시는 SSH 의 정규화된 값만.
  */
 function listedSource(s: Awaited<ReturnType<typeof sourcePresence>>) {
+  const metricState = listedMetricState(s);
   return {
     id: s.id, projectId: s.projectId, name: s.name, agentId: s.agentId, autoDiagnose: s.autoDiagnose, connection: s.connection,
     status: s.status, ...(s.catchingUp === undefined ? {} : { catchingUp: s.catchingUp }), problem: s.problem,
@@ -32,6 +55,7 @@ function listedSource(s: Awaited<ReturnType<typeof sourcePresence>>) {
     lastReadAt: s.lastReadAt ?? null, lastProbeAt: s.lastProbeAt ?? null,
     hostKey: s.connection.kind === "ssh" ? fingerprintOnly(s.hostKey) : null, pendingHost: s.connection.kind === "ssh" ? fingerprintOnly(s.pendingHost) : null,
     ...(s.connection.kind === "ssh" && s.metrics !== undefined ? { metrics: s.metrics } : {}),
+    ...(metricState ? { metricState } : {}),
     secretPresent: s.secretPresent, secretProblems: s.secretProblems, cli: s.cli,
   };
 }

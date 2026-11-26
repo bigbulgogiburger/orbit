@@ -14,7 +14,7 @@ import { collect, errorsIn, errorsInMessages, hash } from "./group.ts";
 import { diagnose } from "./operations.ts";
 import { loadCredentials } from "./secrets.ts";
 import { checkSetupName, ensureObserve, getSource, incidentFor, owner, recordRun, saveSource } from "./store.ts";
-import { cloudRead, confirmHost, normalizeFingerprint, scanHost, sshRead, TemplateReadError, templateRead } from "./transport.ts";
+import { checkSshLogTarget, cloudRead, confirmHost, normalizeFingerprint, scanHost, SshLogTargetFailure, sshRead, TemplateReadError, templateRead } from "./transport.ts";
 import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
 import { enabledTemplate } from "./template-card.ts";
 import { PROBLEM_NEXT, type ProblemNext, type ReadResult, type Source } from "./types.ts";
@@ -155,7 +155,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       if (!admission.ok) throw refused(admission);
       // Metrics add four bounded SSH reads (and per-read authentication/ACL preparation).
       const leaseSec = !probe && s.connection.kind === "ssh" && s.metrics?.enabled ? 600 : 120;
-      const r = startRun(app, { kind: "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", trigger, connection: s.connection.kind }, leaseSec });
+      const r = startRun(app, { kind: !probe && trigger === "auto" ? "routine" : "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", trigger, connection: s.connection.kind }, leaseSec });
       runId = r.id;
       run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, id);
     });
@@ -201,12 +201,13 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
         ...s.connection.log, since: cursor.since,
       };
       beforeRead();
+      const logWords = readWords(cmd, true);
+      if (cmd.kind === "journalctl") await checkSshLogTarget(app, s, cmd.service, credentials, beforeRead, limits ? limits.timeoutSec : undefined);
       const readStartedAt = app.now().getTime();
       let display: string | undefined;
       let prefixSince: string | undefined;
-      const logWords = readWords(cmd, true);
       const readLog = () => sshRead(app, s, logWords, credentials, [0], beforeRead, text => { display = text; }, undefined,
-        since => { prefixSince = since; catchingUp = true; }, limits);
+        since => { prefixSince = since; catchingUp = true; }, { ...(limits || {}), logTarget: "read" });
       const batch = !probe && s.metrics?.enabled ? readSshWithMetrics(app, s, credentials, beforeRead, readLog, limits) : undefined;
       metricRead = batch?.metrics;
       const raw = await (batch?.log ?? readLog());
@@ -411,6 +412,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       return current;
     }
     const failure = unreadable(app, s, message, code, outcome && s.connection.kind !== "ssh" ? { templateId, outcome } : undefined, probe, problemNextOf(e));
+    if (finishSetup && e instanceof SshLogTargetFailure) throw e;
     if (finishSetup && e instanceof OrbitError && e.detail.reason === "timeout") throw finishTimeout();
     return failure;
   } finally {

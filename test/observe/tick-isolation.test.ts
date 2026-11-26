@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { after, test } from "node:test";
 import { createBudget } from "../../src/budget/budget.ts";
 import { all, openDb, run } from "../../src/core/db.ts";
 import { makeApp } from "../../src/core/app.ts";
+import { memoryFile } from "../../src/memory/memory.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
-import { addSource, getSource, listSources, removeSource, saveSource } from "../../src/observe/store.ts";
-import { observeTick } from "../../src/observe/index.ts";
+import { addSource, getSource, incidentFor, listSources, removeSource, saveSource } from "../../src/observe/store.ts";
+import { observeTick, readSource } from "../../src/observe/index.ts";
 import { injectTool } from "../../src/observe/transport.ts";
 import { call, cleanup, client, login, memApp, serve, trackDb } from "../web/helpers.ts";
 import { tmp } from "../runner/helpers.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
-import { endRun, startRun } from "../../src/org/runs.ts";
+import { endRun, listRuns, startRun } from "../../src/org/runs.ts";
+import { getWork } from "../../src/org/work.ts";
+import { runKindLabel } from "../../ui/src/lib/run-text.ts";
 
 after(cleanup);
 async function world() {
@@ -19,7 +23,7 @@ async function world() {
   const app = memApp({ now: () => new Date(time), vault: createMemoryVault() });
   const owner = addPerson(app, { name: "owner" }, "test");
   const project = createProject(app, { name: "isolated tick" }, "test");
-  const agent = createAgent(app, { name: "ops", role: "ops", projectId: project.id }, "test");
+  const agent = createAgent(app, { name: "ops", role: "ops", projectId: project.id, heartbeatSec: 60 }, "test");
   createBudget(app, { scope: "global", metric: "runs", window: "day", unlimited: true }, "test");
   const sources = [];
   for (const name of ["first", "second", "third"]) {
@@ -35,8 +39,41 @@ async function world() {
     return { started: true, exitCode: 0, stdout: "INFO fine\n", stderr: "", bytes: Buffer.from("INFO fine\n"), timedOut: false, truncated: false };
   };
   injectTool(app, reply);
-  return { app, owner, sources, calls, reply };
+  return { app, owner, sources, calls, reply, advance: (ms: number) => { time += ms; } };
 }
+
+test("ORB-455 ten scheduled reads retain their run and incident records without adding project memories", async () => {
+  const w = await world();
+  const [source, ...extra] = w.sources;
+  assert.ok(source);
+  for (const s of extra) await removeSource(w.app, s.id, w.owner.id);
+  let reads = 0;
+  injectTool(w.app, async (tool, args) => {
+    const reply = await w.reply(tool, args);
+    const stdout = reads++ === 0 ? "ERROR scheduled fixture failed to load\n" : "INFO no new errors\n";
+    return { ...reply, stdout, bytes: Buffer.from(stdout) };
+  });
+  const previous = startRun(w.app, { kind: "manual", projectId: source.projectId, leaseSec: 120 });
+  endRun(w.app, previous.id, { status: "succeeded", outcome: "ok", summary: "ordinary run" });
+  const memoryRefs = () => all<{ ref: string }>(w.app.db, "SELECT ref FROM memories WHERE project_id = ? ORDER BY seq", source.projectId).map(row => row.ref);
+  assert.deepEqual(memoryRefs(), [previous.id]);
+  const originalMemory = await readFile(memoryFile(w.app, source.projectId), "utf8");
+  for (let i = 0; i < 10; i++) {
+    w.advance(60_000);
+    const [result] = await observeTick(w.app);
+    assert.equal(result?.status, "ok");
+  }
+  assert.equal(reads, 10);
+  assert.deepEqual(memoryRefs(), [previous.id]);
+  assert.equal(await readFile(memoryFile(w.app, source.projectId), "utf8"), originalMemory);
+  const scheduled = listRuns(w.app, { projectId: source.projectId }).filter(r => r.refs.observe === true);
+  assert.equal(scheduled.length, 10);
+  assert.ok(scheduled.every(r => r.kind === "routine" && runKindLabel(r) === "정기 점검" && r.status === "succeeded"));
+  const issueIds = scheduled.flatMap(r => r.refs.issueIds as string[]);
+  assert.equal(issueIds.length, 1);
+  assert.equal(incidentFor(w.app, issueIds[0]!)?.count, 1);
+  assert.match(getWork(w.app, issueIds[0]!).body, /ERROR scheduled fixture failed to load/);
+});
 
 test("ORB-346 queued source deletion cannot prevent the next source from being read", async () => {
   const w = await world();
@@ -203,14 +240,21 @@ test("ORB-352 source listing skips corrupt JSON, unknown connections and missing
 test("ORB-360 source listing copies only the fields the screens read - leftover fields of a stored row that passes the shape check stay out", async () => {
   const w = await world();
   const s = getSource(w.app, w.sources[1]!.id);
-  saveSource(w.app, { ...s, cursor: null, privateExtra: "private-extra-field", metricState: { private: "private-metric-state" }, problemCode: { private: "private-problem-code" },
+  saveSource(w.app, { ...s, cursor: null, privateExtra: "private-extra-field", metrics: { ...s.metrics!, enabled: true },
+    metricState: { last: { cpu: "private-invalid-value" }, private: "private-metric-state" }, problemCode: { private: "private-problem-code" },
     hostKey: { key: "ssh-ed25519 private-host-key", fingerprint: "SHA256:fixture", extra: "private-host-extra" } } as never);
   // 정상 SSH 의 확인 대기 지문은 화면이 대조·확정 안내에 쓴다 - 지문만 남는다(RVO)
   saveSource(w.app, { ...getSource(w.app, w.sources[0]!.id), pendingHost: { key: "ssh-ed25519 private-pending-key", fingerprint: "SHA256:pending" } });
   // SSH 가 아닌 소스에 남은 수치 감시 값·지문(옮기기·복원 잔여)
   const cloud = getSource(w.app, w.sources[2]!.id);
+  const at = "2026-11-26T01:04:00.000Z";
+  const start = "2026-11-26T01:00:00.000Z";
+  const metricState = { last: { cpu: 99, memory: 98, disk: 97, at, private: "private-sample" },
+    aboveSince: { cpu: start, memory: "private-invalid-date", disk: "2026-11-26T02:00:00Z", extra: "private-metric-key" },
+    extra: "private-metric-field" };
   saveSource(w.app, { ...cloud, connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/fixture", pattern: "", auth: { kind: "default" } },
-    metrics: { enabled: true, cpuPercent: 1, memoryPercent: 1, diskPercent: 1, durationMinutes: 1, note: "private-metrics-residue" }, pendingHost: { key: "ssh-ed25519 AAAA", fingerprint: "SHA256:left-over" } } as never);
+    metrics: { enabled: true, cpuPercent: 1, memoryPercent: 1, diskPercent: 1, durationMinutes: 1, note: "private-metrics-residue" },
+    metricState, pendingHost: { key: "ssh-ed25519 AAAA", fingerprint: "SHA256:left-over" } } as never);
   const ws = await serve(w.app); const c = client(ws, await login(w.app, ws, w.owner.id));
   const body = (await c.get("/api/observe/sources")).json as { sources: Record<string, unknown>[]; skipped: number };
   assert.equal(body.skipped, 0, "모양 검사를 통과한 행은 건너뛰지 않는다");
@@ -225,11 +269,19 @@ test("ORB-360 source listing copies only the fields the screens read - leftover 
     "metrics", "secretPresent", "secretProblems", "cli", "nextReadAt", "readPaused", "reading", "assignment", "diagnosisReady", "issues"]) assert.ok(key in listed, key);
   const cw = body.sources.find(x => x.id === cloud.id)!;
   assert.equal("metrics" in cw, false, "SSH 가 아닌 소스의 수치 감시 잔여 값을 보냈다");
+  assert.equal("metricState" in cw, false, "SSH 가 아닌 소스의 측정 잔여 값을 보냈다");
   assert.deepEqual([cw.pendingHost, cw.hostKey], [null, null], "SSH 가 아닌 소스의 지문이 SSH 확인 안내를 켠다");
   const healthy = body.sources.find(x => x.id === w.sources[0]!.id)!;
   assert.deepEqual(healthy.pendingHost, { fingerprint: "SHA256:pending" }, "SSH 의 확인 대기 지문이 목록에서 사라졌다");
   assert.deepEqual((healthy.connection as { kind: string; target: unknown }).target, { alias: "first" });
   assert.deepEqual(healthy.metrics, { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 });
+
+  const ssh = getSource(w.app, w.sources[0]!.id);
+  saveSource(w.app, { ...ssh, metrics: { ...ssh.metrics!, enabled: true }, metricState });
+  const updated = (await c.get("/api/observe/sources")).json as typeof body;
+  assert.doesNotMatch(JSON.stringify(updated), /private-/);
+  assert.deepEqual(updated.sources.find(x => x.id === ssh.id)!.metricState,
+    { last: { cpu: 99, memory: 98, disk: 97, at }, aboveSince: { cpu: start } });
 });
 
 test("ORB-352 deletion during vault lookup removes even already collected sources from the response", async () => {
@@ -262,4 +314,17 @@ test("ORB-352 empty projectId is rejected and a specified project never lists an
   const response = await c.get("/api/observe/sources?projectId=missing-project");
   assert.equal(response.status, 200);
   assert.deepEqual((response.json as { sources: unknown[] }).sources, []);
+});
+
+test("ORB-455 review: a read a person started still leaves one project memory line", async () => {
+  const w = await world();
+  const [source, ...extra] = w.sources;
+  assert.ok(source);
+  for (const s of extra) await removeSource(w.app, s.id, w.owner.id);
+  const memoryRefs = () => all<{ ref: string }>(w.app.db, "SELECT ref FROM memories WHERE project_id = ? ORDER BY seq", source.projectId).map(row => row.ref);
+  await readSource(w.app, source.id, false, "human");
+  const human = listRuns(w.app, { projectId: source.projectId }).filter(r => r.refs.observe === true);
+  assert.equal(human.length, 1);
+  assert.equal(human[0]!.refs.trigger, "human");
+  assert.deepEqual(memoryRefs(), [human[0]!.id]);
 });

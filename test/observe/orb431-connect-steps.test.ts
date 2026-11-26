@@ -565,6 +565,128 @@ test("S4 fix3 a saved SSH location shows its verified missing commit without ano
 const stepIds = ["resolve", "tcp", "hostkey", "auth", "read"];
 type Reply = { steps: { step: string; state: string; reason: string; ms: number; admission?: string; hostKey?: { fingerprint: string } }[] };
 
+test("ORB-453 journal targets are checked before a log probe or read", async t => {
+  const w = await fixture(t);
+  await w.confirm();
+  const service = "fixture@tenant.service";
+  assert.equal((await w.api.patch(w.path, { log: { kind: "journalctl", service, since: w.app.now().toISOString() },
+    metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } })).status, 200);
+  const checked = "'systemctl' '--no-pager' 'status' '--' 'fixture@tenant.service'";
+  const calls: string[] = [];
+  const result = { exitCode: 4 as number | "unknown", stderr: `Unit ${service} could not be found.\n`, timedOut: false, truncated: false };
+  injectTool(w.app, async (cli, args) => {
+    const command = args.at(-1)!;
+    if (cli === "ssh") calls.push(command);
+    const stdout = cli === "ssh-keyscan" ? `fixture ssh-ed25519 ${key}\n` : "";
+    return { started: true, bytes: Buffer.from(stdout), stdout, exitCode: 0, stderr: "", timedOut: false, truncated: false,
+      ...(command === checked ? result : {}) };
+  });
+  const probe = async () => {
+    const response = await w.api.post(w.path + "/probe", { steps: true, read: true });
+    assert.equal(response.status, 200, response.text);
+    return (response.json as Reply).steps[4];
+  };
+  const cursor = getSource(w.app, w.id).cursor;
+  for (const [exitCode, stderr, timedOut, truncated, state, reason] of [
+    [4, `Unit ${service} could not be found.\n`, false, false, "blocked", "service-not-found"],
+    [1, "Access denied.\n" + marker, false, false, "unknown", "log-target-unverified"],
+    [4, "Failed to connect to bus: Permission denied\n", false, false, "unknown", "log-target-unverified"],
+    ["unknown", marker, false, false, "unknown", "log-target-unverified"],
+    [4, `Unit ${service} could not be found.\n`, true, false, "unknown", "log-target-unverified"],
+    [0, "", false, true, "unknown", "log-target-unverified"],
+  ] as const) {
+    Object.assign(result, { exitCode, stderr, timedOut, truncated });
+    calls.length = 0;
+    const step = await probe();
+    assert.deepEqual([step?.state, step?.reason], [state, reason]);
+    assert.deepEqual(calls, ["'true'", checked]);
+    const oldProbe = await w.api.post(w.path + "/probe");
+    assert.equal((oldProbe.json as { status?: string }).status, "unreadable");
+    const read = await w.api.post(w.path + "/connect", { read: true });
+    assert.equal((read.json as { status?: string }).status, "unreadable");
+    assert.match(read.text, reason === "service-not-found" ? /서비스를 찾지 못했어요.*서비스 이름/ : /서비스가 있는지 확인하지 못했어요/);
+    assert.doesNotMatch(read.text + oldProbe.text, /could not be found|Permission denied|private-fixture-value/);
+    assert.deepEqual(calls, ["'true'", checked, checked, checked]);
+    assert.deepEqual(getSource(w.app, w.id).cursor, cursor);
+    assert.equal(getSource(w.app, w.id).lastReadAt, null);
+  }
+  for (const exitCode of [0, 3]) {
+    Object.assign(result, { exitCode, stderr: "", timedOut: false, truncated: false });
+    calls.length = 0;
+    assert.equal((await probe())?.state, "ok");
+    assert.equal(calls[1], checked);
+    assert.match(calls[2] ?? "", /^'journalctl' .* '-u' 'fixture@tenant\.service'/);
+    assert.equal(((await w.api.post(w.path + "/connect", { read: true })).json as { status?: string }).status, "ok");
+  }
+});
+
+test("ORB-453 a service removed after its trial blocks the first read and keeps the draft pending", async t => {
+  const w = await fixture(t, undefined, false, true);
+  await w.confirm();
+  const service = "fixture.service";
+  assert.equal((await w.api.patch(w.path, { log: { kind: "journalctl", service, since: w.app.now().toISOString() } })).status, 200);
+  let missing = false;
+  injectTool(w.app, async (cli, args) => {
+    const stdout = cli === "ssh-keyscan" ? `fixture ssh-ed25519 ${key}\n` : "";
+    const denied = missing && args.at(-1)?.startsWith("'systemctl'");
+    return { started: true, exitCode: denied ? 4 : 0, stdout, stderr: denied ? `Unit ${service} could not be found.\n` : "",
+      bytes: Buffer.from(stdout), timedOut: false, truncated: false };
+  });
+  const probe = await w.api.post(w.path + "/probe", { steps: true, read: true });
+  assert.equal((probe.json as Reply).steps[4]?.state, "ok");
+  missing = true;
+  const response = await w.api.post(w.path + "/finish-setup");
+  assert.equal(response.status, 409, response.text);
+  assert.match(response.text, /서비스를 찾지 못했어요/);
+  assert.equal(getSource(w.app, w.id).setupPending, true);
+  assert.equal(getSource(w.app, w.id).lastReadAt, null);
+});
+
+test("ORB-453 missing Docker and tail targets block with advice for that target", async t => {
+  const w = await fixture(t);
+  await w.confirm();
+  for (const [log, stderr, reason, advice] of [
+    [{ kind: "docker-logs", container: "missing", since: w.app.now().toISOString() }, "Error response from daemon: No such container: missing", "container-not-found", /컨테이너 이름/],
+    [{ kind: "tail", path: "/var/log/missing", lines: 5 }, "tail: cannot open '/var/log/missing' for reading: No such file or directory", "log-file-not-found", /파일 경로/],
+  ] as const) {
+    assert.equal((await w.api.patch(w.path, { log })).status, 200);
+    injectTool(w.app, async (cli, args) => {
+      const stdout = cli === "ssh-keyscan" ? `fixture ssh-ed25519 ${key}\n` : "";
+      const reading = cli === "ssh" && args.at(-1) !== "'true'";
+      return { started: true, exitCode: reading ? 1 : 0, stdout, stderr: reading ? stderr + "\n" + marker : "",
+        bytes: Buffer.from(stdout), timedOut: false, truncated: false };
+    });
+    const probe = await w.api.post(w.path + "/probe", { steps: true, read: true });
+    assert.deepEqual([(probe.json as Reply).steps[4]?.state, (probe.json as Reply).steps[4]?.reason], ["blocked", reason]);
+    const read = await w.api.post(w.path + "/connect", { read: true });
+    assert.equal((read.json as { status?: string }).status, "unreadable");
+    assert.match(read.text, advice);
+    assert.doesNotMatch(read.text, /private-fixture-value|No such /);
+  }
+});
+
+test("ORB-466 OpenSSH key permission rejection has its own sanitized login reason", async t => {
+  const w = await fixture(t);
+  await w.confirm();
+  for (const [exitCode, stderr, state, reason] of [
+    [255, "@         WARNING: UNPROTECTED PRIVATE KEY FILE!          @\n" + marker, "blocked", "key-permissions"],
+    [255, 'Load key "private fixture path": bad permissions\n' + marker, "blocked", "key-permissions"],
+    [255, "operator@fixture: Permission denied (publickey).\n" + marker, "blocked", "auth-rejected"],
+    [0, "WARNING: UNPROTECTED PRIVATE KEY FILE!\n", "ok", "ok"],
+  ] as const) {
+    injectTool(w.app, async (cli, args) => {
+      const login = args.at(-1) === "'true'";
+      const stdout = cli === "ssh-keyscan" ? `fixture ssh-ed25519 ${key}\n` : "";
+      return { started: true, exitCode: login ? exitCode : 0, stdout, stderr: login ? stderr : "",
+        bytes: Buffer.from(stdout), timedOut: false, truncated: false };
+    });
+    const response = await w.api.post(w.path + "/probe", { steps: true, read: false });
+    const auth = (response.json as Reply).steps[3];
+    assert.deepEqual([auth?.state, auth?.reason], [state, reason]);
+    assert.doesNotMatch(response.text, /private fixture path|private-fixture-value/);
+  }
+});
+
 for (const [scenario, stop, reason, children] of [
   ["address missing", 0, "resolve-failed", []], ["port closed", 1, "tcp-failed", []],
   ["awaiting confirmation", 2, "host-unconfirmed", ["hostkey"]], ["changed fingerprint", 2, "host-changed", ["hostkey"]],
@@ -705,4 +827,28 @@ test("execution SSH copy: compare the confirmed source fingerprint in the same p
     assert.ok(pin.args.includes(w.keyPath));
   } finally { await pin.close(); }
   await assert.rejects(readFile(known), { code: "ENOENT" });
+});
+
+test("ORB-453 review: the service check asks for the journal unit name (never a PID), without sudo, and long names still pass", async t => {
+  const w = await fixture(t);
+  await w.confirm();
+  for (const service of ["1", "0x1", "a".repeat(193)]) {
+    assert.equal((await w.api.patch(w.path, { sudo: true, log: { kind: "journalctl", service, since: w.app.now().toISOString() },
+      metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } })).status, 200);
+    const calls: string[] = [];
+    injectTool(w.app, async (cli, args) => {
+      const command = args.at(-1)!;
+      if (cli === "ssh") calls.push(command);
+      const stdout = cli === "ssh-keyscan" ? `fixture ssh-ed25519 ${key}\n` : "";
+      // journalctl 만 NOPASSWD 인 서버 - sudo 로 systemctl 을 부르면 거절된다
+      const sudoCheck = command.startsWith("'sudo' '-n' 'systemctl'");
+      return { started: true, bytes: Buffer.from(stdout), stdout, exitCode: sudoCheck ? 1 : 0,
+        stderr: sudoCheck ? "sudo: a password is required\n" : "", timedOut: false, truncated: false };
+    });
+    const response = await w.api.post(w.path + "/probe", { steps: true, read: true });
+    assert.equal(response.status, 200, response.text);
+    assert.equal((response.json as Reply).steps[4]?.state, "ok", response.text);
+    assert.ok(calls.includes(`'systemctl' '--no-pager' 'status' '--' '${service}.service'`), calls.join("\n"));
+    assert.ok(calls.some(c => c.startsWith("'sudo' '-n' 'journalctl' ") && c.includes(` '-u' '${service}'`)), calls.join("\n"));
+  }
 });

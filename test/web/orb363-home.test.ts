@@ -339,7 +339,7 @@ test("ORB-363 H3 에이전트를 만들면 같은 성공 알림 - 첫 세팅(sta
   const elsewhere = await run({ projectId: "p" });
   assert.deepEqual(elsewhere.moved, ["#/agents/agt-1"]);
   assert.deepEqual(elsewhere.toasts, ["에이전트 shop-lead를 만들었어요"]);
-  assert.match(src("components/first-setup.tsx"), /openCreate\("agent", projectId === null \? \{ stay: "1" \} : \{ projectId, stay: "1" \}\)/);
+  assert.match(src("components/first-setup.tsx"), /openCreate\("agent", \{ projectId: projectId \?\? "", stay: "1" \}\)/);
 });
 
 test("ORB-363 H4 꼭 채워야 하는 칸은 '필수' · 칸 이름은 위 · 오류는 칸 아래(Field) - 첫 세팅 예산 칸과 설명해서 만들기 칸", () => {

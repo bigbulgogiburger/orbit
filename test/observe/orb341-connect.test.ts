@@ -53,7 +53,7 @@ test("ORB-341 connect waits for human fingerprint then confirms and reads in one
   assert.equal(read.status, "ok");
   assert.ok(read.lastReadAt);
   assert.equal(listWork(w.app).length, 1);
-  assert.deepEqual(w.calls, ["ssh-keyscan", "ssh", "ssh", "ssh", "ssh", "ssh"]);
+  assert.deepEqual(w.calls, ["ssh-keyscan", "ssh", "ssh", "ssh", "ssh", "ssh", "ssh"]);
   const sample = getSource(w.app, w.source.id).metricState!.last;
   assert.deepEqual(sample, { cpu: 20, memory: 50, disk: 20, at: sample.at });
   assert.ok(Date.parse(sample.at) >= Date.parse(read.lastReadAt!));
@@ -138,7 +138,12 @@ test("ORB-341 reading state prevents duplicate remote reads and rejects connecti
   const enteredRead = new Promise<void>(resolve => { entered = resolve; });
   const release = new Promise<void>(resolve => { finish = resolve; });
   let calls = 0;
+  let serviceChecks = 0;
   injectTool(w.app, async (_cli, args) => {
+    if (args.at(-1) === "'systemctl' '--no-pager' 'status' '--' 'app.service'") {
+      serviceChecks++;
+      return { started: true, exitCode: 0, stdout: "", stderr: "", timedOut: false, truncated: false, bytes: Buffer.alloc(0) };
+    }
     // #420: 지표가 켜진 읽기는 첫 묶음(로그 · 첫 cpu · 메모리 · 디스크) 4개를 함께 띄운다 - 묶음이 다 들어온 뒤에 겹친 요청을 본다.
     calls++; if (calls === 4) entered(); await release;
     const stdout = w.output(args);
@@ -161,6 +166,7 @@ test("ORB-341 reading state prevents duplicate remote reads and rejects connecti
   } finally { finish(); }
   assert.equal((await first).status, 200);
   assert.equal(calls, 5);
+  assert.equal(serviceChecks, 1);
   assert.ok(getSource(w.app, w.source.id).metricState);
   const list = (await c.get("/api/observe/sources")).json as { sources: { reading: boolean }[] };
   assert.equal(list.sources[0]!.reading, false);

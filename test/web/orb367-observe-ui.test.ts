@@ -68,7 +68,10 @@ function render(file: string, name: string, props: Record<string, unknown>, o: {
       } };
       if (key === "@/pages/observe-template") return { CLOUD_NAMES: {}, CLOUD_CLI: {}, CliNotice: () => null, ReadOnlyCloudHelp: () => null, TemplateSourceSummary: () => null };
       if (key === "@/components/connect-paste") return connectPaste;
-      if (key === "@/components/observe-metrics") return { defaultMetrics: () => ({}), MetricFields: () => null, MetricSettings: () => null, MetricSummary: () => null };
+      if (key === "@/components/observe-metrics") return {
+        defaultMetrics: () => ({}), MetricFields: () => null, MetricSettings: () => null, MetricSummary: () => null,
+        useObserveSettings: (value: unknown) => ({ value, dirty: false }),
+      };
       if (key === "@/components/common" && (o.clock || o.onAction)) {
         return new Proxy(parts, { get: (p, k) => {
           if (k === "When" && o.clock) return o.clock.When;
@@ -363,7 +366,7 @@ test("ORB-367 담당 미리 고르기: 후보가 하나면 그것, 여럿이면 
   assert.equal(defaultMonitorAgent([{ ...ops, reportsTo: null }, { ...ops, id: "agt-2", reportsTo: null }], "p1"), "", "리드가 없으면 짐작하지 않는다");
   assert.equal(defaultMonitorAgent([ops, { ...ops, id: "agt-2" }, { id: "agt-lead", name: "lead", role: "lead", projectId: "p1", reportsTo: null, status: "paused", holds: [] }], "p1"), "", "멈춘 리드면 비움");
   const src = read("pages/observe-wizard.tsx");
-  assert.match(src, /agentId: defaultMonitorAgent\(dir\.agents, value\)/);
+  assert.match(src, /const agentId = defaultMonitorAgent\(dir\.agents, value\);\s*setAutomaticAgent\(!!agentId\);\s*update\(\{ projectId: value, agentId \}\)/);
 });
 
 test("ORB-367 명령 템플릿 화면의 지금 상태 줄 - 그 판·그 해시의 6단계가 모두 ✓ 일 때만 통과로 말한다", () => {
