@@ -429,9 +429,11 @@ function treeHash(entries: Entry[], isText: (rel: string) => boolean): string {
   return h.digest("hex");
 }
 const entriesOf = (root: string, skip: (name: string, path: string) => boolean): Entry[] => walk(root, skip).map((p) => ({ rel: relOf(root, p), bytes: readFileSync(p) }));
+// public/ 밖의 .md 문서(ui/CLAUDE.md 등)는 번들 입력이 아니라 source 에서 뺀다(#443) - stamp.mjs 의 isDoc 과 같은 규칙
+const noHiddenOrDoc = (root: string) => (name: string, p: string) => noHidden(name) || (/\.md$/i.test(name) && relOf(root, p).split("/")[0] !== "public" && statSync(p).isFile());
 const sourceEntries = () => [
-  ...entriesOf(UI, noHidden),
-  ...["src/core/orb-look.ts", "src/brains/address.ts"].map(rel => ({ rel: "../" + rel, bytes: readFileSync(join(ROOT, rel)) })),
+  ...entriesOf(UI, noHiddenOrDoc(UI)),
+  ...["src/core/orb-look.ts", "src/brains/address.ts", "src/deploy/parameter-secrets.ts"].map(rel => ({ rel: "../" + rel, bytes: readFileSync(join(ROOT, rel)) })),
 ];
 const outputEntries = () => entriesOf(WEB, (_, p) => p === join(WEB, ".build-stamp"));
 const sourceHash = (e: Entry[]) => treeHash(e, () => true);
@@ -465,6 +467,10 @@ test("reject: 번들 js·index.html·글꼴을 바꾼 web/ 사본, 소스를 바
   const src = sourceEntries();
   assert.notEqual(sourceHash(src.map((e) => (e.rel === "src/main.tsx" ? { ...e, bytes: Buffer.concat([e.bytes, Buffer.from("\n// x\n")]) } : e))), stamp.source);
   assert.notEqual(sourceHash(src.map((e) => (e.rel === "../src/core/orb-look.ts" ? { ...e, bytes: Buffer.concat([e.bytes, Buffer.from("\n// changed validator\n")]) } : e))), stamp.source, "공용 오브 검증기도 빌드 입력으로 묶는다");
+  assert.notEqual(sourceHash(src.map((e) => (e.rel === "../src/deploy/parameter-secrets.ts" ? { ...e, bytes: Buffer.concat([e.bytes, Buffer.from("\n// changed\n")]) } : e))), stamp.source, "화면이 값으로 다시 내보내는 배포 비밀 판정도 빌드 입력이다(#443)");
+  // #443: public/ 밖의 문서(.md)는 source 밖 - 거르는 규칙 자체는 아래 "#443 stamp.mjs" 시험이 임시 ui/ 로 본다
+  assert.ok(src.every((e) => !/\.md$/i.test(e.rel) || e.rel.startsWith("public/")), "ui/ 의 .md 문서는 source 에 넣지 않는다");
+  assert.match(read(join(UI, "src", "index.css")), /^@source not "\.\.\/\*\*\/\*\.md";$/m, "Tailwind 가 .md 문서에서 클래스를 줍지 않아야 도장에서 뺄 수 있다");
   assert.throws(() => readStamp(`${stamp.source}\n`));
   assert.throws(() => readStamp(JSON.stringify({ source: stamp.source })));
 });
@@ -505,6 +511,38 @@ test("FX18-3 changing the shared model address validator changes the UI source s
   } finally { rmSync(top, { recursive: true, force: true }); }
 });
 
+test("#443 stamp.mjs: ui/ 안의 .md 문서를 고쳐도 source 도장은 그대로, 코드 파일을 고치면 바뀐다", () => {
+  const top = mkdtempSync(join(tmpdir(), "orbit-stamp-md-"));
+  try {
+    const script = join(top, "ui", "scripts", "stamp.mjs");
+    mkdirSync(join(top, "ui", "scripts"), { recursive: true });
+    mkdirSync(join(top, "ui", "src"), { recursive: true });
+    writeFileSync(script, readFileSync(join(UI, "scripts", "stamp.mjs")));
+    const getHash = () => {
+      const input = `console.log((await import(${JSON.stringify(pathToFileURL(script).href)})).sourceHash());`;
+      const result = spawnSync(process.execPath, ["--input-type=module", "-"], { cwd: top, input, encoding: "utf8" });
+      assert.equal(result.status, 0, result.stderr);
+      assert.match(result.stdout, /^[0-9a-f]{64}\r?\n$/);
+      return result.stdout;
+    };
+    const put = (rel: string, text: string) => { mkdirSync(join(top, "ui", rel, ".."), { recursive: true }); writeFileSync(join(top, "ui", rel), text); };
+    put("src/main.tsx", "export {};\n");
+    put("CLAUDE.md", "# a\n");
+    const before = getHash();
+    put("CLAUDE.md", "# b\n");
+    put("src/notes.md", "x\n");
+    put("README.MD", "x\n");
+    assert.equal(getHash(), before, "public/ 밖의 .md 문서(대소문자 무관)는 번들 입력이 아니다");
+    for (const rel of ["src/notes.mdx", "src/x.md/a.ts", "public/a.md"]) {
+      const at = getHash();
+      put(rel, "x\n");
+      assert.notEqual(getHash(), at, `${rel} 은 여전히 도장을 바꾼다(.mdx · .md 이름 폴더 안 · web/ 로 복사되는 public/)`);
+    }
+    put("src/main.tsx", "export const x = 1;\n");
+    assert.notEqual(getHash(), before, "코드 파일은 여전히 도장을 바꾼다");
+  } finally { rmSync(top, { recursive: true, force: true }); }
+});
+
 test("reject: ui/ 에 git 이 추적하지 않는 파일(무시된 잡파일 포함)이 있으면 stamp.mjs 가 도장을 쓰지 않고 그 이름을 알린다 - 없으면 이 시험과 같은 규칙의 도장을 쓴다(#59)", () => {
   // 임시 저장소에 ui/scripts/stamp.mjs 만 복사한다 - 스크립트는 자기 위치에서 ui/·web/ 를 찾는다.
   const top = mkdtempSync(join(tmpdir(), "orbit-stamp-"));
@@ -515,6 +553,8 @@ test("reject: ui/ 에 git 이 추적하지 않는 파일(무시된 잡파일 포
     };
     put("ui/scripts/stamp.mjs", readFileSync(join(UI, "scripts", "stamp.mjs"), "utf8"));
     put("ui/src/main.tsx", "export {};\n");
+    put("ui/CLAUDE.md", "# 문서\n");
+    put("ui/public/a.md", "# web/ 로 복사되는 문서\n");
     put("web/index.html", "<!doctype html>\n");
     put(".gitignore", "bash.exe.stackdump\n");
     const g = (...a: string[]) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@t", "-c", "core.autocrlf=false", ...a], { cwd: top, encoding: "utf8", windowsHide: true });
@@ -530,7 +570,7 @@ test("reject: ui/ 에 git 이 추적하지 않는 파일(무시된 잡파일 포
     assert.equal(existsSync(stampFile), false, "import만 했는데 도장을 썼다");
     const clean = run();
     assert.equal(clean.status, 0, clean.stderr);
-    assert.equal(readStamp(readFileSync(stampFile, "utf8")).source, sourceHash(entriesOf(join(top, "ui"), noHidden)), "도장의 source 규칙이 시험과 다르다");
+    assert.equal(readStamp(readFileSync(stampFile, "utf8")).source, sourceHash(entriesOf(join(top, "ui"), noHiddenOrDoc(join(top, "ui")))), "도장의 source 규칙이 시험과 다르다");
     const before = readFileSync(stampFile, "utf8");
     assert.equal(run(realpathSync(top)).status, 0);
     assert.equal(readFileSync(stampFile, "utf8"), before);

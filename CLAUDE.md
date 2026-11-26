@@ -23,7 +23,7 @@ graph TD
   RC & RV & RD --> J
   subgraph Plane["v0.6 제어면 - src/core/hooks.ts 에 등록, 모듈끼리 import 안 함"]
     P1[core · org · approvals · notify · web · daemon · vault]
-    P2[heartbeat · budget · delegate · memory · skills · sism]
+    P2[heartbeat · budget · delegate · memory · skills · sism · clarify]
     P3[brains · exec · gateway · tracker · observe]
     P5[merge - 로컬 머지 게이트]
     P6[deploy - 적용된 카드로 Jenkins 한 번]
@@ -39,7 +39,7 @@ graph TD
 | 백엔드 - 계약·러너·CLI·제어면 | `src/`(+ `bin/`·루트 `package.json`) | Node 22.13+ · TS 7 ESM · `node:sqlite` · 런타임 의존성 0 | [src/CLAUDE.md](src/CLAUDE.md) |
 | 화면 | `ui/` → 빌드 결과 `web/` | React 19 · vite 8 · Tailwind 4 · shadcn | [ui/CLAUDE.md](ui/CLAUDE.md) |
 - 세션은 늘 루트에서 시작한다. 하위 CLAUDE.md 는 그 폴더 파일을 읽을 때 붙는다 - BE 일이면 `src/CLAUDE.md`, 화면 일이면 `ui/CLAUDE.md` 를 먼저 읽는다
-- 시험은 둘 다 루트 `test/`(화면 시험도 React 없이 `ui/src` 를 읽음) - 게이트·`npm test` 는 루트 하나
+- 시험은 둘 다 루트 `test/`(화면 시험은 `ui/src` 순수 함수 import · 소스 글자 읽기 · esbuild + node:vm 렌더) - 게이트·`npm test` 는 루트 하나, 게이트는 조각 `test:s1`~`s5`
 
 | 무엇 | 경로 |
 |------|------|
@@ -50,18 +50,19 @@ graph TD
 | 공개 경계표 | `docs/data-boundary/`(공개 repo 로 나감 - 고치면 새 태그·sha256 로 다시 고정), 린트 `test/docs/` |
 | 기획 토론·역분석 | `docs/planning/debate/`(합의안 `consensus-v0.5.md`) · `docs/research/hermes-paperclip/` |
 | 이슈 가이드 | `docs/ORB-<n>-dev-guide.md`(caseworker plan 산출물) |
-| 구조 결정 기록 | `docs/adr/` |
+| 구조 결정 기록 | `docs/adr/`(0001 CLAUDE.md 셋 · 0002 화면 도장에서 `.md` 빼기) |
 
 ## Commands
 ```bash
 npm run typecheck                                   # tsc (noEmit) - src·test
 npm test                                            # tsx --test --test-concurrency=4 "test/**/*.test.ts"
+npm run test:shards-check && npm run test:s4        # 게이트 조각(s1 runner · s2 merge/deploy/observe · s3 · s4 web · s5 나머지), 화면 이슈는 s4 통째
 npm run orbit -- check run                          # 승인한 repo 의 확정 tree 를 직접 검사(ORB-3), 먼저 orbit repo add
 npm run orbit -- review run --agent codex           # 고정 diff 를 AI 에게 읽기만 시킴(ORB-13). 지적 없음은 승인이 아니다
 npm run orbit -- card issue                         # 결정 카드 발급(ORB-6). card answer 는 터미널에서 사람이, card apply 는 최신성 다시 확인
 npm run orbit -- up                                 # v0.6 데몬 + 127.0.0.1 웹(로그인 링크는 터미널에만)
 npm run orbit -- doctor                             # 이 PC 준비 상태 + 바깥으로 보낼 수 있는 곳 · 텔레메트리 없음(ORB-17)
-npm --prefix ui run build                           # 화면 소스(ui/) → web/, verify 는 재현 확인
+npm --prefix ui run build                           # 화면 소스(ui/) → web/ (= npm run build:ui), verify 는 재현 확인
 npm run build                                       # 배포용 dist/ (npm pack → npx ./orbit-*.tgz up)
 ```
 
@@ -72,10 +73,12 @@ npm run build                                       # 배포용 dist/ (npm pack 
 - NEVER `docs/planning/decisions.md` 를 사용자 승인 없이 고치지 않는다 - 바뀌면 항목 머리에 "YYYY-MM-DD 변경" 을 덧붙이고 원문은 남긴다
 - NEVER `docs/data-boundary/boundary-table.md` 에 회사·고객·장비명·내 PC 실측값을 쓰지 않는다 - 공개 전에 사람이 전문을 읽는다
 - NEVER 테스트를 약하게 고쳐 초록을 만들지 않는다 · main 에 직접 코드 커밋하지 않는다(caseworker 훅이 막음)
+- NEVER 사람에게 보이는 글(화면·서버)에 긴 줄표(U+2014)·옛 억지 용어를 쓰지 않는다 - `-`, 「버튼」·「모델」·「실행 환경」·「모니터링」·「이슈」(#340·#432, `orb432-voice`·`orb340-terms` 가 `src`·`ui/src` 를 함께 훑음). 코드 이름·DB 표지는 그대로
+- NEVER 카드 viewHash·merge `gateHash`·push viewHash 에 든 글, 오류 코드·HTTP 상태·판정에 묶인 글을 말투 때문에 서버에서 바꾸지 않는다 - 열린 카드가 밀려난다. 보이는 말은 화면 표에서만 바꾼다(#436)
 
 ## Git Conventions
 - 커밋: `<type>: <설명>` (feat·fix·docs·refactor·test·chore·perf), 본문에 `Refs ORB-<n>`, 끝에 Co-Authored-By·Claude-Session 줄
-- 브랜치: `feat/ORB-<n>`(caseworker `branch_pattern`, 문서만이면 다른 이름도 통과) · PR 본문 끝 `🤖 Generated with [Claude Code]` + 세션 URL, 머지 후 로컬 `main` 체크아웃·pull
+- 브랜치: `feat|fix/ORB-<n>(-<n>)*`(caseworker `branch_pattern`, 여러 이슈 묶음 허용, 문서만이면 다른 이름도 통과) · PR 본문 끝 `🤖 Generated with [Claude Code]` + 세션 URL, 머지 후 로컬 `main` 체크아웃·pull
 - 화면 소스를 고친 커밋에는 다시 빌드한 `web/` 도 같이 넣는다(`test/web/ui-bundle.test.ts`)
 
 ## Environment
@@ -103,14 +106,15 @@ npm run build                                       # 배포용 dist/ (npm pack 
 | 계약 규칙 (BE) | 유효기간·판정·검사기 규칙을 고치거나 쓸 때 | `.claude/docs/reference/domain-contract.md` |
 | 검사 러너 (BE) | 정책·영수증·AI 리뷰·결정 카드·머지 게이트, `src/runner/` | `.claude/docs/reference/runner.md` |
 | 두뇌·실행 장소 (BE) | `src/brains/`·`src/exec/`, 격리 인자·읽기 전용 확인 | `.claude/docs/reference/brains.md` |
-| 웹 서버·API (BE) | `src/web/`, 권한 검사 고르기·서버 보안 | `.claude/docs/reference/web-api.md` |
-| 비밀·금고 (BE) | 자식 환경·모델 키·금고 ref·가리기 | `.claude/docs/reference/secrets.md` |
+| 웹 서버·API (BE) | `src/web/`, 권한 검사 고르기·서버 보안·변경 보기·활동·일꾼 줄 | `.claude/docs/reference/web-api.md` |
+| 비밀·금고 (BE) | 자식 환경·모델 키·금고 ref·`getMany`·가리기 제공자·Orbit 로그인 값 가리기 | `.claude/docs/reference/secrets.md` |
 | 스킬 (BE) | `src/skills/`, 꾸러미·카드·만들기 대화·채점 | `.claude/docs/reference/skills.md` |
-| 되묻기 대화 (BE) | `src/clarify/`, 에이전트 만들기 대화·일감 대화·되묻기 두뇌 | `.claude/docs/reference/clarify.md` |
+| 되묻기 대화 (BE) | `src/clarify/`, 에이전트 만들기 대화·일감 대화·기존 이슈 정리(apply)·되묻기 두뇌 | `.claude/docs/reference/clarify.md` |
 | 서버 관측 (BE) | `src/observe/`, AIOps(D-028) | `.claude/docs/reference/observe.md` |
 | 배포 (BE) | `src/deploy/`, Jenkins·배포 카드·unknown 조정(D-012) | `.claude/docs/reference/deploy.md` |
-| 화면 (FE) | `ui/src/`, 해시 길·SSE·카드 답·CSP·빌드 도장 | `ui/.claude/docs/reference/ui.md` |
+| 화면 (FE) | `ui/src/`, 해시 길·SSE·카드 답·CSP·빌드 도장·lib 묶음 | `ui/.claude/docs/reference/ui.md` |
+| 화면 말·틀 (FE) | 화면 글·금지 낱말·말투 시험·공용 틀(`PageHeader`·`StatusStrip` 등) | `ui/.claude/docs/reference/ui-copy.md` |
 | 계약 해설(사람용) | 양식 개념 설명 | `docs/contract-v0.md` |
 
 ---
-Last Updated: 2026-11-16 - 문서 목록에 `clarify.md` 추가 · 화면 말·틀 규칙(UAT43~47)을 `ui.md` 에 · 홈 막힘 판정(#324)·관측 지문(#331) 반영 (구조 결정은 `docs/adr/0001-nested-claude-md.md`)
+Last Updated: 2026-11-26 - #443 참조 문서 14개를 #332~#442 코드와 대조 · `ui.md` 를 `ui.md`+`ui-copy.md` 로 나눔 · 공통 NEVER(사람 글 낱말·묶인 글) · 화면 도장이 `ui/` 의 `.md` 를 빼게(ADR-0002)

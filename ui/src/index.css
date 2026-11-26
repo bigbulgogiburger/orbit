@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* ui/ 의 .md 문서(CLAUDE.md · 참조 문서)는 화면 입력이 아니다 - Tailwind 가 그 글에서 클래스를 줍지 않게(#443, 빌드 도장도 .md 를 해시하지 않는다) */
+@source not "../**/*.md";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 /* 글꼴은 번들 안에 - 필요한 글자 조각(unicode-range)만 내려받는다. 외부 CDN 없음(폐쇄망). */

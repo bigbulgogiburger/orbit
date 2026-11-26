@@ -1,10 +1,16 @@
 # 서버 관측 · 운영 (AIOps, ORB-52 · D-028)
 
-> 참조 시점: `src/observe/`·`src/web/api/observe.ts`·`ui/src/pages/observe.tsx` 를 고치거나, 새 로그 원천·고정 읽기 명령·행동 틀을 더할 때
-> 갱신 트리거: 원천 종류·고정 명령·메시지 경계·조각 상한·행동 틀·관측 표가 바뀔 때, D-028 이 개정될 때
+> 참조 시점: `src/observe/`·`src/web/api/observe.ts`·`ui/src/pages/observe*.tsx`·`ui/src/components/connect-*.tsx` 를 고치거나, 새 로그 원천·고정 읽기 명령·행동 틀을 더하거나, SSH 연결 마법사·실패 안내·비밀번호 칸을 바꿀 때
+> 갱신 트리거: 원천 종류·고정 명령·메시지 경계·조각 상한·행동 틀·관측 표·연결 시험 단계·시간 상한·SSH 실패 문구 분류·다음 길(`PROBLEM_NEXT`)·담당 배정 규칙이 바뀔 때, D-028 이 개정될 때
+
+## 목차
+- 개요 · SSH 수치 감시(ORB-346) · 아키텍처
+- 핵심 패턴: 읽기 · 묶기 · SSH 연결 마법사(#431) · SSH 실패 안내와 다음 길(#367·#419·#420) · 비밀번호·이름·이슈 글 가림(#412·#413·#415) · 클라우드 CLI 틀 · CLI 안내 · 진단 · 행동 · 연결
+- 선택 기준 · 의존성 · 변경 시 주의사항 · 배포용 SSH 공급자
 
 ## 개요
-- 스캔 경로: `src/observe/*.ts`, `src/brains/operations.ts`, `src/heartbeat/gates.ts`, `src/web/api/observe.ts`·`observe-templates.ts`, `ui/src/pages/observe.tsx`·`observe-template.tsx`, `ui/src/components/observe-secrets.tsx`, `docs/planning/decisions.md` D-028
+- 스캔 경로: `src/observe/*.ts`(20개), `src/brains/operations.ts`, `src/heartbeat/gates.ts`, `src/web/api/observe.ts`·`observe-templates.ts`, `ui/src/pages/observe.tsx`·`observe-wizard.tsx`·`observe-cloud-add.tsx`·`observe-template.tsx`, `ui/src/components/observe-secrets.tsx`·`observe-metrics.tsx`·`connect-wizard.tsx`·`connect-paste.tsx`, `test/observe/`(40개), `docs/planning/decisions.md` D-028
+- 화면 낱말은 관측 → 「모니터링」, 원천 → 「소스」, 일감 → 「이슈」(#340). 코드 이름과 이 문서는 옛 낱말 그대로. 사람에게 보이는 글은 해요체(#436)
 - D-028 한 줄: **고정 읽기로 보고, 지문으로 묶고, 적용된 카드로만 바꾼다.** 운영 로그·진단 결과는 자료이지 지시가 아니다
 - SSH 로그가 출력 상한에서 잘리면 journalctl·Docker의 온전한 줄까지만 처리하고 마지막 줄의 시각으로 이어 읽는다(ORB-357). Docker stdout·stderr는 시각으로 합치되 상한에 닿은 스트림 중 가장 이른 경계까지만 처리한다. `catchingUp`은 "밀린 로그 따라잡는 중"이며 전체 범위에 에러가 없다는 뜻이 아니다. 줄 경계·해석·시간순서·커서 전진을 확인하지 못하면 HOLD다. 재개 위치가 없는 tail·진단 읽기·클라우드 응답의 잘림도 HOLD를 유지한다.
 - 소스 목록 API는 손상된 행을 건너뛰고 정상 소스와 `skipped` 건수만 반환한다(ORB-352). 비동기 금고 조회 뒤 삭제된 행을 최종 응답에서 제외하며 빈 `projectId`는 거절한다. 손상 설정이나 오류 원문을 목록에 넣지 않는다.
@@ -15,12 +21,13 @@
 - SSH 소스마다 `metrics`(enabled·cpuPercent·memoryPercent·diskPercent·durationMinutes)를 정한다. 신규·기존 SSH 소스의 기본은 켜짐, 세 지표 90%, 지속 5분이다. 전체 owner가 만들기 창 또는 연결 설정에서 고친다. CloudWatch Logs·CLI 템플릿에는 적용하지 않는다.
 - 정기 읽기만 `cpu-stat`(`cat /proc/stat` 두 번, 이 PC에서 1초 대기)·`memory-info`(`cat /proc/meminfo`)·`disk-usage`(`df -P`)를 기존 `readWords` 허용 목록과 `sshRead`로 읽는다. 임의 경로·셸·서버 장치 설치는 없다. Linux의 MemAvailable이 필요하고 디스크는 파일 시스템 중 가장 높은 사용률이다.
 - 새 수치 읽기 3종은 진단 두뇌의 `readProposal`에서는 거절한다. 정기 읽기의 숫자 전용 해석 경로를 우회해 원문이 진단 기록에 남는 길을 만들지 않는다. 기존 `df`·`free` 진단은 그대로다.
-- `metrics.ts`는 CPU 카운터 차이(guest 중복 제외), MemAvailable 기반 메모리, df 백분율만 해석한다. 원문·장치명·마운트 경로는 저장하지 않고 `metricState`에 마지막 백분율·측정 시각·지표별 연속 초과 시작 시각만 남긴다. 로그 수집과 커서를 먼저 저장하고 수치를 읽는다. 수치만 실패하면 로그 이슈는 유지하고 수치 연속성은 초기화하며, 실행 기록에 로그 완료·수치 실패를 짧게 남긴다. 수치 성공 시 실행 요약에는 세 지표의 백분율만 넣는다.
+- `metrics.ts`는 CPU 카운터 차이(guest 중복 제외), MemAvailable 기반 메모리, df 백분율만 해석한다. 원문·장치명·마운트 경로는 저장하지 않고 `metricState`에 마지막 백분율·측정 시각·지표별 연속 초과 시작 시각만 남긴다. 로그와 수치 읽기 4개(로그·cpu·memory·disk)는 **함께 시작**하고 cpu 둘째 표본만 1초 뒤 첫 묶음이 끝난 다음에 읽는다(`readSshWithMetrics`, `metrics.ts:56`, #420). 정기 읽기는 로그 수집·커서·이슈를 먼저 저장한 뒤 수치 결과를 기다리고, 첫 읽기(마법사의 finish-setup)는 수치까지 기다려 한 덩어리로 저장한다(#431 - 시간 초과면 로그 이슈도 함께 되돌림). 수치만 실패하면 로그 이슈는 유지하고 수치 연속성은 초기화하며, 실행 기록에 로그 완료·수치 실패를 짧게 남긴다. 수치 성공 시 실행 요약에는 세 지표의 백분율만 넣는다.
 - 임계값을 **초과**한 관측이 지속 분 이상 이어지면 소스·지표별 고정 지문으로 기존 `collect`를 부른다. 담당 배정·새 이슈 내보내기·반복 count·닫힌 이슈 재열기를 공유한다. 지속 초과 중에는 성공한 정기 읽기마다 count를 올린다. 최초 이슈 조각은 숫자·임계값·지속 분만 담는다.
 - 정상 이하·못 읽음·ESTOP·설정 변경은 지속 시간을 초기화한다. 수치 상태가 있는 소스는 정기 읽기 예정 시각 전에도 틱마다 입장 검사를 확인하고, ESTOP 등으로 막히면 상태를 비운다. 두 실제 읽기 간격을 넘는 수집 공백도 새로 센다. 실제 간격은 소스 주기를 데몬 틱(`ORBIT_TICK_SEC`, 기본 30초) 단위로 올림해 계산한다. 연속 관측이지 폴링 사이의 모든 순간을 확인했다는 뜻은 아니다. probe는 수치를 읽거나 지속 시간을 바꾸지 않는다.
 - 틱은 소스 id마다 최신 소스를 다시 읽고 수치 연속 상태를 초기화한다. 앞 소스를 읽는 동안 바뀐 다음 소스의 설정을 덮지 않는다. 수치 읽기 완료 후에도 최신 소스에 metricState만 반영해 중간에 갱신된 다른 메타데이터를 보존한다.
 - 스케줄러는 화면용 목록 상한 없이 id만 열거한 뒤 각 소스를 독립적으로 검증·읽는다. 삭제된 소스는 건너뛴다. 소스별 예외는 오류 코드가 바뀔 때만 기존 `observe.tick-failed` 감사·알림을 남기며 DB의 tick_error로 중복을 막는다. 정상 처리 시 상태만 지워 재발을 다시 알린다. 오류 상태 저장 실패도 다음 소스를 막지 않으며, 아직 읽을 시각이 아니면 오류 상태를 쓰거나 지우지 않는다. 목록은 검증된 Source만 반환하며 손상 행의 대체 표시는 제공하지 않는다. 삭제는 초기화 후 전체 owner·읽는 중 차단·시크릿 정리 규칙을 적용한다.
 - 수치 감시를 켠 SSH 소스는 에이전트 하트비트와 60초 중 짧은 간격(최소 10초)으로 정기 읽기한다. 로그만 읽는 소스의 기존 간격은 유지한다. 읽기 5회와 인증·개인 폴더 준비가 실행 중 점유 기한을 넘지 않도록 해당 run의 lease는 600초다.
+- 첫 묶음 중 분류되지 않은 ssh 클라이언트 종료(255, 안내 없는 것 - `SshClientFailure.classified === false`)만 첫 묶음이 다 끝난 뒤 **차례로 한 번** 다시 읽는다(서버가 넘치는 핸드셰이크를 끊는 경우, #420). 분류된 실패(지문 바뀜·인증 거절 등)는 다시 읽지 않고, 함께 난 해석 실패보다 그 안내가 앞선다(지문 바뀜이 가장 앞). 수치 읽기가 분류된 실패로 끝나도 그 안내 글을 소스 상태·실행 오류·알림에 그대로 남긴다(#419)
 - 화면: `components/observe-metrics.tsx`의 공용 칸을 소스 만들기·소스 설정에서 쓴다. 각 SSH 소스에는 켜짐/꺼짐·임계값·지속 분이 펼쳐진 상태로 보인다. `web/` 재빌드는 통합 레인에서 한다.
 - 공개 경계표에 수치 수집·보관·진단 전달 범위를 반영하는 변경은 사용자 승인이 필요하다. 이 구현에서 경계표 원문은 변경하지 않았다.
 
@@ -41,7 +48,11 @@ graph LR
 | `transport.ts` | `sshRead`(원천별 SSH 절대 경로·`sudo -n`·`StrictHostKeyChecking`)·`cloudRead`·`scanHost`/`confirmHost`(사람의 서버 지문 확인)·`safeLog` |
 | `group.ts` | `messageLines`(원천별 메시지 경계)·`maskJournal`·`errorsIn`·`collect`(지문 묶음)·`routeAgent` - 지문은 `normalize`(시각·uuid·ip·hex·숫자 → 자리표시) 뒤 해시. 아는 단위가 붙은 숫자(`1ms`·`2s`·`10KB`·`5%`)도 지운다(ORB-331, `2fa`·`4xx` 같은 식별자는 그대로) - 걸린 시간만 다른 같은 에러가 일감 둘로 갈리지 않게 |
 | `operations.ts` | `diagnose`·`proposeAction`·`executeAction`·`executionsFor` |
-| `secrets.ts`·`credentials.ts` | 금고 ref `observe/<sourceId>/<field>`·`loadCredentials`·`askpass`(한 번용 named pipe/개인 Unix socket)·`protectKey`·개인 임시 폴더 |
+| `secrets.ts`·`credentials.ts` | 금고 ref `observe/<sourceId>/<field>`·`loadCredentials`(가림 값에 알림 채널 등 등록된 비밀 `registeredSecretValues` 포함, #415)·`askpass`(한 번용 named pipe/개인 Unix socket)·`protectKey`·개인 임시 폴더 |
+| `probe.ts` | SSH 연결 시험 5단계 `inspectSshSteps`(`SSH_PROBE_STEPS`·`SSH_SETUP_LIMIT_MS`, #431) |
+| `key-file.ts` | 키 파일 머리·꼬리 표식만 보는 모양 확인 `checkKeyFile`(읽은 버퍼는 0 으로 덮음, UNC·장치 경로는 열지 않음, #431) |
+| `metrics.ts` | 수치 해석·연속 초과(`advanceMetrics`)·겹쳐 읽기 `readSshWithMetrics`(ORB-346·#420) |
+| `deploy-tunnel.ts` | 배포용 SSH 터널(→ [deploy.md](deploy.md)) |
 | `store.ts`·`types.ts`·`index.ts` | 표·모양·hooks 등록 |
 | `template.ts`·`template-card.ts`·`template-verify.ts` | 읽기 틀·칸·출력 해석·불변 버전/해시·카드·시험 읽기 6단계·켜기/끄기 |
 | `cli-guide.ts` | aws·az·gcloud 설치 문서·로그인 명령·안내 문구·찾기만 판정(`findCli`·`cliStatus`)·`CliProblemError`(ORB-144) |
@@ -60,6 +71,42 @@ graph LR
 ### 묶기 - 지문
 - 지문 = 정규화한 메시지 + 스택 첫 줄의 SHA256(`piecesFrom`). JSON 한 줄 로그는 `groupingText` 가 서버를 가리키는 최상위 키(`node`·`host`·`hostname`·`instance`·`server`·`pod`·`container`·`pid`·`time`·`timestamp`·`ts`·`at`·`@timestamp`·`datetime`, 대소문자 무시)를 **지문 입력에서만** 뺀다. 조각·제목·`eventKey` 는 원래 줄, 글자 로그·중첩 키·뺄 키가 없는 JSON 은 지문 그대로(ORB-182, 옛 일감 마이그레이션 없음)
 
+- 사람에게 보이는 이슈 제목은 `titleText`(`group.ts:262`)로 맨 앞 시각 자리표시를 빼고 나머지 `<id>`·`<n>` 등은 `…` 로 바꾼다 - 지문·조각은 그대로(ORB-367). `collect` 의 `counted` 는 이번 줄로 횟수가 올랐는지(다른 소스가 이미 센 겹친 줄이면 false)
+- 담당 배정(#344): `routeAgent(app, projectId, s.agentId)`(`group.ts:239`)는 **소스 담당 에이전트**가 그 프로젝트에서 일할 수 있으면 먼저 그에게, 아니면 기존 리드 배정으로 간다
+
+### SSH 연결 마법사 (#431, #341)
+- 화면 `observe-wizard.tsx`(+ `connect-wizard.tsx`·`connect-paste.tsx` - 붙여 넣은 `ssh …` 명령·ssh config 덩어리를 `ui/src/lib/paste-connect.ts` 의 `parseSshCommand`·`parseSshConfig` 로 양식 칸에 채움. 서버로 보내는 것은 양식 값뿐). 키 파일 경로 `~/…` 는 서버가 홈 기준 절대 경로로 바꾼 뒤 기존 모양 검사(`commands.ts`)
+- 마법사가 만드는 SSH 소스는 만들기 입력에 `setupPending: true`(ssh 만 받음, `store.ts:146`)를 실어 **첫 읽기가 끝날 때까지 정기 읽기에서 빠진다**(틱·`nextReadAt` 둘 다, 같은 이름 검사에서도 제외). 화면 길(`observe-wizard.tsx`): `POST …/probe`(`steps: true`, 붙여 넣은 지문이 있으면 그 단계 안에서 대조·고정) → 지문을 사람이 봐야 하면 `POST …/confirm-host` 뒤 다시 probe → `POST …/finish-setup`(첫 읽기 + 수치, 성공하면 `setupPending` 을 지움, 남아 있으면 HOLD). 진행 상태는 `GET …/probe` 로 다시 읽는다(`sshProbeProgress`, 단계 + `save-log`·`save-metrics`)
+- 그 밖의 새 길: `POST …/connect`(`connectSource`, #341 - `fingerprint` 면 확인·고정, `expectedFingerprint` 거나 열쇠가 없으면 지문 받기, 그다음 읽기 또는 연결 확인) · `PATCH /api/observe/sources/:id`(`configureSsh` - 연결 설정 고치기) · `GET /api/observe/readiness/:agentId`(`diagnosisReady` - 진단 실행 조건 안내)
+- 시험 5단계는 늘 같은 순서다. 앞 단계가 막히면 뒤는 `skipped`
+```ts
+// src/observe/probe.ts:13
+export const SSH_PROBE_STEPS = ["resolve", "tcp", "hostkey", "auth", "read"] as const;
+export const SSH_SETUP_LIMIT_MS = 75_000;
+```
+  - resolve·tcp 각 5초(`dns.lookup`·소켓 연결) → hostkey 는 `scanSshHostKey` 가 `ssh-keyscan -T 5` 로 먼저 보고, **열쇠 없이 시간만 다 된 경우에만** 남은 시간 안에서 `-T 20` 으로 한 번 더(`SSH_HOST_SCAN_SEC` 30, `transport.ts:291`). Windows 프로세스 정리 6초를 빼고 잰다 → auth 는 키 파일 확인 → 금고 → `ssh … true`(`loginOnly` - sudo 없이) - 원격이 끝까지 돌고 종료 코드로 거절해도 로그인은 증명된 것 → read 는 그 소스의 고정 로그 명령 한 번(24초). 읽기를 요청했으면 auth 는 read 몫 15초를 남긴다
+  - 단계마다 `fresh()` 로 입장 검사(ESTOP·예산)·owner·소스의 서버 정체·저장 열쇠가 그대로인지 다시 본다. 바뀌면 `host-changed`
+  - 저장 열쇠와 받은 열쇠가 다르면 `pendingHost` 에 받은 값만 두고 HOLD(`host-changed`) - 저장 열쇠는 owner 가 다시 확인할 때까지 고정 그대로. 고정 열쇠로 읽기가 성공하면 그 전에 받아 둔 낡은 `pendingHost` 를 지우되, 읽는 동안 새로 받은 지문은 보존한다(#419)
+  - 공개 키 지문 말고는 이 함수 밖으로 나가는 값이 없다. 결과 run 은 비용 none
+- 같은 서버를 실행 환경(ssh)으로 복사해 쓸 수 있다 - 규칙은 [brains.md](brains.md) "ssh 실행 환경 만들기·시험"
+
+### SSH 실패 안내와 다음 길 (#367·#419·#420)
+- 못 읽음에는 `problemNext`(`PROBLEM_NEXT`, `types.ts:58`)를 던진 곳이 아는 사실로만 붙인다: `retry`(시간 상한·임시 폴더) · `connection`(연결·인증 끊김) · `host`(첫 지문 확인) · `host-changed`(저장 지문 다시 확인) · `secrets`(금고 인증) · `settings`(경로·sudo·서비스 이름·키 파일 권한). 모르는 실패는 null - 화면이 다음 길을 지어내지 않는다
+- `sshFailure`(`transport.ts:114`)는 ssh 가 **끝까지 255 로 끝났고 잘림·시간 초과·끝 모름이 아닐 때만** stderr 의 정해진 줄을 보고 **고정 안내 글**만 고른다(stderr 본문은 옮기지 않음): 지문 바뀜(`REMOTE HOST IDENTIFICATION HAS CHANGED`·`Host key verification failed` → `host-changed`) · 인증 거절(`Permission denied (…)` → `login` 결과 표지) · 이름 못 찾음 · 연결 거절 · 닿지 않음(`Connection timed out`·`banner exchange` 시간 초과 - 방화벽·보안 그룹 안내). `ssh-keyscan` 은 1·255 둘 다 본다
+- 원격 읽기의 이런 실패는 `SshClientFailure`(`transport.ts:83`, `classified`)로 던진다. 안내 없는 255 는 `classified: false` - 겹쳐 읽기에서만 한 번 차례로 다시 읽는 대상(위 수치 감시). 키 파일 권한(`bad permissions`)은 `settings` + `key-unreadable`, sudo 비밀번호 필요는 `settings`
+- 연결 시험과 최근 실행·알림은 같은 안내 글을 쓴다(#431). 고정 열쇠로 실패하면 지문을 다시 받는 길(`scan-host`)을 owner 에게 열어 둔다(#419)
+
+### 비밀번호·이름·이슈 글 가림 (#412·#413·#415·#394)
+- SSH 비밀번호는 금고에만. `observe_sources.password_ref`(1 = 넣었을 수 있음 · 0 = 없음이 확실 · NULL = 모름, 옛 줄 등 - 금고로 확인, `store.ts:28` 덧붙인 마이그레이션)로 없음이 확실한 소스는 금고를 읽지 않는다(#412)
+- **사용자 이름 칸에 비밀번호를 넣은 실수**를 양쪽 방향으로 막는다: 같은 값이면 저장·변경 거절(`assertSshUser`), 이미 그렇게 저장된 줄은 응답에서 이름을 가리고(`maskSshUser`) 비밀번호 바꾸기·지우기를 HOLD 해 이름 칸부터 고치게 한다
+- 금고 도구가 없으면(`vaultToolMissing`) 비밀번호가 필요한 변경은 설치 안내와 함께 HOLD, 비밀번호 없는 옛 agent·키 파일 소스의 편집은 허용. 금고를 못 읽으면 SSH 설정 변경은 HOLD
+- 설정 오류 글은 칸 위치만 말하고 붙여 넣은 값을 싣지 않는다(#412). 비밀처럼 생긴 AWS 프로필 이름은 응답에서 가리고(`CLI_TEXT.profileHidden`) 소스를 다시 만드는 길을 안내한다. 보통 이름은 로그인 명령과 함께 그대로 보인다(#412)
+- 이슈 제목·요약은 읽는 자리에서 공용 Orbit 인증 가림을 거친다(#413). 로그 가림 값에는 알림 채널 비밀(`registeredSecretValues`)도 들어간다(#415). 들여 쓴 비밀 대입은 공용 `SECRET_ASSIGNMENT_KEY`(`src/runner/secrets.ts`)로 가린다(#394)
+
+### 실행 기록·이슈 범위 (#373·#387)
+- 관측 run 의 `refs.trigger`(`human`·`auto`)로 **성공한 정기 읽기(`trigger: "auto"`)만** 프로젝트 화면 run 목록에서 숨긴다(`OBSERVE_READ_SQL`·`hasSuccessfulObserveReads`, `src/org/runs.ts:216`). 실패한 정기 읽기·사람이 누른 읽기·trigger 가 없는 옛 run 은 보인다
+- 읽기 결과 `readResult.issueIds` 와 run `refs.issueIds` 에 이번에 만들거나 올린 이슈를 남기고, 소스별 열린 이슈(`openIssuesBySource`)는 그 소스의 id 목록까지 준다
+
 ### 클라우드 CLI 읽기 틀 (ORB-143, D-028 2026-10-28 개정)
 - 상태: 대화 제안 → 카드 발급(`proposed`) → 사람이 적용(`applied`, 실행 없음) → 시험 읽기 → 사람이 켜기(`enabled`). 새 버전을 켜면 이전 판은 `retired`; 틀 본체 변경은 새 버전·새 카드만
 - 정적 검사(읽기 동사·진입점·칸)는 거르기다. 실제 연결은 카드 적용 뒤 CLI·자격·응답·해석·에러 줄 수·가린 샘플 6단계로 확인한다. 실패 뒤 단계는 `skipped` + 이유; 화면은 `TestReport.steps` 를 그대로 표시
@@ -74,7 +121,7 @@ graph LR
 - **구조화 코드**: 실패는 문자열 파싱이 아니라 `Source.problemCode`·`Step.code`(`"cli-missing" | "login" | "sso" | "keys" | "permission"`)로 남긴다. 로그인 상태를 미리 확인하지 않는다 - 실제로 돈 실행에서만. keys 방식 자격 실패와 default 방식이 넘긴 이 PC 환경변수 키(`AWS_ACCESS_KEY_ID` - CLI 가 로그인보다 먼저 씀)의 거절은 로그인 명령 대신 키 문구(`keys` 코드, `CLI_TEXT.envKeys` - 원천 카드 `keysRejected`·doctor `!` 도 같은 근거), 권한 부족(`permission`)은 로그인 안내 없이 IAM·역할 문구. 로그인 실패 서명(`loginFailed`)은 aws login 세션 만료·SSO 토큰 만료(`Token has expired`·`SSO session`)까지 - aws 의 SSO 만료(`ssoExpired`)는 `sso` 코드로 따로 남고 로그인 명령은 `aws sso login [--profile]`(API `cliGuides.aws.ssoLoginCommand`)
 - **근거 = 실행 결과(`RunOutcome`)**: `missing | login | sso | keys | permission | ran`(`ran` = CLI 가 응답함 - 뒤 단계 해석 실패·응답 뒤 ESTOP 포함). 원인 모를 실패(시간 초과·잘림·서명 없는 종료 코드)·찾은 파일의 시작 실패·실행 전에 멈춘 실패(입장·ESTOP·금고)는 결과 없음 - 로그인도, python 모듈이 있는지도 말하지 않으므로 아무 근거도 안 바꾼다(`runOutcomeOf`, 결과는 오류에 `tagRun` 으로 붙고 다음 페이지 실패가 해석 실패로 바뀌어도 유지). **읽기와 시험 읽기 모두** 원천에 `recordRun` 으로 남긴다: `lastAuth`(인증 결과가 드러난 마지막 실행 = 자격 근거, 원천 공통)와 `programRuns`(틀 버전마다 마지막 실행 = 실행 파일 근거, 최근 10개 버전) - 같은 틀을 다시 시험해 보고서가 바뀌거나, CLI 가 잠시 없어지거나, 다른 버전을 시험해도 앞선 근거를 잃지 않게. 첫 페이지가 응답하면 뒤 페이지가 실패해도 인증은 통과. 시험 보고서의 `outcome` 은 기록용. `cliEvidence`(순수 함수): 자격 = `lastAuth`, 실행 파일 = 보이는 버전의 `programRuns`
 - 읽기 경로 표지: `transport.ts` `checked()` 의 `// GUARD:cli-missing`, `cloudRead()` 의 `// GUARD:cli-login`(stderr 본문은 남기지 않음)
-- 서버 파생: `store.ts` `cliStatusOf` → `sourcePresence` 의 `cli`, `GET /api/observe/sources` 와 틀 GET API 의 `cliGuides`. doctor 는 섹션 "관측 CLI"(없음·로그인 필요·키 거절 `!`, 찾음 ✓, 모름 ·)
+- 서버 파생: `store.ts` `cliStatusOf` → `sourcePresence` 의 `cli`, `GET /api/observe/sources` 와 틀 GET API 의 `cliGuides`. doctor 는 섹션 "모니터링 CLI"(`src/cli/doctor.ts:216`, #340 전에는 "관측 CLI")(없음·로그인 필요·키 거절 `!`, 찾음 ✓, 모름 ·)
 - 안내 생성 동안 자식·네트워크 0(`test/observe/cli-guide-offline.test.ts`), 설치 프로그램 길 없음. 문서 링크 호스트는 `test/build/egress.test.ts` 의 `DOC_LINK_HOSTS` - 그 글자는 `cli-guide.ts` 에만, 그 파일은 네트워크 없음
 
 ### 진단 - 빈 폴더의 읽기 전용 두뇌
@@ -98,6 +145,13 @@ graph LR
 - core/hooks 의 admission(`observe`·`observe-diagnose`·`observe-action`), `registerTickTask`, `registerContext`, `operationsBrain`/`operationsWake`
 - 웹·데몬·CLI 등록 목록에 import 한 줄씩. 화면은 `ObservePage`/`ObservationNote`, `observe-secrets.tsx` 의 비밀 있음/없음·변경·지우기와 승인 화면
 
+## 선택 기준
+- **원천을 고를 때**: 리눅스 서버에 SSH 로 들어갈 수 있으면 ssh(수치 감시도 여기만), AWS 로그 그룹이면 CloudWatch Logs, 그 밖의 클라우드·사내 CLI 는 `cli-template`(카드 적용 → 시험 → 켜기)
+- **새 SSH 소스를 만들 때**: 화면은 마법사(`setupPending` → `finish-setup`)로, 이미 있는 소스의 연결만 다시 볼 때는 `POST …/probe`(`steps: true` 면 5단계, 아니면 기존 연결 확인 - 둘 다 에러를 모으지 않고 `lastReadAt` 을 바꾸지 않음)
+- **실패에 안내를 붙일 때**: 던지는 곳이 확실히 아는 사실이면 `problemNext`·고정 문구, 모르면 null 과 "못 읽음" 그대로. stderr 를 그대로 화면에 옮기지 않는다
+- **다시 읽을지 정할 때**: 분류 안 된 ssh 255 만, 첫 묶음이 끝난 뒤 한 번. 지문 바뀜·인증 거절·시간 초과는 다시 읽지 않는다
+- **SSH 인증을 고를 때**: 키 파일·agent 면 실행 환경(ssh)으로도 복사할 수 있고, 비밀번호 인증은 모니터링에서만 쓴다(실행 환경 복사는 HOLD)
+
 ## 의존성 & 관계
 - 바깥 통신은 `transport.ts` 의 사용자가 정한 SSH 대상·CloudWatch 리전 logs·카드로 고정한 클라우드 CLI 읽기 틀이다. `credentials.ts` 의 통로는 로컬 인증 전달용
 - 금고는 `src/vault/` 공통 Vault([secrets.md](secrets.md)). 개별 금고 조회 실패는 `secretPresent: null` + 고정 이유 코드, 인증을 확인 못 한 작업은 막는다
@@ -114,6 +168,9 @@ graph LR
 - NEVER 카드 적용 전 틀을 시험 실행하거나, 켜지 않은 틀을 하트비트로 실행하지 않는다
 - NEVER 진단 두뇌가 틀 본체를 바꾸게 하거나, 시험 실패·다른 해시·낡은 카드·모르는 상태를 켜기로 통과시키지 않는다
 - NEVER CLI 안내를 만들려고 CLI 를 실행·버전 확인하거나, 설치 프로그램을 받거나 실행하는 길을 만들지 않는다 - 링크는 `cli-guide.ts` 의 공식 https 문서만
+- NEVER 사람이 지문을 확인하기 전에 로그인·읽기를 하거나, 받은 지문이 다를 때 저장 열쇠를 저절로 바꾸지 않는다 - `pendingHost` 에만 두고 owner 확인을 기다린다(#431·#419)
+- NEVER 첫 읽기를 끝내지 않은 소스(`setupPending`)를 정기 읽기에 넣지 않는다(#431)
+- NEVER ssh stderr 본문·붙여 넣은 설정 값·비밀번호와 같은 사용자 이름·비밀처럼 생긴 AWS 프로필 이름을 오류·응답·알림에 싣지 않는다 - 고정 안내 글과 칸 위치만(#412·#419)
 
 ## 배포용 SSH 공급자 (ORB-168)
 - [deploy.md](deploy.md) 로 옮겼다 - 대상·금고·카드·조정·잠금 해제·운반 정체·시험
