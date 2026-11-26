@@ -15,6 +15,8 @@ import { boundedLines, logPrefix, maskJournal, MAX_LOG_BYTES } from "./group.ts"
 import type { Source } from "./types.ts";
 import type { Template } from "./types.ts";
 import { checkKeyFile } from "./key-file.ts";
+// 소켓을 여는 코드는 egress 표(test/build/egress.test.ts)에 있는 probe.ts 에만 둔다(#482).
+import { refuseClosedPort } from "./probe.ts";
 import { CLOUD_CLI, fillSlots, hasProfile, KEY_ENV, parseOutput, parseOutputPage, requireTemplate, templateHash, type SlotValues } from "./template.ts";
 import { appliedTemplate } from "./template-card.ts";
 import { AWS_PROFILE_MISSING, CLI_TEXT, CliProblemError, type CliProblemCode, isGuidedCli, loginFailed, moduleMissing, permissionDenied, profileMissing, publicAwsProfile, runOutcomeOf, ssoExpired, tagRun } from "./cli-guide.ts";
@@ -344,7 +346,7 @@ export async function sshAddress(app: App, s: Source, timeoutSec?: number): Prom
 
 export const SSH_HOST_SCAN_SEC = 30;
 export async function scanSshHostKey(app: App, { host, port }: { host: string; port: number },
-  { deadline = performance.now() + SSH_HOST_SCAN_SEC * 1000, sshPath, beforeRetry }: { deadline?: number; sshPath?: string; beforeRetry?: () => void } = {},
+  { deadline = performance.now() + SSH_HOST_SCAN_SEC * 1000, sshPath, beforeRetry, noKey }: { deadline?: number; sshPath?: string; beforeRetry?: () => void | Promise<void>; noKey?: () => Promise<void> } = {},
 ): Promise<NonNullable<Source["hostKey"]>> {
   const env = childEnv(app.env);
   const name = "ssh-keyscan";
@@ -366,9 +368,11 @@ export async function scanSshHostKey(app: App, { host, port }: { host: string; p
   }
   let result = await scan(5);
   if (result.canRetry) {
-    beforeRetry?.();
+    await beforeRetry?.();
     result = await scan(20);
   }
+  // 키를 한 줄도 못 받았고 ssh-keyscan 이 까닭(주소 · 거절 · 닿지 않음)을 말하지 않았으면 부른 쪽이 먼저 가른다(#482) - 시간 초과든 바로 끝났든.
+  if (result.raw.started && result.keyLines.length === 0 && !sshFailure(result.raw, name)) await noKey?.();
   if (result.timedOut) throw timeout();
   checked(result.raw, name);
   const keys = [...new Set(result.keyLines.map(line => line.trim().split(/\s+/).slice(1).join(" ")))];
@@ -394,7 +398,18 @@ export async function scanHost(app: App, id: string, personId: string, expected?
     }
     return current;
   };
-  const { key, fingerprint } = await scanSshHostKey(app, await sshAddress(app, s), { sshPath, beforeRetry: fresh });
+  const address = await sshAddress(app, s);
+  // 지문을 못 받았으면 붙이기 화면처럼 포트부터 가른다(#482) - 닫힌 포트를 '시간이 다 됐어요'로 말하지 않는다.
+  // 포트를 두드리기 전에 지금 소스 주소를 다시 읽는다 - 받는 사이 주소가 바뀌었으면 옛 주소로 가지 않고 주소 변경 충돌로.
+  // 키를 못 받고 끝날 때(noKey)도 포트를 이미 확인했는지와 상관없이 먼저 주소를 다시 읽는다 - 두 번째 받기 중에 바뀐 주소의 실패를 지금 설정 탓으로 말하지 않게.
+  let portChecked = false;
+  const portReached = async (): Promise<void> => {
+    if (portChecked) return;
+    portChecked = true;
+    fresh();
+    await refuseClosedPort(address.host, address.port);
+  };
+  const { key, fingerprint } = await scanSshHostKey(app, address, { sshPath, beforeRetry: async () => { fresh(); await portReached(); }, noKey: async () => { fresh(); await portReached(); } });
   const current = fresh();
   if (want !== null) {
     if (fingerprint !== want) { // GUARD:orb220-compare

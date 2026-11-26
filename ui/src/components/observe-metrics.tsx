@@ -71,6 +71,14 @@ const limits = [
   ["diskPercent", "디스크 %", "90", "가장 많이 찬 파일 시스템을 기준으로 봐요.", 100],
   ["durationMinutes", "지속 분", "5", "이 시간만큼 이어지면 이슈를 만들어요.", 60],
 ] as const;
+/** 설정 화면 저장 전 검사 - 서버와 같은 범위(지속 분 1~1440). 비운 칸(NaN)도 여기서 걸러 첫 문제 하나를 돌려준다. 꺼도 서버는 값을 검사하니 늘 본다(#484). */
+export function metricSaveError(value: MetricConfig): string | null {
+  for (const [key, label, , , max] of limits) {
+    const top = key === "durationMinutes" ? 1440 : max;
+    if (!Number.isInteger(value[key]) || value[key] < 1 || value[key] > top) return `${label}에 1~${top} 사이 숫자를 넣어 주세요.`;
+  }
+  return null;
+}
 export function metricWizardErrors(value: MetricConfig) {
   return Object.fromEntries(limits.flatMap(([key, , , , max]) =>
     Number.isInteger(value[key]) && value[key] >= 1 && value[key] <= max ? [] : [[key, `1~${max} 사이 숫자를 넣어 주세요.`]]));
@@ -99,8 +107,9 @@ export function MetricFields({ value, onChange, wizardIds }: {
           return <Field key={key} label={label} htmlFor={htmlFor} help={hint} error={errors[key]}>
             <Input {...fieldAria(htmlFor, { help: hint, error: errors[key] })} type="number" min={1} step={1}
               placeholder={example} max={!wizardIds && key === "durationMinutes" ? 1440 : max}
-              disabled={!value.enabled} value={value[key]}
-              onChange={(e) => onChange({ ...value, [key]: Number(e.target.value) })} />
+              disabled={!value.enabled} value={Number.isNaN(value[key]) ? "" : value[key]}
+              // 비운 칸은 0 이 아니라 빈 칸(NaN)으로 둔다 - 0 을 넣으면 이어 친 값이 '085' 가 된다. 검사는 저장 때(#484)
+              onChange={(e) => onChange({ ...value, [key]: e.target.value === "" ? Number.NaN : Number(e.target.value) })} />
           </Field>;
         })}
       </div>
@@ -122,10 +131,12 @@ export function MetricSettings({ sourceId, config, reload }: {
   return (
     <div className="grid min-w-0 gap-3 sm:col-span-2">
       <MetricFields value={value} onChange={setValue} />
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        {dirty && <p id={hint} role="status" className="text-xs text-muted-foreground">{UNSAVED_OBSERVE_CHANGES}</p>}
+      {/* 버튼은 칸 줄의 왼쪽 끝에 고정(연결 설정 저장과 같은 꼴) - 위 칸이 두 열을 차지하니 이 줄도 두 열을 다 쓴다(#484) */}
+      <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
         <ActionButton variant={dirty ? "default" : "outline"} aria-describedby={dirty ? hint : undefined}
           onAct={async () => {
+            const invalid = metricSaveError(value);
+            if (invalid) throw new Error(invalid);
             sending(true);
             try {
               const saved = await api<{ metrics?: MetricConfig }>("PATCH", `/api/observe/sources/${enc(sourceId)}`, { metrics: value });
@@ -135,6 +146,7 @@ export function MetricSettings({ sourceId, config, reload }: {
           after={reload} ok="수치 감시 설정을 저장했어요 - 지속 시간을 새로 세어요">
           수치 감시 설정 저장
         </ActionButton>
+        {dirty && <p id={hint} role="status" className="text-xs text-muted-foreground">{UNSAVED_OBSERVE_CHANGES}</p>}
       </div>
     </div>
   );

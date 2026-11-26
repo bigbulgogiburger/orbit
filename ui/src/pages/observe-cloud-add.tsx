@@ -10,6 +10,7 @@ import { go } from "@/hooks/use-route";
 import { api, enc, post } from "@/lib/api";
 import { observeNeed } from "@/lib/empty";
 import { defaultMonitorAgent, monitorCandidates } from "@/lib/observe";
+import { josa } from "@/lib/plain";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { VaultStatus } from "@/components/observe-secrets";
 
@@ -24,11 +25,15 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
       group: "", pattern: "", cloud: "aws", auth: kind === "cloudwatch" ? "profile" : "cli-login",
       profile: "", access: "", secret: "", regex: "", auto: "off" };
   });
+  // 담당을 저절로 골랐으면 SSH 서버 붙이기처럼 그렇다고 말한다 - 사람이 바꾸면 내린다(#484)
+  const [automaticAgent, setAutomaticAgent] = useState(() => !!f.agent);
   const [id, setId] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const pending = useRef(false);
   const change = (key: keyof typeof f, value: string) => {
+    if (key === "project") setAutomaticAgent(!!defaultMonitorAgent(dir.agents, value));
+    if (key === "agent") setAutomaticAgent(false);
     set(old => ({ ...old, [key]: value, ...(key === "project" ? { agent: defaultMonitorAgent(dir.agents, value) } : {}),
       ...(key === "cloud" ? { auth: "cli-login" } : {}) }));
     setErrors(old => ({ ...old, [key]: "", form: "" }));
@@ -40,6 +45,9 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
     id={`cloud-${key}`} label={label} value={f[key]} placeholder={placeholder} help={help} required={required} type={type}
     error={errors[key]} onChange={value => change(key, value)} />;
   const agents = monitorCandidates(dir.agents, f.project);
+  const selectedAgent = agents.find(a => a.id === f.agent);
+  const agentHelp = automaticAgent && selectedAgent
+    ? `${selectedAgent.name}${josa(selectedAgent.name, "이", "가")} 맡아요(자동으로 골랐어요).` : "새 에러 이슈는 이 에이전트가 담당해요.";
   const need = observeNeed(projects, dir.agents, f.project);
   const nextStep = (n: number) => go(`#/observe/new?kind=${kind}&step=${n}`);
   const next = () => {
@@ -95,7 +103,7 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
         {input("name", "이름", "주문 API 운영 서버", "목록과 알림에 이 이름으로 보여요.", true)}
         {projects.length > 0 && choice("project", "프로젝트", [["", "고르세요"], ...projects.map(p => [p.id, p.name] as [string, string])])}
         {!!f.project && <>
-          {choice("agent", "맡을 에이전트", [["", "고르세요"], ...agents.map(a => [a.id, a.name] as [string, string])], "새 에러 이슈는 이 에이전트가 담당해요.")}
+          {choice("agent", "맡을 에이전트", [["", "고르세요"], ...agents.map(a => [a.id, a.name] as [string, string])], agentHelp)}
           <ObserveAgentHelp />
         </>}
         {need && <NeedBox need={need} />}

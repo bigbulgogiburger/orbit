@@ -2,7 +2,7 @@ import { CircleAlert, FileText, MessageSquare, Pencil, Play, SlidersHorizontal, 
 import { useActivityClock } from "@/hooks/use-activity";
 import type { ActivityStage } from "@/lib/activity";
 import { activityView, activityViewKey } from "@/lib/activity-view";
-import { runKindLabel } from "@/lib/run-text";
+import { UNKNOWN_RESULT, runKindLabel, type DelegateResult } from "@/lib/run-text";
 import { ActivityTimeText, LivePulse, type LivePulseProps } from "./live-pulse";
 import { Mascot } from "./mascot";
 import { OrbitTrack, type OrbitStep } from "./orbit-track";
@@ -12,15 +12,26 @@ const delegateSteps = [
 ] as const;
 const activityIcon = { start: Play, read: FileText, write: Pencil, command: Terminal, tool: SlidersHorizontal, text: MessageSquare, error: CircleAlert };
 
-export function runOrbitSteps(kind: string, stage: ActivityStage | null, state: ReturnType<typeof activityView>["state"]): OrbitStep[] {
+/** 지나간 검사 · 리뷰 단계는 결과대로 칠해요(ORB-483) - 통과(리뷰는 마침)만 done, 결과를 모르면 확인 전 모양(next). */
+function passedStep(key: (typeof delegateSteps)[number][0], label: string, result: DelegateResult): OrbitStep {
+  if (key === "check") {
+    return result.check === "pass" ? { label, state: "done" } : result.check === "fail" ? { label: "검사 실패", state: "fail" } : { label, state: "next" };
+  }
+  if (key === "review") {
+    return result.review === "done" ? { label, state: "done" } : result.review === "fail" ? { label: "리뷰 못 마침", state: "fail" }
+      : result.review === "none" ? { label: "리뷰 안 함", state: "skip" } : { label, state: "next" };
+  }
+  return { label, state: "done" };
+}
+
+export function runOrbitSteps(kind: string, stage: ActivityStage | null, state: ReturnType<typeof activityView>["state"], result: DelegateResult = UNKNOWN_RESULT): OrbitStep[] {
   if (kind === "delegate") {
     const index = state === "waiting" ? 4 : state === "ended" ? 3 : delegateSteps.findIndex(([key]) => key === stage);
-    return delegateSteps.map(([, label], i) => ({
+    return delegateSteps.map(([key, label], i): OrbitStep => i < index || (i === index && state === "ended") ? passedStep(key, label, result) : {
       label,
-      state: i < index || (i === index && state === "ended") ? "done"
-        : i > index ? "next" : state === "waiting" ? "wait" : state === "failed" ? "fail"
-          : state === "held" || state === "cancelled" ? "skip" : "now",
-    }));
+      state: i > index ? "next" : state === "waiting" ? "wait" : state === "failed" ? "fail"
+        : state === "held" || state === "cancelled" ? "skip" : "now",
+    });
   }
   if (kind === "review" || stage === "diagnosis") {
     return [{

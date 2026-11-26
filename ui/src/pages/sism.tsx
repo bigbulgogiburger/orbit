@@ -17,6 +17,7 @@ import { api, enc, get, post } from "@/lib/api";
 import { PRIORITY, WORK, WORK_KIND, cardTitleText, type ToneName } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
+import { localStamp } from "@/lib/format";
 import { focusSection } from "@/lib/focus-section";
 import { josa } from "@/lib/plain";
 
@@ -120,15 +121,19 @@ export function noSlaWhy(r: { respond: string; resolve: string; customerName?: s
   return r.customerName === null ? "고객사에 연결하지 않은 프로젝트라 SLA 기한을 계산하지 않았어요 -" : "이 고객사의 SLA 정책이 없거나 이 우선순위 시한이 없어 기한을 계산하지 않았어요 -";
 }
 
+/** 펼친 칸의 기한 표지 - 상대 시간(29분 뒤) 옆에 실제 시각도 글자로 둔다(#484). 끝난 기한은 끝낸 시각, 기한은 '…까지'. */
 function SlaBadge({ state, deadline, at }: { state: SlaState; deadline: string | null; at?: string | null }) {
   const s = SLA[state];
+  const done = state === "met" || state === "missed";
+  const shown = done ? at ?? null : deadline !== null && state !== "closed" ? deadline : null;
   return (
     <span className="inline-flex min-w-0 items-center gap-1.5">
       <Tone tone={s.tone} className="h-5 px-2 text-xs" title={s.text}>
         <span aria-hidden="true">{s.sym}</span>
         {s.text}
       </Tone>
-      {state === "met" || state === "missed" ? <When iso={at ?? null} className="text-xs" /> : deadline !== null && state !== "closed" ? <When iso={deadline} className="text-xs" /> : null}
+      {shown !== null && <When iso={shown} className="text-xs" />}
+      {shown !== null && <span className="tnum whitespace-nowrap text-xs text-muted-foreground">{done ? localStamp(shown) : `${localStamp(shown)}까지`}</span>}
     </span>
   );
 }
@@ -248,7 +253,7 @@ function SetupGuide({ ps, cs }: { ps: PolicyRead; cs: CustomerRead }) {
   return (
     <Section title="처음 사용하는 순서" description="정책을 추가하고 고객사와 프로젝트를 연결하면 요청에 SLA 기한이 붙어요.">
       <ol className="grid gap-2 sm:grid-cols-4">
-        {steps.map((s, i) => <li key={s.label}><a href={`#/sism?tab=${s.tab}`} aria-current={i === current ? "step" : undefined} className={cn("block rounded-lg border px-3 py-2 text-sm", i === current && "border-primary bg-primary/5 font-semibold text-primary")}><span aria-hidden="true">{s.done ? "✓" : i + 1}. </span>{s.label}{i === current && <span className="block text-xs">여기부터 시작해 주세요</span>}</a></li>)}
+        {steps.map((s, i) => <li key={s.label}><a href={`#/sism?tab=${s.tab}`} aria-current={i === current ? "step" : undefined} className={cn("block rounded-lg border px-3 py-2 text-sm", i === current && "border-primary bg-primary/5 font-semibold text-primary")}><span aria-hidden="true">{s.done ? "✓ " : `${i + 1}. `}</span>{s.label}{i === current && <span className="block text-xs">여기부터 시작해 주세요</span>}</a></li>)}
       </ol>
     </Section>
   );

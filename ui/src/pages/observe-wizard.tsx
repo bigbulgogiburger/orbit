@@ -73,6 +73,45 @@ const href = (step: number, source?: string, project?: string) => {
   if (project) q.set("project", project);
   return "#/observe/new?" + q;
 };
+/**
+ * 붙이던 서버에서 떠나는 길(링크 · 뒤로 · 주소 바꾸기)을 막고 ask 로 묻는다. 돌려준 함수로 청취기를 뗀다.
+ * 뒤로로 온 항목은 그대로 두고 머무를 항목을 pushState 로 다시 쌓는다 - 다음 뒤로도 같은 창이 뜬다(#481).
+ * 되돌린 뒤 따라오는 hashchange 는 주소가 그대로라 다른 청취기에 넘기지 않는다 - 방금 연 창이 useHashClose 로 닫히지 않게(#481).
+ */
+export function guardLeave(id: string | undefined, blocked: () => boolean, ask: (target: string) => void): () => void {
+  const stay = window.location.hash;
+  const internal = (target: string) => {
+    const [path, qs] = target.split("?", 2);
+    return path === "#/observe/new" && !new URLSearchParams(qs).has("kind")
+      && (!id || !new URLSearchParams(qs).get("source") || new URLSearchParams(qs).get("source") === id);
+  };
+  const mustStay = (target: string) => blocked() && !internal(target);
+  const linkClick = (event: MouseEvent) => {
+    if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#/"]') : null;
+    if (!link || (link.target && link.target !== "_self") || !mustStay(link.hash)) return;
+    event.preventDefault();
+    ask(link.hash);
+  };
+  const changed = (event: Event) => {
+    const target = window.location.hash || "#/";
+    if (target === stay) {
+      if (event.type === "hashchange") event.stopImmediatePropagation();
+      return;
+    }
+    if (!mustStay(target)) return;
+    history.pushState(history.state, "", stay);
+    ask(target);
+  };
+  document.addEventListener("click", linkClick, true);
+  window.addEventListener("popstate", changed, true);
+  window.addEventListener("hashchange", changed, true);
+  return () => {
+    document.removeEventListener("click", linkClick, true);
+    window.removeEventListener("popstate", changed, true);
+    window.removeEventListener("hashchange", changed, true);
+  };
+}
 function formFor(source: Source | undefined, projectId: string, agentId: string): Form {
   const c = source?.connection, t = c?.target, log = c?.log;
   return {
@@ -173,36 +212,8 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
     else goAway(target);
   };
 
-  useLayoutEffect(() => {
-    const stay = window.location.hash;
-    const internal = (target: string) => {
-      const [path, qs] = target.split("?", 2);
-      return path === "#/observe/new" && !new URLSearchParams(qs).has("kind")
-        && (!id || !new URLSearchParams(qs).get("source") || new URLSearchParams(qs).get("source") === id);
-    };
-    const mustStay = (target: string) => !leaveAllowed.current && !result && (!!id || pending.current) && !internal(target);
-    const linkClick = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-      const link = event.target instanceof Element ? event.target.closest<HTMLAnchorElement>('a[href^="#/"]') : null;
-      if (!link || (link.target && link.target !== "_self") || !mustStay(link.hash)) return;
-      event.preventDefault();
-      if (!pending.current) openExit(link.hash);
-    };
-    const changed = () => {
-      const target = window.location.hash || "#/";
-      if (!mustStay(target)) return;
-      history.replaceState(history.state, "", stay);
-      if (!pending.current) openExit(target);
-    };
-    document.addEventListener("click", linkClick, true);
-    window.addEventListener("popstate", changed, true);
-    window.addEventListener("hashchange", changed, true);
-    return () => {
-      document.removeEventListener("click", linkClick, true);
-      window.removeEventListener("popstate", changed, true);
-      window.removeEventListener("hashchange", changed, true);
-    };
-  }, [query, id, result]);
+  useLayoutEffect(() => guardLeave(id, () => !leaveAllowed.current && !result && (!!id || pending.current),
+    target => { if (!pending.current) openExit(target); }), [query, id, result]);
 
   useEffect(() => {
     if (step > 1) page.current?.querySelector("h2")?.focus();

@@ -206,8 +206,10 @@ export function submitRequest(app: App, i: RequestInput, actor: string): { item:
     const at = (m: number): string | null => (policy === null ? null : addSlaMinutes(received, m, policy).toISOString());
     const respondBy = target === null ? null : at(target.respondMin);
     const resolveBy = target === null ? null : at(target.resolveMin);
-    const respondWarn = target === null ? null : at(Math.floor(target.respondMin * WARN_RATIO));
-    const resolveWarn = target === null ? null : at(Math.floor(target.resolveMin * WARN_RATIO));
+    // 75% 지점은 초 단위로 센다 - 분으로 버리면 짧은 시한(2분 → 1분, 50%)에서 임박이 일찍 온다(#484).
+    const warnMin = (m: number): number => Math.floor(m * 60 * WARN_RATIO) / 60;
+    const respondWarn = target === null ? null : at(warnMin(target.respondMin));
+    const resolveWarn = target === null ? null : at(warnMin(target.resolveMin));
 
     const body = optText(i.body, "본문", { max: 20_000, multiline: true }) ?? "";
     const item = createWork(app, { projectId: project.id, title, body, kind, priority, customerId: customer?.id ?? null, slaRespondBy: respondBy, slaResolveBy: resolveBy }, actor);

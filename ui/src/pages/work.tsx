@@ -34,7 +34,7 @@ import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-ti
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
 import { errorView, heldToast, josa, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
-import { CHECK_WHEN_CLASS, SANDBOX_TEXT, candidateText, checkWhen, delegateStage, runBadge, storedReasonText, summaryBesideHead } from "@/lib/run-text";
+import { CHECK_WHEN_CLASS, SANDBOX_TEXT, candidateText, checkWhen, delegateResultOf, delegateStage, runBadge, storedReasonText, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
 import { WaitChip } from "@/components/work-wait";
@@ -808,6 +808,8 @@ export function WorkItemPage({ id }: { id: string }) {
       && run.issue?.id === w.id && run.project?.id === w.projectId)?.activities ?? [],
   };
   const streamRun = live ?? finishedActivity;
+  // 단계 줄의 검사 · 리뷰는 그 run 기록의 결과대로(ORB-483) - 기록이 없으면 확인 전 모양
+  const streamResult = live ? (activeRun?.id === live.id ? delegateResultOf(activeRun) : undefined) : finished && delegateResultOf(finished);
   const showTopDelegate = !unknown && w.status === "todo" && picked === null && !interrupted;
   const pastHold = cause?.status === "held" ? cause : undefined;
   const budgetHold = showTopDelegate && isBudgetUnset(lastHold ?? pastHold?.outcome);
@@ -860,7 +862,7 @@ export function WorkItemPage({ id }: { id: string }) {
       <WaitingNote w={w} />
       <div className="work-detail-columns">
         <div className="min-w-0 space-y-7">
-          {streamRun && <ActivityStream run={streamRun} connected={activity.connected} outcome={finished?.outcome} />}
+          {streamRun && <ActivityStream run={streamRun} connected={activity.connected} outcome={finished?.outcome} result={streamResult} />}
           <Section title="내용">{w.body ? <Markdown text={localizeTimes(w.body)} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}</Section>
           <SubIssues w={w} />
           {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} projectId={w.projectId} />}

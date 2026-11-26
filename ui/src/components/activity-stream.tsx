@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import { useActivityClock } from "@/hooks/use-activity";
 import { activityVisible, type ActivityEntry } from "@/lib/activity";
 import { activityEntryView, activityView, activityViewKey, type ActivityViewState } from "@/lib/activity-view";
+import type { DelegateResult } from "@/lib/run-text";
 import type { LivePulseProps } from "./live-pulse";
 import { runOrbitSteps } from "./run-line";
 import { Button } from "./ui/button";
@@ -13,7 +14,8 @@ const RECENT_ROWS = 6;
 const clock = new Intl.DateTimeFormat("ko-KR", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" });
 const icons = { read: FileText, write: Pencil, command: Terminal, tool: SlidersHorizontal, text: MessageSquare, error: CircleAlert };
 type RowKind = keyof typeof icons;
-type Snapshot = Pick<LivePulseProps, "run" | "connected"> & { now: number; end: number };
+/** 멈춘 동안은 단계와 검사 · 리뷰 결과(result)를 함께 멈춘 값으로 그려요(ORB-483) - 단계만 멈추고 표지는 최신이면 어긋나요. */
+type Snapshot = Pick<LivePulseProps, "run" | "connected"> & { now: number; end: number; result: DelegateResult | undefined };
 
 function showsRow(entry: ActivityEntry): entry is ActivityEntry & { kind: RowKind } {
   return Object.hasOwn(icons, entry.kind);
@@ -68,12 +70,15 @@ function ActivityRows({ rows, newest }: {
   });
 }
 
+/** result: 위임의 검사 · 리뷰 결과(ORB-483) - 없으면 지나간 검사 · 리뷰 단계를 확인 전 모양으로 그려요. */
+type ActivityStreamProps = LivePulseProps & { result?: DelegateResult };
+
 /** Retain the selected run after it leaves useActivity().runs so the finished summary remains visible. */
-export function ActivityStream(props: LivePulseProps) {
+export function ActivityStream(props: ActivityStreamProps) {
   return <RunActivityStream key={props.run.id} {...props} />;
 }
 
-function RunActivityStream({ run, connected, outcome }: LivePulseProps) {
+function RunActivityStream({ run, connected, outcome, result }: ActivityStreamProps) {
   const [saved, setSaved] = useState(() => ({
     entries: run.activities, end: run.activities.length, newest: null as number | null,
     paused: null as Snapshot | null, count: 0,
@@ -98,11 +103,11 @@ function RunActivityStream({ run, connected, outcome }: LivePulseProps) {
 
   const expired = run.status !== "running" && !activityVisible(run, now);
   const paused = expired ? null : feed.paused;
-  const snapshot: Snapshot = paused ?? { run, connected, now, end: feed.end };
+  const snapshot: Snapshot = paused ?? { run, connected, now, end: feed.end, result };
   const shown = snapshot.run;
   const running = shown.status === "running";
   const view = activityView(shown, snapshot.now, { connected: snapshot.connected, outcome });
-  const steps = runOrbitSteps(shown.kind, shown.stage, view.state);
+  const steps = runOrbitSteps(shown.kind, shown.stage, view.state, snapshot.result);
   if (running && !steps.some(step => step.state === "now")) steps.push({ label: "단계를 확인 못 했어요", state: "now" });
   if (!running && view.state === "ended" && shown.kind === "delegate") steps.pop();
   if (view.state === "failed" && !steps.some(step => step.state === "fail")) {
@@ -141,7 +146,7 @@ function RunActivityStream({ run, connected, outcome }: LivePulseProps) {
           <span className="ag-node" data-dot={current ? (shown.stage === null ? "unknown" : currentDot(view.state)) : step.state} aria-hidden="true" />
           <div className="ag-body">
             <div className="ag-head">
-              <span className="ag-name">{step.state === "done" ? "✓ " : ""}{step.label}</span>
+              <span className="ag-name">{step.state === "done" ? "✓ " : step.state === "fail" ? "✕ " : ""}{step.label}</span>
               {hasStageStart && <span className="ag-time"><Timestamp at={new Date(stageStart).toISOString()} /> 시작
                 <StageElapsed {...snapshot} frozen={paused !== null} />
               </span>}
