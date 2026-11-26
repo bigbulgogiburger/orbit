@@ -108,7 +108,8 @@ test("ORB-270 액션 템플릿 목록은 고를 때 보인 이름 · 저장 버�
   assert.match(actionSaveBlocked("", "t")!, /이름/);
   assert.equal(actionSaveBlocked("a", "t"), null);
   const ui = readFileSync(new URL("../../ui/src/pages/observe.tsx", import.meta.url), "utf8");
-  assert.match(ui, /after=\{\(\) => \{ setName\(""\); setTarget\(""\); actions\.reload\(\); \}\}\s*ok="액션 템플릿을 저장했어요"/);
+  assert.match(ui, /const newAction = \{ name: "", target: "", kind: "systemctl-restart" \};/);
+  assert.match(ui, /after=\{\(\) => \{\s*setAction\(current => current === action \? \{ \.\.\.newAction, kind \} : current\);\s*setActionKind\(kind\);\s*actions\.reload\(\);\s*\}\}\s*ok="액션 템플릿을 저장했어요"/);
   assert.match(ui, /\.map\(actionLine\)/);
   assert.doesNotMatch(ui, /`\$\{a\.name\}: \$\{a\.kind\} \$\{a\.target\}`/);
 });

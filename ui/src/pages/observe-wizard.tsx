@@ -30,6 +30,7 @@ import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { VaultStatus } from "@/components/observe-secrets";
 import type { Source } from "./observe";
 import { ObserveCloudAdd } from "./observe-cloud-add";
+import { ObserveConnectionKind } from "./observe-template";
 
 const steps = ["붙여 넣기", "연결 시험", "읽을 것", "끝"];
 const testSteps = [["resolve", "주소 찾기"], ["tcp", "포트"], ["hostkey", "서버 확인"], ["auth", "로그인"], ["read", "로그 읽기"]] as const;
@@ -116,6 +117,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const requested = query.get("project");
   const project = projects.find(p => p.id === requested)?.id ?? (projects.length === 1 ? projects[0]!.id : "");
   const [f, setF] = useState(() => formFor(initial, project, defaultMonitorAgent(dir.agents, project)));
+  const [automaticAgent, setAutomaticAgent] = useState(() => !initial && !!f.agentId);
   const projectName = projects.find(p => p.id === f.projectId)?.name;
   const [metrics, setMetrics] = useState(() => initial?.metrics ?? defaultMetrics());
   const [source, setSource] = useState(initial);
@@ -128,7 +130,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const [running, setRunning] = useState<string | null>(null);
   const [progress, setProgress] = useState<ProbeProgress | null>(null);
   const [readMs, setReadMs] = useState(0);
-  const [readFailure, setReadFailure] = useState<{ stage: "read" | "finish"; timedOut: boolean; metricsHostChanged?: string; savedRead?: ReadResult } | null>(null);
+  const [readFailure, setReadFailure] = useState<{ stage: "read" | "finish"; timedOut: boolean; metricsHostChanged?: string; savedRead?: ReadResult; missing?: string } | null>(null);
   const [earlierRead, setEarlierRead] = useState<{ sourceId: string; read: ReadResult } | null>(null);
   const [hostTimeouts, setHostTimeouts] = useState(0);
   const [notice, setNotice] = useState("");
@@ -236,8 +238,18 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
     onChange={value => change(key, value)} error={fieldError(key)} {...options} />;
   const select = (key: string, label: string, options: readonly (readonly [string, string])[], help?: ReactNode, disabled?: boolean) => <ServerChoice
     id={fid(key)} label={label} value={f[key] ?? ""} options={options} help={help} disabled={disabled} error={fieldError(key)}
-    onChange={value => key === "projectId" ? update({ projectId: value, agentId: defaultMonitorAgent(dir.agents, value) }) : change(key, value)} />;
+    onChange={value => {
+      if (key === "projectId") {
+        const agentId = defaultMonitorAgent(dir.agents, value);
+        setAutomaticAgent(!!agentId);
+        update({ projectId: value, agentId });
+      } else {
+        if (key === "agentId") setAutomaticAgent(false);
+        change(key, value);
+      }
+    }} />;
   const agents = monitorCandidates(dir.agents, f.projectId!);
+  const selectedAgent = agents.find(a => a.id === f.agentId);
   const missingSetup = observeNeed(projects, dir.agents, f.projectId!);
   const ready = useApi<{ ok: boolean }>(step === 3 && f.agentId ? `/api/observe/readiness/${enc(f.agentId)}` : null);
   const targetField = f.mode === "alias" ? "alias" : "host";
@@ -267,7 +279,9 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
         if (id && savedRead) {
           setEarlierRead(previous => ({ sourceId: id, read: mergeSetupReadResults(previous?.sourceId === id ? previous.read : undefined, savedRead) }));
         }
-        setReadFailure({ stage, timedOut: error instanceof ReadTimeout || detail?.reason === "timeout", metricsHostChanged, savedRead });
+        // 시험 뒤 대상이 사라져 저장이 막히면(#453 리뷰) 원인과 고칠 칸을 그대로 보인다.
+        const missing = detail?.reason && ["service-not-found", "container-not-found", "log-file-not-found"].includes(detail.reason) ? detail.reason : undefined;
+        setReadFailure({ stage, timedOut: error instanceof ReadTimeout || detail?.reason === "timeout", metricsHostChanged, savedRead, missing });
       }
       else if (!message) message = "요청 결과를 확인하지 못했어요. 잠시 뒤 다시 시험해 주세요.";
       setNotice(message);
@@ -329,14 +343,16 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   };
   const agentField = () => <>
     {select("agentId", "맡을 에이전트", [["", "고르세요"], ...agents.map(a => [a.id, a.name] as const)],
-      !f.projectId ? "프로젝트를 먼저 골라 주세요." : agents.length ? "새 에러 이슈는 이 에이전트가 담당해요."
+      !f.projectId ? "프로젝트를 먼저 골라 주세요."
+        : automaticAgent && selectedAgent ? `${selectedAgent.name}${josa(selectedAgent.name, "이", "가")} 맡아요(자동으로 골랐어요).`
+        : agents.length ? "새 에러 이슈는 이 에이전트가 담당해요."
         : "이 프로젝트에 담당 에이전트가 없어요.", !f.projectId)}
     {!!f.projectId && <ObserveAgentHelp />}
   </>;
   const setupFields = () => <>
     {projects.length > 0 && select("projectId", "프로젝트", [["", "고르세요"], ...projects.map(p => [p.id, p.name] as const)],
       "이 프로젝트에서 서버와 로그를 함께 봐요.", !!id)}
-    {projects.length > 0 && (!f.agentId || step === 3) && agentField()}
+    {projects.length > 0 && agentField()}
     {missingSetup && <NeedBox need={missingSetup} before={() => {}} />}
   </>;
 
@@ -406,7 +422,9 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   };
   const rerun = () => { if (id) void handle("resolve", () => probe(id, step === 3)); };
   // 입장 막힘(예산 · 모두 멈춤 등)은 단계 줄이 아니라 시험 위에 한 번 - 주소를 못 찾은 것처럼 읽히지 않게(MD8 10)
-  const serverTest = serverTestRows(rows, f.mode === "alias" ? undefined : Number(f.port));
+  const keyFile = f.mode !== "alias" && f.auth === "key-file" && f.path!.trim()
+    ? { platform: session?.platform, path: f.path!.trim() } : undefined;
+  const serverTest = serverTestRows(rows, f.mode === "alias" ? undefined : Number(f.port), keyFile);
   const admissionHeld = running || progress ? null : serverTest.held;
   const heldNotice = admissionHeld && <Notice tone="warn">
     <p>{admissionHeld.text} {admissionHeld.next}</p>
@@ -460,7 +478,8 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           </details>
           <Button variant="outline" size="sm" onClick={() => edit(targetField, 1, row.text)}>주소 고치기</Button>
         </div> : (row.state === "fail" || row.state === "unknown") && <div className="flex flex-wrap gap-2">
-          {row.link && <Button asChild size="sm" variant="outline"><a href={row.link.href} target="_blank" rel="noopener">{row.link.text}</a></Button>}
+          {row.command && <KeyCommand command={row.command} />}
+          {row.link &&<Button asChild size="sm" variant="outline"><a href={row.link.href} target="_blank" rel="noopener">{row.link.text}</a></Button>}
           {!retry && row.action && <Button size="sm" variant="outline" onClick={() => edit(editKey, key === "read" ? 3 : 1, row.text)} disabled={!!running}>{row.action}</Button>}
           {key !== "read" && <Button size="sm" variant="outline" onClick={rerun} disabled={!!running}>다시 시험</Button>}
           {row.reason === "hostkey-timeout" && hostTimeouts > 2 && <>
@@ -540,20 +559,23 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const hostChanged = metricsHostChanged ? sshFailureCopy("host-changed") : undefined;
   const savedRead = readFailure?.savedRead;
   const savedReadText = savedRead ? readingText(savedRead) : undefined;
+  const missingCopy = readFailure?.missing ? sshFailureCopy(readFailure.missing) : undefined;
   const readRow: StepTestRow = reading ? { step: "read", label: "로그 읽기", state: "run", ms: readMs,
     detail: progress?.step === "save-metrics" ? "CPU·메모리·디스크 수치를 기다리고 있어요."
       : running === "finish" ? "저장할 첫 로그를 읽고 있어요."
       : progress?.step === "read" ? "서버가 로그를 보내기를 기다리고 있어요."
       : progress ? "로그를 읽기 전에 서버 연결을 확인하고 있어요." : "읽을 로그 설정을 확인하고 있어요.",
   } : readFailure ? { step: "read", label: metricsHostChanged ? "서버 수치" : "로그 읽기", state: "fail", ms: readMs,
-    detail: metricsHostChanged ?? (readFailure.timedOut ? "시간 안에 읽기를 마치지 못했어요." : "서버에서 읽기 결과를 받지 못했어요."),
-    next: hostChanged && <>{hostChanged.text} {hostChanged.next}</>,
-    controls: savedRead && <p>{savedReadText} <a href={readIssueHref(savedRead, issuesHref)} target="_blank" rel="noopener" className="underline">이슈 보기</a></p>,
+    detail: metricsHostChanged ?? missingCopy?.text ?? (readFailure.timedOut ? "시간 안에 읽기를 마치지 못했어요." : "서버에서 읽기 결과를 받지 못했어요."),
+    next: hostChanged ? <>{hostChanged.text} {hostChanged.next}</> : missingCopy?.next,
+    controls: savedRead ? <p>{savedReadText} <a href={readIssueHref(savedRead, issuesHref)} target="_blank" rel="noopener" className="underline">이슈 보기</a></p>
+      : missingCopy?.action && <Button size="sm" variant="outline" onClick={() => edit("target", 3, missingCopy.text)} disabled={!!running}>{missingCopy.action}</Button>,
   } : testRows.find(row => row.step === "read" && row.state !== "skip") ?? {
     step: "read", state: "wait", label: "로그 읽기", detail: "읽어 보기를 누르면 저장하기 전에 한 번 읽어요.",
   };
   return <div className="space-y-7" ref={page}>
-    <PageHeader title="서버 붙이기" crumbs={[{ label: "모니터링", href: "#/observe" }]} />
+    <PageHeader title="SSH 서버 붙이기" crumbs={[{ label: "모니터링", href: "#/observe" }]} />
+    {step === 1 && !id && <ObserveConnectionKind current="ssh" disabled={!!running} />}
     <ConnectWizard steps={steps} step={step}
       title={step === 1 ? "어떤 서버를 붙일까요?" : step === 2 ? "연결을 하나씩 시험하고 있어요" : step === 3 ? "무엇을 읽을까요?" : undefined}
       description={step === 1 ? "접속할 때 쓰는 것을 붙여 넣으면 칸을 채워 드려요. 직접 써도 돼요."
@@ -577,14 +599,6 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
               else read();
             } } : undefined}>
       {step === 1 && <fieldset className="grid min-w-0 gap-5" disabled={!!running} aria-label="서버 연결 정보">
-        {!id && <ul className="grid gap-3 sm:grid-cols-3">
-          <li className="space-y-1"><Button variant="secondary" aria-pressed="true">SSH 서버</Button>
-            <p className="text-xs text-muted-foreground">서버에서 서비스나 파일의 로그를 읽어요.</p></li>
-          <li className="space-y-1"><Button variant="outline" asChild><a href="#/observe/new?kind=cloudwatch">AWS CloudWatch</a></Button>
-            <p className="text-xs text-muted-foreground">AWS 로그 그룹의 로그를 읽어요.</p></li>
-          <li className="space-y-1"><Button variant="outline" asChild><a href="#/observe/new?kind=cli-template">클라우드 CLI</a></Button>
-            <p className="text-xs text-muted-foreground">이 PC의 클라우드 CLI로 로그를 읽어요.</p></li>
-        </ul>}
         <Field label="가지고 있는 것을 붙여 넣어 주세요 (선택)" htmlFor={fid("paste")} help={pasteHelp}>
           <Textarea {...fieldAria(fid("paste"), { help: pasteHelp })} className="min-h-24 w-full font-mono text-[13px]"
             placeholder={examples[0][1]} value="" rows={4} spellCheck={false} autoComplete="off"
@@ -621,8 +635,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
             {input("sshPath", "SSH 실행 파일", sshPathExample(session?.platform), "비우면 이 PC의 PATH에서 ssh와 ssh-keyscan(서버 지문 받기)을 찾아요.")}
           </details>
         </>}
-        {(!f.projectId || !f.agentId) && setupFields()}
-        {!!f.projectId && !!f.agentId && !id && <details className="space-y-3"><summary className="cursor-pointer text-sm">프로젝트와 담당 바꾸기</summary>{setupFields()}</details>}
+        {setupFields()}
       </fieldset>}
       {step === 2 && <>
         {heldNotice}
@@ -693,5 +706,19 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>}
+  </div>;
+}
+
+/** 키 파일 권한 거절(#466) - 이 PC 에서 칠 명령과 복사. Orbit 은 권한을 대신 바꾸지 않는다. */
+function KeyCommand({ command }: { command: string }) {
+  const [copied, setCopied] = useState("");
+  return <div className="basis-full space-y-1" data-testid="key-permission-command">
+    <p className="rounded-md border bg-muted px-2 py-1.5 font-mono text-xs [overflow-wrap:anywhere]">{command}</p>
+    <div className="flex items-center gap-2">
+      <Button type="button" size="sm" variant="outline" onClick={() => {
+        void navigator.clipboard?.writeText(command).then(() => setCopied("복사했어요"), () => setCopied("복사하지 못했어요 - 직접 골라 복사해 주세요"));
+      }}>명령 복사</Button>
+      {copied && <span role="status" className="text-xs text-muted-foreground">{copied}</span>}
+    </div>
   </div>;
 }

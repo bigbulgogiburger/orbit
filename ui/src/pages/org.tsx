@@ -346,7 +346,7 @@ export function AgentPage({ id }: { id: string }) {
 /** 공용 실행 목록은 다른 화면의 소유라서 에이전트의 후보 링크와 한 개 id 배치만 여기서 그린다. */
 export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
   const estop = usePermit().estop;
-  const isSuccessfulRead = (r: Run) => agent.role === "ops" && r.kind === "manual" && r.status === "succeeded" && r.refs.observe === true && r.refs.operation === "read" && r.refs.trigger === "auto";
+  const isSuccessfulRead = (r: Run) => agent.role === "ops" && (r.kind === "manual" || r.kind === "routine") && r.status === "succeeded" && r.refs.observe === true && r.refs.operation === "read" && r.refs.trigger === "auto";
   const regularReads = runs.filter(isSuccessfulRead);
   const otherRuns = regularReads.length === 0 ? runs : runs.filter((r) => !isSuccessfulRead(r));
   const row = (r: Run) => {

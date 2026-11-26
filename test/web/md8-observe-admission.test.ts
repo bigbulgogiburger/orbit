@@ -54,7 +54,7 @@ test("MD8-10 입장 막힘이 없으면 줄은 지금과 같아요(주소를 못
 
 test("MD8-10 화면: 연결 시험 줄 위에 전체 이유(예산 정하러 가기 · 다시 시험)를 그리고, 줄은 serverTestRows 로 그려요", () => {
   const src = readFileSync(new URL("../../ui/src/pages/observe-wizard.tsx", import.meta.url), "utf8");
-  assert.match(src, /serverTestRows\(rows, f\.mode === "alias" \? undefined : Number\(f\.port\)\)/);
+  assert.match(src, /serverTestRows\(rows, f\.mode === "alias" \? undefined : Number\(f\.port\), keyFile\)/);
   assert.doesNotMatch(src, /return serverRows\(rows,/, "단계 줄에 입장 막힘을 붙이던 길이 남았어요");
   assert.match(src, /const admissionHeld = running \|\| progress \? null : serverTest\.held;/, "시험하는 중에는 지난 막힘을 보이지 않아요");
   assert.match(src, /const heldNotice = admissionHeld && <Notice tone="warn">[^]*?\{admissionHeld\.text\} \{admissionHeld\.next\}[^]*?admissionHeld\.link\.href[^]*?onClick=\{rerun\}[^]*?>다시 시험</);

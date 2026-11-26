@@ -14,6 +14,8 @@ import * as goalWork from "../../ui/src/lib/goal-work.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import * as wizard from "../../ui/src/lib/deploy-wizard.ts";
+import * as brains from "../../ui/src/lib/brains.ts";
+import * as confirm from "../../ui/src/lib/confirm.ts";
 import { ApiError } from "../../ui/src/lib/api.ts";
 
 type StateSetter = (value: unknown | ((old: unknown) => unknown)) => void;
@@ -89,7 +91,14 @@ function mount(files: string[], entry: string, props: Record<string, unknown> = 
       module, exports: module.exports, Fragment: "Fragment", URL, URLSearchParams, console, location,
       window: { scrollTo() {} },
       HTMLElement: class {},
-      document: { getElementById: (id: string) => nodes.some(n => n.props.id === id) ? { focus: () => focused.push(id) } : null },
+      document: { getElementById: (id: string) => nodes.some(n => n.props.id === id) ? {
+        focus: () => focused.push(id),
+        scrollIntoView() {},
+        querySelector: (selector: string) => {
+          const input = nodes.find(n => n.props[selector.slice(1, -1)] !== undefined);
+          return input ? { focus: () => focused.push(input.props.id) } : null;
+        },
+      } : null },
       history: { replaceState() {} }, setInterval, clearInterval, setTimeout, clearTimeout, Date,
       requestAnimationFrame(callback: () => void) { frames.push(callback); },
       jsx: (type: Node["type"], props: Node["props"] | null, ...children: unknown[]): Node => ({ type, props: props ?? {}, children }),
@@ -171,6 +180,313 @@ const jenkins = ["components/deploy-wizard.tsx", "components/connect-wizard.tsx"
 const existingTarget = { id: "old", transport: { kind: "https" }, parameters: {} };
 const wizardParts = ["lib/server-wizard.ts", "lib/connect-steps.ts", "components/connect-wizard.tsx", "components/server-fields.tsx", "components/step-test.tsx", "components/fingerprint-match.tsx", ...common];
 const monitorFiles = ["pages/observe-wizard.tsx", "components/connected.tsx", ...wizardParts];
+const connectionPages = [...monitorFiles, "pages/observe-cloud-add.tsx", "pages/observe-template.tsx"];
+const projects = [{ id: "app", name: "앱 운영" }, { id: "other", name: "다른 프로젝트" }];
+const agents = [
+  { id: "lead", name: "리드", projectId: "app", role: "lead", status: "active" },
+  { id: "monitor", name: "모니터", projectId: "app", role: "ops", status: "active", reportsTo: "lead" },
+  { id: "builder", name: "개발", projectId: "app", role: "builder", status: "active", reportsTo: "lead" },
+];
+const metricConfig = { enabled: true, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 };
+const listedSource = {
+  id: "s1", projectId: "app", agentId: "monitor", name: "주문 서버", status: "ok", problem: null,
+  connection: { kind: "ssh", target: { alias: "shop" }, log: { kind: "journalctl", service: "shop-api" } },
+  hostKey: null, pendingHost: null,
+  lastReadAt: "2026-11-26T01:04:00Z", lastProbeAt: "2026-11-26T01:05:00Z", metrics: metricConfig,
+};
+function observeMocks(sources: unknown[] = [], role = "owner", actions: unknown[] = []) {
+  return {
+    "@/components/common": { PageHeader: "PageHeader", Field: "Field", Why: "Why", When: "When", StateBadge: "StateBadge",
+      ActionButton: "ActionButton", AgentChip: "AgentChip", fieldAria: (id: string) => ({ id }) },
+    "@/components/observe-metrics": undefined,
+    "@/hooks/use-api": { useNow: () => Date.parse("2026-11-26T01:10:00Z"), useApi: (path: string) => ready(
+      path === "/api/observe/sources" ? { sources } : path?.endsWith("/templates") ? { templates: [] }
+        : path?.endsWith("/actions") ? { actions } : undefined) },
+    "@/hooks/use-directory": { useDir: () => ({ ready: true, projects, agents }) },
+    "@/hooks/use-permit": { usePermit: () => ({ why: () => null }) },
+    "@/lib/store": { useStore: () => ({ person: { id: "p", role } }), bumpChange() {} },
+    "@/lib/brains": brains,
+    "@/lib/confirm": confirm,
+  };
+}
+
+test("ORB-445 SSH, CloudWatch and CLI each mark one current connection kind and link to the other two", () => {
+  for (const [kind, title] of [["ssh", "SSH 서버"], ["cloudwatch", "AWS CloudWatch"], ["cli-template", "클라우드 CLI"]]) {
+    const query = new URLSearchParams(kind === "ssh" ? "" : `kind=${kind}`);
+    const ui = mount([...connectionPages, "components/observe-metrics.tsx"], "ObserveAddPage", { query }, { overrides: observeMocks() });
+    assert.equal(ui.nodes.find(n => n.type === "PageHeader")?.props.title, `${title} 붙이기`);
+    const selection = ui.nodes.filter(n => n.props["aria-current"] === "page");
+    assert.deepEqual(selection.map(textOf), [title]);
+    assert.equal(ui.nodes.filter(n => n.type === "nav" && n.props["aria-label"] === "모니터링 연결 방식").length, 1);
+    const links = ui.nodes.filter(n => n.type === "a" && n.props.href?.startsWith("#/observe/new?"));
+    assert.equal(links.length, 2);
+    if (kind !== "ssh") assert.ok(links.some(n => n.props.href === "#/observe/new?step=1"));
+  }
+  const source = { ...listedSource, connection: { kind: "cli-template", cloud: "aws" } };
+  const ui = mount(["pages/observe-template.tsx"], "ObserveTemplatePage", { sourceId: source.id }, { overrides: observeMocks([source]) });
+  assert.deepEqual(ui.nodes.filter(n => n.props["aria-current"] === "page").map(textOf), ["클라우드 CLI"]);
+  assert.ok(ui.nodes.some(n => n.props.href === "#/observe/new?step=1"));
+});
+
+test("ORB-458 choosing a project shows the automatically assigned agent immediately and the choice can change", () => {
+  const ui = mount([...connectionPages, "components/observe-metrics.tsx"], "ObserveAddPage",
+    { query: new URLSearchParams() }, { overrides: observeMocks() });
+  assert.equal(ui.field("맡을 에이전트").disabled, true);
+  ui.change("프로젝트", "app");
+  assert.equal(ui.field("맡을 에이전트").value, "monitor");
+  assert.equal(ui.field("맡을 에이전트").disabled, false);
+  const help = () => ui.nodes.find(n => n.type === "Field" && n.props.label === "맡을 에이전트")?.props.help;
+  assert.match(help(), /모니터가 맡아요\(자동으로 골랐어요\)/);
+  ui.change("맡을 에이전트", "builder");
+  assert.equal(ui.field("맡을 에이전트").value, "builder");
+  assert.doesNotMatch(help(), /자동/);
+});
+
+test("ORB-446 each settings save reflects only its own dirty values, failed saves and saved values", async () => {
+  let fail = false;
+  const calls: unknown[] = [];
+  const sources = [listedSource];
+  let finishMetrics = () => {};
+  let pendingSave = new Promise<void>(resolve => { finishMetrics = resolve; });
+  let holdMetrics = false;
+  let listCatchesUp = true; // false 면 서버는 저장했지만 목록은 아직 다시 읽지 않은 상태(옛 목록)
+  const ui = mount(["pages/observe.tsx", "components/observe-metrics.tsx"], "ObservePage", {}, {
+    overrides: observeMocks(sources, "owner", [{ name: "restart", target: "shop-api", kind: "systemctl-restart" }]),
+    // 실제 서버처럼: 요청을 받자마자 저장하고 응답만 늦게 보낸다(저장 뒤 다시 읽은 목록이 서버의 진실). 늦게 실패하면 저장을 되돌린다.
+    onApi: async (_method, _path, body) => {
+      if (fail) throw new Error("fixture rejected");
+      calls.push(body);
+      const before = sources[0]!;
+      const next = { ...before, ...(body.log ? { connection: { ...before.connection, log: body.log } } : {}), ...(body.metrics ? { metrics: body.metrics } : {}) };
+      if (listCatchesUp) sources[0] = next;
+      if (body.metrics && holdMetrics) {
+        await pendingSave;
+        if (fail) { if (sources[0] === next) sources[0] = before; throw new Error("fixture rejected"); }
+      }
+      return next;
+    },
+    onPost: (_path, body) => { calls.push(body); return body; },
+  });
+  const names = ["연결 설정 저장", "수치 감시 설정 저장", "액션 템플릿 저장"];
+  const button = (name: string) => ui.nodes.find(n => n.type === "ActionButton" && textOf(n) === name)!.props;
+  const variants = (...expected: string[]) => {
+    assert.deepEqual(names.map(name => button(name).variant), expected);
+    for (const name of names) {
+      const save = button(name);
+      const hint = ui.nodes.find(n => n.props.role === "status" && n.props.id === save["aria-describedby"]);
+      assert.equal(hint && textOf(hint), save.variant === "default" ? "저장하지 않은 변경이 있어요" : undefined);
+    }
+  };
+  const save = async (name: string) => {
+    const b = button(name);
+    assert.ok(!b.disabled);
+    b.after?.(await b.onAct());
+    ui.render();
+  };
+  variants("outline", "outline", "outline");
+  ui.change("서비스 이름", "shop-v2");
+  variants("default", "outline", "outline");
+  ui.change("서비스 이름", "shop-api");
+  variants("outline", "outline", "outline");
+  ui.change("CPU %", "95");
+  variants("outline", "default", "outline");
+  ui.change("CPU %", "90");
+  variants("outline", "outline", "outline");
+  ui.change("CPU %", "95");
+  ui.change("서비스 이름", "shop-v2");
+  ui.change("액션 템플릿 이름", "restart");
+  ui.change("대상 서비스·컨테이너 (고정)", "shop-api");
+  variants("default", "default", "outline");
+  ui.change("대상 서비스·컨테이너 (고정)", "shop-v2");
+  variants("default", "default", "default");
+  fail = true;
+  await assert.rejects(save(names[0]!), /fixture rejected/);
+  variants("default", "default", "default");
+  fail = false;
+  await save(names[0]!);
+  variants("outline", "default", "default");
+  await save(names[1]!);
+  variants("outline", "outline", "default");
+  await save(names[2]!);
+  variants("outline", "outline", "outline");
+  assert.equal(ui.field("서비스 이름").value, "shop-v2");
+  assert.equal(ui.field("CPU %").value, 95);
+  assert.equal(ui.field("액션 템플릿 이름").value, "");
+  assert.equal(calls.length, 3);
+
+  ui.change("CPU %", "96");
+  sources[0] = { ...listedSource, connection: { ...listedSource.connection, log: { kind: "journalctl", service: "shop-v2" } },
+    metrics: { ...metricConfig, cpuPercent: 95, diskPercent: 85 } };
+  ui.render();
+  ui.render(); // React restarts the render when the incoming baseline changes.
+  assert.equal(ui.field("CPU %").value, 96);
+  assert.equal(ui.field("디스크 %").value, 85);
+  holdMetrics = true;
+  const saving = save(names[1]!);
+  ui.change("메모리 %", "92");
+  finishMetrics();
+  await saving;
+  variants("outline", "default", "outline");
+  assert.equal(ui.field("메모리 %").value, 92);
+  ui.change("메모리 %", "90");
+  variants("outline", "outline", "outline");
+
+  // 리뷰: 97 로 저장을 보낸 사이 96(직전 저장값)으로 되돌렸는데 목록 갱신(97)이 응답보다 먼저 와도 96 이 남고 저장 안 한 변경으로 보인다
+  pendingSave = new Promise<void>(resolve => { finishMetrics = resolve; });
+  ui.change("CPU %", "97");
+  const racing = save(names[1]!);
+  ui.change("CPU %", "96");
+  sources[0] = { ...sources[0]!, metrics: { ...sources[0]!.metrics!, cpuPercent: 97 } };
+  ui.render();
+  ui.render();
+  assert.equal(ui.field("CPU %").value, 96);
+  finishMetrics();
+  await racing;
+  assert.equal(ui.field("CPU %").value, 96);
+  variants("outline", "default", "outline");
+
+  // 리뷰 2차: 97 로 저장을 보낸 사이 다른 칸만 바뀐 목록 갱신이 먼저 오고 저장이 실패해도 97 이 남고 저장 안 한 변경으로 보인다
+  pendingSave = Promise.resolve();
+  ui.change("CPU %", "96");
+  await save(names[1]!);
+  pendingSave = new Promise<void>(resolve => { finishMetrics = resolve; });
+  ui.change("CPU %", "97");
+  const failing = save(names[1]!);
+  sources[0] = { ...sources[0]!, metrics: { ...sources[0]!.metrics!, cpuPercent: 96, diskPercent: 80 } };
+  ui.render();
+  ui.render();
+  assert.equal(ui.field("CPU %").value, 97);
+  assert.equal(ui.field("디스크 %").value, 80);
+  fail = true;
+  finishMetrics();
+  await assert.rejects(failing, /fixture rejected/);
+  fail = false;
+  ui.render();
+  assert.equal(ui.field("CPU %").value, 97);
+  variants("outline", "default", "outline");
+
+  // 리뷰 3차: 저장 중 목록이 연달아 바뀌어도 손대지 않은 칸(디스크)은 늘 최신 서버 값 - 옛 값으로 굳어 다시 저장할 때 덮어쓰지 않는다
+  pendingSave = new Promise<void>(resolve => { finishMetrics = resolve; });
+  const twice = save(names[1]!);
+  for (const diskPercent of [70, 60]) {
+    // 실패할 요청이라 서버 CPU 는 그대로(96), 디스크만 다른 곳에서 바뀐다
+    sources[0] = { ...sources[0]!, metrics: { ...sources[0]!.metrics!, cpuPercent: 96, diskPercent } };
+    ui.render();
+    ui.render();
+    assert.equal(ui.field("디스크 %").value, diskPercent);
+  }
+  fail = true;
+  finishMetrics();
+  await assert.rejects(twice, /fixture rejected/);
+  fail = false;
+  ui.render();
+  assert.equal(ui.field("디스크 %").value, 60);
+  assert.equal(ui.field("CPU %").value, 97);
+  variants("outline", "default", "outline");
+
+  // 리뷰 4차 (a): 저장값으로 되돌린 칸은 고친 칸이 아니다 - 뒤에 서버가 바꾼 값이 그대로 보이고 저장 안 한 변경도 아니다
+  pendingSave = Promise.resolve();
+  await save(names[1]!);
+  sources[0] = { ...sources[0]!, metrics: { ...sources[0]!.metrics!, cpuPercent: 97 } };
+  ui.render();
+  ui.render();
+  variants("outline", "outline", "outline");
+  ui.change("CPU %", "95");
+  ui.change("CPU %", "97");
+  variants("outline", "outline", "outline");
+  sources[0] = { ...sources[0]!, metrics: { ...sources[0]!.metrics!, cpuPercent: 93 } };
+  ui.render();
+  ui.render();
+  assert.equal(ui.field("CPU %").value, 93);
+  variants("outline", "outline", "outline");
+
+  // 리뷰 4차 (b): 늦게 온 저장 성공 응답(옛 디스크 값)이 그 사이 다시 읽은 목록 값(75)을 되돌리지 않는다
+  pendingSave = new Promise<void>(resolve => { finishMetrics = resolve; });
+  ui.change("메모리 %", "91");
+  const late = save(names[1]!);
+  sources[0] = { ...sources[0]!, metrics: { ...sources[0]!.metrics!, diskPercent: 75 } };
+  ui.render();
+  ui.render();
+  finishMetrics();
+  await late;
+  ui.render();
+  assert.equal(ui.field("디스크 %").value, 75);
+  assert.equal(ui.field("메모리 %").value, 91);
+  variants("outline", "outline", "outline");
+
+  // 리뷰 5차: 같은 칸(메모리)을 91 로 저장하는 사이 목록이 94 를 가져오면, 저장이 끝난 뒤 늦은 응답(91)이 94 를 되돌리지 않는다
+  pendingSave = new Promise<void>(resolve => { finishMetrics = resolve; });
+  ui.change("메모리 %", "92");
+  const sameField = save(names[1]!);
+  sources[0] = { ...sources[0]!, metrics: { ...sources[0]!.metrics!, memoryPercent: 94 } };
+  ui.render();
+  ui.render();
+  finishMetrics();
+  await sameField;
+  ui.render();
+  assert.equal(ui.field("메모리 %").value, 94);
+  variants("outline", "outline", "outline");
+
+  // 리뷰 6차: 94 에서 96 을 저장하는 사이 94 로 되돌리고 저장이 성공해도, 되돌린 94 는 남고(아직 옛 목록) 다시 읽은 96 이 와도 저장 안 한 변경으로 남는다
+  pendingSave = new Promise<void>(resolve => { finishMetrics = resolve; });
+  listCatchesUp = false;
+  ui.change("메모리 %", "96");
+  const reverted = save(names[1]!);
+  ui.change("메모리 %", "94");
+  finishMetrics();
+  await reverted;
+  ui.render();
+  ui.render();
+  assert.equal(ui.field("메모리 %").value, 94);
+  variants("outline", "default", "outline");
+  listCatchesUp = true;
+  sources[0] = { ...sources[0]!, metrics: { ...sources[0]!.metrics!, memoryPercent: 96 } };
+  ui.render();
+  ui.render();
+  assert.equal(ui.field("메모리 %").value, 94);
+  variants("outline", "default", "outline");
+});
+
+test("ORB-453 and ORB-458 source headers show the log target, routing and observed values outside settings", () => {
+  const source = { ...listedSource, assignment: { id: "builder" }, metricState: {
+    last: { cpu: 100, memory: 70, disk: 91, at: listedSource.lastReadAt },
+    aboveSince: { cpu: "2026-11-26T00:58:00Z" },
+  } };
+  const open = (row: unknown, role?: string) =>
+    mount(["pages/observe.tsx", "components/observe-metrics.tsx"], "ObservePage", {}, { overrides: observeMocks([row], role) });
+  const ui = open(source);
+  const fold = ui.nodes.findIndex(n => n.type === "summary" && textOf(n) === "설정과 시험");
+  assert.ok(fold > 0);
+  const header = ui.nodes.slice(0, fold);
+  const spans = header.filter(n => n.type === "span").map(textOf);
+  assert.ok(spans.some(s => /읽는 대상 ssh shop · journalctl shop-api/.test(s)));
+  assert.ok(spans.includes("자동"));
+  assert.ok(header.some(n => n.type === "AgentChip" && n.props.id === "builder"));
+  assert.ok(header.some(n => n.type === "When" && n.props.iso === source.lastReadAt));
+  const probe = header.find(n => n.type === "span" && textOf(n).startsWith("연결 확인 "));
+  assert.equal((probe?.children[1] as Node | undefined)?.props.iso, source.lastProbeAt);
+  assert.ok(header.filter(n => n.type === "li").map(textOf).some(s => s.includes("CPU 100% (90% 초과 6분 · 기준 5분)")));
+  assert.ok(spans.includes("(90% 이하)"));
+  assert.ok(spans.includes("(90% 초과 · 지속 시간 확인 못 함)"));
+  const settings = () => ui.nodes.find(n => n.type === "details" && n.props.id === "source-settings-s1");
+  assert.equal(settings()?.props.open, false);
+  ui.click("바꾸기");
+  assert.equal(settings()?.props.open, true);
+  assert.equal(ui.nodes.find(n => n.type === "details" && n.children.some(c => (c as Node)?.type === "summary" &&
+    textOf(c) === "설정과 시험"))?.props.open, true);
+  assert.equal(ui.focused.at(-1), ui.field("서비스 이름").id);
+  for (const [log, expected] of [
+    [{ kind: "docker-logs", container: "shop" }, "docker logs shop"],
+    [{ kind: "tail", path: "/var/log/shop/server.log" }, "tail /var/log/shop/server.log"],
+  ] as const) {
+    const view = open({ ...listedSource, connection: { ...listedSource.connection, log }, assignment: { id: null } }, "viewer");
+    assert.ok(view.nodes.some(n => n.type === "span" && textOf(n).includes(expected)));
+    assert.ok(view.nodes.some(n => n.type === "p" && textOf(n) === "아직 읽은 수치가 없어요"));
+    assert.ok(!view.nodes.some(n => n.type === "Button" && textOf(n) === "바꾸기"));
+    assert.ok(!view.nodes.some(n => n.type === "AgentChip"));
+  }
+});
+
 const execSource = { id: "source", projectId: "test", name: "monitor", hostKey: { fingerprint: "SHA256:" + "E".repeat(43) },
   pendingHost: null, connection: { kind: "ssh", target: { host: "example.internal", user: "deploy", auth: { kind: "agent" } } } };
 function mountExec(onPost: (path: string, body: any) => unknown, deferRoute = false) {

@@ -1,4 +1,5 @@
 import { useId, useState } from "react";
+import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ActionButton, EmptyState, ErrorState, Field, Notice, PageHeader, PageSkeleton, Section, StatusStrip, Tone } from "@/components/common";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
@@ -34,6 +35,32 @@ export const CLOUD_NAMES: Record<string, string> = {
   aws: "AWS", azure: "Azure", gcp: "GCP", ncp: "NCP", nhn: "NHN",
 };
 export const CLOUD_CLI: Record<string, string> = { aws: "aws", azure: "az", gcp: "gcloud" };
+
+const connectionKinds = [
+  ["ssh", "SSH 서버", "서버에서 서비스나 파일의 로그를 읽어요."],
+  ["cloudwatch", "AWS CloudWatch", "AWS 로그 그룹의 로그를 읽어요."],
+  ["cli-template", "클라우드 CLI", "이 PC의 클라우드 CLI로 로그를 읽어요."],
+] as const;
+
+export function ObserveConnectionKind({ current, disabled = false, compact = false }: {
+  current: typeof connectionKinds[number][0]; disabled?: boolean; compact?: boolean;
+}) {
+  return <nav aria-label="모니터링 연결 방식">
+    <ul className="grid gap-3 sm:grid-cols-3">
+      {connectionKinds.map(([kind, name, help]) => {
+        const href = kind === "ssh" ? "#/observe/new?step=1" : `#/observe/new?kind=${kind}`;
+        const fit = "h-auto min-h-8 w-full whitespace-normal py-1 text-center";
+        return <li key={kind} className="min-w-0 space-y-1">
+          {kind === current ? <Button asChild className={fit}>
+            <span aria-current="page"><Check aria-hidden="true" />{name}</span>
+          </Button> : disabled ? <Button disabled className={fit} variant="outline">{name}</Button>
+            : <Button asChild className={fit} variant="outline"><a href={href}>{name}</a></Button>}
+          {!compact && <p className="text-xs text-muted-foreground">{help}</p>}
+        </li>;
+      })}
+    </ul>
+  </nav>;
+}
 
 // 서버(cli-guide.ts)가 계산해 내려 준 값만 보인다. 설치 링크·로그인 명령을 화면에서 만들지 않는다.
 export type CliStatus = {
@@ -296,6 +323,7 @@ export function ObserveTemplatePage({ sourceId, draftId }: { sourceId: string; d
   const stage = templateStage(templates);
   return <div className="space-y-6">
     <PageHeader title={`${source.name} · ${CLOUD_NAMES[source.connection.cloud ?? ""] ?? "클라우드"} 읽기 명령 템플릿`} description="대화 → 제안 → 카드 적용 → 시험 읽기 → 켜기" actions={<a href="#/observe" className="text-sm text-primary hover:underline">모니터링 소스 목록</a>} />
+    {isOwner && <ObserveConnectionKind current="cli-template" compact />}
     {/* 지금 단계와 다음 할 일(ORB-367 O1-4) - 버튼은 아래 각 단계 자리에 그대로 둔다(건너뛰기 버튼 없음) */}
     <StatusStrip tone={stage.tone} label={stage.label}>{stage.text}</StatusStrip>
     {skipped}

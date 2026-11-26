@@ -7,7 +7,7 @@ import { audit } from "../core/audit.ts";
 import { OrbitError } from "../core/errors.ts";
 import { type ArgvResult, resolveExecutable, runArgv } from "../runner/proc.ts";
 import { SECRET_ASSIGNMENT_KEY as KEY, childEnv, outputMasker } from "../runner/secrets.ts";
-import { bad, integer, remote, sourceLabel, word } from "./commands.ts";
+import { bad, integer, readWords, remote, sourceLabel, word } from "./commands.ts";
 import { askpass, privateDirectory, protectKey, removePrivate } from "./credentials.ts";
 import { getSource, owner, saveSource, sshHostIdentity } from "./store.ts";
 import type { CredentialSnapshot } from "./secrets.ts";
@@ -91,7 +91,10 @@ function checked(r: ArgvResult, cli: string, remoteRead = false, customPath?: st
   if (!r.started && isGuidedCli(cli)) throw new CliProblemError("cli-missing", CLI_TEXT.missing(cli)); // GUARD:cli-missing
   if (!r.started && customPath) throw new OrbitError("HOLD", SSH_PATH_MISSING, { next: "settings" });
   if (!r.started) throw new OrbitError("HOLD", `못 읽음 - ${cli} CLI 필요`);
-  if (/bad permissions|UNPROTECTED PRIVATE KEY FILE/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - 키 파일을 이 PC 의 다른 계정도 읽을 수 있어서 Windows ssh 가 거절했어요. 키 파일 권한을 내 계정만 읽게 바꾸거나, Git 의 ssh 를 고르세요.", { next: "settings", reason: "key-unreadable" });
+  if (cli === "ssh" && r.exitCode === 255 && !r.timedOut && !r.truncated && !r.note &&
+      /^(?:[@ \t]*WARNING: UNPROTECTED PRIVATE KEY FILE!?(?:[ \t]+@+)?|(?:Load key(?: "[^\r\n]*")?: )?bad permissions)\r?$/im.test(r.stderr)) {
+    throw new OrbitError("HOLD", "못 읽음 - 다른 계정도 키 파일을 읽을 수 있어서 SSH가 거절했어요. 이 PC의 내 계정만 키 파일을 읽을 수 있게 권한을 바꿔 주세요.", { next: "settings", reason: "key-permissions" });
+  }
   if (/sudo:.*(?:password is required|a password is required|no tty|terminal is required)/i.test(r.stderr)) throw new OrbitError("HOLD", "못 읽음 - sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)", { next: "settings" });
   const failure = sshFailure(r, cli);
   if (failure) {
@@ -179,7 +182,52 @@ const HOST_UNCONFIRMED = "못 읽음 - 서버 지문을 먼저 확인하세요";
 const HOST_UNCONFIRMED_OLD = "못 읽음 — 서버 지문을 먼저 확인하세요";
 /** 원격 명령을 띄운 직후의 사실(ORB-250) - 행동 결과가 "실행 안 함·실패·모름" 을 나누는 데만 쓴다. 서버 말은 가린 첫 줄만. */
 export type SshLaunch = { started: boolean; exitCode: number | "unknown"; timedOut: boolean; truncated: boolean; note: boolean; line: string };
-export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void, onLaunch?: (l: SshLaunch) => void, onPrefix?: (since: string) => void, probe?: { loginOnly?: boolean; timeoutSec: () => number }): Promise<string> {
+type SshReadOptions = { loginOnly?: boolean; timeoutSec?: () => number; logTarget?: "check-service" | "read" };
+
+export class SshLogTargetFailure extends OrbitError {
+  constructor(message: string, reason: string, next: "settings" | "retry" = "settings") {
+    super("HOLD", `못 읽음 - ${message}`, { next, reason });
+  }
+}
+
+/** journalctl -u 가 읽는 것과 같은 unit 이름 - 종류 접미가 없으면 .service(journalctl 의 이름 맞추기와 같다).
+ * systemctl status 는 1 · 0x1 같은 이름을 PID 로 읽으니(#453 리뷰) 늘 접미가 붙은 이름으로 묻는다. */
+const UNIT_SUFFIX = /\.(?:service|socket|target|timer|mount|automount|swap|path|slice|scope|device)$/;
+export function journalUnit(service: string): string {
+  return UNIT_SUFFIX.test(service) ? service : `${service}.service`;
+}
+
+export async function checkSshLogTarget(app: App, s: Source, service: string, credentials: CredentialSnapshot, beforeLaunch: () => void, timeoutSec?: () => number): Promise<void> {
+  // 길이 · 모양 검사는 저장 때와 같은 원래 이름으로 하고 접미는 그 뒤에 붙인다(193~200자 이름도 막히지 않게)
+  const checkedWords = readWords({ kind: "systemctl-status", service });
+  const words = [...checkedWords.slice(0, -1), journalUnit(checkedWords.at(-1)!)];
+  await sshRead(app, s, words, credentials, [0, 3], beforeLaunch, undefined, undefined, undefined, { timeoutSec, logTarget: "check-service" });
+}
+
+function checkServiceResult(r: ArgvResult, acceptedExit: number[], customPath?: string): void {
+  try {
+    checked(acceptedExit.includes(Number(r.exitCode)) ? { ...r, exitCode: 0 } : r, "ssh", true, customPath);
+  } catch (error) {
+    if ((error instanceof SshClientFailure && error.classified) || (error instanceof OrbitError && error.detail.reason === "key-permissions")) throw error;
+    if (r.started && serverAnswer(r).serverExit === 4 && /^Unit [^\r\n]+ could not be found\.?\r?$/m.test(r.stderr)) {
+      throw new SshLogTargetFailure("서비스를 찾지 못했어요. 연결 설정에서 서비스 이름을 고쳐 주세요.", "service-not-found");
+    }
+    throw new SshLogTargetFailure("서비스가 있는지 확인하지 못했어요. 서버에서 서비스 확인 명령을 실행할 수 있는지 확인해 주세요.",
+      "log-target-unverified", r.timedOut || r.note ? "retry" : "settings");
+  }
+}
+
+function checkMissingLog(r: ArgvResult, kind: "journalctl" | "docker-logs" | "tail"): void {
+  if (!r.started || serverAnswer(r).serverExit !== 1) return;
+  if (kind === "docker-logs" && /^(?:Error response from daemon: )?No such container: [^\r\n]+/im.test(r.stderr)) {
+    throw new SshLogTargetFailure("컨테이너를 찾지 못했어요. 연결 설정에서 컨테이너 이름을 고쳐 주세요.", "container-not-found");
+  }
+  if (kind === "tail" && /^tail: cannot open [^\r\n]+ for reading: No such file or directory\r?$/m.test(r.stderr)) {
+    throw new SshLogTargetFailure("로그 파일을 찾지 못했어요. 연결 설정에서 파일 경로를 고쳐 주세요.", "log-file-not-found");
+  }
+}
+
+export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void, onLaunch?: (l: SshLaunch) => void, onPrefix?: (since: string) => void, options?: SshReadOptions): Promise<string> {
   if (s.connection.kind !== "ssh") return bad();
   if (!s.hostKey) throw new OrbitError("HOLD", HOST_UNCONFIRMED, { next: "host" });
   const t = s.connection.target;
@@ -196,7 +244,7 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
     let target: string;
     if ("alias" in t) {
       args.push("-o", "BatchMode=yes");
-      if (probe) args.push("-o", "KnownHostsCommand=none", "-o", "VerifyHostKeyDNS=no", "-o", "CheckHostIP=no");
+      if (options?.timeoutSec) args.push("-o", "KnownHostsCommand=none", "-o", "VerifyHostKeyDNS=no", "-o", "CheckHostIP=no");
       target = word(t.alias);
     }
     else {
@@ -215,7 +263,7 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
       }
       if (passValue !== null) {
         beforeLaunch?.();
-        const version = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-V"], childEnv(app.env), app.home, probe?.timeoutSec()), "ssh", false, s.connection.sshPath);
+        const version = checked(await invoke(app, s.connection.sshPath ?? "ssh", ["-V"], childEnv(app.env), app.home, options?.timeoutSec?.()), "ssh", false, s.connection.sshPath);
         const m = /OpenSSH(?:_for_Windows)?[_ ](\d+)\.(\d+)/.exec(version.stdout + version.stderr);
         if (!m || Number(m[1]) < 8 || (Number(m[1]) === 8 && Number(m[2]) < 4)) throw new OrbitError("HOLD", "못 읽음 - SSH_ASKPASS_REQUIRE 지원 OpenSSH 8.4 이상이 필요해요");
         pass = await askpass(app, dir, passValue);
@@ -223,9 +271,15 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
         args.push("-o", "BatchMode=no");
       } else args.push("-o", "BatchMode=yes", "-o", "PasswordAuthentication=no", "-o", "KbdInteractiveAuthentication=no");
     }
-    args.push("--", target, remote(s.connection.sudo && !probe?.loginOnly ? ["sudo", "-n", ...words] : words));
+    // 서비스 확인은 sudo 없이 - journalctl 만 NOPASSWD 로 허락한 서버에서 정기 읽기가 멈추지 않게(#453 리뷰). 일반 계정도 unit 상태는 볼 수 있다.
+    args.push("--", target, remote(s.connection.sudo && !options?.loginOnly && options?.logTarget !== "check-service" ? ["sudo", "-n", ...words] : words));
     beforeLaunch?.();
-    const r = await invoke(app, s.connection.sshPath ?? "ssh", args, env, dir, probe?.timeoutSec());
+    const r = await invoke(app, s.connection.sshPath ?? "ssh", args, env, dir, options?.timeoutSec?.());
+    if (options?.logTarget === "check-service") {
+      checkServiceResult(r, acceptedExit, s.connection.sshPath);
+      return "";
+    }
+    if (options?.logTarget === "read") checkMissingLog(r, s.connection.log.kind);
     if (onLaunch) {
       // 실행 사실은 가림이 실패해도 그대로 알린다(가림 예외가 "실행 안 함"으로 새지 않게). 가림은 전체 글에 한 뒤 첫 줄만 -
       // 첫 줄만 잘라 가리면 여러 줄 비밀 블록의 끝 표지를 잃는다. 가리지 못하면 서버 말을 싣지 않는다.

@@ -3,7 +3,7 @@ import { ConnectWizard } from "@/components/connect-wizard";
 import { ErrorState, NeedBox, Notice, PageHeader, PageSkeleton } from "@/components/common";
 import { ObserveAgentHelp } from "@/components/observe-agent-help";
 import { ServerChoice, ServerInput } from "@/components/server-fields";
-import { CLOUD_NAMES, ReadOnlyCloudHelp, type CliGuides } from "./observe-template";
+import { CLOUD_NAMES, ObserveConnectionKind, ReadOnlyCloudHelp, type CliGuides } from "./observe-template";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
@@ -85,6 +85,7 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
   if (!q.data) return <PageSkeleton />;
   return <div className="space-y-7">
     <PageHeader title={kind === "cloudwatch" ? "AWS CloudWatch 붙이기" : "클라우드 CLI 붙이기"} crumbs={[{ label: "모니터링", href: "#/observe" }]} />
+    <ObserveConnectionKind current={kind} disabled={busy || !!id} />
     <ConnectWizard steps={["읽을 곳", "로그인"]} step={step} title={step === 1 ? "무엇을 읽을까요?" : "어떻게 로그인할까요?"}
       back={{ label: step === 1 ? "이전" : "읽을 곳으로", disabled: busy || !!id, onClick: () => step === 1 ? go("#/observe/new?step=1") : nextStep(1) }}
       next={{ label: step === 1 ? "다음" : "소스 저장", onClick: next, reason: busy ? "설정을 저장하고 있어요."

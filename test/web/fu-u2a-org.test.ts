@@ -106,11 +106,12 @@ test("ORB-374 대화에서 대신 묻기와 대신 만든 초안의 다음 행�
 test("RVB ORB-387 운영 에이전트의 성공한 정기 읽기만 접고 지금 읽기·옛 기록·실패·보류·시험은 바로 표시한다", () => {
   const obs = { ...run, outcome: null, summary: "로그 읽기", brain: null, refs: { observe: true, operation: "read", trigger: "auto" } };
   const reads = [
-    { ...obs, id: "run-read-a", status: "succeeded" }, { ...obs, id: "run-read-b", status: "succeeded" },
+    { ...obs, id: "run-read-a", status: "succeeded" }, { ...obs, id: "run-read-b", kind: "routine", status: "succeeded" },
     { ...obs, id: "run-human", status: "succeeded", refs: { ...obs.refs, trigger: "human" } },
     { ...obs, id: "run-legacy", status: "succeeded", refs: { observe: true, operation: "read" } },
     { ...obs, id: "run-failed", status: "failed" }, { ...obs, id: "run-held", status: "held" },
     { ...obs, id: "run-probe", status: "succeeded", refs: { observe: true, operation: "probe" } },
+    { ...obs, id: "run-other-routine", kind: "routine", status: "succeeded", refs: { routineId: "routine-1" } },
     { ...obs, id: "run-other-kind", kind: "review", status: "succeeded" },
   ];
   const hasRun = (v: unknown, id: string) => nodes(v).some((n) => n.type === "ListRow" && nodes(n.props.title).some((title) => title.props.href === `#/runs?run=${id}`));
@@ -120,7 +121,7 @@ test("RVB ORB-387 운영 에이전트의 성공한 정기 읽기만 접고 지�
   assert.ok(folded && !folded.props.open);
   assert.match(text(folded), /정기 읽기 2번 성공/);
   for (const id of ["run-read-a", "run-read-b"]) assert.equal(hasRun(folded, id), true);
-  for (const id of ["run-human", "run-legacy", "run-failed", "run-held", "run-probe", "run-other-kind"]) {
+  for (const id of ["run-human", "run-legacy", "run-failed", "run-held", "run-probe", "run-other-routine", "run-other-kind"]) {
     assert.equal(hasRun(view, id), true);
     assert.equal(hasRun(folded, id), false);
   }

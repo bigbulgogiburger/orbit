@@ -33,7 +33,7 @@ import type { Goal, Run, WorkDetail, WorkItem } from "@/lib/types";
 import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-title";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
-import { errorView, heldToast, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
+import { errorView, heldToast, josa, nextSteps, plainText, ro, splitCode } from "@/lib/plain";
 import { CHECK_WHEN_CLASS, SANDBOX_TEXT, candidateText, checkWhen, delegateStage, runBadge, storedReasonText, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
@@ -365,6 +365,8 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
   const project = dir.projectOf(w.projectId);
   const agent = dir.agentOf(pickedAgent || w.assigneeAgentId || dir.leadOf(w.projectId)?.id || null);
   const agents = dir.agents.filter((a) => a.status !== "retired" && (a.projectId === w.projectId || a.projectId === null));
+  const newAssignee = agents.find((a) => a.id === agent?.id && a.id !== w.assigneeAgentId);
+  const assigneeName = dir.agentOf(w.assigneeAgentId)?.name;
   const repos = project?.repos.length ?? 0;
   // 맡기기는 그 프로젝트의 결정 권한(서버 delegate mustApprove 와 같은 판정) - 없으면 누르기 전에 이유(ORB-299 Z-35·H-19)
   const permit = usePermit();
@@ -438,6 +440,14 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
             <span className="text-xs text-muted-foreground">· 모델 {agent.brain}</span>
           </div>
         )}
+        {newAssignee && <div className="space-y-1.5">
+          <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{w.assigneeAgentId === null
+            ? "이슈에 저장된 담당이 없어요."
+            : assigneeName ? `지금 담당은 ${assigneeName}${josa(assigneeName, "이에요", "예요")}.` : "지금 담당을 확인하지 못했어요."}</p>
+          <ActionButton variant="outline" size="sm" busyLabel="담당 저장 중…" disabled={decideWhy !== null} disabledReason={decideWhy}
+            onAct={() => api<WorkItem>("PATCH", `/api/work/${enc(w.id)}`, { version: w.version, assigneeAgentId: newAssignee.id })}
+            ok="담당을 바꿨어요" after={onDone}>담당만 바꾸기</ActionButton>
+        </div>}
         <Notice tone="warn" icon={<ShieldAlert className="size-4" aria-hidden="true" />}>
           {SANDBOX_TEXT}
         </Notice>
@@ -495,6 +505,7 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true
         <CodeHint code={brainCode === "failed" ? null : brainCode} />
         <When iso={r.startedAt} className="text-xs" />
       </div>
+      {summary && checkWhen(r) && <p className="text-xs font-medium">Orbit 검사·리뷰</p>}
       {/* 요약(무슨 일이 있었는지)과 오류(왜)가 둘 다 있으면 둘 다 - 오류만 보이면 '후보 브랜치는 남아 있어요' 같은 요약이 가려졌다(ORB-315 재확인 T073) */}
       {besideHead !== null && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(besideHead)}</p>}
       {(r.error || summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(r.error ? storedReasonText(r.error) : summary)}</p>}

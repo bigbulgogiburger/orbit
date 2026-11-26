@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync } from "node:fs";
 import type { SshProbeStep as ServerStep } from "../../src/observe/probe.ts";
-import { jenkinsStepRows, sshStepRows } from "../../ui/src/lib/connect-steps.ts";
+import { jenkinsStepRows, sshFailureCopy, sshStepRows } from "../../ui/src/lib/connect-steps.ts";
 
 test("RF2 SSH wizard keeps a server-compatible response type in UI", () => {
   type UiStep = Parameters<typeof sshStepRows>[0][number];
@@ -29,4 +29,41 @@ test("wizard rows keep unknown visibly incomplete and use fixed words", () => {
   assert.equal(row?.state, "fail");
   assert.match(row?.text ?? "", /확인하지 못했어요/);
   assert.ok(!JSON.stringify(row).includes("unverified"));
+});
+
+test("ORB-453 wizard gives the missing service a dedicated edit action and explains an unverified target", () => {
+  const [missing, unknown] = sshStepRows([
+    { step: "read", state: "blocked", ms: 12, reason: "service-not-found", problemNext: "settings" },
+    { step: "read", state: "unknown", ms: 12, reason: "log-target-unverified", problemNext: "retry" },
+  ]);
+  assert.deepEqual([missing?.text, missing?.action], ["서비스를 찾지 못했어요.", "서비스 이름 고치기"]);
+  assert.match(unknown?.text ?? "", /서비스가 있는지 확인하지 못했어요/);
+});
+
+// 권한 목록을 icacls 한 번으로 바꾸는 PowerShell 명령(#466 리뷰): 상속 끊기 · 나만 읽기 · 나 아닌 계정의 직접 권한 지우기를 한 번에
+const winFix = (path: string, account: string) => `$p = "${path}"; $me = [System.Security.Principal.NTAccount]"${account}"; $sid = $me.Translate([System.Security.Principal.SecurityIdentifier]); `
+  + `$others = @((Get-Acl -LiteralPath $p).GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]) | `
+  + `Where-Object { $_.IdentityReference -ne $sid } | ForEach-Object { "*$($_.IdentityReference.Value)" } | Select-Object -Unique); `
+  + `icacls $p /inheritance:r /grant:r "$($me.Value):R" $(if ($others.Count) { @("/remove:g") + $others })`;
+
+test("ORB-466 key permission commands use the local account and file path", () => {
+  const path = "C:\\A B\\fixture.pem";
+  const context = { platform: "win32", path };
+  assert.equal(sshFailureCopy("key-permissions", undefined, { ...context, username: "LOCAL\\owner" })?.command,
+    winFix("C:\\A B\\fixture.pem", "LOCAL\\owner"));
+  assert.equal(sshFailureCopy("key-permissions", undefined, context)?.command,
+    winFix("C:\\A B\\fixture.pem", "$([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)"));
+  // 리뷰: 입력 칸 예시인 ~/ 경로도 Windows 에서 명령이 나온다(PowerShell 의 $HOME)
+  assert.equal(sshFailureCopy("key-permissions", undefined, { ...context, path: "~/.ssh/shop-ops.pem" })?.command,
+    winFix("$HOME\\.ssh\\shop-ops.pem", "$([System.Security.Principal.WindowsIdentity]::GetCurrent().Name)"));
+  // ~// 는 서버가 드라이브 뿌리로 읽어 다른 파일이 된다 - 명령을 지어내지 않는다
+  assert.equal(sshFailureCopy("key-permissions", undefined, { ...context, path: "~//keys/observe.pem" })?.command, undefined);
+  assert.equal(sshFailureCopy("key-permissions", undefined, { platform: "linux", path: "~//keys/observe.pem" })?.command, undefined);
+  assert.match(sshFailureCopy("key-permissions", undefined, context)?.next ?? "", /PowerShell/);
+  const [auth] = sshStepRows([{ step: "auth", state: "blocked", ms: 1, reason: "key-permissions", problemNext: "settings" }], undefined, context);
+  assert.equal(auth?.command, sshFailureCopy("key-permissions", undefined, context)?.command);
+  assert.equal(sshFailureCopy("key-permissions", undefined, { platform: "linux", path: "/home/owner/my key" })?.command, 'chmod 600 "/home/owner/my key"');
+  assert.equal(sshFailureCopy("key-permissions", undefined, { platform: "darwin", path: "~/.ssh/key" })?.command, 'chmod 600 "$HOME/.ssh/key"');
+  assert.equal(sshFailureCopy("key-permissions", undefined, { ...context, path: 'C:\\bad"&echo.sh' })?.command, undefined);
+  for (const other of ["auth-rejected", "key-unreadable", "key-format"]) assert.equal(sshFailureCopy(other, undefined, context)?.command, undefined);
 });

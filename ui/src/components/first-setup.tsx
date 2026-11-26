@@ -17,7 +17,7 @@ import { BRAIN_LINK, NEED_BRAIN, PROBE_NOT_YET, PROBE_STATE, pickableBrains, rea
 import type { ToneName } from "@/lib/labels";
 import { BUDGET_DEFAULT_LIMIT, BUDGET_LIMIT_HINT, CLI_NAME, DETECT_LABEL, LIST_UNREAD, NAME_TAKEN, authPrint, brainNames, brainStep, budgetBody, budgetLimitInvalid, budgetStep, budgetSummary, canMakeAgent, probeUnchecked, setupDoneTitle, setupConnectBody, detectView, firstProjectId, probeFor, readDetected, statusFor, repoStep, type SeenProbe, type StepState } from "@/lib/setup";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
-import type { Brain, DetectedBrain } from "@/lib/types";
+import type { Brain, DetectedBrain, Project } from "@/lib/types";
 import { josa } from "@/lib/plain";
 import { SANDBOX_TEXT } from "@/lib/run-text";
 import { agentAction } from "@/lib/empty";
@@ -76,6 +76,14 @@ function modelReadText(brains: BrainRead): string | null {
   return brains.data === undefined ? "모델 목록을 읽는 중이에요." : null;
 }
 
+const isOperatingProject = (p: Project) => !p.archived && p.mode === "sm";
+
+function pendingDevelopmentProject(dir: ReturnType<typeof useDir>) {
+  const project = dir.projects.find((p) => !p.archived && p.mode !== "sm" && p.repos.length > 0);
+  if (!project || !dir.ready || !dir.countReady.agents) return null;
+  return dir.agents.some((a) => a.projectId === project.id && a.status !== "retired") ? null : project;
+}
+
 export function HomeAgentEmpty({ brains, why }: { brains: BrainRead; why: string | null }) {
   const { action, hint } = agentAction(brains.error === null ? brains.data : undefined);
   return <EmptyState compact title="아직 에이전트가 없어요"
@@ -91,7 +99,8 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
   const [probes, setProbes] = useState<Record<string, SeenProbe>>({});
   const [limit, setLimit] = useState(BUDGET_DEFAULT_LIMIT);
   const [deferred, setDeferred] = useState(false);
-  const [path, setPath] = useState<"si" | "sm">(dir.projects.some((p) => !p.archived && p.mode === "sm") ? "sm" : "si");
+  const operatingProject = dir.projects.find(isOperatingProject);
+  const [path, setPath] = useState<"si" | "sm">(operatingProject ? "sm" : "si");
   const limitWhy = limit.trim() === "" ? BUDGET_EMPTY_WHY : null;
   const detect = useDetect(owner);
   // 「이걸로 연결」이 모델을 만들고 연결 확인까지 하는 동안 - 그 사이 목록은 이미 새 모델을 보이므로, 사람에게 '연결 확인을 눌러 주세요'라고 하지 않는다(예행 측정 J1)
@@ -99,12 +108,14 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
 
   const brain = brainStep(brains.data, brains.error !== null, probes);
   const budgetState = budgetStep(budget.data, budget.error !== null, dir.projects.length);
-  const repoState = repoStep(dir.projects);
+  const developmentProjects = dir.projects.filter((p) => p.mode !== "sm");
+  const repoState = repoStep(developmentProjects);
   const unreadModels = modelReadText(brains);
   const canCreateAgent = unreadModels === null && canMakeAgent(brains.data);
   // 목록을 성공적으로 읽기 전(읽는 중·오류·모양 이상)에는 null - "이걸로 연결"을 끈다. 같은 이름 POST 는 기존 두뇌를 고치기 때문이다.
   const taken = brainNames(brains.data, brains.error !== null);
-  const projectId = firstProjectId(dir.projects);
+  const projectId = firstProjectId(developmentProjects);
+  const developmentProject = developmentProjects.find((p) => p.id === projectId);
   const body = budgetBody(limit, false);
   // 결과는 그때의 인증 지문과 같이 둔다 - 인증 설정이 바뀌면 옛 결과로 "됨"이 되지 않는다(probeFor).
   const probeOf = (name: string, auth: string) => post<unknown>(`/api/brains/${enc(name)}/probe`, {}).then((r) => {
@@ -151,6 +162,13 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
       {!owner && (
         <div className="mb-4">
           <Notice tone="warn">{OWNER_ONLY}</Notice>
+        </div>
+      )}
+      {path === "si" && operatingProject && dir.countReady.agents && (
+        <div className="mb-4">
+          <Notice tone="info" action={owner && <Button size="sm" variant="outline" onClick={() => setPath("sm")}>운영 세팅 이어서 하기</Button>}>
+            운영 길 ④ 담당 에이전트가 남았어요 - 프로젝트 <strong className="break-words">{operatingProject.name}</strong>
+          </Notice>
         </div>
       )}
       <ol className="space-y-3">
@@ -305,7 +323,7 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
         {path === "sm" ? <li><OperatingSetup brains={brains} /></li> : <>
         <Step n={3} icon={FolderGit2} title="첫 프로젝트 · 저장소" state={repoState}>
           {repoState === "done" ? (
-            <Hint>저장소를 붙였어요.</Hint>
+            <Hint>저장소를 붙였어요. 프로젝트 {developmentProject?.name}</Hint>
           ) : (
             <>
               {owner && (
@@ -320,9 +338,10 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
 
         {/* 이 카드는 에이전트가 0명일 때만 보이니 ④는 늘 할 일(ORB-247 A-33 - 넷 중 이것만 표지가 없었다) */}
         <Step n={4} icon={Bot} title="첫 에이전트" state="todo">
+          {developmentProject && <Hint>처음 고른 프로젝트 {developmentProject.name}</Hint>}
           {owner && (
             // 만든 뒤 홈에 머문다(stay, ORB-363 J1 Major) - 이 카드 자리에 "첫 세팅이 끝났어요"와 다음 할 일이 바로 보인다
-            <Button size="sm" disabled={!canCreateAgent} title={unreadModels ?? (!canCreateAgent ? NEED_BRAIN : undefined)} onClick={() => openCreate("agent", projectId === null ? { stay: "1" } : { projectId, stay: "1" })}>
+            <Button size="sm" disabled={!canCreateAgent} title={unreadModels ?? (!canCreateAgent ? NEED_BRAIN : undefined)} onClick={() => openCreate("agent", { projectId: projectId ?? "", stay: "1" })}>
               <Bot /> 에이전트 만들기
             </Button>
           )}
@@ -338,14 +357,20 @@ export function FirstSetup({ brains }: { brains: BrainRead }) {
 export function OperatingSetup({ brains, collapsed = false }: { brains: BrainRead; collapsed?: boolean }) {
   const dir = useDir();
   const owner = useStore(sessionStore)?.person.role === "owner";
-  const project = dir.projects.find((p) => !p.archived && p.mode === "sm");
+  const project = dir.projects.find(isOperatingProject);
   const sources = useApi<{ sources: { projectId: string; agentId: string }[]; skipped?: number }>(project ? `/api/observe/sources?projectId=${enc(project.id)}` : null);
   const lead = dir.agents.find((a) => a.projectId === project?.id && a.role === "lead" && a.status !== "retired");
   const ops = dir.agents.find((a) => a.projectId === project?.id && a.role === "ops" && a.reportsTo === lead?.id && a.status !== "retired");
-  if (ops && sources.data?.sources.some((s) => s.agentId === ops.id)) return null;
   const brainWhy = modelReadText(brains) ?? (canMakeAgent(brains.data) ? null : NEED_BRAIN);
   const canCreate = owner && brainWhy === null;
-  const card = (
+  const pending = pendingDevelopmentProject(dir);
+  const development = pending && (
+    <Notice tone="info" action={owner && <Button size="sm" variant="outline" disabled={!canCreate} onClick={() => openCreate("agent", { projectId: pending.id, stay: "1" })}>개발 에이전트 만들기</Button>}>
+      개발 길 ④ 첫 에이전트가 남았어요 - 프로젝트 <strong className="break-words">{pending.name}</strong>
+      {owner && brainWhy && <p>{brainWhy}</p>}
+    </Notice>
+  );
+  const card = ops && sources.data?.sources.some((s) => s.agentId === ops.id) ? null : (
     <section className="surface p-4 sm:p-5" aria-label="운영 시작 안내">
       <h2 className="mb-2 text-base font-semibold">운영 모니터링 시작하기</h2>
       {!!sources.data?.skipped && <Notice tone="warn">설정을 읽지 못한 소스 {sources.data.skipped}개는 목록에서 건너뛰었어요.</Notice>}
@@ -370,17 +395,18 @@ export function OperatingSetup({ brains, collapsed = false }: { brains: BrainRea
       </ol>
     </section>
   );
-  if (!collapsed) return card;
-  const remaining = sources.data && !sources.error && !sources.data.skipped && brains.data !== undefined && !brains.error
-    ? 1 + Number(!ops) + Number(!lead) + Number(!canMakeAgent(brains.data)) : null;
-  return <details className="home-setup">
+  const next = collapsed && project && dir.countReady.agents
+    ? !lead ? "④ 담당 에이전트" : !ops ? "⑤ 모니터링 에이전트" : sources.data && !sources.error && !sources.data.skipped ? "⑥ 모니터링 소스" : null
+    : null;
+  const operating = collapsed && card ? <details className="home-setup">
     <summary>
       <Stethoscope className="size-4 shrink-0" aria-hidden="true" />
-      <span>{remaining === null ? "운영 모니터링 세팅을 이어서 할 수 있어요." : <>운영 모니터링 세팅이 <strong className="tnum">{remaining}단계</strong> 남았어요.</>}{" 서버를 붙이면 에러를 이슈로 묶어 드려요."}</span>
+      <span className="break-words">{project && next ? <>운영 길 {next} 단계가 남았어요 - 프로젝트 <strong>{project.name}</strong></> : "운영 모니터링 세팅을 이어서 할 수 있어요."}</span>
       <span className="home-setup-link">이어서 하기</span>
     </summary>
     {card}
-  </details>;
+  </details> : card;
+  return development ? <div className="space-y-3">{development}{operating}</div> : operating;
 }
 
 /**
@@ -403,9 +429,10 @@ export function SetupDone({ brains }: { brains: BrainRead }) {
     models: brains.error !== null ? null : brains.data === undefined ? undefined : pickableBrains(brains.data).length,
     budget: budget.data === undefined && budget.error === null ? undefined : budgetState,
   });
+  const developmentPending = dir.projects.some(isOperatingProject) && pendingDevelopmentProject(dir);
   const workWhy = permit.whyCreate("work");
   return (
-    <Section variant="boxed" id="setup-done-title" title={title} description={`모델 ${brainNames} · 예산 ${budgetText} · 프로젝트 ${project?.name ?? "-"} · 에이전트 ${crew.map((a) => a.name).join(", ") || "-"}`}>
+    <Section variant="boxed" id="setup-done-title" title={developmentPending && left.length === 0 ? "첫 세팅에 남은 일이 있어요" : title} description={`모델 ${brainNames} · 예산 ${budgetText} · 프로젝트 ${project?.name ?? "-"} · 에이전트 ${crew.map((a) => a.name).join(", ") || "-"}`}>
       <div className="flex flex-wrap items-center gap-2">
         {left.includes("model") && (
           <Button asChild size="sm" variant="outline">

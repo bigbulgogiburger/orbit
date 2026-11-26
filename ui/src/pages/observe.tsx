@@ -13,7 +13,7 @@ import {
 } from "@/components/common";
 import { LogCommandHint } from "@/components/log-command-hint";
 import {
-  MetricSettings, MetricSummary, type MetricConfig,
+  MetricSettings, MetricSummary, UNSAVED_OBSERVE_CHANGES, useObserveSettings, type MetricConfig, type MetricState,
 } from "@/components/observe-metrics";
 import { observeSourceDeleteConfirm } from "@/lib/confirm";
 import { OBSERVE_DECISION_TEXT } from "@/lib/card-text";
@@ -66,6 +66,7 @@ export type Source = {
   /** 이 소스가 만든 열린 이슈(ORB-367) - null 은 모름, 옛 서버는 없음. */
   issues?: SourceIssues;
   metrics?: MetricConfig;
+  metricState?: MetricState;
   pendingHost: { fingerprint: string } | null;
   hostKey: { fingerprint: string } | null;
   secretPresent?: SecretPresence;
@@ -93,6 +94,19 @@ const HOST_HINT = "서버 관리자에게 받거나, 서버에서 " +
   "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub 로 확인하세요. " +
   "AWS 콘솔 → EC2 인스턴스 → 작업 → 모니터링 및 문제 해결 → 시스템 로그 가져오기의 ED25519 지문과 대조하세요.";
 
+function readTarget(log: Source["connection"]["log"]) {
+  return log?.service ?? log?.container ?? log?.path ?? "";
+}
+function connectionFields(c: Source["connection"]) {
+  return {
+    sshPath: c.sshPath ?? "", sudo: c.sudo === true, user: c.target?.user ?? "",
+    auth: c.target?.auth?.kind ?? "agent", keyPath: c.target?.auth?.path ?? "",
+    passphrase: c.target?.auth?.passphrase === true,
+    logKind: c.log?.kind ?? "journalctl", logTarget: readTarget(c.log), lines: String(c.log?.lines ?? 100),
+  };
+}
+const newAction = { name: "", target: "", kind: "systemctl-restart" };
+
 function SourceSettings({ source, reload, open, onToggle }: {
   source: Source;
   reload: () => void;
@@ -101,23 +115,25 @@ function SourceSettings({ source, reload, open, onToggle }: {
 }) {
   const uid = useId();
   const id = (key: string) => `${uid}-${key}`;
-  const [sshPath, setSshPath] = useState(source.connection.sshPath ?? "");
-  const [sudo, setSudo] = useState(source.connection.sudo === true);
   const original = source.connection.target;
-  const [user, setUser] = useState(original?.user ?? "");
-  const [auth, setAuth] = useState(original?.auth?.kind ?? "agent");
-  const [keyPath, setKeyPath] = useState(original?.auth?.path ?? "");
-  const [passphrase, setPassphrase] = useState(original?.auth?.passphrase === true);
-  const [logKind, setLogKind] = useState(source.connection.log?.kind ?? "journalctl");
   const log = source.connection.log;
-  const [logTarget, setLogTarget] = useState(log?.service ?? log?.container ?? log?.path ?? "");
-  const [lines, setLines] = useState(String(log?.lines ?? 100));
-  const [name, setName] = useState("");
-  const [target, setTarget] = useState("");
-  const [kind, setKind] = useState("systemctl-restart");
+  const keys = (f: ReturnType<typeof connectionFields>) => [
+    f.sshPath, f.sudo, f.user, f.auth, f.auth === "key-file" ? f.keyPath : null,
+    ["key-file", "key-content"].includes(f.auth) ? f.passphrase : null,
+    f.logKind, f.logTarget, f.logKind === "tail" ? f.lines : null,
+  ];
+  const { value, setValue, dirty, commit, sending } = useObserveSettings(connectionFields(source.connection),
+    (a, b) => JSON.stringify(keys(a)) === JSON.stringify(keys(b)));
+  const { sshPath, sudo, user, auth, keyPath, passphrase, logKind, logTarget, lines } = value;
+  const change = <K extends keyof typeof value>(key: K, next: typeof value[K]) => setValue({ ...value, [key]: next });
+  const [action, setAction] = useState(newAction);
+  const [actionKind, setActionKind] = useState(newAction.kind);
+  const { name, target, kind } = action;
   const actions = useApi<{ actions: Action[] }>(
     `/api/observe/sources/${enc(source.id)}/actions`,
   );
+  const actionDirty = (!!name.trim() || !!target.trim() || kind !== actionKind) &&
+    !actions.data?.actions.some(a => a.name === name.trim() && a.target === target.trim() && a.kind === kind);
   return (
     <details id={`source-settings-${source.id}`} className="min-w-0 text-sm"
       open={open} onToggle={(e) => onToggle(e.currentTarget.open)}>
@@ -130,7 +146,7 @@ function SourceSettings({ source, reload, open, onToggle }: {
           <summary className="cursor-pointer">고급 설정</summary>
           <Field label="SSH 실행 파일 절대 경로 (비우면 기본)" htmlFor={id("ssh")}>
             <Input id={id("ssh")} value={sshPath}
-              onChange={(e) => setSshPath(e.target.value)} />
+              onChange={(e) => change("sshPath", e.target.value)} />
           </Field>
         </details>
         {!original?.alias && (<>
@@ -139,10 +155,11 @@ function SourceSettings({ source, reload, open, onToggle }: {
               ? "저장된 사용자 이름을 가렸어요. 바꾸려면 서버의 사용자 이름을 입력해 주세요"
               : undefined}>
             <Input {...fieldAria(id("user"), { help: original?.user === "" })}
-              value={user} onChange={e => setUser(e.target.value)} />
+              value={user} onChange={e => change("user", e.target.value)} />
           </Field>
           <Field label="인증 방식" htmlFor={id("auth")} help="저장된 키와 비밀번호는 시크릿 저장소에서 가져와요.">
-            <NativeSelect id={id("auth")} className="w-full" value={auth} onChange={e => setAuth(e.target.value)}>
+            <NativeSelect id={id("auth")} className="w-full" value={auth}
+              onChange={e => change("auth", e.target.value)}>
               <NativeSelectOption value="key-file">키 파일 경로</NativeSelectOption>
               <NativeSelectOption value="agent">ssh-agent</NativeSelectOption>
               <NativeSelectOption value="key-content">저장된 키</NativeSelectOption>
@@ -151,18 +168,19 @@ function SourceSettings({ source, reload, open, onToggle }: {
           </Field>
           {auth === "key-file" && (
             <Field label="키 파일 절대 경로" htmlFor={id("key")}>
-              <Input id={id("key")} value={keyPath} onChange={e => setKeyPath(e.target.value)} />
+              <Input id={id("key")} value={keyPath} onChange={e => change("keyPath", e.target.value)} />
             </Field>
           )}
           {["key-file", "key-content"].includes(auth) && (
             <label className="flex items-center gap-2">
-              <input type="checkbox" checked={passphrase} onChange={e => setPassphrase(e.target.checked)} />
+              <input type="checkbox" checked={passphrase} onChange={e => change("passphrase", e.target.checked)} />
               시크릿 저장소의 키 암호 사용
             </label>
           )}
         </>)}
         <Field label="로그 읽기" htmlFor={id("log")}>
-          <NativeSelect id={id("log")} className="w-full" value={logKind} onChange={e => setLogKind(e.target.value)}>
+          <NativeSelect id={id("log")} className="w-full" value={logKind}
+            onChange={e => change("logKind", e.target.value)}>
             <NativeSelectOption value="journalctl">journalctl (서비스 로그)</NativeSelectOption>
             <NativeSelectOption value="docker-logs">docker logs</NativeSelectOption>
             <NativeSelectOption value="tail">tail (로그 파일 끝 읽기)</NativeSelectOption>
@@ -170,67 +188,82 @@ function SourceSettings({ source, reload, open, onToggle }: {
         </Field>
         <Field label={logKind === "journalctl" ? "서비스 이름" :
           logKind === "tail" ? "서버 파일 절대 경로" : "컨테이너 이름"} htmlFor={id("target")}>
-          <Input id={id("target")} value={logTarget} onChange={e => setLogTarget(e.target.value)} />
+          <Input id={id("target")} data-observe-log-target="" value={logTarget}
+            onChange={e => change("logTarget", e.target.value)} />
         </Field>
         {logKind === "tail" && <Field label="읽을 줄 수 (1~1000)" htmlFor={id("lines")}>
-          <Input id={id("lines")} type="number" value={lines} onChange={e => setLines(e.target.value)} />
+          <Input id={id("lines")} type="number" value={lines} onChange={e => change("lines", e.target.value)} />
         </Field>}
         <LogCommandHint log={logKind} target={logTarget} lines={lines} />
         <label className="flex items-center gap-2">
           <input type="checkbox" checked={sudo}
-            onChange={(e) => setSudo(e.target.checked)} />
+            onChange={(e) => change("sudo", e.target.checked)} />
           sudo -n 사용 (NOPASSWD 만)
         </label>
-        <ActionButton
-          variant="outline"
-          onAct={() => api("PATCH",
-            `/api/observe/sources/${enc(source.id)}`, {
-              sshPath, sudo,
-              ...(!original?.alias ? { target: {
-                host: original?.host, port: original?.port,
-                ...(user !== "" || original?.user !== "" ? { user } : {}), auth: {
-                kind: auth,
-                ...(auth === "key-file" ? { path: keyPath, passphrase } : {}),
-                ...(auth === "key-content" ? { passphrase } : {}),
-              } } } : {}),
-              log: logKind === "tail" ? { kind: logKind, path: logTarget, lines: Number(lines) }
-                : { kind: logKind, [logKind === "journalctl" ? "service" : "container"]: logTarget,
-                  since: log?.since ?? new Date(Date.now() - 300_000).toISOString() },
-            })}
-          ok="연결 설정을 저장했어요 - 다음 읽기부터 이 설정을 써요"
-          after={reload}
-          confirm={sudo
-            ? "고정 명령을 sudo 로 실행해요. 비밀번호는 받지 않아요."
-            : undefined}
-        >
-          연결 설정 저장
-        </ActionButton>
-        <div />
+        <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+          <ActionButton
+            variant={dirty ? "default" : "outline"} aria-describedby={dirty ? id("connection-dirty") : undefined}
+            onAct={async () => {
+              sending(true);
+              const saved = await api<Pick<Source, "connection">>("PATCH", `/api/observe/sources/${enc(source.id)}`, {
+                sshPath, sudo,
+                ...(!original?.alias ? { target: {
+                  host: original?.host, port: original?.port,
+                  ...(user !== "" || original?.user !== "" ? { user } : {}),
+                  auth: {
+                    kind: auth,
+                    ...(auth === "key-file" ? { path: keyPath, passphrase } : {}),
+                    ...(auth === "key-content" ? { passphrase } : {}),
+                  },
+                } } : {}),
+                log: logKind === "tail" ? { kind: logKind, path: logTarget, lines: Number(lines) }
+                  : { kind: logKind, [logKind === "journalctl" ? "service" : "container"]: logTarget,
+                    since: log?.since ?? new Date(Date.now() - 300_000).toISOString() },
+              }).catch(error => { sending(false); throw error; });
+              commit(value, connectionFields(saved.connection));
+            }}
+            ok="연결 설정을 저장했어요 - 다음 읽기부터 이 설정을 써요"
+            after={reload}
+            confirm={sudo ? "고정 명령을 sudo 로 실행해요. 비밀번호는 받지 않아요." : undefined}
+          >
+            연결 설정 저장
+          </ActionButton>
+          {dirty && <p id={id("connection-dirty")} role="status">{UNSAVED_OBSERVE_CHANGES}</p>}
+        </div>
         <Field label="액션 템플릿 이름" htmlFor={id("action")}>
-          <Input id={id("action")} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input id={id("action")} value={name} onChange={(e) => setAction({ ...action, name: e.target.value })} />
         </Field>
         <Field label="액션 유형" htmlFor={id("kind")}>
           <NativeSelect id={id("kind")} className="w-full" value={kind}
-            onChange={(e) => setKind(e.target.value)}>
+            onChange={(e) => setAction({ ...action, kind: e.target.value })}>
             {Object.entries(ACTION_KIND).map(([value, label]) => (
               <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>
             ))}
           </NativeSelect>
         </Field>
         <Field label="대상 서비스·컨테이너 (고정)" htmlFor={id("action-target")}>
-          <Input id={id("action-target")} value={target} onChange={(e) => setTarget(e.target.value)} />
+          <Input id={id("action-target")} value={target}
+            onChange={(e) => setAction({ ...action, target: e.target.value })} />
         </Field>
-        <ActionButton
-          variant="outline" disabled={actionSaveBlocked(name, target) !== null}
-          disabledReason={actionSaveBlocked(name, target)}
-          // GUARD:orb317-action-trim - 사전 검사와 같은 값(앞뒤 공백 뗌)을 보낸다
-          onAct={() => post(`/api/observe/sources/${enc(source.id)}/actions`,
-            { name: name.trim(), kind, target: target.trim() })}
-          after={() => { setName(""); setTarget(""); actions.reload(); }}
-          ok="액션 템플릿을 저장했어요"
-        >
-          액션 템플릿 저장
-        </ActionButton>
+        <div className="flex flex-wrap items-center gap-2">
+          <ActionButton
+            variant={actionDirty ? "default" : "outline"}
+            aria-describedby={actionDirty ? id("action-dirty") : undefined}
+            disabled={actionSaveBlocked(name, target) !== null} disabledReason={actionSaveBlocked(name, target)}
+            // GUARD:orb317-action-trim - 사전 검사와 같은 값(앞뒤 공백 뗌)을 보낸다
+            onAct={() => post(`/api/observe/sources/${enc(source.id)}/actions`,
+              { name: name.trim(), kind, target: target.trim() })}
+            after={() => {
+              setAction(current => current === action ? { ...newAction, kind } : current);
+              setActionKind(kind);
+              actions.reload();
+            }}
+            ok="액션 템플릿을 저장했어요"
+          >
+            액션 템플릿 저장
+          </ActionButton>
+          {actionDirty && <p id={id("action-dirty")} role="status">{UNSAVED_OBSERVE_CHANGES}</p>}
+        </div>
         <p className="break-words sm:col-span-2">
           {actions.data?.actions
             .map(actionLine)
@@ -246,7 +279,13 @@ const LINE = "text-[13px] leading-[18px] text-foreground";
 
 /** 소스 종류와 대상 한 마디 - 요약 줄의 덧붙임. */
 function kindLine(s: Source): string {
-  if (s.connection.kind === "ssh") return `ssh ${s.connection.target?.alias ?? s.connection.target?.host}`;
+  if (s.connection.kind === "ssh") {
+    const host = s.connection.target?.alias ?? s.connection.target?.host;
+    const log = s.connection.log;
+    const reader = log?.kind === "docker-logs" ? "docker logs" : log?.kind;
+    const target = readTarget(log);
+    return `ssh ${host ?? ""} · ${reader && target ? `${reader} ${target}` : "읽는 대상 확인 못 함"}`;
+  }
   if (s.connection.kind === "cloudwatch") return `CloudWatch ${s.connection.group}`;
   if (s.connection.kind === "cli-template") {
     return `${CLOUD_NAMES[s.connection.cloud ?? ""] ?? "클라우드"} · 명령 템플릿`;
@@ -275,6 +314,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
     s.connection.kind === "ssh" && !s.hostKey && !isOwner
       ? "서버 지문은 전체 owner가 먼저 대조·확인해야 해요" : null
   );
+  const assigned = s.assignment === undefined ? s.agentId : s.assignment.id;
   const issuesHref = workListHref({ projectId: s.projectId, monitoring: true, sourceId: s.id });
   const issueText = issuesLine(s.issues);
   const latest = s.issues?.latest ?? null;
@@ -295,13 +335,13 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   const readWhy = probeWhy ?? (fingerprintNeedsReview
     ? (isOwner ? "서버 지문을 먼저 다시 확인해야 해요" : "전체 owner 가 서버 지문을 다시 확인해야 해요") : null);
   /** 띠의 「…열기」- 펼침과 그 설정을 열고 그 자리로. */
-  const openFix = (where: "settings" | "secrets", focusUser = false) => {
+  const openFix = (where: "settings" | "secrets", field?: string) => {
     setMore(true);
     if (where === "settings") setSettings(true);
     requestAnimationFrame(() => {
       const section = document.getElementById(`source-${where}-${s.id}`);
       section?.scrollIntoView({ block: "nearest" });
-      if (focusUser) section?.querySelector<HTMLElement>('input[id$="-user"]')?.focus();
+      if (field) section?.querySelector<HTMLElement>(field)?.focus();
     });
   };
   const readNow = (label: string, variant: "outline" | "default" = "outline") => (
@@ -320,11 +360,16 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2.5">
         <StateBadge k={sourceBadge(s, busy)} table={SOURCE_BADGE} />
         <span className="min-w-0 text-sm font-medium [overflow-wrap:anywhere]">{s.name}</span>
-        <span className={LINE}>{kindLine(s)}</span>
+        <span className={`${LINE} min-w-0 [overflow-wrap:anywhere]`}>읽는 대상 {kindLine(s)}</span>
+        {isOwner && s.connection.kind === "ssh" && <Button size="xs" variant="outline"
+          aria-label={`${s.name} 읽는 대상 바꾸기`} onClick={() => openFix("settings", "[data-observe-log-target]")}>
+          바꾸기
+        </Button>}
         {s.connection.sudo && <Tone tone="warn">sudo 로 실행 중</Tone>}
         <span className={LINE}>
           마지막으로 읽은 때 {s.lastReadAt ? <When iso={s.lastReadAt} /> : "없음"}
         </span>
+        {s.lastProbeAt && <span className={LINE}>연결 확인 <When iso={s.lastProbeAt} /></span>}
         {s.readPaused === true
           ? <span className={LINE}>모두 멈춤 중이라 정기 읽기를 쉬어요</span>
           : next && <span className={LINE}>{next}</span>}
@@ -347,6 +392,12 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
         {s.connection.kind !== "cli-template" && <div className="ml-auto">{readNow("지금 읽기")}</div>}
       </div>
       <div className="min-w-0 space-y-2 px-3 pb-3 break-words empty:hidden">
+        <div className={`${LINE} flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1`}>
+          <span>담당 에이전트</span>
+          {assigned ? <AgentChip id={assigned} size={18} wrapName /> : "담당을 기다려요"}
+          {assigned && assigned !== s.agentId && <span className="text-muted-foreground">자동</span>}
+        </div>
+        {s.connection.kind === "ssh" && <MetricSummary config={s.metrics} state={s.metricState} />}
         {(missingSecrets || unknownSecrets) && (
           <Notice tone="warn" action={isOwner ? (
             <Button size="sm" variant="outline" onClick={() => openFix("secrets")}>
@@ -450,13 +501,11 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
         onToggle={(e) => setMore(e.currentTarget.open)}>
         <summary className={`${LINE} cursor-pointer px-3 py-2`}>설정과 시험</summary>
         <div className="min-w-0 space-y-3 px-3 pb-3 break-words">
-          {s.connection.kind === "ssh" && <MetricSummary config={s.metrics} />}
           {s.hostKey && (
             <p className="text-xs break-all">
               서버 확인됨: <span className="font-mono">{s.hostKey.fingerprint}</span>
             </p>
           )}
-          {s.lastProbeAt && <p className={LINE}>연결 확인: <When iso={s.lastProbeAt} /></p>}
           <div className="flex flex-wrap items-center gap-2">
             {s.connection.kind !== "cli-template" && (
               <ActionButton variant="outline" size="sm" disabled={probeWhy !== null || reading}
@@ -484,14 +533,14 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
             </p>
           )}
           {isOwner && s.connection.kind === "ssh" && (
-            <SourceSettings key={JSON.stringify(s.connection)} source={s} reload={reload}
+            <SourceSettings source={s} reload={reload}
               open={settings} onToggle={setSettings} />
           )}
           {isOwner && (
             <div id={`source-secrets-${s.id}`}>
               <ObserveSecrets sourceId={s.id} present={s.secretPresent ?? {}}
                 problems={s.secretProblems} vault={vault} reload={reload}
-                fixSshUser={() => openFix("settings", true)} />
+                fixSshUser={() => openFix("settings", 'input[id$="-user"]')} />
             </div>
           )}
         </div>

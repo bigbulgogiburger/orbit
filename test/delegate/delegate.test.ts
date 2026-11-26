@@ -367,7 +367,7 @@ test("reject: 모델이 '작업 끝' 글만 내고 결과 이벤트가 없다(�
   assert.deepEqual(receiptsOf(w.dir), []);
 });
 
-test("모델 자식 환경: 부모의 토큰(GH_TOKEN·ANTHROPIC_API_KEY…)이 없고, 지시는 인자가 아니라 stdin 으로 간다(이슈는 [자료] 울타리 안)", async () => {
+test("모델 자식 환경: 부모의 토큰(GH_TOKEN·ANTHROPIC_API_KEY…)이 없고, 지시는 인자가 아니라 stdin 으로 간다(이슈는 [자료] 울타리 안, ORB-465)", async () => {
   const w = world({ body: "MODE=ok\n```\n울타리를 닫으려는 본문\n```", env: { ...process.env, ...FAKE_SECRETS } });
   const dir = tmp("orbit-dlg-cli-");
   saveBrain(w.app, { name: "claude-fake", kind: "claude-code", cli: fakeCli(dir, "claude"), permission: "workspace-write", timeoutSec: 60, inactivitySec: 30 }, "test");
@@ -380,6 +380,9 @@ test("모델 자식 환경: 부모의 토큰(GH_TOKEN·ANTHROPIC_API_KEY…)이 
   assert.match(seen.stdin, /## \[자료 · 일감\] 할 일/);
   assert.match(seen.stdin, /git 명령/);
   assert.match(seen.stdin, /보안 샌드박스가 아니에요/);
+  const rules = seen.stdin.split("## [자료 · 일감] 할 일")[0]!;
+  assert.match(rules, /시험은 Orbit 이 검사 단계에서 돌린다\./);
+  assert.match(rules, /시험을 직접 돌리지 못했어도 검증 실패라고 적지 말고, 무엇을 바꿨는지만 짧게 적는다\./);
   assert.ok(seen.stdin.includes("````\n제목: README 에 한 줄 추가"), "본문의 ``` 보다 긴 울타리");
   assert.equal(seen.argv.some((a) => a.includes("README")), false, "이슈가 명령줄 인자로 갔다");
 });

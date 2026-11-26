@@ -1,6 +1,6 @@
 // SI/SM - 고객사 운영 묶음. 하위 탭(주소 #/sism?tab=…): 요청(SLA 기한·임박·위반) · 고객사(계약·SLA·프로젝트 잇기) · SLA 정책 · 공수(확정 카드) · 보고서(미리보기·내려받기).
 // 규칙: 서버 글은 React 텍스트로만 · 지우기는 확인창 · 공수 합계는 확정 기록만(미확정은 추정으로 따로) · 시각은 UTC 기준이라고 적는다.
-import { useId, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { keepDefaultProject } from "@/lib/project-pick";
 import { CalendarClock, ChevronDown, Download, FileText, Handshake, Link2, Plus, Receipt, ShieldCheck, Siren, Timer, Trash2, Wrench } from "lucide-react";
 import { cn } from "cn";
@@ -10,13 +10,14 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ActionButton, EmptyState, ErrorState, FormActions, IdChip, NeedButtons, ProjectNeed, Notice, PageHeader, PageSkeleton, ListGroup, ListRow, ListSkeleton, Field, fieldAria, Section, StateBadge, Tone, When, Why, jumpToForm } from "@/components/common";
 import { SpecForm, type FormValues } from "@/components/spec-form";
-import { useApi } from "@/hooks/use-api";
+import { useApi, type ApiState } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { go, useQueryState } from "@/hooks/use-route";
 import { api, enc, get, post } from "@/lib/api";
 import { PRIORITY, WORK, WORK_KIND, cardTitleText, type ToneName } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
+import { focusSection } from "@/lib/focus-section";
 import { josa } from "@/lib/plain";
 
 // ── 서버가 돌려주는 모양(src/sism 에서 화면에 필요한 만큼) ──
@@ -175,41 +176,64 @@ const TABS: { key: TabKey; label: string; icon: ComponentType<{ className?: stri
 ];
 
 export function SismPage({ tab }: { tab: string }) {
-  const [adding, setAdding] = useState(false);
+  const [addRequest, setAddRequest] = useState(0);
+  const [add, setAdd] = useQueryState("add", "");
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
   const t: TabKey = TABS.some((x) => x.key === tab) ? (tab as TabKey) : "requests";
+  const ps = useApi<{ policies: Policy[] }>("/api/sla-policies");
+  const cs = useApi<{ customers: Customer[] }>("/api/customers");
+  const canAdd = t !== "report" && (owner || t === "requests" || t === "time");
+  const adding = canAdd && (addRequest > 0 || (t === "sla" && add === "1"));
+  const policyCount = ps.error ? undefined : ps.data?.policies.length;
+  const needsSla = adding && t === "customers" && policyCount === 0;
+  const formReady = t === "customers" ? policyCount !== undefined && !!cs.data && !cs.error : t !== "sla" || policyCount !== undefined;
+  const focusId = needsSla ? "sism-need-sla" : adding && formReady ? `sism-add-${t}` : null;
+  useEffect(() => {
+    if (focusId === "sism-need-sla") focusSection(focusId);
+    else if (focusId) jumpToForm(focusId);
+  }, [focusId, addRequest]);
+  const closeForm = () => {
+    setAddRequest(0);
+    if (add) setAdd("");
+  };
   return (
     <div className="space-y-7">
       <PageHeader
         title="SI/SM"
         description="고객 요청을 받고 SLA 기한과 공수를 관리해요."
-        actions={t !== "report" && (owner || t === "requests" || t === "time") ? <Button onClick={() => { setAdding(true); requestAnimationFrame(() => jumpToForm(`sism-add-${t}`)); }}><Plus />{t === "requests" ? "요청 받기" : t === "customers" ? "고객사 추가" : t === "sla" ? "정책 추가" : "공수 입력"}</Button> : undefined}
+        actions={canAdd ? <>
+          <Button variant={needsSla ? "outline" : "default"} onClick={() => setAddRequest((n) => n + 1)}><Plus />{t === "requests" ? "요청 받기" : t === "customers" ? "고객사 추가" : t === "sla" ? "정책 추가" : "공수 입력"}</Button>
+          {needsSla && <Notice action={<Button asChild size="sm"><a id="sism-need-sla" href="#/sism?tab=sla&add=1">SLA 정책 추가</a></Button>}>
+            먼저 SLA 정책을 추가해 주세요.
+          </Notice>}
+        </> : undefined}
       />
       <details className="text-[13px] text-muted-foreground"><summary className="min-h-6 cursor-pointer">SLA와 공수 계산 안내</summary><p>기한의 75%가 지나면 임박으로 표시해요. 공수는 확정 카드에 답하고 적용해야 합계에 들어가요.</p></details>
       <nav aria-label="SI/SM 화면" className="flex max-w-full overflow-x-auto border-b border-border">
           {TABS.map((x) => {
             const I = x.icon;
             return (
-              <a key={x.key} href={`#/sism?tab=${enc(x.key)}`} onClick={() => setAdding(false)} aria-current={t === x.key ? "page" : undefined} className={cn("flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 min-h-8 px-2 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-3", t === x.key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
+              <a key={x.key} href={`#/sism?tab=${enc(x.key)}`} onClick={() => setAddRequest(0)} aria-current={t === x.key ? "page" : undefined} className={cn("flex shrink-0 items-center gap-2 whitespace-nowrap border-b-2 min-h-8 px-2 py-1 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-3", t === x.key ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
                 <I className="size-3.5" /> {x.label}
               </a>
             );
           })}
       </nav>
-      <SetupGuide />
-      {t === "requests" && <RequestsTab adding={adding} onDone={() => setAdding(false)} />}
-      {t === "customers" && <CustomersTab adding={adding} onDone={() => setAdding(false)} />}
-      {t === "sla" && <SlaTab adding={adding} onDone={() => setAdding(false)} />}
-      {t === "time" && <TimeTab adding={adding} onDone={() => setAdding(false)} />}
+      <SetupGuide ps={ps} cs={cs} />
+      {t === "requests" && <RequestsTab adding={adding} onDone={closeForm} />}
+      {t === "customers" && <CustomersTab ps={ps} cs={cs} adding={adding && !needsSla} onDone={closeForm} />}
+      {t === "sla" && <SlaTab ps={ps} adding={adding} onDone={closeForm} />}
+      {t === "time" && <TimeTab adding={adding} onDone={closeForm} />}
       {t === "report" && <ReportTab />}
     </div>
   );
 }
 
-function SetupGuide() {
-  const ps = useApi<{ policies: Policy[] }>("/api/sla-policies");
-  const cs = useApi<{ customers: Customer[] }>("/api/customers");
+type PolicyRead = ApiState<{ policies: Policy[] }>;
+type CustomerRead = ApiState<{ customers: Customer[] }>;
+
+function SetupGuide({ ps, cs }: { ps: PolicyRead; cs: CustomerRead }) {
   const dir = useDir();
   if (ps.error || cs.error) return <ErrorState error={ps.error ?? cs.error!} onRetry={() => { ps.reload(); cs.reload(); }} />;
   if (!ps.data || !cs.data || !dir.ready) return null;
@@ -351,12 +375,10 @@ function RequestRow({ r, full }: { r: ReportItem & Partial<Pick<SmRequest, "cust
 
 // ── 고객사 ──
 
-function CustomersTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
+function CustomersTab({ ps, cs, adding, onDone }: { ps: PolicyRead; cs: CustomerRead; adding: boolean; onDone: () => void }) {
   const dir = useDir();
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
-  const cs = useApi<{ customers: Customer[] }>("/api/customers");
-  const ps = useApi<{ policies: Policy[] }>("/api/sla-policies");
   const err = cs.error ?? ps.error;
   if (err) return <ErrorState error={err} onRetry={() => (cs.reload(), ps.reload())} />;
   if (!cs.data || !ps.data) return <PageSkeleton />;
@@ -425,7 +447,6 @@ function CustomersTab({ adding, onDone }: { adding: boolean; onDone: () => void 
         <LinkProject customers={customers} projects={dir.projects.map((p) => ({ id: p.id, name: p.name, customerId: p.customerId }))} />
         {owner && adding ? (
           <Section variant="boxed" id="sism-add-customers" title="새 고객사">
-            {ps.data.policies.length === 0 ? <Notice tone="info">먼저 SLA 정책을 추가해 주세요. <a href="#/sism?tab=sla" className="font-medium underline">SLA 정책 추가</a></Notice> : (
             <SpecForm
               submitLabel="추가"
               fields={[
@@ -443,7 +464,6 @@ function CustomersTab({ adding, onDone }: { adding: boolean; onDone: () => void 
                 onDone();
               }}
             />
-            )}
           </Section>
         ) : (
           <Why why={owner ? null : "고객사·SLA 정책은 전체 owner 만 추가하고 고쳐요."} />
@@ -511,10 +531,9 @@ const DEFAULT_TARGETS: Record<string, [number, number]> = { P1: [30, 240], P2: [
 /** 우선순위마다 폼 칸 이름(응답·해결). */
 const TARGET_FIELDS = PRIOS.map((p) => ({ p, respond: `${p}r`, resolve: `${p}s` }));
 
-function SlaTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
+function SlaTab({ ps, adding, onDone }: { ps: PolicyRead; adding: boolean; onDone: () => void }) {
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
-  const ps = useApi<{ policies: Policy[] }>("/api/sla-policies");
   if (ps.error) return <ErrorState error={ps.error} onRetry={ps.reload} />;
   if (!ps.data) return <PageSkeleton />;
   const policies = ps.data.policies;

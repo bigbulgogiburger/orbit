@@ -111,6 +111,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
               {/* 보류·실패 줄의 이유 문장은 접어서 다 보인다 - 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게(ORB-325 3) */}
               <span className={wrap ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" : "flex min-w-0 items-center gap-2"}>
                 <span className="shrink-0 text-sm font-medium">{kind}</span>{" "}
+                {r.summary?.trim() && summary && checkWhen(r) && <span className="shrink-0 text-xs font-medium">Orbit 검사·리뷰</span>}
                 <span className={wrap ? "min-w-0 flex-[1_1_12rem] break-keep text-sm text-muted-foreground [overflow-wrap:anywhere]" : "truncate text-sm text-muted-foreground"} title={line.detail ?? (wrap ? undefined : text)}>
                   {summary}
                 </span>

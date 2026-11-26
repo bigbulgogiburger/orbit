@@ -8,7 +8,7 @@ import { listWork } from "../../src/org/work.ts";
 import { addSource, incidentFor, injectTool, readSource, saveSource } from "../../src/observe/index.ts";
 import { SOURCE_STATE, sourceState } from "../../ui/src/lib/observe.ts";
 import { errorsIn, hash, logPrefix } from "../../src/observe/group.ts";
-import { safeLog } from "../../src/observe/transport.ts";
+import { safeLog, type Tool } from "../../src/observe/transport.ts";
 import { cleanup, memApp } from "../web/helpers.ts";
 
 after(cleanup);
@@ -78,7 +78,10 @@ async function world(kind: "journalctl" | "docker-logs" | "tail") {
     metrics: { enabled: false, cpuPercent: 90, memoryPercent: 90, diskPercent: 90, durationMinutes: 5 } }, owner.id);
   source.hostKey = { key: "ssh-ed25519 AAAAtest", fingerprint: "test" };
   source.cursor.since = new Date(start).toISOString(); saveSource(app, source);
-  return { app, source, start };
+  const injectLogTool = (tool: Tool) => injectTool(app, async (cli, args, options) =>
+    kind === "journalctl" && args.at(-1) === "'systemctl' '--no-pager' 'status' '--' 'app.service'"
+      ? toolPage("", "", options.maxBytes) : tool(cli, args, options));
+  return { app, source, start, injectLogTool };
 }
 
 for (const kind of ["journalctl", "docker-logs"] as const) {
@@ -92,7 +95,7 @@ for (const kind of ["journalctl", "docker-logs"] as const) {
         : `${new Date(at).toISOString()} ${message}` };
     });
     let reads = 0;
-    injectTool(w.app, async (_cli, args, o) => {
+    w.injectLogTool(async (_cli, args, o) => {
       reads++;
       const stamp = /'--since' '([^']+)'/.exec(args.at(-1)!)![1]!;
       const since = Date.parse(stamp.replace(" UTC", "Z").replace(" ", "T"));
@@ -131,7 +134,7 @@ for (const kind of ["journalctl", "docker-logs"] as const) {
     });
     assert.ok(Buffer.byteLength(records.map(r => r.line).join("\n")) > 1_500_000);
     let reads = 0;
-    injectTool(w.app, async (_cli, args, o) => {
+    w.injectLogTool(async (_cli, args, o) => {
       reads++;
       const command = args.at(-1)!;
       const stamp = /'--since' '([^']+)'/.exec(command)![1]!;
@@ -259,7 +262,7 @@ test("ORB-357 a truncated final error line is not processed or used as the curso
   const at = w.start + 1000;
   const line = JSON.stringify({ MESSAGE: "INFO complete", __REALTIME_TIMESTAMP: String(at * 1000) });
   const stdout = line + '\n{"MESSAGE":"ERROR unfinished';
-  injectTool(w.app, async () => ({ started: true, exitCode: 0, stdout, stderr: "", bytes: Buffer.from(stdout), timedOut: false, truncated: true }));
+  w.injectLogTool(async () => ({ started: true, exitCode: 0, stdout, stderr: "", bytes: Buffer.from(stdout), timedOut: false, truncated: true }));
   const result = await readSource(w.app, w.source.id);
   assert.equal(result.status, "ok");
   assert.equal(result.cursor.since, new Date(at).toISOString());
@@ -271,7 +274,7 @@ test("ORB-357 completing a stack on the next page does not count its boundary er
   const line = JSON.stringify({ MESSAGE: "ERROR boundary failure", __REALTIME_TIMESTAMP: String((w.start + 1000) * 1000) });
   const frame = JSON.stringify({ MESSAGE: " at service.js:10", __REALTIME_TIMESTAMP: String((w.start + 2000) * 1000) });
   let reads = 0;
-  injectTool(w.app, async () => {
+  w.injectLogTool(async () => {
     const truncated = ++reads === 1;
     const stdout = line + "\n" + (truncated ? frame.slice(0, 20) : frame + "\n");
     return { started: true, exitCode: 0, stdout, stderr: "", bytes: Buffer.from(stdout), timedOut: false, truncated };
@@ -328,7 +331,7 @@ for (const [name, kind, stdout, extra] of [
   ["unconfirmed end", "journalctl", "{}\nrest", { note: "fixture" }],
 ] as const) test(`ORB-357 ${name} stays HOLD with unchanged cursor`, async () => {
   const w = await world(kind);
-  injectTool(w.app, async () => ({ started: true, exitCode: 0, stdout, stderr: "", bytes: Buffer.from(stdout), timedOut: false, truncated: true, ...extra }));
+  w.injectLogTool(async () => ({ started: true, exitCode: 0, stdout, stderr: "", bytes: Buffer.from(stdout), timedOut: false, truncated: true, ...extra }));
   const result = await readSource(w.app, w.source.id);
   assert.equal(result.status, "unreadable");
   assert.deepEqual(result.cursor, w.source.cursor);

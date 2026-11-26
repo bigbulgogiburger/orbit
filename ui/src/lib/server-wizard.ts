@@ -29,15 +29,18 @@ export function probeRequest(read: boolean, supplied: string) {
   return { steps: true, read, ...(supplied ? { expectedFingerprint: supplied } : {}) };
 }
 
-export function serverRows(steps: readonly SshProbeStep[], port?: number) {
-  return sshStepRows(steps, port).map((row, index) => ({
+/** 키 파일 권한 거절(#466)에서 고치는 명령을 채울 재료 - 이 PC 플랫폼과 키 경로. */
+type KeyFileRef = Parameters<typeof sshStepRows>[2];
+
+export function serverRows(steps: readonly SshProbeStep[], port?: number, keyFile?: KeyFileRef) {
+  return sshStepRows(steps, port, keyFile).map((row, index) => ({
     ...row, reason: steps[index]!.reason, state: steps[index]!.state === "unknown" ? "unknown" as const : row.state,
   }));
 }
 
 /** 입장 막힘(예산 · 모두 멈춤 등)은 단계의 실패가 아니라 시험 전체의 이유(MD8 10) - 이유는 held 로 한 번, 막힌 단계부터는 '시험하지 않았어요'. */
-export function serverTestRows(steps: readonly SshProbeStep[], port?: number) {
-  const rows = serverRows(steps, port);
+export function serverTestRows(steps: readonly SshProbeStep[], port?: number, keyFile?: KeyFileRef) {
+  const rows = serverRows(steps, port, keyFile);
   const at = steps.findIndex(step => step.reason === "admission-blocked");
   const copy = at < 0 ? undefined : sshFailureCopy("admission-blocked", steps[at]!.admission);
   if (!copy) return { rows, held: null };
