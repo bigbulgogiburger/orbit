@@ -283,7 +283,8 @@ test("이행: 1단계만 있는 옛 DB(auto_start·unattended_rev·look 열 없�
     const db1 = openDb(dir);
     const app1 = makeApp({ home: dir, db: db1, env: {} });
     ensureOrg(app1);
-    db1.exec("ALTER TABLE agents DROP COLUMN auto_start; ALTER TABLE projects DROP COLUMN unattended_rev; ALTER TABLE agents DROP COLUMN look; DELETE FROM schema_steps WHERE module = 'org' AND step > 1;");
+    // 1단계 뒤에 더해진 것(2·3단계 열, 4단계 #469 열·표)을 모두 걷어 진짜 1단계 DB 로 만든다
+    db1.exec("ALTER TABLE agents DROP COLUMN auto_start; ALTER TABLE projects DROP COLUMN unattended_rev; ALTER TABLE agents DROP COLUMN look; DROP TABLE work_deps; ALTER TABLE work_items DROP COLUMN repo_root; ALTER TABLE work_items DROP COLUMN promise_note; ALTER TABLE project_repos DROP COLUMN base_branch; ALTER TABLE project_repos DROP COLUMN branch_missing; DELETE FROM schema_steps WHERE module = 'org' AND step > 1;");
     db1.close();
     const app2 = makeApp({ home: dir, db: openDb(dir), env: {} });
     const P = createProject(app2, { name: "옛DB" }, "x").id;

@@ -19,7 +19,8 @@ import { api, del, enc, post } from "@/lib/api";
 import { MEMBER_ROLE, MODE, ROLE, STATE, WORK, cardTitleText } from "@/lib/labels";
 import { parseWatchBranches } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { Approval, Person, Project, ProjectDetail, ProjectMember, UnattendedView } from "@/lib/types";
+import type { Approval, Person, Project, ProjectDetail, ProjectMember, Repo, UnattendedView } from "@/lib/types";
+import { branchInput, repoBranchOf } from "@/lib/work-links";
 
 export function ProjectsPage() {
   const dir = useDir();
@@ -184,6 +185,44 @@ function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolea
 }
 
 /**
+ * 저장소 기본 branch(#470) - 위임 · 감시가 이 저장소에서 볼 branch. 비우면 감시 branch 첫째를 따른다(repoBranchOf, 서버 repoBranch 와 같은 차례).
+ * 감시가 그 branch 를 찾지 못했으면(branchMissing) 이유 한 줄. 바꾸기는 프로젝트 설정 바꾸기와 같은 권한(서버도 403) - 그 밖의 사람은 보기만.
+ */
+function RepoBranch({ p, r, canManage, reload }: { p: Project; r: Repo; canManage: boolean; reload: () => void }) {
+  const [text, setText] = useState(r.baseBranch ?? "");
+  const next = branchInput(text);
+  const same = next === (r.baseBranch ?? null);
+  const shown = repoBranchOf(p, r);
+  const id = `repo-branch-${r.rootCommit}`;
+  return (
+    <div className="space-y-1.5 pl-6 text-xs text-muted-foreground" data-testid="repo-branch">
+      <p>기본 branch <span className="font-mono text-foreground">{shown}</span>{r.baseBranch ? "" : " (감시 branch 를 따라요)"}</p>
+      {r.branchMissing === true && <p className="text-warn">감시가 이 저장소에서 {shown} branch 를 찾지 못했어요. branch 이름을 확인해 주세요.</p>}
+      {canManage && (
+        <details>
+          <summary className="min-h-6 cursor-pointer">기본 branch 바꾸기</summary>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <Field label="기본 branch" htmlFor={id} help="비우면 감시 branch 를 따라요.">
+              <Input {...fieldAria(id, { help: true })} value={text} onChange={(e) => setText(e.target.value)} placeholder={p.watchBranches[0] ?? "main"} className="h-8 min-w-0 rounded-md font-mono text-sm" />
+            </Field>
+            <ActionButton size="sm" variant="outline" className="rounded-md" disabled={same} disabledReason={same ? "지금 branch 와 같아요" : null}
+              onAct={() => api("PATCH", `/api/projects/${enc(p.id)}/repos/${enc(r.rootCommit)}`, { baseBranch: next })}
+              ok={next === null ? "감시 branch 를 따르게 했어요" : "기본 branch 를 바꿨어요"}
+              after={() => {
+                reload();
+                bumpChange();
+              }}
+            >
+              바꾸기
+            </ActionButton>
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/**
  * 무인 실행 안내(ORB-300) - 서버가 입장 규칙(unattendedAdmission)으로 만든 두 줄을 그대로 보인다. 격리 장소가 있으면 그렇다고 말하고,
  * 무인 맡기기·진단은 두뇌 실행 장소까지 격리여야 한다는 것을 같은 자리에서 말한다(예전엔 허용 카드만 보고 '격리 장소가 없으면…'이라 했다).
  */
@@ -331,7 +370,7 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
             </div>
           </Section>
           <Section title="저장소" className="[&>div:first-child>div:first-child]:basis-0" action={repoAction === undefined && <Button variant="outline" size="sm" disabled={manageWhy !== null} onClick={() => openCreate("repo", { projectId: p.id })}><Plus /> 저장소 붙이기</Button>}>
-            {p.repos.length === 0 ? <p className="text-sm text-muted-foreground">저장소가 없어요.</p> : <ul className="divide-y divide-border">{p.repos.map((r) => <li key={r.rootCommit}><a href={`#/projects/${enc(p.id)}/repos/${enc(r.rootCommit)}`} className="flex min-w-0 flex-wrap items-center gap-2 py-2 text-sm"><GitBranch className="size-4" /><span className="min-w-0 break-all" title={r.path}>{r.name}</span><span className="ml-auto text-xs">변경 보기</span></a></li>)}</ul>}
+            {p.repos.length === 0 ? <p className="text-sm text-muted-foreground">저장소가 없어요.</p> : <ul className="divide-y divide-border">{p.repos.map((r) => <li key={r.rootCommit} className="pb-2"><a href={`#/projects/${enc(p.id)}/repos/${enc(r.rootCommit)}`} className="flex min-w-0 flex-wrap items-center gap-2 py-2 text-sm"><GitBranch className="size-4" /><span className="min-w-0 break-all" title={r.path}>{r.name}</span><span className="ml-auto text-xs">변경 보기</span></a><RepoBranch key={r.baseBranch ?? ""} p={p} r={r} canManage={d.canManageMembers === true} reload={q.reload} /></li>)}</ul>}
             {p.repos.length > 0 && <WatchBranches key={p.watchBranches.join(",")} p={p} canManage={d.canManageMembers === true} reload={q.reload} />}
             <Why why={manageWhy} />
           </Section>

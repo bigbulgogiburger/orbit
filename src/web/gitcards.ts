@@ -8,7 +8,7 @@ import { all, one, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { type HeadRef, admit, checkWrapperFor, externalHeadOf } from "../core/hooks.ts";
 import { loadMergeObservations } from "../merge/records.ts";
-import { type Person, canApprove, getProject } from "../org/projects.ts";
+import { type Person, canApprove, getProject, projectOfRepo } from "../org/projects.ts";
 import { endRun, startRun, touchRun } from "../org/runs.ts";
 import { ensureOrg } from "../org/schema.ts";
 import { type Assessment, type CardView, assessCard, prepareCardAssessment, prepareCardEvidence } from "../runner/card.ts";
@@ -19,7 +19,7 @@ import { ANSWERS, VIEW_CHANGED_MESSAGE, type CardRecord, applyAnswer, cardStateO
 import { loadAgents, pickAgent } from "../runner/agents.ts";
 import { type ReviewExecution, type ReviewOptions, reviewRunInfo, runReview } from "../runner/review.ts";
 import { type ReviewSpend, UNKNOWN_SPEND } from "../runner/review-output.ts";
-import { isAncestor, targetRefOf } from "../merge/gate.ts";
+import { isAncestor, repoTargetOf, targetRefOf } from "../merge/gate.ts";
 import { resolveCommitAsync } from "../runner/git.ts";
 import { normalizePath } from "../runner/repos.ts";
 import { cardStateStamp } from "./card-state-stamp.ts";
@@ -151,14 +151,17 @@ export async function assessFor(app: App, path: string, head?: string, base?: st
 }
 
 /**
- * 기본 대상 가지(main·master)에 이미 합친 변경인가 - 카드의 단위는 (base, head) 범위다.
+ * 기본 대상 가지(이 저장소의 기본 브랜치, 프로젝트가 없으면 main·master)에 이미 합친 변경인가 - 카드의 단위는 (base, head) 범위다.
  * 같은 범위를 그 가지에 합친 기록이 있거나, head·base 를 안 줘 빈 변경이 됐는데 head 가 그 가지에 이미 들어 있으면 참.
  * 다른 base 로 고른 범위(release 승격 등)와 다른 가지에만 합친 변경은 막지 않는다. 발급을 막기만 하므로 통과로 가는 길이 생기지 않는다. 모르면 막지 않는다.
  */
-async function mergedIntoDefault(ctx: RepoContext, a: Assessment): Promise<boolean> {
+async function mergedIntoDefault(app: App, ctx: RepoContext, a: Assessment): Promise<boolean> {
   const items = loadMergeObservations(ctx.store).items;
   if (items.length === 0) return false; // 합친 기록이 없으면 git 을 더 띄우지 않는다(warm 발급의 git 횟수 상한)
-  const ref = await targetRefOf(ctx.top, undefined);
+  // 이 저장소가 붙은 프로젝트가 있으면 그 저장소의 기본 브랜치(#470, 머지 게이트의 기본 대상과 같다). 이름은 저장할 때 모양을 검사했다.
+  const project = projectOfRepo(app, ctx.repo.rootCommit);
+  const own = project === null ? undefined : repoTargetOf(app, project.id, ctx.repo.rootCommit);
+  const ref = own ?? await targetRefOf(ctx.top, undefined);
   const merges = items.filter((o) => o.targetRef === ref);
   if (merges.length === 0) return false;
   if (a.ok && merges.some((o) => o.changeId === a.changeId)) return true;
@@ -197,7 +200,7 @@ function issueAssessed(app: App, actor: string, { ctx, a }: { ctx: RepoContext; 
 
 export async function issueGitCard(app: App, path: string, actor: string, o: { head?: string; base?: string; renew?: boolean; beforeWrite?: () => void } = {}): Promise<Issued> {
   const assessed = await assessFor(app, path, o.head, o.base);
-  const merged = await mergedIntoDefault(assessed.ctx, assessed.a); // GUARD:orb187-no-await-after-recheck - 아래 재확인 뒤로는 await 를 두지 않는다
+  const merged = await mergedIntoDefault(app, assessed.ctx, assessed.a); // GUARD:orb187-no-await-after-recheck - 아래 재확인 뒤로는 await 를 두지 않는다
   assertActive(app);
   if (!contextApproved(assessed.ctx, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐어요");
   o.beforeWrite?.();
@@ -207,7 +210,7 @@ export async function issueGitCard(app: App, path: string, actor: string, o: { h
 /** issueGitCard 와 같되 증거 읽기는 일꾼 스레드에서(#55) - 데몬의 위임·하트비트·웹이 쓴다. 발급(쓰기)은 이 스레드에서 한다. */
 export async function issueGitCardOff(app: App, path: string, actor: string, o: { head?: string; base?: string; renew?: boolean; beforeWrite?: () => void } = {}): Promise<Issued> {
   const assessed = await assessOff(app, path, o.head, o.base);
-  const merged = await mergedIntoDefault(assessed.ctx, assessed.a); // GUARD:orb187-no-await-after-recheck - 아래 재확인 뒤로는 await 를 두지 않는다
+  const merged = await mergedIntoDefault(app, assessed.ctx, assessed.a); // GUARD:orb187-no-await-after-recheck - 아래 재확인 뒤로는 await 를 두지 않는다
   assertActive(app);
   if (!contextApproved(assessed.ctx, app.home)) throw new OrbitError("FORBIDDEN", "저장소 승인이 철회됐어요");
   o.beforeWrite?.();

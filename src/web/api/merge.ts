@@ -4,6 +4,7 @@ import { OrbitError } from "../../core/errors.ts";
 import { mergeNow, recordHumanReview, resolveFinding } from "../../merge/merge.ts";
 import { previewPush, pushNow } from "../../merge/push.ts";
 import { mergedRecordOf } from "../../merge/records.ts";
+import { repoTargetOf } from "../../merge/gate.ts";
 import { repoOf, safeRev } from "../gitcards.ts";
 import { mergeGateOff } from "../offload.ts";
 import { route } from "../router.ts";
@@ -18,7 +19,7 @@ route("GET", "/api/projects/:id/repos/:root/changes/patch", async ({ app, params
 
 const AGENT = /^[a-z][a-z0-9_-]{0,31}$/;
 const pathOf = (app: Parameters<typeof repoOf>[0], params: Record<string, string>): string => repoOf(app, params.id as string, params.root as string).path;
-// 대상 가지는 없으면 기본(main·master), 있으면 targetRefOf 가 모양을 검사한다 - 글자가 아닌 값을 기본 가지로 바꿔 넣지 않는다.
+// 대상 가지는 없으면 이 저장소의 기본 브랜치(rangeOf), 있으면 targetRefOf 가 모양을 검사한다 - 글자가 아닌 값을 기본 가지로 바꿔 넣지 않는다.
 const targetOf = (v: unknown): string | undefined => {
   if (v === undefined || v === null || v === "") return undefined;
   if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "대상 branch 이름은 글자여야 해요");
@@ -27,30 +28,31 @@ const targetOf = (v: unknown): string | undefined => {
 const agentOf = (v: unknown): string | undefined => (typeof v === "string" && AGENT.test(v) ? v : undefined);
 
 /** 요청에서 판정 범위(head·base·대상 가지)를 읽는다. 리비전은 안전한 모양만. */
-const rangeOf = (src: { head?: unknown; base?: unknown; target?: unknown; agent?: unknown }) => ({
+/** 대상 가지를 안 주면 이 저장소의 기본 브랜치(#470, repoTargetOf) - 판정 보기 · 병합 · 사람 검토가 같은 기본값을 써야 판정 해시가 맞는다. */
+const rangeOf = (app: Parameters<typeof repoOf>[0], params: Record<string, string>, src: { head?: unknown; base?: unknown; target?: unknown; agent?: unknown }) => ({
   head: safeRev(src.head),
   base: safeRev(src.base),
-  targetRef: targetOf(src.target),
+  targetRef: targetOf(src.target) ?? repoTargetOf(app, params.id as string, params.root as string),
   agent: agentOf(src.agent),
 });
 
 route("GET", "/api/projects/:id/repos/:root/merge-gate", async ({ app, params, query }) => {
   const path = pathOf(app, params);
-  const gate = await mergeGateOff(app, { projectId: params.id as string, path, ...rangeOf({ head: query.get("head"), base: query.get("base"), target: query.get("target"), agent: query.get("agent") }) });
+  const gate = await mergeGateOff(app, { projectId: params.id as string, path, ...rangeOf(app, params, { head: query.get("head"), base: query.get("base"), target: query.get("target"), agent: query.get("agent") }) });
   // 병합 기록은 판정 밖의 화면용 - 이미 들어 있다는 판정일 때만 찾는다(보통 판정에 git 을 더하지 않는다).
   const merged = gate.head !== null && gate.blockers.some((b) => b.code === "ALREADY_MERGED") ? await mergedRecordOf(path, params.root as string, gate.head, gate.targetRef) : null;
   return { ...gate, mergedRecord: merged };
 });
 
 route("POST", "/api/projects/:id/repos/:root/merge", async ({ app, params, body, person }) =>
-  (await mergeNow(app, { projectId: params.id as string, path: pathOf(app, params), ...rangeOf(body), person, seenGateHash: body.seenGateHash, via: { channel: "web" } })),
+  (await mergeNow(app, { projectId: params.id as string, path: pathOf(app, params), ...rangeOf(app, params, body), person, seenGateHash: body.seenGateHash, via: { channel: "web" } })),
 );
 
 route("POST", "/api/projects/:id/repos/:root/human-review", async ({ app, params, body, person }) =>
   (await recordHumanReview(app, {
     projectId: params.id as string,
     path: pathOf(app, params),
-    ...rangeOf(body),
+    ...rangeOf(app, params, body),
     person,
     seenGateHash: body.seenGateHash,
     verdict: body.verdict,

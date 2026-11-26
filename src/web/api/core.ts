@@ -16,13 +16,13 @@ import { admit } from "../../core/hooks.ts";
 import { OrbitError, idOf, intIn, text } from "../../core/errors.ts";
 import { createAgent, getAgent, leadOf, listAgents, orgChart, releaseAgent, setAgentLook, setAgentStatus, updateAgent } from "../../org/agents.ts";
 import { createGoal, goalTree, setGoalStatus, goalSubtreeIds } from "../../org/goals.ts";
-import { type Person, addPerson, attachRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, setMember, syncProjects, updateProject } from "../../org/projects.ts";
+import { type Person, addPerson, attachRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, setMember, setRepoBranch, syncProjects, updateProject } from "../../org/projects.ts";
 import { pickupStatus } from "../../heartbeat/pickup-scope.ts";
 import { unattendedView } from "../../heartbeat/gates.ts";
 import { getSource, openIssuesBySource } from "../../observe/store.ts";
 import { agentRunStates, endRun, hasSuccessfulObserveReads, listRunPage, listRuns, RUN_STATUSES, type RunStatus, startRun, touchRun } from "../../org/runs.ts";
 import { WORK_STATUSES } from "../../org/schema.ts";
-import { type WorkFilter, type WorkStatus, createWork, getWork, listWork, maskWorkText, transitionWork, updateWork, workBlockedBy, workCounts, workTextMasker } from "../../org/work.ts";
+import { type WorkFilter, type WorkStatus, createWork, getWork, listWork, maskWorkText, transitionWork, updateWork, waitingOn, workBlockedBy, workCounts, workTextMasker } from "../../org/work.ts";
 import { answerGitCard, applyGitCard, checkLogOf, checkNow, issueGitCardOff, repoOf, reviewAsRun, safeRev, trustHeadOf } from "../gitcards.ts";
 import { listNotifications, markRead } from "../../notify/notify.ts";
 import { type Handler, route } from "../router.ts";
@@ -108,6 +108,12 @@ route("GET", "/api/projects/:id", ({ app, params, person }) => {
 route("PATCH", "/api/projects/:id", ({ app, params, body, actor, person }) => {
   mustManage(app, person, params.id as string);
   return updateProject(app, params.id as string, body, actor);
+});
+// 저장소 기본 브랜치(#470) - 프로젝트 설정 바꾸기와 같은 권한. null 이면 프로젝트 감시 브랜치를 따른다. 칸이 빠진 본문은 비우기로 읽지 않는다.
+route("PATCH", "/api/projects/:id/repos/:root", ({ app, params, body, actor, person }) => {
+  mustManage(app, person, params.id as string);
+  if (body.baseBranch !== null && typeof body.baseBranch !== "string") throw new OrbitError("BAD_INPUT", "기본 브랜치를 이름으로 적거나 비워 주세요");
+  return setRepoBranch(app, params.id as string, params.root as string, body.baseBranch as string | null, actor);
 });
 route("POST", "/api/projects/:id/unattended", ({ app, params, body, actor, person }) => {
   mustManage(app, person, params.id as string);
@@ -225,6 +231,9 @@ route("GET", "/api/work", ({ app, query }) => {
   const goalId = query.get("goalId") ?? undefined;
   const sub = goalId !== undefined && query.get("subgoals") === "1";
   const projectId = query.get("projectId") ?? undefined;
+  // parentId(#472) - 하위 이슈 목록
+  const parentRaw = query.get("parentId");
+  const parentId = parentRaw === null ? undefined : idOf(parentRaw, "상위 이슈");
   const sourceId = query.get("sourceId");
   const shape = { goalId: sub ? undefined : goalId, goalIds: sub ? goalSubtreeIds(app, goalId) : undefined };
   if (sourceId !== null) {
@@ -235,9 +244,9 @@ route("GET", "/api/work", ({ app, query }) => {
     if (bySource === null) throw new OrbitError("UNAVAILABLE", "이 소스의 열린 이슈를 확인하지 못했어요");
     const open = (st.length > 0 ? st : WORK_STATUSES).filter((status) => status !== "done" && status !== "cancelled");
     const ids = bySource.get(id)?.ids ?? [];
-    return { items: open.length === 0 ? [] : listWorkForView(app, { ...shape, projectId: source.projectId, status: open, ids }) };
+    return { items: open.length === 0 ? [] : listWorkForView(app, { ...shape, projectId: source.projectId, parentId, status: open, ids }) };
   }
-  return { items: listWorkForView(app, { ...shape, projectId, status: st.length > 0 ? st : undefined, monitoring: query.get("monitoring") === "1" }), ...(query.size === 0 ? { counts: workCounts(app) } : {}) };
+  return { items: listWorkForView(app, { ...shape, projectId, parentId, status: st.length > 0 ? st : undefined, monitoring: query.get("monitoring") === "1" }), ...(query.size === 0 ? { counts: workCounts(app) } : {}) };
 });
 // 일감은 그 프로젝트의 결정 권한(전체 owner·프로젝트 owner·approver)이 있는 사람만 만들고 고친다.
 route("POST", "/api/work", ({ app, body, actor, person }) => {
@@ -255,7 +264,8 @@ route("GET", "/api/work/:id", ({ app, params }) => {
   // pickup(ORB-300): 리드가 스스로 집는지·왜 안 집는지 - 안 집으면 화면이 「담당에게 맡기기」 길을 보인다
   const pickup = pickupStatus(app, w);
   if (pickup?.after) pickup.after.title = maskOrbitAuth(app, pickup.after.title);
-  return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup, blockedBy };
+  // waitingOn(#471): 앞 이슈 중 끝나지 않은 것(취소 포함) - 제목은 가려져 있다
+  return { ...w, projectName: getProject(app, w.projectId).name, createdByName: nameOfActor(app, w.createdBy), pickup, blockedBy, waitingOn: waitingOn(app, w) };
 });
 route("PATCH", "/api/work/:id", asWorkApprover(({ app, params, body, actor }) => updateWork(app, params.id as string, intIn(body.version, "version", 1, Number.MAX_SAFE_INTEGER), body, actor)));
 route("POST", "/api/work/:id/transition", asWorkApprover(({ app, params, body, actor }) =>

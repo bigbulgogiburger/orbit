@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Markdown } from "@/components/markdown";
 import { flatGoals } from "@/components/create-dialogs";
-import { ActionButton, Actor, CodeHint, ListGroup, ListRow, ListSkeleton, StatusStrip, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, Actor, CodeHint, Field, fieldAria, ListGroup, ListRow, ListSkeleton, StatusStrip, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { ONLY_CLOSED_WORK, WORK_NEED_PROJECT, onlyClosedWork, pickupAheadText } from "@/lib/empty";
 import { WorkIcon } from "@/components/status-icon";
 import { ActivityStream } from "@/components/activity-stream";
@@ -29,7 +29,7 @@ import { WORK_LIST_CAP, findGoal, workApiPath, workListCapped, workListHref } fr
 import { otherActorName, PRIORITY, roleName, STATE, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
 import { PERMISSION_REQUEST_LINK, WATCH_HOLD_LINK, isBudgetUnset, watchHoldHref, writeDeniedNote } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { Goal, Run, WorkDetail, WorkItem } from "@/lib/types";
+import type { Goal, Run, WaitingOn, WorkDetail, WorkItem } from "@/lib/types";
 import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-title";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
@@ -37,6 +37,10 @@ import { errorView, heldToast, josa, nextSteps, plainText, ro, splitCode } from 
 import { CHECK_WHEN_CLASS, SANDBOX_TEXT, candidateText, checkWhen, delegateStage, runBadge, storedReasonText, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
+import { WaitChip } from "@/components/work-wait";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { NO_LINKS_EDIT, addDep, linksView, removeDep, repoNameOf, subIssueBody, workLinksOf, workLinksPatch, type LinksEdit } from "@/lib/work-links";
 
 type View = "list" | "board";
 function loadView(): View {
@@ -75,13 +79,14 @@ function isWorkActivity(w: WorkItem, activity: ActivityRun | undefined): activit
     && activity.issue?.id === w.id && activity.project?.id === w.projectId;
 }
 
-export function Row({ w, projectName, activity, connected = false }: { w: WorkItem; projectName: string; activity?: ActivityRun; connected?: boolean }) {
+/** known: 기다림 표지가 앞 이슈 상태를 찾을 목록(이 화면이 받은 이슈, #471). */
+export function Row({ w, projectName, activity, connected = false, known }: { w: WorkItem; projectName: string; activity?: ActivityRun; connected?: boolean; known?: readonly WorkItem[] }) {
   const dir = useDir();
   const live = isWorkActivity(w, activity) ? activity : undefined;
   return <ListRow href={`#/work/${enc(w.id)}`} title={<span className="line-clamp-2 whitespace-normal [overflow-wrap:anywhere] sm:truncate sm:whitespace-nowrap" title={w.title}>{workTitleView(w.title)}</span>} titleText={w.title}
     icon={<WorkIcon status={w.status} />} meta={<>{projectName} · {WORK_KIND[w.kind] ?? w.kind}{w.assigneeAgentId ? ` · ${dir.agentOf(w.assigneeAgentId)?.name ?? "담당 확인 못 함"}` : ""}</>}
     className={live ? "work-live-row" : undefined}
-    badges={<><span className="contents"><PriorityChip p={w.priority} /><SourceChip w={w} className="hidden max-w-40 truncate text-xs sm:inline-flex" /></span>
+    badges={<><span className="contents"><PriorityChip p={w.priority} /><WaitChip w={w} known={known} className="max-w-48 truncate" /><SourceChip w={w} className="hidden max-w-40 truncate text-xs sm:inline-flex" /></span>
       {live && <span className="work-live-status"><RunLine run={live} connected={connected} variant="row" /></span>}</>} time={<When iso={w.updatedAt} />} />;
 }
 
@@ -246,7 +251,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
             return (
               // 접힌 묶음도 머리·개수·펼치기 버튼은 남긴다(collapsed) - 통째로 사라지면 다시 펼 길이 없다(리뷰 W-1)
               <ListGroup key={st} collapsed={isFolded} title={<StateBadge k={st} table={WORK} />} count={xs.length} action={<Button variant="ghost" size="sm" onClick={() => setFolded((f) => ({ ...f, [st]: !isFolded }))} aria-expanded={!isFolded} aria-label={`${WORK[st]!.text} ${isFolded ? "펼치기" : "접기"}`}><ChevronDown className={cn("size-4", isFolded && "-rotate-90")} /></Button>}>
-                {!isFolded && xs.map((w) => <Row key={w.id} w={w} projectName={pname(w.projectId)}
+                {!isFolded && xs.map((w) => <Row key={w.id} w={w} projectName={pname(w.projectId)} known={items}
                   activity={w.checkoutRunId ? activityById.get(w.checkoutRunId) : undefined} connected={activity.connected} />)}
               </ListGroup>
             );
@@ -271,6 +276,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
                       <span className="block text-sm leading-snug font-medium text-pretty">{w.title}</span>
                       <span className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                         <PriorityChip p={w.priority} />
+                        <WaitChip w={w} known={items} className="max-w-full truncate" />
                         <SourceChip w={w} className="max-w-full truncate" />
                         <span>{WORK_KIND[w.kind] ?? w.kind}</span>
                         <span className="truncate">· {pname(w.projectId)}</span>
@@ -296,6 +302,8 @@ type DelegateRun = Run & { refs: Record<string, unknown>; live?: boolean; writeD
 
 /** 서버(src/delegate/start-card.ts ESTOP_WAIT)가 ESTOP 중 착수를 기다리게 할 때 대기 줄 result 에 남기는 고정 문구. */
 const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작"; // 서버 고정 표지와 글자까지 같아야 한다(ORB-340)
+/** 서버(src/delegate/start-card.ts PREREQ_WAIT)가 앞 이슈를 기다려 적용된 착수 줄을 남길 때 result 에 남기는 고정 문구(#471). 글자까지 같아야 한다. */
+const PREREQ_WAIT = "앞 이슈를 기다려요 - 먼저 끝나야 할 이슈가 끝나면 다음 정기 확인 때 시작해요";
 
 type DelegateView = {
   runs: DelegateRun[];
@@ -359,6 +367,13 @@ function BudgetUnsetNote() {
   );
 }
 
+/** 위임 전에 볼 앞 이슈(#471) - 상세 응답의 waitingOn. 그 칸이 없는데 앞 이슈가 있으면 모름(null)이다 - 통과로 보지 않는다. */
+const waitingOf = (w: WorkDetail): WaitingOn[] | null => w.waitingOn ?? ((w.dependsOn ?? []).length > 0 ? null : []);
+/** 서버 위임 보류와 같은 꼴(#471) - "먼저 끝나야 할 이슈가 있어요: <제목> 외 N개". */
+const waitingWhy = (xs: readonly WaitingOn[]): string => `먼저 끝나야 할 이슈가 있어요: ${xs[0]?.title ?? ""}${xs.length > 1 ? ` 외 ${xs.length - 1}개` : ""}`;
+/** 위임 버튼의 저장소 이유(#469) - 저장소가 여럿인데 이 이슈에서 고르지 않았을 때. */
+const REPO_PICK_WHY = "저장소를 먼저 골라 주세요. 아래 「저장소와 순서」에서 골라요.";
+
 /** lastHold·onHold: 상태 줄과 곁칸의 위임은 화면(WorkItemPage)에 같은 요청 결과를 전달한다. */
 function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgent, onPickAgent, lastHold, onHold }: { w: WorkDetail; onDone: () => void; compact?: boolean; showAction?: boolean; pickedAgent: string; onPickAgent: (id: string) => void; lastHold: string | null; onHold: (hold: string | null) => void }) {
   const dir = useDir();
@@ -368,6 +383,9 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
   const newAssignee = agents.find((a) => a.id === agent?.id && a.id !== w.assigneeAgentId);
   const assigneeName = dir.agentOf(w.assigneeAgentId)?.name;
   const repos = project?.repos.length ?? 0;
+  // 이 이슈에 고른 저장소(#469) - 프로젝트에 붙은 것만. 여럿이면 골라야 위임하고, 하나뿐이고 안 골랐으면 지금처럼 그 저장소로 간다
+  const pickedRepo = w.repoRoot && project?.repos.some((r) => r.rootCommit === w.repoRoot) ? w.repoRoot : null;
+  const waiting = waitingOf(w);
   // 맡기기는 그 프로젝트의 결정 권한(서버 delegate mustApprove 와 같은 판정) - 없으면 누르기 전에 이유(ORB-299 Z-35·H-19)
   const permit = usePermit();
   const decideWhy = permit.why("decide", w.projectId);
@@ -380,9 +398,13 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
         ? "이 프로젝트에는 저장소가 없어 위임할 수 없어요. 저장소를 붙이면 위임할 수 있어요."
         : !agent
           ? "담당 에이전트가 없어요. 프로젝트에서 담당을 정해 주세요. 에이전트 대화에서 일을 말한 뒤 「위임」을 눌러도 돼요."
-          : repos > 1
-            ? "저장소가 여럿이에요 - 지금은 CLI(orbit work delegate --repo)로 골라 위임해 주세요."
-            : null);
+          : repos > 1 && pickedRepo === null
+            ? REPO_PICK_WHY
+            : waiting === null
+              ? "먼저 끝나야 할 이슈를 확인하지 못했어요. 다시 읽어 주세요."
+              : waiting.length > 0
+                ? waitingWhy(waiting)
+                : null);
   const action = (
         <ActionButton
           variant={compact ? "default" : "outline"}
@@ -390,8 +412,8 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
           className="w-full"
           disabled={why !== null}
           disabledReason={why}
-          freeze={() => ({ version: w.version, agentId: agent?.id })}
-          changed={(f) => f.version !== w.version || f.agentId !== agent?.id}
+          freeze={() => ({ version: w.version, agentId: agent?.id, repoRoot: pickedRepo })}
+          changed={(f) => f.version !== w.version || f.agentId !== agent?.id || f.repoRoot !== pickedRepo}
           confirmTitle={`${agent?.name ?? "담당"} 에게 위임할까요?`}
           confirm={<>
             <span className="block">- 모델({agent?.brain ?? "?"})이 worktree 에서 코드를 고쳐요</span>
@@ -405,7 +427,8 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
               ? (await api<WorkDetail>("PATCH", `/api/work/${enc(w.id)}`, { version: f.version, assigneeAgentId: f.agentId })).version
               : f.version;
             try {
-              return await post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version, agentId: f.agentId });
+              // 고른 저장소가 있을 때만 싣는다 - 없으면 본문이 지금과 같다(저장소 하나인 옛 이슈)
+              return await post<{ runId: string; status: string; hold: string | null }>(`/api/work/${enc(w.id)}/delegate`, { version, agentId: f.agentId, ...(f.repoRoot ? { repoRoot: f.repoRoot } : {}) });
             } catch (error) {
               if (error instanceof ApiError && error.code === "HOLD" && watchHoldHref(error.raw, w.projectId)) onHold(error.raw);
               throw error;
@@ -599,7 +622,9 @@ function DelegateRuns({ w, v, reload, className, stopInStrip, stopWhy }: {
       ))}
       {waiting.length > 0 && (
         <Notice tone="info" icon={<Bot className="size-4" aria-hidden="true" />}>
-          {waiting.some((x) => x.result === ESTOP_WAIT) ? "착수 카드가 적용됐지만 모두 멈춤 중이라 시작하지 않아요. 모두 멈춤을 풀면 다음 정기 확인 때 시작해요." : "착수 카드가 적용됐어요. 다음 정기 확인 때 시작해요."}
+          {waiting.some((x) => x.result === ESTOP_WAIT) ? "착수 카드가 적용됐지만 모두 멈춤 중이라 시작하지 않아요. 모두 멈춤을 풀면 다음 정기 확인 때 시작해요."
+            : waiting.some((x) => x.result === PREREQ_WAIT) ? "착수 카드가 적용됐지만 먼저 끝나야 할 이슈를 기다려요. 그 이슈가 끝나면 다음 정기 확인 때 시작해요."
+            : "착수 카드가 적용됐어요. 다음 정기 확인 때 시작해요."}
         </Notice>
       )}
       {[...pendingPermissions].map(([runId, note]) => <WriteDeniedNotice key={runId} note={note} />)}
@@ -832,10 +857,12 @@ export function WorkItemPage({ id }: { id: string }) {
       </StatusStrip>
       {candidate && <CandidateReceipt run={candidate} projectId={w.projectId} />}
       </div>}
+      <WaitingNote w={w} />
       <div className="work-detail-columns">
         <div className="min-w-0 space-y-7">
           {streamRun && <ActivityStream run={streamRun} connected={activity.connected} outcome={finished?.outcome} />}
           <Section title="내용">{w.body ? <Markdown text={localizeTimes(w.body)} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}</Section>
+          <SubIssues w={w} />
           {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} projectId={w.projectId} />}
           {w.source !== "local" ? <TrackerNote workId={w.id} /> : <TrackerExports workId={w.id} />}
           {d.error ? <ErrorState error={d.error} onRetry={d.reload} /> : d.data ? <DelegateRuns w={w} v={d.data} reload={d.reload} stopInStrip={live?.id} stopWhy={statusWhy} /> : <ListSkeleton rows={3} />}
@@ -853,6 +880,7 @@ export function WorkItemPage({ id }: { id: string }) {
         </div>
         <aside className="min-w-0 space-y-7">
           <DelegateBox w={w} showAction={!showTopDelegate} pickedAgent={pickedDelegate} onPickAgent={pickDelegate} onDone={refresh} lastHold={showTopDelegate ? null : lastHold} onHold={holdDelegate} />
+          <WorkLinks key={w.id} w={w} onSaved={refresh} />
           <Section title="속성"><KV className="[&_dd]:break-keep [&_dd]:[overflow-wrap:anywhere]" rows={[
             ["프로젝트", <a href={`#/projects/${enc(w.projectId)}`} className="hover:underline">{w.projectName}</a>],
             ["담당", <AssigneeCell w={w} picked={d.data ? pickedBy(d.data.startCards, d.data.queue) : null} />],
@@ -919,5 +947,151 @@ function Deadline({ iso }: { iso: string }) {
       {d.past && <span aria-hidden="true">■ </span>}
       {d.text}
     </span>
+  );
+}
+
+// ── 저장소 · 먼저 끝나야 할 이슈 · 약속 메모 · 하위 이슈(#469~#473). 판정은 서버가 한다(위임 보류 · 고리 거절). ──
+
+/** 기다림 표지(#471) - 앞 이슈 중 끝나지 않은 것(취소 포함). 끝나야 위임할 수 있어요. 앞 이슈를 모르면 모른다고 말한다. */
+function WaitingNote({ w }: { w: WorkDetail }) {
+  if (w.status === "done" || w.status === "cancelled") return null;
+  const waiting = waitingOf(w);
+  if (waiting === null) return <Notice tone="warn">❗ 먼저 끝나야 할 이슈를 확인하지 못했어요. 다시 읽어 주세요.</Notice>;
+  if (waiting.length === 0) return null;
+  return (
+    <Notice tone="warn">
+      <span data-testid="waiting-note">
+        ❗ 먼저:{" "}
+        {waiting.map((x, i) => (
+          <span key={x.id}>
+            {i > 0 && ", "}
+            <a href={`#/work/${enc(x.id)}`}>{x.title}</a> ({WORK[x.status]?.text ?? "상태 확인 못 함"})
+          </span>
+        ))}
+        {" "}- {waiting.length > 1 ? "이 이슈들이" : "이 이슈가"} 끝나야 위임할 수 있어요.
+        {waiting.some((x) => x.status === "cancelled") && " 취소한 이슈는 끝난 것으로 보지 않아요."}
+      </span>
+    </Notice>
+  );
+}
+
+/**
+ * 저장소 · 먼저 끝나야 할 이슈 · 약속 메모(#469 · #471 · #473) - 한 번에 저장한다(version 확인, 고친 칸만 보낸다).
+ * 저장소는 둘 이상일 때만 고른다 - 하나면 이름만(옛 이슈는 지금처럼 그 저장소로 위임). 다른 프로젝트 · 고리는 서버가 거절한다.
+ */
+function WorkLinks({ w, onSaved }: { w: WorkDetail; onSaved: () => void }) {
+  const dir = useDir();
+  const why = usePermit().why("decide", w.projectId);
+  const project = dir.projectOf(w.projectId);
+  const repos = project?.repos ?? [];
+  const pool = useApi<{ items: WorkItem[] }>(`/api/work?projectId=${enc(w.projectId)}`);
+  const base = workLinksOf(w);
+  // 손댄 것만 쥔다(#469 리뷰) - 손대지 않은 칸은 다시 읽은 서버 값을 따르고, 앞 이슈는 더하고 뺀 것만 얹어 그 사이 남이 더한 것을 지우지 않는다. 저장하면 비운다
+  const [edit, setEdit] = useState<LinksEdit>(NO_LINKS_EDIT);
+  const draft = linksView(base, edit);
+  const patch = workLinksPatch(base, edit);
+  const items = pool.data?.items ?? [];
+  const byId = new Map(items.map((x) => [x.id, x]));
+  // 취소한 이슈는 고르지 않는다 - 끝난 것으로 보지 않아 영영 기다린다. 끝난 이슈는 고를 수 있다(그 변경이 지시문에 들어간다)
+  const choices = items.filter((x) => x.id !== w.id && x.status !== "cancelled" && !draft.dependsOn.includes(x.id));
+  const full = draft.dependsOn.length >= 20;
+  const off = why !== null;
+  return (
+    <Section title="저장소와 순서" description="먼저 끝나야 할 이슈가 끝나야 위임해요. 약속 메모는 뒤 이슈의 위임 지시문에 들어가요.">
+      <div className="space-y-4">
+        {repos.length >= 2 ? (
+          <Field label="저장소" htmlFor="work-repo" help={draft.repoRoot === null ? "저장소가 여럿이라 골라야 위임할 수 있어요." : undefined}>
+            <NativeSelect {...fieldAria("work-repo", { help: draft.repoRoot === null })} value={draft.repoRoot ?? ""} disabled={off} className="w-full" onChange={(e) => setEdit({ ...edit, repoRoot: e.target.value === "" ? null : e.target.value })}>
+              <NativeSelectOption value="">고르지 않음</NativeSelectOption>
+              {draft.repoRoot !== null && repoNameOf(repos, draft.repoRoot) === null && <NativeSelectOption value={draft.repoRoot}>붙어 있지 않은 저장소</NativeSelectOption>}
+              {repos.map((r) => <NativeSelectOption key={r.rootCommit} value={r.rootCommit}>{r.name}</NativeSelectOption>)}
+            </NativeSelect>
+          </Field>
+        ) : (
+          <p className="text-sm" data-testid="work-repo-name">
+            <span className="text-muted-foreground">저장소 · </span>
+            {repos.length === 1 ? repos[0]!.name : !dir.ready ? "읽는 중…" : "없음"}
+          </p>
+        )}
+        <Field label="먼저 끝나야 할 이슈" htmlFor="work-deps" help="취소한 이슈는 끝난 것으로 보지 않아요.">
+          {draft.dependsOn.length > 0 && (
+            <ul className="space-y-1">
+              {draft.dependsOn.map((id) => {
+                const x = byId.get(id);
+                const name = x?.title ?? (pool.error ? "이슈를 읽지 못했어요" : pool.data ? "찾지 못한 이슈" : "읽는 중…");
+                return (
+                  <li key={id} className="flex min-w-0 items-center gap-2 text-sm">
+                    <a href={`#/work/${enc(id)}`} className="min-w-0 flex-1 truncate hover:underline" title={name}>{name}</a>
+                    {x && <StateBadge k={x.status} table={WORK} />}
+                    <Button type="button" variant="ghost" size="sm" disabled={off} onClick={() => setEdit(removeDep(edit, id, base))}><span className="sr-only">{name} </span>빼기</Button>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <NativeSelect {...fieldAria("work-deps", { help: true })} value="" disabled={off || full || choices.length === 0} className="w-full" onChange={(e) => { const id = e.target.value; if (id !== "") setEdit(addDep(edit, id, base)); }}>
+            <NativeSelectOption value="">{pool.error ? "이슈 목록을 읽지 못했어요" : !pool.data ? "읽는 중…" : full ? "20개까지 고를 수 있어요" : choices.length === 0 ? "고를 이슈가 없어요" : "이슈 더하기"}</NativeSelectOption>
+            {choices.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.title}</NativeSelectOption>)}
+          </NativeSelect>
+        </Field>
+        <Field label="약속 메모" htmlFor="work-promise" help="이 이슈가 끝나면 뒤 이슈에 넘길 말이에요. 바꾼 API와 지킬 약속을 적어요.">
+          <Textarea {...fieldAria("work-promise", { help: true })} value={draft.promiseNote} maxLength={2000} rows={3} disabled={off} onChange={(e) => setEdit({ ...edit, promiseNote: e.target.value })} />
+        </Field>
+        <ActionButton size="sm" variant="outline" className="w-full" busyLabel="저장 중…" disabled={off || patch === null} disabledReason={why ?? (patch === null ? "바꾼 것이 없어요" : null)}
+          onAct={() => api<WorkItem>("PATCH", `/api/work/${enc(w.id)}`, { version: w.version, ...patch })} ok="저장했어요" after={() => { setEdit(NO_LINKS_EDIT); onSaved(); }}>
+          저장
+        </ActionButton>
+      </div>
+    </Section>
+  );
+}
+
+const NO_SUB = { title: "", repoRoot: "", dependsOn: "" };
+
+/** 하위 이슈(#472) - 이 이슈 밑의 이슈(제목 · 저장소 · 상태 · 기다림)와 「하위 이슈 더하기」(제목 · 저장소 · 먼저). */
+function SubIssues({ w }: { w: WorkDetail }) {
+  const dir = useDir();
+  const why = usePermit().why("decide", w.projectId);
+  const repos = dir.projectOf(w.projectId)?.repos ?? [];
+  const q = useApi<{ items: WorkItem[] }>(`/api/work?parentId=${enc(w.id)}`);
+  const [form, setForm] = useState(NO_SUB);
+  const items = q.data?.items ?? [];
+  const empty = form.title.trim() === "";
+  return (
+    <Section title="하위 이슈" description="큰 일을 저장소별 이슈로 나눠요. 먼저 끝나야 할 이슈를 고르면 그 이슈가 끝난 뒤에 위임해요.">
+      {q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : !q.data ? <ListSkeleton rows={2} /> : (
+        <ListGroup empty={<span>하위 이슈가 없어요.</span>}>
+          {items.map((c) => (
+            <ListRow key={c.id} href={`#/work/${enc(c.id)}`} title={c.title} icon={<WorkIcon status={c.status} className="size-4" />}
+              meta={repoNameOf(repos, c.repoRoot) ?? (c.repoRoot ? "붙어 있지 않은 저장소" : "저장소 고르지 않음")}
+              badges={<><StateBadge k={c.status} table={WORK} /><WaitChip w={c} known={items} className="max-w-48 truncate" /></>} time={<When iso={c.updatedAt} />} />
+          ))}
+        </ListGroup>
+      )}
+      <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-border/60 pt-3">
+        <Field label="제목" htmlFor="sub-title" className="min-w-48 flex-1">
+          <Input {...fieldAria("sub-title")} value={form.title} maxLength={200} disabled={why !== null} onChange={(e) => setForm({ ...form, title: e.target.value })} className="h-8 rounded-md" />
+        </Field>
+        {repos.length >= 2 && (
+          <Field label="저장소" htmlFor="sub-repo">
+            <NativeSelect {...fieldAria("sub-repo")} value={form.repoRoot} disabled={why !== null} onChange={(e) => setForm({ ...form, repoRoot: e.target.value })}>
+              <NativeSelectOption value="">고르지 않음</NativeSelectOption>
+              {repos.map((r) => <NativeSelectOption key={r.rootCommit} value={r.rootCommit}>{r.name}</NativeSelectOption>)}
+            </NativeSelect>
+          </Field>
+        )}
+        <Field label="먼저 끝나야 할 이슈" htmlFor="sub-dep">
+          <NativeSelect {...fieldAria("sub-dep")} value={form.dependsOn} disabled={why !== null} onChange={(e) => setForm({ ...form, dependsOn: e.target.value })}>
+            <NativeSelectOption value="">없음</NativeSelectOption>
+            {items.filter((c) => c.status !== "cancelled").map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.title}</NativeSelectOption>)}
+          </NativeSelect>
+        </Field>
+        <ActionButton size="sm" variant="outline" busyLabel="만드는 중…" disabled={why !== null || empty} disabledReason={why ?? (empty ? "제목을 적어 주세요" : null)}
+          onAct={() => post<WorkItem>("/api/work", subIssueBody(w, form))} ok="하위 이슈를 만들었어요"
+          after={() => { setForm(NO_SUB); q.reload(); bumpChange(); }}>
+          <Plus /> 하위 이슈 더하기
+        </ActionButton>
+      </div>
+    </Section>
   );
 }

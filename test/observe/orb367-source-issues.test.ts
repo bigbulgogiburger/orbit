@@ -6,7 +6,7 @@ import { one, run } from "../../src/core/db.ts";
 import { createAgent } from "../../src/org/agents.ts";
 import { listRuns } from "../../src/org/runs.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
-import { listWork } from "../../src/org/work.ts";
+import { createWork, listWork } from "../../src/org/work.ts";
 import { addSource, confirmHost, getSource, injectTool, observeTick, openIssuesBySource, readSource, scanHost, type Connection } from "../../src/observe/index.ts";
 import { errorsIn, normalize, titleText } from "../../src/observe/group.ts";
 import { createMemoryVault } from "../../src/vault/index.ts";
@@ -247,4 +247,23 @@ test("RVB 실제 정기 틱과 지금 읽기 API는 실행에 다른 시작 이�
   assert.notEqual(manual?.id, periodic?.id);
   const visible = await api.get(`/api/runs?projectId=${s.projectId}&hide=observe-read-succeeded`);
   assert.deepEqual((visible.json as { runs: { id: string }[] }).runs.map((run) => run.id), [manual?.id]);
+});
+
+test("#472 리뷰: 소스의 열린 이슈 목록에 parentId 를 함께 주면 그 상위 이슈 아래 것만 - 상위 거르기를 버리지 않는다", async () => {
+  const w = await world();
+  const a = await w.source("상위 거르기");
+  w.state.raw = "ERROR one under parent\nERROR two elsewhere\n";
+  await readSource(w.app, a.id);
+  const top = createWork(w.app, { projectId: a.projectId, title: "큰 일" }, "test");
+  const issues = listWork(w.app, { projectId: a.projectId }).filter((i) => i.id !== top.id);
+  assert.equal(issues.length, 2, "시험 전제: 소스 이슈가 둘이어야 한다");
+  const child = issues.find((i) => /one under parent/.test(i.title))!;
+  run(w.app.db, "UPDATE work_items SET parent_id = ? WHERE id = ?", top.id, child.id);
+  const ws = await serve(w.app);
+  const api = client(ws, await login(w.app, ws, w.owner.id));
+  const both = await api.get(`/api/work?projectId=${a.projectId}&monitoring=1&sourceId=${a.id}&parentId=${top.id}`);
+  assert.equal(both.status, 200, both.text);
+  assert.deepEqual((both.json as { items: { id: string }[] }).items.map((i) => i.id), [child.id], "parentId 를 버리고 소스의 다른 이슈까지 돌려줬다");
+  const sourceOnly = await api.get(`/api/work?projectId=${a.projectId}&monitoring=1&sourceId=${a.id}`);
+  assert.equal((sourceOnly.json as { items: unknown[] }).items.length, 2);
 });
