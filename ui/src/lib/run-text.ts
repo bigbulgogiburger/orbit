@@ -411,3 +411,33 @@ export function runNewsTitle(what: string, status: string): string {
   const end: Record<string, string> = { running: "하고 있어요", succeeded: "마쳤어요", cancelled: "멈췄어요", failed: "실패했어요", held: "보류했어요" };
   return `${what} 실행을 ${end[status] ?? "마쳤어요"}`;
 }
+
+/**
+ * 위임 단계 줄(모델 · 검사 · 리뷰 · 결정 카드 · 사람)에 칠할 검사 · 리뷰 결과(ORB-483).
+ * '✓' 는 실제로 통과한(리뷰는 실제로 마친) 단계에만 - 모르면 unknown 이고, 단계 줄은 확인 전 모양으로 그려요.
+ */
+export type DelegateResult = { check: "pass" | "fail" | "unknown"; review: "done" | "none" | "fail" | "unknown" };
+export const UNKNOWN_RESULT: DelegateResult = { check: "unknown", review: "unknown" };
+
+const hasIds = (v: unknown): boolean => Array.isArray(v) && v.some(x => typeof x === "string" && x !== "");
+
+/** 실행 기록(refs · 요약)에서 검사 · 리뷰 결과를 읽어요. 검사는 실행 줄 표지(runBadge)와 같은 규칙이에요. */
+export function delegateResultOf(r: R): DelegateResult {
+  const summary = r.summary ?? "";
+  const candidate = candidateRun(r);
+  const badge = candidate ? runBadge(r, candidateText(summary)) : null;
+  const state = r.refs?.checkState;
+  const check = badge !== null
+    ? badge === "succeeded" ? "pass" : badge === "check-failed" ? "fail" : "unknown"
+    : state === "PASS" ? "pass" : state === "FAILED" ? "fail" : "unknown";
+  // 리뷰 기록 id 는 리뷰가 not-run · 실패여도 남아요(src/delegate/delegate.ts) - 끝난 요약의 서버 문장으로 마쳤는지 가려요
+  const refused = typeof r.refs?.reviewRefused === "string" && r.refs.reviewRefused !== "";
+  const review = refused ? "fail"
+    : !candidate ? "unknown"
+    : hasIds(r.refs?.reviewIds)
+      ? /AI 리뷰 지적 \d+개예요\./.test(summary) ? "done"
+        : summary.includes("AI 리뷰를 하지 않았어요.") ? "none"
+          : summary.includes("AI 리뷰를 마치지 못했어요.") ? "fail" : "unknown"
+      : summary.includes("AI 리뷰 기록이 없어요.") ? "none" : "unknown";
+  return { check, review };
+}

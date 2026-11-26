@@ -47,6 +47,16 @@ function testPort(host: string, port: number, ms: number): Promise<void> {
   });
 }
 
+/** 지문을 못 받았을 때 포트부터 가른다(#482, 목록 연결 시험) - 닫혔으면 붙이기 화면의 포트 단계와 같은 tcp-failed.
+ * 주소를 못 찾았거나 포트 확인도 시간 초과면 모르는 것이라 그냥 돌아가 지문 단계 판정을 그대로 둔다. */
+export async function refuseClosedPort(host: string, port: number): Promise<void> {
+  try { await testPort(host, port, 5_000); } catch (e) {
+    if (e instanceof OrbitError || (e as NodeJS.ErrnoException).syscall === "getaddrinfo") return;
+    throw new OrbitError("HOLD", "SSH 포트에 닿지 않았어요. 포트 번호가 맞는지, 서버 방화벽이나 AWS 보안 그룹이 이 PC의 접속을 허용하는지 확인해 주세요.",
+      { reason: "tcp-failed", next: "connection" });
+  }
+}
+
 const REASONS = new Set(["timeout", "hostkey-timeout", "host-unconfirmed", "host-changed", "fingerprint-mismatch", "key-missing", "key-unreadable", "key-format", "key-unverified", "key-permissions",
   "service-not-found", "container-not-found", "log-file-not-found", "log-target-unverified"]);
 

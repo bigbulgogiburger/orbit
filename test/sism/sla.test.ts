@@ -30,7 +30,7 @@ test("기한 계산: 24시간 정책이면 받은 시각 + 시한(P1 30분·240�
   }
   const p1 = listRequests(w.app, { open: true }).find((x) => x.priority === "P1");
   assert.equal(p1?.respondBy, "2026-10-13T09:30:00.000Z", "P1 응답 30분");
-  assert.equal(p1?.respondWarnAt, plus(at, 22), "75% 지점(30분의 75% → 22분)");
+  assert.equal(p1?.respondWarnAt, plus(at, 22.5), "75% 지점(30분의 75% → 22분 30초, 초 단위 - #484)");
 });
 
 test("기한 계산(업무 시간, UTC+9 월~금 9~18시): 금요일 17:50 에 받은 30분은 월요일 9:20, 주말에 받은 것은 월요일 9시부터 센다", () => {
@@ -56,7 +56,7 @@ test("업무 시간 정책으로 받은 요청은 그 정책의 기한을 쓰고
   updateCustomer(w.app, w.customer.id, w.customer.version + 1, { slaPolicyId: biz.id }, "test");
   const r = submitRequest(w.app, { projectId: w.project.id, kind: "incident", priority: "P1", title: "금요일 저녁 장애" }, "test");
   assert.equal(r.item.slaRespondBy, "2026-10-19T00:20:00.000Z");
-  assert.equal(r.request.respondWarnAt, "2026-10-19T00:12:00.000Z", "22분 = 금 10분 + 월 12분");
+  assert.equal(r.request.respondWarnAt, "2026-10-19T00:12:30.000Z", "22분 30초 = 금 10분 + 월 12분 30초(초 단위 - #484)");
 });
 
 test("reject: 고객사가 없는 프로젝트·정책 없는 고객사는 기한 없이 받고 경고한다", () => {
@@ -127,7 +127,9 @@ test("틱: 75% 가 지나면 주의 알림 한 번, 넘기면 긴급 알림 한 
   const a = submitRequest(w.app, { projectId: w.project.id, kind: "incident", priority: "P1", title: "느린 장애" }, "test").item;
   w.clock.advance(21 * 60);
   assert.deepEqual(slaTick(w.app, w.clock.now()), { warned: 0, breached: 0 }, "75% 전");
-  w.clock.advance(60); // 22분 = 75%
+  w.clock.advance(60); // 22분 - 아직 75%(22분 30초) 전, 분으로 버리지 않는다(#484)
+  assert.deepEqual(slaTick(w.app, w.clock.now()), { warned: 0, breached: 0 }, "22분은 아직 75% 전");
+  w.clock.advance(30); // 22분 30초 = 75%
   assert.deepEqual(slaTick(w.app, w.clock.now()), { warned: 1, breached: 0 });
   slaTick(w.app, w.clock.now());
   w.clock.advance(60);
@@ -183,7 +185,7 @@ test("reject: 위반 알림을 이미 낸 열린 이슈가 틱 상한만큼 쌓�
     w.app.db.prepare(`INSERT INTO sla_events (work_item_id, kind, target, deadline, at) SELECT id, 'breach', ?, ${col}, ? FROM work_items WHERE id LIKE 'work-old-%'`).run(target, old);
   }
   const fresh = submitRequest(w.app, { projectId: w.project.id, kind: "incident", priority: "P1", title: "새 장애" }, "test").item;
-  w.clock.advance(22 * 60); // 새 요청의 응답 기한 75%
+  w.clock.advance(22 * 60 + 30); // 새 요청의 응답 기한 75%(22분 30초)
   assert.deepEqual(slaTick(w.app, w.clock.now()), { warned: 1, breached: 0 }, "새 요청을 본다");
   assert.deepEqual(sla(w.app, "sla.warn").map((n) => n.ref), [`#/work/${fresh.id}`]);
   // 응답한 뒤에도 남은 해결 기한은 계속 본다
