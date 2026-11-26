@@ -5,13 +5,19 @@ import { audit } from "../core/audit.ts";
 import { all, jsonCol, one, run, tx } from "../core/db.ts";
 import { OrbitError, idOf, oneOfValue, optText, text } from "../core/errors.ts";
 import { locationProblem } from "../core/hooks.ts";
-import { watchBranchOf } from "../runner/git.ts";
+import { maskOrbitAuth } from "../core/auth-secrets.ts";
+import { notify } from "../notify/notify.ts";
+import { resolveCommit, watchBranchOf } from "../runner/git.ts";
 import { type ApprovedRepo, approveRepo, readConfig } from "../runner/repos.ts";
 import { PERSON_ROLES, PROJECT_MODES, ensureOrg } from "./schema.ts";
 
 export type ProjectMode = (typeof PROJECT_MODES)[number];
 export type PersonRole = (typeof PERSON_ROLES)[number];
-export type ProjectRepo = { rootCommit: string; path: string; name: string; addedAt: string };
+/**
+ * baseBranch: 이 저장소의 기본 브랜치(null 이면 프로젝트 감시 브랜치 첫째 - repoBranch).
+ * branchMissing: 그 브랜치를 못 찾았는가(기본 브랜치를 바꿀 때와 하트비트 감시가 채운다. 붙인 뒤 아직 안 봤으면 false).
+ */
+export type ProjectRepo = { rootCommit: string; path: string; name: string; addedAt: string; baseBranch: string | null; branchMissing: boolean };
 export type Project = {
   id: string;
   name: string;
@@ -46,6 +52,8 @@ function reposOf(app: App, projectId: string): ProjectRepo[] {
     path: String(r.path),
     name: String(r.name),
     addedAt: String(r.added_at),
+    baseBranch: r.base_branch === null || r.base_branch === undefined ? null : String(r.base_branch),
+    branchMissing: Number(r.branch_missing ?? 0) === 1,
   }));
 }
 
@@ -220,6 +228,75 @@ export function updateProject(app: App, id: string, patch: Record<string, unknow
     app.bus.emit("project", { id, projectId: id });
     return getProject(app, id);
   });
+}
+
+/** 이 저장소에서 일할 브랜치 - 저장소에 정한 것, 없으면 프로젝트 감시 브랜치 첫째, 그것도 없으면 main. */
+export function repoBranch(p: Project, repo: { baseBranch: string | null }): string {
+  return repo.baseBranch ?? p.watchBranches[0] ?? "main";
+}
+
+/** 저장소 기본 브랜치 이름 - git ref 이름 규칙의 안전한 부분집합만. */
+const REPO_BRANCH = /^[A-Za-z0-9._/-]{1,200}$/;
+
+/** 저장소의 기본 브랜치를 정하거나(이름) 비운다(null - 프로젝트 감시 브랜치를 따른다). */
+export function setRepoBranch(app: App, projectId: string, root: string, branch: string | null, actor: string): Project {
+  ensureOrg(app);
+  // 잘못 붙여 넣은 Orbit 로그인 값은 저장 · 응답 · 감사에 남기지 않는다 - 가려지는 글이면 거절하고, 값은 오류 글에 넣지 않는다(아래 모양 검사보다 먼저).
+  if (typeof branch === "string" && maskOrbitAuth(app, branch) !== branch) throw new OrbitError("BAD_INPUT", "기본 브랜치에 로그인 값처럼 보이는 글이 있어 저장하지 않았어요. 브랜치 이름만 적어 주세요");
+  if (branch !== null && (typeof branch !== "string" || !REPO_BRANCH.test(branch) || branch.includes("..") || branch.startsWith("-") || branch.endsWith(".lock"))) {
+    throw new OrbitError("BAD_INPUT", `브랜치 이름이 안전하지 않아요: ${String(branch)}`);
+  }
+  // 이름만 받는다 - refs/heads/main 같은 ref 꼴은 곳마다 다르게 풀릴 수 있다(refs/heads/refs/heads/main 과 refs/heads/main, #470 리뷰 2차).
+  if (branch !== null && branch.startsWith("refs/")) throw new OrbitError("BAD_INPUT", "기본 브랜치는 refs/ 없이 이름만 적어 주세요(예: main)");
+  const p0 = getProject(app, projectId);
+  const repo0 = p0.repos.find((x) => x.rootCommit === root);
+  if (repo0 === undefined) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니에요");
+  // 새 기본 브랜치가 그 저장소에 있는지 지금 본다(로컬 git, 읽기만) - 옛 브랜치의 못 찾음 표시가 새 브랜치에 남지 않게(#470 리뷰).
+  // 확인하지 못하면(저장소를 못 읽음) 못 찾음으로 둔다 - 모름을 '있음'으로 보이지 않는다. 다음 감시 틱이 다시 맞춘다.
+  const target = repoBranch(p0, { baseBranch: branch });
+  const missing = resolveCommit(repo0.path, `refs/heads/${target}`) === null;
+  let newlyMissing = false;
+  const out = tx(app.db, () => {
+    const p = getProject(app, projectId);
+    const cur = one<{ base_branch: string | null; branch_missing: number }>(app.db, "SELECT base_branch, branch_missing FROM project_repos WHERE project_id = ? AND root_commit = ?", projectId, root);
+    if (cur === undefined) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니에요");
+    // 알림은 못 찾음으로 바뀔 때나 일할 브랜치가 바뀔 때만 - 이미 못 찾음인 같은 브랜치를 다시 저장해도 쌓지 않는다(#470 리뷰 2차).
+    newlyMissing = missing && (Number(cur.branch_missing) !== 1 || repoBranch(p, { baseBranch: cur.base_branch }) !== target);
+    run(app.db, "UPDATE project_repos SET base_branch = ?, branch_missing = ? WHERE project_id = ? AND root_commit = ?", branch, missing ? 1 : 0, projectId, root);
+    audit(app, actor, "project.repo.branch", projectId, { rootCommit: root, from: cur.base_branch, to: branch });
+    app.bus.emit("project", { id: projectId, projectId });
+    return getProject(app, projectId);
+  });
+  // 표시를 여기서 맞췄으니 감시는 '바뀜'을 못 본다 - 못 찾은 브랜치로 바꿨으면 감시 알림과 같은 알림을 여기서 한 번 남긴다(옛 브랜치도 못 찾았을 때 포함).
+  if (newlyMissing) {
+    try {
+      notify(app, {
+        projectId,
+        kind: "heartbeat.watch",
+        severity: "warn",
+        title: `${p0.name}: ${repo0.name} 저장소에서 ${target} 브랜치를 찾지 못했어요`.slice(0, 200),
+        body: "이 저장소의 새 커밋을 볼 수 없고, 위임도 이 브랜치에서 시작하지 못해요.\n프로젝트 화면에서 이 저장소의 기본 브랜치를 저장소에 있는 브랜치로 바꿔 주세요.",
+        ref: `#/projects/${projectId}/repos/${root}`,
+        dedupeKey: `hb:branch-missing:${root}:${app.now().toISOString()}`,
+      });
+    } catch {
+      /* 알림을 못 남겨도 저장은 그대로 */
+    }
+  }
+  return out;
+}
+
+/**
+ * 감시가 저장소의 브랜치를 못 찾았는지 남긴다. 값이 바뀔 때만 쓰고 true 를 돌려준다(알림은 바뀔 때만 - 폭주 금지).
+ * 저장소가 없거나 같은 값이면 false.
+ */
+export function setRepoBranchMissing(app: App, root: string, missing: boolean): boolean {
+  ensureOrg(app);
+  const r = one<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE root_commit = ?", root);
+  if (r === undefined) return false;
+  const changed = run(app.db, "UPDATE project_repos SET branch_missing = ? WHERE root_commit = ? AND branch_missing <> ?", missing ? 1 : 0, root, missing ? 1 : 0) === 1;
+  if (changed) app.bus.emit("project", { id: r.project_id, projectId: r.project_id });
+  return changed;
 }
 
 /** 무인 로컬 실행 허용을 바꾼다 - 승인 카드의 "적용" 단계만 부른다(직접 노출하지 않는다). */

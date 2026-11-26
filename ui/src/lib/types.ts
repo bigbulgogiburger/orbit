@@ -26,7 +26,11 @@ export type FolderList = {
   truncated: boolean;
 };
 
-export type Repo = { rootCommit: string; path: string; name: string; addedAt: string };
+/**
+ * baseBranch(#470): 이 저장소의 기본 branch - null 이면 프로젝트 감시 branch 첫째를 따른다(lib/work-links.ts repoBranchOf).
+ * branchMissing: 감시가 그 branch 를 찾지 못했는가. 옛 서버면 둘 다 없다(없으면 감시 branch 를 따르고, 못 찾았다고 말하지 않는다).
+ */
+export type Repo = { rootCommit: string; path: string; name: string; addedAt: string; baseBranch?: string | null; branchMissing?: boolean };
 export type Project = {
   id: string;
   name: string;
@@ -98,6 +102,14 @@ export type WorkItem = {
   externalRef: string | null;
   slaResolveBy: string | null;
   labels: string[];
+  /** 상위 이슈(#472). 옛 응답에는 없을 수 있다. */
+  parentId?: string | null;
+  /** 어느 저장소의 일인지(#469, project_repos.root_commit) - 비어 있으면 옛 동작(저장소 하나인 프로젝트는 그 저장소). */
+  repoRoot?: string | null;
+  /** 이 이슈가 끝나면 뒤 이슈의 지시문에 넘길 약속 메모(#473, 서버가 가린 글). */
+  promiseNote?: string;
+  /** 먼저 끝나야 할 이슈 id(#471, 만든 순서). */
+  dependsOn?: string[];
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -108,7 +120,10 @@ export type WorkItem = {
  * after(ORB-319): 리드가 이 일감보다 먼저 집을 할 일 - 있으면 '다음 틱'이 아니라 그 일감 다음 차례다.
  */
 export type WorkPickup = { by: string | null; why: string | null; after?: { id: string; title: string; ahead?: number } };
-export type WorkDetail = WorkItem & { projectName: string; createdByName: string; pickup?: WorkPickup | null };
+/** 앞 이슈 중 아직 끝나지 않은 것(#471, 취소 포함 - 취소는 통과가 아니다). 제목은 서버가 가렸다. */
+export type WaitingOn = { id: string; title: string; status: string };
+/** waitingOn: 상세 응답에만 있다. 없는데 dependsOn 이 있으면 모름이다(통과로 보지 않는다). */
+export type WorkDetail = WorkItem & { projectName: string; createdByName: string; pickup?: WorkPickup | null; waitingOn?: WaitingOn[] };
 
 export type Goal = {
   id: string;

@@ -4,7 +4,8 @@
 import type { App } from "../core/app.ts";
 import { one } from "../core/db.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
-import { type WorkItem, listWork } from "../org/work.ts";
+import { type ProjectRepo, getProject } from "../org/projects.ts";
+import { type WorkItem, listWork, waitingOn } from "../org/work.ts";
 import { ensureHeartbeat, stateKeyOf } from "./store.ts";
 
 function agentOrNull(app: App, id: string): Agent | null {
@@ -59,6 +60,24 @@ export function pickupVersion(app: App, projectId: string, workItemId: string, v
   return prior !== undefined && Number.isSafeInteger(prior.version) && prior.version > 0 ? prior.version : version;
 }
 
+/** 저장소를 정하지 못한 이슈의 이유(위임의 보류 이유와 같은 말 - 위임 모듈은 읽지 않는다). */
+export const PICKUP_REPO_UNSET = "어느 저장소 일인지 정해 주세요 - 이슈에서 저장소를 골라 주세요";
+
+/**
+ * 자동 집기가 이 이슈를 건너뛰는 이유(#469·#471) - 먼저 끝나야 할 이슈를 기다리거나(취소도 기다림), 저장소를 정할 수 없을 때(여럿인데 이슈 칸이 비었거나
+ * 고른 저장소가 빠짐). 위임의 저장소 고르기(repoFor)와 같은 규칙이다. 저장소가 없는 프로젝트는 지금 길 그대로(건너뛰지 않는다). 없으면 null.
+ */
+export function pickupBlocked(app: App, w: WorkItem, repos: readonly Pick<ProjectRepo, "rootCommit">[]): { code: "waiting_on" | "repo_unset"; why: string } | null {
+  if (w.dependsOn.length > 0) {
+    const waiting = waitingOn(app, w);
+    if (waiting.length > 0) return { code: "waiting_on", why: `먼저 끝나야 할 이슈가 있어요: ${waiting[0]!.title.slice(0, 120)}${waiting.length > 1 ? ` 외 ${waiting.length - 1}개` : ""}` };
+  }
+  if (repos.length === 0) return null;
+  const picked = w.repoRoot ?? "";
+  if (picked !== "" ? !repos.some((r) => r.rootCommit === picked) : repos.length > 1) return { code: "repo_unset", why: PICKUP_REPO_UNSET };
+  return null;
+}
+
 export type PickupCandidate = { work: WorkItem; revision: number; held: { total: number; n: number; last: string | null }; key: string[] };
 
 /** 이 일감을 지금 집으면 접수될 집기와 그 열쇠 - 막혀 끝난 집기 수만큼 again-N 을 붙여 같은 판이라도 다시 접수된다(Codex r1). */
@@ -91,10 +110,12 @@ function pickupSpent(app: App, c: PickupCandidate): boolean {
 export function nextPickup(app: App, projectId: string, lead: Agent, page = 200): PickupCandidate | null {
   ensureHeartbeat(app); // 일감 화면은 하트비트가 한 번도 돌기 전에도 묻는다
   // 끝난 집기는 할 일로 남아 앞자리를 차지하므로 한 쪽(page)만 보면 그 뒤가 다시 굶는다 - 끝까지 넘겨 본다(Codex r1). GUARD:orb319-page-all
+  const repos = getProject(app, projectId).repos;
   for (let offset = 0; ; offset += page) {
     const rows = listWork(app, { projectId, status: "todo", limit: page, offset });
     for (const w of rows) {
       if (w.checkoutRunId !== null || !pickupCovers(app, lead, w)) continue; // GUARD:orb300-direct-report
+      if (pickupBlocked(app, w, repos) !== null) continue; // 앞 이슈를 기다리거나 저장소를 못 정한 이슈는 건너뛰고 다음 후보(#469·#471)
       const c = pickupCandidate(app, projectId, w);
       if (!pickupSpent(app, c)) return c; // GUARD:orb319-skip-spent
     }
@@ -109,11 +130,12 @@ export function nextPickup(app: App, projectId: string, lead: Agent, page = 200)
 export function pickupAhead(app: App, projectId: string, lead: Agent, workId: string, page = 200): number | null {
   ensureHeartbeat(app);
   let ahead = 0;
+  const repos = getProject(app, projectId).repos;
   for (let offset = 0; ; offset += page) {
     const rows = listWork(app, { projectId, status: "todo", limit: page, offset });
     for (const w of rows) {
       if (w.id === workId) return ahead;
-      if (w.checkoutRunId !== null || !pickupCovers(app, lead, w)) continue;
+      if (w.checkoutRunId !== null || !pickupCovers(app, lead, w) || pickupBlocked(app, w, repos) !== null) continue;
       if (!pickupSpent(app, pickupCandidate(app, projectId, w))) ahead++; // GUARD:orb329-pickup-ahead
     }
     if (rows.length < page) return null;
@@ -135,6 +157,9 @@ export function pickupStatus(app: App, w: WorkItem): PickupStatus | null {
   if (!lead.autoPickup) return { by: null, why: `이 프로젝트의 담당 에이전트 ${lead.name} 의 '새 이슈 스스로 가져오기'가 꺼져 있어요` };
   if (!canWork(lead)) return { by: null, why: `이 프로젝트의 담당 에이전트(${lead.name})가 지금 쉬는 중이에요` };
   if (!pickupCovers(app, lead, w)) return { by: null, why: `이 이슈에 배정된 에이전트가 프로젝트 담당 에이전트 ${lead.name} 의 직속이 아니에요` };
+  // 앞 이슈를 기다리거나 저장소를 못 정하면 스스로 집지 않는다 - 그 이유를 이슈 화면에 보인다(#469·#471).
+  const blocked = pickupBlocked(app, w, getProject(app, w.projectId).repos);
+  if (blocked !== null) return { by: null, why: blocked.code === "waiting_on" ? `${blocked.why}. 그 이슈가 끝나면 가져가요` : blocked.why };
   ensureHeartbeat(app);
   if (pickupSpent(app, pickupCandidate(app, w.projectId, w))) // GUARD:orb319-status-spent
     return { by: null, why: "이미 한 번 가져가서 낸 착수 카드가 시작 없이 끝났어요. 만료나 거절, 보류로 끝나서 같은 내용으로는 다시 내지 않아요. 이슈를 고치면 다시 가져가요" };

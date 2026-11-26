@@ -32,6 +32,12 @@ export type WorkItem = {
   respondedAt: string | null;
   resolvedAt: string | null;
   labels: string[];
+  /** 어느 저장소의 일인지(project_repos.root_commit). 비어 있으면 옛 동작(저장소 하나인 프로젝트는 그 저장소). */
+  repoRoot: string | null;
+  /** 이 이슈가 끝나면 뒤 이슈에 넘길 약속 메모(사람 글, 저장 전에 가린다). */
+  promiseNote: string;
+  /** 먼저 끝나야 할 이슈 id(만든 순서). */
+  dependsOn: string[];
   createdBy: string;
   createdAt: string;
   updatedAt: string;
@@ -40,6 +46,8 @@ export type WorkItem = {
   workOrigin?: WorkOrigin;
 };
 
+/** 앞 이슈 id 를 만든 순서로(통째 바꾸면 시각이 같아 rowid 가 순서를 정한다) - 목록도 한 질의로 읽는다. */
+const DEPS_SQL = "(SELECT json_group_array(depends_on) FROM (SELECT depends_on FROM work_deps WHERE work_id = work_items.id ORDER BY created_at, rowid)) AS depends_on_list";
 const s = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
 const toWork = (r: Record<string, unknown>): WorkItem => ({
   id: String(r.id),
@@ -61,6 +69,9 @@ const toWork = (r: Record<string, unknown>): WorkItem => ({
   respondedAt: s(r.responded_at),
   resolvedAt: s(r.resolved_at),
   labels: jsonCol<string[]>(r.labels, []),
+  repoRoot: s(r.repo_root),
+  promiseNote: r.promise_note === null || r.promise_note === undefined ? "" : String(r.promise_note),
+  dependsOn: jsonCol<string[]>(r.depends_on_list, []),
   createdBy: String(r.created_by),
   createdAt: String(r.created_at),
   updatedAt: String(r.updated_at),
@@ -82,7 +93,7 @@ export const MAX_DELEGATION_DEPTH = 3;
 
 export function getWork(app: App, id: string): WorkItem {
   ensureOrg(app);
-  const r = one<Record<string, unknown>>(app.db, "SELECT * FROM work_items WHERE id = ?", id);
+  const r = one<Record<string, unknown>>(app.db, `SELECT *, ${DEPS_SQL} FROM work_items WHERE id = ?`, id);
   if (r === undefined) throw new OrbitError("NOT_FOUND", `이슈가 없어요: ${id}`);
   return toWork(r);
 }
@@ -94,7 +105,7 @@ export function maskWorkText(app: App, work: WorkItem): WorkItem {
 
 export function workTextMasker(app: App): (work: WorkItem) => WorkItem {
   const mask = orbitAuthMasker(app);
-  return (work) => ({ ...work, title: mask(work.title), body: mask(work.body) });
+  return (work) => ({ ...work, title: mask(work.title), body: mask(work.body), promiseNote: mask(work.promiseNote) });
 }
 
 /** 제목·우선순위 수정과 무관하게 이슈를 막힘으로 보낸 마지막 감사 사건을 읽는다. */
@@ -111,7 +122,7 @@ export function workBlockedBy(app: App, id: string): { kind: "run"; runId: strin
 }
 
 /** goalIds - 여러 목표 중 하나(하위 목표 포함 거르기, ORB-257). goalId 와 함께 주면 둘 다 맞아야 한다. */
-export type WorkFilter = { projectId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; goalIds?: string[]; kind?: WorkKind; monitoring?: boolean; withOrigin?: boolean; ids?: readonly string[]; limit?: number; offset?: number };
+export type WorkFilter = { projectId?: string; parentId?: string; status?: WorkStatus | WorkStatus[]; assigneeAgentId?: string; goalId?: string; goalIds?: string[]; kind?: WorkKind; monitoring?: boolean; withOrigin?: boolean; ids?: readonly string[]; limit?: number; offset?: number };
 
 const PRIORITY_ORDER = "CASE priority WHEN 'P1' THEN 1 WHEN 'P2' THEN 2 WHEN 'P3' THEN 3 ELSE 4 END";
 
@@ -146,6 +157,7 @@ export function listWork(app: App, f: WorkFilter = {}): WorkItem[] {
     args.push(v);
   };
   eq("project_id", f.projectId);
+  eq("parent_id", f.parentId);
   eq("assignee_agent_id", f.assigneeAgentId);
   eq("goal_id", f.goalId);
   eq("kind", f.kind);
@@ -171,7 +183,7 @@ export function listWork(app: App, f: WorkFilter = {}): WorkItem[] {
   const limit = Math.min(Math.max(f.limit ?? 500, 1), 2000);
   return all<Record<string, unknown>>(
     app.db,
-    `SELECT *${f.withOrigin ? `, ${origin} AS work_origin` : ""} FROM work_items ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${PRIORITY_ORDER}, COALESCE(sla_resolve_by, '9999'), created_at, rowid LIMIT ? OFFSET ?`,
+    `SELECT *, ${DEPS_SQL}${f.withOrigin ? `, ${origin} AS work_origin` : ""} FROM work_items ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${PRIORITY_ORDER}, COALESCE(sla_resolve_by, '9999'), created_at, rowid LIMIT ? OFFSET ?`,
     ...args,
     limit,
     Math.max(Math.trunc(f.offset ?? 0), 0), // 넘겨 읽기(ORB-319 리드 집기) - 같은 시각 줄은 rowid 로 순서를 고정한다
@@ -194,6 +206,9 @@ export type WorkInput = {
   customerId?: unknown;
   slaRespondBy?: unknown;
   slaResolveBy?: unknown;
+  repoRoot?: unknown;
+  dependsOn?: unknown;
+  promiseNote?: unknown;
 };
 
 const optId = (v: unknown, what: string): string | null => (v === undefined || v === null || v === "" ? null : idOf(v, what));
@@ -202,6 +217,68 @@ const isoOrNull = (v: unknown, what: string): string | null => {
   if (typeof v !== "string" || Number.isNaN(Date.parse(v))) throw new OrbitError("BAD_INPUT", `${what}: 날짜로 적어 주세요`);
   return new Date(v).toISOString();
 };
+
+export const MAX_DEPENDS_ON = 20;
+export const MAX_PROMISE_NOTE = 2000;
+const DEP_WHAT = "먼저 끝나야 할 이슈";
+
+/** 저장소 칸 - 비우기(null·빈 글) 또는 그 프로젝트에 붙은 저장소만. tx 안에서 부른다. */
+function repoRootOf(app: App, projectId: string, v: unknown): string | null {
+  if (v === null || v === "") return null;
+  if (typeof v !== "string" || one(app.db, "SELECT 1 FROM project_repos WHERE project_id = ? AND root_commit = ?", projectId, v) === undefined) {
+    throw new OrbitError("BAD_INPUT", "이 프로젝트에 붙은 저장소가 아니에요");
+  }
+  return v;
+}
+
+/** 앞 이슈 목록의 모양(null 은 비우기, 같은 id 는 한 번만 · 순서 유지). 있는지·프로젝트·고리는 checkDeps 가 tx 안에서 본다. */
+function depsOf(v: unknown): string[] {
+  if (v === null) return [];
+  if (!Array.isArray(v) || v.length > MAX_DEPENDS_ON) throw new OrbitError("BAD_INPUT", `${DEP_WHAT}는 ${MAX_DEPENDS_ON}개 이하 목록이어야 해요`);
+  return [...new Set(v.map((x) => idOf(x, DEP_WHAT)))];
+}
+
+/** 앞 이슈는 같은 프로젝트에 있어야 하고, 자기 자신이거나 따라가다 이 이슈로 돌아오면(고리) 거절한다. */
+function checkDeps(app: App, workId: string, projectId: string, deps: readonly string[]): void {
+  for (const d of deps) {
+    if (d === workId) throw new OrbitError("BAD_INPUT", "자기 자신을 먼저 끝나야 할 이슈로 둘 수 없어요");
+    const r = one<{ project_id: string }>(app.db, "SELECT project_id FROM work_items WHERE id = ?", d);
+    if (r === undefined) throw new OrbitError("NOT_FOUND", `${DEP_WHAT}가 없어요: ${d}`);
+    if (r.project_id !== projectId) throw new OrbitError("BAD_INPUT", `${DEP_WHAT}는 같은 프로젝트여야 해요`);
+  }
+  const seen = new Set<string>();
+  const next = [...deps];
+  while (next.length > 0) {
+    const cur = next.pop() as string;
+    if (cur === workId) throw new OrbitError("BAD_INPUT", "먼저 끝나야 할 이슈가 서로 기다려요");
+    if (seen.has(cur)) continue;
+    seen.add(cur);
+    for (const r of all<{ depends_on: string }>(app.db, "SELECT depends_on FROM work_deps WHERE work_id = ?", cur)) next.push(String(r.depends_on));
+  }
+}
+
+/** 앞 이슈를 통째 바꾼다(주어진 순서대로 - 읽을 때 rowid 순). */
+function writeDeps(app: App, workId: string, deps: readonly string[], at: string): void {
+  run(app.db, "DELETE FROM work_deps WHERE work_id = ?", workId);
+  for (const d of deps) run(app.db, "INSERT INTO work_deps (work_id, depends_on, created_at) VALUES (?, ?, ?)", workId, d, at);
+}
+
+/** 약속 메모 - 사람이 붙여 넣는 글이라 저장 전에 Orbit 로그인 값을 가린다. */
+const promiseNoteOf = (app: App, v: unknown): string => maskOrbitAuth(app, optText(v, "약속 메모", { max: MAX_PROMISE_NOTE, multiline: true }) ?? "");
+
+/**
+ * 앞 이슈 중 아직 끝나지 않은 것(만든 순서). 취소도 기다림이다 - 취소는 통과가 아니다.
+ * 제목은 가려서 돌려준다(응답·HOLD 문구·지시문에 그대로 써도 되게).
+ */
+export function waitingOn(app: App, w: WorkItem): { id: string; title: string; status: WorkStatus }[] {
+  ensureOrg(app);
+  const mask = orbitAuthMasker(app);
+  return all<{ id: string; title: string; status: string }>(
+    app.db,
+    "SELECT w.id, w.title, w.status FROM work_deps d JOIN work_items w ON w.id = d.depends_on WHERE d.work_id = ? AND w.status <> 'done' ORDER BY d.created_at, d.rowid",
+    w.id,
+  ).map((r) => ({ id: String(r.id), title: mask(String(r.title)), status: String(r.status) as WorkStatus }));
+}
 
 function labelsOf(v: unknown): string[] {
   if (v === undefined) return [];
@@ -228,6 +305,8 @@ export function createWork(app: App, input: WorkInput, actor: string): WorkItem 
   const assignee = optId(input.assigneeAgentId, "담당 에이전트");
   const customerId = optText(input.customerId, "고객사", { max: 40 });
   const labels = labelsOf(input.labels);
+  const deps = input.dependsOn === undefined ? [] : depsOf(input.dependsOn);
+  const promiseNote = promiseNoteOf(app, input.promiseNote);
   const id = newId("work", app.now());
   const at = app.now().toISOString();
   return tx(app.db, () => {
@@ -248,21 +327,24 @@ export function createWork(app: App, input: WorkInput, actor: string): WorkItem 
     if (externalRef !== null && one(app.db, "SELECT 1 FROM work_items WHERE project_id = ? AND source = ? AND external_ref = ?", projectId, source, externalRef) !== undefined) {
       throw new OrbitError("CONFLICT", `이미 가져온 외부 이슈예요: ${externalRef}`);
     }
+    const repoRoot = input.repoRoot === undefined ? null : repoRootOf(app, projectId, input.repoRoot);
+    checkDeps(app, id, projectId, deps);
     run(
       app.db,
       `INSERT INTO work_items (id, project_id, goal_id, parent_id, title, body, kind, priority, status, assignee_agent_id, source, external_ref, customer_id,
-         sla_respond_by, sla_resolve_by, labels, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+         sla_respond_by, sla_resolve_by, labels, created_by, created_at, updated_at, repo_root, promise_note)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       id, projectId, goalId, parentId, title, body, kind, priority, status, assignee, source, externalRef, customerId,
-      isoOrNull(input.slaRespondBy, "응답 기한"), isoOrNull(input.slaResolveBy, "해결 기한"), JSON.stringify(labels), actor, at, at,
+      isoOrNull(input.slaRespondBy, "응답 기한"), isoOrNull(input.slaResolveBy, "해결 기한"), JSON.stringify(labels), actor, at, at, repoRoot, promiseNote,
     );
+    writeDeps(app, id, deps, at);
     audit(app, actor, "work.create", id, { projectId, kind, priority });
     app.bus.emit("work", { id, projectId });
     return getWork(app, id);
   });
 }
 
-/** 사람이 고치는 칸(제목·본문·우선순위·목표·담당·라벨·기한). 상태는 transition 으로만. version 을 맞춰야 한다. */
+/** 사람이 고치는 칸(제목·본문·우선순위·목표·담당·라벨·기한·저장소·앞 이슈·약속 메모). 상태는 transition 으로만. version 을 맞춰야 한다. */
 export function updateWork(app: App, id: string, version: number, patch: Record<string, unknown>, actor: string): WorkItem {
   const cur = getWork(app, id);
   const checkVersion = (actual: number) => {
@@ -277,6 +359,10 @@ export function updateWork(app: App, id: string, version: number, patch: Record<
   const mask = orbitAuthMasker(app);
   const title = mask(updateTitle ? text(patch.title, "이슈 제목", { max: 200 }) : cur.title);
   const body = mask(updateBody ? optText(patch.body, "본문", { max: 20_000, multiline: true }) ?? "" : cur.body);
+  // 저장소·앞 이슈·약속 메모는 Orbit 칸이다 - 트래커에서 가져온 이슈도 고친다.
+  const promiseNote = patch.promiseNote === undefined ? cur.promiseNote : promiseNoteOf(app, patch.promiseNote);
+  const promiseNoteView = mask(promiseNote);
+  const deps = patch.dependsOn === undefined ? null : depsOf(patch.dependsOn);
   return tx(app.db, () => {
     const current = one<{ version: number }>(app.db, "SELECT version FROM work_items WHERE id = ?", id);
     if (current === undefined) throw new OrbitError("NOT_FOUND", `이슈가 없어요: ${id}`);
@@ -289,18 +375,22 @@ export function updateWork(app: App, id: string, version: number, patch: Record<
     const slaResolveBy = patch.slaResolveBy === undefined ? cur.slaResolveBy : isoOrNull(patch.slaResolveBy, "해결 기한");
     if (goalId !== null && one(app.db, "SELECT 1 FROM goals WHERE id = ?", goalId) === undefined) throw new OrbitError("NOT_FOUND", `목표가 없어요: ${goalId}`);
     if (assignee !== null && one(app.db, "SELECT 1 FROM agents WHERE id = ? AND status <> 'retired'", assignee) === undefined) throw new OrbitError("NOT_FOUND", `담당 에이전트가 없어요: ${assignee}`);
+    const repoRoot = patch.repoRoot === undefined ? cur.repoRoot : repoRootOf(app, cur.projectId, patch.repoRoot);
+    if (deps !== null) checkDeps(app, id, cur.projectId, deps);
+    const at = app.now().toISOString();
     const n = run(
       app.db,
       `UPDATE work_items SET ${updateTitle ? "title = ?, " : ""}${updateBody ? "body = ?, " : ""}
-       priority = ?, goal_id = ?, assignee_agent_id = ?, labels = ?, sla_respond_by = ?, sla_resolve_by = ?, updated_at = ?, version = version + 1
+       priority = ?, goal_id = ?, assignee_agent_id = ?, labels = ?, sla_respond_by = ?, sla_resolve_by = ?, repo_root = ?, promise_note = ?, updated_at = ?, version = version + 1
        WHERE id = ? AND version = ?`,
       ...(updateTitle ? [title] : []), ...(updateBody ? [body] : []),
-      priority, goalId, assignee, JSON.stringify(labels), slaRespondBy, slaResolveBy, app.now().toISOString(), id, version,
+      priority, goalId, assignee, JSON.stringify(labels), slaRespondBy, slaResolveBy, repoRoot, promiseNote, at, id, version,
     );
     if (n !== 1) throw new OrbitError("CONFLICT", "다른 곳에서 먼저 고쳤어요");
+    if (deps !== null) writeDeps(app, id, deps, at);
     audit(app, actor, "work.update", id, { fields: Object.keys(patch) });
     app.bus.emit("work", { id, projectId: cur.projectId });
-    return { ...getWork(app, id), title, body };
+    return { ...getWork(app, id), title, body, promiseNote: promiseNoteView };
   });
 }
 

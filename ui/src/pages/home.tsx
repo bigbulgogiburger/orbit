@@ -12,6 +12,7 @@ import { HOME_QUIET, homeQueueHeading, homeQuiet, homeWaitingCount, monitoringRo
 import { FirstSetup, HomeAgentEmpty, OperatingSetup, SetupDone } from "@/components/first-setup";
 import { LiveBand } from "@/components/live-band";
 import { Mascot } from "@/components/mascot";
+import { WaitChip } from "@/components/work-wait";
 import { useActivity } from "@/hooks/use-activity";
 import { useApi } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir, type Directory } from "@/hooks/use-directory";
@@ -530,7 +531,9 @@ function MonitoringGroup({ waiting }: { waiting: readonly AttentionItem[] }) {
             title={w.title}
             wrapTitle
             meta={[dir.projectOf(w.projectId)?.name, w.assigneeAgentId ? dir.agentOf(w.assigneeAgentId)?.name : undefined].filter(Boolean).join(" · ") || undefined}
-            badges={m.judged && w.assigneeAgentId === null ? <Tone tone="muted">담당 없음</Tone> : undefined}
+            // 기다리는 이슈의 작은 표지(#471) - 앞 이슈가 없으면 칸을 비운다(지금과 같게)
+            badges={(m.judged && w.assigneeAgentId === null) || (w.dependsOn?.length ?? 0) > 0
+              ? <>{m.judged && w.assigneeAgentId === null && <Tone tone="muted">담당 없음</Tone>}<WaitChip w={w} className="max-w-48 truncate" /></> : undefined}
             time={<When iso={w.createdAt} />}
           />
         ))}

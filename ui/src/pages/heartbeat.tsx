@@ -83,6 +83,8 @@ const SKIP: Record<string, string> = {
   auto_pickup_off: "'새 이슈 스스로 가져오기'가 꺼져 있어요",
   routine_off: "정기 점검이 꺼졌어요",
   repo_gone: "저장소가 프로젝트에서 빠졌어요",
+  waiting_on: "먼저 끝나야 할 이슈가 있어 기다려요",
+  repo_unset: "어느 저장소 일인지 정해지지 않아 건너뛰었어요",
   overlap: "앞 실행과 겹쳐 건너뛰었어요",
   coalesced: "앞 실행에 합쳤어요",
   ADMISSION_MISSING: "시작 전에 필요한 확인을 준비하지 못했어요",
