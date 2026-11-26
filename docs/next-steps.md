@@ -55,7 +55,7 @@ npm run test:s1                   # 전체를 한 번에 돌리지 말고 s1 ~ s
 - **맥은 파이프 출력이 비동기**다. DoD 프로브를 `node -e "…spawnSync(…);process.stdout.write(…);process.exit(r.status)"` 꼴로 쓰면 64KB 뒤가 잘려 `# fail 0`·`tests=` 줄을 못 읽는다 → `process.exitCode=…` 와 `maxBuffer:1<<26` 로 쓴다. 건수를 찍지 않는 프로브(타입 검사·빌드)는 `expect` 에 `min_tests` 를 넣지 않는다(0 이어도 "분모 미확인"으로 FAIL).
 - 맥의 git worktree 에 `node_modules` 를 심볼릭 링크로 걸면 `.gitignore` 의 `node_modules/`(폴더만)에 안 걸린다 → 공통 `.git/info/exclude` 에 `node_modules` 를 한 줄 넣는다.
 - `gh auth login` · git 원격 인증은 사용자가 직접 한다(Claude 가 토큰을 만들거나 넣지 않는다).
-- caseworker 플러그인(0.5.1)을 그 PC 의 Claude Code 에 깔아야 커밋·푸시 관문이 돈다. 설정 `.claude/harness.json` 은 저장소에 있다. 진행 중이던 이슈 상태(`.claude/runtime/`)는 저장소에 없어요. 작업을 이어받을 때는 브랜치와 위 결과표를 먼저 확인해요.
+- caseworker 플러그인(0.7.0)을 그 PC 의 Claude Code 에 깔아야 커밋·푸시 관문이 돈다. 설정 `.claude/harness.json` 은 저장소에 있다. 진행 중이던 이슈 상태(`.claude/runtime/`)는 저장소에 없어요. 작업을 이어받을 때는 브랜치와 위 결과표를 먼저 확인해요.
 - 화면 소스(`ui/`)를 고쳤으면 `npm --prefix ui run build` 로 `web/` 을 다시 만들어 같이 커밋한다. 빌드 전에 `git status --short --ignored -- ui` 로 잡파일이 없는지 본다(화면 도장이 무시된 파일까지 해시한다). 두 이슈가 동시에 `web/` 을 바꾸면 나중 것은 main 을 합친 뒤 다시 빌드해서 `web/.build-stamp` 충돌을 푼다.
 
 ## 3. 할 일

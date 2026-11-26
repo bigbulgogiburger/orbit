@@ -20,7 +20,7 @@
 
 ## Consequences
 - 좋은 점: 루트 112줄, 하위 61·44줄. 화면 세션에는 BE 금지 규칙이 실리지 않는다(`src/` 파일을 읽을 때만 `src/CLAUDE.md` 가 붙음). 배포를 고칠 때 문서 하나만 본다
-- 대가: `ui/CLAUDE.md` 는 화면 도장 `sourceHash` 에 들어간다(`ui/scripts/stamp.mjs` 는 `.` 으로 시작하지 않는 `ui/` 파일을 모두 해시) → **이 파일을 고치면 `npm --prefix ui run build` 로 `web/.build-stamp` 를 다시 만든다**. `ui/.claude/` 는 해시에서 빠진다
+- 대가: `ui/CLAUDE.md` 는 화면 도장 `sourceHash` 에 들어간다(`ui/scripts/stamp.mjs` 는 `.` 으로 시작하지 않는 `ui/` 파일을 모두 해시) → **이 파일을 고치면 `npm --prefix ui run build` 로 `web/.build-stamp` 를 다시 만든다**. `ui/.claude/` 는 해시에서 빠진다 (2026-11-26 [ADR-002](0002-ui-stamp-excludes-md.md) 로 바뀜: `.md` 는 해시하지 않는다)
 - 대가: `test/` 아래 파일만 고칠 때는 하위 CLAUDE.md 가 자동으로 붙지 않는다 → 루트 Sub-Projects 절이 "먼저 읽어라"를 적는다
 - `src/CLAUDE.md` 는 `.ts` 가 아니라 `tsc`·배포 꾸러미(`dist/`)·`egress.test.ts` 스캔에 들어가지 않는다
 

@@ -1,10 +1,11 @@
 # 테스트
 
-> 참조 시점: 테스트·fixture 를 추가하거나, caseworker DoD 프로브를 설계할 때
-> 갱신 트리거: 테스트 러너·파일 배치가 바뀔 때, 새 fixture 환경이 추가될 때, 게이트가 건수를 읽는 방식이 바뀔 때
+> 참조 시점: 테스트·fixture 를 추가하거나, caseworker DoD 프로브를 설계할 때, 화면 소스를 읽는 시험 하네스(`test/helpers/`)를 쓸 때
+> 갱신 트리거: 테스트 러너·파일 배치가 바뀔 때, 새 fixture 환경·공용 도우미가 추가될 때, 게이트가 건수를 읽는 방식이 바뀔 때
 
 ## 개요
-- 스캔 경로: `test/**/*.test.ts`(24개 폴더·212개 파일·`test(` 약 1,940개, 2026-10-28), 폴더별 `helpers.ts`(계약 기준 입력은 `test/contract/helpers.ts`), `test/**/fake-*.mjs`(리뷰 가짜 에이전트 `test/runner/fake-agent.mjs`), `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
+- 스캔 경로: `test/**/*.test.ts`(28개 폴더 + 루트 1개 · 533개 파일 · 줄 맨 앞 `test(` 4,784개, 2026-11-26 `grep -rhE '^test\(' test --include=*.test.ts | wc -l`), 폴더별 `helpers.ts`(계약 기준 입력은 `test/contract/helpers.ts`), 공용 `test/helpers/`(15개), `test/**/fake-*.mjs`(리뷰 가짜 에이전트 `test/runner/fake-agent.mjs`), `test/contract/fixtures/*.json`, `docs/data-boundary/boundary-table.md`, `package.json`
+- 옛 셈: 2026-10-28 24개 폴더 · 212개 파일 · `test(` 약 1,940개 → 4주 사이 `test/web` 이 28 → 216개로 늘어난 것이 대부분(화면 시험)
 - 파일 하나: `npx tsx --test --test-reporter=tap test/contract/invariants.test.ts`
 - 러너: Node 내장 `node:test` + `node:assert/strict`, 실행은 `tsx --test`(빌드 없음). 전체 실행은 파일 4개씩(`--test-concurrency=4`) - 기본값(코어 수−1, 12코어면 11)으로 돌리면 프로세스 트리를 띄우고 끊는 두뇌·러너 시험이 서로 CPU·메모리를 뺏어 시간 한도(예: 10초 안 timeout)를 넘긴다(2026-10-14 전량 게이트 실측: 단독은 통과, 11개 동시엔 3건 실패). 단언을 늘리지 말고 동시 실행 수로 다룬다. (옛 기준: 2026-10-01 350건 = 계약 64 + 경계표 43 + 러너 243)
 
@@ -15,23 +16,49 @@
 - 전부 다시 통과하면 파일마다 `[흔들림] 다시 돌려 통과`를 출력한다. `ORBIT_FLAKY_LOG`가 지정한 경로 또는 기본 `.claude/runtime/flaky-tests.jsonl`에 시각·조각·파일·첫 실패 시험 이름·오류 글 앞 200자를 한 줄씩 덧붙인다.
 - 첫 실패를 그대로 확인하려면 `ORBIT_TEST_NO_RETRY=1`로 끈다. `npm test`는 전체를 한 번 실행한다. 흔들림 기록이 쌓이는 시험은 원인을 찾아 고쳐야 할 빚이다.
 
-### 폴더 지도 (v0.6 제어면 포함)
-| 폴더 | 파일 | 무엇을 | 도우미 |
-|------|------|--------|--------|
-| `runner/` | 47 | 검사·AI 리뷰·결정 카드·git·비동기 git(#55) | `helpers.ts`(`initRepo`·`commit`·`cardScenario`), `fake-agent*.mjs` |
-| `web/` | 28 | 서버 보안·권한(`authz.test.ts`)·API·화면 소스·`ui-bundle`(빌드 도장) | `helpers.ts` |
-| `brains/` | 21 | 어댑터·격리 인자·env·스트림 가림·작업 개체·읽기 전용 확인 | `helpers.ts`, `fake-brain-cli.mjs` |
-| `tracker/` | 12 | GitHub·GitLab·Jira·바깥 변경 | `helpers.ts`, `fake-gh.mjs` |
-| `heartbeat/` | 9 | 틱·재시도·감시·루틴 | `helpers.ts` |
-| `skills/` | 9 | 꾸러미 규격·카드·주입·만들기 대화·채점 근거·화면 소스 | - |
-| `delegate/`·`exec/`·`merge/` | 8씩 | 위임·실행 장소(ssh·docker·seal)·머지 게이트(호스트 없는 GitLab 포함) | 각 `helpers.ts`, `fake-exec.mjs` |
-| `observe/` | 7 | 관측 원천·가림·진단·행동 | `fake-tool.mjs` 외 `.mjs` 점검 도구 |
-| `core/`·`org/`·`contract/`·`daemon/`·`gateway/` | 6~7 | DB·hooks·조직·계약·데몬·창구 | 각 `helpers.ts` |
-| `memory/`·`sism/`·`budget/`·`vault/` | 3~5 | 기억·SI/SM·예산·금고 | `vault/tool-shim.mjs` |
-| `approvals/`·`build/`·`docs/`·`doctor/`·`notify/` | 1~2 | 승인·배포 꾸러미(`package`·`egress`)·경계표·doctor·알림 | - |
+### 폴더 지도 (2026-11-26, 파일 수는 `*.test.ts` 만)
+| 폴더 | 파일 | 조각 | 무엇을 | 도우미 |
+|------|------|------|--------|--------|
+| `web/` | 216 | s4 | 서버 보안·권한(`authz.test.ts`)·API·SSE·offload·화면 소스(170개가 `ui/src` 를 읽음)·말투(`orb260-tone`·`orb432-voice`·`orb432-long-dash`)·`ui-bundle`(빌드 도장) | `helpers.ts`(`memApp`·`serve`·`login`·`client`·`sse`·`confirmWorkerStopsOnWindows` `helpers.ts:247`), `home-render.ts`, `orb433-signal-harness.ts` |
+| `runner/` | 55 | s1 | 검사·AI 리뷰·결정 카드·git·비동기 git(#55)·git 실행 수 | `helpers.ts`(`initRepo`·`commit`·`cardScenario`·`retryTransient`), `fake-agent*.mjs` |
+| `brains/` | 33 | s5 | 어댑터·격리 인자·env·스트림 가림·작업 개체·읽기 전용 확인·두뇌 3종 로그인(#195) | `helpers.ts`·`orb195-helpers.ts`, `fake-brain-cli.mjs` |
+| `observe/` | 30 | s2 | 관측 원천·가림·진단·행동·임계값·화면 구조 | `fake-tool.mjs`·`fake-cloud-cli.mjs` 외 `.mjs` 점검 도구 |
+| `deploy/` | 24 | s2 | 배포 대상·카드·조정·터널·금고·꾸러미 경계 | `helpers.ts`·`ssh-helpers.ts`, 변이 `mutations.probe.ts`(단독) - [deploy.md](deploy.md) |
+| `merge/` | 23 | s2 | 머지 게이트·push·호스트 없는 GitLab·쓰기 순서 | `helpers.ts` |
+| `delegate/` | 16 | s3 | 위임·착수 카드·남은 worktree·체크아웃 풀기(#400) | `helpers.ts` |
+| `tracker/` | 14 | s3 | GitHub·GitLab·Jira·바깥 변경·읽기 재시도(#380) | `helpers.ts`, `fake-gh.mjs` |
+| `heartbeat/`·`exec/` | 12씩 | s3 | 틱·재시도·감시·루틴 / 실행 장소(ssh·docker·seal) | 각 `helpers.ts`, `fake-exec.mjs` |
+| `build/`·`clarify/`·`core/`·`skills/` | 9씩 | s5 | 꾸러미(`package`·`egress`)·조각(`test-shards`·`run-test-shard`)·bin LF·`e2e/bench` 고정본 / 되묻기 대화 / DB·hooks·종료·인증 가림 / 스킬 꾸러미 규격·카드·주입·만들기 대화·채점 근거·화면 소스 | `clarify/helpers.ts`·`work-helpers.ts` |
+| `org/` | 7 | s5 | 조직·일감·run | `helpers.ts` |
+| `budget/`·`cli/`·`contract/`·`daemon/`·`gateway/` | 6씩 | s5 | 예산·CLI 도움말(`cli/fixtures/help-all.txt`)·계약·데몬·창구 | `contract/helpers.ts`·`gateway/helpers.ts` |
+| `memory/`·`sism/`·`vault/` | 5씩 | s5(vault 만 s3) | 메모리·SI/SM·금고 | `sism/helpers.ts`, `vault/tool-shim.mjs` |
+| `approvals/`·`doctor/`·`docs/`·`helpers/`·`notify/` | 1~4 | s5 | 승인·doctor·경계표·`withoutPath`·알림 | - |
+| 루트 | 1 | s5 | `test/version.test.ts` 골격 | - |
+
+선택 기준(새 시험 파일을 어디에 둘까):
+- 서버 모듈 하나의 동작 → 그 모듈 이름 폴더(`test/<모듈>/`). 이슈 회귀는 `orb<번호>-<주제>.test.ts`
+- 화면 소스(`ui/src`)를 읽거나 그리는 시험 → `test/web/`(화면이 한 모듈에만 딸리면 그 폴더도 됨, 예: `test/merge/push-ui.test.ts`)
+- 새 top-level 폴더를 만들 때 → `package.json` 의 어느 `test:sN` 에 패턴을 넣는다(안 넣으면 `test:shards-check` 가 막음, [build-config.md](build-config.md))
 
 - 시험은 내 PC 설정 폴더를 건드리지 않는다 - 임시 `ORBIT_HOME`, 금고는 `createMemoryVault` 주입, 바깥 도구는 가짜 CLI(`fake-*.mjs`)
 - CLI가 없는 환경은 `test/helpers/env.ts`의 `withoutPath(env)`로 만든다(ORB-171). 입력을 복사하고 대소문자와 무관하게 PATH 키를 모두 지운 뒤 빈 `PATH` 하나만 둔다. `{ ...env, PATH: "" }`는 Windows의 상속 `Path`를 남길 수 있다. 회귀는 `test/helpers/env.test.ts`에서 가짜 파일을 실행 없이 찾기만 한다.
+- 시험 저장소 준비의 `git add`·`commit` 이 부하 때 출력 없이 실패하면 `test/runner/helpers.ts` 가 종료 코드·신호를 남기고 `retryTransient` 로 준비만 다시 한다(판정은 다시 안 함, #424)
+
+### 공용 도우미 `test/helpers/` (15개)
+| 파일 | 하는 일 |
+|------|--------|
+| `app.ts` | `makeApp`(`ORBIT_DEV=1` 기본) + `seedBrains` - 예전 시험이 기대하던 두뇌 프로필(`TEST_BRAINS`: claude-code·claude-review·codex·codex-review·orbit·fake)을 fixture 로 넣는다. 제품은 이 목록을 안 읽는다(두뇌 3종·로그인 방식, #195) |
+| `env.ts` | `withoutPath` (위) |
+| `voice.ts` | `bannedHits(rel, text)` - 화면 글에서 금지 낱말(장소·비상 정지·권장·문장 안 머지·긴 줄표 U+2014)을 찾는다. 따옴표 글과 JSX 글 조각(`{식}` 곁 포함, #436)을 보고 주석·표 열쇠·옛 글 비교는 건너뜀 |
+| `field-parts.ts`·`field-mock.ts`·`settings-frame.ts`·`use-api-mock.ts`·`permit-mock.ts`·`card-answers-mock.ts`·`approval-decision-mock.ts`·`connect-paste*.ts`·`merge-gate-render.ts`·`activity-render.ts` | 화면 하네스 - `ui/src` 의 `.tsx` 를 `esbuild` `transformSync` 로 옮겨 `node:vm` `runInNewContext` 에서 그린다(React 없이). 권한·카드 답·aria 연결은 대역이 아니라 진짜 순수 함수를 쓴다 |
+
+```ts
+// test/web/orb432-voice.test.ts:326 - 화면 소스 전체에서 금지 낱말 찾기
+import { bannedHits } from "../helpers/voice.ts";
+const hits = files.filter((f) => !LANE_A2.test(f)).flatMap((f) => bannedHits(f, readFileSync(new URL(f, root), "utf8")));
+```
+- 화면 시험 쪽 규칙(어느 시험이 어느 소스를 읽는지, 이름을 바꾸기 전에 `grep -rl "ui/src" test`)은 [ui.md](../../../ui/.claude/docs/reference/ui.md) "시험"
+- `*.probe.ts`·`*.probe.mjs`(`test/deploy/mutations.probe.ts`·`test/brains/orb195-mutations.probe.mjs`)는 `*.test.ts` 가 아니라 `npm test`·조각에 안 든다 - 변이 대조용, 다른 시험·게이트와 겹치지 않게 단독으로
 - 아래 표는 ORB-2·3·6·9·13 의 파일별 DoD 하한 기록이다(그 뒤 이슈의 DoD 는 `docs/ORB-<n>-dev-guide.md`)
 
 | 파일 | 담는 것 | 하한(DoD) |
@@ -75,7 +102,7 @@ function run(edit: (i: MergeGateInput) => void) {
 }
 assertHoldWith(run((i) => (i.checks[0]!.commands = [])), "NO_REPORT_OR_ZERO_RUN");
 ```
-- `helpers.ts` 빌더: `repo` `current` `change` `checkReceipt` `aiReview` `humanReview` `cardIssued` `answerReceived` `gateInput` `mergeObservation`, 상수 `OID` `PATCH` `POLICY` `DIFF` `INSTR` `CHANGE_ID`
+- `helpers.ts` 빌더: `repo` `current` `change` `checkReceipt` `aiReview` `humanReview` `cardIssued` `answerReceived` `gateInput` `mergeObservation`, 상수 `OID` `AT` `PATCH` `POLICY` `DIFF` `INSTR` `CHANGE_ID`
 - 선택 기준: 이유 목록 전체가 정해진 경우 `assert.deepEqual(v.reasons, [...])`(invariants), 다른 이유가 함께 붙을 수 있으면 "포함" 단언(counterexamples·examples)
 - import 는 확장자 포함 `../../src/contract/judge.ts`, 파일 경로는 `new URL("…", import.meta.url)`
 
@@ -87,7 +114,7 @@ fixture 모양(`test/contract/fixtures/*.json`):
 `github-c1.json` 은 0a-1 C1 **실측값**(`docs/experiments/0a-1/runs/C1/`) - 지어내지 않는다. 결정 이벤트만 예시값. gitlab-legacy·git-only-airgap 의 OID 는 예시값이고 `note` 에 적혀 있다.
 
 ## DoD 프로브 (caseworker 게이트)
-게이트는 `# tests N`(TAP)을 건수로 못 읽는다(`tests=N` 같은 `=`/`:` 형식이나 숫자 한 줄만 읽음). 그래서 테스트 프로브는 래퍼로 감싼다:
+게이트는 `# tests N`(TAP)을 건수로 못 읽는다(`tests=N` 같은 `=`/`:` 형식이나 숫자 한 줄만 읽음 - caseworker 0.7.0 `scripts/lib/probe.mjs` `parseTestCount` 에서도 그대로). 그래서 테스트 프로브는 래퍼로 감싼다:
 ```bash
 node -e "const r=require('child_process').spawnSync('npx',['tsx','--test','--test-reporter=tap','test/contract/invariants.test.ts'],{shell:true,encoding:'utf8'});process.stdout.write(r.stdout||'');const m=/^# tests ([0-9]+)/m.exec(r.stdout||'');console.log('tests='+(m?m[1]:''));process.exit(r.status===null?1:r.status)"
 ```
