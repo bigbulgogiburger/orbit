@@ -1,10 +1,11 @@
 // 일감 - Linear 같은 촘촘한 목록(상태별 묶음)과 보드, 일감 상세(전이). 진행 중으로 들어가는 길은 담당 에이전트의 집기(checkout)뿐이다.
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bot, ChevronDown, CircleStop, Columns3, GitCommitHorizontal, Plus, Receipt, Rows3, ScanSearch, ShieldAlert, Stamp } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Markdown } from "@/components/markdown";
+import { ContractCheckHelp } from "@/components/check-help";
 import { flatGoals } from "@/components/create-dialogs";
 import { ActionButton, Actor, CodeHint, Field, fieldAria, ListGroup, ListRow, ListSkeleton, StatusStrip, AgentChip, EmptyState, ErrorState, IdChip, KV, Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { ONLY_CLOSED_WORK, WORK_NEED_PROJECT, onlyClosedWork, pickupAheadText } from "@/lib/empty";
@@ -20,7 +21,7 @@ import { useActivity } from "@/hooks/use-activity";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
-import { ApiError, api, enc, post } from "@/lib/api";
+import { ApiError, api, enc, get, post } from "@/lib/api";
 import { ExistingWorkChat } from "@/components/work-chat";
 import { candidateCardHref, rangeUrl, repoRangeOf } from "@/lib/decision";
 import type { ActivityRun } from "@/lib/activity";
@@ -29,7 +30,7 @@ import { WORK_LIST_CAP, findGoal, workApiPath, workListCapped, workListHref } fr
 import { otherActorName, PRIORITY, roleName, STATE, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
 import { PERMISSION_REQUEST_LINK, WATCH_HOLD_LINK, isBudgetUnset, watchHoldHref, writeDeniedNote } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
-import type { Goal, Run, WaitingOn, WorkDetail, WorkItem } from "@/lib/types";
+import type { Goal, Repo, Run, WaitingOn, WorkDetail, WorkItem } from "@/lib/types";
 import { observeSourceLabel, workOriginView, workTitleView } from "@/lib/work-title";
 import { TrackerExports, TrackerNote } from "@/pages/trackers";
 import { ObservationNote } from "@/pages/observe";
@@ -41,6 +42,7 @@ import { WaitChip } from "@/components/work-wait";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { NO_LINKS_EDIT, addDep, linksView, removeDep, repoNameOf, subIssueBody, workLinksOf, workLinksPatch, type LinksEdit } from "@/lib/work-links";
+import { PROGRESS_STATUS, ecmExisting, ecmPlan, ecmRun, ecmStageLabel, externalProgressIds, repoProgress, type EcmConflict, type EcmDraft, type EcmResult, type EcmStep, type ProgressRef, type RepoProgressTable } from "@/lib/work-progress";
 
 type View = "list" | "board";
 function loadView(): View {
@@ -1049,50 +1051,313 @@ function WorkLinks({ w, onSaved }: { w: WorkDetail; onSaved: () => void }) {
 }
 
 const NO_SUB = { title: "", repoRoot: "", dependsOn: "" };
+const childIssuesPath = (id: string) => `/api/work?parentId=${enc(id)}`;
+
+function useExternalProgress(items: WorkItem[] | undefined, w: WorkDetail) {
+  const { id, projectId } = w;
+  const [read, setRead] = useState<{ items: WorkItem[]; id: string; projectId: string; refs: Map<string, ProgressRef> }>();
+  useEffect(() => {
+    if (!items) return;
+    const ids = externalProgressIds(items);
+    if (ids.length === 0) return;
+    const abort = new AbortController();
+    void Promise.allSettled(ids.map(async (dep) => {
+      const item = await get<WorkDetail | null>(`/api/work/${enc(dep)}`, abort.signal);
+      if (item?.id !== dep || item.projectId !== projectId || typeof item.title !== "string" || typeof item.status !== "string") return null;
+      if (item.dependsOn !== undefined && (!Array.isArray(item.dependsOn) || item.dependsOn.some((d) => typeof d !== "string"))) return null;
+      return item;
+    })).then((results) => {
+      if (!abort.signal.aborted) {
+        const refs = new Map<string, ProgressRef>();
+        for (const result of results) if (result.status === "fulfilled" && result.value) refs.set(result.value.id, result.value);
+        setRead({ items, id, projectId, refs });
+      }
+    });
+    return () => abort.abort();
+  }, [items, id, projectId]);
+  return read && read.items === items && read.id === id && read.projectId === projectId ? read.refs : undefined;
+}
+
+function ProgressBadge({ state }: { state: keyof typeof PROGRESS_STATUS }) {
+  const { symbol, label, tone } = PROGRESS_STATUS[state];
+  return <Tone tone={tone}><span aria-hidden="true">{symbol}</span> {label}</Tone>;
+}
+
+const PROGRESS_LINK = "font-medium underline underline-offset-2 [overflow-wrap:anywhere]";
+
+function ProgressTable({ table, onReload }: { table: RepoProgressTable; onReload: () => void }) {
+  return (
+    <section aria-labelledby="repo-progress-title" className="mb-4 min-w-0 space-y-2">
+      <h3 id="repo-progress-title" className="text-sm font-semibold">저장소별 진행</h3>
+      {table.truncated && <Notice tone="warn">하위 이슈가 500개 이상이라 전체 진행을 확인하지 못했어요. 아래에서 필요한 이슈를 열어 주세요.</Notice>}
+      <ul className="divide-y divide-border/60 rounded-lg border border-border/60">
+        {table.groups.map((group) => (
+          <li key={group.key} className="min-w-0 space-y-2 px-3 py-2 text-sm">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <h4 className="min-w-0 font-medium [overflow-wrap:anywhere]">{group.number} {group.name}</h4>
+              <ProgressBadge state={group.state} />
+            </div>
+            <ul className="space-y-2 border-l border-border/60 pl-2">
+              {group.rows.map((row) => {
+                const href = `#/work/${enc(row.id)}`;
+                return (
+                  <li key={row.id} className="min-w-0 space-y-0.5">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <a href={href} className={PROGRESS_LINK}>{row.number} {row.title}</a>
+                      <ProgressBadge state={row.state} />
+                      {row.workStatus && row.workStatus !== PROGRESS_STATUS[row.state].label && <span className="text-xs text-muted-foreground">{row.workStatus}</span>}
+                    </div>
+                    {row.waitingOn && <p className="text-xs text-muted-foreground">먼저 <a href={`#/work/${enc(row.waitingOn.id)}`} className={PROGRESS_LINK}>{row.waitingOn.title}</a></p>}
+                    {row.state === "unknown" && (row.unreadId
+                      ? <p className="text-xs text-muted-foreground">앞 이슈를 확인하지 못했어요 - <a href={`#/work/${enc(row.unreadId)}`} className={PROGRESS_LINK}>앞 이슈를 열어 상태를 확인해 주세요</a></p>
+                      : <p className="text-xs text-muted-foreground">이슈 상태나 앞 관계를 확인하지 못했어요 - <a href={href} className={PROGRESS_LINK}>이슈를 열어 확인해 주세요</a></p>)}
+                    {row.predecessorsUnknown && <p className="text-xs text-muted-foreground">앞 이슈는 확인하지 못했어요{row.unreadId && <> - <a href={`#/work/${enc(row.unreadId)}`} className={PROGRESS_LINK}>앞 이슈 열기</a></>}</p>}
+                    {row.state === "blocked" && !row.workStatus && <p className="text-xs text-muted-foreground"><a href={href} className={PROGRESS_LINK}>이슈를 열어 막힌 이유를 확인해 주세요</a></p>}
+                    {row.needsRepo && <p className="text-xs text-muted-foreground"><a href={href} className={PROGRESS_LINK}>저장소를 골라 주세요</a> - 고르기 전에는 위임할 수 없어요</p>}
+                  </li>
+                );
+              })}
+            </ul>
+          </li>
+        ))}
+      </ul>
+      {table.groups.some((group) => group.state === "unknown" || group.rows.some((row) => row.state === "unknown" || row.predecessorsUnknown)) &&
+        <Button type="button" size="xs" variant="outline" onClick={onReload}>진행 다시 읽기</Button>}
+    </section>
+  );
+}
+
+const NO_ECM: EcmDraft = { change: "", providerRepo: "", consumerRepo: "" };
+type EcmAttempt = { steps: EcmStep[]; result: EcmResult; existingCount: number };
+const ECM_NUMBERS = ["①", "②", "③"];
+const ecmInProgress = new Set<string>();
+const ECM_READ_ERROR = "지금 만들어진 이슈를 확인하지 못했어요 - 다시 눌러 주세요";
+const ECM_CONFLICT_TEXT: Record<EcmConflict["reason"], string> = {
+  parent: "상위 이슈가 제안과 달라요.",
+  cancelled: "이미 취소된 이슈예요.",
+  repository: "저장소가 제안과 달라요.",
+  predecessor: "먼저 끝나야 할 이슈가 제안과 달라요.",
+  "predecessor-unknown": "먼저 끝나야 할 이슈를 확인하지 못했어요.",
+  unavailable: "먼저 만든 이슈를 찾지 못했어요.",
+  ambiguous: "같은 제목으로 조건에 맞는 이슈가 여럿 있어요.",
+  "ambiguous-predecessor-unknown": "같은 제목의 이슈 가운데 먼저 끝나야 할 이슈를 확인하지 못한 것이 있어요.",
+};
+
+async function createEcm(parentId: string, steps: EcmStep[], previousRun: EcmResult["made"] | undefined): Promise<EcmAttempt | { conflict: EcmConflict } | { readFailed: true }> {
+  // 같은 탭에서 이슈를 떠났다가 돌아와도 진행 중인 요청이 먼저 끝나게 한다.
+  if (ecmInProgress.has(parentId)) throw new Error("이 이슈의 3단계를 만들고 있어요 - 끝난 뒤 다시 눌러 주세요");
+  ecmInProgress.add(parentId);
+  try {
+    const read = await get<{ items: WorkItem[] } | null>(childIssuesPath(parentId)).catch(() => null);
+    const fresh = read?.items;
+    if (!Array.isArray(fresh) || workListCapped(fresh.length) ||
+        fresh.some((item) => typeof item?.id !== "string" || item.id === "" || typeof item.title !== "string" || typeof item.status !== "string")) {
+      return { readFailed: true };
+    }
+    const { made, conflicts } = ecmExisting(steps, fresh, previousRun);
+    if (conflicts[0]) return { conflict: conflicts[0] };
+    const result = await ecmRun(steps, (body) => post<WorkItem>("/api/work", body), made);
+    return { steps, result, existingCount: made.length };
+  } finally {
+    ecmInProgress.delete(parentId);
+  }
+}
+
+function EcmProposal({ w, repos, items, why, onChanged }: {
+  w: WorkDetail; repos: readonly Repo[]; items: readonly WorkItem[]; why: string | null; onChanged: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [draft, setDraft] = useState(NO_ECM);
+  const [attempt, setAttempt] = useState<EcmAttempt | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [conflict, setConflict] = useState<EcmConflict | null>(null);
+  const [readFailed, setReadFailed] = useState(false);
+  const plan = ecmPlan(w, draft, repos);
+  const steps = attempt?.steps ?? ("steps" in plan ? plan.steps : null);
+  const result = attempt?.result;
+  const visibleExisting = open && !attempt && !conflict && steps ? ecmExisting(steps, items) : null;
+  const stoppedStep = conflict ? steps?.find((s) => s.step === conflict.step) : undefined;
+  const failed = result?.failed;
+  const error = failed?.error;
+  // 응답이 끊겼거나 어느 세션의 응답인지 모르면 서버에 이미 이슈가 생겼을 수 있다.
+  const rejected = error !== undefined && error instanceof ApiError && error.status >= 400 && error.status < 500 && error.code !== "ERROR" && error.code !== "SESSION_CHANGED";
+  const missing = rejected && error.status === 404;
+  const failureText = missing
+    ? "필요한 프로젝트나 이슈를 찾지 못했어요. 하위 이슈를 다시 읽어 주세요."
+    : rejected ? "입력과 만들기 권한을 확인해 주세요."
+      : "하위 이슈를 다시 읽고 이 단계의 이슈가 이미 생겼는지 확인해 주세요. 남은 단계는 「하위 이슈 더하기」에서 앞 이슈를 골라 이어 주세요.";
+  const finished = result?.failed === null;
+  const finishedText = attempt?.existingCount === 3 ? "하위 이슈 3개가 이미 있어요"
+    : attempt?.existingCount ? "하위 이슈 3개가 준비됐어요" : "하위 이슈 3개를 만들었어요";
+  const locked = busy || why !== null || attempt !== null;
+  const updateDraft = (next: EcmDraft) => { setDraft(next); setConflict(null); setReadFailed(false); };
+
+  return (
+    <>
+      <div>
+        <Button type="button" size="sm" variant="outline" disabled={busy || (why !== null && !open)} aria-expanded={open}
+          aria-controls={open ? "ecm-proposal" : undefined} aria-describedby={why ? "ecm-why" : undefined}
+          onClick={() => setOpen(!open)}>3단계로 나누기</Button>
+        <Why id="ecm-why" why={why} className="mt-1" />
+      </div>
+      {open && (
+        <section id="ecm-proposal" aria-label="3단계 제안" className="min-w-0 basis-full space-y-3 rounded-lg border border-border/60 p-3">
+          {attempt === null && (
+            <>
+              <Field label="바꿀 것" htmlFor="ecm-change" required>
+                <Input {...fieldAria("ecm-change", { required: true })} value={draft.change} disabled={locked}
+                  onChange={(e) => updateDraft({ ...draft, change: e.target.value })} />
+              </Field>
+              {repos.length >= 2 && (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {([["providerRepo", "ecm-provider", "만드는 쪽 저장소"], ["consumerRepo", "ecm-consumer", "쓰는 쪽 저장소"]] as const).map(([field, id, label]) => (
+                    <Field key={id} label={label} htmlFor={id} className="min-w-0">
+                      <NativeSelect {...fieldAria(id)} className="w-full" value={draft[field]} disabled={locked}
+                        onChange={(e) => updateDraft({ ...draft, [field]: e.target.value })}>
+                        <NativeSelectOption value="">고르지 않음</NativeSelectOption>
+                        {repos.map((r) => <NativeSelectOption key={r.rootCommit} value={r.rootCommit}>{r.name}</NativeSelectOption>)}
+                      </NativeSelect>
+                    </Field>
+                  ))}
+                </div>
+              )}
+              {steps && !conflict && (
+                <ol className="space-y-2 text-sm">
+                  {steps.map((s, i) => (
+                    <li key={s.step} className="[overflow-wrap:anywhere]">
+                      <p className="font-medium">{ECM_NUMBERS[i]} {s.title}</p>
+                      {visibleExisting?.made.some((item) => item.step === s.step) && <p className="text-xs text-muted-foreground">이미 있어요</p>}
+                      {visibleExisting?.conflicts.some((item) => item.step === s.step) && <p className="text-xs text-warn">확인이 필요해요</p>}
+                      <p className="text-xs text-muted-foreground">저장소 {repoNameOf(repos, s.repoRoot) ?? (repos.length === 1 ? repos[0]?.name : "고르지 않음")}</p>
+                      <p className="text-xs text-muted-foreground">먼저 {steps[i - 1]?.title ?? "없음"}</p>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              <p className="text-sm text-muted-foreground">기존에 쓰던 방식이 깨지는 변경인지는 사람이 정해요.</p>
+              <ContractCheckHelp />
+            </>
+          )}
+          {readFailed && <p role="alert" className="text-sm text-destructive">{ECM_READ_ERROR}</p>}
+          {conflict && <div role="status" className="space-y-1 text-sm [overflow-wrap:anywhere]">
+            {stoppedStep && <p className="font-medium">{ecmStageLabel(stoppedStep)}</p>}
+            <p>
+              {ECM_CONFLICT_TEXT[conflict.reason]}{" "}
+              {conflict.reason === "ambiguous-predecessor-unknown" ? "그 이슈를 열어 확인해 주세요." : "이슈를 열어 확인해 주세요."}
+            </p>
+            <a href={`#/work/${enc(conflict.id)}`} className={PROGRESS_LINK}>이슈 열기</a>
+          </div>}
+          {result && (
+            <div role="status" className="space-y-2 text-sm [overflow-wrap:anywhere]">
+              {finished && <p className="font-medium">{finishedText}</p>}
+              {result.made.length > 0 && (
+                <div><p className="font-medium">만든 것</p><ul>
+                  {result.made.map((s) => <li key={s.step}><a href={`#/work/${enc(s.id)}`} className={PROGRESS_LINK}>{s.title}</a></li>)}
+                </ul></div>
+              )}
+              {failed && <div>
+                <p className="font-medium">{rejected ? "못 만든 것" : "생성 결과를 확인하지 못했어요"}</p>
+                <p>{ecmStageLabel(failed)}</p>
+                <p className="text-muted-foreground">{failureText}</p>
+              </div>}
+              {result.skipped.length > 0 && (
+                <div><p className="font-medium">만들지 않은 것</p><ul>
+                  {result.skipped.map((s) => <li key={s.step}>{ecmStageLabel(s)}</li>)}
+                </ul></div>
+              )}
+            </div>
+          )}
+          <div className="flex flex-wrap items-start gap-2">
+            {(attempt === null || (rejected && !missing)) && (
+              <ActionButton size="sm" busyLabel="3단계 이슈 만드는 중…" disabled={why !== null || !steps}
+                disabledReason={why ?? ("error" in plan ? plan.error : null)} onBusyChange={setBusy}
+                onAct={async () => {
+                  if (!steps || why !== null) return null;
+                  return createEcm(w.id, steps, result?.made);
+                }}
+                ok={(next) => (next && ("conflict" in next || "readFailed" in next) ? { text: "확인이 필요해요", tone: "warn" } : { text: "요청을 마쳤어요", tone: "info" })}
+                after={(next) => {
+                  if (!next) return;
+                  if ("readFailed" in next) {
+                    setReadFailed(true);
+                    return;
+                  }
+                  setReadFailed(false);
+                  if ("conflict" in next) setConflict(next.conflict);
+                  else {
+                    setConflict(null);
+                    setAttempt(next);
+                  }
+                  onChanged();
+                }}>
+                {attempt === null ? "3개 만들기" : "남은 것 만들기"}
+              </ActionButton>
+            )}
+            {failed && (!rejected || missing) && <Button type="button" size="sm" variant="outline" onClick={onChanged}>하위 이슈 다시 읽기</Button>}
+            {(finished || (rejected && result?.made.length === 0)) && (
+              <Button type="button" size="sm" variant="outline" disabled={busy || why !== null} onClick={() => {
+                setAttempt(null);
+                if (finished) setDraft(NO_ECM);
+              }}>{finished ? "새 제안 만들기" : "제안 고치기"}</Button>
+            )}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
 
 /** 하위 이슈(#472) - 이 이슈 밑의 이슈(제목 · 저장소 · 상태 · 기다림)와 「하위 이슈 더하기」(제목 · 저장소 · 먼저). */
 function SubIssues({ w }: { w: WorkDetail }) {
   const dir = useDir();
   const why = usePermit().why("decide", w.projectId);
-  const repos = dir.projectOf(w.projectId)?.repos ?? [];
-  const q = useApi<{ items: WorkItem[] }>(`/api/work?parentId=${enc(w.id)}`);
+  const project = dir.projectOf(w.projectId);
+  const repos = project?.repos ?? [];
+  const q = useApi<{ items: WorkItem[] }>(childIssuesPath(w.id));
   const [form, setForm] = useState(NO_SUB);
   const items = q.data?.items ?? [];
+  const external = useExternalProgress(repos.length >= 2 && !q.error && !q.refreshing ? q.data?.items : undefined, w);
+  const progress = repoProgress(items, repos, { external });
   const empty = form.title.trim() === "";
+  const onChanged = () => { q.reload(); bumpChange(); };
   return (
     <Section title="하위 이슈" description="큰 일을 저장소별 이슈로 나눠요. 먼저 끝나야 할 이슈를 고르면 그 이슈가 끝난 뒤에 위임해요.">
       {q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : !q.data ? <ListSkeleton rows={2} /> : (
-        <ListGroup empty={<span>하위 이슈가 없어요.</span>}>
-          {items.map((c) => (
-            <ListRow key={c.id} href={`#/work/${enc(c.id)}`} title={c.title} icon={<WorkIcon status={c.status} className="size-4" />}
-              meta={repoNameOf(repos, c.repoRoot) ?? (c.repoRoot ? "붙어 있지 않은 저장소" : "저장소 고르지 않음")}
-              badges={<><StateBadge k={c.status} table={WORK} /><WaitChip w={c} known={items} className="max-w-48 truncate" /></>} time={<When iso={c.updatedAt} />} />
-          ))}
-        </ListGroup>
+        <>
+          {progress && <ProgressTable table={progress} onReload={q.reload} />}
+          <ListGroup empty={<span>하위 이슈가 없어요.</span>}>
+            {items.map((c) => (
+              <ListRow key={c.id} href={`#/work/${enc(c.id)}`} title={c.title} icon={<WorkIcon status={c.status} className="size-4" />}
+                meta={repoNameOf(repos, c.repoRoot) ?? (c.repoRoot ? "붙어 있지 않은 저장소" : "저장소 고르지 않음")}
+                badges={<><StateBadge k={c.status} table={WORK} />{!progress && <WaitChip w={c} known={items} className="max-w-48 truncate" />}</>} time={<When iso={c.updatedAt} />} />
+            ))}
+          </ListGroup>
+        </>
       )}
       <div className="mt-3 flex flex-wrap items-end gap-2 border-t border-border/60 pt-3">
         <Field label="제목" htmlFor="sub-title" className="min-w-48 flex-1">
           <Input {...fieldAria("sub-title")} value={form.title} maxLength={200} disabled={why !== null} onChange={(e) => setForm({ ...form, title: e.target.value })} className="h-8 rounded-md" />
         </Field>
         {repos.length >= 2 && (
-          <Field label="저장소" htmlFor="sub-repo">
-            <NativeSelect {...fieldAria("sub-repo")} value={form.repoRoot} disabled={why !== null} onChange={(e) => setForm({ ...form, repoRoot: e.target.value })}>
+          <Field label="저장소" htmlFor="sub-repo" className="min-w-0 max-w-full">
+            <NativeSelect {...fieldAria("sub-repo")} className="max-w-full" value={form.repoRoot} disabled={why !== null} onChange={(e) => setForm({ ...form, repoRoot: e.target.value })}>
               <NativeSelectOption value="">고르지 않음</NativeSelectOption>
               {repos.map((r) => <NativeSelectOption key={r.rootCommit} value={r.rootCommit}>{r.name}</NativeSelectOption>)}
             </NativeSelect>
           </Field>
         )}
-        <Field label="먼저 끝나야 할 이슈" htmlFor="sub-dep">
-          <NativeSelect {...fieldAria("sub-dep")} value={form.dependsOn} disabled={why !== null} onChange={(e) => setForm({ ...form, dependsOn: e.target.value })}>
+        <Field label="먼저 끝나야 할 이슈" htmlFor="sub-dep" className="min-w-0 max-w-full">
+          <NativeSelect {...fieldAria("sub-dep")} className="max-w-full" value={form.dependsOn} disabled={why !== null} onChange={(e) => setForm({ ...form, dependsOn: e.target.value })}>
             <NativeSelectOption value="">없음</NativeSelectOption>
             {items.filter((c) => c.status !== "cancelled").map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.title}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
         <ActionButton size="sm" variant="outline" busyLabel="만드는 중…" disabled={why !== null || empty} disabledReason={why ?? (empty ? "제목을 적어 주세요" : null)}
           onAct={() => post<WorkItem>("/api/work", subIssueBody(w, form))} ok="하위 이슈를 만들었어요"
-          after={() => { setForm(NO_SUB); q.reload(); bumpChange(); }}>
+          after={() => { setForm(NO_SUB); onChanged(); }}>
           <Plus /> 하위 이슈 더하기
         </ActionButton>
+        <EcmProposal key={w.id} w={w} repos={repos} items={items} why={why ?? (project ? null : "프로젝트 저장소를 확인하지 못했어요. 화면을 다시 읽어 주세요.")} onChanged={onChanged} />
       </div>
     </Section>
   );

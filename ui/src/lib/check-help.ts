@@ -18,6 +18,21 @@ export const POLICY_EXAMPLE = `{
 }
 `;
 
+/** commands에 더하는 선택 검사. 기준 스펙은 로컬 git 객체, 새 스펙은 검사 중인 사본에서 읽는다. */
+export const CONTRACT_CHECK_EXAMPLE = String.raw`{ "name": "contract", "run": "oasdiff breaking --config \"/absolute/path/to/trusted-oasdiff.yaml\" --fail-on ERR --allow-external-refs=false main:openapi.yaml openapi.yaml", "report": "none" }`;
+export const CONTRACT_CHECK_STEPS: readonly string[] = [
+  "OpenAPI 예시예요. 사용할 도구는 직접 골라 설치해 주세요 - Orbit 은 깔지 않아요.",
+  "이 줄을 검사 규칙표의 commands 목록에 더해 주세요. 기존 TAP 검사 한 개는 그대로 두고, 계약 검사는 종료 코드만 봐요.",
+  "저장소 밖에 내용이 {}인 설정 파일을 미리 만들고, --config 뒤의 경로를 그 파일의 절대 경로로 바꿔 주세요. 경로의 큰따옴표는 남겨 주세요.",
+  "Windows에서는 C:/경로/oasdiff.yaml처럼 슬래시를 쓰거나 JSON에서 역슬래시를 두 번 써 주세요.",
+  "이렇게 하면 검사 대상 commit의 oasdiff 설정 파일을 읽지 않아요.",
+  "main을 merge 대상 branch 이름으로, 파일 경로를 저장소에 맞게 바꿔 주세요. 이 예시는 그 branch의 지금 끝과 견줘요.",
+  "Orbit 검사에서 따로 지정한 기준 커밋은 이 명령에 전달되지 않아요. 대상 branch가 이미 깨는 변경을 담고 있으면 잡지 못해요.",
+  "기준 스펙은 로컬 git에서, 새 스펙은 검사 작업 사본에서 읽어요. 스펙의 외부 참조는 꺼요.",
+  "이 옵션은 oasdiff 1.18.1 이상에서 git 기준 스펙에도 적용돼요.",
+  "깨는 변경이 있으면 검사에 실패해요. 검사 뒤 작업 사본에 새 파일이나 수정한 파일을 남기지 않아요.",
+];
+
 export const NO_POLICY_TITLE = "이 저장소에는 검사 규칙(.orbit/policy.json)이 없어요";
 const MAKE_POLICY = `저장소 맨 위에 ${POLICY_PATH}${josa(POLICY_PATH, "을", "를")} 만들고 아래 예시처럼 검사 명령을 적어 주세요(테스트 결과를 TAP 으로 내면 몇 개가 돌았는지까지 세요).`;
 export const NO_POLICY_STEPS: readonly string[] = [
