@@ -37,6 +37,7 @@ graph TD
 | 실행·활동 | `activity` · `activity-view` · `run-text` · `run-filter` · `pickup` · `feed-motion` · `exec-doctor` | `/api/activity` 모양·표시(#430), 실행 줄 글, 오브 기분(`waitsOn`) |
 | 말 | `plain` · `labels` · `markdown` · `audit-text` · `login-text` · `channel-text` · `tracker-export` · `work-title` · `note-page` | 서버 글 → 화면 글·조사([ui-copy.md](ui-copy.md)), 상태 이름표 |
 | 기능 | `brains` · `clarify` · `setup` · `budget-view` · `skills` · `skill-draft` · `observe` · `observe-add` · `observe-service.ts` · `check-help` · `goal-work` | 두뇌·되묻기·첫 세팅·예산·스킬·모니터링 판정, 서비스 표·저장소 선택·담당 안내 |
+| 하위 이슈 | `work-progress` | 저장소별 진행과 선행 관계 순서, 3단계 제안 본문과 부분 실패 뒤 이어 만들기(#477) |
 - 훅 7개: `use-api`(공용 읽기)·`use-activity`(활동 시계·다시 확인)·`use-directory`(`DirectoryProvider` 공용 목록)·`use-route`(`go`·`useQueryState`)·`use-permit`(권한 입구, ORB-244)·`use-hash-close`(길이 바뀌면 창 닫기)·`use-mobile`(`useIsMobile`·`useIsNarrow`)
 
 ## 핵심 패턴

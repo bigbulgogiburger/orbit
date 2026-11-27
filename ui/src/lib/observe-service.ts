@@ -1,4 +1,4 @@
-// 서비스(저장소) 고르기와 서비스 지도 표(#476) - React 없는 순수 함수. 프로젝트 화면 · 모니터링 소스 설정 · 연결 마법사가 같이 쓴다.
+// 서비스(저장소) 고르기와 서비스 지도 표(ORB-476) - React 없는 순수 함수. 프로젝트 화면 · 모니터링 소스 설정 · 연결 마법사가 같이 쓴다.
 
 /** GET /api/projects/:id/services 의 한 줄(서버 src/org/service-map.ts ServiceRow + deployTargetId). */
 export type ServiceRow = {

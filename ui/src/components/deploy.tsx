@@ -186,7 +186,7 @@ function TargetEditor({projectId,target,reload,actionVariant}:{projectId:string;
   <FormActions><Button type="submit" variant={actionVariant} disabled={busy} aria-describedby={saveWhy?id+"save-why":undefined}>{busy?"저장 중…":"연결 정보 저장"}</Button><Why id={id+"save-why"} why={saveWhy}/></FormActions>{saved&&<p role="status" className="text-xs text-muted-foreground">연결 정보를 저장했어요. 연결 시험이 남았어요.</p>}{error&&error!==RULES_JSON_ERROR&&<p role="alert" className="text-sm text-destructive">{error}</p>}
  </form>;
 }
-/** 배포 순서 고치기(#475) - 저장소 · 먼저 배포할 대상만 바꾼다(Jenkins 확인은 그대로). 저장소가 하나뿐이고 고를 대상이 없으면(값도 없으면) 칸이 없다. */
+/** 배포 순서 고치기(ORB-475) - 저장소 · 먼저 배포할 대상만 바꾼다(Jenkins 확인은 그대로). 저장소가 하나뿐이고 고를 대상이 없으면(값도 없으면) 칸이 없다. */
 function OrderEditor({projectId,target,targets,reload,actionVariant}:{projectId:string;target:DeployTarget;targets:readonly DeployTarget[];reload:()=>void;actionVariant:DeployActionVariant}) {
  const id=useId(),dir=useDir(),repos=dir.projectOf(projectId)?.repos??[];
  const choices=afterChoices(targets,target);
@@ -202,7 +202,7 @@ function OrderEditor({projectId,target,targets,reload,actionVariant}:{projectId:
   <FormActions><ActionButton size="sm" variant={actionVariant} disabled={same} disabledReason={same?"바꾼 칸이 없어요.":null} busyLabel="저장 중…" ok="배포 순서를 저장했어요." onAct={()=>api("PATCH","/api/deploy/targets/"+enc(target.id),{version:target.version,...(showRepo?{repoRoot:repoRoot||null}:{}),...(showAfter?{after:after||null}:{})})} after={reload}>순서 저장</ActionButton></FormActions>
  </div>;
 }
-/** 카드 받기의 단계 줄(#475 R19) - 맨 앞 대상부터 이 대상까지. 색만으로 가르지 않게 기호 · 글자를 같이. */
+/** 카드 받기의 단계 줄(ORB-475 R19) - 맨 앞 대상부터 이 대상까지. 색만으로 가르지 않게 기호 · 글자를 같이. */
 function OrderSteps({order,name}:{order:OrderView;name:string}) {
  return <ol aria-label="배포 순서" data-testid="order-steps" className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
   {order.chain.map(s=>{const m=ORDER_STEP[s.state];return <li key={s.targetId} className="flex items-center gap-1"><Tone tone={m.tone}><span aria-hidden="true">{m.sym}</span>{orderStepName(s)} {m.word}</Tone><span aria-hidden="true">→</span></li>;})}
@@ -219,7 +219,7 @@ function OrderHold({view,projectId,canConfigure,pick,retry,context}:{view:NonNul
   {n?.kind==="retry"&&<Button type="button" size="sm" variant="outline" data-testid="order-retry" onClick={retry}>{n.label}</Button>}
  </div>;
 }
-/** 저장소를 정한 대상의 카드 받기 - 저장소 고르기 아래 한 줄(#475 R6). */
+/** 저장소를 정한 대상의 카드 받기 - 저장소 고르기 아래 한 줄(ORB-475 R6). */
 export const REPO_PINNED_HELP="이 배포 대상은 이 저장소만 받아요.";
 type FollowDeploy = { branch: string; remote: string; commit: string; accept: (card: Approval) => void };
 const deployHeadPath=(targetId:string,root:string,branch:string,remote:string)=>
@@ -256,7 +256,7 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,
  const busy=useCardIssuing(target?.id);
  const blocked=readingTargets||(target!==undefined&&pendingTargets.has(target.id));
  useEffect(()=>{if(target&&target.id!==lastShown)setLastShown(target.id);},[target?.id,lastShown]);
- // 저장소를 정한 대상은 그 저장소만 받는다(#475 R6) - 고르기에도 그 저장소만 보인다.
+ // 저장소를 정한 대상은 그 저장소만 받는다(ORB-475 R6) - 고르기에도 그 저장소만 보인다.
  const project=dir.projectOf(projectId),repoOptions=repoChoicesFor(project?.repos??[],target),rootCommit=target?.repoRoot??(repo||project?.repos[0]?.rootCommit);
  const differentRepo=linkedRepo!==undefined&&target?.repoRoot!==undefined&&linkedRepo!==target.repoRoot;
  const branch=editedBranch??(differentRepo?repoBranchOf({watchBranches:project?.watchBranches??[]},project?.repos.find(r=>r.rootCommit===rootCommit)??{}):initialContext?.branch??"main");
@@ -419,7 +419,7 @@ const TARGETS_REREAD="배포 대상을 다시 읽고 있어요.",TARGETS_REREAD_
 const TARGETS_FAILED_WHY="배포 대상을 읽지 못해 꺼져 있어요. 다시 읽어 주세요.";
 /** 목록은 읽었는데 켜진 대상이 없을 때 - 이어서 배포 자리에서 할 일(#436 나). */
 const TARGETS_NONE_WHY="켜진 배포 대상이 없어요. 배포 칸에서 대상을 추가하거나 확인해 주세요.";
-/** 켜진 대상은 있지만 모두 다른 저장소를 받는 대상일 때(#475). */
+/** 켜진 대상은 있지만 모두 다른 저장소를 받는 대상일 때(ORB-475). */
 const TARGETS_OTHER_REPO_WHY="이 저장소를 받는 배포 대상이 없어요. 배포 칸에서 대상의 저장소를 확인해 주세요.";
 /** 읽기에 실패한 채 전에 읽은 목록을 보일 때 붙이는 한 줄(F5). 그 목록으로는 새 행동을 켜지 않는다. */
 const staleTargetsLine=(readAt?:number)=>`아래는 ${readAt===undefined?"전에":new Date(readAt).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hourCycle:"h23"})+" 에"} 읽은 목록이에요. 지금과 다를 수 있어요.`;
@@ -635,7 +635,7 @@ export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
  useEffect(()=>{if(issued)heading.current?.focus();},[issued]);
  const push=useApi<PushPreview>(targets.data?.canApprove?"/api/projects/"+enc(projectId)+"/repos/"+enc(root)+"/push":null);
  const enabled=targets.data?.targets.filter(t=>t.enabled&&!t.archived&&!t.deleting)??[];
- // 저장소를 정한 대상은 그 저장소 커밋만 받는다(#475 R6) - 이 merge 의 저장소가 아닌 대상은 고를 수 없다
+ // 저장소를 정한 대상은 그 저장소 커밋만 받는다(ORB-475 R6) - 이 merge 의 저장소가 아닌 대상은 고를 수 없다
  const available=enabled.filter(t=>t.repoRoot===undefined||t.repoRoot===root);
  const target=available.find(t=>t.id===selected);
  const remote=push.error===null&&!push.refreshing&&push.data?.state==="up-to-date"&&push.data.sha===commit

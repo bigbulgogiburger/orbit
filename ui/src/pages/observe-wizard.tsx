@@ -255,13 +255,13 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
         const agentId = defaultMonitorAgent(dir.agents, value);
         setAutomaticAgent(!!agentId);
         update({ projectId: value, agentId });
-        update({ service: "" }); // 고른 서비스는 그 프로젝트의 저장소라 프로젝트를 바꾸면 비운다(#476)
+        update({ service: "" }); // 고른 서비스는 그 프로젝트의 저장소라 프로젝트를 바꾸면 비운다(ORB-476)
       } else {
         if (key === "agentId") setAutomaticAgent(false);
         change(key, value);
       }
     }} />;
-  // 서비스(저장소) 고르기(#476) - 3단계에서만 읽고, 저장소가 하나뿐이면 칸을 숨긴다(그 저장소로 본다).
+  // 서비스(저장소) 고르기(ORB-476) - 3단계에서만 읽고, 저장소가 하나뿐이면 칸을 숨긴다(그 저장소로 본다).
   const services = useApi<ServiceList>(step === 3 && f.projectId ? `/api/projects/${enc(f.projectId)}/services` : null, f.projectId || undefined);
   const serviceRows = services.data?.services;
   const serviceRepos = serviceRows?.map(r => ({ rootCommit: r.root, name: r.repoName })) ?? [];
@@ -525,7 +525,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
       const since = new Date(Date.now() - 300_000).toISOString();
       const log = f.log === "tail" ? { kind: f.log, path: f.target!.trim(), lines: Number(f.lines) }
         : f.log === "journalctl" ? { kind: f.log, service: f.target!.trim(), since } : { kind: f.log, container: f.target!.trim(), since };
-      // 서비스는 첫 읽기 전에 저장한다 - 첫 읽기가 만든 사고 이슈에도 그 저장소가 붙게(#476). 칸을 보였을 때만 보낸다.
+      // 서비스는 첫 읽기 전에 저장한다 - 첫 읽기가 만든 사고 이슈에도 그 저장소가 붙게(ORB-476). 칸을 보였을 때만 보낸다.
       if (serviceShown && (f.service || "") !== (source?.repoRoot ?? "")) {
         const saved = await waitForRead(() => api<{ repoRoot?: string }>("PUT", sourcePath(id) + "/service", { repoRoot: f.service || null }), deadline);
         setSource(old => old && { ...old, repoRoot: saved.repoRoot });

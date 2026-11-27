@@ -70,7 +70,7 @@ export function DeployWizardPage({ projectId, targetId, requestedStep, readable,
   </div>;
 }
 
-/** repos · targets 는 배포 순서 칸(#475)에 쓴다 - 저장소가 하나뿐이면 저장소 칸이, 다른 대상이 없으면 먼저 칸이 없다(지금과 같은 양식). */
+/** repos · targets 는 배포 순서 칸(ORB-475)에 쓴다 - 저장소가 하나뿐이면 저장소 칸이, 다른 대상이 없으면 먼저 칸이 없다(지금과 같은 양식). */
 function DeployWizard({ projectId, initialTarget, requestedStep, back, repos = [], targets = [] }: { projectId: string; initialTarget?: DeployTarget; requestedStep: string | null; back: string; repos?: readonly { rootCommit: string; name: string }[]; targets?: readonly DeployTarget[] }) {
   const id = useId();
   const [startTarget] = useState(initialTarget);
@@ -146,7 +146,7 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back, repos = [
 
   const go = (next: number) => { location.hash = deployWizardHref(projectId, next, draft?.id); };
   const forgetProof = () => { setProof(null); setChecks(null); setRows(null); setError(""); };
-  // 배포 순서(#475) - 고른 값만 싣는다. 칸이 없으면(저장소 하나 · 다른 대상 없음) 지금과 같은 요청이다.
+  // 배포 순서(ORB-475) - 고른 값만 싣는다. 칸이 없으면(저장소 하나 · 다른 대상 없음) 지금과 같은 요청이다.
   const afterOptions = afterChoices(targets, draft ?? null);
   const showRepo = showRepoField(repos, draft?.repoRoot), showAfter = showAfterField(afterOptions, draft?.after);
   const basic = { projectId, name: name.trim(), endpoint: endpoint.trim(), job: job.trim(), transport, ...(showRepo && repoRoot ? { repoRoot } : {}), ...(showAfter && after ? { after } : {}) };

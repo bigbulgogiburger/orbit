@@ -45,7 +45,7 @@ export type Source = {
   name: string;
   agentId: string;
   assignment?: { id: string | null; reason: string };
-  /** 서비스(저장소, #476) - 고른 소스에만 있다. repoName 은 목록 응답이 붙인 저장소 이름(그 사이 프로젝트에서 빠졌으면 칸 없음). */
+  /** 서비스(저장소, ORB-476) - 고른 소스에만 있다. repoName 은 목록 응답이 붙인 저장소 이름(그 사이 프로젝트에서 빠졌으면 칸 없음). */
   repoRoot?: string;
   repoName?: string;
   reading?: boolean;
@@ -300,7 +300,7 @@ function kindLine(s: Source): string {
 type ConnectReply = Source & ProbeReply & { readResult?: ReadResult };
 
 /**
- * 이미 있는 소스의 서비스(저장소) 고르기(#476 R21) - 종류(ssh · cloudwatch · 명령 템플릿)와 상관없이 같은 칸. 펼쳤을 때만 서비스 목록을 읽는다.
+ * 이미 있는 소스의 서비스(저장소) 고르기(ORB-476 R21) - 종류(ssh · cloudwatch · 명령 템플릿)와 상관없이 같은 칸. 펼쳤을 때만 서비스 목록을 읽는다.
  * 저장소가 하나뿐인 프로젝트는 칸을 숨긴다(그 저장소로 본다). 이미 고른 값이 있으면 비울 수 있게 칸을 남긴다.
  */
 export function SourceService({ s, open, reload }: { s: Source; open: boolean; reload: () => void }) {

@@ -116,6 +116,21 @@ else if (!failedEvidence && !insufficient) result = "passed";
 - TAP 요약은 **원본 stdout** 으로 해석하고 저장(로그·`report.sha256`)만 값 가리기를 거친다 - 숫자 비밀 값(`SESSION_TOKEN_TTL=3600`)이 `# tests 3600` 을 `***` 로 바꿔 정상 검사를 거짓 미검증으로 만들지 않게. **원본에서 파생한 문장(해석 실패 사유 `tap.reason`)도 저장 전에 가린다** - 새로 원본에서 문장을 만들어 저장할 때는 반드시 `mask()` 를 거친다
 - TAP 출력이 상한(기본 16MB, `DEFAULT_MAX_OUTPUT`)을 넘어 잘렸으면 읽지 못한 것으로 친다(앞쪽 통과 요약을 위조하고 뒤쪽 실패 요약을 밀어내는 길 차단). 안내 줄(`> test`)이 앞에 있어도 첫 `TAP version N` 줄부터 읽는다
 
+### OpenAPI 계약 검사 예시 (ORB-477)
+
+`.orbit/policy.json`의 `commands`에 아래 명령을 추가할 수 있다.
+
+```json
+{ "name": "contract", "run": "oasdiff breaking --config \"/absolute/path/to/trusted-oasdiff.yaml\" --fail-on ERR --allow-external-refs=false main:openapi.yaml openapi.yaml", "report": "none" }
+```
+
+- 도구는 직접 골라 설치한다. `main`을 로컬에 있는 merge 대상 branch 이름으로, 파일 경로를 저장소에 맞게 바꾼다. 첫 스펙은 그 branch의 현재 끝에서 읽고, 두 번째 스펙은 head 커밋의 임시 작업 사본에서 읽는다. Orbit 검사의 `--base` 커밋은 정책 명령에 전달되지 않으므로, 대상 branch에 깨는 변경이 이미 있으면 예시가 놓칠 수 있다. 검사 뒤 임시 작업 사본에 새 파일이나 수정한 파일을 남기지 않는다. [oasdiff Git 리비전](https://github.com/oasdiff/oasdiff/blob/main/docs/GIT-REVISION.md)
+- 저장소 밖의 신뢰할 수 있는 위치에 내용이 `{}`인 YAML 파일을 미리 만들고, `--config` 뒤의 예시 경로를 그 파일의 절대 경로로 바꾼다. 경로를 감싼 큰따옴표의 JSON 이스케이프(`\"`)를 유지한다. `--config`는 작업 폴더의 기본 설정 탐색을 건너뛴다. 지정한 파일이 없거나 형식이 틀리면 검사가 실패한다. [oasdiff v1.18.1 설정 파일](https://github.com/oasdiff/oasdiff/blob/v1.18.1/docs/CONFIG-FILES.md)
+- Windows에서는 C:/경로/oasdiff.yaml처럼 슬래시를 쓰거나 JSON에서 역슬래시를 두 번 써 주세요.
+- `--allow-external-refs=false`로 스펙을 읽을 때 외부 참조를 끈다. 이 옵션은 oasdiff 1.18.1 이상에서 Git 기준 스펙에도 적용된다. 차단한 외부 참조가 있으면 검사가 실패한다. [공식 보안 공지](https://github.com/oasdiff/oasdiff/security/advisories/GHSA-2jcc-mxv7-p3f9) · [v1.18.1 릴리스 노트](https://github.com/oasdiff/oasdiff/releases/tag/v1.18.1)
+- 기존 `report: "tap"` 명령을 정확히 하나 둔다. 계약 검사는 `report: "none"`으로 종료 코드만 읽는다. 예시에서는 확인된 호환성 파괴가 있을 때 `--fail-on ERR`로 실패한다. 실행 오류도 러너에 실패로 남는다. [oasdiff 호환성 검사](https://github.com/oasdiff/oasdiff/blob/main/docs/BREAKING-CHANGES.md)
+- 3단계 제안은 사람이 확인한 뒤 기존 `POST /api/work`로 하위 이슈를 차례로 만들고, 받은 이슈 번호로 앞 관계를 잇는다.
+
 ## AI 리뷰 (ORB-13)
 읽기 전용을 **플래그가 아니라 구조로** 보장한다 - 에이전트에게 저장소를 주지 않고, 답은 읽기만 하고 실행하지 않는다:
 ```ts

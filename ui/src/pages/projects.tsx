@@ -222,11 +222,11 @@ function RepoBranch({ p, r, canManage, reload }: { p: Project; r: Repo; canManag
   );
 }
 
-/** 저장소 줄의 담당 에이전트 칸(#476) - 서버 저장소 칸에 agentId 가 없으면 「정하지 않음」. 옛 서버 · 옛 저장소는 칸 자체가 없다. */
+/** 저장소 줄의 담당 에이전트 칸(ORB-476) - 서버 저장소 칸에 agentId 가 없으면 「정하지 않음」. 옛 서버 · 옛 저장소는 칸 자체가 없다. */
 type RepoWithAgent = Repo & { agentId?: string };
 
 /**
- * 저장소 담당 에이전트(#476 R14) - 이 저장소 서비스의 모니터링 사고를 맡을 에이전트. 고르기는 목록에서만(「정하지 않음」 기본),
+ * 저장소 담당 에이전트(ORB-476 R14) - 이 저장소 서비스의 모니터링 사고를 맡을 에이전트. 고르기는 목록에서만(「정하지 않음」 기본),
  * 바꾸기는 기본 branch 와 같은 길 · 같은 권한(프로젝트 관리). 사고 이슈는 저장소 담당에게 먼저 간다는 것을 같은 자리에서 말한다.
  */
 export function RepoAgent({ p, r, agents, canManage, reload }: { p: Project; r: RepoWithAgent; agents: ProjectDetail["agents"]; canManage: boolean; reload: () => void }) {
@@ -266,7 +266,7 @@ export function RepoAgent({ p, r, agents, canManage, reload }: { p: Project; r: 
 }
 
 /**
- * 서비스 표(#476 R12 · R20) - 저장소마다 기본 branch 끝 commit 의 .orbit/service.json(서버가 git 객체에서 읽음).
+ * 서비스 표(ORB-476 R12 · R20) - 저장소마다 기본 branch 끝 commit 의 .orbit/service.json(서버가 git 객체에서 읽음).
  * 파일이 없는 저장소는 빈칸 "-", 읽지 못하면 그 이유 한 줄. 모든 저장소가 비면 예시 파일과 넣는 법. 읽기에 실패하면 빈 표로 그리지 않는다.
  */
 export function ServicesSection({ projectId }: { projectId: string }) {

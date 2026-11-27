@@ -35,7 +35,7 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
   const change = (key: keyof typeof f, value: string) => {
     if (key === "project") setAutomaticAgent(!!defaultMonitorAgent(dir.agents, value));
     if (key === "agent") setAutomaticAgent(false);
-    // 고른 서비스는 그 프로젝트의 저장소라 프로젝트를 바꾸면 비운다(#476)
+    // 고른 서비스는 그 프로젝트의 저장소라 프로젝트를 바꾸면 비운다(ORB-476)
     set(old => ({ ...old, [key]: value, ...(key === "project" ? { agent: defaultMonitorAgent(dir.agents, value), service: "" } : {}),
       ...(key === "cloud" ? { auth: "cli-login" } : {}) }));
     setErrors(old => ({ ...old, [key]: "", form: "" }));
@@ -46,7 +46,7 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
   const input = (key: keyof typeof f, label: string, placeholder: string, help: string, required = false, type = "text") => <ServerInput
     id={`cloud-${key}`} label={label} value={f[key]} placeholder={placeholder} help={help} required={required} type={type}
     error={errors[key]} onChange={value => change(key, value)} />;
-  // 서비스(저장소) 고르기(#476) - 1단계에서 프로젝트를 골랐을 때만 읽고, 저장소가 하나뿐이면 칸을 숨긴다(SSH 서버 붙이기와 같은 규칙).
+  // 서비스(저장소) 고르기(ORB-476) - 1단계에서 프로젝트를 골랐을 때만 읽고, 저장소가 하나뿐이면 칸을 숨긴다(SSH 서버 붙이기와 같은 규칙).
   const services = useApi<ServiceList>(step === 1 && f.project ? `/api/projects/${encodeURIComponent(f.project)}/services` : null, f.project || undefined);
   const serviceRows = services.data?.services;
   const serviceRepos = serviceRows?.map(r => ({ rootCommit: r.root, name: r.repoName })) ?? [];

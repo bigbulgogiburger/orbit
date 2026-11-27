@@ -570,8 +570,7 @@ export function ActionButton<T, F = undefined>({
       after?.(r);
     } catch (e) {
       if (onError?.(e)) return;
-      // 버전 충돌(409)에만 「새로 읽기」 - HOLD·업무 거절은 사유 코드의 다음 길(ORB-292, 앞서 ORB-256 은 모든 409).
-      failToast(e);
+      failToast(e); // 버전 충돌(409)에만 「새로 읽기」 - HOLD·업무 거절은 사유 코드의 다음 길(ORB-292, 앞서 ORB-256 은 모든 409).
       const view = errorView(e instanceof Error ? e : new Error("요청을 마치지 못했어요 - 다시 시도해 주세요"));
       setResult({ text: view.text, tone: "bad", steps: view.steps });
     } finally {

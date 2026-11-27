@@ -54,7 +54,7 @@ if (current !== expected) throw commitChanged(expected, current); // HOLD "COMMI
 - 대상의 `repoRoot`는 이 프로젝트에 붙인 저장소의 루트 commit이고, `after`는 먼저 배포할 대상 ID다. 둘 다 선택이다. 값이 없으면 칸을 빼서 옛 대상의 해시를 유지한다. 저장할 때 새로 고른 저장소와 대상을 확인하고 자기 자신이나 고리를 거절한다. 앞 단계와 뒤에 이어진 가장 긴 줄을 합쳐 20단계를 넘으면 저장을 거절한다.
 - `src/deploy/card.ts`의 `orderSteps` 하나로 카드 발급, head 읽기, 카드가 낡았는지 확인하는 길을 판정한다. 발급과 head는 `orderView`에서 비동기로, 적용·실행 직전의 `cardStale`은 `orderViewSync`에서 동기로 구동한다. 발급이 순서 때문에 막히면 카드를 쓰기 전에 409 HOLD와 `detail.order`를 돌려준다.
 - `after` 줄 전체를 맨 앞부터 최대 20단계 확인한다. 앞 대상의 저장소가 같거나 비어 있으면 같은 저장소의 같은 commit이 그 대상에 `succeeded`여야 한다. 앞 대상의 저장소가 다르고 이 commit이 그 저장소의 앞 이슈에 기대면, 해당 저장소에서 가장 최근에 성공한 배포 commit 하나에 앞 이슈가 모두 실렸는지 본다. 앞 이슈의 위임 commit 기록이 100개를 넘으면 `ORDER_UNKNOWN`으로 멈춘다.
-- 다른 저장소의 선행 배포 성공 근거는 기록된 위임 commit의 조상 관계나 같은 변경의 `patch-id`로 확인한다.
+- 다른 저장소의 선행 배포 성공 근거는 기록된 위임 commit의 조상 관계나 같은 변경의 `patch-id`(작성자 시각이 같은 commit 끼리만 비교)로 확인한다. 옮길 수 있는 `orbit/<이슈>` branch 끝은 근거로 쓰지 않는다. 그래서 작성자 시각을 바꾼 rebase · amend 로 다시 만든 commit 은 배포가 성공해도 근거가 되지 않고 HOLD 로 남는다(더 막는 쪽, 알려진 한계).
 - 성공 기록은 배포 때 저장한 Jenkins 주소·job과 연결 정체가 현재 대상과 같을 때만 쓴다. 쓰기 직전에도 이 정체를 확인한다. 이름·켜짐·순서 칸만 바꿔도 같은 연결의 성공 기록은 쓸 수 있다.
 - 카드 발급의 마지막 쓰기 구간에서 기다리는 이슈, 앞 대상의 설정, 판정에 쓴 성공 배포 행을 다시 읽는다. 값이 바뀌었거나 읽지 못하면 `ORDER_UNKNOWN`으로 멈추고 카드와 intent를 쓰지 않는다. 이때 순서 확인용 Git 명령은 다시 부르지 않는다.
 - `GET /api/deploy/targets/:id/head`는 `after`가 있거나 순서가 막혔을 때 `order`를 싣는다. 그 밖에는 `commit`과 `tree`만 돌려준다. `chain`은 단계마다 `targetId`·`name`·`state`(`succeeded`·`none`·`missing`·`unavailable`·`unknown`)를 담는다. `none`은 다른 저장소 단계에서 기대는 앞 이슈가 없어 통과했다는 뜻이다. `hold`는 처음 막힌 코드 또는 `null`이고, 해당할 때 `reason`·`holdTargetId`·`holdWorkId`가 붙는다. head는 읽기 전용이다.
