@@ -221,7 +221,8 @@ test("#472 하위 이슈 - 제목 · 저장소 · 상태 · 기다림 줄과, �
   const s = workScreen({ repos: [repoA, repoB], reads: { "/api/work?parentId=w": kids } });
   const html = plainOptions(s.render("SubIssues", { w: base }));
   assert.match(html, /API 바꾸기[\s\S]*shop-api/);
-  assert.match(html, /웹 고치기[\s\S]*저장소 고르지 않음[\s\S]*❗ 먼저: API 바꾸기/);
+  const progress = html.split('id="repo-progress-title"')[1]?.split("</section>")[0] ?? "";
+  assert.match(progress, /저장소 고르지 않음[\s\S]*웹 고치기[\s\S]*기다림[\s\S]*href="#\/work\/k1"[^>]*>API 바꾸기<\/a>/);
   assert.match(html, /id="sub-repo"/);
   assert.match(html, /<select[^>]*id="sub-dep"[^>]*><option value="">없음<\/option><option value="k1">API 바꾸기<\/option><option value="k2">웹 고치기<\/option>/);
   const add = s.buttons.find((b) => b.busyLabel === "만드는 중…")!;
@@ -230,6 +231,8 @@ test("#472 하위 이슈 - 제목 · 저장소 · 상태 · 기다림 줄과, �
   const empty = single.render("SubIssues", { w: base });
   assert.match(empty, /하위 이슈가 없어요/);
   assert.doesNotMatch(empty, /id="sub-repo"/);
+  const legacy = workScreen({ reads: { "/api/work?parentId=w": kids } }).render("SubIssues", { w: base });
+  assert.match(legacy, /웹 고치기[\s\S]*저장소 고르지 않음[\s\S]*❗ 먼저: API 바꾸기/);
 });
 
 test("#471 이슈 목록 줄 · 홈 모니터링 줄에 기다림 표지 - 앞 이슈가 없으면 칸이 그대로다", () => {

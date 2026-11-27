@@ -127,6 +127,7 @@ import * as setup from "../../ui/src/lib/setup.ts";
 import * as brains from "../../ui/src/lib/brains.ts";
 import * as confirm from "../../ui/src/lib/confirm.ts";
 import * as clarify from "../../ui/src/lib/clarify.ts";
+import * as workProgress from "../../ui/src/lib/work-progress.ts";
 import { fieldParts } from "../helpers/field-parts.ts";
 
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
@@ -163,6 +164,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/lib/work-title") return workTitle;
       if (n === "@/lib/run-text") return runText;
       if (n === "@/lib/work-links") return workLinks; // 이슈 화면의 저장소와 순서 칸(#469) - expand 가 그 부품까지 그린다
+      if (n === "@/lib/work-progress") return workProgress;
       if (n === "@/lib/setup") return setup;
       if (n === "@/lib/brains") return brains;
       if (n === "@/lib/confirm") return confirm;
