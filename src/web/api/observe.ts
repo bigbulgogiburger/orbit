@@ -3,9 +3,9 @@ import { canApprove, getProject } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
 import { getAgent } from "../../org/agents.ts";
 import { unattendedAdmission } from "../../heartbeat/gates.ts";
-import { routeAgent } from "../../observe/group.ts";
+import { routeForSource } from "../../observe/group.ts";
 import { bad, iso, obj, word } from "../../observe/commands.ts";
-import { listSources, openIssuesBySource, type SourceIssues } from "../../observe/store.ts";
+import { listSources, openIssuesBySource, setSourceService, type SourceIssues } from "../../observe/store.ts";
 import { PROBLEM_NEXT, type Source } from "../../observe/types.ts";
 import type { CliProblemCode } from "../../observe/cli-guide.ts";
 import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSourceIds, nextReadAt, proposeAction, publicSource, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
@@ -50,6 +50,8 @@ function listedSource(s: Awaited<ReturnType<typeof sourcePresence>>) {
     id: s.id, projectId: s.projectId, name: s.name, agentId: s.agentId, autoDiagnose: s.autoDiagnose, connection: s.connection,
     status: s.status, ...(s.catchingUp === undefined ? {} : { catchingUp: s.catchingUp }), problem: s.problem,
     ...(s.setupPending === true ? { setupPending: true } : {}),
+    // 서비스(저장소, #476) - 정한 소스에만 칸이 있다.
+    ...(typeof s.repoRoot === "string" ? { repoRoot: s.repoRoot } : {}),
     problemNext: s.problemNext ?? null, problemCode: s.problemCode !== undefined && s.problemCode !== null && CLI_PROBLEMS.includes(s.problemCode) ? s.problemCode : null,
     // 서버 지문은 SSH 소스에서만 뜻이 있다 - 다른 종류에 남은 지문이 SSH 확인 안내를 켜지 않게.
     lastReadAt: s.lastReadAt ?? null, lastProbeAt: s.lastProbeAt ?? null,
@@ -60,6 +62,11 @@ function listedSource(s: Awaited<ReturnType<typeof sourcePresence>>) {
   };
 }
 
+/** 목록 줄의 서비스 저장소 이름(#476) - 고른 저장소가 아직 프로젝트에 있을 때만 칸이 있다. repoRoot 는 있는데 이 칸이 없으면 화면이 「빠진 저장소」로 말한다. */
+function serviceRepoName(project: ReturnType<typeof getProject>, s: Source): { repoName?: string } {
+  const name = typeof s.repoRoot === "string" ? project.repos.find((r) => r.rootCommit === s.repoRoot)?.name : undefined;
+  return name === undefined ? {} : { repoName: name };
+}
 function approve(c: Ctx, projectId: string): void {
   if (!canApprove(c.app, c.person.id, projectId)) throw new OrbitError("FORBIDDEN", "이 프로젝트의 결정 권한이 없어요");
 }
@@ -84,7 +91,7 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
       const s = getSource(app, id);
       // getSource reparses the connection; validate the other fields, then copy only the listed ones (listedSource).
       if (word(s.id) !== id || (projectId !== undefined && s.projectId !== projectId)) bad();
-      getProject(app, word(s.projectId));
+      const project = getProject(app, word(s.projectId));
       if (getAgent(app, word(s.agentId)).projectId !== s.projectId) bad();
       s.name = text(s.name, "소스 이름", { max: 80 });
       oneOfValue(s.status, ["new", "ok", "unreadable", "stopped"], "소스 상태");
@@ -100,7 +107,11 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
       if (typeof s.errorPattern !== "string" || s.errorPattern.length > 256) bad("에러 정규식");
       try { new RegExp(s.errorPattern); } catch { bad("에러 정규식"); }
       const presence = await sourcePresence(app, s);
-      sources.push({ ...listedSource(presence), nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, reading: sourceReading(app, s.id), assignment: routeAgent(app, s.projectId, s.agentId), diagnosisReady: diagnosisReady(app, s.agentId), issues: issuesOf(s) });
+      const assignment = routeForSource(app, s);
+      const ready = assignment.id === null
+        ? { ok: false, code: "agent_unavailable", reason: assignment.reason }
+        : diagnosisReady(app, assignment.id);
+      sources.push({ ...listedSource(presence), nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, reading: sourceReading(app, s.id), assignment, ...serviceRepoName(project, s), diagnosisReady: ready, issues: issuesOf(s) });
     } catch { skipped++; } // No damaged settings or raw exception text crosses the list boundary.
   }
   // A later vault lookup can yield after earlier rows were collected. Recheck all identities without awaiting.
@@ -110,6 +121,11 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
 });
 route("POST", "/api/observe/sources", (c) => addSource(c.app, c.body, c.person.id));
 route("PATCH", "/api/observe/sources/:id", async (c) => publicSource(c.app, await configureSsh(c.app, c.params.id!, c.body, c.person.id)));
+// 이미 있는 소스의 서비스(저장소) 바꾸기 · 비우기(#476 R21) - 종류(ssh · cloudwatch · cli-template)와 설정 상태에 상관없이, 연결 설정 바꾸기와 같은 권한(전체 owner).
+route("PUT", "/api/observe/sources/:id/service", (c) => {
+  const s = setSourceService(c.app, c.params.id!, c.body, c.person.id);
+  return { id: s.id, projectId: s.projectId, ...(s.repoRoot === undefined ? {} : { repoRoot: s.repoRoot }), assignment: routeForSource(c.app, s) };
+});
 function diagnosisReady(app: Ctx["app"], agentId: string) {
   const agent = getAgent(app, agentId);
   return unattendedAdmission(app, { kind: "observe-diagnose", trigger: "auto", projectId: agent.projectId, agentId, brain: agent.brain });

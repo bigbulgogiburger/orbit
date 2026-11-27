@@ -4,7 +4,15 @@ export type TargetSpec = {
   name: string; projectId: string; endpoint: string; job: string;
   transport: { kind: "https" } | { kind: "ssh-tunnel"; sourceId: string };
   parameters: Record<string, ParameterRule>; artifact: string | null;
+  /** 이 대상이 받는 저장소(프로젝트 저장소의 루트 commit, #475). 정하지 않았으면 칸이 없다 - 옛 대상의 정체 해시가 바뀌지 않게. */
+  repoRoot?: string;
+  /** 먼저 배포할 대상 id(#475). 없으면 칸이 없다(위와 같은 까닭). */
+  after?: string;
 };
+/** 먼저 배포할 대상 줄의 한 칸(#475 R19) - 맨 앞 대상부터 이 대상 바로 앞까지. 판정은 card.ts 의 한 함수가 하고 이것은 그 결과를 풀어 보인다. */
+export type OrderStep = { targetId: string; name: string | null; state: "succeeded" | "none" | "missing" | "unavailable" | "unknown"; connectionUnverified?: true };
+/** hold 는 막힌 코드(없으면 null), reason 은 "<코드>: <문장>", holdTargetId 는 먼저 배포해야 할 대상(줄에서 막힌 때만), holdWorkId 는 기다리는 이슈(ORDER_WAITING 때만). */
+export type OrderView = { chain: OrderStep[]; hold: string | null; reason?: string; holdTargetId?: string; holdWorkId?: string };
 /** deleting: 완전 삭제가 시작됐지만 금고 정리가 끝나지 않은 대상(ORB-222) - 확인·카드·설정 변경·금고 넣기를 받지 않고, 다시 지우기만 된다.
  * archived: 화면에서 "끈" 대상(ORB-222) - 확인·카드 발급을 받지 않고 목록에서 접힌다. 지우지 않는다(이력 보존). 켜져 있으면 칸이 없다(옛 대상의 정체 해시가 바뀌지 않게). */
 export type Target = TargetSpec & { id: string; version: number; credentialRevision: number; configHash: string | null; enabled: boolean; transportIdentity?: string; archived?: true; deleting?: true;
@@ -38,6 +46,7 @@ export type DeployIntent = {
   transportIdentity?: string;
   repositoryKeysUrl?: string;
 };
+export type HeadView = { commit: string; tree: string; order?: OrderView };
 export type Deployment = {
   id: string; approvalId: string; projectId: string; targetId: string; runId: string; bootId: string;
   actor: string; cardId: string; version: number; viewHash: string; targetHash: string; attempts: number;

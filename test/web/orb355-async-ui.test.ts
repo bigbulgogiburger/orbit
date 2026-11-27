@@ -27,6 +27,7 @@ function screen(file: string, name: string, props: Record<string, any>, api: Rec
     useState(init: any) { const i=slot++; if(!(i in slots))slots[i]=typeof init==="function"?init():init; return [slots[i],(v:any)=>{slots[i]=typeof v==="function"?v(slots[i]):v;}]; },
     useRef(init:any) { const i=slot++; if(!(i in slots))slots[i]={current:init};return slots[i]; },
     useId:()=>"test-id", useEffect:()=>{},
+    useSyncExternalStore: (_subscribe: unknown, get: () => unknown) => get(),
   };
   const raw=readFileSync(new URL(`../../ui/src/${file}`,import.meta.url),"utf8");
   const source=raw+(raw.includes(`export function ${name}(`)?"":`\nexport { ${name} };`);

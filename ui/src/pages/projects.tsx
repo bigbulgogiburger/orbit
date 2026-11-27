@@ -222,6 +222,100 @@ function RepoBranch({ p, r, canManage, reload }: { p: Project; r: Repo; canManag
   );
 }
 
+/** 저장소 줄의 담당 에이전트 칸(#476) - 서버 저장소 칸에 agentId 가 없으면 「정하지 않음」. 옛 서버 · 옛 저장소는 칸 자체가 없다. */
+type RepoWithAgent = Repo & { agentId?: string };
+
+/**
+ * 저장소 담당 에이전트(#476 R14) - 이 저장소 서비스의 모니터링 사고를 맡을 에이전트. 고르기는 목록에서만(「정하지 않음」 기본),
+ * 바꾸기는 기본 branch 와 같은 길 · 같은 권한(프로젝트 관리). 사고 이슈는 저장소 담당에게 먼저 간다는 것을 같은 자리에서 말한다.
+ */
+export function RepoAgent({ p, r, agents, canManage, reload }: { p: Project; r: RepoWithAgent; agents: ProjectDetail["agents"]; canManage: boolean; reload: () => void }) {
+  const [chosen, setChosen] = useState(r.agentId ?? "");
+  const live = agents.filter((a) => a.status !== "retired");
+  const current = live.find((a) => a.id === r.agentId);
+  const same = chosen === (r.agentId ?? "");
+  const id = `repo-agent-${r.rootCommit}`;
+  return (
+    <div className="space-y-1.5 pl-6 text-xs text-muted-foreground" data-testid="repo-agent">
+      <p className="flex flex-wrap items-center gap-x-2 gap-y-1">담당 에이전트 {r.agentId ? (current ? <AgentChip id={current.id} size={18} wrapName /> : <span className="text-warn">찾지 못한 에이전트 - 다시 골라 주세요</span>) : <span className="text-foreground">정하지 않음</span>}</p>
+      {canManage && (
+        <details>
+          <summary className="min-h-6 cursor-pointer">담당 에이전트 바꾸기</summary>
+          <div className="mt-2 flex flex-wrap items-end gap-2">
+            <Field label="담당 에이전트" htmlFor={id} help={REPO_AGENT_HELP}>
+              <select {...fieldAria(id, { help: true })} value={chosen} onChange={(e) => setChosen(e.target.value)} className={SELECT_CLASS}>
+                <option value="">정하지 않음</option>
+                {live.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+              </select>
+            </Field>
+            <ActionButton size="sm" variant="outline" className="rounded-md" disabled={same} disabledReason={same ? "지금 담당과 같아요" : null}
+              onAct={() => api("PATCH", `/api/projects/${enc(p.id)}/repos/${enc(r.rootCommit)}`, { agentId: chosen || null })}
+              ok={chosen ? "저장소 담당을 정했어요" : "저장소 담당을 비웠어요"}
+              after={() => {
+                reload();
+                bumpChange();
+              }}
+            >
+              바꾸기
+            </ActionButton>
+          </div>
+        </details>
+      )}
+    </div>
+  );
+}
+
+/**
+ * 서비스 표(#476 R12 · R20) - 저장소마다 기본 branch 끝 commit 의 .orbit/service.json(서버가 git 객체에서 읽음).
+ * 파일이 없는 저장소는 빈칸 "-", 읽지 못하면 그 이유 한 줄. 모든 저장소가 비면 예시 파일과 넣는 법. 읽기에 실패하면 빈 표로 그리지 않는다.
+ */
+export function ServicesSection({ projectId }: { projectId: string }) {
+  const q = useApi<ServiceList>(`/api/projects/${enc(projectId)}/services`, projectId);
+  const [copied, setCopied] = useState("");
+  const rows = q.data?.services;
+  return (
+    <Section title="서비스" description="저장소의 기본 branch 에 있는 .orbit/service.json 을 읽어요." className="[&>div:first-child>div:first-child]:basis-0">
+      {q.error && !rows ? <StatusStrip tone="warn" label="확인 못 함" action={<Button size="sm" variant="outline" onClick={q.reload}>다시 읽기</Button>}>서비스 지도를 읽지 못했어요.</StatusStrip>
+        : !rows ? <ListSkeleton rows={2} />
+        : rows.length === 0 ? <p className="text-sm text-muted-foreground">저장소를 붙이면 서비스가 보여요.</p>
+        : servicesEmpty(rows) ? (
+          <div className="space-y-2 text-sm" data-testid="services-empty">
+            <p>아직 서비스 지도 파일이 있는 저장소가 없어요. {SERVICE_HOWTO}</p>
+            <p className="text-xs text-muted-foreground">{SERVICE_FIELDS_HELP}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="font-medium"><span className="font-mono">{SERVICE_PATH}</span> 예시</p>
+              <Button type="button" size="xs" variant="outline" onClick={() => {
+                navigator.clipboard?.writeText(SERVICE_EXAMPLE).then(() => setCopied("복사했어요"), () => setCopied("복사하지 못했어요 - 직접 골라 복사해 주세요"));
+              }}>복사</Button>
+              {copied && <span role="status" className="text-xs text-muted-foreground">{copied}</span>}
+            </div>
+            <pre tabIndex={0} aria-label="서비스 지도 파일 예시" className="overflow-x-auto rounded-md bg-muted/50 p-3 font-mono text-xs">{SERVICE_EXAMPLE}</pre>
+          </div>
+        ) : (
+          <ul className="divide-y divide-border" data-testid="services-table">
+            {rows.map((r) => (
+              <li key={r.root} className="grid min-w-0 gap-1 py-2 text-sm sm:grid-cols-[minmax(0,12rem)_minmax(0,1fr)] sm:gap-x-4">
+                <div className="min-w-0">
+                  <p className="font-medium [overflow-wrap:anywhere]">{r.service?.name ?? "-"}</p>
+                  <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">저장소 {r.repoName} · 읽은 commit <span className="font-mono">{shortCommit(r.commit)}</span></p>
+                </div>
+                {r.problem ? <p className="min-w-0 text-xs text-warn"><span aria-hidden="true">▲ </span>{r.problem}</p> : (
+                  <dl className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-0.5 text-xs">
+                    <dt className="text-muted-foreground">제공</dt><dd className="[overflow-wrap:anywhere]">{listText(r.service?.provides)}</dd>
+                    <dt className="text-muted-foreground">사용</dt><dd className="[overflow-wrap:anywhere]">{listText(r.service?.consumes)}</dd>
+                    <dt className="text-muted-foreground">배포 대상</dt>
+                    <dd className="[overflow-wrap:anywhere]">{r.deployTargetId && r.service?.deployTarget ? <a href={deploySettingsHref(projectId, r.deployTargetId)} className="text-primary underline">{r.service.deployTarget}</a> : r.service?.deployTarget ?? "-"}</dd>
+                  </dl>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+      {q.error && rows && <p className="text-xs text-warn">서비스 지도를 다시 읽지 못했어요. 보이는 것은 앞서 읽은 내용이에요.</p>}
+    </Section>
+  );
+}
+
 /**
  * 무인 실행 안내(ORB-300) - 서버가 입장 규칙(unattendedAdmission)으로 만든 두 줄을 그대로 보인다. 격리 장소가 있으면 그렇다고 말하고,
  * 무인 맡기기·진단은 두뇌 실행 장소까지 격리여야 한다는 것을 같은 자리에서 말한다(예전엔 허용 카드만 보고 '격리 장소가 없으면…'이라 했다).
@@ -329,6 +423,7 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
         <ListGroup empty={<span>{decideWhy === null ? "열린 이슈가 없어요. 머리의 이슈 버튼으로 새 일을 만들 수 있어요." : "열린 이슈가 없어요."}</span>}>{openWork.slice(0, 30).map((w) => <ListRow key={w.id} href={`#/work/${enc(w.id)}`} title={w.title} icon={<WorkIcon status={w.status} className="size-4" />} badges={<StateBadge k={w.status} table={WORK} />} meta={w.assigneeAgentId ? dir.agentOf(w.assigneeAgentId)?.name ?? "담당 확인 못 함" : "담당 없음"} time={<When iso={w.updatedAt} />} />)}</ListGroup>
         {openWork.length > 30 && <p className="text-xs text-muted-foreground">열린 이슈 {openWork.length}건 가운데 앞의 30건이에요.</p>}
       </Section>
+      {p.repos.length > 0 && <ServicesSection projectId={p.id} />}
       {deployReadable && <DeployPanel projectId={p.id} settings actionVariant="outline" targetRead={targets} />}
         </div>
         {/* 읽기 전용 속성은 곁칸 - 맨 아래 설정 상자 끝의 두 줄(실행 환경·프로젝트 id)로 묻혀 있었다. 바꾸는 것(담당·저장소·에이전트·구성원)은 본문의 설정에 남는다 */}
@@ -370,7 +465,7 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
             </div>
           </Section>
           <Section title="저장소" className="[&>div:first-child>div:first-child]:basis-0" action={repoAction === undefined && <Button variant="outline" size="sm" disabled={manageWhy !== null} onClick={() => openCreate("repo", { projectId: p.id })}><Plus /> 저장소 붙이기</Button>}>
-            {p.repos.length === 0 ? <p className="text-sm text-muted-foreground">저장소가 없어요.</p> : <ul className="divide-y divide-border">{p.repos.map((r) => <li key={r.rootCommit} className="pb-2"><a href={`#/projects/${enc(p.id)}/repos/${enc(r.rootCommit)}`} className="flex min-w-0 flex-wrap items-center gap-2 py-2 text-sm"><GitBranch className="size-4" /><span className="min-w-0 break-all" title={r.path}>{r.name}</span><span className="ml-auto text-xs">변경 보기</span></a><RepoBranch key={r.baseBranch ?? ""} p={p} r={r} canManage={d.canManageMembers === true} reload={q.reload} /></li>)}</ul>}
+            {p.repos.length === 0 ? <p className="text-sm text-muted-foreground">저장소가 없어요.</p> : <ul className="divide-y divide-border">{p.repos.map((r) => <li key={r.rootCommit} className="pb-2"><a href={`#/projects/${enc(p.id)}/repos/${enc(r.rootCommit)}`} className="flex min-w-0 flex-wrap items-center gap-2 py-2 text-sm"><GitBranch className="size-4" /><span className="min-w-0 break-all" title={r.path}>{r.name}</span><span className="ml-auto text-xs">변경 보기</span></a><RepoBranch key={r.baseBranch ?? ""} p={p} r={r} canManage={d.canManageMembers === true} reload={q.reload} /><RepoAgent key={`agent-${(r as RepoWithAgent).agentId ?? ""}`} p={p} r={r} agents={d.agents} canManage={d.canManageMembers === true} reload={q.reload} /></li>)}</ul>}
             {p.repos.length > 0 && <WatchBranches key={p.watchBranches.join(",")} p={p} canManage={d.canManageMembers === true} reload={q.reload} />}
             <Why why={manageWhy} />
           </Section>
@@ -386,5 +481,6 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
 
 import { DeployPanel, openDeployForm } from "@/components/deploy";
 import { DeployWizardPage } from "@/components/deploy-wizard";
-import type { DeployTargetList } from "@/lib/deploy-guide";
+import { deploySettingsHref, type DeployTargetList } from "@/lib/deploy-guide";
+import { REPO_AGENT_HELP, SERVICE_EXAMPLE, SERVICE_FIELDS_HELP, SERVICE_HOWTO, SERVICE_PATH, listText, servicesEmpty, shortCommit, type ServiceList } from "@/lib/observe-service";
 import { errorView, josa } from "@/lib/plain";

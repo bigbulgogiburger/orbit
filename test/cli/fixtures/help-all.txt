@@ -83,7 +83,7 @@ orbit - 확정한 변경을 내 PC 에서 직접 검사하고 검사 기록을 �
   orbit tracker remove <트래커 id>                 트래커만 떼고 가져온 이슈는 남김
   orbit tracker comment <이슈 id> --text <글>      검토 중이거나 완료된 이슈의 외부 이슈에 사람이 직접 댓글
   orbit doctor [--json]                           이 PC 준비 상태와 바깥으로 보내는 곳 · 텔레메트리 없음 (✕ 가 있으면 종료 1)
-  orbit observe source add --config <JSON 파일>       공개 설정만; 비밀 인증은 별도 시크릿 저장소 입력
+  orbit observe source add --config <JSON 파일> [--repo <저장소 이름|루트 commit>]   공개 설정만; 비밀 인증은 별도 시크릿 저장소 입력, --repo 는 서비스(저장소)
   orbit observe source secret set|clear <id> --field password|key|passphrase|access-id|secret-key
                                                      숨김 입력 또는 표준 입력, 키는 PEM 여러 줄도 받음; 값 인자 금지
   orbit observe source list|probe|scan-host|remove [id] [--json]

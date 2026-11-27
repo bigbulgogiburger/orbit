@@ -102,7 +102,8 @@ test("DA-4 배포 칸은 접지 않고 카드 받는 양식만 접는다, 이유
 type Node = { type: unknown; props: Record<string, any>; children: unknown[] };
 const nodes = (v: unknown): Node[] => Array.isArray(v) ? v.flatMap(nodes) : v && typeof v === "object" && "children" in v ? [v as Node, ...(v as Node).children.flatMap(nodes)] : [];
 function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiError, route?: { hash: string; settings: Set<string> }) {
-  const states: any[] = []; let index = 0;
+  let states: any[] = [], index = 0;
+  const shortcutStates = new Map<string, any[]>();
   const effects: (() => void)[] = [];
   const sent: unknown[] = [];
   const focused: string[] = [];
@@ -115,13 +116,14 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
     document: { getElementById: (id: string) => !route || route.settings.has(id) ? ({ focus: () => focused.push(id) }) : null },
     require(n: string) {
       if (n === "react") return { useId: () => "request-", useRef: (v: unknown) => ({ current: v }),
+        useSyncExternalStore: (_subscribe: unknown, get: () => unknown) => get(),
         useEffect(run: () => void, deps: readonly unknown[]) {
           if (!route) return;
           const previous = states[index];
           states[index++] = deps;
           if (!previous || deps.some((v, i) => !Object.is(v, previous[i]))) effects.push(run);
         },
-        useState(v: any) { const k = index++; if (!(k in states)) states[k] = typeof v === "function" ? v() : v; return [states[k], (next: any) => states[k] = typeof next === "function" ? next(states[k]) : next]; } };
+        useState(v: any) { const slots = states, k = index++; if (!(k in slots)) slots[k] = typeof v === "function" ? v() : v; return [slots[k], (next: any) => slots[k] = typeof next === "function" ? next(slots[k]) : next]; } };
       if (n === "@/lib/focus-section") return { focusSection: (id: string) => { focused.push(id); } };
       if (n === "@/components/common") return new Proxy({ Field: "Field", fieldAria } as Record<string, unknown>, { get: (t, k) => k === "__esModule" ? false : t[String(k)] ?? String(k) });
       if (n === "@/lib/store") return { useStore: () => ({ person: { id: "owner", role: "owner" } }), bumpChange() {}, sessionStore: {} };
@@ -172,7 +174,20 @@ function requestHarness(queries: Record<string, unknown> = {}, apiError?: ApiErr
     },
     renderFollow(props: Record<string, unknown> = {}) {
       index=0;
-      return module.exports.FollowOnDeploy({ projectId: "p", root: "root", targetRef: "refs/heads/main", commit: "merged", pushed: true, ...props });
+      const tree = module.exports.FollowOnDeploy({ projectId: "p", root: "root", targetRef: "refs/heads/main", commit: "merged", pushed: true, ...props });
+      const expand = (v: unknown): unknown => {
+        if (Array.isArray(v)) return v.map(expand);
+        if (!v || typeof v !== "object" || !("children" in v)) return v;
+        const node = v as Node;
+        if (!fn(node, "FixedFollowCard")) return { ...node, children: node.children.map(expand) };
+        const parent = states, previousIndex = index, key = String(node.props.key);
+        index = 0;
+        states = shortcutStates.get(key) ?? [];
+        shortcutStates.set(key, states);
+        try { return (node.type as (props: unknown) => unknown)(node.props); }
+        finally { states = parent; index = previousIndex; }
+      };
+      return expand(tree);
     },
   };
 }
@@ -206,6 +221,7 @@ test("FIN4 S3 1: merge 뒤 발급된 배포 카드는 새 글을 그리고 결�
   const card = Object.freeze({ id: "issued", projectId: "p", kind: "deploy", status: "open", title: "시험 카드", body,
     viewHash: "stored-hash", payload: Object.freeze({ commit: "merged", reason, evidence }) });
   const h = requestHarness({
+    ...followHeadFor("stage"),
     "/api/deploy/targets?projectId=p": { error: null, data: { canApprove: true, targets: [{ id: "stage", name: "시험", enabled: true, parameters: {} }] } },
     "/api/projects/p/repos/root/push": { error: null, data: { state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin" } },
     "POST /api/deploy/targets/stage/cards": card,
@@ -273,6 +289,7 @@ test("RF1 MC: 1초마다 활동 알림이 와도 merge 뒤 두 배포 칸이 조
   const panelRead = h.mount(), followRead = h.mount(), activity = h.mount();
   const panel = requestHarness({ get [targetPath]() { return panelRead.render(targetPath); } });
   const follow = requestHarness({
+    ...followHeadFor("staging"),
     get [targetPath]() { return followRead.render(targetPath); },
     "/api/projects/p/repos/root/push": { error: null, data: {
       state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin",
@@ -314,13 +331,16 @@ function followWhy(tree: unknown): string | null {
 const statusLines = (tree: unknown) => nodes(tree).filter(n => n.props.role === "status").map(n => n.children.join(""));
 const pushReady = { error: null, data: { state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin" } };
 const listed = { targets: [{ id: "staging", name: "Staging", enabled: true, parameters: {} }], canApprove: true, canConfigure: false, defaultTargetId: null };
+const followHeadFor = (targetId: string) => ({
+  [`/api/deploy/targets/${targetId}/head?root=root&branch=main&remote=origin`]: { data: { commit: "merged", tree: "c".repeat(40) }, error: null, reload() {} },
+});
 
 test("F5 가: 배포 대상 첫 읽기가 9초째여도 오류가 아니라 '아직 읽는 중'이고 카드 받기는 없어요 - 목록이 오면 켜져요", async () => {
   const h = apiHarness();
   const targetPath = "/api/deploy/targets?projectId=p";
   const panelRead = h.mount(), followRead = h.mount();
   const panel = requestHarness({ get [targetPath]() { return panelRead.render(targetPath); } });
-  const follow = requestHarness({ get [targetPath]() { return followRead.render(targetPath); }, "/api/projects/p/repos/root/push": pushReady });
+  const follow = requestHarness({ ...followHeadFor("staging"), get [targetPath]() { return followRead.render(targetPath); }, "/api/projects/p/repos/root/push": pushReady });
   panel.renderPanel({ root: "root" }); follow.renderFollow();
   h.advance(9000);
   await new Promise(setImmediate);
@@ -564,6 +584,7 @@ test("F6 D7-5: 첫 읽기의 늦음 글은 8초째 그 타이머가 다시 그�
 
 test("F6 D7-5: 이어서 배포는 배포 대상을 다시 읽는 동안 꺼지고 그 까닭을 말해요", () => {
   const draw = (q: Record<string, unknown>) => nodes(requestHarness({
+    ...followHeadFor("staging"),
     "/api/deploy/targets?projectId=p": { data: listed, error: null, reload() {}, ...q },
     "/api/projects/p/repos/root/push": pushReady,
   }).renderFollow()).find(n => n.type === "ActionButton");
@@ -752,6 +773,7 @@ test("DA-4 확인창은 세 항목 이하이고 한 번 요청·응답 모름 �
 test("#436 나: 이어서 배포의 까닭은 읽는 중(늦으면 그 말) · 다시 읽는 중 · 읽기 실패 · 대상 없음으로 갈리고, 실패에는 그 자리의 다시 읽기가 있어요", () => {
   let reloads = 0;
   const draw = (q: Record<string, unknown>) => nodes(requestHarness({
+    ...followHeadFor("staging"),
     "/api/deploy/targets?projectId=p": { error: null, reload() { reloads++; }, ...q },
     "/api/projects/p/repos/root/push": pushReady,
   }).renderFollow());
@@ -796,7 +818,7 @@ test("#436 걷기 8 덧붙임: 첫 읽기가 끊긴 저장소 화면에서 아�
   const targetPath = "/api/deploy/targets?projectId=p";
   const panelRead = h.mount(), followRead = h.mount();
   const panel = requestHarness({ get [targetPath]() { return panelRead.render(targetPath); } });
-  const follow = requestHarness({ get [targetPath]() { return followRead.render(targetPath); }, "/api/projects/p/repos/root/push": pushReady });
+  const follow = requestHarness({ ...followHeadFor("staging"), get [targetPath]() { return followRead.render(targetPath); }, "/api/projects/p/repos/root/push": pushReady });
   panel.renderPanel({ root: "root" }); follow.renderFollow();
   h.advance(60_000);
   await new Promise(setImmediate);
@@ -913,11 +935,11 @@ test("ORB-434 이어서 배포: 두 발급 호출 모두 합친 커밋을 기대
   const pushed = { error: null, data: { state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin" } };
   let pushReloads = 0;
   // 1) 매개변수가 모두 고정인 대상 - ActionButton 의 issue()
-  const ok = requestHarness({ "/api/deploy/targets?projectId=p": listed, "/api/projects/p/repos/root/push": pushed,
+  const ok = requestHarness({ ...followHeadFor("stage"), "/api/deploy/targets?projectId=p": listed, "/api/projects/p/repos/root/push": pushed,
     "POST /api/deploy/targets/stage/cards": { id: "issued", payload: { commit: "merged" } } });
   await nodes(ok.renderFollow()).find(n => n.type === "ActionButton")!.props.onAct();
   assert.equal((ok.sent[0] as [string, Record<string, unknown>])[1].expectedCommit, "merged");
-  const failing = requestHarness({ "/api/deploy/targets?projectId=p": listed,
+  const failing = requestHarness({ ...followHeadFor("stage"), "/api/deploy/targets?projectId=p": listed,
     "/api/projects/p/repos/root/push": { ...pushed, reload() { pushReloads++; } },
     get ["POST /api/deploy/targets/stage/cards"]() { return Promise.reject(changedError()); } });
   assert.equal(nodes(failing.renderFollow()).some(n => n.props["data-testid"] === "commit-changed-next"), false);
@@ -934,19 +956,20 @@ test("ORB-434 이어서 배포: 두 발급 호출 모두 합친 커밋을 기대
   assert.ok(deployFormOpened(() => next.props.onClick()), "「배포 칸으로」가 배포 칸을 펴지 않아요");
   assert.equal(pushReloads, 0);
   // 2) 고를 매개변수가 있는 대상 - RequestCard(follow)
-  const req = requestHarness({ "POST /api/deploy/targets/t/cards": { id: "card", payload: { commit: "merged" } } });
+  const followHead = { [HEAD_PATH]: { data: { commit: "merged", tree: "c".repeat(40) }, error: null, reload() {} } };
+  const req = requestHarness({ ...followHead, "POST /api/deploy/targets/t/cards": { id: "card", payload: { commit: "merged" } } });
   let accepted = 0;
   await submitForm(req.render({ selectedTargetId: "t", root: "root", follow: { branch: "main", remote: "origin", commit: "merged", accept() { accepted++; } } }));
   assert.equal((req.sent[0] as [string, Record<string, unknown>])[1].expectedCommit, "merged");
   assert.equal(accepted, 1);
   // 받은 카드의 커밋을 다시 대조하는 막힘은 그대로(이슈 #434)
-  const other = requestHarness({ "POST /api/deploy/targets/t/cards": { id: "card", payload: { commit: "other" } } });
+  const other = requestHarness({ ...followHead, "POST /api/deploy/targets/t/cards": { id: "card", payload: { commit: "other" } } });
   await submitForm(other.render({ selectedTargetId: "t", root: "root", follow: { branch: "main", remote: "origin", commit: "merged", accept() { accepted++; } } }));
   assert.match(textOf(nodes(other.render({ selectedTargetId: "t", root: "root", follow: { branch: "main", remote: "origin", commit: "merged", accept() {} } })).find(n => n.props.role === "alert")), /그 사이 branch가 바뀌었어요/);
   assert.equal(accepted, 1);
   // 고를 매개변수가 있는 이어서 배포 양식의 409 도 같은 말 + 「배포 칸으로」(다시 읽기 대신)
   const followProps = { selectedTargetId: "t", root: "root", follow: { branch: "main", remote: "origin", commit: "merged", accept() { accepted++; } } };
-  const moved = requestHarness({ get ["POST /api/deploy/targets/t/cards"]() { return Promise.reject(changedError()); } });
+  const moved = requestHarness({ ...followHead, get ["POST /api/deploy/targets/t/cards"]() { return Promise.reject(changedError()); } });
   await submitForm(moved.render(followProps));
   const alert = nodes(moved.render(followProps)).find(n => n.props.role === "alert")!;
   assert.equal(nodes(alert).find(n => n.type === "p")!.children.filter(c => typeof c === "string").join(""), deployText.FOLLOW_COMMIT_MOVED_TEXT);
@@ -961,7 +984,7 @@ test("ORB-434 커밋을 다시 읽지 못하면 옛 커밋이 남아 있어도 �
   let reloads = 0;
   const h = requestHarness({ [headPath]: { data: { commit: HEAD_COMMIT, tree: "c".repeat(40) }, error: new Error("배포할 커밋을 읽지 못했어요."), reload() { reloads++; } } });
   const tree = h.render({ selectedTargetId: "t" });
-  assert.equal(nodes(tree).find(n => n.type === "Button" && n.props.type === "submit")?.props.disabled, true, "읽기에 실패했는데 옛 커밋으로 카드를 받을 수 있어요");
+  assert.equal(nodes(tree).find(n => n.type === "Button" && n.props.type === "submit"), undefined, "읽기에 실패했는데 옛 커밋으로 카드를 받을 수 있어요");
   await submitForm(tree);
   assert.equal(h.sent.length, 0);
   const shown = nodes(tree).find(n => n.props["data-testid"] === "deploy-head")!;
@@ -976,7 +999,7 @@ test("ORB-434 이어서 배포: 다시 읽은 원격 커밋이 합친 커밋과 
   const listed = { error: null, data: { canApprove: true, targets: [{ id: "stage", name: "시험", enabled: true, parameters: {} }] } };
   const push = { error: null, refreshing: false, data: { state: "up-to-date", sha: "merged", localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin" },
     reload() { push.data = { ...push.data, sha: "moved" }; } }; // 그 사이 누가 branch 에 더 올렸어요
-  const h = requestHarness({ "/api/deploy/targets?projectId=p": listed, "/api/projects/p/repos/root/push": push,
+  const h = requestHarness({ ...followHeadFor("stage"), "/api/deploy/targets?projectId=p": listed, "/api/projects/p/repos/root/push": push,
     get ["POST /api/deploy/targets/stage/cards"]() { return Promise.reject(changedError()); } });
   await assert.rejects(nodes(h.renderFollow()).find(n => n.type === "ActionButton")!.props.onAct());
   // 리뷰 C 낮음: 원격을 다시 읽어도(알림 등) 합친 커밋은 그대로라 이 자리에서는 카드를 받을 길이 없어요 - 다음 길은 배포 칸 하나
@@ -1026,7 +1049,7 @@ test("리뷰 C 중간 1: 고정한 커밋이 있어도 다시 읽기가 실패�
   h.render({ selectedTargetId: "t" });
   head.error = new Error("배포할 커밋을 읽지 못했어요.");
   const tree = h.render({ selectedTargetId: "t" });
-  assert.equal(submitButton(tree).props.disabled, true);
+  assert.equal(submitButton(tree), undefined);
   await submitForm(tree);
   assert.equal(h.sent.length, 0, "읽기에 실패했는데 고정한 옛 커밋으로 카드를 받았어요");
 });
@@ -1050,7 +1073,7 @@ test("리뷰 C 중간 1: 대상 · branch 를 바꾸면 고정을 바로 비워�
 });
 test("리뷰 C2 낮음: 이어서 배포에서 409 없이 원격 커밋만 합친 커밋과 다르거나 push 를 안 했으면 발급을 끄고 그 까닭을 말해요", () => {
   const listed = { error: null, data: { canApprove: true, targets: [{ id: "stage", name: "시험", enabled: true, parameters: {} }] } };
-  const scene = (state: string, sha: string, pushed: boolean) => nodes(requestHarness({ "/api/deploy/targets?projectId=p": listed,
+  const scene = (state: string, sha: string, pushed: boolean) => nodes(requestHarness({ ...followHeadFor("stage"), "/api/deploy/targets?projectId=p": listed,
     "/api/projects/p/repos/root/push": { error: null, refreshing: false, data: { state, sha, localBranch: "refs/heads/main", branch: "refs/heads/main", remote: "origin" }, reload() {} },
   }).renderFollow({ pushed }));
   for (const [state, sha, pushed, why] of [["up-to-date", "moved", true, "원격에 있는 커밋을 다시 확인해 주세요."],
@@ -1068,7 +1091,8 @@ test("리뷰 C2 낮음: 이어서 배포에서 409 없이 원격 커밋만 합�
 
 test("리뷰 C2 다음에 1: 매개변수를 고르는 이어서 배포 양식도 409 뒤에는 제출을 끄고, 그 까닭은 바로 아래 알림 글이에요", async () => {
   const followProps = { selectedTargetId: "t", root: "root", follow: { branch: "main", remote: "origin", commit: "merged", accept() {} } };
-  const moved = requestHarness({ get ["POST /api/deploy/targets/t/cards"]() { return Promise.reject(changedError()); } });
+  const moved = requestHarness({ [HEAD_PATH]: { data: { commit: "merged", tree: "c".repeat(40) }, error: null, reload() {} },
+    get ["POST /api/deploy/targets/t/cards"]() { return Promise.reject(changedError()); } });
   assert.equal(submitButton(moved.render(followProps)).props.disabled, false);
   await submitForm(moved.render(followProps));
   const again = moved.render(followProps);

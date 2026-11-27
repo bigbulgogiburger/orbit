@@ -3,7 +3,7 @@ import { audit } from "../core/audit.ts";
 import { run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { getProject } from "../org/projects.ts";
-import { assertNameFree, assertTunnelSource, ensureDeploy, getTarget, owner, parseSpec, saveTarget, settingsLocked, fail } from "./store.ts";
+import { assertNameFree, assertOrder, assertTunnelSource, ensureDeploy, getTarget, owner, parseSpec, saveTarget, settingsLocked, fail } from "./store.ts";
 import type { ParameterRule, Target, TargetSpec } from "./types.ts";
 import { looksLikeJenkinsToken, matchesJenkinsToken, parameterMask, PARAMETER_MASK, PARAMETER_UNVERIFIED, someParameterValue } from "./parameter-secrets.ts";
 export type SecretField = "token" | "username";
@@ -218,6 +218,7 @@ export async function createTarget(app: App, input: Record<string, unknown>, per
     getProject(app, spec.projectId);
     assertTunnelSource(app, spec);
     assertNameFree(app, spec.projectId, spec.name);
+    assertOrder(app, spec);
     run(app.db, "INSERT INTO deploy_targets VALUES (?,?)", t.id, JSON.stringify(t));
     app.bus.emit("deploy", { id: t.id, projectId: t.projectId });
   });

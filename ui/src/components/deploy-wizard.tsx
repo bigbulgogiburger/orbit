@@ -18,6 +18,7 @@ import { jenkinsPaste } from "@/lib/connect-paste-fields";
 import { APP_CHECK_SKIPPED, ARTIFACT_HINT, TOKEN_HOW, checksOf, deployFormHref, deploySettingsHref, type DeployTargetList } from "@/lib/deploy-guide";
 import { PARAM_RULES_EXAMPLE, PARAM_RULES_HELP } from "@/lib/deploy-rules-help";
 import { deployErrorText } from "@/lib/deploy-text";
+import { afterChoices, showAfterField, showRepoField } from "@/lib/deploy-text";
 import { DEPLOY_OWNER_REASON, deployWizardHref, draftCredentialsStillMatch, jenkinsProof, jenkinsRows, jenkinsTokenLink, readWizardRules, trimJenkinsCredential } from "@/lib/deploy-wizard";
 import { jobPathWhy } from "@/lib/form-why";
 import { hasJenkinsCredentials, parseJenkinsUrl } from "@/lib/paste-connect";
@@ -65,11 +66,12 @@ export function DeployWizardPage({ projectId, targetId, requestedStep, readable,
       ? <ErrorState error={targets.error} onRetry={targets.reload} /> : !targets.data ? <p role="status" className="text-sm text-muted-foreground">{targets.slow ? "배포 대상을 읽고 있어요. 평소보다 오래 걸려요." : "배포 대상을 읽고 있어요."}</p>
       : !targets.data.canConfigure ? <Notice tone="warn">{DEPLOY_OWNER_REASON}</Notice>
       : resumeId && !target ? <Notice tone="warn">이 배포 대상을 이어서 붙일 수 없어요. <a className="underline" href={back}>배포 대상 목록</a>에서 상태를 확인해 주세요.</Notice>
-      : <DeployWizard projectId={projectId} initialTarget={target} requestedStep={requestedStep} back={back} />}
+      : <DeployWizard projectId={projectId} initialTarget={target} requestedStep={requestedStep} back={back} repos={project?.repos ?? []} targets={targets.data.targets} />}
   </div>;
 }
 
-function DeployWizard({ projectId, initialTarget, requestedStep, back }: { projectId: string; initialTarget?: DeployTarget; requestedStep: string | null; back: string }) {
+/** repos · targets 는 배포 순서 칸(#475)에 쓴다 - 저장소가 하나뿐이면 저장소 칸이, 다른 대상이 없으면 먼저 칸이 없다(지금과 같은 양식). */
+function DeployWizard({ projectId, initialTarget, requestedStep, back, repos = [], targets = [] }: { projectId: string; initialTarget?: DeployTarget; requestedStep: string | null; back: string; repos?: readonly { rootCommit: string; name: string }[]; targets?: readonly DeployTarget[] }) {
   const id = useId();
   const [startTarget] = useState(initialTarget);
   const [draft, setDraft] = useState<Target | undefined>(initialTarget);
@@ -81,6 +83,8 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
   const [kind, setKind] = useState(initialTarget?.transport.kind ?? "https");
   const [source, setSource] = useState(initialTarget?.transport.kind === "ssh-tunnel" ? initialTarget.transport.sourceId : "");
   const [artifact, setArtifact] = useState(initialTarget?.artifact ?? "");
+  const [repoRoot, setRepoRoot] = useState(initialTarget?.repoRoot ?? "");
+  const [after, setAfter] = useState(initialTarget?.after ?? "");
   const [drafts, setDrafts] = useState<RuleDrafts>({});
   const [manual, setManual] = useState<string | null>(() => initialTarget && Object.keys(initialTarget.parameters).length ? JSON.stringify(initialTarget.parameters, null, 2) : null);
   const [openRules, setOpenRules] = useState(false);
@@ -142,8 +146,12 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
 
   const go = (next: number) => { location.hash = deployWizardHref(projectId, next, draft?.id); };
   const forgetProof = () => { setProof(null); setChecks(null); setRows(null); setError(""); };
-  const basic = { projectId, name: name.trim(), endpoint: endpoint.trim(), job: job.trim(), transport };
-  const sameBasic = (t: Target) => t.name === basic.name && t.endpoint === basic.endpoint && t.job === basic.job && JSON.stringify(t.transport) === JSON.stringify(transport);
+  // 배포 순서(#475) - 고른 값만 싣는다. 칸이 없으면(저장소 하나 · 다른 대상 없음) 지금과 같은 요청이다.
+  const afterOptions = afterChoices(targets, draft ?? null);
+  const showRepo = showRepoField(repos, draft?.repoRoot), showAfter = showAfterField(afterOptions, draft?.after);
+  const basic = { projectId, name: name.trim(), endpoint: endpoint.trim(), job: job.trim(), transport, ...(showRepo && repoRoot ? { repoRoot } : {}), ...(showAfter && after ? { after } : {}) };
+  const sameBasic = (t: Target) => t.name === basic.name && t.endpoint === basic.endpoint && t.job === basic.job && JSON.stringify(t.transport) === JSON.stringify(transport)
+    && (!showRepo || (t.repoRoot ?? "") === repoRoot) && (!showAfter || (t.after ?? "") === after);
   const targetPath = (t: Target) => `${TARGETS}/${enc(t.id)}`;
   const keepDraft = (t: Target) => {
     setDraft(t);
@@ -177,7 +185,7 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
     try {
       let current = draft;
       if (!current) current = await post<Target>(TARGETS, basic);
-      else if (!sameBasic(current)) current = await api<Target>("PATCH", targetPath(current), { ...basic, version: current.version });
+      else if (!sameBasic(current)) current = await api<Target>("PATCH", targetPath(current), { ...basic, ...(showRepo ? { repoRoot: repoRoot || null } : {}), ...(showAfter ? { after: after || null } : {}), version: current.version });
       if (!active.current) return;
       if (changedHost) setUsableCredentials({ username: false, token: false });
       keepDraft(current);
@@ -329,6 +337,16 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back }: { proje
       <Field label="대상 이름" htmlFor={id + "name"} required help="배포 카드에 이 이름으로 나와요.">
         <Input {...fieldAria(id + "name", { required: true, help: true })} value={name} maxLength={80} placeholder="staging" onChange={e => { setName(e.target.value); forgetProof(); }} />
       </Field>
+      {showRepo && <Field label="저장소" htmlFor={id + "repo"} help="정하면 카드를 받을 때 이 저장소만 고를 수 있어요.">
+        <select {...fieldAria(id + "repo", { help: true })} className={SELECT_CLASS} value={repoRoot} onChange={e => { setRepoRoot(e.target.value); forgetProof(); }}>
+          <option value="">정하지 않음</option>{repos.map(r => <option key={r.rootCommit} value={r.rootCommit}>{r.name}</option>)}
+        </select>
+      </Field>}
+      {showAfter && <Field label="먼저 배포할 대상" htmlFor={id + "after"} help="고르면 그 대상에 성공한 커밋만 이 대상 카드를 받을 수 있어요.">
+        <select {...fieldAria(id + "after", { help: true })} className={SELECT_CLASS} value={after} onChange={e => { setAfter(e.target.value); forgetProof(); }}>
+          <option value="">없음</option>{afterOptions.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+        </select>
+      </Field>}
     </ConnectWizard>}
     {step === 2 && <ConnectWizard steps={STEPS} step={2} title="Jenkins 에 로그인할 정보를 넣어 주세요" description="토큰은 시크릿 저장소에만 두고, 화면에는 저장 상태를 보여요."
       back={backAction} next={{ label: proofMode ? "보낼 값 정하기" : "연결 시험", reason: proofBusy ?? (proofMode ? undefined : loginWhy), onClick: () => proofMode ? go(3) : void runTest() }}>

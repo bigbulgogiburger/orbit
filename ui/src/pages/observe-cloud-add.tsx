@@ -10,6 +10,7 @@ import { go } from "@/hooks/use-route";
 import { api, enc, post } from "@/lib/api";
 import { observeNeed } from "@/lib/empty";
 import { defaultMonitorAgent, monitorCandidates } from "@/lib/observe";
+import { SERVICE_ROUTE_HELP, serviceOptions, showServicePicker, type ServiceList } from "@/lib/observe-service";
 import { josa } from "@/lib/plain";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import type { VaultStatus } from "@/components/observe-secrets";
@@ -23,7 +24,7 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
     const project = projects.length === 1 ? projects[0]!.id : "";
     return { name: "", project, agent: defaultMonitorAgent(dir.agents, project), region: "ap-northeast-2",
       group: "", pattern: "", cloud: "aws", auth: kind === "cloudwatch" ? "profile" : "cli-login",
-      profile: "", access: "", secret: "", regex: "", auto: "off" };
+      profile: "", access: "", secret: "", regex: "", auto: "off", service: "" };
   });
   // 담당을 저절로 골랐으면 SSH 서버 붙이기처럼 그렇다고 말한다 - 사람이 바꾸면 내린다(#484)
   const [automaticAgent, setAutomaticAgent] = useState(() => !!f.agent);
@@ -34,7 +35,8 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
   const change = (key: keyof typeof f, value: string) => {
     if (key === "project") setAutomaticAgent(!!defaultMonitorAgent(dir.agents, value));
     if (key === "agent") setAutomaticAgent(false);
-    set(old => ({ ...old, [key]: value, ...(key === "project" ? { agent: defaultMonitorAgent(dir.agents, value) } : {}),
+    // 고른 서비스는 그 프로젝트의 저장소라 프로젝트를 바꾸면 비운다(#476)
+    set(old => ({ ...old, [key]: value, ...(key === "project" ? { agent: defaultMonitorAgent(dir.agents, value), service: "" } : {}),
       ...(key === "cloud" ? { auth: "cli-login" } : {}) }));
     setErrors(old => ({ ...old, [key]: "", form: "" }));
   };
@@ -44,6 +46,10 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
   const input = (key: keyof typeof f, label: string, placeholder: string, help: string, required = false, type = "text") => <ServerInput
     id={`cloud-${key}`} label={label} value={f[key]} placeholder={placeholder} help={help} required={required} type={type}
     error={errors[key]} onChange={value => change(key, value)} />;
+  // 서비스(저장소) 고르기(#476) - 1단계에서 프로젝트를 골랐을 때만 읽고, 저장소가 하나뿐이면 칸을 숨긴다(SSH 서버 붙이기와 같은 규칙).
+  const services = useApi<ServiceList>(step === 1 && f.project ? `/api/projects/${encodeURIComponent(f.project)}/services` : null, f.project || undefined);
+  const serviceRows = services.data?.services;
+  const serviceRepos = serviceRows?.map(r => ({ rootCommit: r.root, name: r.repoName })) ?? [];
   const agents = monitorCandidates(dir.agents, f.project);
   const selectedAgent = agents.find(a => a.id === f.agent);
   const agentHelp = automaticAgent && selectedAgent
@@ -74,6 +80,7 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
       try {
         const sourceId = id || (await post<{ id: string }>("/api/observe/sources", { connection,
           name: f.name.trim(), projectId: f.project, agentId: f.agent, errorPattern: f.regex, autoDiagnose: f.auto === "on",
+          ...(f.service ? { repoRoot: f.service } : {}),
         })).id;
         setId(sourceId);
         if (f.auth === "keys") {
@@ -105,6 +112,9 @@ export function ObserveCloudAdd({ kind, step, vault }: { kind: "cloudwatch" | "c
         {!!f.project && <>
           {choice("agent", "맡을 에이전트", [["", "고르세요"], ...agents.map(a => [a.id, a.name] as [string, string])], agentHelp)}
           <ObserveAgentHelp />
+          {serviceRows && showServicePicker(serviceRepos.length, f.service)
+            && choice("service", "서비스(저장소)", serviceOptions(serviceRepos, serviceRows, f.service), SERVICE_ROUTE_HELP)}
+          {services.error && !serviceRows && <p className="text-xs text-warn">서비스 목록을 읽지 못했어요. 저장한 뒤 모니터링 화면의 설정에서 고를 수 있어요.</p>}
         </>}
         {need && <NeedBox need={need} />}
         {kind === "cloudwatch" ? <>

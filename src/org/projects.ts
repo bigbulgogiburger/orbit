@@ -16,8 +16,9 @@ export type PersonRole = (typeof PERSON_ROLES)[number];
 /**
  * baseBranch: 이 저장소의 기본 브랜치(null 이면 프로젝트 감시 브랜치 첫째 - repoBranch).
  * branchMissing: 그 브랜치를 못 찾았는가(기본 브랜치를 바꿀 때와 하트비트 감시가 채운다. 붙인 뒤 아직 안 봤으면 false).
+ * agentId: 이 저장소의 담당 에이전트(#476, 선택). 정하지 않았으면 칸 자체가 없다 - 옛 응답 모양 그대로.
  */
-export type ProjectRepo = { rootCommit: string; path: string; name: string; addedAt: string; baseBranch: string | null; branchMissing: boolean };
+export type ProjectRepo = { rootCommit: string; path: string; name: string; addedAt: string; baseBranch: string | null; branchMissing: boolean; agentId?: string };
 export type Project = {
   id: string;
   name: string;
@@ -54,6 +55,7 @@ function reposOf(app: App, projectId: string): ProjectRepo[] {
     addedAt: String(r.added_at),
     baseBranch: r.base_branch === null || r.base_branch === undefined ? null : String(r.base_branch),
     branchMissing: Number(r.branch_missing ?? 0) === 1,
+    ...(r.agent_id === null || r.agent_id === undefined || r.agent_id === "" ? {} : { agentId: String(r.agent_id) }),
   }));
 }
 
@@ -284,6 +286,34 @@ export function setRepoBranch(app: App, projectId: string, root: string, branch:
     }
   }
   return out;
+}
+
+/**
+ * 저장소 담당 에이전트 칸의 값을 검사한다(#476) - null 은 비우기, 그 밖은 같은 프로젝트에 속한, 은퇴하지 않은 에이전트 id 만.
+ * 일할 수 있는지(멈춤 · 보류)는 배정 때 다시 본다(observe routeAgent) - 저장할 때는 막지 않는다.
+ */
+export function repoAgentInput(app: App, projectId: string, v: unknown): string | null {
+  if (v === null || v === "") return null;
+  if (typeof v !== "string") throw new OrbitError("BAD_INPUT", "담당 에이전트를 목록에서 고르거나 비워 주세요");
+  const r = one<{ project_id: string | null; status: string }>(app.db, "SELECT project_id, status FROM agents WHERE id = ?", v);
+  if (r === undefined || r.status === "retired") throw new OrbitError("NOT_FOUND", "담당 에이전트를 찾지 못했어요. 목록을 다시 읽고 골라 주세요");
+  if (r.project_id !== projectId) throw new OrbitError("BAD_INPUT", "이 프로젝트의 에이전트만 저장소 담당으로 둘 수 있어요");
+  return v;
+}
+
+/** 저장소 담당 에이전트를 정하거나(id) 비운다(null). 감사에는 칸 이름과 저장소만 남긴다. */
+export function setRepoAgent(app: App, projectId: string, root: string, agentId: unknown, actor: string): Project {
+  ensureOrg(app);
+  return tx(app.db, () => {
+    getProject(app, projectId);
+    const next = repoAgentInput(app, projectId, agentId);
+    const cur = one<{ agent_id: string | null }>(app.db, "SELECT agent_id FROM project_repos WHERE project_id = ? AND root_commit = ?", projectId, root);
+    if (cur === undefined) throw new OrbitError("NOT_FOUND", "이 프로젝트에 붙은 저장소가 아니에요");
+    run(app.db, "UPDATE project_repos SET agent_id = ? WHERE project_id = ? AND root_commit = ?", next, projectId, root);
+    audit(app, actor, "project.repo.agent", projectId, { rootCommit: root, fields: ["agentId"] });
+    app.bus.emit("project", { id: projectId, projectId });
+    return getProject(app, projectId);
+  });
 }
 
 /**

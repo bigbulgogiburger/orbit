@@ -158,6 +158,10 @@ if (!exclusiveWrite(fileOf(store, rec.cardId, v.version, "answer"), jsonText(eve
 - 사람 글 말투(#436): 서버·CLI·merge·push 의 사람용 글 대부분을 해요체로 고쳤다(전부는 아님 - 예: `cli/card.ts:112` "철회됐다"). 오류 코드·판정에 묶인 글은 그대로다. `gateHash`·push `viewHash` 는 이유 글을 담지 않아 이유 글을 고쳐도 해시가 안 바뀐다. 카드 `viewHash`(`card.ts:56`)는 화면 전체(선택지 `OPTIONS` 의 effect 글 포함, "…합니다")를 담으므로 그 글은 그대로 둔다 - 바꾸면 옛 카드가 `VIEW_CHANGED` 가 된다. 갈래표 `docs/research/ux-2026-11/ruler-copy-scope.json`, 시험 `test/web/orb340-terms.test.ts`
 
 ## 머지 게이트 · CLI
+
+- 이슈 순서(ORB-474)는 `src/org/order.ts`에서 확인한다. `orderWaits`는 저장소별 위임 run과 기존 이슈 의존을 읽어 앞 이슈가 아직 `done`이 아닌 이슈를 찾는다. 웹 읽기에서는 서버가 그 목록을 일꾼에게 넘기고, 병합 직전에는 DB에서 새로 읽는다.
+- `carried`는 위임 commit이 후보에 새로 들어왔는지 세 가지로 확인한다. 위임 commit이 후보와 같거나 후보의 조상인지, 후보가 `orbit/<이슈 ID>` branch의 끝인지, 같은 author 시각의 commit에 같은 변경 내용(`git patch-id --stable`)이 있는지 본다. 머지 대상 branch에 이미 들어간 조상 commit은 제외한다. 확인 결과가 `null`이면 `ORDER_UNKNOWN`으로 HOLD다. 기다리는 이슈를 실은 후보는 `ORDER_WAITING`으로 HOLD이고, CLI는 이유를, 화면은 앞 이슈 제목과 `#/work/<id>` 링크를 보여 준다.
+- `gateHash`에는 막힘 정보 중 코드만 들어간다. 같은 코드에서 이유 문장이나 상세 정보만 바뀌면 해시는 같다. 앞 이슈를 끝내고 다시 판정해 막힘 코드가 사라지면 해시도 바뀐다.
 - 병합은 저장소(git 공통 폴더 `range.ctx.store.dir`)마다 프로세스 안에서 한 번에 하나(`mergesInProgress`, `merge.ts:78~94`). 겹치면 `CONFLICT` + `MERGE_IN_PROGRESS: …` - 판정이 틀렸다는 뜻이 아니라 "끝난 뒤 다시 눌러 주세요"(#372, `test/merge/gate-targets.test.ts`). 여러 branch·연결 worktree 가 같은 저장소를 쓰므로 경로가 아니라 공통 폴더가 열쇠다
 - CLI 도움말(#370): `orbit`·`orbit help` 는 처음 순서(`START`: up → open → 첫 세팅, doctor·down)만, 전체는 `orbit help all`, 묶음은 `orbit help <묶음>`·`orbit <묶음> --help`(`orbit help <모르는 낱말>` 은 종료 0 + 묶음 목록 `unknownGroupText`). 사용법 오류는 그 묶음 사용법만 보이고(전체 100줄 넘게 쏟으면 이유 줄이 밀림), 모르는 명령은 실제 도움말에서 뽑은 비슷한 명령(편집 거리 `min(3, ceil(글자 수/3))` 이하, 3개까지)을 붙인다. 묶음 이름만 치면 "뒤에 할 일을 적어 주세요" + 그 묶음 사용법. 전체 도움말 기준선은 `test/cli/fixtures` 로 지킨다(`test/cli/help.test.ts`·`unknown-command.test.ts`·`repo-guidance.test.ts`)
 - 저장소 거절(`NOT_A_REPO`·`NOT_APPROVED`) 뒤에는 `repoRefusalText` 가 "다음:" 명령을 붙인다. Windows 는 세 셸(PowerShell·Git Bash·cmd)에서 같게 읽히는 큰따옴표 꼴(`WIN_DQ_SAFE`)이 아니면 PowerShell 꼴로 적고 그렇다고 밝힌다(안내 글일 뿐 실행하지 않음). JSON 출력과 저장 데이터는 안 바꾼다

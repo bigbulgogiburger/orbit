@@ -1,6 +1,6 @@
 // 웹의 무거운 읽기를 데몬 이벤트 루프 밖에서(ORB-48) - 카드 화면(cardState)·머지 게이트 판정(mergeGate)은 동기 git 을 여러 번 불러
 // 요청 하나가 몇 초씩 데몬 전체(다른 요청·SSE·하트비트)를 멈췄다. 같은 함수를 일꾼 스레드(worker_threads)에서 돌리고 결과만 받는다.
-// 두 함수는 DB 를 쓰지 않는다(설정 폴더·시계·git·파일만) - 머지 게이트의 "이 프로젝트의 저장소인가"는 여기서 DB 를 읽어 projectRepos 로 넘긴다.
+// 일꾼은 DB 를 쓰지 않는다. 머지 게이트의 저장소 목록과 이슈 순서는 여기서 DB 를 읽어 넘긴다.
 // 효력 경로(접수·적용·병합·사람 검토)는 일꾼을 쓰지 않고 지금처럼 새로 읽는다. 일꾼 정리가 확인된 경우만 같은 계산으로 복구한다.
 import { availableParallelism } from "node:os";
 import { AsyncResource } from "node:async_hooks";
@@ -9,6 +9,7 @@ import type { App } from "../core/app.ts";
 import { assertActive, runForAppTask, shutdownSignal } from "../core/drain.ts";
 import { type ErrorCode, OrbitError } from "../core/errors.ts";
 import { type GateRequest, type GateResult, mergeGate } from "../merge/gate.ts";
+import { orderWaits } from "../org/order.ts";
 import { getProject } from "../org/projects.ts";
 import type { Assessment } from "../runner/card.ts";
 import { gitStopConfirmed } from "../runner/git.ts";
@@ -237,8 +238,15 @@ export function assessOff(app: App, path: string, head?: string, base?: string):
   return run<{ ctx: RepoContext; a: Assessment }>(app, { kind: "assess", path, head, base });
 }
 
-/** mergeGate 를 일꾼 스레드에서(판정 읽기 줄 "read", #433) - 프로젝트의 저장소 목록은 여기서(DB) 읽어 넘긴다. */
+/** mergeGate 를 일꾼 스레드에서(판정 읽기 줄 "read", #433) - 저장소 목록과 기다리는 이슈는 DB 에서 읽어 넘긴다. */
 export function mergeGateOff(app: App, req: GateRequest): Promise<GateResult> {
   const projectRepos = req.projectRepos ?? getProject(app, req.projectId).repos.map((r) => r.rootCommit);
-  return run<GateResult>(app, { kind: "gate", req: { ...req, projectRepos } }, "read");
+  const waitsByRoot = Object.fromEntries(projectRepos.flatMap((root) => {
+    try {
+      return [[root, orderWaits(app, req.projectId, root)] as const];
+    } catch {
+      return []; // 읽지 못한 저장소의 키는 비워 둔다. 일꾼은 그 저장소를 ORDER_UNKNOWN 으로 본다.
+    }
+  }));
+  return run<GateResult>(app, { kind: "gate", req: { ...req, projectRepos, orderWaits: waitsByRoot } }, "read");
 }

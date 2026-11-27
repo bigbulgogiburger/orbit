@@ -31,6 +31,11 @@ export type Source = {
   cursor: Cursor; hostKey: { key: string; fingerprint: string } | null; pendingHost: { key: string; fingerprint: string } | null;
   lastReadAt: string | null; lastAttemptAt: string | null; status: "new" | "ok" | "unreadable" | "stopped"; problem: string | null;
   catchingUp?: boolean;
+  /**
+   * 서비스(저장소, #476) - 이 소스가 지켜보는 서비스의 프로젝트 저장소 루트 commit. 이 소스의 새 사고 이슈에 붙고 그 저장소 담당에게 간다.
+   * 정하지 않았으면 칸 자체가 없다(옛 소스 그대로). data JSON 칸이라 DB 이관은 없다.
+   */
+  repoRoot?: string;
   /** SSH 마법사가 첫 읽기를 끝낼 때까지 정기 읽기에서 제외해요. */
   setupPending?: true;
   /** 마지막 '연결·읽기 확인'(probe) 성공 시각(ORB-259) - 에러를 모으지 않으니 lastReadAt 과 따로 둔다. 옛 행은 없음. */

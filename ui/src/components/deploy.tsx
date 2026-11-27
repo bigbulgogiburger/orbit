@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { ActionButton, EmptyState, ErrorState, Field, fieldAria, SELECT_CLASS, FormActions, NeedBox, Notice, Section, StateBadge, StatusStrip, Tone, When, Why } from "@/components/common";
 import { Plus } from "lucide-react";
 import { focusSection } from "@/lib/focus-section";
@@ -8,11 +8,11 @@ import { CardBody } from "@/components/card-body";
 import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { useApi, type ApiState } from "@/hooks/use-api";
+import { nextReadOrder, useApi, type ApiState } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { ApiError, api, del, enc, post } from "@/lib/api";
 import { DEPLOY_PAGE, deploymentView, budgetHoldText, deployErrorText, deployMoreText, deployNextSteps, failureHelp, FOLLOW_COMMIT_MOVED_TEXT, PARAMS_HIDDEN_TEXT, SSH_TUNNEL_LABEL, transportText } from "@/lib/deploy-text";
-import { APP_CHECK_UNSET, ARTIFACT_DETAILS, ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, checkLines, checksOf, DEPLOY_FORM_ID, deployFormHref, deploySettingsHref, deployTargetEditorId, looksLikeJenkinsToken, matchesJenkinsToken, openDeployForm, pickTarget, someParameterValue, targetOffConfirm, type DeployTargetList } from "@/lib/deploy-guide";
+import { APP_CHECK_UNSET, ARTIFACT_DETAILS, ARTIFACT_HINT, DEFAULT_PICK_HINT, FREESTYLE_STEPS, JENKINS_NEEDS, JENKINSFILE_EXAMPLE, PIPELINE_FIRST_RUN, TARGET_DELETE_CONFIRM, TARGET_DELETING_NOTE, TARGET_KEEP_NOTE, checkLines, checksOf, DEPLOY_FORM_ID, deployFormContext, deployFormHref, deploySettingsHref, deployTargetEditorId, looksLikeJenkinsToken, matchesJenkinsToken, openDeployForm, pickTarget, someParameterValue, targetOffConfirm, type DeployCommitContext, type DeployTargetList } from "@/lib/deploy-guide";
 import { DEPLOY_OWNER_REASON, deployWizardHref } from "@/lib/deploy-wizard";
 import { PARAM_RULES_EXAMPLE, PARAM_RULES_HELP } from "@/lib/deploy-rules-help";
 export { DEPLOY_FORM_ID, deployFormHref, openDeployForm } from "@/lib/deploy-guide";
@@ -27,7 +27,10 @@ import { JOB_FIX_WHY, firstWhy, jobPathWhy, missingWhy } from "@/lib/form-why";
 import { jenkinsPaste } from "@/lib/connect-paste-fields";
 import { hasJenkinsCredentials } from "@/lib/paste-connect";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
+import { repoBranchOf } from "@/lib/work-links";
 import type { Approval, DeployTarget, Deployment, JobCheck, ProjectMember } from "@/lib/types";
+import { GONE_TARGET, ORDER_STEP, afterChoices, issueGate, orderChainNames, orderChainText, orderNext, orderOfDetail, orderStepName, repoChoicesFor, repoLabel, showAfterField, showRepoField } from "@/lib/deploy-text";
+import type { HeadView, OrderView } from "../../../src/deploy/types.ts";
 
 type DeployActionVariant = "default" | "outline";
 function SecretInput({ target, field, reload, onBusyChange, actionVariant, readFailed=false }: {target:DeployTarget;field:"token"|"username";reload:()=>void;onBusyChange:(busy:boolean)=>void;actionVariant:DeployActionVariant;readFailed?:boolean}) {
@@ -183,43 +186,122 @@ function TargetEditor({projectId,target,reload,actionVariant}:{projectId:string;
   <FormActions><Button type="submit" variant={actionVariant} disabled={busy} aria-describedby={saveWhy?id+"save-why":undefined}>{busy?"저장 중…":"연결 정보 저장"}</Button><Why id={id+"save-why"} why={saveWhy}/></FormActions>{saved&&<p role="status" className="text-xs text-muted-foreground">연결 정보를 저장했어요. 연결 시험이 남았어요.</p>}{error&&error!==RULES_JSON_ERROR&&<p role="alert" className="text-sm text-destructive">{error}</p>}
  </form>;
 }
+/** 배포 순서 고치기(#475) - 저장소 · 먼저 배포할 대상만 바꾼다(Jenkins 확인은 그대로). 저장소가 하나뿐이고 고를 대상이 없으면(값도 없으면) 칸이 없다. */
+function OrderEditor({projectId,target,targets,reload,actionVariant}:{projectId:string;target:DeployTarget;targets:readonly DeployTarget[];reload:()=>void;actionVariant:DeployActionVariant}) {
+ const id=useId(),dir=useDir(),repos=dir.projectOf(projectId)?.repos??[];
+ const choices=afterChoices(targets,target);
+ const [repoRoot,setRepoRoot]=useState(target.repoRoot??""),[after,setAfter]=useState(target.after??"");
+ const showRepo=showRepoField(repos,target.repoRoot),showAfter=showAfterField(choices,target.after);
+ if(!showRepo&&!showAfter)return null;
+ const same=repoRoot===(target.repoRoot??"")&&after===(target.after??"");
+ const stuck=target.after!==undefined&&!choices.some(c=>c.id===target.after);
+ return <div className="min-w-0 space-y-3 rounded-md border p-3" data-testid="order-editor">
+  <div><p className="text-sm font-medium">배포 순서</p><p className="text-xs text-muted-foreground">먼저 배포할 대상을 정하면, 그 대상에 성공한 커밋만 이 대상 카드를 받을 수 있어요.</p></div>
+  {showRepo&&<Field label="저장소" htmlFor={id+"repo"} help="정하면 카드를 받을 때 이 저장소만 고를 수 있어요."><select {...fieldAria(id+"repo",{help:true})} className={SELECT_CLASS} value={repoRoot} onChange={e=>setRepoRoot(e.target.value)}><option value="">정하지 않음</option>{repos.map(r=><option key={r.rootCommit} value={r.rootCommit}>{r.name}</option>)}{target.repoRoot&&!repos.some(r=>r.rootCommit===target.repoRoot)&&<option value={target.repoRoot}>{repoLabel(repos,target.repoRoot)}</option>}</select></Field>}
+  {showAfter&&<Field label="먼저 배포할 대상" htmlFor={id+"after"} help={stuck?"지금 고른 대상은 쓸 수 없어요. 다른 대상을 고르거나 없음으로 비워 주세요.":"같은 프로젝트의 켜진 다른 대상에서 골라요."}><select {...fieldAria(id+"after",{help:true})} className={SELECT_CLASS} value={after} onChange={e=>setAfter(e.target.value)}><option value="">없음</option>{choices.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}{stuck&&<option value={target.after}>{targets.find(x=>x.id===target.after)?.name??GONE_TARGET} (쓸 수 없음)</option>}</select></Field>}
+  <FormActions><ActionButton size="sm" variant={actionVariant} disabled={same} disabledReason={same?"바꾼 칸이 없어요.":null} busyLabel="저장 중…" ok="배포 순서를 저장했어요." onAct={()=>api("PATCH","/api/deploy/targets/"+enc(target.id),{version:target.version,...(showRepo?{repoRoot:repoRoot||null}:{}),...(showAfter?{after:after||null}:{})})} after={reload}>순서 저장</ActionButton></FormActions>
+ </div>;
+}
+/** 카드 받기의 단계 줄(#475 R19) - 맨 앞 대상부터 이 대상까지. 색만으로 가르지 않게 기호 · 글자를 같이. */
+function OrderSteps({order,name}:{order:OrderView;name:string}) {
+ return <ol aria-label="배포 순서" data-testid="order-steps" className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
+  {order.chain.map(s=>{const m=ORDER_STEP[s.state];return <li key={s.targetId} className="flex items-center gap-1"><Tone tone={m.tone}><span aria-hidden="true">{m.sym}</span>{orderStepName(s)} {m.word}</Tone><span aria-hidden="true">→</span></li>;})}
+  <li><Tone tone="muted">{name} 이번 카드</Tone></li>
+ </ol>;
+}
+/** 순서로 막혔을 때 - 이유 한 줄 + 다음에 누를 것. 먼저 배포할 대상은 그 대상의 카드 받기로(같은 양식이면 그 대상을 고른다). */
+function OrderHold({view,projectId,canConfigure,pick,retry,context}:{view:NonNullable<ReturnType<typeof orderNext>>;projectId:string;canConfigure:boolean;pick?:(id:string)=>void;retry:()=>void;context?:DeployCommitContext}) {
+ const n=view.next;
+ return <div role="alert" data-testid="order-hold" className="space-y-2 text-sm text-warn"><p>{view.text}</p>
+  {n?.kind==="deploy-first"&&(pick?<Button type="button" size="sm" variant="outline" data-testid="order-first" onClick={()=>pick(n.targetId)}>{n.label}</Button>:<Button asChild size="sm" variant="outline"><a data-testid="order-first" href={deployFormHref(projectId,n.targetId,context)}>{n.label}</a></Button>)}
+  {n?.kind==="settings"&&(canConfigure?<Button asChild size="sm" variant="outline"><a data-testid="order-settings" href={deploySettingsHref(projectId,n.targetId)}>{n.label}</a></Button>:<Why why="배포 순서는 전체 owner 가 고쳐요. 전체 owner 에게 부탁해 주세요."/>)}
+  {n?.kind==="work"&&<Button asChild size="sm" variant="outline"><a data-testid="order-work" href={"#/work/"+enc(n.workId)}>{n.label}</a></Button>}
+  {n?.kind==="retry"&&<Button type="button" size="sm" variant="outline" data-testid="order-retry" onClick={retry}>{n.label}</Button>}
+ </div>;
+}
+/** 저장소를 정한 대상의 카드 받기 - 저장소 고르기 아래 한 줄(#475 R6). */
+export const REPO_PINNED_HELP="이 배포 대상은 이 저장소만 받아요.";
 type FollowDeploy = { branch: string; remote: string; commit: string; accept: (card: Approval) => void };
+const deployHeadPath=(targetId:string,root:string,branch:string,remote:string)=>
+ "/api/deploy/targets/"+enc(targetId)+"/head?"+new URLSearchParams({root,branch,remote}).toString();
+const CARD_ISSUING="배포 카드를 받는 중… 원격과 Jenkins 설정을 확인하고 있어요";
+// 배포 링크로 양식을 다시 열어도 같은 대상의 발급은 하나씩 진행한다.
+const issuingCards=new Set<string>(),issueListeners=new Set<()=>void>();
+const notifyCardIssue=()=>{for(const listen of issueListeners)listen();};
+function subscribeCardIssue(listen:()=>void){
+ issueListeners.add(listen);
+ return ()=>{issueListeners.delete(listen);};
+}
+function useCardIssuing(targetId:string|undefined){
+ return useSyncExternalStore(subscribeCardIssue,()=>targetId!==undefined&&issuingCards.has(targetId));
+}
+function lockCardIssue(targetId:string){
+ if(issuingCards.has(targetId))return;
+ issuingCards.add(targetId);
+ notifyCardIssue();
+ return ()=>{issuingCards.delete(targetId);notifyCardIssue();};
+}
 
-function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,pendingTargets,readingTargets,targetReadError,selectedTargetId,actionVariant,follow}:{projectId:string;targets:DeployTarget[];defaultId:string|null;root?:string;canConfigure:boolean;here:boolean;reload:()=>void;pendingTargets:ReadonlySet<string>;readingTargets:boolean;targetReadError?:boolean;selectedTargetId?:string|null;actionVariant:DeployActionVariant;follow?:FollowDeploy}) {
- const pending=useRef(false),formRef=useRef<HTMLFormElement>(null);
- const dir=useDir(),id=useId(),[selected,setSelected]=useState<string|null>(selectedTargetId??null),[repo,setRepo]=useState(root??""),[branch,setBranch]=useState("main"),[remote,setRemote]=useState("origin"),[reason,setReason]=useState(""),[evidence,setEvidence]=useState(""),[values,setValues]=useState<Record<string,string>>({}),[error,setError]=useState(""),[errorCode,setErrorCode]=useState<string|null>(null),[errorDetail,setErrorDetail]=useState<unknown>(null),[stale,setStale]=useState(false),[busy,setBusy]=useState(false),[fields,setFields]=useState<ReadonlyMap<string,string>>(new Map());
+function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,pendingTargets,readingTargets,targetReadError,selectedTargetId,actionVariant,follow,initialContext}:{projectId:string;targets:DeployTarget[];defaultId:string|null;root?:string;canConfigure:boolean;here:boolean;reload:()=>void;pendingTargets:ReadonlySet<string>;readingTargets:boolean;targetReadError?:boolean;selectedTargetId?:string|null;actionVariant:DeployActionVariant;follow?:FollowDeploy;initialContext?:DeployCommitContext}) {
+ const formRef=useRef<HTMLFormElement>(null);
+ const dir=useDir(),id=useId(),[selected,setSelected]=useState<string|null>(selectedTargetId??null),[repo,setRepo]=useState(initialContext?.repoRoot??root??""),[editedBranch,setBranch]=useState<string>(),[editedRemote,setRemote]=useState<string>(),[reason,setReason]=useState(""),[evidence,setEvidence]=useState(""),[values,setValues]=useState<Record<string,string>>({}),[error,setError]=useState(""),[errorCode,setErrorCode]=useState<string|null>(null),[errorDetail,setErrorDetail]=useState<unknown>(null),[stale,setStale]=useState(false),[fields,setFields]=useState<ReadonlyMap<string,string>>(new Map());
+ const [linkedRepo,setLinkedRepo]=useState(initialContext?.repoRoot);
+ const [failure,setFailure]=useState<{scope:string|null;readOrder:number}|null>(null);
  useEffect(()=>{if(selectedTargetId){setSelected(selectedTargetId);setValues({});}},[selectedTargetId]);
  const usable=targets.filter(t=>t.enabled&&!t.archived&&!t.deleting);
  // 고르던(또는 미리 골라져 보이던) 대상이 다른 곳에서 꺼지면 한 줄 - 다른 대상으로 말없이 바꾸지 않고 사람이 다시 고른다(ORB-256).
  const [lastShown,setLastShown]=useState<string|null>(null);
  const lost=lostTargetName(targets,usable,selected,lastShown);
  const target=lost!==null?undefined:pickTarget(usable,selected,defaultId);
+ const busy=useCardIssuing(target?.id);
  const blocked=readingTargets||(target!==undefined&&pendingTargets.has(target.id));
  useEffect(()=>{if(target&&target.id!==lastShown)setLastShown(target.id);},[target?.id,lastShown]);
- const project=dir.projectOf(projectId),rootCommit=repo||project?.repos[0]?.rootCommit;
+ // 저장소를 정한 대상은 그 저장소만 받는다(#475 R6) - 고르기에도 그 저장소만 보인다.
+ const project=dir.projectOf(projectId),repoOptions=repoChoicesFor(project?.repos??[],target),rootCommit=target?.repoRoot??(repo||project?.repos[0]?.rootCommit);
+ const differentRepo=linkedRepo!==undefined&&target?.repoRoot!==undefined&&linkedRepo!==target.repoRoot;
+ const branch=editedBranch??(differentRepo?repoBranchOf({watchBranches:project?.watchBranches??[]},project?.repos.find(r=>r.rootCommit===rootCommit)??{}):initialContext?.branch??"main");
+ const remote=editedRemote??(differentRepo?"origin":initialContext?.remote??"origin");
  // ORB-434: 카드에 고정할 커밋을 사람이 먼저 본다. 일반 양식은 지금 branch 의 커밋을 읽어 보이고 카드를 받을 때 그 커밋을 그대로 보낸다(서버가 그 순간 커밋과 다르면 409 로 멈춘다).
  // 이어서 배포는 합친 커밋을 보낸다. 대상 · 저장소 · branch · 원격을 바꾸면 읽는 주소가 바뀌어 읽은 커밋이 비워지고, 다시 읽을 때까지 카드를 받지 않는다.
- const headPath=!follow&&target&&rootCommit&&branch.trim()&&remote.trim()?"/api/deploy/targets/"+enc(target.id)+"/head?"+new URLSearchParams({root:rootCommit,branch,remote}).toString():null;
- const head=useApi<{commit:string;tree:string}>(headPath);
+ const headRoot=follow?root:rootCommit,headBranch=follow?.branch??branch,headRemote=follow?.remote??remote;
+ const headPath=target&&headRoot&&headBranch.trim()&&headRemote.trim()?deployHeadPath(target.id,headRoot,headBranch,headRemote):null;
+ const head=useApi<HeadView>(headPath);
  // 리뷰 C 중간 1: 사람이 본 커밋을 그 주소에 고정한다. 알림으로 다시 읽은 값이 다르면 말없이 갈아 끼우지 않고 「바뀌었어요(앞 → 뒤)」로 제출을 끈다.
  // 새 값은 「새 커밋으로 다시 확인」을 눌러야 보낼 값이 된다. 주소가 바뀌면 고정을 바로 비우고 그 주소에서 읽은 값을 새로 본다(효과가 아니라 그리는 중에 맞춘다).
- const [pin,setPin]=useState<{path:string;commit:string}|null>(null);
+ const [pin,setPin]=useState<{path:string;commit:string}|null>(()=>initialContext&&headPath!==null&&headRoot===initialContext.repoRoot
+  ?{path:headPath,commit:initialContext.commit}:null);
  const read=headPath!==null&&!head.error?head.data?.commit:undefined;
- let held=pin!==null&&pin.path===headPath?pin.commit:undefined;
- if(held===undefined&&(pin!==null||read!==undefined)){held=read;setPin(headPath!==null&&read!==undefined?{path:headPath,commit:read}:null);}
- const moved=held!==undefined&&read!==undefined&&read!==held?{from:held,to:read}:null;
- const expected=follow?follow.commit:headPath!==null&&!head.error&&moved===null?held:undefined;
- const needHead=expected===undefined;
- // 리뷰 C2: 바뀜 줄 · 읽는 중 · 읽기 실패 동안 「이대로 다시 확인하고 카드 받기」도 꺼요 - 켜 둔 채 눌러도 아무 일이 없었어요
- const headWhy=moved!==null?"「새 커밋으로 다시 확인」을 먼저 눌러 주세요.":needHead?"배포할 커밋을 아직 확인하지 못했어요.":null;
+ let held=follow?.commit??(pin!==null&&pin.path===headPath?pin.commit:undefined);
+ if(!follow&&held===undefined&&(pin!==null||read!==undefined)){held=read;setPin(headPath!==null&&read!==undefined?{path:headPath,commit:read}:null);}
+ const errOrder=orderOfDetail(errorDetail);
+ const orderScope=follow?JSON.stringify([target?.id,root,follow.branch,follow.remote,follow.commit]):headPath;
+ const gate=issueGate({
+  head,expectedCommit:held,hasAfter:target?.after!==undefined,commitChanged:!!follow&&errorCode==="COMMIT_CHANGED",
+  failure:failure&&failure.scope===orderScope&&errOrder?.hold?{order:errOrder,readOrder:failure.readOrder}:undefined,
+ });
+ const superseded=failure!==null&&(failure.scope!==orderScope||gate.kind==="ready");
+ useEffect(()=>{if(superseded){setError("");setErrorCode(null);setErrorDetail(null);setFailure(null);}},[superseded]);
+ const holdView=gate.order?.hold&&target?orderNext(gate.order,targets,target):null;
+ const context=headRoot&&held?{repoRoot:headRoot,branch:headBranch,remote:headRemote,commit:held}:undefined;
+ const clearCardError=()=>{setError("");setErrorCode(null);setErrorDetail(null);setFailure(null);setStale(false);};
+ const chooseTarget=(next:string)=>{setSelected(next);setLinkedRepo(undefined);setBranch(branch);setRemote(remote);setValues({});clearCardError();};
+ const pickFirst=follow?undefined:(next:string)=>{
+  chooseTarget(next);
+  if(!context)return;
+  const nextRoot=usable.find(t=>t.id===next)?.repoRoot??context.repoRoot;
+  setRepo(context.repoRoot);
+  setLinkedRepo(context.repoRoot);
+  if(nextRoot!==context.repoRoot){setBranch(undefined);setRemote(undefined);}
+  setPin(nextRoot===context.repoRoot?{path:deployHeadPath(next,nextRoot,context.branch,context.remote),commit:context.commit}:null);
+ };
+ const headWhy=gate.kind==="moved"?(follow?FOLLOW_COMMIT_MOVED_TEXT:"「새 커밋으로 다시 확인」을 먼저 눌러 주세요.")
+  :holdView?holdView.text:gate.kind!=="ready"?"배포할 커밋을 아직 확인하지 못했어요.":null;
  // 리뷰 C2: 토큰을 확인하지 못해 규칙 값을 가린 대상은 가린 글을 값 칸 · 선택지로 보이거나 보내지 않아요 - 칸을 그리지 않고 제출을 꺼요
  const hidden=target?.parametersHidden==="token-unverified";
- // 리뷰 C2: 이어서 배포 양식이 409 를 받으면 같은 합친 커밋으로 다시 내지 않아요(hint 는 서버 코드에서 나와 글을 고르는 commitChanged 와 같은 조건). 까닭은 아래 알림 줄
- const followMoved=!!follow&&errorCode==="COMMIT_CHANGED";
+ const issueCommit=gate.kind==="ready"&&!busy&&!blocked&&!hidden?gate.commit:undefined;
  // job 설정이 바뀌었다고 막히면(ORB-232) 전체 owner 는 그 자리에서 '이대로 다시 확인'(대상 확인)하고 카드 받기를 한 번 더 한다.
- const reconfirm=async()=>{if(!target||pending.current||blocked||needHead||hidden||!formRef.current)return;const invalid=validateDeployForm(formRef.current);setFields(invalid);if(invalid.size)return;pending.current=true;setBusy(true);setError("");setStale(false);try{await post("/api/deploy/targets/"+enc(target.id)+"/verify",{version:target.version});await requestCard();reload();}catch(e){cardError(e);reload();}finally{pending.current=false;setBusy(false);}};
- const requestCard=async()=>{
-  if(!target||expected===undefined)return;
+ const reconfirm=async()=>{if(!target||issueCommit===undefined||!formRef.current)return;const invalid=validateDeployForm(formRef.current);setFields(invalid);if(invalid.size)return;const unlock=lockCardIssue(target.id);if(!unlock)return;setError("");setStale(false);try{await post("/api/deploy/targets/"+enc(target.id)+"/verify",{version:target.version});await requestCard(target,issueCommit);reload();}catch(e){cardError(e);reload();}finally{unlock();}};
+ const requestCard=async(target:DeployTarget,expected:string)=>{
   const parameters=Object.fromEntries(Object.entries(target.parameters).filter(([,rule])=>!follow||rule.kind!=="fixed")
    .map(([name,r])=>[name,r.kind==="fixed"?r.value:values[name]??(r.kind==="enum"?r.values[0]:"")]));
   const a=await post<Approval>("/api/deploy/targets/"+enc(target.id)+"/cards",{root:follow?root:rootCommit,branch:follow?.branch??branch,remote:follow?.remote??remote,reason,evidence:evidence||undefined,parameters,expectedCommit:expected});
@@ -229,40 +311,46 @@ function RequestCard({projectId,targets,defaultId,root,canConfigure,here,reload,
   }else location.hash="#/approvals/"+enc(a.id);
   bumpChange();
  };
- const cardError=(e:unknown)=>{setError(follow&&commitChanged(e)?FOLLOW_COMMIT_MOVED_TEXT:e instanceof Error?e.message:"카드 발급 실패");setErrorCode(e instanceof ApiError?e.hint:null);setErrorDetail(e instanceof ApiError?e.detail:null);setStale(e instanceof ApiError&&e.raw.startsWith("STALE_JOB_CONFIG"));};
+ const cardError=(e:unknown)=>{setError(follow&&commitChanged(e)?FOLLOW_COMMIT_MOVED_TEXT:e instanceof Error?e.message:"카드 발급 실패");setErrorCode(e instanceof ApiError?e.hint:null);setErrorDetail(e instanceof ApiError?e.detail:null);setFailure(e instanceof ApiError&&orderOfDetail(e.detail)?.hold?{scope:orderScope,readOrder:nextReadOrder()}:null);setStale(e instanceof ApiError&&e.raw.startsWith("STALE_JOB_CONFIG"));};
  // 고를 대상·저장소가 없으면 칸 대신 먼저 할 일 + 갈 곳(ORB-247 G-33 - 칸은 다 열리고 버튼만 이유 없이 꺼져 있었다)
  // 꺼진 대상만 있으면 그 대상을 가리키고, 같은 화면(프로젝트 설정)이면 그 칸을 펼친다(ORB-292 G-13·S30).
  const need=deployNeed(usable.length,targets.filter(t=>!t.archived).length,project?.repos.length??0,projectId,{offTargets:targets.filter(t=>t.archived).length,here,manage:canConfigure});
  // 카드 받는 양식만 접는다(요약 「배포 카드 받기」). 먼저 할 일(NeedBox)은 양식이 아니라 펼쳐 둔다. openDeployForm·deploy=1 이 접힘을 펴고 첫 칸에 초점.
  return need?<div id={DEPLOY_FORM_ID} tabIndex={-1} className="min-w-0 space-y-2"><h3 className="text-sm font-medium">배포 카드 받기</h3><NeedBox need={need}/></div>
- :<details id={follow?undefined:DEPLOY_FORM_ID} open={follow?true:undefined} className="min-w-0 rounded-lg border p-3"><summary className="cursor-pointer rounded-md text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring">배포 카드 받기<span className="ml-2 text-xs font-normal text-muted-foreground">커밋과 이유를 고정하고 배포를 요청해요.</span></summary><form ref={formRef} className={DEPLOY_FORM} aria-busy={busy} noValidate onChangeCapture={e=>setFields(v=>new Map(v).set((e.target as HTMLElement).id,""))} onSubmit={async e=>{e.preventDefault();if(pending.current||blocked||hidden||followMoved)return;const invalid=validateDeployForm(e.currentTarget);setFields(invalid);if(invalid.size||!target||needHead)return;pending.current=true;setBusy(true);setError("");setStale(false);try{
-  await requestCard();
- }catch(e){cardError(e);}finally{pending.current=false;setBusy(false);}}}>
-  <Field label="배포 대상" htmlFor={id+"target"} required error={fields.get(id+"target")} help={!target&&usable.length>1?DEFAULT_PICK_HINT:undefined}><select {...fieldAria(id+"target",{required:true,error:fields.get(id+"target"),help:!target&&usable.length>1})} required className={SELECT_CLASS} value={target?.id??""} onChange={e=>{setSelected(e.target.value);setValues({});}}><option value="">대상 선택</option>{usable.map(t=><option key={t.id} value={t.id}>{t.name}{t.id===defaultId?" (기본)":""}</option>)}</select></Field>
+ :<details id={follow?undefined:DEPLOY_FORM_ID} open={follow?true:undefined} className="min-w-0 rounded-lg border p-3"><summary className="cursor-pointer rounded-md text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring">배포 카드 받기<span className="ml-2 text-xs font-normal text-muted-foreground">커밋과 이유를 고정하고 배포를 요청해요.</span></summary><form ref={formRef} className={DEPLOY_FORM} aria-busy={busy} noValidate onChangeCapture={e=>setFields(v=>new Map(v).set((e.target as HTMLElement).id,""))} onSubmit={async e=>{e.preventDefault();if(busy||blocked||hidden)return;const invalid=validateDeployForm(e.currentTarget);setFields(invalid);if(invalid.size||!target||issueCommit===undefined)return;const unlock=lockCardIssue(target.id);if(!unlock)return;setError("");setStale(false);try{
+  await requestCard(target,issueCommit);
+ }catch(e){cardError(e);}finally{unlock();}}}>
+  <Field label="배포 대상" htmlFor={id+"target"} required error={fields.get(id+"target")} help={!target&&usable.length>1?DEFAULT_PICK_HINT:undefined}><select {...fieldAria(id+"target",{required:true,error:fields.get(id+"target"),help:!target&&usable.length>1})} required className={SELECT_CLASS} value={target?.id??""} onChange={e=>chooseTarget(e.target.value)}><option value="">대상 선택</option>{usable.map(t=><option key={t.id} value={t.id}>{t.name}{t.id===defaultId?" (기본)":""}</option>)}</select></Field>
   {lost!==null&&<p role="status" className="text-xs text-warn" data-testid="lost-target">{lostTargetText(lost)}</p>}
-  {!follow&&<Field label="저장소" htmlFor={id+"repo"} required error={fields.get(id+"repo")}><select {...fieldAria(id+"repo",{required:true,error:fields.get(id+"repo")})} className={SELECT_CLASS} required value={rootCommit??""} onChange={e=>setRepo(e.target.value)}>{project?.repos.map(r=><option key={r.rootCommit} value={r.rootCommit}>{r.name}</option>)}</select></Field>}
+  {!follow&&<Field label="저장소" htmlFor={id+"repo"} required error={fields.get(id+"repo")} help={target?.repoRoot?REPO_PINNED_HELP:undefined}><select {...fieldAria(id+"repo",{required:true,error:fields.get(id+"repo"),help:!!target?.repoRoot})} data-pinned={target?.repoRoot?"true":undefined} className={SELECT_CLASS} required value={rootCommit??""} onChange={e=>setRepo(e.target.value)}>{repoOptions.map(r=><option key={r.rootCommit} value={r.rootCommit}>{r.name}</option>)}</select></Field>}
+  {linkedRepo&&target?.repoRoot&&linkedRepo!==target.repoRoot&&<p role="status" className="text-xs text-warn">먼저 확인하던 저장소는 「{repoLabel(project?.repos??[],linkedRepo)}」예요. 이 대상에 정해진 「{repoLabel(project?.repos??[],target.repoRoot)}」에서 커밋을 확인해요.</p>}
   <div className="grid gap-3 sm:grid-cols-2"><Field label="배포 branch" htmlFor={id+"branch"} required error={fields.get(id+"branch")}><Input {...fieldAria(id+"branch",{required:true,error:fields.get(id+"branch")})} required readOnly={!!follow} value={follow?.branch??branch} onChange={e=>setBranch(e.target.value)}/></Field><Field label="원격 추적 이름" htmlFor={id+"remote"} required help="git 원격 이름이에요. 배포할 커밋이 이 PC 가 마지막으로 받아 온(fetch) 그 원격의 branch 에 들어 있는지 확인해요. 보통은 기본값 그대로 두면 돼요." error={fields.get(id+"remote")}><Input {...fieldAria(id+"remote",{required:true,help:true,error:fields.get(id+"remote")})} required readOnly={!!follow} value={follow?.remote??remote} onChange={e=>setRemote(e.target.value)}/></Field></div>
-  {!follow&&(head.error?<div role="alert" className="space-y-1 text-xs text-destructive" data-testid="deploy-head"><p>{head.error.message} <Button type="button" variant="link" size="sm" onClick={head.reload}>커밋 다시 읽기</Button></p>
+  {gate.kind==="error"?<div role="alert" className="space-y-1 text-xs text-destructive" data-testid="deploy-head"><p>{gate.message} <Button type="button" variant="link" size="sm" onClick={head.reload}>{follow?"다시 확인":"커밋 다시 읽기"}</Button></p>
     {head.error instanceof ApiError&&deployNextSteps(head.error.hint,{projectId,repoRoot:rootCommit,merged:head.error.detail}).map(s=><a key={s.href} data-testid="deploy-next" className="inline-block font-medium underline" href={s.href}>{s.text}</a>)}</div>
-   :moved!==null&&headPath!==null?<div role="status" className="space-y-1 text-xs text-warn" data-testid="deploy-head"><p>그 사이 커밋이 바뀌었어요(<code className="font-mono">{moved.from.slice(0,12)}</code> → <code className="font-mono">{moved.to.slice(0,12)}</code>). 새 커밋을 확인해야 카드를 받을 수 있어요.</p>
-    <Button type="button" variant="outline" size="sm" data-testid="deploy-head-adopt" onClick={()=>setPin({path:headPath,commit:moved.to})}>새 커밋으로 다시 확인</Button></div>
+   :!follow&&(gate.kind==="moved"&&headPath!==null?<div role="status" className="space-y-1 text-xs text-warn" data-testid="deploy-head"><p>그 사이 커밋이 바뀌었어요(<code className="font-mono">{gate.from.slice(0,12)}</code> → <code className="font-mono">{gate.to.slice(0,12)}</code>). 새 커밋을 확인해야 카드를 받을 수 있어요.</p>
+    <Button type="button" variant="outline" size="sm" data-testid="deploy-head-adopt" onClick={()=>setPin({path:headPath,commit:gate.to})}>새 커밋으로 다시 확인</Button></div>
    :<p role="status" className="text-xs text-muted-foreground" data-testid="deploy-head">{headPath===null?"배포 branch 와 원격 추적 이름을 적으면 배포할 커밋을 확인해요."
     :held===undefined?"배포할 커밋을 확인하고 있어요…"
     :<>배포할 커밋 <code className="font-mono text-foreground">{held.slice(0,12)}</code> · 카드를 받으면 이 커밋으로 고정해요.</>}</p>)}
+  {target&&gate.order&&gate.order.chain.length>0&&<OrderSteps order={gate.order} name={target.name}/>}
   {target&&!hidden&&Object.entries(target.parameters).map(([name,r])=><Field key={name} label={name} htmlFor={id+"param-"+name} required error={fields.get(id+"param-"+name)}>{r.kind==="enum"?<select {...fieldAria(id+"param-"+name,{required:true,error:fields.get(id+"param-"+name)})} required className={SELECT_CLASS} value={values[name]??r.values[0]} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))}>{r.values.map(v=><option key={v}>{v}</option>)}</select>:<Input {...fieldAria(id+"param-"+name,{required:true,error:fields.get(id+"param-"+name)})} required readOnly={r.kind==="fixed"} type={r.kind==="integer"?"number":"text"} min={r.kind==="integer"?r.min:undefined} max={r.kind==="integer"?r.max:undefined} maxLength={r.kind==="string"?r.max:undefined} value={r.kind==="fixed"?r.value:values[name]??""} onChange={e=>setValues(v=>({...v,[name]:e.target.value}))}/>}</Field>)}
   <Field label="배포 이유" htmlFor={id+"reason"} required error={fields.get(id+"reason")}><Textarea {...fieldAria(id+"reason",{required:true,error:fields.get(id+"reason")})} required value={reason} onChange={e=>setReason(e.target.value)}/></Field>
   <Field label="참고할 검사·리뷰·merge 기록이나 확인하지 못한 내용" htmlFor={id+"evidence"}><Textarea {...fieldAria(id+"evidence")} value={evidence} onChange={e=>setEvidence(e.target.value)}/></Field>
-  <Button disabled={busy||blocked||needHead||hidden||followMoved} aria-describedby={followMoved?id+"card-error":hidden?id+"hidden-why":undefined} type="submit" variant={actionVariant}>{busy?"받는 중…":"내용을 고정하고 카드 받기"}</Button>
-  {(busy||blocked)&&<p role="status" className="text-xs text-muted-foreground">{busy?"배포 카드를 받는 중… 원격과 Jenkins 설정을 확인하고 있어요"
+  {holdView?<OrderHold view={holdView} projectId={projectId} canConfigure={canConfigure} pick={pickFirst} retry={head.reload} context={context}/>:gate.kind==="reading"&&gate.inFlight?
+   <p role="status" className="text-xs text-muted-foreground">배포할 커밋과 순서를 확인하고 있어요…</p>
+   :gate.kind!=="error"&&<Button disabled={issueCommit===undefined} aria-describedby={follow&&gate.kind==="moved"?id+"card-error":hidden?id+"hidden-why":undefined} type="submit" variant={actionVariant}>{busy?"받는 중…":"내용을 고정하고 카드 받기"}</Button>}
+  {follow&&gate.kind==="moved"&&errorCode!=="COMMIT_CHANGED"&&<div role="alert" className="space-y-2 text-sm text-destructive">
+   <p id={id+"card-error"}>{FOLLOW_COMMIT_MOVED_TEXT}</p><Button type="button" size="sm" variant="outline" onClick={()=>openDeployForm()}>배포 칸으로</Button></div>}
+  {(busy||blocked)&&<p role="status" className="text-xs text-muted-foreground">{busy?CARD_ISSUING
    :targetReadError?TARGETS_FAILED_WHY:"대상 저장·확인 결과를 읽는 중… 끝나면 카드를 받을 수 있어요"}</p>}
   {hidden&&<p id={id+"hidden-why"} role="status" className="text-xs text-warn" data-testid="deploy-params-hidden">{PARAMS_HIDDEN_TEXT}</p>}
-  {error&&<div role="alert" className="space-y-2 text-sm text-destructive"><p id={id+"card-error"}>{error}{budgetHoldText(error)&&<> <a className="underline" href="#/budget">예산 화면 열기</a></>}</p>
+  {error&&!errOrder?.hold&&<div role="alert" className="space-y-2 text-sm text-destructive"><p id={id+"card-error"}>{error}{budgetHoldText(error)&&<> <a className="underline" href="#/budget">예산 화면 열기</a></>}</p>
    {/* 막힘마다 풀러 갈 길(ORB-300 Z-09·Z-38) - push 안 한 커밋은 그 저장소 병합 화면, 모두 멈춤은 하트비트 */}
    {deployNextSteps(errorCode,{projectId,repoRoot:rootCommit,merged:errorDetail}).map(s=><a key={s.href} data-testid="deploy-next" className="inline-block font-medium underline" href={s.href}>{s.text}</a>)}
    {/* 이어서 배포는 합친 커밋에 묶여 다시 읽어도 같은 요청뿐이다 - 지금 커밋은 배포 칸(일반 양식)에서 받는다(리뷰 C 낮음) */}
    {errorCode==="COMMIT_CHANGED"&&(follow?<Button type="button" size="sm" variant="outline" data-testid="commit-changed-next" onClick={()=>openDeployForm()}>배포 칸으로</Button>
     :<Button type="button" size="sm" variant="outline" onClick={()=>{setError("");setErrorCode(null);head.reload();}}>커밋 다시 읽기</Button>)}
-   {stale&&(canConfigure?<Button type="button" size="sm" variant="outline" disabled={busy||blocked||needHead||hidden} aria-describedby={busy||blocked?undefined:headWhy?id+"reconfirm-why":hidden?id+"hidden-why":undefined} onClick={()=>void reconfirm()}>이대로 다시 확인하고 카드 받기</Button>:<p className="text-muted-foreground">전체 owner 에게 설정 화면의 '대상 확인·사용'을 부탁해 주세요.</p>)}
+   {stale&&(canConfigure?<Button type="button" size="sm" variant="outline" disabled={issueCommit===undefined} aria-describedby={busy||blocked?undefined:headWhy?id+"reconfirm-why":hidden?id+"hidden-why":undefined} onClick={()=>void reconfirm()}>이대로 다시 확인하고 카드 받기</Button>:<p className="text-muted-foreground">전체 owner 에게 설정 화면의 '대상 확인·사용'을 부탁해 주세요.</p>)}
    {stale&&canConfigure&&<Why id={id+"reconfirm-why"} why={busy||blocked?null:headWhy}/>}</div>}
  </form></details>;
 }
@@ -331,6 +419,8 @@ const TARGETS_REREAD="배포 대상을 다시 읽고 있어요.",TARGETS_REREAD_
 const TARGETS_FAILED_WHY="배포 대상을 읽지 못해 꺼져 있어요. 다시 읽어 주세요.";
 /** 목록은 읽었는데 켜진 대상이 없을 때 - 이어서 배포 자리에서 할 일(#436 나). */
 const TARGETS_NONE_WHY="켜진 배포 대상이 없어요. 배포 칸에서 대상을 추가하거나 확인해 주세요.";
+/** 켜진 대상은 있지만 모두 다른 저장소를 받는 대상일 때(#475). */
+const TARGETS_OTHER_REPO_WHY="이 저장소를 받는 배포 대상이 없어요. 배포 칸에서 대상의 저장소를 확인해 주세요.";
 /** 읽기에 실패한 채 전에 읽은 목록을 보일 때 붙이는 한 줄(F5). 그 목록으로는 새 행동을 켜지 않는다. */
 const staleTargetsLine=(readAt?:number)=>`아래는 ${readAt===undefined?"전에":new Date(readAt).toLocaleTimeString("ko-KR",{hour:"2-digit",minute:"2-digit",hourCycle:"h23"})+" 에"} 읽은 목록이에요. 지금과 다를 수 있어요.`;
 /** history=false - 이 자리와 이어지지 않은 지난 배포 기록은 그리지 않는다(일감 상세, ORB-255). 기록은 프로젝트 화면에 있다. */
@@ -354,6 +444,8 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
  const routeQuery=new URLSearchParams(deployRoute.split("?")[1]);
  const deploySpot=routeQuery.get("deploy");
  const selectedTargetId=routeQuery.get("deployTarget");
+ const initialContext=deployFormContext(routeQuery);
+ const contextKey=initialContext&&JSON.stringify([selectedTargetId,initialContext]);
  const linkedTarget=q.data?.targets.find(t=>t.id===selectedTargetId&&!t.archived);
  const linkReady=deploySpot==="target"?settings&&!!q.data?.canConfigure&&!!linkedTarget
   :deploySpot==="1"&&linkedTarget?.enabled===true&&!linkedTarget.deleting;
@@ -399,6 +491,7 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
    const cardHref=deployFormHref(projectId,t.id);
    const blocked=pendingTargets.has(t.id)||readingTargets;
    const isDefault=t.id===q.data!.defaultTargetId;
+   const chainNames=orderChainNames(q.data!.targets,t);
    return <div key={t.id} id={index===0?deployListId(projectId):undefined} tabIndex={-1} className="min-w-0 space-y-2.5 rounded-lg border p-4 outline-none">
     <div className="flex flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
      <b>{t.name}</b>{t.deleting?<Tone tone="warn">지우는 중</Tone>:q.error?<Tone tone="muted" data-testid="target-stale-state">그때 상태: {TARGET_STATE[confirmed?"enabled":"unverified"]?.text}</Tone>:<StateBadge k={confirmed?"enabled":"unverified"} table={TARGET_STATE}/>}
@@ -411,6 +504,10 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
      {confirmed&&<p>마지막 확인 {t.lastVerify?.ok?<When iso={t.lastVerify.at}/>:"시각을 알 수 없어요"}{!t.artifact&&<> · {APP_CHECK_UNSET}</>}</p>}
     </div>
     <LastVerifyLine t={t}/>
+    {(t.repoRoot||chainNames)&&<div className="space-y-1 text-xs break-keep leading-relaxed text-muted-foreground [overflow-wrap:anywhere]" data-testid="target-order-lines">
+     {t.repoRoot&&<p data-testid="target-repo">저장소 {repoLabel(dir.projectOf(projectId)?.repos??[],t.repoRoot)}</p>}
+     {chainNames&&<p data-testid="target-order">배포 순서 {orderChainText(chainNames)}</p>}
+    </div>}
     {t.parametersHidden==="token-unverified"&&<p className="text-xs text-warn" data-testid="target-params-hidden">{PARAMS_HIDDEN_TEXT}</p>}
     {t.transportIdentityChanged&&<Notice tone="warn">연결 방식 정체가 바뀌어 조정할 수 없어요. {t.settingsLocked?"전체 owner가 결과 모름으로 확인하고 잠금을 풀어 주세요.":"연결 설정을 저장한 뒤 대상을 다시 확인해 주세요."}</Notice>}
     {!q.error&&confirmed&&q.data!.canApprove&&<div className="flex flex-wrap items-center gap-2"><Button asChild variant="outline" size="sm"><a href={cardHref} onClick={()=>{if(location.hash===cardHref)openDeployForm();}}>배포 카드 받기</a></Button>{q.refreshing&&<span className="text-xs text-muted-foreground" data-testid="card-link-reading">{TARGETS_REREAD} 끝나야 카드를 받을 수 있어요.</span>}</div>}
@@ -418,7 +515,7 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
     {q.data!.canConfigure&&<details id={deployTargetEditorId(t.id)} className="min-w-0">
      <summary className="w-fit cursor-pointer text-sm font-medium">설정</summary>
      <div className="mt-3 min-w-0 space-y-3 border-t pt-3">
-      {t.settingsLocked?<Notice tone="warn">진행 중이거나 결과를 모르는 배포가 있어 연결 설정은 잠겨 있어요. 연결 방식 정체가 같으면 사용자 이름·토큰을 바꾸고 상태를 다시 확인할 수 있어요.</Notice>:<TargetEditor key={t.id+":"+t.version} projectId={projectId} target={t} reload={reload} actionVariant={actionVariant}/>}
+      {t.settingsLocked?<Notice tone="warn">진행 중이거나 결과를 모르는 배포가 있어 연결 설정은 잠겨 있어요. 연결 방식 정체가 같으면 사용자 이름·토큰을 바꾸고 상태를 다시 확인할 수 있어요.</Notice>:<><TargetEditor key={t.id+":"+t.version} projectId={projectId} target={t} reload={reload} actionVariant={actionVariant}/><OrderEditor key={"order:"+t.id+":"+t.version} projectId={projectId} target={t} targets={q.data!.targets} reload={reload} actionVariant={actionVariant}/></>}
       <fieldset disabled={blocked} className="min-w-0 space-y-3">
        <SecretInput target={t} field="username" reload={()=>secretReload(t)} onBusyChange={busy=>targetBusy(t.id,busy)} actionVariant={actionVariant} readFailed={!!q.error}/>
        <SecretInput target={t} field="token" reload={()=>secretReload(t)} onBusyChange={busy=>targetBusy(t.id,busy)} actionVariant={actionVariant} readFailed={!!q.error}/>
@@ -434,7 +531,7 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
   })}
   {q.data.targets.some(t=>t.archived)&&<details id={deployOffId(projectId)} className="rounded-lg border p-3"><summary className="cursor-pointer text-sm font-medium">꺼진 대상 {q.data.targets.filter(t=>t.archived).length}개</summary><ul className="mt-2 space-y-2">{q.data.targets.filter(t=>t.archived).map(t=><li key={t.id} className="flex flex-wrap items-center gap-2 text-sm"><b>{t.name}</b><StateBadge k="archived" table={TARGET_STATE}/><span className="break-all text-xs text-muted-foreground">{t.endpoint} · {t.job}</span>{q.data!.canConfigure&&<ActionButton variant="outline" size="sm" disabled={t.settingsLocked||!!q.error||rereading!==null} disabledReason={t.settingsLocked?"진행 중이거나 결과를 모르는 배포가 있어 다시 켤 수 없어요":q.error?TARGETS_FAILED_WHY:rereading} onAct={()=>api("PATCH","/api/deploy/targets/"+enc(t.id),{version:t.version,archived:false})} after={reload}>다시 켜기</ActionButton>}{q.data!.canConfigure&&<DeleteTarget t={t} reload={reload} readFailed={!!q.error} rereading={rereading}/>}</li>)}</ul></details>}</fieldset>}
   {/* 이 칸(프로젝트 화면)에서 켜진 대상이 없으면 위 빈 상태가 이미 할 일을 말한다 - 카드 받기 칸이 같은 말을 또 하지 않게(ORB-329 2). 저장소가 없으면 그 안내는 카드 받기 칸에만 있어 남긴다 */}
-  {q.data.canApprove&&!(settings&&!q.data.targets.some(t=>!t.archived)&&(dir.projectOf(projectId)?.repos.length??0)>0)&&<RequestCard pendingTargets={pendingTargets} readingTargets={readingTargets} targetReadError={!!q.error} selectedTargetId={selectedTargetId} projectId={projectId} targets={q.data.targets} defaultId={q.data.defaultTargetId} root={root} canConfigure={q.data.canConfigure} here={settings} reload={reload} actionVariant={actionVariant}/>}
+  {q.data.canApprove&&!(settings&&!q.data.targets.some(t=>!t.archived)&&(dir.projectOf(projectId)?.repos.length??0)>0)&&<RequestCard pendingTargets={pendingTargets} readingTargets={readingTargets} targetReadError={!!q.error} selectedTargetId={selectedTargetId} projectId={projectId} targets={q.data.targets} defaultId={q.data.defaultTargetId} root={root} canConfigure={q.data.canConfigure} here={settings} reload={reload} actionVariant={actionVariant} initialContext={initialContext} key={contextKey}/>}
   {!history&&<p className="text-xs text-muted-foreground">이 프로젝트의 배포 기록은 <a className="underline" href={"#/projects/"+enc(projectId)+"?deploy=panel"}>프로젝트 화면</a>에서 봐요.</p>}
   {d.error&&<ErrorState error={d.error}/>}
   {d.data?.deployments.slice(0,shownRows).map(row=><DeploymentStatus key={row.id} d={row} reload={reload}/>)}
@@ -477,6 +574,51 @@ export function DeployApproval({a,allowRequest=true,initial}:{a:Approval;allowRe
  return <div className="mt-4 space-y-3">{status}</div>; // '머지 승인과 배포 승인은 별개예요'는 카드 본문에 이미 있다(ORB-296 S16 - 같은 문장 두 번)
 }
 
+function FixedFollowCard({target,targets,projectId,root,branch,remote,commit,disabledReason,canConfigure,onCommitChanged,accept}: {
+ target:DeployTarget;targets:DeployTarget[];projectId:string;root:string;branch:string;remote:string|null;commit:string;
+ disabledReason:string|null;canConfigure:boolean;onCommitChanged:()=>void;accept:FollowDeploy["accept"];
+}) {
+ const path=remote===null?null:deployHeadPath(target.id,root,branch,remote);
+ const head=useApi<HeadView>(path);
+ const [failure,setFailure]=useState<{path:string;order:OrderView;readOrder:number}|null>(null);
+ const gate=issueGate({head,expectedCommit:commit,hasAfter:target.after!==undefined,failure:failure?.path===path?failure:undefined});
+ const superseded=failure!==null&&path!==null&&(failure.path!==path||gate.kind==="ready");
+ useEffect(()=>{if(superseded)setFailure(current=>current===failure?null:current);},[superseded,failure]);
+ const holdView=gate.order?orderNext(gate.order,targets,target):null;
+ const busy=useCardIssuing(target.id);
+ const why=busy?CARD_ISSUING:disabledReason??(target.parametersHidden==="token-unverified"?PARAMS_HIDDEN_TEXT:null);
+ const canIssue=why===null&&gate.kind==="ready";
+ const handleOrderError=(e:unknown)=>{
+  const order=e instanceof ApiError?orderOfDetail(e.detail):null;
+  if(path===null||!order?.hold)return false;
+  setFailure({path,order,readOrder:nextReadOrder()});
+  return true;
+ };
+ const issue=async()=>{
+  if(!canIssue||path===null||remote===null)throw new Error(why??holdView?.text??"배포할 커밋과 순서를 다시 확인해 주세요.");
+  const unlock=lockCardIssue(target.id);
+  if(!unlock)throw new Error(CARD_ISSUING);
+  try{
+   const a=await post<Approval>("/api/deploy/targets/"+enc(target.id)+"/cards",{
+    root,branch,remote,parameters:{},reason:`${branch}에 합친 변경을 배포해요.`,expectedCommit:gate.commit,
+   });
+   if(a?.payload?.commit!==commit)throw new Error("그 사이 branch가 바뀌었어요. 합친 커밋을 다시 확인해 주세요.");
+   return a;
+  }catch(e){
+   if(commitChanged(e)){onCommitChanged();throw new Error(FOLLOW_COMMIT_MOVED_TEXT);}
+   throw e;
+  }finally{unlock();}
+ };
+ const notice=gate.kind==="reading"&&!holdView?"배포할 커밋과 순서를 확인하고 있어요…":null;
+ return <div className="space-y-2">
+  {gate.order&&gate.order.chain.length>0&&<OrderSteps order={gate.order} name={target.name}/>}
+  <ActionButton variant="outline" disabled={!canIssue} disabledReason={why??notice} onAct={issue} onError={handleOrderError} after={accept}>{target.name} 배포 카드 받기</ActionButton>
+  {holdView&&remote!==null&&<OrderHold view={holdView} projectId={projectId} canConfigure={canConfigure} retry={head.reload} context={{repoRoot:root,branch,remote,commit}}/>}
+  {gate.kind==="error"&&<div role="alert" className="text-xs text-destructive">{gate.message} <Button type="button" variant="link" size="sm" onClick={head.reload}>다시 확인</Button></div>}
+  {gate.kind==="moved"&&disabledReason===null&&<div role="alert" className="space-y-2 text-sm text-destructive"><p>{FOLLOW_COMMIT_MOVED_TEXT}</p><Button type="button" size="sm" variant="outline" onClick={()=>openDeployForm()}>배포 칸으로</Button></div>}
+ </div>;
+}
+
 export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
  projectId:string;root:string;targetRef:string;commit:string;pushed:boolean;estop?:boolean;
 }) {
@@ -492,7 +634,9 @@ export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
  const heading=useRef<HTMLHeadingElement>(null);
  useEffect(()=>{if(issued)heading.current?.focus();},[issued]);
  const push=useApi<PushPreview>(targets.data?.canApprove?"/api/projects/"+enc(projectId)+"/repos/"+enc(root)+"/push":null);
- const available=targets.data?.targets.filter(t=>t.enabled&&!t.archived&&!t.deleting)??[];
+ const enabled=targets.data?.targets.filter(t=>t.enabled&&!t.archived&&!t.deleting)??[];
+ // 저장소를 정한 대상은 그 저장소 커밋만 받는다(#475 R6) - 이 merge 의 저장소가 아닌 대상은 고를 수 없다
+ const available=enabled.filter(t=>t.repoRoot===undefined||t.repoRoot===root);
  const target=available.find(t=>t.id===selected);
  const remote=push.error===null&&!push.refreshing&&push.data?.state==="up-to-date"&&push.data.sha===commit
   &&push.data.localBranch===targetRef&&push.data.branch===targetRef?push.data.remote:null;
@@ -507,19 +651,10 @@ export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
   :targets.refreshing?(targets.slow?TARGETS_REREAD_SLOW:TARGETS_REREAD):null;
  const noTarget=targets.data!==undefined&&available.length===0;
  // 합친 커밋으로 받다가 409 면(그 사이 branch 가 움직임) 이 자리의 발급은 모두 끈다 - 같은 요청을 되풀이하지 않고 배포 칸으로 보낸다
- const issueReason=targetReason??(targets.data?.canApprove===true&&noTarget?TARGETS_NONE_WHY:null)??(changed?FOLLOW_COMMIT_MOVED_TEXT:null)??reason;
+ const issueReason=targetReason??(targets.data?.canApprove===true&&noTarget?(enabled.length>0?TARGETS_OTHER_REPO_WHY:TARGETS_NONE_WHY):null)??(changed?FOLLOW_COMMIT_MOVED_TEXT:null)??reason;
  const refresh=()=>{card.reload();bumpChange();};
  const accept=(a:Approval)=>{setIssued(a);bumpChange();};
  const branch=branchName(targetRef);
- const issue=async(t:DeployTarget, origin:string)=>{
-  setChanged(false);
-  // ORB-434: 합친 커밋을 기대 커밋으로 보낸다 - 그 사이 branch 가 움직였으면 서버가 409 로 멈추고, 이 자리는 꺼지며 「배포 칸으로」가 생긴다
-  const a=await post<Approval>("/api/deploy/targets/"+enc(t.id)+"/cards",{
-   root,branch,remote:origin,parameters:{},reason:`${branch}에 합친 변경을 배포해요.`,expectedCommit:commit,
-  }).catch((e:unknown)=>{if(commitChanged(e)){setChanged(true);throw new Error(FOLLOW_COMMIT_MOVED_TEXT);}throw e;});
-  if(a?.payload?.commit!==commit)throw new Error("그 사이 branch가 바뀌었어요. 합친 커밋을 다시 확인해 주세요.");
-  return a;
- };
  // 볼 수 없는 사람, 또는 목록을 읽었는데 대상도 권한도 없는 사람에게만 자리가 없다(할 일이 없다)
  if(!issued&&(readable===false||(targetReason===null&&noTarget&&targets.data?.canApprove!==true)))return null;
  const matches=card.data?.id===issued?.id&&card.data?.kind==="deploy"&&card.data.projectId===projectId&&card.data.payload?.commit===commit;
@@ -544,9 +679,8 @@ export function FollowOnDeploy({projectId,root,targetRef,commit,pushed,estop}: {
     <p className="text-xs text-muted-foreground">merge와 배포를 따로 정해요.</p>
     {available.length===0&&<div><Button type="button" variant="outline" disabled aria-describedby={whyId} data-testid="follow-placeholder">배포 카드 받기</Button><Why id={whyId} why={issueReason}/></div>}
     {available.map(t=>Object.values(t.parameters).every(rule=>rule.kind==="fixed")
-     ? <ActionButton key={t.id} variant="outline" disabled={issueReason!==null} disabledReason={issueReason}
-       onAct={()=>issueReason!==null||remote===null?Promise.reject(new Error(issueReason??"원격에 있는 커밋을 다시 확인해 주세요.")):issue(t,remote)}
-       after={a=>{setSelected(t.id);accept(a);}}>{t.name} 배포 카드 받기</ActionButton>
+     ? <FixedFollowCard key={JSON.stringify([t.id,root,branch,commit])} target={t} targets={enabled} projectId={projectId} root={root} branch={branch} remote={remote} commit={commit}
+       disabledReason={issueReason} canConfigure={targets.data?.canConfigure===true} onCommitChanged={()=>setChanged(true)} accept={a=>{setSelected(t.id);accept(a);}}/>
      : <div key={t.id}><Button type="button" variant="outline" disabled={issueReason!==null} onClick={()=>setSelected(t.id)}>{t.name} 배포 카드 받기</Button><Why why={issueReason}/></div>)}
     {targetReason===null&&noTarget&&targets.data?.canApprove&&<Button type="button" variant="link" size="sm" onClick={()=>openDeployForm()}>배포 칸으로</Button>}
     {changed&&<Button type="button" variant="outline" size="sm" data-testid="commit-changed-next" onClick={()=>openDeployForm()}>배포 칸으로</Button>}

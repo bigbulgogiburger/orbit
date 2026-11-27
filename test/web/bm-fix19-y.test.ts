@@ -39,6 +39,7 @@ function load(path: string, mocks: Record<string, unknown> = {}) {
       createContext: () => ({ Provider: "Provider" }), useEffect: noop, useMemo: (f: () => unknown) => f(),
       useId: () => "field", useRef: (current: unknown) => ({ current }),
       useState: (initial: unknown) => [typeof initial === "function" ? initial() : initial, noop],
+      useSyncExternalStore: (_subscribe: unknown, get: () => unknown) => get(),
     },
     "@/components/connect-paste": connectPasteMock,
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },

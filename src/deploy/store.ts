@@ -39,7 +39,8 @@ export function lastVerify(app: App, targetId: string): LastVerify | null {
   return r ? { at: r.at, ok: r.ok === 1, reason: r.reason } : null;
 }
 export function parseSpec(input: Record<string, unknown>): TargetSpec {
-  only(input, ["name", "projectId", "endpoint", "job", "transport", "parameters", "artifact"]);
+  only(input, ["name", "projectId", "endpoint", "job", "transport", "parameters", "artifact", "repoRoot", "after"]);
+  const order = orderFields(input);
   const endpoint = text(input.endpoint, "Jenkins 주소", { max: 1500 });
   let u: URL; try { u = new URL(endpoint); } catch { throw new OrbitError("BAD_INPUT", "Jenkins 주소 형식 오류"); }
   const t = input.transport as Record<string, unknown>;
@@ -65,7 +66,54 @@ export function parseSpec(input: Record<string, unknown>): TargetSpec {
   if (artifact && artifact.split("/").some(p => !/^[A-Za-z0-9_.-]+$/.test(p) || p === ".." || p === ".")) throw new OrbitError("BAD_INPUT", "artifact 경로 오류");
   return { name: text(input.name, "대상 이름", { max: 80 }), projectId: text(input.projectId, "프로젝트"), endpoint: u.href.replace(/\/$/, ""), job,
     transport: t.kind === "https" ? { kind: "https" } : { kind: "ssh-tunnel", sourceId: text(t.sourceId, "SSH 소스") },
-    parameters: JSON.parse(JSON.stringify(rules)) as TargetSpec["parameters"], artifact };
+    parameters: JSON.parse(JSON.stringify(rules)) as TargetSpec["parameters"], artifact, ...order };
+}
+/** 순서 칸(#475) - null · "" 은 칸 없음(비우기). 값이 있을 때만 칸을 둔다(옛 대상의 정체 해시가 그대로이게). */
+export function orderFields(input: Record<string, unknown>): Pick<TargetSpec, "repoRoot" | "after"> {
+  const out: Pick<TargetSpec, "repoRoot" | "after"> = {};
+  if (input.repoRoot != null && input.repoRoot !== "") {
+    if (typeof input.repoRoot !== "string" || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(input.repoRoot)) throw new OrbitError("BAD_INPUT", "저장소를 목록에서 골라 주세요", { field: "repoRoot" });
+    out.repoRoot = input.repoRoot;
+  }
+  if (input.after != null && input.after !== "") out.after = text(input.after, "먼저 배포할 대상", { max: 100 });
+  return out;
+}
+/** 먼저 배포할 대상 줄의 최대 길이(#475 R17) - 넘거나 고리면 저장을 거절하고, 카드에서는 HOLD 다. */
+export const ORDER_CHAIN_MAX = 20;
+/**
+ * 순서 칸 검사(#475) - 만들기 · 고치기에서 같은 검사. current 는 고치는 대상(바뀌지 않은 칸은 다시 막지 않는다 - 앞 대상이 그 사이 꺼져도 다른 칸을 고칠 수 있게).
+ * 저장소는 그 프로젝트 저장소만, 먼저 배포할 대상은 같은 프로젝트의 켜진 다른 대상만, 줄이 고리거나 너무 길면 거절.
+ */
+export function assertOrder(app: App, spec: TargetSpec, current?: Target): void {
+  const bad = (message: string, field: "repoRoot" | "after") => new OrbitError("BAD_INPUT", message, { field });
+  if (spec.repoRoot !== undefined && spec.repoRoot !== current?.repoRoot && !getProject(app, spec.projectId).repos.some(r => r.rootCommit === spec.repoRoot)) throw bad("이 프로젝트에 붙은 저장소가 아니에요", "repoRoot");
+  if (spec.after === undefined) return;
+  const read = (id: string): Target | undefined => { const r = one<{ data: string }>(app.db, "SELECT data FROM deploy_targets WHERE id=?", id); return r ? JSON.parse(r.data) as Target : undefined; };
+  if (spec.after !== current?.after) {
+    if (spec.after === current?.id) throw bad("자기 자신은 먼저 배포할 대상이 될 수 없어요", "after");
+    const a = read(spec.after);
+    if (!a || a.projectId !== spec.projectId) throw bad("같은 프로젝트의 배포 대상만 먼저 배포할 대상으로 고를 수 있어요", "after");
+    if (a.deleting) throw bad("지우는 중인 대상은 먼저 배포할 대상으로 고를 수 없어요", "after");
+    if (a.archived) throw bad("꺼진 대상은 먼저 배포할 대상으로 고를 수 없어요. 다시 켠 뒤 골라 주세요", "after");
+  }
+  const seen = new Set(current ? [current.id] : []);
+  const tooLong = () => bad(`먼저 배포할 대상 줄은 ${ORDER_CHAIN_MAX}단계까지만 둘 수 있어요`, "after");
+  let next: string | undefined = spec.after;
+  for (let n = 1; next !== undefined; n++) {
+    if (seen.has(next)) throw bad("먼저 배포할 대상이 서로 기다려요. 줄이 고리가 되지 않게 골라 주세요", "after");
+    if (n > ORDER_CHAIN_MAX) throw tooLong();
+    seen.add(next);
+    next = read(next)?.after;
+  }
+  if (current && spec.after !== current.after) {
+    // 이 대상 앞에 단계를 더하면 뒤에 매달린 대상들의 줄도 길어진다.
+    const projectTargets = targets(app, spec.projectId);
+    let level = new Set([current.id]);
+    for (let depth = seen.size - 1; level.size > 0; depth++) {
+      if (depth > ORDER_CHAIN_MAX) throw tooLong();
+      level = new Set(projectTargets.filter(t => t.after !== undefined && level.has(t.after)).map(t => t.id));
+    }
+  }
 }
 export function getTarget(app: App, id: string): Target {
   ensureDeploy(app); const r = one<{ data: string }>(app.db, "SELECT data FROM deploy_targets WHERE id=?", id);

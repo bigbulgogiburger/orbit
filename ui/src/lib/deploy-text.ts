@@ -1,6 +1,7 @@
 import { nextSteps, type NextStep } from "./plain.ts";
 import { DEPLOY_STATE, type ToneName } from "./labels.ts";
 import type { Deployment } from "./types.ts";
+import type { OrderStep, OrderView } from "../../../src/deploy/types.ts";
 
 /** 카드를 받는 사이 배포 branch 의 커밋이 바뀌어 멈춘 것(ORB-434, 서버 409 COMMIT_CHANGED) - 상태 · 이유 · 다음 행동. */
 export const COMMIT_CHANGED_TEXT = "그 사이 배포 branch 의 커밋이 바뀌어서 멈췄어요. 커밋을 다시 확인하고 카드를 받아 주세요.";
@@ -100,6 +101,12 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
   // ORB-434: 카드를 받을 때 보낸 커밋(사람이 보던 것)과 그 순간의 branch 커밋이 다르면 서버가 카드를 만들지 않고 멈춘다(409)
   COMMIT_CHANGED: COMMIT_CHANGED_TEXT,
   REPO_NOT_IN_PROJECT: "고른 저장소가 이 프로젝트에 없어요. 저장소를 다시 골라 주세요.",
+  // 배포 순서(#475) - 낡음 확인은 코드만 오니 문장이 푸는 길을 다 말한다. 발급 때는 서버 문장(대상 · 이슈 이름이 든)이 대신 보인다.
+  TARGET_REPO_MISMATCH: "이 배포 대상은 정해 둔 저장소의 커밋만 받아요. 저장소를 대상에 정한 것으로 골라 주세요.",
+  AFTER_NOT_DEPLOYED: "먼저 배포할 대상에 아직 배포되지 않았어요. 그 대상에 먼저 배포해 주세요. 앞 이슈에 위임 커밋 기록이 없어서라면 대상 설정에서 먼저 배포할 대상을 잠깐 비워 주세요.",
+  AFTER_TARGET_UNAVAILABLE: "먼저 배포할 대상을 쓸 수 없어요. 대상 설정에서 연결을 확인하거나 먼저 배포할 대상을 다시 골라 주세요.",
+  ORDER_WAITING: "이 커밋에 실린 이슈가 먼저 끝나야 할 이슈를 기다리고 있어요. 앞 이슈를 끝내거나 그 이슈의 「먼저」에서 빼 주세요.",
+  ORDER_UNKNOWN: "먼저 끝나야 할 이슈나 먼저 배포할 대상을 확인하지 못했어요. 잠시 뒤 다시 해 주세요.",
   PROJECT_ARCHIVED: "보관된 프로젝트라 배포하지 않아요. 프로젝트를 다시 열어 주세요.",
   PROJECT_REQUIRED: "프로젝트가 정해지지 않은 카드예요. 프로젝트 화면에서 배포 카드를 새로 받아 주세요.",
   CARD_EXPIRED: "배포 카드의 기한(20분)이 지났거나 더 새 판이 있어요. 배포 카드를 새로 받아 주세요.",
@@ -234,4 +241,142 @@ export function failureHelp(reason: string, kind?: string): { cause: string; nex
   if (kind === "repository-access") return { cause: "Jenkins 가 저장소를 못 읽어요", next: "Jenkins 의 SSH 공개 키를 GitHub/GitLab 저장소의 배포 키로 등록하거나 job 의 자격을 확인해 주세요. 고친 뒤 새 배포 카드를 받아 주세요." };
   if (kind === "build-script") return { cause: "Jenkins 빌드 스크립트가 실패했어요", next: "Jenkins 빌드 기록에서 실패한 단계를 확인하고 스크립트를 고친 뒤 새 배포 카드를 받아 주세요." };
   return null;
+}
+
+// ── 배포 순서(#475) ── 대상 목록의 단계 줄, 고르는 칸(저장소 · 먼저 배포할 대상), 카드 받기의 단계 표지와 막혔을 때 다음 길.
+// 판정은 서버(src/deploy/card.ts orderSteps) 하나가 한다. 여기서는 받은 결과(OrderView)를 글과 길로 바꾼다.
+// 이 파일에 두는 까닭: 배포 화면을 그리는 기존 시험 하네스들이 이 모듈을 진짜로 넣어 준다(새 모듈은 이름 대역이 되어 깨진다).
+
+type OrderTarget = { id: string; name: string; after?: string; repoRoot?: string; archived?: true; deleting?: true };
+type Repo = { rootCommit: string; name: string };
+
+/** 줄 길이 상한(서버 ORDER_CHAIN_MAX 와 같은 값) - 고리나 너무 긴 줄에서 멈춘다. */
+const CHAIN_MAX = 20;
+/** 지운 대상 · 다른 곳 대상처럼 이름을 모르는 칸. */
+export const GONE_TARGET = "지운 대상";
+
+/** 맨 앞 대상부터 이 대상까지의 이름(먼저 칸이 없으면 null). 목록에서 못 찾은 대상은 「지운 대상」, 고리면 거기서 멈춘다. */
+export function orderChainNames(targets: readonly OrderTarget[], t: OrderTarget): string[] | null {
+  if (t.after === undefined) return null;
+  const names = [t.name];
+  const seen = new Set([t.id]);
+  for (let id: string | undefined = t.after; id !== undefined && names.length <= CHAIN_MAX;) {
+    const a = targets.find((x) => x.id === id);
+    if (a === undefined || seen.has(id)) { names.unshift(a?.name ?? GONE_TARGET); break; }
+    names.unshift(a.name);
+    seen.add(id);
+    id = a.after;
+  }
+  return names;
+}
+/** 대상 목록 한 줄 - "dev → qa → 운영". */
+export const orderChainText = (names: readonly string[]): string => names.join(" → ");
+
+/** 이 대상의 먼저 배포할 대상으로 고를 수 있는 것 - 같은 목록의 켜진 다른 대상 가운데, 줄을 따라가면 이 대상으로 돌아오지 않는 것(고리 방지). */
+export function afterChoices<T extends OrderTarget>(targets: readonly T[], self: OrderTarget | null): T[] {
+  return targets.filter((x) => {
+    if (x.archived || x.deleting || x.id === self?.id) return false;
+    if (self === null) return true;
+    let id: string | undefined = x.after;
+    for (let n = 0; id !== undefined && n <= CHAIN_MAX; n++) {
+      if (id === self.id) return false;
+      id = targets.find((y) => y.id === id)?.after;
+    }
+    return true;
+  });
+}
+/** 저장소 칸은 저장소가 둘 이상이거나 이미 값이 있을 때만(값이 있으면 비울 수 있어야 한다 - 풀 수 없는 막힘 금지). */
+export const showRepoField = (repos: readonly Repo[], current: string | undefined): boolean => repos.length > 1 || current !== undefined;
+/** 먼저 배포할 대상 칸은 고를 대상이 있거나 이미 값이 있을 때만(앞 대상이 꺼져도 비울 수 있게). */
+export const showAfterField = (choices: readonly unknown[], current: string | undefined): boolean => choices.length > 0 || current !== undefined;
+/** 카드 받기의 저장소 고르기 - 대상에 저장소를 정했으면 그 저장소만(R6). */
+export function repoChoicesFor(repos: readonly Repo[], t: { repoRoot?: string } | undefined): Repo[] {
+  return t?.repoRoot === undefined ? [...repos] : repos.filter((r) => r.rootCommit === t.repoRoot);
+}
+/** 저장소 이름(목록에 없으면 root 앞 7자를 보이지 않고 「이 프로젝트에 없는 저장소」). */
+export const repoLabel = (repos: readonly Repo[], root: string): string => repos.find((r) => r.rootCommit === root)?.name ?? "이 프로젝트에 없는 저장소";
+
+/** 단계 표지 - 색만으로 가르지 않게 기호와 글자를 같이. */
+export const ORDER_STEP: Readonly<Record<OrderStep["state"], { sym: string; word: string; tone: "ok" | "warn" | "bad" | "muted" }>> = {
+  succeeded: { sym: "✓", word: "성공", tone: "ok" },
+  none: { sym: "–", word: "기대는 앞 이슈가 없어요", tone: "muted" },
+  missing: { sym: "○", word: "아직", tone: "warn" },
+  unavailable: { sym: "✕", word: "쓸 수 없음", tone: "bad" },
+  unknown: { sym: "?", word: "확인 못 함", tone: "warn" },
+};
+export const orderStepName = (s: OrderStep): string => s.name ?? GONE_TARGET;
+
+type IssueGateInput = {
+  head: { data?: { commit: string; order?: OrderView }; reading?: boolean; error?: Error | null; readOrder?: number };
+  expectedCommit?: string;
+  commitChanged?: boolean;
+  hasAfter: boolean;
+  failure?: { order: OrderView; readOrder: number };
+};
+type IssueGate = { order?: OrderView } & (
+  | { kind: "reading"; inFlight: boolean }
+  | { kind: "error"; message: string }
+  | { kind: "moved"; from: string; to: string }
+  | { kind: "hold"; order: OrderView }
+  | { kind: "ready"; commit: string }
+);
+
+/** 카드 발급과 대상 재확인에서 같은 head와 발급 HOLD를 확인한다. */
+export function issueGate({ head, expectedCommit, commitChanged, hasAfter, failure }: IssueGateInput): IssueGate {
+  const commit = head.data?.commit;
+  const headOrder = head.data?.order ?? undefined;
+  const newer = failure !== undefined && head.readOrder !== undefined && head.readOrder > failure.readOrder;
+  const pendingOrder = failure !== undefined && (!newer || !headOrder?.hold) ? failure.order : headOrder;
+
+  if (head.reading || head.error || !commit) {
+    if (!head.reading && head.error) return { kind: "error", message: head.error.message };
+    return { kind: "reading", inFlight: head.reading === true, order: pendingOrder };
+  }
+  if (commitChanged || (expectedCommit !== undefined && commit !== expectedCommit)) {
+    return { kind: "moved", from: expectedCommit ?? commit, to: commit };
+  }
+  if (headOrder?.hold) return { kind: "hold", order: pendingOrder ?? headOrder };
+  if (failure && (!newer || (hasAfter && headOrder === undefined))) return { kind: "hold", order: failure.order };
+  if (hasAfter && headOrder === undefined) return { kind: "error", message: "배포 순서를 확인하지 못했어요." };
+  return { kind: "ready", commit, order: headOrder };
+}
+
+/** 막혔을 때 다음에 누를 것. */
+export type OrderNext =
+  | { kind: "deploy-first"; targetId: string; label: string }
+  | { kind: "settings"; targetId: string; label: string }
+  | { kind: "work"; workId: string; label: string }
+  | { kind: "retry"; label: string };
+/**
+ * 서버가 준 막힘(order)을 이유 한 줄과 다음 길로 - 상태 → 이유 → 다음 행동.
+ * AFTER_NOT_DEPLOYED 는 뜻이 둘이다: 줄 칸이 "아직"(missing)이면 그 대상에 먼저 배포, "확인 못 함"(unknown - 앞 이슈에 위임 커밋 기록이 없음)이면 순서를 잠깐 비우는 설정으로.
+ * ownerOf: 먼저 칸을 고칠 대상(막힌 대상을 after 로 둔 대상) - 설정 길은 그 대상으로 간다.
+ */
+export function orderNext(order: OrderView, targets: readonly OrderTarget[], self: OrderTarget): { text: string; next: OrderNext | null } | null {
+  if (order.hold === null) return null;
+  const text = deployErrorText(order.reason ?? order.hold);
+  const index = order.chain.findIndex((s) => s.targetId === order.holdTargetId);
+  const step = order.chain[index];
+  const nextStep = index < 0 ? undefined : order.chain[index + 1];
+  const owner = nextStep === undefined ? self
+    : targets.find((x) => x.id === nextStep.targetId) ?? { id: nextStep.targetId, name: nextStep.name ?? self.name };
+  switch (order.hold) {
+    case "AFTER_NOT_DEPLOYED":
+      if (step?.state === "missing" && step.name !== null) return { text, next: { kind: "deploy-first", targetId: step.targetId, label: `${step.name}에 먼저 배포` } };
+      return { text, next: { kind: "settings", targetId: owner.id, label: `${owner.name} 순서 설정 열기` } };
+    case "AFTER_TARGET_UNAVAILABLE":
+      if (step?.connectionUnverified) return { text, next: { kind: "settings", targetId: step.targetId, label: `${orderStepName(step)} 연결 확인 열기` } };
+      return { text, next: { kind: "settings", targetId: owner.id, label: `${owner.name} 순서 설정 열기` } };
+    case "ORDER_WAITING":
+      return { text, next: order.holdWorkId ? { kind: "work", workId: order.holdWorkId, label: "기다리는 이슈 보기" } : null };
+    case "ORDER_UNKNOWN":
+      return { text, next: { kind: "retry", label: "다시 확인" } };
+    default:
+      return { text, next: null };
+  }
+}
+/** 카드 받기 오류의 detail 에 실린 순서(발급이 순서로 막혔을 때) - 모양이 아니면 null. */
+export function orderOfDetail(detail: unknown): OrderView | null {
+  const o = (detail as { order?: unknown } | null | undefined)?.order as OrderView | undefined;
+  return o && Array.isArray(o.chain) && (o.hold === null || typeof o.hold === "string") ? o : null;
 }

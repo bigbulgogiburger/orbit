@@ -4,12 +4,14 @@
 
 import { STATE } from "./labels.ts";
 
+type OrderDetail = { workId: string; waiting: { id: string; title: string }[] };
+
 export type MergeGate = {
   verdict: "PASS" | "HOLD";
   reasons: string[];
-  blockers: { code: string; message: string }[];
+  blockers: { code: string; message: string; detail?: OrderDetail }[];
   /** fix: 서버가 고른 푸는 길이 코드의 기본 길과 다를 때만(승인 쪽 STALE → 결정 카드, ORB-290). */
-  explain: { code: string; text: string; fix?: "card" | "none" }[];
+  explain: { code: string; text: string; fix?: "card" | "none"; detail?: OrderDetail }[];
   notes: string[];
   gateHash: string;
   projectId: string;
@@ -211,7 +213,12 @@ const REFUSAL_TEXT: Record<string, string> = {
 };
 
 /** 같은 서버 이유라도 지금 할 수 있는 행동에 맞춰 화면에서만 바꿔 보여요. */
-export function gateReasonText({ code, text, fix }: MergeGate["explain"][number], openCardReady = false): string {
+export function gateReasonText({ code, text, fix, detail }: MergeGate["explain"][number], openCardReady = false, showIssueLinks = false): string {
+  if (code === "ORDER_WAITING") {
+    const reason = showIssueLinks && detail?.waiting.length ? "먼저 끝나야 할 이슈가 있어요" : text;
+    return `${reason}. 이슈 화면에서 먼저 끝내 주세요.`;
+  }
+  if (code === "ORDER_UNKNOWN") return "이슈 순서를 확인하지 못했어요. 판정을 다시 읽어 주세요.";
   if (openCardReady && code === "STALE" && fix === "card" && text === "이 변경 카드의 승인이 그 뒤 새 카드 버전이나 정책 변경으로 효력을 잃었어요 - 결정 카드에서 새 카드를 받아 다시 정해 주세요") {
     return "앞선 승인은 효력을 잃었어요. 새 카드가 열려 있으니 아래에서 다시 정해 주세요.";
   }
