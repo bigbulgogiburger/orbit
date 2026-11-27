@@ -75,5 +75,7 @@ export function ensureOrg(app: App): void {
        work_id TEXT NOT NULL REFERENCES work_items(id), depends_on TEXT NOT NULL REFERENCES work_items(id),
        created_at TEXT NOT NULL, PRIMARY KEY (work_id, depends_on), CHECK (work_id <> depends_on));
      CREATE INDEX work_deps_on ON work_deps(depends_on);`,
+    // 5단계(#476): 저장소별 담당 에이전트(선택). NULL 이면 없음 - 옛 저장소는 지금과 똑같이 리드 규칙으로 배정된다.
+    `ALTER TABLE project_repos ADD COLUMN agent_id TEXT;`,
   ]);
 }

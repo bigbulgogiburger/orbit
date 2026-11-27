@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { Worker } from "node:worker_threads";
 import type { App } from "../core/app.ts";
-import { one, run, tx } from "../core/db.ts";
+import { all, one, run, tx } from "../core/db.ts";
 import { OrbitError, text } from "../core/errors.ts";
 import { exportNewWork } from "../core/hooks.ts";
 import { canWork, leadOf, listAgents } from "../org/agents.ts";
-import { createWork, getWork, transitionWork } from "../org/work.ts";
+import { createWork, getWork, transitionWork, updateWork } from "../org/work.ts";
 import { sourceLabel } from "./commands.ts";
 import type { Connection, Incident, Source } from "./types.ts";
 import { safeLog } from "./transport.ts";
@@ -236,7 +236,17 @@ export async function errorsInMessages(events: { id: string; text: string; at: s
   }
   return out;
 }
-export function routeAgent(app: App, projectId: string, sourceAgentId?: string): { id: string | null; reason: string } {
+/**
+ * 사고 이슈 담당 고르기(#344 · #476, 순서는 2026-11-27 사용자 결정). ① repoRoot 가 그 프로젝트 저장소이고 그 저장소 담당
+ * (project_repos.agent_id)이 같은 프로젝트에서 일할 수 있으면 그 담당(코드를 고칠 사람) → ② 소스에 직접 정한 담당이 일할 수 있으면
+ * 그 담당 → ③ 리드 규칙(지금 그대로). repoRoot 가 없거나 저장소 담당이 없거나 일할 수 없으면 결과와 이유 글이 #476 전과 글자까지 같다.
+ */
+export function routeAgent(app: App, projectId: string, sourceAgentId?: string, repoRoot?: string): { id: string | null; reason: string } {
+  if (repoRoot !== undefined) {
+    const repo = one<{ agent_id: string | null; name: string }>(app.db, "SELECT agent_id, name FROM project_repos WHERE project_id = ? AND root_commit = ?", projectId, repoRoot);
+    const owner = repo?.agent_id ? listAgents(app, { projectId }).find(a => a.id === repo.agent_id && canWork(a)) : undefined; // GUARD:orb476-repo-agent
+    if (repo && owner) return { id: owner.id, reason: `저장소 ${repo.name} 담당 ${owner.name}에게 배정했어요` };
+  }
   const assigned = listAgents(app, { projectId }).find(a => a.id === sourceAgentId && canWork(a));
   if (assigned) return { id: assigned.id, reason: `소스 담당 ${assigned.name}에게 배정했어요` };
   const lead = leadOf(app, projectId);
@@ -246,6 +256,43 @@ export function routeAgent(app: App, projectId: string, sourceAgentId?: string):
   const chosen = candidates[0];
   return { id: chosen?.id ?? null, reason: chosen ? `리드 ${lead.name}: 활성 직속 ops 우선, 다음 builder, id 순으로 ${chosen.name} 선택(규칙 기반)` : `리드 ${lead.name}: 활성 직속 ops·builder 가 없어 담당 선택을 기다려요` };
 }
+/**
+ * 소스의 서비스 저장소(#476). attach = 새 사고 이슈에 붙일 저장소(소스에 정했고 아직 그 프로젝트 저장소일 때만),
+ * route = 담당 고르기에 쓸 저장소(attach, 아니면 소스에 정하지 않았고 프로젝트 저장소가 하나뿐일 때 그 저장소 - M1 이 그 저장소로 본다),
+ * detached = 소스에 정한 저장소가 그 사이 프로젝트에서 떨어졌다.
+ */
+export function sourceRepo(app: App, s: Pick<Source, "projectId" | "repoRoot">): { attach: string | undefined; route: string | undefined; detached: boolean } {
+  const roots = all<{ root_commit: string }>(app.db, "SELECT root_commit FROM project_repos WHERE project_id = ?", s.projectId).map(r => r.root_commit);
+  if (s.repoRoot !== undefined) {
+    const inProject = roots.includes(s.repoRoot);
+    return { attach: inProject ? s.repoRoot : undefined, route: inProject ? s.repoRoot : undefined, detached: !inProject };
+  }
+  return { attach: undefined, route: roots.length === 1 ? roots[0] : undefined, detached: false };
+}
+/** 소스 하나의 담당 - 새 사고 이슈 · 소스 목록의 배정 표시 · 진단 담당 대체가 모두 이것을 부른다(R23, 셋이 같은 답). */
+export function routeForSource(app: App, s: Pick<Source, "projectId" | "agentId" | "repoRoot">, repo = sourceRepo(app, s)): { id: string | null; reason: string } {
+  return routeAgent(app, s.projectId, s.agentId, repo.route);
+}
+/**
+ * 다시 난 사고의 열린 이슈에 소스의 서비스 저장소를 붙인다(R24). 저장소 칸이 이미 있으면 그대로, 담당은 비어 있을 때만 routeAgent 순서로 정한다.
+ * 저장소 칸 규칙은 M1 의 updateWork 그대로 - 거절되면(판이 바뀜 · 저장소가 아님 등) 붙이지 않고 넘어간다(사고 기록은 이어진다).
+ * updateWork 는 거절을 쓰기 전에 던지므로 겹친 tx 안에서 잡아도 반쯤 쓴 것이 남지 않는다.
+ */
+function attachOnRepeat(app: App, s: Source, inc: Incident, workId: string): void {
+  const repo = sourceRepo(app, s);
+  if (repo.attach === undefined) return;
+  const cur = getWork(app, workId);
+  if (cur.repoRoot !== null) return;
+  const route = cur.assigneeAgentId === null ? routeAgent(app, s.projectId, s.agentId, repo.attach) : null;
+  try {
+    updateWork(app, workId, cur.version, { repoRoot: repo.attach, ...(route?.id ? { assigneeAgentId: route.id } : {}) }, "observe"); // GUARD:orb476-repeat-repo
+  } catch {
+    return;
+  }
+  if (route?.id) inc.routeReason = route.reason;
+}
+/** 소스의 저장소가 떨어져 저장소 없이 만든 사고 이슈의 이유 줄. */
+export const DETACHED_REPO_REASON = "소스의 서비스 저장소가 이 프로젝트에서 빠져 저장소 없이 만들었어요";
 const UNSAFE_WORK_TEXT = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u115f\u1160\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u206f\u3164\ufeff\uffa0]/g;
 function visibleWorkText(value: string, max = Infinity): string {
   const rendered = value.replace(/\r\n/g, "\n").replace(UNSAFE_WORK_TEXT, char => `<U+${char.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")}>`);
@@ -364,15 +411,20 @@ export function collect(app: App, s: Source, e: ErrorPiece, at: string, values: 
       inc.sourceIds = [...new Set([...inc.sourceIds, s.id])].slice(0, 100);
       const w = getWork(app, inc.workItemId);
       reopened = w.status === "done" || w.status === "cancelled";
+      // 다시 난 사고(R24): 이슈가 아직 열려 있을 때만(다시 열기 전의 상태로 본다 - 끝난 이슈는 그대로) 빈 저장소 칸을 채운다.
+      if (!reopened) attachOnRepeat(app, s, inc, w.id);
       if (w.status === "done") transitionWork(app, w.id, "todo", "observe");
       if (w.status === "cancelled") { transitionWork(app, w.id, "backlog", "observe"); transitionWork(app, w.id, "todo", "observe"); }
       const labels = [...new Set([...w.labels, label])].slice(0, 20);
       // Keep the initial bounded snippet; repeated incidents update counters, not retained raw logs.
       run(app.db, "UPDATE work_items SET body = ?, labels = ?, updated_at = ?, version = version + 1 WHERE id = ?", incidentBody(inc, labels), JSON.stringify(labels), at, w.id);
     } else {
-      const route = routeAgent(app, s.projectId, s.agentId);
-      inc = { projectId: s.projectId, fingerprint: e.fingerprint, workItemId: "", sourceIds: [s.id], firstAt: at, lastAt: at, count: 1, snippet: visibleWorkText(e.displaySnippet ?? e.snippet, 8000), routeReason: route.reason };
-      const w = createWork(app, { projectId: s.projectId, kind: "incident", priority: "P2", title: incidentTitle(e.message, values, e.displayMessage), body: incidentBody(inc, [label]), assigneeAgentId: route.id, labels: [label], externalRef: `observe:${e.fingerprint}` }, "observe"); // GUARD:orb151-title
+      // 서비스(저장소)를 고른 소스면 그 저장소를 붙이고 그 담당에게(#476). 그 저장소가 프로젝트에서 떨어졌으면 저장소 없이 만든다 - 사고 이슈를 잃지 않는다.
+      const repo = sourceRepo(app, s);
+      const route = routeForSource(app, s, repo);
+      const routeReason = repo.detached ? `${route.reason} · ${DETACHED_REPO_REASON}` : route.reason;
+      inc = { projectId: s.projectId, fingerprint: e.fingerprint, workItemId: "", sourceIds: [s.id], firstAt: at, lastAt: at, count: 1, snippet: visibleWorkText(e.displaySnippet ?? e.snippet, 8000), routeReason };
+      const w = createWork(app, { projectId: s.projectId, kind: "incident", priority: "P2", title: incidentTitle(e.message, values, e.displayMessage), body: incidentBody(inc, [label]), assigneeAgentId: route.id, labels: [label], externalRef: `observe:${e.fingerprint}`, ...(repo.attach === undefined ? {} : { repoRoot: repo.attach }) }, "observe"); // GUARD:orb151-title
       inc.workItemId = w.id;
       exportNewWork(app, w.id, "observe"); // ORB-236 스위치를 켠 트래커에도 - 같은 사건이 다시 나면(위 분기) 새로 보내지 않는다
     }

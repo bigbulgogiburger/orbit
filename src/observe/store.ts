@@ -138,8 +138,9 @@ export async function publicSource<T extends Source>(app: App, s: T): Promise<T>
 export async function addSource(app: App, input: Record<string, unknown>, personId: string): Promise<Source> {
   owner(app, personId); // credentials and arbitrary egress are host-wide configuration
   ensureObserve(app);
-  only(input, ["projectId", "name", "agentId", "autoDiagnose", "connection", "errorPattern", "metrics", "setupPending"]);
+  only(input, ["projectId", "name", "agentId", "autoDiagnose", "connection", "errorPattern", "metrics", "setupPending", "repoRoot"]);
   const projectId = getProject(app, word(input.projectId)).id;
+  const repoRoot = serviceRootOf(app, projectId, input.repoRoot);
   const agent = getAgent(app, word(input.agentId));
   if (agent.projectId !== projectId || agent.status !== "active") return bad();
   const connection = parseConnection(input.connection);
@@ -162,6 +163,7 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   assertSshUser(sshUser(connection), password);
   const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, ...(metrics ? { metrics } : {}), errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
   if (input.setupPending === true) s.setupPending = true;
+  if (repoRoot !== null) s.repoRoot = repoRoot;
   owner(app, personId);
   tx(app.db, () => {
     run(app.db, "INSERT INTO observe_sources (id, project_id, data, password_ref) VALUES (?, ?, ?, ?)", id, projectId, JSON.stringify(s), password === null ? 0 : null);
@@ -304,6 +306,37 @@ export async function removeSource(app: App, id: string, personId: string): Prom
     run(app.db, "DELETE FROM observe_actions WHERE source_id = ?", id);
     audit(app, `person:${personId}`, "observe.remove", id, {});
     app.bus.emit("observe", { id, projectId: row.project_id });
+  });
+}
+
+/**
+ * 서비스(저장소) 칸(#476) - 비우기(없음 · null · 빈 글)는 null, 그 밖은 그 프로젝트에 붙은 저장소 루트 commit 만.
+ * 거절 글에는 넣은 값을 싣지 않는다(칸 이름만).
+ */
+function serviceRootOf(app: App, projectId: string, v: unknown): string | null {
+  if (v === undefined || v === null || v === "") return null;
+  if (typeof v !== "string" || one(app.db, "SELECT 1 FROM project_repos WHERE project_id = ? AND root_commit = ?", projectId, v) === undefined) {
+    throw new OrbitError("BAD_INPUT", "서비스(저장소): 이 프로젝트에 붙은 저장소가 아니에요. 목록에서 골라 주세요");
+  }
+  return v;
+}
+/**
+ * 이미 있는 소스의 서비스(저장소)를 바꾸거나 비운다(#476 R21). 소스 종류와 설정 상태(setupPending 포함)에 상관없이 받는다.
+ * 읽는 중에는 거절한다 - 읽기 길이 앞서 잡은 소스 사본을 저장하면 바꾼 값이 조용히 되돌아가기 때문이다(연결 설정 바꾸기와 같은 규칙).
+ */
+export function setSourceService(app: App, id: string, input: Record<string, unknown>, personId: string): Source {
+  owner(app, personId);
+  only(input, ["repoRoot"]);
+  if (!Object.hasOwn(input, "repoRoot")) throw new OrbitError("BAD_INPUT", "서비스(저장소)를 고르거나 비워 주세요");
+  return tx(app.db, () => {
+    const s = getSource(app, id);
+    const repoRoot = serviceRootOf(app, s.projectId, input.repoRoot);
+    if (sourceReading(app, id)) throw new OrbitError("CONFLICT", "읽는 중에는 서비스를 바꿀 수 없어요. 읽기가 끝난 뒤 다시 저장해 주세요");
+    if (repoRoot === null) delete s.repoRoot;
+    else s.repoRoot = repoRoot;
+    saveSource(app, s);
+    audit(app, `person:${personId}`, "observe.service", id, { fields: ["repoRoot"] });
+    return s;
   });
 }
 

@@ -1,6 +1,9 @@
 import type { App } from "../core/app.ts";
 import { newId } from "../core/app.ts";
 import { one, run, tx } from "../core/db.ts";
+import { carried, carriedSync, exceedsCommitLimit, orderWaits, repoIssues, waitText, type CarriedOptions } from "../org/order.ts";
+import { getWork, type WorkItem } from "../org/work.ts";
+import { orbitAuthMasker } from "../core/auth-secrets.ts";
 import { OrbitError, text } from "../core/errors.ts";
 import { admit } from "../core/hooks.ts";
 import { approvalViewHash, issueApproval, registerApprovalKind, type Approval } from "../approvals/approvals.ts";
@@ -12,8 +15,8 @@ import { deployKeySettings } from "./failure.ts";
 import { outputMasker } from "../runner/secrets.ts";
 import { credentials, retainedRuleTokenMatcher } from "./credentials.ts";
 import { looksLikeJenkinsToken, someParameterValue } from "./parameter-secrets.ts";
-import { assertTransportIdentity, ensureDeploy, fail, getTarget, hash, pinnedTransportIdentity, targetHash, only } from "./store.ts";
-import { DEPLOY_GAPS, TRANSPORT_LABEL, type DeployIntent, type Target } from "./types.ts";
+import { assertTransportIdentity, ensureDeploy, fail, getTarget, hash, jobIdentity, pinnedTransportIdentity, targetHash, transportIdentity, only, ORDER_CHAIN_MAX } from "./store.ts";
+import { DEPLOY_GAPS, TRANSPORT_LABEL, type DeployIntent, type Deployment, type OrderStep, type OrderView, type Target } from "./types.ts";
 const refPart = (v: unknown): string => {
   if (typeof v !== "string" || !/^[A-Za-z0-9][A-Za-z0-9_./-]{0,99}$/.test(v) || v.includes("..") || v.includes("//") || v.endsWith("/") || v.endsWith(".lock")) throw new OrbitError("BAD_INPUT", "배포 branch/remote 형식 오류");
   return v;
@@ -80,6 +83,154 @@ export function intentOf(app: App, a: Approval): DeployIntent {
   if (!r || hash(JSON.parse(r.data)) !== hash(a.payload)) fail("INTENT_CHANGED");
   return JSON.parse(r.data) as DeployIntent;
 }
+// ── 배포 순서(#475) ── 판정은 orderSteps 하나. 동기 구동(cardStale - 적용 · 실행 직전)과 비동기 구동(발급 · head 읽기)이 같은 git 인자를 쓴다.
+type OrderIn = Pick<DeployIntent, "projectId" | "root" | "commit">;
+type DeploymentIdentity = Required<Pick<Deployment, "jobIdentity" | "transportIdentity">>;
+type OrderTarget = Pick<Target, "after" | "archived" | "deleting" | "enabled" | "name" | "projectId" | "repoRoot">;
+type OrderWork = Pick<WorkItem, "dependsOn" | "repoRoot" | "title">;
+type OrderRead = <T>(fromDb: () => T) => T;
+type CarriedAsk = { top: string; items: readonly { commits: string[] }[]; head: string; since: string | null; options?: CarriedOptions };
+type OrderGen<T> = Generator<CarriedAsk, T, { commits: string[] }[] | null>;
+function orderIdentity(app: App, target: Target): DeploymentIdentity | null {
+  try { return { jobIdentity: jobIdentity(target), transportIdentity: transportIdentity(app, target) }; }
+  catch { return null; }
+}
+/** 같은 연결의 마지막 성공 행. commit을 고정하면 같은 저장소의 승격 근거를 찾는다. */
+function lastSucceeded(app: App, targetId: string, root: string, identity: DeploymentIdentity | null, commit: string | null = null) {
+  if (identity === null) return null;
+  return one<{ id: string; commit: string }>(app.db, `
+    SELECT d.id, json_extract(i.data,'$.commit') AS "commit"
+    FROM deployments d JOIN deploy_intents i ON i.id=d.id
+    WHERE d.target_id=? AND json_extract(d.data,'$.status')='succeeded' AND json_extract(i.data,'$.root')=?
+      AND json_extract(d.data,'$.jobIdentity')=? AND json_extract(d.data,'$.transportIdentity')=?
+      AND (? IS NULL OR json_extract(i.data,'$.commit')=?)
+    ORDER BY d.rowid DESC LIMIT 1`, targetId, root, identity.jobIdentity, identity.transportIdentity, commit, commit) ?? null;
+}
+function* carriedOf<T extends { commits: string[] }>(top: string, items: readonly T[], head: string, since: string | null, options?: CarriedOptions): OrderGen<T[] | null> {
+  let got = yield { top, items, head, since, options };
+  // since commit 을 못 읽으면(그 사이 지워짐 등) since 없이 한 번 더 본다 - 더 많이 싣는 쪽(더 엄격)이라 통과로 새지 않는다.
+  if (got === null && since !== null) got = yield { top, items, head, since: null, options };
+  return got as T[] | null;
+}
+const readTarget = (app: App, id: string): Target | undefined => {
+  const r = one<{ data: string }>(app.db, "SELECT data FROM deploy_targets WHERE id=?", id);
+  return r ? JSON.parse(r.data) as Target : undefined;
+};
+const UNKNOWN_TEXT = "먼저 끝나야 할 이슈나 먼저 배포할 대상을 확인하지 못했어요. 잠시 뒤 다시 해 주세요";
+function* orderSteps(app: App, t: Target, i: OrderIn, read: OrderRead = (fromDb) => fromDb()): OrderGen<OrderView> {
+  const repos = read(() => getProject(app, t.projectId).repos.map(({ rootCommit, path }) => ({ rootCommit, path })));
+  const pathOf = (root: string | undefined) => repos.find(r => r.rootCommit === root)?.path;
+  const path = pathOf(i.root);
+  let hold: { code: string; text: string; targetId?: string; workId?: string } | null = null;
+  const holdOn = (code: string, text: string, targetId?: string, workId?: string) => { hold ??= { code, text, ...(targetId ? { targetId } : {}), ...(workId ? { workId } : {}) }; };
+  let sinceRead: string | null | undefined;
+  const since = () => sinceRead === undefined
+    ? (sinceRead = read(() => lastSucceeded(app, t.id, i.root, orderIdentity(app, t)))?.commit ?? null)
+    : sinceRead;
+  // 1. 대상에 정한 저장소(R4)
+  if (t.repoRoot !== undefined && i.root !== t.repoRoot) holdOn("TARGET_REPO_MISMATCH", "이 배포 대상은 정해 둔 저장소의 커밋만 받아요. 저장소를 대상에 정한 것으로 골라 주세요");
+  // 2. 이 commit 이 싣는 이슈 가운데 앞 이슈가 끝나지 않은 것(R3). 기다리는 이슈가 없으면 git 을 부르지 않는다.
+  const waits = read(() => orderWaits(app, t.projectId, i.root));
+  if (waits.length > 0) {
+    const got = path === undefined ? null : yield* carriedOf(path, waits, i.commit, since());
+    if (got === null) holdOn("ORDER_UNKNOWN", UNKNOWN_TEXT);
+    else if (got.length > 0) holdOn("ORDER_WAITING", `${waitText(got[0]!.waiting)}. 이 커밋에 실린 이슈(${got[0]!.title.slice(0, 120)})가 기다리고 있어요. 앞 이슈를 끝내거나 그 이슈의 「먼저」에서 빼 주세요`, undefined, got[0]!.workId);
+  }
+  // 3. 먼저 배포할 대상 줄 전체(R17) - 맨 앞 대상부터.
+  const links: { id: string; target?: OrderTarget; name: string | null }[] = [];
+  const seen = new Set([t.id]);
+  for (let id = t.after; id !== undefined;) {
+    const targetId = id;
+    const a = read(() => {
+      const target = readTarget(app, targetId);
+      if (!target) return undefined;
+      const { projectId, name, after, archived, deleting, enabled, repoRoot } = target;
+      return { projectId, name, after, archived, deleting, enabled, repoRoot };
+    });
+    const mine = a !== undefined && a.projectId === t.projectId;
+    const usable = mine && !a.archived && !a.deleting && !seen.has(id) && links.length < ORDER_CHAIN_MAX;
+    links.push({ id, ...(usable ? { target: a } : {}), name: mine ? a.name : null });
+    if (!usable) break;
+    seen.add(id); id = a.after;
+  }
+  links.reverse();
+  const works = new Map<string, OrderWork | null>();
+  const work = (id: string) => {
+    if (!works.has(id)) works.set(id, read(() => {
+      try { const { dependsOn, repoRoot, title } = getWork(app, id); return { dependsOn, repoRoot, title }; }
+      catch { return null; }
+    }));
+    return works.get(id)!;
+  };
+  const chain: OrderStep[] = [];
+  for (const link of links) {
+    const step = (state: OrderStep["state"], code?: string, text?: string, detail?: Pick<OrderStep, "connectionUnverified">) => {
+      chain.push({ targetId: link.id, name: link.name, state, ...detail });
+      if (code) holdOn(code, text!, link.id);
+    };
+    const a = link.target, label = link.name ?? "지운 대상";
+    if (a === undefined) { step("unavailable", "AFTER_TARGET_UNAVAILABLE", `먼저 배포할 대상(${label})을 쓸 수 없어요. 지웠거나 껐거나 줄이 고리예요. 대상 설정에서 먼저 배포할 대상을 다시 골라 주세요`); continue; }
+    const connection = () => read(() => {
+      const target = readTarget(app, link.id);
+      return target ? orderIdentity(app, target) : null;
+    });
+    const connectionUnverified = () => step("unavailable", "AFTER_TARGET_UNAVAILABLE",
+      `먼저 배포할 대상(${label})의 연결을 확인할 수 없어요. 그 대상의 연결 확인을 먼저 해 주세요`, { connectionUnverified: true });
+    const missing = `먼저 배포할 대상(${a.name})에 이 커밋이 아직 성공하지 않았어요. 그 대상에 먼저 배포해 주세요`;
+    // 같은 저장소(R8 · R10): 같은 저장소 · 같은 commit 이 앞 대상에 succeeded. DB 만 본다.
+    if (a.repoRoot === undefined || a.repoRoot === i.root) {
+      const identity = connection();
+      if (identity === null) connectionUnverified();
+      else if (read(() => lastSucceeded(app, link.id, i.root, identity, i.commit)) !== null) step("succeeded");
+      else step("missing", "AFTER_NOT_DEPLOYED", missing);
+      continue;
+    }
+    // 다른 저장소(R9 · 보강 3): 이 commit 이 실은 이슈가 기대는 앞 저장소 이슈 D 가 앞 대상의 성공한 배포 commit 에 실려 있어야 한다.
+    const aRoot = a.repoRoot, aPath = pathOf(aRoot);
+    if (aPath === undefined) { step("unavailable", "AFTER_TARGET_UNAVAILABLE", `먼저 배포할 대상(${a.name})의 저장소가 이 프로젝트에 없어요. 대상 설정에서 저장소나 먼저 배포할 대상을 다시 골라 주세요`); continue; }
+    const aIssues = new Map(read(() => repoIssues(app, t.projectId, aRoot)).map(x => [x.workId, x] as const));
+    const fromA = (id: string) => aIssues.has(id) || work(id)?.repoRoot === aRoot;
+    const candidates = read(() => repoIssues(app, t.projectId, i.root)).filter(x => (work(x.workId)?.dependsOn ?? []).some(fromA));
+    if (candidates.length === 0) { step("none"); continue; }
+    const loaded = path === undefined ? null : yield* carriedOf(path, candidates, i.commit, since());
+    if (loaded === null) { step("unknown", "ORDER_UNKNOWN", UNKNOWN_TEXT); continue; }
+    const deps = [...new Set(loaded.flatMap(x => work(x.workId)?.dependsOn ?? []).filter(fromA))];
+    const unrecorded = deps.find(d => !aIssues.has(d));
+    if (unrecorded !== undefined) {
+      step("unknown", "AFTER_NOT_DEPLOYED", `앞 이슈(${orbitAuthMasker(app)(work(unrecorded)?.title ?? "").slice(0, 120)})는 위임 커밋 기록이 없어 먼저 배포할 대상(${a.name})에 배포됐는지 확인할 수 없어요. 대상 설정에서 먼저 배포할 대상을 잠깐 비우면 풀려요`);
+      continue;
+    }
+    const required = deps.map(d => aIssues.get(d)!);
+    if (required.length === 0) { step("none"); continue; }
+    if (required.some(exceedsCommitLimit)) { step("unknown", "ORDER_UNKNOWN", UNKNOWN_TEXT); continue; }
+    const identity = connection();
+    if (identity === null) { connectionUnverified(); continue; }
+    const latest = read(() => lastSucceeded(app, link.id, aRoot, identity));
+    const got = latest === null ? [] : yield* carriedOf(aPath, required, latest.commit, null, { proof: true });
+    if (got === null) { step("unknown", "ORDER_UNKNOWN", UNKNOWN_TEXT); continue; }
+    const missingIssue = required.find(issue => !got.includes(issue));
+    if (missingIssue === undefined) step("succeeded");
+    else step("missing", "AFTER_NOT_DEPLOYED", `앞 이슈(${missingIssue.title.slice(0, 120)})의 커밋이 먼저 배포할 대상(${a.name})에 아직 배포되지 않았어요. 그 대상에 먼저 배포해 주세요`);
+  }
+  const h = hold as { code: string; text: string; targetId?: string; workId?: string } | null;
+  return { chain, hold: h?.code ?? null, ...(h ? { reason: h.code + ": " + h.text } : {}), ...(h?.targetId ? { holdTargetId: h.targetId } : {}), ...(h?.workId ? { holdWorkId: h.workId } : {}) };
+}
+/** 순서 판정(동기) - 적용 · 실행 직전(cardStale). */
+export function orderViewSync(app: App, t: Target, root: string, commit: string): OrderView {
+  const g = orderSteps(app, t, { projectId: t.projectId, root, commit });
+  let n = g.next();
+  while (!n.done) n = g.next(carriedSync(n.value.top, n.value.items, n.value.head, n.value.since, n.value.options));
+  return n.value;
+}
+/** 순서 판정(비동기) - 발급(issueCard, 쓰기 전)과 head 읽기(쓰기 0건). */
+export async function orderView(app: App, t: Target, root: string, commit: string, read?: OrderRead): Promise<OrderView> {
+  const g = orderSteps(app, t, { projectId: t.projectId, root, commit }, read);
+  let n = g.next();
+  while (!n.done) n = g.next(await carried(n.value.top, n.value.items, n.value.head, n.value.since, n.value.options));
+  return n.value;
+}
+/** 막힌 코드만(없으면 null). */
+export const orderHold = async (app: App, t: Target, i: OrderIn): Promise<string | null> => (await orderView(app, t, i.root, i.commit)).hold;
 export function cardStale(app: App, a: Approval): string | null {
   try {
     const i = intentOf(app, a), t = getTarget(app, i.targetId);
@@ -89,7 +240,7 @@ export function cardStale(app: App, a: Approval): string | null {
     const latest = one<{ id: string }>(app.db, "SELECT id FROM approvals WHERE card_id=? ORDER BY version DESC LIMIT 1", a.cardId);
     if (latest?.id !== a.id || !a.expiresAt || a.expiresAt <= app.now().toISOString()) return "CARD_EXPIRED"; // GUARD:deploy-fresh
     finalGit(app, i);
-    return null;
+    return orderViewSync(app, t, i.root, i.commit).hold; // #475 순서 - 기존 낡음 코드가 먼저 나온다
   } catch (e) { return staleCode(e); }
 }
 /**
@@ -134,7 +285,17 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
   const base = { projectId: t.projectId, root: text(input.root, "저장소"), branch: refPart(input.branch), remote: refPart(input.remote ?? "origin") };
   const git = await gitSnapshot(app, base);
   if (git.commit !== expected) throw commitChanged(expected, git.commit);
-  const repo = getProject(app, t.projectId).repos.find(r => r.rootCommit === base.root)!;
+  // #475 순서 - 쓰기 전에 본다(막히면 쓰기 0건). detail 의 order 는 화면이 단계 줄과 「먼저 배포」 버튼을 그린다.
+  const orderFacts: (() => boolean)[] = [];
+  const order = await orderView(app, t, base.root, git.commit, (fromDb) => {
+    const value = fromDb();
+    const seen = JSON.stringify(value);
+    orderFacts.push(() => JSON.stringify(fromDb()) === seen);
+    return value;
+  });
+  if (order.hold !== null) throw new OrbitError("HOLD", order.reason!, { order });
+  const before = t.after === undefined ? undefined : readTarget(app, t.after);
+  const repo =getProject(app, t.projectId).repos.find(r => r.rootCommit === base.root)!;
   let recorded: string;
   try { recorded = await readDeployEvidence(storeFor(await commonDirAsync(repo.path)), { rootCommit: repo.rootCommit, localName: repo.name, hostUrl: null }, git.tree); }
   catch { recorded = "Orbit 기록을 읽지 못했어요(미확인 자료, 승인 효력 없음)."; }
@@ -159,6 +320,13 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
   // 위의 기록·자격 읽기를 기다리는 사이 branch 가 움직였을 수 있다 - 쓰기 직전에 한 번 더 보고, 여기부터 쓰기까지는 기다림이 없다.
   await assertExpectedCommit(app, t.projectId, input);
   return tx(app.db, () => {
+    // 같은 DB 근거만 쓰기 직전에 다시 읽는다. 트랜잭션 안에서는 순서 확인용 Git을 부르지 않는다.
+    let orderUnchanged = false;
+    try { orderUnchanged = orderFacts.every(same => same()); } catch { /* 읽지 못한 근거도 바뀐 것처럼 멈춘다. */ }
+    if (!orderUnchanged) {
+      const reason = "ORDER_UNKNOWN: 그 사이 배포 순서 상태가 바뀌었어요. 다시 받아 주세요";
+      throw new OrbitError("HOLD", reason, { order: { chain: [], hold: "ORDER_UNKNOWN", reason } satisfies OrderView });
+    }
     beforeWrite?.();
     if (targetHash(app, getTarget(app, t.id)) !== i.targetHash) fail("SETTINGS_CHANGED");
     assertTransportIdentity(app,t,identity);
@@ -166,6 +334,7 @@ export async function issueCard(app: App, t: Target, input: Record<string, unkno
     const body = [
       "프로젝트: " + getProject(app, i.projectId).name,
       "대상: " + t.name + " - " + t.endpoint + " · job " + t.job,
+      ...(before ? ["먼저 배포할 대상: " + before.name + (before.repoRoot === undefined || before.repoRoot === i.root ? " (같은 커밋이 그 대상에 성공해야 해요)" : " (앞 이슈의 커밋이 그 대상에 배포돼야 해요)")] : []),
       "연결 방식: " + (TRANSPORT_LABEL[t.transport.kind] ?? t.transport.kind),
       "고정 커밋: " + i.commit, "고정 tree: " + i.tree,
       ...(t.configUnread ? ["\n주의: 이 Jenkins 계정은 job 설정(config.xml)을 읽을 권한(ExtendedRead)이 없어, job 정의가 바뀌었는지 확인하지 않고 보내요. 파라미터 이름(ORBIT_DEPLOYMENT_ID·ORBIT_COMMIT)만 확인했어요."] : []), // GUARD:orb235-unread-card

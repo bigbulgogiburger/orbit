@@ -16,7 +16,9 @@ import { admit } from "../../core/hooks.ts";
 import { OrbitError, idOf, intIn, text } from "../../core/errors.ts";
 import { createAgent, getAgent, leadOf, listAgents, orgChart, releaseAgent, setAgentLook, setAgentStatus, updateAgent } from "../../org/agents.ts";
 import { createGoal, goalTree, setGoalStatus, goalSubtreeIds } from "../../org/goals.ts";
-import { type Person, addPerson, attachRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, setMember, setRepoBranch, syncProjects, updateProject } from "../../org/projects.ts";
+import { type Person, addPerson, attachRepo, canApprove, canManageProject, createProject, getPerson, getProject, listMembers, listPeople, myRolesOf, removeMember, repoAgentInput, setMember, setRepoAgent, setRepoBranch, syncProjects, updateProject } from "../../org/projects.ts";
+import { serviceMap } from "../../org/service-map.ts";
+import { targets } from "../../deploy/store.ts";
 import { pickupStatus } from "../../heartbeat/pickup-scope.ts";
 import { unattendedView } from "../../heartbeat/gates.ts";
 import { getSource, openIssuesBySource } from "../../observe/store.ts";
@@ -110,10 +112,36 @@ route("PATCH", "/api/projects/:id", ({ app, params, body, actor, person }) => {
   return updateProject(app, params.id as string, body, actor);
 });
 // 저장소 기본 브랜치(#470) - 프로젝트 설정 바꾸기와 같은 권한. null 이면 프로젝트 감시 브랜치를 따른다. 칸이 빠진 본문은 비우기로 읽지 않는다.
+// 저장소 담당 에이전트(#476)도 같은 길 · 같은 권한 - 본문에 agentId 칸이 있을 때만 바꾼다. 두 칸이 다 없으면 400(빈 본문을 비우기로 읽지 않는다).
 route("PATCH", "/api/projects/:id/repos/:root", ({ app, params, body, actor, person }) => {
   mustManage(app, person, params.id as string);
-  if (body.baseBranch !== null && typeof body.baseBranch !== "string") throw new OrbitError("BAD_INPUT", "기본 브랜치를 이름으로 적거나 비워 주세요");
-  return setRepoBranch(app, params.id as string, params.root as string, body.baseBranch as string | null, actor);
+  const projectId = params.id as string;
+  const root = params.root as string;
+  const hasBranch = Object.hasOwn(body, "baseBranch");
+  const hasAgent = Object.hasOwn(body, "agentId");
+  if (!hasAgent && body.baseBranch !== null && typeof body.baseBranch !== "string") throw new OrbitError("BAD_INPUT", "기본 브랜치를 이름으로 적거나 비워 주세요");
+  if (hasBranch && body.baseBranch !== null && typeof body.baseBranch !== "string") throw new OrbitError("BAD_INPUT", "기본 브랜치를 이름으로 적거나 비워 주세요");
+  // 담당 값을 먼저 검사한다 - 담당이 거절될 요청이 브랜치만 바꾸고 끝나지 않게.
+  if (hasAgent) repoAgentInput(app, projectId, body.agentId);
+  const out = hasBranch ? setRepoBranch(app, projectId, root, body.baseBranch as string | null, actor) : null;
+  return hasAgent ? setRepoAgent(app, projectId, root, body.agentId, actor) : out;
+});
+// 서비스 지도(#476) - 저장소마다 기본 branch 끝 commit 의 .orbit/service.json(git 객체). 프로젝트 읽기와 같은 범위(로그인).
+// deployTargetId: 같은 프로젝트의 꺼지지 않은 배포 대상 중 이름이 같은 하나(공백 · 대소문자 무시) - org 가 deploy 를 모르게 여기서 잇는다.
+// 배포 대상 목록을 읽을 수 없는 사람(전체 owner 도 구성원도 아님 - GET /api/deploy/targets 와 같은 기준)에게는 대상 id 를 싣지 않는다.
+route("GET", "/api/projects/:id/services", async ({ app, params, person }) => {
+  const p = getProject(app, params.id as string);
+  const rows = await serviceMap(app, p.id);
+  const key = (s: string) => s.trim().toLowerCase();
+  const canReadTargets = person.role === "owner" || listMembers(app, p.id).some((m) => m.personId === person.id);
+  const live = canReadTargets ? targets(app, p.id).filter((t) => t.archived !== true && t.deleting !== true) : [];
+  return {
+    services: rows.map((r) => {
+      const want = r.service?.deployTarget;
+      const hits = want === undefined ? [] : live.filter((t) => key(t.name) === key(want));
+      return hits.length === 1 ? { ...r, deployTargetId: hits[0]!.id } : r;
+    }),
+  };
 });
 route("POST", "/api/projects/:id/unattended", ({ app, params, body, actor, person }) => {
   mustManage(app, person, params.id as string);

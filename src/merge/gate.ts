@@ -7,6 +7,7 @@ import { judgeMergeGate } from "../contract/judge.ts";
 import type { Current, DecisionEvent, HoldReason, MergeGateInput } from "../contract/types.ts";
 import type { App } from "../core/app.ts";
 import { OrbitError } from "../core/errors.ts";
+import { carried, type OrderWait, orderWaits, waitText } from "../org/order.ts";
 import { getProject, repoBranch } from "../org/projects.ts";
 import { loadAgents } from "../runner/agents.ts";
 import { changeOf } from "../runner/change.ts";
@@ -25,9 +26,11 @@ import { loadHumanReviews, loadMergeObservations, loadResolutions, withResolutio
 /**
  * projectRepos: 이 프로젝트에 붙은 저장소의 루트 커밋 목록 - 서버가 DB 에서 읽어 넣는다(요청 본문에서 받지 않는다).
  * 주면 판정이 DB 를 읽지 않는다 - 웹이 판정을 일꾼 스레드에서 돌릴 때(src/web/offload.ts). 안 주면 여기서 읽는다.
+ * orderWaits: 같은 방법으로 일꾼에 주는 저장소별 기다림 목록. 쓰기 직전에는 항상 DB 에서 새로 읽는다.
  */
-export type GateRequest = { projectId: string; path: string; head?: string; base?: string; targetRef?: string; agent?: string; projectRepos?: readonly string[] };
-export type GateBlocker = { code: string; message: string };
+export type GateRequest = { projectId: string; path: string; head?: string; base?: string; targetRef?: string; agent?: string; projectRepos?: readonly string[]; orderWaits?: Readonly<Record<string, readonly OrderWait[]>> };
+type OrderDetail = { workId: string; waiting: { id: string; title: string }[] };
+export type GateBlocker = { code: string; message: string; detail?: OrderDetail };
 
 export type GateResult = {
   verdict: "PASS" | "HOLD";
@@ -37,7 +40,7 @@ export type GateResult = {
   blockers: GateBlocker[];
   /** 사람이 읽는 이유 목록(보류 이유 + 막힘). */
   /** fix: 이 줄을 푸는 길이 코드의 기본 길과 다를 때만(예: 승인 쪽 STALE 은 검사가 아니라 결정 카드 - ORB-290). 판정에는 쓰지 않는다. */
-  explain: { code: string; text: string; fix?: "card" | "none" }[];
+  explain: { code: string; text: string; fix?: "card" | "none"; detail?: OrderDetail }[];
   notes: string[];
   gateHash: string;
   projectId: string;
@@ -256,7 +259,7 @@ export const CHECK_FAILED_TEXT = "검사가 실패했어요 - 실패한 테스�
 
 function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocker[], facts: ExplainFacts | null = null, checkFailed = false): GateResult["explain"] {
   const rows: GateResult["explain"] = [
-    ...blockers.map((b) => ({ code: b.code, text: b.message })),
+    ...blockers.map((b) => ({ code: b.code, text: b.message, ...(b.detail === undefined ? {} : { detail: b.detail }) })),
     ...reasons.map((r) => {
       const text = r === "NO_EVIDENCE" && checkFailed ? CHECK_FAILED_TEXT : reasonText(r, facts);
       return { code: r, text, ...(r === "STALE" && facts?.approvalStaleOnly === true ? { fix: "card" as const } : text === TARGET_MOVED_TEXT ? { fix: "none" as const } : {}) };
@@ -269,6 +272,15 @@ function explainOf(reasons: readonly HoldReason[], blockers: readonly GateBlocke
 /** 판정 하나(보여 주기만 하는 읽기 길 - 화면 GET · `orbit merge gate`). 어떤 경우에도 던지지 않고(입력 모양·권한 오류 제외) HOLD 와 이유로 돌려준다. */
 export async function mergeGate(app: App, req: GateRequest): Promise<GateResult> {
   return (await judgeGate(app, req, true)).gate;
+}
+
+function readOrderWaits(app: App, projectId: string, root: string, snapshot: GateRequest["orderWaits"]): readonly OrderWait[] | null {
+  try {
+    if (snapshot === undefined) return orderWaits(app, projectId, root);
+    return Object.hasOwn(snapshot, root) ? snapshot[root] ?? null : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -420,7 +432,6 @@ export async function judgeGate(app: App, req: GateRequest, readOnly = false): P
     });
   }
   if (otherOpen.length > 0) blockers.push({ code: "OTHER_PROFILE_FINDING_OPEN", message: `다른 리뷰 프로필(${[...new Set(otherOpen.map((f) => f.profile))].join(", ")})의 최신 리뷰에 열린 필수 지적이 ${otherOpen.length}건 있어요 - '고쳤음' 또는 '수용'으로 처리하세요` }); // GUARD:orb149-other
-  const verdict: GateResult["verdict"] = judged.verdict === "PASS" && cardApproved && blockers.length === 0 ? "PASS" : "HOLD";
 
   // 화면용 요약(판정에는 쓰지 않는다)
   const chk = statusOf(mine(receipts.receipts), current);
@@ -477,6 +488,19 @@ export async function judgeGate(app: App, req: GateRequest, readOnly = false): P
     .sort((a, b) => (a.at < b.at ? 1 : -1))
     .slice(0, 5)
     .map((m) => ({ targetRef: m.targetRef, oldOid: m.oldOid, newOid: m.newOid, mergedTree: m.mergedTree, at: m.at }));
+  const checkedOut = shown !== null ? shown[0] : wt === null ? null : { path: wt, clean: (await isClean(wt)) };
+  const branches = shown !== null ? shown[1] : (await branchesOf(ctx.top));
+
+  const snapshot = readOnly ? req.orderWaits : undefined;
+  const readWaits = () => readOrderWaits(app, req.projectId, ctx.repo.rootCommit, snapshot);
+  const waits = readWaits();
+  let onHead = waits === null ? null : waits.length === 0 ? [] : await carried(ctx.top, waits, ctx.headCommit, targetTip);
+  // Git을 기다린 사이 이슈나 위임 기록이 바뀌면 옛 판정을 쓰지 않는다. 일꾼에는 DB가 없다.
+  if (snapshot === undefined && waits !== null && waits.length > 0 && onHead !== null && JSON.stringify(waits) !== JSON.stringify(readWaits())) onHead = null;
+  const firstWait = onHead?.[0];
+  if (onHead === null) blockers.push({ code: "ORDER_UNKNOWN", message: "먼저 끝나야 할 이슈가 있는지 확인하지 못했어요 - 다시 판정해 주세요" }); // GUARD:orb474-order
+  if (firstWait !== undefined) blockers.push({ code: "ORDER_WAITING", message: waitText(firstWait.waiting), detail: { workId: firstWait.workId, waiting: firstWait.waiting.map(({ id, title }) => ({ id, title })) } }); // GUARD:orb474-order
+  const verdict: GateResult["verdict"] = judged.verdict === "PASS" && cardApproved && blockers.length === 0 ? "PASS" : "HOLD";
 
   // 판정 해시 - 이 변경에 걸린 것만 담는다(다른 가지의 기록이 늘어도 바뀌지 않게). 결정은 patch-id 로 이어지는 것까지.
   const relevantCards = new Set(
@@ -522,8 +546,8 @@ export async function judgeGate(app: App, req: GateRequest, readOnly = false): P
     policy: pol.ok ? { source: pol.value.contract.source, fingerprint: policyFp } : null,
     requiredScopes,
     evidence,
-    checkedOut: shown !== null ? shown[0] : wt === null ? null : { path: wt, clean: (await isClean(wt)) },
-    branches: shown !== null ? shown[1] : (await branchesOf(ctx.top)),
+    checkedOut,
+    branches,
     recentMerges,
   };
   // 화면용 Git을 기다리는 사이의 변경도 옛 PASS로 내보내지 않는다. 요청 사이에는 기억하지 않는다.

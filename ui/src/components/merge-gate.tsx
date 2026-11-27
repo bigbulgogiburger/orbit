@@ -24,6 +24,19 @@ import type { ProjectMember } from "@/lib/types";
 
 const stale = () => Promise.reject(new Error("판정을 읽지 못했어요 - 새로 고쳐 주세요"));
 
+function orderLinks(row: MergeGate["explain"][number]) {
+  if (row.code !== "ORDER_WAITING" || !row.detail?.waiting.length) return null;
+  return (
+    <span className="mt-1 flex flex-col items-start">
+      {row.detail.waiting.map(({ id, title }) => (
+        <a key={id} href={`#/work/${enc(id)}`} className="inline-flex min-h-6 max-w-full items-center break-all underline underline-offset-2">
+          {title}
+        </a>
+      ))}
+    </span>
+  );
+}
+
 /** 열린 필수 지적 처리 버튼이 꺼진 이유 - 처리 이유 칸이 비었을 때. */
 export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) - 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
@@ -95,7 +108,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
         {holds.length > 0 ? <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
           <StateBadge k="HOLD" />
           <ul aria-label="보류 이유" className="mt-1 space-y-1 text-sm">
-            {holds.map(row => <li key={`${row.code}-${row.text}`}>{gateReasonText(row)}</li>)}
+            {holds.map((row) => <li key={`${row.code}-${row.text}`}>{gateReasonText(row, false, true)}{orderLinks(row)}</li>)}
           </ul>
         </Notice> : <div className="flex flex-wrap items-center gap-2">
           <StateBadge k="HOLD" />
@@ -156,7 +169,13 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
                     ◇
                   </span>
                   <span className="min-w-0 flex-1 break-words">
-                    {gateReasonText(x, openCardReady)}
+                    {gateReasonText(x, openCardReady, true)}
+                    {orderLinks(x)}
+                    {x.code === "ORDER_UNKNOWN" && !refused && (
+                      <span className="mt-1 block">
+                        <Button type="button" size="sm" variant="outline" disabled={gate.refreshing} onClick={refresh}>판정 다시 읽기</Button>
+                      </span>
+                    )}
                     {/* 서버가 '버튼 없음'을 고른 줄(대상 가지가 움직임) - 「검사 실행」 대신 실제로 푸는 명령 한 줄(ORB-328 6) */}
                     {x.fix === "none" && (
                       <span className="mt-1 block text-xs text-muted-foreground" data-testid="target-moved-step">

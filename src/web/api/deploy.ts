@@ -5,9 +5,9 @@ import { audit } from "../../core/audit.ts";
 import { OrbitError, intIn, text } from "../../core/errors.ts";
 import { getPerson } from "../../org/projects.ts";
 import { canApprove } from "../../org/projects.ts";
-import { assertNameFree, assertTunnelSource, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, openCards, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault, lastVerify } from "../../deploy/store.ts";
+import { assertNameFree, assertOrder, orderFields, assertTunnelSource, getTarget, targets, saveTarget, parseSpec, owner, only, deployments, deployment, fail, openCards, settingsLocked, targetUsed, transportIdentityChanged, defaultTarget, setDefaultTarget, dropDefault, lastVerify } from "../../deploy/store.ts";
 import { assertPublicParameters, clearSecret, createTarget, holdVaultCheck, keepRetiredTokenSlots, restoreMaskedParameters, retainedRuleTokenMatcher, serialTarget, serialTargets, setSecret, shownTarget, targetSecretSnapshot, targetSecretSnapshots } from "../../deploy/credentials.ts";
-import { approve, gitSnapshot } from "../../deploy/card.ts";
+import { approve, gitSnapshot, orderView } from "../../deploy/card.ts";
 import { execute, requestCard, verifyTarget, reconcile, releaseUnknown, deleteTarget } from "../../deploy/operations.ts";
 import { deploymentTransport } from "../../deploy/transport.ts";
 function read(c: Ctx, projectId: string): void {
@@ -58,6 +58,12 @@ route("PATCH","/api/deploy/targets/:id",c=>{
         if(c.body.archived){t.archived=true;dropDefault(c.app,t,c.actor,"archived");}else delete t.archived;
         t.enabled=false;
       }
+      else if(Object.keys(c.body).every(k=>["version","repoRoot","after"].includes(k))&&("repoRoot" in c.body||"after" in c.body)){
+        // 순서 칸만 바꾸기(#475) - Jenkins 확인(configHash)·사용 여부·연결 정체는 그대로 둔다. null · "" 은 칸 지우기.
+        const order=orderFields(c.body);
+        for(const k of ["repoRoot","after"] as const)if(k in c.body){if(order[k]===undefined)delete t[k];else t[k]=order[k];}
+        assertOrder(c.app,t,getTarget(c.app,id));
+      }
       else {
         const {id:_id,version:_v,credentialRevision:_cr,configHash:_hash,configParts:_parts,configUnread:_unread,enabled:_on,transportIdentity:_pin,archived:_off,deleting:_del,retiredTokenSlots:_slots,...spec}=t;
         const {version:_version,...input}=c.body;
@@ -72,7 +78,9 @@ route("PATCH","/api/deploy/targets/:id",c=>{
           assertPublicParameters(supplied, matches);
           keepRetiredTokenSlots(t, next.parameters);
         }
-        Object.assign(t,next);t.configHash=null;delete t.configParts;delete t.configUnread;t.enabled=false;
+        assertOrder(c.app,next,t);
+        Object.assign(t,next);if(next.repoRoot===undefined)delete t.repoRoot;if(next.after===undefined)delete t.after; // 비운 순서 칸은 칸째 지운다(#475)
+        t.configHash=null;delete t.configParts;delete t.configUnread;t.enabled=false;
         if(!settingsLocked(c.app,t.id))assertTunnelSource(c.app,t); // 잠긴 대상은 saveTarget 이 설정 변경을 거절한다
         if(!settingsLocked(c.app,t.id))delete t.transportIdentity;
       }
@@ -106,9 +114,12 @@ route("PUT","/api/deploy/targets/:id/secret",async c=>{
 route("DELETE","/api/deploy/targets/:id/secret",async c=>{await clearSecret(c.app,c.params.id!,c.query.get("field"),c.person.id);return {ok:true};});
 route("POST","/api/deploy/targets/:id/cards",c=>requestCard(c.app,c.params.id!,c.body,c.person.id,deploymentTransport));
 // 카드 받기 양식이 사람에게 보여 줄 commit(#434) - 발급 때 고정할 바로 그 값(로컬 branch, 원격 추적 branch 에 들어 있음까지). 쓰기 없음, 발급과 같은 권한.
-route("GET","/api/deploy/targets/:id/head",c=>{
+route("GET","/api/deploy/targets/:id/head",async c=>{
   const t=getTarget(c.app,c.params.id!);approve(c.app,c.person.id,t.projectId);
-  return gitSnapshot(c.app,{projectId:t.projectId,root:text(c.query.get("root"),"저장소",{max:100}),branch:c.query.get("branch")??"",remote:c.query.get("remote")??"origin"});
+  const root=text(c.query.get("root"),"저장소",{max:100});
+  const snap=await gitSnapshot(c.app,{projectId:t.projectId,root,branch:c.query.get("branch")??"",remote:c.query.get("remote")??"origin"});
+  const order=await orderView(c.app,t,root,snap.commit);
+  return t.after!==undefined||order.hold!==null?{...snap,order}:snap;
 });
 route("GET","/api/deploy/deployments",c=>{
   const projectId=c.query.get("projectId")??undefined;if(projectId)read(c,projectId);else if(c.person.role!=="owner")throw new OrbitError("FORBIDDEN","프로젝트 필요");

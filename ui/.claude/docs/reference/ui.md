@@ -32,11 +32,11 @@ graph TD
 | 바탕 | `api` · `store` · `route` · `types` · `utils` · `format` · `csp-style-singleton` · `session-change` | 요청(CSRF)·작은 저장소·해시 길·서버 응답 사본·시각 글·CSP 우회·다른 탭 로그인 바뀜(ORB-245) |
 | 권한·빈 화면·초점 | `permissions` · `empty` · `form-why` · `required-hint` · `focus-return` · `focus-section` · `project-pick` · `folders` | 권한 표 한 곳(ORB-244)·먼저 할 일·꺼진 버튼 이유·필수 칸 안내·창 닫은 뒤 초점 |
 | 결정·승인 카드 | `decision` · `one-act` · `one-act-card` · `approvals` · `card-text` · `confirm` · `concurrent` | 답·적용·효력, 한 번에 끝나는 결정(#429), 카드 글, 확인창 글, 두 탭 충돌 |
-| merge·배포 | `merge-gate` · `deploy-guide` · `deploy-text` · `deploy-wizard` · `deploy-rules-help` | 머지 게이트 표시, Jenkins 안내·마법사·파라미터 규칙 |
+| merge·배포 | `merge-gate` · `deploy-guide` · `deploy-text` · `deploy-wizard` · `deploy-rules-help` | 머지 게이트 표시, Jenkins 안내·마법사·파라미터 규칙, `deploy-text.ts`의 배포 순서·저장소 선택 도우미 |
 | 연결 마법사(ORB-431) | `paste-connect` · `connect-paste-fields` · `connect-steps` · `server-wizard` | 붙여 넣은 ssh 명령·ssh config·Jenkins 주소·지문 해석, 단계 줄 |
 | 실행·활동 | `activity` · `activity-view` · `run-text` · `run-filter` · `pickup` · `feed-motion` · `exec-doctor` | `/api/activity` 모양·표시(#430), 실행 줄 글, 오브 기분(`waitsOn`) |
 | 말 | `plain` · `labels` · `markdown` · `audit-text` · `login-text` · `channel-text` · `tracker-export` · `work-title` · `note-page` | 서버 글 → 화면 글·조사([ui-copy.md](ui-copy.md)), 상태 이름표 |
-| 기능 | `brains` · `clarify` · `setup` · `budget-view` · `skills` · `skill-draft` · `observe` · `observe-add` · `check-help` · `goal-work` | 두뇌·되묻기·첫 세팅·예산·스킬·모니터링 판정 |
+| 기능 | `brains` · `clarify` · `setup` · `budget-view` · `skills` · `skill-draft` · `observe` · `observe-add` · `observe-service.ts` · `check-help` · `goal-work` | 두뇌·되묻기·첫 세팅·예산·스킬·모니터링 판정, 서비스 표·저장소 선택·담당 안내 |
 | 하위 이슈 | `work-progress` | 저장소별 진행과 선행 관계 순서, 3단계 제안 본문과 부분 실패 뒤 이어 만들기(#477) |
 - 훅 7개: `use-api`(공용 읽기)·`use-activity`(활동 시계·다시 확인)·`use-directory`(`DirectoryProvider` 공용 목록)·`use-route`(`go`·`useQueryState`)·`use-permit`(권한 입구, ORB-244)·`use-hash-close`(길이 바뀌면 창 닫기)·`use-mobile`(`useIsMobile`·`useIsNarrow`)
 

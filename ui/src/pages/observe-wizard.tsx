@@ -22,6 +22,7 @@ import { observeNeed } from "@/lib/empty";
 import { workListHref } from "@/lib/goal-work";
 import { defaultMonitorAgent, mergeSetupReadResults, monitorCandidates, readIssueHref, readResultText, type ReadResult } from "@/lib/observe";
 import { fieldProblem } from "@/lib/observe-add";
+import { SERVICE_ROUTE_HELP, serviceOptions, showServicePicker, type ServiceList } from "@/lib/observe-service";
 import { sshPathExample } from "@/lib/folders";
 import { josa } from "@/lib/plain";
 import { pastedServer, probeRequest, serverTestRows } from "@/lib/server-wizard";
@@ -122,7 +123,7 @@ function formFor(source: Source | undefined, projectId: string, agentId: string)
     sshPath: c?.sshPath ?? "", fingerprint: "", log: log?.kind ?? "journalctl",
     target: (log?.service === "orbit-setup" ? "" : log?.service) ?? log?.path ?? log?.container ?? "",
     lines: String(log?.lines ?? 100), sudo: c?.sudo ? "on" : "off", auto: source?.autoDiagnose ? "on" : "off",
-    regex: "",
+    regex: "", service: source?.repoRoot ?? "",
   };
 }
 
@@ -254,11 +255,17 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
         const agentId = defaultMonitorAgent(dir.agents, value);
         setAutomaticAgent(!!agentId);
         update({ projectId: value, agentId });
+        update({ service: "" }); // 고른 서비스는 그 프로젝트의 저장소라 프로젝트를 바꾸면 비운다(ORB-476)
       } else {
         if (key === "agentId") setAutomaticAgent(false);
         change(key, value);
       }
     }} />;
+  // 서비스(저장소) 고르기(ORB-476) - 3단계에서만 읽고, 저장소가 하나뿐이면 칸을 숨긴다(그 저장소로 본다).
+  const services = useApi<ServiceList>(step === 3 && f.projectId ? `/api/projects/${enc(f.projectId)}/services` : null, f.projectId || undefined);
+  const serviceRows = services.data?.services;
+  const serviceRepos = serviceRows?.map(r => ({ rootCommit: r.root, name: r.repoName })) ?? [];
+  const serviceShown = !!serviceRows && showServicePicker(serviceRepos.length, f.service);
   const agents = monitorCandidates(dir.agents, f.projectId!);
   const selectedAgent = agents.find(a => a.id === f.agentId);
   const missingSetup = observeNeed(projects, dir.agents, f.projectId!);
@@ -518,6 +525,11 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
       const since = new Date(Date.now() - 300_000).toISOString();
       const log = f.log === "tail" ? { kind: f.log, path: f.target!.trim(), lines: Number(f.lines) }
         : f.log === "journalctl" ? { kind: f.log, service: f.target!.trim(), since } : { kind: f.log, container: f.target!.trim(), since };
+      // 서비스는 첫 읽기 전에 저장한다 - 첫 읽기가 만든 사고 이슈에도 그 저장소가 붙게(ORB-476). 칸을 보였을 때만 보낸다.
+      if (serviceShown && (f.service || "") !== (source?.repoRoot ?? "")) {
+        const saved = await waitForRead(() => api<{ repoRoot?: string }>("PUT", sourcePath(id) + "/service", { repoRoot: f.service || null }), deadline);
+        setSource(old => old && { ...old, repoRoot: saved.repoRoot });
+      }
       await waitForRead(() => api("PATCH", sourcePath(id), {
         log, sudo: f.sudo === "on", metrics,
         setup: { name: f.name!.trim(), agentId: f.agentId, autoDiagnose: f.auto === "on", ...(f.regex ? { errorPattern: f.regex } : {}) },
@@ -661,6 +673,9 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
         </details>
         {input("name", "이름", "주문 API 운영 서버", "목록과 알림에 이 이름으로 보여요.", { required: true })}
         {agentField()}
+        {serviceShown && select("service", "서비스(저장소)", serviceOptions(serviceRepos, serviceRows, f.service),
+          SERVICE_ROUTE_HELP)}
+        {services.error && !serviceRows && <p className="text-xs text-warn">서비스 목록을 읽지 못했어요. 연결을 마친 뒤 모니터링 화면의 설정에서 고를 수 있어요.</p>}
         {select("log", "로그 읽기", [["journalctl", "journalctl (서비스 로그)"], ["tail", "tail (로그 파일 끝 읽기)"], ["docker-logs", "docker logs (컨테이너 로그)"]],
           "에러가 남는 로그의 종류를 골라요.")}
         {input("target", f.log === "tail" ? "서버 파일 절대 경로" : f.log === "journalctl" ? "서비스 이름" : "컨테이너 이름",

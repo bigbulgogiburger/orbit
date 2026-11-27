@@ -473,6 +473,7 @@ export function ActionButton<T, F = undefined>({
   confirmLabel = "계속",
   ok,
   after,
+  onError,
   variant,
   size,
   disabled,
@@ -499,6 +500,8 @@ export function ActionButton<T, F = undefined>({
   /** 끝난 뒤 알림. 글만 주면 성공(ok) 색 - 결과가 실패·보류면 {text, tone} 으로 색을 정한다(ORB-124). */
   ok?: string | ((r: T) => string | { text: string; tone: ToastTone; action?: ToastAction });
   after?: (r: T) => void;
+  /** 호출처가 오류를 직접 표시했으면 true를 돌려줘요. */
+  onError?: (error: unknown) => boolean;
   variant?: "default" | "outline" | "secondary" | "ghost" | "destructive" | "link";
   size?: "default" | "xs" | "sm" | "lg" | "icon" | "icon-sm";
   disabled?: boolean;
@@ -566,8 +569,8 @@ export function ActionButton<T, F = undefined>({
       else setResult({ text: "요청을 마쳤어요", tone: "info" });
       after?.(r);
     } catch (e) {
-      // 버전 충돌(409)에만 「새로 읽기」 - HOLD·업무 거절은 사유 코드의 다음 길(ORB-292, 앞서 ORB-256 은 모든 409).
-      failToast(e);
+      if (onError?.(e)) return;
+      failToast(e); // 버전 충돌(409)에만 「새로 읽기」 - HOLD·업무 거절은 사유 코드의 다음 길(ORB-292, 앞서 ORB-256 은 모든 409).
       const view = errorView(e instanceof Error ? e : new Error("요청을 마치지 못했어요 - 다시 시도해 주세요"));
       setResult({ text: view.text, tone: "bad", steps: view.steps });
     } finally {

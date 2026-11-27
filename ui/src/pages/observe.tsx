@@ -33,6 +33,7 @@ import {
   type DiagnoseReply, type ProblemNext, type ProbeReply, type ReadResult, type SourceIssues,
 } from "@/lib/observe";
 import type { Approval, ObserveExecution } from "@/lib/types";
+import { SERVICE_ROUTE_HELP, serviceOptions, showServicePicker, type ServiceList } from "@/lib/observe-service";
 import {
   CLOUD_NAMES, CliNotice, TemplateSourceSummary,
   type CliGuides, type CliStatus,
@@ -44,6 +45,9 @@ export type Source = {
   name: string;
   agentId: string;
   assignment?: { id: string | null; reason: string };
+  /** 서비스(저장소, ORB-476) - 고른 소스에만 있다. repoName 은 목록 응답이 붙인 저장소 이름(그 사이 프로젝트에서 빠졌으면 칸 없음). */
+  repoRoot?: string;
+  repoName?: string;
   reading?: boolean;
   diagnosisReady?: { ok: boolean; reason?: string };
   status: string;
@@ -295,6 +299,41 @@ function kindLine(s: Source): string {
 
 type ConnectReply = Source & ProbeReply & { readResult?: ReadResult };
 
+/**
+ * 이미 있는 소스의 서비스(저장소) 고르기(ORB-476 R21) - 종류(ssh · cloudwatch · 명령 템플릿)와 상관없이 같은 칸. 펼쳤을 때만 서비스 목록을 읽는다.
+ * 저장소가 하나뿐인 프로젝트는 칸을 숨긴다(그 저장소로 본다). 이미 고른 값이 있으면 비울 수 있게 칸을 남긴다.
+ */
+export function SourceService({ s, open, reload }: { s: Source; open: boolean; reload: () => void }) {
+  const q = useApi<ServiceList>(open ? `/api/projects/${enc(s.projectId)}/services` : null, s.projectId);
+  const [chosen, setChosen] = useState(s.repoRoot ?? "");
+  const fieldId = `source-service-${s.id}`;
+  const rows = q.data?.services;
+  if (!rows) return q.error ? <p className="text-xs text-warn">서비스 목록을 읽지 못했어요. 펼침을 닫았다 열면 다시 읽어요.</p> : null;
+  const repos = rows.map((r) => ({ rootCommit: r.root, name: r.repoName }));
+  if (!showServicePicker(repos.length, s.repoRoot)) {
+    return repos.length === 1 ? <p className="text-xs text-muted-foreground">저장소가 하나라 이 소스의 사고는 그 저장소 일로 봐요.</p> : null;
+  }
+  const same = chosen === (s.repoRoot ?? "");
+  return (
+    <div className="flex flex-wrap items-end gap-2" data-testid="source-service-picker">
+      <Field label="서비스(저장소)" htmlFor={fieldId} help={SERVICE_ROUTE_HELP}>
+        <NativeSelect {...fieldAria(fieldId, { help: true })} className="w-full" value={chosen}
+          onChange={(e) => setChosen(e.target.value)}>
+          {serviceOptions(repos, rows, s.repoRoot).map(([value, label]) => (
+            <NativeSelectOption key={value} value={value}>{label}</NativeSelectOption>
+          ))}
+        </NativeSelect>
+      </Field>
+      <ActionButton size="sm" variant="outline" disabled={same} disabledReason={same ? "지금 서비스와 같아요" : null}
+        onAct={() => api("PUT", `/api/observe/sources/${enc(s.id)}/service`, { repoRoot: chosen || null })}
+        ok={chosen ? "서비스를 정했어요" : "서비스를 비웠어요"}
+        after={reload}>
+        서비스 저장
+      </ActionButton>
+    </div>
+  );
+}
+
 /** 소스 한 건 - 맨 위 한 줄 요약(상태·이름·대상·마지막 읽기·만든 이슈·지금 읽기), 막힌 것 띠 하나, 나머지는 펼침 안(ORB-367). */
 function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
   s: Source;
@@ -397,6 +436,14 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
           {assigned ? <AgentChip id={assigned} size={18} wrapName /> : "담당을 기다려요"}
           {assigned && assigned !== s.agentId && <span className="text-muted-foreground">자동</span>}
         </div>
+        {s.repoRoot && (
+          <p className={LINE} data-testid="source-service">
+            서비스 저장소 {s.repoName ?? <>
+              <span aria-hidden="true" className="text-warn">▲ </span>
+              프로젝트에서 빠진 저장소예요. 설정에서 다시 골라 주세요
+            </>}
+          </p>
+        )}
         {s.connection.kind === "ssh" && <MetricSummary config={s.metrics} state={s.metricState} />}
         {(missingSecrets || unknownSecrets) && (
           <Notice tone="warn" action={isOwner ? (
@@ -532,6 +579,7 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
               연결 시험은 고정 로그 명령으로 연결·권한만 확인해요. 에러 이슈는 만들지 않아요.
             </p>
           )}
+          {isOwner && <SourceService key={s.repoRoot ?? ""} s={s} open={more} reload={reload} />}
           {isOwner && s.connection.kind === "ssh" && (
             <SourceSettings source={s} reload={reload}
               open={settings} onToggle={setSettings} />

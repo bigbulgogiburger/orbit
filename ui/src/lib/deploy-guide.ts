@@ -6,9 +6,17 @@ export type DeployTargetList = { targets: DeployTarget[]; defaultTargetId: strin
 
 /** 카드 받는 양식의 접힘(결정 권한이 있을 때만 있다). 배포 칸 자체(deploy-panel)는 접지 않는다. */
 export const DEPLOY_FORM_ID = "deploy-card-form";
+export type DeployCommitContext = { repoRoot: string; branch: string; remote: string; commit: string };
 /** 받는 양식으로 가는 주소. 이유·증거는 자동으로 채우지 않는다. */
-export function deployFormHref(projectId: string, targetId?: string): string {
-  return `#/projects/${encodeURIComponent(projectId)}?deploy=1${targetId ? `&deployTarget=${encodeURIComponent(targetId)}` : ""}`;
+export function deployFormHref(projectId: string, targetId?: string, context?: DeployCommitContext): string {
+  const commitQuery = context ? `&${new URLSearchParams(context)}` : "";
+  return `#/projects/${encodeURIComponent(projectId)}?deploy=1${targetId ? `&deployTarget=${encodeURIComponent(targetId)}` : ""}${commitQuery}`;
+}
+
+export function deployFormContext(query: URLSearchParams): DeployCommitContext | undefined {
+  if (query.get("deploy") !== "1" || !query.get("deployTarget")) return undefined;
+  const repoRoot = query.get("repoRoot"), branch = query.get("branch"), remote = query.get("remote"), commit = query.get("commit");
+  if (repoRoot && branch?.trim() && remote?.trim() && commit && /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/.test(commit)) return { repoRoot, branch, remote, commit };
 }
 
 export const deployTargetEditorId = (targetId: string): string => `deploy-target-${targetId}`;

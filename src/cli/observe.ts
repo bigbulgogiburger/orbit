@@ -3,13 +3,14 @@ import type { App } from "../core/app.ts";
 import { OrbitError, isId } from "../core/errors.ts";
 import { openApp } from "../daemon/daemon.ts";
 import { localPerson } from "../daemon/client.ts";
+import { getProject } from "../org/projects.ts";
 import { actionsFor, addSource, clearSourceSecret, configureSsh, confirmHost, getSource, listSources, observeTick, owner, publicSource, readSource, removeSource, scanHost, setAction, setSourceSecret, type Source } from "../observe/index.ts";
 import { fieldsFor, SECRET_FIELDS, vaultReady, type SecretField } from "../observe/secrets.ts";
 import { readSecretLine } from "./secret-input.ts";
 import { EXIT, type Io, UsageError, humanAtTerminal, parseArgs, str } from "./common.ts";
 import { registerCommand } from "./registry.ts";
 
-const USAGE = `  orbit observe source add --config <JSON 파일>       공개 설정만; 비밀 인증은 별도 시크릿 저장소 입력
+const USAGE = `  orbit observe source add --config <JSON 파일> [--repo <저장소 이름|루트 commit>]   공개 설정만; 비밀 인증은 별도 시크릿 저장소 입력, --repo 는 서비스(저장소)
   orbit observe source secret set|clear <id> --field password|key|passphrase|access-id|secret-key
                                                      숨김 입력 또는 표준 입력, 키는 PEM 여러 줄도 받음; 값 인자 금지
   orbit observe source list|probe|scan-host|remove [id] [--json]
@@ -29,6 +30,17 @@ export async function observeSecretCommand(app: App, op: "set" | "clear", id: st
   io.out(`${r.field}: ${r.present ? "있음" : "없음"}\n`);
   return EXIT.ok;
 }
+/** --repo 값(#476) - 그 프로젝트 저장소의 이름(하나만 맞을 때) 또는 루트 commit. 못 찾으면 고를 수 있는 이름을 알려 준다. */
+export function repoRootArg(app: App, projectId: unknown, value: string): string {
+  if (typeof projectId !== "string" || projectId === "") throw new OrbitError("BAD_INPUT", "--repo 를 쓰려면 설정 파일에 projectId 가 있어야 해요");
+  const repos = getProject(app, projectId).repos;
+  const byRoot = repos.find((r) => r.rootCommit === value);
+  if (byRoot) return byRoot.rootCommit;
+  const byName = repos.filter((r) => r.name === value);
+  if (byName.length === 1) return byName[0]!.rootCommit;
+  const names = repos.map((r) => r.name).join(", ");
+  throw new OrbitError("BAD_INPUT", byName.length > 1 ? "같은 이름의 저장소가 여럿이에요. --repo 에 루트 commit 을 적어 주세요" : `--repo 에 맞는 저장소가 이 프로젝트에 없어요. 고를 수 있는 저장소: ${names || "없음"}`);
+}
 registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) => {
   if (!sub || !["source", "tick", "action"].includes(sub)) throw new UsageError("observe source|tick|action 을 고르세요");
   if (sub === "source" && rest[0] === "secret") {
@@ -38,7 +50,7 @@ registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) 
     try { return await observeSecretCommand(app, op, id, field as SecretField, localPerson(app).id, io); }
     finally { app.db.close(); }
   }
-  const p = parseArgs(rest, { values: ["config", "fingerprint", "expect", "ssh-path", "sudo", "name", "kind", "target"], bools: ["json"], maxPos: 2 });
+  const p = parseArgs(rest, { values: ["config", "fingerprint", "expect", "ssh-path", "sudo", "name", "kind", "target", "repo"], bools: ["json"], maxPos: 2 });
   const app = openApp(home, io.env);
   try {
     const show = (x: unknown): number => { io.out(`${JSON.stringify(x, null, 2)}\n`); return EXIT.ok; };
@@ -59,7 +71,8 @@ registerCommand("observe", { usage: USAGE, run: async (sub, rest, io: Io, home) 
         const file = str(p.flags.config); if (!file) throw new UsageError("--config 파일이 필요해요");
         const input = JSON.parse(await readFile(file, "utf8")) as Record<string, unknown>;
         if (input.secrets) throw new OrbitError("BAD_INPUT", "비밀 값은 파일·argv 대신 웹의 시크릿 저장소 입력 칸에서 넣으세요");
-        return show(await addSource(app, input, person.id));
+        const repo = str(p.flags.repo);
+        return show(await addSource(app, repo ? { ...input, repoRoot: repoRootArg(app, input.projectId, repo) } : input, person.id));
       }
       if (verb === "probe") return show(await publicSource(app, await readSource(app, id, true)));
       if (verb === "scan-host") return show(await publicSource(app, await scanHost(app, id, person.id, str(p.flags.expect))));

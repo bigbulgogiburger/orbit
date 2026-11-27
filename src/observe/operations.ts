@@ -12,7 +12,7 @@ import { checkoutWork, finishCheckout, getWork } from "../org/work.ts";
 import { secretValues } from "../runner/secrets.ts";
 import { loadCredentials } from "./secrets.ts";
 import { actionWords, bad, obj, only, readProposal, readWords, remote, sourceLabel, withoutKernelThreads, word } from "./commands.ts";
-import { routeAgent } from "./group.ts";
+import { routeForSource } from "./group.ts";
 import { actionsFor, ensureObserve, getSource, incidentFor } from "./store.ts";
 import { cloudRead, safeLog, type SshLaunch, sshRead, templateRead } from "./transport.ts";
 import { enabledTemplate } from "./template-card.ts";
@@ -240,7 +240,7 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
   const s = getSource(app, sourceId); const inc = incidentFor(app, workId);
   if (!inc || !inc.sourceIds.includes(sourceId)) return bad();
   const work = getWork(app, workId);
-  const route = routeAgent(app, s.projectId, s.agentId);
+  const route = routeForSource(app, s); // 새 사고 이슈 · 소스 목록과 같은 규칙(R23)
   const agentId = work.assigneeAgentId ?? route.id;
   const id = newId("diag", app.now());
   const d: Diagnosis = { id, sourceId, runId: null, status: "skipped", data: { rounds: [], summary: "" } };

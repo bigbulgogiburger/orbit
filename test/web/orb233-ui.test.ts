@@ -23,12 +23,12 @@ test("ORB-233 폼: 대상이 비면 제출할 때 POST 없이 칸 오류와 안�
   assert.match(fn, /useState<string\|null>\(selectedTargetId\?\?null\)/, "처음 고른 값이 null(안 건드림)이 아니다");
   // ORB-256: 고르던(미리 골라진) 대상이 꺼졌으면 다른 대상으로 말없이 바꾸지 않는다 - 그 밖에는 그대로 pickTarget
   assert.match(fn, /const target=lost!==null\?undefined:pickTarget\(usable,selected,defaultId\);/);
-  // ORB-434: 배포할 커밋을 읽기 전(needHead)에도 같은 자리에서 멈춘다 - 빈 칸 확인과 초점은 그 앞에서 그대로
-  assert.match(fn, /const invalid=validateDeployForm\(e.currentTarget\);setFields\(invalid\);if\(invalid\.size\|\|!target\|\|needHead\)return;/);
+  // ORB-434: 발급 가능한 커밋이 없으면 같은 자리에서 멈춘다 - 빈 칸 확인과 초점은 그 앞에서 그대로
+  assert.match(fn, /const invalid=validateDeployForm\(e.currentTarget\);setFields\(invalid\);if\(invalid\.size\|\|!target\|\|issueCommit===undefined\)return;/);
   assert.match(fn, /help=\{!target&&usable\.length>1\?DEFAULT_PICK_HINT:undefined\}/);
   assert.match(fn, /\{t\.name\}\{t\.id===defaultId\?" \(기본\)":""\}/);
   // 묶음 C1: ORB-232 의 '이대로 다시 확인'에 쓰는 canConfigure·reload 도 함께 넘긴다 - 기본 대상(defaultId)은 그대로
-  assert.match(src, /<RequestCard pendingTargets=\{pendingTargets\} readingTargets=\{readingTargets\} targetReadError=\{!!q\.error\} selectedTargetId=\{selectedTargetId\} projectId=\{projectId\} targets=\{q\.data\.targets\} defaultId=\{q\.data\.defaultTargetId\} root=\{root\} canConfigure=\{q\.data\.canConfigure\} here=\{settings\} reload=\{reload\} actionVariant=\{actionVariant\}\/>/);
+  assert.match(src, /<RequestCard pendingTargets=\{pendingTargets\} readingTargets=\{readingTargets\} targetReadError=\{!!q\.error\} selectedTargetId=\{selectedTargetId\} projectId=\{projectId\} targets=\{q\.data\.targets\} defaultId=\{q\.data\.defaultTargetId\} root=\{root\} canConfigure=\{q\.data\.canConfigure\} here=\{settings\} reload=\{reload\} actionVariant=\{actionVariant\} initialContext=\{initialContext\} key=\{contextKey\}\/>/);
   assert.match(DEFAULT_PICK_HINT, /기본으로/);
 });
 

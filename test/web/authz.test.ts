@@ -286,3 +286,29 @@ test("ORB-199-authz: 원격 push 미리 보기·push 는 merge 버튼과 같은 
   assert.equal((v.json as { code: string }).code, "NO_MERGE_RECORD");
   pushSpawns.calls = null;
 });
+
+test("#476-authz: 서비스 지도 · 소스의 서비스 · 저장소 담당 - 서비스 바꾸기는 전체 owner 만, 저장소 담당은 그 프로젝트 관리자만, 서비스 지도는 로그인만, 거절되면 그대로다", async () => {
+  const { app, o, a, c, b, alpha } = await world();
+  const repo = initRepo({ "a.txt": "a\n" });
+  attachRepo(app, { repoDir: repo.dir, projectId: alpha.id, actor: "test" });
+  const root = getProject(app, alpha.id).repos[0]!.rootCommit;
+  const ag = (await o.post("/api/agents", { name: "alpha-ops", role: "ops", projectId: alpha.id })).json as Agent;
+  const created = await o.post("/api/observe/sources", { projectId: alpha.id, agentId: ag.id, name: "알파 로그",
+    connection: { kind: "cloudwatch", region: "ap-northeast-2", group: "/authz/app", pattern: "", auth: { kind: "default" } } });
+  assert.ok(created.status < 300, created.text);
+  const sourceId = (created.json as { id: string }).id;
+  const service = `/api/observe/sources/${sourceId}/service`;
+  // PUT 소스의 서비스 - 연결 설정 바꾸기와 같은 전체 owner 만(프로젝트 owner · approver · 구성원 아닌 사람 403)
+  for (const p of [a, c, b]) assert.equal((await p.put(service, { repoRoot: root })).status, 403, "전체 owner 아닌 사람이 소스의 서비스를 바꿨다");
+  assert.equal(((await o.get(`/api/observe/sources?projectId=${alpha.id}`)).json as { sources: { id: string; repoRoot?: string }[] }).sources.find((s) => s.id === sourceId)?.repoRoot, undefined);
+  assert.equal((await o.put(service, { repoRoot: root })).status, 200, "전체 owner 가 못 바꿨다");
+  // PATCH 저장소 담당 - 기본 branch 와 같은 그 프로젝트 관리자만(approver · 구성원 아닌 사람 403)
+  const repoPath = `/api/projects/${alpha.id}/repos/${root}`;
+  for (const p of [c, b]) assert.equal((await p.patch(repoPath, { agentId: ag.id })).status, 403, "프로젝트 관리자 아닌 사람이 저장소 담당을 정했다");
+  assert.equal(Object.hasOwn(getProject(app, alpha.id).repos[0]!, "agentId"), false);
+  assert.equal((await a.patch(repoPath, { agentId: ag.id })).status, 200, "프로젝트 owner 가 저장소 담당을 못 정했다");
+  assert.equal((await o.patch(repoPath, { agentId: null })).status, 200, "전체 owner 가 저장소 담당을 못 비웠다");
+  // GET 서비스 지도 - 프로젝트 읽기와 같이 로그인만(로그인 없으면 401)
+  assert.equal((await call((await serve(app)).port, `/api/projects/${alpha.id}/services`)).status, 401);
+  for (const p of [o, a, c, b]) assert.equal((await p.get(`/api/projects/${alpha.id}/services`)).status, 200);
+});

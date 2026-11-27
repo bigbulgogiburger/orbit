@@ -5,6 +5,7 @@
 
 ## 목차
 - [개요](#개요) · [흐름](#흐름) · [카드 발급의 기대 commit (#434)](#카드-발급의-기대-commit-434) · [대상 목록과 금고 읽기 (#435)](#대상-목록과-금고-읽기-435)
+- [저장소와 배포 순서 (ORB-475)](#저장소와-배포-순서-orb-475)
 - [규칙 값 속 토큰 (ORB-412)](#규칙-값-속-토큰-orb-412) · [job 확인·지문·실패 원인](#job-확인지문실패-원인) · [고르는 기준](#고르는-기준)
 - [모듈 경계](#모듈-경계-구-architecturemd) · [SSH 공급자](#ssh-공급자-구-observemd) · [금고·비밀](#금고비밀-구-secretsmd) · [API](#api-구-web-apimd) · [시험](#시험-구-testingmd) · [변경 시 주의사항](#변경-시-주의사항)
 
@@ -47,6 +48,27 @@ if (current !== expected) throw commitChanged(expected, current); // HOLD "COMMI
 - 예전 지문 옮기기(ORB-297 `legacyPinMigration`, `operations.ts:43`)도 카드 쓰기 트랜잭션 맨 앞의 `beforeWrite`(`card.ts:162`)에서만 저장한다 - 멈출 때는 정말 0건
 - 화면이 보여 줄 commit 은 `GET /api/deploy/targets/:id/head?root=&branch=&remote=`(`src/web/api/deploy.ts:109`, 쓰기 없음, 발급과 같은 `canApprove`) - 발급 때 고정할 바로 그 값(`gitSnapshot`, 원격 추적 branch 에 들어 있음까지)
 - 화면(`ui/src/components/deploy.tsx:202`~`:218`): 일반 양식은 처음 읽은 commit 을 그 주소에 고정(pin)하고, 다시 읽은 값이 다르면 「그 사이 커밋이 바뀌었어요(앞 → 뒤)」로 제출을 끈다. 「새 커밋으로 다시 확인」을 눌러야 새 값을 보낸다. 대상·저장소·branch·원격을 바꾸면 고정을 비우고, 읽는 중·읽기 실패에는 카드 받기와 「이대로 다시 확인하고 카드 받기」를 끈다. 「이어서 배포」는 합친 commit 을 보내고, 409 면 같은 요청을 되풀이하지 않고 그 자리 발급을 끈 뒤 「배포 칸으로」를 준다(`commitChanged`, `deploy.tsx:327`). 글은 `COMMIT_CHANGED_TEXT`(`ui/src/lib/deploy-text.ts:6`). 자세한 화면 규칙은 ui.md "배포 화면"
+
+## 저장소와 배포 순서 (ORB-475)
+
+- 대상의 `repoRoot`는 이 프로젝트에 붙인 저장소의 루트 commit이고, `after`는 먼저 배포할 대상 ID다. 둘 다 선택이다. 값이 없으면 칸을 빼서 옛 대상의 해시를 유지한다. 저장할 때 새로 고른 저장소와 대상을 확인하고 자기 자신이나 고리를 거절한다. 앞 단계와 뒤에 이어진 가장 긴 줄을 합쳐 20단계를 넘으면 저장을 거절한다.
+- `src/deploy/card.ts`의 `orderSteps` 하나로 카드 발급, head 읽기, 카드가 낡았는지 확인하는 길을 판정한다. 발급과 head는 `orderView`에서 비동기로, 적용·실행 직전의 `cardStale`은 `orderViewSync`에서 동기로 구동한다. 발급이 순서 때문에 막히면 카드를 쓰기 전에 409 HOLD와 `detail.order`를 돌려준다.
+- `after` 줄 전체를 맨 앞부터 최대 20단계 확인한다. 앞 대상의 저장소가 같거나 비어 있으면 같은 저장소의 같은 commit이 그 대상에 `succeeded`여야 한다. 앞 대상의 저장소가 다르고 이 commit이 그 저장소의 앞 이슈에 기대면, 해당 저장소에서 가장 최근에 성공한 배포 commit 하나에 앞 이슈가 모두 실렸는지 본다. 앞 이슈의 위임 commit 기록이 100개를 넘으면 `ORDER_UNKNOWN`으로 멈춘다.
+- 다른 저장소의 선행 배포 성공 근거는 기록된 위임 commit의 조상 관계나 같은 변경의 `patch-id`(작성자 시각이 같은 commit 끼리만 비교)로 확인한다. 옮길 수 있는 `orbit/<이슈>` branch 끝은 근거로 쓰지 않는다. 그래서 작성자 시각을 바꾼 rebase · amend 로 다시 만든 commit 은 배포가 성공해도 근거가 되지 않고 HOLD 로 남는다(더 막는 쪽, 알려진 한계).
+- 성공 기록은 배포 때 저장한 Jenkins 주소·job과 연결 정체가 현재 대상과 같을 때만 쓴다. 쓰기 직전에도 이 정체를 확인한다. 이름·켜짐·순서 칸만 바꿔도 같은 연결의 성공 기록은 쓸 수 있다.
+- 카드 발급의 마지막 쓰기 구간에서 기다리는 이슈, 앞 대상의 설정, 판정에 쓴 성공 배포 행을 다시 읽는다. 값이 바뀌었거나 읽지 못하면 `ORDER_UNKNOWN`으로 멈추고 카드와 intent를 쓰지 않는다. 이때 순서 확인용 Git 명령은 다시 부르지 않는다.
+- `GET /api/deploy/targets/:id/head`는 `after`가 있거나 순서가 막혔을 때 `order`를 싣는다. 그 밖에는 `commit`과 `tree`만 돌려준다. `chain`은 단계마다 `targetId`·`name`·`state`(`succeeded`·`none`·`missing`·`unavailable`·`unknown`)를 담는다. `none`은 다른 저장소 단계에서 기대는 앞 이슈가 없어 통과했다는 뜻이다. `hold`는 처음 막힌 코드 또는 `null`이고, 해당할 때 `reason`·`holdTargetId`·`holdWorkId`가 붙는다. head는 읽기 전용이다.
+
+| HOLD 코드 | 뜻 |
+|-----------|----|
+| `TARGET_REPO_MISMATCH` | 요청의 저장소가 대상에 정한 저장소와 다르다. |
+| `ORDER_WAITING` | 이 commit에 실린 이슈가 아직 끝나지 않은 앞 이슈를 기다린다. |
+| `ORDER_UNKNOWN` | Git 등에서 이슈와 commit의 연결이나 앞 대상의 배포를 확인하지 못했다. |
+| `AFTER_TARGET_UNAVAILABLE` | 앞 대상이나 그 저장소를 쓸 수 없거나, 줄이 고리이거나 상한을 넘었다. |
+| `AFTER_NOT_DEPLOYED` | 앞 대상에 같은 commit 또는 필요한 앞 이슈가 성공한 배포에 실리지 않았다. 앞 이슈에 위임 commit 기록이 없어도 이 코드로 멈춘다. |
+
+- 전체 owner가 보내는 `PATCH /api/deploy/targets/:id`의 본문이 `version`과 순서 칸(`repoRoot`, `after`)뿐이면 Jenkins 확인(`configHash`)을 유지한다. `null`이나 빈 문자열로 해당 칸을 지운다. 진행 중이거나 결과를 모르는 배포로 설정이 잠겨 있으면 순서 변경도 막힌다. 순서가 바뀌면 대상 해시가 달라져 열린 카드는 `SETTINGS_CHANGED`로 낡는다.
+- 순서는 위임 기록에 연결된 commit만 확인한다. Orbit 밖에서 만든 branch, squash, author 시각을 바꾼 rebase의 결과는 연결 근거가 사라지면 검사에 걸리지 않는다. 다른 저장소의 앞 이슈에 위임 기록이 없으면 배포를 확인할 수 없어 HOLD다. 배포 대상 순서는 화면에서 설정하고, 단계마다 사람이 카드를 적용한다.
 
 ## 대상 목록과 금고 읽기 (#435)
 - 목록(`GET /api/deploy/targets`, `src/web/api/deploy.ts:16`)은 모든 대상의 금고 칸을 **금고 호출 한 번**에 읽는다(`targetSecretSnapshots`, `src/deploy/credentials.ts:116` → `app.vault.getMany`, `src/vault/index.ts:24`). Windows(DPAPI)는 PowerShell 한 번, 다른 OS 는 같은 길로 하나씩 읽고 항목 사이마다 멈춤을 본다. 측정: 대상 2개 4.9~5.6s → 1.2~1.6s

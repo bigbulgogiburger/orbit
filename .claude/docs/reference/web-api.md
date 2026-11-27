@@ -57,8 +57,14 @@ function mustManage(app, person: Person, projectId: string | null): void {
 - 답한 사람은 **세션의 사람**(`c.person`) - 요청 본문의 이름을 믿지 않는다. 메신저 같은 신원 미확인 경로는 "보류"만(`receiveApproval`)
 - 고르는 법: 그 일이 저장소 코드를 돌리거나 결정에 답하면 `mustApprove`, 일을 시작하는 쪽(에이전트·설정)을 바꾸면 `mustManage`, 프로젝트 밖 이 PC 전체 것이면 `mustOwner`. 읽기만 하는 길은 로그인만 본다(변경 보기·판정 보기·활동은 아래 범위 규칙)
 
+| 서비스 지도와 저장소 설정 (ORB-476) | 권한과 요청 |
+|-----------------------------------|------------|
+| `GET /api/projects/:id/services` | 프로젝트를 읽을 때와 같이 로그인이 필요하다. 응답은 `{services}`다. 배포 대상을 읽을 수 있는 전체 owner·프로젝트 구성원에게만 이름이 맞는 대상의 `deployTargetId`를 싣는다. |
+| `PUT /api/observe/sources/:id/service` | 전체 owner만 요청할 수 있다. 본문에 `repoRoot`를 넣고, `null`이나 빈 문자열로 비운다. 읽는 중이면 409다. |
+| `PATCH /api/projects/:id/repos/:root` | `mustManage`로 전체 owner와 프로젝트 owner를 확인한다. `agentId`는 같은 프로젝트의 은퇴하지 않은 에이전트 ID다. `null`이나 빈 문자열로 비운다. 기존 `baseBranch`와 함께 보낼 수 있다. |
+
 ### API 파일 (`route(` 호출 수)
-`core.ts` 54(조직·프로젝트·두뇌·승인·저장소·git 카드) · `sism.ts` 20 · `observe.ts` 20 · `tracker.ts` 19 · `deploy.ts` 15 · `skills.ts` 10(+만들기 동작 8개 루프) · `clarify.ts` 9 · `observe-templates.ts` 9 · `exec.ts` 8 · `merge.ts` 8 · `heartbeat.ts` 7 · `gateway.ts` 7 · `budget.ts` 6 · `memory.ts` 5 · `delegate.ts` 4 · `folders.ts` 1(`/api/fs/dirs`) · `activity.ts` 1
+`core.ts` 56(조직·프로젝트·두뇌·승인·저장소·git 카드) · `sism.ts` 20 · `observe.ts` 21 · `tracker.ts` 19 · `deploy.ts` 15 · `skills.ts` 10(+만들기 동작 8개 루프) · `clarify.ts` 9 · `observe-templates.ts` 9 · `exec.ts` 8 · `merge.ts` 8 · `heartbeat.ts` 7 · `gateway.ts` 7 · `budget.ts` 6 · `memory.ts` 5 · `delegate.ts` 4 · `folders.ts` 1(`/api/fs/dirs`) · `activity.ts` 1
 - 다시 세는 법: `for f in src/web/api/*.ts; do echo "$f $(grep -cE '^\s*route\(' $f)"; done`
 - 등록: 모듈이 `route(method, pattern, handler)` 를 import 시점에 부르고 `src/web/routes.ts` 에 import 한 줄. 고정 길(`/api/skills/drafts`)은 `:id` 보다 먼저 등록
 - `GET /api/runs` 는 `{runs, nextCursor}` 한 쪽씩 준다(ORB-395, `listRunPage`) - 다음 쪽은 `before=<마지막 run id>`, 같은 시작 시각은 rowid 로 가른다. 찾지 못한 위치는 400. `hide=observe-read`는 모든 모니터링 정기 읽기를, `hide=observe-read-succeeded`는 성공한 정기 읽기만 제외한다. 숨김·상태 조건을 `limit` 전에 적용한다. 홈 목록은 후자를 사용해 실패·보류·진행 중 읽기와 probe·진단을 남긴다.
@@ -111,6 +117,8 @@ function mustManage(app, person: Person, projectId: string | null): void {
 
 ## 배포 API·화면 (ORB-168)
 - [deploy.md](deploy.md) 로 옮겼다 - 대상·금고·카드·조정·잠금 해제·운반 정체·시험
+- 배포 순서(ORB-475)는 전체 owner의 `PATCH /api/deploy/targets/:id`로 설정한다. 본문에 `version`과 `repoRoot` 또는 `after`만 보내면 Jenkins 확인을 유지한다. 각 칸은 `null`이나 빈 문자열로 비운다. 진행 중이거나 결과를 모르는 배포로 설정이 잠겼으면 409다.
+- `GET /api/deploy/targets/:id/head`는 대상에 `after`가 있거나 이슈·배포 순서 판정이 막히면 `order`도 돌려준다. 그 밖의 응답은 `{commit, tree}`다.
 
 ## 원격 push API (ORB-199)
 - `GET /api/projects/:id/repos/:root/push` 미리 보기 `{ok,state:"ready"|"up-to-date"|"refused",code,reason,remote,url(자격 정보 지움),branch,localBranch,sha,remoteOid,viewHash}` - 원격을 읽으므로(ls-remote) 병합 버튼과 같은 `mustBeHuman`(`src/merge/merge.ts:32`, viewer 아님 + `canApprove`)
