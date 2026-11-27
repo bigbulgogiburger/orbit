@@ -64,17 +64,19 @@ export function isAncestorSync(top: string, a: string, b: string): boolean | nul
 }
 
 type GitRead<T> = Generator<[args: string[], opts?: GitOptions], T, GitResult>;
+/** 성공 근거를 확인할 때는 움직일 수 있는 Orbit branch 판정을 건너뛴다. */
+export type CarriedOptions = { proof?: boolean };
 
 // 두 실행 방식은 같은 판정과 git 인자를 공유한다. 일꾼에서는 비동기, 카드의 낡음 확인에서는 동기.
-export async function carried<T extends { commits: string[] }>(top: string, items: readonly T[], head: string, since: string | null): Promise<T[] | null> {
-  const read = carriedReads(items, head, since);
+export async function carried<T extends { commits: string[] }>(top: string, items: readonly T[], head: string, since: string | null, options?: CarriedOptions): Promise<T[] | null> {
+  const read = carriedReads(items, head, since, options);
   let next = read.next();
   while (!next.done) next = read.next(await tryGitAsync(top, ...next.value));
   return next.value;
 }
 
-export function carriedSync<T extends { commits: string[] }>(top: string, items: readonly T[], head: string, since: string | null): T[] | null {
-  const read = carriedReads(items, head, since);
+export function carriedSync<T extends { commits: string[] }>(top: string, items: readonly T[], head: string, since: string | null, options?: CarriedOptions): T[] | null {
+  const read = carriedReads(items, head, since, options);
   let next = read.next();
   while (!next.done) next = read.next(tryGit(top, ...next.value));
   return next.value;
@@ -166,7 +168,7 @@ function* matchingPatches(commits: string[], head: string, since: string | null)
   return matches;
 }
 
-function* carriedReads<T extends { commits: string[] }>(items: readonly T[], head: string, since: string | null): GitRead<T[] | null> {
+function* carriedReads<T extends { commits: string[] }>(items: readonly T[], head: string, since: string | null, { proof = false }: CarriedOptions = {}): GitRead<T[] | null> {
   const candidates = items.filter((item) => item.commits.length > 0);
   if (candidates.length === 0) return [];
   const matched = new Set(candidates.filter(exceedsCommitLimit));
@@ -194,7 +196,7 @@ function* carriedReads<T extends { commits: string[] }>(items: readonly T[], hea
     if (item.commits.some((oid) => newAncestors.has(oid))) matched.add(item);
   }
 
-  const branches = remaining().flatMap((item) => "workId" in item && typeof item.workId === "string"
+  const branches = proof ? [] : remaining().flatMap((item) => "workId" in item && typeof item.workId === "string"
     ? [{ item, ref: `refs/heads/orbit/${item.workId}` }] : []);
   if (branches.length > 0) {
     const refs = yield [["for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/orbit"]];

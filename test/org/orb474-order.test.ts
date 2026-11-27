@@ -7,7 +7,7 @@ import test, { type TestContext } from "node:test";
 import { createProject } from "../../src/org/projects.ts";
 import { startRun } from "../../src/org/runs.ts";
 import { createWork, transitionWork } from "../../src/org/work.ts";
-import { carried, carriedSync, isAncestorSync, orderWaits, repoIssues, waitText } from "../../src/org/order.ts";
+import { carried, carriedSync, isAncestorSync, orderWaits, repoIssues, waitText, type CarriedOptions } from "../../src/org/order.ts";
 import { gitSpawns } from "../../src/runner/git.ts";
 import { orgApp } from "./helpers.ts";
 
@@ -34,10 +34,10 @@ function repo(t: TestContext) {
 }
 
 async function expectCarried<T extends { commits: string[] }>(
-  top: string, items: T[], head: string, since: string | null, expected: T[] | null,
+  top: string, items: T[], head: string, since: string | null, expected: T[] | null, options?: CarriedOptions,
 ) {
-  assert.deepEqual(carriedSync(top, items, head, since), expected);
-  assert.deepEqual(await carried(top, items, head, since), expected);
+  assert.deepEqual(carriedSync(top, items, head, since, options), expected);
+  assert.deepEqual(await carried(top, items, head, since, options), expected);
 }
 
 test("D2 reuses M1 dependencies and keeps all distinct delegate commits for that project and repo", (t) => {
@@ -108,6 +108,7 @@ test("D2 matches real rebase and cherry-pick copies by stable patch id when bran
   const copy = git(["rev-parse", "HEAD"]);
   assert.notEqual(copy, candidate);
   await expectCarried(top, [item], copy, copyBase, [item]);
+  await expectCarried(top, [item], copy, null, [item], { proof: true });
 });
 
 test("D2 uses an exact rewritten Orbit branch tip even when the old commit object is missing", async (t) => {

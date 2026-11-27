@@ -601,6 +601,30 @@ test("ORB-475 F5 다른 저장소는 최신 성공 commit에 앞 이슈가 있�
   } finally { await w.close(); }
 });
 
+test("ORB-475 Fix8 다른 저장소의 선행 배포는 움직인 이슈 branch를 성공 근거로 쓰지 않아요", async () => {
+  const w = await world();
+  try {
+    const { pay, order, payT, orderT, payBase, payCommit, payIssue } = await crossRepo(w);
+    const ref = `refs/heads/orbit/${payIssue.id}`;
+    git(pay.dir, ["update-ref", ref, payCommit]);
+    success(w, "matching", payT, pay, payCommit);
+    const card = await ask(w, orderT, order);
+
+    success(w, "rolled-back", payT, pay, payBase);
+    git(pay.dir, ["update-ref", ref, payBase, payCommit]);
+    const counter = writes(w);
+    const issued = await ask(w, orderT, order).then(() => null, (error: unknown) => error);
+    const stale = cardStale(w.app, card);
+    assert.deepEqual([issued instanceof OrbitError && issued.code === "HOLD" ? issued.message.split(":")[0] : issued, stale],
+      ["AFTER_NOT_DEPLOYED", "AFTER_NOT_DEPLOYED"]);
+    counter.assertNone("앞 이슈의 실제 배포 근거가 없으면 카드를 쓰지 않아요");
+
+    success(w, "matching-again", payT, pay, payCommit);
+    assert.ok(await ask(w, orderT, order));
+    assert.equal(cardStale(w.app, card), null);
+  } finally { await w.close(); }
+});
+
 test("ORB-475 F5 낡음 확인의 Git 호출 수는 성공 이력 1건과 31건에서 같아요", async () => {
   const w = await world();
   try {

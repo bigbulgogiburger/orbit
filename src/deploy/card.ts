@@ -1,7 +1,7 @@
 import type { App } from "../core/app.ts";
 import { newId } from "../core/app.ts";
 import { one, run, tx } from "../core/db.ts";
-import { carried, carriedSync, exceedsCommitLimit, orderWaits, repoIssues, waitText } from "../org/order.ts";
+import { carried, carriedSync, exceedsCommitLimit, orderWaits, repoIssues, waitText, type CarriedOptions } from "../org/order.ts";
 import { getWork, type WorkItem } from "../org/work.ts";
 import { orbitAuthMasker } from "../core/auth-secrets.ts";
 import { OrbitError, text } from "../core/errors.ts";
@@ -89,7 +89,7 @@ type DeploymentIdentity = Required<Pick<Deployment, "jobIdentity" | "transportId
 type OrderTarget = Pick<Target, "after" | "archived" | "deleting" | "enabled" | "name" | "projectId" | "repoRoot">;
 type OrderWork = Pick<WorkItem, "dependsOn" | "repoRoot" | "title">;
 type OrderRead = <T>(fromDb: () => T) => T;
-type CarriedAsk = { top: string; items: readonly { commits: string[] }[]; head: string; since: string | null };
+type CarriedAsk = { top: string; items: readonly { commits: string[] }[]; head: string; since: string | null; options?: CarriedOptions };
 type OrderGen<T> = Generator<CarriedAsk, T, { commits: string[] }[] | null>;
 function orderIdentity(app: App, target: Target): DeploymentIdentity | null {
   try { return { jobIdentity: jobIdentity(target), transportIdentity: transportIdentity(app, target) }; }
@@ -106,10 +106,10 @@ function lastSucceeded(app: App, targetId: string, root: string, identity: Deplo
       AND (? IS NULL OR json_extract(i.data,'$.commit')=?)
     ORDER BY d.rowid DESC LIMIT 1`, targetId, root, identity.jobIdentity, identity.transportIdentity, commit, commit) ?? null;
 }
-function* carriedOf<T extends { commits: string[] }>(top: string, items: readonly T[], head: string, since: string | null): OrderGen<T[] | null> {
-  let got = yield { top, items, head, since };
+function* carriedOf<T extends { commits: string[] }>(top: string, items: readonly T[], head: string, since: string | null, options?: CarriedOptions): OrderGen<T[] | null> {
+  let got = yield { top, items, head, since, options };
   // since commit 을 못 읽으면(그 사이 지워짐 등) since 없이 한 번 더 본다 - 더 많이 싣는 쪽(더 엄격)이라 통과로 새지 않는다.
-  if (got === null && since !== null) got = yield { top, items, head, since: null };
+  if (got === null && since !== null) got = yield { top, items, head, since: null, options };
   return got as T[] | null;
 }
 const readTarget = (app: App, id: string): Target | undefined => {
@@ -206,7 +206,7 @@ function* orderSteps(app: App, t: Target, i: OrderIn, read: OrderRead = (fromDb)
     const identity = connection();
     if (identity === null) { connectionUnverified(); continue; }
     const latest = read(() => lastSucceeded(app, link.id, aRoot, identity));
-    const got = latest === null ? [] : yield* carriedOf(aPath, required, latest.commit, null);
+    const got = latest === null ? [] : yield* carriedOf(aPath, required, latest.commit, null, { proof: true });
     if (got === null) { step("unknown", "ORDER_UNKNOWN", UNKNOWN_TEXT); continue; }
     const missingIssue = required.find(issue => !got.includes(issue));
     if (missingIssue === undefined) step("succeeded");
@@ -219,14 +219,14 @@ function* orderSteps(app: App, t: Target, i: OrderIn, read: OrderRead = (fromDb)
 export function orderViewSync(app: App, t: Target, root: string, commit: string): OrderView {
   const g = orderSteps(app, t, { projectId: t.projectId, root, commit });
   let n = g.next();
-  while (!n.done) n = g.next(carriedSync(n.value.top, n.value.items, n.value.head, n.value.since));
+  while (!n.done) n = g.next(carriedSync(n.value.top, n.value.items, n.value.head, n.value.since, n.value.options));
   return n.value;
 }
 /** 순서 판정(비동기) - 발급(issueCard, 쓰기 전)과 head 읽기(쓰기 0건). */
 export async function orderView(app: App, t: Target, root: string, commit: string, read?: OrderRead): Promise<OrderView> {
   const g = orderSteps(app, t, { projectId: t.projectId, root, commit }, read);
   let n = g.next();
-  while (!n.done) n = g.next(await carried(n.value.top, n.value.items, n.value.head, n.value.since));
+  while (!n.done) n = g.next(await carried(n.value.top, n.value.items, n.value.head, n.value.since, n.value.options));
   return n.value;
 }
 /** 막힌 코드만(없으면 null). */
