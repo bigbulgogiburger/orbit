@@ -72,8 +72,8 @@ function verdictOf(found: ReadonlySet<HoldReason>): Verdict {
 - 유효한 거절은 **같은 이름의, 더 늦은, 신원 확인된** 유효 승인(사람 검토 또는 카드 최신 답)만 뒤집는다
 - 검사·리뷰는 `changeId === change.id` 인 것만 쓴다
 - **효력은 적용된 카드 답만 - 그런데 계약은 그걸 모른다.** `judgeMergeGate` 는 `answer-received` 를 승인 후보로 읽고 `answer-applied` 는 읽지 않는다. 그래서 "접수 ≠ 적용" 은 입력을 만드는 쪽이 지킨다:
-  1. `merge/gate.ts:359` 가 `loadEffectiveDecisionEvents`(`runner/decisions.ts:355`)로 **적용된 답만** 넣는다 - `answer-applied` 가 없는 `answer-received` 는 빠지고, 손상 파일이 있는 카드는 통째로 빠진다
-  2. `merge/gate.ts:395` 가 검사·리뷰·사람 검토를 비우고(`requiredScopes: []`, 대상은 지금 값) 카드 답만으로 한 번 더 판정한다. 일부러 비운 칸 때문에 늘 나오는 `NO_REVIEW`·`NO_EVIDENCE` 를 뺀 나머지(`cardGap`)가 하나라도 있으면 카드 승인이 없는 것이고, 본 판정이 같은 뜻의 이유를 이미 보이지 않았으면 `NO_APPLIED_APPROVAL`(계약 밖 막힘)을 더한다. 어느 쪽이든 판정은 HOLD 다. 사람 검토 승인은 계약이 승인으로 읽으므로 이 재판정이 막는다
+  1. `merge/gate.ts:384` 가 `loadEffectiveDecisionEvents`(`runner/decisions.ts:355`)로 **적용된 답만** 넣는다 - `answer-applied` 가 없는 `answer-received` 는 빠지고, 손상 파일이 있는 카드는 통째로 빠진다
+  2. `merge/gate.ts:420` 가 검사·리뷰·사람 검토를 비우고(`requiredScopes: []`, 대상은 지금 값) 카드 답만으로 한 번 더 판정한다. 일부러 비운 칸 때문에 늘 나오는 `NO_REVIEW`·`NO_EVIDENCE` 를 뺀 나머지(`cardGap`)가 하나라도 있으면 카드 승인이 없는 것이고, 본 판정이 같은 뜻의 이유를 이미 보이지 않았으면 `NO_APPLIED_APPROVAL`(계약 밖 막힘)을 더한다. 어느 쪽이든 판정은 HOLD 다. 사람 검토 승인은 계약이 승인으로 읽으므로 이 재판정이 막는다
   - 그 밖(카드 화면·이력)은 `loadDecisionEvents` 로 전부 보이되 승인 효력 판단에 쓰지 않는다. 자세한 상태기계는 [runner.md](runner.md) "결정 카드"
 
 ## 6. 검사기 (`src/contract/validate.ts`)

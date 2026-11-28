@@ -40,14 +40,14 @@ graph LR
 ## 카드 발급의 기대 commit (#434)
 카드 받기 요청은 사람이 화면에서 본 온전한 commit id 를 `expectedCommit` 으로 꼭 싣는다. 서버는 그 순간 배포 branch 의 commit 과 다르면 멈추고 **아무것도 쓰지 않는다**(카드·`deploy_intents`·감사·이벤트·대상 줄·버스 알림 0 - `test/deploy/orb434-expected-commit.test.ts` 의 `writes()` 자).
 ```ts
-// src/deploy/card.ts:58 assertExpectedCommit - 없거나 모양이 틀리면 400, 다르면 409
+// src/deploy/card.ts:61 assertExpectedCommit - 없거나 모양이 틀리면 400, 다르면 409
 if (typeof expected !== "string" || !COMMIT_ID.test(expected)) throw new OrbitError("BAD_INPUT", "배포할 commit 을 확인하지 못했어요. ...", { field: "expectedCommit" });
 if (current !== expected) throw commitChanged(expected, current); // HOLD "COMMIT_CHANGED: ..." + detail {expectedCommit, currentCommit}
 ```
-- 세 번 본다: Jenkins 에 묻기 전(`src/deploy/operations.ts:133` requestCard), git·기록을 읽은 뒤(`card.ts:133`·`:136`), 쓰기 트랜잭션 바로 앞(`card.ts:160`). 순서는 모양(BAD_INPUT) → `COMMIT_CHANGED` → `COMMIT_NOT_ON_REMOTE` - 본 것이 낡았다는 것이 먼저. branch 를 못 읽으면 `COMMIT_UNVERIFIED`
-- 예전 지문 옮기기(ORB-297 `legacyPinMigration`, `operations.ts:43`)도 카드 쓰기 트랜잭션 맨 앞의 `beforeWrite`(`card.ts:162`)에서만 저장한다 - 멈출 때는 정말 0건
-- 화면이 보여 줄 commit 은 `GET /api/deploy/targets/:id/head?root=&branch=&remote=`(`src/web/api/deploy.ts:109`, 쓰기 없음, 발급과 같은 `canApprove`) - 발급 때 고정할 바로 그 값(`gitSnapshot`, 원격 추적 branch 에 들어 있음까지)
-- 화면(`ui/src/components/deploy.tsx:202`~`:218`): 일반 양식은 처음 읽은 commit 을 그 주소에 고정(pin)하고, 다시 읽은 값이 다르면 「그 사이 커밋이 바뀌었어요(앞 → 뒤)」로 제출을 끈다. 「새 커밋으로 다시 확인」을 눌러야 새 값을 보낸다. 대상·저장소·branch·원격을 바꾸면 고정을 비우고, 읽는 중·읽기 실패에는 카드 받기와 「이대로 다시 확인하고 카드 받기」를 끈다. 「이어서 배포」는 합친 commit 을 보내고, 409 면 같은 요청을 되풀이하지 않고 그 자리 발급을 끈 뒤 「배포 칸으로」를 준다(`commitChanged`, `deploy.tsx:327`). 글은 `COMMIT_CHANGED_TEXT`(`ui/src/lib/deploy-text.ts:6`). 자세한 화면 규칙은 ui.md "배포 화면"
+- 세 번 본다: Jenkins 에 묻기 전(`src/deploy/operations.ts:133` requestCard), git·기록을 읽은 뒤(`card.ts:284`·`:287`), 쓰기 트랜잭션 바로 앞(`card.ts:321`). 순서는 모양(BAD_INPUT) → `COMMIT_CHANGED` → `COMMIT_NOT_ON_REMOTE` - 본 것이 낡았다는 것이 먼저. branch 를 못 읽으면 `COMMIT_UNVERIFIED`
+- 예전 지문 옮기기(ORB-297 `legacyPinMigration`, `operations.ts:43`)도 카드 쓰기 트랜잭션 맨 앞의 `beforeWrite`(`card.ts:330`)에서만 저장한다 - 멈출 때는 정말 0건
+- 화면이 보여 줄 commit 은 `GET /api/deploy/targets/:id/head?root=&branch=&remote=`(`src/web/api/deploy.ts:117`, 쓰기 없음, 발급과 같은 `canApprove`) - 발급 때 고정할 바로 그 값(`gitSnapshot`, 원격 추적 branch 에 들어 있음까지)
+- 화면(`ui/src/components/deploy.tsx:267`~`:276`): 일반 양식은 처음 읽은 commit 을 그 주소에 고정(pin)하고, 다시 읽은 값이 다르면 「그 사이 커밋이 바뀌었어요(앞 → 뒤)」로 제출을 끈다. 「새 커밋으로 다시 확인」을 눌러야 새 값을 보낸다. 대상·저장소·branch·원격을 바꾸면 고정을 비우고, 읽는 중·읽기 실패에는 카드 받기와 「이대로 다시 확인하고 카드 받기」를 끈다. 「이어서 배포」는 합친 commit 을 보내고, 409 면 같은 요청을 되풀이하지 않고 그 자리 발급을 끈 뒤 「배포 칸으로」를 준다(`commitChanged`, `deploy.tsx:415`). 글은 `COMMIT_CHANGED_TEXT`(`ui/src/lib/deploy-text.ts:7`). 자세한 화면 규칙은 ui.md "배포 화면"
 
 ## 저장소와 배포 순서 (ORB-475)
 
@@ -76,11 +76,11 @@ if (current !== expected) throw commitChanged(expected, current); // HOLD "COMMI
 - 요청한 쪽이 끊기면(`Ctx.clientGone`, `src/web/server.ts:344` - F5·60초 한도) 새 금고 읽기를 시작하지 않고 `UNAVAILABLE` 로 끝낸다. 잘린 목록은 돌려주지 않는다(#429 FIN5, `test/deploy/fin5-targets-gone.test.ts`). 화면 한도는 `DEPLOY_TARGETS_LIMIT_MS = 60_000`(`ui/src/hooks/use-api.ts:94`, 8초 뒤 「아직 읽고 있어요」 `DEPLOY_TARGETS_SLOW_MS`. 60초 근거는 그 주석의 "금고 한 번 15초 × 대상 2개 읽기 4번" - #435 전 하나씩 읽던 때 셈)
 - 칸마다 값·없음(`null`)·**못 읽음(`undefined`)** 을 따로 둔다. 못 읽음을 없음으로 바꾸지 않는다 - `presence` 는 `true|false|null`(확인 불가)
 - 쓰기 길(토큰 넣기·지우기·대상 고치기)은 `targetSecretSnapshot`(`credentials.ts:142`)으로 `get` 을 하나씩 부른다. 한 칸이라도 못 읽으면 금고가 30초 닫히고(`VAULT_FAIL_HOLD_MS`, `src/vault/index.ts:171`) 그 쓰기는 `holdVaultCheck()`(`credentials.ts:163`) HOLD 다. 칸 단위로 느슨한 것은 읽기만 하는 목록뿐
-- 토큰을 못 읽은 대상은 어느 값이 토큰과 같은지 모르니 고정값·선택값을 **모두** `PARAMETER_UNVERIFIED`("(토큰을 확인하지 못해 가렸어요)", `src/deploy/parameter-secrets.ts:11`)로 가리고 `parametersHidden: "token-unverified"` 를 붙인다(`shownTarget`, `credentials.ts:304`). 고칠 때 이 글이 돌아오면 그 자리 옛 값을 그대로 둔다(금고가 돌아온 뒤에도, `restoreMaskedParameters`). 화면은 대상 줄·카드 받기 양식에 「토큰을 확인하지 못해 값을 가렸어요. 잠시 뒤 다시 열어 주세요.」를 보이고, 양식은 값 칸을 그리지 않고 제출을 끈다(`deploy.tsx:216`)
+- 토큰을 못 읽은 대상은 어느 값이 토큰과 같은지 모르니 고정값·선택값을 **모두** `PARAMETER_UNVERIFIED`("(토큰을 확인하지 못해 가렸어요)", `src/deploy/parameter-secrets.ts:11`)로 가리고 `parametersHidden: "token-unverified"` 를 붙인다(`shownTarget`, `credentials.ts:305`). 고칠 때 이 글이 돌아오면 그 자리 옛 값을 그대로 둔다(금고가 돌아온 뒤에도, `restoreMaskedParameters`). 화면은 대상 줄·카드 받기 양식에 「토큰을 확인하지 못해 값을 가렸어요. 잠시 뒤 다시 열어 주세요.」를 보이고, 양식은 값 칸을 그리지 않고 제출을 끈다(`deploy.tsx:300`)
 - 화면 전체가 배포 대상 주소마다 한 상태를 같이 쓴다(`useSharedApi`, `ui/src/hooks/use-api.ts:265`). 다시 읽기 신호는 `deployChange` - 목록을 바꿀 수 없는 주제만 든 알림 묶음은 건너뛰고 모르는 주제는 읽는다(`createQuietScope`, `ui/src/lib/store.ts:125`, #436)
 
 ## 규칙 값 속 토큰 (ORB-412)
-- 고정값·선택값(`fixed`·`enum`)에는 Jenkins 토큰을 넣지 못한다(`assertPublicParameters`, `credentials.ts:175` - BAD_INPUT). 대상 만들기는 새 id 라 금고 없이 토큰 모양만 본다, 고치기는 지금 토큰의 모든 꼴과 대조(금고 못 읽으면 HOLD), 토큰 넣기는 새 토큰의 모든 꼴과 지금 규칙을 대조, 카드 발급은 다시 `SECRET_IN_CARD`(`card.ts:146`)
+- 고정값·선택값(`fixed`·`enum`)에는 Jenkins 토큰을 넣지 못한다(`assertPublicParameters`, `credentials.ts:175` - BAD_INPUT). 대상 만들기는 새 id 라 금고 없이 토큰 모양만 본다, 고치기는 지금 토큰의 모든 꼴과 대조(금고 못 읽으면 HOLD), 토큰 넣기는 새 토큰의 모든 꼴과 지금 규칙을 대조, 카드 발급은 다시 `SECRET_IN_CARD`(`card.ts:307`)
 - 값을 모를 때의 토큰 모양은 v2 생성 토큰 꼴(`11` + 16진 32자)만 본다(`looksLikeJenkinsToken`, `parameter-secrets.ts:5`) - 옛 토큰과 MD5 체크섬은 같은 꼴이라 32자 체크섬은 통과. 아는 토큰은 32자 이상이면 포함 검사, 짧으면 같음 검사(`matchesJenkinsToken`). 사용자 이름이 지워지고 토큰만 남아도 Basic 꼴(`base64(?:token)`)을 찾는다(`containsBasicToken`)
 - 화면·API 에는 토큰과 같은 값을 `***`(`PARAMETER_MASK`)로 가린다(`publicTarget`). 고칠 때 `***` 가 돌아오면 가렸던 자리만 옛 값으로 되돌린다 - 공개 값 `***` 은 그대로(ORB-412). 선택값 일부를 가렸으면 가린 줄을 그대로 두거나 모두 실제 값으로 다시 넣어야 한다
 - 진행 중·결과 모름(`settingsLocked`) 대상에서 규칙과 겹친 토큰도 바꾸거나 지울 수 있다(GET 조정을 살리려고). 그 자리는 서버 전용 `retiredTokenSlots`(`types.ts`, `publicTarget` 이 지움)에 남겨 계속 가리고, 감사에는 "옛 토큰이 규칙에 남음" 만 적는다
@@ -89,7 +89,7 @@ if (current !== expected) throw commitChanged(expected, current); // HOLD "COMMI
 - 지문은 job **정의**만(맨 위 칸별 `configParts`, 빌드가 다시 쓰는 `actions` 는 뺌, `src/deploy/job-config.ts:16`). 바뀌면 바뀐 칸 이름과 함께 `STALE_JOB_CONFIG`(`sameJobConfig`, `operations.ts:34`, ORB-232). config.xml 을 못 읽으면(ExtendedRead 없음, 403) 파라미터 이름만 확인하고 `configUnread` 로 진행하며 카드 본문에 그 사실을 적는다(ORB-235, GUARD:orb235-unread·orb235-unread-card). 칸 정보 없는 옛 지문은 job 이 그대로면 첫 카드에서 새 지문으로 한 번 옮긴다(ORB-297)
 - 마지막 확인 결과는 표 `deploy_verifications`(대상 칸 아님, 이유는 오류 코드만)에 남아 목록 `lastVerify` 로 보인다(ORB-273, `src/deploy/store.ts:32`)
 - 연결 마법사(ORB-431)는 `POST /verify {version, preview:true}` 로 저장 없이 단계 결과(`verification.steps` - reach·auth·job·parameters)·job 파라미터 정의·`configHash` 를 받고, 보낼 값을 저장한 뒤 `{version, expectedConfigHash}` 로 같은 job 설정인지 확인하며 켠다(다르면 `STALE_JOB_CONFIG`). preview 는 `deploy_verifications` 에 남기지 않는다. 비밀 같은 이름의 Jenkins 파라미터는 값을 보이지 않는다(`SECRET_PARAMETER`, `job-config.ts:131`)
-- 실패한 빌드는 `consoleText` 를 읽어 원인 종류만 남긴다 - 256KB 를 넘거나 200 이 아니면 분류하지 않고 버린다(`src/deploy/jenkins.ts:51`, `failureKind` - `repository-access`·`build-script`·`unknown`, `src/deploy/failure.ts:13`, ORB-356). 콘솔 원문은 저장하지 않고 지시·승인으로 쓰지 않는다. 읽을 때도 `failure.kind` 는 세 값 밖이면 `unknown` 으로 좁힌다(`classificationOnly`, `src/deploy/store.ts:196`). Jenkins 빌드 주소(`jenkinsBuildUrl`)는 https 대상만 남긴다 - ssh 터널의 loopback 주소는 남기지 않는다(`jenkins.ts:190`). 저장소 키 설정 길은 github.com·gitlab.com 만(`deployKeySettings`). 카드 근거에는 같은 tree 의 검사·리뷰·적용 결정을 읽기 전용으로 붙인다(`readDeployEvidence`, `card.ts:139` - 효력 없음)
+- 실패한 빌드는 `consoleText` 를 읽어 원인 종류만 남긴다 - 256KB 를 넘거나 200 이 아니면 분류하지 않고 버린다(`src/deploy/jenkins.ts:51`, `failureKind` - `repository-access`·`build-script`·`unknown`, `src/deploy/failure.ts:13`, ORB-356). 콘솔 원문은 저장하지 않고 지시·승인으로 쓰지 않는다. 읽을 때도 `failure.kind` 는 세 값 밖이면 `unknown` 으로 좁힌다(`classificationOnly`, `src/deploy/store.ts:244`). Jenkins 빌드 주소(`jenkinsBuildUrl`)는 https 대상만 남긴다 - ssh 터널의 loopback 주소는 남기지 않는다(`jenkins.ts:190`). 저장소 키 설정 길은 github.com·gitlab.com 만(`deployKeySettings`). 카드 근거에는 같은 tree 의 검사·리뷰·적용 결정을 읽기 전용으로 붙인다(`readDeployEvidence`, `card.ts:300` - 효력 없음)
 
 ## 고르는 기준
 - 결과 모름(`unknown`)일 때: 같은 job 정체면 → GET 조정(`reconcile`, 프로젝트 `canApprove`, 자격만 바뀐 같은 서버도 가능) / 운반 정체가 바뀌었거나 조회할 수 없으면 → 전체 owner 의 명시 해제(`release-lock`, Jenkins I/O 없음)
@@ -101,7 +101,7 @@ if (current !== expected) throw commitChanged(expected, current); // HOLD "COMMI
 ## 모듈 경계 (구 architecture.md)
 src/deploy/는 대상·금고 ref·카드·원자적 소비·표준 Jenkins REST를 담당한다. 기능 모듈 간 import 대신 core/hooks의 deploy admission(estop 만 - ORB-235 로 budget 을 뺐다)과 deployTunnelProvider를 사용한다(카드에 예산 판을 묶던 deployBudgetRevision 은 ORB-235 로 사라졌고, 옛 카드의 `DeployIntent.budgetRevision` 칸만 남아 묶지 않는다). budget은 배포 run(refs.deploy manual run)을 원장·미정산에 넣지 않고, ORB-235 이전 옛 배포 원장 줄은 덧붙인 고침으로 "쓴 것 없음"이 된다(`src/budget/ledger.ts:171` GUARD:orb235-old-deploy-rows). observe/deploy-tunnel은 SSH 원천과 자격을 공급하고 runner/owned-process가 argv 프로세스를 소유한다. core의 startup recovery 등록(`src/deploy/service.ts`)은 daemon 자리 잠금 뒤 일반 run 회수보다 먼저 호출하며 POST를 재생하지 않는다. 웹 등록은 web/routes.ts, 복구 등록은 daemon/index.ts, doctor는 공개 대상/ref 상태만 읽는다.
 
-deployTunnelProvider의 identity는 SSH peer/실행 경로·고정 호스트 키/지문만 해시하고 자격은 제외한다. snapshot은 카드 신선도와 터널 준비를 위해 자격 판도 포함한다. deploy는 identity와 원격 loopback 포트(HTTPS는 origin)를 대상 확인·카드·소비 기록에 고정한다(`transportIdentity`, `src/deploy/store.ts:120`). 연결 전과 각 인증 요청 직전에 현재 정체를 비교하고, 달라지면 TRANSPORT_IDENTITY_CHANGED/HOLD·unknown 잠금 유지다. 자격만 교체한 같은 서버의 GET 조정은 가능하다.
+deployTunnelProvider의 identity는 SSH peer/실행 경로·고정 호스트 키/지문만 해시하고 자격은 제외한다. snapshot은 카드 신선도와 터널 준비를 위해 자격 판도 포함한다. deploy는 identity와 원격 loopback 포트(HTTPS는 origin)를 대상 확인·카드·소비 기록에 고정한다(`transportIdentity`, `src/deploy/store.ts:168`). 연결 전과 각 인증 요청 직전에 현재 정체를 비교하고, 달라지면 TRANSPORT_IDENTITY_CHANGED/HOLD·unknown 잠금 유지다. 자격만 교체한 같은 서버의 GET 조정은 가능하다.
 
 ## SSH 공급자 (구 observe.md)
 observe/deploy-tunnel.ts는 core/hooks에 같은 프로젝트의 등록 SSH 원천 조회/일회용 터널을 등록한다. 기존 로그 읽기·행동 카드와 별개이며 AWS 관측 권한을 배포 권한으로 쓰지 않는다. 명시적 host/port/user·고정 host key·현재 자격만 사용하고 alias/포워딩 금지는 HOLD다. -N/-L·전용 known_hosts·ExitOnForwardFailure를 고정하며(`sshTunnelArgs`, `src/observe/deploy-tunnel.ts:31`) 읽기의 ClearAllForwardings=yes는 사용하지 않는다. Jenkins 토큰은 이 공급자가 읽지 않는다. SSH 자격은 기존 금고/ASKPASS 경계만 사용하고 이번 터널 종료와 개인 파일 정리를 확인한다.
