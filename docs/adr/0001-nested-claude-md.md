@@ -3,6 +3,7 @@
 > Status: Accepted
 > Date: 2026-11-09
 > Scope: cross-cutting (루트 · sub-src · sub-ui)
+> 2026-11-28 덧붙임: [ADR-003](0003-ai-claude-md.md) 으로 AI(`src/brains/CLAUDE.md`)를 넷째로 더했다. 아래 결정 3(문서는 루트)은 그대로다
 
 ## Context
 - 루트 `CLAUDE.md` 가 122줄로 단일 프로젝트 상한(120)을 넘었고, Key Rules 22줄 중 대부분이 `src/` 전용 규칙이었다. 화면(`ui/`)만 고치는 세션에도 계약·러너·두뇌 금지 규칙이 전부 실렸다

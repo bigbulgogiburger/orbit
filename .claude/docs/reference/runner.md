@@ -82,7 +82,7 @@ graph LR
 - 카드·게이트의 한 계산 안에서는 처음 해석한 OID와 diff를 patch-id·리뷰 지문에 공유한다(`includeDiff`). `readContext`·정책·`changeOf`·카드·게이트 계산은 Promise이며 호출부가 await한다. 승인과 base 고정 뒤 common-dir와 diff→patch-id만 겹친다. base 후보·외부 head·위임 입장은 기존 순서대로 처리한다. 요청 사이의 ref·HEAD·승인 설정·판정 캐시는 없고, 접수·적용·병합 직전 재검증은 각각 새로 읽는다(ORB-79, [설계·측정](../../../docs/ORB-79-dev-guide.md)).
 - 머지 판정의 읽기 길(`mergeGate` - 화면 GET · `orbit merge gate`)만 범위에서 고정한 top · head · base OID 를 `readContext({ fixed })` 로 넘겨 같은 질문을 다시 하지 않고, 화면용 Git(`worktree list` → `status` · `for-each-ref`, 판정 값에 안 들어감)을 함께 띄운다. 대상 branch 는 지금처럼 두 번 읽는다(한 번으로 줄이면 사이에 옮겨진 대상을 놓친다). 쓰기 직전 판정(`merge.ts` 의 `judgeGate(app, req)`)은 넘기지 않아 질문 · 순서가 그대로다. 그래서 읽기 길은 쓰기 길보다 git 을 3번 덜 띄운다(시험 `test/merge/orb433-gate-reads.test.ts:103`, 커밋 실측 판정 한 번 16번 → 13번, 저장소 20개 판정 GET 가운데값 6.3초 → 5.2초, #433). 두 길의 값·판정 해시는 같다. 일꾼 줄 나누기는 [web-api.md](web-api.md), attention 다시 읽기 조건(`ATTENTION_QUIET_TOPICS`)은 [ui.md](../../../ui/.claude/docs/reference/ui.md)
 ```ts
-// src/merge/gate.ts:198 - 읽기 길만 fixed 를 넘긴다
+// src/merge/gate.ts:214 - 읽기 길만 fixed 를 넘긴다
 const read = (await readContext({ repoDir: top, home: app.home, head, base, includeDiff: true, ...(readOnly ? { fixed: { top, head, base } } : {}) }));
 ```
 
@@ -164,12 +164,12 @@ if (!exclusiveWrite(fileOf(store, rec.cardId, v.version, "answer"), jsonText(eve
 - 발급 순서: view 를 배타 생성한 쪽이 버전 번호를 차지하고 issued 를 마지막에 쓴다. view 만 있는 버전(`rec.incomplete`)은 같은 화면이면 이어서 끝내고 다른 화면이면 건너뛴다. 충돌하면 8번까지(`ISSUE_TRIES`) 다시 읽어 판단(`CONFLICT`)
 - 카드 id = `card-` + sha256(변경 id)[:12](`cardIdOf`). 상태: `[열림]`·`[접수됨·적용 전]`·`[적용됨]`·`[만료]`·`[대체됨]`. 화면 해시는 `head` 커밋을 뺀다(같은 tree 의 amend 는 같은 카드 버전)
 - 접수 거절 코드: `NO_CARD` `CORRUPT` `NO_VERSION` `NOT_LATEST`(더 새 버전 있음 - 쓴 직후 새 버전이 나왔을 때도, 쓰기에서 졌을 때도). 적용 쓰기에서 졌는데 적용 이벤트가 안 읽히면 `IN_PROGRESS`(표식만 남음) `EXPIRED` `STALE`(대상이 바뀜 → `expired` 기록) `VIEW_CHANGED` `BAD_ANSWER` `ALREADY_ANSWERED`. 접수는 효력이 아니라 기록이다 - `applyAnswer` 가 최신성을 **다시** 조회해 별도 `answer-applied` 를 남기고, 아니면 `expired`. 이미 적용한 답도 지금 대상이 그대로일 때만 `already`, 바뀌었으면 `STALE`(만료를 새로 쓰지 않음). CLI 는 접수·적용 **직전에 변경·정책을 다시 읽는다**(`reread`) - 못 읽으면 거절(저장소 신원 확인이 15초를 넘으면 `UNAVAILABLE`, 종료 2, #397)
-- **머지 게이트 입력은 `loadEffectiveDecisionEvents`** - 적용된 답만 넣는다(`v.answer !== null && v.applied !== null` 일 때만 `answer-received` 를 남김, `decisions.ts:355`). 계약 판정은 `answer-applied` 를 읽지 않아서 접수만 된 답이 승인으로 쓰이는 걸 이 걸러내기가 막는다. 입력을 만드는 쪽(ORB-15, `merge/gate.ts:359`)은 `loadDecisionEvents` 를 직접 쓰지 않는다
+- **머지 게이트 입력은 `loadEffectiveDecisionEvents`** - 적용된 답만 넣는다(`v.answer !== null && v.applied !== null` 일 때만 `answer-received` 를 남김, `decisions.ts:355`). 계약 판정은 `answer-applied` 를 읽지 않아서 접수만 된 답이 승인으로 쓰이는 걸 이 걸러내기가 막는다. 입력을 만드는 쪽(ORB-15, `merge/gate.ts:384`)은 `loadDecisionEvents` 를 직접 쓰지 않는다
 - 신원: 비대화형(파이프·에이전트가 돌린 명령)은 `--unverified` 없이는 접수 거절(`NOT_INTERACTIVE`, 종료 2). `--unverified` 접수는 `identityVerified: false` 라 계약 판정이 `IDENTITY_UNVERIFIED` 로 보류. 고의 가짜 TTY 는 위협 모델 밖(MINOR)
 - 종료 코드: 0 끝남 · 1 규칙상 못 함(`STALE`·`ALREADY_ANSWERED`·`VIEW_CHANGED`·`NOT_LATEST`·`EXPIRED`·`NO_ANSWER`) · 2 시작 못 함(`NO_CARD`·`NO_VERSION`·`CORRUPT`·정책 없음·승인 안 된 저장소·`NOT_INTERACTIVE`·`UNAVAILABLE`) · 64 사용법. `show`·`answer`·`apply` 는 먼저 `expireIfStale` 로 게으르게 만료를 기록한다
 - 카드의 AI 필수 지적 수는 머지 게이트처럼 **지금 값과 맞는 리뷰 전부**에서 센다(최신 리뷰 하나만 보면 앞선 열린 필수 지적이 깨끗한 새 리뷰에 가려진다)
 - AI 지적의 `resolution`(fixed·accepted)은 `src/runner/resolutions.ts` 가 **따로 배타 생성 기록**으로 남기고(머지 게이트는 `src/merge/records.ts` 로 다시 내보내 씀) 판정 직전에 `withResolutions` 로 리뷰에 겹친다 - 리뷰 원본 파일은 고치지 않는다. 남기는 사람은 세션의 사람이거나 대화형 CLI 일 때만(신원 확인됨), 신원 미확인 처리 기록은 게이트가 쓰지 않는다. 열린 필수 지적이 있으면 카드가 reject 를 추천하고 게이트가 `REQUIRED_FINDING_OPEN` 으로 보류한다
-- **사람 검토 기록(human-review, `runner/human-reviews.ts`)은 리뷰(②)를 대신할 뿐 승인(④)이 아니다** - 머지 게이트 PASS 는 계약 PASS + 적용된 결정 카드 승인의 효력 + 계약 밖 막힘 0개일 때만. 카드 답만 넣어 계약을 한 번 더 판정해 승인 칸을 따로 본다(`merge/gate.ts:395`, 남는 이유가 있으면 `NO_APPLIED_APPROVAL`)
+- **사람 검토 기록(human-review, `runner/human-reviews.ts`)은 리뷰(②)를 대신할 뿐 승인(④)이 아니다** - 머지 게이트 PASS 는 계약 PASS + 적용된 결정 카드 승인의 효력 + 계약 밖 막힘 0개일 때만. 카드 답만 넣어 계약을 한 번 더 판정해 승인 칸을 따로 본다(`merge/gate.ts:420`, 남는 이유가 있으면 `NO_APPLIED_APPROVAL`)
 - 사람 글 말투(#436): 서버·CLI·merge·push 의 사람용 글 대부분을 해요체로 고쳤다(전부는 아님 - 예: `cli/card.ts:112` "철회됐다"). 오류 코드·판정에 묶인 글은 그대로다. `gateHash`·push `viewHash` 는 이유 글을 담지 않아 이유 글을 고쳐도 해시가 안 바뀐다. 카드 `viewHash`(`card.ts:56`)는 화면 전체(선택지 `OPTIONS` 의 effect 글 포함, "…합니다")를 담으므로 그 글은 그대로 둔다 - 바꾸면 옛 카드가 `VIEW_CHANGED` 가 된다. 갈래표 `docs/research/ux-2026-11/ruler-copy-scope.json`, 시험 `test/web/orb340-terms.test.ts`
 
 ## 머지 게이트 · CLI

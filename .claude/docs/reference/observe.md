@@ -71,7 +71,7 @@ graph LR
 ### 묶기 - 지문
 - 지문 = 정규화한 메시지 + 스택 첫 줄의 SHA256(`piecesFrom`). JSON 한 줄 로그는 `groupingText` 가 서버를 가리키는 최상위 키(`node`·`host`·`hostname`·`instance`·`server`·`pod`·`container`·`pid`·`time`·`timestamp`·`ts`·`at`·`@timestamp`·`datetime`, 대소문자 무시)를 **지문 입력에서만** 뺀다. 조각·제목·`eventKey` 는 원래 줄, 글자 로그·중첩 키·뺄 키가 없는 JSON 은 지문 그대로(ORB-182, 옛 일감 마이그레이션 없음)
 
-- 사람에게 보이는 이슈 제목은 `titleText`(`group.ts:262`)로 맨 앞 시각 자리표시를 빼고 나머지 `<id>`·`<n>` 등은 `…` 로 바꾼다 - 지문·조각은 그대로(ORB-367). `collect` 의 `counted` 는 이번 줄로 횟수가 올랐는지(다른 소스가 이미 센 겹친 줄이면 false)
+- 사람에게 보이는 이슈 제목은 `titleText`(`group.ts:320`)로 맨 앞 시각 자리표시를 빼고 나머지 `<id>`·`<n>` 등은 `…` 로 바꾼다 - 지문·조각은 그대로(ORB-367). `collect` 의 `counted` 는 이번 줄로 횟수가 올랐는지(다른 소스가 이미 센 겹친 줄이면 false)
 - 사고 이슈 배정(#344·#476)은 **저장소 담당 → 소스 담당 → 리드 규칙** 순서다. 저장소 담당과 소스 담당은 각각 그 프로젝트에서 일할 수 있을 때 고른다. 새 사고 이슈, 소스 목록의 배정 표시, 담당이 비어 있는 이슈의 진단은 모두 `routeForSource`로 담당을 정한다. 소스 목록의 진단 준비 상태도 이렇게 고른 담당의 실행 환경으로 판정한다.
 - 사고가 다시 나면 `attachOnRepeat`가 이미 열린 이슈의 빈 저장소 칸을 채운다. 소스에 정한 저장소가 아직 프로젝트에 붙어 있어야 하고, M1의 `updateWork` 검사에 걸리면 사고 기록만 이어 간다. 담당은 비어 있을 때만 정한다. 이미 정한 저장소나 담당은 보존하며, 완료·취소 이슈는 다시 열더라도 그 자리에서 저장소나 담당을 채우지 않는다.
 
@@ -83,7 +83,7 @@ graph LR
 
 ### SSH 연결 마법사 (#431, #341)
 - 화면 `observe-wizard.tsx`(+ `connect-wizard.tsx`·`connect-paste.tsx` - 붙여 넣은 `ssh …` 명령·ssh config 덩어리를 `ui/src/lib/paste-connect.ts` 의 `parseSshCommand`·`parseSshConfig` 로 양식 칸에 채움. 서버로 보내는 것은 양식 값뿐). 키 파일 경로 `~/…` 는 서버가 홈 기준 절대 경로로 바꾼 뒤 기존 모양 검사(`commands.ts`)
-- 마법사가 만드는 SSH 소스는 만들기 입력에 `setupPending: true`(ssh 만 받음, `store.ts:146`)를 실어 **첫 읽기가 끝날 때까지 정기 읽기에서 빠진다**(틱·`nextReadAt` 둘 다, 같은 이름 검사에서도 제외). 화면 길(`observe-wizard.tsx`): `POST …/probe`(`steps: true`, 붙여 넣은 지문이 있으면 그 단계 안에서 대조·고정) → 지문을 사람이 봐야 하면 `POST …/confirm-host` 뒤 다시 probe → `POST …/finish-setup`(첫 읽기 + 수치, 성공하면 `setupPending` 을 지움, 남아 있으면 HOLD). 진행 상태는 `GET …/probe` 로 다시 읽는다(`sshProbeProgress`, 단계 + `save-log`·`save-metrics`)
+- 마법사가 만드는 SSH 소스는 만들기 입력에 `setupPending: true`(ssh 만 받음, `store.ts:147`)를 실어 **첫 읽기가 끝날 때까지 정기 읽기에서 빠진다**(틱·`nextReadAt` 둘 다, 같은 이름 검사에서도 제외). 화면 길(`observe-wizard.tsx`): `POST …/probe`(`steps: true`, 붙여 넣은 지문이 있으면 그 단계 안에서 대조·고정) → 지문을 사람이 봐야 하면 `POST …/confirm-host` 뒤 다시 probe → `POST …/finish-setup`(첫 읽기 + 수치, 성공하면 `setupPending` 을 지움, 남아 있으면 HOLD). 진행 상태는 `GET …/probe` 로 다시 읽는다(`sshProbeProgress`, 단계 + `save-log`·`save-metrics`)
 - 그 밖의 새 길: `POST …/connect`(`connectSource`, #341 - `fingerprint` 면 확인·고정, `expectedFingerprint` 거나 열쇠가 없으면 지문 받기, 그다음 읽기 또는 연결 확인) · `PATCH /api/observe/sources/:id`(`configureSsh` - 연결 설정 고치기) · `GET /api/observe/readiness/:agentId`(`diagnosisReady` - 진단 실행 조건 안내)
 - 시험 5단계는 늘 같은 순서다. 앞 단계가 막히면 뒤는 `skipped`
 ```ts
@@ -91,16 +91,16 @@ graph LR
 export const SSH_PROBE_STEPS = ["resolve", "tcp", "hostkey", "auth", "read"] as const;
 export const SSH_SETUP_LIMIT_MS = 75_000;
 ```
-  - resolve·tcp 각 5초(`dns.lookup`·소켓 연결) → hostkey 는 `scanSshHostKey` 가 `ssh-keyscan -T 5` 로 먼저 보고, **열쇠 없이 시간만 다 된 경우에만** 남은 시간 안에서 `-T 20` 으로 한 번 더(`SSH_HOST_SCAN_SEC` 30, `transport.ts:291`). Windows 프로세스 정리 6초를 빼고 잰다 → auth 는 키 파일 확인 → 금고 → `ssh … true`(`loginOnly` - sudo 없이) - 원격이 끝까지 돌고 종료 코드로 거절해도 로그인은 증명된 것 → read 는 그 소스의 고정 로그 명령 한 번(24초). 읽기를 요청했으면 auth 는 read 몫 15초를 남긴다
+  - resolve·tcp 각 5초(`dns.lookup`·소켓 연결) → hostkey 는 `scanSshHostKey` 가 `ssh-keyscan -T 5` 로 먼저 보고, **열쇠 없이 시간만 다 된 경우에만** 남은 시간 안에서 `-T 20` 으로 한 번 더(`SSH_HOST_SCAN_SEC` 30, `transport.ts:347`). Windows 프로세스 정리 6초를 빼고 잰다 → auth 는 키 파일 확인 → 금고 → `ssh … true`(`loginOnly` - sudo 없이) - 원격이 끝까지 돌고 종료 코드로 거절해도 로그인은 증명된 것 → read 는 그 소스의 고정 로그 명령 한 번(24초). 읽기를 요청했으면 auth 는 read 몫 15초를 남긴다
   - 단계마다 `fresh()` 로 입장 검사(ESTOP·예산)·owner·소스의 서버 정체·저장 열쇠가 그대로인지 다시 본다. 바뀌면 `host-changed`
   - 저장 열쇠와 받은 열쇠가 다르면 `pendingHost` 에 받은 값만 두고 HOLD(`host-changed`) - 저장 열쇠는 owner 가 다시 확인할 때까지 고정 그대로. 고정 열쇠로 읽기가 성공하면 그 전에 받아 둔 낡은 `pendingHost` 를 지우되, 읽는 동안 새로 받은 지문은 보존한다(#419)
   - 공개 키 지문 말고는 이 함수 밖으로 나가는 값이 없다. 결과 run 은 비용 none
 - 같은 서버를 실행 환경(ssh)으로 복사해 쓸 수 있다 - 규칙은 [brains.md](brains.md) "ssh 실행 환경 만들기·시험"
 
 ### SSH 실패 안내와 다음 길 (#367·#419·#420)
-- 못 읽음에는 `problemNext`(`PROBLEM_NEXT`, `types.ts:58`)를 던진 곳이 아는 사실로만 붙인다: `retry`(시간 상한·임시 폴더) · `connection`(연결·인증 끊김) · `host`(첫 지문 확인) · `host-changed`(저장 지문 다시 확인) · `secrets`(금고 인증) · `settings`(경로·sudo·서비스 이름·키 파일 권한). 모르는 실패는 null - 화면이 다음 길을 지어내지 않는다
-- `sshFailure`(`transport.ts:114`)는 ssh 가 **끝까지 255 로 끝났고 잘림·시간 초과·끝 모름이 아닐 때만** stderr 의 정해진 줄을 보고 **고정 안내 글**만 고른다(stderr 본문은 옮기지 않음): 지문 바뀜(`REMOTE HOST IDENTIFICATION HAS CHANGED`·`Host key verification failed` → `host-changed`) · 인증 거절(`Permission denied (…)` → `login` 결과 표지) · 이름 못 찾음 · 연결 거절 · 닿지 않음(`Connection timed out`·`banner exchange` 시간 초과 - 방화벽·보안 그룹 안내). `ssh-keyscan` 은 1·255 둘 다 본다
-- 원격 읽기의 이런 실패는 `SshClientFailure`(`transport.ts:83`, `classified`)로 던진다. 안내 없는 255 는 `classified: false` - 겹쳐 읽기에서만 한 번 차례로 다시 읽는 대상(위 수치 감시). 키 파일 권한(`bad permissions`)은 `settings` + `key-unreadable`, sudo 비밀번호 필요는 `settings`
+- 못 읽음에는 `problemNext`(`PROBLEM_NEXT`, `types.ts:63`)를 던진 곳이 아는 사실로만 붙인다: `retry`(시간 상한·임시 폴더) · `connection`(연결·인증 끊김) · `host`(첫 지문 확인) · `host-changed`(저장 지문 다시 확인) · `secrets`(금고 인증) · `settings`(경로·sudo·서비스 이름·키 파일 권한). 모르는 실패는 null - 화면이 다음 길을 지어내지 않는다
+- `sshFailure`(`transport.ts:119`)는 ssh 가 **끝까지 255 로 끝났고 잘림·시간 초과·끝 모름이 아닐 때만** stderr 의 정해진 줄을 보고 **고정 안내 글**만 고른다(stderr 본문은 옮기지 않음): 지문 바뀜(`REMOTE HOST IDENTIFICATION HAS CHANGED`·`Host key verification failed` → `host-changed`) · 인증 거절(`Permission denied (…)` → `login` 결과 표지) · 이름 못 찾음 · 연결 거절 · 닿지 않음(`Connection timed out`·`banner exchange` 시간 초과 - 방화벽·보안 그룹 안내). `ssh-keyscan` 은 1·255 둘 다 본다
+- 원격 읽기의 이런 실패는 `SshClientFailure`(`transport.ts:85`, `classified`)로 던진다. 안내 없는 255 는 `classified: false` - 겹쳐 읽기에서만 한 번 차례로 다시 읽는 대상(위 수치 감시). 키 파일 권한(`bad permissions`)은 `settings` + `key-unreadable`, sudo 비밀번호 필요는 `settings`
 - 연결 시험과 최근 실행·알림은 같은 안내 글을 쓴다(#431). 고정 열쇠로 실패하면 지문을 다시 받는 길(`scan-host`)을 owner 에게 열어 둔다(#419)
 
 ### 비밀번호·이름·이슈 글 가림 (#412·#413·#415·#394)

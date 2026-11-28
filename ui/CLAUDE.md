@@ -13,10 +13,10 @@ React 19.3 · TypeScript 7 (`moduleResolution: bundler`, `verbatimModuleSyntax`,
 | `src/main.tsx` | `/api/session` → CSRF 설정 → SSE `/api/events` 하나 → `App` (401 은 로그인 화면) |
 | `src/app.tsx` | 사이드바·위 막대·⌘K·만들기 창·`ErrorBoundary`·해시 길 → 페이지 분기 |
 | `src/pages/*.tsx` (25) | 홈·승인·프로젝트·저장소·이슈(`work`)·목표·조직·run·하트비트·모델(`brains`)·설정·예산·메모리·스킬·SI/SM·실행 환경(`exec`·`exec-add`)·창구·트래커·모니터링(`observe`·`observe-wizard`·`observe-cloud-add`·`observe-template`)·로그인… |
-| `src/components/*.tsx` | 공용(`common.tsx` - `ActionButton`·`PageHeader`·`StateBadge`·`Prose`…)·한 번에 끝나는 결정(`one-act.tsx`)·연결 마법사(`connect-wizard.tsx`)·활동(`live-band`·`live-strip`·`activity-stream`·`run-line`)·배포·merge 게이트·출처 판·모니터링 비밀·모델 만들기(`brain-dialog.tsx`) |
+| `src/components/*.tsx` | 공용(`common.tsx` - `ActionButton`·`PageHeader`·`StateBadge`·`Prose`…)·한 번에 끝나는 결정(`one-act.tsx`)·연결 마법사(`connect-wizard.tsx`)·활동(`live-band`·`live-strip`·`activity-stream`·`run-line`)·배포·merge 게이트·출처 판·모니터링 비밀·모델 만들기(`brain-dialog.tsx`)·이슈 기다림 표지(`work-wait.tsx`) |
 | `src/components/ui/` | shadcn 생성 컴포넌트(`npx shadcn add`) |
 | `src/hooks/` (7) | `use-api`(공용 읽기 + SSE 다시 읽기)·`use-activity`·`use-directory`·`use-route`·`use-permit`·`use-hash-close`·`use-mobile` |
-| `src/lib/` (58) | 역할별 묶음은 [ui.md "lib 묶음"](.claude/docs/reference/ui.md). 꼭 알 것: `api.ts`(CSRF)·`store.ts`·`route.ts`(해시 길)·`decision.ts`(카드 답·효력)·`one-act.ts`·`plain.ts`(서버 글 읽기)·`types.ts`(서버 응답 모양 사본)·`brains.ts`(모델 응답 판정)·`csp-style-singleton.ts` |
+| `src/lib/` (61) | 역할별 묶음은 [ui.md "lib 묶음"](.claude/docs/reference/ui.md). 꼭 알 것: `api.ts`(CSRF)·`store.ts`·`route.ts`(해시 길)·`decision.ts`(카드 답·효력)·`one-act.ts`·`plain.ts`(서버 글 읽기)·`types.ts`(서버 응답 모양 사본)·`brains.ts`(모델 응답 판정)·`work-links.ts`(이슈 저장소·먼저·메모·하위 이슈, #469~#473)·`csp-style-singleton.ts` |
 | `scripts/stamp.mjs` | `web/.build-stamp` 도장 · `--remember`/`--compare` 재현 확인 · `public/` 밖의 `.md` 는 해시하지 않는다(#443, ADR-0002 - 전제인 `index.css` 의 `@source not "../**/*.md";` 를 지우지 않는다) |
 
 ## Commands
@@ -40,8 +40,8 @@ npm run test:s4                   # (루트) 화면 시험 조각 - 화면 이�
 - NEVER 서버 소스(`../src`) 값 import 를 새로 늘리지 않는다 - 지금 값으로는 import 없는 순수 파일 셋(`src/core/orb-look.ts`·`src/brains/address.ts`·`src/deploy/parameter-secrets.ts`), 형만 `src/deploy/types.ts`·`src/deploy/store.ts`. 늘려야 하면 순수·무의존인지 보고 `stamp.mjs` `sourceHash`·`ui-bundle.test.ts` 의 공용 파일 목록에도 넣는다 · 화면 의존성은 이 `package.json` 에만
 
 ## 시험
-- `ui/` 안에는 시험이 없다. 루트 `test/` 의 파일 200여 개(`grep -rl "ui/src" test` 로 센다)가 `ui/src/lib` 순수 함수를 import 하거나, 소스 글자를 읽거나, esbuild + node:vm 하네스(`test/helpers/`, [testing.md](../.claude/docs/reference/testing.md))로 그린다 → 파일·컴포넌트 이름·문구를 바꾸기 전에 그 grep 부터
+- `ui/` 안에는 시험이 없다. 루트 `test/` 의 파일 220여 개(`grep -rl "ui/src" test` 로 센다)가 `ui/src/lib` 순수 함수를 import 하거나, 소스 글자를 읽거나, esbuild + node:vm 하네스(`test/helpers/`, [testing.md](../.claude/docs/reference/testing.md))로 그린다 → 파일·컴포넌트 이름·문구를 바꾸기 전에 그 grep 부터
 - 실제 화면 확인은 브라우저 UAT(Aside) - 1920·1280·768·360 과 다크, 360px·다크는 헤드리스 Edge CDP, 스크린샷의 주소·계정은 가린다
 
 ---
-Last Updated: 2026-11-26 - #443 페이지 25 · hooks 7 · lib 58 · 시험 200여 개로 바로잡음 · `ui-copy.md` 로 말·틀 규칙 분리 · 서버 소스 import 목록 · 배포 commit 고정(#434)·규칙 값 가림(#435) · 도장이 `.md` 를 빼게(ADR-0002)
+Last Updated: 2026-11-28 - lib 61 · 시험 220여 개 · MSA 이슈 연결(`work-links`·`work-wait`) → [변경 기록](../.claude/docs/CHANGELOG.md)

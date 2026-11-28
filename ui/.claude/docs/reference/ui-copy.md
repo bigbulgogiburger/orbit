@@ -36,7 +36,7 @@ export function josa(word: string | null | undefined, withFinal: string, without
   const f = finalSound(word);
   return f === null || f === NONE ? without : withFinal;
 }
-// 쓰는 곳: components/merge-gate.tsx:548
+// 쓰는 곳: components/merge-gate.tsx:567
 confirmTitle={`원격 ${p.remote}${ro(p.remote)} push 할까요?`}   // origin → "origin으로"
 ```
 

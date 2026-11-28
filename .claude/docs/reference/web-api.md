@@ -4,7 +4,7 @@
 > 갱신 트리거: 서버 보안 검사·세션·CSRF·정적 파일 캐시 규칙이 바뀔 때, 권한 함수(`mustApprove`·`mustManage`·`mustOwner`)의 기준이 바뀔 때, API 파일·라우트·화면 페이지가 늘 때, 일꾼 줄(`read`·`shared`)·Orbit 인증 가리기가 바뀔 때
 
 ## 개요
-- 스캔 경로: `src/web/*.ts`(14개), `src/web/api/*.ts`(17개, `route(` 호출 203곳 - 스킬 만들기 동작 루프까지 펴면 210개), `src/core/auth-secrets.ts`(로그인·세션 상수와 가리기), `src/org/projects.ts:307,318`(`canManageProject`·`canApprove`), `ui/src/{app,main}.tsx`·`lib/api.ts`·`pages/*.tsx`(25개)·`components/*.tsx`, `test/web/`(216개)
+- 스캔 경로: `src/web/*.ts`(14개), `src/web/api/*.ts`(17개, `route(` 호출 203곳 - 스킬 만들기 동작 루프까지 펴면 210개), `src/core/auth-secrets.ts`(로그인·세션 상수와 가리기), `src/org/projects.ts:414,425`(`canManageProject`·`canApprove`), `ui/src/{app,main}.tsx`·`lib/api.ts`·`pages/*.tsx`(25개)·`components/*.tsx`, `test/web/`(216개)
 - `orbit up` 데몬이 127.0.0.1 에만 웹을 띄운다. 정적 화면(`web/`)은 데이터가 없어 세션 없이, 데이터는 전부 `/api` 로 세션을 거친다. `/healthz` 는 `{ok, bootId}` 만(데이터 없음, `orbit open`·`down` 이 쓴다)
 - 로그인: 터미널에만 나오는 한 번 쓰는 링크(`mintLoginToken` ttl 600초, `AUTH_TOKEN_BYTES` 24바이트, DB `web_tokens` 에는 `loginTokenHash` 해시만) → 메모리 세션(`Sessions`, 쿠키 `orbit_sid_<port>` HttpOnly·SameSite=Strict)
 
@@ -37,14 +37,14 @@ graph LR
 - 데몬 오류 로그(`[orbit web] ...`)는 `safeDiagnostic` → `maskOrbitAuth` 를 거친다(ORB-413). 가리기가 실패하면 원문 대신 고정 문장
 - 핸들러는 `clientGone()`(응답 소켓이 끊겼나, `router.ts:17`)을 받는다. 지금은 배포 대상 목록만 써서 끊긴 요청이 새 금고 읽기를 시작하지 않게 한다(#429·#435)
 
-### 권한 - 무엇에 어떤 검사를 쓰나 (`src/web/api/core.ts:44-64`)
+### 권한 - 무엇에 어떤 검사를 쓰나 (`src/web/api/core.ts:46-66`)
 | 하는 일 | 검사 | 통과하는 사람 |
 |---------|------|--------------|
 | 프로젝트에 묶인 결정·검사(저장소 코드 실행)·스킬 결정 | `mustApprove` → `canApprove` | 전체 owner, 프로젝트 owner·approver |
 | 프로젝트 설정·저장소 승인·에이전트·자동 실행 켜기 | `mustManage` → `canManageProject` | 전체 owner, 프로젝트 owner. **projectId 없으면 전체 owner 만** |
 | 이 PC 전체 설정(두뇌·실행 장소·창구·트래커 비밀·관측 원천) | `mustOwner` | 전체 owner |
 ```ts
-// src/web/api/core.ts:53 - 프로젝트에 묶이지 않은 것은 전체 owner 만(다른 프로젝트 승인자가 넘어오지 못하게)
+// src/web/api/core.ts:55 - 프로젝트에 묶이지 않은 것은 전체 owner 만(다른 프로젝트 승인자가 넘어오지 못하게)
 function mustManage(app, person: Person, projectId: string | null): void {
   if (projectId === null) {
     if (person.role !== "owner") throw new OrbitError("FORBIDDEN", "프로젝트를 정하지 않은 일(새 프로젝트로 붙이기 등)은 전체 owner 만 할 수 있어요 - owner 에게 부탁해 주세요");
@@ -72,11 +72,11 @@ function mustManage(app, person: Person, projectId: string | null): void {
 - `GET /api/agents`는 기존 agents와 함께 `runStates[id] = {running, latestStatus}`를 준다(`agentRunStates`). 반환할 에이전트별로 최신 1건과 진행 중 여부를 인덱스로 찾으며 전체 runs를 스캔·정렬하지 않는다(`runs_agent_latest`, 부분 인덱스 `runs_agent_running`). 최근 목록 상한은 적용하지 않는다. 같은 시작 시각은 삽입 순서로 가른다. 실행이 없으면 false/null이다. 프로젝트 범위의 에이전트만 조회하며 읽기 권한은 기존 agents·runs와 같은 로그인 범위다.
 
 ### 무거운 읽기는 일꾼 스레드로 (`offload.ts`)
-- `cardStateOff`·`readContextOff`·`assessOff`·`mergeGateOff`(`offload.ts:226-243`)와 `issueGitCardOff`(`gitcards.ts`, 안에서 `assessOff`) - 읽기를 일꾼에 맡긴다. 같은 일꾼의 작업은 순서대로 처리하고 실제 값을 await한 뒤 답한다. 일꾼이 거듭 죽으면 `offloadEnabled()`가 꺼지고 `inline`으로 가며, 이 대체 경로도 비동기 Git을 쓴다(ORB-79). 중단한 일을 대체 계산으로 다시 실행하지 않는다. 데몬 종료로 일꾼의 Git 을 끊으면 Windows 는 트리 전체 종료를 증명하지 못해 `WORKER_STOP_UNCONFIRMED`(모름)로 끝난다 - 읽기마다 작업 개체를 두지 않기 때문이다(ORB-176).
+- `cardStateOff`·`readContextOff`·`assessOff`·`mergeGateOff`(`offload.ts:227-251`)와 `issueGitCardOff`(`gitcards.ts`, 안에서 `assessOff`) - 읽기를 일꾼에 맡긴다. 같은 일꾼의 작업은 순서대로 처리하고 실제 값을 await한 뒤 답한다. 일꾼이 거듭 죽으면 `offloadEnabled()`가 꺼지고 `inline`으로 가며, 이 대체 경로도 비동기 Git을 쓴다(ORB-79). 중단한 일을 대체 계산으로 다시 실행하지 않는다. 데몬 종료로 일꾼의 Git 을 끊으면 Windows 는 트리 전체 종료를 증명하지 못해 `WORKER_STOP_UNCONFIRMED`(모름)로 끝난다 - 읽기마다 작업 개체를 두지 않기 때문이다(ORB-176).
 - 일꾼 줄 고르기(#433, `LANE_SIZE` - `shared` 는 CPU-2 개, 1~4 / `read` 는 2): 열린 저장소 화면이 merge 버튼을 켜기 전에 기다리는 읽기(판정 `mergeGateOff`, `GET …/repos/:root/card`)면 `read`, 그 밖(attention 의 저장소마다 카드 · 실행의 맥락 · 카드 발급 증거)이면 기본 `shared`. 공용 일이 일꾼을 다 채워도 판정이 그 뒤에 줄 서지 않는다. 판정 값은 기억하지 않는다(쓰기 직전 `mergeNow` 는 일꾼을 쓰지 않고 다시 판정).
 - attention 의 카드는 `cardState(…, reuse=true)` 로 읽어, 살아 있는 Git 문맥과 바뀔 수 있는 카드 입력 파일의 도장(`card-state-stamp.ts` `cardStateStamp`, 경로 128개·2MB 상한)이 같을 때만 지난 결과를 다시 쓴다(ORB-371, 32개). 저장소 화면의 `/card` 는 늘 새로 읽는다.
 - `GET /api/attention` 은 `attentionWithDecisionTimes`(`attention-times.ts`) - 같은 카드 묶음을 여럿이 동시에 부르면 하나로 합치고(`coalesce`), `decide` 줄에는 최신판 발급 시각, `apply` 줄에는 답한 시각을 `at` 으로 단다(ORB-373). 기다리는 이슈의 갈래 판정은 ORB-402.
-- 카드 발급 · 검사 기록 · 리뷰 알림(`card` · `receipt` · `review`)은 그 저장소를 보이는 프로젝트가 하나로 확인될 때만 `projectId` 를 단다(`gitcards.ts:177` `noticeProjectOf`: 첫 커밋 또는 같은 폴더로 찾은 프로젝트가 하나). 붙지 않은 저장소 · 같은 폴더를 두 프로젝트가 보임 · 문맥을 못 읽은 리뷰는 번호 없이(화면은 모두 다시 읽는다, #433).
+- 카드 발급 · 검사 기록 · 리뷰 알림(`card` · `receipt` · `review`)은 그 저장소를 보이는 프로젝트가 하나로 확인될 때만 `projectId` 를 단다(`gitcards.ts:180` `noticeProjectOf`: 첫 커밋 또는 같은 폴더로 찾은 프로젝트가 하나). 붙지 않은 저장소 · 같은 폴더를 두 프로젝트가 보임 · 문맥을 못 읽은 리뷰는 번호 없이(화면은 모두 다시 읽는다, #433).
 - Git 카드 접수는 최종 재조회 뒤 본 화면·권한을 다시 확인한다. 발급·적용·위임 시작도 비동기 준비 뒤 서버의 결정 권한을 재확인한다. 게이트가 마지막 화면용 Git을 기다리는 동안 정책·리뷰·결정 기록이 바뀌면 `HOLD`와 `EVIDENCE_CHANGED`로 다시 읽기를 요구한다. API 입력·응답의 기본 모양은 같다.
 - "지금 할 일"은 `attention.ts`(`decide·apply·gap·blocked·alert`) - 읽지 않은 긴급 알림도 **지금 상태**로 판정한다: 풀린 모두 멈춤·풀린 예산 사건의 알림은 '막힘'에 세지 않고, 본문이 빈 알림의 이유는 kind 원값이 아니라 쉬운 말(ORB-324), git 카드 웹 답은 `gitcards.ts`(`answerGitCard`·`applyGitCard`, 같은 상태기계 `runner/decisions.ts`)
 - 바깥 변경 head 는 `externalGate`(웹·CLI 공용) - 사람이 그 커밋을 믿을 때만 검사

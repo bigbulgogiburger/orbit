@@ -26,7 +26,7 @@ graph TD
   store --> useApi
 ```
 
-## lib 묶음 (58개 - 대부분 React 없는 순수 함수, 시험이 직접 import)
+## lib 묶음 (61개 - 대부분 React 없는 순수 함수, 시험이 직접 import)
 | 묶음 | 파일 | 무엇 |
 |------|------|------|
 | 바탕 | `api` · `store` · `route` · `types` · `utils` · `format` · `csp-style-singleton` · `session-change` | 요청(CSRF)·작은 저장소·해시 길·서버 응답 사본·시각 글·CSP 우회·다른 탭 로그인 바뀜(ORB-245) |
@@ -37,7 +37,7 @@ graph TD
 | 실행·활동 | `activity` · `activity-view` · `run-text` · `run-filter` · `pickup` · `feed-motion` · `exec-doctor` | `/api/activity` 모양·표시(#430), 실행 줄 글, 오브 기분(`waitsOn`) |
 | 말 | `plain` · `labels` · `markdown` · `audit-text` · `login-text` · `channel-text` · `tracker-export` · `work-title` · `note-page` | 서버 글 → 화면 글·조사([ui-copy.md](ui-copy.md)), 상태 이름표 |
 | 기능 | `brains` · `clarify` · `setup` · `budget-view` · `skills` · `skill-draft` · `observe` · `observe-add` · `observe-service.ts` · `check-help` · `goal-work` | 두뇌·되묻기·첫 세팅·예산·스킬·모니터링 판정, 서비스 표·저장소 선택·담당 안내 |
-| 하위 이슈 | `work-progress` | 저장소별 진행과 선행 관계 순서, 3단계 제안 본문과 부분 실패 뒤 이어 만들기(#477) |
+| 이슈 연결(MSA) | `work-links` · `work-progress` | 이슈의 저장소·먼저 끝나야 할 이슈·약속 메모·하위 이슈를 보이고 손댄 칸만 보낼 본문, 저장소 기본 branch(`repoBranchOf` = 서버 `repoBranch` 차례, #469~#473 - 판정은 서버, 모르는 앞 이슈는 기다림으로 본다) · 기다림 표지 `components/work-wait.tsx` · 저장소별 진행과 선행 관계 순서, 3단계 제안 본문과 부분 실패 뒤 이어 만들기(#477) |
 - 훅 7개: `use-api`(공용 읽기)·`use-activity`(활동 시계·다시 확인)·`use-directory`(`DirectoryProvider` 공용 목록)·`use-route`(`go`·`useQueryState`)·`use-permit`(권한 입구, ORB-244)·`use-hash-close`(길이 바뀌면 창 닫기)·`use-mobile`(`useIsMobile`·`useIsNarrow`)
 
 ## 핵심 패턴
@@ -145,7 +145,7 @@ ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 �
 
 ### ORB-208 예산 복귀·병합 표시·움직임
 - 예산 링크는 `chatReturnStore`에 출발 주소·대화 id·목적·프로젝트·에이전트·로그인한 사람/bootId만 메모리로 보관한다. 예산의 ‘대화로 돌아가기’는 자동 전송 없이 같은 대화를 읽는다. 만들기 창은 해시 이동 청취기가 끝난 뒤 열고, 기존 `GET /api/clarify/:id`로 다시 읽는다. 복귀 완료·새 대화·로그인 변경 때 비우며 새로고침 복원은 없다.
-- `RepoPage`가 게이트 읽기 하나와 대상 선택을 가지고 `MergeGatePanel`과 공유한다. `mergedCardState`(`lib/merge-gate.ts:119`)는 현재 카드의 head/base와 맞는 `mergedStateOf` 기록이 있을 때만 '합쳤어요'를 표시한다. 오류·모름이면 원래 질문, HOLD·효력 계산은 그대로다.
+- `RepoPage`가 게이트 읽기 하나와 대상 선택을 가지고 `MergeGatePanel`과 공유한다. `mergedCardState`(`lib/merge-gate.ts:121`)는 현재 카드의 head/base와 맞는 `mergedStateOf` 기록이 있을 때만 '합쳤어요'를 표시한다. 오류·모름이면 원래 질문, HOLD·효력 계산은 그대로다.
 - 첫 세팅은 같은 종류 연결을 다시 만들지 않고 기존 연결 확인을 안내한다. 클릭 직전 같은 종류가 생겨도 새 POST 없이 다시 읽는다(`setupConnectBody`). createOnly·이름 충돌 방어는 유지한다.
 - `App`은 문서의 data-page/data-page-hidden을 초기와 탭 변경 때 갱신한다. 홈의 장식·쉬는 표정은 정지, 숨긴 탭은 의사 요소까지 일시 정지한다. 실제 작업 표정·진행 글과 움직임 줄이기 설정은 유지한다.
 
@@ -172,7 +172,7 @@ ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 �
 
 ## 의존성 & 관계
 - 서버 계약: 응답 모양은 `src/web/api/*.ts` 가 정본, `lib/types.ts` 는 화면이 쓰는 만큼만 옮긴 사본 - 서버 필드를 바꾸면 여기도 같이
-- 서버 소스 import 는 지금 다섯뿐이다(`grep -rn '\.\./\.\./\.\./src' ui/src`): 값으로 `src/core/orb-look.ts`(`parseOrbLook` - `mascot.tsx`·`pages/org.tsx`, `lib/types.ts` 는 `OrbLook` 형만)·`src/brains/address.ts`(`lib/brains.ts`, #412)·`src/deploy/parameter-secrets.ts`(`lib/deploy-guide.ts:3` 다시 내보내기), 형만 `src/deploy/types.ts`(배포 마법사·연결 단계)·`src/deploy/store.ts`(`lib/types.ts:254` `LastVerify`). 값으로 가져오는 셋은 import 없는 순수 파일이라 번들에 서버 코드가 딸려 오지 않는다(형만 가져오는 둘은 서버 import 가 있지만 빌드 때 지워진다). 도장 `sourceHash` 는 값으로 가져오는 셋을 모두 해시한다(`parameter-secrets.ts` 는 #443 에서 더함)
+- 서버 소스 import 는 지금 다섯뿐이다(`grep -rn '\.\./\.\./\.\./src' ui/src`): 값으로 `src/core/orb-look.ts`(`parseOrbLook` - `mascot.tsx`·`pages/org.tsx`, `lib/types.ts` 는 `OrbLook` 형만)·`src/brains/address.ts`(`lib/brains.ts`, #412)·`src/deploy/parameter-secrets.ts`(`lib/deploy-guide.ts:3` 다시 내보내기), 형만 `src/deploy/types.ts`(배포 마법사·연결 단계)·`src/deploy/store.ts`(`lib/types.ts:269` `LastVerify`). 값으로 가져오는 셋은 import 없는 순수 파일이라 번들에 서버 코드가 딸려 오지 않는다(형만 가져오는 둘은 서버 import 가 있지만 빌드 때 지워진다). 도장 `sourceHash` 는 값으로 가져오는 셋을 모두 해시한다(`parameter-secrets.ts` 는 #443 에서 더함)
 - 권한은 서버가 판정한다. 화면의 버튼 숨김은 편의일 뿐 검사 대신이 아니다
 
 ## 변경 시 주의사항
