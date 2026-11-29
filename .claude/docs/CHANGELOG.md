@@ -2,6 +2,12 @@
 
 > 제품 릴리스 노트가 아니다. 루트 · `src/` · AI(`src/brains/`) · `ui/` CLAUDE.md 의 지난 `Last Updated` 와 문서 정리 이력을 새것부터 적는다([ADR-003](../../docs/adr/0003-ai-claude-md.md) 결정 5). 각 CLAUDE.md 의 `Last Updated` 는 최신 한두 줄만 두고, 밀려난 줄은 여기로 옮긴다.
 
+## 2026-11-30 - `/organize-claude-md` 증분(기준 0453aee, PR #500 · #503)
+- [루트] Last Updated: 2026-11-28 - AI 를 넷째 CLAUDE.md(`src/brains/`)로 나눔(ADR-0003) · MSA 한 줄 · 참조 문서 앵커 줄 번호 맞춤
+- [ui] Last Updated: 2026-11-28 - lib 61 · 시험 220여 개 · MSA 이슈 연결(`work-links`·`work-wait`)
+- [참조] `ui-copy.md` `StatusStrip` 다음 행동 칸 줄바꿈(#488), `ui.md` 이슈 연결 줄에 `waitTitle`(#499) · 배포 화면에 `OrderSteps` 줄바꿈(#498) · `cardBodyView` 의 '먼저 배포할 대상' 줄(#499), 화면 시험 수 213 → 229(`test/web` 172 → 185 · `test/observe` 11 → 12)
+- [src] · [AI] 바뀐 코드 없음 - 그대로
+
 ## 2026-11-28 - `/organize-claude-md full nested be/fe/ai`
 - [루트] AI 를 넷째 CLAUDE.md 로(Sub-Projects 표 · 아키텍처 그림 · 먼저 읽을 파일), 개요 긴 줄(435자)을 셋으로 나눔, MSA 한 줄(`docs/planning/msa-v1.md`), 문서 표의 brains · clarify · skills 를 (AI) 로, 이 변경 기록 줄
 - [src] AI 폴더 일곱을 [src/brains/CLAUDE.md](../../src/brains/CLAUDE.md) 로 가리킴, 스킬 NEVER 를 AI 파일로 옮김, 새 NEVER: 순서 모름(#469 · #471 · #474) · 다른 저장소 `after` 근거(#475) · MCP 끄기 · `mustHold` · 자료 울타리, hook 줄(474자)을 둘로 나눔

@@ -123,4 +123,4 @@ npm run build                                       # 배포용 dist/ (npm pack 
 | 계약 해설(사람용) | 양식 개념 설명 | `docs/contract-v0.md` |
 
 ---
-Last Updated: 2026-11-28 - AI 를 넷째 CLAUDE.md(`src/brains/`)로 나눔(ADR-0003) · MSA 한 줄 · 참조 문서 앵커 줄 번호 맞춤 → [변경 기록](.claude/docs/CHANGELOG.md)
+Last Updated: 2026-11-30 - PR #500 화면 수정(#488 · #498 · #499)을 `ui.md` · `ui-copy.md` 에 반영, 화면 시험 수 229 → [변경 기록](.claude/docs/CHANGELOG.md)
