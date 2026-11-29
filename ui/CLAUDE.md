@@ -44,4 +44,4 @@ npm run test:s4                   # (루트) 화면 시험 조각 - 화면 이�
 - 실제 화면 확인은 브라우저 UAT(Aside) - 1920·1280·768·360 과 다크, 360px·다크는 헤드리스 Edge CDP, 스크린샷의 주소·계정은 가린다
 
 ---
-Last Updated: 2026-11-28 - lib 61 · 시험 220여 개 · MSA 이슈 연결(`work-links`·`work-wait`) → [변경 기록](../.claude/docs/CHANGELOG.md)
+Last Updated: 2026-11-30 - 좁은 폭 줄바꿈(#488 · #498) · `waitTitle`(#499) 을 참조 문서에 → [변경 기록](../.claude/docs/CHANGELOG.md)

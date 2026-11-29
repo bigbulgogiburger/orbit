@@ -37,7 +37,7 @@ graph TD
 | 실행·활동 | `activity` · `activity-view` · `run-text` · `run-filter` · `pickup` · `feed-motion` · `exec-doctor` | `/api/activity` 모양·표시(#430), 실행 줄 글, 오브 기분(`waitsOn`) |
 | 말 | `plain` · `labels` · `markdown` · `audit-text` · `login-text` · `channel-text` · `tracker-export` · `work-title` · `note-page` | 서버 글 → 화면 글·조사([ui-copy.md](ui-copy.md)), 상태 이름표 |
 | 기능 | `brains` · `clarify` · `setup` · `budget-view` · `skills` · `skill-draft` · `observe` · `observe-add` · `observe-service.ts` · `check-help` · `goal-work` | 두뇌·되묻기·첫 세팅·예산·스킬·모니터링 판정, 서비스 표·저장소 선택·담당 안내 |
-| 이슈 연결(MSA) | `work-links` · `work-progress` | 이슈의 저장소·먼저 끝나야 할 이슈·약속 메모·하위 이슈를 보이고 손댄 칸만 보낼 본문, 저장소 기본 branch(`repoBranchOf` = 서버 `repoBranch` 차례, #469~#473 - 판정은 서버, 모르는 앞 이슈는 기다림으로 본다) · 기다림 표지 `components/work-wait.tsx` · 저장소별 진행과 선행 관계 순서, 3단계 제안 본문과 부분 실패 뒤 이어 만들기(#477) |
+| 이슈 연결(MSA) | `work-links` · `work-progress` | 이슈의 저장소·먼저 끝나야 할 이슈·약속 메모·하위 이슈를 보이고 손댄 칸만 보낼 본문, 저장소 기본 branch(`repoBranchOf` = 서버 `repoBranch` 차례, #469~#473 - 판정은 서버, 모르는 앞 이슈는 기다림으로 본다) · 기다림 표지 `components/work-wait.tsx`('먼저: <제목> 외 N개' 는 목록·상세·진행 표가 `waitTitle` 하나로, #499) · 저장소별 진행과 선행 관계 순서, 3단계 제안 본문과 부분 실패 뒤 이어 만들기(#477) |
 - 훅 7개: `use-api`(공용 읽기)·`use-activity`(활동 시계·다시 확인)·`use-directory`(`DirectoryProvider` 공용 목록)·`use-route`(`go`·`useQueryState`)·`use-permit`(권한 입구, ORB-244)·`use-hash-close`(길이 바뀌면 창 닫기)·`use-mobile`(`useIsMobile`·`useIsNarrow`)
 
 ## 핵심 패턴
@@ -133,6 +133,7 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 화면이 공유한다. token은 password 입력·저장 전 비우기·있음/없음/확인 불가만 보여 준다. 카드에 전문 파라미터와 고정 commit/tree를 표시하고 「승인한 배포 요청」 → 확인창 `DEPLOY_REQUEST_CONFIRM`("이 배포를 요청할까요?", `lib/confirm.ts`)을 사용한다. Jenkins 빌드 성공/앱 검증 대기/미설정/실측 대기를 구별한다.
 - 배포 대상 추가는 해시 길(`?deploy=add&step=…`)의 페이지 마법사다. 주소를 붙여 넣고 로그인 정보를 넣은 뒤 한 번 눌러 확인 전 저장 → 시크릿 저장소 → 읽기 시험을 잇는다. 보낼 값은 표에서 정하고 매개변수 정의를 읽지 못하면 `직접 쓰기`에서 정한다. 최종 저장과 재확인 뒤에 배포 카드에 쓸 수 있다. 확인 전 대상은 배포 대상 목록에서 이어서 붙이거나 지울 수 있다. 기존 대상 수정은 접힌 양식에서 한다.
 - 카드 발급에 사람이 본 커밋을 싣는다. 그 사이 branch 가 움직이면 서버 409 `COMMIT_CHANGED` 를 `lib/deploy-text.ts` 가 상태·이유·다음 행동으로 보인다(#434)
+- 배포 순서 단계 줄(`OrderSteps`)은 단계 칸이 줄고 긴 이름은 줄바꿈한다 - 공용 `Tone` 은 그대로(#498, `orb498-order-steps`). 카드 본문 표(`card-text.ts` `cardBodyView`)는 셋째 줄 '먼저 배포할 대상' 머리말도 읽는다(#499)
 - 서버 쪽 흐름은 [deploy.md](../../../../.claude/docs/reference/deploy.md)
 
 ### 병합 뒤 원격 push (ORB-199)
@@ -163,7 +164,7 @@ ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 �
 - 배포 꾸러미에는 `web/` 만 든다. `ui/node_modules` 는 루트 `npm ci` 와 따로 `npm --prefix ui ci`
 
 ## 시험 - `ui/` 안에는 시험이 없다
-- 화면 시험은 루트 `test/` 에 있다(`grep -rl "ui/src" test` = 파일 213개: `test/web` 172 · `test/observe` 11 · `test/helpers` 9 · `test/deploy`·`test/merge` 각 5 · 그 밖). 세 갈래:
+- 화면 시험은 루트 `test/` 에 있다(`grep -rl "ui/src" test` = 파일 229개: `test/web` 185 · `test/observe` 12 · `test/helpers` 9 · `test/deploy`·`test/merge` 각 5 · 그 밖). 세 갈래:
   - ① `ui/src/lib/*.ts` 순수 함수를 직접 import(`decision.ts`·`route.ts`·`plain.ts`·`one-act.ts` …)
   - ② 소스 글자를 읽어 구조·글을 확인(`readFileSync(new URL("../../ui/src/…", import.meta.url))` - `test/web/use-api`·`toaster`·`sidebar-focus`·`action-button`·`bm-frame-*`·`bm-w6-gate`·`orb432-voice`·`orb340-terms`, `test/skills/ui-source`, `test/observe/ui-structure`, `test/merge/ui` 등)
   - ③ TSX 를 esbuild 로 바꿔 `node:vm` 에서 그린다 - 가짜 `createElement`(`test/web/home-render.ts`) 또는 `ui/node_modules` 의 React `renderToStaticMarkup`(15개 파일 - `test/web/orb-mascot`·`test/observe/template-ui`·`bm-frame-common` 등, 도우미 `test/helpers/activity-render.ts`). 네트워크·SSE 는 `test/helpers/*-mock.ts` 로 막는다
