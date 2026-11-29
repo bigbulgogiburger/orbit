@@ -67,10 +67,12 @@ function deployRecordText(evidence: string): string {
   return `참고 기록\n${shown.join("\n")}\n\n${extraText}`;
 }
 
-/** 배포 본문의 알려진 다섯 줄만 표로 읽고, 저장된 자유 글은 payload와 대조해 그대로 보여 준다. */
+/** 배포 본문의 알려진 머리말을 표로 읽고, 저장된 자유 글은 payload와 대조해 그대로 보여 준다. */
 export function cardBodyView(body: string, payload?: Record<string, unknown> | null): { rows: [string, string][]; rest: string; literal?: true } {
   const lines = body.split("\n");
   const fields = Object.entries(DEPLOY_FIELDS);
+  const predecessor = "먼저 배포할 대상";
+  if (lines[2]?.startsWith(predecessor + ": ")) fields.splice(2, 0, [predecessor, predecessor]);
   if (!fields.every(([key], i) => lines[i]?.startsWith(`${key}: `)) || (lines.length > fields.length && lines[fields.length] !== "")) {
     return { rows: [], rest: body };
   }

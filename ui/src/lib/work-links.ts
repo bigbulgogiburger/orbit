@@ -45,8 +45,11 @@ export function waitMark(dependsOn: readonly string[] | undefined, known: readon
 export function waitText(m: WaitMark): string {
   const first = m.waiting[0];
   if (first === undefined) return "❗ 먼저 끝나야 할 이슈를 확인하지 못했어요";
-  const rest = m.waiting.length - 1 + m.unknown;
-  return `❗ 먼저: ${first.title}${rest > 0 ? ` 외 ${rest}개` : ""}`;
+  return `❗ 먼저: ${waitTitle(first.title, m.waiting.length - 1 + m.unknown)}`;
+}
+
+export function waitTitle(title: string, remaining: number): string {
+  return `${title}${remaining > 0 ? ` 외 ${remaining}개` : ""}`;
 }
 
 /** 이슈 화면의 저장소 · 앞 이슈 · 약속 메모 칸 값. */

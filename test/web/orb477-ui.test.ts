@@ -168,7 +168,7 @@ function fill(s: ReturnType<typeof screen>, change = "결제 응답") {
 test("하위 이슈 아래에 저장소별 ①②③과 기호·상태·앞 이슈 링크를 보여 준다", () => {
   const html = screen({ items: [third, first, second] }).list();
   assert.match(html, /저장소별 진행[\s\S]*① 결제[\s\S]*✓[^>]*>[\s\S]*끝남[\s\S]*② 주문[\s\S]*진행 중[\s\S]*③ 화면[\s\S]*기다림/);
-  assert.match(html, /먼저[^<]*<a [^>]*href="#\/work\/second"[^>]*>주문 호출 변경<\/a>/);
+  assert.match(html, /<a [^>]*href="#\/work\/second"[^>]*>먼저: 주문 호출 변경<\/a>/);
   assert.match(html, /❗/);
   assert.match(html, /●/);
 });

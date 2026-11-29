@@ -1042,7 +1042,7 @@ export function StatusStrip({
       )}
       <p className="min-w-0 flex-[1_1_16rem] text-sm text-pretty">{children}</p>
       <CodeHint code={code} />
-      {action !== undefined && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
+      {action !== undefined && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{action}</div>}
     </div>
   );
 }

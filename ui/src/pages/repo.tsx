@@ -260,7 +260,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
 
   // 게이트 보류 이유를 푸는 길(ORB-253) - 검사·리뷰는 같은 버튼, 카드·지적은 그 칸으로 옮겨 간다.
   const jump = (target: string, label: string) => (
-    <button type="button" className="min-h-6 text-xs font-medium text-primary underline-offset-2 hover:underline" onClick={() => focusSection(target)}>
+    <button type="button" className="min-h-6 text-xs font-medium text-foreground underline underline-offset-2" onClick={() => focusSection(target)}>
       {label}
     </button>
   );

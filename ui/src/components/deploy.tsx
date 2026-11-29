@@ -204,9 +204,10 @@ function OrderEditor({projectId,target,targets,reload,actionVariant}:{projectId:
 }
 /** 카드 받기의 단계 줄(ORB-475 R19) - 맨 앞 대상부터 이 대상까지. 색만으로 가르지 않게 기호 · 글자를 같이. */
 function OrderSteps({order,name}:{order:OrderView;name:string}) {
+ const stepToneClass="h-auto min-h-5 shrink whitespace-normal [overflow-wrap:anywhere]";
  return <ol aria-label="배포 순서" data-testid="order-steps" className="flex min-w-0 flex-wrap items-center gap-1 text-xs">
-  {order.chain.map(s=>{const m=ORDER_STEP[s.state];return <li key={s.targetId} className="flex items-center gap-1"><Tone tone={m.tone}><span aria-hidden="true">{m.sym}</span>{orderStepName(s)} {m.word}</Tone><span aria-hidden="true">→</span></li>;})}
-  <li><Tone tone="muted">{name} 이번 카드</Tone></li>
+  {order.chain.map(s=>{const m=ORDER_STEP[s.state];return <li key={s.targetId} className="flex min-w-0 max-w-full items-center gap-1"><Tone tone={m.tone} className={stepToneClass}><span aria-hidden="true">{m.sym}</span>{orderStepName(s)} {m.word}</Tone><span aria-hidden="true">→</span></li>;})}
+  <li className="min-w-0 max-w-full"><Tone tone="muted" className={stepToneClass}>{name} 이번 카드</Tone></li>
  </ol>;
 }
 /** 순서로 막혔을 때 - 이유 한 줄 + 다음에 누를 것. 먼저 배포할 대상은 그 대상의 카드 받기로(같은 양식이면 그 대상을 고른다). */
@@ -370,13 +371,14 @@ function DeployProgress({view}:{view:ReturnType<typeof deploymentView>}) {
  </div>;
 }
 
-export function DeploymentStatus({d,reload}:{d:Deployment;reload:()=>void}) {
+export function DeploymentStatus({d,reload,targetName}:{d:Deployment;reload:()=>void;targetName?:string}) {
  const session=useStore(sessionStore),dir=useDir();
  const refresh=()=>{reload();bumpChange();};
  const why=deployReasonLine(d);
  const help=failureHelp(d.reason,d.failure?.kind);
  const view=deploymentView(d);
  return <div className="space-y-2 rounded-lg border p-3 text-sm">
+  {targetName!==undefined&&<p className="font-medium [overflow-wrap:anywhere]">배포 대상 {targetName}</p>}
   <DeployProgress view={view}/>
   <StatusStrip tone={view.tone} label={view.label} icon={<span aria-hidden="true">{view.symbol}</span>} code={view.calm?undefined:why.code}>{view.text??help?.cause??why.text}</StatusStrip>
   {help&&<p>{help.next}</p>}
@@ -506,6 +508,7 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
     <LastVerifyLine t={t}/>
     {(t.repoRoot||chainNames)&&<div className="space-y-1 text-xs break-keep leading-relaxed text-muted-foreground [overflow-wrap:anywhere]" data-testid="target-order-lines">
      {t.repoRoot&&<p data-testid="target-repo">저장소 {repoLabel(dir.projectOf(projectId)?.repos??[],t.repoRoot)}</p>}
+     {chainNames&&<p data-testid="target-before">먼저: {chainNames.at(-2)}</p>}
      {chainNames&&<p data-testid="target-order">배포 순서 {orderChainText(chainNames)}</p>}
     </div>}
     {t.parametersHidden==="token-unverified"&&<p className="text-xs text-warn" data-testid="target-params-hidden">{PARAMS_HIDDEN_TEXT}</p>}
@@ -513,7 +516,7 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
     {!q.error&&confirmed&&q.data!.canApprove&&<div className="flex flex-wrap items-center gap-2"><Button asChild variant="outline" size="sm"><a href={cardHref} onClick={()=>{if(location.hash===cardHref)openDeployForm();}}>배포 카드 받기</a></Button>{q.refreshing&&<span className="text-xs text-muted-foreground" data-testid="card-link-reading">{TARGETS_REREAD} 끝나야 카드를 받을 수 있어요.</span>}</div>}
     {!q.error&&q.data!.canConfigure&&!t.enabled&&!t.settingsLocked&&!t.deleting&&<Button asChild variant="outline" size="sm"><a href={deployWizardHref(projectId,2,t.id)}>이어서 붙이기</a></Button>}
     {q.data!.canConfigure&&<details id={deployTargetEditorId(t.id)} className="min-w-0">
-     <summary className="w-fit cursor-pointer text-sm font-medium">설정</summary>
+     <summary className="min-h-6 min-w-6 w-fit cursor-pointer text-sm leading-6 font-medium focus-visible:outline-2 focus-visible:outline-ring">설정</summary>
      <div className="mt-3 min-w-0 space-y-3 border-t pt-3">
       {t.settingsLocked?<Notice tone="warn">진행 중이거나 결과를 모르는 배포가 있어 연결 설정은 잠겨 있어요. 연결 방식 정체가 같으면 사용자 이름·토큰을 바꾸고 상태를 다시 확인할 수 있어요.</Notice>:<><TargetEditor key={t.id+":"+t.version} projectId={projectId} target={t} reload={reload} actionVariant={actionVariant}/><OrderEditor key={"order:"+t.id+":"+t.version} projectId={projectId} target={t} targets={q.data!.targets} reload={reload} actionVariant={actionVariant}/></>}
       <fieldset disabled={blocked} className="min-w-0 space-y-3">
@@ -534,7 +537,7 @@ export function DeployPanel({projectId,root,settings=false,history=true,actionVa
   {q.data.canApprove&&!(settings&&!q.data.targets.some(t=>!t.archived)&&(dir.projectOf(projectId)?.repos.length??0)>0)&&<RequestCard pendingTargets={pendingTargets} readingTargets={readingTargets} targetReadError={!!q.error} selectedTargetId={selectedTargetId} projectId={projectId} targets={q.data.targets} defaultId={q.data.defaultTargetId} root={root} canConfigure={q.data.canConfigure} here={settings} reload={reload} actionVariant={actionVariant} initialContext={initialContext} key={contextKey}/>}
   {!history&&<p className="text-xs text-muted-foreground">이 프로젝트의 배포 기록은 <a className="underline" href={"#/projects/"+enc(projectId)+"?deploy=panel"}>프로젝트 화면</a>에서 봐요.</p>}
   {d.error&&<ErrorState error={d.error}/>}
-  {d.data?.deployments.slice(0,shownRows).map(row=><DeploymentStatus key={row.id} d={row} reload={reload}/>)}
+  {d.data?.deployments.slice(0,shownRows).map(row=><DeploymentStatus key={row.id} d={row} reload={reload} targetName={q.data!.targets.find(t=>t.id===row.targetId)?.name}/>)}
   {d.data&&deployMoreText(d.data.deployments.length,Math.min(shownRows,d.data.deployments.length))!==null&&<div className="flex justify-center"><Button type="button" variant="ghost" size="sm"  data-testid="deploy-more" onClick={()=>setShownRows(n=>n+DEPLOY_PAGE)}>{deployMoreText(d.data.deployments.length,shownRows)}</Button></div>}
  </div></Section>;
 }
