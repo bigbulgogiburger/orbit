@@ -38,7 +38,7 @@ test("서로 다른 저장소의 ①②③과 끝남 · 진행 중 · 기다림�
   assert.deepEqual(view.groups.map((g) => [g.name, g.number, g.state]), [
     ["결제", "①", "done"], ["주문", "②", "active"], ["화면", "③", "waiting"],
   ]);
-  assert.deepEqual(view.groups[2]!.rows[0]!.waitingOn, { id: "order", title: "이슈 order" });
+  assert.deepEqual(view.groups[2]!.rows[0]!.waitingOn, { id: "order", title: "이슈 order", remaining: 0 });
 });
 
 test("저장소 묶음에서는 확인 못 함이 막힘보다 우선하며 각 줄은 상태를 보존한다", () => {
@@ -62,7 +62,7 @@ test("막힘·취소는 앞 이슈를 못 읽거나 고리가 있어도 상태�
     const view = table([blocked, issue("prior")]);
     const r = view.groups.find((g) => g.name === "주문")!.rows[0]!;
     assert.equal(r.state, "blocked");
-    assert.deepEqual(r.waitingOn, { id: "prior", title: "이슈 prior" });
+    assert.deepEqual(r.waitingOn, { id: "prior", title: "이슈 prior", remaining: 0 });
     const unread = row(blocked);
     assert.equal(unread.state, "blocked");
     assert.equal(unread.predecessorsUnknown, true);
@@ -159,7 +159,7 @@ test("형제 밖 앞 이슈는 읽은 상태로만 기다림을 정하고 형제
   const waiting = table([child], external).groups[0]!.rows[0]!;
   assert.equal(waiting.number, "①");
   assert.equal(waiting.state, "waiting");
-  assert.deepEqual(waiting.waitingOn, { id: outside.id, title: outside.title });
+  assert.deepEqual(waiting.waitingOn, { id: outside.id, title: outside.title, remaining: 0 });
   external.set(outside.id, { ...outside, status: "future" });
   assert.equal(table([child], external).groups[0]!.state, "unknown");
   external.set(outside.id, { ...outside, status: "todo", dependsOn: [child.id] });

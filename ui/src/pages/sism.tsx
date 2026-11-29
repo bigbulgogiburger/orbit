@@ -713,7 +713,7 @@ function TimeTab({ adding, onDone }: { adding: boolean; onDone: () => void }) {
                       <b className="tnum shrink-0 text-sm">{fmtMin(e.minutes)}</b>
                       <span className="min-w-0 truncate text-sm" title={e.personName}>{e.personName}</span>
                       <span className="hidden min-w-0 truncate text-xs text-muted-foreground md:inline" title={e.projectName}>{e.projectName}</span>
-                      {e.note && <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={e.note}>{e.note}</span>}
+                      {e.note && <span className="min-w-0 grow basis-48 whitespace-pre-wrap text-xs text-muted-foreground [overflow-wrap:anywhere]" title={e.note}>{e.note}</span>}
                       <span className="ml-auto flex shrink-0 items-center gap-1.5">
                         {e.corrects && (
                           <Tone tone="info" className="h-5 px-2 text-xs" title="원래 공수 기록을 정정했어요">

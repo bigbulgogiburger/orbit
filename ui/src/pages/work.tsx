@@ -41,7 +41,7 @@ import { focusSection } from "@/lib/focus-section";
 import { WaitChip } from "@/components/work-wait";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { NO_LINKS_EDIT, addDep, linksView, removeDep, repoNameOf, subIssueBody, workLinksOf, workLinksPatch, type LinksEdit } from "@/lib/work-links";
+import { NO_LINKS_EDIT, addDep, linksView, removeDep, repoNameOf, subIssueBody, waitTitle, workLinksOf, workLinksPatch, type LinksEdit } from "@/lib/work-links";
 import { PROGRESS_STATUS, ecmExisting, ecmPlan, ecmRun, ecmStageLabel, externalProgressIds, repoProgress, type EcmConflict, type EcmDraft, type EcmResult, type EcmStep, type ProgressRef, type RepoProgressTable } from "@/lib/work-progress";
 
 type View = "list" | "board";
@@ -1083,7 +1083,7 @@ function ProgressBadge({ state }: { state: keyof typeof PROGRESS_STATUS }) {
   return <Tone tone={tone}><span aria-hidden="true">{symbol}</span> {label}</Tone>;
 }
 
-const PROGRESS_LINK = "font-medium underline underline-offset-2 [overflow-wrap:anywhere]";
+const PROGRESS_LINK = "inline-flex min-h-6 min-w-6 max-w-full items-center font-medium underline underline-offset-2 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-ring";
 
 function ProgressTable({ table, onReload }: { table: RepoProgressTable; onReload: () => void }) {
   return (
@@ -1100,14 +1100,20 @@ function ProgressTable({ table, onReload }: { table: RepoProgressTable; onReload
             <ul className="space-y-2 border-l border-border/60 pl-2">
               {group.rows.map((row) => {
                 const href = `#/work/${enc(row.id)}`;
+                const waitingTitle = row.waitingOn && waitTitle(row.waitingOn.title, row.waitingOn.remaining);
                 return (
                   <li key={row.id} className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <a href={href} className={PROGRESS_LINK}>{row.number} {row.title}</a>
-                      <ProgressBadge state={row.state} />
+                      {row.state === "waiting" && row.waitingOn ? (
+                        <Tone tone={PROGRESS_STATUS.waiting.tone} className="h-auto min-w-0 max-w-full shrink whitespace-normal">
+                          <span aria-hidden="true">{PROGRESS_STATUS.waiting.symbol}</span>
+                          <a href={'#/work/' + enc(row.waitingOn.id)} className={PROGRESS_LINK}>먼저: {waitingTitle}</a>
+                        </Tone>
+                      ) : <ProgressBadge state={row.state} />}
                       {row.workStatus && row.workStatus !== PROGRESS_STATUS[row.state].label && <span className="text-xs text-muted-foreground">{row.workStatus}</span>}
                     </div>
-                    {row.waitingOn && <p className="text-xs text-muted-foreground">먼저 <a href={`#/work/${enc(row.waitingOn.id)}`} className={PROGRESS_LINK}>{row.waitingOn.title}</a></p>}
+                    {row.state !== "waiting" && row.waitingOn && <p className="text-xs text-muted-foreground">먼저: <a href={`#/work/${enc(row.waitingOn.id)}`} className={PROGRESS_LINK}>{waitingTitle}</a></p>}
                     {row.state === "unknown" && (row.unreadId
                       ? <p className="text-xs text-muted-foreground">앞 이슈를 확인하지 못했어요 - <a href={`#/work/${enc(row.unreadId)}`} className={PROGRESS_LINK}>앞 이슈를 열어 상태를 확인해 주세요</a></p>
                       : <p className="text-xs text-muted-foreground">이슈 상태나 앞 관계를 확인하지 못했어요 - <a href={href} className={PROGRESS_LINK}>이슈를 열어 확인해 주세요</a></p>)}
@@ -1328,7 +1334,7 @@ function SubIssues({ w }: { w: WorkDetail }) {
           <ListGroup empty={<span>하위 이슈가 없어요.</span>}>
             {items.map((c) => (
               <ListRow key={c.id} href={`#/work/${enc(c.id)}`} title={c.title} icon={<WorkIcon status={c.status} className="size-4" />}
-                meta={repoNameOf(repos, c.repoRoot) ?? (c.repoRoot ? "붙어 있지 않은 저장소" : "저장소 고르지 않음")}
+                meta={repoNameOf(repos, c.repoRoot) ?? (c.repoRoot ? "붙어 있지 않은 저장소" : repos.length === 1 ? repos[0]!.name : "저장소 고르지 않음")}
                 badges={<><StateBadge k={c.status} table={WORK} />{!progress && <WaitChip w={c} known={items} className="max-w-48 truncate" />}</>} time={<When iso={c.updatedAt} />} />
             ))}
           </ListGroup>
@@ -1352,7 +1358,8 @@ function SubIssues({ w }: { w: WorkDetail }) {
             {items.filter((c) => c.status !== "cancelled").map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.title}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
-        <ActionButton size="sm" variant="outline" busyLabel="만드는 중…" disabled={why !== null || empty} disabledReason={why ?? (empty ? "제목을 적어 주세요" : null)}
+        <ActionButton size="sm" variant="outline" busyLabel="만드는 중…" disabled={why !== null || empty} disabledReason={why === null && empty ? "제목을 적어 주세요" : null}
+          aria-describedby={why !== null ? "ecm-why" : undefined}
           onAct={() => post<WorkItem>("/api/work", subIssueBody(w, form))} ok="하위 이슈를 만들었어요"
           after={() => { setForm(NO_SUB); onChanged(); }}>
           <Plus /> 하위 이슈 더하기

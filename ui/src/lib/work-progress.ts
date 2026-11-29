@@ -13,7 +13,7 @@ type ProgressRow = {
   number: string;
   state: ProgressState;
   workStatus?: string;
-  waitingOn?: { id: string; title: string };
+  waitingOn?: { id: string; title: string; remaining: number };
   unreadId?: string;
   predecessorsUnknown?: boolean;
   needsRepo: boolean;
@@ -26,7 +26,7 @@ export const PROGRESS_STATUS = {
   active: { symbol: "●", label: "진행 중", tone: "info", rank: 1 },
   waiting: { symbol: "❗", label: "기다림", tone: "warn", rank: 2 },
   blocked: { symbol: "■", label: "막힘", tone: "bad", rank: 3 },
-  unknown: { symbol: "?", label: "확인 못 함", tone: "muted", rank: 4 },
+  unknown: { symbol: "?", label: "확인 못 함", tone: "warn", rank: 4 },
 } as const;
 
 const EXTERNAL_LIMIT = 20;
@@ -82,9 +82,10 @@ function progressRow(w: ProgressItem, depth: number | null, known: ReadonlyMap<s
   const predecessorsUnknown = deps === null || unreadId !== undefined || cycle;
   const blocked = w.status === "blocked" || w.status === "cancelled";
   if (!blocked && (predecessorsUnknown || !Object.hasOwn(WORK, w.status))) return { ...base, state: "unknown", unreadId }; // GUARD:orb477-unknown
-  const waiting = cycle || deps === null ? undefined : deps.map((id) => known.get(id))
-    .find((dep) => dep !== undefined && dep.status !== "done" && Object.hasOwn(WORK, dep.status));
-  const waitingOn = waiting && { id: waiting.id, title: waiting.title };
+  const waiting = cycle || deps === null ? [] : deps.map((id) => known.get(id))
+    .filter((dep) => dep !== undefined && dep.status !== "done" && Object.hasOwn(WORK, dep.status));
+  const first = waiting[0];
+  const waitingOn = first && { id: first.id, title: first.title, remaining: waiting.length - 1 };
   if (blocked) return { ...base, state: "blocked", workStatus: w.status === "cancelled" ? "취소됨" : undefined, waitingOn, unreadId, predecessorsUnknown };
   if (waitingOn) return { ...base, state: "waiting", waitingOn };
   return { ...base, state: "active", workStatus: WORK[w.status]?.text };

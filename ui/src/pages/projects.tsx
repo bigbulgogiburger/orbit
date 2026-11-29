@@ -304,7 +304,7 @@ export function ServicesSection({ projectId }: { projectId: string }) {
                     <dt className="text-muted-foreground">제공</dt><dd className="[overflow-wrap:anywhere]">{listText(r.service?.provides)}</dd>
                     <dt className="text-muted-foreground">사용</dt><dd className="[overflow-wrap:anywhere]">{listText(r.service?.consumes)}</dd>
                     <dt className="text-muted-foreground">배포 대상</dt>
-                    <dd className="[overflow-wrap:anywhere]">{r.deployTargetId && r.service?.deployTarget ? <a href={deploySettingsHref(projectId, r.deployTargetId)} className="text-primary underline">{r.service.deployTarget}</a> : r.service?.deployTarget ?? "-"}</dd>
+                    <dd className="[overflow-wrap:anywhere]">{r.deployTargetId && r.service?.deployTarget ? <a href={deploySettingsHref(projectId, r.deployTargetId)} className="inline-flex min-h-6 min-w-6 max-w-full items-center text-primary underline focus-visible:outline-2 focus-visible:outline-ring">{r.service.deployTarget}</a> : r.service?.deployTarget ?? "-"}</dd>
                   </dl>
                 )}
               </li>
