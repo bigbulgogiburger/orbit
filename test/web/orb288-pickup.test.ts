@@ -10,6 +10,7 @@ import { listWakes } from "../../src/heartbeat/store.ts";
 import { getAgent, updateAgent } from "../../src/org/agents.ts";
 import { createWork, getWork } from "../../src/org/work.ts";
 import { isHeldOutcome, pickedBy, wakeLine } from "../../ui/src/lib/pickup.ts";
+import { SHARED_STATUS } from "../../ui/src/lib/labels.ts";
 import { world } from "../heartbeat/helpers.ts";
 import { cleanup } from "./helpers.ts";
 
@@ -58,11 +59,11 @@ test("ORB-288 S75 - no screen gives two elements the same version-bound key (the
 
 test("ORB-288 D-21 - the work item's 담당 칸 names who picked it and what it waits for (card decision → apply → next tick); nothing when no card", () => {
   const card = (status: string, agentId: unknown = "ag1") => ({ id: "ap/1", status, payload: { agentId } });
-  assert.deepEqual(pickedBy([card("open")]), { agentId: "ag1", text: "착수 카드 결정 대기", href: "#/approvals/ap%2F1" });
-  assert.deepEqual(pickedBy([card("answered")]), { agentId: "ag1", text: "착수 카드 적용 대기", href: "#/approvals/ap%2F1" });
+  assert.deepEqual(pickedBy([card("open")]), { agentId: "ag1", text: "시작 카드 결정 대기", href: "#/approvals/ap%2F1" });
+  assert.deepEqual(pickedBy([card("answered")]), { agentId: "ag1", text: "시작 카드 적용 대기", href: "#/approvals/ap%2F1" });
   // 적용·거절·낡은 카드는 집음 표시가 아니다 - 적용된 것은 줄(queue)에 서 있을 때만 '다음 틱에 시작'.
   for (const s of ["applied", "stale", "expired", "rejected"]) assert.equal(pickedBy([card(s)]), null, s);
-  assert.deepEqual(pickedBy([card("applied")], [{ approvalId: "ap1", agentId: "ag2", claimedAt: null }]), { agentId: "ag2", text: "착수 카드 적용됨 · 다음 틱에 시작", href: "#/approvals/ap1" });
+  assert.deepEqual(pickedBy([card("applied")], [{ approvalId: "ap1", agentId: "ag2", claimedAt: null }]), { agentId: "ag2", text: "시작 카드 적용됨 · 다음 확인 때 시작", href: "#/approvals/ap1" });
   assert.equal(pickedBy([], [{ approvalId: "ap1", agentId: "ag2", claimedAt: "2026-11-15T00:00:00Z" }]), null, "이미 시작한 줄은 기다림이 아니다");
   assert.equal(pickedBy([card("open", 3)]), null, "에이전트 id 가 없는 카드로 집음을 지어내지 않는다");
   const w = ui("pages/work.tsx");
@@ -76,13 +77,13 @@ test("ORB-288 S72·S62 - wake lines: a pickup that raised a start card says so w
   const base = { status: "done", work: "pickup", error: null, projectId: "p1", target: { workItemId: "wi1" } };
   const proposed = wakeLine({ ...base, outcome: "proposed" });
   assert.equal(proposed.state, "done");
-  assert.equal(proposed.text, "착수 카드를 냈어요 - 결정을 기다려요");
-  assert.deepEqual(proposed.link, { text: "착수 카드 보기", href: "#/work/wi1" });
+  assert.equal(proposed.text, "시작 카드를 냈어요 - 결정을 기다려요");
+  assert.deepEqual(proposed.link, { text: "시작 카드 보기", href: "#/work/wi1" });
   assert.equal(proposed.code, "proposed", "원값은 작은 표지로만");
   const held = wakeLine({ ...base, outcome: "held:hold", error: "no_isolated_executor: 격리 실행 환경도 이 PC 무인 실행 허용 카드도 없어요" });
   assert.equal(held.state, "held");
   assert.equal(isHeldOutcome("held:hold"), true);
-  assert.equal(held.text, "보류했어요 - 이유가 풀리면 다시 집어요");
+  assert.equal(held.text, "보류했어요 - 이유가 풀리면 다시 가져와요");
   assert.equal(held.reason, "격리 실행 환경도 이 PC 무인 실행 허용 카드도 없어요");
   assert.equal(held.reasonCode, "no_isolated_executor");
   assert.ok(held.steps.some((s) => s.href === "#/exec"), "풀러 갈 길이 없다");
@@ -90,7 +91,7 @@ test("ORB-288 S72·S62 - wake lines: a pickup that raised a start card says so w
   // 막힘을 풀면 서버가 옛 기록을 'held:hold:reset' 으로 바꾼다(resetHeldPickups) - 여전히 보류 이력이다(Codex r1).
   const reset = wakeLine({ ...base, outcome: "held:hold:reset", error: "no_isolated_executor: 격리 실행 환경도 이 PC 무인 실행 허용 카드도 없어요" });
   assert.equal(reset.state, "held");
-  assert.equal(reset.text, "보류했어요 - 그 뒤 멈춤을 풀어 다시 집어요");
+  assert.equal(reset.text, "보류했어요 - 그 뒤 멈춤을 풀어 다시 가져와요");
   assert.equal(reset.reason, "격리 실행 환경도 이 PC 무인 실행 허용 카드도 없어요");
   assert.deepEqual(reset.link, { text: "이슈 보기", href: "#/work/wi1" });
   assert.equal(isHeldOutcome("skipped:hold:reset"), true);
@@ -102,7 +103,9 @@ test("ORB-288 S72·S62 - wake lines: a pickup that raised a start card says so w
   assert.equal(wakeLine({ ...base, status: "failed", outcome: "transient:hold", error: "x" }).state, "failed");
   assert.equal(wakeLine({ ...base, status: "queued", outcome: null }).text, null);
   const hb = ui("pages/heartbeat.tsx");
-  assert.match(hb, /held: \{ sym: "◇", text: "보류", tone: "warn" \}/);
+  // ORB-510 R10: 깨움 보류는 공용 표의 '◇ 보류'(warn)를 그대로 쓴다
+  assert.match(hb, /held: SHARED_STATUS\.held,/);
+  assert.deepEqual(SHARED_STATUS.held, { sym: "◇", text: "보류", tone: "warn" });
   assert.match(hb, /<StateBadge k=\{line\.state\} table=\{WAKE_STATE\} \/>/);
   assert.match(hb, /const code = line\.reasonCode \?\? line\.code \?\? w\.skipReason;/);
   assert.match(hb, /line\.text && <span title=\{code === "proposed" \? code : undefined\}>\{line\.text\}<\/span>/);
@@ -118,7 +121,7 @@ test("ORB-288 real heartbeat - auto-pickup raises a start card: the wake reads '
   assert.ok(wake, "집기 깨우기가 끝나지 않았다");
   assert.equal(wake.outcome, "proposed");
   const line = wakeLine(wake);
-  assert.equal(line.text, "착수 카드를 냈어요 - 결정을 기다려요");
+  assert.equal(line.text, "시작 카드를 냈어요 - 결정을 기다려요");
   assert.equal(line.link?.href, `#/work/${encodeURIComponent(item.id)}`);
   const cards = listApprovals(w.app, { kind: "delegate-start", status: ["open"] });
   assert.equal(cards.length, 1);

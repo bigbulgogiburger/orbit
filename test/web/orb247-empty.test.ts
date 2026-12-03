@@ -10,6 +10,8 @@ import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as notePage from "../../ui/src/lib/note-page.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import * as cardText from "../../ui/src/lib/card-text.ts";
+import * as workTitle from "../../ui/src/lib/work-title.ts";
 import * as route from "../../ui/src/lib/route.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
@@ -86,8 +88,12 @@ test("ORB-247 이슈 만들기·배포 카드 받기: 고를 것이 없으면 �
 
 test("ORB-247 빈 상태 안의 버튼: 알림 채널·실행 환경·하트비트·SI/SM 요청·프로젝트 상세·메모리·홈·조직도", () => {
   // 추가 버튼은 전체 owner 에게만(서버도 403) - owner 가 아니면 머리 버튼 자체가 없다(TESTS-7: 옛 `action={owner && !adding ? <Button` 의 뜻을 새 모양으로)
-  assert.match(ui("pages/channels.tsx"), /actions=\{\s*owner \? \(\s*<Button[^>]*onClick=\{\(\) => \{ setAdding\(\(v\) => !v\);[^\n]*jumpToForm\("add-channel"\)[\s\S]{0,120}?"알림 채널 추가"\}\s*<\/Button>\s*\) : undefined\s*\}/);
-  assert.match(ui("pages/channels.tsx"), /title="아직 알림 채널이 없어요[^]*?hint=\{owner \?/);
+  // ORB-510 R14: 빈 목록이면 추가 버튼은 빈 상태 안에 하나(머리는 채널이 있거나 양식을 열었을 때만) - 둘 다 owner 에게만, 같은 열기(jumpToForm)
+  const ch = ui("pages/channels.tsx");
+  assert.match(ch, /const toggleAdd = \(\) => \{\s*setAdding\(!adding\);\s*if \(!adding\) requestAnimationFrame\(\(\) => jumpToForm\("add-channel"\)\);/);
+  assert.match(ch, /actions=\{\s*owner && \(adding \|\| chans\.length > 0\) \? \(\s*<Button[^>]*onClick=\{toggleAdd\}[\s\S]{0,120}?"알림 채널 추가"\}\s*<\/Button>\s*\) : undefined\s*\}/);
+  assert.match(ch, /title=\{CHANNELS_EMPTY\.title\}\s*hint=\{owner \?[^\n]*\n\s*action=\{owner && <Button[^>]*onClick=\{toggleAdd\}><Plus \/> 알림 채널 추가<\/Button>\}/);
+  assert.match(ui("lib/empty.ts"), /CHANNELS_EMPTY = \{ title: "아직 알림 채널이 없어요/);
   assert.doesNotMatch(ui("pages/channels.tsx"), /action=\{owner && !adding/);
   assert.match(ui("pages/exec.tsx"), /title="프로젝트가 아직 없어요"[^\n]*action=\{<span className="secondary-actions contents"><NeedButtons actions=\{NEED_PROJECT\.actions\} \/><\/span>\}/);
   const h = ui("pages/heartbeat.tsx");
@@ -135,7 +141,7 @@ test("ORB-247 빈 상태 안의 버튼: 알림 채널·실행 환경·하트비�
     "@/hooks/use-api": { useApi: (path: string | null) => path === "/api/brains" ? brainList : { error: null } },
     "@/lib/store": { useStore: () => null },
     "@/lib/empty": empty, "@/lib/setup": setup, "@/lib/note-page": notePage, "@/lib/labels": labels,
-    "@/lib/plain": plain, "@/lib/route": route, "@/lib/run-text": runText, "@/lib/feed-motion": feedMotion,
+    "@/lib/plain": plain, "@/lib/route": route, "@/lib/run-text": runText, "@/lib/feed-motion": feedMotion, "@/lib/card-text": cardText, "@/lib/work-title": workTitle,
   };
   const parts = new Proxy({}, { get: (_, key) => String(key) });
   const { code } = transformSync(ui("pages/home.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" });

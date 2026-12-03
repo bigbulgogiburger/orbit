@@ -147,7 +147,7 @@ test("ORB-355 push 미리 읽기는 완료까지 기다리고 이중 읽기·옛
   const s=screen("components/merge-gate.tsx","PushBox",{base:"/api/repos/r",projectId:"p",onPushed:()=>{}},{get:()=>{calls++;return request.promise;}});
   const load=s.all("ActionButton")[0]!.props.onAct;
   let done=false;const a=load().then(()=>{done=true;});await load();
-  assert.equal(calls,1);assert.equal(done,false);assert.match(JSON.stringify(s.render()),/push 미리 보기를 읽는 중/);
+  assert.equal(calls,1);assert.equal(done,false);assert.match(JSON.stringify(s.render()),/push할 원격과 branch를 확인하고 있어요\./); // ORB-513 R27: 무엇을 기다리는지(첫 읽기라 원격을 아직 모름)
   assert.equal(s.all("ActionButton")[0]!.props.disabled,true);
   request.resolve({ok:true,state:"ready",viewHash:"hash",remote:"origin",url:"https://example.invalid/repo",branch:"refs/heads/main",sha:"a".repeat(40)});await a;
   assert.equal(s.all("ActionButton").length,2);
@@ -184,7 +184,7 @@ const gateData=(o:Partial<merge.MergeGate>={}):merge.MergeGate=>({
 
 test("FX 5: 진행 막대는 확인한 단계만 세고 건너뛰었어도 종료를 표시한다", () => {
   for (const [status, appVerification, reason, count, label] of [
-    ["succeeded", "앱 검증 미설정", "", 5, "끝 · 앱 확인 안 함"],
+    ["succeeded", "앱 검증 미설정", "", 6, "끝 · 앱 확인 안 함"], // ORB-511 R19: 끝난 배포는 앱 확인을 건너뛰었어도 막대를 끝까지(글이 건너뜀을 말한다)
     ["succeeded", "앱 자료의 커밋 일치", "", 6, "끝"],
     ["succeeded", "앱 검증 대기", "", 4, "앱 확인"],
     ["failed", "", "JENKINS_FAILURE", 3, "빌드"],

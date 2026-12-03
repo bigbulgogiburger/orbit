@@ -16,6 +16,8 @@ import * as empty from "../../ui/src/lib/empty.ts";
 import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as formWhy from "../../ui/src/lib/form-why.ts";
+import * as cardText from "../../ui/src/lib/card-text.ts";
+import * as workTitle from "../../ui/src/lib/work-title.ts";
 import * as labels from "../../ui/src/lib/labels.ts";
 import * as notePage from "../../ui/src/lib/note-page.ts";
 import * as pickup from "../../ui/src/lib/pickup.ts";
@@ -50,7 +52,7 @@ function load(path: string, mocks: Record<string, unknown> = {}) {
       get: (target, key) => key === "useSidebar" ? target.useSidebar : String(key),
     }),
     "@/lib/decision": decision, "@/lib/empty": empty, "@/lib/feed-motion": feedMotion, "@/lib/format": format,
-    "@/lib/labels": labels, "@/lib/note-page": notePage, "@/lib/pickup": pickup, "@/lib/plain": plain, "@/lib/route": route,
+    "@/lib/labels": labels, "@/lib/note-page": notePage, "@/lib/pickup": pickup, "@/lib/plain": plain, "@/lib/card-text": cardText, "@/lib/work-title": workTitle, "@/lib/route": route,
     "@/lib/run-text": runText, "@/lib/setup": setup, "@/lib/api": { ApiError, enc: encodeURIComponent },
     "@/lib/session-change": { rolesForMe: () => ({ roles: null, foreign: false }) },
     "@/lib/store": { useStore: () => null, sessionStore: "session", sessionChangeStore: "changed" },
@@ -278,7 +280,8 @@ test("Y19b 프로젝트·이슈 배포의 제출과 저장은 테두리형이고
     const site = deployPanel({ ...opts, actionVariant: "outline" });
     const rendered = buttons(site);
     assert.ok(rendered.some(n => text(n) === "내용을 고정하고 카드 받기" && n.props.variant === "outline"));
-    assert.equal(rendered.filter(n => variantOf(n) === "default").length, 0, "상세 배포 구역에 채운 버튼이 남았다");
+    // ORB-510 R13: 머리의 「배포 대상 추가」는 「소스 추가」와 같은 목록 주 버튼(채움)이다 - 그 밖의 채운 버튼은 없다.
+    assert.deepEqual(rendered.filter(n => variantOf(n) === "default").map(n => text(n).trim()), opts.settings ? ["배포 대상 추가"] : [], "상세 배포 구역에 채운 버튼이 남았다");
     if (opts.settings) {
       const add = nodes(site).filter(n => n.type === "a" && n.props.id === "deploy-add-p");
       assert.deepEqual(add.map(n => [text(n).trim(), n.props.href]), [["배포 대상 추가", "#/projects/p?deploy=add&step=1"]]);

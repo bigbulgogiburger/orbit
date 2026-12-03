@@ -11,9 +11,11 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ActionButton, EmptyState, ErrorState, IdChip, CodeHint, Notice, PageHeader, PageSkeleton, PowerActionButton, Section, ListGroup, ListRow, Field, fieldAria, StateBadge, Tone, When, jumpToForm } from "@/components/common";
 import { SpecForm, type FieldSpec, type FormValues } from "@/components/spec-form";
+import { StatusIcon } from "@/components/status-icon";
 import { useApi } from "@/hooks/use-api";
 import { api, del, enc, post } from "@/lib/api";
-import { SEVERITY, type StateMeta } from "@/lib/labels";
+import { CHANNELS_EMPTY } from "@/lib/empty";
+import { SEVERITY, SHARED_STATUS, enabledStatus, type StateMeta } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
 import { channelNameTaken, deliveryDetail, deliveryTitle } from "@/lib/channel-text";
@@ -51,8 +53,8 @@ const DELIVERY: Record<string, StateMeta> = {
   sent: { sym: "✓", text: "보냄", tone: "ok" },
   ambiguous: { sym: "?", text: "모름 · 다시 안 보냄", tone: "warn" },
   refused: { sym: "⊘", text: "거부됨", tone: "bad" },
-  failed: { sym: "✕", text: "실패", tone: "bad" },
-  queued: { sym: "‖", text: "묶음 대기", tone: "muted" },
+  failed: SHARED_STATUS.failed,
+  queued: { sym: "⏳", text: "묶음 대기", tone: "muted" },
 };
 
 const KIND: Record<Kind, { label: string; hint: string; icon: typeof Send }> = {
@@ -68,12 +70,12 @@ function channelHost(raw: string): string {
 }
 
 /** 줄에 올릴 문제 표지 하나 - 펼치지 않아도 "보내면 실패하는" 채널을 알아보게. 비밀 없음 > 버튼 받기 오류 > 마지막 배송 > 시험 발송 순. */
-function channelProblem(ch: ChannelView): { tone: "bad" | "warn"; text: string; title?: string } | null {
-  if (ch.secretEnv !== null && !ch.secretPresent) return { tone: "bad", text: "✕ 비밀 값 없음", title: "데몬 환경에 이 이름의 값이 없어요 - 지금 보내면 실패해요" };
-  if (ch.kind === "telegram" && ch.enabled && ch.pollError) return { tone: "bad", text: "✕ 버튼 받기 오류", title: ch.pollError };
+function channelProblem(ch: ChannelView): { tone: "bad" | "warn"; sym: string; text: string; title?: string } | null {
+  if (ch.secretEnv !== null && !ch.secretPresent) return { tone: "bad", sym: SHARED_STATUS.failed.sym, text: "비밀 값 없음", title: "데몬 환경에 이 이름의 값이 없어요 - 지금 보내면 실패해요" };
+  if (ch.kind === "telegram" && ch.enabled && ch.pollError) return { tone: "bad", sym: SHARED_STATUS.failed.sym, text: "버튼 받기 오류", title: ch.pollError };
   const bad = (status: string | null | undefined, what: string) => {
     const m = status ? DELIVERY[status] : undefined;
-    return m && (m.tone === "bad" || m.tone === "warn") ? { tone: m.tone, text: `${m.sym} ${what} ${m.text}` } : null;
+    return m && (m.tone === "bad" || m.tone === "warn") ? { tone: m.tone, sym: m.sym, text: `${what} ${m.text}` } : null;
   };
   return bad(ch.last?.status, "마지막 배송") ?? (ch.testAt ? bad(ch.testStatus, "시험 발송") : null);
 }
@@ -344,7 +346,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
     <div className="min-w-0">
       <ListRow className="flex-wrap sm:flex-nowrap [&>div:last-child]:min-w-0 [&>div:last-child]:max-w-full [&>div:last-child]:shrink [&>button>span:last-child]:flex-wrap [&>button>span:last-child]:max-w-full [&>button>span:last-child]:shrink" icon={<I className="size-4" />} title={<>{ch.name}<span className="sr-only">{expanded ? "상세 접기" : "상세 펼치기"}</span></>} titleText={ch.name} meta={`${K.label} · 오늘 ${t.nonUrgentSent}/${t.cap}`}
         onClick={() => setExpanded((v) => !v)}
-        badges={<>{problem && <Tone tone={problem.tone} title={problem.title}>{problem.text}</Tone>}{ch.plainHttp === "blocked" && <Tone tone="bad">■ 평문 전송 막힘</Tone>}{ch.plainHttp === "allowed" && <Tone tone="warn">▲ 평문 전송 허용</Tone>}<Tone tone={ch.enabled ? "ok" : "muted"}><span aria-hidden="true">{ch.enabled ? "●" : "○"}</span> {ch.enabled ? "켜짐" : "꺼짐"}</Tone></>}
+        badges={<>{problem && <Tone tone={problem.tone} title={problem.title}><span aria-hidden="true">{problem.sym}</span> {problem.text}</Tone>}{ch.plainHttp === "blocked" && <Tone tone="bad"><StatusIcon status="blocked" /> 평문 전송 막힘</Tone>}{ch.plainHttp === "allowed" && <Tone tone="warn">▲ 평문 전송 허용</Tone>}<StateBadge k={enabledStatus(ch.enabled)} table={SHARED_STATUS} /></>}
         action={<PowerActionButton enabled={ch.enabled} labelPrefix={`${ch.name} 알림`} title={`${ch.name} 알림 ${ch.enabled ? "끄기" : "켜기"}`} disabled={!owner} disabledReason={owner ? null : "전체 owner 만 알림 채널을 바꿀 수 있어요"}
           onAct={() => patch<ChannelView>(`/api/channels/${enc(ch.id)}`, { enabled: !ch.enabled })}
           confirmTitle={ch.enabled ? undefined : "알림 채널을 켤까요?"}
@@ -399,7 +401,7 @@ function ChannelCard({ ch, owner, people, onChange }: { ch: ChannelView; owner: 
         {ch.kind === "telegram" && ch.enabled && (
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <span className="text-xs text-muted-foreground">버튼 받기</span>
-            {ch.pollError ? <Tone tone="bad">✕ {ch.pollError}</Tone> : ch.polledAt ? <When iso={ch.polledAt} prefix="확인 " className="text-xs" /> : <span className="text-xs text-muted-foreground">데몬이 곧 시작해요</span>}
+            {ch.pollError ? <Tone tone="bad"><StatusIcon status="failed" /> {ch.pollError}</Tone> : ch.polledAt ? <When iso={ch.polledAt} prefix="확인 " className="text-xs" /> : <span className="text-xs text-muted-foreground">데몬이 곧 시작해요</span>}
           </div>
         )}
       </div>
@@ -475,14 +477,18 @@ export function ChannelsPage() {
   };
   const chans = q.data.channels;
   const ps = people.data.people;
+  const toggleAdd = () => {
+    setAdding(!adding);
+    if (!adding) requestAnimationFrame(() => jumpToForm("add-channel"));
+  };
   return (
     <div className="space-y-7">
       <PageHeader
         title="알림 채널"
         description="알림을 메신저나 webhook 으로도 받아요."
         actions={
-          owner ? (
-            <Button className="rounded-md" variant={adding ? "outline" : "default"} onClick={() => { setAdding((v) => !v); requestAnimationFrame(() => jumpToForm("add-channel")); }}>
+          owner && (adding || chans.length > 0) ? (
+            <Button className="rounded-md" variant={adding ? "outline" : "default"} onClick={toggleAdd}>
               {adding ? <X /> : <Plus />} {adding ? "닫기" : "알림 채널 추가"}
             </Button>
           ) : undefined
@@ -503,12 +509,11 @@ export function ChannelsPage() {
         />
       )}
       {chans.length === 0 ? (
-        <div>
-          <EmptyState
-            title="아직 알림 채널이 없어요 - 알림은 웹으로만 와요"
-            hint={owner ? "Telegram·Slack·webhook 을 추가하면 휴대폰에서도 알림을 받을 수 있어요." : "Telegram·Slack·webhook 알림 채널은 이 PC 의 전체 owner 가 추가해요."}
-          />
-        </div>
+        !(owner && adding) && <EmptyState
+          title={CHANNELS_EMPTY.title}
+          hint={owner ? CHANNELS_EMPTY.hint : undefined}
+          action={owner && <Button size="sm" variant="outline" onClick={toggleAdd}><Plus /> 알림 채널 추가</Button>}
+        />
       ) : (
         <ListGroup aria-label="알림 채널 목록">
           {chans.map((ch) => (

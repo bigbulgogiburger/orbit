@@ -101,6 +101,7 @@ test("ORB-507 the source list reason follows the key that was read", async () =>
   const replacementPath = join(app.home, "replacement private key.pem");
   writeFileSync(replacementPath, "-----BEGIN OPENSSH PRIVATE KEY-----\ncmVwbGFjZW1lbnQ=\n-----END OPENSSH PRIVATE KEY-----\n");
   const replacementAuth = { ...auth, path: replacementPath };
+  assert.equal(typeof stored().lastProbeAt, "string", "the verified connection has a probe time");
   const beforePatch = logCalls;
   const changed = await api.patch(sourcePath, { target: { ...target, auth: replacementAuth } });
   assert.equal(changed.status, 200, changed.text);
@@ -109,6 +110,7 @@ test("ORB-507 the source list reason follows the key that was read", async () =>
   assert.deepEqual(replaced.connection.target.auth, replacementAuth);
   assert.equal(logCalls, beforePatch, "saving and listing the replacement key did not call SSH");
   assert.equal(replaced.problemReason, null, "the replacement key has not been rejected");
+  assert.equal(stored().lastProbeAt, undefined, "a probe of the old connection is not evidence for the new one");
   assert.equal(stored().problemReason, null);
   assert.deepEqual([replaced.status, replaced.problem, replaced.problemNext], [blocked.status, blocked.problem, blocked.problemNext]);
 

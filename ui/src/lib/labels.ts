@@ -1,6 +1,26 @@
-// 상태 이름표 - 색에 기대지 않게 늘 기호 + 글자(옛 web/lib.js 의 STATE·WORK 표를 그대로 옮겼다).
+// 상태 이름표 - 색에 기대지 않게 늘 기호 + 글자를 함께 쓴다.
 export type ToneName = "ok" | "bad" | "warn" | "info" | "muted" | "brand";
 export type StateMeta = { sym: string; text: string; tone: ToneName };
+
+/** 여러 화면이 공유하는 상태 표지. 한 기호는 표 안에서 한 상태에만 쓴다. */
+export const SHARED_STATUS = {
+  idle: { sym: "⏸", text: "쉬는 중", tone: "muted" },
+  enabled: { sym: "●", text: "켜짐", tone: "ok" },
+  disabled: { sym: "○", text: "꺼짐", tone: "muted" },
+  open: { sym: "◆", text: "결정 대기", tone: "info" },
+  answered: { sym: "▲", text: "접수됨 · 적용 대기", tone: "warn" },
+  running: { sym: "▶", text: "실행 중", tone: "info" },
+  held: { sym: "◇", text: "보류", tone: "warn" },
+  rejected: { sym: "⊖", text: "거절했어요", tone: "warn" },
+  blocked: { sym: "■", text: "막힘", tone: "bad" },
+  failed: { sym: "✕", text: "실패", tone: "bad" },
+  done: { sym: "✓", text: "완료", tone: "ok" },
+  paused: { sym: "‖", text: "멈춤", tone: "warn" },
+  retired: { sym: "⊣", text: "은퇴", tone: "muted" },
+} as const satisfies Record<string, StateMeta>;
+
+export type SharedStatus = keyof typeof SHARED_STATUS;
+export const enabledStatus = (enabled: boolean) => enabled ? "enabled" : "disabled";
 
 export const TONE_SYMBOL: Record<ToneName, string> = {
   ok: "✓", bad: "✕", warn: "▲", info: "◆", muted: "○", brand: "●",
@@ -8,34 +28,34 @@ export const TONE_SYMBOL: Record<ToneName, string> = {
 
 export const STATE: Record<string, StateMeta> = {
   PASS: { sym: "✓", text: "통과", tone: "ok" },
-  FAILED: { sym: "✕", text: "실패", tone: "bad" },
-  HOLD: { sym: "◇", text: "보류", tone: "warn" },
+  FAILED: SHARED_STATUS.failed,
+  HOLD: SHARED_STATUS.held,
   UNVERIFIED: { sym: "?", text: "미검증", tone: "warn" },
   NOT_RUN: { sym: "○", text: "미실행", tone: "warn" },
   STALE: { sym: "↻", text: "오래됨", tone: "warn" },
   FINDINGS: { sym: "!", text: "지적 있음", tone: "warn" },
   NO_FINDINGS: { sym: "·", text: "지적 없음 · 승인 아님", tone: "info" },
   UNKNOWN: { sym: "?", text: "알 수 없음", tone: "warn" },
-  OPEN: { sym: "◆", text: "결정 대기", tone: "info" },
-  ANSWERED: { sym: "▲", text: "접수됨 · 적용 대기", tone: "warn" },
+  OPEN: SHARED_STATUS.open,
+  ANSWERED: SHARED_STATUS.answered,
   APPLIED: { sym: "✓", text: "적용됨", tone: "ok" },
   EXPIRED: { sym: "↻", text: "만료", tone: "warn" },
   VOID: { sym: "⊘", text: "효력 없음", tone: "warn" },
   RECORDED: { sym: "·", text: "적용됨 · 기록만", tone: "muted" },
   ELSEWHERE: { sym: "↗", text: "다른 변경의 답 · 여기엔 효력 없음", tone: "muted" },
   SUPERSEDED: { sym: "↻", text: "새 버전으로 대체", tone: "muted" },
-  open: { sym: "◆", text: "결정 대기", tone: "info" },
-  answered: { sym: "▲", text: "접수됨 · 적용 대기", tone: "warn" },
+  open: SHARED_STATUS.open,
+  answered: SHARED_STATUS.answered,
   applied: { sym: "✓", text: "적용됨", tone: "ok" },
   expired: { sym: "↻", text: "만료", tone: "warn" },
   superseded: { sym: "↻", text: "대체됨", tone: "muted" },
-  running: { sym: "●", text: "실행 중", tone: "info" },
+  running: SHARED_STATUS.running,
   succeeded: { sym: "✓", text: "성공", tone: "ok" },
   "check-failed": { sym: "✕", text: "검사 실패", tone: "bad" },
   "check-unknown": { sym: "?", text: "검사 미확인", tone: "warn" },
-  failed: { sym: "✕", text: "실패", tone: "bad" },
+  failed: SHARED_STATUS.failed,
   cancelled: { sym: "○", text: "취소", tone: "muted" },
-  held: { sym: "◇", text: "보류", tone: "warn" },
+  held: SHARED_STATUS.held,
   active: { sym: "●", text: "활동", tone: "ok" },
   paused: { sym: "‖", text: "멈춤", tone: "warn" },
   retired: { sym: "○", text: "은퇴", tone: "muted" },
@@ -46,7 +66,7 @@ export const STATE: Record<string, StateMeta> = {
 
 /** 서버 행동 실행 결과(ORB-250) - 서버 src/observe/operations.ts `outcomeOf` 의 값. 원값(failed 등)을 그대로 보이지 않는다. */
 export const ACTION_RUN: Record<string, StateMeta> = {
-  running: { sym: "●", text: "실행 중", tone: "info" },
+  running: SHARED_STATUS.running,
   succeeded: { sym: "✓", text: "실행함 · 성공", tone: "ok" },
   failed: { sym: "✕", text: "실행했지만 실패", tone: "bad" },
   "not-run": { sym: "○", text: "실행 안 함", tone: "warn" },
@@ -90,8 +110,8 @@ export const WORK: Record<string, StateMeta> = {
   todo: { sym: "◯", text: "할 일", tone: "info" },
   in_progress: { sym: "●", text: "진행 중", tone: "brand" },
   in_review: { sym: "◆", text: "검토 중", tone: "warn" },
-  blocked: { sym: "■", text: "막힘", tone: "bad" },
-  done: { sym: "✓", text: "완료", tone: "ok" },
+  blocked: SHARED_STATUS.blocked,
+  done: SHARED_STATUS.done,
   cancelled: { sym: "○", text: "취소", tone: "muted" },
 };
 export const WORK_BOARD = ["in_progress", "in_review", "blocked", "todo", "backlog", "done", "cancelled"] as const;
@@ -140,19 +160,19 @@ export const RUN_KIND: Record<string, string> = { watch: "지켜보기", delegat
 export const DEPLOY_STATE: Record<string, StateMeta> = {
   reserved: { sym: "○", text: "요청 준비", tone: "info" },
   queued: { sym: "◷", text: "대기", tone: "info" },
-  running: { sym: "●", text: "실행 중", tone: "info" },
+  running: SHARED_STATUS.running,
   // 앱 검증은 아직 - 성공 색(초록)이 아니라 대기 색(ORB-255 Z-24)
   succeeded: { sym: "◷", text: "Jenkins 빌드 성공 · 앱 검증 대기", tone: "info" },
-  failed: { sym: "✕", text: "실패", tone: "bad" },
+  failed: SHARED_STATUS.failed,
   aborted: { sym: "✕", text: "중단", tone: "bad" },
   unknown: { sym: "?", text: "모름 · 재전송하지 않음", tone: "warn" },
-  held: { sym: "◇", text: "보류", tone: "warn" },
+  held: SHARED_STATUS.held,
 };
 /** 배포 대상 상태(ORB-255). 서버 상태와 화면 문구는 따로 둔다. */
 export const TARGET_STATE: Record<string, StateMeta> = {
   enabled: { sym: "✓", text: "확인됨", tone: "ok" },
   unverified: { sym: "!", text: "연결 시험이 남았어요", tone: "warn" },
-  archived: { sym: "○", text: "꺼짐", tone: "muted" },
+  archived: SHARED_STATUS.disabled,
 };
 export const COST_STATUS: Record<string, string> = { reported: "보고됨", estimated: "추정", unpriced: "가격 모름", subscription: "구독", none: "비용 없음" };
 export const ANSWER: Record<string, string> = { approve: "승인", reject: "거절", hold: "보류" };

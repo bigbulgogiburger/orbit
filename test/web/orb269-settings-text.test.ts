@@ -57,11 +57,12 @@ test("ORB-269 감사 동작 표: 서버가 남기는 동작 이름이 표에 다
 
 test("ORB-269 감사 기록 화면: 본문은 이름표·대상 이름, 원래 코드는 작은 보조 표지 · 「열기」 뒤 돌아오면 같은 자리", () => {
   const s = ui("pages/settings.tsx");
-  assert.match(s, /<span className="text-sm">\{auditActionText\(e\.action\)\}<\/span>/);
-  assert.match(s, /\{name\(e\) && <span [^>]*>\{name\(e\)\}<\/span>\}/);
+  // ORB-511 R18: 감사 제목은 이름표·대상을 변수로 모아 줄바꿈하고, 줄인 대상 이름에는 전체 글 title
+  assert.match(s, /const subject = name\(e\);\s*const action = auditActionText\(e\.action\);[\s\S]*<span className="text-sm \[overflow-wrap:anywhere\]">\{action\}<\/span>/);
+  assert.match(s, /\{subject && <span [^>]*title=\{subject\}>\{subject\}<\/span>\}/);
   assert.match(s, /badges=\{<CodeHint code=\{e\.action\} \/>\}/);
   assert.doesNotMatch(s, /bg-secondary px-1\.5 py-0\.5 font-mono text-\[12px\] text-secondary-foreground">\{e\.action\}/, "영어 코드 칩이 본문으로 남았다");
-  assert.match(s, /onClick=\{\(\) => \{ savedAuditView = \{ kind, limit: auditLimit \}; rememberScroll\(\); \}\}\n\s+href=\{subjectHref\(e\.subject\)!\}/);
+  assert.match(s, /const href = subjectHref\(e\.subject\);[\s\S]*onClick=\{\(\) => \{ savedAuditView = \{ kind, limit: auditLimit \}; rememberScroll\(\); \}\}\n\s+href=\{href\}/);
   assert.match(s, /requestAnimationFrame\(\(\) => window\.scrollTo\(\{ top: y \}\)\)/);
   assert.match(s, /savedScroll = Math\.round\(window\.scrollY\);/);
   assert.doesNotMatch(s, /sessionStorage|localStorage/, "화면 저장소 규칙(ui-bundle) 밖");

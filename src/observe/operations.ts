@@ -1,4 +1,4 @@
-import { type Approval, approvalViewHash, getApproval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
+import { type Approval, approvalViewHash, cardIdFor, ensureApprovals, getApproval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, one, run, tx } from "../core/db.ts";
@@ -266,6 +266,17 @@ export async function diagnose(app: App, workId: string, sourceId: string, trigg
       if (!wakeId || !checkoutWork(app, workId, d.runId, agentId)) throw new OrbitError("CONFLICT", "진단 이슈가 이미 점유됐어요");
       d.status = "running";
       run(app.db, "INSERT INTO observe_diagnostics VALUES (?, ?, ?, ?, ?, ?)", id, workId, sourceId, d.runId, d.status, JSON.stringify(d.data));
+      // 진단이 빨리 끝나도 점유한 동안 카드가 낡은 이유를 남겨요. 만료 판단은 카드 종류의 기존 검사에 맡겨요.
+      ensureApprovals(app);
+      const start = one<{ id: string }>(app.db, `SELECT id FROM approvals WHERE card_id = ? AND status IN ('open', 'answered')
+        AND (expires_at IS NULL OR expires_at > ?)`, cardIdFor("delegate-start", workId), app.now().toISOString());
+      if (start !== undefined) {
+        const card = getApproval(app, start.id);
+        if (card.status === "expired" && card.expiredReason !== null) {
+          notify(app, { projectId: s.projectId, kind: "approval.expired", title: "위임 시작 카드를 닫았어요", body: card.expiredReason,
+            ref: `#/approvals/${card.id}`, dedupeKey: `delegate-diagnosis-expired:${card.id}` });
+        }
+      }
     });
     claimed = true;
     const tpl = s.connection.kind === "cli-template" ? enabledTemplate(app, s.id) : undefined;

@@ -289,7 +289,7 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back, repos = [
 
   return <div ref={heading} tabIndex={-1} className="min-w-0 space-y-4 outline-none">
     <div className="flex flex-wrap items-center justify-between gap-2">
-      <Button asChild variant="ghost" size="sm"><a href={back}>{completed ? "배포 대상 목록" : draft ? "나중에 하기" : "취소"}</a></Button>
+      <Button asChild variant="ghost" size="sm"><a href={back}>{completed ? "배포 대상 목록" : "나중에 하기"}</a></Button>
       {draft && !completed && <p className="text-xs text-pretty text-muted-foreground">여기서 나가면 확인 전 대상이 남아요. 목록에서 이어서 붙이거나 지울 수 있어요.</p>}
     </div>
     {error && <Notice tone="warn">{error}</Notice>}

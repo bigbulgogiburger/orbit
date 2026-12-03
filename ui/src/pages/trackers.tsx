@@ -14,13 +14,15 @@ import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { SpecForm, type FieldSpec } from "@/components/spec-form";
 import { ActionButton, CodeHint, EmptyState, ErrorState, IdChip, Notice, PageHeader, PageSkeleton, Section, ListGroup, ListRow, Field, fieldAria, Tone, When, Why, toastTone, jumpToForm } from "@/components/common";
 import { HostChanges } from "@/components/host-changes";
+import { StatusIcon } from "@/components/status-icon";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { api, del, enc, post } from "@/lib/api";
 import { secretDeleteConfirm } from "@/lib/confirm";
+import { TRACKERS_EMPTY } from "@/lib/empty";
 import { josa, splitCode } from "@/lib/plain";
-import type { ToneName } from "@/lib/labels";
+import { STATE, type ToneName } from "@/lib/labels";
 import { bumpChange, toast } from "@/lib/store";
 import { EXPORT_SWITCH_CONFIRM, EXPORT_SWITCH_HELP, exportLine, type WorkExport } from "@/lib/tracker-export";
 
@@ -102,7 +104,7 @@ export type WorkTrackerInfo = {
 const KIND_TEXT: Record<string, string> = { github: "GitHub", gitlab: "GitLab", jira: "Jira" };
 const RESULT: Record<string, { sym: string; text: string; tone: ToneName }> = {
   ok: { sym: "✓", text: "가져옴", tone: "ok" },
-  failed: { sym: "✕", text: "실패", tone: "bad" },
+  failed: STATE.failed!,
   unavailable: { sym: "⊘", text: "사용 불가", tone: "warn" },
 };
 
@@ -287,7 +289,7 @@ function TrackerRow({ t, projectName, onChange }: { t: Tracker; projectName: str
   const failure = t.kind === "gitlab" ? (t.lastProbe?.project.state === "unavailable" ? t.lastProbe.project.reason : null) : t.kind === "jira" ? (t.lastJiraProbe?.ok === false ? t.lastJiraProbe.message : null) : t.lastGithubProbe?.ok === false ? t.lastGithubProbe.message : null;
   const checked = t.kind === "gitlab" ? Boolean(t.lastProbe) : t.kind === "jira" ? Boolean(t.lastJiraProbe) : Boolean(t.lastGithubProbe);
   // 줄 표지 하나: 연결 실패 > 마지막 가져오기 결과(실패·사용 불가·가져옴) > 아무 결과도 없을 때만 '확인 전'. 연결 확인을 안 했어도 가져오기 실패는 줄에 보인다.
-  const resultBadge = failure ? <Tone tone="bad">✕ 연결 실패</Tone> : !checked && t.lastResult === null ? <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone> : <ResultBadge r={t.lastResult} />;
+  const resultBadge = failure ? <Tone tone="bad"><StatusIcon status="failed" /> 연결 실패</Tone> : !checked && t.lastResult === null ? <Tone tone="muted"><span aria-hidden="true">○</span> 확인 전</Tone> : <ResultBadge r={t.lastResult} />;
   const syncFailed = t.lastResult !== null && t.lastResult.status !== "ok";
   const syncError = syncFailed ? splitCode(t.lastResult?.message ?? "") : null;
   const syncCode = syncFailed ? t.lastResult?.code ?? syncError?.code : undefined;
@@ -514,7 +516,10 @@ function AddTracker({ onAdded }: { onAdded: () => void }) {
 
 export function TrackersPage() {
   const dir = useDir();
+  const permit = usePermit();
+  const canAdd = permit.why("owner") === null || permit.projectsFor("manage").length > 0;
   const [adding, setAdding] = useState(false);
+  const showAdd = adding && canAdd;
   const q = useApi<{ trackers: Tracker[] }>("/api/trackers");
   const refresh = () => {
     q.reload();
@@ -523,21 +528,23 @@ export function TrackersPage() {
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const ts = q.data.trackers;
+  const openAdd = () => { setAdding(true); requestAnimationFrame(() => jumpToForm("add-tracker")); };
   return (
     <div className="space-y-7">
       <PageHeader
         title="트래커"
         description="GitHub·GitLab·Jira 의 이슈를 가져와요."
-        actions={
-          <Button size="sm" className="rounded-md" onClick={() => { setAdding(true); requestAnimationFrame(() => jumpToForm("add-tracker")); }}>
+        actions={canAdd && ts.length > 0 && (
+          <Button size="sm" className="rounded-md" onClick={openAdd}>
             <Plus /> 트래커 붙이기
           </Button>
-        }
+        )}
       />
       <details className="text-[13px] text-muted-foreground"><summary className="min-h-6 cursor-pointer">트래커 사용 안내</summary><p>제목·본문은 트래커에서 고쳐요. Orbit 에서 바꾼 상태는 자동으로 보내지 않아요. 붙이고 떼기는 프로젝트 owner, 지금 가져오기와 연결 확인은 결정 권한이 필요해요.</p></details>
-      {ts.length === 0 ? <EmptyState title="아직 붙은 트래커가 없어요" hint="머리의 트래커 붙이기로 이슈를 가져올 곳을 연결해 주세요." /> :
+      {ts.length === 0 ? !showAdd && <EmptyState title={TRACKERS_EMPTY.title} hint={canAdd ? TRACKERS_EMPTY.hint : undefined}
+        action={canAdd && <Button size="sm" variant="outline" onClick={openAdd}><Plus /> 트래커 붙이기</Button>} /> :
         <ListGroup title="붙은 트래커" count={ts.length}>{ts.map((t) => <TrackerRow key={t.id} t={t} projectName={dir.projectOf(t.projectId)?.name ?? ""} onChange={refresh} />)}</ListGroup>}
-      {adding && <Section variant="boxed" title="새 트래커" id="add-tracker"><AddTracker onAdded={() => { setAdding(false); refresh(); }} /></Section>}
+      {showAdd && <Section variant="boxed" title="새 트래커" id="add-tracker"><AddTracker onAdded={() => { setAdding(false); refresh(); }} /></Section>}
 
     </div>
   );

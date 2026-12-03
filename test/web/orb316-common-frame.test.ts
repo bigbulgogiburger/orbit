@@ -41,7 +41,8 @@ test("ORB-316 3 배포 대상 칸 머리: 설명은 작은 부제, 「배포 대
   const panel = d.slice(d.indexOf("export function DeployPanel"));
   assert.doesNotMatch(panel, /<details id="deploy-panel"/, "배포 칸 전체가 접혔다(DA-1)"); assert.match(panel, /<Section id="deploy-panel" title=\{settings\?"배포 대상":"배포"\} description="사람이 적용한 카드로 Jenkins에 한 번만 요청해요\." action=\{addHead\}>/);
   assert.doesNotMatch(panel, /<p className="text-sm text-muted-foreground">사람이 적용한 카드로/, "설명이 본문 크기 문단으로 남았다");
-  assert.match(panel, /const addHead=settings&&\(q\.data\.canConfigure\s*\? <Button asChild variant="ghost" size="sm"><a id=\{deployAddId\(projectId\)\} href=\{deployWizardHref\(projectId\)\}><Plus\/> 배포 대상 추가<\/a><\/Button>/);
+  // ORB-510 R13: 「배포 대상 추가」는 「소스 추가」와 같은 꼴(목록 주 버튼 - 기본 채움 · 기본 크기)
+  assert.match(panel, /const addHead=settings&&\(q\.data\.canConfigure\s*\? <Button asChild><a id=\{deployAddId\(projectId\)\} href=\{deployWizardHref\(projectId\)\}><Plus\/> 배포 대상 추가<\/a><\/Button>/);
   assert.match(panel, /disabled aria-describedby="deploy-add-why"[^\n]*<Why id="deploy-add-why" why=\{DEPLOY_OWNER_REASON\}/);
   assert.match(d, /<details id=\{deployTargetEditorId\(t\.id\)\}/);
   assert.match(ui("pages/projects.tsx"), /get\("deploy"\) === "add" && [^\n]+\{\s+return <DeployWizardPage/);
@@ -133,7 +134,8 @@ test("ORB-316 재확인 4 머지 게이트 열린 필수 지적: 꺼진 「고�
   const box = g.slice(g.indexOf('id="open-findings"'), g.indexOf("{!gate.refreshing && needsHuman(g)"));
   assert.match(box, /disabled=\{resolveWhy !== null\}/);
   assert.doesNotMatch(box, /disabled=\{reason\.trim\(\) === "" \|\| why !== null\}/, "이유 없이 꺼진다");
-  assert.match(box, /<\/ul>\n\s*\{!gate\.refreshing && <Why id="findings-why" why=\{resolveWhy\} className="text-right" \/>\}/, "이유 줄이 지적 목록 아래 오른쪽에 없다");
+  // ORB-514 R33: viewer 는 머리 역할 안내 한 줄만 - 지적 이유 줄은 결정할 수 있는 사람에게
+  assert.match(box, /<\/ul>\n\s*\{!viewer && !gate\.refreshing && <Why id="findings-why" why=\{resolveWhy\} className="text-right" \/>\}/, "이유 줄이 지적 목록 아래 오른쪽에 없다");
 });
 
 test("ORB-316 재확인 5 새 예산 정책: '같은 정책이 이미 있어요' 전문은 노란 상자에 한 번 - 버튼 아래는 위 「그 정책 고치기」를 가리키는 짧은 말", () => {

@@ -107,6 +107,17 @@ function screen(file: string, component: string, props: Record<string, any>, rol
   return { render, nodes: () => all(render()), calls, commit: () => effects.splice(0).forEach((effect) => effect()) };
 }
 const text = (n: unknown): string => Array.isArray(n) ? n.map(text).join("") : n && typeof n === "object" && "children" in n ? text((n as Node).children) : typeof n === "string" ? n : "";
+// ORB-510 R10: 줄 표지는 공용 표(StateBadge · StatusIcon)로 그린다 - 대역은 이름 글자라, 받은 표의 기호 · 글을 실제 부품처럼 읽는다(Tone 이 기호와 글을 띄운다).
+const badgeText = (n: unknown): string => {
+  if (Array.isArray(n)) return n.map(badgeText).join("");
+  if (n && typeof n === "object" && "type" in n) {
+    const node = n as Node;
+    if (node.type === "StateBadge") { const s = node.props.table[node.props.k]; return s ? `${s.sym} ${node.props.text ?? s.text}` : String(node.props.k); }
+    if (node.type === "StatusIcon") return labels.SHARED_STATUS[node.props.status as labels.SharedStatus].sym;
+    return badgeText(node.children);
+  }
+  return typeof n === "string" ? n : "";
+};
 const brain = { name: "fixture-model", kind: "codex", label: "", permission: "workspace-write", timeoutSec: 60, auth: { mode: "cli-login" }, model: null };
 
 test("O2 model row keeps probe direct and does not invent a successful result", async () => {
@@ -137,7 +148,7 @@ test("O2 channel has one direct switch and never renders a secret endpoint", asy
   // 버튼 글은 할 일(켜기), 접근성 이름에 채널 이름 - 지금 상태(꺼짐)는 옆 표지로(O2-5·A11Y-2)
   assert.equal(text(toggle).replace(/\s+/g, " ").trim(), "team 알림 켜기");
   assert.doesNotMatch(text(toggle), /켜짐|꺼짐/);
-  const badges = text(s.nodes().find((n) => n.type === "ListRow")!.props.badges);
+  const badges = badgeText(s.nodes().find((n) => n.type === "ListRow")!.props.badges);
   assert.match(badges, /막힘/);
   assert.match(badges, /○ 꺼짐/);
   // 비밀 환경변수가 없으면 펼치지 않아도 줄에 실패 표지(O2-4)
@@ -405,27 +416,34 @@ test("O2-3 model row puts read-only failure, unproven and stale results on the r
 test("O2-4 channel row shows one failure badge for missing secret, button polling error, failed or unknown delivery", () => {
   const ok = { id: "c", name: "ops", kind: "telegram", config: { chatId: "-1", dailyCap: 20 }, secretEnv: "ORBIT_TG", secretPresent: true, plainHttp: "https", enabled: true, allowList: [], polledAt: null, pollError: null, testAt: null, testStatus: null, testDetail: null, today: { nonUrgentSent: 0, cap: 20, queued: 0, urgentSent: 0 }, last: { status: "sent", detail: "", at: "2026-11-19T00:00:00Z" } };
   const badgesOf = (ch: Record<string, unknown>) => screen("pages/channels.tsx", "ChannelCard", { ch: { ...ok, ...ch }, owner: true, people: [], onChange() {} }).nodes().find((n) => n.type === "ListRow")!.props.badges as Node;
-  assert.equal(text(badgesOf({})).trim(), "● 켜짐", "정상 채널에 문제 표지가 붙었다");
-  assert.match(text(badgesOf({ secretPresent: false })), /✕ 비밀 값 없음/);
-  assert.match(text(badgesOf({ pollError: "getUpdates 401" })), /✕ 버튼 받기 오류/); // ORB-432: 단추 → 버튼
-  assert.match(text(badgesOf({ last: { status: "failed", detail: "", at: "" } })), /✕ 마지막 배송 실패/);
+  assert.equal(badgeText(badgesOf({})).trim(), "● 켜짐", "정상 채널에 문제 표지가 붙었다");
+  assert.match(badgeText(badgesOf({ secretPresent: false })), /✕ 비밀 값 없음/);
+  assert.match(badgeText(badgesOf({ pollError: "getUpdates 401" })), /✕ 버튼 받기 오류/); // ORB-432: 단추 → 버튼
+  assert.match(badgeText(badgesOf({ last: { status: "failed", detail: "", at: "" } })), /✕ 마지막 배송 실패/);
   const unknown = badgesOf({ last: { status: "ambiguous", detail: "", at: "" } });
-  assert.match(text(unknown), /마지막 배송 모름/);
+  assert.match(badgeText(unknown), /마지막 배송 모름/);
   assert.equal((unknown.children.find((n) => n && (n as Node).type === "Tone") as Node).props.tone, "warn");
-  assert.match(text(badgesOf({ last: null, testAt: "2026-11-19T00:00:00Z", testStatus: "refused" })), /시험 발송 거부됨/);
+  assert.match(badgeText(badgesOf({ last: null, testAt: "2026-11-19T00:00:00Z", testStatus: "refused" })), /시험 발송 거부됨/);
   const worst = badgesOf({ secretPresent: false, plainHttp: "blocked", enabled: false });
   assert.equal(worst.children.filter(Boolean).length, 3, "줄 표지는 셋까지");
-  assert.match(text(worst), /✕ 비밀 값 없음.*막힘.*꺼짐/);
+  assert.match(badgeText(worst), /✕ 비밀 값 없음.*막힘.*꺼짐/);
 });
 
 test("TESTS-7 the add-channel header button exists only for a full owner", () => {
-  const queries = { "/api/channels": { channels: [] }, "/api/people": { people: [] } };
+  // ORB-510 R14: 채널이 없으면 「알림 채널 추가」는 빈 상태 안에 하나, 채널이 있으면 머리에 - 어느 쪽이든 전체 owner 에게만.
+  const queries = { "/api/channels": { channels: [{ id: "c", name: "ops" }] }, "/api/people": { people: [] } };
+  const empty = { "/api/channels": { channels: [] }, "/api/people": { people: [] } };
   const owner = screen("pages/channels.tsx", "ChannelsPage", {}, "owner", queries).nodes().find((n) => n.type === "PageHeader")!;
   assert.equal((owner.props.actions as Node).type, "Button");
   assert.match(text(owner.props.actions), /알림 채널 추가/);
+  const ownerEmpty = screen("pages/channels.tsx", "ChannelsPage", {}, "owner", empty).nodes();
+  assert.equal(ownerEmpty.find((n) => n.type === "PageHeader")!.props.actions, undefined, "빈 목록인데 머리와 빈 상태에 추가 버튼이 둘이다");
+  assert.match(text(ownerEmpty.find((n) => n.type === "EmptyState")!.props.action), /알림 채널 추가/);
   for (const role of ["viewer", "approver"]) {
     const other = screen("pages/channels.tsx", "ChannelsPage", {}, role, queries).nodes().find((n) => n.type === "PageHeader")!;
     assert.equal(other.props.actions, undefined, `${role} 에게 알림 채널 추가 버튼이 보인다`);
+    const otherEmpty = screen("pages/channels.tsx", "ChannelsPage", {}, role, empty).nodes().find((n) => n.type === "EmptyState")!;
+    assert.equal(otherEmpty.props.action, false, `${role} 에게 빈 상태의 알림 채널 추가 버튼이 보인다`);
   }
 });
 

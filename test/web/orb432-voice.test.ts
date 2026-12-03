@@ -301,7 +301,7 @@ test("ORB-432 F9 · F10 · F11 · F12 다음 행동 · 원값 · 풍선말", () 
   // F10: ESTOP_WAIT 는 비교에만, 보이는 글에는 틱 · 긴 줄표 없음
   const work = code("pages/work.tsx");
   assert.match(work, /x\.result === ESTOP_WAIT/);
-  assert.match(work, /"착수 카드가 적용됐지만 모두 멈춤 중이라 시작하지 않아요\. 모두 멈춤을 풀면 다음 정기 확인 때 시작해요\."/);
+  assert.match(work, /"시작 카드가 적용됐지만 모두 멈춤 중이라 시작하지 않아요\. 모두 멈춤을 풀면 다음 정기 확인 때 시작해요\."/);
   assert.doesNotMatch(work.replace(/const ESTOP_WAIT = "[^"]*";/, "").replace(/ \/\/ .*$/gm, ""), /다음 틱|하트비트 틱/);
   // F12: '오늘 0/20' 의 뜻을 보이는 글로
   const ch = code("pages/channels.tsx");

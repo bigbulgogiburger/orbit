@@ -412,7 +412,7 @@ export async function configureSsh(app: App, id: string, patch: Record<string, u
     if (changedHost) { s.hostKey = null; s.pendingHost = null; }
     if (changedTarget || changedLog) s.cursor = { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] };
     const updated: Source = { ...s, connection };
-    if (!isDeepStrictEqual(s.connection, connection)) { updated.problemReason = null; updated.problemKeyPath = null; }
+    if (!isDeepStrictEqual(s.connection, connection)) { updated.problemReason = null; updated.problemKeyPath = null; delete updated.lastProbeAt; } // 다른 연결의 확인 시각은 지금 연결의 근거가 아니다(ORB-509 리뷰)
     if (setup !== undefined) {
       if (!s.setupPending) return bad();
       const options = obj(setup);

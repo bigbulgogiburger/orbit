@@ -23,8 +23,10 @@ function harness() {
   const sessionStore = {};
   const directory = { useDir: () => ({ projects: [{ id: "project-1" }], myRoles: { "project-1": role } }) };
   const render = activityRender(now, {
-    components: ["live-strip", "activity-stream"],
+    components: ["live-strip", "activity-stream", "ui/tooltip"],
+    wrapper: "TooltipProvider",
     mocks: {
+      "@/hooks/use-api": { useNow: () => now },
       "@/hooks/use-directory": directory,
       "./use-directory": directory,
       "@/lib/store": {

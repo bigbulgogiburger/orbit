@@ -10,6 +10,10 @@ export type NeedCreate = "repo" | "project" | "agent" | "work";
 export type NeedAction = { label: string; create?: NeedCreate; preset?: Record<string, string>; href?: string; focus?: string };
 export type Need = { text: string; actions: NeedAction[] };
 
+export const GOALS_EMPTY = { title: "목표가 없어요", hint: "큰 목표를 하나 정하고 이슈를 거기에 이어 보세요." };
+export const TRACKERS_EMPTY = { title: "아직 붙은 트래커가 없어요", hint: "이슈를 가져올 곳을 연결해 주세요." };
+export const CHANNELS_EMPTY = { title: "아직 알림 채널이 없어요 - 알림은 웹으로만 와요", hint: "Telegram·Slack·webhook 을 추가하면 휴대폰에서도 알림을 받을 수 있어요." };
+
 type P = { id: string };
 type A = { projectId: string | null; status: string };
 

@@ -1,5 +1,5 @@
 // 스킬 화면의 표지 판정(ORB-263) - 순수 함수. 거절을 적용한 제안이 '제안'·'✓ 적용됨'(초록)으로만 보이지 않게.
-import type { ToneName } from "./labels.ts";
+import { SHARED_STATUS, type ToneName } from "./labels.ts";
 
 type CardLike = { kind?: string; status: string; answer: string | null; options?: readonly { answer: string; label: string }[] | null } | null;
 type SkillLike = { status: "proposed" | "active" | "retired"; activatedAt: string | null; card: CardLike };
@@ -14,7 +14,7 @@ export const SKILL_STATE: Record<SkillStateKey, { label: string; sym: string; to
   active: { label: "켜짐", sym: "●", tone: "ok" },
   proposed: { label: "제안", sym: "◆", tone: "info" },
   retired: { label: "꺼짐", sym: "○", tone: "muted" },
-  rejected: { label: "거절됨", sym: "✕", tone: "warn" },
+  rejected: { label: "거절됨", sym: SHARED_STATUS.rejected.sym, tone: "warn" },
 };
 export const skillStateOf = (s: SkillLike): SkillStateKey => (rejectedSkill(s) ? "rejected" : s.status);
 /** 어느 탭에 둘까 - 거절된 제안은 '꺼짐' 탭(제안 탭에 남지 않는다). */
@@ -31,6 +31,6 @@ export function cardBadge(card: CardLike): { sym: string; text: string; tone: To
     const text = card.kind === "skill-activate" ? "켰어요" : card.kind === "time-confirm" ? "확정했어요" : name("승인");
     return { sym: "✓", text, tone: "ok" };
   }
-  if (card.answer === "reject") return { sym: "✕", text: !own || own === "거절" ? "거절했어요" : name("거절"), tone: "warn" };
+  if (card.answer === "reject") return { ...SHARED_STATUS.rejected, text: !own || own === "거절" ? SHARED_STATUS.rejected.text : name("거절") };
   return { sym: "◇", text: card.answer === "hold" ? name("보류") : own ? name("") : "적용됨", tone: "warn" };
 }

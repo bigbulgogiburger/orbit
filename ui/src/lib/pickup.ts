@@ -20,13 +20,13 @@ export function pickedBy(cards: readonly StartCard[], queue: readonly QueueRow[]
     if (agentOfCard(c) === null) continue;
     const agentId = pickerOfCard(c) ?? agentOfCard(c)!;
     const href = `#/approvals/${encodeURIComponent(c.id)}`;
-    if (c.status === "open") return { agentId, text: "착수 카드 결정 대기", href };
-    if (c.status === "answered") return { agentId, text: "착수 카드 적용 대기", href };
+    if (c.status === "open") return { agentId, text: "시작 카드 결정 대기", href };
+    if (c.status === "answered") return { agentId, text: "시작 카드 적용 대기", href };
   }
   for (const q of queue) {
     if (q.claimedAt !== null || typeof q.agentId !== "string" || q.agentId === "") continue;
     const c = cards.find((x) => x.id === q.approvalId);
-    return { agentId: (c && pickerOfCard(c)) ?? q.agentId, text: "착수 카드 적용됨 · 다음 틱에 시작", href: `#/approvals/${encodeURIComponent(q.approvalId)}` };
+    return { agentId: (c && pickerOfCard(c)) ?? q.agentId, text: "시작 카드 적용됨 · 다음 확인 때 시작", href: `#/approvals/${encodeURIComponent(q.approvalId)}` };
   }
   return null;
 }
@@ -47,9 +47,9 @@ export const isHeldOutcome = (o: string | null | undefined): boolean => typeof o
 
 /** 일감 집기(pickup) 결과 - 착수 카드를 낸 것은 '제안을 받았다'가 아니라 사람의 결정을 기다리는 것이다. */
 const PICKUP: Record<string, string> = {
-  proposed: "착수 카드를 냈어요 - 결정을 기다려요",
-  queued: "착수 카드가 이미 적용돼 시작을 기다려요",
-  declined: "같은 착수를 사람이 받지 않아 다시 묻지 않았어요",
+  proposed: "시작 카드를 냈어요 - 결정을 기다려요",
+  queued: "시작 카드가 이미 적용돼 시작을 기다려요",
+  declined: "같은 시작 카드가 보류되거나 거절돼 다시 묻지 않았어요",
   started: "위임을 시작했어요",
 };
 
@@ -66,9 +66,9 @@ export function wakeLine(w: WakeLike): WakeLine {
     // 깨우기 줄의 보류는 이 표가 먼저(멈춤을 푼 뒤·집기) - 실행 줄의 일반 보류 문장(run-text held:, ORB-291)보다 구체적이다.
     const known = outcomeLabel(outcome);
     line.text = outcome.endsWith(":reset")
-      ? "보류했어요 - 그 뒤 멈춤을 풀어 다시 집어요"
+      ? "보류했어요 - 그 뒤 멈춤을 풀어 다시 가져와요"
       : w.work === "pickup"
-        ? "보류했어요 - 이유가 풀리면 다시 집어요"
+        ? "보류했어요 - 이유가 풀리면 다시 가져와요"
         : known !== "다른 결과" && known !== outcome
           ? known
           : "보류했어요";
@@ -80,12 +80,12 @@ export function wakeLine(w: WakeLike): WakeLine {
     line.steps = nextSteps(s.code, w.projectId);
   }
   if (w.work === "pickup" && workId !== null && (outcome === "proposed" || outcome === "queued" || held))
-    line.link = { text: outcome === "proposed" ? "착수 카드 보기" : "이슈 보기", href: `#/work/${encodeURIComponent(workId)}` };
+    line.link = { text: outcome === "proposed" ? "시작 카드 보기" : "이슈 보기", href: `#/work/${encodeURIComponent(workId)}` };
   return line;
 }
 
-const WAKE_SOURCE: Record<string, string> = { change: "새 변경", timer: "할 일 집기", tracker: "트래커", manual: "사람이 깨움", routine: "정기 점검", retry: "다시 시도" };
-const WAKE_WORK: Record<string, string> = { watch: "변경 검사", pickup: "이슈 집기", routine: "정기 점검" };
+const WAKE_SOURCE: Record<string, string> = { change: "새 변경", timer: "정기 확인", tracker: "트래커", manual: "사람이 깨움", routine: "정기 점검", retry: "다시 시도" };
+const WAKE_WORK: Record<string, string> = { watch: "변경 검사", pickup: "이슈 가져오기", routine: "정기 점검" };
 
 /**
  * 깨우기의 출처·일 이름(ORB-301) - 관측 진단 깨움(target.observe)은 '트래커 · 일감 집기'가 아니라 '관측 진단'이고,

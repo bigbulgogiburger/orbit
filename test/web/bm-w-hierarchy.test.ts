@@ -12,6 +12,7 @@ import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as pickup from "../../ui/src/lib/pickup.ts";
 import * as workTitle from "../../ui/src/lib/work-title.ts";
+import * as cardText from "../../ui/src/lib/card-text.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
 import * as brains from "../../ui/src/lib/brains.ts";
 import * as confirm from "../../ui/src/lib/confirm.ts";
@@ -24,6 +25,10 @@ const names = new Proxy({}, { get: (_t, k) => k === "__esModule" ? false : Strin
 const read = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 const nodes = (n: unknown): Node[] => Array.isArray(n) ? n.flatMap(nodes) : n && typeof n === "object" && "children" in n ? [n as Node, ...nodes((n as Node).children)] : [];
 const text = (n: unknown): string => Array.isArray(n) ? n.map(text).join("") : n && typeof n === "object" && "children" in n ? text((n as Node).children) : typeof n === "string" || typeof n === "number" ? String(n) : "";
+// ORB-510 R10: 상태 띠는 손글 label 대신 공용 표(state · table)로도 그린다 - 띠에 보이는 상태 글과 색은 그 표의 것이다.
+const shown = (strip: Node): { text: string; tone: string } => "state" in strip.props
+  ? { text: strip.props.table[strip.props.state].text, tone: strip.props.table[strip.props.state].tone }
+  : { text: strip.props.label, tone: strip.props.tone };
 function screen(file: string, extra: Record<string, unknown> = {}) {
   const slots: any[] = [];
   let cursor = 0;
@@ -49,6 +54,7 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
       if (n === "@/lib/decision") return decision;
       if (n === "@/lib/pickup") return pickup;
       if (n === "@/lib/work-title") return workTitle;
+      if (n === "@/lib/card-text") return cardText; // ORB-509 R9: 홈 피드 카드 제목(decisionRows)이 startCardTitleView 를 거친다
       if (n === "@/lib/setup") return setup;
       if (n === "@/lib/brains") return brains;
       if (n === "@/lib/confirm") return confirm;
@@ -113,7 +119,7 @@ test("W2 이슈 목록은 제목·출처·시각을 가진 링크 줄이며 줄 
   assert.equal(nodes(row.props.meta).some((n) => n.type === "AgentChip" || n.type === "a"), false);
   const src = read("pages/work.tsx");
   assert.match(src, /<ListGroup/);
-  assert.match(src, /이슈를 만들고, 에이전트에게 맡기고, 진행을 봐요/);
+  assert.match(src, /이슈를 만들고, 에이전트에게 위임하고, 진행을 봐요/);
 });
 const project = { id: "p", name: "프로젝트", mode: "sm", repos: [], watchBranches: ["main"], execLocation: "local", allowUnattendedLocal: false };
 test("W4 프로젝트는 결정·이슈·배포·최근 실행 뒤에 설정을 두며 모르는 결정을 0건으로 말하지 않는다", () => {
@@ -168,13 +174,14 @@ test("W5 프로젝트 목록은 줄 하나에 저장소·담당·열린 이슈�
 test("W6 막 만든 에이전트는 대화와 실행이 설정·접힌 꾸미기보다 먼저 나오고 다음 할 일을 말한다", () => {
   const a = { id: "agent", name: "새 에이전트", role: "developer", projectId: "p", status: "active", holds: [], autoPickup: false, autoStart: false, brain: "model", heartbeatSec: 60 };
   const tree = screen("pages/org.tsx", {
-    "@/hooks/use-api": { useApi: () => ({ data: { agent: a, runs: [], canManageLook: true }, error: null, reload() {} }) },
+    // ORB-514 R34: 대화로 위임하라는 안내는 결정 권한과 대화 허용(canChat)을 확인한 뒤에만 - 여기는 둘 다 있는 owner
+    "@/hooks/use-api": { useApi: (p: string | null) => ({ data: p?.startsWith("/api/clarify") ? { sessions: [], canChat: true } : { agent: a, runs: [], canManageLook: true }, error: null, reload() {} }) },
   })("AgentPage", { id: "agent" });
   const all = nodes(tree);
   const titles = all.filter((n) => n.type === "Section").map((n) => n.props.title);
   assert.ok(titles.indexOf("대화") < titles.indexOf("설정"));
   assert.ok(titles.indexOf("최근 실행") < titles.indexOf("설정"));
-  assert.match(text(all.find((n) => n.type === "StatusStrip")), /아직 맡은 일이 없어요.*대화.*위임/);
+  assert.match(text(all.find((n) => n.type === "StatusStrip")), /아직 실행 기록이 없어요.*대화.*위임/);
   assert.ok(all.some((n) => n.type === "details" && nodes(n).some((c) => typeof c.type === "function" && c.type.name === "OrbLookEditor") && !n.props.open));
   assert.equal(titles.filter((t) => t === "설정").length, 1);
 });
@@ -242,20 +249,21 @@ test("에이전트 상태 띠: 결정 목록을 읽는 동안은 중립 띠 '읽
   assert.equal(reading.props.label, "읽는 중");
   assert.equal(reading.props.tone, "muted");
   assert.equal(reading.props.action, undefined);
-  assert.doesNotMatch(text(reading), /쉬는 중|맡은 일이 없어요|확인하지 못했어요/);
+  assert.doesNotMatch(text(reading), /쉬는 중|실행 기록이 없어요|확인하지 못했어요/);
   // 다 읽혔다: 평온한 말을 할 수 있다 - 화면을 다시 열어도 기다리지 않는다
-  assert.equal(draw().props.label, "쉬는 중");
+  assert.equal(shown(draw()).text, "쉬는 중");
   // 읽기에 실패했다(받은 것 없이 실패했든, 보던 목록은 있는데 가장 최근 읽기가 실패했든): 확인 못 함 - 읽는 중이나 평온으로 숨기지 않는다
   for (const strip of [draw(NOT_READ, a, new Error("실패")), draw({ items: [] }, a, null, true)]) {
     assert.equal(strip.props.label, "확인 못 함");
     assert.equal(strip.props.tone, "warn");
-    assert.doesNotMatch(text(strip), /쉬는 중|맡은 일이 없어요/);
+    assert.doesNotMatch(text(strip), /쉬는 중|실행 기록이 없어요/);
   }
   // 멈춤 사유가 있으면 읽는 중이어도 그 말이 먼저다(결정 목록과 무관한 사실)
   const held = draw(NOT_READ, { ...a, holds: ["budget:hard-stop"] });
   // 기대 말을 못 박는다 - '확인 못 함'도 tone 이 warn 이라, 아닌 말과 색만 보면 그쪽으로 새도 통과했다(델타 리뷰 TESTS-3)
-  assert.equal(held.props.label, "사람을 기다려요");
-  assert.equal(held.props.tone, "warn");
+  // ORB-510 R10: 멈춤 사유가 걸린 에이전트는 공용 표의 '◇ 보류'(warn)
+  assert.equal(shown(held).text, "보류");
+  assert.equal(shown(held).tone, "warn");
   assert.doesNotMatch(text(held), /확인하지 못했어요|읽는 중/);
 });
 test("W4·W6 이전 Directory 값이 남아 있어도 결정 재읽기 실패를 평온한 상태로 표시하지 않는다", () => {
@@ -372,9 +380,10 @@ test("W6 카드에 작성자 표시가 없어도 서버가 실어 준 후보 주
     return nodes(tree).find((n) => n.type === "StatusStrip")!;
   };
   const strip = draw([{ kind: "decide", href, projectId: "p", agentId: "agent" }]);
-  assert.equal(strip.props.label, "사람을 기다려요");
+  // ORB-510 R10: 사람의 결정을 기다리면 공용 표의 '◆ 결정 대기'
+  assert.equal(shown(strip).text, "결정 대기");
   assert.match(text(strip), /결정이나 적용을 기다려요/);
   assert.equal(nodes(strip.props.action).find((n) => n.type === "a")?.props.href, href);
   // 남의 후보의 결정이면 기다린다고 하지 않는다
-  assert.notEqual(draw([{ kind: "decide", href, projectId: "p", agentId: "someone-else" }]).props.label, "사람을 기다려요");
+  assert.notEqual(shown(draw([{ kind: "decide", href, projectId: "p", agentId: "someone-else" }])).text, "결정 대기");
 });

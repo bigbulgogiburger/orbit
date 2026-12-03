@@ -20,7 +20,7 @@ import { firstWhy, overSizeWhy } from "@/lib/form-why";
 import { WHY_VIEWER } from "@/lib/permissions";
 import { memoryBodyView, nextSteps } from "@/lib/plain";
 import { localizeTimes } from "@/lib/format";
-import { reviewBadge } from "@/lib/run-text";
+import { outcomeLabel, reviewBadge, runMemoryBodyView } from "@/lib/run-text";
 
 type MemoryKind = "fact" | "decision" | "failure" | "handoff" | "note" | "run";
 type Memory = { id: string; projectId: string; kind: MemoryKind; title: string; body: string; ref: string | null; workItemId: string | null; at: string };
@@ -68,14 +68,15 @@ function ResultRow({ m, review }: { m: Memory; review: string | null }) {
   const dir = useDir();
   const [open, setOpen] = useState(false);
   // '결과: admission:BUDGET_HARD' 는 화면에서만 문장으로 - 코드는 작은 표지, 예산이면 「예산 보기」(ORB-314 K-50)
-  const view = memoryBodyView(m.body);
-  const automatic = m.kind === "run";
-  const commit = review === null ? null : /^커밋: ([0-9a-f]{7,64})$/m.exec(m.body)?.[1]?.slice(0, 12);
-  const title = review !== null ? dir.work.find((work) => work.id === m.workItemId)?.title ?? "검토한 변경" : automatic ? localizeTimes(view.text).replace(/\brev-[a-zA-Z0-9-]+\b|\b[0-9a-f]{40,64}\b/g, "").replace(/(종류|상태|결과): /g, "").replace(/\s*\n\s*/g, " · ") : m.title;
+  const runKind = m.kind === "run" || (m.kind === "failure" && m.ref !== null) ? m.kind : null;
+  const view = runKind === null ? { ...memoryBodyView(m.body), hashes: [] } : runMemoryBodyView(m.body, runKind);
+  const commit = review === null ? null : view.hashes.find(hash => hash.label === "커밋")?.value;
+  const savedTitle = runKind === "failure" ? m.title.replace(/( 원인: )(host-unconfirmed)$/, (_, prefix: string, code: string) => prefix + outcomeLabel(code)) : m.title;
+  const title = review !== null ? dir.work.find((work) => work.id === m.workItemId)?.title ?? "검토한 변경" : runKind === "run" ? localizeTimes(view.text).replace(/\brev-[a-zA-Z0-9-]+\b|\b[0-9a-f]{40,64}\b/g, "").replace(/(종류|상태|결과): /g, "").replace(/\s*\n\s*/g, " · ") : savedTitle;
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="min-h-10 cursor-pointer list-none"><ListRow title={title || "실행 기록"} badges={review === null ? <KindBadge k={m.kind} /> : <StateBadge k={review} text={review === "NO_FINDINGS" ? "지적 없음" : undefined} />} time={<When iso={m.at} className="text-xs" />}
-        meta={review !== null && commit ? <CodeHint code={commit} title="검토한 커밋" /> : review !== null && m.workItemId === null ? dir.projectOf(m.projectId)?.name : undefined} /></summary>
+        meta={review !== null && commit ? <CodeHint code={commit.slice(0, 12)} title="검토한 커밋" /> : review !== null && m.workItemId === null ? dir.projectOf(m.projectId)?.name : undefined} /></summary>
       {open && <div className="space-y-2 border-t border-border p-3 text-xs text-muted-foreground">
       {m.body !== "" && <div className="whitespace-pre-wrap break-words text-[13px] leading-[18px]">{localizeTimes(view.text)}</div>}
       <div className="flex flex-wrap items-center gap-2">
@@ -85,6 +86,7 @@ function ResultRow({ m, review }: { m: Memory; review: string | null }) {
           </a>
         ))}
         <CodeHint code={view.code} />
+        {view.hashes.map(({ label, value }, i) => <CodeHint key={i} code={value.slice(0, 12)} title={`${label} ${value}`} />)}
         {m.ref && <IdChip id={m.ref} max="12rem" className="min-h-6" />}
         {m.workItemId && (
           <a href={`#/work/${enc(m.workItemId)}`} className="hover:text-foreground hover:underline">

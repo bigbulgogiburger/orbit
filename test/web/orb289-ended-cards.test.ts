@@ -86,7 +86,7 @@ test("ORB-289 approvals page - 기한 only while waiting, result/status above th
   assert.equal(reject?.text, "거절했어요");
   assert.notEqual(approve?.tone, reject?.tone);
   assert.notEqual(approve?.sym, reject?.sym);
-  // 같은 착수 카드를 대화 칸도 '착수 카드'로.
-  assert.match(ui("components/work-chat.tsx"), /착수 카드가 결정을 기다려요 -/);
+  // 같은 시작 카드를 대화 칸도 '시작 카드'로(ORB-510 R11 낱말).
+  assert.match(ui("components/work-chat.tsx"), /시작 카드가 결정을 기다려요 -/);
   assert.doesNotMatch(ui("components/work-chat.tsx"), /승인 요청이 기다려요/);
 });

@@ -10,10 +10,11 @@ import * as act from "../../ui/src/lib/one-act-card.ts";
 import { recommendLine } from "../../ui/src/lib/labels.ts";
 import * as decision from "../../ui/src/lib/decision.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
+import * as permissions from "../../ui/src/lib/permissions.ts";
 
 const source = readFileSync(new URL("../../ui/src/pages/repo.tsx", import.meta.url), "utf8");
 type Node = { type: string; props: Record<string, unknown>; children: unknown[] };
-function render(state = "none", src = source) {
+function render(state = "none", src = source, role = "owner") {
   const view = {
     question: "이 변경을 승인할까요?", base: "a".repeat(40), head: "b".repeat(40), tree: "c".repeat(40),
     policy: { source: "base", fingerprint: "policy" },
@@ -36,6 +37,7 @@ function render(state = "none", src = source) {
       if (name === "@/lib/one-act-card") return act;
       if (name === "@/lib/merge-gate") return mergeGate;
       if (name === "@/lib/check-help") return checkHelp;
+      if (name === "@/lib/permissions") return permissions;
       if (name === "@/lib/card-text") return cardText;
       if (name === "@/components/card-answers") return cardAnswers((type: unknown, props: any, ...children: unknown[]) => ({ type, props: props ?? {}, children }));
       if (name === "@/hooks/use-api") return { useApi: (path: string | null) => ({ error: null, reload() {}, data: path === null || path.includes("/merge-gate") ? undefined : path.endsWith("/card") ? card : path.endsWith("/provenance") ? null : { project: { id: "project", name: "프로젝트", repos: [] } } }) };
@@ -44,7 +46,7 @@ function render(state = "none", src = source) {
       if (name === "@/components/provenance") return { ...names, externalOf: () => null };
       if (name === "@/lib/labels") return { recommendLine, ANSWER: {}, STATE: {} };
       if (name === "@/lib/format") return { short: (v: string) => v };
-      if (name === "@/lib/store") return { bumpChange() {}, mergeRequests: "merges", sessionStore: {}, useStore: (key: unknown) => key === "merges" ? new Map() : { person: { role: "owner" } } };
+      if (name === "@/lib/store") return { bumpChange() {}, mergeRequests: "merges", sessionStore: {}, useStore: (key: unknown) => key === "merges" ? new Map() : { person: { role } } };
       return names;
     },
   });
@@ -67,6 +69,17 @@ function assertFirst(src = source) {
   assert.ok(text(first).includes("결정 카드 받기"), "행동 줄은 모든 가변 근거보다 앞에 둔다");
 }
 test("저장소 카드의 첫 줄에 다음 행동이 있다", () => assertFirst());
+test("viewer 저장소의 답하기 버튼은 머리의 역할 안내와 연결돼요", () => {
+  const tree = nodes(render("OPEN", source, "viewer"));
+  const header = tree.find(n => n.type === "PageHeader")!;
+  const reasons = nodes(header.props.meta).filter(n => n.props.why === permissions.WHY_VIEWER);
+  assert.equal(reasons.length, 1);
+  const panel = tree.find(n => n.type === "DecidePanel")!;
+  assert.equal(panel.props.disabledReason, permissions.WHY_VIEWER_ACTION);
+  assert.ok(reasons[0]!.props.id);
+  assert.equal(panel.props.disabledReasonId, reasons[0]!.props.id);
+  assert.equal(nodes(render("OPEN")).find(n => n.type === "DecidePanel")?.props.disabledReasonId, undefined);
+});
 test("reject: 행동 줄을 미확인 항목 뒤로 돌린 원본 밖 사본은 구조 시험에 실패한다", () => {
   const block = "{canIssue && issueButton}";
   assert.ok(source.includes(block));

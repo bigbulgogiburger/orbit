@@ -8,6 +8,8 @@ import * as empty from "../../ui/src/lib/empty.ts";
 import * as route from "../../ui/src/lib/route.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import * as cardText from "../../ui/src/lib/card-text.ts";
+import * as workTitle from "../../ui/src/lib/work-title.ts";
 import { workFilterOf, workApiPath } from "../../ui/src/lib/goal-work.ts";
 import { addPerson, createProject } from "../../src/org/projects.ts";
 import { ensureObserve } from "../../src/observe/store.ts";
@@ -23,7 +25,7 @@ test.after(cleanup);
 const source = (p: string) => readFileSync(new URL(`../../ui/src/${p}`, import.meta.url), "utf8");
 function home() {
   const module = { exports: {} as Record<string, any> };
-  const mocks: Record<string, unknown> = { "@/lib/labels": labels, "@/lib/route": route, "@/lib/run-text": runText, "@/lib/plain": plain, "@/lib/empty": empty };
+  const mocks: Record<string, unknown> = { "@/lib/labels": labels, "@/lib/route": route, "@/lib/run-text": runText, "@/lib/plain": plain, "@/lib/empty": empty, "@/lib/card-text": cardText, "@/lib/work-title": workTitle };
   const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });
   runInNewContext(transformSync(source("pages/home.tsx") + "\nexport { buildFeed };", { loader: "tsx", format: "cjs" }).code, { module, exports: module.exports, require: (n: string) => mocks[n] ?? loose });
   return module.exports;

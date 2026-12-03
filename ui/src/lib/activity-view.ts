@@ -36,7 +36,7 @@ const verbs: Record<Exclude<ActivityKind, "progress">, string> = {
   tool: "도구를 썼어요", text: "글을 썼어요", error: "오류가 났어요",
 };
 const busyNote = "Orbit 이 이 PC 에서 돌리는 단계예요";
-const unknownStage = "단계를 확인 못 했어요";
+export const UNKNOWN_STAGE = "단계를 확인 못 했어요";
 
 function timestamp(value: string | null): number {
   const ms = value === null ? NaN : Date.parse(value);
@@ -108,7 +108,7 @@ export function activityView(run: ActivityRun, now: number, { connected, outcome
   const current = viewState(run, now, connected, timing);
   const state = current === "held" && modelResult === "failed" ? "failed" : current;
   const stageName = run.stage && stages[run.stage]?.label;
-  const stage = run.stage && stages[run.stage]?.text || unknownStage;
+  const stage = run.stage && stages[run.stage]?.text || UNKNOWN_STAGE;
   const stageTime = elapsed(run.stageStartedAt ?? (run.stage === "brain" ? run.startedAt : null), now);
   const stageElapsed = stageName && stageTime ? `${run.stage === "brain" ? "모델 단계" : stageName} ${stageTime}째` : null;
   const version = (
@@ -121,7 +121,7 @@ export function activityView(run: ActivityRun, now: number, { connected, outcome
   const stageSentence = activityStageText(run);
   const last = lastActivity(run);
   const note = (text: string) => ({ kind: null, text, target: null });
-  const base = { state, mood, visible, stage, stageElapsed, last: last ?? note("마지막 활동 모름") } as const;
+  const base = { state, mood, visible, stage, stageElapsed, last: last ?? note(state === "unknown" ? "마지막 활동 모름" : "") } as const;
 
   if (state in terminal) {
     const key = state as keyof typeof terminal;
@@ -161,23 +161,23 @@ export function activityView(run: ActivityRun, now: number, { connected, outcome
   const seconds = timing.seconds ?? 0;
   const age = duration(seconds, state !== "long-quiet");
   const name = stageName ?? "단계 모름";
-  const stageTimeText = stageElapsed ?? "걸린 시간 모름";
   if (state === "active") {
     const ago = seconds === 0 ? "방금" : `${age} 전`;
-    return { ...base, ...version("움직이는 중", `${ago} 움직임 · ${stageTimeText}`, `${name} · ${ago}`, {
+    return { ...base, ...version("움직이는 중", stageElapsed ? `${ago} 움직임 · ${stageElapsed}` : `${ago} 움직임`, `${name} · ${ago}`, {
       main: stageSentence,
       sub: `마지막 움직임 ${ago}${last ? ` · ${last.text}${last.target ? ` ${last.target}` : ""}` : ""}`,
     }, `움직이는 중 · ${ago}${last ? ` ${last.text}` : ""}`) };
   }
   const quiet = `${age}째 조용해요`;
+  const running = stageElapsed ? `아직 실행 중 · ${stageElapsed}` : "아직 실행 중";
   // 이슈 화면은 머리 띠(main · sub) · 띠 문장(detail) · 활동 줄기(stream)를 한 화면에 같이 보인다. 조용하다는 말과 단계 시간은 머리 띠에만 두고,
   // 줄기의 '지금' 줄은 지금 하는 일(단계 글)만 말한다(#436 가 10: 같은 상태 · 같은 단계 시간을 거듭 말했다).
   // 오래 조용하면 띠 문장의 굵은 글이 그 경고다 - quiet 와 굵은 글부터 달라야 한다(리뷰 C 낮음: 경고가 sub 한 줄로 약해졌다).
   return { ...base, ...(state === "quiet"
-    ? version(quiet, `아직 실행 중 · ${stageTimeText}`, `${name} · ${age}째 조용`, {
+    ? version(quiet, running, `${name} · ${age}째 조용`, {
       main: stageSentence, sub: "모델이 생각하거나 긴 명령을 돌릴 때는 조용할 수 있어요.",
     }, stage)
-    : version(quiet, `아직 실행 중 · ${stageTimeText}`, `${name} · ${age}째 조용`, {
+    : version(quiet, running, `${name} · ${age}째 조용`, {
       main: `${age} 넘게 새 움직임이 없어요.`,
       sub: "더 기다리거나, 멈추고 다시 위임할 수 있어요.",
     }, stage)) };

@@ -1,6 +1,6 @@
 import { nextSteps, type NextStep } from "./plain.ts";
 import { DEPLOY_STATE, type ToneName } from "./labels.ts";
-import type { Deployment } from "./types.ts";
+import type { Approval, Deployment } from "./types.ts";
 import type { OrderStep, OrderView } from "../../../src/deploy/types.ts";
 
 /** 카드를 받는 사이 배포 branch 의 커밋이 바뀌어 멈춘 것(ORB-434, 서버 409 COMMIT_CHANGED) - 상태 · 이유 · 다음 행동. */
@@ -95,7 +95,7 @@ const DEPLOY_ERROR_TEXT: Record<string, string> = {
   FIXED_PARAMETER_CHANGED: "고정한 매개변수 값은 바꿀 수 없어요. 배포 대상의 매개변수 규칙을 확인해 주세요.",
   SECRET_IN_CARD: "비밀 값이 들어 있어 카드를 만들지 않았어요. 이유, 참고 자료, 매개변수에서 비밀 값을 빼 주세요.",
   // 커밋·카드
-  COMMIT_NOT_ON_REMOTE: "고른 커밋이 원격에 올라가 있지 않아요. git push 한 뒤 카드를 새로 받아 주세요.",
+  COMMIT_NOT_ON_REMOTE: "원격에 올라가지 않은 커밋일 수 있어요. 원격에 올린 뒤 카드를 새로 받아 주세요. 이미 올렸다면 터미널에서 원격 정보를 갱신해 주세요.",
   COMMIT_UNVERIFIED: "배포 branch 의 커밋을 읽지 못했어요. branch 이름과 저장소를 확인해 주세요.",
   STALE_COMMIT: "카드를 받은 뒤 배포 branch 의 커밋이 바뀌었어요. 배포 카드를 새로 받아 주세요.",
   // ORB-434: 카드를 받을 때 보낸 커밋(사람이 보던 것)과 그 순간의 branch 커밋이 다르면 서버가 카드를 만들지 않고 멈춘다(409)
@@ -194,6 +194,7 @@ export function deployErrorText(message: string): string {
   if (!m) return shown(message);
   const sentence = DEPLOY_ERROR_TEXT[m[1]!];
   if (sentence === undefined) return message;
+  if (m[1] === "COMMIT_NOT_ON_REMOTE") return sentence;
   const detail = m[2]?.trim();
   return detail ? shown(detail) : sentence;
 }
@@ -202,7 +203,22 @@ const BUDGET_SENTENCES = new Set(Object.values(BUDGET_TEXT));
 /** 번역된 문장이 예산 입장 막힘이면 true - 그 자리에 예산 화면(#/budget) 링크를 그린다. */
 export const budgetHoldText = (text: string): boolean => BUDGET_SENTENCES.has(text);
 
+/** 기존 서버 안내의 명령만 가져와 작은 코드 표지에 보여요. */
+export function deployFetchCommand(raw?: string): string | undefined {
+  return /^COMMIT_NOT_ON_REMOTE: [^`\r\n]*`(git fetch [A-Za-z0-9][A-Za-z0-9._/-]{0,99})`/.exec(raw ?? "")?.[1];
+}
+
 const OID = /^[a-f0-9]{40}(?:[a-f0-9]{24})?$/;
+/** job은 카드가 발급될 때 고정한 본문의 대상 줄에 있어요. */
+export function deployRequestBody(card: Pick<Approval, "body" | "payload">): string {
+  const commit = card.payload?.commit;
+  const pinned = typeof commit === "string" && OID.test(commit) ? `카드에 고정된 커밋 ${commit.slice(0, 7)}을 ` : "";
+  const targetLine = card.body?.split("\n", 2)[1] ?? "";
+  const job = /^대상: .* · job ([^\r\n]+)$/.exec(targetLine.trimEnd())?.[1];
+  const destination = job ? `job ${job}에` : "Jenkins에";
+  return `${pinned}${destination} 한 번 요청해요. 응답이 사라지면 다시 보내지 않고 조회로 확인해요.`;
+}
+
 /** 거절 detail 의 병합 범위(서버 mergedRangeOf) - 커밋 id 둘이 다 맞을 때만. */
 const BRANCH = /^[A-Za-z0-9][A-Za-z0-9_./-]{0,99}$/;
 /** 화면 주소로 넘길 수 있는 가지 이름인가(서버 refPart 와 같은 꼴) - 아니면 넘기지 않는다. */

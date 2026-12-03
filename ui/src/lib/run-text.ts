@@ -4,7 +4,7 @@ import { runKindText } from "./clarify.ts";
 import { sshFailureCopy } from "./connect-steps.ts";
 import { deployErrorText } from "./deploy-text.ts";
 import { localizeDayStarts } from "./format.ts";
-import { josa, skillSummaryReason } from "./plain.ts";
+import { josa, memoryBodyView, skillSummaryReason } from "./plain.ts";
 import { DEPLOY_STATE, RUN_KIND, STATE } from "./labels.ts";
 import { ESTOP_PAST_TAIL, type EstopCtx, type NextStep, liftSteps, nextSteps } from "./plain.ts";
 
@@ -70,6 +70,7 @@ const OUTCOME: Record<string, string> = {
   "observe-unconfirmed": "모니터링 결과를 확인하지 못했어요",
   "observe-action": "서버 행동을 마쳤어요",
   diagnosed: "장애 진단을 마쳤어요",
+  PASS: "검사를 통과했어요",
   "template-tested": "명령 템플릿을 시험했어요",
   "orb-look-suggested": "오브 모습 제안을 받았어요",
   "orb-look-held": "오브 모습 제안을 보류했어요",
@@ -103,6 +104,7 @@ export const isCode = (s: string): boolean => /^[A-Za-z][A-Za-z0-9_.:-]{1,79}$/.
 
 /** 코드 하나 → 문장. 배포 run 의 사유(대문자 코드)는 deployErrorText 표를, 다른 run 의 입장 막힘은 ADMISSION 을 먼저 본다. 못 찾으면 null. */
 function codeText(code: string, deploy = false): string | null {
+  if (code === "host-unconfirmed") return sshFailureCopy(code)?.text ?? null;
   const outcome = own(OUTCOME, code);
   if (outcome !== undefined) return outcome;
   const admission = deploy ? undefined : own(ADMISSION, code);
@@ -111,7 +113,7 @@ function codeText(code: string, deploy = false): string | null {
   if (code.startsWith("admission:")) return own(ADMISSION, code.slice("admission:".length)) ?? "시작 전 확인에서 멈췄어요";
   // 자동 집기→바로 시작 깨우기의 보류(held:hold 등, ORB-291 S76) - 코드 대신 무슨 뜻인지
   // ':reset' 은 막힘을 풀어 서버가 옛 보류를 표시한 이력(resetHeldPickups, ORB-288) - 그 뜻을 잃지 않는다(묶음 B4 Codex r1).
-  if (code.startsWith("held:")) return code.endsWith(":reset") ? "보류했어요 - 그 뒤 멈춤을 풀어 다시 집어요" : "보류됐어요 - 시작 조건이 맞으면 다시 집어요";
+  if (code.startsWith("held:")) return code.endsWith(":reset") ? "보류했어요 - 그 뒤 멈춤을 풀어 다시 가져와요" : "보류됐어요 - 시작 조건이 맞으면 다시 가져와요";
   if (code.startsWith("deploy-")) {
     const s = own(DEPLOY_STATE, code.slice("deploy-".length));
     if (s) return s.text; // 종류 칸이 이미 '배포'
@@ -124,6 +126,31 @@ function codeText(code: string, deploy = false): string | null {
 
 /** 결과 코드 한 개 → 문장(하트비트 깨우기 줄 등). 표에 없으면 "다른 결과" - 코드는 옆 보조 표지로(ORB-255). */
 export const outcomeLabel = (code: string): string => (isCode(code) ? (codeText(code) ?? "다른 결과") : code);
+
+/** 저장된 실행 메모리의 결과와 고정한 해시를 화면에서 읽기 쉽게 보여 줘요. */
+export function runMemoryBodyView(body: string, kind: "run" | "failure") {
+  let displayedCode: string | null = null;
+  const hashes: { label: string; value: string }[] = [];
+  const detailsAt = kind === "failure" ? body.search(/\r?\n이슈 내용:\r?\n/) : -1;
+  const [record, details] = detailsAt < 0 ? [body, ""] : [body.slice(0, detailsAt), body.slice(detailsAt)];
+  const summary = kind === "run"
+    ? record.replace(/^(커밋|tree): ([a-f0-9]{7,64})\r?(?:\n|$)/gm, (_line, key: string, value: string) => {
+      hashes.push({ label: key === "커밋" ? "커밋" : "변경 내용(tree)", value });
+      return "";
+    })
+    : record;
+  const text = summary
+    .replace(/^(오류: )?(host-unconfirmed)\r?$/gm, (_line, prefix: string | undefined, code: string) => {
+      displayedCode ??= code;
+      return (prefix ?? "") + outcomeLabel(code);
+    })
+    .replace(/(^|^결과: | · 결과: )(JENKINS_SUCCESS_APP_PENDING|diagnosed|PASS)(?= · |\r?$)/gm, (_line, prefix: string, code: string) => {
+      displayedCode ??= code;
+      return prefix + outcomeLabel(code);
+    });
+  const view = memoryBodyView(text);
+  return { text: view.text + details, code: view.code ?? displayedCode, hashes };
+}
 
 /** 실행 줄 글 - 본문(text)은 늘 한국어 문장, 원래 코드는 code·reasonCode(작은 표지)로만. hash 는 변경을 담은 커밋이며 별도 고정폭 칸에 보인다. */
 export type RunLine = { text: string; code: string | null; reason: string | null; reasonCode: string | null; detail?: string; hash?: string };

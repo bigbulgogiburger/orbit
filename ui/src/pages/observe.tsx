@@ -804,9 +804,9 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
           </div>
           );
         })}
-        <p className="text-sm">
+        {d.actions.length > 0 && <p className="text-sm">
           {OBSERVE_DECISION_TEXT}
-        </p>
+        </p>}
         <div className="flex flex-wrap gap-2">
           {d.actions.map((a) => (
             <ActionButton key={`${a.sourceId}:${a.name}`}
