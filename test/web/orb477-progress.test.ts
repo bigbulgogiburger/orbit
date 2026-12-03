@@ -170,7 +170,8 @@ test("형제 밖 앞 이슈는 중복을 세지 않고 최대 20개까지만 읽
   const ids = Array.from({ length: 21 }, (_, i) => `ext-${i}`);
   const firstTwenty = ids.slice(0, 20);
   assert.deepEqual(externalProgressIds([issue("a", "todo", "a", firstTwenty), issue("b", "todo", "b", ["a", ids[0]!])]), firstTwenty);
-  assert.deepEqual(externalProgressIds([issue("a", "todo", "a", ids)]), []);
+  assert.deepEqual(externalProgressIds([issue("a"), issue("b", "todo", "b", ["a"])]), []);
+  assert.equal(externalProgressIds([issue("a", "todo", "a", ids)]), null);
 });
 
 test("세 제목과 저장소를 배정하며, 저장소 한 곳이나 빈 선택이면 저장소 칸을 보내지 않는다", () => {

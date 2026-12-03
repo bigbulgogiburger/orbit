@@ -250,7 +250,7 @@ export function OneAct({
         </div>
       )}
       {ready && applyOnly && (
-        <Button type="button" variant="link" className="h-auto p-0 text-left text-xs whitespace-normal"
+        <Button type="button" variant="link" className="h-auto min-h-6 min-w-6 p-0 text-left text-xs whitespace-normal"
           disabled={Boolean(reason ?? applyOnly.disabledReason)} aria-describedby={reason ? reasonId : applyOnly.disabledReason ? reasonId + "-apply" : undefined}
           onClick={e => press(applyOnly, "applyOnly", e.currentTarget)}>{applyOnly.label}</Button>
       )}

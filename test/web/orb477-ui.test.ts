@@ -74,11 +74,11 @@ function screen(options: {
       export { SubIssues, EcmProposal, WaitingNote };
       export { NoPolicyHelp } from "@/components/check-help";
       export { TooltipProvider } from "@/components/ui/tooltip";
-      const AbortController = require("orb477-test-globals").AbortController;
+      const { AbortController, setTimeout, clearTimeout } = require("orb477-test-globals");
     `,
     wrapper: "TooltipProvider",
     mocks: {
-      "orb477-test-globals": { AbortController },
+      "orb477-test-globals": { AbortController, setTimeout, clearTimeout },
       react: {
         ...React,
         useState(initial: unknown) {
@@ -145,9 +145,8 @@ function screen(options: {
     button.after?.(result);
   };
   const readExternal = async () => {
-    const cleanup = effects[0]?.();
+    for (const effect of effects) effect();
     await setImmediate();
-    return cleanup;
   };
   const remount = () => { slots.length = 0; };
   return { render, proposal, list, click, input, submit, readExternal, remount, gets, posts, saved, changed };
@@ -197,7 +196,9 @@ test("형제 밖 같은 프로젝트 이슈를 실제 읽기 경로로 확인하
   for (const status of ["done", "cancelled"]) {
     const outside = child("outside", "밖에서 바꾸기", "b", status);
     const s = screen({ items: [w], reads: { "/api/work/outside": outside } });
-    assert.match(s.list(), /확인 못 함/);
+    const reading = s.list();
+    assert.match(reading, /읽는 중/);
+    assert.doesNotMatch(reading, /확인 못 함|진행 중|기다림/);
     await s.readExternal();
     assert.deepEqual(s.gets, ["/api/work/outside"]);
     const summary = s.list();

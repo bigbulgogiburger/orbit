@@ -267,7 +267,8 @@ test("에이전트 상세: 실행 줄의 비용 글은 낱말을 겹치지 않�
   // '비용' 이름 뒤에 값 '비용 없음'이 붙어 '비용 비용 없음'이 됐다
   assert.match(o, /r\.costStatus === "none" \? COST_STATUS\.none : `비용 \$\{COST_STATUS\[r\.costStatus\] \?\? "확인 못 함"\}`/);
   assert.doesNotMatch(o, /· 비용 \{r\.costUsd != null \? usd\(r\.costUsd\) : COST_STATUS/);
-  assert.match(o, /<div className="mt-4 grid max-w-md gap-2">\n\s*<label htmlFor="agent-reports-to"/, "보고 대상 양식이 화면 폭만큼 늘어난다");
+  assert.match(o, /<Section title="설정" variant="boxed">\s*<div className="grid grid-cols-1 [^"]*\blg:grid-cols-2">\s*<ReportsToEditor\b/, "보고 대상 양식은 넓은 화면에서 설정의 첫 칸에 있어야 한다");
+  assert.match(o, /<div className="grid min-w-0 gap-2">\n\s*<label htmlFor="agent-reports-to"/, "보고 대상 양식은 그 칸 폭 안에 있어야 한다");
   assert.match(o, /pt-3 \[&_select\]:max-w-md" data-testid="agent-brain-editor"/, "모델 고르기 상자가 화면 폭만큼 늘어난다");
 });
 

@@ -36,6 +36,20 @@ test("ORB-499 R3 하위 이슈의 권한 이유 하나를 두 버튼이 가리�
   assert.match(work, /aria-describedby=\{why !== null \? "ecm-why" : undefined\}[\s\S]*?하위 이슈 더하기/);
   assert.match(work, /aria-describedby=\{why \? "ecm-why" : undefined\}[\s\S]*?3단계로 나누기/);
   assert.equal(work.match(/<Why id="ecm-why"/g)?.length, 1);
+
+  const why = "보기만 할 수 있는 계정이에요.";
+  const render = activityRender(0, {
+    source: `${work}\nexport { SubIssues };`,
+    mocks: {
+      "@/hooks/use-directory": { useDir: () => ({ projectOf: () => ({ repos: [] }) }) },
+      "@/hooks/use-permit": { usePermit: () => ({ why: () => why }) },
+      "@/hooks/use-api": { useApi: () => ({ data: { items: [] }, reload() {} }) },
+      "@/lib/store": { useStore: () => null },
+    },
+  });
+  const html = render("SubIssues", { w: { id: "parent", projectId: "p" } });
+  const visible = html.replace(/<[^>]*>/g, "");
+  assert.equal(visible.split(why).length - 1, 1, "화면에 그린 권한 이유는 한 문장이어야 해요");
 });
 
 test("ORB-499 R4 진행 표 링크와 서비스 링크와 배포 설정에 24px 조작 영역을 줘요", () => {

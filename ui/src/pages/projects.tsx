@@ -17,6 +17,7 @@ import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { api, del, enc, post } from "@/lib/api";
 import { MEMBER_ROLE, MODE, ROLE, STATE, WORK, cardTitleText } from "@/lib/labels";
+import { WHY_MANAGE } from "@/lib/permissions";
 import { parseWatchBranches } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Approval, Person, Project, ProjectDetail, ProjectMember, Repo, UnattendedView } from "@/lib/types";
@@ -154,20 +155,22 @@ function MembersSection({ projectId, members, canManage, reload }: { projectId: 
  * 지켜볼 가지 - 맡기기·되묻기는 첫째 가지의 지금 커밋에서 시작하고, 담당 에이전트는 이 가지들의 새 커밋을 본다(#243).
  * 바꾸기는 전체 owner·프로젝트 owner 만(서버 PATCH 도 403). 그 밖의 사람에게는 칸을 끄고 이유를 보인다.
  */
-function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolean; reload: () => void }) {
+function WatchBranches({ p, canManage, reload, manageWhyId }: { p: Project; canManage: boolean; reload: () => void; manageWhyId?: string }) {
   const [text, setText] = useState(p.watchBranches.join(", "));
   const next = parseWatchBranches(text);
   const same = next.join(",") === p.watchBranches.join(",");
+  const canEdit = canManage && !manageWhyId;
   return (
     <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/60 px-3 pt-3">
-      <Field label="감시 branch" htmlFor="watch-branches"><Input {...fieldAria("watch-branches")} value={text} disabled={!canManage} onChange={(e) => setText(e.target.value)} placeholder="main" className="h-8 min-w-0 flex-1 rounded-md font-mono text-sm" /></Field>
+      <Field label="감시 branch" htmlFor="watch-branches"><Input {...fieldAria("watch-branches")} aria-describedby={manageWhyId} value={text} disabled={!canEdit} onChange={(e) => setText(e.target.value)} placeholder="main" className="h-8 min-w-0 flex-1 rounded-md font-mono text-sm" /></Field>
       <ActionButton
         size="sm"
         variant="outline"
         className="rounded-md"
-        disabled={!canManage || same || next.length === 0}
-        disabledReason={!canManage ? "전체 owner 와 이 프로젝트의 owner 만 바꿀 수 있어요" : same ? "지금 branch 와 같아요" : next.length === 0 ? "branch 이름을 하나 이상 적어 주세요(쉼표로 나눠요)" : null}
-        title={canManage && same && next.length > 0 ? "지금 branch 와 같아요" : undefined}
+        disabled={!canEdit || same || next.length === 0}
+        disabledReason={manageWhyId ? null : !canManage ? "전체 owner 와 이 프로젝트의 owner 만 바꿀 수 있어요" : same ? "지금 branch 와 같아요" : next.length === 0 ? "branch 이름을 하나 이상 적어 주세요(쉼표로 나눠요)" : null}
+        aria-describedby={manageWhyId}
+        title={canEdit && same && next.length > 0 ? "지금 branch 와 같아요" : undefined}
         onAct={() => api("PATCH", `/api/projects/${enc(p.id)}`, { watchBranches: next })}
         ok="감시 branch 를 바꿨어요"
         after={() => {
@@ -177,9 +180,9 @@ function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolea
       >
         바꾸기
       </ActionButton>
-      <p className="w-full text-xs text-pretty text-muted-foreground">
+      {!manageWhyId && <p className="w-full text-xs text-pretty text-muted-foreground">
         {canManage ? "위임은 첫째 branch 의 지금 커밋에서 시작해요. 여럿이면 쉼표로 나눠요(예: main, develop)." : "감시 branch 는 전체 owner 와 이 프로젝트의 owner 만 바꿀 수 있어요."}
-      </p>
+      </p>}
     </div>
   );
 }
@@ -188,17 +191,17 @@ function WatchBranches({ p, canManage, reload }: { p: Project; canManage: boolea
  * 저장소 기본 branch(#470) - 위임 · 감시가 이 저장소에서 볼 branch. 비우면 감시 branch 첫째를 따른다(repoBranchOf, 서버 repoBranch 와 같은 차례).
  * 감시가 그 branch 를 찾지 못했으면(branchMissing) 이유 한 줄. 바꾸기는 프로젝트 설정 바꾸기와 같은 권한(서버도 403) - 그 밖의 사람은 보기만.
  */
-function RepoBranch({ p, r, canManage, reload }: { p: Project; r: Repo; canManage: boolean; reload: () => void }) {
+function RepoBranch({ p, r, canManage, reload, manageWhyId }: { p: Project; r: Repo; canManage: boolean; reload: () => void; manageWhyId?: string }) {
   const [text, setText] = useState(r.baseBranch ?? "");
   const next = branchInput(text);
   const same = next === (r.baseBranch ?? null);
   const shown = repoBranchOf(p, r);
   const id = `repo-branch-${r.rootCommit}`;
   return (
-    <div className="space-y-1.5 pl-6 text-xs text-muted-foreground" data-testid="repo-branch">
+    <div className="space-y-1.5 pl-6 text-xs text-muted-foreground" data-testid="repo-branch" role={manageWhyId ? "group" : undefined} aria-describedby={manageWhyId}>
       <p>기본 branch <span className="font-mono text-foreground">{shown}</span>{r.baseBranch ? "" : " (감시 branch 를 따라요)"}</p>
       {r.branchMissing === true && <p className="text-warn">감시가 이 저장소에서 {shown} branch 를 찾지 못했어요. branch 이름을 확인해 주세요.</p>}
-      {canManage && (
+      {canManage && !manageWhyId && (
         <details>
           <summary className="min-h-6 cursor-pointer">기본 branch 바꾸기</summary>
           <div className="mt-2 flex flex-wrap items-end gap-2">
@@ -229,16 +232,16 @@ type RepoWithAgent = Repo & { agentId?: string };
  * 저장소 담당 에이전트(ORB-476 R14) - 이 저장소 서비스의 모니터링 사고를 맡을 에이전트. 고르기는 목록에서만(「정하지 않음」 기본),
  * 바꾸기는 기본 branch 와 같은 길 · 같은 권한(프로젝트 관리). 사고 이슈는 저장소 담당에게 먼저 간다는 것을 같은 자리에서 말한다.
  */
-export function RepoAgent({ p, r, agents, canManage, reload }: { p: Project; r: RepoWithAgent; agents: ProjectDetail["agents"]; canManage: boolean; reload: () => void }) {
+export function RepoAgent({ p, r, agents, canManage, reload, manageWhyId }: { p: Project; r: RepoWithAgent; agents: ProjectDetail["agents"]; canManage: boolean; reload: () => void; manageWhyId?: string }) {
   const [chosen, setChosen] = useState(r.agentId ?? "");
   const live = agents.filter((a) => a.status !== "retired");
   const current = live.find((a) => a.id === r.agentId);
   const same = chosen === (r.agentId ?? "");
   const id = `repo-agent-${r.rootCommit}`;
   return (
-    <div className="space-y-1.5 pl-6 text-xs text-muted-foreground" data-testid="repo-agent">
+    <div className="space-y-1.5 pl-6 text-xs text-muted-foreground" data-testid="repo-agent" role={manageWhyId ? "group" : undefined} aria-describedby={manageWhyId}>
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1">담당 에이전트 {r.agentId ? (current ? <AgentChip id={current.id} size={18} wrapName /> : <span className="text-warn">찾지 못한 에이전트 - 다시 골라 주세요</span>) : <span className="text-foreground">정하지 않음</span>}</p>
-      {canManage && (
+      {canManage && !manageWhyId && (
         <details>
           <summary className="min-h-6 cursor-pointer">담당 에이전트 바꾸기</summary>
           <div className="mt-2 flex flex-wrap items-end gap-2">
@@ -356,6 +359,7 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
   const p = d.project;
   const lead = d.agents.find((a) => a.role === "lead" && a.status !== "retired");
   const manageWhy = permit.why("manage", p.id);
+  const repoManageWhyId = p.repos.length > 0 && (manageWhy !== null || d.canManageMembers !== true) ? "project-repos-why" : undefined;
   const decideWhy = permit.why("decide", p.id);
   // 기다리는 결정은 디렉터리의 목록에서 고른다 - 화면을 열 때마다 따로 다시 읽으면 몇 초짜리 계산을 기다렸다. 읽기에 실패했으면(받은 것이 없거나 가장 최근 읽기가 실패) 모름이다
   const attentionFailed = dir.attentionError != null || dir.attentionStale === true;
@@ -464,10 +468,19 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
               </ActionButton>
             </div>
           </Section>
-          <Section title="저장소" className="[&>div:first-child>div:first-child]:basis-0" action={repoAction === undefined && <Button variant="outline" size="sm" disabled={manageWhy !== null} onClick={() => openCreate("repo", { projectId: p.id })}><Plus /> 저장소 붙이기</Button>}>
-            {p.repos.length === 0 ? <p className="text-sm text-muted-foreground">저장소가 없어요.</p> : <ul className="divide-y divide-border">{p.repos.map((r) => <li key={r.rootCommit} className="pb-2"><a href={`#/projects/${enc(p.id)}/repos/${enc(r.rootCommit)}`} className="flex min-w-0 flex-wrap items-center gap-2 py-2 text-sm"><GitBranch className="size-4" /><span className="min-w-0 break-all" title={r.path}>{r.name}</span><span className="ml-auto text-xs">변경 보기</span></a><RepoBranch key={r.baseBranch ?? ""} p={p} r={r} canManage={d.canManageMembers === true} reload={q.reload} /><RepoAgent key={`agent-${(r as RepoWithAgent).agentId ?? ""}`} p={p} r={r} agents={d.agents} canManage={d.canManageMembers === true} reload={q.reload} /></li>)}</ul>}
-            {p.repos.length > 0 && <WatchBranches key={p.watchBranches.join(",")} p={p} canManage={d.canManageMembers === true} reload={q.reload} />}
-            <Why why={manageWhy} />
+          <Section title="저장소" className="[&>div:first-child>div:first-child]:basis-0" action={repoAction === undefined && <Button variant="outline" size="sm" disabled={manageWhy !== null || repoManageWhyId !== undefined} aria-describedby={repoManageWhyId} onClick={() => openCreate("repo", { projectId: p.id })}><Plus /> 저장소 붙이기</Button>}>
+            {repoManageWhyId && <Why id={repoManageWhyId} why={WHY_MANAGE} />}
+            {p.repos.length === 0 ? <p className="text-sm text-muted-foreground">저장소가 없어요.</p> : (
+              <ul className="divide-y divide-border">{p.repos.map((r) => (
+                <li key={r.rootCommit} className="pb-2">
+                  <a href={`#/projects/${enc(p.id)}/repos/${enc(r.rootCommit)}`} className="flex min-w-0 flex-wrap items-center gap-2 py-2 text-sm"><GitBranch className="size-4" /><span className="min-w-0 break-all" title={r.path}>{r.name}</span><span className="ml-auto text-xs">변경 보기</span></a>
+                  <RepoBranch key={r.baseBranch ?? ""} p={p} r={r} canManage={d.canManageMembers === true} reload={q.reload} manageWhyId={repoManageWhyId} />
+                  <RepoAgent key={`agent-${(r as RepoWithAgent).agentId ?? ""}`} p={p} r={r} agents={d.agents} canManage={d.canManageMembers === true} reload={q.reload} manageWhyId={repoManageWhyId} />
+                </li>
+              ))}</ul>
+            )}
+            {p.repos.length > 0 && <WatchBranches key={p.watchBranches.join(",")} p={p} canManage={d.canManageMembers === true} reload={q.reload} manageWhyId={repoManageWhyId} />}
+            {p.repos.length === 0 && <Why why={manageWhy} />}
           </Section>
           <Section title="에이전트" className="[&>div:first-child>div:first-child]:basis-0" action={manageWhy === null && <Button variant="outline" size="sm" onClick={() => openCreate("agent", { projectId: p.id })}><Plus /> 만들기</Button>}>
             {d.agents.length === 0 ? <p className="text-sm text-muted-foreground">에이전트가 없어요. 담당 에이전트를 만들면 이슈를 위임할 수 있어요.</p> : <ul className="divide-y divide-border">{d.agents.map((a) => <li key={a.id} className="flex flex-wrap items-center gap-2 py-2"><AgentChip id={a.id} size={24} /><span className="text-sm">{ROLE[a.role] ?? a.role} · 모델 {a.brain}</span><StateBadge k={a.holds.length > 0 ? "held" : a.status} /></li>)}</ul>}

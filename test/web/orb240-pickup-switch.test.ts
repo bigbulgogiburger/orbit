@@ -58,8 +58,8 @@ test("ORB-240 the agent page has the two switches for leads only, PATCHes with t
   assert.match(src, /바꿀 권한이 없어요 - 이 프로젝트의 관리자나 전체 owner 가 켤 수 있어요/);
   assert.match(src, /<Checkbox id=\{r\.id\}[^>]*checked=\{r\.on\} disabled=\{r\.disabled\} onCheckedChange=/);
   assert.match(src, /if \(isConflict\(e\)\) setConflict\(true\);/);
-  // 리드가 아니면 지금처럼 이유 글만.
-  assert.match(src, /\[WORK_START_LABELS\.pickup, `\$\{a\.autoPickup \? "켬" : "끔"\} · 새 이슈를 스스로 가져오지 않아요 - \$\{pickupHint\}`\]/);
+  // 담당이 아니면 스위치 칸에서 스스로 가져오지 않는 이유를 안내한다.
+  assert.match(src, /data-testid="pickup-switches">\s*<p[^>]*>\{WORK_START_LABELS\.group\}<\/p>\s*\{startOnly && <p[^>]*>새 이슈를 스스로 가져오지 않아요\. \{pickupHint\}\.<\/p>\}/);
 });
 
 test("ORB-240 Codex r1·r2 - a switch save (version bump) keeps unsaved instructions, my own save is not a conflict, someone else's change while I type is", () => {
