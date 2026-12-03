@@ -6,7 +6,7 @@ import { unattendedAdmission } from "../../heartbeat/gates.ts";
 import { routeForSource } from "../../observe/group.ts";
 import { bad, iso, obj, word } from "../../observe/commands.ts";
 import { listSources, openIssuesBySource, setSourceService, type SourceIssues } from "../../observe/store.ts";
-import { PROBLEM_NEXT, type Source } from "../../observe/types.ts";
+import { PROBLEM_NEXT, connectionKeyPath, sourceProblemReason, type Source } from "../../observe/types.ts";
 import type { CliProblemCode } from "../../observe/cli-guide.ts";
 import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSourceIds, nextReadAt, proposeAction, publicSource, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { connectSource, finishSshSource, owner, probeSshSource, sourceReading, sshProbeProgress } from "../../observe/index.ts";
@@ -44,6 +44,12 @@ function listedMetricState(s: Source): Source["metricState"] {
  * 목록 응답은 화면(모니터링 · 배포 칸 · 명령 템플릿)이 읽는 필드만 골라 만든다(#360). 저장 행을 그대로 펼치면 모양 검사를 통과한
  * 손상 행의 남은 필드(읽기 위치 `cursor` · 서버 키 원문 · 합성 값)가 응답에 실린다. 서버 키는 지문만, 수치 감시는 SSH 의 정규화된 값만.
  */
+function listedProblemReason(s: { problemReason?: unknown; problemKeyPath?: unknown; connection: Source["connection"] }) {
+  const reason = sourceProblemReason(s.problemReason);
+  if (reason !== "key-permissions") return reason;
+  const now = connectionKeyPath(s.connection);
+  return now !== null && s.problemKeyPath === now ? reason : null;
+}
 function listedSource(s: Awaited<ReturnType<typeof sourcePresence>>) {
   const metricState = listedMetricState(s);
   return {
@@ -53,6 +59,8 @@ function listedSource(s: Awaited<ReturnType<typeof sourcePresence>>) {
     // 서비스(저장소, #476) - 정한 소스에만 칸이 있다.
     ...(typeof s.repoRoot === "string" ? { repoRoot: s.repoRoot } : {}),
     problemNext: s.problemNext ?? null, problemCode: s.problemCode !== undefined && s.problemCode !== null && CLI_PROBLEMS.includes(s.problemCode) ? s.problemCode : null,
+    // 키 권한 거절은 그 거절을 낸 키가 지금 키일 때만 알린다(ORB-507) - 키를 바꾼 뒤 옛 거절로 새 키의 권한을 바꾸는 명령이 나오지 않게.
+    problemReason: listedProblemReason(s),
     // 서버 지문은 SSH 소스에서만 뜻이 있다 - 다른 종류에 남은 지문이 SSH 확인 안내를 켜지 않게.
     lastReadAt: s.lastReadAt ?? null, lastProbeAt: s.lastProbeAt ?? null,
     hostKey: s.connection.kind === "ssh" ? fingerprintOnly(s.hostKey) : null, pendingHost: s.connection.kind === "ssh" ? fingerprintOnly(s.pendingHost) : null,

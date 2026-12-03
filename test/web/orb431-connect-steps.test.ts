@@ -40,6 +40,18 @@ test("ORB-453 wizard gives the missing service a dedicated edit action and expla
   assert.match(unknown?.text ?? "", /서비스가 있는지 확인하지 못했어요/);
 });
 
+test("ORB-506 the wizard opens the sudo setting from a blocked journal read", () => {
+  const [row] = sshStepRows([{ step: "read", state: "blocked", ms: 12, reason: "log-permission-denied", problemNext: "settings" }]);
+  assert.deepEqual([row?.state, row?.action], ["fail", "연결 설정 열기"]);
+  assert.match(row?.text ?? "", /시스템 로그를 읽을 권한이 없어요/);
+  assert.match(row?.next ?? "", /systemd-journal.*sudo/);
+  const wizard = readFileSync(new URL("../../ui/src/pages/observe-wizard.tsx", import.meta.url), "utf8");
+  assert.match(wizard, /key === "read" \? \(row\.reason === "log-permission-denied" \? "sudo" : "target"\)/);
+  assert.match(wizard, /edit\(editKey, key === "read" \? 3 : 1, row\.text\)/);
+  assert.match(wizard, /editFocus\.current\.field === "sudo"[\s\S]*?field\.closest\("details"\)[\s\S]*?settings\.open = true[\s\S]*?field\.focus\(\)/);
+  assert.match(wizard, />더 정하기<\/summary>(?:(?!<\/details>)[\s\S])*?select\("sudo", "sudo로 읽기"/);
+});
+
 // 권한 목록을 icacls 한 번으로 바꾸는 PowerShell 명령(#466 리뷰): 상속 끊기 · 나만 읽기 · 나 아닌 계정의 직접 권한 지우기를 한 번에
 const winFix = (path: string, account: string) => `$p = "${path}"; $me = [System.Security.Principal.NTAccount]"${account}"; $sid = $me.Translate([System.Security.Principal.SecurityIdentifier]); `
   + `$others = @((Get-Acl -LiteralPath $p).GetAccessRules($true, $false, [System.Security.Principal.SecurityIdentifier]) | `

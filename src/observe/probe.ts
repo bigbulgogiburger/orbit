@@ -58,7 +58,7 @@ export async function refuseClosedPort(host: string, port: number): Promise<void
 }
 
 const REASONS = new Set(["timeout", "hostkey-timeout", "host-unconfirmed", "host-changed", "fingerprint-mismatch", "key-missing", "key-unreadable", "key-format", "key-unverified", "key-permissions",
-  "service-not-found", "container-not-found", "log-file-not-found", "log-target-unverified"]);
+  "service-not-found", "container-not-found", "log-file-not-found", "log-target-unverified", "log-permission-denied"]);
 
 /** Read-only evidence on the same lock/admission path as readSource(probe). Only a public key fingerprint can leave this function. */
 export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe, admitted: () => void): Promise<void> {

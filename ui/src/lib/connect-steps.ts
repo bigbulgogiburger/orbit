@@ -33,6 +33,8 @@ const sshCopy = new Map<string, Copy>([
   ["key-unverified", { text: "이 PC에서 키 파일을 확인하지 못했어요.", action: "키 파일 경로 고치기" }],
   ["auth-rejected", { text: "서버가 이 로그인 정보를 받지 않았어요.", next: "사용자 이름과 서버에 등록한 키 또는 비밀번호를 확인해 주세요.", action: "로그인 정보 고치기" }],
   ["read-rejected", { text: "로그를 읽지 못했어요.", next: "sudo로 읽기를 켜거나 이 계정이 읽을 수 있는 로그를 골라 주세요.", action: "읽을 로그 고치기" }],
+  ["log-permission-denied", { text: "SSH 계정에 시스템 로그를 읽을 권한이 없어요.",
+    next: "서버에서 SSH 계정을 systemd-journal 그룹에 추가하거나 연결 설정에서 sudo로 읽기를 켜 주세요.", action: "연결 설정 열기" }],
   ["service-not-found", { text: "서비스를 찾지 못했어요.", next: "서버에 등록된 서비스 이름을 확인해 주세요.", action: "서비스 이름 고치기" }],
   ["container-not-found", { text: "컨테이너를 찾지 못했어요.", next: "서버에 등록된 컨테이너 이름을 확인해 주세요.", action: "컨테이너 이름 고치기" }],
   ["log-file-not-found", { text: "로그 파일을 찾지 못했어요.", next: "서버에 파일이 있는 경로를 확인해 주세요.", action: "파일 경로 고치기" }],
@@ -55,7 +57,7 @@ const admissionCopy: Record<SshProbeAdmission, string> = {
   stopped: "프로젝트나 모니터링 에이전트가 멈춰 있어요. 프로젝트와 담당 설정을 확인해 주세요.",
 };
 
-function keyPermissionCommand({ platform, path, username }: KeyFile): string | undefined {
+export function keyPermissionCommand({ platform, path, username }: KeyFile): string | undefined {
   // ~/ 뒤가 / 로 시작하면 서버(resolve)는 홈이 아니라 드라이브 뿌리로 읽는다 - 다른 파일을 고치지 않게 명령을 내지 않는다(#466 리뷰).
   const homeKey = /^~\/(?!\/)[A-Za-z0-9_. /-]{1,390}$/.test(path);
   const winPath = platform === "win32" && homeKey ? "$HOME\\" + path.slice(2).replaceAll("/", "\\") : path;

@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import { type App, newId } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { maskOrbitAuth } from "../core/auth-secrets.ts";
@@ -130,6 +131,8 @@ const profileOf = (app: App, c: Source["connection"]): string | null =>
   c.kind === "cloudwatch" && c.auth.kind === "profile" ? publicAwsProfile(app, c.auth.name) : null;
 
 export async function publicSource<T extends Source>(app: App, s: T): Promise<T> {
+  // 못 읽음 원인을 낸 키 경로는 서버 안에서만 쓴다(ORB-507) - 목록은 이것으로 원인만 고른다.
+  if (s.problemKeyPath !== undefined) { s = { ...s }; delete s.problemKeyPath; }
   const user = sshUser(s.connection);
   if (user === undefined) return publicCloudProfile(s, profileOf(app, s.connection));
   return withSourceSecrets(app, s.id, async () => maskSshUser(s, await sshPassword(app, s.id, { visibleUser: user })));
@@ -409,6 +412,7 @@ export async function configureSsh(app: App, id: string, patch: Record<string, u
     if (changedHost) { s.hostKey = null; s.pendingHost = null; }
     if (changedTarget || changedLog) s.cursor = { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] };
     const updated: Source = { ...s, connection };
+    if (!isDeepStrictEqual(s.connection, connection)) { updated.problemReason = null; updated.problemKeyPath = null; }
     if (setup !== undefined) {
       if (!s.setupPending) return bad();
       const options = obj(setup);

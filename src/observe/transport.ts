@@ -229,6 +229,15 @@ function checkMissingLog(r: ArgvResult, kind: "journalctl" | "docker-logs" | "ta
   }
 }
 
+function checkJournalPermissions(r: ArgvResult, stderr: string): void {
+  if (!r.started || (r.exitCode !== 0 && r.exitCode !== 1)) return;
+  if (stderr.includes("not seeing messages from other users and the system") ||
+    stderr.includes("No journal files were opened due to insufficient permissions")) {
+    throw new SshLogTargetFailure("SSH 계정에 시스템 로그를 읽을 권한이 없어요. 서버에서 SSH 계정을 systemd-journal 그룹에 추가하거나 연결 설정에서 sudo로 읽기를 켜 주세요.",
+      "log-permission-denied");
+  }
+}
+
 export async function sshRead(app: App, s: Source, words: string[], credentials: CredentialSnapshot, acceptedExit: number[] = [0], beforeLaunch?: () => void, onDisplay?: (text: string) => void, onLaunch?: (l: SshLaunch) => void, onPrefix?: (since: string) => void, options?: SshReadOptions): Promise<string> {
   if (s.connection.kind !== "ssh") return bad();
   if (!s.hostKey) throw new OrbitError("HOLD", HOST_UNCONFIRMED, { next: "host" });
@@ -281,7 +290,12 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
       checkServiceResult(r, acceptedExit, s.connection.sshPath);
       return "";
     }
-    if (options?.logTarget === "read") checkMissingLog(r, s.connection.log.kind);
+    const stderr = withoutSshNotices(r.stderr);
+    const logKind = s.connection.log.kind;
+    if (options?.logTarget === "read") {
+      if (logKind === "journalctl") checkJournalPermissions(r, stderr);
+      else checkMissingLog(r, logKind);
+    }
     if (onLaunch) {
       // 실행 사실은 가림이 실패해도 그대로 알린다(가림 예외가 "실행 안 함"으로 새지 않게). 가림은 전체 글에 한 뒤 첫 줄만 -
       // 첫 줄만 잘라 가리면 여러 줄 비밀 블록의 끝 표지를 잃는다. 가리지 못하면 서버 말을 싣지 않는다.
@@ -292,9 +306,7 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
       onLaunch({ started: r.started, exitCode: r.exitCode, timedOut: r.timedOut, truncated: r.truncated, note: Boolean(r.note), line });
     }
     // systemctl status uses 3 for a stopped service; that is diagnostic data, not an unreadable source.
-    const stderr = withoutSshNotices(r.stderr);
     let output: string;
-    const logKind = s.connection.log.kind;
     if (onPrefix && (r.truncated || Buffer.byteLength(r.stdout, "utf8") + Buffer.byteLength(stderr, "utf8") + (stderr ? 1 : 0) > MAX_LOG_BYTES) &&
       r.started && r.exitCode === 0 && !r.timedOut && !r.note &&
       logKind !== "tail" && (words[0] === "journalctl" || (words[0] === "docker" && words[1] === "logs"))) {
@@ -425,7 +437,9 @@ export async function scanHost(app: App, id: string, personId: string, expected?
 function trustHost(s: Source, host: { key: string; fingerprint: string }): void {
   s.hostKey = host; s.pendingHost = null;
   // 지문 없어서 생긴 안내만 지운다 - 다른 못 읽음 이유는 다음 읽기가 정한다(ORB-182).
-  if (s.problem === HOST_UNCONFIRMED || s.problem === HOST_UNCONFIRMED_OLD) { s.problem = null; s.problemCode = null; s.status = "new"; }
+  if (s.problem === HOST_UNCONFIRMED || s.problem === HOST_UNCONFIRMED_OLD) {
+    s.problem = null; s.problemCode = null; s.problemReason = null; s.problemKeyPath = null; s.status = "new";
+  }
 }
 export function confirmHost(app: App, id: string, fingerprint: unknown, personId: string): Source {
   owner(app, personId);

@@ -12,6 +12,7 @@ import { FingerprintMatch, fingerprintPreview } from "@/components/fingerprint-m
 import { ServerChoice, ServerInput } from "@/components/server-fields";
 import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
 import { ObserveAgentHelp } from "@/components/observe-agent-help";
+import { KeyCommand } from "@/components/key-command";
 import { MetricFields, defaultMetrics, metricWizardErrors } from "@/components/observe-metrics";
 import { LogCommandHint } from "@/components/log-command-hint";
 import { useApi } from "@/hooks/use-api";
@@ -223,7 +224,14 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   useLayoutEffect(() => {
     if (editFocus.current?.step !== step || !direct) return;
     const field = document.getElementById(fid(editFocus.current.field));
-    if (field) { editFocus.current = null; field.focus(); }
+    if (field) {
+      if (editFocus.current.field === "sudo") {
+        const settings = field.closest("details");
+        if (settings) settings.open = true;
+      }
+      editFocus.current = null;
+      field.focus();
+    }
   }, [step, direct, recovery]);
 
   const update = (fields: Form) => {
@@ -298,7 +306,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           setEarlierRead(previous => ({ sourceId: id, read: mergeSetupReadResults(previous?.sourceId === id ? previous.read : undefined, savedRead) }));
         }
         // 시험 뒤 대상이 사라져 저장이 막히면(#453 리뷰) 원인과 고칠 칸을 그대로 보인다.
-        const missing = detail?.reason && ["service-not-found", "container-not-found", "log-file-not-found"].includes(detail.reason) ? detail.reason : undefined;
+        const missing = detail?.reason && ["service-not-found", "container-not-found", "log-file-not-found", "log-permission-denied"].includes(detail.reason) ? detail.reason : undefined;
         setReadFailure({ stage, timedOut: error instanceof ReadTimeout || detail?.reason === "timeout", metricsHostChanged, savedRead, missing });
       }
       else if (!message) message = "요청 결과를 확인하지 못했어요. 잠시 뒤 다시 시험해 주세요.";
@@ -478,7 +486,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
           }}>맞아요, 계속</Button> : undefined,
         };
       }
-      const editKey = key === "read" ? "target" : key === "tcp" && f.mode !== "alias" ? "port"
+      const editKey = key === "read" ? (row.reason === "log-permission-denied" ? "sudo" : "target") : key === "tcp" && f.mode !== "alias" ? "port"
         : key === "auth" && f.mode !== "alias" ? (row.reason.startsWith("key-") ? "path" : "user") : targetField;
       const retry = row.action === "다시 시험";
       return {
@@ -592,7 +600,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
     detail: metricsHostChanged ?? missingCopy?.text ?? (readFailure.timedOut ? "시간 안에 읽기를 마치지 못했어요." : "서버에서 읽기 결과를 받지 못했어요."),
     next: hostChanged ? <>{hostChanged.text} {hostChanged.next}</> : missingCopy?.next,
     controls: savedRead ? <p>{savedReadText} <a href={readIssueHref(savedRead, issuesHref)} target="_blank" rel="noopener" className="underline">이슈 보기</a></p>
-      : missingCopy?.action && <Button size="sm" variant="outline" onClick={() => edit("target", 3, missingCopy.text)} disabled={!!running}>{missingCopy.action}</Button>,
+      : missingCopy?.action && <Button size="sm" variant="outline" onClick={() => edit(readFailure.missing === "log-permission-denied" ? "sudo" : "target", 3, missingCopy.text)} disabled={!!running}>{missingCopy.action}</Button>,
   } : testRows.find(row => row.step === "read" && row.state !== "skip") ?? {
     step: "read", state: "wait", label: "로그 읽기", detail: "읽어 보기를 누르면 저장하기 전에 한 번 읽어요.",
   };
@@ -732,19 +740,5 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>}
-  </div>;
-}
-
-/** 키 파일 권한 거절(#466) - 이 PC 에서 칠 명령과 복사. Orbit 은 권한을 대신 바꾸지 않는다. */
-function KeyCommand({ command }: { command: string }) {
-  const [copied, setCopied] = useState("");
-  return <div className="basis-full space-y-1" data-testid="key-permission-command">
-    <p className="rounded-md border bg-muted px-2 py-1.5 font-mono text-xs [overflow-wrap:anywhere]">{command}</p>
-    <div className="flex items-center gap-2">
-      <Button type="button" size="sm" variant="outline" onClick={() => {
-        void navigator.clipboard?.writeText(command).then(() => setCopied("복사했어요"), () => setCopied("복사하지 못했어요 - 직접 골라 복사해 주세요"));
-      }}>명령 복사</Button>
-      {copied && <span role="status" className="text-xs text-muted-foreground">{copied}</span>}
-    </div>
   </div>;
 }
