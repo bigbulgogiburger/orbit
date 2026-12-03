@@ -29,7 +29,7 @@ function settingsHtml(role: string, status: Agent["status"] = "active"): string 
         MOOD_TEXT: { idle: "쉬는 중" },
       },
       "@/hooks/use-activity": { useActivity: () => ({ runs: [], connected: false }) },
-      "@/hooks/use-permit": { usePermit: () => ({}) },
+      "@/hooks/use-permit": { usePermit: () => ({ why: () => null }) }, // ORB-514 R34: 대화 위임 안내 전에 결정 권한을 본다
       "@/lib/store": { useStore: () => null },
     },
   });

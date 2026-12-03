@@ -14,7 +14,7 @@ import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
 import { candidateRunHref } from "@/lib/pickup";
 import { CHECK_WHEN_CLASS, candidateText, checkWhen, runBadge } from "@/lib/run-text";
-import { roleName, WORK } from "@/lib/labels";
+import { cardTitleText, roleName, WORK } from "@/lib/labels";
 import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNextStep, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
 import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
 import { focusSection } from "@/lib/focus-section";
@@ -123,9 +123,9 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
       ))}
       {cards.map((c) => (
         <Notice key={c.id} tone="info">
-          착수 카드가 결정을 기다려요 -{" "}
+          시작 카드가 결정을 기다려요 -{" "}
           <a href={`#/approvals/${enc(c.id)}`} className="font-semibold hover:underline">
-            {c.title}
+            {cardTitleText(c.title)}
           </a>
         </Notice>
       ))}

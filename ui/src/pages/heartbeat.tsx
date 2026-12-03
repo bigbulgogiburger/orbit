@@ -14,13 +14,12 @@ import { useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { api, enc, post } from "@/lib/api";
 import type { StateMeta, ToneName } from "@/lib/labels";
-import { runKindLabel } from "@/lib/run-text";
+import { hideCodes, outcomeLabel, runKindLabel } from "@/lib/run-text";
 import { wakeLine, wakeWho } from "@/lib/pickup";
-import { VIEW_ONLY_REASON } from "@/lib/labels";
+import { SHARED_STATUS, VIEW_ONLY_REASON, enabledStatus } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
 import type { Run } from "@/lib/types";
-import { hideCodes } from "@/lib/run-text";
 import { josa } from "@/lib/plain";
 import { wakeConfirm } from "@/lib/confirm";
 
@@ -65,20 +64,21 @@ type Routine = { id: string; projectId: string; kind: string; schedule: string; 
 
 const WAKE_STATE: Record<string, StateMeta> = {
   queued: { sym: "◌", text: "대기", tone: "info" },
-  claimed: { sym: "●", text: "도는 중", tone: "brand" },
+  claimed: SHARED_STATUS.running,
   coalesced: { sym: "≡", text: "합쳐짐", tone: "muted" },
   skipped: { sym: "↷", text: "건너뜀", tone: "warn" },
-  done: { sym: "✓", text: "완료", tone: "ok" },
-  held: { sym: "◇", text: "보류", tone: "warn" }, // 끝났지만 막혀 멈춘 깨우기(결과 '<…>:hold') - ✓ 끝으로 보이지 않게(ORB-288)
-  failed: { sym: "✕", text: "실패", tone: "bad" },
+  done: SHARED_STATUS.done,
+  held: SHARED_STATUS.held,
+  failed: SHARED_STATUS.failed,
 };
+const TICK_STATE = { idle: SHARED_STATUS.idle, running: SHARED_STATUS.running, stopped: { ...SHARED_STATUS.blocked, text: "모두 멈춤" } };
 const SKIP: Record<string, string> = {
   no_isolated_executor: "무인 실행 조건이 없어 건너뛰었어요. 검사는 사람이 시작해 주세요.",
   no_project: "프로젝트가 없어졌어요",
   ESTOP: "모두 멈춤 중이라 건너뛰었어요",
   superseded: "더 새 변경이 와서 건너뛰었어요",
   stale: "그 사이 이슈가 바뀌었어요",
-  "no-worker": "위임할 일꾼이 아직 없어요",
+  "no-worker": "위임할 담당이 아직 없어요",
   agent_unavailable: "담당 에이전트가 쉬는 중이에요",
   auto_pickup_off: "'새 이슈 스스로 가져오기'가 꺼져 있어요",
   routine_off: "정기 점검이 꺼졌어요",
@@ -94,11 +94,11 @@ const KIND: Record<string, string> = { deps: "의존성", secrets: "비밀 스�
 
 export function unattendedTone(u: Unattended, dockerEngine: boolean | null | undefined): { tone: ToneName; sym: string; text: string } {
   // 격리 배지는 docker 엔진이 되는 것이 확인됐을 때만 - 안 되면 경고, 모르면 확인 전으로 보인다(모름을 통과처럼 보이지 않는다).
-  if (u.isolated && dockerEngine === true) return { tone: "ok", sym: "◆", text: "격리 실행 환경에서 무인 실행" };
+  if (u.isolated && dockerEngine === true) return { ...SHARED_STATUS.enabled, text: "격리 실행 환경에서 무인 실행" };
   if (u.isolated && dockerEngine === false) return { tone: "warn", sym: "!", text: "docker 엔진이 안 돼요 - 격리 실행 환경에서 못 돌아요" };
   if (u.isolated) return { tone: "muted", sym: "?", text: "격리 실행 환경 · docker 엔진 확인 전" };
   if (u.allowLocal) return { tone: "warn", sym: "!", text: "이 PC 무인 실행 허용(격리 아님)" };
-  return { tone: "muted", sym: "○", text: "무인 실행 꺼짐 · 변경은 알림만" };
+  return { ...SHARED_STATUS.disabled, text: "무인 실행 꺼짐 · 변경은 알림만" };
 }
 
 /** 격리 장소인데 docker 엔진을 아직 모르거나 안 될 때 할 일(ORB-329 덧붙임 2) - 실행 장소 화면의 「검진」이 엔진을 확인한다. */
@@ -146,7 +146,7 @@ export function EstopPanel({ estop, onChanged }: { estop: Estop; onChanged: () =
           freeze={() => ({ at: estop.at, broken: estop.broken, brokenId: estop.brokenId })}
           changed={(f) => f.at !== estop.at || f.broken !== estop.broken || f.brokenId !== estop.brokenId}
           confirmTitle="다시 돌릴까요?"
-          confirm={estop.broken ? "읽지 못한 모두 멈춤 표시를 지우면 다음 확인부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임 착수가 다시 시작되고 배포도 다시 돼요. 표시 안의 내용은 읽지 못한 상태예요." : "다시 돌리면 다음 확인부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임 착수가 다시 시작되고 배포도 다시 돼요."}
+          confirm={estop.broken ? "읽지 못한 모두 멈춤 표시를 지우면 다음 확인부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임을 다시 시작하고 배포도 다시 돼요. 표시 안의 내용은 읽지 못한 상태예요." : "다시 돌리면 다음 확인부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임을 다시 시작하고 배포도 다시 돼요."}
           confirmLabel="다시 돌리기"
           ok="다시 돌기 시작했어요"
           after={onChanged}
@@ -207,10 +207,19 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
   // 깨우기는 그 프로젝트의 결정 권한(서버 wake 의 mustApprove, ORB-299)
   const wakeWhy = usePermit().why("decide", c.id);
   const wakeDisabledReason = lead === null ? "담당이 없어서 깨울 수 없어요" : c.repos === 0 ? "저장소가 없어서 깨울 수 없어요" : wakeWhy;
+  const runText = c.currentRun ? `${runKindLabel(c.currentRun)} 도는 중${c.strikes > 0 ? ` · 연속 실패 ${c.strikes}` : ""}${cooling ? ` · ${coolText}` : ""}`
+    : c.strikes > 0 ? `연속 실패 ${c.strikes}${cooling ? ` · ${coolText}` : ""}` : cooling ? coolText : "실행 중인 일 없음";
+  const repoText = c.repos === 0 ? "저장소 없음 · 지켜볼 branch 없음"
+    : `저장소 ${c.repos}개 · ${c.watchBranches.length > 0 ? `지켜보는 branch ${c.watchBranches.join(", ")}` : "지켜볼 branch 없음"}`;
   return (
     <div>
-      <ListRow title={<a href={`#/projects/${enc(c.id)}`} title={`${c.name} · 저장소 ${c.repos}개 · ${c.watchBranches.join(", ")}`} className="inline-flex min-h-6 items-center hover:underline">{c.name}</a>}
-        meta={<span className="inline-flex flex-wrap items-center gap-2">{lead ? <AgentChip id={lead.id} size={20} className="min-h-6" /> : "담당 없음"}{c.currentRun ? `${runKindLabel(c.currentRun)} 도는 중${c.strikes > 0 ? ` · 연속 실패 ${c.strikes}` : ""}${cooling ? ` · ${coolText}` : ""}` : c.strikes > 0 ? `연속 실패 ${c.strikes}${cooling ? ` · ${coolText}` : ""}` : cooling ? coolText : "실행 중인 일 없음"}<span>{c.repos === 0 ? "저장소 없음 · 지켜볼 branch 없음" : `저장소 ${c.repos}개 · ${c.watchBranches.length > 0 ? `지켜보는 branch ${c.watchBranches.join(", ")}` : "지켜볼 branch 없음"}`}</span></span>}
+      <ListRow twoLine wrapTitle title={<a href={`#/projects/${enc(c.id)}`} className="inline-flex min-h-6 items-center hover:underline">{c.name}</a>}
+        meta={<span title={`${lead?.name ?? "담당 없음"} · ${runText} · ${repoText}`}>
+          <span className="flex min-w-0 flex-wrap items-center gap-2 [overflow-wrap:anywhere]">
+            {lead ? <AgentChip id={lead.id} size={20} className="min-h-6" wrapName /> : "담당 없음"}
+            <span>{runText}</span><span className="min-w-0">{repoText}</span>
+          </span>
+        </span>}
         badges={<Tone tone={u.tone}><span aria-hidden="true">{u.sym}</span>{u.text}</Tone>}
         time={<When iso={c.lastWakeAt} />} action={<>
       {lead && c.repos > 0 ? (
@@ -247,7 +256,8 @@ function WakeRow({ w }: { w: Wake }) {
   const line = wakeLine(w);
   const who = wakeWho(w);
   const reason = hideCodes(w.reason);
-  const title = reason.startsWith(`${who.work}:`) || reason === who.work ? reason : `${who.work} · ${reason}`;
+  const title = reason === "diagnosed" || reason === "PASS" ? who.work
+    : reason.startsWith(`${who.work}:`) || reason === who.work ? reason : `${who.work} · ${reason}`;
   const code = line.reasonCode ?? line.code ?? w.skipReason;
   return (
     <div>
@@ -291,10 +301,11 @@ function RoutineRow({ r, onChanged }: { r: Routine; onChanged: () => void }) {
   // 정기 점검 켜기·끄기는 그 프로젝트 관리(서버 mustManage, ORB-299)
   const routineWhy = usePermit().why("manage", r.projectId);
   const res = r.lastResult;
+  const resultCode = res?.summary === "PASS" || res?.summary === "diagnosed" ? res.summary : null;
   return (
     <div>
-      <ListRow wrapTitle title={KIND[r.kind] ?? "정기 점검"} meta={<span className="inline-flex flex-wrap items-center gap-2">{dir.projectOf(r.projectId)?.name ?? "프로젝트 확인 못 함"} · {scheduleText(r.schedule)}{res && <span className={res.problems.length > 0 ? "text-warn" : undefined}>{hideCodes(res.summary)}</span>}<CodeHint code={r.schedule} title="정기 점검 일정(UTC)" /></span>}
-        badges={<StateBadge k={r.enabled ? "active" : "paused"} text={r.enabled ? "켜짐" : "꺼짐"} />}
+      <ListRow wrapTitle title={KIND[r.kind] ?? "정기 점검"} meta={<span className="inline-flex flex-wrap items-center gap-2">{dir.projectOf(r.projectId)?.name ?? "프로젝트 확인 못 함"} · {scheduleText(r.schedule)}{res && <span className={res.problems.length > 0 ? "text-warn" : undefined}>{resultCode === null ? hideCodes(res.summary) : outcomeLabel(resultCode)}</span>}<CodeHint code={r.schedule} title="정기 점검 일정(UTC)" /></span>}
+        badges={<><StateBadge k={enabledStatus(r.enabled)} table={SHARED_STATUS} /><CodeHint code={resultCode} title="점검 결과 코드" /></>}
         time={<When iso={r.nextAt} prefix="다음 " />} action={<>
         <PowerActionButton enabled={r.enabled}
           disabled={routineWhy !== null}
@@ -425,9 +436,6 @@ export function HeartbeatPage() {
           <FormActions>
 
             <Button
-              size="sm"
-              variant="outline"
-              className="rounded-md"
               disabled={addRoutineWhy !== null}
               aria-describedby={addRoutineWhy ? "routine-why-head" : undefined}
               onClick={() => {
@@ -444,21 +452,22 @@ export function HeartbeatPage() {
       {q.error && <StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>지금 하트비트 상태를 읽지 못했어요. 마지막으로 읽은 내용을 보여요.</StatusStrip>}
       {delegations > 0 && <a href="#/" className="block text-sm text-primary hover:underline">지금 · 방금 끝난 일 → 홈 (실행 중 {delegations}건)</a>}
       {/* 모두 멈춤 중에도 「지금 한 번 살피기」는 남는다 - 틱은 돌되 자동 깨우기는 건너뛰고 사람이 직접 깨운 것만 처리한다(서버 reconcile 의 claimDue) */}
-      <StatusStrip tone={o.estop.on ? "bad" : o.tick.running ? "info" : "muted"} label={o.estop.on ? "모두 멈춤" : o.tick.running ? "돌고 있음" : "쉬는 중"}
+      <StatusStrip state={o.estop.on ? "stopped" : o.tick.running ? "running" : "idle"} table={TICK_STATE}
         code={o.estop.on ? "ESTOP" : null}
         action={<>{o.estop.on && session?.person.role === "owner" && (        <ActionButton
           onAct={(f: { at: string | null; broken: boolean; brokenId?: string | null }) => post("/api/heartbeat/estop", { on: false, seenAt: f.at, ...(f.broken ? { seenBroken: true, seenBrokenId: f.brokenId } : {}) })}
           freeze={() => ({ at: o.estop.at, broken: o.estop.broken, brokenId: o.estop.brokenId })}
           changed={(f) => f.at !== o.estop.at || f.broken !== o.estop.broken || f.brokenId !== o.estop.brokenId}
           confirmTitle="다시 돌릴까요?"
-          confirm={o.estop.broken ? "읽지 못한 모두 멈춤 표시를 지우면 다음 확인부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임 착수가 다시 시작되고 배포도 다시 돼요. 표시 안의 내용은 읽지 못한 상태예요." : "다시 돌리면 다음 확인부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임 착수가 다시 시작되고 배포도 다시 돼요."}
+          confirm={o.estop.broken ? "읽지 못한 모두 멈춤 표시를 지우면 다음 확인부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임을 다시 시작하고 배포도 다시 돼요. 표시 안의 내용은 읽지 못한 상태예요." : "다시 돌리면 다음 확인부터 자동 실행(검사·위임·정기 점검)과 기다리던 위임을 다시 시작하고 배포도 다시 돼요."}
           confirmLabel="다시 돌리기"
           ok="다시 돌기 시작했어요"
           after={refresh}
+          variant="outline"
           className="rounded-md"
         >
           <Play /> 다시 돌리기
-        </ActionButton>)}<ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 번 살폈어요" after={refresh} size="sm" variant={o.estop.on ? "outline" : "default"} className="rounded-md" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined} disabledReason={viewer ? VIEW_ONLY_REASON : "지금 도는 중이에요 - 끝나면 다시 돌릴 수 있어요"}>
+        </ActionButton>)}<ActionButton onAct={() => post("/api/heartbeat/tick", {})} ok="한 번 살폈어요" after={refresh} size="sm" variant="outline" className="rounded-md" disabled={o.tick.running || viewer} title={viewer ? VIEW_ONLY_REASON : undefined} disabledReason={viewer ? VIEW_ONLY_REASON : "지금 도는 중이에요 - 끝나면 다시 돌릴 수 있어요"}>
               <RefreshCw /> 지금 한 번 살피기
             </ActionButton></>}>
         {last?.at ? <When iso={last.at} prefix="마지막 확인 " /> : "아직 확인한 적 없어요"} · {o.estop.on ? "다음 확인: 멈춤 중(새 자동 실행 없음)" : o.tick.nextAt ? <When iso={o.tick.nextAt} prefix="다음 확인 " /> : "자동 확인을 돌리지 않아요"}{o.tick.intervalSec !== null && ` · 간격 ${span(o.tick.intervalSec * 1000)}`}

@@ -1219,7 +1219,8 @@ function orgOf() {
     "@/lib/brains": brains,
     "@/hooks/use-directory": { useDir: () => ({ moodOf: () => "idle", projectOf: () => null }), MOOD_TEXT: { idle: "대기" } },
     "@/components/mascot": { Mascot: "Mascot", paletteOf: () => ({}) },
-    "@/lib/labels": { roleName: labels.roleName },
+    // ORB-510 R10: org.tsx 가 모듈 첫 줄에서 공용 상태 표(SHARED_STATUS)를 펼친다
+    "@/lib/labels": { roleName: labels.roleName, SHARED_STATUS: labels.SHARED_STATUS },
     "@/lib/api": { enc: encodeURIComponent },
     "@/lib/store": {},
     "@/hooks/use-api": {},

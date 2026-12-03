@@ -1,13 +1,18 @@
 // 일감 목록 줄의 제목 보이기(ORB-295 S18) - React 없는 순수 함수(시험이 직접 import).
 
+/** 모니터링 이슈의 연속 지문 자리표만 접어요. 저장 제목과 다른 이슈 제목은 그대로예요. */
+export function collapseWorkTitle(title: string): string {
+  return /^(?:관측|모니터링): /.test(title) ? title.replace(/…(?:[ \t]+…)+/g, "…") : title;
+}
+
 /**
  * 관측 일감 제목은 '관측: ERROR request failed method=GET path=/api/…' 처럼 앞부분이 같아, 좁은 화면에서 두 줄로 잘리면 서로 구별되지 않는다.
- * 경로(path=·url=·첫 /경로)가 있으면 그것을 맨 앞으로 뺀다. 원문 제목은 바꾸지 않는다(툴팁·상세는 그대로).
+ * 경로(path=·url=·첫 /경로)가 있으면 목록의 맨 앞으로 뺀다. 저장 제목은 그대로 둔다.
  */
 export function workTitleView(title: string): string {
   const head = /^(?:관측|모니터링): /.exec(title)?.[0];
   if (head === undefined) return title;
-  const body = title.slice(head.length).replace(/(^|\s)([\w.-]+)=…(?=$|[\s,;)])/g, "$1$2: …");
+  const body = collapseWorkTitle(title).slice(head.length).replace(/(^|\s)([\w.-]+)=…(?=$|[\s,;)])/g, "$1$2: …");
   const m = /\b(?:path|url|uri|route|endpoint)=["']?([^\s"',]+)/i.exec(body) ?? /(?:^|\s)(\/[^\s"',]+)/.exec(body);
   return m ? `모니터링 ${m[1]} · ${body}` : head + body;
 }

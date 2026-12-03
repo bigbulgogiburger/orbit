@@ -23,6 +23,7 @@ export type OneActChoice = {
   busyLabel?: string;
   disabledReason?: string | null;
   done?: ResultCopy;
+  disconnectedOnReceipt?: () => boolean;
   executeOnly?: { label: string; confirm: ConfirmText };
 };
 type ResultStatus = Exclude<OneActState["status"], "ready" | "confirming" | "sending">;
@@ -47,6 +48,7 @@ type OneActProps = {
   canReleaseStop?: boolean;
   onStateChange?: (state: OneActState) => void;
   disabledReason?: string | null;
+  disabledReasonId?: string;
   recommendation?: { label: string; reason: string };
   resultCopy?: Partial<Record<ResultStatus, ResultCopy>>;
   resultDetails?: ReactNode;
@@ -64,6 +66,7 @@ const RESULT_COPY: Record<ResultStatus, ResultCopy> = {
   failed: { title: "선택한 일을 마치지 못했어요.", detail: "다시 읽어 지금 할 수 있는지 확인해 주세요." },
 };
 const NOT_RECORDED_COPY: ResultCopy = { title: "기록되지 않았어요. 카드를 확인하고 다시 눌러 주세요." };
+const NOT_RECORDED_NETWORK_COPY: ResultCopy = { title: "연결이 끊겨 기록되지 않았어요. 다시 연결되면 한 번 더 눌러 주세요." };
 const CAN_EXECUTE_COPY = { title: "답을 적용했어요.", detail: "실행 전이에요. 확인한 뒤 실행할 수 있어요." };
 const APPLIED_PARTIAL_COPY = { title: "답을 적용했어요.", detail: "그다음 일의 결과는 아직 확인하지 못했어요." };
 const APPLIED_CHANGED_COPY = { title: "답을 적용했어요.", detail: "카드가 바뀌었어요. 바뀐 내용을 확인해 주세요." };
@@ -116,7 +119,7 @@ function PlanList({ plan, state }: { plan: readonly PlanLine[]; state?: OneActSt
 
 /** 같은 카드의 내용을 다시 읽는 동안 이 부품을 유지한다. 새 카드에는 새 부품을 쓴다. */
 export function OneAct({
-  viewHash, primary, defer, reject, applyOnly, disabledReason, recommendation, resultCopy, resultDetails, resultActions,
+  viewHash, primary, defer, reject, applyOnly, disabledReason, disabledReasonId, recommendation, resultCopy, resultDetails, resultActions,
   onResultShown, hideReady, confirmationId, confirmationGateHash, confirmationEvidence, confirmationPending = false, checkConfirmation, onReviewChange,
   canReleaseStop, onStateChange,
 }: OneActProps) {
@@ -127,7 +130,7 @@ export function OneAct({
   const [readingStale, setReadingStale] = useState(false);
   const [elapsed, setElapsed] = useState(0);
   const [humanReview, setHumanReview] = useState(EMPTY_REVIEW);
-  const reasonId = useId();
+  const localReasonId = useId();
   const reviewId = useId();
   const opener = useRef<HTMLButtonElement>(null);
   const resumeButton = useRef<HTMLButtonElement>(null);
@@ -136,6 +139,8 @@ export function OneAct({
   const checkLatest = useRef(checkConfirmation);
   checkLatest.current = checkConfirmation;
   const sessionChanged = useStore(sessionChangeStore) !== null;
+  const sharedReasonId = !sessionChanged && disabledReason ? disabledReasonId : undefined;
+  const reasonId = sharedReasonId ?? localReasonId;
   const reason = sessionChanged ? SESSION_CHANGED_REASON : disabledReason ?? (!viewHash ? "카드를 다시 읽어 주세요." : null);
   const ready = state.status === "ready";
   const asking = state.status === "confirming";
@@ -171,7 +176,8 @@ export function OneAct({
     else if (resumeChanged) partialCopy = CHANGED_PARTIAL_COPY;
     else if (!state.canResume) partialCopy = UNCERTAIN_PARTIAL_COPY;
   }
-  const copy: ResultCopy | undefined = status === "ready" ? state.notice === "not-recorded" ? NOT_RECORDED_COPY : undefined
+  const notRecorded = selection?.choice.disconnectedOnReceipt?.() ? NOT_RECORDED_NETWORK_COPY : NOT_RECORDED_COPY;
+  const copy: ResultCopy | undefined = status === "ready" ? state.notice === "not-recorded" ? notRecorded : undefined
     : status === "confirming" || status === "sending" ? undefined
       : status === "unreadable" && state.feedback ? { title: state.feedback.text } :
         (status === "done" ? choice.done : undefined) ?? resultCopy?.[status] ?? partialCopy ?? RESULT_COPY[status];
@@ -236,7 +242,7 @@ export function OneAct({
           {sending && elapsed >= 2 && <span aria-hidden="true" className="tnum inline-block w-[5ch] shrink-0 text-right">{elapsed}초</span>}
         </Button>
       )}
-      <Why id={reasonId} why={activeReason} className="text-sm text-foreground" />
+      {!sharedReasonId && <Why id={reasonId} why={activeReason} className="text-sm text-foreground" />}
       {activeReason && canReleaseStop && <a href="#/heartbeat" className="text-sm font-medium text-primary underline">하트비트에서 풀기</a>}
       {sending && <p role="status" className="text-xs text-muted-foreground">보냈어요. 이제는 멈출 수 없어서 결과를 기다려요.</p>}
       {ready && (defer || reject) && (

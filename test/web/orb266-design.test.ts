@@ -52,9 +52,10 @@ test("ORB-266 만들기 주 버튼은 머리 오른쪽(채운 알약) - 양식�
     const src = ui(page);
     const head = headerOf(src);
     if (page === "pages/trackers.tsx") {
-      assert.match(head, /actions=[\s\S]*<Button[\s\S]*setAdding\(true\)/);
-      assert.match(head, new RegExp(`jumpToForm\\("${id}"\\)`));
-      assert.match(src, /adding && <Section variant="boxed"/);
+      // ORB-510 R14: 머리 버튼은 목록이 있을 때만(빈 목록이면 빈 상태 안에 같은 열기) - 열기(openAdd)가 양식 칸으로 초점을 옮긴다
+      assert.match(head, /actions=\{canAdd && ts\.length > 0 && \(\s*<Button[^>]*onClick=\{openAdd\}/);
+      assert.match(src, new RegExp(`const openAdd = \\(\\) => \\{ setAdding\\(true\\); requestAnimationFrame\\(\\(\\) => jumpToForm\\("${id}"\\)\\); \\};`));
+      assert.match(src, /showAdd && <Section variant="boxed"/);
     } else if (["pages/budget.tsx", "pages/skills.tsx", "pages/memory.tsx"].includes(page)) {
       assert.match(head, /actions=[\s\S]*<Button[\s\S]*set(?:Creating|NoteOpen)\(\(v\) => !v\)/, `${page}: 머리 버튼이 만들기를 열지 않는다`);
       assert.match(head, new RegExp(`jumpToForm\\("${id}"\\)`), `${page}: 열 때 양식 칸으로 초점을 옮기지 않는다`);
@@ -83,7 +84,11 @@ test("ORB-266 양식 모양: 배포·모니터링·하트비트의 칸 이름 13
   const d = ui("components/deploy.tsx");
   assert.equal((d.match(/<form (?:ref=\{formRef\} )?className=\{DEPLOY_FORM\}/g) ?? []).length, 2, "배포 양식 둘이 공통 템플릿을 쓰지 않는다");
   const form = /const DEPLOY_FORM =\s*"([^"]+)"/.exec(d)?.[1] ?? "";
-  assert.match(d, /<Field label="대상 이름"/); for (const cls of ["[&_select]:h-8", "[&_select]:rounded-md", "[&_select]:bg-card", "[&_button[type=submit]]:justify-self-end"]) assert.ok(form.split(" ").includes(cls), `배포 양식에 ${cls} 없음`); assert.doesNotMatch(form, /rounded-4xl|rounded-full/);
+  // ORB-510 R13: 배포 칸 고르기는 공용 NativeSelect - 상자 모양(h-8 · rounded-md · bg-card)은 양식이 아니라 그 부품이 가진다
+  assert.match(d, /<Field label="대상 이름"/); assert.ok(form.split(" ").includes("[&_button[type=submit]]:justify-self-end"), "배포 양식에 [&_button[type=submit]]:justify-self-end 없음"); assert.doesNotMatch(form, /rounded-4xl|rounded-full/);
+  const nativeSelect = /<select\s+data-slot="native-select"[\s\S]*?className="([^"]+)"/.exec(ui("components/ui/native-select.tsx"))?.[1] ?? "";
+  for (const cls of ["h-8", "rounded-md", "bg-card"]) assert.ok(nativeSelect.split(" ").includes(cls), `공용 고르기 상자에 ${cls} 없음`);
+  assert.doesNotMatch(d, /<select\b/, "배포 양식에 맨 select 가 남았다");
   const o = ui("pages/observe.tsx");
   // 2026-11 디자인 기준(ORB-367): 모니터링 양식은 공용 Field(칸 이름 13px/500 은 Field 가 그린다)와 공용 NativeSelect(모양은 레인 F) -
   // 화면이 따로 지은 알약 고르기 상자·지역 칸 이름은 남지 않는다.

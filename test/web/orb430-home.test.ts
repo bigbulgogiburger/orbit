@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { ActivityRun } from "../../ui/src/lib/activity.ts";
 import { isEffective } from "../../ui/src/lib/decision.ts";
+import { SHARED_STATUS } from "../../ui/src/lib/labels.ts";
 import { att, chips, decisionLinks, decisionRows, headline, home, liveHtml, src, subtitle, textOf } from "./home-render.ts";
 
 const now = Date.now();
@@ -88,7 +89,8 @@ test("S8 compact activity keeps the filename, project chip and disconnected labe
 });
 
 test("S8 organization labels enabled agents and heartbeat links to active delegations", () => {
-  assert.match(src("pages/org.tsx"), /active:\s*\{\s*sym:\s*"◇",\s*text:\s*"켜짐",\s*tone:\s*"muted"/);
+  assert.match(src("pages/org.tsx"), /active:\s*SHARED_STATUS\.enabled/);
+  assert.deepEqual(SHARED_STATUS.enabled, { sym: "●", text: "켜짐", tone: "ok" });
   assert.match(src("pages/heartbeat.tsx"), /status === "running" && run.kind === "delegate"/);
   assert.match(src("pages/heartbeat.tsx"), /href="#\/"[^>]*>지금 · 방금 끝난 일/);
   assert.match(src("pages/org.tsx"), /if \(\(!q.data \|\| unavailable\) && q.error\)/);
@@ -106,7 +108,7 @@ test("S6 header, three chip counts, and feed links use the displayed queue and t
   assert.equal(headline(render([])), "지금 정할 일이 없어요");
   assert.equal(subtitle(render([], [running("one")])), "에이전트 1명이 일하는 중이에요.");
   assert.deepEqual(chips(n).map(c => [c.props.href, c.props["aria-pressed"], textOf(c)]), [
-    ["#/?feed=decide", false, "◆ 결정 1"], ["#/?feed=alert", false, "◇ 막힘·확인 1"], ["#/?feed=run", false, "● 일하는 중 1"],
+    ["#/?feed=decide", false, "◆ 결정 1"], ["#/?feed=alert", false, "■ 막힘·확인 1"], ["#/?feed=run", false, "▶ 일하는 중 1"],
   ]);
   let filter = "run";
   const selected = chips(home({ feed: filter, setFeed: f => { filter = f; } })).find(c => c.props["aria-pressed"]);
@@ -122,7 +124,7 @@ test("S6 moves all six counts to chips, queue headers, and the activity band", (
     ...Array.from({ length: 5 }, () => att("alert", "#/runs", "실행 경고"))];
   const runs = Array.from({ length: 6 }, (_, i) => running(`${i}`, { agent: { id: "agent", name: "backend-dev", look: null, role: null } }));
   const nodes = home({ dir: { attention: attention(items) }, activity: { runs, connected: true } });
-  assert.deepEqual(chips(nodes).map(textOf), ["◆ 결정 3", "◇ 막힘·확인 12", "● 일하는 중 1"]);
+  assert.deepEqual(chips(nodes).map(textOf), ["◆ 결정 3", "■ 막힘·확인 12", "▶ 일하는 중 1"]);
   assert.equal(nodes.some(n => n.type === "StateBadge" && n.props.text === "결정 대기 1"), true);
   assert.equal(nodes.some(n => n.type === "StateBadge" && n.props.text === "적용 대기 2"), true);
   assert.match(textOf(nodes.find(n => n.type === "ListGroup" && n.props.title === "막힘·확인 필요")?.props.action), /막힘 3 · 미확인 4 · 경고 5/);
@@ -213,7 +215,7 @@ function assertReceivedBadge(nodes: ReturnType<typeof home>) {
 test("S6 weakened copies fail when a disconnect permits motion or an unapplied answer looks successful", () => {
   const source = src("pages/home.tsx");
   const motion = source.replace("connected={activity.connected}", "connected={true}");
-  const receipt = source.replace('answered: { ...STATE.answered!, tone: "warn" }', 'answered: { ...STATE.answered!, tone: "ok", sym: "✓" }');
+  const receipt = source.replace('answered: SHARED_STATUS.answered', 'answered: { ...SHARED_STATUS.answered, tone: "ok", sym: "✓" }');
   assert.notEqual(motion, source);
   assert.notEqual(receipt, source);
   const off = { runs: [running("one")], connected: false, disconnected: true };

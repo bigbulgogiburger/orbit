@@ -139,7 +139,7 @@ test("ORB-294 S29·S42·S43 오브 꾸미기 - 은퇴는 은퇴라고, 거절은
   assert.match(org, /\{!live && mood !== "retired" && <span className="font-medium text-foreground">\{MOOD_TEXT\[mood\]\}<\/span>\}/, "머리에 '은퇴'가 두 번");
   const editor = org.slice(org.indexOf("function OrbLookEditor"));
   assert.match(editor, /setFailed\(true\); setMessage\(/);
-  assert.match(editor, /failed && message\s*\? <p role="alert" className="break-words text-sm text-destructive"><span aria-hidden="true">✕<\/span> \{message\}<\/p>/);
+  assert.match(editor, /failed && message\s*\? <p role="alert" className="break-words text-sm text-destructive"><StatusIcon status="failed" \/> \{message\}<\/p>/);
   assert.match(editor, /<Why id="orb-why" why=\{idleWhy\} \/>/);
   assert.equal((editor.match(/aria-describedby=\{idleWhy \? "orb-why" : undefined\}/g) ?? []).length, 2, "「모델에게 위임」·「적용」");
   assert.match(editor, /"어떻게 꾸밀지 적으면 모델에게 위임할 수 있어요"/);

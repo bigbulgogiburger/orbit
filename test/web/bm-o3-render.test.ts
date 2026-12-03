@@ -18,6 +18,10 @@ const noop = () => {};
 const tone = ({ tone, children }: any) => h("span", { "data-tone": tone }, children);
 const hint = ({ code }: any) => code ? h("code", { "data-code": true }, code) : null;
 const frame = ui("components/common.tsx");
+function stateBadge({ k, text, table }: any) {
+  const state = table?.[k];
+  return h("span", { "data-state": k, "data-tone": state?.tone }, text ?? state?.text ?? k);
+}
 const commonModule = { exports: {} as Record<string, any> };
 runInNewContext(transformSync(`
 import { Children, isValidElement } from 'react';
@@ -33,6 +37,8 @@ ${frame.slice(frame.indexOf("export function EmptyState("), frame.indexOf("/** �
 ${frame.slice(frame.indexOf("// ── 목록 줄·지금 상태 줄·칸·숫자 (ORB-362)"))}
 `, { loader: "tsx", jsx: "automatic", format: "cjs" }).code, {
   module: commonModule, exports: commonModule.exports, require: req, tone, hint, STATE, TONE_SYMBOL,
+  // ORB-510 R10: 상태 띠(StatusStrip state=…)는 공용 표지 StateBadge 로 그린다 - 잘라 온 틀에는 그 부품이 없어 페이지와 같은 대역을 준다.
+  StateBadge: (props: any) => stateBadge(props),
 });
 
 /** 실제 페이지 + 실제 ListGroup/ListRow를 서버 렌더한다. 네트워크와 화면 밖 부품만 대역이다. */
@@ -47,10 +53,7 @@ function page(name: string, extras = "", data: Record<string, unknown> = {}, rol
   commonModule.exports.setEmptyAction((props: any) => { emptyActions.push({ props }); return primitive(props); });
   const common = {
     ...commonModule.exports, Tone: tone, CodeHint: hint,
-    StateBadge: ({ k, text, table }: any) => {
-      const state = table?.[k];
-      return h("span", { "data-state": k, "data-tone": state?.tone }, text ?? state?.text ?? k);
-    },
+    StateBadge: stateBadge,
     When: ({ iso, prefix }: any) => iso ? h("time", { dateTime: iso }, prefix, "오늘 12:00") : null,
     IdChip: ({ id }: any) => h("code", { "data-id": true }, id),
     Actor: ({ actor }: any) => h("span", null, actor),
@@ -81,7 +84,7 @@ function page(name: string, extras = "", data: Record<string, unknown> = {}, rol
       if (id === "@/components/common") return common;
       if (id === "@/hooks/use-api") return { useApi: (path: string) => ({ data: data[path], error: null, loading: false, reload: noop }) };
       if (id === "@/hooks/use-activity") return { useActivity: () => ({ runs: [], connected: false }) };
-      if (id === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [], agents: [], work: [], agentOf: noop, projectOf: noop }) };
+      if (id === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [], agents: [], work: [], agentOf: noop, projectOf: noop, actor: (raw: string | null | undefined) => ({ name: raw ?? "", kind: "other" }) }) };
       if (id === "@/hooks/use-permit") return { usePermit: () => ({ why: () => role === "viewer" ? "보기만 할 수 있어요" : null, projectsFor: () => [], estop: { now: false, canLift: role === "owner" } }) };
       if (id === "@/hooks/use-route") return { go: noop, useQueryState: (_: string, initial: string) => React.useState(initial) };
       if (id === "@/lib/store") return { sessionStore, chatReturnStore: {}, useStore: (store: unknown) => store === sessionStore ? { person: { id: "person-me", role } } : null, bumpChange: noop };

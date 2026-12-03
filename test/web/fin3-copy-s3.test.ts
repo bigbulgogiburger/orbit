@@ -117,10 +117,10 @@ test("승인 카드와 배포 설정에서 기한·번호·실행·대상 정보
   assert.match(approvals, /a\.appliedAt \? <When iso=\{a\.appliedAt\} prefix="적용 "/);
   assert.match(approvals, /문의할 때 쓰는 번호/);
   assert.match(approvals, /근거가 된 실행 \{ids.length\}개/);
-  assert.deepEqual(cardBadge({ status: "applied", answer: "reject" }), { sym: "✕", text: "거절했어요", tone: "warn" });
+  assert.deepEqual(cardBadge({ status: "applied", answer: "reject" }), { sym: "⊖", text: "거절했어요", tone: "warn" });
   const deploy = ui("components/deploy.tsx");
   assert.match(deploy, /보낼 매개변수 규칙\(JSON\)/);
-  assert.match(deploy, /<option value="ssh-tunnel">\{SSH_TUNNEL_LABEL\}<\/option>/);
+  assert.match(deploy, /<NativeSelectOption value="ssh-tunnel">\{SSH_TUNNEL_LABEL\}<\/NativeSelectOption>/); // ORB-510 R13: 공용 NativeSelect
   assert.equal(transportText({ kind: "ssh-tunnel" }, new Map()), "붙인 서버를 거쳐서 (SSH 터널)");
   assert.match(deployErrorText("FIXED_PARAMETER_CHANGED"), /고정한 매개변수/);
   assert.match(deployErrorText("SECRET_IN_CARD: 허용 파라미터 규칙에 토큰이 들어 있어요 - 규칙에서 빼 주세요"), /매개변수 규칙에 토큰이 들어 있어요/);

@@ -44,6 +44,17 @@ export type MergedRecord = { targetRef: string; newOid: string; at: string };
 
 export type MergeResult = { targetRef: string; oldOid: string; newOid: string; mergedTree: string; head: string; base: string; syncedWorktree: string | null; gateHash: string };
 
+export function resolvableHold(gate: MergeGate | undefined, { refusal, staleResolvable, requiresHumanReview }: {
+  refusal?: GateRefusal | null; staleResolvable?: boolean; requiresHumanReview?: boolean;
+}): boolean {
+  return gate?.verdict === "HOLD" && !refusal && !!gate.evidence
+    && gate.reasons.every(r => r === "NO_APPROVAL" || r === "AI_NOT_APPROVAL"
+      || r === "STALE" && staleResolvable
+      || (r === "NO_REVIEW" || r === "AI_REVIEW_FAILED") && requiresHumanReview)
+    && gate.blockers.every((b) => b.code === "NO_APPLIED_APPROVAL") // GUARD:orb508-hold
+    && gate.reasons.length + gate.blockers.length > 0;
+}
+
 /** 확인창을 여는 순간 본 판정. 범위(head·base)를 모르면 null - 보낼 것이 없다. */
 export type SeenGate = { gateHash: string; head: string; base: string; target: string };
 export const MERGE_IN_PROGRESS_TEXT = "이 저장소에서 merge가 이미 진행 중이에요. 끝난 뒤 다시 눌러 주세요.";
@@ -192,7 +203,7 @@ export function pushBody(p: PushPreview | null | undefined): { viewHash: string 
 
 /** 서버 결과 → 보일 글. */
 export function pushResultText(r: PushResult): string {
-  return r.state === "pushed" ? `push 했어요 - ${r.remote} ${branchName(r.branch)} ← ${r.sha.slice(0, 7)}` : `이미 올라가 있어요 - ${r.remote} ${branchName(r.branch)} = ${r.sha.slice(0, 7)}`;
+  return r.state === "pushed" ? `올렸어요 · 원격 ${branchName(r.branch)} = ${r.sha.slice(0, 7)}` : `이미 올라가 있어요 - ${r.remote} ${branchName(r.branch)} = ${r.sha.slice(0, 7)}`;
 }
 
 // ── 거절 뒤 다시 읽기(ORB-252) ──

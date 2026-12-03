@@ -169,6 +169,9 @@ function spans(src: string, names: readonly string[]): [number, number][] {
 }
 
 const OLD = /두뇌|일감|관측|창구|금고|원천|실행 장소|검진|입장 검사|빈틈|영수증|맡기기|맡겨요|맡길|행동 틀|경보|곁가지|(?:지켜볼|대상|감시|기본|후보|원격) 가지|>\s*가지\s*<|끝난 것도|열린 것만|잇기|병합|기억|인계 문서|끝 파일|이을 |새 대화에서 이어 주세요|—/;
+// 화면에 표시하는 Git 용어만 확인해요. 서버의 필드, 카드 원문을 읽는 키, worktree-failed 같은 코드는 기존 이름을 써요.
+const BARE_GIT_TERM = /(?<!작업 폴더\()(?<![\w-])worktree(?![\w-])|(?<!변경 내용\()(?<![\w-])tree(?![\w-])/;
+const GIT_COPY_FILES = new Set(["ui/src/pages/work.tsx", "ui/src/lib/card-text.ts", "ui/src/lib/decision.ts"]);
 
 /** 서버에서 범위 밖인 것과 이유. 파일 통째 또는 함수·상수 이름. */
 const SERVER_SKIP_FILES: Readonly<Record<string, string>> = {
@@ -204,9 +207,13 @@ const UI_SKIP_FNS: Readonly<Record<string, readonly string[]>> = {
   // 저장된 실행 요약에서 고지만 걷어 내는 대조 문장과 구분자 배열.
   "ui/src/lib/run-text.ts": ["RUN_SANDBOX_NOTES", "sep"],
 };
+const GIT_SOURCE_KEYS: Readonly<Record<string, readonly string[]>> = {
+  "ui/src/lib/card-text.ts": ["DEPLOY_RECORDS_HEADER"],
+};
 
 export function oldTermHits(file: string, src: string, skip: [number, number][] = []): { hits: string[]; seen: number } {
   const hits: string[] = [];
+  const gitKeys = scopeSpans(src, GIT_SOURCE_KEYS[file] ?? []);
   let seen = 0;
   for (const g of segments(src)) {
     // 카드 화면 원문은 해시 때문에 보존하지만 준비 실패 message 는 API 오류로 그대로 보인다.
@@ -216,7 +223,11 @@ export function oldTermHits(file: string, src: string, skip: [number, number][] 
     if (!/[가-힣]/.test(t) && !t.includes("—")) continue;
     if (functional(src, g)) continue;
     seen++;
-    const m = OLD.exec(t);
+    let m = OLD.exec(t);
+    if (!m && GIT_COPY_FILES.has(file) && !gitKeys.some(([a, b]) => g.a < b && g.b > a)) {
+      const copy = g.kind === "code" ? [...t.matchAll(/>([^<>{]*[가-힣][^<>{]*)/g)].map(part => part[1]).join(" ") : t;
+      m = BARE_GIT_TERM.exec(copy);
+    }
     if (m) hits.push(`${file}:${src.slice(0, g.a).split("\n").length}: '${m[0]}' - ${t.trim().slice(0, 60)}`);
   }
   return { hits, seen };
@@ -270,6 +281,20 @@ test("reject: 검사기가 옛 용어·긴 줄표를 실제로 잡는다 - 주�
   const src = `const SYSTEM = ["너는 두뇌다"];\nfunction promptFor(a: string): string {\n  return "일감을 처리한다 — " + a;\n}\nconst shown = "모델";`;
   assert.deepEqual(oldTermHits("x.ts", src, spans(src, ["SYSTEM", "promptFor"])).hits, [], "함수 본문까지 빼야 한다(매개변수 괄호만 빼면 안 된다)");
   assert.equal(oldTermHits("x.ts", src).hits.length, 2, "범위를 빼지 않으면 지시문도 잡는다");
+});
+
+test("ORB-510 화면에 보이는 worktree·tree는 풀어 쓰고 표의 원문 키와 실행 코드는 유지해요", () => {
+  const file = "ui/src/pages/work.tsx";
+  for (const source of ['const label = "worktree 에서 고쳐요";', 'const label = <span>tree를 확인해요</span>;']) {
+    assert.equal(oldTermHits(file, source).hits.length, 1, source);
+  }
+  for (const source of [
+    'const label = "작업 폴더(worktree)에서 고쳐요";',
+    'const label = <span>변경 내용(tree)을 확인해요</span>;',
+    'const outcomes = { "worktree-failed": "작업 폴더 없음" };',
+    'const copy = { "고정 tree": "고정한 변경 내용" };',
+    'const tree = r.refs.tree; const label = <span>변경 내용 {tree}</span>;',
+  ]) assert.deepEqual(oldTermHits(file, source).hits, [], source);
 });
 
 test("reject: 메모리·branch·연결·로그 파일의 남은 옛 표현도 잡고 자연스러운 가지·과거 시제는 유지한다", () => {

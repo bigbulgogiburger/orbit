@@ -47,7 +47,10 @@ test("ORB-355 비밀 저장·다시 읽기는 대상 확인과 배포 카드 받
 
 test("ORB-355 merge 직후 push 자리와 미리 읽기·실행에 대기 상태가 있다", () => {
   const source = read("components/merge-gate.tsx");
-  assert.match(source, /loading &&/); assert.match(source, /push 미리 보기를 읽는 중/);
+  // ORB-513 R27: 미리 보기를 읽는 동안 무엇을 기다리는지(원격 · branch)를 push 버튼이 꺼진 이유 한 줄로
+  assert.match(source, /loading &&/); assert.match(source, /: loading \? previewWait :/);
+  // 다시 읽는 동안 지난 응답의 원격을 지금 대상처럼 보이지 않게, 읽는 동안은 늘 같은 안내(ORB-513 리뷰)
+  assert.match(source, /const previewWait = "push할 원격과 branch를 확인하고 있어요\.";/);
   assert.match(source, /busyLabel="merge 중…"/); assert.match(source, /busyLabel="push 중…"/);
   assert.match(source, /disabled=\{loading \|\| pushing/);
   assert.match(source, /return get<PushPreview>/);

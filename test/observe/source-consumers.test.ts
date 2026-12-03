@@ -22,6 +22,9 @@ const part = ({ children, title, description }: Record<string, unknown>) => Reac
 const parts = new Proxy({
   fieldAria,
   SELECT_CLASS: "fixture-select",
+  // ORB-510 R13: 배포 칸 고르기는 공용 NativeSelect - 안쪽은 그대로 select · option 이다.
+  NativeSelect: ({ className: _className, ...props }: Record<string, unknown>) => React.createElement("select", props),
+  NativeSelectOption: (props: Record<string, unknown>) => React.createElement("option", props),
   StateBadge: ({ k, table }: { k: string; table: Record<string, { text: string }> }) => React.createElement("span", {}, table[k]?.text),
   Why: () => null,
 } as Record<string, unknown>, { get: (o, key: string) => o[key] ?? part });

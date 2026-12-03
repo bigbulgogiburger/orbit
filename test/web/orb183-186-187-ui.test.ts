@@ -416,7 +416,8 @@ test("ORB-187-role: 저장소 답·적용·카드 받기는 viewer 에게 비활
   const s = ui("pages/repo.tsx");
   assert.match(s, /const viewer = session\?\.person\.role === "viewer";/);
   assert.match(s, /const why = viewer \? WHY_VIEWER_ACTION : decideWhy\(session\?\.person \?\? null, proj\.data\?\.members\);/);
-  assert.match(s, /meta=\{viewer && <Why why=\{WHY_VIEWER\} \/>\}/);
+  // ORB-514 R33: viewer 의 권한 안내는 머리에 한 번(id) - 꺼진 버튼들은 곁에 이유를 다시 쓰지 않고 이 줄을 가리킨다
+  assert.match(s, /meta=\{viewer && <Why why=\{WHY_VIEWER\} id=\{viewerReasonId\} \/>\}/);
   assert.equal(permissions.WHY_VIEWER_ACTION, "보기만 할 수 있어요.");
   const panel = ui("components/one-act.tsx");
   assert.match(s, /<DecidePanel[^]*?disabledReason=\{blocked\}/);
@@ -427,13 +428,13 @@ test("ORB-187-role: 저장소 답·적용·카드 받기는 viewer 에게 비활
   for (const name of ["checkButton", "reviewButton"]) {
     assert.match(element(name), /disabledReason = why\) =>/);
     assert.match(element(name), /disabled=\{disabledReason !== null\}/);
-    assert.match(element(name), /disabledReason=\{disabledReason\}/);
+    assert.match(element(name), /disabledReason=\{viewer \? null : disabledReason\}\s*aria-describedby=\{viewerReasonId\}/);
     assert.match(element(name), /disabledReason !== null \? Promise.reject/);
   }
   assert.match(s, /activateGate\("merge"\)\} disabled=\{why !== null\}/, "상태 줄 merge 도 같은 권한");
   assert.match(s, /activateGate\("push"\)\} disabled=\{why !== null\}/, "상태 줄 push 도 같은 권한");
   assert.equal(s.split("disabled={why !== null || renewing}").length - 1, 1, "카드 받기는 권한 없음·자동 발급 중 모두 차단");
-  assert.match(s, /disabled=\{why !== null \|\| renewing\} disabledReason=\{why\}/);
+  assert.match(s, /disabled=\{why !== null \|\| renewing\} disabledReason=\{viewer \? null : why\} aria-describedby=\{viewerReasonId\}/);
   assert.match(panel, /disabled=\{Boolean\(reason \?\? item\.disabledReason\)\}/);
 });
 test("ORB-187-role: 배포 읽기는 owner·구성원일 때만 부른다(403 콘솔 오류 없음)", () => {

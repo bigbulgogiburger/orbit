@@ -49,8 +49,10 @@ const run = (overrides: Partial<ActivityRun> = {}): ActivityRun => ({
 const directory = { useDir: () => ({ projects: [{ id: "project-1" }], myRoles: { "project-1": "owner" } }) };
 const sessionStore = {};
 const render = activityRender(now, {
-  components: ["activity-stream", "run-line"],
+  components: ["activity-stream", "run-line", "ui/tooltip"],
+  wrapper: "TooltipProvider",
   mocks: {
+    "@/hooks/use-api": { useNow: () => now },
     "@/hooks/use-directory": directory, "./use-directory": directory,
     "@/lib/store": { sessionStore, useStore: (store: unknown) => store === sessionStore ? { person: { id: "actor-1", role: "owner" } } : null },
   },

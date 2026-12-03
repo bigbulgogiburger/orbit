@@ -7,6 +7,7 @@ import { heldOf, listCosts } from "../../src/budget/ledger.ts";
 import { createProject } from "../../src/org/projects.ts";
 import { endRun, startRun } from "../../src/org/runs.ts";
 import { HELD_LABEL, samePolicy } from "../../ui/src/lib/budget-view.ts";
+import { SHARED_STATUS } from "../../ui/src/lib/labels.ts";
 import { cleanup, memApp } from "./helpers.ts";
 
 after(cleanup);
@@ -87,5 +88,8 @@ test("ORB-268 정책: 같은 범위·지표·창이면 만들기 전에 알리�
 
 test("ORB-268 하트비트: 모두 멈춤(ESTOP) 중이면 머리 표지가 '쉬는 중'이 아니라 '■ 모두 멈춤'", () => {
   const h = ui("pages/heartbeat.tsx");
-  assert.match(h, /<StatusStrip tone=\{o\.estop\.on \? "bad" : o\.tick\.running \? "info" : "muted"\} label=\{o\.estop\.on \? "모두 멈춤"/);
+  // ORB-510 R10: 띠는 공용 상태 표(TICK_STATE)로 - 멈춤이면 'stopped' = 막힘(■ · bad)에 글 '모두 멈춤', 쉬는 중은 따로(idle)
+  assert.match(h, /<StatusStrip state=\{o\.estop\.on \? "stopped" : o\.tick\.running \? "running" : "idle"\} table=\{TICK_STATE\}/);
+  assert.match(h, /const TICK_STATE = \{ idle: SHARED_STATUS\.idle, running: SHARED_STATUS\.running, stopped: \{ \.\.\.SHARED_STATUS\.blocked, text: "모두 멈춤" \} \};/);
+  assert.deepEqual([SHARED_STATUS.blocked.sym, SHARED_STATUS.blocked.tone, SHARED_STATUS.idle.text], ["■", "bad", "쉬는 중"]);
 });

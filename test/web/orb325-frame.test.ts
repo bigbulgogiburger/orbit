@@ -39,7 +39,7 @@ test("ORB-325 1·10 머리 바로 아래 이유 줄(p)은 버튼들 아래 오�
   const w = ui("pages/work.tsx");
   assert.match(w, /<Plus \/> 새 이슈\n\s*<\/Button>\n[^\n]*\n\s*<Why id="work-new-why" why=\{dir\.projects\.length === 0 \? WORK_NEED_PROJECT\.why : null\} \/>\n\s*<\/>/);
   // 일감 부제의 가운뎃점 덩어리는 한 줄 - 둘째 줄이 '·끝내요.'로 시작하지 않게(묶음 때 실제 1280 화면에서 확인, break-keep 은 '·' 앞 꺾기를 못 막음)
-  assert.match(ui("pages/work.tsx"), /description="이슈를 만들고, 에이전트에게 맡기고, 진행을 봐요\."/);
+  assert.match(ui("pages/work.tsx"), /description="이슈를 만들고, 에이전트에게 위임하고, 진행을 봐요\."/);
   // 하트비트: 머리 버튼과 이유는 FormActions 한 묶음(ORB-316 persons 3) - 그 묶음이 폭 상한 안에 든다
   formActionsAround(ui("pages/heartbeat.tsx"), "<CalendarClock /> 점검 추가");
 });

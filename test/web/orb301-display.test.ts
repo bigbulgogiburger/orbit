@@ -110,11 +110,12 @@ test("ORB-301 - a diagnosis a person pressed is recorded as a human wake ('사�
       assert.deepEqual(who, { source: "모니터링 이슈", work: "모니터링 진단" });
     }
   }
-  assert.deepEqual(wakeWho({ source: "tracker", work: "pickup", trigger: "auto", target: { workItemId: "w" } }), { source: "트래커", work: "이슈 집기" });
+  assert.deepEqual(wakeWho({ source: "tracker", work: "pickup", trigger: "auto", target: { workItemId: "w" } }), { source: "트래커", work: "이슈 가져오기" });
   assert.match(ui("pages/heartbeat.tsx"), /meta=\{<span[^>]*>\{who\.source\}/);
   const heartbeat = ui("pages/heartbeat.tsx");
   assert.match(heartbeat, /const reason = hideCodes\(w\.reason\);/);
-  assert.ok(heartbeat.includes('const title = reason.startsWith(`${who.work}:`) || reason === who.work ? reason : `${who.work} · ${reason}`;'));
+  // ORB-509 R6: 깨움 사유가 원문 코드(diagnosed · PASS)면 제목은 일 이름만 - 코드는 줄 글자로 내보내지 않는다
+  assert.match(heartbeat, /const title = reason === "diagnosed" \|\| reason === "PASS" \? who\.work\r?\n\s*: reason\.startsWith\(`\$\{who\.work\}:`\) \|\| reason === who\.work \? reason : `\$\{who\.work\} · \$\{reason\}`;/);
   assert.match(heartbeat, /<ListRow title=\{title\} titleText=\{title\}/);
 });
 

@@ -42,6 +42,7 @@ const KIND_TEXT: Readonly<Record<string, string>> = { task: "작업", incident: 
 /** 일감 상태의 사람 말(화면 ui/src/lib/labels.ts WORK 와 같은 말) - 이유 글에 todo·backlog 원값을 쓰지 않는다(ORB-315). */
 const STATUS_TEXT: Readonly<Record<string, string>> = { backlog: "백로그", todo: "할 일", in_progress: "진행 중", in_review: "검토 중", blocked: "막힘", done: "끝", cancelled: "취소" };
 const statusText = (status: string): string => `'${STATUS_TEXT[status] ?? "다른"}' 상태`;
+const DIAGNOSIS_EXPIRED = "진단하는 동안 이슈가 진행 중이 되어 이 카드를 닫았어요. 진단이 끝나면 다시 물어요.";
 export const ESTOP_CARD_NOTE = "모두 멈춤이 켜지면 이 위임은 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.";
 /** ESTOP 중이라 적용된 착수 줄을 집지 않고 기다릴 때 대기열 줄 result 에 남기는 고정 문구(화면이 이 값을 보고 안내를 바꾼다). */
 export const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 틱에 시작"; // DB delegate_queue.result 에 저장·비교하는 고정 표지 - 바꾸지 않는다(ORB-340)
@@ -67,6 +68,14 @@ export function snapshotFor(app: App, workItemId: string, agentId?: string | nul
 const isSnap = (p: Record<string, unknown>): boolean =>
   typeof p.agentId === "string" && typeof p.workItemId === "string" && typeof p.workVersion === "number" && typeof p.baseCommit === "string" && typeof p.brain === "string" && typeof p.brainFingerprint === "string" && typeof p.repoRoot === "string";
 
+export function diagnosisCheckoutId(app: App, work: WorkItem): string | null {
+  const id = work.checkoutRunId;
+  if (work.status !== "in_progress" || id === null) return null;
+  const row = one(app.db, `SELECT 1 FROM runs WHERE id = ? AND work_item_id = ? AND kind = 'manual' AND status = 'running'
+    AND json_extract(refs, '$.observe') = 1 AND json_extract(refs, '$.operation') = 'diagnosis'`, id, work.id);
+  return row ? id : null;
+}
+
 /**
  * 카드 스냅샷이 지금과 같은가. 다르면 이유(낡음). checkBase 면 기본 브랜치 커밋도 본다(적용 직전).
  * 틱에서 시작할 때는 base 를 보지 않는다 - 스냅샷의 baseCommit 그대로 시작한다.
@@ -80,7 +89,10 @@ export function startStaleReason(app: App, payload: Record<string, unknown>, o: 
   } catch {
     return "이슈가 없어요";
   }
-  if (work.status !== "todo" || work.checkoutRunId !== null) return work.status === "todo" ? "이슈가 이미 위임돼 더는 할 일이 아니에요" : `이슈가 ${statusText(work.status)}로 바뀌어 더는 할 일이 아니에요`; // GUARD:orb315-status-word
+  if (work.status !== "todo" || work.checkoutRunId !== null) {
+    if (diagnosisCheckoutId(app, work) !== null) return DIAGNOSIS_EXPIRED;
+    return work.status === "todo" ? "이슈가 이미 위임돼 더는 할 일이 아니에요" : `이슈가 ${statusText(work.status)}로 바뀌어 더는 할 일이 아니에요`; // GUARD:orb315-status-word
+  }
   if (work.assigneeAgentId !== null && work.assigneeAgentId !== p.agentId) return "카드를 낸 뒤 담당이 바뀌었어요";
   if (work.version !== p.workVersion) return "카드를 낸 뒤 이슈가 바뀌었어요";
   let agent: Agent;
@@ -171,9 +183,9 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
   const safeTitle = maskOrbitAuth(app, work.title);
   const workTitle = clean(safeTitle, 120);
   const title = clean(`${project.name}: '${workTitle}'${josa(workTitle, "을", "를")} ${agent.name} 에게 위임할까요?`, 200);
-  const body = [
-    // 사람 말로(ORB-291 S74) - 영어 종류·'v1' 대신 우선순위·종류·몇 번째 판
-    `이슈: ${clean(safeTitle, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${work.version}번째 판)`,
+  // 사람 말로(ORB-291 S74) - 영어 종류·'v1' 대신 우선순위·종류·몇 번째 판
+  const issueLine = `이슈: ${clean(safeTitle, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${work.version}번째 판)`;
+  const bodyLines = [
     `담당 에이전트: ${agent.name} · 모델: ${snap.brain}`,
     `저장소: ${repo.name} · 기본 브랜치 ${repo.branch} 의 커밋 ${snap.baseCommit.slice(0, 12)} 에서 시작`,
     `출처: ${clean(originText(work), 120)} · 만든 이: ${clean(creatorName(app, work.createdBy), 80)}`,
@@ -184,15 +196,28 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
     `후보 검사: ${CHECK_CONDITION_NOTE}`,
     ESTOP_CARD_NOTE,
     "카드를 낸 뒤 이슈·담당·모델 프로필·기본 브랜치가 바뀌면 이 카드는 낡아 적용되지 않아요.",
-  ].join("\n");
+  ];
+  const body = [issueLine, ...bodyLines].join("\n");
   const payload = { ...snap } as Record<string, unknown>;
   const recommend = "approve";
   const subjectKey = work.id;
-  const hash = approvalViewHash({ kind: DELEGATE_START, subjectKey, projectId: work.projectId, title, body, options: [...START_OPTIONS], recommend, payload });
-  const last = one<{ status: string; answer: string | null; view_hash: string }>(app.db, "SELECT status, answer, view_hash FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 1", cardIdFor(DELEGATE_START, subjectKey));
-  if (last !== undefined && last.status === "applied" && last.answer !== "approve" && last.view_hash === hash) return { outcome: "declined", approval: null };
-  const a = issueApproval(app, { kind: DELEGATE_START, subjectKey, projectId: work.projectId, title, body, options: START_OPTIONS, recommend, payload, createdBy: o.actor });
-  return { outcome: "proposed", approval: a };
+  const input = { kind: DELEGATE_START, subjectKey, projectId: work.projectId, title, body, options: [...START_OPTIONS], recommend, payload, createdBy: o.actor };
+  return tx(app.db, () => {
+    const last = one<{ id: string; status: string; answer: string | null; view_hash: string; expired_reason: string | null }>(app.db,
+      "SELECT id, status, answer, view_hash, expired_reason FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 1", cardIdFor(DELEGATE_START, subjectKey));
+    if (last?.status === "applied" && last.answer !== "approve" && last.view_hash === approvalViewHash(input)) return { outcome: "declined", approval: null };
+    const afterDiagnosis = last?.status === "expired" && last.expired_reason === DIAGNOSIS_EXPIRED;
+    const a = issueApproval(app, { ...input, quiet: afterDiagnosis });
+    if (afterDiagnosis && a.id !== last.id && a.status === "open") {
+      // 알림 중복은 이슈 버전 대신 모델이 읽는 제목·본문까지 포함한 내용으로 확인해요.
+      const stableBody = [issueLine.replace(/ · \d+번째 판\)$/, ")"), ...bodyLines].join("\n");
+      const { workVersion: _workVersion, ...stableSnapshot } = snap;
+      const content = approvalViewHash({ ...input, body: stableBody, payload: { ...stableSnapshot, title: work.title, body: work.body } });
+      notify(app, { projectId: a.projectId, kind: "approval.new", severity: "warn", title: `승인 카드: ${a.title}`.slice(0, 200),
+        body: "승인 카드에서 내용을 보고 정해 주세요.", ref: `#/approvals/${a.id}`, dedupeKey: `delegate-after-diagnosis:${content}` });
+    }
+    return { outcome: "proposed", approval: a };
+  });
 }
 
 /** autoStart 로 카드 없이 착수해도 되는 일감인가 - Orbit 안에서 approver·owner 역할의 사람이 만든 local 일감만(D-007). */

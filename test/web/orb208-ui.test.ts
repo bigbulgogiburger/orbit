@@ -38,10 +38,11 @@ test("ORB-208-role canDecideProject - 전체 owner·프로젝트 owner·구성�
 test("ORB-208-role PushBox - 결정 권한이 없거나 모르면 '원격으로 push'를 끄고 이유를 보인다(서버 검사는 그대로)", () => {
   const s = ui("components/merge-gate.tsx");
   const box = s.slice(s.indexOf("function PushBox"));
-  assert.match(box, /const decide = canDecideProject\(session\?\.person \?\? null, members\.data\?\.members\);/);
+  // ORB-514 R33: viewer 는 결정 권한이 없다고 바로 정하고, 이유는 화면 머리의 역할 안내 한 줄(aria-describedby)로 - 그 밖의 권한 없음·모름은 버튼 이유(NO_DECIDE_PUSH)
+  assert.match(box, /const decide = viewer \? false : canDecideProject\(session\?\.person \?\? null, members\.data\?\.members\);/);
   assert.match(box, /disabled=\{loading \|\| pushing \|\| decide !== true\}/);
   assert.match(box, /disabled=\{loading \|\| pushing \|\| !canPush\(p\) \|\| decide !== true\}/);
-  assert.match(box, /\{NO_DECIDE_PUSH\}/);
+  assert.match(box, /: !viewer && decide !== true \? NO_DECIDE_PUSH : null\} aria-describedby=\{viewerReasonId\}/);
   assert.equal(decision.NO_DECIDE_PUSH, "결정 권한이 있는 사람만 올릴 수 있어요");
 });
 

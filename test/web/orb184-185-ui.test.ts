@@ -14,7 +14,7 @@ import * as runText from "../../ui/src/lib/run-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import * as budgetView from "../../ui/src/lib/budget-view.ts";
 import { permissions, permitMock } from "../helpers/permit-mock.ts";
-import { otherActorName, roleName, WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
+import { enabledStatus, otherActorName, roleName, SHARED_STATUS, WORK_NEXT, workNextOf } from "../../ui/src/lib/labels.ts";
 import * as setupLib from "../../ui/src/lib/setup.ts";
 import * as clarifyLib from "../../ui/src/lib/clarify.ts";
 import * as plainLib from "../../ui/src/lib/plain.ts";
@@ -53,6 +53,11 @@ function load(file: string, extra: string, mocks: Mocks = {}, states: unknown[] 
       if (name === "@/components/common" && !(name in mocks)) return new Proxy(settingsFrame, { get: (target, key) => target[String(key)] ?? String(key) });
       if (name === "@/hooks/use-directory" && !(name in mocks)) return { useDir: () => ({ agentOf: () => undefined }) };
       if (name === "@/lib/plain") return plainLib; // 순수 함수라 진짜를 쓴다(ORB-260)
+      // ORB-510 R10: 화면이 모듈 첫 줄에서 공용 상태 표를 펼친다(AGENT_STATE · unattendedTone) - labels 대역에도 진짜 표를 덧댄다
+      if (name === "@/lib/labels") {
+        const base = (name in mocks ? mocks[name] : loose(name)) as Record<string, unknown>;
+        return new Proxy(base, { get: (target, key) => key === "SHARED_STATUS" ? SHARED_STATUS : key === "enabledStatus" ? enabledStatus : target[String(key)] });
+      }
       if (name in mocks) return mocks[name];
       if (name === "@/lib/deploy-guide") return deployGuide;
       if (name === "@/lib/permissions") return permissions;

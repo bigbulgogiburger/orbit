@@ -6,7 +6,7 @@ import test from "node:test";
 import { transformSync } from "esbuild";
 import { settingsFrame } from "../helpers/settings-frame.ts";
 import { deploymentView } from "../../ui/src/lib/deploy-text.ts";
-import { ACTION_RUN, OTHER_ACTOR, otherActorName, STATE, TARGET_STATE, WORK } from "../../ui/src/lib/labels.ts";
+import { ACTION_RUN, OTHER_ACTOR, otherActorName, SHARED_STATUS, STATE, TARGET_STATE, WORK } from "../../ui/src/lib/labels.ts";
 import { type MergeGate, MERGED_NOW_MS, keepMergedNow } from "../../ui/src/lib/merge-gate.ts";
 import { waitsOn, wakeLine, wakeWho } from "../../ui/src/lib/pickup.ts";
 import { hideCodes } from "../../ui/src/lib/run-text.ts";
@@ -193,7 +193,9 @@ test("조용한 상태 표지의 기호: 꺼짐·은퇴·아직 안 함·확인 
   // 비어 있음 = ○ - 문장처럼 긴 표지에 '-' 를 쓰면 빠진 글자나 목록 점처럼 보인다
   for (const [name, s] of [["미실행", STATE.NOT_RUN], ["은퇴", STATE.retired], ["실행 안 함", ACTION_RUN["not-run"]], ["꺼짐", TARGET_STATE.archived]] as const) assert.equal(s!.sym, "○", name);
   assert.match(ui("lib/skills.ts"), /retired: \{ label: "꺼짐", sym: "○", tone: "muted" \}/);
-  assert.match(ui("pages/heartbeat.tsx"), /return \{ tone: "muted", sym: "○", text: "무인 실행 꺼짐 · 변경은 알림만" \};/);
+  // ORB-510 R10: 하트비트의 '무인 실행 꺼짐'은 공용 표의 꺼짐(○ · muted)을 그대로 쓴다
+  assert.match(ui("pages/heartbeat.tsx"), /return \{ \.\.\.SHARED_STATUS\.disabled, text: "무인 실행 꺼짐 · 변경은 알림만" \};/);
+  assert.deepEqual([SHARED_STATUS.disabled.sym, SHARED_STATUS.disabled.tone], ["○", "muted"]);
   assert.match(ui("pages/exec.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 확인 전<\/Tone>/);
   assert.match(ui("pages/exec.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 아직 연결 확인 전<\/Tone>/);
   assert.match(ui("pages/trackers.tsx"), /<Tone tone="muted"><span aria-hidden="true">○<\/span> 확인 전<\/Tone>/);
@@ -286,7 +288,7 @@ test("하트비트 최근 깨움 줄: 덧붙임이 좁은 칸에 눌리지 않�
   assert.match(String(rowText.props.className), /\bsm:flex-wrap\b/);
   const [title, meta] = nodes(rowText.children).filter(n => n.type === "span");
   assert.ok(title && meta);
-  assert.equal(title.children[0], "이슈 집기 · 오래 기다린 이슈를 진행해요");
+  assert.equal(title.children[0], "이슈 가져오기 · 오래 기다린 이슈를 진행해요"); // ORB-510 R11: 집기 → 가져오기
   assert.match(String(title.props.className), /\[overflow-wrap:anywhere\]/);
   assert.doesNotMatch(String(title.props.className), /\btruncate\b/);
   // 640px 이상에서도 덧붙임에 14rem을 먼저 배정해서 자리가 모자라면 다음 줄로 보낸다.

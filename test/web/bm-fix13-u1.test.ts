@@ -16,6 +16,8 @@ import * as labels from "../../ui/src/lib/labels.ts";
 import * as merge from "../../ui/src/lib/merge-gate.ts";
 import * as notePage from "../../ui/src/lib/note-page.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
+import * as cardText from "../../ui/src/lib/card-text.ts";
+import * as workTitle from "../../ui/src/lib/work-title.ts";
 import * as route from "../../ui/src/lib/route.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as setup from "../../ui/src/lib/setup.ts";
@@ -80,7 +82,7 @@ function screen(file: string, component: string, mocks: Record<string, unknown>)
   };
   const modules: Record<string, unknown> = {
     react, "@/lib/api": { enc: encodeURIComponent }, "@/lib/labels": labels, "@/lib/empty": empty,
-    "@/lib/plain": plain, "@/lib/format": format, "@/lib/merge-gate": merge, "@/lib/check-help": checkHelp,
+    "@/lib/plain": plain, "@/lib/card-text": cardText, "@/lib/work-title": workTitle, "@/lib/format": format, "@/lib/merge-gate": merge, "@/lib/check-help": checkHelp,
     "@/lib/decision": decision, "@/lib/one-act-card": act, "@/lib/form-why": formWhy, "@/lib/note-page": notePage,
     "@/lib/route": route, "@/lib/setup": setup, "@/lib/feed-motion": feedMotion, "@/lib/run-text": runText,
     cn: { cn: (...values: unknown[]) => values.filter(Boolean).join(" ") },

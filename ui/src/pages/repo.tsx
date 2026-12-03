@@ -20,7 +20,7 @@ import { useDir } from "@/hooks/use-directory";
 import { enc, get, post } from "@/lib/api";
 import { FIX_LABEL, checkFailText, gapText, gapView, headerPrimary, isNoPolicy } from "@/lib/check-help";
 import { ANSWERED_ELSEWHERE, type AnswerMark, type RepoRange, aiReviewTitle, answeredElsewhere, decideWhy, noDecisionOf, priorAnswerNote, cardStatusOf, cardStatusText, gitApplyTargetOf, gitApplyText, needIssue, openCardLead, recommendVisible, otherBadgeKey, rangeUrl, repoRangeOf, staleText, versionBadgeKey, versionLine, waitingCards } from "@/lib/decision";
-import { type GateRefusal, type MergeGate, type MergeResult, MERGED_NOW_MS, branchName, gateForCard, keepMergedNow, mergedCardState, gateReasonText, canSubmitMerge, nothingToMerge, shownGate, keepRefusal, refusalFor, type GateRefusals } from "@/lib/merge-gate";
+import { type GateRefusal, type MergeGate, type MergeResult, MERGED_NOW_MS, branchName, gateForCard, keepMergedNow, mergedCardState, gateReasonText, canSubmitMerge, nothingToMerge, shownGate, keepRefusal, refusalFor, resolvableHold, type GateRefusals } from "@/lib/merge-gate";
 import { focusSection } from "@/lib/focus-section";
 import { WHY_VIEWER, WHY_VIEWER_ACTION } from "@/lib/permissions";
 import { ANSWER, recommendLine, STATE } from "@/lib/labels";
@@ -102,6 +102,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const sessionChanged = useStore(sessionChangeStore) !== null;
   // 검사·AI 리뷰·카드 받기·답·적용은 이 프로젝트의 결정 권한(서버 asApprover)이 있는 사람만 - 꺼짐 + 이유 한 줄(ORB-244).
   const viewer = session?.person.role === "viewer";
+  const viewerReasonId = viewer ? "repo-viewer-why" : undefined;
   const why = viewer ? WHY_VIEWER_ACTION : decideWhy(session?.person ?? null, proj.data?.members);
   // 다른 곳(다른 탭·터미널)에서 먼저 답하면 열려 있던 답·확인창이 말없이 사라진다 - 알림 한 줄(ORB-252 E-10). 내가 보낸 답은 알리지 않는다.
   const sentByMe = useRef(false);
@@ -226,7 +227,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
         refresh();
       }}
       disabled={disabledReason !== null}
-      disabledReason={disabledReason}
+      disabledReason={viewer ? null : disabledReason}
+      aria-describedby={viewerReasonId}
       confirmTitle={external === null ? "검사를 실행할까요?" : "바깥 변경 코드를 이 PC 에서 돌릴까요?"}
       confirm={external === null ? "이 변경을 임시 작업 폴더에 꺼내요. 저장소의 검사 명령을 내 PC 권한으로 실행해요." : externalConfirmText(external, prov.data?.head)}
       confirmLabel={external === null ? "검사 실행" : "믿고 검사 실행"}
@@ -251,7 +253,8 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
         refresh();
       }}
       disabled={disabledReason !== null}
-      disabledReason={disabledReason}
+      disabledReason={viewer ? null : disabledReason}
+      aria-describedby={viewerReasonId}
       title={aiReviewTitle(c.view?.ai.state)}
     >
       <Sparkles /> {FIX_LABEL.review}
@@ -304,7 +307,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const title = settling ? "merge 했어요" : !c.available || !v ? "변경을 읽지 못했어요" : merged ? "merge 했어요" : noDecision === "empty" ? "바뀐 것이 없어요" : latest === undefined && !serverApproved ? "아직 결정 카드를 받지 않았어요" : "이 변경을 merge 해도 될까요?";
   const header = (showCheck = true) => <PageHeader crumbs={[{ label: "프로젝트", href: "#/projects" }, { label: project.name, href: `#/projects/${enc(project.id)}` }, { label: repo?.name ?? "저장소" }]}
     title={title} description={v ? <>{asked && <><a href={`#/work/${enc(asked.id)}`} className="font-medium text-foreground underline underline-offset-2">{asked.title}</a> · </>}{changeTotals === "failed" ? "파일 확인 못 함" : changeTotals ? `파일 ${changeTotals.files}개` : "파일 확인 중"}</> : "변경을 읽고 결정 카드를 받아요."}
-    meta={viewer && <Why why={WHY_VIEWER} />}
+    meta={viewer && <Why why={WHY_VIEWER} id={viewerReasonId} />}
     actions={<>{showCheck && !nothingHere && checkButton()}{!nothingHere && reviewButton()}</>} />;
   const deployPanel = <DeployPanel projectId={id} root={root} actionVariant="outline" />;
   if (!c.available || !v) return <div className="space-y-7">{header()}
@@ -320,7 +323,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const aiMeta = ["FINDINGS", "NO_FINDINGS"].includes(v.ai.state) ?`지적 ${v.ai.total}개 · 필수 ${v.ai.requiredOpen}개 열림`
     : v.ai.reason ? gapText(v.ai.reason) : aiStale ? staleText(aiStale) : "지적 수를 확인하지 못했어요";
   const main = headerPrimary(v.checks.state, v.ai.state);
-  const issueButton = <ActionButton variant="outline" disabled={why !== null || renewing} disabledReason={why}
+  const issueButton = <ActionButton variant="outline" disabled={why !== null || renewing} disabledReason={viewer ? null : why} aria-describedby={viewerReasonId}
     onAct={() => post<{ kind: string; version: number }>(`${base}/card/issue`, { renew: latest !== undefined, ...range })}
     ok={(r) => `카드 v${r.version} ${r.kind === "same" ? "(같은 근거 - 그대로)" : "발급"}`} after={refresh}>
     {latest === undefined ? "결정 카드 받기" : "새 카드 받기"}
@@ -360,12 +363,9 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       refresh: () => { refresh(); gateRead.reload(); },
     });
     // 승인 적용과 사람 검토는 이 확인 창에서 이어서 할 수 있다.
-    const resolvesHold = executableGate?.verdict === "HOLD" && !refusal && !!executableGate.evidence
-      && executableGate.reasons.length > 0
-      && executableGate.reasons.every(r => r === "NO_APPROVAL" || r === "AI_NOT_APPROVAL"
-        || r === "STALE" && resolvesApprovalStale
-        || (r === "NO_REVIEW" || r === "AI_REVIEW_FAILED") && action.requiresHumanReview)
-      && executableGate.blockers.every(b => b.code === "NO_APPLIED_APPROVAL");
+    const resolvesHold = resolvableHold(executableGate, {
+      refusal, staleResolvable: resolvesApprovalStale, requiresHumanReview: action.requiresHumanReview,
+    });
     const holdReason = executableGate?.explain[0];
     const mergeBlock = !executableGate ? gate.error ? "merge 판정을 읽지 못했어요. 다시 읽어 주세요." : "merge 판정을 확인하고 있어요."
       : executableGate.verdict === "HOLD" && !resolvesHold ? holdReason ? gateReasonText(holdReason) : "merge 게이트에서 보류 이유를 확인해 주세요." : null;
@@ -402,7 +402,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   const gatePending = gate.refreshing && holdReasons.length === 0 && noDecision !== "empty";
   const statusAction = moving ? <Button disabled>{merging ? "merge 중…" : "push 중…"}</Button> : settling ? null
     : mergeReady && !ownsDecision ? <Button onClick={() => activateGate("merge")} disabled={why !== null}>merge 하기</Button>
-    : (merged && pushReady && !gate.refreshing ? <Button onClick={() => activateGate("push")} disabled={why !== null}>push 하기</Button>
+    : (!viewer && merged && pushReady && !gate.refreshing ? <Button onClick={() => activateGate("push")} disabled={why !== null}>push 하기</Button>
     : gate.error ? <Button onClick={gate.reload}>다시 읽기</Button>
     : (approved || serverApproved) && !merged ? <Button variant="outline" onClick={() => focusSection("merge-gate")}>merge 게이트 보기</Button>
     : gateRead.data && !matchedGate ? <Button onClick={gate.reload}>다시 읽기</Button>
@@ -437,7 +437,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
       confirmationGateHash={matchedGate?.gateHash} confirmationEvidence={confirmationEvidenceOf(v)}
       confirmationPending={card.refreshing || gate.refreshing} checkConfirmation={checkConfirmation}
       onReviewChange={() => { refresh(); gateRead.reload(); requestAnimationFrame(() => focusSection("decision-card")); }}
-      disabledReason={blocked}
+      disabledReason={blocked} disabledReasonId={viewerReasonId}
       canReleaseStop={session?.person.role === "owner" && blocked === ESTOP_DECISION_REASON}
       path={[
         { label: "결정", state: approved ? "done" : "now" },
@@ -496,7 +496,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
         <RepoChanges base={base} head={v.head} from={v.base} onSummary={setChangeTotals} />
       </div>
       <div className="order-3 min-w-0 space-y-7 min-[960px]:col-start-1 min-[960px]:row-start-2">
-        <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} decisionHere={ownsDecision || (latest !== undefined && !hideReady && !serverApproved)} confirmedMerge={combined} openCardReady={openCardReady} fixes={gateFixes} onPushReady={setPushReady} onMerged={rememberMerge} settling={settling} mergeInProgress={mergeRequest !== undefined} merging={merging} onPushed={setPushedNow} onRefusal={takeRefusal} refusal={refusal} onPushBusy={setPushing} targets={targets} />
+        <MergeGatePanel base={base} gate={gate} setTarget={setTarget} why={why} viewerReasonId={viewerReasonId} decisionHere={ownsDecision || (latest !== undefined && !hideReady && !serverApproved)} confirmedMerge={combined} openCardReady={openCardReady} fixes={gateFixes} onPushReady={setPushReady} onMerged={rememberMerge} settling={settling} mergeInProgress={mergeRequest !== undefined} merging={merging} onPushed={setPushedNow} onRefusal={takeRefusal} refusal={refusal} onPushBusy={setPushing} targets={targets} />
         {merged && deployPanel}
         <ProvenancePanel p={prov.data} />
         <Section title="카드 버전"><ListGroup empty={<EmptyState compact title={noDecision !== null ? "결정 카드가 없어요" : "이 변경의 결정 카드를 아직 받지 않았어요"} hint={noDecision !== null ? "결정할 것이 없는 변경이라 카드를 받지 않아요." : "답하기에서 결정 카드를 받아 주세요."}

@@ -1,26 +1,28 @@
 // 목표 - 목표 → 일감으로 이어진다. 진척은 아래 일감에서 센다(하위 목표 포함).
 // 펼친 칸의 「이슈 목록 보기」·「막힌 이슈 n건 보기」가 이슈 목록(목표·상태로 거른 주소)으로 가는 링크, 펼치면 이어진 일감이 막힘부터 보인다(ORB-257).
 import { useState } from "react";
-import { Check, ChevronDown, Plus, Target } from "lucide-react";
+import { ChevronDown, Plus, Target } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { ActionButton, EmptyState, ErrorState, Notice, ListGroup, ListRow, PageHeader, PageSkeleton, StateBadge } from "@/components/common";
 import { WorkIcon } from "@/components/status-icon";
 import { useDir } from "@/hooks/use-directory";
 import { useApi } from "@/hooks/use-api";
+import { usePermit } from "@/hooks/use-permit";
 import { enc, post } from "@/lib/api";
+import { GOALS_EMPTY } from "@/lib/empty";
 import { bumpChange, openCreate } from "@/lib/store";
 import { GOAL_WORK_ORDER, goalWork, workApiPath, workListCapped, workListHref } from "@/lib/goal-work";
-import { WORK } from "@/lib/labels";
+import { SHARED_STATUS, WORK, type StateMeta } from "@/lib/labels";
 import type { Goal, WorkItem } from "@/lib/types";
 
 /** 펼친 목록에 바로 보일 일감 수 - 넘으면 「모두 보기」로 일감 목록에. */
 const SHOW = 8;
 
-const GOAL_STATE: Record<string, { key: string; text: string }> = {
-  active: { key: "active", text: "진행" },
-  done: { key: "succeeded", text: "완료" },
-  dropped: { key: "cancelled", text: "버림" },
+const GOAL_STATE: Record<string, StateMeta> = {
+  active: { sym: "◉", text: "진행", tone: "info" },
+  done: SHARED_STATUS.done,
+  dropped: { sym: "-", text: "버림", tone: "muted" },
 };
 
 /** 목표에 이어진 일감(하위 목표 포함) - 펼칠 때 그 목표만 서버에 묻는다(취소 빼고). 상태 표지·이름·링크, 막힘이 위로. */
@@ -60,15 +62,14 @@ function GoalWork({ g }: { g: Goal }) {
 
 function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: () => void }) {
   const pct = g.total === 0 ? 0 : Math.round((g.done / g.total) * 100);
-  const st = GOAL_STATE[g.status]!;
   // 막힌 일감이 있으면 처음부터 펼쳐 둔다 - 목표에서 막힌 일감까지 한 번에(ORB-257)
   const [open, setOpen] = useState(g.blocked > 0);
   const detailId = `goal-${g.id}-detail`;
   // 줄은 누르지 않는 줄, '아래에 목표 추가'와 펼치기 버튼은 줄 밖 형제(summary 안에 버튼을 겹쳐 넣지 않는다). 펼친 안은 펼쳤을 때만 그려 서버에 묻는다.
   return (
     <div className={cn(depth > 0 && "border-l border-border pl-3")}>
-      <ListRow twoLine title={g.title} icon={g.status === "done" ? <Check className="size-4" /> : <Target className="size-4" />}
-        badges={<StateBadge k={st.key} text={st.text} />} meta={<span className="tnum inline-flex flex-wrap items-center gap-2"><progress value={pct} max={100} aria-label={`진척 ${pct}%`} className="h-1 w-20 accent-primary" />이슈 {g.done}/{g.total} · 막힘 {g.blocked} · {pct}%</span>}
+      <ListRow twoLine title={g.title} icon={<Target className="size-4" />}
+        badges={<StateBadge k={g.status} table={GOAL_STATE} />} meta={<span className="tnum inline-flex flex-wrap items-center gap-2"><progress value={pct} max={100} aria-label={`진척 ${pct}%`} className="h-1 w-20 accent-primary" />이슈 {g.done}/{g.total} · 막힘 {g.blocked} · {pct}%</span>}
         action={
           <span className="flex items-center gap-1">
             <Button variant="ghost" size="icon-sm" aria-label={`${g.title} 아래에 목표 추가`} onClick={() => openCreate("goal", { parentId: g.id })}><Plus /></Button>
@@ -110,6 +111,7 @@ function GoalNode({ g, depth, onChange }: { g: Goal; depth: number; onChange: ()
 
 export function GoalsPage() {
   const dir = useDir();
+  const canCreate = usePermit().whyCreate("goal") === null;
   const q = useApi<{ roots: Goal[] }>("/api/goals");
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
@@ -123,20 +125,19 @@ export function GoalsPage() {
       <PageHeader
         title="목표"
         description="큰 목표를 정하고 이슈를 이어 진척을 봐요."
-        actions={
+        actions={canCreate && roots.length > 0 && (
           <Button className="rounded-md" onClick={() => openCreate("goal")}>
             <Plus /> 목표 만들기
           </Button>
-        }
+        )}
       />
       {dir.attention?.summary.estop === true && <Notice tone="bad" action={<Button size="sm" variant="outline" asChild><a href="#/heartbeat">상태 보기</a></Button>}>모두 멈춤 중이에요. 새 자동 실행과 배포를 시작하지 않아요.</Notice>}
       {roots.length === 0 ? (
-        <div className="surface">
-          <EmptyState
-            title="목표가 없어요"
-            hint="큰 목표를 하나 정하고 이슈를 거기에 이어 보세요."
-          />
-        </div>
+        <EmptyState
+          title={GOALS_EMPTY.title}
+          hint={canCreate ? GOALS_EMPTY.hint : undefined}
+          action={canCreate && <Button size="sm" variant="outline" onClick={() => openCreate("goal")}><Plus /> 목표 만들기</Button>}
+        />
       ) : (
         <ListGroup aria-label="목표">
           {roots.map((g) => (

@@ -5,6 +5,7 @@ import { deployErrorText, SSH_TUNNEL_LABEL } from "./deploy-text.ts";
 import { deployFormHref } from "./deploy-guide.ts";
 import { SANDBOX_TEXT, hideCodes, isCode } from "./run-text.ts";
 import { cardTitleText } from "./labels.ts";
+import { collapseWorkTitle } from "./work-title.ts";
 
 /** 저장된 본문과 지문은 그대로 두고, 긴 해시가 차지할 표시 자리만 나눈다. */
 export function bodyHashParts(text: string): SubjectPart[] {
@@ -95,7 +96,7 @@ type ApprovalBodyView = ReturnType<typeof cardBodyView> & { files?: string[][] }
 const START_BODY_LINES: Record<string, string> = {
   "worktree 는 보안 샌드박스가 아니에요 - 모델은 내 OS 계정 권한으로 돌아요.": SANDBOX_TEXT,
   "시작하면 모델이 worktree에서 파일을 고치고, Orbit 이 후보를 커밋해 검사·리뷰·결정 카드를 만들어요. 머지는 하지 않아요.":
-    "모델이 worktree에서 파일을 고쳐요. Orbit이 변경을 커밋하고 검사·리뷰를 거쳐 결정 카드를 만들어요. merge는 하지 않아요.",
+    "모델이 작업 폴더(worktree)에서 파일을 고쳐요. Orbit이 변경을 커밋하고 검사·리뷰를 거쳐 결정 카드를 만들어요. merge는 하지 않아요.",
   "후보 검사: 격리 실행 환경이 있으면 그 안에서, 적용된 무인 로컬 실행 허용 카드가 있으면 이 PC 에서 검사해요. 둘 다 없으면 후보를 검사하지 않고 보류한 뒤 알려요.":
     "docker 실행 환경이 있으면 그 안에서 검사해요. 이 PC 무인 실행을 허용했으면 이 PC에서 검사해요. 둘 다 없으면 검사하지 않고 보류한 뒤 알려요.",
   "모두 멈춤이 켜지면 이 위임은 시작하지 않고, 이미 돌고 있으면 후보 검사 전에 멈춰요.":
@@ -255,7 +256,8 @@ export function approvalBodyView(kind: string, body: string, payload?: Record<st
     const index = matches[0]!;
     const raw = header[index]!.slice(prefix.length);
     const value = kind === "delegate-start" && key === "저장소"
-      ? raw.replace(/^(.+ · )기본 브랜치 (\S+) 의 커밋 ([a-f0-9]{12}) 에서 시작$/, "$1기본 branch $2의 커밋 $3에서 시작") : raw; // ORB-436: 아래 줄('기본 branch가')과 같은 띄어쓰기
+      ? raw.replace(/^(.+ · )기본 브랜치 (\S+) 의 커밋 ([a-f0-9]{12}) 에서 시작$/, "$1기본 branch $2의 커밋 $3에서 시작") // ORB-436: 아래 줄('기본 branch가')과 같은 띄어쓰기
+      : kind === "delegate-start" && key === "이슈" ? collapseWorkTitle(raw) : raw;
     if (value.trim() === "") return fallback;
     const runSummary = kind === "skill-activate" && key === "출처" ? /^run (run-[A-Za-z0-9-]{1,80}) 의 요약\(모델이 쓴 글 - 자료일 뿐\)$/.exec(value) : null;
     rows.push([key, runSummary ? `실행 ${runSummary[1]}의 요약이에요. 모델이 쓴 참고 자료예요.` : value]);
@@ -276,6 +278,9 @@ export function approvalBodyView(kind: string, body: string, payload?: Record<st
   }
   const rawRest = lines.flatMap((line, i) => {
     if (extracted.has(i)) return [];
+    if (kind === "delegate-start" && i === 4 && line.startsWith("집은 리드: ")) {
+      return [line.replace(/^집은 리드: (.+) · 일할 담당: (.+) - 담당은 바꾸지 않았어요$/, "가져온 리드: $1 · 담당: $2 - 담당은 바꾸지 않았어요")];
+    }
     if (kind === "delegate-start" && i >= fields.length + 1 && i >= lines.length - 5) return [lineCopy(START_BODY_LINES, line)];
     if (kind === "skill-activate" && i === 2 && line === "처음 만드는 스킬이에요(적용할 때 그 사이 같은 이름이 켜졌으면 만료).") {
       return ["처음 만드는 스킬이에요. 적용 전에 같은 이름의 스킬이 켜지면 이 카드는 만료돼요."];
@@ -371,7 +376,8 @@ export function subjectParts(a: SubjectCard, nameOf: (id: string) => string | nu
     case "delegate-start": {
       // 일감 목록에 없으면(닫힌 일감 등) 제목 '<프로젝트>: '<일감 제목>'을 <에이전트> 에게 맡길까요?' 에서 빌린다
       const fromTitle = /^.+?: '(.+)'[을를] .+ 에게 (?:맡길|위임할)까요\?$/.exec(title)?.[1];
-      return [nameOf(key) ? named(key) : fromTitle ? { text: fromTitle } : named(key)];
+      const name = nameOf(key) || fromTitle;
+      return [name ? { text: collapseWorkTitle(name) } : named(key)];
     }
     case "deploy":
       return [{ text: "배포" }, { text: key, id: true }];

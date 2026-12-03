@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { When } from "@/components/common";
 import { DecidePanel, type OneActChoice } from "@/components/one-act";
 import { useApi, useNow } from "@/hooks/use-api";
-import { enc, type ApiError } from "@/lib/api";
+import { enc, get, NETWORK_ERROR_TEXT, post, ApiError } from "@/lib/api";
 import { effectText, reasonText, timeConfirmText } from "@/lib/card-text";
+import { deployRequestBody } from "@/lib/deploy-text";
 import { applyRoleBlock } from "@/lib/decision";
 import { ANSWER, recommendLine } from "@/lib/labels";
 import { approvalAction, approvalDecisionWhy, ESTOP_DECISION_REASON, observeBudgetBlock, type ObserveBudgetPolicy } from "@/lib/one-act-card";
@@ -12,12 +14,11 @@ import { sessionStore, showFail, useStore } from "@/lib/store";
 import type { Approval, Deployment } from "@/lib/types";
 
 export function DecisionTimes({ received, applied, observed }: { received?: string | null; applied?: string | null; observed?: boolean }) {
-  const format = (value: string) => new Date(value).toLocaleTimeString("en-GB", { hourCycle: "h23" });
   if (!received && !applied) return null;
   return <p className="tnum flex flex-wrap gap-x-2 text-xs text-muted-foreground">
     {observed && <span>화면에서 확인한 때</span>}
-    {received && <span>접수 <time dateTime={received}>{format(received)}</time></span>}
-    {applied && <span>적용 <time dateTime={applied}>{format(applied)}</time></span>}
+    {received && <When iso={received} prefix="접수 " />}
+    {applied && <When iso={applied} prefix="적용 " />}
   </p>;
 }
 
@@ -70,7 +71,7 @@ export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, 
   const deployTitleSuffix = ": Jenkins 배포 요청";
   const target = targetName ?? (card.title?.endsWith(deployTitleSuffix) ? card.title.slice(0, -deployTitleSuffix.length) : "선택한 대상");
   const followUp = deploy ? {
-    label: "배포 요청", title: `${target}에 배포를 요청할까요?`, body: "배포 요청은 되돌릴 수 없어요.",
+    label: "배포 요청", title: `${target}에 배포를 요청할까요?`, body: deployRequestBody(card),
   } : observe ? {
     label: "한 번 실행", title: "지금 서버에서 한 번 실행할까요?", body: "서버 명령 실행은 되돌릴 수 없어요.",
   } : timeConfirm ? {
@@ -91,6 +92,7 @@ export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, 
     return reason;
   };
   const choice = (value: string, label: string, applyOnly: boolean): OneActChoice => {
+    let disconnected = false;
     const mode = applyOnly || value !== "approve" ? undefined : deploy ? "deploy" : observe ? "observe" : undefined;
     const record = { step: "receive", text: value === "approve" ? "승인을 기록해요" : "답을 기록해요" } as const;
     const selectedEffect = card.options.find(option => option.answer === value)?.effect;
@@ -105,12 +107,25 @@ export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, 
       disabledReason: !value ? "답을 읽지 못했어요." : reasonFor(card, value, applyOnly, now),
       done: value !== "approve" ? { title: value === "hold" ? "보류를 기록했어요." : "선택한 답을 기록했어요.", tone: "warn" } : undefined,
       executeOnly: mode === "observe" && followUp ? { label: execLabel, confirm: followUp } : undefined,
+      disconnectedOnReceipt: () => disconnected,
       action: approvalAction({
         card, answer: value, mode, current: () => live.current.card,
         why: a => reasonFor(a, value, applyOnly, Date.now()), onReceipt, onCard: setObserved, onDeployment, refresh,
         onDeployRefusal: (error, { feedback }) => {
           if (mounted.current) pendingRefusal.current = { error, feedback };
           else showFail(error);
+        },
+      }, {
+        get,
+        post: async <T,>(path: string, body?: unknown) => {
+          try {
+            return await post<T>(path, body);
+          } catch (error) {
+            if (path.endsWith("/answer") && error instanceof Error && !(error instanceof ApiError) && error.message === NETWORK_ERROR_TEXT) {
+              disconnected = true;
+            }
+            throw error;
+          }
         },
       }),
     };

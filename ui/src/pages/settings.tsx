@@ -113,24 +113,28 @@ export function SettingsPage() {
             <EmptyState onClearFilters={() => { setKind(""); setAuditLimit(AUDIT_PAGE); }} compact />
           ) : (
             <ListGroup aria-label="감사 기록" className="[--list-row-action-width:2.75rem]">
-              {entries.slice(0, auditLimit).map((e) => (
-                <ListRow key={e.id} title={<span className="inline-flex min-w-0 flex-wrap items-center gap-2">
-                  <Actor actor={e.actor} size={20} className="text-sm font-medium" />
-                    <span className="text-sm">{auditActionText(e.action)}</span>
-                    {name(e) && <span className="min-w-0 truncate text-sm font-medium" title={name(e)!}>{name(e)}</span>}
-                    </span>} meta={name(e) ? undefined : <IdChip id={e.subject} max="8rem" />} badges={<CodeHint code={e.action} />}
-                    time={<When iso={e.at} className="text-xs" />} action={subjectHref(e.subject) ? (
+              {entries.slice(0, auditLimit).map((e) => {
+                const subject = name(e);
+                const action = auditActionText(e.action);
+                const href = subjectHref(e.subject);
+                return <ListRow key={e.id} title={<span className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+                  <Actor actor={e.actor} size={20} className="max-w-full text-sm font-medium" />
+                  <span className="text-sm [overflow-wrap:anywhere]">{action}</span>
+                  {subject && <span className="block min-w-0 max-w-full truncate text-sm font-medium" title={subject}>{subject}</span>}
+                  </span>} titleText={[dir.actor(e.actor).name, action, subject].filter(Boolean).join(" · ")}
+                    meta={subject ? undefined : <IdChip id={e.subject} max="8rem" />} badges={<CodeHint code={e.action} />}
+                    time={<When iso={e.at} className="text-xs" />} action={href ? (
                       <a
                         onClick={() => { savedAuditView = { kind, limit: auditLimit }; rememberScroll(); }}
-                        href={subjectHref(e.subject)!}
+                        href={href}
                         className="inline-flex size-7 items-center justify-center rounded-md text-primary hover:bg-secondary"
-                        aria-label={`${name(e) ?? auditActionText(e.action)} 열기`}
+                        aria-label={`${subject ?? action} 열기`}
                         title="열기"
                       >
                         <ArrowUpRight className="size-3.5" aria-hidden="true" />
                       </a>
                     ) : undefined} />
-              ))}
+              })}
             </ListGroup>
           )}
           {entries.length > auditLimit && (

@@ -148,6 +148,8 @@ function render(file: string, exportName: string, props: Record<string, unknown>
       if (name === "react") return { useState: (v: unknown) => [typeof v === "function" ? (v as () => unknown)() : v, () => {}] };
       if (name === "@/hooks/use-api") return { useApi: (p: string | null) => ({ data: p === null ? undefined : respond(p, responses), error: null, reload() {} }) };
       if (name === "@/hooks/use-route") return { go };
+      // ORB-510 R14: 목표 만들기 버튼은 만들기 권한(whyCreate)을 읽는다 - 이 시험은 만들 수 있는 owner
+      if (name === "@/hooks/use-permit") return { usePermit: () => ({ whyCreate: () => null, why: () => null }) };
       if (name === "@/hooks/use-directory") return { useDir: () => ({ ready: true, projects: [{ id: "p1", name: "프로젝트" }], projectOf: () => ({ name: "프로젝트" }) }) };
       if (name === "@/components/common") return new Proxy({
         ListRow: (p: any) => ({ type: "a", props: { href: p.href }, children: [p.icon, p.title, p.meta, p.badges, p.time] }),

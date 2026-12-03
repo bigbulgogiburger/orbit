@@ -58,7 +58,8 @@ test("#436-12 착수 카드 제목과 Jenkins 준비 접힘은 영어 이름 뒤
 
 test("#436-2 push 가 끝났으면(PushBox 가 알린 커밋이 이 merge 커밋) push 안내를 같이 보이지 않아요", () => {
   const g = ui("components/merge-gate.tsx");
-  assert.match(g, /\{\(merged \|\| last\) && pushed !== \(merged\?\.newOid \?\? last\?\.newOid\) && <p className="text-sm">다음: push 미리 보기를 읽고/);
+  // ORB-514 R33: 결정 권한이 없는 사람(why 있음)에게는 꺼진 push 버튼을 누르라는 안내를 하지 않아요
+  assert.match(g, /\{why === null && \(merged \|\| last\) && pushed !== \(merged\?\.newOid \?\? last\?\.newOid\) && <p className="text-sm">다음: push 미리 보기를 읽고/);
 });
 
 test("#436-3 원격 이름 뒤 조사는 ro() 로 - 「git fetch origin로」가 아니라 「origin으로」", () => {

@@ -250,14 +250,17 @@ test("RF1 M3-1 keeps cached HOLD reasons and remedies while refreshing without s
   const viewerRemedies = flat(list(view(false, "viewer"))).filter(n => n.type === "ActionButton");
   assert.deepEqual(Array.from(viewerRemedies, n => textOf(n).trim()), ["검사 실행", "AI 리뷰"]);
   const render = activityRender(Date.now(), { components: ["common"], mocks: { "@/lib/store": { useStore: () => null } } });
+  // ORB-514 R33: viewer 의 권한 안내는 화면 머리에 한 번 - 꺼진 버튼은 곁에 이유를 다시 쓰지 않고 그 한 줄을 가리킨다.
+  const viewerHeader = flat(renderRepo(VIEW, { gate, io, role: "viewer" })).find(n => n.type === "PageHeader");
+  const viewerWhy = flat(viewerHeader?.props.meta).filter(n => n.type === "Why");
   for (const button of viewerRemedies) {
     const html = render("ActionButton", { ...button.props, children: textOf(button) });
     const tag = /<button\b[^>]*>/.exec(html)?.[0] ?? "";
     assert.match(tag, /\bdisabled=""/);
     const reason = /aria-describedby="([^"]+)"/.exec(tag)?.[1];
     assert.ok(reason);
-    assert.ok(html.includes(`id="${reason}"`));
-    assert.match(html, />보기만 할 수 있어요\.<\/p>/);
+    assert.deepEqual(viewerWhy.filter(n => n.props.id === reason).map(n => n.props.why), [permissions.WHY_VIEWER]);
+    assert.doesNotMatch(html, /보기만 할 수 있어요/);
     await assert.rejects(button.props.onAct(null), { message: permissions.WHY_VIEWER_ACTION });
   }
   assert.deepEqual(writes, ["check", "review"]);

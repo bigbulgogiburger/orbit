@@ -161,7 +161,7 @@ function SkillRow({ s, readOnly, onChange }: { s: Skill; readOnly: boolean; onCh
       </div>} />
       {state === "rejected" && (
         <div className="px-3 pb-2">
-          <Notice tone="warn" icon={<span aria-hidden="true">✕</span>}>{REJECTED_NOTE}</Notice>
+          <Notice tone="warn" icon={<span aria-hidden="true">{SKILL_STATE.rejected.sym}</span>}>{REJECTED_NOTE}</Notice>
         </div>
       )}
       {cardExpired && (

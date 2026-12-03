@@ -512,10 +512,11 @@ test("ORB-430 organization and agent detail use the matching mini row", () => {
 });
 
 test("RVB 열린 권한 요청은 접힘 밖에서 한 번에 열고, 닫힌 카드·과거 실행은 기록에 남긴다", () => {
+  // ORB-512 R24: 가장 늦게 끝난 위임(run-open)은 접힘 밖, 이전 위임은 「지난 위임 기록」 접힘 안
   const permissions = [
-    run({ id: "run-open", status: "held", writeDenied: true, permissionRequestId: "open-card", permissionRequest: { id: "open-card", status: "open" } }),
-    run({ id: "run-answered", status: "failed", writeDenied: true, permissionRequestId: "answered-card", permissionRequest: { id: "answered-card", status: "answered", answer: "hold" } }),
-    run({ id: "run-closed", status: "held", writeDenied: true, permissionRequestId: null, permissionRequest: { id: "closed-card", status: "applied", answer: "reject", appliedAt: new Date().toISOString() } }),
+    run({ id: "run-open", endedAt: "2026-12-03T12:30:00.000Z", status: "held", writeDenied: true, permissionRequestId: "open-card", permissionRequest: { id: "open-card", status: "open" } }),
+    run({ id: "run-answered", endedAt: "2026-12-03T12:20:00.000Z", status: "failed", writeDenied: true, permissionRequestId: "answered-card", permissionRequest: { id: "answered-card", status: "answered", answer: "hold" } }),
+    run({ id: "run-closed", endedAt: "2026-12-03T12:10:00.000Z", status: "held", writeDenied: true, permissionRequestId: null, permissionRequest: { id: "closed-card", status: "applied", answer: "reject", appliedAt: new Date().toISOString() } }),
   ];
   const tree = workPage({}, permissions)("WorkItemPage", { id: "w" });
   const panel = nodes(tree).find((n) => typeof n.type === "function" && n.type.name === "DelegateRuns");
@@ -530,7 +531,10 @@ test("RVB 열린 권한 요청은 접힘 밖에서 한 번에 열고, 닫힌 카
   }
   assert.match(text(rendered), /답이 접수됐고 아직 적용 전이에요/);
   assert.equal(linksTo(folded, "closed-card").length, 1);
-  for (const r of permissions) assert.ok(nodes(folded).some((n) => n.type === "IdChip" && n.props.id === r.id));
+  const chips = (v: unknown, id: string) => nodes(v).filter((n) => n.type === "IdChip" && n.props.id === id).length;
+  assert.equal(chips(folded, "run-open"), 0, "가장 늦게 끝난 위임이 접힘 안에 있다");
+  assert.equal(chips(rendered, "run-open"), 1);
+  for (const r of permissions.slice(1)) assert.ok(nodes(folded).some((n) => n.type === "IdChip" && n.props.id === r.id));
 });
 
 test("W-2·TEXT-3 에이전트 설정의 멈춤 사유는 모두 - 사람 말 + 줄 끝 원래 코드, 모르는 코드는 뜻을 지어내지 않는다", () => {

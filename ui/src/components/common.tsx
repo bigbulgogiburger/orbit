@@ -72,15 +72,18 @@ export function IdChip({ id, className, max = "9rem" }: { id: string | null | un
 }
 
 /** 상대 시각("3분 전") - 마우스를 올리면 절대 시각. */
-export function When({ iso, className, prefix }: { iso: string | null | undefined; className?: string; prefix?: string }) {
+export function When({ iso, className, prefix, suffix }: { iso: string | null | undefined; className?: string; prefix?: string; suffix?: string }) {
   const now = useNow();
-  if (!iso) return null;
+  const relative = ago(iso, Math.max(now, Date.now()));
+  const timeClassName = cn("tnum whitespace-nowrap text-muted-foreground", className);
+  if (!iso || relative === "") return <span className={timeClassName}>{prefix}모름</span>;
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <time dateTime={iso} className={cn("tnum whitespace-nowrap text-muted-foreground", className)} tabIndex={0}>
+        <time dateTime={iso} title={absTime(iso)} className={timeClassName} tabIndex={0}>
           {prefix}
-          {ago(iso, Math.max(now, Date.now()))}
+          {relative}
+          {suffix}
         </time>
       </TooltipTrigger>
       <TooltipContent>{absTime(iso)}</TooltipContent>
@@ -901,6 +904,7 @@ export function ListRow({
   title,
   titleText,
   meta,
+  metaText,
   badges,
   time,
   action,
@@ -915,6 +919,7 @@ export function ListRow({
   title: ReactNode;
   titleText?: string;
   meta?: ReactNode;
+  metaText?: string;
   badges?: ReactNode;
   time?: ReactNode;
   action?: ReactNode;
@@ -924,10 +929,12 @@ export function ListRow({
   className?: string;
 }) {
   const full = titleText ?? (typeof title === "string" ? title : undefined);
+  const fullMeta = metaText ?? (typeof meta === "string" ? meta : undefined);
   // 상세로 이어지는 피드의 요약은 넓은 폭에서도 제목을 먼저 보여 준다.
   const textMeta = isValidElement<{ title?: string }>(meta) && meta.type === "span" && typeof meta.props.title === "string";
   const fitMeta = !twoLine && !wrapTitle && typeof title === "string" && href !== undefined && textMeta;
   const wrapMeta = textMeta || (!twoLine && typeof meta === "string");
+  const wrapText = wrapTitle || wrapMeta || fullMeta === undefined;
   const body = (
     <>
       {/* 앞 기호 + 글은 한 묶음 - 줄이 좁아 오른쪽 묶음이 내려가도 기호가 글과 떨어지지 않는다 */}
@@ -935,12 +942,12 @@ export function ListRow({
         {icon !== undefined && (
           <span className={cn("flex h-5 min-w-4 shrink-0 items-center justify-center", tone === "bad" && "text-bad", tone === "warn" && "text-warn")}>{icon}</span>
         )}
-        <span data-list-row-text="" data-list-row-fit-meta={fitMeta ? "" : undefined} data-list-row-text-meta={textMeta ? "" : undefined} className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"), wrapMeta && "sm:flex-wrap")}>
-          <span className={cn("min-w-0 text-sm font-medium", wrapTitle ? "max-w-full text-pretty [overflow-wrap:anywhere]" : "truncate", wrapMeta && "max-w-full")} title={wrapTitle ? undefined : full}>
+        <span data-list-row-text="" data-list-row-fit-meta={fitMeta ? "" : undefined} data-list-row-text-meta={textMeta ? "" : undefined} className={cn("flex min-w-0 flex-1 flex-col gap-x-2 gap-y-0.5", !twoLine && (wrapTitle ? "sm:flex-row sm:flex-wrap sm:items-baseline" : "sm:flex-row sm:items-center"), !wrapTitle && meta !== undefined && "sm:flex-wrap")}>
+          <span className={cn("block min-w-0 max-w-full text-sm font-medium", wrapTitle ? "text-pretty [overflow-wrap:anywhere]" : "truncate")} title={wrapTitle ? undefined : full}>
             {title}
           </span>
           {meta !== undefined && (
-            <span className={cn("min-w-0 text-[13px] leading-[18px] text-muted-foreground", wrapTitle || wrapMeta ? "[overflow-wrap:anywhere]" : "truncate", !twoLine && (wrapTitle ? "sm:flex-[1_1_14rem]" : wrapMeta ? "sm:flex-[1_1_auto]" : "sm:flex-1 sm:basis-0"))} title={!wrapTitle && !wrapMeta && typeof meta === "string" ? meta : undefined}>{meta}</span>
+            <span className={cn("block min-w-0 max-w-full text-[13px] leading-[18px] text-muted-foreground", wrapText ? "[overflow-wrap:anywhere]" : "truncate", !twoLine && (wrapMeta && !wrapTitle ? "sm:flex-[1_1_auto]" : "sm:flex-[1_1_14rem]"))} title={metaText ?? (wrapText ? undefined : fullMeta)}>{meta}</span>
           )}
         </span>
       </span>

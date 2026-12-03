@@ -12,17 +12,17 @@ import * as route from "../../ui/src/lib/route.ts";
 
 type Node = { type: any; props: Record<string, any>; children: unknown[] };
 const ready = (data: unknown) => ({ data, loading: false, error: null, refreshing: false, reload() {} });
-function render(feed: Record<string, unknown>, notes: Record<string, unknown> = ready({ notifications: [] })) {
+function render(feed: Record<string, unknown>, notes: Record<string, unknown> = ready({ notifications: [] }), recovery?: { items: unknown[]; read: Record<string, unknown> }) {
   const module = { exports: {} as Record<string, any> };
-  const dir = { ready: true, agents: [], projects: [{ id: "p", mode: "si", repos: [] }], work: [], runs: [], attention: { items: [], summary: { projects: 1, agents: 0, running: 0 } }, agentOf() {}, leadOf() {} };
+  const dir = { ready: true, agents: [], projects: [{ id: "p", mode: "si", repos: [] }], work: [], runs: [], attention: { items: recovery?.items ?? [], summary: { projects: 1, agents: 0, running: 0 } }, agentOf() {}, leadOf() {}, projectOf() {} };
   const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });
   const mocks: Record<string, unknown> = {
     react: { useMemo: (fn: () => unknown) => fn(), useState: (v: unknown) => [v, () => {}] },
     "@/hooks/use-directory": { useDir: () => dir },
     "@/hooks/use-permit": { usePermit: () => ({ estop: {}, why: () => null, whyCreate: () => null, canCreate: () => true }) },
-    "@/hooks/use-route": { useQueryState: () => ["run", () => {}] },
+    "@/hooks/use-route": { useQueryState: () => [recovery ? "alert" : "run", () => {}] },
     "@/hooks/use-activity": { useActivity: () => knownActivity },
-    "@/hooks/use-api": { useApi: (p: string) => p.startsWith("/api/runs?") ? feed : p.startsWith("/api/notifications") ? notes : ready({ channels: [] }) },
+    "@/hooks/use-api": { useApi: (p: string | null) => p?.startsWith("/api/runs?") ? feed : p?.startsWith("/api/notifications") ? notes : p === "/api/observe/sources" ? recovery?.read : ready({ channels: [] }) },
     "@/lib/store": { useStore: () => null },
     "@/lib/setup": { showFirstSetup: () => false, setupDone: () => false },
     "@/lib/empty": empty, "@/lib/route": route,
@@ -49,6 +49,16 @@ test("ORB-347 feed state shows loading while the run request is pending", () => 
   // 읽는 중은 줄 모양 자리 표시(ListSkeleton) - "없어요"·빈 묶음이 아니다(ORB-363)
   assert.ok(nodes.some(n => n.type === "ListSkeleton"));
   assert.equal(nodes.some(n => n.type === "EmptyState" || (n.type === "ListGroup" && n.props.empty !== undefined)), false);
+});
+
+test("ORB-509 retains a connection failure while its recovery data is loading or cannot be read", () => {
+  const items = [{ kind: "alert", why: "연결 확인 실패", title: "직접 실행", projectId: "p", href: "#/runs", at: "2026-12-03T00:00:00Z",
+    run: { kind: "manual", status: "failed", outcome: "unreadable", summary: "", error: "host-unconfirmed", refs: { observe: true, operation: "probe", sourceId: "s" } } }];
+  const previous = ready({ sources: [{ id: "s", projectId: "p", status: "ok", problem: null, pendingHost: null, lastProbeAt: "2026-12-03T01:00:00Z", lastReadAt: null }] });
+  for (const read of [{ ...ready(undefined), loading: true }, { ...previous, error: new Error("읽기 실패") }, { ...previous, refreshing: true }]) {
+    const nodes = render(ready({ runs: [] }), ready({ notifications: [] }), { items, read });
+    assert.equal(nodes.find(n => n.type === "ListGroup" && n.props.title === "막힘·확인 필요")?.props.count, 1);
+  }
 });
 
 test("ORB-347 feed state shows a retry for failed runs without claiming an empty feed", () => {

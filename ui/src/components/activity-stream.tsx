@@ -2,9 +2,10 @@ import { CircleAlert, FileText, LoaderCircle, MessageSquare, Pause, Pencil, Slid
 import { useRef, useState } from "react";
 import { useActivityClock } from "@/hooks/use-activity";
 import { activityVisible, type ActivityEntry } from "@/lib/activity";
-import { activityEntryView, activityView, activityViewKey, type ActivityViewState } from "@/lib/activity-view";
+import { activityEntryView, activityView, activityViewKey, UNKNOWN_STAGE, type ActivityViewState } from "@/lib/activity-view";
 import type { DelegateResult } from "@/lib/run-text";
 import type { LivePulseProps } from "./live-pulse";
+import { When } from "./common";
 import { runOrbitSteps } from "./run-line";
 import { Button } from "./ui/button";
 import "./issue-activity.css";
@@ -41,8 +42,9 @@ function Timestamp({ at }: { at: string | null }) {
   return Number.isFinite(ms) ? <time dateTime={new Date(ms).toISOString()}>{clock.format(ms)}</time> : null;
 }
 
-function StreamNow({ run, connected }: Pick<Snapshot, "run" | "connected">) {
+function StreamNow({ run, connected, heading }: Pick<Snapshot, "run" | "connected"> & { heading: string }) {
   const text = useActivityClock(time => activityView(run, time, { connected }).stream);
+  if (text === heading) return null;
   return <li className="act-line is-now">
     <span className="al-time">지금</span><LoaderCircle className="al-icon" aria-hidden="true" />
     <span>{text}</span>
@@ -108,7 +110,7 @@ function RunActivityStream({ run, connected, outcome, result }: ActivityStreamPr
   const running = shown.status === "running";
   const view = activityView(shown, snapshot.now, { connected: snapshot.connected, outcome });
   const steps = runOrbitSteps(shown.kind, shown.stage, view.state, snapshot.result);
-  if (running && !steps.some(step => step.state === "now")) steps.push({ label: "단계를 확인 못 했어요", state: "now" });
+  if (running && !steps.some(step => step.state === "now")) steps.push({ label: UNKNOWN_STAGE, state: "now" });
   if (!running && view.state === "ended" && shown.kind === "delegate") steps.pop();
   if (view.state === "failed" && !steps.some(step => step.state === "fail")) {
     steps.unshift({ label: outcome === "orphaned" ? "끊김" : view.main, state: "fail" });
@@ -151,7 +153,7 @@ function RunActivityStream({ run, connected, outcome, result }: ActivityStreamPr
                 <StageElapsed {...snapshot} frozen={paused !== null} />
               </span>}
               {step.state === "wait" && Number.isFinite(Date.parse(shown.endedAt ?? "")) && <span className="ag-time">
-                <Timestamp at={shown.endedAt} /> 부터
+                <When iso={shown.endedAt} suffix="부터" />
               </span>}
             </div>
             {current && <div className="ag-rows">
@@ -159,7 +161,7 @@ function RunActivityStream({ run, connected, outcome, result }: ActivityStreamPr
                 onClick={() => setEarlier(value => !value)}>{earlier ? "앞의 줄 접기" : "앞의 " + hiddenCount + "줄 보기"}</Button>}
               <ol className="act-lines">
                 <ActivityRows rows={displayRows} newest={paused ? null : feed.newest} />
-                {!paused && <StreamNow run={shown} connected={snapshot.connected} />}
+                {!paused && <StreamNow run={shown} connected={snapshot.connected} heading={step.label} />}
               </ol>
             </div>}
           </div>

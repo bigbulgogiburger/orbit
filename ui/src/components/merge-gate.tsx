@@ -17,6 +17,7 @@ import { type GateFix, MERGE_OFF_TEXT, endCommitInTargetText, fixOf, humanApprov
 import { firstWhy } from "@/lib/form-why";
 import { NO_DECIDE_PUSH, canDecideProject, changedSince } from "@/lib/decision";
 import { short } from "@/lib/format";
+import { WHY_VIEWER_ACTION } from "@/lib/permissions";
 import { josa, ro } from "@/lib/plain";
 import { type GateRefusal, type MergeGate, type MergeResult, type PushPreview, type PushResult, type SeenGate, MERGE_IN_PROGRESS_TEXT, MERGING_TEXT, activeRefusal, branchName, canSubmitMerge, canPush, canShowPush, gateChangedText, gateChips, gateReasonText, humanReviewBody, mergeBody, mergedStateOf, needsHuman, nothingToMerge, pushBody, pushResultText, refusalText, seenGateOf, shownGate } from "@/lib/merge-gate";
 import { bumpChange, sessionStore, useStore, withMergeRequest } from "@/lib/store";
@@ -41,7 +42,7 @@ function orderLinks(row: MergeGate["explain"][number]) {
 export const FINDING_REASON_WHY = "위 '처리 이유' 칸을 채우면 「고쳤음」·「수용」을 누를 수 있어요";
 // why(ORB-244): 이 프로젝트의 결정 권한이 없을 때 이유(저장소 화면의 decideWhy) - 지적 처리·사람 검토·병합을 끄고 이유를 보인다(서버가 다시 검사한다).
 // fixes(ORB-253): 보류 이유를 푸는 길 - 저장소 화면이 버튼을 넘긴다(검사 실행·AI 리뷰·카드로·지적으로). 없으면 그 줄에 버튼을 그리지 않는다.
-export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeInProgress = false, merging = false, why = null, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, onPushBusy, refusal: heldRefusal, targets, decisionHere = false, confirmedMerge, openCardReady = false }: { openCardReady?: boolean; decisionHere?: boolean; confirmedMerge?: MergeResult; /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; settling?: boolean; mergeInProgress?: boolean; merging?: boolean; why?: string | null; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void; targets?: Pick<MergeGate, "targetRef" | "branches"> & { holdReasons: MergeGate["explain"] } }) {
+export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeInProgress = false, merging = false, why = null, viewerReasonId, fixes = {}, onPushReady, onMerged, onPushed, onRefusal, onPushBusy, refusal: heldRefusal, targets, decisionHere = false, confirmedMerge, openCardReady = false }: { openCardReady?: boolean; decisionHere?: boolean; confirmedMerge?: MergeResult; /** 부모가 쥔 거절 - 주면 칸은 제 것 대신 이것을 쓴다(칸이 다시 만들어져도 잃지 않게, RV7) */ refusal?: GateRefusal | null; onMerged?: (r: MergeResult) => void; /** push 가 끝났거나 이미 올라가 있는 커밋 - 화면 맨 위 띠가 같은 사실을 말하게. 원격을 다시 읽기 시작하면 null(RV3-B3) */ onPushed?: (sha: string | null) => void; /** 지금 믿지 않는 판정(거절됨) - 맨 위 띠도 같은 판정을 쓰게(RV3-B2) */ onRefusal?: (r: GateRefusal | null) => void; base: string; gate: ApiState<MergeGate>; setTarget: (target: string) => void; settling?: boolean; mergeInProgress?: boolean; merging?: boolean; why?: string | null; viewerReasonId?: string; fixes?: Partial<Record<GateFix, ReactNode>>; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void; targets?: Pick<MergeGate, "targetRef" | "branches"> & { holdReasons: MergeGate["explain"] } }) {
   const [scope, setScope] = useState("변경 전체(diff)를 직접 읽었어요");
   const [reason, setReason] = useState("");
   const [lastResult, setLast] = useState<MergeResult | null>(null);
@@ -125,6 +126,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
   const latestResult = confirmedMerge ?? lastResult;
   const last = latestResult && latestResult.targetRef === g.targetRef &&
     (settling || latestResult.newOid === merged?.newOid) ? latestResult : null;
+  const viewer = why === WHY_VIEWER_ACTION;
   const mergeReady = !mergeInProgress && canSubmitMerge(g, false, settling);
   const mergeSeen = () => seenGateOf(g);
   const mergeChanged = (f: SeenGate | null) => changedSince(f, mergeSeen());
@@ -235,7 +237,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
                   </li>
                 ))}
               </ul>
-              {!gate.refreshing && <Why id="findings-why" why={resolveWhy} className="text-right" />}
+              {!viewer && !gate.refreshing && <Why id="findings-why" why={resolveWhy} className="text-right" />}
             </div>
           )}
 
@@ -254,7 +256,8 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
                     variant={v === "approve" ? "outline" : "destructive"}
                     className="rounded-md"
                     disabled={scope.trim() === "" || why !== null || (v === "approve" && approveWhy !== null)}
-                    title={why ?? (v === "approve" && approveWhy !== null ? approveWhy : undefined)}
+                    title={viewer ? undefined : why ?? (v === "approve" && approveWhy !== null ? approveWhy : undefined)}
+                    aria-describedby={viewerReasonId}
                     freeze={seenNow}
                     changed={changed}
                     onAct={(f) => (f === null ? stale() : guard(f, post(`${base}/human-review`, humanReviewBody(f, v, scope.trim()))))}
@@ -270,7 +273,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
                 ))}
               </div>
               {why !== null ? (
-                <Why why={why} className="text-right" />
+                !viewer && <Why why={why} className="text-right" />
               ) : (
                 approveWhy !== null && (
                   <p className="flex flex-wrap items-center justify-end gap-2 text-xs text-pretty text-muted-foreground" data-testid="human-needs-check">
@@ -429,7 +432,7 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
           </ActionButton>
           )}
           {why !== null ? (
-            <Why why={why} className="basis-full text-right" />
+            !viewer && <Why why={why} className="basis-full text-right" />
           ) : (
             !mergeReady && !merged && (
               <p className="basis-full text-right text-xs text-pretty text-muted-foreground" data-testid="merge-off">
@@ -450,9 +453,9 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
 
         {last && pushed === null && <NextUp />}
         {/* push 가 끝났거나 이미 올라가 있으면(PushBox 가 알린 커밋) push 안내를 하지 않는다 - 맨 위 띠의 '원격 branch에 커밋이 올라가 있어요'와 엇갈리지 않게(#436) */}
-        {(merged || last) && pushed !== (merged?.newOid ?? last?.newOid) && <p className="text-sm">다음: push 미리 보기를 읽고 원격으로 올려 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("repo-push")}>push 칸으로</Button></p>}
+        {why === null && (merged || last) && pushed !== (merged?.newOid ?? last?.newOid) && <p className="text-sm">다음: push 미리 보기를 읽고 원격으로 올려 주세요. <Button type="button" variant="link" size="sm" onClick={()=>focusSection("repo-push")}>push 칸으로</Button></p>}
 
-        {canShowPush(g, last) && <PushBox key={`${base}:${merged?.newOid??last?.newOid??""}`} base={base} projectId={g.projectId} mergeSha={merged?.newOid??last?.newOid??null} onPushed={(sha) => { setPushed(sha); onPushed?.(sha); }} onPushReady={onPushReady} onPushBusy={onPushBusy}/>}
+        {canShowPush(g, last) && <PushBox key={`${base}:${merged?.newOid??last?.newOid??""}`} base={base} projectId={g.projectId} mergeSha={merged?.newOid??last?.newOid??null} viewerReasonId={viewerReasonId} onPushed={(sha) => { setPushed(sha); onPushed?.(sha); }} onPushReady={onPushReady} onPushBusy={onPushBusy}/>}
 
         <div>
           <h3 className="mb-2 text-sm font-semibold">최근 merge</h3>
@@ -479,12 +482,13 @@ export function MergeGatePanel({ base, gate, setTarget, settling = false, mergeI
 // 병합 뒤 원격 push(ORB-199) - 병합을 끝낸 상태에서만 그린다. 누르면 서버 미리 보기(원격·주소·브랜치·commit)를 읽고,
 // 확인창에서 [push] 를 눌러야 그 미리 보기의 지문(viewHash)으로만 보낸다. 미리 보기는 원격을 읽으므로 화면이 저절로 다시 읽지 않는다.
 // 결정 권한(전체 owner·프로젝트 owner·approver)이 없으면 버튼을 끄고 이유를 보인다(ORB-208, 표시용 - 서버가 다시 검사한다).
-function PushBox({ base, projectId, mergeSha, onPushed, onPushReady, onPushBusy }: { base: string; projectId: string; mergeSha: string | null; onPushed:(sha:string|null)=>void; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void }) {
+function PushBox({ base, projectId, mergeSha, viewerReasonId, onPushed, onPushReady, onPushBusy }: { base: string; projectId: string; mergeSha: string | null; viewerReasonId?: string; onPushed:(sha:string|null)=>void; onPushReady?: (ready: boolean) => void; onPushBusy?: (busy: boolean) => void }) {
   const pending = useRef(false);
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
   const members = useApi<{ members: ProjectMember[] }>(session && !owner ? `/api/projects/${enc(projectId)}` : null);
-  const decide = canDecideProject(session?.person ?? null, members.data?.members);
+  const viewer = session?.person.role === "viewer";
+  const decide = viewer ? false : canDecideProject(session?.person ?? null, members.data?.members);
   const [preview, setPreview] = useState<PushPreview | null>(null);
   const [loading, setLoading] = useState(false);
   const [pushing, setPushing] = useState(false);
@@ -500,29 +504,31 @@ function PushBox({ base, projectId, mergeSha, onPushed, onPushReady, onPushBusy 
     // 원격을 다시 읽는 동안·못 읽으면·다른 상태면 예전 '올라가 있어요'를 지운다 - 새 미리 보기가 같은 사실을 말할 때만 다시 올린다(RV3-B3)
     onPushed(null);
     return get<PushPreview>(`${base}/push`)
-      .then((p)=>{setPreview(p);if(p.ok&&p.state==="up-to-date"&&p.sha!==null)onPushed(p.sha);}, (e: Error) => { setError(e.message); throw e; })
+      .then(p => {
+        setPreview(p);
+        if (p.ok && p.state === "up-to-date" && p.sha !== null) onPushed(p.sha);
+      }, (e: Error) => { setError(e.message); throw e; })
       .finally(() => { pending.current = false; setLoading(false); });
   };
   // 칸을 처음 열면 한 번 읽는다. SSE 갱신 때 원격을 반복 조회하지 않는다.
   useEffect(() => { if(decide===true)void load().catch(()=>{}); }, [base, decide]);
   const p = preview;
+  const previewWait = "push할 원격과 branch를 확인하고 있어요.";
   const pushedSha = result?.sha ?? (p?.ok && p.state === "up-to-date" ? p.sha : null);
   const sameMerge = pushedSha !== null && pushedSha === mergeSha;
   const ready = p?.state === "ready" && canPush(p) && decide === true && !loading && !pushing;
   useEffect(() => { onPushReady?.(ready); return () => onPushReady?.(false); }, [ready, onPushReady]);
   return (
     <div id="repo-push" tabIndex={-1} className="space-y-3 rounded-lg p-4 ring-1 ring-border" aria-label="원격 push">
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3 [&>p]:text-right">
         <h3 className="mr-auto flex items-center gap-2 text-sm font-semibold">
           <Upload className="size-4 text-primary" aria-hidden="true" /> 원격으로 push
         </h3>
-        <ActionButton size="sm" variant="outline" className="rounded-md" busyLabel="읽는 중…" disabled={loading || pushing || decide !== true} disabledReason={pushing?"push 중이에요 - 끝나면 다시 읽을 수 있어요":loading?"미리 보기를 읽는 중이에요":decide!==true?NO_DECIDE_PUSH:null} title={decide === false ? NO_DECIDE_PUSH : undefined} onAct={load}>
+        <ActionButton size="sm" variant="outline" className="rounded-md" progressing={false} disabled={loading || pushing || decide !== true} disabledReason={pushing ? "push 중이에요. 끝나면 다시 읽을 수 있어요." : loading ? previewWait : !viewer && decide !== true ? NO_DECIDE_PUSH : null} aria-describedby={viewerReasonId} onAct={load}>
           {p ? "미리 보기 다시 읽기" : "원격으로 push"}
         </ActionButton>
       </div>
-      {!p&&!result&&!loading&&!error&&<p role="status" className="text-xs text-muted-foreground">push 할 원격 정보를 아직 읽지 않았어요. 「원격으로 push」를 눌러 미리 보기를 읽어 주세요.</p>}
-      {loading && <p role="status" className="text-xs text-muted-foreground">push 미리 보기를 읽는 중…</p>}
-      {(decide === false || members.error) && <p className="text-xs text-muted-foreground">{NO_DECIDE_PUSH}</p>}
+      {decide === true && !p && !result && !loading && !error && <p role="status" className="text-xs text-muted-foreground">push 할 원격 정보를 아직 읽지 않았어요. 「원격으로 push」를 눌러 미리 보기를 읽어 주세요.</p>}
       <p className="text-xs text-pretty text-muted-foreground">자동으로 올리지 않아요. 강제 push 는 하지 않고, 원격이 앞서 있으면 올리지 않아요. 인증은 이 PC 의 git 설정을 그대로 써요. 저장소의 pre-push 훅은 실행하지 않아요. git-lfs·사용자 정의 전송·저장소별 ssh 명령을 쓰는 저장소는 터미널에서 올려 주세요.</p>
       {error && (
         <Notice tone="warn" icon={<ShieldAlert className="size-4" />}>
@@ -550,7 +556,7 @@ function PushBox({ base, projectId, mergeSha, onPushed, onPushReady, onPushBusy 
           이미 올라가 있어요 - 원격 {p.branch ? branchName(p.branch) : ""} branch 가 이 commit 이에요.
         </Notice>
       )}
-      {p && p.state === "ready" && (
+      {!viewer && p && p.state === "ready" && (
         <div className="flex justify-end" data-repo-action="push">
           <ActionButton
             className="rounded-md px-6"
@@ -578,7 +584,7 @@ function PushBox({ base, projectId, mergeSha, onPushed, onPushReady, onPushBusy 
           </ActionButton>
         </div>
       )}
-      {result && !sameMerge && (
+      {result && (
         <Notice tone="ok" icon={<CircleCheck className="size-4" />}>
           {pushResultText(result)}
         </Notice>

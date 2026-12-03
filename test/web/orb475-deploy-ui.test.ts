@@ -23,7 +23,7 @@ import type { OrderView } from "../../src/deploy/types.ts";
 
 const { afterChoices, deployErrorText, orderChainNames, orderChainText, orderNext, orderOfDetail, repoChoicesFor, showAfterField, showRepoField, ORDER_STEP } = deployText;
 const read = (rel: string) => readFileSync(new URL("../../" + rel, import.meta.url), "utf8");
-const T = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, name, enabled: true, parameters: {}, version: 1, ...extra });
+const T = (id: string, name: string, extra: Record<string, unknown> = {}): { id: string; name: string; enabled: boolean; parameters: {}; version: number; [key: string]: unknown } => ({ id, name, enabled: true, parameters: {}, version: 1, ...extra });
 const dev = T("dev", "dev"), qa = T("qa", "qa", { after: "dev" }), prod = T("prod", "운영", { after: "qa" });
 const REPOS = [{ rootCommit: "r-front", name: "화면" }, { rootCommit: "r-pay", name: "결제" }];
 
@@ -208,6 +208,27 @@ const WAITING = view({ hold: "ORDER_WAITING", holdWorkId: "wrk-1" });
 const UNKNOWN = view({ hold: "ORDER_UNKNOWN" });
 const ORDER_OK = view({});
 const AFTER_MISSING = view({ chain: [{ targetId: qa.id, name: qa.name, state: "missing" }], hold: "AFTER_NOT_DEPLOYED", holdTargetId: qa.id });
+
+test("ORB-513 토큰 칸은 갱신 중에도 열리고 쓰기·비밀 갱신 대기에는 잠겨요", () => {
+  const target = T("t", "대상", { transport: { kind: "https" }, settingsLocked: true, credentialRevision: 1 });
+  const data = { targets: [target], canConfigure: true, canApprove: false };
+  const q = { data, error: null, refreshing: true, reload() {} };
+  const h = harness({ "/api/deploy/targets?projectId=p": q });
+  const draw = () => nodes(h.panel(undefined, true));
+  const group = () => draw().find(n => n.type === "fieldset" && n.props.className === "min-w-0 space-y-3")!;
+  const token = nodes(group()).find(named("SecretInput"))!;
+  assert.equal(group().props.disabled, false);
+  assert.equal(draw().find(named("VerifyTarget"))?.props.disabled, true, "대상 확인은 새 목록을 기다려요");
+  token.props.onBusyChange(true);
+  assert.equal(group().props.disabled, true);
+  token.props.reload();
+  token.props.onBusyChange(false);
+  assert.equal(group().props.disabled, true, "쓰기 응답 뒤 같은 목록으로 이전 토큰 상태를 쓰지 않아요");
+  q.data = { ...data, targets: [{ ...target, credentialRevision: 1 }] };
+  assert.equal(group().props.disabled, true, "새로 읽어도 비밀 변경 번호가 오를 때까지 기다려요");
+  q.data = { ...data, targets: [{ ...target, credentialRevision: 2 }] };
+  assert.equal(group().props.disabled, false);
+});
 
 test("ORB-475 U1 카드를 받는 중 대상 목록에서 다시 열어도 한 번만 POST하고 응답 뒤 잠금을 풀어요", async () => {
   const root = "r-front", commit = "c".repeat(40);
@@ -506,14 +527,14 @@ test("ORB-475 D6 R6 저장소를 정한 대상의 카드 받기는 그 저장소
   const h = harness({ [headPath("pay", "r-pay")]: head() });
   const tree = h.card({ targets: [pay], selectedTargetId: "pay" });
   const repo = nodes(tree).find((n) => n.type === "Field" && n.props.label === "저장소")!;
-  const select = nodes(repo).find((n) => n.type === "select")!;
+  const select = nodes(repo).find((n) => n.type === "NativeSelect")!;
   assert.equal(select.props.value, "r-pay");
-  assert.deepEqual(nodes(select).filter((n) => n.type === "option").map((n) => n.props.value), ["r-pay"], "화면 저장소는 고를 수 없어요");
+  assert.deepEqual(nodes(select).filter((n) => n.type === "NativeSelectOption").map((n) => n.props.value), ["r-pay"], "화면 저장소는 고를 수 없어요");
   assert.equal(repo.props.help, "이 배포 대상은 이 저장소만 받아요.");
   // 저장소를 정하지 않은 옛 대상은 지금처럼 모든 저장소(첫 저장소 기본) - 도움말도 없음
   const h2 = harness({ [headPath("free", "r-front")]: head() });
   const free = nodes(h2.card({ targets: [T("free", "자유")], selectedTargetId: "free" })).find((n) => n.type === "Field" && n.props.label === "저장소")!;
-  assert.deepEqual(nodes(free).filter((n) => n.type === "option").map((n) => n.props.value), ["r-front", "r-pay"]);
+  assert.deepEqual(nodes(free).filter((n) => n.type === "NativeSelectOption").map((n) => n.props.value), ["r-front", "r-pay"]);
   assert.equal(free.props.help, undefined);
 });
 
@@ -530,7 +551,7 @@ test("ORB-475 D6 R19 카드 받기: 단계 표지를 그리고, 막히면 받기
   assert.equal(submit(tree), undefined, "막혔는데 받기 버튼이 있어요");
   hold.props.pick("dev");
   const after = h.card({ targets: [dev, qa, prod], selectedTargetId: "prod" });
-  assert.equal(nodes(after).find((n) => n.type === "select")!.props.value, "dev", "먼저 배포할 대상의 카드 받기로 바뀌어요");
+  assert.equal(nodes(after).find((n) => n.type === "NativeSelect")!.props.value, "dev", "먼저 배포할 대상의 카드 받기로 바뀌어요");
   assert.ok(submit(after), "dev 는 막히지 않아 받기 버튼이 있어요");
   // 줄이 모두 성공이면 표지는 그리고 받기 버튼은 그대로
   const ok = harness({ [headPath("prod", "r-front")]: head({ chain: [{ targetId: "qa", name: "qa", state: "succeeded" }], hold: null }) });
@@ -581,7 +602,7 @@ for (const change of ["새 head", "대상 변경", "다시 확인"] as const) {
     assert.equal(submit(held), undefined, "409을 받은 뒤 같은 head가 남아 있으면 순서 막힘을 보여요");
     if (change === "새 head") queries[prodPath] = head(view({}));
     if (change === "대상 변경") {
-      const select = nodes(held).find((n) => n.type === "select" && n.props.value === prod.id)!;
+      const select = nodes(held).find((n) => n.type === "NativeSelect" && n.props.value === prod.id)!;
       select.props.onChange({ target: { value: dev.id } });
     }
     if (change === "다시 확인") {
@@ -703,8 +724,8 @@ test("ORB-475 D6 순서 고르기: 저장소 하나 · 다른 대상 없음이�
   const tree = h.editor({ target: prod, targets: [dev, qa, prod] });
   const fields = nodes(tree).filter((n) => n.type === "Field").map((n) => n.props.label);
   assert.deepEqual(fields, ["먼저 배포할 대상"], "저장소가 하나면 저장소 칸이 없어요");
-  const select = nodes(tree).find((n) => n.type === "select")!;
-  assert.deepEqual(nodes(select).filter((n) => n.type === "option").map((n) => n.props.value), ["", "dev", "qa"], "직접 타이핑 없이 목록에서만");
+  const select = nodes(tree).find((n) => n.type === "NativeSelect")!;
+  assert.deepEqual(nodes(select).filter((n) => n.type === "NativeSelectOption").map((n) => n.props.value), ["", "dev", "qa"], "직접 타이핑 없이 목록에서만");
   select.props.onChange({ target: { value: "dev" } });
   const save = nodes(h.editor({ target: prod, targets: [dev, qa, prod] })).find((n) => n.type === "ActionButton")!;
   await save.props.onAct();
@@ -712,7 +733,7 @@ test("ORB-475 D6 순서 고르기: 저장소 하나 · 다른 대상 없음이�
   // 비우기는 null(서버가 칸째 지움) · 저장소가 여럿이면 저장소 칸도
   const h2 = harness({}, REPOS);
   const t2 = h2.editor({ target: T("pay", "결제", { repoRoot: "r-pay", after: "dev" }), targets: [dev, T("pay", "결제", { repoRoot: "r-pay", after: "dev" })] });
-  for (const s of nodes(t2).filter((n) => n.type === "select")) s.props.onChange({ target: { value: "" } });
+  for (const s of nodes(t2).filter((n) => n.type === "NativeSelect")) s.props.onChange({ target: { value: "" } });
   await nodes(h2.editor({ target: T("pay", "결제", { repoRoot: "r-pay", after: "dev" }), targets: [dev, T("pay", "결제", { repoRoot: "r-pay", after: "dev" })] })).find((n) => n.type === "ActionButton")!.props.onAct();
   assert.deepEqual(JSON.parse(JSON.stringify(h2.sent.at(-1))), ["PATCH", "/api/deploy/targets/pay", { version: 1, repoRoot: null, after: null }]);
   // 앞 대상이 꺼져 고를 대상이 없어도 지금 값을 보이고 비울 수 있어요

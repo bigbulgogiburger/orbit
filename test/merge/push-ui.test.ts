@@ -48,7 +48,7 @@ test("ORB-199-화면: 거절 이유를 보이고, 결과 글은 서버 응답 �
   assert.match(box, /p\.state === "refused"/);
   assert.match(box, /\{p\.reason\}/);
   assert.match(box, /원격으로 push/);
-  assert.equal(pushResultText({ state: "pushed", remote: "origin", url: "u", branch: "refs/heads/main", sha: H("e"), viewHash: "v" }), `push 했어요 - origin main ← ${"e".repeat(7)}`);
+  assert.equal(pushResultText({ state: "pushed", remote: "origin", url: "u", branch: "refs/heads/main", sha: H("e"), viewHash: "v" }), `올렸어요 · 원격 main = ${"e".repeat(7)}`);
   assert.equal(pushResultText({ state: "up-to-date", remote: "origin", url: "u", branch: "refs/heads/main", sha: H("e"), viewHash: "v" }), `이미 올라가 있어요 - origin main = ${"e".repeat(7)}`);
   // 결과는 after(서버 응답)에서만 세운다 - 누르기 전에 결과를 그리지 않는다.
   assert.match(box, /after=\{\(r\) => \{\s*setResult\(r\);/);

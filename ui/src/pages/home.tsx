@@ -1,7 +1,7 @@
 // 홈: 머리글과 거르기 → 지금 일하는 중 → 결정과 막힘 → 세팅 → 에이전트 소식. 프로젝트는 곁칸에 둔다.
 // 결정 자체는 카드를 끝까지 본 화면에서만 한다(본 화면 해시) - 줄은 그 화면으로 데려갈 뿐, 홈에서 바로 답하는 버튼은 없다.
 // 읽는 중·못 읽음을 0·"없어요"로 그리지 않는다(숫자는 자리 표시·"-", 목록은 ListSkeleton·ErrorState).
-import { useMemo, useState, type MouseEvent, type ReactNode } from "react";
+import { useMemo, useRef, useState, type MouseEvent, type ReactNode } from "react";
 import { useQueryState } from "@/hooks/use-route";
 import { Bell, CheckCheck, FolderGit2, GitMerge, Rocket, Server, Sparkles, Stamp, Stethoscope, TriangleAlert } from "lucide-react";
 import { cn } from "cn";
@@ -21,14 +21,15 @@ import { post } from "@/lib/api";
 import { localizeTimes } from "@/lib/format";
 import { setupDone, showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref, parseHash, withQuery } from "@/lib/route";
-import { ATTENTION, cardTitleText, noticeText, recommendLine, SEVERITY, STATE, type StateMeta, type ToneName } from "@/lib/labels";
+import { ATTENTION, cardTitleText, noticeText, recommendLine, SEVERITY, SHARED_STATUS, STATE, type StateMeta, type ToneName } from "@/lib/labels";
+import { collapseWorkTitle } from "@/lib/work-title";
 import { staleTextKnown } from "@/lib/decision";
 import { CHECK_WHEN_CLASS, appendRunReason, candidateText, checkWhen, codeIn, hideCodes, isCode, runBadge, runKindLabel, runLine, runNewsTitle, statusOnlyText, storedReasonText } from "@/lib/run-text";
 import { holdText } from "@/pages/org";
 import { type EstopCtx, josa, liftSteps, nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
 import { NOTE_PAGE, canLoadMoreNotes, notesQuery } from "@/lib/note-page";
-import { bumpChange, openCreate, sessionChangeStore, useStore } from "@/lib/store";
+import { bumpChange, failToast, openCreate, sessionChangeStore, toast, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
 import type { Agent, AttentionItem, Notification, Run } from "@/lib/types";
 
@@ -389,11 +390,11 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
 
 const decisionIcons = { merge: GitMerge, deploy: Rocket, server: Server, skill: Sparkles, approval: Stamp };
 const queueStates: Record<string, StateMeta> = {
-  open: { ...STATE.open!, tone: "brand" },
-  answered: { ...STATE.answered!, tone: "warn" },
-  blocked: { sym: "◇", text: "막힘", tone: "warn" },
+  open: SHARED_STATUS.open,
+  answered: SHARED_STATUS.answered,
+  blocked: SHARED_STATUS.blocked,
   gap: { sym: "△", text: "미확인 항목", tone: "warn" },
-  alert: { sym: "■", text: "알림", tone: "muted" },
+  alert: { sym: "!", text: "알림", tone: "muted" },
 };
 const blockDestinations: Record<string, string> = {
   budget: "예산 정하기", workItem: "이슈 보기", agent: "에이전트 보기", repo: "변경 보기",
@@ -528,7 +529,7 @@ function MonitoringGroup({ waiting }: { waiting: readonly AttentionItem[] }) {
             href={workHref(w.id)}
             icon={<TriangleAlert className="size-4" aria-hidden="true" />}
             tone="warn"
-            title={w.title}
+            title={collapseWorkTitle(w.title)}
             wrapTitle
             meta={[dir.projectOf(w.projectId)?.name, w.assigneeAgentId ? dir.agentOf(w.assigneeAgentId)?.name : undefined].filter(Boolean).join(" · ") || undefined}
             // 기다리는 이슈의 작은 표지(#471) - 앞 이슈가 없으면 칸을 비운다(지금과 같게)
@@ -543,6 +544,31 @@ function MonitoringGroup({ waiting }: { waiting: readonly AttentionItem[] }) {
       {((m?.total ?? 0) + missing.length > 0) && <p className="text-xs text-pretty text-muted-foreground">이슈 상세의 「상태 바꾸기」에서 완료 또는 취소하면 닫혀요.</p>}
     </div>
   );
+}
+
+function ReadAllButton({ unread, reload }: { unread: number; reload: () => void }) {
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const markAll = async () => {
+    if (pending.current) return;
+    pending.current = true;
+    setBusy(true);
+    try {
+      await post("/api/notifications/all/read", {});
+      toast("모두 읽음으로 표시했어요", "ok");
+      bumpChange();
+      reload();
+    } catch (error) {
+      failToast(error);
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
+  };
+  return <Button type="button" size="sm" variant="ghost" aria-busy={busy || undefined} aria-disabled={busy || undefined}
+    aria-label={busy ? "읽음으로 표시하는 중" : `모두 읽음 (${unread}건)`} onClick={markAll}>
+    <Bell /> {busy ? "표시하는 중…" : <>모두 읽음 <span className="tnum text-muted-foreground">{unread}</span></>}
+  </Button>;
 }
 
 export function HomePage() {
@@ -663,9 +689,9 @@ export function HomePage() {
             : queueLoading ? "기다리는 일을 확인하는 중이에요." : waitingNote ?? <>{activitySummary}{flagged > 0 && <> 막혔거나 확인할 일이 {flagged}건 있어요.</>}</>}
         />
         <div className="flex flex-wrap gap-2" role="group" aria-label="홈 거르기">
-          <FeedChip f="decide" filter={filter} setFilter={setFilter} label="결정" value={num(c.decide + c.apply)} symbol="◆" />
-          <FeedChip f="alert" filter={filter} setFilter={setFilter} label="막힘·확인" value={blockedCount} symbol="◇" />
-          <FeedChip f="run" filter={filter} setFilter={setFilter} label="일하는 중" value={runningCount} symbol="●" />
+          <FeedChip f="decide" filter={filter} setFilter={setFilter} label="결정" value={num(c.decide + c.apply)} symbol={SHARED_STATUS.open.sym} />
+          <FeedChip f="alert" filter={filter} setFilter={setFilter} label="막힘·확인" value={blockedCount} symbol={SHARED_STATUS.blocked.sym} />
+          <FeedChip f="run" filter={filter} setFilter={setFilter} label="일하는 중" value={runningCount} symbol={SHARED_STATUS.running.sym} />
         </div>
       </div>
 
@@ -784,14 +810,7 @@ export function HomePage() {
                       오늘 알림 발송 {liveChannels.reduce((n, c) => n + c.today.nonUrgentSent, 0)}/{liveChannels.reduce((n, c) => n + c.today.cap, 0)}
                     </span>
                   )}
-                  {unread > 0 && permit.why("change") === null && (
-                    <ActionButton size="sm" variant="ghost" onAct={() => post("/api/notifications/all/read", {})} after={() => {
-                      bumpChange();
-                      notes.reload();
-                    }} ok="모두 읽음으로 표시했어요">
-                      <Bell /> 모두 읽음 <span className="tnum text-muted-foreground">{unread}</span>
-                    </ActionButton>
-                  )}
+                  {!changed && unread > 0 && permit.why("change") === null && <ReadAllButton unread={unread} reload={notes.reload} />}
                 </div>
               </div>
               <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>

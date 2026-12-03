@@ -201,7 +201,7 @@ test("DA-4 실제 요청 양식은 대상 미리 고름·빈 이유·이름 연�
   assert.equal(reason.props.htmlFor, reasonInput.props.id);
   assert.equal(reasonInput.props.value, "");
   assert.equal(reasonInput.props["aria-required"], true);
-  assert.equal(nodes(tree).find(n => n.type === "select")?.props.value, "t");
+  assert.equal(nodes(tree).find(n => n.type === "NativeSelect")?.props.value, "t");
   let focused = 0;
   const bad = { id: reasonInput.props.id, disabled: false, validity: { valid: false, valueMissing: true }, focus() { focused++; } };
   await nodes(tree).find(n => n.type === "form")!.props.onSubmit({ preventDefault() {}, currentTarget: { querySelectorAll: () => [bad] } });
@@ -1156,6 +1156,6 @@ test("리뷰 C2 다음에 4: 토큰을 확인하지 못해 값을 가린 대상�
     targets: [{ id: "t", name: "대상", enabled: true, parameters: { ENV: { kind: "fixed", value: "prod" }, ZONE: { kind: "enum", values: ["a", "b"] } } }] });
   assert.equal(submitButton(open).props.disabled, false);
   assert.deepEqual(nodes(open).filter(n => n.type === "Field" && ["ENV", "ZONE"].includes(n.props.label)).map(n => n.props.label), ["ENV", "ZONE"]);
-  assert.deepEqual(nodes(open).filter(n => n.type === "option" && n.children.join("") !== "" && ["a", "b"].includes(n.children.join(""))).map(n => n.children.join("")), ["a", "b"]);
+  assert.deepEqual(nodes(open).filter(n => n.type === "NativeSelectOption" && n.children.join("") !== "" && ["a", "b"].includes(n.children.join(""))).map(n => n.children.join("")), ["a", "b"]);
   assert.equal(nodes(open).some(n => n.props["data-testid"] === "deploy-params-hidden"), false);
 });

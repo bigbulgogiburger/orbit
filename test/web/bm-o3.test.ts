@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { SHARED_STATUS } from "../../ui/src/lib/labels.ts";
 
 const source = (page: string) => readFileSync(new URL(`../../ui/src/pages/${page}.tsx`, import.meta.url), "utf8");
 const subtitles: Record<string, string> = {
@@ -58,5 +59,10 @@ test("O3 모두 멈춤은 각 화면 머리에서 보인다", () => {
   for (const page of ["budget", "memory", "skills", "settings", "goals", "runs"]) {
     assert.match(source(page), /(?:estop\.now|summary\.estop) === true && <Notice tone="bad"/);
   }
-  for (const page of ["heartbeat", "skill-draft"]) assert.match(source(page), /<StatusStrip[^\n]*tone=\{(?:o\.estop\.on|detail\.estop === true) \? "bad"/);
+  assert.match(source("skill-draft"), /<StatusStrip[^\n]*tone=\{detail\.estop === true \? "bad"/);
+  // ORB-510 R10: 하트비트 띠는 공용 상태 표(TICK_STATE)로 그린다 - 모두 멈춤이면 막힘(bad) 색의 '모두 멈춤'.
+  const heartbeat = source("heartbeat");
+  assert.match(heartbeat, /<StatusStrip state=\{o\.estop\.on \? "stopped"[^\n]*table=\{TICK_STATE\}/);
+  assert.match(heartbeat, /stopped: \{ \.\.\.SHARED_STATUS\.blocked, text: "모두 멈춤" \}/);
+  assert.equal(SHARED_STATUS.blocked.tone, "bad");
 });

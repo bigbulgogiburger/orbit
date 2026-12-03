@@ -69,7 +69,8 @@ test("실행 기록·하트비트·설정·첫 세팅: 같은 상태는 같은 �
   const h = ui("pages/heartbeat.tsx");
   assert.match(h, /const coolText = cooling \? `\$\{absTime\(c\.cooldownUntil!\)\}까지 쉬는 중` : "";/);
   assert.match(h, /도는 중\$\{c\.strikes > 0 \? ` · 연속 실패 \$\{c\.strikes\}` : ""\}\$\{cooling \? ` · \$\{coolText\}` : ""\}`/);
-  assert.match(h, /: cooling \? coolText : "실행 중인 일 없음"\}/);
+  // ORB-511 R17: 줄 글은 runText 로 모아 줄(<span>{runText}</span>)과 전체 글 title 에 같이 쓴다
+  assert.match(h, /: cooling \? coolText : "실행 중인 일 없음";\n[\s\S]*<span>\{runText\}<\/span>/);
   assert.doesNotMatch(h, /title=\{c\.cooldownUntil/, "쉬는 시각이 풍선말에만 있다");
   // 결정 권한 안내: 프로젝트의 owner·approver 가 답한다는 사실을 '보통'으로 흐리지 않는다
   const s = ui("pages/settings.tsx");

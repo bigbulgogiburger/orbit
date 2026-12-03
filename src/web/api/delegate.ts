@@ -5,7 +5,7 @@ import { permissionRequestsByRun, writeDenials } from "../../approvals/brain-per
 import type { App } from "../../core/app.ts";
 import { all } from "../../core/db.ts";
 import { OrbitError, idOf, intIn } from "../../core/errors.ts";
-import { DELEGATE_START, SANDBOX_NOTE, beginDelegate, cancelDelegate, delegateRunsOf, isLive, listQueue } from "../../delegate/index.ts";
+import { DELEGATE_START, SANDBOX_NOTE, beginDelegate, cancelDelegate, delegateRunsOf, diagnosisCheckoutId, isLive, listQueue } from "../../delegate/index.ts";
 import { type Person, canApprove } from "../../org/projects.ts";
 import { getRun } from "../../org/runs.ts";
 import { getWork } from "../../org/work.ts";
@@ -55,5 +55,6 @@ route("GET", "/api/work/:id/runs", ({ app, params }) => {
     return { ...r, live: isLive(r.id), writeDenied: writeDenials(r).length > 0, permissionRequestId: open ? permissionRequest.id : null, permissionRequest };
   });
   const cards = all<{ id: string }>(app.db, "SELECT id FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 5", cardIdFor(DELEGATE_START, id)).map((r) => getApproval(app, r.id));
-  return { runs, startCards: cards, queue: listQueue(app, { workItemId: id, limit: 10 }), note: SANDBOX_NOTE };
+  const diagnosisRunId = diagnosisCheckoutId(app, getWork(app, id));
+  return { runs, startCards: cards, queue: listQueue(app, { workItemId: id, limit: 10 }), note: SANDBOX_NOTE, diagnosisRunId };
 });

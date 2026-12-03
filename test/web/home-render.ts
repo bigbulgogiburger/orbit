@@ -12,6 +12,8 @@ import * as decision from "../../ui/src/lib/decision.ts";
 import * as feedMotion from "../../ui/src/lib/feed-motion.ts";
 import * as notePage from "../../ui/src/lib/note-page.ts";
 import * as brains from "../../ui/src/lib/brains.ts";
+import * as cardText from "../../ui/src/lib/card-text.ts";
+import * as workTitle from "../../ui/src/lib/work-title.ts";
 import type { ActivityRun } from "../../ui/src/lib/activity.ts";
 import { activityRender } from "../helpers/activity-render.ts";
 
@@ -67,9 +69,12 @@ export function home(o: HomeOptions = {}) {
   const module = { exports: {} as Record<string, any> };
   const mocks: Record<string, unknown> = {
     ...homeMocks(o),
-    react: { useMemo: (fn: () => unknown) => fn(), useState: (v: unknown) => [v, () => {}] },
+    // ORB-514 R31: 「모두 읽음」은 연속 누름을 useRef 로 한 번만 보낸다
+    react: { useMemo: (fn: () => unknown) => fn(), useState: (v: unknown) => [v, () => {}], useRef: (v: unknown) => ({ current: v }) },
     "@/lib/labels": labels, "@/lib/run-text": runText, "@/lib/plain": plain, "@/lib/empty": empty, "@/lib/route": route, "@/lib/setup": setup,
     "@/lib/format": format, "@/lib/decision": decision, "@/lib/feed-motion": feedMotion, "@/lib/note-page": notePage,
+    // ORB-509 R9: 홈 모니터링 이슈 제목과 피드 카드 제목은 표시 함수를 거친다
+    "@/lib/card-text": cardText, "@/lib/work-title": workTitle,
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },
   };
   runInNewContext(transformSync(o.source ?? src("pages/home.tsx"), { loader: "tsx", format: "cjs", jsx: "transform", jsxFactory: "jsx", jsxFragment: "Fragment" }).code, {
