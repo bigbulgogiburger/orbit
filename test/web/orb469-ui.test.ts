@@ -68,6 +68,7 @@ function capturing(buttons: Captured[]) {
 const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
 /** React 가 글 조각 사이에 넣는 빈 주석을 뗀다. */
 const bare = (html: string) => html.replaceAll("<!-- -->", "");
+const visible = (html: string) => html.replace(/<[^>]*>/g, "");
 /** 선택지의 꾸밈 속성(data-slot · class · selected)을 떼어 값과 글만 본다. */
 const plainOptions = (html: string) => html.replace(/<option[^>]*?( value="[^"]*")[^>]*>/g, "<option$1>");
 const delegateProps = (w: unknown) => ({ w, pickedAgent: "", onPickAgent() {}, lastHold: null, onHold() {}, onDone() {} });
@@ -232,7 +233,7 @@ test("#472 하위 이슈 - 제목 · 저장소 · 상태 · 기다림 줄과, �
   assert.match(empty, /하위 이슈가 없어요/);
   assert.doesNotMatch(empty, /id="sub-repo"/);
   const legacy = workScreen({ reads: { "/api/work?parentId=w": kids } }).render("SubIssues", { w: base });
-  assert.match(legacy, /웹 고치기[\s\S]*shop-api[\s\S]*❗ 먼저: API 바꾸기/);
+  assert.match(visible(legacy), /웹 고치기[\s\S]*shop-api[\s\S]*❗ 먼저: API 바꾸기/);
   assert.doesNotMatch(legacy, /저장소 고르지 않음/);
 });
 
@@ -244,14 +245,14 @@ test("#471 이슈 목록 줄 · 홈 모니터링 줄에 기다림 표지 - 앞 �
   });
   const row = (name: string, props: object) => bare(draw(name, props));
   const later = item("w2", "웹 고치기", "todo", { dependsOn: ["w1"] });
-  assert.match(row("Row", { w: later, projectName: "쇼핑", known: [item("w1", "API 바꾸기", "in_progress")] }), /❗ 먼저: API 바꾸기/);
+  assert.match(visible(row("Row", { w: later, projectName: "쇼핑", known: [item("w1", "API 바꾸기", "in_progress")] })), /❗ 먼저: API 바꾸기/);
   assert.doesNotMatch(row("Row", { w: later, projectName: "쇼핑", known: [item("w1", "API 바꾸기", "done")] }), /❗/);
   assert.match(row("Row", { w: later, projectName: "쇼핑" }), /❗ 먼저 끝나야 할 이슈를 확인하지 못했어요/, "목록에서 못 찾으면 모름");
   assert.doesNotMatch(row("Row", { w: base, projectName: "쇼핑" }), /❗/);
   // 홈 - 모니터링이 만든 이슈 줄(디렉터리 이슈 목록에서 앞 이슈를 찾는다)
   const incident = { ...item("m1", "에러 늘어남", "todo", { kind: "incident", dependsOn: ["w1"] }), assigneeAgentId: null };
   const shown = bare(homeHtml(now, { dir: { monitoringWork: [incident], work: [item("w1", "API 바꾸기", "todo")] } }));
-  assert.match(shown, /에러 늘어남[\s\S]*❗ 먼저: API 바꾸기/);
+  assert.match(visible(shown), /에러 늘어남[\s\S]*❗ 먼저: API 바꾸기/);
   const quiet = bare(homeHtml(now, { dir: { monitoringWork: [incident], work: [item("w1", "API 바꾸기", "done")] } }));
   assert.match(quiet, /에러 늘어남/);
   assert.doesNotMatch(quiet, /❗/);

@@ -1,5 +1,5 @@
 // 일감 - Linear 같은 촘촘한 목록(상태별 묶음)과 보드, 일감 상세(전이). 진행 중으로 들어가는 길은 담당 에이전트의 집기(checkout)뿐이다.
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Bot, ChevronDown, CircleStop, Columns3, GitCommitHorizontal, Plus, Receipt, Rows3, ScanSearch, ShieldAlert, Stamp } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
@@ -1052,40 +1052,134 @@ function WorkLinks({ w, onSaved }: { w: WorkDetail; onSaved: () => void }) {
 
 const NO_SUB = { title: "", repoRoot: "", dependsOn: "" };
 const childIssuesPath = (id: string) => `/api/work?parentId=${enc(id)}`;
+const EXTERNAL_PROGRESS_TIMEOUT_MS = 15_000;
 
-function useExternalProgress(items: WorkItem[] | undefined, w: WorkDetail) {
+type ExternalProgressResult = { state: "pending" | "failed" } | { state: "ok"; ref: ProgressRef };
+type ExternalProgressRow = { state: "reading" } | { state: "failed"; id: string };
+type ExternalProgressRead = {
+  refs?: ReadonlyMap<string, ProgressRef>;
+  rows?: ReadonlyMap<string, ExternalProgressRow>;
+  retry: () => void;
+};
+
+function useExternalProgress(items: WorkItem[] | undefined, w: WorkDetail, enabled: boolean): ExternalProgressRead {
   const { id, projectId } = w;
-  const [read, setRead] = useState<{ items: WorkItem[]; id: string; projectId: string; refs: Map<string, ProgressRef> }>();
+  const ids = useMemo(() => items && enabled ? externalProgressIds(items)?.sort() ?? null : undefined, [items, enabled]);
+  const [read, setRead] = useState<{ key: string; results: ReadonlyMap<string, ExternalProgressResult> }>();
+  const [nonce, setNonce] = useState(0);
+  const onItems = useRef<((items: WorkItem[]) => void) | null>(null);
+  const key = ids?.length ? JSON.stringify([ids, id, projectId, nonce]) : null;
+
   useEffect(() => {
-    if (!items) return;
-    const ids = externalProgressIds(items);
-    if (ids.length === 0) return;
-    const abort = new AbortController();
-    void Promise.allSettled(ids.map(async (dep) => {
-      const item = await get<WorkDetail | null>(`/api/work/${enc(dep)}`, abort.signal);
-      if (item?.id !== dep || item.projectId !== projectId || typeof item.title !== "string" || typeof item.status !== "string") return null;
+    if (key === null) {
+      setRead(undefined);
+      return;
+    }
+    const [deps, , projectId]: [string[], string, string, number] = JSON.parse(key);
+    const results = new Map<string, ExternalProgressResult>(deps.map((dep) => [dep, { state: "pending" }]));
+    const publish = () => setRead({ key, results: new Map(results) });
+    const readRef = async (dep: string, signal: AbortSignal) => {
+      const item = await get<WorkDetail | null>(`/api/work/${enc(dep)}`, signal);
+      if (item?.id !== dep || item.projectId !== projectId || typeof item.title !== "string" || typeof item.status !== "string" || !Object.hasOwn(WORK, item.status)) return null;
       if (item.dependsOn !== undefined && (!Array.isArray(item.dependsOn) || item.dependsOn.some((d) => typeof d !== "string"))) return null;
       return item;
-    })).then((results) => {
-      if (!abort.signal.aborted) {
-        const refs = new Map<string, ProgressRef>();
-        for (const result of results) if (result.status === "fulfilled" && result.value) refs.set(result.value.id, result.value);
-        setRead({ items, id, projectId, refs });
+    };
+    let lastItems: WorkItem[] | undefined;
+    let active: { abort: AbortController; timer: ReturnType<typeof setTimeout> } | undefined;
+    let queued = false;
+    const start = () => {
+      const abort = new AbortController();
+      const { signal } = abort;
+      // 다시 읽을 때도 지난 결과를 보이고, 이번에 응답을 기다리는 ID만 따로 기억한다.
+      const pending = new Set(deps);
+      const end = () => {
+        clearTimeout(timer);
+        active = undefined;
+        if (queued) {
+          queued = false;
+          start();
+        }
+      };
+      const timer = setTimeout(() => {
+        for (const dep of deps) {
+          if (pending.has(dep)) results.set(dep, { state: "failed" });
+        }
+        abort.abort();
+        publish();
+        end();
+      }, EXTERNAL_PROGRESS_TIMEOUT_MS);
+      const finish = (dep: string, ref: ProgressRef | null) => {
+        if (signal.aborted) return;
+        pending.delete(dep);
+        results.set(dep, ref ? { state: "ok", ref } : { state: "failed" });
+        publish();
+        if (pending.size === 0) end();
+      };
+      active = { abort, timer };
+      for (const dep of deps) void readRef(dep, signal).then((ref) => finish(dep, ref), () => finish(dep, null));
+    };
+
+    onItems.current = (items) => {
+      // 첫 목록은 이 키의 첫 조회가 이미 읽고 있다.
+      if (lastItems === undefined) {
+        lastItems = items;
+        return;
       }
-    });
-    return () => abort.abort();
-  }, [items, id, projectId]);
-  return read && read.items === items && read.id === id && read.projectId === projectId ? read.refs : undefined;
+      // 뒤에 하위 목록 요청이 남아 있어도 새 목록을 받았으면 다시 읽는다.
+      if (items === lastItems) return;
+      lastItems = items;
+      if (active) queued = true;
+      else start();
+    };
+    publish();
+    start();
+    return () => {
+      onItems.current = null;
+      if (active) {
+        clearTimeout(active.timer);
+        active.abort.abort();
+      }
+    };
+  }, [key]);
+  useEffect(() => {
+    if (items) onItems.current?.(items);
+  }, [key, items]);
+
+  const retry = () => setNonce((value) => value + 1);
+  // 상한을 넘기면 조회를 건너뛰고 진행 표가 읽지 못한 앞 이슈를 표시한다.
+  if (!items || !ids?.length) return { retry };
+  const results = read?.key === key ? read.results : undefined;
+  const refs = new Map<string, ProgressRef>();
+  for (const [dep, result] of results ?? []) if (result.state === "ok") refs.set(dep, result.ref);
+
+  const requested = new Set(ids);
+  const rows = new Map<string, ExternalProgressRow>();
+  for (const item of items) {
+    if (item.status === "done" || !Array.isArray(item.dependsOn)) continue;
+    if (item.dependsOn.some((dep) => requested.has(dep) && (results?.get(dep)?.state ?? "pending") === "pending")) {
+      rows.set(item.id, { state: "reading" });
+    } else {
+      const failed = item.dependsOn.find((dep) => results?.get(dep)?.state === "failed");
+      if (failed !== undefined) rows.set(item.id, { state: "failed", id: failed });
+    }
+  }
+  return { refs, rows, retry };
 }
 
-function ProgressBadge({ state }: { state: keyof typeof PROGRESS_STATUS }) {
+function ProgressBadge({ state }: { state: keyof typeof PROGRESS_STATUS | "reading" }) {
+  if (state === "reading") return <Tone tone="muted">읽는 중</Tone>;
   const { symbol, label, tone } = PROGRESS_STATUS[state];
   return <Tone tone={tone}><span aria-hidden="true">{symbol}</span> {label}</Tone>;
 }
 
 const PROGRESS_LINK = "inline-flex min-h-6 min-w-6 max-w-full items-center font-medium underline underline-offset-2 [overflow-wrap:anywhere] focus-visible:outline-2 focus-visible:outline-ring";
 
-function ProgressTable({ table, onReload }: { table: RepoProgressTable; onReload: () => void }) {
+function ProgressTable({ table, onReload, externalRows, hasExternalRefs = false }: {
+  table: RepoProgressTable;
+  onReload: () => void;
+  externalRows?: ExternalProgressRead["rows"];
+  hasExternalRefs?: boolean;
+}) {
   return (
     <section aria-labelledby="repo-progress-title" className="mb-4 min-w-0 space-y-2">
       <h3 id="repo-progress-title" className="text-sm font-semibold">저장소별 진행</h3>
@@ -1095,10 +1189,13 @@ function ProgressTable({ table, onReload }: { table: RepoProgressTable; onReload
           <li key={group.key} className="min-w-0 space-y-2 px-3 py-2 text-sm">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <h4 className="min-w-0 font-medium [overflow-wrap:anywhere]">{group.number} {group.name}</h4>
-              <ProgressBadge state={group.state} />
+              <ProgressBadge state={group.rows.some((row) => externalRows?.get(row.id)?.state === "reading") ? "reading" : group.state} />
             </div>
             <ul className="space-y-2 border-l border-border/60 pl-2">
               {group.rows.map((row) => {
+                const external = externalRows?.get(row.id);
+                const reading = external?.state === "reading";
+                const unreadId = external?.state === "failed" ? external.id : row.unreadId;
                 const href = `#/work/${enc(row.id)}`;
                 const waitingTitle = row.waitingOn && waitTitle(row.waitingOn.title, row.waitingOn.remaining);
                 return (
@@ -1110,14 +1207,16 @@ function ProgressTable({ table, onReload }: { table: RepoProgressTable; onReload
                           <span aria-hidden="true">{PROGRESS_STATUS.waiting.symbol}</span>
                           <a href={'#/work/' + enc(row.waitingOn.id)} className={PROGRESS_LINK}>먼저: {waitingTitle}</a>
                         </Tone>
-                      ) : <ProgressBadge state={row.state} />}
+                      ) : <ProgressBadge state={reading && row.state === "unknown" ? "reading" : row.state} />}
                       {row.workStatus && row.workStatus !== PROGRESS_STATUS[row.state].label && <span className="text-xs text-muted-foreground">{row.workStatus}</span>}
                     </div>
                     {row.state !== "waiting" && row.waitingOn && <p className="text-xs text-muted-foreground">먼저: <a href={`#/work/${enc(row.waitingOn.id)}`} className={PROGRESS_LINK}>{waitingTitle}</a></p>}
-                    {row.state === "unknown" && (row.unreadId
-                      ? <p className="text-xs text-muted-foreground">앞 이슈를 확인하지 못했어요 - <a href={`#/work/${enc(row.unreadId)}`} className={PROGRESS_LINK}>앞 이슈를 열어 상태를 확인해 주세요</a></p>
+                    {!reading && row.state === "unknown" && (unreadId
+                      ? <p className="text-xs text-muted-foreground">앞 이슈를 확인하지 못했어요 - <a href={`#/work/${enc(unreadId)}`} className={PROGRESS_LINK}>앞 이슈를 열어 상태를 확인해 주세요</a></p>
                       : <p className="text-xs text-muted-foreground">이슈 상태나 앞 관계를 확인하지 못했어요 - <a href={href} className={PROGRESS_LINK}>이슈를 열어 확인해 주세요</a></p>)}
-                    {row.predecessorsUnknown && <p className="text-xs text-muted-foreground">앞 이슈는 확인하지 못했어요{row.unreadId && <> - <a href={`#/work/${enc(row.unreadId)}`} className={PROGRESS_LINK}>앞 이슈 열기</a></>}</p>}
+                    {row.predecessorsUnknown && (reading
+                      ? <p className="text-xs text-muted-foreground">앞 이슈를 읽는 중이에요.</p>
+                      : <p className="text-xs text-muted-foreground">앞 이슈는 확인하지 못했어요{unreadId && <> - <a href={`#/work/${enc(unreadId)}`} className={PROGRESS_LINK}>앞 이슈 열기</a></>}</p>)}
                     {row.state === "blocked" && !row.workStatus && <p className="text-xs text-muted-foreground"><a href={href} className={PROGRESS_LINK}>이슈를 열어 막힌 이유를 확인해 주세요</a></p>}
                     {row.needsRepo && <p className="text-xs text-muted-foreground"><a href={href} className={PROGRESS_LINK}>저장소를 골라 주세요</a> - 고르기 전에는 위임할 수 없어요</p>}
                   </li>
@@ -1127,7 +1226,7 @@ function ProgressTable({ table, onReload }: { table: RepoProgressTable; onReload
           </li>
         ))}
       </ul>
-      {table.groups.some((group) => group.state === "unknown" || group.rows.some((row) => row.state === "unknown" || row.predecessorsUnknown)) &&
+      {(hasExternalRefs || table.groups.some((group) => group.state === "unknown" || group.rows.some((row) => row.state === "unknown" || row.predecessorsUnknown))) &&
         <Button type="button" size="xs" variant="outline" onClick={onReload}>진행 다시 읽기</Button>}
     </section>
   );
@@ -1322,15 +1421,15 @@ function SubIssues({ w }: { w: WorkDetail }) {
   const q = useApi<{ items: WorkItem[] }>(childIssuesPath(w.id));
   const [form, setForm] = useState(NO_SUB);
   const items = q.data?.items ?? [];
-  const external = useExternalProgress(repos.length >= 2 && !q.error && !q.refreshing ? q.data?.items : undefined, w);
-  const progress = repoProgress(items, repos, { external });
+  const external = useExternalProgress(q.data?.items, w, repos.length >= 2);
+  const progress = repoProgress(items, repos, { external: external.refs });
   const empty = form.title.trim() === "";
   const onChanged = () => { q.reload(); bumpChange(); };
   return (
     <Section title="하위 이슈" description="큰 일을 저장소별 이슈로 나눠요. 먼저 끝나야 할 이슈를 고르면 그 이슈가 끝난 뒤에 위임해요.">
-      {q.error ? <ErrorState error={q.error} onRetry={q.reload} /> : !q.data ? <ListSkeleton rows={2} /> : (
+      {q.error && !q.refreshing ? <ErrorState error={q.error} onRetry={q.reload} /> : !q.data ? <ListSkeleton rows={2} /> : (
         <>
-          {progress && <ProgressTable table={progress} onReload={q.reload} />}
+          {progress && <ProgressTable table={progress} onReload={() => { external.retry(); q.reload(); }} externalRows={external.rows} hasExternalRefs={Boolean(external.refs?.size)} />}
           <ListGroup empty={<span>하위 이슈가 없어요.</span>}>
             {items.map((c) => (
               <ListRow key={c.id} href={`#/work/${enc(c.id)}`} title={c.title} icon={<WorkIcon status={c.status} className="size-4" />}

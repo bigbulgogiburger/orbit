@@ -168,7 +168,6 @@ export function AgentPage({ id }: { id: string }) {
   if (!q.data) return <><StatusStrip tone="muted" label="읽는 중">에이전트 상태를 가져오고 있어요.</StatusStrip><PageSkeleton /></>;
   const { agent: a, runs } = q.data;
   const lead = a.role === "lead"; // GUARD:orb153-role
-  const pickupHint = a.status === "retired" ? "은퇴해서 이 설정은 작동하지 않아요" : "담당 에이전트만 쓸 수 있는 설정이에요";
   const savedMood = dir.moodOf(a);
   const mood = savedMood === "working" ? "unknown" : savedMood;
   const project = dir.projectOf(a.projectId);
@@ -323,12 +322,11 @@ export function AgentPage({ id }: { id: string }) {
       </div>
       {chat !== null && recentRuns}
         <Section title="설정" variant="boxed">
-          {/* 리드는 아래 스위치로 본다(ORB-240). '가져온 이슈 바로 시작'도 아래 스위치로 - 담당이 이 에이전트가 맡은 이슈를 가져오면 이 에이전트의 설정으로 시작한다(효과가 있다) */}
-          {!lead && <KV rows={[[WORK_START_LABELS.pickup, `${a.autoPickup ? "켬" : "끔"} · 새 이슈를 스스로 가져오지 않아요 - ${pickupHint}`]]} />}
-          <ReportsToEditor key={`reports:${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} refresh={refresh} />
-          {lead && <PickupSwitches key={`pickup:${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />}
-          {/* 담당이 아니어도 '바로 시작'은 효과가 있다(담당의 직속일 때, 담당이 이 에이전트가 맡은 이슈를 가져오면) - 만든 뒤에도 끄고 켤 수 있게 그 스위치 하나를 둔다 */}
-          {!lead && <PickupSwitches key={`start:${a.id}:${a.version}`} agent={a} startOnly canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />}
+          <div className="grid grid-cols-1 items-start gap-x-6 gap-y-4 lg:grid-cols-2">
+            <ReportsToEditor key={`reports:${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} refresh={refresh} />
+            {lead && <PickupSwitches key={`pickup:${a.id}:${a.version}`} agent={a} canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />}
+            {!lead && <PickupSwitches key={`start:${a.id}:${a.version}`} agent={a} startOnly canManage={q.data.canManageLook && a.status !== "retired"} retired={a.status === "retired"} refresh={refresh} />}
+          </div>
           {q.data.canManageLook && a.status !== "retired" ? (
             <InstructionsEditor key={a.id} agent={a} refresh={refresh} />
           ) : a.instructions && (
@@ -388,7 +386,7 @@ function ReportsToEditor({ agent, canManage, refresh }: { agent: Agent; canManag
   const [reportsTo, setReportsTo] = useState(agent.reportsTo ?? "");
   const [conflict, setConflict] = useState(false);
   return (
-    <div className="mt-4 grid max-w-md gap-2">
+    <div className="grid min-w-0 gap-2">
       <label htmlFor="agent-reports-to" className="text-[13px] font-medium">보고 대상 변경</label>
       <select id="agent-reports-to" className={SELECT_CLASS}
         value={reportsTo} disabled={!canManage || conflict} onChange={e => setReportsTo(e.target.value)}>
@@ -454,9 +452,11 @@ function PickupSwitches({ agent, canManage, retired, refresh, startOnly = false 
   ];
   // 담당이 아니면 스스로 가져오기와 묶지 않는다(그 스위치는 담당만 효과) - 언제 효과가 있는지와 어떤 이슈만 바로 시작하는지는 만들기 창과 같은 글로
   const rows = startOnly ? [{ ...both[1]!, disabled: why !== null || busy, hint: START_MODE.startHint }] : both;
+  const pickupHint = retired ? "은퇴해서 이 설정은 작동하지 않아요" : "담당 에이전트만 쓸 수 있는 설정이에요";
   return (
-    <div className="mt-4 space-y-3 border-t border-border pt-3" data-testid="pickup-switches">
+    <div className="min-w-0 space-y-3 border-t border-border pt-3 lg:border-t-0 lg:pt-0" data-testid="pickup-switches">
       <p className="text-sm font-medium">{WORK_START_LABELS.group}</p>
+      {startOnly && <p className="text-xs text-muted-foreground">새 이슈를 스스로 가져오지 않아요. {pickupHint}.</p>}
       {rows.map((r) => (
         <div key={r.id} className="flex items-start gap-2.5">
           <Checkbox id={r.id} className="mt-0.5" checked={r.on} disabled={r.disabled} onCheckedChange={(c) => r.flip(c === true)} />

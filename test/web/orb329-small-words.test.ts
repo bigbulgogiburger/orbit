@@ -35,7 +35,7 @@ test("ORB-329 3·4·5 은퇴한 에이전트: 은퇴 문장은 머리 띠 한 �
   assert.match(org, /ok=\{retiredToast\(a\.name\)/);
   assert.doesNotMatch(org, /ok=\{RETIRED_NOTE/, "알림이 띠와 같은 문장");
   assert.equal(count(org, "? RETIRED_NOTE"), 1, "은퇴 문장을 화면에 두 번 그린다");
-  assert.match(org, /const pickupHint = a\.status === "retired" \? "은퇴해서 이 설정은 작동하지 않아요" : "담당 에이전트만 쓸 수 있는 설정이에요";/);
+  assert.match(org, /const pickupHint = retired \? "은퇴해서 이 설정은 작동하지 않아요" : "담당 에이전트만 쓸 수 있는 설정이에요";/);
 });
 
 test("ORB-329 6 명령 템플릿 시험 읽기: 단계 이유가 이미 말한 로그인·CLI 없음 문장을 상자에서 또 쓰지 않는다", () => {

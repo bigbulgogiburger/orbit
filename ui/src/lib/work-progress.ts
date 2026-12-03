@@ -1,7 +1,7 @@
 import { workListCapped } from "./goal-work.ts";
 import { WORK } from "./labels.ts";
 import type { Repo, WorkItem } from "./types.ts";
-import { repoNameOf, subIssueBody, type WaitRef } from "./work-links.ts";
+import { repoNameOf, subIssueBody, waitRemaining, type WaitRef } from "./work-links.ts";
 
 type ProgressRepo = Pick<Repo, "rootCommit" | "name">;
 export type ProgressRef = WaitRef & Pick<WorkItem, "dependsOn">;
@@ -31,7 +31,8 @@ export const PROGRESS_STATUS = {
 
 const EXTERNAL_LIMIT = 20;
 
-export function externalProgressIds(items: readonly ProgressItem[]): string[] {
+/** null은 상한을 넘겨 외부 이슈를 읽지 않는 경우다. */
+export function externalProgressIds(items: readonly ProgressItem[]): string[] | null {
   const siblings = new Set(items.map((w) => w.id));
   const ids = new Set<string>();
   for (const w of items) {
@@ -39,7 +40,7 @@ export function externalProgressIds(items: readonly ProgressItem[]): string[] {
     for (const id of w.dependsOn) {
       if (siblings.has(id)) continue;
       ids.add(id);
-      if (ids.size > EXTERNAL_LIMIT) return [];
+      if (ids.size > EXTERNAL_LIMIT) return null;
     }
   }
   return [...ids];
@@ -78,14 +79,23 @@ function progressRow(w: ProgressItem, depth: number | null, known: ReadonlyMap<s
   const base = { id: w.id, title: w.title, number: numberOf(depth), needsRepo: !w.repoRoot };
   if (w.status === "done") return { ...base, state: "done" };
   const deps = Array.isArray(w.dependsOn) ? w.dependsOn : null;
-  const unreadId = deps?.find((id) => !Object.hasOwn(WORK, known.get(id)?.status ?? ""));
+  const waiting: ProgressRef[] = [];
+  let unreadId: string | undefined;
+  let unknown = 0;
+  for (const id of deps ?? []) {
+    const dep = known.get(id);
+    if (!dep || !Object.hasOwn(WORK, dep.status)) {
+      unreadId ??= id;
+      unknown++;
+    } else if (dep.status !== "done") {
+      waiting.push(dep);
+    }
+  }
   const predecessorsUnknown = deps === null || unreadId !== undefined || cycle;
   const blocked = w.status === "blocked" || w.status === "cancelled";
   if (!blocked && (predecessorsUnknown || !Object.hasOwn(WORK, w.status))) return { ...base, state: "unknown", unreadId }; // GUARD:orb477-unknown
-  const waiting = cycle || deps === null ? [] : deps.map((id) => known.get(id))
-    .filter((dep) => dep !== undefined && dep.status !== "done" && Object.hasOwn(WORK, dep.status));
-  const first = waiting[0];
-  const waitingOn = first && { id: first.id, title: first.title, remaining: waiting.length - 1 };
+  const first = cycle ? undefined : waiting[0];
+  const waitingOn = first && { id: first.id, title: first.title, remaining: waitRemaining(waiting.length, unknown) };
   if (blocked) return { ...base, state: "blocked", workStatus: w.status === "cancelled" ? "취소됨" : undefined, waitingOn, unreadId, predecessorsUnknown };
   if (waitingOn) return { ...base, state: "waiting", waitingOn };
   return { ...base, state: "active", workStatus: WORK[w.status]?.text };

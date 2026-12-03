@@ -153,7 +153,13 @@ function screen(file: string, extra: Record<string, unknown> = {}) {
     module: mod, exports: mod.exports, jsx, Fragment: "Fragment", location: { hash: String(extra.hash ?? "") },
     require(n: string) {
       if (n in extra) return extra[n];
-      if (n === "react") return { useState: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof v === "function" ? v() : v; return [slots[i], (next: unknown) => { slots[i] = typeof next === "function" ? next(slots[i]) : next; }]; }, useEffect: (f: () => void) => { effects.push(f); }, useRef: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = { current: v }; return slots[i]; }, useId: () => "field" };
+      if (n === "react") return {
+        useState: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = typeof v === "function" ? v() : v; return [slots[i], (next: unknown) => { slots[i] = typeof next === "function" ? next(slots[i]) : next; }]; },
+        useEffect: (f: () => void) => { effects.push(f); },
+        useMemo: (calculate: () => unknown) => calculate(),
+        useRef: (v: unknown) => { const i = cursor++; if (!(i in slots)) slots[i] = { current: v }; return slots[i]; },
+        useId: () => "field",
+      };
       if (n === "@/components/common") return fieldParts;
       if (n === "@/lib/clarify") return clarify;
       if (n === "@/lib/labels") return labels;
