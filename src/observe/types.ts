@@ -47,6 +47,10 @@ export type Source = {
   problemCode?: import("./cli-guide.ts").CliProblemCode | null;
   /** 마지막 못 읽음의 다음 길(ORB-367) - 던진 곳이 아는 사실로만 정한다. 옛 행·모르는 실패는 없음(= null). */
   problemNext?: ProblemNext | null;
+  /** 마지막 읽기 실패의 원인(ORB-506·507). 옛 행은 없음. */
+  problemReason?: ProblemReason | null;
+  /** problemReason 을 낸 그 읽기가 쓴 키 파일 경로(ORB-507) - 키를 바꾼 뒤 옛 거절로 새 키의 권한 명령을 내지 않게. 키 파일이 아니면 없음. */
+  problemKeyPath?: string | null;
   /**
    * CLI 안내의 근거(ORB-144) - CLI 가 실제로 돈 실행만 남긴다(실행 전에 멈춘 실패·원인 모를 실패는 바꾸지 않음).
    * lastAuth = 인증 결과가 드러난 마지막 실행(원천 공통 - 버전이 달라도 같은 로그인·금고 키를 쓴다).
@@ -62,6 +66,17 @@ export type Source = {
  */
 export const PROBLEM_NEXT = ["retry", "connection", "host", "host-changed", "secrets", "settings"] as const;
 export type ProblemNext = (typeof PROBLEM_NEXT)[number];
+const PROBLEM_REASONS = ["key-missing", "key-unreadable", "key-format", "key-unverified", "key-permissions",
+  "service-not-found", "container-not-found", "log-file-not-found", "log-target-unverified", "log-permission-denied", "timeout"] as const;
+type ProblemReason = (typeof PROBLEM_REASONS)[number];
+/** SSH 키 파일 인증의 키 경로 - 다른 인증 · 별칭 · SSH 아님은 null. */
+export function connectionKeyPath(c: Source["connection"]): string | null {
+  if (c.kind !== "ssh" || "alias" in c.target) return null;
+  return c.target.auth.kind === "key-file" ? c.target.auth.path : null;
+}
+export function sourceProblemReason(value: unknown): ProblemReason | null {
+  return PROBLEM_REASONS.find(reason => reason === value) ?? null;
+}
 /** 읽기 한 번의 결과 수(ORB-367) - 서로 다른 이슈 수. 같은 회차에 만들고 더한 이슈는 created 에만. more = 아직 남은 범위가 있음(밀린 로그·다음 쪽). */
 /** lines: 끝 N줄만 읽는 방식(tail)이면 그 N - 그 앞의 로그는 읽지 않았으니 '없음'을 그 범위로만 말한다(RV1-3). */
 export type ReadResult = { created: number; updated: number; more: boolean; lines?: number; issueIds: string[] };

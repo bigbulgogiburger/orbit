@@ -17,7 +17,7 @@ import { checkSetupName, ensureObserve, getSource, incidentFor, owner, recordRun
 import { checkSshLogTarget, cloudRead, confirmHost, normalizeFingerprint, scanHost, SshLogTargetFailure, sshRead, TemplateReadError, templateRead } from "./transport.ts";
 import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
 import { enabledTemplate } from "./template-card.ts";
-import { PROBLEM_NEXT, type ProblemNext, type ReadResult, type Source } from "./types.ts";
+import { PROBLEM_NEXT, connectionKeyPath, sourceProblemReason, type ProblemNext, type ReadResult, type Source } from "./types.ts";
 import { advanceMetrics, metricPiece, readSshWithMetrics } from "./metrics.ts";
 import { checkKeyFile } from "./key-file.ts";
 import { admissionBlocked, inspectSshSteps, pendingProbeSteps, SSH_SETUP_LIMIT_MS, type SshProbe, waitForSsh } from "./probe.ts";
@@ -43,10 +43,15 @@ export function problemNextOf(e: unknown): ProblemNext | null {
   const next = e instanceof OrbitError ? e.detail.next : undefined;
   return (PROBLEM_NEXT as readonly unknown[]).includes(next) ? next as ProblemNext : null;
 }
-function unreadable(app: App, s: Source, message: string, code: CliProblemCode | null = null, ran?: { templateId: string | null; outcome: RunOutcome }, probe = false, next: ProblemNext | null = null): Source {
+function unreadable(app: App, s: Source, message: string, code: CliProblemCode | null = null, ran?: { templateId: string | null; outcome: RunOutcome },
+  probe = false, failure?: unknown, fallbackNext: ProblemNext | null = null): Source {
   const current = getSource(app, s.id);
   if (!probe) delete current.metricState;
-  current.status = "unreadable"; current.problem = message; current.problemCode = code; current.problemNext = next;
+  current.status = "unreadable"; current.problem = message; current.problemCode = code;
+  current.problemNext = problemNextOf(failure) ?? fallbackNext;
+  // 원인과 그 원인을 낸 읽기의 키 경로를 함께 둔다(ORB-507) - 목록은 지금 키 경로와 같을 때만 키 권한 명령을 보인다.
+  current.problemReason = sourceProblemReason(failure instanceof OrbitError ? failure.detail.reason : undefined);
+  current.problemKeyPath = current.problemReason === "key-permissions" ? connectionKeyPath(s.connection) : null;
   current.catchingUp = false;
   const at = app.now().toISOString();
   if (!probe) current.lastAttemptAt = at; // 확인(probe)은 정기 읽기 일정을 밀지 않는다(ORB-259)
@@ -309,7 +314,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     // 확인(probe)은 연결만 본다 - 에러를 모으지 않으니 '마지막으로 읽은 때'·정기 읽기 일정을 바꾸지 않는다(ORB-259).
     if (probe) current.lastProbeAt = at;
     else { current.cursor = s.cursor; current.lastReadAt = at; current.lastAttemptAt = s.lastAttemptAt; }
-    current.status = "ok"; current.problem = null; current.problemCode = null; current.problemNext = null;
+    current.status = "ok"; current.problem = null; current.problemCode = null; current.problemNext = null; current.problemReason = null; current.problemKeyPath = null;
     // 저장 지문으로 읽기 전에 받아 둔 대조 지문만 지운다. 읽는 동안 새로 받은 지문은 보존한다.
     if (s.connection.kind === "ssh" && s.pendingHost && current.pendingHost?.fingerprint === s.pendingHost.fingerprint &&
       current.hostKey?.key === s.hostKey?.key) current.pendingHost = null;
@@ -361,7 +366,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     const metricProblem = metricOutcome?.failure?.message ?? "못 읽음 - 로그 수집은 완료했지만 서버 수치를 확인하지 못했어요";
     const summary = metricFailed ? "로그 읽기 완료 · 수치 읽기에 실패했어요" : catchingUp ? "밀린 로그 따라잡는 중" : metrics ? `고정 읽기 완료 · CPU ${metrics.cpu}% · 메모리 ${metrics.memory}% · 디스크 ${metrics.disk}%` : "고정 읽기 명령 완료";
     endRun(app, runId!, { status: metricFailed ? "failed" : "succeeded", outcome: metricFailed ? "unreadable" : probe ? "observe-probed" : "observed", summary, ...(metricFailed ? { error: metricProblem } : {}), usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
-    const result = metricFailed ? unreadable(app, latest, metricProblem, null, undefined, false, problemNextOf(metricOutcome?.failure) ?? "retry") : latest;
+    const result = metricFailed ? unreadable(app, latest, metricProblem, null, undefined, false, metricOutcome?.failure, "retry") : latest;
     for (const { workId, count, metric } of created) {
       notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: ${metric ? "수치 초과" : "에러"} 이슈`, body: metric ? "수치와 임계값·담당 선택 근거를 이슈에서 보세요." : "가린 로그 조각과 담당 선택 근거를 이슈에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });
       if (s.autoDiagnose) await diagnose(app, workId, id, "auto");
@@ -403,7 +408,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     if (e instanceof OrbitError && e.detail.admission === "ESTOP") {
       const current = getSource(app, id);
       if (!probe) delete current.metricState;
-      current.status = "stopped"; current.problem = STOPPED_TEXT; current.problemCode = null; current.problemNext = null;
+      current.status = "stopped"; current.problem = STOPPED_TEXT; current.problemCode = null; current.problemNext = null; current.problemReason = null; current.problemKeyPath = null;
       const at = app.now().toISOString();
       if (!probe) current.lastAttemptAt = at;
       // CLI 가 이미 답한 뒤 멈췄으면 그 실행이 드러낸 것(인증 등)은 남긴다(ORB-144 와 같음).
@@ -411,7 +416,7 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       saveSource(app, current);
       return current;
     }
-    const failure = unreadable(app, s, message, code, outcome && s.connection.kind !== "ssh" ? { templateId, outcome } : undefined, probe, problemNextOf(e));
+    const failure = unreadable(app, s, message, code, outcome && s.connection.kind !== "ssh" ? { templateId, outcome } : undefined, probe, e);
     if (finishSetup && e instanceof SshLogTargetFailure) throw e;
     if (finishSetup && e instanceof OrbitError && e.detail.reason === "timeout") throw finishTimeout();
     return failure;

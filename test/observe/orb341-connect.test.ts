@@ -129,7 +129,10 @@ test("ORB-341 UI defaults, advanced SSH path, diagnosis prerequisite and manual 
   assert.match(wizard, /f\.auto === "on" && ready\.data\?\.ok !== true[\s\S]*무인 실행 조건을 확인해 주세요/);
   assert.doesNotMatch(ui + wizard, /"리드가 진단 시작"/);
   assert.match(ui, /지금 읽기/); assert.match(ui, /읽는 중…/);
-  assert.match(ui, /icacls/); assert.match(ui, /diagnosisReady/);
+  // The actual icacls command, path and clipboard are verified by orb507-key-command-list.
+  assert.match(ui, /reason === "key-permissions" && keyPath\s*\? keyPermissionCommand\(/);
+  assert.match(ui, /<KeyCommand key=\{command\} command=\{command\} \/>/);
+  assert.match(ui, /diagnosisReady/);
 });
 test("ORB-341 reading state prevents duplicate remote reads and rejects connection edits until completion", async () => {
   const w = await world();

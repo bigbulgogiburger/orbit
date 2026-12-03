@@ -9,14 +9,16 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import {
   ActionButton, AgentChip, CodeHint, EmptyState, ErrorState, Field, ListGroup,
-  Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, IdChip, fieldAria,
+  Notice, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why, fieldAria,
 } from "@/components/common";
+import { KeyCommand } from "@/components/key-command";
 import { LogCommandHint } from "@/components/log-command-hint";
 import {
   MetricSettings, MetricSummary, UNSAVED_OBSERVE_CHANGES, useObserveSettings, type MetricConfig, type MetricState,
 } from "@/components/observe-metrics";
 import { observeSourceDeleteConfirm } from "@/lib/confirm";
 import { OBSERVE_DECISION_TEXT } from "@/lib/card-text";
+import { keyPermissionCommand, sshFailureCopy } from "@/lib/connect-steps";
 import { workListHref } from "@/lib/goal-work";
 import { useApi, useNow } from "@/hooks/use-api";
 import { usePermit } from "@/hooks/use-permit";
@@ -56,6 +58,7 @@ export type Source = {
   problem: string | null;
   /** 못 읽음의 다음 길(ORB-367) - 옛 서버·옛 행은 없음. */
   problemNext?: ProblemNext | null;
+  problemReason?: string | null;
   /** CLI 문제 코드(ORB-144) - 있으면 CliNotice 가 설치·로그인 길을 말한다. */
   problemCode?: string | null;
   lastReadAt: string | null;
@@ -200,7 +203,7 @@ function SourceSettings({ source, reload, open, onToggle }: {
         </Field>}
         <LogCommandHint log={logKind} target={logTarget} lines={lines} />
         <label className="flex items-center gap-2">
-          <input type="checkbox" checked={sudo}
+          <input type="checkbox" data-observe-sudo="" checked={sudo}
             onChange={(e) => change("sudo", e.target.checked)} />
           sudo -n 사용 (NOPASSWD 만)
         </label>
@@ -335,9 +338,10 @@ export function SourceService({ s, open, reload }: { s: Source; open: boolean; r
 }
 
 /** 소스 한 건 - 맨 위 한 줄 요약(상태·이름·대상·마지막 읽기·만든 이슈·지금 읽기), 막힌 것 띠 하나, 나머지는 펼침 안(ORB-367). */
-function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
+function SourceItem({ s, isOwner, platform, vault, busy, connect, readIntent, reload }: {
   s: Source;
   isOwner: boolean;
+  platform?: string;
   vault: VaultStatus | undefined;
   busy: boolean;
   connect: (s: Source, read?: boolean, fingerprint?: string) => Promise<ConnectReply>;
@@ -504,6 +508,12 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
           // 코드 접두는 본문에서 떼어 작은 표지로, 예산·멈춤이면 풀러 가는 길(ORB-314 H-17)
           const pr = sourceProblem(s.problem, s.projectId);
           const nx = unreadableNext(s.problemNext, isOwner, s.connection.kind === "ssh");
+          const reason = s.connection.kind === "ssh" && s.status === "unreadable" ? s.problemReason : null;
+          const journal = reason === "log-permission-denied" ? sshFailureCopy(reason) : undefined;
+          const target = s.connection.target;
+          const keyPath = !target?.alias && target?.auth?.kind === "key-file" ? target.auth.path : undefined;
+          const command = reason === "key-permissions" && keyPath
+            ? keyPermissionCommand({ platform, path: keyPath }) : undefined;
           const retry = s.status === "unreadable" && pr.steps.length === 0 && nx.retry && !s.problemCode;
           const action = s.status === "unreadable" && nx.scanHost ? (
             <ActionButton size="sm" variant="outline" disabled={reading}
@@ -517,10 +527,11 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
           ) : retry ? readNow("지금 다시 읽기") : undefined;
           return (
             <Notice tone="warn" action={action}>
-              {pr.text.replace(/^못 읽음 [—-] /, "")}
-              {nx.hint && <> {nx.hint}</>}
+              {journal ? <>{journal.text} {journal.next}</> : pr.text.replace(/^못 읽음 [—-] /, "")}
+              {nx.hint && (!journal || !isOwner) && <> {nx.hint}</>}
               {nx.open && (
-                <> <button type="button" className="font-medium underline" onClick={() => openFix(nx.open!)}>
+                <> <button type="button" className="font-medium underline"
+                  onClick={() => openFix(nx.open!, journal ? "[data-observe-sudo]" : undefined)}>
                   {nx.open === "settings" ? "연결 설정 열기" : "인증 칸 열기"}
                 </button></>
               )}
@@ -530,12 +541,9 @@ function SourceItem({ s, isOwner, vault, busy, connect, readIntent, reload }: {
               {pr.steps.length === 0 && s.status === "stopped" && <> <a href="#/heartbeat"
                 className="font-medium underline">하트비트로 가기</a></>}
               {pr.code && <> <CodeHint code={pr.code} /></>}
-              {/키 파일.*다른 계정/.test(s.problem!) && (
-                <div className="mt-2 grid gap-2">
-                  <p>PowerShell에서 키 경로를 바꿔 실행하세요. 명령을 누르면 복사돼요.</p>
-                  <IdChip max="100%"
-                    id={'icacls "<키 파일 경로>" /inheritance:r /grant:r "${env:USERNAME}:(R)"'} />
-                  <p>다른 계정의 명시적 권한도 남아 있다면 제거하세요. Git의 ssh는 연결 설정의 고급 설정에서 골라요.</p>
+              {command && (
+                <div className="mt-2">
+                  <KeyCommand key={command} command={command} />
                 </div>
               )}
             </Notice>
@@ -658,7 +666,7 @@ export function ObservePage() {
           {q.data.sources.map((s) => s.setupPending ? (
             <PendingSource key={s.id} s={s} isOwner={isOwner} reload={q.reload} />
           ) : (
-            <SourceItem key={s.id} s={s} isOwner={isOwner} vault={vault.data}
+            <SourceItem key={s.id} s={s} isOwner={isOwner} platform={session?.platform} vault={vault.data}
               busy={reading[s.id] === true} connect={connect}
               readIntent={readIntent[s.id]} reload={q.reload} />
           ))}

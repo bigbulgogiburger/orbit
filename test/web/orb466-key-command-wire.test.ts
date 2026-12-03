@@ -20,12 +20,15 @@ test("#466 마법사가 키 파일 인증일 때만 키 경로를 넘기고 명�
   assert.match(src, /f\.auth === "key-file" && f\.path!\.trim\(\)[\s\S]{0,80}platform: session\?\.platform, path: f\.path!\.trim\(\)/);
   assert.match(src, /serverTestRows\(rows, [^;]*, keyFile\)/);
   assert.match(src, /\{row\.command && <KeyCommand command=\{row\.command\} \/>\}/);
-  assert.match(src, /navigator\.clipboard\?\.writeText\(command\)/);
+  assert.match(src, /import \{ KeyCommand \} from "@\/components\/key-command"/);
+  const command = readFileSync(new URL("../../ui/src/components/key-command.tsx", import.meta.url), "utf8");
+  assert.match(command, /navigator\.clipboard\?\.writeText\(command\)/);
+  assert.match(command, />명령 복사<\/Button>/);
 });
 
 test("#453 리뷰 - 연결 저장이 대상 없음으로 막히면 원인과 고칠 버튼을 그대로 보인다", () => {
   const src = readFileSync(new URL("../../ui/src/pages/observe-wizard.tsx", import.meta.url), "utf8");
-  assert.match(src, /\["service-not-found", "container-not-found", "log-file-not-found"\]\.includes\(detail\.reason\)/);
+  assert.match(src, /\["service-not-found", "container-not-found", "log-file-not-found", "log-permission-denied"\]\.includes\(detail\.reason\)/);
   assert.match(src, /detail: metricsHostChanged \?\? missingCopy\?\.text \?\?/);
-  assert.match(src, /edit\("target", 3, missingCopy\.text\)/);
+  assert.match(src, /edit\(readFailure\.missing === "log-permission-denied" \? "sudo" : "target", 3, missingCopy\.text\)/);
 });
