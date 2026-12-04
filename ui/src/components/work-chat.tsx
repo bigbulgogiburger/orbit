@@ -14,7 +14,8 @@ import { useApi, type ApiState } from "@/hooks/use-api";
 import { enc, post } from "@/lib/api";
 import { candidateRunHref } from "@/lib/pickup";
 import { CHECK_WHEN_CLASS, candidateText, checkWhen, runBadge } from "@/lib/run-text";
-import { cardTitleText, roleName, WORK } from "@/lib/labels";
+import { roleName, WORK } from "@/lib/labels";
+import { cardTitleView } from "@/lib/card-text";
 import { CREATE_WORK_INSTEAD, type ClarifySession, type CommitResult, ENTER_HINT, NEW_CHAT_HINT, VIEWER_CHAT_NOTE, commitText, enterAction, noChatBrain, openWorkSession, readNextStep, readNotice, readSession, turnNotice, turnsFull, type TurnResult, workDraftOf } from "@/lib/clarify";
 import { WATCH_HOLD_LINK, watchHoldHref } from "@/lib/setup";
 import { focusSection } from "@/lib/focus-section";
@@ -23,7 +24,7 @@ import { usePermit } from "@/hooks/use-permit";
 import { useDir } from "@/hooks/use-directory";
 
 type TurnReply = { session: unknown; result: TurnResult };
-type RunsView = { runs: { id: string; kind: string; status: string; outcome?: string | null; projectId?: string | null; refs?: Record<string, unknown>; summary?: string }[]; startCards: { id: string; status: string; title: string }[] };
+type RunsView = { runs: { id: string; kind: string; status: string; outcome?: string | null; projectId?: string | null; refs?: Record<string, unknown>; summary?: string }[]; startCards: { id: string; status: string; title: string; display?: { issue: { start: number; text: string } } | null }[] };
 
 function chatReadNotice(session: ClarifySession) {
   const notice = readNotice(session);
@@ -125,7 +126,7 @@ export function WorkResult({ workItemId }: { workItemId: string }) {
         <Notice key={c.id} tone="info">
           시작 카드가 결정을 기다려요 -{" "}
           <a href={`#/approvals/${enc(c.id)}`} className="font-semibold hover:underline">
-            {cardTitleText(c.title)}
+            {cardTitleView(c)}
           </a>
         </Notice>
       ))}

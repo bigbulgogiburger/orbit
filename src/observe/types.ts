@@ -26,8 +26,15 @@ export type TestReport = { templateId: string; hash: string; at: string; ok: boo
 export type TemplateCheck = { ok: boolean; items: { rule: string; ok: boolean; reason: string }[] };
 export type Template = { id: string; sourceId: string; version: number; spec: TemplateSpec; hash: string; status: "proposed" | "applied" | "enabled" | "retired"; approvalId: string | null; test: TestReport | null; createdBy: string; at: string; updatedAt: string };
 export type Cursor = { since: string; token?: string; end?: number; seen: string[]; seenTimes?: Record<string, number> };
+export type SecretWriter = { pid: number; startedAt: number; connGen: number };
 export type Source = {
   id: string; projectId: string; name: string; agentId: string; autoDiagnose: boolean; connection: Connection; errorPattern: string;
+  /** 연결·인증·서버 키의 세대. 없으면 0. */
+  connGen?: number;
+  /** 금고 쓰기가 끝났다는 기록이 없으면 확인 성공을 근거로 쓰지 않는다. */
+  secretWritePending?: true;
+  /** 쓰기별 PID와 시작 시각. 연결 세대로 겹치는 쓰기를 구분한다. */
+  secretWriters?: SecretWriter[];
   cursor: Cursor; hostKey: { key: string; fingerprint: string } | null; pendingHost: { key: string; fingerprint: string } | null;
   lastReadAt: string | null; lastAttemptAt: string | null; status: "new" | "ok" | "unreadable" | "stopped"; problem: string | null;
   catchingUp?: boolean;

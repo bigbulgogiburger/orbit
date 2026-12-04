@@ -23,7 +23,7 @@ export type SshProbeStep = {
   admission?: SshProbeAdmission;
   hostKey?: { algorithm: "ED25519"; fingerprint: string };
 };
-export type SshProbe = { personId: string; read: boolean; expected: string | null; steps: SshProbeStep[]; onStep?: (step: SshProbeStep["step"], retrying?: true) => void };
+export type SshProbe = { personId: string; read: boolean; expected: string | null; expectedGen?: number; steps: SshProbeStep[]; onStep?: (step: SshProbeStep["step"], retrying?: true) => void };
 
 export const pendingProbeSteps = (): SshProbeStep[] => SSH_PROBE_STEPS.map(step => ({ step, state: "skipped", ms: 0, reason: "previous-blocked", problemNext: null }));
 export const admissionBlocked = (row: SshProbeStep, code: unknown, problemNext: ProblemNext = "retry"): void => {
@@ -138,6 +138,10 @@ export async function inspectSshSteps(app: App, initial: Source, probe: SshProbe
       saveSource(app, current);
       if (probe.expected === null) throw new OrbitError("HOLD", "서버를 먼저 확인해 주세요", { reason: "host-unconfirmed", next: "host" });
       source = confirmHost(app, current.id, probe.expected, probe.personId);
+      // Only the probe's own host confirmation may advance its evidence generation.
+      if (probe.expectedGen !== undefined && (current.connGen ?? 0) === probe.expectedGen && source.connGen === probe.expectedGen + 1) {
+        probe.expectedGen = source.connGen;
+      }
     } else if (current.pendingHost) {
       current.pendingHost = null;
       saveSource(app, current);

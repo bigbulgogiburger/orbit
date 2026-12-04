@@ -104,6 +104,7 @@ export const DEPLOY_QUIET_TOPICS: ReadonlySet<string> = new Set([
  * - 알림(notify) → notification · 결정 카드(approvals) → approval · run → run · 일감(막힘 · 출처) → work · tracker
  * - 에이전트 멈춤 → agent · 예산 알림 · 원장 → budget · ESTOP → heartbeat · 프로젝트 · 저장소 · 권한 → project · person
  * - 저장소 카드(git · .git/orbit) → card · receipt · review · merge · project, 감시 · 위임 후보 → run · work
+ * - 관측 연결 세대 → observe.connection
  * 아래 주제를 내는 코드가 위 것을 쓸 때는 그 주제도 같이 낸다(일감 → work, 알림 → notification, 결정 카드 → approval).
  * 그래서 아래 주제만 건너뛴다. 여기 없는 주제(위 것과 처음 보는 주제)는 읽는다 - 판단이 안 서면 읽는 쪽이다.
  */

@@ -10,6 +10,7 @@ import { type Run, listRuns } from "../org/runs.ts";
 import { type WorkOrigin, listWork } from "../org/work.ts";
 import { estopState } from "../heartbeat/index.ts";
 import { type Notification, listNotifications } from "../notify/notify.ts";
+import { probeFailureResolver } from "../observe/probe-evidence.ts";
 import { type CardState, cardState } from "./gitcards.ts";
 import { cardStateOff } from "./offload.ts";
 
@@ -20,6 +21,7 @@ export type AttentionItem = {
   /** 화면 기호(색 없이도 읽힌다). */
   mark: string;
   title: string;
+  titleIssue?: { start: number; text: string };
   why: string;
   projectId: string | null;
   /** 화면 안 길(#/…). */
@@ -269,7 +271,8 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
   };
   // Read-only decision rows follow the same project membership scope as activity.
   const openCard = (mayDecide: boolean, i: Omit<AttentionItem, "kind" | "mark">): void => {
-    const row = { ...i, title: mask(i.title), why: mask(i.why) };
+    const row = { ...i, title: mask(i.title), why: mask(i.why),
+      ...(i.titleIssue && { titleIssue: { start: i.titleIssue.start, text: mask(i.titleIssue.text) } }) };
     if (mayDecide) push("decide", row);
     else if (viewerMembership && i.projectId !== null && Object.hasOwn(viewerMembership, i.projectId)) {
       readOnlyDecisions.push({ ...row, kind: "decide", mark: MARK.decide });
@@ -329,8 +332,10 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
 
   for (const a of listApprovals(app, { status: ["open", "answered"] })) {
     const href = `#/approvals/${a.id}`;
-    if (a.status === "open") openCard(canApprove(app, person.id, a.projectId), { cardKind: a.kind, title: a.title, why: a.recommend === null ? "결정해 주세요" : `권장: ${Object.hasOwn(RECOMMEND_NAME, a.recommend) ? RECOMMEND_NAME[a.recommend] : a.recommend}`, projectId: a.projectId, href, at: a.createdAt, by: a.createdBy });
-    else if (a.status === "answered") push("apply", { cardKind: a.kind, title: mask(a.title), why: `${answered(a.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt, by: a.createdBy });
+    const titleIssue = a.display?.issue;
+    if (a.status === "open") openCard(canApprove(app, person.id, a.projectId), { cardKind: a.kind, title: a.title, why: a.recommend === null ? "결정해 주세요" : `권장: ${Object.hasOwn(RECOMMEND_NAME, a.recommend) ? RECOMMEND_NAME[a.recommend] : a.recommend}`, projectId: a.projectId, href, at: a.createdAt, by: a.createdBy, ...(titleIssue && { titleIssue }) });
+    else if (a.status === "answered") push("apply", { cardKind: a.kind, title: mask(a.title), why: `${answered(a.answer)} 답했어요 - 적용해야 효력이 생겨요`, projectId: a.projectId, href, at: a.answeredAt, by: a.createdBy,
+      ...(titleIssue && { titleIssue: { start: titleIssue.start, text: mask(titleIssue.text) } }) });
   }
 
   for (const ag of listAgents(app)) {
@@ -343,8 +348,10 @@ function compose(app: App, person: Person, projects: Project[], cardsOf: (p: Pro
 
   const dayAgo = new Date(app.now().getTime() - 24 * 3600 * 1000).toISOString();
   const runs = listRuns(app, { limit: 200 });
+  const cleared = probeFailureResolver(app, dayAgo);
   for (const r of runs) {
     if ((r.status === "failed" || r.status === "held") && (r.endedAt ?? r.startedAt) >= dayAgo) {
+      if (cleared(r)) continue;
       // 예산 미설정으로 막힌 실행은 이유(예산 미설정)를 보이고 예산 화면으로 데려간다 - 거기서 바로 정한다(ORB-196).
       if (r.status === "held" && r.outcome === "admission:BUDGET_UNSET") {
         push("alert", { title: `run ${r.kind}${r.brain === null ? "" : ` · ${r.brain}`}`, why: `보류: ${r.error || "예산 미설정"} - 예산 화면에서 지금 정하세요`, run: runView(r), projectId: r.projectId, href: "#/budget", at: r.endedAt ?? r.startedAt });

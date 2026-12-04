@@ -133,7 +133,7 @@ if (mutating) { headers["Content-Type"] = "application/json"; headers["X-Orbit-C
 ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 화면이 공유한다. token은 password 입력·저장 전 비우기·있음/없음/확인 불가만 보여 준다. 카드에 전문 파라미터와 고정 commit/tree를 표시하고 「승인한 배포 요청」 → 확인창 `DEPLOY_REQUEST_CONFIRM`("이 배포를 요청할까요?", `lib/confirm.ts`)을 사용한다. Jenkins 빌드 성공/앱 검증 대기/미설정/실측 대기를 구별한다.
 - 배포 대상 추가는 해시 길(`?deploy=add&step=…`)의 페이지 마법사다. 주소를 붙여 넣고 로그인 정보를 넣은 뒤 한 번 눌러 확인 전 저장 → 시크릿 저장소 → 읽기 시험을 잇는다. 보낼 값은 표에서 정하고 매개변수 정의를 읽지 못하면 `직접 쓰기`에서 정한다. 최종 저장과 재확인 뒤에 배포 카드에 쓸 수 있다. 확인 전 대상은 배포 대상 목록에서 이어서 붙이거나 지울 수 있다. 기존 대상 수정은 접힌 양식에서 한다.
 - 카드 발급에 사람이 본 커밋을 싣는다. 그 사이 branch 가 움직이면 서버 409 `COMMIT_CHANGED` 를 `lib/deploy-text.ts` 가 상태·이유·다음 행동으로 보인다(#434)
-- 배포 순서 단계 줄(`OrderSteps`)은 단계 칸이 줄고 긴 이름은 줄바꿈한다 - 공용 `Tone` 은 그대로(#498, `orb498-order-steps`). 카드 본문 표(`card-text.ts` `cardBodyView`)는 셋째 줄 '먼저 배포할 대상' 머리말도 읽는다(#499)
+- 배포 순서 단계 줄(`OrderSteps`)은 단계 칸이 줄고 긴 이름은 줄바꿈한다 - 공용 `Tone` 은 그대로(#498, `orb498-order-steps`). 카드 본문 표(`card-text.ts` `cardBodyView`)는 셋째 줄 '먼저 배포할 대상' 머리말도 읽는다(#499). 시작 카드 제목의 모니터링 자리표는 서버가 실은 구간(`display.issue` · 홈 `titleIssue`)이 글자까지 맞을 때만 `startCardTitleText` · `cardTitleView` 로 접는다 - 화면이 경계를 짐작하지 않는다(#519)
 - 서버 쪽 흐름은 [deploy.md](../../../../.claude/docs/reference/deploy.md)
 
 ### 병합 뒤 원격 push (ORB-199)

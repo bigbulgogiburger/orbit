@@ -195,9 +195,28 @@ const FILE_HEADERS = ["── 파일 목록 ──", "── 모든 파일 · �
  * 화면이 본문 글을 바꿔 보였는가(#436 · 리뷰 D5-2) - 줄을 표(rows)로 옮기기만 한 것은 바꾼 것이 아니다.
  * 바꿨으면 승인 카드 화면이 「카드 원문 보기」 접힘으로 서버 원문을 같이 보인다(확인값은 원문에 묶여 있다).
  */
-/** 화면이 카드 제목을 바꿔 보였으면(cardTitleText) 그 원문 - 「카드 원문 보기」 접힘에 함께 둔다(제목도 확인값 입력이다). 그대로면 null. */
-export function rewrittenTitle(title: string | null | undefined): string | null {
-  return typeof title === "string" && cardTitleText(title) !== title ? title : null;
+/** 시작 카드 제목 안의 이슈 제목 구간 - 서버가 발급 때 실은 자리와 글자(display.issue · 홈 titleIssue, ORB-519). */
+export type TitleIssue = { start: number; text: string };
+
+/**
+ * 시작 카드 제목(ORB-519) - 서버가 실은 이슈 구간이 받은 제목과 글자까지 같을 때만 그 구간 안의 연속 자리표를 접는다(R7).
+ * 경계를 글자에서 짐작하지 않는다. 앞뒤(프로젝트 · 에이전트 이름)는 글자 그대로, 조사 붙임은 원문 표 cardTitleText(R8).
+ * 값이 없거나 맞지 않으면 원문 표 그대로(R9) - 홈 제목 가림이 구간 글자를 바꾼 경우도 여기서 원문이 된다.
+ */
+export function startCardTitleText(title: string, issue?: TitleIssue | null): string {
+  if (issue && (typeof issue.text !== "string" || issue.text === "" || !Number.isInteger(issue.start) || issue.start < 0)) return cardTitleText(title);
+  if (!issue || title.slice(issue.start, issue.start + issue.text.length) !== issue.text) return cardTitleText(title); // GUARD:orb519-verify
+  return cardTitleText(title.slice(0, issue.start) + collapseWorkTitle(issue.text) + title.slice(issue.start + issue.text.length));
+}
+
+/** 승인 카드 제목 표시 - 모든 자리(승인 목록 · 상세 · 이슈 상세 · 대화 결과 · ⌘K · 프로젝트)가 이것을 지난다. 카드에 실린 display 로만 접는다. */
+export function cardTitleView(a: { title: string; display?: { issue?: TitleIssue | null } | null }): string {
+  return startCardTitleText(a.title, a.display?.issue);
+}
+
+/** 화면이 카드 제목을 바꿔 보였으면(cardTitleView) 그 원문 - 「카드 원문 보기」 접힘에 함께 둔다(제목도 확인값 입력이다). 그대로면 null. */
+export function rewrittenTitle(a: { title: string | null | undefined; display?: { issue?: TitleIssue | null } | null }): string | null {
+  return typeof a.title === "string" && cardTitleView({ title: a.title, display: a.display }) !== a.title ? a.title : null;
 }
 
 export function bodyRewritten(body: string, view: ApprovalBodyView): boolean {

@@ -21,8 +21,9 @@ import { post } from "@/lib/api";
 import { localizeTimes } from "@/lib/format";
 import { setupDone, showFirstSetup } from "@/lib/setup";
 import { agentIdOfHref, inAppHref, parseHash, withQuery } from "@/lib/route";
-import { ATTENTION, cardTitleText, noticeText, recommendLine, SEVERITY, SHARED_STATUS, STATE, type StateMeta, type ToneName } from "@/lib/labels";
+import { ATTENTION, noticeText, recommendLine, SEVERITY, SHARED_STATUS, STATE, type StateMeta, type ToneName } from "@/lib/labels";
 import { collapseWorkTitle } from "@/lib/work-title";
+import { startCardTitleText } from "@/lib/card-text";
 import { staleTextKnown } from "@/lib/decision";
 import { CHECK_WHEN_CLASS, appendRunReason, candidateText, checkWhen, codeIn, hideCodes, isCode, runBadge, runKindLabel, runLine, runNewsTitle, statusOnlyText, storedReasonText } from "@/lib/run-text";
 import { holdText } from "@/pages/org";
@@ -84,7 +85,7 @@ function authorFor(dir: Directory, projectId: string | null, href: string | null
 
 /** 경보 카드 제목 - run 경보는 'run delegate' 대신 종류 이름(맡기기·배포·관측 읽기…). */
 function attentionTitle(i: AttentionItem): string {
-  if (!i.run) return cardTitleText(i.title); // 승인 카드 제목은 목록 · 상세와 같은 글로(ORB-436)
+  if (!i.run) return startCardTitleText(i.title, i.titleIssue); // 승인 카드 제목은 목록 · 상세와 같은 글로(ORB-436) · 시작 카드는 서버가 실은 이슈 구간만 접는다(ORB-519)
   return `${runKindLabel(i.run)} 실행${i.run.brain ? ` · ${i.run.brain}` : ""}`;
 }
 

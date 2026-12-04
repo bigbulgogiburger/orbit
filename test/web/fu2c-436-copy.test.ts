@@ -74,16 +74,16 @@ test("#436-4 · 11 승인 카드 제목: 무인 끄기 제목은 종류 이름�
   assert.equal(cardTitleText("shop: 2026-10 공수 2건(1시간 30분)을 확정할까요?"), "shop: 2026-10 공수를 확정할까요?");
   // 모르는 제목 · 켜기 제목은 그대로
   for (const same of ["shop: 이 PC 에서 무인 검사·위임을 허용할까요?", "예산 올리기", "shop: 2026-10 공수 메모"]) assert.equal(cardTitleText(same), same);
-  // 승인 카드 제목을 보이는 자리는 모두 같은 표를 지난다
+  // 승인 카드 제목을 보이는 자리는 모두 같은 표를 지난다(시작 카드는 cardTitleView · startCardTitleText 가 마지막에 cardTitleText 를 지난다, #519)
   for (const [file, re] of [
-    ["pages/approvals.tsx", /title=\{cardTitleText\(a\.title\)\}/g],
-    ["pages/projects.tsx", /title=\{cardTitleText\(a\.title\)\}/g],
+    ["pages/approvals.tsx", /title=\{cardTitleView\(a\)\}/g],
+    ["pages/projects.tsx", /title=\{cardTitleView\(a\)\}/g],
     ["pages/sism.tsx", /\{cardTitleText\(a\.title\)\}/g],
-    ["components/command-palette.tsx", /\{cardTitleText\(a\.title\)\}/g],
+    ["components/command-palette.tsx", /\{cardTitleView\(a\)\}/g],
   ] as const) assert.ok((ui(file).match(re) ?? []).length >= 1, file);
-  assert.equal((ui("pages/approvals.tsx").match(/title=\{cardTitleText\(a\.title\)\}/g) ?? []).length, 3);
+  assert.equal((ui("pages/approvals.tsx").match(/title=\{cardTitleView\(a\)\}/g) ?? []).length, 3);
   assert.doesNotMatch(ui("pages/approvals.tsx"), /title=\{a\.title\}/);
-  assert.match(ui("pages/home.tsx"), /if \(!i\.run\) return cardTitleText\(i\.title\);/);
+  assert.match(ui("pages/home.tsx"), /if \(!i\.run\) return startCardTitleText\(i\.title, i\.titleIssue\);/);
   const card = (o: Partial<ApprovalLike>): ApprovalLike => ({ id: "a", version: 1, kind: "unattended-local", title: "t", status: "answered", answer: "approve", answeredByName: "김하늘", answeredAt: "t1", payload: { allow: false }, ...o });
   assert.equal(approvalApplyText(card({})).title, "이 PC 무인 실행 허용을 끌까요?");
 });
