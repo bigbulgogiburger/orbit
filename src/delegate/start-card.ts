@@ -2,29 +2,30 @@
 //  · 일꾼(registerWorker "delegate"): 하트비트가 집은 일감을 받는다. 에이전트 autoStart 가 켜졌고 일감 출처가 허용되면(사람이 Orbit 에서 만든
 //    local 일감, 만든 사람이 approver·owner) 바로 시작(trigger auto - 무인 실행 조건·예산·ESTOP 입장 검사 그대로). 아니면 착수 카드만 낸다.
 //  · 착수 카드: 대상 스냅샷 {agentId, workItemId, workVersion, baseCommit, brain, brainFingerprint, repoRoot} 에 묶인다. 그 사이 하나라도 바뀌면 낡음.
+//    단 모니터링 재읽기가 횟수 · 마지막 시각만 바꿔 오른 판은 낡음이 아니다(#529) - 판 차이 = 서버만 쓰는 칸(recountRev) 차이일 때만.
 //    적용(apply)은 실행하지 않고 대기열에 한 줄만 넣는다. 틱 작업이 적용된 줄을 집어 trigger human 으로 시작한다 - 한 줄은 한 번만.
 //  · 접수만 된 카드로는 시작하지 않는다(효력은 적용된 답만).
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { type Approval, type ApprovalOption, approvalViewHash, cardIdFor, ensureApprovals, getApproval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
+import { type Approval, type ApprovalOption, approvalDeadlinePassed, approvalViewHash, cardIdFor, ensureApprovals, getApproval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
 import { getBrain } from "../brains/index.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { josa } from "../core/josa.ts";
 import { all, one, run, tx } from "../core/db.ts";
-import { OrbitError } from "../core/errors.ts";
+import { OrbitError, text } from "../core/errors.ts";
 import { registerTickTask, registerWorker } from "../core/hooks.ts";
 import { notify } from "../notify/notify.ts";
 import { type Agent, canWork, getAgent } from "../org/agents.ts";
 import { canApprove, getPerson, getProject } from "../org/projects.ts";
 import { ensureRuns } from "../org/runs.ts";
-import { type WorkItem, getWork } from "../org/work.ts";
+import { type WorkItem, getWork, recountOf } from "../org/work.ts";
 import { type RepoChoice, SANDBOX_NOTE, agentFor, baseOf, beginDelegate, brainFingerprint, clean, ensureDelegate, mustNotWait, repoFor, WAITING_ON, waitHold } from "./delegate.ts";
 
 export const DELEGATE_START = "delegate-start";
 
-export type StartSnapshot = { agentId: string; workItemId: string; workVersion: number; baseCommit: string; brain: string; brainFingerprint: string; repoRoot: string };
+export type StartSnapshot = { agentId: string; workItemId: string; workVersion: number; baseCommit: string; brain: string; brainFingerprint: string; repoRoot: string; recountRev?: number };
 
 // 선택지 글은 착수 카드 확인값의 입력이다 - 바꾸면 사람이 이미 거절한 카드를 다시 조른다(proposeDelegateStart). 화면 글은 card-text 표가 바꿔 보인다(ORB-432).
 export const START_OPTIONS: readonly ApprovalOption[] = [
@@ -61,8 +62,24 @@ export function snapshotFor(app: App, workItemId: string, agentId?: string | nul
   mustNotWait(app, work);
   const repo = repoFor(app, work.projectId, null, work);
   const profile = getBrain(app, agent.brain);
-  const snap: StartSnapshot = { agentId: agent.id, workItemId: work.id, workVersion: work.version, baseCommit: baseOf(repo), brain: agent.brain, brainFingerprint: brainFingerprint(profile), repoRoot: repo.root };
+  // 판과 같은 줄에서 읽은 칸(#529) - 새 카드만 싣는다. 판이 그 사이 달라졌으면 카드를 내지 않는다.
+  const rc = recountOf(app, work.id);
+  if (rc === null || rc.version !== work.version) throw new OrbitError("CONFLICT", "이슈를 읽는 사이 이슈가 바뀌었어요 - 다시 시도해 주세요");
+  const snap: StartSnapshot = { agentId: agent.id, workItemId: work.id, workVersion: work.version, baseCommit: baseOf(repo), brain: agent.brain, brainFingerprint: brainFingerprint(profile), repoRoot: repo.root, recountRev: rc.recountRev };
   return { snap, work, agent, repo };
+}
+
+/**
+ * 카드를 낸 뒤 오른 판이 모두 "횟수 · 마지막 시각만 바뀐 모니터링 재읽기"인가(#529). 그 쓰기만 판과 같은 UPDATE 로 칸(recount_rev)을 올리니,
+ * 판 차이와 칸 차이가 같으면 사이에 다른 쓰기(사람 편집 · 상태 바꿈 · 담당 정하기 등)가 없었다. 본문 글자 같은 사람이 쓸 수 있는 사실은 보지 않는다.
+ * 칸이 없는 옛 카드는 거짓(판이 같아야 한다).
+ */
+function onlyRecounts(app: App, p: { workItemId: string; workVersion: number; recountRev?: unknown }): boolean {
+  if (typeof p.recountRev !== "number" || !Number.isSafeInteger(p.recountRev)) return false;
+  const now = recountOf(app, p.workItemId);
+  if (now === null) return false;
+  const moved = now.version - p.workVersion;
+  return moved > 0 && moved === now.recountRev - p.recountRev;
 }
 
 const isSnap = (p: Record<string, unknown>): boolean =>
@@ -94,7 +111,7 @@ export function startStaleReason(app: App, payload: Record<string, unknown>, o: 
     return work.status === "todo" ? "이슈가 이미 위임돼 더는 할 일이 아니에요" : `이슈가 ${statusText(work.status)}로 바뀌어 더는 할 일이 아니에요`; // GUARD:orb315-status-word
   }
   if (work.assigneeAgentId !== null && work.assigneeAgentId !== p.agentId) return "카드를 낸 뒤 담당이 바뀌었어요";
-  if (work.version !== p.workVersion) return "카드를 낸 뒤 이슈가 바뀌었어요";
+  if (work.version !== p.workVersion && !onlyRecounts(app, p)) return "카드를 낸 뒤 이슈가 바뀌었어요"; // GUARD:orb529-card-recount
   let agent: Agent;
   try {
     agent = agentFor(app, work, p.agentId);
@@ -193,7 +210,8 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
     : "";
   const display = seg !== "" && workTitle.startsWith(seg) ? { issue: { start: head.length, text: seg } } : null;
   // 사람 말로(ORB-291 S74) - 영어 종류·'v1' 대신 우선순위·종류·몇 번째 판
-  const issueLine = `이슈: ${clean(safeTitle, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${work.version}번째 판)`;
+  const issueLineAt = (version: number): string => `이슈: ${clean(safeTitle, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${version}번째 판)`;
+  const issueLine = issueLineAt(work.version);
   const bodyLines = [
     `담당 에이전트: ${agent.name} · 모델: ${snap.brain}`,
     `저장소: ${repo.name} · 기본 브랜치 ${repo.branch} 의 커밋 ${snap.baseCommit.slice(0, 12)} 에서 시작`,
@@ -211,16 +229,54 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
   const recommend = "approve";
   const subjectKey = work.id;
   const input = { kind: DELEGATE_START, subjectKey, projectId: work.projectId, title, body, options: [...START_OPTIONS], recommend, payload, createdBy: o.actor };
+  // 그 카드의 판 · 칸으로 되돌린 지금 카드가 그 카드와 같은가(#529). 확인값은 저장 때처럼 제목 · 본문을 다듬어 잰다(잘린 제목 끝 공백).
+  // 판이 다르면 횟수만 오른 차이일 때만, 칸이 없는 옛 카드는 같은 판일 때만 견준다(칸을 뺀 옛 payload 로).
+  const sameAs = (card: Approval): boolean => {
+    const p = card.payload;
+    if (typeof p.workVersion !== "number") return false;
+    let then: Record<string, unknown>;
+    if (typeof p.recountRev === "number") {
+      if (p.workVersion !== snap.workVersion && !onlyRecounts(app, { workItemId: snap.workItemId, workVersion: p.workVersion, recountRev: p.recountRev })) return false;
+      then = { ...snap, workVersion: p.workVersion, recountRev: p.recountRev };
+    } else {
+      if (p.workVersion !== snap.workVersion) return false;
+      const { recountRev: _recountRev, ...old } = snap;
+      then = old;
+    }
+    const thenBody = text([issueLineAt(p.workVersion), ...bodyLines].join("\n"), "카드 본문", { max: 8000, multiline: true });
+    return card.viewHash === approvalViewHash({ ...input, title: text(title, "카드 제목", { max: 200 }), body: thenBody, payload: then });
+  };
   return tx(app.db, () => {
-    const last = one<{ id: string; status: string; answer: string | null; view_hash: string; expired_reason: string | null }>(app.db,
-      "SELECT id, status, answer, view_hash, expired_reason FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 1", cardIdFor(DELEGATE_START, subjectKey));
-    if (last?.status === "applied" && last.answer !== "approve" && last.view_hash === approvalViewHash(input)) return { outcome: "declined", approval: null };
+    const liveRow = one<{ id: string }>(app.db, "SELECT id FROM approvals WHERE card_id = ? AND status IN ('open', 'answered')", cardIdFor(DELEGATE_START, subjectKey));
+    // 열린 · 접수된 카드가 그 사이 낡았으면 여기서 먼저 만료해요(#529) - 낡은 접수 카드를 그대로 돌려주고 집기가 끝나지 않게.
+    const live = liveRow === undefined ? undefined : getApproval(app, liveRow.id); // GUARD:orb529-expire-first
+    // 판 차이가 횟수만 오른 재읽기뿐이고 내용이 같으면 그 카드 그대로 - 새 카드 · 새 알림을 내지 않아요.
+    const reusable = (a: Approval): boolean => (a.status === "open" || a.status === "answered") && !approvalDeadlinePassed(a.expiresAt, app.now().toISOString()) && sameAs(a);
+    if (live !== undefined && reusable(live)) return { outcome: "proposed", approval: live }; // GUARD:orb529-reuse
+    // 다시 쓰지 못하는 살아 있는 카드는 새 카드에 자리를 내줘요(issueApproval 은 접수된 카드를 내용이 달라도 그대로 돌려줘요).
+    //  · 기한이 지났으면 만료 - 기한 지난 접수 카드로 집기가 끝나지 않게.
+    //  · 접수 카드의 내용(기본 브랜치 이름 · 카드 메모 등)이 지금과 달라졌으면 밀어내요(#529) - 그 답으로 바뀐 내용을 시작하지 않게. 열린 카드는 issueApproval 이 밀어내요.
+    if (live !== undefined && (live.status === "open" || live.status === "answered")) {
+      const lapsed = approvalDeadlinePassed(live.expiresAt, app.now().toISOString());
+      const changed = live.status === "answered"; // 여기까지 왔으면 다시 쓸 수 없는 카드 GUARD:orb529-answered-changed
+      if (lapsed || changed) {
+        const [status, reason] = lapsed ? ["expired", "deadline"] : ["superseded", "view-changed"];
+        if (run(app.db, "UPDATE approvals SET status = ?, expired_reason = ? WHERE id = ? AND status IN ('open', 'answered')", status, reason, live.id) === 1) {
+          audit(app, "system", "approval.expire", live.id, { reason });
+          app.bus.emit("approval", { id: live.id, projectId: live.projectId ?? undefined });
+        }
+      }
+    }
+    const last = one<{ id: string; status: string; answer: string | null; expired_reason: string | null }>(app.db,
+      "SELECT id, status, answer, expired_reason FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 1", cardIdFor(DELEGATE_START, subjectKey));
+    // 사람이 거절 · 보류한 같은 카드(횟수만 오른 판 포함)는 다시 조르지 않아요.
+    if (last?.status === "applied" && last.answer !== "approve" && sameAs(getApproval(app, last.id))) return { outcome: "declined", approval: null }; // GUARD:orb529-declined
     const afterDiagnosis = last?.status === "expired" && last.expired_reason === DIAGNOSIS_EXPIRED;
     const a = issueApproval(app, { ...input, display, quiet: afterDiagnosis });
     if (afterDiagnosis && a.id !== last.id && a.status === "open") {
       // 알림 중복은 이슈 버전 대신 모델이 읽는 제목·본문까지 포함한 내용으로 확인해요.
       const stableBody = [issueLine.replace(/ · \d+번째 판\)$/, ")"), ...bodyLines].join("\n");
-      const { workVersion: _workVersion, ...stableSnapshot } = snap;
+      const { workVersion: _workVersion, recountRev: _recountRev, ...stableSnapshot } = snap;
       const content = approvalViewHash({ ...input, body: stableBody, payload: { ...stableSnapshot, title: work.title, body: work.body } });
       notify(app, { projectId: a.projectId, kind: "approval.new", severity: "warn", title: `승인 카드: ${a.title}`.slice(0, 200),
         body: "승인 카드에서 내용을 보고 정해 주세요.", ref: `#/approvals/${a.id}`, dedupeKey: `delegate-after-diagnosis:${content}` });
@@ -470,8 +526,10 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
       continue;
     }
     try {
-      // seenVersion: 카드가 묶은 일감 version 과 다르면 run 자리 잡기 덩어리 안에서도 거절된다.
-      const s = (await beginDelegate(app, { workItemId: p.workItemId, agentId: p.agentId, actor: `person:${a.answeredBy}`, reason: `착수 카드 ${a.id} 적용`, trigger: "human", baseCommit: p.baseCommit, repoRoot: p.repoRoot, approvalId: a.id, seenVersion: p.workVersion, beforeStart: () => {
+      // seenVersion: 카드가 묶은 일감 version. 그 뒤 오른 판이 횟수만 바뀐 재읽기뿐이면(#529, 바로 위 낡음 확인을 통과) 지금 판이다.
+      // 본 판과 다르면 run 자리 잡기 덩어리 안에서도 거절된다 - 위임 지시문은 시작하는 순간의 이슈로 만든다.
+      const seenVersion = recountOf(app, p.workItemId)?.version ?? p.workVersion; // GUARD:orb529-seen
+      const s = (await beginDelegate(app, { workItemId: p.workItemId, agentId: p.agentId, actor: `person:${a.answeredBy}`, reason: `착수 카드 ${a.id} 적용`, trigger: "human", baseCommit: p.baseCommit, repoRoot: p.repoRoot, approvalId: a.id, seenVersion, beforeStart: () => {
         const current = getApproval(app, a.id);
         if (current.status !== "applied" || current.answer !== "approve" || current.answeredBy === null || !stillApprover(app, current.answeredBy, current.projectId)) throw new OrbitError("HOLD", "착수 준비 중 승인 효력 또는 결정 권한이 바뀌었어요");
         const reason = startStaleReason(app, current.payload, { checkBase: false });
@@ -482,7 +540,10 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
     } catch (e) {
       // 시작 덩어리 안에서 앞 이슈 기다림으로 멈췄으면(run 을 남기지 않았다) 줄을 소진하지 않는다.
       if (e instanceof OrbitError && e.code === "HOLD" && e.detail.reason === WAITING_ON) wait(e.message);
-      else skip((e as Error).message ?? String(e));
+      else if (e instanceof OrbitError && e.code === "CONFLICT" && typeof e.detail.version === "number" && startStaleReason(app, getApproval(app, id).payload, { checkBase: false }) === null) {
+        // 착수 준비 중에 판이 또 올랐지만 횟수만 바뀐 재읽기라 카드는 그대로예요(#529) - run 을 남기지 않았으니 줄을 소진하지 않고 집음을 풀어 다음 틱에 다시 봐요.
+        if (run(app.db, "UPDATE delegate_queue SET claimed_at = NULL WHERE approval_id = ? AND claimed_at = ? AND started_run_id IS NULL AND result IS NULL", id, claimedAt) === 1) out.waiting.push(id);
+      } else skip((e as Error).message ?? String(e));
     }
   }
   return out;

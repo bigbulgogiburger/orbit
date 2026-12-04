@@ -403,6 +403,8 @@ export function collect(app: App, s: Source, e: ErrorPiece, at: string, values: 
       inc = prev;
       inc.sourceIds = [...new Set([...inc.sourceIds, s.id])].slice(0, 100);
     } else if (prev) {
+      // 바꾸기 전 사고 사본(#529) - 이번 쓰기가 횟수 · 마지막 시각만 바꾸는지를 이것과 견준다.
+      const was: Incident = JSON.parse(JSON.stringify(prev));
       inc = prev;
       inc.snippet = visibleWorkText(inc.snippet, 8000);
       inc.count++;
@@ -417,7 +419,15 @@ export function collect(app: App, s: Source, e: ErrorPiece, at: string, values: 
       if (w.status === "cancelled") { transitionWork(app, w.id, "backlog", "observe"); transitionWork(app, w.id, "todo", "observe"); }
       const labels = [...new Set([...w.labels, label])].slice(0, 20);
       // Keep the initial bounded snippet; repeated incidents update counters, not retained raw logs.
-      run(app.db, "UPDATE work_items SET body = ?, labels = ?, updated_at = ?, version = version + 1 WHERE id = ?", incidentBody(inc, labels), JSON.stringify(labels), at, w.id);
+      const body = incidentBody(inc, labels);
+      // 횟수 · 마지막 시각만 바뀐 재읽기(#529)면 판과 같은 UPDATE 로 서버만 쓰는 칸(recount_rev)도 올린다 - 착수 카드가 이 차이만큼의 판 오름을 낡음으로 보지 않는다.
+      // 저장된 본문이 바꾸기 전 사고로 서버가 만든 글 그대로이고, 새 본문이 거기서 두 줄만 바뀌고, 소스 이름 · 소스 목록이 그대로이고, 다시 연 이슈가 아닐 때만.
+      const before = incidentBody(was, w.labels);
+      const sameRest = body === incidentBody({ ...was, count: inc.count, lastAt: inc.lastAt }, labels) && JSON.stringify(labels) === JSON.stringify(w.labels) && inc.sourceIds.join(",") === was.sourceIds.join(","); // GUARD:orb529-new-source
+      // 소스 목록은 저장되는 목록(100개 자르기 뒤)으로 견준다 - 위임 자료의 「출처:」 줄이 이 목록이다. 한도에 걸려 저장되지 못한 소스는 자료가 그대로라
+      // 결정 내용이 바뀌지 않고, 자르기 전 목록으로 보면 그 소스가 읽을 때마다 새 소스로 보여 카드가 계속 만료된다(Codex 델타 2).
+      const recount = !reopened && sameRest && w.body === before; // GUARD:orb529-same-body
+      run(app.db, "UPDATE work_items SET body = ?, labels = ?, updated_at = ?, version = version + 1, recount_rev = recount_rev + ? WHERE id = ?", body, JSON.stringify(labels), at, recount ? 1 : 0, w.id); // GUARD:orb529-recount-only
     } else {
       // 서비스(저장소)를 고른 소스면 그 저장소를 붙이고 그 담당에게(#476). 그 저장소가 프로젝트에서 떨어졌으면 저장소 없이 만든다 - 사고 이슈를 잃지 않는다.
       const repo = sourceRepo(app, s);

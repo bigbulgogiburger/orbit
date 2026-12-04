@@ -43,6 +43,6 @@ test("오브 옛 DB 올리기: 기존 행은 보존하고 look NULL 열을 한 �
     ensureOrg(app);
     assert.deepEqual({ ...one<Record<string, unknown>>(db, "SELECT * FROM agents") }, { id: "fake-agent", name: "기존 가짜 오브", look: null });
     assert.equal(all<{ name: string }>(db, "PRAGMA table_info(agents)").filter(c => c.name === "look").length, 1);
-    assert.equal(all(db, "SELECT * FROM schema_steps WHERE module = 'org'").length, 5); // 5단계 #476 project_repos.agent_id
+    assert.equal(all(db, "SELECT * FROM schema_steps WHERE module = 'org'").length, 6); // 5단계 #476 project_repos.agent_id · 6단계 #529 work_items.recount_rev
   } finally { db.close(); }
 });
