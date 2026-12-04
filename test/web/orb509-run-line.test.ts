@@ -13,9 +13,10 @@ const run: ActivityRun = {
 const render = activityRender(now, { components: ["live-band", "activity-stream"], mocks: { "@/lib/store": { useStore: () => null } } });
 
 test("R7 the home band shows an unknown stage once and keeps the confirmed movement time", () => {
-  for (const kind of ["manual", "delegate"]) {
+  // #537-6: 단계가 없는 종류(manual)는 '단계를 확인 못 했어요'가 아니라 종류 이름 - 단계가 있는 위임만 한도(30초) 뒤에 모름을 한 번 말한다
+  for (const [kind, unknown] of [["manual", 0], ["delegate", 1]] as const) {
     const html = render("LiveBand", { runs: [{ ...run, kind }], connected: true });
-    assert.equal((html.replace(/<[^>]*>/g, "").match(/단계를 확인 못 했어요/g) ?? []).length, 1, kind);
+    assert.equal((html.replace(/<[^>]*>/g, "").match(/단계를 확인 못 했어요/g) ?? []).length, unknown, kind);
     assert.match(html, /12초 전 움직임/);
     assert.doesNotMatch(html, /마지막 활동 모름|걸린 시간 모름/);
   }
@@ -33,6 +34,10 @@ test("R7 known stage duration and activity stay visible, and an unconfirmed sign
 });
 
 test("R7 a quiet run with no known stage has one stage message in the activity stream", () => {
-  const html = render("ActivityStream", { run: { ...run, lastProgressAt: at(-40) }, connected: true });
+  // #537-6: 단계가 있는 위임만 모름을 한 번 - 단계가 없는 manual 은 종류 이름(사람이 시작)이 지금 단계다
+  const html = render("ActivityStream", { run: { ...run, kind: "delegate", lastProgressAt: at(-40) }, connected: true });
   assert.equal((html.match(/단계를 확인 못 했어요/g) ?? []).length, 1);
+  const manual = render("ActivityStream", { run: { ...run, lastProgressAt: at(-40) }, connected: true });
+  assert.equal((manual.match(/단계를 확인 못 했어요/g) ?? []).length, 0);
+  assert.match(manual, /사람이 시작/);
 });

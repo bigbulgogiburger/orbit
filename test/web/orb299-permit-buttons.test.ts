@@ -62,9 +62,10 @@ test("ORB-299 I-15 예산 화면: 정책 카드는 이유가 있으면 바꾸기
 test("ORB-299 Z-35·H-19 이슈 상세: 위임·상태 바꾸기는 그 프로젝트의 결정 권한(서버 delegate·asWorkApprover)", () => {
   const w = ui("pages/work.tsx");
   assert.match(w, /const permit = usePermit\(\);\n\s*const decideWhy = permit\.why\("decide", w\.projectId\);[\s\S]*const why =\n\s*decideWhy \?\? \(/, "위임 이유에 권한이 먼저 오지 않는다");
-  assert.match(buttonWith(w, "/delegate`"), /disabled=\{why !== null\}\s*disabledReason=\{why\}/);
+  // ORB-537-10: viewer 의 이유는 화면 위 한 줄을 가리킨다 - 꺼짐 조건(why !== null)은 그대로
+  assert.match(buttonWith(w, "/delegate`"), /disabled=\{why !== null\}\s*disabledReason=\{viewer \? null : why\}\s*aria-describedby=\{viewer \? WORK_VIEWER_WHY_ID : undefined\}/);
   gated(w, "/transition`", "statusWhy", /const statusWhy = permit\.why\("decide", w\.projectId\);/);
-  assert.match(w, /<ObservationNote workId=\{w\.id\} projectId=\{w\.projectId\} \/>/);
+  assert.match(w, /<ObservationNote workId=\{w\.id\} projectId=\{w\.projectId\} viewerWhyId=\{viewerWhyId\} \/>/); // ORB-537-10
 });
 
 test("ORB-299 H-19 모니터링: 연결·읽기 확인·진단·행동 카드 만들기는 그 프로젝트의 결정 권한(서버 approve)", () => {

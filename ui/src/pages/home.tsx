@@ -20,10 +20,10 @@ import { usePermit } from "@/hooks/use-permit";
 import { post } from "@/lib/api";
 import { localizeTimes } from "@/lib/format";
 import { setupDone, showFirstSetup } from "@/lib/setup";
-import { agentIdOfHref, inAppHref, parseHash, withQuery } from "@/lib/route";
+import { agentIdOfHref, inAppHref, parseHash, safeDecode, withQuery } from "@/lib/route";
 import { ATTENTION, noticeText, recommendLine, SEVERITY, SHARED_STATUS, STATE, type StateMeta, type ToneName } from "@/lib/labels";
 import { collapseWorkTitle } from "@/lib/work-title";
-import { startCardTitleText } from "@/lib/card-text";
+import { cardTitleView, startCardTitleText } from "@/lib/card-text";
 import { staleTextKnown } from "@/lib/decision";
 import { CHECK_WHEN_CLASS, appendRunReason, candidateText, checkWhen, codeIn, hideCodes, isCode, runBadge, runCostText, runKindLabel, runLine, runNewsTitle, statusOnlyText, storedReasonText } from "@/lib/run-text";
 import { holdText } from "@/pages/org";
@@ -32,7 +32,7 @@ import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
 import { NOTE_PAGE, canLoadMoreNotes, notesQuery } from "@/lib/note-page";
 import { bumpChange, failToast, openCreate, sessionChangeStore, toast, useStore } from "@/lib/store";
 import { IDENTITY_CHECK } from "@/lib/session-change";
-import type { Agent, AttentionItem, Notification, Run } from "@/lib/types";
+import type { Agent, Approval, AttentionItem, Notification, Run } from "@/lib/types";
 
 type Author = { kind: "agent"; agent: Agent } | { kind: "person"; id: string; name: string } | { kind: "system" };
 type FeedItem = {
@@ -205,11 +205,26 @@ function withObserveStep(steps: NextStep[], run: AttentionItem["run"], href: str
   return href === "#/observe" || steps.some((x) => x.href === "#/observe") ? steps : [...steps, { text: "모니터링에서 서버 확인하기", href: "#/observe" }];
 }
 
-function feedNotice(n: Notification): { title: string; body: string; href?: string } {
+/**
+ * 승인 카드 새 알림의 제목(ORB-537-4) - 같은 id 의 열린 · 답한 카드가 디렉터리에 있고 알림 제목이 그 카드 제목과 글자까지 같을 때만
+ * 카드 제목 표시(cardTitleView - 서버가 실은 이슈 구간만 접는다)로 바꾼다. 맞지 않거나 카드가 없으면 원문 표 그대로(#519 R7 짐작 금지).
+ */
+function noticeCardTitle(n: Notification, approvals: readonly Approval[] | undefined): string | null {
+  if (n.kind !== "approval.new" || !n.ref?.startsWith("#/approvals/")) return null;
+  const id = safeDecode(n.ref.slice("#/approvals/".length));
+  if (id === null) return null;
+  const card = approvals?.find((a) => a.id === id);
+  if (!card || (n.title !== `승인 카드: ${card.title}` && n.title !== `결정 카드: ${card.title}`)) return null; // GUARD:orb537-notice-fold
+  return `승인 카드: ${cardTitleView(card)}`;
+}
+
+function feedNotice(n: Notification, approvals?: readonly Approval[]): { title: string; body: string; href?: string } {
   const copy = noticeText(n);
   const first = copy.body.split("\n")[0] ?? "";
   let body = storedReasonText(first);
   switch (n.kind) {
+    case "approval.new":
+      return { title: noticeCardTitle(n, approvals) ?? copy.title, body };
     case "delegate.ready":
       return { title: copy.title.replace(/^후보가 준비됐어요: /, "변경이 준비됐어요: "), body: candidateText(body) };
     case "delegate.held":
@@ -253,7 +268,7 @@ function buildFeed(dir: Directory, notes: Notification[], estop?: EstopCtx): Fee
   for (const n of notes) {
     if (n.ref && monitoringHrefs.has(n.ref)) continue;
     const sev = SEVERITY[n.severity]!;
-    const copy = feedNotice(n);
+    const copy = feedNotice(n, dir.approvals);
     const href = copy.href ?? inAppHref(n.ref);
     const steps = stepsOf(n.code ?? codeIn(n.body), n.projectId, href, estop);
     if (n.kind === "tracker.sync" && href === "#/trackers" && n.severity === "warn") steps.push({ text: "트래커 보기", href });
@@ -588,7 +603,8 @@ export function HomePage() {
   const [noteLimit, setNoteLimit] = useState(NOTE_PAGE);
   const notes = useApi<{ notifications: Notification[] }>(notesQuery(noteLimit));
   const feedRuns = useApi<{ runs: Run[] }>("/api/runs?limit=60&hide=observe-read-succeeded");
-  const outcomes = useMemo(() => new Map(feedRuns.data?.runs.map(({ id, outcome, summary }) => [id, { outcome, summary }])), [feedRuns.data]);
+  // 활동 줄의 끝난 표지를 실행 기록 줄(runBadge)과 같게 - 위임 후보 · 리뷰는 kind · refs 로 검사 · 리뷰 결과를 읽는다(ORB-536-1)
+  const outcomes = useMemo(() => new Map(feedRuns.data?.runs.map(({ id, kind, status, refs, outcome, summary, error }) => [id, { kind, status, refs, outcome, summary, error }])), [feedRuns.data]);
   const channels = useApi<{ channels: { enabled: boolean; today: { nonUrgentSent: number; cap: number } }[] }>("/api/channels");
   const liveChannels = channels.data?.channels.filter((c) => c.enabled) ?? [];
   // 고른 탭은 주소(?feed=)에 남긴다 - 「열어 보기」 뒤 뒤로가기로 돌아와도 같은 탭(ORB-262).

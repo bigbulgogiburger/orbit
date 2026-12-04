@@ -22,6 +22,7 @@ import { keyPermissionCommand, sshFailureCopy } from "@/lib/connect-steps";
 import { workListHref } from "@/lib/goal-work";
 import { useApi, useNow } from "@/hooks/use-api";
 import { usePermit } from "@/hooks/use-permit";
+import { WHY_VIEWER } from "@/lib/permissions";
 import {
   ObserveSecrets, type SecretPresence, type SecretProblems, type VaultStatus,
 } from "@/components/observe-secrets";
@@ -727,10 +728,13 @@ function AssigneeLine({ workId, sources }: { workId: string; sources: Source[] }
   );
 }
 
-export function ObservationNote({ workId, projectId }: { workId: string; projectId: string }) {
+/** viewerWhyId: 이슈 상세가 머리에 그린 보기 전용 이유 한 줄의 id(ORB-537-10) - 보기 전용이면 이 칸은 이유를 다시 쓰지 않고 그 줄을 가리킨다. */
+export function ObservationNote({ workId, projectId, viewerWhyId }: { workId: string; projectId: string; viewerWhyId?: string }) {
   const q = useApi<WorkObservation>(`/api/observe/work/${enc(workId)}`);
   // 진단·행동 카드 만들기는 그 프로젝트의 결정 권한(서버 approve 와 같은 판정, ORB-299 H-19) - 이유는 한 번만
   const actWhy = usePermit().why("decide", projectId);
+  const viewer = viewerWhyId !== undefined && actWhy === WHY_VIEWER;
+  const describedBy = viewer ? viewerWhyId : undefined;
   const d = q.data;
   if (!d?.incident) return null;
   return (
@@ -759,7 +763,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
         </p>
         <div className="flex flex-wrap gap-2">
           {d.sources.map((s) => (
-            <ActionButton key={s.id} variant="outline" disabled={actWhy !== null}
+            <ActionButton key={s.id} variant="outline" disabled={actWhy !== null} aria-describedby={describedBy}
               onAct={() => post<DiagnoseReply>(`/api/observe/work/${enc(workId)}/diagnose`, { sourceId: s.id })}
               ok={diagnoseToast}
               after={q.reload}>
@@ -767,7 +771,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
             </ActionButton>
           ))}
         </div>
-        {d.sources.length > 0 && <Why why={actWhy} />}
+        {d.sources.length > 0 && !viewer && <Why why={actWhy} />}
         {d.diagnoses.map((x) => {
           const note = diagnosisNote(x.data.summary, d.sources[0]?.projectId, d.estop);
           return (
@@ -811,7 +815,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
         <div className="flex flex-wrap gap-2">
           {d.actions.map((a) => (
             <ActionButton key={`${a.sourceId}:${a.name}`}
-              variant="outline" disabled={actWhy !== null}
+              variant="outline" disabled={actWhy !== null} aria-describedby={describedBy}
               onAct={async () => {
                 const c = await post<Approval>(
                   `/api/observe/work/${enc(workId)}/action`, {
@@ -827,7 +831,7 @@ export function ObservationNote({ workId, projectId }: { workId: string; project
           ))}
         </div>
         {/* 진단 버튼 아래 이유는 두 칸 위라 이 버튼들의 이유로 읽히지 않는다 - 카드 만들기 줄 바로 아래 한 번(ORB-316 persons H-19) */}
-        {d.actions.length > 0 && <Why id="action-card-why" why={actWhy} />}
+        {d.actions.length > 0 && !viewer && <Why id="action-card-why" why={actWhy} />}
         {d.executions.map((e) => (
           <div key={e.approvalId}>
             <p className="flex flex-wrap items-center gap-2 text-sm">

@@ -33,8 +33,9 @@ test("ORB-499 R2 진행 표의 기다림 이름과 확인 못 함 색을 맞춰�
 test("ORB-499 R3 하위 이슈의 권한 이유 하나를 두 버튼이 가리켜요", () => {
   const work = source("pages/work.tsx");
   assert.match(work, /disabled=\{why !== null \|\| empty\} disabledReason=\{why === null && empty \? "제목을 적어 주세요" : null\}/);
-  assert.match(work, /aria-describedby=\{why !== null \? "ecm-why" : undefined\}[\s\S]*?하위 이슈 더하기/);
-  assert.match(work, /aria-describedby=\{why \? "ecm-why" : undefined\}[\s\S]*?3단계로 나누기/);
+  // ORB-537-10: viewer 이유는 이슈 상세 위 한 줄(WORK_VIEWER_WHY_ID)을, 그 밖의 이유는 지금처럼 ecm-why 한 줄을 두 버튼이 가리킨다
+  assert.match(work, /aria-describedby=\{why === null \? undefined : why === WHY_VIEWER \? WORK_VIEWER_WHY_ID : "ecm-why"\}[\s\S]*?하위 이슈 더하기/);
+  assert.match(work, /aria-describedby=\{why \? \(viewer \? WORK_VIEWER_WHY_ID : "ecm-why"\) : undefined\}[\s\S]*?3단계로 나누기/);
   assert.equal(work.match(/<Why id="ecm-why"/g)?.length, 1);
 
   const why = "보기만 할 수 있는 계정이에요.";

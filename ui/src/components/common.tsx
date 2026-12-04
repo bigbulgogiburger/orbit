@@ -28,6 +28,8 @@ import { NEED_PROJECT, type Need, type NeedAction, agentAction } from "@/lib/emp
 import { usePermit } from "@/hooks/use-permit";
 import { errorView, type NextStep } from "@/lib/plain";
 import { focusSection } from "@/lib/focus-section";
+import { startCardTitleText } from "@/lib/card-text";
+import { parseHash } from "@/lib/route";
 import { confirmationChanged, freezeConfirmation, type FrozenConfirmation } from "@/lib/confirm";
 
 /** 긴 id - 고정폭 칩, 말줄임, 마우스를 올리면 전체, 누르면 복사. */
@@ -573,7 +575,7 @@ export function ActionButton<T, F = undefined>({
         else if (m.action) toast(m.text, m.tone, m.action);
         else toast(m.text, m.tone);
       }
-      else setResult({ text: "요청을 마쳤어요", tone: "info" });
+      else if (!toastOnly) setResult({ text: "요청을 마쳤어요", tone: "info" }); // GUARD:orb537-toast-only 토스트만 쓰는 버튼은 기본 결과 줄도 쌓지 않는다(ORB-537-2)
       after?.(r);
     } catch (e) {
       if (onError?.(e)) return;
@@ -1052,8 +1054,8 @@ export function StatusStrip({
           <span>{unknownKey ? "확인 못 함" : label ?? "확인 못 함"}</span>
         </Tone>
       )}
-      <p className="min-w-0 flex-[1_1_16rem] text-sm text-pretty">{children}</p>
-      <CodeHint code={code} />
+      {/* 코드 표지는 문장 끝에 붙인다 - 따로 떨어진 칸이면 좁은 폭(360)에서 혼자 한 줄로 떨어진다(ORB-536-4) */}
+      <p className="min-w-0 flex-[1_1_16rem] text-sm text-pretty">{children}{code ? <>{" "}<CodeHint code={code} /></> : null}</p>
       {action !== undefined && <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">{action}</div>}
     </div>
   );
@@ -1157,14 +1159,21 @@ export function NextUp({ current, className }: { current?: string; className?: s
   const attention = useDir().attention;
   if (attention === undefined) return null;
   const here = current ?? (typeof window === "undefined" ? "" : window.location.hash);
-  const waiting = attention.items.filter((i) => (i.kind === "decide" || i.kind === "apply") && i.href !== here);
+  // 승인 카드는 주소의 쿼리 · 끝 슬래시와 상관없이 같은 카드 id 면 지금 화면이다(ORB-537-3). 다른 길(merge 범위 등)은 쿼리가 곧 대상이라 글자 그대로 비교한다.
+  const at = parseHash(here);
+  const isHere = (href: string): boolean => {
+    if (href === here) return true;
+    const to = parseHash(href);
+    return at.name === "approval" && to.name === "approval" && to.params.id === at.params.id;
+  };
+  const waiting = attention.items.filter((i) => (i.kind === "decide" || i.kind === "apply") && !isHere(i.href));
   const next = waiting[0];
   if (next === undefined) return null;
   return (
     <p className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 text-[13px] leading-[18px] text-muted-foreground", className)}>
       <span className="shrink-0">다음에 기다리는 일</span>
       <a href={next.href} className="min-w-0 font-medium text-primary underline-offset-2 [overflow-wrap:anywhere] hover:underline">
-        {next.title}
+        {startCardTitleText(next.title, next.titleIssue)}
       </a>
       {waiting.length > 1 && (
         <a href="#/" className="shrink-0 underline-offset-2 hover:underline">

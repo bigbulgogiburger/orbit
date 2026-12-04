@@ -6,12 +6,23 @@ export type TurnReply = { status: string; reason?: string };
 
 /** ORB-264 전에는 멈춘 턴도 이 글로 '답 거절' 이 됐다 - 옛 줄도 멈춤으로 읽는다. */
 const OLD_STOP = "사람 또는 데몬이 중단했다";
+/**
+ * 시작 전 확인(모두 멈춤 · 예산 등)에 막혀 보류된 AI 줄(ORB-537-8) - 서버는 `CODE: 이유` 를 거절 줄(rejected)로 저장한다.
+ * 모양 거절 · 완료 못함 글에는 코드 접두가 없어 접두로 가른다(옛 줄도 같이). 막힘이 아니면 null.
+ */
+export function chatHeld(m: ChatRow): { code: string; text: string } | null {
+  if (!m.rejected || m.stopped) return null;
+  const { code, text } = splitCode(m.text);
+  return code === null ? null : { code, text };
+}
 export function chatTag(m: ChatRow): string {
   if (m.stopped || (m.rejected && m.text === OLD_STOP)) return " · 멈춤";
+  if (chatHeld(m) !== null) return " · 막힘"; // ORB-537-8: 모델이 거절한 것이 아니다
   return m.rejected ? " · 답 거절" : "";
 }
 export function chatText(m: ChatRow): string {
-  return m.rejected && m.text === OLD_STOP ? "멈췄어요" : m.text;
+  if (m.rejected && m.text === OLD_STOP) return "멈췄어요";
+  return chatHeld(m)?.text ?? m.text; // ORB-537-8: 'ESTOP:' 같은 코드 접두는 문장에 두지 않는다
 }
 
 /** 보내기 뒤 알림 - 멈춘 턴은 경고가 아니고 보낸 글은 입력 칸에 남는다. */
@@ -59,8 +70,15 @@ export function testToast(r: { cells?: readonly CellLike[] } | null | undefined)
   return shared === null ? "시험이 끝났어요 - 각 칸의 상태와 채점을 확인하세요" : heldToast(shared, "시험을 시작하지 못했어요");
 }
 
+/** 시험 전 반복 - 시험 칸과 평가 탭이 같은 말 한 줄(ORB-536-9). '채점 못 함' · 분모 안내는 시험 뒤에만. */
+export const NOT_TESTED = "아직 시험하지 않았어요";
+
 /** 지난 시험이 모두 멈춤으로 막혔는데 지금은 풀렸을 때의 말 - 지금 일처럼 '중이에요'라고 하지 않는다(ORB-324). */
 export const TEST_ESTOP_LIFTED = "그때 모두 멈춤 중이라 시험을 시작하지 않았어요 - 지금은 풀렸으니 다시 시험할 수 있어요.";
+/** 만들기 대화 줄이 모두 멈춤으로 막혔는데 지금은 풀렸을 때의 말(ORB-537-8) - 대화 줄은 시험이 아니라 답 만들기다. */
+export const CHAT_ESTOP_LIFTED = "그때 모두 멈춤 중이라 답을 만들지 않았어요 - 지금은 풀렸으니 다시 보낼 수 있어요.";
+/** heldReasonView 글을 대화 줄 말로 - 지난 모두 멈춤만 대화 말로 바꾸고 그 밖은 그대로(ORB-537-8). */
+export const chatHeldText = (text: string): string => (text === TEST_ESTOP_LIFTED ? CHAT_ESTOP_LIFTED : text);
 /**
  * 시험 칸의 막힌 이유 → 보일 글·코드·풀러 가는 길을 보일지. 모두 멈춤으로 막힌 지난 시험인데 지금 풀렸으면(estopNow === false) 지난 일로 말하고 길은 없앤다.
  * 지금 상태를 모르면(옛 서버 - undefined) 예전처럼 저장된 이유 그대로.

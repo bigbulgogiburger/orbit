@@ -103,7 +103,7 @@ test("ORB-327 ⑩ 명령 템플릿 정적 검사 줄은 사람이 읽는 이름�
   assert.match(ui("pages/observe-template.tsx"), /\{templateRuleName\(item\.rule\)\} · \{item\.reason\}/);
 });
 
-test("ORB-327 ⑪⑫ 표지(ESTOP)가 따로 붙는 문장에는 '모두 멈춤(ESTOP)' 괄호 원어를 두지 않는다 - 풀이는 하트비트 화면·모두 멈춤 알림 제목에서 한 번", () => {
+test("ORB-327 ⑪⑫ 표지(ESTOP)가 따로 붙는 문장에는 '모두 멈춤(ESTOP)' 괄호 원어를 두지 않는다 - 풀이는 하트비트 화면·모두 멈춤 알림 제목에서 한 번 · #536-5 하트비트 맨 위 띠의 ESTOP 표지는 걷음", () => {
   const said = [heldText("ESTOP"), heldText("SOMETHING_ELSE"), ESTOP_CARD_NOTE,
     runLine({ kind: "skill-test", status: "held", outcome: "ESTOP", summary: "", error: null }).text];
   for (const s of said) {
@@ -124,7 +124,8 @@ test("ORB-327 ⑪⑫ 표지(ESTOP)가 따로 붙는 문장에는 '모두 멈춤(
   assert.match(heldRunError("ESTOP"), /ESTOP/);
   // 풀이 한 번은 남긴다
   assert.match(ui("pages/heartbeat.tsx"), /모두 멈춤 중/);
-  assert.match(ui("pages/heartbeat.tsx"), /code=\{o\.estop\.on \? "ESTOP" : null\}/);
+  // #536-5(UAT49 RC-3 사용자 보고): 띠의 상태 표지가 이미 '모두 멈춤'을 말하므로 같은 띠에 'ESTOP' 원문 표지를 두지 않는다 - #327 이 둔 표지를 새 결정으로 걷어 반대로 고정
+  assert.doesNotMatch(ui("pages/heartbeat.tsx"), /code=\{o\.estop\.on \? "ESTOP" : null\}/);
   assert.match(src("heartbeat/estop.ts"), /title: "모두 멈춤을 켰어요\. 새 자동 실행을 시작하지 않아요\."/);
 });
 

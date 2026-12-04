@@ -39,6 +39,7 @@ import { errorView, heldToast, josa, nextSteps, plainText, ro, splitCode } from 
 import { CHECK_WHEN_CLASS, SANDBOX_TEXT, candidateText, checkWhen, delegateResultOf, delegateStage, runBadge, storedReasonText, summaryBesideHead } from "@/lib/run-text";
 import { pickedBy, type Picked } from "@/lib/pickup";
 import { focusSection } from "@/lib/focus-section";
+import { WHY_VIEWER } from "@/lib/permissions";
 import { WaitChip } from "@/components/work-wait";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -396,6 +397,7 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
   // 맡기기는 그 프로젝트의 결정 권한(서버 delegate mustApprove 와 같은 판정) - 없으면 누르기 전에 이유(ORB-299 Z-35·H-19)
   const permit = usePermit();
   const decideWhy = permit.why("decide", w.projectId);
+  const viewer = decideWhy === WHY_VIEWER; // 보기 전용 이유는 화면 머리 한 줄(WORK_VIEWER_WHY_ID) - 버튼은 그 줄을 가리킨다(ORB-537-10)
   const noRepo = dir.ready && repos === 0;
   const repoHref = `#/projects/${enc(w.projectId)}`;
   const why =
@@ -418,7 +420,8 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
           busyLabel="위임 요청 중…"
           className="w-full"
           disabled={why !== null}
-          disabledReason={why}
+          disabledReason={viewer ? null : why}
+          aria-describedby={viewer ? WORK_VIEWER_WHY_ID : undefined}
           freeze={() => ({ version: w.version, agentId: agent?.id, repoRoot: pickedRepo })}
           changed={(f) => f.version !== w.version || f.agentId !== agent?.id || f.repoRoot !== pickedRepo}
           confirmTitle={`${agent?.name ?? "담당"} 에게 위임할까요?`}
@@ -476,7 +479,8 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
           <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">{w.assigneeAgentId === null
             ? "이슈에 저장된 담당이 없어요."
             : assigneeName ? `지금 담당은 ${assigneeName}${josa(assigneeName, "이에요", "예요")}.` : "지금 담당을 확인하지 못했어요."}</p>
-          <ActionButton variant="outline" size="sm" busyLabel="담당 저장 중…" disabled={decideWhy !== null} disabledReason={decideWhy}
+          <ActionButton variant="outline" size="sm" busyLabel="담당 저장 중…" disabled={decideWhy !== null} disabledReason={viewer ? null : decideWhy}
+            aria-describedby={viewer ? WORK_VIEWER_WHY_ID : undefined}
             onAct={() => api<WorkItem>("PATCH", `/api/work/${enc(w.id)}`, { version: w.version, assigneeAgentId: newAssignee.id })}
             ok="담당을 바꿨어요" after={onDone}>담당만 바꾸기</ActionButton>
         </div>}
@@ -508,8 +512,9 @@ function WriteDeniedNotice({ note }: { note: ReturnType<typeof writeDeniedNote> 
 }
 
 function StopDelegate({ runId, why, reload, onCancelled }: { runId: string; why: string | null; reload: () => void; onCancelled?: () => void }) {
+  const viewer = why === WHY_VIEWER; // ORB-537-10
   return <ActionButton
-    size="sm" variant="outline" danger disabled={why !== null} disabledReason={why} className="rounded-md"
+    size="sm" variant="outline" danger disabled={why !== null} disabledReason={viewer ? null : why} aria-describedby={viewer ? WORK_VIEWER_WHY_ID : undefined} className="rounded-md"
     freeze={() => ({ id: runId })}
     changed={(f) => f.id !== runId || why !== null}
     confirmTitle="위임을 멈출까요?"
@@ -526,9 +531,11 @@ function StopDelegate({ runId, why, reload, onCancelled }: { runId: string; why:
   ><CircleStop /> 멈추기</ActionButton>;
 }
 
-function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true, stopWhy = "권한을 확인하는 중이에요.", showEnd = false }: {
-  r: DelegateRun; w: WorkDetail; reload: () => void; permissionAbove?: boolean; showStop?: boolean; stopWhy?: string | null; showEnd?: boolean;
+/** budgetInStrip: 위 상태 줄이 이 예산 보류의 이유와 「지금 정하기」를 이미 말했다 - 줄은 무슨 기록인지(제목)만 남기고 같은 안내를 되풀이하지 않는다(ORB-537-1). */
+function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true, stopWhy = "권한을 확인하는 중이에요.", showEnd = false, budgetInStrip = false }: {
+  r: DelegateRun; w: WorkDetail; reload: () => void; permissionAbove?: boolean; showStop?: boolean; stopWhy?: string | null; showEnd?: boolean; budgetInStrip?: boolean;
 }) {
+  const stripSaid = budgetInStrip && r.status === "held" && isBudgetUnset(r.outcome);
   const commit = strOf(r.refs.commit);
   const tree = strOf(r.refs.tree);
   const root = strOf(r.refs.repoRoot);
@@ -559,9 +566,10 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true
       {summary && checkWhen(r) && <p className="text-xs font-medium">Orbit 검사·리뷰</p>}
       {/* 요약(무슨 일이 있었는지)과 오류(왜)가 둘 다 있으면 둘 다 - 오류만 보이면 '후보 브랜치는 남아 있어요' 같은 요약이 가려졌다(ORB-315 재확인 T073) */}
       {besideHead !== null && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(besideHead)}</p>}
-      {(r.error || summary) && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(r.error ? storedReasonText(r.error) : summary)}</p>}
+      {/* 띠가 이미 말한 예산 사유(오류 한 줄)는 되풀이하지 않는다(ORB-537-1) - 요약은 위 besideHead 줄에 남는다 */}
+      {(r.error || summary) && !stripSaid && <p className="text-xs break-words text-pretty text-muted-foreground">{localizeDayStarts(r.error ? storedReasonText(r.error) : summary)}</p>}
       {r.status === "held" && !isBudgetUnset(r.outcome) && <HoldSteps code={holdCode(r.outcome, r.error)} projectId={w.projectId} />}
-      {r.status === "held" && isBudgetUnset(r.outcome) && <BudgetUnsetNote />}
+      {r.status === "held" && isBudgetUnset(r.outcome) && !stripSaid && <BudgetUnsetNote />}
       {!permissionAbove && <WriteDeniedNotice note={writeDeniedNote(r)} />}
       <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
         {r.agentId && <AgentChip id={r.agentId} size={18} className="text-xs" />}
@@ -603,8 +611,8 @@ function DelegateRunRow({ r, w, reload, permissionAbove = false, showStop = true
   );
 }
 
-function DelegateRuns({ w, v, reload, className, stopInStrip, stopWhy }: {
-  w: WorkDetail; v: DelegateView; reload: () => void; className?: string; stopInStrip?: string; stopWhy: string | null;
+function DelegateRuns({ w, v, reload, className, stopInStrip, stopWhy, budgetInStrip = false }: {
+  w: WorkDetail; v: DelegateView; reload: () => void; className?: string; stopInStrip?: string; stopWhy: string | null; budgetInStrip?: boolean;
 }) {
   const cards = v.startCards.filter((c) => c.status === "open" || c.status === "answered");
   const diagnosisClosed = v.startCards.find(c => c.status === "expired" && c.expiredReason?.startsWith("진단하는 동안 "));
@@ -648,7 +656,7 @@ function DelegateRuns({ w, v, reload, className, stopInStrip, stopWhy }: {
         </ul>
       )}
       {latestFinished && <ul className="divide-y divide-border/50">
-        <DelegateRunRow r={latestFinished} w={w} reload={reload} permissionAbove={pendingPermissions.has(latestFinished.id)} showEnd />
+        <DelegateRunRow r={latestFinished} w={w} reload={reload} permissionAbove={pendingPermissions.has(latestFinished.id)} showEnd budgetInStrip={budgetInStrip} />
       </ul>}
       <details id="work-delegate-runs">
         <summary className="min-h-6 cursor-pointer text-sm font-medium">지난 위임 기록</summary>
@@ -666,6 +674,8 @@ function DelegateRuns({ w, v, reload, className, stopInStrip, stopWhy }: {
 
 /** 「담당에게 맡기기」 버튼을 감싼 자리 - 스스로 집지 않는 일감의 안내 줄이 여기로 초점을 옮긴다(ORB-300). */
 export const DELEGATE_START_ID = "work-delegate-start";
+/** 보기 전용(viewer) 이유 한 줄의 자리(ORB-537-10) - 이슈 상세 머리에 한 번 그리고, 꺼진 버튼들은 칸마다 이유를 다시 쓰지 않고 이 줄을 가리킨다(repo.tsx 방식). */
+const WORK_VIEWER_WHY_ID = "work-viewer-why";
 /**
  * 스스로 집기 안내(ORB-300 Z-05) - 리드가 스스로 집을 일감이면 그렇다고, 아니면 이유와 「담당에게 맡기기」 길을 한 줄로.
  * 집는다고 바로 시작하는 것은 아니다(무인 조건·카드는 따로) - 그래서 '집어요'까지만 말한다.
@@ -793,6 +803,9 @@ export function WorkItemPage({ id }: { id: string }) {
   const next = workNextOf(w);
   const closeIncident = w.kind === "incident" && w.status === "todo";
   const statusWhy = permit.why("decide", w.projectId);
+  // 보기 전용이면 같은 이유를 칸마다 쓰지 않고 머리에 한 번(ORB-537-10) - 다른 사람의 서로 다른 이유는 칸마다 그대로
+  const viewer = statusWhy === WHY_VIEWER;
+  const viewerWhyId = viewer ? WORK_VIEWER_WHY_ID : undefined;
   const refresh = () => { q.reload(); d.reload(); bumpChange(); };
   const runs = d.data?.runs;
   const latest = runs?.[0];
@@ -822,7 +835,7 @@ export function WorkItemPage({ id }: { id: string }) {
   const label = unknown ? "확인 못 함" : WORK[w.status]!.text;
   // 이유 글 뒤에 마침표를 붙여 쓴다 - 이유가 문장(마침표로 끝남)이면 마침표가 겹치지 않게 끝의 것을 뗀다
   const reason = (cause?.outcome ? outcomeText(cause.outcome) : cause?.error ? plainText(cause.error) : "이유를 확인하지 못했어요").replace(/[.\s]+$/, "");
-  const restore = <ActionButton size="sm" disabled={statusWhy !== null} disabledReason={statusWhy} onAct={() => post(`/api/work/${enc(w.id)}/transition`, { status: "todo" })} ok="할 일로 되돌렸어요" after={refresh}>할 일로 되돌리기</ActionButton>;
+  const restore = <ActionButton size="sm" disabled={statusWhy !== null} disabledReason={viewer ? null : statusWhy} aria-describedby={viewerWhyId} onAct={() => post(`/api/work/${enc(w.id)}/transition`, { status: "todo" })} ok="할 일로 되돌렸어요" after={refresh}>할 일로 되돌리기</ActionButton>;
   const picked = d.data ? pickedBy(d.data.startCards, d.data.queue) : null;
   const interrupted = !unknown && w.status === "todo" && picked === null && latest?.status === "failed" && latest.outcome === "orphaned" ? latest : undefined;
   const finished = candidate ?? interrupted;
@@ -855,7 +868,10 @@ export function WorkItemPage({ id }: { id: string }) {
     : picked ? picked.text
     : budgetHold ? `${pastHold ? "지난 " : ""}위임이 보류됐어요 - 예산이 정해지지 않아 막혔어요.`
     : watchHref ? "위임이 보류됐어요 - 감시 branch에서 커밋을 찾지 못했어요."
-    : w.status === "todo" ? cause ? `지난 위임이 ${cause.status === "held" ? "보류됐어요" : "실패했어요"} - ${reason}.` : "아직 아무도 시작하지 않았어요."
+    : w.status === "todo" ? cause ? `지난 위임이 ${cause.status === "held" ? "보류됐어요" : "실패했어요"} - ${reason}.`
+      // 모델 실행 중에 사람이 멈춰 할 일로 돌아온 이슈(ORB-537-7) - 아무도 시작하지 않은 것이 아니다. 막힘·실패가 아니라 코드 표지는 없다
+      : latest?.status === "cancelled" ? "지난 위임을 사람이 멈췄어요 - 다시 하려면 「담당에게 위임」을 눌러 주세요."
+      : "아직 아무도 시작하지 않았어요."
     : w.status === "in_review" ? "검토 중이에요. 바뀐 내용의 범위를 확인하지 못했어요 - 위임 기록에서 확인해 주세요."
     : "아직 할 일로 옮기지 않았어요.";
   const todoCause = w.status === "todo" && !picked && cause !== undefined;
@@ -872,14 +888,14 @@ export function WorkItemPage({ id }: { id: string }) {
   return (
     <div className="space-y-7">
       <PageHeader crumbs={[{ label: "이슈", href: "#/work" }, { label: w.projectName, href: `#/work?project=${enc(w.projectId)}` }]} title={<span className="[overflow-wrap:anywhere]" title={w.title}>{w.externalRef?.startsWith("observe:") ? collapseWorkTitle(w.title) : w.title}</span>}
-        meta={<><PriorityChip p={w.priority} /><span>{PRIORITY[w.priority]?.text}</span><span>· {WORK_KIND[w.kind] ?? w.kind}</span></>} />
-      {live ? <LiveStrip run={live} connected={activity.connected} live={!d.error && (activeRun?.status === "running" ? activeRun.live === true : live.id === postedId)} reload={refresh} />
+        meta={<><PriorityChip p={w.priority} /><span>{PRIORITY[w.priority]?.text}</span><span>· {WORK_KIND[w.kind] ?? w.kind}</span>{viewer && <Why id={WORK_VIEWER_WHY_ID} why={WHY_VIEWER} className="basis-full" />}</>} />
+      {live ? <LiveStrip run={live} connected={activity.connected} record={runs?.find(r => r.id === live.id) ?? null} live={!d.error && (activeRun?.status === "running" ? activeRun.live === true : live.id === postedId)} reload={refresh} viewerWhyId={viewerWhyId} />
       : pendingRunId !== null ? <StatusStrip state="running" table={SHARED_STATUS} icon={SHARED_STATUS.running.sym}
         action={<StopDelegate runId={pendingRunId} why={postedRun?.live === false ? "이 실행은 여기서는 멈출 수 없어요." : statusWhy} reload={refresh}
           onCancelled={() => setStartedDelegate(current => current?.runId === pendingRunId ? null : current)} />}>
         위임을 시작했어요.
       </StatusStrip>
-      : interrupted && finishedActivity ? <LiveStrip run={finishedActivity} connected={activity.connected} outcome={interrupted.outcome} onReassign={() => focusSection(DELEGATE_START_ID)} />
+      : interrupted && finishedActivity ? <LiveStrip run={finishedActivity} connected={activity.connected} outcome={interrupted.outcome} record={runs?.find(r => r.id === finishedActivity.id) ?? null} onReassign={() => focusSection(DELEGATE_START_ID)} viewerWhyId={viewerWhyId} />
       : <div className={candidate ? "work-result" : undefined}>
       <StatusStrip className={candidate ? "work-result-strip" : undefined} tone={candidatePending ? "muted" : unknown ? "warn" : WORK[w.status]!.tone}
         label={label} state={unknown || candidatePending ? undefined : w.status} table={WORK} icon={candidatePending ? undefined : unknown ? "?" : WORK[w.status]!.sym}
@@ -897,18 +913,18 @@ export function WorkItemPage({ id }: { id: string }) {
           {streamRun && <ActivityStream run={streamRun} connected={activity.connected} outcome={finished?.outcome} result={streamResult} />}
           <Section title="내용">{w.body ? <Markdown text={localizeTimes(w.body)} /> : <p className="text-sm text-muted-foreground">설명 없음</p>}</Section>
           <SubIssues w={w} />
-          {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} projectId={w.projectId} />}
+          {w.externalRef?.startsWith("observe:") && <ObservationNote workId={w.id} projectId={w.projectId} viewerWhyId={viewerWhyId} />}
           {w.source !== "local" ? <TrackerNote workId={w.id} /> : <TrackerExports workId={w.id} />}
-          {d.error ? <ErrorState error={d.error} onRetry={d.reload} /> : d.data ? <DelegateRuns w={w} v={d.data} reload={d.reload} stopInStrip={live?.id ?? pendingRunId ?? undefined} stopWhy={statusWhy} /> : <ListSkeleton rows={3} />}
+          {d.error ? <ErrorState error={d.error} onRetry={d.reload} /> : d.data ? <DelegateRuns w={w} v={d.data} reload={d.reload} stopInStrip={live?.id ?? pendingRunId ?? undefined} stopWhy={statusWhy} budgetInStrip={budgetHold} /> : <ListSkeleton rows={3} />}
           <MadeByChat workId={w.id} />
           {/* 진행 중인 정리 대화가 있거나 예산 화면에서 돌아왔으면 열어 둔다(ExistingWorkChat 의 onActive) - 사람이 여닫으면 그 값을 따른다(리뷰 W-5) */}
-          <details open={chatOpen} onToggle={(e) => { const open = e.currentTarget.open; setChatFold((c) => (c?.workId === w.id && c.open === open ? c : { workId: w.id, open })); }} className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">질문으로 이슈 다듬기</summary><div className="mt-3"><ExistingWorkChat titled={false} key={w.id} work={w} onSaved={q.reload} onActive={() => setChatFold((c) => (c?.workId === w.id ? c : { workId: w.id, open: true }))} /></div></details>
+          <details open={chatOpen} onToggle={(e) => { const open = e.currentTarget.open; setChatFold((c) => (c?.workId === w.id && c.open === open ? c : { workId: w.id, open })); }} className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">질문으로 이슈 다듬기</summary><div className="mt-3"><ExistingWorkChat titled={false} key={w.id} work={w} viewerWhyId={viewerWhyId} onSaved={q.reload} onActive={() => setChatFold((c) => (c?.workId === w.id ? c : { workId: w.id, open: true }))} /></div></details>
           <DeployPanel projectId={w.projectId} history={false} actionVariant="outline" />
           <Section title="상태 바꾸기" description="진행 중으로는 담당 에이전트만 옮길 수 있어요.">
             {w.status === "in_progress" ? <p className="text-sm text-muted-foreground">진행 중에는 이곳에서 상태를 바꿀 수 없어요.</p> : <div className="flex flex-wrap gap-2">
               {closeIncident && <p className="basis-full text-xs text-muted-foreground">사람이 끝으로 옮겨도 같은 장애가 다시 나면 같은 이슈가 다시 열려요.</p>}
-              <Why why={statusWhy} />
-              {next.map((to) => <ActionButton key={to} variant="outline" disabled={statusWhy !== null} onAct={() => post(`/api/work/${enc(w.id)}/transition`, { status: to })} ok={`${WORK[to]?.text}${ro(WORK[to]?.text ?? "")} 옮겼어요`} after={refresh}><WorkIcon status={to} className="text-current" />{WORK[to]?.text}{ro(WORK[to]?.text ?? "")}</ActionButton>)}
+              {!viewer && <Why why={statusWhy} />}
+              {next.map((to) => <ActionButton key={to} variant="outline" disabled={statusWhy !== null} aria-describedby={viewerWhyId} onAct={() => post(`/api/work/${enc(w.id)}/transition`, { status: to })} ok={`${WORK[to]?.text}${ro(WORK[to]?.text ?? "")} 옮겼어요`} after={refresh}><WorkIcon status={to} className="text-current" />{WORK[to]?.text}{ro(WORK[to]?.text ?? "")}</ActionButton>)}
             </div>}
           </Section>
         </div>
@@ -1016,6 +1032,7 @@ function WaitingNote({ w }: { w: WorkDetail }) {
 function WorkLinks({ w, onSaved }: { w: WorkDetail; onSaved: () => void }) {
   const dir = useDir();
   const why = usePermit().why("decide", w.projectId);
+  const viewer = why === WHY_VIEWER; // ORB-537-10 - 이유는 머리 한 줄
   const project = dir.projectOf(w.projectId);
   const repos = project?.repos ?? [];
   const pool = useApi<{ items: WorkItem[] }>(`/api/work?projectId=${enc(w.projectId)}`);
@@ -1071,7 +1088,8 @@ function WorkLinks({ w, onSaved }: { w: WorkDetail; onSaved: () => void }) {
         <Field label="약속 메모" htmlFor="work-promise" help="이 이슈가 끝나면 뒤 이슈에 넘길 말이에요. 바꾼 API와 지킬 약속을 적어요.">
           <Textarea {...fieldAria("work-promise", { help: true })} value={draft.promiseNote} maxLength={2000} rows={3} disabled={off} onChange={(e) => setEdit({ ...edit, promiseNote: e.target.value })} />
         </Field>
-        <ActionButton size="sm" variant="outline" className="w-full" busyLabel="저장 중…" disabled={off || patch === null} disabledReason={why ?? (patch === null ? "바꾼 것이 없어요" : null)}
+        <ActionButton size="sm" variant="outline" className="w-full" busyLabel="저장 중…" disabled={off || patch === null} disabledReason={viewer ? null : why ?? (patch === null ? "바꾼 것이 없어요" : null)}
+          aria-describedby={viewer ? WORK_VIEWER_WHY_ID : undefined}
           onAct={() => api<WorkItem>("PATCH", `/api/work/${enc(w.id)}`, { version: w.version, ...patch })} ok="저장했어요" after={() => { setEdit(NO_LINKS_EDIT); onSaved(); }}>
           저장
         </ActionButton>
@@ -1325,15 +1343,16 @@ function EcmProposal({ w, repos, items, why, onChanged }: {
   const finishedText = attempt?.existingCount === 3 ? "하위 이슈 3개가 이미 있어요"
     : attempt?.existingCount ? "하위 이슈 3개가 준비됐어요" : "하위 이슈 3개를 만들었어요";
   const locked = busy || why !== null || attempt !== null;
+  const viewer = why === WHY_VIEWER; // ORB-537-10 - 보기 전용 이유는 머리 한 줄이 말한다
   const updateDraft = (next: EcmDraft) => { setDraft(next); setConflict(null); setReadFailed(false); };
 
   return (
     <>
       <div>
         <Button type="button" size="sm" variant="outline" disabled={busy || (why !== null && !open)} aria-expanded={open}
-          aria-controls={open ? "ecm-proposal" : undefined} aria-describedby={why ? "ecm-why" : undefined}
+          aria-controls={open ? "ecm-proposal" : undefined} aria-describedby={why ? (viewer ? WORK_VIEWER_WHY_ID : "ecm-why") : undefined}
           onClick={() => setOpen(!open)}>3단계로 나누기</Button>
-        <Why id="ecm-why" why={why} className="mt-1" />
+        <Why id="ecm-why" why={viewer ? null : why} className="mt-1" />
       </div>
       {open && (
         <section id="ecm-proposal" aria-label="3단계 제안" className="min-w-0 basis-full space-y-3 rounded-lg border border-border/60 p-3">
@@ -1488,7 +1507,7 @@ function SubIssues({ w }: { w: WorkDetail }) {
           </NativeSelect>
         </Field>
         <ActionButton size="sm" variant="outline" busyLabel="만드는 중…" disabled={why !== null || empty} disabledReason={why === null && empty ? "제목을 적어 주세요" : null}
-          aria-describedby={why !== null ? "ecm-why" : undefined}
+          aria-describedby={why === null ? undefined : why === WHY_VIEWER ? WORK_VIEWER_WHY_ID : "ecm-why"}
           onAct={() => post<WorkItem>("/api/work", subIssueBody(w, form))} ok="하위 이슈를 만들었어요"
           after={() => { setForm(NO_SUB); onChanged(); }}>
           <Plus /> 하위 이슈 더하기

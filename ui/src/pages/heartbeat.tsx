@@ -15,7 +15,7 @@ import { usePermit } from "@/hooks/use-permit";
 import { api, enc, post } from "@/lib/api";
 import type { StateMeta, ToneName } from "@/lib/labels";
 import { hideCodes, outcomeLabel, runKindLabel } from "@/lib/run-text";
-import { wakeLine, wakeTitle, wakeWho } from "@/lib/pickup";
+import { proposedWake, startCardNow, wakeLine, wakeTitle, wakeWho } from "@/lib/pickup";
 import { SHARED_STATUS, STATE, VIEW_ONLY_REASON, enabledStatus } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
@@ -66,6 +66,9 @@ type Routine = { id: string; projectId: string; kind: string; schedule: string; 
 const WAKE_STATE: Record<string, StateMeta> = {
   queued: { sym: "◌", text: "대기", tone: "info" },
   proposed: SHARED_STATUS.open,
+  // ORB-537-9: 낸 시작 카드가 열림·답함 목록에 없으면 결정 대기가 아니다(조용한 표지), 목록을 못 읽었으면 모름(확인 전)
+  proposedClosed: { sym: "⊣", text: "지난 일", tone: "muted" },
+  proposedUnknown: { sym: "○", text: "확인 전", tone: "muted" },
   startQueued: { sym: "◌", text: "시작 대기", tone: "info" },
   claimed: SHARED_STATUS.running,
   coalesced: { sym: "≡", text: "합쳐짐", tone: "muted" },
@@ -263,9 +266,11 @@ function WakeRow({ w }: { w: Wake }) {
   const noUnattended = w.skipReason === "no_isolated_executor";
   const skip = w.skipReason && !noUnattended ? (SKIP[w.skipReason] ?? w.skipReason) : null;
   const detail = w.status === "failed" ? w.error : null;
-  const line = wakeLine(w);
+  let line = wakeLine(w);
   if (w.work === "pickup" && line.state === "done" && w.runId === null) {
-    line.state = w.outcome === "proposed" ? "proposed" : w.outcome === "queued" ? "startQueued" : "skipped";
+    // ORB-537-9: 깨움 기록은 그때 결과라, 시작 카드는 디렉터리의 열린·답한 목록과 대조해 지금도 결정을 기다릴 때만 결정 대기로
+    if (w.outcome === "proposed") line = proposedWake(line, startCardNow(w.target, dir.approvals, dir.countReady.approvals));
+    else line.state = w.outcome === "queued" ? "startQueued" : "skipped";
   }
   const who = wakeWho(w);
   const title = wakeTitle(who.work, w.work, hideCodes(w.reason));
@@ -463,8 +468,8 @@ export function HeartbeatPage() {
       {q.error && <StatusStrip tone="warn" label="확인 못 함" action={<Button onClick={q.reload}>다시 읽기</Button>}>지금 하트비트 상태를 읽지 못했어요. 마지막으로 읽은 내용을 보여요.</StatusStrip>}
       {delegations > 0 && <a href="#/" className="block text-sm text-primary hover:underline">지금 · 방금 끝난 일 → 홈 (실행 중 {delegations}건)</a>}
       {/* 모두 멈춤 중에도 「지금 한 번 살피기」는 남는다 - 틱은 돌되 자동 깨우기는 건너뛰고 사람이 직접 깨운 것만 처리한다(서버 reconcile 의 claimDue) */}
+      {/* ORB-536-5: 띠에 'ESTOP' 원문 표지를 두지 않는다 - 상태 표지가 이미 '모두 멈춤'을 말한다(#327 규칙) */}
       <StatusStrip state={o.estop.on ? "stopped" : o.tick.running ? "running" : "idle"} table={TICK_STATE}
-        code={o.estop.on ? "ESTOP" : null}
         action={<>{o.estop.on && session?.person.role === "owner" && (        <ActionButton
           onAct={(f: { at: string | null; broken: boolean; brokenId?: string | null }) => post("/api/heartbeat/estop", { on: false, seenAt: f.at, ...(f.broken ? { seenBroken: true, seenBrokenId: f.brokenId } : {}) })}
           freeze={() => ({ at: o.estop.at, broken: o.estop.broken, brokenId: o.estop.brokenId })}

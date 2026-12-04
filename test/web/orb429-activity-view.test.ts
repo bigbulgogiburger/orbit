@@ -70,10 +70,12 @@ test("terminal rows expire at two minutes and waiting requires a confirmed succe
   assert.equal(view(410, ended).visible, false);
   assert.equal(view(289, ended).visible, false);
   assert.equal(view(300, { ...ended, endedAt: null }).visible, false);
-  assert.equal(view(300, { ...ended, waitingForHuman: null }).main, "끝났어요");
+  // #536-1: 끝난 위임은 같은 실행의 기록 표지 없이는 '결과 확인 전'(옛 '끝났어요'는 기록과 이름이 달랐고, 후보 검사 실패도 끝남으로 읽혔다)
+  assert.equal(view(300, { ...ended, waitingForHuman: null }).main, "결과 확인 전");
   const waiting = view(300, { ...ended, waitingForHuman: true });
   assert.deepEqual([waiting.state, waiting.stage, waiting.sub], ["waiting", "결정 카드가 준비됐어요", "4분 50초 걸렸어요"]);
-  for (const [status, main] of [["failed", "실패했어요"], ["cancelled", "멈췄어요"], ["held", "보류됐어요"]] as const) {
+  // #536-1: 끝난 상태 이름은 실행 기록 표(labels.ts STATE)와 같다 - 옛 '실패했어요' · '멈췄어요' · '보류됐어요'
+  for (const [status, main] of [["failed", "실패"], ["cancelled", "취소"], ["held", "보류"]] as const) {
     const result = view(300, { ...ended, status, waitingForHuman: true });
     assert.deepEqual([result.state, result.main, result.mini], [status, main, main]);
   }

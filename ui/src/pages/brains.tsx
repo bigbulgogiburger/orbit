@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, ListGroup, ListRow, Field, fieldAria, StateBadge, Tone, When, Why } from "@/components/common";
-import { whyNot } from "@/lib/permissions";
+import { isViewerWhy, whyNot } from "@/lib/permissions";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
 import { OWNER_ONLY_REASON, PROBE_NOT_YET, WINDOWS_SANDBOX_HINT, WINDOWS_SANDBOX_OPTIONS, PROBE_STATE, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, pricingChip, readBrains, readOnlyOnRow, readProbe, savedProbe, showWindowsSandbox, storedProfile } from "@/lib/brains";
@@ -40,7 +40,7 @@ function ReadOnlyBadge({ s }: { s: ReadOnlyStatus | null }) {
 
 const READONLY_PROBE_OWNER = "읽기 전용 확인은 전체 owner 만 할 수 있어요 - owner 에게 부탁해 주세요";
 
-function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChange: () => void }) {
+function DeleteBrain({ b, owner, onChange, viewerWhyId }: { b: Brain; owner: boolean; onChange: () => void; viewerWhyId?: string }) {
   const ask = brainDeleteConfirm(b, useDir().agents);
   return (
     <ActionButton
@@ -49,7 +49,8 @@ function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChang
       className="ml-auto rounded-md text-bad hover:text-bad"
       disabled={!owner}
       title={owner ? undefined : OWNER_ONLY_REASON}
-      disabledReason={OWNER_ONLY_REASON}
+      disabledReason={viewerWhyId ? null : OWNER_ONLY_REASON}
+      aria-describedby={viewerWhyId}
       onAct={() => del(`/api/brains/${enc(b.name)}`).catch((err: unknown) => { throw new Error(brainDeleteErrorText(err)); })}
       confirmTitle={ask.title}
       confirm={ask.body}
@@ -64,14 +65,15 @@ function DeleteBrain({ b, owner, onChange }: { b: Brain; owner: boolean; onChang
   );
 }
 
-function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; ro: ReadOnlyStatus | null | undefined; owner: boolean; probeWhy: string | null; platform: string | undefined; onChange: () => void }) {
+/** viewerWhyId: 보기 전용이면 머리의 이유 한 줄(id) - 줄마다 이유를 다시 쓰지 않고 그 줄을 가리킨다(ORB-537-10). */
+function BrainCard({ b, ro, owner, probeWhy, platform, onChange, viewerWhyId }: { b: Brain; ro: ReadOnlyStatus | null | undefined; owner: boolean; probeWhy: string | null; platform: string | undefined; onChange: () => void; viewerWhyId?: string }) {
   const [probe, setProbe] = useState<BrainProbe | null>(null);
   const [windowsSandbox, setWindowsSandbox] = useState<"user" | "unelevated">(b.windowsSandbox ?? "user");
   const plain = plainHttpOf(b);
   const kindText = brainKindText(b);
   const [expanded, setExpanded] = useState(false);
   const unsupported = isUnsupported(b);
-  if (unsupported) return <div className="min-w-0"><ListRow icon={<BrainCircuit className="size-4" />} title={b.name} meta="더 지원하지 않는 종류예요 - 지우고 새로 만들어 주세요" badges={<Tone tone="warn">▲ 지원 종료</Tone>} action={<DeleteBrain b={b} owner={owner} onChange={onChange} />} /></div>;
+  if (unsupported) return <div className="min-w-0"><ListRow icon={<BrainCircuit className="size-4" />} title={b.name} meta="더 지원하지 않는 종류예요 - 지우고 새로 만들어 주세요" badges={<Tone tone="warn">▲ 지원 종료</Tone>} action={<DeleteBrain b={b} owner={owner} onChange={onChange} viewerWhyId={viewerWhyId} />} /></div>;
   const auth = authChip(b);
   const keyState = brainKeyState(b, probe);
   const key = keyState === null ? null : keyChip(keyState);
@@ -87,7 +89,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
         onClick={() => setExpanded((v) => !v)}
         badges={<>{readOnlyOnRow(ro) && <ReadOnlyBadge s={ro ?? null} />}{unsupported ? <Tone tone="warn">▲ 지원 종료</Tone> : <span data-testid="brain-saved-probe">{probe ? <StateBadge k={probe.status} /> : savedState ? <Tone tone={savedState.tone}>{savedState.sym} {savedState.text}</Tone> : <Tone tone="muted">{PROBE_NOT_YET}</Tone>}</span>}{plain && <Tone tone={plain === "allowed" ? "warn" : "bad"}>{plain === "allowed" ? "▲ 평문 http 허용" : "■ 평문 http 막힘"}</Tone>}{b.kind === "codex" && b.windowsSandbox === "unelevated" && <Tone tone="warn">▲ 격리 약함</Tone>}</>}
         time={saved?.at ? <When iso={saved.at} /> : undefined}
-        action={<ActionButton size="sm" variant="outline" disabled={unsupported || probeWhy !== null} disabledReason={unsupported ? "지원하지 않는 종류예요 - 새 모델을 연결해 주세요" : probeWhy} onAct={() => post<unknown>(`/api/brains/${enc(b.name)}/probe`, {})} after={(r) => { setProbe(readProbe(r)); setExpanded(true); }}><Stethoscope /> 연결 확인</ActionButton>} />
+        action={<ActionButton size="sm" variant="outline" disabled={unsupported || probeWhy !== null} disabledReason={unsupported ? "지원하지 않는 종류예요 - 새 모델을 연결해 주세요" : viewerWhyId ? null : probeWhy} aria-describedby={unsupported ? undefined : viewerWhyId} onAct={() => post<unknown>(`/api/brains/${enc(b.name)}/probe`, {})} after={(r) => { setProbe(readProbe(r)); setExpanded(true); }}><Stethoscope /> 연결 확인</ActionButton>} />
       {probe?.status === "fail" && probe.checks[0] && <p role="status" className="px-3 pb-2 text-xs break-words text-bad">{probe.checks[0].message}</p>}
       <div hidden={!expanded} className="space-y-3 border-t border-border p-3">
       {unsupported && <p className="text-sm text-warn">더 지원하지 않는 종류예요 - 지우고 새로 만들어 주세요</p>}
@@ -101,7 +103,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
           </NativeSelect>
           </Field>
           {windowsSandbox === "unelevated" && <p className="text-xs text-warn">격리 약함(관리자 설정 없는 codex Windows 샌드박스). Orbit의 격리 실행 환경으로 치지 않아요.</p>}
-          <ActionButton size="sm" variant="outline" disabled={!owner || windowsSandbox === (b.windowsSandbox ?? "user")} title={owner ? undefined : OWNER_ONLY_REASON} disabledReason={owner ? null : OWNER_ONLY_REASON} onAct={() => post("/api/brains", { ...storedProfile(b), windowsSandbox })} after={() => { setProbe(null); onChange(); }}>샌드박스 저장</ActionButton>
+          <ActionButton size="sm" variant="outline" disabled={!owner || windowsSandbox === (b.windowsSandbox ?? "user")} title={owner ? undefined : OWNER_ONLY_REASON} disabledReason={owner || viewerWhyId ? null : OWNER_ONLY_REASON} aria-describedby={viewerWhyId} onAct={() => post("/api/brains", { ...storedProfile(b), windowsSandbox })} after={() => { setProbe(null); onChange(); }}>샌드박스 저장</ActionButton>
         </div>
       )}
       <div className="flex flex-wrap gap-1.5 text-xs">
@@ -155,7 +157,8 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
               className="rounded-md"
               disabled={!owner}
               title={owner ? undefined : READONLY_PROBE_OWNER}
-              disabledReason={READONLY_PROBE_OWNER}
+              disabledReason={viewerWhyId ? null : READONLY_PROBE_OWNER}
+              aria-describedby={viewerWhyId}
               onAct={() => post<{ verdict: string }>(`/api/brains/${enc(b.name)}/readonly-probe`, {})}
               confirmTitle="읽기 전용인지 확인할까요?"
               confirm="모델을 한 번 불러 빈 시험 폴더에서 일부러 파일을 쓰게 해 보고, 정말 막혔는지 봐요. 모델 토큰을 쓰고 예산에 잡혀요(1~3분)."
@@ -168,10 +171,10 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
           )}
         </div>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button size="sm" variant="ghost" className="rounded-md" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} onClick={() => openCreate("brain", { edit: b.name })}>
+          <Button size="sm" variant="ghost" className="rounded-md" disabled={!owner} title={owner ? undefined : OWNER_ONLY_REASON} aria-describedby={viewerWhyId} onClick={() => openCreate("brain", { edit: b.name })}>
             <Pencil /> 고치기
           </Button>
-          <DeleteBrain b={b} owner={owner} onChange={onChange} />
+          <DeleteBrain b={b} owner={owner} onChange={onChange} viewerWhyId={viewerWhyId} />
         </div>
       </div>
       </div>
@@ -184,6 +187,8 @@ export function BrainsPage() {
   const session = useStore(sessionStore);
   const owner = session?.person.role === "owner";
   const probeWhy = whyNot("decide", session?.person ?? null, null, null);
+  // 보기 전용이면 이유는 머리의 「모델 추가」 이유 한 줄(brain-add-why)만 - 줄 버튼은 그 줄을 가리킨다(ORB-537-10, 모델 4개면 같은 문장 4번이던 것)
+  const viewerWhyId = isViewerWhy(probeWhy) ? "brain-add-why" : undefined;
   if (q.error) return <ErrorState error={q.error} onRetry={q.reload} />;
   if (!q.data) return <PageSkeleton />;
   const brains = readBrains(q.data);
@@ -218,7 +223,7 @@ export function BrainsPage() {
       ) : (
         <ListGroup aria-label="연결한 모델">
           {brains.map((b) => (
-            <BrainCard key={brainCardKey(b)} b={b} ro={b.permission === "read-only" ? (q.data?.readOnly?.[b.name] ?? null) : undefined} owner={owner} probeWhy={probeWhy} platform={q.data?.platform} onChange={refresh} />
+            <BrainCard key={brainCardKey(b)} b={b} ro={b.permission === "read-only" ? (q.data?.readOnly?.[b.name] ?? null) : undefined} owner={owner} probeWhy={probeWhy} platform={q.data?.platform} onChange={refresh} viewerWhyId={viewerWhyId} />
           ))}
         </ListGroup>
       )}

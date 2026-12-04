@@ -971,6 +971,56 @@ test("S4 FIN D2-3 metric key change reports the successful log and sends the use
   assert.ok(!ui.nodes.some(n => n.type === "Button" && n.children.includes("연결 저장")));
 });
 
+// #536-10: 「연결 저장」(finish-setup)이 실패하면 마법사는 소스 목록을 다시 읽는다. 그 소스에 서버가 남긴 못 읽은 이유(problem)가 있으면
+// 고정 문구 '서버에서 읽기 결과를 받지 못했어요' 대신 그 이유를 보인다. 시간 초과는 기존 문구 그대로.
+const REGEX_PROBLEM = "에러 정규식의 시간 상한(250ms)을 넘었어요 → 못 읽음";
+async function failedSave(sources: unknown[] | undefined) {
+  const fp = "SHA256:" + "E".repeat(43);
+  const ui = mount(monitorFiles, "ObserveWizard", { query: new URLSearchParams("step=1"), vault: { ok: true } }, {
+    onPost: (path, body) => {
+      if (path.endsWith("/finish-setup")) throw new ApiError(409, { code: "HOLD", message: "첫 로그를 읽지 못했어요. 읽기 시험을 다시 해 주세요" });
+      if (path.endsWith("/probe")) return stepReply(true, body.read);
+      return { id: "src", name: "fixture", projectId: "test", connection: body.connection };
+    },
+    onApi: () => ({}),
+    // 연결 저장 실패 뒤 다시 읽는 소스 목록 - 진행 조회(/probe)는 답하지 않는다
+    onGet: path => path.startsWith("/api/observe/sources?") && sources !== undefined ? { sources } : undefined,
+  });
+  ui.paste(pasteLabel, `ssh -i /fixture/mock.pem deploy@fixture.invalid\n256 ${fp} (ED25519)`);
+  ui.click("연결 시험하기");
+  await ui.settle();
+  ui.change("서비스 이름", "shop");
+  ui.click("읽어 보기");
+  await ui.settle();
+  ui.click("연결 저장");
+  await ui.settle();
+  return () => ui.nodes.map(textOf).join(" ");
+}
+
+test("R10- 연결 저장이 실패하고 서버 소스에 이유가 있으면 그 이유를 쉬운 말로 보인다(고정 문구만 남지 않는다)", async () => {
+  const shown = await failedSave([{ id: "src", projectId: "test", setupPending: true, status: "unreadable", problem: REGEX_PROBLEM, hostKey: null, lastReadAt: null }]);
+  assert.match(shown(), /에러 정규식의 시간 상한\(250ms\)을 넘었어요\./, "서버가 남긴 이유가 보이지 않아요");
+  assert.doesNotMatch(shown(), /서버에서 읽기 결과를 받지 못했어요/, "이유가 있는데 고정 문구만 보여요");
+  assert.doesNotMatch(shown(), /→ 못 읽음/, "화살표 원문이 그대로 보여요");
+  assert.doesNotMatch(shown(), /연결을 마쳤어요/);
+  // 읽기 시험과 저장 사이에 모두 멈춤이 켜지면 서버는 stopped 와 그 이유를 남긴다 - 그것도 고정 문구 대신 보인다(Codex r1)
+  const stopped = await failedSave([{ id: "src", projectId: "test", setupPending: true, status: "stopped", readPaused: true, problem: "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.", hostKey: null, lastReadAt: null }]);
+  assert.match(stopped(), /모두 멈춤 중이에요/, "멈춤 이유가 보이지 않아요");
+  assert.doesNotMatch(stopped(), /서버에서 읽기 결과를 받지 못했어요/);
+  // 멈춤이 이미 풀렸으면(readPaused 거짓) 남은 stopped 는 옛 이유 - 지금 실패 원인으로 보이지 않는다(Codex r1 델타)
+  const stale = await failedSave([{ id: "src", projectId: "test", setupPending: true, status: "stopped", readPaused: false, problem: "모두 멈춤 중이에요. 하트비트에서 풀 수 있어요.", hostKey: null, lastReadAt: null }]);
+  assert.doesNotMatch(stale(), /모두 멈춤 중이에요/, "풀린 멈춤의 옛 이유를 지금 원인으로 보인다");
+  assert.match(stale(), /서버에서 읽기 결과를 받지 못했어요/);
+});
+
+test("R10- 다시 읽은 소스에 이유가 없거나 목록을 못 읽으면 지금처럼 고정 문구", async () => {
+  for (const sources of [undefined, [{ id: "src", projectId: "test", setupPending: true, status: "new", problem: null, hostKey: null, lastReadAt: null }]]) {
+    const shown = await failedSave(sources);
+    assert.match(shown(), /서버에서 읽기 결과를 받지 못했어요/, JSON.stringify(sources));
+    assert.doesNotMatch(shown(), /에러 정규식/);
+  }
+});
+
 test("S4 FIN3 copy shows the budget link without advancing a blocked SSH wizard", async () => {
   const steps = ["resolve", "tcp", "hostkey", "auth", "read"].map(step => step === "resolve"
     ? { step, state: "blocked", reason: "admission-blocked", admission: "BUDGET_HARD", ms: 0, problemNext: "retry" }

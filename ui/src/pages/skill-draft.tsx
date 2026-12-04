@@ -13,7 +13,7 @@ import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { NEED_BRAIN, brainPickText, pickBrain, pickableBrains } from "@/lib/brains";
-import { CLOSE_DRAFT, answeredLabel, busyNote, chatTag, chatText, draftLabel, heldReasonView, keepMessage, sharedHeldReason, testToast, turnToast } from "@/lib/skill-draft";
+import { CLOSE_DRAFT, NOT_TESTED, answeredLabel, busyNote, chatHeld, chatHeldText, chatTag, chatText, draftLabel, heldReasonView, keepMessage, sharedHeldReason, testToast, turnToast } from "@/lib/skill-draft";
 import { DRAFT_CLOSED_WHY, MAX_EXPECTATIONS, NO_DRAFT_WHY, OLD_ITERATION_WHY, draftButtonWhy, draftLockWhy, evalsWhy, firstWhy } from "@/lib/form-why";
 import { WHY_VIEWER } from "@/lib/permissions";
 import { bumpChange } from "@/lib/store";
@@ -96,22 +96,25 @@ function FeedbackEditor({ detail, lockWhy, closed, refresh }: { detail: Detail; 
       <Textarea id={`feedback-${e.id}`} aria-label={`사례 ${e.id} 의견`} value={feedback[String(e.id)] ?? ""} disabled={disabled} maxLength={2000} placeholder="빈 의견은 괜찮음으로 반영해요" onChange={(v) => setFeedback((prev) => ({ ...prev, [String(e.id)]: v.target.value }))} />
     </Field>)}
     <ActionButton size="sm" variant="outline" disabled={disabled} disabledReason={draftButtonWhy(lockWhy, closed)} onAct={save} after={refresh} ok="의견을 저장했어요">의견 저장</ActionButton>
-    <ActionButton size="sm" variant="outline" className="ml-2" disabled={improveWhy !== null} disabledReason={draftButtonWhy(improveWhy, closed)} onAct={async () => { await save(); return post<{ status: string; reason?: string }>(`/api/skills/drafts/${enc(detail.draft.id)}/improve`, {}); }} after={refresh} ok={(r) => r.status === "done" ? "의견을 반영했어요" : { text: r.reason ?? "고치지 못했어요", tone: "warn" }}>의견 반영해 고치기</ActionButton>
+    <ActionButton size="sm" variant="outline" className="ml-2" disabled={improveWhy !== null} disabledReason={draftButtonWhy(improveWhy, closed)} onAct={async () => { await save(); return post<{ status: string; reason?: string }>(`/api/skills/drafts/${enc(detail.draft.id)}/improve`, {}); }} after={refresh} ok={(r) => r.status === "done" ? "의견을 반영했어요" : { text: r.reason ?? "고치지 못했어요", tone: "warn" }} toastOnly>의견 반영해 고치기</ActionButton>
   </div>;
 }
-/** 막힌 이유 - 코드 접두는 떼어 작은 표지로, 풀러 가는 길(모두 멈춤이면 하트비트)을 붙인다(ORB-314 K-49). */
-function HoldReason({ reason, estop }: { reason: string; estop?: boolean }) {
+/** 막힌 이유 속 - 코드 접두는 떼어 작은 표지로, 풀러 가는 길(모두 멈춤이면 하트비트)을 붙인다(ORB-314 K-49). 시험 칸(상자)과 대화 줄(상자 없이, ORB-537-8)이 같이 쓴다. */
+function HoldReasonBody({ reason, estop, chat = false }: { reason: string; estop?: boolean; chat?: boolean }) {
   const canLift = usePermit().estop?.canLift ?? false; // 모르면 '풀기' 길을 보이지 않는다(ORB-324)
   const { code, text, steps } = heldReasonView(reason, estop, canLift);
-  return <Notice tone="warn">
-    <span className="break-words">{text}</span>
+  return <>
+    <span className="break-words">{chat ? chatHeldText(text) : text}</span>
     {steps && nextSteps(code).map((x) => <a key={x.href} href={x.href} className="ml-2 font-medium underline">{x.text}</a>)}
     {/* 길 링크와 표지가 붙어 '풀기ESTOP' 로 읽히지 않게 띄운다(ORB-324 댓글 2) */}
     <CodeHint code={code} className="ml-2" />
-  </Notice>;
+  </>;
+}
+function HoldReason({ reason, estop }: { reason: string; estop?: boolean }) {
+  return <Notice tone="warn"><HoldReasonBody reason={reason} estop={estop} /></Notice>;
 }
 function CellView({ cell, hideReason = false, estop }: { cell?: Cell; hideReason?: boolean; estop?: boolean }) {
-  if (!cell) return <p>아직 시험하지 않았어요</p>;
+  if (!cell) return <p>{NOT_TESTED}</p>;
   return <div className="min-w-0 space-y-2 rounded-lg border p-3">
     <p role="status">{STATUS[cell.status] ?? cell.status}</p>
     {cell.outputTruncated && <Notice tone="warn">잘림 - 시험 결과가 상한을 넘어 채점에서 제외했어요. 채점 못 함으로 표시해요.</Notice>}
@@ -132,6 +135,8 @@ function Results({ detail }: { detail: Detail }) {
   </div>)}</div>;
 }
 function Comparison({ detail }: { detail: Detail }) {
+  // 시험 전 반복은 통계 · '채점 못 함' · 분모 안내 없이 시험 칸과 같은 한 줄(ORB-536-9) - 채점 실패 표시는 시험 뒤에만
+  if (detail.results === null) return <p className="text-sm text-muted-foreground">{NOT_TESTED}</p>;
   const summary = detail.comparison;
   return <div className="space-y-3" aria-label="통과율 비교">
     <div className="grid gap-3 sm:grid-cols-2">{([summary.withSkill, summary.baseline]).map((s, i) => <div key={i} className="rounded-lg border p-3 text-sm">
@@ -187,22 +192,25 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
     <Section title="만들기 대화" description={`${d.brain} · ${STATUS[d.status]} · 저장소를 주지 않는 읽기 전용 대화예요.`}>
       <div className="space-y-3" aria-live="polite" aria-label="사람과 AI 대화">
         {detail.chat.length === 0 && <EmptyState compact title="아직 대화가 없어요" hint="아래 칸에 어떤 일을 돕는 스킬이 필요한지 적고 「보내기」를 누르면 AI 가 되물어요." />}
-        {detail.chat.map((m, i) => <article key={i} className={`rounded-lg p-3 ${m.role === "human" ? "ml-6 bg-muted/60" : "mr-6 bg-muted"}`}><b className="text-xs">{m.role === "human" ? "사람" : "AI"}{chatTag(m)}</b><p className="mt-1 whitespace-pre-wrap break-words text-sm">{chatText(m)}</p>
+        {detail.chat.map((m, i) => <article key={i} className={`rounded-lg p-3 ${m.role === "human" ? "ml-6 bg-muted/60" : "mr-6 bg-muted"}`}><b className="text-xs">{m.role === "human" ? "사람" : "AI"}{chatTag(m)}</b>
+          {/* 시작 전 확인에 막힌 줄은 시험 칸과 같은 길(문장 + 풀러 가는 길 + 코드 표지) - 줄 안에 상자를 또 두지 않는다(ORB-537-8) */}
+          {chatHeld(m) !== null ? <p className="mt-1 break-words text-sm"><HoldReasonBody reason={m.text} estop={detail.estop} chat /></p>
+            : <p className="mt-1 whitespace-pre-wrap break-words text-sm">{chatText(m)}</p>}
           {m.question && i < detail.chat.length - 1 && <div className="mt-2 rounded-lg border bg-background/60 p-2 text-sm" aria-label="답한 질문"><p className="font-medium break-words">AI 가 물어요: {m.question.text}</p>
             <ul className="mt-1 space-y-0.5 text-xs">{m.question.options.map((o, k) => <li key={k} className="break-words">{answeredLabel(detail.chat, i) === o.label ? "✓ " : "· "}{o.label}{k === m.question!.recommended ? " (추천)" : ""}{answeredLabel(detail.chat, i) === o.label ? " - 고른 답" : ""}</li>)}</ul></div>}
           {m.rejected && m.runId && <a className="mt-1 block break-all text-xs text-primary hover:underline" href={`#/runs?run=${enc(m.runId)}`}>실행 기록 보기</a>}</article>)}
         {latestQuestion && <fieldset className="space-y-2 rounded-lg border p-3" aria-label="질문 카드" disabled={disabled}>
           <legend className="text-sm font-medium">{latestQuestion.text}</legend>
           <Why why={draftButtonWhy(lockWhy, closed)} />
-          {latestQuestion.options.map((o, i) => <ActionButton key={i} size="sm" variant="outline" className="h-auto w-full justify-start whitespace-normal text-left" disabled={lockWhy !== null} onAct={() => send(o.label)} ok={outcome} after={(r) => { if (keepMessage(r)) setMessage(o.label); refresh(); }}>{o.label}{i === latestQuestion.recommended ? " (추천)" : ""} · {o.description}</ActionButton>)}
+          {latestQuestion.options.map((o, i) => <ActionButton key={i} size="sm" variant="outline" className="h-auto w-full justify-start whitespace-normal text-left" disabled={lockWhy !== null} onAct={() => send(o.label)} ok={outcome} toastOnly after={(r) => { if (keepMessage(r)) setMessage(o.label); refresh(); }}>{o.label}{i === latestQuestion.recommended ? " (추천)" : ""} · {o.description}</ActionButton>)}
           <Button size="sm" variant="ghost" onClick={() => document.getElementById("draft-message")?.focus()}>직접 입력</Button>
         </fieldset>}
         {d.busy && <p role="status">{d.busy === "test" ? "시험·채점 중이에요" : "답을 만들고 있어요"}</p>}
       </div>
       <div className="mt-4 space-y-2"><Field label="보낼 말" htmlFor="draft-message"><Textarea id="draft-message" placeholder="어떤 일을 돕는 스킬이 필요한가요?" maxLength={8000} disabled={disabled} value={message} onChange={(e) => setMessage(e.target.value)} /></Field>
         <FormActions>
-          <ActionButton size="sm" variant="outline" className="rounded-md" disabled={!d.busy} disabledReason={draftButtonWhy("멈출 것이 없어요 - 지금 도는 일이 없어요", closed)} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/stop`, {})} after={refresh}>멈추기</ActionButton>
-          <ActionButton size="sm" variant={stage === 0 ? "default" : "outline"} className="rounded-md" disabled={sendWhy !== null} disabledReason={draftButtonWhy(sendWhy, closed)} freeze={() => message} onAct={send} ok={outcome} after={(r) => { if (!keepMessage(r)) setMessage(""); refresh(); }}>보내기</ActionButton>
+          <ActionButton size="sm" variant="outline" className="rounded-md" disabled={!d.busy} disabledReason={draftButtonWhy("멈출 것이 없어요 - 지금 도는 일이 없어요", closed)} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/stop`, {})} toastOnly after={refresh}>멈추기</ActionButton>
+          <ActionButton size="sm" variant={stage === 0 ? "default" : "outline"} className="rounded-md" disabled={sendWhy !== null} disabledReason={draftButtonWhy(sendWhy, closed)} freeze={() => message} onAct={send} ok={outcome} toastOnly after={(r) => { if (!keepMessage(r)) setMessage(""); refresh(); }}>보내기</ActionButton>
         </FormActions>
       </div>
     </Section>
@@ -221,7 +229,7 @@ function DraftWorkspace({ detail, refresh }: { detail: Detail; refresh: () => vo
           <EvalEditor key={detail.iteration} cases={detail.evals} lockWhy={editWhy} closed={closed} onSave={(evals) => { setTab("tests"); return post(`/api/skills/drafts/${enc(d.id)}/evals`, { evals }); }} />
           <div className="grid gap-2 sm:grid-cols-2">{(["test", "grade"] as const).map((kind) => <label key={kind} className="text-sm">{kind === "test" ? "시험 모델" : "채점 모델"}<NativeSelect aria-label={kind === "test" ? "시험 모델" : "채점 모델"} value={kind === "test" ? chosenTest : chosenGrade} disabled={disabled || usable.length === 0} onChange={(e) => (kind === "test" ? setTestBrain : setGradeBrain)(e.target.value)}>{usable.map((b) => <NativeSelectOption key={b.name} value={b.name}>{brainPickText(b)}</NativeSelectOption>)}</NativeSelect></label>)}</div>
           {brains.data !== undefined && usable.length === 0 && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}
-          <ActionButton size="sm" variant={stage === 1 || stage === 2 ? "default" : "outline"} disabled={testWhy !== null} disabledReason={draftButtonWhy(testWhy, closed)} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/test`, { testBrain: chosenTest, gradeBrain: chosenGrade })} after={refresh} ok={(r) => testToast(r as { cells?: Cell[] })}>시험 돌리기</ActionButton>
+          <ActionButton size="sm" variant={stage === 1 || stage === 2 ? "default" : "outline"} disabled={testWhy !== null} disabledReason={draftButtonWhy(testWhy, closed)} onAct={() => post(`/api/skills/drafts/${enc(d.id)}/test`, { testBrain: chosenTest, gradeBrain: chosenGrade })} after={refresh} toastOnly ok={(r) => testToast(r as { cells?: Cell[] })}>시험 돌리기</ActionButton>
           <Results detail={detail} />
         </TabsContent>
         <TabsContent value="grades" className="space-y-4"><Comparison detail={detail} /><FeedbackEditor key={detail.iteration} detail={detail} lockWhy={firstWhy(lockWhy, [detail.iteration < 0, NO_DRAFT_WHY])} closed={closed} refresh={refresh} /></TabsContent>

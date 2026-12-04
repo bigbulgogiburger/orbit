@@ -160,7 +160,7 @@ test("ORB-314 재확인 6 홈 알림 - 본문이 빈 알림에 종류 코드(hea
   const home = ui("pages/home.tsx");
   assert.doesNotMatch(home, /body: hideCodes\(n\.body\.split\("\\n"\)\[0\] \|\| n\.kind\)/);
   assert.match(home, /const first = copy\.body\.split\("\\n"\)\[0\] \?\? "";\s*let body = storedReasonText\(first\);/);
-  assert.match(home, /const copy = feedNotice\(n\);[\s\S]*body: copy\.body,/);
+  assert.match(home, /const copy = feedNotice\(n, dir\.approvals\);[\s\S]*body: copy\.body,/); // ORB-537-4: 알림 제목 접기에 디렉터리 카드를 함께 넘긴다
 });
 
 test("ORB-314 재확인 7 예산 한도 올리기 카드 - 확인창 제목·적용 표지가 답 이름('한도 올리고 재개')으로", () => {

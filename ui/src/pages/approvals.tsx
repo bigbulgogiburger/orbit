@@ -180,7 +180,8 @@ export function ApprovalPage({ id }: { id: string }) {
           {a.status === "open" ? "답을 기다려요." : a.status === "answered" ? `'${chosenLabel(a)}'${josa(chosenLabel(a), '을', '를')} 접수했어요. 적용해야 효력이 생겨요.` : a.status === "applied" ? (appliedLineText(a, ran === null) || "접수한 답을 적용했어요.") : <span id={endedReasonId}>{"이 카드는 끝났어요. " + (endedView?.text ?? "")}</span>}
         </StatusStrip>}
       {endedView?.next && <a href={endedView.next.href} className="inline-block text-sm text-primary underline">{endedView.next.text}</a>}
-      {a.status === "applied" && <NextUp />}
+      {/* 지금 카드는 주소에 쿼리가 붙어도 · 목록을 다시 읽기 전에도 다음 일로 내지 않는다(ORB-537-3) */}
+      {a.status === "applied" && <NextUp current={`#/approvals/${enc(a.id)}`} />}
       {a.status !== "applied" && deployment?.approvalId === a.id && <DeploymentStatus d={deployment} reload={refresh} />}
       <div className="grid min-w-0 items-start gap-7 min-[960px]:grid-cols-[minmax(0,1fr)_340px]">
         <section className="order-2 min-w-0 space-y-4 min-[960px]:order-1" aria-label="결정">

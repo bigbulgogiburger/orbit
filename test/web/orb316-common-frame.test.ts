@@ -198,5 +198,5 @@ test("ORB-316 persons 3 하트비트 머리: 꺼진 「점검 추가」에 이�
 
 test("ORB-316 persons 2(H-19) 모니터링 이슈의 꺼진 「… 카드 만들기」: 그 버튼 줄 바로 아래 이유 한 줄", () => {
   const o = ui("pages/observe.tsx");
-  assert.match(o, /\{a\.name\} 카드 만들기\n\s*<\/ActionButton>\n\s*\)\)\}\n\s*<\/div>\n[^\n]*\n\s*\{d\.actions\.length > 0 && <Why id="action-card-why" why=\{actWhy\} \/>\}/);
+  assert.match(o, /\{a\.name\} 카드 만들기\n\s*<\/ActionButton>\n\s*\)\)\}\n\s*<\/div>\n[^\n]*\n\s*\{d\.actions\.length > 0 && !viewer && <Why id="action-card-why" why=\{actWhy\} \/>\}/); // ORB-537-10: viewer 면 이슈 상세 위 한 줄만
 });

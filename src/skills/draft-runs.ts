@@ -27,7 +27,15 @@ export function packageData(pack: SkillPackage | null): unknown {
   return pack === null ? "(스킬 없음)" : { name: pack.parsed.name, files: pack.files.map((f) => ({ path: f.path, size: f.size })), content: pack.files.filter((f) => f.role === "skill" || f.role === "reference").map(({ path, content }) => ({ path, content })) };
 }
 
-async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, prompt: string, signal: AbortSignal, actor: string, validate?: (raw: string) => void): Promise<CallResult> {
+type DraftRunKind = Extract<RunKind, "skill-build" | "skill-test" | "skill-grade">;
+/** 끝난 run 요약 - 종류마다 무엇을 받았는지(#536-8: 시험 · 채점 줄에도 만들기 대화 글이 붙었다). 화면 ui/src/lib/run-text.ts 가 옛 줄을 같은 말로 바꿔 보인다. */
+export const DRAFT_RUN_SUMMARY: Readonly<Record<DraftRunKind, string>> = {
+  "skill-build": "만들기 대화에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 초안 내용으로만 써요",
+  "skill-test": "스킬 시험에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 시험 결과로만 써요",
+  "skill-grade": "스킬 채점에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 채점 근거로만 써요",
+};
+
+async function callBrain(app: App, d: Draft, kind: DraftRunKind, brain: string, prompt: string, signal: AbortSignal, actor: string, validate?: (raw: string) => void): Promise<CallResult> {
   let profile: BrainProfile;
   try { profile = { ...getBrain(app, brain), permission: "read-only" }; }
   catch { throw new OrbitError("HOLD", "대화의 모델이 없어요 - 모델을 다시 골라 주세요"); }
@@ -70,7 +78,7 @@ async function callBrain(app: App, d: Draft, kind: RunKind, brain: string, promp
       }
     }
     const output = mask(res.finalText).slice(0, 512 * 1024);
-    endRun(app, r.id, { status: "succeeded", outcome: "completed", summary: "만들기 대화에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 초안 내용으로만 써요", ...cost });
+    endRun(app, r.id, { status: "succeeded", outcome: "completed", summary: DRAFT_RUN_SUMMARY[kind], ...cost });
     return { status: "done", runId: r.id, output, durationMs, usage: res.usage };
   } catch {
     const reason = "모델 실행을 마치지 못했어요";

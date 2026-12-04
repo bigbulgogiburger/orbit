@@ -296,7 +296,8 @@ export function AgentPage({ id }: { id: string }) {
       <StatusStrip {...strip} code={a.holds[0]} action={statusAction}>
         {live && !unknown ? <RunLine run={live} connected={activity.connected} variant="mini" /> : message}
       </StatusStrip>
-      {a.role === "ops" && a.status !== "retired" && (!a.projectId || needsSourceHint(opsSources, a.id)) && <Notice tone="info">서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.<Button asChild size="sm" variant="outline" className="ml-2"><a href="#/observe">모니터링 소스 추가</a></Button></Notice>}
+      {/* 소스를 붙일 수 있는 사람(전체 owner - 서버 observe 라우트와 같음)에게만 권한다(ORB-537-11) - viewer·approver 에게 할 수 없는 일과 버튼을 보이지 않는다 */}
+      {a.role === "ops" && a.status !== "retired" && permit.why("owner") === null && (!a.projectId || needsSourceHint(opsSources, a.id)) && <Notice tone="info">서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.<Button asChild size="sm" variant="outline" className="ml-2"><a href="#/observe">모니터링 소스 추가</a></Button></Notice>}
       {/* 머리 아래 첫 단: 본문 + 오른쪽 곁칸(속성). 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭 - 곁칸 옆에 두면 1280px 에서 실행 줄이 서너 줄로 접힌다. 1024px 아래에서는 속성이 첫 묶음 바로 아래로 온다 */}
       <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-7">

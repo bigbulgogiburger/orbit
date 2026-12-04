@@ -20,7 +20,10 @@ const render = activityRender(now, {
   mocks: {
     "@/hooks/use-api": { useApi: (p: string) => ({ data: p === "/api/heartbeat" ? overview : { routines: [routine] }, reload() {} }), useNow: () => now },
     "@/hooks/use-activity": { useActivity: () => ({ connected: true, runs: [] }) },
-    "@/hooks/use-directory": { useDir: () => ({ ready: true, projects: [project], projectOf: () => project, agentOf: () => project.lead, moodOf: () => "idle" }) },
+    "@/hooks/use-directory": { useDir: () => ({ ready: true, projects: [project], projectOf: () => project, agentOf: () => project.lead, moodOf: () => "idle",
+      // ORB-537-9: 시작 카드 깨움은 그 카드(같은 이슈 · 같은 판)가 열린 목록에 있을 때만 결정 대기
+      approvals: [{ id: "apr-1", kind: "delegate-start", subjectKey: "wi1", status: "open", payload: { workVersion: 3 } }],
+      countReady: { attention: true, approvals: true, work: true, agents: true } }) },
     "@/hooks/use-permit": { usePermit: () => ({ projectsFor: () => [project], why: () => null }) },
     "@/lib/store": { useStore: () => ({ person: { role: "owner" } }) },
   },
@@ -52,7 +55,7 @@ test("fix1 위임 실행을 만들지 않고 거절을 확인한 깨움은 건�
 });
 
 test("fix3 시작 카드를 낸 깨움은 결정 대기로 보여요", () => {
-  const html = render("WakeRow", { w: { ...wake, work: "pickup", outcome: "proposed", runId: null } });
+  const html = render("WakeRow", { w: { ...wake, work: "pickup", outcome: "proposed", runId: null, target: { workItemId: "wi1", workVersion: 3 } } });
   assert.match(html, /시작 카드를 냈어요 - 결정을 기다려요/);
   assert.match(html, badge(SHARED_STATUS.open));
   assert.doesNotMatch(html, badge(STATE.succeeded!));

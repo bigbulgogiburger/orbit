@@ -77,13 +77,25 @@ const TURN_STAGE: Readonly<Record<string, string>> = {
   "fallback-draft": "지금까지 정한 내용으로 초안을 만들고 있어요.",
 };
 
-export function turnStage(s: Pick<ClarifySession, "busy" | "turnProgress">): { text: string; receivedAt: string | null } {
+/** 사람이 답을 보냈는데 아직 서버 세션을 다시 읽기 전(로컬 전송 중) - 모름이 아니라 보내는 중(ORB-537-6). */
+export const SENDING_TURN_STAGE = "대화 요청을 보내는 중이에요.";
+/** 서버가 대화를 잡았는데(busy) 단계가 아직 안 실린 틈 - 받는 중. */
+export const RECEIVING_TURN_STAGE = "서버가 대화 요청을 받는 중이에요.";
+
+/**
+ * 대기 줄 글(ORB-375 · ORB-537-6). '확인하지 못했어요'는 다시 읽기가 실패했거나(readFailed) 표에 없는 단계 값일 때만 -
+ * 아직 안 온 틈(보내는 중 · 받는 중)은 그렇게 말한다.
+ */
+export function turnStage(s: Pick<ClarifySession, "busy" | "turnProgress">, { readFailed = false }: { readFailed?: boolean } = {}): { text: string; receivedAt: string | null } {
   const progress = s.busy === "turn" || s.busy === "draft" ? s.turnProgress : undefined;
   const stage = progress?.stage;
   const receivedAt = progress?.receivedAt;
+  const text = readFailed ? UNKNOWN_TURN_STAGE // GUARD:orb537-turn-gap
+    : !progress ? (s.busy === null ? SENDING_TURN_STAGE : RECEIVING_TURN_STAGE)
+      : typeof stage === "string" && Object.hasOwn(TURN_STAGE, stage) ? TURN_STAGE[stage]! : UNKNOWN_TURN_STAGE;
   return {
-    text: typeof stage === "string" && Object.hasOwn(TURN_STAGE, stage) ? TURN_STAGE[stage]! : UNKNOWN_TURN_STAGE,
-    receivedAt: typeof receivedAt === "string" && Number.isFinite(Date.parse(receivedAt)) ? receivedAt : null,
+    text,
+    receivedAt: !readFailed && typeof receivedAt === "string" && Number.isFinite(Date.parse(receivedAt)) ? receivedAt : null,
   };
 }
 

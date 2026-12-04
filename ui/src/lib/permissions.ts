@@ -26,6 +26,12 @@ export const WHY_UNKNOWN = "권한을 확인하는 중이에요";
 export const WHY_SIGNED_OUT = "로그인이 필요해요";
 
 /**
+ * 이 이유가 보기 전용(viewer) 이유인가(ORB-537-10) - viewer 는 어느 동작이든 같은 WHY_VIEWER 를 받는다.
+ * 그러면 화면 위에 그 한 줄만 두고 꺼진 버튼들은 그 줄을 aria-describedby 로 가리킨다(repo.tsx 방식). 버튼마다 같은 말을 되풀이하지 않는다.
+ */
+export const isViewerWhy = (why: string | null | undefined): boolean => why === WHY_VIEWER;
+
+/**
  * 할 수 있으면 null, 없으면 눈에 보일 이유 한 줄(누구에게 부탁할지까지).
  * 프로젝트 역할이 필요한데 아직 못 읽었으면 WHY_UNKNOWN - 모름을 가능으로 치지 않는다.
  */

@@ -115,6 +115,35 @@ test("R13 toastOnly 가 없는 다른 버튼은 지금처럼 결과 줄을 남�
   assert.match(read("components/common.tsx"), /setResult\(toastOnly \? null : typeof m === "string" \? \{ text: m, tone: "ok" \} : m\); \/\/ GUARD:orb528-once/);
 });
 
+// #537-2(ORB-537 R12): toastOnly 면 ok 가 없어도 기본 결과 줄('요청을 마쳤어요')을 그리지 않는다 - 스킬 만들기 「멈추기」 처럼 결과를 따로 알리는 버튼.
+test("R12- toastOnly · ok 없음: 성공해도 버튼 아래 기본 결과 줄 '요청을 마쳤어요' 를 그리지 않는다", async () => {
+  const b = button({ toastOnly: true, onAct: async () => ({}) });
+  await b.click();
+  assert.equal(b.result, null, "toastOnly 버튼 아래에 기본 결과 줄이 쌓였다");
+  assert.equal(b.describedBy, undefined, "없는 결과 줄을 가리킨다");
+  assert.deepEqual(b.toasts, [], "ok 가 없는데 토스트를 지어냈다");
+  // 두 번 눌러도 쌓이지 않는다
+  await b.click();
+  assert.equal(b.result, null);
+  assert.match(read("components/common.tsx"), /else if \(!toastOnly\) setResult\(\{ text: "요청을 마쳤어요", tone: "info" \}\); \/\/ GUARD:orb537-toast-only/);
+});
+
+test("R12- toastOnly 가 없는 ok 없는 버튼은 지금처럼 기본 결과 줄 '요청을 마쳤어요' 를 남긴다", async () => {
+  const b = button({ onAct: async () => ({}) });
+  await b.click();
+  assert.equal(b.result?.role, "status");
+  assert.equal(b.result?.text, "요청을 마쳤어요");
+  assert.equal(b.describedBy, b.result?.id);
+});
+
+test("R12- toastOnly · ok 없음 버튼도 실패 이유는 지금처럼 버튼 곁에 남는다(오류 처리 그대로)", async () => {
+  const b = button({ toastOnly: true, onAct: async () => { throw new Error("멈추지 못했어요"); } });
+  await b.click();
+  assert.deepEqual(b.toasts, [["멈추지 못했어요", "bad"]]);
+  assert.equal(b.result?.role, "alert");
+  assert.equal(b.result?.text, "멈추지 못했어요");
+});
+
 const CONTAINER = "컨테이너를 찾지 못했어요. 연결 설정에서 컨테이너 이름을 고쳐 주세요.";
 const SUDO = "sudo 비밀번호가 필요한 서버(NOPASSWD 만 지원)";
 
