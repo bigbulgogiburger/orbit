@@ -8,7 +8,7 @@ import { settingsFrame } from "../helpers/settings-frame.ts";
 import { deploymentView } from "../../ui/src/lib/deploy-text.ts";
 import { ACTION_RUN, OTHER_ACTOR, otherActorName, SHARED_STATUS, STATE, TARGET_STATE, WORK } from "../../ui/src/lib/labels.ts";
 import { type MergeGate, MERGED_NOW_MS, keepMergedNow } from "../../ui/src/lib/merge-gate.ts";
-import { waitsOn, wakeLine, wakeWho } from "../../ui/src/lib/pickup.ts";
+import { waitsOn, wakeLine, wakeTitle, wakeWho } from "../../ui/src/lib/pickup.ts";
 import { hideCodes } from "../../ui/src/lib/run-text.ts";
 import { probeUnchecked } from "../../ui/src/lib/setup.ts";
 
@@ -125,7 +125,7 @@ test("변경 화면 머리: 이슈 이름은 서버가 카드와 함께 준 것(
   assert.match(r, /const asked = c\.work \?\? null;/);
   assert.doesNotMatch(r, /const asked = [^\n]*dir\.attention/, "카드를 적용해 홈의 줄이 사라지면 이름도 사라진다");
   // 글 속 링크는 색만으로 가르지 않는다(밑줄)
-  assert.match(r, /\{asked && <><a href=\{.#\/work\/\$\{enc\(asked\.id\)\}.\} className="[^"]*\bunderline underline-offset-2">\{asked\.title\}<\/a> · <\/>\}/);
+  assert.match(r, /\{asked && <><a href=\{.#\/work\/\$\{enc\(asked\.id\)\}.\} className="[^"]*\bunderline underline-offset-2">\{collapseWorkTitle\(asked\.title\)\}<\/a> · <\/>\}/);
   assert.match(ui("lib/types.ts"), /work\?: \{ id: string; title: string \} \| null;/);
   // push 결과도 맨 위 띠가 말한다(결과가 아래 push 칸에만 있었다) - 서버가 준 merge 커밋과 같은 커밋일 때만
   // 이미 원격에 올라가 있던 커밋에도 같은 띠가 뜬다(push 미리 보기 up-to-date) - 누가 올렸는지 단정하지 않는 말
@@ -271,7 +271,7 @@ test("하트비트 최근 깨움 줄: 덧붙임이 좁은 칸에 눌리지 않�
   const mocks: Record<string, unknown> = {
     "@/components/common": new Proxy(settingsFrame, { get: (parts, key) => parts[String(key)] ?? String(key) }),
     "@/hooks/use-directory": { useDir: () => ({ projectOf: () => ({ name: "프로젝트" }) }) },
-    "@/lib/pickup": { wakeLine, wakeWho }, "@/lib/run-text": { hideCodes },
+    "@/lib/pickup": { wakeLine, wakeTitle, wakeWho }, "@/lib/run-text": { hideCodes },
   };
   const parts = new Proxy({}, { get: (_, key) => String(key) });
   runInNewContext(code, {

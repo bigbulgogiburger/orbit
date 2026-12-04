@@ -9,6 +9,7 @@ import * as plain from "../../ui/src/lib/plain.ts";
 import * as runText from "../../ui/src/lib/run-text.ts";
 import * as format from "../../ui/src/lib/format.ts";
 import { candidateRunHref } from "../../ui/src/lib/pickup.ts";
+import { needsSourceHint } from "../../ui/src/lib/observe.ts";
 
 type Node = { type: string; props: Record<string, any>; children: unknown[] };
 const loose = new Proxy({}, { get: (_, k) => k === "__esModule" ? false : String(k) });
@@ -60,6 +61,7 @@ function org({ runs = [run] as unknown[], sessions = [session] as unknown[], dir
     "@/lib/api": { enc: encodeURIComponent }, "@/lib/confirm": { retireConfirm: () => ({ title: "은퇴할까요?", lines: [], label: "은퇴" }) },
     "@/lib/labels": labels, "@/lib/plain": plain, "@/lib/run-text": runText, "@/lib/format": format,
     "@/lib/clarify": clarify,
+    "@/lib/observe": { needsSourceHint },
     "@/components/clarify-chat": chatModule(),
     "@/lib/pickup": { WORK_START_LABELS: labels.WORK_START_LABELS, waitsOn: () => false, candidateRunHref },
     cn: { cn: (...v: unknown[]) => v.filter(Boolean).join(" ") },

@@ -12,6 +12,7 @@ import { ActionButton, CodeHint, EmptyState, ErrorState, Field, FormActions, IdC
 import { NEED_PROJECT } from "@/lib/empty";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { collapseWorkTitle } from "@/lib/work-title";
 import { useQueryState } from "@/hooks/use-route";
 import { api, enc, post } from "@/lib/api";
 import type { ToneName } from "@/lib/labels";
@@ -31,7 +32,7 @@ const KIND: Record<MemoryKind, { label: string; sym: string; tone: ToneName }> =
   run: { label: "실행", sym: "●", tone: "muted" },
   failure: { label: "실패", sym: "✕", tone: "bad" },
   decision: { label: "결정", sym: "✓", tone: "ok" },
-  handoff: { label: "handoff", sym: "→", tone: "warn" },
+  handoff: { label: "handoff 문서", sym: "→", tone: "warn" },
   note: { label: "메모", sym: "✎", tone: "muted" },
   fact: { label: "사실", sym: "◆", tone: "brand" },
 };
@@ -72,7 +73,7 @@ function ResultRow({ m, review }: { m: Memory; review: string | null }) {
   const view = runKind === null ? { ...memoryBodyView(m.body), hashes: [] } : runMemoryBodyView(m.body, runKind);
   const commit = review === null ? null : view.hashes.find(hash => hash.label === "커밋")?.value;
   const savedTitle = runKind === "failure" ? m.title.replace(/( 원인: )(host-unconfirmed)$/, (_, prefix: string, code: string) => prefix + outcomeLabel(code)) : m.title;
-  const title = review !== null ? dir.work.find((work) => work.id === m.workItemId)?.title ?? "검토한 변경" : runKind === "run" ? localizeTimes(view.text).replace(/\brev-[a-zA-Z0-9-]+\b|\b[0-9a-f]{40,64}\b/g, "").replace(/(종류|상태|결과): /g, "").replace(/\s*\n\s*/g, " · ") : savedTitle;
+  const title = review !== null ? collapseWorkTitle(dir.work.find((work) => work.id === m.workItemId)?.title ?? "검토한 변경") : runKind === "run" ? localizeTimes(view.text).replace(/\brev-[a-zA-Z0-9-]+\b|\b[0-9a-f]{40,64}\b/g, "").replace(/(종류|상태|결과): /g, "").replace(/\s*\n\s*/g, " · ") : savedTitle;
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="min-h-10 cursor-pointer list-none"><ListRow title={title || "실행 기록"} badges={review === null ? <KindBadge k={m.kind} /> : <StateBadge k={review} text={review === "NO_FINDINGS" ? "지적 없음" : undefined} />} time={<When iso={m.at} className="text-xs" />}
@@ -242,7 +243,7 @@ function HandoffPanel({ projectId, readOnly }: { projectId: string; readOnly: bo
           <NativeSelectOption value="">프로젝트 전체</NativeSelectOption>
           {items.map((w) => (
             <NativeSelectOption key={w.id} value={w.id}>
-              이슈 · {w.title}
+              이슈 · {collapseWorkTitle(w.title)}
             </NativeSelectOption>
           ))}
         </NativeSelect></Field>

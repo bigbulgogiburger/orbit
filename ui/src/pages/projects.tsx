@@ -4,7 +4,8 @@ import { ArrowRight, FolderGit2, FolderPlus, GitBranch, Plus, ShieldOff } from "
 import { Button } from "@/components/ui/button";
 import { WorkIcon } from "@/components/status-icon";
 import { Input } from "@/components/ui/input";
-import { ActionButton, AgentChip, CodeHint, Field, fieldAria, SELECT_CLASS, ListGroup, ListRow, ListSkeleton, StatusStrip, EmptyState, ErrorState, IdChip, KV, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ActionButton, AgentChip, CodeHint, Field, fieldAria, ListGroup, ListRow, ListSkeleton, StatusStrip, EmptyState, ErrorState, IdChip, KV, PageHeader, PageSkeleton, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { projectsEmptyHint, runsEmpty } from "@/lib/empty";
 import { Mascot } from "@/components/mascot";
 import { decisionRows } from "@/pages/home";
@@ -23,6 +24,7 @@ import { parseWatchBranches } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Approval, Person, Project, ProjectDetail, ProjectMember, Repo, UnattendedView } from "@/lib/types";
 import { branchInput, repoBranchOf } from "@/lib/work-links";
+import { collapseWorkTitle } from "@/lib/work-title";
 
 export function ProjectsPage() {
   const dir = useDir();
@@ -66,13 +68,13 @@ function MemberRow({ projectId, m, canManage, refresh }: { projectId: string; m:
       <span className="min-w-0 basis-full truncate text-sm font-medium sm:flex-1" title={m.name}>{m.name}</span>
       {canManage ? (
         <div className="flex min-w-0 flex-wrap items-end gap-2">
-          <Field label="역할" htmlFor={`member-${m.personId}`}><select {...fieldAria(`member-${m.personId}`)} aria-label={`${m.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} className={SELECT_CLASS}>
+          <Field label="역할" htmlFor={`member-${m.personId}`}><NativeSelect {...fieldAria(`member-${m.personId}`)} aria-label={`${m.name} 역할`} value={role} onChange={(e) => setRole(e.target.value)} className="w-full">
             {MEMBER_ROLES.map((r) => (
-              <option key={r} value={r}>
+              <NativeSelectOption key={r} value={r}>
                 {MEMBER_ROLE[r]}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select></Field>
+          </NativeSelect></Field>
           <ActionButton size="sm" variant="outline" className="rounded-md" disabled={role === m.role} disabledReason={role === m.role ? "지금 역할과 같아요 - 다른 역할을 골라 주세요" : null} title={role === m.role ? "지금 역할과 같아요 - 다른 역할을 고르면 바꿀 수 있어요" : undefined} onAct={() => api("PUT", base, { role })} ok="역할을 바꿨어요" after={refresh}>
             바꾸기
           </ActionButton>
@@ -126,20 +128,20 @@ function MembersSection({ projectId, members, canManage, reload }: { projectId: 
         ) : (
           <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/60 px-3 pt-3">
             {candidates.length === 0 && <p className="w-full text-xs text-muted-foreground">이 역할로 넣을 사람이 없어요. 전체 역할이 viewer 인 사람은 역할을 viewer 로 골라 주세요.</p>}
-            <Field label="넣을 사람" htmlFor="member-person"><select {...fieldAria("member-person")} aria-label="넣을 사람" value={chosen} onChange={(e) => setPersonId(e.target.value)} className={SELECT_CLASS}>
+            <Field label="넣을 사람" htmlFor="member-person"><NativeSelect {...fieldAria("member-person")} aria-label="넣을 사람" value={chosen} onChange={(e) => setPersonId(e.target.value)} className="w-full">
               {candidates.map((x) => (
-                <option key={x.id} value={x.id}>
+                <NativeSelectOption key={x.id} value={x.id}>
                   {x.name}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select></Field>
-            <Field label="넣을 역할" htmlFor="member-role"><select {...fieldAria("member-role")} aria-label="넣을 역할" value={role} onChange={(e) => setRole(e.target.value)} className={SELECT_CLASS}>
+            </NativeSelect></Field>
+            <Field label="넣을 역할" htmlFor="member-role"><NativeSelect {...fieldAria("member-role")} aria-label="넣을 역할" value={role} onChange={(e) => setRole(e.target.value)} className="w-full">
               {MEMBER_ROLES.map((r) => (
-                <option key={r} value={r}>
+                <NativeSelectOption key={r} value={r}>
                   {MEMBER_ROLE[r]}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select></Field>
+            </NativeSelect></Field>
             <ActionButton size="sm" variant="outline" className="rounded-md" disabled={chosen === ""} disabledReason={candidates.length === 0 ? null : "넣을 사람을 골라 주세요"} onAct={() => api("PUT", `/api/projects/${enc(projectId)}/members/${enc(chosen)}`, { role })} ok="구성원으로 넣었어요" after={refresh}>
               <Plus /> 넣기
             </ActionButton>
@@ -247,10 +249,10 @@ export function RepoAgent({ p, r, agents, canManage, reload, manageWhyId }: { p:
           <summary className="min-h-6 cursor-pointer">담당 에이전트 바꾸기</summary>
           <div className="mt-2 flex flex-wrap items-end gap-2">
             <Field label="담당 에이전트" htmlFor={id} help={REPO_AGENT_HELP}>
-              <select {...fieldAria(id, { help: true })} value={chosen} onChange={(e) => setChosen(e.target.value)} className={SELECT_CLASS}>
-                <option value="">정하지 않음</option>
-                {live.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
+              <NativeSelect {...fieldAria(id, { help: true })} value={chosen} onChange={(e) => setChosen(e.target.value)} className="w-full">
+                <NativeSelectOption value="">정하지 않음</NativeSelectOption>
+                {live.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name}</NativeSelectOption>)}
+              </NativeSelect>
             </Field>
             <ActionButton size="sm" variant="outline" className="rounded-md" disabled={same} disabledReason={same ? "지금 담당과 같아요" : null}
               onAct={() => api("PATCH", `/api/projects/${enc(p.id)}/repos/${enc(r.rootCommit)}`, { agentId: chosen || null })}
@@ -425,7 +427,7 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
       {decisions === undefined ? <ListGroup title="기다리는 결정"><ListSkeleton rows={3} /></ListGroup> : decisions.length > 0 && <ListGroup title="기다리는 결정" count={decisions.length} className="[&_[data-list-row]>a]:min-h-14 [&_[data-list-row]>a]:py-2 [&_[data-list-row-text]]:flex-col! [&_[data-list-row-text]]:items-start! [&_[data-list-row-text]]:gap-y-0">{decisionRows(decisions, dir, permit.estop)}</ListGroup>}
       {otherApprovals.length > 0 && <ListGroup title="열린 승인 카드" count={otherApprovals.length}>{otherApprovals.map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} title={cardTitleView(a)} wrapTitle badges={<StateBadge k={a.status} />} time={<When iso={a.createdAt} />} />)}</ListGroup>}
       <Section title="이슈" action={<Button asChild variant="ghost" size="sm"><a href={`#/work?project=${enc(p.id)}`}>모두 보기 <ArrowRight /></a></Button>}>
-        <ListGroup empty={<span>{decideWhy === null ? "열린 이슈가 없어요. 머리의 이슈 버튼으로 새 일을 만들 수 있어요." : "열린 이슈가 없어요."}</span>}>{openWork.slice(0, 30).map((w) => <ListRow key={w.id} href={`#/work/${enc(w.id)}`} title={w.title} icon={<WorkIcon status={w.status} className="size-4" />} badges={<StateBadge k={w.status} table={WORK} />} meta={w.assigneeAgentId ? dir.agentOf(w.assigneeAgentId)?.name ?? "담당 확인 못 함" : "담당 없음"} time={<When iso={w.updatedAt} />} />)}</ListGroup>
+        <ListGroup empty={<span>{decideWhy === null ? "열린 이슈가 없어요. 머리의 이슈 버튼으로 새 일을 만들 수 있어요." : "열린 이슈가 없어요."}</span>}>{openWork.slice(0, 30).map((w) => <ListRow key={w.id} href={`#/work/${enc(w.id)}`} title={collapseWorkTitle(w.title)} icon={<WorkIcon status={w.status} className="size-4" />} badges={<StateBadge k={w.status} table={WORK} />} meta={w.assigneeAgentId ? dir.agentOf(w.assigneeAgentId)?.name ?? "담당 확인 못 함" : "담당 없음"} time={<When iso={w.updatedAt} />} />)}</ListGroup>
         {openWork.length > 30 && <p className="text-xs text-muted-foreground">열린 이슈 {openWork.length}건 가운데 앞의 30건이에요.</p>}
       </Section>
       {p.repos.length > 0 && <ServicesSection projectId={p.id} />}

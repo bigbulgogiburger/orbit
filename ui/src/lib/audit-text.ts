@@ -58,7 +58,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   "delegate.cancel": "위임 취소",
   "delegate.cleanup": "위임 작업공간 정리",
   "delegate.queue.estop": "위임 대기열 - 모두 멈춤으로 보류",
-  "delegate.queue.reclaim": "위임 대기열 다시 집음",
+  "delegate.queue.reclaim": "위임 대기열에서 다시 가져옴",
   "delegate.queue.recover": "위임 대기열 복구",
   "delegate.queue.skip": "위임 대기열 건너뜀",
   "delegate.queue.wait": "위임 대기열 - 앞 이슈를 기다림",
@@ -164,7 +164,7 @@ export const AUDIT_ACTION: Record<string, string> = {
   "work.create": "이슈 만듦",
   "work.update": "이슈 고침",
   "work.transition": "이슈 상태 바꿈",
-  "work.checkout": "이슈 집음",
+  "work.checkout": "이슈 가져옴",
   "work.release": "이슈 내려놓음",
   "work.finish": "이슈 끝냄",
 };

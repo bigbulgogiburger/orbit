@@ -3,6 +3,7 @@ import { useActivityClock } from "@/hooks/use-activity";
 import type { ActivityStage } from "@/lib/activity";
 import { activityView, activityViewKey, activityWhat, activityWho } from "@/lib/activity-view";
 import { UNKNOWN_RESULT, type DelegateResult } from "@/lib/run-text";
+import { collapseWorkTitle } from "@/lib/work-title";
 import { ActivityTimeText, LivePulse, type LivePulseProps } from "./live-pulse";
 import { Mascot } from "./mascot";
 import { OrbitTrack, type OrbitStep } from "./orbit-track";
@@ -51,7 +52,7 @@ export function RunLine({ run, variant = "band", ...options }: RunLineProps) {
   if (!view.visible) return null;
   const name = activityWho(run);
   const project = run.project?.name;
-  const issue = activityWhat(run);
+  const issue = collapseWorkTitle(activityWhat(run));
   const steps = run.status !== "running" && run.stage === null && view.state !== "waiting" ? [] : runOrbitSteps(run.kind, run.stage, view.state);
   const props = { run, ...options };
   const orb = (size: number) => <span className="rl-orb">

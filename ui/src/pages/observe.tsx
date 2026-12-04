@@ -30,10 +30,11 @@ import { sessionStore, useStore } from "@/lib/store";
 import { ACTION_RUN, actionResultBody, actionResultIsSentence } from "@/lib/labels";
 import {
   DIAG_STATE, SOURCE_BADGE, diagnoseStartText, diagnoseToast, diagnosisNote,
-  issuesLine, nextReadLine, probeResult, readResultText, readableResult,
+  hintRepeats, issuesLine, nextReadLine, probeResult, readResultText, readableResult,
   sourceBadge, sourceProblem, unreadableNext,
   type DiagnoseReply, type ProblemNext, type ProbeReply, type ReadResult, type SourceIssues,
 } from "@/lib/observe";
+import { collapseWorkTitle } from "@/lib/work-title";
 import type { Approval, ObserveExecution } from "@/lib/types";
 import { SERVICE_ROUTE_HELP, serviceOptions, showServicePicker, type ServiceList } from "@/lib/observe-service";
 import {
@@ -425,9 +426,9 @@ function SourceItem({ s, isOwner, platform, vault, busy, connect, readIntent, re
               </a>
             )}
             {latest && issueHref === issuesHref && (
-              <a href={`#/work/${enc(latest.id)}`} title={latest.title}
+              <a href={`#/work/${enc(latest.id)}`} title={collapseWorkTitle(latest.title)}
                 className="inline-block max-w-[28ch] truncate align-bottom text-primary hover:underline">
-                {latest.title}
+                {collapseWorkTitle(latest.title)}
               </a>
             )}
           </span>
@@ -528,7 +529,7 @@ function SourceItem({ s, isOwner, platform, vault, busy, connect, readIntent, re
           return (
             <Notice tone="warn" action={action}>
               {journal ? <>{journal.text} {journal.next}</> : pr.text.replace(/^못 읽음 [—-] /, "")}
-              {nx.hint && (!journal || !isOwner) && <> {nx.hint}</>}
+              {nx.hint && (!journal || !isOwner) && !hintRepeats(pr.text, nx.hint) && <> {nx.hint}</>}
               {nx.open && (
                 <> <button type="button" className="font-medium underline"
                   onClick={() => openFix(nx.open!, journal ? "[data-observe-sudo]" : undefined)}>

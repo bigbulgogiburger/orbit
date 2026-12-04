@@ -182,8 +182,13 @@ const UNATTENDED_APPLIED: Record<string, string> = {
   "무인 로컬 실행을 껐어요": "이 PC 무인 실행 허용을 껐어요",
 };
 
+const START_APPLIED: Record<string, string> = {
+  "착수 대기열에 넣었어요 - 다음 하트비트 틱에 시작해요": "시작 대기열에 넣었어요 - 다음 정기 확인 때 시작해요",
+};
+
 export function applyResultText(kind: string | undefined, text: string): string {
   if (kind === "unattended-local") return lineCopy(UNATTENDED_APPLIED, text);
+  if (kind === "delegate-start") return lineCopy(START_APPLIED, text);
   return kind === "observe-action" && text === OLD_OBSERVE_APPLIED
     ? "사람 승인을 적용했어요. 실행 결과는 이 카드에서 확인해 주세요." : text;
 }
@@ -298,7 +303,7 @@ export function approvalBodyView(kind: string, body: string, payload?: Record<st
   const rawRest = lines.flatMap((line, i) => {
     if (extracted.has(i)) return [];
     if (kind === "delegate-start" && i === 4 && line.startsWith("집은 리드: ")) {
-      return [line.replace(/^집은 리드: (.+) · 일할 담당: (.+) - 담당은 바꾸지 않았어요$/, "가져온 리드: $1 · 담당: $2 - 담당은 바꾸지 않았어요")];
+      return [line.replace(/^집은 리드: (.+) · 일할 담당: (.+) - 담당은 바꾸지 않았어요$/, "가져온 에이전트: $1 · 담당: $2 - 담당은 바꾸지 않았어요")];
     }
     if (kind === "delegate-start" && i >= fields.length + 1 && i >= lines.length - 5) return [lineCopy(START_BODY_LINES, line)];
     if (kind === "skill-activate" && i === 2 && line === "처음 만드는 스킬이에요(적용할 때 그 사이 같은 이름이 켜졌으면 만료).") {

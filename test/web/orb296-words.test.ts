@@ -96,7 +96,7 @@ test("ORB-296 S12·G-31·Z-21·S13·S14·S16 배포: 연결 방식·대기열·�
   for (const f of ["deploy/operations.ts", "deploy/jenkins.ts", "deploy/types.ts"]) assert.doesNotMatch(src(f), /실측 대기/, f);
   const d = ui("components/deploy.tsx");
   assert.equal(transportText({ kind: "https" }, new Map()), "HTTPS");
-  const wizardLabel = /<option value="ssh-tunnel">([^<]+)<\/option>/.exec(ui("components/deploy-wizard.tsx"))?.[1];
+  const wizardLabel = /<NativeSelectOption value="ssh-tunnel">([^<]+)<\/NativeSelectOption>/.exec(ui("components/deploy-wizard.tsx"))?.[1];
   assert.equal(wizardLabel, "붙인 서버를 거쳐서 (SSH 터널)");
   assert.equal(transportText({ kind: "ssh-tunnel" }, new Map()), wizardLabel);
   assert.match(d, /<p>연결 \{transportText\(t\.transport,sourceNames\)\} · 로그인 정보 \{loginStatus\}<\/p>\s+<p>연결 주소 \{t\.endpoint\}<\/p>\s+<p>Jenkins job \{t\.job\}<\/p>/);

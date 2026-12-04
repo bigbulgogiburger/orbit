@@ -226,7 +226,9 @@ export function OneAct({
       {(ready || asking) && recommendation && (
         <div className="space-y-1 pb-1.5">
           <p className="text-sm font-semibold">추천 {recommendation.label}</p>
-          <p className="text-[13px] leading-[18px] text-muted-foreground">{recommendation.reason}</p>
+          {/* 추천 이유가 아래 「누르면 이렇게 돼요」 단계 글과 같으면 한 번만 보여요(#528). 다른 답을 고르면 계획이 바뀌어 다시 보여요 */}
+          {recommendation.reason && !choice.plan.some((line) => line.text === recommendation.reason) // GUARD:orb528-rec
+            && <p className="text-[13px] leading-[18px] text-muted-foreground">{recommendation.reason}</p>}
         </div>
       )}
       {state.status !== "done" && <div className="space-y-1.5 rounded-lg bg-muted px-3 py-2.5">

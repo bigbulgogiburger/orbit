@@ -69,7 +69,7 @@ for (const role of ["lead", "builder"]) {
     assert.equal(columns.length, 2);
     const [reportsTo, switches] = columns;
     assert.ok(reportsTo && switches);
-    assert.match(reportsTo, /<select id="agent-reports-to"/);
+    assert.match(reportsTo, /<select[^>]*id="agent-reports-to"/);
     assert.match(reportsTo, />보고 대상 저장<\/button>/);
     assert.match(switches, /^<div[^>]*data-testid="pickup-switches"/);
     assert.match(switches, /role="checkbox"[^>]*id="agent-auto-start"|id="agent-auto-start"[^>]*role="checkbox"/);

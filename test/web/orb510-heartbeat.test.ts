@@ -3,7 +3,7 @@ import test from "node:test";
 import { activityRender } from "../helpers/activity-render.ts";
 import { src } from "./home-render.ts";
 import { pickedBy, wakeLine, wakeWho } from "../../ui/src/lib/pickup.ts";
-import { SHARED_STATUS } from "../../ui/src/lib/labels.ts";
+import { SHARED_STATUS, STATE, type StateMeta } from "../../ui/src/lib/labels.ts";
 
 const now = Date.parse("2026-12-03T00:00:00Z");
 const project = {
@@ -26,20 +26,53 @@ const render = activityRender(now, {
   },
 });
 
-const badge = (key: keyof typeof SHARED_STATUS) => new RegExp(`${SHARED_STATUS[key].sym.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</span>.*?${SHARED_STATUS[key].text}`);
+const badge = ({ sym, text }: StateMeta) => new RegExp(`${sym.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}</span>.*?${text}`);
 
-test("R10 heartbeat shares the idle, running, complete, held and off badges", () => {
+test("R10 heartbeat shares the idle, running, success, held and off badges", () => {
   const idle = render("HeartbeatPage", {});
-  for (const key of ["idle", "done", "disabled"] as const) assert.match(idle, badge(key));
+  assert.deepEqual(STATE.succeeded, { sym: "✓", text: "성공", tone: "ok" });
+  for (const status of [SHARED_STATUS.idle, STATE.succeeded!, SHARED_STATUS.disabled]) assert.match(idle, badge(status));
   overview = { ...overview, tick: { ...overview.tick, running: true } };
   const running = render("HeartbeatPage", {});
   overview = { ...overview, tick: { ...overview.tick, running: false } };
-  assert.match(running, badge("running"));
-  assert.doesNotMatch(running, badge("idle"));
+  assert.match(running, badge(SHARED_STATUS.running));
+  assert.doesNotMatch(running, badge(SHARED_STATUS.idle));
   const held = render("WakeRow", { w: { ...wake, outcome: "held" } });
-  assert.match(held, badge("held"));
-  assert.doesNotMatch(held, badge("done"));
-  assert.match(render("WakeRow", { w: { ...wake, status: "failed", outcome: null } }), badge("failed"));
+  assert.match(held, badge(SHARED_STATUS.held));
+  assert.doesNotMatch(held, badge(SHARED_STATUS.done));
+  assert.doesNotMatch(held, badge(STATE.succeeded!));
+  assert.match(render("WakeRow", { w: { ...wake, status: "failed", outcome: null } }), badge(SHARED_STATUS.failed));
+});
+
+test("fix1 위임 실행을 만들지 않고 거절을 확인한 깨움은 건너뜀으로 보여요", () => {
+  const html = render("WakeRow", { w: { ...wake, work: "pickup", outcome: "declined", runId: null } });
+  assert.match(html, /같은 시작 카드가 보류되거나 거절돼 다시 묻지 않았어요/);
+  assert.doesNotMatch(html, badge(STATE.succeeded!));
+  assert.match(html, /↷<\/span>.*?건너뜀/);
+});
+
+test("fix3 시작 카드를 낸 깨움은 결정 대기로 보여요", () => {
+  const html = render("WakeRow", { w: { ...wake, work: "pickup", outcome: "proposed", runId: null } });
+  assert.match(html, /시작 카드를 냈어요 - 결정을 기다려요/);
+  assert.match(html, badge(SHARED_STATUS.open));
+  assert.doesNotMatch(html, badge(STATE.succeeded!));
+});
+
+test("fix3 적용된 카드의 실행을 기다리는 깨움은 시작 대기로 보여요", () => {
+  const html = render("WakeRow", { w: { ...wake, work: "pickup", outcome: "queued", runId: null } });
+  assert.match(html, /시작 카드가 이미 적용돼 시작을 기다려요/);
+  assert.match(html, /◌<\/span>시작 대기<\/span>/);
+  assert.doesNotMatch(html, badge(STATE.succeeded!));
+});
+
+test("fix3 완료된 이슈 가져오기는 위임 실행이 있으면 성공이고 실행이 없으면 건너뜀이에요", () => {
+  const picked = { ...wake, work: "pickup" };
+  const started = render("WakeRow", { w: { ...picked, outcome: "started", runId: "run-delegated" } });
+  assert.match(started, /위임을 시작했어요/);
+  assert.match(started, badge(STATE.succeeded!));
+  const noRun = render("WakeRow", { w: { ...picked, outcome: null, runId: null } });
+  assert.match(noRun, /↷<\/span>건너뜀<\/span>/);
+  assert.doesNotMatch(noRun, badge(STATE.succeeded!));
 });
 
 test("R6 the wake shows diagnosis and check results as text and keeps the tokens in code hints", () => {

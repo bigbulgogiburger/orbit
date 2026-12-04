@@ -196,11 +196,14 @@ test("S6 feedback: each waiting row has one outlined or primary destination and 
     assert.equal(tags.match(/"type":"a"/g)?.length, 1);
     assert.doesNotMatch(tags, /"type":"(?:ActionButton|button)"/);
   }
-  const badges = rendered.filter(n => n.type === "StateBadge" && n.props.className?.includes("queue-badge"));
+  // ORB-525-1: 결정 대기 표지는 다른 화면과 같은 공용 표 한 꼴 - 둥근 테두리 · 보라 바탕(queue-badge · queue-badge-open)을 따로 붙이지 않는다
+  const isQueueBadge = (n: ReturnType<typeof home>[number]) => n.type === "StateBadge" && n.props.table?.open === SHARED_STATUS.open && n.props.table?.gap !== undefined;
+  const badges = rendered.filter(isQueueBadge);
   assertReceivedBadge(badges);
-  assert.ok(badges.some(n => n.props.k === "open" && n.props.className.includes("queue-badge-open")));
-  assert.match(src("index.css"), /\.queue-badge-open \{ color: var\(--accent-foreground\); background: var\(--accent\); \}/);
-  const headerBadges = (nodes: ReturnType<typeof home>) => nodes.filter(n => n.type === "StateBadge" && n.props.className?.includes("queue-badge") && n.props.text);
+  assert.ok(badges.some(n => n.props.k === "open" && n.props.table.open.tone === "info" && n.props.table.open.sym === "◆"));
+  assert.ok(badges.every(n => n.props.className === undefined), "대기열 표지에 특별 클래스가 붙었다");
+  assert.doesNotMatch(src("index.css"), /\.queue-badge(?:-open)?\b/);
+  const headerBadges = (nodes: ReturnType<typeof home>) => nodes.filter(n => isQueueBadge(n) && n.props.text);
   assert.deepEqual(headerBadges(rendered).map(n => n.props.text), ["결정 대기 1", "적용 대기 1"]);
   assert.deepEqual(headerBadges(home({ dir: { attention: attention([decision]) } })).map(n => n.props.text), ["결정 대기 1"]);
   assert.match(src("index.css"), /\.queue-action \{ min-height: 32px; \}/);
@@ -208,7 +211,7 @@ test("S6 feedback: each waiting row has one outlined or primary destination and 
 });
 
 function assertReceivedBadge(nodes: ReturnType<typeof home>) {
-  const received = nodes.find(n => n.type === "StateBadge" && n.props.className === "queue-badge" && n.props.k === "answered")!;
+  const received = nodes.find(n => n.type === "StateBadge" && n.props.className === undefined && n.props.k === "answered")!;
   assert.deepEqual([received.props.table.answered.tone, received.props.table.answered.sym], ["warn", "▲"]);
 }
 

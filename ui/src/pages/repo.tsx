@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { type Provenance, ProvenancePanel, externalConfirmText, externalOf } from "@/components/provenance";
 import { useApi } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
+import { collapseWorkTitle } from "@/lib/work-title";
 import { enc, get, post } from "@/lib/api";
 import { FIX_LABEL, checkFailText, gapText, gapView, headerPrimary, isNoPolicy } from "@/lib/check-help";
 import { ANSWERED_ELSEWHERE, type AnswerMark, type RepoRange, aiReviewTitle, answeredElsewhere, decideWhy, noDecisionOf, priorAnswerNote, cardStatusOf, cardStatusText, gitApplyTargetOf, gitApplyText, needIssue, openCardLead, recommendVisible, otherBadgeKey, rangeUrl, repoRangeOf, staleText, versionBadgeKey, versionLine, waitingCards } from "@/lib/decision";
@@ -306,7 +307,7 @@ export function RepoPage({ id, root, range, rangeProblem = null, initialTarget =
   })}</ListGroup>;
   const title = settling ? "merge 했어요" : !c.available || !v ? "변경을 읽지 못했어요" : merged ? "merge 했어요" : noDecision === "empty" ? "바뀐 것이 없어요" : latest === undefined && !serverApproved ? "아직 결정 카드를 받지 않았어요" : "이 변경을 merge 해도 될까요?";
   const header = (showCheck = true) => <PageHeader crumbs={[{ label: "프로젝트", href: "#/projects" }, { label: project.name, href: `#/projects/${enc(project.id)}` }, { label: repo?.name ?? "저장소" }]}
-    title={title} description={v ? <>{asked && <><a href={`#/work/${enc(asked.id)}`} className="font-medium text-foreground underline underline-offset-2">{asked.title}</a> · </>}{changeTotals === "failed" ? "파일 확인 못 함" : changeTotals ? `파일 ${changeTotals.files}개` : "파일 확인 중"}</> : "변경을 읽고 결정 카드를 받아요."}
+    title={title} description={v ? <>{asked && <><a href={`#/work/${enc(asked.id)}`} className="font-medium text-foreground underline underline-offset-2">{collapseWorkTitle(asked.title)}</a> · </>}{changeTotals === "failed" ? "파일 확인 못 함" : changeTotals ? `파일 ${changeTotals.files}개` : "파일 확인 중"}</> : "변경을 읽고 결정 카드를 받아요."}
     meta={viewer && <Why why={WHY_VIEWER} id={viewerReasonId} />}
     actions={<>{showCheck && !nothingHere && checkButton()}{!nothingHere && reviewButton()}</>} />;
   const deployPanel = <DeployPanel projectId={id} root={root} actionVariant="outline" />;

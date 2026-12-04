@@ -16,6 +16,7 @@ import { useDir } from "@/hooks/use-directory";
 import { go } from "@/hooks/use-route";
 import { enc, post } from "@/lib/api";
 import { hideCodes } from "@/lib/run-text";
+import { collapseWorkTitle } from "@/lib/work-title";
 import { heldToast, nextSteps, skillSummaryReason } from "@/lib/plain";
 import { absTime } from "@/lib/format";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
@@ -275,12 +276,13 @@ function Candidates({ items, readOnly, onChange }: { items: Candidate[]; readOnl
       ) : (
         <ListGroup>
           {items.map(({ run, request }) => {
+            const work = dir.work.find((w) => w.id === run.workItemId);
             const reasonGroup = request?.reason ? reasons.get(JSON.stringify([run.projectId ?? "", request.reason])) : undefined;
             const rq = request === null ? null : REQUEST_TEXT[request.status];
             const busy = request?.status === "running" || request?.status === "done";
             return (
               <div key={run.id}>
-              <ListRow twoLine title={dir.work.find((w) => w.id === run.workItemId)?.title ?? (hideCodes(run.summary).split("\n").find((line) => line.trim() !== "" && !/^[0-9a-f]{7,64}$/.test(line.trim()))?.replace(/\b[0-9a-f]{7,64}\b/g, "").trim() || "위임에서 찾은 절차")}
+              <ListRow twoLine title={work ? collapseWorkTitle(work.title) : (hideCodes(run.summary).split("\n").find((line) => line.trim() !== "" && !/^[0-9a-f]{7,64}$/.test(line.trim()))?.replace(/\b[0-9a-f]{7,64}\b/g, "").trim() || "위임에서 찾은 절차")}
                 meta={<span className="inline-flex flex-wrap items-center gap-2">{run.brain && <span>모델 {run.brain}</span>}<IdChip id={run.id} max="7rem" className="min-h-6" /></span>}
                 badges={rq && <Tone tone={rq.tone}><span aria-hidden="true">{rq.sym}</span> {rq.label}</Tone>} time={<When iso={run.endedAt ?? run.startedAt} />}
                 action={                  <ActionButton

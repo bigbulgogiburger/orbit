@@ -192,4 +192,4 @@ export function agentAction(brainsRaw: unknown, projectId?: string): { action: N
 
 /** 일감 담당 칸 '앞 일감 X …' 뒤 글 - 앞에 여럿이면 몇 개인지(ORB-329 덧붙임 3). ahead 는 첫 차례를 포함한 앞 일감 수(1 이하면 없음). */
 export const pickupAheadText = (ahead: number | undefined): string =>
-  ahead !== undefined && ahead > 1 ? `부터 앞에 할 일 ${ahead}개가 먼저 집혀요 - 그다음 차례예요(한 번에 하나씩 · 담당은 그대로)` : "다음 차례예요(한 번에 하나씩 · 담당은 그대로)"; // GUARD:orb329-ahead-text
+  ahead !== undefined && ahead > 1 ? `부터 앞에 할 일 ${ahead}개를 먼저 가져가요 - 그다음 차례예요(한 번에 하나씩 · 담당은 그대로)` : "다음 차례예요(한 번에 하나씩 · 담당은 그대로)"; // GUARD:orb329-ahead-text

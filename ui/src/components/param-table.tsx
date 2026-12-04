@@ -1,5 +1,5 @@
 import { Input } from "@/components/ui/input";
-import { SELECT_CLASS } from "@/components/common";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { RESERVED_JENKINS_PARAMETERS, tableChoices } from "@/lib/deploy-wizard";
 import type { JobParameter, ParameterRule } from "../../../src/deploy/types.ts";
 
@@ -60,18 +60,18 @@ export function ParamTable({ definitions, drafts, change, disabled }: {
             </div>
             <div role="cell" className="min-w-0 space-y-2">
               {type === "secret" ? <p className="text-xs text-muted-foreground">비밀값은 Jenkins 에서 관리해요.</p> : <>
-                <select aria-label={`${name} 보낼 값`} className={`w-full ${SELECT_CLASS}`} value={draft?.kind ?? "omit"} disabled={disabled} onChange={e => choose(e.target.value)}>
-                  <option value="omit">보내지 않기</option>
-                  {(!fixedChoice || choices.length > 0) && <option value="fixed">늘 이 값 보내기</option>}
-                  {type === "enum" && choices.length > 0 && choices.length <= 30 && <option value="enum">카드 받을 때 고르기</option>}
-                  {type === "string" && <option value="string">카드 받을 때 글 쓰기</option>}
-                  {type === "integer" && <option value="integer">카드 받을 때 숫자 쓰기</option>}
-                </select>
+                <NativeSelect aria-label={`${name} 보낼 값`} className="w-full" value={draft?.kind ?? "omit"} disabled={disabled} onChange={e => choose(e.target.value)}>
+                  <NativeSelectOption value="omit">보내지 않기</NativeSelectOption>
+                  {(!fixedChoice || choices.length > 0) && <NativeSelectOption value="fixed">늘 이 값 보내기</NativeSelectOption>}
+                  {type === "enum" && choices.length > 0 && choices.length <= 30 && <NativeSelectOption value="enum">카드 받을 때 고르기</NativeSelectOption>}
+                  {type === "string" && <NativeSelectOption value="string">카드 받을 때 글 쓰기</NativeSelectOption>}
+                  {type === "integer" && <NativeSelectOption value="integer">카드 받을 때 숫자 쓰기</NativeSelectOption>}
+                </NativeSelect>
                 {type === "enum" && choices.length === 0 && <p className="text-xs text-muted-foreground">job 에서 고를 값을 읽지 못했어요. Jenkins 설정에서 선택값을 확인해 주세요.</p>}
                 {draft?.kind === "fixed" && (fixedChoice
-                  ? <select aria-label={`${name} 늘 보낼 값`} className={`w-full ${SELECT_CLASS}`} value={draft.value} disabled={disabled} onChange={e => set({ ...draft, value: e.target.value })}>
-                    {choices.map(choice => <option key={choice} value={choice}>{choice || "빈 값"}</option>)}
-                  </select>
+                  ? <NativeSelect aria-label={`${name} 늘 보낼 값`} className="w-full" value={draft.value} disabled={disabled} onChange={e => set({ ...draft, value: e.target.value })}>
+                    {choices.map(choice => <NativeSelectOption key={choice} value={choice}>{choice || "빈 값"}</NativeSelectOption>)}
+                  </NativeSelect>
                   : <Input aria-label={`${name} 늘 보낼 값`} value={draft.value} maxLength={200} disabled={disabled} onChange={e => set({ ...draft, value: e.target.value })} />)}
                 {draft?.kind === "enum" && <p className="text-xs text-muted-foreground">{choices.join(" · ")}</p>}
                 {draft?.kind === "string" && <label className="block text-xs">최대 글자 수<Input type="number" min={1} max={500} value={draft.max} disabled={disabled} onChange={e => set({ ...draft, max: e.target.value })} /></label>}

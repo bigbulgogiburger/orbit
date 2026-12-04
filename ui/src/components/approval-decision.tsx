@@ -37,11 +37,13 @@ export function useObserveExecutionBlock(card: Approval, enabled: boolean) {
   return { reason: !agent ? "명령을 실행할 서버를 확인하지 못했어요." : observeBudgetBlock(budget.data.policies, card.projectId!, agent) };
 }
 
-export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, onDeployment, onStateChange }: {
+export function ApprovalDecision({ card, estop, refresh, targetName, endedReasonId, onReceipt, onDeployment, onStateChange }: {
   card: Approval;
   estop?: boolean;
   refresh: () => void;
   targetName?: string;
+  /** 끝난(만료·대체) 카드의 이유를 화면이 띠에 이미 보였으면 그 글의 id - 버튼은 그 글을 가리키고 이유를 다시 쓰지 않아요(#528). */
+  endedReasonId?: string;
   onReceipt?: (sending: boolean, ok?: boolean) => void;
   onDeployment?: (deployment: Deployment) => void;
   onStateChange?: (state: OneActState) => void;
@@ -134,9 +136,10 @@ export function ApprovalDecision({ card, estop, refresh, targetName, onReceipt, 
   const reject = card.status === "open" && answer !== "reject" && card.options.some(o => o.answer === "reject") ? choice("reject", "거절", true) : undefined;
   const primary = choice(answer, primaryLabel, false);
   const record = observed?.id === card.id && observed.version === card.version && !card.appliedAt ? observed : card;
+  const endedWhyId = card.status === "expired" || card.status === "superseded" ? endedReasonId : undefined;
   return <section id="answer-card" tabIndex={-1} aria-label="답하기">
     <DecidePanel viewHash={card.viewHash} confirmationId={JSON.stringify([card.id, card.cardId, card.version])} hideReady={card.status === "applied"}
-      primary={{ ...primary, confirm: followUp }} disabledReason={session?.person.role === "viewer" ? primary.disabledReason : undefined}
+      primary={{ ...primary, confirm: followUp }} disabledReason={session?.person.role === "viewer" || endedWhyId ? primary.disabledReason : undefined} disabledReasonId={endedWhyId}
       canReleaseStop={session?.person.role === "owner" && primary.disabledReason === ESTOP_DECISION_REASON}
       defer={defer} reject={reject}
       applyOnly={observe && card.status === "open" ? choice("approve", "승인만 해 두기 · 실행은 나중에", true) : undefined}

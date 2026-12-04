@@ -4,12 +4,13 @@ import { ArtifactHelp, CheckList, JenkinsGuide } from "@/components/deploy";
 import { Connected } from "@/components/connected";
 import { ConnectWizard } from "@/components/connect-wizard";
 import { ConnectPastePreview, useConnectPaste } from "@/components/connect-paste";
-import { Field, ErrorState, Notice, PageHeader, SELECT_CLASS, fieldAria } from "@/components/common";
+import { Field, ErrorState, Notice, PageHeader, fieldAria } from "@/components/common";
 import { Mascot } from "@/components/mascot";
 import { ParamTable, tableRules, type RuleDrafts } from "@/components/param-table";
 import { StepTest } from "@/components/step-test";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { useApi, type ApiState } from "@/hooks/use-api";
 import { useDir } from "@/hooks/use-directory";
@@ -288,13 +289,15 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back, repos = [
   });
 
   return <div ref={heading} tabIndex={-1} className="min-w-0 space-y-4 outline-none">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <Button asChild variant="ghost" size="sm"><a href={back}>{completed ? "배포 대상 목록" : "나중에 하기"}</a></Button>
+    {/* 「나중에 하기」는 1단계 아래 버튼 줄 왼쪽(소스 추가 · 실행 환경 추가와 같은 자리, #525-3). 맨 위 줄에는 완료 링크와 확인 전 안내 글만 */}
+    {(completed || draft) && <div className="flex flex-wrap items-center justify-between gap-2">
+      {completed && <Button asChild variant="ghost" size="sm"><a href={back}>배포 대상 목록</a></Button>}
       {draft && !completed && <p className="text-xs text-pretty text-muted-foreground">여기서 나가면 확인 전 대상이 남아요. 목록에서 이어서 붙이거나 지울 수 있어요.</p>}
-    </div>
+    </div>}
     {error && <Notice tone="warn">{error}</Notice>}
     {step === 1 && <ConnectWizard steps={STEPS} step={1} title="어느 Jenkins job 으로 배포할까요?"
       description="브라우저 주소창의 job 주소를 붙여 넣으면 주소와 job 을 나눠 드려요."
+      back={{ label: "나중에 하기", disabled: busy, onClick: () => { location.hash = back; } }}
       next={{ label: "로그인 정보 넣기", reason: addressWhy ?? proofBusy, onClick: () => go(2) }}>
       <Field label="job 주소 붙여 넣기" htmlFor={id + "paste"} help="Jenkins 에서 배포 job 을 열고 주소창을 복사해 주세요.">
         <Textarea {...fieldAria(id + "paste", { help: true })} {...paste.bind("paste", parsePaste)} className="min-h-24 font-mono" placeholder={EXAMPLE_JOB}
@@ -324,28 +327,28 @@ function DeployWizard({ projectId, initialTarget, requestedStep, back, repos = [
         </div>
       </div>
       <Field label="어떻게 닿나요?" htmlFor={id + "transport"}>
-        <select {...fieldAria(id + "transport")} className={SELECT_CLASS} value={kind} onChange={e => { setKind(e.target.value === "ssh-tunnel" ? "ssh-tunnel" : "https"); forgetProof(); }}>
-          <option value="https">바로 연결 (HTTPS)</option><option value="ssh-tunnel">붙인 서버를 거쳐서 (SSH 터널)</option>
-        </select>
+        <NativeSelect {...fieldAria(id + "transport")} className="w-full" value={kind} onChange={e => { setKind(e.target.value === "ssh-tunnel" ? "ssh-tunnel" : "https"); forgetProof(); }}>
+          <NativeSelectOption value="https">바로 연결 (HTTPS)</NativeSelectOption><NativeSelectOption value="ssh-tunnel">붙인 서버를 거쳐서 (SSH 터널)</NativeSelectOption>
+        </NativeSelect>
       </Field>
       {kind === "ssh-tunnel" && <Field label="거칠 서버" htmlFor={id + "source"} required help="Jenkins 가 사내망에만 열려 있을 때 붙여 둔 서버를 골라요.">
-        <select {...fieldAria(id + "source", { required: true, help: true })} className={SELECT_CLASS} value={source} onChange={e => { setSource(e.target.value); forgetProof(); }}>
-          <option value="">서버 선택</option>{ssh.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        <NativeSelect {...fieldAria(id + "source", { required: true, help: true })} className="w-full" value={source} onChange={e => { setSource(e.target.value); forgetProof(); }}>
+          <NativeSelectOption value="">서버 선택</NativeSelectOption>{ssh.map(s => <NativeSelectOption key={s.id} value={s.id}>{s.name}</NativeSelectOption>)}
+        </NativeSelect>
         {!ssh.length && <p role="status" className="text-xs text-muted-foreground">{sources.error ? "서버 목록을 읽지 못했어요." : sources.data ? "먼저 모니터링에서 서버를 붙여 주세요." : "서버 목록을 읽고 있어요."}</p>}
       </Field>}
       <Field label="대상 이름" htmlFor={id + "name"} required help="배포 카드에 이 이름으로 나와요.">
         <Input {...fieldAria(id + "name", { required: true, help: true })} value={name} maxLength={80} placeholder="staging" onChange={e => { setName(e.target.value); forgetProof(); }} />
       </Field>
       {showRepo && <Field label="저장소" htmlFor={id + "repo"} help="정하면 카드를 받을 때 이 저장소만 고를 수 있어요.">
-        <select {...fieldAria(id + "repo", { help: true })} className={SELECT_CLASS} value={repoRoot} onChange={e => { setRepoRoot(e.target.value); forgetProof(); }}>
-          <option value="">정하지 않음</option>{repos.map(r => <option key={r.rootCommit} value={r.rootCommit}>{r.name}</option>)}
-        </select>
+        <NativeSelect {...fieldAria(id + "repo", { help: true })} className="w-full" value={repoRoot} onChange={e => { setRepoRoot(e.target.value); forgetProof(); }}>
+          <NativeSelectOption value="">정하지 않음</NativeSelectOption>{repos.map(r => <NativeSelectOption key={r.rootCommit} value={r.rootCommit}>{r.name}</NativeSelectOption>)}
+        </NativeSelect>
       </Field>}
       {showAfter && <Field label="먼저 배포할 대상" htmlFor={id + "after"} help="고르면 그 대상에 성공한 커밋만 이 대상 카드를 받을 수 있어요.">
-        <select {...fieldAria(id + "after", { help: true })} className={SELECT_CLASS} value={after} onChange={e => { setAfter(e.target.value); forgetProof(); }}>
-          <option value="">없음</option>{afterOptions.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
-        </select>
+        <NativeSelect {...fieldAria(id + "after", { help: true })} className="w-full" value={after} onChange={e => { setAfter(e.target.value); forgetProof(); }}>
+          <NativeSelectOption value="">없음</NativeSelectOption>{afterOptions.map(t => <NativeSelectOption key={t.id} value={t.id}>{t.name}</NativeSelectOption>)}
+        </NativeSelect>
       </Field>}
     </ConnectWizard>}
     {step === 2 && <ConnectWizard steps={STEPS} step={2} title="Jenkins 에 로그인할 정보를 넣어 주세요" description="토큰은 시크릿 저장소에만 두고, 화면에는 저장 상태를 보여요."

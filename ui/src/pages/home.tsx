@@ -409,8 +409,16 @@ function queueAction(item: FeedItem): NextStep | undefined {
   return item.steps?.[0] ?? (item.href ? { href: item.href, text: blockDestinations[parseHash(item.href).name] ?? "확인하기" } : undefined);
 }
 
+/** 홈 막힘 줄에서 아는 프로젝트 이름을 앞에서 떼고 이슈 제목의 자리표만 접어요(#524 K3). */
+const foldBlockedTitle = (title: string, projectName: string | undefined): string => {
+  if (!projectName) return title;
+  const prefix = projectName + " · ";
+  return title.startsWith(prefix) ? prefix + collapseWorkTitle(title.slice(prefix.length)) : title;
+};
+
+// 결정 대기 표지는 다른 화면과 같은 공용 표 한 꼴(#525-1) - 둥근 테두리 · 보라 바탕을 따로 붙이지 않는다
 function QueueBadge({ state, text }: { state: string; text?: string }) {
-  return <StateBadge k={state} table={queueStates} className={cn("queue-badge", state === "open" && "queue-badge-open")} text={text} />;
+  return <StateBadge k={state} table={queueStates} text={text} />;
 }
 
 function DecisionRow({ item, primary = false, readOnly = false }: { item: FeedItem; primary?: boolean; readOnly?: boolean }) {
@@ -539,7 +547,7 @@ function MonitoringGroup({ waiting }: { waiting: readonly AttentionItem[] }) {
             time={<When iso={w.createdAt} />}
           />
         ))}
-        {missing.map((i) => <ListRow key={i.href} href={i.href} title={i.title} meta={i.why} wrapTitle tone="warn" time={i.at ? <When iso={i.at} /> : undefined} />)}
+        {missing.map((i) => <ListRow key={i.href} href={i.href} title={foldBlockedTitle(i.title, i.projectId ? dir.projectOf(i.projectId)?.name : undefined)} meta={i.why} wrapTitle tone="warn" time={i.at ? <When iso={i.at} /> : undefined} />)}
       </ListGroup>
       {missing.length > 0 && problem && <p className="text-xs text-muted-foreground">{problem}</p>}
       {((m?.total ?? 0) + missing.length > 0) && <p className="text-xs text-pretty text-muted-foreground">이슈 상세의 「상태 바꾸기」에서 완료 또는 취소하면 닫혀요.</p>}

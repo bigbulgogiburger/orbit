@@ -171,6 +171,7 @@ function spans(src: string, names: readonly string[]): [number, number][] {
 const OLD = /두뇌|일감|관측|창구|금고|원천|실행 장소|검진|입장 검사|빈틈|영수증|맡기기|맡겨요|맡길|행동 틀|경보|곁가지|(?:지켜볼|대상|감시|기본|후보|원격) 가지|>\s*가지\s*<|끝난 것도|열린 것만|잇기|병합|기억|인계 문서|끝 파일|이을 |새 대화에서 이어 주세요|—/;
 // 화면에 표시하는 Git 용어만 확인해요. 서버의 필드, 카드 원문을 읽는 키, worktree-failed 같은 코드는 기존 이름을 써요.
 const BARE_GIT_TERM = /(?<!작업 폴더\()(?<![\w-])worktree(?![\w-])|(?<!변경 내용\()(?<![\w-])tree(?![\w-])/;
+const UI_OLD = /착수|집기|집[을어은지혀음]|(?<![가-힣])리드/;
 const GIT_COPY_FILES = new Set(["ui/src/pages/work.tsx", "ui/src/lib/card-text.ts", "ui/src/lib/decision.ts"]);
 
 /** 서버에서 범위 밖인 것과 이유. 파일 통째 또는 함수·상수 이름. */
@@ -211,7 +212,7 @@ const GIT_SOURCE_KEYS: Readonly<Record<string, readonly string[]>> = {
   "ui/src/lib/card-text.ts": ["DEPLOY_RECORDS_HEADER"],
 };
 
-export function oldTermHits(file: string, src: string, skip: [number, number][] = []): { hits: string[]; seen: number } {
+export function oldTermHits(file: string, src: string, skip: [number, number][] = [], extra?: RegExp): { hits: string[]; seen: number } {
   const hits: string[] = [];
   const gitKeys = scopeSpans(src, GIT_SOURCE_KEYS[file] ?? []);
   let seen = 0;
@@ -223,7 +224,7 @@ export function oldTermHits(file: string, src: string, skip: [number, number][] 
     if (!/[가-힣]/.test(t) && !t.includes("—")) continue;
     if (functional(src, g)) continue;
     seen++;
-    let m = OLD.exec(t);
+    let m = OLD.exec(t) ?? extra?.exec(t) ?? null;
     if (!m && GIT_COPY_FILES.has(file) && !gitKeys.some(([a, b]) => g.a < b && g.b > a)) {
       const copy = g.kind === "code" ? [...t.matchAll(/>([^<>{]*[가-힣][^<>{]*)/g)].map(part => part[1]).join(" ") : t;
       m = BARE_GIT_TERM.exec(copy);
@@ -238,12 +239,29 @@ test("ORB-340 화면: ui/src 의 보이는 글에 옛 용어·긴 줄표가 없�
   let seen = 0;
   for (const f of walk("ui/src")) {
     const src = readFileSync(join(ROOT, f), "utf8");
-    const r = oldTermHits(f, src, spans(src, UI_SKIP_FNS[f] ?? []));
+    const r = oldTermHits(f, src, spans(src, UI_SKIP_FNS[f] ?? []), UI_OLD);
     hits.push(...r.hits);
     seen += r.seen;
   }
   assert.ok(seen > 1500, `검사한 화면 글이 너무 적다(${seen}) - 검사기가 글을 못 찾고 있다`);
   assert.deepEqual(hits, []);
+});
+
+test("reject: 화면에서는 시작·가져오기·담당의 옛 낱말과 활용형을 잡아요", () => {
+  for (const label of ["위임 착수", "이슈 집기", "집은 리드", "집을 수 있음", "집어 가져옴", "스스로 집지도 않아요", "먼저 집혀요", "이슈 집음", "리드가 확인해요"]) {
+    const text = "const label = " + JSON.stringify(label) + ";";
+    assert.equal(oldTermHits("x.tsx", text, [], UI_OLD).hits.length, 1, label);
+    assert.deepEqual(oldTermHits("x.ts", text).hits, [], label);
+  }
+});
+
+test("ORB-527 화면 검사에서 옛 글을 읽는 비교·표 열쇠·주석과 그리드는 유지해요", () => {
+  for (const text of [
+    'const copy = { "위임 착수": "위임 시작" };',
+    'if (line.startsWith("집은 리드: ")) show();',
+    '// 위임 착수와 이슈 집기는 옛 글이에요.',
+    'const label = "그리드에 집중해요";',
+  ]) assert.deepEqual(oldTermHits("x.tsx", text, [], UI_OLD).hits, [], text);
 });
 
 test("ORB-340 서버: OrbitError·run 요약·알림·CLI 의 사람용 글에 옛 용어·긴 줄표가 없다(지시문·카드 해시 글은 범위 밖)", () => {

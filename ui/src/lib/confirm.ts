@@ -73,7 +73,7 @@ export function retireConfirm(name: string): { title: string; lines: string[]; l
     title: `${name}${objectParticle(name)} 은퇴시킬까요?`,
     lines: [
       "하트비트로 깨우지 않아요",
-      "일을 맡지도, 스스로 집지도 않아요",
+      "일을 맡지도, 스스로 가져오지도 않아요",
       "대화·지침·모델·꾸미기를 더 고칠 수 없어요",
       "되돌릴 수 없어요 - 다시 쓰려면 새 에이전트를 만들어야 해요. 지난 실행 기록은 남아요",
     ],

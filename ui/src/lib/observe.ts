@@ -216,6 +216,23 @@ export function unreadableNext(next: ProblemNext | null | undefined, isOwner: bo
   }
 }
 
+/**
+ * 못 읽음 띠의 hint 가 서버 이유를 되풀이하는가(#528-4) - 이유가 이미 '연결 설정에서 … 고쳐' 라고 하면 owner 의 '연결 설정을 고쳐 주세요.' 만 뺀다.
+ * owner 가 아닌 사람의 hint('전체 owner 에게 …')는 다른 말이라 남긴다(K4).
+ */
+export const hintRepeats = (reason: string, hint: string): boolean => hint === "연결 설정을 고쳐 주세요." && /연결 설정에서 .+ 고쳐/.test(reason);
+
+export type ObserveSourceList = { sources: readonly { agentId: string }[]; skipped?: number; truncated?: boolean };
+
+/** ops 에이전트 화면의 '소스를 추가해 주세요' - 완전한 목록에서 맡은 소스가 0개일 때만(#526). */
+export function needsSourceHint(read: { data?: ObserveSourceList; error?: unknown; reading?: boolean; refreshing?: boolean }, agentId: string): boolean {
+  if (read.error || read.reading || read.refreshing || !read.data) return false;
+  // 잘림 표지가 없는 옛 응답도 서버 목록 상한에 닿으면 완전한지 확인할 수 없어요.
+  const truncated = read.data.truncated ?? (read.data.sources.length >= 500);
+  if (truncated || (read.data.skipped ?? 0) > 0) return false;
+  return !read.data.sources.some((s) => s.agentId === agentId); // GUARD:orb526-hint
+}
+
 /** 고를 수 있는 모니터링 에이전트 - 그 프로젝트의 일하는(active) 에이전트. */
 type PickAgent = { id: string; name: string; role: string; projectId: string | null; reportsTo: string | null; status: string; holds?: readonly string[] };
 export const monitorCandidates = <T extends PickAgent>(agents: readonly T[], projectId: string): T[] =>
