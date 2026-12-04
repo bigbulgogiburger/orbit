@@ -34,7 +34,7 @@ graph TD
 | 결정·승인 카드 | `decision` · `one-act` · `one-act-card` · `approvals` · `card-text` · `confirm` · `concurrent` | 답·적용·효력, 한 번에 끝나는 결정(#429), 카드 글, 확인창 글, 두 탭 충돌 |
 | merge·배포 | `merge-gate` · `deploy-guide` · `deploy-text` · `deploy-wizard` · `deploy-rules-help` | 머지 게이트 표시, Jenkins 안내·마법사·파라미터 규칙, `deploy-text.ts`의 배포 순서·저장소 선택 도우미 |
 | 연결 마법사(ORB-431) | `paste-connect` · `connect-paste-fields` · `connect-steps` · `server-wizard` | 붙여 넣은 ssh 명령·ssh config·Jenkins 주소·지문 해석, 단계 줄 |
-| 실행·활동 | `activity` · `activity-view` · `run-text` · `run-filter` · `pickup` · `feed-motion` · `exec-doctor` | `/api/activity` 모양·표시(#430), 실행 줄 글, 오브 기분(`waitsOn`) |
+| 실행·활동 | `activity` · `activity-view` · `run-text` · `run-filter` · `pickup` · `feed-motion` · `exec-doctor` | `/api/activity` 모양·표시(#430 · 배포 줄 `activityWho` · `activityWhat` #530), 실행 줄 글, 오브 기분(`waitsOn`) |
 | 말 | `plain` · `labels` · `markdown` · `audit-text` · `login-text` · `channel-text` · `tracker-export` · `work-title` · `note-page` | 서버 글 → 화면 글·조사([ui-copy.md](ui-copy.md)), 상태 이름표 |
 | 기능 | `brains` · `clarify` · `setup` · `budget-view` · `skills` · `skill-draft` · `observe` · `observe-add` · `observe-service.ts` · `check-help` · `goal-work` | 두뇌·되묻기·첫 세팅·예산·스킬·모니터링 판정, 서비스 표·저장소 선택·담당 안내 |
 | 이슈 연결(MSA) | `work-links` · `work-progress` | 이슈의 저장소·먼저 끝나야 할 이슈·약속 메모·하위 이슈를 보이고 손댄 칸만 보낼 본문, 저장소 기본 branch(`repoBranchOf` = 서버 `repoBranch` 차례, #469~#473 - 판정은 서버, 모르는 앞 이슈는 기다림으로 본다) · 기다림 표지 `components/work-wait.tsx`('먼저: <제목> 외 N개' 는 목록·상세·진행 표가 `waitTitle` 하나로, #499) · 저장소별 진행과 선행 관계 순서, 3단계 제안 본문과 부분 실패 뒤 이어 만들기(#477) |

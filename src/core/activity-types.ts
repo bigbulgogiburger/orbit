@@ -22,6 +22,8 @@ export type ActivityRun = {
   lastProgressAt: string | null;
   waitingForHuman: boolean | null;
   activities: ActivityEntry[];
+  /** 배포 run 만(ORB-530). 대상 이름 · Jenkins 빌드 번호 · 카드를 적용한 사람 이름, 못 읽은 칸은 null. 배포가 아닌 줄은 null. */
+  deploy: { target: string | null; build: number | null; by: string | null } | null;
 };
 
 export type ActivityResponse = { runs: ActivityRun[] };

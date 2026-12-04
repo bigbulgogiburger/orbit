@@ -36,6 +36,7 @@ type Control = {
   dockerEngine: boolean | null;
   currentRun: Run | null;
   lastWakeAt: string | null;
+  stoppedPickup?: { count: number; first: { id: string; title: string } } | null;
   strikes: number;
   cooldownUntil: string | null;
 };
@@ -85,6 +86,7 @@ const SKIP: Record<string, string> = {
   repo_gone: "저장소가 프로젝트에서 빠졌어요",
   waiting_on: "먼저 끝나야 할 이슈가 있어 기다려요",
   repo_unset: "어느 저장소 일인지 정해지지 않아 건너뛰었어요",
+  stopped_by_person: "사람이 멈춰서 자동으로 다시 시작하지 않아요",
   overlap: "앞 실행과 겹쳐 건너뛰었어요",
   coalesced: "앞 실행에 합쳤어요",
   ADMISSION_MISSING: "시작 전에 필요한 확인을 준비하지 못했어요",
@@ -241,6 +243,12 @@ function ControlRow({ c, onChanged }: { c: Control; onChanged: () => void }) {
       ) : <Button size="sm" variant="outline" disabled><HeartPulse /> 깨우기</Button>}
       </>} />
       {(!lead || c.repos === 0) && <Why why={wakeDisabledReason} className="px-3 pb-2 text-right" />}
+      {c.stoppedPickup && (
+        <p className="px-3 pb-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">
+          사람이 멈춘 이슈 {c.stoppedPickup.count}건은 자동으로 다시 시작하지 않아요 - 다시 위임하면 시작해요.{" "}
+          <a href={`#/work/${enc(c.stoppedPickup.first.id)}`} className="inline-flex min-h-6 items-center text-primary underline">{c.stoppedPickup.first.title}</a>
+        </p>
+      )}
       {/* 무인 실행이 꺼진 프로젝트는 그 줄에서 바로 다음 길(실행 환경 · 그 프로젝트의 무인 실행 허용 요청) - ORB-273 */}
       {!c.unattended.isolated && !c.unattended.allowLocal && <p className="px-3 pb-2 text-xs text-muted-foreground"><NoUnattendedNext projectId={c.id} showEnvironment={false} /></p>}
     </div>

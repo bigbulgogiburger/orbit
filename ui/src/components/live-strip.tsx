@@ -116,7 +116,7 @@ export function LiveStrip({ run, connected, outcome, live, reload, reviewHref, r
         changed={id => run.id !== id || run.status !== "running" || live !== true || why !== null}
         staleNote="실행이 바뀌었어요. 닫고 지금 상태를 확인해 주세요."
         confirmTitle="위임을 멈출까요?"
-        confirm="모델에게 멈춤 신호를 보내고 자식 프로세스까지 끝났는지 확인해요. 확인하지 못하면 보류로 남아요. 멈추면 이슈는 할 일로 돌아가요."
+        confirm="모델에게 멈춤 신호를 보내고 자식 프로세스까지 끝났는지 확인해요. 확인하지 못하면 보류로 남아요. 멈추면 이슈는 할 일로 돌아가고, 다시 위임할 때까지 자동으로 시작하지 않아요."
         confirmLabel="멈추기"
         onAct={id => post<{ settled: boolean; run: { status: string } }>("/api/runs/" + enc(id) + "/cancel", {})}
         ok={result => result.settled && result.run.status === "cancelled"

@@ -33,6 +33,8 @@ test("옛 runs 표(1단계만)도 skill-summary 를 받게 고쳐지고 옛 run�
     assert.equal(getRun(app, s.id).kind, "skill-summary");
     const idx = all<{ name: string }>(db, "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'runs'").map((r) => r.name);
     assert.ok(idx.includes("runs_project") && idx.includes("runs_status"), `색인: ${idx.join(",")}`);
+    const workIndex = all<{ name: string }>(db, "PRAGMA index_info('runs_work_kind_started')").map((r) => r.name);
+    assert.deepEqual(workIndex, ["work_item_id", "kind", "started_at"]);
     assert.throws(() => run(db, "INSERT INTO runs (id, kind, status, started_at) VALUES ('y', 'bogus', 'running', 't')"), /CHECK/, "reject: 모르는 종류는 여전히 막힌다");
   } finally {
     db.close();

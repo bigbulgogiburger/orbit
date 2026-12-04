@@ -119,6 +119,7 @@ export function ensureRuns(app: App): void {
     `CREATE INDEX runs_agent_latest ON runs(agent_id, started_at);
      CREATE INDEX runs_agent_running ON runs(agent_id) WHERE status = 'running';`,
     `CREATE INDEX runs_activity_ended ON runs(ended_at) WHERE status <> 'running';`,
+    `CREATE INDEX runs_work_kind_started ON runs(work_item_id, kind, started_at);`,
   ]);
 }
 

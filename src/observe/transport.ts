@@ -229,12 +229,19 @@ function checkMissingLog(r: ArgvResult, kind: "journalctl" | "docker-logs" | "ta
   }
 }
 
+const JOURNAL_PERMISSION_TEXT = "SSH 계정에 시스템 로그를 읽을 권한이 없어요. 서버에서 SSH 계정을 systemd-journal 그룹에 추가하거나 연결 설정에서 sudo로 읽기를 켜 주세요.";
+const JOURNAL_WARNING = /^Warning: some journal files were not opened due to insufficient permissions\.?\r?$/m;
+
+function journalWarned(r: ArgvResult, connection: Extract<Source["connection"], { kind: "ssh" }>): boolean {
+  return !connection.sudo && connection.log.kind === "journalctl" &&
+    (JOURNAL_WARNING.test(r.stdout) || JOURNAL_WARNING.test(withoutSshNotices(r.stderr)));
+}
+
 function checkJournalPermissions(r: ArgvResult, stderr: string): void {
   if (!r.started || (r.exitCode !== 0 && r.exitCode !== 1)) return;
   if (stderr.includes("not seeing messages from other users and the system") ||
     stderr.includes("No journal files were opened due to insufficient permissions")) {
-    throw new SshLogTargetFailure("SSH 계정에 시스템 로그를 읽을 권한이 없어요. 서버에서 SSH 계정을 systemd-journal 그룹에 추가하거나 연결 설정에서 sudo로 읽기를 켜 주세요.",
-      "log-permission-denied");
+    throw new SshLogTargetFailure(JOURNAL_PERMISSION_TEXT, "log-permission-denied");
   }
 }
 
@@ -288,6 +295,7 @@ export async function sshRead(app: App, s: Source, words: string[], credentials:
     const r = await invoke(app, s.connection.sshPath ?? "ssh", args, env, dir, options?.timeoutSec?.());
     if (options?.logTarget === "check-service") {
       checkServiceResult(r, acceptedExit, s.connection.sshPath);
+      if (journalWarned(r, s.connection)) throw new SshLogTargetFailure(JOURNAL_PERMISSION_TEXT, "log-permission-denied"); // GUARD:orb521-warning
       return "";
     }
     const stderr = withoutSshNotices(r.stderr);
