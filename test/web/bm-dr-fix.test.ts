@@ -12,6 +12,7 @@ import * as mergeGate from "../../ui/src/lib/merge-gate.ts";
 import * as checkHelp from "../../ui/src/lib/check-help.ts";
 import * as plain from "../../ui/src/lib/plain.ts";
 import * as permissions from "../../ui/src/lib/permissions.ts";
+import { collapseWorkTitle } from "../../ui/src/lib/work-title.ts";
 import { createOneAct } from "../../ui/src/lib/one-act.ts";
 import { STALE_OWN_ANSWER_TEXT } from "../../src/merge/gate.ts";
 import { mergeNow } from "../../src/merge/merge.ts";
@@ -52,6 +53,7 @@ function renderRepo(view: Record<string, unknown> | undefined, o: Opts = {}) {
       if (name === "@/lib/card-text") return cardText;
       if (name === "@/lib/plain") return plain;
       if (name === "@/lib/permissions") return permissions;
+      if (name === "@/lib/work-title") return { collapseWorkTitle };
       if (name === "@/components/card-answers") return cardAnswers(jsx);
       if (name === "@/hooks/use-api") return { useApi: (path: string | null) => path?.includes("merge-gate")
         ? { data: o.gate, refreshing: o.gateRefreshing ?? false, error: o.gateError ?? null, reload() {} }
@@ -323,6 +325,7 @@ test("fix1 DR-4·TEXT-1: 머리 부제는 지어낸 커밋 수 없이 파일 수
   // 위임 후보의 범위면 서버가 카드와 함께 준 이슈 이름이 앞에 붙는다(이슈로 가는 링크) - 없으면 지어내지 않는다
   assert.equal(desc({ files: 5, added: 1, deleted: 2 }, { work: { id: "w 1", title: "배송비 계산 추가" } }), "배송비 계산 추가 · 파일 5개");
   assert.equal(flat(head({ files: 5 }, { work: { id: "w 1", title: "배송비 계산 추가" } })).find((x) => x.type === "a").props.href, "#/work/w%201");
+  assert.equal(desc({ files: 5 }, { work: { id: "w 1", title: "모니터링: ERROR … …" } }), "모니터링: ERROR … · 파일 5개");
   assert.equal(desc({ files: 5, added: 1, deleted: 2 }, { work: null }), "파일 5개");
   assert.doesNotMatch(ui("pages/repo.tsx"), /커밋 [12]개/);
   // 실패를 따로 받는다 - RepoChanges 가 그 값을 준다

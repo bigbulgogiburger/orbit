@@ -15,6 +15,7 @@ import { useDir } from "@/hooks/use-directory";
 import { enc, post } from "@/lib/api";
 import type { OneActState } from "@/lib/one-act";
 import { RUN_ID_RE } from "@/lib/route";
+import { collapseWorkTitle } from "@/lib/work-title";
 import { appliedLineText, changedSince, chosenLabel, seenOf } from "@/lib/decision";
 import { ACTION_RUN, ANSWER, STATE, APPROVAL_KIND, actionResultBody, actionResultIsSentence, actionRunToast } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
@@ -24,7 +25,13 @@ import type { Approval, Deployment, ObserveExecution } from "@/lib/types";
 /** 기록 칸 '대상' - 이름 조각은 글, 모르는 id 는 고정폭 칩(ORB-326). 원문은 풍선으로 남긴다. */
 function SubjectLine({ a }: { a: Approval }) {
   const dir = useDir();
-  const nameOf = (id: string) => dir.projectOf(id)?.name ?? (id.startsWith("agt-") ? dir.agentOf(id)?.name : null) ?? dir.work.find((w) => w.id === id)?.title ?? null;
+  // 이슈 제목은 모니터링 자리표 '… …' 를 접어 보인다(#524) - 원문은 풍선(subjectKey)에 그대로
+  const nameOf = (id: string) => {
+    const name = dir.projectOf(id)?.name ?? (id.startsWith("agt-") ? dir.agentOf(id)?.name : null);
+    if (name != null) return name;
+    const title = dir.work.find((w) => w.id === id)?.title;
+    return title === undefined ? null : collapseWorkTitle(title);
+  };
   // 배포 카드는 줄 이름이 이미 '배포 번호'라 앞의 '배포' 낱말을 빼고 번호만(r1 J4-1: '배포 ·' 다음에 칩이 줄바꿈돼 따로 보였다)
   const parts = subjectParts(a, nameOf);
   const shown = a.kind === "deploy" && parts.some((p) => p.id) ? parts.filter((p) => p.id) : parts;
@@ -130,6 +137,8 @@ export function ApprovalPage({ id }: { id: string }) {
   const ran = exec.data?.execution ?? null;
   const newer = ended ? (live.data?.approvals.find((x) => x.cardId === a.cardId && x.version > a.version) ?? null) : null;
   const endedView = endedCardView(a, newer);
+  // 끝난 카드의 이유는 띠에 한 번만 - 꺼진 답 버튼은 이 띠 글을 이유로 가리킨다(#528). 이 화면에 카드 상세는 하나라 고정 id(새 훅 없이)
+  const endedReasonId = "approval-ended-reason";
   const appliedBadge = cardBadge(a);
   const state = appliedBadge ?? STATE[a.status] ?? { sym: "?", text: "확인 못 함", tone: "warn" as const };
   const isOpen = a.status === "open";
@@ -168,7 +177,7 @@ export function ApprovalPage({ id }: { id: string }) {
       />
       {a.kind === "deploy" && a.status === "applied" && a.answer === "approve" ? <DeployApproval a={a} initial={deployment} allowRequest={!deciding && !decisionState?.completed.includes("execute")} /> :
         <StatusStrip tone={state.tone} label={state.text} state={appliedBadge === null ? a.status : undefined} icon={state.sym} action={isOpen && a.canAnswer === true ? <Button size="sm" variant="outline" className="lg:hidden" onClick={() => focusSection("answer-card")}>답하기</Button> : undefined} code={endedView?.code}>
-          {a.status === "open" ? "답을 기다려요." : a.status === "answered" ? `'${chosenLabel(a)}'${josa(chosenLabel(a), '을', '를')} 접수했어요. 적용해야 효력이 생겨요.` : a.status === "applied" ? (appliedLineText(a, ran === null) || "접수한 답을 적용했어요.") : "이 카드는 끝났어요. " + (endedView?.text ?? "")}
+          {a.status === "open" ? "답을 기다려요." : a.status === "answered" ? `'${chosenLabel(a)}'${josa(chosenLabel(a), '을', '를')} 접수했어요. 적용해야 효력이 생겨요.` : a.status === "applied" ? (appliedLineText(a, ran === null) || "접수한 답을 적용했어요.") : <span id={endedReasonId}>{"이 카드는 끝났어요. " + (endedView?.text ?? "")}</span>}
         </StatusStrip>}
       {endedView?.next && <a href={endedView.next.href} className="inline-block text-sm text-primary underline">{endedView.next.text}</a>}
       {a.status === "applied" && <NextUp />}
@@ -197,7 +206,7 @@ export function ApprovalPage({ id }: { id: string }) {
 
         </section>
         <aside className="order-1 min-w-0 space-y-7 min-[960px]:order-2">
-          <ApprovalDecision key={a.id} card={a} estop={dir.attention?.summary?.estop} refresh={refresh}
+          <ApprovalDecision key={a.id} card={a} estop={dir.attention?.summary?.estop} refresh={refresh} endedReasonId={endedView ? endedReasonId : undefined}
             onReceipt={trackReceipt} onStateChange={state => setDecision({ id, state })} onDeployment={setDeployment} />
         <Section title="기록">
           <KV

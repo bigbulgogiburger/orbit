@@ -5,8 +5,9 @@ import { useEffect, useRef, useState } from "react";
 import { Pause, Play, Plus, Unlock, UserX } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, AgentChip, CodeHint, Field, fieldAria, SELECT_CLASS, ListGroup, ListRow, StatusStrip, AgentEmpty, ErrorState, FormActions, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
+import { ActionButton, AgentChip, CodeHint, Field, fieldAria, ListGroup, ListRow, StatusStrip, AgentEmpty, ErrorState, FormActions, IdChip, KV, Notice, PageHeader, PageSkeleton, Prose, Section, StateBadge, Tone, When, Why } from "@/components/common";
 import { Checkbox } from "@/components/ui/checkbox";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { CONFLICT_NOTICE, RELOAD_LABEL } from "@/lib/concurrent";
 import { instructionsErrorText, isConflict, openWorkSession, readSession, remainingChars, syncInstructions, type ClarifySession } from "@/lib/clarify";
@@ -29,6 +30,7 @@ import { WHY_MANAGE, WHY_NO_PROJECT_MANAGE } from "@/lib/permissions";
 import { ApiError, api, del, enc, post } from "@/lib/api";
 import { AGENT_NEED_BRAIN, BRAIN_LINK, NEED_TOOL_BLOCK_BRAIN, UNSUPPORTED_BRAIN, brainGone, brainNotSupported, brainPickText, canChatWithoutTools, pickableBrains, readBrains } from "@/lib/brains";
 import { canMakeAgent, START_MODE } from "@/lib/setup";
+import { needsSourceHint, type ObserveSourceList } from "@/lib/observe";
 import { retireConfirm } from "@/lib/confirm";
 import { bumpChange, openCreate, toast } from "@/lib/store";
 import type { Agent, Brain, BrainList, OrgNode, Run } from "@/lib/types";
@@ -169,6 +171,9 @@ export function AgentPage({ id }: { id: string }) {
   const brainList = useApi<BrainList>("/api/brains");
   const hasChat = Boolean(!q.error && q.data?.agent.projectId && q.data.agent.status !== "retired");
   const chatList = useApi<{ sessions: unknown[]; canChat: boolean }>(hasChat ? `/api/clarify?purpose=work&agentId=${enc(id)}&refinement=0` : null);
+  // ops 의 '소스를 추가해 주세요' 는 맡은 소스가 0개로 확인됐을 때만(#526) - 그 프로젝트의 소스 목록을 읽는다. 프로젝트 없는 ops 는 소스를 가질 수 없어 읽지 않는다
+  const opsProject = !q.error && q.data?.agent.role === "ops" && q.data.agent.status !== "retired" ? q.data.agent.projectId : null;
+  const opsSources = useApi<ObserveSourceList>(opsProject ? `/api/observe/sources?projectId=${enc(opsProject)}` : null);
   if (q.error && errorView(q.error).notFound) {
     return <ErrorState error={q.error} back={{ text: "에이전트·조직도로", href: "#/org" }} />;
   }
@@ -291,7 +296,7 @@ export function AgentPage({ id }: { id: string }) {
       <StatusStrip {...strip} code={a.holds[0]} action={statusAction}>
         {live && !unknown ? <RunLine run={live} connected={activity.connected} variant="mini" /> : message}
       </StatusStrip>
-      {a.role === "ops" && a.status !== "retired" && <Notice tone="info">서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.<Button asChild size="sm" variant="outline" className="ml-2"><a href="#/observe">모니터링 소스 추가</a></Button></Notice>}
+      {a.role === "ops" && a.status !== "retired" && (!a.projectId || needsSourceHint(opsSources, a.id)) && <Notice tone="info">서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요.<Button asChild size="sm" variant="outline" className="ml-2"><a href="#/observe">모니터링 소스 추가</a></Button></Notice>}
       {/* 머리 아래 첫 단: 본문 + 오른쪽 곁칸(속성). 줄이 긴 목록(최근 실행)과 설정은 그 아래 전폭 - 곁칸 옆에 두면 1280px 에서 실행 줄이 서너 줄로 접힌다. 1024px 아래에서는 속성이 첫 묶음 바로 아래로 온다 */}
       <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-7">
@@ -405,13 +410,13 @@ function ReportsToEditor({ agent, canManage, refresh }: { agent: Agent; canManag
   return (
     <div className="grid min-w-0 gap-2">
       <label htmlFor="agent-reports-to" className="text-[13px] font-medium">보고 대상 변경</label>
-      <select id="agent-reports-to" className={SELECT_CLASS}
+      <NativeSelect id="agent-reports-to" className="w-full"
         value={reportsTo} disabled={!canManage || conflict} onChange={e => setReportsTo(e.target.value)}>
-        <option value="">없음</option>
+        <NativeSelectOption value="">없음</NativeSelectOption>
         {dir.agents.filter(a => a.id !== agent.id && a.status !== "retired").map(a => (
-          <option key={a.id} value={a.id}>{a.name}</option>
+          <NativeSelectOption key={a.id} value={a.id}>{a.name}</NativeSelectOption>
         ))}
-      </select>
+      </NativeSelect>
       <ActionButton variant="outline" disabled={!canManage || conflict || reportsTo === (agent.reportsTo ?? "")}
         disabledReason={!canManage ? "이 프로젝트의 관리자나 전체 owner 가 바꿀 수 있어요" : null}
         onAct={async () => {
@@ -461,7 +466,7 @@ function PickupSwitches({ agent, canManage, retired, refresh, startOnly = false 
       id: "agent-auto-start",
       label: WORK_START_LABELS.start,
       on: agent.autoStart,
-      state: agent.autoStart ? "켬(착수 카드 없이)" : "끔(착수는 카드로)",
+      state: agent.autoStart ? "켬(시작 카드 없이)" : "끔(시작은 카드로)",
       disabled: why !== null || busy || (!agent.autoPickup && !agent.autoStart),
       hint: agent.autoPickup || agent.autoStart ? "켜면 가져온 이슈를 승인 없이 바로 시작해요. 실행 조건과 예산은 그대로 지켜요." : `'${WORK_START_LABELS.pickup}'를 먼저 켜야 해요.`,
       flip: (v) => void save({ autoStart: v }, v ? `${WORK_START_LABELS.start}을 켰어요` : `${WORK_START_LABELS.start}을 껐어요`),
@@ -572,7 +577,7 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
   if (loaded && agent.reviewBrain && !profiles.includes(agent.reviewBrain)) reviewOptions.push([agent.reviewBrain, reviewBrainKnown === false ? `${agent.reviewBrain} (찾지 못함)` : agent.reviewBrain]);
   const dirty = brain !== agent.brain || (!profilesBroken && review !== (agent.reviewBrain ?? ""));
   return (
-    <div className="mt-4 space-y-3 border-t border-border pt-3 [&_select]:max-w-md" data-testid="agent-brain-editor">
+    <div className="mt-4 space-y-3 border-t border-border pt-3" data-testid="agent-brain-editor">
       <h3 className="text-sm font-medium">모델 바꾸기</h3>
       {list.error ? (
         <p className="text-xs text-muted-foreground">모델 목록을 읽지 못했어요. 다시 열어 주세요.</p>
@@ -580,32 +585,37 @@ function AgentBrainEditor({ agent, reviewBrainKnown, refresh }: { agent: Agent; 
         <p className="text-xs text-muted-foreground">모델 목록을 읽는 중이에요…</p>
       ) : (
         <>
-          <Field label="모델" htmlFor="agent-brain"><select {...fieldAria("agent-brain")} value={brain} onChange={(e) => setBrain(e.target.value)} className={`block w-full ${SELECT_CLASS}`}>
-              {brainOptions.map(([v, t]) => (
-                <option key={v} value={v}>
-                  {t}
-                </option>
-              ))}
-            </select></Field>
-          <p className="text-xs text-muted-foreground">{brains.find((b) => b.name === brain) ? brainPickText(brains.find((b) => b.name === brain)!) : "저장된 모델 이름이에요."}</p>
-          <div className="space-y-1.5">
-            <label htmlFor="agent-review-brain" className="text-[13px] font-medium">
-              AI 리뷰 모델
-            </label>
-            <select id="agent-review-brain" value={review} disabled={profilesBroken} onChange={(e) => setReview(e.target.value)} className={`block w-full ${SELECT_CLASS}`}>
-              {reviewOptions.map(([v, t]) => (
-                <option key={v} value={v}>
-                  {t}
-                </option>
-              ))}
-            </select>
-            <p className="text-xs text-muted-foreground">
-              {profilesBroken
-                ? "리뷰 프로필 목록을 읽지 못해 지금은 AI 리뷰 모델을 바꿀 수 없어요."
-                : review === ""
-                  ? "안 고르면 AI 리뷰 없이 돌아요 - merge 는 사람 검토 기록이 있어야 할 수 있어요."
-                  : "위임한 변경은 이 모델이 고정 diff 를 읽기만 해요."}
-            </p>
+          {/* 모델 · AI 리뷰 모델은 위쪽 설정과 같은 두 칸 격자 - lg 부터 두 칸, 768 · 360 은 한 칸(#526). 저장은 격자 아래 */}
+          <div className="grid grid-cols-1 items-start gap-x-6 gap-y-4 lg:grid-cols-2">
+            <div className="min-w-0 space-y-1.5">
+              <Field label="모델" htmlFor="agent-brain"><NativeSelect {...fieldAria("agent-brain")} value={brain} onChange={(e) => setBrain(e.target.value)} className="w-full">
+                  {brainOptions.map(([v, t]) => (
+                    <NativeSelectOption key={v} value={v}>
+                      {t}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect></Field>
+              <p className="text-xs text-muted-foreground">{brains.find((b) => b.name === brain) ? brainPickText(brains.find((b) => b.name === brain)!) : "저장된 모델 이름이에요."}</p>
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <label htmlFor="agent-review-brain" className="text-[13px] font-medium">
+                AI 리뷰 모델
+              </label>
+              <NativeSelect id="agent-review-brain" value={review} disabled={profilesBroken} onChange={(e) => setReview(e.target.value)} className="w-full">
+                {reviewOptions.map(([v, t]) => (
+                  <NativeSelectOption key={v} value={v}>
+                    {t}
+                  </NativeSelectOption>
+                ))}
+              </NativeSelect>
+              <p className="text-xs text-muted-foreground">
+                {profilesBroken
+                  ? "리뷰 프로필 목록을 읽지 못해 지금은 AI 리뷰 모델을 바꿀 수 없어요."
+                  : review === ""
+                    ? "안 고르면 AI 리뷰 없이 돌아요 - merge 는 사람 검토 기록이 있어야 할 수 있어요."
+                    : "위임한 변경은 이 모델이 고정 diff 를 읽기만 해요."}
+              </p>
+            </div>
           </div>
           <ActionButton
             size="sm"
@@ -690,7 +700,7 @@ function OrbLookEditor({ agent, canManage, retired, refresh }: { agent: Agent; c
       {canManage && <>
         <div className="space-y-2"><label htmlFor="orb-prompt" className="text-sm font-medium">어떻게 꾸밀까요?</label><textarea id="orb-prompt" value={prompt} onChange={e => changePrompt(e.target.value)} maxLength={300} rows={2} disabled={busy} placeholder="벚꽃색에 왕관 쓴 졸린 오브" className="w-full min-w-0 rounded-md border bg-background p-3 text-sm" /><p className="text-right text-xs text-muted-foreground">{prompt.length}/300</p></div>
         <div className="flex flex-wrap gap-2">{LOOK_EXAMPLES.map(example => <Button key={example} variant="outline" size="sm" disabled={busy} className="h-auto max-w-full whitespace-normal text-left" onClick={() => changePrompt(example)}>{example}</Button>)}</div>
-        <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">모델 고르기</label><select id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className={`block w-full ${SELECT_CLASS}`}><option value="" disabled={defaultBlocked}>에이전트 모델 ({agent.brain}){defaultBlocked ? " (쓸 수 없는 종류)" : ""}</option>{usableBrains.map(b => <option key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canChatWithoutTools(b) ? " (쓸 수 없는 종류)" : ""}</option>)}</select>{brainsRead && !usableBrains.some(canChatWithoutTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">모델 목록을 읽지 못했어요. 에이전트 모델을 확인하거나 다시 읽어 주세요.</p>}</div>
+        <div className="space-y-2"><label htmlFor="orb-brain" className="text-sm font-medium">모델 고르기</label><NativeSelect id="orb-brain" value={brain} onChange={e => { setBrain(e.target.value); setProposal(null); setMessage(""); }} disabled={busy} className="w-full"><NativeSelectOption value="" disabled={defaultBlocked}>에이전트 모델 ({agent.brain}){defaultBlocked ? " (쓸 수 없는 종류)" : ""}</NativeSelectOption>{usableBrains.map(b => <NativeSelectOption key={b.name} value={b.name} disabled={!canChatWithoutTools(b)}>{b.label || b.name}{b.kind === "fake" ? " (시험용)" : ""}{!canChatWithoutTools(b) ? " (쓸 수 없는 종류)" : ""}</NativeSelectOption>)}</NativeSelect>{brainsRead && !usableBrains.some(canChatWithoutTools) && <p className="text-xs text-pretty text-warn"><span aria-hidden="true">▲</span> {NEED_TOOL_BLOCK_BRAIN} <a href="#/brains" className="font-medium underline">모델 화면으로 가기</a></p>}{brains.error && <p className="text-xs text-muted-foreground">모델 목록을 읽지 못했어요. 에이전트 모델을 확인하거나 다시 읽어 주세요.</p>}</div>
         {/* 「모델에게 위임」은 맨 오른쪽, 꺼진 버튼의 이유는 버튼 줄 아래 오른쪽 한 줄(ORB-316 K-50 · ORB-294 S43). */}
         <FormActions><Button variant="outline" disabled={busy} onClick={() => void act("reset")}>기본으로</Button><Button variant="secondary" disabled={busy || !proposal} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("apply")}>적용</Button><Button variant="outline" disabled={busy || !prompt.trim() || (!brain && defaultBlocked)} aria-describedby={idleWhy ? "orb-why" : undefined} onClick={() => void act("suggest")}>{busy ? "처리 중…" : proposal ? "다시 위임" : "모델에게 위임"}</Button>
           <Why id="orb-why" why={idleWhy} /></FormActions>

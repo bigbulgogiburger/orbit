@@ -101,7 +101,7 @@ function specOf(kind: Exclude<CreateKind, "brain">, preset: Record<string, strin
           { name: "kind", label: "종류", type: "select", options: Object.entries(WORK_KIND), value: "task" },
           { name: "priority", label: "우선순위", type: "select", options: PRIORITIES, value: "P3" },
           { name: "goalId", label: "목표(선택)", type: "select", options: [["", "없음"], ...flatGoals(d.goals, "  ")], value: preset.goalId ?? "" },
-          { name: "status", label: "처음 상태", type: "select", options: [["todo", "할 일 - 담당이 집을 수 있음"], ["backlog", "백로그"]], value: "todo", wide: true },
+          { name: "status", label: "처음 상태", type: "select", options: [["todo", "할 일 - 담당이 가져갈 수 있어요"], ["backlog", "백로그"]], value: "todo", wide: true },
           { name: "body", label: "설명", type: "textarea" },
         ],
         onSubmit: async (v) => {
@@ -353,7 +353,7 @@ function createBlock(kind: Exclude<CreateKind, "brain">, preset: Record<string, 
 const HEAD: Record<CreateKind, { icon: typeof Bot; title: string; description: string }> = {
   repo: { icon: FolderGit2, title: "저장소 붙이기", description: "이 PC 의 git 저장소 경로예요. 승인한 저장소에서만 검사·리뷰를 돌려요." },
   project: { icon: FolderPlus, title: "프로젝트 만들기", description: "프로젝트는 저장소 0~N개와 담당 에이전트를 가져요. 저장소 없는 운영(SM) 프로젝트도 돼요." },
-  work: { icon: ListTodo, title: "이슈 만들기", description: "'할 일'로 두면 담당 에이전트가 집어 위임할 수 있어요. 사람은 만들고·막고·끝내요." },
+  work: { icon: ListTodo, title: "이슈 만들기", description: "'할 일'로 두면 담당 에이전트가 가져가 위임할 수 있어요. 사람은 만들고·막고·끝내요." },
   agent: { icon: Bot, title: "에이전트 만들기", description: "프로젝트마다 담당(lead) 하나가 새 변경·이슈·기한을 지켜보고, 아래 에이전트에게 위임해요." },
   goal: { icon: Target, title: "목표 만들기", description: "목표 → 이슈로 이어져요. 진척은 아래 이슈에서 세요." },
   brain: { icon: BrainCircuit, title: "모델 추가", description: "모델은 에이전트가 생각할 때 쓰는 AI 예요. 종류와 로그인 방식, 모델을 골라요." },

@@ -185,6 +185,6 @@ test("ORB-329 덧붙임 2 하트비트 '격리 실행 환경 · docker 엔진 �
 test("ORB-329 덧붙임 3 담당 칸 '앞 이슈 … 다음 차례': 앞에 여럿이면 몇 개인지", () => {
   assert.equal(pickupAheadText(undefined), "다음 차례예요(한 번에 하나씩 · 담당은 그대로)");
   assert.equal(pickupAheadText(1), "다음 차례예요(한 번에 하나씩 · 담당은 그대로)");
-  assert.match(pickupAheadText(8), /앞에 할 일 8개가 먼저 집혀요/);
+  assert.equal(pickupAheadText(8), "부터 앞에 할 일 8개를 먼저 가져가요 - 그다음 차례예요(한 번에 하나씩 · 담당은 그대로)");
   assert.match(read("ui/src/pages/work.tsx"), /\{pickupAheadText\(pickup\.after\.ahead\)\}/);
 });

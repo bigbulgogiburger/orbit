@@ -231,7 +231,7 @@ export function WorkPage({ projectId, goalId = "", status = "", monitoring = fal
         <div className="surface">
           <EmptyState
             title="이슈가 없어요"
-            hint="이슈를 만들면 담당 에이전트가 '할 일'을 집어 갈 수 있어요."
+            hint="이슈를 만들면 담당 에이전트가 '할 일'을 가져갈 수 있어요."
             action={
               <Button className="rounded-md" onClick={() => openCreate("work", projectId ? { projectId } : undefined)}>
                 <Plus /> 이슈 만들기
@@ -374,7 +374,7 @@ function BudgetUnsetNote() {
 /** 위임 전에 볼 앞 이슈(#471) - 상세 응답의 waitingOn. 그 칸이 없는데 앞 이슈가 있으면 모름(null)이다 - 통과로 보지 않는다. */
 const waitingOf = (w: WorkDetail): WaitingOn[] | null => w.waitingOn ?? ((w.dependsOn ?? []).length > 0 ? null : []);
 /** 서버 위임 보류와 같은 꼴(#471) - "먼저 끝나야 할 이슈가 있어요: <제목> 외 N개". */
-const waitingWhy = (xs: readonly WaitingOn[]): string => `먼저 끝나야 할 이슈가 있어요: ${xs[0]?.title ?? ""}${xs.length > 1 ? ` 외 ${xs.length - 1}개` : ""}`;
+const waitingWhy = (xs: readonly WaitingOn[]): string => `먼저 끝나야 할 이슈가 있어요: ${collapseWorkTitle(xs[0]?.title ?? "")}${xs.length > 1 ? ` 외 ${xs.length - 1}개` : ""}`;
 /** 위임 버튼의 저장소 이유(#469) - 저장소가 여럿인데 이 이슈에서 고르지 않았을 때. */
 const REPO_PICK_WHY = "저장소를 먼저 골라 주세요. 아래 「저장소와 순서」에서 골라요.";
 
@@ -441,6 +441,7 @@ function DelegateBox({ w, onDone, compact = false, showAction = true, pickedAgen
               throw error;
             }
           }}
+          toastOnly
           ok={(r) => (r.status === "running" ? "위임 실행을 시작했어요" : heldToast(r.hold))}
           after={(r) => {
             onHold(r.status === "held" ? r.hold : null);
@@ -679,7 +680,7 @@ function PickupLine({ pickup }: { pickup: WorkDetail["pickup"] }) {
           <>
             앞 이슈{" "}
             <a href={`#/work/${enc(pickup.after.id)}`} className="font-medium text-primary hover:underline">
-              {pickup.after.title}
+              {collapseWorkTitle(pickup.after.title)}
             </a>{" "}
             {/* 앞에 여럿이면 몇 개인지(ORB-329 덧붙임 3) - 바로 다음처럼 읽히지 않게 */}
             {pickupAheadText(pickup.after.ahead)}
@@ -998,7 +999,7 @@ function WaitingNote({ w }: { w: WorkDetail }) {
         {waiting.map((x, i) => (
           <span key={x.id}>
             {i > 0 && ", "}
-            <a href={`#/work/${enc(x.id)}`}>{x.title}</a> ({WORK[x.status]?.text ?? "상태 확인 못 함"})
+            <a href={`#/work/${enc(x.id)}`}>{collapseWorkTitle(x.title)}</a> ({WORK[x.status]?.text ?? "상태 확인 못 함"})
           </span>
         ))}
         {" "}- {waiting.length > 1 ? "이 이슈들이" : "이 이슈가"} 끝나야 위임할 수 있어요.
@@ -1051,7 +1052,7 @@ function WorkLinks({ w, onSaved }: { w: WorkDetail; onSaved: () => void }) {
             <ul className="space-y-1">
               {draft.dependsOn.map((id) => {
                 const x = byId.get(id);
-                const name = x?.title ?? (pool.error ? "이슈를 읽지 못했어요" : pool.data ? "찾지 못한 이슈" : "읽는 중…");
+                const name = x ? collapseWorkTitle(x.title) : (pool.error ? "이슈를 읽지 못했어요" : pool.data ? "찾지 못한 이슈" : "읽는 중…");
                 return (
                   <li key={id} className="flex min-w-0 items-center gap-2 text-sm">
                     <a href={`#/work/${enc(id)}`} className="min-w-0 flex-1 truncate hover:underline" title={name}>{name}</a>
@@ -1064,7 +1065,7 @@ function WorkLinks({ w, onSaved }: { w: WorkDetail; onSaved: () => void }) {
           )}
           <NativeSelect {...fieldAria("work-deps", { help: true })} value="" disabled={off || full || choices.length === 0} className="w-full" onChange={(e) => { const id = e.target.value; if (id !== "") setEdit(addDep(edit, id, base)); }}>
             <NativeSelectOption value="">{pool.error ? "이슈 목록을 읽지 못했어요" : !pool.data ? "읽는 중…" : full ? "20개까지 고를 수 있어요" : choices.length === 0 ? "고를 이슈가 없어요" : "이슈 더하기"}</NativeSelectOption>
-            {choices.map((x) => <NativeSelectOption key={x.id} value={x.id}>{x.title}</NativeSelectOption>)}
+            {choices.map((x) => <NativeSelectOption key={x.id} value={x.id}>{collapseWorkTitle(x.title)}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
         <Field label="약속 메모" htmlFor="work-promise" help="이 이슈가 끝나면 뒤 이슈에 넘길 말이에요. 바꾼 API와 지킬 약속을 적어요.">
@@ -1230,7 +1231,7 @@ function ProgressTable({ table, onReload, externalRows, hasExternalRefs = false 
                 return (
                   <li key={row.id} className="min-w-0 space-y-0.5">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <a href={href} className={PROGRESS_LINK}>{row.number} {row.title}</a>
+                      <a href={href} className={PROGRESS_LINK}>{row.number} {collapseWorkTitle(row.title)}</a>
                       {row.state === "waiting" && row.waitingOn ? (
                         <Tone tone={PROGRESS_STATUS.waiting.tone} className="h-auto min-w-0 max-w-full shrink whitespace-normal">
                           <span aria-hidden="true">{PROGRESS_STATUS.waiting.symbol}</span>
@@ -1461,7 +1462,7 @@ function SubIssues({ w }: { w: WorkDetail }) {
           {progress && <ProgressTable table={progress} onReload={() => { external.retry(); q.reload(); }} externalRows={external.rows} hasExternalRefs={Boolean(external.refs?.size)} />}
           <ListGroup empty={<span>하위 이슈가 없어요.</span>}>
             {items.map((c) => (
-              <ListRow key={c.id} href={`#/work/${enc(c.id)}`} title={c.title} icon={<WorkIcon status={c.status} className="size-4" />}
+              <ListRow key={c.id} href={`#/work/${enc(c.id)}`} title={collapseWorkTitle(c.title)} icon={<WorkIcon status={c.status} className="size-4" />}
                 meta={repoNameOf(repos, c.repoRoot) ?? (c.repoRoot ? "붙어 있지 않은 저장소" : repos.length === 1 ? repos[0]!.name : "저장소 고르지 않음")}
                 badges={<><StateBadge k={c.status} table={WORK} />{!progress && <WaitChip w={c} known={items} className="max-w-48 truncate" />}</>} time={<When iso={c.updatedAt} />} />
             ))}
@@ -1483,7 +1484,7 @@ function SubIssues({ w }: { w: WorkDetail }) {
         <Field label="먼저 끝나야 할 이슈" htmlFor="sub-dep" className="min-w-0 max-w-full">
           <NativeSelect {...fieldAria("sub-dep")} className="max-w-full" value={form.dependsOn} disabled={why !== null} onChange={(e) => setForm({ ...form, dependsOn: e.target.value })}>
             <NativeSelectOption value="">없음</NativeSelectOption>
-            {items.filter((c) => c.status !== "cancelled").map((c) => <NativeSelectOption key={c.id} value={c.id}>{c.title}</NativeSelectOption>)}
+            {items.filter((c) => c.status !== "cancelled").map((c) => <NativeSelectOption key={c.id} value={c.id}>{collapseWorkTitle(c.title)}</NativeSelectOption>)}
           </NativeSelect>
         </Field>
         <ActionButton size="sm" variant="outline" busyLabel="만드는 중…" disabled={why !== null || empty} disabledReason={why === null && empty ? "제목을 적어 주세요" : null}

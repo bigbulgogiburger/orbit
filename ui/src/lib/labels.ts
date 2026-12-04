@@ -199,6 +199,7 @@ export function cardTitleText(title: string): string {
   return start ? `${start[1]}에게 위임할까요?` : title;
 }
 export function noticeText(n: { kind: string; title: string; body: string }): { title: string; body: string } {
+  if (n.kind === "heartbeat.failed") return { title: n.title.replace(/(^|: )이슈 집기가 끝나지 못했어요$/, "$1이슈 가져오기가 끝나지 못했어요"), body: n.body };
   if (n.kind !== "approval.new") return { title: n.title, body: n.body };
   return { title: cardTitleText(n.title.startsWith("결정 카드: ") ? `승인 카드: ${n.title.slice("결정 카드: ".length)}` : n.title), body: n.body === OLD_APPROVAL_NOTICE_BODY || n.body === PRE_ONE_ACT_NOTICE_BODY ? APPROVAL_NOTICE_BODY : n.body };
 }
@@ -207,7 +208,7 @@ export const recommendLine = (body: string): string => body.replace(/^권장: (.
 export const APPROVAL_KIND: Record<string, string> = {
   "unattended-local": "이 PC 무인 실행 허용",
   "budget-raise": "예산 한도 올리고 재개",
-  "delegate-start": "위임 착수",
+  "delegate-start": "위임 시작",
   deploy: "Jenkins 배포 요청",
   "heartbeat-stuck": "막힌 담당 에이전트",
   "observe-action": "서버 행동",

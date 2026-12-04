@@ -57,9 +57,9 @@ const RUN_LEASE_SEC = 6 * 3600;
 
 export const retryDelayMs = (wakeId: string): number => RETRY_BASE_MS + (Number.parseInt(sha256hex(wakeId).slice(0, 8), 16) % JITTER_MS);
 
-export const WORK_LABEL: Readonly<Record<WakeWork, string>> = { watch: "변경 검사", pickup: "이슈 집기", routine: "정기 점검" };
+export const WORK_LABEL: Readonly<Record<WakeWork, string>> = { watch: "변경 검사", pickup: "이슈 가져오기", routine: "정기 점검" };
 /** 알림 문장의 주어(라벨 + 받침에 맞는 조사). */
-const WORK_SUBJECT: Readonly<Record<WakeWork, string>> = { watch: "변경 검사가", pickup: "이슈 집기가", routine: "정기 점검이" };
+const WORK_SUBJECT: Readonly<Record<WakeWork, string>> = { watch: "변경 검사가", pickup: "이슈 가져오기가", routine: "정기 점검이" };
 
 /** 일시 실패(다시 해 볼 만한 것) - 임시 책상 만들기 실패·사라진 실행·예상 못 한 오류. 규칙상 거절(OrbitError)은 다시 하지 않는다. */
 export class Transient extends Error {}

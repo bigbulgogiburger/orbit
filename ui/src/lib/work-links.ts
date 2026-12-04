@@ -1,6 +1,7 @@
 // 이슈의 저장소 · 먼저 끝나야 할 이슈 · 약속 메모 · 하위 이슈(#469~#473)와 저장소 기본 branch(#470) - 화면이 쓰는 순수 함수.
 // 판정은 서버가 한다(위임 HOLD · 고리 거절). 여기서는 보이기와 보낼 본문만 만든다. 모르는 앞 이슈는 기다림으로 본다(통과 아님).
 import type { Repo, WorkItem } from "./types.ts";
+import { collapseWorkTitle } from "./work-title.ts";
 
 /** 이 저장소에서 일할 branch - 서버 repoBranch 와 같은 차례: 저장소에 정한 것 → 프로젝트 감시 branch 첫째 → main. */
 export function repoBranchOf(p: { watchBranches: readonly string[] }, repo: Pick<Repo, "baseBranch">): string {
@@ -58,7 +59,7 @@ export function waitSuffix(remaining: number): string {
 }
 
 export function waitTitle(title: string, remaining: number): string {
-  return title + waitSuffix(remaining);
+  return collapseWorkTitle(title) + waitSuffix(remaining); // GUARD:orb524-fold
 }
 
 /** 이슈 화면의 저장소 · 앞 이슈 · 약속 메모 칸 값. */

@@ -135,14 +135,14 @@ test("ORB-153 detail preserves switches, explains ineffective non-lead pickup an
     assert.match(html, /data-testid="pickup-switches">(?:(?!<\/div>)[\s\S])*?<p[^>]*>새 이슈를 스스로 가져오지 않아요\. 담당 에이전트만 쓸 수 있는 설정이에요\.<\/p>/, role);
     assert.doesNotMatch(html, /가져온 이슈를 바로 시작하지 않아요/, "바로 시작이 효과 없다고 말한다");
     assert.match(html, /그 이슈를 맡은 에이전트\(담당 자신이나 담당의 직속\)의 이 설정으로 정해요/);
-    assert.match(html, enabled ? /켬\(착수 카드 없이\)/ : /끔\(착수는 카드로\)/);
+    assert.match(html, enabled ? /켬\(시작 카드 없이\)/ : /끔\(시작은 카드로\)/);
     assert.equal((html.match(/for="agent-auto-start"/g) ?? []).length, 1, "바로 시작 스위치가 하나 있어야 한다");
     assert.doesNotMatch(html, /for="agent-auto-pickup"/, "담당이 아닌데 스스로 가져오기 스위치가 있다");
   }
   for (const enabled of [true, false]) {
     const html = agentScreen("lead", enabled);
     assert.doesNotMatch(html, /담당 에이전트만 쓸 수 있는 설정이에요/);
-    assert.match(html, enabled ? /켬\(착수 카드 없이\)/ : /끔\(착수는 카드로\)/);
+    assert.match(html, enabled ? /켬\(시작 카드 없이\)/ : /끔\(시작은 카드로\)/);
   }
 });
 

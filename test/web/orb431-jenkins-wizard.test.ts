@@ -42,7 +42,7 @@ test("RF1 N2: 이름만 비밀처럼 보이는 문자열은 기본값을 가리�
     jsx: (type: string, props: Node["props"] | null, ...children: unknown[]) => ({ type, props: props ?? {}, children }),
     require(name: string) {
       if (name === "@/lib/deploy-wizard") return wizard;
-      if (name === "@/components/common") return { SELECT_CLASS: "" };
+      if (name === "@/components/ui/native-select") return { NativeSelect: "select", NativeSelectOption: "option" }; // ORB-525: 공용 꺾쇠 고르기 - 안쪽은 select · option
       if (name === "@/components/ui/input") return { Input: "Input" };
       throw new Error(`Unexpected import: ${name}`);
     },

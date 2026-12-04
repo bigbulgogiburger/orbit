@@ -3,6 +3,7 @@
 import { nextSteps, splitCode, type NextStep } from "./plain.ts";
 import { candidateCardHref } from "./decision.ts";
 import { isCode, outcomeLabel } from "./run-text.ts";
+import { collapseWorkTitle } from "./work-title.ts";
 
 type StartCard = { id: string; status: string; payload?: Record<string, unknown> | null; createdBy?: string | null };
 type QueueRow = { approvalId: string; agentId?: string | null; claimedAt: string | null };
@@ -82,6 +83,14 @@ export function wakeLine(w: WakeLike): WakeLine {
   if (w.work === "pickup" && workId !== null && (outcome === "proposed" || outcome === "queued" || held))
     line.link = { text: outcome === "proposed" ? "시작 카드 보기" : "이슈 보기", href: `#/work/${encodeURIComponent(workId)}` };
   return line;
+}
+
+/** 옛 깨움 기록과 새 기록의 제목을 같은 일 이름으로 보여요. */
+export function wakeTitle(workName: string, work: string, reason: string): string {
+  if (reason === "diagnosed" || reason === "PASS") return workName;
+  const picked = work === "pickup" ? /^이슈 (?:집기|가져오기): ([\s\S]*)$/.exec(reason) : null;
+  if (picked) return workName + ": " + collapseWorkTitle(picked[1]!);
+  return reason.startsWith(workName + ":") || reason === workName ? reason : workName + " · " + reason;
 }
 
 const WAKE_SOURCE: Record<string, string> = { change: "새 변경", timer: "정기 확인", tracker: "트래커", manual: "사람이 깨움", routine: "정기 점검", retry: "다시 시도" };

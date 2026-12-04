@@ -4,7 +4,8 @@ import { useState } from "react";
 import { BrainCircuit, Pencil, Plus, ShieldCheck, Stethoscope, Trash2 } from "lucide-react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, ListGroup, ListRow, Field, fieldAria, SELECT_CLASS, StateBadge, Tone, When, Why } from "@/components/common";
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select";
+import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, ListGroup, ListRow, Field, fieldAria, StateBadge, Tone, When, Why } from "@/components/common";
 import { whyNot } from "@/lib/permissions";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
@@ -94,9 +95,9 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
       {b.kind === "codex" && showWindowsSandbox(platform) && (
         <div className="space-y-2">
           <Field label="Windows 샌드박스" htmlFor={`windows-sandbox-${b.name}`} help={WINDOWS_SANDBOX_HINT}>
-          <select {...fieldAria(`windows-sandbox-${b.name}`, { help: true })} className={`w-full ${SELECT_CLASS}`} value={windowsSandbox} onChange={(e) => setWindowsSandbox(e.target.value === "unelevated" ? "unelevated" : "user")}>
-            {WINDOWS_SANDBOX_OPTIONS.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
-          </select>
+          <NativeSelect {...fieldAria(`windows-sandbox-${b.name}`, { help: true })} className="w-full" value={windowsSandbox} onChange={(e) => setWindowsSandbox(e.target.value === "unelevated" ? "unelevated" : "user")}>
+            {WINDOWS_SANDBOX_OPTIONS.map(([v, label]) => <NativeSelectOption key={v} value={v}>{label}</NativeSelectOption>)}
+          </NativeSelect>
           </Field>
           {windowsSandbox === "unelevated" && <p className="text-xs text-warn">격리 약함(관리자 설정 없는 codex Windows 샌드박스). Orbit의 격리 실행 환경으로 치지 않아요.</p>}
           <ActionButton size="sm" variant="outline" disabled={!owner || windowsSandbox === (b.windowsSandbox ?? "user")} title={owner ? undefined : OWNER_ONLY_REASON} disabledReason={owner ? null : OWNER_ONLY_REASON} onAct={() => post("/api/brains", { ...storedProfile(b), windowsSandbox })} after={() => { setProbe(null); onChange(); }}>샌드박스 저장</ActionButton>

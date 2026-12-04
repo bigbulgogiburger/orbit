@@ -1,3 +1,4 @@
+import { all } from "../../core/db.ts";
 import { OrbitError, oneOfValue, text } from "../../core/errors.ts";
 import { canApprove, getProject } from "../../org/projects.ts";
 import { getWork } from "../../org/work.ts";
@@ -5,10 +6,10 @@ import { getAgent } from "../../org/agents.ts";
 import { unattendedAdmission } from "../../heartbeat/gates.ts";
 import { routeForSource } from "../../observe/group.ts";
 import { bad, iso, obj, word } from "../../observe/commands.ts";
-import { listSources, openIssuesBySource, setSourceService, type SourceIssues } from "../../observe/store.ts";
+import { ensureObserve, listSources, openIssuesBySource, setSourceService, type SourceIssues } from "../../observe/store.ts";
 import { PROBLEM_NEXT, connectionKeyPath, sourceProblemReason, type Source } from "../../observe/types.ts";
 import type { CliProblemCode } from "../../observe/cli-guide.ts";
-import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, listSourceIds, nextReadAt, proposeAction, publicSource, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
+import { actionsFor, addSource, cliGuides, clearSourceSecret, configureSsh, confirmHost, diagnoses, diagnose, executeAction, executionOf, executionsFor, getSource, incidentFor, nextReadAt, proposeAction, publicSource, readSource, removeSource, scanHost, setAction, setSourceSecret, sourcePresence } from "../../observe/index.ts";
 import { connectSource, finishSshSource, owner, probeSshSource, sourceReading, sshProbeProgress } from "../../observe/index.ts";
 import { estopState } from "../../heartbeat/index.ts";
 import { type Ctx, route } from "../router.ts";
@@ -94,13 +95,22 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
     const found = map.get(s.id);
     return { open: found?.open ?? 0, latest: found?.latest ? { id: found.latest.id, title: found.latest.title } : null };
   };
-  for (const id of listSourceIds(app, projectId)) {
+  const limit = 500;
+  ensureObserve(app);
+  const readRows = () => all<{ id: string; agentId: string | null }>(app.db,
+    `SELECT id, CASE WHEN json_valid(data) THEN json_extract(data, '$.agentId') END AS agentId
+     FROM observe_sources ${projectId !== undefined ? "WHERE project_id = ?" : ""} ORDER BY id LIMIT ?`,
+    ...(projectId !== undefined ? [projectId] : []), limit + 1);
+  const initialRows = readRows();
+  let reassignedDuringRead = false;
+  for (const { id, agentId } of initialRows.slice(0, limit)) {
     try {
       const s = getSource(app, id);
       // getSource reparses the connection; validate the other fields, then copy only the listed ones (listedSource).
       if (word(s.id) !== id || (projectId !== undefined && s.projectId !== projectId)) bad();
       const project = getProject(app, word(s.projectId));
       if (getAgent(app, word(s.agentId)).projectId !== s.projectId) bad();
+      if (s.agentId !== agentId) reassignedDuringRead = true;
       s.name = text(s.name, "소스 이름", { max: 80 });
       oneOfValue(s.status, ["new", "ok", "unreadable", "stopped"], "소스 상태");
       if (typeof s.autoDiagnose !== "boolean" || (s.catchingUp !== undefined && typeof s.catchingUp !== "boolean")) bad();
@@ -122,10 +132,14 @@ route("GET", "/api/observe/sources", async ({ app, query }) => {
       sources.push({ ...listedSource(presence), nextReadAt: paused ? null : nextReadAt(app, s), readPaused: paused, reading: sourceReading(app, s.id), assignment, ...serviceRepoName(project, s), diagnosisReady: ready, issues: issuesOf(s) });
     } catch { skipped++; } // No damaged settings or raw exception text crosses the list boundary.
   }
-  // A later vault lookup can yield after earlier rows were collected. Recheck all identities without awaiting.
-  const live = new Set(listSourceIds(app, projectId));
+  // Vault reads can yield while sources are added, removed, or reassigned.
+  const liveRows = readRows();
+  const live = new Set(liveRows.map(row => row.id));
+  const initial = new Map(initialRows.map(row => [row.id, row.agentId]));
+  const truncated = initialRows.length > limit || liveRows.length > limit || reassignedDuringRead
+    || liveRows.some(({ id, agentId }) => initial.get(id) !== agentId);
   // cliGuides: the one table of official install links and login commands (cli-guide.ts) - the screen never hardcodes them.
-  return { sources: sources.filter(s => live.has(s.id)), skipped, cliGuides: cliGuides() };
+  return { sources: sources.filter(s => live.has(s.id)), skipped, truncated, cliGuides: cliGuides() };
 });
 route("POST", "/api/observe/sources", (c) => addSource(c.app, c.body, c.person.id));
 route("PATCH", "/api/observe/sources/:id", async (c) => publicSource(c.app, await configureSsh(c.app, c.params.id!, c.body, c.person.id)));

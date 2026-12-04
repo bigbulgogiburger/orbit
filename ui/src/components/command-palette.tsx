@@ -5,6 +5,7 @@ import { Command, CommandDialog, CommandEmpty, CommandGroup, CommandInput, Comma
 import { NAV } from "@/components/app-sidebar";
 import { Mascot } from "@/components/mascot";
 import { useDir } from "@/hooks/use-directory";
+import { collapseWorkTitle } from "@/lib/work-title";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { post } from "@/lib/api";
@@ -182,7 +183,7 @@ export function CommandPalette() {
               {dir.work.slice(0, 200).map((w) => (
                 <CommandItem key={w.id} value={`이슈 ${w.title} ${w.priority} ${w.id}`} onSelect={run(() => go(`#/work/${encodeURIComponent(w.id)}`))}>
                   <WorkIcon status={w.status} />
-                  <span className="truncate" title={w.title}>{w.title}</span>
+                  <span className="truncate" title={collapseWorkTitle(w.title)}>{collapseWorkTitle(w.title)}</span>
                   <CommandShortcut>{w.priority}</CommandShortcut>
                 </CommandItem>
               ))}

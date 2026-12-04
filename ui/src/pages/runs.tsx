@@ -24,6 +24,7 @@ import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
 import type { ActivityRun } from "@/lib/activity";
 import { candidateCardHref } from "@/lib/decision";
+import { collapseWorkTitle } from "@/lib/work-title";
 import "@/components/issue-activity.css";
 
 /** 실행 기록이 없을 때(ORB-294) - 에이전트가 없으면 만들러(두뇌가 없으면 두뇌 연결로), 있으면 하트비트로. 만들 권한이 없으면 버튼 대신 이유. */
@@ -89,6 +90,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
         const signal = r.status === "running" ? activities?.get(r.id) : undefined;
         const live = signal?.status === "running" && (!signal.project || signal.project.id === r.projectId)
           && (!signal.issue || signal.issue.id === r.workItemId) ? signal : undefined;
+        const issueTitle = live?.issue?.title ? collapseWorkTitle(live.issue.title) : null;
         const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? "확인 못 함");
         const line = runLine(r, estop?.now);
         const legacyOutcome = STORED_OUTCOME_SUFFIX.exec(line.text);
@@ -107,7 +109,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
         return (
           <div key={r.id}>
           <ListRow twoLine wrapTitle={wrap} title={<span>
-              {live?.issue?.title && <span className="block truncate" title={live.issue.title}>{live.issue.title}</span>}
+              {issueTitle && <span className="block truncate" title={issueTitle}>{issueTitle}</span>}
               {/* 보류·실패 줄의 이유 문장은 접어서 다 보인다 - 남은 폭이 12rem 보다 좁으면 다음 줄로 내려가 넓게(ORB-325 3) */}
               <span className={wrap ? "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5" : "flex min-w-0 items-center gap-2"}>
                 <span className="shrink-0 text-sm font-medium">{kind}</span>{" "}

@@ -15,7 +15,7 @@ import { createWork } from "../../src/org/work.ts";
 import { endedCardView } from "../../ui/src/lib/card-text.ts";
 import { deployErrorText } from "../../ui/src/lib/deploy-text.ts";
 import { ESTOP_LIFTED, diagnosisNote } from "../../ui/src/lib/observe.ts";
-import { wakeWho } from "../../ui/src/lib/pickup.ts";
+import { wakeTitle, wakeWho } from "../../ui/src/lib/pickup.ts";
 import { runNewsTitle } from "../../ui/src/lib/run-text.ts";
 import { world as deployWorld } from "../deploy/helpers.ts";
 import { cleanup as delegateCleanup, world as delegateWorld } from "../delegate/helpers.ts";
@@ -113,9 +113,14 @@ test("ORB-301 - a diagnosis a person pressed is recorded as a human wake ('사�
   assert.deepEqual(wakeWho({ source: "tracker", work: "pickup", trigger: "auto", target: { workItemId: "w" } }), { source: "트래커", work: "이슈 가져오기" });
   assert.match(ui("pages/heartbeat.tsx"), /meta=\{<span[^>]*>\{who\.source\}/);
   const heartbeat = ui("pages/heartbeat.tsx");
-  assert.match(heartbeat, /const reason = hideCodes\(w\.reason\);/);
+  assert.match(heartbeat, /const title = wakeTitle\(who\.work, w\.work, hideCodes\(w\.reason\)\);/);
   // ORB-509 R6: 깨움 사유가 원문 코드(diagnosed · PASS)면 제목은 일 이름만 - 코드는 줄 글자로 내보내지 않는다
-  assert.match(heartbeat, /const title = reason === "diagnosed" \|\| reason === "PASS" \? who\.work\r?\n\s*: reason\.startsWith\(`\$\{who\.work\}:`\) \|\| reason === who\.work \? reason : `\$\{who\.work\} · \$\{reason\}`;/);
+  const diagnosis = "모니터링 진단";
+  assert.equal(wakeTitle(diagnosis, "routine", "diagnosed"), diagnosis);
+  assert.equal(wakeTitle(diagnosis, "routine", "PASS"), diagnosis);
+  assert.equal(wakeTitle(diagnosis, "routine", diagnosis), diagnosis);
+  assert.equal(wakeTitle(diagnosis, "routine", diagnosis + ": 연결 확인"), diagnosis + ": 연결 확인");
+  assert.equal(wakeTitle(diagnosis, "routine", "연결 확인"), diagnosis + " · 연결 확인");
   assert.match(heartbeat, /<ListRow title=\{title\} titleText=\{title\}/);
 });
 

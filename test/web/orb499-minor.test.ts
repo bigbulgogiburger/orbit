@@ -55,7 +55,7 @@ test("ORB-499 R3 하위 이슈의 권한 이유 하나를 두 버튼이 가리�
 test("ORB-499 R4 진행 표 링크와 서비스 링크와 배포 설정에 24px 조작 영역을 줘요", () => {
   const work = source("pages/work.tsx");
   assert.match(work, /const PROGRESS_LINK = "[^"]*\bmin-h-6\b[^"]*\bmin-w-6\b/);
-  assert.match(work, /<a href=\{href\} className=\{PROGRESS_LINK\}>\{row\.number\} \{row\.title\}/);
+  assert.match(work, /<a href=\{href\} className=\{PROGRESS_LINK\}>\{row\.number\} \{collapseWorkTitle\(row\.title\)\}/);
   assert.match(work, /row\.waitingOn\.id\)[^\n]*className=\{PROGRESS_LINK\}/);
   assert.match(source("pages/projects.tsx"), /<a href=\{deploySettingsHref\(projectId, r\.deployTargetId\)\} className="[^"]*\bmin-h-6\b[^"]*\bmin-w-6\b/);
   assert.match(source("components/deploy.tsx"), /<summary className="[^"]*\bmin-h-6\b[^"]*\bmin-w-6\b[^"]*">설정<\/summary>/);

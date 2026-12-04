@@ -18,6 +18,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { Mascot, PersonAvatar } from "@/components/mascot";
 import { useApi, useNow } from "@/hooks/use-api";
 import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
+import { ApiError } from "@/lib/api";
 import { absTime, ago } from "@/lib/format";
 import { STATE, TONE_CLASS, TONE_SYMBOL, WORK, type StateMeta, type ToneName } from "@/lib/labels";
 import { WorkIcon } from "@/components/status-icon";
@@ -490,6 +491,7 @@ export function ActionButton<T, F = undefined>({
   busyLabel = "처리 중…",
   progressing,
   onBusyChange,
+  toastOnly,
 }: {
   onAct: (frozen: F) => Promise<T>;
   freeze?: () => F;
@@ -521,6 +523,8 @@ export function ActionButton<T, F = undefined>({
   /** 다른 판정으로 이동해도 내부 요청은 끝까지 처리하고, 진행만 현재 판정에서 보여 준다. */
   progressing?: boolean;
   onBusyChange?: (busy: boolean) => void;
+  /** 성공 결과와 HTTP 409 HOLD 사유는 토스트로 한 번만 알려요(#528). */
+  toastOnly?: boolean;
 }) {
   installActionInput();
   // 다른 탭에서 로그인이 바뀐 옛 탭(ORB-245)이면 어떤 실행 버튼도 - 이미 열린 확인창의 실행까지 - 끈다(화면 fail-closed, api 도 막는다).
@@ -564,7 +568,7 @@ export function ActionButton<T, F = undefined>({
       const r = await onAct(v);
       if (ok) {
         const m = typeof ok === "function" ? ok(r) : ok;
-        setResult(typeof m === "string" ? { text: m, tone: "ok" } : m);
+        setResult(toastOnly ? null : typeof m === "string" ? { text: m, tone: "ok" } : m); // GUARD:orb528-once
         if (typeof m === "string") toast(m, "ok");
         else if (m.action) toast(m.text, m.tone, m.action);
         else toast(m.text, m.tone);
@@ -574,6 +578,7 @@ export function ActionButton<T, F = undefined>({
     } catch (e) {
       if (onError?.(e)) return;
       failToast(e); // 버전 충돌(409)에만 「새로 읽기」 - HOLD·업무 거절은 사유 코드의 다음 길(ORB-292, 앞서 ORB-256 은 모든 409).
+      if (toastOnly && e instanceof ApiError && e.status === 409 && e.code === "HOLD") return;
       const view = errorView(e instanceof Error ? e : new Error("요청을 마치지 못했어요 - 다시 시도해 주세요"));
       setResult({ text: view.text, tone: "bad", steps: view.steps });
     } finally {
@@ -1098,8 +1103,6 @@ export function Field({
   );
 }
 
-/** 공용 고르기 부품(NativeSelect)을 쓰지 않는 맨 <select> 의 모양 - 입력 칸과 같은 높이·모서리·테두리·바탕·초점 고리. 화면마다 따로 적지 않는다. */
-export const SELECT_CLASS = "h-8 min-w-0 rounded-md border border-input bg-card px-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-card disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Field 안의 칸에 펼치는 속성 - id 와, 지금 보이는 도움말·오류 글을 칸에 잇는 aria 값. */
 export function fieldAria(id: string, o: { help?: unknown; error?: unknown; required?: boolean } = {}): { id: string; "aria-describedby"?: string; "aria-invalid"?: true; "aria-required"?: true } {

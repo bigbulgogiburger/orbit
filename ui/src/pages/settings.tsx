@@ -11,6 +11,7 @@ import { auditActionText, auditSubjectName } from "@/lib/audit-text";
 import { PERSON_ROLE } from "@/lib/labels";
 import { openCreate, sessionStore, useStore } from "@/lib/store";
 import type { AuditEntry, Person } from "@/lib/types";
+import { collapseWorkTitle } from "@/lib/work-title";
 
 /** 감사 기록 대상 id → 화면 길(아는 모양만). */
 function subjectHref(s: string): string | null {
@@ -43,11 +44,13 @@ export function SettingsPage() {
   const dir = useDir();
   const people = useApi<{ people: Person[] }>("/api/people");
   const audit = useApi<{ entries: AuditEntry[] }>("/api/audit?limit=80");
-  const name = (e: AuditEntry): string | null =>
-    auditSubjectName(
-      dir.agentOf(e.subject)?.name ?? dir.projectOf(e.subject)?.name ?? dir.work.find((w) => w.id === e.subject)?.title ?? people.data?.people.find((p) => p.id === e.subject)?.name,
+  const name = (e: AuditEntry): string | null => {
+    const work = dir.work.find((w) => w.id === e.subject);
+    return auditSubjectName(
+      dir.agentOf(e.subject)?.name ?? dir.projectOf(e.subject)?.name ?? (work ? collapseWorkTitle(work.title) : people.data?.people.find((p) => p.id === e.subject)?.name),
       e.detail,
     );
+  };
   const [kind, setKind] = useState(() => savedAuditView?.kind ?? "");
   const [auditLimit, setAuditLimit] = useState(() => savedAuditView?.limit ?? AUDIT_PAGE);
   const restored = useRef(false);

@@ -1167,7 +1167,9 @@ function orbLook(data: unknown, agentBrain: string) {
   });
   const tree = mod.exports.OrbLookEditor({ agent: { id: "a", brain: agentBrain, look: null }, canManage: true, refresh() {} }) as Node;
   const all = nodes(tree);
-  return { tree, options: all.filter((n) => n.type === "option"), ask: all.find((n) => n.type === "Button" && /모델에게 위임/.test(text(n)))! };
+  const select = all.find((n) => n.type === "NativeSelect" && n.props.id === "orb-brain");
+  assert.ok(select);
+  return { tree, options: nodes(select).filter((n) => n.type === "NativeSelectOption"), ask: all.find((n) => n.type === "Button" && /모델에게 위임/.test(text(n)))! };
 }
 
 test("ORB-195-UI 오브 꾸미기: 옛 종류는 고를 수 없고, 맞는 모델이 없으면 템플릿 제안과 같은 말로 안내한다", () => {

@@ -14,6 +14,7 @@ import { GOALS_EMPTY } from "@/lib/empty";
 import { bumpChange, openCreate } from "@/lib/store";
 import { GOAL_WORK_ORDER, goalWork, workApiPath, workListCapped, workListHref } from "@/lib/goal-work";
 import { SHARED_STATUS, WORK, type StateMeta } from "@/lib/labels";
+import { collapseWorkTitle } from "@/lib/work-title";
 import type { Goal, WorkItem } from "@/lib/types";
 
 /** 펼친 목록에 바로 보일 일감 수 - 넘으면 「모두 보기」로 일감 목록에. */
@@ -47,7 +48,7 @@ function GoalWork({ g }: { g: Goal }) {
     <ListGroup bare className="border-t border-border" aria-label={`${g.title}에 연결된 이슈`}>
       {xs.slice(0, SHOW).map((w) => (
         // 이슈 목록과 같은 줄 모양(앞 기호 + 제목 … 상태 표지) - 목표 화면만 표지가 색·기호 없는 회색 글이라 막힌 것이 눈에 띄지 않았다
-        <ListRow key={w.id} href={`#/work/${enc(w.id)}`} icon={<WorkIcon status={w.status} />} title={w.title} badges={Object.hasOwn(WORK, w.status) ? <StateBadge k={w.status} table={WORK} /> : <StateBadge k="unknown" text="확인 못 함" />} />
+        <ListRow key={w.id} href={`#/work/${enc(w.id)}`} icon={<WorkIcon status={w.status} />} title={collapseWorkTitle(w.title)} badges={Object.hasOwn(WORK, w.status) ? <StateBadge k={w.status} table={WORK} /> : <StateBadge k="unknown" text="확인 못 함" />} />
       ))}
       {xs.length > SHOW && (
         <div>

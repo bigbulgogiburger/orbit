@@ -138,7 +138,7 @@ registerApprovalKind(DELEGATE_START, {
     mustNotWait(app, getWork(app, p.workItemId));
     run(app.db, "INSERT INTO delegate_queue (approval_id, work_item_id, agent_id, at) VALUES (?, ?, ?, ?) ON CONFLICT(approval_id) DO NOTHING", a.id, p.workItemId, p.agentId, app.now().toISOString());
     app.bus.emit("work", { id: p.workItemId, projectId: a.projectId ?? undefined });
-    return "착수 대기열에 넣었어요 - 다음 하트비트 틱에 시작해요";
+    return "시작 대기열에 넣었어요 - 다음 정기 확인 때 시작해요";
   },
 });
 

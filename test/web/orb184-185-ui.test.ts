@@ -218,7 +218,7 @@ test("ORB-184 reject: 안 바꾸면 저장 버튼이 막혀 있다", () => {
 test("ORB-184 reject: 리뷰 프로필 목록을 못 읽으면 리뷰 모델 칸이 막히고 reviewBrain 은 보내지 않는다", async () => {
   calls.length = 0;
   const tree = editorOf({ reviewBrain: "codex-review" }, { brains: BRAINS.brains, reviewProfiles: [], reviewProfilesError: true }, ["claude", "codex-review"]);
-  const select = byType(tree, "select").find((s) => s.props.id === "agent-review-brain")!;
+  const select = byType(tree, "NativeSelect").find((s) => s.props.id === "agent-review-brain")!; // ORB-525: 공용 꺾쇠 고르기
   assert.equal(select.props.disabled, true);
   assert.match(text(tree), /읽지 못해 지금은 AI 리뷰 모델을 바꿀 수 없어요/);
   await buttons(tree)[0]!.props.onAct();
@@ -239,7 +239,7 @@ function members(canManage: boolean, list = MEMBERS, states: unknown[] = []) {
 }
 
 test("ORB-184 reject: 구성원 후보 - approver 로 넣을 때는 전체 viewer 를 빼고, viewer 역할로 넣을 때만 보인다", () => {
-  const pick = (states: unknown[]) => byType(members(true, MEMBERS, states), "select").find((s) => s.props["aria-label"] === "넣을 사람")!;
+  const pick = (states: unknown[]) => byType(members(true, MEMBERS, states), "NativeSelect").find((s) => s.props["aria-label"] === "넣을 사람")!;
   eq(kids(pick(["", "approver"])).map((o) => text(o)), ["새사람"]);
   eq(kids(pick(["", "viewer"])).map((o) => text(o)), ["새사람", "구경꾼"]);
 });
@@ -247,8 +247,8 @@ test("ORB-184 reject: 구성원 후보 - approver 로 넣을 때는 전체 viewe
 test("ORB-184 구성원 칸: 남은 사람이 전체 viewer 뿐이어도 역할 선택은 남아 viewer 로 넣는 길이 있다", () => {
   const onlyViewerLeft = [...MEMBERS, { personId: "pe3", name: "새사람", role: "viewer" as const }];
   const tree = members(true, onlyViewerLeft, ["", "approver"]);
-  assert.ok(byType(tree, "select").some((s) => s.props["aria-label"] === "넣을 역할"), "역할 선택이 있어야 한다");
-  const pick = byType(tree, "select").find((s) => s.props["aria-label"] === "넣을 사람")!;
+  assert.ok(byType(tree, "NativeSelect").some((s) => s.props["aria-label"] === "넣을 역할"), "역할 선택이 있어야 한다");
+  const pick = byType(tree, "NativeSelect").find((s) => s.props["aria-label"] === "넣을 사람")!;
   eq(kids(pick).length, 0);
 });
 
@@ -312,7 +312,7 @@ test("ORB-184 구성원 칸: 관리자는 추가·역할 변경·빼기를 하�
   assert.equal(labels.filter((l) => l === "바꾸기").length, 2);
   assert.equal(labels.filter((l) => l === "빼기").length, 2);
   // 새로 넣을 후보에는 이미 구성원인 사람이 없다.
-  const pick = byType(tree, "select").find((s) => s.props["aria-label"] === "넣을 사람")!;
+  const pick = byType(tree, "NativeSelect").find((s) => s.props["aria-label"] === "넣을 사람")!;
   eq(kids(pick).map((o) => text(o)), ["새사람"]);
   await bs.find((b) => /넣기/.test(labelOf(b)))!.props.onAct();
   eq(calls.at(-1), { method: "PUT", path: "/api/projects/p%201/members/pe3", body: { role: "approver" } });
@@ -325,6 +325,7 @@ test("ORB-184 구성원 칸: 관리자는 추가·역할 변경·빼기를 하�
 test("ORB-184 reject: 관리 권한이 없으면 구성원 입력·버튼 없이 목록만 보인다", () => {
   const tree = members(false);
   assert.equal(buttons(tree, true).length, 0);
+  assert.equal(byType(tree, "NativeSelect", true).length, 0);
   assert.equal(byType(tree, "select", true).length, 0);
   const html = text(tree, true);
   assert.match(html, /주인/);

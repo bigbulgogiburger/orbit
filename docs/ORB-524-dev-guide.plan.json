@@ -1,0 +1,353 @@
+{
+  "guides": {
+    "ORB-524": "docs/ORB-524-dev-guide.md",
+    "ORB-525": "docs/ORB-524-dev-guide.md",
+    "ORB-526": "docs/ORB-524-dev-guide.md",
+    "ORB-527": "docs/ORB-524-dev-guide.md",
+    "ORB-528": "docs/ORB-524-dev-guide.md"
+  },
+  "touched": [
+    "ui/src/lib/work-links.ts",
+    "ui/src/lib/pickup.ts",
+    "ui/src/lib/card-text.ts",
+    "ui/src/lib/labels.ts",
+    "ui/src/pages/work.tsx",
+    "ui/src/pages/heartbeat.tsx",
+    "ui/src/pages/settings.tsx",
+    "ui/src/pages/goals.tsx",
+    "ui/src/pages/memory.tsx",
+    "ui/src/pages/repo.tsx",
+    "ui/src/components/command-palette.tsx",
+    "ui/src/components/work-wait.tsx",
+    "ui/src/components/create-dialogs.tsx",
+    "src/heartbeat/reconcile.ts",
+    "src/delegate/start-card.ts",
+    "test/web/orb524-title.test.ts",
+    "test/web/orb527-words.test.ts",
+    "test/web/orb340-terms.test.ts",
+    "test/heartbeat/pickup.test.ts",
+    "test/web/bm-w7-fixes.test.ts",
+    "test/web/orb301-display.test.ts",
+    "test/web/orb288-pickup.test.ts",
+    "test/web/orb509-title.test.ts",
+    "ui/src/components/common.tsx",
+    "ui/src/pages/observe.tsx",
+    "ui/src/components/deploy-wizard.tsx",
+    "ui/src/components/param-table.tsx",
+    "ui/src/pages/brains.tsx",
+    "ui/src/pages/org.tsx",
+    "ui/src/pages/projects.tsx",
+    "ui/src/pages/home.tsx",
+    "ui/src/index.css",
+    "ui/src/lib/observe.ts",
+    "test/web/orb525-select.test.ts",
+    "test/web/orb526-agent-settings.test.ts",
+    "test/web/orb528-toast-once.test.ts",
+    "test/web/bm-w6-gate.test.ts",
+    "test/web/orb505-agent-settings.test.ts",
+    "test/web/orb184-185-ui.test.ts",
+    "test/web/orb-look-r1-ui.test.ts",
+    "test/web/orb431-jenkins-wizard.test.ts",
+    "test/web/orb430-home.test.ts",
+    "test/web/orb367-observe-ui.test.ts",
+    "test/observe/source-consumers.test.ts",
+    "ui/src/pages/approvals.tsx",
+    "ui/src/components/approval-decision.tsx",
+    "ui/src/components/one-act.tsx",
+    "test/web/orb528-once.test.ts",
+    "test/web/orb254-card-shape.test.ts",
+    "web/index.html",
+    "ui/src/lib/confirm.ts",
+    "ui/src/lib/empty.ts",
+    "ui/src/lib/audit-text.ts",
+    "ui/src/pages/skills.tsx",
+    "test/web/uat40-minor-ui.test.ts"
+  ],
+  "lanes": [
+    {
+      "name": "orb-524",
+      "key": "ORB-524",
+      "model": "opus",
+      "worktree": false,
+      "files": [
+        "ui/src/lib/work-links.ts",
+        "ui/src/lib/pickup.ts",
+        "ui/src/lib/card-text.ts",
+        "ui/src/lib/labels.ts",
+        "ui/src/pages/work.tsx",
+        "ui/src/pages/heartbeat.tsx",
+        "ui/src/pages/settings.tsx",
+        "ui/src/pages/goals.tsx",
+        "ui/src/pages/memory.tsx",
+        "ui/src/pages/repo.tsx",
+        "ui/src/components/command-palette.tsx",
+        "ui/src/components/work-wait.tsx",
+        "ui/src/components/create-dialogs.tsx",
+        "src/heartbeat/reconcile.ts",
+        "src/delegate/start-card.ts",
+        "test/web/orb524-title.test.ts",
+        "test/web/orb527-words.test.ts",
+        "test/web/orb340-terms.test.ts",
+        "test/heartbeat/pickup.test.ts",
+        "test/web/bm-w7-fixes.test.ts",
+        "test/web/orb301-display.test.ts",
+        "test/web/orb288-pickup.test.ts",
+        "test/web/orb509-title.test.ts",
+        "ui/src/lib/confirm.ts",
+        "ui/src/lib/empty.ts",
+        "ui/src/lib/audit-text.ts",
+        "ui/src/pages/skills.tsx"
+      ],
+      "brief": "ORB-524 · ORB-527 을 맡고 ORB-525-2(하트비트 성공) · ORB-528-1(위임 버튼 호출 한 줄)을 같이 한다(가이드 작업 W1~W4). lib/pickup.ts 에 순수 함수 wakeTitle(workName, work, reason) 을 가이드 꼴대로 두고 heartbeat.tsx:258-260 을 그것 한 줄로 바꾼다(옛 '이슈 집기:' · 새 '이슈 가져오기:' 접두 모두 받고 제목은 collapseWorkTitle). work-links.ts:60 waitTitle 은 'return collapseWorkTitle(title) + waitSuffix(remaining); // GUARD:orb524-fold' 글자 그대로. 표 A/B 중 이 레인 파일 자리(work.tsx 376 · 681 · 1000 · 1053 · 1066 · 1463 · 1485, settings.tsx:48, command-palette.tsx:184, work-wait.tsx:20 · 22, goals.tsx:50, memory.tsx:245, repo.tsx:309)를 collapseWorkTitle 로 감싸고 ⌘K value(:182)는 원문 그대로 둔다. 낱말: labels.ts:210 '위임 시작', card-text.ts:282 대체 글 '가져온 에이전트: $1 · 담당: $2 - 담당은 바꾸지 않았어요'(281 startsWith 는 그대로), create-dialogs.tsx:104 · 356, work.tsx:233, memory.tsx:34 이름표 'handoff 문서', applyResultText 에 delegate-start 옛 글 '착수 대기열에 넣었어요 - 다음 하트비트 틱에 시작해요' → 새 서버 글. 서버: start-card.ts:141 을 '시작 대기열에 넣었어요 - 다음 정기 확인 때 시작해요', reconcile.ts:60 pickup '이슈 가져오기' · :62 '이슈 가져오기가' (그 밖의 서버 옛 낱말은 범위 밖) · test/heartbeat/pickup.test.ts:84 · 126 새 글로. heartbeat.tsx:70 WAKE_STATE.done = STATE.succeeded. work.tsx:443 위임 ActionButton 에 toastOnly(orb-525 가 common.tsx 에 더하는 prop). orb340-terms 에 화면 전용 UI_OLD = /착수|집기|집[을어은]|(?<![가-힣])리드/ 를 oldTermHits 선택 인자로 더하고(OLD 와 서버 검사는 그대로) reject 시험 하나. 새 시험 orb524-title · orb527-words. bm-w7-fixes:291 · orb301-display:113 · orb288-pickup:109 · orb509-title 은 그대로 통과해야 한다. web/ 은 빌드하지 않는다. [반증 반영: 가이드 끝 절 K1~K4 가 이긴다]",
+      "dod": [
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5"
+      ]
+    },
+    {
+      "name": "orb-525",
+      "key": "ORB-525",
+      "model": "opus",
+      "worktree": false,
+      "files": [
+        "ui/src/components/common.tsx",
+        "ui/src/pages/observe.tsx",
+        "ui/src/components/deploy-wizard.tsx",
+        "ui/src/components/param-table.tsx",
+        "ui/src/pages/brains.tsx",
+        "ui/src/pages/org.tsx",
+        "ui/src/pages/projects.tsx",
+        "ui/src/pages/home.tsx",
+        "ui/src/index.css",
+        "ui/src/lib/observe.ts",
+        "test/web/orb525-select.test.ts",
+        "test/web/orb526-agent-settings.test.ts",
+        "test/web/orb528-toast-once.test.ts",
+        "test/web/bm-w6-gate.test.ts",
+        "test/web/orb505-agent-settings.test.ts",
+        "test/web/orb184-185-ui.test.ts",
+        "test/web/orb-look-r1-ui.test.ts",
+        "test/web/orb431-jenkins-wizard.test.ts",
+        "test/web/orb430-home.test.ts",
+        "test/web/orb367-observe-ui.test.ts",
+        "test/observe/source-consumers.test.ts",
+        "test/web/uat40-minor-ui.test.ts"
+      ],
+      "brief": "ORB-525-1 · 3 · 4 · ORB-526 을 맡고 ORB-527(org.tsx:464) · ORB-528-1(ActionButton 부품) · ORB-528-4 · ORB-524(projects.tsx:427 · observe.tsx:428-430 접기)를 같이 한다(가이드 작업 W5~W8). 맨 <select> 16곳(deploy-wizard 327 · 332 · 341 · 346, param-table 63 · 72, brains 97, org 408 · 583 · 595 · 693, projects 68 · 128 · 135 · 249)을 NativeSelect(칸 폭을 채우던 곳은 className=\"w-full\") + NativeSelectOption 으로 바꾸고, 쓰지 않게 된 SELECT_CLASS(common.tsx:1102)와 각 import 를 지운다. org.tsx 보고 대상은 '<NativeSelect id=\"agent-reports-to\"' 글자로 시작하게 쓴다(D7 주입 표지). home.tsx:411-413 QueueBadge 는 클래스 없이 StateBadge 만, index.css:382-387 의 .queue-badge · .queue-badge-open 을 지운다(.queue-action 은 남김). deploy-wizard 1단계 ConnectWizard 에 back={{ label: \"나중에 하기\", disabled: busy, onClick: () => { location.hash = back; } }}, 맨 위 줄은 완료 링크와 확인 전 안내 글만. #526: org.tsx:574 감싸개의 [&_select]:max-w-md 를 빼고 data-testid=\"agent-brain-editor\" 는 남기며, 모델 칸+도움 글과 AI 리뷰 모델 칸을 'grid grid-cols-1 items-start gap-x-6 gap-y-4 lg:grid-cols-2' 두 칸에, 저장 버튼은 그 아래. lib/observe.ts 에 needsSourceHint(가이드 글자 그대로, GUARD:orb526-hint)와 hintRepeats 를 두고, org.tsx:294 안내는 ops · 은퇴 전 · projectId 있음이면 /api/observe/sources?projectId= 를 읽어 needsSourceHint 가 참일 때만(projectId 없으면 지금처럼). org.tsx:464 '켬(시작 카드 없이)' · '끔(시작은 카드로)'. common.tsx ActionButton 에 toastOnly?: boolean - 성공 결과 줄은 'setResult(toastOnly ? null : typeof m === \"string\" ? { text: m, tone: \"ok\" } : m); // GUARD:orb528-once' 글자 그대로, 실패 줄은 그대로. observe.tsx:530 은 !hintRepeats(pr.text, nx.hint) 일 때만 hint 를 붙인다. 가이드 '기존 시험 영향' 표의 orb-525 몫(bm-w6-gate 273 · 276-291, orb505-agent-settings:72, orb184-185-ui 131 · 221 · 242 · 250, orb-look-r1-ui:35, orb431-jenkins-wizard:45, orb430-home 199-211, source-consumers:24)을 새 꼴로 고친다(약하게 하지 않음 - bm-w6-gate 는 '맨 select 0곳' 으로 더 강하게). 새 시험 orb525-select · orb526-agent-settings · orb528-toast-once. web/ 은 빌드하지 않는다. [반증 반영: 가이드 끝 절 K1~K4 가 이긴다]",
+      "dod": [
+        "D6",
+        "D7",
+        "D8",
+        "D9",
+        "D10",
+        "D11"
+      ]
+    },
+    {
+      "name": "orb-528",
+      "key": "ORB-528",
+      "model": "opus",
+      "worktree": false,
+      "files": [
+        "ui/src/pages/approvals.tsx",
+        "ui/src/components/approval-decision.tsx",
+        "ui/src/components/one-act.tsx",
+        "test/web/orb528-once.test.ts",
+        "test/web/orb254-card-shape.test.ts"
+      ],
+      "brief": "ORB-528-2 · 3 을 맡는다(가이드 작업 W9). approvals.tsx:171 띠의 끝난 카드 이유 글을 <span id={endedReasonId}> 로 감싸고, 끝난(expired · superseded) 카드에서만 ApprovalDecision → DecidePanel 에 disabledReason={primary.disabledReason} · disabledReasonId={endedReasonId} 를 준다(approval-decision.tsx:138-140, 기존 one-act.tsx:142-145 길 - repo.tsx:440 과 같음). 판정 approvalDecisionWhy 는 바꾸지 않는다. 배포 카드 적용 뒤 DeployApproval 경로는 그대로. one-act.tsx:226-230 추천 이유 줄은 'recommendation.reason && !choice.plan.some((line) => line.text === recommendation.reason) // GUARD:orb528-rec' 글자 그대로일 때만 그린다(orb254-card-shape:55 의 recommendation\\.reason 글자는 남는다). misc-Z35-live-start-card.png 와 렌더로 두 글이 같은 글인지 먼저 확인하고, 다르면 보고서에 적고 멈춘다. common.tsx 는 건드리지 않는다. 새 시험 orb528-once. web/ 은 빌드하지 않는다. [반증 반영: 가이드 끝 절 K1~K4 가 이긴다]",
+      "dod": [
+        "D12",
+        "D13"
+      ]
+    }
+  ],
+  "dod": [
+    {
+      "id": "D1",
+      "text": "(R1, R2, R3, R4) 접기 · 깨움 제목 - waitTitle 접음 · 자리표 없는 제목 그대로 · wakeTitle 옛(이슈 집기)/새(이슈 가져오기) 접두 · 접두 없는 reason 그대로 · orb-524 파일 자리가 collapseWorkTitle 을 거침 · ⌘K value 는 원문",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb524-title.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 8
+      },
+      "human": false
+    },
+    {
+      "id": "D2",
+      "text": "(R1, R2) 위반 주입 - GUARD:orb524-fold 의 collapseWorkTitle(title) 을 title 로 바꾸면 D1 이 빨강",
+      "probe": "f=ui/src/lib/work-links.ts; t=test/web/orb524-title.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF 'return collapseWorkTitle(title) + waitSuffix(remaining); // GUARD:orb524-fold' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb524bak\" && sed -i 's#return collapseWorkTitle(title) + waitSuffix(remaining); // GUARD:orb524-fold#return title + waitSuffix(remaining); // GUARD:orb524-fold#' \"$f\"; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb524bak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D3",
+      "text": "(R4, R6, R11, R12, R13) 낱말 - labels 위임 시작 · org 켬/끔 글(소스) · card-text 가져온 에이전트 · create-dialogs · work 빈 상태 · memory 'handoff 문서' · applyResultText 옛 착수 글 · 서버 WORK_LABEL/WORK_SUBJECT/start-card 새 글 · WAKE_STATE.done = STATE.succeeded · work.tsx 위임 버튼 toastOnly",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb527-words.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 8
+      },
+      "human": false
+    },
+    {
+      "id": "D4",
+      "text": "(R11) orb340-terms 화면 규칙 UI_OLD(착수 · 집기 · 집을/집어/집은 · 리드) + reject 시험, 기존 10개 유지",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb340-terms.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 12
+      },
+      "human": false
+    },
+    {
+      "id": "D5",
+      "text": "(R11) 위반 주입 - labels.ts 의 \"위임 시작\" 을 \"위임 착수\" 로 되돌리면 D4 가 빨강",
+      "probe": "f=ui/src/lib/labels.ts; t=test/web/orb340-terms.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF '\"delegate-start\": \"위임 시작\",' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb527bak\" && sed -i 's#\"delegate-start\": \"위임 시작\",#\"delegate-start\": \"위임 착수\",#' \"$f\"; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb527bak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D6",
+      "text": "(R1, R5, R7, R8) 맨 <select> 0곳(native-select.tsx 안쪽만) · SELECT_CLASS 없음 · 결정 줄 표지 한 꼴(렌더) · 배포 마법사 1단계 back 「나중에 하기」 · 맨 위 줄에 없음 · projects.tsx:427 · observe.tsx:428-430 접기",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb525-select.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 7
+      },
+      "human": false
+    },
+    {
+      "id": "D7",
+      "text": "(R7) 위반 주입 - org.tsx 의 <NativeSelect id=\"agent-reports-to\" 를 <select id=\"agent-reports-to\" 로 바꾸면 D6 이 빨강",
+      "probe": "f=ui/src/pages/org.tsx; t=test/web/orb525-select.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF '<NativeSelect id=\"agent-reports-to\"' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb525bak\" && sed -i 's#<NativeSelect id=\"agent-reports-to\"#<select id=\"agent-reports-to\"#' \"$f\"; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb525bak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D8",
+      "text": "(R9, R10) 모델 · AI 리뷰 모델이 lg:grid-cols-2 두 칸(렌더, lead · builder · ops) · max-w-md 없음 · needsSourceHint 6갈래 · 맡은 소스가 있는 ops 렌더에 안내 없음",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb526-agent-settings.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 6
+      },
+      "human": false
+    },
+    {
+      "id": "D9",
+      "text": "(R10) 위반 주입 - GUARD:orb526-hint 줄의 조건을 true 로 바꾸면 D8 이 빨강",
+      "probe": "f=ui/src/lib/observe.ts; t=test/web/orb526-agent-settings.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF 'return !read.data.sources.some((s) => s.agentId === agentId); // GUARD:orb526-hint' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb526bak\" && sed -i 's#return !read\\.data\\.sources\\.some((s) => s\\.agentId === agentId); // GUARD:orb526-hint#return true; // GUARD:orb526-hint#' \"$f\"; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb526bak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D10",
+      "text": "(R13, R16) ActionButton toastOnly 면 결과 줄 없음 · 토스트 한 번 · 실패 줄 그대로 · hintRepeats 컨테이너 이유면 hint 없음, sudo 이유면 있음 · 렌더한 띠에 연결 설정 문장 한 번",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb528-toast-once.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 5
+      },
+      "human": false
+    },
+    {
+      "id": "D11",
+      "text": "(R13) 위반 주입 - GUARD:orb528-once 줄에서 'toastOnly ? null : ' 를 지우면 D10 이 빨강",
+      "probe": "f=ui/src/components/common.tsx; t=test/web/orb528-toast-once.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF 'setResult(toastOnly ? null : typeof m === \"string\" ? { text: m, tone: \"ok\" } : m); // GUARD:orb528-once' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb528bak\" && sed -i 's#setResult(toastOnly ? null : typeof m#setResult(typeof m#' \"$f\"; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb528bak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D12",
+      "text": "(R14, R15) 만료 · 대체 카드 이유 한 번 · 꺼진 버튼 aria-describedby 가 띠 글 id · 추천 이유가 계획 글과 같으면 한 번, 다르면 둘 다",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb528-once.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 5
+      },
+      "human": false
+    },
+    {
+      "id": "D13",
+      "text": "(R15) 위반 주입 - GUARD:orb528-rec 줄의 계획 비교를 true 로 바꾸면 D12 가 빨강",
+      "probe": "f=ui/src/components/one-act.tsx; t=test/web/orb528-once.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF 'recommendation.reason && !choice.plan.some((line) => line.text === recommendation.reason) // GUARD:orb528-rec' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb528rbak\" && sed -i 's#!choice\\.plan\\.some((line) => line\\.text === recommendation\\.reason) // GUARD:orb528-rec#true // GUARD:orb528-rec#' \"$f\"; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb528rbak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D14",
+      "text": "기존 화면 시험 - 새 꼴로 고친 것과 그대로 통과해야 할 것(가이드 '기존 시험 영향' 표의 test/web 15파일)",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/bm-w6-gate.test.ts test/web/orb505-agent-settings.test.ts test/web/orb184-185-ui.test.ts test/web/orb-look-r1-ui.test.ts test/web/orb431-jenkins-wizard.test.ts test/web/orb430-home.test.ts test/web/orb367-observe-ui.test.ts test/web/bm-w7-fixes.test.ts test/web/orb301-display.test.ts test/web/orb288-pickup.test.ts test/web/orb509-title.test.ts test/web/orb254-card-shape.test.ts test/web/orb510-deploy.test.ts test/web/orb266-design.test.ts test/web/orb431-paste-ui.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 170
+      },
+      "human": false
+    },
+    {
+      "id": "D15",
+      "text": "(R12) 서버 하트비트 · 소스 소비 시험(s2 · s3 에서 닿는 파일) - pickup.test.ts:84 · 126 새 글",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/heartbeat/pickup.test.ts test/heartbeat/orb469-pickup-watch.test.ts test/heartbeat/orb469-r1.test.ts test/observe/source-consumers.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 22
+      },
+      "human": false
+    },
+    {
+      "id": "D16",
+      "text": "합친 트리 타입 검사(루트 + ui)",
+      "probe": "npm run typecheck && npm --prefix ui run typecheck && echo TYPECHECK_OK",
+      "expect": {
+        "pattern": "^TYPECHECK_OK$"
+      },
+      "human": false
+    },
+    {
+      "id": "D17",
+      "text": "(R17) 합친 뒤 web 다시 빌드 · 빌드 재현 시험",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/ui-bundle.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 1
+      },
+      "human": false
+    },
+    {
+      "id": "D18",
+      "text": "(R11) 합친 뒤 말 규칙 시험(용어 · 말투 · 긴 줄표)",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb340-terms.test.ts test/web/orb432-voice.test.ts test/web/orb432-long-dash.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 3
+      },
+      "human": false
+    },
+    {
+      "id": "D19",
+      "text": "(R1, R5, R7, R8, R9) 1920 · 1280 · 768 · 360 × 밝게 · 어둡게 - 프로젝트(결정 대기 한 색 · 구성원 · 저장소 · 배포 꺾쇠) · 에이전트 설정(담당 · 비담당 · ops, 모델 두 칸 → 768 · 360 한 칸) · 배포 대상 추가 1단계 · 하트비트 · 감사 · 모니터링 · ⌘K · 먼저 끝나야 할 이슈",
+      "human": true
+    },
+    {
+      "id": "D20",
+      "text": "(R10, R13, R14, R15, R16) 실제 데몬 흐름 - 위임 보류(예산 한도) 토스트 한 번 · 만료 배포 카드(deadline · STALE_COMMIT) · 결정 대기 시작 카드 · 없는 컨테이너 띠 · ops(소스 있음 · 없음) · viewer 로 ops 화면",
+      "human": true
+    }
+  ]
+}

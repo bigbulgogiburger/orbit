@@ -15,8 +15,8 @@ import { usePermit } from "@/hooks/use-permit";
 import { api, enc, post } from "@/lib/api";
 import type { StateMeta, ToneName } from "@/lib/labels";
 import { hideCodes, outcomeLabel, runKindLabel } from "@/lib/run-text";
-import { wakeLine, wakeWho } from "@/lib/pickup";
-import { SHARED_STATUS, VIEW_ONLY_REASON, enabledStatus } from "@/lib/labels";
+import { wakeLine, wakeTitle, wakeWho } from "@/lib/pickup";
+import { SHARED_STATUS, STATE, VIEW_ONLY_REASON, enabledStatus } from "@/lib/labels";
 import { bumpChange, sessionStore, useStore } from "@/lib/store";
 import { firstWhy } from "@/lib/form-why";
 import type { Run } from "@/lib/types";
@@ -65,10 +65,12 @@ type Routine = { id: string; projectId: string; kind: string; schedule: string; 
 
 const WAKE_STATE: Record<string, StateMeta> = {
   queued: { sym: "◌", text: "대기", tone: "info" },
+  proposed: SHARED_STATUS.open,
+  startQueued: { sym: "◌", text: "시작 대기", tone: "info" },
   claimed: SHARED_STATUS.running,
   coalesced: { sym: "≡", text: "합쳐짐", tone: "muted" },
   skipped: { sym: "↷", text: "건너뜀", tone: "warn" },
-  done: SHARED_STATUS.done,
+  done: STATE.succeeded!,
   held: SHARED_STATUS.held,
   failed: SHARED_STATUS.failed,
 };
@@ -262,10 +264,11 @@ function WakeRow({ w }: { w: Wake }) {
   const skip = w.skipReason && !noUnattended ? (SKIP[w.skipReason] ?? w.skipReason) : null;
   const detail = w.status === "failed" ? w.error : null;
   const line = wakeLine(w);
+  if (w.work === "pickup" && line.state === "done" && w.runId === null) {
+    line.state = w.outcome === "proposed" ? "proposed" : w.outcome === "queued" ? "startQueued" : "skipped";
+  }
   const who = wakeWho(w);
-  const reason = hideCodes(w.reason);
-  const title = reason === "diagnosed" || reason === "PASS" ? who.work
-    : reason.startsWith(`${who.work}:`) || reason === who.work ? reason : `${who.work} · ${reason}`;
+  const title = wakeTitle(who.work, w.work, hideCodes(w.reason));
   const code = line.reasonCode ?? line.code ?? w.skipReason;
   return (
     <div>

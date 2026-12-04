@@ -81,7 +81,7 @@ test("ORB-373 이슈 집기: 일꾼이 있으면 위임하고 결과만 wake에 
   const r = await tick(w.app);
   assert.deepEqual(r.results.map((x) => [x.work, x.status, x.reason]), [["pickup", "done", "proposed"]]);
   assert.deepEqual(calls.map((c) => [c.agentId, c.workItemId]), [[w.lead.id, item.id]]);
-  assert.equal(calls[0]?.reason, `이슈 집기: ${item.title}`);
+  assert.equal(calls[0]?.reason, `이슈 가져오기: ${item.title}`);
   assert.equal(listWakes(w.app)[0]?.outcome, "proposed");
   await tick(w.app);
   assert.equal(calls.length, 1, "같은 version 의 이슈를 또 맡겼다");
@@ -123,7 +123,7 @@ test("재시도·막힘: 일시 실패는 30초+지터 뒤 두 번 다시, 소�
 
   await chain();
   assert.equal(streakOf(w.app, w.project.id).strikes, 1);
-  assert.ok(listNotifications(w.app, { projectId: w.project.id }).some((x) => x.kind === "heartbeat.failed" && /: 이슈 집기가 끝나지 못했어요$/.test(x.title)), "실패 알림 제목(조사 포함)이 다르다");
+  assert.ok(listNotifications(w.app, { projectId: w.project.id }).some((x) => x.kind === "heartbeat.failed" && /: 이슈 가져오기가 끝나지 못했어요$/.test(x.title)), "실패 알림 제목(조사 포함)이 다르다");
   for (let i = 2; i <= 3; i++) {
     item = updateWork(w.app, item.id, item.version, { title: `자꾸 끊기는 일 ${i}` }, "test");
     // 쿨다운(1분 × 2^(n-1)) 동안은 자동 wake 를 집지 않는다.

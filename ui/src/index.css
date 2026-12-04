@@ -379,12 +379,6 @@
   font-size: 12px;
   color: var(--subtle-foreground);
 }
-.queue-badge {
-  border: 1px solid color-mix(in oklab, currentColor 35%, transparent);
-  border-radius: 999px;
-  min-height: 22px;
-}
-.queue-badge-open { color: var(--accent-foreground); background: var(--accent); }
 .queue-action { min-height: 32px; }
 .avatar-sm {
   display: inline-grid;

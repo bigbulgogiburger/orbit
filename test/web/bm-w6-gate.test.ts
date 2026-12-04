@@ -56,7 +56,8 @@ test("결정 화면: merge 를 방금 끝냈으면 판정을 다시 읽기 전�
 test("결정 화면: 위임 후보의 범위면 그 이슈 이름을 머리에 보인다(서버가 카드와 함께 준다) · 범위 안내는 위임 변경도 말한다", () => {
   const r = ui("pages/repo.tsx");
   assert.match(r, /const asked = c\.work \?\? null;/);
-  assert.match(r, /description=\{v \? <>\{asked && <><a href=[^>]*>\{asked\.title\}<\/a> · <\/>\}\{changeTotals === "failed" \? "파일 확인 못 함"/);
+  // ORB-524: 이슈 제목은 화면에서만 자리표를 접어 보인다(collapseWorkTitle) - 링크 · 자리는 그대로
+  assert.match(r, /description=\{v \? <>\{asked && <><a href=[^>]*>\{collapseWorkTitle\(asked\.title\)\}<\/a> · <\/>\}\{changeTotals === "failed" \? "파일 확인 못 함"/);
   assert.match(r, /<Why why="[^"]*두 커밋은 카드를 연 곳에서 정해져요\. 위임 변경, 하트비트가 본 새 커밋, 트래커의 바깥 변경\(PR·MR\) 중 하나예요\./);
 });
 
@@ -253,7 +254,7 @@ test("스킬·목표·예산·실행 환경: 상태 표지는 기호 + 글 + 색
   assert.match(s, /<ReasonLine reason=\{reasonGroup\.reason\} projectId=\{reasonGroup\.projectId\} \/>[\s\S]*?reasonGroup\.runIds\.slice\(1\)\.map/);
   assert.match(s, /shrink-0 items-center gap-1 text-xs whitespace-nowrap text-primary underline/, "카드 링크가 글자마다 줄바꿈된다");
   const g = ui("pages/goals.tsx");
-  assert.match(g, /icon=\{<WorkIcon status=\{w\.status\} \/>\} title=\{w\.title\} badges=\{Object\.hasOwn\(WORK, w\.status\) \? <StateBadge k=\{w\.status\} table=\{WORK\} \/>/, "목표의 이슈 줄이 이슈 목록과 다른 모양");
+  assert.match(g, /icon=\{<WorkIcon status=\{w\.status\} \/>\} title=\{collapseWorkTitle\(w\.title\)\} badges=\{Object\.hasOwn\(WORK, w\.status\) \? <StateBadge k=\{w\.status\} table=\{WORK\} \/>/, "목표의 이슈 줄이 이슈 목록과 다른 모양");
   assert.equal(g.split("이슈 {g.done}/{g.total}").length - 1, 1, "같은 숫자 줄이 머리와 본문에 두 번");
   assert.match(g, /목표 끝내기/);
   const b = ui("pages/budget.tsx");
@@ -270,21 +271,24 @@ test("에이전트 상세: 실행 줄의 비용 글은 낱말을 겹치지 않�
   assert.doesNotMatch(o, /· 비용 \{r\.costUsd != null \? usd\(r\.costUsd\) : COST_STATUS/);
   assert.match(o, /<Section title="설정" variant="boxed">\s*<div className="grid grid-cols-1 [^"]*\blg:grid-cols-2">\s*<ReportsToEditor\b/, "보고 대상 양식은 넓은 화면에서 설정의 첫 칸에 있어야 한다");
   assert.match(o, /<div className="grid min-w-0 gap-2">\n\s*<label htmlFor="agent-reports-to"/, "보고 대상 양식은 그 칸 폭 안에 있어야 한다");
-  assert.match(o, /pt-3 \[&_select\]:max-w-md" data-testid="agent-brain-editor"/, "모델 고르기 상자가 화면 폭만큼 늘어난다");
+  // ORB-526: 모델 · AI 리뷰 모델은 위쪽 설정과 같은 두 칸 격자(lg 부터) - 448px 상한(max-w-md)으로 반쪽만 쓰지 않는다
+  assert.match(o, /pt-3" data-testid="agent-brain-editor"[\s\S]{0,900}?<div className="grid grid-cols-1 items-start gap-x-6 gap-y-4 lg:grid-cols-2">\s*<div className="min-w-0 space-y-1\.5">\s*<Field label="모델" htmlFor="agent-brain">/, "모델 칸이 두 칸 격자의 첫 칸이 아니다");
+  assert.doesNotMatch(o, /\[&_select\]:max-w-md/, "모델 고르기 상자에 폭 상한이 남았다");
 });
 
-test("맨 select 는 공용 모양 하나(SELECT_CLASS) - 화면마다 바탕·높이·테두리를 따로 적지 않는다", () => {
-  const c = ui("components/common.tsx");
-  assert.match(c, /export const SELECT_CLASS = "h-8 min-w-0 rounded-md border border-input bg-card px-2 text-sm [^"]*focus-visible:ring-2 focus-visible:ring-ring[^"]*disabled:opacity-50";/);
+test("고르기 상자는 공용 꺾쇠 부품 하나(NativeSelect) - 맨 <select> 는 0곳, 화면마다 바탕·높이·테두리를 따로 적지 않는다", () => {
+  // ORB-525: 예전 규칙(맨 select 는 SELECT_CLASS 한 모양)보다 강하다 - 맨 select 자체가 부품 안쪽에만 있다
+  assert.doesNotMatch(ui("components/common.tsx"), /\bSELECT_CLASS\b/);
+  const n = ui("components/ui/native-select.tsx");
+  assert.match(n, /<select\s+data-slot="native-select"[\s\S]*?className="h-8 w-full min-w-0 appearance-none rounded-md border border-input bg-card [^"]*focus-visible:ring-2 focus-visible:ring-ring[^"]*"/);
   let seen = 0;
-  for (const f of tsxFiles().filter((x) => x !== "components/ui/native-select.tsx")) {
+  for (const f of tsxFiles()) {
     const s = ui(f);
-    for (let j = s.indexOf("<select "); j >= 0; j = s.indexOf("<select ", j + 1)) { // 태그만(주석 속 '<select>' 글자는 아니다)
-      seen++;
-      const opt = s.indexOf("<option", j);
-      const tag = s.slice(j, opt < 0 ? j + 900 : Math.min(opt, j + 900));
-      assert.match(tag, /className=\{(?:SELECT_CLASS|`(?:block )?w-full \$\{SELECT_CLASS\}`)\}/, `${f}: 맨 select 가 따로 적은 모양을 쓴다 - ${tag.slice(0, 60)}`);
-    }
+    const bare = [...s.matchAll(/<select[\s>]/g)].length; // 줄바꿈 꼴 · 주석 속 태그 꼴까지
+    if (f === "components/ui/native-select.tsx") { assert.equal(bare, 1); continue; }
+    assert.equal(bare, 0, `${f}: 맨 select 가 남았다 - NativeSelect 를 써 주세요`);
+    assert.doesNotMatch(s, /\bSELECT_CLASS\b/, `${f}: 지운 SELECT_CLASS 를 쓴다`);
+    seen += [...s.matchAll(/<NativeSelect\b/g)].length;
   }
-  assert.ok(seen >= 13, `select 를 다 못 읽었다: ${seen}`);
+  assert.ok(seen >= 15, `고르기 상자를 다 못 읽었다: ${seen}`);
 });
