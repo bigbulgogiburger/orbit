@@ -1,7 +1,11 @@
-import { ACTIVITY_RECENT_MS, DELEGATE_STAGES, type ActivityResponse, type ActivityStage } from "../../core/activity-types.ts";
+import { ACTIVITY_RECENT_MS, DELEGATE_STAGES, type ActivityResponse, type ActivityRun, type ActivityStage } from "../../core/activity-types.ts";
+import type { App } from "../../core/app.ts";
 import { orbitAuthMasker } from "../../core/auth-secrets.ts";
 import { all, jsonCol } from "../../core/db.ts";
 import { parseOrbLook } from "../../core/orb-look.ts";
+import { deployment, getTarget } from "../../deploy/store.ts";
+import type { Deployment } from "../../deploy/types.ts";
+import { getPerson } from "../../org/projects.ts";
 import { outputMasker, secretValues } from "../../runner/secrets.ts";
 import { runActivity } from "../../org/run-activity.ts";
 import { ensureRuns, type RunRefs } from "../../org/runs.ts";
@@ -21,6 +25,25 @@ function stageOf(row: Row, refs: RunRefs): ActivityStage | null {
   if (row.kind === "review") return "review";
   if (row.kind === "manual" && refs.observe === true && refs.operation === "diagnosis") return "diagnosis";
   return null;
+}
+
+/** Reads one part and leaves it null when it cannot be read. A display label never blocks the activity read. */
+function readOrNull<T>(read: () => T | null): T | null {
+  try { return read(); } catch { return null; }
+}
+
+/** ORB-530: deploy runs have no agent. Name the target, the build and the person who applied the card. Unknown stays null. */
+function deployOf(app: App, refs: RunRefs, display: (text: string | null) => string | null): ActivityRun["deploy"] {
+  if (refs.deploy !== true) return null;
+  const id = refs.deploymentId;
+  const d = typeof id === "string" ? readOrNull<Deployment>(() => deployment(app, id)) : null;
+  if (d === null) return { target: null, build: null, by: null };
+  const actor = typeof d.actor === "string" && d.actor.startsWith("person:") ? d.actor.slice("person:".length) : null;
+  return {
+    target: display(readOrNull(() => getTarget(app, d.targetId).name)),
+    build: Number.isSafeInteger(d.buildNumber) ? d.buildNumber : null,
+    by: actor === null ? null : display(readOrNull(() => getPerson(app, actor).name)),
+  };
 }
 
 route("GET", "/api/activity", ({ app, person }): ActivityResponse => {
@@ -66,6 +89,7 @@ route("GET", "/api/activity", ({ app, person }): ActivityResponse => {
         ? row.issue_status === null ? null : row.issue_status === "in_review"
         : false,
       activities,
+      deploy: deployOf(app, refs, display),
     };
   }) };
 });

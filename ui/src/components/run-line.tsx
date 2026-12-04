@@ -1,8 +1,8 @@
 import { CircleAlert, FileText, MessageSquare, Pencil, Play, SlidersHorizontal, Terminal } from "lucide-react";
 import { useActivityClock } from "@/hooks/use-activity";
 import type { ActivityStage } from "@/lib/activity";
-import { activityView, activityViewKey } from "@/lib/activity-view";
-import { UNKNOWN_RESULT, runKindLabel, type DelegateResult } from "@/lib/run-text";
+import { activityView, activityViewKey, activityWhat, activityWho } from "@/lib/activity-view";
+import { UNKNOWN_RESULT, type DelegateResult } from "@/lib/run-text";
 import { ActivityTimeText, LivePulse, type LivePulseProps } from "./live-pulse";
 import { Mascot } from "./mascot";
 import { OrbitTrack, type OrbitStep } from "./orbit-track";
@@ -49,10 +49,9 @@ export function RunLine({ run, variant = "band", ...options }: RunLineProps) {
   useActivityClock(now => activityViewKey(run, now, connected));
   const view = activityView(run, Date.now(), options);
   if (!view.visible) return null;
-  const name = run.agent?.name ?? "이름 모름";
+  const name = activityWho(run);
   const project = run.project?.name;
-  const kind = run.stage === "diagnosis" ? "모니터링 진단" : runKindLabel(run);
-  const issue = run.issue?.title ?? kind;
+  const issue = activityWhat(run);
   const steps = run.status !== "running" && run.stage === null && view.state !== "waiting" ? [] : runOrbitSteps(run.kind, run.stage, view.state);
   const props = { run, ...options };
   const orb = (size: number) => <span className="rl-orb">

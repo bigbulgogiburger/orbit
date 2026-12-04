@@ -1,0 +1,367 @@
+{
+  "guides": {
+    "ORB-521": "docs/ORB-521-dev-guide.md",
+    "ORB-522": "docs/ORB-521-dev-guide.md",
+    "ORB-523": "docs/ORB-521-dev-guide.md",
+    "ORB-529": "docs/ORB-521-dev-guide.md",
+    "ORB-530": "docs/ORB-521-dev-guide.md"
+  },
+  "touched": [
+    "src/observe/transport.ts",
+    "test/observe/orb521-service-warning.test.ts",
+    "src/heartbeat/pickup-scope.ts",
+    "ui/src/pages/heartbeat.tsx",
+    "ui/src/pages/work.tsx",
+    "ui/src/components/live-strip.tsx",
+    "test/heartbeat/orb522-stopped-pickup.test.ts",
+    "src/web/offload.ts",
+    "ui/src/lib/plain.ts",
+    "test/web/orb523-worker-down-log.test.ts",
+    "test/web/orb523-worker-stop-copy.test.ts",
+    "src/delegate/start-card.ts",
+    "test/delegate/orb529-start-counter.test.ts",
+    "src/core/activity-types.ts",
+    "src/web/api/activity.ts",
+    "ui/src/lib/activity.ts",
+    "ui/src/lib/activity-view.ts",
+    "ui/src/components/run-line.tsx",
+    "test/web/orb530-activity-deploy.test.ts",
+    "test/web/orb530-live-deploy-render.test.ts",
+    "web/index.html"
+  ],
+  "lanes": [
+    {
+      "name": "orb-521",
+      "key": "ORB-521",
+      "model": "opus",
+      "worktree": false,
+      "files": [
+        "src/observe/transport.ts",
+        "test/observe/orb521-service-warning.test.ts"
+      ],
+      "brief": "ORB-521 을 맡는다(가이드 설계 A, 작업 W1 · W2). sshRead 의 check-service 가지(transport.ts:289-292)에서 checkServiceResult 가 통과한 뒤, 소스 sudo 가 꺼져 있고 로그 종류가 journalctl 이면 stdout 과 withoutSshNotices(stderr) 에서 줄 머리 닻 정규식 /^Warning: some journal files were not opened due to insufficient permissions\\.?\\r?$/m 을 찾아 #506 과 같은 글 · 같은 reason log-permission-denied 로 SshLogTargetFailure 를 던진다. #506 의 글(transport.ts:236)은 상수 JOURNAL_PERMISSION_TEXT 로 빼서 함께 쓰고 글자는 바꾸지 않는다. 판정 줄은 가이드 A 의 GUARD:orb521-warning 줄 글자 그대로. 기존 Hint 검사 · 원격 명령 · 허용 목록은 그대로. 새 시험의 가짜 ssh 는 실측 꼴(Warning 은 systemctl stdout, Hint 없음, 종료 0 · 3, journalctl 은 종료 0 · 빈 출력)로 만들고 probeSshSource(read) · readSource · finishSshSource 세 길을 모두 잰다(orb506-journal-permission.test.ts 의 fixture 꼴). probe.ts · index.ts · 화면은 고치지 않는다.",
+      "dod": [
+        "D1",
+        "D2",
+        "D3"
+      ]
+    },
+    {
+      "name": "orb-522",
+      "key": "ORB-522",
+      "model": "opus",
+      "worktree": false,
+      "files": [
+        "src/heartbeat/pickup-scope.ts",
+        "ui/src/pages/heartbeat.tsx",
+        "ui/src/pages/work.tsx",
+        "ui/src/components/live-strip.tsx",
+        "test/heartbeat/orb522-stopped-pickup.test.ts"
+      ],
+      "brief": "ORB-522 를 맡는다(가이드 설계 B, 작업 W3 · W4, 가정 G1 · G2). 사람이 멈춤의 표지는 run 결과가 아니라 감사 줄 delegate.cancel(actor person:…, subject = run id)이다 - 위임 중단 신호가 데몬 종료와 합쳐져(delegate.ts:348) cancelled/cancelled 만으로는 못 가른다. pickup-scope.ts 에 stoppedByPerson(가장 늦은 위임 run 이 cancelled 이고 그 run 에 사람의 delegate.cancel 감사 줄, ensureAudit 뒤 읽기, 오류면 참)과 PICKUP_STOPPED 를 두고, pickupBlocked 의 기다림 검사 앞에 가이드 B3 의 GUARD:orb522-stopped 줄 글자 그대로 넣어 code stopped_by_person 을 돌려준다. reconcile.ts 는 고치지 않는다(doPickup 이 pickupBlocked 를 이미 두 번 본다). 화면은 heartbeat.tsx SKIP 표 한 줄, work.tsx:514 · live-strip.tsx:119 의 확인 창 글만. 시험은 실제 cancelDelegate(가짜 두뇌) 길을 한 번 이상 쓴다. web/ 은 빌드하지 않는다. [반증 반영: 가이드 끝 절 K1~K3 가 이긴다]",
+      "dod": [
+        "D4",
+        "D5",
+        "D6"
+      ]
+    },
+    {
+      "name": "orb-523",
+      "key": "ORB-523",
+      "model": "opus",
+      "worktree": false,
+      "files": [
+        "src/web/offload.ts",
+        "ui/src/lib/plain.ts",
+        "test/web/orb523-worker-down-log.test.ts",
+        "test/web/orb523-worker-stop-copy.test.ts"
+      ],
+      "brief": "ORB-523 을 맡는다(가이드 설계 C, 작업 W5 · W6, 가정 G5). 원인은 고치지 않는다. offload.ts 에 순수 함수 offloadDiagnostic 와 Slot.job(마지막으로 맡긴 일 종류)을 두고, spawnSlot 의 error · exit 를 사건별 처리로 바꿔 의도한 정지가 아닐 때(s.stop === undefined) 사건마다 [orbit offload] 한 줄을 stderr 에 쓴 뒤 down() 을 부른다(가이드 C3 의 GUARD:orb523-log 줄 글자 그대로). stopConfirmed:false 답(:148)에도 event=reply 한 줄. 메시지 · 스택 · 경로는 싣지 않는다. stopUnknown 글 · 코드 · 503 · fail-closed 는 그대로. 화면은 plain.ts errorView 가 코드 표 CODE_TEXT 를 먼저 보게 하고 GUARD:orb523-copy 줄 글자 그대로. 시험의 일꾼 죽이기는 offload-cancel-r1.test.ts 의 Worker Proxy + preload 꼴. web/ 은 빌드하지 않는다. [반증 반영: 가이드 끝 절 K1~K3 가 이긴다]",
+      "dod": [
+        "D7",
+        "D8",
+        "D9",
+        "D9b",
+        "D10"
+      ]
+    },
+    {
+      "name": "orb-529",
+      "key": "ORB-529",
+      "model": "opus",
+      "worktree": false,
+      "files": [
+        "src/delegate/start-card.ts",
+        "test/delegate/orb529-start-counter.test.ts"
+      ],
+      "brief": "ORB-529 를 맡는다(가이드 설계 D, 작업 W7, 가정 G3). start-card.ts 에 startDecision(WorkItem 에서 version · updatedAt 만 뺀 칸을 키 순서 JSON, 모니터링 이슈 본문 머리의 마지막 · 횟수 두 줄만 자리표시, sha256)과 StartSnapshot.decision(새 카드만)을 두고, startStaleReason 의 판 비교(:97)를 가이드 D4 의 GUARD:orb529-decision 줄 글자 그대로 바꾼다. proposeDelegateStart 는 issueApproval 전에 살아 있는 카드(open · answered)가 낡지 않았으면 그대로 돌려준다(가이드 D5 의 GUARD:orb529-reuse 줄 글자 그대로), 거절 · 보류는 결정 지문 + 나머지 스냅샷이 같으면 declined. startQueued 는 decision 이 있는 카드에 seenVersion 을 넘기지 않는다(beforeStart 의 startStaleReason 이 덩어리 안에서 본다). 낡음 글 · 카드 본문 · 선택지 글은 바꾸지 않는다. 시험은 실제 observe collect 로 횟수를 올린다. observe 모듈을 import 하지 않는다(시험만 import).",
+      "dod": [
+        "D11",
+        "D12",
+        "D13",
+        "D14"
+      ]
+    },
+    {
+      "name": "orb-530",
+      "key": "ORB-530",
+      "model": "opus",
+      "worktree": false,
+      "files": [
+        "src/core/activity-types.ts",
+        "src/web/api/activity.ts",
+        "ui/src/lib/activity.ts",
+        "ui/src/lib/activity-view.ts",
+        "ui/src/components/run-line.tsx",
+        "test/web/orb530-activity-deploy.test.ts",
+        "test/web/orb530-live-deploy-render.test.ts"
+      ],
+      "brief": "ORB-530 을 맡는다(가이드 설계 E, 작업 W8, 가정 G4). 활동 응답에 deploy { target, build, by } | null 을 더한다(배포 run 만). activity.ts 는 refs.deploy 인 줄만 deploy/store.ts 의 deployment · getTarget 과 getPerson 으로 채우고 display() 로 가린다. 못 읽은 칸은 null. 화면은 activity-view.ts 에 activityWho · activityWhat 를 두고 RunLine 의 이름 · 이슈 자리와 activityAnnouncement 가 쓴다(가이드 E3 의 GUARD:orb530-deploy-who 줄 글자 그대로). 배포 아닌 줄은 지금과 같다(orb429 시험 그대로 초록). 렌더 시험은 test/helpers/activity-render.ts 를 쓴다. web/ 은 빌드하지 않는다. [반증 반영: 가이드 끝 절 K1~K3 가 이긴다]",
+      "dod": [
+        "D15",
+        "D16",
+        "D17",
+        "D17b"
+      ]
+    }
+  ],
+  "dod": [
+    {
+      "id": "D1",
+      "text": "(R1, R2) 서비스 확인 Warning: 마법사 읽기 · 정기 읽기 · 첫 읽기 HOLD log-permission-denied, 종료 3 · stderr 도 같음, sudo 켬 · Warning 없음 · 로그 줄 속 같은 글은 막지 않음, problemReason 저장 · 이슈 0건",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/observe/orb521-service-warning.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 8
+      },
+      "human": false
+    },
+    {
+      "id": "D2",
+      "text": "(R1) 위반 주입 - 판정 줄(GUARD:orb521-warning)을 끄면 D1 빨강",
+      "probe": "f=src/observe/transport.ts; t=test/observe/orb521-service-warning.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF 'GUARD:orb521-warning' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb521bak\" && sed -i '/GUARD:orb521-warning/s#if (journalWarned(r, s\\.connection))#if (false)#' \"$f\"; if grep -qF 'GUARD:orb521-warning' \"$f\" && cmp -s \"$f\" \"$f.orb521bak\"; then mv \"$f.orb521bak\" \"$f\"; echo SED_NOOP; exit 6; fi; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb521bak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D3",
+      "text": "(R3) #506 · #507 회귀",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/observe/orb506-journal-permission.test.ts test/observe/orb507-list-reason.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 11
+      },
+      "human": false
+    },
+    {
+      "id": "D4",
+      "text": "(R4, R5) 사람 멈춤(실제 cancelDelegate) → 안 집음 · pickupStatus 새 글 · pickupAhead 안 셈 · 뒤 이슈 집힘 / 데몬 종료 꼴은 집음 / 다시 위임 뒤 평소대로 / 먼저 접수된 wake 는 stopped_by_person 건너뜀 · 막힘 안 셈 / 화면 글 세 곳",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/heartbeat/orb522-stopped-pickup.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 6
+      },
+      "human": false
+    },
+    {
+      "id": "D5",
+      "text": "(R4) 위반 주입 - 판정 줄(GUARD:orb522-stopped)을 끄면 D4 빨강",
+      "probe": "f=src/heartbeat/pickup-scope.ts; t=test/heartbeat/orb522-stopped-pickup.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF 'GUARD:orb522-stopped' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb522bak\" && sed -i '/GUARD:orb522-stopped/s#if (stoppedByPerson(app, w))#if (false)#' \"$f\"; if grep -qF 'GUARD:orb522-stopped' \"$f\" && cmp -s \"$f\" \"$f.orb522bak\"; then mv \"$f.orb522bak\" \"$f\"; echo SED_NOOP; exit 6; fi; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb522bak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D6",
+      "text": "(R4) 집기 회귀",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/heartbeat/pickup.test.ts test/heartbeat/orb319-pickup-starve.test.ts test/heartbeat/orb329-pickup-ahead.test.ts test/heartbeat/orb469-pickup-watch.test.ts test/heartbeat/orb300-direct-pickup.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 26
+      },
+      "human": false
+    },
+    {
+      "id": "D7",
+      "text": "(R6) 일꾼 exit 7 · 잡히지 않은 오류 → 거절은 WORKER_STOP_UNCONFIRMED 그대로 · [orbit offload] 진단 줄(event · exit · lane · job · answered, 경로 · 메시지 없음) · 서버 글 원문 그대로",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb523-worker-down-log.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 3
+      },
+      "human": false
+    },
+    {
+      "id": "D8",
+      "text": "(R7) errorView 가 WORKER_STOP_UNCONFIRMED 에 쉬운 글 · 코드 표지 유지, 다른 코드 그대로, ErrorState 렌더",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb523-worker-stop-copy.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 3
+      },
+      "human": false
+    },
+    {
+      "id": "D9",
+      "text": "(R6) 위반 주입 - 진단 줄(GUARD:orb523-log)을 끄면 D7 빨강",
+      "probe": "f=src/web/offload.ts; t=test/web/orb523-worker-down-log.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF 'GUARD:orb523-log' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb523logbak\" && sed -i '/GUARD:orb523-log/s#process\\.stderr\\.write(#void (#' \"$f\"; if grep -qF 'GUARD:orb523-log' \"$f\" && cmp -s \"$f\" \"$f.orb523logbak\"; then mv \"$f.orb523logbak\" \"$f\"; echo SED_NOOP; exit 6; fi; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb523logbak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D9b",
+      "text": "(R7) 위반 주입 - 코드 표 줄(GUARD:orb523-copy)을 지우면 D8 빨강",
+      "probe": "f=ui/src/lib/plain.ts; t=test/web/orb523-worker-stop-copy.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF 'GUARD:orb523-copy' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb523copybak\" && sed -i '/GUARD:orb523-copy/d' \"$f\"; if grep -qF 'GUARD:orb523-copy' \"$f\" && cmp -s \"$f\" \"$f.orb523copybak\"; then mv \"$f.orb523copybak\" \"$f\"; echo SED_NOOP; exit 6; fi; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb523copybak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D10",
+      "text": "(R6, R7) 일꾼 · 오류 화면 회귀",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/offload.test.ts test/web/offload-crash.test.ts test/web/offload-cancel-r1.test.ts test/web/orb292-next-steps.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 20
+      },
+      "human": false
+    },
+    {
+      "id": "D11",
+      "text": "(R8, R9) 실제 collect 로 횟수만 → 카드 유지 · 같은 카드 · 알림 그대로 / 제목 · 담당 · 본문 다른 줄 · 새 소스 → 만료 / 거절 뒤 declined / 적용 뒤 시작 / 옛 카드 만료 / 모니터링 아닌 이슈 본문 고침 만료",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/delegate/orb529-start-counter.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 8
+      },
+      "human": false
+    },
+    {
+      "id": "D12",
+      "text": "(R8) 위반 주입 - 결정 비교(GUARD:orb529-decision)를 끄면 D11 빨강",
+      "probe": "f=src/delegate/start-card.ts; t=test/delegate/orb529-start-counter.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF 'GUARD:orb529-decision' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb529dbak\" && sed -i '/GUARD:orb529-decision/s#!sameDecision(p, work)#true#' \"$f\"; if grep -qF 'GUARD:orb529-decision' \"$f\" && cmp -s \"$f\" \"$f.orb529dbak\"; then mv \"$f.orb529dbak\" \"$f\"; echo SED_NOOP; exit 6; fi; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb529dbak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D13",
+      "text": "(R8) 위반 주입 - 다시 내지 않기(GUARD:orb529-reuse)를 끄면 D11 빨강",
+      "probe": "f=src/delegate/start-card.ts; t=test/delegate/orb529-start-counter.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF 'GUARD:orb529-reuse' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb529rbak\" && sed -i '/GUARD:orb529-reuse/s#if (live !== undefined \\&\\& #if (false \\&\\& live !== undefined \\&\\& #' \"$f\"; if grep -qF 'GUARD:orb529-reuse' \"$f\" && cmp -s \"$f\" \"$f.orb529rbak\"; then mv \"$f.orb529rbak\" \"$f\"; echo SED_NOOP; exit 6; fi; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb529rbak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D14",
+      "text": "(R9) 착수 카드 회귀",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/delegate/start-card.test.ts test/delegate/start-card-unattended.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 19
+      },
+      "human": false
+    },
+    {
+      "id": "D15",
+      "text": "(R10) GET /api/activity 배포 줄 deploy.target · build · by, 빌드 전 null, 지운 대상 null, 배포 아닌 줄 null, 이름 가림",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb530-activity-deploy.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 4
+      },
+      "human": false
+    },
+    {
+      "id": "D16",
+      "text": "(R10) RunLine 배포 줄 '배포 · 대상 · 빌드 #N' + 사람 이름, by 없음은 이름 모름, 에이전트 줄 · 다른 manual 줄 그대로, 알림 문장도 사람 이름",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb530-live-deploy-render.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 4
+      },
+      "human": false
+    },
+    {
+      "id": "D17",
+      "text": "(R10) 위반 주입 - 누구 판정 줄(GUARD:orb530-deploy-who)을 지우면 D16 빨강",
+      "probe": "f=ui/src/lib/activity-view.ts; t=test/web/orb530-live-deploy-render.test.ts; [ -f \"$t\" ] || { echo TEST_MISSING; exit 4; }; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1 || { echo BASELINE_RED; exit 5; }; grep -qF 'GUARD:orb530-deploy-who' \"$f\" || { echo TOKEN_MISSING; exit 3; }; cp \"$f\" \"$f.orb530bak\" && sed -i '/GUARD:orb530-deploy-who/d' \"$f\"; if grep -qF 'GUARD:orb530-deploy-who' \"$f\" && cmp -s \"$f\" \"$f.orb530bak\"; then mv \"$f.orb530bak\" \"$f\"; echo SED_NOOP; exit 6; fi; npx tsx --test --test-concurrency=1 \"$t\" >/dev/null 2>&1; r=$?; mv \"$f.orb530bak\" \"$f\"; if [ $r -ne 0 ]; then echo INJECTION_FIRED; else echo INJECTION_MISSED; exit 1; fi",
+      "expect": {
+        "pattern": "^INJECTION_FIRED$"
+      },
+      "human": false
+    },
+    {
+      "id": "D17b",
+      "text": "(R10) 활동 회귀",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/activity.test.ts test/web/orb429-activity-render.test.ts test/web/orb429-activity-view.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 17
+      },
+      "human": false
+    },
+    {
+      "id": "D18",
+      "text": "합친 트리 타입 검사",
+      "probe": "npm run typecheck && echo TYPECHECK_OK",
+      "expect": {
+        "pattern": "^TYPECHECK_OK$"
+      },
+      "human": false
+    },
+    {
+      "id": "D19",
+      "text": "합친 뒤 web 다시 빌드 · 빌드 재현 시험",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/ui-bundle.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 1
+      },
+      "human": false
+    },
+    {
+      "id": "D20",
+      "text": "합친 뒤 말 규칙 시험(용어 · 말투 · 긴 줄표)",
+      "probe": "set -o pipefail; npx tsx --test --test-reporter=tap --test-concurrency=1 test/web/orb340-terms.test.ts test/web/orb432-voice.test.ts test/web/orb432-long-dash.test.ts test/web/orb260-tone.test.ts | sed -nE 's/^# tests ([0-9]+)$/tests=\\1/p; /^# fail [0-9]+$/p'",
+      "expect": {
+        "pattern": "^# fail 0$",
+        "min_tests": 4
+      },
+      "human": false
+    },
+    {
+      "id": "D21",
+      "text": "(R1, R2) 사람 · 머지 전 실측(메인): lab 홈 + 실제 EC2 orbit-nolog 계정으로 마법사 3단계가 「못 읽음 · systemd-journal 또는 sudo 안내」가 된다. 같은 EC2 의 systemd-journal 그룹 계정(sudo 끔)과 sudo 켠 계정은 「읽었어요」(W-16)",
+      "human": true
+    },
+    {
+      "id": "D22",
+      "text": "(R4, R5) 사람 · live: 위임 멈추기 뒤 하트비트 틱 두 번이 지나도 다시 돌지 않고 이슈 상세에 새 문구, 「담당에게 위임」을 다시 누르면 돈다",
+      "human": true
+    },
+    {
+      "id": "D23",
+      "text": "(R8) 사람 · live: 표식 에러를 다시 읽혀 횟수가 올라도 착수 카드 1장 그대로 · 새 알림 없음",
+      "human": true
+    },
+    {
+      "id": "D24",
+      "text": "(R10) 사람 · live: 배포 뒤 홈 줄이 '배포 · <대상> · 빌드 #N' + 적용한 사람 이름",
+      "human": true
+    },
+    {
+      "id": "D25",
+      "text": "(R6) 사람 · 3회차: 일꾼이 다시 멈추면 데몬 출력의 [orbit offload] 줄로 가이드 C2 후보 ①~④ 중 무엇인지 적는다",
+      "human": true
+    }
+  ]
+}

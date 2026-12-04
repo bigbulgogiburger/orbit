@@ -146,14 +146,23 @@ export function ro(word: string | null | undefined): string {
   return f === null || f === NONE || f === L ? "로" : "으로";
 }
 
-/** 오류 상자(ErrorState)에 보일 것 - 없는 대상(404)은 '찾지 못했어요', 막힘 코드는 작은 표지와 다음 길. */
+/**
+ * 코드마다 오류 상자에 보일 쉬운 글(ORB-523) - 서버 글 · 코드 · HTTP 상태는 그대로 두고 화면에서만 바꾼다(#436). 표에 없는 코드는 서버 글 그대로.
+ * 코드는 작은 표지로 계속 보인다.
+ */
+const CODE_TEXT: Readonly<Record<string, string>> = {
+  WORKER_STOP_UNCONFIRMED: "저장소를 읽는 일꾼이 멈췄어요. 잠시 뒤 다시 읽어 주세요.", // GUARD:orb523-copy
+};
+
+/** 오류 상자(ErrorState)에 보일 것 - 없는 대상(404)은 '찾지 못했어요', 막힘 코드는 작은 표지와 다음 길, 표(CODE_TEXT)에 있는 코드는 그 글. */
 export function errorView(error: Error): { title: string; text: string; code: string | null; steps: NextStep[]; notFound: boolean } {
   const e = error as Error & { status?: unknown; hint?: unknown };
   const split = splitCode(error.message);
   const code = typeof e.hint === "string" ? e.hint : split.code;
   // 모양이 틀린 주소(서버 idOf - '<무엇> 주소가 올바르지 않아요', 400)도 그 대상은 없다 - 목록으로 가는 버튼을 같이 준다(ORB-292 Z-27).
   const notFound = e.status === 404 || (e.status === 400 && /주소가 올바르지 않아요$/.test(split.text));
-  return { title: notFound ? "찾지 못했어요" : "읽지 못했어요", text: split.text, code, steps: nextSteps(code), notFound };
+  const text = code !== null && Object.hasOwn(CODE_TEXT, code) ? CODE_TEXT[code]! : split.text;
+  return { title: notFound ? "찾지 못했어요" : "읽지 못했어요", text, code, steps: nextSteps(code), notFound };
 }
 
 /** 보류 알림 - 코드 접두를 떼고, 막힘 코드면 그 화면으로 가는 버튼을 붙인다(ESTOP·BUDGET_·no_isolated_executor). sep 은 앞말과 이유 사이(ORB-314). */

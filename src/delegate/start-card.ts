@@ -1,12 +1,13 @@
 // 위임 착수 카드(delegate-start)·대기열·하트비트 일꾼 - 집기(autoPickup)와 착수를 나눈다(spec §5.3, D-024).
 //  · 일꾼(registerWorker "delegate"): 하트비트가 집은 일감을 받는다. 에이전트 autoStart 가 켜졌고 일감 출처가 허용되면(사람이 Orbit 에서 만든
 //    local 일감, 만든 사람이 approver·owner) 바로 시작(trigger auto - 무인 실행 조건·예산·ESTOP 입장 검사 그대로). 아니면 착수 카드만 낸다.
-//  · 착수 카드: 대상 스냅샷 {agentId, workItemId, workVersion, baseCommit, brain, brainFingerprint, repoRoot} 에 묶인다. 그 사이 하나라도 바뀌면 낡음.
+//  · 착수 카드: 이슈의 결정 내용·담당·저장소·base·모델에 묶인다. 옛 카드는 이슈 판 번호를 본다.
 //    적용(apply)은 실행하지 않고 대기열에 한 줄만 넣는다. 틱 작업이 적용된 줄을 집어 trigger human 으로 시작한다 - 한 줄은 한 번만.
 //  · 접수만 된 카드로는 시작하지 않는다(효력은 적용된 답만).
+import { createHash } from "node:crypto";
 import { statSync } from "node:fs";
 import { join } from "node:path";
-import { type Approval, type ApprovalOption, approvalViewHash, cardIdFor, ensureApprovals, getApproval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
+import { type Approval, type ApprovalOption, approvalDeadlinePassed, approvalViewHash, cardIdFor, ensureApprovals, getApproval, issueApproval, registerApprovalKind } from "../approvals/approvals.ts";
 import { getBrain } from "../brains/index.ts";
 import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
@@ -24,7 +25,7 @@ import { type RepoChoice, SANDBOX_NOTE, agentFor, baseOf, beginDelegate, brainFi
 
 export const DELEGATE_START = "delegate-start";
 
-export type StartSnapshot = { agentId: string; workItemId: string; workVersion: number; baseCommit: string; brain: string; brainFingerprint: string; repoRoot: string };
+export type StartSnapshot = { agentId: string; workItemId: string; workVersion: number; baseCommit: string; brain: string; brainFingerprint: string; repoRoot: string; decision?: string };
 
 // 선택지 글은 착수 카드 확인값의 입력이다 - 바꾸면 사람이 이미 거절한 카드를 다시 조른다(proposeDelegateStart). 화면 글은 card-text 표가 바꿔 보인다(ORB-432).
 export const START_OPTIONS: readonly ApprovalOption[] = [
@@ -52,6 +53,29 @@ export const ESTOP_WAIT = "ESTOP 중 대기 — 모두 멈춤을 풀면 다음 �
  */
 export const PREREQ_WAIT = "앞 이슈를 기다려요 - 먼저 끝나야 할 이슈가 끝나면 다음 정기 확인 때 시작해요";
 
+function decisionBody(work: WorkItem): string {
+  if (!work.externalRef?.startsWith("observe:")) return work.body;
+  const boundary = work.body.indexOf("\n\n");
+  if (boundary === -1) return work.body;
+  const header = work.body.slice(0, boundary)
+    .replace(/^마지막: .*$/m, "마지막: -")
+    .replace(/^횟수: \d+$/m, "횟수: -");
+  return header + work.body.slice(boundary);
+}
+
+function startDecision(work: WorkItem): string {
+  const { version: _version, updatedAt: _updatedAt, ...decision } = work;
+  decision.body = decisionBody(work);
+  const fields = Object.entries(decision).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
+  return createHash("sha256").update(JSON.stringify(Object.fromEntries(fields))).digest("hex");
+}
+
+const sameDecision = (p: StartSnapshot, work: WorkItem): boolean =>
+  typeof p.decision === "string" && p.decision === startDecision(work);
+
+const sameStartSnapshot = (p: Record<string, unknown>, snap: StartSnapshot): boolean =>
+  typeof p.decision === "string" && Object.entries(snap).every(([key, value]) => key === "workVersion" || p[key] === value);
+
 /** 지금 상태의 착수 스냅샷. 일감이 할 일이 아니거나 담당·저장소·두뇌를 정할 수 없으면 던진다. */
 export function snapshotFor(app: App, workItemId: string, agentId?: string | null): { snap: StartSnapshot; work: WorkItem; agent: Agent; repo: RepoChoice } {
   const work = getWork(app, workItemId);
@@ -61,7 +85,7 @@ export function snapshotFor(app: App, workItemId: string, agentId?: string | nul
   mustNotWait(app, work);
   const repo = repoFor(app, work.projectId, null, work);
   const profile = getBrain(app, agent.brain);
-  const snap: StartSnapshot = { agentId: agent.id, workItemId: work.id, workVersion: work.version, baseCommit: baseOf(repo), brain: agent.brain, brainFingerprint: brainFingerprint(profile), repoRoot: repo.root };
+  const snap: StartSnapshot = { agentId: agent.id, workItemId: work.id, workVersion: work.version, baseCommit: baseOf(repo), brain: agent.brain, brainFingerprint: brainFingerprint(profile), repoRoot: repo.root, decision: startDecision(work) };
   return { snap, work, agent, repo };
 }
 
@@ -94,7 +118,7 @@ export function startStaleReason(app: App, payload: Record<string, unknown>, o: 
     return work.status === "todo" ? "이슈가 이미 위임돼 더는 할 일이 아니에요" : `이슈가 ${statusText(work.status)}로 바뀌어 더는 할 일이 아니에요`; // GUARD:orb315-status-word
   }
   if (work.assigneeAgentId !== null && work.assigneeAgentId !== p.agentId) return "카드를 낸 뒤 담당이 바뀌었어요";
-  if (work.version !== p.workVersion) return "카드를 낸 뒤 이슈가 바뀌었어요";
+  if (work.version !== p.workVersion && !sameDecision(p, work)) return "카드를 낸 뒤 이슈가 바뀌었어요"; // GUARD:orb529-decision
   let agent: Agent;
   try {
     agent = agentFor(app, work, p.agentId);
@@ -212,15 +236,30 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
   const subjectKey = work.id;
   const input = { kind: DELEGATE_START, subjectKey, projectId: work.projectId, title, body, options: [...START_OPTIONS], recommend, payload, createdBy: o.actor };
   return tx(app.db, () => {
-    const last = one<{ id: string; status: string; answer: string | null; view_hash: string; expired_reason: string | null }>(app.db,
-      "SELECT id, status, answer, view_hash, expired_reason FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 1", cardIdFor(DELEGATE_START, subjectKey));
-    if (last?.status === "applied" && last.answer !== "approve" && last.view_hash === approvalViewHash(input)) return { outcome: "declined", approval: null };
-    const afterDiagnosis = last?.status === "expired" && last.expired_reason === DIAGNOSIS_EXPIRED;
+    const latest = one<{ id: string }>(app.db,
+      "SELECT id FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 1", cardIdFor(DELEGATE_START, subjectKey));
+    const last = latest === undefined ? undefined : getApproval(app, latest.id);
+    const lastVersion = last?.payload.workVersion;
+    // 모니터링 횟수·마지막 시각만 바뀐 경우에는 카드 본문의 발급 당시 판 번호를 유지해요.
+    const sameVersion = lastVersion === work.version || (work.externalRef?.startsWith("observe:") === true
+      && last !== undefined && sameStartSnapshot(last.payload, snap));
+    const live = (last?.status === "open" || last?.status === "answered")
+      && last.payload.agentId === snap.agentId && last.payload.repoRoot === snap.repoRoot
+      && typeof lastVersion === "number" && sameVersion && last.title === title
+      && last.body === [issueLine.replace(/ · \d+번째 판\)$/, ` · ${lastVersion}번째 판)`), ...bodyLines].join("\n")
+      && !approvalDeadlinePassed(last.expiresAt, app.now().toISOString()) ? last : undefined;
+    if (live !== undefined && startStaleReason(app, live.payload, { checkBase: true }) === null) return { outcome: "proposed", approval: live }; // GUARD:orb529-reuse
+    const { decision: _decision, ...legacyPayload } = snap;
+    if (last?.status === "applied" && last.answer !== "approve") {
+      const currentHash = approvalViewHash(last.payload.decision === undefined ? { ...input, payload: legacyPayload } : input);
+      if (last.viewHash === currentHash || sameStartSnapshot(last.payload, snap)) return { outcome: "declined", approval: null };
+    }
+    const afterDiagnosis = last?.status === "expired" && last.expiredReason === DIAGNOSIS_EXPIRED;
     const a = issueApproval(app, { ...input, display, quiet: afterDiagnosis });
     if (afterDiagnosis && a.id !== last.id && a.status === "open") {
       // 알림 중복은 이슈 버전 대신 모델이 읽는 제목·본문까지 포함한 내용으로 확인해요.
       const stableBody = [issueLine.replace(/ · \d+번째 판\)$/, ")"), ...bodyLines].join("\n");
-      const { workVersion: _workVersion, ...stableSnapshot } = snap;
+      const { workVersion: _workVersion, ...stableSnapshot } = legacyPayload;
       const content = approvalViewHash({ ...input, body: stableBody, payload: { ...stableSnapshot, title: work.title, body: work.body } });
       notify(app, { projectId: a.projectId, kind: "approval.new", severity: "warn", title: `승인 카드: ${a.title}`.slice(0, 200),
         body: "승인 카드에서 내용을 보고 정해 주세요.", ref: `#/approvals/${a.id}`, dedupeKey: `delegate-after-diagnosis:${content}` });
@@ -470,8 +509,8 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
       continue;
     }
     try {
-      // seenVersion: 카드가 묶은 일감 version 과 다르면 run 자리 잡기 덩어리 안에서도 거절된다.
-      const s = (await beginDelegate(app, { workItemId: p.workItemId, agentId: p.agentId, actor: `person:${a.answeredBy}`, reason: `착수 카드 ${a.id} 적용`, trigger: "human", baseCommit: p.baseCommit, repoRoot: p.repoRoot, approvalId: a.id, seenVersion: p.workVersion, beforeStart: () => {
+      // 새 카드는 시작 덩어리 안에서 결정 내용을 다시 보고, 옛 카드는 판 번호로도 확인해요.
+      const s = (await beginDelegate(app, { workItemId: p.workItemId, agentId: p.agentId, actor: `person:${a.answeredBy}`, reason: `착수 카드 ${a.id} 적용`, trigger: "human", baseCommit: p.baseCommit, repoRoot: p.repoRoot, approvalId: a.id, ...(typeof p.decision === "string" ? {} : { seenVersion: p.workVersion }), beforeStart: () => {
         const current = getApproval(app, a.id);
         if (current.status !== "applied" || current.answer !== "approve" || current.answeredBy === null || !stillApprover(app, current.answeredBy, current.projectId)) throw new OrbitError("HOLD", "착수 준비 중 승인 효력 또는 결정 권한이 바뀌었어요");
         const reason = startStaleReason(app, current.payload, { checkBase: false });
@@ -482,7 +521,14 @@ export async function startQueued(app: App): Promise<{ started: string[]; skippe
     } catch (e) {
       // 시작 덩어리 안에서 앞 이슈 기다림으로 멈췄으면(run 을 남기지 않았다) 줄을 소진하지 않는다.
       if (e instanceof OrbitError && e.code === "HOLD" && e.detail.reason === WAITING_ON) wait(e.message);
-      else skip((e as Error).message ?? String(e));
+      else if (e instanceof OrbitError && e.code === "CONFLICT" && typeof e.detail.version === "number" && typeof p.decision === "string") {
+        // 비동기 Git 확인 중 판이 올라도 결정 내용이 같으면 집음을 풀고 다음 틱에 다시 확인해요.
+        const reason = startStaleReason(app, a.payload, { checkBase: false });
+        if (reason !== null) skip(`낡음: ${reason}`);
+        else if (run(app.db, "UPDATE delegate_queue SET claimed_at = NULL WHERE approval_id = ? AND claimed_at = ? AND started_run_id IS NULL AND result IS NULL", id, claimedAt) === 1) {
+          out.waiting.push(id);
+        }
+      } else skip((e as Error).message ?? String(e));
     }
   }
   return out;

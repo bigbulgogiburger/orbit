@@ -9,6 +9,7 @@ import { type Run, listRuns } from "../org/runs.ts";
 import { type EstopState, estopState } from "./estop.ts";
 import { type Unattended, unattendedOf } from "./gates.ts";
 import { type TickInfo, tickInfo } from "./loop.ts";
+import { type StoppedPickup, stoppedPickupSummary } from "./pickup-scope.ts";
 import { type Wake, ensureHeartbeat, listWakes, streakOf } from "./store.ts";
 
 export type ProjectControl = {
@@ -22,6 +23,7 @@ export type ProjectControl = {
   dockerEngine: boolean | null;
   currentRun: Run | null;
   lastWakeAt: string | null;
+  stoppedPickup: StoppedPickup | null;
   strikes: number;
   cooldownUntil: string | null;
 };
@@ -75,6 +77,7 @@ export function heartbeatOverview(app: App, o: { limit?: number } = {}): Heartbe
       dockerEngine: hasDockerContext(app, p.execLocation) ? locationEngine(app, p.execLocation) : dockerEngine, // GUARD:orb185-engine-context
       currentRun: listRuns(app, { projectId: p.id, status: "running", limit: 1 })[0] ?? null,
       lastWakeAt: listWakes(app, { projectId: p.id, limit: 1 })[0]?.at ?? null,
+      stoppedPickup: lead === null ? null : stoppedPickupSummary(app, p.id, lead),
       strikes: s.strikes,
       cooldownUntil: s.cooldownUntil,
     };

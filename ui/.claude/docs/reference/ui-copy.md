@@ -28,7 +28,7 @@
 - 예: 서버 merge 글의 'head' 는 화면에서 「끝 커밋」(`lib/merge-gate.ts` `gateReasonText`), 저장된 착수 카드 제목·Jenkins 준비 제목은 화면에서 조사를 고쳐 보인다(`test/web/fu2c-436-copy.test.ts` #436-1·#436-12). 화면 글 19항목의 묶음 시험도 이 파일
 
 ### 서버 글 → 화면 글 (`lib/plain.ts`, ORB-260)
-- `splitCode`(`plain.ts:23`)가 `<코드>: <이유>` 를 떼어 코드는 작은 표지(`CodeHint`)로, 이유만 문장으로. `nextSteps`(`:50`)는 막힘 코드에서 다음 길 링크, `errorView`(`:150`)는 404 를 '찾지 못했어요'로, `heldToast`(`:160`)는 보류 토스트. 풀린 모두 멈춤의 끝말은 `ESTOP_PAST_TAIL`(`:73`)
+- `splitCode`(`plain.ts:23`)가 `<코드>: <이유>` 를 떼어 코드는 작은 표지(`CodeHint`)로, 이유만 문장으로. `nextSteps`(`:50`)는 막힘 코드에서 다음 길 링크, `errorView`(`:150`)는 404 를 '찾지 못했어요'로, `heldToast`(`:160`)는 보류 토스트. 코드별 쉬운 말 표 `CODE_TEXT`(예: `WORKER_STOP_UNCONFIRMED` → 저장소를 읽는 일꾼이 멈췄어요, #523)는 서버 글 · 코드를 그대로 두고 화면에서만 바꾼다. 풀린 모두 멈춤의 끝말은 `ESTOP_PAST_TAIL`(`:73`)
 - 조사는 받침을 보고 고른다 - 서버 `src/core/josa.ts` 와 같은 규칙을 화면에 한 벌 따로 둔다(조사 규칙은 서버에서 import 하지 않는다, `orb293-josa.test.ts` 가 두 쪽 답을 맞춰 본다)
 ```ts
 // ui/src/lib/plain.ts:138 - 받침 있으면 withFinal(이·을·은·과), 없거나 모르면 without

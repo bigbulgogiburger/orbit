@@ -41,8 +41,9 @@ export type Lane = "shared" | "read";
 const LANE_SIZE: Readonly<Record<Lane, number>> = { shared: SIZE, read: 2 };
 
 export type OffloadStop = { confirmed: boolean; forced: boolean };
-type Slot = { w: Worker; lane: Lane; busy: number; dead: boolean; answered: boolean; stop?: { ack: (confirmed: boolean) => void; done: Promise<OffloadStop> } };
-type Wait = { slot: Slot; finish: (reply?: Reply) => void; off: () => void };
+/** job: 이 일꾼에 마지막으로 맡긴 일 종류(#523 진단 줄) - 아직 맡긴 일이 없으면 null. */
+type Slot = { w: Worker; lane: Lane; busy: number; dead: boolean; answered: boolean; job: Job["kind"] | null; stop?: { ack: (confirmed: boolean) => void; done: Promise<OffloadStop> } };
+type Wait = { slot: Slot; job: Job["kind"]; finish: (reply?: Reply) => void; off: () => void };
 const pool: Slot[] = [];
 const waiting = new Map<number, Wait>();
 let seq = 0;
@@ -86,6 +87,17 @@ function settle(w: Wait): void {
   w.off();
   w.slot.busy--;
   if (w.slot.busy === 0) w.slot.w.unref();
+}
+
+/**
+ * 일꾼이 답 없이 끝났거나(exit · error) 정리를 확인 못 했다고 답했을 때(reply) 데몬 출력에 남길 한 줄(#523).
+ * 왜 끝났는지 가를 칸만 고정 key=value 로 싣는다 - 메시지 · 스택 · 홈 · 저장소 경로는 싣지 않는다. 이름 · 코드는 식별자 꼴일 때만, 그 밖은 "-".
+ */
+export function offloadDiagnostic(x: { event: "exit" | "error" | "reply"; lane: Lane; job: Job["kind"] | null; exitCode?: number; name?: string; code?: string; answered: boolean; busy: number; crashes: number }): string {
+  const name = x.name !== undefined && /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(x.name) ? x.name : "-";
+  const code = x.code !== undefined && /^[A-Z][A-Z0-9_]{1,63}$/.test(x.code) ? x.code : "-";
+  const exit = Number.isInteger(x.exitCode) ? String(x.exitCode) : "-";
+  return `[orbit offload] event=${x.event} exit=${exit} name=${name} code=${code} lane=${x.lane} job=${x.job ?? "-"} answered=${x.answered} busy=${x.busy} crashes=${x.crashes}`;
 }
 
 const stopUnknown = (forced: boolean): OrbitError => new OrbitError("UNAVAILABLE", "WORKER_STOP_UNCONFIRMED: 일꾼의 Git 프로세스 트리 종료를 확인하지 못했어요", { stopConfirmed: false, forced });
@@ -134,7 +146,7 @@ function spawnSlot(lane: Lane): Slot | null {
     crashes = MAX_CRASHES;
     return null;
   }
-  const s: Slot = { w, lane, busy: 0, dead: false, answered: false };
+  const s: Slot = { w, lane, busy: 0, dead: false, answered: false, job: null };
   w.unref();
   w.on("message", (r: (Reply & { stopConfirmed?: boolean }) | { control: "stopped"; confirmed: boolean }) => {
     if ("control" in r) { s.stop?.ack(r.confirmed); return; }
@@ -145,6 +157,7 @@ function spawnSlot(lane: Lane): Slot | null {
     settle(x);
     s.answered = true;
     crashes = 0;
+    if (r.stopConfirmed === false) process.stderr.write(offloadDiagnostic({ event: "reply", lane: s.lane, job: x.job, answered: s.answered, busy: s.busy, crashes }) + "\n"); // GUARD:orb523-log-reply
     x.finish(r.stopConfirmed === false ? errorReply(r.id, stopUnknown(false)) : r);
   });
   const down = (): void => {
@@ -155,8 +168,21 @@ function spawnSlot(lane: Lane): Slot | null {
     // 갑자기 죽은 스레드만으로는 자식의 끝을 알 수 없다. 모르는 일을 성공적인 복구로 바꾸지 않는다.
     finishSlot(s, { confirmed: false, forced: true });
   };
-  w.on("error", down);
-  w.on("exit", down);
+  // 의도한 정지(stopSlot)가 아닌 끝만 사건마다 한 줄 남긴다(#523) - error 다음 exit 이 와도 두 줄, 종료 코드를 잃지 않게.
+  w.on("error", (e: unknown) => {
+    if (s.stop === undefined) {
+      const x = typeof e === "object" && e !== null ? e as { name?: unknown; code?: unknown } : {};
+      const name = typeof x.name === "string" ? x.name : undefined, code = typeof x.code === "string" ? x.code : undefined;
+      process.stderr.write(offloadDiagnostic({ event: "error", lane: s.lane, job: s.job, name, code, answered: s.answered, busy: s.busy, crashes }) + "\n"); // GUARD:orb523-log-error
+    }
+    down();
+  });
+  w.on("exit", (code: number) => {
+    if (s.stop === undefined) {
+      process.stderr.write(offloadDiagnostic({ event: "exit", lane: s.lane, job: s.job, exitCode: code, answered: s.answered, busy: s.busy, crashes }) + "\n"); // GUARD:orb523-log
+    }
+    down();
+  });
   pool.push(s);
   return s;
 }
@@ -209,9 +235,10 @@ async function run<T>(app: App, j: Job, lane: Lane = "shared"): Promise<T> {
         else bad(revive(reply));
       } catch (e) { bad(e as Error); }
     });
-    waiting.set(task.id, { slot: s, finish, off: () => signal.removeEventListener("abort", abort) });
+    waiting.set(task.id, { slot: s, job: j.kind, finish, off: () => signal.removeEventListener("abort", abort) });
     signal.addEventListener("abort", abort, { once: true });
     s.busy++;
+    s.job = j.kind;
     s.w.ref();
     s.w.postMessage(task);
   });

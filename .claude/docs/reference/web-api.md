@@ -72,7 +72,7 @@ function mustManage(app, person: Person, projectId: string | null): void {
 - `GET /api/agents`는 기존 agents와 함께 `runStates[id] = {running, latestStatus}`를 준다(`agentRunStates`). 반환할 에이전트별로 최신 1건과 진행 중 여부를 인덱스로 찾으며 전체 runs를 스캔·정렬하지 않는다(`runs_agent_latest`, 부분 인덱스 `runs_agent_running`). 최근 목록 상한은 적용하지 않는다. 같은 시작 시각은 삽입 순서로 가른다. 실행이 없으면 false/null이다. 프로젝트 범위의 에이전트만 조회하며 읽기 권한은 기존 agents·runs와 같은 로그인 범위다.
 
 ### 무거운 읽기는 일꾼 스레드로 (`offload.ts`)
-- `cardStateOff`·`readContextOff`·`assessOff`·`mergeGateOff`(`offload.ts:227-251`)와 `issueGitCardOff`(`gitcards.ts`, 안에서 `assessOff`) - 읽기를 일꾼에 맡긴다. 같은 일꾼의 작업은 순서대로 처리하고 실제 값을 await한 뒤 답한다. 일꾼이 거듭 죽으면 `offloadEnabled()`가 꺼지고 `inline`으로 가며, 이 대체 경로도 비동기 Git을 쓴다(ORB-79). 중단한 일을 대체 계산으로 다시 실행하지 않는다. 데몬 종료로 일꾼의 Git 을 끊으면 Windows 는 트리 전체 종료를 증명하지 못해 `WORKER_STOP_UNCONFIRMED`(모름)로 끝난다 - 읽기마다 작업 개체를 두지 않기 때문이다(ORB-176).
+- `cardStateOff`·`readContextOff`·`assessOff`·`mergeGateOff`(`offload.ts:227-251`)와 `issueGitCardOff`(`gitcards.ts`, 안에서 `assessOff`) - 읽기를 일꾼에 맡긴다. 같은 일꾼의 작업은 순서대로 처리하고 실제 값을 await한 뒤 답한다. 일꾼이 거듭 죽으면 `offloadEnabled()`가 꺼지고 `inline`으로 가며, 이 대체 경로도 비동기 Git을 쓴다(ORB-79). 중단한 일을 대체 계산으로 다시 실행하지 않는다. 데몬 종료로 일꾼의 Git 을 끊으면 Windows 는 트리 전체 종료를 증명하지 못해 `WORKER_STOP_UNCONFIRMED`(모름)로 끝난다 - 읽기마다 작업 개체를 두지 않기 때문이다(ORB-176). 일꾼이 대답 없이 끝나거나(`error`·`exit`) `stopConfirmed: false` 로 답하면 데몬 stderr 에 `[orbit offload]` 진단 한 줄(사건 · 종료 코드 · 오류 이름 · 줄 · 일 종류, 메시지 · 경로 없음)을 남긴다(#523). 화면은 이 코드를 `plain.ts` `CODE_TEXT` 의 쉬운 말로 보인다
 - 일꾼 줄 고르기(#433, `LANE_SIZE` - `shared` 는 CPU-2 개, 1~4 / `read` 는 2): 열린 저장소 화면이 merge 버튼을 켜기 전에 기다리는 읽기(판정 `mergeGateOff`, `GET …/repos/:root/card`)면 `read`, 그 밖(attention 의 저장소마다 카드 · 실행의 맥락 · 카드 발급 증거)이면 기본 `shared`. 공용 일이 일꾼을 다 채워도 판정이 그 뒤에 줄 서지 않는다. 판정 값은 기억하지 않는다(쓰기 직전 `mergeNow` 는 일꾼을 쓰지 않고 다시 판정).
 - attention 의 카드는 `cardState(…, reuse=true)` 로 읽어, 살아 있는 Git 문맥과 바뀔 수 있는 카드 입력 파일의 도장(`card-state-stamp.ts` `cardStateStamp`, 경로 128개·2MB 상한)이 같을 때만 지난 결과를 다시 쓴다(ORB-371, 32개). 저장소 화면의 `/card` 는 늘 새로 읽는다.
 - `GET /api/attention` 은 `attentionWithDecisionTimes`(`attention-times.ts`) - 같은 카드 묶음을 여럿이 동시에 부르면 하나로 합치고(`coalesce`), `decide` 줄에는 최신판 발급 시각, `apply` 줄에는 답한 시각을 `at` 으로 단다(ORB-373). 기다리는 이슈의 갈래 판정은 ORB-402.
@@ -89,7 +89,7 @@ function mustManage(app, person: Person, projectId: string | null): void {
 - `merge.ts` 가 이 두 길을 등록한다(그래서 `merge.ts` 8개)
 
 ### 활동 (`api/activity.ts`, ORB-430)
-- `GET /api/activity` - 도는 실행과 최근(`ACTIVITY_RECENT_MS` 2분) 끝난 실행의 단계·에이전트·프로젝트·이슈·활동 줄(`runActivity`). `waitingForHuman` 은 위임 후보가 사람 검토(in_review)에 넘어갔다는 표시일 뿐 승인·효력이 아니다. 전체 owner 는 전부, 그 밖은 **구성원인 프로젝트**의 것만(`project_members`). 글은 `outputMasker` + `orbitAuthMasker` 로 가린다
+- `GET /api/activity` - 도는 실행과 최근(`ACTIVITY_RECENT_MS` 2분) 끝난 실행의 단계·에이전트·프로젝트·이슈·활동 줄(`runActivity`). 배포 실행 줄은 `deploy { target, build, by } | null`(대상 이름 · 빌드 번호 · 보낸 사람, 모르면 그 칸 null, #530)을 싣는다. `waitingForHuman` 은 위임 후보가 사람 검토(in_review)에 넘어갔다는 표시일 뿐 승인·효력이 아니다. 전체 owner 는 전부, 그 밖은 **구성원인 프로젝트**의 것만(`project_members`). 글은 `outputMasker` + `orbitAuthMasker` 로 가린다
 - SSE 의 활동 주제(`ACTIVITY_TOPIC`)도 같은 범위로 보낼 때마다 다시 거른다 - 다른 주제는 기존 범위 그대로. 세션이 끝났으면 흐름을 닫는다(`sessions.isLive`, 서버 push 는 방문으로 세지 않음)
 
 ### Orbit 로그인 값 가리기 (`src/core/auth-secrets.ts`, ORB-413·415)

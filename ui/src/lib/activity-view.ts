@@ -1,6 +1,6 @@
 import { activityStageText, activityTiming, activityVisible } from "./activity.ts";
 import type { ActivityEntry, ActivityKind, ActivityRun, ActivityStage, ActivityState } from "./activity.ts";
-import { isCode, outcomeLabel, withoutSandboxNote } from "./run-text.ts";
+import { isCode, outcomeLabel, runKindLabel, withoutSandboxNote } from "./run-text.ts";
 
 export type ActivityViewState = ActivityState | "busy" | "waiting" | "ended" | "failed" | "cancelled" | "held";
 export type ActivityViewOptions = {
@@ -37,6 +37,25 @@ const verbs: Record<Exclude<ActivityKind, "progress">, string> = {
 };
 const busyNote = "Orbit 이 이 PC 에서 돌리는 단계예요";
 export const UNKNOWN_STAGE = "단계를 확인 못 했어요";
+export const UNKNOWN_NAME = "이름 모름";
+
+/** 줄의 「누구」(ORB-530) - 배포 줄은 카드를 적용한 사람, 그 밖은 에이전트. 모르면 이름을 지어내지 않는다. */
+export function activityWho(run: ActivityRun): string {
+  if (run.deploy) return run.deploy.by ?? UNKNOWN_NAME; // GUARD:orb530-deploy-who
+  return run.agent?.name ?? UNKNOWN_NAME;
+}
+
+/** 줄의 「무엇」(ORB-530) - 배포 줄은 「배포 · 대상 · 빌드 #N」(모르는 칸은 뺀다), 그 밖은 이슈 제목 또는 실행 종류. */
+export function activityWhat(run: ActivityRun): string {
+  if (run.deploy) {
+    const { target, build } = run.deploy;
+    const parts = ["배포"];
+    if (target) parts.push(target);
+    if (build !== null) parts.push(`빌드 #${build}`);
+    return parts.join(" · ");
+  }
+  return run.issue?.title ?? (run.stage === "diagnosis" ? "모니터링 진단" : runKindLabel(run));
+}
 
 function timestamp(value: string | null): number {
   const ms = value === null ? NaN : Date.parse(value);
@@ -188,5 +207,5 @@ export function activityAnnouncement(run: ActivityRun, before: Pick<View, "state
   const stateChanged = before.state !== after.state;
   const text = stateChanged && (after.state === "quiet" || after.state === "long-quiet" || after.state === "unknown")
     ? after.main : before.stage !== after.stage ? after.stage : null;
-  return text === null ? null : `${run.agent?.name ?? "이름 모름"}, ${text}`;
+  return text === null ? null : `${activityWho(run)}, ${text}`;
 }
