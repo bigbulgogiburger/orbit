@@ -433,7 +433,7 @@ const entriesOf = (root: string, skip: (name: string, path: string) => boolean):
 const noHiddenOrDoc = (root: string) => (name: string, p: string) => noHidden(name) || (/\.md$/i.test(name) && relOf(root, p).split("/")[0] !== "public" && statSync(p).isFile());
 const sourceEntries = () => [
   ...entriesOf(UI, noHiddenOrDoc(UI)),
-  ...["src/core/orb-look.ts", "src/brains/address.ts", "src/deploy/parameter-secrets.ts"].map(rel => ({ rel: "../" + rel, bytes: readFileSync(join(ROOT, rel)) })),
+  ...["src/core/orb-look.ts", "src/brains/address.ts", "src/brains/pricing.ts", "src/deploy/parameter-secrets.ts"].map(rel => ({ rel: "../" + rel, bytes: readFileSync(join(ROOT, rel)) })),
 ];
 const outputEntries = () => entriesOf(WEB, (_, p) => p === join(WEB, ".build-stamp"));
 const sourceHash = (e: Entry[]) => treeHash(e, () => true);

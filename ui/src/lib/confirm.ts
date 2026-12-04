@@ -86,15 +86,34 @@ export function builderDirty(text: string, chatLines: number): boolean {
   return text.trim() !== "" || chatLines > 0;
 }
 export const CLOSE_CHAT_CONFIRM = "대화를 닫을까요? 지금까지 답은 사라져요.";
+/** 확인한 닫기에서 서버 대화를 닫지 못했을 때(ORB-538) - 창은 닫혔다. */
+export const CLOSE_CHAT_FAILED = "창은 닫았지만 대화를 닫지 못했어요 - 대화는 아직 열려 있어요.";
 
 /**
  * 만들기 창 닫기 묻기의 상태 전이 - request(Esc·바깥·닫기 버튼)·keep(계속 쓰기)·confirm(닫기)·clean(대화가 비었음:
  * 양식으로 직접·저장 뒤 닫힘). 대화가 비면 묻던 것도 지워 다음 창에 남지 않게 한다.
  */
 export type CloseEvent = "request" | "keep" | "confirm" | "clean";
-export function closeAsk(ev: CloseEvent, dirty: boolean): { asking: boolean; close: boolean } {
-  if (ev === "request") return dirty ? { asking: true, close: false } : { asking: false, close: true };
-  return { asking: false, close: ev === "confirm" };
+/** closeChat: 사람이 확인한 「닫기」라 서버 대화도 닫는다(ORB-538). 확인 없이 깨끗하게 닫히면 이어 하기 대상이라 닫지 않는다. */
+export function closeAsk(ev: CloseEvent, dirty: boolean): { asking: boolean; close: boolean; closeChat: boolean } {
+  if (ev === "request") return dirty ? { asking: true, close: false, closeChat: false } : { asking: false, close: true, closeChat: false };
+  return { asking: false, close: ev === "confirm", closeChat: ev === "confirm" };
+}
+
+/**
+ * 만들기 창의 설명 대화(ORB-538) - 열린 대화 id, 첫 요청이 아직 돌아오지 않음(starting), 첫 요청이 id 없이 끝남(gone).
+ * 첫 요청마다 번호(token)를 달아, 앞 창의 늦은 응답이 다음 창의 대화 표시를 덮지 않게 한다(Codex r1).
+ */
+export type BuilderChat = { id: string; token?: number } | { starting: true; token: number } | { gone: number } | null;
+
+/**
+ * 확인한 닫기가 서버에서 닫을 대화 - id 를 알면 그 id, 첫 요청이 돌아오는 중이면 그 요청 번호(돌아오면 닫는다).
+ * next 는 닫은 뒤의 상태(닫은 대화를 다시 닫지 않게 비운다).
+ */
+export function chatToClose(chat: BuilderChat): { id: string | null; token: number | null; next: BuilderChat } {
+  if (chat === null || "gone" in chat) return { id: null, token: null, next: null };
+  if ("id" in chat) return { id: chat.id, token: null, next: null };
+  return { id: null, token: chat.token, next: null };
 }
 
 /**

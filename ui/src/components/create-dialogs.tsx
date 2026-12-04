@@ -21,8 +21,8 @@ import { workNeed } from "@/lib/empty";
 import { repoPathExample } from "@/lib/folders";
 import { ROLE_DOES, ROLE_LEAD_DEFAULT_WHY, ROLE_USE, START_MODE, attachToast } from "@/lib/setup";
 import { MODE, ROLE, WORK_KIND } from "@/lib/labels";
-import { CLOSE_CHAT_CONFIRM, closeAsk, type CloseEvent } from "@/lib/confirm";
-import { bumpChange, closeCreate, createDirtyStore, createReturnTo, createStore_, sessionStore, toast, useStore, type CreateKind } from "@/lib/store";
+import { type BuilderChat, CLOSE_CHAT_CONFIRM, CLOSE_CHAT_FAILED, chatToClose, closeAsk, type CloseEvent } from "@/lib/confirm";
+import { builderChatStore, bumpChange, closeCreate, createDirtyStore, createReturnTo, createStore_, sessionStore, toast, useStore, type CreateKind } from "@/lib/store";
 import { focusBack } from "@/lib/focus-return";
 import type { Agent, BrainList, Goal, Project } from "@/lib/types";
 import { Notice } from "@/components/common";
@@ -229,6 +229,46 @@ function RoleHelp({ role }: { role: string }) {
 }
 
 /** 에이전트 만들기 - 설명해서 만들기(되묻기 대화, ORB-197)와 양식으로 직접. 초안은 양식을 채울 뿐이고 저장은 양식의 [만들기]만. */
+/** 서버 대화 닫기(ORB-538) - 실패해도 창은 이미 닫혔다, 알림만. 답하는 중이면 서버가 요청을 기억했다가 답이 끝나는 대로 닫는다. */
+function closeChatOnServer(id: string): void {
+  void post(`/api/clarify/${enc(id)}/close`, {}).catch(() => toast(CLOSE_CHAT_FAILED, "warn"));
+}
+
+/** 첫 요청이 돌아오기 전에 「닫기」를 확인한 요청 번호들 - 요청마다 따로라 다음 창의 대화가 앞 표시를 덮지 않는다(Codex r1). */
+const closeWhenStarted = new Set<number>();
+/** 가장 늦게 시작한 첫 요청 번호 - 그보다 앞 요청의 늦은 응답은 지금 창의 대화 표시를 바꾸지 않는다(Codex d1). */
+let latestStart = 0;
+
+/**
+ * AgentBuilder 가 알린 설명 대화(ORB-538) - 확인한 「닫기」가 닫을 id 를 적어 둔다.
+ * 닫기로 표시한 요청의 id 가 돌아오면 바로 닫는다. 앞 요청의 늦은 알림은 지금 창의 표시(다른 번호)를 지우지 않는다.
+ */
+export function noteBuilderChat(chat: BuilderChat): void {
+  const now = builderChatStore.get();
+  const mine = (token: number): boolean => now !== null && "starting" in now && now.token === token;
+  if (chat !== null && "gone" in chat) {
+    closeWhenStarted.delete(chat.gone);
+    if (mine(chat.gone)) builderChatStore.set(null);
+    return;
+  }
+  if (chat !== null && "id" in chat && chat.token !== undefined && closeWhenStarted.delete(chat.token)) {
+    if (mine(chat.token)) builderChatStore.set(null);
+    closeChatOnServer(chat.id);
+    return;
+  }
+  if (chat !== null && "starting" in chat) latestStart = Math.max(latestStart, chat.token);
+  else if (chat !== null && "id" in chat && chat.token !== undefined && chat.token < latestStart) return; // 앞 창의 늦은 응답 - 닫기를 확인하지 않은 대화는 그대로 둔다
+  builderChatStore.set(chat);
+}
+
+/** 확인한 「닫기」 - id 를 알면 바로 닫고, 첫 요청이 돌아오는 중이면 그 번호를 표시해 돌아오는 대로 닫는다. */
+function closeBuilderChat(): void {
+  const target = chatToClose(builderChatStore.get());
+  builderChatStore.set(target.next);
+  if (target.id !== null) closeChatOnServer(target.id);
+  if (target.token !== null) closeWhenStarted.add(target.token);
+}
+
 function AgentCreate({ preset }: { preset: Record<string, string> }) {
   const [mode, setMode] = useState<"describe" | "form">(preset.mode === "form" ? "form" : "describe");
   const [filled, setFilled] = useState<Record<string, string>>(preset);
@@ -254,6 +294,7 @@ function AgentCreate({ preset }: { preset: Record<string, string> }) {
           <AgentBuilder
             projectId={preset.projectId ?? ""}
             resumeClarifyId={preset.resumeClarifyId}
+            onChat={noteBuilderChat}
             onDraft={(s) => {
               if (s.draft === null) return;
               setFilled({ ...preset, ...draftPreset(s.draft), projectId: s.projectId ?? "", clarifyId: s.id });
@@ -375,6 +416,10 @@ export function CreateDialogs() {
   const step = (ev: CloseEvent) => {
     const r = closeAsk(ev, dirty);
     setAskClose(r.asking);
+    // 확인한 「닫기」만 서버 대화도 닫는다(ORB-538). 첫 요청이 돌아오는 중이면 돌아오는 대로 noteBuilderChat 이 닫는다.
+    if (r.closeChat) {
+      closeBuilderChat();
+    }
     if (r.close) closeCreate();
   };
   // 대화가 비면(양식으로 직접·저장 뒤 닫힘) 묻던 것도 지운다 - 다음 창에 남지 않게.

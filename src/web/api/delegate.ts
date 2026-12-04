@@ -2,6 +2,7 @@
 // 맡기기·멈추기는 저장소 코드·두뇌를 내 권한으로 돌리는 일이라 이 프로젝트의 결정 권한(owner·approver)이 있는 사람만.
 import { cardIdFor, getApproval, sweepExpired } from "../../approvals/approvals.ts";
 import { permissionRequestsByRun, writeDenials } from "../../approvals/brain-permission.ts";
+import { ledgerStatusOfRuns } from "../../budget/ledger.ts";
 import type { App } from "../../core/app.ts";
 import { all } from "../../core/db.ts";
 import { OrbitError, idOf, intIn } from "../../core/errors.ts";
@@ -40,7 +41,9 @@ route("POST", "/api/runs/:id/cancel", async ({ app, params, person, actor }) => 
 
 route("GET", "/api/runs/:id", ({ app, params }) => {
   const r = getRun(app, params.id as string);
-  return { run: r, live: isLive(r.id) };
+  // 링크로 연 run 도 목록과 같이 원장 상태를 싣는다 - 구독 run 이 금액으로 보이지 않게(ORB-539, Codex d1).
+  const ledger = ledgerStatusOfRuns(app, [r.id]).get(r.id);
+  return { run: ledger === undefined ? r : { ...r, costLedger: ledger }, live: isLive(r.id) };
 });
 
 route("GET", "/api/work/:id/runs", ({ app, params }) => {

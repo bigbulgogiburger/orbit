@@ -420,7 +420,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       costUsd: spent.usd,
       costStatus: spent.costStatus,
       sessionKey: br?.sessionKey ?? null,
-      refs: { ...refs, stage: "done", retryable: status === "held" && workTo === "todo" && (TEMPORARY.has(br?.outcome ?? "") || outcome === "brain-missing" || outcome === "brain-unavailable" || outcome === "worktree-failed"), ...(br === null ? {} : { brainOutcome: br.outcome, usageComplete: br.usageComplete && spent.usage !== null }) },
+      refs: { ...refs, ...(rvSpend !== null ? { reviewSpend: true } : {}), stage: "done", retryable: status === "held" && workTo === "todo" && (TEMPORARY.has(br?.outcome ?? "") || outcome === "brain-missing" || outcome === "brain-unavailable" || outcome === "worktree-failed"), ...(br === null ? {} : { brainOutcome: br.outcome, usageComplete: br.usageComplete && spent.usage !== null }) },
     });
     if (status === "succeeded") tell(app, w, c.runId, "info", `변경이 준비됐어요: ${w.title}`, o.summary);
     else {
@@ -449,10 +449,11 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     touchRun(app, c.runId, { refs: brainRunInfo(profile) });
     if (profile.location !== "local") refs.brainLocation = profile.location;
     const probe = await probeBrain(app, profile);
+    // 연결 확인 중 사람이 멈췄으면 확인 결과와 상관없이 멈춤이다 - 보류로 끝나면 하트비트가 다시 집는다(Codex d1).
+    if (c.signal.aborted) return cancelled("시작 전");
     if (probe.status !== "pass" && probe.status !== "warn") {
       return finish("held", "brain-unavailable", "todo", { summary: "모델 연결을 확인하지 못했어요.", error: probe.checks.map((x) => x.message).join(" · ") });
     }
-    if (c.signal.aborted) return cancelled("시작 전");
 
     // 4. base 에서 후보 작업공간. 저장소가 심은 훅이 돌지 않게 빈 훅 폴더를 준다.
     // 자리는 저장소 밖 Orbit 홈 아래다(#41) - .git 안에 두면 두뇌(Claude Code)가 그 아래를 민감한 경로로 보고 쓰기를 거절한다(2026-10-15 실측, 후보가 늘 "바뀐 것 없음").
@@ -487,6 +488,8 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     }
     if (mustHold(br)) {
       if (br.outcome === "cancelled" && br.providerStopped === true) return cancelled("모델 실행 중");
+      // 모델이 뜨기 전에 끊긴 것도 멈춤이다(#534).
+      if (c.signal.aborted && br.providerStopped === true) return cancelled(br.outcome === "unavailable" ? "시작 전" : "모델 실행 중");
       if (br.providerStopped === "unknown") return finish("held", `brain:${br.outcome}`, "blocked", { summary: "모델이 끝났는지(자식 프로세스가 멈췄는지) 확인하지 못했어요", error: br.error ?? undefined });
       return finish("held", `brain:${br.outcome}`, TEMPORARY.has(br.outcome) ? "todo" : "blocked", { summary: "모델이 일을 마치지 못했어요.", error: br.error ?? undefined });
     }

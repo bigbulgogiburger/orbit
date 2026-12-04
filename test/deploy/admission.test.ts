@@ -5,6 +5,7 @@ import test, { after } from "node:test";
 import { admit, type AdmissionRequest } from "../../src/core/hooks.ts";
 import { budgetAdmission, createBudget } from "../../src/budget/budget.ts";
 import { costOfRun, repairLedger, unsettledRuns, usageSum } from "../../src/budget/ledger.ts";
+import { saveBrain } from "../../src/brains/registry.ts";
 import { setEstop } from "../../src/heartbeat/index.ts";
 import { createProject } from "../../src/org/projects.ts";
 import { mkdtempSync } from "node:fs";
@@ -28,7 +29,9 @@ test("deploy goes without a budget: unset, zero, hard-reached, unpriced and unse
     const app = memApp(); const p = createProject(app, { name: kind }, "test");
     createBudget(app, { scope: "global", metric: kind === "unpriced" ? "usd" : kind === "unsettled" ? "tokens" : "runs", window: "day", ...(kind === "zero" ? { limit: 0 } : kind === "hard" ? { limit: 1 } : { limit: 100 }) }, "test");
     if (kind === "hard" || kind === "unpriced") {
-      const r = startRun(app, { kind: "delegate", projectId: p.id, brain: "codex" });
+      // 가격 모름 줄은 값 매기는 방식을 '모름'으로 정한 모델로 만든다 - 정해 두지 않은 이 PC 로그인 모델은 구독으로 센다(ORB-539)
+      if (kind === "unpriced") saveBrain(app, { name: "codex-unknown", kind: "codex", permission: "read-only", options: { pricing: "unknown" } }, "test");
+      const r = startRun(app, { kind: "delegate", projectId: p.id, brain: kind === "unpriced" ? "codex-unknown" : "codex" });
       endRun(app, r.id, { status: "failed", outcome: "fixture", usage: zero, costUsd: kind === "unpriced" ? null : 0, costStatus: kind === "unpriced" ? "unpriced" : "reported" });
     }
     if (kind === "unsettled") startRun(app, { kind: "delegate", projectId: p.id, brain: "codex" });

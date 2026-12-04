@@ -16,7 +16,7 @@ import { enc, get, post } from "@/lib/api";
 import { AGENT_NEED_BRAIN, BRAIN_LINK, authChip, brainKindText, pickBrain } from "@/lib/brains";
 import { type ClarifySession, NO_TOOL_GUARANTEE, clarifyBrainNote, clarifyBrainText, clarifyBrains, detectLines, readSession, turnNotice, type TurnResult } from "@/lib/clarify";
 import { NAME_TAKEN, brainNames, canMakeAgent, connectBody, detectView, readDetected } from "@/lib/setup";
-import { builderDirty } from "@/lib/confirm";
+import { type BuilderChat, builderDirty } from "@/lib/confirm";
 import { clearChatReturn, closeCreate, createDirtyStore, openCreate, sessionStore, toast, useStore } from "@/lib/store";
 import type { DetectedBrain } from "@/lib/types";
 
@@ -47,7 +47,11 @@ export function initialBuilderProject(preset: string, owner: boolean, projectIds
   return projectIds.length === 1 && !resuming ? projectIds[0]! : "";
 }
 
-export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { projectId: string; resumeClarifyId?: string | undefined; onDraft: (s: ClarifySession) => void }) {
+/** onChat: 열린 설명 대화를 만들기 창에 알린다(ORB-538) - 확인한 「닫기」가 그 대화를 서버에서도 닫는다. 첫 요청 중이면 starting. */
+/** 첫 요청 번호(ORB-538) - 창이 닫힌 뒤 돌아온 응답이 어느 요청의 것인지 가른다. */
+let startSeq = 0;
+
+export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft, onChat }: { projectId: string; resumeClarifyId?: string | undefined; onDraft: (s: ClarifySession) => void; onChat?: (chat: BuilderChat) => void }) {
   const dir = useDir();
   const owner = useStore(sessionStore)?.person.role === "owner";
   const list = useApi<unknown>("/api/brains");
@@ -71,6 +75,11 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
     createDirtyStore.set(dirty);
   }, [dirty]);
   useEffect(() => () => createDirtyStore.set(false), []);
+  // 지금 보이는 대화 id - 처음(대화 없음)에는 지난 창의 id 를 비운다(ORB-538).
+  const chatId = session?.id ?? null;
+  useEffect(() => {
+    onChat?.(chatId === null ? null : { id: chatId });
+  }, [chatId, onChat]);
   useEffect(() => {
     if (!resumeClarifyId || resume.data === undefined) return;
     const s = readSession(resume.data);
@@ -241,7 +250,17 @@ export function AgentBuilder({ projectId: preset, resumeClarifyId, onDraft }: { 
       {/* '양식으로 직접'은 창 위 탭에 이미 있다 - 여기서 또 보이지 않는다(ORB-248) */}
       {/* 꺼진 이유는 버튼 아래 오른쪽 - 같은 창 「양식으로 직접」 탭과 같은 FormActions(ORB-325 7) */}
       <FormActions>
-        <ActionButton className="px-5" disabled={text.trim() === "" || picked === ""} disabledReason={text.trim() === "" ? "어떤 에이전트가 필요한지 적으면 시작할 수 있어요" : "대화할 모델을 골라 주세요"} onAct={async () => { clearChatReturn(); return take(await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text })); }}>
+        <ActionButton className="px-5" disabled={text.trim() === "" || picked === ""} disabledReason={text.trim() === "" ? "어떤 에이전트가 필요한지 적으면 시작할 수 있어요" : "대화할 모델을 골라 주세요"} onAct={async () => {
+          clearChatReturn();
+          // 첫 요청은 모델 답까지 기다린다 - 그 사이 확인한 「닫기」는 돌아온 id 로 닫는다(ORB-538, onChat 쪽에서).
+          const token = ++startSeq;
+          onChat?.({ starting: true, token });
+          let r: TurnReply;
+          try { r = await post<TurnReply>("/api/clarify", { purpose: "agent", projectId: projectId || null, brain: picked, text }); } catch (e) { onChat?.({ gone: token }); throw e; }
+          const s = readSession(r.session);
+          onChat?.(s !== null ? { id: s.id, token } : { gone: token });
+          return take(r);
+        }}>
           <MessageCircleQuestion aria-hidden="true" />
           대화 시작
         </ActionButton>

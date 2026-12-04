@@ -7,13 +7,16 @@ import type { App } from "../core/app.ts";
 import { audit } from "../core/audit.ts";
 import { all, inTx, migrate, one, run, tx } from "../core/db.ts";
 import { getBrain } from "../brains/registry.ts";
+import { authOf } from "../brains/auth.ts";
+import { isPricingAuth, type Pricing, PRICINGS, pricingAuthOf, pricingFor } from "../brains/pricing.ts";
 import { type Run, ensureRuns, getRun } from "../org/runs.ts";
 
 export const BUDGET_SCOPES = ["global", "project", "agent"] as const;
 export const BUDGET_METRICS = ["runs", "tokens", "wall_ms", "usd"] as const;
 export const BUDGET_WINDOWS = ["day", "month"] as const;
 export const COST_STATUSES = ["reported", "estimated", "unpriced", "subscription", "none"] as const;
-export const PRICINGS = ["metered", "subscription_included", "unknown"] as const;
+// 값 매기는 방식은 brains/pricing.ts 가 원본이다(화면도 같이 쓴다, ORB-539).
+export { PRICINGS, type Pricing };
 /** 두뇌를 부르는 일의 run 종류 - 두뇌 이름이 없어도 이 종류면 예산에 센다(두뇌 이름을 빠뜨려 원장을 비켜 가지 않게). */
 export const BUDGETED_RUN_KINDS = ["delegate", "skill-summary", "review", "skill-build", "skill-test", "skill-grade"] as const;
 
@@ -21,7 +24,6 @@ export type BudgetScope = (typeof BUDGET_SCOPES)[number];
 export type BudgetMetric = (typeof BUDGET_METRICS)[number];
 export type BudgetWindow = (typeof BUDGET_WINDOWS)[number];
 export type LedgerStatus = (typeof COST_STATUSES)[number];
-export type Pricing = (typeof PRICINGS)[number];
 
 export type CostEvent = {
   id: number;
@@ -235,13 +237,20 @@ const toEvent = (r: Record<string, unknown>): CostEvent => ({
 
 export const isBudgetedRun = (r: Pick<Run, "brain" | "kind"> & { refs?: Run["refs"] }): boolean => r.brain !== null || r.refs?.observe === true || (BUDGETED_RUN_KINDS as readonly string[]).includes(r.kind);
 
-/** 두뇌 프로필의 값 매기는 방식(options.pricing). 없거나 모르는 값·두뇌가 지워졌으면 unknown. */
-export function pricingOf(app: App, brain: string | null): { pricing: Pricing; model: string | null } {
+/**
+ * 두뇌 프로필의 값 매기는 방식. 정해 둔 글(options.pricing)이 이기고, 없으면 로그인 방식에서 따라온다(ORB-539 - 이 PC 로그인은 구독, API 키는 쓴 만큼).
+ * 읽을 때 정한다 - 저장된 프로필·옛 원장 줄은 고치지 않는다. 두뇌가 지워졌으면 unknown.
+ * run 이 두뇌를 부를 때의 로그인 방식을 남겼으면(refs.brainAuth) 그것을 쓴다 - 도는 사이 프로필을 바꿔도 그때의 방식으로 센다.
+ * 기본으로 따라온 구독은 그 run 에 리뷰 비용이 더해졌으면(refs.reviewSpend) 쓰지 않는다 - 리뷰 모델의 API 요금이 구독에 묻혀 금액 예산에서 빠지지 않게.
+ */
+export function pricingOf(app: App, brain: string | null, at: { authMode?: unknown; reviewSpend?: unknown } = {}): { pricing: Pricing; model: string | null } {
   if (brain === null) return { pricing: "unknown", model: null };
   try {
     const p = getBrain(app, brain);
-    const v = p.options.pricing;
-    return { pricing: typeof v === "string" && (PRICINGS as readonly string[]).includes(v) ? (v as Pricing) : "unknown", model: p.model };
+    const mode = isPricingAuth(at.authMode) ? at.authMode : pricingAuthOf(p.kind, authOf(p).mode, p.envAllow);
+    const f = pricingFor(p.options.pricing, mode);
+    if (f.source === "default" && f.pricing === "subscription_included" && at.reviewSpend === true) return { pricing: "unknown", model: p.model };
+    return { pricing: f.pricing, model: p.model };
   } catch {
     return { pricing: "unknown", model: null };
   }
@@ -258,7 +267,7 @@ const brainNotCalled = (r: Run): boolean => r.usage === null && ((r.status === "
 
 /** run 하나의 원장 줄 내용을 정한다(쓰지 않는다). */
 export function costOf(app: App, r: Run): Omit<CostEvent, "id" | "idempotencyKey" | "at" | "runId" | "agentId" | "projectId" | "brain" | "countsRun"> {
-  const { pricing, model } = pricingOf(app, r.brain);
+  const { pricing, model } = pricingOf(app, r.brain, { authMode: r.refs?.brainAuth, reviewSpend: r.refs?.reviewSpend });
   const wallMs = r.endedAt === null ? 0 : Math.max(0, Date.parse(r.endedAt) - Date.parse(r.startedAt)) || 0;
   if (brainNotCalled(r)) {
     return { model, inTok: 0, outTok: 0, cacheRead: 0, cacheWrite: 0, wallMs, usd: null, status: "none", usageKnown: true };
@@ -331,6 +340,19 @@ export function costOfRun(app: App, runId: string): CostEvent | null {
   ensureBudget(app);
   const r = one<Record<string, unknown>>(app.db, "SELECT * FROM cost_ledger WHERE idempotency_key = ?", runCostKey(runId));
   return r === undefined ? null : toEvent(r);
+}
+
+/** run 여럿의 원장 상태(보정 반영) - 화면이 구독 run 을 금액 대신 '구독'으로 보이게(ORB-539). 원장 줄이 없는 run 은 빠진다. */
+export function ledgerStatusOfRuns(app: App, runIds: readonly string[]): Map<string, LedgerStatus> {
+  const out = new Map<string, LedgerStatus>();
+  if (runIds.length === 0) return out;
+  ensureBudget(app);
+  for (let i = 0; i < runIds.length; i += 200) {
+    const keys = runIds.slice(i, i + 200).map(runCostKey);
+    const rows = all<{ run_id: string; status: string }>(app.db, `SELECT run_id, status FROM cost_ledger WHERE idempotency_key IN (${keys.map(() => "?").join(",")})`, ...keys);
+    for (const r of rows) if ((COST_STATUSES as readonly string[]).includes(r.status)) out.set(String(r.run_id), r.status as LedgerStatus);
+  }
+  return out;
 }
 
 /**

@@ -1,6 +1,7 @@
 // 화면 전역 상태 - 작은 저장소 몇 개(useSyncExternalStore). 라이브러리 없이.
 import { useSyncExternalStore } from "react";
 import type { Session } from "./types";
+import type { BuilderChat } from "./confirm";
 import type { SessionChange } from "./session-change";
 import { agentIdOfHref, inAppHref, parseHash } from "./route";
 import { createOpenerFor, openerOf } from "./focus-return";
@@ -265,6 +266,8 @@ export const closeCreate = () => {
   createDirtyStore.set(false);
   createStore_.set(null);
 };
+/** 만들기 창의 설명 대화(ORB-538) - AgentBuilder 가 열린 대화 id 를 적고, 확인한 「닫기」가 그 id 로 서버 대화를 닫는다(lib/confirm.ts chatToClose). */
+export const builderChatStore = createStore<BuilderChat>(null);
 
 // ── 명령 팔레트 ──
 export const paletteStore = createStore(false);

@@ -155,12 +155,15 @@ test("ORB-219-engine 도구 흔적이 섞인 codex 턴은 버린다 - 맞는 JSO
   assert.equal(r.session.chat.at(-1)!.fallback, true);
 });
 
-test("ORB-197-engine 점유 중이면 CONFLICT, 죽은 프로세스의 점유는 풀린다, 닫은 대화는 더 못 잇는다", async () => {
+test("ORB-197-engine 점유 중이면 턴은 CONFLICT · 닫기는 요청으로 남음(#538), 죽은 프로세스의 점유는 풀린다, 닫은 대화는 더 못 잇는다", async () => {
   const w = world();
   const r = await startClarify(w.app, { purpose: "agent", projectId: w.p.id, brain: "builder", text: "x" }, w.actor);
   w.app.db.prepare("UPDATE clarify_sessions SET busy = 'turn', busy_pid = ? WHERE id = ?").run(process.pid, r.session.id);
   await assert.rejects(clarifyTurn(w.app, r.session.id, "y", w.actor), isCode("CONFLICT"));
-  assert.throws(() => closeClarify(w.app, r.session.id, w.actor), isCode("CONFLICT"));
+  // #538: 점유 중 닫기는 거절이 아니라 요청으로 남고, 점유가 풀릴 때 닫힌다
+  const asked = closeClarify(w.app, r.session.id, w.actor);
+  assert.equal(asked.closeRequested, true);
+  assert.equal(asked.status, "open");
   w.app.db.prepare("UPDATE clarify_sessions SET busy = 'turn', busy_pid = 2147480000 WHERE id = ?").run(r.session.id);
   assert.equal(getSession(w.app, r.session.id).busy, null, "죽은 pid 의 점유가 남았다");
   assert.equal(closeClarify(w.app, r.session.id, w.actor).status, "closed");

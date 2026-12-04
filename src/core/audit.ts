@@ -2,6 +2,7 @@
 // detail 에는 비밀 값을 넣지 않는다 - 부르는 쪽이 이름·id 만 넣는다.
 import type { App } from "./app.ts";
 import { all, migrate, run } from "./db.ts";
+import { OrbitError } from "./errors.ts";
 
 export type AuditEntry = { id: number; at: string; actor: string; action: string; subject: string; detail: unknown };
 
@@ -36,12 +37,53 @@ export function hasAudit(app: App, q: { subject: string; action: string; detail:
   return row.length > 0;
 }
 
-export function listAudit(app: App, o: { subject?: string; limit?: number } = {}): AuditEntry[] {
+/** 감사 동작의 앞부분(첫 '.' 앞) 모양 - 거르기 값은 이 모양만 받는다(ORB-538). */
+export const AUDIT_PREFIX = /^[a-z][a-z0-9_-]{0,40}$/;
+export type AuditQuery = { subject?: string; limit?: number; prefixes?: readonly string[]; before?: number };
+
+/**
+ * 감사 줄 - 새것부터. subject 는 그 대상만, prefixes 는 동작 앞부분이 그 중 하나인 줄만(ORB-538), before 는 그 id 보다 앞 줄만(다음 쪽 커서).
+ * 조건 글은 고정 조각만 잇고 값은 모두 바인딩 매개변수로 넘긴다 - 모양이 틀린 prefix 는 SQL 에 닿기 전에 거절한다.
+ */
+export function listAudit(app: App, o: AuditQuery = {}): AuditEntry[] {
+  return queryAudit(app, o, auditLimit(o.limit));
+}
+
+const auditLimit = (n: number | undefined): number => Math.min(Math.max(n ?? 100, 1), 1000);
+
+function queryAudit(app: App, o: AuditQuery, limit: number): AuditEntry[] {
   ensureAudit(app);
-  const limit = Math.min(Math.max(o.limit ?? 100, 1), 1000);
-  const rows =
-    o.subject === undefined
-      ? all<Record<string, unknown>>(app.db, "SELECT * FROM audit ORDER BY id DESC LIMIT ?", limit)
-      : all<Record<string, unknown>>(app.db, "SELECT * FROM audit WHERE subject = ? ORDER BY id DESC LIMIT ?", o.subject, limit);
+  const where: string[] = [];
+  const args: (string | number)[] = [];
+  if (o.subject !== undefined) (where.push("subject = ?"), args.push(o.subject));
+  if (o.prefixes !== undefined) {
+    if (o.prefixes.length === 0 || o.prefixes.length > 50 || !o.prefixes.every((p) => typeof p === "string" && AUDIT_PREFIX.test(p))) throw new OrbitError("BAD_INPUT", "감사 기록 종류 모양이 아니에요");
+    // '.' 없는 동작은 통째가 앞부분이다(화면 auditKind 와 같은 규칙).
+    where.push(`(${o.prefixes.map(() => "(substr(action, 1, length(?) + 1) = ? || '.' OR action = ?)").join(" OR ")})`);
+    for (const p of o.prefixes) args.push(p, p, p);
+  }
+  if (o.before !== undefined) {
+    if (!Number.isSafeInteger(o.before) || o.before < 1) throw new OrbitError("BAD_INPUT", "before 는 1 이상의 정수여야 해요");
+    (where.push("id < ?"), args.push(o.before));
+  }
+  const rows = all<Record<string, unknown>>(app.db, `SELECT * FROM audit${where.length ? ` WHERE ${where.join(" AND ")}` : ""} ORDER BY id DESC LIMIT ?`, ...args, limit);
   return rows.map((r) => ({ id: Number(r.id), at: String(r.at), actor: String(r.actor), action: String(r.action), subject: String(r.subject), detail: JSON.parse(String(r.detail)) as unknown }));
+}
+
+/** 감사 한 쪽 + 다음 쪽 커서 - 뒤에 줄이 더 있으면 이 쪽 마지막 id(다음에 before 로), 끝이면 null(ORB-538). */
+export function auditPage(app: App, o: AuditQuery = {}): { entries: AuditEntry[]; next: number | null } {
+  const limit = auditLimit(o.limit);
+  // 한 줄 더 읽어 뒤에 줄이 있는지 본다(상한 1000 이어도 1001 줄을 읽는다).
+  const got = queryAudit(app, o, limit + 1);
+  const entries = got.slice(0, limit);
+  return { entries, next: got.length > limit ? entries.at(-1)!.id : null };
+}
+
+/** 전체 감사에 있는 동작 앞부분 목록(ORB-538) - 화면의 종류 고르기가 첫 쪽이 아니라 이것으로 만든다. 거르기 모양에 맞는 것만. */
+export function auditPrefixes(app: App): string[] {
+  ensureAudit(app);
+  return all<{ p: string }>(app.db, "SELECT DISTINCT CASE WHEN instr(action, '.') > 0 THEN substr(action, 1, instr(action, '.') - 1) ELSE action END AS p FROM audit")
+    .map((r) => String(r.p))
+    .filter((p) => AUDIT_PREFIX.test(p))
+    .sort();
 }

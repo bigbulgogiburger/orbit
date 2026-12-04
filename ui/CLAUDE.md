@@ -37,7 +37,7 @@ npm run test:s4                   # (루트) 화면 시험 조각 - 화면 이�
 - 비밀 입력은 password 칸, 저장 뒤 비우기, "있음/없음/확인 불가"만 보인다(루트 비밀 규칙의 화면 쪽 방법) · 토큰을 확인 못 한 배포 대상은 규칙 값을 그리지 않는다(`parametersHidden`, #435)
 - 서버 글은 `lib/plain.ts` 를 지나 보인다 - `CODE:` 접두는 떼어 작은 표지로, 막힘 코드는 `nextSteps` 다음 길로, 조사는 `ro`·`josa` 로(`(으)로`·`을(를)` 손글 금지, `orb260-tone.test.ts`). 금지 낱말·말투 시험은 [ui-copy.md](.claude/docs/reference/ui-copy.md)
 - 모델 응답 판정은 `lib/brains.ts` 한 곳에서만 한다 - 모델 이름을 박아 두지 말고 `pickableBrains`·`canBlockTools`·`pickBrain` 으로 고른다
-- NEVER 서버 소스(`../src`) 값 import 를 새로 늘리지 않는다 - 지금 값으로는 import 없는 순수 파일 셋(`src/core/orb-look.ts`·`src/brains/address.ts`·`src/deploy/parameter-secrets.ts`), 형만 `src/deploy/types.ts`·`src/deploy/store.ts`. 늘려야 하면 순수·무의존인지 보고 `stamp.mjs` `sourceHash`·`ui-bundle.test.ts` 의 공용 파일 목록에도 넣는다 · 화면 의존성은 이 `package.json` 에만
+- NEVER 서버 소스(`../src`) 값 import 를 새로 늘리지 않는다 - 지금 값으로는 import 없는 순수 파일 넷(`src/core/orb-look.ts`·`src/brains/address.ts`·`src/brains/pricing.ts`·`src/deploy/parameter-secrets.ts`), 형만 `src/deploy/types.ts`·`src/deploy/store.ts`. 늘려야 하면 순수·무의존인지 보고 `stamp.mjs` `sourceHash`·`ui-bundle.test.ts` 의 공용 파일 목록에도 넣는다 · 화면 의존성은 이 `package.json` 에만
 
 ## 시험
 - `ui/` 안에는 시험이 없다. 루트 `test/` 의 파일 220여 개(`grep -rl "ui/src" test` 로 센다)가 `ui/src/lib` 순수 함수를 import 하거나, 소스 글자를 읽거나, esbuild + node:vm 하네스(`test/helpers/`, [testing.md](../.claude/docs/reference/testing.md))로 그린다 → 파일·컴포넌트 이름·문구를 바꾸기 전에 그 grep 부터

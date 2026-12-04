@@ -9,7 +9,7 @@ import { detectBrains } from "../../brains/detect.ts";
 import { type App, developmentMode } from "../../core/app.ts";
 import { suggestOrbLook } from "../../brains/orb-look.ts";
 import { probeReadOnly, readOnlyStatus, withProbeSlot } from "../../brains/readonly-probe.ts";
-import { audit, listAudit } from "../../core/audit.ts";
+import { AUDIT_PREFIX, audit, auditPage, auditPrefixes } from "../../core/audit.ts";
 import { maskOrbitAuth } from "../../core/auth-secrets.ts";
 import { tx } from "../../core/db.ts";
 import { admit } from "../../core/hooks.ts";
@@ -31,6 +31,7 @@ import { type Handler, route } from "../router.ts";
 import { attentionWithDecisionTimes } from "../attention-times.ts";
 import { cardStateOff } from "../offload.ts";
 import { VERSION } from "../../version.ts";
+import { ledgerStatusOfRuns } from "../../budget/ledger.ts";
 import { loadAgents } from "../../runner/agents.ts";
 
 
@@ -85,7 +86,17 @@ function nameOfActor(app: Parameters<typeof getPerson>[0], actor: string): strin
 
 route("GET", "/api/session", ({ app, person, session }) => ({ person, csrf: session.csrf, version: VERSION, bootId: app.bootId, now: app.now().toISOString(), platform: process.platform }));
 route("GET", "/api/attention", ({ app, person }) => attentionWithDecisionTimes(app, person));
-route("GET", "/api/audit", ({ app, query }) => ({ entries: listAudit(app, { subject: query.get("subject") ?? undefined, limit: limitOf(query, 100) }) }));
+// ORB-538: prefix(동작 앞부분, 쉼표로 여럿)로 서버가 거르고, before(앞 쪽의 next)로 끝까지 이어 읽는다. prefixes 는 첫 쪽(before 없음)에만.
+route("GET", "/api/audit", ({ app, query }) => {
+  const rawPrefix = query.get("prefix");
+  const prefixes = rawPrefix === null || rawPrefix === "" ? undefined : rawPrefix.split(",");
+  if (prefixes !== undefined && !prefixes.every((p) => AUDIT_PREFIX.test(p))) throw new OrbitError("BAD_INPUT", "감사 기록 종류 모양이 아니에요");
+  const rawBefore = query.get("before");
+  const before = rawBefore === null || rawBefore === "" ? undefined : Number(rawBefore);
+  if (before !== undefined && (!/^[1-9][0-9]{0,15}$/.test(rawBefore!) || !Number.isSafeInteger(before))) throw new OrbitError("BAD_INPUT", "before 는 1 이상의 정수여야 해요");
+  const page = auditPage(app, { subject: query.get("subject") ?? undefined, limit: limitOf(query, 100), ...(prefixes ? { prefixes } : {}), ...(before === undefined ? {} : { before }) });
+  return before === undefined ? { ...page, prefixes: auditPrefixes(app) } : page;
+});
 
 // ── 프로젝트·사람 ──
 // myRoles(ORB-244): 로그인한 사람 자신의 구성원 역할만 - 화면이 할 수 없는 버튼을 미리 끈다(서버 검사는 그대로).
@@ -226,7 +237,7 @@ route("GET", "/api/agents/:id", ({ app, params, person }) => {
     catch { reviewBrainKnown = false; } // GUARD:orb154-presence-error
   }
   // brainRetired(ORB-208): 두뇌가 등록부에 없는 옛 내장 이름이면 true - 화면이 "못 찾음" 대신 "더 지원하지 않는 종류"로 보인다.
-  return { agent, reviewBrainKnown, brainRetired: brainRetired(app, agent.brain), canManageLook, runs: listRuns(app, { agentId: agent.id, limit: 30 }) };
+  return { agent, reviewBrainKnown, brainRetired: brainRetired(app, agent.brain), canManageLook, runs: withCostLedger(app, { runs: listRuns(app, { agentId: agent.id, limit: 30 }) }).runs };
 });
 route("POST", "/api/agents/:id/look/suggest", asAgentManager(({ app, params, body }) => suggestOrbLook(app, params.id as string, body)));
 route("PUT", "/api/agents/:id/look", asAgentManager(({ app, params, body, actor }) => {
@@ -316,10 +327,15 @@ function hideOf(query: URLSearchParams): { hideObserveReads?: boolean; hideSucce
   if (v === "observe-read-succeeded") return { hideSuccessfulObserveReads: true };
   throw new OrbitError("BAD_INPUT", "hide 는 observe-read 또는 observe-read-succeeded로 골라 주세요");
 }
-route("GET", "/api/runs", ({ app, query }) => listRunPage(app, {
+route("GET", "/api/runs", ({ app, query }) => withCostLedger(app, listRunPage(app, {
   projectId: query.get("projectId") ?? undefined, agentId: query.get("agentId") ?? undefined,
   statuses: runStatusesOf(query), ...hideOf(query), limit: limitOf(query, 50),
-}, query.get("before")));
+}, query.get("before"))));
+/** 화면이 구독 run 을 금액 대신 '구독'으로 보이게 run 마다 원장 상태를 싣는다(ORB-539). 원장 줄이 없으면 칸 없음. */
+function withCostLedger<T extends { runs: { id: string }[] }>(app: App, page: T): T {
+  const st = ledgerStatusOfRuns(app, page.runs.map((r) => r.id));
+  return { ...page, runs: page.runs.map((r) => (st.has(r.id) ? { ...r, costLedger: st.get(r.id) } : r)) };
+}
 
 // ── 두뇌 ──
 route("GET", "/api/brains", async ({ app }) => {

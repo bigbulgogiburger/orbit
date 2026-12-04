@@ -25,7 +25,7 @@ import { endRun, startRun, touchRun } from "../org/runs.ts";
 import { outputMasker, secretValues } from "../runner/secrets.ts";
 import { brainText, dataBlock, humanText, jsonAnswer, object, parseQuestion, type Question } from "./format.ts";
 import { acceptFill, type ClarifyPurpose, type Draft, missingRequired, purposeOf, type Slots, summaryOf } from "./purposes.ts";
-import { HOLD_CODE, MAX_ASK, MAX_TURNS, SUMMARY_EVERY, type Session, chargedRunOf, claim, createSession, getSession, linkAgent, noteCharge, recordTurnStage, release, saveSession } from "./store.ts";
+import { HOLD_CODE, MAX_ASK, MAX_TURNS, SUMMARY_EVERY, type Session, chargedRunOf, claim, createSession, getSession, linkAgent, noteCharge, recordTurnStage, release, requestClose, saveSession } from "./store.ts";
 
 export const NO_TOOL_GUARANTEE = "이 모델로는 설명해서 만들기를 할 수 없어요 - Claude Code 나 Codex 모델을 고르거나 양식으로 직접 만들어 주세요";
 
@@ -488,12 +488,27 @@ export const clarifyTurn = (app: App, id: string, text: unknown, actor: string) 
 };
 export const clarifyDraft = (app: App, id: string, actor: string) => turn(app, id, null, true, actor);
 
-export function closeClarify(app: App, id: string, actor: string): SessionView {
+/**
+ * 대화 닫기. 모델이 답하는 중(점유)이면 거절하지 않고 닫기 요청을 기억해 지금 상태를 돌려준다(ORB-538) -
+ * 점유가 풀리는 길(차례 끝 release · 죽은 주인 되찾기)에서 닫히고 clarify.close 가 그때 한 줄 남는다.
+ */
+export function closeClarify(app: App, id: string, actor: string, depth = 0): SessionView {
   const s = getSession(app, id);
-  if (s.busy !== null) throw new OrbitError("CONFLICT", "이 대화는 지금 답을 기다리는 중이에요");
   if (s.status === "saved" || s.status === "closed") return viewOf(app, s);
+  if (s.busy !== null) {
+    if (requestClose(app, id, actor)) {
+      app.bus.emit("clarify", { id, projectId: s.projectId ?? undefined });
+      return viewOf(app, getSession(app, id));
+    }
+    // 그 사이 점유가 풀렸다 - 지금 상태로 한 번 더 본다.
+    if (depth < 3) return closeClarify(app, id, actor, depth + 1);
+    throw new OrbitError("CONFLICT", "이 대화는 지금 답을 기다리는 중이에요");
+  }
   s.status = "closed";
-  if (!saveSession(app, s, null)) throw new OrbitError("CONFLICT", "이 대화는 지금 답을 기다리는 중이에요");
+  if (!saveSession(app, s, null)) {
+    if (depth < 3) return closeClarify(app, id, actor, depth + 1);
+    throw new OrbitError("CONFLICT", "이 대화는 지금 답을 기다리는 중이에요");
+  }
   audit(app, actor, "clarify.close", id, { purpose: s.purpose });
   return viewOf(app, getSession(app, id));
 }

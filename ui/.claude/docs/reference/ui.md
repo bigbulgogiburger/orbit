@@ -159,7 +159,7 @@ ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 �
 
 ## 빌드 (구 build-config.md · web-api.md)
 - `npm --prefix ui run build` = `tsc --noEmit -p tsconfig.json` + `vite build`(결과 `../web`, `emptyOutDir`) + `node scripts/stamp.mjs`
-- `web/.build-stamp` 가 소스·결과 해시를 묶는다. `npm --prefix ui run verify` 는 다시 빌드해 같은지 대조(`test/web/ui-bundle.test.ts`). 소스 해시에는 `ui/` 아래 파일과 공용 파일 `src/core/orb-look.ts`·`src/brains/address.ts`·`src/deploy/parameter-secrets.ts` 가 든다(`stamp.mjs` `sourceHash`). `node_modules`·점 이름·`public/` 밖의 `.md` 문서는 빠진다(#443, [ADR-0002](../../../../docs/adr/0002-ui-stamp-excludes-md.md)) - `ui/CLAUDE.md`·이 문서를 고쳐도 다시 빌드하지 않는다. 그 전제는 `index.css` 의 `@source not "../**/*.md";`(Tailwind 4 는 `ui/` 의 `.md` 까지 훑어 클래스를 줍는다) - 이 줄을 지우면 `.md` 를 도장에서 뺄 수 없다
+- `web/.build-stamp` 가 소스·결과 해시를 묶는다. `npm --prefix ui run verify` 는 다시 빌드해 같은지 대조(`test/web/ui-bundle.test.ts`). 소스 해시에는 `ui/` 아래 파일과 공용 파일 `src/core/orb-look.ts`·`src/brains/address.ts`·`src/brains/pricing.ts`·`src/deploy/parameter-secrets.ts` 가 든다(`stamp.mjs` `sourceHash`). `node_modules`·점 이름·`public/` 밖의 `.md` 문서는 빠진다(#443, [ADR-0002](../../../../docs/adr/0002-ui-stamp-excludes-md.md)) - `ui/CLAUDE.md`·이 문서를 고쳐도 다시 빌드하지 않는다. 그 전제는 `index.css` 의 `@source not "../**/*.md";`(Tailwind 4 는 `ui/` 의 `.md` 까지 훑어 클래스를 줍는다) - 이 줄을 지우면 `.md` 를 도장에서 뺄 수 없다
 - `ui/` 에 git 이 추적하지 않는 파일(무시된 `*.stackdump` 포함)이 있으면 `stamp.mjs` 가 도장을 적지 않고 종료 코드 1(`untrackedSources`, #59) → 깨끗한 사본에서 빌드한다
 - 배포 꾸러미에는 `web/` 만 든다. `ui/node_modules` 는 루트 `npm ci` 와 따로 `npm --prefix ui ci`
 
@@ -173,7 +173,7 @@ ui/src/components/deploy.tsx를 프로젝트 설정·일감·저장소·승인 �
 
 ## 의존성 & 관계
 - 서버 계약: 응답 모양은 `src/web/api/*.ts` 가 정본, `lib/types.ts` 는 화면이 쓰는 만큼만 옮긴 사본 - 서버 필드를 바꾸면 여기도 같이
-- 서버 소스 import 는 지금 다섯뿐이다(`grep -rn '\.\./\.\./\.\./src' ui/src`): 값으로 `src/core/orb-look.ts`(`parseOrbLook` - `mascot.tsx`·`pages/org.tsx`, `lib/types.ts` 는 `OrbLook` 형만)·`src/brains/address.ts`(`lib/brains.ts`, #412)·`src/deploy/parameter-secrets.ts`(`lib/deploy-guide.ts:3` 다시 내보내기), 형만 `src/deploy/types.ts`(배포 마법사·연결 단계)·`src/deploy/store.ts`(`lib/types.ts:269` `LastVerify`). 값으로 가져오는 셋은 import 없는 순수 파일이라 번들에 서버 코드가 딸려 오지 않는다(형만 가져오는 둘은 서버 import 가 있지만 빌드 때 지워진다). 도장 `sourceHash` 는 값으로 가져오는 셋을 모두 해시한다(`parameter-secrets.ts` 는 #443 에서 더함)
+- 서버 소스 import 는 지금 여섯뿐이다(`grep -rn '\.\./\.\./\.\./src' ui/src`): 값으로 `src/core/orb-look.ts`(`parseOrbLook` - `mascot.tsx`·`pages/org.tsx`, `lib/types.ts` 는 `OrbLook` 형만)·`src/brains/address.ts`(`lib/brains.ts`, #412)·`src/brains/pricing.ts`(`lib/brains.ts` 값 매기는 방식, #539)·`src/deploy/parameter-secrets.ts`(`lib/deploy-guide.ts:3` 다시 내보내기), 형만 `src/deploy/types.ts`(배포 마법사·연결 단계)·`src/deploy/store.ts`(`lib/types.ts:269` `LastVerify`). 값으로 가져오는 넷은 import 없는 순수 파일이라 번들에 서버 코드가 딸려 오지 않는다(형만 가져오는 둘은 서버 import 가 있지만 빌드 때 지워진다). 도장 `sourceHash` 는 값으로 가져오는 넷을 모두 해시한다(`parameter-secrets.ts` 는 #443, `pricing.ts` 는 #539 에서 더함)
 - 권한은 서버가 판정한다. 화면의 버튼 숨김은 편의일 뿐 검사 대신이 아니다
 
 ## 변경 시 주의사항

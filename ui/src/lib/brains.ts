@@ -1,8 +1,9 @@
 // 두뇌 화면의 응답 읽기와 표시 결정(ORB-195) - React 없는 순수 함수라 루트 시험이 직접 부른다.
 // 서버 응답 모양에 기대는 곳을 여기 한 곳에 모았다. 칸이 없거나 모르는 값이면 늘 안전한 쪽(키 확인 불가·방식 모름·고를 수 없음)으로 읽는다.
-import { BRAIN_KIND, type ToneName } from "./labels.ts";
-import type { Brain, BrainAuthMode, BrainProbe, ReadOnlyStatus } from "./types.ts";
+import { BRAIN_KIND, COST_STATUS, type ToneName } from "./labels.ts";
+import type { Brain, BrainAuthMode, BrainProbe, ReadOnlyStatus, Run } from "./types.ts";
 import { hasModelAddressSecrets, modelAddress, MODEL_ADDRESS_FORMAT, MODEL_ADDRESS_SECRET } from "../../../src/brains/address.ts";
+import { isPricing, pricingAuthOf, pricingFor, type Pricing } from "../../../src/brains/pricing.ts";
 
 export type BrainChip = { sym: string; text: string; tone: ToneName };
 export type KeyState = "present" | "absent" | "unknown";
@@ -369,6 +370,60 @@ export function envNameOf(b: Brain): string {
 export const apiFormatOf = (b: Brain | null): "anthropic" | "openai" => (b?.options?.api === "openai" ? "openai" : "anthropic");
 export const baseUrlOf = (b: Brain | null): string => (typeof b?.options?.baseUrl === "string" ? b.options.baseUrl : "");
 
+// ── 값 매기는 방식(ORB-539) - 정해 둔 글이 없으면 서버가 로그인 방식에서 정한다(src/brains/pricing.ts 를 같이 쓴다) ──
+
+/** 「값 매기는 방식」 칸에서 고른 것. 빈 글자 = 기본(저장하지 않아 로그인 방식이 바뀌면 따라온다). */
+export type PricingPick = "" | Pricing;
+export const PRICING_OPTIONS: [value: PricingPick, label: string][] = [
+  ["", "기본(로그인 방식 따라: 이 PC 로그인은 구독, API 키는 쓴 만큼)"],
+  ["subscription_included", "구독에 포함"],
+  ["metered", "쓴 만큼(API 요금)"],
+  ["unknown", "모름"],
+];
+export const PRICING_RATES_TEXT = "단가로 계산";
+/** 저장된 pricing 이 단가 객체(API 직접)인가 - 화면은 이 값을 고치거나 덮지 않는다. */
+export const pricingRates = (b: Brain | null): boolean => isRecord(b?.options?.pricing);
+/** 칸의 처음 값 - 정해 둔 글이면 그것, 아니면 기본. */
+export function pricingPickOf(b: Brain | null): PricingPick {
+  const v = b?.options?.pricing;
+  return isPricing(v) ? v : "";
+}
+
+const PRICING_CHIP: Record<Pricing, BrainChip> = {
+  subscription_included: { sym: "↻", text: "구독", tone: "muted" },
+  metered: { sym: "$", text: "쓴 만큼", tone: "muted" },
+  unknown: { sym: "?", text: "값 모름", tone: "warn" },
+};
+/** 모델 목록의 값 매기는 방식 표지 - 지금 적용되는 것. 정해 두지 않았으면 '(기본)', 단가 객체면 '단가로 계산'. */
+export function pricingChip(b: Brain): BrainChip {
+  if (pricingRates(b)) return { sym: "$", text: PRICING_RATES_TEXT, tone: "muted" };
+  const env = envText(b.auth?.env);
+  const { pricing, source } = pricingFor(b.options?.pricing, pricingAuthOf(b.kind, authModeOf(b), env !== null ? [env, ...envAllowOf(b)] : envAllowOf(b)));
+  const chip = PRICING_CHIP[pricing];
+  return source === "default" ? { ...chip, text: `${chip.text}(기본)` } : chip;
+}
+
+// ── 실행 비용 표시(ORB-539) - 원장 줄이 구독이면 금액 대신 '구독'. 서버가 costLedger 를 싣지 않았으면 지금처럼 금액 ──
+
+type RunCost = Pick<Run, "costUsd" | "costLedger">;
+/** 실행 한 줄의 비용 글 - 구독이면 '구독'(금액 0 도 아님), 금액이 있으면 money(금액), 없으면 null(부르는 쪽이 지금처럼 상태 글을). */
+export function runCostText(r: RunCost, money: (usd: number) => string): string | null {
+  if (r.costLedger === "subscription") return COST_STATUS.subscription ?? "구독";
+  return typeof r.costUsd === "number" ? money(r.costUsd) : null;
+}
+/** 여러 실행의 비용 합 - 구독 run 은 금액 합에서 빼고 따로 센다. unknown: 구독이 아닌데 금액이 없는 run 이 있다. */
+export function runCostTotal(runs: readonly RunCost[]): { usd: number; unknown: boolean; subscription: number } {
+  let usd = 0;
+  let unknown = false;
+  let subscription = 0;
+  for (const r of runs) {
+    if (r.costLedger === "subscription") subscription += 1;
+    else if (r.costUsd === null) unknown = true;
+    else if (typeof r.costUsd === "number") usd += r.costUsd;
+  }
+  return { usd, unknown, subscription };
+}
+
 export type BrainDraft = {
   name: string;
   kind: string;
@@ -381,6 +436,8 @@ export type BrainDraft = {
   timeout: string;
   api: "anthropic" | "openai";
   baseUrl: string;
+  /** 값 매기는 방식(ORB-539). 빈 글자 = 기본(저장된 글을 지운다), 글 = 그 값으로. 빠지면 저장된 값을 건드리지 않는다. 단가 객체는 늘 그대로. */
+  pricing?: PricingPick;
 };
 
 /** POST /api/brains 본문. 키 값은 여기 절대 넣지 않는다(PUT …/key 로 따로). */
@@ -405,6 +462,15 @@ export function brainBody(stored: Brain | null, d: BrainDraft): Record<string, u
     const options = { ...stored.options };
     delete options.keyEnv;
     body.options = options;
+  }
+  // 값 매기는 방식은 모든 로그인 방식 갈래 뒤에 한 번 - 단가 객체(API 직접)는 덮지 않는다.
+  if (d.pricing !== undefined) {
+    const options: Record<string, unknown> = isRecord(body.options) ? { ...body.options } : {};
+    if (!isRecord(options.pricing)) {
+      if (d.pricing === "") delete options.pricing;
+      else options.pricing = d.pricing;
+    }
+    if (body.options !== undefined || Object.keys(options).length > 0) body.options = options;
   }
   return body;
 }

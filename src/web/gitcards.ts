@@ -8,6 +8,7 @@ import { all, one, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { type HeadRef, admit, checkWrapperFor, externalHeadOf } from "../core/hooks.ts";
 import { loadMergeObservations } from "../merge/records.ts";
+import { rememberGitDecision } from "../memory/memory.ts";
 import { type Person, canApprove, getProject, projectOfRepo } from "../org/projects.ts";
 import { endRun, startRun, touchRun } from "../org/runs.ts";
 import { ensureOrg } from "../org/schema.ts";
@@ -279,6 +280,26 @@ export async function applyGitCard(app: App, projectId: string, path: string, ac
   const r = applyAnswer(ctx.store, { cardId: a.cardId, version, current: final.current, now: app.now() });
   if (!r.ok) throw new OrbitError("CONFLICT", `${r.code}: ${r.message}`);
   audit(app, actor, "card.apply", a.cardId, { version });
+  try {
+    // 적용된 결정을 그 프로젝트 메모리에 결정 기억 한 줄로(ORB-535, 같은 카드 버전은 한 번만). 못 남겨도 적용 응답은 그대로 - CLI 적용과 함께 틱 수집이 다시 본다.
+    const v = loadCard(ctx.store, a.cardId)?.versions.find((x) => x.version === version);
+    if (v !== undefined && v.answer !== null && v.applied !== null) {
+      const root = latest.repo.rootCommit;
+      rememberGitDecision(app, {
+        projectId,
+        repoRoot: root,
+        repoName: repoOf(app, projectId, root).name,
+        cardId: a.cardId,
+        version,
+        answer: v.answer.answer,
+        by: v.answer.by.name,
+        appliedAt: v.applied.at,
+        target: { baseCommit: v.applied.target.baseCommit, headCommit: v.applied.target.headCommit, tree: v.applied.target.tree },
+      });
+    }
+  } catch {
+    /* 기억을 못 남겨도 적용은 끝났다 */
+  }
   app.bus.emit("card", { id: a.cardId, projectId });
   return { cardId: a.cardId, version, already: r.already };
 }

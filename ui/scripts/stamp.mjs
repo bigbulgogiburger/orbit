@@ -45,7 +45,7 @@ const sourceFiles = () => walk(UI, (name, p) => name === "node_modules" || name.
 
 export function sourceHash() {
   // 화면 밖의 공용 검증기도 번들 입력이다. 시험용 최소 사본에는 이 파일들이 없다.
-  const shared = ["core/orb-look.ts", "brains/address.ts", "deploy/parameter-secrets.ts"].map(path => join(UI, "..", "src", path)).filter(existsSync);
+  const shared = ["core/orb-look.ts", "brains/address.ts", "brains/pricing.ts", "deploy/parameter-secrets.ts"].map(path => join(UI, "..", "src", path)).filter(existsSync);
   return treeHash(UI, [...sourceFiles(), ...shared], () => true);
 }
 

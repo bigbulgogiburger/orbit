@@ -12,6 +12,8 @@ import { api, del, enc, post } from "@/lib/api";
 import {
   MODEL_CUSTOM,
   OWNER_ONLY_REASON,
+  PRICING_OPTIONS,
+  PRICING_RATES_TEXT,
   apiFormatOf,
   authChoices,
   authModeOf,
@@ -30,6 +32,8 @@ import {
   keyEnvFor,
   keyRejectText,
   modelPickOf,
+  pricingPickOf,
+  pricingRates,
   readBrainKinds,
   readBrains,
   resolveModel,
@@ -37,6 +41,7 @@ import {
   type AuthChoice,
   type BrainCatalog,
   type BrainKindOption,
+  type PricingPick,
 } from "@/lib/brains";
 import { secretDeleteConfirm } from "@/lib/confirm";
 import { bumpChange, closeCreate, sessionStore, toast, useStore } from "@/lib/store";
@@ -91,6 +96,9 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
   const [modelText, setModelText] = useState(() => (modelPickOf(stored?.model, initialKind.models) === MODEL_CUSTOM ? (stored?.model ?? "") : ""));
   const [nameDraft, setNameDraft] = useState<string | null>(stored?.name ?? null);
   const [permission, setPermission] = useState<"read-only" | "workspace-write">(stored?.permission ?? "read-only");
+  // 값 매기는 방식(ORB-539) - 빈 글자는 기본(로그인 방식 따라). 저장된 단가 객체(API 직접)는 이 칸으로 바꾸지 않는다.
+  const [pricing, setPricing] = useState<PricingPick>(() => pricingPickOf(stored));
+  const rates = pricingRates(stored);
   const [apiFormat, setApiFormat] = useState(() => apiFormatOf(stored));
   const [baseUrl, setBaseUrl] = useState(() => baseUrlOf(stored));
   const [addressEdited, setAddressEdited] = useState(false);
@@ -173,7 +181,7 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
       if (!brainSaved) {
         try {
           await post("/api/brains", {
-            ...brainBody(stored, { name, kind: kind.kind, label, model, permission, mode, env: envName, keyEnv, timeout, api: apiFormat, baseUrl }),
+            ...brainBody(stored, { name, kind: kind.kind, label, model, permission, mode, env: envName, keyEnv, timeout, api: apiFormat, baseUrl, pricing }),
             ...(addressEdited && stored?.baseUrlWarning ? { replaceBaseUrl: true } : {}),
           });
         } catch (err) {
@@ -306,6 +314,20 @@ function BrainFormBody({ catalog, brains, stored, initialKind, owner, preferAuth
           <ChoiceCard name={`${uid}-perm`} value="workspace-write" checked={permission === "workspace-write"} onSelect={() => setPermission("workspace-write")} title="고치기까지(작업공간 안)" />
         </div>
       </fieldset>
+
+      <Field label="값 매기는 방식" htmlFor={`${uid}-pricing`} help={rates ? "API 직접 설정에 적어 둔 단가로 금액을 계산해요. 여기서는 바꾸지 않아요." : "구독으로 치면 금액 합계에 넣지 않고 따로 세요. 기본은 로그인 방식을 따라가요."}>
+        {rates ? (
+          <Input {...fieldAria(`${uid}-pricing`, { help: true })} value={PRICING_RATES_TEXT} readOnly disabled />
+        ) : (
+          <NativeSelect {...fieldAria(`${uid}-pricing`, { help: true })} value={pricing} onChange={(e) => setPricing(PRICING_OPTIONS.find(([v]) => v === e.target.value)?.[0] ?? "")} className="w-full">
+            {PRICING_OPTIONS.map(([v, text]) => (
+              <NativeSelectOption key={v || "default"} value={v}>
+                {text}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+        )}
+      </Field>
 
       {kind.kind === "orbit" && (
         <fieldset className="min-w-0 space-y-2">
