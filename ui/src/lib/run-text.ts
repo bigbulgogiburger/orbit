@@ -6,6 +6,8 @@ import { deployErrorText } from "./deploy-text.ts";
 import { localizeDayStarts } from "./format.ts";
 import { josa, memoryBodyView, skillSummaryReason } from "./plain.ts";
 import { DEPLOY_STATE, RUN_KIND, STATE } from "./labels.ts";
+// 실행 비용 글은 값 매기는 방식과 함께 lib/brains 에 있다 - 화면은 여기서 가져간다(시험 틀이 run-text 를 진짜 모듈로 묶는다, #539)
+export { runCostText, runCostTotal } from "./brains.ts";
 import { ESTOP_PAST_TAIL, type EstopCtx, type NextStep, liftSteps, nextSteps } from "./plain.ts";
 
 type R = { kind: string; status: string; refs?: Record<string, unknown> | null; outcome?: string | null; summary?: string; error?: string | null };

@@ -3,6 +3,8 @@
 // 두뇌가 낸 글은 자료일 뿐이다 - 실행하지 않고, 비용·세션은 구조 이벤트에서만 읽는다(자연어에서 긁지 않는다).
 import type { CostStatus, Usage } from "../org/runs.ts";
 import type { ActivityTool } from "./activity.ts";
+import { authOf } from "./auth.ts";
+import { type PricingAuth, pricingAuthOf } from "./pricing.ts";
 
 export const BRAIN_KINDS = ["claude-code", "codex", "orbit", "fake"] as const;
 export type BrainKind = (typeof BRAIN_KINDS)[number];
@@ -45,10 +47,15 @@ export type BrainProfile = {
   builtin: boolean;
 };
 
-/** 실행 당시의 선택을 남긴다. 나중 프로필을 바꿔도 옛 run 의 경고는 바뀌지 않는다. */
-export function brainRunInfo(p: BrainProfile): { brainWindowsSandbox?: WindowsSandbox; brainIsolationWarning?: string } {
-  if (p.kind !== "codex") return {};
-  return { brainWindowsSandbox: p.windowsSandbox ?? "user", ...(p.windowsSandbox === "unelevated" ? { brainIsolationWarning: CODEX_WEAK_ISOLATION } : {}) };
+/**
+ * 실행 당시의 선택을 남긴다. 나중 프로필을 바꿔도 옛 run 의 경고는 바뀌지 않는다.
+ * brainAuth 는 그때의 값 매기기용 로그인 방식 - 원장이 이것으로 구독 · 쓴 만큼을 가른다(ORB-539, 도는 사이 프로필을 바꿔도 이미 쓴 API 요금이 구독으로 바뀌지 않게).
+ */
+export function brainRunInfo(p: BrainProfile): { brainWindowsSandbox?: WindowsSandbox; brainIsolationWarning?: string; brainAuth?: PricingAuth } {
+  const auth = pricingAuthOf(p.kind, authOf(p).mode, p.envAllow);
+  const at = auth === null ? {} : { brainAuth: auth };
+  if (p.kind !== "codex") return at;
+  return { ...at, brainWindowsSandbox: p.windowsSandbox ?? "user", ...(p.windowsSandbox === "unelevated" ? { brainIsolationWarning: CODEX_WEAK_ISOLATION } : {}) };
 }
 
 export type BrainTask = {

@@ -12,11 +12,15 @@ import { audit } from "../core/audit.ts";
 import { afterCommit, all, migrate, one, run, tx } from "../core/db.ts";
 import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { OrbitError, isId, oneOfValue, text } from "../core/errors.ts";
-import { type ContextPart, onRunEnded, registerContext, registerTickTask } from "../core/hooks.ts";
+import { type ContextPart, gitDecisionLive, onRunEnded, registerContext, registerTickTask } from "../core/hooks.ts";
 import { getProject } from "../org/projects.ts";
 import { type Run, getRun } from "../org/runs.ts";
+import { ensureOrg } from "../org/schema.ts";
 import { getWork } from "../org/work.ts";
+import { listCardIds, loadCard } from "../runner/decisions.ts";
+import { commonDirAsync } from "../runner/git.ts";
 import { outputMasker, secretValues } from "../runner/secrets.ts";
+import { storeFor } from "../runner/store.ts";
 
 export const MEMORY_KINDS = ["fact", "decision", "failure", "handoff", "note", "run"] as const;
 export type MemoryKind = (typeof MEMORY_KINDS)[number];
@@ -477,9 +481,21 @@ export function putHandoff(app: App, scope: unknown, id: unknown, i: { body: unk
 
 // ── 결정 기억 - 적용된 승인 카드를 모은다. 넣기 직전에 원본 카드를 다시 본다. ──
 
-/** 이 결정이 지금도 효력이 있는가 - 적용된 승인 · 그 카드의 가장 최근 적용된 승인 · 기한 안 미적용/적용된 더 새 판이 없음 · 카드 밖에서 효과가 풀리지 않음(종류의 effectLive). */
-export function decisionStillEffective(app: App, approvalId: string | null): boolean {
+/** git 결정 기억의 출처 표지(ORB-535) - `git:<저장소 첫 커밋>:<카드 id>:v<버전>`. memory_seen 의 "봤다" 키와 기억의 ref 가 같은 글이다. */
+const GIT_DECISION_REF = /^git:([0-9a-f]{40}|[0-9a-f]{64}):(card-[0-9a-f]{12}):v([1-9][0-9]{0,8})$/;
+const gitDecisionRef = (repoRoot: string, cardId: string, version: number): string => `git:${repoRoot}:${cardId}:v${version}`;
+
+/**
+ * 이 결정이 지금도 효력이 있는가 - 적용된 승인 · 그 카드의 가장 최근 적용된 승인 · 기한 안 미적용/적용된 더 새 판이 없음 · 카드 밖에서 효과가 풀리지 않음(종류의 effectLive).
+ * git 결정(ref 가 `git:`)은 그 기억의 프로젝트(projectId)로 core/hooks.ts gitDecisionLive 에 묻는다 - 프로젝트를 모르거나 공급자가 없으면 false.
+ */
+export function decisionStillEffective(app: App, approvalId: string | null, projectId?: string | null): boolean {
   if (approvalId === null) return false;
+  if (approvalId.startsWith("git:")) {
+    const g = GIT_DECISION_REF.exec(approvalId);
+    if (g === null || typeof projectId !== "string" || !isId(projectId)) return false;
+    return gitDecisionLive(app, { projectId, repoRoot: g[1] as string, cardId: g[2] as string, version: Number(g[3]) });
+  }
   let a: Approval;
   try {
     a = getApproval(app, approvalId);
@@ -531,6 +547,125 @@ export function collectDecisions(app: App, limit = 100): number {
       } catch {
         /* 프로젝트가 사라졌으면 남길 곳이 없다 - 다시 시도하지 않는다 */
       }
+    }
+  }
+  return n;
+}
+
+// ── git 결정 기억(ORB-535) - 적용된 git 결정 카드(card-*)를 결정 기억으로 남긴다. 웹 적용은 바로, CLI 적용은 틱 수집이 덮는다. ──
+
+export type GitDecision = {
+  projectId: string;
+  repoRoot: string;
+  repoName: string;
+  cardId: string;
+  version: number;
+  answer: string;
+  by: string;
+  appliedAt: string;
+  target: { baseCommit: string; headCommit: string; tree: string };
+};
+
+const shortOid = (s: string): string => (/^[0-9a-f]{40,64}$/.test(s) ? s.slice(0, 12) : "?");
+
+/**
+ * 적용된 git 결정 카드 버전 하나를 결정 기억으로 남긴다(같은 카드 버전은 한 번만 - memory_seen 에 합성 키를 먼저 집는다). 새로 남겼으면 true.
+ * 본문은 카드 id · 버전 · 답 · 답한 사람 · 적용 시각 · 저장소 이름 · base/head/tree 짧은 해시만 - 카드 질문 · 커밋 제목 · AI 지적 원문은 넣지 않는다.
+ * 저장 전에 Orbit 로그인 값과 비밀을 가린다(addMemory 가 한 번 더 가린다). 요약 표식(DECISION_SUMMARY_V1)이 없는 git 결정 줄은 주입하지 않는다.
+ */
+export function rememberGitDecision(app: App, d: GitDecision): boolean {
+  ensureMemory(app);
+  const key = gitDecisionRef(d.repoRoot, d.cardId, d.version);
+  if (!GIT_DECISION_REF.test(key) || !isId(d.projectId)) return false;
+  // 먼저 "봤다"를 집는다 - 웹 적용 · 틱 수집 · 다른 실행이 같은 카드 버전을 동시에 집어도 한쪽만 남긴다(못 남겨도 다시 시도하지 않는 것은 승인 카드와 같다).
+  if (run(app.db, "INSERT OR IGNORE INTO memory_seen (approval_id, at) VALUES (?, ?)", key, app.now().toISOString()) !== 1) return false;
+  const secrets = maskFor(app);
+  const mask = (s: string): string => secrets(maskOrbitAuth(app, s)); // 가린 뒤 자른다(자른 뒤 가리면 비밀 앞부분이 남는다)
+  const answer = Object.hasOwn(ANSWER, d.answer) ? (ANSWER[d.answer] as string) : "?";
+  const repo = oneLineClean(mask(d.repoName), 80) || "?";
+  const by = oneLineClean(mask(d.by), 80) || "?";
+  const at = oneLineClean(mask(d.appliedAt), 40) || "?";
+  const t = d.target;
+  try {
+    addMemory(
+      app,
+      {
+        projectId: d.projectId,
+        kind: "decision",
+        title: mask(`결정 카드 - ${answer}: ${repo} ${shortOid(t.headCommit)}`),
+        body: mask(DECISION_SUMMARY_V1 + [`카드: ${d.cardId} (v${d.version})`, `답: ${answer} · ${by}`, `적용: ${at}`, `저장소: ${repo}`, `base ${shortOid(t.baseCommit)} · head ${shortOid(t.headCommit)} · tree ${shortOid(t.tree)}`].join("\n")),
+        ref: key,
+      },
+      "system",
+    );
+    return true;
+  } catch {
+    // 프로젝트가 사라졌으면 남길 곳이 없다 - 다시 시도하지 않는다. 프로젝트가 있는데 원본 파일에 줄이 없으면(파일 쓰기 실패 등) "봤다"를 풀어
+    // 다음 수집이 다시 남긴다(Codex r1). 원본 줄은 써졌는데 뒤(색인 · 감사)가 실패했으면 기억은 이미 있다 - 풀지 않는다(두 번 남기지 않게, Codex d1).
+    let written = false;
+    try {
+      getProject(app, d.projectId);
+      try {
+        // 끝까지 쓰인 줄만 센다 - 반쯤 쓰인 줄(디스크 가득 등)은 읽을 수 없으니 남지 않은 것이다(Codex d2).
+        written = readFileSync(memoryFile(app, d.projectId), "utf8").split("\n").some((l) => {
+          try {
+            return (JSON.parse(l) as { ref?: unknown }).ref === key;
+          } catch {
+            return false;
+          }
+        });
+      } catch {
+        written = false;
+      }
+      if (!written) run(app.db, "DELETE FROM memory_seen WHERE approval_id = ?", key);
+    } catch {
+      /* 프로젝트가 없다 */
+    }
+    return written;
+  }
+}
+
+/** 저장소 폴더 → git 공통 폴더(틱 수집용, 비동기로 한 번만 묻고 기억한다 - 실패는 기억하지 않는다). */
+const gitCommonDirs = new Map<string, string>();
+
+/**
+ * 틱 수집 - 프로젝트에 붙은 저장소마다 결정 서랍을 읽어 아직 안 본 적용된 카드 버전을 남긴다(CLI `orbit card apply` 로 적용한 것을 덮는다).
+ * git 은 비동기로만 띄운다(API 처리 · 지시문 만들기에서는 부르지 않는다). 손상 파일이 있는 카드는 건너뛴다. 저장소 하나가 실패해도 다른 저장소는 계속.
+ */
+export async function collectGitDecisions(app: App): Promise<number> {
+  ensureMemory(app);
+  ensureOrg(app);
+  const repos = all<{ project_id: string; root_commit: string; path: string; name: string }>(app.db, "SELECT project_id, root_commit, path, name FROM project_repos ORDER BY added_at, root_commit");
+  let n = 0;
+  for (const r of repos) {
+    try {
+      let dir = gitCommonDirs.get(r.path);
+      if (dir === undefined) {
+        dir = await commonDirAsync(r.path);
+        gitCommonDirs.set(r.path, dir);
+      }
+      const store = storeFor(dir);
+      for (const cardId of listCardIds(store)) {
+        const rec = loadCard(store, cardId);
+        if (rec === null || rec.invalid.length > 0) continue;
+        for (const v of rec.versions) {
+          if (v.applied === null || v.answer === null || v.issued.target.repo.rootCommit !== r.root_commit) continue;
+          const saved = rememberGitDecision(app, {
+            projectId: r.project_id,
+            repoRoot: r.root_commit,
+            repoName: r.name,
+            cardId,
+            version: v.version,
+            answer: v.answer.answer,
+            by: v.answer.by.name,
+            appliedAt: v.applied.at,
+            target: { baseCommit: v.applied.target.baseCommit, headCommit: v.applied.target.headCommit, tree: v.applied.target.tree },
+          });
+          if (saved) n++;
+        }
+      }
+    } catch {
+      /* 이 저장소를 읽지 못했다 - 다음 틱에 다시 본다 */
     }
   }
   return n;
@@ -677,8 +812,15 @@ onRunEnded("memory", (app, e) => {
   });
 });
 
-registerTickTask("memory", (app) => {
-  collectDecisions(app);
+registerTickTask("memory", async (app) => {
+  let failed: unknown = null;
+  try {
+    collectDecisions(app);
+  } catch (e) {
+    failed = e; // 승인 카드를 못 모아도 git 결정은 모은다
+  }
+  await collectGitDecisions(app);
+  if (failed !== null) throw failed;
 });
 
 // ── 두뇌 맥락 - 인계 문서(최신 판) + 질의와 관련된 기억 top-5. 결정 기억은 넣기 직전 원본 카드를 다시 본다. ──
@@ -709,9 +851,13 @@ export function memoryContext(app: App, r: { projectId: string | null; workItemI
   let n = 0;
   for (const m of found.results) {
     if (n >= topK) break;
-    if (m.kind === "decision" && (found.index === "stale" || !decisionStillEffective(app, m.ref))) continue; // 낡은 색인·만료·대체·철회된 결정은 다음 작업에 쓰지 않는다(#73, D-020)
+    if (m.kind === "decision" && (found.index === "stale" || !decisionStillEffective(app, m.ref, r.projectId))) continue; // 낡은 색인·만료·대체·철회된 결정은 다음 작업에 쓰지 않는다(#73, D-020)
     let body = m.body;
-    if (m.kind === "decision") {
+    if (m.kind === "decision" && m.ref !== null && m.ref.startsWith("git:")) {
+      // git 결정(ORB-535)은 저장한 요약만 - 요약 표식이 없는 줄은 넣지 않는다(git 카드는 승인 카드 표에 없어 getApproval 을 부르지 않는다).
+      if (!body.startsWith(DECISION_SUMMARY_V1)) continue;
+      body = body.slice(DECISION_SUMMARY_V1.length);
+    } else if (m.kind === "decision") {
       // 카드에서 글을 다시 만들면 환경변수 변경 뒤 가렸던 비밀이 복원된다. 저장한 요약만 쓰고 옛 원문 기억은 뺀다.
       try {
         if (hasApprovalMemoryText(getApproval(app, String(m.ref)).kind)) {

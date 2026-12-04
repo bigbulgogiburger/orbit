@@ -25,7 +25,7 @@ import { ATTENTION, noticeText, recommendLine, SEVERITY, SHARED_STATUS, STATE, t
 import { collapseWorkTitle } from "@/lib/work-title";
 import { startCardTitleText } from "@/lib/card-text";
 import { staleTextKnown } from "@/lib/decision";
-import { CHECK_WHEN_CLASS, appendRunReason, candidateText, checkWhen, codeIn, hideCodes, isCode, runBadge, runKindLabel, runLine, runNewsTitle, statusOnlyText, storedReasonText } from "@/lib/run-text";
+import { CHECK_WHEN_CLASS, appendRunReason, candidateText, checkWhen, codeIn, hideCodes, isCode, runBadge, runCostText, runKindLabel, runLine, runNewsTitle, statusOnlyText, storedReasonText } from "@/lib/run-text";
 import { holdText } from "@/pages/org";
 import { type EstopCtx, josa, liftSteps, nextSteps, titledByWhy, type NextStep } from "@/lib/plain";
 import { feedMotion, repeatsAuthor } from "@/lib/feed-motion";
@@ -331,8 +331,9 @@ function FeedCard({ item, still = false, repeat = false, wrap = false }: { item:
   const who = a.kind === "agent" ? a.agent.name : a.kind === "person" ? `${a.name} 님` : "Orbit";
   // 서버 제목이 이미 "프로젝트 · …" 로 시작하면 덧붙임에서 프로젝트를 되풀이하지 않는다
   const where = project && !item.title.startsWith(project.name) ? project.name : null;
-  // 실행 비용은 문장이 아니라 덧붙임 끝 작은 글(값이 있을 때만, 예전 글 그대로)
-  const cost = item.run && item.run.costUsd !== null ? `비용 $${item.run.costUsd.toFixed(4)}` : null;
+  // 실행 비용은 문장이 아니라 덧붙임 끝 작은 글(값이 있을 때만, 예전 글 그대로) - 원장 줄이 구독이면 금액 대신 '구독'(ORB-539)
+  const runCost = item.run ? runCostText(item.run, (n) => `$${n.toFixed(4)}`) : null;
+  const cost = runCost === null ? null : `비용 ${runCost}`;
   const metaText = [who, where, item.body ? localizeTimes(item.body) : null, cost].filter(Boolean).join(" · ") + (item.detail ? `\n${item.detail}` : "");
   const canRead = Boolean(canChange && item.unread && item.notificationId);
   return (

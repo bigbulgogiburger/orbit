@@ -9,7 +9,7 @@ import { ActionButton, EmptyState, ErrorState, PageHeader, PageSkeleton, ListGro
 import { whyNot } from "@/lib/permissions";
 import { useApi } from "@/hooks/use-api";
 import { del, enc, post } from "@/lib/api";
-import { OWNER_ONLY_REASON, PROBE_NOT_YET, WINDOWS_SANDBOX_HINT, WINDOWS_SANDBOX_OPTIONS, PROBE_STATE, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, readBrains, readOnlyOnRow, readProbe, savedProbe, showWindowsSandbox, storedProfile } from "@/lib/brains";
+import { OWNER_ONLY_REASON, PROBE_NOT_YET, WINDOWS_SANDBOX_HINT, WINDOWS_SANDBOX_OPTIONS, PROBE_STATE, authChip, brainCardKey, brainDeleteErrorText, brainDescription, brainKeyState, brainKindText, isUnsupported, keyChip, loginView, pricingChip, readBrains, readOnlyOnRow, readProbe, savedProbe, showWindowsSandbox, storedProfile } from "@/lib/brains";
 import { useDir } from "@/hooks/use-directory";
 import { brainDeleteConfirm } from "@/lib/confirm";
 import { bumpChange, openCreate, sessionStore, useStore } from "@/lib/store";
@@ -76,6 +76,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
   const keyState = brainKeyState(b, probe);
   const key = keyState === null ? null : keyChip(keyState);
   const login = probe ? loginView(b, probe) : null;
+  const pricing = pricingChip(b);
   // 이 카드에서 아직 누르지 않았으면 서버가 보관한 마지막 연결 확인 - 새로 열어도 '아직 안 함'으로 돌아가지 않고 홈 첫 세팅과 같은 말(ORB-320 1)
   const saved = probe ? null : savedProbe(b);
   const savedState = saved ? PROBE_STATE[saved.status] : null;
@@ -106,6 +107,7 @@ function BrainCard({ b, ro, owner, probeWhy, platform, onChange }: { b: Brain; r
       <div className="flex flex-wrap gap-1.5 text-xs">
         <Tone tone={auth.tone} title={auth.text}><span aria-hidden="true">{auth.sym}</span> {auth.text}</Tone>
         {key && <Tone tone={key.tone}><span aria-hidden="true">{key.sym}</span> {key.text}</Tone>}
+        <Tone tone={pricing.tone}><span aria-hidden="true">{pricing.sym}</span> 값 매기는 방식 {pricing.text}</Tone>
         <Tone tone={b.permission === "read-only" ? "ok" : "warn"}><span aria-hidden="true">{b.permission === "read-only" ? "●" : "▲"}</span> {b.permission === "read-only" ? "코드를 읽기만 해요" : "작업용 폴더의 코드를 고칠 수 있어요"}</Tone>
         {b.model && <Tone tone="muted" className="max-w-full" title={b.model}><span className="min-w-0 truncate">모델 {b.model}</span></Tone>}
         {b.kind === "codex" && b.windowsSandbox === "unelevated" && <Tone tone="warn"><span aria-hidden="true">▲</span> 격리 약함(관리자 설정 없는 codex Windows 샌드박스)</Tone>}

@@ -2,6 +2,7 @@
 // 질문 수(asked)·예산 1번을 맡은 run(charged_run)·점유(busy)는 서버만 쓰는 칸이다(요청 본문 값을 받지 않는다).
 import { randomUUID } from "node:crypto";
 import { type App, newId } from "../core/app.ts";
+import { audit } from "../core/audit.ts";
 import { all, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError } from "../core/errors.ts";
 import { pidAlive } from "../org/runs.ts";
@@ -51,6 +52,8 @@ export type Session = {
   asked: number;
   chargedRun: string | null;
   busy: string | null;
+  /** 점유 중에 닫기를 요청받았다(ORB-538) - 점유가 풀리는 대로 닫힌다. 요청한 사람은 내보내지 않는다. */
+  closeRequested: boolean;
   turnProgress?: TurnProgress;
   chat: ChatLine[];
   slots: Slots;
@@ -82,6 +85,8 @@ export function ensureClarify(app: App): void {
        created_by TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
      CREATE INDEX clarify_sessions_project ON clarify_sessions(purpose, project_id, updated_at);`,
     "ALTER TABLE clarify_sessions ADD COLUMN turn_progress TEXT",
+    // ORB-538: 점유 중 닫기 요청 - 요청한 사람(actor). 점유가 풀릴 때 닫고 그 사람으로 clarify.close 를 남긴다.
+    "ALTER TABLE clarify_sessions ADD COLUMN close_requested TEXT",
   ]);
 }
 
@@ -99,6 +104,7 @@ function toSession(r: Record<string, unknown>): Session {
     asked: Number(r.asked),
     chargedRun: r.charged_run === null ? null : String(r.charged_run),
     busy: r.busy === null ? null : String(r.busy),
+    closeRequested: typeof r.close_requested === "string",
     ...(typeof r.turn_progress === "string" ? { turnProgress: JSON.parse(r.turn_progress) as TurnProgress } : {}),
     chat: d.chat.map(lineOf),
     slots: d.slots,
@@ -119,9 +125,14 @@ export function getSession(app: App, id: string): Session {
   if (r === undefined) throw new OrbitError("NOT_FOUND", "대화가 없어요");
   if (r.busy !== null && !pidAlive(r.busy_pid === null ? null : Number(r.busy_pid))) {
     // 본 그 점유만 푼다 - 그사이 새로 잡힌 점유는 건드리지 않는다.
-    if (run(app.db, "UPDATE clarify_sessions SET busy = NULL, busy_pid = NULL WHERE id = ? AND busy = ?", id, String(r.busy)) === 1) r.busy = null;
-    else return getSession(app, id);
+    if (run(app.db, "UPDATE clarify_sessions SET busy = NULL, busy_pid = NULL WHERE id = ? AND busy = ?", id, String(r.busy)) === 1) {
+      r.busy = null;
+      // 죽은 턴 중에 닫기를 요청받았으면 되찾는 지금 닫는다(ORB-538) - 닫았으면 바뀐 줄을 다시 읽는다.
+      if (closeIfRequested(app, id)) return getSession(app, id);
+    } else return getSession(app, id);
   }
+  // 점유는 풀렸는데 닫기 요청이 남았다 - 푼 직후 프로세스가 멈춘 경우. 읽는 지금 닫는다(Codex r1).
+  if (r.busy === null && r.close_requested !== null && r.close_requested !== undefined && (r.status === "open" || r.status === "drafted") && closeIfRequested(app, id)) return getSession(app, id);
   return toSession(r);
 }
 
@@ -168,19 +179,45 @@ export function saveSession(app: App, s: Pick<Session, "id" | "status" | "asked"
   return n === 1;
 }
 
-/** 점유 - 같은 대화의 턴이 겹치지 않게. 잡으면 이 턴만의 토큰("turn:<uuid>"), 이미 점유됐거나 열린 대화가 아니면 null. */
+/** 점유 - 같은 대화의 턴이 겹치지 않게. 잡으면 이 턴만의 토큰("turn:<uuid>"), 이미 점유됐거나 열린 대화가 아니거나 닫기를 요청받았으면(ORB-538) null. */
 export function claim(app: App, id: string, what: string, statuses: readonly ClarifyStatus[], turnProgress?: TurnProgress): string | null {
   const token = `${what}:${randomUUID()}`;
-  return run(app.db, `UPDATE clarify_sessions SET busy = ?, busy_pid = ?, turn_progress = COALESCE(?, turn_progress) WHERE id = ? AND busy IS NULL AND status IN (${statuses.map(() => "?").join(",")})`, token, process.pid, turnProgress === undefined ? null : JSON.stringify(turnProgress), id, ...statuses) === 1 ? token : null;
+  return run(app.db, `UPDATE clarify_sessions SET busy = ?, busy_pid = ?, turn_progress = COALESCE(?, turn_progress) WHERE id = ? AND busy IS NULL AND close_requested IS NULL AND status IN (${statuses.map(() => "?").join(",")})`, token, process.pid, turnProgress === undefined ? null : JSON.stringify(turnProgress), id, ...statuses) === 1 ? token : null;
 }
 
 export function recordTurnStage(app: App, s: Pick<Session, "id" | "projectId">, owner: string, stage: TurnProgress["stage"]): void {
   const changed = run(app.db, "UPDATE clarify_sessions SET turn_progress = json_set(turn_progress, '$.stage', ?) WHERE id = ? AND busy = ?", stage, s.id, owner);
   if (changed === 1) app.bus.emit("clarify", { id: s.id, projectId: s.projectId ?? undefined });
 }
-/** 점유 풀기 - 내 토큰일 때만. 몇 번 불려도 남의 점유는 지우지 않는다. */
+/** 점유 풀기 - 내 토큰일 때만. 몇 번 불려도 남의 점유는 지우지 않는다. 점유 중에 닫기를 요청받았으면 푼 뒤 닫는다(ORB-538). */
 export function release(app: App, id: string, owner: string): void {
-  run(app.db, "UPDATE clarify_sessions SET busy = NULL, busy_pid = NULL WHERE id = ? AND busy = ?", id, owner);
+  if (run(app.db, "UPDATE clarify_sessions SET busy = NULL, busy_pid = NULL WHERE id = ? AND busy = ?", id, owner) === 1) closeIfRequested(app, id);
+}
+
+/**
+ * 점유 중 닫기 요청을 기억한다(ORB-538) - 아직 점유 중이고 열린(open·drafted) 대화일 때만. 적었으면 true.
+ * 거짓이면 그 사이 점유가 풀렸거나 이미 저장·닫힘이다 - 부르는 쪽이 지금 상태로 다시 본다.
+ */
+export function requestClose(app: App, id: string, actor: string): boolean {
+  ensureClarify(app);
+  return run(app.db, "UPDATE clarify_sessions SET close_requested = ? WHERE id = ? AND busy IS NOT NULL AND status IN ('open', 'drafted')", actor, id) === 1;
+}
+
+/**
+ * 점유가 풀린 대화에 닫기 요청이 있으면 닫는다(ORB-538) - 점유 없음 · 열린(open·drafted) · 요청 있음일 때만 바꾸고, 바꾼 줄이 1 일 때만 감사 1줄.
+ * 그 사이 저장(saved)으로 끝난 차례는 닫지 않는다. 닫았으면 true.
+ */
+function closeIfRequested(app: App, id: string): boolean {
+  const r = one<{ close_requested: string | null; purpose: string; project_id: string | null }>(app.db, "SELECT close_requested, purpose, project_id FROM clarify_sessions WHERE id = ?", id);
+  if (r === undefined || r.close_requested === null) return false;
+  const actor = String(r.close_requested);
+  const closed = tx(app.db, () => {
+    if (run(app.db, "UPDATE clarify_sessions SET status = 'closed', updated_at = ? WHERE id = ? AND busy IS NULL AND close_requested IS NOT NULL AND status IN ('open', 'drafted')", app.now().toISOString(), id) !== 1) return false;
+    audit(app, actor, "clarify.close", id, { purpose: String(r.purpose), requested: "busy" });
+    return true;
+  });
+  if (closed) app.bus.emit("clarify", { id, projectId: r.project_id ?? undefined });
+  return closed;
 }
 
 export function chargedRunOf(app: App, id: string): string | null {

@@ -344,6 +344,24 @@ export function registerWorkExporter(fn: WorkExporter): void {
 }
 export const exportNewWork = (app: App, workId: string, origin: WorkExportOrigin): void => workExporter?.(app, workId, origin);
 
+// ── git 결정 카드의 효력(ORB-535) - 메모리가 git 결정 기억을 두뇌 지시문에 넣기 직전에 묻는다. merge 모듈(records.ts)이 등록한다(머지 기록을 읽어야 해서).
+// 동기만 - 지시문 만들기가 동기다. 등록이 없거나 공급자가 던지면 false(모르면 효력 없음, fail-closed). ──
+export type GitDecisionQuery = { projectId: string; repoRoot: string; cardId: string; version: number };
+type GitDecisionLiveCheck = (app: App, q: GitDecisionQuery) => boolean;
+let gitDecisionLiveCheck: GitDecisionLiveCheck | undefined;
+export function registerGitDecisionLive(fn: GitDecisionLiveCheck): void {
+  if (gitDecisionLiveCheck) throw new Error("git 결정 효력 판정이 이미 있어요");
+  gitDecisionLiveCheck = fn;
+}
+export function gitDecisionLive(app: App, q: GitDecisionQuery): boolean {
+  if (gitDecisionLiveCheck === undefined) return false;
+  try {
+    return gitDecisionLiveCheck(app, q) === true;
+  } catch {
+    return false;
+  }
+}
+
 const startupRecoveries = new Map<string, (app: App) => unknown>();
 export function registerStartupRecovery(name: string, fn: (app: App) => unknown): void {
   once(startupRecoveries, name, "시작 복구"); startupRecoveries.set(name, fn);

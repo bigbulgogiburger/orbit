@@ -17,7 +17,7 @@ import { ActivityStatus } from "@/components/live-pulse";
 import { RunLine } from "@/components/run-line";
 import { useActivity } from "@/hooks/use-activity";
 import type { ActivityRun } from "@/lib/activity";
-import { CHECK_WHEN_CLASS, checkWhen, delegateStage, runKindLabel, runLine, runSteps, runBadge } from "@/lib/run-text";
+import { CHECK_WHEN_CLASS, checkWhen, delegateStage, runCostText, runKindLabel, runLine, runSteps, runBadge } from "@/lib/run-text";
 import { candidateRunHref, waitsOn, WORK_START_LABELS } from "@/lib/pickup";
 import { num, usd } from "@/lib/format";
 import { COST_STATUS, SHARED_STATUS, roleName, type SharedStatus, type StateMeta } from "@/lib/labels";
@@ -373,6 +373,7 @@ export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
     const line = runLine(r, estop?.now);
     const href = candidateRunHref(r, agent.projectId);
     const commit = line.hash;
+    const cost = runCostText(r, usd); // 원장 줄이 구독이면 금액 대신 '구독'(ORB-539)
     const next = href ? { href, label: "바뀐 내용 보기" } : r.workItemId ? { href: `#/work/${enc(r.workItemId)}`, label: "이슈 보기" } : null;
     return <ListRow key={r.id} title={<a href={`#/runs?run=${enc(r.id)}`} className="inline-flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 hover:underline">
       <span className="shrink-0">{runKindLabel(r)}</span>{" "}
@@ -384,7 +385,7 @@ export function AgentRunRows({ runs, agent }: { runs: Run[]; agent: Agent }) {
         {runSteps(r, line, estop).map((x) => <a key={x.href} href={x.href} className="text-primary hover:underline">{x.text}</a>)}
         {r.brain && <span>모델 {r.brain}</span>}
         {r.usage && <span>토큰 {num(r.usage.in)}/{num(r.usage.out)}</span>}
-        <span>{r.costUsd != null ? `비용 ${usd(r.costUsd)}` : r.costStatus === "none" ? COST_STATUS.none : `비용 ${COST_STATUS[r.costStatus] ?? "확인 못 함"}`}</span>
+        <span>{cost !== null ? `비용 ${cost}` : r.costStatus === "none" ? COST_STATUS.none : `비용 ${COST_STATUS[r.costStatus] ?? "확인 못 함"}`}</span>
         {typeof r.refs.brainIsolationWarning === "string" && <Tone tone="warn">모델 · {r.refs.brainIsolationWarning}</Tone>}
         {typeof r.refs.reviewIsolationWarning === "string" && <Tone tone="warn">리뷰 · {r.refs.reviewIsolationWarning}</Tone>}
       </span>}

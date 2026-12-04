@@ -19,7 +19,7 @@ import { COST_STATUS } from "@/lib/labels";
 import { DEFAULT_RUN_FILTER, type RunFilter, runsQuery } from "@/lib/run-filter";
 import { runChangeStore, sessionChangeStore } from "@/lib/store";
 import { runsEmpty, runsListEmpty } from "@/lib/empty";
-import { CHECK_WHEN_CLASS, PROBLEM_BADGES, type RunLine, checkWhen, runBadge, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
+import { CHECK_WHEN_CLASS, PROBLEM_BADGES, type RunLine, checkWhen, runBadge, runCostText, runCostTotal, runHeadWraps, runKindLabel, runLine, runSteps } from "@/lib/run-text";
 import { cn } from "@/lib/utils";
 import type { Run } from "@/lib/types";
 import type { ActivityRun } from "@/lib/activity";
@@ -91,7 +91,7 @@ export function RunRows({ runs, showAgent = true, estop, activities, connected =
         const live = signal?.status === "running" && (!signal.project || signal.project.id === r.projectId)
           && (!signal.issue || signal.issue.id === r.workItemId) ? signal : undefined;
         const issueTitle = live?.issue?.title ? collapseWorkTitle(live.issue.title) : null;
-        const cost = r.costUsd !== null ? usd(r.costUsd) : (COST_STATUS[r.costStatus] ?? "확인 못 함");
+        const cost = runCostText(r, usd) ?? (COST_STATUS[r.costStatus] ?? "확인 못 함");
         const line = runLine(r, estop?.now);
         const legacyOutcome = STORED_OUTCOME_SUFFIX.exec(line.text);
         const admission = r.outcome === "admission:ESTOP" && estop?.now === false ? undefined : /^admission:(\S+)$/.exec(r.outcome ?? "")?.[1];
@@ -285,7 +285,8 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
   const activities = new Map(live.map(run => [run.id, run]));
   const running = runs.filter((r) => r.status === "running").length;
   const failed = runs.filter((r) => r.status === "failed").length;
-  const spent = runs.reduce((s, r) => s + (r.costUsd ?? 0), 0);
+  // 구독 run 은 금액 합에서 빼고 따로 센다(ORB-539)
+  const spent = runCostTotal(runs);
   return (
     <div className="space-y-7">
       <PageHeader
@@ -297,7 +298,7 @@ export function RunsPage({ focus = { asked: false, id: null }, project = "" }: {
             {/* 지금 거르기로 읽은 줄 안의 수 - 범위를 같이 말한다(ORB-317 D-19) */}
             {failed > 0 && <Tone tone="bad">✕ 실패 {failed} · 보이는 {runs.length}건 중</Tone>}
             <Tone tone="muted">
-              <Coins className="size-3" aria-hidden="true" /> {usd(spent)}{runs.some((r) => r.costUsd === null) && " + 확인 못 한 비용"}
+              <Coins className="size-3" aria-hidden="true" /> {usd(spent.usd)}{spent.unknown && " + 확인 못 한 비용"}{spent.subscription > 0 && ` · 구독 ${spent.subscription}건`}
             </Tone>
           </>
         }

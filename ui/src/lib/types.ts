@@ -82,6 +82,8 @@ export type Run = {
   usage: { in: number; out: number; cacheRead: number; cacheWrite: number } | null;
   costUsd: number | null;
   costStatus: string;
+  /** 원장 줄의 상태(ORB-539) - 서버가 원장 줄이 있을 때만 싣는다. 없으면 화면은 지금처럼 금액을 본다. */
+  costLedger?: "reported" | "estimated" | "unpriced" | "subscription" | "none";
   startedAt: string;
   endedAt: string | null;
 };
