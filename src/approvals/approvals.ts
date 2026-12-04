@@ -13,6 +13,11 @@ import { canApprove, canManageProject, getPerson } from "../org/projects.ts";
 export const APPROVAL_STATUSES = ["open", "answered", "applied", "expired", "superseded"] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUSES)[number];
 export type ApprovalOption = { answer: string; label: string; effect: string };
+/**
+ * 화면 표시용 값(ORB-519) - viewHash 입력이 아니다(이 값이 바뀌어도 열린 카드가 밀려나지 않는다).
+ * issue: 카드 제목 안에서 이슈 제목이 시작하는 자리와 그 글자. 저장 제목과 글자까지 맞을 때만 둔다.
+ */
+export type ApprovalDisplay = { issue: { start: number; text: string } };
 export type Channel = "web" | "cli" | "messenger";
 
 export type Approval = {
@@ -28,6 +33,8 @@ export type Approval = {
   recommend: string | null;
   viewHash: string;
   payload: Record<string, unknown>;
+  /** 화면 표시용 값(해시 밖). 없거나 모양이 다르면 null - 화면은 제목 원문을 보인다. */
+  display: ApprovalDisplay | null;
   status: ApprovalStatus;
   answer: string | null;
   answeredBy: string | null;
@@ -112,10 +119,20 @@ export function ensureApprovals(app: App): void {
        UNIQUE (card_id, version));
      CREATE UNIQUE INDEX approvals_one_live ON approvals(card_id) WHERE status IN ('open', 'answered');
      CREATE INDEX approvals_status ON approvals(status, created_at);`,
+    // ORB-519: 화면 표시용 값(해시 밖) - 옛 줄은 NULL = 제목 원문
+    "ALTER TABLE approvals ADD COLUMN display TEXT",
   ]);
 }
 
 const sv = (v: unknown): string | null => (v === null || v === undefined ? null : String(v));
+/** 제목 안 구간이 글자까지 맞는 표시 값만 - 자리는 0 이상의 정수, 글은 빈 글이 아니어야 한다. 아니면 null(제목 원문). */
+function displayFor(title: string, v: unknown): ApprovalDisplay | null {
+  const issue = typeof v === "object" && v !== null ? (v as { issue?: unknown }).issue : undefined;
+  if (typeof issue !== "object" || issue === null) return null;
+  const { start, text: seg } = issue as { start?: unknown; text?: unknown };
+  if (typeof start !== "number" || !Number.isInteger(start) || start < 0 || typeof seg !== "string" || seg === "") return null;
+  return title.slice(start, start + seg.length) === seg ? { issue: { start, text: seg } } : null;
+}
 const toApproval = (r: Record<string, unknown>): Approval => ({
   id: String(r.id),
   cardId: String(r.card_id),
@@ -129,6 +146,7 @@ const toApproval = (r: Record<string, unknown>): Approval => ({
   recommend: sv(r.recommend),
   viewHash: String(r.view_hash),
   payload: jsonCol<Record<string, unknown>>(r.payload, {}),
+  display: displayFor(String(r.title), jsonCol<unknown>(r.display, null)),
   status: String(r.status) as ApprovalStatus,
   answer: sv(r.answer),
   answeredBy: sv(r.answered_by),
@@ -167,6 +185,8 @@ export type IssueInput = {
   options?: readonly ApprovalOption[];
   recommend?: string | null;
   payload?: Record<string, unknown>;
+  /** 화면 표시용 값 - viewHash 에 넣지 않는다. 다듬은 제목과 구간이 맞지 않으면 저장하지 않는다(ORB-519). */
+  display?: ApprovalDisplay | null;
   /** 카드 기한(초). 생략하면 7일, 최대 90일 - 기한 없는 카드는 없다. */
   ttlSec?: number;
   createdBy: string;
@@ -191,6 +211,7 @@ export function issueApproval(app: App, i: IssueInput): Approval {
   const recommend = i.recommend ?? null;
   const payload = i.payload ?? {};
   const viewHash = approvalViewHash({ kind: i.kind, subjectKey, projectId: i.projectId, title, body, options, recommend, payload });
+  const display = displayFor(title, i.display);
   const cardId = cardIdFor(i.kind, subjectKey);
   const ttlSec: unknown = i.ttlSec === undefined ? DEFAULT_TTL_SEC : i.ttlSec;
   if (typeof ttlSec !== "number" || !Number.isFinite(ttlSec) || ttlSec <= 0 || ttlSec > MAX_TTL_SEC) throw new OrbitError("BAD_INPUT", `카드 기한(초)은 0보다 크고 ${MAX_TTL_SEC} 이하여야 해요: ${String(i.ttlSec)}`);
@@ -208,9 +229,9 @@ export function issueApproval(app: App, i: IssueInput): Approval {
     const expiresAt = new Date(at.getTime() + ttlSec * 1000).toISOString();
     run(
       app.db,
-      `INSERT INTO approvals (id, card_id, version, kind, subject_key, project_id, title, body, options, recommend, view_hash, payload, status, expires_at, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
-      id, cardId, version, i.kind, subjectKey, i.projectId, title, body, JSON.stringify(options), recommend, viewHash, JSON.stringify(payload), expiresAt, i.createdBy, at.toISOString(),
+      `INSERT INTO approvals (id, card_id, version, kind, subject_key, project_id, title, body, options, recommend, view_hash, payload, display, status, expires_at, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)`,
+      id, cardId, version, i.kind, subjectKey, i.projectId, title, body, JSON.stringify(options), recommend, viewHash, JSON.stringify(payload), display === null ? null : JSON.stringify(display), expiresAt, i.createdBy, at.toISOString(),
     );
     audit(app, i.createdBy, "approval.issue", id, { kind: i.kind, cardId, version });
     app.bus.emit("approval", { id, projectId: i.projectId ?? undefined });

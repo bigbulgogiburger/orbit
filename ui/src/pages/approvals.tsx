@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { focusSection } from "@/lib/focus-section";
 
 import { ApprovalDecision, DecisionTimes, useObserveExecutionBlock } from "@/components/approval-decision";
-import { APPLIED_BODY_NOTE, endedCardView, kindLabel, subjectParts, channelLabel } from "@/lib/card-text";
+import { APPLIED_BODY_NOTE, cardTitleView, endedCardView, kindLabel, subjectParts, channelLabel } from "@/lib/card-text";
 import { CardBody } from "@/components/card-body";
 import { cardBadge } from "@/lib/skills";
 import { Mascot } from "@/components/mascot";
@@ -16,7 +16,7 @@ import { enc, post } from "@/lib/api";
 import type { OneActState } from "@/lib/one-act";
 import { RUN_ID_RE } from "@/lib/route";
 import { appliedLineText, changedSince, chosenLabel, seenOf } from "@/lib/decision";
-import { ACTION_RUN, ANSWER, STATE, APPROVAL_KIND, actionResultBody, cardTitleText, actionResultIsSentence, actionRunToast } from "@/lib/labels";
+import { ACTION_RUN, ANSWER, STATE, APPROVAL_KIND, actionResultBody, actionResultIsSentence, actionRunToast } from "@/lib/labels";
 import { bumpChange, sessionStore, toast, useStore } from "@/lib/store";
 import { ANSWERED_ELSEWHERE, type AnswerWatch, type ApprovalMark, WATCH0, watchDone, watchMark, watchSent } from "@/lib/concurrent";
 import type { Approval, Deployment, ObserveExecution } from "@/lib/types";
@@ -62,7 +62,7 @@ function OpenCard({ a }: { a: Approval }) {
   const lead = dir.leadOf(a.projectId);
   return <ListRow href={`#/approvals/${enc(a.id)}`} wrapTitle
     icon={lead ? <Mascot look={lead.look} seed={lead.id} size={20} /> : <Mascot seed="orbit" system size={20} />}
-    title={cardTitleText(a.title)}
+    title={cardTitleView(a)}
     meta={<>{project?.name ?? "전사"} · {kindLabel(a.kind, a.payload, APPROVAL_KIND)}</>}
     badges={<><StateBadge k={a.status} />{a.recommend && <Tone tone="muted"><Lightbulb className="size-3" aria-hidden="true" /> 추천 {ANSWER[a.recommend] ?? a.recommend}</Tone>}</>}
     time={a.expiresAt ? <When iso={a.expiresAt} prefix="기한 " /> : <When iso={a.createdAt} prefix="만든 때 " />} />;
@@ -92,7 +92,7 @@ export function ApprovalsPage() {
       <ListGroup title="결정 대기" count={deciding.length}>{deciding.map((a) => <OpenCard key={a.id} a={a} />)}</ListGroup>
       <Section title="지난 카드" description="적용·만료·대체된 카드 (최근 50장)">
         <ListGroup empty="지난 카드가 생기면 여기에서 다시 볼 수 있어요.">
-          {done.data.approvals.slice(0, 50).map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} wrapTitle title={cardTitleText(a.title)}
+          {done.data.approvals.slice(0, 50).map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} wrapTitle title={cardTitleView(a)}
             icon={<Mascot seed="orbit" system size={20} />}
             meta={kindLabel(a.kind, a.payload, APPROVAL_KIND)}
             badges={<><CardState a={a} />{a.kind === "deploy" && a.status === "applied" && a.answer === "approve" && <DeployResultBadge a={a} />}</>}
@@ -153,7 +153,7 @@ export function ApprovalPage({ id }: { id: string }) {
     <div className="space-y-6">
       <PageHeader
         crumbs={[{ label: "승인 카드", href: "#/approvals" }]}
-        title={cardTitleText(a.title)}
+        title={cardTitleView(a)}
         meta={
           <>
             {a.kind === "deploy" && a.status === "applied" && a.answer === "approve" && <CardState a={a} />}

@@ -16,7 +16,8 @@ import { MOOD_TEXT, useDir } from "@/hooks/use-directory";
 import { usePermit } from "@/hooks/use-permit";
 import { go } from "@/hooks/use-route";
 import { api, del, enc, post } from "@/lib/api";
-import { MEMBER_ROLE, MODE, ROLE, STATE, WORK, cardTitleText } from "@/lib/labels";
+import { MEMBER_ROLE, MODE, ROLE, STATE, WORK } from "@/lib/labels";
+import { cardTitleView } from "@/lib/card-text";
 import { WHY_MANAGE } from "@/lib/permissions";
 import { parseWatchBranches } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
@@ -422,7 +423,7 @@ export function ProjectPage({ id, query }: { id: string; query?: URLSearchParams
       <div className="grid items-start gap-7 lg:grid-cols-[minmax(0,1fr)_280px]">
         <div className="min-w-0 space-y-7">
       {decisions === undefined ? <ListGroup title="기다리는 결정"><ListSkeleton rows={3} /></ListGroup> : decisions.length > 0 && <ListGroup title="기다리는 결정" count={decisions.length} className="[&_[data-list-row]>a]:min-h-14 [&_[data-list-row]>a]:py-2 [&_[data-list-row-text]]:flex-col! [&_[data-list-row-text]]:items-start! [&_[data-list-row-text]]:gap-y-0">{decisionRows(decisions, dir, permit.estop)}</ListGroup>}
-      {otherApprovals.length > 0 && <ListGroup title="열린 승인 카드" count={otherApprovals.length}>{otherApprovals.map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} title={cardTitleText(a.title)} wrapTitle badges={<StateBadge k={a.status} />} time={<When iso={a.createdAt} />} />)}</ListGroup>}
+      {otherApprovals.length > 0 && <ListGroup title="열린 승인 카드" count={otherApprovals.length}>{otherApprovals.map((a) => <ListRow key={a.id} href={`#/approvals/${enc(a.id)}`} title={cardTitleView(a)} wrapTitle badges={<StateBadge k={a.status} />} time={<When iso={a.createdAt} />} />)}</ListGroup>}
       <Section title="이슈" action={<Button asChild variant="ghost" size="sm"><a href={`#/work?project=${enc(p.id)}`}>모두 보기 <ArrowRight /></a></Button>}>
         <ListGroup empty={<span>{decideWhy === null ? "열린 이슈가 없어요. 머리의 이슈 버튼으로 새 일을 만들 수 있어요." : "열린 이슈가 없어요."}</span>}>{openWork.slice(0, 30).map((w) => <ListRow key={w.id} href={`#/work/${enc(w.id)}`} title={w.title} icon={<WorkIcon status={w.status} className="size-4" />} badges={<StateBadge k={w.status} table={WORK} />} meta={w.assigneeAgentId ? dir.agentOf(w.assigneeAgentId)?.name ?? "담당 확인 못 함" : "담당 없음"} time={<When iso={w.updatedAt} />} />)}</ListGroup>
         {openWork.length > 30 && <p className="text-xs text-muted-foreground">열린 이슈 {openWork.length}건 가운데 앞의 30건이에요.</p>}

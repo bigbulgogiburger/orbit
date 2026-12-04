@@ -183,6 +183,15 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
   const safeTitle = maskOrbitAuth(app, work.title);
   const workTitle = clean(safeTitle, 120);
   const title = clean(`${project.name}: '${workTitle}'${josa(workTitle, "을", "를")} ${agent.name} 에게 위임할까요?`, 200);
+  // ORB-519: 화면이 이슈 제목 구간만 접게 그 자리와 글자를 따로 싣는다(viewHash · 거절 비교 · 알림 해시 입력인 input 밖).
+  // 앞부분은 제목과 같은 clean 으로 재고, 구간은 저장될 글(끝 공백을 다듬은 제목)에서 자른다. 맞지 않으면 싣지 않는다.
+  const head = clean(`${project.name}: '`, 200);
+  const shown = title.trimEnd();
+  // SQLite가 치환하는 끝의 짝 없는 상위 서로게이트는 표시 구간에서만 뺀다.
+  const seg = shown.startsWith(head)
+    ? shown.slice(head.length, head.length + workTitle.length).replace(/[\ud800-\udbff]$/u, "")
+    : "";
+  const display = seg !== "" && workTitle.startsWith(seg) ? { issue: { start: head.length, text: seg } } : null;
   // 사람 말로(ORB-291 S74) - 영어 종류·'v1' 대신 우선순위·종류·몇 번째 판
   const issueLine = `이슈: ${clean(safeTitle, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${work.version}번째 판)`;
   const bodyLines = [
@@ -207,7 +216,7 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
       "SELECT id, status, answer, view_hash, expired_reason FROM approvals WHERE card_id = ? ORDER BY version DESC LIMIT 1", cardIdFor(DELEGATE_START, subjectKey));
     if (last?.status === "applied" && last.answer !== "approve" && last.view_hash === approvalViewHash(input)) return { outcome: "declined", approval: null };
     const afterDiagnosis = last?.status === "expired" && last.expired_reason === DIAGNOSIS_EXPIRED;
-    const a = issueApproval(app, { ...input, quiet: afterDiagnosis });
+    const a = issueApproval(app, { ...input, display, quiet: afterDiagnosis });
     if (afterDiagnosis && a.id !== last.id && a.status === "open") {
       // 알림 중복은 이슈 버전 대신 모델이 읽는 제목·본문까지 포함한 내용으로 확인해요.
       const stableBody = [issueLine.replace(/ · \d+번째 판\)$/, ")"), ...bodyLines].join("\n");

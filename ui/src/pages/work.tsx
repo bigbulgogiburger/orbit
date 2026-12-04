@@ -27,7 +27,8 @@ import { candidateCardHref, rangeUrl, repoRangeOf } from "@/lib/decision";
 import type { ActivityRun } from "@/lib/activity";
 import { absTime, deadlineText, localizeDayStarts, localizeTimes } from "@/lib/format";
 import { WORK_LIST_CAP, findGoal, workApiPath, workListCapped, workListHref } from "@/lib/goal-work";
-import { cardTitleText, otherActorName, PRIORITY, roleName, SHARED_STATUS, STATE, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
+import { otherActorName, PRIORITY, roleName, SHARED_STATUS, STATE, WORK, WORK_BOARD, WORK_KIND, workNextOf } from "@/lib/labels";
+import { cardTitleView } from "@/lib/card-text";
 import { PERMISSION_REQUEST_LINK, WATCH_HOLD_LINK, isBudgetUnset, watchHoldHref, writeDeniedNote } from "@/lib/setup";
 import { bumpChange, openCreate } from "@/lib/store";
 import type { Goal, Repo, Run, WaitingOn, WorkDetail, WorkItem } from "@/lib/types";
@@ -310,7 +311,7 @@ const PREREQ_WAIT = "앞 이슈를 기다려요 - 먼저 끝나야 할 이슈가
 type DelegateView = {
   runs: DelegateRun[];
   diagnosisRunId?: string | null;
-  startCards: { id: string; status: string; title: string; version: number; payload?: Record<string, unknown> | null; expiredReason?: string | null }[];
+  startCards: { id: string; status: string; title: string; display?: { issue: { start: number; text: string } } | null; version: number; payload?: Record<string, unknown> | null; expiredReason?: string | null }[];
   queue: { approvalId: string; agentId?: string | null; claimedAt: string | null; startedRunId: string | null; result: string | null }[];
 };
 
@@ -625,7 +626,7 @@ function DelegateRuns({ w, v, reload, className, stopInStrip, stopWhy }: {
         <Notice key={c.id} tone="info" icon={<Stamp className="size-4" aria-hidden="true" />}>
           시작 카드가 결정을 기다려요 -{" "}
           <a href={`#/approvals/${enc(c.id)}`} className="font-semibold hover:underline">
-            {cardTitleText(c.title)}
+            {cardTitleView(c)}
           </a>{" "}
           (적용해야 시작해요)
         </Notice>

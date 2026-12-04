@@ -14,7 +14,7 @@ const WORK = "/api/work"; // 전체 신호로 읽는 다른 화면
 const P = "prj-a", Q = "prj-b";
 const QUIET = ["activity", "memory", "skill", "clarify", "channel", "goal", "routine", "wake", "exec", "deploy", "observe", "sism"];
 /** attention 을 바꿀 수 있는 주제(서버가 내는 주제 가운데 조용하지 않은 것) + 처음 보는 주제. */
-const LOUD = ["run", "work", "budget", "approval", "notification", "project", "person", "agent", "heartbeat", "card", "receipt", "review", "merge", "tracker", "brain", "처음-보는-주제"];
+const LOUD = ["run", "work", "budget", "approval", "notification", "project", "person", "agent", "heartbeat", "card", "receipt", "review", "merge", "tracker", "brain", "observe.connection", "처음-보는-주제"];
 
 async function world() {
   const h = hookHarness();
@@ -134,6 +134,18 @@ const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }
 /** attention(src/web/attention.ts)이 읽는 표: 알림 · 결정 카드 · run · 일감(트래커 출처 포함) · 에이전트(멈춤) · 예산 · 원장 · 프로젝트 · 저장소 · 사람 · 권한. */
 const WRITE = /(?:INSERT\s+(?:OR\s+\w+\s+)?INTO|UPDATE|DELETE\s+FROM|REPLACE\s+INTO)\s+(notifications|approvals|runs|work_items|agents|budgets?|budget_\w+|cost_events|cost_event_fixes|projects|project_repos|project_members|people|tracker_\w+)\b/g;
 const topicsOf = (text: string): string[] => [...new Set([...text.matchAll(/\bemit\("([a-z][a-z0-9._-]*)"/g)].map((m) => m[1]!))];
+
+test("#518 observe.connection 은 조용하지 않고 src/observe/store.ts 가 낸다", async () => {
+  const source = readFileSync(new URL("observe/store.ts", SRC), "utf8");
+  assert.ok(topicsOf(source).includes("observe.connection"));
+  for (const operation of ["addSource", "removeSource"]) {
+    const body = source.split(`export async function ${operation}(`)[1]?.split(/^\}/m)[0] ?? "";
+    assert.ok(topicsOf(body).includes("observe.connection"), operation);
+  }
+  assert.equal(loadStore().ATTENTION_QUIET_TOPICS.has("observe.connection"), false);
+  const { signal } = await world();
+  assert.deepEqual(await signal([{ topic: "observe", projectId: P }, { topic: "observe.connection", projectId: P }]), [ATTENTION, WORK]);
+});
 
 test("#433 조용한 주제는 attention 이 읽는 표를 쓰는 서버 코드가 내는 주제와 겹치지 않고, 그 코드는 조용하지 않은 주제를 낸다", () => {
   const quiet = loadStore().ATTENTION_QUIET_TOPICS;

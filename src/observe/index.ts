@@ -13,7 +13,7 @@ import { bad, only, readWords } from "./commands.ts";
 import { collect, errorsIn, errorsInMessages, hash } from "./group.ts";
 import { diagnose } from "./operations.ts";
 import { loadCredentials } from "./secrets.ts";
-import { checkSetupName, ensureObserve, getSource, incidentFor, owner, recordRun, saveSource } from "./store.ts";
+import { checkSetupName, ensureObserve, getSource, incidentFor, owner, recordRun, saveSource, sourceForProbe } from "./store.ts";
 import { checkSshLogTarget, cloudRead, confirmHost, normalizeFingerprint, scanHost, SshLogTargetFailure, sshRead, TemplateReadError, templateRead } from "./transport.ts";
 import { CliProblemError, type CliProblemCode, type RunOutcome, runOutcomeOf } from "./cli-guide.ts";
 import { enabledTemplate } from "./template-card.ts";
@@ -126,7 +126,8 @@ export function finishSshSource(app: App, id: string, personId: string) {
 /** 읽은 뒤의 소스 - 끝까지 읽은 정기·지금 읽기(probe 아님)에만 readResult 를 붙인다. 실패·probe·이미 읽는 중에는 없다(모르는 수를 0 으로 말하지 않는다). */
 export async function readSource(app: App, id: string, probe = false, trigger: "human" | "auto" = "human", sshProbe?: SshProbe,
   finishSetup?: (step: FinishStep) => void): Promise<Source & { readResult?: ReadResult }> {
-  const s = getSource(app, id);
+  const s = probe ? sourceForProbe(app, id) : getSource(app, id);
+  const connGen = s.connGen ?? 0;
   if (finishSetup && !s.setupPending) {
     if (s.connection.kind !== "ssh" || !s.hostKey || !s.lastReadAt) throw new OrbitError("HOLD", "서버 연결을 마친 기록이 없어요");
     return s;
@@ -160,7 +161,8 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       if (!admission.ok) throw refused(admission);
       // Metrics add four bounded SSH reads (and per-read authentication/ACL preparation).
       const leaseSec = !probe && s.connection.kind === "ssh" && s.metrics?.enabled ? 600 : 120;
-      const r = startRun(app, { kind: !probe && trigger === "auto" ? "routine" : "manual", agentId: s.agentId, projectId: s.projectId, refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", trigger, connection: s.connection.kind }, leaseSec });
+      const r = startRun(app, { kind: !probe && trigger === "auto" ? "routine" : "manual", agentId: s.agentId, projectId: s.projectId,
+        refs: { observe: true, sourceId: id, operation: probe ? "probe" : "read", trigger, connection: s.connection.kind, ...(probe && s.connection.kind === "ssh" ? { connGen } : {}) }, leaseSec });
       runId = r.id;
       run(app.db, "UPDATE observe_sources SET busy_run = ? WHERE id = ?", r.id, id);
     });
@@ -172,21 +174,26 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       if (s.connection.kind === "cli-template" && enabledTemplate(app, id).id !== tpl?.id) throw new OrbitError("HOLD", "못 읽음 - 켜진 템플릿이 바뀌었어요");
     };
     if (sshProbe) {
+      sshProbe.expectedGen = connGen;
       await inspectSshSteps(app, s, sshProbe, () => {
         if (getProject(app, s.projectId).archived || !canWork(getAgent(app, s.agentId))) {
           throw new OrbitError("HOLD", "프로젝트 또는 모니터링 에이전트가 멈춰 있어요", { admission: "stopped" });
         }
         beforeRead();
       });
-      const current = getSource(app, id);
       const terminal = sshProbe.steps.find(step => step.state === "blocked" || step.state === "unknown");
-      if (sshProbe.read && (!terminal || current.setupPending && current.lastProbeAt)) {
-        current.lastProbeAt = terminal ? null : app.now().toISOString();
-        saveSource(app, current);
-      }
-      endRun(app, runId!, { status: terminal ? "failed" : "succeeded", outcome: terminal ? "unreadable" : "observe-probed",
-        ...(terminal ? { error: terminal.reason } : {}), usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: "none" });
-      return current;
+      return tx(app.db, () => {
+        const current = getSource(app, id);
+        if (sshProbe.read && (!terminal || current.setupPending && current.lastProbeAt)) {
+          current.lastProbeAt = terminal ? null : app.now().toISOString();
+          saveSource(app, current);
+        }
+        endRun(app, runId!, { status: terminal ? "failed" : "succeeded", outcome: terminal ? "unreadable" : "observe-probed",
+          ...(!terminal && sshProbe.read && !current.secretWritePending && (current.connGen ?? 0) === sshProbe.expectedGen
+            ? { refs: { connGen: sshProbe.expectedGen, probeRead: true } } : {}),
+          ...(terminal ? { error: terminal.reason } : {}), usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: "none" });
+        return current;
+      });
     }
     s.lastAttemptAt = app.now().toISOString();
     templateId = tpl?.id ?? null;
@@ -347,6 +354,8 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
     const latest = finishSetup ? current : getSource(app, id);
     const metricResult = metrics && s.metrics ? advanceMetrics(s.metrics, latest.metricState, metrics, metricAt, readingInterval) : undefined;
     if (metricResult) latest.metricState = metricResult.state;
+    const metricProblem = metricOutcome?.failure?.message ?? "못 읽음 - 로그 수집은 완료했지만 서버 수치를 확인하지 못했어요";
+    const summary = metricFailed ? "로그 읽기 완료 · 수치 읽기에 실패했어요" : catchingUp ? "밀린 로그 따라잡는 중" : metrics ? `고정 읽기 완료 · CPU ${metrics.cpu}% · 메모리 ${metrics.memory}% · 디스크 ${metrics.disk}%` : "고정 읽기 명령 완료";
     beforeRead();
     tx(app.db, () => {
       if (finishSetup) {
@@ -362,10 +371,11 @@ export async function readSource(app: App, id: string, probe = false, trigger: "
       }
       saveSource(app, latest);
       if (finishSetup || metricResult?.exceeded.length) touchRun(app, runId!, { refs: { issueIds: issueIds() } });
+      endRun(app, runId!, { status: metricFailed ? "failed" : "succeeded", outcome: metricFailed ? "unreadable" : probe ? "observe-probed" : "observed", summary,
+        ...(probe && !metricFailed && s.connection.kind === "ssh" && !latest.secretWritePending && (latest.connGen ?? 0) === connGen
+          ? { refs: { connGen, probeRead: true } } : {}),
+        ...(metricFailed ? { error: metricProblem } : {}), usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
     });
-    const metricProblem = metricOutcome?.failure?.message ?? "못 읽음 - 로그 수집은 완료했지만 서버 수치를 확인하지 못했어요";
-    const summary = metricFailed ? "로그 읽기 완료 · 수치 읽기에 실패했어요" : catchingUp ? "밀린 로그 따라잡는 중" : metrics ? `고정 읽기 완료 · CPU ${metrics.cpu}% · 메모리 ${metrics.memory}% · 디스크 ${metrics.disk}%` : "고정 읽기 명령 완료";
-    endRun(app, runId!, { status: metricFailed ? "failed" : "succeeded", outcome: metricFailed ? "unreadable" : probe ? "observe-probed" : "observed", summary, ...(metricFailed ? { error: metricProblem } : {}), usage: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, costStatus: priceOf(s) });
     const result = metricFailed ? unreadable(app, latest, metricProblem, null, undefined, false, metricOutcome?.failure, "retry") : latest;
     for (const { workId, count, metric } of created) {
       notify(app, { projectId: s.projectId, kind: "observe.incident", severity: "warn", title: `${s.name}: ${metric ? "수치 초과" : "에러"} 이슈`, body: metric ? "수치와 임계값·담당 선택 근거를 이슈에서 보세요." : "가린 로그 조각과 담당 선택 근거를 이슈에서 보세요.", ref: `#/work/${workId}`, dedupeKey: `observe-work:${workId}:${count}` });

@@ -6,6 +6,7 @@ import { all, migrate, one, run, tx } from "../core/db.ts";
 import { OrbitError, text } from "../core/errors.ts";
 import { getAgent } from "../org/agents.ts";
 import { getPerson, getProject } from "../org/projects.ts";
+import { pidAlive } from "../org/runs.ts";
 import { notify } from "../notify/notify.ts";
 import { childEnv, outputMasker } from "../runner/secrets.ts";
 import { resolveExecutable } from "../runner/proc.ts";
@@ -14,7 +15,7 @@ import { CLOUD_CLI } from "./template.ts";
 import { actionWords, bad, obj, only, parseConnection, word } from "./commands.ts";
 import { fieldsFor, SECRET_FIELDS, secretRef, validateSecret, VAULT_TOOL_MISSING_TEXT, vaultReady,
   withSourceSecrets, type SecretField } from "./secrets.ts";
-import type { Action, Incident, Source, Template } from "./types.ts";
+import type { Action, Incident, SecretWriter, Source, Template } from "./types.ts";
 import { metricConfig } from "./metrics.ts";
 import { checkKeyFile } from "./key-file.ts";
 export function ensureObserve(app: App): void {
@@ -53,9 +54,66 @@ export function getSource(app: App, id: string): Source {
   if (s.connection.kind === "ssh") s.metrics = metricConfig(s.metrics);
   return s;
 }
-export function saveSource(app: App, s: Source): void {
-  run(app.db, "UPDATE observe_sources SET data = ? WHERE id = ?", JSON.stringify(s), s.id);
-  app.bus.emit("observe", { id: s.id, projectId: s.projectId });
+const SECRET_WRITE_TIMEOUT_MS = 5 * 60_000;
+function activeSecretWriters(s: Source, now: number): SecretWriter[] {
+  return (s.secretWriters ?? []).filter(w => now - w.startedAt <= SECRET_WRITE_TIMEOUT_MS && pidAlive(w.pid));
+}
+function setSecretWriters(s: Source, writers: SecretWriter[]): void {
+  if (writers.length > 0) {
+    s.secretWritePending = true;
+    s.secretWriters = writers;
+  } else {
+    delete s.secretWritePending;
+    delete s.secretWriters;
+  }
+}
+
+/** 중단된 금고 쓰기 표지를 지운 뒤의 세대로 연결 확인을 시작한다. */
+export function sourceForProbe(app: App, id: string): Source {
+  const source = getSource(app, id);
+  if (source.connection.kind !== "ssh" || !source.secretWritePending) return source;
+  return tx(app.db, () => {
+    const current = getSource(app, id);
+    if (current.secretWritePending && activeSecretWriters(current, app.now().getTime()).length === 0) {
+      setSecretWriters(current, []);
+      current.connGen = (current.connGen ?? 0) + 1;
+      saveSource(app, current, "secret-write");
+    }
+    return current;
+  });
+}
+/** 두 연결 설정이 같은 뜻인지(키 순서 · 생략된 기본값 무시). 어느 쪽이든 읽을 수 없으면 바뀐 것으로 본다(세대를 올려 옛 근거를 무효로). */
+function sameConnection(a: unknown, b: unknown): boolean {
+  try { return isDeepStrictEqual(parseConnection(a as Source["connection"]), parseConnection(b as Source["connection"])); } catch { return false; }
+}
+
+export function saveSource(app: App, s: Source, mode?: "secret-write" | "ssh-config"): void {
+  tx(app.db, () => {
+    const row = one<{ data: string }>(app.db, "SELECT data FROM observe_sources WHERE id = ?", s.id);
+    const previous = row ? JSON.parse(row.data) as Source : undefined;
+    const savedGen = previous?.connGen ?? 0;
+    const incomingGen = s.connGen ?? 0;
+    const hostChanged = previous?.hostKey?.key !== s.hostKey?.key;
+    if (previous && (hostChanged || !sameConnection(previous.connection, s.connection))) {
+      s.connGen = Math.max(incomingGen, savedGen) + 1;
+    } else if (incomingGen < savedGen) {
+      s.connGen = savedGen + 1;
+    }
+    if (mode !== "secret-write") {
+      if (previous?.secretWritePending && mode !== "ssh-config") {
+        s.secretWritePending = true;
+        s.secretWriters = previous.secretWriters;
+      } else {
+        setSecretWriters(s, previous?.secretWritePending ? activeSecretWriters(previous, app.now().getTime()) : []);
+        if (previous?.secretWritePending && !s.secretWritePending) s.connGen = Math.max(s.connGen ?? 0, savedGen + 1);
+      }
+    }
+    run(app.db, "UPDATE observe_sources SET data = ? WHERE id = ?", JSON.stringify(s), s.id);
+    app.bus.emit("observe", { id: s.id, projectId: s.projectId });
+    if (previous && ((s.connGen ?? 0) !== savedGen || hostChanged || previous.pendingHost?.fingerprint !== s.pendingHost?.fingerprint)) {
+      app.bus.emit("observe.connection", { id: s.id, projectId: s.projectId });
+    }
+  });
 }
 export function listSources(app: App, projectId?: string): Source[] {
   return listSourceIds(app, projectId).map(id => getSource(app, id));
@@ -131,8 +189,13 @@ const profileOf = (app: App, c: Source["connection"]): string | null =>
   c.kind === "cloudwatch" && c.auth.kind === "profile" ? publicAwsProfile(app, c.auth.name) : null;
 
 export async function publicSource<T extends Source>(app: App, s: T): Promise<T> {
-  // 못 읽음 원인을 낸 키 경로는 서버 안에서만 쓴다(ORB-507) - 목록은 이것으로 원인만 고른다.
-  if (s.problemKeyPath !== undefined) { s = { ...s }; delete s.problemKeyPath; }
+  // 원인 대조에 쓰는 키 경로와 금고 쓰기 표지는 서버 안에서만 쓴다.
+  if (s.problemKeyPath !== undefined || s.secretWritePending !== undefined || s.secretWriters !== undefined) {
+    s = { ...s };
+    delete s.problemKeyPath;
+    delete s.secretWritePending;
+    delete s.secretWriters;
+  }
   const user = sshUser(s.connection);
   if (user === undefined) return publicCloudProfile(s, profileOf(app, s.connection));
   return withSourceSecrets(app, s.id, async () => maskSshUser(s, await sshPassword(app, s.id, { visibleUser: user })));
@@ -164,7 +227,7 @@ export async function addSource(app: App, input: Record<string, unknown>, person
   const password = sshAuth(connection) === "password" ? await readSshPassword(app, id) : null;
   assertSshPasswordReadable(password);
   assertSshUser(sshUser(connection), password);
-  const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, ...(metrics ? { metrics } : {}), errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
+  const s: Source = { id, projectId, name: text(input.name, "소스 이름", { max: 80 }), agentId: agent.id, autoDiagnose: input.autoDiagnose === true, connection, connGen: 0, ...(metrics ? { metrics } : {}), errorPattern, cursor: { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] }, hostKey: null, pendingHost: null, lastReadAt: null, lastAttemptAt: null, status: "new", problem: null };
   if (input.setupPending === true) s.setupPending = true;
   if (repoRoot !== null) s.repoRoot = repoRoot;
   owner(app, personId);
@@ -172,6 +235,7 @@ export async function addSource(app: App, input: Record<string, unknown>, person
     run(app.db, "INSERT INTO observe_sources (id, project_id, data, password_ref) VALUES (?, ?, ?, ?)", id, projectId, JSON.stringify(s), password === null ? 0 : null);
     audit(app, `person:${personId}`, "observe.add", id, { projectId });
     app.bus.emit("observe", { id, projectId });
+    app.bus.emit("observe.connection", { id, projectId });
   });
   return publicCloudProfile(s, profileOf(app, connection));
 }
@@ -251,6 +315,20 @@ function fieldOf(app: App, s: Source, field: unknown): SecretField {
   if (!sourceFields(app, s).includes(field as SecretField)) return bad();
   return field as SecretField;
 }
+function advanceSecretGeneration(app: App, id: string, finishedGen?: number): number {
+  return tx(app.db, () => {
+    const current = getSource(app, id);
+    const connGen = (current.connGen ?? 0) + 1;
+    const now = app.now().getTime();
+    const writers = finishedGen === undefined
+      ? [...activeSecretWriters(current, now), { pid: process.pid, startedAt: now, connGen }]
+      : (current.secretWriters ?? []).filter(w => w.connGen !== finishedGen);
+    setSecretWriters(current, writers);
+    current.connGen = connGen;
+    saveSource(app, current, "secret-write");
+    return connGen;
+  });
+}
 export async function setSourceSecret(app: App, id: string, field: unknown, value: unknown, personId: string): Promise<{ field: SecretField; present: true }> {
   owner(app, personId);
   return withSourceSecrets(app, id, async () => {
@@ -260,12 +338,15 @@ export async function setSourceSecret(app: App, id: string, field: unknown, valu
     if (f === "password" && value === sshUser(s.connection)) {
       throw new OrbitError("BAD_INPUT", "사용자 이름과 SSH 비밀번호가 같아요 - 연결 설정에 사용자 이름을 먼저 고쳐 쓰고, 비밀번호는 시크릿 저장소에 넣어 주세요");
     }
-    const publicConfig = JSON.stringify([s, ...all(app.db, "SELECT spec FROM observe_templates WHERE source_id = ?", id)]);
+    const { connGen: _generation, secretWritePending: _pending, secretWriters: _writers, ...config } = s;
+    const publicConfig = JSON.stringify([config, ...all(app.db, "SELECT spec FROM observe_templates WHERE source_id = ?", id)]);
     if (outputMasker([value])(publicConfig) !== publicConfig) return bad();
     await vaultReady(app);
     owner(app, personId);
+    const writeGen = advanceSecretGeneration(app, id);
     try { await app.vault.set(secretRef(id, f), value); }
     catch { throw new OrbitError("HOLD", "시크릿 저장소에 인증을 저장하지 못했어요"); }
+    finally { advanceSecretGeneration(app, id, writeGen); }
     if (f === "password") run(app.db, "UPDATE observe_sources SET password_ref = 1 WHERE id = ?", id);
     audit(app, `person:${personId}`, "observe.secret.set", id, { field: f });
     app.bus.emit("observe", { id, projectId: s.projectId });
@@ -278,8 +359,10 @@ export async function clearSourceSecret(app: App, id: string, field: unknown, pe
     const s = getSource(app, id); const f = fieldOf(app, s, field);
     if (f === "password") await assertSshPasswordCanChange(app, s);
     owner(app, personId);
+    const writeGen = advanceSecretGeneration(app, id);
     try { await app.vault.delete(secretRef(id, f)); }
     catch { throw new OrbitError("HOLD", "시크릿 저장소에서 인증을 지우지 못했어요"); }
+    finally { advanceSecretGeneration(app, id, writeGen); }
     if (f === "password") run(app.db, "UPDATE observe_sources SET password_ref = 0 WHERE id = ?", id);
     audit(app, `person:${personId}`, "observe.secret.clear", id, { field: f });
     app.bus.emit("observe", { id, projectId: s.projectId });
@@ -309,6 +392,7 @@ export async function removeSource(app: App, id: string, personId: string): Prom
     run(app.db, "DELETE FROM observe_actions WHERE source_id = ?", id);
     audit(app, `person:${personId}`, "observe.remove", id, {});
     app.bus.emit("observe", { id, projectId: row.project_id });
+    app.bus.emit("observe.connection", { id, projectId: row.project_id });
   });
 }
 
@@ -403,12 +487,12 @@ export async function configureSsh(app: App, id: string, patch: Record<string, u
     // 금고를 기다리는 동안 읽기가 끝나거나 시작할 수 있다. 최신 소스만 고친다.
     owner(app, personId);
     const s = editableSshSource(app, id);
-    if (JSON.stringify(s.connection) !== JSON.stringify(current.connection)) {
+    if (!isDeepStrictEqual(s.connection, current.connection)) {
       throw new OrbitError("CONFLICT", "다른 곳에서 연결 설정을 먼저 고쳤어요 - 다시 읽고 저장해 주세요");
     }
     const changedHost = sshHostIdentity(s.connection) !== sshHostIdentity(connection);
-    const changedTarget = JSON.stringify(s.connection.target) !== JSON.stringify(connection.kind === "ssh" ? connection.target : null);
-    const changedLog = JSON.stringify(s.connection.log) !== JSON.stringify(connection.kind === "ssh" ? connection.log : null);
+    const changedTarget = !isDeepStrictEqual(s.connection.target, connection.kind === "ssh" ? connection.target : null);
+    const changedLog = !isDeepStrictEqual(s.connection.log, connection.kind === "ssh" ? connection.log : null);
     if (changedHost) { s.hostKey = null; s.pendingHost = null; }
     if (changedTarget || changedLog) s.cursor = { since: new Date(app.now().getTime() - 300_000).toISOString(), seen: [] };
     const updated: Source = { ...s, connection };
@@ -429,7 +513,7 @@ export async function configureSsh(app: App, id: string, patch: Record<string, u
     if (s.setupPending) delete updated.lastProbeAt;
     if (metrics !== undefined) updated.metrics = metricConfig(metrics);
     delete updated.metricState; // a new threshold/connection starts a new observation window
-    saveSource(app, updated);
+    saveSource(app, updated, "ssh-config");
     audit(app, `person:${personId}`, "observe.ssh-config", id, { fields: Object.keys(patch) });
     return updated;
   });
