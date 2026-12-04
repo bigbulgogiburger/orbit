@@ -37,6 +37,8 @@ UAT49 2회차 Z-02 · Z-04, 3회차 r3-journey Z-02 에서 다시 본 결함. �
    - `startStaleReason` 판 비교 줄: `work.version !== p.workVersion && !onlyRecounts(app, p)` (`GUARD:orb529-card-recount`).
    - 옛 카드(칸 없음): 같은 판이면 칸을 뺀 옛 payload 로 확인값을 비교해 같은 카드 · `declined` 를 지킨다(업그레이드 때 열린 카드가 밀려나지 않게). 판이 다르면 만료.
    - `proposeDelegateStart` 덩어리 안: ① 열린 · 접수된 카드를 `getApproval` 로 먼저 읽어 낡았으면 만료(`GUARD:orb529-expire-first`) ② 살아 있는 카드가 `onlyRecounts` 이고, 지금 입력을 그 카드의 판 · 칸으로 되돌린 확인값(제목 · 본문은 저장 때처럼 `text` 로 다듬음)이 그 카드 확인값과 같으면 그 카드를 돌려준다(`GUARD:orb529-reuse`) ③ 적용된 거절 · 보류 카드도 같은 비교로 `declined`(`GUARD:orb529-declined`).
+   - (리뷰 반영) 다시 쓸 수 없는 접수 카드는 판과 무관하게 `superseded`(view-changed)로 밀어낸다 - `issueApproval` 은 접수 카드를 내용이 달라도 돌려주기 때문(Codex 1라운드 · 델타 1). 기한 지난 열린 · 접수 카드는 먼저 `expired`(deadline).
+   - (리뷰 반영) 소스 목록은 저장되는 목록(100개 자르기 뒤)으로 견준다 - 위임 자료 「출처:」가 이 목록이고, 자르기 전으로 보면 한도에 걸린 소스가 읽을 때마다 새 소스로 보여 카드가 계속 만료된다(Codex 델타 2 에서 1라운드 판단 정정).
    - `startQueued`: 낡음 확인을 통과했으면 지금 판을 `seenVersion` 으로 넘긴다. `beginDelegate` 가 판 차이로 CONFLICT(`detail.version`)를 내고 카드가 여전히 낡지 않았으면 집음을 풀고 `waiting` - 다음 틱에 다시 본다(run 은 남지 않았다).
 4. `src/delegate/delegate.ts` 는 고치지 않는다 - 덩어리 안 판 재확인(프롬프트 신선도)은 그대로.
 5. 시험 `test/delegate/orb529-start-counter.test.ts`(실제 `collect` 로 횟수를 올림). 키 목록 단언 두 곳(`orb469-repo-deps` · `orb519-start-title`)에 `recountRev` 를 더한다.
@@ -53,8 +55,12 @@ UAT49 2회차 Z-02 · Z-04, 3회차 r3-journey Z-02 에서 다시 본 결함. �
 - D6 (R5) 위반 주입 - 먼저 만료를 끄면 D1 빨강
 - D7 (R3, R6) 위반 주입 - 거절 · 보류 존중 비교를 끄면 D1 빨강
 - D8 (R4) 위반 주입 - 적용 카드의 본 판을 카드 판으로 되돌리면 D1 빨강
+- D9 (R2) 위반 주입 - 내용이 바뀐 접수 카드를 밀어내지 않으면 D1 빨강(Codex 델타 1)
+- D10 (R2) 위반 주입 - 소스 목록 비교를 빼면 D1 빨강
 
 ## 리스크
+
+- 남긴 것(기각, main 에도 있음): 같은 판에서 기본 브랜치를 같은 커밋의 다른 브랜치로 바꾸면 접수 카드를 적용해 시작할 수 있다 - 착수 스냅샷 · 낡음 판정이 base 커밋 SHA 만 묶는다. #529 와 무관해 따로 이슈로.
 
 - org 스키마 6단계 추가 - 다른 열린 브랜치(ORB-534 · ORB-536)는 org 스키마를 고치지 않는다(확인함). 머지 순서상 다른 PR 이 6단계를 따로 더하면 겹치니 PR 본문에 눈에 띄게 적는다. 되돌릴 수 없다(열 하나, 기본 0 - 옛 DB 는 칸 0 에서 시작해 첫 재읽기부터 센다).
 - 본문 꼴이 서버 글과 어긋난 이슈(옛 데이터 · 사람이 고친 본문)는 첫 재읽기에서 판만 오르고 다음부터 칸이 오른다 - 한 번 더 만료될 수 있다(fail-closed).
