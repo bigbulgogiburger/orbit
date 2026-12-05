@@ -3,7 +3,7 @@ import { useRef, useState } from "react";
 import { useActivityClock } from "@/hooks/use-activity";
 import { activityVisible, type ActivityEntry } from "@/lib/activity";
 import { activityEntryView, activityView, activityViewKey, UNKNOWN_STAGE, type ActivityViewState } from "@/lib/activity-view";
-import type { DelegateResult } from "@/lib/run-text";
+import { runKindLabel, type DelegateResult } from "@/lib/run-text";
 import type { LivePulseProps } from "./live-pulse";
 import { When } from "./common";
 import { runOrbitSteps } from "./run-line";
@@ -110,7 +110,8 @@ function RunActivityStream({ run, connected, outcome, result }: ActivityStreamPr
   const running = shown.status === "running";
   const view = activityView(shown, snapshot.now, { connected: snapshot.connected, outcome });
   const steps = runOrbitSteps(shown.kind, shown.stage, view.state, snapshot.result);
-  if (running && !steps.some(step => step.state === "now")) steps.push({ label: UNKNOWN_STAGE, state: "now" });
+  // 지금 단계가 없으면: 위임 시작 직후는 읽는 중, 단계가 없는 종류는 종류 이름(모름이 아니다), 그 밖만 '단계를 확인 못 했어요'(ORB-537-6)
+  if (running && !steps.some(step => step.state === "now")) steps.push({ label: view.stage ?? runKindLabel(shown), state: "now" });
   if (!running && view.state === "ended" && shown.kind === "delegate") steps.pop();
   if (view.state === "failed" && !steps.some(step => step.state === "fail")) {
     steps.unshift({ label: outcome === "orphaned" ? "끊김" : view.main, state: "fail" });
@@ -145,7 +146,7 @@ function RunActivityStream({ run, connected, outcome, result }: ActivityStreamPr
         const current = step.state === "now" && running;
         const hasStageStart = current && Number.isFinite(stageStart) && stageStart <= snapshot.now;
         return <li key={step.label} className="act-group" data-s={step.state}>
-          <span className="ag-node" data-dot={current ? (shown.stage === null ? "unknown" : currentDot(view.state)) : step.state} aria-hidden="true" />
+          <span className="ag-node" data-dot={current ? (shown.stage === null && step.label === UNKNOWN_STAGE ? "unknown" : currentDot(view.state)) : step.state} aria-hidden="true" />
           <div className="ag-body">
             <div className="ag-head">
               <span className="ag-name">{step.state === "done" ? "✓ " : step.state === "fail" ? "✕ " : ""}{step.label}</span>

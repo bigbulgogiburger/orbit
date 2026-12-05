@@ -7,7 +7,7 @@ import { issueApproval, registerApprovalKind } from "../../src/approvals/approva
 import { addPerson, createProject, setMember } from "../../src/org/projects.ts";
 import { decideWhy } from "../../ui/src/lib/decision.ts";
 import { MEMBER_ROLE } from "../../ui/src/lib/labels.ts";
-import { WHY_DECIDE, WHY_MANAGE, WHY_NO_PROJECT_MANAGE, WHY_OWNER, WHY_CREATE_SCOPED, WHY_UNKNOWN, WHY_VIEWER, allowedProjects, answererText, applierText, canCreate, whyNot, whyNotCreate } from "../../ui/src/lib/permissions.ts";
+import { WHY_DECIDE, WHY_MANAGE, WHY_NO_PROJECT_MANAGE, WHY_OWNER, WHY_CREATE_SCOPED, WHY_UNKNOWN, WHY_VIEWER, allowedProjects, answererText, applierText, canCreate, isViewerWhy, whyNot, whyNotCreate } from "../../ui/src/lib/permissions.ts";
 import { cleanup, client, login, memApp, serve } from "./helpers.ts";
 
 after(cleanup);
@@ -35,6 +35,13 @@ test("ORB-244 판단 표: 전체 owner 는 모두, viewer 는 아무것도(누�
   }
   assert.match(WHY_VIEWER, /전체 owner에게 역할을 부탁해 주세요/);
   assert.match(WHY_OWNER, /owner 에게 부탁해 주세요/);
+});
+
+// #537-10: 화면 위 한 줄로 모을 이유는 viewer 의 이유뿐 - 다른 사람의 서로 다른 이유(결정 · 관리 · 모름)는 칸마다 그대로 둔다
+test("R20- isViewerWhy: viewer 가 받는 이유만 참, 다른 역할의 이유 · 이유 없음은 거짓", () => {
+  for (const a of ["change", "owner", "createProject", "decide", "manage"] as const) assert.equal(isViewerWhy(whyNot(a, viewer, null, "p1")), true, a);
+  const approver = { id: "a", role: "approver" };
+  for (const why of [null, undefined, WHY_DECIDE, WHY_MANAGE, WHY_OWNER, WHY_UNKNOWN, whyNot("decide", approver, {}, "p1"), whyNot("decide", owner, null, "p1")]) assert.equal(isViewerWhy(why), false, String(why));
 });
 
 test("ORB-244 판단 표: 전체 approver - 결정은 구성원 owner·approver 만, 관리는 구성원 owner 만, 프로젝트 없는 관리는 못 함", () => {

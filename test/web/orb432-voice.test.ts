@@ -97,7 +97,8 @@ test("ORB-432 F2 승인 카드 새 알림은 '승인 카드:'로 - 옛 알림의
   assert.deepEqual(noticeText({ ...old, title: expected.title, body: "승인 카드에서 답한 뒤 「적용」을 눌러 주세요." }), expected);
   assert.equal(n?.body, expected.body, "새 알림과 옛 두 알림이 같은 글로 보인다");
   assert.deepEqual(noticeText({ ...old, kind: "delegate.held" }), { title: old.title, body: old.body }, "다른 종류의 알림은 건드리지 않는다(머지 결정 카드 알림 등)");
-  assert.match(ui("pages/home.tsx"), /const copy = noticeText\(n\);[\s\S]*const copy = feedNotice\(n\);[\s\S]*title: copy\.title,/);
+  // ORB-537-4: 에이전트 소식은 열린 카드 목록을 함께 넘겨 시작 카드 제목만 접는다 - 제목 글은 그대로 copy.title
+  assert.match(ui("pages/home.tsx"), /const copy = noticeText\(n\);[\s\S]*const copy = feedNotice\(n, dir\.approvals\);[\s\S]*title: copy\.title,/);
 });
 
 test("ORB-432 F1 · F4 같은 것은 한 이름으로: 이 PC 무인 실행 허용 · 모두 멈춤 · 추천 · 효력 · 버튼 · 실행 환경", () => {

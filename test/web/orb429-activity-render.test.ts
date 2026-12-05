@@ -42,7 +42,9 @@ test("live band counts running and recent rows and distinguishes recent-only fro
   assert.match(html, /class="lb-count">방금 끝남 1<\/span>/);
   assert.match(html, /지금 도는 일은 없어요\. 아래는 방금 끝난 일이에요\./);
   assert.doesNotMatch(html, /실행 중 0|지금 일하는 에이전트가 없어요|href="#\/work">이슈 보기/);
-  assert.equal([...html.matchAll(/끝났어요/g)].length, 1);
+  // #536-1: 기록(outcomes)을 받지 않은 끝난 위임은 '결과 확인 전' - 옛 '끝났어요'는 성공과 구별되지 않았다
+  assert.equal([...html.matchAll(/결과 확인 전/g)].length, 1);
+  assert.doesNotMatch(html, /끝났어요/);
   assert.equal([...html.matchAll(/4분 걸렸어요/g)].length, 1);
   assert.doesNotMatch(html, /단계를 확인 못 했어요/);
   const unknownStage = render("LiveBand", { runs: [{ ...ended, kind: "manual", stage: null }], connected: true });
@@ -61,7 +63,7 @@ test("live band counts running and recent rows and distinguishes recent-only fro
   const mixed = render("LiveBand", { runs: [ended, ...many.slice(0, 2)], connected: true });
   assert.match(mixed, /class="lb-count">실행 중 2 · 방금 끝남 1<\/span>/);
   assert.doesNotMatch(mixed, /지금 도는 일은 없어요|지금 일하는 에이전트가 없어요/);
-  assert.ok(mixed.indexOf("끝났어요") > mixed.lastIndexOf("움직이는 중"));
+  assert.ok(mixed.indexOf("결과 확인 전") > mixed.lastIndexOf("움직이는 중")); // #536-1: 끝난 줄 이름이 바뀜(옛 '끝났어요')
 });
 
 test("orbit track reads progress and uses data attributes for four and five steps", () => {

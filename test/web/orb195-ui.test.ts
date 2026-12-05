@@ -906,7 +906,12 @@ test("ORB-195-UI reject: owner 가 아니면 만들기·고치기·지우기가 
     // ORB-244(B-45): 연결 확인은 서버가 전체 owner·approver 만 받는다(mustApprove(null)) - viewer·로그인 없음은 꺼짐 + 이유, approver 는 켜짐.
     const probe = p.press(/연결 확인/)!;
     if (role === "approver") assert.notEqual(probe.props.disabled, true, "approver 의 연결 확인은 막지 않는다");
-    else { assert.equal(probe.props.disabled, true, `${role}: 연결 확인이 켜져 있다`); assert.ok(probe.props.disabledReason, "꺼진 이유가 없다"); /* ORB-302: 이유는 버튼 아래 한 줄(disabledReason) */ }
+    else {
+      assert.equal(probe.props.disabled, true, `${role}: 연결 확인이 켜져 있다`);
+      // ORB-537-10: viewer 는 줄마다 같은 이유를 쓰지 않고 머리의 이유 한 줄(brain-add-why)을 가리킨다. 그 밖은 버튼 아래 한 줄(ORB-302)
+      if (role === "viewer") { assert.equal(probe.props["aria-describedby"], "brain-add-why"); assert.ok(p.all.some((n) => (n.props as Record<string, unknown> | undefined)?.id === "brain-add-why" && text(n) === brains.OWNER_ONLY_REASON), "가리키는 이유 줄이 없다"); }
+      else assert.ok(probe.props.disabledReason, "꺼진 이유가 없다");
+    }
   }
 });
 

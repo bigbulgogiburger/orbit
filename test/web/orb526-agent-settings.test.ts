@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { needsSourceHint } from "../../ui/src/lib/observe.ts";
+import { whyNot, type PermAction } from "../../ui/src/lib/permissions.ts";
 import type { Agent } from "../../ui/src/lib/types.ts";
 import { activityRender } from "../helpers/activity-render.ts";
 
@@ -10,8 +11,10 @@ const now = Date.parse("2026-12-04T00:00:00Z");
 const HINT = /서버를 연결하려면 모니터링 화면에서 소스를 추가해 주세요\./g;
 type Read = { data?: unknown; error: unknown; reading?: boolean; refreshing?: boolean };
 
-function agentHtml(role: string, o: { projectId?: string | null; sources?: Read } = {}): { html: string; asked: (string | null)[] } {
+/** person: 보는 사람의 전체 역할(#537-11) - 권한 판단은 진짜 whyNot 으로. 주지 않으면 전체 owner(옛 시험과 같은 '다 된다'). */
+function agentHtml(role: string, o: { projectId?: string | null; sources?: Read; person?: string } = {}): { html: string; asked: (string | null)[] } {
   const projectId = o.projectId ?? null;
+  const person = { id: "me", role: o.person ?? "owner" };
   const agent: Agent = {
     id: "agent", name: "에이전트", title: "", role, projectId,
     reportsTo: null, brain: "model", reviewBrain: null, heartbeatSec: 60,
@@ -41,7 +44,7 @@ function agentHtml(role: string, o: { projectId?: string | null; sources?: Read 
         MOOD_TEXT: { idle: "쉬는 중" },
       },
       "@/hooks/use-activity": { useActivity: () => ({ runs: [], connected: false }) },
-      "@/hooks/use-permit": { usePermit: () => ({ why: () => null }) },
+      "@/hooks/use-permit": { usePermit: () => ({ why: (action: PermAction, pid: string | null = null) => whyNot(action, person, {}, pid) }) },
       "@/components/work-chat": { AgentWorkChat: () => null },
       "@/lib/store": { useStore: () => null },
     },
@@ -146,4 +149,16 @@ test("R10 프로젝트 없는 ops 는 지금처럼 안내, ops 가 아니면 소
   const org = readFileSync(new URL("../../ui/src/pages/org.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(org, /\[&_select\]:max-w-md/);
   assert.match(org, /data-testid="agent-brain-editor"/);
+});
+
+// #537-11: 소스를 붙일 수 있는 사람은 전체 owner 뿐이다(서버 observe 라우트) - viewer · approver 에게는 할 수 없는 일을 권하지 않는다.
+test("R21- 소스 없는 ops 에이전트의 '소스를 추가해 주세요' 띠와 「모니터링 소스 추가」 는 전체 owner 에게만", () => {
+  const empty = { data: { sources: [], skipped: 0 }, error: null };
+  for (const [who, shown] of [["owner", 1], ["approver", 0], ["viewer", 0]] as const) {
+    for (const projectId of ["p1", null]) {
+      const { html } = agentHtml("ops", { projectId, sources: empty, person: who });
+      assert.equal((html.match(HINT) ?? []).length, shown, `${who} · 프로젝트 ${projectId}`);
+      assert.equal((html.match(/모니터링 소스 추가/g) ?? []).length, shown, `${who} · 프로젝트 ${projectId}: 버튼`);
+    }
+  }
 });

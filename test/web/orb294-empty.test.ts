@@ -156,7 +156,8 @@ test("ORB-294 S04·S64·S69·S23 꺼진 버튼의 이유는 툴팁이 아니라 
   assert.match(ch, /disabled=\{!ok\} disabledReason=\{capWhy\} onAct/);
   const work = ui("pages/work.tsx");
   const box = work.slice(work.indexOf("function DelegateBox"), work.indexOf("function DelegateRunRow"));
-  assert.match(box, /disabledReason=\{why\}/);
+  // ORB-537-10: viewer 면 이유는 화면 위 한 줄(WORK_VIEWER_WHY_ID)만, 그 밖의 이유는 버튼 아래 한 줄
+  assert.match(box, /disabledReason=\{viewer \? null : why\}\s*aria-describedby=\{viewer \? WORK_VIEWER_WHY_ID : undefined\}/);
   assert.doesNotMatch(box, /\{why && <p/, "이유 줄이 두 번");
   const setup = ui("components/first-setup.tsx");
   const row = setup.slice(setup.indexOf('htmlFor="setup-budget-limit"'), setup.indexOf("<Why why={limitWhy} />"));

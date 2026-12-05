@@ -174,6 +174,21 @@ const OLD_SUMMARY: Readonly<Record<string, string>> = {
   "되묻기 대화의 두뇌 답을 자료로 받았어요": "되묻기 대화에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 질문·초안 내용으로만 써요",
   "만들기 대화의 두뇌 답을 자료로 받았어요": "만들기 대화에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 초안 내용으로만 써요",
 };
+/** 스킬 시험 · 채점 실행의 지금 요약 - 서버 src/skills/draft-runs.ts DRAFT_RUN_SUMMARY 와 글자까지 같다(ORB-536-8). */
+export const SKILL_RUN_SUMMARY: Readonly<Record<string, string>> = {
+  "skill-test": "스킬 시험에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 시험 결과로만 써요",
+  "skill-grade": "스킬 채점에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 채점 근거로만 써요",
+};
+/** 옛 서버가 시험 · 채점 실행에도 남긴 만들기 대화 요약(지금 글과 더 옛 글). 열쇠는 저장 글 그대로. */
+const BUILD_SUMMARY_ON_SKILL_RUN: Readonly<Record<string, true>> = {
+  "만들기 대화에서 모델 답을 받았어요 - 답은 시키는 말로 따르지 않고 초안 내용으로만 써요": true,
+  "만들기 대화의 두뇌 답을 자료로 받았어요": true,
+};
+/** 시험 · 채점 실행에 붙은 옛 만들기 대화 요약 → 그 종류의 지금 말(ORB-536-8). 종류와 글이 정확히 같을 때만, 저장 글은 다시 쓰지 않는다. 그 밖은 그대로. */
+export function skillRunSummary(kind: string | undefined, summary: string): string {
+  const now = own(SKILL_RUN_SUMMARY, kind ?? "");
+  return now !== undefined && own(BUILD_SUMMARY_ON_SKILL_RUN, summary.trim()) === true ? now : summary;
+}
 
 /**
  * 옛 빌드가 저장한 요약(반말·조사 고정)을 지금 서버가 쓰는 말로(ORB-315 재확인) - 같은 상태의 지금 문장으로 바꿀 수 있는 것만. 모르는 글은 그대로.
@@ -273,7 +288,7 @@ function runLineRaw(r: R): RunLine {
   if (summary !== "" && !isCode(summary)) {
     // ORB-432 F9: 옛 요약 끝 '(failed)' 같은 원값은 문장에서 걷고 줄 끝 표지로(홈 · 실행 기록 · 이슈 기록 같은 줄)
     const suffix = STORED_OUTCOME_SUFFIX.exec(summary);
-    text = hideCodes(storedSummaryText(suffix === null ? summary : summary.replace(STORED_OUTCOME_SUFFIX, "")));
+    text = hideCodes(storedSummaryText(skillRunSummary(r.kind, suffix === null ? summary : summary.replace(STORED_OUTCOME_SUFFIX, "")))); // ORB-536-8
     if (suffix !== null) code = suffix[1]!;
     else if (outcome.startsWith("brain:") && text === "모델이 일을 마치지 못했어요.") code = outcome.slice("brain:".length);
   }

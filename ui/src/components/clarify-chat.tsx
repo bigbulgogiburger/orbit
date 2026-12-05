@@ -18,6 +18,7 @@ export function ClarifyChat({
   readOnly = false,
   actionVariant = "default",
   estop,
+  progressReadFailed = false,
 }: {
   session: ClarifySession;
   onSend: (text: string) => Promise<void>;
@@ -29,6 +30,8 @@ export function ClarifyChat({
   actionVariant?: "default" | "outline";
   /** 모두 멈춤 맥락(ORB-324) - 부모가 usePermit().estop 을 넘긴다. 없으면 저장된 글·길 그대로. */
   estop?: EstopCtx;
+  /** 대화를 다시 읽지 못했으면 true - 그때만 대기 줄이 '확인하지 못했어요'(ORB-537-6). 아직 안 온 틈은 보내는 중 · 받는 중. */
+  progressReadFailed?: boolean;
 }) {
   const answerId = useId();
   const [text, setText] = useState("");
@@ -37,7 +40,7 @@ export function ClarifyChat({
   const [unlockedAt, setUnlockedAt] = useState<number | null>(null);
   const open = session.status === "open" && !readOnly;
   const waiting = busy || session.busy !== null;
-  const stage = turnStage(session);
+  const stage = turnStage(session, { readFailed: progressReadFailed });
   // 마지막 막힘은 입력 위 띠 하나에만. 지난 대화는 말풍선 기록으로 남긴다.
   const last = session.chat.at(-1);
   const band = open && last?.held === true;

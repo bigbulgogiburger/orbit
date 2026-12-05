@@ -5,6 +5,7 @@ import type { App } from "../core/app.ts";
 import { ensureAudit } from "../core/audit.ts";
 import { maskOrbitAuth } from "../core/auth-secrets.ts";
 import { all, one } from "../core/db.ts";
+import { josa } from "../core/josa.ts";
 import { type Agent, canWork, getAgent, leadOf } from "../org/agents.ts";
 import { type ProjectRepo, getProject } from "../org/projects.ts";
 import { type WorkItem, listWork, waitingOn } from "../org/work.ts";
@@ -203,6 +204,17 @@ export function pickupAhead(app: App, projectId: string, lead: Agent, workId: st
   }
 }
 
+/** 이슈를 맡은 에이전트가 쉬는 이유(#537-5) - 멈춤 · 은퇴 · 막힘(holds)을 쉬운 말로. 막힘 코드는 글에 넣지 않는다. 화면이 앞에 '스스로 가져가지 않아요 - ' 를 붙이므로 이유만 말한다. */
+/** 쉬는 담당의 상태 문장(약속 없음) - 다른 이유와 겹칠 때 그대로 붙인다. */
+function restingState(a: Agent): string {
+  const who = `이 이슈를 맡은 에이전트 ${a.name}${josa(a.name, "이", "가")}`;
+  return a.status === "retired" ? `${who} 은퇴했어요` : a.status !== "active" ? `${who} 멈춰 있어요` : `${who} 막혀 있어요`;
+}
+function restingWhy(a: Agent): string {
+  const next = a.status === "retired" ? "이슈의 담당을 바꾸면 가져가요" : a.status !== "active" ? "다시 시작하면 가져가요" : "막힘이 풀리면 가져가요";
+  return `${restingState(a)}. ${next}`;
+}
+
 /** after: 이 일감보다 먼저 집을 할 일(있으면) - 한 틱에 하나라 '다음 틱'이 아니라 그 일감 다음 차례다(ORB-319). ahead: 그 앞에 있는 할 일 수(첫 차례 포함). */
 export type PickupStatus = { by: string | null; why: string | null; after?: { id: string; title: string; ahead?: number } };
 /**
@@ -220,11 +232,21 @@ export function pickupStatus(app: App, w: WorkItem): PickupStatus | null {
   if (!lead.autoPickup) return { by: null, why: `이 프로젝트의 담당 에이전트 ${lead.name} 의 '새 이슈 스스로 가져오기'가 꺼져 있어요` };
   if (!canWork(lead)) return { by: null, why: `이 프로젝트의 담당 에이전트(${lead.name})가 지금 쉬는 중이에요` };
   if (!pickupCovers(app, lead, w)) return { by: null, why: `이 이슈에 배정된 에이전트가 프로젝트 담당 에이전트 ${lead.name} 의 직속이 아니에요` };
+  // 일할 에이전트(직속 담당)가 쉬면 일꾼이 매번 건너뛴다(start-card 의 canWork) - '가져가요'를 약속하지 않고 쉬는 이유를 말한다(#537-5).
+  const worker = pickupWorker(lead, w);
+  const resting = worker === lead.id ? null : agentOrNull(app, worker);
+  const restingNow = resting !== null && !canWork(resting) ? resting : null;
   // 앞 이슈를 기다리거나 저장소를 못 정하면 스스로 집지 않는다 - 그 이유를 이슈 화면에 보인다(#469·#471).
-  if (blocked !== null) return { by: null, why: blocked.code === "waiting_on" ? `${blocked.why}. 그 이슈가 끝나면 가져가요` : blocked.why };
+  // 담당도 쉬면 '그 이슈가 끝나면 가져가요'는 거짓 약속이다 - 약속 없이 두 사실만 말한다(Codex r1 델타).
+  if (blocked !== null) {
+    if (restingNow !== null) return { by: null, why: `${blocked.why}. ${restingState(restingNow)}` };
+    return { by: null, why: blocked.code === "waiting_on" ? `${blocked.why}. 그 이슈가 끝나면 가져가요` : blocked.why };
+  }
   ensureHeartbeat(app);
   if (pickupSpent(app, pickupCandidate(app, w.projectId, w))) // GUARD:orb319-status-spent
-    return { by: null, why: "이미 한 번 가져가서 낸 착수 카드가 시작 없이 끝났어요. 만료나 거절, 보류로 끝나서 같은 내용으로는 다시 내지 않아요. 이슈를 고치면 다시 가져가요" };
+    return { by: null, why: "이미 한 번 가져가서 낸 시작 카드가 시작 없이 끝났어요. 만료나 거절, 보류로 끝나서 같은 내용으로는 다시 내지 않아요. 이슈를 고치면 다시 가져가요" };
+  // 쉬는 담당의 '다시 시작하면 가져가요'는 이미 낸 시작 카드가 끝난 이슈(위)보다 뒤다 - 다시 시작해도 가져가지 않는 이슈에 약속하지 않는다.
+  if (restingNow !== null) return { by: null, why: restingWhy(restingNow) };
   const next = nextPickup(app, w.projectId, lead);
   if (next !== null && next.work.id !== w.id) {
     const ahead = pickupAhead(app, w.projectId, lead, w.id);

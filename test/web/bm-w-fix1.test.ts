@@ -440,6 +440,53 @@ test("ORB-402-8 실행을 만들기 전 받은 감시 branch 보류에도 프로
   assert.equal(nodes(strip).filter((n) => n.type === "a" && n.props.href === "#/projects/p").length, 1);
 });
 
+// #537-1: 예산 미설정 보류 뒤 이슈 상세 - 같은 사유 문장과 「지금 정하기」 는 상단 띠 한 번. 기록 줄은 무슨 기록인지(제목)만.
+const BUDGET_ERROR = "BUDGET_UNSET: 예산 미설정이에요 - 예산 화면에서 한도를 정하거나 무제한을 명시해 주세요";
+/** 화면 파일 안 부품 노드를 그 자리에서 그린 노드들. */
+const drawn = (n: Node): Node[] => nodes((n.type as (p: unknown) => unknown)({ ...n.props, children: n.children }));
+
+test("R11- 예산 미설정 보류 뒤 이슈 상세: 사유와 「지금 정하기」 는 상단 띠 한 번, 위임 기록 줄은 제목만 남는다", () => {
+  const held = run({ status: "held", outcome: "admission:BUDGET_UNSET", error: BUDGET_ERROR, summary: "시작 전 확인에서 멈췄어요. 이슈는 할 일로 남아요.", startedAt: "2026-12-04T00:00:00Z", endedAt: "2026-12-04T00:00:01Z" });
+  const tree = nodes(workPage({ status: "todo" }, [held])("WorkItemPage", { id: "w" }));
+  const strip = stripOf(tree);
+  assert.match(text(strip), /위임이 보류됐어요 - 예산이 정해지지 않아 막혔어요/);
+  assert.equal(nodes(strip).filter((n) => n.type === "a" && n.props.href === "#/budget").length, 1);
+  const runs = fnNamed(tree, "DelegateRuns")[0]!;
+  assert.equal(runs.props.budgetInStrip, true, "띠가 이미 말했다는 것을 위임 기록에 알리지 않아요");
+  const rows = fnNamed(drawn(runs), "DelegateRunRow");
+  assert.equal(rows.length, 1, "가장 최근 끝난 기록 줄(시험 전제)");
+  const row = drawn(rows[0]!);
+  assert.match(text(row), /예산이 정해지지 않아 막혔어요/, "기록 줄 제목(무슨 기록인지)은 남아요");
+  assert.equal(fnNamed(row, "BudgetUnsetNote").length, 0, "기록 줄에 노란 안내가 또 있어요");
+  assert.doesNotMatch(text(row), /예산 미설정|한도를 정하거나/, "기록 줄에 같은 사유 오류 한 줄이 또 있어요");
+  assert.equal(row.filter((n) => n.type === "a" && n.props.href === "#/budget").length, 0, "「지금 정하기」 가 기록 줄에 또 있어요");
+  // 띠가 없을 때(단독 기록 줄 - 지난 기록이나 할 일이 아닌 이슈)는 지금처럼 스스로 말한다
+  const alone = drawn({ type: rows[0]!.type, props: { ...rows[0]!.props, budgetInStrip: false }, children: [] });
+  assert.equal(fnNamed(alone, "BudgetUnsetNote").length, 1);
+  assert.match(text(alone), /예산 미설정이에요/);
+});
+
+test("R11- 띠가 예산 보류를 말하지 않으면(할 일이 아닌 이슈) 기록 줄이 스스로 사유와 안내를 보인다", () => {
+  const held = run({ status: "held", outcome: "admission:BUDGET_UNSET", error: BUDGET_ERROR, endedAt: "2026-12-04T00:00:01Z" });
+  const tree = nodes(workPage({ status: "backlog" }, [held])("WorkItemPage", { id: "w" }));
+  const runs = fnNamed(tree, "DelegateRuns")[0]!;
+  assert.equal(runs.props.budgetInStrip, false);
+  const row = drawn(fnNamed(drawn(runs), "DelegateRunRow")[0]!);
+  assert.equal(fnNamed(row, "BudgetUnsetNote").length, 1);
+  assert.match(text(row), /예산 미설정이에요/);
+});
+
+// #537-7: 모델 실행 중에 사람이 멈춰 할 일로 돌아온 이슈 - 위임 기록에는 '사람이 멈췄어요' 가 있는데 머리 줄만 '아직 아무도 시작하지 않았어요' 였다.
+test("R17- 사람이 멈춘 위임 뒤 할 일 이슈의 머리 줄은 그 사실과 다음 길 - 아직 시작 전이라고 하지 않고 코드 표지도 없다", () => {
+  const strip = stripOf(workPage({ status: "todo" }, [run({ status: "cancelled", outcome: "cancelled", summary: "사람이 멈췄어요(모델 실행 중)" })])("WorkItemPage", { id: "w" }));
+  assert.equal(text(strip), "지난 위임을 사람이 멈췄어요 - 다시 하려면 「담당에게 위임」을 눌러 주세요.");
+  assert.equal(strip.props.code, null);
+  assert.equal(strip.props.state, "todo");
+  // 위임이 없으면 그대로 '아직 아무도 시작하지 않았어요', 지난 위임이 보류면 보류 문장 그대로
+  assert.match(text(stripOf(workPage({ status: "todo" }, [])("WorkItemPage", { id: "w" }))), /^아직 아무도 시작하지 않았어요\.$/);
+  assert.match(text(stripOf(workPage({ status: "todo" }, [run({ status: "held", outcome: "admission:no_isolated_executor" })])("WorkItemPage", { id: "w" }))), /지난 위임이 보류됐어요/);
+});
+
 test("W-5 진행 중인 정리 대화가 있으면(ExistingWorkChat onActive) Grilling 접힘이 열리고, 사람이 접으면 그 값을 따른다", () => {
   const render = workPage({ status: "todo" }, []);
   const fold = (tree: unknown) => nodes(tree).find((n) => n.type === "details" && nodes(n).some((c) => c.type === "ExistingWorkChat"))!;
@@ -474,7 +521,9 @@ test("W-5 ExistingWorkChat 은 열린 정리 대화가 있거나 예산에서 �
   assert.equal(chatWith([], { returning: true, purpose: "work", href: "#/work/other" }).called, 0);
   const live = { ...session("open"), busy: "turn", turnProgress: { stage: "model", receivedAt: new Date().toISOString() } };
   assert.equal(chatWith([live], null).chat?.props.session.turnProgress, live.turnProgress);
-  assert.equal(chatWith([live], null, new Error("못 읽었어요")).chat?.props.session.turnProgress, undefined);
+  // ORB-537-6: 다시 읽기 실패는 진행 정보를 지우는 대신 progressReadFailed 로 알린다(그때만 '확인하지 못했어요')
+  assert.equal(chatWith([live], null, new Error("못 읽었어요")).chat?.props.progressReadFailed, true);
+  assert.equal(chatWith([live], null).chat?.props.progressReadFailed, false);
 });
 
 const agent = { id: "agent", name: "새 에이전트", role: "developer", projectId: "p", status: "active", holds: ["custom-x", "heartbeat-stuck"], autoPickup: false, autoStart: false, brain: "model", heartbeatSec: 60, version: 1, updatedAt: "" };

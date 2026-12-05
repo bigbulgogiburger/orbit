@@ -7,6 +7,9 @@ import { runInNewContext } from "node:vm";
 import test from "node:test";
 import { transformSync } from "esbuild";
 import { STATE, TONE_SYMBOL } from "../../ui/src/lib/labels.ts";
+// #537-3: NextUp 이 쓰는 진짜 함수 - 잘라 온 구간에는 import 가 없어 sandbox 전역으로 준다(대역이 아니라 실제 함수라 시험이 약해지지 않는다).
+import { startCardTitleText } from "../../ui/src/lib/card-text.ts";
+import { parseHash } from "../../ui/src/lib/route.ts";
 
 const req = createRequire(new URL("../../ui/package.json", import.meta.url));
 const React = req("react");
@@ -29,7 +32,7 @@ ${source.slice(start)}
   { loader: "tsx", format: "cjs", jsx: "automatic" },
 );
 const mod = { exports: {} as Record<string, any> };
-const sandbox: Record<string, unknown> = { module: mod, exports: mod.exports, require: (name: string) => req(name), STATE, TONE_SYMBOL };
+const sandbox: Record<string, unknown> = { module: mod, exports: mod.exports, require: (name: string) => req(name), STATE, TONE_SYMBOL, startCardTitleText, parseHash };
 sandbox.globalThis = sandbox;
 runInNewContext(code, sandbox);
 const { ListGroup, ListRow, ListSkeleton, StatusStrip, Field, fieldAria, Stat, NextUp } = mod.exports;
@@ -232,4 +235,45 @@ test("ORB-362 NextUp: 아직 읽지 못했거나 더 없으면 아무것도 그�
   assert.equal(html(h(NextUp, { current: "#/approvals/a1" })), "");
   sandbox.__attention = { items: [{ kind: "apply", mark: "", title: "지금 보는 카드", why: "", projectId: null, href: "#/approvals/a1", at: null }, { kind: "alert", mark: "", title: "알림", why: "", projectId: null, href: "#/runs/1", at: null }] };
   assert.equal(html(h(NextUp, { current: "#/approvals/a1" })), "");
+});
+
+// ── #536-4 · #537-3 (ORB-536 · ORB-537) ─────────────────────────────────────
+
+test("R04- StatusStrip: 코드 표지는 문장 <p> 안 끝에 붙는다 - 따로 떨어진 칸이 아니라 좁은 폭에서 문장과 함께 줄바꿈된다", () => {
+  const out = html(h(StatusStrip, { tone: "muted", label: "만료", code: "STALE_COMMIT" }, "이 카드는 끝났어요. 커밋이 바뀌었어요."));
+  assert.match(out, /<p class="[^"]*">이 카드는 끝났어요\. 커밋이 바뀌었어요\.(?:<!-- -->)? (?:<!-- -->)?<span data-code="">STALE_COMMIT<\/span><\/p>/, out);
+  assert.doesNotMatch(out, /<\/p><span data-code=""/, "코드 표지가 문장 밖 형제 칸으로 남았다");
+  assert.equal(count(out, "data-code"), 1, "코드 표지가 두 번 그려졌다");
+  // 코드가 없으면 문장 뒤에 빈 칸도 없다
+  const none = html(h(StatusStrip, { tone: "ok", label: "성공" }, "끝났어요."));
+  assert.match(none, /<p class="[^"]*">끝났어요\.<\/p>/);
+});
+
+test("R13- NextUp: 지금 보는 승인 카드는 주소에 쿼리 · 끝 슬래시가 붙어도 다음 일로 내지 않는다", () => {
+  const item = (kind: string, title: string, href: string) => ({ kind, mark: "", title, why: "", projectId: null, href, at: null });
+  sandbox.__attention = { items: [item("decide", "지금 보는 카드", "#/approvals/a1"), item("apply", "다른 카드", "#/approvals/a2")] };
+  for (const current of ["#/approvals/a1?x=1", "#/approvals/a1/", "#/approvals/a1"]) {
+    const out = html(h(NextUp, { current }));
+    assert.doesNotMatch(out, /지금 보는 카드/, `${current} 에서 지금 카드를 첫 줄로 냈다`);
+    assert.match(out, /<a href="#\/approvals\/a2"[^>]*>다른 카드<\/a>/);
+    assert.doesNotMatch(out, /외 \d+건/);
+  }
+  // 다른 길(merge 범위)은 쿼리가 곧 대상이다 - 같은 저장소의 다른 범위는 빼지 않는다
+  sandbox.__attention = { items: [item("decide", "다른 범위", "#/projects/p/repos/r?head=h2&base=b")] };
+  assert.match(html(h(NextUp, { current: "#/projects/p/repos/r?head=h1&base=b" })), />다른 범위<\/a>/);
+});
+
+test("R13- NextUp: 시작 카드 제목의 '… … …' 자리표를 홈과 같은 함수(startCardTitleText)로 접는다 - 구간이 없거나 안 맞으면 원문", () => {
+  const issue = "모니터링: ERROR … … … path=/api/orders";
+  const title = `운영: ${issue} 시작`;
+  const titleIssue = { start: title.indexOf(issue), text: issue };
+  const folded = startCardTitleText(title, titleIssue);
+  assert.doesNotMatch(folded, /… …/, "fixture: 접힌 제목에 자리표가 남았다");
+  sandbox.__attention = { items: [{ kind: "decide", mark: "", title, why: "", projectId: null, href: "#/approvals/s1", at: null, titleIssue }] };
+  const out = html(h(NextUp, { current: "#/approvals/a1" }));
+  assert.ok(out.includes(`>${folded}</a>`), out);
+  assert.doesNotMatch(out, /… …/, "다음에 기다리는 일 제목에 자리표가 그대로 남았다");
+  // 서버가 구간을 싣지 않았으면 짐작하지 않는다(#519 R7)
+  sandbox.__attention = { items: [{ kind: "decide", mark: "", title, why: "", projectId: null, href: "#/approvals/s1", at: null }] };
+  assert.ok(html(h(NextUp, { current: "#/approvals/a1" })).includes(`>${startCardTitleText(title)}</a>`));
 });

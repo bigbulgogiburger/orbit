@@ -15,8 +15,8 @@ export type LiveBandProps = {
   loading?: boolean;
   error?: boolean;
   onRetry?: () => void;
-  /** Only use an outcome from the matching execution record. */
-  outcomes?: ReadonlyMap<string, Pick<Run, "outcome" | "summary">>;
+  /** Only use an outcome from the matching execution record. 기록에 없는 줄도 '기록 없음'으로 알린다(ORB-536-1). */
+  outcomes?: ReadonlyMap<string, Pick<Run, "kind" | "status" | "refs" | "outcome" | "summary" | "error">>;
   /** Omit the local region if the screen already provides its own. */
   announce?: boolean;
 };
@@ -34,10 +34,10 @@ export function LiveBand({ runs, connected, disconnected, loading, error, onRetr
   const rest = ordered.slice(LIMIT);
   const state = error ? "활동을 확인하지 못했어요." : disconnected ? null
     : loading ? "활동을 읽는 중이에요." : !connected ? "활동을 확인하는 중이에요." : null;
-  const rows = (items: readonly ActivityRun[]) => items.map(run => {
-    const record = outcomes?.get(run.id);
-    return <li key={run.id}><RunLine run={run} connected={connected} {...(record && activityRunResult(record))} /></li>;
-  });
+  // 기록이 없어도(아직 못 읽음 · 60건 밖) 판정 함수를 부른다 - 위임 · 리뷰의 끝을 성공으로 읽지 않게(ORB-536-1)
+  const resultOf = (run: ActivityRun) => activityRunResult(outcomes?.get(run.id));
+  const rows = (items: readonly ActivityRun[]) => items.map(run =>
+    <li key={run.id}><RunLine run={run} connected={connected} {...resultOf(run)} /></li>);
 
   return <section className="live-band" aria-labelledby={titleId}>
     <header className="lb-head">
@@ -64,6 +64,6 @@ export function LiveBand({ runs, connected, disconnected, loading, error, onRetr
         onClick={() => setExpanded(value => !value)}>{expanded ? "접기" : `+${rest.length}명 더 보기`}</button>
       <ul className="lb-rows" id={moreId} hidden={!expanded}>{rows(expanded ? rest : [])}</ul>
     </>}
-    {announce && <ActivityStatus runs={visible} connected={connected} />}
+    {announce && <ActivityStatus runs={visible} connected={connected} resultOf={resultOf} />}
   </section>;
 }

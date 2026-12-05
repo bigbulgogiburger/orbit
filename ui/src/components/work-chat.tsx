@@ -22,6 +22,7 @@ import { focusSection } from "@/lib/focus-section";
 import { chatReturnStore, clearChatReturn, useStore, bumpChange, openCreate, toast } from "@/lib/store";
 import { usePermit } from "@/hooks/use-permit";
 import { useDir } from "@/hooks/use-directory";
+import { WHY_VIEWER } from "@/lib/permissions";
 
 type TurnReply = { session: unknown; result: TurnResult };
 type RunsView = { runs: { id: string; kind: string; status: string; outcome?: string | null; projectId?: string | null; refs?: Record<string, unknown>; summary?: string }[]; startCards: { id: string; status: string; title: string; display?: { issue: { start: number; text: string } } | null }[] };
@@ -36,7 +37,11 @@ function chatReadNotice(session: ClarifySession) {
  * 기존 요청의 정리는 저장만 한다. 실행은 상세 화면의 위임 칸에서 시작한다.
  * onActive: 진행 중인 정리 대화가 있거나 예산 화면에서 이 이슈로 돌아왔을 때 한 번 부른다 - 감싼 접힘을 열게(리뷰 W-5).
  */
-export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { titled?: boolean; work: { id: string; projectId: string; assigneeAgentId: string | null; source: string; status: string }; onSaved: () => void; onActive?: () => void }) {
+/**
+ * viewerWhyId: 화면이 viewer 이유(WHY_VIEWER)를 위에 한 번 그렸으면 그 줄의 id(ORB-537-10) - 주어졌고 이 칸의 이유가 WHY_VIEWER 이면
+ * 이유 글을 또 그리지 않고 꺼진 버튼이 그 줄을 aria-describedby 로 가리킨다. 없으면 지금처럼 버튼 곁에 이유.
+ */
+export function ExistingWorkChat({ work, onSaved, onActive, titled = true, viewerWhyId }: { titled?: boolean; work: { id: string; projectId: string; assigneeAgentId: string | null; source: string; status: string }; onSaved: () => void; onActive?: () => void; viewerWhyId?: string }) {
   const dir = useDir();
   const permit = usePermit();
   const list = useApi<{ sessions: unknown[]; canChat: boolean }>(`/api/clarify?purpose=work&workItemId=${enc(work.id)}`);
@@ -56,6 +61,8 @@ export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { t
   }, [back, list.data]);
   const can = list.data?.canChat === true;
   const why = permit.why("decide", work.projectId) ?? (work.source !== "local" ? "트래커 이슈는 트래커에서 내용을 수정해 주세요" : !["todo", "backlog", "blocked"].includes(work.status) ? "진행 전인 이슈만 정리할 수 있어요" : agentId === "" ? "이 프로젝트에 에이전트를 먼저 추가해 주세요" : null);
+  // 화면 위의 viewer 한 줄을 가리킬 때는 같은 이유를 이 칸에서 다시 쓰지 않는다(ORB-537-10) // GUARD:orb537-viewer-once
+  const viewerWhy = viewerWhyId !== undefined && why === WHY_VIEWER;
   const refresh = () => { list.reload(); bumpChange(); };
   const take = (r: TurnReply) => {
     const s = readSession(r.session);
@@ -74,7 +81,7 @@ export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { t
         {list.error && <Notice tone="bad">{list.error.message}</Notice>}
         {notice && <Notice tone={notice.tone}>{notice.text}</Notice>}
         {current ? <>
-          <ClarifyChat session={list.error ? { ...current, turnProgress: undefined } : current} estop={permit.estop} readOnly={!can} actionVariant="outline" onSend={async (text) => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/turn`, { text }))} onDraftNow={can ? async () => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/draft`, {})) : undefined} />
+          <ClarifyChat session={current} progressReadFailed={Boolean(list.error)} estop={permit.estop} readOnly={!can} actionVariant="outline" onSend={async (text) => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/turn`, { text }))} onDraftNow={can ? async () => take(await post<TurnReply>(`/api/clarify/${enc(current.id)}/draft`, {})) : undefined} />
           {draft && can && <WorkDraftCard key={current.id} refine draft={{ ...draft, kind: current.refinement!.kind }} chat={current.chat} slotLabels={current.slotLabels} onCommit={async (body) => {
             await post(`/api/clarify/${enc(current.id)}/apply`, { title: body.title, body: body.body, priority: body.priority, version: current.refinement!.version });
             toast("정리 결과를 같은 이슈에 저장했어요. 아래에서 위임할 에이전트를 골라 주세요", "ok");
@@ -88,7 +95,7 @@ export function ExistingWorkChat({ work, onSaved, onActive, titled = true }: { t
               {agents.map((a) => <NativeSelectOption key={a.id} value={a.id}>{a.name} · {roleName(a.role)}</NativeSelectOption>)}
             </NativeSelect>
           </label>
-          <ActionButton variant="outline" busyLabel="정리 대화 요청을 보내는 중…" disabled={why !== null || !can} disabledReason={why} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>질문으로 이슈 다듬기</ActionButton>
+          <ActionButton variant="outline" busyLabel="정리 대화 요청을 보내는 중…" disabled={why !== null || !can} disabledReason={viewerWhy ? null : why} aria-describedby={viewerWhy ? viewerWhyId : undefined} onAct={async () => take(await post<TurnReply>("/api/clarify", { purpose: "work", agentId, workItemId: work.id }))}>질문으로 이슈 다듬기</ActionButton>
         </>}
         {sessions.map((s) => <details key={s.id} className="rounded-lg bg-muted/40 px-3 py-2">
           <summary className="cursor-pointer text-sm">{s.status === "saved" ? "저장한 정리 대화·원문" : s === current ? "정리 전 요청" : "닫은 정리 대화·원문"}</summary>

@@ -52,6 +52,8 @@ const PICKUP: Record<string, string> = {
   queued: "시작 카드가 이미 적용돼 시작을 기다려요",
   declined: "같은 시작 카드가 보류되거나 거절돼 다시 묻지 않았어요",
   started: "위임을 시작했어요",
+  // ORB-536-3: 위임이 후보를 만들고 끝난 깨움 - 이슈 화면(work.tsx OUTCOME)과 같은 말. 원값 candidate 는 줄 끝 코드 표지로만 남는다.
+  candidate: "변경이 준비됐어요",
 };
 
 export function wakeLine(w: WakeLike): WakeLine {
@@ -83,6 +85,53 @@ export function wakeLine(w: WakeLike): WakeLine {
   if (w.work === "pickup" && workId !== null && (outcome === "proposed" || outcome === "queued" || held))
     line.link = { text: outcome === "proposed" ? "시작 카드 보기" : "이슈 보기", href: `#/work/${encodeURIComponent(workId)}` };
   return line;
+}
+
+type CardLike = { kind: string; subjectKey: string; status: string; payload?: Record<string, unknown> | null };
+
+/** 시작 카드를 낸 깨움의 그 카드가 지금 어디 있는가 - open·answered 는 결정 대기, closed 는 더는 기다리지 않음, unknown 은 모름. */
+export type StartCardNow = "open" | "answered" | "closed" | "unknown";
+
+/**
+ * 시작 카드를 낸 깨움(outcome proposed)의 카드가 지금도 결정을 기다리는가(ORB-537-9).
+ * 깨움 기록은 그때 결과 하나로 닫혀, 카드가 만료·적용·거절돼도 그대로 남는다 - 그래서 디렉터리의 열린·답한 카드 목록과 대조한다.
+ * - 같은 이슈(subjectKey)·같은 판(payload.workVersion = 깨움 target.workVersion)의 delegate-start 카드가 열림·답함이면 그 상태.
+ * - 목록(`/api/approvals?status=open&status=answered`)은 사람별 거르기는 없지만 최신 APPROVALS_LIST_LIMIT 건에서 잘린다 - 목록이 그만큼 차 있으면
+ *   없는 카드가 잘려 나간 것일 수 있어 모름(unknown), 덜 차 있으면 닫힌 것(closed).
+ * - 목록을 못 읽었거나 낡았으면(ready 거짓), 깨움에 이슈·판이 없어 대조할 수 없으면 모름(unknown) - 대기도 평온도 단정하지 않는다.
+ * - 답한 카드는 판이 달라도 새 발급이 그 카드를 그대로 돌려준다(issueApproval) - 같은 이슈의 다른 판 답한 카드가 있으면 이 깨움의 카드일 수 있어 모름.
+ */
+/** 서버 listApprovals 의 기본 상한(src/approvals/approvals.ts - limit 없이 부르면 최신 200건). */
+export const APPROVALS_LIST_LIMIT = 200;
+export function startCardNow(target: Record<string, unknown> | null | undefined, cards: readonly CardLike[], ready: boolean): StartCardNow {
+  if (!ready) return "unknown";
+  const workId = typeof target?.workItemId === "string" && target.workItemId !== "" ? target.workItemId : null;
+  const version = typeof target?.workVersion === "number" ? target.workVersion : null;
+  if (workId === null || version === null) return "unknown";
+  const same = cards.filter((c) => c.kind === "delegate-start" && c.subjectKey === workId);
+  const exact = same.filter((c) => c.payload?.workVersion === version);
+  if (exact.some((c) => c.status === "open")) return "open";
+  if (exact.some((c) => c.status === "answered")) return "answered";
+  if (same.some((c) => c.status === "answered")) return "unknown";
+  if (cards.length >= APPROVALS_LIST_LIMIT) return "unknown"; // GUARD:orb537-list-cap 잘린 목록에서 못 찾은 것은 닫힘이 아니다
+  return "closed";
+}
+
+/** 결정을 더는 기다리지 않는 시작 카드 깨움의 글(ORB-537-9) - 만료·적용·거절 가운데 무엇인지는 모르므로 지어내지 않는다. */
+export const PROPOSED_CLOSED_TEXT = "시작 카드를 냈어요 - 지금은 결정을 기다리지 않아요";
+/** 카드 목록을 아직 못 읽었을 때의 중립 글 - 결정 대기도 평온도 말하지 않는다. */
+export const PROPOSED_UNKNOWN_TEXT = "시작 카드를 냈어요";
+
+/**
+ * 시작 카드를 낸 깨움 줄을 카드의 지금 자리로 고친다(ORB-537-9). state 는 하트비트 WAKE_STATE 키.
+ * 열림·답함은 지금처럼 결정 대기, 닫힘은 조용한 표지 + 「이슈 보기」(이슈 화면이 카드의 실제 상태를 보인다), 모름은 중립 글 + 「이슈 보기」.
+ */
+export function proposedWake(line: WakeLine, now: StartCardNow): WakeLine {
+  if (now === "open" || now === "answered") return { ...line, state: "proposed" };
+  const link = line.link === null ? null : { text: "이슈 보기", href: line.link.href };
+  return now === "closed"
+    ? { ...line, state: "proposedClosed", text: PROPOSED_CLOSED_TEXT, link }
+    : { ...line, state: "proposedUnknown", text: PROPOSED_UNKNOWN_TEXT, link };
 }
 
 /** 옛 깨움 기록과 새 기록의 제목을 같은 일 이름으로 보여요. */

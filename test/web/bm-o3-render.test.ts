@@ -544,7 +544,9 @@ test("O3 모두 멈춤 중에도 수동 확인은 남는다: 「지금 한 번 �
     }, role);
     const out = html(HeartbeatPage, {});
     assert.match(out, /모두 멈춤/);
-    const tick = actions.filter((a: any) => a.children?.some?.((c: any) => c === " 지금 한 번 살피기"));
+    // #536-5: 맨 위 띠의 상태 표지가 이미 '모두 멈춤'을 말한다 - 'ESTOP' 원문 표지(CodeHint)를 또 붙이지 않는다
+    assert.doesNotMatch(out, /ESTOP/, `${role}: 모두 멈춤 중 화면에 ESTOP 원문 표지가 있다`);
+    const tick =actions.filter((a: any) => a.children?.some?.((c: any) => c === " 지금 한 번 살피기"));
     assert.equal(tick.length, 1, `${role}: 모두 멈춤 중에 수동 확인 버튼이 하나가 아니다`);
     assert.equal(tick[0].disabled, role === "viewer", `${role}: 수동 확인 버튼의 꺼짐`);
     const release = actions.filter((a: any) => a.confirmLabel === "다시 돌리기");

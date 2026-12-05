@@ -110,7 +110,9 @@ test("finished runs keep a collapsed history for less than two minutes and inter
   assert.match(expired, /자세한 활동 줄은 끝나고 2분 동안만 보여요/);
   assert.doesNotMatch(expired, /done\.ts|<details>/);
   const unknown = { ...ended, waitingForHuman: null };
-  assert.match(render("LiveStrip", { run: unknown, connected: true }), /끝났어요/);
+  // ORB-536-1: 같은 실행의 기록 표지를 못 받은 끝난 위임은 성공이라 하지 않는다(예전 '끝났어요')
+  assert.match(render("LiveStrip", { run: unknown, connected: true }), /결과 확인 전/);
+  assert.match(render("LiveStrip", { run: unknown, connected: true, badge: "succeeded" }), /성공/);
   assert.doesNotMatch(render("ActivityStream", { run: unknown, connected: true }), /data-dot="wait"/);
   const failed = { ...ended, status: "failed", waitingForHuman: false };
   const cut = render("LiveStrip", { run: failed, connected: true, outcome: "orphaned", onReassign() {} });

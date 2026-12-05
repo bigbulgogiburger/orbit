@@ -274,6 +274,8 @@ function expireStale(app: App, a: Approval): boolean {
   return true;
 }
 
+/** limit 없이 부른 목록의 상한(최신 순) - 화면 ui/src/lib/pickup.ts APPROVALS_LIST_LIMIT 이 같은 값이어야 한다(시험이 묶음). */
+export const APPROVALS_LIST_DEFAULT_LIMIT = 200;
 export function listApprovals(app: App, f: { status?: ApprovalStatus[]; projectId?: string; kind?: string; limit?: number } = {}): Approval[] {
   ensureApprovals(app);
   sweepExpired(app);
@@ -282,7 +284,7 @@ export function listApprovals(app: App, f: { status?: ApprovalStatus[]; projectI
   if (f.status !== undefined && f.status.length > 0) (where.push(`status IN (${f.status.map(() => "?").join(",")})`), args.push(...f.status));
   if (f.projectId !== undefined) (where.push("project_id = ?"), args.push(f.projectId));
   if (f.kind !== undefined) (where.push("kind = ?"), args.push(f.kind));
-  const limit = Math.min(Math.max(f.limit ?? 200, 1), 1000);
+  const limit = Math.min(Math.max(f.limit ?? APPROVALS_LIST_DEFAULT_LIMIT, 1), 1000);
   return all<Record<string, unknown>>(app.db, `SELECT * FROM approvals ${where.length > 0 ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY created_at DESC LIMIT ?`, ...args, limit).map(toApproval);
 }
 

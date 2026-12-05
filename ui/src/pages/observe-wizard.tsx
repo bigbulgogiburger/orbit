@@ -4,7 +4,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { AgentChip, ErrorState, Field, NeedBox, Notice, PageHeader, PageSkeleton, When, Why, fieldAria } from "@/components/common";
+import { AgentChip, CodeHint, ErrorState, Field, NeedBox, Notice, PageHeader, PageSkeleton, When, Why, fieldAria } from "@/components/common";
 import { ConnectWizard } from "@/components/connect-wizard";
 import { StepTest, type StepTestRow } from "@/components/step-test";
 import { Connected, type ConnectedRow } from "@/components/connected";
@@ -21,7 +21,7 @@ import { go } from "@/hooks/use-route";
 import { ApiError, api, del, enc, get, post } from "@/lib/api";
 import { observeNeed } from "@/lib/empty";
 import { workListHref } from "@/lib/goal-work";
-import { defaultMonitorAgent, mergeSetupReadResults, monitorCandidates, readIssueHref, readResultText, type ReadResult } from "@/lib/observe";
+import { defaultMonitorAgent, mergeSetupReadResults, monitorCandidates, readIssueHref, readResultText, sourceProblem, type ReadResult } from "@/lib/observe";
 import { fieldProblem } from "@/lib/observe-add";
 import { SERVICE_ROUTE_HELP, serviceOptions, showServicePicker, type ServiceList } from "@/lib/observe-service";
 import { sshPathExample } from "@/lib/folders";
@@ -171,7 +171,8 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const [running, setRunning] = useState<string | null>(null);
   const [progress, setProgress] = useState<ProbeProgress | null>(null);
   const [readMs, setReadMs] = useState(0);
-  const [readFailure, setReadFailure] = useState<{ stage: "read" | "finish"; timedOut: boolean; metricsHostChanged?: string; savedRead?: ReadResult; missing?: string } | null>(null);
+  // problem: 연결 저장이 실패했을 때 서버가 그 소스에 남긴 못 읽은 이유(ORB-536-10, 예: 에러 정규식 시간 상한) - 없으면 기존 문구
+  const [readFailure, setReadFailure] = useState<{ stage: "read" | "finish"; timedOut: boolean; metricsHostChanged?: string; savedRead?: ReadResult; missing?: string; problem?: string } | null>(null);
   const [earlierRead, setEarlierRead] = useState<{ sourceId: string; read: ReadResult } | null>(null);
   const [hostTimeouts, setHostTimeouts] = useState(0);
   const [notice, setNotice] = useState("");
@@ -187,6 +188,8 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const page = useRef<HTMLDivElement>(null);
   const exitFocus = useRef<HTMLElement | null>(null);
   const keepDraft = useRef<HTMLButtonElement>(null);
+  /** 마지막 「연결 저장」 실패 뒤 다시 읽은 소스의 못 읽은 이유(ORB-536-10) - 원래 오류는 그대로 던지고 이유만 곁에 둔다. */
+  const finishProblem = useRef<string | null>(null);
   const uid = useId();
   const fid = (key: string) => uid + "-" + key;
   const id = source?.id;
@@ -307,7 +310,8 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
         }
         // 시험 뒤 대상이 사라져 저장이 막히면(#453 리뷰) 원인과 고칠 칸을 그대로 보인다.
         const missing = detail?.reason && ["service-not-found", "container-not-found", "log-file-not-found", "log-permission-denied"].includes(detail.reason) ? detail.reason : undefined;
-        setReadFailure({ stage, timedOut: error instanceof ReadTimeout || detail?.reason === "timeout", metricsHostChanged, savedRead, missing });
+        const problem = stage === "finish" ? finishProblem.current ?? undefined : undefined;
+        setReadFailure({ stage, timedOut: error instanceof ReadTimeout || detail?.reason === "timeout", metricsHostChanged, savedRead, missing, problem });
       }
       else if (!message) message = "요청 결과를 확인하지 못했어요. 잠시 뒤 다시 시험해 주세요.";
       setNotice(message);
@@ -550,6 +554,7 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const showPaste = (text: string) => paste.insert("paste", text, value => pastedServer(value, f.auth === "key-file"));
   const finish = async (sourceId: string, deadline: number) => {
     let finished: Finish;
+    finishProblem.current = null;
     const stop = pollProgress(sourcePath(sourceId) + "/probe", step => step === "save-log" || step === "save-metrics");
     try {
       finished = await waitForRead(() => post<Finish>(sourcePath(sourceId) + "/finish-setup"), deadline);
@@ -560,7 +565,13 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
       if (error instanceof ReadTimeout || detail?.reason === "timeout" || detail?.reason === "metrics-host-changed" || detail?.field === "name") throw error;
       const latest = await waitForRead(() => get<{ sources: Source[] }>(`/api/observe/sources?projectId=${enc(f.projectId!)}`), deadline).catch(() => null);
       const complete = latest?.sources.find(s => s.id === sourceId && !s.setupPending && s.hostKey && s.lastReadAt);
-      if (!complete) throw error;
+      if (!complete) {
+        // 서버가 이 소스에 남긴 못 읽은 이유가 있으면 고정 문구 대신 그 이유를 보인다(ORB-536-10) - 판정·오류는 서버 그대로
+        const failed = latest?.sources.find(s => s.id === sourceId);
+        // stopped 는 서버가 모두 멈춤(ESTOP)에서만 남긴다 - 지금도 멈춤일 때만 그 이유를 쓴다(풀린 뒤의 옛 이유를 지금 원인으로 보이지 않는다)
+        finishProblem.current = (failed?.status === "unreadable" || (failed?.status === "stopped" && failed.readPaused === true)) && failed.problem ? failed.problem : null;
+        throw error;
+      }
       finished = { ...complete, metricsEnabled: complete.metrics?.enabled };
     } finally { stop(); }
     setResult(finished);
@@ -591,13 +602,17 @@ function ObserveWizard({ query, initial, vault }: { query: URLSearchParams; init
   const savedRead = readFailure?.savedRead;
   const savedReadText = savedRead ? readingText(savedRead) : undefined;
   const missingCopy = readFailure?.missing ? sshFailureCopy(readFailure.missing) : undefined;
+  // 서버 이유는 코드 접두를 떼어 문장으로, 코드 원값은 작은 표지로(ui-copy) - 끝의 ' → 못 읽음' 은 이 줄의 실패 표지가 이미 말한다
+  const problemView = readFailure?.problem ? sourceProblem(readFailure.problem, f.projectId) : undefined;
+  const problemText = problemView && ((t: string) => (/[.?!]$/.test(t) ? t : `${t}.`))(problemView.text.replace(/\s*→\s*못 읽음$/, ""));
   const readRow: StepTestRow = reading ? { step: "read", label: "로그 읽기", state: "run", ms: readMs,
     detail: progress?.step === "save-metrics" ? "CPU·메모리·디스크 수치를 기다리고 있어요."
       : running === "finish" ? "저장할 첫 로그를 읽고 있어요."
       : progress?.step === "read" ? "서버가 로그를 보내기를 기다리고 있어요."
       : progress ? "로그를 읽기 전에 서버 연결을 확인하고 있어요." : "읽을 로그 설정을 확인하고 있어요.",
   } : readFailure ? { step: "read", label: metricsHostChanged ? "서버 수치" : "로그 읽기", state: "fail", ms: readMs,
-    detail: metricsHostChanged ?? missingCopy?.text ?? (readFailure.timedOut ? "시간 안에 읽기를 마치지 못했어요." : "서버에서 읽기 결과를 받지 못했어요."),
+    detail: metricsHostChanged ?? missingCopy?.text ?? (readFailure.timedOut ? "시간 안에 읽기를 마치지 못했어요."
+      : problemView ? <>{problemText} <CodeHint code={problemView.code} /></> : "서버에서 읽기 결과를 받지 못했어요."),
     next: hostChanged ? <>{hostChanged.text} {hostChanged.next}</> : missingCopy?.next,
     controls: savedRead ? <p>{savedReadText} <a href={readIssueHref(savedRead, issuesHref)} target="_blank" rel="noopener" className="underline">이슈 보기</a></p>
       : missingCopy?.action && <Button size="sm" variant="outline" onClick={() => edit(readFailure.missing === "log-permission-denied" ? "sudo" : "target", 3, missingCopy.text)} disabled={!!running}>{missingCopy.action}</Button>,

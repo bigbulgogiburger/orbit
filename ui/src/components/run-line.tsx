@@ -68,7 +68,7 @@ export function RunLine({ run, variant = "band", ...options }: RunLineProps) {
       {orb(24)}
       <span className="rl-who">
         <span className="rl-name">{name}</span>
-        <span className="rl-sub">{dots}{staticText ? view.mini : <ActivityTimeText {...props} field="mini"
+        <span className="rl-sub">{dots}{staticText ? <>{view.mark && <span aria-hidden="true">{`${view.mark} `}</span>}{view.mini}</> : <ActivityTimeText {...props} field="mini"
           spoken={view.state === "quiet" ? "지금은 조용해요." : view.state === "long-quiet" ? "오랫동안 조용해요." : view.main} />}</span>
       </span>
     </span>;

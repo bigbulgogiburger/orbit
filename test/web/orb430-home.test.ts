@@ -70,13 +70,15 @@ test("S8 home classifies a model failure from the matching execution and labels 
   const band = home({ runs: records, activity: { runs: [failed, held, unknown, stopping], connected: true } }).find(n => n.type === "LiveBand")!;
   const rows = liveHtml(now, band).match(/<a[^>]+run-line--band.*?<\/a>/g) ?? [];
   assert.equal(rows.length, 4);
-  assert.match(rows[0]!, /실패했어요.*모델이 일을 마치지 못했어요.*이슈 보기/);
-  assert.doesNotMatch(rows[0]!, /보류됐어요|brain:failed/);
-  assert.match(rows[1]!, /보류됐어요.*예산 한도에 닿아.*이슈 보기/);
+  // #536-1 · #536-2: 상태 이름 · 기호는 실행 기록 표(✕ 실패 · ◇ 보류)로 오른쪽 표지 한 곳에만 - 가운데 단계 칸의 같은 말(옛 '실패했어요' 앞머리)은 없다
+  // 모델 실패로 보류된 실행은 실행 기록(runBadge = held)처럼 ◇ 보류 - 이유 문장은 모델 실패 그대로(ORB-536-1, Codex r1)
+  assert.match(rows[0]!, /모델이 일을 마치지 못했어요.*이슈 보기.*◇ <\/span>보류</);
+  assert.doesNotMatch(rows[0]!, /✕|brain:failed|실패했어요/);
+  assert.match(rows[1]!, /예산 한도에 닿아.*이슈 보기.*◇ <\/span>보류</);
   assert.match(rows[2]!, /실패 이유를 확인 못 했어요/);
   assert.doesNotMatch(rows[2]!, /fixture-raw-secret/);
-  assert.match(rows[3]!, /보류됐어요.*모델 실행이 끝났는지 확인하지 못했어요/);
-  assert.doesNotMatch(rows[3]!, /실패했어요/);
+  assert.match(rows[3]!, /모델 실행이 끝났는지 확인하지 못했어요.*◇ <\/span>보류</);
+  assert.doesNotMatch(rows[3]!, /✕|실패/);
 });
 
 test("S8 compact activity keeps the filename, project chip and disconnected label readable", () => {

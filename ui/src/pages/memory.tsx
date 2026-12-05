@@ -73,7 +73,8 @@ function ResultRow({ m, review }: { m: Memory; review: string | null }) {
   const view = runKind === null ? { ...memoryBodyView(m.body), hashes: [] } : runMemoryBodyView(m.body, runKind);
   const commit = review === null ? null : view.hashes.find(hash => hash.label === "커밋")?.value;
   const savedTitle = runKind === "failure" ? m.title.replace(/( 원인: )(host-unconfirmed)$/, (_, prefix: string, code: string) => prefix + outcomeLabel(code)) : m.title;
-  const title = review !== null ? collapseWorkTitle(dir.work.find((work) => work.id === m.workItemId)?.title ?? "검토한 변경") : runKind === "run" ? localizeTimes(view.text).replace(/\brev-[a-zA-Z0-9-]+\b|\b[0-9a-f]{40,64}\b/g, "").replace(/(종류|상태|결과): /g, "").replace(/\s*\n\s*/g, " · ") : savedTitle;
+  // id 를 지운 뒤 빈 꼬리표 '리뷰:' 줄은 통째로 뺀다(ORB-536-7) - 검사 기록 · 카드 꼬리표는 그대로.
+  const title = review !== null ? collapseWorkTitle(dir.work.find((work) => work.id === m.workItemId)?.title ?? "검토한 변경") : runKind === "run" ? localizeTimes(view.text).replace(/\brev-[a-zA-Z0-9-]+\b|\b[0-9a-f]{40,64}\b/g, "").replace(/\r?\n리뷰:[ ,]*(?=\r?\n|$)/g, "").replace(/(종류|상태|결과): /g, "").replace(/\s*\n\s*/g, " · ") : savedTitle;
   return (
     <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="min-h-10 cursor-pointer list-none"><ListRow title={title || "실행 기록"} badges={review === null ? <KindBadge k={m.kind} /> : <StateBadge k={review} text={review === "NO_FINDINGS" ? "지적 없음" : undefined} />} time={<When iso={m.at} className="text-xs" />}

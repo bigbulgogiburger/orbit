@@ -94,9 +94,39 @@ test("ORB-375 공용 대화는 서버의 활성 단계와 접수 시각만 표�
   const live = view({ ...base, turnProgress: { stage: "model", receivedAt } });
   assert.match(textOf(live), /모델의 답을 기다리고 있어요/);
   assert.ok(live.some((n) => n.type === "When" && n.props.iso === receivedAt));
-  assert.match(textOf(view(base)), /현재 단계를 확인하지 못했어요/);
+  // #537-6: 서버가 대화를 잡았는데 단계가 아직 안 실린 틈은 '받는 중' - 모름(확인하지 못했어요)은 표에 없는 단계와 읽기 실패만
+  assert.match(textOf(view(base)), /서버가 대화 요청을 받는 중이에요/);
+  assert.doesNotMatch(textOf(view(base)), /확인하지 못했어요/);
   assert.match(textOf(view({ ...base, turnProgress: { stage: "future", receivedAt } })), /현재 단계를 확인하지 못했어요/);
   assert.doesNotMatch(textOf(view({ ...base, busy: null, turnProgress: { stage: "model", receivedAt } })), /모델의 답을 기다리고 있어요/);
+});
+
+test("R16- 되묻기 대화 답 직후의 틈은 보내는 중 · 받는 중이고, '확인하지 못했어요'는 읽기 실패 · 표에 없는 단계만", async () => {
+  const receivedAt = new Date().toISOString();
+  // 순수 함수 - 세 갈래
+  assert.equal(clarify.turnStage({ busy: null }).text, clarify.SENDING_TURN_STAGE);
+  assert.equal(clarify.turnStage({ busy: "turn" }).text, clarify.RECEIVING_TURN_STAGE);
+  assert.equal(clarify.turnStage({ busy: "turn", turnProgress: { stage: "model", receivedAt } }, { readFailed: true }).text, clarify.UNKNOWN_TURN_STAGE);
+  assert.equal(clarify.turnStage({ busy: "turn", turnProgress: { stage: "model", receivedAt } }, { readFailed: true }).receivedAt, null);
+  assert.equal(clarify.turnStage({ busy: "turn", turnProgress: { stage: "future", receivedAt } }).text, clarify.UNKNOWN_TURN_STAGE);
+  for (const t of [clarify.SENDING_TURN_STAGE, clarify.RECEIVING_TURN_STAGE]) assert.doesNotMatch(t, /확인하지 못했어요|모름/);
+  // 대화창 - 사람이 보내고 아직 다시 읽기 전(로컬 전송 중): 서버 세션은 busy 없음
+  const session = { id: "c", purpose: "work", status: "open", asked: 1, maxAsk: 20, busy: null, chat: [], missing: [] };
+  let release: () => void = () => {};
+  const render = mount("components/clarify-chat.tsx", "ClarifyChat", { session, onSend: () => new Promise<void>((r) => { release = () => r(); }) });
+  render().find((n) => n.props["aria-label"] === "답")!.props.onChange({ target: { value: "네" } });
+  void render().find((n) => n.type === "form")!.props.onSubmit({ preventDefault() {} });
+  await new Promise((r) => setTimeout(r, 0));
+  const sending = textOf(render());
+  assert.match(sending, /대화 요청을 보내는 중이에요/);
+  assert.doesNotMatch(sending, /확인하지 못했어요/);
+  release();
+  // 다시 읽기가 실패했으면(work-chat 이 알림) 그때만 모름
+  const failed = mount("components/clarify-chat.tsx", "ClarifyChat", { session: { ...session, busy: "turn", turnProgress: { stage: "model", receivedAt } }, progressReadFailed: true, onSend: async () => {} })();
+  assert.match(textOf(failed), /현재 단계를 확인하지 못했어요/);
+  assert.doesNotMatch(textOf(failed), /모델의 답을 기다리고 있어요/);
+  // work-chat 은 진행을 지우는 대신 읽기 실패를 알린다
+  assert.match(code("components/work-chat.tsx"), /<ClarifyChat session=\{current\} progressReadFailed=\{Boolean\(list\.error\)\}/);
 });
 
 test("ORB-198-ui 화면 판정 함수 - 코드 읽기 안내·열린 대화·위임 결과·run 종류 글·답 턴 알림", () => {
