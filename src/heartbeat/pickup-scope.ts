@@ -66,6 +66,8 @@ export function pickupVersion(app: App, projectId: string, workItemId: string, v
 /** 저장소를 정하지 못한 이슈의 이유(위임의 보류 이유와 같은 말 - 위임 모듈은 읽지 않는다). */
 export const PICKUP_REPO_UNSET = "어느 저장소 일인지 정해 주세요 - 이슈에서 저장소를 골라 주세요";
 
+/** 이 판으로 가져가서 낸 시작 카드가 시작 없이 끝난 이슈의 이유(ORB-319 · #536-6). */
+const PICKUP_SPENT = "이미 한 번 가져가서 낸 시작 카드가 시작 없이 끝났어요. 만료나 거절, 보류로 끝나서 같은 내용으로는 다시 내지 않아요. 이슈를 고치면 다시 가져가요";
 const PICKUP_STOPPED = "사람이 멈춰서 자동으로 다시 시작하지 않아요. 다시 하려면 「담당에게 위임」을 눌러 주세요";
 const PERSON_CANCEL = "action = 'delegate.cancel' AND actor LIKE 'person:%'";
 
@@ -239,12 +241,17 @@ export function pickupStatus(app: App, w: WorkItem): PickupStatus | null {
   // 앞 이슈를 기다리거나 저장소를 못 정하면 스스로 집지 않는다 - 그 이유를 이슈 화면에 보인다(#469·#471).
   // 담당도 쉬면 '그 이슈가 끝나면 가져가요'는 거짓 약속이다 - 약속 없이 두 사실만 말한다(Codex r1 델타).
   if (blocked !== null) {
+    // 이 판의 집기가 이미 끝났으면 앞 이슈가 끝나도 같은 판은 다시 집지 않는다 - '그 이슈가 끝나면 가져가요' 대신 두 사실을 함께 말한다(ORB-542).
+    if (blocked.code === "waiting_on") {
+      ensureHeartbeat(app);
+      if (pickupSpent(app, pickupCandidate(app, w.projectId, w))) return { by: null, why: `${blocked.why}. ${PICKUP_SPENT}` }; // GUARD:orb542-wait-spent
+    }
     if (restingNow !== null) return { by: null, why: `${blocked.why}. ${restingState(restingNow)}` };
     return { by: null, why: blocked.code === "waiting_on" ? `${blocked.why}. 그 이슈가 끝나면 가져가요` : blocked.why };
   }
   ensureHeartbeat(app);
   if (pickupSpent(app, pickupCandidate(app, w.projectId, w))) // GUARD:orb319-status-spent
-    return { by: null, why: "이미 한 번 가져가서 낸 시작 카드가 시작 없이 끝났어요. 만료나 거절, 보류로 끝나서 같은 내용으로는 다시 내지 않아요. 이슈를 고치면 다시 가져가요" };
+    return { by: null, why: PICKUP_SPENT };
   // 쉬는 담당의 '다시 시작하면 가져가요'는 이미 낸 시작 카드가 끝난 이슈(위)보다 뒤다 - 다시 시작해도 가져가지 않는 이슈에 약속하지 않는다.
   if (restingNow !== null) return { by: null, why: restingWhy(restingNow) };
   const next = nextPickup(app, w.projectId, lead);

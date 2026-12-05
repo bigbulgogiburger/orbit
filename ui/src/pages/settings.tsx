@@ -62,6 +62,9 @@ export function nextMore(first: { entries: readonly AuditEntry[]; next: number |
   return { path, entries, next: page.next };
 }
 
+/** 이어 읽기 오류 중 지금 종류(path)의 것만(ORB-542) - 종류를 바꾼 뒤 늦게 실패한 앞 종류의 요청이 지금 종류를 멈추지 않게. */
+export const moreErrorFor = (e: { path: string; message: string } | null, path: string): string | null => (e !== null && e.path === path ? e.message : null);
+
 export const auditPath = (kind: string): string => `/api/audit?limit=${AUDIT_FETCH}${kind === "" ? "" : `&prefix=${enc(kind)}`}`;
 let savedScroll: number | null = null;
 let savedAuditView: { kind: string; limit: number } | null = null;
@@ -86,8 +89,12 @@ export function SettingsPage() {
   const audit = useApi<AuditPage>(path);
   // 첫 쪽 뒤로 이어 읽은 줄(ORB-538) - 그때의 첫 쪽도 함께 담아, 첫 쪽이 새 줄로 다시 읽혀도 사이가 비지 않는다.
   const [more, setMore] = useState<{ path: string; entries: AuditEntry[]; next: number | null } | null>(null);
-  const [moreBusy, setMoreBusy] = useState(false);
-  const [moreError, setMoreError] = useState<string | null>(null);
+  // 읽는 중도 그 요청의 종류 주소로 담는다 - 이전 종류의 요청이 끝나지 않아도 지금 종류의 이어 읽기가 막히지 않게(ORB-542 Codex d1).
+  const [moreBusyPath, setMoreBusy] = useState<string | null>(null);
+  const moreBusy = moreBusyPath === path;
+  // 이어 읽기 오류는 그 요청의 종류 주소와 함께 담는다 - 지금 종류의 것만 보이고 이어 읽기를 멈춘다(ORB-542).
+  const [moreFailure, setMoreError] = useState<{ path: string; message: string } | null>(null);
+  const moreError = moreErrorFor(moreFailure, path);
   const [knownPrefixes, setKnownPrefixes] = useState<string[] | null>(null);
   const name = (e: AuditEntry): string | null => {
     const work = dir.work.find((w) => w.id === e.subject);
@@ -100,6 +107,11 @@ export function SettingsPage() {
   // 이어 읽기 응답이 돌아올 때의 첫 쪽 - 요청을 보낸 뒤 첫 쪽이 다시 읽혔을 수 있다.
   const firstRef = useRef(audit.data);
   firstRef.current = audit.data;
+  // 응답이 올 때의 종류 주소 - 종류를 바꾼 뒤 늦게 온 이전 종류의 응답이 지금 종류의 이어 읽은 줄을 덮지 않게(ORB-542 Codex d2).
+  const pathRef = useRef(path);
+  pathRef.current = path;
+  // 이어 읽기 요청 순번 - 종류를 바꿨다 돌아와도(전체 → 작업 → 전체) 마지막 요청의 응답 · 오류만 담는다(ORB-542 Codex d3).
+  const moreSeq = useRef(0);
   const firstEntries = audit.data?.entries ?? [];
   const extra = more !== null && more.path === path ? more : null;
   const firstIds = new Set(firstEntries.map((e) => e.id));
@@ -117,11 +129,18 @@ export function SettingsPage() {
     if (!wantMore || next === null || audit.data === undefined) return;
     const at = path;
     const base = extra?.entries ?? audit.data.entries;
-    setMoreBusy(true);
+    const seq = ++moreSeq.current;
+    setMoreBusy(at);
     get<AuditPage>(`${at}&before=${next}`)
-      .then((page) => setMore(nextMore(firstRef.current, at, base, page)))
-      .catch((e: unknown) => setMoreError(e instanceof Error ? e.message : "감사 기록을 더 읽지 못했어요"))
-      .finally(() => setMoreBusy(false));
+      .then((page) => {
+        if (pathRef.current === at && moreSeq.current === seq) setMore(nextMore(firstRef.current, at, base, page));
+      })
+      .catch((e: unknown) => {
+        if (moreSeq.current === seq) setMoreError({ path: at, message: e instanceof Error ? e.message : "감사 기록을 더 읽지 못했어요" });
+      })
+      .finally(() => {
+        if (moreSeq.current === seq) setMoreBusy(null);
+      });
     // eslint-disable-next-line react-hooks/exhaustive-deps -- 읽기를 시작하는 값만 본다(base 는 그때의 쪽).
   }, [wantMore, next, path]);
   const loaded = people.data !== undefined && audit.data !== undefined;
@@ -148,7 +167,8 @@ export function SettingsPage() {
   // 종류 목록은 서버의 전체 접두 목록으로(첫 쪽 줄이 아니라). 옛 응답처럼 목록이 없으면 받은 줄의 앞부분으로.
   const kinds = auditKinds(audit.data?.prefixes ?? knownPrefixes ?? firstEntries.map((entry) => entry.action.split(".")[0]!));
   const kindOptions = kind === "" || kinds.some((k) => k.value === kind) ? kinds : [...kinds, { label: auditKind(kind.split(",")[0]!), value: kind }];
-  const pickKind = (value: string) => { setKind(value); setAuditLimit(AUDIT_PAGE); setMoreError(null); };
+  // 종류를 고르면 도는 이어 읽기를 지난 것으로 친다 - 돌아와도 그 요청의 읽는 중 · 늦은 오류가 남지 않게(ORB-542 Codex d4).
+  const pickKind = (value: string) => { moreSeq.current++; setKind(value); setAuditLimit(AUDIT_PAGE); setMoreError(null); setMoreBusy(null); };
   return (
     <div className="space-y-7">
       <PageHeader

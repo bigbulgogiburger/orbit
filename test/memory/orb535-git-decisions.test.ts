@@ -10,11 +10,11 @@ import test, { after } from "node:test";
 import { run } from "../../src/core/db.ts";
 import { gitDecisionLive, registerGitDecisionLive, runTickTasks } from "../../src/core/hooks.ts";
 import { mergeNow } from "../../src/merge/merge.ts";
-import { saveMergeObservation } from "../../src/merge/records.ts";
+import { refreshGitDecisionReach, saveMergeObservation } from "../../src/merge/records.ts";
 import { addMemory, collectGitDecisions, memoryContext, rememberGitDecision, searchMemory } from "../../src/memory/memory.ts";
 import { createProject } from "../../src/org/projects.ts";
 import { type CardRecord, applyAnswer, issueCard, listCardIds, loadCard, receiveAnswer } from "../../src/runner/decisions.ts";
-import { commonDir } from "../../src/runner/git.ts";
+import { commonDir, git } from "../../src/runner/git.ts";
 import { storeFor } from "../../src/runner/store.ts";
 import { applyGitCard, assessFor, issueGitCard } from "../../src/web/gitcards.ts";
 import { tmp } from "../runner/helpers.ts";
@@ -44,7 +44,10 @@ const injected = (w: World, projectId = w.projectId): string =>
 const live = (w: World, rec: CardRecord, projectId = w.projectId, version = 1): boolean =>
   gitDecisionLive(w.app, { projectId, repoRoot: rootOf(w), cardId: rec.cardId, version });
 
-/** 이 변경을 main 에 합친 기록을 서랍에 직접 남긴다 - 실제로 합칠 수 없는 경우(거절 · 접수만)를 "합쳐짐"만 같게 맞춰 보려고. */
+/**
+ * 이 변경을 main 에 합친 기록을 서랍에 직접 남긴다 - 실제로 합칠 수 없는 경우(거절 · 접수만)를 "합쳐짐"만 같게 맞춰 보려고.
+ * ORB-542: 효력은 합친 커밋이 지금 대상 branch 끝에 들어 있을 때만이라, 대상 branch 를 그 커밋으로 실제로 옮기고 merge 틱 확인(refreshGitDecisionReach)을 부른다.
+ */
 async function markMerged(w: World, targetRef = "refs/heads/main"): Promise<void> {
   const { ctx, a } = await assessFor(w.app, w.path, w.s.head, w.s.base);
   assert.ok(a.ok, a.ok ? "" : a.message);
@@ -61,6 +64,8 @@ async function markMerged(w: World, targetRef = "refs/heads/main"): Promise<void
     at: w.app.now().toISOString(),
     adapter: null,
   });
+  git(w.path, ["update-ref", targetRef, w.s.head]);
+  await refreshGitDecisionReach(w.app);
 }
 
 /** CLI `orbit card apply` 흉내 - 웹 길(applyGitCard)을 거치지 않고 서랍에 직접 발급 · 접수 · 적용한다. */
@@ -82,6 +87,7 @@ async function approvedAndMerged(): Promise<{ w: World; rec: CardRecord }> {
   const g = await gateOf(w);
   assert.equal(g.verdict, "PASS", JSON.stringify(g.blockers));
   await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: web });
+  await refreshGitDecisionReach(w.app); // merge 틱 확인(ORB-542)
   const rec = onlyCard(w);
   assert.equal(live(w, rec), true, "양성 대조: 승인 · 적용 · 합쳐진 카드가 효력 없음으로 나왔다");
   assert.ok(injected(w).includes(rec.cardId), "양성 대조: 승인 · 적용 · 합쳐진 git 결정이 지시문에 없다");
@@ -125,6 +131,7 @@ test("웹 적용: applyGitCard 가 결정 기억 한 줄을 바로 남긴다(틱
   assert.equal(live(w, rec), false);
   const g = await gateOf(w);
   await mergeNow(w.app, { projectId: w.projectId, path: w.path, person: w.owner, seenGateHash: g.gateHash, via: web });
+  await refreshGitDecisionReach(w.app); // merge 틱 확인(ORB-542) - 확인 전에는 넣지 않는다
   const text = injected(w);
   assert.ok(text.includes(rec.cardId), "승인 · 적용 · 합쳐진 git 결정이 지시문에 없다");
   assert.ok(!text.includes("[orbit:decision-summary:v1]"), "요약 표식을 떼지 않고 넣었다");

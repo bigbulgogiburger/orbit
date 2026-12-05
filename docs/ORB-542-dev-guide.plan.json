@@ -1,0 +1,102 @@
+{
+  "guides": {
+    "ORB-542": "docs/ORB-542-dev-guide.md"
+  },
+  "touched": [
+    "src/delegate/delegate.ts",
+    "src/budget/ledger.ts",
+    "src/memory/memory.ts",
+    "src/merge/records.ts",
+    "src/heartbeat/pickup-scope.ts",
+    "ui/src/pages/settings.tsx",
+    "web/",
+    "test/delegate/orb542-before-model-cost.test.ts",
+    "test/budget/orb542-ledger.test.ts",
+    "test/memory/orb542-seen-repair.test.ts",
+    "test/memory/orb542-rollback.test.ts",
+    "test/memory/orb535-git-decisions.test.ts",
+    "test/web/orb542-audit-more-error.test.ts",
+    "test/heartbeat/orb542-pickup-wait-spent.test.ts",
+    ".claude/docs/reference/architecture.md",
+    "test/web/orb538-audit-close-ui.test.ts"
+  ],
+  "dod": [
+    {
+      "id": "D1",
+      "text": "(R1) 연결 확인 중 · 준비 단계 멈춤 위임은 원장 none · 가격 모름 0, 모델이 돈 뒤 멈춤은 unpriced 그대로",
+      "probe": "npx tsx --test --test-concurrency=1 --test-reporter=tap --test-name-pattern=후보.1 test/delegate/orb542-before-model-cost.test.ts",
+      "expect": {
+        "pattern": "# pass 5[^0-9][^]*# fail 0"
+      }
+    },
+    {
+      "id": "D2",
+      "text": "(R2) 기본 구독 + 금액 리뷰 → run 줄 · 원장 모두 estimated · 리뷰 금액만, 리뷰 금액 모름 · 쓴 만큼 본 실행은 unpriced",
+      "probe": "npx tsx --test --test-concurrency=1 --test-reporter=tap --test-name-pattern=후보.2 test/delegate/orb542-before-model-cost.test.ts",
+      "expect": {
+        "pattern": "# pass 4[^0-9][^]*# fail 0"
+      }
+    },
+    {
+      "id": "D3",
+      "text": "(R1, R2) 원장 단위: 표지 없는 취소는 unpriced, 리뷰가 붙은 기본 구독 run 은 run 금액대로 · 옛 줄 · 쓴 만큼 · 정해 둔 구독은 예전 판정",
+      "probe": "npx tsx --test --test-concurrency=1 --test-reporter=tap test/budget/orb542-ledger.test.ts",
+      "expect": {
+        "pattern": "# pass 3[^0-9][^]*# fail 0"
+      }
+    },
+    {
+      "id": "D4",
+      "text": "(R3) 봤다만 남은 카드 버전은 다음 틱이 다시 남기고 한 줄, 막 집은 봤다 · 원본 줄 있음은 그대로, 재시작 뒤에도 원본 줄 있음은 풀지 않음",
+      "probe": "npx tsx --test --test-concurrency=1 --test-reporter=tap test/memory/orb542-seen-repair.test.ts",
+      "expect": {
+        "pattern": "# pass 6[^0-9][^]*# fail 0"
+      }
+    },
+    {
+      "id": "D5",
+      "text": "(R4) 이어 읽기 오류는 그 종류 주소와 함께, 다른 종류에서는 보이지도 멈추지도 않음",
+      "probe": "npx tsx --test --test-concurrency=1 --test-reporter=tap test/web/orb542-audit-more-error.test.ts",
+      "expect": {
+        "pattern": "# pass 8[^0-9][^]*# fail 0"
+      }
+    },
+    {
+      "id": "D6",
+      "text": "(R5) 되돌린 main 은 효력 없음 · 확인 전 효력 없음 · 앞으로 나아간 main 은 확인 뒤 효력 · git 이 모르면 효력 없음",
+      "probe": "npx tsx --test --test-concurrency=1 --test-reporter=tap test/memory/orb542-rollback.test.ts",
+      "expect": {
+        "pattern": "# pass 5[^0-9][^]*# fail 0"
+      }
+    },
+    {
+      "id": "D7",
+      "text": "(R7) 기다림 + 이미 낸 카드 끝남은 약속 없음, 기다림만이면 지금 글",
+      "probe": "npx tsx --test --test-concurrency=1 --test-reporter=tap test/heartbeat/orb542-pickup-wait-spent.test.ts",
+      "expect": {
+        "pattern": "# pass 2[^0-9][^]*# fail 0"
+      }
+    },
+    {
+      "id": "D8",
+      "text": "(R1, R2, R3, R4, R5, R7) 닿는 기존 시험 초록 - orb534 · orb535 · orb538 · orb539 · review-spend · review-usage · budget · orb536-537-pickup",
+      "probe": "npx tsx --test --test-concurrency=1 --test-reporter=tap test/delegate/orb534-stop-before-model.test.ts test/delegate/review-spend.test.ts test/memory/orb535-git-decisions.test.ts test/core/orb538-audit-filter.test.ts test/web/orb538-audit-close-ui.test.ts test/budget/orb539-pricing-default.test.ts test/budget/review-usage.test.ts test/budget/budget.test.ts test/heartbeat/orb536-537-pickup.test.ts",
+      "expect": {
+        "pattern": "# pass [1-9][0-9]*[^0-9][^]*# fail 0"
+      }
+    },
+    {
+      "id": "D9",
+      "text": "(R1, R2, R3, R4, R5, R7) 위반 주입: 고친 곳을 되돌리면 D1~D7 시험이 단언으로 빨강 - 구현 뒤 사본으로 확인하고 결과를 PR 에",
+      "human": true
+    },
+    {
+      "id": "D10",
+      "text": "(R4) 화면 빌드 도장(web/)이 소스와 맞다",
+      "probe": "npx tsx --test --test-concurrency=1 --test-reporter=tap test/web/ui-bundle.test.ts",
+      "expect": {
+        "pattern": "# pass [1-9][0-9]*[^0-9][^]*# fail 0"
+      }
+    }
+  ]
+}

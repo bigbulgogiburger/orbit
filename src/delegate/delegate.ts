@@ -7,6 +7,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { type BrainProfile, type BrainRun, brainFingerprint, brainRunInfo, getBrain, mustHold, probeBrain, runBrain } from "../brains/index.ts";
+import { pricingFor } from "../brains/pricing.ts";
 import { recordCodexTrust } from "../brains/codex-trust.ts";
 import { maskFor } from "../brains/env.ts";
 import type { App } from "../core/app.ts";
@@ -395,6 +396,9 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
   let br: BrainRun | null = null;
   // 이 run 안에서 부른 리뷰 에이전트의 사용량 - 위임 run 의 원장 줄에 두뇌 사용량과 함께 센다(모르면 전체가 모름).
   let rvSpend: ReviewSpend | null = null;
+  // 본 실행이 기본으로 따라온 구독인가(정해 둔 글 없음 + 그때의 로그인 방식이 구독) - 원장 pricingOf 와 같은 규칙(ORB-542).
+  // 그러면 리뷰가 붙은 run 의 금액은 리뷰 몫만이다 - 본 실행 금액(구독이라 실제 지출 아님)을 모르거나 더해 전체가 가격 모름 · 부풀려지지 않게.
+  let subscriptionMain = false;
   let reviewText = "AI 리뷰 기록이 없어요.";
   let wt: string | null = null;
   let cleanupNeeded = false;
@@ -409,7 +413,7 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     } catch (e) {
       refs.releaseError = clean((e as Error).message, 200);
     }
-    const spent = addReviewSpend({ usage: br?.usage ?? null, usd: br?.cost.usd ?? null, costStatus: br === null ? "none" : br.cost.status }, rvSpend);
+    const spent = addReviewSpend({ usage: br?.usage ?? null, usd: subscriptionMain && rvSpend !== null ? 0 : br?.cost.usd ?? null, costStatus: br === null ? "none" : br.cost.status }, rvSpend);
     endRun(app, c.runId, {
       status,
       outcome,
@@ -420,7 +424,11 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
       costUsd: spent.usd,
       costStatus: spent.costStatus,
       sessionKey: br?.sessionKey ?? null,
-      refs: { ...refs, ...(rvSpend !== null ? { reviewSpend: true } : {}), stage: "done", retryable: status === "held" && workTo === "todo" && (TEMPORARY.has(br?.outcome ?? "") || outcome === "brain-missing" || outcome === "brain-unavailable" || outcome === "worktree-failed"), ...(br === null ? {} : { brainOutcome: br.outcome, usageComplete: br.usageComplete && spent.usage !== null }) },
+      // brainNotCalled: 모델을 띄우기 전에 끝났다(연결 확인 중 멈춤 · 준비 단계 unavailable) - 원장이 쓴 것 없음으로 센다(ORB-542).
+      // 모델이 한 번도 돌지 않은 unavailable 만(사건 · 사용량 없음) - orbit 어댑터는 앞 턴을 부른 뒤에도 unavailable 로 끝날 수 있다(Codex r1).
+      // 로그는 보지 않는다 - 원격 장소 준비 실패는 모델을 띄우기 전에 정리 진단을 로그에 남긴다(Codex d1, registry.ts 장소 준비). 금액이 있으면 불렸다(Codex d2 - 장소를 거치지 않은 결과는 사건 수가 0 이어도 금액을 지킨다).
+      // reviewOnlySpend: run 금액이 리뷰 몫만이다(시작 때 기본 구독) - 도는 사이 가격 글을 바꿔도 원장이 이 run 을 구독으로 빼지 않는다(Codex r1).
+      refs: { ...refs, ...(rvSpend !== null ? { reviewSpend: true, ...(subscriptionMain ? { reviewOnlySpend: true } : {}) } : {}), ...(br === null || (br.outcome === "unavailable" && br.usage === null && br.cost.usd === null && br.events === 0) ? { brainNotCalled: true } : {}), stage: "done", retryable: status === "held" && workTo === "todo" && (TEMPORARY.has(br?.outcome ?? "") || outcome === "brain-missing" || outcome === "brain-unavailable" || outcome === "worktree-failed"), ...(br === null ? {} : { brainOutcome: br.outcome, usageComplete: br.usageComplete && spent.usage !== null }) },
     });
     if (status === "succeeded") tell(app, w, c.runId, "info", `변경이 준비됐어요: ${w.title}`, o.summary);
     else {
@@ -446,6 +454,8 @@ async function flow(app: App, c: FlowCtx): Promise<DelegateOutcome> {
     // 두뇌가 도는 곳은 두뇌 프로필의 실행 장소다(#41) - ssh 면 runBrain 이 원격 worktree 에서 돌리고 바뀐 것을 이 후보 작업공간(index)으로 가져온다.
     // 원격 고장·base 없음·패치 상한·시간 초과는 두뇌 결과(HOLD + 이유)로 돌아온다. 검사는 아래처럼 이 PC 후보에서(ssh 는 격리가 아니다).
     Object.assign(refs, brainRunInfo(profile));
+    const pricing = pricingFor(profile.options.pricing, brainRunInfo(profile).brainAuth ?? null);
+    subscriptionMain = pricing.source === "default" && pricing.pricing === "subscription_included";
     touchRun(app, c.runId, { refs: brainRunInfo(profile) });
     if (profile.location !== "local") refs.brainLocation = profile.location;
     const probe = await probeBrain(app, profile);

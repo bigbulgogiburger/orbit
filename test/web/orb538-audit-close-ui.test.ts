@@ -210,6 +210,6 @@ test("ORB-538 감사 화면: 이어 읽기 응답이 돌아오기 전에 첫 쪽
   assert.equal(kept.path, all);
   // 첫 쪽이 그대로여도 담는다(딱 붙은 쪽은 틈이 아니다)
   assert.notEqual(nextMore(page(240, 161, 161), all, base, page(80, 1, null)), null);
-  // 화면은 응답이 돌아올 때의 첫 쪽(firstRef)으로 이것을 부른다
-  assert.match(ui("pages/settings.tsx"), /firstRef\.current = audit\.data;[\s\S]{0,3000}\.then\(\(page\) => setMore\(nextMore\(firstRef\.current, at, base, page\)\)\)/);
+  // 화면은 응답이 돌아올 때의 첫 쪽(firstRef)으로 이것을 부른다(ORB-542: 그때 종류가 그대로일 때만)
+  assert.match(ui("pages/settings.tsx"), /firstRef\.current = audit\.data;[\s\S]{0,3000}\.then\(\(page\) => \{\s*if \(pathRef\.current === at && moreSeq\.current === seq\) setMore\(nextMore\(firstRef\.current, at, base, page\)\);\s*\}\)/);
 });
