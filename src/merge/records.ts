@@ -142,6 +142,9 @@ type Reach = { tip: string; yes: Set<string>; no: Set<string>; asked: Map<string
 const reach = new Map<string, Reach>();
 let askSeq = 0;
 const reachKey = (common: string, target: string): string => `${common}\0${target}`;
+// 저장소 경로 → git 공통 폴더. 처음 한 번만 비동기 git 으로 묻는다 - 할 일이 없는 틱(새 합친 기록 없음 · 끝이 그대로)은 git 을 부르지 않고
+// 기다리지도 않아 하트비트 틱이 느려지지 않는다(ORB-542 게이트). 같은 경로에 저장소를 다시 만들어 공통 폴더가 바뀌면 열쇠가 어긋나 효력 없음(막는 쪽).
+const commonOf = new Map<string, string>();
 /** 한 틱 · 한 저장소에서 새로 묻는 조상 확인 수 상한 - 나머지는 모름으로 두고 다음 틱에 묻는다. */
 const REACH_ASKS = 50;
 
@@ -159,7 +162,11 @@ export async function refreshGitDecisionReach(app: App): Promise<void> {
   for (const p of listProjects(app, { includeArchived: true })) {
     for (const repo of p.repos) {
       try {
-        const common = await commonDirAsync(repo.path);
+        let common = commonOf.get(repo.path);
+        if (common === undefined) {
+          common = await commonDirAsync(repo.path);
+          commonOf.set(repo.path, common);
+        }
         const target = targetRefOf(p, repo, common);
         if (target === null) continue;
         const key = reachKey(common, target);
