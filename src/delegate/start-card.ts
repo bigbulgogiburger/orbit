@@ -210,8 +210,7 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
     : "";
   const display = seg !== "" && workTitle.startsWith(seg) ? { issue: { start: head.length, text: seg } } : null;
   // 사람 말로(ORB-291 S74) - 영어 종류·'v1' 대신 우선순위·종류·몇 번째 판
-  const issueLineAt = (version: number): string => `이슈: ${clean(safeTitle, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${version}번째 판)`;
-  const issueLine = issueLineAt(work.version);
+  const issueLine = `이슈: ${clean(safeTitle, 200)} (우선순위 ${work.priority} · ${KIND_TEXT[work.kind] ?? work.kind} · ${work.version}번째 판)`;
   const bodyLines = [
     `담당 에이전트: ${agent.name} · 모델: ${snap.brain}`,
     `저장소: ${repo.name} · 기본 브랜치 ${repo.branch} 의 커밋 ${snap.baseCommit.slice(0, 12)} 에서 시작`,
@@ -243,7 +242,7 @@ export function proposeDelegateStart(app: App, o: { workItemId: string; agentId?
       const { recountRev: _recountRev, ...old } = snap;
       then = old;
     }
-    const thenBody = text([issueLineAt(p.workVersion), ...bodyLines].join("\n"), "카드 본문", { max: 8000, multiline: true });
+    const thenBody = text([issueLine.replace(/ · \d+번째 판\)$/, ` · ${p.workVersion}번째 판)`), ...bodyLines].join("\n"), "카드 본문", { max: 8000, multiline: true });
     return card.viewHash === approvalViewHash({ ...input, title: text(title, "카드 제목", { max: 200 }), body: thenBody, payload: then });
   };
   return tx(app.db, () => {
