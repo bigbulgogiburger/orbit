@@ -4,7 +4,7 @@
 //  · 검색은 늘 한 프로젝트 범위(질의 함수 한 곳에서 project_id 를 건다). trigram 은 3글자 미만 낱말을 못 찾으므로 그런 낱말은 LIKE 로 찾는다.
 //  · 작업량 상한(동기 SQLite 라 데몬이 멈추지 않게): 결과 최대 50, LIKE 는 프로젝트의 최근 5000줄만 훑는다. 상한에 닿으면 truncated.
 //  · 저장 전에 비밀을 가린다. 기억은 두뇌에게 주는 자료일 뿐 결정 입력이 아니다(결정의 효력은 승인 카드가 정한다).
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { type Approval, approvalDeadlinePassed, approvalEffectLive, approvalMemoryText, approvedFor, ensureApprovals, getApproval, hasApprovalMemoryText, kindLabel } from "../approvals/approvals.ts";
 import { type App, newId } from "../core/app.ts";
@@ -56,6 +56,20 @@ const projectDir = (app: App, projectId: string): string => {
   return join(app.home, "memory", projectId);
 };
 export const memoryFile = (app: App, projectId: string): string => join(projectDir(app, projectId), "memories.jsonl");
+
+/** 파일의 마지막 바이트가 개행인가(못 읽으면 개행으로 본다 - 아무것도 덧붙이지 않는 예전 동작). */
+function endsWithNewline(f: string, size: number): boolean {
+  let fd: number | null = null;
+  try {
+    fd = openSync(f, "r");
+    const b = Buffer.alloc(1);
+    return readSync(fd, b, 0, 1, size - 1) !== 1 || b[0] === 0x0a;
+  } catch {
+    return true;
+  } finally {
+    if (fd !== null) closeSync(fd);
+  }
+}
 
 const fileSize = (f: string): number => {
   try {
@@ -275,8 +289,9 @@ export function addMemory(app: App, i: MemoryInput, actor: string): Memory {
   };
   const file = memoryFile(app, p.id);
   mkdirSync(projectDir(app, p.id), { recursive: true, mode: 0o700 });
-  const line = `${JSON.stringify(m)}\n`;
   const before = fileSize(file);
+  // 파일 끝이 개행이 아니면(쓰다 끊긴 반쪽 줄) 개행을 먼저 붙인다 - 새 줄이 반쪽 줄에 이어 붙어 둘 다 못 읽게 되지 않게(ORB-542 Codex r1).
+  const line = `${before > 0 && !endsWithNewline(file, before) ? "\n" : ""}${JSON.stringify(m)}\n`;
   appendFileSync(file, line, { encoding: "utf8", mode: 0o600 });
   try {
     tx(app.db, () => {
@@ -598,6 +613,7 @@ export function rememberGitDecision(app: App, d: GitDecision): boolean {
       },
       "system",
     );
+    seenChecked(app).add(key);
     return true;
   } catch {
     // 프로젝트가 사라졌으면 남길 곳이 없다 - 다시 시도하지 않는다. 프로젝트가 있는데 원본 파일에 줄이 없으면(파일 쓰기 실패 등) "봤다"를 풀어
@@ -607,13 +623,7 @@ export function rememberGitDecision(app: App, d: GitDecision): boolean {
       getProject(app, d.projectId);
       try {
         // 끝까지 쓰인 줄만 센다 - 반쯤 쓰인 줄(디스크 가득 등)은 읽을 수 없으니 남지 않은 것이다(Codex d2).
-        written = readFileSync(memoryFile(app, d.projectId), "utf8").split("\n").some((l) => {
-          try {
-            return (JSON.parse(l) as { ref?: unknown }).ref === key;
-          } catch {
-            return false;
-          }
-        });
+        written = writtenRefs(app, d.projectId).has(key);
       } catch {
         written = false;
       }
@@ -623,6 +633,82 @@ export function rememberGitDecision(app: App, d: GitDecision): boolean {
     }
     return written;
   }
+}
+
+/** 원본 파일에 끝까지 쓰인 줄의 ref 들 - 줄마다 JSON 으로 읽어 완전한 줄만 센다(반쯤 쓴 줄은 남지 않은 것, Codex d2). 파일이 없으면 빈 집합, 못 읽으면 던진다. */
+function writtenRefs(app: App, projectId: string): Set<string> {
+  let raw: string;
+  try {
+    raw = readFileSync(memoryFile(app, projectId), "utf8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return new Set();
+    throw e;
+  }
+  const out = new Set<string>();
+  for (const l of raw.split("\n")) {
+    try {
+      const ref = (JSON.parse(l) as { ref?: unknown }).ref;
+      if (typeof ref === "string") out.add(ref);
+    } catch {
+      /* 끊긴 줄 · 빈 줄 */
+    }
+  }
+  return out;
+}
+
+/** 이 프로세스가 원본과 대조했거나 직접 남긴 git 결정 '봤다' 키(ORB-542) - 키마다 프로세스당 한 번만 원본을 읽는다. */
+const seenCheckedByApp = new WeakMap<App, Set<string>>();
+function seenChecked(app: App): Set<string> {
+  let s = seenCheckedByApp.get(app);
+  if (s === undefined) {
+    s = new Set();
+    seenCheckedByApp.set(app, s);
+  }
+  return s;
+}
+/** '봤다'를 집고 원본을 쓰기까지는 한 동기 구간이다 - 이보다 오래된 '봤다'만 대조한다(다른 실행이 쓰는 중인 것을 풀지 않게). */
+const SEEN_GRACE_MS = 60_000;
+
+/**
+ * '봤다'만 남고 원본에 줄이 없는 git 결정을 다시 남길 수 있게 푼다(ORB-542) - '봤다'를 집은 뒤 원본을 쓰기 전에 프로세스가 끝나면 영영 빠졌다.
+ * 60초보다 오래되고 이 프로세스가 아직 대조하지 않은 '봤다'만 본다. 그 저장소가 붙은 프로젝트 원본 어디에도 끝까지 쓰인 줄이 없으면 지운다
+ * (집은 시각까지 같을 때만 - 그 사이 다시 집은 것은 건드리지 않는다). 원본을 못 읽으면 다음 틱에 다시 본다. 지운 수를 돌려준다.
+ */
+export function repairGitSeen(app: App): number {
+  ensureMemory(app);
+  ensureOrg(app);
+  const checked = seenChecked(app);
+  const cutoff = new Date(app.now().getTime() - SEEN_GRACE_MS).toISOString();
+  const rows = all<{ approval_id: string; at: string }>(app.db, "SELECT approval_id, at FROM memory_seen WHERE approval_id LIKE 'git:%' AND at <= ? ORDER BY at", cutoff)
+    .filter((r) => !checked.has(r.approval_id));
+  const refsOf = new Map<string, Set<string> | null>();
+  const projectRefs = (projectId: string): Set<string> | null => {
+    if (!refsOf.has(projectId)) {
+      try {
+        refsOf.set(projectId, writtenRefs(app, projectId));
+      } catch {
+        refsOf.set(projectId, null);
+      }
+    }
+    return refsOf.get(projectId) ?? null;
+  };
+  let n = 0;
+  for (const r of rows) {
+    const g = GIT_DECISION_REF.exec(r.approval_id);
+    if (g === null) {
+      checked.add(r.approval_id);
+      continue;
+    }
+    const projects = all<{ project_id: string }>(app.db, "SELECT project_id FROM project_repos WHERE root_commit = ?", g[1] as string).map((x) => x.project_id);
+    const sets = projects.map(projectRefs);
+    if (sets.some((x) => x === null)) continue; // 못 읽음 - 다음 틱에
+    if (projects.length === 0 || sets.some((x) => x?.has(r.approval_id) === true)) {
+      checked.add(r.approval_id); // 줄이 있다 · 붙은 프로젝트가 없으면 다시 남길 곳도 없다
+      continue;
+    }
+    n += run(app.db, "DELETE FROM memory_seen WHERE approval_id = ? AND at = ?", r.approval_id, r.at);
+  }
+  return n;
 }
 
 /** 저장소 폴더 → git 공통 폴더(틱 수집용, 비동기로 한 번만 묻고 기억한다 - 실패는 기억하지 않는다). */
@@ -635,6 +721,11 @@ const gitCommonDirs = new Map<string, string>();
 export async function collectGitDecisions(app: App): Promise<number> {
   ensureMemory(app);
   ensureOrg(app);
+  try {
+    repairGitSeen(app);
+  } catch {
+    /* 대조를 못 해도 수집은 한다 - 다음 틱에 다시 본다 */
+  }
   const repos = all<{ project_id: string; root_commit: string; path: string; name: string }>(app.db, "SELECT project_id, root_commit, path, name FROM project_repos ORDER BY added_at, root_commit");
   let n = 0;
   for (const r of repos) {

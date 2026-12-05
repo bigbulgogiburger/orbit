@@ -5,8 +5,8 @@ import { join } from "node:path";
 import type { MergeObservation } from "../contract/types.ts";
 import { parseMergeObservation } from "../contract/validate.ts";
 import type { App } from "../core/app.ts";
-import { registerGitDecisionLive } from "../core/hooks.ts";
-import { getProject, repoBranch } from "../org/projects.ts";
+import { registerGitDecisionLive, registerTickTask } from "../core/hooks.ts";
+import { type Project, getProject, listProjects, repoBranch } from "../org/projects.ts";
 import { cardIdOf, cardStateOf, loadCard } from "../runner/decisions.ts";
 import { exclusiveWrite, isSafeName } from "../runner/fsx.ts";
 import { commonDir, commonDirAsync, tryGitAsync } from "../runner/git.ts";
@@ -105,6 +105,108 @@ function refExists(common: string, ref: string): boolean {
   }
 }
 
+/** 그 branch 의 지금 끝 커밋(oid) - 낱개 ref 파일이 있으면 그것만(packed-refs 보다 새것), 없으면 packed-refs 한 줄. 모르면 null(git 을 띄우지 않는다). */
+function refTip(common: string, ref: string): string | null {
+  const loose = join(common, ...ref.split("/"));
+  if (existsSync(loose)) {
+    try {
+      const v = readFileSync(loose, "utf8").trim();
+      return /^[0-9a-f]{40,64}$/.test(v) ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  try {
+    for (const l of readFileSync(join(common, "packed-refs"), "utf8").split(/\r?\n/)) {
+      const m = /^([0-9a-f]{40,64}) (.+)$/.exec(l);
+      if (m !== null && m[2] === ref) return m[1] as string;
+    }
+  } catch {
+    /* packed-refs 없음 */
+  }
+  return null;
+}
+
+/** 기본 대상 branch - 머지 게이트(gate.ts targetRefOf)와 같은 규칙. reftable 저장소에서 기본 branch 를 정하지 않았으면 모름(null, Codex d2). */
+function targetRefOf(p: Project, repo: Project["repos"][number], common: string): string | null {
+  if (repo.baseBranch === null && existsSync(join(common, "reftable"))) return null;
+  return repo.baseBranch !== null ? `refs/heads/${repoBranch(p, repo)}` : refExists(common, "refs/heads/main") ? "refs/heads/main" : refExists(common, "refs/heads/master") ? "refs/heads/master" : "refs/heads/main";
+}
+
+// ── 합친 변경이 지금 기본 대상 branch 에 들어 있는가(ORB-542 - main 을 합치기 전으로 되돌리면 옛 승인이 효력으로 남았다) ──
+// 조상 확인은 git 이 있어야 해서 merge 틱(refreshGitDecisionReach)이 비동기로 확인해 이 프로세스에 기억해 두고, 지시문 길은 ref 파일로 지금 끝만 읽어 대조한다.
+// 확인한 끝과 지금 끝이 다르면(되돌림 · 앞으로 나아감 모두) 다음 확인까지 모름 = 효력 없음.
+
+// asked = 합친 커밋마다 마지막으로 물은 순번 - 끝이 바뀌어도 이어 간다. 순서에만 쓰고 판정에는 쓰지 않는다.
+type Reach = { tip: string; yes: Set<string>; no: Set<string>; asked: Map<string, number> };
+const reach = new Map<string, Reach>();
+let askSeq = 0;
+const reachKey = (common: string, target: string): string => `${common}\0${target}`;
+// 저장소 경로 → git 공통 폴더. 처음 한 번만 비동기 git 으로 묻는다 - 할 일이 없는 틱(새 합친 기록 없음 · 끝이 그대로)은 git 을 부르지 않고
+// 기다리지도 않아 하트비트 틱이 느려지지 않는다(ORB-542 게이트). 같은 경로에 저장소를 다시 만들어 공통 폴더가 바뀌면 열쇠가 어긋나 효력 없음(막는 쪽).
+const commonOf = new Map<string, string>();
+/** 한 틱 · 한 저장소에서 새로 묻는 조상 확인 수 상한 - 나머지는 모름으로 두고 다음 틱에 묻는다. */
+const REACH_ASKS = 50;
+
+/** ancestor 가 tip 의 조상(또는 같음)인가. git 이 답하지 못하면 null(모름). */
+async function isAncestor(cwd: string, ancestor: string, tip: string): Promise<boolean | null> {
+  const r = await tryGitAsync(cwd, ["merge-base", "--is-ancestor", ancestor, tip]);
+  return r.status === 0 ? true : r.status === 1 ? false : null;
+}
+
+/**
+ * 프로젝트에 붙은 저장소마다 기본 대상 branch 끝에 합친 기록(newOid)이 들어 있는지 비동기 git 으로 확인해 둔다(merge 틱, ORB-542).
+ * 끝이 앞으로만 움직였으면(옛 끝이 새 끝의 조상) 들어 있던 것은 그대로 이어받고 나머지만 다시 묻는다. 저장소 하나가 실패해도 다른 저장소는 계속.
+ */
+export async function refreshGitDecisionReach(app: App): Promise<void> {
+  for (const p of listProjects(app, { includeArchived: true })) {
+    for (const repo of p.repos) {
+      try {
+        let common = commonOf.get(repo.path);
+        if (common === undefined) {
+          common = await commonDirAsync(repo.path);
+          commonOf.set(repo.path, common);
+        }
+        const target = targetRefOf(p, repo, common);
+        if (target === null) continue;
+        const key = reachKey(common, target);
+        const tip = refTip(common, target);
+        if (tip === null) {
+          reach.delete(key);
+          continue;
+        }
+        const prev = reach.get(key);
+        let yes = new Set<string>();
+        let no = new Set<string>();
+        const asked = prev?.asked ?? new Map<string, number>();
+        if (prev !== undefined && prev.tip === tip) {
+          yes = prev.yes;
+          no = prev.no;
+        } else if (prev !== undefined && (await isAncestor(repo.path, prev.tip, tip)) === true) {
+          yes = new Set(prev.yes); // 앞으로만 움직였다 - 들어 있던 것은 여전히 들어 있다
+        }
+        const oids = [...new Set(loadMergeObservations(storeFor(common)).items.filter((o) => o.repo.rootCommit === repo.rootCommit && o.targetRef === target).map((o) => o.newOid))];
+        // 한 번도 안 물은 것부터, 그다음은 오래전에 물은 것부터 돌아가며 묻는다 - 모름 · 아니라던 기록이 한도를 다 써
+        // 끝이 틱마다 움직여도 정상 기록이 계속 밀리지 않게(Codex r1 · d1 · d2).
+        const ask = oids.filter((o) => !yes.has(o) && !no.has(o)).sort((a, b) => (asked.get(a) ?? -1) - (asked.get(b) ?? -1)).slice(0, REACH_ASKS);
+        for (const oid of ask) {
+          asked.set(oid, askSeq++);
+          const r = await isAncestor(repo.path, oid, tip);
+          if (r === true) yes.add(oid);
+          else if (r === false) no.add(oid);
+        }
+        const present = new Set(oids);
+        for (const o of asked.keys()) if (!present.has(o)) asked.delete(o);
+        reach.set(key, { tip, yes, no, asked });
+      } catch {
+        /* 이 저장소를 확인하지 못했다 - 기억이 없거나 끝이 다르면 효력 없음, 다음 틱에 다시 */
+      }
+    }
+  }
+}
+
+registerTickTask("merge-decision-reach", (app) => refreshGitDecisionReach(app));
+
 function gitDecisionStillLive(app: App, q: { projectId: string; repoRoot: string; cardId: string; version: number }): boolean {
   const p = getProject(app, q.projectId);
   const repo = p.repos.find((r) => r.rootCommit === q.repoRoot);
@@ -120,9 +222,12 @@ function gitDecisionStillLive(app: App, q: { projectId: string; repoRoot: string
   // 지시문 만들기 길이라 git 을 띄우지 않고 공통 폴더의 ref 파일 · packed-refs 만 읽는다(Codex d1).
   const common = commonDirOnce(repo.path);
   // reftable 저장소는 ref 를 파일로 읽을 수 없다 - 기본 대상을 모르면 효력 없음(지시문에 넣지 않는다, Codex d2).
-  if (repo.baseBranch === null && existsSync(join(common, "reftable"))) return false;
-  const target = repo.baseBranch !== null ? `refs/heads/${repoBranch(p, repo)}` : refExists(common, "refs/heads/main") ? "refs/heads/main" : refExists(common, "refs/heads/master") ? "refs/heads/master" : "refs/heads/main";
-  return loadMergeObservations(store).items.some((o) => o.repo.rootCommit === q.repoRoot && o.targetRef === target && cardIdOf(o.changeId) === q.cardId);
+  const target = targetRefOf(p, repo, common);
+  if (target === null) return false;
+  // 합친 변경이 지금 끝에 들어 있다고 merge 틱이 확인했을 때만(ORB-542) - 확인 전 · 끝이 움직임 · 조상 아님은 효력 없음.
+  const known = reach.get(reachKey(common, target));
+  if (known === undefined || known.tip !== refTip(common, target)) return false;
+  return loadMergeObservations(store).items.some((o) => o.repo.rootCommit === q.repoRoot && o.targetRef === target && cardIdOf(o.changeId) === q.cardId && known.yes.has(o.newOid));
 }
 
 registerGitDecisionLive((app, q) => {

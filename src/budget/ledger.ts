@@ -243,13 +243,15 @@ export const isBudgetedRun = (r: Pick<Run, "brain" | "kind"> & { refs?: Run["ref
  * run 이 두뇌를 부를 때의 로그인 방식을 남겼으면(refs.brainAuth) 그것을 쓴다 - 도는 사이 프로필을 바꿔도 그때의 방식으로 센다.
  * 기본으로 따라온 구독은 그 run 에 리뷰 비용이 더해졌으면(refs.reviewSpend) 쓰지 않는다 - 리뷰 모델의 API 요금이 구독에 묻혀 금액 예산에서 빠지지 않게.
  */
-export function pricingOf(app: App, brain: string | null, at: { authMode?: unknown; reviewSpend?: unknown } = {}): { pricing: Pricing; model: string | null } {
+export function pricingOf(app: App, brain: string | null, at: { authMode?: unknown; reviewSpend?: unknown; reviewOnlySpend?: unknown } = {}): { pricing: Pricing; model: string | null } {
   if (brain === null) return { pricing: "unknown", model: null };
   try {
     const p = getBrain(app, brain);
     const mode = isPricingAuth(at.authMode) ? at.authMode : pricingAuthOf(p.kind, authOf(p).mode, p.envAllow);
     const f = pricingFor(p.options.pricing, mode);
-    if (f.source === "default" && f.pricing === "subscription_included" && at.reviewSpend === true) return { pricing: "unknown", model: p.model };
+    // 이때 run 의 금액은 위임이 리뷰 몫만 남긴다(본 실행은 구독 - ORB-542, delegate.ts finish). 위임이 리뷰 몫만 남겼다고 표시한 run(refs.reviewOnlySpend)은
+    // 정산할 때 가격 글이 바뀌었어도 구독으로 빼지 않는다 - 리뷰 금액이 금액 예산에서 빠지지 않게(ORB-542 Codex r1).
+    if (at.reviewSpend === true && (at.reviewOnlySpend === true || (f.source === "default" && f.pricing === "subscription_included"))) return { pricing: "unknown", model: p.model };
     return { pricing: f.pricing, model: p.model };
   } catch {
     return { pricing: "unknown", model: null };
@@ -262,12 +264,13 @@ const tok = (v: unknown): number | null => (typeof v === "number" && Number.isIn
  * 두뇌를 부르지 않고 끝났다고 볼 수 있는 run - 사용량이 없고, 보류(held)로 끝났는데 비용 상태가 none(입장·probe 에서 막힘)이거나 두뇌를 쓸 수 없었음(unavailable).
  * 성공·실패·취소로 끝났는데 사용량이 없는 run 은 두뇌를 불렀을 수 있다 - 회수된 run(orphaned·lease-expired)은 endRun 이 비용 상태를 none 으로 채운다.
  * 이런 run 을 "쓴 것 없음"으로 치지 않고 사용량 모름으로 둔다(D-025: 모르는 값은 0 이 아니다).
+ * 예외: 위임이 모델을 띄우기 전에 끝났다고 남긴 서버 표지(refs.brainNotCalled - 연결 확인 중 멈춤 · 준비 단계 unavailable)는 쓴 것 없음이다(ORB-542).
  */
-const brainNotCalled = (r: Run): boolean => r.usage === null && ((r.status === "held" && r.costStatus === "none") || r.outcome === "unavailable");
+const brainNotCalled = (r: Run): boolean => r.usage === null && ((r.status === "held" && r.costStatus === "none") || r.outcome === "unavailable" || r.refs?.brainNotCalled === true);
 
 /** run 하나의 원장 줄 내용을 정한다(쓰지 않는다). */
 export function costOf(app: App, r: Run): Omit<CostEvent, "id" | "idempotencyKey" | "at" | "runId" | "agentId" | "projectId" | "brain" | "countsRun"> {
-  const { pricing, model } = pricingOf(app, r.brain, { authMode: r.refs?.brainAuth, reviewSpend: r.refs?.reviewSpend });
+  const { pricing, model } = pricingOf(app, r.brain, { authMode: r.refs?.brainAuth, reviewSpend: r.refs?.reviewSpend, reviewOnlySpend: r.refs?.reviewOnlySpend });
   const wallMs = r.endedAt === null ? 0 : Math.max(0, Date.parse(r.endedAt) - Date.parse(r.startedAt)) || 0;
   if (brainNotCalled(r)) {
     return { model, inTok: 0, outTok: 0, cacheRead: 0, cacheWrite: 0, wallMs, usd: null, status: "none", usageKnown: true };
